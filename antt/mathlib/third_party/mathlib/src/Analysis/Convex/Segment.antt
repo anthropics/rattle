@@ -1,1185 +1,2093 @@
--- Copyright (c) 2019 Alexander Bentkamp. All rights reserved.
+-- Copyright (c) 2022 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alexander Bentkamp, Yury Kudryashov, Yaël Dillies
+-- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Segments in vector spaces
+-- # Sides of affine subspaces
 --
--- In a 𝕜-vector space, we define the following objects and properties.
--- * `segment 𝕜 x y`: Closed segment joining `x` and `y`.
--- * `open_segment 𝕜 x y`: Open segment joining `x` and `y`.
+-- This file defines notions of two points being on the same or opposite sides of an affine
+-- subspace.
 --
--- ## Notation
+-- ## Main definitions
 --
--- We provide the following notation:
--- * `x ─⟨ 𝕜 ⟩ y` = `segment 𝕜 x y`
+-- * `AffineSubspace.WSameSide s x y`: The points `x` and `y` are weakly on the same side of the
+--   affine subspace `s`.
+-- * `AffineSubspace.SSameSide s x y`: The points `x` and `y` are strictly on the same side of the
+--   affine subspace `s`.
+-- * `AffineSubspace.WOppSide s x y`: The points `x` and `y` are weakly on opposite sides of the
+--   affine subspace `s`.
+-- * `AffineSubspace.SOppSide s x y`: The points `x` and `y` are strictly on opposite sides of the
+--   affine subspace `s`.
 
-from mathlib.Algebra.Field.Basic use add-div
-from mathlib.Algebra.Group.Invertible.Defs use Invertible
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vadd_set
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Module.Torsion.Free use smul_right_Injective
-use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use
-    NoZeroDivisors-to_no_zero_smul_divisors, is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Algebra.Notation.Prod use Prod-has_smul
-use mathlib.Algebra.Order.Field.Basic.Positivity
-from mathlib.Algebra.Order.Invertible use inv_of-lt-one, inv_of-pos
-from mathlib.Algebra.Order.Module.Defs use
-    IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule-to_is_ordered_module,
-    IsStrictOrderedModule-to_pos_smul_strict_mono, IsStrictOrderedRing-to_is_strict_ordered_module,
-    PosSMulMono, PosSMulMono-to_smul_pos_mono, PosSMulStrictMono, SMulPosMono, SMulPosStrictMono,
-    smul-le-smul_of_nonneg_left, smul-le-smul_of_nonneg_right, smul-lt-smul_of_pos_left,
-    smul-lt-smul_of_pos_right
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.NatCast use one-lt-two, two-pos
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+use mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Fintype
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+use mathlib.Algebra.Group.Monoid.AddRightCancelMonoid
+from mathlib.Algebra.Module.Torsion.Pi use Pi-module_is_torsion_free
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Nonneg.Basic use Nonneg, Nonneg-add_comm_monoid, Nonneg-semiring
-from mathlib.Algebra.Order.Nonneg.Lattice use Nonneg-distrib_lattice
-from mathlib.Algebra.Order.Nonneg.Ring use
-    Nonneg-is_strict_ordered_ring, Nonneg-linear_ordered_comm_monoid_with_zero
-use mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor, AddTorsor, AddTorsor-to_add_action
-use mathlib.Analysis.Convex as Up
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Torsor.Basic use vadd-vsub-vadd_cancel_left
+from mathlib.Algebra.Torsor.Defs use
+    AddTorsor, eq-vadd_iff_vsub-eq, neg-vsub-eq-vsub_rev, vadd-vsub, vadd-vsub_assoc,
+    vsub-add-vsub_cancel, vsub-eq-zero_iff_eq, vsub-sub-vsub_cancel_right, vsub-vadd,
+    vsub-vadd-eq-vsub-sub, vsub_self
+from mathlib.Analysis.Convex.Between use Sbtw, Wbtw, Wbtwᵖ, affine_segment
+use mathlib.Analysis.Convex.Between.InjOn
+from mathlib.Analysis.Normed.Group.AddTorsor use
+    AffineSubspace-to_normed_add_torsor, NormedAddTorsor, NormedAddTorsor-to_add_torsor,
+    is_topological_add_torsor_normed
+from mathlib.Analysis.Normed.Module.Convex use NormedSpace-path_connected_space
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
-from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Basic.Sign.Defs use
+    SignType, SignType-coded, SignType-has_distrib_neg, SignType-has_mul, SignType-has_neg,
+    SignType-has_one, SignType-has_zero, sign-eq-neg-one_iff, sign-eq-neg-one_iffᵖ, sign-eq-one_iff,
+    sign-eq-one_iffᵖ, sign-eq-sign-or-eq-neg, sign-eq-zero_iff, sign-neg, sign-pos, sign-zero
+use mathlib.Basic.Sign.Defs.SignType
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
+use mathlib.Core.Prelude.Function
+from mathlib.Data.Fin.Basic use Fin-nontrivial
+from mathlib.Instances.Parts.Analysis use
+    add_actions, add_groups, algebras, basics, cancel_orders, class_codes, domains, fins,
+    groups_with_zero, integers, lattices, linear_maps, normed_products, normed_spaces,
+    number_algebras, ordered_modules, ordered_rings, readings, real_line, sets
+from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like, ◌≃ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃᵉ
 from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
 use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-from mathlib.LinearAlgebra.AffineSpace.Midpoint use midpoint, midpoint-add-sub, midpoint-sub-add
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use AffineSubspace-to_add_torsor
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
+    AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice, AffineSubspace-set_like,
+    AffineSubspace-set_like-coe, AffineSubspace-set_like-sort, affine_span
+from mathlib.LinearAlgebra.AffineSpace.Basis use mem-fintype_affine_coords_iff_sum
+use mathlib.LinearAlgebra.AffineSpace.Basis.AffineIndependent
+from mathlib.LinearAlgebra.AffineSpace.Combination use Finset-add_torsor_forall
 from mathlib.LinearAlgebra.Ray use SameRay
-from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+use mathlib.LinearAlgebra.Ray.SameRay
 from mathlib.Prelude.Algebra use
-    AddAction-to_add_semigroup_action, AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup,
-    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-add_right_reflect_le_of_add_right_mono, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_action,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddRightMono, AddSemigroup-to_add,
-    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Algebra-id, CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivInvMonoid-to_div,
-    DivInvMonoid-to_monoid, DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, GroupWithZero-to_div_inv_monoid,
-    HasDistribNeg-to_involutive_neg, Int-has_nat_cast, IsDomain, IsDomain-to_is_cancel_mul_zero,
-    IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial, IsLeftCancelAdd,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
-    IsOrderedCancelAddMonoid-to_is_cancel_add, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid,
-    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_pos_mul_mono,
-    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono, IsScalarTower, IsScalarTower-left,
-    IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Module, Module-to_distrib_mul_action,
-    Module-to_mul_action_with_zero, Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class,
-    MulActionWithZero, MulActionWithZero-to_mul_action, MulActionWithZero-to_smul_with_zero,
-    MulOne-to_mul, MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroupAction-to_vadd, AddZero-to_add,
+    AddZero-to_zero, Algebra-id, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
+    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Function-has_smul, HasDistribNeg-to_involutive_neg,
+    InvOneClass-to_inv, IsOrderedCancelAddMonoid-to_add_left_reflect_lt,
+    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_zero_le_one_class, Module, Monoid-to_mul_action, Monoid-to_semigroup,
+    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, Nat-comm_semiring, Nat-has_add,
+    Nat-mul_zero_class, Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-add_comm_monoid, Pi-has_add,
-    Pi-has_module, Pi-has_smul, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Prod-add_comm_monoid, Ring, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_semiring, SMulWithZero-to_smul_zero_class,
-    SMulZeroClass-to_smul, Semifield, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_sub, Pi-mul_action,
+    Pi-smul', Pi-vadd', Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
     Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    VAddAssocClass-left, VAddCommClass, ZeroLeOneClass, add-le-add, add-lt-add_left,
-    add-lt-add_right, add-pos', add-smul, add-sub-add_left_eq-sub, add-sub_assoc, add-sub_cancel,
-    add-sub_cancel_left, add-sub_cancel_right, add-zero, add_comm, add_left_Surjective,
-    add_right_inj, distrib_of_semiring, div-eq_iff, div-lt-one, div-mul_cancel₀, div-one, div-pos,
-    div_nonneg, div_self, is_left_cancel_add_of_add_left_reflect_le, is_left_cancel_vadd,
-    is_right_cancel_add_of_add_right_reflect_le, le-add_of_nonneg_left, lt-add_of_pos_left,
-    mul-div_right_comm, mul-neg, mul-one, mul_zero_class_of_semiring, neg-add_cancel, neg-mul,
-    neg-smul, neg-sub, neg_inj, one-mul, one-smul, smul-add, smul-neg, smul-sub, smul_assoc,
-    smul_comm, smul_comm_class_self, sub-add-add_cancel, sub-add-eq-add-sub, sub-add-sub_cancel,
-    sub-add_cancel, sub-eq-neg-add, sub-mul, sub-pos, sub-pos_of_lt, sub-smul, sub-sub,
-    sub-sub-sub_cancel_right, sub_nonneg, vadd_comm, vadd_comm_class_of_vadd_assoc_class, zero-add,
-    zero-le, zero-le-one, zero-lt-one, zero-mul, zero-smul, #⟨◌⟩
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_sub_neg_monoid, Submodule-add_comm_group, Submodule-set_like,
+    Submodule-set_like-sort, SubtractionCommMonoid-to_add_comm_monoid, VAddAssocClass-left,
+    add-pos', add-smul, add_comm, distrib_of_semiring, div-eq-inv-mul, div-eq-mul-inv,
+    div-le-one_of_le₀, div-lt-one, div-neg_of_neg_of_pos, div-pos, inv-mul_cancel₀, inv-neg'',
+    inv-pos_of_pos, is_right_cancel_add_of_add_right_reflect_le, le-add_of_nonneg_left,
+    mul-div_cancel₀, mul-inv_cancel₀, mul-neg, mul-one, mul-pos, mul-zero, mul_assoc,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-eq_iff_eq-neg, neg-neg,
+    neg-one-smul, neg-smul, neg_inj, neg_nonneg, one-ne-zero, one-ne-zeroᵖ, one-smul,
+    ordered_ring_of_is_strict_ordered_ring, smul-neg, smul-smul, smul-sub, sub-eq-add-neg,
+    sub-ne-zero_of_ne, sub-neg-eq-add, sub-pos, sub-sub_cancel, sub-zero, sub_self, vadd-eq-add,
+    vadd_assoc, zero-lt-one, zero-smul, zero-vadd, ∑◌, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌
+from mathlib.Prelude.Analysis use
+    NormedField-to_field, NormedSpace, Real-field, Real-normed_field, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SMul, U-coded, ap, ap₂, dec, enc, eq_comm, eq_commᵖ,
-    fun_ext, fun_ext⁻, iff_by, in_and, in_eq, in_ex, in_refl, insert, obtain, obtain₂, of_true,
-    or_elim, or_inl, or_inr, out_and, out_eq, out_ex, propext, refl, subst, sym, via, witness₂,
-    ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω_coded, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∃₂, ∃₂ᵖ, ∥∥₁_congr,
-    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, Fin, Nonempty, ap, ap₂, by_em, code_of, dec, decode, enc, eq_comm, false-∨, fun_ext,
+    fun_ext⁻, iff_by, in_and, in_true, is_false, logic, logicᵖ, obtain, obtain₂, of_eq-true,
+    or_elim, or_inl, or_inr, out_and, out_ex, out_false, propext, refl, subst, suppose_not, sym,
+    via, witness₂, Ω, ℕ, ↔-false, ∃, ∅, ∥∥₁_congr, ∥∥₁_map, ∨_congr, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, DecidableEq, DenselyOrdered,
-    DistribLattice-to_lattice, EqOnᵖ, Fin-coded, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, LinearOrder, Nontrivial, PartialOrder, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
-    SemilatticeSup-to_max, Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_insert,
-    Set-has_inter, Set-has_le, Set-has_membership, Set-has_union, Subtype-linear_order,
-    Subtype-partial_order, Subtype-preorder, and_assocᵖ, distrib_lattice_of_linear_order,
-    eq-or-lt_of_le, exists_exists_and-eq-and, le_antisymm, le_of_lt, le_refl, le_total, le_trans,
-    lt-or-gt_of_ne, lt_trans, lt_trichotomy, max-eq_left, max-eq_right, min-eq_left, min-eq_right,
-    ne_of_gt, ne_of_lt, set_of, smul_of_mul, subset_antisymm, subset_antisymm_iff, ◌''◌, ◌×ˢ◌,
-    ◌⁻¹'◌, ◌⊆◌, （◌，◌）, ｛◌｝ˢ
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Linarith use linarith
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Injective, LinearOrder,
+    LinearOrder-to_decidable_lt, LinearOrder-to_partial_order, Nat-at_least_two_hadd,
+    OrderBot-to_bot, OrderHom-fun_like-coe, PartialOrder, SemilatticeInf-to_partial_order, Set,
+    exists_ne, is_preorder, ite-eq_left_of_eq-true, lawful_order_lt', le_iff_eq-or-lt,
+    le_iff_eq-or-lt', le_of_lt, le_rfl, lt-or-eq_of_le, lt-or-gt_of_ne, lt_trans, ne_of_gt,
+    ne_of_lt, or_comm, or_iff_right, set_of, ⊥ₒ, ◌∘◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use PseudoMetricSpace, continuous-fst, continuous-snd
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Module use by_module
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
 from mathlib.SolverAdapter.Vectors use vectors
-from std.Logic use ◌≢◌
+from mathlib.Topology.Algebra.Group.Torsor use IsTopologicalAddTorsor-to_continuous_vadd
+use mathlib.Topology.Algebra.MulAction.AddTorsor
+from mathlib.Topology.Connected.Basic use
+    ConnectedSpace-to_preconnected_space, IsConnected, IsPreconnected
+use mathlib.Topology.Connected.Basic.IsPreconnected
+from mathlib.Topology.Connected.PathConnected use PathConnectedSpace-connected_space
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-continuous_smul
 use std.Logic.Iff
-pub mod Convex where
-  pub from mathlib.Algebra.Module.Defs.Convex use combo_self
-mod DenselyOrdered where
-  pub from mathlib.Order.Basic.DenselyOrdered use dense
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use image-eq
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-mod Function where
-  pub from mathlib.Algebra.Group.Action.Pi.Function use update-smul
-  pub from mathlib.Algebra.Group.Pi.Lemmas.Function use update-add
-  pub from mathlib.Logic.Function.Basic.Function use update
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subset
-  pub from mathlib.Data.Set.Operations.MapsTo use fold
+use std.Logic.Or
+
+pub mod Affine where
+  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Simplex
+
+  pub mod Simplex where
+    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use
+        affine_combination-mem-affine_span-face_opposite_iff, face_opposite,
+        mem-affine_span-image_iff, range-face_opposite-points
+
+pub mod AffineEquiv where
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use injective, point_reflection
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use to_affine_map
+
+pub mod AffineSubspace where
+  pub from mathlib.Analysis.Normed.Group.AddTorsor.AffineSubspace use to_normed_add_torsor
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
+      map, mem-map, mem-map_iff_mem_of_Injective, mem-map_of_mem, to_add_torsor,
+      vsub_right_mem-direction_iff_mem
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
+      coe-eq-bot_iff, direction, smul-vsub-vadd-mem, vadd-mem_iff_mem-direction,
+      vadd-mem_iff_mem_of_mem-direction, vadd-mem_of_mem-direction, vsub-mem-direction
+
+mod Continuous where
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use smul, vadd
+  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-pi-single'
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
+      affine_combination, affine_combination-pi_single, affine_combination-vsub, weighted_vsub
+
+pub mod Injective where
+  pub from mathlib.LinearAlgebra.Ray.Injective use SameRay-map_iff
+
+mod IsConnected where
+  pub from mathlib.Topology.Connected.Basic.IsConnected use
+      iff_ConnectedSpace, image, is_preconnected, prod, univ
+  pub from mathlib.Topology.Order.IntermediateValue.IsConnected use ici, iic, iio, ioi
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
+
 mod Ne where
   pub from mathlib.Base.Lemmas.Ne use symm
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-pub mod Prod where
-  pub from mathlib.Core.Data.Prod.Prod use existsᵖ
-pub mod SameRay where
-  pub from mathlib.LinearAlgebra.Ray.SameRay use
-      SameRay-nonneg_smul_left, exists_eq-smul-add, nonneg_smul_right
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod Sbtw where
+  pub from mathlib.Analysis.Convex.Between.Sbtw use
+      fold, line_map_iff, point_reflection_of_ne, «unfold», wbtw
 
 mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use vadd-mem-vadd-Set_iff
-  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right, subset-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-image, image-preimage-eq, image_congr
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-subset_iff, mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton,
-      mem-singleton_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-empty-or-Nonempty, eq-univ_of_forall, mem_of_mem-inter_left, not_mem-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.NAry.Set use image-prod
   pub from mathlib.Data.Set.Operations.Set use
-      mem-image, mem-image_of_mem, mem-image_of_memᵖ, mem-imageᵖ, mem-range, range
-  pub from mathlib.Order.Interval.Set.Basic.Set use left_mem-Ico, right_mem-Ioc
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_ge, u_icc_of_le
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Subsetᵖ, Unwrapᵖ, image, insert, inter, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo
-  unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc
+      image2, mem-compl_iff, mem-image2, mem-image_of_mem, mem-of_pred, range
+  pub from mathlib.Order.Interval.Set.Defs.Set use
+      Ici, Iic, Iio, Ioi, mem-Ici, mem-Iic, mem-Iio, mem-Ioi, mem-Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, image, inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
-  pub mod Ico where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ico use subset-Icc_self
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Icc_self
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use smul-mem_iff
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use neg-mem, smul-mem
 
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use
-        subset-Icc_self, subset-Ico_self, subset-Ioc_self
+pub mod Wbtw where
+  pub from mathlib.Analysis.Convex.Between.Wbtw use point_reflection, self_left, self_right, symm
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+pub mod AffineSubspace where
+  mod _ {ℓ κ μ} {R : Type ℓ} {V : Type κ} {P : Type μ} ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ (s : AffineSubspace R V P) (x y : P) where
+    unfoldable pub WSameSideᵖ : Ω
+    WSameSideᵖ =
+        code_of (∃ λ (p₁ : P). p₁ ∈ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂))
 
-mod _ {ℓ κ} (𝕜 : Type ℓ) {E : Type κ} ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-    ⦃smul𝕜E : SMul 𝕜 E⦄ (x y : E) where
-  -- Segments in a vector space. Denoted as `x ─⟨ 𝕜 ⟩ y`.
-  unfoldable pub segment : Set E
-  segment = set_of λ z. ∃₂ᵖ λ (a b : 𝕜). 𝟘 ≤ᵖ a ∧ᵖ 𝟘 ≤ᵖ b ∧ᵖ a + b ≡ᵖ 𝟙 ∧ᵖ a • x + b • y ≡ᵖ z
+    -- The points `x` and `y` are weakly on the same side of `s`.
+    abbrev pub WSameSide : Type 0
+    WSameSide = El WSameSideᵖ
 
-  -- Open segment in a vector space. Note that `open_segment 𝕜 x x ≡ ｛ x ｝` instead of being `∅`
-  -- when the base semiring has some element between `𝟘` and `𝟙`.
-  unfoldable pub open_segment : Set E
-  open_segment = set_of λ z. ∃₂ᵖ λ (a b : 𝕜). 𝟘 <ᵖ a ∧ᵖ 𝟘 <ᵖ b ∧ᵖ a + b ≡ᵖ 𝟙 ∧ᵖ a • x + b • y ≡ᵖ z
+    unfoldable pub SSameSideᵖ : Ω
+    SSameSideᵖ = code_of (WSameSide × (x ∉ s × y ∉ s))
 
-infix 64 ◌─⟨◌⟩◌
-abbrev pub ◌─⟨◌⟩◌ {ℓ κ} :
-    {E : Type ℓ} ⦃mE : AddCommMonoid E⦄ (x : E) (𝕜 : Type κ) ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-    ⦃smul𝕜E : SMul 𝕜 E⦄ (y : E)
-    → Set E
-◌─⟨◌⟩◌ x 𝕜 y = segment 𝕜 x y
+    -- The points `x` and `y` are strictly on the same side of `s`.
+    abbrev pub SSameSide : Type 0
+    SSameSide = El SSameSideᵖ
 
-mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ where
-  mod _ ⦃smul𝕜E : SMul 𝕜 E⦄ where
-    pub segment-eq-image₂ : (x y : E)
-        → x ─⟨ 𝕜 ⟩ y
-          ≡ (λ (p : 𝕜 × 𝕜). p.0 • x + p.1 • y) '' set_of λ p. 𝟘 ≤ᵖ p.0 ∧ᵖ 𝟘 ≤ᵖ p.1 ∧ᵖ p.0 + p.1 ≡ᵖ 𝟙
-    unfolding Set Set.image segment ◌∈ᵖ◌
-    segment-eq-image₂ x y = fun_ext λ z. propext (iff_by (simp (Prod.existsᵖ, and_assocᵖ)))
+    unfoldable pub WOppSideᵖ : Ω
+    WOppSideᵖ =
+        code_of (∃ λ (p₁ : P). p₁ ∈ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y))
 
-    pub open_segment-eq-image₂ : (x y : E)
-        → open_segment 𝕜 x y
-          ≡ (λ (p : 𝕜 × 𝕜). p.0 • x + p.1 • y) '' set_of λ p. 𝟘 <ᵖ p.0 ∧ᵖ 𝟘 <ᵖ p.1 ∧ᵖ p.0 + p.1 ≡ᵖ 𝟙
-    unfolding Set Set.image open_segment ◌∈ᵖ◌
-    open_segment-eq-image₂ x y = fun_ext λ z. propext (iff_by (simp (Prod.existsᵖ, and_assocᵖ)))
+    -- The points `x` and `y` are weakly on opposite sides of `s`.
+    abbrev pub WOppSide : Type 0
+    WOppSide = El WOppSideᵖ
 
-    pub segment_symm : (x y : E) → x ─⟨ 𝕜 ⟩ y ≡ y ─⟨ 𝕜 ⟩ x
-    unfolding Set.Unwrapᵖ segment ∃ᵖ ◌∈ᵖ◌
-    segment_symm x y = Set.ext λ z. (sw x y z, sw y x z)
+    unfoldable pub SOppSideᵖ : Ω
+    SOppSideᵖ = code_of (WOppSide × (x ∉ s × y ∉ s))
+
+    -- The points `x` and `y` are strictly on opposite sides of `s`.
+    abbrev pub SOppSide : Type 0
+    SOppSide = El SOppSideᵖ
+
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub fold :
+          (h : ∃ λ (p₁ : P). p₁ ∈ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂))
+          → WSameSide s x y
+      unfolding WSameSideᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : WSameSide s x y)
+          → ∃ λ (p₁ : P). p₁ ∈ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂)
+      unfolding WSameSideᵖ
+      «unfold» h = dec h
+
+    pub map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃} ⦃cV' : Coded V'⦄
+        {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄ ⦃rR : CommRing R⦄
+        ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄
+        ⦃atV'P' : AddTorsor V' P'⦄ {s : AffineSubspace R V P} {x y : P} (h : WSameSide s x y)
+        (f : P →ᵃ⟨ R ， V ， V' ⟩ P')
+        → WSameSide (AffineSubspace.map f s) (⟦ f ⟧ᵃ x) (⟦ f ⟧ᵃ y)
+    map h f = obtain («unfold» h) λ p₁ hp. obtain hp.1 λ p₂ hq. fold (
+        ∣ (⟦ f ⟧ᵃ p₁, (mem-map_of_mem f hp.0,
+          ∣ (⟦ f ⟧ᵃ p₂, (mem-map_of_mem f hq.0,
+            rw (← AffineMap.linear_apply_vsub f, ← AffineMap.linear_apply_vsub f)
+              (SameRay.map f.linear hq.1))) ∣₁)) ∣₁)
+
+pub mod Injective where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃}
+      ⦃cV' : Coded V'⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄
+      ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄
+      ⦃atV'P' : AddTorsor V' P'⦄ where
+    pub WSameSide-map_iff :
+        {s : AffineSubspace R V P} {x y : P} {f : P →ᵃ⟨ R ， V ， V' ⟩ P'} (hf : Injective ⟦ f ⟧ᵃ)
+        → AffineSubspace.WSameSide (AffineSubspace.map f s) (⟦ f ⟧ᵃ x) (⟦ f ⟧ᵃ y)
+          ↔ AffineSubspace.WSameSide s x y
+    WSameSide-map_iff {f} hf =
+        (λ h. obtain (AffineSubspace.WSameSide.unfold h) λ q₁ hq.
+            obtain (AffineSubspace.mem-map.0 hq.0) λ p₁ hp. obtain hq.1 λ q₂ hr.
+              obtain (AffineSubspace.mem-map.0 hr.0) λ p₂ hp₂. AffineSubspace.WSameSide.fold (
+                ∣ (p₁, (hp.0,
+                  ∣ (p₂, (hp₂.0,
+                    (SameRay-map_iff ((AffineMap.linear-Injective_iff f).1 hf)).0 (
+                      rw (← hp.1, ← hp₂.1, ← AffineMap.linear_apply_vsub f,
+                          ← AffineMap.linear_apply_vsub f)
+                        at hr.1))) ∣₁)) ∣₁),
+          λ h. AffineSubspace.WSameSide.map h f)
+
+    pub SSameSide-map_iff :
+        {s : AffineSubspace R V P} {x y : P} {f : P →ᵃ⟨ R ， V ， V' ⟩ P'} (hf : Injective ⟦ f ⟧ᵃ)
+        → AffineSubspace.SSameSide (AffineSubspace.map f s) (⟦ f ⟧ᵃ x) (⟦ f ⟧ᵃ y)
+          ↔ AffineSubspace.SSameSide s x y
+    unfolding AffineSubspace.SSameSideᵖ
+    SSameSide-map_iff hf =
+        simp (WSameSide-map_iff hf, decode)
+          (simp (AffineSubspace.mem-map_iff_mem_of_Injective hf) Iff.rfl)
+
+pub mod AffineEquiv where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃}
+      ⦃cV' : Coded V'⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄
+      ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄
+      ⦃atV'P' : AddTorsor V' P'⦄ {s : AffineSubspace R V P} {x y : P}
+      (f : P ≃ᵃ⟨ R ， V ， V' ⟩ P') where
+    pub WSameSide-map_iff :
+        AffineSubspace.WSameSide (AffineSubspace.map (to_affine_map f) s) (⟦ f ⟧ᵃᵉ x) (⟦ f ⟧ᵃᵉ y)
+        ↔ AffineSubspace.WSameSide s x y
+    unfolding to_affine_map DFunLike.coe
+    WSameSide-map_iff = Injective.WSameSide-map_iff (injective f)
+
+    pub SSameSide-map_iff :
+        AffineSubspace.SSameSide (AffineSubspace.map (to_affine_map f) s) (⟦ f ⟧ᵃᵉ x) (⟦ f ⟧ᵃᵉ y)
+        ↔ AffineSubspace.SSameSide s x y
+    unfolding to_affine_map DFunLike.coe
+    SSameSide-map_iff = Injective.SSameSide-map_iff (injective f)
+
+pub mod AffineSubspace where
+  pub mod WOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub fold :
+          (h : ∃ λ (p₁ : P). p₁ ∈ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y))
+          → WOppSide s x y
+      unfolding WOppSideᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : WOppSide s x y)
+          → ∃ λ (p₁ : P). p₁ ∈ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y)
+      unfolding WOppSideᵖ
+      «unfold» h = dec h
+
+    pub map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃} ⦃cV' : Coded V'⦄
+        {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄ ⦃rR : CommRing R⦄
+        ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄
+        ⦃atV'P' : AddTorsor V' P'⦄ {s : AffineSubspace R V P} {x y : P} (h : WOppSide s x y)
+        (f : P →ᵃ⟨ R ， V ， V' ⟩ P')
+        → WOppSide (AffineSubspace.map f s) (⟦ f ⟧ᵃ x) (⟦ f ⟧ᵃ y)
+    map h f = obtain («unfold» h) λ p₁ hp. obtain hp.1 λ p₂ hq. fold (
+        ∣ (⟦ f ⟧ᵃ p₁, (mem-map_of_mem f hp.0,
+          ∣ (⟦ f ⟧ᵃ p₂, (mem-map_of_mem f hq.0,
+            rw (← AffineMap.linear_apply_vsub f, ← AffineMap.linear_apply_vsub f)
+              (SameRay.map f.linear hq.1))) ∣₁)) ∣₁)
+
+pub mod Injective where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃}
+      ⦃cV' : Coded V'⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄
+      ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄
+      ⦃atV'P' : AddTorsor V' P'⦄ where
+    pub WOppSide-map_iff :
+        {s : AffineSubspace R V P} {x y : P} {f : P →ᵃ⟨ R ， V ， V' ⟩ P'} (hf : Injective ⟦ f ⟧ᵃ)
+        → AffineSubspace.WOppSide (AffineSubspace.map f s) (⟦ f ⟧ᵃ x) (⟦ f ⟧ᵃ y)
+          ↔ AffineSubspace.WOppSide s x y
+    WOppSide-map_iff {f} hf =
+        (λ h. obtain (AffineSubspace.WOppSide.unfold h) λ q₁ hq.
+            obtain (AffineSubspace.mem-map.0 hq.0) λ p₁ hp. obtain hq.1 λ q₂ hr.
+              obtain (AffineSubspace.mem-map.0 hr.0) λ p₂ hp₂. AffineSubspace.WOppSide.fold (
+                ∣ (p₁, (hp.0,
+                  ∣ (p₂, (hp₂.0,
+                    (SameRay-map_iff ((AffineMap.linear-Injective_iff f).1 hf)).0 (
+                      rw (← hp.1, ← hp₂.1, ← AffineMap.linear_apply_vsub f,
+                          ← AffineMap.linear_apply_vsub f)
+                        at hr.1))) ∣₁)) ∣₁),
+          λ h. AffineSubspace.WOppSide.map h f)
+
+    pub SOppSide-map_iff :
+        {s : AffineSubspace R V P} {x y : P} {f : P →ᵃ⟨ R ， V ， V' ⟩ P'} (hf : Injective ⟦ f ⟧ᵃ)
+        → AffineSubspace.SOppSide (AffineSubspace.map f s) (⟦ f ⟧ᵃ x) (⟦ f ⟧ᵃ y)
+          ↔ AffineSubspace.SOppSide s x y
+    unfolding AffineSubspace.SOppSideᵖ
+    SOppSide-map_iff hf =
+        simp (WOppSide-map_iff hf, decode)
+          (simp (AffineSubspace.mem-map_iff_mem_of_Injective hf) Iff.rfl)
+
+pub mod AffineEquiv where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃}
+      ⦃cV' : Coded V'⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄
+      ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄
+      ⦃atV'P' : AddTorsor V' P'⦄ {s : AffineSubspace R V P} {x y : P}
+      (f : P ≃ᵃ⟨ R ， V ， V' ⟩ P') where
+    pub WOppSide-map_iff :
+        AffineSubspace.WOppSide (AffineSubspace.map (to_affine_map f) s) (⟦ f ⟧ᵃᵉ x) (⟦ f ⟧ᵃᵉ y)
+        ↔ AffineSubspace.WOppSide s x y
+    unfolding to_affine_map DFunLike.coe
+    WOppSide-map_iff = Injective.WOppSide-map_iff (injective f)
+
+    pub SOppSide-map_iff :
+        AffineSubspace.SOppSide (AffineSubspace.map (to_affine_map f) s) (⟦ f ⟧ᵃᵉ x) (⟦ f ⟧ᵃᵉ y)
+        ↔ AffineSubspace.SOppSide s x y
+    unfolding to_affine_map DFunLike.coe
+    SOppSide-map_iff = Injective.SOppSide-map_iff (injective f)
+
+pub mod AffineSubspace where
+  pub mod WSameSide where
+    pub nonempty {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+        (h : WSameSide s x y)
+        → Set.Nonempty ⟦ s ⟧
+    nonempty h = obtain («unfold» h) λ p hp. Set.Nonempty.fold (∣ (p, SetLike.mem-coe.1 hp.0) ∣₁)
+
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} (h : SSameSide s x y) where
+      pub «unfold» : WSameSide s x y × (x ∉ s × y ∉ s)
+      unfolding SSameSideᵖ
+      «unfold» = dec h
+
+      pub nonempty : Set.Nonempty ⟦ s ⟧
+      nonempty = WSameSide.nonempty («unfold»).0
+
+  pub mod WOppSide where
+    pub nonempty {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+        (h : WOppSide s x y)
+        → Set.Nonempty ⟦ s ⟧
+    nonempty h = obtain («unfold» h) λ p hp. Set.Nonempty.fold (∣ (p, SetLike.mem-coe.1 hp.0) ∣₁)
+
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} (h : SOppSide s x y) where
+      pub «unfold» : WOppSide s x y × (x ∉ s × y ∉ s)
+      unfolding SOppSideᵖ
+      «unfold» = dec h
+
+      pub nonempty : Set.Nonempty ⟦ s ⟧
+      nonempty = WOppSide.nonempty («unfold»).0
+
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} (h : SSameSide s x y) where
+      pub w_same_side : WSameSide s x y
+      w_same_side = («unfold» h).0
+
+      pub left_not_mem : x ∉ s
+      left_not_mem = («unfold» h).1.0
+
+      pub right_not_mem : y ∉ s
+      right_not_mem = («unfold» h).1.1
+
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} (h : SOppSide s x y) where
+      pub w_opp_side : WOppSide s x y
+      w_opp_side = («unfold» h).0
+
+      pub left_not_mem : x ∉ s
+      left_not_mem = («unfold» h).1.0
+
+      pub right_not_mem : y ∉ s
+      right_not_mem = («unfold» h).1.1
+
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub comm : WSameSide s x y ↔ WSameSide s y x
+      comm = (w', w')
+        where
+          w' : {a b : P} → WSameSide s a b → WSameSide s b a
+          w' h = fold (
+              obtain («unfold» h) λ p₁ hp.
+                obtain hp.1 λ p₂ hq. ∣ (p₂, (hq.0, ∣ (p₁, (hp.0, SameRay.symm hq.1)) ∣₁)) ∣₁)
+
+      pub symm : WSameSide s x y → WSameSide s y x
+      symm h = comm.0 h
+
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub comm : SSameSide s x y ↔ SSameSide s y x
+      unfolding SSameSideᵖ
+      comm = (w', w')
+        where
+          w' : {a b : P} → SSameSide s a b → SSameSide s b a
+          w' h = in_and (WSameSide.symm (h ⬝₀)) (in_and (h ⬝₁ ⬝₁) (h ⬝₁ ⬝₀))
+
+      pub symm : SSameSide s x y → SSameSide s y x
+      symm h = comm.0 h
+
+  pub mod WOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub comm : WOppSide s x y ↔ WOppSide s y x
+      comm = (w', w')
+        where
+          w' : {a b : P} → WOppSide s a b → WOppSide s b a
+          w' {a} {b} h = fold (
+              obtain («unfold» h) λ p₁ hp. obtain hp.1 λ p₂ hq. ∣ (p₂, (hq.0,
+                ∣ (p₁, (hp.0,
+                  SameRay.SameRay-comm.0 (SameRay.neg_iff.0 (
+                      rw (neg-vsub-eq-vsub_rev {G = V} {P = P} p₁ a,
+                          neg-vsub-eq-vsub_rev {G = V} {P = P} b p₂)
+                        hq.1)))) ∣₁)) ∣₁)
+
+      pub symm : WOppSide s x y → WOppSide s y x
+      symm h = comm.0 h
+
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub comm : SOppSide s x y ↔ SOppSide s y x
+      unfolding SOppSideᵖ
+      comm = (w', w')
+        where
+          w' : {a b : P} → SOppSide s a b → SOppSide s b a
+          w' h = in_and (WOppSide.symm (h ⬝₀)) (in_and (h ⬝₁ ⬝₁) (h ⬝₁ ⬝₀))
+
+      pub symm : SOppSide s x y → SOppSide s y x
+      symm h = comm.0 h
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ (x y : P) where
+    pub not-WSameSide-bot : ¬ WSameSide {R = R} {V = V} ⊥ₒ x y
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    not-WSameSide-bot h = obtain (WSameSide.unfold h) λ p hp. out_false hp.0
+
+    pub not-SSameSide-bot : ¬ SSameSide {R = R} {V = V} ⊥ₒ x y
+    not-SSameSide-bot h = not-WSameSide-bot (SSameSide.w_same_side h)
+
+    pub not-WOppSide-bot : ¬ WOppSide {R = R} {V = V} ⊥ₒ x y
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    not-WOppSide-bot h = obtain (WOppSide.unfold h) λ p hp. out_false hp.0
+
+    pub not-SOppSide-bot : ¬ SOppSide {R = R} {V = V} ⊥ₒ x y
+    not-SOppSide-bot h = not-WOppSide-bot (SOppSide.w_opp_side h)
+
+  pub mod WSameSide where
+    pub self_iff {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x : P}
+        → WSameSide s x x ↔ Set.Nonempty ⟦ s ⟧
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    self_iff {s} = (nonempty,
+        λ h.
+          obtain (Set.Nonempty.unfold h)
+            λ p hp. let hq : p ∈ s = hp in fold (∣ (p, (hq, ∣ (p, (hq, SameRay.rfl)) ∣₁)) ∣₁))
+
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x : P} where
+      pub fold : {y : P} (h : WSameSide s x y × (x ∉ s × y ∉ s)) → SSameSide s x y
+      unfolding SSameSideᵖ
+      fold h = enc h
+
+      pub self_iff : SSameSide s x x ↔ Set.Nonempty ⟦ s ⟧ × x ∉ s
+      self_iff = (λ h. let a = «unfold» h in (WSameSide.self_iff.0 a.0, a.1.0),
+          λ (h, hx). fold (WSameSide.self_iff.1 h, (hx, hx)))
+
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
+        {s : AffineSubspace R V P} where
+      pub of_left_mem : {x : P} (y : P) (hx : x ∈ s) → WSameSide s x y
+      of_left_mem {x} y hx =
+          fold (∣ (x, (hx, ∣ (x, (hx, rw (vsub_self x) (SameRay.zero_left _))) ∣₁)) ∣₁)
+
+      pub of_right_mem : (x : P) {y : P} (hy : y ∈ s) → WSameSide s x y
+      of_right_mem x hy = symm (of_left_mem x hy)
+
+  pub mod WOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
+        {s : AffineSubspace R V P} where
+      pub of_left_mem : {x : P} (y : P) (hx : x ∈ s) → WOppSide s x y
+      of_left_mem {x} y hx =
+          fold (∣ (x, (hx, ∣ (x, (hx, rw (vsub_self x) (SameRay.zero_left _))) ∣₁)) ∣₁)
+
+      pub of_right_mem : (x : P) {y : P} (hy : y ∈ s) → WOppSide s x y
+      of_right_mem x hy = symm (of_left_mem x hy)
+
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub vadd_left_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → WSameSide s (v +ᵥ x) y ↔ WSameSide s x y
+      vadd_left_iff {x} {v} hv =
+          (λ h. obtain («unfold» h) λ p1 hp. obtain hp.1 λ p2 hq. fold (
+              ∣ (- v +ᵥ p1, (vadd-mem_of_mem-direction (Submodule.neg-mem _ hv) hp.0,
+                ∣ (p2, (hq.0,
+                  rw (vsub-vadd-eq-vsub-sub {G = V} {P = P}, sub-neg-eq-add {α = V},
+                      add_comm {G = V} (x -ᵥ p1) v, ← vadd-vsub_assoc {G = V} {P = P})
+                    hq.1)) ∣₁)) ∣₁),
+            λ h. obtain («unfold» h) λ p1 hp. obtain hp.1 λ p2 hq. fold (
+              ∣ (v +ᵥ p1, (vadd-mem_of_mem-direction hv hp.0,
+                ∣ (p2, (hq.0, rw (vadd-vsub-vadd_cancel_left {G = V} {P = P}) hq.1)) ∣₁)) ∣₁))
+
+      pub vadd_right_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → WSameSide s x (v +ᵥ y) ↔ WSameSide s x y
+      vadd_right_iff hv = Iff.trans comm (Iff.trans (vadd_left_iff hv) comm)
+
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub vadd_left_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → SSameSide s (v +ᵥ x) y ↔ SSameSide s x y
+      vadd_left_iff hv =
+          (λ h.
+              let (w, (a, b)) = «unfold» h in
+              fold ((WSameSide.vadd_left_iff hv).0 w,
+                (λ m. a ((vadd-mem_iff_mem_of_mem-direction hv).1 m), b)),
+            λ h.
+              let (w, (a, b)) = «unfold» h in
+              fold ((WSameSide.vadd_left_iff hv).1 w,
+                (λ m. a ((vadd-mem_iff_mem_of_mem-direction hv).0 m), b)))
+
+      pub vadd_right_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → SSameSide s x (v +ᵥ y) ↔ SSameSide s x y
+      vadd_right_iff hv = Iff.trans comm (Iff.trans (vadd_left_iff hv) comm)
+
+  pub mod WOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub vadd_left_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → WOppSide s (v +ᵥ x) y ↔ WOppSide s x y
+      vadd_left_iff {v} hv =
+          (λ h. obtain («unfold» h) λ p₁ q. obtain q.1 λ p₂ r. fold (
+              ∣ (- v +ᵥ p₁, (vadd-mem_of_mem-direction (Submodule.neg-mem _ hv) q.0,
+                ∣ (p₂, (r.0,
+                  rw (vsub-vadd-eq-vsub-sub {G = V} {P = P}, sub-neg-eq-add {α = V},
+                      add_comm {G = V}, ← vadd-vsub_assoc {G = V} {P = P})
+                    r.1)) ∣₁)) ∣₁),
+            λ h. obtain («unfold» h) λ p₁ q. obtain q.1 λ p₂ r. fold (
+              ∣ (v +ᵥ p₁, (vadd-mem_of_mem-direction hv q.0,
+                ∣ (p₂, (r.0, rw (vadd-vsub-vadd_cancel_left {G = V} {P = P}) r.1)) ∣₁)) ∣₁))
+
+      pub vadd_right_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → WOppSide s x (v +ᵥ y) ↔ WOppSide s x y
+      vadd_right_iff hv = Iff.trans comm (Iff.trans (vadd_left_iff hv) comm)
+
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub vadd_left_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → SOppSide s (v +ᵥ x) y ↔ SOppSide s x y
+      unfolding SOppSideᵖ
+      vadd_left_iff {s} {x} {v} hv =
+          (λ h.
+              let a : v +ᵥ x ∉ s = dec (h ⬝₁ ⬝₀) in
+              let n : x ∉ s = λ m. a ((vadd-mem_iff_mem_of_mem-direction hv).1 m) in
+              in_and ((WOppSide.vadd_left_iff hv).0 (h ⬝₀)) (in_and (enc n) (h ⬝₁ ⬝₁)),
+            λ h.
+              let a : x ∉ s = dec (h ⬝₁ ⬝₀) in
+              let n : v +ᵥ x ∉ s = λ m. a ((vadd-mem_iff_mem_of_mem-direction hv).0 m) in
+              in_and ((WOppSide.vadd_left_iff hv).1 (h ⬝₀)) (in_and (enc n) (h ⬝₁ ⬝₁)))
+
+      pub vadd_right_iff : {s : AffineSubspace R V P} {x y : P} {v : V} (hv : v ∈ direction s)
+          → SOppSide s x (v +ᵥ y) ↔ SOppSide s x y
+      vadd_right_iff hv = Iff.trans comm (Iff.trans (vadd_left_iff hv) comm)
+
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
+        {s : AffineSubspace R V P} where
+      pub smul-vsub-vadd_left :
+          {p₁ p₂ : P} (x : P) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) {t : R} (ht : 𝟘 ≤ t)
+          → WSameSide s (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂) x
+      smul-vsub-vadd_left {p₁} {p₂} x hp₁ hp₂ ht = fold (
+          ∣ (p₂, (hp₂,
+            ∣ (p₁, (hp₁,
+              rw (vadd-vsub {G = V} {P = P}) (SameRay.SameRay-nonneg_smul_left _ ht))) ∣₁)) ∣₁)
+
+      pub smul-vsub-vadd_right :
+          {p₁ p₂ : P} (x : P) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) {t : R} (ht : 𝟘 ≤ t)
+          → WSameSide s x (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂)
+      smul-vsub-vadd_right x hp₁ hp₂ ht = symm (smul-vsub-vadd_left x hp₁ hp₂ ht)
+
+      pub line_map_left : {x : P} (y : P) (h : x ∈ s) {t : R} (ht : 𝟘 ≤ t)
+          → WSameSide s (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t) y
+      unfolding AffineMap.const AffineMap.line_map DFunLike.coe Function.const LinearMap.smul_right
+          LinearMap.to_affine_map
+      line_map_left y h ht = smul-vsub-vadd_left y h h ht
+
+      pub line_map_right : {x : P} (y : P) (h : x ∈ s) {t : R} (ht : 𝟘 ≤ t)
+          → WSameSide s y (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t)
+      line_map_right y h ht = symm (line_map_left y h ht)
+
+  pub mod WOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
+        {s : AffineSubspace R V P} where
+      pub smul-vsub-vadd_left :
+          {p₁ p₂ : P} (x : P) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) {t : R} (ht : t ≤ 𝟘)
+          → WOppSide s (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂) x
+      smul-vsub-vadd_left {p₁} {p₂} x hp₁ hp₂ {t} ht =
+          let r : SameRay R (t • ◌-ᵥ◌ x p₁) (p₁ -ᵥ x) =
+            rw (← neg-neg {G = R} t, neg-smul {R = R} {M = V}, ← smul-neg {M = R} {A = V},
+                neg-vsub-eq-vsub_rev {G = V} {P = P})
+              (SameRay.SameRay-nonneg_smul_left _ (neg_nonneg.1 ht)) in
+          fold (∣ (p₂, (hp₂, ∣ (p₁, (hp₁, rw (vadd-vsub {G = V} {P = P}) r)) ∣₁)) ∣₁)
+
+      pub smul-vsub-vadd_right :
+          {p₁ p₂ : P} (x : P) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) {t : R} (ht : t ≤ 𝟘)
+          → WOppSide s x (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂)
+      smul-vsub-vadd_right x hp₁ hp₂ ht = symm (smul-vsub-vadd_left x hp₁ hp₂ ht)
+
+      pub line_map_left : {x : P} (y : P) (h : x ∈ s) {t : R} (ht : t ≤ 𝟘)
+          → WOppSide s (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t) y
+      line_map_left y h ht = rw AffineMap.line_map_apply (smul-vsub-vadd_left y h h ht)
+
+      pub line_map_right : {x : P} (y : P) (h : x ∈ s) {t : R} (ht : t ≤ 𝟘)
+          → WOppSide s y (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t)
+      line_map_right y h ht = symm (line_map_left y h ht)
+
+pub mod Wbtw where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+    pub w_same_side₂₃ : {s : AffineSubspace R V P} {x y z : P} (h : Wbtw R V x y z) (hx : x ∈ s)
+        → AffineSubspace.WSameSide s y z
+    unfolding Set Set.Icc Set.image Wbtwᵖ affine_segment ◌∈ᵖ◌
+    w_same_side₂₃ {x} {y} {z} h hx =
+        obtain (dec {P = ∃ λ (t : R). (𝟘 ≤ t × t ≤ 𝟙) × ⟦ AffineMap.line_map x z ⟧ᵃ t ≡ y} h)
+          λ t p. rw (← p.1) (AffineSubspace.WSameSide.line_map_left z hx p.0.0)
+
+    pub w_same_side₃₂ : {s : AffineSubspace R V P} {x y z : P} (h : Wbtw R V x y z) (hx : x ∈ s)
+        → AffineSubspace.WSameSide s z y
+    w_same_side₃₂ h hx = AffineSubspace.WSameSide.symm (w_same_side₂₃ h hx)
+
+    pub w_same_side₁₂ : {s : AffineSubspace R V P} {x y z : P} (h : Wbtw R V x y z) (hz : z ∈ s)
+        → AffineSubspace.WSameSide s x y
+    w_same_side₁₂ h hz = w_same_side₃₂ (symm h) hz
+
+    pub w_same_side₂₁ : {s : AffineSubspace R V P} {x y z : P} (h : Wbtw R V x y z) (hz : z ∈ s)
+        → AffineSubspace.WSameSide s y x
+    w_same_side₂₁ h hz = w_same_side₂₃ (symm h) hz
+
+    pub w_opp_side₁₃ : {s : AffineSubspace R V P} {x y z : P} (h : Wbtw R V x y z) (hy : y ∈ s)
+        → AffineSubspace.WOppSide s x z
+    unfolding Set Set.Icc Set.image Wbtwᵖ affine_segment ◌∈ᵖ◌
+    w_opp_side₁₃ {x} {y} {z} h hy =
+        obtain
+          {P = λ t. t ∈ Set.Icc (𝟘 {α = R}) 𝟙 × ⟦ AffineMap.line_map ⦃modkV1 = modRV⦄ x z ⟧ᵃ t ≡ y}
+          (dec h)
+          λ t (l, r).
+            let (a, b) = out_and l in
+            let hy' = rw (← r) at hy in
+            AffineSubspace.WOppSide.fold (
+              ∣ (_, (hy',
+                ∣ (_, (hy',
+                  or_elim (lt-or-eq_of_le (dec b))
+                    (λ b'.
+                      or_elim (lt-or-eq_of_le (dec a))
+                        (λ a'. SameRay.fold (or_inr (or_inr (
+                            witness₂ (𝟙 - t) t
+                              ((sub-pos
+                                    ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono
+                                      R ⦃rcaN = AddRightCancelMonoid.to_is_right_cancel_add⦄⦄).1
+                                  b',
+                                (a',
+                                rw (AffineMap.line_map_apply, vadd-vsub_assoc _ x z,
+                                    vsub-vadd-eq-vsub-sub x x, ← neg-vsub-eq-vsub_rev {G = V} z x,
+                                    vsub_self x)
+                                  (by_module R (reify vectors) tt)))))))
+                        λ e. rw (← e) (
+                          of_eq-true (
+                            simp (AffineMap.line_map_apply_zero, vsub_self {G = V} {P = P},
+                              SameRay.zero_leftᵖ))))
+                    λ e. rw e (
+                      of_eq-true (
+                        simp (AffineMap.line_map_apply_one, vsub_self {G = V} {P = P},
+                          SameRay.zero_rightᵖ))))) ∣₁)) ∣₁)
+
+    pub w_opp_side₃₁ : {s : AffineSubspace R V P} {x y z : P} (h : Wbtw R V x y z) (hy : y ∈ s)
+        → AffineSubspace.WOppSide s z x
+    w_opp_side₃₁ h hy = w_opp_side₁₃ (symm h) hy
+
+pub mod AffineSubspace where
+  pub mod WSameSide where
+    -- If `x` and `y` are displaced from points of `s` by multiples of a common vector whose
+    -- coefficients have nonnegative product, they are weakly on the same side of `s`.
+    pub of_vsub-eq-smul {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y p₁ p₂ : P}
+        {m : V} {c₁ c₂ : R} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (h₁ : x -ᵥ p₁ ≡ c₁ • m)
+        (h₂ : y -ᵥ p₂ ≡ c₂ • m) (hc : 𝟘 ≤ c₁ * c₂)
+        → WSameSide s x y
+    of_vsub-eq-smul {p₁} {p₂} hp₁ hp₂ h₁ h₂ hc =
+        fold (∣ (p₁, (hp₁, ∣ (p₂, (hp₂, rw (h₁, h₂) (SameRay.smul-smul_of_mul_nonneg hc))) ∣₁)) ∣₁)
+
+  pub mod WOppSide where
+    -- If `x` and `y` are displaced from points of `s` by multiples of a common vector whose
+    -- coefficients have nonpositive product, they are weakly on opposite sides of `s`.
+    pub of_vsub-eq-smul {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y p₁ p₂ : P}
+        {m : V} {c₁ c₂ : R} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (h₁ : x -ᵥ p₁ ≡ c₁ • m)
+        (h₂ : y -ᵥ p₂ ≡ c₂ • m) (hc : c₁ * c₂ ≤ 𝟘)
+        → WOppSide s x y
+    of_vsub-eq-smul {V} {P} {y} {p₁} {p₂} {m} {c₁} {c₂} hp₁ hp₂ h₁ h₂ hc = fold (
+        ∣ (p₁, (hp₁,
+          ∣ (p₂, (hp₂,
+            rw (h₁, h₂')
+              (SameRay.smul-smul_of_mul_nonneg (rw (mul-neg c₁ c₂) (neg_nonneg.1 hc))))) ∣₁)) ∣₁)
       where
-        sw : (a b z : E) → z ∈ segment 𝕜 a b → z ∈ segment 𝕜 b a
-        sw a b z h = obtain (out_ex h) λ p hp. obtain (out_ex hp) λ q hq.
-            let (h1, r1) = out_and hq in
-            let (h2, r2) = out_and r1 in
-            let (h3, h4) = out_and r2 in
-            in_ex q (
-              in_ex p (
-                in_and h2 (
-                  in_and h1 (
-                    in_and (in_eq (add_comm q p ∙ out_eq h3))
-                      (in_eq (add_comm (q • b) (p • a) ∙ out_eq h4))))))
+        h₂' : p₂ -ᵥ y ≡ (- c₂) • m
+        h₂' = rw (← neg-vsub-eq-vsub_rev {G = V} {P = P} y p₂, h₂, neg-smul c₂ m)
 
-    pub open_segment_symm : (x y : E) → open_segment 𝕜 x y ≡ open_segment 𝕜 y x
-    unfolding Set.Unwrapᵖ open_segment ∃ᵖ ◌∈ᵖ◌
-    open_segment_symm x y = Set.ext λ w. (sw w x y, sw w y x)
+  pub mod SSameSide where
+    -- If `x` and `y` lie off `s` and are displaced from points of `s` by multiples of a common
+    -- vector whose coefficients have nonnegative product, they are strictly on the same side of
+    -- `s`.
+    pub of_vsub-eq-smul {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y p₁ p₂ : P}
+        {m : V} {c₁ c₂ : R} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (h₁ : x -ᵥ p₁ ≡ c₁ • m)
+        (h₂ : y -ᵥ p₂ ≡ c₂ • m) (hc : 𝟘 ≤ c₁ * c₂) (hx : x ∉ s) (hy : y ∉ s)
+        → SSameSide s x y
+    of_vsub-eq-smul hp₁ hp₂ h₁ h₂ hc hx hy =
+        fold (WSameSide.of_vsub-eq-smul hp₁ hp₂ h₁ h₂ hc, (hx, hy))
+
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ where
+      pub fold :
+          ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+          ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+          (h : WOppSide s x y × (x ∉ s × y ∉ s))
+          → SOppSide s x y
+      unfolding SOppSideᵖ
+      fold h = enc h
+
+      -- If `x` and `y` lie off `s` and are displaced from points of `s` by multiples of a common
+      -- vector whose coefficients have nonpositive product, they are strictly on opposite sides of
+      -- `s`.
+      pub of_vsub-eq-smul :
+          ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+          ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y p₁ p₂ : P}
+          {m : V} {c₁ c₂ : R} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (h₁ : x -ᵥ p₁ ≡ c₁ • m)
+          (h₂ : y -ᵥ p₂ ≡ c₂ • m) (hc : c₁ * c₂ ≤ 𝟘) (hx : x ∉ s) (hy : y ∉ s)
+          → SOppSide s x y
+      of_vsub-eq-smul hp₁ hp₂ h₁ h₂ hc hx hy =
+          fold (WOppSide.of_vsub-eq-smul hp₁ hp₂ h₁ h₂ hc, (hx, hy))
+
+  pub mod WOppSide where
+    pub self_iff {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x : P}
+        → WOppSide s x x ↔ x ∈ s
+    self_iff {V} {P} {s} {x} =
+        (λ w'. obtain («unfold» w') λ p₁ r.
+            let (hp₁, e) = r in
+            obtain e λ p₂ r2.
+              let (hp₂, h) = r2 in
+              obtain₂ (SameRay.exists_eq-smul-add h) λ a b q.
+                let h₁ : x ≡ ◌+ᵥ◌ {G = V} (a • (p₂ -ᵥ p₁)) p₁ = (eq-vadd_iff_vsub-eq x _ p₁).1 (
+                  rw (add_comm {G = V} (x -ᵥ p₁) (p₂ -ᵥ x),
+                      vsub-add-vsub_cancel {G = V} {P = P} p₂ x p₁)
+                    at q.1.1.1.0) in
+                rw h₁ (smul-vsub-vadd-mem s a hp₂ hp₁ hp₁),
+          λ h. fold (∣ (x, (h, ∣ (x, (h, SameRay.rfl)) ∣₁)) ∣₁))
+
+  pub not-SOppSide_self {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ (s : AffineSubspace R V P) (x : P)
+      → ¬ SOppSide s x x
+  not-SOppSide_self s x h = let (w', (hx, _)) = SOppSide.unfold h in hx (WOppSide.self_iff.0 w')
+
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub iff_exists_left : {s : AffineSubspace R V P} {x y p₁ : P} (h : p₁ ∈ s)
+          → WSameSide s x y ↔ x ∈ s ∨₁ ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂)
+      iff_exists_left {s} {x} {y} {p₁} h =
+          (λ a. obtain («unfold» a) λ p₁' (hp₁', right). obtain right λ p₂' (hp₂', right').
+              or_elim (SameRay.unfold right')
+                (λ h0. rw (simp vsub-eq-zero_iff_eq at h0) (or_inl hp₁'))
+                λ h₃.
+                  or_elim h₃
+                    (λ h0. or_inr (∣ (p₂', (hp₂', rw h0 (SameRay.zero_right (x -ᵥ p₁)))) ∣₁))
+                    λ h₄. obtain₂ h₄ λ r₁ r₂ (hr₁, (hr₂, hr)). or_inr (
+                      ∣ ((r₁ / r₂) • (p₁ -ᵥ⟨ V ⟩ p₁') +ᵥ p₂',
+                        (smul-vsub-vadd-mem s (r₁ / r₂) h hp₁' hp₂',
+                        SameRay.fold (or_inr (or_inr (
+                            witness₂ r₁ r₂ (hr₁, (hr₂,
+                              rw (vsub-vadd-eq-vsub-sub {G = V} {P = P}, smul-sub {M = R} {A = V} _,
+                                ← hr, smul-smul {M = R} {α = V},
+                                mul-div_cancel₀ {G₀ = R} r₁ (Ne.symm (ne_of_lt hr₂)),
+                                ← smul-sub {M = R} {A = V} _,
+                                vsub-sub-vsub_cancel_right {G = V} {P = P})))))))) ∣₁),
+            λ a.
+              or_elim a (of_left_mem y)
+                λ h'. obtain h' λ h₁ (h₂, h₃). fold (∣ (p₁, (h, ∣ (h₁, (h₂, h₃)) ∣₁)) ∣₁))
+
+      pub iff_exists_right : {s : AffineSubspace R V P} {x y p₂ : P} (h : p₂ ∈ s)
+          → WSameSide s x y ↔ y ∈ s ∨₁ ∃ λ (p₁ : P). p₁ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂)
+      iff_exists_right h = Iff.trans comm (
+          Iff.trans (iff_exists_left h)
+            (Or.imp (λ a. a) λ e. ∥∥₁_map e λ (p, (hp, r)). (p, (hp, SameRay.SameRay-comm.0 r)),
+              Or.imp (λ a. a) λ e. ∥∥₁_map e λ (p, (hp, r)). (p, (hp, SameRay.SameRay-comm.0 r))))
+
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub iff_exists_left : {p₁ : P} (h : p₁ ∈ s)
+          → SSameSide s x y
+            ↔ x ∉ s × (y ∉ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂))
+      iff_exists_left h =
+          (λ w'.
+              let (ws, (hx, hy)) = «unfold» w' in
+              (hx, (hy, or_elim ((WSameSide.iff_exists_left h).0 ws) (λ m. absurd (hx m)) λ e. e)),
+            λ (hx, (hy, e)). fold ((WSameSide.iff_exists_left h).1 (or_inr e), (hx, hy)))
+
+      pub iff_exists_right : {p₂ : P} (h : p₂ ∈ s)
+          → SSameSide s x y
+            ↔ x ∉ s × (y ∉ s × ∃ λ (p₁ : P). p₁ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (y -ᵥ p₂))
+      iff_exists_right h =
+          (λ w'.
+              let (ws, (hx, hy)) = «unfold» w' in
+              (hx, (hy, or_elim ((WSameSide.iff_exists_right h).0 ws) (λ m. absurd (hy m)) λ e. e)),
+            λ (hx, (hy, e)). fold ((WSameSide.iff_exists_right h).1 (or_inr e), (hx, hy)))
+
+  pub mod WOppSide where
+    pub iff_exists_left {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y p₁ : P}
+        (h : p₁ ∈ s)
+        → WOppSide s x y ↔ x ∈ s ∨₁ ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y)
+    iff_exists_left {R} {V} {P} {s} {x} {y} {p₁} h =
+        (λ w'. obtain («unfold» w') λ p₁' a. obtain a.1 λ p₂' b.
+            or_elim (SameRay.unfold b.1)
+              (λ h0. or_inl (subst (λ q. q ∈ s) (sym (vsub-eq-zero_iff_eq.0 h0)) a.0))
+              λ rest.
+                or_elim rest (λ h0. or_inr (∣ (p₂', (b.0, rw h0 (SameRay.zero_right _))) ∣₁))
+                  λ ex. obtain₂ ex λ r₁ r₂ hh.
+                    let e : r₂ * (- r₁ / r₂) ≡ - r₁ =
+                      field_simp (in_field R ⨾ (ne_of_gt hh.1.0)) (reify terms) found tt in
+                    let v' : V = (- r₁ / r₂) • (p₁ -ᵥ p₁') in
+                    or_inr (
+                      ∣ (v' +ᵥ p₂', (smul-vsub-vadd-mem s (- r₁ / r₂) h a.0 b.0,
+                        SameRay.fold (or_inr (or_inr (
+                            witness₂ r₁ r₂ (hh.0, (hh.1.0,
+                              rw (vadd-vsub_assoc {G = V} {P = P},
+                                  ← vsub-sub-vsub_cancel_right {G = V} {P = P} x p₁ p₁')
+                                (key (x -ᵥ p₁') (p₁ -ᵥ p₁') (p₂' -ᵥ y) (- r₁ / r₂) r₁ r₂ e
+                                  hh.1.1)))))))) ∣₁),
+          λ h'.
+            or_elim h' (of_left_mem y) λ ex. obtain ex λ p₂ q. fold (∣ (p₁, (h, ∣ (p₂, q) ∣₁)) ∣₁))
       where
-        sw : (t p q : E) → t ∈ open_segment 𝕜 p q → t ∈ open_segment 𝕜 q p
-        sw t p q h = obtain (out_ex h) λ a ha. obtain (out_ex ha) λ b hb.
-            let (p1, r) = out_and hb in
-            let (p2, r2) = out_and r in
-            let (e1, e2) = out_and r2 in
-            in_ex b (
-              in_ex a (
-                in_and p2 (
-                  in_and p1 (
-                    in_and (in_eq (add_comm b a ∙ out_eq e1))
-                      (in_eq (add_comm (b • q) (a • p) ∙ out_eq e2))))))
+        key : (a b c : V) (q r₁ r₂ : R)
+            → r₂ * q ≡ - r₁
+            → r₁ • a ≡ r₂ • c
+            → r₁ • (a - b) ≡ r₂ • (q • b + c)
+        key a b c q r₁ r₂ e hr =
+            let t1 : r₂ • (q • b + c) ≡ (r₂ * q) • b + r₂ • c = by_module R (reify vectors) tt in
+            rw (t1, e, ← hr) (by_module R (reify vectors) tt)
 
-    pub open_segment-subset-segment : (x y : E) → open_segment 𝕜 x y ⊆ x ─⟨ 𝕜 ⟩ y
-    unfolding Set.Subsetᵖ Set.Unwrapᵖ open_segment segment ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    open_segment-subset-segment x y = in_all₂ λ z h. obtain (out_ex h) λ p hp.
-        obtain (out_ex hp) λ q hq.
-          let (h1, r1) = out_and hq in
-          let (h2, r2) = out_and r1 in
-          in_ex p (in_ex q (in_and (le_of_lt h1) (in_and (le_of_lt h2) r2)))
+    pub iff_exists_right {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y p₂ : P}
+        (h : p₂ ∈ s)
+        → WOppSide s x y ↔ y ∈ s ∨₁ ∃ λ (p₁ : P). p₁ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y)
+    iff_exists_right {V} {P} {x} {y} {p₂} h = Iff.trans comm (
+        Iff.trans (iff_exists_left h)
+          (λ a. or_elim a or_inl λ h. obtain h λ p (hp, hr). or_inr (
+              ∣ (p, (hp,
+                SameRay.SameRay-comm.1 (SameRay.neg_iff.0 (
+                    rw (neg-vsub-eq-vsub_rev {G = V} p₂ y, neg-vsub-eq-vsub_rev {G = V} {P = P})
+                      hr)))) ∣₁),
+            λ a. or_elim a or_inl λ h. obtain h λ p (hp, hr). or_inr (
+              ∣ (p, (hp,
+                SameRay.SameRay-comm.1 (SameRay.neg_iff.0 (
+                    rw (neg-vsub-eq-vsub_rev {G = V} p x, neg-vsub-eq-vsub_rev {G = V} {P = P})
+                      hr)))) ∣₁)))
 
-    pub segment-subset_iff : {s : Set E} {x y : E}
-        → x ─⟨ 𝕜 ⟩ y ⊆ s ↔ ((a b : 𝕜) → 𝟘 ≤ a → 𝟘 ≤ b → a + b ≡ 𝟙 → a • x + b • y ∈ s)
-    unfolding Set Set.Subsetᵖ segment ◌∈ᵖ◌ ◌≤ᵖ◌
-    segment-subset_iff {s} {x} {y} =
-        (λ H a b ha hb hab.
-            Set.Subset.unfold H (a • x + b • y)
-              (in_ex a (in_ex b (in_and ha (in_and hb (in_and (in_eq hab) in_refl))))),
-          λ H. dec (
-            Set.Subset.fold λ z hz. obtain (out_ex hz) λ a ha.
-              obtain (out_ex ha) λ b h.
-                rw (sym (out_eq (h ⬝₁ ⬝₁ ⬝₁))) (H a b (h ⬝₀) (h ⬝₁ ⬝₀) (out_eq (h ⬝₁ ⬝₁ ⬝₀)))))
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub iff_exists_left : {p₁ : P} (h : p₁ ∈ s)
+          → SOppSide s x y
+            ↔ x ∉ s × (y ∉ s × ∃ λ (p₂ : P). p₂ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y))
+      iff_exists_left h =
+          (λ h'.
+              let k = «unfold» h' in
+              (k.1.0, (k.1.1, (or_iff_right k.1.0).0 ((WOppSide.iff_exists_left h).0 k.0))),
+            λ (a, (b, c)). fold ((WOppSide.iff_exists_left h).1 (or_inr c), (a, b)))
 
-    pub open_segment-subset_iff : {s : Set E} {x y : E}
-        → open_segment 𝕜 x y ⊆ s ↔ ((a b : 𝕜) → 𝟘 < a → 𝟘 < b → a + b ≡ 𝟙 → a • x + b • y ∈ s)
-    unfolding Set.Subsetᵖ Set.Unwrapᵖ open_segment ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    open_segment-subset_iff {x} {y} =
-        (λ H a b ha hb hab.
-            H
-            ⬝ (a • x + b • y)
-            ⬝ in_ex a (in_ex b (in_and ha (in_and hb (in_and (in_eq hab) in_refl)))),
-          λ H. in_all₂ λ z h. obtain (out_ex h) λ a ha. obtain (out_ex ha) λ b hb.
-            let (h1, r1) = out_and hb in
-            let (h2, r2) = out_and r1 in
-            let (h3, h4) = out_and r2 in rw (← out_eq h4) (H a b h1 h2 (out_eq h3)))
+      pub iff_exists_right : {p₂ : P} (h : p₂ ∈ s)
+          → SOppSide s x y
+            ↔ x ∉ s × (y ∉ s × ∃ λ (p₁ : P). p₁ ∈ s × SameRay R (x -ᵥ⟨ V ⟩ p₁) (p₂ -ᵥ y))
+      iff_exists_right h =
+          (λ h'.
+              let k = «unfold» h' in
+              (k.1.0, (k.1.1, (or_iff_right k.1.1).0 ((WOppSide.iff_exists_right h).0 k.0))),
+            λ (a, (b, c)). fold ((WOppSide.iff_exists_right h).1 (or_inr c), (a, b)))
 
-  mod _ ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ where
-    pub left_mem-segment : ⦃act𝕜E : MulActionWithZero 𝕜 E⦄ (x y : E) → x ∈ x ─⟨ 𝕜 ⟩ y
-    unfolding Set.Unwrapᵖ segment ∃ᵖ ◌∈ᵖ◌
-    left_mem-segment x y = in_ex 𝟙 (
-        in_ex 𝟘 (
-          in_and zero-le-one (
-            in_and (le_refl 𝟘) (
-              in_and (in_eq (add-zero 𝟙)) (in_eq (rw (zero-smul 𝕜 y, one-smul 𝕜 x, add-zero x)))))))
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y z : P} (hxy : WSameSide s x y) where
+      pub trans : (hyz : WSameSide s y z) (hy : y ∉ s) → WSameSide s x z
+      trans hyz hy = obtain («unfold» hxy) λ p₁ (hp₁, right). obtain right λ _ (hp₂, hxy').
+          obtain (simp (or_iff_right hy) at (simp (iff_exists_left hp₂) at hyz)) λ p₃ (hp₃, hyz').
+            fold (
+              ∣ (p₁, (hp₁,
+                ∣ (p₃, (hp₃,
+                  SameRay.trans hxy' hyz'
+                    λ h. absurd (hy (rw (simp vsub-eq-zero_iff_eq at h) hp₂)))) ∣₁)) ∣₁)
 
-    pub right_mem-segment : ⦃act𝕜E : MulActionWithZero 𝕜 E⦄ (x y : E) → y ∈ x ─⟨ 𝕜 ⟩ y
-    right_mem-segment x y = grind (Up.Segment.left_mem-segment, Up.Segment.segment_symm)
+      pub trans_SSameSide : (hyz : SSameSide s y z) → WSameSide s x z
+      trans_SSameSide hyz = let h = SSameSide.unfold hyz in trans h.0 h.1.0
 
-    pub segment_same : ⦃mod𝕜E : Module 𝕜 E⦄ (x : E) → x ─⟨ 𝕜 ⟩ x ≡ ｛ x ｝ˢ
-    unfolding Set.Unwrapᵖ segment ∃ᵖ ◌∈ᵖ◌
-    segment_same x = Set.ext λ z.
-        (λ h. obtain (out_ex h) λ a ha. obtain (out_ex ha) λ b hb.
-            let (h1, r1) = out_and hb in
-            let (h2, r2) = out_and r1 in
-            let (h3, h4) = out_and r2 in
-            Set.mem-singleton_iff.1
-              (sym (out_eq h4) ∙ sym (add-smul a b x) ∙ ap (◌• x) (out_eq h3) ∙ one-smul 𝕜 x),
-          λ h. rw (Set.mem-singleton_iff.0 h) (left_mem-segment x x))
+      pub trans_WOppSide : (hyz : WOppSide s y z) (hy : y ∉ s) → WOppSide s x z
+      trans_WOppSide hyz hy = obtain («unfold» hxy) λ p₁ (hp₁, right). obtain right λ _ (hp₂, hxy').
+          obtain (simp (or_iff_right hy) at (simp (WOppSide.iff_exists_left hp₂) at hyz))
+            λ p₃ (hp₃, hyz'). WOppSide.fold (
+              ∣ (p₁, (hp₁,
+                ∣ (p₃, (hp₃,
+                  SameRay.trans hxy' hyz'
+                    λ h. absurd (hy (rw (simp vsub-eq-zero_iff_eq at h) hp₂)))) ∣₁)) ∣₁)
 
-    pub insert_endpoints_open_segment :
-        ⦃mod𝕜E : Module 𝕜 E⦄ (x y : E) → insert x (insert y (open_segment 𝕜 x y)) ≡ x ─⟨ 𝕜 ⟩ y
-    unfolding Set.Subsetᵖ Set.Unwrapᵖ open_segment segment ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    insert_endpoints_open_segment x y =
-        subset_antisymm_iff.1
-          (Set.insert-subset_iff.1 (left_mem-segment x y,
-              Set.insert-subset_iff.1 (right_mem-segment x y, open_segment-subset-segment x y)),
-            in_all₂ λ z h. obtain (out_ex h) λ a ha. obtain (out_ex ha) λ b hb.
-              let (h1, r1) = out_and hb in
-              let (h2, r2) = out_and r1 in
-              let (h3, h4) = out_and r2 in
-              or_elim (eq-or-lt_of_le h2)
-                (λ e.
-                  let p : a ≡ 𝟙 = sym (add-zero a) ∙ ap (a +◌) e ∙ out_eq h3 in
-                  let q : a • x + b • y ≡ x =
-                    rw (p, ← e, one-smul 𝕜 x, zero-smul 𝕜 y, add-zero x) in
-                  Set.mem-insert_iff.1 (or_inl (sym (out_eq h4) ∙ q)))
-                λ hb'.
-                  or_elim (eq-or-lt_of_le h1)
-                    (λ e.
-                      let p : b ≡ 𝟙 = sym (zero-add b) ∙ ap (◌+ b) e ∙ out_eq h3 in
-                      let q : a • x + b • y ≡ y =
-                        rw (p, ← e, one-smul 𝕜 y, zero-smul 𝕜 x, zero-add y) in
-                      Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl
-                        (sym (out_eq h4) ∙ q)))))
-                    λ ha'. Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr
-                        (in_ex a (in_ex b (in_and ha' (in_and hb' r2))))))))
+      pub trans_SOppSide : (hyz : SOppSide s y z) → WOppSide s x z
+      trans_SOppSide hyz = let h = SOppSide.unfold hyz in trans_WOppSide h.0 h.1.0
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄
-    ⦃mod𝕜E : Module 𝕜 E⦄ where
-  pub mem-open_segment_of_ne_left_right :
-      {x y z : E} (hx : x ≢ z) (hy : y ≢ z) (hz : z ∈ x ─⟨ 𝕜 ⟩ y) → z ∈ open_segment 𝕜 x y
-  unfolding Set Set.insert ◌∈ᵖ◌
-  mem-open_segment_of_ne_left_right hx hy hz =
-      Or.resolve_left
-        (Or.resolve_left (dec (rw (← insert_endpoints_open_segment _) at hz)) (Ne.symm hx))
-        (Ne.symm hy)
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y z : P} (hxy : SSameSide s x y) where
+      pub trans_WSameSide : (hyz : WSameSide s y z) → WSameSide s x z
+      trans_WSameSide hyz =
+          WSameSide.symm (WSameSide.trans_SSameSide (WSameSide.symm hyz) (symm hxy))
 
-  pub open_segment-subset_iff_segment-subset :
-      {s : Set E} {x y : E} (hx : x ∈ s) (hy : y ∈ s) → open_segment 𝕜 x y ⊆ s ↔ x ─⟨ 𝕜 ⟩ y ⊆ s
-  open_segment-subset_iff_segment-subset {x} {y} hx hy =
-      rw (← insert_endpoints_open_segment 𝕜 x y)
-        (λ h. Set.insert-subset_iff.1 (hx, Set.insert-subset_iff.1 (hy, h)),
-          λ h. (Set.insert-subset_iff.0 (Set.insert-subset_iff.0 h).1).1)
+      pub trans : (hyz : SSameSide s y z) → SSameSide s x z
+      trans hyz = fold (WSameSide.trans_SSameSide (w_same_side hxy) hyz, ((«unfold» hxy).1.0,
+          («unfold» hyz).1.1))
 
-  pub segment-lift {μ} :
-      (R : Type μ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃modRE : Module R E⦄
-      ⦃modR𝕜 : Module R 𝕜⦄ ⦃stR : IsScalarTower R 𝕜 E⦄ ⦃smpmR𝕜 : SMulPosMono R 𝕜⦄ (x y : E)
-      → x ─⟨ R ⟩ y ⊆ x ─⟨ 𝕜 ⟩ y
-  unfolding Set segment ◌∈ᵖ◌ ◌≤ᵖ◌
-  segment-lift R x y =
-      let k : (t : R) → 𝟘 ≤ t → El (𝟘 ≤ᵖ t • 𝟙 {α = 𝕜}) = λ t o.
-        subst (λ u. u ≤ t • 𝟙 {α = 𝕜}) (zero-smul R 𝟙)
-          (smul-le-smul_of_nonneg_right {α = R} {β = 𝕜} o (zero-le-one {α = 𝕜})) in
-      dec (
-        Set.Subset.fold λ z m. obtain (out_ex m) λ a n. obtain (out_ex n) λ b h. dec (
-          in_ex (a • 𝟙) (
-            in_ex (b • 𝟙) (
-              in_and (k a (dec (h ⬝₀))) (
-                in_and (k b (dec (h ⬝₁ ⬝₀))) (
-                  in_and
-                    (in_eq (sym (add-smul a b 𝟙) ∙ ap (◌• 𝟙) (out_eq (h ⬝₁ ⬝₁ ⬝₀)) ∙ one-smul R 𝟙))
-                    (in_eq (
-                      ap₂ ◌+◌ (smul_assoc {N = 𝕜} a 𝟙 x ∙ ap (a •◌) (one-smul 𝕜 x))
-                        (smul_assoc {N = 𝕜} b 𝟙 y ∙ ap (b •◌) (one-smul 𝕜 y))
-                      ∙ out_eq (h ⬝₁ ⬝₁ ⬝₁)))))))))
+      pub trans_WOppSide : (hyz : WOppSide s y z) → WOppSide s x z
+      trans_WOppSide hyz = WSameSide.trans_WOppSide (w_same_side hxy) hyz («unfold» hxy).1.1
 
-  pub open_segment-lift {μ} :
-      (R : Type μ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃modRE : Module R E⦄
-      ⦃modR𝕜 : Module R 𝕜⦄ ⦃stR : IsScalarTower R 𝕜 E⦄ ⦃nt𝕜 : Nontrivial 𝕜⦄
-      ⦃smpsmR𝕜 : SMulPosStrictMono R 𝕜⦄ (x y : E)
-      → open_segment R x y ⊆ open_segment 𝕜 x y
-  unfolding Set open_segment ◌∈ᵖ◌ ◌≤ᵖ◌
-  open_segment-lift R x y =
-      let k : (t : R) → 𝟘 < t → El (𝟘 <ᵖ t • 𝟙 {α = 𝕜}) = λ t o.
-        subst (λ u. u < t • 𝟙 {α = 𝕜}) (zero-smul R 𝟙)
-          (smul-lt-smul_of_pos_right o (zero-lt-one ⦃h = NeZero.one⦄)) in
-      dec (
-        Set.Subset.fold λ z m. obtain (out_ex m) λ a n. obtain (out_ex n) λ b h. dec (
-          in_ex (a • 𝟙) (
-            in_ex (b • 𝟙) (
-              in_and (k a (dec (h ⬝₀))) (
-                in_and (k b (dec (h ⬝₁ ⬝₀))) (
-                  in_and
-                    (in_eq (
-                      sym (add-smul a b 𝟙)
-                      ∙ ap (◌• 𝟙 {α = 𝕜}) (out_eq (h ⬝₁ ⬝₁ ⬝₀))
-                      ∙ one-smul R 𝟙))
-                    (in_eq (
-                      ap₂ ◌+◌ (smul_assoc {N = 𝕜} a 𝟙 x ∙ ap (a •◌) (one-smul 𝕜 x))
-                        (smul_assoc {N = 𝕜} b 𝟙 y ∙ ap (b •◌) (one-smul 𝕜 y))
-                      ∙ out_eq (h ⬝₁ ⬝₁ ⬝₁)))))))))
+      pub trans_SOppSide : (hyz : SOppSide s y z) → SOppSide s x z
+      trans_SOppSide hyz =
+          let h = SOppSide.unfold hyz in
+          SOppSide.fold (trans_WOppSide h.0, ((«unfold» hxy).1.0, h.1.1))
 
-mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
-    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃arm𝕜 : AddRightMono 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-  pub open_segment_same :
-      ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃nt𝕜 : Nontrivial 𝕜⦄ ⦃do𝕜 : DenselyOrdered 𝕜⦄ (x : E)
-      → open_segment 𝕜 x x ≡ ｛ x ｝ˢ
-  unfolding Set Set.singleton open_segment ◌∈ᵖ◌
-  open_segment_same ⦃zlo𝕜⦄ x = Set.ext λ z.
-      (λ h.
-          obtain₂ {β = λ _. 𝕜} {P = λ a b. 𝟘 < a × (𝟘 < b × (a + b ≡ 𝟙 × a • x + b • x ≡ z))}
-            (dec h) λ _ _ (_, (_, (e, q))). via q (simp (eq_commᵖ, ← add-smul _, e, one-smul _)),
-        λ h. obtain (DenselyOrdered.dense 𝟘 𝟙 (zero-lt-one ⦃h = NeZero.one⦄)) λ a (p, q). dec (
-          in_ex a (
-            in_ex (𝟙 - a) (
-              in_and p (
-                in_and (sub-pos_of_lt q) (
-                  in_and (in_eq (add-sub_cancel a 𝟙)) (
-                    rw (← add-smul {R = 𝕜} {M = E} _, add-sub_cancel a 𝟙, one-smul _, out_eq h)
-                      in_refl)))))))
+  pub mod WOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y z : P} (hxy : WOppSide s x y) where
+      pub trans_WSameSide : (hyz : WSameSide s y z) (hy : y ∉ s) → WOppSide s x z
+      trans_WSameSide hyz hy = symm (WSameSide.trans_WOppSide (WSameSide.symm hyz) (symm hxy) hy)
 
-  pub segment-eq-image : (x y : E) → x ─⟨ 𝕜 ⟩ y ≡ (λ (θ : 𝕜). (𝟙 - θ) • x + θ • y) '' Set.Icc 𝟘 𝟙
-  unfolding Set.Icc Set.Unwrapᵖ Set.image segment ◌∈ᵖ◌
-  segment-eq-image x y = Set.ext λ z.
-      (λ h. obtain (out_ex h) λ a ha. obtain (out_ex ha) λ b hb.
-          let (h1, r1) = out_and hb in
-          let (h2, r2) = out_and r1 in
-          let (h3, h4) = out_and r2 in
-          in_ex b (
-            in_and (in_and h2 (subst (λ t. b ≤ t) (out_eq h3) (le-add_of_nonneg_left h1))) (
-              in_eq (
-                ap (λ t. t • x + b • y) (sym (ap (◌- b) (out_eq h3)) ∙ add-sub_cancel_right a b)
-                ∙ out_eq h4))),
-        λ h. obtain (out_ex h) λ θ hθ.
-          let (hm, he) = out_and hθ in
-          let (h0, h1) = out_and hm in
-          in_ex (𝟙 - θ) (
-            in_ex θ
-              (in_and (sub_nonneg.1 h1) (in_and h0 (in_and (in_eq (sub-add_cancel 𝟙 θ)) he)))))
+      pub trans_SSameSide : (hyz : SSameSide s y z) → WOppSide s x z
+      trans_SSameSide hyz = let h = SSameSide.unfold hyz in trans_WSameSide h.0 h.1.0
 
-  pub open_segment-eq-image :
-      (x y : E) → open_segment 𝕜 x y ≡ (λ (θ : 𝕜). (𝟙 - θ) • x + θ • y) '' Set.Ioo 𝟘 𝟙
-  unfolding Set.Ioo Set.Unwrapᵖ Set.image open_segment ◌∈ᵖ◌
-  open_segment-eq-image x y =
-      let i =
-        IsRightCancelAdd.add_right_strict_mono_of_add_right_mono 𝕜
-          ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
-            ⦃arrlα = AddGroup.add_right_reflect_le_of_add_right_mono⦄⦄ in
-      Set.ext λ z.
-        (λ h. obtain (out_ex h) λ a ha. obtain (out_ex ha) λ b hb.
-            let (h1, r1) = out_and hb in
-            let (h2, r2) = out_and r1 in
-            let (h3, h4) = out_and r2 in
-            in_ex b (
-              in_and
-                (in_and h2 (subst (λ t. b < t) (out_eq h3) (lt-add_of_pos_left ⦃arsmα = i⦄ b h1)))
-                (in_eq (
-                  ap (λ t. t • x + b • y) (sym (ap (◌- b) (out_eq h3)) ∙ add-sub_cancel_right a b)
-                  ∙ out_eq h4))),
-          λ h. obtain (out_ex h) λ θ hθ.
-            let (hm, he) = out_and hθ in
-            let (h0, h1) = out_and hm in
-            in_ex (𝟙 - θ) (
-              in_ex θ (
-                in_and ((sub-pos ⦃arsmα = i⦄).1 h1)
-                  (in_and h0 (in_and (in_eq (sub-add_cancel 𝟙 θ)) he)))))
+      pub trans : (hyz : WOppSide s y z) (hy : y ∉ s) → WSameSide s x z
+      trans hyz hy = obtain («unfold» hxy) λ p₁ h₁. obtain h₁.1 λ p₂ h₂.
+          or_elim ((iff_exists_left h₂.0).0 hyz) (λ m. absurd (hy m))
+            λ e. obtain e λ p₃ h₃. WSameSide.fold (
+              ∣ (p₁, (h₁.0,
+                ∣ (p₃, (h₃.0,
+                  SameRay.trans h₂.1
+                    (rw (neg-vsub-eq-vsub_rev {G = V} {P = P} y p₂,
+                        neg-vsub-eq-vsub_rev {G = V} {P = P} p₃ z)
+                      at (SameRay.neg_iff.1 h₃.1))
+                    λ q. absurd (hy (subst (λ t. t ∈ s) (vsub-eq-zero_iff_eq.0 q) h₂.0)))) ∣₁)) ∣₁)
 
-  pub segment-eq-image' : (x y : E) → x ─⟨ 𝕜 ⟩ y ≡ (λ (θ : 𝕜). x + θ • (y - x)) '' Set.Icc 𝟘 𝟙
-  segment-eq-image' x y =
-      segment-eq-image x y
-      ∙ Set.image_congr λ θ _. rw (sub-smul 𝟙 θ x, one-smul 𝕜 x, smul-sub θ y x,
-          sub-add-eq-add-sub {α = E}, add-sub_assoc {G = E})
+      pub trans_SOppSide : (hyz : SOppSide s y z) → WSameSide s x z
+      trans_SOppSide hyz = let h = SOppSide.unfold hyz in trans h.0 h.1.0
 
-  pub open_segment-eq-image' :
-      (x y : E) → open_segment 𝕜 x y ≡ (λ (θ : 𝕜). x + θ • (y - x)) '' Set.Ioo 𝟘 𝟙
-  open_segment-eq-image' x y =
-      open_segment-eq-image x y
-      ∙ Set.image_congr λ θ _. rw (sub-smul 𝟙 θ x, one-smul 𝕜 x, smul-sub θ y x,
-          sub-add-eq-add-sub {α = E}, add-sub_assoc {G = E})
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y z : P} (hxy : SOppSide s x y) where
+      pub trans_WSameSide : (hyz : WSameSide s y z) → WOppSide s x z
+      trans_WSameSide hyz = WOppSide.symm (WSameSide.trans_SOppSide (WSameSide.symm hyz) (symm hxy))
 
-  pub segment-eq-image-line_map :
-      (x y : E) → x ─⟨ 𝕜 ⟩ y ≡ ⟦ AffineMap.line_map {k = 𝕜} {V1 = E} x y ⟧ᵃ '' Set.Icc 𝟘 𝟙
-  segment-eq-image-line_map x y =
-      rw (segment-eq-image x y) (Set.image_congr λ a _. sym (AffineMap.line_map_apply_Module x y a))
+      pub trans_SSameSide : (hyz : SSameSide s y z) → SOppSide s x z
+      trans_SSameSide hyz = symm (SSameSide.trans_SOppSide (SSameSide.symm hyz) (symm hxy))
 
-  pub open_segment-eq-image-line_map :
-      (x y : E) → open_segment 𝕜 x y ≡ ⟦ AffineMap.line_map {k = 𝕜} {V1 = E} x y ⟧ᵃ '' Set.Ioo 𝟘 𝟙
-  open_segment-eq-image-line_map x y =
-      rw (open_segment-eq-image x y)
-        (sym (Set.image_congr λ a _. AffineMap.line_map_apply_Module x y a))
+      pub trans_WOppSide : (hyz : WOppSide s y z) → WSameSide s x z
+      trans_WOppSide hyz = WSameSide.symm (WOppSide.trans_SOppSide (WOppSide.symm hyz) (symm hxy))
 
-  pub line_map-mem-open_segment : (a b : E) {t : 𝕜} (ht : t ∈ Set.Ioo (𝟘 {α = 𝕜}) 𝟙)
-      → ⟦ AffineMap.line_map {V1 = E} a b ⟧ᵃ t ∈ open_segment 𝕜 a b
-  line_map-mem-open_segment a b ht =
-      of_true (simp (Up.Segment.open_segment-eq-image-line_map, Set.mem-image_of_memᵖ))
+      pub trans : (hyz : SOppSide s y z) → SSameSide s x z
+      trans hyz =
+          let h = «unfold» hyz in SSameSide.fold (trans_WOppSide h.0, ((«unfold» hxy).1.0, h.1.1))
 
-  pub line_map-mem-segment : (a b : E) {t : 𝕜} (ht : t ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙)
-      → ⟦ AffineMap.line_map {k = 𝕜} {V1 = E} a b ⟧ᵃ t ∈ a ─⟨ 𝕜 ⟩ b
-  line_map-mem-segment a b ht = grind (Up.Segment.segment-eq-image-line_map, Set.mem-image_of_mem)
+  pub mod WSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} where
+      pub and-WOppSide_iff : WSameSide s x y × WOppSide s x y ↔ x ∈ s ∨₁ y ∈ s
+      and-WOppSide_iff =
+          (λ (hs, ho). suppose_not λ h. h (or_inl (WOppSide.self_iff.0
+                (trans_WOppSide hs (WOppSide.comm.0 ho) λ hy. h (or_inr hy)))),
+            λ h.
+              or_elim h (λ h. (of_left_mem y h, WOppSide.of_left_mem y h))
+                λ h. (of_right_mem x h, WOppSide.of_right_mem x h))
 
-mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-  mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃arm𝕜 : AddRightMono 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-      (f : E →ᵃ⟨ 𝕜 ， E ， F ⟩ F) (a b : E) where
-    pub image-segment : ⟦ f ⟧ᵃ '' (a ─⟨ 𝕜 ⟩ b) ≡ ⟦ f ⟧ᵃ a ─⟨ 𝕜 ⟩ ⟦ f ⟧ᵃ b
-    image-segment = Set.ext λ _.
-        rw (segment-eq-image-line_map 𝕜 a b, segment-eq-image-line_map _)
-          (simp (Set.mem-image, ∥∥₁_congr)
-            (simp exists_exists_and-eq-and (iff_by (simp AffineMap.apply_line_map))))
+      pub not-SOppSide : (h : WSameSide s x y) → ¬ SOppSide s x y
+      not-SOppSide h ho =
+          let o = SOppSide.unfold ho in or_elim (and-WOppSide_iff.0 (h, o.0)) o.1.0 o.1.1
 
-    pub image-open_segment : ⟦ f ⟧ᵃ '' open_segment 𝕜 a b ≡ open_segment 𝕜 (⟦ f ⟧ᵃ a) (⟦ f ⟧ᵃ b)
-    image-open_segment = Set.ext λ _.
-        rw (open_segment-eq-image-line_map 𝕜 a b, open_segment-eq-image-line_map _)
-          (simp (Set.mem-image, ∥∥₁_congr)
-            (simp exists_exists_and-eq-and (iff_by (simp AffineMap.apply_line_map))))
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} (h : SSameSide s x y) where
+      pub not-WOppSide : ¬ WOppSide s x y
+      not-WOppSide ho =
+          let o = «unfold» h in or_elim (WSameSide.and-WOppSide_iff.0 (o.0, ho)) o.1.0 o.1.1
 
-  mod _ {μ} {G : Type μ} ⦃cG : Coded G⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃arm𝕜 : AddRightMono 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃gG : AddCommGroup G⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃atGE : AddTorsor G E⦄
-      ⦃vacG : VAddCommClass G E E⦄ (a : G) (b c : E) where
-    pub vadd-segment : a +ᵥ (b ─⟨ 𝕜 ⟩ c) ≡ (a +ᵥ b) ─⟨ 𝕜 ⟩ (a +ᵥ c)
-    unfolding DFunLike.coe
-    vadd-segment =
-        image-segment
-          (record {
-            to_fun = a +ᵥ◌;
-            linear = LinearMap.id;
-            map_vadd'' = λ x x'. in_eq (vadd_comm a x' x);
-          })
-          b c
+      pub not-SOppSide : ¬ SOppSide s x y
+      not-SOppSide ho = not-WOppSide (SOppSide.w_opp_side ho)
 
-    pub vadd-open_segment : a +ᵥ open_segment 𝕜 b c ≡ open_segment 𝕜 (a +ᵥ b) (a +ᵥ c)
-    unfolding DFunLike.coe
-    vadd-open_segment =
-        image-open_segment
-          (record {
-            to_fun = a +ᵥ◌;
-            linear = LinearMap.id;
-            map_vadd'' = λ x x'. in_eq (vadd_comm a x' x);
-          })
-          b c
+  pub mod WOppSide where
+    pub not-SSameSide {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+        (h : WOppSide s x y)
+        → ¬ SSameSide s x y
+    not-SSameSide h hs = SSameSide.not-WOppSide hs h
 
-  mod _ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃arm𝕜 : AddRightMono 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub mem-segment-translate :
-        (a : E) {x b c : E} → a + x ∈ (a + b) ─⟨ 𝕜 ⟩ (a + c) ↔ x ∈ b ─⟨ 𝕜 ⟩ c
-    mem-segment-translate a =
-        simp (← vadd-segment {G = E} _)
-          (simp (Set.vadd-mem-vadd-Set_iff {α = E} {β = E} {s = _}) Iff.rfl)
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P}
+        {x y : P} (h : SOppSide s x y) where
+      pub not-WSameSide : ¬ WSameSide s x y
+      not-WSameSide hs = WSameSide.not-SOppSide hs h
 
-    pub mem-open_segment-translate :
-        (a : E) {x b c : E} → a + x ∈ open_segment 𝕜 (a + b) (a + c) ↔ x ∈ open_segment 𝕜 b c
-    mem-open_segment-translate a =
-        simp (← vadd-open_segment {G = E} _)
-          (simp (Set.vadd-mem-vadd-Set_iff {α = E} {β = E} {s = _}) Iff.rfl)
+      pub not-SSameSide : ¬ SSameSide s x y
+      not-SSameSide hs = not-WSameSide (SSameSide.unfold hs).0
 
-    pub segment-translate-preimage : (a b c : E) → (a +◌) ⁻¹' ((a + b) ─⟨ 𝕜 ⟩ (a + c)) ≡ b ─⟨ 𝕜 ⟩ c
-    unfolding Set.Unwrapᵖ segment ◌∈ᵖ◌
-    segment-translate-preimage a b c = Set.ext λ z. mem-segment-translate a
-
-    pub open_segment-translate-preimage :
-        (a b c : E) → (a +◌) ⁻¹' open_segment 𝕜 (a + b) (a + c) ≡ open_segment 𝕜 b c
-    unfolding Set ◌∈ᵖ◌
-    open_segment-translate-preimage a b c =
-        Set.ext λ z. mem-open_segment-translate a {x = z} {b = b} {c = c}
-
-    pub segment-translate-image : (a b c : E) → (a +◌) '' (b ─⟨ 𝕜 ⟩ c) ≡ (a + b) ─⟨ 𝕜 ⟩ (a + c)
-    segment-translate-image a b c =
-        rw (← segment-translate-preimage a b c) (Set.image-preimage-eq _ (add_left_Surjective a))
-
-    pub open_segment-translate-image :
-        (a b c : E) → (a +◌) '' open_segment 𝕜 b c ≡ open_segment 𝕜 (a + b) (a + c)
-    open_segment-translate-image a b c =
-        rw (← open_segment-translate-preimage a b c)
-          (Set.image-preimage-eq _ (add_left_Surjective a))
-
-    pub segment-inter-subset_endpoint_of_LinearIndependent-sub :
-        {c x y : E} (h : LinearIndependent 𝕜 !⟨ x - c ， y - c ⟩)
-        → (c ─⟨ 𝕜 ⟩ x) ∩ (c ─⟨ 𝕜 ⟩ y) ⊆ ｛ c ｝ˢ
-    unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    segment-inter-subset_endpoint_of_LinearIndependent-sub {c} {x} {y} h = dec (
-        Set.Subset.fold λ z m.
-          let (s, t) = out_and m in
-          obtain {P = λ p. p ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙 × (𝟙 - p) • c + p • x ≡ z}
-            (dec (simp Set.mem-imageᵖ at (rw (segment-eq-image _) at s)))
-            λ (p : 𝕜) (_, e).
-              obtain {P = λ q. q ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙 × (𝟙 - q) • c + q • y ≡ z}
-                (dec (simp Set.mem-imageᵖ at (rw (segment-eq-image _) at t)))
-                λ (q : 𝕜) (_, f).
-                  let (p0, _) =
-                    LinearIndependent.eq-zero_of_pair' h
-                      ((add_right_inj c).0 (w p x ∙ e ∙ sym f ∙ sym (w q y))) in
-                  Set.mem-singleton_iff.1 (
-                    sym e
-                    ∙ sym (w p x)
-                    ∙ rw p0 (simp (zero-smul 𝕜 {A = E} _, add-zero {M = E} _) refl)))
+  pub mod WOppSide where
+    pub iff_exists_Wbtw {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+        → WOppSide s x y ↔ ∃ λ (p : P). p ∈ s × Wbtw R V x p y
+    iff_exists_Wbtw {R} {V} {P} {s} {x} {y} =
+        (λ h. obtain (AffineSubspace.WOppSide.unfold h) λ p₁ q. obtain q.1 λ p₂ q'.
+            or_elim (SameRay.unfold q'.1)
+              (λ h0. ∣ (p₁, (q.0,
+                subst (λ z. Wbtw R V z p₁ y) (sym (vsub-eq-zero_iff_eq.0 h0))
+                  (Wbtw.self_left R p₁ y))) ∣₁)
+              λ h1.
+                or_elim h1
+                  (λ h0. ∣ (p₂, (q'.0,
+                    subst (Wbtw R V x p₂) (vsub-eq-zero_iff_eq.0 h0) (Wbtw.self_right R x p₂))) ∣₁)
+                  λ h2.
+                    obtain₂ h2
+                      λ r₁ r₂ hr. ∣ (_, (mem_p q.0 q'.0 hr.0 hr.1.0 hr.1.1, wb hr.0 hr.1.0)) ∣₁,
+          λ e. obtain e λ p q. Wbtw.w_opp_side₁₃ q.1 q.0)
       where
-        w : (k : 𝕜) (o : E) → c + k • (o - c) ≡ (𝟙 - k) • c + k • o
-        w k o =
-            let H : o - c + c ≡ o = by_abel (reify vectors) tt in
-            let a : c + k • (o - c) ≡ (𝟙 - k) • c + (k • (o - c) + k • c) =
-              simp (sub-smul {R = 𝕜} {M = E}, one-smul _, sub-add-add_cancel {G = E}) in
-            a
-            ∙ ap (λ v'. (𝟙 - k) • c + v') (sym (smul-add {M = 𝕜} {A = E} k (o - c) c) ∙ ap (k •◌) H)
+        key2 : (a b c : V) (t k r₁ r₂ : R)
+            → t ≡ r₂ * k
+            → (r₁ + r₂) * k ≡ 𝟙
+            → r₁ • a ≡ r₂ • b
+            → t • (- b + c - a) + a ≡ t • c
+        key2 a b c t k r₁ r₂ ht hk h =
+            rw ht
+              let e0 : (𝟙 {α = R}) • a ≡ a = by_module R (reify vectors) tt in
+                let e1 : ((r₁ + r₂) * k) • a ≡ k • (r₁ • a) + (r₂ * k) • a =
+                  by_module R (reify vectors) tt in
+                let e2 : (r₂ * k) • (- b + c - a) + (k • (r₂ • b) + (r₂ * k) • a) ≡ (r₂ * k) • c =
+                  by_module R (reify vectors) tt in
+                ap (λ z. (r₂ * k) • (- b + c - a) + z)
+                  (sym e0 ∙ sym (ap (λ z. z • a) hk) ∙ e1 ∙ ap (λ z. k • z + (r₂ * k) • a) h)
+                ∙ e2
 
-    pub segment-inter-eq_endpoint_of_LinearIndependent-sub :
-        ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ {c x y : E} (h : LinearIndependent 𝕜 !⟨ x - c ， y - c ⟩)
-        → (c ─⟨ 𝕜 ⟩ x) ∩ (c ─⟨ 𝕜 ⟩ y) ≡ ｛ c ｝ˢ
-    segment-inter-eq_endpoint_of_LinearIndependent-sub {c} {x} {y} h =
-        le_antisymm (segment-inter-subset_endpoint_of_LinearIndependent-sub h) (
-          Set.subset-inter_iff.1 (Set.singleton-subset_iff.1 (left_mem-segment 𝕜 c x),
-            Set.singleton-subset_iff.1 (left_mem-segment 𝕜 c y)))
+        mem_p : {p₁ p₂ : P} {r₁ r₂ : R}
+            → p₁ ∈ s
+            → p₂ ∈ s
+            → 𝟘 < r₁
+            → 𝟘 < r₂
+            → r₁ • ◌-ᵥ◌ {G = V} x p₁ ≡ r₂ • ◌-ᵥ◌ {G = V} p₂ y
+            → ⟦ AffineMap.line_map {k = R} {V1 = V} x y ⟧ᵃ (r₂ / (r₁ + r₂)) ∈ s
+        mem_p {p₁} {p₂} {r₁} {r₂} hp₁ hp₂ hr₁ hr₂ h =
+            let hpos : 𝟘 < r₁ + r₂ = add-pos' hr₁ hr₂ in
+            let E : (r₂ / (r₁ + r₂)) • (◌-ᵥ◌ {G = V} y p₂ + ◌-ᵥ◌ p₂ p₁ - ◌-ᵥ◌ x p₁) + ◌-ᵥ◌ x p₁
+                ≡ (r₂ / (r₁ + r₂)) • ◌-ᵥ◌ p₂ p₁ =
+              rw (← neg-vsub-eq-vsub_rev {G = V} p₂ y) (
+                key2 _ _ _ _ _ r₁ r₂ (div-eq-mul-inv r₂ (r₁ + r₂)) (mul-inv_cancel₀ (ne_of_gt hpos))
+                  h) in
+            let q : (r₂ / (r₁ + r₂)) • ◌-ᵥ◌ {G = V} y x +ᵥ x
+                ≡ (r₂ / (r₁ + r₂)) • ◌-ᵥ◌ {G = V} p₂ p₁ +ᵥ p₁ =
+              let A : ◌-ᵥ◌ {G = V} y x ≡ ◌-ᵥ◌ {G = V} y p₂ + ◌-ᵥ◌ p₂ p₁ - ◌-ᵥ◌ x p₁ =
+                ap (◌-ᵥ◌ y) (sym (vsub-vadd {G = V} x p₁))
+                ∙ vsub-vadd-eq-vsub-sub y p₁ (◌-ᵥ◌ x p₁)
+                ∙ ap (λ z. ◌-ᵥ◌ z p₁ - ◌-ᵥ◌ x p₁) (sym (vsub-vadd {G = V} y p₂))
+                ∙ ap (λ z. z - ◌-ᵥ◌ x p₁) (vadd-vsub_assoc (◌-ᵥ◌ {G = V} y p₂) p₂ p₁) in
+              ap (λ z. (r₂ / (r₁ + r₂)) • z +ᵥ x) A
+              ∙ ap
+                  (λ z.
+                    (r₂ / (r₁ + r₂)) • (◌-ᵥ◌ {G = V} y p₂ + ◌-ᵥ◌ {G = V} p₂ p₁ - ◌-ᵥ◌ {G = V} x p₁)
+                    +ᵥ z)
+                  (sym (vsub-vadd {G = V} x p₁))
+              ∙ sym (
+                  vadd_assoc
+                    ((r₂ / (r₁ + r₂))
+                      • (◌-ᵥ◌ {G = V} y p₂ + ◌-ᵥ◌ {G = V} p₂ p₁ - ◌-ᵥ◌ {G = V} x p₁))
+                    (◌-ᵥ◌ {G = V} x p₁) p₁)
+              ∙ ap (λ v. v +ᵥ p₁)
+                  (vadd-eq-add ((r₂ / (r₁ + r₂)) • (◌-ᵥ◌ y p₂ + ◌-ᵥ◌ p₂ p₁ - ◌-ᵥ◌ x p₁)) (◌-ᵥ◌ x p₁)
+                    ∙ E) in
+            subst (λ z. z ∈ s) (sym (AffineMap.line_map_apply x y (r₂ / (r₁ + r₂)) ∙ q))
+              (smul-vsub-vadd-mem s _ hp₂ hp₁ hp₁)
 
-pub mod SameRay where
-  pub of_mem-segment {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : CommRing 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ {x y z : E} (h : x ∈ y ─⟨ 𝕜 ⟩ z)
-      → SameRay 𝕜 (x - y) (z - x)
-  unfolding Set Set.Icc Set.image ◌∈ᵖ◌
-  of_mem-segment {𝕜} {E} {y} {z} h = obtain (out_ex (rw (segment-eq-image' _) at h)) λ θ r.
-      rw (← out_eq (r ⬝₁)) (
-        via
-          (nonneg_smul_right {a = 𝟙 - θ}
-            (SameRay-nonneg_smul_left {R = 𝕜} {a = θ} (z - y) (dec (r ⬝₀ ⬝₀)))
-            (sub_nonneg.1 (dec (r ⬝₀ ⬝₁))))
-          (simp (add-sub_cancel_left {G = E}, ← sub-sub {α = E} _, sub-smul {R = 𝕜} {M = E},
-            one-smul _)))
+        wb : {r₁ r₂ : R}
+            → 𝟘 < r₁
+            → 𝟘 < r₂
+            → Wbtw R V x (⟦ AffineMap.line_map {k = R} {V1 = V} x y ⟧ᵃ (r₂ / (r₁ + r₂))) y
+        wb {r₁} {r₂} hr₁ hr₂ =
+            let icc : (r₂ / (r₁ + r₂)) ∈ Set.Icc {α = R} 𝟘 𝟙 =
+              unfold Set Set.Icc ◌∈ᵖ◌ in
+              in_and (le_of_lt (div-pos hr₂ (add-pos' hr₁ hr₂))) (
+                div-le-one_of_le₀ (le-add_of_nonneg_left (le_of_lt hr₁))
+                  (le_of_lt (add-pos' hr₁ hr₂))) in
+            unfold Wbtwᵖ affine_segment in
+            Set.mem-image_of_mem (λ c. ⟦ AffineMap.line_map {k = R} x y ⟧ᵃ c) icc
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-  pub segment-inter-eq_endpoint_of_LinearIndependent_of_ne :
-      ⦃r𝕜 : CommRing 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃or𝕜 : IsOrderedRing 𝕜⦄ ⦃dom𝕜 : IsDomain 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {x y : E} (h : LinearIndependent 𝕜 !⟨ x ， y ⟩)
-      {s t : 𝕜} (hs : s ≢ t) (c : E)
-      → ((c + x) ─⟨ 𝕜 ⟩ (c + t • y)) ∩ ((c + x) ─⟨ 𝕜 ⟩ (c + s • y)) ≡ ｛ c + x ｝ˢ
-  segment-inter-eq_endpoint_of_LinearIndependent_of_ne ⦃or𝕜⦄ {x} {y} h {s} {t} hs c =
-      segment-inter-eq_endpoint_of_LinearIndependent-sub 𝕜
-        ⦃zlo𝕜 = mathlib.Algebra.Order.Ring.Defs.IsOrderedRing-to_zero_le_one_class⦄
-        (rw (add-sub-add_left_eq-sub (t • y) x c, add-sub-add_left_eq-sub (s • y) x c, e t, e s)
-          ((LinearIndependent.pair-add-smul-add-smul_iff (- 𝟙) t (- 𝟙) s).1 (h,
-            λ q. hs (neg_inj.0
-                (rw (neg-mul {α = 𝕜}, one-mul {M = 𝕜}, mul-neg {α = 𝕜}, mul-one {M = 𝕜}) at q)))))
-    where
-      e : (r : 𝕜) → r • y - x ≡ (- (𝟙 {α = 𝕜})) • x + r • y
-      e r = rw (neg-smul {R = 𝕜} {M = E}, one-smul 𝕜) (by_abel (reify vectors) tt)
+  pub mod SOppSide where
+    pub exists_Sbtw {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+        (h : SOppSide s x y)
+        → ∃ λ (p : P). p ∈ s × Sbtw R V x p y
+    exists_Sbtw {s} h =
+        let o = «unfold» h in
+        ∥∥₁_map (WOppSide.iff_exists_Wbtw.0 o.0) λ (p, (hp, hw)). (p, (hp,
+          Sbtw.fold
+            (hw, (λ e. o.1.0 (subst (λ q. q ∈ s) e hp), λ e. o.1.1 (subst (λ q. q ∈ s) e hp)))))
 
-  mod _ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub midpoint-mem-open_segment :
-        ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ (x y : E) → midpoint 𝕜 E x y ∈ open_segment 𝕜 x y
-    unfolding Set Set.Ioo Set.image midpoint ◌∈ᵖ◌
-    midpoint-mem-open_segment x y =
-        let instance a = NeZero.char_zero_one {M = 𝕜} in
-        rw (open_segment-eq-image-line_map _) (
-          dec (in_ex _ (in_and (in_and (inv_of-pos.1 two-pos) (inv_of-lt-one one-lt-two)) in_refl)))
+pub mod Sbtw where
+  pub SOppSide-of_not_mem_of_mem {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y z : P}
+      (h : Sbtw R V x y z) (hx : x ∉ s) (hy : y ∈ s)
+      → AffineSubspace.SOppSide s x z
+  unfolding Set Set.image Wbtwᵖ affine_segment ◌∈ᵖ◌
+  SOppSide-of_not_mem_of_mem {R} {V} {P} ⦃modRV⦄ {x} {y} {z} h hx hy =
+      AffineSubspace.SOppSide.fold (Wbtw.w_opp_side₁₃ (wbtw h) hy, (hx,
+        λ hz.
+          hx
+            let (w', (b, n)) = Sbtw.unfold h in
+              obtain
+                {P = λ t.
+                  t ∈ Set.Icc (𝟘 {α = R}) 𝟙 × ⟦ AffineMap.line_map ⦃modkV1 = modRV⦄ x z ⟧ᵃ t ≡ y}
+                (dec w')
+                λ t (c, e).
+                  let h1 = rw (← e, AffineMap.line_map_apply) at hy in
+                  let ht : t ≢ 𝟙 = λ a.
+                    n (
+                      rw (← e, a, AffineMap.line_map_apply, one-smul R (z -ᵥ⟨ V ⟩ x), vsub-vadd)) in
+                  (AffineSubspace.vadd-mem_iff_mem_of_mem-direction (
+                      Submodule.smul-mem _ t (
+                        (Submodule.smul-mem_iff _ (sub-ne-zero_of_ne ht)).0 (
+                          rw (vadd-vsub_assoc {G = V} {P = P}, ← neg-vsub-eq-vsub_rev {G = V} z x,
+                              ← neg-one-smul R {M = V} (z -ᵥ x), ← add-smul ⦃modRM = modRV⦄ _,
+                              ← sub-eq-add-neg {G = R} t 𝟙)
+                            at (AffineSubspace.vsub-mem-direction h1 hz))))).0
+                    h1))
 
-    pub midpoint-mem-segment :
-        ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ (x y : E) → midpoint 𝕜 E x y ∈ x ─⟨ 𝕜 ⟩ y
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    midpoint-mem-segment x y = open_segment-subset-segment 𝕜 x y ⬝ _ ⬝ midpoint-mem-open_segment x y
+pub mod AffineSubspace where
+  pub mod SSameSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub smul-vsub-vadd_left :
+          {s : AffineSubspace R V P} {x p₁ p₂ : P} (hx : x ∉ s) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
+          {t : R} (ht : 𝟘 < t)
+          → SSameSide s (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂) x
+      smul-vsub-vadd_left {s} {x} hx hp₁ hp₂ ht =
+          fold (WSameSide.smul-vsub-vadd_left x hp₁ hp₂ (le_of_lt ht),
+            (λ h. hx (
+              (vsub_right_mem-direction_iff_mem hp₁ x).0 (
+                (Submodule.smul-mem_iff (direction s) (Ne.symm (ne_of_lt ht))).0
+                  ((vadd-mem_iff_mem-direction _ hp₂).0 h))),
+            hx))
 
-    pub mem-open_segment-sub-add :
-        ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ (x y : E) → x ∈ open_segment 𝕜 (x - y) (x + y)
-    mem-open_segment-sub-add x y =
-        rw (midpoint-sub-add 𝕜 x y) at (midpoint-mem-open_segment (x - y) (x + y))
+      pub smul-vsub-vadd_right :
+          {s : AffineSubspace R V P} {x p₁ p₂ : P} (hx : x ∉ s) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
+          {t : R} (ht : 𝟘 < t)
+          → SSameSide s x (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂)
+      smul-vsub-vadd_right hx hp₁ hp₂ ht = symm (smul-vsub-vadd_left hx hp₁ hp₂ ht)
 
-    pub mem-segment-sub-add : ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ (x y : E) → x ∈ (x - y) ─⟨ 𝕜 ⟩ (x + y)
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mem-segment-sub-add x y = open_segment-subset-segment 𝕜 _ _ ⬝ _ ⬝ mem-open_segment-sub-add x y
+      pub line_map_left :
+          {s : AffineSubspace R V P} {x y : P} (hx : x ∈ s) (hy : y ∉ s) {t : R} (ht : 𝟘 < t)
+          → SSameSide s (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t) y
+      unfolding AffineMap.const AffineMap.line_map DFunLike.coe Function.const LinearMap.smul_right
+          LinearMap.to_affine_map
+      line_map_left hx hy ht = smul-vsub-vadd_left hy hx hx ht
 
-    pub mem-open_segment-add-sub :
-        ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ (x y : E) → x ∈ open_segment 𝕜 (x + y) (x - y)
-    mem-open_segment-add-sub x y =
-        rw (midpoint-add-sub 𝕜 x y) at (midpoint-mem-open_segment (x + y) (x - y))
+      pub line_map_right :
+          {s : AffineSubspace R V P} {x y : P} (hx : x ∈ s) (hy : y ∉ s) {t : R} (ht : 𝟘 < t)
+          → SSameSide s y (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t)
+      line_map_right hx hy ht = symm (line_map_left hx hy ht)
 
-    pub mem-segment-add-sub : ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ (x y : E) → x ∈ (x + y) ─⟨ 𝕜 ⟩ (x - y)
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mem-segment-add-sub x y = open_segment-subset-segment 𝕜 _ _ ⬝ _ ⬝ mem-open_segment-add-sub x y
+  pub mod SOppSide where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
+      pub smul-vsub-vadd_left :
+          {s : AffineSubspace R V P} {x p₁ p₂ : P} (hx : x ∉ s) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
+          {t : R} (ht : t < 𝟘)
+          → SOppSide s (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂) x
+      smul-vsub-vadd_left {s} {x} hx hp₁ hp₂ ht =
+          fold (WOppSide.smul-vsub-vadd_left x hp₁ hp₂ (le_of_lt ht),
+            (λ h. hx (
+              (vsub_right_mem-direction_iff_mem hp₁ x).0 (
+                (Submodule.smul-mem_iff (direction s) (ne_of_lt ht)).0
+                  ((vadd-mem_iff_mem-direction _ hp₂).0 h))),
+            hx))
 
-    pub left_mem-open_segment_iff :
-        ⦃do𝕜 : DenselyOrdered 𝕜⦄ ⦃tf𝕜E : Module.IsTorsionFree 𝕜 E⦄ {x y : E}
-        → x ∈ open_segment 𝕜 x y ↔ x ≡ y
-    unfolding Set.Unwrapᵖ open_segment ◌∈ᵖ◌
-    left_mem-open_segment_iff {x} {y} =
-        (λ h.
-            let d : ∃ λ a. ∃ λ (b : 𝕜). 𝟘 < a × (𝟘 < b × (a + b ≡ 𝟙 × a • x + b • y ≡ x)) = dec h in
-            obtain d λ a r. obtain r λ b q.
-              Injective.unfold
-                (smul_right_Injective E
-                  ⦃cmzR = IsDomain-to_is_cancel_mul_zero ⦃i = IsStrictOrderedRing.is_domain⦄⦄
-                  (ne_of_gt q.1.0))
-                x y
-                ((add_right_inj (a • x)).0
-                  (rw (← add-smul a b x, q.1.1.0, one-smul 𝕜 x) (sym q.1.1.1))),
-          λ p.
-            subst (λ w. x ∈ open_segment 𝕜 x w) p
-              (subst (λ S. x ∈ S)
-                (sym (
-                  open_segment_same 𝕜
-                    ⦃nt𝕜 = mathlib.Data.Nat.Cast.Order.Basic.nontrivial_of_char_zero⦄ x))
-                (Set.mem-singleton x)))
+      pub smul-vsub-vadd_right :
+          {s : AffineSubspace R V P} {x p₁ p₂ : P} (hx : x ∉ s) (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
+          {t : R} (ht : t < 𝟘)
+          → SOppSide s x (t • (x -ᵥ⟨ V ⟩ p₁) +ᵥ p₂)
+      smul-vsub-vadd_right hx hp₁ hp₂ ht = symm (smul-vsub-vadd_left hx hp₁ hp₂ ht)
 
-    pub right_mem-open_segment_iff :
-        ⦃do𝕜 : DenselyOrdered 𝕜⦄ ⦃tf𝕜E : Module.IsTorsionFree 𝕜 E⦄ {x y : E}
-        → y ∈ open_segment 𝕜 x y ↔ x ≡ y
-    right_mem-open_segment_iff {x} {y} =
-        rw (open_segment_symm 𝕜 x y) (Iff.trans left_mem-open_segment_iff eq_comm)
+      pub line_map_left :
+          {s : AffineSubspace R V P} {x y : P} (hx : x ∈ s) (hy : y ∉ s) {t : R} (ht : t < 𝟘)
+          → SOppSide s (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t) y
+      unfolding AffineMap.const AffineMap.line_map DFunLike.coe Function.const LinearMap.smul_right
+          LinearMap.to_affine_map
+      line_map_left hx hy ht = smul-vsub-vadd_left hy hx hx ht
 
-  mod _ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ {x y z : E} where
-    pub mem-segment_iff_div :
-        x ∈ y ─⟨ 𝕜 ⟩ z
-        ↔ ∃₂ λ (a b : 𝕜). 𝟘 ≤ a × (𝟘 ≤ b × (𝟘 < a + b × (a / (a + b)) • y + (b / (a + b)) • z ≡ x))
-    unfolding Set segment ◌∈ᵖ◌
-    mem-segment_iff_div =
-        (λ h.
-            obtain₂ {P = λ a b. 𝟘 ≤ a × (𝟘 ≤ b × (a + b ≡ 𝟙 × a • y + b • z ≡ x))} (dec h)
-              λ (a : 𝕜) b (p, (q, (r, e))). rw (← e) (
-                witness₂ a b (p, (q, (rw r (zero-lt-one ⦃h = NeZero.char_zero_one⦄),
-                  simp (r, div-one {G = 𝕜}) refl)))),
-          λ h. obtain₂ h λ a b (p, (q, (r, e))). rw (← e) (
-            dec (
-              in_ex _ (
-                in_ex _ (
-                  in_and (Positivity.div_nonneg_of_nonneg_of_pos p r) (
-                    in_and (Positivity.div_nonneg_of_nonneg_of_pos q r)
-                      (in_and (rw (← add-div, div_self (ne_of_gt r)) in_refl) in_refl)))))))
+      pub line_map_right :
+          {s : AffineSubspace R V P} {x y : P} (hx : x ∈ s) (hy : y ∉ s) {t : R} (ht : t < 𝟘)
+          → SOppSide s y (⟦ AffineMap.line_map {V1 = V} x y ⟧ᵃ t)
+      line_map_right hx hy ht = symm (line_map_left hx hy ht)
 
-    pub mem-open_segment_iff_div :
-        x ∈ open_segment 𝕜 y z
-        ↔ ∃₂ λ (a b : 𝕜). 𝟘 < a × (𝟘 < b × (a / (a + b)) • y + (b / (a + b)) • z ≡ x)
-    unfolding Set.Unwrapᵖ open_segment ∃ᵖ ◌∈ᵖ◌
-    mem-open_segment_iff_div =
-        (λ h.
-            let d : ∃ λ (a : 𝕜). ∃ λ (b : 𝕜). 𝟘 < a × (𝟘 < b × (a + b ≡ 𝟙 × a • y + b • z ≡ x)) =
-              dec h in
-            obtain d λ a r.
-              obtain r λ b q.
-                ∣ (a, ∣ (b, (q.0, (q.1.0, rw (q.1.1.0, div-one a, div-one b) q.1.1.1))) ∣₁) ∣₁,
-          λ h. obtain h λ a r. obtain r λ b q.
-            let hab : 𝟘 < a + b = add-pos' q.0 q.1.0 in
-            in_ex (a / (a + b)) (
-              in_ex (b / (a + b)) (
-                in_and (div-pos q.0 hab) (
-                  in_and (div-pos q.1.0 hab) (
-                    in_and (in_eq (rw (← add-div a b (a + b)) (div_self (ne_of_gt hab))))
-                      (in_eq q.1.1))))))
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x p : P} (hx : x ∉ s)
+      (hp : p ∈ s) where
+    pub set_of_pred-WSameSide-eq-image2 :
+        set_of (λ (y : P). WSameSideᵖ s x y)
+        ≡ Set.image2 (λ (t : R) (q : P). t • (x -ᵥ⟨ V ⟩ p) +ᵥ q) (Set.Ici 𝟘) ⟦ s ⟧
+    unfolding ◌∈ᵖ◌
+    set_of_pred-WSameSide-eq-image2 = Set.ext λ y.
+        (λ a. Set.mem-image2.1 (
+            or_elim ((WSameSide.iff_exists_left hp).0 (Set.mem-of_pred.0 a)) (λ h. absurd (hx h))
+              λ e. obtain e λ q (hq, r).
+                or_elim (SameRay.unfold r)
+                  (λ h. absurd (hx (subst (λ (v' : P). v' ∈ s) (sym (vsub-eq-zero_iff_eq.0 h)) hp)))
+                  λ h.
+                    or_elim h
+                      (λ h. ∣ (𝟘, (Set.mem-Ici.1 le_rfl,
+                        ∣ (q, (hq,
+                          rw (zero-smul R (◌-ᵥ◌ {G = V} x p), zero-vadd _)
+                            (sym (vsub-eq-zero_iff_eq.0 h)))) ∣₁)) ∣₁)
+                      λ h. obtain₂ h λ r₁ r₂ (h₁, (h₂, h₄)). ∣ (r₁ / r₂,
+                        (Set.mem-Ici.1 (le_of_lt (div-pos h₁ h₂)),
+                        ∣ (q, (hq,
+                          rw (div-eq-inv-mul {α = R} r₁ r₂, ← smul-smul {M = R} {α = V}, h₄,
+                              smul-smul {M = R} {α = V}, inv-mul_cancel₀ (Ne.symm (ne_of_lt h₂)),
+                              one-smul _)
+                            (vsub-vadd {G = V} y q))) ∣₁)) ∣₁),
+          λ a. Set.mem-of_pred.1 (
+            obtain (Set.mem-image2.0 a) λ t (ht, r).
+              obtain r
+                λ q (hq, e). rw (← e) (WSameSide.smul-vsub-vadd_right x hp hq (Set.mem-Ici.0 ht))))
 
-  mod _ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub mem-segment_iff_SameRay : {x y z : E} → x ∈ y ─⟨ 𝕜 ⟩ z ↔ SameRay 𝕜 (x - y) (z - x)
-    unfolding Set segment ◌∈ᵖ◌
-    mem-segment_iff_SameRay {x} {y} {z} = (SameRay.of_mem-segment,
-        λ h. obtain₂ (SameRay.exists_eq-smul-add h) λ a b (i, (j, (k, (p, q)))).
-          (mem-segment-translate _ (- x)).0 (
-            rw (neg-add_cancel {G = E}) (
-              dec (
-                in_ex b (
-                  in_ex a (
-                    in_and j (
-                      in_and i (
-                        in_and (rw (add_comm b a) (in_eq k)) (
-                          rw (← sub-eq-neg-add y x, ← neg-sub x y, p, ← sub-eq-neg-add {α = E} z x,
-                              smul-neg {M = 𝕜} {A = E} b, smul_comm {M = 𝕜} {N = 𝕜} {α = E} b a,
-                              ← q, neg-add_cancel {G = E})
-                            in_refl)))))))))
+    pub set_of_pred-SSameSide-eq-image2 :
+        set_of (λ (y : P). SSameSideᵖ s x y)
+        ≡ Set.image2 (λ (t : R) (q : P). t • (x -ᵥ⟨ V ⟩ p) +ᵥ q) (Set.Ioi 𝟘) ⟦ s ⟧
+    unfolding ◌∈ᵖ◌
+    set_of_pred-SSameSide-eq-image2 = Set.ext λ y. simp Set.mem-of_pred (
+        simp Set.mem-image2 (
+          simp (Set.mem-Ioi, ∥∥₁_congr)
+            (simp (SSameSide.iff_exists_left hp) λ (_, (hy, right')).
+                obtain right' λ p₂ (hp₂, right'').
+                  or_elim (SameRay.unfold right'')
+                    (λ h. absurd (hx (rw (simp vsub-eq-zero_iff_eq at h) hp)))
+                    λ h.
+                      or_elim h (λ h. absurd (hy (rw (simp vsub-eq-zero_iff_eq at h) hp₂)))
+                        λ h. obtain₂ h λ r₁ r₂ (hr₁, (hr₂, h₄)). ∣ (r₁ / r₂, (div-pos hr₁ hr₂,
+                          ∣ (p₂, (hp₂,
+                            rw (div-eq-inv-mul {α = R} r₁ r₂, ← smul-smul {M = R} {α = V}, h₄,
+                                smul-smul {M = R} {α = V}, inv-mul_cancel₀ (Ne.symm (ne_of_lt hr₂)),
+                                one-smul _)
+                              (vsub-vadd {G = V} y p₂))) ∣₁)) ∣₁,
+              λ a. obtain a λ _ (ht, right).
+                obtain right
+                  λ p' (hp', right'). rw (← right') (SSameSide.smul-vsub-vadd_right hx hp hp' ht))))
 
-    -- If `z ≡ AffineMap.line_map x y c` is a point on the line passing through `x` and `y`, then
-    -- the open segment `open_segment 𝕜 x y` is included in the union of the open segments
-    -- `open_segment 𝕜 x z`, `open_segment 𝕜 z y`, and the point `z`. Informally, (x, y) ⊆ {z} ∪ (x,
-    -- z) ∪ (z, y).
-    pub open_segment-subset-union :
-        (x y : E) {z : E} (hz : z ∈ Set.range ⟦ AffineMap.line_map {k = 𝕜} {V1 = E} x y ⟧ᵃ)
-        → open_segment 𝕜 x y ⊆ insert z (open_segment 𝕜 x z ∪ open_segment 𝕜 z y)
-    open_segment-subset-union x y hz = simp (open_segment-eq-image-line_map 𝕜) (
-        obtain (Set.mem-range.0 hz) λ c hc. rw (← hc) (
-          MapsTo.iff_image-subset.0 (
-            MapsTo.fold λ a ha.
-              let io = Set.mem-Ioo.0 ha in
-              or_elim (lt_trichotomy a c)
-                (λ hac.
-                  let h0 = lt_trans io.0 hac in
-                  Set.mem-insert_of_mem _ (
-                    Set.mem-union_left _ (
-                      (Set.mem-image _ _ _).1 (
-                        ∣ (a / c, (Set.mem-Ioo.1 (div-pos io.0 h0, (div-lt-one h0).1 hac),
-                          H1 c a h0)) ∣₁))))
-                λ h.
-                  or_elim h (λ e. rw e (Set.mem-insert _ _))
-                    λ hca.
-                      let h1 = P c 𝟙 (lt_trans hca io.1) in
-                      Set.mem-insert_of_mem _ (
-                        Set.mem-union_right _ (
-                          (Set.mem-image _ _ _).1 (
-                            ∣ ((a - c) / (𝟙 - c),
-                              (Set.mem-Ioo.1
-                                (div-pos (P c a hca) h1, (div-lt-one h1).1 (Q a 𝟙 c io.1)),
-                              H3 c a h1)) ∣₁))))))
-      where
-        P : (p q : 𝕜) → p < q → 𝟘 < q - p
-        P p q h = linarith (over_field 𝕜 ⨾ h) (reify terms) found tt
+    pub set_of_pred-WOppSide-eq-image2 :
+        set_of (λ (y : P). WOppSideᵖ s x y)
+        ≡ Set.image2 (λ (t : R) (q : P). t • (x -ᵥ⟨ V ⟩ p) +ᵥ q) (Set.Iic 𝟘) ⟦ s ⟧
+    set_of_pred-WOppSide-eq-image2 = Set.ext λ y.
+        (λ hm.
+            or_elim ((WOppSide.iff_exists_left hp).0 (Set.mem-of_pred.0 hm)) (λ a. absurd (hx a))
+              λ ex. obtain ex λ p₂ q.
+                or_elim (SameRay.unfold q.1)
+                  (λ h0.
+                    absurd (hx (subst (λ (w' : P). w' ∈ s) (sym (vsub-eq-zero_iff_eq.0 h0)) hp)))
+                  λ rest.
+                    or_elim rest
+                      (λ h0. Set.mem-image2.1 (
+                        ∣ (𝟘, (Set.mem-Iic.1 le_rfl,
+                          ∣ (p₂, (SetLike.mem-coe.1 q.0,
+                            ap (λ v. v +ᵥ p₂) (zero-smul R (◌-ᵥ◌ {G = V} x p))
+                              ∙ zero-vadd V p₂
+                              ∙ vsub-eq-zero_iff_eq.0 h0)) ∣₁)) ∣₁))
+                      λ ex2. obtain₂ ex2 λ r₁ r₂ hh. Set.mem-image2.1 (
+                        ∣ (- r₁ / r₂,
+                          (Set.mem-Iic.1 (le_of_lt (
+                              div-neg_of_neg_of_pos
+                                (linarith (over_field R ⨾ hh.0) (reify terms) found tt) hh.1.0)),
+                          ∣ (p₂, (SetLike.mem-coe.1 q.0,
+                            ap (λ z. z • ◌-ᵥ◌ {G = V} x p +ᵥ p₂)
+                                (div-eq-inv-mul (- r₁) r₂ ∙ mul-neg (r₂ ⁻¹) r₁)
+                              ∙ ap (λ v. v +ᵥ p₂)
+                                  (neg-smul (r₂ ⁻¹ * r₁) (◌-ᵥ◌ x p)
+                                    ∙ ap -◌ (
+                                        sym (smul-smul (r₂ ⁻¹) r₁ (◌-ᵥ◌ x p))
+                                        ∙ ap (λ v. r₂ ⁻¹ • v) hh.1.1
+                                        ∙ smul-smul (r₂ ⁻¹) r₂ (◌-ᵥ◌ p₂ y)
+                                        ∙ ap (λ a. a • ◌-ᵥ◌ p₂ y)
+                                            (inv-mul_cancel₀ (ne_of_gt hh.1.0))
+                                        ∙ one-smul R (◌-ᵥ◌ p₂ y))
+                                    ∙ neg-vsub-eq-vsub_rev p₂ y)
+                              ∙ vsub-vadd {G = V} y p₂)) ∣₁)) ∣₁),
+          λ hm. obtain (Set.mem-image2.0 hm) λ t ht. obtain ht.1 λ q hq. Set.mem-of_pred.1 (
+            subst (WOppSide s x) hq.1
+              (WOppSide.smul-vsub-vadd_right x hp (SetLike.mem-coe.0 hq.0) (Set.mem-Iic.0 ht.0))))
 
-        Q : (p q r : 𝕜) → p < q → p - r < q - r
-        Q p q r h = linarith (over_field 𝕜 ⨾ h) (reify terms) found tt
+    pub set_of_pred-SOppSide-eq-image2 :
+        set_of (λ (y : P). SOppSideᵖ s x y)
+        ≡ Set.image2 (λ (t : R) (q : P). t • (x -ᵥ⟨ V ⟩ p) +ᵥ q) (Set.Iio 𝟘) ⟦ s ⟧
+    unfolding ◌∈ᵖ◌
+    set_of_pred-SOppSide-eq-image2 = Set.ext λ y. simp Set.mem-of_pred (
+        simp Set.mem-image2 (
+          simp (Set.mem-Iio, ∥∥₁_congr)
+            (simp (SOppSide.iff_exists_left hp) λ (_, (hy, e)). obtain e λ p₂ (hp₂, r).
+                or_elim (SameRay.unfold r)
+                  (λ h. absurd (hx (rw (simp vsub-eq-zero_iff_eq at h) hp)))
+                  λ h.
+                    or_elim h (λ h. absurd (hy (rw (← simp vsub-eq-zero_iff_eq at h) hp₂)))
+                      λ h. obtain₂ h λ r₁ r₂ (hr₁, (hr₂, h₄)). ∣ (- r₁ / r₂,
+                        (div-neg_of_neg_of_pos (Left.neg-neg_iff.1 hr₁) hr₂,
+                        ∣ (p₂, (hp₂,
+                          ap (λ (w : V). w +ᵥ p₂)
+                              (ap (λ (c : R). c • (x -ᵥ⟨ V ⟩ p)) (div-eq-inv-mul (- r₁) r₂)
+                                ∙ sym (smul-smul (r₂ ⁻¹) (- r₁) (x -ᵥ⟨ V ⟩ p))
+                                ∙ ap (λ (z : V). r₂ ⁻¹ • z) (neg-smul r₁ (x -ᵥ⟨ V ⟩ p))
+                                ∙ ap (λ (z : V). r₂ ⁻¹ • - z) h₄
+                                ∙ smul-neg (r₂ ⁻¹) (r₂ • (p₂ -ᵥ⟨ V ⟩ y))
+                                ∙ ap (λ (z : V). - z) (smul-smul (r₂ ⁻¹) r₂ (p₂ -ᵥ⟨ V ⟩ y))
+                                ∙ ap (λ (c : R). - (c • (p₂ -ᵥ⟨ V ⟩ y)))
+                                    (inv-mul_cancel₀ (Ne.symm (ne_of_lt hr₂)))
+                                ∙ ap (λ (z : V). - z) (one-smul R (p₂ -ᵥ⟨ V ⟩ y))
+                                ∙ neg-vsub-eq-vsub_rev p₂ y)
+                            ∙ vsub-vadd {G = V} y p₂)) ∣₁)) ∣₁,
+              λ a. obtain a λ _ (ht, r).
+                obtain r λ p' (hp', e). rw (← e) (SOppSide.smul-vsub-vadd_right hx hp hp' ht))))
 
-        H1 : (c a : 𝕜)
-            → 𝟘 < c
-            → ⟦ AffineMap.line_map {V1 = E} x (⟦ AffineMap.line_map {V1 = E} x y ⟧ᵃ c) ⟧ᵃ (a / c)
-              ≡ ⟦ AffineMap.line_map {V1 = E} x y ⟧ᵃ a
-        H1 c a hc = rw (← AffineMap.homothety-eq-line_map x c y,
-            ← AffineMap.homothety-eq-line_map x (a / c), ← AffineMap.homothety-mul_apply,
-            div-mul_cancel₀ a (ne_of_gt hc), AffineMap.homothety-eq-line_map)
+  pub mod WOppSide where
+    pub point_reflection {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x : P} (y : P)
+        (hx : x ∈ s)
+        → WOppSide s y (⟦ AffineEquiv.point_reflection R {V₁ = V} x ⟧ᵃᵉ y)
+    point_reflection {R} {x} y hx = Wbtw.w_opp_side₁₃ (Wbtw.point_reflection R x y) hx
 
-        H3 : (c a : 𝕜)
-            → 𝟘 < 𝟙 - c
-            → ⟦ AffineMap.line_map {V1 = E} (⟦ AffineMap.line_map {V1 = E} x y ⟧ᵃ c) y ⟧ᵃ
-                ((a - c) / (𝟙 - c))
-              ≡ ⟦ AffineMap.line_map {V1 = E} x y ⟧ᵃ a
-        H3 c a h = rw (← AffineMap.line_map_apply_one-sub y x c,
-            ← AffineMap.line_map_apply_one-sub {k = 𝕜} {V1 = E} {P1 = E} y x a,
-            ← AffineMap.line_map_apply_one-sub y,
-            ← AffineMap.homothety-eq-line_map {k = 𝕜} {V1 = E} {P1 = E} y (𝟙 - c) x,
-            ← AffineMap.homothety-eq-line_map {k = 𝕜} {V1 = E} {P1 = E} y (𝟙 - (a - c) / (𝟙 - c)),
-            ← AffineMap.homothety-mul_apply {k = 𝕜} {V1 = E} {P1 = E}, sub-mul {α = 𝕜},
-            one-mul {M = 𝕜} (𝟙 - c), div-mul_cancel₀ {G₀ = 𝕜} (a - c) (ne_of_gt h),
-            sub-sub-sub_cancel_right {G = 𝕜},
-            AffineMap.homothety-eq-line_map {k = 𝕜} {V1 = E} {P1 = E})
+  pub mod SOppSide where
+    pub point_reflection {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {s : AffineSubspace R V P} {x y : P}
+        (hx : x ∈ s) (hy : y ∉ s)
+        → SOppSide s y (⟦ AffineEquiv.point_reflection R {V₁ = V} x ⟧ᵃᵉ y)
+    point_reflection {R} hx hy =
+        Sbtw.SOppSide-of_not_mem_of_mem (Sbtw.point_reflection_of_ne R λ h. hy (rw (← h) hx)) hy hx
 
-  mod _ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ where
-    -- #### Segments in an ordered space
-    --
-    -- Relates `segment`, `open_segment` and `Set.Icc`, `Set.Ico`, `Set.Ioc`, `Set.Ioo`
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
+      ⦃gV : SeminormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ ⦃metP : PseudoMetricSpace P⦄
+      ⦃natVP : NormedAddTorsor V P⦄ where
+    pub IsConnected-set_of_pred-WSameSide :
+        {s : AffineSubspace ℝ V P} (x : P) (h : Set.Nonempty ⟦ s ⟧)
+        → IsConnected (set_of λ (y : P). WSameSideᵖ s x y)
+    unfolding ◌∈ᵖ◌
+    IsConnected-set_of_pred-WSameSide {s} x h = obtain (Set.Nonempty.unfold h) λ p hp.
+        by_em (x ∈ s)
+          (λ hx.
+            rw
+              (Set.eq-univ_of_forall {s = set_of λ (y : P). WSameSideᵖ s x y}
+                λ y. unfold Set in WSameSide.of_left_mem y hx)
+              (IsConnected.univ ⦃conα = AddTorsor.connected_space V P⦄))
+          λ hx.
+            let instance ne = Nonempty.intro {α = ↥ s} (p, hp) in
+            rw (set_of_pred-WSameSide-eq-image2 {p = p} hx (dec hp), ← Set.image-prod)
+              (IsConnected.image
+                (IsConnected.prod IsConnected.ici (
+                  IsConnected.iff_ConnectedSpace.1
+                    (AddTorsor.connected_space (↥ (direction s)) (↥ s) ⦃atGP = to_add_torsor s⦄)))
+                (λ x'. x'.0 • ◌-ᵥ◌ {G = V} x p +ᵥ x'.1)
+                (Continuous.continuous_on (
+                  Continuous.vadd (Continuous.smul {X = V} continuous-fst Continuous.const)
+                    continuous-snd)))
 
-    pub segment-subset-Icc :
-        ⦃oE : PartialOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {x y : E} (h : x ≤ y)
-        → x ─⟨ 𝕜 ⟩ y ⊆ Set.Icc x y
-    unfolding Set Set.Icc segment ◌∈ᵖ◌ ◌≤ᵖ◌
-    segment-subset-Icc {x} {y} h = dec (
-        Set.Subset.fold λ z hz.
-          let e : ∃₂ λ (a b : 𝕜). 𝟘 ≤ a × (𝟘 ≤ b × (a + b ≡ 𝟙 × a • x + b • y ≡ z)) = dec hz in
-          obtain₂ e λ a b hab.
-            let lo : x ≤ a • x + b • y =
-              subst (λ w. w ≤ a • x + b • y) (Convex.combo_self hab.1.1.0 x)
-                (add-le-add {α = E} (le_refl {α = E} _)
-                  (smul-le-smul_of_nonneg_left {α = 𝕜} {β = E} h hab.1.0)) in
-            let hi : a • x + b • y ≤ y =
-              subst (λ w. a • x + b • y ≤ w) (Convex.combo_self hab.1.1.0 y)
-                (add-le-add {α = E} (smul-le-smul_of_nonneg_left {α = 𝕜} {β = E} h hab.0)
-                  (le_refl {α = E} _)) in
-            subst (λ w. w ∈ Set.Icc x y) hab.1.1.1 (in_and lo hi))
+    pub IsPreconnected-set_of_pred-WSameSide :
+        (s : AffineSubspace ℝ V P) (x : P) → IsPreconnected (set_of λ (y : P). WSameSideᵖ s x y)
+    IsPreconnected-set_of_pred-WSameSide s x =
+        or_elim (Set.eq-empty-or-Nonempty ⟦ s ⟧)
+          (λ h.
+            subst (λ t. IsPreconnected (set_of λ (y : P). WSameSideᵖ t x y))
+              (sym ((coe-eq-bot_iff s).0 h))
+              let e : set_of (λ (y : P). WSameSideᵖ ⊥ₒ x y) ≡ ∅ = Set.ext λ y.
+                  (λ m. absurd (not-WSameSide-bot x y (Set.mem-of_pred.0 m)),
+                    λ e. absurd (Set.not_mem-empty y e)) in
+                subst IsPreconnected (sym e) IsPreconnected.empty)
+          λ h. IsConnected.is_preconnected (IsConnected-set_of_pred-WSameSide x h)
 
-    pub open_segment-subset-Ioo :
-        ⦃oE : PartialOrder E⦄ ⦃ocamE : IsOrderedCancelAddMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃psmsm𝕜E : PosSMulStrictMono 𝕜 E⦄ {x y : E} (h : x < y)
-        → open_segment 𝕜 x y ⊆ Set.Ioo x y
-    unfolding Set Set.Ioo open_segment ◌∈ᵖ◌ ◌≤ᵖ◌
-    open_segment-subset-Ioo {x} {y} h =
-        let instance i : IsLeftCancelAdd E =
-          is_left_cancel_add_of_add_left_reflect_le
-            ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄ in
-        dec (
-          Set.Subset.fold λ z w.
-            obtain₂ {P = λ a b. 𝟘 < a × (𝟘 < b × (a + b ≡ 𝟙 × a • x + b • y ≡ z))} (dec w)
-              λ (a : 𝕜) b (p, (q, (r, e))). rw (← e) (
-                dec (
-                  in_and
-                    (rw (Convex.combo_self r x) at (
-                      add-lt-add_right
-                        ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono E ⦃lcaN = i⦄⦄
-                        (smul-lt-smul_of_pos_left h q) (a • x)))
-                    (rw (Convex.combo_self r y) at (
-                      add-lt-add_left
-                        ⦃i = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono E
-                          ⦃rcaN = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add⦄⦄
-                        (smul-lt-smul_of_pos_left h p) (b • y))))))
+    pub IsConnected-set_of_pred-SSameSide :
+        {s : AffineSubspace ℝ V P} {x : P} (hx : x ∉ s) (h : Set.Nonempty ⟦ s ⟧)
+        → IsConnected (set_of λ (y : P). SSameSideᵖ s x y)
+    unfolding ◌∈ᵖ◌
+    IsConnected-set_of_pred-SSameSide {s} {x} hx h = obtain (Set.Nonempty.unfold h) λ p hp.
+        let instance ne = Nonempty.intro {α = ↥ s} (p, hp) in
+        rw (set_of_pred-SSameSide-eq-image2 {p = p} hx (dec hp), ← Set.image-prod)
+          (IsConnected.image
+            (IsConnected.prod IsConnected.ioi (
+              IsConnected.iff_ConnectedSpace.1 (
+                AddTorsor.connected_space (↥ (direction s)) (↥ s) ⦃atGP = to_add_torsor s⦄
+                  ⦃cvaGP = (is_topological_add_torsor_normed
+                    ⦃natVP = to_normed_add_torsor s⦄).to_continuous_vadd⦄)))
+            _
+            (Continuous.continuous_on (
+              Continuous.vadd (Continuous.smul {X = V} continuous-fst Continuous.const)
+                continuous-snd)))
 
-    pub segment-subset-u_icc :
-        ⦃oE : LinearOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ (x y : E)
-        → x ─⟨ 𝕜 ⟩ y ⊆ ⟦⟦ x ， y ⟧⟧
-    segment-subset-u_icc x y =
-        or_elim (le_total x y) (λ h. rw (Set.u_icc_of_le h) (segment-subset-Icc h))
-          λ h. rw (Set.u_icc_of_ge h, segment_symm 𝕜 x y) (segment-subset-Icc h)
-
-pub mod Convex where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : LinearOrder E⦄
-      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {a b : 𝕜}
-      (x y : E) (ha : 𝟘 ≤ a) (hb : 𝟘 ≤ b) (hab : a + b ≡ 𝟙) where
-    pub min-le_combo : x ⊓ y ≤ a • x + b • y
-    unfolding Set.Icc Set.Subsetᵖ Set.Unwrapᵖ Set.u_icc segment ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    min-le_combo =
-        (out_and (
-          segment-subset-u_icc x y
-          ⬝ (a • x + b • y)
-          ⬝ in_ex a (in_ex b (in_and ha (in_and hb (in_and (in_eq hab) in_refl)))))).0
-
-    pub combo_le-max : a • x + b • y ≤ x ⊔ y
-    unfolding Set.Icc Set.Subsetᵖ Set.Unwrapᵖ Set.u_icc segment ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    combo_le-max =
-        (out_and (
-          segment-subset-u_icc x y
-          ⬝ (a • x + b • y)
-          ⬝ in_ex a (in_ex b (in_and ha (in_and hb (in_and (in_eq hab) in_refl)))))).1
-
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
-    ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ where
-  pub Icc-subset-segment : {x y : 𝕜} → Set.Icc x y ⊆ x ─⟨ 𝕜 ⟩ y
-  unfolding Set Set.Icc Set.singleton segment ◌∈ᵖ◌ ◌≤ᵖ◌
-  Icc-subset-segment {x} {y} = dec (
-      Set.Subset.fold λ z a.
-        let (p, q) = out_and a in
-        or_elim (eq-or-lt_of_le (le_trans {b = z} (dec p) (dec q)))
-          (λ h. rw (← h) (
-            subst (λ w. El (z ∈ᵖ w)) (sym (segment_same 𝕜 x))
-              (dec (in_eq (le_antisymm (dec (rw (← h) at q)) (dec p))))))
+    pub IsPreconnected-set_of_pred-SSameSide :
+        (s : AffineSubspace ℝ V P) (x : P) → IsPreconnected (set_of λ (y : P). SSameSideᵖ s x y)
+    IsPreconnected-set_of_pred-SSameSide s x =
+        or_elim (Set.eq-empty-or-Nonempty ⟦ s ⟧)
+          (λ h.
+            e λ y m.
+              not-SSameSide-bot x y (subst (λ t. SSameSide t x y) ((coe-eq-bot_iff s).0 h) m))
           λ h.
-            let r : y ≡ y - x + x = by_ring (reify terms) tt in
-            let n : y - x ≢ 𝟘 = λ e. ne_of_gt h (rw (e, zero-add x) at r) in
-            let s = (sub_nonneg {a = y}).1 (le_of_lt h) in
-            dec (
-              in_ex ((y - z) / (y - x)) (
-                in_ex ((z - x) / (y - x)) (
-                  in_and (div_nonneg {a = y - z} ((sub_nonneg {α = 𝕜}).1 (dec q)) s) (
-                    in_and (div_nonneg {a = z - x} ((sub_nonneg {α = 𝕜}).1 (dec p)) s) (
-                      in_and
-                        (rw (← add-div {K = 𝕜} _, sub-add-sub_cancel y z x, div_self n) in_refl)
-                        (rw (← mul-div_right_comm (y - z) x (y - x), ← mul-div_right_comm {α = 𝕜} _,
-                            ← add-div {K = 𝕜} _)
-                          (in_eq ((div-eq_iff n).1 (by_ring (reify terms) tt))))))))))
+            by_em (x ∈ s) (λ hx. e λ y m. (SSameSide.unfold m).1.0 hx)
+              λ hx. IsConnected.is_preconnected (IsConnected-set_of_pred-SSameSide hx h)
+      where
+        e : ((y : P) → SSameSide s x y → ⊥) → IsPreconnected (set_of λ (y : P). SSameSideᵖ s x y)
+        e k = IsPreconnected.fold λ u v _ _ _ hu _.
+            obtain (Set.Nonempty.unfold hu)
+              λ y hy. absurd (k y unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in Set.mem_of_mem-inter_left hy)
 
-  pub segment-eq-Icc : {x y : 𝕜} (h : x ≤ y) → x ─⟨ 𝕜 ⟩ y ≡ Set.Icc x y
-  segment-eq-Icc h = le_antisymm (segment-subset-Icc h) Icc-subset-segment
+    pub IsConnected-set_of_pred-WOppSide :
+        {s : AffineSubspace ℝ V P} (x : P) (h : Set.Nonempty ⟦ s ⟧)
+        → IsConnected (set_of λ (y : P). WOppSideᵖ s x y)
+    unfolding ◌∈ᵖ◌
+    IsConnected-set_of_pred-WOppSide {s} x h = obtain (Set.Nonempty.unfold h) λ p hp.
+        by_em (x ∈ s)
+          (λ hx.
+            rw
+              (Set.eq-univ_of_forall {s = set_of λ (y : P). WOppSideᵖ s x y}
+                λ y. unfold Set in WOppSide.of_left_mem y hx)
+              (IsConnected.univ
+                ⦃conα = AddTorsor.connected_space V P ⦃atGP = NormedAddTorsor-to_add_torsor⦄
+                  ⦃cvaGP = is_topological_add_torsor_normed.to_continuous_vadd⦄⦄))
+          λ hx.
+            let i : Nonempty (↥ s) = Nonempty.intro (p, hp) in
+            rw (set_of_pred-WOppSide-eq-image2 {p = p} hx (dec hp), ← Set.image-prod)
+              (IsConnected.image
+                (IsConnected.prod IsConnected.iic (
+                  IsConnected.iff_ConnectedSpace.1 (
+                    AddTorsor.connected_space _ _ ⦃atGP = to_add_torsor s ⦃nePs = i⦄⦄
+                      ⦃cvaGP = (is_topological_add_torsor_normed
+                        ⦃natVP = to_normed_add_torsor s ⦃nePs = i⦄⦄).to_continuous_vadd⦄)))
+                (λ x'. x'.0 • ◌-ᵥ◌ {G = V} x p +ᵥ x'.1)
+                (Continuous.continuous_on (
+                  Continuous.vadd (Continuous.smul {X = V} continuous-fst Continuous.const)
+                    continuous-snd)))
 
-  pub Ioo-subset-open_segment : {x y : 𝕜} → Set.Ioo x y ⊆ open_segment 𝕜 x y
-  unfolding Set.Ioo Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Ioo-subset-open_segment = dec (
-      Set.Subset.fold λ z hz.
-        mem-open_segment_of_ne_left_right (ne_of_lt (hz ⬝₀)) (ne_of_gt (hz ⬝₁))
-          (Set.Subset.unfold Icc-subset-segment z (Set.Subset.unfold Set.Ioo.subset-Icc_self z hz)))
+    pub IsPreconnected-set_of_pred-WOppSide :
+        (s : AffineSubspace ℝ V P) (x : P) → IsPreconnected (set_of λ (y : P). WOppSideᵖ s x y)
+    IsPreconnected-set_of_pred-WOppSide s x =
+        or_elim (Set.eq-empty-or-Nonempty ⟦ s ⟧)
+          (λ h.
+            subst (λ t. IsPreconnected (set_of λ (y : P). WOppSideᵖ t x y))
+              (sym ((coe-eq-bot_iff s).0 h))
+              let e : set_of (λ (y : P). WOppSideᵖ ⊥ₒ x y) ≡ ∅ = Set.ext λ y.
+                  (λ m. absurd (not-WOppSide-bot x y (Set.mem-of_pred.0 m)),
+                    λ e. absurd (Set.not_mem-empty y e)) in
+                subst IsPreconnected (sym e) IsPreconnected.empty)
+          λ h. IsConnected.is_preconnected (IsConnected-set_of_pred-WOppSide x h)
 
-  pub open_segment-eq-Ioo : {x y : 𝕜} (h : x < y) → open_segment 𝕜 x y ≡ Set.Ioo x y
-  open_segment-eq-Ioo h = le_antisymm (open_segment-subset-Ioo h) Ioo-subset-open_segment
+    pub IsConnected-set_of_pred-SOppSide :
+        {s : AffineSubspace ℝ V P} {x : P} (hx : x ∉ s) (h : Set.Nonempty ⟦ s ⟧)
+        → IsConnected (set_of λ (y : P). SOppSideᵖ s x y)
+    unfolding Set.Nonemptyᵖ ◌∈ᵖ◌
+    IsConnected-set_of_pred-SOppSide {s} {x} hx h = obtain (out_ex h) λ p hp.
+        let n : Nonempty (↥ s) = Nonempty.intro (p, hp) in
+        let instance b = to_normed_add_torsor s ⦃nePs = n⦄ in
+        rw (set_of_pred-SOppSide-eq-image2 hx hp, ← Set.image-prod)
+          (IsConnected.image
+            (IsConnected.prod IsConnected.iio
+              (IsConnected.iff_ConnectedSpace.1 (AddTorsor.connected_space (↥ direction s) (↥ s))))
+            _
+            (Continuous.continuous_on (
+              Continuous.vadd (Continuous.smul {X = V} continuous-fst Continuous.const)
+                continuous-snd)))
 
-  pub segment-eq-Icc' : (x y : 𝕜) → x ─⟨ 𝕜 ⟩ y ≡ Set.Icc (x ⊓ y) (x ⊔ y)
-  segment-eq-Icc' x y =
-      or_elim (le_total x y) (λ h. rw (segment-eq-Icc h, max-eq_right h, min-eq_left h))
-        λ h. rw (segment_symm 𝕜 x y, segment-eq-Icc h, max-eq_left h, min-eq_right h)
+    pub IsPreconnected-set_of_pred-SOppSide :
+        (s : AffineSubspace ℝ V P) (x : P) → IsPreconnected (set_of λ (y : P). SOppSideᵖ s x y)
+    unfolding Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌
+    IsPreconnected-set_of_pred-SOppSide s x =
+        or_elim (Set.eq-empty-or-Nonempty ⟦ s ⟧)
+          (λ h. g λ y.
+            subst (λ t. ¬ SOppSide t x y) (sym ((coe-eq-bot_iff s).0 h)) (not-SOppSide-bot x y))
+          λ h.
+            by_em (x ∈ s) (λ hx. g λ y hy. SOppSide.left_not_mem hy hx)
+              λ hx. IsConnected.is_preconnected (IsConnected-set_of_pred-SOppSide hx h)
+      where
+        g : ((y : P) → ¬ SOppSide s x y) → IsPreconnected (set_of λ (y : P). SOppSideᵖ s x y)
+        g n =
+            IsPreconnected.fold
+              λ u' v' _ _ _ hu _. obtain (Set.Nonempty.unfold hu) λ y hy. absurd (n y (hy ⬝₀))
 
-  pub open_segment-eq-Ioo' : {x y : 𝕜} (hxy : x ≢ y) → open_segment 𝕜 x y ≡ Set.Ioo (x ⊓ y) (x ⊔ y)
-  open_segment-eq-Ioo' hxy =
-      or_elim (lt-or-gt_of_ne hxy)
-        (λ h. rw (open_segment-eq-Ioo h, max-eq_right (le_of_lt h), min-eq_left (le_of_lt h)))
-        λ h. rw (open_segment_symm _, open_segment-eq-Ioo h, max-eq_left (le_of_lt h),
-          min-eq_right (le_of_lt h))
+pub mod Affine where
+  pub mod Simplex where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {n : ℕ} ⦃nzn : NeZero n⦄
+        (s : Simplex R V P n) where
+      mod _ {w₁ w₂ : Fin (n + 1) → R} (hw₁ : ∑ w₁ ≡ 𝟙) (hw₂ : ∑ w₂ ≡ 𝟙) {i : Fin (n + 1)} where
+        pub SSameSide-affine_span-face_opposite_of_sign-eq :
+            (hs : SignType.sign· (w₁ i) ≡ SignType.sign· (w₂ i)) (h0 : w₁ i ≢ 𝟘)
+            → AffineSubspace.SSameSide
+                (affine_span R {V = V} (Set.range (face_opposite s i).points))
+                (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+                (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+        SSameSide-affine_span-face_opposite_of_sign-eq hs h0 =
+            AffineSubspace.SSameSide.fold (obtain (exists_ne i) go,
+              (λ m. h0 ((affine_combination-mem-affine_span-face_opposite_iff hw₁).0 m),
+              λ m. h0' ((affine_combination-mem-affine_span-face_opposite_iff hw₂).0 m)))
+          where
+            h0' : w₂ i ≢ 𝟘
+            h0' e =
+                let z : ⟦ SignType.sign {α = R} ⟧ (w₂ i) ≡ 𝟘 = rw e sign-zero in
+                h0 (sign-eq-zero_iff.0 (hs ∙ z))
 
-  pub segment-eq-u_icc : (x y : 𝕜) → x ─⟨ 𝕜 ⟩ y ≡ ⟦⟦ x ， y ⟧⟧
-  unfolding Set.u_icc
-  segment-eq-u_icc x y = simp segment-eq-Icc'
+            hc : 𝟘 ≤ w₂ i * (w₁ i) ⁻¹
+            hc =
+                or_elim (lt-or-gt_of_ne h0)
+                  (λ h.
+                    linarith
+                      (over_field R ⨾ sign-eq-neg-one_iff.0 (sym hs ∙ sign-neg h) ✕ inv-neg''.1 h)
+                      (reify terms) found tt)
+                  λ h.
+                    le_of_lt (mul-pos (sign-eq-one_iff.0 (sym hs ∙ sign-pos h)) (inv-pos_of_pos h))
 
-pub mod Convex where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
-      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ {x y z : 𝕜} where
-    -- A point is in an `Set.Icc` iff it can be expressed as a convex combination of the endpoints.
-    pub mem-Icc : (h : x ≤ y)
-        → z ∈ Set.Icc x y ↔ ∃₂ λ (a b : 𝕜). 𝟘 ≤ a × (𝟘 ≤ b × (a + b ≡ 𝟙 × a * x + b * y ≡ z))
-    unfolding Set segment ◌∈ᵖ◌
-    mem-Icc h = rw (← segment-eq-Icc h) (dec, enc)
+            hj' : (j : Fin (n + 1))
+                → j ≢ i
+                → s.points j ∈ affine_span R {V = V} (Set.range (face_opposite s i).points)
+            hj' j hj = rw (range-face_opposite-points s i) (
+                (mem-affine_span-image_iff s).1
+                  ((Set.mem-compl_iff ｛ i ｝ˢ j).1 λ m. hj (Set.mem-singleton_iff.0 m)))
 
-    -- A point is in an `Set.Ioo` iff it can be expressed as a strict convex combination of the
-    -- endpoints.
-    pub mem-Ioo : (h : x < y)
-        → z ∈ Set.Ioo x y ↔ ∃₂ λ (a b : 𝕜). 𝟘 < a × (𝟘 < b × (a + b ≡ 𝟙 × a * x + b * y ≡ z))
-    unfolding Set open_segment ◌∈ᵖ◌
-    mem-Ioo h = rw (← open_segment-eq-Ioo h) (dec, enc)
+            sp : (j : Fin (n + 1)) → ∑ (Pi.single {M = λ _. R} j 𝟙) ≡ 𝟙
+            sp j =
+                Finset.sum-pi-single' j 𝟙 Finset.univ
+                ∙ ite-eq_left_of_eq-true 𝟙 𝟘 (propext (λ _. in_true, λ _. Finset.mem-univ j))
 
-    -- A point is in an `Set.Ioc` iff it can be expressed as a semistrict convex combination of the
-    -- endpoints.
-    pub mem-Ioc : (h : x < y)
-        → z ∈ Set.Ioc x y ↔ ∃₂ λ (a b : 𝕜). 𝟘 ≤ a × (𝟘 < b × (a + b ≡ 𝟙 × a * x + b * y ≡ z))
-    unfolding Set Set.Ioc ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-Ioc h =
-        (λ hz.
-            obtain₂ ((mem-Icc (le_of_lt h)).0 (Set.Subset.unfold Set.Ioc.subset-Icc_self z hz))
-              λ a b (i, (j, (k, e))).
-                or_elim (eq-or-lt_of_le j)
-                  (λ c. absurd (
-                    ne_of_lt (dec {P = x < z} (out_and hz).0) (
-                      rw (← c, zero-mul y, add-zero (a * x), rw (← c, add-zero a) at k, one-mul x)
-                        at e)))
-                  λ c. witness₂ a b (i, (c, (k, e))),
-          λ w. obtain₂ w λ a b (i, (j, (k, e))).
-            or_elim (eq-or-lt_of_le i)
-              (λ c.
-                rw (← e, ← c, zero-mul x, zero-add (b * y), rw (← c, zero-add b) at k, one-mul y)
-                  (Set.right_mem-Ioc.1 h))
-              λ c.
-                Set.Subset.unfold Set.Ioo.subset-Ioc_self z
-                  ((mem-Ioo h).1 (witness₂ a b (c, (j, (k, e))))))
+            hw₃1 : (j : Fin (n + 1))
+                → ∑ (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single {M = λ _. R} j 𝟙)) ≡ 𝟙
+            hw₃1 j =
+                Finset.sum-sub_distrib w₂
+                  (λ k. w₂ i * (w₁ i) ⁻¹ * (w₁ k - Pi.single {M = λ _. R} j 𝟙 k))
+                ∙ ap₂ ◌-◌ hw₂ (
+                    sym (
+                      Finset.mul-sum Finset.univ (λ k. w₁ k - Pi.single {M = λ _. R} j 𝟙 k)
+                        (w₂ i * (w₁ i) ⁻¹))
+                    ∙ ap (λ t. w₂ i * (w₁ i) ⁻¹ * t)
+                        (Finset.sum-sub_distrib w₁ (Pi.single j 𝟙)
+                          ∙ ap₂ ◌-◌ hw₁ (sp j)
+                          ∙ sub_self 𝟙)
+                    ∙ mul-zero (w₂ i * (w₁ i) ⁻¹))
+                ∙ sub-zero 𝟙
 
-    -- A point is in an `Set.Ico` iff it can be expressed as a semistrict convex combination of the
-    -- endpoints.
-    pub mem-Ico : (h : x < y)
-        → z ∈ Set.Ico x y ↔ ∃₂ λ (a b : 𝕜). 𝟘 < a × (𝟘 ≤ b × (a + b ≡ 𝟙 × a * x + b * y ≡ z))
-    unfolding Set Set.Ico ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-Ico h =
-        (λ hz.
-            obtain₂ ((mem-Icc (le_of_lt h)).0 (Set.Subset.unfold Set.Ico.subset-Icc_self z hz))
-              λ a b (i, (j, (k, e))).
-                or_elim (eq-or-lt_of_le i)
-                  (λ c. absurd (
-                    ne_of_gt (dec {P = z < y} (out_and hz).1) (
-                      rw (← c, zero-mul x, zero-add (b * y), rw (← c, zero-add b) at k, one-mul y)
-                        at e)))
-                  λ c. witness₂ a b (c, (j, (k, e))),
-          λ w. obtain₂ w λ a b (i, (j, (k, e))).
-            or_elim (eq-or-lt_of_le j)
-              (λ c.
-                rw (← e, ← c, zero-mul y, add-zero (a * x), rw (← c, add-zero a) at k, one-mul x)
-                  (Set.left_mem-Ico.1 h))
-              λ c.
-                Set.Subset.unfold Set.Ioo.subset-Ico_self z
-                  ((mem-Ioo h).1 (witness₂ a b (i, (c, (k, e))))))
+            hw₃i :
+                (j : Fin (n + 1)) → j ≢ i → (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙)) i ≡ 𝟘
+            hw₃i j hj =
+                ap (λ t. w₂ i - w₂ i * (w₁ i) ⁻¹ * (w₁ i - t)) (Pi.single-eq_of_ne (Ne.symm hj) 𝟙)
+                ∙ ap (λ t. w₂ i - w₂ i * (w₁ i) ⁻¹ * t) (sub-zero (w₁ i))
+                ∙ ap (λ t. w₂ i - t)
+                    (mul_assoc (w₂ i) ((w₁ i) ⁻¹) (w₁ i)
+                      ∙ ap (λ t. w₂ i * t) (inv-mul_cancel₀ h0)
+                      ∙ mul-one (w₂ i))
+                ∙ sub_self (w₂ i)
 
-pub mod Nonneg where
-  pub Icc-subset-segment {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
-      {x y : Nonneg 𝕜}
-      → Set.Icc x y ⊆ x ─⟨ Nonneg 𝕜 ⟩ y
-  unfolding Set Set.Icc Set.Subsetᵖ segment ◌∈ᵖ◌ ◌≤ᵖ◌
-  Icc-subset-segment {𝕜} = in_all₂ λ a h.
-      obtain (out_ex (Set.Subset.unfold Up.Segment.Icc-subset-segment a.0 h)) λ s k.
-        obtain (out_ex k) λ t g.
-          in_ex (s, g ⬝₀)
-            (in_ex (t, g ⬝₁ ⬝₀)
-              (in_and (zero-le {α = Nonneg 𝕜} {a = (s, g ⬝₀)}) (
-                in_and (zero-le {α = Nonneg 𝕜} {a = (t, g ⬝₁ ⬝₀)}) (
-                  in_and (in_eq (Subtype.ext (out_eq (g ⬝₁ ⬝₁ ⬝₀))))
-                    (in_eq (Subtype.ext (out_eq (g ⬝₁ ⬝₁ ⬝₁))))))))
+            ray : (j : Fin (n + 1))
+                → SameRay R {M = V}
+                    (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁ -ᵥ s.points j)
+                    (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂
+                      -ᵥ ⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ
+                          (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙)))
+            ray j =
+                let e1 : ⟦ Finset.affine_combination R Finset.univ s.points ⟧ᵃ w₁ -ᵥ s.points j
+                    ≡ ⟦ Finset.weighted_vsub {k = R} {V = V} Finset.univ s.points ⟧
+                        (w₁ - Pi.single j 𝟙) =
+                  ap (λ z. ⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁ -ᵥ z)
+                    (sym (
+                      Finset.affine_combination-pi_single R Finset.univ s.points
+                        (Finset.mem-univ j)))
+                  ∙ Finset.affine_combination-vsub Finset.univ w₁ (Pi.single j 𝟙) s.points in
+                let e2 : ⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂
+                      -ᵥ ⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ
+                          (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙))
+                    ≡ (w₂ i * (w₁ i) ⁻¹)
+                      • ⟦ Finset.weighted_vsub {k = R} {V = V} Finset.univ s.points ⟧
+                          (w₁ - Pi.single j 𝟙) =
+                  Finset.affine_combination-vsub Finset.univ w₂
+                    (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙)) s.points
+                  ∙ ap (λ z. ⟦ Finset.weighted_vsub {k = R} {V = V} Finset.univ s.points ⟧ z)
+                      (sub-sub_cancel w₂ ((w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙)))
+                  ∙ LinearMap.map-smul (Finset.weighted_vsub {k = R} Finset.univ s.points)
+                      (w₂ i * (w₁ i) ⁻¹) (w₁ - Pi.single j 𝟙) in
+                subst
+                  (λ z. SameRay R z (
+                    ⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂
+                    -ᵥ ⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ
+                        (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙))))
+                  (sym e1)
+                  (subst
+                    (SameRay R (
+                      ⟦ Finset.weighted_vsub {k = R} {V = V} Finset.univ s.points ⟧
+                        (w₁ - Pi.single j 𝟙)))
+                    (sym e2) (SameRay.smul_right_iff.1 (or_inl hc)))
 
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
-      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ where
-    pub segment-eq-Icc : {x y : Nonneg 𝕜} (hxy : x ≤ y) → x ─⟨ Nonneg 𝕜 ⟩ y ≡ Set.Icc x y
-    segment-eq-Icc hxy = subset_antisymm (segment-subset-Icc hxy) Icc-subset-segment
+            go : (j : Fin (n + 1))
+                → j ≢ i
+                → AffineSubspace.WSameSide
+                    (affine_span R {V = V} (Set.range (face_opposite s i).points))
+                    (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+                    (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+            go j hj = (AffineSubspace.WSameSide.iff_exists_left (hj' j hj)).1 (
+                or_inr (
+                  ∣ (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ
+                      (w₂ - (w₂ i * (w₁ i) ⁻¹) • (w₁ - Pi.single j 𝟙)),
+                    ((affine_combination-mem-affine_span-face_opposite_iff (hw₃1 j)).1 (hw₃i j hj),
+                    ray j)) ∣₁))
 
-    pub segment-eq-u_icc : {x y : Nonneg 𝕜} → x ─⟨ Nonneg 𝕜 ⟩ y ≡ ⟦⟦ x ， y ⟧⟧
-    segment-eq-u_icc {x} {y} =
-        or_elim (le_total x y) (λ h. simp (segment-eq-Icc h, Set.u_icc_of_le h))
-          λ h. simp (segment_symm (Nonneg 𝕜) x y, segment-eq-Icc h, Set.u_icc_of_ge h)
+        pub SOppSide-affine_span-face_opposite_of_pos_of_neg : (hs₁ : 𝟘 < w₁ i) (hs₂ : w₂ i < 𝟘)
+            → AffineSubspace.SOppSide
+                (affine_span R {V = V} (Set.range (face_opposite s i).points))
+                (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+                (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+        SOppSide-affine_span-face_opposite_of_pos_of_neg hs₁ hs₂ =
+            let hp : 𝟘 < w₁ i - w₂ i = linarith (over_field R ⨾ hs₁ ⨾ hs₂) (reify terms) found tt in
+            let f3 = fun_ext λ j. rw (AffineMap.line_map_apply w₁ w₂ (w₁ i / (w₁ i - w₂ i))) refl in
+            let m : ∑ (λ j. w₁ i / (w₁ i - w₂ i) * (w₂ j - w₁ j))
+                ≡ w₁ i / (w₁ i - w₂ i) * ∑ (λ j. w₂ j - w₁ j) =
+              sym (Finset.mul-sum Finset.univ (λ j. w₂ j - w₁ j) (w₁ i / (w₁ i - w₂ i))) in
+            let hw₃' : ∑ (λ j. w₁ i / (w₁ i - w₂ i) * (w₂ j - w₁ j) + w₁ j) ≡ 𝟙 =
+              rw (Finset.sum-add_distrib, m, Finset.sum-sub_distrib w₂ w₁, hw₁, hw₂)
+                (by_ring (reify terms) tt) in
+            let hw₃ : ∑ (⟦ AffineMap.line_map w₁ w₂ ⟧ᵃ (w₁ i / (w₁ i - w₂ i))) ≡ 𝟙 =
+              subst (λ f. ∑ f ≡ 𝟙) (sym f3) hw₃' in
+            let dne : w₁ i - w₂ i ≢ 𝟘 = ne_of_gt hp in
+            let e0 : w₁ i / (w₁ i - w₂ i) * (w₂ i - w₁ i) + w₁ i ≡ 𝟘 =
+              field_simp (in_field R ⨾ dne) (reify terms) found tt in
+            let hne : w₁ ≢ w₂ = λ e. ne_of_lt (lt_trans (rw (fun_ext⁻ e i) at hs₁) hs₂) refl in
+            Sbtw.SOppSide-of_not_mem_of_mem
+              ((InjOn.Sbtw-map_iff
+                  (AffineIndependent.InjOn-affine_combination-fintype_affine_coords s.independent')
+                  (mem-fintype_affine_coords_iff_sum.1 hw₁)
+                  (mem-fintype_affine_coords_iff_sum.1 hw₃)
+                  (mem-fintype_affine_coords_iff_sum.1 hw₂)).1
+                (Sbtw.line_map_iff.1 (hne,
+                  Set.mem-Ioo.1 (div-pos hs₁ hp,
+                    (div-lt-one hp).1 (linarith (over_field R ⨾ hs₂) (reify terms) found tt)))))
+              (λ m. ne_of_gt hs₁ ((affine_combination-mem-affine_span-face_opposite_iff hw₁).0 m))
+              ((affine_combination-mem-affine_span-face_opposite_iff hw₃).1 (fun_ext⁻ f3 i ∙ e0))
 
-pub mod Prod where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ where
-    pub segment-subset : (x y : E × F) → x ─⟨ 𝕜 ⟩ y ⊆ (x.0 ─⟨ 𝕜 ⟩ y.0) ×ˢ (x.1 ─⟨ 𝕜 ⟩ y.1)
-    unfolding Set Set.Subsetᵖ Set.prod segment ◌∈ᵖ◌ ◌≤ᵖ◌
-    segment-subset x y = in_all₂ λ z m. obtain (out_ex m) λ a k. obtain (out_ex k) λ b h.
-        let r = h ⬝₁ in
-        let t = r ⬝₁ in
-        let e = out_eq (t ⬝₁) in
-        in_and
-          (in_ex a
-            (in_ex b (in_and (h ⬝₀) (in_and (r ⬝₀) (in_and (t ⬝₀) (in_eq (ap (λ p. p.0) e)))))))
-          (in_ex a
-            (in_ex b (in_and (h ⬝₀) (in_and (r ⬝₀) (in_and (t ⬝₀) (in_eq (ap (λ p. p.1) e)))))))
+      mod _ {w₁ w₂ : Fin (n + 1) → R} (hw₁ : ∑ w₁ ≡ 𝟙) (hw₂ : ∑ w₂ ≡ 𝟙) {i : Fin (n + 1)} where
+        pub SSameSide-affine_span-face_opposite_iff :
+            AffineSubspace.SSameSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+            ↔ SignType.sign· (w₁ i) ≡ SignType.sign· (w₂ i) × w₁ i ≢ 𝟘
+        SSameSide-affine_span-face_opposite_iff =
+            (λ h.
+                let h0 : w₁ i ≢ 𝟘 = λ e.
+                  AffineSubspace.SSameSide.left_not_mem h
+                    ((affine_combination-mem-affine_span-face_opposite_iff hw₁).1 e) in
+                (or_elim
+                    (sign-eq-sign-or-eq-neg h0 λ e.
+                      AffineSubspace.SSameSide.right_not_mem h
+                        ((affine_combination-mem-affine_span-face_opposite_iff hw₂).1 e))
+                    (λ hs. hs)
+                    λ hs. absurd (
+                      or_elim (lt-or-gt_of_ne h0)
+                        (λ h'.
+                          AffineSubspace.WOppSide.not-SSameSide
+                            (AffineSubspace.SOppSide.w_opp_side (AffineSubspace.SOppSide.symm (
+                                SOppSide-affine_span-face_opposite_of_pos_of_neg hw₂ hw₁
+                                  (sign-eq-one_iff.0 (sym (neg_inj.0 (rw (sign-neg h') at hs))))
+                                  h')))
+                            h)
+                        λ h'.
+                          AffineSubspace.WOppSide.not-SSameSide
+                            (AffineSubspace.SOppSide.w_opp_side (
+                              SOppSide-affine_span-face_opposite_of_pos_of_neg hw₁ hw₂ h' (
+                                sign-eq-neg-one_iff.0 (neg-eq_iff_eq-neg.0 (sym
+                                  (rw (sign-pos h') at hs))))))
+                            h),
+                  h0),
+              λ (hs, h0). SSameSide-affine_span-face_opposite_of_sign-eq hw₁ hw₂ hs h0)
 
-    pub open_segment-subset :
-        (x y : E × F) → open_segment 𝕜 x y ⊆ open_segment 𝕜 x.0 y.0 ×ˢ open_segment 𝕜 x.1 y.1
-    unfolding Set Set.Subsetᵖ Set.prod open_segment ◌∈ᵖ◌ ◌≤ᵖ◌
-    open_segment-subset x y = in_all₂ λ z m. obtain (out_ex m) λ a k. obtain (out_ex k) λ b h.
-        let r = h ⬝₁ in
-        let t = r ⬝₁ in
-        let e = out_eq (t ⬝₁) in
-        in_and
-          (in_ex a
-            (in_ex b (in_and (h ⬝₀) (in_and (r ⬝₀) (in_and (t ⬝₀) (in_eq (ap (λ p. p.0) e)))))))
-          (in_ex a
-            (in_ex b (in_and (h ⬝₀) (in_and (r ⬝₀) (in_and (t ⬝₀) (in_eq (ap (λ p. p.1) e)))))))
+        pub SOppSide-affine_span-face_opposite_iff :
+            AffineSubspace.SOppSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+            ↔ SignType.sign· (w₁ i) ≡ - SignType.sign· (w₂ i) × w₁ i ≢ 𝟘
+        SOppSide-affine_span-face_opposite_iff =
+            (λ h.
+                let h0 : w₁ i ≢ 𝟘 = λ e.
+                  AffineSubspace.SOppSide.left_not_mem h
+                    ((affine_combination-mem-affine_span-face_opposite_iff hw₁).1 e) in
+                (or_elim
+                    (sign-eq-sign-or-eq-neg h0 λ e.
+                      AffineSubspace.SOppSide.right_not_mem h
+                        ((affine_combination-mem-affine_span-face_opposite_iff hw₂).1 e))
+                    (λ hs. absurd (
+                      AffineSubspace.WSameSide.not-SOppSide
+                        (AffineSubspace.SSameSide.w_same_side
+                          (SSameSide-affine_span-face_opposite_of_sign-eq hw₁ hw₂ hs h0))
+                        h))
+                    λ hs. hs,
+                  h0),
+              λ (hs, h0).
+                or_elim (lt-or-gt_of_ne h0)
+                  (λ h'. AffineSubspace.SOppSide.symm (
+                    SOppSide-affine_span-face_opposite_of_pos_of_neg hw₂ hw₁
+                      (sign-eq-one_iff.0 (sym (neg_inj.0 (rw (sign-neg h') at hs)))) h'))
+                  λ h'.
+                    SOppSide-affine_span-face_opposite_of_pos_of_neg hw₁ hw₂ h'
+                      (sign-eq-neg-one_iff.0 (neg-eq_iff_eq-neg.0 (sym (rw (sign-pos h') at hs)))))
 
-    pub image-mk-segment_left :
-        (x₁ x₂ : E) (y : F) → (λ (x : E). （ x ， y ）) '' (x₁ ─⟨ 𝕜 ⟩ x₂) ≡ (x₁, y) ─⟨ 𝕜 ⟩ (x₂, y)
-    unfolding EqOnᵖ Set ◌∈ᵖ◌
-    image-mk-segment_left x₁ x₂ y =
-        rw (segment-eq-image₂ 𝕜, segment-eq-image₂ 𝕜, Set.image-image)
-          (EqOn.image-eq (
-            in_all₂ λ p h. in_eq (
-              ap₂ (λ a b. (a, b)) refl
-                (sym (Convex.combo_self (out_eq (out_and (out_and h).1).1) y)))))
+        pub WSameSide-affine_span-face_opposite_iff :
+            AffineSubspace.WSameSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+            ↔ SignType.sign· (w₁ i) ≡ SignType.sign· (w₂ i) ∨₁ w₁ i ≡ 𝟘 ∨₁ w₂ i ≡ 𝟘
+        WSameSide-affine_span-face_opposite_iff =
+            (λ h.
+                by_em (w₁ i ≡ 𝟘) (λ h0. or_inr (or_inl h0))
+                  λ h0.
+                    by_em (w₂ i ≡ 𝟘) (λ h0'. or_inr (or_inr h0'))
+                      λ h0'.
+                        or_inl
+                          ((SSameSide-affine_span-face_opposite_iff).0 (
+                            AffineSubspace.SSameSide.fold (h,
+                              (h0 ∘ (affine_combination-mem-affine_span-face_opposite_iff hw₁).0,
+                              h0'
+                                ∘ (affine_combination-mem-affine_span-face_opposite_iff
+                                    hw₂).0)))).0,
+              λ h.
+                by_em (w₁ i ≡ 𝟘)
+                  (λ h0.
+                    AffineSubspace.WSameSide.of_left_mem _
+                      ((affine_combination-mem-affine_span-face_opposite_iff hw₁).1 h0))
+                  λ h0.
+                    by_em (w₂ i ≡ 𝟘)
+                      (λ h0'.
+                        AffineSubspace.WSameSide.of_right_mem _
+                          ((affine_combination-mem-affine_span-face_opposite_iff hw₂).1 h0'))
+                      λ h0'. AffineSubspace.SSameSide.w_same_side (
+                        SSameSide-affine_span-face_opposite_of_sign-eq hw₁ hw₂
+                          (via h (simp (is_false h0, is_false h0', logicᵖ))) h0))
 
-    pub image-mk-segment_right :
-        (x : E) (y₁ y₂ : F) → (λ (y : F). （ x ， y ）) '' (y₁ ─⟨ 𝕜 ⟩ y₂) ≡ (x, y₁) ─⟨ 𝕜 ⟩ (x, y₂)
-    unfolding EqOnᵖ Set ◌∈ᵖ◌
-    image-mk-segment_right x y₁ y₂ =
-        rw (segment-eq-image₂ 𝕜, segment-eq-image₂ 𝕜, Set.image-image)
-          (EqOn.image-eq (
-            in_all₂ λ p h. in_eq (
-              ap₂ (λ a b. (a, b)) (sym (Convex.combo_self (out_eq (out_and (out_and h).1).1) x))
-                refl)))
+        pub WOppSide-affine_span-face_opposite_iff :
+            AffineSubspace.WOppSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₁)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w₂)
+            ↔ SignType.sign· (w₁ i) ≡ - SignType.sign· (w₂ i) ∨₁ w₁ i ≡ 𝟘 ∨₁ w₂ i ≡ 𝟘
+        WOppSide-affine_span-face_opposite_iff =
+            (λ h.
+                by_em (w₁ i ≡ 𝟘) (λ h0. or_inr (or_inl h0))
+                  λ h0.
+                    by_em (w₂ i ≡ 𝟘) (λ h0'. or_inr (or_inr h0'))
+                      λ h0'.
+                        or_inl
+                          ((SOppSide-affine_span-face_opposite_iff).0 (
+                            AffineSubspace.SOppSide.fold (h,
+                              (h0 ∘ (affine_combination-mem-affine_span-face_opposite_iff hw₁).0,
+                              h0'
+                                ∘ (affine_combination-mem-affine_span-face_opposite_iff
+                                    hw₂).0)))).0,
+              λ h.
+                by_em (w₁ i ≡ 𝟘)
+                  (λ h0.
+                    AffineSubspace.WOppSide.of_left_mem _
+                      ((affine_combination-mem-affine_span-face_opposite_iff hw₁).1 h0))
+                  λ h0.
+                    by_em (w₂ i ≡ 𝟘)
+                      (λ h0'.
+                        AffineSubspace.WOppSide.of_right_mem _
+                          ((affine_combination-mem-affine_span-face_opposite_iff hw₂).1 h0'))
+                      λ h0'.
+                        let h1 : SignType.sign· (w₁ i) ≡ - SignType.sign· (w₂ i) =
+                          via h (simp (is_false h0, is_false h0', logicᵖ)) in
+                        or_elim (lt-or-gt_of_ne h0)
+                          (λ h'. AffineSubspace.SOppSide.w_opp_side (AffineSubspace.SOppSide.symm (
+                              SOppSide-affine_span-face_opposite_of_pos_of_neg hw₂ hw₁
+                                (sign-eq-one_iff.0 (sym (neg_inj.0 (rw (sign-neg h') at h1)))) h')))
+                          λ h'. AffineSubspace.SOppSide.w_opp_side (
+                            SOppSide-affine_span-face_opposite_of_pos_of_neg hw₁ hw₂ h' (
+                              sign-eq-neg-one_iff.0 (neg-eq_iff_eq-neg.0 (sym
+                                (rw (sign-pos h') at h1))))))
 
-    pub image-mk-open_segment_left : (x₁ x₂ : E) (y : F)
-        → (λ x. （ x ， y ）) '' open_segment 𝕜 x₁ x₂ ≡ open_segment 𝕜 (x₁, y) (x₂, y)
-    unfolding EqOnᵖ Set ◌∈ᵖ◌
-    image-mk-open_segment_left x₁ x₂ y =
-        rw (open_segment-eq-image₂ 𝕜, open_segment-eq-image₂ 𝕜, Set.image-image)
-          (EqOn.image-eq (
-            in_all₂ λ p h. in_eq (
-              ap₂ (λ a b. (a, b)) refl
-                (sym (Convex.combo_self (out_eq (out_and (out_and h).1).1) y)))))
+      mod _ {w : Fin (n + 1) → R} (hw : ∑ w ≡ 𝟙) {i : Fin (n + 1)} where
+        pub SSameSide-affine_span-face_opposite_point_left_iff :
+            AffineSubspace.SSameSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (s.points i)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+            ↔ 𝟘 < w i
+        SSameSide-affine_span-face_opposite_point_left_iff =
+            let instance z = NeZero.char_zero_one {M = R} in
+            rw (← Finset.affine_combination-pi_single R {V = V} _ s.points (Finset.mem-univ i)) (
+              Iff.trans (SSameSide-affine_span-face_opposite_iff (Fintype.sum-pi-single' i 𝟙) hw) (
+                rw (Pi.single-eq_same i 𝟙, sign-pos {α = R} zero-lt-one)
+                  (simp (eq_comm {a = 𝟙 {α = SignType}})
+                    (iff_by (simp (sign-eq-one_iffᵖ, one-ne-zeroᵖ, logicᵖ))))))
 
-    pub image-mk-open_segment_right : (x : E) (y₁ y₂ : F)
-        → (λ (y : F). （ x ， y ）) '' open_segment 𝕜 y₁ y₂ ≡ open_segment 𝕜 (x, y₁) (x, y₂)
-    unfolding EqOnᵖ Set ◌∈ᵖ◌
-    image-mk-open_segment_right x y₁ y₂ =
-        rw (open_segment-eq-image₂ 𝕜, open_segment-eq-image₂ 𝕜, Set.image-image)
-          (EqOn.image-eq (
-            in_all₂ λ p h. in_eq (
-              ap₂ (λ a b. (a, b)) (sym (Convex.combo_self (out_eq (out_and (out_and h).1).1) x))
-                refl)))
+        pub SSameSide-affine_span-face_opposite_point_right_iff :
+            AffineSubspace.SSameSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+              (s.points i)
+            ↔ 𝟘 < w i
+        SSameSide-affine_span-face_opposite_point_right_iff =
+            Iff.trans AffineSubspace.SSameSide.comm
+              SSameSide-affine_span-face_opposite_point_left_iff
 
-pub mod Pi {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {M : ι → Type μ}
-    ⦃cM : (a : ι) → Coded (M a)⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-    ⦃mM : (i : ι) → AddCommMonoid (M i)⦄ ⦃mod𝕜M : (i : ι) → Module 𝕜 (M i)⦄ where
-  pub segment-subset : {s : Set ι} (x y : (i : ι) → M i) → x ─⟨ 𝕜 ⟩ y ⊆ Set.pi s λ i. x i ─⟨ 𝕜 ⟩ y i
-  unfolding Set Set.Subsetᵖ Set.pi segment ◌∈ᵖ◌ ◌≤ᵖ◌
-  segment-subset x y = in_all₂ λ z m. obtain (out_ex m) λ a k. obtain (out_ex k) λ b h.
-      let g = h ⬝₁ ⬝₁ in
-      in_all₂ λ i _. in_ex a (
-        in_ex b
-          (in_and (h ⬝₀) (in_and (h ⬝₁ ⬝₀) (in_and (g ⬝₀) (in_eq (fun_ext⁻ (out_eq (g ⬝₁)) i))))))
+        pub SOppSide-affine_span-face_opposite_point_left_iff :
+            AffineSubspace.SOppSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (s.points i)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+            ↔ w i < 𝟘
+        SOppSide-affine_span-face_opposite_point_left_iff =
+            let instance z = NeZero.char_zero_one {M = R} in
+            rw (← Finset.affine_combination-pi_single R {V = V} _ s.points (Finset.mem-univ i)) (
+              Iff.trans (SOppSide-affine_span-face_opposite_iff (Fintype.sum-pi-single' i 𝟙) hw) (
+                rw (Pi.single-eq_same i 𝟙, sign-pos {α = R} zero-lt-one)
+                  (simp (eq_comm {a = 𝟙 {α = SignType}}, neg-eq_iff_eq-neg)
+                    (iff_by (simp (sign-eq-neg-one_iffᵖ, one-ne-zeroᵖ, logicᵖ))))))
 
-  pub open_segment-subset : {s : Set ι} (x y : (i : ι) → M i)
-      → open_segment 𝕜 x y ⊆ Set.pi s λ i. open_segment 𝕜 (x i) (y i)
-  unfolding Set Set.Subsetᵖ Set.pi open_segment ◌∈ᵖ◌ ◌≤ᵖ◌
-  open_segment-subset x y = in_all₂ λ z m. obtain (out_ex m) λ a k. obtain (out_ex k) λ b h.
-      let g = h ⬝₁ ⬝₁ in
-      in_all₂ λ i _. in_ex a (
-        in_ex b
-          (in_and (h ⬝₀) (in_and (h ⬝₁ ⬝₀) (in_and (g ⬝₀) (in_eq (fun_ext⁻ (out_eq (g ⬝₁)) i))))))
+        pub SOppSide-affine_span-face_opposite_point_right_iff :
+            AffineSubspace.SOppSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+              (s.points i)
+            ↔ w i < 𝟘
+        SOppSide-affine_span-face_opposite_point_right_iff =
+            Iff.trans AffineSubspace.SOppSide.comm SOppSide-affine_span-face_opposite_point_left_iff
 
-  pub image-update-segment : ⦃dι : DecidableEq ι⦄ (i : ι) (x₁ x₂ : M i) (y : (i : ι) → M i)
-      → Function.update y i '' (x₁ ─⟨ 𝕜 ⟩ x₂) ≡ Function.update y i x₁ ─⟨ 𝕜 ⟩ Function.update y i x₂
-  unfolding Set ◌∈ᵖ◌
-  image-update-segment i x₁ x₂ y =
-      rw (segment-eq-image₂ 𝕜 x₁ x₂, segment-eq-image₂ _, Set.image-image)
-        (EqOn.image-eq (
-          EqOn.fold λ _ ha. simp (← Function.update-smul _, ← Function.update-add _,
-            Convex.combo_self {M = (i : ι) → M i} (out_eq (ha ⬝₁ ⬝₁)))))
+        pub WSameSide-affine_span-face_opposite_point_left_iff :
+            AffineSubspace.WSameSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (s.points i)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+            ↔ 𝟘 ≤ w i
+        WSameSide-affine_span-face_opposite_point_left_iff =
+            let instance z = NeZero.char_zero_one {M = R} in
+            rw (← Finset.affine_combination-pi_single R {V = V} _ s.points (Finset.mem-univ i)) (
+              Iff.trans (WSameSide-affine_span-face_opposite_iff (Fintype.sum-pi-single' i 𝟙) hw) (
+                rw (Pi.single-eq_same i 𝟙, sign-pos {α = R} zero-lt-one)
+                  (simp (eq_comm {a = 𝟙 {α = SignType}}, ∨_congr)
+                    (simp (sign-eq-one_iff, ↔-false one-ne-zero, false-∨, or_comm {a = 𝟘 < w i},
+                        le_iff_eq-or-lt', logic)
+                      tt))))
 
-  pub image-update-open_segment : ⦃dι : DecidableEq ι⦄ (i : ι) (x₁ x₂ : M i) (y : (i : ι) → M i)
-      → Function.update y i '' open_segment 𝕜 x₁ x₂
-        ≡ open_segment 𝕜 (Function.update y i x₁) (Function.update y i x₂)
-  unfolding Set ◌∈ᵖ◌
-  image-update-open_segment i x₁ x₂ y =
-      rw (open_segment-eq-image₂ 𝕜 x₁ x₂, open_segment-eq-image₂ _, Set.image-image)
-        (EqOn.image-eq (
-          EqOn.fold λ _ ha. simp (← Function.update-smul _, ← Function.update-add _,
-            Convex.combo_self {M = (i : ι) → M i} (out_eq (ha ⬝₁ ⬝₁)))))
+        pub WSameSide-affine_span-face_opposite_point_right_iff :
+            AffineSubspace.WSameSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+              (s.points i)
+            ↔ 𝟘 ≤ w i
+        WSameSide-affine_span-face_opposite_point_right_iff =
+            Iff.trans AffineSubspace.WSameSide.comm
+              WSameSide-affine_span-face_opposite_point_left_iff
+
+        pub WOppSide-affine_span-face_opposite_point_left_iff :
+            AffineSubspace.WOppSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (s.points i)
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+            ↔ w i ≤ 𝟘
+        WOppSide-affine_span-face_opposite_point_left_iff =
+            let instance z = NeZero.char_zero_one {M = R} in
+            rw (← Finset.affine_combination-pi_single R {V = V} _ s.points (Finset.mem-univ i)) (
+              Iff.trans (WOppSide-affine_span-face_opposite_iff (Fintype.sum-pi-single' i 𝟙) hw) (
+                rw (Pi.single-eq_same i 𝟙, sign-pos {α = R} zero-lt-one)
+                  (simp (eq_comm {a = 𝟙 {α = SignType}}, neg-eq_iff_eq-neg, ∨_congr)
+                    (simp (sign-eq-neg-one_iff, ↔-false one-ne-zero, false-∨, or_comm {a = w i < 𝟘},
+                        le_iff_eq-or-lt, logic)
+                      tt))))
+
+        pub WOppSide-affine_span-face_opposite_point_right_iff :
+            AffineSubspace.WOppSide
+              (affine_span R {V = V} (Set.range (face_opposite s i).points))
+              (⟦ Finset.affine_combination R {V = V} Finset.univ s.points ⟧ᵃ w)
+              (s.points i)
+            ↔ w i ≤ 𝟘
+        WOppSide-affine_span-face_opposite_point_right_iff =
+            Iff.trans AffineSubspace.WOppSide.comm WOppSide-affine_span-face_opposite_point_left_iff
 
 -- ── rulesets
-pub ruleset simps = (image-segment, segment_same, segment-eq-Icc, open_segment-eq-Ioo, vadd-segment,
-    mem-segment-translate, open_segment_same, left_mem-open_segment_iff, right_mem-open_segment_iff,
-    image-open_segment, vadd-open_segment, mem-open_segment-translate,
-    Prod.image-mk-open_segment_right)
+pub ruleset simps = (AffineSubspace.WOppSide.self_iff, AffineEquiv.SSameSide-map_iff,
+    AffineSubspace.WSameSide.self_iff, AffineEquiv.WSameSide-map_iff, AffineEquiv.SOppSide-map_iff,
+    AffineEquiv.WOppSide-map_iff)

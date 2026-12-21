@@ -1,235 +1,360 @@
-//===-- Implementation header for qsort utilities ---------------*- C++ -*-===//
-//
-// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-// See https://llvm.org/LICENSE.txt for license information.
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-//! Quicksort and quickselect, in place.
+//! Iterating over a text's bytes and characters.
 
-use super::heap::heap_sort;
-use super::insertion::{MAX_INSERTION_LEN, insertion_sort, leading_run};
-use super::network::{MAX_NETWORK_LEN, MAX_NETWORK_SIZE, sort_by_network};
-use super::pivot::{choose_pivot, spend};
-use super::{Order, Parts};
-use crate::mem::size_of;
-use crate::slice::edit::swap_unchecked;
-use crate::slot::{Slot, with_slots};
+use super::RefStr;
+use super::utf8::is_continuation;
+use crate::intrinsics::{
+    count_ones, simd_ge, simd_splat, simd_to_bitmask, simd_wrapping_sub, wrapping_add,
+};
+use crate::iter::FusedIterator;
+use crate::marker::Model;
+use crate::simd::Simd;
+use crate::slice::Iter;
+use crate::slice::words::read_lanes;
 
-/// A part this long is worth checking for being in order already.
-const MIN_CHECKED_LEN: usize = 64;
+const BLOCK: usize = 32;
 
-pub(crate) fn unstable_sort<T, O: Order<T> + Drop>(items: &mut [T], mut order: O)
-    requires serves { specs.sorting.Serves O-Order.serving order items.old }
-    ensures permutes { specs.sort.Permutes items }
-    ensures moves { specs.sort.Moves items }
-    ensures sorts {
-        (cmp : T → T → specs.cmp.Ordering)
-        → specs.cmp.IsTotalOrder cmp × O-Order.goes_by order cmp
-        → specs.cmp.IsSorted cmp items.new
-    }
-{
-    sort_whole(items, &mut order);
-}
-
-fn sort_whole<T, O: Order<T>>(items: &mut [T], order: &mut O)
-    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
-    ensures {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          specs.sorting.Arranges specs.sorting.always_less cmp items.old items.new
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    let len = items.len();
-    if len <= MAX_INSERTION_LEN {
-        return insertion_sort(items, order);
-    }
-    if is_one_run(len < MIN_CHECKED_LEN, items, order) {
-        return;
-    }
-    quicksort(items, None, len, order);
-}
-
-/// No item is less than `floor`, which is an earlier pivot.
-fn quicksort<T, O: Order<T>>(items: &mut [T], floor: Option<&T>, credit: usize, order: &mut O)
-    requires serves { specs.sorting.Serves O-Order.serving order.old (specs.sorting.beside floor items.old) }
-    ensures {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          ((least : T) → floor ≡ Some (record { now = least })
-            → specs.sorting.Each (specs.cmp.IsAtMost cmp least) items.old)
-          → specs.sorting.Arranges specs.sorting.always_less cmp items.old items.new
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    let (len, is_small) = (items.len(), size_of::<T>() <= MAX_NETWORK_SIZE);
-    if is_small & (len <= MAX_NETWORK_LEN) {
-        return sort_by_network(items, order);
-    }
-    if !is_small & (len <= MAX_INSERTION_LEN) {
-        return insertion_sort(items, order);
-    }
-    if credit == 0 {
-        return heap_sort(items, order);
-    }
-    if is_one_run(len >= MIN_CHECKED_LEN, items, order) {
-        return;
-    }
-
-    // A pivot that equals the floor is the least item. Those that tie with it go first, and are done.
-    let chosen = choose_pivot(items, 0, len, order);
-    if is_at_floor(&items[chosen], floor, order) {
-        let middle = partition(items, chosen, len - 1, order);
-        let rest = items.split_at_mut(middle).1;
-        return quicksort(rest.split_at_mut(1).1, None, spend(credit), order);
-    }
-
-    let middle = partition(items, chosen, 0, order);
-    let (lesser, rest) = items.split_at_mut(middle);
-    let (pivot, greater) = rest.split_at_mut(1);
-    quicksort(lesser, floor, spend(credit), order);
-    quicksort(greater, Some(&pivot[0]), spend(credit), order);
-}
-
-/// If so, the items now rise. It says no without looking unless it `looks`.
-#[inline]
-fn is_one_run<T, O: Order<T>>(looks: bool, items: &mut [T], order: &mut O) -> bool
-    requires { 2 ≤ length items.old }
-    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
-    ensures {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          specs.sorting.Reorders specs.sorting.always_less items.old items.new
-          × (result ≡ true → specs.sorting.Rises cmp items.new)
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    if !looks {
-        return false;
-    }
-    let len = items.len();
-    leading_run(items, order) == len
-}
-
-#[inline]
-fn is_at_floor<T, O: Order<T>>(item: &T, floor: Option<&T>, order: &mut O) -> bool
-    requires serves { specs.sorting.Serves O-Order.serving order.old (specs.sorting.beside floor [ item.now ]) }
-    ensures {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          result ≡ true
-          → (least : T) × (floor ≡ Some (record { now = least })) × specs.cmp.IsAtMost cmp item.now least
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    match floor {
-        Some(least) => !order.is_less(least, item),
-        None => false,
-    }
-}
-
-#[track_caller]
-pub(crate) fn select_nth<'a, T, O: Order<T> + Drop>(items: &'a mut [T], index: usize, mut order: O) -> Parts<'a, T>
-    requires serves { specs.sorting.Serves O-Order.serving order items.old }
-    ensures splits { specs.sort.SplitsAt items index result }
-    ensures moves { specs.sort.MovesInto items result }
-    ensures selects {
-        (cmp : T → T → specs.cmp.Ordering)
-        → specs.cmp.IsTotalOrder cmp × O-Order.goes_by order cmp
-        → specs.sort.Selects cmp result
-    }
-    panics_only_if { length items.old ≤ index ⊎ bounds-panic }
-{
-    let len = items.len();
-    if index >= len {
-        crate::panicking::abort("index out of bounds");
-    }
-    select(items, index, len, &mut order);
-
-    let (before, rest) = items.split_at_mut(index);
-    let (chosen, after) = rest.split_at_mut(1);
-    (before, &mut chosen[0], after)
-}
-
-fn select<T, O: Order<T>>(items: &mut [T], index: usize, credit: usize, order: &mut O)
-    requires { index < length items.old }
-    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
-    ensures {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          specs.sorting.Partitions specs.sorting.always_less cmp items.old items.new index
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    if items.len() <= MAX_INSERTION_LEN {
-        return insertion_sort(items, order);
-    }
-    if credit == 0 {
-        return heap_sort(items, order);
-    }
-
-    // Breaking ties by position splits equal items evenly.
-    let chosen = choose_pivot(items, 0, items.len(), order);
-    let middle = partition(items, chosen, chosen, order);
-    if index == middle {
-        return;
-    }
-    let (lesser, rest) = items.split_at_mut(middle);
-    if index < middle {
-        return select(lesser, index, spend(credit), order);
-    }
-    select(rest.split_at_mut(1).1, index - middle - 1, spend(credit), order);
-}
-
-/// Returns where the pivot ends up. Of the others, the first `ties` go before it if they tie with it.
-/// Each item is swapped whatever it compares as, so nothing branches on that.
-fn partition<T, O: Order<T>>(items: &mut [T], chosen: usize, ties: usize, order: &mut O) -> usize
-    requires { chosen < length items.old × ties < length items.old }
-    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
-    ensures fits { result < length items.old }
-    ensures pivot { specs.slot.get_elem? items.new result ≡ specs.slot.get_elem? items.old chosen }
-    ensures partitions {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          specs.sorting.Partitions specs.sorting.always_less cmp items.old items.new result
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    swap_unchecked(items, 0, chosen);
-    let (first, rest) = items.split_at_mut(1);
-    let work = move |slots: &mut [Slot<T>]| -> usize
-        requires full { specs.slot.IsFullAt slots.old 0 }
-        requires fits { ties ≤ length rest.old }
-        requires serves { specs.sorting.Serves O-Order.serving order.old (specs.slot.contents slots.old ++ rest.old) }
-        ensures keeps { slots.new ≡ slots.old }
-        ensures fits { result ≤ length rest.old × (length rest.new ≡ length rest.old) }
-        ensures splits {
-            (pivot : T) → specs.slice.HasAt slots.old 0 (Some pivot)
-            → specs.sorting.Under O-Order.goes_by order
-                (specs.sorting.IsSplitting rest.old rest.new pivot result (length rest.old))
-        }
-        ensures stays { specs.sorting.Stays O-Order.serving order }
+impl<'a> RefStr<'a> {
+    #[inline]
+    pub fn bytes(self) -> Bytes<'a>
+        ensures { result ≡ self.now }
     {
-        let (rest, order) = (rest, order);
-        let len = rest.len();
+        Bytes { rest: self.bytes.iter() }
+    }
 
-        // Out of its slot, the pivot can stay in registers. Then none of its fields is read behind a branch.
-        let pivot = slots[0].take();
-        let (mut lesser, mut index) = (0, 0);
-        'earlier: while index < ties {
-            let is_greater = order.is_less(&pivot, &rest[index]);
-            swap_unchecked(rest, lesser, index);
-            lesser += !is_greater as usize;
+    #[inline]
+    pub fn chars(self) -> Chars<'a>
+        ensures same { result ≡ self.now }
+        ensures is_utf8 { specs.utf8.IsUtf8 self.now }
+        ensures after_first {
+            (c : ℕ) (rest : List ℕ) → specs.utf8.IsFirst self.now c rest
+              → specs.str.IsBoundary self.now (length (specs.utf8.encode c))
+        }
+        ensures before_last {
+            (c : ℕ) (rest : List ℕ) → specs.utf8.IsLast self.now c rest
+              → specs.str.IsBoundary self.now (length self.now - length (specs.utf8.encode c))
+        }
+    {
+        // A proof learns the text's invariant by reading its field.
+        let _bytes = self.bytes;
+        Chars { rest: self }
+    }
+
+    #[inline]
+    pub fn char_indices(self) -> CharIndices<'a>
+        ensures { (result.source ≡ self.now) × (result.count ≡ 0) }
+    {
+        CharIndices { position: 0, chars: self.chars() }
+    }
+}
+
+/// A contract sees the bytes that are left.
+#[derive(Clone, Drop)]
+pub struct Bytes<'a> {
+    pub(crate) rest: Iter<'a, u8>,
+}
+
+impl<'a> Model for Bytes<'a> {
+    ghost Value = { List ℕ };
+    ghost Bytes = { λ rest. rest };
+}
+
+impl Iterator for Bytes<'_> {
+    type Item = u8;
+
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+
+    #[inline]
+    fn next(&mut self) -> Option<u8> {
+        Some(*self.rest.next()?)
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.rest.len();
+        (len, Some(len))
+    }
+
+    #[inline]
+    fn nth(&mut self, index: usize) -> Option<u8> {
+        self.rest.pass_front(index);
+        self.next()
+    }
+
+    #[inline]
+    fn count(self) -> usize {
+        self.rest.len()
+    }
+
+    #[inline]
+    fn last(mut self) -> Option<u8> {
+        self.next_back()
+    }
+}
+
+impl FusedIterator for Bytes<'_> {}
+
+impl DoubleEndedIterator for Bytes<'_> {
+    ghost next_back_gives = { specs.iter.Lifted specs.iter.YieldsLast };
+    ghost remaining_back = { specs.remaining.from_last λ it. it };
+
+    #[inline]
+    fn next_back(&mut self) -> Option<u8> {
+        Some(*self.rest.next_back()?)
+    }
+}
+
+impl ExactSizeIterator for Bytes<'_> {
+    ghost len_gives = { λ it len. len ≡ length it };
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.rest.len()
+    }
+}
+
+/// A contract sees the bytes that are left.
+#[derive(Clone, Drop)]
+pub struct Chars<'a> {
+    rest: &'a str,
+}
+
+impl<'a> Model for Chars<'a> {
+    ghost Value = { List ℕ };
+    ghost Chars = { λ rest. rest.now };
+}
+
+impl<'a> Chars<'a> {
+    #[inline]
+    pub fn as_str(&self) -> &'a str
+        ensures { result.now ≡ self.now }
+    {
+        self.rest
+    }
+}
+
+impl Chars<'_> {
+    /// This hides `Iterator`'s, and decodes nothing.
+    pub fn count(self) -> usize
+        ensures {
+            (characters : List ℕ) → specs.utf8.AreScalars characters
+              → self ≡ specs.utf8.encode_all characters
+              → result ≡ length characters
+        }
+    {
+        let bytes = self.rest.as_bytes();
+        let (len, mut index, mut count) = (bytes.len(), 0, 0);
+        while len - index >= BLOCK {
+            index += BLOCK;
+            count += starts_before(bytes, index);
+        }
+        while index < len {
+            count += !is_continuation(bytes[index]) as usize;
             index += 1;
         }
-        'later: while index < len {
-            let is_lesser = order.is_less(&rest[index], &pivot);
-            swap_unchecked(rest, lesser, index);
-            lesser += is_lesser as usize;
-            index += 1;
-        }
-        slots[0].put(pivot);
-        lesser
-    };
-    let lesser = with_slots(first, work);
+        count
+    }
+}
 
-    swap_unchecked(items, 0, lesser);
-    lesser
+/// How many characters start in the block before `end`.
+#[inline]
+fn starts_before(bytes: &[u8], end: usize) -> usize
+    requires { 32 ≤ end × end ≤ length bytes.now }
+    ensures within { result ≤ 32 }
+    ensures counts {
+        result + specs.starts.starts_in (drop end bytes.now) ≡ specs.starts.starts_in (drop (end - 32) bytes.now)
+    }
+{
+    // Continuations are the first 0x40 bytes past ASCII.
+    let above_ascii = simd_wrapping_sub(read_lanes(bytes, end), simd_splat(0x80));
+    let starts: Simd<i8, BLOCK> = simd_ge(above_ascii, simd_splat(0x40));
+    count_ones(simd_to_bitmask(starts)) as usize
+}
+
+/// Where the character after the first `count` starts, or else the end.
+fn start_after(bytes: &[u8], count: usize) -> usize
+    ensures cuts { specs.str.IsBoundary bytes.now result }
+    ensures passes {
+        (passed : ℕ)
+        × (passed + specs.starts.starts_in (drop result bytes.now) ≡ specs.starts.starts_in bytes.now)
+        × passed ≤ count
+        × (result < length bytes.now → passed ≡ count)
+    }
+{
+    let (len, mut at, mut left) = (bytes.len(), 0, count);
+    while left >= BLOCK && len - at >= BLOCK {
+        at += BLOCK;
+        left -= starts_before(bytes, at);
+    }
+    while at < len {
+        if !is_continuation(bytes[at]) {
+            if left == 0 {
+                return at;
+            }
+            left -= 1;
+        }
+        at += 1;
+    }
+    len
+}
+
+impl Iterator for Chars<'_> {
+    type Item = char;
+
+    ghost next_gives = { specs.iter.Lifted (specs.utf8.Takes specs.utf8.IsFirst) };
+    ghost remaining = { specs.remaining.first_chars };
+
+    #[inline]
+    fn next(&mut self) -> Option<char> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let (first, rest) = self.rest.first_and_rest();
+        self.rest = rest;
+        Some(first)
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let bytes = self.as_str().len();
+        (bytes.saturating_add(3) / 4, Some(bytes))
+    }
+
+    #[inline]
+    fn nth(&mut self, index: usize) -> Option<char> {
+        self.rest = self.rest.cut_at(start_after(self.rest.bytes, index)).1;
+        self.next()
+    }
+
+    #[inline]
+    fn count(self) -> usize {
+        self.as_str().chars().count()
+    }
+
+    #[inline]
+    fn last(self) -> Option<char> {
+        self.rest.split_last_char().0
+    }
+}
+
+impl FusedIterator for Chars<'_> {}
+
+impl DoubleEndedIterator for Chars<'_> {
+    ghost next_back_gives = { specs.iter.Lifted (specs.utf8.Takes specs.utf8.IsLast) };
+    ghost remaining_back = { specs.remaining.last_chars };
+
+    #[inline]
+    fn next_back(&mut self) -> Option<char> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let (last, rest) = self.rest.last_and_rest();
+        self.rest = rest;
+        Some(last)
+    }
+}
+
+#[derive(Clone, Drop)]
+pub struct CharIndices<'a> {
+    position: usize,
+    chars: Chars<'a>,
+}
+
+impl<'a> Model for CharIndices<'a> {
+    ghost Value = { specs.iter.Enumerating (List ℕ) };
+    ghost CharIndices = { λ position chars. record { source = chars; count = position } };
+}
+
+impl<'a> CharIndices<'a> {
+    #[inline]
+    pub fn as_str(&self) -> &'a str
+        ensures { result.now ≡ self.now.source }
+    {
+        self.chars.as_str()
+    }
+
+    /// This hides `Iterator`'s, so that a proof knows where the text may be cut.
+    #[inline]
+    pub fn nth<level l>(&mut self, index: usize) -> Option<(usize, char)>
+        logic l
+        ensures value {
+            specs.iter.SkipsThenYields (specs.iter.Lifted {l} specs.str.YieldsFirstIndexed) self.old index result self.new
+        }
+        ensures boundary {
+            elim result [
+              | Some found ↦ Lift {0, l} (
+                  self.old.count + length self.old.source < 2 ^ usize_bits
+                    → self.old.count ≤ found.0 × specs.str.IsBoundary self.old.source (found.0 - self.old.count))
+              | None ↦ Unit {l}
+            ]
+        }
+    {
+        let passed = start_after(self.chars.rest.bytes, index);
+        self.chars.rest = self.chars.rest.cut_at(passed).1;
+        self.position = wrapping_add(self.position, passed);
+        self.next()
+    }
+
+    /// The position of the next character.
+    #[inline]
+    pub fn offset(&self) -> usize
+        ensures { result ≡ self.now.count }
+    {
+        self.position
+    }
+}
+
+impl Iterator for CharIndices<'_> {
+    type Item = (usize, char);
+
+    ghost next_gives = { specs.iter.Lifted specs.str.YieldsFirstIndexed };
+    ghost remaining = { specs.remaining.first_indexed };
+
+    #[inline]
+    fn next(&mut self) -> Option<(usize, char)> {
+        if self.chars.rest.is_empty() {
+            return None;
+        }
+        let (first, len, rest) = self.chars.rest.first_len_and_rest();
+        let position = self.position;
+        self.chars.rest = rest;
+        self.position = wrapping_add(position, len);
+        Some((position, first))
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.as_str().chars().size_hint()
+    }
+
+    #[inline]
+    fn nth(&mut self, index: usize) -> Option<(usize, char)> {
+        CharIndices::nth(self, index)
+    }
+
+    #[inline]
+    fn count(self) -> usize {
+        self.as_str().chars().count()
+    }
+
+    #[inline]
+    fn last(self) -> Option<(usize, char)> {
+        let (last, front) = self.chars.rest.split_last_char();
+        Some((wrapping_add(self.position, front.len()), last?))
+    }
+}
+
+impl FusedIterator for CharIndices<'_> {}
+
+impl DoubleEndedIterator for CharIndices<'_> {
+    ghost next_back_gives = { specs.iter.Lifted specs.str.YieldsLastIndexed };
+    ghost remaining_back = { specs.remaining.last_indexed };
+
+    #[inline]
+    fn next_back(&mut self) -> Option<(usize, char)> {
+        let last = self.chars.next_back()?;
+        Some((wrapping_add(self.position, self.chars.as_str().len()), last))
+    }
 }

@@ -1,152 +1,108 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A new data type with its code, recursion and decidable equality; an inductive predicate; a
--- quotient.
+-- A new record with its code and its instances: the Heisenberg group. And a subgroup and an
+-- algebra.
 
-from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, ∣◌∣
-from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Core.Core use Quotient, Setoid
-from mathlib.Core.Data.Function use Injective
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use Finset
-from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Algebra.Algebra.Defs use Algebra
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+from mathlib.Algebra.Group.Basic use inv-pow, mul-pow
+from mathlib.Algebra.Group.Defs use CommGroup, Group
+from mathlib.Algebra.Group.DivInvMonoid use inv-one, mul-inv_rev
+from mathlib.Algebra.Group.Monoid use mul-one, one-pow
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.Group.Subgroup.Defs use Subgroup
+from mathlib.Algebra.Ring.Defs use CommRing
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Data.Set.Defs use set_of
 from mathlib.Instances.Data use all_data
+from mathlib.Order.Defs.PartialOrder use Preorder
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, in_eq, in_refl, out_eq, prf, refl, sym, ℕ, ℕ#, ℤ, 𝟘, -◌, ◌%◌, ◌*◌, ◌+◌, ◌∈◌,
-    ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟪◌⟫
-from mathlib.Rules.DataCodes use Shape, coded_by_shape, data_codes, item, item_inj, tag, ◌⋄◌
-from mathlib.SolverAdapter.Calls use nat_arith
-from mathlib.SolverAdapter.Search.Positivity use positivity
-from mathlib.SolverAdapter.Steps.Omega use all_arith
-from mathlib.SolverAdapter.Steps.Sets use in_set, out_set
-from std.HLevel use ⊥_prop
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
-mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use card-filter-le
-  pub from mathlib.Data.Finset.Filter.Finset use filter
-mod Involutive where
-  pub from mathlib.Logic.Function.Basic.Involutive use fold, injective
+    Coded, Inv, Mul, One, codes, in_eq, in_refl, out_eq, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌⁻¹, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∣ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.SolverAdapter.Calls use by_default, by_ring, terms
+mod Group where
+  pub from mathlib.Algebra.Group.MinimalAxioms.Group use of_left_axioms
 mod Nat where
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use trunc
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use ind, lift, sound
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_refl, dvd_trans
+mod Preorder where
+  pub from mathlib.Order.Defs.PartialOrder.Preorder use of_defaults
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+mod SetLike where
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
 
-pub data Tree {ℓ} (α : Type ℓ) : Type ℓ where
-  bare : Tree α
-  tip : α → Tree α
-  fork : Tree α → Tree α → Tree α
+pub record Heis {ℓ} (R : Type ℓ) : Type ℓ where
+  pub x : R
+  pub y : R
+  pub z : R
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- A type that recurs is drawn as a shape: a tag for each constructor, over its arguments.
-  abbrev shape : Tree α → Shape {ℓ}
-  shape bare = tag 0
-  shape (tip a) = tag 1 ⋄ item a
-  shape (fork l r) = tag 2 ⋄ shape l ⋄ shape r
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  instance abbrev pub Heis-coded : Coded (Heis R)
+  Heis-coded = hlevel codes
 
-  shape_inj : (x y : Tree α) → shape x ≡ shape y → x ≡ y
-  shape_inj (fork l r) y p = grind (item_inj, shape_inj l, shape_inj r)
-  shape_inj x y p = grind item_inj
+  pub ext : {a b : Heis R} → a.x ≡ b.x → a.y ≡ b.y → a.z ≡ b.z → a ≡ b
+  ext p q r = λ i. record { x = p i; y = q i; z = r i }
 
-  instance pub Tree-coded : Coded (Tree α)
-  Tree-coded = coded_by_shape shape shape_inj
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  instance abbrev pub has_mul : Mul (Heis R)
+  has_mul = record {
+    mul = λ a b. record { x = a.x + b.x; y = a.y + b.y; z = a.z + b.z + a.x * b.y };
+  }
 
-  pub mirror : Tree α → Tree α
-  mirror bare = bare
-  mirror (tip a) = tip a
-  mirror (fork l r) = fork (mirror r) (mirror l)
+  instance abbrev pub has_one : One (Heis R)
+  has_one = record { one = record { x = 𝟘; y = 𝟘; z = 𝟘 } }
 
-  pub size : Tree α → ℕ
-  size bare = 0
-  size (tip a) = 1
-  size (fork l r) = size l + size r
+  instance abbrev pub has_inv : Inv (Heis R)
+  has_inv = record { inv = λ a. record { x = - a.x; y = - a.y; z = a.x * a.y - a.z } }
 
-  pub mirror-mirror : (t : Tree α) → mirror (mirror t) ≡ t
-  unfolding mirror
-  mirror-mirror bare = refl
-  mirror-mirror (tip a) = refl
-  mirror-mirror (fork l r) = ap₂ fork (mirror-mirror l) (mirror-mirror r)
+  pub assoc : (a b c : Heis R) → a * b * c ≡ a * (b * c)
+  assoc a b c = ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
 
-  pub mirror-Injective : Injective mirror
-  mirror-Injective = Involutive.injective (Involutive.fold mirror-mirror)
+  pub one_mul : (a : Heis R) → 𝟙 * a ≡ a
+  one_mul a = ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
 
-  pub size-mirror : (t : Tree α) → size (mirror t) ≡ size t
-  unfolding mirror size
-  size-mirror bare = refl
-  size-mirror (tip a) = refl
-  size-mirror (fork l r) = omega (nat_arith, size-mirror l, size-mirror r)
+  pub inv_cancel : (a : Heis R) → a ⁻¹ * a ≡ 𝟙
+  inv_cancel a =
+      ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
 
-instance pub Tree-decidable_eq : DecidableEq (Tree ℕ)
-Tree-decidable_eq = DecidableEq.of_discrete (hlevel (DecidableEq.discrete Nat.decidable_eq))
+  -- A stored equation is boxed: `in_eq` puts it in.
+  instance abbrev pub group : Group (Heis R)
+  group =
+      Group.of_left_axioms (λ a b c. in_eq (assoc a b c)) (λ a. in_eq (one_mul a))
+        λ a. in_eq (inv_cancel a)
 
-pub small_trees : (s : Finset (Tree ℕ)) → ♯ (Finset.filter (λ t. size t ≤ᵖ 3) s) ≤ ♯ s
-small_trees s = Finset.card-filter-le s _
+  pub inv_mul : (a b : Heis R) → (a * b) ⁻¹ ≡ b ⁻¹ * a ⁻¹
+  inv_mul a b = mul-inv_rev a b
 
--- A type that doesn't recur has its code in one word.
-pub data Color : Type 0 where
-  red green blue : Color
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ where
+  -- A parent is a field, and a law's label ends in a prime.
+  pub torsion : ℕ → Subgroup G
+  unfolding ◌∈ᵖ◌ Set.Unwrapᵖ
+  torsion n = record {
+    to_submonoid = record {
+      to_subsemigroup = record {
+        carrier = set_of λ x. x ^ n ≡ᵖ 𝟙;
+        mul_mem'' = λ a b ha hb. in_eq (rw (mul-pow, out_eq ha, out_eq hb, mul-one));
+      };
+      one_mem'' = in_eq (one-pow n);
+    };
+    inv_mem'' = λ x hx. in_eq (rw (inv-pow, out_eq hx, inv-one));
+  }
 
-instance pub Color-coded : Coded Color
-Color-coded = hlevel data_codes
+  pub mem-torsion : {n : ℕ} {x : G} → x ∈ torsion n ↔ x ^ n ≡ 𝟙
+  unfolding torsion SetLike.coe ◌≡ᵖ◌
+  mem-torsion = (out_eq, in_eq)
 
--- An inductive predicate is a family of data. `⟪ ⟫` is its code, `prf` goes in and `Prf.trunc` out.
-pub data Reach : ℕ → Type 0 where
-  start : Reach 1
-  double : {n : ℕ} → Reach n → Reach (2 * n)
-  step : {n : ℕ} → Reach n → Reach (n + 3)
+-- `of_defaults` fills the fields for which Lean has a default.
+pub divides : Preorder ℕ
+unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
+divides = Preorder.of_defaults ⦃leα = record { le = ◌∣ᵖ◌ }⦄ Nat.dvd_refl λ a b c. Nat.dvd_trans
 
-pub reached : Set ℕ
-reached = set_of λ n. ⟪ Reach n ⟫
-
-pub not_three : {n : ℕ} → Reach n → n % 3 ≢ 0
-not_three start = omega all_arith
-not_three (double r) = omega (all_arith, not_three r)
-not_three (step r) = omega (all_arith, not_three r)
-
-pub five : ℕ# 5 ∈ reached
-unfolding reached
-five = in_set (prf (step (double start)))
-
-pub nine : ℕ# 9 ∉ reached
-unfolding reached
-nine h = ∥∥₁_rec ⊥_prop (λ r. not_three r refl) (Prf.trunc (out_set h))
-
--- A quotient. `a ≈ b` is a record around the relation: `h.out` opens it.
-abbrev pub same_size : Setoid ℤ
-same_size = record {
-  r = λ a b. ∣ a ∣ ≡ᵖ ∣ b ∣;
-  iseqv' = record {
-    refl' = λ a. in_refl;
-    symm' = λ a b h. in_eq (sym (out_eq h));
-    trans' = λ a b c h k. in_eq (out_eq h ∙ out_eq k);
-  };
-}
-
-abbrev pub Size : Type 0
-Size = Quotient same_size
-
-pub square : Size → ℤ
-square =
-    Quotient.lift ⦃s = same_size⦄ (λ a. a * a)
-      λ a b h.
-        in_eq (sym (abs-mul-abs_self a) ∙ ap (λ t. t * t) (out_eq h.out) ∙ abs-mul-abs_self b)
-
-pub square-mk : (a : ℤ) → square (Quotient.mk same_size a) ≡ a * a
-unfolding square Quotient.mk
-square-mk a = refl
-
-pub square_nonneg : (q : Size) → 𝟘 ≤ square q
-square_nonneg = Quotient.ind λ a. rw square-mk (search positivity)
-
--- A line `unfolding square Quotient.mk` would open `Quotient` too, and `ind` is refused under it.
-pub square_nonneg' : (q : Size) → 𝟘 ≤ square q
-square_nonneg' = Quotient.ind λ a. unfold square Quotient.mk in search positivity
-
-pub flip : (a : ℤ) → Quotient.mk same_size (- a) ≡ Quotient.mk same_size a
-flip a = Quotient.sound ⦃s = same_size⦄ (record { out = in_eq (abs-neg a) })
+mod _ {ℓ κ} {R : Type ℓ} ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ where
+  abbrev pub along : (f : R →+* S) → Algebra R S
+  along f = record {
+    to_smul = record { smul = λ r s. ⟦ f ⟧ r * s };
+    algebra_map = f;
+    laws = AlgebraLaws.of (λ r s. in_eq (mul_comm _ s)) λ r s. in_refl;
+  }

@@ -1,43 +1,39 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the checks find of one run.
+-- Tables of items by id.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.apply.specs.Internal.Lookup use Has, HasId, Lists, lookup
-from Rattle.apply.types use suits-Items as Items
-from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Internal.Index use Every, declarations_of, functions_of
-from Rattle.mir.specs.Types.Items.ItemFunction use Function
-from Rattle.rewrite.specs.Internal.Applied use all_changed
-from Rattle.rewrite.specs.Internal.Rewrite use Item, has_id
-from Rattle.rewrite.specs.Rewrite use Rewrite
+from Prim.Native.Nat use ℕ
+from Rattle.codegen.specs.Internal.Index use AreDistinct
+from Rattle.codegen.types use unit-Named as Named
 from Rattle.std.specs.Collections.Hashed use Map
-from RattleLanguage.Limits use CompilationConfig
+from Rattle.std_lemmas.specs.Maps use get
 from RattleOwnership.References use RefValue as Bor
-from std.Bool use false
-from std.List use List
-from std.Logic use ◌⊎◌
-from std.Option use none
+from RattleTables.Table use IsIn
+from native.Bool use eqb
+from std.List use List, ◌++◌
+from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-pub record AreItemsOf (items : Items) (limits : CompilationConfig) (source : List Crate)
-    (rewrites : List Rewrite) : Type 0 where
-  pub has_limits : items.limits ≡ limits
-  pub sources : Lists items.sources (functions_of source)
-  pub declarations : Lists items.declarations (declarations_of source)
-  pub changed : Lists items.changed (all_changed rewrites)
+abbrev pub found : {T : Type 0} → prelude-Option (Bor T) → Option T
+found (Some it) = some it.now
+found None = none
 
--- The run read a function with this id, or the source has none.
-abbrev pub IsNew : (sources own : Map ℕ (Bor Function)) → Item → Type 0
-IsNew sources own it = HasId own it.id ⊎ (lookup sources it.id ≡ none)
+mod _ {T : Type 0} (table : Map ℕ (Bor T)) where
+  abbrev pub lookup : (id : ℕ) → Option T
+  lookup id = found (get eqb table id)
 
-pub record Fits (items : Items) (it : Rewrite) : Type 0 where
-  pub limits : items.limits ≡ it.limits
-  pub sources : Every (Has items.sources) it.sources
-  pub declarations : Every (Has items.declarations) it.declarations
-  pub mentioned : Every (HasId items.sources) it.mentioned
-  pub are_new :
-      Every
-        (λ (new : Item). has_id it.sources new.id ≡ false → lookup items.sources new.id ≡ none)
-        it.changed
+  abbrev pub Has : Named T → Type 0
+  Has it = lookup it.id ≡ some it.item
+
+  abbrev pub HasId : (id : ℕ) → Type 0
+  HasId id = (item : T) × (lookup id ≡ some item)
+
+  pub record Lists (items : List (Named T)) : Type 0 where
+    pub are_distinct : AreDistinct (λ (it : Named T). it.id) items
+    pub has_each : (it : Named T) → IsIn it items → Has it
+    pub are_listed : (id : ℕ) → HasId id → (it : Named T) × IsIn it items × (it.id ≡ id)
+
+pub record ListsMore {T : Type 0} (old : Map ℕ (Bor T)) (more : List (Named T))
+    (new : Map ℕ (Bor T)) : Type 0 where
+  pub after : (before : List (Named T)) → Lists old before → Lists new (before ++ more)

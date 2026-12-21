@@ -1,136 +1,194 @@
--- Copyright (c) 2025 Antoine Chambert-Loir. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cardinality of parts of partitions
+-- # Order instances on Shrink
 --
--- * `Setoid.IsPartition.ncard-eq-finsum` on an ambient finite type, the cardinal of a set is the
---   sum of the cardinalities of its trace on the parts of the partition
+-- If `α : Type κ` is `ℓ`-small, we transport various order related
+-- instances on `α` to `Shrink {_, ℓ} α`.
 
-from mathlib.Algebra.BigOperators.Finprod use finsum_def, ∑ᶠ◌
-from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupport, HasFiniteSupportᵖ
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.EquivFin.Finite
-use mathlib.Data.Set.Operations.LeftInvOn
-use mathlib.Data.Set.Operations.MapsTo
-use mathlib.Data.Subtype.Subtype
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Nat-add_comm_monoid
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Data.Function use Injectiveᵖ
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Order use orders
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink
+use mathlib.Order.Basic.Injective
+use mathlib.Order.Basic.LinearOrder
+use mathlib.Order.Basic.Preorder
+from mathlib.Order.BoundedOrder.Basic use
+    OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top, bot-le, le-top
+from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder
+from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
+use mathlib.Order.Hom.Basic.OrderIso
+from mathlib.Order.Notation use Bot, Top, ⊤, ⊥ₒ
+from mathlib.Order.RelClasses use WellFoundedGt, WellFoundedLt
+use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.SuccPred.Basic use PredOrder, SuccOrder
+use mathlib.Order.SuccPred.Basic.PredOrder
+use mathlib.Order.SuccPred.Basic.SuccOrder
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, ap, dec, enc, in_and, in_exists, refl, sym, Σ_coded, ↥◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Finite-encodes, Finset, Finset-set_like-coe, Set, Set-Elem-sort, Set-coded, Set-has_inter,
-    Set-has_membership, Sigma, Sigma-coded, dite-eq_left
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use card-sigma
-  pub from mathlib.Data.Finset.Card.Finset use card_nbij'
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Sigma.Finset use mem-sigma, sigma
-mod Nat where
-  pub from mathlib.Data.Set.Card.Nat use card-coe-Set-eq
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-eq-card-Finite-to_finset, card-ne-zero
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+    Coded, El-encodes, El-mere, dec, in_all, in_eq, obtain, out_eq, refl, ×_mere, Π_encodes, Π_mere,
+    ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Card.Set use ncard
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+pub mod Shrink where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ where
+    instance abbrev pub has_bot : ⦃botα : Bot α⦄ → Bot (Shrink {ℓ, κ} α)
+    has_bot = record { bot = ⟦ equiv_shrink {ℓ, κ} α ⟧ ⊥ₒ }
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use inter_of_left, mem-to_finset, to_finset
+    instance abbrev pub has_top : ⦃topα : Top α⦄ → Top (Shrink {ℓ, κ} α)
+    has_top = record { top = ⟦ equiv_shrink {ℓ, κ} α ⟧ ⊤ }
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Card.Set.Nonempty use of_ncard-ne-zero
+pub from Shrink use has_bot as Shrink-has_bot, has_top as Shrink-has_top
 
-pub mod Setoid where
-  pub from mathlib.Order.Setoid.Partition.Setoid use IsPartition
-  pub from mathlib.Order.Setoid.Partition.Setoid.IsPartition use «unfold» as IsPartition-unfold
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ where
+  pub equiv_shrink-top : ⦃topα : Top α⦄ → ⟦ equiv_shrink {ℓ, κ} α ⟧ ⊤ ≡ ⊤
+  equiv_shrink-top = refl
 
-pub mod Setoid where
-  pub mod IsPartition where
-    -- Given a partition of the ambient type, the cardinal of a finite set
-    -- is the `finsum` of the cardinalities of its traces on the parts of the partition
-    pub ncard-eq-finsum {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {P : Set (Set α)} (hP : IsPartition P) (s : Set α)
-        (hs : Set.Finite s)
-        → Set.ncard s ≡ ∑ᶠ λ (t : ↥ P). Set.ncard (s ∩ t.0)
-    unfolding Set.Nonemptyᵖ
-    ncard-eq-finsum {α} {P} hP s hs =
-        rw (finsum_def _ ⦃df = Classical.prop_decidable _⦄, dite-eq_left H)
-          (rw (← Nat.card-coe-Set-eq s, Nat.card-eq-card-Finite-to_finset hs)
-            (Finset.card_nbij' (λ x. Sigma.mk (B x, c x ⬝₀) x) (λ p. p.snd)
-                (MapsTo.fold λ x hx.
-                  let h =
-                    (Set.mem-inter_iff x s (B x)).1
-                      ((Set.Finite.mem-to_finset hs).0 (Finset.mem-coe.0 hx), c x ⬝₁) in
-                  Finset.mem-coe.1 (
-                    Finset.mem-sigma.1
-                      ((Set.Finite.mem-to_finset _).1 (
-                          Function.mem-support.1 (
-                            rw (← Nat.card-coe-Set-eq (s ∩ B x)) (
-                              Nat.card-ne-zero.1 (Nonempty.intro (x, h),
-                                dec unfold Set.Finiteᵖ in Set.Finite.inter_of_left hs (B x))))),
-                        (Set.Finite.mem-to_finset _).1 h)))
-                (MapsTo.fold λ p hp. Finset.mem-coe.1 ((Set.Finite.mem-to_finset hs).1 (n p hp).0))
-                (LeftInvOn.fold λ x _. refl)
-                (LeftInvOn.fold λ p hp.
-                  ap (λ a. Sigma.mk a p.snd)
-                    (Subtype.coe_inj.0
-                      (ExistsUnique.unique (U p.snd) (c p.snd) (in_and p.fst.1 (n p hp).1))))
-              ∙ Finset.card-sigma T F
-              ∙ Finset.sum_congr refl
-                  λ t _. sym (Nat.card-eq-card-Finite-to_finset _) ∙ Nat.card-coe-Set-eq _))
-      where
-        U : (a : α) → ∃! λ (b : Set α). b ∈ᵖ P ∧ᵖ a ∈ᵖ b
-        U = (IsPartition-unfold hP).1
+  pub equiv_shrink-bot : ⦃botα : Bot α⦄ → ⟦ equiv_shrink {ℓ, κ} α ⟧ ⊥ₒ ≡ ⊥ₒ
+  equiv_shrink-bot = refl
 
-        B : α → Set α
-        B x = Exists.choose (in_exists (ExistsUnique.exists (U x)))
+  pub equiv_shrink_symm_top : ⦃topα : Top α⦄ → ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ ⊤ ≡ ⊤
+  unfolding Injectiveᵖ
+  equiv_shrink_symm_top =
+      out_eq (
+        Equiv.injective (equiv_shrink α)
+        ⬝ _
+        ⬝ _
+        ⬝ in_eq (Equiv.apply_symm_apply (equiv_shrink α) ⊤))
 
-        c : (x : α) → El (B x ∈ᵖ P ∧ᵖ x ∈ᵖ B x)
-        c x = Exists.choose_spec (in_exists (ExistsUnique.exists (U x)))
+  pub equiv_shrink_symm_bot : ⦃botα : Bot α⦄ → ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ ⊥ₒ ≡ ⊥ₒ
+  unfolding DFunLike.coe
+  equiv_shrink_symm_bot = simp Equiv.apply_symm_apply
 
-        S : Set (↥ P)
-        S = Function.support λ (t : ↥ P). Set.ncard (s ∩ t.0)
+pub mod Shrink where
+  instance abbrev pub preorder {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ ⦃oα : Preorder α⦄
+      → Preorder (Shrink {ℓ, κ} α)
+  preorder {α} = Preorder.lift ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧
 
-        g : ↥ S → α
-        g t = Exists.choose (Set.Nonempty.of_ncard-ne-zero (Function.mem-support.0 t.1))
+pub from Shrink use preorder as Shrink-preorder
 
-        m : (t : ↥ S) → g t ∈ s × g t ∈ t.0.0
-        m t = (Set.mem-inter_iff _ _ _).0 (
-            Exists.choose_spec {p = λ x. x ∈ᵖ s ∩ t.0.0}
-              (dec (Set.Nonempty.of_ncard-ne-zero (Function.mem-support.0 t.1))))
+-- The order isomorphism `α ≃o Shrink {_, κ} α`.
+unfoldable pub order_iso_shrink {ℓ κ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ ⦃oα : Preorder α⦄ → α ≃o Shrink {ℓ, κ} α
+order_iso_shrink α ⦃smallα⦄ =
+    let x : α ≃ Shrink α = equiv_shrink α in
+    record {
+      to_equiv = x;
+      map_rel_iff'' =
+          unfold ◌≤ᵖ◌ in
+          λ a b.
+            obtain
+              (Surjective.unfold (Equiv.surjective (Equiv.symm (equiv_shrink α ⦃smallα = smallα⦄)))
+                a)
+              λ _ h. rw (← h) (
+                obtain
+                  (Surjective.unfold
+                    (Equiv.surjective (Equiv.symm (equiv_shrink α ⦃smallα = smallα⦄))) b)
+                  λ _ h. rw (← h) (simp Equiv.apply_symm_apply Iff.rfl));
+    }
 
-        H : HasFiniteSupport λ (t : ↥ P). Set.ncard (s ∩ t.0)
-        H =
-            unfold HasFiniteSupportᵖ Set.Finiteᵖ in
-            enc (
-              Finite.of_Injective {β = ↥ s} ⦃finβ = dec hs⦄ (λ t. (g t, (m t).0))
-                (Injective.fold λ t t' e. Subtype.coe_inj.0 (Subtype.coe_inj.0 (
-                    ExistsUnique.unique (U (g t)) (in_and t.0.1 (m t).1)
-                      (in_and t'.0.1 (rw (ap (λ z. z.0) e) (m t').1))))))
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ ⦃oα : Preorder α⦄ where
+  pub order_iso_shrink_apply :
+      (a : α) → ⟦ order_iso_shrink {ℓ, κ} α ⟧ a ≡ ⟦ equiv_shrink {ℓ, κ} α ⟧ a
+  unfolding DFunLike.coe equiv_shrink order_iso_shrink
+  order_iso_shrink_apply a = refl
 
-        T : Finset (↥ P)
-        T = Set.Finite.to_finset {s = S} unfold HasFiniteSupportᵖ in H
+  pub order_iso_shrink_symm_apply : (a : Shrink {ℓ, κ} α)
+      → ⟦ OrderIso.symm (order_iso_shrink {ℓ, κ} α) ⟧ a ≡ ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ a
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm equiv_shrink order_iso_shrink
+  order_iso_shrink_symm_apply a = refl
 
-        F : ↥ P → Finset α
-        F t = Set.Finite.to_finset (Set.Finite.inter_of_left hs t.0)
+  pub equiv_shrink-le-equiv_shrink :
+      {x y : α} → ⟦ equiv_shrink {ℓ, κ} α ⟧ x ≤ ⟦ equiv_shrink {ℓ, κ} α ⟧ y ↔ x ≤ y
+  unfolding DFunLike.coe order_iso_shrink
+  equiv_shrink-le-equiv_shrink = RelIso.map-rel_iff (order_iso_shrink α)
 
-        n : (p : Sigma λ (t : ↥ P). α) → p ∈ ⟦ Finset.sigma T F ⟧ → p.snd ∈ s × p.snd ∈ p.fst.0
-        n p hp =
-            (Set.mem-inter_iff _ _ _).0
-              ((Set.Finite.mem-to_finset _).0 (Finset.mem-sigma.0 (Finset.mem-coe.0 hp)).1)
+  pub equiv_shrink-lt-equiv_shrink :
+      {x y : α} → ⟦ equiv_shrink {ℓ, κ} α ⟧ x < ⟦ equiv_shrink {ℓ, κ} α ⟧ y ↔ x < y
+  unfolding DFunLike.coe OrderIso.to_rel_iso_lt order_iso_shrink
+  equiv_shrink-lt-equiv_shrink = RelIso.map-rel_iff (OrderIso.to_rel_iso_lt (order_iso_shrink α))
+
+pub mod Shrink where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ where
+    instance abbrev pub order_top :
+        ⦃oα : Preorder α⦄ ⦃oα' : OrderTop α⦄ → OrderTop (Shrink {ℓ, κ} α)
+    order_top = record {
+      to_top = has_top;
+      le_top' =
+          unfold DFunLike.coe OrderIso.symm RelIso.symm order_iso_shrink in
+          dec (
+            in_all λ a.
+              (OrderIso.le_iff_le (OrderIso.symm (order_iso_shrink α))).0
+                (rw equiv_shrink_symm_top le-top));
+    }
+
+    instance abbrev pub order_bot :
+        ⦃oα : Preorder α⦄ ⦃oα' : OrderBot α⦄ → OrderBot (Shrink {ℓ, κ} α)
+    order_bot = record {
+      to_bot = has_bot;
+      bot_le' =
+          unfold DFunLike.coe OrderIso.symm RelIso.symm order_iso_shrink in
+          λ _.
+            simp (← OrderIso.le_iff_le (OrderIso.symm (order_iso_shrink {ℓ, κ} α)),
+                equiv_shrink_symm_bot)
+              bot-le;
+    }
+
+    instance abbrev pub succ_order :
+        ⦃oα : Preorder α⦄ ⦃oα' : SuccOrder α⦄ → SuccOrder (Shrink {ℓ, κ} α)
+    succ_order = SuccOrder.of_order_iso (order_iso_shrink α)
+
+    instance abbrev pub pred_order :
+        ⦃oα : Preorder α⦄ ⦃oα' : PredOrder α⦄ → PredOrder (Shrink {ℓ, κ} α)
+    pred_order = PredOrder.of_order_iso (order_iso_shrink α)
+
+    instance pub well_founded_lt :
+        ⦃oα : Preorder α⦄ ⦃wflα : WellFoundedLt α⦄ → WellFoundedLt (Shrink {ℓ, κ} α)
+    well_founded_lt = RelEmbedding.well_founded' (RelIso.to_rel_embedding (OrderIso.to_rel_iso_lt (
+        OrderIso.symm (order_iso_shrink α))))
+
+    instance pub well_founded_gt :
+        ⦃oα : Preorder α⦄ ⦃wfgα : WellFoundedGt α⦄ → WellFoundedGt (Shrink {ℓ, κ} α)
+    well_founded_gt = RelEmbedding.well_founded' (RelIso.to_rel_embedding (OrderIso.to_rel_iso_gt (
+        OrderIso.symm (order_iso_shrink α))))
+
+    pub partial_order-symm_le_iff : ⦃oα : PartialOrder α⦄ (x y : Shrink {ℓ, κ} α)
+        → ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ x ≤ ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ y
+          ↔ x ≤ y
+    unfolding ◌≤ᵖ◌
+    partial_order-symm_le_iff _ _ = Iff.rfl
+
+    pub partial_order-symm_lt_iff : ⦃oα : PartialOrder α⦄ (x y : Shrink {ℓ, κ} α)
+        → ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ x < ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧ y
+          ↔ x < y
+    unfolding ◌<ᵖ◌
+    partial_order-symm_lt_iff _ _ = Iff.rfl
+
+    instance abbrev pub partial_order : ⦃oα : PartialOrder α⦄ → PartialOrder (Shrink {ℓ, κ} α)
+    partial_order =
+        Injective.partial_order ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧
+          (Equiv.injective (Equiv.symm (equiv_shrink α))) partial_order-symm_le_iff
+          partial_order-symm_lt_iff
+
+    instance abbrev pub linear_order : ⦃oα : LinearOrder α⦄ → LinearOrder (Shrink {ℓ, κ} α)
+    linear_order =
+        LinearOrder.lift' ⟦ Equiv.symm (equiv_shrink {ℓ, κ} α) ⟧
+          (Equiv.injective (Equiv.symm (equiv_shrink α)))
+
+pub from Shrink use
+    order_top as Shrink-order_top, order_bot as Shrink-order_bot, succ_order as Shrink-succ_order,
+    pred_order as Shrink-pred_order, well_founded_lt as Shrink-well_founded_lt,
+    well_founded_gt as Shrink-well_founded_gt, partial_order as Shrink-partial_order,
+    linear_order as Shrink-linear_order
+
+-- ── rulesets
+pub ruleset simps = (equiv_shrink_symm_top, equiv_shrink-le-equiv_shrink, equiv_shrink_symm_bot,
+    equiv_shrink-lt-equiv_shrink, order_iso_shrink_apply, order_iso_shrink_symm_apply)

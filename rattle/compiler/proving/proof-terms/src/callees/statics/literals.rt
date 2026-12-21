@@ -1,151 +1,247 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Goals see a promoted value, like `&[1, 2]`, as they would if the function built it.
+//! The types and witnesses that a static's MIR names.
 
-use super::parts_of;
+use super::Readers;
+use crate::Unsupported;
 use crate::builder::Builder;
-use crate::ownership::values::Typed;
-use crate::terms::expr::{Expr, Node};
-use crate::terms::forms::Form;
-use crate::terms::instances::Type;
-use crate::walks::{Fold, Visit};
+use crate::terms::expr::count;
+use crate::terms::forms::{Form, Outline};
+use crate::terms::instances::{Instance, Type, with_all_parts};
+use crate::terms::refusals::Flaw;
 use base::ItemId;
-use mir::Constant;
-use types::{Head, IntTy, Scalar, WideBits};
+use goals::{PointerMethod, ReadOnly};
+use mir::{Declaration, List, PackedDeclaration, Static, Term, TermIndex};
+use types::{Head, HeadRef, IntTy, ItemRef, KindRef, LangItem, ParameterRef, Scalar};
 
-/// What waits for the terms of its parts.
-#[derive(Drop)]
-enum Whole<'a> {
-    Reference,
-    Array,
-    Slice,
-    Variant(Type<'a>, u32),
-}
-
-type Part<'a> = (Type<'a>, Constant<'a>);
+pub(super) const NOT_NAMED: &str =
+    "a constant or a static with a `dyn` or a function pointer, whose code is built in or is at a pointer, a float, a `char`, a `u32`, a `usize` or an `isize`";
 
 impl<'a> Builder<'a> {
-    /// There is none unless the static is a promoted one, and its value is plain and has no private field.
-    pub(super) fn promoted_value(&mut self, id: ItemId, ty: &Type<'a>) -> Option<Expr<'a>> {
-        self.source.closures().iter().find(|it| it.id() == id)?;
-        self.plain_value(id, ty)
+    /// The one that holds the current values.
+    pub(super) fn static_within(&self, walk: &Readers<'a>) -> Result<&'a ReadOnly, Unsupported> {
+        let plan = self.plan;
+        let within = walk.above.last().and_then(|it| plan.read_only(*it));
+        self.found(within, Flaw::IllTyped)
     }
 
-    /// The same for any read-only static, such as a string's.
-    pub(super) fn plain_value(&mut self, id: ItemId, ty: &Type<'a>) -> Option<Expr<'a>> {
-        let (values, (mut terms, stated, _)) = (self.plan.values(), self.in_own_scope(ty).ok()?);
-        let whole = values.value_in(id)?;
-        values.model_as(&mut terms.scope, stated, id, &whole)?;
-
-        let (mut fold, mut visit) = (Fold::new(), Visit::Enter((ty.clone(), whole)));
-        loop {
-            visit = match visit {
-                Visit::Enter((ty, Constant::Scalar(_, bits))) => fold.value(self.term_of_bits(
-                    ty.head, bits,
-                )?),
-                Visit::Enter((ty, constant)) => {
-                    let (parts, whole) = self.split_value(ty, constant)?;
-                    fold.after(parts, whole)
-                }
-                Visit::Leave(whole, parts) => fold.value(self.join_terms(&whole, &parts)?),
-                Visit::Done(term) => return Some(term),
-            };
-        }
-    }
-
-    fn split_value(
-        &mut self,
-        ty: Type<'a>,
-        constant: Constant<'a>,
-    ) -> Option<(Vec<Part<'a>>, Whole<'a>)> {
-        if let Form::Reference(_, it) = ty.form() {
-            return Some((
-                vec![(it.target.clone(), self.value_behind(constant)?)],
-                Whole::Reference,
-            ));
-        }
-
-        let (variant, parts) = all_parts(constant)?;
-        match ty.form() {
-            Form::Array { element, .. } => Some((each_as(element, parts), Whole::Array)),
-            Form::Slice { elements, .. } => {
-                let (_, all) = all_parts(self.value_behind(parts.into_iter().next()?)?)?;
-                Some((each_as(&elements.target, all), Whole::Slice))
-            }
-            _ if self.has_hidden_fields(ty.named) || self.is_unseen(ty.named) => None,
-            _ => {
-                let types = self.field_types(&ty).into_iter().nth(variant as usize)?;
-                Some((
-                    types.into_iter().zip(parts).collect(),
-                    Whole::Variant(ty.clone(), variant),
-                ))
+    /// What each of its terms stands for, if MIR says all of it.
+    pub(super) fn named_in(&mut self, within: &'a PackedDeclaration) -> Vec<Option<Type<'a>>> {
+        let mut earlier = Vec::new();
+        if let Declaration::Static(Static { terms, .. }) = within.get() {
+            for term in terms {
+                let named = self.type_of_term(term, &earlier);
+                earlier.push(named);
             }
         }
+        earlier
     }
 
-    fn value_behind(&self, pointer: Constant<'a>) -> Option<Constant<'a>> {
-        match pointer {
-            Constant::Static(id, _) => self.plan.values().value_in(id),
+    fn type_of_term(&mut self, term: Term<'a>, earlier: &[Option<Type<'a>>]) -> Option<Type<'a>> {
+        match term {
+            Term::Type(ty) => plain_or_earlier(ty, earlier),
+            Term::Const(value) => Some(Instance::number(value)),
+            Term::FixedArray(element, length) => Some(Instance::array(
+                &plain_or_earlier(element, earlier)?,
+                &Instance::number(length),
+            )),
+            Term::Array(element, length) => Some(Instance::array(
+                earlier.get(element as usize)?.as_ref()?,
+                earlier.get(length as usize)?.as_ref()?,
+            )),
+            Term::Named(id, arguments) | Term::Impl(id, arguments) => self.item_at(
+                id,
+                all_of(arguments, earlier)?,
+            ),
             _ => None,
         }
     }
 
-    fn join_terms(&self, whole: &Whole<'a>, parts: &[Expr<'a>]) -> Option<Expr<'a>> {
-        let x = self.exprs;
-        let (ty, variant) = match whole {
-            Whole::Reference => return Some(x.value(&[("now", *parts.first()?)])),
-            Whole::Array => return Some(x.list(parts)),
-            Whole::Slice => return Some(x.value(&[("now", x.list(parts))])),
-            Whole::Variant(ty, variant) => (ty, *variant),
-        };
-        if self.has_constructors(ty.named) {
-            return Some(x.apply(self.constructor(ty, variant), parts));
+    fn item_at(&mut self, id: ItemId, mut parts: Vec<Type<'a>>) -> Option<Type<'a>> {
+        let mut outline = plain(HeadRef::Plain(Head::Tuple));
+        if id == statements::bundle_id(parts.len()) {
+            outline.head = HeadRef::Plain(Head::DynTable);
+            for part in std::mem::take(&mut parts) {
+                parts.push(self.drop_by_impl(&part).unwrap_or(part));
+            }
+        } else if id != statements::tuple_id(parts.len()) {
+            let item = self.plan.closed().find(id)?;
+            parts = self.with_markers(item, parts)?;
+            outline.lifetimes = vec![self.exprs.list(&[]); item.generics().lifetimes().len()];
+            outline.head = match item.kind() {
+                KindRef::Type(it) => HeadRef::Named(it),
+                KindRef::Impl(_) if item.lang() == Some(LangItem::DropForCopy) => HeadRef::BuiltIn(
+                    self.lang_method(LangItem::Drop, 0)?.0,
+                ),
+                KindRef::Impl(it) => HeadRef::Impl(it),
+                _ => return None,
+            };
         }
-
-        let fields: Vec<Typed<'a>> = parts.iter().map(|it| Typed::fixed(*it)).collect();
-        if ty.head == Head::Tuple {
-            return Some(Typed::tuple(x, &fields).term);
-        }
-        let (definition, mut named) = (self.definition(ty.named)?, Vec::new());
-        for field in fields {
-            named.push((self.own_field_name(definition, named.len()), field));
-        }
-        Some(Typed::record(x, &named).term)
+        Some(self.formed(outline, parts))
     }
 
-    fn term_of_bits(&self, head: Head, bits: u128) -> Option<Expr<'a>> {
-        let (x, Head::Scalar(scalar)) = (self.exprs, head) else {
+    /// The table at this term, if it calls a function pointer. MIR doesn't say what type that has, so it
+    /// gets the signature of the `dyn`'s bound.
+    pub(super) fn table_of_pointer(
+        &mut self,
+        within: &'a ReadOnly,
+        term: TermIndex,
+        object: &Type<'a>,
+    ) -> Option<Type<'a>> {
+        let Declaration::Static(Static { terms, .. }) = within.mir().get() else {
             return None;
         };
-        let wide = |number: u128| x.add(Node::WideNumber(WideBits::new(number)));
-        let integer = |number: u128| x.call("integer_of_natural", &[wide(number)]);
-        Some(match scalar {
-            Scalar::Int(IntTy::U128) => wide(bits),
-            Scalar::Int(IntTy::I128) if bits <= u128::MAX / 2 => integer(bits),
-            Scalar::Int(IntTy::I128) => x.call("integer_neg", &[integer(0u128.wrapping_sub(bits))]),
-            Scalar::Int(IntTy::Isize) => self.signed_term(IntTy::I64, u64::try_from(bits).ok()?),
-            _ => self.literal_term(scalar, u64::try_from(bits).ok()?).term,
-        })
+        let terms: Vec<Term<'a>> = terms.collect();
+        let (call, calling) = self.call_of_pointer(object)?;
+        let (id, arguments) = impl_at(&terms, term)?;
+        if id.child("method") == call {
+            return Some(calling);
+        }
+        if id != statements::bundle_id(arguments.len()) {
+            return None;
+        }
+
+        let (pointer, dropping) = (
+            calling.parts.first()?.clone(),
+            self.plan.closed().lang(LangItem::DropForCopy)?,
+        );
+        let (mut parts, mut is_called) = (vec![pointer.clone()], false);
+        for witness in arguments.skip(1) {
+            let (id, _) = impl_at(&terms, witness)?;
+            if id.child("method") == call {
+                parts.push(calling.clone());
+                is_called = true;
+            } else if id == dropping.id() {
+                let built_in = self.item_at(id, vec![pointer.clone()])?;
+                parts.push(self.drop_by_impl(&built_in)?);
+            } else {
+                return None;
+            }
+        }
+        is_called.then(|| self.formed(plain(HeadRef::Plain(Head::DynTable)), parts))
+    }
+
+    /// The method by which a function pointer meets the `dyn`'s first `Fn` bound, and the witness.
+    fn call_of_pointer(&mut self, object: &Type<'a>) -> Option<(ItemId, Type<'a>)> {
+        for bound in &object.parts {
+            if let HeadRef::Bound { of, binds, .. } = bound.named
+                && let [arguments, output] = bound.parts.as_slice()
+                && let Form::Binding(_, result) = output.form()
+                && let Some(method) = PointerMethod::new(of.item(), count(arguments.parts.len()))
+            {
+                let mut signature = vec![result.clone()];
+                signature.extend_from_slice(&arguments.parts);
+                let head = Head::Function {
+                    binds,
+                    is_unsafe: false,
+                };
+                let pointer = self.formed(plain(HeadRef::Plain(head)), signature);
+                if has_word(&pointer) {
+                    return None;
+                }
+
+                let forever = vec![self.exprs.list(&[]); binds as usize];
+                let mut outline = plain(HeadRef::BuiltIn(of));
+                outline.levels = bound.levels.clone();
+                let parts = vec![pointer, self.opened(arguments, 0, &forever)];
+                return Some((method.id(), self.formed(outline, parts)));
+            }
+        }
+        None
+    }
+
+    /// The library's impl for a `Drop` by copy that a static names, since only the impl has methods.
+    pub(crate) fn drop_by_impl(&mut self, witness: &Type<'a>) -> Option<Type<'a>> {
+        let (HeadRef::BuiltIn(of), [_, by]) = (witness.named, witness.parts.as_slice()) else {
+            return None;
+        };
+        if of.item().lang() != Some(LangItem::Drop)
+            || !matches!(by.named, HeadRef::BuiltIn(it) if it.item().lang() == Some(LangItem::Copy))
+        {
+            return None;
+        }
+        let KindRef::Impl(it) = self.plan.closed().lang(LangItem::DropForCopy)?.kind() else {
+            return None;
+        };
+        Some(self.formed(plain(HeadRef::Impl(it)), witness.parts.clone()))
+    }
+
+    /// An item's arguments. MIR has no term for a marker's witness, and a proof goes by the type.
+    pub(super) fn with_markers(
+        &mut self,
+        item: ItemRef<'a>,
+        passed: Vec<Type<'a>>,
+    ) -> Option<Vec<Type<'a>>> {
+        let forever = vec![self.exprs.list(&[]); item.generics().lifetimes().len()];
+        let (mut passed, mut all) = (passed.into_iter(), Vec::new());
+        for parameter in item.parameters() {
+            let argument = match parameter {
+                ParameterRef::Witness(bound) if bound.of.get().is_marker() => {
+                    let subject = self.item_type(bound.subject, &forever, &[], &all);
+                    self.formed(plain(HeadRef::BuiltIn(bound.of)), vec![subject])
+                }
+                _ => passed.next()?,
+            };
+            all.push(argument);
+        }
+        if passed.next().is_some() {
+            return None;
+        }
+        Some(all)
     }
 }
 
-/// A plain value has no long repeat.
-fn all_parts<'a>(constant: Constant<'a>) -> Option<(u32, Vec<Constant<'a>>)> {
-    let Constant::Repeat(_, times, element) = &constant else {
-        return parts_of(constant);
-    };
+fn impl_at<'a>(terms: &[Term<'a>], term: TermIndex) -> Option<(ItemId, List<'a, TermIndex>)> {
+    match terms.get(term as usize)? {
+        Term::Impl(id, arguments) => Some((*id, arguments.clone())),
+        _ => None,
+    }
+}
+
+fn has_word(ty: &Type<'_>) -> bool {
+    with_all_parts(ty).iter().any(|part| {
+        matches!(
+            part.head,
+            Head::Scalar(Scalar::Int(IntTy::Usize | IntTy::Isize))
+        )
+    })
+}
+
+fn plain(head: HeadRef<'_>) -> Outline<'_> {
+    Outline {
+        head,
+        lifetimes: Vec::new(),
+        levels: Vec::new(),
+    }
+}
+
+pub(super) fn all_of<'a>(
+    terms: List<'_, TermIndex>,
+    earlier: &[Option<Type<'a>>],
+) -> Option<Vec<Type<'a>>> {
     let mut all = Vec::new();
-    for _ in 0..*times {
-        all.push(element.get());
+    for term in terms {
+        all.push(earlier.get(term as usize)?.clone()?);
     }
-    Some((0, all))
+    Some(all)
 }
 
-fn each_as<'a>(ty: &Type<'a>, values: Vec<Constant<'a>>) -> Vec<Part<'a>> {
-    let mut parts = Vec::new();
-    for value in values {
-        parts.push((ty.clone(), value));
-    }
-    parts
+/// A `char` and a `u32` are alike in MIR, so neither is known. A word differs between targets.
+fn plain_or_earlier<'a>(ty: mir::Ty, earlier: &[Option<Type<'a>>]) -> Option<Type<'a>> {
+    Some(Instance::scalar(match ty {
+        mir::Ty::Unit => Scalar::Unit,
+        mir::Ty::Bool => Scalar::Bool,
+        mir::Ty::Int(mir::IntTy::U8) => Scalar::Int(IntTy::U8),
+        mir::Ty::Int(mir::IntTy::U16) => Scalar::Int(IntTy::U16),
+        mir::Ty::Int(mir::IntTy::U64) => Scalar::Int(IntTy::U64),
+        mir::Ty::Int(mir::IntTy::U128) => Scalar::Int(IntTy::U128),
+        mir::Ty::Int(mir::IntTy::I8) => Scalar::Int(IntTy::I8),
+        mir::Ty::Int(mir::IntTy::I16) => Scalar::Int(IntTy::I16),
+        mir::Ty::Int(mir::IntTy::I32) => Scalar::Int(IntTy::I32),
+        mir::Ty::Int(mir::IntTy::I64) => Scalar::Int(IntTy::I64),
+        mir::Ty::Int(mir::IntTy::I128) => Scalar::Int(IntTy::I128),
+        mir::Ty::Term(term) => return earlier.get(term as usize)?.clone(),
+        _ => return None,
+    }))
 }

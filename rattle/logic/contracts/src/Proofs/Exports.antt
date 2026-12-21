@@ -1,169 +1,240 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two ways to make a crate's specs, and what follows when its functions meet them.
-mod Exports {𝓁} where
+-- The fields of a type that takes them from a witness, as `struct Slot<T: Task>(T::Output)` does.
+--
+-- A bound says what a part is, but not that the build finds it within its depth. A function knows that
+-- if one of its locals holds the type, since it aborts on entry unless each local has a layout.
+mod Fields {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Crate {𝓁} use
-    AllImplemented, Crate, EachHasItsSpec, HasBodies, Implemented, MeetsSpecs, Proved, SpecsHold,
-    WithWeakenings, item_in, specs_of
-from RattleDenotation.Denotation use denotation
-from RattleDenotation.Operations use call
-from RattleDenotation.Program use Program, tree_for
-from RattleLanguage.Syntax use Function
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee
+from RattleAssertions.Quantifiers use given as given_that
+from RattleContracts.Crate {𝓁} use Implements
+from RattleContracts.Proofs.Parts {𝓁} use
+    GivenPart, aborts_at_start, all_depths, deeper, given_fuller, given_terms, parameter_trails,
+    parts_asked, with_given
+from RattleContracts.Steps {𝓁, 𝓁} use HasSignature, from_typed
+from RattleDenotation.Context use Context, type_layout
+from RattleDenotation.Denotation use can_start, denotation, goes_on
+from RattleLanguage.Layout use layout_of, layout_within
+from RattleLanguage.Options use all, bind, is_some, only_if, traverse
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Function, Ty, TypeDefinition, local_types
+from RattleLanguage.Types use
+    Concrete, Declarations, Environment, add_terms, array_of, concrete_type, from_args, instance_of,
+    instantiate, part_of, variants_of
+from RattleLanguage.Value use Value
 from RattleOwnership.Formula {𝓁} use Row
+from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use the_program
-from RattleSep.Statements.Known use Extends
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Crate {𝓁} use FoundHasSpec, Items
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple, one_triple_follows
-from RattleSpecs.Spec {𝓁} use
-    Export, FollowsFromRow, GivesRow, HasSpec, HoldOf, OnlyRows, Specs, trees_in
-from RattleSpecs.Weakening {𝓁} use Weakening
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym
+from RattleOwnership.Values use HasType, or_else
+from RattleSep.Statements.Known use
+    Extends, Fuller, Known, fuller_refl, nothing_known, terms_fuller, traverse_extends, type_extends
+from RattleSep.Statements.Rules {𝓁} use can_start_then, frame_of
+from RattleSpecs.Contract {𝓁} use Typed, the_logic
+from RattleTriples.Triple {𝓁} use Triple
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Two sets of specs together
+abbrev pub IsSome : {A : Type 0} → Option A → Type 0
+IsSome it = is_some it ≡ true
 
-pub both_hold : (program : Program) (some_facts others : List (Program → Type (𝓁 + 1)))
-    → HoldOf program some_facts
-    → HoldOf program others
-    → HoldOf program (some_facts ++ others)
-both_hold program [] others _ later = later
-both_hold program (_ ∷ rest) others earlier later =
-    (earlier.0, both_hold program rest others earlier.1 later)
+first_is_some : {A B : Type 0} (first : Option A) (next : A → Option B)
+    → IsSome (bind first next)
+    → IsSome first
+first_is_some none _ h = h
+first_is_some (some _) _ _ = refl
 
-mod _ (a b : Specs) where
-  abbrev pub either_export : (f : Callee) → a.Has f ⊎ b.Has f → Export
-  either_export f (inl it) = a.export f it
-  either_export f (inr it) = b.export f it
+after_first : {A B : Type 0} {first : Option A} {it : A} (next : A → Option B)
+    → first ≡ some it
+    → IsSome (bind first next)
+    → IsSome (next it)
+after_first next e h = sym (λ i. is_some (bind (e i) next)) ∙ h
 
-  abbrev pub both_only_rows :
-      Option (OnlyRows a.Has a.export a.Declares)
-      → Option (OnlyRows b.Has b.export b.Declares)
-      → Option (
-          OnlyRows
-            (λ f. a.Has f ⊎ b.Has f)
-            either_export
-            λ f row. a.Declares f row ⊎ b.Declares f row)
-  both_only_rows (some left) (some right) = some λ f. elim [
-    | inl it ↦ let found = left f it in (found.0, inl found.1, found.2)
-    | inr it ↦ let found = right f it in (found.0, inr found.1, found.2)
-  ]
-  both_only_rows _ _ = none
+both_true : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+both_true a b h = (grind only h, grind only h)
 
-  abbrev pub both_specs : Specs
-  both_specs = record {
-    Has = λ f. a.Has f ⊎ b.Has f;
-    export = either_export;
-    Declares = λ f row. a.Declares f row ⊎ b.Declares f row;
-    rows_follow = λ f row. elim [
-      | inl it ↦ let found = a.rows_follow f row it in (inl found.0, found.1)
-      | inr it ↦ let found = b.rows_follow f row it in (inr found.0, found.1)
-    ];
-    predicates = a.predicates ++ b.predicates;
-    predicates_follow = λ R S each.
-        both_hold (the_program ⦃R = R⦄ ⦃S = the_base ⦃R = R⦄ ⦃S = S⦄⦄) a.predicates b.predicates
-          (a.predicates_follow R S λ f it. each f (inl it))
-          (b.predicates_follow R S λ f it. each f (inr it));
-    only_rows = both_only_rows a.only_rows b.only_rows;
-  }
+each_passes : {A : Type 0} (test : A → Bool) (list : List A) (index : ℕ) (it : A)
+    → all test list ≡ true
+    → get_elem? list index ≡ some it
+    → test it ≡ true
+each_passes _ [] _ it _ e = absurd (none-ne-some it e)
+each_passes {A} test (first ∷ rest) zero it h e =
+    sym (ap (λ (o : Option A). test (or_else it o)) e)
+    ∙ (both_true (test first) (all test rest) h).0
+each_passes test (first ∷ rest) (suc index) it h e =
+    each_passes test rest index it (both_true (test first) (all test rest) h).1 e
 
--- ---- Between specs and rows
+abbrev pub element_or_itself : Concrete → Concrete
+element_or_itself (array_of element _) = element
+element_or_itself other = other
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  found_row : (found : Option Function) (generic_args : List Concrete) (x : Export) (row : Row)
-      → GivesRow x row
-      → FoundHasSpec found generic_args x
-      → Implemented found generic_args row
-  found_row none _ _ _ _ spec = spec
-  found_row (some f) generic_args _ _ gives spec =
-      gives R S (denotation S.declarations f generic_args) spec
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub HasLayout : Concrete → Type 0
+  HasLayout c = (depth : ℕ) × IsSome (layout_within D depth c)
 
-  found_spec : (found : Option Function) (generic_args : List Concrete) (x : Export) (row : Row)
-      → FollowsFromRow x row
-      → Implemented found generic_args row
-      → FoundHasSpec found generic_args x
-  found_spec none _ _ _ _ meets = meets
-  found_spec (some f) generic_args _ _ follows meets =
-      follows R S (denotation S.declarations f generic_args) meets
+  element_has_layout : (c : Concrete) (depth : ℕ)
+      → IsSome (layout_within D (suc depth) c)
+      → HasLayout (element_or_itself c)
+  element_has_layout (array_of element _) depth h = (depth,
+      first_is_some (layout_within D depth element) _ (first_is_some _ _ (first_is_some _ _ h)))
+  element_has_layout _ depth h = (suc depth, h)
 
-  pub by_its_row : (functions : Items Function) (f : Callee) (row : Row)
-      → Implemented (item_in functions f.id) f.generic_args row
-      → FoundHasSpec (item_in functions f.id) f.generic_args (one_triple row)
-  by_its_row functions f row =
-      found_spec (item_in functions f.id) f.generic_args (one_triple row) row
-        (one_triple_follows row)
+  -- The local's type, or its element's if it is an array.
+  abbrev pub held_in : Environment → Function → (local : ℕ) → Option Concrete
+  held_in environment f local =
+      bind (get_elem? (local_types f) local)
+        λ ty. bind (concrete_type D.target environment ty) λ it. some (element_or_itself it)
 
-  under_weakenings : (ws : List Weakening) (A B : Type (𝓁 + 2))
-      → (A → B)
-      → WithWeakenings ws A
-      → WithWeakenings ws B
-  under_weakenings [] A B step proof = step proof
-  under_weakenings (_ ∷ rest) A B step proof =
-      (proof.0, λ listed. under_weakenings rest A B step (proof.1 listed))
+  abbrev pub CanStart : Function → Environment → Type 0
+  CanStart f environment =
+      can_start (record { declarations = D; environment = environment }) f ≡ true
 
-  pub rows_proved : (c : Crate) → HasBodies c → MeetsSpecs c → Proved c
-  rows_proved c bodies proof =
-      let specs = specs_of c.exports in
-      under_weakenings (c.weakenings ⦃D = S.declarations⦄) (EachHasItsSpec specs c.functions)
-        (AllImplemented c)
-        (λ each f row it.
-          let source = specs.rows_follow f row it in
-          found_row (item_in c.functions f.id) f.generic_args (specs.export f source.0) row source.1
-            (each f source.0))
-        (proof bodies)
+  pub local_has_layout : (environment : Environment) (f : Function) (local : ℕ) (c : Concrete)
+      → CanStart f environment
+      → held_in environment f local ≡ some c
+      → HasLayout c
+  local_has_layout environment f local c starts is_held =
+      let context : Context = record { declarations = D; environment = environment } in
+      let test = λ (ty : Ty). is_some (type_layout context ty) in
+      let types = f.result ∷ local_types f in
+      let each = (both_true (all is_some environment) (all test types) starts).1 in
+      let inside = λ (it : Concrete). some (element_or_itself it) in
+      let (ty, is_local, has_type) =
+        bind_found (get_elem? (local_types f) local)
+          (λ ty. bind (concrete_type D.target environment ty) inside) is_held in
+      let (whole, is_type, is_inside) =
+        bind_found (concrete_type D.target environment ty) inside has_type in
+      subst HasLayout (ap (or_else c) is_inside) (
+        element_has_layout whole D.limits.max_type_depth (
+          sym (ap (λ (o : Option Concrete). is_some (bind o (layout_of D))) is_type)
+          ∙ each_passes test types (suc local) ty each is_local))
 
-  abbrev pub ProofFor : (c : Crate)
-      → let specs = specs_of c.exports in
-        Option (OnlyRows specs.Has specs.export specs.Declares) → Type (𝓁 + 2)
-  ProofFor c (some _) = Proved c
-  ProofFor c none = MeetsSpecs c
+  abbrev pub fields_at : TypeDefinition → Environment → Option (List (List Concrete))
+  fields_at definition environment =
+      traverse (traverse (concrete_type D.target environment)) definition.variants
 
-  -- Its rows, if its specs say no more, and otherwise its specs.
-  abbrev pub ToProve : Crate → Type (𝓁 + 2)
-  ToProve c = ProofFor c (specs_of c.exports).only_rows
+  fields_extend : {e f : Environment} (definition : TypeDefinition)
+      → Fuller e f
+      → Extends (fields_at definition e) (fields_at definition f)
+  fields_extend {e} {f} definition h =
+      traverse_extends (traverse (concrete_type D.target e)) (traverse (concrete_type D.target f))
+        (traverse_extends (concrete_type D.target e) (concrete_type D.target f)
+          (type_extends D.target h))
+        definition.variants
 
-  pub specs_proved : (c : Crate) → ToProve c → MeetsSpecs c
-  specs_proved c = either_way (specs_of c.exports).only_rows
-    where
-      either_way :
-          let specs = specs_of c.exports in
-          (only_rows : Option (OnlyRows specs.Has specs.export specs.Declares))
-          → ProofFor c only_rows
-          → MeetsSpecs c
-      either_way none proof = proof
-      either_way (some its_row) proof = λ _.
-          let specs = specs_of c.exports in
-          under_weakenings (c.weakenings ⦃D = S.declarations⦄) (AllImplemented c)
-            (EachHasItsSpec specs c.functions)
-            (λ each f it.
-              let found = its_row f it in
-              found_spec (item_in c.functions f.id) f.generic_args (specs.export f it) found.0
-                found.2 (each f found.0 found.1))
-            proof
+  mod _ (K : Known) (given : List GivenPart) (variants : List (List Concrete)) where
+    abbrev pub DefinitionGives : (arguments : List Concrete) → Option TypeDefinition → Type 0
+    DefinitionGives _ none = ⊥
+    DefinitionGives arguments (some definition) =
+        let terms = definition.generics.terms in
+        let each = given_terms K given terms (parameter_trails 0 (length arguments)) in
+        let start = map some arguments in
+        ◌≡◌ {A = Bool × List (Option (Concrete × ℕ)) × Option (List (List Concrete))}
+          (eqb (length arguments) definition.generics.parameter_count,
+            parts_asked K true terms each start,
+            fields_at definition (with_given K terms each start))
+          (true, parts_asked K false terms each start, some variants)
 
-  in_the_program : (found : Option Function) (f : Callee) (x : Export)
-      → Extends found (S.code.functions f.id)
-      → FoundHasSpec found f.generic_args x
-      → HasSpec (trees_in the_program f) x
-  in_the_program none _ _ _ spec = absurd spec.lower
-  in_the_program (some body) f x included spec =
-      subst
-        (λ (o : Option Function).
-          HasSpec (λ arguments result. tree_for the_program o (call f arguments result)) x)
-        (sym (included body refl)) spec
+    abbrev pub TypeGives : Concrete → Type 0
+    TypeGives (instance_of id arguments) = DefinitionGives (from_args arguments) (K.types id)
+    TypeGives _ = ⊥
 
-  pub specs_hold : (c : Crate)
-      → HasBodies c
-      → EachHasItsSpec (specs_of c.exports) c.functions
-      → SpecsHold c.exports
-  specs_hold c bodies each f it =
-      in_the_program (item_in c.functions f.id) f ((specs_of c.exports).export f it) (bodies f.id)
-        (each f it)
+    abbrev built_by : (arguments : List Concrete) → TypeDefinition → Option (List (List Concrete))
+    built_by arguments definition =
+        bind (instantiate D definition.generics arguments) (fields_at definition)
+
+    -- The build's environment and the given one agree with one that is deep enough for both.
+    as_given : (arguments : List Concrete) (definition : TypeDefinition)
+        → DefinitionGives arguments (some definition)
+        → IsSome (built_by arguments definition)
+        → built_by arguments definition ≡ some variants
+    as_given arguments definition h =
+        let terms = definition.generics.terms in
+        let trails = parameter_trails 0 (length arguments) in
+        let start = map some arguments in
+        let limit = D.limits.max_type_depth in
+        let needed = all_depths K (given_terms K given terms trails) in
+        let depth = needed + limit in
+        let real = add_terms D.target (part_of D limit) terms start in
+        let deep = add_terms D.target (part_of D depth) terms start in
+        let is_deep : fields_at definition deep ≡ some variants =
+          fields_extend definition
+            (given_fuller K given depth terms trails start start (fuller_refl start) omega
+              λ i. (h i).1)
+            variants λ i. (h i).2 in
+        let extends : Extends (fields_at definition real) (fields_at definition deep) =
+          fields_extend definition (
+            terms_fuller D.target (part_of D limit) (part_of D depth) (deeper limit depth omega)
+              terms start start (fuller_refl start)) in
+        let is_real : built_by arguments definition ≡ fields_at definition real =
+          λ i. bind (only_if (h i).0 real) (fields_at definition) in
+        (elim (built_by arguments definition)
+            as (λ o. built_by arguments definition ≡ o → IsSome o → o ≡ some variants) [
+              | none ↦ λ _ has. let clash : false ≡ true = has in absurd (cc only clash)
+              | some found ↦ λ e _. sym (extends found (sym is_real ∙ e)) ∙ is_deep
+            ])
+          refl
+
+    -- The first premise is `refl`.
+    pub variants_through :
+        (c : Concrete) → TypeGives c → HasLayout c → variants_of D c ≡ some variants
+    variants_through (instance_of id arguments) gives (zero, has) =
+        let clash : false ≡ true = has in absurd (cc only clash)
+    variants_through (instance_of id arguments) gives (suc depth, has) =
+        let c = instance_of id arguments in
+        let passed = from_args arguments in
+        (elim (K.types id)
+            as (λ o. K.types id ≡ o → DefinitionGives passed o → variants_of D c ≡ some variants) [
+              | none ↦ λ _ never. absurd never
+              | some definition ↦ λ e h.
+                  let is_defined = K.has_types id definition e in
+                  let is_built : variants_of D c ≡ built_by passed definition =
+                    λ i. bind (is_defined i) (built_by passed) in
+                  let has_shape = first_is_some _ _ (
+                    first_is_some _ _
+                      (first_is_some _ _ (first_is_some _ _ (after_first _ is_defined has)))) in
+                  let has_variants =
+                    first_is_some (variants_of D c) _ (after_first _ is_defined has_shape) in
+                  is_built ∙ as_given passed definition h (sym (ap is_some is_built) ∙ has_variants)
+            ])
+          refl gives
+    variants_through _ never _ = absurd never
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {environment : Environment} (f : Function)
+    (generic_args : List Concrete) (s : Row)
+    (found : instantiate S.declarations f.generics generic_args ≡ some environment)
+    (signature : HasSignature f environment s.parameters s.result) where
+  abbrev its_context : Context
+  its_context = record { declarations = S.declarations; environment = environment }
+
+  abbrev pub MeetsAt : s.Ghost → List Value → Type (𝓁 + 2)
+  MeetsAt z arguments =
+      Triple (s.claim z) (mean (s.pre z arguments))
+        (denotation S.declarations f generic_args arguments s.result)
+        λ v. given_that (HasType s.result v) (mean (s.post z v))
+
+  pub if_call_starts : (z : s.Ghost) (arguments : List Value)
+      → Typed s.parameters arguments
+      → (CanStart f environment → MeetsAt z arguments)
+      → MeetsAt z arguments
+  if_call_starts z arguments typed proof =
+      let frame = frame_of S.valid_target nothing_known f environment s.result in
+      (elim (goes_on its_context f arguments s.result)
+          as (λ b. goes_on its_context f arguments s.result ≡ b → MeetsAt z arguments) [
+            | true ↦ λ goes. proof (
+                can_start_then frame f arguments s.parameters (λ i. (signature i).0)
+                  (λ i. (signature i).1) (from_typed s.parameters arguments typed) goes)
+            | false ↦ aborts_at_start f generic_args s found z arguments
+          ])
+        refl
+
+  pub if_can_start :
+      (CanStart f environment → Implements f generic_args s) → Implements f generic_args s
+  if_can_start proof z arguments typed =
+      if_call_starts z arguments typed λ starts. proof starts z arguments typed

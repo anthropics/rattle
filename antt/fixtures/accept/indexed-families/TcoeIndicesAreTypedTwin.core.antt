@@ -1,21 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The nearby text that is well typed.
+-- The indices of a total-space coercion are typed at the level arguments of the sort.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data Y {α} (D : Type α) : (C : Type α) → Type (α + 1) where
+  my : (C : Type α) → Y D C
 
-axiom Pb : B → Type 0
-
-axiom pb : Pb tt
-
-k : (x : B) → Pb x → B
-k = λ x y. x
-
-data W (C : Type 0) : B → Type 0 where
-  w : (x : B) → W C x
-
-t : (F : 𝕀 → Type 0) → W (F 0) tt → W (F 1) tt
-t = λ F x. tcoe 0 1 (z. W (F z)) ⟨k tt pb⟩ x
+t : (F : 𝕀 → Type 1) (C C2 : Type 1) → Y {1} (F 0) C → Y {1} (F 1) C
+t = λ F C C2 x. tcoe 0 1 (k. Y {1} (F k)) ⟨C⟩ x

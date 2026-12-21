@@ -1,117 +1,87 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Interaction of separation properties with connectedness properties
+-- # Countable separating families of sets in topological spaces
+--
+-- In this file we show that a T₀ topological space with second countable
+-- topology has a countable family of open (or closed) sets separating the points.
 
-use mathlib.Core.Core.Subsingleton
-from mathlib.Prelude.Base use Coded, El-coded, ap, in_eq, out_eq, Σ_coded
+from mathlib.Order.Filter.CountableSeparatingOn use
+    HasCountableSeparatingOn, HasCountableSeparatingOn-mere
+use mathlib.Order.Filter.CountableSeparatingOn.HasCountableSeparatingOn
+from mathlib.Prelude.Base use
+    Coded, El-coded, El-encodes, El-mere, dec_iff, enc, enc_iff, obtain, Π_coded, Π_encodes,
+    Σ_coded, Ω_coded, ∥∥₁_map, ⊥_encodes, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌
 from mathlib.Prelude.Basic use
-    Infinite, Nontrivial, Set, Set-has_compl, Set-has_membership, Subsingleton, ｛◌｝ˢ
+    Set, Set-Elem-sort, Set-has_compl, Set-has_membership, not_iff_not, ◌''◌, ◌ᶜ
 from mathlib.Prelude.Topology use
-    DiscreteTopology, NeBot, Subtype-t1_space, Subtype-topological_space, T1Space, TopologicalSpace,
-    𝓝≠◌
-from mathlib.Topology.Connected.Basic use
-    ConnectedSpace, ConnectedSpace-to_preconnected_space, IsPreconnected, PreconnectedSpace
-use mathlib.Topology.Connected.Basic.Subtype
-use mathlib.Topology.Connected.Clopen.Nonempty
-from mathlib.Topology.Connected.TotallyDisconnected use TotallyDisconnectedSpace
-use mathlib.Topology.Separation.Basic.Finite
-use mathlib.Topology.Separation.Basic.T1Space
-mod IsClopen where
-  pub from mathlib.Topology.Clopen.IsClopen use discrete
-  pub from mathlib.Topology.Connected.Clopen.IsClopen use eq-univ
-mod IsClosed where
-  pub from mathlib.Topology.Connected.Basic.IsClosed use connected_component
-mod IsOpen where
-  pub from mathlib.Topology.Neighborhoods.IsOpen use singleton_iff_punctured_nhds
-  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
-pub mod IsPreconnected where
-  pub from mathlib.Topology.Connected.Basic.IsPreconnected use univ
+    IsClosed-encodes, IsClosedᵖ, IsOpen, IsOpenᵖ, SecondCountableTopology,
+    Subtype-topological_space, T0Space, TopologicalSpace
+use mathlib.Topology.Bases.TopologicalSpace
+use mathlib.Topology.Separation.Basic.Inseparable
+use mathlib.Topology.Separation.Basic.IsTopologicalBasis
+pub mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl
+  pub from mathlib.Topology.Order.Defs.IsOpen use induced_iff
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Infinite
-  pub from mathlib.Data.Set.Basic.Set use not-Nonempty-empty
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-Nonempty
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-  pub from mathlib.Data.Set.Subsingleton.Set use Nontrivial, not-Subsingleton_iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-inter_self, compl-union_self
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use forall_mem-image
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
 
-  pub mod Finite where
-    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use image
 
-  pub mod Infinite where
-    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold
-    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use univ_iff
+pub mod IsOpen where
+  -- If `X` is a topological space, `s` is a set in `X` such that the induced topology is T₀ and is
+  -- second countable, then there exists a countable family of open sets in `X` that separates
+  -- points of `s`.
+  instance pub has_countable_separating_on {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} ⦃t0s : T0Space (↥ s)⦄
+      ⦃scts : SecondCountableTopology (↥ s)⦄
+      → HasCountableSeparatingOn X IsOpenᵖ s
+  has_countable_separating_on {s} =
+      HasCountableSeparatingOn.of_subtype ⦃h = inner⦄
+        λ U hU. ∥∥₁_map (induced_iff.0 hU) λ (V, (o, e)). (V, (o, e))
+    where
+      inner : HasCountableSeparatingOn (↥ s) IsOpenᵖ Set.univ
+      inner = HasCountableSeparatingOn.intro (
+          ∣ (TopologicalSpace.countable_basis (↥ s),
+            (TopologicalSpace.Countable.countable_basis (↥ s),
+            (λ t. TopologicalSpace.IsOpen-of_mem-countable_basis,
+            λ x _ y _ h. Inseparable.eq (
+              (IsTopologicalBasis.Inseparable-iff (TopologicalSpace.IsBasis-countable_basis
+                    (↥ s))).1
+                h)))) ∣₁)
 
-  pub mod Nonempty where
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Nonempty use compl_of_Nontrivial
+pub from IsOpen use has_countable_separating_on as IsOpen-has_countable_separating_on
 
-  pub mod Nontrivial where
-    pub from mathlib.Data.Set.Subsingleton.Set.Nontrivial use univ
+pub mod IsClosed where
+  -- If there exists a countable family of open sets separating points of `s`, then there exists
+  -- a countable family of closed sets separating points of `s`.
+  instance pub has_countable_separating_on {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
+      ⦃h : HasCountableSeparatingOn X IsOpenᵖ s⦄
+      → HasCountableSeparatingOn X IsClosedᵖ s
+  unfolding Set ◌∈ᵖ◌
+  has_countable_separating_on {X} {s} ⦃h⦄ =
+      obtain
+        {P = λ S.
+          Set.Countable S
+          × (((s : Set X) → s ∈ S → IsOpen s)
+              × ((x : X)
+                  → x ∈ s
+                  → (y : X) → y ∈ s
+                  → ((s : Set X) → s ∈ S → x ∈ s ↔ y ∈ s)
+                  → x ≡ y))}
+        HasCountableSeparatingOn.exists_Countable_separating
+        λ (S : Set (Set X)) (hSc, (hSo, hS)). HasCountableSeparatingOn.intro (
+          ∣ (◌ᶜ '' S, (Set.Countable.image hSc ◌ᶜ,
+            (Set.forall_mem-image.1 λ U hU. enc (IsOpen.IsClosed-compl (hSo U hU)),
+            λ x hx y hy h. hS x hx y hy λ x' hU.
+              not_iff_not.0 (dec_iff (enc_iff (h (x' ᶜ) (Set.mem-image_of_mem ◌ᶜ hU))))))) ∣₁)
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use fold
-
-pub mod TotallyDisconnectedSpace where
-  pub from mathlib.Topology.Connected.TotallyDisconnected.TotallyDisconnectedSpace use
-      iff_connected_component-singleton
-
-pub mod TotallyDisconnectedSpace where
-  pub t1_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃h : TotallyDisconnectedSpace X⦄
-      → T1Space X
-  t1_space ⦃h⦄ =
-      T1Space.mk λ x. rw (← iff_connected_component-singleton.0 h x) IsClosed.connected_component
-
-pub mod PreconnectedSpace where
-  pub trivial_of_discrete {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃preX : PreconnectedSpace X⦄
-      ⦃dtX : DiscreteTopology X⦄
-      → Subsingleton X
-  trivial_of_discrete = Subsingleton.intro λ x y. in_eq (Set.mem-singleton_iff.0 (
-        rw (← IsClopen.eq-univ (IsClopen.discrete ｛ y ｝ˢ) (Set.singleton-Nonempty y)) at
-          (Set.mem-univ x)))
-
-pub mod IsPreconnected where
-  pub Infinite-of_Nontrivial {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {s : Set X}
-      (h : IsPreconnected s) (hs : Set.Nontrivial s)
-      → Set.Infinite s
-  Infinite-of_Nontrivial h hs = Set.Infinite.fold λ hf. Set.not-Subsingleton_iff.1 hs (
-      Set.Subsingleton.fold λ x hx y hy.
-        ap (λ z. z.0)
-          (out_eq (
-            (PreconnectedSpace.trivial_of_discrete ⦃preX = Subtype.preconnected_space h⦄
-                ⦃dtX = Finite.discrete_topology ⦃finX = Set.Finite.to_subtype hf⦄⦄).all_eq'
-              (x, hx) (y, hy))))
-
-pub mod PreconnectedSpace where
-  pub infinite {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃preX : PreconnectedSpace X⦄
-      ⦃ntX : Nontrivial X⦄ ⦃t1X : T1Space X⦄
-      → Infinite X
-  infinite =
-      Set.Infinite.univ_iff.0
-        (IsPreconnected.Infinite-of_Nontrivial IsPreconnected.univ Set.Nontrivial.univ)
-
-pub mod ConnectedSpace where
-  -- A non-trivial connected T1 space has no isolated points.
-  instance pub ne_bot_nhds_within_compl_of_nontrivial_of_t1space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃conX : ConnectedSpace X⦄
-      ⦃ntX : Nontrivial X⦄ ⦃t1X : T1Space X⦄ (x : X)
-      → NeBot (𝓝≠ x)
-  ne_bot_nhds_within_compl_of_nontrivial_of_t1space x = record {
-    ne'' = λ e. Set.not-Nonempty-empty (
-        rw (Set.compl-inter_self ｛ x ｝ˢ) at (
-          Nonempty.inter IsOpen.compl-singleton ((IsOpen.singleton_iff_punctured_nhds x).1 e)
-            (Set.compl-union_self _) (Set.Nonempty.compl_of_Nontrivial x)
-            (Set.singleton-Nonempty x)));
-  }
-
-pub from ConnectedSpace use
-    ne_bot_nhds_within_compl_of_nontrivial_of_t1space as ConnectedSpace-ne_bot_nhds_within_compl_of_nontrivial_of_t1space
-
--- ── rulesets
-pub ruleset unmarked = (TotallyDisconnectedSpace.t1_space)
+pub from IsClosed use has_countable_separating_on as IsClosed-has_countable_separating_on

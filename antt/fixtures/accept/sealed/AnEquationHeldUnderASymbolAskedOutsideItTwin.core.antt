@@ -1,8 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The twin of reject/sealed/AnEquationHeldUnderASymbolAskedOutsideIt.core.antt. Here the second question is asked under Υ υf
--- too, where the tower over f a and the tower over a are equal.
+-- docs/kernel/sealed.md, "How a front end uses the two": the paper's elaboration (Gratzer, Sterling, Angiuli, Coquand, Birkedal,
+-- "Controlling unfolding in type theory", §3.2). f is opaque: δf holds its body, and the symbol υf means "f unfolds", by f's
+-- type. h unfolds f: its body is checked under Υ υf, its statement under nothing, and its own face is f's, so that it unfolds where f does.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -11,14 +12,11 @@ data ℕ : Type 0 where
 symbol υf
 
 δf : ℕ → ℕ
-δf = λ n. n
+δf = λ n. suc (suc n)
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : (g : ℕ → ℕ) (P : ℕ → Type 0) (a : ℕ)
-  (x : P (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (f a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-  → [Υ υf] → P (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-claim = λ g P a x.
-  let y : ℕ = g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in
-  let h : [Υ υf] → P y = λ [Υ υf]. x in
-  λ [Υ υf]. (the (P y → P y) (λ w. w)) x
+δh : [Υ υf] → Path ℕ (f zero) (suc (suc zero))
+δh = λ [Υ υf]. ⟨_⟩ suc (suc zero)
+
+sealed h : Sub (Path ℕ (f zero) (suc (suc zero))) [Υ υf ↦ δh *]

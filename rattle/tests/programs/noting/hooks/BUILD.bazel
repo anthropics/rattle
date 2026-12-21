@@ -1,8 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+-- So a global allocator may call it.
+mod Allows {𝓁} where
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, fallible_allocations
+from std.List use List, [], ◌∷◌
 
-rattle_library(
-    name = "hooks",
-)
+abbrev pub allowances : List (String × Allowance)
+allowances = [ ("", fallible_allocations) ]

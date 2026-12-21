@@ -1,333 +1,162 @@
--- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson, Filippo A. E. Nuccio, Riccardo Brasca
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sheaves for the extensive topology
+-- # Description of the covering sieves of the extensive topology
 --
--- This file characterizes sheaves for the extensive topology.
+-- This file characterizes the covering sieves of the extensive topology.
 --
 -- ## Main result
 --
--- * `Presieve.IsSheaf.iff_PreservesFiniteProducts`: In a finitary extensive category, the sheaves
---   for the extensive topology are precisely those preserving finite products.
+-- * `extensive_topology-mem-sieves_iff_contains-colimit_cofan`: a sieve is a covering sieve for the
+--   extensive topology if and only if it contains a finite family of morphisms with fixed target
+--   exhibiting the target as a coproduct of the sources.
 
-use mathlib.Basic.Finite.Defs.Finite
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.Opposite.Opposite
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+from mathlib.Basic.Finite.Sigma use Finite-has_sigma
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
 from mathlib.CategoryTheory.Extensive use
-    FinitaryExtensive, FinitaryExtensive-has_finite_coproducts, FinitaryPreExtensive,
-    FinitaryPreExtensive-has_finite_coproducts, mono_ι
-use mathlib.CategoryTheory.Extensive.FinitaryExtensive
-use mathlib.CategoryTheory.Extensive.FinitaryPreExtensive
-use mathlib.CategoryTheory.Iso.IsIso
+    FinitaryPreExtensive, FinitaryPreExtensive-has_finite_coproducts
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    Discrete-preserves_limits_of_shape, PreservesFiniteProducts,
-    PreservesLimits-preserves_finite_limits, preserves_finite_products_of_limits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteProducts
 from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use has_colimits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproduct-encodes, HasCoproduct-of, coproduct_is_coproduct, is_iso_desc_ι
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasCoproduct-encodes
 use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullback, HasPullback-mere
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback-encodes
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    initial-to, initial_is_initial, unique_from_initial, ⊥_
-from mathlib.CategoryTheory.Limits.Yoneda use
-    coyoneda_jointly_reflects_limits, coyoneda_preserves_limits_of_shape, yoneda_preserves_limits
-use mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology
 from mathlib.CategoryTheory.Sites.Coherent.Basic use extensive_coverage, extensive_topology
-from mathlib.CategoryTheory.Sites.Sheaf use Sheaf
+use mathlib.CategoryTheory.Sites.Coverage.Coverage
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology-dfun_like-coe
+use mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
 from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
-from mathlib.CategoryTheory.Yoneda use coyoneda, yoneda
-from mathlib.Data.Fintype.OfMap use Fintype-has_empty
+use mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve
 from mathlib.Instances.Parts.Category use basics, categories, finiteness
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, Empty, Enc, Fin, Mere, Nonempty, Nonemptyᵖ, U, by_prf, dec, enc, in_all₃, in_and,
-    in_eq, in_ex, in_refl, nonempty_elim, obtain, obtain₃, out_ex, prf, recode, refl, unbox,
-    witness₃, Ω, ℕ, ∃₃, ∃₄, ∃₄ᵖ, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Empty-coded, Empty-is_empty, Fin-fintype, Finite, Finiteᵖ, PEmpty-coded, Pairwiseᵖ, Set,
-    Set-has_membership, eq_iff_true_of_Subsingleton, fin_zero_equiv, ◌ᵒᵖ₀
+    Coded, El, Nonempty, Nonemptyᵖ, U, dec, enc, in_all, in_and, in_eq, in_ex, in_refl, in_true,
+    nonempty_elim, obtain, out_eq, out_ex, recode, Ω, ∀ᵖ, ∀₂ᵖ, ∃₄, ∃₄ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌,
+    ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Finiteᵖ, Set, Set-has_membership, Sigma
 from mathlib.Prelude.Category use
-    Category, HasColimit-encodes, IsColimit, IsIso, PreservesLimit, comp_preserves_limits_of_shape,
-    has_colimit_of_has_colimits_of_shape, is_limit_of_preserves, types, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-mod Discrete where
-  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use functor, mk, nat_iso_functor
-  pub from mathlib.CategoryTheory.Limits.Preserves.Finite.Discrete use preserves_limits_of_shape
-mod Empty where
-  pub from mathlib.Basic.IsEmpty.Defs.Empty use is_empty
-  pub from mathlib.Core.Core.Empty use «elim»
-
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, hom_ext, ι
-
+    Category, HasColimit-encodes, IsColimit, IsColimit-coded, has_colimit_of_has_colimits_of_shape,
+    ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+mod Finite where
+  pub from mathlib.Basic.Finite.Sigma.Finite use has_sigma
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-pub mod Presheaf where
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheaf
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use «unfold» as IsSheaf-unfold
-
-  pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use fold
-
-pub mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor
-  pub from mathlib.CategoryTheory.Sites.Preserves.Presieve use preserves_product_of_IsSheafFor
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSheaf
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-      HasPairwisePullbacks, of_arrows, of_arrows-le_iff
-
-  pub mod HasPairwisePullbacks where
-    pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks use mk
-
-  pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.Coverage.Presieve.IsSheaf use coverage
-
-  pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.Preserves.Presieve.IsSheafFor use of_preserves_product
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Presieve where
-  -- A presieve is *extensive* if it is finite and its arrows induce an isomorphism from the
-  -- coproduct to the target.
-  pub record Extensive {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-      (R : Presieve 𝒞 X) : Type 0 where
-    -- `R` consists of a finite collection of arrows that together induce an isomorphism from the
-    -- coproduct of their sources.
-    pub arrows_nonempty_is_colimit' : El (
-        ∃₄ᵖ λ (α : U {0}).
-          let instance cα = α.coded in
-          λ (_ : El (Finiteᵖ α.carrier)) (Z : α.carrier → C) (π : (a : α.carrier) → Z a ⟶⟨ 𝒞 ⟩ X).
-            R ≡ᵖ of_arrows Z π ∧ᵖ Nonemptyᵖ (IsColimit (Cofan.mk X π)))
-
-  abbrev pub Extensiveᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (R : Presieve 𝒞 X) → Ω
-  Extensiveᵖ R = ⟪ Extensive R ⟫
-
-  pub mod Extensive where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} {R : Presieve 𝒞 X} where
-      instance abbrev pub encodes : Enc (Extensive R)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (Extensive R)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (arrows_nonempty_is_colimit : El (
-            ∃₄ᵖ λ (α : U {0}).
-              let instance cα = α.coded in
-              λ (_ : El (Finiteᵖ α.carrier)) (Z : α.carrier → C)
-                  (π : (a : α.carrier) → Z a ⟶⟨ 𝒞 ⟩ X).
-                R ≡ᵖ of_arrows Z π ∧ᵖ Nonemptyᵖ (IsColimit (Cofan.mk X π))))
-          → Extensive R
-      mk arrows_nonempty_is_colimit = record {
-        arrows_nonempty_is_colimit' = arrows_nonempty_is_colimit;
-      }
-
-      pub arrows-Nonempty-IsColimit : ⦃i : Extensive R⦄
-          → ∃₄ λ (α : U {0}).
-            let instance cα = α.coded in
-            λ (_ : El (Finiteᵖ α.carrier)) (Z : α.carrier → C) (π : (a : α.carrier) → Z a ⟶⟨ 𝒞 ⟩ X).
-              R ≡ of_arrows Z π × Nonempty (IsColimit (Cofan.mk X π))
-      arrows-Nonempty-IsColimit ⦃i⦄ = dec i.arrows_nonempty_is_colimit'
-
-      pub intro :
-          (arrows_nonempty_is_colimit : ∃₄ λ (α : U {0}).
-            let instance cα = α.coded in
-            λ (_ : El (Finiteᵖ α.carrier)) (Z : α.carrier → C) (π : (a : α.carrier) → Z a ⟶⟨ 𝒞 ⟩ X).
-              R ≡ of_arrows Z π × Nonempty (IsColimit (Cofan.mk X π)))
-          → Extensive R
-      intro arrows_nonempty_is_colimit = mk (enc arrows_nonempty_is_colimit)
-
-  from Extensive use encodes as Extensive-encodes, mere as Extensive-mere
-
-pub from Presieve.Extensive use
-    encodes as Presieve-Extensive-encodes, mere as Presieve-Extensive-mere
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    ⦃fpeC : FinitaryPreExtensive 𝒞⦄ where
-  instance pub has_pairwise_pullbacks_of_extensive :
-      {X : C} (S : Presieve 𝒞 X) ⦃extS : Presieve.Extensive S⦄ → Presieve.HasPairwisePullbacks S
-  has_pairwise_pullbacks_of_extensive S = Presieve.HasPairwisePullbacks.mk (
-      obtain (Presieve.Extensive.arrows-Nonempty-IsColimit {R = S}) λ w.
-        let instance c = w.coded in
-        λ h. obtain₃ h λ n _ _ (e, r). rw e (
-          nonempty_elim r λ q _ Z f _ g d.
-            let L = (Presieve.of_arrows-le_iff {R = λ _ g. ⟪ HasPullback f g ⟫}).1 λ i. prf (
-              FinitaryPreExtensive.HasPullbacks-of_is_coproduct ⦃finι = dec n⦄ q (Discrete.mk i)
-                f) in
-            unbox unfold ◌≤ᵖ◌ in L ⬝ Z ⬝ g ⬝ d))
-
-  -- A finite-product-preserving presheaf is a sheaf for the extensive topology on a category which
-  -- is `FinitaryPreExtensive`.
-  pub IsSheafFor-Extensive_of_PreservesFiniteProducts {μ} :
-      {X : C} (S : Presieve 𝒞 X) ⦃extS : Presieve.Extensive S⦄ (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
-      ⦃pfpF : PreservesFiniteProducts F⦄
-      → Presieve.IsSheafFor F S
-  IsSheafFor-Extensive_of_PreservesFiniteProducts {X} S ⦃extS⦄ F =
-      obtain (Presieve.Extensive.arrows-Nonempty-IsColimit {R = S}) λ α.
+pub extensive_topology-mem-sieves_iff_contains-colimit_cofan {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃fpeC : FinitaryPreExtensive 𝒞⦄ {X : C}
+    (S : Sieve 𝒞 X)
+    → S ∈ ⟦ extensive_topology 𝒞 ⟧ X
+      ↔ ∃₄ λ (α : U {0}).
         let instance cα = α.coded in
-        λ h. obtain₃ h λ w Z π (e, r).
-          rw e
-            let i = rw e at extS in
-              nonempty_elim r λ hc.
-                Presieve.IsSheafFor.of_preserves_product F
-                  ⦃smallα = UnivLe-small ⦃i = univ_le_of_max⦄ α.carrier⦄ (Cofan.mk X π) hc
-                  ⦃ppXc = has_pairwise_pullbacks_of_extensive (Presieve.of_arrows Z π) ⦃extS = i⦄⦄
-                  ⦃plαX = (Discrete.preserves_limits_of_shape F α.carrier
-                      ⦃finJ = dec w⦄).preserves_limit
-                    _⦄
-
-  instance pub extensive_of_arrows_ι : {α : Type 0} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ (Z : α → C)
-      → Presieve.Extensive (Presieve.of_arrows Z (Limits.Sigma.ι 𝒞 Z))
-  extensive_of_arrows_ι {α} ⦃finα⦄ Z = Presieve.Extensive.intro (
-      ∣ (⟨ α ⟩,
-        witness₃ (enc finα) Z
-          (Limits.Sigma.ι 𝒞 Z
-            ⦃copf = dec (enc (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 Z)))⦄)
-          (refl,
-            Nonempty.intro (
-              coproduct_is_coproduct 𝒞 Z
-                ⦃copf = dec (enc (has_colimit_of_has_colimits_of_shape
-                    (Discrete.functor 𝒞 Z)))⦄))) ∣₁)
-
-  -- Every Yoneda-presheaf is a sheaf for the extensive topology.
-  pub extensive_topology-IsSheaf-yoneda-obj :
-      (W : C) → Presieve.IsSheaf (extensive_topology 𝒞) ((yoneda 𝒞).obj W)
-  unfolding Set extensive_coverage extensive_topology ◌∈ᵖ◌
-  extensive_topology-IsSheaf-yoneda-obj W = (Presieve.IsSheaf.coverage _ _).1 λ X R h.
-      obtain
-        {P = λ Y.
-          let instance cY = Y.coded in
-          ∃₃ λ (x : El (Finiteᵖ Y.carrier)).
-            let instance ix = has_colimits_of_shape_discrete {ℓ, κ, 0} C Y.carrier ⦃finι = dec x⦄ in
-            λ (Z : Y.carrier → C) (π : (a : Y.carrier) → Z a ⟶⟨ 𝒞 ⟩ X).
-              R ≡ Presieve.of_arrows Z π × IsIso (Limits.Sigma.desc π)}
-        (dec h)
-        λ Y.
-          let instance cY = Y.coded in
-          λ h. obtain₃ h λ α Z π (hR, hi).
-            IsSheafFor-Extensive_of_PreservesFiniteProducts R
-              ⦃extS = Presieve.Extensive.mk (
+        λ (_ : El (Finiteᵖ α.carrier)) (Y : α.carrier → C) (π : (a : α.carrier) → Y a ⟶⟨ 𝒞 ⟩ X).
+          Nonempty (IsColimit (Cofan.mk X π)) × ((a : α.carrier) → El (S.arrows (Y a) (π a)))
+unfolding Sieve.pullback extensive_topology
+extensive_topology-mem-sieves_iff_contains-colimit_cofan {C} ⦃𝒞⦄ {X} S =
+    (λ h.
+        obtain
+          (out_ex (
+            Coverage.Saturate.unfold (extensive_coverage 𝒞) X S
+              (unfold Coverage.to_grothendieck DFunLike.coe GrothendieckTopology.copy Set ◌∈ᵖ◌ in h)
+              P b
+              (λ Z. in_ex ⟨ Unit {0} ⟩ (
+                in_ex (enc (Finite.of_fintype (Unit {0}))) (
+                  in_ex (λ _. Z)
+                    (in_ex (λ _. (Iso.refl 𝒞 Z).inv)
+                      (in_and
+                        (Nonempty.intro (Cofan.is_colimit_mk_of_unique (Iso.refl 𝒞 Z) (Unit {0})))
+                        (in_all λ a. in_true))))))
+              t))
+          λ α e.
+            let instance cα = α.coded in
+            obtain (out_ex e) λ i e. obtain (out_ex e) λ Y e.
+              obtain (out_ex e)
+                λ π e. ∣ (α, ∣ (i, ∣ (Y, ∣ (π, (dec (e ⬝₀), λ a. e ⬝₁ ⬝ a)) ∣₁) ∣₁) ∣₁) ∣₁,
+      λ h. obtain h λ α h. obtain h λ i h. obtain h λ Y h. obtain h λ π h.
+        Coverage.mem-to_grothendieck-sieves_of_superset (extensive_coverage _)
+          {R = Presieve.of_arrows Y π}
+          (unfold ◌≤ᵖ◌ in
+            in_all λ Z.
+              in_all
+                λ f. in_all (Presieve.of_arrows-rec {motive = λ Z' f' _. El (S.arrows Z' f')} h.1))
+          unfold Set extensive_coverage ◌∈ᵖ◌ in
+            in_ex α (
+              in_ex i (
                 in_ex Y (
-                  in_ex α (
-                    in_ex Z (
-                      in_ex π (
-                        in_and (in_eq hR) (
-                          Nonempty.intro (
-                            Cofan.is_colimit_of_is_iso_sigma_desc
-                              ⦃copf = recode (
-                                has_colimit_of_has_colimits_of_shape
-                                  ⦃cosJC = has_colimits_of_shape_discrete C Y.carrier
-                                    ⦃finι = dec α⦄⦄
-                                  (Discrete.functor 𝒞 Z))⦄
-                              (Cofan.mk X π) ⦃hc = hi⦄)))))))⦄
-              _
+                  in_ex π (
+                    in_and in_refl (
+                      enc (
+                        (Cofan.Nonempty-IsColimit_iff_IsIso-sigma_desc ⦃cβ = α.coded⦄
+                            ⦃copf = cp α i Y⦄ (Cofan.mk ⦃cβ = α.coded⦄ X π)).0
+                          h.0)))))))
+  where
+    cp : (α : U {0}) (fin : El (Finiteᵖ α.carrier)) (Y : α.carrier → C)
+        → HasCoproduct ⦃cβ = α.coded⦄ 𝒞 Y
+    cp α fin Y =
+        let instance cα = α.coded in
+        let instance ix = has_colimits_of_shape_discrete C ⦃𝒞 = 𝒞⦄ α.carrier ⦃finι = dec fin⦄ in
+        recode (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 Y))
 
-  -- The extensive topology on a finitary pre-extensive category is subcanonical.
-  instance pub extensive_topology-subcanonical :
-      GrothendieckTopology.Subcanonical (extensive_topology 𝒞)
-  extensive_topology-subcanonical =
-      GrothendieckTopology.Subcanonical.of_IsSheaf-yoneda-obj (extensive_topology 𝒞)
-        extensive_topology-IsSheaf-yoneda-obj
+    P : (X' : C) → Sieve 𝒞 X' → Ω
+    P X' S' = ∃₄ᵖ λ (α : U {0}).
+        let instance cα = α.coded in
+        λ (_ : El (Finiteᵖ α.carrier)) (Y : α.carrier → C) (π : (a : α.carrier) → Y a ⟶⟨ 𝒞 ⟩ X').
+          Nonemptyᵖ (IsColimit (Cofan.mk X' π)) ∧ᵖ ∀ᵖ λ (a : α.carrier). S'.arrows (Y a) (π a)
 
-pub mod Presieve where
-  pub mod IsSheaf where
-    -- A presheaf of sets on a category which is `FinitaryExtensive` is a sheaf iff it preserves
-    -- finite products.
-    pub iff_PreservesFiniteProducts {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃fpeC : FinitaryPreExtensive 𝒞⦄
-        ⦃feC : FinitaryExtensive 𝒞⦄ (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
-        → IsSheaf (extensive_topology 𝒞) F ↔ PreservesFiniteProducts F
-    unfolding Pairwiseᵖ Set extensive_coverage extensive_topology ◌∈ᵖ◌
-    iff_PreservesFiniteProducts {C} ⦃𝒞⦄ F =
-        let c = coverage (extensive_coverage 𝒞) F in
-        (λ h. PreservesFiniteProducts.mk λ n. PreservesLimitsOfShape.mk λ K.
-            PreservesLimit.of_iso_diagram F (Iso.symm (Discrete.nat_iso_functor _))
-              ⦃plK₁F = p (c.0 h) n λ i. (K.obj (Discrete.mk i)).unop⦄,
-          λ hF. c.1 λ X R r. obtain (out_ex r) λ α a. obtain (out_ex a) λ f b.
-            obtain (out_ex b) λ Z d. obtain (out_ex d) λ π h.
-              let instance cα = α.coded in
-              let instance fi : Finite α.carrier = dec f in
-              IsSheafFor-Extensive_of_PreservesFiniteProducts R
-                ⦃extS = Extensive.mk (
-                  in_ex α (
-                    in_ex f (
-                      in_ex Z (
-                        in_ex π (
-                          in_and (h ⬝₀) (
-                            Nonempty.intro (
-                              Cofan.is_colimit_of_is_iso_sigma_desc (Cofan.mk X π)
-                                ⦃hc = dec (h ⬝₁)⦄)))))))⦄
-                F ⦃pfpF = hF⦄)
-      where
-        p :
-            ((X : C) (R : Presieve 𝒞 X) → R ∈ (extensive_coverage 𝒞).coverings X → IsSheafFor F R)
-            → (n : ℕ) (Z : Fin n → C)
-            → PreservesLimit (Discrete.functor (𝒞 ᵒᵖᶜ) λ i. Opposite.op (Z i)) F
-        p H n Z =
-            let instance u = univ_le_of_max {0, μ} in
-            let q = IsEmpty.elim Empty.is_empty {p = λ x. Empty.elim x ⟶⟨ 𝒞 ⟩ ⊥_ 𝒞} in
-            let i : IsIso (Limits.Sigma.desc q) = IsIso.mk (
-              in_ex (initial-to 𝒞 _) (
-                in_and (in_eq (Limits.Sigma.hom_ext _ _ λ b. Empty.elim b))
-                  (in_eq ((eq_iff_true_of_Subsingleton _ _).1 tt)))) in
-            preserves_product_of_IsSheafFor F
-              (H (⊥_ 𝒞) (of_arrows Empty.elim q) (
-                in_ex ⟨ Empty ⟩ (
-                  in_ex (Finite.intro (Equiv.symm fin_zero_equiv)).out
-                    (in_ex Empty.elim (in_ex q (in_and in_refl (enc i)))))))
-              (initial_is_initial 𝒞) _ (coproduct_is_coproduct 𝒞 Z) ⦃monoc = mono_ι Z⦄
-              (in_all₃ λ i j e.
-                enc (FinitaryExtensive.IsPullback-initial_to_sigma-ι {ℓ, κ, 0} Z i j (dec e)))
-              (H _ _ (
-                in_ex ⟨ Fin n ⟩ (
-                  in_ex (Finite.intro (Equiv.refl (Fin n))).out (
-                    in_ex Z (
-                      in_ex (Limits.Sigma.ι 𝒞 Z)
-                        (in_and in_refl (enc (is_iso_desc_ι {0, ℓ, κ} {f = Z}))))))))
+    b : (X' : C) (R : Presieve 𝒞 X')
+        → R ∈ (extensive_coverage 𝒞).coverings X'
+        → El (P X' (Sieve.generate R))
+    b Z R hR = obtain (out_ex unfold Set extensive_coverage ◌∈ᵖ◌ in hR) λ α h.
+        let instance cα = α.coded in
+        obtain (out_ex h) λ i h. obtain (out_ex h) λ Y h. obtain (out_ex h) λ π h. in_ex α (
+          in_ex i (
+            in_ex Y (
+              in_ex π (
+                in_and
+                  (Nonempty.intro (
+                    Cofan.is_colimit_of_is_iso_sigma_desc ⦃copf = cp α i Y⦄ (Cofan.mk Z π)
+                      ⦃hc = dec (h ⬝₁)⦄))
+                  (in_all λ a. rw (Sieve.generate_apply R (Y a) (π a)) (
+                    in_ex (Y a) (
+                      in_ex (𝟙⟨ 𝒞 ⟩ (Y a)) (
+                        in_ex (π a) (
+                          in_and
+                            (rw
+                              (out_eq {A = Presieve 𝒞 Z} {a = R} {b = Presieve.of_arrows Y π}
+                                (h ⬝₀))
+                              (Presieve.of_arrows-mk a))
+                            (in_eq (Category.id-comp (π a))))))))))))
 
-pub mod Presheaf where
-  pub mod IsSheaf where
-    -- A presheaf on a category which is `FinitaryExtensive` is a sheaf iff it preserves finite
-    -- products.
-    pub iff_PreservesFiniteProducts {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ ⦃fpeC : FinitaryPreExtensive 𝒞⦄ ⦃feC : FinitaryExtensive 𝒞⦄
-        (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟)
-        → IsSheaf (extensive_topology 𝒞) F ↔ PreservesFiniteProducts F
-    iff_PreservesFiniteProducts ⦃𝒟⦄ F =
-        (λ h. PreservesFiniteProducts.mk λ n. PreservesLimitsOfShape.mk λ K.
-            PreservesLimit.mk λ c hc. Nonempty.intro (
-              coyoneda_jointly_reflects_limits (K ⋙ F) _ λ E.
-                is_limit_of_preserves (F ⋙ (coyoneda 𝒟).obj E) hc
-                  ⦃plKF = (Discrete.preserves_limits_of_shape _ (Fin n)
-                      ⦃pfpF = (Presieve.IsSheaf.iff_PreservesFiniteProducts _).0
-                        (IsSheaf-unfold h E.unop)⦄).preserves_limit
-                    K⦄),
-          λ a. fold λ E. (Presieve.IsSheaf.iff_PreservesFiniteProducts _).1 (
-            PreservesFiniteProducts.mk λ n.
-              comp_preserves_limits_of_shape F ((coyoneda 𝒟).obj (E ᵒᵖ₀))
-                ⦃plosJF = Discrete.preserves_limits_of_shape F (Fin n) ⦃pfpF = a⦄⦄
-                ⦃plosJG = coyoneda_preserves_limits_of_shape _ (E ᵒᵖ₀)⦄))
-
-pub preserves_finite_products_extensive_sheaf {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃fpeC : FinitaryPreExtensive 𝒞⦄ ⦃feC : FinitaryExtensive 𝒞⦄
-    (F : Sheaf (extensive_topology 𝒞) 𝒟)
-    → PreservesFiniteProducts F.obj
-preserves_finite_products_extensive_sheaf F =
-    (Presheaf.IsSheaf.iff_PreservesFiniteProducts _).0 F.property'
-
--- ── rulesets
-pub ruleset unmarked = (preserves_finite_products_extensive_sheaf)
+    t : (X' : C) (R S' : Sieve 𝒞 X')
+        → El (P X' R)
+        → El (∀₂ᵖ λ (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X'). R.arrows Y f →ᵖ P Y (Sieve.pullback f S'))
+        → El (P X' S')
+    t Z R T hR hS = obtain (out_ex hR) λ α h.
+        let instance cα = α.coded in
+        obtain (out_ex h) λ i h. obtain (out_ex h) λ Y h. obtain (out_ex h) λ π h.
+          nonempty_elim (dec (h ⬝₀)) λ hc.
+            obtain
+              (Classical.axiom_of_choice
+                λ (a : α.carrier). out_ex (hS ⬝ (Y a) ⬝ (π a) ⬝ (h ⬝₁ ⬝ a)))
+              λ β u.
+                let instance cβ = λ (a : α.carrier). (β a).coded in
+                obtain (Classical.axiom_of_choice λ (a : α.carrier). out_ex (u a)) λ g v.
+                  obtain (Classical.axiom_of_choice λ (a : α.carrier). out_ex (v a)) λ W w.
+                    obtain (Classical.axiom_of_choice λ (a : α.carrier). out_ex (w a)) λ p q.
+                      in_ex ⟨ Sigma (λ (a : α.carrier). (β a).carrier) ⟩ (
+                        in_ex
+                          (enc (
+                            Finite.has_sigma ⦃cβ = λ a. (β a).coded⦄ ⦃finα = dec i⦄
+                              ⦃finβ = λ a. dec (g a)⦄))
+                          (in_ex (λ x. W x.fst x.snd)
+                            (in_ex (λ x. p x.fst x.snd ≫ π x.fst)
+                              (in_and
+                                (Nonempty.intro (
+                                  Cofan.is_colimit_trans (Cofan.mk Z π) hc p
+                                    λ a. Nonempty.some (dec ((q a) ⬝₀))))
+                                (in_all λ x. (q x.fst) ⬝₁ ⬝ x.snd)))))

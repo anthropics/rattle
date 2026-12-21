@@ -1,7 +1,11 @@
-error: another item already defines this
- --> twice.rt:9:1
-  |
-9 | #[unsafe(defines(low::next))]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+#[unsafe(defines(low::next))]
+fn next(value: u8) -> u8 {
+    value
+}
+
+fn calls() -> u8 {
+    next(1)
+}

@@ -2,24 +2,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Methods {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Arguments
-pub mod Boxing
-pub mod Missing
-pub mod Objects
-pub mod Probing
-pub mod Upcasts
-from Prim.Native.Nat use ◌-◌
+mod Arguments {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.typeck.crate.needs {𝓁} as goal
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from RattleLemmas.Proofs.Rules use common_steps, elements
 
-pub checker-methods-impl-Checker-src-turns_on_a_reading-loop-method-preserved :
-    goal.checker-methods-impl-Checker-src-turns_on_a_reading-loop-method-preserved-goal
-checker-methods-impl-Checker-src-turns_on_a_reading-loop-method-preserved known =
-    let method-loop = known.loop-method.invariant in
-    let method-steps : known.loop-method.method-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step method-loop method-steps grind_qf
+pub checker-methods-arguments-impl-Checker-src-take_argument-returns :
+    goal.checker-methods-arguments-impl-Checker-src-take_argument-returns-goal
+checker-methods-arguments-impl-Checker-src-take_argument-returns known = grind (usual, common_steps)
+
+pub checker-methods-arguments-impl-Checker-src-writable_arguments-loop-index-preserved :
+    goal.checker-methods-arguments-impl-Checker-src-writable_arguments-loop-index-preserved-goal
+checker-methods-arguments-impl-Checker-src-writable_arguments-loop-index-preserved known =
+    loops.ranged_at (known.loop-index.index + 1) (grind usual)
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })

@@ -1,99 +1,81 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Unions, intersections and differences of hash sets.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.core.specs.Traits.Iterator use Lifted, Steps, YieldsFirstRef
-from Rattle.core.specs.Traits.Iterator.Drained use kept
-from Rattle.core.specs.Traits.Iterator.Ending use Remaining
-pub from Rattle.core.specs.Traits.Iterator.Ending use endless
-from Rattle.std.specs.Collections.BTree use Each
-from Rattle.std.specs.Collections.Hashed use Set, has, lookup_key
+-- What each of two maps has left, as they are merged or compared. No public contract cites these.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Traits.Cmp use Less, Ordering
+from Rattle.std.specs.Collections.BTree use Each, keys
+from Rattle.std.specs.Collections.Nodes.Gaps use last
+from Rattle.std.specs.Collections.OrderedSets use Merging, Rises
+from Rattle.std.specs.Collections.RawTree use IsValid, RawMap, within
+from Rattle.std.specs.Collections.SetOperations use Rule
 from RattleOwnership.References use RefValue
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use none, some
+from native.Bool use ltb
+from native.List use drop, length
+from std.Bool use Bool, cond, true
+from std.List use List, [], zip, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- Which keys an operation keeps, by the sets that have them.
-pub record Rule : Type 0 where
-  pub left : Bool
-  pub both : Bool
-  pub right : Bool
+abbrev pub entries_after : {K V : Type 0} → RawMap K V → (gap : ℕ) → List (K × V)
+entries_after map gap = within map gap last
 
-abbrev pub rule : (left both right : Bool) → Rule
-rule left both right = record { left = left; both = both; right = right }
+abbrev pub keys_after : {K V : Type 0} → RawMap K V → (gap : ℕ) → List K
+keys_after map gap = keys (entries_after map gap)
 
-abbrev pub union : Rule
-union = rule true true true
+mod _ {K V : Type 0} where
+  abbrev pub paired : RefValue (List K) × RefValue (List V) → List (K × V)
+  paired it = zip it.0.now it.1.now
 
-abbrev pub intersection : Rule
-intersection = rule false true false
+  -- A closure on two keys and their values computes this test.
+  abbrev pub Equates {ℓ} :
+      (gives : RefValue K × RefValue K × RefValue V × RefValue V → Bool → Type ℓ) → (K × V → K × V → Bool) → Type ℓ
+  Equates gives eq = (it : _) (answer : Bool) → gives it answer → answer ≡ eq (it.0.now, it.2.now) (it.1.now, it.3.now)
 
-abbrev pub difference : Rule
-difference = rule true false false
+-- ---- A merge of two sets
 
-abbrev pub symmetric_difference : Rule
-symmetric_difference = rule true false true
+pub record Side (K : Type 0) : Type 0 where
+  pub set : RawMap K (Unit {0})
+  pub keys : List K
+  -- Whether it has its first key at hand.
+  pub is_ready : Bool
 
-abbrev pub keeps : Rule → (in_left in_right : Bool) → Bool
-keeps it in_left in_right = cond in_left (cond in_right it.both it.left) (cond in_right it.right false)
-
-mod _ {K : Type 0} where
-  abbrev pub any : (test : K → Bool) → List K → Bool
-  any _ [] = false
-  any test (key ∷ rest) = test key || any test rest
-
-  mod _ (eq : K → K → Bool) where
-    abbrev pub NoneEqual : List K → Type 0
-    NoneEqual [] = Unit {0}
-    NoneEqual (key ∷ rest) = (any (eq key) rest ≡ false) × NoneEqual rest
-
-    abbrev pub is_kept : Rule → (left right : Set K) → K → Bool
-    is_kept it left right key = keeps it (has left (eq key)) (has right (eq key))
-
-    -- Each key that the rule keeps, once, as one of the sets stores it.
-    pub record Picks (it : Rule) (left right : Set K) (keys : List K) : Type 0 where
-      pub members : (key : K) → any (eq key) keys ≡ is_kept it left right key
-      pub distinct : NoneEqual keys
-      pub stored : Each (λ key. (lookup_key left (eq key) ≡ some key) ⊎ (lookup_key right (eq key) ≡ some key)) keys
-
-    abbrev pub Combines : Rule → (left right result : Set K) → Type 0
-    Combines it left right result = (key : K) → has result (eq key) ≡ is_kept it left right key
-
-    abbrev pub IsSubset : (part whole : Set K) → Type 0
-    IsSubset part whole = (key : K) → has part (eq key) ≡ true → has whole (eq key) ≡ true
-
-    abbrev pub AreDisjoint : (one other : Set K) → Type 0
-    AreDisjoint one other = (key : K) → has one (eq key) ≡ true → has other (eq key) ≡ false
-
--- ---- The iterator, which tests some keys of one set, and then some of the other
-
-pub record Selecting (K : Type 0) : Type 0 where
-  pub left : Set K
-  pub right : Set K
-  pub left_keys : List K
-  pub right_keys : List K
+pub record Sides (K : Type 0) : Type 0 where
+  pub left : Side K
+  pub right : Side K
+  pub is_searched : Bool
   pub rule : Rule
 
 mod _ {K : Type 0} where
-  abbrev pub untested : Selecting K → ℕ
-  untested it = length it.left_keys + length it.right_keys
+  abbrev pub side : (run : List K) (index : ℕ) → RawMap K (Unit {0}) → (gap : ℕ) → Side K
+  side run index set gap = record {
+    set = set;
+    keys = drop index run ++ keys_after set gap;
+    is_ready = ltb index (length run);
+  }
 
-  mod _ (eq : K → K → Bool) where
-    -- What it has yet to yield.
-    abbrev pub selected : Selecting K → List K
-    selected it =
-        kept (λ key. keeps it.rule true (has it.right (eq key))) it.left_keys
-        ++ kept (λ key. cond (has it.left (eq key)) false it.rule.right) it.right_keys
+  abbrev pub Starts : Side K → Option (RefValue K) → Type 0
+  Starts it none = it.keys ≡ []
+  Starts it (some key) = (rest : List K) × (it.keys ≡ key.now ∷ rest) × (it.is_ready ≡ true)
 
-    -- It ends with any hasher. What it yields is known if look-ups are.
-    abbrev pub Selects : (Known : Type 0) → Steps {0} (Selecting K) (RefValue K)
-    Selects Known before (some key) after =
-        untested after < untested before × (Known → YieldsFirstRef (selected before) (some key) (selected after))
-    Selects Known before none after = Known → YieldsFirstRef (selected before) none (selected after)
+  abbrev pub merging_of : Sides K → Merging K
+  merging_of it = record {
+    left = it.left.keys;
+    right = it.right.keys;
+    searched = cond it.is_searched (some it.right.set.entries) none;
+    rule = it.rule;
+  }
 
-    abbrev pub selecting {ℓ} : (Known : Type 0) → Remaining (Lifted {ℓ} (Selects Known))
-    selecting _ = record { at_most = untested; shrinks = λ _ _ _ step _. step.lower.0 }
+  mod _ (cmp : K → K → Ordering) where
+    abbrev pub AreLess : K → List K → Type 0
+    AreLess key = Each λ other. cmp other key ≡ Less
+
+    abbrev pub IsLessAt : K → List K → (index : ℕ) → Type 0
+    IsLessAt key list index = (other : K) × HasAt list index other × (cmp other key ≡ Less)
+
+    abbrev pub IsSorted : Side K → Type 0
+    IsSorted it = IsValid cmp it.set × Rises cmp it.keys
+
+    abbrev pub AreSorted : Sides K → Type 0
+    AreSorted it = IsSorted it.left × IsSorted it.right × (it.is_searched ≡ true → it.right.keys ≡ [])

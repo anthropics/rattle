@@ -1,11 +1,6 @@
--- expect: reject [LevelArity] t
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An eliminator takes its declaration's level arguments and one more, the motives' (docs/kernel/eliminators.md, "The eliminator").
--- ℕ has none, so `elim ℕ` takes one.
-
-data ℕ : Type 0 where
-  zero : ℕ
-
-t : ℕ → ℕ
-t = elim ℕ {0, 0} (λ _. ℕ) zero
+-- source: docs/listing.md ("What a name means in core text", "A number has one spelling too")
+u : (A : Type 0) → A → A
+u = λ A x. coe 00 1 (i. A) x

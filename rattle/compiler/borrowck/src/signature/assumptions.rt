@@ -1,169 +1,130 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bounds between the caller's lifetimes that a body may rely on.
+//! The origins that the caller chooses, other than lifetimes.
 
-use crate::ids::OriginId;
-use crate::origins::static_origin;
-use crate::range::successor;
-use limits::LIFETIMES_TO_SHARE_SEARCHES;
-use std::collections::{HashMap, HashSet};
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasEvidence, HasOrigin, IsGiven };
 
-#[derive(Drop)]
-pub struct Assumptions {
-    /// The first of each pair outlives the second.
-    outlives: Vec<(OriginId, OriginId)>,
-    /// The oldest of those bounds, sorted. Lookups use it while it has them all.
-    sorted: Vec<(OriginId, OriginId)>,
-    /// Where a depth-first walk of many sorted bounds entered and left each origin.
-    spans: HashMap<OriginId, Span>,
-    /// A flow through one of these asks nothing of the caller's lifetimes.
-    only_loans: Vec<OriginId>,
-}
+use crate::Subject;
+use crate::ids::{EvidenceId, OriginId};
+use crate::origins::Holder;
+use crate::regions::Relations;
+use crate::signature::lifetime_of;
 
-/// The origins entered from `first` up to `end` are this one and some that it outlives.
 #[derive(Clone, Copy)]
-struct Span {
-    first: u32,
-    end: u32,
+pub struct Given {
+    pub origin: OriginId,
+    pub subject: Subject,
+    /// For a part of a witness: the witness's origin, the part's index, and what the witness shows.
+    pub part_of: Option<(OriginId, u32, EvidenceId)>,
+    pub parts: Parts,
 }
 
-impl Assumptions {
-    pub fn new() -> Self {
-        Assumptions {
-            outlives: Vec::new(),
-            sorted: Vec::new(),
-            spans: HashMap::new(),
-            only_loans: Vec::new(),
+/// For a witness, what is still missing before the promises of its parts can be read.
+#[derive(Clone, Copy)]
+pub enum Parts {
+    Unnamed,
+    /// The body has named one, and the witness's own promises haven't been read.
+    Named,
+    /// Its own promises were read from this evidence, and the body has named no part.
+    Waiting(EvidenceId),
+    Queued,
+}
+
+impl Given {
+    #[inline]
+    pub fn new(origin: OriginId, subject: Subject) -> Self
+        ensures {
+            (tables : _) → HasOrigin tables origin → IsGiven tables result
+        }
+    {
+        Given {
+            origin,
+            subject,
+            part_of: None,
+            parts: Parts::Unnamed,
+        }
+    }
+}
+
+impl Relations {
+    pub fn subject(&self, origin: OriginId) -> Subject {
+        match self.tables.find_given(origin) {
+            Some(given) => given.subject,
+            None => Subject::Lifetime(lifetime_of(origin)),
         }
     }
 
-    pub fn clear(&mut self) {
-        self.outlives.clear();
-        self.forget_order();
-        self.only_loans.clear();
-    }
-
-    pub fn pass_only_loans(&mut self, origin: OriginId) {
-        self.only_loans.push(origin);
-    }
-
-    pub fn extend(&mut self, outlives: &[(OriginId, OriginId)]) {
-        self.outlives.extend_from_slice(outlives);
-        self.sort();
-    }
-
-    pub fn len(&self) -> usize {
-        self.outlives.len()
-    }
-
-    pub fn truncate(&mut self, len: usize) {
-        self.outlives.truncate(len);
-        if self.sorted.len() > len {
-            self.forget_order();
-        }
-    }
-
-    fn forget_order(&mut self) {
-        self.sorted.clear();
-        if !self.spans.is_empty() {
-            self.spans.clear();
-        }
-    }
-
-    pub fn push(&mut self, longer: OriginId, shorter: OriginId) {
-        self.outlives.push((longer, shorter));
-    }
-
-    pub fn passes_only_loans(&self, origin: OriginId) -> bool {
-        self.only_loans.contains(&origin)
-    }
-
-    pub fn states(&self, longer: OriginId, shorter: OriginId) -> bool {
-        if self.is_sorted() {
-            self.sorted.binary_search(&(longer, shorter)).is_ok()
-        } else {
-            self.outlives.contains(&(longer, shorter))
-        }
-    }
-
-    fn is_sorted(&self) -> bool {
-        self.sorted.len() == self.outlives.len()
-    }
-
-    /// Lets later lookups use binary search.
-    pub fn sort(&mut self) {
-        if !self.is_sorted() {
-            self.forget_order();
-            self.sorted.extend_from_slice(&self.outlives);
-            self.sorted.sort_unstable();
-            if self.sorted.len() > LIFETIMES_TO_SHARE_SEARCHES as usize {
-                self.find_spans();
-            }
-        }
-    }
-
-    /// It starts where nothing is longer and takes later origins first, which makes a chain one span.
-    fn find_spans(&mut self) {
-        let (mut shorter, mut pending, mut entered) = (HashSet::new(), Vec::new(), 0);
-        for (_, origin) in self.sorted.as_slice() {
-            shorter.insert(*origin);
-        }
-        for (origin, _) in self.sorted.as_slice() {
-            if !shorter.contains(origin) {
-                pending.push((*origin, None));
-            }
-        }
-        while let Some((origin, leaving)) = pending.pop() {
-            if let Some(first) = leaving {
-                let end = entered;
-                self.spans.insert(origin, Span { first, end });
-            } else if !self.spans.contains_key(&origin) {
-                let (first, end) = (entered, entered);
-                self.spans.insert(origin, Span { first, end });
-                entered = successor(entered);
-                pending.push((origin, Some(first)));
-                for (_, next) in self.bounds_from(origin) {
-                    pending.push((*next, None));
-                }
-            }
-        }
-    }
-
-    /// A quick test that may miss a chain.
-    pub fn surely_chains(&self, longer: OriginId, shorter: OriginId) -> bool {
-        if self.states(longer, shorter) {
-            return true;
-        }
-        match (self.spans.get(&longer), self.spans.get(&shorter)) {
-            (Some(outer), Some(inner)) => outer.first < inner.first && inner.first < outer.end,
-            _ => false,
-        }
-    }
-
-    /// A list that has every bound from this origin.
-    fn bounds_from(&self, longer: OriginId) -> &[(OriginId, OriginId)] {
-        if !self.is_sorted() {
-            return self.outlives.as_slice();
-        }
-        let start = self.sorted.partition_point(|it| it.0 < longer);
-        let rest = &self.sorted[start..];
-        &rest[..rest.partition_point(|it| it.0 == longer)]
-    }
-
-    /// Whether a chain of assumed bounds leads from `longer` to `shorter` or to `'static`.
-    pub fn has_chain(&self, longer: OriginId, shorter: OriginId) -> bool {
-        let (mut found, mut pending) = (HashSet::new(), vec![longer]);
-        while let Some(origin) = pending.pop() {
-            if origin == shorter || origin == static_origin() {
+    /// Whether the origin is a part of the witness, at any depth.
+    pub fn is_part_of(&self, mut origin: OriginId, witness: OriginId) -> bool {
+        while let Some(
+            Given {
+                part_of: Some((whole, _, _)),
+                ..
+            },
+        ) = self.tables.find_given(origin)
+        {
+            if whole == witness {
                 return true;
             }
-            for (from, to) in self.bounds_from(origin) {
-                if *from == origin && found.insert(*to) {
-                    pending.push(*to);
-                }
-            }
+            origin = whole;
         }
         false
     }
+}
+
+/// A new origin of the caller's, which an error calls what it calls `other`.
+pub fn add_given_like(relations: &mut Relations, other: OriginId) -> OriginId
+    ensures grows { Grows relations.old.tables relations.new.tables }
+    ensures valid { HasOrigin relations.new.tables result }
+{
+    let (origin, subject) = (
+        relations.tables.add_origin(Holder::Caller),
+        relations.subject(other),
+    );
+    relations.tables.push_given(Given::new(origin, subject));
+    origin
+}
+
+/// The origin of a part of one of the function's own witnesses.
+pub fn opaque_part(
+    relations: &mut Relations,
+    witness: OriginId,
+    index: u32,
+    evidence: EvidenceId,
+) -> OriginId
+    requires { HasEvidence relations.old.tables evidence }
+    ensures grows { Grows relations.old.tables relations.new.tables }
+    ensures valid { HasOrigin relations.new.tables result }
+{
+    if !relations.is_reading_promises {
+        relations.tables.name_part_of(witness);
+    }
+    match relations.tables.find_part(witness, index) {
+        Some(known) => known,
+        None => add_part(relations, witness, index, evidence),
+    }
+}
+
+fn add_part(
+    relations: &mut Relations,
+    witness: OriginId,
+    index: u32,
+    evidence: EvidenceId,
+) -> OriginId
+    requires { HasEvidence relations.old.tables evidence }
+    ensures grows { Grows relations.old.tables relations.new.tables }
+    ensures valid { HasOrigin relations.new.tables result }
+{
+    let subject = match relations.subject(witness) {
+        Subject::Type(parameter) => Subject::AssociatedType(parameter),
+        other => other,
+    };
+    let origin = relations.tables.add_origin(Holder::Caller);
+    relations.tables.push_given(Given {
+        part_of: Some((witness, index, evidence)),
+        ..Given::new(origin, subject)
+    });
+    relations.tables.note_part(witness, index, origin);
+    origin
 }

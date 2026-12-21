@@ -1,380 +1,333 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Tests for an overflow, as the builder folds them.
+-- Powers of two, and reciprocals.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Lemmas.Folds.Arithmetic use low_number, number_fits, was_alu
-from Rattle.flat.specs.Lemmas.Folds.Extracting use Serves, was_extend
-from Rattle.flat.specs.Lemmas.Folds.Keeping use is_constant
-from Rattle.flat.specs.Lemmas.Folds.Numbers use four_or_eight
-from Rattle.flat.specs.Lemmas.Folds.Testing use
-    ComparesWords, comparing, is_of_words, number_of_constant, tested, tests_alike, the_test,
-    was_compare, was_of_words
-from Rattle.flat.specs.Internal.Operating.Overflow use IsAluOf, IsUnder, TellsOverflow
-from Rattle.flat.specs.Parts use answer
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder, fold-overflow-Difference as Difference
-from Rattle.flat_ir.specs.Lemmas.Conditions use is_test, lt_z-swapped
-from Rattle.flat_ir.specs.Lemmas.Numbers use by_width
-from Rattle.flat_ir.specs.Meaning use State, compares_floats, float, is_as
-from Rattle.flat_ir.specs.Operators use
-    alu_of, floats_test, format_of, is_wide, is_width, or_negated, overflows, width_of, words_test
-from Rattle.flat_ir.specs.Program use Program, op_at
-from Rattle.flat_ir.specs.Words use number_in, unknown
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.Bytes use in_widened
-from Rattle.flat_rules.specs.Lemmas.Giving use At, Scene
-from Rattle.flat_rules.specs.Lemmas.Operands use
-    has_operands, is_same_op, number_at, pure_result, value_of_word, word_at
-from Rattle.flat_rules.specs.Lemmas.Words use exactly_spelled, number_in-pointing, spells_number
-from Rattle.flat_stages.specs.Building use HasValue
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.walk_rules.specs.Lemmas.DivideByProduct use Reciprocal, by_product, quotient_digits
 from RattleFunction.Proofs.Blocks use by_test
-from RattleIeee.Float use Format
-from RattleLanguage.Options use only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLemmas.Integers use ltb_by_signs
-from RattleLemmas.Widths use of_bool, to_ℤ
-from native.Bool use eqb
-from native.Nat use mod-eq_of_lt, zero-mod
-from std.Bool use Bool, beq, not, true, ◌&&◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Bits use count_leading_zeros, count_ones, count_trailing_zeros
+from RattleLemmas.Proofs.Bits.Counting use
+    count_leading_zeros_highest, count_ones_parts, count_ones_step, count_trailing_zeros-le
+from RattleLemmas.Proofs.Numbers use div-two-pow-div, mod-two-pow-add
+from native.Bits use two-pow-le-two-pow, two-pow-le-two-pow as pow_mono, two-pow-pos
+from native.Bool use eq_of_all_below, eqb
+from native.Nat use
+    div-add-mod', div-div-eq-div-mul, div-mul-le_self, lt_of_mul-lt-mul_right, mod-lt,
+    mul-div-mul_right, mul-le-mul_left, mul-lt-mul_of_pos_right, pow-add, pow-suc
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- ## Numbers
+no_ones : (width n : ℕ) → n < 2 ^ width → count_ones n ≡ 0 → n ≡ 0
+no_ones zero _ small _ = omega only small
+no_ones (suc width) n small none = omega only (none, count_ones_step n,
+    no_ones width (n / 2) (omega only (small, pow-suc 2 width))
+      (omega only (none, count_ones_step n)))
 
-abbrev is_less : (width left right : ℕ) → Bool
-is_less width left right =
-    ltb_by_signs (to_ℤ (width_of width) left) (to_ℤ (width_of width) right)
+pub single_bit :
+    (width n : ℕ) → n < 2 ^ width → count_ones n ≡ 1 → n ≡ 2 ^ count_trailing_zeros width n
+unfolding count_trailing_zeros count_ones
+single_bit zero n small one =
+    let none : n ≡ 0 = omega only small in absurd (cc only (rw none at one))
+single_bit (suc width) n small one =
+    by_test (eqb (n % 2) 0)
+      (λ even.
+        let low : n % 2 ≡ 0 = grind_qf only even in
+        let half =
+          single_bit width (n / 2) (omega only (small, pow-suc 2 width))
+            (omega only (one, low, count_ones_step n)) in
+        rw low (omega only (half, low, pow-suc 2 (count_trailing_zeros width (n / 2)))))
+      λ odd.
+        let low : n % 2 ≡ 1 = grind_qf only odd in
+        let none =
+          no_ones width (n / 2) (omega only (small, pow-suc 2 width))
+            (omega only (one, low, count_ones_step n)) in
+        rw low (omega only (low, none))
 
-abbrev AreRelated : (width from more by : ℕ) → Type 0
-AreRelated width from more by =
-    (from ≡ (more + by) % 256 ^ width) ⊎ (more ≡ (from + 256 ^ width - by) % 256 ^ width)
+pub counted_power : (n count : ℕ)
+    → n < 2 ^ 64
+    → count_ones n ≡ 1
+    → count ≡ count_trailing_zeros 64 n % 256
+    → n ≡ 2 ^ count
+counted_power n _ small one is_count =
+    single_bit 64 n small one
+    ∙ ap (λ k. 2 ^ k) (omega only (is_count, count_trailing_zeros-le 64 n))
 
-tells : (width from more by : ℕ)
-    → (width ≡ 4) ⊎ (width ≡ 8)
-    → (from < 256 ^ width) × (more < 256 ^ width) × (by < 256 ^ width)
-    → AreRelated width from more by
-    → not (beq (is_less width from more) (is_less width by 0)) ≡ overflows (width_of width) from by
-tells _ _ _ _ (inl four) small (inl sum) =
-    rw four (grind_qf only (rw four at small, rw four at sum))
-tells _ _ _ _ (inl four) small (inr less) =
-    rw four (grind_qf only (rw four at small, rw four at less))
-tells _ _ _ _ (inr eight) small (inl sum) =
-    rw eight (grind_qf only (rw eight at small, rw eight at sum))
-tells _ _ _ _ (inr eight) small (inr less) =
-    rw eight (grind_qf only (rw eight at small, rw eight at less))
+pub low_zeros : (width n count : ℕ) → count ≤ count_trailing_zeros width n → n % 2 ^ count ≡ 0
+unfolding count_trailing_zeros
+low_zeros _ _ zero _ = omega only
+low_zeros zero _ (suc _) never = absurd (omega only never)
+low_zeros (suc width) n (suc count) few =
+    by_test (eqb (n % 2) 0)
+      (λ even.
+        let low : n % 2 ≡ 0 = grind_qf only even in
+        let half = low_zeros width (n / 2) count (omega only (rw low at few)) in
+        let more : suc count ≡ count + 1 = omega only in
+        rw more (omega only (mod-two-pow-add n count 1, low, half)))
+      λ odd. let low : n % 2 ≡ 1 = grind_qf only odd in absurd (omega only (rw low at few))
 
-low_sum : (width wide left right : ℕ)
-    → ((width ≡ 4) ⊎ (width ≡ 8)) × ((wide ≡ 4) ⊎ (wide ≡ 8)) × (width ≤ wide)
-    → bin BinOp.Add (width_of wide) left right % 256 ^ width
-      ≡ (left % 256 ^ width + right % 256 ^ width) % 256 ^ width
-unfolding bin
-low_sum _ _ _ _ (inl four, inl same, _) = rw (four, same) (omega only)
-low_sum _ _ _ _ (inl four, inr eight, _) = rw (four, eight) (omega only)
-low_sum _ _ _ _ (inr eight, inl four, never) = absurd (omega only (eight, four, never))
-low_sum _ _ _ _ (inr eight, inr same, _) = rw (eight, same) (omega only)
+one_bit : (count : ℕ) → count_ones (2 ^ count) ≡ 1
+unfolding count_ones
+one_bit count =
+    let same : 2 ^ count ≡ 1 * 2 ^ count + 0 = omega only in
+    ap count_ones same ∙ count_ones_parts count 1 0 (two-pow-pos count)
 
-low_difference : (width wide left right : ℕ)
-    → ((width ≡ 4) ⊎ (width ≡ 8)) × ((wide ≡ 4) ⊎ (wide ≡ 8)) × (width ≤ wide)
-    → right < 256 ^ wide
-    → bin BinOp.Sub (width_of wide) left right % 256 ^ width
-      ≡ (left % 256 ^ width + 256 ^ width - right % 256 ^ width) % 256 ^ width
-unfolding bin
-low_difference _ _ _ _ (inl four, inl same, _) small =
-    rw (four, same) (omega only (rw same at small))
-low_difference _ _ _ _ (inl four, inr eight, _) small =
-    rw (four, eight) (omega only (rw eight at small))
-low_difference _ _ _ _ (inr eight, inl four, never) _ = absurd (omega only (eight, four, never))
-low_difference _ _ _ _ (inr eight, inr same, _) small =
-    rw (eight, same) (omega only (rw same at small))
+pub record IsLog (divisor log : ℕ) : Type 0 where
+  pub is_above : 2 ^ log < divisor
+  pub is_below : divisor < 2 ^ suc log
+  pub is_small : log < 64
 
-no_signed_floats : (condition : ℕ) (f : Format) (left right : ℕ) (holds : Bool)
-    → (condition ≡ 12) ⊎ (condition ≡ 15)
-    → ¬ (floats_test condition f left right ≡ some holds)
-no_signed_floats _ _ _ _ _ (inl less) found = cc only (rw less at found)
-no_signed_floats _ _ _ _ _ (inr more) found = cc only (rw more at found)
+pub highest_bit : (divisor : ℕ)
+    → (0 < divisor) × (divisor < 2 ^ 64)
+    → ¬ (count_ones divisor ≡ 1)
+    → IsLog divisor (bit_xor (count_leading_zeros 64 divisor % 256) 63)
+highest_bit divisor (positive, small) other =
+    let (log, counts, above, below) = count_leading_zeros_highest 64 divisor positive small in
+    let zeros = count_leading_zeros 64 divisor in
+    let same : bit_xor (zeros % 256) 63 ≡ log =
+      eq_of_all_below 64 (λ n. bit_xor (n % 256) 63) (λ n. 63 - n) refl zeros (omega only counts)
+      ∙ omega only counts in
+    rw same (record {
+      is_above =
+          by_test (eqb divisor (2 ^ log))
+            (λ power.
+              let is_it : divisor ≡ 2 ^ log = grind_qf only power in
+              absurd (other (ap count_ones is_it ∙ one_bit log)))
+            λ differs. grind_qf only (differs, above);
+      is_below = below;
+      is_small = omega only counts;
+    })
 
--- ## What the operands hold
+reciprocal : (power divisor : ℕ)
+    → 0 < divisor
+    → Reciprocal power divisor (2 ^ power / divisor) (2 ^ power % divisor)
+reciprocal power divisor positive = record {
+  whole = div-add-mod' (2 ^ power) divisor;
+  small = mod-lt (2 ^ power) positive;
+}
 
-mod _ {it : Scene} {b : Builder} {now : State} (here : At it (program_of b) now) where
-  abbrev part : Program
-  part = program_of b
+mod _ (divisor log width : ℕ) (is_log : IsLog divisor log) where
+  abbrev pub factor : ℕ
+  factor = 2 ^ (width + log) / divisor + 1
 
-  answer_is_no_float : (width index n : ℕ)
-      → HasValue part index × ((op_at part index).kind ≡ Kind.Compare)
-      → ¬ (float it.whole it.placement now width index ≡ some n)
-  answer_is_no_float width index n (has, kind) found =
-      let valid = is_as it.whole it.placement true index && is_wide width in
-      let (_, is_valid, rest) = bind_found (only_if valid tt) _ found in
-      let (as_float, wide) : (is_as it.whole it.placement true index ≡ true)
-          × (is_wide width ≡ true) =
-        grind_qf only (only_if_found valid tt is_valid).0 in
-      by_test (eqb index 0)
-        (λ first.
-          let (_, is_known, _) =
-            (spells_number width n unknown (rw first at rest)).0 0 (grind_qf only wide) in
-          cc only is_known)
-        λ later.
-          let same = is_same_op it here index has in
-          let fields = it.is_shaped.are_valid index (grind_qf only later) in
-          grind_qf only (rw (same, kind) at fields, rw (same, later) at as_float)
+  parts :
+      Reciprocal (width + log) divisor (2 ^ (width + log) / divisor) (2 ^ (width + log) % divisor)
+  parts = reciprocal (width + log) divisor (omega only is_log.is_above)
 
-  of_answers : (condition width left right : ℕ) (holds : Bool)
-      → HasValue part left × ((op_at part left).kind ≡ Kind.Compare)
-      → tested it now (comparing condition width left right) ≡ some holds
-      → ComparesWords it now (comparing condition width left right) holds
-  of_answers condition width left right holds own found =
-      let op = comparing condition width left right in
-      by_test (compares_floats it.whole it.placement op)
-        (λ floats.
-          let read_float = float it.whole it.placement now width in
-          let (first, has_left, _) = bind_found (read_float left) _ (rw floats at found) in
-          absurd (answer_is_no_float width left first own has_left))
-        λ words. was_of_words it now op holds words found
+  pub factor_fits : factor ≤ 2 ^ width
+  factor_fits = omega only (quotient_digits width log is_log.is_above parts)
 
-  signed_words : (op : Op) (holds : Bool)
-      → (op.x ≡ 12) ⊎ (op.x ≡ 15)
-      → tested it now op ≡ some holds
-      → ComparesWords it now op holds
-  signed_words op holds signed found =
-      by_test (compares_floats it.whole it.placement op)
-        (λ floats.
-          let read_float = float it.whole it.placement now op.width in
-          let (left, _, rest) = bind_found (read_float op.a) _ (rw floats at found) in
-          let (right, _, last) = bind_found (read_float op.b) _ rest in
-          absurd (no_signed_floats op.x (format_of op.width) left right holds signed last))
-        λ words. was_of_words it now op holds words found
+  pub factor_is_above :
+      (2 ^ (width + log) ≤ factor * divisor) × (factor * divisor ≤ 2 ^ (width + log) + divisor)
+  factor_is_above = omega only (parts.whole, parts.small)
 
-  was_flag : (width index n : ℕ)
-      → HasValue part index × ((op_at part index).kind ≡ Kind.Compare)
-      → is_width width ≡ true
-      → number_at it now width index ≡ some n
-      → (holds : Bool) × (tested it now (op_at part index) ≡ some holds) × (n ≡ of_bool holds)
-  was_flag width index n (has, kind) is_it found =
-      let (own, is_word, is_number) = bind_found (word_at it now index) (number_in width) found in
-      let (holds, has_answer, is_flag) =
-        was_compare it now (op_at part index) own kind
-          (pure_result it here index has own (rw kind) (value_of_word it now index own is_word)) in
-      let power : 256 ≤ 256 ^ width =
-        by_width (λ size. 256 ≤ 256 ^ size) (omega only) (omega only) (omega only) (omega only)
-          width is_it in
-      let small : of_bool holds < 256 ^ width = grind_qf only power in
-      (holds, has_answer,
-        some-injective _ _
-            (sym is_number ∙ ap (number_in width) is_flag ∙ number_in-pointing width _ none)
-          ∙ mod-eq_of_lt small)
+  pub divides_so : (n : ℕ)
+      → factor * divisor - 2 ^ (width + log) ≤ 2 ^ log
+      → n < 2 ^ width
+      → n * factor / 2 ^ (width + log) ≡ n / divisor
+  divides_so n near small =
+      let error : divisor - 2 ^ (width + log) % divisor ≤ 2 ^ log =
+        omega only (near, parts.whole, parts.small) in
+      by_product parts n (
+        omega only (mul-le-mul_left n error, mul-lt-mul_of_pos_right small (two-pow-pos log),
+          pow-add 2 width log))
 
-  number_under : (value width inner n : ℕ)
-      → HasValue part value
-      → IsUnder b value width inner
-      → number_at it now width value ≡ some n
-      → HasValue part inner × (number_at it now width inner ≡ some n)
-  number_under _ _ _ _ has (inl same) found = rw same (has, found)
-  number_under value width _ n has (inr (kind, same_width, inner)) found =
-      let op = op_at part value in
-      let (own, is_word, is_number) = bind_found (word_at it now value) (number_in width) found in
-      let extends =
-        was_extend it now op own kind
-          (pure_result it here value has own (rw kind) (value_of_word it now value own is_word)) in
-      rw inner ((has_operands part value has (rw kind)).0,
-        rw extends.has_source (
-          exactly_spelled width n extends.source
-            (λ i early.
-              let (byte, is_known, same) = (spells_number width _ own is_number).0 i early in
-              rw (← same) (
-                (in_widened op.width i (eqb op.x 1) extends.source (rw same_width early)).bits byte
-                  (rw extends.is_found at is_known)))
-            (number_fits it now width value n found)))
+-- The whole word's reciprocal is exact enough for half words.
+pub divides_halves : (divisor log n : ℕ)
+    → IsLog divisor log × (log < 32)
+    → n < 2 ^ 32
+    → n * ((2 ^ 64 - 1) / divisor + 1) / 2 ^ 64 ≡ n / divisor
+divides_halves divisor log n (is_log, short) small =
+    let whole = (2 ^ 64 - 1) / divisor in
+    let rest = (2 ^ 64 - 1) % divisor in
+    let positive : 0 < divisor = omega only is_log.is_above in
+    let parts : (whole * divisor + rest ≡ 2 ^ 64 - 1) × (rest < divisor) =
+      (div-add-mod' (2 ^ 64 - 1) divisor, mod-lt (2 ^ 64 - 1) positive) in
+    let narrow : divisor ≤ 2 ^ 32 = omega only (is_log.is_below, pow_mono _ _ short) in
+    by_test (eqb (rest + 1) divisor)
+      (λ exact.
+        let all : 2 ^ 64 ≡ divisor * (whole + 1) = grind_qf only (exact, parts) in
+        ap (λ scale. n * (whole + 1) / scale) all ∙ mul-div-mul_right n divisor (omega only))
+      λ inexact.
+        let error : divisor - (rest + 1) ≤ 2 ^ 32 = omega only narrow in
+        by_product {k = 64} {d = divisor} {q = whole} {r = rest + 1}
+          (record { whole = omega only parts; small = grind_qf only (inexact, parts) }) n
+          (omega only (mul-le-mul_left n error, small))
 
-  record Gives (operator : BinOp) (width left right n : ℕ) : Type 0 where
-    wide : ℕ
-    first : ℕ
-    second : ℕ
-    is_wide : ((wide ≡ 4) ⊎ (wide ≡ 8)) × (width ≤ wide) × (second < 256 ^ wide)
-    has_first : number_at it now width left ≡ some (first % 256 ^ width)
-    has_second : number_at it now width right ≡ some (second % 256 ^ width)
-    is_result : n ≡ bin operator (width_of wide) first second % 256 ^ width
+-- ## The tests, as the code makes them
 
-  was_alu_of : (value width x left right n : ℕ) (operator : BinOp)
-      → HasValue part value
-      → IsAluOf b value width x left right
-      → alu_of x ≡ some operator
-      → number_at it now width value ≡ some n
-      → Gives operator width left right n
-  was_alu_of value width x left right n operator has is names found =
-      let op = op_at part is.inner in
-      let (has_inner, inner) = number_under value width is.inner n has is.is_under found in
-      let (own, is_word, is_number) =
-        bind_found (word_at it now is.inner) (number_in width) inner in
-      let (other, first, second, is_operator, reads, same) = was_alu it now op is.kind.0 own (
-        pure_result it here is.inner has_inner own (rw is.kind.0)
-          (value_of_word it now is.inner own is_word)) in
-      let is_it : other ≡ operator =
-        some-injective _ _ (sym is_operator ∙ ap alu_of is.kind.1 ∙ names) in
-      record {
-        wide = op.width;
-        first = first;
-        second = second;
-        is_wide = (four_or_eight op.width reads.is_wide, is.is_wider,
-            number_fits it now op.width op.b second reads.has_right);
-        has_first =
-            rw (← is.operands.0)
-              (low_number it now width op.width op.a _ is.is_wider reads.has_left);
-        has_second =
-            rw (← is.operands.1)
-              (low_number it now width op.width op.b _ is.is_wider reads.has_right);
-        is_result = some-injective _ _ (
-            sym is_number ∙ ap (number_in width) (rw is_it at same) ∙ number_in-pointing width _ _);
-      }
+pub divides_half : (divisor log one unit n : ℕ)
+    → IsLog divisor log × (log < 32)
+    → (one ≡ 2 ^ 32 * 2 ^ (log % 64) % 2 ^ 64) × (unit ≡ 1 * 2 ^ (log % 64) % 2 ^ 64)
+    → ((one / divisor + 1) % 2 ^ 64 * divisor % 2 ^ 64 + (2 ^ 64 - one)) % 2 ^ 64 ≤ unit
+    → n < 2 ^ 32
+    → n * ((one / divisor + 1) % 2 ^ 64) % 2 ^ 64 % 2 ^ 64 / 2 ^ ((log + 32) % 256) ≡ n / divisor
+divides_half divisor log one unit n (is_log, short) (is_one, is_unit) near small =
+    let same : log % 64 ≡ log = omega only short in
+    let count : (log + 32) % 256 ≡ 32 + log = omega only short in
+    let low : 2 ^ log ≤ 2 ^ 31 = two-pow-le-two-pow _ 31 (omega only short) in
+    let scale : one ≡ 2 ^ (32 + log) = omega only (rw same at is_one, low, pow-add 2 32 log) in
+    let made = factor divisor log 32 is_log in
+    let fits = factor_fits divisor log 32 is_log in
+    let whole : made % 2 ^ 64 ≡ made = omega only fits in
+    let product : n * made % 2 ^ 64 % 2 ^ 64 ≡ n * made =
+      omega only (small, mul-le-mul_left n fits) in
+    rw (scale, whole, count, product)
+      (divides_so divisor log 32 is_log n
+        (omega only (rw (scale, whole) at near, rw same at is_unit, low, pow-add 2 32 log,
+          factor_is_above divisor log 32 is_log, is_log.is_below, pow-suc 2 log))
+        small)
 
-  mod _ (d : Difference) (more from later by : ℕ) (wide : (d.width ≡ 4) ⊎ (d.width ≡ 8))
-      (has : HasValue part d.from × HasValue part more)
-      (is_from : number_at it now d.width d.from ≡ some from)
-      (is_more : number_at it now d.width more ≡ some later)
-      (is_by : number_at it now d.width d.by ≡ some by) where
-    are_related :
-        IsAluOf b d.from d.width 0 more d.by
-          ⊎ IsAluOf b d.from d.width 0 d.by more
-          ⊎ IsAluOf b more d.width 5 d.from d.by
-        → AreRelated d.width from later by
-    are_related (inl sum) =
-        let gives = was_alu_of _ _ _ _ _ from BinOp.Add has.0 sum refl is_from in
-        inl (
-          rw (some-injective _ _ (sym is_more ∙ gives.has_first),
-              some-injective _ _ (sym is_by ∙ gives.has_second))
-            (gives.is_result ∙ low_sum _ _ _ _ (wide, gives.is_wide.0, gives.is_wide.1)))
-    are_related (inr (inl sum)) =
-        let gives = was_alu_of _ _ _ _ _ from BinOp.Add has.0 sum refl is_from in
-        let turned = gives.is_result ∙ low_sum _ _ _ _ (wide, gives.is_wide.0, gives.is_wide.1) in
-        let same : by + later ≡ later + by = omega only in
-        inl (
-          rw (← same) (
-            rw (some-injective _ _ (sym is_more ∙ gives.has_second),
-                some-injective _ _ (sym is_by ∙ gives.has_first))
-              turned))
-    are_related (inr (inr difference)) =
-        let gives = was_alu_of _ _ _ _ _ later BinOp.Sub has.1 difference refl is_more in
-        inr (
-          rw (some-injective _ _ (sym is_from ∙ gives.has_first),
-              some-injective _ _ (sym is_by ∙ gives.has_second))
-            (gives.is_result
-              ∙ low_difference _ _ _ _ (wide, gives.is_wide.0, gives.is_wide.1) gives.is_wide.2))
+mod _ (divisor log unit : ℕ) (is_log : IsLog divisor log)
+    (is_unit : unit ≡ 1 * 2 ^ (log % 64) % 2 ^ 64) where
+  abbrev pub wide_one : ℕ
+  wide_one = unit * 2 ^ 64 % 2 ^ 128
 
-  -- What the first test reads, with the smaller side first.
-  record IsOrder (d : Difference) (more : ℕ) (holds : Bool) : Type 0 where
-    from : ℕ
-    later : ℕ
-    is_width : is_width d.width ≡ true
-    has : HasValue part d.from × HasValue part more
-    is_from : number_at it now d.width d.from ≡ some from
-    is_more : number_at it now d.width more ≡ some later
-    is_so : holds ≡ is_less d.width from later
+  abbrev pub wide_factor : ℕ
+  wide_factor = (wide_one / divisor + 1) % 2 ^ 128
 
-  was_order : (back sign : ℕ) (d : Difference) (holds : Bool)
-      → HasValue part back
-      → (tells : TellsOverflow b back sign d) → tested it now (op_at part back) ≡ some holds
-      → IsOrder d tells.more holds
-  unfolding compare
-  was_order back _ d holds has tells found =
-      let op = op_at part back in
-      let (first, second) = has_operands part back has (rw tells.kinds.0) in
-      elim tells.tests_order [
-        | inl (less, from, more) ↦
-            let words = signed_words op holds (inl less) found in
-            record {
-              from = words.left;
-              later = words.right;
-              is_width = rw tells.widths.0 at words.is_width;
-              has = (rw from at first, rw more at second);
-              is_from = rw (tells.widths.0, from) at words.has_left;
-              is_more = rw (tells.widths.0, more) at words.has_right;
-              is_so = sym (some-injective _ _ (rw (tells.widths.0, less) at words.is_so));
-            }
-        | inr (greater, from, more) ↦
-            let words = signed_words op holds (inr greater) found in
-            record {
-              from = words.right;
-              later = words.left;
-              is_width = rw tells.widths.0 at words.is_width;
-              has = (rw from at second, rw more at first);
-              is_from = rw (tells.widths.0, from) at words.has_right;
-              is_more = rw (tells.widths.0, more) at words.has_left;
-              is_so =
-                  sym (some-injective _ _ (rw (tells.widths.0, greater) at words.is_so))
-                  ∙ lt_z-swapped (to_ℤ (width_of d.width) words.right)
-                      (to_ℤ (width_of d.width) words.left);
-            }
-      ]
+  pub wide_one_is : wide_one ≡ 2 ^ (64 + log)
+  wide_one_is =
+      let same : log % 64 ≡ log = omega only is_log.is_small in
+      let low : 2 ^ log ≤ 2 ^ 63 = two-pow-le-two-pow _ 63 (omega only is_log.is_small) in
+      omega only (rw same at is_unit, low, pow-add 2 64 log)
 
--- ## The folds
+  pub divides_whole : (n : ℕ)
+      → (wide_factor * divisor % 2 ^ 128 + (2 ^ 128 - wide_one)) % 2 ^ 128 ≤ unit
+      → n < 2 ^ 64
+      → n * (wide_factor % 2 ^ 64) / 2 ^ 64 % 2 ^ 64 / 2 ^ log ≡ n / divisor
+  divides_whole n near small =
+      let same : log % 64 ≡ log = omega only is_log.is_small in
+      let low : 2 ^ log ≤ 2 ^ 63 = two-pow-le-two-pow _ 63 (omega only is_log.is_small) in
+      let has_unit : unit ≡ 2 ^ log = omega only (rw same at is_unit, low) in
+      let scale : wide_one ≡ 2 ^ (64 + log) = omega only (has_unit, low, pow-add 2 64 log) in
+      let made = factor divisor log 64 is_log in
+      let fits = factor_fits divisor log 64 is_log in
+      let whole : made % 2 ^ 128 ≡ made = omega only fits in
+      let close : made * divisor - 2 ^ (64 + log) ≤ 2 ^ log = omega only (rw (scale, whole) at near,
+        has_unit, low, pow-add 2 64 log, factor_is_above divisor log 64 is_log, is_log.is_below,
+        pow-suc 2 log) in
+      let word : made % 2 ^ 64 ≡ made =
+        by_test (eqb made (2 ^ 64))
+          (λ full.
+            let is_full : made ≡ 2 ^ 64 = grind_qf only full in
+            absurd (omega only (rw is_full at close, is_log.is_above, low, pow-add 2 64 log)))
+          λ less. grind_qf only (less, fits) in
+      let high : n * made / 2 ^ 64 % 2 ^ 64 ≡ n * made / 2 ^ 64 =
+        omega only (small, mul-le-mul_left n fits) in
+      rw (scale, whole, word, high)
+        (div-two-pow-div (n * made) 64 log ∙ divides_so divisor log 64 is_log n close small)
 
-as_overflow : (condition x width : ℕ) (back sign over holds : Bool)
-    → (condition ≡ 4) ⊎ (condition ≡ 5)
-    → x % 2 ≡ (0 + condition + 0 + 1) % 2
-    → not (beq back sign) ≡ over
-    → words_test condition (width_of width) (of_bool back) (of_bool sign) ≡ some holds
-    → or_negated x (some over) ≡ some holds
-unfolding compare
-as_overflow _ _ _ _ _ _ _ (inl equal) parity differ found =
-    let same = some-injective _ _ (rw equal at found) in
-    ap some (grind_qf only (same, parity, equal, differ))
-as_overflow _ _ _ _ _ _ _ (inr other) parity differ found =
-    let same = some-injective _ _ (rw other at found) in
-    ap some (grind_qf only (same, parity, other, differ))
+pub halved_log : (divisor log : ℕ)
+    → IsLog divisor log
+    → divisor % 2 ≡ 0
+    → (0 < log)
+      × (2 ^ (log - 1) < divisor / 2)
+      × (divisor / 2 < 2 ^ (log - 1 + 1))
+      × (2 ^ (64 + log) / 2 ≡ 2 ^ (64 + (log - 1)))
+halved_log _ zero is_log even = absurd (omega only (is_log.is_above, is_log.is_below, even))
+halved_log _ (suc log) is_log even =
+    let less : suc log - 1 ≡ log = omega only in
+    let same : log + 1 ≡ suc log = omega only in
+    rw (less, same)
+      (omega only (is_log.is_above, is_log.is_below, even, pow-suc 2 log, pow-suc 2 (suc log),
+        pow-add 2 64 log, pow-add 2 64 (suc log)))
 
-pub tests_overflow : (b : Builder) (condition width back sign x : ℕ) (d : Difference)
-    → HasValue (program_of b) back × HasValue (program_of b) sign
-    → TellsOverflow b back sign d
-    → (condition < 16 → (condition ≡ 4) ⊎ (condition ≡ 5))
-    → (x / 2 ≡ 0 / 2) × (x % 2 ≡ (0 + condition + 0 + 1) % 2)
-    → Serves
-        (program_of b)
-        (answer (record (comparing x d.width d.from d.by) { class = 1 }))
-        (the_test condition width back sign)
-unfolding compare
-tests_overflow b condition width back sign x d (has_back, has_sign) shape equality (half, parity) =
-    let part = program_of b in
-    tests_alike part condition width back sign _ refl λ it now holds here found.
-      let words =
-        of_answers {b = b} here condition width back sign holds (has_back, shape.kinds.0) found in
-      let (went_back, tests_back, is_left) =
-        was_flag {b = b} here width back _ (has_back, shape.kinds.0) words.is_width
-          words.has_left in
-      let (is_negative, tests_sign, is_right) =
-        was_flag {b = b} here width sign _ (has_sign, shape.kinds.1) words.is_width
-          words.has_right in
-      let order = was_order {b = b} here back sign d went_back has_back shape tests_back in
-      let (less, by, zero) = shape.tests_sign in
-      let op = op_at part sign in
-      let signs = signed_words {b = b} here op is_negative (inl less) tests_sign in
-      let none_right : signs.right ≡ 0 =
-        number_of_constant here op.width op.b 0 _
-          (is_constant b op.b 0 (has_operands part sign has_sign (rw shape.kinds.1)).1 zero)
-          signs.is_width signs.has_right
-        ∙ zero-mod _ in
-      let is_by = rw (shape.widths.1, by) at signs.has_left in
-      let below : is_negative ≡ is_less d.width signs.left 0 =
-        sym (some-injective _ _ (rw (shape.widths.1, less, none_right) at signs.is_so)) in
-      let wide : (d.width ≡ 4) ⊎ (d.width ≡ 8) = grind_qf only (order.is_width, shape.widths.2) in
-      let fits = number_fits it now d.width in
-      let is_known = is_test condition _ words.left words.right holds words.is_so in
-      is_of_words it now (comparing x d.width d.from d.by) holds (record {
-        left = order.from;
-        right = signs.left;
-        is_width = order.is_width;
-        has_left = order.is_from;
-        has_right = is_by;
-        is_so = rw half (
-            as_overflow condition x width went_back is_negative _ holds
-              (equality (grind_qf only is_known)) parity
-              (rw (order.is_so, below)
-                (tells d.width order.from order.later signs.left wide
-                  (fits _ _ order.is_from, fits _ _ order.is_more, fits _ _ is_by)
-                  (are_related {b = b} here d shape.more _ _ _ wide order.has order.is_from
-                    order.is_more is_by shape.computes)))
-              (rw (is_left, is_right) at words.is_so));
-      })
+-- A dividend of 63 bits leaves room for any divisor's error.
+pub divides_by_halves : (half log one n : ℕ)
+    → IsLog half log × (log < 63)
+    → one ≡ 2 ^ (64 + log)
+    → n < 2 ^ 64
+    → let made = (one / half + 1) % 2 ^ 128 % 2 ^ 64 in
+      n / 2 ^ 1 % 2 ^ 64 * made / 2 ^ 64 % 2 ^ 64 / 2 ^ log ≡ n / (2 * half)
+divides_by_halves half log _ n (is_log, short) is_one small =
+    let low : 2 ^ log ≤ 2 ^ 62 = two-pow-le-two-pow _ 62 (omega only short) in
+    let made = factor half log 64 is_log in
+    let fits = factor_fits half log 64 is_log in
+    let word : made % 2 ^ 128 % 2 ^ 64 ≡ made =
+      by_test (eqb made (2 ^ 64))
+        (λ full.
+          let is_full : made ≡ 2 ^ 64 = grind_qf only full in
+          absurd (
+            omega only (rw is_full at (factor_is_above half log 64 is_log).1, is_log.is_above,
+              is_log.is_below, low, pow-suc 2 log, pow-add 2 64 log)))
+        λ less. grind_qf only (less, fits) in
+    let part = n / 2 in
+    let whole : n / 2 ^ 1 % 2 ^ 64 ≡ part = omega only small in
+    let below : part < 2 ^ 63 = omega only small in
+    let high : part * made / 2 ^ 64 % 2 ^ 64 ≡ part * made / 2 ^ 64 =
+      omega only (below, mul-le-mul_left part fits) in
+    let error : half - 2 ^ (64 + log) % half ≤ 2 * 2 ^ log =
+      omega only (is_log.is_below, pow-suc 2 log) in
+    rw (is_one, word, whole, high)
+      (div-two-pow-div (part * made) 64 log
+        ∙ by_product (reciprocal (64 + log) half (omega only is_log.is_above)) part (
+            omega only (mul-le-mul_left part error, mul-lt-mul_of_pos_right below (two-pow-pos log),
+              pow-add 2 64 log))
+        ∙ div-div-eq-div-mul n 2 half)
+
+-- A factor of 65 bits is exact enough for any divisor.
+pub divides_by_mean : (divisor log one n : ℕ)
+    → IsLog divisor log × (log < 63)
+    → one ≡ 2 ^ (64 + log)
+    → n < 2 ^ 64
+    → let made = (one * 2 % 2 ^ 128 / divisor + 1) % 2 ^ 128 % 2 ^ 64 in
+      let high = n * made / 2 ^ 64 % 2 ^ 64 in
+      ((n + (2 ^ 64 - high)) % 2 ^ 64 % 2 ^ 64 / 2 ^ 1 % 2 ^ 64 + high) % 2 ^ 64 / 2 ^ log
+      ≡ n / divisor
+divides_by_mean divisor log one n (is_log, short) is_one small =
+    let low : 2 ^ log ≤ 2 ^ 62 = two-pow-le-two-pow _ 62 (omega only short) in
+    let scale : one * 2 % 2 ^ 128 ≡ 2 ^ (65 + log) =
+      omega only (is_one, low, pow-add 2 64 log, pow-add 2 65 log) in
+    let parts = reciprocal (65 + log) divisor (omega only is_log.is_above) in
+    let whole = 2 ^ (65 + log) / divisor in
+    let below : whole < 2 ^ 65 = quotient_digits 65 log is_log.is_above parts in
+    let above : 2 ^ 64 ≤ whole = le_of_lt_suc (
+      lt_of_mul-lt-mul_right divisor (
+        omega only (parts.whole, parts.small, is_log.is_below, pow-suc 2 log, pow-add 2 65 log))) in
+    let not_last : whole + 1 < 2 ^ 65 =
+      by_test (eqb (whole + 1) (2 ^ 65))
+        (λ full.
+          let is_full : whole ≡ 2 ^ 65 - 1 = grind_qf only full in
+          absurd (omega only (rw is_full at parts.whole, is_log.is_above, low, pow-add 2 65 log)))
+        λ less. grind_qf only (less, below) in
+    let rest = whole + 1 - 2 ^ 64 in
+    let word : (whole + 1) % 2 ^ 128 % 2 ^ 64 ≡ rest = omega only (above, not_last) in
+    let is_word : rest < 2 ^ 64 = omega only not_last in
+    let high = n * rest / 2 ^ 64 in
+    let less : high ≤ n = omega only (mul-le-mul_left n is_word) in
+    let mean : ((n + (2 ^ 64 - high % 2 ^ 64)) % 2 ^ 64 % 2 ^ 64 / 2 ^ 1 % 2 ^ 64 + high % 2 ^ 64)
+          % 2 ^ 64
+        ≡ n * (whole + 1) / 2 ^ 65 =
+      is_mean n (n * rest) (n * (whole + 1)) small less
+        (ap (λ k. n * k) (omega only above) ∙ spread n rest) in
+    let error : divisor - 2 ^ (65 + log) % divisor ≤ 2 * 2 ^ log =
+      omega only (is_log.is_below, pow-suc 2 log) in
+    rw (scale, word, mean)
+      (div-two-pow-div (n * (whole + 1)) 65 log
+        ∙ by_product parts n (
+            omega only (mul-le-mul_left n error, mul-lt-mul_of_pos_right small (two-pow-pos log),
+              pow-add 2 65 log)))
+  where
+    le_of_lt_suc : {a b : ℕ} → a < b + 1 → a ≤ b
+    le_of_lt_suc less = omega only less
+
+    spread : (a b : ℕ) → a * (b + 2 ^ 64) ≡ a * b + a * 2 ^ 64
+    spread _ _ = omega only
+
+    is_mean : (a part all : ℕ)
+        → a < 2 ^ 64
+        → part / 2 ^ 64 ≤ a
+        → all ≡ part + a * 2 ^ 64
+        → let high = part / 2 ^ 64 % 2 ^ 64 in
+          ((a + (2 ^ 64 - high)) % 2 ^ 64 % 2 ^ 64 / 2 ^ 1 % 2 ^ 64 + high) % 2 ^ 64 ≡ all / 2 ^ 65
+    is_mean _ _ _ is_word below whole = omega only (is_word, below, whole)
+
+pub high_fits : (n factor bound : ℕ) → factor < 2 ^ 64 → n < bound → n * factor / 2 ^ 64 < bound
+high_fits n _ _ small below = omega only (below, mul-le-mul_left n small)
+
+pub whole_reciprocal : (divisor log : ℕ)
+    → IsLog divisor log
+    → ((2 ^ 64 - 1) / divisor + 1) % 2 ^ 64 ≡ (2 ^ 64 - 1) / divisor + 1
+whole_reciprocal divisor log is_log =
+    let two : 2 ≤ divisor = omega only (is_log.is_above, two-pow-pos log) in
+    omega only (div-mul-le_self (2 ^ 64 - 1) divisor, mul-le-mul_left ((2 ^ 64 - 1) / divisor) two)

@@ -1,140 +1,162 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2025 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Kim Morrison
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Scalar multiplication on `Finsupp`
+-- # Embedding a finitely supported function into a sigma type summand
 --
--- This file defines the pointwise scalar multiplication on `Finsupp`, assuming it preserves zero.
+-- This file provides `Finsupp.emb_sigma`, which embeds a finitely supported function `ι k →₀ M`
+-- into the corresponding summand of `(Sigma λ k. ι k) →₀ M`.
 --
 -- ## Main declarations
 --
--- * `Finsupp.smul_zero_class`: if the action of `R` on `M` preserves `𝟘`, then it acts on `α →₀ M`
+-- * `Finsupp.emb_sigma`: Embed `ι k →₀ M` into `(Sigma λ k. ι k) →₀ M` for a specific `k`.
 --
 -- ## Implementation notes
 --
--- This file covers scalar multiplication but does not rely on the definition of `Module`.
---
--- This file uses classical logic throughout.
+-- This is a special case of `Finsupp.emb_domain` using `Embedding.sigma_mk`.
 
-from mathlib.Algebra.Group.Action.Defs use
-    IsCentralScalar, IsScalarTower, SMulCommClass, op-smul-eq-smul, smul_assoc, smul_comm
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Action.Pi use Function-has_smul
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_zero_class
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribSMul, SMulWithZero, SMulWithZero-to_smul_zero_class, SMulZeroClass,
-    SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
-from mathlib.Algebra.Opposites use MulOpposite-coded, ◌ᵐᵒᵖ
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Prelude use ◌⊆◌
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign, Finset-partial_order, Finset-set_like
-from mathlib.Data.Finsupp.Defs use Finsupp-fun_like-coe, Finsupp-has_zero, ◌→₀◌
-from mathlib.Instances.Parts.Algebra use actions, orders
-from mathlib.Prelude.Base use Coded, SMul, Zero, in_eq, refl, 𝟘, ◌•◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Finset.Image.Finset
+from mathlib.Data.Sigma.Basic use sigma-mk-Injective
+from mathlib.Instances.Parts.Data use add_monoids, finsupps
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Prelude.Algebra use AddMonoid, AddZero-to_zero, add-zero
+from mathlib.Prelude.Base use
+    Coded, Zero, ap, by_em, dec, in_eq, in_refl, logic, obtain, refl, subst, sym, ↔-false,
+    ≡_encodes, ≡_mere, ⊥_mere, 𝟘, ◌+◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Embedding-fun_like-coe, Injective, Set-has_membership, Sigma, Sigma-coded, dite,
+    dite-eq_left, dite-eq_right, ◌→₀◌
+from std.Logic use ◌≢◌
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
 pub mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
-  pub from mathlib.Data.Finsupp.Single.Finsupp use map_range-single, single
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset, zip_with
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use split_apply
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use
+      emb_domain-eq-zero, emb_domain_apply_self, emb_domain_of_not_mem-range, ext
+  pub from mathlib.Data.Finsupp.Single.Finsupp use emb_domain-single, single
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use emb_domain, on_finset, zip_with
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range
+  pub from mathlib.Data.Set.Sigma.Set use range-sigma_mk
+
+mod Root where
+  pub mod Finsupp where
+    pub from mathlib.Data.Finsupp.Basic.Finsupp use split
 
 pub mod Finsupp where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ {R : Type μ}
-      ⦃cR : Coded R⦄ where
-    mod _ ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄ where
-      instance abbrev pub smul_zero_class : SMulZeroClass R (α →₀ M)
-      smul_zero_class = record {
-        to_smul = record { smul = λ a v. map_range (a •◌) (in_eq (smul-zero a)) v };
-        smul_zero' = unfold DFunLike.coe map_range on_finset in λ a. in_eq (ext λ _. smul-zero a);
-      }
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {κ : Type ℓ₁} ⦃cκ : Coded κ⦄ {ι : κ → Type ℓ₂} ⦃cι : (a : κ) → Coded (ι a)⦄
+      {M : Type ℓ₃} ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄ where
+    -- Embed a finitely supported function `f : ι k →₀ M` into the `k`-th summand
+    -- of the sigma type `(Sigma λ k. ι k) →₀ M`.
+    --
+    -- This is `Finsupp.emb_domain` specialized to `Embedding.sigma_mk k`.
+    unfoldable pub emb_sigma : {k : κ} (f : ι k →₀ M) → Sigma ι →₀ M
+    emb_sigma {k} f = emb_domain (Embedding.sigma_mk k) f
 
-      pub coe-smul : (b : R) (v : α →₀ M) → ⟦ b • v ⟧ ≡ b • ⟦ v ⟧
-      unfolding DFunLike.coe map_range on_finset
-      coe-smul b v = refl
+    pub emb_sigma_apply : ⦃dκ : DecidableEq κ⦄ {k : κ} (f : ι k →₀ M) (i : Sigma ι)
+        → ⟦ emb_sigma f ⟧ i
+          ≡ dite (i.fst ≡ᵖ k) (λ h. ⟦ f ⟧ (Eq.rec {motive = λ x _. ι x} i.snd h)) λ _. 𝟘
+    unfolding DFunLike.coe Embedding.sigma_mk emb_sigma
+    emb_sigma_apply {k} f i =
+        by_em (i.fst ≡ k)
+          (λ h. rw (dite-eq_left (in_eq h)) (
+            Eq.rec
+              {motive = λ x e.
+                (g : ι x →₀ M) → ⟦ emb_sigma g ⟧ i ≡ ⟦ g ⟧ (Eq.rec {motive = λ y _. ι y} i.snd e)}
+              (λ g.
+                rw (Eq.rec_refl κ cκ i.fst (λ y _. ι y) i.snd in_refl)
+                  (emb_domain_apply_self (Embedding.sigma_mk i.fst) g i.snd))
+              (in_eq h) f))
+          λ h. rw (dite-eq_right λ x. h (dec x),
+            emb_domain_of_not_mem-range (Embedding.mk (Sigma.mk k) sigma-mk-Injective) _ i (
+              simp (Set.range-sigma_mk, Set.mem-preimage, Set.mem-singleton_iff, ↔-false h, logic)
+                tt))
 
-      pub smul_apply : (b : R) (v : α →₀ M) (a : α) → ⟦ b • v ⟧ a ≡ b • ⟦ v ⟧ a
-      unfolding DFunLike.coe map_range on_finset
-      smul_apply b v a = refl
+    pub emb_sigma_apply_self :
+        {k : κ} (f : ι k →₀ M) (i : ι k) → ⟦ emb_sigma f ⟧ (Sigma.mk k i) ≡ ⟦ f ⟧ i
+    unfolding emb_sigma
+    emb_sigma_apply_self {k} f i =
+        rw Embedding.sigma_mk_apply at (emb_domain_apply_self (Embedding.sigma_mk {β = ι} k) f i)
 
-    instance abbrev pub smul_with_zero :
-        ⦃zeroR : Zero R⦄ ⦃zeroM : Zero M⦄ ⦃smRM : SMulWithZero R M⦄ → SMulWithZero R (α →₀ M)
-    smul_with_zero = record {
-      to_smul_zero_class = smul_zero_class;
-      zero_smul' =
-          unfold DFunLike.coe map_range on_finset in λ f. in_eq (ext λ i. zero-smul R (⟦ f ⟧ i));
-    }
+    -- Values of `emb_sigma f` at indices outside the `k`-th summand are zero.
+    pub emb_sigma_apply_of_ne :
+        {k k' : κ} (f : ι k →₀ M) (hk : k' ≢ k) (i : ι k') → ⟦ emb_sigma f ⟧ (Sigma.mk k' i) ≡ 𝟘
+    unfolding emb_sigma
+    emb_sigma_apply_of_ne f hk i = emb_domain_of_not_mem-range _ f _ λ m.
+        obtain (Set.mem-range.0 m)
+          λ y e. hk (ap (λ s. s.fst) (sym (rw Embedding.sigma_mk_apply at e)))
 
-  instance abbrev pub distrib_smul {ℓ κ μ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (M : Type κ) ⦃cM : Coded M⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃azM : AddZeroClass M⦄ ⦃dsmRM : DistribSMul R M⦄
-      → DistribSMul R (α →₀ M)
-  distrib_smul α M = record {
-    to_smul_zero_class = smul_zero_class;
-    smul_add' =
-        unfold DFunLike.coe map_range on_finset zip_with in
-        λ x x' x''. in_eq (ext λ x₃. smul-add x (⟦ x' ⟧ x₃) (⟦ x'' ⟧ x₃));
-  }
+    pub support-emb_sigma :
+        {k : κ} (f : ι k →₀ M) → (emb_sigma f).support ≡ Finset.map (Embedding.sigma_mk k) f.support
+    unfolding emb_sigma emb_domain
+    support-emb_sigma f = refl
 
-  instance pub is_scalar_tower {ℓ κ μ ν} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (M : Type κ) ⦃cM : Coded M⦄ {R : Type μ} ⦃cR : Coded R⦄
-      {S : Type ν} ⦃cS : Coded S⦄ ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄
-      ⦃smzSM : SMulZeroClass S M⦄ ⦃smulRS : SMul R S⦄ ⦃stR : IsScalarTower R S M⦄
-      → IsScalarTower R S (α →₀ M)
-  unfolding DFunLike.coe map_range on_finset
-  is_scalar_tower α M = IsScalarTower.mk λ a b f. in_eq (ext λ x. smul_assoc a b (⟦ f ⟧ x))
+    pub emb_sigma-zero : {k : κ} → emb_sigma {k = k} 𝟘 ≡ 𝟘
+    unfolding emb_sigma
+    emb_sigma-zero = emb_domain-eq-zero.1 refl
 
-  instance pub smul_comm_class {ℓ κ μ ν} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (M : Type κ) ⦃cM : Coded M⦄ {R : Type μ} ⦃cR : Coded R⦄
-      {S : Type ν} ⦃cS : Coded S⦄ ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄
-      ⦃smzSM : SMulZeroClass S M⦄ ⦃scR : SMulCommClass R S M⦄
-      → SMulCommClass R S (α →₀ M)
-  smul_comm_class α M = SMulCommClass.mk λ m n a.
-      in_eq (ext λ x. rw (smul_apply, smul_apply, smul_apply, smul_apply) (smul_comm m n (⟦ a ⟧ x)))
+    pub emb_sigma-eq-zero : {k : κ} {f : ι k →₀ M} → emb_sigma f ≡ 𝟘 ↔ f ≡ 𝟘
+    unfolding emb_sigma
+    emb_sigma-eq-zero = emb_domain-eq-zero
 
-  instance pub is_central_scalar {ℓ κ μ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (M : Type κ) ⦃cM : Coded M⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄ ⦃smzRM' : SMulZeroClass (R ᵐᵒᵖ) M⦄
-      ⦃csRM : IsCentralScalar R M⦄
-      → IsCentralScalar R (α →₀ M)
-  unfolding DFunLike.coe map_range on_finset
-  is_central_scalar α M = IsCentralScalar.mk λ m a. in_eq (ext λ x. op-smul-eq-smul m (⟦ a ⟧ x))
+    pub emb_sigma-Injective : {k : κ} → Injective (emb_sigma {k = k})
+    emb_sigma-Injective {k} = Injective.fold λ f g h. ext λ i.
+        sym (emb_sigma_apply_self f i) ∙ ap (λ F. ⟦ F ⟧ (Sigma.mk k i)) h ∙ emb_sigma_apply_self g i
 
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄ where
-    pub support-smul : {b : R} {g : α →₀ M} → (b • g).support ⊆ g.support
-    unfolding DFunLike.coe map_range on_finset ◌≤ᵖ◌
-    support-smul {b} {g} = in_all₂ λ a h.
-        (mem-support_iff {f = g}).1 λ e. (mem-support_iff {f = b • g}).0 h (rw e (smul-zero b))
+    pub emb_sigma_inj : {k : κ} {f g : ι k →₀ M} → emb_sigma f ≡ emb_sigma g ↔ f ≡ g
+    emb_sigma_inj = Injective.eq_iff emb_sigma-Injective
 
-    pub smul-single : (c : R) (a : α) (b : M) → c • single a b ≡ single a (c • b)
-    smul-single c a b = map_range-single
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {κ : Type ℓ₁} ⦃cκ : Coded κ⦄ {ι : κ → Type ℓ₂} ⦃cι : (a : κ) → Coded (ι a)⦄
+      {M : Type ℓ₃} ⦃cM : Coded M⦄ where
+    pub emb_sigma-add : ⦃mM : AddMonoid M⦄ {k : κ} (f g : ι k →₀ M)
+        → emb_sigma {ι = ι} (f + g) ≡ emb_sigma f + emb_sigma g
+    unfolding DFunLike.coe on_finset zip_with
+    emb_sigma-add {k} f g = ext λ a.
+        by_em (a.fst ≡ k)
+          (λ hk.
+            subst
+              (λ j.
+                (i : ι j)
+                → ⟦ emb_sigma ⦃cι = cι⦄ (f + g) ⟧ (Sigma.mk j i)
+                  ≡ ⟦ emb_sigma ⦃cι = cι⦄ f + emb_sigma g ⟧ (Sigma.mk j i))
+              (sym hk)
+              (λ i.
+                rw (emb_sigma_apply_self (f + g) i, emb_sigma_apply_self f i,
+                    emb_sigma_apply_self g i)
+                  refl)
+              a.snd)
+          λ hk.
+            let x : (i : ι a.fst)
+                → ⟦ emb_sigma ⦃cι = cι⦄ (f + g) ⟧ (Sigma.mk a.fst i)
+                  ≡ ⟦ emb_sigma ⦃cι = cι⦄ f + emb_sigma g ⟧ (Sigma.mk a.fst i) =
+              λ i.
+                rw (emb_sigma_apply_of_ne (f + g) hk i, emb_sigma_apply_of_ne f hk i,
+                    emb_sigma_apply_of_ne g hk i, add-zero 𝟘)
+                  refl in
+            x a.snd
 
-  pub map_range-smul' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {N : Type ℓ₃} ⦃cN : Coded N⦄
-      {R : Type ℓ₄} ⦃cR : Coded R⦄ {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃zeroM : Zero M⦄
-      ⦃smzRM : SMulZeroClass R M⦄ ⦃zeroN : Zero N⦄ ⦃smzSN : SMulZeroClass S N⦄ {f : M → N}
-      {hf : f 𝟘 ≐ 𝟘} (c : R) (d : S) (v : α →₀ M) (hsmul : (x : M) → f (c • x) ≡ d • f x)
-      → map_range f hf (c • v) ≡ d • map_range f hf v
-  unfolding DFunLike.coe map_range on_finset
-  map_range-smul' c d v hsmul = ext λ a. hsmul (⟦ v ⟧ a)
+    pub emb_sigma-single : ⦃zeroM : Zero M⦄ {k : κ} (i : ι k) (m : M)
+        → emb_sigma {ι = ι} (single i m) ≡ single (Sigma.mk k i) m
+    unfolding DFunLike.coe Embedding.sigma_mk emb_sigma
+    emb_sigma-single i m = emb_domain-single _ i m
 
-  pub map_range-smul {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {R : Type ν} ⦃cR : Coded R⦄ ⦃zeroM : Zero M⦄ ⦃smzRM : SMulZeroClass R M⦄ ⦃zeroN : Zero N⦄
-      ⦃smzRN : SMulZeroClass R N⦄ {f : M → N} {hf : f 𝟘 ≐ 𝟘} (c : R) (v : α →₀ M)
-      (hsmul : (x : M) → f (c • x) ≡ c • f x)
-      → map_range f hf (c • v) ≡ c • map_range f hf v
-  map_range-smul c v hsmul = map_range-smul' c c v hsmul
+    -- `emb_sigma` is a left inverse to `split` at the same index.
+    pub split-emb_sigma_self :
+        ⦃zeroM : Zero M⦄ {k : κ} (f : ι k →₀ M) → Root.Finsupp.split (emb_sigma {ι = ι} f) k ≡ f
+    split-emb_sigma_self {k} f = ext λ i. split_apply (emb_sigma f) k i ∙ emb_sigma_apply_self f i
 
-pub from Finsupp use
-    smul_zero_class as Finsupp-smul_zero_class, smul_with_zero as Finsupp-smul_with_zero,
-    distrib_smul as Finsupp-distrib_smul, is_scalar_tower as Finsupp-is_scalar_tower,
-    smul_comm_class as Finsupp-smul_comm_class, is_central_scalar as Finsupp-is_central_scalar
+    -- `split` returns zero at indices different from where `emb_sigma` embeds.
+    pub split-emb_sigma_of_ne : ⦃zeroM : Zero M⦄ {k k' : κ} (f : ι k →₀ M) (hk : k' ≢ k)
+        → Root.Finsupp.split (emb_sigma {ι = ι} f) k' ≡ 𝟘
+    unfolding DFunLike.coe
+    split-emb_sigma_of_ne {k'} f hk = ext λ i. split_apply _ k' i ∙ emb_sigma_apply_of_ne f hk i
 
 -- ── rulesets
-pub ruleset simps = (Finsupp.smul-single, Finsupp.coe-smul)
+pub ruleset simps = (Finsupp.emb_sigma_apply_self, Finsupp.split-emb_sigma_self,
+    Finsupp.emb_sigma_inj, Finsupp.support-emb_sigma, Finsupp.emb_sigma-zero,
+    Finsupp.emb_sigma-eq-zero, Finsupp.emb_sigma-single)

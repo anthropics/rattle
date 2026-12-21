@@ -1,118 +1,114 @@
--- A signal can arrive once the process has blocked it, and it then waits to be read.
+-- The theorem covers a host for programs that use AVX-512.
 
 from Prim.Native.Nat use ℕ
-from Rattle.linux.specs.Executable use Process, hear, may_act, outside, snapshot, subscription_at
-from Rattle.linux.specs.Lemmas.Follows.Futex.Queue use private_key, with_queue
-from Rattle.linux_tests.specs.Lemmas.Run use
-    Machine, elf_with, host, in_world, later, launch, little_endian, loaded, no_subscription,
-    proceed
-from Rattle.linux_tests.specs.Lemmas.WrongFiles use WhenLoaded
-from RattleBehavior.Behavior use HangingCalls, Status, running
-from X86.Base.Bits use ofNat
-from X86.Init use ◌∈◌
-from X86.Isa use x86Isa
-use X86.Machine.Memory
-use X86.Std.List
-from X86User.Abi.Signal use SIGWINCH, SI_USER
-from X86User.Linux.Futex use State-selectWaiters
-from X86User.Linux.Interface use Notice, SigInfo, WorldAction
-from X86User.Linux.Kernel use linux
-from X86User.Linux.WorldActions use applyAction
-use X86User.Machine.Closed
-from X86User.Machine.Interface use U64, act, notice
-from X86User.Machine.Pins use Thread-contest
-from X86User.Machine.Step use Step, background
-use X86User.Machine.World
+from Rattle.linux.specs.Executable use IsHost
+from Rattle.linux_tests.specs.Lemmas.Run use launch, plain_host
+from RattleBehavior.Behavior use Source
+from X86.Base.Prelude use leb_iff
+from X86.Chip.Chip use Chip
+from X86.Chip.Claim use Evidence
+from X86.Config.Config use CpuModel, CpuModel-asReported
+from X86.Config.Feature use CpuidResult, CpuidResult-get
+from X86.Init use ◌#◌
+use X86.Std.Fin
+from X86User.Exec.PlainHost use plainCpu, plainHost, plainLeaves
+from X86User.Linux.Host use Host
 from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+from X86User.Proofs.ValidHost use valid
+from native.Bool use eqb
+from std.Bool use cond, false, false≢true, true, ◌&&◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- rt_sigprocmask(SIG_BLOCK, set); loop {}
-abbrev blocks : (set : ℕ) → List ℕ
-blocks set =
-    [ 0xb8, 14, 0, 0, 0, 0xbe, 0x8c, 0, 0x40, 0, 0x41, 0xba, 8, 0, 0, 0, 0x0f, 0x05, 0xeb, 0xfe ]
-    ++ little_endian 8 set
+abbrev zen5 : Evidence
+zen5 = Evidence.measured Chip.zen5
 
-abbrev pub from_outside : (signal : ℕ) → SigInfo
-from_outside signal = record {
-  target = ofNat 64 2;
-  processDirected = true;
-  signo = signal;
-  code = some SI_USER;
-  fields = ofNat 256 0;
-  queued = none;
+abbrev answer : (eax ebx ecx : ℕ) → CpuidResult
+answer eax ebx ecx = record { eax = eax # 32; ebx = ebx # 32; ecx = ecx # 32; edx = 0 # 32 }
+
+-- The sizes and places of the registers that XSAVE keeps.
+abbrev save_area : (part : ℕ) → CpuidResult
+save_area part = cond (eqb part 0) (answer 0xE7 2432 2432) (
+    cond (eqb part 5) (answer 64 832 0) (
+      cond (eqb part 6) (answer 512 896 0)
+        (cond (eqb part 7) (answer 1024 1408 0) (plainLeaves zen5 0 0xD part))))
+
+abbrev leaves : (leaf subleaf : ℕ) → CpuidResult
+leaves leaf subleaf =
+    cond (eqb leaf 7 && eqb subleaf 0) (answer 0 0xD083_0128 0x4842)
+      (cond (eqb leaf 0xD) (save_area subleaf) (plainLeaves zen5 0 leaf subleaf))
+
+other_leaves : (leaf subleaf : ℕ)
+    → eqb leaf 7 ≡ false
+    → eqb leaf 0xD ≡ false
+    → leaves leaf subleaf ≡ plainLeaves zen5 0 leaf subleaf
+other_leaves _ _ first second = rw (first, second)
+
+abbrev cpu : CpuModel
+cpu = CpuModel-asReported (record (plainCpu zen5 0) { cpuid = leaves })
+
+abbrev host : Host
+host = record (plainHost 0 zen5) {
+  config.cfg.cpu = λ _. cpu;
+  config.xcr0.opmask = true;
+  config.xcr0.zmmHi256 = true;
+  config.xcr0.hi16Zmm = true;
 }
 
--- This one isn't fatal, so it can't come without a subscription.
-abbrev resize : WorldAction
-resize = WorldAction.signal (ofNat 64 2) (from_outside SIGWINCH)
-
-abbrev pub once_sent : WorldAction → Process → Process
-once_sent action now = record now {
-  threads = List.map (Thread-contest []) now.threads;
-  kernel = applyAction action false now.kernel;
-  mem = Memory.land now.mem false [];
-  world = hear now.world (act action);
-  trace = now.trace ++ [ act action ];
-}
-
-pub is_a_step : (may_hang : HangingCalls) (pid : U64) (details : SigInfo) (now : Process)
-    → now.status ≡ none
-    → may_act now.world (some (WorldAction.signal pid details)) ≡ true
-    → Closed.Step x86Isa host linux
-        (outside may_hang)
-        now
-        (record { activity = background; task = some 0 })
-        (once_sent (WorldAction.signal pid details) now)
+is_a_host : {source : Source} → IsHost source host launch
 unfolding x86_user-specs-Proofs-Unfold-all
-is_a_step _ pid details _ goes_on may =
-    Closed.Step.sync (Step.act {a = WorldAction.signal pid details} ◌∈◌.head goes_on refl [])
-      (World.Step.act (may, refl))
+is_a_host =
+    let plain = valid 0 zen5 omega in
+    record {
+      evidence = zen5;
+      is_modeled = record {
+        config = record {
+          config = record {
+            profileCovers = λ _ _ _ shown. shown;
+            resultFixed = plain.config.config.resultFixed;
+            fits = λ _. refl;
+            covered = λ _. refl;
+            reportedWorks = λ _ _ on. on;
+            unreportedAgree = λ _ _ _ same. same;
+            oneVendor = λ _ _. refl;
+            nothingBeyondLastLeaf = λ _ leaf subleaf reg beyond.
+                let first : eqb leaf 7 ≡ false = grind_qf only beyond in
+                let second : eqb leaf 0xD ≡ false = grind_qf only beyond in
+                ap (λ it. CpuidResult-get it reg) (other_leaves leaf subleaf first second)
+                ∙ plain.config.config.nothingBeyondLastLeaf (Fin.first 0) leaf subleaf reg
+                    (grind_qf only beyond);
+            saveAreaFits = λ _ _. refl;
+            apicIdsDistinct = λ i j _. Fin.ext i j (omega (i.isLt, j.isLt));
+            physBitsBound = plain.config.config.physBitsBound;
+            ramAddressable = plain.config.config.ramAddressable;
+          };
+          features = λ _. refl;
+          homogeneous = λ _ _ _. refl;
+          approximations = λ _ _ _. refl;
+          cpuid = λ _. refl;
+          osxsave = λ _. (λ _. refl, λ _. refl);
+          noOsxsave = λ _off. absurd cc;
+          fsgsbase = λ on. absurd (false≢true on);
+          la57 = λ on. absurd (false≢true on);
+          lass = λ on. absurd (false≢true on);
+          pkru = λ on. absurd (false≢true on);
+          xfd = λ on. absurd (false≢true on);
+          saveArea = λ _ _. (leb_iff _ _).0 refl;
+        };
+        settings = plain.settings;
+        notFamily15h = λ _. plain.notFamily15h (Fin.first 0);
+        vdso = refl;
+        clocks = plain.clocks;
+      };
+      has_features = λ _. refl;
+      enables_avx = refl;
+      has_avx512 = λ _. record { has_features = λ _. refl; is_enabled = refl };
+      lets_sigpipe_in = refl;
+      is_loose = refl;
+      is_unfiltered = λ _ _ _ _. refl;
+      lists_clock = λ _ _ never. absurd (cc only never);
+    }
 
--- Whether the world may send it, what would become of the process, and how many signals would wait.
-abbrev outcome : Machine → Bool × Status × ℕ
-outcome first =
-    let before = later (in_world first) 200 in
-    let after = later (once_sent resize before) 40 in
-    (may_act before.world (some resize), (snapshot after).status, List.length after.kernel.pending)
-
-waits :
-    WhenLoaded (loaded (elf_with (blocks 0x800_0000))) λ first. outcome first ≡ (true, running, 1)
-unfolding x86_user-specs-Proofs-Unfold-all proceed
-waits = refl
-
-needs_its_own_bit : WhenLoaded (loaded (elf_with (blocks 1))) λ first. (outcome first).0 ≡ false
-unfolding x86_user-specs-Proofs-Unfold-all proceed
-needs_its_own_bit = refl
-
-may_come_at_once :
-    may_act (subscription_at (record launch { blocked = ofNat 64 0x800_0000 })) (some resize) ≡ true
-unfolding x86_user-specs-Proofs-Unfold-all
-may_come_at_once = refl
-
--- The other thread would still take it.
-comes_too_late :
-    may_act
-      (hear
-        (hear no_subscription (notice 0 (Notice.started 1 (ofNat 64 3))))
-        (notice 0 (Notice.sigprocmask 0 (ofNat 64 0x800_0000))))
-      (some resize)
-    ≡ false
-unfolding x86_user-specs-Proofs-Unfold-all
-comes_too_late = refl
-
-abbrev PassesTheOldest : Machine → Type 0
-PassesTheOldest first =
-    let key = private_key (ofNat 64 0x1000) in
-    let start = in_world first in
-    let two_wait = record start { kernel = with_queue start.kernel [ (1, key), (2, key) ] } in
-    let order = WorldAction.wakeOrder (ofNat 64 2) [ 2 ] in
-    (State-selectWaiters two_wait.kernel key 1 ≡ [ 1 ])
-    × (may_act two_wait.world (some order) ≡ true)
-    × (State-selectWaiters (once_sent order two_wait).kernel key 1 ≡ [ 2 ])
-
-a_wake_may_pass_the_oldest : WhenLoaded (loaded (elf_with (blocks 0))) PassesTheOldest
-unfolding x86_user-specs-Proofs-Unfold-all
-a_wake_may_pass_the_oldest = (refl, refl, refl)
+an_older_one_is_not :
+    (source : Source) → source.config.uses_avx512 ≡ true → ¬ (IsHost source plain_host launch)
+unfolding plainHost
+an_older_one_is_not _ uses it = false≢true (it.has_avx512 uses).is_enabled

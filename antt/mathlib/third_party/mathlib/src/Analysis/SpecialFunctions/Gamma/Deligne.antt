@@ -1,478 +1,659 @@
--- Copyright (c) 2024 David Loeffler. All rights reserved.
+-- Copyright (c) 2022 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Deligne's archimedean Gamma-factors
+-- # Derivative of the Gamma function
 --
--- In the theory of L-series one frequently encounters the following functions (of a complex
--- variable `s`) introduced in Deligne's landmark paper *Valeurs de fonctions L et périodes
--- d'intégrales*:
+-- This file shows that the (complex) `Γ` function is complex-differentiable at all `s : ℂ` with s ∉
+-- {-n | n ∈ ℕ}, as well as the real counterpart.
 --
--- Γ_ℝ(s) = π^(-s / 2) Γ (s / 2)
+-- ## Main results
 --
--- and
+-- * `Complex.DifferentiableAt-gamma`: `Γ` is complex-differentiable at all `s : ℂ` with s ∉ {-n | n
+--   ∈ ℕ}.
+-- * `Real.DifferentiableAt-gamma`: `Γ` is real-differentiable at all `s : ℝ` with s ∉ {-n | n ∈ ℕ}.
 --
--- Γ_ℂ(s) = 2 (2 π)⁻ˢ Γ (s).
+-- ## Tags
 --
--- These are the factors that need to be included in the Dedekind zeta function of a number field
--- for each real, resp. complex, infinite place.
---
--- (Note that these are *not* the same as this library's `Real.gamma` vs. `Complex.gamma`; Deligne's
--- functions both take a complex variable as input.)
---
--- This file defines these functions, and proves some elementary properties, including a reflection
--- formula which is an important input in functional equations of (un-completed) Dirichlet
--- L-functions.
+-- Gamma
 
-from mathlib.Algebra.Algebra.Rat use
-    DivisionSemiring-to_nn_rat_algebra, RingHomClass-to_linear_map_class_nn_rat
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+use mathlib.Algebra.Field.Defs.Semifield
+use mathlib.Algebra.Group.Basic.DivisionMonoid
+from mathlib.Algebra.Order.Group.Abs use abs-le
+from mathlib.Algebra.Order.Group.Defs use neg-le-neg, neg-lt-neg
 from mathlib.Algebra.Order.Monoid.NatCast use two-pos
-use mathlib.Algebra.Ring.CharZero.CharZero
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.Calculus.Deriv.Add use differentiable-neg
-from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, Differentiableᵖ
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.SpecialFunctions.Pow.Continuity use continuous_at-const-cpow
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Data.Nat.Cast.Defs as Cast
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
-use mathlib.Data.Set.Defs.Set
-from mathlib.GroupTheory.GroupAction.Hom use DistribMulActionSemiHomClass-to_add_monoid_hom_class
-from mathlib.Instances.Parts.Analysis use
-    basics, complex_numbers, domains, fields, linear_maps, modules, naturals, normed_spaces,
-    ordered_rings, orders, real_field
-use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
+from mathlib.Analysis.Asymptotics.Basic use is_big_o-norm_left
+from mathlib.Analysis.Asymptotics.Defs use IsBigO
+use mathlib.Analysis.Asymptotics.Lemmas.IsBigO
+from mathlib.Analysis.Calculus.Deriv.Basic use
+    HasDerivAt, HasDerivAtᵖ, HasDerivWithinAt, deriv, deriv-zero_of_not-DifferentiableAt
+from mathlib.Analysis.Calculus.Deriv.Shift use deriv-comp-add-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, DifferentiableOn
+use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
+use mathlib.Analysis.InnerProductSpace.Basic.RcLike
+from mathlib.Analysis.MellinTransform use mellin, mellin-HasDerivAt_of_IsBigO-rpow
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.SpecialFunctions.ImproperIntegrals use integral-Ioi-rpow_of_lt
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_comm_semiring, Grind-CommRing-to_ring, Grind-CommSemiring-to_semiring,
+    Grind-Ring-to_semiring, Grind-Semiring-nat_cast, Grind-Semiring-to_add, Grind-Semiring-to_mul
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring, Grind-Field-to_inv
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.Instances.Parts.Measure use
+    basics, complex_numbers, fields, lattices, measures, modules, normed_fields, ordered_rings,
+    real_numbers, separation, sets
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.ContinuousMul
+use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
+use mathlib.MeasureTheory.Function.LocallyIntegrable.ContinuousOn
+from mathlib.MeasureTheory.Function.SpecialFunctions.Basic use Real-has_measurable_pow
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral, integral-add, integral-const-mul, ∫∈
+from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap use integral-Complex-of_real
+from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral_congr_fun
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+from mathlib.MeasureTheory.Integral.IntegralEqImproper use
+    integral-comp-log-Ioi, integral-comp-mul_left_Ioi'
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict-mem
+use mathlib.MeasureTheory.Measure.Restrict.Measure
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddZero-to_add, Algebra-to_module,
-    CharZero, CommMagma-to_mul, CommRing, CommRing-to_ring, DivInvMonoid-to_inv,
-    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_division_semiring, DivisionRing-to_ring, DivisionSemiring-to_semiring, Field,
-    Field-to_comm_ring, InvOneClass-to_inv, InvolutiveNeg-to_neg, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-has_inv, Ring-to_add_comm_group, Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubtractionMonoid-to_sub_neg_monoid, add_comm, conj,
-    div-div, div-eq-mul-inv, div-eq_iff, div-mul_cancel₀, div-ne-zero, div-pos, div_right_comm,
-    div_self, eq-sub_iff_add-eq, inv-inv, inv-mul_cancel₀, inv-one, map-mul, map-neg, map-of_nat,
-    mul-div_cancel_right₀, mul-eq-zero, mul-inv, mul-ne-zero, mul-one, mul-pos, mul_comm, neg-add,
-    neg-div, neg-mul, neg-zero, one-div, one-mul, sub-add_cancel, sub-eq-add-neg, sub-eq_iff_eq-add,
-    sub-ne-zero, two-ne-zero, two-ne-zero', zero-div, ℕ↑, #◌, ◌→+*◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
+    GroupWithZero-to_div_inv_monoid, Int-has_nat_cast, InvolutiveNeg-to_neg, MulZeroClass-to_mul,
+    Nat-has_add, Nat-has_le, Nat-has_sub, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonUnitalNonAssocRing-to_add_comm_group, Pi-has_mul, Ring-to_add_comm_group,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, add-mul, add_comm, add_nonneg, div-div-eq-mul-div, div-eq-mul-inv, div-one,
+    eq-sub_of_add-eq, half-lt_self, le-add_iff_nonneg_left, mul-div_cancel_left₀, mul-inv_cancel₀,
+    mul-le-mul, mul-one, mul-pos, mul-zero, mul_comm, neg-add', neg-div, neg-ne-zero, neg-one-mul,
+    neg-sub, neg-sub', neg-zero, one-half-pos, one-mul, one-ne-zero, one-pos, smul-eq-mul,
+    sub-add_cancel, sub-neg-eq-add, sub_self, zero-add, zero-lt-one, ℕ↑, #◌, ∣◌∣, ⌊◌⌋₊
 from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-id,
-    NormedAlgebra-to_normed_space, NormedDivisionRing-to_division_ring,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedRing-to_seminormed_ring,
-    RcLike-inner_product_space, Real-field, Real-has_nat_cast,
-    SeminormedAddCommGroup-to_pseudo_metric_space, ℂ, ℂ#, ℝ, ↑ℂ◌, ◌^ℂ◌
+    DenselyNormedField-to_normed_field, InnerProductSpace-to_normed_space,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAlgebra-id, NormedAlgebra-to_normed_space, NormedDivisionRing-to_normed_ring,
+    NormedField-to_field, NormedField-to_metric_space, NormedField-to_normed_space,
+    NormedRing-to_ring, NormedSpace-to_module, RcLike-inner_product_space,
+    RcLike-to_densely_normed_field, RcLike-to_partial_order, Real-add_comm_group,
+    Real-densely_normed_field, Real-div_inv_monoid, Real-field, Real-normed_add_comm_group,
+    Real-normed_field, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space, norm-mul,
+    ℂ, ℝ, 𝟘ℂ, 𝟙ℂ, ‖◌‖, ↑ℂ◌, ◌^ℝ◌
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, enc, fun_ext, in_all, obtain, or_elim, or_inl, refl, subst, suc, sym,
-    zero, ℕ, ∃, ∥∥₁_congr, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌,
-    ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, Set-has_compl, le_of_lt, ne_of_lt, not_exists
-from mathlib.Prelude.Topology use Tendsto, separately_continuous_mul_of_continuous_mul, 𝓝≠◌, 𝓝◌
-from mathlib.SolverAdapter.Field use by_field, by_field'
-from mathlib.SolverAdapter.Linarith use by_numbers
+    El, ap, ap₂, by_em, dec, enc, fun_ext, in_all, no_confusion_of_nat, obtain, out_false, recode,
+    refl, subst, suc, sym, zero, ℕ, ∃, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌,
+    ◌∈ᵖ◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Prelude.Basic use
+    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, id, le_imp_le_of_le_of_le,
+    le_of_lt, le_refl, lt_trans, ne_of_gt, ◌ᶜ, ｛◌｝ˢ
+from mathlib.Prelude.Measure use Measurable, volume, ∀ᵐ
+from mathlib.Prelude.Topology use
+    Continuous, ContinuousAt, ContinuousWithinAtᵖ, EMetricSpace-to_pseudo_emetric_space,
+    EventuallyEqᵖ, Eventuallyᵖ, IsTopologicalRing-to_continuous_neg, Tendsto, at_top,
+    closed_iic_topology, compl-singleton-mem-nhds, continuous-add-const, continuous-neg, nhds,
+    nhds_within, 𝓝≠◌, 𝓝◌
+from mathlib.SolverAdapter.Linarith use linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.NhdsWithin use nhds_within-le-nhds, self_mem-nhds_within
+use mathlib.Tactic.Contrapose.Contrapose
+use mathlib.Tactic.Linarith.Lemmas.Linarith
+from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
+use mathlib.Topology.ContinuousOn.ContinuousWithinAt
+use mathlib.Topology.Separation.Hausdorff.Disjoint
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 pub mod Complex where
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, sin
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use arg-of_real_of_nonneg
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real
+  pub from mathlib.Analysis.Complex.HalfPlane.Complex use IsOpen-re-gt
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
   pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use
-      gamma, gamma-add-one, gamma-conj, gamma-one
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Beta.Complex use
-      Differentiable-one-div-gamma, gamma-eq-zero_iff, gamma-mul-gamma-add-half,
-      gamma-mul-gamma-one-sub, gamma-ne-zero_of_re-pos
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Deriv.Complex use
-      Tendsto-self_mul-gamma-nhds-zero
-  pub from mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral.Complex use gamma-one-half-eq
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use
-      cpow-add, cpow-conj, cpow-eq-zero_iff, cpow-neg, cpow-neg-one, cpow-one, cpow-zero,
-      mul-cpow-of_real_nonneg
+      gamma, gamma-add-one, gamma-eq-integral, gamma-neg-Nat-eq-zero, gamma-one, gamma-zero
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use cpow-zero
   pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Complex use of_real-cpow
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use
-      cos-sub-pi-div-two, sin-pi-div-two, sin-pi-div-two-sub
   pub from mathlib.Basic.Complex.Basic.Complex use
-      conj-of_real, div-of_nat-re, of_real-div, of_real-eq-zero, of_real-mul, of_real-ne-zero,
-      of_real-of_nat, of_real-one
+      add-re, of_real, of_real-mul, of_real-nat_cast, of_real-neg, of_real-sub, of_real_inj, one-re
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use gamma_integral
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use neg
 mod Continuous where
-  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at, id'
+  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Continuous use sub_right
+  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on, continuous_within_at
 mod ContinuousAt where
-  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use fun-neg
   pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use mul
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp', const, id', tendsto
-mod Differentiable where
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.Differentiable use div-const
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use id
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.Differentiable use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.Differentiable use const-mul, inv, mul
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.Differentiable use const-cpow
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp', id
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+  pub from mathlib.Topology.NhdsWithin.ContinuousAt use iff_punctured_nhds
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
 mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.DifferentiableAt use div-const
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use neg
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use id
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use inv
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.DifferentiableAt use const-cpow
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.DifferentiableAt use fun-div
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use
+      continuous_at, differentiable_within_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableAt use congr_of_EventuallyEq
+mod GroupWithZero where
+  pub from mathlib.Algebra.GroupWithZero.Basic.GroupWithZero use to_division_monoid
+  pub from mathlib.Algebra.GroupWithZero.Defs.GroupWithZero use to_mul_div_cancel_class
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
+      congr_of_EventuallyEq, deriv, differentiable_at, has_deriv_within_at
+  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
+mod HasDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use congr, has_deriv_at, id
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivWithinAt use mul
+mod IntegrableOn where
+  pub from mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral.IntegrableOn use
+      rpow-mul-exp-neg-mul-rpow
+  pub from mathlib.Analysis.SpecialFunctions.ImproperIntegrals.IntegrableOn use Ioi-rpow_of_lt
+  pub from mathlib.MeasureTheory.Integral.IntegralEqImproper.IntegrableOn use comp-exp-Ioi
+mod IsLittleO where
+  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use is_big_o
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Asymptotics.IsLittleO use exp-neg-mul-rpow-at_top
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Separation.Basic.IsOpen use ne
+mod Measurable where
+  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Measurable use exp, log
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Measurable use
+      aestrongly_measurable
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use mul, pow-const
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id'
 mod Nat where
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use sqrt-eq-rpow
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-ne-zero, pi-pos
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero, cast-ne-zero
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use lt-floor-add-one
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-eq-neg-cast
+
+pub mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use abs-exp, exp, exp-add, exp-pos, exp-zero
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
+      log, log-exp, log-le_self, log-mul, log-one, log-pos
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
+      exp-mul, neg-rpow-div-le-log, one-rpow, rpow-add-one, rpow-one, rpow-pos_of_pos, rpow-zero,
+      rpow_def_of_pos
+  pub from mathlib.Topology.MetricSpace.ProperSpace use
+      Real-second_countable_topology as second_countable_topology
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use gamma
+
+  pub mod Continuous where
+    pub from mathlib.Analysis.SpecialFunctions.Exp.Real.Continuous use exp
+
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioi
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioi
 
 mod Tactic where
   pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-zero-add, mul-zero
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use neg-zero
 
 mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, id, mono_left
-  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use div-const
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
-  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_iff
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use not-Tendsto
+  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_congr
+
+mod Root where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+
+  pub mod HasDerivAt where
+    pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
+        congr_of_EventuallyEq, deriv, differentiable_at, has_deriv_within_at
+
+-- Now check that the `Γ` function is differentiable, wherever this makes sense.
 
 pub mod Complex where
-  -- Deligne's archimedean Gamma factor for a real infinite place.
-  --
-  -- See "Valeurs de fonctions L et périodes d'intégrales" § 5.3. Note that this is not the same as
-  -- `Real.gamma`; in particular it is a function `ℂ → ℂ`.
-  unfoldable pub gamma_ℝ : (s : ℂ) → ℂ
-  gamma_ℝ s = ↑ℂ π ^ (- s / # 2) * gamma (s / # 2)
+  -- Rewrite the Gamma integral as an example of a Mellin transform.
+  pub gamma_integral-eq-mellin : gamma_integral ≡ mellin λ x. ↑ℂ (Real.exp (- x))
+  unfolding gamma_integral mellin
+  gamma_integral-eq-mellin =
+      fun_ext λ s i. ∫∈ (Set.Ioi 𝟘) λ (x : ℝ). mul_comm (↑ℂ (Real.exp (- x))) (↑ℂ x ^ (s - 𝟙)) i
 
-  pub gamma_ℝ_def : (s : ℂ) → gamma_ℝ s ≡ ↑ℂ π ^ (- s / # 2) * gamma (s / # 2)
-  unfolding gamma_ℝ
-  gamma_ℝ_def s = refl
+  pub mod HasDerivAt where
+    -- The derivative of the `Γ` integral, at any `s ∈ ℂ` with `𝟙 < s.re`, is given by the Mellin
+    -- transform of t ↦ log t * exp (-t).
+    pub gamma_integral : {s : ℂ} (hs : 𝟘 < s.re)
+        → Root.HasDerivAt Complex.gamma_integral
+            (∫∈ (Set.Ioi 𝟘) λ (t : ℝ). ↑ℂ t ^ (s - 𝟙) * (↑ℂ (Real.log t) * ↑ℂ (Real.exp (- t))))
+            s
+    unfolding ContinuousWithinAtᵖ DFunLike.coe mellin
+    gamma_integral {s} hs =
+        let hc : Continuous (Function.comp of_real (Function.comp Real.exp λ (x : ℝ). - x)) =
+          Continuous.comp Continuous-of_real (Continuous.comp Real.Continuous.exp continuous-neg) in
+        let t =
+          Linarith.add-lt_of_le_of_neg (le_refl (s.re + 𝟙))
+            (Linarith.sub-neg_of_lt (zero-lt-one {α = ℝ} ⦃h = NeZero.char_zero_one⦄)) in
+        let e : s.re + 𝟙 + (𝟘 - 𝟙) ≡ s.re = by_ring (reify terms) tt in
+        let q : s.re < s.re + 𝟙 = rw e at t in
+        subst
+          (λ F.
+            Root.HasDerivAt F
+              (∫∈ (Set.Ioi 𝟘) λ (t : ℝ). ↑ℂ t ^ (s - 𝟙) * (↑ℂ Real.log t * ↑ℂ Real.exp (- t))) s)
+          (sym gamma_integral-eq-mellin)
+          (subst (λ v. El (HasDerivAtᵖ (mellin λ x. ↑ℂ (Real.exp (- x))) v s)) refl
+            (mellin-HasDerivAt_of_IsBigO-rpow {E = ℂ} {a = s.re + 𝟙} {b = 𝟘}
+              (ContinuousOn.locally_integrable_on
+                ⦃scteXE = mathlib.MeasureTheory.Constructions.BorelSpace.Basic.second_countable_topology_either_of_left
+                  ℝ ℂ ⦃sctα = Real.second_countable_topology⦄⦄
+                (Continuous.continuous_on hc) MeasurableSet.ioi)
+              (is_big_o-norm_left.0 (
+                subst (λ f. IsBigO at_top f (◌^ (- (s.re + 𝟙))))
+                  (fun_ext λ x. sym (norm_real (Real.exp (- x))))
+                  (is_big_o-norm_left.1 (
+                    subst (λ f. IsBigO at_top f (◌^ (- (s.re + 𝟙))))
+                      (fun_ext λ x. ap Real.exp (neg-one-mul x))
+                      (IsLittleO.is_big_o (
+                        IsLittleO.exp-neg-mul-rpow-at_top (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
+                          (- (s.re + 𝟙))))))))
+              q
+              (subst (IsBigO (nhds_within {X = ℝ} 𝟘 (Set.Ioi 𝟘)) λ (x : ℝ). ↑ℂ (Real.exp (- x)))
+                (fun_ext λ (x : ℝ). sym (ap (λ y. x ^ℝ y) (neg-zero {G = ℝ}) ∙ Real.rpow-zero x))
+                (IsBigO.const_of_Tendsto
+                  (Continuous.continuous_within_at {s = Set.Ioi 𝟘} {x = 𝟘} hc)
+                  (one-ne-zero {α = ℝ} ⦃h = NeZero.char_zero_one⦄)))
+              hs).1)
 
-  -- Deligne's archimedean Gamma factor for a complex infinite place.
-  --
-  -- See "Valeurs de fonctions L et périodes d'intégrales" § 5.3. (Some authors omit the factor of
-  -- 2). Note that this is not the same as `Complex.gamma`.
-  unfoldable pub gamma_ℂ : (s : ℂ) → ℂ
-  gamma_ℂ s = # 2 * (# 2 * ↑ℂ π) ^ (- s) * gamma s
+    pub gamma_of_re-pos : {s : ℂ} (hs : 𝟘 < s.re)
+        → Root.HasDerivAt gamma
+            (∫∈ (Set.Ioi 𝟘) λ (t : ℝ). ↑ℂ t ^ (s - 𝟙) * (↑ℂ (Real.log t) * ↑ℂ (Real.exp (- t))))
+            s
+    unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+    gamma_of_re-pos {s} hs = Root.HasDerivAt.congr_of_EventuallyEq (gamma_integral hs) (
+        Filter.mp_mem {f = 𝓝◌ s} (IsOpen.mem-nhds (IsOpen-re-gt 𝟘) (dec hs))
+          (Filter.univ-mem' {f = 𝓝◌ s} λ a. recode (gamma-eq-integral {s = a})))
 
-  pub gamma_ℂ_def : (s : ℂ) → gamma_ℂ s ≡ # 2 * (# 2 * ↑ℂ π) ^ (- s) * gamma s
-  unfolding gamma_ℂ
-  gamma_ℂ_def s = refl
+  pub deriv-gamma-one-eq-integral-log :
+      deriv gamma 𝟙 ≡ ∫∈ (Set.Ioi 𝟘) λ (t : ℝ). ↑ℂ (Real.log t) * ↑ℂ (Real.exp (- t))
+  deriv-gamma-one-eq-integral-log =
+      Root.HasDerivAt.deriv (Complex.HasDerivAt.gamma_of_re-pos
+        (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
+      ∙ ap (integral _) (
+          fun_ext λ t.
+            ap {A = ℂ} (λ z. ↑ℂ t ^ z * (↑ℂ (Real.log t) * ↑ℂ (Real.exp (- t)))) (sub_self 𝟙)
+            ∙ ap (◌* (↑ℂ (Real.log t) * ↑ℂ (Real.exp (- t)))) (cpow-zero (↑ℂ t))
+            ∙ one-mul _)
 
-  pub gamma_ℝ-add-two : {s : ℂ} (hs : s ≢ 𝟘) → gamma_ℝ (s + # 2) ≡ gamma_ℝ s * s / # 2 / ↑ℂ π
-  gamma_ℝ-add-two {s} hs =
-      let pine : ↑ℂ π ≢ 𝟘 = of_real-ne-zero.1 Real.pi-ne-zero in
-      let e1 : - (s + # 2) / # 2 ≡ - s / # 2 + - 𝟙 = by_field (reify terms) tt in
-      let e2 : (s + # 2) / # 2 ≡ s / # 2 + 𝟙 = by_field (reify terms) tt in
-      rw (gamma_ℝ_def, gamma_ℝ_def, e1, e2, cpow-add (- s / # 2) (- 𝟙) pine, cpow-neg-one,
-          gamma-add-one (s / # 2) (div-ne-zero hs (OfNat.of_nat-ne-zero 2)))
-        (by_field (reify terms) tt)
-
-  pub gamma_ℂ-add-one : {s : ℂ} (hs : s ≢ 𝟘) → gamma_ℂ (s + 𝟙) ≡ gamma_ℂ s * s / # 2 / ↑ℂ π
-  gamma_ℂ-add-one {s} hs =
-      rw (gamma_ℂ_def, gamma_ℂ_def, gamma-add-one s hs, neg-add,
-          cpow-add (- s) (- 𝟙) (
-            mul-ne-zero (two-ne-zero' ℂ ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)
-              (of_real-ne-zero.1 Real.pi-ne-zero)),
-          cpow-neg-one)
-        (by_field (reify terms) tt)
-
-  pub gamma_ℝ-ne-zero_of_re-pos : {s : ℂ} (hs : 𝟘 < s.re) → gamma_ℝ s ≢ 𝟘
-  unfolding gamma_ℝ
-  gamma_ℝ-ne-zero_of_re-pos {s} hs =
-      mul-ne-zero (λ e. Real.pi-ne-zero (of_real-eq-zero.0 ((cpow-eq-zero_iff _ _).0 e).0))
-        (gamma-ne-zero_of_re-pos
-          (rw (div-of_nat-re s 2) (div-pos hs (two-pos ⦃h = NeZero.char_zero_one⦄))))
-
-  pub gamma_ℝ-eq-zero_iff : {s : ℂ} → gamma_ℝ s ≡ 𝟘 ↔ ∃ λ (n : ℕ). s ≡ - (# 2 * ℕ↑ n)
-  gamma_ℝ-eq-zero_iff {s} =
-      (λ e.
-          ∥∥₁_map
-            ((gamma-eq-zero_iff (s / # 2)).0 (
-              or_elim (mul-eq-zero.0 (rw gamma_ℝ_def at e))
-                (λ e1. absurd (Real.pi-ne-zero (of_real-eq-zero.0 ((cpow-eq-zero_iff _ _).0 e1).0)))
-                λ e2. e2))
-            λ (m, hm). (m, rw (neg-mul, mul_comm) at ((div-eq_iff (OfNat.of_nat-ne-zero 2)).0 hm)),
-        λ h. obtain h λ n hn.
-          rw (gamma_ℝ_def,
-              (gamma-eq-zero_iff (s / # 2)).1
-                (∣ (n, (div-eq_iff (OfNat.of_nat-ne-zero 2)).1 (rw (neg-mul, mul_comm) hn)) ∣₁),
-              Tactic.Ring.mul-zero)
-            refl)
-
-  -- The Gamma factor `gamma_ℝ` commutes with complex conjugation.
-  pub gamma_ℝ-conj : (s : ℂ) → gamma_ℝ (⟦ conj ℂ ⟧ s) ≡ ⟦ conj ℂ ⟧ (gamma_ℝ s)
-  gamma_ℝ-conj s =
-      let h = rw conj-of_real at (
-        cpow-conj (↑ℂ π) (- s / # 2)
-          (rw (arg-of_real_of_nonneg (le_of_lt Real.pi-pos)) (ne_of_lt Real.pi-pos))) in
-      rw (gamma_ℝ_def (⟦ conj ℂ ⟧ s), gamma_ℝ_def, map-mul {M = ℂ} {N = ℂ} {F = ℂ →+* ℂ} _,
-          ← gamma-conj, ← h)
-        (simp (map-div₀ {G₀ = ℂ} {G₀' = ℂ} {F = ℂ →+* ℂ} _,
-          map-neg {G = ℂ} {H = ℂ} {F = ℂ →+* ℂ}
-            ⦃amhF = DistribMulActionSemiHomClass-to_add_monoid_hom_class {φ = ⟦ RingHom.id ℚ≥0 ⟧}⦄
-            _,
-          map-of_nat {R = ℂ} {S = ℂ} (conj ℂ) 2))
-
-  -- The Gamma factor `gamma_ℂ` commutes with complex conjugation.
-  pub gamma_ℂ-conj : (s : ℂ) → gamma_ℂ (⟦ conj ℂ ⟧ s) ≡ ⟦ conj ℂ ⟧ (gamma_ℂ s)
-  gamma_ℂ-conj s =
-      let m = map-mul {M = ℂ} {N = ℂ} (conj ℂ) in
-      let t = map-of_nat (conj ℂ) 2 in
-      rw (gamma_ℂ_def (⟦ conj ℂ ⟧ s), gamma_ℂ_def, m, m, ← gamma-conj,
-        ← subst (λ x. P x (↑ℂ π)) t
-          (subst (P (⟦ conj ℂ ⟧ (# 2))) (conj-of_real π) (
-            rw m at (
-              cpow-conj (# 2 * ↑ℂ π) (- s) (
-                rw (let a : # 2 * ↑ℂ π ≡ ↑ℂ (# 2 * π) = rw (of_real-mul (# 2) π) in a,
-                    arg-of_real_of_nonneg (le_of_lt
-                        (mul-pos (by_numbers (over_field ℝ) (reify terms) tt) Real.pi-pos)))
-                  (ne_of_lt Real.pi-pos))))),
-        map-neg
-          ⦃amhF = DistribMulActionSemiHomClass-to_add_monoid_hom_class {φ = ⟦ RingHom.id ℚ≥0 ⟧}⦄
-          (conj ℂ) s,
-        t)
+  pub DifferentiableAt-gamma : (s : ℂ) (hs : (m : ℕ) → s ≢ - ℕ↑ m) → DifferentiableAt ℂ gamma s
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+  DifferentiableAt-gamma s hs =
+      go (⌊ - s.re ⌋₊ + 1) s
+        (subst (λ x. - x < s.re) (sym (Nat.cast-succ ⌊ - s.re ⌋₊))
+          (linarith (over_field ℝ ⨾ Nat.lt-floor-add-one (- s.re)) (reify terms) found tt))
+        hs
     where
-      P : ℂ → ℂ → Type 0
-      P a b = (# 2 * ↑ℂ π) ^ ⟦ conj ℂ ⟧ (- s) ≡ ⟦ conj ℂ ⟧ ((a * b) ^ (- s))
+      step : (x : ℂ) → x ≢ 𝟘 → gamma x ≡ gamma (x + 𝟙) / x
+      step x hx = rw (gamma-add-one x hx) (
+          sym (
+            mul-div_cancel_left₀
+              ⦃mM₀ = mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero-to_comm_monoid_with_zero
+                ⦃i = Semifield.to_comm_group_with_zero⦄⦄
+              ⦃mdcM₀ = GroupWithZero.to_mul_div_cancel_class⦄ (gamma x) hx))
 
-  pub gamma_ℝ-one : gamma_ℝ 𝟙 ≡ 𝟙
-  gamma_ℝ-one =
-      rw (gamma_ℝ_def, gamma-one-half-eq)
-        (simp (neg-div {R = ℂ} _, one-div {G = ℂ} _, cpow-neg,
-          inv-mul_cancel₀ {G₀ = ℂ} {a = ↑ℂ π ^ℂ ((# 2) ⁻¹)}
-            λ e. Real.pi-ne-zero (of_real-eq-zero.0 ((cpow-eq-zero_iff _ _).0 e).0)))
+      go : (n : ℕ) (z : ℂ) → - ℕ↑ n < z.re → ((m : ℕ) → z ≢ - ℕ↑ m) → DifferentiableAt ℂ gamma z
+      go zero z h _ = Root.HasDerivAt.differentiable_at (Complex.HasDerivAt.gamma_of_re-pos
+            (rw (Nat.cast-zero {R = ℝ}, neg-zero) at h))
+      go (suc n) z h hz =
+          let ne : z ≢ 𝟘 = λ e. hz 0 (rw (Nat.cast-zero {R = ℂ}, neg-zero) e) in
+          DifferentiableAt.congr_of_EventuallyEq
+            (DifferentiableAt.fun-div
+              (DifferentiableAt.comp z
+                (go n (z + 𝟙)
+                  (rw (add-re z 𝟙, one-re)
+                    (linarith (over_field ℝ ⨾ rw (Nat.cast-succ {R = ℝ} n) at h) (reify terms) found
+                      tt))
+                  λ m e.
+                    hz (suc m)
+                      (rw (Nat.cast-succ {R = ℂ} m) (eq-sub_of_add-eq e ∙ sym (neg-add' _ _))))
+                (DifferentiableAt.add-const 𝟙 DifferentiableAt.id))
+              DifferentiableAt.id ne)
+            (Filter.mp_mem {f = nhds z} (IsOpen.mem-nhds IsOpen.ne (enc ne))
+              (Filter.univ-mem' {f = nhds z} λ x. enc (step x)))
 
-  pub gamma_ℂ-one : gamma_ℂ 𝟙 ≡ 𝟙 / ↑ℂ π
-  gamma_ℂ-one = rw (gamma_ℂ_def, cpow-neg-one, gamma-one) (by_field (reify terms) tt)
+  pub DifferentiableAt-gamma-one : DifferentiableAt ℂ gamma 𝟙
+  unfolding neg
+  DifferentiableAt-gamma-one = DifferentiableAt-gamma 𝟙 λ m h.
+      let e' : 𝟙 ≡ - ℕ↑ m = ap (λ z. z.re) h in
+      out_false (no_confusion_of_nat (λ k. k) (Nat.cast-eq-neg-cast.0 (Nat.cast-one ∙ e')).0)
 
-  pub Differentiable-gamma_ℝ-inv : Differentiable ℂ λ (s : ℂ). (gamma_ℝ s) ⁻¹
-  unfolding Differentiableᵖ
-  Differentiable-gamma_ℝ-inv =
-      simp (gamma_ℝ_def, mul-inv {α = ℂ} _)
-        (Differentiable.mul {a = λ s. (↑ℂ π ^ (- s / # 2)) ⁻¹}
-          (in_all λ s.
-            DifferentiableAt.inv
-              (DifferentiableAt.const-cpow
-                (DifferentiableAt.div-const
-                  (DifferentiableAt.neg (DifferentiableAt.id {𝕜 = ℂ} {x = s})) (ℂ# 2))
-                (or_inl (of_real-ne-zero.1 Real.pi-ne-zero)))
-              λ e. Real.pi-ne-zero (of_real-eq-zero.0 ((cpow-eq-zero_iff _ _).0 e).0))
-          (Differentiable.comp Differentiable-one-div-gamma
-            (Differentiable.div-const (Differentiable.id {𝕜 = ℂ} {E = ℂ}) (ℂ# 2))))
+  pub ContinuousAt-gamma : (s : ℂ) (hs : (m : ℕ) → s ≢ - ℕ↑ m) → ContinuousAt gamma s
+  ContinuousAt-gamma s hs = DifferentiableAt.continuous_at (DifferentiableAt-gamma s hs)
 
-  pub Differentiable-gamma_ℂ-inv : Differentiable ℂ λ (s : ℂ). (gamma_ℂ s) ⁻¹
-  Differentiable-gamma_ℂ-inv =
-      let D : Differentiable ℂ (λ x. (# 2 * (# 2 * ↑ℂ π) ^ (- x)) ⁻¹ * gamma x ⁻¹) =
-        Differentiable.mul
-          (Differentiable.inv
-            (Differentiable.const-mul (Differentiable.const-cpow differentiable-neg (or_inl c0))
-              (# 2))
-            nz)
-          Differentiable-one-div-gamma in
-      subst (Differentiable ℂ)
-        (fun_ext λ x. sym (rw (gamma_ℂ_def x) (mul-inv (# 2 * (# 2 * ↑ℂ π) ^ (- x)) (gamma x)))) D
-    where
-      pine : ↑ℂ π ≢ 𝟘
-      pine = of_real-ne-zero.1 Real.pi-ne-zero
+  pub ContinuousAt-gamma-one : ContinuousAt gamma 𝟙
+  ContinuousAt-gamma-one = DifferentiableAt.continuous_at DifferentiableAt-gamma-one
 
-      c0 : # 2 * ↑ℂ π ≢ 𝟘
-      c0 e = or_elim (mul-eq-zero.0 e) (OfNat.of_nat-ne-zero 2) pine
-
-      nz : (x : ℂ) → # 2 * (# 2 * ↑ℂ π) ^ (- x) ≢ 𝟘
-      nz x e =
-          or_elim (mul-eq-zero.0 e) (OfNat.of_nat-ne-zero 2)
-            λ e2. c0 ((cpow-eq-zero_iff _ _).0 e2).0
-
-  pub gamma_ℝ_residue_zero : Tendsto (λ (s : ℂ). s * gamma_ℝ s) (𝓝≠ 𝟘) (𝓝 (# 2))
+  -- At `s ≡ 𝟘`, the Gamma function has a simple pole with residue 1.
+  pub Tendsto-self_mul-gamma-nhds-zero : Tendsto (λ (z : ℂ). z * gamma z) (𝓝≠ 𝟘) (𝓝 𝟙)
   unfolding Set Set.singleton ◌∈ᵖ◌
-  gamma_ℝ_residue_zero =
-      let h' : Tendsto (λ (s : ℂ). # 2 * ↑ℂ π ^ (- s / # 2)) (𝓝≠ 𝟘) (𝓝 (# 2)) =
-        rw
-          (let a : 𝓝 (# 2) ≡ 𝓝 (# 2 * ↑ℂ π ^ℂ (- 𝟘 / # 2)) =
-              rw (neg-zero {G = ℂ}, zero-div {G₀ = ℂ}, cpow-zero, mul-one {M = ℂ}) in
-            a)
-          (Tendsto.mono_left
-            (ContinuousAt.tendsto (
-              ContinuousAt.mul {f = λ _. # 2} ContinuousAt.const (
-                ContinuousAt.comp' (continuous_at-const-cpow (of_real-ne-zero.1 Real.pi-ne-zero)) (
-                  ContinuousAt.comp'
-                    (Continuous.continuous_at
-                      (Continuous.div-const (Continuous.id' {X = ℂ}) (ℂ# 2)))
-                    (ContinuousAt.fun-neg (ContinuousAt.id' {X = ℂ} 𝟘))))))
-            nhds_within-le-nhds) in
-      simp
-        (λ (z : ℂ).
-          let a : z * gamma_ℝ z ≡ # 2 * ↑ℂ π ^ (- z / # 2) * (z / # 2 * gamma (z / # 2)) =
-            rw (gamma_ℝ_def z) (by_field (reify terms) tt) in
-          a)
-        (rw (mul-one (ℂ# 2)) at (
-          Tendsto.mul h' (
-            Tendsto.comp {f = ◌/ # 2} Tendsto-self_mul-gamma-nhds-zero (
-              Tendsto.nhds_within_iff.1
-                (Tendsto.mono_left
-                    (rw (zero-div (ℂ# 2)) at
-                      (Tendsto.div-const (Tendsto.id {α = ℂ} {x = 𝓝 𝟘}) (ℂ# 2)))
-                    nhds_within-le-nhds,
-                  Eventually.of_mem self_mem-nhds_within
-                    λ x hx. enc (div-ne-zero {a = x} (dec hx) (OfNat.of_nat-ne-zero 2)))))))
+  Tendsto-self_mul-gamma-nhds-zero =
+      rw (let a : 𝓝 𝟙 ≡ 𝓝 (gamma (𝟘 + 𝟙)) = rw (zero-add {M = ℂ} 𝟙, gamma-one) in a) (
+        Tendsto.nhds_within_congr (recode gamma-add-one) (
+          ContinuousAt.iff_punctured_nhds.0 (
+            ContinuousAt.comp' {g = gamma} (rw (zero-add {M = ℂ} 𝟙) ContinuousAt-gamma-one)
+              (Continuous.continuous_at (continuous-add-const {M = ℂ} 𝟙)))))
 
-  -- Reformulation of the doubling formula in terms of `gamma_ℝ`.
-  pub gamma_ℝ-mul-gamma_ℝ-add-one : (s : ℂ) → gamma_ℝ s * gamma_ℝ (s + 𝟙) ≡ gamma_ℂ s
-  unfolding gamma_ℂ gamma_ℝ
-  gamma_ℝ-mul-gamma_ℝ-add-one s =
-      let pine : ↑ℂ π ≢ 𝟘 = of_real-ne-zero.1 Real.pi-ne-zero in
-      let t2 : #◌ {R = ℂ} 2 ≢ 𝟘 = two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄ in
-      let h1 : gamma (s / # 2) * gamma ((s + 𝟙) / # 2)
-          ≡ gamma s * (#◌ {R = ℂ} 2) ^ (𝟙 - s) * ↑ℂ π ^ (𝟙 / #◌ {R = ℂ} 2) =
-        rw (e1 s, gamma-mul-gamma-add-half (s / # 2), e2 s, Real.sqrt-eq-rpow π,
-            of_real-cpow (le_of_lt Real.pi-pos) (𝟙 / # 2), of_real-div 𝟙 (# 2), of_real-one,
-            of_real-of_nat 2)
-          refl in
-      let h2 : ↑ℂ π ^ (- s / # 2) * ↑ℂ π ^ (- (s + 𝟙) / # 2) * ↑ℂ π ^ (𝟙 / #◌ {R = ℂ} 2)
-          ≡ ↑ℂ π ^ (- s) =
-        rw (← cpow-add (- s / # 2) (- (s + 𝟙) / # 2) pine,
-            ← cpow-add (- s / # 2 + - (s + 𝟙) / # 2) (𝟙 / # 2) pine, e4 s)
-          refl in
-      let h4 : (# 2 * ↑ℂ π) ^ (- s) ≡ (#◌ {R = ℂ} 2) ^ (- s) * ↑ℂ π ^ (- s) =
-        rw (of_real-of_nat 2) at (
-          mul-cpow-of_real_nonneg (le_of_lt (two-pos {α = ℝ} ⦃h = NeZero.char_zero_one⦄))
-            (le_of_lt Real.pi-pos) (- s)) in
-      rw (c {R = ℂ}, h1, sub-eq-add-neg 𝟙 s, cpow-add 𝟙 (- s) t2, cpow-one (# 2), h4, ← h2)
-        (by_ring (reify terms) tt)
+  pub not-ContinuousAt-gamma-zero : ¬ ContinuousAt gamma 𝟘
+  not-ContinuousAt-gamma-zero h =
+      let d : 𝟙 ≢ 𝟘 * gamma 𝟘 =
+        rw (gamma-zero, mul-zero (𝟘 {α = ℂ})) (one-ne-zero ⦃h = NeZero.char_zero_one⦄) in
+      let t = ContinuousAt.iff_punctured_nhds.0 (ContinuousAt.mul ContinuousAt.id h) in
+      Tendsto.not-Tendsto Tendsto-self_mul-gamma-nhds-zero (Disjoint.nhds-nhds.1 d) t
+
+  pub not-DifferentiableAt-gamma-zero : ¬ DifferentiableAt ℂ gamma 𝟘
+  not-DifferentiableAt-gamma-zero h = not-ContinuousAt-gamma-zero (DifferentiableAt.continuous_at h)
+
+  pub not-ContinuousAt-gamma-neg_nat : (n : ℕ) → ¬ ContinuousAt gamma (- ℕ↑ n)
+  unfolding Cut.one Cut.zero Set Set.singleton ◌∈ᵖ◌
+  not-ContinuousAt-gamma-neg_nat zero = rw (neg-zero {G = ℂ}) not-ContinuousAt-gamma-zero
+  not-ContinuousAt-gamma-neg_nat (suc n) =
+      Contrapose.contrapose₄
+        (λ ih.
+          let h0 : - (ℕ↑ n + 𝟙) ≢ 𝟘ℂ = neg-ne-zero.1 (Nat.cast-add-one-ne-zero {R = ℂ} n) in
+          let c : ContinuousAt (λ (s : ℂ). gamma (s + 𝟙)) (- ℕ↑ n - 𝟙) = rw (← neg-add' (ℕ↑ n) 𝟙ℂ) (
+            ContinuousWithinAt.continuous_at {s = λ y. y ≡ᵖ 𝟘 →ᵖ ⊥ᵖ}
+              (ContinuousWithinAt.congr {f = id * gamma}
+                (ContinuousAt.continuous_within_at
+                  (ContinuousAt.mul {f = id} ContinuousAt.id (rw (Nat.cast-add {R = ℂ} n 1) at ih)))
+                (recode gamma-add-one) (gamma-add-one _ h0))
+              (compl-singleton-mem-nhds h0)) in
+          simp (sub-add_cancel {G = ℂ} _) at (
+            ContinuousAt.comp' c (Continuous.continuous_at {x = - ℕ↑ n} (Continuous.sub_right 𝟙ℂ))))
+        (not-ContinuousAt-gamma-neg_nat n)
+
+  pub not-DifferentiableAt-gamma-neg_nat : (n : ℕ) → ¬ DifferentiableAt ℂ gamma (- ℕ↑ n)
+  not-DifferentiableAt-gamma-neg_nat n h =
+      not-ContinuousAt-gamma-neg_nat n (DifferentiableAt.continuous_at h)
+
+  pub deriv-gamma-add-one : (s : ℂ) (hs : s ≢ 𝟘) → deriv gamma (s + 𝟙) ≡ gamma s + s * deriv gamma s
+  deriv-gamma-add-one s hs =
+      by_em (∃ λ (m : ℕ). s ≡ - ℕ↑ m)
+        (λ hm. obtain hm λ m e.
+          let hm0 : m ≢ 0 = (Nat.cast-ne-zero {R = ℂ}).0 (neg-ne-zero.0 λ q. hs (e ∙ q)) in
+          let hle : 1 ≤ m = Nat.one-le_iff_ne-zero.1 hm0 in
+          let k : - ℕ↑ {R = ℂ} m + 𝟙 ≡ - ℕ↑ {R = ℂ} (m - 1) =
+            rw (Nat.cast-sub {R = ℂ} hle, Nat.cast-one {R = ℂ}, neg-sub', sub-neg-eq-add) refl in
+          let body : deriv gamma (- ℕ↑ {R = ℂ} m + 𝟙)
+              ≡ gamma (- ℕ↑ {R = ℂ} m) + - ℕ↑ {R = ℂ} m * deriv gamma (- ℕ↑ {R = ℂ} m) =
+            ap (deriv gamma) k
+            ∙ deriv-zero_of_not-DifferentiableAt (not-DifferentiableAt-gamma-neg_nat (m - 1))
+            ∙ sym (
+                ap₂ (λ a b. a + b) (gamma-neg-Nat-eq-zero m)
+                  (ap (λ x. - ℕ↑ {R = ℂ} m * x)
+                      (deriv-zero_of_not-DifferentiableAt (not-DifferentiableAt-gamma-neg_nat m))
+                    ∙ mul-zero (- ℕ↑ {R = ℂ} m))
+                ∙ zero-add {M = ℂ} 𝟘) in
+          subst (λ t. deriv gamma (t + 𝟙) ≡ gamma t + t * deriv gamma t) (sym e) body)
+        λ n.
+          let hs' : (m : ℕ) → s ≢ - ℕ↑ m = λ m q. n (∣ (m, q) ∣₁) in
+          let H1 =
+            subst (λ v. HasDerivWithinAt (id * gamma) v (｛ 𝟘 ｝ˢ ᶜ) s)
+              (ap (λ a. a + s * deriv gamma s) (one-mul (gamma s)))
+              (HasDerivWithinAt.mul (HasDerivWithinAt.id s (｛ 𝟘 ｝ˢ ᶜ)) (
+                Root.HasDerivAt.has_deriv_within_at (DifferentiableAt.has_deriv_at
+                  (DifferentiableAt-gamma s hs')))) in
+          let H : HasDerivWithinAt (λ x. gamma (x + 𝟙)) (gamma s + s * deriv gamma s) (｛ 𝟘 ｝ˢ ᶜ) s =
+            HasDerivWithinAt.congr H1
+              (λ x hx. gamma-add-one x unfold Set Set.singleton ◌∈ᵖ◌ in dec hx)
+              (gamma-add-one s hs) in
+          sym (deriv-comp-add-const gamma 𝟙 s)
+          ∙ Root.HasDerivAt.deriv (HasDerivWithinAt.has_deriv_at H (compl-singleton-mem-nhds hs))
+
+pub mod Real where
+  pub HasDerivAt-gamma_of_pos : {s : ℝ} (hs : 𝟘 < s)
+      → HasDerivAt gamma (∫∈ (Set.Ioi 𝟘) λ (t : ℝ). t ^ (s - 𝟙) * (log t * exp (- t))) s
+  unfolding gamma
+  HasDerivAt-gamma_of_pos {s} hs =
+      let e = sym (
+        ap (λ z. z.re)
+          (set_integral_congr_fun MeasurableSet.ioi (
+              EqOn.fold λ _ hx.
+                simp (← Complex.of_real-sub, ← Complex.of_real-mul)
+                  (rw (← Complex.of_real-cpow (le_of_lt (Set.mem-Ioi.0 hx)))
+                    (simp (← Complex.of_real-mul, Complex.of_real_inj) refl)))
+            ∙ integral-Complex-of_real)) in
+      subst (λ v. HasDerivAt gamma v s) (sym e)
+        (HasDerivAt.Real-of_Complex (Complex.HasDerivAt.gamma_of_re-pos (Iff.rfl.0 hs)))
+
+  pub deriv-gamma-one-eq-integral-log : deriv gamma 𝟙 ≡ ∫∈ (Set.Ioi 𝟘) λ (t : ℝ). log t * exp (- t)
+  deriv-gamma-one-eq-integral-log =
+      HasDerivAt.deriv (HasDerivAt-gamma_of_pos (one-pos ⦃h = NeZero.char_zero_one⦄))
+      ∙ ap (integral _) (fun_ext λ t. rw (sub_self {G = ℝ} 𝟙, rpow-zero t, one-mul {M = ℝ}) refl)
+
+  pub IntegrableOn-log-log-mul-rpow :
+      {s : ℝ} (hs : 𝟙 < s) → IntegrableOn (λ (t : ℝ). log (log t) * t ^ (- s)) (Set.Ioi 𝟙) volume
+  unfolding IntegrableOnᵖ
+  IntegrableOn-log-log-mul-rpow {s} hs =
+      subst (λ a. IntegrableOn (λ (t : ℝ). log (log t) * t ^ (- s)) (Set.Ioi a) volume) exp-zero
+        ((IntegrableOn.comp-exp-Ioi (λ (t : ℝ). log (log t) * t ^ (- s)) 𝟘).0
+          (Integrable.mono' ia ib ic))
     where
-      c : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (a b x y : R)
-          → a * x * (b * y) ≡ a * b * (x * y)
-      c a b x y = by_ring (reify terms) tt
+      ex : - (𝟙 / # 2) ≡ - 𝟙 {α = ℝ} / # 2
+      ex = sym (neg-div ⦃mR = GroupWithZero.to_division_monoid⦄ (# 2) 𝟙)
 
-      e1 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄ (s : K)
-          → (s + 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) / # 2
-            ≡ s / # 2 + 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄ / # 2
-      e1 s = by_field (reify terms) tt
+      n1 : - 𝟙 {α = ℝ} < - 𝟙 / # 2
+      n1 = rw (← ex) (neg-lt-neg (half-lt_self (one-pos ⦃h = NeZero.char_zero_one⦄)))
 
-      e2 :
-          {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄ (s : K) → # 2 * (s / # 2) ≡ s
-      e2 s = by_field (reify terms) tt
+      n2 : - 𝟙 {α = ℝ} < 𝟙
+      n2 =
+          lt_trans (rw neg-zero at (neg-lt-neg {α = ℝ} (one-pos ⦃h = NeZero.char_zero_one⦄)))
+            (one-pos ⦃h = NeZero.char_zero_one⦄)
 
-      e4 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄ (s : K)
-          → - s / # 2
-              + - (s + 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) / # 2
-              + 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄ / # 2
-            ≡ - s
-      e4 s = by_field (reify terms) tt
+      hB : 𝟘 < s - 𝟙
+      hB = rw (neg-zero, neg-sub) at (neg-lt-neg (Linarith.sub-neg_of_lt hs))
 
-  -- Reformulation of the reflection formula in terms of `gamma_ℝ`.
-  pub gamma_ℝ-one-sub-mul-gamma_ℝ-one-add :
-      (s : ℂ) → gamma_ℝ (𝟙 - s) * gamma_ℝ (𝟙 + s) ≡ (cos (↑ℂ π * s / # 2)) ⁻¹
-  gamma_ℝ-one-sub-mul-gamma_ℝ-one-add s =
-      let pine : ↑ℂ π ≢ 𝟘 = of_real-ne-zero.1 Real.pi-ne-zero in
-      let e1 : (𝟙 + s) / # 2 ≡ 𝟙 - (𝟙 - s) / # 2 = by_field (reify terms) tt in
-      let e2 : ↑ℂ π * ((𝟙 - s) / # 2) ≡ ↑ℂ π / # 2 - ↑ℂ π * s / # 2 = by_field (reify terms) tt in
-      let e3 : - (𝟙 - s) / # 2 + - (𝟙 + s) / # 2 ≡ - 𝟙 = by_field (reify terms) tt in
-      rw (gamma_ℝ_def, gamma_ℝ_def, e1, r4, ← cpow-add (- (𝟙 - s) / # 2) (- (𝟙 + s) / # 2) pine, e3,
-          cpow-neg-one, gamma-mul-gamma-one-sub ((𝟙 - s) / # 2), e2,
-          sin-pi-div-two-sub (↑ℂ π * s / # 2))
-        (fin (↑ℂ π) (cos (↑ℂ π * s / # 2)) pine)
+      e2 : (x : ℝ) → - (s - 𝟙) * x ≡ x + x * - s
+      e2 x = by_ring (reify terms) tt
+
+      e3 : (x : ℝ) → - (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2)) ≡ - x ^ (- 𝟙 {α = ℝ} / # 2) * # 2
+      e3 x = by_ring (reify terms) tt
+
+      e1 : (x : ℝ)
+          → ‖ exp x • (log (log (exp x)) * exp x ^ (- s)) ‖ ≡ ‖ log x ‖ * exp (- (s - 𝟙) * x)
+      e1 x =
+          let a : exp x • (log (log (exp x)) * exp x ^ (- s)) ≡ exp x * (log x * exp (x * - s)) =
+            rw (smul-eq-mul, log-exp x, ← exp-mul x (- s)) refl in
+          let b : ‖ exp x ‖ ≡ exp x = norm-eq-abs (exp x) ∙ abs-exp x in
+          let c : ‖ exp (x * - s) ‖ ≡ exp (x * - s) =
+            norm-eq-abs (exp (x * - s)) ∙ abs-exp (x * - s) in
+          let d : exp (- (s - 𝟙) * x) ≡ exp x * exp (x * - s) =
+            ap exp (e2 x) ∙ exp-add x (x * - s) in
+          let f : exp x * (‖ log x ‖ * exp (x * - s)) ≡ ‖ log x ‖ * (exp x * exp (x * - s)) =
+            by_ring (reify terms) tt in
+          ap (λ y. ‖ y ‖) a
+          ∙ norm-mul (exp x) (log x * exp (x * - s))
+          ∙ ap (‖ exp x ‖ *◌) (norm-mul (log x) (exp (x * - s)))
+          ∙ ap₂ (λ u v. u * (‖ log x ‖ * v)) b c
+          ∙ f
+          ∙ ap (‖ log x ‖ *◌) (sym d)
+
+      tp : (x : ℝ) → 𝟘 < x → 𝟘 < # 2 * x ^ (- 𝟙 {α = ℝ} / # 2)
+      tp x hx = mul-pos (two-pos ⦃h = NeZero.char_zero_one⦄) (rpow-pos_of_pos hx (- 𝟙 / # 2))
+
+      s1 : (x : ℝ) → 𝟘 < x → # 2 * x ^ (- 𝟙 {α = ℝ} / # 2) ≤ # 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x
+      s1 x hx = rw (add_comm x (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2))) at (
+          (le-add_iff_nonneg_left ⦃arrlα = AddGroup.add_right_reflect_le_of_add_right_mono⦄
+              (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2))).1
+            (le_of_lt hx))
+
+      dv : (y : ℝ) → y / (𝟙 / # 2) ≡ y * # 2
+      dv y =
+          div-div-eq-mul-div ⦃mα = GroupWithZero.to_division_monoid⦄ y 𝟙 (# 2)
+          ∙ div-one
+              ⦃mG = DivisionMonoid.to_div_inv_one_monoid ⦃mα = GroupWithZero.to_division_monoid⦄⦄
+              (y * # 2)
+
+      ed : (x : ℝ) → - x ^ (- (𝟙 {α = ℝ} / # 2)) / (𝟙 / # 2) ≡ - x ^ (- 𝟙 {α = ℝ} / # 2) * # 2
+      ed x = ap (λ e. - x ^ e / (𝟙 / # 2)) ex ∙ dv (- x ^ (- 𝟙 {α = ℝ} / # 2))
+
+      h0 : (x : ℝ) → 𝟘 < x → - x ^ (- (𝟙 {α = ℝ} / # 2)) / (𝟙 / # 2) ≤ log x
+      h0 x hx = neg-rpow-div-le-log (le_of_lt hx) one-half-pos
+
+      lo : (x : ℝ) → 𝟘 < x → - (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x) ≤ log x
+      lo x hx =
+          le_imp_le_of_le_of_le (rw (e3 x, ← ed x) at (neg-le-neg (s1 x hx))) (le_refl _) (h0 x hx)
+
+      up : (x : ℝ) → 𝟘 < x → log x ≤ # 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x
+      up x hx =
+          le_imp_le_of_le_of_le (le_refl _)
+            ((le-add_iff_nonneg_left ⦃arrlα = AddGroup.add_right_reflect_le_of_add_right_mono⦄ x).1
+              (le_of_lt (tp x hx)))
+            (log-le_self (le_of_lt hx))
+
+      ha : (x : ℝ) → 𝟘 < x → ∣ log x ∣ ≤ # 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x
+      ha x hx = abs-le.1 (lo x hx, up x hx)
+
+      hpo : (x : ℝ) → 𝟘 < x → 𝟘 ≤ # 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x
+      hpo x hx = add_nonneg (le_of_lt (tp x hx)) (le_of_lt hx)
+
+      pt : (x : ℝ)
+          → 𝟘 < x
+          → ‖ exp x • (log (log (exp x)) * exp x ^ (- s)) ‖
+            ≤ (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x) * exp (- (s - 𝟙) * x)
+      pt x hx =
+          rw (e1 x, norm-eq-abs)
+            (mul-le-mul (ha x hx) (le_refl _) (le_of_lt (exp-pos _)) (hpo x hx))
+
+      ia :
+          Integrable
+            (λ (x : ℝ). (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x) * exp (- (s - 𝟙) * x))
+            (Measure.restrict volume (Set.Ioi 𝟘))
+      ia =
+          let h =
+            Integrable.add
+              (Integrable.const-mul
+                (IntegrableOn.rpow-mul-exp-neg-mul-rpow n1 (one-pos ⦃h = NeZero.char_zero_one⦄) hB)
+                (# 2))
+              (IntegrableOn.rpow-mul-exp-neg-mul-rpow n2 (one-pos ⦃h = NeZero.char_zero_one⦄) hB) in
+          subst (λ f. Integrable f (Measure.restrict volume (Set.Ioi 𝟘)))
+            (fun_ext λ x. simp rpow-one (by_ring (reify terms) tt)) h
+
+      hm : Measurable λ (x : ℝ). log (log (exp x)) * exp x ^ (- s)
+      hm =
+          Measurable.mul ⦃mmM = ContinuousMul.measurable_mul₂⦄
+            (Measurable.log (Measurable.log (Measurable.exp Measurable.id')))
+            (Measurable.pow-const (Measurable.exp Measurable.id') (- s))
+
+      ib :
+          AeStronglyMeasurable
+            (λ (x : ℝ). exp x • (log (log (exp x)) * exp x ^ (- s)))
+            (Measure.restrict volume (Set.Ioi 𝟘))
+      ib =
+          AeStronglyMeasurable.fun-smul
+            (Measurable.aestrongly_measurable ⦃sctβ = second_countable_topology⦄
+              (Measurable.exp Measurable.id'))
+            (Measurable.aestrongly_measurable ⦃sctβ = second_countable_topology⦄ hm)
+
+      ic : ∀ᵐ (Measure.restrict {α = ℝ} volume (Set.Ioi 𝟘)) λ (x : ℝ).
+          ‖ exp x • (log (log (exp x)) * exp x ^ (- s)) ‖
+          ≤ᵖ (# 2 * x ^ (- 𝟙 {α = ℝ} / # 2) + x) * exp (- (s - 𝟙) * x)
+      ic =
+          unfold Eventuallyᵖ in
+          Filter.mp_mem (ae-restrict-mem MeasurableSet.ioi)
+            (Filter.univ-mem' λ x. unfold Set Set.Ioi ◌∈ᵖ◌ in in_all (pt x))
+
+  pub deriv-gamma-one-eq-integral-log-log : {s : ℝ} (hs : 𝟙 < s)
+      → deriv gamma 𝟙 ≡ (s - 𝟙) * ∫∈ (Set.Ioi 𝟙) (λ (t : ℝ). log (log t) * t ^ (- s)) + log (s - 𝟙)
+  deriv-gamma-one-eq-integral-log-log {s} hs =
+      deriv-gamma-one-eq-integral-log
+      ∙ sym (
+          integral-comp-mul_left_Ioi' (λ t. log t * exp (- t)) 𝟘 hs1
+          ∙ ap (λ a. ∫∈ (Set.Ioi a) λ t. log t * exp (- t)) (mul-zero (s - 𝟙)))
+      ∙ ap ((s - 𝟙) •◌) (
+          sym (integral-comp-log-Ioi g Linarith.zero-lt-one ∙ ap (λ a. ∫∈ (Set.Ioi a) g) log-one)
+          ∙ cd)
+      ∙ e _
     where
-      r4 : {a b c d : ℂ} → a * b * (c * d) ≡ a * c * (b * d)
-      r4 = by_ring (reify terms) tt
+      g : ℝ → ℝ
+      g x = log ((s - 𝟙) * x) * exp (- ((s - 𝟙) * x))
 
-      fin : (p c : ℂ) → p ≢ 𝟘 → p ⁻¹ * (p / c) ≡ c ⁻¹
-      fin p c hp =
-          let k : p ⁻¹ * (p / c) ≡ p / p * c ⁻¹ = by_field (reify terms) tt in
-          rw (k, div_self hp, one-mul) refl
+      hs1 : 𝟘 < s - 𝟙
+      hs1 =
+          let q : - (𝟙 - s) ≡ s - 𝟙 = by_ring (reify terms) tt in
+          rw (Tactic.Ring.neg-zero, q) at (neg-lt-neg (Linarith.sub-neg_of_lt hs))
 
-  -- Another formulation of the reflection formula in terms of `gamma_ℝ`.
-  pub gamma_ℝ-div-gamma_ℝ-one-sub : {s : ℂ} (hs : (n : ℕ) → s ≢ - (# 2 * ℕ↑ n + 𝟙))
-      → gamma_ℝ s / gamma_ℝ (𝟙 - s) ≡ gamma_ℂ s * cos (↑ℂ π * s / # 2)
-  gamma_ℝ-div-gamma_ℝ-one-sub {s} hs =
-      let this : gamma_ℝ (s + 𝟙) ≢ 𝟘 =
-        simp (gamma_ℝ-eq-zero_iff, ← eq-sub_iff_add-eq {G = ℂ} {a = _}, sub-eq-add-neg {G = ℂ} _,
-            ← neg-add {α = ℂ} _, not_exists, ∥∥₁_congr)
-          hs in
-      rw
-        (let a : gamma_ℂ s * cos (↑ℂ π * s / # 2) ≡ gamma_ℂ s / cos (↑ℂ π * s / # 2) ⁻¹ =
-              by_field (reify terms) tt in
-            a,
-          ← gamma_ℝ-one-sub-mul-gamma_ℝ-one-add s, ← gamma_ℝ-mul-gamma_ℝ-add-one s, add_comm 𝟙 s,
-          mul_comm (gamma_ℝ (𝟙 - s)), ← div-div {α = ℂ} _, mul-div_cancel_right₀ (gamma_ℝ s) this)
+      pt : (x : ℝ)
+          → 𝟙 < x
+          → x ⁻¹ • (log ((s - 𝟙) * log x) * exp (- ((s - 𝟙) * log x)))
+            ≡ (log (log x) + log (s - 𝟙)) * x ^ (- s)
+      pt x h =
+          let h0 : 𝟘 < x = lt_trans Linarith.zero-lt-one h in
+          let r1 : - ((s - 𝟙) * log x) ≡ log x * (- s + 𝟙) = by_ring (reify terms) tt in
+          let e2 : exp (- ((s - 𝟙) * log x)) ≡ x ^ (- s) * x =
+            ap exp r1 ∙ sym (rpow_def_of_pos h0 _) ∙ rpow-add-one (ne_of_gt h0) (- s) in
+          let r : x ⁻¹ * ((log (s - 𝟙) + log (log x)) * (x ^ (- s) * x))
+              ≡ (log (log x) + log (s - 𝟙)) * x ^ (- s) * (x * x ⁻¹) =
+            by_ring (reify terms) tt in
+          rw (smul-eq-mul (x ⁻¹), log-mul (ne_of_gt hs1) (ne_of_gt (log-pos h)), e2)
+            (r
+              ∙ ap ((log (log x) + log (s - 𝟙)) * x ^ (- s) *◌) (mul-inv_cancel₀ (ne_of_gt h0))
+              ∙ mul-one _)
 
-  -- Formulation of reflection formula tailored to functional equations of L-functions of even
-  -- Dirichlet characters (including Riemann zeta).
-  pub inv-gamma_ℝ-one-sub : {s : ℂ} (hs : (n : ℕ) → s ≢ - ℕ↑ n)
-      → (gamma_ℝ (𝟙 - s)) ⁻¹ ≡ gamma_ℂ s * cos (↑ℂ π * s / # 2) * (gamma_ℝ s) ⁻¹
-  inv-gamma_ℝ-one-sub {s} hs = rw (← gamma_ℝ-div-gamma_ℝ-one-sub h2, ← div-eq-mul-inv {G = ℂ},
-      div_right_comm {α = ℂ}, div_self h1, one-div {G = ℂ})
-    where
-      h1 : gamma_ℝ s ≢ 𝟘
-      h1 e = obtain (gamma_ℝ-eq-zero_iff.0 e) λ n hn. hs (2 * n) (rw (Nat.cast-mul 2 n) hn)
+      cd :
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          ∫∈ (Set.Ioi 𝟙) (λ x. x ⁻¹ • (log ((s - 𝟙) * log x) * exp (- ((s - 𝟙) * log x))))
+          ≡ ∫∈ (Set.Ioi 𝟙) (λ t. log (log t) * t ^ (- s))
+            + log (s - 𝟙) * (- 𝟙 ^ (- s + 𝟙) / (- s + 𝟙))
+      cd =
+          set_integral_congr_fun MeasurableSet.ioi (EqOn.fold λ x hx. pt x (Set.mem-Ioi.0 hx))
+          ∙ ap (integral (Measure.restrict volume (Set.Ioi 𝟙)))
+              (fun_ext λ t. add-mul (log (log t)) (log (s - 𝟙)) (t ^ (- s)))
+          ∙ integral-add (unfold IntegrableOnᵖ in IntegrableOn-log-log-mul-rpow hs) (
+              Integrable.const-mul
+                (unfold IntegrableOnᵖ in
+                  IntegrableOn.Ioi-rpow_of_lt (neg-lt-neg hs) Linarith.zero-lt-one)
+                (log (s - 𝟙)))
+          ∙ ap (∫∈ (Set.Ioi 𝟙) (λ t. log (log t) * t ^ (- s)) +◌) (
+              integral-const-mul (log (s - 𝟙)) (◌^ (- s))
+              ∙ ap (log (s - 𝟙) *◌) (integral-Ioi-rpow_of_lt (neg-lt-neg hs) Linarith.zero-lt-one))
 
-      h2 : (n : ℕ) → s ≢ - (# 2 * ℕ↑ n + 𝟙)
-      h2 n e = hs (2 * n + 1) (rw (Nat.cast-add (2 * n) 1, Nat.cast-mul 2 n, Nat.cast-one) e)
+      e :
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          (y : ℝ)
+          → (s - 𝟙) • (y + log (s - 𝟙) * (- 𝟙 ^ (- s + 𝟙) / (- s + 𝟙))) ≡ (s - 𝟙) * y + log (s - 𝟙)
+      e y =
+          let r : (s - 𝟙) * (y + log (s - 𝟙) * (- 𝟙 * (- s + 𝟙) ⁻¹))
+              ≡ (s - 𝟙) * y + log (s - 𝟙) * ((- s + 𝟙) * (- s + 𝟙) ⁻¹) =
+            by_ring (reify terms) tt in
+          let q : s - 𝟙 ≡ - (- s + 𝟙) = by_ring (reify terms) tt in
+          smul-eq-mul (s - 𝟙) _
+          ∙ ap (λ z. (s - 𝟙) * (y + log (s - 𝟙) * (- z / (- s + 𝟙)))) (one-rpow (- s + 𝟙))
+          ∙ ap (λ z. (s - 𝟙) * (y + log (s - 𝟙) * z)) (div-eq-mul-inv (- 𝟙) (- s + 𝟙))
+          ∙ r
+          ∙ ap (λ z. (s - 𝟙) * y + log (s - 𝟙) * z)
+              (mul-inv_cancel₀ λ h. ne_of_gt hs1 (q ∙ ap -◌ h ∙ Tactic.Ring.neg-zero))
+          ∙ ap ((s - 𝟙) * y +◌) (mul-one (log (s - 𝟙)))
 
-  -- Formulation of reflection formula tailored to functional equations of L-functions of odd
-  -- Dirichlet characters.
-  pub inv-gamma_ℝ-two-sub : {s : ℂ} (hs : (n : ℕ) → s ≢ - ℕ↑ n)
-      → (gamma_ℝ (# 2 - s)) ⁻¹ ≡ gamma_ℂ s * sin (↑ℂ π * s / # 2) * (gamma_ℝ (s + 𝟙)) ⁻¹
-  inv-gamma_ℝ-two-sub {s} hs =
-      by_em (s ≡ 𝟙)
-        (λ h.
-          let e21 : # 2 - 𝟙 ≡ 𝟙 {α = ℂ} = by_ring (reify terms) tt in
-          rw (h, e21, gamma_ℝ-one, gamma_ℝ_def (𝟙 + 𝟙), q1 {K = ℂ}, q2 {K = ℂ}, gamma-one,
-              cpow-neg-one, gamma_ℂ-one, mul-one (↑ℂ π), sin-pi-div-two, mul-one (𝟙 / ↑ℂ π),
-              mul-one ((↑ℂ π) ⁻¹), inv-inv (↑ℂ π), div-mul_cancel₀ 𝟙 pine, inv-one)
-            refl)
-        λ h.
-          let h1 : s - 𝟙 ≢ 𝟘 = sub-ne-zero.1 h in
-          let e1 : # 2 - s ≡ 𝟙 - (s - 𝟙) = by_ring (reify terms) tt in
-          let e3 : s + 𝟙 ≡ s - 𝟙 + # 2 = by_ring (reify terms) tt in
-          rw (e1, inv-gamma_ℝ-one-sub (h' h), ap gamma_ℂ (sym (sub-add_cancel s 𝟙)),
-              gamma_ℂ-add-one h1, e3, gamma_ℝ-add-two h1, q4 (↑ℂ π) s,
-              cos-sub-pi-div-two (↑ℂ π * s / # 2))
-            (fin _ _ _ _ _ _ h1 (OfNat.of_nat-ne-zero {R = ℂ} 2) pine)
-    where
-      pine : ↑ℂ π ≢ 𝟘
-      pine = of_real-ne-zero.1 Real.pi-ne-zero
+  pub DifferentiableAt-gamma : {s : ℝ} (hs : (m : ℕ) → s ≢ - ℕ↑ m) → DifferentiableAt ℝ gamma s
+  unfolding gamma
+  DifferentiableAt-gamma {s} hs = HasDerivAt.differentiable_at (HasDerivAt.Real-of_Complex (
+      DifferentiableAt.has_deriv_at (
+        Complex.DifferentiableAt-gamma (↑ℂ s) λ m e. hs m (
+          Complex.of_real_inj.0
+            (e ∙ rw (← Complex.of_real-nat_cast m, Complex.of_real-neg (ℕ↑ m)) refl)))))
 
-      q1 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄
-          → (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄ + 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) / # 2
-            ≡ 𝟙 {α = K} ⦃i = Cast.AddMonoidWithOne-to_one⦄
-      q1 = by_field (reify terms) tt
-
-      q2 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄
-          → - (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄ + 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) / # 2
-            ≡ - 𝟙 {α = K} ⦃i = Cast.AddMonoidWithOne-to_one⦄
-      q2 = by_field (reify terms) tt
-
-      q4 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄ (p s : K)
-          → p * (s - 𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) / # 2 ≡ p * s / # 2 - p / # 2
-      q4 p s = by_field (reify terms) tt
-
-      h' : s ≢ 𝟙 → (n : ℕ) → s - 𝟙 ≢ - ℕ↑ n
-      h' h zero e =
-          h (
-            sub-eq_iff_eq-add.0 (rw (Nat.cast-zero, neg-zero) at e) ∙ Tactic.Ring.add-pf-zero-add 𝟙)
-      h' h (suc m) e =
-          hs m
-            (sub-eq_iff_eq-add.0 e ∙ rw (Nat.cast-add m 1, Nat.cast-one) (by_ring (reify terms) tt))
-
-      fin : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (G S R b c d : K)
-          → b ≢ 𝟘
-          → c ≢ 𝟘
-          → d ≢ 𝟘
-          → G * S * R ⁻¹ ≡ G * b / c / d * S * (R * b / c / d) ⁻¹
-      fin G S R b c d hb hc hd =
-          let k : G * b / c / d * S * (R * b / c / d) ⁻¹
-              ≡ G * S * R ⁻¹ * (b / b) * (c / c) * (d / d) =
-            by_field' (reify terms) tt in
-          rw (k, div_self hb, div_self hc, div_self hd, mul-one, mul-one, mul-one) refl
+  pub DifferentiableOn-gamma-Ioi : DifferentiableOn ℝ gamma (Set.Ioi 𝟘)
+  DifferentiableOn-gamma-Ioi = DifferentiableOn.fold λ x h.
+      DifferentiableAt.differentiable_within_at (
+        DifferentiableAt-gamma λ m e.
+          linarith (over_field ℝ ⨾ (Set.mem-Ioi.0 h) ⨾ (Linarith.nat_cast_nonneg ℝ m) ⨾ e)
+            (reify terms) found tt)
 
 -- ── rulesets
-pub ruleset fun_prop = (Complex.Differentiable-gamma_ℝ-inv, Complex.Differentiable-gamma_ℂ-inv)
-
-pub ruleset simps = (Complex.gamma_ℝ-one, Complex.gamma_ℂ-one)
+pub ruleset fun_prop = (Complex.DifferentiableAt-gamma, Real.DifferentiableAt-gamma)

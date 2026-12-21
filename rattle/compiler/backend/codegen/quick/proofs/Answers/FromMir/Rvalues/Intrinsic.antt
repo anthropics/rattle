@@ -2,39 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Intrinsic {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Load {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use bounds
+from Rattle.flat.specs.Lemmas.Readers.Mir.Pointers use reads_load
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from std.Path use refl
 
-pub from_mir-rvalues-intrinsic-with_two_results-requires-clause-exist :
-    goal.from_mir-rvalues-intrinsic-with_two_results-requires-clause-exist-goal
-from_mir-rvalues-intrinsic-with_two_results-requires-clause-exist known = grind_qf
+pub from_mir-rvalues-load-place-from-requires : goal.from_mir-rvalues-load-place-from-requires-goal
+from_mir-rvalues-load-place-from-requires known = grind_qf
 
-pub from_mir-rvalues-intrinsic-returns-in-Wide-clause-exists :
-    goal.from_mir-rvalues-intrinsic-returns-in-Wide-clause-exists-goal
-from_mir-rvalues-intrinsic-returns-in-Wide-clause-exists known = grind_qf
+pub from_mir-rvalues-load-load-requires : goal.from_mir-rvalues-load-load-requires-goal
+from_mir-rvalues-load-load-requires known = grind_qf
 
-pub from_mir-rvalues-intrinsic-black_box-requires :
-    goal.from_mir-rvalues-intrinsic-black_box-requires-goal
-from_mir-rvalues-intrinsic-black_box-requires known = grind_qf
+pub from_mir-rvalues-load-returns-clause-meaning :
+    goal.from_mir-rvalues-load-returns-clause-meaning-goal
+from_mir-rvalues-load-returns-clause-meaning known = bridge.but known.args.r.new (
+    simp known.end-r
+      (reads_load _ _ _ _ _ _
+          ((simp known.end-r at
+            (bridge.beside known.args.r.new known.place-from.ensures.meaning)).0)
+          _ _ _
+          ((simp known.end-r at (bridge.beside known.args.r.new known.home-home.ensures.typed.0)).0)
+          known.load.ensures.loads,
+        refl))
 
-pub from_mir-rvalues-intrinsic-returns-in-BlackBox-clause-exists :
-    goal.from_mir-rvalues-intrinsic-returns-in-BlackBox-clause-exists-goal
-from_mir-rvalues-intrinsic-returns-in-BlackBox-clause-exists known = known.black_box.ensures.exists
-
-pub from_mir-rvalues-intrinsic-transmute-requires-clause-exist :
-    goal.from_mir-rvalues-intrinsic-transmute-requires-clause-exist-goal
-from_mir-rvalues-intrinsic-transmute-requires-clause-exist known = grind_qf
-
-pub from_mir-rvalues-intrinsic-returns-in-Transmute-clause-exists :
-    goal.from_mir-rvalues-intrinsic-returns-in-Transmute-clause-exists-goal
-from_mir-rvalues-intrinsic-returns-in-Transmute-clause-exists known = search bounds
-
-pub from_mir-rvalues-intrinsic-on_arguments-requires-clause-exist :
-    goal.from_mir-rvalues-intrinsic-on_arguments-requires-clause-exist-goal
-from_mir-rvalues-intrinsic-on_arguments-requires-clause-exist known = known.requires.exist
-
-pub from_mir-rvalues-intrinsic-returns-clause-exists :
-    goal.from_mir-rvalues-intrinsic-returns-clause-exists-goal
-from_mir-rvalues-intrinsic-returns-clause-exists known = search bounds
+pub from_mir-rvalues-load-returns-clause-exists :
+    goal.from_mir-rvalues-load-returns-clause-exists-goal
+from_mir-rvalues-load-returns-clause-exists known = rw known.end-r (
+    grind_qf only (known.requires.given, known.requires.exist, known.home-home.ensures.exists,
+      known.place-from.ensures.exists, known.load.ensures.exists))

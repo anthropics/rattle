@@ -1,392 +1,381 @@
--- Copyright (c) 2024 Johan Commelin. All rights reserved.
+-- Copyright (c) 2023 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lie algebras with non-degenerate invariant bilinear forms are semisimple
+-- # Lie algebras with non-degenerate Killing forms.
 --
--- In this file we prove that a finite-dimensional Lie algebra over a field is semisimple
--- if it does not have non-trivial abelian ideals and it admits a
--- non-degenerate reflexive invariant bilinear form.
--- Here a form is *invariant* if it is invariant under the Lie bracket
--- in the sense that `⁅ x ， Φ ⁆ ≡ 𝟘` for all `x` or equivalently, `Φ ⁅ x ， y ⁆ z ≡ Φ x ⁅ y ， z ⁆`.
+-- In characteristic zero, the following three conditions are equivalent:
+-- 1. The solvable radical of a Lie algebra is trivial
+-- 2. A Lie algebra is a direct sum of its simple ideals
+-- 3. A Lie algebra has non-degenerate Killing form
 --
--- ## Main results
+-- In positive characteristic, it is still true that 3 implies 2, and that 2 implies 1, but there
+-- are counterexamples to the remaining implications. Thus condition 3 is the strongest assumption.
+-- Furthermore, much of the Cartan-Killing classification of semisimple Lie algebras in
+-- characteristic zero, continues to hold in positive characteristic (over a perfect field) if the
+-- Lie algebra has a non-degenerate Killing form.
 --
--- * `LieAlgebra.InvariantForm.orthogonal`: given a Lie submodule `N` of a Lie module `M`, we define
---   its orthogonal complement with respect to a non-degenerate invariant bilinear form `Φ` as the
---   Lie ideal of elements `x` such that `Φ n x ≡ 𝟘` for all `n ∈ N`.
--- * `LieAlgebra.InvariantForm.IsSemisimple-of_Nondegenerate`: the main result of this file;
---   a finite-dimensional Lie algebra over a field is semisimple
---   if it does not have non-trivial abelian ideals and admits
---   a non-degenerate invariant reflexive bilinear form.
+-- This file contains basic definitions and results for such Lie algebras.
 --
--- ## References
+-- ## Main declarations
 --
--- We follow the short and excellent paper [dieudonne1953].
+-- * `LieAlgebra.IsKilling`: a class encoding the fact that a Lie algebra has a non-singular
+--   Killing form.
+-- * `LieAlgebra.IsKilling.is_semisimple`: if a finite-dimensional Lie algebra over a field
+--   has non-singular Killing form then it is semisimple.
+-- * `LieAlgebra.IsKilling.has_trivial_radical`: if a Lie algebra over a PID
+--   has non-singular Killing form then it has trivial radical.
+-- * `LieIdeal.IsCompl-killing_compl`: if a Lie algebra has non-singular Killing form then for all
+--   ideals, an ideal and its Killing orthogonal complement are complements.
 
-from mathlib.Algebra.Algebra.Defs use Algebra-id
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
+from mathlib.Algebra.Algebra.Basic use Module-End-algebra
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Basic use neg-eq-zero, sub-eq-zero
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring
+from mathlib.Algebra.Field.IsField use is_domain_of_semifield
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_subtraction_monoid
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid
-from mathlib.Algebra.Lie.Abelian use IsLieAbelian, lie-eq_self_of_IsAtom_of_nonabelian
-use mathlib.Algebra.Lie.Abelian.LieModule
-from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieModule, LieRing, LieRingModule, LinearMap-lie_module, LinearMap-lie_ring_module,
-    Module-Dual-lie_module, Module-Dual-lie_ring_module
-from mathlib.Algebra.Lie.Ideal use LieIdeal, LieIdeal-lie_ring, lie-mem_left
-use mathlib.Algebra.Lie.Ideal.LieIdeal
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid
+from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_add_submonoid_class
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_zero_mem_class, ZeroMemClass-zero
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
+from mathlib.Algebra.Lie.Abelian use IsLieAbelian, LieModule-IsTrivial-encodes, LieModule-is_trivial
+from mathlib.Algebra.Lie.Basic use LieAlgebra, LieRing, ◌≃ₗ⁅⁆⟨◌⟩◌
+from mathlib.Algebra.Lie.Ideal use LieIdeal, Subtype-has_bracket, lie-mem_left
+from mathlib.Algebra.Lie.OfAssociative use
+    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
+from mathlib.Algebra.Lie.Semisimple.Basic use
+    LieAlgebra-IsSemisimple-boolean_algebra, LieAlgebra-is_faithful
 from mathlib.Algebra.Lie.Submodule use
-    LieSubmodule, LieSubmodule-coded, LieSubmodule-complete_lattice, LieSubmodule-has_bot,
-    LieSubmodule-has_min, LieSubmodule-has_top, LieSubmodule-is_modular_lattice,
-    LieSubmodule-partial_order, LieSubmodule-set_like, LieSubmodule-set_like-coe,
-    LieSubmodule-set_like-sort, LieSubmodule-sup_set, LieSubmodule-well_founded_lt_of_is_artinian
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-add_comm_group, ⟦◌⟧₂
-from mathlib.Algebra.Module.Submodule.Defs use Submodule
+    LieSubmodule-add_subgroup_class, LieSubmodule-coded, LieSubmodule-complete_lattice,
+    LieSubmodule-has_bot, LieSubmodule-has_min, LieSubmodule-has_top, LieSubmodule-partial_order,
+    LieSubmodule-set_like, LieSubmodule-set_like-sort
+from mathlib.Algebra.Lie.TraceForm use killing_form, killing_form_apply_apply
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-coded, LinearEquiv-equiv_like
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-has_module, ◌∘ₗ◌, ⟦◌⟧₂
+from mathlib.Algebra.Module.LinearMap.End use Module-End-ring
+from mathlib.Algebra.Module.Submodule.Defs use Submodule-set_like
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
 from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    Ring-to_add_comm_group, Semiring-to_add_comm_monoid
-from mathlib.Base.Notation use ◌≢◌
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul, IsDomain,
+    Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul_zero_class_of_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Prelude.Or
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, complete_lattices, fields, lie_algebras, linear_maps, sets, submodules
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-finite_dimensional_submodule
-from mathlib.Order.Atoms use
-    IsAtom, IsAtomᵖ, IsStronglyAtomic-is_atomic, eq-bot-or_exists_IsAtom-le,
-    is_strongly_atomic_of_well_founded_lt
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Ring use basics, class_codes, direct_sums, lie_algebras, set_like
+from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-add_monoid_hom_class
+from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
 use mathlib.Order.Atoms.IsAtom
-from mathlib.Order.BoundedOrder.Lattice use top-inf-eq
-use mathlib.Order.Disjoint.Codisjoint
+use mathlib.Order.BoundedOrder.Basic.Subsingleton
 use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.Disjoint.IsCompl
-from mathlib.Order.ModularLattice use sup-inf_assoc_of_le
-use mathlib.Order.SupIndep.SSupIndep
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, code_of, dec, enc, fun_ext, in_all, in_and, in_eq, obtain, out_eq, out_ex,
-    propext, refl, sym, via, Π_reads, Ω, ∀ᵖ, ≡_reads, 𝟘, -◌, ↥◌, ◌-◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎,
-    ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, Enc, Mere, by_prf, dec, in_all, in_eq, out_and, out_eq, subst, subst⁻¹, sym, via, Ω, 𝟘,
+    ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡◌, ◌⊓◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Disjoint, IsCompl, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, bot-le, eq-bot_iff, inf-eq_left, inf-le_left,
-    inf-le_right, le-s_sup, le-top, le_antisymm, le_of_eq, le_rfl, le_trans, lt_iff_le-and-ne,
-    lt_of_le-not-ge, s_sup, s_sup-le, s_sup-le-s_sup, set_of, sup-le, ⊤, ⊥ₒ
-from mathlib.RingTheory.Artinian.Module use
-    DivisionRing-is_artinian_ring, is_artinian_of_fg_of_artinian'
-use mathlib.RingTheory.Finiteness.Defs.Module
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
+    BiheytingAlgebra-to_heyting_algebra, BooleanAlgebra-to_biheyting_algebra,
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Disjoint, EquivLike-to_fun_like, HeytingAlgebra-to_order_bot, IsCompl,
+    Lattice-to_semilattice_inf, PartialOrder-to_preorder, Preorder-to_le, Set, Subsingleton,
+    Subsingleton-encodes, True-inhabited, eq-bot_iff, nonempty_of_inhabited, smul_of_mul, ⊤, ⊥ₒ
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
 
 pub mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra use IsSemisimple
+  pub from mathlib.Algebra.Lie.Abelian.LieAlgebra use IsLieAbelian-iff_center-eq-top, center-eq-bot
+  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad, conj-ad_apply
+  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra use HasTrivialRadical, IsSemisimple
 
-  pub mod IsSemisimple where
-    pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra.IsSemisimple use intro
+  pub mod HasTrivialRadical where
+    pub from mathlib.Algebra.Lie.Semisimple.Basic.LieAlgebra.HasTrivialRadical use
+        iff_no_abelian_ideals
+
+  pub mod InvariantForm where
+    pub from mathlib.Algebra.Lie.InvariantForm.LieAlgebra.InvariantForm use
+        IsSemisimple-of_Nondegenerate
+
+pub mod LieEquiv where
+  pub from mathlib.Algebra.Lie.Basic.LieEquiv use apply_symm_apply, symm
+  unfoldable pub from mathlib.Algebra.Lie.Basic.LieEquiv use to_linear_equiv
+
+pub mod LieIdeal where
+  pub from mathlib.Algebra.Lie.TraceForm.LieIdeal use
+      coe-killing_compl-top, killing_compl, le-killing_compl-top_of_IsLieAbelian, mem-killing_compl,
+      to_submodule-killing_compl
+  unfoldable pub from mathlib.Algebra.Lie.Ideal.LieIdeal use to_lie_subalgebra
+
+mod LieModule where
+  pub from mathlib.Algebra.Lie.Abelian.LieModule use is_trivial
+  pub from mathlib.Algebra.Lie.TraceForm.LieModule use
+      trace_form, trace_form-IsSymm, trace_form-LieInvariant, trace_form_apply_lie_apply,
+      trace_form_comm
 
 mod LieSubmodule where
-  pub from mathlib.Algebra.Lie.IdealOperations.LieSubmodule use
-      LieIdeal-oper_eq-span, lie-le-inf, lie-mem-lie
+  pub from mathlib.Algebra.Lie.Abelian.LieSubmodule use lie-abelian_iff_lie_self_eq-bot
+  pub from mathlib.Algebra.Lie.IdealOperations.LieSubmodule use lie-eq-bot_iff
   pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use
-      Disjoint-to_submodule, IsCompl-to_submodule, lie-mem, lie_span-le, mem-bot, mem-to_submodule,
-      to_submodule-le-to_submodule
+      Disjoint-to_submodule, IsCompl-to_submodule, Subsingleton-iff, ext, mem-top
 
-pub mod LinearMap where
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use BilinForm, map-zero₂
-  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap use Nondegenerateᵖ
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use conj-comp
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use congr_arg
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use map-zero₂
+  pub from mathlib.LinearAlgebra.Trace.LinearMap use trace-conj'
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap use
+      Nondegenerateᵖ, SeparatingLeftᵖ
 
   pub mod BilinForm where
-    pub from mathlib.LinearAlgebra.BilinearForm.Basic.LinearMap.BilinForm use ext, restrict
     pub from mathlib.LinearAlgebra.BilinearForm.Orthogonal.LinearMap.BilinForm use
-        IsCompl-orthogonal_iff_Disjoint, mem-orthogonal_iff, mem-orthogonal_iffᵖ,
-        orthogonal-orthogonal, restrict-Nondegenerate_iff_IsCompl-orthogonal
-    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use
-        IsRefl, Nondegenerate
-    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Orthogonal.LinearMap.BilinForm use
-        orthogonal
+        IsCompl-orthogonal_iff_Disjoint
+    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use Nondegenerate
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use
+        IsReflᵖ
+
+  pub mod IsRefl where
+    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.IsRefl use
+        Nondegenerate-iff_SeparatingLeft
+
+  pub mod IsSymm where
+    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.IsSymm use is_refl
 
   pub mod SeparatingLeft where
-    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.SeparatingLeft use «unfold»
+    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.SeparatingLeft use
+        iff_ker-eq-bot
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use of_pred-subset-of_pred
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+mod Module where
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
 mod Submodule where
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.Submodule use finrank-lt-finrank_of_lt
-  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Orthogonal.Submodule use
-      orthogonal_bilin
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use partial_order
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use order_bot
 
-mod WellFounded where
-  pub mod Nat where
-    pub from mathlib.Core.Wf.WellFounded.Nat use fix
-
-pub mod LinearMap where
-  pub mod BilinForm where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ (L : Type κ) {M : Type μ} ⦃cM : Coded M⦄
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ (Φ : BilinForm R M) where
-      unfoldable pub LieInvariantᵖ : Ω
-      LieInvariantᵖ = code_of ((x : L) (y z : M) → ⟦ Φ ⟧₂ ⁅ x ， y ⁆ z ≡ - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆)
-
-      -- A bilinear form on a Lie module `M` of a Lie algebra `L` is *invariant* if
-      -- for all `x : L` and `y z : M` the condition `Φ ⁅ x ， y ⁆ z ≡ - Φ y ⁅ x ， z ⁆` holds.
-      abbrev pub LieInvariant : Type 0
-      LieInvariant = El LieInvariantᵖ
-
-    pub mod LieInvariant where
-      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
-          ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
-          ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
-        pub fold :
-            {Φ : BilinForm R M} (h : (x : L) (y z : M) → ⟦ Φ ⟧₂ ⁅ x ， y ⁆ z ≡ - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆)
-            → LieInvariant L Φ
-        unfolding LieInvariantᵖ
-        fold h = enc h
-
-        pub «unfold» : {Φ : BilinForm R M} (h : LieInvariant L Φ) (x : L) (y z : M)
-            → ⟦ Φ ⟧₂ ⁅ x ， y ⁆ z ≡ - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆
-        unfolding LieInvariantᵖ
-        «unfold» h = dec h
-
-        pub iff : (Φ : BilinForm R M) ⦃algRL : LieAlgebra R L⦄ ⦃lmR : LieModule R L M⦄
-            → LieInvariant L Φ ↔ Φ ∈ LieModule.max_triv_submodule R L (BilinForm R M)
-        unfolding DFunLike.coe LieModule.max_triv_submodule SetLike.coe
-        iff Φ =
-            (λ h. in_all λ x. in_eq (
-                ext λ y z.
-                  _
-                  ≡⟨ (λ i. - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆ - «unfold» h x y z i) ⟩
-                    - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆ - - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆
-                  ≡⟨ by_ring (reify terms) tt ⟩ (_ ∎)),
-              λ h. fold λ x y z.
-                let h' = ap (λ (x : BilinForm R M). ⟦ x ⟧₂ y z) (out_eq (h ⬝ x)) in
-                sym (sub-eq-zero.0 h'))
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
 pub mod LieAlgebra where
-  pub mod InvariantForm where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ where
-      mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
-          ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ (Φ : LinearMap.BilinForm R M)
-          (hΦ_inv : LinearMap.BilinForm.LieInvariant L Φ) (N : LieSubmodule R L M) where
-        -- The orthogonal complement of a Lie submodule `N` with respect to an invariant bilinear
-        -- form `Φ` is the Lie submodule of elements `y` such that `Φ x y ≡ 𝟘` for all `x ∈ N`.
-        unfoldable pub orthogonal : LieSubmodule R L M
-        orthogonal =
-            let x : Submodule R M = LinearMap.BilinForm.orthogonal Φ N.to_submodule in
-            record {
-              to_submodule = x;
-              lie_mem' =
-                  unfold SetLike.coe ◌∈ᵖ◌ in
-                  enc
-                    {P = (x : L) (y : M)
-                      → y ∈ (LinearMap.BilinForm.orthogonal Φ N.to_submodule).carrier
-                      → ⁅ x ， y ⁆ ∈ (LinearMap.BilinForm.orthogonal Φ N.to_submodule).carrier}
-                    λ x y.
-                      let this : ((n : M) → n ∈ N → ⟦ Φ ⟧₂ n y ≡ 𝟘)
-                          → (n : M) → n ∈ N
-                          → ⟦ Φ ⟧₂ n ⁅ x ， y ⁆ ≡ 𝟘 =
-                        λ H a ha. neg-eq-zero.0 (
-                          sym (LinearMap.BilinForm.LieInvariant.unfold hΦ_inv x a y)
-                          ∙ H _ (dec (LieSubmodule.lie-mem N (dec ha)))) in
-                      via this (simp LinearMap.BilinForm.mem-orthogonal_iffᵖ);
-            }
+  -- We say a Lie algebra is Killing if its Killing form is non-singular.
+  --
+  -- NB: This is not standard terminology (the literature does not seem to name Lie algebras with
+  -- this property).
+  pub record IsKilling {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ : Type 0 where
+    -- We say a Lie algebra is Killing if its Killing form is non-singular.
+    pub killing_compl_top_eq_bot' : LieIdeal.killing_compl R L ⊤ ≐ ⊥ₒ
 
-        pub orthogonal-carrier :
-            ⟦ orthogonal ⟧ ≡ set_of λ y. ∀ᵖ λ (x : M). x ∈ᵖ N →ᵖ ⟦ Φ ⟧₂ x y ≡ᵖ 𝟘
-        unfolding orthogonal LinearMap.BilinForm.orthogonal SetLike.coe Submodule.orthogonal_bilin
-            ◌∈ᵖ◌
-        orthogonal-carrier = refl
+  abbrev pub IsKillingᵖ {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄
+      → Ω
+  IsKillingᵖ R L = ⟪ IsKilling R L ⟫
 
-        pub orthogonal-to_submodule :
-            orthogonal.to_submodule ≡ LinearMap.BilinForm.orthogonal Φ N.to_submodule
-        unfolding orthogonal LinearMap.BilinForm.orthogonal
-        orthogonal-to_submodule = refl
+  pub mod IsKilling where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+        ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+      instance abbrev pub encodes : Enc (IsKilling R L)
+      encodes = by_prf λ x _ _. x
 
-        pub mem-orthogonal : (y : M) → y ∈ orthogonal ↔ ((x : M) → x ∈ N → ⟦ Φ ⟧₂ x y ≡ 𝟘)
-        unfolding orthogonal
-        mem-orthogonal y =
-            (λ h x hx.
-                LinearMap.BilinForm.mem-orthogonal_iff.0
-                  ((LieSubmodule.mem-to_submodule orthogonal).1 h) x
-                  ((LieSubmodule.mem-to_submodule N).1 hx),
-              λ h. (LieSubmodule.mem-to_submodule orthogonal).0 (
-                LinearMap.BilinForm.mem-orthogonal_iff.1
-                  λ x hx. h x ((LieSubmodule.mem-to_submodule N).0 hx)))
+      instance pub mere : Mere (IsKilling R L)
+      mere = Root.mere λ x _ _. x
 
-      pub orthogonal-Disjoint :
-          ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (Φ : LinearMap.BilinForm R L)
-          (hΦ_nondeg : LinearMap.BilinForm.Nondegenerate Φ)
-          (hΦ_inv : LinearMap.BilinForm.LieInvariant L Φ)
-          (hL : (I : LieIdeal R L) → IsAtom I → ¬ IsLieAbelian (↥ I)) (I : LieIdeal R L)
-          (hI : IsAtom I)
-          → Disjoint I (orthogonal Φ hΦ_inv I)
-      unfolding orthogonal LinearMap.BilinForm.orthogonal LinearMap.Nondegenerateᵖ Set SetLike.coe
-          Submodule.orthogonal_bilin ◌∈ᵖ◌ ◌≤ᵖ◌
-      orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL I hI =
-          let O = orthogonal Φ hΦ_inv I in
+      pub mk : (killing_compl_top_eq_bot : LieIdeal.killing_compl R L ⊤ ≐ ⊥ₒ) → IsKilling R L
+      mk killing_compl_top_eq_bot = record { killing_compl_top_eq_bot' = killing_compl_top_eq_bot }
+
+      pub killing_compl-top-eq-bot : ⦃i : IsKilling R L⦄ → LieIdeal.killing_compl R L ⊤ ≡ ⊥ₒ
+      killing_compl-top-eq-bot ⦃i⦄ = dec i.killing_compl_top_eq_bot'
+
+    pub intro {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ (killing_compl_top_eq_bot : LieIdeal.killing_compl R L ⊤ ≡ ⊥ₒ)
+        → IsKilling R L
+    intro killing_compl_top_eq_bot = record {
+      killing_compl_top_eq_bot' = in_eq killing_compl_top_eq_bot;
+    }
+
+    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+        ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃kilRL : IsKilling R L⦄ where
+      pub ker-killing_form-eq-bot : LinearMap.ker (killing_form R L) ≡ ⊥ₒ
+      unfolding LieIdeal.to_lie_subalgebra Set.singleton
+      ker-killing_form-eq-bot =
+          rw (← LieIdeal.coe-killing_compl-top R L, killing_compl-top-eq-bot {R = R} {L = L})
+
+      pub killing_form-Nondegenerate : LinearMap.BilinForm.Nondegenerate (killing_form R L)
+      killing_form-Nondegenerate =
+          (LinearMap.IsRefl.Nondegenerate-iff_SeparatingLeft (LinearMap.IsSymm.is_refl
+                (LieModule.trace_form-IsSymm R L L))).1
+            (LinearMap.SeparatingLeft.iff_ker-eq-bot.1 ker-killing_form-eq-bot)
+
+    pub ideal_eq-bot_of_IsLieAbelian {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ ⦃kilRL : IsKilling R L⦄ ⦃freeRL : Module.Free R L⦄
+        ⦃finRL : Module.Finite R L⦄ ⦃domR : IsDomain R⦄ ⦃pirR : IsPrincipalIdealRing R⦄
+        (I : LieIdeal R L) ⦃laLI : IsLieAbelian (↥ I)⦄
+        → I ≡ ⊥ₒ
+    ideal_eq-bot_of_IsLieAbelian {R} {L} ⦃pirR⦄ I ⦃laLI⦄ = eq-bot_iff.1 (
+        rw (← killing_compl-top-eq-bot {R = R} {L = L})
+          (LieIdeal.le-killing_compl-top_of_IsLieAbelian R L I ⦃pirR = pirR⦄ ⦃laLI = laLI⦄))
+
+    instance pub is_semisimple {ℓ κ} :
+        (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃rL : LieRing L⦄
+        ⦃algKL : LieAlgebra K L⦄ ⦃kilKL : IsKilling K L⦄ ⦃finKL : Module.Finite K L⦄
+        → IsSemisimple K L
+    unfolding LinearMap.BilinForm.IsReflᵖ
+    is_semisimple K L =
+        InvariantForm.IsSemisimple-of_Nondegenerate (killing_form K L)
+          (killing_form-Nondegenerate K L) (LieModule.trace_form-LieInvariant K L L)
+          (LinearMap.IsSymm.is_refl (LieModule.trace_form-IsSymm K L L))
+          λ I h₁ h₂. (IsAtom.unfold h₁).0 (ideal_eq-bot_of_IsLieAbelian I ⦃laLI = h₂⦄)
+
+    -- The converse of this is true in characteristic zero; it is
+    -- `LieAlgebra.HasTrivialRadical.is_killing`. There are counterexamples
+    -- over fields with positive characteristic.
+    --
+    -- Note that when the coefficients are a field this instance is redundant since we have
+    -- `is_semisimple` and `LieAlgebra.IsSemisimple.has_trivial_radical`.
+    instance pub has_trivial_radical {ℓ κ} :
+        (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ ⦃kilRL : IsKilling R L⦄ ⦃freeRL : Module.Free R L⦄
+        ⦃finRL : Module.Finite R L⦄ ⦃domR : IsDomain R⦄ ⦃pirR : IsPrincipalIdealRing R⦄
+        → HasTrivialRadical R L
+    has_trivial_radical R L =
+        (HasTrivialRadical.iff_no_abelian_ideals R L).1
+          λ I h. ideal_eq-bot_of_IsLieAbelian I ⦃laLI = h⦄
+
+    pub IsLieAbelian-iff_Subsingleton {ℓ κ} :
+        (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ ⦃kilRL : IsKilling R L⦄ ⦃freeRL : Module.Free R L⦄
+        ⦃finRL : Module.Finite R L⦄ ⦃domR : IsDomain R⦄ ⦃pirR : IsPrincipalIdealRing R⦄
+        → IsLieAbelian L ↔ Subsingleton L
+    IsLieAbelian-iff_Subsingleton R L =
+        (λ h.
+            let hc : ⊤ {α = LieIdeal R L} ≡ ⊥ₒ =
+              rw (← center-eq-bot, simp (IsLieAbelian-iff_center-eq-top R) at h) in
+            (LieSubmodule.Subsingleton-iff _ _ _).0 (Subsingleton.of_top-eq-bot hc),
+          λ x. LieModule.is_trivial ⦃ssM = x⦄)
+
+  from IsKilling use
+      encodes as IsKilling-encodes, is_semisimple as IsKilling-is_semisimple,
+      has_trivial_radical as IsKilling-has_trivial_radical, mere as IsKilling-mere
+
+  -- Given an equivalence `e` of Lie algebras from `L` to `L'`, and elements `x y : L`, the
+  -- respective Killing forms of `L` and `L'` satisfy κ'(e x, e y) = κ(x, y).
+  pub killing_form_of_equiv_apply {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rL' : LieRing L'⦄
+      ⦃algRL' : LieAlgebra R L'⦄ (e : L ≃ₗ⁅⁆⟨ R ⟩ L') (x y : L)
+      → ⟦ killing_form R L' ⟧₂ (⟦ e ⟧ x) (⟦ e ⟧ y) ≡ ⟦ killing_form R L ⟧₂ x y
+  killing_form_of_equiv_apply {R} {L} {L'} e x y =
+      rw (killing_form_apply_apply R L' (⟦ e ⟧ x) (⟦ e ⟧ y), ← conj-ad_apply e x,
+          ← conj-ad_apply e y,
+          ← LinearEquiv.conj-comp (LieEquiv.to_linear_equiv e) (⟦ ad R L ⟧ y) (⟦ ad R L ⟧ x),
+          LinearMap.trace-conj' (⟦ ad R L ⟧ x ∘ₗ ⟦ ad R L ⟧ y) (LieEquiv.to_linear_equiv e))
+        (sym (killing_form_apply_apply R L x y))
+
+  pub mod IsKilling where
+    -- Given a Killing Lie algebra `L`, if `L'` is isomorphic to `L`, then `L'` is Killing too.
+    pub of_equiv {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rL' : LieRing L'⦄
+        ⦃algRL' : LieAlgebra R L'⦄ ⦃kilRL : IsKilling R L⦄ (e : L ≃ₗ⁅⁆⟨ R ⟩ L')
+        → IsKilling R L'
+    unfolding DFunLike.coe LieEquiv.to_linear_equiv LinearMap.ker Set Set.singleton SetLike.coe ◌∈ᵖ◌
+    of_equiv {R} {L} {L'} e = mk (in_eq (
+          LieSubmodule.ext _ ⊥ₒ λ x'.
+            (λ hx'.
+                let this : ⟦ LieEquiv.symm e ⟧ x' ∈ LinearMap.ker (killing_form R L) = dec (in_eq (
+                    LinearMap.ext λ y.
+                      rw (← killing_form_of_equiv_apply e (⟦ LieEquiv.symm e ⟧ x') y,
+                          LieEquiv.apply_symm_apply e x', LieModule.trace_form_comm R L' L' x')
+                        ((LieIdeal.mem-killing_compl R L' ⊤).0 hx' _
+                          (LieSubmodule.mem-top {R = R} {L = L'} _)))) in
+                via
+                  (LinearEquiv.congr_arg {e = LieEquiv.to_linear_equiv e} (
+                    out_eq
+                      (subst (λ K. ⟦ LieEquiv.symm e ⟧ x' ∈ K) (ker-killing_form-eq-bot R L) this)))
+                  (simp (LieEquiv.apply_symm_apply, map-zero {M = L} {N = L'})),
+              λ hx. (LieIdeal.mem-killing_compl R L' ⊤).1 λ y _.
+                rw (out_eq hx, LieModule.trace_form_comm R L' L' y)
+                  (LinearMap.map-zero₂ (killing_form R L') y))))
+
+pub from LieAlgebra.IsKilling use
+    encodes as LieAlgebra-IsKilling-encodes, is_semisimple as LieAlgebra-IsKilling-is_semisimple,
+    has_trivial_radical as LieAlgebra-IsKilling-has_trivial_radical,
+    mere as LieAlgebra-IsKilling-mere
+
+pub mod LieEquiv where
+  pub is_killing {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rL' : LieRing L'⦄
+      ⦃algRL' : LieAlgebra R L'⦄ ⦃kilRL : LieAlgebra.IsKilling R L⦄ (e : L ≃ₗ⁅⁆⟨ R ⟩ L')
+      → LieAlgebra.IsKilling R L'
+  is_killing e = LieAlgebra.IsKilling.of_equiv e
+
+pub mod LieIdeal where
+  pub IsCompl-killing_compl {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃rL : LieRing L⦄
+      ⦃algKL : LieAlgebra K L⦄ ⦃kilKL : LieAlgebra.IsKilling K L⦄ ⦃finKL : Module.Finite K L⦄
+      (I : LieIdeal K L)
+      → IsCompl I (killing_compl K L I)
+  unfolding LinearMap.BilinForm.IsReflᵖ LinearMap.Nondegenerateᵖ LinearMap.SeparatingLeftᵖ Set
+      Set.inter SetLike.coe ◌∈ᵖ◌
+  IsCompl-killing_compl {K} {L} I = LieSubmodule.IsCompl-to_submodule.0 (
+      subst⁻¹
+        (IsCompl ⦃oα = Submodule.partial_order⦄
+          ⦃oα' = mathlib.Algebra.Module.Submodule.Lattice.Submodule.complete_lattice.to_bounded_order⦄
+          I.to_submodule)
+        (to_submodule-killing_compl K L I)
+        ((LinearMap.BilinForm.IsCompl-orthogonal_iff_Disjoint (LinearMap.IsSymm.is_refl
+              (LieModule.trace_form-IsSymm K L L))).1
+          (subst
+            (Disjoint ⦃oα = Submodule.partial_order⦄ ⦃oα' = Submodule.order_bot⦄ I.to_submodule)
+            (to_submodule-killing_compl K L I) (LieSubmodule.Disjoint-to_submodule.1 D))))
+    where
+      T : (x y z : L)
+          → x ∈ killing_compl K L I
+          → y ∈ I
+          → ⟦ LieModule.trace_form K L L ⟧₂ ⁅ x ， y ⁆ z ≡ 𝟘
+      T x y z hx hy =
+          rw (LieModule.trace_form_apply_lie_apply K L L x y z,
+              LieModule.trace_form_comm K L L x ⁅ y ， z ⁆)
+            ((mem-killing_compl K L I).0 hx ⁅ y ， z ⁆ (lie-mem_left K L I y z hy))
+
+      D : Disjoint I (killing_compl K L I)
+      D =
+          let J = I ⊓ killing_compl K L I in
           Disjoint.iff.1 (
-            (IsAtom.lt_iff hI).0 (
-              lt_iff_le-and-ne.1 (inf-le_left {a = I} {b = O},
-                λ e. (IsAtom.unfold hI).0 (
-                  eq-bot_iff.1 (
-                    rw (← lie-eq_self_of_IsAtom_of_nonabelian I hI (hL I hI)) (
-                      (LieSubmodule.lie_span-le {N = ⊥ₒ}).1 (
-                        Set.Subset.fold λ a a'. obtain (out_ex a') λ x h. obtain (out_ex h) λ y h.
-                          rw (← out_eq h) (
-                            Set.mem-singleton_iff.1 (
-                              LinearMap.SeparatingLeft.unfold (hΦ_nondeg ⬝₀) ⁅ x.0 ， y.0 ⁆ λ z.
-                                rw (LinearMap.BilinForm.LieInvariant.unfold hΦ_inv x.0 y.0 z) (
-                                  neg-eq-zero.1 (dec (
-                                    inf-eq_left.0 e
-                                    ⬝ ⁅ x.0 ， z ⁆
-                                    ⬝ lie-mem_left R L I x.0 z x.1
-                                    ⬝ y.0
-                                    ⬝ y.1))))))))))))
-
-    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-        ⦃rL : LieRing L⦄ ⦃algKL : LieAlgebra K L⦄ ⦃finKL : Module.Finite K L⦄
-        (Φ : LinearMap.BilinForm K L) (hΦ_nondeg : LinearMap.BilinForm.Nondegenerate Φ)
-        (hΦ_inv : LinearMap.BilinForm.LieInvariant L Φ) (hΦ_refl : LinearMap.BilinForm.IsRefl Φ)
-        (hL : (I : LieIdeal K L) → IsAtom I → ¬ IsLieAbelian (↥ I)) where
-      pub orthogonal-IsCompl-to_submodule : (I : LieIdeal K L) (hI : IsAtom I)
-          → IsCompl I.to_submodule (orthogonal Φ hΦ_inv I).to_submodule
-      unfolding orthogonal
-      orthogonal-IsCompl-to_submodule I hI =
-          (LinearMap.BilinForm.IsCompl-orthogonal_iff_Disjoint hΦ_refl).1
-            (LieSubmodule.Disjoint-to_submodule.1 (orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL I hI))
-
-      pub orthogonal-IsCompl :
-          (I : LieIdeal K L) (hI : IsAtom I) → IsCompl I (orthogonal Φ hΦ_inv I)
-      orthogonal-IsCompl I hI =
-          LieSubmodule.IsCompl-to_submodule.0 (orthogonal-IsCompl-to_submodule I hI)
-
-      pub restrict-Nondegenerate : (I : LieIdeal K L) (hI : IsAtom I)
-          → LinearMap.BilinForm.Nondegenerate
-              (LinearMap.BilinForm.restrict Φ (LieIdeal.to_lie_subalgebra K L I).to_submodule)
-      unfolding orthogonal LieIdeal.to_lie_subalgebra
-      restrict-Nondegenerate I hI =
-          (LinearMap.BilinForm.restrict-Nondegenerate_iff_IsCompl-orthogonal hΦ_refl).1
-            (orthogonal-IsCompl-to_submodule I hI)
-
-      pub restrict-orthogonal-Nondegenerate : (I : LieIdeal K L) (hI : IsAtom I)
-          → LinearMap.BilinForm.Nondegenerate (
-              LinearMap.BilinForm.restrict Φ
-                (LieIdeal.to_lie_subalgebra K L (orthogonal Φ hΦ_inv I)).to_submodule)
-      unfolding orthogonal LieIdeal.to_lie_subalgebra
-      restrict-orthogonal-Nondegenerate I hI =
-          let h : IsCompl (LinearMap.BilinForm.orthogonal Φ I.to_submodule)
-              (LinearMap.BilinForm.orthogonal Φ (LinearMap.BilinForm.orthogonal Φ I.to_submodule)) =
-            rw (LinearMap.BilinForm.orthogonal-orthogonal hΦ_nondeg hΦ_refl I.to_submodule)
-              (IsCompl.symm (orthogonal-IsCompl-to_submodule I hI)) in
-          (LinearMap.BilinForm.restrict-Nondegenerate_iff_IsCompl-orthogonal hΦ_refl).1 h
-
-      pub atomistic : (I : LieIdeal K L) → s_sup (set_of λ J. IsAtomᵖ J ∧ᵖ J ≤ᵖ I) ≡ I
-      atomistic I = WellFounded.Nat.fix (λ I. finrank K (↥ I.to_submodule)) go I
-        where
-          go : (I : LieIdeal K L)
-              → ((y : LieIdeal K L)
-                  → finrank K (↥ y.to_submodule) < finrank K (↥ I.to_submodule)
-                  → s_sup (set_of λ J. IsAtomᵖ J ∧ᵖ J ≤ᵖ y) ≡ y)
-              → s_sup (set_of λ J. IsAtomᵖ J ∧ᵖ J ≤ᵖ I) ≡ I
-          go I ih =
-              le_antisymm
-                (s_sup-le λ J h. let h' : El (IsAtomᵖ J ∧ᵖ J ≤ᵖ I) = unfold Set ◌∈ᵖ◌ in h in h' ⬝₁)
-                (by_em (I ≡ ⊥ₒ) (λ hI. le_trans (le_of_eq hI) bot-le)
-                  λ hI. obtain (Or.resolve_left (eq-bot-or_exists_IsAtom-le I) hI) λ J p.
-                    let O = orthogonal Φ hΦ_inv J in
-                    le_trans
-                      (le_of_eq (
-                        sym (top-inf-eq I)
-                        ∙ ap (◌⊓ I) (
-                            sym (Codisjoint.eq-top (IsCompl.codisjoint (orthogonal-IsCompl J p.0))))
-                        ∙ sup-inf_assoc_of_le O p.1))
-                      (sup-le (le-s_sup unfold Set ◌∈ᵖ◌ in in_and p.0 p.1) (
-                        le_trans
-                          (le_of_eq (sym (
-                              ih (O ⊓ I) (
-                                Submodule.finrank-lt-finrank_of_lt (
-                                  lt_of_le-not-ge
-                                    ((LieSubmodule.to_submodule-le-to_submodule (O ⊓ I) I).1
-                                      inf-le_right)
-                                    λ h. (IsAtom.unfold p.0).0 (
-                                      eq-bot_iff.1 (
-                                        Disjoint.unfold
-                                          (orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL J p.0) J le_rfl
-                                          (le_trans p.1 (
-                                            le_trans
-                                              ((LieSubmodule.to_submodule-le-to_submodule I
-                                                  (O ⊓ I)).0
-                                                h)
-                                              inf-le_left)))))))))
-                          (s_sup-le-s_sup (
-                            Set.of_pred-subset-of_pred.1
-                              λ a h. in_and (h ⬝₀) (le_trans (h ⬝₁) inf-le_right))))))
-
-      -- A finite-dimensional Lie algebra over a field is semisimple if it does not have non-trivial
-      -- abelian ideals and it admits a non-degenerate reflexive invariant bilinear form.
-      -- Here a form is *invariant* if it is compatible with the Lie bracket:
-      -- `Φ ⁅ x ， y ⁆ z ≡ Φ x ⁅ y ， z ⁆`.
-      pub IsSemisimple-of_Nondegenerate : IsSemisimple K L
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      IsSemisimple-of_Nondegenerate =
-          IsSemisimple.intro e1
-            (SSupIndep.fold λ I hI.
-              let hA : IsAtom I = hI in
-              Disjoint.mono_right
-                (s_sup-le λ J hJ.
-                  le I J hA ((Set.mem-sdiff J).0 hJ).0
-                    λ e. ((Set.mem-sdiff J).0 hJ).1 (Set.mem-singleton_iff.1 e))
-                (orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL I hA))
-            hL
-        where
-          e1 : s_sup (set_of λ (I : LieIdeal K L). IsAtomᵖ I) ≡ ⊤
-          e1 =
-              sym (
-                ap (λ (p : LieIdeal K L → Ω). s_sup (set_of p))
-                  (fun_ext λ J. propext (λ h. h ⬝₀, λ h. in_and h (le-top {a = J}))))
-              ∙ atomistic ⊤
-
-          core : (I J : LieIdeal K L)
-              → IsAtom I
-              → IsAtom J
-              → J ≢ I
-              → (x : ↥ J) (y w : L) → El (w ∈ᵖ I)
-              → ⟦ Φ ⟧₂ w ⁅ x.0 ， y ⁆ ≡ 𝟘
-          core I J hA hJ hJI x y w hw = neg-eq-zero.0 (
-              sym (LinearMap.BilinForm.LieInvariant.unfold hΦ_inv x.0 w y)
-              ∙ ap (λ t. ⟦ Φ ⟧₂ t y)
-                  ((LieSubmodule.mem-bot {R = K} {L = L} ⁅ x.0 ， w ⁆).0 (
-                    rw (← Disjoint.eq-bot (IsAtom.Disjoint-of_ne hJ hA hJI)) (
-                      LieSubmodule.lie-le-inf J I ⬝ ⁅ x.0 ， w ⁆ ⬝ LieSubmodule.lie-mem-lie x.1 hw)))
-              ∙ LinearMap.map-zero₂ Φ y)
-
-          le : (I J : LieIdeal K L) → IsAtom I → IsAtom J → J ≢ I → J ≤ orthogonal Φ hΦ_inv I
-          le I J hA hJ hJI =
-              rw (← lie-eq_self_of_IsAtom_of_nonabelian J hJ (hL J hJ),
-                  LieSubmodule.LieIdeal-oper_eq-span J J)
-                (LieSubmodule.lie_span-le.1 (
-                  Set.Subset.fold λ z hz. rw (orthogonal-carrier Φ hΦ_inv I) (
-                    obtain (out_ex hz) λ x hx. obtain (out_ex hx) λ y e.
-                      in_all
-                        λ w. in_all λ hw. in_eq (rw (← out_eq e) (core I J hA hJ hJI x y.0 w hw)))))
+            LieAlgebra.IsKilling.ideal_eq-bot_of_IsLieAbelian J
+              ⦃laLI = (LieSubmodule.lie-abelian_iff_lie_self_eq-bot J).1 (
+                (LieSubmodule.lie-eq-bot_iff J J).1 λ x a y b. dec (
+                  LieAlgebra.IsKilling.killing_form-Nondegenerate K L ⬝₀
+                  ⬝ ⁅ x ， y ⁆
+                  ⬝ in_all λ z. in_eq (T x y z (dec (out_and a).1) (dec (out_and b).0))))⦄)
 
 -- ── rulesets
-pub ruleset simps =
-    (LieAlgebra.InvariantForm.orthogonal-to_submodule, LieAlgebra.InvariantForm.orthogonal-carrier)
+pub ruleset simps = (LieAlgebra.IsKilling.killing_compl-top-eq-bot,
+    LieAlgebra.IsKilling.ker-killing_form-eq-bot, LieAlgebra.killing_form_of_equiv_apply)

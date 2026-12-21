@@ -1,27 +1,26 @@
--- expect: reject [CannotInfer] w
+-- expect: reject [Scope] sT
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `where`-bound function is determined where it stands, by the block's own text: its type (docs/elaborator/s4 §4.12) and
--- its body. It is lifted to a definition of its own before the right-hand side that uses it is read. Here `g`'s field `b`
--- is a blank that only the clause's right-hand side settles (as `foo n h`).
--- Admitted, `g`'s body would come to mention `h`, whose type names `g`: no admission order keeps both as
--- references. What the clause compiler's elaboration of a right-hand side settles in a helper need not be what the text
--- says (matches §9.7).
-pub data ℕ : Type 0 where
+-- The functions of a `mutual` block are hidden in the `where` blocks of its members (docs/elaborator/s4 §4.12, D10), and are members of
+-- the group all the same: a helper needs a fresh name. (Were this admitted, `sF` would mean the helper inside the block and the
+-- block's function in the clause's right-hand side.)
+data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pub record R : Type 0 where
-  pub a : ℕ
-  pub b : ℕ
+mutual
+  data T : Type 0 where
+    t : F → T
+  data F : Type 0 where
+    nil : F
+    cons : T → F → F
 
-abbrev foo : (n : ℕ) → Id ℕ n n → ℕ
-foo n p = n
-
-abbrev w : ℕ → ℕ
-w zero = zero
-w (suc n) = let p : Id ℕ g.b (foo n h) = refl in g.a where
-  g : R
-  g = record { a = n ; b = _ }
-  h : Id ℕ g.a n
-  h = refl
+abbrev mutual
+  sT : T → ℕ
+  sT (t f) = sF f
+    where
+      sF : F → ℕ
+      sF x = suc zero
+  sF : F → ℕ
+  sF nil = zero
+  sF (cons x f) = sT x

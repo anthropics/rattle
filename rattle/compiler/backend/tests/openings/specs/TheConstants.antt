@@ -1,11 +1,10 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from std.List use List, [], ◌∷◌
+//! How O3's code takes its frame.
 
-abbrev pub tests-TAKES_FRAME : List ℕ
-tests-TAKES_FRAME = [ 72, 129, 236 ]
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
 
-abbrev pub tests-AIMS_BELOW : List ℕ
-tests-AIMS_BELOW = [ 72, 141, 132, 36 ]
+#[cfg(test)]
+mod tests;

@@ -1,32 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The shuffles that are particular to x86, on numbers.
+-- The model gives a vector's lanes by their index, and we give them as a list.
 
-from Prim.Native.Nat use ℕ, ◌%◌
-from RattleLemmas.Digits use to_digits
-from RattleLemmas.Lanes use join_lanes, lanes, map_lanes, saturate_signed, saturate_unsigned
-from RattleLemmas.Lists use pick
-from RattleLemmas.Widths use Width, w8
-from X86.Syntax.General use Sign
-from native.Bool use ltb
-from native.List use get_or
-from std.Bool use cond
+from Prim.Native.Nat use ℕ, ◌<◌
+from native.List use get_or, length
+from std.List use List
+from std.Path use ◌≡◌
 
--- Each two bits of `order` say which of four lanes to take.
-abbrev pub shuffle_four : (size order : ℕ) → Width → (vector : ℕ) → ℕ
-shuffle_four size order w vector = join_lanes w (pick 0 (lanes size w vector) (to_digits 4 4 order))
-
-abbrev pub broadcast : (size : ℕ) → Width → (word : ℕ) → ℕ
-broadcast size w word = map_lanes size w (λ _. word) 0
-
--- An index wraps at 16, but gives zero if its top bit is set.
-abbrev pub look_up_byte : (table index : ℕ) → ℕ
-look_up_byte table index = cond (ltb index 128) (get_or (lanes 16 w8 table) (index % 16) 0) 0
-
-abbrev pub look_up_bytes : (table indices : ℕ) → ℕ
-look_up_bytes table = map_lanes 16 w8 (look_up_byte table)
-
-abbrev pub saturate_as : Sign → Width → (wide : ℕ) → ℕ
-saturate_as Sign.unsigned = saturate_unsigned
-saturate_as Sign.signed = saturate_signed
+-- The list has the function's first `count` values.
+pub record Tabulates {A : Type 0} (values : List A) (count : ℕ) (value_at : ℕ → A) : Type 0 where
+  pub has_length : length values ≡ count
+  pub entry : (i : ℕ) (default : A) → i < count → get_or values i default ≡ value_at i

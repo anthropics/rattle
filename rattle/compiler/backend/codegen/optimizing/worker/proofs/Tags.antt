@@ -1,270 +1,207 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A tag of 0 stands for some variant, however the variants are laid out.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from RattleIntegers.Integer use modulo, pos
-from RattleLanguage.Bytes use Bytes, read_digits, read_number
-from RattleLanguage.Layout use Layout, extent_of, shape_from
-from RattleLanguage.Layout.Rules use
-    Case, Extent, Plan, Slot, arrangement_of, at_offsets, best_plan, case_of, cases_from,
-    has_no_values, last_best, place_fields, place_in_order, present, round_up, tag_size,
-    takes_no_room, with_no_tag, with_tag_in_front, with_tag_in_niche
-from RattleLanguage.Layout.Shapes use Field, Shape, index_of_tag, is_number, variant_of_tag
-from RattleLanguage.Options use all, bind, only_if, pair_up
-from RattleLanguage.Syntax use Repr
-from RattleLanguage.Target use Endianness, Target, big_endian, little_endian
-from RattleLanguage.Value use byte, no_provenance, width
-from native.Bool use leb, ltb
-from native.List use get_elem?, get_or, length
-from native.Nat use zero-mod
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+-- The test's lookups, from what a function uses.
+from RattleGenerated.Prelude use ThisTarget
+mod Uses {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ
+from Rattle.o3_worker.crate.proofs.Tags use IfSome
+from Rattle.o3_worker.crate.proofs.Zeros {𝓁} use
+    AreTrue, HasRepr, IsInside, Lookups, Reads, allows_zeros, is_plain, zeroed
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleDescriptions.Crate {𝓁} use Every
+from RattleDescriptions.Linking.Builtins {𝓁} use has_arrays
+from RattleDescriptions.Use {𝓁} use Basics, Use, UseHolds, UsesHold, ownership
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Syntax use Repr, TypeDefinition
+from RattleLanguage.Target use PointerSize, bits32, bits64
+from RattleLanguage.Types use Declarations, GenericArgs, instance_of, variants_of
+from RattleLanguage.Value use Value
+from RattleOwnership.Formula {𝓁} use Definition, Formula, fatom, fboth, fholds, fown, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation
+from RattleOwnership.Meaning {𝓁} use defining, own
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Name {𝓁} use Name, concrete_of, nothing
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Slice {𝓁} use array_id
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleSep.Statements.Known use known_variants
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, itself, mono, ◌⨾◌
+from RattleStatements.Linking.Finding {𝓁} use IfFound
+from RattleStatements.Proofs.Calls {𝓁} use depth_used, impls_used, known_by, types_used
+from RattleTypes.Observing use observed_always
+from RattleTyping.Givens {𝓁} use find_use, found_by_key, use_among
+from native.Bool use eqb, eqb-eq-true_iff, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, sym, ◌≡◌
 
-abbrev pub zeros : Bytes
-zeros _ = byte 0 no_provenance
+-- ---- Types that own just their fields
 
-zero_digits : (size : ℕ) → read_digits size zeros ≡ some 0
-zero_digits zero = refl
-zero_digits (suc size) = λ i. bind (zero_digits size i) λ high. some (0 + 256 * high)
+abbrev pub Owned : Type (𝓁 + 1)
+Owned = (arguments : Name) → Model → Value → Formula
 
-pub reads_zero : (order : Endianness) (size : ℕ) → read_number order size zeros ≡ some 0
-reads_zero little_endian = zero_digits
-reads_zero big_endian = zero_digits
+abbrev pub sample : Definition → Formula
+sample it = it.owned nil Value.unit
 
--- ---- Options
+abbrev pub held_by : Definition → Name
+held_by it = elim (sample it) [ fboth (fholds T _ _) _ ↦ T | _ ↦ nothing ]
 
-abbrev pub IfSome {κ} : {A : Type 0} → (A → Type κ) → Option A → Type κ
-IfSome P (some a) = P a
-IfSome _ none = Unit {κ}
+mod _ (D : Declarations) where
+  -- Built-in types have small ids.
+  abbrev pub is_data : (id : ℕ) → (Declarations → Name → Definition) → Bool
+  is_data id it =
+      ltb 255 id
+      && elim (sample (it D nothing)) [ fboth (fholds _ _ _) (fatom _) ↦ true | _ ↦ false ]
 
-pub after {ℓ κ} :
-    {A B : Type 0} (P : A → Type ℓ) (Q : B → Type κ) (first : Option A) {next : A → Option B}
-    → IfSome P first
-    → ((a : A) → P a → IfSome Q (next a))
-    → IfSome Q (bind first next)
-after _ _ none _ _ = tt
-after _ _ (some a) it rest = rest a it
+  abbrev pub as_defined : Use → Owned
+  as_defined (ownership id it) = cond (is_data id it) (λ a. (it D a).owned) λ _ _ _. ftrue
+  as_defined _ = λ _ _ _. ftrue
 
-pub if_kept {κ} : {A : Type 0} (P : A → Type κ) (b : Bool) {a : A} → P a → IfSome P (only_if b a)
-if_kept _ true it = it
-if_kept _ false _ = tt
+  abbrev pub just_fields : (Declarations → Name → Definition) → Owned
+  just_fields it a m v = fown (held_by (it D a)) m v ⋆ fobservation λ _. Unit {𝓁}
 
-pub either {ℓ κ} : {A : Type ℓ} (P : A → Type κ) (b : Bool) {x y : A} → P x → P y → P (cond b x y)
-either _ true it _ = it
-either _ false _ it = it
+  abbrev pub with_no_invariant : Use → Owned
+  with_no_invariant (ownership id it) = cond (is_data id it) (just_fields it) λ _ _ _. ftrue
+  with_no_invariant _ = λ _ _ _. ftrue
 
--- ---- The variant
+  abbrev pub inside_by : (id : ℕ) (arguments : Name) → Option Use → Option Name
+  inside_by id a (some (ownership own it)) =
+      cond (eqb own id) (cond (is_data own it) (some (held_by (it D a))) none) none
+  inside_by _ _ _ = none
 
-abbrev pub IsBelow : (count : ℕ) → Option ℕ → Type 0
-IsBelow count (some k) = k < count
-IsBelow _ none = ⊥
+abbrev pub if_unrestricted : Option TypeDefinition → Option Repr
+if_unrestricted (some it) = elim it.repr.valid [ none ↦ some it.repr | some _ ↦ none ]
+if_unrestricted none = none
 
-found_or_else : (tags : List (Option ℕ)) (first count : ℕ) (otherwise : Option ℕ)
-    → first + length tags ≡ count
-    → IsBelow count otherwise
-    → IsBelow count (index_of_tag 0 first tags otherwise)
-found_or_else [] _ _ _ _ it = it
-found_or_else (tag ∷ rest) first count otherwise e it =
-    let e' : first + suc (length rest) ≡ count = e in
-    let here : first < count = omega only e' in
-    either (IsBelow count) (is_number 0 tag) {x = some first} here
-      (found_or_else rest (first + 1) count otherwise (omega only e') it)
+abbrev pub lookups : List Use → Declarations → Lookups
+lookups uses D = record {
+  repr = elim [ instance_of id _ ↦ if_unrestricted (types_used uses id) | _ ↦ none ];
+  variants = variants_of (record D {
+    types = types_used uses;
+    impls = impls_used uses;
+    limits = record D.limits { max_type_depth = depth_used uses };
+  });
+  inside = λ id a. inside_by D id a (find_use (1, id) uses);
+}
 
-same_length : {A B : Type 0} (f : A → B) (all : List A) → length (map f all) ≡ length all
-same_length _ [] = refl
-same_length f (_ ∷ rest) = ap suc (same_length f rest)
+abbrev pub each : (Use → Owned) → List Use → List Owned
+each _ [] = []
+each f (first ∷ rest) = f first ∷ each f rest
 
-abbrev Each : (Case → Type 0) → List Case → Type 0
-Each _ [] = Unit
-Each P (first ∷ rest) = P first × Each P rest
+-- ---- What a proof shows by `refl`
 
-best_is_one : (P : Case → Type 0) (score : Case → ℕ) (cases : List Case)
-    → Each P cases
-    → IfSome P (last_best score cases)
-best_is_one _ _ [] _ = tt
-best_is_one P score (first ∷ rest) each =
-    elim (last_best score rest)
-        as (λ o.
-          IfSome P o
-          → IfSome P (elim o as (λ _. Option Case) [
-            | some later ↦ some (cond (ltb (score later) (score first)) first later)
-            | none ↦ some first
-          ])) [
-            | some later ↦ either P (ltb (score later) (score first)) each.0
-            | none ↦ λ _. each.0
-          ]
-      (best_is_one P score rest each.1)
+abbrev pub HaveNoInvariants : List Use → Declarations → Type (𝓁 + 1)
+HaveNoInvariants uses D = each (as_defined D) uses ≡ each (with_no_invariant D) uses
 
-are_numbered : (repr : Repr) (first count : ℕ) (all : List (List Extent))
-    → first + length (cases_from repr first all) ≡ count
-    → Each (λ case. case.index < count) (cases_from repr first all)
-are_numbered _ _ _ [] _ = tt
-are_numbered repr first count (_ ∷ rest) e =
-    let e' : first + suc (length (cases_from repr (first + 1) rest)) ≡ count = e in
-    let here : first < count = omega only e' in
-    (here, are_numbered repr (first + 1) count rest (omega only e'))
+-- The test compares types, so it needs to know which one a `usize` is.
+abbrev pub IsPlainAt : List Use → (Declarations → Name) → PointerSize → Declarations → Type 0
+IsPlainAt uses T size D =
+    let sized = record D { target = record D.target { pointer_size = size } } in
+    is_plain (lookups uses sized) 256 (T sized) (concrete_of (T sized)) ≡ true
 
-abbrev ReadsZero : List Case → Plan → Type 0
-ReadsZero cases plan =
-    IsBelow (length cases) (index_of_tag 0 0 (map plan.tag_of cases) plan.untagged)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Basics) (callees : ℕ) where
+  abbrev IsKnown : Use → Type (𝓁 + 1)
+  IsKnown one =
+      UseHolds G callees one
+      × (as_defined S.declarations one ≡ with_no_invariant S.declarations one)
 
-by_untagged :
-    (cases : List Case) (plan : Plan) → IsBelow (length cases) plan.untagged → ReadsZero cases plan
-by_untagged cases plan =
-    found_or_else (map plan.tag_of cases) 0 (length cases) plan.untagged
-      (omega only (same_length plan.tag_of cases))
+  are_known : (uses : List Use)
+      → UsesHold G callees uses
+      → HaveNoInvariants uses S.declarations
+      → Every IsKnown uses
+  are_known [] _ _ = tt
+  are_known (_ ∷ rest) hold e =
+      let first : List Owned → Owned = elim [ it ∷ _ ↦ it | [] ↦ λ _ _ _. ftrue ] in
+      let others : List Owned → List Owned = elim [ _ ∷ it ↦ it | [] ↦ [] ] in
+      ((hold.0, λ i. first (e i)), are_known rest hold.1 λ i. others (e i))
 
-mod _ (target : Target) (first : Case) (rest : List Case) (has_values : has_no_values first ≡ false)
-    (is_zero : first.discriminant ≡ pos 0)
-    (numbered : Each (λ case. case.index < length (first ∷ rest)) (first ∷ rest)) where
-  in_front : (size : ℕ) → ReadsZero (first ∷ rest) (with_tag_in_front target (first ∷ rest) size)
-  in_front size =
-      let plan = with_tag_in_front target (first ∷ rest) size in
-      let is_tag : plan.tag_of first ≡ some 0 =
-        (λ i. only_if (not (has_values i)) (modulo (is_zero i) (256 ^ size)))
-        ∙ ap some {x = 0 % 256 ^ size} {y = 0} (zero-mod (256 ^ size)) in
-      let is_first : 0 < suc (length rest) = omega in
-      subst
-        (λ tag. IsBelow (suc (length rest)) (index_of_tag 0 0 (tag ∷ map plan.tag_of rest) none))
-        (sym is_tag) is_first
-
-  with_none : ReadsZero (first ∷ rest) (with_no_tag target (first ∷ rest))
-  with_none =
-      let is_first : (with_no_tag target (first ∷ rest)).untagged ≡ some first.index = λ i.
-        bind
-          (get_elem?
-            (cond (has_values i && all takes_no_room first.extents) (present rest)
-              (first ∷ present rest))
-            0)
-          λ (case : Case). some case.index in
-      by_untagged (first ∷ rest) (with_no_tag target (first ∷ rest))
-        (subst (IsBelow (length (first ∷ rest))) (sym is_first) numbered.0)
-
-  by_host : {fits : Case → Bool} {plan : Case → Plan} (whole : Option Plan)
-      → bind
-          (last_best (λ (case : Case). case.size) (first ∷ rest))
-          (λ host. only_if (fits host) (plan host))
-        ≡ whole
-      → ((host : Case) → (plan host).untagged ≡ some host.index)
-      → IfSome (ReadsZero (first ∷ rest)) whole
-  by_host {fits} {plan} _ e is_host =
-      let cases = first ∷ rest in
-      let IsCase = λ (case : Case). case.index < length cases in
-      let size = λ (case : Case). case.size in
-      subst (IfSome (ReadsZero cases)) e (
-        after IsCase (ReadsZero cases) (last_best size cases)
-          {next = λ host. only_if (fits host) (plan host)} (best_is_one IsCase size cases numbered)
-          λ host it. if_kept (ReadsZero cases) (fits host) {a = plan host} (
-            by_untagged cases (plan host) (subst (IsBelow (length cases)) (sym (is_host host)) it)))
-
-  in_niche : IfSome (ReadsZero (first ∷ rest)) (with_tag_in_niche target (first ∷ rest))
-  in_niche = by_host (with_tag_in_niche target (first ∷ rest)) refl λ _. refl
-
-  in_best : ReadsZero (first ∷ rest) (best_plan target (first ∷ rest))
-  in_best =
-      let cases = first ∷ rest in
-      let plain = with_tag_in_front target cases (tag_size target cases) in
-      let or_plain : (is_better : Plan → Bool) (other : Option Plan)
-          → IfSome (ReadsZero cases) other
-          → ReadsZero cases (elim other as (λ _. Plan) [
-            | some it ↦ cond (is_better it) it plain
-            | none ↦ plain
-          ]) =
-        λ is_better. elim [
-          | some it ↦ λ reads. either (ReadsZero cases) (is_better it) reads (in_front _)
-          | none ↦ λ _. in_front _
+  is_inside : (id : ℕ) (a : Name) (found : Option Use)
+      → IfFound IsKnown found
+      → IfFound (IsInside id a) (inside_by S.declarations id a found)
+  is_inside id a (some (ownership own_id it)) known =
+      let D = S.declarations in
+      let T = held_by (it D a) in
+      let if_data : own_id ≡ id
+          → (b : Bool)
+          → ◌≡◌ {A = Owned} (cond b (λ x. (it D x).owned) λ _ _ _. ftrue)
+              (cond b (just_fields D it) λ _ _ _. ftrue)
+          → IfFound (IsInside id a) (cond b (some T) none) =
+        λ same. elim [
+          | true ↦ λ e. record {
+            definition = it D;
+            defines = subst (λ n. Defines n (it D)) same known.0;
+            follows = λ m v.
+                alone
+                ⨾ mono itself (observed_always {P = λ _. Unit {𝓁}} λ _. tt)
+                ⨾ along (λ (owned : Owned). defining (owned a m v)) (sym e);
+          }
+          | false ↦ λ _. tt
         ] in
-      either (ReadsZero cases) (leb (length (present cases)) 1) with_none
-        (or_plain _ (with_tag_in_niche target cases) in_niche)
+      elim (eqb own_id id)
+          as (λ b.
+            eqb own_id id ≡ b
+            → IfFound (IsInside id a) (cond b (cond (is_data D own_id it) (some T) none) none)) [
+              | true ↦ λ e. if_data ((eqb-eq-true_iff own_id id).0 e) (is_data D own_id it) known.1
+              | false ↦ λ _. tt
+            ]
+        refl
+  is_inside _ _ _ _ = tt
 
-abbrev pub shape_for : Target → Repr → List (List Layout) → Shape
-shape_for target repr variants =
-    shape_from (arrangement_of target repr (map (map extent_of) variants)) variants
+  has_repr : (id : ℕ) (arguments : GenericArgs) (found : Option TypeDefinition)
+      → ((it : TypeDefinition) → found ≡ some it → S.declarations.types id ≡ some it)
+      → IfSome (HasRepr (instance_of id arguments)) (if_unrestricted found)
+  has_repr _ _ none _ = tt
+  has_repr id arguments (some it) is_declared =
+      elim it.repr.valid
+          as (λ valid.
+            it.repr.valid ≡ valid
+            → IfSome (HasRepr (instance_of id arguments))
+                (elim valid as (λ _. Option Repr) [ none ↦ some it.repr | some _ ↦ none ])) [
+                  | none ↦ λ e. (it, is_declared it refl, refl, e)
+                  | some _ ↦ λ _. tt
+                ]
+        refl
 
-mod _ (target : Target) (repr : Repr) (first : List Layout) (rest : List (List Layout))
-    (has_values : has_no_values (case_of repr 0 (map extent_of first)) ≡ false) where
-  pub is_inhabited : (shape_for target repr (first ∷ rest)).inhabited ≡ true
-  is_inhabited =
-      λ i. not (has_values i && all has_no_values (cases_from repr 1 (map (map extent_of) rest)))
+  if_found : {A : Type 0} (P : A → Type 0) (found : Option A)
+      → ((a : A) → found ≡ some a → P a)
+      → IfSome P found
+  if_found _ none _ = tt
+  if_found _ (some a) it = it a refl
 
-  pub zero_is_a_variant :
-      get_or repr.discriminants 0 (pos 0) ≡ pos 0
-      → IsBelow
-          (length (cases_from repr 0 (map (map extent_of) (first ∷ rest))))
-          (variant_of_tag (shape_for target repr (first ∷ rest)) 0)
-  zero_is_a_variant is_zero =
-      let all = map (map extent_of) (first ∷ rest) in
-      let cases = cases_from repr 0 all in
-      let one = case_of repr 0 (map extent_of first) in
-      let others = cases_from repr 1 (map (map extent_of) rest) in
-      let numbered = are_numbered repr 0 (length cases) all omega in
-      elim repr.tag
-        as (λ tag. ReadsZero cases (elim tag as (λ _. Plan) [
-          | some ty ↦ with_tag_in_front target cases (width ty / 8)
-          | none ↦ best_plan target cases
-        ])) [
-          | some ty ↦ in_front target one others has_values is_zero numbered (width ty / 8)
-          | none ↦ in_best target one others has_values is_zero numbered
-        ]
-
--- ---- The fields
-
-abbrev pub layouts_of : List Field → List Layout
-layouts_of = map λ (field : Field). field.layout
-
-abbrev placed : List Slot → List Layout → List Field
-placed slots =
-    pair_up {C = Field} (λ offset layout. record { offset = offset; layout = layout })
-      (map (λ (slot : Slot). slot.offset) slots)
-
-kept_in_turn : (all : List Layout) (start : ℕ)
-    → layouts_of (placed (place_fields start (map extent_of all)) all) ≡ all
-kept_in_turn [] _ = refl
-kept_in_turn (first ∷ rest) start =
-    ap (λ others. first ∷ others) (kept_in_turn rest (round_up start first.align + first.size))
-
-kept_at_offsets : (offset : ℕ → ℕ) (all : List Layout)
-    → layouts_of (placed (at_offsets offset (map extent_of all)) all) ≡ all
-kept_at_offsets _ [] = refl
-kept_at_offsets offset (first ∷ rest) =
-    ap (λ others. first ∷ others) (kept_at_offsets (λ number. offset (suc number)) rest)
-
-kept_in_order : (order : List ℕ) (start : ℕ) (all : List Layout)
-    → layouts_of (placed (place_in_order order start (map extent_of all)) all) ≡ all
-kept_in_order [] start all = kept_in_turn all start
-kept_in_order (_ ∷ _) _ all = kept_at_offsets _ all
-
-each_is_kept : (repr : Repr) (start : Case → ℕ) (index : ℕ) (variants : List (List Layout))
-    → map layouts_of (
-        pair_up
-          (pair_up {C = Field} λ offset layout. record { offset = offset; layout = layout })
-          (map
-            (λ (case : Case).
-              map
-                (λ (slot : Slot). slot.offset)
-                (place_in_order case.order (start case) case.extents))
-            (cases_from repr index (map (map extent_of) variants)))
-          variants)
-      ≡ variants
-each_is_kept _ _ _ [] = refl
-each_is_kept repr start index (first ∷ rest) = λ i.
-    let case = case_of repr index (map extent_of first) in
-    kept_in_order case.order (start case) first i ∷ each_is_kept repr start (index + 1) rest i
-
-pub has_its_fields : (target : Target) (repr : Repr) (variants : List (List Layout))
-    → map layouts_of (shape_for target repr variants).variants ≡ variants
-has_its_fields target repr variants =
-    let cases = cases_from repr 0 (map (map extent_of) variants) in
-    let plan : Plan = elim repr.tag [
-      | some ty ↦ with_tag_in_front target cases (width ty / 8)
-      | none ↦ best_plan target cases
-    ] in
-    each_is_kept repr plan.start 0 variants
-
-pub case_count : (repr : Repr) (index : ℕ) (variants : List (List Layout))
-    → length (cases_from repr index (map (map extent_of) variants)) ≡ length variants
-case_count _ _ [] = refl
-case_count repr index (_ ∷ rest) = ap suc (case_count repr (index + 1) rest)
+  pub reads_zeros : (uses : List Use) (T : Declarations → Name)
+      → UsesHold G callees uses
+      → find_use (1, array_id) uses ≡ some has_arrays
+      → HaveNoInvariants uses S.declarations
+      → IsPlainAt uses T bits32 S.declarations
+      → IsPlainAt uses T bits64 S.declarations
+      → IfSome
+          (Reads
+            (own (T S.declarations), zeroed (lookups uses S.declarations) 256 (T S.declarations)))
+          (layout_of S.declarations (concrete_of (T S.declarations)))
+  reads_zeros uses T hold arrays no_invariants narrow wide =
+      let instance builtins = G.runtime.builtins in
+      let D = S.declarations in
+      let K = known_by G callees uses hold in
+      let are_true : AreTrue (lookups uses D) = record {
+        repr = elim [
+          | instance_of id arguments ↦ has_repr id arguments (types_used uses id) (K.has_types id)
+          | _ ↦ tt
+        ];
+        variants = λ c.
+            if_found (λ found. variants_of D c ≡ some found) ((lookups uses D).variants c)
+              (known_variants K c);
+        inside = λ id a.
+            is_inside id a (find_use (1, id) uses)
+              (found_by_key IsKnown (1, id) uses (are_known uses hold no_invariants));
+        arrays = use_among G callees uses hold has_arrays arrays;
+      } in
+      let passes : IsPlainAt uses T D.target.pointer_size D =
+        elim D.target.pointer_size as (λ size. IsPlainAt uses T size D) [
+          | bits32 ↦ narrow
+          | bits64 ↦ wide
+        ] in
+      allows_zeros (lookups uses D) are_true 256 (T D) (concrete_of (T D)) passes
+        (suc D.limits.max_type_depth)

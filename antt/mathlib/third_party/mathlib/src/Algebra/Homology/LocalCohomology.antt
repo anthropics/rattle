@@ -1,551 +1,1060 @@
--- Copyright (c) 2023 Emily Witt. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Emily Witt, Kim Morrison, Jake Levinson, Sam van Gool
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Local cohomology.
+-- # The category of homological complexes up to quasi-isomorphisms
 --
--- This file defines the `i`-th local cohomology module of an `R`-module `M` with support in an
--- ideal `I` of `R`, where `R` is a commutative ring, as the direct limit of Ext modules:
+-- Given a category `C` with homology and any complex shape `c`, we define
+-- the category `HomologicalComplexUpToQuasiIso C c` which is the localized
+-- category of `HomologicalComplex C c` with respect to quasi-isomorphisms.
+-- When `C` is abelian, this will be the derived category of `C` in the
+-- particular case of the complex shape `ComplexShape.up ℤ`.
 --
--- Given a collection of ideals cofinal with the powers of `I`, consider the directed system of
--- quotients of `R` by these ideals, and take the direct limit of the system induced on the `i`-th
--- Ext into `M`.  One can, of course, take the collection to simply be the integral powers of `I`.
---
--- ## References
---
--- * [M. Hochster, *Local cohomology*][hochsterunpublished]
---   <https://dept.math.lsa.umich.edu/~hochster/615W22/lcc.pdf>
--- * [R. Hartshorne, *Local cohomology: A seminar given by A. Grothendieck*][hartshorne61]
--- * [M. Brodmann and R. Sharp, *Local cohomology: An algebraic introduction with geometric
---   applications*][brodmannsharp13]
--- * [S. Iyengar, G. Leuschke, A. Leykin, Anton, C. Miller, E. Miller, A. Singh, U. Walther,
---   *Twenty-four hours of local cohomology*][iyengaretal13]
---
--- ## Tags
---
--- local cohomology, local cohomology modules
+-- Under suitable assumptions on `c` (e.g. chain complexes, or cochain
+-- complexes indexed by `ℤ`), we shall show that `HomologicalComplexUpToQuasiIso C c`
+-- is also the localized category of `HomotopyCategory C c` with respect to
+-- the class of quasi-isomorphisms.
 
-from mathlib.Algebra.Algebra.Defs use Algebra-id
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.Category.Grp.Colimits use AddCommGrpCat-has_colimit
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_module, ModuleCat-linear,
-    ↟◌, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
-from mathlib.Algebra.Category.ModuleCat.Colimits use ModuleCat-HasColimit-has_colimit
-from mathlib.Algebra.Category.ModuleCat.Projective use ModuleCat-enough_projectives
-from mathlib.Algebra.Group.Action.Defs use Monoid-to_mul_action
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.Monoid use pow-zero
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Ring-to_add_comm_group, Ring-to_semiring,
-    Semiring-to_add_comm_monoid
-from mathlib.Base.Notation use Unwrap, Wrap
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-from mathlib.CategoryTheory.Abelian.Ext use Ext
-from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_left_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use CostructuredArrow-category
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.InducedCategory use InducedCategory-Hom-coded
-use mathlib.CategoryTheory.InducedCategory.InducedCategory
-from mathlib.CategoryTheory.IsConnected use Zagᵖ, Zigzagᵖ
-use mathlib.CategoryTheory.IsConnected.Zigzag
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_cancel_comm_monoid, sub-add_cancel
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
+from mathlib.Algebra.Group.Monoid use
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup,
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add
+use mathlib.Algebra.Homology as Up
+from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
+from mathlib.Algebra.Homology.HomologicalComplex use
+    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.Homotopy use Homotopy, Homotopy-coded
+from mathlib.Algebra.Homology.HomotopyCategory use
+    HomotopyCategory, HomotopyCategory-category, HomotopyCategory-coded,
+    HomotopyCategory-full_homological_complex_quotient, HomotopyCategoryᶜ, homotopic
+from mathlib.Algebra.Homology.HomotopyCofiber use HomologicalComplex-has_homotopy_cofiber
+use mathlib.Algebra.Homology.HomotopyCofiber.Homotopy
+from mathlib.Algebra.Homology.QuasiIso use
+    QuasiIso-encodes, homotopy_equivalences-le-quasi_iso, is_iso_homology_map_of_quasi_iso_at
+use mathlib.Algebra.Homology.QuasiIso.QuasiIso
+use mathlib.Algebra.Homology.QuasiIso.QuasiIsoAt
+from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
+    HomologicalComplex-HasHomology-encodes, HomologicalComplex-HasHomology-of
+from mathlib.Algebra.Homology.ShortComplex.Homology use
+    CategoryWithHomology, CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_right_cancel_add_of_add_right_reflect_le
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddLeftMono-to_add_left_reflect_lt, add_right_reflect_le_of_add_left_reflect_le
+from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Final use Functor-initial_of_is_left_adjoint
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use functor_category_has_colimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-use mathlib.Core.Prelude.PLift
-use mathlib.Core.Prelude.ULift
-from mathlib.Instances.Parts.Limits use
-    algebras, basics, categories, module_categories, orders, semirings, submodules
-from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-has_quotient
-from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
-use mathlib.Order.Defs.Prop.Pi
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+    HasBinaryBiproducts, HasBinaryBiproducts-has_binary_biproduct
+from mathlib.CategoryTheory.Localization.Construction use
+    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
+from mathlib.CategoryTheory.Localization.HasLocalization use
+    Localization'ᶜ, MorphismProperty-Localization'-category, MorphismProperty-Localization'-coded,
+    MorphismProperty-is_localization_localization'_q'
+from mathlib.CategoryTheory.Localization.LocalizerMorphism use LocalizerMorphism
+use mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism
+from mathlib.CategoryTheory.Localization.Predicate use
+    AreEqualizedByLocalization, AreEqualizedByLocalizationᵖ,
+    CategoryTheory-Localization-Lifting-comp_left, Functor-q_is_localization
+use mathlib.CategoryTheory.Localization.Predicate.AreEqualizedByLocalization
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+    MorphismProperty, MorphismProperty-RespectsIso-isomorphisms
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
+from mathlib.CategoryTheory.Quotient use
+    CategoryTheory-Quotient-category, CategoryTheory-Quotient-coded
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
+from mathlib.Instances.Parts.Category use
+    basics, cancel_orders, categories, class_codes, complete_lattices, integers
 from mathlib.Prelude.Base use
-    Coded, ap, dec, in_eq, in_left, in_refl, in_right, law, le_of_eq_of_le, obtain, or_elim, out_eq,
-    refl, suc, sym, zero, ℕ, ⇑, ⇓, ◌^◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Inhabited, Nat-linear_order, Nat-preorder, Opposite-small, Set, Trans-trans, has_trans_eq,
-    le-top, le_total, ◌ᵒᵖ₀
+    Coded, El, Enc, Mere, One, ap, by_prf, dec, enc, in_all, in_all₄, in_eq, in_refl, nonempty_elim,
+    obtain, out_ex, recode, refl, Ω, ℤ, ⇓, ∀ᵖ, ∃, ∃ᵖ, 𝟙, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
+    ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use CompleteSemilatticeInf-to_partial_order
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ, HasColimit, Iso-has_trans,
-    colimit, 𝟙ₛ, 𝟭, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌,
-    ◌⥤◌
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherian
-use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
+    Category, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms, IsIso, IsIso-comp_is_iso,
+    IsIso-mere, IsIsoᵖ, Preadditive, Preadditive-preadditive_has_zero_morphisms, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌,
+    ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use std.Logic.Iff
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+mod CategoryTheory where
+  pub mod Localization where
+    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        Lifting, StrictUniversalPropertyFixedTarget, fac, inverts, lift, lift_nat_trans-app
+    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        lift_nat_iso
+
+  pub mod Quotient where
+    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use
+        category, functor, lift, lift_unique', nat_trans_lift-app
+    unfoldable pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use
+        lift-is_lift, nat_iso_lift
+
+pub mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use down, up, up-Rel
+
+pub mod Functor where
+  pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Functor use map_homotopy_category
+  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use PreservesHomology
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
   pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use Initial, final_op_of_initial
-  pub from mathlib.CategoryTheory.Opposites.Functor use op, op_comp
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use map-Surjective
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso, map_iso
+  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
   pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_right
+  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.Functor use
+      map_homotopy_category_factors
 
-  pub mod Final where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use colimit_iso, comp_has_colimit
+  pub mod IsLocalization where
+    pub from mathlib.CategoryTheory.Localization.Composition.Functor.IsLocalization use of_comp
+    pub from mathlib.CategoryTheory.Localization.Predicate.Functor.IsLocalization use mk', of_iso
 
-  pub mod Initial where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use mk
+pub mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.Homotopy.HomologicalComplex use homotopy_equivalences
+  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use
+      mem-quasi_iso_iff, quasi_iso_map_of_preserves_homology
+  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+      homology_functor, sc
+  unfoldable pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
 
-mod Ideal where
-  pub from mathlib.RingTheory.Finiteness.Ideal.Ideal use exists_pow-le_of_le-radical_of_Fg
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
-      le-radical, one-eq-top, pow-le-pow_right, radical, radical-le-radical_iff, radical-pow,
-      radical-top
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
+pub mod HomotopyCategory where
+  pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use
+      homology_functor, homology_functor_factors, quotient, quotient_inverts_homotopy_equivalences
 
-mod NatIso where
-  pub from mathlib.CategoryTheory.NatIso.NatIso use of_components
-  pub from mathlib.CategoryTheory.Opposites.NatIso use op
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
+  pub from mathlib.CategoryTheory.Localization.HasLocalization.MorphismProperty use
+      HasLocalization, Localization', Q', is_localization_localization'_q'
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      RespectsIso, ext, isomorphisms, map-mem-map
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
+  pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty use IsInvertedBy
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image, map
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
-mod Relation where
-  pub mod ReflTransGen where
-    pub from mathlib.Logic.Relation.Relation.ReflTransGen use single
+  pub mod ContainsIdentities where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
+        mk
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap-id
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use factor-comp, map_q, map_q-id
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
+  pub mod IsInvertedBy where
+    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
+        fold, of_le, «unfold»
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {D : Type κ} where
-  -- The directed system of `R`-modules of the form R/J, where `J` is an ideal of `R`,
-  -- determined by the functor `I`
-  abbrev pub local_cohomology-ring_mod_ideals {μ} :
-      ⦃𝒟 : Category {κ, μ} D⦄ (I : 𝒟 ⥤ ⌜ Ideal R ⌝ₛ) → 𝒟 ⥤ ⌜ ModuleCat {ℓ, ℓ} R ⌝
-  local_cohomology-ring_mod_ideals I = record {
-    obj = λ t. ModuleCat.of R (R ⧸ I.obj t);
-    map = λ X Y w.
-        ↟ Submodule.map_q (I.obj X) (I.obj Y) (LinearMap.id {R = R} {M = R})
-          (rw (Submodule.comap-id (I.obj Y)) (le_of_hom (I $₁ w)));
-    map_id' =
-        unfold law in
-        λ X. in_eq (ap ModuleCat.of_hom (Submodule.map_q-id (I.obj X) _) ∙ ModuleCat.of_hom-id);
-    map_comp' =
-        unfold law in
-        λ X Y Z f g. in_eq (
-          ap ModuleCat.of_hom
-            (sym (Submodule.factor-comp (le_of_hom (I $₁ f)) (le_of_hom (I $₁ g))))
-          ∙ ModuleCat.of_hom-comp _ _);
-  }
+  pub mod IsMultiplicative where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
+        mk
 
-  mod _ {μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {κ, μ} D⦄ (I : 𝒟 ⥤ ⌜ Ideal R ⌝ₛ) where
-    pub local_cohomology-ring_mod_ideals-map : {X Y : D} (w : X ⟶⟨ 𝒟 ⟩ Y)
-        → local_cohomology-ring_mod_ideals I $₁ w
-          ≡ ↟ (
-              Submodule.map_q
-                (I.obj X)
-                (I.obj Y)
-                LinearMap.id
-                unfold DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in le_of_hom (I $₁ w))
-    local_cohomology-ring_mod_ideals-map w = refl
+  pub mod IsStableUnderComposition where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
+        mk
 
-    pub local_cohomology-ring_mod_ideals-obj-carrier :
-        (t : D) → ⟨ ↥ᴹ ((local_cohomology-ring_mod_ideals I).obj t) ⟩ ≡ ⟨ R ⧸ I.obj t ⟩
-    unfolding ModuleCat-carrier
-    local_cohomology-ring_mod_ideals-obj-carrier t = refl
+  pub mod Localization' where
+    pub from mathlib.CategoryTheory.Localization.HasLocalization.MorphismProperty.Localization' use
+        category, coded
 
-    -- The diagram we will take the colimit of to define local cohomology, corresponding to the
-    -- directed system determined by the functor `I`
-    abbrev pub local_cohomology-diagram :
-        (i : ℕ) → 𝒟 ᵒᵖᶜ ⥤ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⥤ᶜ ⌜ ModuleCat {ℓ, ℓ} R ⌝
-    local_cohomology-diagram i =
-        Functor.op (local_cohomology-ring_mod_ideals I) ⋙ Ext R ⌜ ModuleCat R ⌝ i
+  pub mod RespectsIso where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsIso use
+        of_respects_Arrow-iso
 
--- The diagram `local_cohomology-ring_mod_ideals (I' ⋙ I)` is isomorphic to the diagram
--- `I' ⋙ local_cohomology-ring_mod_ideals I`.
-unfoldable pub local_cohomology-ring_mod_ideal_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {D : Type ℓ₂} ⦃𝒟 : Category {ℓ₂, ℓ₃} D⦄
-    {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₄, ℓ₅} E⦄ (I' : ℰ ⥤ 𝒟) (I : 𝒟 ⥤ ⌜ Ideal R ⌝ₛ)
-    → local_cohomology-ring_mod_ideals (I' ⋙ I) ≅ᶠ I' ⋙ local_cohomology-ring_mod_ideals I
-unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-local_cohomology-ring_mod_ideal_comp {R} I' I =
-    NatIso.of_components
-      (λ x. Iso.refl ⌜ ModuleCat R ⌝ ((local_cohomology-ring_mod_ideals (I' ⋙ I)).obj x))
-      λ _ _ _. in_refl
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
--- `local_cohomology-of_diagram I i` is the functor sending a module `M` over a commutative
--- ring `R` to the direct limit of Ext^i(R/J, M), where `J` ranges over a collection of ideals
--- of `R`, represented as a functor `I`.
-abbrev pub local_cohomology-of_diagram {ℓ κ μ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {D : Type κ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {κ, μ} D⦄ (I : 𝒟 ⥤ ⌜ Ideal R ⌝ₛ) (i : ℕ)
-    ⦃colIi : HasColimit (local_cohomology-diagram I i)⦄
-    → ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⥤ ⌜ ModuleCat {ℓ, ℓ} R ⌝
-local_cohomology-of_diagram I i = colimit (local_cohomology-diagram I i)
+pub mod HomologicalComplex where
+  pub homology_functor_inverts_quasi_iso {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ (i : ι)
+      → MorphismProperty.IsInvertedBy (quasi_iso 𝒞 c) (homology_functor 𝒞 c i)
+  homology_functor_inverts_quasi_iso C c i = MorphismProperty.IsInvertedBy.fold λ X Y f hf.
+      is_iso_homology_map_of_quasi_iso_at f i
+        ⦃hf = (QuasiIso.iff f).0 ((mem-quasi_iso_iff f).0 hf) i⦄
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₂, ℓ₃} D⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₄, ℓ₅} E⦄ (I' : ℰ ⥤ 𝒟)
-    (I : 𝒟 ⥤ ⌜ Ideal R ⌝ₛ) where
-  -- Local cohomology along a composition of diagrams.
-  unfoldable pub local_cohomology-diagram_comp :
-      (i : ℕ) → local_cohomology-diagram (I' ⋙ I) i ≅ᶠ Functor.op I' ⋙ local_cohomology-diagram I i
-  local_cohomology-diagram_comp i =
-      let EndMod = ⌜ ModuleCat R ⌝ ⥤ᶜ ⌜ ModuleCat R ⌝ in
-      let inst_trans₁ = Iso.has_trans ⦃𝒞 = ℰ ᵒᵖᶜ ⥤ᶜ EndMod⦄ in
-      let diagram₁ = local_cohomology-diagram (I' ⋙ I) i in
-      let ext₁ = Ext R ⌜ ModuleCat R ⌝ i in
-      let assoc_side = (Functor.op I' ⋙ Functor.op (local_cohomology-ring_mod_ideals I)) ⋙ ext₁ in
-      Trans-trans ⦃i = inst_trans₁⦄ {a = diagram₁} {b = assoc_side}
-        {c = Functor.op I' ⋙ local_cohomology-diagram I i}
-        (let op_comp_side = Functor.op (I' ⋙ local_cohomology-ring_mod_ideals I) ⋙ ext₁ in
-          Trans-trans ⦃i = inst_trans₁⦄ {a = diagram₁} {b = op_comp_side} {c = assoc_side}
-            (Trans-trans ⦃i = let Diag = ℰ ᵒᵖᶜ ⥤ EndMod in has_trans_eq λ (a a' : Diag). a ≅ᶠ a'⦄
-              {a = diagram₁} {b = diagram₁} {c = op_comp_side} in_refl
-              (Functor.iso_whisker_right (NatIso.op (local_cohomology-ring_mod_ideal_comp I' I))
-                ext₁))
-            (Functor.iso_whisker_right (Functor.op_comp I' (local_cohomology-ring_mod_ideals I))
-              ext₁))
-        (Functor.associator (Functor.op I') (Functor.op (local_cohomology-ring_mod_ideals I)) ext₁)
+-- The category of homological complexes up to quasi-isomorphisms.
+abbrev pub HomologicalComplexUpToQuasiIso {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
+    (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+    ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+      (HomologicalComplex.quasi_iso 𝒞 c)⦄
+    → Type (ℓ ⊔ μ ⊔ κ)
+HomologicalComplexUpToQuasiIso 𝒞 c ⦃locCc⦄ =
+    MorphismProperty.Localization' (HomologicalComplex.quasi_iso 𝒞 c) ⦃locW = locCc⦄
 
-  -- Local cohomology agrees along precomposition with a cofinal diagram.
-  abbrev pub local_cohomology-iso_of_final :
-      ⦃iniI' : Functor.Initial I'⦄ (i : ℕ)
-      ⦃colI'I : HasColimit (local_cohomology-diagram (I' ⋙ I) i)⦄
-      ⦃colIi : HasColimit (local_cohomology-diagram I i)⦄
-      → local_cohomology-of_diagram (I' ⋙ I) i ≅ᶠ local_cohomology-of_diagram I i
-  local_cohomology-iso_of_final i ⦃colIi⦄ =
-      let instance iiniI' = Functor.final_op_of_initial I' in
-      let instance icol_ii = Functor.Final.comp_has_colimit (Functor.op I') ⦃colG = colIi⦄ in
-      HasColimit.iso_of_nat_iso (local_cohomology-diagram_comp i)
-      ≪≫ Functor.Final.colimit_iso (Functor.op I') (local_cohomology-diagram I i)
+pub mod HomologicalComplexUpToQuasiIso where
+  abbrev pub coded {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {ι : Type μ} ⦃cι : Coded ι⦄
+      {c : ComplexShape ι} ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      → Coded (HomologicalComplexUpToQuasiIso 𝒞 c ⦃locCc = locCc⦄)
+  coded = MorphismProperty.Localization'.coded
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  -- The functor sending a natural number `i` to the `i`-th power of the ideal `J`
-  unfoldable pub local_cohomology-ideal_powers_diagram :
-      ⦃rR : CommRing R⦄ (J : Ideal R) → ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ ⌜ Ideal R ⌝ₛ
-  local_cohomology-ideal_powers_diagram J =
-      let instance i = (Preorder.small_category ℕ).to_quiver in
-      record {
-        obj = λ t. J ^ t.unop;
-        map = λ _ _ w. ⇑ (ULift.up (PLift.up⁰ (Ideal.pow-le-pow_right (⇓ (w ᵘⁿᵒᵖ₁)).lower.down)));
-        map_id' = λ _. in_refl;
-        map_comp' = λ _ _ _ _ _. in_refl;
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ}
+      ⦃cι : Coded ι⦄ where
+    -- The localization functor `HomologicalComplex C c ⥤ HomologicalComplexUpToQuasiIso C c`.
+    abbrev pub Q {ν} :
+        {c : ComplexShape ι} ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+        ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+          (HomologicalComplex.quasi_iso 𝒞 c)⦄
+        → HomologicalComplexᶜ 𝒞 c ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso 𝒞 c) ⦃locW = locCc⦄
+    Q {c} = MorphismProperty.Q' (HomologicalComplex.quasi_iso 𝒞 c)
+
+    mod _ {ν} (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+        ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+          (HomologicalComplex.quasi_iso 𝒞 c)⦄
+        (i : ι) where
+      -- The homology functor `HomologicalComplexUpToQuasiIso C c ⥤ 𝒞` for each `i : ι`.
+      unfoldable pub homology_functor :
+          Localization'ᶜ (HomologicalComplex.quasi_iso 𝒞 c) ⦃locW = locCc⦄ ⥤ 𝒞
+      homology_functor =
+          let instance i𝒞 = 𝒞 in
+          CategoryTheory.Localization.lift (HomologicalComplex.homology_functor 𝒞 c i)
+            (HomologicalComplex.homology_functor_inverts_quasi_iso C c i) Q
+
+      -- The homology functor on `HomologicalComplexUpToQuasiIso C c` is induced by
+      -- the homology functor on `HomologicalComplex C c`.
+      unfoldable pub homology_functor_factors :
+          Q ⋙ homology_functor ≅ᶠ HomologicalComplex.homology_functor 𝒞 c i
+      unfolding homology_functor
+      homology_functor_factors =
+          let instance i𝒞 = 𝒞 in
+          CategoryTheory.Localization.fac (HomologicalComplex.homology_functor 𝒞 c i)
+            (HomologicalComplex.homology_functor_inverts_quasi_iso C c i) Q
+
+  pub IsIso-Q-map_iff_mem-quasi_iso {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ {c : ComplexShape ι}
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      {K L : HomologicalComplex 𝒞 c} (f : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L)
+      → IsIso (Q 𝒞 ⦃locCc = locCc⦄ $₁ f) ↔ El (HomologicalComplex.quasi_iso 𝒞 c K L f)
+  IsIso-Q-map_iff_mem-quasi_iso ⦃𝒞⦄ ⦃catC⦄ {c} {K} {L} f =
+      (λ h. (HomologicalComplex.mem-quasi_iso_iff _).1 (
+          (QuasiIso.iff _ ⦃homK = λ i. recode (catC.has_homology (HomologicalComplex.sc K i))⦄
+              ⦃homL = λ i. recode (catC.has_homology (HomologicalComplex.sc L i))⦄).1
+            λ i. (QuasiIsoAt.iff_IsIso-homology_map _ _).1 (
+              (NatIso.IsIso-map_iff (homology_functor_factors 𝒞 c i) _).0
+                (Functor.map_is_iso (homology_functor 𝒞 c i) (Q 𝒞 $₁ f) ⦃isof = h⦄))),
+        MorphismProperty.IsInvertedBy.unfold
+          (CategoryTheory.Localization.inverts (Q 𝒞) (HomologicalComplex.quasi_iso 𝒞 c)) K L f)
+
+  pub Q_inverts_homotopy_equivalences {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      → MorphismProperty.IsInvertedBy
+          (HomologicalComplex.homotopy_equivalences 𝒞 c)
+          (Q 𝒞 ⦃locCc = locCc⦄)
+  Q_inverts_homotopy_equivalences C ⦃𝒞⦄ c =
+      MorphismProperty.IsInvertedBy.of_le (HomologicalComplex.homotopy_equivalences 𝒞 c)
+        (HomologicalComplex.quasi_iso 𝒞 c) (Q 𝒞)
+        (CategoryTheory.Localization.inverts (Q 𝒞) (HomologicalComplex.quasi_iso 𝒞 c))
+        (homotopy_equivalences-le-quasi_iso C c)
+
+pub mod HomotopyCategory where
+  -- The class of quasi-isomorphisms in the homotopy category.
+  unfoldable pub quasi_iso {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      → MorphismProperty ((HomotopyCategoryᶜ 𝒞 c) ˢᵗ)
+  quasi_iso 𝒞 {ι} c _ _ f = ∀ᵖ λ (i : ι). IsIsoᵖ ⦃𝒞 = 𝒞⦄ (homology_functor 𝒞 c i $₁ f)
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ {c : ComplexShape ι} where
+    pub mem-quasi_iso_iff : {X Y : HomotopyCategory 𝒞 c} (f : X ⟶⟨ HomotopyCategoryᶜ 𝒞 c ⟩ Y)
+        → El (quasi_iso 𝒞 c X Y f) ↔ ((n : ι) → IsIso (homology_functor 𝒞 c n $₁ f))
+    unfolding quasi_iso
+    mem-quasi_iso_iff f = (λ h n. dec (h ⬝ n), λ h. in_all λ n. enc (h n))
+
+    pub quotient-map-mem-quasi_iso_iff :
+        {K L : HomologicalComplex 𝒞 c} (f : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L)
+        → El (quasi_iso 𝒞 c ((quotient 𝒞 c).obj K) ((quotient 𝒞 c).obj L) (quotient 𝒞 c $₁ f))
+          ↔ El (HomologicalComplex.quasi_iso 𝒞 c K L f)
+    quotient-map-mem-quasi_iso_iff f =
+        let eq : (i : ι)
+            → IsIso ((quotient 𝒞 c ⋙ homology_functor 𝒞 c i) $₁ f)
+              ↔ IsIso (HomologicalComplex.homology_functor 𝒞 c i $₁ f) =
+          λ i. NatIso.IsIso-map_iff (homology_functor_factors 𝒞 c i) f in
+        simp (mem-quasi_iso_iff, eq, HomologicalComplex.mem-quasi_iso_iff, QuasiIso.iff,
+            QuasiIsoAt.iff_IsIso-homology_map)
+          Iff.rfl
+
+  instance pub respects_iso_quasi_iso {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      → MorphismProperty.RespectsIso (quasi_iso 𝒞 c)
+  unfolding quasi_iso
+  respects_iso_quasi_iso C ⦃𝒞⦄ c =
+      MorphismProperty.RespectsIso.of_respects_Arrow-iso (quasi_iso 𝒞 c) λ _ _ e hf. in_all λ i.
+        (MorphismProperty.Arrow.mk-iso_iff (MorphismProperty.isomorphisms 𝒞)
+            (Functor.map_iso (Functor.map_arrow (homology_functor 𝒞 c i)) e)).0
+          (hf ⬝ i)
+
+  instance pub is_multiplicative_quasi_iso {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      → MorphismProperty.IsMultiplicative (quasi_iso 𝒞 c)
+  unfolding quasi_iso
+  is_multiplicative_quasi_iso C ⦃𝒞⦄ c =
+      MorphismProperty.IsMultiplicative.mk
+        ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk λ K.
+          in_all λ n. rw Functor.map-id (enc (IsIso.id {ℓ, κ} ((homology_functor 𝒞 c n).obj K)))⦄
+        ⦃to_is_stable_under_composition = MorphismProperty.IsStableUnderComposition.mk
+          λ X Y Z f g hf hg. in_all λ n. rw Functor.map-comp (
+            enc (
+              IsIso.comp_is_iso {f = homology_functor 𝒞 c n $₁ f} {h = homology_functor 𝒞 c n $₁ g}
+                ⦃isof = dec (hf ⬝ n)⦄ ⦃isoh = dec (hg ⬝ n)⦄))⦄
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ where
+    pub homology_functor_inverts_quasi_iso :
+        (i : ι) → MorphismProperty.IsInvertedBy (quasi_iso 𝒞 c) (homology_functor 𝒞 c i)
+    unfolding quasi_iso
+    homology_functor_inverts_quasi_iso i =
+        MorphismProperty.IsInvertedBy.fold λ X Y f hf. dec (hf ⬝ i)
+
+    pub quasi_iso-eq-quasi_iso-map-quotient :
+        quasi_iso 𝒞 c ≡ MorphismProperty.map (HomologicalComplex.quasi_iso 𝒞 c) (quotient 𝒞 c)
+    unfolding HomotopyCategory MorphismProperty.map
+    quasi_iso-eq-quasi_iso-map-quotient = MorphismProperty.ext _ _ λ X Y f.
+        obtain (Surjective.unfold (Functor.map-Surjective (quotient 𝒞 c)) f) λ f h.
+          rw (← h)
+            (λ hf.
+                MorphismProperty.map-mem-map (HomologicalComplex.quasi_iso 𝒞 c) (quotient 𝒞 c) f
+                  ((quotient-map-mem-quasi_iso_iff f).0 hf),
+              λ a. obtain (out_ex a) λ _ a. obtain (out_ex a) λ _ a. obtain (out_ex a) λ g a.
+                obtain (out_ex a) λ hg e. nonempty_elim e λ e.
+                  (MorphismProperty.Arrow.mk-iso_iff (quasi_iso 𝒞 c) e).0
+                    ((quotient-map-mem-quasi_iso_iff g).1 hg))
+
+pub from HomotopyCategory use
+    respects_iso_quasi_iso as HomotopyCategory-respects_iso_quasi_iso,
+    is_multiplicative_quasi_iso as HomotopyCategory-is_multiplicative_quasi_iso
+
+pub mod ComplexShape where
+  -- The condition on a complex shape `c` saying that homotopic maps become equal in
+  -- the localized category with respect to quasi-isomorphisms.
+  pub record QFactorsThroughHomotopy {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (c : ComplexShape ι)
+      {C : Type κ} ⦃cC : Coded C⦄ (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄
+      ⦃catC : CategoryWithHomology 𝒞⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+    pub are_equalized_by_localization' :
+        let instance i𝒞 = 𝒞 in
+        (K L : HomologicalComplex 𝒞 c) (f g : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L)
+        → Homotopy f g
+        → AreEqualizedByLocalization (HomologicalComplex.quasi_iso 𝒞 c) f g
+
+  abbrev pub QFactorsThroughHomotopyᵖ {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ (c : ComplexShape ι) {C : Type κ} ⦃cC : Coded C⦄
+      (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      → Ω
+  QFactorsThroughHomotopyᵖ c 𝒞 = ⟪ QFactorsThroughHomotopy c 𝒞 ⟫
+
+  pub mod QFactorsThroughHomotopy where
+    instance abbrev pub encodes {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} {C : Type κ} ⦃cC : Coded C⦄
+        {𝒞 : Category {κ, μ} C} ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+        → Enc (QFactorsThroughHomotopy c 𝒞)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} {C : Type κ} ⦃cC : Coded C⦄
+        {𝒞 : Category {κ, μ} C} ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+        → Mere (QFactorsThroughHomotopy c 𝒞)
+    mere = Root.mere λ x _ _. x
+
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+        ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ {c : ComplexShape ι} where
+      pub mk :
+          (are_equalized_by_localization : (K L : HomologicalComplex 𝒞 c)
+              (f g : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L)
+            → Homotopy f g
+            → AreEqualizedByLocalization (HomologicalComplex.quasi_iso 𝒞 c) f g)
+          → QFactorsThroughHomotopy c 𝒞
+      mk are_equalized_by_localization = record {
+        are_equalized_by_localization' = are_equalized_by_localization;
       }
 
-  -- The full subcategory of all ideals with radical containing `J`
-  unfoldable pub local_cohomology-SelfLeRadical : ⦃rR : CommRing R⦄ (J : Ideal R) → Type ℓ
-  local_cohomology-SelfLeRadical J =
-      ObjectProperty.FullSubcategory ⌜ Ideal R ⌝ₛ λ J'. J ≤ᵖ Ideal.radical J'
+      pub are_equalized_by_localization :
+          ⦃i : QFactorsThroughHomotopy c 𝒞⦄ {K L : HomologicalComplex 𝒞 c}
+          {f g : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L} (h : Homotopy f g)
+          → AreEqualizedByLocalization (HomologicalComplex.quasi_iso 𝒞 c) f g
+      are_equalized_by_localization ⦃i⦄ {K} {L} {f} {g} h =
+          i.are_equalized_by_localization' K L f g h
 
-  instance unfoldable abbrev pub local_cohomology-SelfLeRadical-coded :
-      {rR : CommRing R} {J : let instance irR = rR in Ideal R}
-      → Coded (local_cohomology-SelfLeRadical ⦃rR = rR⦄ J)
-  unfolding local_cohomology-SelfLeRadical
-  local_cohomology-SelfLeRadical-coded = ObjectProperty.FullSubcategory.coded
+  from QFactorsThroughHomotopy use
+      encodes as QFactorsThroughHomotopy-encodes, mere as QFactorsThroughHomotopy-mere
 
-  unfoldable abbrev pub local_cohomology-SelfLeRadical-unwrap :
-      {rR : CommRing R} {J : let instance irR = rR in Ideal R}
-      (x : local_cohomology-SelfLeRadical ⦃rR = rR⦄ J)
-      → let instance irR = rR in
-        ObjectProperty.FullSubcategory ⌜ Ideal R ⌝ₛ λ J'. J ≤ᵖ Ideal.radical J'
-  unfolding local_cohomology-SelfLeRadical
-  local_cohomology-SelfLeRadical-unwrap x = x
+pub from ComplexShape.QFactorsThroughHomotopy use
+    encodes as ComplexShape-QFactorsThroughHomotopy-encodes,
+    mere as ComplexShape-QFactorsThroughHomotopy-mere
 
-  instance abbrev pub local_cohomology-SelfLeRadical-category :
-      ⦃rR : CommRing R⦄ (J : Ideal R) → Category {ℓ, ℓ} (local_cohomology-SelfLeRadical J)
-  local_cohomology-SelfLeRadical-category J = record {
-    to_category_struct = record {
-      to_quiver = record {
-        Hom = λ a a'.
-            ⟨ InducedCategory.Hom' ⌜ Ideal R ⌝ₛ {F = λ a. a.obj}
-              (local_cohomology-SelfLeRadical-unwrap a)
-              (local_cohomology-SelfLeRadical-unwrap a') ⟩;
-      };
-      id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ₛ (local_cohomology-SelfLeRadical-unwrap X).obj));
-      comp = λ _ _ _ a a'. ⇑ (InducedCategory.Hom.mk (
-            ◌≫◌ ⦃catC = (Preorder.small_category (Ideal R)).to_category_struct⦄ (⇓ a).hom
-              (⇓ a').hom));
-    };
-    id_comp' =
-        unfold local_cohomology-SelfLeRadical in
-        ObjectProperty.FullSubcategory.category-id-comp λ J'. J ≤ᵖ Ideal.radical J';
-    comp_id' =
-        unfold local_cohomology-SelfLeRadical in
-        ObjectProperty.FullSubcategory.category-comp-id λ J'. J ≤ᵖ Ideal.radical J';
-    assoc' =
-        unfold local_cohomology-SelfLeRadical in
-        ObjectProperty.FullSubcategory.category-assoc λ J'. J ≤ᵖ Ideal.radical J';
-  }
+pub mod HomologicalComplexUpToQuasiIso where
+  pub Q-map-eq_of_Homotopy {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ {c : ComplexShape ι}
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄ {K L : HomologicalComplex 𝒞 c}
+      {f g : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L} (h : Homotopy f g)
+      → Q 𝒞 ⦃locCc = locCc⦄ $₁ f ≡ Q 𝒞 $₁ g
+  Q-map-eq_of_Homotopy ⦃𝒞⦄ h =
+      AreEqualizedByLocalization.map-eq
+        (ComplexShape.QFactorsThroughHomotopy.are_equalized_by_localization h) (Q 𝒞)
 
-  unfoldable abbrev pub local_cohomology-SelfLeRadical-wrap :
-      {rR : CommRing R} {J : let instance irR = rR in Ideal R}
-      (x : let instance irR = rR in
-        ObjectProperty.FullSubcategory ⌜ Ideal R ⌝ₛ λ J'. J ≤ᵖ Ideal.radical J')
-      → local_cohomology-SelfLeRadical ⦃rR = rR⦄ J
-  unfolding local_cohomology-SelfLeRadical
-  local_cohomology-SelfLeRadical-wrap x = x
+  unfoldable abbrev pub Qh-cast {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+      ⦃paα₁ : Preadditive catα₁⦄ ⦃catα₁' : CategoryWithHomology catα₁⦄ {a : ComplexShape α₂}
+      ⦃locα₁a : MorphismProperty.HasLocalization {ℓ ⊔ κ ⊔ μ, κ ⊔ μ, ν}
+        (HomologicalComplex.quasi_iso catα₁ a)⦄
+      (x : CategoryTheory.Quotient.category (homotopic catα₁ a)
+        ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso catα₁ a) ⦃locW = locα₁a⦄)
+      → HomotopyCategoryᶜ catα₁ a
+        ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso catα₁ a) ⦃locW = locα₁a⦄
+  unfolding HomotopyCategory
+  Qh-cast x = x
 
-  instance abbrev pub local_cohomology-SelfLeRadical-inhabited :
-      ⦃rR : CommRing R⦄ (J : Ideal R) → Inhabited (local_cohomology-SelfLeRadical J)
-  local_cohomology-SelfLeRadical-inhabited J = record {
-    default =
-        local_cohomology-SelfLeRadical-wrap (record { obj = J; property' = Ideal.le-radical });
-  }
+  -- The functor `HomotopyCategory C c ⥤ HomologicalComplexUpToQuasiIso C c` from the homotopy
+  -- category to the localized category with respect to quasi-isomorphisms.
+  unfoldable pub Qh {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
+      {c : ComplexShape ι} ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+      → HomotopyCategoryᶜ 𝒞 c ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso 𝒞 c) ⦃locW = locCc⦄
+  unfolding homotopic
+  Qh 𝒞 {c} =
+      let instance i𝒞 = 𝒞 in
+      Qh-cast (
+        CategoryTheory.Quotient.lift (homotopic 𝒞 c) (Q 𝒞)
+          λ _ _ _ _ h. nonempty_elim h λ h. in_eq (Q-map-eq_of_Homotopy h))
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {J : Ideal R} where
-  instance abbrev pub local_cohomology-SelfLeRadical-wrap-cast :
-      Wrap (local_cohomology-SelfLeRadical J)
-  local_cohomology-SelfLeRadical-wrap-cast = record {
-    Inner = ObjectProperty.FullSubcategory ⌜ Ideal R ⌝ₛ λ J'. J ≤ᵖ Ideal.radical J';
-    fn = local_cohomology-SelfLeRadical-wrap;
-  }
+  unfoldable abbrev pub quotient_comp_qh_iso-cast {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+      ⦃paα₁ : Preadditive catα₁⦄ ⦃catα₁' : CategoryWithHomology catα₁⦄ {a : ComplexShape α₂}
+      ⦃locα₁a : MorphismProperty.HasLocalization {ℓ ⊔ κ ⊔ μ, κ ⊔ μ, ν}
+        (HomologicalComplex.quasi_iso catα₁ a)⦄
+      ⦃qfthaα₁ : ComplexShape.QFactorsThroughHomotopy a catα₁⦄
+      (x : CategoryTheory.Quotient.functor (homotopic catα₁ a)
+          ⋙ CategoryTheory.Quotient.lift
+              (homotopic catα₁ a)
+              (Q catα₁ ⦃locCc = locα₁a⦄)
+              (unfold homotopic in λ _ _ _ _ h. nonempty_elim h λ h. in_eq (Q-map-eq_of_Homotopy h))
+        ≅ᶠ Q catα₁)
+      → HomotopyCategory.quotient catα₁ a ⋙ Qh catα₁ ⦃locCc = locα₁a⦄ ≅ᶠ Q catα₁
+  unfolding Qh HomotopyCategory
+  quotient_comp_qh_iso-cast x = x
 
-  instance abbrev pub local_cohomology-SelfLeRadical-unwrap-cast :
-      Unwrap (local_cohomology-SelfLeRadical J)
-  local_cohomology-SelfLeRadical-unwrap-cast = record {
-    Inner = ObjectProperty.FullSubcategory ⌜ Ideal R ⌝ₛ λ J'. J ≤ᵖ Ideal.radical J';
-    fn = local_cohomology-SelfLeRadical-unwrap;
-  }
+  -- The canonical isomorphism `HomotopyCategory.quotient C c ⋙ Qh ≅ Q`.
+  unfoldable pub quotient_comp_qh_iso {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+      → HomotopyCategory.quotient 𝒞 c ⋙ Qh 𝒞 ⦃locCc = locCc⦄ ≅ᶠ Q 𝒞
+  unfolding homotopic
+  quotient_comp_qh_iso D c = quotient_comp_qh_iso-cast ⦃catα₁ = _⦄ (
+      CategoryTheory.Quotient.lift-is_lift _ _
+        λ _ _ _ _ h. nonempty_elim h λ h. in_eq (Q-map-eq_of_Homotopy ⦃𝒞 = _⦄ h))
 
-unfoldable abbrev pub local_cohomology-self_le_radical_diagram-cast {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : Ideal α}
-    (x : FullSubcategoryᶜ ⌜ Ideal α ⌝ₛ (λ J'. a ≤ᵖ Ideal.radical J') ⥤ ⌜ Ideal α ⌝ₛ)
-    → ⌜ local_cohomology-SelfLeRadical a ⌝ₛ ⥤ ⌜ Ideal α ⌝ₛ
-unfolding local_cohomology-SelfLeRadical
-local_cohomology-self_le_radical_diagram-cast x = x
+  pub Qh-inverts_quasi_iso {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+      → MorphismProperty.IsInvertedBy (HomotopyCategory.quasi_iso 𝒞 c) (Qh 𝒞 ⦃locCc = locCc⦄)
+  unfolding HomotopyCategory
+  Qh-inverts_quasi_iso C ⦃𝒞⦄ c ⦃locCc⦄ = MorphismProperty.IsInvertedBy.fold λ X Y φ.
+      obtain (Surjective.unfold (Functor.map-Surjective (HomotopyCategory.quotient 𝒞 c)) φ) λ φ h.
+        rw (← h) (
+          simp (HomotopyCategory.quotient-map-mem-quasi_iso_iff,
+              ← IsIso-Q-map_iff_mem-quasi_iso ⦃locCc = locCc⦄)
+            (NatIso.IsIso-map_iff (quotient_comp_qh_iso 𝒞 c) φ).1)
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (J : Ideal R) where
-  -- The diagram of all ideals with radical containing `J`, represented as a functor.
-  -- This is the "largest" diagram that computes local cohomology with support in `J`.
-  unfoldable pub local_cohomology-self_le_radical_diagram :
-      ⌜ local_cohomology-SelfLeRadical J ⌝ₛ ⥤ ⌜ Ideal R ⌝ₛ
-  local_cohomology-self_le_radical_diagram =
-      local_cohomology-self_le_radical_diagram-cast
-        (ObjectProperty.ι ⌜ Ideal R ⌝ₛ λ J'. J ≤ᵖ Ideal.radical J')
+  instance pub is_localization_homological_complex {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+      → Functor.IsLocalization
+          (HomotopyCategory.quotient 𝒞 c ⋙ Qh 𝒞 ⦃locCc = locCc⦄)
+          (HomologicalComplex.quasi_iso 𝒞 c)
+  is_localization_homological_complex C ⦃𝒞⦄ c =
+      Functor.IsLocalization.of_iso _ (Iso.symm (quotient_comp_qh_iso 𝒞 c))
 
-  -- We give two models for the local cohomology with support in an ideal `J`: first in terms of
-  -- the powers of `J` (`local_cohomology`), then in terms of *all* ideals with radical
-  -- containing `J` (`local_cohomology-of_self_le_radical`).
+  mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ}
+      ⦃cα₂ : Coded α₂⦄ ⦃paα₁ : Preadditive catα₁⦄ ⦃catα₁' : CategoryWithHomology catα₁⦄
+      {a : ComplexShape α₂}
+      ⦃locα₁a : MorphismProperty.HasLocalization {ℓ ⊔ κ ⊔ μ, κ ⊔ μ, ν}
+        (HomologicalComplex.quasi_iso catα₁ a)⦄ where
+    unfoldable abbrev pub homology_functor_factorsh-cast_localization_functor :
+        (x : HomotopyCategoryᶜ catα₁ a
+          ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso catα₁ a) ⦃locW = locα₁a⦄)
+        → CategoryTheory.Quotient.category (homotopic catα₁ a)
+          ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso catα₁ a) ⦃locW = locα₁a⦄
+    unfolding HomotopyCategory
+    homology_functor_factorsh-cast_localization_functor x = x
 
-  -- `local_cohomology J i` is `i`-th the local cohomology module of a module `M` over
-  -- a commutative ring `R` with support in the ideal `J` of `R`, defined as the direct limit
-  -- of Ext^i(R/J^t, M) over all powers `t : ℕ`.
-  unfoldable pub local_cohomology : (i : ℕ) → ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⥤ ⌜ ModuleCat {ℓ, ℓ} R ⌝
-  local_cohomology i =
-      let instance j = univ_le_of_max {0, ℓ} in
-      local_cohomology-of_diagram (local_cohomology-ideal_powers_diagram J) i
+    unfoldable abbrev pub homology_functor_factorsh-cast :
+        ⦃qfthaα₁ : ComplexShape.QFactorsThroughHomotopy a catα₁⦄ {b : α₂}
+        (x : (HomotopyCategory.quotient catα₁ a ⋙ Qh catα₁)
+            ⋙ homology_functor catα₁ a ⦃locCc = locα₁a⦄ b
+          ≅ᶠ Q catα₁ ⦃locCc = locα₁a⦄ ⋙ homology_functor catα₁ a b)
+        → (CategoryTheory.Quotient.functor (homotopic catα₁ a)
+              ⋙ homology_functor_factorsh-cast_localization_functor (Qh catα₁ ⦃locCc = locα₁a⦄))
+            ⋙ homology_functor catα₁ a ⦃locCc = locα₁a⦄ b
+          ≅ᶠ Q catα₁ ⦃locCc = locα₁a⦄ ⋙ homology_functor catα₁ a b
+    unfolding HomotopyCategory
+    homology_functor_factorsh-cast x = x
 
-  -- Local cohomology as the direct limit of Ext^i(R/J', M) over *all* ideals `J'` with radical
-  -- containing `J`.
-  unfoldable pub local_cohomology-of_self_le_radical :
-      (i : ℕ) → ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⥤ ⌜ ModuleCat {ℓ, ℓ} R ⌝
-  local_cohomology-of_self_le_radical i =
-      local_cohomology-of_diagram local_cohomology-self_le_radical_diagram i
+  unfoldable abbrev pub homology_functor_factorsh-cast_homotopy_functor {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+      ⦃paα₁ : Preadditive catα₁⦄ {a : ComplexShape α₂} (x : HomotopyCategoryᶜ catα₁ a ⥤ catα₁)
+      → CategoryTheory.Quotient.category (homotopic catα₁ a) ⥤ catα₁
+  unfolding HomotopyCategory
+  homology_functor_factorsh-cast_homotopy_functor x = x
 
--- Showing equivalence of different definitions of local cohomology.
---   * `local_cohomology-iso_self_le_radical` gives the isomorphism
---       `local_cohomology J i ≅ local_cohomology-of_self_le_radical J i`
---   * `local_cohomology-iso_of_same_radical` gives the isomorphism
---     `local_cohomology J i ≅ local_cohomology K i` when `Ideal.radical J ≡ Ideal.radical K`.
+  mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ}
+      ⦃cα₂ : Coded α₂⦄ ⦃paα₁ : Preadditive catα₁⦄ ⦃catα₁' : CategoryWithHomology catα₁⦄
+      {a : ComplexShape α₂}
+      ⦃locα₁a : MorphismProperty.HasLocalization {ℓ ⊔ κ ⊔ μ, κ ⊔ μ, ν}
+        (HomologicalComplex.quasi_iso catα₁ a)⦄
+      ⦃qfthaα₁ : ComplexShape.QFactorsThroughHomotopy a catα₁⦄ {b : α₂} where
+    unfoldable abbrev pub homology_functor_factorsh-cast_quotient_comp_iso :
+        (x : CategoryTheory.Quotient.functor (homotopic catα₁ a)
+            ⋙ homology_functor_factorsh-cast_localization_functor (Qh catα₁)
+            ⋙ homology_functor catα₁ a ⦃locCc = locα₁a⦄ b
+          ≅ᶠ (CategoryTheory.Quotient.functor (homotopic catα₁ a)
+              ⋙ homology_functor_factorsh-cast_localization_functor (Qh catα₁ ⦃locCc = locα₁a⦄))
+            ⋙ homology_functor catα₁ a b)
+        → CategoryTheory.Quotient.functor (homotopic catα₁ a)
+            ⋙ homology_functor_factorsh-cast_homotopy_functor
+                (Qh catα₁ ⦃locCc = locα₁a⦄ ⋙ homology_functor catα₁ a ⦃locCc = locα₁a⦄ b)
+          ≅ᶠ (CategoryTheory.Quotient.functor (homotopic catα₁ a)
+              ⋙ homology_functor_factorsh-cast_localization_functor (Qh catα₁ ⦃locCc = locα₁a⦄))
+            ⋙ homology_functor catα₁ a b
+    unfolding HomotopyCategory
+    homology_functor_factorsh-cast_quotient_comp_iso x = x
 
-unfoldable abbrev pub local_cohomology-ideal_powers_to_self_le_radical-cast {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : Ideal α}
-    (x : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ FullSubcategoryᶜ ⌜ Ideal α ⌝ₛ λ J'. a ≤ᵖ Ideal.radical J')
-    → ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ ⌜ local_cohomology-SelfLeRadical a ⌝ₛ
-unfolding local_cohomology-SelfLeRadical
-local_cohomology-ideal_powers_to_self_le_radical-cast x = x
+    unfoldable abbrev pub homology_functor_factorsh-cast_qh_comp_iso :
+        (x : homology_functor_factorsh-cast_homotopy_functor
+            (Qh catα₁ ⦃locCc = locα₁a⦄ ⋙ homology_functor catα₁ a b)
+          ≅ᶠ homology_functor_factorsh-cast_homotopy_functor
+              (HomotopyCategory.homology_functor catα₁ a b))
+        → Qh catα₁ ⦃locCc = locα₁a⦄ ⋙ homology_functor catα₁ a b
+          ≅ᶠ HomotopyCategory.homology_functor catα₁ a b
+    unfolding HomotopyCategory
+    homology_functor_factorsh-cast_qh_comp_iso x = x
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-  -- Lifting `local_cohomology-ideal_powers_diagram J` from a diagram valued in the ideals of `R` to
-  -- a diagram valued in `local_cohomology-SelfLeRadical J`.
-  unfoldable pub local_cohomology-ideal_powers_to_self_le_radical :
-      (J : Ideal R) → ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ ⌜ local_cohomology-SelfLeRadical J ⌝ₛ
-  unfolding local_cohomology-ideal_powers_diagram
-  local_cohomology-ideal_powers_to_self_le_radical J =
-      local_cohomology-ideal_powers_to_self_le_radical-cast (
-        ObjectProperty.lift (λ J'. J ≤ᵖ Ideal.radical J') (local_cohomology-ideal_powers_diagram J)
-          λ k. elim k.unop as (λ x. J ≤ Ideal.radical (J ^ x)) [
-            | zero ↦ coe 1 0 (i. J ≤ Ideal.radical (pow-zero J i)) (
-                coe 1 0 (i. J ≤ Ideal.radical (Ideal.one-eq-top i))
-                  (coe 1 0 (i. J ≤ Ideal.radical-top R i) le-top))
-            | suc n ↦ coe 1 0 (i. J ≤ Ideal.radical-pow J (Nat.succ-ne-zero n) i) Ideal.le-radical
-          ])
+  unfoldable abbrev pub homology_functor_factorsh-cast_homology_iso {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+      ⦃paα₁ : Preadditive catα₁⦄ ⦃catα₁' : CategoryWithHomology catα₁⦄ {a : ComplexShape α₂}
+      {b : α₂}
+      (x : HomologicalComplex.homology_functor catα₁ a b
+        ≅ᶠ HomotopyCategory.quotient catα₁ a ⋙ HomotopyCategory.homology_functor catα₁ a b)
+      → HomologicalComplex.homology_functor catα₁ a b
+        ≅ᶠ CategoryTheory.Quotient.functor (homotopic catα₁ a)
+          ⋙ homology_functor_factorsh-cast_homotopy_functor
+              (HomotopyCategory.homology_functor catα₁ a b)
+  unfolding HomotopyCategory
+  homology_functor_factorsh-cast_homology_iso x = x
 
-  -- The diagram of powers of `J` is initial in the diagram of all ideals with
-  -- radical containing `J`. This uses Noetherianness.
-  instance pub local_cohomology-ideal_powers_initial : ⦃hR : IsNoetherian R R⦄ {J : Ideal R}
-      → Functor.Initial (local_cohomology-ideal_powers_to_self_le_radical J)
-  unfolding Ideal.Fgᵖ Submodule.Fgᵖ Zagᵖ Zigzagᵖ local_cohomology-ideal_powers_diagram
-      local_cohomology-ideal_powers_to_self_le_radical
-  local_cohomology-ideal_powers_initial ⦃hR⦄ {J} =
-      let inst_cat = local_cohomology-SelfLeRadical-category J in
-      Functor.Initial.mk λ J'.
-        Zigzag.is_connected
-          ⦃neJ = obtain
-            (Ideal.exists_pow-le_of_le-radical_of_Fg
-              (ObjectProperty.FullSubcategory.property (local_cohomology-SelfLeRadical-unwrap J'))
-              (IsNoetherian.def.0 hR J))
-            λ k hk. Nonempty.intro (
-              CostructuredArrow.mk {Y = k ᵒᵖ₀} (
-                ⇑ (InducedCategory.Hom.mk (⇑ (ULift.up (
-                  PLift.up⁰
-                    unfold local_cohomology-SelfLeRadical
-                        local_cohomology-ideal_powers_to_self_le_radical-cast in
-                      hk))))))⦄
-          λ j1 j2. Relation.ReflTransGen.single (
-            or_elim (le_total j1.left.unop j2.left.unop)
-              (λ h. in_right (Nonempty.intro (
-                  CostructuredArrow.hom_mk (hom_of_le h ᵒᵖ₁)
-                    unfold CategoryStruct-comp in in_refl)))
-              λ h. in_left (Nonempty.intro (
-                  CostructuredArrow.hom_mk (hom_of_le h ᵒᵖ₁)
-                    unfold CategoryStruct-comp in in_refl)))
+  -- The homology functor on `HomologicalComplexUpToQuasiIso C c` is induced by
+  -- the homology functor on `HomotopyCategory C c`.
+  unfoldable pub homology_functor_factorsh {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄ (i : ι)
+      → Qh 𝒞 ⦃locCc = locCc⦄ ⋙ homology_functor 𝒞 c i ≅ᶠ HomotopyCategory.homology_functor 𝒞 c i
+  homology_functor_factorsh {C} ⦃cC⦄ 𝒞 {ι} ⦃cι⦄ c ⦃paC⦄ ⦃catC⦄ ⦃locCc⦄ ⦃qfthcC⦄ i =
+      let instance i𝒞 = 𝒞 in
+      homology_functor_factorsh-cast_qh_comp_iso ⦃locα₁a = locCc⦄ (
+        CategoryTheory.Quotient.nat_iso_lift (homotopic 𝒞 c) (
+          homology_functor_factorsh-cast_quotient_comp_iso {b = i} (
+            Iso.symm (
+              Functor.associator ⦃ℰ' = 𝒞⦄
+                (CategoryTheory.Quotient.functor (homotopic ⦃cι = cι⦄ ⦃cV = cC⦄ 𝒞 ⦃paV = paC⦄ c))
+                (homology_functor_factorsh-cast_localization_functor {ℓ, κ, μ, ν} {α₁ = C}
+                  ⦃cα₁ = cC⦄ ⦃catα₁ = 𝒞⦄ {α₂ = ι} ⦃cα₂ = cι⦄ ⦃paα₁ = paC⦄ {a = c}
+                  (Qh {ℓ, κ, μ, ν} ⦃cC = cC⦄ 𝒞 {ι = ι} ⦃cι = cι⦄ {c = c} ⦃paC = paC⦄ ⦃catC = catC⦄
+                    ⦃locCc = locCc⦄))
+                (homology_functor 𝒞 c i)))
+          ≪≫ homology_functor_factorsh-cast {b = i}
+              (Functor.iso_whisker_right (quotient_comp_qh_iso 𝒞 c) (homology_functor 𝒞 c i))
+          ≪≫ homology_functor_factors 𝒞 c i
+          ≪≫ homology_functor_factorsh-cast_homology_iso {b = i}
+              (Iso.symm (HomotopyCategory.homology_functor_factors 𝒞 c i))))
 
-unfoldable abbrev pub local_cohomology-iso_self_le_radical-cast {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : Ideal α} {b : ℕ}
-    (x : local_cohomology-diagram
-        (local_cohomology-ideal_powers_to_self_le_radical a
-          ⋙ local_cohomology-self_le_radical_diagram a)
-        b
-      ≅ᶠ local_cohomology-diagram
-          (local_cohomology-ideal_powers_to_self_le_radical a
-            ⋙ local_cohomology-self_le_radical_diagram a)
-          b)
-    → local_cohomology-diagram
-        (local_cohomology-ideal_powers_to_self_le_radical a
-          ⋙ local_cohomology-self_le_radical_diagram a)
-        b
-      ≅ᶠ local_cohomology-diagram (local_cohomology-ideal_powers_diagram a) b
-unfolding local_cohomology-SelfLeRadical local_cohomology-ideal_powers_to_self_le_radical
-    local_cohomology-self_le_radical_diagram
-local_cohomology-iso_self_le_radical-cast x = x
+  mod _ {ℓ κ μ ν} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      ⦃locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)⦄
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄ (K : HomologicalComplex 𝒞 c) (i : ι) where
+    pub homology_functor_factorsh-hom-app-quotient-obj :
+        (⇓ (homology_functor_factorsh 𝒞 c ⦃locCc = locCc⦄ i).hom).app
+          ((HomotopyCategory.quotient 𝒞 c).obj K)
+        ≡ homology_functor 𝒞 c i $₁ (⇓ (quotient_comp_qh_iso 𝒞 c ⦃locCc = locCc⦄).hom).app K
+          ≫ (⇓ (homology_functor_factors 𝒞 c ⦃locCc = locCc⦄ i).hom).app K
+          ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 c i).inv).app K
+    unfolding CategoryStruct-comp CategoryTheory.Quotient.nat_iso_lift homology_functor_factorsh
+        HomotopyCategory
+    homology_functor_factorsh-hom-app-quotient-obj =
+        CategoryTheory.Quotient.nat_trans_lift-app (homotopic 𝒞 c) (Qh 𝒞 ⋙ homology_functor 𝒞 c i)
+          (HomotopyCategory.homology_functor 𝒞 c i) _ K
+        ∙ Category.id-comp _
 
--- Local cohomology (defined in terms of powers of `J`) agrees with local
--- cohomology computed over all ideals with radical containing `J`.
-unfoldable pub local_cohomology-iso_self_le_radical {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (J : Ideal R) ⦃noeR : IsNoetherian R R⦄ (i : ℕ)
-    → local_cohomology-of_self_le_radical J i ≅ᶠ local_cohomology J i
-unfolding local_cohomology local_cohomology-of_self_le_radical
-local_cohomology-iso_self_le_radical J i =
-    let instance j = univ_le_of_max {0, ℓ} in
-    Iso.symm (
-      local_cohomology-iso_of_final (local_cohomology-ideal_powers_to_self_le_radical J)
-        (local_cohomology-self_le_radical_diagram J) i)
-    ≪≫ HasColimit.iso_of_nat_iso (local_cohomology-iso_self_le_radical-cast (Iso.refl _ _))
+    pub homology_functor_factorsh-hom-app-quotient-obj_assoc :
+        {Z : C}
+        (h : (HomotopyCategory.homology_functor 𝒞 c i).obj ((HomotopyCategory.quotient 𝒞 c).obj K)
+          ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (homology_functor_factorsh 𝒞 c ⦃locCc = locCc⦄ i).hom).app
+              ((HomotopyCategory.quotient 𝒞 c).obj K)
+            ≫ h
+          ≡ homology_functor 𝒞 c i $₁ (⇓ (quotient_comp_qh_iso 𝒞 c ⦃locCc = locCc⦄).hom).app K
+            ≫ (⇓ (homology_functor_factors 𝒞 c ⦃locCc = locCc⦄ i).hom).app K
+            ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 c i).inv).app K
+            ≫ h
+    homology_functor_factorsh-hom-app-quotient-obj_assoc h =
+        simp
+          (Up.Localization.HomologicalComplexUpToQuasiIso.homology_functor_factorsh-hom-app-quotient-obj,
+            Category.assoc)
 
-unfoldable abbrev pub local_cohomology-SelfLeRadical-cast-cast {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a b : Ideal α}
-    (x : FullSubcategoryᶜ ⌜ Ideal α ⌝ₛ (λ J'. a ≤ᵖ Ideal.radical J')
-      ⥤ FullSubcategoryᶜ ⌜ Ideal α ⌝ₛ λ J'. b ≤ᵖ Ideal.radical J')
-    → ⌜ local_cohomology-SelfLeRadical a ⌝ₛ ⥤ ⌜ local_cohomology-SelfLeRadical b ⌝ₛ
-unfolding local_cohomology-SelfLeRadical
-local_cohomology-SelfLeRadical-cast-cast x = x
+    pub homology_functor_factorsh-inv-app-quotient-obj :
+        (⇓ (homology_functor_factorsh 𝒞 c ⦃locCc = locCc⦄ i).inv).app
+          ((HomotopyCategory.quotient 𝒞 c).obj K)
+        ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 c i).hom).app K
+          ≫ (⇓ (homology_functor_factors 𝒞 c ⦃locCc = locCc⦄ i).inv).app K
+          ≫ homology_functor 𝒞 c i $₁ (⇓ (quotient_comp_qh_iso 𝒞 c ⦃locCc = locCc⦄).inv).app K
+    unfolding CategoryStruct-comp CategoryTheory.Quotient.nat_iso_lift homology_functor_factorsh
+        HomotopyCategory
+    homology_functor_factorsh-inv-app-quotient-obj =
+        CategoryTheory.Quotient.nat_trans_lift-app (homotopic 𝒞 c)
+          (HomotopyCategory.homology_functor 𝒞 c i) (Qh 𝒞 ⋙ homology_functor 𝒞 c i) _ K
+        ∙ simp (Category.assoc ⦃i = 𝒞⦄, Category.comp-id ⦃i = 𝒞⦄) refl
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {J K : Ideal R}
-    (hJK : Ideal.radical J ≐ Ideal.radical K) where
-  pub local_cohomology-SelfLeRadical-cast-le_of_radical-eq :
-      (λ J'. J ≤ᵖ Ideal.radical J') ≤⟬ Pi.has_le ⟭ λ J'. K ≤ᵖ Ideal.radical J'
-  unfolding ◌≤ᵖ◌
-  local_cohomology-SelfLeRadical-cast-le_of_radical-eq = in_all₂ λ L hL.
-      Ideal.radical-le-radical_iff.0
-        (le_of_eq_of_le (sym (out_eq hJK)) (Ideal.radical-le-radical_iff.1 hL))
+    pub homology_functor_factorsh-inv-app-quotient-obj_assoc :
+        {Z : C}
+        (h : (homology_functor 𝒞 c i).obj
+            ((Qh 𝒞 ⦃locCc = locCc⦄).obj ((HomotopyCategory.quotient 𝒞 c).obj K))
+          ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (homology_functor_factorsh 𝒞 c ⦃locCc = locCc⦄ i).inv).app
+              ((HomotopyCategory.quotient 𝒞 c).obj K)
+            ≫ h
+          ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 c i).hom).app K
+            ≫ (⇓ (homology_functor_factors 𝒞 c ⦃locCc = locCc⦄ i).inv).app K
+            ≫ homology_functor 𝒞 c ⦃locCc = locCc⦄ i
+              $₁ (⇓ (quotient_comp_qh_iso 𝒞 c ⦃locCc = locCc⦄).inv).app K
+            ≫ h
+    homology_functor_factorsh-inv-app-quotient-obj_assoc h =
+        simp
+          (Up.Localization.HomologicalComplexUpToQuasiIso.homology_functor_factorsh-inv-app-quotient-obj,
+            Category.assoc)
 
-  -- Casting from the full subcategory of ideals with radical containing `J` to the full
-  -- subcategory of ideals with radical containing `K`.
-  unfoldable pub local_cohomology-SelfLeRadical-cast :
-      ⌜ local_cohomology-SelfLeRadical J ⌝ₛ ⥤ ⌜ local_cohomology-SelfLeRadical K ⌝ₛ
-  local_cohomology-SelfLeRadical-cast =
-      local_cohomology-SelfLeRadical-cast-cast
-        (ObjectProperty.ι_of_le ⌜ Ideal R ⌝ₛ local_cohomology-SelfLeRadical-cast-le_of_radical-eq)
+  -- The category `HomologicalComplexUpToQuasiIso C c` which was defined as a localization of
+  -- `HomologicalComplex C c` with respect to quasi-isomorphisms also identifies to a localization
+  -- of the homotopy category with respect to quasi-isomorphisms.
+  instance pub is_localization_qh_quasi_iso {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+      {locCc : MorphismProperty.HasLocalization {ℓ ⊔ μ ⊔ κ, μ ⊔ κ, ν}
+        (HomologicalComplex.quasi_iso 𝒞 c)}
+      ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+      ⦃locCc' : Functor.IsLocalization
+        (HomotopyCategory.quotient 𝒞 c)
+        (HomologicalComplex.homotopy_equivalences 𝒞 c)⦄
+      → let instance i = locCc in
+        Functor.IsLocalization (Qh 𝒞 ⦃locCc = locCc⦄) (HomotopyCategory.quasi_iso 𝒞 c)
+  is_localization_qh_quasi_iso C ⦃𝒞⦄ c {locCc} =
+      let instance iloc_cc = locCc in
+      Functor.IsLocalization.of_comp (HomotopyCategory.quotient 𝒞 c) (Qh 𝒞)
+        (HomologicalComplex.homotopy_equivalences 𝒞 c) (HomotopyCategory.quasi_iso 𝒞 c)
+        (HomologicalComplex.quasi_iso 𝒞 c) (homotopy_equivalences-le-quasi_iso C c)
+        (HomotopyCategory.quasi_iso-eq-quasi_iso-map-quotient C c)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a b : Ideal α}
-    {h : Ideal.radical a ≐ Ideal.radical b} where
-  unfoldable abbrev pub local_cohomology-SelfLeRadical-cast_equivalence-cast :
-      (x : local_cohomology-SelfLeRadical-cast {J = b} (in_eq (sym (dec h)))
-          ⋙ local_cohomology-SelfLeRadical-cast h
-        ≅ᶠ local_cohomology-SelfLeRadical-cast (in_eq (sym (dec h)))
-          ⋙ local_cohomology-SelfLeRadical-cast h)
-      → local_cohomology-SelfLeRadical-cast (in_eq (sym (dec h)))
-          ⋙ local_cohomology-SelfLeRadical-cast h
-        ≅ᶠ 𝟭 ⌜ local_cohomology-SelfLeRadical b ⌝ₛ
-  unfolding local_cohomology-SelfLeRadical local_cohomology-SelfLeRadical-cast
-  local_cohomology-SelfLeRadical-cast_equivalence-cast x = x
+pub from HomologicalComplexUpToQuasiIso use
+    is_localization_homological_complex as HomologicalComplexUpToQuasiIso-is_localization_homological_complex,
+    is_localization_qh_quasi_iso as HomologicalComplexUpToQuasiIso-is_localization_qh_quasi_iso
 
-  unfoldable abbrev pub local_cohomology-SelfLeRadical-cast_equivalence-cast_unit_iso :
-      (x : 𝟭 ⌜ local_cohomology-SelfLeRadical a ⌝ₛ ≅ᶠ 𝟭 ⌜ local_cohomology-SelfLeRadical a ⌝ₛ)
-      → 𝟭 ⌜ local_cohomology-SelfLeRadical a ⌝ₛ
-        ≅ᶠ local_cohomology-SelfLeRadical-cast h
-          ⋙ local_cohomology-SelfLeRadical-cast (in_eq (sym (dec h)))
-  unfolding local_cohomology-SelfLeRadical local_cohomology-SelfLeRadical-cast
-  local_cohomology-SelfLeRadical-cast_equivalence-cast_unit_iso x = x
+pub mod ComplexShape where
+  unfoldable abbrev pub strict_universal_property_fixed_target_quotient-cast_functor
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₂, ℓ₃} α₂⦄
+      ⦃paα₂ : Preadditive catα₂⦄ {α₃ : Type ℓ₄} ⦃catα₃ : Category {ℓ₄, ℓ₅} α₃⦄ {a : ComplexShape α₁}
+      (x : CategoryTheory.Quotient.category (homotopic catα₂ a) ⥤ catα₃)
+      → HomotopyCategoryᶜ catα₂ a ⥤ catα₃
+  unfolding HomotopyCategory
+  strict_universal_property_fixed_target_quotient-cast_functor x = x
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {J K : Ideal R} where
-  -- The equivalence of categories
-  -- `local_cohomology-SelfLeRadical J ≌ local_cohomology-SelfLeRadical K` when
-  -- `Ideal.radical J ≡ Ideal.radical K`.
-  unfoldable pub local_cohomology-SelfLeRadical-cast_equivalence :
-      (hJK : Ideal.radical J ≐ Ideal.radical K)
-      → ⌜ local_cohomology-SelfLeRadical J ⌝ₛ ≌ ⌜ local_cohomology-SelfLeRadical K ⌝ₛ
-  local_cohomology-SelfLeRadical-cast_equivalence hJK = record {
-    functor = local_cohomology-SelfLeRadical-cast hJK;
-    inverse = local_cohomology-SelfLeRadical-cast (in_eq (sym (dec hJK)));
-    unit_iso = local_cohomology-SelfLeRadical-cast_equivalence-cast_unit_iso (Iso.refl _ _);
-    counit_iso = local_cohomology-SelfLeRadical-cast_equivalence-cast (Iso.refl _ _);
-    functor_unit_iso_comp' =
-        unfold CategoryStruct-comp local_cohomology-SelfLeRadical
-          local_cohomology-SelfLeRadical-cast in
-        λ _. in_refl;
-  }
+  -- The homotopy category satisfies the universal property of the localized category
+  -- with respect to homotopy equivalences.
+  unfoldable pub strict_universal_property_fixed_target_quotient {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ (c : ComplexShape ι)
+      (hc : (j : ι) → El (∃ᵖ λ (i : ι). c.Rel i j)) {C : Type ℓ₂} ⦃cC : Coded C⦄
+      (𝒞 : Category {ℓ₂, ℓ₃} C) {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃bbC : HasBinaryBiproducts 𝒞⦄ (ℰ : Category {ℓ₄, ℓ₅} E)
+      → let instance i𝒞 = 𝒞 in
+        CategoryTheory.Localization.StrictUniversalPropertyFixedTarget
+          (HomotopyCategory.quotient 𝒞 c)
+          (HomologicalComplex.homotopy_equivalences 𝒞 c)
+          ℰ
+  unfolding HomotopyCategory homotopic
+  strict_universal_property_fixed_target_quotient c hc {C} 𝒞 ℰ =
+      let instance i𝒞 = 𝒞 in
+      let instance iℰ = ℰ in
+      record {
+        inverts' = HomotopyCategory.quotient_inverts_homotopy_equivalences C c;
+        lift = λ F hF. strict_universal_property_fixed_target_quotient-cast_functor (
+            CategoryTheory.Quotient.lift (homotopic 𝒞 c) F λ _ _ _ _ h. nonempty_elim h λ h.
+              in_eq (Homotopy.map-eq_of_inverts_homotopy_equivalences h (dec (in_all hc)) F hF));
+        fac' = λ _ _. in_refl;
+        uniq' = λ x x' h. in_eq (CategoryTheory.Quotient.lift_unique' (homotopic 𝒞 c) x x' h);
+      }
 
-  instance pub local_cohomology-SelfLeRadical-cast_is_equivalence :
-      (hJK : Ideal.radical J ≐ Ideal.radical K)
-      → Functor.IsEquivalence (local_cohomology-SelfLeRadical-cast hJK)
-  unfolding local_cohomology-SelfLeRadical-cast_equivalence
-  local_cohomology-SelfLeRadical-cast_is_equivalence hJK =
-      Equivalence.is_equivalence_functor (local_cohomology-SelfLeRadical-cast_equivalence hJK)
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (c : ComplexShape ι)
+      (hc : (j : ι) → ∃ λ (i : ι). ComplexShape-Rel c i j) (C : Type κ) ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃bbC : HasBinaryBiproducts 𝒞⦄ where
+    pub quotient-IsLocalization :
+        Functor.IsLocalization
+          (HomotopyCategory.quotient 𝒞 c)
+          (HomologicalComplex.homotopy_equivalences 𝒞 c)
+    quotient-IsLocalization =
+        Functor.IsLocalization.mk' (HomotopyCategory.quotient 𝒞 c)
+          (HomologicalComplex.homotopy_equivalences 𝒞 c)
+          (strict_universal_property_fixed_target_quotient c (λ j. enc (hc j)) 𝒞 _)
+          (strict_universal_property_fixed_target_quotient c (λ j. enc (hc j)) 𝒞 _)
 
-unfoldable abbrev pub local_cohomology-SelfLeRadical-iso_of_same_radical-cast {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a b : Ideal α}
-    {h : Ideal.radical a ≐ Ideal.radical b} {c : ℕ}
-    (x : local_cohomology-of_diagram (local_cohomology-self_le_radical_diagram a) c
-      ≅ᶠ local_cohomology-of_diagram
-          (local_cohomology-SelfLeRadical-cast {J = b} (in_eq (sym (dec h)))
-            ⋙ local_cohomology-self_le_radical_diagram a)
-          c)
-    → local_cohomology-of_self_le_radical a c ≅ᶠ local_cohomology-of_self_le_radical b c
-unfolding local_cohomology-SelfLeRadical local_cohomology-SelfLeRadical-cast
-    local_cohomology-of_self_le_radical local_cohomology-self_le_radical_diagram
-local_cohomology-SelfLeRadical-iso_of_same_radical-cast x = x
+    pub QFactorsThroughHomotopy_of_exists_prev :
+        ⦃catC : CategoryWithHomology 𝒞⦄ → QFactorsThroughHomotopy c 𝒞
+    unfolding AreEqualizedByLocalizationᵖ
+    QFactorsThroughHomotopy_of_exists_prev = QFactorsThroughHomotopy.mk λ K L f g h. in_eq (
+        Homotopy.map-eq_of_inverts_homotopy_equivalences h hc
+          ⦃bbF = λ i. HasBinaryBiproducts-has_binary_biproduct (K.X i) (K.X i)⦄
+          (MorphismProperty.Q (HomologicalComplex.quasi_iso 𝒞 c))
+          (MorphismProperty.IsInvertedBy.of_le _ _ _
+            (CategoryTheory.Localization.inverts
+              (MorphismProperty.Q (HomologicalComplex.quasi_iso 𝒞 c))
+              (HomologicalComplex.quasi_iso 𝒞 c))
+            (homotopy_equivalences-le-quasi_iso C c)))
 
--- The natural isomorphism between local cohomology defined using the
--- `local_cohomology-self_le_radical_diagram` diagram, assuming `Ideal.radical J ≡ Ideal.radical K`.
-unfoldable pub local_cohomology-SelfLeRadical-iso_of_same_radical {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {J K : Ideal R}
-    (hJK : Ideal.radical J ≐ Ideal.radical K) (i : ℕ)
-    → local_cohomology-of_self_le_radical J i ≅ᶠ local_cohomology-of_self_le_radical K i
-local_cohomology-SelfLeRadical-iso_of_same_radical {J} {K} hJK i =
-    local_cohomology-SelfLeRadical-iso_of_same_radical-cast {h = hJK} (
-      Iso.symm (
-        local_cohomology-iso_of_final
-          (local_cohomology-SelfLeRadical-cast {J = K} (in_eq (sym (dec hJK))))
-          (local_cohomology-self_le_radical_diagram J) i))
+instance pub is_localization_homotopy_quotient_down {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃sgι : AddRightCancelSemigroup ι⦄ ⦃oneι : One ι⦄
+    ⦃bbC : HasBinaryBiproducts 𝒞⦄
+    → Functor.IsLocalization
+        (HomotopyCategory.quotient 𝒞 (ComplexShape.down ι))
+        (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.down ι))
+is_localization_homotopy_quotient_down C {ι} =
+    ComplexShape.quotient-IsLocalization (ComplexShape.down ι) (λ j. ∣ (j + 𝟙, in_refl) ∣₁) C
 
--- Local cohomology agrees on ideals with the same radical.
-unfoldable pub local_cohomology-iso_of_same_radical {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃noeR : IsNoetherian R R⦄ {J K : Ideal R}
-    (hJK : Ideal.radical J ≐ Ideal.radical K) (i : ℕ)
-    → local_cohomology J i ≅ᶠ local_cohomology K i
-local_cohomology-iso_of_same_radical {J} {K} hJK i =
-    Iso.symm (local_cohomology-iso_self_le_radical J i)
-    ≪≫ local_cohomology-SelfLeRadical-iso_of_same_radical hJK i
-    ≪≫ local_cohomology-iso_self_le_radical K i
+instance pub q_factors_through_homotopy_down {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃sgι : AddRightCancelSemigroup ι⦄ ⦃oneι : One ι⦄
+    ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+    → ComplexShape.QFactorsThroughHomotopy (ComplexShape.down ι) 𝒞
+q_factors_through_homotopy_down C =
+    ComplexShape.QFactorsThroughHomotopy_of_exists_prev _ (λ j. ∣ (j + 𝟙, in_refl) ∣₁) C
+
+instance pub is_localization_homotopy_quotient_up_int {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+    ⦃bbC : HasBinaryBiproducts 𝒞⦄
+    → Functor.IsLocalization
+        (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))
+        (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.up ℤ))
+is_localization_homotopy_quotient_up_int C =
+    ComplexShape.quotient-IsLocalization (ComplexShape.up ℤ)
+      (λ n. ∣ (n - 𝟙, rw (ComplexShape.up-Rel ℤ (n - 𝟙) n) (in_eq (sub-add_cancel n 𝟙))) ∣₁) C
+
+instance pub q_factors_through_homotopy_int_up {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+    ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+    → ComplexShape.QFactorsThroughHomotopy (ComplexShape.up ℤ) 𝒞
+q_factors_through_homotopy_int_up C =
+    ComplexShape.QFactorsThroughHomotopy_of_exists_prev (ComplexShape.up ℤ)
+      (λ n. ∣ (n - 𝟙, rw (ComplexShape.up-Rel ℤ (n - 𝟙) n) (in_eq (sub-add_cancel n 𝟙))) ∣₁) C
+
+pub mod Functor where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ (F : 𝒞 ⥤ 𝒟) {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
+      ⦃catC : CategoryWithHomology 𝒞⦄ ⦃catD : CategoryWithHomology 𝒟⦄ where
+    pub map_homological_complex_up_to_quasi_iso_localizer_morphism-map :
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        → HomologicalComplex.quasi_iso 𝒞 c
+          ≤ MorphismProperty.inverse_image
+              (HomologicalComplex.quasi_iso 𝒟 c)
+              (map_homological_complex F c)
+    unfolding HomologicalComplex.quasi_iso MorphismProperty.inverse_image ◌≤ᵖ◌
+    map_homological_complex_up_to_quasi_iso_localizer_morphism-map = in_all₄ λ x x' f x''. enc (
+        HomologicalComplex.quasi_iso_map_of_preserves_homology f F
+          ⦃homK = λ i. recode (catC.has_homology (HomologicalComplex.sc x i))⦄
+          ⦃homL = λ i. recode (catC.has_homology (HomologicalComplex.sc x' i))⦄
+          ⦃homFc = λ i. recode (catD.has_homology
+              (HomologicalComplex.sc ((map_homological_complex F c).obj x) i))⦄
+          ⦃homFc' = λ i. recode (catD.has_homology
+              (HomologicalComplex.sc ((map_homological_complex F c).obj x') i))⦄
+          ⦃hφ = dec x''⦄)
+
+    -- The localizer morphism which expresses that `Functor.map_homological_complex F c` preserves
+    -- quasi-isomorphisms.
+    abbrev pub map_homological_complex_up_to_quasi_iso_localizer_morphism :
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        → LocalizerMorphism (HomologicalComplex.quasi_iso 𝒞 c) (HomologicalComplex.quasi_iso 𝒟 c)
+    map_homological_complex_up_to_quasi_iso_localizer_morphism = record {
+      functor = map_homological_complex F c;
+      map' = map_homological_complex_up_to_quasi_iso_localizer_morphism-map;
+    }
+
+    pub map_homological_complex_up_to_quasi_iso_localizer_morphism-functor :
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        → map_homological_complex_up_to_quasi_iso_localizer_morphism.functor
+          ≡ map_homological_complex F c
+    map_homological_complex_up_to_quasi_iso_localizer_morphism-functor = refl
+
+    pub map_homological_complex-up_to_quasi_iso-Q_inverts_quasi_iso {ℓ₆} :
+        ⦃locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+          (HomologicalComplex.quasi_iso 𝒟 c)⦄
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        → MorphismProperty.IsInvertedBy
+            (HomologicalComplex.quasi_iso 𝒞 c)
+            (map_homological_complex F c ⋙ HomologicalComplexUpToQuasiIso.Q 𝒟 ⦃locCc = locDc⦄)
+    map_homological_complex-up_to_quasi_iso-Q_inverts_quasi_iso =
+        LocalizerMorphism.inverts map_homological_complex_up_to_quasi_iso_localizer_morphism _
+          ⦃locL₂W₂ = MorphismProperty.is_localization_localization'_q' _⦄
+
+    -- The functor `HomologicalComplexUpToQuasiIso C c ⥤ HomologicalComplexUpToQuasiIso D c`
+    -- induced by a functor `F : 𝒞 ⥤ 𝒟` which preserves homology.
+    abbrev pub map_homological_complex_up_to_quasi_iso {ℓ₆ ℓ₇} :
+        ⦃locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+          (HomologicalComplex.quasi_iso 𝒟 c)⦄
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        ⦃locCc : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₃, ℓ₅ ⊔ ℓ₃, ℓ₇}
+          (HomologicalComplex.quasi_iso 𝒞 c)⦄
+        → Localization'ᶜ (HomologicalComplex.quasi_iso 𝒞 c) ⦃locW = locCc⦄
+          ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso 𝒟 c) ⦃locW = locDc⦄
+    map_homological_complex_up_to_quasi_iso =
+        LocalizerMorphism.localized_functor
+          map_homological_complex_up_to_quasi_iso_localizer_morphism
+          (HomologicalComplexUpToQuasiIso.Q 𝒞) (HomologicalComplexUpToQuasiIso.Q 𝒟)
+
+    abbrev pub lifting_homological_complex {ℓ₆ ℓ₇} :
+        {locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+          (HomologicalComplex.quasi_iso 𝒟 c)}
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        ⦃locCc : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₃, ℓ₅ ⊔ ℓ₃, ℓ₇}
+          (HomologicalComplex.quasi_iso 𝒞 c)⦄
+        → let instance i = locDc in
+          CategoryTheory.Localization.Lifting
+            (HomologicalComplexUpToQuasiIso.Q 𝒞 ⦃locCc = locCc⦄)
+            (HomologicalComplex.quasi_iso 𝒞 c)
+            (map_homological_complex F c ⋙ HomologicalComplexUpToQuasiIso.Q 𝒟 ⦃locCc = locDc⦄)
+            map_homological_complex_up_to_quasi_iso
+    lifting_homological_complex {locDc} =
+        let instance iloc_dc = locDc in
+        LocalizerMorphism.lifting_localized_functor
+          map_homological_complex_up_to_quasi_iso_localizer_morphism
+          (HomologicalComplexUpToQuasiIso.Q 𝒞) (HomologicalComplexUpToQuasiIso.Q 𝒟)
+
+    -- The functor `map_homological_complex_up_to_quasi_iso F c` is induced by
+    -- `Functor.map_homological_complex F c`.
+    unfoldable pub map_homological_complex_up_to_quasi_iso_factors {ℓ₆ ℓ₇} :
+        ⦃locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+          (HomologicalComplex.quasi_iso 𝒟 c)⦄
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        ⦃locCc : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₃, ℓ₅ ⊔ ℓ₃, ℓ₇}
+          (HomologicalComplex.quasi_iso 𝒞 c)⦄
+        → HomologicalComplexUpToQuasiIso.Q 𝒞
+            ⋙ map_homological_complex_up_to_quasi_iso ⦃locDc = locDc⦄ ⦃locCc = locCc⦄
+          ≅ᶠ map_homological_complex F c ⋙ HomologicalComplexUpToQuasiIso.Q 𝒟
+    map_homological_complex_up_to_quasi_iso_factors = (lifting_homological_complex).iso
+
+  unfoldable abbrev pub map_homological_complex_up_to_quasi_iso_factorsh-cast
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ ⦃catα₁ : Category {ℓ₁, ℓ₃} α₁⦄
+      ⦃catα₂ : Category {ℓ₂, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃paα₁ : Preadditive catα₁⦄
+      ⦃paα₂ : Preadditive catα₂⦄ ⦃catα₁' : CategoryWithHomology catα₁⦄
+      ⦃catα₂' : CategoryWithHomology catα₂⦄ {a : catα₁ ⥤ catα₂} {b : ComplexShape α₃}
+      ⦃locα₂b : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₄ ⊔ ℓ₅, ℓ₄ ⊔ ℓ₅, ℓ₆}
+        (HomologicalComplex.quasi_iso catα₂ b)⦄
+      ⦃adda : Additive a⦄ ⦃pha : PreservesHomology a⦄
+      ⦃locα₁b : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₃ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₅, ℓ₇}
+        (HomologicalComplex.quasi_iso catα₁ b)⦄
+      ⦃qfthbα₁ : ComplexShape.QFactorsThroughHomotopy b catα₁⦄
+      ⦃qfthbα₂ : ComplexShape.QFactorsThroughHomotopy b catα₂⦄
+      (x : HomologicalComplexUpToQuasiIso.Q catα₁
+          ⋙ map_homological_complex_up_to_quasi_iso a b ⦃locDc = locα₂b⦄ ⦃locCc = locα₁b⦄
+        ≅ᶠ map_homological_complex a b ⋙ HomologicalComplexUpToQuasiIso.Q catα₂)
+      → HomotopyCategory.quotient catα₁ b
+          ⋙ HomologicalComplexUpToQuasiIso.Qh catα₁ ⦃locCc = locα₁b⦄
+          ⋙ map_homological_complex_up_to_quasi_iso a b ⦃locDc = locα₂b⦄ ⦃locCc = locα₁b⦄
+        ≅ᶠ HomotopyCategory.quotient catα₁ b
+          ⋙ map_homotopy_category a b
+          ⋙ HomologicalComplexUpToQuasiIso.Qh catα₂
+  unfolding HomologicalComplexUpToQuasiIso.Qh HomotopyCategory
+  map_homological_complex_up_to_quasi_iso_factorsh-cast x = x
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ (F : 𝒞 ⥤ 𝒟) {ι : Type ℓ₅}
+      ⦃cι : Coded ι⦄ where
+    mod _ (c : ComplexShape ι) ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
+        ⦃catC : CategoryWithHomology 𝒞⦄ ⦃catD : CategoryWithHomology 𝒟⦄ where
+      -- The functor `map_homological_complex_up_to_quasi_iso F c` is induced by
+      -- `Functor.map_homotopy_category F c`.
+      unfoldable pub map_homological_complex_up_to_quasi_iso_factorsh {ℓ₆ ℓ₇} :
+          ⦃locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+            (HomologicalComplex.quasi_iso 𝒟 c)⦄
+          ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+          ⦃locCc : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₃, ℓ₅ ⊔ ℓ₃, ℓ₇}
+            (HomologicalComplex.quasi_iso 𝒞 c)⦄
+          ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+          ⦃qfthcD : ComplexShape.QFactorsThroughHomotopy c 𝒟⦄
+          ⦃locCc' : IsLocalization
+            (HomotopyCategory.quotient 𝒞 c)
+            (HomologicalComplex.homotopy_equivalences 𝒞 c)⦄
+          → HomologicalComplexUpToQuasiIso.Qh 𝒞
+              ⋙ map_homological_complex_up_to_quasi_iso F c ⦃locDc = locDc⦄ ⦃locCc = locCc⦄
+            ≅ᶠ map_homotopy_category F c ⋙ HomologicalComplexUpToQuasiIso.Qh 𝒟
+      map_homological_complex_up_to_quasi_iso_factorsh ⦃phF⦄ ⦃locCc⦄ =
+          CategoryTheory.Localization.lift_nat_iso (HomotopyCategory.quotient 𝒞 c)
+            (HomologicalComplex.homotopy_equivalences 𝒞 c)
+            (HomotopyCategory.quotient 𝒞 c
+              ⋙ HomologicalComplexUpToQuasiIso.Qh 𝒞
+              ⋙ map_homological_complex_up_to_quasi_iso F c)
+            (HomotopyCategory.quotient 𝒞 c
+              ⋙ map_homotopy_category F c
+              ⋙ HomologicalComplexUpToQuasiIso.Qh 𝒟)
+            (HomologicalComplexUpToQuasiIso.Qh 𝒞 ⋙ map_homological_complex_up_to_quasi_iso F c)
+            (map_homotopy_category F c ⋙ HomologicalComplexUpToQuasiIso.Qh 𝒟)
+            (map_homological_complex_up_to_quasi_iso_factorsh-cast ⦃pha = phF⦄ ⦃locα₁b = locCc⦄
+              (map_homological_complex_up_to_quasi_iso_factors F c))
+
+      abbrev pub lifting_map_homotopy_category {ℓ₆ ℓ₇} :
+          {locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+            (HomologicalComplex.quasi_iso 𝒟 c)}
+          ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+          {locCc : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₃, ℓ₅ ⊔ ℓ₃, ℓ₇}
+            (HomologicalComplex.quasi_iso 𝒞 c)}
+          ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+          ⦃qfthcD : ComplexShape.QFactorsThroughHomotopy c 𝒟⦄
+          ⦃locCc' : IsLocalization
+            (HomotopyCategory.quotient 𝒞 c)
+            (HomologicalComplex.homotopy_equivalences 𝒞 c)⦄
+          → let instance i = locCc in
+            let instance j = locDc in
+            CategoryTheory.Localization.Lifting
+              (HomologicalComplexUpToQuasiIso.Qh 𝒞 ⦃locCc = locCc⦄)
+              (HomotopyCategory.quasi_iso 𝒞 c)
+              (map_homotopy_category F c ⋙ HomologicalComplexUpToQuasiIso.Qh 𝒟 ⦃locCc = locDc⦄)
+              (map_homological_complex_up_to_quasi_iso F c)
+      lifting_map_homotopy_category {locDc} {locCc} = record {
+        iso = map_homological_complex_up_to_quasi_iso_factorsh ⦃locDc = locDc⦄ ⦃locCc = locCc⦄;
+      }
+
+    mod _ {ℓ₆ ℓ₇} ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+        ⦃catD : CategoryWithHomology 𝒟⦄ {c : ComplexShape ι}
+        ⦃locDc : MorphismProperty.HasLocalization {ℓ₂ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₅ ⊔ ℓ₄, ℓ₆}
+          (HomologicalComplex.quasi_iso 𝒟 c)⦄
+        ⦃addF : Additive F⦄ ⦃phF : PreservesHomology F⦄
+        ⦃locCc : MorphismProperty.HasLocalization {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₃, ℓ₅ ⊔ ℓ₃, ℓ₇}
+          (HomologicalComplex.quasi_iso 𝒞 c)⦄
+        ⦃qfthcC : ComplexShape.QFactorsThroughHomotopy c 𝒞⦄
+        ⦃qfthcD : ComplexShape.QFactorsThroughHomotopy c 𝒟⦄
+        ⦃locCc' : IsLocalization
+          (HomotopyCategory.quotient 𝒞 c)
+          (HomologicalComplex.homotopy_equivalences 𝒞 c)⦄
+        (K : HomologicalComplex 𝒞 c) where
+      pub map_homological_complex_up_to_quasi_iso_factorsh-hom-app :
+          (⇓
+              (map_homological_complex_up_to_quasi_iso_factorsh c ⦃locDc = locDc⦄
+                ⦃locCc = locCc⦄).hom).app
+            ((HomotopyCategory.quotient 𝒞 c).obj K)
+          ≡ map_homological_complex_up_to_quasi_iso F c
+              $₁ (⇓
+                    (HomologicalComplexUpToQuasiIso.quotient_comp_qh_iso 𝒞 c
+                      ⦃locCc = locCc⦄).hom).app
+                  K
+            ≫ (⇓
+                  (map_homological_complex_up_to_quasi_iso_factors F c ⦃locDc = locDc⦄
+                    ⦃locCc = locCc⦄).hom).app
+                K
+            ≫ (⇓ (HomologicalComplexUpToQuasiIso.quotient_comp_qh_iso 𝒟 c ⦃locCc = locDc⦄).inv).app
+                ((map_homological_complex F c).obj K)
+            ≫ HomologicalComplexUpToQuasiIso.Qh 𝒟 ⦃locCc = locDc⦄
+              $₁ (⇓ (map_homotopy_category_factors F c).inv).app K
+      unfolding CategoryStruct-id CategoryTheory.Localization.lift_nat_iso
+          CategoryTheory.Quotient.lift-is_lift map_homological_complex_up_to_quasi_iso_factorsh
+          map_homotopy_category_factors HomologicalComplexUpToQuasiIso.Qh
+          HomologicalComplexUpToQuasiIso.quotient_comp_qh_iso HomotopyCategory
+      map_homological_complex_up_to_quasi_iso_factorsh-hom-app =
+          let Q = (HomotopyCategory.quotient 𝒞 c).obj K in
+          let G = HomologicalComplexUpToQuasiIso.Qh 𝒟 in
+          let P = (map_homotopy_category F c).obj Q in
+          let a =
+            (⇓
+                (map_homological_complex_up_to_quasi_iso_factors F c ⦃locDc = locDc⦄
+                  ⦃locCc = locCc⦄).hom).app
+              K in
+          rw (CategoryTheory.Localization.lift_nat_trans-app _ _,
+            map-id (map_homological_complex_up_to_quasi_iso F c ⦃locDc = locDc⦄ ⦃locCc = locCc⦄)
+              ((HomologicalComplexUpToQuasiIso.Qh 𝒞).obj Q),
+            map-id G P,
+            Category.comp-id (
+              𝟙⟨ MorphismProperty.Localization'.category (HomologicalComplex.quasi_iso 𝒟 c)
+                  ⦃locW = locDc⦄ ⟩
+                (G.obj P)),
+            Category.comp-id a, Category.id-comp a)
+
+      pub map_homological_complex_up_to_quasi_iso_factorsh-hom-app_assoc :
+          {Z : HomologicalComplexUpToQuasiIso 𝒟 c}
+          (h : (HomologicalComplexUpToQuasiIso.Qh 𝒟).obj
+              ((map_homotopy_category F c).obj ((HomotopyCategory.quotient 𝒞 c).obj K))
+            ⟶⟨ Localization'ᶜ (HomologicalComplex.quasi_iso 𝒟 c) ⟩ Z)
+          → (⇓
+                  (map_homological_complex_up_to_quasi_iso_factorsh c ⦃locDc = locDc⦄
+                    ⦃locCc = locCc⦄).hom).app
+                ((HomotopyCategory.quotient 𝒞 c).obj K)
+              ≫ h
+            ≡ map_homological_complex_up_to_quasi_iso F c
+                $₁ (⇓
+                      (HomologicalComplexUpToQuasiIso.quotient_comp_qh_iso 𝒞 c
+                        ⦃locCc = locCc⦄).hom).app
+                    K
+              ≫ (⇓
+                    (map_homological_complex_up_to_quasi_iso_factors F c ⦃locDc = locDc⦄
+                      ⦃locCc = locCc⦄).hom).app
+                  K
+              ≫ (⇓
+                    (HomologicalComplexUpToQuasiIso.quotient_comp_qh_iso 𝒟 c
+                      ⦃locCc = locDc⦄).inv).app
+                  ((map_homological_complex F c).obj K)
+              ≫ HomologicalComplexUpToQuasiIso.Qh 𝒟
+                $₁ (⇓ (map_homotopy_category_factors F c).inv).app K
+              ≫ h
+      map_homological_complex_up_to_quasi_iso_factorsh-hom-app_assoc h =
+          Reassoc.eq-whisker' map_homological_complex_up_to_quasi_iso_factorsh-hom-app h
+          ∙ Category.assoc _ _ _
+          ∙ ap (◌≫◌ _) (Category.assoc _ _ _ ∙ ap (◌≫◌ _) (Category.assoc _ _ _))
 
 -- ── rulesets
-pub ruleset simps = (local_cohomology-ring_mod_ideals-obj-carrier)
+pub ruleset unmarked = (Functor.lifting_homological_complex, Functor.lifting_map_homotopy_category)

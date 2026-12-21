@@ -1,23 +1,47 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- 2¹⁸ is not 2¹⁸ + 1, and the difference is met only at the very end of a long comparison: nothing
--- on the way may turn this into a yes.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- A long computation that an ignored argument began keeps its own value when it is asked for later.
 
-double : ℕ → ℕ
-double = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
+data N : Type 0 where
+  zero : N
+  suc : N → N
 
-twice : ℕ → ℕ
-twice = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
+data O : Type 0 where
+  lt : O
+  eq : O
+  gt : O
 
-a : ℕ
-a = double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (double (suc zero))))))))))))))))))
+add : N → N → N
+add = λ a b. elim N {0} (λ _. N) b (λ _ r. suc r) a
 
-b : ℕ
-b = twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (suc zero))))))))))))))))))
+mul : N → N → N
+mul = λ a b. elim N {0} (λ _. N) zero (λ _ r. add b r) a
 
-bad : Path ℕ a (suc b)
-bad = ⟨_⟩ a
+cmp : N → N → O
+cmp = λ a. elim N {0} (λ _. N → O) (λ b. elim N {0} (λ _. O) eq (λ _ _. lt) b) (λ _ r b. elim N {0} (λ _. O) gt (λ m _. r m) b) a
+
+cmpv : N → N → O
+cmpv = λ a b. cmp a b
+
+data Tr : Type 0 where
+  leaf : N → Tr
+  node : Tr → Tr → Tr
+
+burned : N → Tr → Tr
+burned = λ n k. elim N {0} (λ _. Tr) k (λ _ r. r) n
+
+run2 : Tr → Tr → Tr
+run2 = λ t z. elim Tr {0} (λ _. Tr → Tr) (λ n a. leaf n) (λ l hl r hr a. hl (hr a)) t z
+
+v : Tr → N
+v = λ t. elim Tr {0} (λ _. N) (λ n. n) (λ _ _ _ _. (add (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) (mul (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) t
+
+k : N → Tr
+k = λ n. burned n (leaf (suc (suc zero)))
+
+w : N → N
+w = λ n. add (mul (add zero (mul (add zero (mul (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) (v (run2 (node (node (leaf (suc zero)) (leaf (suc zero))) (k n)) (leaf zero)))) (v (k n))
+
+t : (P : O → Type 0) → P (cmpv (w (add zero (mul (add zero (mul (add zero (mul (add zero (mul (suc (suc zero)) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) ((add (suc (suc zero)) (mul (add zero (mul (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))) → P lt
+t = λ P p. p

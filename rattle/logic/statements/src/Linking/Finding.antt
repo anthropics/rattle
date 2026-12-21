@@ -1,397 +1,625 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `descriptions/src/Linking/Finding.antt`.
+-- That a program is typed and that its statics load, from its crates' own checks. It has only to look up
+-- each crate's imports, to merge their keys, and to add up the statics' sizes.
 
-mod Finding {𝓁} where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
-from RattleAssertions.Assertion {𝓁} use Resources
+mod Headers {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.String use String
 from RattleContracts.Crate {𝓁} use item_in
-from RattleDescriptions.Crate {𝓁} use
-    AnyStatic, Contents, Every, InProgram, IsAboutListed, IsInListing, Listing, ListsContents,
-    MeetIfAsked, MeetUse, TypeRule, items_at, uses_of_rule
-from RattleDescriptions.Linking.Finding {𝓁} use filed_under, kind_of, local_key
-from RattleDescriptions.ThreadLocal {𝓁} use ThreadLocalItem
-from RattleDescriptions.Use {𝓁} use
-    HoldsGiven, Use, a_law, a_static, a_thread_local, constant_use, copy_impl, locally, lower_rank,
-    marker_rule, may_weaken, mir_impl, mir_type, of_the_host, offered, ownership, partial_only,
-    same_rank, type_depth, with_body
-from RattleGuarantees.Index use Index, find, insert, tagged
-from RattleLanguage.Syntax use Function, Impl, ThreadLocal, TypeDefinition
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Formula {𝓁} use Definition
-from RattleOwnership.Marking {𝓁} use Rule, Rules
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleSpecs.Contract {𝓁} use the_logic
+from RattleContracts.Proofs.Program {𝓁} use both_true
+from RattleDenotation.Platform use SystemCall
+from RattleDenotation.Program use Program
+from RattleDescriptions.Crate {𝓁} use AreAmong, Every
+from RattleDescriptions.Linking.Parts {𝓁} use all_seen
+from RattleDescriptions.Linking.Sorting {𝓁} use all_ids, has_all, ids_of
+from RattleGenerated.Tables {𝓁} use Table, entries, leaf
+from RattleGuarantees.Crates use CrateCode, all_code, link, with_id
+from RattleGuarantees.Index use Index, find, insert, no_entries, tagged
+from RattleGuarantees.Typed use
+    AreTyped, CrateHeaders, ItemHeader, ProgramIsTyped, are_distinct, function_header, gathered,
+    header_index, header_key, impl_header, next_crate, no_crates, no_signature, own_headers,
+    static_header, thread_local_header, trait_header, type_header, with_each
+from RattleGuarantees.Verified use with_statics
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Options use all, bind
+from RattleLanguage.Syntax use Function, Impl, Static, ThreadLocal, TypeDefinition
+from RattleLanguage.Target use Target
+from RattleMachine.Statics use Placement
 from RattleSpecs.Crate {𝓁} use Items, first_of
-from RattleSpecs.Markers {𝓁} use CopyImpl, Holding, Markers
-from RattleSpecs.Runtime {𝓁} use HasRuntime
-from RattleSpecs.Weakening {𝓁} use MayWeaken, Weakening
-from RattleStatements.Crate {𝓁} use constants_in
-from RattleStatements.Linking.Holdings {𝓁} use all_usable
-from RattleStatements.Linking.Indexing {𝓁} use find-index_of, index_of
+from RattleStatements.Linking.Finding {𝓁} use
+    IfFound, IsIn, each_is_in, each_wanted, every_apart, every_by, every_joined, every_mapped, keyed
+from RattleStatements.Linking.Indexing {𝓁} use find-index_of, keeps_others
+from RattleStatements.Linking.Launching {𝓁} use KnownLoader, LoadsWithInputs
+from RattleStatements.Linking.Loading {𝓁} use has_a_value, have_room
+from RattleStatements.Linking.Parts {𝓁} use
+    PartPasses, is_for_loader, loads_in, parts_are_typed, parts_load
+from RattleStatements.Linking.Placing {𝓁} use EachLoads, has_position, load_together, static_ids
+from RattleStatements.Linking.Sorting {𝓁} use
+    AreDistinct, are_apart, count, count-++, count-are_apart, count-has_all, count-map-++
+from RattleStatements.Linking.Splitting use UpTo
+from RattleStatements.Linking.Statics {𝓁} use has_static, is_there_with
+from RattleStatements.Linking.Tables {𝓁} use AreFoundIn, found_with_key, were_found_in, with_key
+from RattleTypeCheck.Headers use Signature, Trait
 from native.Bool use eqb
-from std.Bool use Bool, false, true
+from native.List use drop, get_or
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use Lift, inl, inr, ◌⊎◌
+from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub every_by {ℓ κ μ} : {X : Type ℓ} (P : X → Type κ) (Q : X → Type μ)
-    → ((x : X) → P x → Q x)
-    → (all : List X) → Every P all
-    → Every Q all
-every_by _ _ _ [] _ = tt
-every_by P Q step (x ∷ rest) each = (step x each.0, every_by P Q step rest each.1)
+-- What a crate writes out of its own headers.
+pub record HeaderTable : Type 0 where
+  pub table : Table ItemHeader
+  pub sorted_keys : List ℕ
 
-pub every_apart {ℓ κ} :
-    {X : Type ℓ} (P : X → Type κ) (a b : List X) → Every P (a ++ b) → Every P a × Every P b
-every_apart _ [] _ each = (tt, each)
-every_apart P (_ ∷ a) b each = let rest = every_apart P a b each.1 in ((each.0, rest.0), rest.1)
+abbrev pub keys_of : List ItemHeader → List ℕ
+keys_of = map header_key
 
-pub every_joined {ℓ κ} :
-    {X : Type ℓ} (P : X → Type κ) (a b : List X) → Every P a → Every P b → Every P (a ++ b)
-every_joined _ [] _ _ later = later
-every_joined P (_ ∷ a) b each later = (each.0, every_joined P a b each.1 later)
+abbrev pub each_found_in : Index ItemHeader → List ItemHeader → List (Option ItemHeader)
+each_found_in index = map λ one. find index (header_key one)
 
-abbrev pub IsIn {ℓ} : {X : Type ℓ} → List X → X → Type ℓ
-IsIn [] _ = Lift {0, ℓ} ⊥
-IsIn (one ∷ rest) x = (one ≡ x) ⊎ IsIn rest x
+-- The table has only the crate's headers, and the list has all their keys. `refl` proves it.
+abbrev pub IsTableOf : CrateCode → CrateHeaders → HeaderTable → Type 0
+IsTableOf code headers it =
+    let own = own_headers code headers in
+    ◌≡◌ {A = List (Option ItemHeader) × Bool}
+      (each_found_in (header_index own) (entries it.table), has_all it.sorted_keys (keys_of own))
+      (map some (entries it.table), true)
 
-pub each_is_in {ℓ} : {X : Type ℓ} (all : List X) → Every (IsIn all) all
-each_is_in [] = tt
-each_is_in (one ∷ rest) =
-    (inl refl, every_by (IsIn rest) (IsIn (one ∷ rest)) (λ _ it. inr it) rest (each_is_in rest))
+-- The headers that no crate defines.
+abbrev pub exported_by : KnownLoader → List ItemHeader
+exported_by loading = map static_header loading.launcher.loader.exports
 
-pub holds_if_in {ℓ κ} :
-    {X : Type ℓ} (P : X → Type κ) (all : List X) → Every P all → (x : X) → IsIn all x → P x
-holds_if_in _ [] _ _ never = absurd never.lower
-holds_if_in P (_ ∷ _) each _ (inl same) = subst P same each.0
-holds_if_in P (_ ∷ rest) each x (inr later) = holds_if_in P rest each.1 x later
+-- What a crate's own step leaves for the program's.
+pub record TypedCrate (target : Target) (limits : CompilationConfig) : Type 0 where
+  pub code : CrateCode
+  pub headers : CrateHeaders
+  pub own : HeaderTable
+  pub is_its_table : IsTableOf code headers own
+  pub last_part : ℕ
+  pub parts : UpTo (PartPasses target limits code headers last_part) last_part
 
-pub every_in {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (all : List X)
+mod _ (target : Target) (limits : CompilationConfig) where
+  abbrev pub code_in : List (TypedCrate target limits) → List CrateCode
+  code_in = map λ (one : TypedCrate target limits). one.code
+
+  abbrev pub tables_in : List (TypedCrate target limits) → List (Table ItemHeader)
+  tables_in = map λ (one : TypedCrate target limits). one.own.table
+
+  abbrev pub keys_in : List (TypedCrate target limits) → List (List ℕ)
+  keys_in = map λ (one : TypedCrate target limits). one.own.sorted_keys
+
+  abbrev pub statics_fit : List (TypedCrate target limits) → Bool
+  statics_fit crates =
+      let P = link target limits (λ _. none) (code_in crates) in have_room P.declarations P.statics
+
+  -- `refl` proves each of these two.
+  abbrev pub HeadersAreFound :
+      List (TypedCrate target limits) → KnownLoader → TypedCrate target limits → Type 0
+  HeadersAreFound crates loading one =
+      AreFoundIn header_key (leaf (exported_by loading) ∷ tables_in crates) one.headers.imported
+
+  abbrev pub FitTogether : List (TypedCrate target limits) → KnownLoader → Type 0
+  FitTogether crates loading =
+      (are_apart (keys_of (exported_by loading) ∷ keys_in crates)
+        && (statics_fit crates && all is_for_loader loading.launcher.loader.exports))
+      ≡ true
+
+-- ---- Looking up by a key that doesn't repeat
+
+mod _ {X : Type 0} (key : X → ℕ) where
+  abbrev or_later : Bool → X → Option X → Option X
+  or_later is_here one later = elim is_here [ true ↦ some one | false ↦ later ]
+
+  is_counted : (x : X) (all : List X) → IsIn all x → 0 < count (key x) (map key all)
+  is_counted _ [] never = absurd never.lower
+  is_counted _ (_ ∷ _) (inl same) = grind only (ap key same)
+  is_counted x (_ ∷ rest) (inr later) = let it = is_counted x rest later in omega only it
+
+  found_alone : (x : X) (all : List X)
+      → IsIn all x
+      → count (key x) (map key all) ≤ 1
+      → with_key key (key x) all ≡ some x
+  found_alone _ [] never _ = absurd never.lower
+  found_alone x (one ∷ rest) (inl same) _ =
+      let is_here : eqb (key one) (key x) ≡ true = grind only (ap key same) in
+      λ i. or_later (is_here i) (same i) (with_key key (key x) rest)
+  found_alone x (one ∷ rest) (inr later) once =
+      let is_other : eqb (key one) (key x) ≡ false = grind only (once, is_counted x rest later) in
+      let found = found_alone x rest later (omega only once) in
+      λ i. or_later (is_other i) one (found i)
+
+  has_the_key : (P : X → Type 0) (wanted : ℕ) (all : List X)
+      → Every P all
+      → IfFound (λ x. (key x ≡ wanted) × P x) (with_key key wanted all)
+  has_the_key _ _ [] _ = tt
+  has_the_key P wanted (one ∷ rest) each =
+      (elim (eqb (key one) wanted)
+          as (λ b.
+            eqb (key one) wanted ≡ b
+            → IfFound (λ x. (key x ≡ wanted) × P x) (or_later b one (with_key key wanted rest))) [
+              | true ↦ λ is_here. (grind only is_here, each.0)
+              | false ↦ λ _. has_the_key P wanted rest each.1
+            ])
+        refl
+
+  item_in-with_key : (wanted : ℕ) (all : List X)
+      → item_in (map {B = ℕ × X} (λ x. (key x, x)) all) wanted ≡ with_key key wanted all
+  item_in-with_key _ [] = refl
+  item_in-with_key wanted (one ∷ rest) =
+      λ i. or_later (eqb (key one) wanted) one (item_in-with_key wanted rest i)
+
+header_index-keyed : (all : List ItemHeader) → header_index all ≡ keyed header_key all
+header_index-keyed [] = refl
+header_index-keyed (one ∷ rest) = λ i. insert (header_key one) one (header_index-keyed rest i)
+
+find-header_index : (all : List ItemHeader) (wanted : ℕ)
+    → find (header_index all) wanted ≡ with_key header_key wanted all
+find-header_index all wanted =
+    (λ i. find (header_index-keyed all i) wanted)
+    ∙ find-index_of (map {B = ℕ × ItemHeader} (λ x. (header_key x, x)) all) wanted
+    ∙ item_in-with_key header_key wanted all
+
+found_header : (P : ItemHeader → Type 0) (all : List ItemHeader)
     → Every P all
-    → (part : List X) → Every (IsIn all) part
-    → Every P part
-every_in P all each = every_by (IsIn all) P (holds_if_in P all each)
+    → (wanted : ℕ) → IfFound (λ x. (header_key x ≡ wanted) × P x) (find (header_index all) wanted)
+found_header P all each wanted =
+    subst (IfFound λ x. (header_key x ≡ wanted) × P x) (sym (find-header_index all wanted))
+      (has_the_key header_key P wanted all each)
 
-abbrev pub keyed {ℓ} : {X : Type ℓ} (key : X → ℕ) → List X → Index X
-keyed {X} key all = index_of (map {B = ℕ × X} (λ x. (key x, x)) all)
+with_id-with_key : {X : Type 0} (items : Items X) (id : ℕ)
+    → with_id items id ≡ bind (with_key (λ (one : ℕ × X). one.0) id items) λ one. some one.1
+with_id-with_key [] _ = refl
+with_id-with_key {X} (one ∷ rest) id =
+    let later = with_key (λ (it : ℕ × X). it.0) id rest in
+    elim (eqb one.0 id)
+      as (λ b.
+        ◌≡◌ {A = Option X} (elim b [ true ↦ some one.1 | false ↦ with_id rest id ])
+          (bind {A = ℕ × X} (elim b [ true ↦ some one | false ↦ later ]) λ it. some it.1)) [
+            | true ↦ refl
+            | false ↦ with_id-with_key rest id
+          ]
 
-abbrev pub IfFound {ℓ κ} : {X : Type ℓ} → (X → Type κ) → Option X → Type κ
-IfFound P (some found) = P found
-IfFound _ none = Unit {κ}
+are_among :
+    {X : Type 0} (items : Items X) → AreDistinct (ids_of items) → AreAmong items (with_id items)
+are_among {X} items distinct =
+    every_by (IsIn items) (λ one. with_id items one.0 ≡ some one.1)
+      (λ one is_in. with_id-with_key items one.0 ∙ λ i.
+        bind (found_alone (λ (it : ℕ × X). it.0) one items is_in (distinct one.0) i)
+          λ it. some it.1)
+      items (each_is_in items)
 
-pub each_wanted {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (all : List X)
-    → Every (IfFound P) (map {B = Option X} some all)
-    → Every P all
-each_wanted _ [] _ = tt
-each_wanted P (_ ∷ rest) each = (each.0, each_wanted P rest each.1)
+pass_as_distinct : (ids : List ℕ) (earlier : Index (Unit {0}))
+    → AreDistinct ids
+    → ((id : ℕ) → 0 < count id ids → find earlier id ≡ none)
+    → are_distinct ids earlier ≡ true
+pass_as_distinct [] _ _ _ = refl
+pass_as_distinct (first ∷ rest) earlier distinct are_new =
+    let more = insert first tt earlier in
+    let is_new = are_new first (grind only (distinct first)) in
+    let goes_on : are_distinct (first ∷ rest) earlier ≡ are_distinct rest more =
+      λ i. elim (is_new i) [ some _ ↦ false | none ↦ are_distinct rest more ] in
+    goes_on
+    ∙ pass_as_distinct rest more (λ id. omega only (distinct id))
+        λ id present.
+          keeps_others first id (grind only (present, distinct id)) tt earlier first id
+          ∙ are_new id (omega only present)
 
-found_item {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (key : X → ℕ) (all : List X)
-    → Every P all
-    → (wanted : ℕ) → IfFound P (item_in (map {B = ℕ × X} (λ x. (key x, x)) all) wanted)
-found_item _ _ [] _ _ = tt
-found_item {X} P key (x ∷ rest) each wanted =
-    let later = item_in (map {B = ℕ × X} (λ y. (key y, y)) rest) wanted in
-    let pick = λ (b : Bool). elim b as (λ _. Option X) [ true ↦ some x | false ↦ later ] in
-    elim (eqb (key x) wanted) as (λ b. IfFound P (pick b)) [
-      | true ↦ each.0
-      | false ↦ found_item P key rest each.1 wanted
-    ]
+-- ---- One crate's headers
 
-pub found_keyed {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (key : X → ℕ) (all : List X)
-    → Every P all
-    → (wanted : ℕ) → IfFound P (find (keyed key all) wanted)
-found_keyed {X} P key all each wanted =
-    subst (IfFound P) (sym (find-index_of (map {B = ℕ × X} (λ x. (key x, x)) all) wanted))
-      (found_item P key all each wanted)
+-- The header agrees with the program, as far as loading a static cares.
+abbrev IsTrueOf : Program → ItemHeader → Type 0
+IsTrueOf P (type_header id it _) = P.declarations.types id ≡ some it
+IsTrueOf P (impl_header id it _) = P.declarations.impls id ≡ some it
+IsTrueOf P (static_header id) = (is_for_loader id || has_static P id) ≡ true
+IsTrueOf _ _ = Unit {0}
 
-pub every_mapped {ℓ κ μ} : {X : Type ℓ} {Y : Type κ} (P : Y → Type μ) (f : X → Y) (all : List X)
-    → Every (λ x. P (f x)) all
-    → Every P (map f all)
-every_mapped _ _ [] _ = tt
-every_mapped P f (_ ∷ rest) each = (each.0, every_mapped P f rest each.1)
+record IsPartOf (P : Program) (code : CrateCode) : Type 0 where
+  types : AreAmong code.types P.declarations.types
+  impls : AreAmong code.impls P.declarations.impls
+  statics : Every (λ (one : Static). IsTrueOf P (static_header one.id)) code.statics
 
--- It gives the use that has the same kind and id.
-abbrev pub Finder : Type (𝓁 + 3)
-Finder = Use → Option Use
+mod _ {X Y : Type 0} (header : ℕ → X → Y → ItemHeader) (if_missing : Y) where
+  count-with_each : (id tag : ℕ)
+      → ((own : ℕ) (x : X) (y : Y) → header_key (header own x y) ≡ tagged own tag)
+      → (items : Items X) (more : List Y)
+      → count id (ids_of items)
+        ≤ count (tagged id tag) (keys_of (with_each header if_missing items more))
+  count-with_each _ _ _ [] _ = omega
+  count-with_each id tag has_key (one ∷ rest) more =
+      let later = count-with_each id tag has_key rest (drop 1 more) in
+      grind only (later, has_key one.0 one.1 (get_or more 0 if_missing))
 
-abbrev pub key_of : Use → ℕ
-key_of (mir_type id _) = id
-key_of (ownership id _) = tagged id 1
-key_of (mir_impl id _) = tagged id 2
-key_of (copy_impl id _) = tagged id 3
-key_of (a_static id _ _) = tagged id 5
-key_of (a_thread_local id _ _) = tagged id 5
-key_of (of_the_host id _) = tagged id 6
-key_of (may_weaken id _) = tagged id 7
-key_of (a_law id _) = tagged id 7
-key_of (marker_rule id _) = tagged id 9
-key_of (type_depth depth) = tagged depth 8
-key_of (offered lower_rank id index _) = tagged (filed_under id index) (10 + 3 * index)
-key_of (offered same_rank id index _) = tagged (filed_under id index) (11 + 3 * index)
-key_of (offered partial_only id index _) = tagged (filed_under id index) (12 + 3 * index)
-key_of (with_body it) = key_of it + 2 ^ 191
-key_of (locally declared it) = tagged (local_key declared) (kind_of it)
+  every-with_each : (P : ItemHeader → Type 0) (Q : ℕ × X → Type 0)
+      → ((one : ℕ × X) (y : Y) → Q one → P (header one.0 one.1 y))
+      → (items : Items X) (more : List Y) → Every Q items
+      → Every P (with_each header if_missing items more)
+  every-with_each _ _ _ [] _ _ = tt
+  every-with_each P Q step (one ∷ rest) more each = (step one (get_or more 0 if_missing) each.0,
+      every-with_each P Q step rest (drop 1 more) each.1)
 
--- The index is an argument, so that it is built only once.
-abbrev pub among_uses : Index Use → Finder
-among_uses uses wanted = find uses (key_of wanted)
+count-tagged : {X : Type 0} (id_of : X → ℕ) (header : X → ItemHeader) (id tag : ℕ)
+    → ((x : X) → header_key (header x) ≡ tagged (id_of x) tag)
+    → (all : List X) → count id (map id_of all) ≤ count (tagged id tag) (keys_of (map header all))
+count-tagged _ _ _ _ _ [] = omega
+count-tagged id_of header id tag has_key (one ∷ rest) =
+    let later = count-tagged id_of header id tag has_key rest in grind only (later, has_key one)
 
--- `rest` is one value however the list is spelled, so antt builds its index only once in a check.
-abbrev pub use_with : (kind id : ℕ) → List Use → Option Use
-use_with _ _ [] = none
-use_with kind id (one ∷ rest) = find (insert (key_of one) one (keyed key_of rest)) (tagged id kind)
+every_unit : {X : Type 0} (all : List X) → Every (λ _. Unit {0}) all
+every_unit [] = tt
+every_unit (_ ∷ rest) = (tt, every_unit rest)
 
-abbrev pub each_use {ℓ} : {X : Type ℓ} → (ℕ → X → Use) → Items X → List Use
-each_use {X} as_use = map λ (one : ℕ × X). as_use one.0 one.1
+data CodeKind : Type 0 where
+  a_type an_impl a_function a_static a_thread_local : CodeKind
 
-abbrev pub static_use : AnyStatic → Use
-static_use s = a_static s.mir.id s.type s.model
+abbrev code_ids : CrateCode → CodeKind → List ℕ
+code_ids code a_type = ids_of code.types
+code_ids code an_impl = ids_of code.impls
+code_ids code a_function = ids_of code.functions
+code_ids code a_static = static_ids code.statics
+code_ids code a_thread_local = ids_of code.thread_locals
 
-abbrev pub thread_local_use : ℕ → ThreadLocal × ThreadLocalItem → Use
-thread_local_use id it = a_thread_local id it.0 it.1
+abbrev tag_of : CodeKind → ℕ
+tag_of a_type = 0
+tag_of an_impl = 1
+tag_of a_function = 2
+tag_of a_static = 4
+tag_of a_thread_local = 5
 
-abbrev pub rules_of : List TypeRule → Rules
-rules_of = map λ (it : TypeRule). (it.id, it.rule)
+mod _ (code : CrateCode) (it : CrateHeaders) where
+  abbrev of_trait : ℕ × Trait → ItemHeader
+  of_trait one = trait_header one.0 one.1
 
-abbrev pub last_uses : Contents → List Use
-last_uses c = each_use constant_use (constants_in c.statics) ++ each_use may_weaken c.weakenings
+  abbrev of_static : Static → ItemHeader
+  of_static one = static_header one.id
 
--- What a crate provides besides its functions.
-abbrev pub uses_in : Contents → List Use
-uses_in c =
-    each_use mir_type c.types
-    ++ (each_use ownership c.definitions
-        ++ (each_use mir_impl c.impls
-            ++ (each_use copy_impl c.copies
-                ++ (each_use thread_local_use c.thread_locals
-                        ++ (each_use marker_rule (rules_of c.rules)
-                            ++ (map static_use c.statics ++ last_uses c))))))
+  abbrev of_local : ℕ × ThreadLocal → ItemHeader
+  of_local one = thread_local_header one.0 one.1
 
-mod _ {κ} (P : Use → Type κ) where
-  pub found_among : (uses : List Use)
-      → Every P uses
-      → (wanted : Use) → IfFound P (among_uses (keyed key_of uses) wanted)
-  found_among uses each wanted = found_keyed P key_of uses each (key_of wanted)
+  abbrev of_function : ℕ → Function → Signature → ItemHeader
+  of_function id _ = function_header id
 
-  pub found_use : (kind id : ℕ) (uses : List Use) → Every P uses → IfFound P (use_with kind id uses)
-  found_use _ _ [] _ = tt
-  found_use kind id (one ∷ rest) each = found_keyed P key_of (one ∷ rest) each (tagged id kind)
+  abbrev Sections : Type 0
+  Sections = let L = List ItemHeader in L × L × L × L × L × L
 
-  pub found_first : (a b : Option Use) → IfFound P a → IfFound P b → IfFound P (first_of a b)
-  found_first (some _) _ here _ = here
-  found_first none _ _ there = there
+  abbrev sections : Sections
+  sections = (with_each type_header [] code.types it.type_kinds,
+      with_each impl_header [] code.impls it.impl_kinds, map of_trait it.traits,
+      map of_static code.statics, map of_local code.thread_locals,
+      with_each of_function no_signature code.functions it.signatures)
 
-  each_answer : (finder : Finder)
-      → ((wanted : Use) → IfFound P (finder wanted))
-      → (uses : List Use) → Every (IfFound P) (map finder uses)
-  each_answer _ _ [] = tt
-  each_answer finder sound (one ∷ rest) = (sound one, each_answer finder sound rest)
+  count-own_headers : (key : ℕ)
+      → let n = λ (section : List ItemHeader). count key (keys_of section) in
+        let s = sections in n (own_headers code it) ≡ n s.0 + n s.1 + n s.2 + n s.3 + n s.4 + n s.5
+  count-own_headers key =
+      let s = sections in
+      let adds = count-map-++ key header_key in
+      omega only (adds s.0 s.1, adds (s.0 ++ s.1) s.2, adds (s.0 ++ s.1 ++ s.2) s.3,
+        adds (s.0 ++ s.1 ++ s.2 ++ s.3) s.4, adds (s.0 ++ s.1 ++ s.2 ++ s.3 ++ s.4) s.5)
 
-  pub were_found : (finder : Finder)
-      → ((wanted : Use) → IfFound P (finder wanted))
-      → (uses : List Use) → map finder uses ≡ map some uses
-      → Every P uses
-  were_found finder sound uses e =
-      each_wanted P uses (subst (Every (IfFound P)) e (each_answer finder sound uses))
+  has_a_header : (id : ℕ) (kind : CodeKind)
+      → count id (code_ids code kind)
+        ≤ count (tagged id (tag_of kind)) (keys_of (own_headers code it))
+  has_a_header id a_type = omega only (count-own_headers (tagged id 0),
+      count-with_each type_header [] id 0 (λ _ _ _. refl) code.types it.type_kinds)
+  has_a_header id an_impl = omega only (count-own_headers (tagged id 1),
+      count-with_each impl_header [] id 1 (λ _ _ _. refl) code.impls it.impl_kinds)
+  has_a_header id a_function = omega only (count-own_headers (tagged id 2),
+      count-with_each of_function no_signature id 2 (λ _ _ _. refl) code.functions it.signatures)
+  has_a_header id a_static = omega only (count-own_headers (tagged id 4),
+      count-tagged (λ (one : Static). one.id) of_static id 4 (λ _. refl) code.statics)
+  has_a_header id a_thread_local = omega only (count-own_headers (tagged id 5),
+      count-tagged (λ (one : ℕ × ThreadLocal). one.0) of_local id 5 (λ _. refl) code.thread_locals)
 
-  pub were_among : (offers : List Use)
-      → Every P offers
-      → (uses : List Use) → map (among_uses (keyed key_of offers)) uses ≡ map some uses
-      → Every P uses
-  were_among offers each = were_found (among_uses (keyed key_of offers)) (found_among offers each)
-
--- One equation of lists is an equation for each item.
-pub each_equal {ℓ κ} : {X : Type ℓ} {Y : Type κ} (f g : X → Y) (all : List X)
-    → map f all ≡ map g all
-    → Every (λ x. f x ≡ g x) all
-each_equal _ _ [] _ = tt
-each_equal {Y} f g (x ∷ rest) e =
-    (ap (λ (ys : List Y). elim ys as (λ _. Y) [ [] ↦ f x | y ∷ _ ↦ y ]) e,
-      each_equal f g rest
-        (ap (λ (ys : List Y). elim ys as (λ _. List Y) [ [] ↦ [] | _ ∷ later ↦ later ]) e))
-
-every_at {ℓ κ} :
-    {X : Type ℓ} (D : Declarations) (P : ℕ × X → Type κ) (Q : ℕ × (Declarations → X) → Type (𝓁 + 1))
-    → ((one : ℕ × (Declarations → X)) → P (one.0, one.1 D) → Q one)
-    → (items : Items (Declarations → X)) → Every P (items_at D items)
-    → Every Q items
-every_at _ _ _ _ [] _ = tt
-every_at D P Q step (one ∷ rest) each = (step one each.0, every_at D P Q step rest each.1)
-
--- As a record, so that antt can infer the list.
-record AllOf (P : Use → Type (𝓁 + 1)) (uses : List Use) : Type (𝓁 + 1) where
-  each : Every P uses
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
-    (c : Contents) (inside : InProgram runtime markers c) where
-  abbrev Holds : Use → Type (𝓁 + 1)
-  Holds = HoldsGiven markers runtime.globals.globals callees
-
-  and_then {ℓ} : {X : Type ℓ} {later : List Use} (as_use : ℕ → X → Use) (items : Items X)
-      → Every (λ (one : ℕ × X). Holds (as_use one.0 one.1)) items
-      → AllOf Holds later
-      → AllOf Holds (each_use as_use items ++ later)
-  and_then {X} {later} as_use items each rest = record {
-    each =
-        every_joined Holds (each_use as_use items) later
-          (every_mapped Holds (λ (one : ℕ × X). as_use one.0 one.1) items each) rest.each;
-  }
-
-  pub contents_hold : Every (HoldsGiven markers runtime.globals.globals callees) (uses_in c)
-  contents_hold =
-      let D = S.declarations in
-      let weakenings =
-        every_mapped Holds (λ (one : ℕ × (Declarations → Weakening)). may_weaken one.0 one.1)
-          c.weakenings
-          (every_at D (λ (one : ℕ × Weakening). MayWeaken one.1)
-            (λ one. Holds (may_weaken one.0 one.1)) (λ _ it. it) c.weakenings inside.weakenings) in
-      let listed = all_usable runtime markers (λ s. Holds (static_use s)) c.statics inside.statics in
-      let constants : AllOf Holds (last_uses c) =
-        and_then constant_use (constants_in c.statics) listed.1 (record { each = weakenings }) in
-      let statics : AllOf Holds (map static_use c.statics ++ last_uses c) =
-        record {
-          each =
-              every_joined Holds (map static_use c.statics) (last_uses c)
-                (every_mapped Holds static_use c.statics listed.0) constants.each;
-        } in
-      let rules =
-        and_then marker_rule (rules_of c.rules)
-          (every_mapped (λ (one : ℕ × Rule). Holds (marker_rule one.0 one.1))
-            (λ (it : TypeRule). (it.id, it.rule)) c.rules inside.rules)
-          statics in
-      let locals = and_then thread_local_use c.thread_locals inside.thread_locals rules in
-      let copies =
-        and_then copy_impl c.copies
-          (every_at D (λ (one : ℕ × CopyImpl). markers.copy one.0 ≡ some one.1)
-            (λ one. Holds (copy_impl one.0 one.1)) (λ _ e. record { found = e }) c.copies
-            inside.copies)
-          locals in
+  own_are_true : (P : Program) → IsPartOf P code → Every (IsTrueOf P) (own_headers code it)
+  own_are_true P inside =
+      let s = sections in
+      let Q = IsTrueOf P in
+      let types =
+        every-with_each type_header [] Q (λ one. P.declarations.types one.0 ≡ some one.1)
+          (λ _ _ found. found) code.types it.type_kinds inside.types in
       let impls =
-        and_then mir_impl c.impls
-          (every_by (λ (one : ℕ × Impl). D.impls one.0 ≡ some one.1)
-            (λ one. Holds (mir_impl one.0 one.1)) (λ _ e. record { lower = e }) c.impls
-            inside.impls)
-          copies in
-      let definitions =
-        and_then ownership c.definitions
-          (every_at D (λ (one : ℕ × (Name → Definition)). Defines one.0 one.1)
-            (λ one. Holds (ownership one.0 one.1)) (λ _ it. it) c.definitions inside.definitions)
-          impls in
-      (and_then mir_type c.types
-        (every_by (λ (one : ℕ × TypeDefinition). D.types one.0 ≡ some one.1)
-          (λ one. Holds (mir_type one.0 one.1)) (λ _ e. record { lower = e }) c.types inside.types)
-        definitions).each
+        every-with_each impl_header [] Q (λ one. P.declarations.impls one.0 ≡ some one.1)
+          (λ _ _ found. found) code.impls it.impl_kinds inside.impls in
+      let traits = every_mapped Q of_trait it.traits (every_unit it.traits) in
+      let statics = every_mapped Q of_static code.statics inside.statics in
+      let locals = every_mapped Q of_local code.thread_locals (every_unit code.thread_locals) in
+      let functions =
+        every-with_each of_function no_signature Q (λ _. Unit {0}) (λ _ _ _. tt) code.functions
+          it.signatures (every_unit code.functions) in
+      let two = every_joined Q s.0 s.1 types impls in
+      let three = every_joined Q (s.0 ++ s.1) s.2 two traits in
+      let four = every_joined Q (s.0 ++ s.1 ++ s.2) s.3 three statics in
+      let five = every_joined Q (s.0 ++ s.1 ++ s.2 ++ s.3) s.4 four locals in
+      every_joined Q (s.0 ++ s.1 ++ s.2 ++ s.3 ++ s.4) s.5 five functions
 
-every_image {ℓ} : {X : Type ℓ} (P : Use → Type (𝓁 + 2)) (f : X → Use) (all : List X)
-    → ((x : X) → P (f x))
-    → Every P (map f all)
-every_image _ _ [] _ = tt
-every_image P f (x ∷ rest) each = (each x, every_image P f rest each)
+mod _ (P : Program) (id : ℕ) where
+  abbrev Says : (tag : ℕ) → Option ItemHeader → Type 0
+  Says tag = IfFound λ it. (header_key it ≡ tagged id tag) × IsTrueOf P it
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Option Function) (markers : Markers)
-    (callees : ℕ) where
-  record AreMet (uses : List Use) : Type (𝓁 + 2) where
-    each : Every (MeetUse bodies markers callees) uses
+  same_type : (found : Option ItemHeader)
+      → Says 0 found
+      → first_of {X = TypeDefinition}
+          (elim found [ some (type_header _ it _) ↦ some it | _ ↦ none ])
+          (P.declarations.types id)
+        ≡ P.declarations.types id
+  same_type (some (type_header own _ _)) (has_key, is_true) =
+      sym is_true ∙ ap P.declarations.types {x = own} {y = id} (omega only has_key)
+  same_type _ _ = refl
 
-  met_before {ℓ} : {X : Type ℓ} {later : List Use} (f : X → Use) (all : List X)
-      → ((x : X) → MeetUse bodies markers callees (f x))
-      → AreMet later
-      → AreMet (map f all ++ later)
-  met_before {later} f all each rest =
-      let P = MeetUse bodies markers callees in
-      record { each = every_joined P (map f all) later (every_image P f all each) rest.each }
+  same_impl : (found : Option ItemHeader)
+      → Says 1 found
+      → first_of {X = Impl}
+          (elim found [ some (impl_header _ it _) ↦ some it | _ ↦ none ])
+          (P.declarations.impls id)
+        ≡ P.declarations.impls id
+  same_impl (some (impl_header own _ _)) (has_key, is_true) =
+      sym is_true ∙ ap P.declarations.impls {x = own} {y = id} (omega only has_key)
+  same_impl _ _ = refl
 
-  -- None of them is a function.
-  pub met_if_asked :
-      (one : Use) → MeetUse bodies markers callees one → MeetIfAsked bodies markers callees one
-  met_if_asked (with_body _) it = it
-  met_if_asked _ _ = tt
+  same_static : (found : Option ItemHeader)
+      → Says 4 found
+      → let is_seen : Bool = elim found [ some (static_header _) ↦ true | _ ↦ false ] in
+        ((not (is_for_loader id) && is_seen) || has_static P id) ≡ has_static P id
+  same_static (some (static_header own)) (has_key, is_true) =
+      let it =
+        ap (λ n. is_for_loader n || has_static P n) {x = id} {y = own} (omega only has_key)
+        ∙ is_true in
+      grind only it
+  same_static _ _ =
+      elim (is_for_loader id) as (λ b. ((not b && false) || has_static P id) ≡ has_static P id) [
+        | true ↦ refl
+        | false ↦ refl
+      ]
 
-  pub contents_met : (c : Contents) → Every (MeetUse bodies markers callees) (uses_in c)
-  contents_met c =
-      let weakenings : AreMet (each_use may_weaken c.weakenings) = record {
-        each =
-            every_image (MeetUse bodies markers callees)
-              (λ (one : ℕ × (Declarations → Weakening)). may_weaken one.0 one.1) c.weakenings
-              λ _. tt;
-      } in
-      let constants =
-        met_before (λ (one : ℕ × (Declarations → Holding)). constant_use one.0 one.1)
-          (constants_in c.statics) (λ _. tt) weakenings in
-      let statics = met_before static_use c.statics (λ _. tt) constants in
-      let rules =
-        met_before (λ (one : ℕ × Rule). marker_rule one.0 one.1) (rules_of c.rules) (λ _. tt)
-          statics in
-      let locals =
-        met_before (λ (one : ℕ × (ThreadLocal × ThreadLocalItem)). thread_local_use one.0 one.1)
-          c.thread_locals (λ _. tt) rules in
-      let copies =
-        met_before (λ (one : ℕ × (Declarations → CopyImpl)). copy_impl one.0 one.1) c.copies
-          (λ _. tt) locals in
-      let impls = met_before (λ (one : ℕ × Impl). mir_impl one.0 one.1) c.impls (λ _. tt) copies in
-      let definitions =
-        met_before (λ (one : ℕ × (Declarations → Name → Definition)). ownership one.0 one.1)
-          c.definitions (λ _. tt) impls in
-      (met_before (λ (one : ℕ × TypeDefinition). mir_type one.0 one.1) c.types (λ _. tt)
-        definitions).each
+each_passes : {X : Type 0} (test : X → Bool) (items : List X)
+    → all test items ≡ true
+    → Every (λ x. test x ≡ true) items
+each_passes _ [] _ = tt
+each_passes test (one ∷ rest) pass =
+    let both = both_true (test one) (all test rest) pass in (both.0, each_passes test rest both.1)
 
-mod _ (it : Listing) where
-  all_listed {ℓ} : {X : Type ℓ} (f : X → Use) (all : List X)
-      → ((x : X) → IsInListing it (f x))
-      → Every (λ x. IsInListing it (f x)) all
-  all_listed _ [] _ = tt
-  all_listed f (x ∷ rest) each = (each x, all_listed f rest each)
+each_answer : (P : ItemHeader → Type 0) (own : List ItemHeader)
+    → Every P own
+    → (wanted : List ItemHeader) → Every (IfFound P) (each_found_in (header_index own) wanted)
+each_answer _ _ _ [] = tt
+each_answer P own each (one ∷ rest) =
+    (subst (IfFound P) (sym (find-header_index own (header_key one)))
+        (found_with_key header_key P (header_key one) own each),
+      each_answer P own each rest)
 
-  listed_before {ℓ} : {X : Type ℓ} {later : List Use} (f : X → Use) (all : List X)
-      → Every (λ x. IsInListing it (f x)) all
-      → AllOf (IsInListing it) later
-      → AllOf (IsInListing it) (map f all ++ later)
-  listed_before {later} f all each rest =
-      let P = IsInListing it in
-      record { each = every_joined P (map f all) later (every_mapped P f all each) rest.each }
+all_found : (index : Index ItemHeader) (wanted : List ItemHeader)
+    → Every (λ one. find index (header_key one) ≡ some one) wanted
+    → each_found_in index wanted ≡ map some wanted
+all_found _ [] _ = refl
+all_found index (_ ∷ rest) each = λ i. each.0 i ∷ all_found index rest each.1 i
 
-  not_asked {ℓ} : {X : Type ℓ} {later : List Use} (as_use : ℕ → X → Use) (items : Items X)
-      → ((one : ℕ × X) → IsInListing it (as_use one.0 one.1))
-      → AllOf (IsInListing it) later
-      → AllOf (IsInListing it) (each_use as_use items ++ later)
-  not_asked {X} as_use items each =
-      let f = λ (one : ℕ × X). as_use one.0 one.1 in listed_before f items (all_listed f items each)
+-- ---- The program
 
-  pub contents_listed : (c : Contents) → ListsContents it c → Every (IsInListing it) (uses_in c)
-  contents_listed c lists =
-      let as_weakening = λ (one : ℕ × (Declarations → Weakening)). may_weaken one.0 one.1 in
-      let weakenings : AllOf (IsInListing it) (each_use may_weaken c.weakenings) = record {
-        each =
-            every_mapped (IsInListing it) as_weakening c.weakenings
-              (all_listed as_weakening c.weakenings λ _. tt);
-      } in
-      let constants = not_asked constant_use (constants_in c.statics) (λ _. tt) weakenings in
-      let statics =
-        listed_before static_use c.statics (all_listed static_use c.statics λ _. tt) constants in
-      let rules =
-        listed_before (λ (one : ℕ × Rule). marker_rule one.0 one.1) (rules_of c.rules)
-          (every_mapped (λ (one : ℕ × Rule). it.HasRule one.0 one.1)
-            (λ (one : TypeRule). (one.id, one.rule)) c.rules lists.1)
-          statics in
-      let locals = not_asked thread_local_use c.thread_locals (λ _. tt) rules in
-      let copies = not_asked copy_impl c.copies (λ _. tt) locals in
-      let impls = not_asked mir_impl c.impls (λ _. tt) copies in
-      let definitions =
-        listed_before (λ (one : ℕ × (Declarations → Name → Definition)). ownership one.0 one.1)
-          c.definitions lists.0 impls in
-      (not_asked mir_type c.types (λ _. tt) definitions).each
+ids_add : (id : ℕ) (one : CrateCode) (rest : List CrateCode) (kind : CodeKind)
+    → count id (code_ids (all_code (one ∷ rest)) kind)
+      ≡ count id (code_ids one kind) + count id (code_ids (all_code rest) kind)
+ids_add id one _ a_type = count-map-++ id _ one.types _
+ids_add id one _ an_impl = count-map-++ id _ one.impls _
+ids_add id one _ a_function = count-map-++ id _ one.functions _
+ids_add id one _ a_static = count-map-++ id _ one.statics _
+ids_add id one _ a_thread_local = count-map-++ id _ one.thread_locals _
 
-  pub rules_found : {finder : Finder}
-      → ((uses : List Use) → map finder uses ≡ map some uses → Every (IsInListing it) uses)
-      → (all : List TypeRule)
-      → Every (λ one. map finder (uses_of_rule one) ≡ map some (uses_of_rule one)) all
-      → Every (IsAboutListed it) all
-  rules_found _ [] _ = tt
-  rules_found {finder} sound (one ∷ rest) each =
-      (sound (uses_of_rule one) each.0, rules_found {finder = finder} sound rest each.1)
+mod _ (target : Target) (limits : CompilationConfig) where
+  abbrev Crates : Type 0
+  Crates = List (TypedCrate target limits)
+
+  abbrev each_typed : (crates : Crates) → AreTyped target limits (code_in target limits crates)
+  each_typed [] = no_crates
+  each_typed (one ∷ rest) =
+      next_crate one.code one.headers
+        (parts_are_typed target limits one.code one.headers one.last_part one.parts)
+        (each_typed rest)
+
+  abbrev defined_in : Crates → List ItemHeader
+  defined_in crates = gathered own_headers (each_typed crates)
+
+  abbrev imported_by : Crates → List ItemHeader
+  imported_by crates = gathered (λ _ it. it.imported) (each_typed crates)
+
+  keys_are_listed : (key : ℕ) (crates : Crates)
+      → count key (keys_of (defined_in crates)) ≤ count key (all_ids (keys_in target limits crates))
+  keys_are_listed _ [] = omega
+  keys_are_listed key (one ∷ rest) =
+      let own = own_headers one.code one.headers in
+      let later = keys_are_listed key rest in
+      let this = count-has_all key one.own.sorted_keys (keys_of own) λ i. (one.is_its_table i).1 in
+      omega only (this, later, count-map-++ key header_key own (defined_in rest),
+        count-++ key one.own.sorted_keys (all_ids (keys_in target limits rest)))
+
+  ids_have_headers : (id : ℕ) (kind : CodeKind) (crates : Crates)
+      → count id (code_ids (all_code (code_in target limits crates)) kind)
+        ≤ count (tagged id (tag_of kind)) (keys_of (defined_in crates))
+  ids_have_headers _ a_type [] = omega
+  ids_have_headers _ _ [] = omega
+  ids_have_headers id kind (one ∷ rest) =
+      let later = ids_have_headers id kind rest in
+      omega only (later, has_a_header one.code one.headers id kind,
+        ids_add id one.code (code_in target limits rest) kind,
+        count-map-++ (tagged id (tag_of kind)) header_key (own_headers one.code one.headers)
+          (defined_in rest))
+
+  mod _ (loading : KnownLoader) (P : ItemHeader → Type 0) where
+    in_each_table : (crates : Crates)
+        → Every P (defined_in crates)
+        → Every (λ table. Every P (entries table)) (tables_in target limits crates)
+    in_each_table [] _ = tt
+    in_each_table (one ∷ rest) each =
+        let own = own_headers one.code one.headers in
+        let listed = entries one.own.table in
+        let parts = every_apart P own (defined_in rest) each in
+        let found : each_found_in (header_index own) listed ≡ map some listed =
+          λ i. (one.is_its_table i).0 in
+        (each_wanted P listed (subst (Every (IfFound P)) found (each_answer P own parts.0 listed)),
+          in_each_table rest parts.1)
+
+    in_its_imports : (crates : Crates)
+        → Every P (exported_by loading ++ defined_in crates)
+        → (one : TypedCrate target limits) → HeadersAreFound target limits crates loading one
+        → Every P one.headers.imported
+    in_its_imports crates each one =
+        let parts = every_apart P (exported_by loading) (defined_in crates) each in
+        were_found_in header_key P (leaf (exported_by loading) ∷ tables_in target limits crates)
+          (parts.0, in_each_table crates parts.1) one.headers.imported
+
+    in_all_imports : (crates : Crates)
+        → Every P (exported_by loading ++ defined_in crates)
+        → (users : Crates) → Every (HeadersAreFound target limits crates loading) users
+        → Every P (imported_by users)
+    in_all_imports _ _ [] _ = tt
+    in_all_imports crates each (one ∷ rest) found =
+        every_joined P one.headers.imported (imported_by rest)
+          (in_its_imports crates each one found.0) (in_all_imports crates each rest found.1)
+
+  mod _ (crates : Crates) (loading : KnownLoader)
+      (found : Every (HeadersAreFound target limits crates loading) crates)
+      (fit : FitTogether target limits crates loading) where
+    abbrev whole : CrateCode
+    whole = all_code (code_in target limits crates)
+
+    abbrev all_keys : List (List ℕ)
+    all_keys = keys_of (exported_by loading) ∷ keys_in target limits crates
+
+    abbrev are_loaders : Bool
+    are_loaders = all is_for_loader loading.launcher.loader.exports
+
+    all_fit :
+        (are_apart all_keys ≡ true)
+        × (statics_fit target limits crates ≡ true)
+        × (are_loaders ≡ true)
+    all_fit =
+        let it =
+          both_true (are_apart all_keys) (statics_fit target limits crates && are_loaders) fit in
+        let others = both_true (statics_fit target limits crates) are_loaders it.1 in
+        (it.0, others.0, others.1)
+
+    keys_differ : AreDistinct (keys_of (exported_by loading ++ defined_in crates))
+    keys_differ key = omega only (keys_are_listed key crates,
+        count-are_apart all_keys all_fit.0 key,
+        count-++ key (keys_of (exported_by loading)) (all_ids (keys_in target limits crates)),
+        count-map-++ key header_key (exported_by loading) (defined_in crates))
+
+    ids_differ : (kind : CodeKind) → AreDistinct (code_ids whole kind)
+    ids_differ kind id = omega only (ids_have_headers id kind crates,
+        keys_differ (tagged id (tag_of kind)),
+        count-map-++ (tagged id (tag_of kind)) header_key (exported_by loading) (defined_in crates))
+
+    pub program_is_typed :
+        ProgramIsTyped target limits loading.launcher.loader.exports (code_in target limits crates)
+    program_is_typed =
+        let defined = exported_by loading ++ defined_in crates in
+        let Finds = λ (one : ItemHeader). find (header_index defined) (header_key one) ≡ some one in
+        let own =
+          every_by (IsIn defined) Finds
+            (λ one is_in.
+              find-header_index defined (header_key one)
+              ∙ found_alone header_key one defined is_in (keys_differ (header_key one)))
+            defined (each_is_in defined) in
+        let agree = all_found (header_index defined) (imported_by crates ++ defined) (
+          every_joined Finds (imported_by crates) defined
+            (in_all_imports loading Finds crates own crates found) own) in
+        let distinct = λ (kind : CodeKind).
+          pass_as_distinct (code_ids whole kind) no_entries (ids_differ kind) λ _ _. refl in
+        record {
+          each = each_typed crates;
+          agree = λ i.
+              (agree i, distinct a_function i && distinct a_static i && distinct a_thread_local i);
+        }
+
+    mod _ (system_calls : String → Option SystemCall) (more : List Static) where
+      abbrev P : Program
+      P = with_statics more (link target limits system_calls (code_in target limits crates))
+
+      are_true : (some_crates : Crates)
+          → IsPartOf P (all_code (code_in target limits some_crates))
+          → Every (IsTrueOf P) (defined_in some_crates)
+      are_true [] _ = tt
+      are_true (one ∷ rest) inside =
+          let others = all_code (code_in target limits rest) in
+          let types = every_apart _ one.code.types others.types inside.types in
+          let impls = every_apart _ one.code.impls others.impls inside.impls in
+          let statics = every_apart _ one.code.statics others.statics inside.statics in
+          every_joined (IsTrueOf P) (own_headers one.code one.headers) (defined_in rest)
+            (own_are_true one.code one.headers P
+              (record { types = types.0; impls = impls.0; statics = statics.0 }))
+            (are_true rest (record { types = types.1; impls = impls.1; statics = statics.1 }))
+
+      own_headers_hold : Every (IsTrueOf P) (defined_in crates)
+      own_headers_hold = are_true crates (record {
+        types = are_among whole.types (ids_differ a_type);
+        impls = are_among whole.impls (ids_differ an_impl);
+        statics =
+            every_by (IsIn whole.statics) (λ one. IsTrueOf P (static_header one.id))
+              (λ one is_in.
+                let it = has_position one.id (whole.statics ++ more) (
+                  omega only (is_counted (λ (s : Static). s.id) one whole.statics is_in,
+                    count-map-++ one.id (λ (s : Static). s.id) whole.statics more)) in
+                let is_there : has_static P one.id ≡ true = λ i. is_there_with (it.1 i) λ _. true in
+                grind only is_there)
+              whole.statics (each_is_in whole.statics);
+      })
+
+      exports_hold :
+          (ids : List ℕ) → all is_for_loader ids ≡ true → Every (IsTrueOf P) (map static_header ids)
+      exports_hold [] _ = tt
+      exports_hold (id ∷ rest) e =
+          let it = both_true (is_for_loader id) (all is_for_loader rest) e in
+          (λ i. it.0 i || has_static P id, exports_hold rest it.1)
+
+      all_are_true : Every (IsTrueOf P) (exported_by loading ++ defined_in crates)
+      all_are_true =
+          every_joined (IsTrueOf P) (exported_by loading) (defined_in crates)
+            (exports_hold loading.launcher.loader.exports all_fit.2) own_headers_hold
+
+      one_loads : (placement : Placement target) (one : TypedCrate target limits)
+          → Every (IsTrueOf P) (own_headers one.code one.headers ++ one.headers.imported)
+          → EachLoads P placement one.code.statics
+      one_loads placement one each =
+          let seen =
+            λ (id tag : ℕ). find (all_seen target limits one.code one.headers) (tagged id tag) in
+          let says = λ (id tag : ℕ).
+            found_header (IsTrueOf P) (own_headers one.code one.headers ++ one.headers.imported)
+              each (tagged id tag) in
+          let test = has_a_value P placement (has_static P) in
+          let same_test : loads_in target limits one.code one.headers P placement ≡ test = λ i.
+            let declarations = record P.declarations {
+              types = λ id. same_type P id (seen id 0) (says id 0) i;
+              impls = λ id. same_impl P id (seen id 1) (says id 1) i;
+            } in
+            has_a_value (record P { declarations = declarations }) placement
+              λ id. same_static P id (seen id 4) (says id 4) i in
+          each_passes test one.code.statics (
+            sym (λ i. all (same_test i) one.code.statics)
+            ∙ parts_load target limits one.code one.headers one.last_part one.parts P placement)
+
+      all_load : (placement : Placement target) (users : Crates)
+          → Every (IsTrueOf P) (defined_in users)
+          → Every (HeadersAreFound target limits crates loading) users
+          → EachLoads P placement (all_code (code_in target limits users)).statics
+      all_load _ [] _ _ = tt
+      all_load placement (one ∷ rest) each imports =
+          let own = own_headers one.code one.headers in
+          let parts = every_apart (IsTrueOf P) own (defined_in rest) each in
+          let imported = in_its_imports loading (IsTrueOf P) crates all_are_true one imports.0 in
+          every_joined _ one.code.statics (all_code (code_in target limits rest)).statics
+            (one_loads placement one
+              (every_joined (IsTrueOf P) own one.headers.imported parts.0 imported))
+            (all_load placement rest parts.1 imports.1)
+
+    -- The last premise is `refl`.
+    pub program_loads : (system_calls : String → Option SystemCall)
+        → let linked = link target limits system_calls (code_in target limits crates) in
+          loading.fits linked ≡ true → LoadsWithInputs loading.launcher.loader linked
+    program_loads system_calls with_room =
+        load_together loading (link target limits system_calls (code_in target limits crates))
+          (ids_differ a_static) all_fit.1 with_room
+          λ more placement.
+            all_load system_calls more placement crates (own_headers_hold system_calls more) found

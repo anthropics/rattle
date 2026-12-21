@@ -1,8 +1,8 @@
 -- expect: reject [ExpectedDataType] boom
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The text of `AMethodIsTypedAtItsOwnConstructor` under other names: the method for `b8` has type
--- `P b8`, and the eliminator at `b8` computes to that method.
+-- The method for `b2` has type `P b2`. A checker that typed it at `a2` would admit this whole file,
+-- which ends in a closed term of `Empty`.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -19,12 +19,12 @@ data Id (A : Type 0) (a : A) : A → Type 0 where
 IsZero : ℕ → Type 0
 IsZero = λ k. elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Empty) k
 
-data M8 : Type 0 where
-  a8 : M8
-  b8 : M8
+data M2 : Type 0 where
+  a2 : M2
+  b2 : M2
 
-Code8 : M8 → Type 0
-Code8 = λ x. elim M8 {1} (λ _. Type 0) Unit Empty x
+Code2 : M2 → Type 0
+Code2 = λ x. elim M2 {1} (λ _. Type 0) Unit Empty x
 
 boom : Empty
-boom = elim M8 {0} Code8 tt tt b8
+boom = elim M2 {0} Code2 tt tt b2

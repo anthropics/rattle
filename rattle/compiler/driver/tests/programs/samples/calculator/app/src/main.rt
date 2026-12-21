@@ -1,81 +1,51 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Runs each line of its input. `@name = ..` sets a variable, and any other line prints a value.
+//! A small language of integers: parsed, simplified, compiled for a stack machine and run.
 
-use library::{
-    Counter, Expression, Fault, Line, List, Names, Output, Parser, Visitor, compile, mix, read_all, run,
-    simplify, walk,
-};
+mod machine;
+mod parse;
+mod simplify;
 
-/// Sums the shape of a tree.
+pub use collections::{List, Map, Output, mix, read_all};
+pub use machine::{Code, Fault, compile, run};
+pub use parse::{Names, Parser};
+pub use simplify::{Counter, Visitor, simplify, walk};
+
 #[derive(Clone, Copy)]
-struct Shape(u64);
-
-impl Visitor for Shape {
-    fn leaf(&mut self, depth: u32) {
-        self.0 = mix(self.0 ^ depth as u64);
-    }
-
-    fn branch(&mut self, depth: u32, children: u32) {
-        self.0 = mix(self.0.wrapping_add((depth * 4 + children) as u64));
-    }
+pub enum Operator {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Less,
 }
 
-fn evaluate(expression: &Expression, variables: &List<Option<i64>>) -> Result<i64, Fault> {
-    let mut code = List::new();
-    compile(expression, &mut code);
-    run(&code, variables)
+#[derive(Drop)]
+pub enum Expression {
+    Number(i64),
+    Variable(u32),
+    Negate(Box<Expression>),
+    Binary(Operator, Box<Expression>, Box<Expression>),
+    Choose(Box<Expression>, Box<Expression>, Box<Expression>),
 }
 
-fn print(result: Result<i64, Fault>, output: &mut Output) {
-    match result {
-        Ok(value) => {
-            output.signed(value);
-            output.byte(b'\n');
-        }
-        Err(Fault::Division) => output.line(b'd', 0),
-        Err(Fault::Unset(number)) => output.line(b'u', number as u64),
-        Err(Fault::Empty) => output.line(b'e', 0),
-    }
+#[derive(Drop)]
+pub enum Line {
+    Assign(u32, Expression),
+    Print(Expression),
 }
 
-fn main() -> u8 {
-    let text = read_all();
-    let mut names = Names::new();
-    let mut lines = List::new();
-    let mut parser = Parser::new(text.as_slice(), &mut names);
-    while !parser.is_done() {
-        lines.push(parser.line());
+/// Numbers wrap around.
+pub fn apply(operator: Operator, left: i64, right: i64) -> Option<i64> {
+    let (a, b) = (left as u64, right as u64);
+    match operator {
+        Operator::Add => Some(a.wrapping_add(b) as i64),
+        Operator::Subtract => Some(a.wrapping_sub(b) as i64),
+        Operator::Multiply => Some(a.wrapping_mul(b) as i64),
+        Operator::Divide => if right > 0 { Some(left / right) } else { None },
+        Operator::Remainder => if right > 0 { Some(left % right) } else { None },
+        Operator::Less => Some(if left < right { 1 } else { 0 }),
     }
-    drop(parser);
-
-    let mut variables = List::filled(None, names.len());
-    let mut output = Output::new();
-    let (mut before, mut after) = (Counter { nodes: 0, deepest: 0 }, Counter { nodes: 0, deepest: 0 });
-    let mut shape = Shape(1);
-    let mut wrong = 0;
-    let mut index = 0;
-    while index < lines.len() {
-        match lines.at_mut(index).take() {
-            Some(Line::Assign(target, expression)) => match evaluate(&expression, &variables) {
-                Ok(value) => variables.set(target as usize, Some(value)),
-                fault => print(fault, &mut output),
-            },
-            Some(Line::Print(expression)) => {
-                walk(&expression, 0, &mut before);
-                let simple = simplify(expression);
-                walk(&simple, 0, &mut after);
-                walk(&simple, 0, &mut shape);
-                print(evaluate(&simple, &variables), &mut output);
-            }
-            None => wrong += 1,
-        }
-        index += 1;
-    }
-    output.line(b'n', before.nodes);
-    output.line(b'm', after.nodes);
-    output.line(b'h', (100 * before.deepest + after.deepest) as u64);
-    output.line(b's', shape.0);
-    if output.finish() { wrong } else { 255 }
 }

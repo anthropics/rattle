@@ -1,231 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is shown of each part of a listing, and how the two sides run it.
+-- The new listing is that of a function which may take the old one's place.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌
-from Rattle.specializer_passes.specs.Lemmas.Sinking.Idling use
-    Ends, Idles, ahead, both, falls, holds_variable, leaves_for, side_of, source_copies
-from Rattle.specializer_passes.specs.Lemmas.Sinking.Respelling use Sinking, new
-from Rattle.specializer_rules.specs.Following use Follows, run
-from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use operand_is_known
-from Rattle.specializer_rules.specs.Lemmas.Control use
-    by_append, by_loop, by_new_block, by_new_cond, by_new_switch, by_old_block, by_old_cond,
-    by_old_switch, by_weakening
-from Rattle.specializer_rules.specs.Lemmas.Memory use by_storage
-from Rattle.specializer_rules.specs.Lemmas.Sharing use both_run
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Binding use knows_update
-from RattleDenotation.Denotation use
-    Flow, after_block, after_iteration, and_then, exiting, normally, or_fault, reserving, returning,
-    run_statement
-from RattleDenotation.Expressions use Locals, update
-from RattleDenotation.Operations use for_tables, reserve
-from RattleDenotation.Tables use late_method
-from RattleLanguage.Options use bind, is_some
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Arms, Body, Local, Operand, Statement, Ty, skip, ◌⨾◌
-from RattleLanguage.Value use Value, ptr
-from RattleMirOptimizer.Operands use arm_for
-from RattleMirOptimizer.Proofs.Copying.Agreement use update-same
-from RattleMirOptimizer.Proofs.Hiding.Confined use KnowsFlow, KnowsLocals, statement_is_confined
-from RattleMirOptimizer.Proofs.Hiding.Known use value_within
-from RattleMirOptimizer.Proofs.Hiding.Laws use Either, acting, hides_at, hides_pure
-from RattleMirOptimizer.Proofs.Hiding.Relation use Hides, Relation, Secrets, knowing
-from RattleMirOptimizer.Proofs.Locals.Simulation use run_single
-from RattleMirOptimizer.Proofs.Refinement.Relation use Setting
-from RattleSpecializer.Meaning use Ready, Target, variable
-from RattleTrees.Proofs.Tree use bind-pure, pure-bind
-from RattleTrees.Tree use pure, ◌>>=◌
-from std.Bool use Bool, cond, false, true
-from std.List use List, ◌∷◌
-from std.Logic use inl
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
+from Rattle.specializer_passes.specs.Lemmas.Sinking.Idling use Ends, ahead, both, falls, leaves_for
+from Rattle.specializer_passes.specs.Lemmas.Sinking.Respelling use Sinking, new, same_as
+from Rattle.specializer_passes.specs.Lemmas.Sinking.Whole use Sunk, sunk_body
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Theorem use argument_is_known
+from Rattle.specializer_passes.specs.Sinking use Sinks, Waits
+from Rattle.specializer_rules.specs.Lemmas.Control use by_weakening
+from Rattle.specializer_rules.specs.Lemmas.Functions use body_replaces
+from Rattle.specializer_rules.specs.Lemmas.Offering use still_a_version
+from RattleDenotation.Context use has_type
+from RattleDenotation.Denotation use Flow, returning
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Function
+from RattleLanguage.Value use Value
+from RattleMirOptimizer.Copying use Starts
+from RattleMirOptimizer.Proofs.Hiding.Relation use KnowsValue, Secrets
+from RattleMirOptimizer.Sleeping use body_keeps_to
+from RattleSpecializer.Code use Instruction, Listing, Op, Reading, Store, blank
+from RattleSpecializer.Meaning use IsListingOf, Ready, Rewrites, Spells, Written, at, frame_of
+from native.Bool use ltb
+from native.List use get_or-eq_default, length
+from std.Bool use false, true
+from std.List use []
 from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Level : Relation Locals Locals
-Level now l m = (l ≡ m) × KnowsLocals now.known m
+abbrev returned : Flow → Option Value
+returned (returning value) = some value
+returned _ = none
 
-mod _ (s : Sinking) (setting : Setting) where
-  abbrev After : List Target → (to : ℕ) → Relation Flow Flow
-  After around to = Ends s.old s.sinks.tails around to
-
-  abbrev pub Keeps : List Target → (to : ℕ) (new_body old_body : Body) → Type 1
-  Keeps around to new_body old_body =
-      Follows setting (side_of s.old) (side_of s.old) Level new_body old_body (After around to)
-
-  abbrev pub LeadsOn : (from to : ℕ) → Type 0
-  LeadsOn from to =
-      (number : ℕ) → s.sinks.tails.from from ≡ some number → s.sinks.tails.from to ≡ some number
-
-  pub ends_later : {around : List Target} {end to : ℕ} {a b : Body}
-      → LeadsOn end to
-      → Keeps around end a b
-      → Keeps around to a b
-  ends_later {around} {end} {to} leads = by_weakening setting _ _ _ _ (λ _ _ _ h. h) later
-    where
-      later : (now : Secrets) (x y : Flow) → After around end now x y → After around to now x y
-      later _ _ _ (both knows) = both knows
-      later _ _ _ (ahead number value m is h (falls p)) =
-          ahead number value m is h (falls (leads number p))
-      later _ _ _ (ahead number value m is h (leaves_for depth position there found p)) =
-          ahead number value m is h (leaves_for depth position there found p)
-
-  pub itself :
-      (around : List Target) (to : ℕ) (it : Statement) → Keeps around to (it ⨾ skip) (it ⨾ skip)
-  itself around to it = record {
-    runs = λ now _ m (same, knows).
-        let single = run_single s.old.context s.old.types it m in
-        rw same (hides_at single single (asked (is_some (late_method it)) now m knows));
-  }
-    where
-      plainly : (now : Secrets) (m : Locals)
-          → KnowsLocals now.known m
-          → let t = run_statement s.old.context s.old.types it m in
-            Hides setting (After around to) now t t
-      plainly now m knows =
-          let t = run_statement s.old.context s.old.types it m in
-          hides_at (sym (bind-pure t)) (sym (bind-pure t)) (
-            both_run (statement_is_confined s.old.context s.old.types it m now.known knows) pure
-              pure λ _ x _ h. hides_pure x x (both h))
-
-      asked : (needed : Bool) (now : Secrets) (m : Locals)
-          → KnowsLocals now.known m
-          → let t = reserving needed for_tables (run_statement s.old.context s.old.types it m) in
-            Hides setting (After around to) now t t
-      asked false now m knows = plainly now m knows
-      asked true now m knows = acting (inl (reserve for_tables)) _ _ tt λ more _ grows _ _.
-          plainly (knowing now more) m
-            λ x value found. value_within now.known more grows.keeps value (knows x value found)
-
-  abbrev pub IdlesFrom : List Target → (from to : ℕ) → Body → Type 1
-  IdlesFrom around from to body =
-      (number : ℕ) (value : Value)
-      → s.sinks.tails.from from ≡ some number
-      → Idles s.old s.sinks.tails setting number value around to body
-
-  pub in_turn : {around : List Target} {next to : ℕ} {a b : Statement} {new_rest old_rest : Body}
-      → Keeps around next (a ⨾ skip) (b ⨾ skip)
-      → Keeps around to new_rest old_rest
-      → IdlesFrom around next to old_rest
-      → Keeps around to (a ⨾ new_rest) (b ⨾ old_rest)
-  in_turn {around} {next} {to} {new_rest = new_rest} {old_rest} first rest idles =
-      by_append setting _ _ _ _ new_rest old_rest first going
-    where
-      going : (now : Secrets) (x y : Flow)
-          → After around next now x y
-          → Hides setting
-              (After around to)
-              now
-              (and_then (run (side_of s.old) new_rest) x)
-              (and_then (run (side_of s.old) old_rest) y)
-      going now (normally l) _ (both knows) = rest.runs now l l (refl, knows)
-      going _ (exiting _ _) _ (both knows) = hides_pure _ _ (both knows)
-      going _ (returning _) _ (both knows) = hides_pure _ _ (both knows)
-      going now _ _ (ahead number value m is h (falls p)) = rw is (idles number value p now m h)
-      going _ _ _ (ahead number value m is h (leaves_for depth position there found p)) =
-          rw is
-            (hides_pure _ _ (ahead number value m refl h (leaves_for depth position there found p)))
-
-  pub returns_early : {around : List Target} {next to number : ℕ} (a : Operand) (dead rest : Body)
-      → (s.sinks.tails.from next ≡ some number) × (number < 2 ^ 31)
-      → IdlesFrom around next to rest
-      → Keeps around to
-          (Mir.return a ⨾ dead)
-          (Mir.assign (variable s.old number) (Mir.operand a) ⨾ rest)
-  returns_early {number = number} a dead rest (is, small) idles = record {
-    runs = λ now _ m (same, knows).
-        let y = variable s.old number in
-        rw same (
-          source_copies (side_of s.old) m y a rest λ value reads.
-            hides_at
-              (ap
-                  (λ (it : Option Value).
-                    or_fault (bind it λ own. some (returning own))
-                    >>= and_then (run (side_of s.old) dead))
-                  reads
-                ∙ pure-bind (returning value) (and_then (run (side_of s.old) dead)))
-              refl
-              (idles number value is now (update m y value)
-                (operand_is_known now.known s.old.context m a value knows reads,
-                  update-same m y _ value (holds_variable s.old number small))));
+mod _ (store : Store) (reading : Reading) (old : Written) (rows : Listing) (source : Program)
+    (f : Function) (sinks : Sinks old.listing rows)
+    (given : IsListingOf store reading old source.declarations f) where
+  abbrev s : Sinking
+  s = record {
+    old = frame_of store reading old source.declarations f given.terms;
+    rows = rows;
+    sinks = sinks;
   }
 
-  pub in_storage : {around : List Target} {to : ℕ} (x : Local) (ty : Ty) {a b : Body}
-      → Keeps around to a b
-      → Keeps around to (Mir.with_storage x ty a ⨾ skip) (Mir.with_storage x ty b ⨾ skip)
-  in_storage x ty {a} {b} inner = by_storage setting _ _ _ _ x x ty ty a b refl refl refl (
-      by_weakening setting _ _ _ _
-        (λ now _ _ (earlier, _, m, place, (same, knows), grows, _, _, known, p, q).
-          rw (p, q, same) (refl,
-              knows_update now.known m x (ptr place)
-                (λ y value found.
-                  value_within earlier.known now.known grows.keeps value (knows y value found))
-                known))
-        (λ _ _ _ h. h) inner)
+  abbrev arguments : Ready
+  arguments value = ltb value old.parameter_count
 
-  pub in_block : {around : List Target} {here end : ℕ} {there : Ready} {a b : Body}
-      → LeadsOn end (suc end)
-      → s.sinks.tails.after here ≡ s.sinks.tails.from (suc end)
-      → Keeps ((here, there) ∷ around) end a b
-      → Keeps around (suc end) (Mir.block a ⨾ skip) (Mir.block b ⨾ skip)
-  in_block {around} {here} {end} {there} leads lands inner =
-      by_new_block setting _ _ _ _
-        (by_old_block setting _ _ _ _ (by_weakening setting _ _ _ _ (λ _ _ _ h. h) left inner))
-    where
-      left : (now : Secrets) (x y : Flow)
-          → After ((here, there) ∷ around) end now x y
-          → After around (suc end) now (after_block x) (after_block y)
-      left _ (normally _) _ (both knows) = both knows
-      left _ (exiting zero _) _ (both knows) = both knows
-      left _ (exiting (suc _) _) _ (both knows) = both knows
-      left _ (returning _) _ (both knows) = both knows
-      left _ _ _ (ahead number value m is h (falls p)) =
-          ahead number value m (ap after_block is) h (falls (leads number p))
-      left _ _ _ (ahead number value m is h (leaves_for zero _ _ found p)) =
-          let same = ap (λ (it : Target). it.0) (some-injective _ _ found) in
-          ahead number value m (ap after_block is) h
-            (falls (sym lands ∙ ap s.sinks.tails.after same ∙ p))
-      left _ _ _ (ahead number value m is h (leaves_for (suc depth) position ready found p)) =
-          ahead number value m (ap after_block is) h (leaves_for depth position ready found p)
+  calm : (count : ℕ) → count ≤ old.parameter_count → ¬ (Waits old.listing sinks.tails rows count)
+  calm zero _ never = never
+  calm (suc index) inside dropped = cc only ((given.parts.0 index (omega only inside)).2, dropped.0)
 
-  pub in_loop : {around : List Target} {here end : ℕ} {head : Ready} {a b : Body}
-      → ((number : ℕ) → ¬ (s.sinks.tails.from end ≡ some number))
-      → s.sinks.tails.after here ≡ none
-      → Keeps ((here, head) ∷ around) end a b
-      → Keeps around (suc end) (Mir.loop a ⨾ skip) (Mir.loop b ⨾ skip)
-  in_loop {around} {here} {end} {head} stops repeats inner =
-      by_loop setting _ _ _ _ (by_weakening setting _ _ _ _ (λ _ _ _ h. h) left inner)
-    where
-      left : (now : Secrets) (x y : Flow)
-          → After ((here, head) ∷ around) end now x y
-          → Either Level (After around (suc end)) now (after_iteration x) (after_iteration y)
-      left _ (normally _) _ (both knows) = (refl, knows)
-      left _ (exiting zero _) _ (both knows) = (refl, knows)
-      left _ (exiting (suc _) _) _ (both knows) = both knows
-      left _ (returning _) _ (both knows) = both knows
-      left _ _ _ (ahead number _ _ _ _ (falls p)) = absurd (stops number p)
-      left _ _ _ (ahead number _ _ _ _ (leaves_for zero _ _ found p)) =
-          let same = ap (λ (it : Target). it.0) (some-injective _ _ found) in
-          absurd (none-ne-some number (sym repeats ∙ ap s.sinks.tails.after same ∙ p))
-      left _ _ _ (ahead number value m is h (leaves_for (suc depth) position ready found p)) =
-          rw is (ahead number value m refl h (leaves_for depth position ready found p))
+  past : (at s.old (length old.listing)).op ≡ Op.nothing
+  past = ap (λ (it : Instruction). it.op) (get_or-eq_default old.listing blank omega)
 
-  pub in_cond : {around : List Target} {to : ℕ} (test : Operand) {a b c d : Body}
-      → Keeps around to a c
-      → Keeps around to b d
-      → Keeps around to (Statement.cond test a b ⨾ skip) (Statement.cond test c d ⨾ skip)
-  in_cond {around} {to} test {a} {b} {c} {d} first second =
-      by_old_cond setting _ _ _ _ test λ holds.
-        by_new_cond setting _ _ _ _ test holds (λ _ _ _ (level, found). rw level.0 found)
-          (by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h) (taken holds))
-    where
-      taken : (holds : Bool) → Keeps around to (cond holds a b) (cond holds c d)
-      taken true = first
-      taken false = second
+  whole : Sunk s [] arguments old.parameter_count (length old.listing) f.body λ _. false
+  whole =
+      sunk_body s given.parts.3 (λ never. cc only (never, past)) (calm old.parameter_count omega)
 
-  pub in_switch : {around : List Target} {to : ℕ} (test : Operand) (new_arms old_arms : Arms)
-      → ((bits : ℕ) → Keeps around to (arm_for new_arms bits) (arm_for old_arms bits))
-      → Keeps around to (Mir.switch test new_arms ⨾ skip) (Mir.switch test old_arms ⨾ skip)
-  in_switch test new_arms old_arms each = by_old_switch setting _ _ _ _ test old_arms λ bits.
-      by_new_switch setting _ _ _ _ test new_arms bits (λ _ _ _ (level, found). rw level.0 found)
-        (by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h) (each bits))
+  abbrev g : Function
+  g = record f { body = whole.body }
+
+  starts : Starts source.declarations g [] given.terms
+  starts = record { has_terms = given.starts.has_terms; has_layouts = given.starts.has_layouts }
+
+  is_listing : IsListingOf store reading (record old { listing = rows }) source.declarations g
+  is_listing = record {
+    terms = given.terms;
+    starts = starts;
+    has_parameters = given.has_parameters;
+    parts =
+        (λ index inside.
+            let was = given.parts.0 index inside in rw (same_as s index _ was.2 refl) was,
+          given.parts.1, given.parts.2,
+          subst (λ n. Spells (new s) [] arguments old.parameter_count n g.body λ _. false)
+            (sym sinks.same_length) whole.spells);
+  }
+
+  at_last : (now : Secrets) (x y : Flow)
+      → Ends s.old sinks.tails [] (length old.listing) now x y
+      → (value : Value) → y ≡ returning value
+      → has_type s.old.context value f.result ≡ true
+      → (x ≡ returning value) × KnowsValue now.known value
+  at_last _ _ _ (both knows) _ same _ = (same, rw same at knows)
+  at_last _ _ _ (ahead _ _ _ _ _ (falls _)) value never _ =
+      absurd (none-ne-some value (ap returned never))
+  at_last _ _ _ (ahead _ _ _ _ _ (leaves_for _ _ _ _ _)) value never _ =
+      absurd (none-ne-some value (ap returned never))
+
+  rewrites : Rewrites source f g
+  rewrites = record {
+    is_version = λ instances _ are_instances version.
+        still_a_version source instances (λ _ _. ⊥) are_instances (λ _ _ never. absurd never) g
+          given.terms version starts
+          λ values result.
+            body_replaces _ source.declarations g f [] given.terms given.terms starts given.starts
+              refl refl values result
+              λ _.
+                by_weakening _ _ _ _ _
+                  (λ now _ _ (_, knows, p, q).
+                    (p ∙ sym q, rw q (argument_is_known now.known values knows)))
+                  at_last (whole.follows _);
+    sleeps_apart = λ p.
+        by_cases (body_keeps_to false f.body) (λ q. grind_qf only (whole.keeps_to false q))
+          λ q. grind_qf only (whole.keeps_to true (grind_qf only (p, q)));
+    same_header = λ terms begins.
+        let same : terms ≡ given.terms =
+          some-injective _ _ (sym begins.has_terms ∙ given.starts.has_terms) in
+        (given.terms, starts, rw same);
+  }
+
+  pub sinking_rewrites :
+      (new_function : Function) × IsListingOf store reading
+        (record old { listing = rows })
+        source.declarations new_function
+      × Rewrites source f new_function
+  sinking_rewrites = (g, is_listing, rewrites)

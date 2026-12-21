@@ -1,10 +1,10 @@
 -- expect: reject [TypeMismatch] claim
--- theory: J8.d
--- twin: accept/theory/J8CongruenceAtAnExtent.core.antt; broken: on the right the base is another path Q at i. Under the face both bases are X
+-- theory: J8.c3
+-- twin: accept/theory/J8CongruenceAtALine.core.antt; broken: the second codomain is on φ ∨ j = 1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J8 (d) asks A = B where the extents stand, not under their face alone.
+-- docs/kernel/theory.md, J8 (c) at J3 asks the codomains equal under the binder, and so i = 0 ∨ φ
+-- equal to φ ∨ i = 1 at a generic i. No other rule of J8 applies.
 
-claim : (X : Type 0) (P Q : Path (Type 0) X X) (x : X) (i : 𝕀) →
-  Sub (P @ i) [i = 0 ↦ x] → Sub ((the (Path (Type 0) X X) Q) @ i) [0 = i ↦ the X x]
-claim = λ X P Q x (i : 𝕀) t. t
+claim : (φ : 𝔽) (A : 𝕀 → Type 0) → ((i : 𝕀) → [i = 0 ∨ φ] → A i) → (j : 𝕀) → [φ ∨ j = 1] → A j
+claim = λ (φ : 𝔽) A l. l

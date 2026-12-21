@@ -1,682 +1,1462 @@
--- Copyright (c) 2025 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2023 Kalle Kytölä. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Kalle Kytölä
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lévy's convergence theorem
+-- # The Lévy-Prokhorov distance on spaces of finite measures and probability measures
 --
--- This file contains developments related to Lévy's convergence theorem, which links convergence of
--- characteristic functions and convergence in distribution in finite dimensional inner product
--- spaces.
+-- ## Main definitions
 --
--- ## Main statements
+-- * `levy_prokhorov_edist`: The Lévy-Prokhorov edistance between two measures.
+-- * `levy_prokhorov_dist`: The Lévy-Prokhorov distance between two finite measures.
 --
--- * `IsTightMeasureSet.of_Tendsto-char_fun`: if the characteristic functions of a sequence of
---   measures `μ : ℕ → Measure E` on a finite dimensional inner product space converge pointwise to
---   a function which is continuous at 0, then {μ n | n} is tight.
--- * `ProbabilityMeasure.Tendsto-iff_Tendsto-char_fun`: the weak convergence of probability measures
---   is equivalent to the pointwise convergence of their characteristic functions.
+-- ## Main results
+--
+-- * `LevyProkhorov.pseudo_metric_space_finite_measure`: The Lévy-Prokhorov distance is a
+--   pseudometric on the space of finite measures.
+-- * `LevyProkhorov.pseudo_metric_space_probability_measure`: The Lévy-Prokhorov distance is a
+--   pseudometric on the space of probability measures.
+-- * `LevyProkhorov.le-convergence_in_distribution`: The topology of the Lévy-Prokhorov metric on
+--   probability measures is always at least as fine as the topology of convergence in distribution.
+-- * `LevyProkhorov.eq-convergence_in_distribution`: The topology of the Lévy-Prokhorov metric on
+--   probability measures on a separable space coincides with the topology of convergence in
+--   distribution, and in particular convergence in distribution is then pseudometrizable.
+--
+-- ## Tags
+--
+-- finite measure, probability measure, weak convergence, convergence in distribution, metrizability
 
-use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset
-from mathlib.Algebra.Group.AddChar use AddChar-fun_like-coe
-from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra
-from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
-from mathlib.Algebra.Order.Group.Abs use abs-le
-from mathlib.Algebra.Order.Group.Defs use neg-le_self_iff
-from mathlib.Algebra.Order.Ring.Star use StarOrderedRing-to_is_ordered_ring
-from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
-from mathlib.Algebra.Star.Subalgebra use StarSubalgebra, StarSubalgebra-set_like
-use mathlib.Algebra.Star.Subalgebra.StarSubalgebra
-from mathlib.Analysis.CStarAlgebra.Basic use CStarRing-to_normed_star_group
-from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-proper_space, Complex-rc_like
-from mathlib.Analysis.Complex.Circle use Circle, Circle-coded, Circle-comm_group, Circle-unwrap-cast
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
+use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use le_of_forall_pos-le-add
+from mathlib.Algebra.Order.Sub.Defs use tsub-le-tsub_right
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
 use mathlib.Analysis.InnerProductSpace.Basic.RcLike
-from mathlib.Analysis.InnerProductSpace.Continuous use continuous-inner
-from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
-use mathlib.Analysis.Normed.Module.FiniteDimension.FiniteDimensional
-from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Real.Cut use Real-coded
-use mathlib.Basic.Complex.Basic.Complex
-use mathlib.Basic.EnnReal.Basic.EnnReal
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.LinearAlgebra.BilinearMap.LinearMap
-from mathlib.LinearAlgebra.Complex.FiniteDimensional use Complex-finite_dimensional_real
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.MeasureTheory.Constructions.BorelSpace.Complex use
-    Complex-borel_space, Complex-measurable_space
-from mathlib.MeasureTheory.Function.ConvergenceInDistribution use TendstoInDistribution
-use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-const-mul, integral-finset_sum, ∫∂
-from mathlib.MeasureTheory.Integral.DominatedConvergence use
-    interval_integral-Tendsto-integral-Filter_of_dominated_convergence
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    interval_integral-norm-integral-le_of_norm-le-const, ∫⟨◌⋯◌⟩
-use mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable
-from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic use
-    char_fun, char_fun-eq-integral-inner_prob_char, char_fun-eq-integral-prob_char, char_fun-zero,
-    norm-one-sub-char_fun-le-two
-from mathlib.MeasureTheory.Measure.FiniteMeasureExt use
-    ext_of_forall_mem_subalgebra_integral-eq_of_pseudo_emetric-complete_countable
-from mathlib.MeasureTheory.Measure.Haar.OfBasis use Real-measure_space
-from mathlib.MeasureTheory.Measure.IntegralCharFun use
-    measure_real-abs-inner-gt-le-integral-char_fun
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Measure use
+    add_groups, basics, boolean_algebras, extended_real_line, filters, finsets, groups_with_zero,
+    measures, naturals, normed_rings, ordered_modules, ordered_rings, real_numbers, sets
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsPiSystem
+from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral use HasFiniteIntegral
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrableᵖ
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral-add, integral-const, integral-zero, integral_nonneg, ∫∂, ∫∈
+from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral_mono
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
+from mathlib.MeasureTheory.Measure.FiniteMeasure use
+    FiniteMeasure, FiniteMeasure-coded, FiniteMeasure-is_finite_measure
+use mathlib.MeasureTheory.Measure.FiniteMeasure.FiniteMeasure
+from mathlib.MeasureTheory.Measure.HasOuterApproxClosed use
+    has_outer_approx_closed_of_pseudo_metrizable
+from mathlib.MeasureTheory.Measure.Lebesgue.Basic use Real-is_finite_measure_restrict_ioc
 from mathlib.MeasureTheory.Measure.ProbabilityMeasure use
     ProbabilityMeasure, ProbabilityMeasure-coded,
     ProbabilityMeasure-is_probability_measure_to_measure, ProbabilityMeasure-topological_space
-from mathlib.MeasureTheory.Measure.Tight use IsTightMeasureSet
+from mathlib.MeasureTheory.Measure.Real use
+    measure_real-restrict_apply, measure_real_mono, measure_real_nonneg
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure-to_is_locally_finite_measure
+    IsFiniteMeasure, ext_of_generate_finite, measure-Ioc-lt-top, measure-lt-top, measure-ne-top
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
 from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsProbabilityMeasure, IsProbabilityMeasure-encodes,
-    IsZeroOrProbabilityMeasure-to_is_finite_measure, is_probability_measure_map,
-    is_zero_or_probability_measure_of_probability, measure-univ, prob_real-univ
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    sfinite_of_sigma_finite, sigma_finite_of_locally_finite
-use mathlib.Order.Filter.Basic.Frequently
-use mathlib.Order.Filter.IsBounded.IsBoundedUnder
-use mathlib.Order.Filter.IsBounded.IsCoboundedUnder
-use mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter
-from mathlib.Order.Interval.Set.UnorderedInterval use Ι
-from mathlib.Order.LiminfLimsup use limsup
-from mathlib.Order.Max use no_top_order_of_no_max_order
-use mathlib.Order.Monotone.Defs.Monotone
+    IsProbabilityMeasure, measure-univ, prob_compl-eq-one-sub, prob_le-one
+use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsZeroOrProbabilityMeasure
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-union-le, measure_mono
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Order.Disjointed use disjointed, disjointed-subset, i_union-disjointed
+use mathlib.Order.Filter.Finite.Finset
+from mathlib.Order.LiminfLimsup use liminf, limsup
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-to_smul, Algebra-to_smul_comm_class, CommGroup-to_group,
-    CommRing-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, DivInvMonoid-to_div,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Group-to_div_inv_monoid,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
-    GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, InvOneClass-to_inv,
-    InvolutiveNeg-to_neg, InvolutiveStar-to_star, IsOrderedAddMonoid-to_add_left_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearMap-coded, LinearMap-fun_like,
-    Module-to_distrib_mul_action, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
-    Nat-comm_semiring, Nat-star_ring, NegZeroClass-to_zero,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_mono,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-conditionally_complete_linear_order,
-    Ring-to_non_assoc_ring, Ring-to_semiring, SMulZeroClass-to_smul,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    StarAddMonoid-to_involutive_star, StarMul-to_star_module, StarRing-to_star_add_monoid,
-    StarRing-to_star_mul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, abs_of_nonneg, distrib_of_semiring, div-eq-mul-inv,
-    div-pos, half-lt_self_iff, inv-pos_of_pos, mul-inv_cancel₀, mul-le-mul_of_nonneg_left, mul-one,
-    mul-pos, mul_nonneg, neg-mul, no_max_order_of_nontrivial, #◌, -#◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_subtraction_monoid,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add,
+    AddZero-to_add, CommMagma-to_mul, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
+    Distrib-to_mul, DivisionSemiring-to_group_with_zero, Field-to_semifield,
+    GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv, IsOrderedRing-to_zero_le_one_class,
+    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, NegZeroClass-to_zero,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_distrib, Pi-has_zero,
+    Ring-to_semiring, Semifield-to_division_semiring, Semiring-to_non_assoc_semiring, abs_of_nonneg,
+    add-le-add, add-zero, add_assoc, add_comm, half-pos, inv-pos, le-add_left, le-add_right,
+    le-add_self, mul-le-mul_of_nonneg_left, mul-pos, mul_comm, mul_zero_class_of_semiring,
+    nonpos_iff_eq-zero, smul-eq-mul, sub-zero, two-mul, zero-lt-one, #◌
 from mathlib.Prelude.Analysis use
-    Complex-coded, Complex-comm_ring, Complex-comm_semiring, Complex-field, Complex-has_one,
-    Complex-inner_product_space, Complex-star_ring, DenselyNormedField-to_normed_field,
-    EnnReal-coded, EnnReal-has_le, EnnReal-has_one, EnnReal-partial_order, InnerProductSpace,
-    InnerProductSpace-to_inner, InnerProductSpace-to_normed_space, NnReal-has_one,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id,
-    NormedAlgebra-to_algebra, NormedCommRing-to_non_unital_normed_comm_ring,
-    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
-    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
-    RcLike, RcLike-continuous_star, RcLike-cstar_ring, RcLike-inner_product_space,
-    RcLike-to_densely_normed_field, RcLike-to_star_ring, Real-add_comm_group, Real-field,
-    Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_one, Real-inhabited,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-nontrivial, Real-norm, Real-normed_add_comm_group, Real-partial_order,
-    Real-preorder, Real-rc_like, Real-semilattice_sup, Real-semiring,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_lipschitz_add, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_norm, SeminormedCommRing-to_non_unital_seminormed_comm_ring,
-    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space, dist-eq-norm-sub',
-    dist-zero_right, inner_self_ne-zero, innerₗ, innerₛₗ, is_normable_space, norm_nonneg,
-    polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖, ↑ℂ◌, ⟪◌，◌⟫_⟨◌⟩
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-densely_ordered, EnnReal-div_inv_monoid,
+    EnnReal-linear_ordered_add_comm_monoid_with_top, InnerProductSpace-to_normed_space,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddGroup-to_add_group,
+    NormedAddGroup-to_norm, Real-add_comm_group, Real-field, Real-has_nat_cast,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, norm-eq-zero,
+    norm_nonneg, ℝ, ℝ≥0∞, ∞, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, U-coded, ap, enc, fun_ext, obtain, refl, subst, sym,
-    ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω_coded, ℕ, ℚ_coded, ∃_encodes, ∃ᵖ, ∥∥₁_mere, ≡_encodes,
-    𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, by_fields, dec, enc, eq-true, fun_ext, in_all, in_and, in_eq, in_ex,
+    in_refl, logic, max, obtain, of_eq-true, or_elim, or_inl, or_inr, propext, refl, subst, sym,
+    via, ℕ, ↔-false, ∀ᵖ, ∃, ∅, ∨-false, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌⁻¹, ◌→ᵖ◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteSemilatticeInf-to_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice, DistribLattice-to_lattice,
-    Finsupp-fun_like-coe, Lattice-to_semilattice_inf, Nat-countable, Nat-inhabited,
-    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, Set, Set-complete_atomic_boolean_algebra, Set-has_membership,
-    SetLike-has_membership, distrib_lattice_of_linear_order, exists_apply_eq_applyᵖ,
-    exists_exists_eq-andᵖ, ge_iff_le, gt_iff_lt, le_of_lt, le_refl, le_trans, lt_of_le_of_lt,
-    lt_of_lt_of_le, ne_of_gt, nonempty_of_inhabited, set_of
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjointᵖ, Equiv-equiv_like-coe,
+    Injective, LinearOrder-to_partial_order, Order-Frame-to_heyting_algebra, OrderTop-to_top,
+    Pairwise, SemilatticeInf-to_partial_order, Set, and_self, bot-lt_of_lt, cs_inf-Ioo, ge_antisymm,
+    le-max_iff, le-top, le_antisymm, le_of_eq, le_of_lt, le_refl, le_rfl, le_trans,
+    lt-top_iff_ne-top, lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, max-lt_iff, ne-top_of_lt,
+    ne_of_gt, ne_of_lt, nonempty_of_inhabited, not-lt, s_inf, s_inf-le, s_inf-le-s_inf,
+    s_inf-lt_iff, set_of, sup_of_le_left, ⊤, ⋂∈, ⋃∈, ⋃◌, ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌
 from mathlib.Prelude.Measure use
-    AeMeasurable, BorelSpace, BorelSpace-opens_measurable, ContinuousSMul-to_measurable_smul,
-    ContinuousSub-measurable_sub, Measurable, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-outer_measure_class, Real-borel_space, Real-measurable_space,
-    ae_of_all
+    BorelSpace, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, OpensMeasurableSpace,
+    borel-eq-generate_from-IsClosed, volume, ◌≤ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    ContinuousAt, ContinuousMap-coded, EMetric-is_countably_generated_uniformity,
-    EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space, Filter,
-    Filter-at_top_ne_bot, Filter-coded, Filter-partial_order,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_is_semitopological_semiring, MetricSpace-to_emetric_space,
-    Prod-topological_space, PseudoEMetricSpace-pseudo_metrizable_space, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_uniform_space, Real-order_topology, Real-pseudo_metric_space,
-    SMulCommClass-continuous_const_smul, Tendsto, Tendstoᵖ, TopologicalSpace,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, at_top,
-    closure, complete_of_proper, second_countable_of_proper,
-    separately_continuous_mul_of_continuous_mul, subset-closure, 𝓝◌
+    Continuous, EMetricSpace-to_pseudo_emetric_space, EventuallyLeᵖ, Eventuallyᵖ,
+    FirstCountableTopology-nhds_generated_countable, Ioo-mem-nhds_gt, IsClosed, IsClosedᵖ,
+    IsCoboundedUnder, IsCoboundedUnderᵖ, IsOpen, IsOpenᵖ, MetrizableSpace,
+    OrderTopology-to_order_closed_topology, PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace, PseudoMetrizableSpace, SeparableSpace, Tendsto, TopologicalSpace,
+    TopologicalSpace-is_countably_generated_nhds_within, TopologicalSpace-partial_order, at_top,
+    ball, closed_ici_topology, closure, dist, dist_comm, dist_nonneg, dist_triangle, edist,
+    ge_of_Tendsto, uniformity, ∀ᶠ, 𝓝>◌, 𝓝◌
+from mathlib.SolverAdapter.Abel use by_abel_monoid
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Vectors use vectors
 use mathlib.Tactic.Positivity.Core.Positivity
-from mathlib.Topology.Bornology.BoundedOperation use
-    bounded_add_of_lipschitz_add, bounded_mul_non_unital_seminormed_ring
 use mathlib.Topology.Continuous.ContinuousAt
-from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-algebra, ContinuousMap-semiring
-use mathlib.Topology.ContinuousMap.Algebra.Subalgebra
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
 from mathlib.Topology.ContinuousMap.Bounded.Basic use
-    BoundedContinuousFunction-coded, BoundedContinuousFunction-fun_like-coe,
-    BoundedContinuousFunction-semiring, ◌→ᵇ◌
-from mathlib.Topology.ContinuousMap.Bounded.Normed use BoundedContinuousFunction-algebra
-from mathlib.Topology.ContinuousMap.Bounded.Star use
-    BoundedContinuousFunction-star_module, BoundedContinuousFunction-star_ring
-from mathlib.Topology.ContinuousMap.Star use ContinuousMap-star_module, ContinuousMap-star_ring
-from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
-from mathlib.Topology.MetricSpace.Polish use
-    PolishSpace, PolishSpace-to_is_completely_metrizable_space,
-    PolishSpace-to_second_countable_topology, polish_space_of_separable_of_completely_metrizable
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.Metrizable.CompletelyMetrizable use
-    IsCompletelyMetrizableSpace-of_complete_space_metrizable,
-    TopologicalSpace-UpgradedIsCompletelyMetrizableSpace-to_complete_space,
-    TopologicalSpace-UpgradedIsCompletelyMetrizableSpace-to_metric_space
-use mathlib.Topology.Metrizable.CompletelyMetrizable.IsCompletelyMetrizableSpace
-from mathlib.Topology.Separation.GDelta use T6Space-to_t0_space, T6Space-to_t5_space
-from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
+    BoundedContinuousFunction-coded, BoundedContinuousFunction-fun_like-coe, ◌→ᵇ◌
+from mathlib.Topology.ContinuousMap.Bounded.Normed use
+    BoundedContinuousFunction-has_norm, BoundedContinuousFunction-normed_add_comm_group
+use mathlib.Topology.EMetricSpace.Defs.PseudoEMetricSpace
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.Instances.EnnReal.Lemmas use EnnReal-nhds_gt_zero_ne_bot
+from mathlib.Topology.MetricSpace.Defs use MetricSpace
+use mathlib.Topology.MetricSpace.Pseudo.Constructions.PseudoMetricSpace
+use mathlib.Topology.MetricSpace.Pseudo.Defs.UniformSpace
+from mathlib.Topology.MetricSpace.Thickening use thickening
+use mathlib.Topology.Metrizable.Basic.IsEmbedding
+use mathlib.Topology.Metrizable.Basic.IsInducing
+from mathlib.Topology.NhdsWithin use self_mem-nhds_within
+from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
+from mathlib.Topology.Order.IsLub use exists_seq_StrictAnti-Tendsto
+use mathlib.Topology.UniformSpace.Basic.DenseRange
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod Antitone where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Antitone use measurable
+  pub from mathlib.Order.Monotone.Defs.Antitone use fold
+
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Bornology use of_dist
+
+  pub mod IsBounded where
+    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use empty, subset
+
 mod BoundedContinuousFunction where
-  pub from mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction use
-      SeparatesPoints-char_poly, char_poly, mem-char_poly
   pub from mathlib.MeasureTheory.Integral.BoundedContinuousFunction.BoundedContinuousFunction use
-      integrable
-  pub from mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction use
-      to_continuous_map_starₐ
-  unfoldable pub from mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction use
-      char
-  unfoldable pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.BoundedContinuousFunction use
-      inner_prob_char
+      Tendsto-integral_of_forall_limsup-integral-le-integral
+  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+      coe-zero, continuous
+  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+      const
+
 mod Continuous where
-  pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.TaylorExpansion.Continuous use
-      char_fun
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
+  pub from mathlib.Topology.Continuous.Continuous use const, iff_ContinuousAt
+  pub from mathlib.Topology.Order.Defs.Continuous use coinduced-le
+
+mod Disjoint where
+  pub from mathlib.Order.Disjointed.Disjoint use disjointed
+
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-lt-top, coe-pos, le_of_forall_pos-le-add, of_nat-ne-top, of_real, of_real-ne-top,
+      of_real-to_real, of_real-to_real-eq_iff, one-ne-top, to_real-eq-zero_iff, to_real-of_real,
+      to_real-one, zero-lt-top, zero-ne-top
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use add_halves, div-ne-top, div-pos
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use
+      Finiteness-add-ne-top, add-lt-add_of_le_of_lt, add-lt-add_right, add-lt-topᵖ, add-ne-top,
+      add-sub_cancel_left, lt-add_right, sub-lt_self
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use
+      of_real-add, of_real-le-of_real, of_real-lt-of_real_iff, of_real-pos, to_real-add,
+      to_real-le_of_le-of_real, to_real-pos, to_real_mono
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.EnnReal use Measurable-to_nn_real
+  pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use ContinuousAt-to_real
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_nn_real, to_real
+
+  pub mod Tendsto where
+    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use to_nn_real
+
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+
 mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use gt-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use exists, mono, of_forall
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use and, mono, of_forall
+  pub from mathlib.Order.Filter.Map.Eventually use map
+
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use Monotone-principal, le-principal_iff
-  pub from mathlib.Order.Filter.Defs.Filter use has_membership, univ-mem
-  pub from mathlib.Order.Filter.Map.Filter use mem-map
-  pub from mathlib.Order.LiminfLimsup.Filter use le-limsup_of_le, limsup-le-limsup
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
-mod IsCompact where
-  pub from mathlib.MeasureTheory.Measure.Prokhorov.IsCompact use closure_of_IsTightMeasureSet
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use Ultrafilter-le-nhds
-pub mod IsTightMeasureSet where
-  pub from mathlib.MeasureTheory.Measure.TightNormed.IsTightMeasureSet use
-      range_of_Tendsto-limsup-measure_real-inner_of_norm-eq-one
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  pub from mathlib.Order.LiminfLimsup.Filter use
+      gt-mem_sets_of_lims_inf-gt, limsup-const, limsup-le_of_le
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use IsCoboundedᵖ, comk, map
+
+  pub mod IsBounded where
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsBounded use ge_of_bot
+
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use const
+  pub from mathlib.MeasureTheory.Integral.Layercake.Integrable use integral-eq-integral-Ioc-meas-le
+
+mod IsClosed where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
+  pub from mathlib.Topology.Closure.IsClosed use closure-eq
+  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
+
+mod IsOpen where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio
+
 mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use
+      EnnReal-to_real, coe-NnReal-Real_iff
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Measurable use
       aestrongly_measurable
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use const-sub, smul-const
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fun-comp, id'
-  pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.Measurable use char_fun
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, «unfold»
+
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet use ball
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use ici
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use disjointed
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use empty, univ
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
+
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Measure use IntegrableOn-of_bounded
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict_apply
   unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
+      IsBounded-ball, diam, diam-ball, diam-empty, diam_mono, dist-le-diam_of_mem
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      ContinuousAt-iff', ball-eq-ball', dist-mem-uniformity
+  pub from mathlib.Topology.MetricSpace.Thickening.Metric use
+      IsOpen-thickening, mem-thickening_iff, self_subset-thickening,
+      subset-compl-thickening-compl-thickening_self, thickening-i_union,
+      thickening-subset_of_subset, thickening-thickening-subset, thickening_mono
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Order.BoundedOrder.Basic.Ne use lt-top
+
+mod NnReal where
+  pub from mathlib.Basic.NnReal.Defs.NnReal use abs-eq
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use Tendsto-coe
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
 
 mod NormNum where
   pub mod IsNat where
     pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
 
+mod Pi where
+  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use zero_apply
+  pub from mathlib.Order.Defs.Prop.Pi use le_def
+
 pub mod ProbabilityMeasure where
+  pub from mathlib.MeasureTheory.Measure.Portmanteau.ProbabilityMeasure use
+      le-liminf-measure-IsOpen_of_Tendsto
   pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure use
-      Tendsto-iff_forall_integral-RcLike-Tendsto, eq_of_forall_to_measure_apply_eq
+      Tendsto-iff_forall_integral-Tendsto, to_measure, to_measure-Injective, topological_space
   unfoldable pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure use
-      to_measure
+      to_finite_measure
 
 mod Real where
-  pub from mathlib.Analysis.Complex.Circle.Real use prob_char, prob_char-ne-one
   pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use locally_finite_volume
+  pub from mathlib.Basic.Real.Basic.Real use zero-lt-one
+  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use volume-Ioc, volume-real-Ioc
 
-  pub mod Continuous where
-    pub from mathlib.Analysis.Complex.Circle.Real.Continuous use prob_char
+mod SeqContinuous where
+  pub from mathlib.Topology.Defs.Sequences.SeqContinuous use fold
+  pub from mathlib.Topology.Sequences.SeqContinuous use continuous
 
 mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioc
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_ioc_of_le
-  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use mem-inter, mem-union, subset-univ, univ-inter
+  pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, ext, univ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
+  pub from mathlib.Data.Set.Lattice.Disjoint.Set use
+      bi_union-compl-eq_of_Pairwise-Disjoint_of_i_union-eq-univ
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union_congr_Prop
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-univ
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, mem-Iio, mem-Ioi
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi, Ioo, Iio
 
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Order.Filter.Ultrafilter.Basic.Tendsto use iff_Ultrafilter
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Monoid.Tendsto use finset_sum
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-mul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le'
-  pub from mathlib.Topology.Order.LiminfLimsup.Tendsto use limsup-eq
-  pub from mathlib.Topology.Separation.Basic.Tendsto use const-nhds_iff
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
 
-pub mod TendstoInDistribution where
-  pub from mathlib.MeasureTheory.Function.ConvergenceInDistribution.TendstoInDistribution use
-      mk, tendsto
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use mem-to_finset, to_finset
+    pub from mathlib.Data.Set.Finite.Powerset.Set.Finite use Finite-subsets
+    pub from mathlib.Order.Interval.Finset.Defs.Set.Finite use iio
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+pub mod Tendsto where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.Tendsto use
+      measure-thickening, measure-thickening_of_IsClosed
+  pub from mathlib.MeasureTheory.Integral.DominatedConvergence.Tendsto use
+      integral-Filter_of_dominated_convergence
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Tendsto use
+      measure-bi_union-Ici-zero_of_Pairwise-Disjoint
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, id
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Tendsto use iff_dist-Tendsto-zero
+  pub from mathlib.Topology.Neighborhoods.Tendsto use at_top-nhds
+  pub from mathlib.Topology.NhdsWithin.Tendsto use
+      nhds_within_iff, nhds_within_of_Tendsto-nhds, nhds_within_of_Tendsto-nhds_of_Eventually_within
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-lt-const
 
 mod TopologicalSpace where
-  pub from mathlib.Topology.Metrizable.CompletelyMetrizable.TopologicalSpace use
-      upgrade_is_completely_metrizable
+  pub from mathlib.Topology.Bases.TopologicalSpace use exists_dense_seq
+  pub from mathlib.Topology.Defs.Induced.TopologicalSpace use coinduced
+  pub from mathlib.Topology.Metrizable.Uniformity.TopologicalSpace use
+      pseudo_metrizable_space_pseudo_metric
 
-  pub mod SecondCountableTopology where
-    pub from mathlib.Topology.Bases.TopologicalSpace.SecondCountableTopology use to_separable_space
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
-pub mod IsTightMeasureSet where
-  -- If the characteristic functions of a sequence of measures `μ : ℕ → Measure E` converge
-  -- pointwise to a function which is continuous at 0, then {μ n | n} is tight.
-  pub of_Tendsto-char_fun {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄
-      {μ : ℕ → Measure E} ⦃pmμ : (i : ℕ) → IsProbabilityMeasure (μ i)⦄ {f : E → ℂ}
-      (hf : ContinuousAt f 𝟘) (h : (t : E) → Tendsto (λ (n : ℕ). char_fun (μ n) t) at_top (𝓝 (f t)))
-      → IsTightMeasureSet (Set.range μ)
-  of_Tendsto-char_fun {E} {μ} {f} hf h =
-      range_of_Tendsto-limsup-measure_real-inner_of_norm-eq-one ℝ main 𝟙
-        (Eventually.of_forall λ n. rw (measure-univ, EnnReal.coe-one) (le_refl 𝟙))
+mod Root where
+  pub mod BoundedContinuousFunction where
+    pub from mathlib.MeasureTheory.Integral.BoundedContinuousFunction.BoundedContinuousFunction use
+        integrable
+    pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use continuous
+
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
+    ⦃metΩ₀ : PseudoEMetricSpace Ω₀⦄ where
+  -- ### Lévy-Prokhorov metric
+
+  -- The Lévy-Prokhorov edistance between measures:
+  -- d(μ,ν) = inf {r ≥ 0 | ∀ B, μ B ≤ ν Bᵣ + r ∧ ν B ≤ μ Bᵣ + r}.
+  unfoldable pub levy_prokhorov_edist : (μ ν : Measure Ω₀) → ℝ≥0∞
+  levy_prokhorov_edist μ ν = s_inf (
+      set_of λ ε. ∀ᵖ λ (B : Set Ω₀).
+        MeasurableSetᵖ B
+        →ᵖ ⟦ μ ⟧ B ≤ᵖ ⟦ ν ⟧ (thickening (EnnReal.to_real ε) B) + ε
+          ∧ᵖ ⟦ ν ⟧ B ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real ε) B) + ε)
+
+  pub meas-le_of_le_of_forall_le-meas-thickening-add :
+      {ε₁ ε₂ : ℝ≥0∞} (μ ν : Measure Ω₀) (h_le : ε₁ ≤ ε₂) {B : Set Ω₀}
+      (hε₁ : ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening (EnnReal.to_real ε₁) B) + ε₁)
+      → ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening (EnnReal.to_real ε₂) B) + ε₂
+  meas-le_of_le_of_forall_le-meas-thickening-add {ε₂} μ ν h_le {B} hε₁ =
+      by_em (ε₂ ≡ ⊤) (λ e. rw (e, add-top {α = ℝ≥0∞}) le-top)
+        λ n.
+          le_trans hε₁ (
+            add-le-add (measure_mono (Metric.thickening_mono (EnnReal.to_real_mono n h_le) B)) h_le)
+
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
+    ⦃metΩ₀ : PseudoEMetricSpace Ω₀⦄ where
+  pub left_measure-le_of_levy_prokhorov_edist-lt :
+      {μ ν : Measure Ω₀} {c : ℝ≥0∞} (h : levy_prokhorov_edist μ ν < c) {B : Set Ω₀}
+      (B_mble : MeasurableSet B)
+      → ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening (EnnReal.to_real c) B) + c
+  unfolding Set levy_prokhorov_edist ◌∈ᵖ◌
+  left_measure-le_of_levy_prokhorov_edist-lt {μ} {ν} h {B} B_mble =
+      obtain
+        ((s_inf-lt_iff
+            {s = set_of λ ε. ∀ᵖ λ (B : Set Ω₀).
+              MeasurableSetᵖ B
+              →ᵖ ⟦ μ ⟧ B ≤ᵖ ⟦ ν ⟧ (thickening (EnnReal.to_real ε) B) + ε
+                ∧ᵖ ⟦ ν ⟧ B ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real ε) B) + ε}).0
+          h)
+        λ c' p.
+          meas-le_of_le_of_forall_le-meas-thickening-add μ ν (le_of_lt p.1)
+            (dec ((p.0 ⬝ B ⬝ enc B_mble) ⬝₀))
+
+  pub right_measure-le_of_levy_prokhorov_edist-lt :
+      {μ ν : Measure Ω₀} {c : ℝ≥0∞} (h : levy_prokhorov_edist μ ν < c) {B : Set Ω₀}
+      (B_mble : MeasurableSet B)
+      → ⟦ ν ⟧ B ≤ ⟦ μ ⟧ (thickening (EnnReal.to_real c) B) + c
+  unfolding Set levy_prokhorov_edist ◌∈ᵖ◌
+  right_measure-le_of_levy_prokhorov_edist-lt {μ} {ν} h {B} B_mble =
+      obtain
+        ((s_inf-lt_iff
+            {s = set_of λ ε. ∀ᵖ λ (B : Set Ω₀).
+              MeasurableSetᵖ B
+              →ᵖ ⟦ μ ⟧ B ≤ᵖ ⟦ ν ⟧ (thickening (EnnReal.to_real ε) B) + ε
+                ∧ᵖ ⟦ ν ⟧ B ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real ε) B) + ε}).0
+          h)
+        λ c' p.
+          meas-le_of_le_of_forall_le-meas-thickening-add ν μ (le_of_lt p.1)
+            (dec ((p.0 ⬝ B ⬝ enc B_mble) ⬝₁))
+
+  -- A general sufficient condition for bounding `levy_prokhorov_edist` from above.
+  pub levy_prokhorov_edist-le_of_forall_add-pos-le :
+      (μ ν : Measure Ω₀) (δ : ℝ≥0∞)
+      (h : (ε : ℝ≥0∞) (B : Set Ω₀)
+        → 𝟘 < ε
+        → ε < ∞
+        → MeasurableSet B
+        → ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening (EnnReal.to_real (δ + ε)) B) + δ + ε
+          × ⟦ ν ⟧ B ≤ ⟦ μ ⟧ (thickening (EnnReal.to_real (δ + ε)) B) + δ + ε)
+      → levy_prokhorov_edist μ ν ≤ δ
+  unfolding Set levy_prokhorov_edist ◌∈ᵖ◌
+  levy_prokhorov_edist-le_of_forall_add-pos-le μ ν δ h = EnnReal.le_of_forall_pos-le-add λ ε hε _.
+      s_inf-le
+        {s = set_of λ e. ∀ᵖ λ (b : Set Ω₀).
+          MeasurableSetᵖ b
+          →ᵖ ⟦ μ ⟧ b ≤ᵖ ⟦ ν ⟧ (thickening (EnnReal.to_real e) b) + e
+            ∧ᵖ ⟦ ν ⟧ b ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real e) b) + e}
+        (dec (
+          in_all₂ λ B b.
+            via (h _ B (EnnReal.coe-pos.1 hε) EnnReal.coe-lt-top b) (simp (add_assoc {G = ℝ≥0∞}))))
+
+  -- A simple general sufficient condition for bounding `levy_prokhorov_edist` from above.
+  pub levy_prokhorov_edist-le_of_forall :
+      (μ ν : Measure Ω₀) (δ : ℝ≥0∞)
+      (h : (ε : ℝ≥0∞) (B : Set Ω₀)
+        → δ < ε
+        → ε < ∞
+        → MeasurableSet B
+        → ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening (EnnReal.to_real ε) B) + ε
+          × ⟦ ν ⟧ B ≤ ⟦ μ ⟧ (thickening (EnnReal.to_real ε) B) + ε)
+      → levy_prokhorov_edist μ ν ≤ δ
+  levy_prokhorov_edist-le_of_forall μ ν δ h =
+      by_em (δ ≡ ∞) (λ δ_top. simp δ_top le-top)
+        λ δ_top. levy_prokhorov_edist-le_of_forall_add-pos-le μ ν δ λ x B x_pos x_lt_top B_mble.
+          simp (← add_assoc {G = ℝ≥0∞} _) at (
+            h (δ + x) B (EnnReal.lt-add_right δ_top (Ne.symm (ne_of_lt x_pos)))
+              (of_eq-true
+                (simp (EnnReal.add-lt-topᵖ, eq-true (Ne.lt-top δ_top), eq-true x_lt_top, and_self)))
+              B_mble)
+
+  pub levy_prokhorov_edist-le-max-measure-univ :
+      (μ ν : Measure Ω₀) → levy_prokhorov_edist μ ν ≤ ⟦ μ ⟧ Set.univ ⊔ ⟦ ν ⟧ Set.univ
+  unfolding Set levy_prokhorov_edist ◌∈ᵖ◌
+  levy_prokhorov_edist-le-max-measure-univ μ ν =
+      s_inf-le
+        {s = set_of λ e. ∀ᵖ λ (b : Set Ω₀).
+          MeasurableSetᵖ b
+          →ᵖ ⟦ μ ⟧ b ≤ᵖ ⟦ ν ⟧ (thickening (EnnReal.to_real e) b) + e
+            ∧ᵖ ⟦ ν ⟧ b ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real e) b) + e}
+        (dec (
+          in_all₂ λ B _.
+            in_and (le-add_left (le-max_iff.1 (or_inl (measure_mono (Set.subset-univ B)))))
+              (le-add_left (le-max_iff.1 (or_inr (measure_mono (Set.subset-univ B)))))))
+
+  pub levy_prokhorov_edist-lt-top :
+      (μ ν : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+      → levy_prokhorov_edist μ ν < ∞
+  levy_prokhorov_edist-lt-top μ ν =
+      lt_of_le_of_lt (levy_prokhorov_edist-le-max-measure-univ μ ν)
+        (max-lt_iff.1 (measure-lt-top μ Set.univ, measure-lt-top ν Set.univ))
+
+  pub levy_prokhorov_edist-ne-top :
+      (μ ν : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+      → levy_prokhorov_edist μ ν ≢ ∞
+  levy_prokhorov_edist-ne-top μ ν = ne_of_lt (levy_prokhorov_edist-lt-top μ ν)
+
+  pub levy_prokhorov_edist_self : (μ : Measure Ω₀) → levy_prokhorov_edist μ μ ≡ 𝟘
+  unfolding Set Set.Ioo levy_prokhorov_edist ◌∈ᵖ◌ ◌≤ᵖ◌
+  levy_prokhorov_edist_self μ = nonpos_iff_eq-zero.0 (
+      rw (← cs_inf-Ioo EnnReal.zero-lt-top) (
+        s_inf-le-s_inf {s = Set.Ioo 𝟘 ⊤}
+          {t = set_of λ e. ∀ᵖ λ b.
+            MeasurableSetᵖ b
+            →ᵖ ⟦ μ ⟧ b ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real e) b) + e
+              ∧ᵖ ⟦ μ ⟧ b ≤ᵖ ⟦ μ ⟧ (thickening (EnnReal.to_real e) b) + e}
+          (dec (
+            Set.Subset.fold λ ε x. dec (
+              in_all₂ λ B _.
+                let q = le-add_right {c = ε} (
+                  measure_mono (
+                    Metric.self_subset-thickening
+                      (EnnReal.to_real-pos (ne_of_gt (dec (x ⬝₀))) (ne_of_lt (dec (x ⬝₁)))) B)) in
+                in_and q q)))))
+
+  pub levy_prokhorov_edist_comm :
+      (μ ν : Measure Ω₀) → levy_prokhorov_edist μ ν ≡ levy_prokhorov_edist ν μ
+  unfolding levy_prokhorov_edist
+  levy_prokhorov_edist_comm μ ν = ap (λ p. s_inf (set_of p)) (fun_ext λ ε. propext (sw, sw))
     where
-      tpos : ◌<◌ {α = ℝ} 𝟘 (# 2)
-      tpos = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ ⦃mα = _⦄ refl) refl
+      sw : {a b : Measure Ω₀} {ε : ℝ≥0∞}
+          → El (
+              ∀ᵖ λ (B : Set Ω₀).
+                MeasurableSetᵖ B
+                →ᵖ ⟦ a ⟧ B ≤ᵖ ⟦ b ⟧ (thickening (EnnReal.to_real ε) B) + ε
+                  ∧ᵖ ⟦ b ⟧ B ≤ᵖ ⟦ a ⟧ (thickening (EnnReal.to_real ε) B) + ε)
+          → El (
+              ∀ᵖ λ (B : Set Ω₀).
+                MeasurableSetᵖ B
+                →ᵖ ⟦ b ⟧ B ≤ᵖ ⟦ a ⟧ (thickening (EnnReal.to_real ε) B) + ε
+                  ∧ᵖ ⟦ a ⟧ B ≤ᵖ ⟦ b ⟧ (thickening (EnnReal.to_real ε) B) + ε)
+      sw h = in_all λ B. in_all λ hB. in_and ((h ⬝ B ⬝ hB) ⬝₁) ((h ⬝ B ⬝ hB) ⬝₀)
 
-      fpos : ◌<◌ {α = ℝ} 𝟘 (# 4)
-      fpos = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ ⦃mα = _⦄ refl) refl
+  pub levy_prokhorov_edist_triangle : ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ ν κ : Measure Ω₀)
+      → levy_prokhorov_edist μ κ ≤ levy_prokhorov_edist μ ν + levy_prokhorov_edist ν κ
+  levy_prokhorov_edist_triangle μ ν κ =
+      by_em (levy_prokhorov_edist μ ν ≡ ∞) (λ h. simp (h, top-add {α = ℝ≥0∞} _) le-top)
+        λ h₁.
+          by_em (levy_prokhorov_edist ν κ ≡ ∞) (λ h. simp (h, add-top {α = ℝ≥0∞} _) le-top)
+            λ h₂.
+              let a = levy_prokhorov_edist μ ν in
+              let b = levy_prokhorov_edist ν κ in
+              levy_prokhorov_edist-le_of_forall_add-pos-le μ κ (a + b) λ ε B ε_pos ε_lt_top B_mble.
+                let h = EnnReal.div-ne-top (ne-top_of_lt ε_lt_top) (
+                  ne_of_gt (
+                    Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ≥0∞ {a = # 2} {n = 2} refl)
+                      refl)) in
+                let p =
+                  ne_of_gt (EnnReal.div-pos (ne_of_gt ε_pos) (EnnReal.of_nat-ne-top {n = 2})) in
+                let r = a + ε / # 2 in
+                let s = b + ε / # 2 in
+                let lt_r : a < r = EnnReal.lt-add_right h₁ p in
+                let lt_s : b < s = EnnReal.lt-add_right h₂ p in
+                let e₀ : b + ε / # 2 + (a + ε / # 2) ≡ a + b + (ε / # 2 + ε / # 2) =
+                  by_abel_monoid (reify vectors) tt in
+                let e : s + r ≡ a + b + ε = e₀ ∙ ap (λ x. a + b + x) (EnnReal.add_halves ε) in
+                let t =
+                  EnnReal.to_real-add (EnnReal.Finiteness-add-ne-top h₂ h)
+                    (EnnReal.Finiteness-add-ne-top h₁ h) in
+                (rw (add_assoc _ (a + b) ε, ← e, t)
+                    (le_trans (left_measure-le_of_levy_prokhorov_edist-lt lt_r B_mble) (
+                      le_trans
+                        (add-le-add
+                          (left_measure-le_of_levy_prokhorov_edist-lt lt_s
+                            (IsOpen.measurable_set Metric.IsOpen-thickening))
+                          (le_refl r))
+                        (rw (add_assoc _ s r) (
+                          add-le-add (measure_mono (Metric.thickening-thickening-subset _ _ B))
+                            (le_refl _))))),
+                  rw (add_assoc _ (a + b) ε, ← e, t, add_comm (EnnReal.to_real s), add_comm s)
+                    (le_trans (right_measure-le_of_levy_prokhorov_edist-lt lt_s B_mble) (
+                      le_trans
+                        (add-le-add
+                          (right_measure-le_of_levy_prokhorov_edist-lt lt_r
+                            (IsOpen.measurable_set Metric.IsOpen-thickening))
+                          (le_refl s))
+                        (rw (add_assoc _ r s) (
+                          add-le-add (measure_mono (Metric.thickening-thickening-subset _ _ B))
+                            (le_refl _))))))
 
-      inv2 : ◌≡◌ {A = ℝ} (# 2 * (# 2) ⁻¹) 𝟙
-      inv2 = mul-inv_cancel₀ (ne_of_gt tpos)
+  -- The Lévy-Prokhorov distance between finite measures:
+  -- d(μ,ν) = inf {r ≥ 0 | ∀ B, μ B ≤ ν Bᵣ + r ∧ ν B ≤ μ Bᵣ + r}.
+  unfoldable pub levy_prokhorov_dist : (μ ν : Measure Ω₀) → ℝ
+  levy_prokhorov_dist μ ν = EnnReal.to_real (levy_prokhorov_edist μ ν)
 
-      two_lt : (s : ℝ) → 𝟘 < s → # 2 * s < # 4 * s
-      two_lt s hs =
-          let e : # 4 * s * (# 2) ⁻¹ ≡ # 2 * s * (# 2 * (# 2) ⁻¹) = by_ring (reify terms) tt in
-          rw (div-eq-mul-inv (# 4 * s) (# 2), e, inv2, mul-one (# 2 * s)) at
-            (half-lt_self_iff.1 (mul-pos fpos hs))
+  pub levy_prokhorov_dist_self : (μ : Measure Ω₀) → levy_prokhorov_dist μ μ ≡ 𝟘
+  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real
+      WithTop.rec_top_coe WithTop.untop_d levy_prokhorov_dist
+  levy_prokhorov_dist_self μ = ap EnnReal.to_real (levy_prokhorov_edist_self μ)
 
-      habs : (r x : ℝ) → 𝟘 < r → x ∈ Ι (-# 2 * r ⁻¹) (# 2 * r ⁻¹) → ∣ x ∣ ≤ # 2 * r ⁻¹
-      habs r x hr hx =
-          let p : -# 2 * r ⁻¹ ≤ # 2 * r ⁻¹ =
-            rw (neg-mul (# 2) (r ⁻¹))
-              (neg-le_self_iff.1 (le_of_lt (mul-pos tpos (inv-pos_of_pos hr)))) in
-          let hx' = Set.mem-Ioc.0 (rw (Set.u_ioc_of_le p) at hx) in
-          abs-le.1 (le_of_lt (rw (neg-mul (# 2) (r ⁻¹)) at hx'.0), hx'.1)
+  pub levy_prokhorov_dist_comm :
+      (μ ν : Measure Ω₀) → levy_prokhorov_dist μ ν ≡ levy_prokhorov_dist ν μ
+  unfolding levy_prokhorov_dist
+  levy_prokhorov_dist_comm μ ν = ap EnnReal.to_real (levy_prokhorov_edist_comm μ ν)
 
-      -- a bound C on the interval gives 2C after the factor r/2
-      bound : (g : ℝ → ℂ) (r C : ℝ)
-          → 𝟘 < r
-          → ((x : ℝ) → x ∈ Ι (-# 2 * r ⁻¹) (# 2 * r ⁻¹) → ‖ g x ‖ ≤ C)
-          → (# 2) ⁻¹ * r * ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ g ‖ ≤ # 2 * C
-      bound g r C hr hb =
-          let e : # 2 * r ⁻¹ - -# 2 * r ⁻¹ ≡ # 4 * r ⁻¹ = by_ring (reify terms) tt in
-          let k : (# 2) ⁻¹ * r * (C * (# 4 * r ⁻¹)) ≡ # 2 * C * (# 2 * (# 2) ⁻¹ * (r * r ⁻¹)) =
-            by_ring (reify terms) tt in
-          rw (e, abs_of_nonneg (le_of_lt (mul-pos fpos (inv-pos_of_pos hr))), k, inv2,
-              mul-inv_cancel₀ (ne_of_gt hr), mul-one 𝟙, mul-one (# 2 * C))
-            at
-            (mul-le-mul_of_nonneg_left
-              (interval_integral-norm-integral-le_of_norm-le-const {f = g} hb)
-              (le_of_lt (mul-pos (inv-pos_of_pos tpos) hr)))
+  pub levy_prokhorov_dist_triangle :
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ ν κ : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄
+      ⦃fmν : IsFiniteMeasure ν⦄ ⦃fmκ : IsFiniteMeasure κ⦄
+      → levy_prokhorov_dist μ κ ≤ levy_prokhorov_dist μ ν + levy_prokhorov_dist ν κ
+  unfolding levy_prokhorov_dist
+  levy_prokhorov_dist_triangle μ ν κ =
+      rw (EnnReal.to_real-add (levy_prokhorov_edist-ne-top μ ν) (levy_prokhorov_edist-ne-top ν κ))
+        at
+        (EnnReal.to_real_mono
+          (EnnReal.Finiteness-add-ne-top (levy_prokhorov_edist-ne-top μ ν)
+            (levy_prokhorov_edist-ne-top ν κ))
+          (levy_prokhorov_edist_triangle μ ν κ))
 
-      hbd : (z : E) (n : ℕ) (a b x : ℝ) → x ∈ Ι a b → ‖ 𝟙 - char_fun (μ n) (x • z) ‖ ≤ # 2
-      hbd z n a b x _ = norm-one-sub-char_fun-le-two
+  pub measure-le-measure-closure_of_levy_prokhorov_edist-eq-zero :
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ {μ ν : Measure Ω₀} (hLP : levy_prokhorov_edist μ ν ≡ 𝟘)
+      {s : Set Ω₀} (s_mble : MeasurableSet s)
+      (h_finite : ∃ λ (δ : ℝ). δ > 𝟘 × ⟦ ν ⟧ (thickening δ s) ≢ ∞)
+      → ⟦ μ ⟧ s ≤ ⟦ ν ⟧ (closure s)
+  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Eventuallyᵖ NnReal.mk
+      NnReal.to_real Set.Ioi Set.Ioo WithTop.rec_top_coe WithTop.untop_d
+  measure-le-measure-closure_of_levy_prokhorov_edist-eq-zero {ν} hLP {s} s_mble h_finite =
+      let key : Tendsto (λ (ε : ℝ≥0∞). ⟦ ν ⟧ (thickening (EnnReal.to_real ε) s)) (𝓝> 𝟘)
+          (𝓝 (⟦ ν ⟧ (closure s))) =
+        let aux =
+          Tendsto.nhds_within_of_Tendsto-nhds_of_Eventually_within {a = 𝟘} {l = 𝓝> 𝟘}
+            {s = Set.Ioi 𝟘} EnnReal.to_real
+            (Tendsto.nhds_within_of_Tendsto-nhds (ContinuousAt.tendsto
+                (EnnReal.ContinuousAt-to_real EnnReal.zero-ne-top)))
+            (Filter.mp_mem (Ioo-mem-nhds_gt (zero-lt-one {α = ℝ≥0∞} ⦃h = NeZero.char_zero_one⦄)) (
+              Filter.univ-mem' λ x.
+                unfold Set ◌∈ᵖ◌ in
+                in_all λ hx.
+                  EnnReal.to_real-pos (ne_of_gt (◌⬝₀ {q = x <ᵖ 𝟙} hx))
+                    (ne-top_of_lt (◌⬝₁ {p = 𝟘 <ᵖ x} {q = x <ᵖ 𝟙} hx)))) in
+        Tendsto.comp (Tendsto.measure-thickening h_finite) aux in
+      let obs =
+        Tendsto.add key
+          (Tendsto.nhds_within_of_Tendsto-nhds {s = Set.Ioi 𝟘} (Tendsto.id {α = ℝ≥0∞} {x = 𝓝 𝟘})) in
+      ge_of_Tendsto (simp (add-zero {M = ℝ≥0∞} _) at obs) (
+        Filter.mp_mem {s = Set.Ioi 𝟘} self_mem-nhds_within (
+          Filter.univ-mem' λ ε.
+            unfold Set ◌∈ᵖ◌ in
+            in_all λ ε_pos.
+              left_measure-le_of_levy_prokhorov_edist-lt {ν = ν} {c = ε} (rw hLP ε_pos) s_mble))
 
-      hlim : (z : E) (a b x : ℝ)
-          → x ∈ Ι a b
-          → Tendsto (λ (n : ℕ). 𝟙 - char_fun (μ n) (x • z)) at_top (𝓝 (𝟙 - f (x • z)))
-      hlim z a b x _ = Tendsto.sub Tendsto.const-nhds (h (x • z))
+  -- Two measures at vanishing Lévy-Prokhorov distance from each other assign the same values to all
+  -- closed sets.
+  pub measure-eq-measure_of_levy_prokhorov_edist-eq-zero_of_IsClosed :
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ {μ ν : Measure Ω₀} (hLP : levy_prokhorov_edist μ ν ≡ 𝟘)
+      {s : Set Ω₀} (s_closed : IsClosed s) (hμs : ∃ λ (δ : ℝ). δ > 𝟘 × ⟦ μ ⟧ (thickening δ s) ≢ ∞)
+      (hνs : ∃ λ (δ : ℝ). δ > 𝟘 × ⟦ ν ⟧ (thickening δ s) ≢ ∞)
+      → ⟦ μ ⟧ s ≡ ⟦ ν ⟧ s
+  measure-eq-measure_of_levy_prokhorov_edist-eq-zero_of_IsClosed {μ} {ν} hLP s_closed hμs hνs =
+      le_antisymm
+        (le_trans
+          (measure-le-measure-closure_of_levy_prokhorov_edist-eq-zero hLP
+            (IsClosed.measurable_set s_closed) hνs)
+          (le_of_eq (ap (λ t. ⟦ ν ⟧ t) (IsClosed.closure-eq s_closed))))
+        (le_trans
+          (measure-le-measure-closure_of_levy_prokhorov_edist-eq-zero
+            (sym (levy_prokhorov_edist_comm μ ν) ∙ hLP) (IsClosed.measurable_set s_closed) hμs)
+          (le_of_eq (ap (λ t. ⟦ μ ⟧ t) (IsClosed.closure-eq s_closed))))
 
-      hmeas : (z : E) (n : ℕ) → Measurable λ (t : ℝ). 𝟙 - char_fun (μ n) (t • z)
-      hmeas z n =
-          Measurable.const-sub
-            (Measurable.fun-comp Measurable.char_fun (Measurable.smul-const Measurable.id' z)) 𝟙
-
-      h_le_4 : (z : E) (n : ℕ) (r : ℝ)
-          → 𝟘 < r
-          → (# 2) ⁻¹ * r * ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ (λ t. 𝟙 - char_fun (μ n) (t • z)) ‖
-            ≤ # 2 * # 2
-      h_le_4 z n r hr = bound _ r (# 2) hr (hbd z n _ _)
-
-      h_le : (z : E) (n : ℕ) (r : ℝ)
-          → 𝟘 < r
-          → Measure.real (μ n) (set_of λ x. r <ᵖ ‖ ⟪ z ， x ⟫_⟨ ℝ ⟩ ‖)
-            ≤ (# 2) ⁻¹ * r * ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ (λ t. 𝟙 - char_fun (μ n) (t • z)) ‖
-      h_le z n r hr =
-          subst
-            (λ (s : Set E).
-              Measure.real (μ n) s
-              ≤ (# 2) ⁻¹ * r * ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ (λ t. 𝟙 - char_fun (μ n) (t • z)) ‖)
-            (ap (λ (g : E → ℝ). set_of λ (x : E). r <ᵖ g x)
-              (fun_ext λ x. sym (Real.norm-eq-abs ⟪ z ， x ⟫_⟨ ℝ ⟩)))
-            (measure_real-abs-inner-gt-le-integral-char_fun hr)
-
-      mnn : (n : ℕ) (s : Set E) → 𝟘 ≤ Measure.real (μ n) s
-      mnn n s = unfold Measure.real in EnnReal.to_real_nonneg
-
-      h_limsup_le : (z : E) (r : ℝ)
-          → 𝟘 < r
-          → limsup (λ (n : ℕ). Measure.real (μ n) (set_of λ x. r <ᵖ ‖ ⟪ z ， x ⟫_⟨ ℝ ⟩ ‖)) at_top
-            ≤ (# 2) ⁻¹ * r * ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ (λ t. 𝟙 - f (t • z)) ‖
-      h_limsup_le z r hr =
-          let conv : Tendsto
-              (λ (n : ℕ). ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ λ t. 𝟙 - char_fun (μ n) (t • z)) at_top
-              (𝓝 ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ λ t. 𝟙 - f (t • z)) =
-            interval_integral-Tendsto-integral-Filter_of_dominated_convergence
-              ⦃cgl = mathlib.Order.Filter.AtTopBot.CountablyGenerated.at_top-is_countably_generated⦄
-              (λ _. # 2)
-              (Eventually.of_forall λ n.
-                Measurable.aestrongly_measurable
-                  ⦃sctβ = second_countable_of_proper ⦃proα = FiniteDimensional.proper_real ℂ⦄⦄
-                  (hmeas z n))
-              (Eventually.of_forall
-                λ n. ae_of_all _ λ x. enc (hbd z n (-# 2 * r ⁻¹) (# 2 * r ⁻¹) x))
-              (IntervalIntegrable.const ⦃lfmμ = Real.locally_finite_volume⦄)
-              (ae_of_all _ λ x. enc (hlim z (-# 2 * r ⁻¹) (# 2 * r ⁻¹) x)) in
+  -- A simple sufficient condition for bounding `levy_prokhorov_edist` between probability measures
+  -- from above. The condition involves only one of two natural bounds, the other bound is for free.
+  pub levy_prokhorov_edist-le_of_forall_le :
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ ν : Measure Ω₀) ⦃pmμ : IsProbabilityMeasure μ⦄
+      ⦃pmν : IsProbabilityMeasure ν⦄ (δ : ℝ≥0∞)
+      (h : (ε : ℝ≥0∞) (B : Set Ω₀)
+        → δ < ε
+        → ε < ∞
+        → MeasurableSet B
+        → ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening (EnnReal.to_real ε) B) + ε)
+      → levy_prokhorov_edist μ ν ≤ δ
+  levy_prokhorov_edist-le_of_forall_le μ ν δ h =
+      levy_prokhorov_edist-le_of_forall μ ν δ λ ε B hε ht hB. (h ε B hε ht hB,
+        let hc = rw (prob_compl-eq-one-sub (IsOpen.measurable_set Metric.IsOpen-thickening)) at (
+            h ε (thickening (EnnReal.to_real ε) B ᶜ) hε ht
+              (IsClosed.measurable_set (IsOpen.IsClosed-compl Metric.IsOpen-thickening))) in
+          let almost =
+            rw (tsub-add_cancel_of_le prob_le-one, add_assoc {G = ℝ≥0∞}) at
+              (add-le-add hc (le_refl (⟦ μ ⟧ (thickening (EnnReal.to_real ε) B)))) in
           le_trans
-            (Filter.limsup-le-limsup (Eventually.of_forall λ n. h_le z n r hr)
-              (IsCoboundedUnder.of_Frequently-ge (Frequently.of_forall λ n. mnn n _))
-              (IsBoundedUnder.of (∣ (# 2 * # 2, λ n. h_le_4 z n r hr) ∣₁)))
-            (rw (Tendsto.limsup-eq (Tendsto.const-mul ((# 2) ⁻¹ * r) (Tendsto.norm conv)))
-              (le_refl _))
+            (measure_mono
+              (Metric.subset-compl-thickening-compl-thickening_self (EnnReal.to_real ε) B))
+            (rw (prob_compl-eq-one-sub (IsOpen.measurable_set Metric.IsOpen-thickening)) (
+              le_trans (tsub-le-tsub_right almost _)
+                (rw (EnnReal.add-sub_cancel_left (measure-ne-top ν _), add_comm ε) le_rfl))))
 
-      hf0 : f 𝟘 ≡ 𝟙
-      hf0 =
-          let ec : ◌≡◌ {A = ℕ → ℂ} (λ (n : ℕ). char_fun (μ n) 𝟘) λ (n : ℕ). 𝟙 =
-            fun_ext λ n.
-              char_fun-zero (μ n) ∙ ap (λ (x : ℝ). ↑ℂ x) prob_real-univ ∙ Complex.of_real-one in
-          sym (Tendsto.const-nhds_iff.0 (subst (λ (g : ℕ → ℂ). Tendsto g at_top (𝓝 f 𝟘)) ec (h 𝟘)))
+  -- A simple sufficient condition for bounding `levy_prokhorov_dist` between probability measures
+  -- from above. The condition involves only one of two natural bounds, the other bound is for free.
+  pub levy_prokhorov_dist-le_of_forall_le :
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ ν : Measure Ω₀) ⦃pmμ : IsProbabilityMeasure μ⦄
+      ⦃pmν : IsProbabilityMeasure ν⦄ {δ : ℝ} (δ_nn : 𝟘 ≤ δ)
+      (h : (ε : ℝ) (B : Set Ω₀)
+        → δ < ε
+        → MeasurableSet B
+        → ⟦ μ ⟧ B ≤ ⟦ ν ⟧ (thickening ε B) + EnnReal.of_real ε)
+      → levy_prokhorov_dist μ ν ≤ δ
+  unfolding levy_prokhorov_dist
+  levy_prokhorov_dist-le_of_forall_le μ ν {δ} δ_nn h = EnnReal.to_real-le_of_le-of_real δ_nn (
+      levy_prokhorov_edist-le_of_forall_le μ ν (EnnReal.of_real δ) λ ε B ε_gt ε_lt_top B_mble.
+        let ε_gt' =
+          (EnnReal.of_real-lt-of_real_iff
+              (EnnReal.to_real-pos (ne_of_gt (bot-lt_of_lt ε_gt)) (ne_of_lt ε_lt_top))).0
+            (rw (EnnReal.of_real-to_real-eq_iff.1 (ne_of_lt ε_lt_top)) ε_gt) in
+        Eq.mpr⁰
+          (λ i.
+            ⟦ μ ⟧ B
+            ≤ᵖ ap (⟦ ν ⟧ (thickening (EnnReal.to_real ε) B) +◌)
+                (sym (EnnReal.of_real-to_real (ne_of_lt ε_lt_top))) i)
+          (h (EnnReal.to_real ε) B ε_gt' B_mble))
 
-      hh : (z : E)
-          → ‖ z ‖ ≡ 𝟙
-          → Tendsto
-              (λ (r : ℝ). (# 2) ⁻¹ * r * ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ (λ t. 𝟙 - f (t • z)) ‖)
-              at_top
-              (𝓝 𝟘)
-      hh z hz = Metric.Tendsto-at_top.1 λ ε hε.
-          let hε' = gt_iff_lt.0 hε in
-          obtain
-            (Metric.Tendsto-nhds-nhds.0 (ContinuousAt.tendsto hf) (ε / # 4)
-              (gt_iff_lt.1 (div-pos hε' fpos)))
-            λ δ hd. ∣ (
-              # 4 * δ ⁻¹,
-              λ r hrδ.
-                  let hδ = gt_iff_lt.0 hd.0 in
-                  let hr : 𝟘 < r =
-                    lt_of_lt_of_le (mul-pos fpos (inv-pos_of_pos hδ)) (ge_iff_le.0 hrδ) in
-                  let e3 : δ * (# 4 * δ ⁻¹) ≡ # 4 * (δ * δ ⁻¹) = by_ring (reify terms) tt in
-                  let e4 : r ⁻¹ * (δ * r) ≡ δ * (r * r ⁻¹) = by_ring (reify terms) tt in
-                  let c4 : r ⁻¹ * # 4 ≡ # 4 * r ⁻¹ = by_ring (reify terms) tt in
-                  -- 4 ≤ δ r, so 2 r⁻¹ < 4 r⁻¹ ≤ δ
-                  let k : # 4 * r ⁻¹ ≤ δ =
-                    rw (e4, mul-inv_cancel₀ (ne_of_gt hr), mul-one δ, c4) at
-                      (mul-le-mul_of_nonneg_left
-                        (rw (e3, mul-inv_cancel₀ (ne_of_gt hδ), mul-one (# 4)) at
-                          (mul-le-mul_of_nonneg_left (ge_iff_le.0 hrδ) (le_of_lt hδ)))
-                        (le_of_lt (inv-pos_of_pos hr))) in
-                  let k2 : # 2 * r ⁻¹ < δ = lt_of_lt_of_le (two_lt (r ⁻¹) (inv-pos_of_pos hr)) k in
-                  let B =
-                    bound (λ t. 𝟙 - f (t • z)) r (ε / # 4) hr
-                      λ x hx. le_of_lt (
-                        rw (dist-eq-norm-sub' (f (x • z)) (f 𝟘), hf0) at
-                          (hd.1 (x • z) (
-                            rw (dist-zero_right (x • z), norm-smul x z, hz, mul-one ‖ x ‖,
-                                Real.norm-eq-abs x)
-                              (lt_of_le_of_lt (habs r x hr hx) k2)))) in
-                  let J = ‖ ∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ (λ t. 𝟙 - f (t • z)) ‖ in
-                  let nn : 𝟘 ≤ (# 2) ⁻¹ * r * J =
-                    mul_nonneg (le_of_lt (mul-pos (inv-pos_of_pos tpos) hr))
-                      (norm_nonneg {E = ℂ} (∫⟨ -# 2 * r ⁻¹ ⋯ # 2 * r ⁻¹ ⟩ λ t. 𝟙 - f (t • z))) in
-                  let e5 : # 4 * (ε / # 4) ≡ ε * (# 4 * (# 4) ⁻¹) =
-                    rw (div-eq-mul-inv ε (# 4)) (by_ring (reify terms) tt) in
-                  let g : (# 2) ⁻¹ * r * J < ε = lt_of_le_of_lt B (
-                    rw (e5, mul-inv_cancel₀ (ne_of_gt fpos), mul-one ε) at
-                      (two_lt (ε / # 4) (div-pos hε' fpos))) in
-                  subst (λ (y : ℝ). y < ε)
-                    (sym (
-                      dist-zero_right ((# 2) ⁻¹ * r * J)
-                      ∙ Real.norm-eq-abs ((# 2) ⁻¹ * r * J)
-                      ∙ abs_of_nonneg nn))
-                    g,
-            ) ∣₁
+-- ### Equipping measures with the Lévy-Prokhorov metric
 
-      main : (z : E)
-          → ‖ z ‖ ≡ 𝟙
-          → Tendsto
-              (λ (r : ℝ).
-                limsup
-                  (λ (n : ℕ). Measure.real (μ n) (set_of λ x. r <ᵖ ‖ ⟪ z ， x ⟫_⟨ ℝ ⟩ ‖))
-                  at_top)
-              at_top
-              (𝓝 𝟘)
-      main z hz =
-          Tendsto.of_Tendsto_of_Tendsto_of_le_of_le' Tendsto.const-nhds (hh z hz)
-            (Eventually.mono (Eventually.gt-at_top 𝟘) λ r hr.
-              Filter.le-limsup_of_le
-                (IsBoundedUnder.of
-                  (∣ (# 2 * # 2, λ n. le_trans (h_le z n r hr) (h_le_4 z n r hr)) ∣₁))
-                λ b hb. obtain (Eventually.exists hb) λ n. le_trans (mnn n _))
-            (Eventually.mono (Eventually.gt-at_top 𝟘) (h_limsup_le z))
+-- A one-field record wrapping a type, to be used for `Measure α`, `FiniteMeasure α`, or
+-- `ProbabilityMeasure α`, when they are to be equipped with the Lévy-Prokhorov distance.
+pub record LevyProkhorov {ℓ} (α : Type ℓ) : Type ℓ where
+  -- Turn an element of the space of measure equipped with the Lévy-Prokhorov metric into the
+  -- corresponding measure.
+  pub to_measure : α
+
+pub mod LevyProkhorov where
+  instance abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (LevyProkhorov α)
+  coded = by_fields _ (λ s. s.to_measure) (λ t. record { to_measure = t }) λ _. Id.refl
+
+  abbrev pub of_measure {ℓ} : {α : Type ℓ} (to_measure : α) → LevyProkhorov α
+  of_measure to_measure = record { to_measure = to_measure }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub to_measure-Injective : Injective λ (a : LevyProkhorov α). a.to_measure
+    to_measure-Injective = Injective.fold λ a b. ap of_measure
+
+    -- `to_measure` as an equiv.
+    unfoldable pub to_measure_equiv : LevyProkhorov α ≃ α
+    to_measure_equiv =
+        Equiv.mk (λ a. a.to_measure) of_measure (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+    pub to_measure_equiv_symm_apply_to_measure :
+        (to_measure : α) → (⟦ Equiv.symm to_measure_equiv ⟧ to_measure).to_measure ≡ to_measure
+    unfolding DFunLike.coe to_measure_equiv
+    to_measure_equiv_symm_apply_to_measure to_measure = refl
+
+    pub to_measure_equiv_apply : (p : LevyProkhorov α) → ⟦ to_measure_equiv ⟧ p ≡ p.to_measure
+    unfolding DFunLike.coe to_measure_equiv
+    to_measure_equiv_apply p = refl
+
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
+      ⦃metΩ₀ : PseudoEMetricSpace Ω₀⦄ ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ where
+    -- The Lévy-Prokhorov distance `levy_prokhorov_edist` makes `Measure Ω` a pseudoemetric space.
+    -- The instance is recorded on the wrapper type `LevyProkhorov (Measure Ω)`.
+    instance abbrev pub pseudo_emetric_space : PseudoEMetricSpace (LevyProkhorov (Measure Ω₀))
+    pseudo_emetric_space =
+        PseudoEMetricSpace.of_defaults
+          ⦃edα = record { edist = λ μ ν. levy_prokhorov_edist μ.to_measure ν.to_measure }⦄
+          (λ x. in_eq (levy_prokhorov_edist_self x.to_measure))
+          (λ x x'. in_eq (levy_prokhorov_edist_comm x.to_measure x'.to_measure))
+          λ x x' x''. levy_prokhorov_edist_triangle x.to_measure x'.to_measure x''.to_measure
+
+    -- The Lévy-Prokhorov distance `levy_prokhorov_dist` makes `FiniteMeasure Ω` a pseudometric
+    -- space. The instance is recorded on the wrapper type `LevyProkhorov (FiniteMeasure Ω)`.
+    instance abbrev pub pseudo_metric_space_finite_measure :
+        PseudoMetricSpace (LevyProkhorov (FiniteMeasure Ω₀))
+    pseudo_metric_space_finite_measure = record {
+      to_dist = record {
+        dist = λ μ ν.
+            levy_prokhorov_dist (FiniteMeasure.to_measure μ.to_measure)
+              (FiniteMeasure.to_measure ν.to_measure);
+      };
+      dist_self' = unfold dist in λ x. in_eq (levy_prokhorov_dist_self _);
+      dist_comm' = unfold dist in λ x y. in_eq (levy_prokhorov_dist_comm _ _);
+      dist_triangle' = unfold dist in λ x y z. levy_prokhorov_dist_triangle _ _ _;
+      edist = λ μ ν.
+          levy_prokhorov_edist (FiniteMeasure.to_measure μ.to_measure)
+            (FiniteMeasure.to_measure ν.to_measure);
+      edist_dist' =
+          unfold levy_prokhorov_dist dist in
+          λ μ ν. in_eq (simp (
+              EnnReal.of_real-to_real
+                {a = levy_prokhorov_edist (FiniteMeasure.to_measure μ.to_measure)
+                  (FiniteMeasure.to_measure ν.to_measure)}
+                (simp
+                  (↔-false (
+                      levy_prokhorov_edist-ne-top (FiniteMeasure.to_measure μ.to_measure)
+                        (FiniteMeasure.to_measure ν.to_measure)),
+                    logic)
+                  tt)));
+      to_uniform_space =
+          UniformSpace.of_dist
+            (λ μ ν.
+              levy_prokhorov_dist (FiniteMeasure.to_measure μ.to_measure)
+                (FiniteMeasure.to_measure ν.to_measure))
+            (λ x. in_eq (levy_prokhorov_dist_self _)) (λ x y. in_eq (levy_prokhorov_dist_comm _ _))
+            λ x y z. levy_prokhorov_dist_triangle _ _ _;
+      uniformity_dist' = unfold uniformity dist in in_refl;
+      to_bornology =
+          Bornology.of_dist
+            (λ μ ν.
+              levy_prokhorov_dist (FiniteMeasure.to_measure μ.to_measure)
+                (FiniteMeasure.to_measure ν.to_measure))
+            (λ x y. in_eq (levy_prokhorov_dist_comm _ _))
+            λ x y z. levy_prokhorov_dist_triangle _ _ _;
+      cobounded_sets' = unfold Filter.comk Set ◌∈ᵖ◌ dist in in_refl;
+    }
+
+    -- The Lévy-Prokhorov distance `levy_prokhorov_dist` makes `ProbabilityMeasure Ω` a pseudometric
+    -- space. The instance is recorded on the wrapper type `LevyProkhorov (ProbabilityMeasure Ω)`.
+    --
+    -- Note: For this pseudometric to give the topology of convergence in distribution, one must
+    -- furthermore assume that `Ω₀` is separable.
+    instance abbrev pub pseudo_metric_space_probability_measure :
+        PseudoMetricSpace (LevyProkhorov (ProbabilityMeasure Ω₀))
+    pseudo_metric_space_probability_measure =
+        PseudoMetricSpace.induced
+          (λ x. of_measure (ProbabilityMeasure.to_finite_measure x.to_measure))
+          pseudo_metric_space_finite_measure
+
+    pub edist-measure_def : (μ ν : LevyProkhorov (Measure Ω₀))
+        → edist μ ν ≡ levy_prokhorov_edist μ.to_measure ν.to_measure
+    unfolding edist
+    edist-measure_def μ ν = refl
+
+    pub edist-FiniteMeasure_def : (μ ν : LevyProkhorov (FiniteMeasure Ω₀))
+        → edist μ ν
+          ≡ levy_prokhorov_edist
+              (FiniteMeasure.to_measure μ.to_measure)
+              (FiniteMeasure.to_measure ν.to_measure)
+    unfolding edist
+    edist-FiniteMeasure_def μ ν = refl
+
+    pub dist-FiniteMeasure_def : (μ ν : LevyProkhorov (FiniteMeasure Ω₀))
+        → dist μ ν
+          ≡ levy_prokhorov_dist
+              (FiniteMeasure.to_measure μ.to_measure)
+              (FiniteMeasure.to_measure ν.to_measure)
+    unfolding dist
+    dist-FiniteMeasure_def μ ν = refl
+
+    pub edist-ProbabilityMeasure_def : (μ ν : LevyProkhorov (ProbabilityMeasure Ω₀))
+        → edist μ ν
+          ≡ levy_prokhorov_edist
+              (ProbabilityMeasure.to_measure μ.to_measure)
+              (ProbabilityMeasure.to_measure ν.to_measure)
+    unfolding FiniteMeasure.to_measure ProbabilityMeasure.to_finite_measure edist
+    edist-ProbabilityMeasure_def μ ν = refl
+
+    pub dist-ProbabilityMeasure_def : (μ ν : LevyProkhorov (ProbabilityMeasure Ω₀))
+        → dist μ ν
+          ≡ levy_prokhorov_dist
+              (ProbabilityMeasure.to_measure μ.to_measure)
+              (ProbabilityMeasure.to_measure ν.to_measure)
+    unfolding FiniteMeasure.to_measure ProbabilityMeasure.to_finite_measure dist
+    dist-ProbabilityMeasure_def μ ν = refl
+
+    -- If `Ω` is a Borel space, then the Lévy-Prokhorov distance `levy_prokhorov_dist` makes
+    -- `ProbabilityMeasure Ω` into a metric space. The instance is recorded on the wrapper type
+    -- `LevyProkhorov (ProbabilityMeasure Ω)`.
+    --
+    -- Note: For this metric to give the topology of convergence in distribution, one must
+    -- furthermore assume that `Ω₀` is separable.
+    instance abbrev pub levy_prokhorov_dist_metric_space_probability_measure :
+        ⦃borelΩ₀ : BorelSpace Ω₀⦄ → MetricSpace (LevyProkhorov (ProbabilityMeasure Ω₀))
+    levy_prokhorov_dist_metric_space_probability_measure = record {
+      to_pseudo_metric_space = pseudo_metric_space_probability_measure;
+      eq_of_dist_eq_zero' =
+          unfold dist FiniteMeasure.to_measure ProbabilityMeasure.to_finite_measure Set
+            levy_prokhorov_dist ◌∈ᵖ◌ in
+          λ μ ν h.
+            let a = ProbabilityMeasure.to_measure μ.to_measure in
+            let b = ProbabilityMeasure.to_measure ν.to_measure in
+            let i = IsZeroOrProbabilityMeasure.to_is_finite_measure a in
+            let j = IsZeroOrProbabilityMeasure.to_is_finite_measure b in
+            in_eq (
+              Injective.unfold to_measure-Injective μ ν (
+                Injective.unfold ProbabilityMeasure.to_measure-Injective μ.to_measure ν.to_measure (
+                  ext_of_generate_finite (set_of IsClosedᵖ)
+                    (rw (BorelSpace.measurable_eq {α = Ω₀}) borel-eq-generate_from-IsClosed)
+                    IsPiSystem.is_closed ⦃fmμ = i⦄
+                    (λ A hA.
+                      measure-eq-measure_of_levy_prokhorov_edist-eq-zero_of_IsClosed
+                        (simp (EnnReal.to_real-eq-zero_iff,
+                            ↔-false (levy_prokhorov_edist-ne-top a b ⦃fmμ = i⦄ ⦃fmν = j⦄), ∨-false,
+                            logic)
+                          at h)
+                        (dec hA) (∣ (𝟙, (Real.zero-lt-one, measure-ne-top a ⦃fmμ = i⦄ _)) ∣₁)
+                        (∣ (𝟙, (Real.zero-lt-one, measure-ne-top b ⦃fmμ = j⦄ _)) ∣₁))
+                    (rw (measure-univ, measure-univ)))));
+    }
+
+pub from LevyProkhorov use
+    coded as LevyProkhorov-coded, pseudo_emetric_space as LevyProkhorov-pseudo_emetric_space,
+    pseudo_metric_space_finite_measure as LevyProkhorov-pseudo_metric_space_finite_measure,
+    pseudo_metric_space_probability_measure as LevyProkhorov-pseudo_metric_space_probability_measure,
+    levy_prokhorov_dist_metric_space_probability_measure as LevyProkhorov-levy_prokhorov_dist_metric_space_probability_measure
+
+pub mod MeasureTheory where
+  pub mod BoundedContinuousFunction where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃omα : OpensMeasurableSpace α⦄ (f : α →ᵇ ℝ) (μ : Measure α) where
+      -- ### The Lévy-Prokhorov topology is at least as fine as convergence in distribution
+
+      -- A version of the layer cake formula for bounded continuous functions which have finite
+      -- integral: ∫ f dμ = ∫_{t ∈ (0, ‖f‖]} μ {x | f(x) ≥ t} dt.
+      pub integral-eq-integral-meas-le_of_HasFiniteIntegral :
+          (f_nn : 𝟘 ≤ᵐ⟨ μ ⟩ ⟦ f ⟧) (hf : HasFiniteIntegral ⟦ f ⟧ μ)
+          → ∫∂ μ ⟦ f ⟧ ≡ ∫∈ (Set.Ioc 𝟘 ‖ f ‖) λ t. Measure.real μ (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)
+      unfolding EventuallyLeᵖ Integrableᵖ
+      integral-eq-integral-meas-le_of_HasFiniteIntegral f_nn hf =
+          Integrable.integral-eq-integral-Ioc-meas-le
+            (in_and
+              (Measurable.aestrongly_measurable (Continuous.measurable (
+                  mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.continuous
+                    f)))
+              hf)
+            f_nn
+            (Eventually.of_forall (
+              mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.apply_le-norm
+                f))
+
+      -- A version of the layer cake formula for bounded continuous functions and finite measures: ∫
+      -- f dμ = ∫_{t ∈ (0, ‖f‖]} μ {x | f(x) ≥ t} dt.
+      pub integral-eq-integral-meas-le : ⦃fmμ : IsFiniteMeasure μ⦄ (f_nn : 𝟘 ≤ᵐ⟨ μ ⟩ ⟦ f ⟧)
+          → ∫∂ μ ⟦ f ⟧ ≡ ∫∈ (Set.Ioc 𝟘 ‖ f ‖) λ t. Measure.real μ (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)
+      integral-eq-integral-meas-le f_nn =
+          integral-eq-integral-meas-le_of_HasFiniteIntegral f_nn
+            unfold Integrableᵖ in Root.BoundedContinuousFunction.integrable μ f ⬝₁
+
+    -- Assuming `levy_prokhorov_edist μ ν < EnnReal.of_real ε`, we can bound ∫ f dμ in terms of
+    -- ∫_{t ∈ (0, ‖f‖]} ν (thickening ε {x | f(x) ≥ t}) dt and `‖ f ‖`.
+    pub integral-le_of_levy_prokhorov_edist-lt {ℓ} :
+        {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃metΩ₀ : PseudoMetricSpace Ω₀⦄
+        ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ ν : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄ {ε : ℝ} (ε_pos : 𝟘 < ε)
+        (hμν : levy_prokhorov_edist μ ν < EnnReal.of_real ε) (f : Ω₀ →ᵇ ℝ) (f_nn : 𝟘 ≤ᵐ⟨ μ ⟩ ⟦ f ⟧)
+        → ∫∂ μ ⟦ f ⟧
+          ≤ ∫∈ (Set.Ioc 𝟘 ‖ f ‖) (λ t. Measure.real ν (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)))
+            + ε * ‖ f ‖
+    unfolding IntegrableOnᵖ Measure.real Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    integral-le_of_levy_prokhorov_edist-lt {Ω₀} μ ν {ε} ε_pos hμν f f_nn =
+        le_trans {α = ℝ} (le_of_eq (integral-eq-integral-meas-le f μ f_nn))
+          (le_trans {α = ℝ} (set_integral_mono i1 (IntegrableOn.add i2 i3) key) (le_of_eq eq))
+      where
+        sub : {a b : ℝ} → a ≤ b → set_of (λ x. b ≤ᵖ ⟦ f ⟧ x) ⊆ set_of λ x. a ≤ᵖ ⟦ f ⟧ x
+        sub {a} {b} h =
+            let r : (x : Ω₀) → x ∈ set_of (λ y. b ≤ᵖ ⟦ f ⟧ y) → x ∈ set_of (λ y. a ≤ᵖ ⟦ f ⟧ y) =
+              λ x hx. le_trans {α = ℝ} h hx in
+            dec (Set.Subset.fold r)
+
+        bd : (m : Measure Ω₀) ⦃hm : IsFiniteMeasure m⦄ {g : ℝ → Set Ω₀}
+            → ((a b : ℝ) → a ≤ b → ⟦ m ⟧ (g b) ≤ ⟦ m ⟧ (g a))
+            → IntegrableOn (λ t. Measure.real m (g t)) (Set.Ioc 𝟘 ‖ f ‖) volume
+        bd m {g} h =
+            Measure.IntegrableOn-of_bounded (ne_of_lt measure-Ioc-lt-top)
+              (Measurable.aestrongly_measurable (Measurable.EnnReal-to_real (Antitone.measurable
+                  (Antitone.fold {β = ℝ≥0∞} h))))
+              (Eventually.of_forall λ t.
+                le_trans {α = ℝ} (le_of_eq (Real.norm-eq-abs _ ∙ abs_of_nonneg measure_real_nonneg))
+                  (measure_real_mono (Set.subset-univ (g t)) (measure-ne-top m _)))
+
+        i1 : IntegrableOn (λ t. Measure.real μ (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)) (Set.Ioc 𝟘 ‖ f ‖) volume
+        i1 = bd μ λ _ _ h. measure_mono (sub h)
+
+        i2 :
+            IntegrableOn
+              (λ t. Measure.real ν (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)))
+              (Set.Ioc 𝟘 ‖ f ‖)
+              volume
+        i2 = bd ν λ _ _ h. measure_mono (Metric.thickening-subset_of_subset ε (sub h))
+
+        i3 : IntegrableOn (λ (_ : ℝ). ε) (Set.Ioc 𝟘 ‖ f ‖) volume
+        i3 = Integrable.const ε
+
+        key :
+            ◌≤◌ {α = ℝ → ℝ}
+              (λ t. Measure.real μ (set_of λ a. t ≤ᵖ ⟦ f ⟧ a))
+              λ t. Measure.real ν (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)) + ε
+        key = dec (
+            in_all λ t.
+              subst
+                (λ z.
+                  EnnReal.to_real (⟦ μ ⟧ (set_of λ a. t ≤ᵖ ⟦ f ⟧ a))
+                  ≤ EnnReal.to_real (⟦ ν ⟧ (thickening z (set_of λ a. t ≤ᵖ ⟦ f ⟧ a))) + z)
+                (EnnReal.to_real-of_real (le_of_lt ε_pos))
+                (le_trans {α = ℝ}
+                  (EnnReal.to_real_mono
+                    (EnnReal.add-ne-top.1 (measure-ne-top ν _, EnnReal.of_real-ne-top))
+                    (left_measure-le_of_levy_prokhorov_edist-lt hμν (
+                      Measurable.unfold
+                        (Continuous.measurable (Root.BoundedContinuousFunction.continuous f))
+                        (Set.Ici t) MeasurableSet.ici)))
+                  (le_of_eq (EnnReal.to_real-add (measure-ne-top ν _) EnnReal.of_real-ne-top))))
+
+        eq :
+            ∫∈ (Set.Ioc 𝟘 ‖ f ‖) (λ t. Measure.real ν (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)) + ε)
+            ≡ ∫∈ (Set.Ioc 𝟘 ‖ f ‖) (λ t. Measure.real ν (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)))
+              + ε * ‖ f ‖
+        eq =
+            integral-add i2 i3
+            ∙ ap
+                (λ z.
+                  ∫∈ (Set.Ioc 𝟘 ‖ f ‖)
+                    (λ t. Measure.real ν (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)))
+                  + z)
+                (integral-const ε
+                  ∙ smul-eq-mul _ _
+                  ∙ mul_comm _ ε
+                  ∙ ap (ε *◌) (
+                      measure_real-restrict_apply MeasurableSet.univ
+                      ∙ ap (Measure.real volume) (Set.univ-inter _)
+                      ∙ Real.volume-real-Ioc
+                      ∙ ap (λ z. max z 𝟘) (sub-zero _)
+                      ∙ sup_of_le_left (norm_nonneg f)))
+
+pub mod Tendsto where
+  -- A monotone decreasing convergence lemma for integrals of measures of thickenings: ∫_{(0, ‖f‖]}
+  -- μ (thickening ε {x | f(x) ≥ t}) dt tends to ∫_{(0, ‖f‖]} μ {x | f(x) ≥ t} dt as ε → 0.
+  pub integral-meas-thickening-le {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃metΩ₀ : PseudoMetricSpace Ω₀⦄
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (f : Ω₀ →ᵇ ℝ) {A : Set ℝ}
+      (A_finmeas : ⟦ volume {α = ℝ} ⟧ A ≢ ∞) (μ : ProbabilityMeasure Ω₀)
+      → Tendsto
+          (λ (ε : ℝ). ∫∈ A λ t.
+            Measure.real
+              (ProbabilityMeasure.to_measure μ)
+              (thickening ε (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)))
+          (𝓝> 𝟘)
+          (𝓝 (∫∈ A λ t. Measure.real (ProbabilityMeasure.to_measure μ) (set_of λ a. t ≤ᵖ ⟦ f ⟧ a)))
+  unfolding EnnReal.to_real Measure.real ◌∈ᵖ◌ ◌≤ᵖ◌
+  integral-meas-thickening-le {Ω₀} f {A} A_finmeas μ =
+      integral-Filter_of_dominated_convergence (λ _. 𝟙)
+        (Eventually.of_forall λ n. Measurable.aestrongly_measurable (
+          Measurable.coe-NnReal-Real_iff.1 (
+            Measurable.comp EnnReal.Measurable-to_nn_real (
+              Antitone.measurable (
+                Antitone.fold λ s t hst. measure_mono (
+                  Metric.thickening-subset_of_subset n (
+                    dec (Set.Subset.fold λ x hx. unfold Set in le_trans {c = ⟦ f ⟧ x} hst hx))))))))
+        (Eventually.of_forall λ n. Eventually.of_forall λ t. hb _) (Integrable.const ⦃fmμ = fin⦄ 𝟙)
+        (Eventually.of_forall λ t. NnReal.Tendsto-coe.1 (
+          comp (EnnReal.Tendsto.to_nn_real (measure-ne-top _ _)) (
+            measure-thickening_of_IsClosed (∣ (𝟙, (Real.zero-lt-one, measure-ne-top _ _)) ∣₁)
+              (IsClosed.le Continuous.const (BoundedContinuousFunction.continuous f)))))
+    where
+      fin : IsFiniteMeasure (Measure.restrict volume A)
+      fin = IsFiniteMeasure.mk (
+          rw (Measure.restrict_apply MeasurableSet.univ, Set.univ-inter)
+            (lt-top_iff_ne-top.1 A_finmeas))
+
+      hb : (s : Set Ω₀) → ‖ Measure.real (ProbabilityMeasure.to_measure μ) s ‖ ≤ 𝟙
+      hb s =
+          rw (Real.norm-eq-abs, NnReal.abs-eq, ← EnnReal.to_real-one)
+            (EnnReal.to_real_mono EnnReal.one-ne-top prob_le-one)
+
+pub mod LevyProkhorov where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
+      ⦃metΩ₀ : PseudoMetricSpace Ω₀⦄ ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ where
+    -- The identity map `LevyProkhorov (ProbabilityMeasure Ω₀) → ProbabilityMeasure Ω₀` is
+    -- continuous.
+    pub Continuous-to_measure-ProbabilityMeasure :
+        Continuous λ (a : LevyProkhorov (ProbabilityMeasure Ω₀)). a.to_measure
+    Continuous-to_measure-ProbabilityMeasure = SeqContinuous.continuous (
+        SeqContinuous.fold λ μs ν hμs. ProbabilityMeasure.Tendsto-iff_forall_integral-Tendsto.1 (
+          BoundedContinuousFunction.Tendsto-integral_of_forall_limsup-integral-le-integral λ g g_nn.
+            key μs ν hμs g (
+              Pi.le_def.1 λ x.
+                let h1 : ◌≤◌ {α = Ω₀ → ℝ} (𝟘 {α = Ω₀ →ᵇ ℝ}).to_fun g.to_fun = unfold ◌≤ᵖ◌ in g_nn in
+                unfold BoundedContinuousFunction.const ContinuousMap.const DFunLike.coe in
+                Pi.le_def.0 h1 x)))
+      where
+        fae : (μ : Measure Ω₀) (f : Ω₀ →ᵇ ℝ) → 𝟘 ≤ ⟦ f ⟧ → 𝟘 ≤ᵐ⟨ μ ⟩ ⟦ f ⟧
+        fae μ f f_nn = unfold EventuallyLeᵖ in Eventually.of_forall λ x. Pi.le_def.0 f_nn x
+
+        evt :
+            (μs : ℕ → LevyProkhorov (ProbabilityMeasure Ω₀))
+            (ν : LevyProkhorov (ProbabilityMeasure Ω₀))
+            → Tendsto μs at_top (𝓝 ν)
+            → (f : Ω₀ →ᵇ ℝ) → 𝟘 ≤ ⟦ f ⟧
+            → 𝟘 < ‖ f ‖
+            → (δ : ℝ) → 𝟘 < δ
+            → let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+              ∀ᶠ at_top λ n.
+                ∫∂ (ProbabilityMeasure.to_measure (μs n).to_measure) ⟦ f ⟧
+                ≤ᵖ ∫∂ (ProbabilityMeasure.to_measure ν.to_measure) ⟦ f ⟧ + δ
+        evt μs ν hμs f f_nn norm_f_pos δ δ_pos =
+            obtain (exists_seq_StrictAnti-Tendsto {α = ℝ} 𝟘) λ εs h.
+              let εs_pos = h.1.0 in
+              let room =
+                rw (add-zero {M = ℝ} 𝟘) at
+                  (Tendsto.add (Tendsto.iff_dist-Tendsto-zero.0 hμs) h.1.1) in
+              let room' : Tendsto (λ n. dist (μs n) ν + εs n) at_top (𝓝> 𝟘) =
+                Tendsto.nhds_within_iff.1 (room,
+                  Eventually.of_forall λ n.
+                    Set.mem-Ioi.1
+                      (Right.add-pos_of_nonneg_of_pos (dist_nonneg {x = μs n}) (εs_pos n))) in
+              let hlt : (z : ℝ) → z < z + δ / # 2 =
+                λ z. linarith (over_field ℝ ⨾ δ_pos) (reify terms) found tt in
+              Eventually.mono
+                (Eventually.and
+                  (Tendsto.Eventually-lt-const (hlt _) (
+                    Tendsto.comp
+                      (Tendsto.integral-meas-thickening-le f
+                        (rw Real.volume-Ioc EnnReal.of_real-ne-top) ν.to_measure)
+                      room'))
+                  (Tendsto.Eventually-lt-const (half-pos (mul-pos (inv-pos.1 norm_f_pos) δ_pos))
+                    room))
+                λ n h.
+                  let e : levy_prokhorov_edist (ProbabilityMeasure.to_measure (μs n).to_measure)
+                        (ProbabilityMeasure.to_measure ν.to_measure)
+                      ≡ EnnReal.of_real (dist (μs n) ν) =
+                    rw (dist-ProbabilityMeasure_def (μs n) ν)
+                      unfold levy_prokhorov_dist in
+                        sym (EnnReal.of_real-to_real (levy_prokhorov_edist-ne-top _ _)) in
+                  let he : ‖ f ‖ * (‖ f ‖ ⁻¹ * δ / # 2) ≡ δ / # 2 =
+                    field_simp (in_field ℝ ⨾ (ne_of_gt norm_f_pos)) (reify terms) found tt in
+                  let h2 : δ / # 2 + δ / # 2 ≡ δ = by_field (reify terms) tt in
+                  le_trans
+                    (MeasureTheory.BoundedContinuousFunction.integral-le_of_levy_prokhorov_edist-lt
+                      (ProbabilityMeasure.to_measure (μs n).to_measure)
+                      (ProbabilityMeasure.to_measure ν.to_measure)
+                      (Right.add-pos_of_nonneg_of_pos (dist_nonneg {x = μs n}) (εs_pos n))
+                      (rw (EnnReal.of_real-add (dist_nonneg {x = μs n}) (le_of_lt (εs_pos n)),
+                          ← add-zero (
+                            levy_prokhorov_edist (ProbabilityMeasure.to_measure (μs n).to_measure)
+                              (ProbabilityMeasure.to_measure ν.to_measure)))
+                        (EnnReal.add-lt-add_of_le_of_lt (levy_prokhorov_edist-ne-top _ _)
+                          (le_of_eq e) (EnnReal.of_real-pos.1 (εs_pos n))))
+                      f (fae _ f f_nn))
+                    (le_trans
+                      (add-le-add (le_of_lt (h ⬝₀)) (
+                        le_trans (le_of_eq (mul_comm (dist (μs n) ν + εs n) ‖ f ‖)) (
+                          le_trans (mul-le-mul_of_nonneg_left (le_of_lt (h ⬝₁)) (norm_nonneg f))
+                            (le_of_eq he))))
+                      (le_of_eq (
+                        add_assoc _ _ _
+                        ∙ ap₂ ◌+◌
+                            (sym (
+                              MeasureTheory.BoundedContinuousFunction.integral-eq-integral-meas-le f
+                                (ProbabilityMeasure.to_measure ν.to_measure) (fae _ f f_nn)))
+                            h2)))
+
+        cobdd : (μs : ℕ → LevyProkhorov (ProbabilityMeasure Ω₀)) (f : Ω₀ →ᵇ ℝ)
+            → 𝟘 ≤ ⟦ f ⟧
+            → let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+              IsCoboundedUnder ◌≤ᵖ◌ at_top
+                λ n. ∫∂ (ProbabilityMeasure.to_measure (μs n).to_measure) ⟦ f ⟧
+        cobdd μs f f_nn =
+            unfold Filter.IsCoboundedᵖ IsCoboundedUnderᵖ in
+            in_ex 𝟘 (
+              in_all λ a. in_all λ hia.
+                obtain (Eventually.at_top.0 (Eventually.map.0 hia))
+                  λ i hi. le_trans (integral_nonneg f_nn) (hi i le_rfl))
+
+        key :
+            (μs : ℕ → LevyProkhorov (ProbabilityMeasure Ω₀))
+            (ν : LevyProkhorov (ProbabilityMeasure Ω₀))
+            → Tendsto μs at_top (𝓝 ν)
+            → (f : Ω₀ →ᵇ ℝ) → 𝟘 ≤ ⟦ f ⟧
+            → let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+              limsup (λ n. ∫∂ (ProbabilityMeasure.to_measure (μs n).to_measure) ⟦ f ⟧) at_top
+              ≤ ∫∂ (ProbabilityMeasure.to_measure ν.to_measure) ⟦ f ⟧
+        key μs ν hμs f f_nn =
+            by_em (‖ f ‖ ≡ 𝟘)
+              (λ f_zero.
+                let c : ⟦ 𝟘 {α = Ω₀ →ᵇ ℝ} ⟧ ≡ (λ (_ : Ω₀). 𝟘 {α = ℝ}) =
+                  BoundedContinuousFunction.coe-zero
+                  ∙ fun_ext (Pi.zero_apply {M = λ (_ : Ω₀). ℝ}) in
+                let iz : (μ : Measure Ω₀) → ∫∂ μ ⟦ 𝟘 {α = Ω₀ →ᵇ ℝ} ⟧ ≡ 𝟘 =
+                  λ μ. ap (∫∂ μ) c ∙ integral-zero Ω₀ ℝ in
+                subst
+                  (λ (g : Ω₀ →ᵇ ℝ).
+                    limsup (λ n. ∫∂ (ProbabilityMeasure.to_measure (μs n).to_measure) ⟦ g ⟧) at_top
+                    ≤ ∫∂ (ProbabilityMeasure.to_measure ν.to_measure) ⟦ g ⟧)
+                  (sym (norm-eq-zero.0 f_zero))
+                  (le_of_eq (
+                    ap (λ u. limsup u at_top) (fun_ext λ n. iz _)
+                    ∙ Filter.limsup-const {f = at_top {α = ℕ}} 𝟘
+                    ∙ sym (iz _))))
+              λ f_zero. le_of_forall_pos-le-add λ δ δ_pos.
+                Filter.limsup-le_of_le (cobdd μs f f_nn)
+                  (evt μs ν hμs f f_nn (lt_of_le_of_ne (norm_nonneg f) λ a. f_zero (sym a)) δ δ_pos)
+
+    -- The topology of the Lévy-Prokhorov metric is at least as fine as the topology of convergence
+    -- in distribution.
+    pub le-convergence_in_distribution :
+        TopologicalSpace.coinduced
+          (λ a. a.to_measure)
+          (pseudo_metric_space_probability_measure {Ω₀ = Ω₀}).to_topological_space
+        ≤ ProbabilityMeasure.topological_space
+    le-convergence_in_distribution =
+        Continuous.coinduced-le Continuous-to_measure-ProbabilityMeasure
+
+-- ### On separable spaces the Lévy-Prokhorov distance metrizes convergence in distribution
 
 pub mod ProbabilityMeasure where
-  -- Let `μ` be a tight sequence of probability measures and `μ₀` a probability measure.
-  -- If `A` is a star sub-algebra of bounded continuous scalar functions that separates points
-  -- and the integrals of elements of `A` with respect to `μ` converge to the integrals
-  -- with respect to `μ₀`, then `μ` converges weakly to `μ₀`.
-  pub Tendsto-of_tight_of_SeparatesPoints {ℓ₁ ℓ₂ ℓ₃} :
-      (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃msE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄ ⦃polE : PolishSpace E⦄
-      ⦃borelE : BorelSpace E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ {𝓕 : Filter ι}
-      {μ : ι → ProbabilityMeasure E}
-      (h_tight : IsTightMeasureSet (set_of λ x. ∃ᵖ λ (n : ι). to_measure (μ n) ≡ᵖ x))
-      {μ₀ : ProbabilityMeasure E} {A : StarSubalgebra 𝕜 (E →ᵇ 𝕜)}
-      (hA : Subalgebra.SeparatesPoints
-        (StarSubalgebra.map (BoundedContinuousFunction.to_continuous_map_starₐ 𝕜) A).to_subalgebra)
-      (hμ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
-        (g : E →ᵇ 𝕜)
-        → g ∈ A
-        → Tendsto (λ n. ∫∂ (to_measure (μ n)) ⟦ g ⟧) 𝓕 (𝓝 (∫∂ (to_measure μ₀) ⟦ g ⟧)))
-      → Tendsto μ 𝓕 (𝓝 μ₀)
-  unfolding Filter.map Set Set.univ Tendstoᵖ Ultrafilter.map Ultrafilter.of_compl_not_mem_iff ◌∈ᵖ◌
-  Tendsto-of_tight_of_SeparatesPoints 𝕜 {E} {ι} {𝓕} {μ} h_tight {μ₀} {A} hA hμ =
-      let instance j = TopologicalSpace.upgrade_is_completely_metrizable E in
-      let S : Set (ProbabilityMeasure E) = set_of λ x. ∃ᵖ λ (n : ι). μ n ≡ᵖ x in
-      (Tendsto.iff_Ultrafilter μ 𝓕 (𝓝 μ₀)).1 λ U hU.
-        obtain
-          (IsCompact.Ultrafilter-le-nhds
-            (IsCompact.closure_of_IsTightMeasureSet (
-              coe 1 0
-                (i.
-                  IsTightMeasureSet
-                    (set_of λ x. exists_exists_eq-andᵖ {p = λ b. to_measure b ≡ᵖ x} {f = μ} i))
-                h_tight))
-            (Ultrafilter.map μ U)
-            (le_trans
-              (Filter.le-principal_iff.1 (
-                (Filter.mem-map {f = U.to_filter} {t = S}).1 (
-                  coe 1 0
-                    (i.
-                      ◌∈◌ ⦃i = Filter.has_membership⦄
-                        (set_of λ (a : ι). exists_apply_eq_applyᵖ μ a i) U.to_filter)
-                    (Filter.univ-mem {f = U.to_filter}))))
-              (Monotone.unfold Filter.Monotone-principal S (closure S) subset-closure)))
-          λ μ' (_, hμ').
-            rw
-              (eq_of_forall_to_measure_apply_eq μ₀ μ' λ s _. rw (
-                ext_of_forall_mem_subalgebra_integral-eq_of_pseudo_emetric-complete_countable hA
-                  λ g hg.
-                    Tendsto.nhds_unique ⦃nel = Ultrafilter.ne_bot U⦄
-                      ((Tendsto-iff_forall_integral-RcLike-Tendsto 𝕜 {F = U.to_filter}).0 hμ' g)
-                      (Tendsto.comp {x = U.to_filter} (hμ g hg) hU)))
-              hμ'
+  pub to_measure-add-pos-gt-mem-nhds {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃metΩ₀ : PseudoMetricSpace Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (P : ProbabilityMeasure Ω₀) {G : Set Ω₀} (G_open : IsOpen G)
+      {ε : ℝ≥0∞} (ε_pos : 𝟘 < ε)
+      → set_of (λ (Q : ProbabilityMeasure Ω₀). ⟦ to_measure P ⟧ G <ᵖ ⟦ to_measure Q ⟧ G + ε) ∈ 𝓝 P
+  to_measure-add-pos-gt-mem-nhds {Ω₀} P {G} G_open {ε} ε_pos =
+      by_em (⟦ to_measure P ⟧ G < ε)
+        (λ easy. unfold Eventuallyᵖ in Eventually.of_forall λ Q. lt_of_lt_of_le easy le-add_self)
+        λ easy.
+          by_em (ε ≡ ⊤)
+            (λ t.
+              unfold Eventuallyᵖ in
+              Eventually.of_forall
+                λ Q. rw (t, add-top {α = ℝ≥0∞}) (measure-lt-top (to_measure P) G))
+            λ t.
+              Filter.mp_mem {s = set_of λ Q. ⟦ to_measure P ⟧ G - ε <ᵖ ⟦ to_measure Q ⟧ G}
+                (unfold Eventuallyᵖ Filter.map Set ◌∈ᵖ◌ in g (not-lt.0 easy))
+                (Filter.univ-mem' λ Q. unfold Set ◌∈ᵖ◌ in enc (r (not-lt.0 easy) t Q))
+    where
+      aux : ε ≤ ⟦ to_measure P ⟧ G → ⟦ to_measure P ⟧ G - ε < liminf (λ Q. ⟦ to_measure Q ⟧ G) (𝓝 P)
+      aux e =
+          lt_of_lt_of_le
+            (EnnReal.sub-lt_self (measure-ne-top (to_measure P) G)
+              (Ne.symm (ne_of_lt (lt_of_lt_of_le ε_pos e))) (Ne.symm (ne_of_lt ε_pos)))
+            (le-liminf-measure-IsOpen_of_Tendsto Tendsto.id G_open)
 
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃ipE : InnerProductSpace ℝ E⦄ where
-    pub Tendsto-char_poly_of_Tendsto-char_fun {κ} :
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {𝓕 : Filter ι}
-        {μ₀ : ProbabilityMeasure E} {μ : ι → ProbabilityMeasure E}
-        (h : (t : E)
-          → Tendsto (λ n. char_fun (to_measure (μ n)) t) 𝓕 (𝓝 (char_fun (to_measure μ₀) t)))
-        {g : E →ᵇ ℂ}
-        (hg : g ∈ BoundedContinuousFunction.char_poly {L = innerₗ E} Real.Continuous.prob_char
-            unfold DFunLike.coe LinearMap.mk₂'ₛₗ innerₗ innerₛₗ in continuous-inner)
-        → Tendsto (λ n. ∫∂ (to_measure (μ n)) ⟦ g ⟧) 𝓕 (𝓝 (∫∂ (to_measure μ₀) ⟦ g ⟧))
-    unfolding BoundedContinuousFunction.char BoundedContinuousFunction.inner_prob_char Circle
-        Complex.mul DFunLike.coe Finsupp.sum LinearMap.mk₂'ₛₗ innerₗ innerₛₗ
-    Tendsto-char_poly_of_Tendsto-char_fun {𝓕} {μ₀} {μ} h {g} hg =
-        obtain ((BoundedContinuousFunction.mem-char_poly g).0 hg) λ w hw.
-          subst (λ (G : E → ℂ). Tendsto (λ n. ∫∂ (to_measure (μ n)) G) 𝓕 (𝓝 ∫∂ (to_measure μ₀) G))
-            (sym hw)
-            (gen BoundedContinuousFunction.inner_prob_char w
-              λ a. simp char_fun-eq-integral-prob_char at (h a))
+      g :
+          ε ≤ ⟦ to_measure P ⟧ G
+          → ∀ᶠ
+              (Filter.map (λ (Q : ProbabilityMeasure Ω₀). ⟦ to_measure Q ⟧ G) (𝓝 P))
+              ((⟦ to_measure P ⟧ G - ε) <ᵖ◌)
+      g e = Filter.gt-mem_sets_of_lims_inf-gt Filter.IsBounded.ge_of_bot unfold liminf in aux e
+
+      r :
+          ε ≤ ⟦ to_measure P ⟧ G
+          → ε ≢ ⊤
+          → (Q : ProbabilityMeasure Ω₀) → ⟦ to_measure P ⟧ G - ε < ⟦ to_measure Q ⟧ G
+          → ⟦ to_measure P ⟧ G < ⟦ to_measure Q ⟧ G + ε
+      r e t Q hQ = rw (← tsub-add_cancel_of_le e) (EnnReal.add-lt-add_right t hQ)
+
+pub mod SeparableSpace where
+  -- In a separable pseudometric space, for any ε > 0 there exists a countable collection of
+  -- disjoint Borel measurable subsets of diameter at most ε that cover the whole space.
+  pub exists_measurable_partition_diam-le {ℓ} :
+      (Ω₀ : Type ℓ) ⦃cΩ₀ : Coded Ω₀⦄ ⦃metΩ₀ : PseudoMetricSpace Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
+      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ ⦃sepΩ₀ : SeparableSpace Ω₀⦄ {ε : ℝ} (ε_pos : 𝟘 < ε)
+      → ∃ λ (As : ℕ → Set Ω₀).
+        ((n : ℕ) → MeasurableSet (As n))
+        × (((n : ℕ) → Bornology.IsBounded (As n))
+            × (((n : ℕ) → Metric.diam (As n) ≤ ε)
+                × (⋃ As ≡ Set.univ × Pairwise λ (n m : ℕ). Disjointᵖ (As n) (As m))))
+  exists_measurable_partition_diam-le Ω {ε} ε_pos =
+      or_elim (IsEmpty.or-Nonempty Ω)
+        (λ e. ∣ (λ _. ∅, (λ _. MeasurableSet.empty, (λ _. Bornology.IsBounded.empty,
+          (λ _. rw Metric.diam-empty (le_of_lt ε_pos), (Set.ext λ x. absurd (e.false' x),
+          Pairwise.fold λ _ _ _. Set.Disjoint.left.1 λ a _ _. absurd (e.false' a)))))) ∣₁)
+        λ ne. obtain (TopologicalSpace.exists_dense_seq Ω ⦃neα = ne⦄) λ xs hd.
+          let B = λ (n : ℕ). ball (xs n) (ε / # 2) in
+          let t : # 2 * (ε / # 2) ≡ ε = by_field (reify terms) tt in
+          let aux : ⋃ B ≡ Set.univ =
+            simp Metric.ball-eq-ball' at (
+              DenseRange.i_union-uniformity-ball hd
+                (Metric.dist-mem-uniformity (half-pos ε_pos))) in
+          ∣ (disjointed B, (MeasurableSet.disjointed λ _. MeasurableSet.ball,
+            (λ n. Bornology.IsBounded.subset Metric.IsBounded-ball (disjointed-subset B n),
+            (λ n.
+              le_trans (Metric.diam_mono (disjointed-subset B n) Metric.IsBounded-ball)
+                (rw t at (Metric.diam-ball {x = xs n} (le_of_lt (half-pos ε_pos)))),
+            (i_union-disjointed ∙ aux, Disjoint.disjointed B))))) ∣₁
+
+pub mod LevyProkhorov where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃metΩ₀ : PseudoMetricSpace Ω₀⦄
+      ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ ⦃sepΩ₀ : SeparableSpace Ω₀⦄ where
+    pub Continuous-of_measure-ProbabilityMeasure :
+        Continuous (of_measure {α = ProbabilityMeasure Ω₀})
+    Continuous-of_measure-ProbabilityMeasure =
+        Continuous.iff_ContinuousAt.1 λ P. Metric.ContinuousAt-iff'.1 (main P)
       where
-        key : (P : E → E →ᵇ ℂ) (w : AddMonoidAlgebra ℂ E) (ν : ProbabilityMeasure E)
-            → ∫∂ (to_measure ν) (λ x. Finsupp.sum w.coeff λ a z. z * ⟦ P a ⟧ x)
-              ≡ Finsupp.sum w.coeff λ a z. z * ∫∂ (to_measure ν) ⟦ P a ⟧
-        key P w ν =
-            integral-finset_sum _
-              (λ i _. Integrable.const-mul (BoundedContinuousFunction.integrable _ (P i)) _)
-            ∙ Finset.sum_congr refl λ i _. integral-const-mul _ _
+        main : (P : ProbabilityMeasure Ω₀) (ε : ℝ)
+            → ε > 𝟘
+            → ∀ᶠ (𝓝 P) λ x. dist (of_measure x) (of_measure P) <ᵖ ε
+        main P ε ε_pos =
+            obtain (SeparableSpace.exists_measurable_partition_diam-le Ω₀ third) λ Es hEs.
+              obtain
+                (Tendsto.at_top-nhds.0
+                  (Tendsto.measure-bi_union-Ici-zero_of_Pairwise-Disjoint
+                    (λ n. MeasurableSet.null_measurable_set (hEs.0 n)) hEs.1.1.1.1)
+                  (Set.Iio (EnnReal.of_real (ε / # 3))) (Set.mem-Iio.1 third') IsOpen.iio)
+                λ N hN. step Es hEs.1.0 hEs.1.1.0 hEs.1.1.1.0 hEs.1.1.1.1 N (
+                  rw
+                    (Set.bi_union-compl-eq_of_Pairwise-Disjoint_of_i_union-eq-univ hEs.1.1.1.0
+                        hEs.1.1.1.1 (Set.Iio N),
+                      rewr Es N)
+                    (Set.mem-Iio.0 (hN N le_rfl)))
+          where
+            third : 𝟘 < ε / # 3
+            third = linarith (over_field ℝ ⨾ ε_pos) (reify terms) found tt
 
-        gen :
-            (P : E → E →ᵇ ℂ) (w : AddMonoidAlgebra ℂ E)
-            (hP : (a : E)
-              → Tendsto (λ n. ∫∂ (to_measure (μ n)) ⟦ P a ⟧) 𝓕 (𝓝 (∫∂ (to_measure μ₀) ⟦ P a ⟧)))
-            → Tendsto
-                (λ n. ∫∂ (to_measure (μ n)) λ x. Finsupp.sum w.coeff λ a z. z * ⟦ P a ⟧ x)
-                𝓕
-                (𝓝 (∫∂ (to_measure μ₀) λ x. Finsupp.sum w.coeff λ a z. z * ⟦ P a ⟧ x))
-        gen P w hP =
-            rw (fun_ext λ n. key P w (μ n), key P w μ₀)
-              (Tendsto.finset_sum _ λ y _. Tendsto.const-mul _ (hP y))
+            third' : 𝟘 < EnnReal.of_real (ε / # 3)
+            third' = EnnReal.of_real-pos.1 third
 
-    mod _ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ where
-      -- If the characteristic functions of a sequence of probability measures converge pointwise to
-      -- the characteristic function of a probability measure, then the measures converge weakly.
-      pub Tendsto-of_Tendsto-char_fun :
-          {μ₀ : ProbabilityMeasure E} {μ : ℕ → ProbabilityMeasure E}
-          (h : (t : E)
-            → Tendsto
-                (λ (n : ℕ). char_fun (to_measure (μ n)) t)
-                at_top
-                (𝓝 (char_fun (to_measure μ₀) t)))
-          → Tendsto μ at_top (𝓝 μ₀)
-      unfolding Complex.mul DFunLike.coe LinearMap.mk₂'ₛₗ Set.range innerₗ innerₛₗ
-      Tendsto-of_Tendsto-char_fun {μ} h =
-          let l = second_countable_of_proper {α = E} in
-          let t : IsTightMeasureSet {𝓧 = E} (set_of λ x. ∃ᵖ λ (n : ℕ). to_measure (μ n) ≡ᵖ x) =
-            IsTightMeasureSet.of_Tendsto-char_fun
-              (Continuous.continuous_at (Continuous.char_fun ⦃sctE = l⦄)) h in
-          Tendsto-of_tight_of_SeparatesPoints ℂ
-            ⦃polE = polish_space_of_separable_of_completely_metrizable
-              ⦃sepα = TopologicalSpace.SecondCountableTopology.to_separable_space ⦃sctα = l⦄⦄
-              ⦃cmα = IsCompletelyMetrizableSpace.of_complete_space_metrizable⦄⦄
-            t
-            {A = BoundedContinuousFunction.char_poly {e = Real.prob_char} {L = innerₗ E}
-              Real.Continuous.prob_char continuous-inner}
-            (BoundedContinuousFunction.SeparatesPoints-char_poly {L = innerₗ E}
-              Real.Continuous.prob_char Real.prob_char-ne-one continuous-inner
-              λ v hv. (DFunLike.ne_iff {α = E} {β = λ _. ℝ}).1 (∣ (v, inner_self_ne-zero.1 hv) ∣₁))
-            λ g. Tendsto-char_poly_of_Tendsto-char_fun h {g = g}
+            rewr : (Es : ℕ → Set Ω₀) (N : ℕ) → ⋃∈ (Set.Iio N ᶜ) Es ≡ ⋃ λ i. ⋃ λ (_ : i ≥ N). Es i
+            rewr Es N = ap ⋃◌ (
+                fun_ext λ i.
+                  Set.i_union_congr_Prop
+                    (Iff.trans (Set.mem-compl_iff (Set.Iio N) i)
+                      (Iff.trans (Iff.not Set.mem-Iio) not-lt))
+                    λ _. refl)
 
-      -- The **Lévy convergence theorem**: the weak convergence of probability measures is
-      -- equivalent to the pointwise convergence of their characteristic functions.
-      pub Tendsto-iff_Tendsto-char_fun : {μ₀ : ProbabilityMeasure E} {μ : ℕ → ProbabilityMeasure E}
-          → Tendsto μ at_top (𝓝 μ₀) ↔ (
-              (t : E)
-              → Tendsto
-                  (λ (n : ℕ). char_fun (to_measure (μ n)) t)
-                  at_top
-                  (𝓝 (char_fun (to_measure μ₀) t)))
-      unfolding Complex.mul DFunLike.coe
-      Tendsto-iff_Tendsto-char_fun =
-          (λ hh t. simp char_fun-eq-integral-inner_prob_char (
-              (Tendsto-iff_forall_integral-RcLike-Tendsto ℂ).0 hh
-                (BoundedContinuousFunction.inner_prob_char t)),
-            Tendsto-of_Tendsto-char_fun)
+            step : (Es : ℕ → Set Ω₀)
+                → ((n : ℕ) → Bornology.IsBounded (Es n))
+                → ((n : ℕ) → Metric.diam (Es n) ≤ ε / # 3)
+                → ⋃ Es ≡ Set.univ
+                → Pairwise (λ (n m : ℕ). Disjointᵖ (Es n) (Es m))
+                → (N : ℕ)
+                → ⟦ ProbabilityMeasure.to_measure P ⟧ ((⋃∈ (Set.Iio N) Es) ᶜ)
+                  < EnnReal.of_real (ε / # 3)
+                → ∀ᶠ (𝓝 P) λ x. dist (of_measure x) (of_measure P) <ᵖ ε
+            step Es bdd diam cover disj N hN =
+                unfold Eventuallyᵖ in
+                Filter.mp_mem hS (Filter.univ-mem' λ Q. unfold Set ◌∈ᵖ◌ in enc (key Q))
+              where
+                Jf : Set.Finite (set_of λ (J : Set ℕ). J ⊆ᵖ Set.Iio N)
+                Jf = Set.Finite.Finite-subsets (Set.Finite.iio N)
 
-pub mod TendstoInDistribution where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {Ω' : Type κ}
-      ⦃cΩ' : Coded Ω'⦄ where
-    mod _ {μ} {Ω₀ : ℕ → Type μ} ⦃cΩ₀ : (a : ℕ) → Coded (Ω₀ a)⦄
-        ⦃m : (n : ℕ) → MeasurableSpace (Ω₀ n)⦄ ⦃m' : MeasurableSpace Ω'⦄
-        {P : (n : ℕ) → Measure (Ω₀ n)} ⦃pmP : (n : ℕ) → IsProbabilityMeasure (P n)⦄
-        {P' : Measure Ω'} ⦃pmP' : IsProbabilityMeasure P'⦄ {X : (n : ℕ) → Ω₀ n → E}
-        {X' : Ω' → E} where
-      -- If the characteristic functions of a sequence of pushforward measures converge pointwise to
-      -- the characteristic function of a pushforward measure, then the random variables converge in
-      -- distribution.
-      pub of_Tendsto-char_fun :
-          (hX : (n : ℕ) → AeMeasurable (X n) (P n)) (hX' : AeMeasurable X' P')
-          (h : (t : E)
-            → Tendsto
-                (λ (n : ℕ). char_fun (Measure.map (X n) (P n)) t)
-                at_top
-                (𝓝 (char_fun (Measure.map X' P') t)))
-          → TendstoInDistribution msE X at_top X' P P'
-      of_Tendsto-char_fun hX hX' h =
-          mk hX hX'
-            unfold ProbabilityMeasure ProbabilityMeasure.to_measure in
-              ProbabilityMeasure.Tendsto-of_Tendsto-char_fun h
+                S : Set (ProbabilityMeasure Ω₀)
+                S = ⋂∈ {β = ProbabilityMeasure Ω₀} {α = Set ℕ} (Set.Finite.to_finset Jf) λ J.
+                    set_of λ Q.
+                      ⟦ ProbabilityMeasure.to_measure P ⟧ (thickening (ε / # 3) (⋃∈ J Es))
+                      <ᵖ ⟦ ProbabilityMeasure.to_measure Q ⟧ (thickening (ε / # 3) (⋃∈ J Es))
+                        + EnnReal.of_real (ε / # 3)
 
-      -- If a sequence of random variables converges in distribution to a random variable, then the
-      -- characteristic functions of the sequence of pushforward measures under the sequence of
-      -- random variables converge pointwise to the characteristic function of the pushforward
-      -- measure under the random variable.
-      pub Tendsto-char_fun : (h : TendstoInDistribution msE X at_top X' P P') (t : E)
-          → Tendsto
-              (λ (n : ℕ). char_fun (Measure.map (X n) (P n)) t)
-              at_top
-              (𝓝 (char_fun (Measure.map X' P') t))
-      Tendsto-char_fun h t =
-          unfold ProbabilityMeasure.to_measure in
-          ProbabilityMeasure.Tendsto-iff_Tendsto-char_fun.0 (tendsto ⦃pmμ = _⦄ ⦃pmμ' = _⦄ h) t
+                JB : Set Ω₀ → Set ℕ
+                JB B = set_of λ i. Set.Nonemptyᵖ (B ∩ Es i) ∧ᵖ i <ᵖ N
 
-    -- The convergence in distribution of random variables is equivalent to the pointwise
-    -- convergence of the characteristic functions of their pushforwards.
-    pub iff_Tendsto-char_fun {μ} :
-        {Ω₀ : ℕ → Type μ} ⦃cΩ₀ : (a : ℕ) → Coded (Ω₀ a)⦄ ⦃m : (n : ℕ) → MeasurableSpace (Ω₀ n)⦄
-        ⦃m' : MeasurableSpace Ω'⦄ {P : (n : ℕ) → Measure (Ω₀ n)}
-        ⦃pmP : (n : ℕ) → IsProbabilityMeasure (P n)⦄ {P' : Measure Ω'}
-        ⦃pmP' : IsProbabilityMeasure P'⦄ {X : (n : ℕ) → Ω₀ n → E} {X' : Ω' → E}
-        (hX : (n : ℕ) → AeMeasurable (X n) (P n)) (hX' : AeMeasurable X' P')
-        → TendstoInDistribution msE X at_top X' P P' ↔ (
-            (t : E)
-            → Tendsto
-                (λ (n : ℕ). char_fun (Measure.map (X n) (P n)) t)
-                at_top
-                (𝓝 (char_fun (Measure.map X' P') t)))
-    iff_Tendsto-char_fun hX hX' = (Tendsto-char_fun, of_Tendsto-char_fun hX hX')
+                U : Set Ω₀ → Set Ω₀
+                U B = ⋃∈ (JB B) λ i. thickening (ε / # 3) (Es i)
+
+                hS : S ∈ 𝓝 P
+                hS = (Finset.i_inter-mem_sets (Set.Finite.to_finset Jf)).1 λ J _.
+                    ProbabilityMeasure.to_measure-add-pos-gt-mem-nhds P Metric.IsOpen-thickening
+                      third'
+
+                hQ : (Q : ProbabilityMeasure Ω₀)
+                    → Q ∈ S
+                    → (J : Set ℕ) → J ⊆ Set.Iio N
+                    → ⟦ ProbabilityMeasure.to_measure P ⟧ (⋃∈ J λ i. thickening (ε / # 3) (Es i))
+                      < ⟦ ProbabilityMeasure.to_measure Q ⟧ (⋃∈ J λ i. thickening (ε / # 3) (Es i))
+                        + EnnReal.of_real (ε / # 3)
+                hQ Q mQ J hJ =
+                    let hJ' : J ∈ Set.Finite.to_finset Jf =
+                      (Set.Finite.mem-to_finset Jf).1 unfold Set ◌∈ᵖ◌ in hJ in
+                    let h : ⟦ ProbabilityMeasure.to_measure P ⟧ (thickening (ε / # 3) (⋃∈ J Es))
+                        < ⟦ ProbabilityMeasure.to_measure Q ⟧ (thickening (ε / # 3) (⋃∈ J Es))
+                          + EnnReal.of_real (ε / # 3) =
+                      unfold Set ◌∈ᵖ◌ in Set.mem-i_inter.0 (Set.mem-i_inter.0 mQ J) hJ' in
+                    simp Metric.thickening-i_union at h
+
+                B_subset : (B : Set Ω₀) → B ⊆ U B ∪ (⋃∈ (Set.Iio N) Es) ᶜ
+                B_subset B =
+                    unfold ◌≤ᵖ◌ in
+                    Set.Subset.fold λ ω hω.
+                      obtain (Set.mem-i_union.0 (subst (λ S. ω ∈ S) (sym cover) (Set.mem-univ ω)))
+                        λ i hi. (Set.mem-union ω _ _).1 (
+                          by_em (i < N)
+                            (λ hl. or_inl (
+                              Set.mem-bi_union
+                                (unfold Set ◌∈ᵖ◌ in
+                                  in_and (Set.Nonempty.of_mem (Set.mem-inter hω hi)) hl)
+                                (Set.Subset.unfold (Metric.self_subset-thickening third (Es i)) ω
+                                  hi)))
+                            λ n. or_inr (
+                              (Set.mem-compl_iff (⋃∈ (Set.Iio N) Es) ω).1 λ hv.
+                                obtain (Set.mem-i_union.0 hv) λ j hj.
+                                  obtain (Set.mem-i_union.0 hj) λ hjN hje.
+                                    Set.Disjoint.left.0
+                                      (Pairwise.unfold disj j i
+                                        λ e. n (subst (λ k. k < N) e (Set.mem-Iio.0 hjN)))
+                                      ω hje hi))
+
+                sub_thick : (δ : ℝ) (B : Set Ω₀) → # 2 * (ε / # 3) < δ → U B ⊆ thickening δ B
+                sub_thick δ B δ_gt =
+                    unfold ◌≤ᵖ◌ in
+                    Set.Subset.fold λ ω hω. obtain (Set.mem-i_union.0 hω) λ k hk.
+                      obtain (Set.mem-i_union.0 hk) λ hkJ hth.
+                        obtain (Metric.mem-thickening_iff.0 hth) λ w hw.
+                          obtain (Set.Nonempty.unfold {s = B ∩ Es k} unfold Set ◌∈ᵖ◌ in hkJ ⬝₀)
+                            λ z hz. Metric.mem-thickening_iff.1 (
+                              ∣ (z, (unfold Set Set.inter ◌∈ᵖ◌ in hz ⬝₀,
+                                lt_of_le_of_lt (dist_triangle ω w z) (
+                                  linarith
+                                    (over_field ℝ
+                                      ⨾ hw.1
+                                      ⨾ le_trans {α = ℝ}
+                                          (Metric.dist-le-diam_of_mem {y = z} (bdd k) hw.0
+                                            unfold Set Set.inter ◌∈ᵖ◌ in hz ⬝₁)
+                                          (diam k)
+                                      ⨾ δ_gt)
+                                    (reify terms) found tt))) ∣₁)
+
+                key : (Q : ProbabilityMeasure Ω₀) → Q ∈ S → dist (of_measure Q) (of_measure P) < ε
+                key Q mQ =
+                    lt_of_le_of_lt {b = # 2 * (ε / # 3)}
+                      (rw (dist_comm (of_measure Q) (of_measure P), dist-ProbabilityMeasure_def)
+                        (levy_prokhorov_dist-le_of_forall_le _ _
+                          (linarith (over_field ℝ ⨾ third) (reify terms) found tt)
+                          λ δ B δ_gt _. le_trans {α = ℝ≥0∞} (measure_mono (B_subset B)) (
+                            le_trans {α = ℝ≥0∞} (measure-union-le _ _) (
+                              le_trans {α = ℝ≥0∞}
+                                (add-le-add {α = ℝ≥0∞}
+                                  (le_of_lt (
+                                    hQ Q mQ (JB B)
+                                      unfold ◌≤ᵖ◌ in
+                                        Set.Subset.fold {s₁ = JB B}
+                                          λ i hi. Set.mem-Iio.1 unfold Set ◌∈ᵖ◌ in hi ⬝₁))
+                                  (le_of_lt hN))
+                                (rw (add_assoc,
+                                    ← EnnReal.of_real-add (le_of_lt third) (le_of_lt third),
+                                    ← two-mul (ε / # 3))
+                                  (add-le-add (measure_mono (sub_thick δ B δ_gt))
+                                    (EnnReal.of_real-le-of_real (le_of_lt δ_gt))))))))
+                      (linarith (over_field ℝ ⨾ ε_pos) (reify terms) found tt)
+
+    -- The topology of the Lévy-Prokhorov metric on probability measures on a separable space
+    -- coincides with the topology of convergence in distribution.
+    pub eq-convergence_in_distribution :
+        ProbabilityMeasure.topological_space ≡ TopologicalSpace.coinduced
+          (λ a. a.to_measure)
+          (pseudo_metric_space_probability_measure {Ω₀ = Ω₀}).to_topological_space
+    unfolding IsOpenᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    eq-convergence_in_distribution =
+        ge_antisymm le-convergence_in_distribution
+          (dec (in_all λ s. in_all (IsOpen.preimage Continuous-of_measure-ProbabilityMeasure)))
+
+    -- The identity map is a homeomorphism from `ProbabilityMeasure Ω₀` with the topology of
+    -- convergence in distribution to `ProbabilityMeasure Ω₀` with the Lévy-Prokhorov
+    -- (pseudo)metric.
+    unfoldable pub probability_measure_homeomorph :
+        ProbabilityMeasure Ω₀ ≃ₜ LevyProkhorov (ProbabilityMeasure Ω₀)
+    probability_measure_homeomorph = record {
+      to_equiv =
+          Equiv.mk of_measure (λ a. a.to_measure) (in_all λ _. in_refl) (in_all λ _. in_refl);
+      continuous_to_fun' = Continuous-of_measure-ProbabilityMeasure;
+      continuous_inv_fun' = Continuous-to_measure-ProbabilityMeasure;
+    }
+
+pub mod ProbabilityMeasure where
+  -- The topology of convergence in distribution on a separable space is pseudo-metrizable.
+  instance pub pseudo_metrizable_space {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
+      ⦃sepX : SeparableSpace X⦄ ⦃msX : MeasurableSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄
+      → PseudoMetrizableSpace (ProbabilityMeasure X)
+  pseudo_metrizable_space X =
+      let instance m = TopologicalSpace.pseudo_metrizable_space_pseudo_metric X in
+      IsInducing.pseudo_metrizable_space
+        (Homeomorph.is_inducing LevyProkhorov.probability_measure_homeomorph)
+
+  -- The topology of convergence in distribution on a separable Borel space is metrizable.
+  instance pub metrizable_space {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
+      ⦃sepX : SeparableSpace X⦄ ⦃msX : MeasurableSpace X⦄ ⦃borelX : BorelSpace X⦄
+      → MetrizableSpace (ProbabilityMeasure X)
+  metrizable_space X =
+      let instance m = TopologicalSpace.pseudo_metrizable_space_pseudo_metric X in
+      IsEmbedding.metrizable_space
+        (Homeomorph.is_embedding LevyProkhorov.probability_measure_homeomorph)
+
+pub from ProbabilityMeasure use
+    pseudo_metrizable_space as ProbabilityMeasure-pseudo_metrizable_space,
+    metrizable_space as ProbabilityMeasure-metrizable_space
+
+-- ── rulesets
+pub ruleset simps = (levy_prokhorov_edist-lt-top, levy_prokhorov_edist-ne-top,
+    levy_prokhorov_edist_self, LevyProkhorov.to_measure_equiv_apply)

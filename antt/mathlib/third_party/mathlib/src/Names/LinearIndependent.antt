@@ -1,106 +1,140 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LinearIndependent`.
+-- What the library has under `LinearIsometry`.
 
-pub from mathlib.Analysis.InnerProductSpace.Basic.LinearIndependent use of_ne-zero_of_inner-eq-zero
-pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIndependent use eventually
-pub from mathlib.FieldTheory.Fixed.LinearIndependent use to_linear_map
-pub from mathlib.FieldTheory.PurelyInseparable.PerfectClosure.LinearIndependent use
-    map-pow-ExpChar-pow_of_IsSeparable, map-pow-ExpChar-pow_of_IsSeparable'
-pub from mathlib.FieldTheory.PurelyInseparable.Tower.LinearIndependent use
-    map_of_IsPurelyInseparable_of_IsSeparable
-pub from mathlib.LinearAlgebra.AffineSpace.Independent.LinearIndependent use
-    Set_iff_AffineIndependent-vadd-union-singleton, affine_independent
-pub from mathlib.LinearAlgebra.Basis.Exact.LinearIndependent use
-    LinearIndependent-of_Exact_of_retraction
-pub from mathlib.LinearAlgebra.Dimension.Basic.LinearIndependent use
-    Cardinal-le-rank, Cardinal-le-rank', Cardinal-lift-le-rank, aleph0-le-rank
-pub from mathlib.LinearAlgebra.Dimension.Constructions.LinearIndependent use sum_elim_of_quotient
-pub from mathlib.LinearAlgebra.Dimension.Finite.LinearIndependent use
-    Finset-card-le-finrank, Fintype-card-le-finrank, bounded_of_Finset-LinearIndependent_bounded,
-    cardinal_mk-le-finrank, finite, finrank-eq-zero_of_Infinite, lt-aleph0_of_Finite, set_finite
-pub from mathlib.LinearAlgebra.Dimension.OrzechProperty.LinearIndependent use
-    iff_card-eq-finrank-span, iff_card-le-finrank-span, of_top-le-span_of_card-eq-finrank,
-    of_top-le-span_of_card-le-finrank
-pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.LinearIndependent use
-    Finite-of_le-span-Finite, le-Basis, le-Infinite-Basis, le-span, le-span', le-span'',
-    le-span-Finset, le-span_aux'
-pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.LinearIndependent use
-    lt-aleph0_of_FiniteDimensional
-pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.LinearIndependent use
-    span-eq-top_of_card-eq-finrank, span-eq-top_of_card-eq-finrank'
-pub from mathlib.LinearAlgebra.LinearIndependent.Algebra.LinearIndependent use
-    algebra_map-comp_iff, algebra_map-comp_iffᵖ
-pub from mathlib.LinearAlgebra.LinearIndependent.BaseChange.LinearIndependent use
-    LinearIndependent-algebra_map-comp_aux
-pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use
-    Disjoint-span-image, Finset-map-embedding-subtype, Group-smul, Group-smul_iff,
-    Subsingleton-index_iff, Unique_iff, Units-smul, Units-smul_iff, cod_restrict, eq-coords_of_eq,
-    eq_of_smul_apply_eq-smul_apply, fin_cons', fin_snoc', linear_combination-ne_of_not_mem-support,
-    map, map', map-InjOn, map_of_Injective-Injectiveₛ, map_of_Surjective-Injectiveₛ,
-    map_of_Surjective_injective, map_of_injective_injective, monoid_hom, not_mem-span-image,
-    restrict_scalars, restrict_scalars', span, sum, sum-type
-pub from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use
-    LinearIndepOn-id, LinearIndepOn-id', LinearIndepOn-univ, Maximal, Set-coe_iff, Subsingleton_iff,
-    Subtype_iff, add-smul_iff, comp, comp-subtype_iff, empty, empty-type, empty-typeᵖ,
-    eq-zero_of_smul-mem-span, eq_1, equiv, equiv', finsupp_linear_combination-Injective,
-    fintype_linear_combination-Injective, fold, iff, iff', iff'', iff''ₛ, iff'ₛ,
-    iff_Finset-LinearIndependent, iff_Injective-finsupp_linear_combination,
-    iff_Injective-fintype_linear_combination, iff_eq-zero_of_smul-mem-span, iff_ker,
-    iff_not_mem-span, iffₒₛ, iffₛ, injective, linear_combination-comp-repr, linear_combination-repr,
-    linear_combination_equiv_apply_coe, linear_combination_equiv_symm_apply, linear_indep_on,
-    ne-zero, neg, neg_iff, not_mem-span, of_LinearIndepOn-id-range, of_LinearIndepOn-range,
-    of_LinearIndependent-subset, of_Subsingleton, of_Subsingleton', of_comp, repr-eq,
-    repr-eq-single, repr-ker, repr-range, restrict_iff, smul_left_Injective, span-repr-eq, «unfold»,
-    zero_iff, zero_iffᵖ
-unfoldable pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use
-    Maximalᵖ, linear_combination_equiv, repr
-pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent use
-    AlgHom-to_linear_map, AlgHom-to_linear_map', ISupIndep-span-singleton, IsCompl-span-image,
-    eq-zero_of_pair, eq-zero_of_pair', eq_of_pair, fin2, fin_cons, fin_snoc,
-    fin_snoc_of_not_mem-span-over, fin_succ, fin_succ', i_union-Finite, inl-union-inr,
-    inl-union-inr', of_Pairwise-Dual-eq-zero-one, option, option', pair-add-smul-add-smul_iff,
-    pair-add-smul_left_iff, pair-add-smul_right_iff, pair-add_left_iff, pair-add_right_iff,
-    pair-neg_left_iff, pair-neg_right_iff, pair-smul-smul_iff, pair-smul_iff, pair_iff, pair_iff',
-    pair_iff'ᵖ, pair_iffᵖ, pair_iffₛ, pair_symm_iff, update
-pub from mathlib.LinearAlgebra.Matrix.Nondegenerate.LinearIndependent use sum-smul_of_Nondegenerate
-pub from mathlib.LinearAlgebra.Matrix.Rank.LinearIndependent use
-    mul_vec-Surjective, rank-Matrix, vec_mul-Surjective
-pub from mathlib.RingTheory.AlgebraTower.LinearIndependent use smul
-pub from mathlib.RingTheory.Flat.Basic.LinearIndependent use tmul_of_Flat_left, tmul_of_Flat_right
-pub from mathlib.RingTheory.Flat.Domain.LinearIndependent use tmul_of_IsDomain
-pub from mathlib.RingTheory.LocalProperties.Exactness.LinearIndependent use
-    of_is_localized-IsMaximal
-pub from mathlib.RingTheory.Localization.Module.LinearIndependent use
-    iff_IsFractionRing, localization, localization-localization, of_IsLocalizedModule,
-    of_IsLocalizedModule_of_IsRegular
-pub from mathlib.RingTheory.Noetherian.Basic.LinearIndependent use
-    Finite-of_IsNoetherian, Set-Finite_of_IsNoetherian
-pub from mathlib.RingTheory.PowerBasis.LinearIndependent use pow
-pub mod Maximal where
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.Maximal use
-      fold, iff, «unfold»
+pub from mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometry use
+    cont_diff, norm-iterated_fderiv-comp_left, norm-iterated_fderiv_within-comp_left
+pub from mathlib.Analysis.Complex.Isometry.LinearIsometry use
+    im_apply_eq-im, im_apply_eq-im-or-neg_of_re_apply_eq-re, re_apply_eq-re,
+    re_apply_eq-re_of_add-conj-eq
+pub from mathlib.Analysis.Convex.LinearIsometry.LinearIsometry use
+    StrictConvexSpace-range_iff, strict_convex_space, strict_convex_space_range
+pub from mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry use
+    adjoint-comp_self, adjoint-comp_self'
+pub from mathlib.Analysis.InnerProductSpace.LinearMap.LinearIsometry use inner-map-map
+pub from mathlib.Analysis.InnerProductSpace.NormDet.LinearIsometry use norm_det-eq-one
+pub from mathlib.Analysis.InnerProductSpace.Orthonormal.LinearIsometry use Orthonormal-comp_iff
+pub from mathlib.Analysis.InnerProductSpace.PiL2.LinearIsometry use extend_apply
+unfoldable pub from mathlib.Analysis.InnerProductSpace.PiL2.LinearIsometry use extend
+pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.LinearIsometry use
+    map-star_projection, map-star_projection'
+pub from mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry use
+    l_tensor_apply, l_tensor_def, r_tensor_apply, r_tensor_def, to_continuous_linear_map-l_tensor,
+    to_continuous_linear_map-r_tensor, to_linear_map-l_tensor, to_linear_map-r_tensor
+unfoldable pub from mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry use
+    l_tensor, r_tensor
+pub from mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry use
+    coe-to_affine_isometry, to_affine_isometry-linear_isometry, to_affine_isometry-to_affine_map
+unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry use to_affine_isometry
+pub from mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry use
+    pi_lp_extend_by_zero_apply_eq-zero, pi_lp_extend_by_zero_apply_of_lp,
+    pi_lp_extend_by_zero_apply_single
+unfoldable pub from mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry use pi_lp_extend_by_zero
+pub from mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry use with_lp_prod_map_apply
+unfoldable pub from mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry use with_lp_prod_map
+pub from mathlib.Analysis.Normed.Module.Alternating.Basic.LinearIsometry use
+    norm-comp_continuous_alternating_map
+pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
+    coe-to_linear_isometry_equiv, to_linear_isometry_equiv_apply
+unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
+    to_linear_isometry_equiv
+pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.LinearIsometry use
+    norm-comp_continuous_multilinear_map
+pub from mathlib.Analysis.Normed.Operator.Basic.LinearIsometry use
+    coe-to_span_singleton, norm-to_continuous_linear_map-le, to_span_singleton_apply
+unfoldable pub from mathlib.Analysis.Normed.Operator.Basic.LinearIsometry use to_span_singleton
+pub from mathlib.Analysis.Normed.Operator.Conformal.LinearIsometry use is_conformal_map
+pub from mathlib.Analysis.Normed.Operator.Extend.LinearIsometry use
+    coe-completion, coe-from_completion, completion_apply_coe, from_completion_apply_coe,
+    to_add_monoid_hom-completion, to_add_monoid_hom-from_completion,
+    to_continuous_linear_map-completion, to_continuous_linear_map-from_completion
+unfoldable pub from mathlib.Analysis.Normed.Operator.Extend.LinearIsometry use
+    completion, from_completion
+pub from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometry
+pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
+    IsComplete-image_iff, IsComplete-map_iff, antilipschitz_with, coded, coe-Injective, coe-comp,
+    coe-id, coe-mk, coe-mul, coe-one, coe-pow, coe-to_continuous_linear_map, coe-to_linear_map,
+    comp-Continuous_iff, comp-id, comp_assoc, complete_space_map, continuous, diam-image,
+    diam-range, dist-map, ediam-image, ediam-range, edist-map, enorm-map, equiv_range_apply_coe,
+    ext, ext_iff, fun_like, id-comp, id-to_continuous_linear_map, id-to_linear_map, id_apply,
+    inhabited, injective, is_embedding, isometry, lipschitz_with, map-add, map-eq_iff, map-ne,
+    map-neg, map-smul, map-smulₛₗ, map-sub, map-zero, mk, monoid, mul_def, nnnorm-map, norm-map,
+    norm-map', one_def, preimage-ball, preimage-closed_ball, preimage-sphere,
+    semilinear_isometry_class, submodule_map_apply_coe, to_continuous_linear_map-Injective,
+    to_continuous_linear_map_inj, to_linear_map-Injective, to_linear_map-to_continuous_linear_map,
+    to_linear_map_inj
+unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
+    comp, equiv_range, id, submodule_map, to_continuous_linear_map
+pub from mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry use
+    enorm-to_continuous_linear_map, inl_apply, inr_apply, nnnorm-to_continuous_linear_map,
+    norm-to_continuous_linear_map, norm-to_continuous_linear_map-comp
+unfoldable pub from mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry use
+    inl, inr, postcomp, single
+pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.LinearIsometry use angle-map
+pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.LinearIsometry use
+    integral-comp_comm
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.LinearIsometry use
+    interval_integral-comp_comm
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.LinearAlgebra.LinearIndependent.Algebra.LinearIndependent.algebra_map-comp_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Algebra.LinearIndependent.algebra_map-comp_iffᵖ,
-      mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent.Group-smul_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent.Subsingleton-index_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent.Units-smul_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.Subsingleton_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.linear_combination-repr,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.linear_combination_equiv_apply_coe,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.linear_combination_equiv_symm_apply,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.neg_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.zero_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent.zero_iffᵖ,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-add-smul-add-smul_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-add-smul_left_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-add-smul_right_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-add_left_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-add_right_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-neg_left_iff,
-      mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent.pair-neg_right_iff)
+pub ruleset fun_prop = (mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometry.cont_diff)
+
+pub ruleset simps = (mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry.adjoint-comp_self,
+    mathlib.Analysis.InnerProductSpace.Adjoint.LinearIsometry.adjoint-comp_self',
+    mathlib.Analysis.InnerProductSpace.LinearMap.LinearIsometry.inner-map-map,
+    mathlib.Analysis.InnerProductSpace.NormDet.LinearIsometry.norm_det-eq-one,
+    mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry.l_tensor_apply,
+    mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry.r_tensor_apply,
+    mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry.to_continuous_linear_map-l_tensor,
+    mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry.to_continuous_linear_map-r_tensor,
+    mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry.to_linear_map-l_tensor,
+    mathlib.Analysis.InnerProductSpace.TensorProduct.LinearIsometry.to_linear_map-r_tensor,
+    mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry.coe-to_affine_isometry,
+    mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry.to_affine_isometry-linear_isometry,
+    mathlib.Analysis.Normed.Affine.Isometry.LinearIsometry.to_affine_isometry-to_affine_map,
+    mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry.pi_lp_extend_by_zero_apply_of_lp,
+    mathlib.Analysis.Normed.Lp.PiLp.LinearIsometry.pi_lp_extend_by_zero_apply_single,
+    mathlib.Analysis.Normed.Lp.ProdLp.LinearIsometry.with_lp_prod_map_apply,
+    mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry.coe-to_linear_isometry_equiv,
+    mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry.to_linear_isometry_equiv_apply,
+    mathlib.Analysis.Normed.Operator.Basic.LinearIsometry.coe-to_span_singleton,
+    mathlib.Analysis.Normed.Operator.Basic.LinearIsometry.to_span_singleton_apply,
+    mathlib.Analysis.Normed.Operator.Extend.LinearIsometry.coe-completion,
+    mathlib.Analysis.Normed.Operator.Extend.LinearIsometry.coe-from_completion,
+    mathlib.Analysis.Normed.Operator.Extend.LinearIsometry.to_add_monoid_hom-completion,
+    mathlib.Analysis.Normed.Operator.Extend.LinearIsometry.to_add_monoid_hom-from_completion,
+    mathlib.Analysis.Normed.Operator.Extend.LinearIsometry.to_continuous_linear_map-completion,
+    mathlib.Analysis.Normed.Operator.Extend.LinearIsometry.to_continuous_linear_map-from_completion,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-comp,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-id,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-mk,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-mul,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-one,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-to_continuous_linear_map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.coe-to_linear_map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.comp-Continuous_iff,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.comp-id,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.dist-map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.edist-map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.equiv_range_apply_coe,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.id-comp,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.id-to_continuous_linear_map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.id-to_linear_map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.id_apply,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.map-eq_iff,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.preimage-ball,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.preimage-closed_ball,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.preimage-sphere,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.submodule_map_apply_coe,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.to_continuous_linear_map_inj,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.to_linear_map-to_continuous_linear_map,
+    mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.to_linear_map_inj,
+    mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.enorm-to_continuous_linear_map,
+    mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.inl_apply,
+    mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.inr_apply,
+    mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.nnnorm-to_continuous_linear_map,
+    mathlib.Analysis.Normed.Operator.NormedSpace.LinearIsometry.norm-to_continuous_linear_map,
+    mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.LinearIsometry.angle-map)
+
+pub ruleset continuity = (mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry.continuous)

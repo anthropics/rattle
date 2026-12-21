@@ -1,167 +1,247 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The middle machine's trace shows which threads wait for a reply.
+-- A call may be answered as soon as it is made. So a claim on completed calls also limits what a
+-- program asks in one that never completes.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
-from Rattle.linux.specs.Observe use waits_after
-from RattleDenotation.Platform use Event
-from RattleFunction.Processor use Processor
-from RattleMemory.Memory use ThreadId
-from RattleThreads.Buffers use assigned
-from RattleThreads.Kernel use Service, waits
-from RattleThreads.Machine use
-    Host, KernelStep, Label, Phase, Process, ProcessStep, Task, UserStep, abandoned, absent, asking,
-    asleep, begins, by_kernel, by_user, grants_thread, in_kernel, ready, replies, sends, sleeps_at,
-    wakes_some, with_task, woken_up
-from RattleThreads.Runs use ProcessSteps, stays, then_steps
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], foldl, foldl-append, ◌++◌, ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.String use String
+from Rattle.linux.specs.Lemmas.Traces use
+    after_performing, either_way, is_request, logs_request, names_request
+from RattleBehavior.Proofs.Behavior use last_step
+from RattleDenotation.Operations use Invocation, await_reply, on_world
+from RattleDenotation.Platform use
+    Buffer, Event, Exchange, OpenCall, SystemCall, SystemRequest, calls_in, is_refusal, replied,
+    requested
+from RattleDenotation.Program use Program
+from RattleFunction.Proofs.Blocks use when_done
+from RattleGuarantees.Guarantee use Claim, IsCorrect, main_call
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Target use Target
+from RattleLanguage.Value use Value
+from RattleMachine.Machine use
+    MayEnd, MayHaveTrace, Starts, State, Step, StepBy, Steps, calls_platform, exhausts, faulted,
+    first_step, halted, halts, is_asleep, moves, no_steps, performs, running, schedules,
+    spawn_fails, start, stopped, trace_of, violates
+from RattleMachine.Proofs.Progress use progress
+from RattleMachine.Thread use Caller, Computation, Thread, at_node
+from RattleMachine.World use Sleeper, World, send_buffers, start_call
+from RattleMemory.Memory use Memory
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMemory.Result use Result, done
+from RattleTrees.Node use op
+from native.List use get_elem?, set
+from std.Bool use cond, false, true
+from std.HLevel use ⊥_prop
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_map, ◌⊎◌
+from std.Option use Option, none-ne-some, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub is_waiting : ThreadId → List Event → Bool
-is_waiting id = foldl (waits_after id) false
+one_more : (trace : List Event) (event : Event)
+    → calls_in (trace ++ [ event ])
+      ≡ cond (is_refusal event) (calls_in trace) (calls_in trace ++ [ event ])
+one_more [] _ = refl
+one_more (_ ∷ rest) event = grind_qf (one_more rest event)
 
-mod _ {processor : Processor} where
-  abbrev pub awaits_reply : Task processor → Bool
-  awaits_reply (in_kernel _ _ (asking _)) = true
-  awaits_reply (in_kernel _ _ abandoned) = true
-  awaits_reply _ = false
+last_or_earlier : (trace earlier later : List Event) (last it : Event)
+    → trace ++ [ last ] ≡ earlier ++ it ∷ later
+    → ((trace ≡ earlier) × (last ≡ it)) ⊎ ((rest : List Event) × (trace ≡ earlier ++ it ∷ rest))
+last_or_earlier [] [] _ _ _ same = inl (refl, grind_qf)
+last_or_earlier [] [ _ ] _ _ _ never = absurd grind_qf
+last_or_earlier [] (_ ∷ _ ∷ _) _ _ _ never = absurd grind_qf
+last_or_earlier (_ ∷ rest) [] _ _ _ same = inr (rest, grind_qf)
+last_or_earlier (_ ∷ trace) (_ ∷ earlier) later last it same =
+    elim (last_or_earlier trace earlier later last it grind_qf) [
+      | inl (before, is_it) ↦ inl (grind_qf before, is_it)
+      | inr (rest, is_inside) ↦ inr (rest, grind_qf is_inside)
+    ]
 
-  abbrev pub is_present : Task processor → Bool
-  is_present absent = false
-  is_present _ = true
+is_set : (threads : List Thread) (id : ℕ) (new : Thread) {old : Thread}
+    → get_elem? threads id ≡ some old
+    → get_elem? (set threads id new) id ≡ some new
+is_set [] _ _ never = absurd (none-ne-some _ never)
+is_set (_ ∷ _) zero _ _ = refl
+is_set (_ ∷ rest) (suc id) new found = is_set rest id new found
 
-  pub record AreWaiters (trace : List Event) (tasks : ThreadId → Task processor) (count : ℕ)
-      : Type 0 where
-    pub each : (id : ThreadId) → is_waiting id trace ≡ awaits_reply (tasks id)
-    pub are_born : (id : ThreadId) → is_present (tasks id) ≡ true → id < count
+mod _ (target : Target) (me : ℕ) where
+  after_sending : (junk : ℕ → ℕ) (sleepers : List Sleeper) (buffers : List Buffer) (world : World)
+      → world.sleepers ≡ sleepers
+      → IfDone (send_buffers target me junk buffers world) λ result. result.1.sleepers ≡ sleepers
+  after_sending _ _ [] _ same = same
+  after_sending junk sleepers (_ ∷ rest) _ same = grind (after_sending junk sleepers rest)
 
-  abbrev pub ShowsWaiters : Process processor → Type 0
-  ShowsWaiters now = AreWaiters now.trace now.tasks now.task_count
+  keeps_row :
+      (row : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ)
+      (world : World) {it : OpenCall} {after : World}
+      → start_call target me row name operands junk world ≡ done (it, after)
+      → (row ≡ some it.row) × (after.sleepers ≡ world.sleepers)
+  keeps_row row name operands junk world same =
+      when_done
+        (λ (result : OpenCall × World).
+          (row ≡ some result.0.row) × (result.1.sleepers ≡ world.sleepers))
+        _ same (grind only (after_sending junk world.sleepers))
 
-  mod _ {trace : List Event} {tasks : ThreadId → Task processor} {count : ℕ}
-      (it : AreWaiters trace tasks count) where
-    with_new_task : (id : ThreadId) (new : Task processor) (later : List Event) (new_count : ℕ)
-        → id < new_count
-        → count ≤ new_count
-        → ((other : ThreadId)
-            → is_waiting other later
-              ≡ cond (eqb other id) (awaits_reply new) (is_waiting other trace))
-        → AreWaiters later (assigned tasks id new) new_count
-    with_new_task id new _ _ is_born grows changes = record {
-      each = λ other.
-          changes other
-          ∙ elim (eqb other id)
-              as (λ is_own.
-                cond is_own (awaits_reply new) (is_waiting other trace)
-                ≡ awaits_reply (cond is_own new (tasks other))) [
-                  | true ↦ refl
-                  | false ↦ it.each other
-                ];
-      are_born = λ other present. grind_qf only (present, is_born, grows, it.are_born other);
-    }
+abbrev pub IsNoExit : Program → SystemRequest → Type 0
+IsNoExit program request =
+    (row : SystemCall) → program.system_calls request.name ≡ some row → row.exits ≡ false
 
-    quietly : (id : ThreadId) (new : Task processor)
-        → is_present (tasks id) ≡ true
-        → awaits_reply (tasks id) ≡ awaits_reply new
-        → AreWaiters trace (assigned tasks id new) count
-    quietly id new present same =
-        let before = it.each id ∙ same in
-        with_new_task id new trace count (it.are_born id present) omega
-          λ other. grind_qf only before
+mod _ (program : Program) (main : Invocation)
+    (never_faults : (trace : List Event) → ¬ MayEnd program main faulted trace) where
+  abbrev IsReached : State → Type 0
+  IsReached state = (first : State) × Starts program main first × Steps program first state
 
-    after_event : (id : ThreadId) (new : Task processor) (event : Event)
-        → is_present (tasks id) ≡ true
-        → ((other : ThreadId) (was_waiting : Bool)
-            → waits_after other was_waiting event
-              ≡ cond (eqb other id) (awaits_reply new) was_waiting)
-        → AreWaiters (trace ++ [ event ]) (assigned tasks id new) count
-    after_event id new event present changes =
-        with_new_task id new (trace ++ [ event ]) count (it.are_born id present) omega λ other.
-          foldl-append (waits_after other) false trace [ event ]
-          ∙ changes other (is_waiting other trace)
+  and_then : {before after : State} → IsReached before → Step program before after → IsReached after
+  and_then (first, starts, steps) step = (first, starts, last_step steps step)
 
-    with_child : (child : processor.Registers)
-        → AreWaiters trace (assigned tasks count (ready child)) (suc count)
-    with_child child =
-        let is_idle : is_waiting count trace ≡ false =
-          it.each count ∙ idle_unless (tasks count) λ present. omega (it.are_born count present) in
-        with_new_task count (ready child) trace (suc count) omega omega
-          λ other. grind_qf only is_idle
-      where
-        idle_unless :
-            (task : Task processor) → ¬ (is_present task ≡ true) → awaits_reply task ≡ false
-        idle_unless absent _ = refl
-        idle_unless _ never = absurd (never refl)
+  abbrev MayFollow : (calls : List Event) (id : ℕ) → SystemRequest → Type 0
+  MayFollow calls id request =
+      (call : Exchange) × (trace : List Event) × (call.request ≡ request)
+      × MayHaveTrace program main trace
+      × (calls_in trace ≡ calls ++ [ replied id call ])
 
-  waking_keeps : (address : ℕ) (is_woken : Bool) (task : Task processor)
-      → (is_woken ≡ true → sleeps_at address task ≡ true)
-      → (awaits_reply (cond is_woken (woken_up task) task) ≡ awaits_reply task)
-        × (is_present (cond is_woken (woken_up task) task) ≡ is_present task)
-  waking_keeps _ false _ _ = (refl, refl)
-  waking_keeps _ true (in_kernel _ (waits _ _ _) (asleep _)) _ = (refl, refl)
-  waking_keeps _ true _ never = absurd (false≢true (never refl))
+  abbrev MayBeAnswered : List Event → Type 0
+  MayBeAnswered trace =
+      (earlier later : List Event) (id : ℕ) (request : SystemRequest)
+      → calls_in trace ≡ earlier ++ requested id request ∷ later
+      → IsNoExit program request
+      → MayFollow (earlier ++ [ requested id request ]) id request
 
-mod _ {processor : Processor} {host : Host processor} where
-  mod _ {now : Process processor} {id : ThreadId} (it : ShowsWaiters now) where
-    after_user_step : {task : Task processor} {label : Label} {after : Process processor}
-        → UserStep host now id task label after
-        → now.tasks id ≡ task
-        → ShowsWaiters after
-    after_user_step (begins _) is_task =
-        quietly it id _ (ap (is_present {processor = processor}) is_task)
-          (ap (awaits_reply {processor = processor}) is_task)
-    after_user_step _ is_task =
-        quietly it id _ (ap (is_present {processor = processor}) is_task)
-          (ap (awaits_reply {processor = processor}) is_task)
+  with_event : (trace : List Event) (event : Event)
+      → ((id : ℕ) (request : SystemRequest)
+          → event ≡ requested id request
+          → IsNoExit program request
+          → MayFollow (calls_in trace ++ [ event ]) id request)
+      → MayBeAnswered trace
+      → MayBeAnswered (trace ++ [ event ])
+  with_event trace event if_new old earlier later id request same no_exit =
+      let cases : (is_refusal event ≡ true) ⊎ (is_refusal event ≡ false) = grind_qf only tt in
+      elim cases [
+        | inl refused ↦
+            old earlier later id request (rw (one_more trace event, refused) at same) no_exit
+        | inr kept ↦
+            elim (last_or_earlier (calls_in trace) earlier later event (requested id request)
+              (rw (one_more trace event, kept) at same)) [
+                | inl (before, is_it) ↦
+                    coe 0 1 (i. MayFollow (before i ++ [ is_it i ]) id request)
+                      (if_new id request is_it no_exit)
+                | inr (rest, is_inside) ↦ old earlier rest id request is_inside no_exit
+              ]
+      ]
 
-    after_kernel_step :
-        {registers : processor.Registers} {service : Service} {phase next : Phase}
-        {after : Process processor}
-        → KernelStep host now id registers service phase next after
-        → now.tasks id ≡ in_kernel registers service phase
-        → ShowsWaiters (with_task after id (in_kernel registers service next))
-    after_kernel_step sends is_task =
-        after_event it id _ _ (ap (is_present {processor = processor}) is_task)
-          λ other was_waiting. grind_qf only tt
-    after_kernel_step (replies _ _ _ _ _ _ _ _ _) is_task =
-        after_event it id _ _ (ap (is_present {processor = processor}) is_task)
-          λ other was_waiting. grind_qf only tt
-    after_kernel_step (grants_thread child _ _ _) is_task =
-        let is_born = it.are_born id (ap (is_present {processor = processor}) is_task) in
-        let stays_as : assigned now.tasks now.task_count (ready child) id ≡ now.tasks id =
-          grind_qf only is_born in
-        quietly (with_child it child) id _
-          (ap (is_present {processor = processor}) (stays_as ∙ is_task))
-          (ap (awaits_reply {processor = processor}) (stays_as ∙ is_task))
-    after_kernel_step (wakes_some {address} is_woken _ _ were_asleep _) is_task =
-        let kept = λ (other : ThreadId).
-          waking_keeps address (is_woken other) (now.tasks other) (were_asleep other) in
-        let woken : AreWaiters now.trace
-            (λ other. cond (is_woken other) (woken_up (now.tasks other)) (now.tasks other))
-            now.task_count =
-          record {
-            each = λ other. it.each other ∙ sym (kept other).0;
-            are_born = λ other present. it.are_born other (sym (kept other).1 ∙ present);
-          } in
-        quietly woken id _ ((kept id).1 ∙ ap (is_present {processor = processor}) is_task)
-          ((kept id).0 ∙ ap (awaits_reply {processor = processor}) is_task)
-    after_kernel_step _ is_task =
-        quietly it id _ (ap (is_present {processor = processor}) is_task)
-          (ap (awaits_reply {processor = processor}) is_task)
+  with_other : (trace : List Event) (event : Event)
+      → is_request event ≡ false
+      → MayBeAnswered trace
+      → MayBeAnswered (trace ++ [ event ])
+  with_other trace event is_other =
+      with_event trace event λ _ _ same. absurd (grind_qf only (is_other, same))
 
-    after_step : {label : Label} {after : Process processor}
-        → ProcessStep host now id label after
-        → ShowsWaiters after
-    after_step (by_user is_task step) = after_user_step step is_task
-    after_step (by_kernel is_task step) = after_kernel_step step is_task
-    after_step _ = it
+  is_answered :
+      (threads : List Thread) (world : World) (me : ℕ) (it : OpenCall) (next : ℤ → Computation)
+      (callers : List Caller)
+      → let thread = at_node (op (inl (on_world (await_reply it))) next) callers in
+        (after : State)
+        → StepBy program threads world me thread after
+        → IsReached after
+        → MayFollow (calls_in world.trace) me it.request
+  is_answered _ world me it _ _ _ (performs _ _ _ choice _ after same) (first, starts, steps) =
+      let call : Exchange = record {
+        request = it.request;
+        received = choice.0;
+        result = choice.1;
+      } in
+      let logs =
+        when_done (λ (result : ℤ × World). result.1.trace ≡ world.trace ++ [ replied me call ]) _
+          same grind_qf in
+      (call, after.trace, refl, (first, _, starts, steps, refl),
+        ap calls_in logs ∙ one_more world.trace (replied me call))
+  is_answered _ world _ _ _ _ _ (violates _ _ _ _ _) reached =
+      absurd (never_faults world.trace reached)
+  is_answered _ _ _ _ _ _ _ (halts _ outcome never) _ = absurd (none-ne-some outcome never)
+  is_answered _ _ _ _ _ _ _ (exhausts _ never) _ = absurd (none-ne-some _ never)
+  is_answered _ _ _ _ _ _ _ (moves never) _ = elim never [ ]
 
-  pub still_shows_waiters : {now later : Process processor} {labels : List Label}
-      → ProcessSteps host now labels later
-      → ShowsWaiters now
-      → ShowsWaiters later
-  still_shows_waiters stays it = it
-  still_shows_waiters (then_steps _ _ step rest) it = still_shows_waiters rest (after_step it step)
+  after_step : {before after : State} (step : Step program before after)
+      → IsReached after
+      → MayBeAnswered (trace_of before)
+      → MayBeAnswered (trace_of after)
+  after_step (schedules _ world me _ _ _ (performs request _ _ choice _ _ same)) _ old =
+      after_performing MayBeAnswered program.declarations.target me with_other request choice world
+        same old
+  after_step
+        (schedules threads world me _ found is_awake
+          (calls_platform name operands next callers junk it after same))
+        reached old =
+      let target = program.declarations.target in
+      let row = program.system_calls name in
+      let logs = logs_request target me row name operands junk world same in
+      let (has_row, sleepers) = keeps_row target me row name operands junk world same in
+      let thread = at_node (op (inl (on_world (await_reply it))) next) callers in
+      let waiting = running (set threads me thread) after in
+      let answered : IsNoExit program it.request → MayFollow (calls_in after.trace) me it.request =
+        λ no_exit.
+          let returns = no_exit it.row (
+            ap program.system_calls (names_request target me row name operands junk world same)
+            ∙ has_row) in
+          let (last, step) =
+            progress program (set threads me thread) after me thread (grind_qf only tt) in
+          is_answered _ after me it next callers last step (
+            and_then
+              (subst (λ exits. IsReached (cond exits (halted stopped after.trace) waiting)) returns
+                reached)
+              (schedules _ after me thread (is_set threads me thread found)
+                ((λ i. is_asleep (record world { sleepers = sleepers i }) me) ∙ is_awake) step)) in
+      let holds = subst MayBeAnswered logs (
+        with_event world.trace (requested me it.request)
+          (λ id request is_it.
+            let (same_id, same_request) : (me ≡ id) × (it.request ≡ request) =
+              grind_qf only is_it in
+            let calls = ap calls_in (sym logs) ∙ one_more world.trace (requested me it.request) in
+            coe 0 1
+              (i.
+                IsNoExit program (same_request i)
+                → MayFollow (calls i) (same_id i) (same_request i))
+              answered)
+          old) in
+      either_way (λ state. MayBeAnswered (trace_of state)) it.row.exits _ _ holds holds
+  after_step (schedules _ world _ _ _ _ (spawn_fails {stack_size = size} _ _ _)) _ old =
+      with_other world.trace (Event.spawn_refused size) refl old
+  after_step _ _ old = old
+
+  after_steps : {before after : State}
+      → Steps program before after
+      → IsReached before
+      → MayBeAnswered (trace_of before)
+      → MayBeAnswered (trace_of after)
+  after_steps (no_steps _) _ old = old
+  after_steps (first_step step rest) reached old =
+      after_steps rest (and_then reached step) (after_step step (and_then reached step) old)
+
+  at_start : (memory : Result Memory) (state : State)
+      → start main memory ≡ some state
+      → MayBeAnswered (trace_of state)
+  at_start memory state same [] _ _ _ never = absurd grind_qf
+  at_start memory state same (_ ∷ _) _ _ _ never = absurd grind_qf
+
+  may_be_answered : (trace : List Event) → MayHaveTrace program main trace → MayBeAnswered trace
+  may_be_answered _ (first, _, starts, steps, same) =
+      subst MayBeAnswered same
+        (after_steps steps (first, starts, no_steps first) (at_start _ first starts.1))
+
+-- The claim holds of each request that a run has made, with some reply straight after it.
+pub request_keeps_claim {κ μ} : {program : Program} {main : ℕ} {claim : Claim {κ, μ}}
+    → IsCorrect program main claim
+    → (trace : List Event) → MayHaveTrace program (main_call main) trace
+    → (earlier later : List Event) (id : ℕ) (request : SystemRequest)
+    → calls_in trace ≡ earlier ++ requested id request ∷ later
+    → IsNoExit program request
+    → (call : Exchange) × (call.request ≡ request)
+      × ∥ claim.always ((earlier ++ [ requested id request ]) ++ [ replied id call ]) ∥₁
+request_keeps_claim {program} {main} {claim} correct trace is_possible earlier later id request
+      is_in no_exit =
+    let (call, longer, is_for, also_possible, same) =
+      may_be_answered program (main_call main)
+        (λ last faults.
+          ∥∥₁_elim (correct.ends_well faulted last faults) ⊥_prop λ never. never.lower)
+        trace is_possible earlier later id request is_in no_exit in
+    (call, is_for, ∥∥₁_map (correct.always longer also_possible) (subst claim.always same))

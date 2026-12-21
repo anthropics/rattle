@@ -1,21 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lines and columns count from 1, and a column is one character wide.
-
 from Prim.Native.Nat use ℕ, ◌+◌
 from Rattle.base.specs.Text use Text
-from RattleLemmas.Lists use after_last, count_by
-from RattleLemmas.Tests use ◌==◌
-from RattleLemmas.Text use is_char_start
-from native.List use take
-from std.Bool use Bool
+from Rattle.core.specs.Text.Str use IsBoundary
+from native.List use drop, take
 
-abbrev pub is_newline : ℕ → Bool
-is_newline byte = byte == b'\n'
+-- A range of bytes.
+pub record Extent : Type 0 where
+  pub start : ℕ
+  pub len : ℕ
 
-abbrev pub line_of : Text → ℕ → ℕ
-line_of text offset = 1 + count_by is_newline (take offset text)
+-- Makes a range that counts from `origin` count from the start of the text.
+abbrev pub shift : ℕ → Extent → Extent
+shift origin extent = record extent { start = origin + extent.start }
 
-abbrev pub column_of : Text → ℕ → ℕ
-column_of text offset = 1 + count_by is_char_start (after_last is_newline (take offset text))
+abbrev pub text_at : Text → Extent → Text
+text_at text extent = take extent.len (drop extent.start text)
+
+-- It is in the text, and splits no character.
+abbrev pub IsPiece : Text → Extent → Type 0
+IsPiece text extent = IsBoundary text extent.start × IsBoundary text (extent.start + extent.len)

@@ -1,341 +1,258 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The words that come back from a call.
+-- What has come in for a value, before the code takes it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.flat.specs.Internal.Calls
-from Rattle.flat.specs.Internal.Calls use Brings, ops_from, result_key
-from Rattle.flat.specs.Internal.Data use IsWord, Points
-from Rattle.flat.specs.Internal.Invoking use IsComing, SuitsResult, answer_for, results_for
-from Rattle.flat.specs.Internal.Types use IsType
-from Rattle.flat.specs.Lemmas.Readers.Calls.Arriving use
-    as_come, brings_many, brings_word, brings_words, brought_in_words
-from Rattle.flat.specs.Lemmas.Readers.Calls.Registers use is_key
-from Rattle.flat.specs.Ready use IsFormOf
-from Rattle.flat.types use data-Form as Form, data-Lowerer as Lowerer, data-Type as Data-Type
-from Rattle.flat_ir.specs.Meaning use value, word_for
-from Rattle.flat_ir.specs.Program use place_of, result_keys
-from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Results use all_received
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Calls use Brings, BringsWords, ComesInWords, IsComing
+from Rattle.flat.specs.Internal.Data use Extends, IsUnder, IsWhole
+from Rattle.flat.specs.Internal.Fine use AreFine
+from Rattle.flat.specs.Internal.Types use is_scalar
+from Rattle.flat.specs.Lemmas.Fine.Adding use side_stays
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
+    Lasts, both_last, nothing_avoids, points_lasts, under_lasts, value_kept
+from Rattle.flat.specs.Open use count
+from Rattle.flat.specs.Ready use IsFormOf, form_of
+from Rattle.flat.types use data-Form as Form, data-Lowerer as Lowerer, data-Type as Kept
+from Rattle.flat_ir.specs.Meaning use value
+from Rattle.flat_ir.specs.Words use Word, low_part, number_in, plain, unknown
+from Rattle.flat_rules.specs.Lemmas.Accesses use shared_stands
+from Rattle.flat_rules.specs.Lemmas.Words use number_spelled, plain_byte
 from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use Run, this
-from Rattle.flat_rules.specs.Reading.Lines use TakesIn
-from Rattle.flat_rules.specs.Reading.Staging use Agrees
+from Rattle.flat_rules.specs.Reading.Known use Run, reader_of, this
+from Rattle.flat_rules.specs.Reading.Moving use Made, nothing
+from Rattle.o3_interface.specs.Frame use is_spill
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_interface.specs.Names use in_register
-from Rattle.o3_tracking.specs.Activation use IsOwn, Stands, setting
+from Rattle.o3_rules.specs.Lemmas.Images.Typing use image_size
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
+from Rattle.o3_rules.specs.Lemmas.Values.Bytes use byte_of_two
+from Rattle.o3_rules.specs.Lemmas.Values.Numbers use number_of_image
+from Rattle.o3_tracking.specs.Activation use Stands, setting
+from Rattle.o3_tracking.specs.Arriving use IsInCallers
 from Rattle.o3_tracking.specs.Homes use IsImage
-from Rattle.o3_tracking.specs.Words use Has, IsResult, Received, Some, word_in
-from Rattle.wide_run.specs.Run use AreWords, Bytes
-from Rattle.x64_backend.specs.Meaning use passing_from
+from Rattle.o3_tracking.specs.Numbers use IsScalar
+from Rattle.wide_run.specs.Run use Bytes
 from Rattle.x64_backend.types use signature-Passing as Passing
-use Rattle.x64_refinement.specs.Convention
-from Rattle.x64_refinement.specs.Convention use by_address, result_register, type_of
+from Rattle.x64_refinement.specs.Convention use padded, type_of, word_bytes
 from RattleFunction.Agreement use IsWellFormed
 use RattleLanguage.Bytes as Mir
-from RattleLanguage.Value use Value
+from RattleLanguage.Bytes use range
+from RattleLanguage.Layout.Scalars use Layout, scalar_layout
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Target use Target
+from RattleLanguage.Types use Declarations, scalar
+from RattleLanguage.Value use Value, Values, aggregate, any_bytes, uninit
 from RattleLists.Cases use by_test, same_some
-from native.Bool use eqb
-from native.List use get_or, length
-from native.Nat use add-zero, mod-eq_of_lt
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- What a way that isn't by address says of the result's type.
-pub record FitsResult (way : Passing) (ty : Data-Type) : Type 0 where
-  pub is_empty : way ≡ Passing.Nothing → ty.size ≡ 0
-  pub is_short : (way ≡ Passing.Word) ⊎ (way ≡ Passing.Float) → ty.size ≤ 8
-  pub is_float_way : way ≡ Passing.Float → ty.form ≡ Form.Float
-  pub in_two : way ≡ Passing.TwoWords → (8 < ty.size) × (ty.size ≤ 16)
-  pub in_many : (how_many : ℕ)
-      → way ≡ Passing.ManyWords how_many
-      → (16 < ty.size) × (ty.size ≤ 56) × (how_many ≡ (ty.size + 7) / 8)
+abbrev pub as_come : (bits : ℕ) → Word
+as_come bits = low_part 8 (plain bits) unknown
 
-pub fits_result : (way : Passing) (ty : Data-Type)
-    → IsType ty × SuitsResult way ty
-    → ¬ (way ≡ Passing.Address)
-    → FitsResult way ty
-fits_result way record { form = Form.Float; size = size } (is_type, suits) other = record {
-  is_empty = λ is. grind_qf only (is_type, suits, other, is);
-  is_short = λ _. grind_qf only is_type;
-  is_float_way = λ _. refl;
-  in_two = λ is. absurd (grind_qf only (is_type, suits, other, is));
-  in_many = λ _ is. absurd (grind_qf only (is_type, suits, other, is));
-}
-fits_result way record { form = _; size = size } (_, suits) other = record {
-  is_empty = λ is. grind_qf only (suits, other, is);
-  is_short = λ is. grind_qf only (suits, other, is);
-  is_float_way = λ is. absurd (grind_qf only (suits, other, is));
-  in_two = λ is. grind_qf only (suits, other, is);
-  in_many = λ _ is. grind_qf only (suits, other, is);
-}
+pub number_in-as_come : (n : ℕ) → number_in 8 (as_come n) ≡ some (n % 256 ^ 8)
+number_in-as_come n =
+    number_spelled 8 n (as_come n) λ i inside.
+      let early : ltb i 8 ≡ true = grind_qf only inside in rw early (plain_byte n i none)
 
-abbrev IsReply : (words : List ℕ) (index own : ℕ) → Type 0
-IsReply words index own =
-    own < 2 ^ 64 × (word_for result_keys words (result_key index) ≡ some (own % 2 ^ 64))
+-- ## A scalar has all of its bytes
 
-register_word : (words : List ℕ)
-    → AreWords words × (length words ≡ 8)
-    → (index : ℕ) → index < 7
-    → (own : ℕ) × (word_in (map place_of result_keys) words (in_register (result_register index))
-        ≡ some own)
-      × IsReply words index own
-register_word (a ∷ b ∷ x ∷ c ∷ d ∷ e ∷ f ∷ g ∷ more) (are_words, _) index inside =
-    by_index index inside
+no_aggregate :
+    (target : Target) (ty : Ty) (layout : Layout) (nans variant : ℕ) (fields : Values)
+    (image : Mir.Bytes)
+    → scalar_layout target ty ≡ some layout
+    → ¬ (layout.encode nans (aggregate (scalar ty) variant fields) ≡ some image)
+no_aggregate _ Ty.unit _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ Ty.bool _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ (Ty.int _) _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ (Ty.float _) _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ (Ty.maybe_nan _) _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ Ty.raw_pointer _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ Ty.non_null _ _ _ _ _ found never = cc only (rw (← same_some found) at never)
+no_aggregate _ _ _ _ _ _ _ never _ = cc only never
+
+by_size : (test : Bool) → ¬ (is_scalar (cond test Form.Words Form.Memory) ≡ true)
+by_size test never =
+    by_test test (λ short. cc only (rw short at never)) λ long. cc only (rw long at never)
+
+is_number : (declarations : Declarations) (own : Value) (image : Mir.Bytes) (size : ℕ)
+    {wide : Bool}
+    → IsImage declarations own image
+    → is_scalar (form_of wide (type_of own) size) ≡ true
+    → IsScalar own
+is_number _ (any_bytes _ _) _ _ _ never = by_size _ never
+is_number declarations (aggregate (scalar ty) variant fields) image _ is_image _ =
+    no_aggregate declarations.target ty is_image.layout is_image.nans variant fields image
+      is_image.has_layout is_image.encodes
+is_number _ (aggregate _ _ _) _ _ _ never = by_size _ never
+is_number _ _ _ _ _ _ = tt
+
+pub is_whole : (it : Run) (own : Value) (image : Mir.Bytes) (ty : Kept)
+    → IsImage it.context.declarations own image × IsFormOf it.context.declarations (type_of own) ty
+    → IsWhole ty.form ty.size image
+is_whole it own image ty (is_image, form) = by_form ty.form refl
   where
-    by_index : (at : ℕ)
-        → at < 7
-        → let words = a ∷ b ∷ x ∷ c ∷ d ∷ e ∷ f ∷ g ∷ more in
-          (own : ℕ) × (word_in (map place_of result_keys) words (in_register (result_register at))
-            ≡ some own)
-          × IsReply words at own
-    by_index zero _ = (a, refl, (are_words 0, refl))
-    by_index (suc zero) _ = (b, refl, (are_words 1, refl))
-    by_index (suc (suc zero)) _ = (c, refl, (are_words 3, refl))
-    by_index (suc (suc (suc zero))) _ = (d, refl, (are_words 4, refl))
-    by_index (suc (suc (suc (suc zero)))) _ = (e, refl, (are_words 5, refl))
-    by_index (suc (suc (suc (suc (suc zero))))) _ = (f, refl, (are_words 6, refl))
-    by_index (suc (suc (suc (suc (suc (suc _)))))) _ = (g, refl, (are_words 7, refl))
-register_word [] (_, never) _ _ = absurd (omega only never)
-register_word [ _ ] (_, never) _ _ = absurd (omega only never)
-register_word [ _, _ ] (_, never) _ _ = absurd (omega only never)
-register_word [ _, _, _ ] (_, never) _ _ = absurd (omega only never)
-register_word [ _, _, _, _ ] (_, never) _ _ = absurd (omega only never)
-register_word [ _, _, _, _, _ ] (_, never) _ _ = absurd (omega only never)
-register_word [ _, _, _, _, _, _ ] (_, never) _ _ = absurd (omega only never)
-register_word [ _, _, _, _, _, _, _ ] (_, never) _ _ = absurd (omega only never)
+    are_set : is_scalar ty.form ≡ true → (i : ℕ) → i < ty.size → ¬ (image i ≡ uninit)
+    are_set is_one i inside unset =
+        let (_, spells) =
+          number_of_image it.context.declarations (is_for_x86 (reader_of it)) own image is_image
+            (is_number _ own image ty.size {wide = form.wide} is_image (rw (← form.form) is_one)) in
+        cc only (unset, spells.each i (omega only (inside, form.size, image_size _ is_image)))
 
-taken_at : (it : Run) (regs : Regs) (words : List ℕ) (position first how_many index : ℕ)
-    → index < how_many
-    → TakesIn it position (ops_from Calls.word_in first how_many) words regs.state
-    → (bits : ℕ) × (word_for result_keys words (result_key (first + index)) ≡ some bits)
-      × (value it.program it.placement regs.state (position + index) ≡ some (as_come bits))
-taken_at _ _ _ _ _ zero _ never _ = absurd (omega only never)
-taken_at _ _ _ position first (suc _) zero _ ((bits, found, is_there), _) = (bits,
-    rw (add-zero first) (rw (is_key first).is_general.0 at found), rw (add-zero position) is_there)
-taken_at it regs words position first (suc more) (suc index) inside (_, rest) =
-    let later : (suc first + index ≡ first + suc index)
-        × (suc position + index ≡ position + suc index) =
-      omega only in
-    rw (later.0, later.1) at
-      (taken_at it regs words (suc position) (suc first) more index (omega only inside) rest)
+    by_form : (found : Form) → ty.form ≡ found → IsWhole found ty.size image
+    by_form Form.Words _ = tt
+    by_form Form.Memory _ = tt
+    by_form _ same = are_set (rw same)
 
-mod _ (it : Run) (later : MirState) (bytes : Bytes) (ty : Data-Type) (own : Value) (words : List ℕ)
-    (address : ℕ) (mark : Option ℕ)
-    (form : IsFormOf (setting (this it)).program.declarations (type_of own) ty) where
-  by_bytes : (actual : ℕ → ℕ)
-      → Has (this it) later bytes own actual
-      → (image : Mir.Bytes) × IsImage (setting (this it)).program.declarations own image
-        × ((i : ℕ) → i < ty.size → Stands (this it) later (image i) (actual i))
-  by_bytes _ has = (has.bytes,
-      record {
-        layout = has.layout;
-        nans = has.nans;
-        has_layout = has.has_layout;
-        encodes = has.encodes;
-      },
-      λ i inside. has.each i (rw (form.size, has.has_layout) at inside))
+-- ## Ways
 
-  pub comes_back :
-      {any_bytes : Bytes} (way : Passing) (expected : Convention.Passing) (back place : ℕ)
-      → IsWellFormed (setting it.call) later.memory any_bytes
-      → IsType ty × SuitsResult way ty
-      → Agrees expected (passing_from way) ty.size
-      → AreWords words × (length words ≡ 8)
-      → IsResult
-          (this it)
-          later bytes
-          (Received (map place_of result_keys) words)
-          Some expected address own
-      → (expected ≡ by_address → (i : ℕ) → i < ty.size → IsOwn (this it) later (address + i))
-      → (image : Mir.Bytes) × IsImage (setting (this it)).program.declarations own image
-        × ((regs : Regs)
-            → TakesIn it back (results_for way) words regs.state
-            → (way ≡ Passing.Address → Points it later place mark address regs bytes)
-            → Brings it later ty way (answer_for way back place) mark address image regs bytes)
-  comes_back way expected back place valid suits agrees (are_words, count) is_result is_own =
-      let (first, second, third, more, same) = three words count in
-      let small : (first < 2 ^ 64) × (second < 2 ^ 64) × (third < 2 ^ 64) =
-        (rw same at (are_words 0), rw same at (are_words 1), rw same at (are_words 2)) in
-      let has = rw same at is_result in
-      let got =
-        λ (regs : Regs) (position n : ℕ) (is_small : n < 2 ^ 64)
-            (it_is : (bits : ℕ) × (some (n % 2 ^ 64) ≡ some bits)
-              × (value it.program it.placement regs.state position ≡ some (as_come bits))).
-          let (_, found, is_there) = it_is in
-          rw (← same_some found, mod-eq_of_lt is_small) at is_there in
-      let in_words =
-        λ (regs : Regs) (other : ¬ (way ≡ Passing.Address)) (answer : ℕ) (image : Mir.Bytes).
-          (brought_in_words it later ty answer mark address image way regs bytes other).1 in
-      let plainly = λ (other : ¬ (way ≡ Passing.Address)).
-        elim agrees as (λ _. expected ≡ passing_from way) [
-          | inl is ↦ is
-          | inr (_, never, _) ↦ absurd (other (grind_qf only never))
-        ] in
-      by_way way refl
-        (λ is.
-          let other : ¬ (way ≡ Passing.Address) = λ never. cc only (is, never) in
-          let empty = (fits_result way ty suits other).is_empty is in
-          let (_, holds) = rw (plainly other, is) at has in
-          let (image, is_image, _) = by_bytes _ holds in
-          (image, is_image,
-            λ regs _ _. in_words regs other _ image (
-              brings_word it later ty image regs bytes _ 0 (omega only empty)
-                (λ never. absurd (omega only (never, empty)))
-                λ _ never. absurd (omega only (never, empty)))))
-        (λ is.
-          let other : ¬ (way ≡ Passing.Address) = λ never. cc only (is, never) in
-          let short = (fits_result way ty suits other).is_short (inl is) in
-          let (image, is_image, each) = by_bytes _ ((rw (plainly other, is) at has) first refl) in
-          (image, is_image,
-            λ regs taken _.
-              let is_there = got regs back first small.0 (rw (is, same) at taken).0 in
-              in_words regs other _ image (
-                rw is (
-                  brings_word it later ty image regs bytes back first (short, small.0)
-                    (λ _. is_there) each))))
-        (λ is.
-          let other : ¬ (way ≡ Passing.Address) = λ never. cc only (is, never) in
-          let (_, short) = (fits_result way ty suits other).in_two is in
-          let (image, is_image, each) =
-            by_bytes _ ((rw (plainly other, is) at has) first refl second refl) in
-          let next : back + 1 ≡ suc back = omega only in
-          (image, is_image,
-            λ regs taken _.
-              let (low, (high, _)) = rw (is, same) at taken in
-              in_words regs other _ image (
-                rw is (
-                  brings_words it later ty image regs bytes back first second (short, small.0)
-                    (λ _. got regs back first small.0 low,
-                      λ _. rw next (got regs (suc back) second small.1 high))
-                    each))))
-        (λ is.
-          let other : ¬ (way ≡ Passing.Address) = λ never. cc only (is, never) in
-          let short = (fits_result way ty suits other).is_short (inr is) in
-          let (image, is_image, each) = by_bytes _ ((rw (plainly other, is) at has) third refl) in
-          (image, is_image,
-            λ regs taken _.
-              let is_there = got regs back third small.2 (rw (is, same) at taken).0 in
-              in_words regs other _ image (
-                rw is (
-                  brings_word it later ty image regs bytes back third (short, small.2)
-                    (λ _. is_there) each))))
-        (λ how_many is.
-          let other : ¬ (way ≡ Passing.Address) = λ never. cc only (is, never) in
-          let (_, few, counted) = (fits_result way ty suits other).in_many how_many is in
-          let (all, are_these, holds) =
-            all_received (map place_of result_keys) words (IsReply words) 0 how_many 7 _
-              (omega only (few, counted))
-              (λ index inside.
-                register_word words (are_words, count) index (omega only (inside, few, counted)))
-              (rw (plainly other, is) at is_result) in
-          let (image, is_image, each) = by_bytes _ holds in
-          (image, is_image,
-            λ regs taken _. in_words regs other _ image (
-              rw is (
-                brings_many it later ty image regs bytes back
-                  (λ index. get_or all index (get_or all 6 0))
-                  (λ index inside.
-                    let early : index < how_many = omega only (inside, counted) in
-                    let (short, found) = are_these index (get_or all 6 0) early in
-                    let (bits, again, is_there) =
-                      taken_at it regs words back 0 how_many index early (rw is at taken) in
-                    got regs (back + index) _ short (bits, sym found ∙ again, is_there))
-                  each))))
-        λ is. elim agrees [
-          | inl lends ↦
-              let lent : expected ≡ by_address = lends ∙ rw is in
-              let (image, is_image, each) = by_bytes _ (rw lent at has) in
-              let low = λ (i : ℕ) (inside : i < ty.size).
-                let private = (is_own lent i inside).is_hidden in
-                (valid.is_mapped (address + i) (grind_qf only private)).1 in
-              (image, is_image,
-                λ _ _ points. rw is (points is,
-                  inl
-                    (λ i inside.
-                        let mine = is_own lent i inside in
-                        let below : address + i < 2 ^ 64 = omega only (low i inside) in
-                        (grind_qf only (mine.is_hidden, mine.is_seen, below),
-                          omega only (low i inside)),
-                      record {
-                        is_real = λ some_bytes.
-                            omega only (low (ty.size - 1) (omega only some_bytes), some_bytes);
-                        spells = each;
-                      })))
-          | inr (is_word, _, empty) ↦
-              let (image, is_image, _) = by_bytes _ ((rw is_word at has) first refl) in
-              (image, is_image,
-                λ _ _ points. rw is (points is,
-                  inl (λ _ never. absurd (omega only (never, empty)),
-                    record {
-                      is_real = λ never. absurd (omega only (never, empty));
-                      spells = λ _ never. absurd (omega only (never, empty));
-                    })))
-        ]
-    where
-      three : (all : List ℕ)
-          → length all ≡ 8
-          → (first : ℕ) × (second : ℕ) × (third : ℕ) × (more : List ℕ) × (all ≡ first ∷ second
-                ∷ third ∷ more)
-      three (first ∷ second ∷ third ∷ more) _ = (first, second, third, more, refl)
-      three [] never = absurd (omega only never)
-      three [ _ ] never = absurd (omega only never)
-      three [ _, _ ] never = absurd (omega only never)
+pub comes_in_words : (l : Lowerer) (ty : Kept) (way : Passing) (word : ℕ)
+    → ¬ (way ≡ Passing.Address)
+    → (IsComing l ty way word → ComesInWords l ty word)
+      × (ComesInWords l ty word → IsComing l ty way word)
+comes_in_words _ _ Passing.Address _ never = absurd (never refl)
+comes_in_words _ _ _ _ _ = (λ comes. comes, λ comes. comes)
 
-      by_way : {Goal : Type 0} (other : Passing)
-          → way ≡ other
-          → (way ≡ Passing.Nothing → Goal)
-          → (way ≡ Passing.Word → Goal)
-          → (way ≡ Passing.TwoWords → Goal)
-          → (way ≡ Passing.Float → Goal)
-          → ((how_many : ℕ) → way ≡ Passing.ManyWords how_many → Goal)
-          → (way ≡ Passing.Address → Goal)
-          → Goal
-      by_way Passing.Nothing is then _ _ _ _ _ = then is
-      by_way Passing.Word is _ then _ _ _ _ = then is
-      by_way Passing.TwoWords is _ _ then _ _ _ = then is
-      by_way Passing.Float is _ _ _ then _ _ = then is
-      by_way (Passing.ManyWords how_many) is _ _ _ _ then _ = then how_many is
-      by_way Passing.Address is _ _ _ _ _ then = then is
+pub still_coming : {old new : Lowerer} (ty : Kept) (way : Passing) (word : ℕ)
+    → Extends old new × AreFine old.b
+    → IsComing old ty way word
+    → IsComing new ty way word
+still_coming _ Passing.Address _ (extends, fine) comes = side_stays (extends.refines fine) comes
+still_coming _ _ _ (extends, fine) (other, each) = (other,
+    λ index inside.
+      let (small, side) = each index inside in
+      (small,
+        elim side [
+          | inl word ↦ inl (side_stays (extends.refines fine) word)
+          | inr (form, float) ↦ inr (form, side_stays (extends.refines fine) float)
+        ]))
 
-pub comes_for : (l : Lowerer) (ty : Data-Type) (way : Passing) (answer position place : ℕ)
-    → (¬ (way ≡ Passing.Address) → FitsResult way ty × ¬ (ty.form ≡ Form.Memory))
-    → IsComing l way answer
-    → answer ≡ answer_for way position place
-    → IsWord l place
-    → Calls.IsComing l ty way answer
-comes_for _ _ Passing.Address _ _ _ _ _ same is_word = rw same is_word
-comes_for l ty Passing.Nothing _ _ _ suits _ _ _ =
-    let (facts, in_values) = suits λ never. cc only never in
-    (in_values, λ _ never. absurd (omega only (never, facts.is_empty refl)))
-comes_for l ty Passing.Word answer _ _ suits (small, side) _ _ =
-    let (facts, in_values) = suits λ never. cc only never in
-    (in_values,
-      λ index inside.
-        let same : answer + index ≡ answer = omega only (inside, facts.is_short (inl refl)) in
-        rw same (small, inl side))
-comes_for l ty Passing.Float answer _ _ suits (small, side) _ _ =
-    let (facts, in_values) = suits λ never. cc only never in
-    (in_values,
-      λ index inside.
-        let same : answer + index ≡ answer = omega only (inside, facts.is_short (inr refl)) in
-        rw same (small, inr (facts.is_float_way refl, side)))
-comes_for l ty Passing.TwoWords answer _ _ suits (small, low, high) _ _ =
-    let (facts, in_values) = suits λ never. cc only never in
-    (in_values,
-      λ index inside.
-        by_test (eqb index 0)
-          (λ first.
-            let same : answer + index ≡ answer = grind_qf only first in
-            rw same (omega only small, inl low))
-          λ second.
-            let same : index ≡ 1 = grind_qf only (second, inside, facts.in_two refl) in
-            rw same (small, inl high))
-comes_for l ty (Passing.ManyWords how_many) answer _ _ suits (small, sides) _ _ =
-    let (facts, in_values) = suits λ never. cc only never in
-    (in_values,
-      λ index inside.
-        let early : index < how_many = omega only (inside, facts.in_many how_many refl) in
-        (omega only (small, early), inl (sides index early)))
+mod _ (it : Run) (now : MirState) (ty : Kept) where
+  mod _ (word : ℕ) (mark : Option ℕ) (address : ℕ) (image : Mir.Bytes) where
+    pub brought_in_words : (way : Passing) (regs : Regs) (bytes : Bytes)
+        → ¬ (way ≡ Passing.Address)
+        → (Brings it now ty way word mark address image regs bytes
+            → BringsWords it now ty.size word image regs bytes)
+          × (BringsWords it now ty.size word image regs bytes
+              → Brings it now ty way word mark address image regs bytes)
+    brought_in_words Passing.Address _ _ never = absurd (never refl)
+    brought_in_words _ _ _ _ = (λ brings. brings, λ brings. brings)
+
+    words_last : (l : Lowerer) (made : Made)
+        → count l.b ≤ made.position
+        → ComesInWords l ty word
+        → Lasts it made nothing (BringsWords it now ty.size word image)
+    words_last l _ early (_, each) = record {
+      lasts = λ _ _ _ _ changes (all, has, spells). (all,
+          λ index inside.
+            let below : word + index < count l.b = elim (each index inside).1 [
+              | inl side ↦ side.is_there.0
+              | inr (_, side) ↦ side.is_there.0
+            ] in
+            value_kept it changes (word + index) (omega only (below, early)) ∙ has index inside,
+          rw changes.same.1 spells);
+    }
+
+    pub brought_lasts : (l : Lowerer) (way : Passing) (made : Made)
+        → count l.b ≤ made.position
+        → IsComing l ty way word
+        → Lasts it made nothing (Brings it now ty way word mark address image)
+    brought_lasts _ Passing.Address _ early side =
+        both_last it (points_lasts it now word mark address (omega only (side.is_there.0, early)))
+          (under_lasts it now mark address ty.size image (nothing_avoids it address ty.size))
+    brought_lasts l _ made early comes = words_last l made early comes
+
+  -- ## From the machine's words and memory
+
+  mod _ (image : Mir.Bytes) (regs : Regs) (bytes : Bytes) where
+    pub brings_words : (word low high : ℕ)
+        → (ty.size ≤ 16) × low < 2 ^ 64
+        → (0 < ty.size → value it.program it.placement regs.state word ≡ some (as_come low))
+          × (8 < ty.size
+              → value it.program it.placement regs.state (word + 1) ≡ some (as_come high))
+        → ((i : ℕ)
+            → i < ty.size
+            → Stands (this it) now (image i) (word_bytes (low + 2 ^ 64 * high) i))
+        → BringsWords it now ty.size word image regs bytes
+    brings_words word low high (short, small) (first, second) each =
+        (λ index. as_come (cond (eqb index 0) low high),
+          λ index inside.
+            by_test (eqb index 0)
+              (λ is_first.
+                let same : word + index ≡ word = grind_qf only is_first in
+                rw (same, is_first) (first (omega only inside)))
+              λ is_second.
+                let same : index ≡ 1 = grind_qf only (is_second, inside, short) in
+                rw same (second (omega only (inside, same))),
+          λ i inside.
+            by_test (ltb i 8)
+              (λ early.
+                let below : i < 8 = grind_qf only early in
+                let (which, place) : (i / 8 ≡ 0) × (i % 8 ≡ i) = omega only below in
+                rw (which, place, early)
+                  (shared_stands (this it) regs.hiding now (image i) _
+                    (rw ((byte_of_two low high i small).0 below) at (each i inside)) (omega only)))
+              λ late.
+                let (rest, same) : (rest : ℕ) × (i ≡ 8 + rest) = (i - 8, grind_qf only late) in
+                let (which, place) : (i / 8 ≡ 1) × (i % 8 ≡ rest) =
+                  omega only (same, inside, short) in
+                let bytes_are : word_bytes (low + 2 ^ 64 * high) i ≡ word_bytes high rest =
+                  ap (word_bytes (low + 2 ^ 64 * high)) same
+                  ∙ (byte_of_two low high rest small).1 in
+                let is_low : ltb rest 8 ≡ true = grind_qf only (same, inside, short) in
+                rw (which, place, is_low)
+                  (shared_stands (this it) regs.hiding now (image i) _
+                    (rw bytes_are at (each i inside)) (omega only)))
+
+    pub brings_many : (word : ℕ) (bits : ℕ → ℕ)
+        → ((index : ℕ)
+            → 8 * index < ty.size
+            → value it.program it.placement regs.state (word + index) ≡ some (as_come (bits index)))
+        → ((i : ℕ)
+            → i < ty.size
+            → Stands (this it) now (image i) (word_bytes (bits (i / 8)) (i % 8)))
+        → BringsWords it now ty.size word image regs bytes
+    brings_many _ bits has each = (λ index. as_come (bits index), has,
+        λ i inside.
+          let is_low : ltb (i % 8) 8 ≡ true = grind_qf in
+          rw is_low
+            (shared_stands (this it) regs.hiding now (image i) _ (each i inside) (omega only)))
+
+    pub brings_word : (word bits : ℕ)
+        → (ty.size ≤ 8) × bits < 2 ^ 64
+        → (0 < ty.size → value it.program it.placement regs.state word ≡ some (as_come bits))
+        → ((i : ℕ) → i < ty.size → Stands (this it) now (image i) (word_bytes bits i))
+        → BringsWords it now ty.size word image regs bytes
+    brings_word word bits (short, small) has each =
+        let same : bits + 2 ^ 64 * 0 ≡ bits = omega only in
+        brings_words word bits 0 (omega only short, small)
+          (has, λ long. absurd (omega only (long, short))) (rw same each)
+
+    pub under_in_callers : {any : Bytes} (address : ℕ)
+        → IsWellFormed (setting it.call) now.memory any
+        → IsInCallers (this it) now (range address (padded ty.size))
+        → ((i : ℕ) → i < ty.size → Stands (this it) now (image i) (bytes (address + i)))
+        → IsUnder it now none address ty.size image regs bytes
+    under_in_callers address valid lies each =
+        let hidden = λ (i : ℕ) (inside : i < ty.size).
+          lies.each (address + i) (in_room address ty.size i inside) in
+        let low = λ (i : ℕ) (inside : i < ty.size).
+          (valid.is_mapped (address + i) (grind_qf only (hidden i inside))).1 in
+        inl
+          (λ i inside.
+              let seen : is_spill it.call.frame (address + i) ≡ false =
+                grind_qf only (lies.is_above.0, it.call.is_below) in
+              let is_low : address + i + 4096 < 2 ^ 47 = omega only (low i inside) in
+              (grind_qf only (hidden i inside, seen, is_low), is_low),
+            record {
+              is_real =
+                  λ has_bytes. omega only (has_bytes, low (ty.size - 1) (omega only has_bytes));
+              spells = each;
+            })
+      where
+        in_room : (start size i : ℕ)
+            → i < size
+            → Mir.in_range (range start (padded size)) (start + i) ≡ true
+        in_room _ _ _ inside = grind_qf only inside

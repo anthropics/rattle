@@ -1,10 +1,8 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+pub trait Counts<Unit> {
+    fn count(&self) -> u32;
+}
 
-rattle_library(
-    name = "declares",
-    visibility = ["//tests/dialect/inferred_homes:__subpackages__"],
-    deps = ["//library/std"],
-)
+pub struct Wrapped<T>(pub T);

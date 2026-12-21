@@ -2,321 +2,89 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Interner {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use max, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌
-from Rattle.base.specs.Lemmas.Probing use IsPowerOfTwo-double, IsPowerOfTwo-max
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ImplItemMapInsert
+from Prim.Native.Nat use ◌-◌
+from Rattle.base.contracts {𝓁} use id-IdVec-read-Hidden
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.layout.crate.needs {𝓁} as goal
-from Rattle.layout.specs.Handles use Meaning, value_of
-from Rattle.layout.specs.Internal.Nodes use Means
-from Rattle.layout.specs.Internal.Ranges use HasParts
-from Rattle.layout.specs.Internal.Steps use as_witness
-from Rattle.layout.specs.Lemmas.Functions use low_has_scalar, scalar_at_is
-from Rattle.layout.specs.Lemmas.Lists use each_with_last, in_by_get
-from Rattle.layout.specs.Lemmas.Meanings use IsAcyclic-push, low_is_scalar
-from Rattle.layout.specs.Lemmas.Ranges use
-    HaveParts-push, is_plain_value, knows_one_more, no_more_unknowns, one_more_value,
-    parts_are_earlier, still_knows
-from Rattle.layout.specs.Lemmas.Slots use
-    reaches_vacant, taken-le-length, taken-replicate, taken-set
-from Rattle.layout.specs.Lemmas.Terms use Agrees-argument
-from Rattle.layout.specs.Types.MemoEntry use view_fields as entry_fields
-from Rattle.layout.types use concrete-Concrete as Concrete, concrete-Node as Node
-from RattleLanguage.Layout use is_vector
-from RattleLanguage.Proofs.Usable.Lists use each_cons, each_rest
-from RattleLanguage.Types use as_const
-from RattleLemmas.Proofs.Rules use bounds, bounds as rules, common_steps, elements
-from native.List use get_elem?-eq-get_or, length, set
-from std.Bool use false
-from std.List use [], append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌≢◌
-from std.Option use none
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use Rattle.layout.crate.proofs.Positions {𝓁} as maps
+from Rattle.layout.specs.Handles use value_of
+from Rattle.layout.specs.Internal.Memos use HasLayout, IsRoot
+from Rattle.layout.specs.Lemmas.Functions use laid_out_is_root
+from Rattle.layout.specs.Lemmas.Items use has_position
+from Rattle.layout.specs.Lemmas.Lists use in_by_get, ok_by_some
+from Rattle.layout.specs.Sources use Declares
+from Rattle.mir.contracts {𝓁} use packed-PackedDeclaration-read-Hidden
+from RattleLemmas.Proofs.Options use IfSome_weaken
+from RattleLists.Cases use same_some
+from RattleLists.Elements use is_below
+from std.Path use refl, subst, sym, ◌∙◌
 
-no_const : (m : Meaning) (index : ℕ) (node : Node)
-    → Means m index node
-    → ((term : ℕ) → node ≢ Node.Unknown term)
-    → ((number : ℕ) → node ≢ Node.Const number)
-    → ((list : ℕ) (last : Concrete) → node ≢ Node.Argument list last)
-    → as_const (m.values index) ≡ none
-no_const _ _ (Node.Unknown term) _ other _ _ = absurd (other term refl)
-no_const _ _ (Node.Const number) _ _ other _ = absurd (other number refl)
-no_const _ _ (Node.Argument list last) _ _ _ other = absurd (other list last refl)
-no_const _ _ _ means _ _ _ = ap as_const means
+pub item-impl-ItemMap-find-returns-in_err-position-clause-found :
+    goal.item-impl-ItemMap-find-returns-in_err-position-clause-found-goal
+item-impl-ItemMap-find-returns-in_err-position-clause-found known = λ item is_in same.
+    let (position, at, _) =
+      has_position known.invariant_of-self.invariant.1 item (rw known.fields_of-self.is at is_in) in
+    absurd (grind (rw same at at))
 
-pub interner-impl-Interner-as_const-returns-then-is_scalar :
-    goal.interner-impl-Interner-as_const-returns-then-is_scalar-goal
-interner-impl-Interner-as_const-returns-then-is_scalar known = λ m _ _. ap as_const (
-    low_is_scalar m known.args.handle.index
-      ((rw known.if-is_scalar.is at known.is_scalar.ensures.value).0 refl))
+pub item-impl-ItemMap-find-at-requires : goal.item-impl-ItemMap-find-at-requires-goal
+item-impl-ItemMap-find-at-requires known =
+    let position = known.in_ok-position.field-0.now in
+    let (item, found, _) = known.invariant_of-self.invariant.1.at known.args.id position grind in
+    is_below _ position {a = item} found
 
-no_witness : (m : Meaning) (index : ℕ) (node : Node)
-    → Means m index node
-    → ((term : ℕ) → node ≢ Node.Unknown term)
-    → ((list id : ℕ) → node ≢ Node.Witness list id)
-    → ((list : ℕ) (last : Concrete) → node ≢ Node.Argument list last)
-    → as_witness (m.values index) ≡ none
-no_witness _ _ (Node.Unknown term) _ other _ _ = absurd (other term refl)
-no_witness _ _ (Node.Witness list id) _ _ other _ = absurd (other list id refl)
-no_witness _ _ (Node.Argument list last) _ _ _ other = absurd (other list last refl)
-no_witness _ _ _ means _ _ _ = ap as_witness means
+pub item-impl-ItemMap-find-returns-clause-item :
+    goal.item-impl-ItemMap-find-returns-clause-item-goal
+item-impl-ItemMap-find-returns-clause-item known =
+    let position = known.in_ok-position.field-0.now in
+    let (item, found, same) = known.invariant_of-self.invariant.1.at known.args.id position grind in
+    (grind_qf,
+      in_by_get known.args.self.now.1 position known.at.result.now (cc known.at.ensures.value))
 
-pub interner-impl-Interner-as_witness-returns-then-is_scalar-clause-witness :
-    goal.interner-impl-Interner-as_witness-returns-then-is_scalar-clause-witness-goal
-interner-impl-Interner-as_witness-returns-then-is_scalar-clause-witness known = λ m _ _.
-    ap as_witness (
-      low_is_scalar m known.args.handle.index
-        ((rw known.if-is_scalar.is at known.is_scalar.ensures.value).0 refl))
+pub item-impl-ItemMap-find-returns-clause-found :
+    goal.item-impl-ItemMap-find-returns-clause-found-goal
+item-impl-ItemMap-find-returns-clause-found known = λ item is_in same.
+    let (position, at, found) =
+      has_position known.invariant_of-self.invariant.1 item (rw known.fields_of-self.is at is_in) in
+    let got =
+      sym (rw same at at)
+      ∙ sym (maps.same_lookup known.fields_of-self.positions known.args.id)
+      ∙ sym (
+          rw known.in_ok-position.is at (known.get-position.ensures.value bridge.default_hasher)) in
+    grind_qf only (got, found, known.at.ensures.value)
 
-pub interner-impl-Interner-as_witness-returns-clause-definite :
-    goal.interner-impl-Interner-as_witness-returns-clause-definite-goal
-interner-impl-Interner-as_witness-returns-clause-definite known = elim known.match-get.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦ rw way.value-is λ closed.
-      is_plain_value closed known.requires known.get.ensures.at (elim way.in-Unknown.is [
-        | inl it ↦ inl (it.field-0, it.is)
-        | inr it ↦ inr (it.field-0, it.field-1, it.is)
-      ])
-  | inr (inr way) ↦ grind_qf
-]
-
-no_lane : (m : Meaning) (index count : ℕ) (node : Node)
-    → Means m index node
-    → ((term : ℕ) → node ≢ Node.Unknown term)
-    → ((list : ℕ) (last : Concrete) → node ≢ Node.Argument list last)
-    → is_vector (m.values index) count ≡ false
-no_lane _ _ _ (Node.Unknown term) _ other _ = absurd (other term refl)
-no_lane _ _ _ (Node.Argument list last) _ _ other = absurd (other list last refl)
-no_lane _ _ count _ means _ _ = ap (λ it. is_vector it count) means
-
-pub interner-impl-Interner-check_vector-returns-in-Some-clause-vector :
-    goal.interner-impl-Interner-check_vector-returns-in-Some-clause-vector-goal
-interner-impl-Interner-check_vector-returns-in-Some-clause-vector known =
-    elim known.if-makes_vector.branch [
-      | inl way ↦ rw way.value-is λ m _.
-          ap (λ it. is_vector it known.args.count)
-            (scalar_at_is m known.args.lane known.in-Some.field-0
-              (sym (rw known.in-Some.is at known.as_scalar.ensures.value)))
-          ∙ sym (rw way.if-makes_vector.is at known.makes_vector.ensures.value)
-      | inr way ↦ rw way.value-is λ m _ _.
-          ap (λ it. is_vector it known.args.count)
-            (scalar_at_is m known.args.lane known.in-Some.field-0
-              (sym (rw known.in-Some.is at known.as_scalar.ensures.value)))
-          ∙ sym (rw way.if-makes_vector.is at known.makes_vector.ensures.value)
-    ]
-
-pub interner-impl-Interner-check_vector-get-requires-clause-high :
-    goal.interner-impl-Interner-check_vector-get-requires-clause-high-goal
-interner-impl-Interner-check_vector-get-requires-clause-high known =
-    grind (low_has_scalar known.args.lane)
-
-pub interner-impl-Interner-clear-invariant_of-self :
-    goal.interner-impl-Interner-clear-invariant_of-self-goal
-interner-impl-Interner-clear-invariant_of-self known = record {
-  invariant = (search rules, search rules,
-      record {
-        size = grind_qf;
-        counted = grind_qf (taken-le-length known.borrow-clear-2.new);
-        half = grind_qf;
-      });
-}
-
-pub interner-impl-Interner-form-returns-clause-step :
-    goal.interner-impl-Interner-form-returns-clause-step-goal
-interner-impl-Interner-form-returns-clause-step known = grind (usual, entry_fields, common_steps)
-
-pub interner-impl-Interner-intern-returns-in-Some-clause-step :
-    goal.interner-impl-Interner-intern-returns-in-Some-clause-step-goal
-interner-impl-Interner-intern-returns-in-Some-clause-step known = search (bounds, entry_fields)
-
-pub interner-impl-Interner-intern-invariant_of-self :
-    goal.interner-impl-Interner-intern-invariant_of-self-goal
-interner-impl-Interner-intern-invariant_of-self known = record {
-  invariant =
-      let nodes = known.fields_of-self.nodes in
-      let parts =
-        subst (λ it. HasParts it known.args.node) known.fields_of-self.is known.requires in
-      (rw known.push.ensures.values (
-          IsAcyclic-push nodes known.args.node known.invariant_of-self.invariant.0
-            (parts_are_earlier nodes known.args.node parts)),
-        rw known.push.ensures.values
-          (HaveParts-push nodes known.args.node known.invariant_of-self.invariant.1 parts),
-        rw (← known.as_slice.ensures.value) known.add_slot.ensures.value);
-}
-
-pub interner-impl-Interner-intern-returns-clause-step :
-    goal.interner-impl-Interner-intern-returns-clause-step-goal
-interner-impl-Interner-intern-returns-clause-step known = grind (usual, elements)
-
-pub interner-impl-Interner-intern-returns-clause-at :
-    goal.interner-impl-Interner-intern-returns-clause-at-goal
-interner-impl-Interner-intern-returns-clause-at known = grind (usual, elements)
-
-pub interner-impl-Interner-intern-returns-clause-closed :
-    goal.interner-impl-Interner-intern-returns-clause-closed-goal
-interner-impl-Interner-intern-returns-clause-closed known =
-    let nodes = known.fields_of-self.nodes in
-    rw known.end-self (
-      rw (known.push.ensures.values, known.fields_of-self.is)
-        (no_more_unknowns nodes known.args.node))
-
-pub interner-impl-Interner-knows-returns-else-get-clause-unknown :
-    goal.interner-impl-Interner-knows-returns-else-get-clause-unknown-goal
-interner-impl-Interner-knows-returns-else-get-clause-unknown known = grind (usual, elements)
-
-pub interner-impl-Interner-list-loop-argument-init :
-    goal.interner-impl-Interner-list-loop-argument-init-goal
-interner-impl-Interner-list-loop-argument-init known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = search (bounds, entry_fields);
-}
-
-pub interner-impl-Interner-list-intern-list-requires :
-    goal.interner-impl-Interner-list-intern-list-requires-goal
-interner-impl-Interner-list-intern-list-requires known =
-    let argument-same : known.into_iter.result ≡ known.args.arguments.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = argument-loop.holds in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    (argument-holds.list,
-      rw (loops.counted_item argument-loop argument-same argument-steps (record { index = 0 })) (
-        still_knows argument-holds.step.keeps (
-          known.requires _ (
-            in_by_get _ argument-loop.index _ (
-              get_elem?-eq-get_or known.args.arguments.now (record { index = 0 })
-                {n = argument-loop.index} argument-test)))))
-
-pub interner-impl-Interner-list-loop-argument-preserved :
-    goal.interner-impl-Interner-list-loop-argument-preserved-goal
-interner-impl-Interner-list-loop-argument-preserved known =
-    let argument-same : known.into_iter.result ≡ known.args.arguments.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    loops.counted_step argument-loop argument-steps (grind (usual, entry_fields, common_steps))
-
-pub interner-impl-Interner-list-returns-clause-step :
-    goal.interner-impl-Interner-list-returns-clause-step-goal
-interner-impl-Interner-list-returns-clause-step known = grind (usual, entry_fields, common_steps)
-
-pub interner-impl-Interner-listed-loop-left-preserved :
-    goal.interner-impl-Interner-listed-loop-left-preserved-goal
-interner-impl-Interner-listed-loop-left-preserved known =
-    let so_far = known.loop-left.invariant in
-    let left = rw (rw known.in-Some.is at known.pop.ensures.value) at so_far.left in
+pub item-impl-Item-lay_out-returns-clause-holds :
+    ⦃hidden-0 : id-IdVec-read-Hidden⦄ ⦃hidden-1 : packed-PackedDeclaration-read-Hidden⦄
+    → goal.item-impl-Item-lay_out-returns-clause-holds-goal
+item-impl-Item-lay_out-returns-clause-holds generics known = rw known.end-self λ program is_in has.
+    let found =
+      subst (Declares program known.args.self.old.id)
+        (sym (rw known.in-Type.is at known.get-definition.ensures.value)) has.declares in
+    let root = known.lay_out_generic.ensures in
+    let is_ok =
+      ok_by_some known.lay_out_generic.result (known.in-Some.field-0.0, known.in-Some.field-0.1)
+        (cc (rw known.in_ok-unless_missing.is at known.unless_missing.ensures.value)) in
     record {
-      left = each_rest _ _ _ left;
-      known = rw known.push.ensures.value (each_with_last _ _ _ so_far.known (left _ (0, refl)));
+      declares = has.declares;
+      root = λ own is is_x86_64. subst (IsRoot program _ _) (same_some {b = own} is) (
+          laid_out_is_root known.borrow-lay_out_generic.new.nodes program _ _ _ _
+            (rw is_ok at root.acyclic) is_x86_64 found refl
+            λ m same explains.
+              let (entries, layout, value) = rw is_ok at (
+                (root.root.at m
+                    (subst (generics.S-Items.source.is_in known.args.items.new) (sym same) is_in)
+                    explains).1
+                  (known.with_capacity-table.ensures.valid m) (rw same found)) in
+              (rw known.into_memo-memo.ensures.value entries,
+                subst (HasLayout m.program (value_of m known.in-Some.field-0.0)) cc layout, value));
     }
 
-pub interner-impl-Interner-stacked-loop-self-init :
-    goal.interner-impl-Interner-stacked-loop-self-init-goal
-interner-impl-Interner-stacked-loop-self-init known = search (bounds, entry_fields)
-
-pub interner-impl-Interner-stacked-loop-self-preserved :
-    goal.interner-impl-Interner-stacked-loop-self-preserved-goal
-interner-impl-Interner-stacked-loop-self-preserved known = record {
-  list = (rw known.in-Some.is at known.split_last.ensures).parts.0;
-  known = rw known.push.ensures.value (
-      each_cons _ _ _ (rw known.in-Some.is at known.split_last.ensures).parts.1
-        known.loop-self.invariant.known);
-  values = λ m explains.
-      known.loop-self.invariant.values m explains
-      ∙ rw ((rw known.in-Some.is at known.split_last.ensures).values m explains,
-          known.push.ensures.value, append_assoc);
+pub item-impl-Items-a-for-a-ItemMap-get-returns :
+    goal.item-impl-Items-a-for-a-ItemMap-get-returns-goal
+item-impl-Items-a-for-a-ItemMap-get-returns known = record {
+  precedes = grind_qf;
+  item = rw known.end-self (
+      IfSome_weaken known.find.result known.find.ensures.item
+        λ item found _ has. (found.0, has.1 item.now found.1));
 }
-
-pub interner-impl-Interner-unknowns-loop-index-init :
-    goal.interner-impl-Interner-unknowns-loop-index-init-goal
-interner-impl-Interner-unknowns-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = search (bounds, entry_fields);
-}
-
-pub interner-impl-Interner-unknowns-intern-list-requires :
-    goal.interner-impl-Interner-unknowns-intern-list-requires-goal
-interner-impl-Interner-unknowns-intern-list-requires known = grind (usual, elements)
-
-pub interner-impl-Interner-unknowns-loop-index-preserved :
-    goal.interner-impl-Interner-unknowns-loop-index-preserved-goal
-interner-impl-Interner-unknowns-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual) (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = grind (usual, entry_fields, common_steps);
-    })
-
-pub interner-impl-Interner-unpack-loop-left-preserved :
-    goal.interner-impl-Interner-unpack-loop-left-preserved-goal
-interner-impl-Interner-unpack-loop-left-preserved known =
-    let so_far = known.loop-left.invariant in
-    let left = rw (rw known.in-Some.is at known.pop.ensures.value) at so_far.left in
-    record {
-      left = each_rest _ _ _ left;
-      known = rw known.push.ensures.value (knows_one_more _ _ so_far.known (left _ (0, refl)));
-      values =
-          rw known.push.ensures.value
-            (one_more_value known.loop-left.environment known.in-Some.field-0 so_far.values);
-      agrees = λ m explains.
-          let (done, agrees, rest) = so_far.agrees m explains in
-          (done ++ [ value_of m known.in-Some.field-0 ],
-            rw known.push.ensures.value (Agrees-argument done agrees known.in-Some.field-0 _ refl),
-            rest ∙ rw (rw known.in-Some.is at known.pop.ensures.value, append_assoc));
-    }
-
-pub interner-impl-Interner-unpack-returns-clause-agrees :
-    goal.interner-impl-Interner-unpack-returns-clause-agrees-goal
-interner-impl-Interner-unpack-returns-clause-agrees known = search (bounds, entry_fields)
-
-pub interner-impl-Interner-with_capacity-invariant_of-result :
-    goal.interner-impl-Interner-with_capacity-invariant_of-result-goal
-interner-impl-Interner-with_capacity-invariant_of-result known = record {
-  invariant = (search rules, search rules,
-      record {
-        size = grind_qf;
-        counted = grind_qf (taken-le-length known.new.result);
-        half = grind_qf;
-      });
-}
-
-pub interner-make_room-returns-clause-size : goal.interner-make_room-returns-clause-size-goal
-interner-make_room-returns-clause-size known =
-    let old = length known.args.slots.old in
-    let new : length known.args.slots.new ≡ max (old * 2 * 2) 64 = grind usual in
-    rw new (
-      IsPowerOfTwo-max (old * 2 * 2)
-        (IsPowerOfTwo-double (old * 2) (IsPowerOfTwo-double old known.requires.room.size)))
-
-pub interner-make_room-returns-clause-first : goal.interner-make_room-returns-clause-first-goal
-interner-make_room-returns-clause-first known =
-    let count = known.max-count.result in grind (usual, taken-replicate count)
-
-pub interner-occupy-returns-then-deref-eq4294967295-clause-count :
-    goal.interner-occupy-returns-then-deref-eq4294967295-clause-count-goal
-interner-occupy-returns-then-deref-eq4294967295-clause-count known =
-    let slots = known.args.slots.old in
-    let inside : known.slot.result < length slots = grind usual in
-    let new : known.args.slots.new ≡ set slots known.slot.result known.args.position = grind_qf in
-    rw new (grind_qf only (taken-set slots known.slot.result known.args.position inside))
-
-pub interner-occupy-unreachable!abort-allowed : goal.interner-occupy-unreachable!abort-allowed-goal
-interner-occupy-unreachable!abort-allowed known =
-    let step-loop = known.loop-step.invariant in
-    let step-holds = step-loop.holds in
-    λ _.
-      let never : ⊥ =
-        let (step, early, is_vacant) =
-          reaches_vacant known.args.slots.old known.args.hash known.requires.size (grind usual)
-            known.requires.room in
-        step-holds.1 step (grind usual) (rw step-holds.0 is_vacant) in
-      absurd never

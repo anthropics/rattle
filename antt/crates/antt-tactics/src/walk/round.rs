@@ -1,377 +1,514 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A round of `simp`, in which each place is offered after its parts; and the goal with calls written out.
+//! A head with its frames. Its places are the arguments, the prefixes (the head with its first so many frames), what the first eliminator or
+//! projection waits on, and the cases of eliminators. In a `Way`, frame `k` is part `2k` and the prefix before it part `2k + 1`.
 
-use super::visit::{Is, MAY_HIDE, Order, PASSED_CASES, Place, Role, Seeker, Seen, Walk, folded};
-use super::{Here, How, Quiet, Round, Rules, Ty, typed_by_itself};
-use crate::calls::{Reading, Shown};
+use super::told::{Head, Step};
+use super::visit::{Is, Order, PASSED_CASES, Place, Role, Seeker, Walk};
+use super::{IN_THE_CASES, Ty};
+use crate::calls::Shown;
+use crate::matcher::{Frame, Spine};
 use crate::{Res, Tc};
-use antt_values::{Cx, DefId, Subst, Tag, Tm, Val, View};
+use antt_values::value::{META, SYM};
+use antt_values::{ConId, DefId, Kind, Node, Tag, Tm, Val, View};
 
-/// The seeker of a round: it offers each place of known type to the rules.
-struct Offers<'r> {
-    rules: &'r mut dyn Rules,
-    not_inside: Option<u64>,
-    apart: bool,
-    breaks_off_at: u64,
-    /// the round has given up
-    cut: bool,
-    /// how many places were left alone because they are frozen
-    frozen: u64,
-    /// what the faces around assume of the call's context
-    assumed: Val,
-    out: Round,
+/// A spine that is being visited.
+pub(super) struct Chain {
+    s: Spine,
+    /// the types of the prefixes, as far as they have been asked for; `NONE` where unknown
+    tys: Vec<Val>,
+    /// what each frame holds, if that has changed: an argument, or an eliminator with its indices
+    news: Vec<Option<Tm>>,
+    /// the prefix of so many frames has been replaced by this
+    front: Option<(usize, Tm)>,
+    /// the arguments that are no places: index equations, and the indices that they name
+    barred: Vec<bool>,
+    /// the prefix of so many frames is entered as a place by itself, so the frames in it are not visited here
+    waited: Option<usize>,
+    /// eliminators that were visited and have not changed, at the numbers of their frames
+    stay: Vec<Val>,
+    /// of a long spine, once asked: the prefixes, but for those that end between two arguments
+    fronts: Vec<Val>,
+    /// so many frames belong to the head and are no places: a path constructor's parameters, and in a round all that stand over a blank
+    own: usize,
 }
 
-/// The counters before a value is visited.
-#[derive(Clone, Copy)]
-struct Gauge {
-    counts: (u64, u32),
-    stirred: u64,
-    lacked: u32,
-    frozen: u64,
+/// From so many frames on, a spine is not gone down anew for each prefix.
+const LONG: usize = 64;
+
+/// The kind of the same constant where arguments are missing.
+fn short_of_arguments(kind: Kind) -> Kind {
+    match kind {
+        Kind::Data => Kind::DataPart,
+        Kind::Record => Kind::RecordPart,
+        Kind::PathCon => Kind::PathConPart,
+        part => part,
+    }
 }
 
-/// How the visit moved them, which a reuse has to repeat.
-#[derive(Clone)]
-struct Moved {
-    asked: bool,
-    fits: u32,
-    /// `LACKED` and `INSIDE`
-    lack: u8,
-}
-
-/// Bits beside the walk's marks: look-ups were barred somewhere in the value; and the value itself lay inside `⦃ ⦄`.
-const LACKED: u8 = 4;
-const INSIDE: u8 = 8;
-
-impl Offers<'_> {
-    /// Those bits, of the visit since `before`.
-    fn lack(w: &Walk<Self>, tc: &Tc, before: Gauge) -> u8 {
-        match tc.matcher.lacked != before.lacked {
-            true if w.inside => LACKED | INSIDE,
-            true => LACKED,
-            false => 0,
+impl Chain {
+    /// As what the prefix of `k` frames is put to the seeker.
+    fn next(&self, k: usize) -> Is {
+        match self.s.frames[k] {
+            Frame::App(_) => Is::Applied,
+            Frame::ExtApp(_) => Is::AtDimensions,
+            Frame::Proj(_) => Is::Projected,
+            Frame::Elim(_) => Is::Eliminated,
         }
     }
 
-    /// Look-ups are barred at the place in hand.
-    fn bars(w: &Walk<Self>, tc: &mut Tc) -> bool {
-        w.inside && w.s.not_inside.is_some_and(|it| tc.steps() >= it) && !tc.gives_a_value()
+    /// The prefix of `k` frames. A head that is not neutral holds the arguments itself, as its last parts.
+    #[inline(never)]
+    fn cut(&mut self, tc: &mut Tc, k: usize) -> Val {
+        let (head, n) = (self.s.head, self.s.frames.len());
+        if head.neutral() && n >= LONG && k < n {
+            return self.front(tc, k);
+        }
+        if head.neutral() || k == n {
+            return tc.cut(&self.s, k);
+        }
+        let (parts, kind) = (tc.m.parts(head), short_of_arguments(tc.m.kind(head)));
+        let flags = head.flags() & (SYM | META);
+        let front = parts.to(parts.len() - n + k).iter();
+        tc.m.make(kind, Tag::Lam, tc.m.aux(head), flags, front)
     }
 
-    /// Whether an earlier result holds here. One for which look-ups were barred holds only where they are barred too, and counts again.
-    fn lacks_again(w: &Walk<Self>, tc: &mut Tc, lack: u8) -> bool {
-        let barred = w.s.not_inside.is_some() && (lack & INSIDE == 0 || Offers::bars(w, tc));
-        tc.matcher.lacked += u32::from(barred && lack & LACKED != 0);
-        barred || lack & LACKED == 0
-    }
-
-    /// The key of the value's note between rounds. A V type's equivalence has none: its visit turns on its role.
-    fn quiet(w: &Walk<Self>, tc: &Tc, p: &Place, v: Val) -> Option<Quiet> {
-        let apart = is_a_word(v) || matches!(p.role, Role::Equivalence(_) | Role::Map(_));
-        (!apart).then_some(())?;
-        let ty = if typed_by_itself(tc, v) {
-            Ty::Type
-        } else {
-            p.ty
+    /// The same of a long spine with a neutral head.
+    fn front(&mut self, tc: &mut Tc, k: usize) -> Val {
+        let (all, n) = (&self.s.frames, self.s.frames.len());
+        let applied = |j: usize| matches!(all[j], Frame::App(_));
+        let kept = |&j: &usize| j == 0 || j == n || !(applied(j - 1) && applied(j));
+        let part = |whole, head, frames: &[Frame]| Spine {
+            whole,
+            head,
+            frames: frames.to_vec(),
         };
-        let bits = [
-            matches!(p.ty, Ty::Of(_)),
-            w.reading.held,
-            w.reading.computed,
-            w.cases,
-        ];
-        let bits = (bits.iter()).fold(0, |all, &it| all << 1 | u32::from(it));
-        Some((v, ty, w.s.assumed, bits))
+        if self.fronts.is_empty() {
+            let mut lower = part(self.s.whole, self.s.head, all);
+            self.fronts = vec![lower.whole; n + 1];
+            for j in (0..n).rev().filter(kept) {
+                lower.whole = tc.cut(&lower, j);
+                lower.frames.truncate(j);
+                self.fronts[j] = lower.whole;
+            }
+        }
+        if kept(&k) {
+            return self.fronts[k];
+        }
+        let (from, to) = ((0..k).rfind(kept), (k..n).find(kept));
+        let (from, to) = (from.unwrap_or(0), to.unwrap_or(n));
+        let run = part(self.fronts[to], self.fronts[from], &all[from..to]);
+        tc.cut(&run, k - from)
+    }
+
+    /// The type of the prefix of `k` frames, or `NONE`.
+    #[inline(never)]
+    fn type_at(&mut self, tc: &mut Tc, k: usize) -> Val {
+        while self.tys.len() <= k {
+            let Some(&before) = self.tys.last() else {
+                let head = self.s.head;
+                self.tys
+                    .push(match tc.m.has_lenv(head) && !tc.m.is_closure(head) {
+                        true => tc.m.function(head).0,
+                        false => tc.m.type_of(head),
+                    });
+                continue;
+            };
+            let at = self.tys.len() - 1;
+            let ty = match self.s.frames[at] {
+                Frame::App(a) => match tc.m.force(before) {
+                    pi if pi.tag() == Tag::Pi => tc.m.pi_cod(pi, a),
+                    _ => Val::NONE,
+                },
+                Frame::Proj(label) => {
+                    let (of, record) = (tc.m.force(before), self.cut(tc, at));
+                    tc.m.field_by_name(of, record, label).unwrap_or(Val::NONE)
+                }
+                Frame::ExtApp(_) if before == Val::NONE => Val::NONE,
+                Frame::Elim(whole) | Frame::ExtApp(whole) => tc.m.type_of(whole),
+            };
+            self.tys.push(ty);
+        }
+        self.tys[k]
+    }
+
+    /// The type of the argument in frame `k`, or `NONE`.
+    fn domain(&mut self, tc: &mut Tc, k: usize) -> Val {
+        let ty = self.type_at(tc, k);
+        match tc.m.force(ty) {
+            pi if pi.tag() == Tag::Pi => tc.m.pi_dom(pi),
+            _ => Val::NONE,
+        }
     }
 }
 
-/// Nothing is remembered of it: to offer it costs no more than to look it up.
-fn is_a_word(v: Val) -> bool {
-    matches!(v.tag(), Tag::Imm | Tag::Nat | Tag::Dim | Tag::Con0)
-}
-
-/// What tells `cx` apart if it assumes more of the call's context than the call does; else `NONE`.
-fn assumed(tc: &mut Tc, cx: Cx) -> Val {
-    let (call, front) = (tc.of_the_call, tc.m.cut(cx.env.list, tc.of_the_call.depth));
-    match front == call.env.list && cx.held() == call.held() {
-        true => Val::NONE,
-        false => tc.m.mk_tuple([front, cx.env.lv.word()]),
-    }
-}
-
-impl Seeker for Offers<'_> {
-    const ORDER: Order = Order::Round;
-    const ANNOTATES: bool = false;
-    type Gauge = Gauge;
-    type Kept = Moved;
-
-    fn passes_by(w: &mut Walk<Self>, _: &mut Tc, _: Cx, _: Val) -> bool {
-        w.stop
-    }
-
-    fn passes_by_at(w: &mut Walk<Self>, tc: &mut Tc, _: &Place) -> bool {
-        if tc.steps() > w.s.breaks_off_at {
-            (w.s.cut, w.stop) = (true, true);
-        }
-        w.stop
-    }
-
-    fn at(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, v: Val, is: Is) -> Res<Option<Tm>> {
-        let Ty::Of(ty) = p.ty else { return Ok(None) };
-        if w.s.rules.frozen(p.way) {
-            w.s.frozen += 1;
-            return Ok(None);
-        }
-        let part = match is {
-            Is::Applied => Some(false),
-            Is::AtDimensions => Some(true),
-            _ => None,
-        };
-        let head = if is == Is::Whole { v } else { tc.head_of(v) };
-        let stuck_call = match tc.m.view(head) {
-            head if part.is_some() => matches!(head, View::Call(..) | View::Rigid(..)),
-            View::Call(..) => tc.read(head, w.reading).stuck,
-            _ => v.neutral() && tc.read(v, w.reading).stuck,
-        };
-        let here = Here {
-            cx: p.cx,
-            v,
-            ty,
-            part,
-            stuck_call,
-            face: w.face.id,
-            under: w.face.under,
-            way: p.way,
-            inside: Offers::bars(w, tc),
-        };
-        // (a side condition may walk goals of its own)
-        let names = tc.ways.anew();
-        let new = w.s.rules.at(tc, &here);
-        tc.ways.goes_on(names);
-        let new = new?;
-        w.count = w.count.saturating_add(new.is_some().into());
-        Ok(new)
-    }
-
-    fn tries(w: &mut Walk<Self>, _: &mut Tc, is: Is) -> bool {
-        matches!(is, Is::Projected | Is::Eliminated)
-            || w.s.rules.tries_parts(is == Is::AtDimensions)
-    }
-
-    fn gauge(w: &mut Walk<Self>, tc: &mut Tc) -> Gauge {
-        Gauge {
-            counts: w.s.rules.counts(),
-            stirred: w.s.rules.stirred(),
-            lacked: tc.matcher.lacked,
-            frozen: w.s.frozen,
-        }
-    }
-
-    fn keeps(
-        w: &mut Walk<Self>,
-        tc: &mut Tc,
-        p: &Place,
-        before: Gauge,
-        new: Option<Tm>,
-    ) -> Option<Moved> {
-        let shared = !(is_a_word(folded(tc, p.v)) || w.s.apart && new.is_some());
-        (shared && w.s.frozen == before.frozen).then_some(())?;
-        let now = w.s.rules.counts();
-        Some(Moved {
-            asked: now.0 != before.counts.0,
-            fits: before.counts.1.saturating_sub(now.1),
-            lack: Offers::lack(w, tc, before) * u8::from(w.inside),
-        })
-    }
-
-    fn holds_there_alone(it: &Moved) -> bool {
-        it.asked
-    }
-
-    fn again(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, seen: &Seen<Moved>) -> bool {
-        let it = &seen.own;
-        if !Offers::lacks_again(w, tc, it.lack) {
-            return false;
-        }
-        w.s.rules.again(it.asked, it.fits);
-        if let (Some(t), Ty::Of(ty)) = (seen.new, p.ty) {
-            w.s.out.shared.push((p.cx, t, ty));
-        }
-        true
-    }
-
-    fn is_quiet(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, v: Val) -> bool {
-        let note = Offers::quiet(w, tc, p, v).and_then(|it| w.s.rules.quiet(it, None));
-        let note = note.filter(|&it| Offers::lacks_again(w, tc, it));
-        w.marks |= note.unwrap_or(0) & (PASSED_CASES | MAY_HIDE);
-        note.is_some()
-    }
-
-    fn anew(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, v: Val) -> Res<Option<Tm>> {
+impl<S: Seeker> Walk<'_, S> {
+    /// A neutral, or a call that stays folded. The fields that η shows come first, then the spine, from which the unchanged fields project.
+    #[inline(never)]
+    pub(super) fn neutral(&mut self, tc: &mut Tc, p: &Place, shown: &Shown) -> Res<Option<Tm>> {
         tc.m.meter.probe();
-        let before = Offers::gauge(w, tc);
-        let new = w.anew(tc, p, v)?;
-        let still = w.s.rules.stirred() == before.stirred && w.s.frozen == before.frozen;
-        if new.is_none()
-            && still
-            && !w.stop
-            && let Some(it) = Offers::quiet(w, tc, p, v)
-        {
-            let note = w.marks | Offers::lack(w, tc, before);
-            w.s.rules.quiet(it, Some(note));
+        // η looks into a stuck call, a match on a call that the computed reading shows, and what is no call. With `held`, a constant at arguments that does not unfold counts as a call that is not stuck.
+        let shut = |tc: &mut Tc| {
+            let head = tc.head_of(shown.v);
+            matches!(tc.m.view(head), View::Rigid(_, _, args) if !args.is_empty())
+        };
+        let Some(s) = tc.spine(shown.v) else {
+            return Ok(None);
+        };
+        let matched =
+            self.reading.computed && s.frames.iter().any(|it| matches!(it, Frame::Elim(_)));
+        let waits =
+            shown.stuck || matched || shown.call.is_none() && !(self.reading.held && shut(tc));
+        // (the computed reading also shows a stuck call with an elimination over it; the parts of that do not count as lying in its arguments)
+        let applied = || s.frames.iter().all(|it| matches!(it, Frame::App(_)));
+        let around = (shown.call).filter(|_| shown.stuck && (!self.reading.computed || applied()));
+        self.around.extend(around.map(|it| DefId(tc.m.aux(it))));
+        let fields = match waits {
+            true => self.by_eta(tc, p, shown.v)?,
+            false => None,
+        };
+        let mut chain = Box::new(self.chain(tc, s, shown.call.is_some()));
+        self.along(tc, p, &mut chain)?;
+        if around.is_some() {
+            self.around.pop();
         }
-        Ok(new)
+        let new = self.relinked(tc, p, &mut chain);
+        let Some(fields) = fields else { return Ok(new) };
+        let whole = new.unwrap_or_else(|| self.keep(tc, p.cx, shown.v, p.ty));
+        Ok(Some(super::eta::around(tc, p.cx, fields, whole)))
     }
 
-    fn under<'x, T>(
-        w: &mut Walk<'x, Self>,
-        tc: &mut Tc,
-        s: Subst,
-        work: impl FnOnce(&mut Walk<'x, Self>, &mut Tc) -> T,
-    ) -> T {
-        let outer = w.s.assumed;
-        if tc.assumes_of_the_call(s) {
-            w.s.assumed = tc.m.mk_tuple([outer, s.word]);
-        }
-        let done = work(w, tc);
-        w.s.assumed = outer;
-        done
+    /// A type former, eliminator or path constructor, at all or some of its arguments.
+    #[inline(never)]
+    pub(super) fn constant(&mut self, tc: &mut Tc, p: &Place, v: Val) -> Res<Option<Tm>> {
+        tc.m.meter.probe();
+        let frames = tc.m.function(v).1.iter().map(Frame::App).collect();
+        let (whole, head) = (v, v);
+        let s = Spine {
+            whole,
+            head,
+            frames,
+        };
+        let mut chain = Box::new(self.chain(tc, s, false));
+        self.along(tc, p, &mut chain)?;
+        Ok(self.relinked(tc, p, &mut chain))
     }
 
-    fn writes_cases(w: &mut Walk<Self>, tc: &mut Tc, cx: Cx, t: Tm) -> Res {
-        if w.is_too_large(tc, (t, cx.depth), w.start.depth - 1) {
-            (w.s.cut, w.stop) = (true, true);
+    /// The spine before its visit. The head and each frame cost a step here, visited or not.
+    #[inline(never)]
+    fn chain(&mut self, tc: &mut Tc, s: Spine, a_call: bool) -> Chain {
+        let n = s.frames.len();
+        for _ in 0..if n > 0 { n + 1 } else { 0 } {
+            tc.spend(1);
+            tc.m.deeper();
+        }
+        let mut barred = vec![false; n];
+        for (k, &frame) in s.frames.iter().enumerate() {
+            if let Frame::Elim(frame) = frame {
+                let equations = tc.index_equations(frame, &s.frames[k + 1..]);
+                (0..64.min(n - k - 1)).for_each(|j| barred[k + 1 + j] |= equations >> j & 1 == 1);
+            }
+        }
+        let waits = |it: &Frame| matches!(it, Frame::Elim(_) | Frame::Proj(_));
+        let first = s.frames.iter().position(waits);
+        let own = match tc.m.kind(s.head) {
+            Kind::Blank if S::ORDER == Order::Round => n,
+            Kind::PathCon | Kind::PathConPart => {
+                n.min(tc.m.con_of(ConId(tc.m.aux(s.head))).1.params.len())
+            }
+            _ => 0,
+        };
+        // What the first eliminator or projection waits on is entered in a round, and under a call that the computed reading shows, if its type is known.
+        let whole = S::ORDER == Order::Round && own < n || a_call && self.reading.computed;
+        let tys = Vec::from_iter(self.blind.contains(&s.head).then_some(Val::NONE));
+        let mut it = Chain {
+            s,
+            tys,
+            news: vec![None; n],
+            front: None,
+            barred,
+            waited: None,
+            stay: Vec::new(),
+            fronts: Vec::new(),
+            own,
+        };
+        it.waited = first.filter(|&k| whole && it.type_at(tc, k) != Val::NONE);
+        it
+    }
+
+    /// Visits the places of the spine: first the inside of a stuck form of the cube at its head. Then, in `f a b`, a pattern meets `f a`, `f`, `a`, `b`.
+    /// A term meets `b`, `f a`, `a`, `f`, and nothing within a prefix that it has replaced. A round meets `b`, `a`, then `f` and `f a`; it
+    /// asks at no prefix that holds a changed frame, and at none once a prefix is replaced.
+    fn along(&mut self, tc: &mut Tc, p: &Place, c: &mut Chain) -> Res {
+        tc.m.meter.probe();
+        let (n, from) = (c.s.frames.len(), c.waited.unwrap_or(c.own));
+        if c.waited.is_none() && c.s.head.neutral() {
+            c.front = self.head_of_the_cube(tc, p, c.s.head)?.map(|t| (0, t));
+        }
+        match S::ORDER {
+            Order::Pattern => {
+                for k in (from..n).rev() {
+                    self.prefix(tc, p, c, k)?;
+                }
+                for k in from..n {
+                    self.frame(tc, p, c, k)?;
+                }
+            }
+            Order::Term => {
+                for k in (from..n).rev() {
+                    self.frame(tc, p, c, k)?;
+                    if c.front.is_none() {
+                        self.prefix(tc, p, c, k)?;
+                    }
+                    if c.front.is_some_and(|it| it.0 == k) {
+                        break;
+                    }
+                }
+            }
+            Order::Round => {
+                for k in (from..n).rev() {
+                    self.frame(tc, p, c, k)?;
+                }
+                let changed = c.news.iter().position(Option::is_some);
+                for k in from..changed.map_or(n, |it| it + 1) {
+                    if c.front.is_none() {
+                        self.prefix(tc, p, c, k)?;
+                    }
+                }
+            }
         }
         Ok(())
     }
 
-    fn is_waited_on(w: &mut Walk<Self>, t: Tm) {
-        w.s.out.waited_on.insert(t);
-    }
-
-    fn goes_inside(w: &mut Walk<Self>, tc: &mut Tc, head: Val, k: usize) -> bool {
-        w.s.not_inside.is_some() && tc.in_brackets(head, k)
-    }
-}
-
-/// Offers the places of the type `goal` to the rules, each after all that lies within it, and rebuilds the goal over their answers. Those are
-/// terms over the dimension that stands last in `cx`. For `plain` see [`crate::motive::Target::plain`].
-pub fn round(
-    tc: &mut Tc,
-    (cx, goal): (Cx, Val),
-    (how, plain): (How, bool),
-    rules: &mut dyn Rules,
-) -> Res<Round> {
-    let offers = Offers {
-        rules,
-        not_inside: how.not_inside,
-        apart: how.apart,
-        breaks_off_at: how.breaks_off_at,
-        cut: false,
-        frozen: 0,
-        assumed: assumed(tc, cx),
-        out: Round::default(),
-    };
-    let reading = Reading {
-        opened: how.opened,
-        held: how.held,
-        computed: how.computed,
-        by_clauses: false,
-        round: true,
-    };
-    let mut w = Walk::new(offers, cx, reading, (how.cases, plain));
-    let body = w.over(tc, goal)?;
-    tc.matcher.cut_short.update(|was| was || w.s.cut);
-    Ok(Round {
-        body: body.filter(|_| !w.s.cut),
-        places: w.count,
-        passed_cases: w.marks & PASSED_CASES != 0,
-        may_hide: w.marks & MAY_HIDE != 0,
-        ..w.s.out
-    })
-}
-
-/// The seeker of [`settled`]: it replaces calls by what they show, and nothing else.
-struct Settles {
-    computed: bool,
-}
-
-impl Settles {
-    /// The form that is shown, and whether it is to be written though no part of it changes.
-    fn form(w: &Walk<Self>, tc: &mut Tc, v: Val) -> (Shown, bool) {
-        let (mut shown, mut opened) = (tc.shown(v, w.reading), Vec::new());
-        if w.s.computed {
-            let fired = shown.fired;
-            return (shown, fired);
+    /// The prefix of `k` frames. It is put to the seeker and not entered, unless it is what is waited on.
+    #[inline(never)]
+    fn prefix(&mut self, tc: &mut Tc, p: &Place, c: &mut Chain, k: usize) -> Res {
+        tc.m.meter.probe();
+        let (is, whole) = (c.next(k), c.waited == Some(k));
+        // (the search for a term counts a prefix of unknown type as untested, whether or not it would try it)
+        let blind = |tc: &mut Tc, c: &mut Chain| {
+            let may_be =
+                c.s.whole.meta() || c.s.head.tag() == Tag::Var && c.type_at(tc, 0) == Val::NONE;
+            S::ORDER == Order::Term && may_be && c.type_at(tc, k) == Val::NONE
+        };
+        if self.stop || !(whole || S::tries(self, tc, is) || blind(tc, c)) {
+            return Ok(());
         }
-        while let Some(d) = shown.call.map(|it| DefId(tc.m.aux(it)))
-            && !opened.contains(&d)
-            && tc.waits_on_a_field(shown.v)
-        {
-            opened.push(d);
-            let opened = &opened[..];
-            shown = tc.shown(
-                shown.v,
-                Reading {
-                    opened,
-                    round: false,
-                    ..w.reading
-                },
-            );
+        let v = c.cut(tc, k);
+        let passes = match whole {
+            true => self.passes_by(tc, p.cx, v),
+            false => S::passes_a_front_by(self, tc, p.cx, v),
+        };
+        if passes {
+            return Ok(());
         }
-        (shown, !opened.is_empty())
-    }
-}
-
-impl Seeker for Settles {
-    const ORDER: Order = Order::Round;
-    const TRIES_UNTYPED: bool = true;
-    type Gauge = ();
-    type Kept = ();
-
-    fn passes_by(_: &mut Walk<Self>, _: &mut Tc, _: Cx, _: Val) -> bool {
-        false
-    }
-
-    fn at(w: &mut Walk<Self>, tc: &mut Tc, p: &Place, v: Val, is: Is) -> Res<Option<Tm>> {
-        let (shown, gives_way) = Settles::form(w, tc, v);
-        Ok((gives_way && is == Is::Whole).then(|| w.keep(tc, p.cx, shown.v, p.ty)))
+        let ty = Ty::known(c.type_at(tc, k));
+        let mut here = p.part(2 * k + 1, v, ty);
+        let new = if whole {
+            here.role = Role::Waited;
+            self.trail
+                .push(Step::Word("what an eliminator or a projection waits on"));
+            self.enter(tc, &here)?
+        } else {
+            self.trail
+                .push(Step::Applied(Head::Of(c.s.head), (k - c.own) as u32));
+            self.asks(tc, &here, v, is)?
+        };
+        self.trail.pop();
+        c.front = new.map(|t| (k, t)).or(c.front);
+        Ok(())
     }
 
-    fn tries(_: &mut Walk<Self>, _: &mut Tc, _: Is) -> bool {
-        false
+    /// What frame `k` holds: an argument that is no dimension, face or proof of a face, or an eliminator's cases. An argument is told by the
+    /// number of its frame, from 1, without the frames that belong to the head.
+    #[inline(never)]
+    fn frame(&mut self, tc: &mut Tc, p: &Place, c: &mut Chain, k: usize) -> Res {
+        tc.m.meter.probe();
+        match c.s.frames[k] {
+            Frame::App(a) if !c.barred[k] && !self.passes_by(tc, p.cx, a) => {
+                let dom = c.domain(tc, k);
+                let sort = tc.m.open(dom);
+                if matches!(
+                    tc.m.view(sort),
+                    View::Interval | View::CofSort | View::ProofSort(_)
+                ) {
+                    return Ok(());
+                }
+                let (outer, head) = (self.inside, c.s.head);
+                let own = k < 64 && c.s.frames[..k].iter().all(|it| matches!(it, Frame::App(_)));
+                self.inside = outer || own && S::goes_inside(self, tc, head, k);
+                self.trail
+                    .push(Step::Argument(Head::Of(head), (k + 1 - c.own) as u32));
+                c.news[k] = self.enter(tc, &p.part(2 * k, a, Ty::known(dom)))?;
+                self.trail.pop();
+                self.inside = outer;
+            }
+            Frame::Elim(frame) => c.news[k] = self.eliminator(tc, p, c, (frame, k))?,
+            _ => {}
+        }
+        Ok(())
     }
 
-    fn gauge(_: &mut Walk<Self>, _: &mut Tc) {}
-
-    fn keeps(_: &mut Walk<Self>, _: &mut Tc, _: &Place, _: (), _: Option<Tm>) -> Option<()> {
-        Some(())
+    /// Motives, cases and indices of the frame count as a single place, which only a reading of cases enters. Gives their new term, if any.
+    #[inline(never)]
+    fn eliminator(
+        &mut self,
+        tc: &mut Tc,
+        p: &Place,
+        c: &mut Chain,
+        (frame, k): (Val, usize),
+    ) -> Res<Option<Tm>> {
+        tc.m.meter.probe();
+        let View::Elim(_, _, cases, indices) = tc.m.view(frame) else {
+            return Ok(None);
+        };
+        if !self.cases {
+            self.marks |= PASSED_CASES;
+            return Ok(None);
+        }
+        if ([cases].into_iter().chain(indices.iter())).all(|it| S::passes_by(self, tc, p.cx, it)) {
+            tc.spend(1);
+            tc.m.deeper();
+            return Ok(None);
+        }
+        let whole = tc.m.elim_whole(frame, 0);
+        let (ty, args) = tc.m.function(whole);
+        let here = p.part(2 * k, whole, Ty::known(tc.m.along(ty, args, false)));
+        let Some(new) = self.part(tc, Step::Word("an eliminator's cases"), &here)? else {
+            // (with no indices, what `cases_kept` writes is a term of `whole`)
+            if indices.is_empty() {
+                c.stay.resize(c.s.frames.len(), Val::NONE);
+                c.stay[k] = whole;
+            }
+            return Ok(None);
+        };
+        S::writes_cases(self, tc, p.cx, new)?;
+        Ok(Some(new))
     }
 
-    fn again(_: &mut Walk<Self>, _: &mut Tc, _: &Place, _: &Seen<()>) -> bool {
-        true
+    /// Whether changed cases, a term at the given depth, have more than `IN_THE_CASES` nodes. A part is untouched if it names no variable of the
+    /// walk's first context from `level` on. Such a part counts as a graph, the rest as a tree.
+    pub fn is_too_large(&mut self, tc: &mut Tc, it: (Tm, u32), level: u32) -> bool {
+        self.nodes(tc, it, level) > IN_THE_CASES
     }
 
-    fn shown(w: &mut Walk<Self>, tc: &mut Tc, v: Val) -> Res<Shown> {
-        Ok(Settles::form(w, tc, v).0)
+    fn nodes(&mut self, tc: &mut Tc, (t, depth): (Tm, u32), level: u32) -> u64 {
+        tc.m.meter.probe();
+        if let Some(&known) = self.nodes.get(&(t, depth)) {
+            return known;
+        }
+        if !(tc.m.terms).mentions(t, depth - self.start.depth, depth - level) {
+            let all = tc.m.terms.sizes(t, IN_THE_CASES + 1).0;
+            self.nodes.insert((t, depth), all);
+            return all;
+        }
+        let mut all = 1;
+        for (kid, more) in tc.m.terms.kids(t) {
+            if all <= IN_THE_CASES {
+                all += self.nodes(tc, (kid, depth + more), level);
+            }
+        }
+        self.nodes.insert((t, depth), all);
+        all
     }
-}
 
-/// Another spelling of `ty`, on which `simp` may begin again. Under `computed` every call that has taken a step is replaced by the form in
-/// which a first round meets it. Otherwise the calls are unfolded that are handed a variable whole and are blocked by one of its fields.
-/// `None`: the spelling would be the same, or the walk was refused.
-pub fn settled(tc: &mut Tc, cx: Cx, ty: Val, computed: bool) -> Option<Val> {
-    let reading = Reading {
-        opened: &[],
-        held: false,
-        computed: false,
-        by_clauses: false,
-        round: true,
-    };
-    let mut w = Walk::new(Settles { computed }, cx, reading, (false, false));
-    let body = w.over(tc, ty).ok()??;
-    Some(tc.m.eval_in(cx.env, body))
+    /// The unchanged eliminator of a frame, to be applied to what it takes apart: by its name if it has one, else with its cases as their text.
+    fn cases_kept(&mut self, tc: &mut Tc, p: &Place, frame: Val, visited: Option<Val>) -> Tm {
+        let View::Elim(sort, _, cases, indices) = tc.m.view(frame) else {
+            unreachable!("an eliminator")
+        };
+        let named = tc.cases_by_name(frame).unwrap_or_else(|| {
+            let cases = tc.m.open(cases);
+            let cases = tc.m.cases_as_written(cases);
+            let text = (tc.m.kind(cases) == Kind::Cases).then(|| tc.m.text_in(cases));
+            match text.and_then(|t| tc.m.terms.cases(t)) {
+                Some(it) if it.0 == sort => cases,
+                _ => tc.m.elim_part(cases, Some(sort)),
+            }
+        });
+        let cases = tc.m.quote(p.cx, named);
+        if let Some(it) = visited {
+            S::leaves(self, tc, p.cx, it, cases);
+        }
+        let kept = |x| self.keep(tc, p.cx, x, Ty::Unknown);
+        let indices = Vec::from_iter(indices.iter().map(kept));
+        tc.app(cases, &indices)
+    }
+
+    /// The head with its first `k` frames, read as one value, so that it has the name of the `let` that it is. Its last arguments are places
+    /// that are left alone.
+    fn front_kept(&mut self, tc: &mut Tc, p: &Place, c: &mut Chain, k: usize) -> Tm {
+        for j in (c.own..k).rev() {
+            let Frame::App(a) = c.s.frames[j] else { break };
+            let dom = c.domain(tc, j);
+            self.keep_place(tc, p.cx, a, Ty::known(dom));
+        }
+        let v = c.cut(tc, k);
+        self.keep(tc, p.cx, v, Ty::Unknown)
+    }
+
+    /// The spine written anew, if something in it has changed. With `ANNOTATES`, a record literal that comes under a projection gives the field,
+    /// and another introduction that comes under an application, projection or path application gets its type, which the kernel cannot infer.
+    #[inline(never)]
+    fn relinked(&mut self, tc: &mut Tc, p: &Place, c: &mut Chain) -> Option<Tm> {
+        tc.m.meter.probe();
+        let first = c.news.iter().position(Option::is_some);
+        let (from, mut t, mut changed) = match (c.front, first) {
+            (Some((k, t)), _) => (k, t, true),
+            (None, None) => return None,
+            (None, Some(first)) => {
+                let k = first.max(c.own);
+                (k, self.front_kept(tc, p, c, k), false)
+            }
+        };
+        let mut args = Vec::new();
+        for k in from..c.s.frames.len() {
+            let frame = c.s.frames[k];
+            if !matches!(frame, Frame::App(_)) {
+                t = tc.app(t, &std::mem::take(&mut args));
+            }
+            if changed && matches!(frame, Frame::Proj(_) | Frame::Elim(_)) {
+                S::is_waited_on(self, t);
+            }
+            if S::ANNOTATES && k == from && !matches!(frame, Frame::Elim(_)) {
+                if let (Frame::Proj(label), Node::Rec(labels, fields)) = (frame, tc.m.node(t)) {
+                    let at = tc.m.terms.labels(labels).iter().position(|&it| it == label);
+                    t = fields[at.expect("a field")];
+                    c.front = Some((k + 1, t));
+                    return self.relinked(tc, p, c);
+                }
+                if !tc.m.infers(t)
+                    && let Some(ty) = c.type_at(tc, k).some()
+                {
+                    let ty = self.keep(tc, p.cx, ty, Ty::Type);
+                    t = tc.mk(Node::The(ty, t));
+                }
+            }
+            match frame {
+                Frame::App(a) => args.push(c.news[k].unwrap_or_else(|| {
+                    let dom = c.domain(tc, k);
+                    self.keep_place(tc, p.cx, a, Ty::known(dom))
+                })),
+                Frame::Proj(label) => t = tc.mk(Node::Proj(t, label)),
+                Frame::Elim(frame) => {
+                    let cases = match c.news[k] {
+                        Some(new) => new,
+                        None => {
+                            let visited = c.stay.get(k).and_then(|it| it.some());
+                            self.cases_kept(tc, p, frame, visited)
+                        }
+                    };
+                    t = tc.app(cases, &[t]);
+                }
+                Frame::ExtApp(frame) => {
+                    let dims = tc.m.parts(frame).from(1).iter();
+                    let dims = Vec::from_iter(dims.map(|r| tc.m.quote(p.cx, r)));
+                    t = tc.mk(Node::ExtApp(t, &dims));
+                }
+            }
+            changed = true;
+        }
+        Some(tc.app(t, &args))
+    }
 }

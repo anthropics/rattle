@@ -1,12 +1,8 @@
-{
- "functions": [
-  "flip"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "5.1"
- ],
- "derivation": "attack/walk6/p74-flip/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Sw, on, off, not
+
+abbrev pub flip : {b : Bool} → Sw b → Sw (not b)
+flip on = off
+flip off = on

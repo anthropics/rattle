@@ -1,10 +1,11 @@
--- expect: reject [ExpectedType] bad
--- message: a `let` binds a term of a type (or pretype), not a dimension, cofibration or proof; write it where it is used
+-- expect: reject [CofibrationNotEntailed] one
+-- message: wherever `i = 0 ∨ j = 0` holds
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `let` binds a term of a type or pretype. 𝕀, 𝔽 and [φ] are binder sorts, not types, and what they classify
--- cannot be `let`-bound (docs/kernel/core.md). Here the `let` has no annotation, so its sort is the dimension's own.
--- The words are the elaborator's: it refuses the `let` where it stands, and does not leave it to the kernel.
--- Twin: accept/cubical/DimensionLetBoundTwin.antt.
-abbrev bad : 𝕀 → Type 1
-bad i = let k = i in Type 0
+-- The empty system checked at `[φ] → [ψ] → A` stands under both hypotheses, and is accepted when they
+-- cannot hold together (accept/cubical/DeadUnderTheSecondHypothesis, `fine`). Where some combination of their
+-- clauses can hold it covers nothing, and is refused: in the words of the first hypothesis, the
+-- one the user has to give a face for first.
+-- Here `j = 0` and `i = 1` can hold together.
+abbrev one : (A : Type 0) (i j : 𝕀) → [ (i = 0) ∨ (j = 0) ] → [ i = 1 ] → A
+one A i j = [ ]

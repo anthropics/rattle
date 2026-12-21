@@ -1,56 +1,24 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.13, "What a call goes by". `assumption` waits for the type of `y`, which `zero` decides. The `elim` or the call around it has decided
--- the type of `z`, so it cannot be dropped and read anew. So `assumption` is made at the end of the case, or of the argument.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- `tag x` leaves of the blank at `W` only its field of nested units. `search` fills that, which its type alone forces, and can still wait for the type of `h` (docs/elaborator/s4 §4.5).
+data Bool : Type 0 where
+  true false : Bool
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+record One : Type 0 where
 
-data D : ℕ → Type 0 where
-  mk : (n : ℕ) → D n
+record Two : Type 0 where
+  one : One
 
-with : (n : ℕ) → D n → ℕ → ℕ
-with n d m = m
+record W : Type 0 where
+  b : Bool
+  two : Two
 
-app : {A B : Type 0} → (A → B → ℕ) → A → ℕ
-app f a = zero
+data Tag : Bool → Type 0 where
+  tag : (b : Bool) → Tag b
 
-keep : {n : ℕ} → ℕ → D n → D n
-keep m d = d
+abbrev call : (y : Bool) (w : W) (m : Bool) → Tag w.b → (Tag m → Tag y) → Tag m → Tag y
+call y w m t f = f
 
-in_a_case : (a n : ℕ) → D a → ℕ
-in_a_case a n d = app (λ y z. elim n [ zero ↦ with a assumption z | suc m ↦ m ]) zero
-
-in_a_later_case : (a n : ℕ) → D a → ℕ
-in_a_later_case a n d = app (λ y z. elim n [ zero ↦ z | suc m ↦ with a assumption m ]) zero
-
-in_a_case_of_a_case : (a n : ℕ) → D a → ℕ
-in_a_case_of_a_case a n d =
-    app (λ y z. elim n [ zero ↦ z | suc m ↦ elim m [ zero ↦ with a assumption a | suc k ↦ k ] ])
-      zero
-
-in_an_argument : (a c : ℕ) → c ≡ a → D a → ℕ
-in_an_argument a c e d = app (λ y z. with c (rw e (keep (with a assumption z) d)) zero) zero
-
--- the constant of an `unfold … in` bars the drop too
-app₁ : {A : Type 0} → (A → ℕ) → A → ℕ
-app₁ f a = zero
-
-beside_a_constant : (a n : ℕ) → D a → ℕ
-beside_a_constant a n d =
-    app₁ (λ y. elim n [ zero ↦ with a assumption unfold keep in zero | suc m ↦ m ]) zero
-
--- no check around is older than the blank
-data Two (B : Type 0) : Type 0 where
-  l r : B → Two B
-
-empty : {B : Type 0} → ((C : Type 0) → Two C) → Two B
-empty f = f _
-
-of_the_scrutinee : (a : ℕ) → D a → ((C : Type 0) → Two C) → ℕ
-of_the_scrutinee a d f = with a d (elim (empty f) [ l y ↦ with a assumption zero | r y ↦ y ])
+waits : (x y : Bool) → Tag y
+waits x y = call y _ _ (tag x) (λ h. search) (tag y)

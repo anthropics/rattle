@@ -1,15 +1,13 @@
--- expect: reject [InvalidSignature] W
--- theory: B4, S7
--- twin: accept/theory/B4ALambdaAtAnInfinitaryField.core.antt; broken: under the λ, k v stands under a coe, which is no boundary term
+-- expect: reject [InvalidSignature] T
+-- theory: B5
+-- twin: accept/theory/B5TwoTubes.core.antt; broken: the two tubes are written as one tube whose body is a system
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row B4: in lam(v ↦ m), m is a boundary term. 17.3: no coe is one.
+-- docs/kernel/theory-data.md, 17.3 "B5's tubes are a list, not a split": the grammar looks through
+-- the split that several tubes ARE in the annotated term, and through no other. A system written as
+-- one tube's body is no boundary term.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
-
-data W : Type 0 where
-  leaf : W
-  node : (Two → W) → W
-  cell : (k : Two → W) → (i : 𝕀) → W [i = 0 ↦ node (λ v. coe 0 1 (_. W) (k v))]
+data T : Type 0 where
+  b : T
+  l : (i : 𝕀) → T [i = 0 ↦ b | i = 1 ↦ b]
+  s : (i j : 𝕀) → T [i = 0 ↦ hcom 0 1 T [j = 0 ∨ j = 1 ↦ z. [j = 0 ↦ b | j = 1 ↦ l z]] b]

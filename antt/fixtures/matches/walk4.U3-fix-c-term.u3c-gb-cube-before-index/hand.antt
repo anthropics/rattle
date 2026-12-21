@@ -1,16 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Bool, false, true, Susp, north, south, merid, Z0, z0
-abbrev pub gb·hand : Susp Bool → (n : ℕ) → Z0 n → ℕ
-gb·hand s n z = (elim s as (λ _. (n° : ℕ) (z° : Z0 n°) → ℕ)
-  [ north ↦ λ n° z°. (elim z° as (λ y _. Id ℕ y n° → ℕ) [ z0 ↦ λ q. J ℕ zero (λ n' _. ℕ) zero n° q ]) refl
-  | south ↦ λ n° z°. (elim z° as (λ y _. Id ℕ y n° → ℕ) [ z0 ↦ λ q. J ℕ zero (λ n' _. ℕ) zero n° q ]) refl
-  | merid a i ↦ λ n° z°. (elim z° as (λ y _. Id ℕ y n° → ℕ) [ z0 ↦ λ q. J ℕ zero (λ n' _. ℕ) zero n° q ]) refl ]) n z
--- the clauses, stated of the hand-written term
-abbrev cl-2 : (a : Bool) (i : 𝕀) → Id ℕ (gb·hand (merid a i) zero z0) zero
-cl-2 a i = refl
-abbrev cl-3 : Id ℕ (gb·hand north zero z0) zero
-cl-3 = refl
-abbrev cl-4 : Id ℕ (gb·hand south zero z0) zero
-cl-4 = refl
+{
+ "functions": [
+  "gb"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1 no index",
+  "5.1",
+  "5.2 a path constructor's own cube",
+  "3.4 wall",
+  "7.6 premise 0",
+  "7.6 w on the scrutinee's side, empty block",
+  "7.9 J",
+  "9.4",
+  "14.2",
+  "14.4"
+ ],
+ "derivation": "split s (no index, Δ₂ = n , z), motive λ _. (n° : ℕ) (z° : Z0 n°) → ℕ, applied to n z; in each of north, south, merid a i: split z° (Δ₂ empty), case z0: q : Id ℕ zero n°, Binder w = n°, n° ≔ zero by J, Ξ empty; leaf zero.",
+ "term_by": "a hand"
+}

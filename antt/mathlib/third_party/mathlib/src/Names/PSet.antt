@@ -1,50 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `PSet`.
+-- What the library has under `PSigma`.
 
-pub from mathlib.SetTheory.Zfc.PSet use PSet
-unfoldable pub from mathlib.SetTheory.Zfc.PSet use PSet-omega as omega
-pub from mathlib.SetTheory.Zfc.PSet.PSet use
-    Equiv, Func-mem, Mem, Nonempty, Subset, «Type», Type-inhabited, Type-is_empty, coded,
-    empty-subset, empty_def, equiv-empty, equiv_iff, equiv_iff_mem, equiv_of_IsEmpty, eta,
-    has_empty_collection, has_insert, has_le, has_membership, has_sep, has_singleton,
-    has_ssubset_sign, has_subset_sign, inhabited, lawful_singleton, lift-mem-embed, mem-image,
-    mem-insert, mem-insert_iff, mem-insert_of_mem, mem-pair, mem-powerset, mem-s_union, mem-sep,
-    mem-singleton, mem-to_set, mem_asymm, mem_def, mem_irrefl, mem_of_subset, mem_wf,
-    not-Nonempty-empty, not-subset_of_mem, not_mem-empty, not_mem_of_subset, preorder, setoid,
-    subset_iff, to_set-empty, to_set-s_union, well_founded_relation
-unfoldable pub from mathlib.SetTheory.Zfc.PSet.PSet use
-    Equivᵖ, Memᵖ, Nonemptyᵖ, Subsetᵖ, embed, empty, image, insert, lift, of_nat, powerset, s_union,
-    sep, to_set
-pub from mathlib.SetTheory.Zfc.Rank.PSet use
-    le-succ-rank-s_union, lt-rank_iff, rank-empty, rank-eq-wf_rank, rank-insert, rank-le_iff,
-    rank-lt_of_mem, rank-pair, rank-powerset, rank-s_union-le, rank-singleton, rank_congr, rank_mono
-unfoldable pub from mathlib.SetTheory.Zfc.Rank.PSet use rank
-pub mod Equiv where
-  pub from mathlib.SetTheory.Zfc.PSet.PSet.Equiv use
-      comm, eq, euc, exists_left, exists_right, ext, refl, reflᵖ, rfl, symm, trans
-pub mod Mem where
-  pub from mathlib.SetTheory.Zfc.PSet.PSet.Mem use congr_left, congr_right, ext, fold, mk, «unfold»
-pub mod Nonempty where
-  pub from mathlib.SetTheory.Zfc.PSet.PSet.Nonempty use
-      Type_iff_Nonempty, def, fold, of_Nonempty-Type, of_mem, to_set_iff, «unfold»
-pub mod Subset where
-  pub from mathlib.SetTheory.Zfc.PSet.PSet.Subset use congr_left, congr_right, fold, «unfold»
+pub from mathlib.Basic.Countable.Basic.PSigma use countable
+pub from mathlib.Core.Core.PSigma use
+    NoConfusionType⁰, NoConfusionType⁰-encodes, NoConfusionType⁰-mere, NoConfusionType⁰ᵖ, cases_on,
+    coded, decidable_eq', decidable_eq'-cases_fst, decidable_eq'-cases_snd, eta, mk, no_confusion⁰,
+    no_confusion⁰⁰, no_confusion⁰⁰⁰
+pub from mathlib.Core.Ext.PSigma use ext, ext_iff
+pub from mathlib.Core.Wf.PSigma use
+    Lex, LexNdep, RevLex, SkipLeft, lex, lex_accessible, lex_ndep_wf, mk_skip_left, rev_lex,
+    rev_lex_accessible, skip_left, well_founded_relation
+unfoldable pub from mathlib.Core.Wf.PSigma use LexNdepᵖ, Lexᵖ, RevLexᵖ, SkipLeftᵖ
+pub from mathlib.Data.Fintype.Basic.PSigma use
+    fintype_prop_left, fintype_prop_prop, fintype_prop_right
+pub from mathlib.Data.Fintype.Sigma.PSigma use fintype
+pub from mathlib.Data.Sigma.Basic.PSigma use
+    Subtype-ext, Subtype-ext_iff, decidable_eq, decidable_eq-cases_fst_el⁰,
+    decidable_eq-cases_snd_el⁰, decidable_eq⁰, decidable_eq⁰⁰, elim_val, exists, forall, inhabited,
+    mk-inj_iff
+unfoldable pub from mathlib.Data.Sigma.Basic.PSigma use «elim», map
+pub mod Lex where
+  pub from mathlib.Core.Wf.PSigma.Lex use close, encodes, fold, left, mere, «open», right, «unfold»
+  pub from mathlib.Order.PSigma.PSigma.Lex use
+      bounded_order, densely_ordered, densely_ordered_of_no_max_order,
+      densely_ordered_of_no_min_order, le, linear_order, lt, no_max_order, no_max_order_of_nonempty,
+      no_min_order, no_min_order_of_nonempty, order_bot, order_top, partial_order, preorder
+  pub from mathlib.Order.Sigma.Lex.PSigma.Lex use decidable, iff, mono, mono_left, mono_right
+pub mod LexNdep where
+  pub from mathlib.Core.Wf.PSigma.LexNdep use fold, «unfold»
+pub mod RevLex where
+  pub from mathlib.Core.Wf.PSigma.RevLex use
+      close, encodes, fold, left, mere, «open», right, «unfold»
+pub mod SkipLeft where
+  pub from mathlib.Core.Wf.PSigma.SkipLeft use fold, «unfold»
 
 -- ── rulesets
-pub ruleset simps = (mathlib.SetTheory.Zfc.PSet.PSet.Nonempty.to_set_iff,
-    mathlib.SetTheory.Zfc.PSet.PSet.empty-subset, mathlib.SetTheory.Zfc.PSet.PSet.mem-insert_iff,
-    mathlib.SetTheory.Zfc.PSet.PSet.mem-powerset, mathlib.SetTheory.Zfc.PSet.PSet.mem-s_union,
-    mathlib.SetTheory.Zfc.PSet.PSet.mem-singleton, mathlib.SetTheory.Zfc.PSet.PSet.mem-to_set,
-    mathlib.SetTheory.Zfc.PSet.PSet.not-Nonempty-empty,
-    mathlib.SetTheory.Zfc.PSet.PSet.not_mem-empty, mathlib.SetTheory.Zfc.PSet.PSet.to_set-empty,
-    mathlib.SetTheory.Zfc.PSet.PSet.to_set-s_union, mathlib.SetTheory.Zfc.Rank.PSet.rank-empty,
-    mathlib.SetTheory.Zfc.Rank.PSet.rank-insert, mathlib.SetTheory.Zfc.Rank.PSet.rank-powerset,
-    mathlib.SetTheory.Zfc.Rank.PSet.rank-singleton)
-
-pub ruleset unmarked = (mathlib.SetTheory.Zfc.PSet.PSet.Type-inhabited)
-
-pub ruleset gcongr = (mathlib.SetTheory.Zfc.Rank.PSet.rank_mono)
-
-pub ruleset grw_rules = (mathlib.SetTheory.Zfc.Rank.PSet.rank_mono)
+pub ruleset simps =
+    (mathlib.Data.Sigma.Basic.PSigma.elim_val, mathlib.Data.Sigma.Basic.PSigma.exists)

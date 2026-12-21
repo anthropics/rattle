@@ -2,19 +2,16 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Holdings {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Rules {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.held.crate.given {𝓁} as goal
 
-abbrev pub holdings-impl-Holdings-copy_all : goal.holdings-impl-Holdings-copy_all-given {0}
-holdings-impl-Holdings-copy_all = record {
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
-}
+abbrev pub rules-impl-Lack-copy_into : goal.rules-impl-Lack-copy_into-given {0}
+rules-impl-Lack-copy_into = record { loop-walk = λ now. Unit }
 
-abbrev pub holdings-impl-Holdings-promised_by : goal.holdings-impl-Holdings-promised_by-given {0}
-holdings-impl-Holdings-promised_by = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub rules-impl-Rules-lower : goal.rules-impl-Rules-lower-given {0}
+rules-impl-Rules-lower = record {
+  loop-other =
+      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
 }

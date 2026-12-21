@@ -1,50 +1,28 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! Conversions and comparisons of a `Cow`, a pinned box and a shared error.
 
-program_test(
-    name = "targets",
-    srcs = ["targets.rs"],
-    output = "targets.stdout",
-    root = "targets.rs",
-    deps = ["//library/std"],
-)
+use std::borrow::Cow;
+use std::error::Error;
+use std::fmt;
+use std::rc::Rc;
+use std::sync::Arc;
 
-program_test(
-    name = "conversions",
-    srcs = ["conversions.rs"],
-    output = "conversions.stdout",
-    root = "conversions.rs",
-    deps = ["//library/std"],
-)
+fn described(error: impl Error) -> String {
+    format!("{error} {:?}", error.source())
+}
 
-program_test(
-    name = "mixed_lists",
-    srcs = ["mixed_lists.rs"],
-    output = "mixed_lists.stdout",
-    root = "mixed_lists.rs",
-    deps = ["//library/std"],
-)
+fn main() {
+    let (text, bytes): (Cow<str>, Cow<[u8]>) = ("text".into(), b"ab".into());
+    println!("{} {}", Rc::<str>::from(text.clone()), Arc::<str>::from(text.clone()));
+    println!("{:?} {:?}", Rc::<[u8]>::from(bytes.clone()), Arc::<[u8]>::from(bytes.clone()));
+    println!("{:?} {:?}", Box::<[u8]>::from(bytes), (1..3).collect::<Cow<[u8]>>());
 
-program_test(
-    name = "shared_boxes",
-    srcs = ["shared_boxes.rs"],
-    output = "shared_boxes.stdout",
-    # It uses the library's unproved modules.
-    proved = False,
-    root = "shared_boxes.rs",
-    deps = ["//library/std"],
-)
+    let (borrowed, owned): (Cow<u8>, Cow<u8>) = (Cow::Borrowed(&1), Cow::Owned(1));
+    println!("{} {}", borrowed == owned, borrowed < owned);
+    println!("{} {}", Box::pin(1) == Box::pin(2), Box::pin(1) < Box::pin(2));
 
-program_test(
-    name = "two_views",
-    srcs = ["two_views.rs"],
-    interpret = False,
-    output = "two_views.stdout",
-    # A file of the dialect has no place for the ghost member of `AsRef<Path>`.
-    proved = False,
-    root = "two_views.rs",
-    variables = {"text": "set"},
-    deps = ["//library/std"],
-)
+    let shared: Arc<dyn Error + Send + Sync> = Arc::new(fmt::Error);
+    println!("{} {}", described(shared), Box::<dyn Error>::from(text));
+}

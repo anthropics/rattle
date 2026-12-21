@@ -1,11 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `Ticket` doesn't implement `Drop`
+ --> rooms.rt:9:5
+  |
+9 |     MaybeUninit::new(first);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^
 
-use core::mem::MaybeUninit;
+error: `Ticket` doesn't implement `Drop`
+  --> rooms.rt:10:10
+   |
+10 |     room.write(second);
+   |          ^^^^^
 
-struct Ticket(u8);
-
-fn loses(first: Ticket, second: Ticket, room: &mut MaybeUninit<Ticket>) {
-    MaybeUninit::new(first);
-    room.write(second);
-}
+found 2 errors

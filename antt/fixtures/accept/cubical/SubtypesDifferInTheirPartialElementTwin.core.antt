@@ -1,8 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Elements that are equal under the face only: p @ i is a at i = 0.
--- Twin of reject/cubical/SubtypesDifferInTheirPartialElement.core.antt.
+-- The two clauses in the other order are the same cofibration.
 
-ok : (A : Type 0) (a b : A) (p : Path A a b) (i : 𝕀) → Sub A [i = 0 ↦ a] → Sub A [i = 0 ↦ p @ i]
-ok = λ A a b p (i : 𝕀) t. t
+ok : (A : Type 0) (a : A) (i : 𝕀) → Sub A [i = 0 ∨ i = 1 ↦ a] → Sub A [i = 1 ∨ i = 0 ↦ a]
+ok = λ A a (i : 𝕀) t. t

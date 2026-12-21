@@ -2,252 +2,220 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplErasureLeaf {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ImplErasureTraitShown {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.specs.Internal.Erasures.Erasable use GetsTerm, StaysOn, Suits
-from Rattle.lower.specs.Internal.Erasures.Erasing use Becomes, known_by
-from Rattle.lower.specs.Internal.Ready use world_by
-from Rattle.lower.specs.Lemmas.Erasing.Compound use is_compound
-from Rattle.lower.specs.Lemmas.Erasing.Entries use
-    bare_by_tests, marker_becomes, parameter_becomes, plain_becomes, plain_form, shows_by_parameters
-from Rattle.lower.specs.Lemmas.Erasing.Terms use is_no_marker, marks_by_trait
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Forms use ShowsNothing
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Putting use
-    by_plain, other_gets_term, parameter_suits
-from Rattle.lower.specs.Order use is_bare_pointer
-from Rattle.lower.specs.Terms use head, is_marker, is_marker_trait
-from Rattle.types.specs.Checks.Settled use is_marker_trait as is_marker_in
-from Rattle.types.types use head-Head as Head
-from RattleLemmas.Options use option_eq
-from RattleLists.Cases use none_or_some
-from native.Bool use eqb
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none as None, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.lower.specs.Internal.Erasures.Erasable use shown_by
+from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
+from Rattle.lower.specs.Known use Known, bind
+from Rattle.lower.specs.Lemmas.Erasing.Terms use
+    IsPartAt, impl_shows_its_trait, parameter_shows_its_bound, part_shows
+from Rattle.lower.specs.Lemmas.Erasing.Traits use innermost_first, nothing_has_parts, through_parts
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Forms use
+    built_in_shown, impl_shown, parameter_shown, shows_nothing
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Parts use known_impl, part_is_seen, shows_part
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Seen use is_trait_item
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Shown use seen_if_any, shows_trait_if_any
+from Rattle.lower.specs.Terms use children, parameter_shows, shows
+from Rattle.types.specs.Layout.Storage use Table, nodes
+from Rattle.types.specs.Lemmas.Closure.Closed use All-found
+from Rattle.types.specs.Table use ChildrenComeFirst, Has, node_at
+from Rattle.types.types use head-Head as Head, item-Generics as Generics, table-Ty as Ty
+from RattleLemmas.Proofs.Lists.Maps use get_elem?-map
+from RattleLemmas.Proofs.Rules use bounds
+from RattleLists.Cases use same_some
+from RattleLists.Ends use is_empty
+from native.List use get_elem?
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, map as option_map, none as None, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub erasure-adding-impl-Erasure-leaf-returns-in-Parameter-clause-suits :
-    goal.erasure-adding-impl-Erasure-leaf-returns-in-Parameter-clause-suits-goal
-erasure-adding-impl-Erasure-leaf-returns-in-Parameter-clause-suits known =
-    let cx = known.args.cx.now in
-    let table = known.args.table.now in
-    let old = known.args.self.old in
-    let ty = known.args.ty in
-    let is = sym known.head_at.ensures.value in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (parameter_suits cx table old ty known.requires.ready known.in-Parameter.field-0
-            known.nth.result (is ∙ known.in-Parameter.is)
-            (rw
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.deref.ensures.value)).0)
-              at known.nth.ensures.value),
-          refl))
+whole_shows : (knowledge : Known) (generics : Generics) (table : Table) (ty whole : Ty) (index : ℕ)
+    → ChildrenComeFirst (nodes table)
+    → IsPartAt knowledge generics table ty index
+    → get_elem? (children table ty) 0 ≡ Some whole
+    → shows knowledge generics table ty
+      ≡ bind (shows knowledge generics table whole) λ trait. knowledge.part_shows trait index
+whole_shows knowledge generics table ty whole index ordered is found =
+    by_parts (children table ty) refl
+  where
+    by_parts : (parts : List Ty)
+        → children table ty ≡ parts
+        → shows knowledge generics table ty
+          ≡ bind (shows knowledge generics table whole) λ trait. knowledge.part_shows trait index
+    by_parts [] none = absurd (cc only (rw none at found))
+    by_parts (first ∷ others) are =
+        rw (← same_some {a = first} {b = whole} (rw are at found))
+          (part_shows knowledge generics table ordered ty first others index is are)
 
-pub erasure-adding-impl-Erasure-leaf-returns-in-Parameter-clause-erases :
-    goal.erasure-adding-impl-Erasure-leaf-returns-in-Parameter-clause-erases-goal
-erasure-adding-impl-Erasure-leaf-returns-in-Parameter-clause-erases known =
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (λ generics plan seen fresh.
-            parameter_becomes (known_by known.args.cx.now) generics known.args.table.now plan fresh
-              known.in-Parameter.field-0 known.nth.result.0 known.nth.result.1
-              (sym known.head_at.ensures.value ∙ known.in-Parameter.is)
-              (rw
-                ((simp known.end-self at
-                  (bridge.beside known.args.self.new known.deref.ensures.value)).0)
-                at known.nth.ensures.value),
-          refl))
+shown_at :
+    {A B : Type 0} (f : A → Option ℕ) (h : B → Option ℕ) (left : List A) (right : List B)
+    (index : ℕ) (a : A)
+    → map f left ≡ map h right
+    → get_elem? left index ≡ Some a
+    → f a ≡ bind (get_elem? right index) h
+shown_at {B} f h left right index a same found =
+    let both = rw (same, found, get_elem?-map h right index) at (get_elem?-map f left index) in
+    by_entry (get_elem? right index) both
+  where
+    by_entry : (entry : Option B) → option_map h entry ≡ Some (f a) → f a ≡ bind entry h
+    by_entry (Some b) is = sym (same_some is)
+    by_entry None is = absurd (cc only is)
 
-pub erasure-adding-impl-Erasure-leaf-returns-then-is_marker-clause-erases :
-    goal.erasure-adding-impl-Erasure-leaf-returns-then-is_marker-clause-erases-goal
-erasure-adding-impl-Erasure-leaf-returns-then-is_marker-clause-erases known =
-    λ generics plan seen fresh.
-      let facts = known_by known.args.cx.now in
-      let table = known.args.table.now in
-      let shown =
-        known.trait_shown.ensures.value generics fresh.tracks.is_ordered
-          (shows_by_parameters facts generics table plan fresh.tracks) in
-      let is : head table known.args.ty ≡ known.head_at.result = sym known.head_at.ensures.value in
-      rw known.end-self (
-        marker_becomes facts generics table plan fresh (
-          marks_by_trait facts generics table known.args.ty (rw is (grind_qf only known.in-Impl.is))
-          ∙ sym (known.is_marker.ensures.value ∙ ap (is_marker_trait facts) shown)
-          ∙ known.if-is_marker.is))
-
-pub erasure-adding-impl-Erasure-leaf-returns-else-head_at-clause-suits :
-    goal.erasure-adding-impl-Erasure-leaf-returns-else-head_at-clause-suits-goal
-erasure-adding-impl-Erasure-leaf-returns-else-head_at-clause-suits known =
-    let cx = known.args.cx.now in
-    let table = known.args.table.now in
-    let old = known.args.self.old in
-    let ty = known.args.ty in
-    let is = sym known.head_at.ensures.value in
-    let no_parameter : (index : ℕ) → known.head_at.result ≡ Head.Parameter index → ⊥ = λ _ same.
-      elim known.match-head_at.branch [
-        | inl w ↦ grind_qf only (w.in-Impl.is, same)
-        | inr w ↦ grind_qf only (w.in_default.is, same)
-      ] in
-    let gets : GetsTerm cx table old ty = elim known.match-head_at.branch [
-      | inl w ↦
-          sym (
-            w.is_marker.ensures.settled
-            ∙ ap (is_marker_in (world_by cx)) w.trait_shown.ensures.shown)
-          ∙ w.if-is_marker.is
-      | inr w ↦
-          other_gets_term cx table old ty known.requires.ready known.requires.has _ is no_parameter
-            (λ _ same. grind_qf only (w.in_default.is, same))
-            (λ _ same. grind_qf only (w.in_default.is, same))
-            λ _ same. grind_qf only (w.in_default.is, same)
-    ] in
-    rw known.end-self (rw is (grind only (known.in_default-head_at-3.is, no_parameter)), gets)
-
-pub erasure-adding-impl-Erasure-leaf-returns-else-head_at-clause-erases :
-    goal.erasure-adding-impl-Erasure-leaf-returns-else-head_at-clause-erases-goal
-erasure-adding-impl-Erasure-leaf-returns-else-head_at-clause-erases known = record {
-  stays = known.end-self;
-  is_compound = λ generics plan seen tracks.
-      let facts = known_by known.args.cx.now in
-      let table = known.args.table.now in
-      let old = known.args.self.old in
-      let ty = known.args.ty in
-      let is : head table ty ≡ known.head_at.result = sym known.head_at.ensures.value in
-      let no_parameter : (index : ℕ) → known.head_at.result ≡ Head.Parameter index → ⊥ = λ _ same.
-        elim known.match-head_at.branch [
-          | inl w ↦ grind_qf only (w.in-Impl.is, same)
-          | inr w ↦ grind_qf only (w.in_default.is, same)
-        ] in
-      let no_marker : is_marker facts generics table ty ≡ false = elim known.match-head_at.branch [
-        | inl w ↦
-            let shown =
-              w.trait_shown.ensures.value generics tracks.is_ordered
-                (shows_by_parameters facts generics table plan tracks) in
-            marks_by_trait facts generics table ty (rw is (grind_qf only w.in-Impl.is))
-            ∙ sym (w.is_marker.ensures.value ∙ ap (is_marker_trait facts) shown)
-            ∙ w.if-is_marker.is
-        | inr w ↦
-            is_no_marker facts generics table ty _ is λ may. grind_qf only (may, w.in_default.is)
-      ] in
-      let no_form : plain_form facts known.head_at.result ≡ None = elim known.not-in-Named.branch [
-        | inl w ↦
-            let unnamed : (id : ℕ) → known.head_at.result ≡ Head.Named id → ⊥ =
-              λ _ same. grind_qf only (w.in_default-head_at.is, same) in
-            grind only (known.in_default-head_at-3.is, unnamed)
-        | inr w ↦
-            let id = w.in-Named.field-0 in
-            let first : w.eq.result ≡ option_eq eqb old.non_null (Some id) =
-              elim (none_or_some old.non_null) [
-                | inl it ↦ grind_qf only (it, w.eq.ensures.value)
-                | inr (_, it) ↦ grind_qf only (it, w.eq.ensures.value)
-              ] in
-            let second : w.eq-else-eq.result ≡ option_eq eqb old.table (Some id) =
-              elim (none_or_some old.table) [
-                | inl it ↦ grind_qf only (it, w.eq-else-eq.ensures.value)
-                | inr (_, it) ↦ grind_qf only (it, w.eq-else-eq.ensures.value)
-              ] in
-            let has_parts : is_bare_pointer facts id ≡ false =
-              bare_by_tests facts generics table plan id tracks
-              ∙ rw (← first, ← second, w.if-eq.is, w.if-eq-else-eq.is) in
-            rw (w.in-Named.is, has_parts)
-      ] in
-      is_compound facts generics table ty no_marker (rw is no_form)
-        λ index same. no_parameter index (sym is ∙ same);
-}
-
-pub erasure-adding-impl-Erasure-leaf-returns-clause-ready :
-    goal.erasure-adding-impl-Erasure-leaf-returns-clause-ready-goal
-erasure-adding-impl-Erasure-leaf-returns-clause-ready known =
-    let is_plain : StaysOn known.args.cx.now known.args.table.now known.args.self.old
-          known.args.self.new
-        × Suits known.args.cx.now known.args.table.now known.args.self.new known.args.ty
-            known.scalar.result =
-      let cx = known.args.cx.now in
-      let table = known.args.table.now in
-      let old = known.args.self.old in
-      let ty = known.args.ty in
-      let is = sym known.head_at.ensures.value in
-      let plain : ShowsNothing known.head_at.result = elim (known).after-match-head_at.branch [
-        | inl v11 ↦ rw v11.in-Named.is tt
-        | inr (inl v11) ↦ grind_qf only v11.in-Reference.is
-        | inr (inr (inl v11)) ↦ rw v11.in-Pointer.is tt
-        | inr (inr (inr (inl v11))) ↦ rw v11.in-Scalar.is tt
-        | inr (inr (inr (inr (inl v11)))) ↦ rw v11.in-Scalar.is tt
-        | inr (inr (inr (inr (inr v11)))) ↦ grind_qf only v11.in-Dyn.is
-      ] in
-      by_plain cx table old ty _ known.requires.ready _ is plain known.scalar.ensures.sound
-        known.scalar.ensures.made in
-    (is_plain).0
-
-pub erasure-adding-impl-Erasure-leaf-returns-clause-suits :
-    goal.erasure-adding-impl-Erasure-leaf-returns-clause-suits-goal
-erasure-adding-impl-Erasure-leaf-returns-clause-suits known =
-    let is_plain : StaysOn known.args.cx.now known.args.table.now known.args.self.old
-          known.args.self.new
-        × Suits known.args.cx.now known.args.table.now known.args.self.new known.args.ty
-            known.scalar.result =
-      let cx = known.args.cx.now in
-      let table = known.args.table.now in
-      let old = known.args.self.old in
-      let ty = known.args.ty in
-      let is = sym known.head_at.ensures.value in
-      let plain : ShowsNothing known.head_at.result = elim (known).after-match-head_at.branch [
-        | inl v11 ↦ rw v11.in-Named.is tt
-        | inr (inl v11) ↦ grind_qf only v11.in-Reference.is
-        | inr (inr (inl v11)) ↦ rw v11.in-Pointer.is tt
-        | inr (inr (inr (inl v11))) ↦ rw v11.in-Scalar.is tt
-        | inr (inr (inr (inr (inl v11)))) ↦ rw v11.in-Scalar.is tt
-        | inr (inr (inr (inr (inr v11)))) ↦ grind_qf only v11.in-Dyn.is
-      ] in
-      by_plain cx table old ty _ known.requires.ready _ is plain known.scalar.ensures.sound
-        known.scalar.ensures.made in
-    (is_plain).1
-
-pub erasure-adding-impl-Erasure-leaf-returns-clause-erases :
-    goal.erasure-adding-impl-Erasure-leaf-returns-clause-erases-goal
-erasure-adding-impl-Erasure-leaf-returns-clause-erases known = λ generics plan seen fresh.
+pub erasure-adding-impl-Erasure-trait_shown-loop-table-preserved :
+    goal.erasure-adding-impl-Erasure-trait_shown-loop-table-preserved-goal
+erasure-adding-impl-Erasure-trait_shown-loop-table-preserved known =
     let facts = known_by known.args.cx.now in
     let table = known.args.table.now in
-    let old = known.args.self.old in
-    let form = known.after-match-head_at.form in
-    let found : plain_form facts known.head_at.result ≡ Some form =
-      elim known.after-match-head_at.branch [
-        | inl w ↦
-            let id = w.in-Named.field-0 in
-            let tests = bare_by_tests facts generics table plan id fresh.tracks in
-            let first : w.eq.result ≡ option_eq eqb old.non_null (Some id) =
-              elim (none_or_some old.non_null) [
-                | inl it ↦ grind_qf only (it, w.eq.ensures.value)
-                | inr (_, it) ↦ grind_qf only (it, w.eq.ensures.value)
-              ] in
-            let bare : is_bare_pointer facts id ≡ true = elim w.after-if-eq.branch [
-              | inl v ↦ tests ∙ rw (← first, v.if-eq.is)
-              | inr v ↦
-                  let second : v.eq-else-eq.result ≡ option_eq eqb old.table (Some id) =
-                    elim (none_or_some old.table) [
-                      | inl it ↦ grind_qf only (it, v.eq-else-eq.ensures.value)
-                      | inr (_, it) ↦ grind_qf only (it, v.eq-else-eq.ensures.value)
-                    ] in
-                  tests ∙ rw (← first, ← second, v.if-eq.is, v.if-eq-else-eq.is)
-            ] in
-            rw (w.in-Named.is, bare, w.form-is)
-        | inr (inl w) ↦ elim w.in-Reference.is [
-          | inl it ↦ rw (it.is, w.form-is)
-          | inr it ↦ rw (it.is, w.form-is)
-        ]
-        | inr (inr (inl w)) ↦ rw (w.in-Pointer.is, w.form-is)
-        | inr (inr (inr (inl w))) ↦ rw (w.in-Scalar.is, w.in-Char.is, w.form-is)
-        | inr (inr (inr (inr (inl w)))) ↦
-            rw (w.in-Scalar.is, w.form-is) (grind_qf only w.in_default-head_at-2.is)
-        | inr (inr (inr (inr (inr w)))) ↦ elim w.in-Dyn.is [
-          | inl it ↦ rw (it.is, w.form-is)
-          | inr (inl it) ↦ rw (it.is, w.form-is)
-          | inr (inr it) ↦ rw (it.is, w.form-is)
-        ]
+    let before = known.loop-table.invariant in
+    let whole = known.loop-table.whole in
+    let indices = known.loop-table.indices in
+    let index = known.after-match-head_at-3.index in
+    let its = sym known.head_at.ensures.value in
+    let part : ((node_at table whole).head ≡ Head.Part index)
+        ⊎ ((node_at table whole).head ≡ Head.Apply index) =
+      elim known.after-match-head_at-3.branch [
+        | inl w ↦ inl (its ∙ w.in-Part.is ∙ ap Head.Part (sym w.index-is))
+        | inr w ↦ inr (its ∙ w.in-Apply.is ∙ ap Head.Apply (sym w.index-is))
       ] in
-    let (term, its, is, typed, interns) = known.scalar.ensures.value in
-    subst (Becomes facts generics table plan seen known.args.ty known.args.self.new) (sym is) (
-      plain_becomes facts generics table plan fresh form known.args.self.new term its
-        (rw known.head_at.ensures.value at found) typed interns)
+    let first = rw known.children_at.ensures.value at known.nth-whole.ensures.value in
+    record {
+      has = All-found (Has table) _ 0 _ known.children_at.ensures.has known.nth-whole.ensures.value;
+      shown =
+          let by_whole =
+            shows_part _ _ _ known.ranges.table-facts whole _ _ first known.requires.0 before.has
+              part in
+          rw known.push.ensures.value (
+            innermost_first facts indices index _
+            ∙ ap (through_parts facts indices) (sym by_whole)
+            ∙ before.shown);
+      value = λ generics.
+          let by_whole =
+            whole_shows facts generics table whole _ _ known.ranges.table-facts part first in
+          rw known.push.ensures.value (
+            innermost_first facts indices index _
+            ∙ ap (through_parts facts indices) (sym by_whole)
+            ∙ before.value generics);
+    }
+
+pub erasure-adding-impl-Erasure-trait_shown-loop-indices-init :
+    goal.erasure-adding-impl-Erasure-trait_shown-loop-indices-init-goal
+unfolding shows
+erasure-adding-impl-Erasure-trait_shown-loop-indices-init known =
+    let cx = known.args.cx.now in
+    let facts = known_by cx in
+    let table = known.args.table.now in
+    let it = known.args.self.now in
+    let on = known.requires.0 in
+    let whole = known.loop-table.whole in
+    let its = sym known.head_at-2.ensures.value in
+    let same = known.head_at.ensures.value ∙ its in
+    let not_part : (index : ℕ) → known.head_at-2.result ≡ Head.Part index → ⊥ =
+      λ _ is. grind_qf only (known.in_default.is, same ∙ is) in
+    let not_family : (index : ℕ) → known.head_at-2.result ≡ Head.Apply index → ⊥ =
+      λ _ is. grind_qf only (known.in_default.is, same ∙ is) in
+    let first : known.match-head_at-2.shown ≡ shown_by cx table it whole =
+      elim known.match-head_at-2.branch [
+        | inl w ↦
+            w.shown-is
+            ∙ sym (
+                parameter_shown cx _ it whole _ _ (its ∙ w.in-Parameter.is)
+                  (rw w.deref.ensures.value at w.nth-shown.ensures.value))
+        | inr (inl w) ↦ w.shown-is ∙ sym (built_in_shown cx _ it whole _ (its ∙ w.in-BuiltIn.is))
+        | inr (inr (inl w)) ↦
+            w.shown-is
+            ∙ w.trait_of_impl-shown.ensures.value
+            ∙ known_impl cx on.can.marks on.can.view _
+            ∙ sym (impl_shown cx _ it whole _ (its ∙ w.in-Impl.is))
+        | inr (inr (inr w)) ↦
+            w.shown-is
+            ∙ sym (
+                shows_nothing cx _ it whole _ its
+                  (grind only (w.in_default-head_at.is, not_part, not_family)))
+      ] in
+    record {
+      seen = (on.can.marks, on.can.view, seen_if_any cx _ it on whole _ first);
+      shown =
+          ap (through_parts facts known.loop-table.indices) first
+          ∙ known.loop-table.invariant.shown;
+      value = λ generics shown.
+          let found : known.match-head_at-2.shown ≡ shows facts generics table whole =
+            elim known.match-head_at-2.branch [
+              | inl w ↦
+                  w.shown-is
+                  ∙ shown_at (λ it. it.1) (parameter_shows facts generics table) _
+                      generics.parameters _ w.nth-shown.result shown
+                      (rw w.deref.ensures.value at w.nth-shown.ensures.value)
+                  ∙ sym (
+                      parameter_shows_its_bound facts generics table whole _
+                        (its ∙ w.in-Parameter.is))
+              | inr (inl w) ↦ w.shown-is ∙ rw (its ∙ w.in-BuiltIn.is)
+              | inr (inr (inl w)) ↦
+                  w.shown-is
+                  ∙ w.trait_of_impl-shown.ensures.value
+                  ∙ sym (impl_shows_its_trait facts generics table whole _ (its ∙ w.in-Impl.is))
+              | inr (inr (inr w)) ↦
+                  w.shown-is ∙ rw its (grind only (w.in_default-head_at.is, not_part, not_family))
+            ] in
+          ap (through_parts facts known.loop-table.indices) found
+          ∙ known.loop-table.invariant.value generics;
+    }
+
+pub erasure-adding-impl-Erasure-trait_shown-returns-in_err-shown-clause-shown :
+    goal.erasure-adding-impl-Erasure-trait_shown-returns-in_err-shown-clause-shown-goal
+erasure-adding-impl-Erasure-trait_shown-returns-in_err-shown-clause-shown known =
+    let facts = known_by known.args.cx.now in
+    sym (nothing_has_parts facts known.loop-indices.indices)
+    ∙ ap (through_parts facts known.loop-indices.indices) (sym known.in_err-shown.is)
+    ∙ known.loop-indices.invariant.shown
+
+pub erasure-adding-impl-Erasure-trait_shown-returns-in_err-shown :
+    goal.erasure-adding-impl-Erasure-trait_shown-returns-in_err-shown-goal
+erasure-adding-impl-Erasure-trait_shown-returns-in_err-shown known = λ generics _ shown.
+    let facts = known_by known.args.cx.now in
+    sym (nothing_has_parts facts known.loop-indices.indices)
+    ∙ ap (through_parts facts known.loop-indices.indices) (sym known.in_err-shown.is)
+    ∙ known.loop-indices.invariant.value generics shown
+
+pub erasure-adding-impl-Erasure-trait_shown-trait_of_part-shown-requires :
+    goal.erasure-adding-impl-Erasure-trait_shown-trait_of_part-shown-requires-goal
+erasure-adding-impl-Erasure-trait_shown-trait_of_part-shown-requires known =
+    let (marks, view, seen) = known.loop-indices.invariant.seen in
+    (is_trait_item _ marks _ view _ (rw known.in_ok-shown.is at seen)).0
+
+pub erasure-adding-impl-Erasure-trait_shown-loop-indices-preserved :
+    goal.erasure-adding-impl-Erasure-trait_shown-loop-indices-preserved-goal
+erasure-adding-impl-Erasure-trait_shown-loop-indices-preserved known =
+    let facts = known_by known.args.cx.now in
+    let before = known.loop-indices.invariant in
+    let (marks, view, seen) = before.seen in
+    let rest = known.borrow-pop.new in
+    let items = rw known.in-Some.is at known.pop.ensures.items in
+    let step =
+      ap (through_parts facts rest) known.trait_of_part-shown.ensures.value
+      ∙ sym (innermost_first facts rest known.in-Some.field-0 (Some known.in_ok-shown.field-0)) in
+    record {
+      seen = (marks, view,
+          part_is_seen known.args.cx.now marks view _ _ _ (rw known.in_ok-shown.is at seen)
+            known.trait_of_part-shown.ensures.value);
+      shown = step ∙ rw (items, known.in_ok-shown.is) at before.shown;
+      value = λ generics shown.
+          step ∙ rw (items, known.in_ok-shown.is) at (before.value generics shown);
+    }
+
+pub erasure-adding-impl-Erasure-trait_shown-returns-clause-shown :
+    goal.erasure-adding-impl-Erasure-trait_shown-returns-clause-shown-goal
+erasure-adding-impl-Erasure-trait_shown-returns-clause-shown known = search bounds
+
+pub erasure-adding-impl-Erasure-trait_shown-returns-clause-is_trait :
+    goal.erasure-adding-impl-Erasure-trait_shown-returns-clause-is_trait-goal
+erasure-adding-impl-Erasure-trait_shown-returns-clause-is_trait known =
+    let no_more : known.loop-indices.indices ≡ [] =
+      is_empty _ (grind_qf only (rw known.in-None.is at known.pop.ensures.variant)) in
+    shows_trait_if_any _ _ _ known.requires.0 known.args.ty _
+      (rw no_more at known.loop-indices.invariant.shown)
+
+pub erasure-adding-impl-Erasure-trait_shown-returns :
+    goal.erasure-adding-impl-Erasure-trait_shown-returns-goal
+erasure-adding-impl-Erasure-trait_shown-returns known = search bounds

@@ -3,15 +3,15 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Morphisms to K-injective complexes in the derived category
+-- # Morphisms from K-projective complexes in the derived category
 --
--- In this file, we show that if `L : CochainComplex C ℤ` is K-injective, then for any object K of
+-- In this file, we show that if `K : CochainComplex C ℤ` is K-projective, then for any object L of
 -- the homotopy category of cochain complexes in C indexed by ℤ, the functor `DerivedCategory.Qh`
--- induces a bijection from the type of morphisms `K ⟶ (HomotopyCategory.quotient _ _).obj L` (i.e.
+-- induces a bijection from the type of morphisms `(HomotopyCategory.quotient _ _).obj K ⟶ L` (i.e.
 -- homotopy classes of morphisms of cochain complexes) to the type of morphisms in the derived
--- category. We obtain that a morphism between `K`-injective cochain complexes is a
--- quasi-isomorphism iff it is a homotopy equivalence. In particular, a morphism between cochain
--- complexes indexed by `ℕ` which consist of injective objects is a quasi-isomorphism iff it is a
+-- category. We obtain that a morphism between `K`-projective cochain complexes is a
+-- quasi-isomorphism iff it is a homotopy equivalence. In particular, a morphism between chain
+-- complexes indexed by `ℕ` which consist of projective objects is a quasi-isomorphism iff it is a
 -- homotopy equivalence.
 
 from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
@@ -28,15 +28,16 @@ from mathlib.Algebra.Group.Semigroup use
     AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
     AddSemigroup-to_add
 from mathlib.Algebra.Homology.DerivedCategory.Basic use
-    DerivedCategory, DerivedCategory-category, DerivedCategory-coded,
+    DerivedCategory-category, DerivedCategory-coded,
     DerivedCategory-comm_shift_cochain_complex_int_q, DerivedCategory-has_shift,
     DerivedCategory-is_iso_map_cochain_complex_int_q, DerivedCategory-is_localization_q,
     DerivedCategory-is_localization_qh_acyclic, HasDerivedCategory
 use mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory
 use mathlib.Algebra.Homology.DerivedCategory.Basic.HasDerivedCategory
-from mathlib.Algebra.Homology.Embedding.Basic use ComplexShape-is_rel_iff_nat_int_embedding_up_nat
+from mathlib.Algebra.Homology.Embedding.Basic use ComplexShape-is_rel_iff_nat_int_embedding_down_nat
 from mathlib.Algebra.Homology.HomologicalComplex use
-    CochainComplex, CochainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded
+    ChainComplex, ChainComplexᶜ, CochainComplex, CochainComplexᶜ, HomologicalComplex-category,
+    HomologicalComplex-coded
 from mathlib.Algebra.Homology.HomotopyCategory use
     HomotopyCategory, HomotopyCategory-category, HomotopyCategory-coded,
     HomotopyCategory-has_zero_object, HomotopyCategory-preadditive
@@ -47,8 +48,8 @@ from mathlib.Algebra.Homology.HomotopyCategory.HomComplex use
 from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology use
     CochainComplex-HomComplex-CohomologyClass-add_comm_group,
     CochainComplex-HomComplex-CohomologyClass-coded
-from mathlib.Algebra.Homology.HomotopyCategory.KInjective use
-    CochainComplex-is_k_injective_extend_up_nat
+from mathlib.Algebra.Homology.HomotopyCategory.KProjective use
+    CochainComplex-is_k_projective_extend_down_nat
 from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated use HomotopyCategory-pretriangulated
 from mathlib.Algebra.Homology.HomotopyCategory.Shift use
     CochainComplex-has_shift, HomotopyCategory-has_shift
@@ -69,6 +70,7 @@ use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
 use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
 from mathlib.CategoryTheory.Shift.Basic use ◌⇧⟨◌⟩◌
 use mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom
 use mathlib.CategoryTheory.Triangulated.Orthogonal.ObjectProperty
@@ -79,14 +81,13 @@ from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Logic.Small.Defs use Shrink-coded
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-mere, SameCode-refl, ap, ap₂, dec, enc, fun_ext, in_and, in_eq, in_ex,
-    obtain, recode, refl, subst, sym, Σ_coded, ℕ, ℤ, ℤ_coded, ↔_mpr, ⇓, ∃_encodes, ≡_encodes,
-    ≡_mere, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-mere, SameCode-refl, ap, dec, fun_ext, obtain, recode, refl, subst, sym,
+    Σ_coded, ℕ, ℤ, ℤ_coded, ⇓, ∃_encodes, ≡_encodes, ≡_mere, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use Bijective, Equiv-equiv_like-coe
 from mathlib.Prelude.Category use
     Category, Category-to_category_struct, Functor-category, Functor-coded, Functor-map,
-    IsIso-encodes, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌$₁◌, ◌≫◌,
+    ◌⟶⟨◌⟩◌
 from std.Equiv use ◌≃◌
 use std.Logic.Iff
 mod Bijective where
@@ -95,7 +96,6 @@ mod Bijective where
 
 mod CategoryTheory where
   pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory use Injective
 
   pub mod Localization where
     pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization use
@@ -108,8 +108,7 @@ mod CategoryTheory where
 pub mod CochainComplex where
   pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex use
       CohomologyClass as HomComplex-CohomologyClass
-  pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex use
-      IsKInjective, is_k_injective_obj_int_shift_functor
+  pub from mathlib.Algebra.Homology.HomotopyCategory.KProjective.CochainComplex use IsKProjective
   pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use has_shift
 
   pub mod HomComplex where
@@ -119,13 +118,13 @@ pub mod CochainComplex where
       pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex.CohomologyClass use
           mk-Surjective, to_hom, to_hom-Bijective, to_hom-mk
 
-  pub mod IsKInjective where
-    pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex.IsKInjective use
-        right_orthogonal
+  pub mod IsKProjective where
+    pub from mathlib.Algebra.Homology.HomotopyCategory.KProjective.CochainComplex.IsKProjective use
+        left_orthogonal
 
 mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use up
-  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use embedding_up_nat
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use down, up
+  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use embedding_down_nat
 
 mod Function where
   pub from mathlib.Core.Prelude.Function use comp
@@ -136,10 +135,11 @@ mod Functor where
   pub from mathlib.CategoryTheory.Shift.CommShift.Functor use comm_shift_iso
 
 mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.Embedding.Extend.HomologicalComplex use extend_map
   pub from mathlib.Algebra.Homology.Embedding.ExtendHomology.HomologicalComplex use
       QuasiIso-extend_map_iff
   pub from mathlib.Algebra.Homology.Embedding.ExtendHomotopy.HomologicalComplex use
-      homotopy_equivalences-extend_map_iffᵖ
+      homotopy_equivalences-extend_map_iff
   pub from mathlib.Algebra.Homology.Homotopy.HomologicalComplex use homotopy_equivalences
   pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
       HasHomology, sc
@@ -157,20 +157,20 @@ mod Iso where
   pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app, hom-inv-id-app_assoc
 
 pub mod CochainComplex where
-  pub mod IsKInjective where
+  pub mod IsKProjective where
     mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
       pub Qh-map-Bijective {μ} :
-          ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (K : HomotopyCategory 𝒞 (ComplexShape.up ℤ))
-          (L : CochainComplex 𝒞 ℤ) ⦃kiL : IsKInjective L⦄
+          ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (K : CochainComplex 𝒞 ℤ)
+          (L : HomotopyCategory 𝒞 (ComplexShape.up ℤ)) ⦃kpK : IsKProjective K⦄
           → Bijective (
               Functor-map
                 (DerivedCategory.Qh {ℓ, κ, μ} 𝒞)
-                {X = K}
-                {Y = (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj L})
+                {X = (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K}
+                {Y = L})
       Qh-map-Bijective K L =
-          ObjectProperty.right_orthogonal-map-Bijective_of_IsTriangulated
-            ⦃addC = HomotopyCategory.additive_int_up_shift_functor C⦄ (right_orthogonal L)
-            (DerivedCategory.Qh 𝒞) K
+          ObjectProperty.left_orthogonal-map-Bijective_of_IsTriangulated
+            ⦃addC = HomotopyCategory.additive_int_up_shift_functor C⦄ (left_orthogonal K)
+            (DerivedCategory.Qh _) ⦃locLP = DerivedCategory.is_localization_qh_acyclic⦄ L
 
       pub QuasiIso-iff-has_homology :
           (L : CochainComplex 𝒞 ℤ) (i : ℤ) → HomologicalComplex.HasHomology L i
@@ -178,118 +178,109 @@ pub mod CochainComplex where
           recode (category_with_homology_of_abelian.has_homology (HomologicalComplex.sc L i))
 
       pub QuasiIso-iff :
-          {K L : CochainComplex 𝒞 ℤ} ⦃kiK : IsKInjective K⦄ ⦃kiL : IsKInjective L⦄
+          {K L : CochainComplex 𝒞 ℤ} ⦃kpK : IsKProjective K⦄ ⦃kpL : IsKProjective L⦄
           (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
           → QuasiIso f ⦃homK = QuasiIso-iff-has_homology K⦄ ⦃homL = QuasiIso-iff-has_homology L⦄
             ↔ El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.up ℤ) K L f)
       unfolding HomologicalComplex.quasi_iso ◌≤ᵖ◌
       QuasiIso-iff {K} {L} f =
-          let instance iabC = HasDerivedCategory.standard 𝒞 in
-          let P = HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ) in
-          let Qh = DerivedCategory.Qh 𝒞 in
-          let Qf = DerivedCategory.Q {ℓ, κ, ℓ ⊔ κ} 𝒞 $₁ f in
-          let D = DerivedCategory {ℓ, κ, ℓ ⊔ κ} 𝒞 in
-          let E = DerivedCategory.quotient_comp_qh_iso {ℓ, κ, ℓ ⊔ κ} 𝒞 in
+          let instance d = HasDerivedCategory.standard 𝒞 in
           (λ x.
               let instance ix =
-                DerivedCategory.is_iso_map_cochain_complex_int_q {derC = iabC} f ⦃qif = x⦄ in
-              subst (λ Q. El (Q K L f))
+                DerivedCategory.is_iso_map_cochain_complex_int_q {derC = d} f ⦃qif = x⦄ in
+              let Q = HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ) in
+              let E = DerivedCategory.quotient_comp_qh_iso {ℓ, κ, ℓ ⊔ κ} 𝒞 in
+              let Qh = DerivedCategory.Qh {ℓ, κ, ℓ ⊔ κ} 𝒞 in
+              let I = CategoryTheory.inv (DerivedCategory.Q {ℓ, κ, ℓ ⊔ κ} 𝒞 $₁ f) in
+              subst (λ P. El (P K L f))
                 (HomotopyCategory.inverse_image-quotient-isomorphisms C (ComplexShape.up ℤ))
-                (↔_mpr (MorphismProperty.inverse_image_iff {ℓ ⊔ κ, κ, ℓ ⊔ κ, κ} _ _ _) (
+                ((MorphismProperty.inverse_image_iff _ Q f).1 (
                   obtain
-                    (Surjective.unfold (Bijective.surjective (Qh-map-Bijective (P.obj L) K))
-                      ((⇓ E.hom).app L ≫ CategoryTheory.inv Qf ≫ (⇓ E.inv).app K))
-                    λ g hg. enc (
-                      IsIso.mk {f = P $₁ f} (
-                        in_ex g (
-                          in_and
-                            (in_eq (
-                              Injective.unfold (Bijective.injective (Qh-map-Bijective (P.obj K) K))
-                                _ _
-                                (Functor.map-comp Qh (P $₁ f) g
-                                  ∙ ap (λ t. Qh $₁ (P $₁ f) ≫ t) hg
-                                  ∙ DerivedCategory.quotient_comp_qh_iso-hom_naturality_assoc f _
-                                  ∙ ap (λ t. (⇓ E.hom).app K ≫ t) (IsIso.hom-inv-id_assoc Qf _)
-                                  ∙ Iso.hom-inv-id-app {F = P ⋙ Qh} E K
-                                  ∙ sym (Functor.map-id Qh _))))
-                            (in_eq (
-                              Injective.unfold (Bijective.injective (Qh-map-Bijective (P.obj L) L))
-                                _ _
-                                (Functor.map-comp Qh g (P $₁ f)
-                                  ∙ ap (λ t. t ≫ Qh $₁ (P $₁ f)) hg
-                                  ∙ Category.assoc {obj = D} _ _ _
-                                  ∙ ap (λ t. (⇓ E.hom).app L ≫ t)
-                                      (Category.assoc {obj = D} _ _ _
-                                        ∙ ap (λ t. CategoryTheory.inv Qf ≫ t)
-                                            (sym (
-                                              DerivedCategory.quotient_comp_qh_iso-inv_naturality
-                                                f))
-                                        ∙ IsIso.inv-hom-id_assoc Qf _)
-                                  ∙ Iso.hom-inv-id-app {F = P ⋙ Qh} E L
-                                  ∙ sym (Functor.map-id Qh _))))))))),
+                    (Surjective.unfold (Bijective.surjective (Qh-map-Bijective L (Q.obj K)))
+                      ((⇓ E.hom).app L ≫ I ≫ (⇓ E.inv).app K))
+                    λ g hg. (MorphismProperty.isomorphisms-iff _).1 (
+                      IsIso.intro (
+                        ∣ (g,
+                          (Injective.unfold (Bijective.injective (Qh-map-Bijective K (Q.obj K))) _ _
+                            (Functor.map-comp Qh (Q $₁ f) g
+                              ∙ ap (λ y. Qh $₁ (Q $₁ f) ≫ y) hg
+                              ∙ DerivedCategory.quotient_comp_qh_iso-hom_naturality_assoc f _
+                              ∙ ap (λ y. (⇓ E.hom).app K ≫ y) (IsIso.hom-inv-id_assoc _ _)
+                              ∙ Iso.hom-inv-id-app E K
+                              ∙ sym (Functor.map-id Qh _)),
+                          Injective.unfold (Bijective.injective (Qh-map-Bijective L (Q.obj L))) _ _
+                            (Functor.map-comp Qh g (Q $₁ f)
+                              ∙ ap (λ y. y ≫ Qh $₁ (Q $₁ f)) hg
+                              ∙ Category.assoc _ _ _
+                              ∙ ap (λ y. (⇓ E.hom).app L ≫ y)
+                                  (Category.assoc _ _ _
+                                    ∙ ap (λ y. I ≫ y)
+                                        (sym
+                                          (DerivedCategory.quotient_comp_qh_iso-inv_naturality f))
+                                    ∙ IsIso.inv-hom-id_assoc _ _)
+                              ∙ Iso.hom-inv-id-app E L
+                              ∙ sym (Functor.map-id Qh _)))) ∣₁)))),
             λ hf. dec (homotopy_equivalences-le-quasi_iso C (ComplexShape.up ℤ) ⬝ K ⬝ L ⬝ f ⬝ hf))
 
   pub mod HomComplex where
     pub mod CohomologyClass where
       mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-        pub Bijective-to_small_shifted_hom_of_IsKInjective {κ μ} :
+        pub Bijective-to_small_shifted_hom_of_IsKProjective {κ μ} :
             ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (K L : CochainComplex 𝒞 ℤ) (n : ℤ)
             ⦃slshC : CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
               (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
               ℤ K L⦄
-            ⦃kiL : IsKInjective L⦄
+            ⦃kpK : IsKProjective K⦄
             → Bijective (to_small_shifted_hom {n = n} ⦃slshC = slshC⦄)
         unfolding ShiftedHom.map
-        Bijective-to_small_shifted_hom_of_IsKInjective ⦃𝒞⦄ K L n ⦃kiL⦄ =
-            let instance d = HasDerivedCategory.standard 𝒞 in
-            let Q = DerivedCategory.Q 𝒞 ⦃derC = d⦄ in
-            let qc = DerivedCategory.quotient_comp_qh_iso 𝒞 ⦃derC = d⦄ in
-            let cs = Functor.comm_shift_iso Q n in
-            let α = Iso.app (Iso.symm qc) K in
-            let β =
-              Iso.trans (Iso.app (Iso.symm cs) L) (Iso.app (Iso.symm qc) (L ⇧⟨ has_shift C ⟩ n)) in
-            let E1 =
+        Bijective-to_small_shifted_hom_of_IsKProjective ⦃𝒞⦄ K L n =
+            let instance derC = HasDerivedCategory.standard 𝒞 in
+            let Q = DerivedCategory.Q 𝒞 ⦃derC = derC⦄ in
+            let e1 =
               CategoryTheory.Localization.SmallShiftedHom.equiv
-                (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)) {M = ℤ} Q {X = K} {Y = L}
-                {m = n} in
-            let h1 =
-              Bijective.comp
-                (IsKInjective.Qh-map-Bijective ⦃derC = d⦄
-                  ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K) (L ⇧⟨ has_shift C ⟩ n)
-                  ⦃kiL = is_k_injective_obj_int_shift_functor L n⦄)
-                (to_hom-Bijective K L n) in
+                (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)) Q {m = n} in
+            let ι = DerivedCategory.quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄ in
+            let Qh = DerivedCategory.Qh 𝒞 ⦃derC = derC⦄ in
+            let Ln = L ⇧⟨ has_shift C ⟩ n in
+            let α = Iso.app (Iso.symm ι) K in
+            let β =
+              Iso.trans (Iso.app (Iso.symm (Functor.comm_shift_iso Q n)) L)
+                (Iso.app (Iso.symm ι) Ln) in
+            let hc = Iso.hom_congr α β in
+            let H = to_hom 𝒞 {K = K} {L = L} {n = n} in
             let F =
-              Function.comp (Functor-map (DerivedCategory.Qh 𝒞 ⦃derC = d⦄))
-                (DFunLike.coe (to_hom 𝒞 {K = K} {L = L} {n = n})) in
-            let G =
-              Function.comp ⟦ Iso.hom_congr α β ⟧
-                (Function.comp ⟦ E1 ⟧ (to_small_shifted_hom {K = K} {L = L} {n = n})) in
-            let e : F ≡ G = fun_ext λ x. obtain (Surjective.unfold mk-Surjective x) λ y hy.
-              subst (λ z. F z ≡ G z) hy
-                (ap (λ g. DerivedCategory.Qh 𝒞 ⦃derC = d⦄ $₁ g) (to_hom-mk y)
-                  ∙ sym (
-                      ap ⟦ Iso.hom_congr α β ⟧ (equiv-to_small_shifted_hom-mk ⦃derC = d⦄ y)
-                      ∙ Iso.hom_congr_apply α β _
-                      ∙ ap (λ g. α.inv ≫ g)
-                          (Category.assoc _ _ _
-                            ∙ ap₂ ◌≫◌ refl (Iso.hom-inv-id-app_assoc cs L _)
-                            ∙ NatTrans.naturality (⇓ qc.inv) _)
-                      ∙ Iso.hom-inv-id-app_assoc qc K _)) in
-            (Bijective.of_comp_iff' (Equiv.bijective E1)
-                (to_small_shifted_hom {K = K} {L = L} {n = n})).0
-              ((Bijective.of_comp_iff' (Equiv.bijective (Iso.hom_congr α β))
-                  (Function.comp ⟦ E1 ⟧ (to_small_shifted_hom {K = K} {L = L} {n = n}))).0
-                (subst Bijective e h1))
+              Function.comp ⟦ hc ⟧
+                (Function.comp ⟦ e1 ⟧ (to_small_shifted_hom {K = K} {L = L} {n = n})) in
+            let G = Function.comp (Functor-map Qh) (DFunLike.coe H) in
+            let keq : F ≡ G = fun_ext λ x.
+              obtain (Surjective.unfold (mk-Surjective {K = K} {L = L} {n = n}) x) λ y hy.
+                subst (λ z. F z ≡ G z) hy
+                  (ap ⟦ hc ⟧ (equiv-to_small_shifted_hom-mk y)
+                    ∙ Iso.hom_congr_apply α β _
+                    ∙ ap (◌≫◌ _) (
+                        Category.assoc _ _ _
+                        ∙ ap (◌≫◌ _) (Iso.hom-inv-id-app_assoc (Functor.comm_shift_iso Q n) L _))
+                    ∙ sym (Category.assoc _ _ _)
+                    ∙ ap (◌≫ ι.inv.out.app Ln) (sym (NatTrans.naturality (⇓ ι.hom) _))
+                    ∙ Category.assoc _ _ _
+                    ∙ ap (◌≫◌ _) (Iso.hom-inv-id-app ι _)
+                    ∙ Category.comp-id _
+                    ∙ ap (Functor-map Qh) (sym (to_hom-mk y))) in
+            (Bijective.of_comp_iff' (Equiv.bijective e1) _).0 (
+              (Bijective.of_comp_iff' (Equiv.bijective hc) _).0 (
+                subst Bijective (sym keq) (
+                  Bijective.comp (IsKProjective.Qh-map-Bijective ⦃derC = derC⦄ K _)
+                    (to_hom-Bijective K L n))))
 
-        -- When `L` is a K-injective cochain complex, cohomology classes in
+        -- When `K` is a K-projective cochain complex, cohomology classes in
         -- `CochainComplex.HomComplex.CohomologyClass K L n` identify to elements in a type
         -- `CategoryTheory.Localization.SmallShiftedHom` relatively to quasi-isomorphisms.
-        unfoldable pub equiv_of_is_k_injective {κ μ} :
+        unfoldable pub equiv_of_is_k_projective {κ μ} :
             (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
             ⦃slshC : CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
               (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
               ℤ K L⦄
-            ⦃kiL : IsKInjective ⦃𝒞 = 𝒞⦄ L⦄
+            ⦃kpK : IsKProjective ⦃𝒞 = 𝒞⦄ K⦄
             → let instance i𝒞 = 𝒞 in
               HomComplex-CohomologyClass K L n
               ≃ CategoryTheory.Localization.SmallShiftedHom
@@ -297,59 +288,63 @@ pub mod CochainComplex where
                   K L
                   ⦃slshW = slshC⦄
                   n
-        equiv_of_is_k_injective 𝒞 {K} {L} {n} =
+        equiv_of_is_k_projective 𝒞 {K} {L} {n} =
             let instance i𝒞 = 𝒞 in
             Equiv.of_bijective to_small_shifted_hom
-              (Bijective-to_small_shifted_hom_of_IsKInjective K L n)
+              (Bijective-to_small_shifted_hom_of_IsKProjective K L n)
 
         mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
             ⦃slshC : CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
               (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
               ℤ K L⦄
-            ⦃kiL : IsKInjective L⦄ where
-          pub equiv_of_is_k_injective_apply : (x : HomComplex-CohomologyClass K L n)
-              → ⟦ equiv_of_is_k_injective 𝒞 {n = n} ⦃slshC = slshC⦄ ⟧ x ≡ to_small_shifted_hom x
-          unfolding equiv_of_is_k_injective DFunLike.coe Equiv.of_bijective
-          equiv_of_is_k_injective_apply x = refl
+            ⦃kpK : IsKProjective K⦄ where
+          pub equiv_of_is_k_projective_apply : (x : HomComplex-CohomologyClass K L n)
+              → ⟦ equiv_of_is_k_projective 𝒞 {n = n} ⦃slshC = slshC⦄ ⟧ x ≡ to_small_shifted_hom x
+          unfolding equiv_of_is_k_projective DFunLike.coe Equiv.of_bijective
+          equiv_of_is_k_projective_apply x = refl
 
-          pub equiv_of_is_k_injective_symm_apply :
+          pub equiv_of_is_k_projective_symm_apply :
               (b : CategoryTheory.Localization.SmallShiftedHom
                 (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
                 K L n)
-              → ⟦ Equiv.symm (equiv_of_is_k_injective 𝒞 {n = n} ⦃slshC = slshC⦄) ⟧ b
+              → ⟦ Equiv.symm (equiv_of_is_k_projective 𝒞 {n = n} ⦃slshC = slshC⦄) ⟧ b
                 ≡ Function.surj_inv
-                    (Bijective.surjective (Bijective-to_small_shifted_hom_of_IsKInjective K L n))
+                    (Bijective.surjective (Bijective-to_small_shifted_hom_of_IsKProjective K L n))
                     b
-          unfolding equiv_of_is_k_injective DFunLike.coe Equiv.of_bijective
-          equiv_of_is_k_injective_symm_apply b =
+          unfolding equiv_of_is_k_projective DFunLike.coe Equiv.of_bijective
+          equiv_of_is_k_projective_symm_apply b =
               Injective.unfold
-                (Bijective.injective (Bijective-to_small_shifted_hom_of_IsKInjective K L n)) _ _
-                (Equiv.apply_symm_apply (equiv_of_is_k_injective 𝒞 {L = L}) b
+                (Bijective.injective (Bijective-to_small_shifted_hom_of_IsKProjective K L n)) _ _
+                (Equiv.apply_symm_apply
+                    (Equiv.of_bijective to_small_shifted_hom
+                      (Bijective-to_small_shifted_hom_of_IsKProjective K L n))
+                    b
                   ∙ sym (
                       Function.surj_inv-eq
                         (Bijective.surjective
-                          (Bijective-to_small_shifted_hom_of_IsKInjective K L n))
+                          (Bijective-to_small_shifted_hom_of_IsKProjective K L n))
                         b))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    pub QuasiIso-iff_of_Injective-has_homology :
-        (L : CochainComplex 𝒞 ℕ) (i : ℕ) → HomologicalComplex.HasHomology L i
-    QuasiIso-iff_of_Injective-has_homology L i =
-        recode (category_with_homology_of_abelian.has_homology (HomologicalComplex.sc L i))
+pub mod ChainComplex {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃abC : Abelian 𝒞⦄ where
+  pub QuasiIso-iff_of_Projective-has_homology :
+      (L : ChainComplex 𝒞 ℕ) (i : ℕ) → HomologicalComplex.HasHomology L i
+  QuasiIso-iff_of_Projective-has_homology L i =
+      recode (category_with_homology_of_abelian.has_homology (HomologicalComplex.sc L i))
 
-    pub QuasiIso-iff_of_Injective :
-        {K L : CochainComplex 𝒞 ℕ} ⦃injK : (n : ℕ) → CategoryTheory.Injective 𝒞 (K.X n)⦄
-        ⦃injL : (n : ℕ) → CategoryTheory.Injective 𝒞 (L.X n)⦄ (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℕ ⟩ L)
-        → QuasiIso f ⦃homK = QuasiIso-iff_of_Injective-has_homology K⦄
-            ⦃homL = QuasiIso-iff_of_Injective-has_homology L⦄
-          ↔ El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.up ℕ) K L f)
-    QuasiIso-iff_of_Injective f =
-        Iff.trans
-          (Iff.symm (
-            HomologicalComplex.QuasiIso-extend_map_iff _ ComplexShape.embedding_up_nat ⦃homK = _⦄
-              ⦃homL = _⦄))
-          (Iff.trans (IsKInjective.QuasiIso-iff _)
-            let e =
-                HomologicalComplex.homotopy_equivalences-extend_map_iffᵖ f
-                  ComplexShape.embedding_up_nat in
-              simp e Iff.rfl)
+  pub QuasiIso-iff_of_Projective :
+      {K L : ChainComplex 𝒞 ℕ} ⦃proK : (n : ℕ) → Projective 𝒞 (K.X n)⦄
+      ⦃proL : (n : ℕ) → Projective 𝒞 (L.X n)⦄ (f : K ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ L)
+      → QuasiIso f ⦃homK = QuasiIso-iff_of_Projective-has_homology K⦄
+          ⦃homL = QuasiIso-iff_of_Projective-has_homology L⦄
+        ↔ El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.down ℕ) K L f)
+  QuasiIso-iff_of_Projective f =
+      Iff.trans
+        (Iff.symm (
+          HomologicalComplex.QuasiIso-extend_map_iff f ComplexShape.embedding_down_nat ⦃homK = _⦄
+            ⦃homL = _⦄))
+        (Iff.trans
+          (CochainComplex.IsKProjective.QuasiIso-iff
+            (HomologicalComplex.extend_map f ComplexShape.embedding_down_nat))
+          (HomologicalComplex.homotopy_equivalences-extend_map_iff f
+            ComplexShape.embedding_down_nat))

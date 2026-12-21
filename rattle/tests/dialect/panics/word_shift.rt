@@ -1,12 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-#![dialect(Rust)]
+load("//tests:defs.bzl", "program_test")
 
-fn word_shift(a: usize, b: usize) -> usize {
-    a >> b
-}
-
-fn main() -> u8 {
-    word_shift(1, 64) as u8
-}
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "patterns",
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

@@ -1,303 +1,349 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Binades, and the operations that are exact.
-from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Operations use
-    Is, Rounds, apart, compared, difference, held, huge, least, rat-neg, rat_size, result, same_rat,
-    unit
+-- From the contracts of a vector's operations to those of one lane.
+from Prim.Native.Nat use
+    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+use Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Results as Results
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Results use
+    Serves, canonical_fits, of_finite, power_lane, tanh_lane
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.AnyCount use
+    any_default, bit_at, chosen, of_words, same_word, spelled, tested
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.Lists use
+    IsBlind, add_blind, div_blind, le_blind, lt_blind, mul_add_blind, mul_blind, sub_blind
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with3
+use Rattle.core.specs.Numbers.Elementary as Outcomes
+from Rattle.core.specs.Numbers.Elementary use Outcome
+from Rattle.core.specs.Numbers.Elementary.Faithful use
+    AllComputed, AllFaithful, BothComputed, BothFaithful, Faithful
+use Rattle.core.specs.Numbers.Elementary.Faithful.Model as It
+from Rattle.core.specs.Numbers.Elementary.Faithful.Vectors use
+    AreBothMended, AreMended, AreOperators, Attempts, AttemptsBoth, OfEach, View, at, number, view
+from Rattle.core.specs.Numbers.Elementary.Models.Floats use flag
+from Rattle.core.specs.Numbers.Elementary.Models.Four use lane, word
+use Rattle.core.specs.Numbers.Elementary.Models.OneLane as OneLane
+use Rattle.core.specs.Numbers.F64 as F64
+from Rattle.core.specs.Numbers.Simd use bitmask, bools, floats, replicate, zip_with3
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, Format, binary32, binary64, emax, hid, low, prec
-from RattleFloats.Proofs.Exact use Multiple, fl-val, fl_small_difference
-from RattleFloats.Proofs.ExactSteps use Leads, fast_step_held
-from RattleFloats.Proofs.Held use Held, Held-neg, Held-of_Multiple, Multiple_above, half
-from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects
-from RattleFloats.Proofs.Rounding use fl_error_in_binade, reach, step-add, step_mono, step_pos
-from RattleFloats.Rounds use real
-from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡, ◌&◌, ◌✕◌
-from RattleFloats.Value use fl, step, val
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_field
-from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use whole-add, whole-mul, whole_mono, whole_nonneg
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌, ◌<◌ as ◌<ℚ◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, ap₂, subst, ◌∙◌, ◌≡◌
+from RattleFloats.Ieee use
+    Float, Format, binary32, binary64, canonicalize, emax, fin, fits, hid, inf, nan, of_bits,
+    to_bits, top, with_sign
+from RattleFloats.Support.Numbers use leb, ltb
+from RattleFloats.Value use IsFinite
+from RattleIntegers.Integer use ℤ
+from RattleOwnership.Slice.Masks use select_lanes
+from RattleSep.Proofs.Ieee.Bits use to_bits-of_bits
+from native.Bits use test_bit, test_bit-div-two-pow
+from native.List use elements, get_or, get_or-map_of_lt, length
+from reals.Rational.Dec use T
+from std.Bool use Bool, false, not, ◌&&◌
+from std.List use List, [], map, zip_with, ◌∷◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
--- The spacing of the floats in binade j, and the least of them. Binade 0 is the first normal one.
-abbrev pub spacing : Format → ℕ → ℝ
-spacing f j = rat (step f j)
+abbrev KeepsNans : (Float → Float → Float) → Type 0
+KeepsNans g =
+    (x : Float) → (g F.canonical_nan x ≡ F.canonical_nan) × (g x F.canonical_nan ≡ F.canonical_nan)
 
-abbrev pub start : Format → ℕ → ℝ
-start f j = whole (hid f) * spacing f j
+zipped : (g : Float → Float → Float)
+    → IsBlind g
+    → KeepsNans g
+    → (a b : List Float) (i : ℕ)
+    → get_or (zip_with g a b) i F.canonical_nan ≡ g (number a i) (number b i)
+unfolding get_or zip_with number
+zipped _ _ keeps [] b i = sym (keeps (number b i)).0
+zipped _ _ keeps (x ∷ a) [] i = sym (keeps (number (x ∷ a) i)).1
+zipped _ blind _ (x ∷ _) (y ∷ _) zero = blind x y
+zipped g blind keeps (_ ∷ a) (_ ∷ b) (suc i) = zipped g blind keeps a b i
 
--- The binade that starts at 2 ^ -n.
-abbrev pub under_one : Format → ℕ → ℕ
-under_one f n = emax f -ℕ 1 -ℕ n
+number-floats : (v : List Float) (i : ℕ) → number v i ≡ get_or (floats v) i F.canonical_nan
+unfolding get_or number
+number-floats [] _ = refl
+number-floats (_ ∷ _) zero = refl
+number-floats (_ ∷ v) (suc i) = number-floats v i
 
-pub of_format : (f : Format)
-    → (whole {R = ℝ} (2 ^ 23) ≤ whole (hid f))
-      × (whole {R = ℝ} (hid f) ≤ whole (2 ^ 52))
-      × (whole {R = ℝ} (2 ^ prec f) - whole 2 * whole (hid f) ≤± 𝟘)
-      × (spacing f (low f) - 𝟙 ≤± 𝟘)
-of_format binary32 = lin tt (reify atom) unfold follows in tt
-of_format binary64 = lin tt (reify atom) unfold follows in tt
+abbrev IsLanewise : (Float → Float → Float) → Type 0
+IsLanewise g =
+    (i : ℕ) (a b r : List Float)
+    → floats r ≡ zip_with g a b
+    → number r i ≡ g (number a i) (number b i)
 
-pub large_emax : (f : Format) → 127 ≤ℕ emax f
-large_emax binary32 = omega
-large_emax binary64 = omega
+lanewise : (g : Float → Float → Float) → IsBlind g → KeepsNans g → IsLanewise g
+lanewise g blind keeps i a b r is =
+    number-floats r i
+    ∙ ap (λ (v : List Float). get_or v i F.canonical_nan) is
+    ∙ zipped g blind keeps a b i
 
-pub spacing-start : (f : Format) (j : ℕ) → spacing f j ≡ whole 2 * unit f * start f j
-spacing-start binary32 _ = to_≡ (lin tt (reify atom) unfold follows in tt)
-spacing-start binary64 _ = to_≡ (lin tt (reify atom) unfold follows in tt)
+keep_nans : (f : Format) (x : Float)
+    → let keeps = λ (g : Float → Float → Float).
+      (g F.canonical_nan x ≡ F.canonical_nan) × (g x F.canonical_nan ≡ F.canonical_nan) in
+      keeps (F.add f) × keeps (F.sub f) × keeps (F.mul f) × keeps (F.div f)
+keep_nans _ (nan _ _ _) = ((refl, refl), (refl, refl), (refl, refl), (refl, refl))
+keep_nans _ (inf _) = ((refl, refl), (refl, refl), (refl, refl), (refl, refl))
+keep_nans _ (fin _ _ _) = ((refl, refl), (refl, refl), (refl, refl), (refl, refl))
 
-pub spacing_pos : (f : Format) (j : ℕ) → ¬ (spacing f j ≤ 𝟘)
-spacing_pos f j none = step_pos f j (rat_reflects _ _ none)
+pub products : (f : Format) → IsLanewise (F.mul f)
+products f = lanewise (F.mul f) (mul_blind f) λ x. (keep_nans f x).2
 
-pub spacing-add : (f : Format) (k j : ℕ) → spacing f (k +ℕ j) ≡ whole (2 ^ k) * spacing f j
-spacing-add f k j = ap rat (step-add f k j) ∙ rat-mul _ _
+pub operators : {V : Type 0} (it : View V) {sum difference product quotient : V → V → V → Type 0}
+    → AreOperators it sum difference product quotient
+    → (i : ℕ)
+    → let Gives = λ (gives : V → V → V → Type 0) (g : Format → Float → Float → Float).
+      (a b r : V) → gives a b r → at it r i ≡ g it.format (at it a i) (at it b i) in
+      Gives sum F.add × Gives difference F.sub × Gives product F.mul × Gives quotient F.div
+operators it laws i =
+    let f = it.format in
+    (λ a b r is.
+        lanewise (F.add f) (add_blind f) (λ x. (keep_nans f x).0) i _ _ _ (laws.0 a b r is),
+      λ a b r is.
+        lanewise (F.sub f) (sub_blind f) (λ x. (keep_nans f x).1) i _ _ _ (laws.1 a b r is),
+      λ a b r is. products f i _ _ _ (laws.2 a b r is),
+      λ a b r is.
+        lanewise (F.div f) (div_blind f) (λ x. (keep_nans f x).3) i _ _ _ (laws.3 a b r is))
 
-reach-start : (f : Format) (j : ℕ) → rat (reach f j) - whole 2 * start f j ≤± 𝟘
-reach-start f j =
-    lin (of_≡ (rat-mul (nat (2 ^ prec f)) (step f j)) & (of_format f).2 ✕ spacing_pos f j)
-      (reify atom) unfold follows in tt
+mod _ {i n : ℕ} (within : i <ℕ n) where
+  number-lane : {v : List Float} → length v ≡ n → number v i ≡ canonicalize (lane v i)
+  unfolding number
+  number-lane {v} count = ap canonicalize (any_default v i _ (omega only (within, count)))
 
-pub start_mono : (f : Format) (i j : ℕ) → i ≤ℕ j → start f i ≤ start f j
-start_mono f i j order =
-    lin (rat_mono _ _ (step_mono f i j order) ✕ whole_nonneg ℝ (hid f)) (reify atom)
-      unfold follows in tt
+  pub same : (x : Float) → number (replicate n x) i ≡ canonicalize x
+  unfolding number
+  same x = grind elements
 
-pub start_doubles : (f : Format) (i j : ℕ) → i <ℕ j → whole 2 * start f i ≤ start f j
-start_doubles f i j order =
-    lin
-      (start_mono f (1 +ℕ i) j (omega only order)
-        & multiple (whole (hid f)) (of_≡ (spacing-add f 1 i)))
-      (reify atom) unfold follows in tt
+  pub fused : (f : Format) {a b c r : List Float}
+      → length a ≡ n
+      → length b ≡ n
+      → length c ≡ n
+      → floats r ≡ zip_with3 (F.mul_add f) a b c
+      → number r i ≡ F.mul_add f (number a i) (number b i) (number c i)
+  unfolding number
+  fused f {a} {b} {c} {r} A B C is =
+      let read = λ (v : List Float). get_or v i F.canonical_nan in
+      number-floats r i
+      ∙ ap read is
+      ∙ get_or-zip_with3 (F.mul_add f) a b c i F.canonical_nan (omega only (within, A))
+          (omega only (within, B)) (omega only (within, C))
+      ∙ mul_add_blind f (read a) (read b) (read c)
 
-pub start-under_one :
-    (f : Format) (n : ℕ) → n ≤ℕ 126 → start f (under_one f n) * whole (2 ^ n) - 𝟙 ≤± 𝟘
-start-under_one f n few =
-    let same : under_one f 0 ≡ n +ℕ under_one f n = omega only (few, large_emax f) in
-    lin (first f & multiple (whole (hid f)) (of_≡ (ap (spacing f) same ∙ spacing-add f n _)))
-      (reify atom) unfold follows in tt
+  pub fitting : (f : Format) {v : List Float} {or : Float}
+      → length v ≡ n
+      → T (fits f (get_or v i or))
+      → T (fits f (number v i))
+  fitting f {v} {or} count fit =
+      subst (λ x. T (fits f x))
+        (ap canonicalize (any_default v i or (omega only (within, count)))
+          ∙ sym (number-lane count))
+        (canonical_fits f _ fit)
+
+  pub size : {x sizes : List Float}
+      → length x ≡ n
+      → length sizes ≡ n
+      → sizes ≡ map (with_sign false) x
+      → number sizes i ≡ with_sign false (number x i)
+  unfolding lane
+  size {x} {sizes} X S absolute =
+      let one : lane sizes i ≡ with_sign false (lane x i) =
+        ap (λ v. lane v i) absolute ∙ get_or-map_of_lt x F64.zero _ i _ (omega only (within, X)) in
+      number-lane S
+      ∙ ap canonicalize one
+      ∙ blind (lane x i)
+      ∙ ap (with_sign false) (sym (number-lane X))
+    where
+      blind : (a : Float) → canonicalize (with_sign false a) ≡ with_sign false (canonicalize a)
+      blind (nan _ _ _) = refl
+      blind (inf _) = refl
+      blind (fin _ _ _) = refl
+
+  pub of_bits-word : (f : Format) {bits : List ℕ} {v : List Float}
+      → length bits ≡ n
+      → length v ≡ n
+      → v ≡ map (of_bits f) bits
+      → number v i ≡ canonicalize (of_bits f (word bits i))
+  of_bits-word f first second is = number-lane second ∙ ap canonicalize (spelled within f first is)
+
+  pub word-to_bits : (f : Format) {bits : List ℕ} {v : List Float}
+      → length bits ≡ n
+      → length v ≡ n
+      → v ≡ map (of_bits f) bits
+      → get_or bits i 0 <ℕ 2 *ℕ top f
+      → IsFinite (number v i)
+      → word bits i ≡ to_bits f (number v i)
+  unfolding word
+  word-to_bits f first second is short is_finite =
+      let same = of_bits-word f first second is in
+      sym (
+        ap (to_bits f) (same ∙ of_finite _ (subst IsFinite same is_finite))
+        ∙ to_bits-of_bits f _ short)
+
+  pub with_constant : (g : ℕ → ℕ → ℕ) {a b r : List ℕ} {c first : ℕ}
+      → length r ≡ n
+      → r ≡ zip_with g a b
+      → b ≡ replicate n c
+      → word a i ≡ first
+      → word r i ≡ g first c
+  with_constant g count is same known =
+      of_words within g count is ∙ ap₂ g known (same_word within same)
+
+  pub if_below : (f : Format) {a b first second r : List Float} (mask : List ℤ)
+      → length a ≡ n
+      → length b ≡ n
+      → length first ≡ n
+      → length second ≡ n
+      → length r ≡ n
+      → bools mask ≡ zip_with F.lt a b
+      → r ≡ select_lanes (bools mask) first second
+      → number r i ≡ It.if_below (number a i) (number b i) (number first i) (number second i)
+  unfolding flag lane It.if_below
+  if_below f {a} {b} {first} {second} {r} mask A B First Second R tests is =
+      let test = tested within F.lt F64.zero mask A B tests ∙ lt_blind f (lane a i) (lane b i) in
+      grind_qf only (test, is,
+        chosen (bools mask) first second i (omega only (within, R, ap length is)), number-lane A,
+        number-lane B, number-lane First, number-lane Second, number-lane R)
+
+  pub beyond :
+      (f : Format) (limit : It.Constant) {x sizes limits : List Float} (inside outside : List ℤ)
+      → length x ≡ n
+      → length sizes ≡ n
+      → length limits ≡ n
+      → sizes ≡ map (with_sign false) x
+      → number limits i ≡ It.constant f limit
+      → bools inside ≡ zip_with F.le sizes limits
+      → bools outside ≡ map not (bools inside)
+      → test_bit (bitmask (bools outside)) i ≡ not (It.is_within f limit (number x i))
+  unfolding flag lane It.is_within
+  beyond f limit {x} {sizes} {limits} inside outside X S L absolute same tests opposite =
+      let size : lane sizes i ≡ with_sign false (lane x i) =
+        ap (λ v. lane v i) absolute ∙ get_or-map_of_lt x F64.zero _ i _ (omega only (within, X)) in
+      bit_at outside i
+      ∙ ap (λ (v : List Bool). get_or v i false) opposite
+      ∙ get_or-map_of_lt (bools inside) false _ i _ (grind auto)
+      ∙ ap not (
+          tested within F.le F64.zero inside S L tests
+          ∙ ap (λ y. F.le y (lane limits i)) size
+          ∙ blind (lane x i) (lane limits i)
+          ∙ ap₂ (λ a b. F.le (with_sign false a) b) (sym (number-lane X))
+              (sym (number-lane L) ∙ same))
+    where
+      blind : (a b : Float)
+          → F.le (with_sign false a) b ≡ F.le (with_sign false (canonicalize a)) (canonicalize b)
+      blind (nan _ q p) b = le_blind f (nan false q p) b
+      blind (inf _) b = le_blind f (inf false) b
+      blind (fin _ m e) b = le_blind f (fin false m e) b
+
+abnormal_bits : (f : Format) (bits : ℕ)
+    → bits <ℕ 2 *ℕ top f
+    → leb (2 *ℕ emax f *ℕ hid f) ((bits +ℕ 2 *ℕ top f -ℕ hid f) % (2 *ℕ top f))
+      ≡ not (It.is_normal f (canonicalize (of_bits f bits)))
+unfolding It.is_normal
+abnormal_bits f bits short =
+    wrapped f short
+    ∙ ap not (
+        ap (λ (b : ℕ). leb (hid f) b && ltb b (F.ones f *ℕ hid f))
+          (sym (to_bits-of_bits f bits short))
+        ∙ blind f (of_bits f bits))
   where
-    first : (f : Format) → start f (under_one f 0) - 𝟙 ≤± 𝟘
-    first binary32 = lin tt (reify atom) unfold follows in tt
-    first binary64 = lin tt (reify atom) unfold follows in tt
+    wrapped : (f : Format)
+        → bits <ℕ 2 *ℕ top f
+        → leb (2 *ℕ emax f *ℕ hid f) ((bits +ℕ 2 *ℕ top f -ℕ hid f) % (2 *ℕ top f))
+          ≡ not (leb (hid f) bits && ltb bits (F.ones f *ℕ hid f))
+    wrapped binary32 short = grind_qf only short
+    wrapped binary64 short = grind_qf only short
 
-pub short :
-    (f : Format) (j : ℕ) (q : ℚ) → ¬ (whole 2 * start f j ≤ rat (Q.abs q)) → Q.abs q <ℚ reach f j
-short f j q below above =
-    below (lin (rat_mono _ _ above & reach-start f j) (reify atom) unfold follows in tt)
+    blind : (f : Format) (x : Float) → It.is_normal f x ≡ It.is_normal f (canonicalize x)
+    blind binary32 (nan _ _ _) = grind_qf
+    blind binary64 (nan _ _ _) = grind_qf
+    blind _ (inf _) = refl
+    blind _ (fin _ _ _) = refl
 
-pub not_reached :
-    (f : Format) (j : ℕ) (q : ℚ) → Q.abs q <ℚ reach f j → ¬ (whole 2 * start f j ≤ rat (Q.abs q))
-not_reached f j q below above =
-    below (rat_reflects _ _ (lin (above & reach-start f j) (reify atom) unfold follows in tt))
+pub abnormal : {i n : ℕ}
+    → i <ℕ n
+    → (f : Format) {x : List Float} {bits limits lowered : List ℕ} (mask : List ℤ)
+    → length limits ≡ n
+    → length lowered ≡ n
+    → bools mask ≡ zip_with leb limits lowered
+    → word limits i ≡ 2 *ℕ emax f *ℕ hid f
+    → word lowered i ≡ (word bits i +ℕ 2 *ℕ top f -ℕ hid f) % (2 *ℕ top f)
+    → get_or bits i 0 <ℕ 2 *ℕ top f
+    → number x i ≡ canonicalize (of_bits f (word bits i))
+    → test_bit (bitmask (bools mask)) i ≡ not (It.is_normal f (number x i))
+unfolding word
+abnormal {i} within f mask first second tests limit lower short is =
+    bit_at mask i
+    ∙ tested within leb 0 mask first second tests
+    ∙ ap₂ leb limit lower
+    ∙ abnormal_bits f _ short
+    ∙ ap (λ y. not (It.is_normal f y)) (sym is)
 
-pub in_binade : (f : Format) (j : ℕ) (q : ℚ)
-    → ¬ (whole 2 * start f j ≤ rat (Q.abs q))
-    → rat (fl f q) - rat q ≤± rat (1 // 2) * spacing f j
-in_binade f j q below =
-    lin
-      (apart _ _ _ (fl_error_in_binade f j q (short f j q below))
-        & of_≡ (rat-mul (1 // 2) (step f j)))
-      (reify atom) unfold follows in tt
+pub later_bit :
+    (bits first i : ℕ) → first ≤ℕ i → test_bit bits i ≡ test_bit (bits / 2 ^ first) (i -ℕ first)
+later_bit bits first i after =
+    ap (test_bit bits) (omega only after) ∙ sym (test_bit-div-two-pow first bits (i -ℕ first))
 
--- ---- Whole multiples
+pub method : {attempt : Format → Float → It.Attempt} {outcome : Float → Outcome}
+    → Serves attempt outcome
+    → (wide : Float → Float) (f : Format) {n missed : ℕ} {x values result : List Float}
+      {Other : ℕ → Type 0}
+    → length x ≡ n
+    → length result ≡ n
+    → ((i : ℕ) → i <ℕ n → T (fits f (get_or x i F64.zero)) × Other i)
+    → Attempts (view f n) attempt x values missed
+    → AreMended n (OneLane.AsScalar outcome wide f) x values missed result
+    → AllFaithful f outcome x result × AllComputed (It.settled attempt wide f) x result
+unfolding lane
+method {attempt} {outcome} serves wide f {n} {missed} {x} {values} {result} X R fit tried mended =
+    let each = λ (i : ℕ) (inside : i <ℕ length x).
+      let within : i <ℕ n = omega only (inside, X) in
+      let same = λ (v : List Float) (count : length v ≡ n).
+        any_default v i F.canonical_nan (omega only (within, count)) in
+      subst₂
+        (λ a r.
+          Faithful f (outcome a) r
+          × (F.is_nan a ≡ false → canonicalize r ≡ It.settled attempt wide f a))
+        (same x X) (same result R)
+        (Results.lane {attempt = attempt} {outcome = outcome} f (serves f) wide _
+          (get_or values i F.canonical_nan) _ (test_bit missed i)
+          (subst (λ a. T (fits f a)) (sym (same x X)) (fit i within).0)
+          (unfold number in tried i within) (mended F.canonical_nan i within)) in
+    ((R ∙ sym X, λ i inside. (each i inside).0), (R ∙ sym X, λ i inside. (each i inside).1))
 
-pub record Steps (size v : ℝ) : Type 1 where
-  pub forward : ℕ
-  pub back : ℕ
-  pub value : v - (whole forward - whole back) * size ≤± 𝟘
+pub tanh_method : (f : Format) {n : ℕ} {x result : List Float} {Other : ℕ → Type 0}
+    → length x ≡ n
+    → length result ≡ n
+    → ((i : ℕ) → i <ℕ n → T (fits f (get_or x i F64.zero)) × Other i)
+    → OfEach (view f n) It.tanh x result
+    → AllFaithful f Outcomes.tanh x result × AllComputed (It.tanh f) x result
+unfolding lane
+tanh_method f {n} {x} {result} X R fit computed =
+    let each = λ (i : ℕ) (inside : i <ℕ length x).
+      let within : i <ℕ n = omega only (inside, X) in
+      tanh_lane f (lane x i) (lane result i) (fit i within).0
+        (sym (number-lane within R) ∙ computed i within ∙ ap (It.tanh f) (number-lane within X)) in
+    ((R ∙ sym X, λ i inside. (each i inside).0), (R ∙ sym X, λ i inside. (each i inside).1))
 
-pub Steps-whole : (n : ℕ) → Steps 𝟙 (whole n)
-Steps-whole n = record { forward = n; back = 0; value = lin tt (reify atom) unfold follows in tt }
-
-pub Steps-same : {g h a : ℝ} (v : ℝ) → Steps g a → (g - h ≤± 𝟘) × (a - v ≤± 𝟘) → Steps h v
-Steps-same v A same = record {
-  forward = A.forward;
-  back = A.back;
-  value =
-      lin (A.value & same.1 & same.0 ✕ whole_nonneg ℝ A.forward & same.0 ✕ whole_nonneg ℝ A.back)
-        (reify atom) unfold follows in tt;
-}
-
-pub Steps-add : {g a b : ℝ} → Steps g a → Steps g b → Steps g (a + b)
-Steps-add {g} A B = record {
-  forward = A.forward +ℕ B.forward;
-  back = A.back +ℕ B.back;
-  value =
-      lin
-        (A.value
-          & B.value
-          & multiple g (of_≡ (whole-add A.forward B.forward))
-          & multiple g (of_≡ (whole-add A.back B.back)))
-        (reify atom) unfold follows in tt;
-}
-
-pub Steps-sub : {g a b : ℝ} → Steps g a → Steps g b → Steps g (a - b)
-Steps-sub A B = Steps-add A (record {
-  forward = B.back;
-  back = B.forward;
-  value = lin B.value (reify atom) unfold follows in tt;
-})
-
-Steps-many : {g v : ℝ} (n : ℕ) → Steps g v → Steps g (whole n * v)
-Steps-many {g} n V = record {
-  forward = n *ℕ V.forward;
-  back = n *ℕ V.back;
-  value =
-      lin
-        (V.value ✕ whole_nonneg ℝ n
-          & multiple g (of_≡ (whole-mul n V.forward))
-          & multiple g (of_≡ (whole-mul n V.back)))
-        (reify atom) unfold follows in tt;
-}
-
-pub Steps-times : {g k v : ℝ} → Steps 𝟙 k → Steps g v → Steps g (k * v)
-Steps-times {k} {v} K V =
-    let same : k ≡ whole K.forward - whole K.back =
-      to_≡ (lin K.value (reify atom) unfold follows in tt) in
-    Steps-same _ (Steps-sub (Steps-many K.forward V) (Steps-many K.back V))
-      (lin (multiple v (of_≡ same)) (reify atom) unfold follows in tt)
-
-pub whole_reflects : (m n : ℕ) → ¬ (whole {R = ℝ} n + 𝟙 ≤ whole m) → m ≤ℕ n
-whole_reflects m n near =
-    let order : m ≤ℕ n ⊎ n +ℕ 1 ≤ℕ m = omega in
-    elim order [
-      | inl below ↦ below
-      | inr above ↦ absurd (near
-            (lin (whole_mono ℝ _ _ above & of_≡ (whole-add n 1)) (reify atom) unfold follows in tt))
-    ]
-
-not_negative : {k : ℝ} → Steps 𝟙 k → ¬ (k ≤ neg 𝟙) → 𝟘 ≤ k
-not_negative K near =
-    lin
-      (K.value
-        & whole_mono ℝ _ _ (
-            whole_reflects K.back K.forward
-              (lin (K.value & near) (reify atom) unfold follows in tt)))
-      (reify atom) unfold follows in tt
-
-pub is_zero : {k : ℝ} → Steps 𝟙 k → k ≤± rat (99 // 100) → k ≤± 𝟘
-is_zero K near =
-    lin
-      (not_negative K (lin near (reify atom) unfold follows in tt)
-        & not_negative (Steps-sub (Steps-whole 0) K) (lin near (reify atom) unfold follows in tt))
-      (reify atom) unfold follows in tt
-
-pub zero_or_large : {g v : ℝ} → Steps g v → 𝟘 ≤ g → (v ≤± 𝟘) ⊎ (g ≤ v) ⊎ (v ≤ neg g)
-zero_or_large {g} V positive =
-    let p = V.forward in
-    let n = V.back in
-    let order : (p ≡ n) ⊎ n +ℕ 1 ≤ℕ p ⊎ p +ℕ 1 ≤ℕ n = omega in
-    elim order [
-      | inl same ↦ inl (
-          lin (V.value & multiple g (of_≡ (ap (whole {R = ℝ}) same))) (reify atom)
-            unfold follows in tt)
-      | inr (inl more) ↦ inr (inl (
-            lin (V.value & whole_mono ℝ _ _ more ✕ positive & multiple g (of_≡ (whole-add n 1)))
-              (reify atom) unfold follows in tt))
-      | inr (inr fewer) ↦ inr (inr (
-            lin (V.value & whole_mono ℝ _ _ fewer ✕ positive & multiple g (of_≡ (whole-add p 1)))
-              (reify atom) unfold follows in tt))
-    ]
-
-Steps-of_Multiple : {f : Format} {j : ℕ} {q : ℚ} → Multiple f j q → Steps (spacing f j) (rat q)
-Steps-of_Multiple {f} {j} (p, n, is) = record {
-  forward = p;
-  back = n;
-  value =
-      lin (of_≡ (ap rat is ∙ rat-mul _ _) & multiple (spacing f j) (of_≡ (rat-sub (nat p) (nat n))))
-        (reify atom) unfold follows in tt;
-}
-
-pub Multiple-of_Steps :
-    {f : Format} {j : ℕ} {q : ℚ} {v : ℝ} → Steps (spacing f j) v → rat q ≡ v → Multiple f j q
-Multiple-of_Steps {f} {j} V is = (V.forward, V.back,
-    same_rat (to_≡ (
-        lin
-          (of_≡ is
-            & V.value
-            & of_≡ (rat-mul (nat V.forward -ℚ nat V.back) (step f j))
-            & multiple (spacing f j) (of_≡ (rat-sub (nat V.forward) (nat V.back))))
-          (reify atom) unfold follows in tt)))
-
-mod _ (f : Format) (j : ℕ) where
-  pub Steps-held : (q : ℚ) → Held f q → start f j ≤ rat (Q.abs q) → Steps (spacing f j) (rat q)
-  Steps-held q kept large = Steps-of_Multiple {f = f} {j = j} (
-      Multiple_above f j q kept (
-        rat_reflects _ _
-          (lin (large & of_≡ (rat-mul (half f) (step f j))) (reify atom) unfold follows in tt)))
-
-  pub Held-steps :
-      {q : ℚ} {v : ℝ} → Steps (spacing f j) v → rat q ≡ v → v ≤± whole 2 * start f j → Held f q
-  Held-steps {q} V is small = Held-of_Multiple f j q (Multiple-of_Steps {f = f} {j = j} V is) (
-      rat_reflects _ _
-        (lin (least _ (rat_size q is) small & reach-start f j) (reify atom) unfold follows in tt))
-
-  pub steps_or_small : {x : Float} {v : ℝ} → Is f x v → Steps (spacing f j) v ⊎ (v ≤± start f j)
-  steps_or_small {x} {v} X =
-      let facts = (rat_size (val x) X.value).most & of_≡ (rat-mul (half f) (step f j)) in
-      elim (compared (half f *ℚ step f j) (Q.abs (val x))) [
-        | inl large ↦ inl (
-            subst (Steps _) X.value (
-              Steps-held (val x) (fl-val f x X.fit X.is_finite)
-                (lin (facts & large) (reify atom) unfold follows in tt)))
-        | inr small ↦ inr (lin (facts & small) (reify atom) unfold follows in tt)
-      ]
-
-  pub Steps-large : {x : Float} {v : ℝ} → Is f x v → ¬ (v ≤± start f j) → Steps (spacing f j) v
-  Steps-large X large = elim (steps_or_small X) [
-    | inl steps ↦ steps
-    | inr small ↦ absurd (large small)
-  ]
-
-  pub exact : {r : Float} {v : ℝ}
-      → Rounds f r v
-      → Steps (spacing f j) v
-      → (v ≤± whole 2 * start f j) × (v ≤± huge)
-      → Is f r v
-  exact it V small = held it (Held-steps V it.value small.0) it.value small.1
-
--- ---- Differences
-
-pub canceled : {f : Format} {x y : Float} {a b : ℝ} (X : Is f x a) (Y : Is f y b)
-    → (a - b ≤± rat (Q.abs (val x))) × (a - b ≤± rat (Q.abs (val y))) × (a - b ≤± huge)
-    → Is f (F.sub f x y) (a - b)
-canceled {f} {x} {y} X Y small =
-    let is = rat-sub (val x) (val y) ∙ ap₂ ◌-◌ X.value Y.value in
-    held (difference X Y)
-      (fl_small_difference f x y X.fit Y.fit X.is_finite Y.is_finite
-        (rat_reflects _ _ (least _ (rat_size _ is) small.0))
-        (rat_reflects _ _ (least _ (rat_size _ is) small.1)))
-      is small.2
-
-pub within_double : {f : Format} {x y : Float} {a b : ℝ}
-    → Is f x a
-    → Is f y b
-    → (a ≤ b + b) × (b ≤ a + a) × (a ≤ huge)
-    → Is f (F.sub f x y) (a - b)
-within_double X Y near = canceled X Y (
-    lin (near & (rat_size _ X.value).most & (rat_size _ Y.value).most) (reify atom)
-      unfold follows in tt)
-
--- A rounded sum less its leading term is exact.
-pub undone : {f : Format} {sum r : Float} {a b : ℚ} {u v : ℝ}
-    → Rounds f sum u
-    → Held f a
-    → Leads f a b
-    → Rounds f r v
-    → (u - (rat a + rat b) ≤± 𝟘) × (v - (real sum - rat a) ≤± 𝟘) × (u ≤± huge) × (v ≤± huge)
-    → Is f r v
-undone {f} {sum} {a} {b} first kept leads second facts =
-    let same : first.exact ≡ a +ℚ b = same_rat (to_≡
-        (lin (facts & of_≡ first.value & of_≡ (rat-add a b)) (reify atom) unfold follows in tt)) in
-    let value = (result first facts.2).value ∙ ap (λ q. rat (fl f q)) same in
-    held second (Held-neg f _ (fast_step_held f a b kept leads))
-      (rat-neg _
-        ∙ ap neg (rat-sub _ _)
-        ∙ to_≡ (lin (facts & of_≡ value) (reify atom) unfold follows in tt))
-      facts.3
+pub power_method :
+    (f : Format) {n missed : ℕ} {x y values result : List Float} {First Second : ℕ → Type 0}
+    → length x ≡ n
+    → length y ≡ n
+    → length result ≡ n
+    → ((i : ℕ) → i <ℕ n → T (fits f (get_or x i F64.zero)) × First i)
+    → ((i : ℕ) → i <ℕ n → T (fits f (get_or y i F64.zero)) × Second i)
+    → AttemptsBoth (view f n) It.powf_attempt x y values missed
+    → AreBothMended n (OneLane.powf f) x y values missed result
+    → BothFaithful f Outcomes.powf x y result × BothComputed (It.powf f) x y result
+unfolding lane
+power_method f {n} {missed} {x} {y} {values} {result} X Y R first second tried mended =
+    let Holds = λ (a b r : Float).
+      Faithful f (Outcomes.powf a b) r
+      × (F.is_nan a ≡ false → F.is_nan b ≡ false → canonicalize r ≡ It.powf f a b) in
+    let each = λ (i : ℕ) (inside : i <ℕ length x).
+      let within : i <ℕ n = omega only (inside, X) in
+      let read = λ (v : List Float). get_or v i F.canonical_nan in
+      let same = λ (v : List Float) (count : length v ≡ n).
+        any_default v i F.canonical_nan (omega only (within, count)) in
+      subst₂ (λ a b. Holds a b (lane result i)) (same x X) (same y Y)
+        (subst (Holds (read x) (read y)) (same result R) (
+          power_lane f (read x) (read y) (read values) (read result) (test_bit missed i)
+            (subst (λ a. T (fits f a)) (sym (same x X)) (first i within).0)
+            (subst (λ a. T (fits f a)) (sym (same y Y)) (second i within).0)
+            (unfold number in tried i within) (mended F.canonical_nan i within))) in
+    ((R ∙ sym X, λ i inside. (each i inside).0), (R ∙ sym X, λ i inside. (each i inside).1))

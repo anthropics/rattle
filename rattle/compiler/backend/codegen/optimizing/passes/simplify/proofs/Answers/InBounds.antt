@@ -2,32 +2,75 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod InBounds {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Mates {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Write
+from Prim.Native.Nat use ◌-◌, ◌<◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.mid.specs.Grown use block_row
+use Rattle.mid.types as mid-types
+from Rattle.mid.types use Inst
+from Rattle.mid_func.specs.Fits use end_short, reads_short, term_rows
 use Rattle.simplify.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use elements
+from Rattle.simplify.specs.Lemmas.Editing.Mating use Within-block
+from native.List use get_or
+from std.Path use refl, sym
 
-pub cleanup-tidy-relabeled-relabel-in-Switch-requires :
-    goal.cleanup-tidy-relabeled-relabel-in-Switch-requires-goal
-cleanup-tidy-relabeled-relabel-in-Switch-requires known = grind elements
+pub mates-impl-Tables-survey_block-reads-requires :
+    goal.mates-impl-Tables-survey_block-reads-requires-goal
+mates-impl-Tables-survey_block-reads-requires known =
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let same_0 = sym (
+      bridge.element_is known.args.f.now.blocks known.args.b.id known.element-f-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = mid-types.Jump (record { id = 0 });
+        })
+        known.element-f-blocks.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.f.now.insts known.loop-row.row known.element-f-insts.value
+        mid-types.Nop known.element-f-insts.is) in
+    let f = known.args.f.now in
+    let good = known.requires.0 in
+    let b = known.args.b.id in
+    let inside = Within-block f b good.0 good.1 known.requires.1 in
+    let row = known.loop-row.row in
+    let test =
+      (simp (same_0, same_1) at
+        (bridge.beside known.element-f-blocks.value known.loop-row-test.is)).0 in
+    let low : row < f.ninsts = omega (inside, test) in
+    let ok = good.1.rows row low in
+    bridge.but known.element-f-blocks.value (
+      simp (same_0, same_1)
+        (((simp (same_0, same_1) at (bridge.beside known.element-f-blocks.value row-holds)).0,
+            good.0, ok.0, reads_short f (get_or f.insts row Inst.Nop) ok.0),
+          refl))
 
-pub walk-threading-restore-in_bounds-w-t-values-names :
-    goal.walk-threading-restore-in_bounds-w-t-values-names-goal
-walk-threading-restore-in_bounds-w-t-values-names known =
-    grind (elements, known.loop-w.invariant.1.renamed_low (known.loop-w.w-t-threading-nrenamed - 1))
+pub mates-impl-Tables-survey_block-term_reads-requires :
+    goal.mates-impl-Tables-survey_block-term_reads-requires-goal
+mates-impl-Tables-survey_block-term_reads-requires known =
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let same_0 = sym (
+      bridge.element_is known.args.f.now.blocks known.args.b.id known.element-f-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = mid-types.Jump (record { id = 0 });
+        })
+        known.element-f-blocks.is) in
+    let f = known.args.f.now in
+    let good = known.requires.0 in
+    let b = known.args.b.id in
+    let runs = term_rows f good.0 good.1 b known.requires.1 in
+    bridge.but known.element-f-blocks.value (
+      simp same_0 (((simp same_0 at (bridge.beside known.element-f-blocks.value row-holds)).0,
+          good.0, runs, end_short f (block_row f b).term runs),
+        refl))
 
-pub walk-memory-chosen-load-define-value-requires :
-    goal.walk-memory-chosen-load-define-value-requires-goal
-walk-memory-chosen-load-define-value-requires known =
-    let ok = known.place_with-other.ensures.value.ok in
-    let yes = rw known.in_ok-yes.is at known.find-yes.ensures.value in
-    let no = rw known.in_ok-no.is at known.find-no.ensures.value in
-    grind_qf (ok.found yes.0, ok.found no.0)
-
-pub walk-memory-patched-prepared-two_words-both-requires :
-    goal.walk-memory-patched-prepared-two_words-both-requires-goal
-walk-memory-patched-prepared-two_words-both-requires known =
-    let ok = known.requires.0 in
-    let old = rw known.in_ok-old.is at known.in_lanes-old.ensures.value in
-    let mate = rw known.in-Some.is at known.beside_word-mate.ensures.value in
-    grind_qf (ok.found old.0, ok.found mate.0.0)
+pub mates-pair-settle_entries-requires : goal.mates-pair-settle_entries-requires-goal
+mates-pair-settle_entries-requires known =
+    (known.requires.4.0, known.propose_kept.ensures.value.0 _ _ known.note_uses.ensures.value)

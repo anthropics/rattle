@@ -1,10 +1,12 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A program with a claim about IO may ask how many processors it has.
+load("//tests:defs.bzl", "program_test")
 
-fn main() -> u8
-    always io { ⊤ }
-{
-    if std::thread::available_parallelism().is_ok() { 0 } else { 1 }
-}
+# The output was written by hand.
+program_test(
+    name = "refused_flags",
+    interpret = False,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

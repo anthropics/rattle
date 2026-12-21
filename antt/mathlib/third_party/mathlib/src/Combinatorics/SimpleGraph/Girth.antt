@@ -1,423 +1,285 @@
--- Copyright (c) 2023 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2025 Vlad Tsyrklevich. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Vlad Tsyrklevich
 -- Modified by Anthropic, 2026-12-13
 --
--- # Girth of a simple graph
+-- # Hall's Marriage Theorem
 --
--- This file defines the girth and the extended girth of a simple graph as the length of its
--- smallest cycle, they give `0` or ∞ respectively if the graph is acyclic.
+-- This file derives Hall's Marriage Theorem for bipartite graphs from the combinatorial formulation
+-- in `mathlib.Combinatorics.Hall.Basic`.
+--
+-- ## Main statements
+--
+-- * `SimpleGraph.exists_IsMatching_of_forall_ncard-le`: Hall's marriage theorem for a matching on a
+--   single partition of a bipartite graph.
+-- * `SimpleGraph.exists_IsPerfectMatching_of_forall_ncard-le`: Hall's marriage theorem for a
+--   perfect matching on a bipartite graph.
+--
+-- ## Tags
+--
+-- Hall's Marriage Theorem
 
-from mathlib.Algebra.Order.Ring.Canonical use
-    CanonicallyOrderedAdd-to_mul_left_mono, CanonicallyOrderedAdd-to_mul_right_mono
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-partial_order
-from mathlib.Combinatorics.SimpleGraph.Copy use SimpleGraph-Copy-coded, ◌⊑◌
-from mathlib.Combinatorics.SimpleGraph.Maps use ◌≃g◌
-from mathlib.Combinatorics.SimpleGraph.Paths use
-    SimpleGraph-Walk-IsCycle-encodes, SimpleGraph-Walk-IsPath-encodes
-from mathlib.Combinatorics.SimpleGraph.Walk.Basic use
-    SimpleGraph-Walk-Nil-encodes, SimpleGraph-Walk-coded
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.ENat.Basic use ENat-well_founded_lt
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-use mathlib.Data.Finset.Card.Finset
-use mathlib.Data.Set.Operations.Set
-use mathlib.Data.Sym.Sym2.Sym2
-from mathlib.Instances.Parts.Ring use
-    add_monoids, basics, class_codes, complete_lattices, extended_naturals, graphs, integers,
-    linear_ordered_monoids, naturals, ordered_monoids
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf-mem
-use mathlib.Order.Monotone.Defs.Antitone
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddZero-to_zero,
-    CommSemiring-to_semiring, Distrib-to_mul, Int-has_add, IsOrderedRing-to_is_ordered_add_monoid,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_non_assoc_semiring, add-le-add,
-    distrib_of_semiring, mul-le-mul', zero-le, ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Base.Solve use connectives
+use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Grind.Lemmas.Grind
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Disjoint.Disjoint
+use mathlib.Data.Set.Image.Surjective
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, ap, ap₂, by_em, dec, enc, false-∨, in_and, in_eq, in_not,
-    is_false, logic, logicᵖ, nonempty_elim, obtain, obtain₂, obtain₃, out_eq, out_ex, propext,
-    recode, refl, suppose_not, sym, witness₂, ℕ, ↔-false, ∃₂, ∨-false, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El, El-coded, El-encodes, El-mere, ap, by_em, dec, enc, in_eq, in_refl, in_true, law,
+    obtain, or_elim, or_inl, or_inr, out_eq, out_false, out_or, propext, refl, subst, sym, Σ_coded,
+    Ω_coded, ∃, ∥∥₁_map, ∥∥₁_mere, ⊥_mere, ⊥ᵖ, ↥◌, ◌∈ᵖ◌, ◌∉◌, ◌∙◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Antitone, ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeSup-to_partial_order, ConditionallyCompletePartialOrderInf-to_inf_set,
-    LinearOrder-to_decidable_le, LinearOrder-to_partial_order, List-has_membership,
-    RelHom-fun_like-coe, Set, Sigma, classical_eq, i_inf-Subtype', i_inf-eq-top, i_inf-sigma',
-    i_inf_mono, i_inf₂_mono', is_preorder, le-i_inf_iff, le-top, le_antisymm, le_imp_le_of_le_of_le,
-    le_of_lt, le_refl, le_rfl, le_trans, min-eq_left, ⊤, ⊥ₒ, ⨅◌
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use exists_Finset-eq-card
-  pub from mathlib.SetTheory.Cardinal.ENat.Cardinal use of_nat-le-to_enat
-mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use
-      nat_cast-le-nat_cast, nat_cast-ne-top, nat_cast-to_nat-le_self, to_nat-le-to_nat
-  unfoldable pub from mathlib.Data.ENat.Basic.ENat use to_nat
-  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.ENat use card
-
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons, mem-consᵖ, not-mem-nil, not-mem-nilᵖ
-  pub from mathlib.Core.Data.List.Pairwise.List use nodup-cons, nodup-consᵖ
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use tail
-
-  pub mod Nodup where
-    pub from mathlib.Core.Data.List.Pairwise.List.Nodup use nil, nilᵖ
-
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, mono_cast
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+    Bijective, DecidablePred, Finset, Finset-set_like, Finset-set_like-coe, Set, Set-Elem-sort,
+    Set-has_le, Set-has_membership, Set-has_union, classical_eq, dite, dite-eq_left, dite-eq_right,
+    dite-false_right, infer_instance, ⋃∈, ◌⊆◌, ♯◌
+use mathlib.SetTheory.Cardinal.SchroederBernstein.Embedding
+mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use surjective
+  pub from mathlib.Logic.Function.Defs.Bijective use «unfold»
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Core.Classical.Classical use prop_decidable
+mod Finset where
+  pub from mathlib.Combinatorics.Hall.Basic.Finset use
+      all_card-le-bi_union-card_iff_exists_Injective
+  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, coe-bi_union
+mod Set where
+  pub from mathlib.Data.Fintype.Sets.Set use coe-to_finset, to_finset
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-univ_iff_forall, mem-union, subset-union_left, subset-univ
+  pub from mathlib.Data.Set.Card.Set use ncard, ncard-coe-Finset
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, range-comp'
+  pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-image
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Acyclic.SimpleGraph use IsAcyclic
-  pub from mathlib.Combinatorics.SimpleGraph.Diam.SimpleGraph use
-      diam, ediam, edist-le-ediam, nat_cast-diam-eq-ediam_iff
-  pub from mathlib.Combinatorics.SimpleGraph.Metric.SimpleGraph use dist, nat_cast-dist-le-edist
-  pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk use
-      IsCircuit as Walk-IsCircuit, IsCycle as Walk-IsCycle
-  pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsCircuit use
-      mk as Walk-IsCircuit-mk
-  pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsCycle use
-      mk as Walk-IsCycle-mk
-  pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph use Walk
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use Adj-symm, Adjᵖ, neighbor_set
+  pub from mathlib.Combinatorics.SimpleGraph.Bipartite.SimpleGraph use IsBipartiteWith
+  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
+      LocallyFinite, mem-neighbor_finset
+  pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph use Subgraph
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use neighbor_finset
 
-  pub mod Copy where
-    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Copy use injective
+  pub mod IsBipartiteWith where
+    pub from mathlib.Combinatorics.SimpleGraph.Bipartite.SimpleGraph.IsBipartiteWith use
+        disjoint, mem_of_Adj, symm
 
-  pub mod Dart where
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use edge
+  pub mod Subgraph where
+    pub from mathlib.Combinatorics.SimpleGraph.Matching.SimpleGraph.Subgraph use
+        IsMatching, IsPerfectMatching
 
-  pub mod Hom where
-    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Hom use of_le
+    pub mod IsMatching where
+      pub from mathlib.Combinatorics.SimpleGraph.Matching.SimpleGraph.Subgraph.IsMatching use fold
 
-  pub mod IsAcyclic where
-    pub from mathlib.Combinatorics.SimpleGraph.Acyclic.SimpleGraph.IsAcyclic use bot, fold, «unfold»
+    pub mod IsPerfectMatching where
+      pub from mathlib.Combinatorics.SimpleGraph.Matching.SimpleGraph.Subgraph.IsPerfectMatching use
+          fold
 
-  pub mod Iso where
-    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Iso use is_contained, is_contained'
+    pub mod IsSpanning where
+      pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph.Subgraph.IsSpanning use iff
 
-  pub mod Reachable where
-    pub from mathlib.Combinatorics.SimpleGraph.Metric.SimpleGraph.Reachable use
-        exists_IsPath_of_dist
+mod Std where
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
-  pub mod Walk where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Walk use reachable
-    pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk use
-        IsCycleᵖ, length-cycle_bypass-le-length
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use
-        eq-nil_iff_nil, length-eq-zero_iff, not-Nil-cons
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Maps.SimpleGraph.Walk use length-map, map_le
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Operations.SimpleGraph.Walk use
-        take, take-length
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Traversal.SimpleGraph.Walk use get_vert
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use
-        darts, edges, length, support
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Walk.MapsCasts.SimpleGraph.Walk use
-        map_le-cast
-
-    pub mod IsCircuit where
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsCircuit use
-          IsCycle-cycle_bypass, three-le-length
-
-    pub mod IsCycle where
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsCycle use
-          IsPath-take, is_circuit, map, map_le, not-Nil
-
-    pub mod IsPath where
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsPath use
-          exists_IsCycle-length-le-add_of_ne
-
-    pub mod IsTrail where
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsTrail use mk
-
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+mod Subtype where
+  pub from mathlib.Data.Set.Image.Subtype use coe-image-univ, coe-preimage_self
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
 
 pub mod SimpleGraph where
-  -- The extended girth of a simple graph is the length of its smallest cycle, or ∞ if the graph is
-  -- acyclic.
-  unfoldable pub egirth {ℓ} : {α : Type ℓ} (G : SimpleGraph α) → ℕ∞
-  egirth {α} G =
-      ⨅ λ (a : α). ⨅ λ (w : Walk G a a). ⨅ λ (_ : El (Walk.IsCycleᵖ w)). ℕ↑ (Walk.length w)
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+    -- Given a partition `p` and a function `f` mapping vertices in `p` to the other partition,
+    -- create the subgraph including only the edges between `x` and `f x` for all `x` in `p`.
+    abbrev pub hall_subgraph :
+        {p : Set V} ⦃dVp : DecidablePred λ (x : V). x ∈ᵖ p⦄ (f : ↥ p → V) (h₁ : (x : ↥ p) → f x ∉ p)
+        (h₂ : (x : ↥ p) → SimpleGraph-Adj G x.0 (f x))
+        → Subgraph G
+    hall_subgraph {p} f h₁ h₂ = record {
+      verts = p ∪ Set.range f;
+      Adj =
+          λ v w. dite (v ∈ᵖ p) (λ h. f (v, h) ≡ᵖ w) λ _. dite (w ∈ᵖ p) (λ h. f (w, h) ≡ᵖ v) λ _. ⊥ᵖ;
+      adj_sub' = λ v w h. grind (connectives, h₂, Adj-symm, h);
+      edge_vert' =
+          unfold law in
+          λ v w h.
+            by_em (El (v ∈ᵖ p)) (λ hv. (Set.mem-union v p (Set.range f)).1 (or_inl hv))
+              λ nv.
+                let h2 =
+                  subst (λ q. El q)
+                    (Grind.dite-cond-eq-false' {dc = infer_instance}
+                      (propext (λ a. absurd (nv a), λ b. absurd (out_false b))) refl)
+                    h in
+                by_em (El (w ∈ᵖ p))
+                  (λ hw. (Set.mem-union v p (Set.range f)).1 (
+                    or_inr (Set.mem-range.1 (
+                      ∣ (_,
+                        out_eq (
+                          subst (λ q. El q)
+                            (Grind.dite-cond-eq-true' {dc = infer_instance}
+                              (propext (λ _. in_true, λ _. hw)) refl)
+                            h2)) ∣₁))))
+                  λ nw. absurd (out_false (
+                      subst (λ q. El q)
+                        (Grind.dite-cond-eq-false' {dc = infer_instance}
+                          (propext (λ a. absurd (nw a), λ b. absurd (out_false b))) refl)
+                        h2));
+      symm' = Std.Symm.mk λ _ _ a. grind only (connectives, h₁, a);
+    }
 
-  pub le-egirth {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {n : ℕ∞}
-      → n ≤ egirth G ↔ ((a : α) (w : Walk G a a) → Walk-IsCycle w → n ≤ ℕ↑ (Walk.length w))
-  unfolding egirth
-  le-egirth = (λ h a w hw. le-i_inf_iff.0 (le-i_inf_iff.0 (le-i_inf_iff.0 h a) w) (enc hw),
-      λ h. le-i_inf_iff.1 λ a. le-i_inf_iff.1 λ w. le-i_inf_iff.1 λ hw. h a w (dec hw))
+    mod _ ⦃lfG : LocallyFinite G⦄ {p₁ p₂ : Set V} (h₁ : IsBipartiteWith G p₁ p₂) where
+      -- This is the version of **Hall's marriage theorem** for bipartite graphs that finds a
+      -- matching for a single partition given that the neighborhood-condition only holds for
+      -- elements of that partition.
+      pub exists_IsMatching_of_forall_ncard-le :
+          (h₂ : (s : Set V) → s ⊆ p₁ → Set.ncard s ≤ Set.ncard (⋃∈ s (neighbor_set G)))
+          → ∃ λ (M : Subgraph G). p₁ ⊆ M.verts × Subgraph.IsMatching M
+      unfolding neighbor_finset
+      exists_IsMatching_of_forall_ncard-le h₂ =
+          obtain
+            ((Finset.all_card-le-bi_union-card_iff_exists_Injective ⦃dα = Classical.dec_eq V⦄
+                λ (x : ↥ p₁). neighbor_finset G x.0).0
+              hall)
+            λ f hf.
+              let nm : (x : ↥ p₁) → f x ∉ p₁ = λ x q.
+                or_elim
+                  (out_or (h₁.mem_of_adj' x.0 (f x) ((mem-neighbor_finset G x.0 (f x)).0 (hf.1 x))))
+                  (λ c. Disjoint.not_mem_of_mem_right (IsBipartiteWith.disjoint h₁) (c ⬝₁) q)
+                  λ c. Disjoint.not_mem_of_mem_right (IsBipartiteWith.disjoint h₁) (c ⬝₀) x.1 in
+              ∣ (hall_subgraph ⦃dVp = λ x. Classical.prop_decidable _⦄ f nm
+                  λ x. (mem-neighbor_finset G x.0 (f x)).0 (hf.1 x),
+                (Set.subset-union_left,
+                Subgraph.IsMatching.fold λ v hv.
+                  or_elim ((Set.mem-union v _ _).0 hv)
+                    (λ h'.
+                      ExistsUnique.intro (f (v, h')) (rw (dite-eq_left h') in_refl)
+                        λ y hy. sym (out_eq (rw (dite-eq_left h') at hy)))
+                    λ hr. obtain (Set.mem-range.0 hr) λ x hx.
+                      let nn : ¬ El (v ∈ᵖ p₁) = λ q. nm x (rw hx q) in
+                      ExistsUnique.intro x.0 (rw (dite-eq_right nn, dite-eq_left x.1) (in_eq hx))
+                        λ y hy. out_eq (
+                          obtain ((dite-false_right ⦃dp = _⦄).0 (rw (dite-eq_right nn) at hy))
+                            λ hyp e. in_eq (
+                              ap (λ z. z.0)
+                                (Injective.unfold hf.0 (y, hyp) x (out_eq e ∙ sym hx)))))) ∣₁
+        where
+          hall : (s : Finset (↥ p₁))
+              → ♯ s
+                ≤ ♯ (
+                    Finset.bi_union ⦃dβ = Classical.dec_eq V⦄ s λ (x : ↥ p₁). neighbor_finset G x.0)
+          hall s =
+              rw
+                (← Set.ncard-coe-Finset (
+                    Finset.bi_union ⦃dβ = Classical.dec_eq V⦄ s
+                      λ (x : ↥ p₁). neighbor_finset G x.0),
+                  Finset.coe-bi_union)
+                (simp Set.coe-to_finset (
+                  rw (Set.ncard-coe-Finset,
+                      Finset.card-image_of_Injective ⦃dβ = _⦄ s Subtype.val-Injective,
+                      Finset.coe-image, Set.bi_union-image)
+                    at
+                    (h₂ ⟦ Finset.image ⦃dβ = Classical.dec_eq V⦄ (λ (a : ↥ p₁). a.0) s ⟧ (
+                      rw Finset.coe-image (
+                        Set.image-subset_iff.1
+                          (rw (Subtype.coe-preimage_self p₁) (Set.subset-univ _)))))))
 
-  pub mod Walk where
-    pub mod IsCycle where
-      pub egirth-le-length {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {a : α} {w : Walk G a a}
-          (h : Walk-IsCycle w)
-          → egirth G ≤ ℕ↑ (length w)
-      egirth-le-length {a} {w} h = le-egirth.0 le_rfl a w h
-
-    pub mod IsCircuit where
-      pub egirth-le-length {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {a : α} {w : Walk G a a}
-          (hwc : Walk-IsCircuit w)
-          → egirth G ≤ ℕ↑ (length w)
-      egirth-le-length {w} hwc =
-          le_trans
-            (IsCycle.egirth-le-length
-              (IsCycle-cycle_bypass ⦃dV = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄ hwc))
-            (Monotone.unfold Nat.mono_cast _ _
-              (length-cycle_bypass-le-length ⦃dV = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄ w))
-
-  pub egirth-eq-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} → egirth G ≡ ⊤ ↔ IsAcyclic G
-  unfolding egirth
-  egirth-eq-top =
-      (λ h. IsAcyclic.fold λ v c hc.
-          ENat.nat_cast-ne-top _ (i_inf-eq-top.0 (i_inf-eq-top.0 (i_inf-eq-top.0 h v) c) (enc hc)),
-        λ h.
-          i_inf-eq-top.1
-            λ v. i_inf-eq-top.1 λ c. i_inf-eq-top.1 λ hc. absurd (IsAcyclic.unfold h v c (dec hc)))
-
-  pub mod IsAcyclic where
-    pub egirth-eq-top {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} → IsAcyclic G → egirth G ≡ ⊤
-    egirth-eq-top h = SimpleGraph.egirth-eq-top.1 h
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub egirth_anti : Antitone (egirth {α = α})
-    unfolding egirth Walk.map_le-cast
-    egirth_anti = Antitone.fold λ G H h. i_inf_mono λ a. i_inf₂_mono' λ w hw. ∣ (Walk.map_le h w,
-        ∣ (enc (Walk.IsCycle.map_le h {p = w} (dec hw)),
-          rw (Walk.length-map (Hom.of_le h) w) (Std.le_refl _)) ∣₁) ∣₁
-
-    pub exists_egirth-eq-length : {G : SimpleGraph α}
-        → ∃₂ (λ (a : α) (w : Walk G a a). Walk-IsCycle w × egirth G ≡ ℕ↑ (Walk.length w))
-          ↔ ¬ IsAcyclic G
-    unfolding Set Set.range egirth ◌∈ᵖ◌
-    exists_egirth-eq-length {G} = (λ a. obtain₂ a λ a w (hw, _) hG. IsAcyclic.unfold hG a w hw,
-        λ h.
-          let K = λ (i : α). Subtype Walk.IsCycleᵖ in
-          by_em (Nonempty (Sigma K))
-            (λ m. obtain (out_ex (ci_inf-mem ⦃neι = m⦄ λ x. ℕ↑ (Walk.length x.snd.0))) λ x hx.
-              witness₂ x.fst x.snd.0 (dec x.snd.1,
-                simp
-                  (λ (a : α).
-                    i_inf-Subtype' {α = ℕ∞} {ι = Walk G a a} {p = Walk.IsCycleᵖ}
-                      {f = λ i _. ℕ↑ (Walk.length i)})
-                  (rw (i_inf-sigma' _) (sym (out_eq hx)))))
-            λ m. absurd (h (
-                IsAcyclic.fold
-                  λ v c hc. m (Nonempty.intro (record { fst = v; snd = (c, enc hc) })))))
-
-    pub three-le-egirth : {G : SimpleGraph α} → # 3 ≤ egirth G
-    three-le-egirth = le-egirth.1 λ a w h.
-        Monotone.unfold Nat.mono_cast _ _
-          (Walk.IsCircuit.three-le-length (Walk.IsCycle.is_circuit h))
-
-    pub egirth-bot : egirth {α = α} ⊥ₒ ≡ ⊤
-    egirth-bot = IsAcyclic.egirth-eq-top IsAcyclic.bot
-
-    pub egirth-top : (h : # 3 ≤ ENat.card α) → egirth {α = α} ⊤ ≡ # 3
-    unfolding ENat.card List.tail Dart.edge Walk.darts Walk.edges Walk.length Walk.support
-    egirth-top h =
-        let instance i = classical_eq {α = α} in
-        le_antisymm
-          (obtain (Cardinal.exists_Finset-eq-card ((Cardinal.of_nat-le-to_enat).0 h)) λ _ hc.
-            obtain₃ (Finset.card-eq-three.0 (sym hc)) λ x y z (hxy, (hxz, (hyz, _))).
-              le_imp_le_of_le_of_le
-                (Walk.IsCycle.egirth-le-length
-                  {w = Walk.cons {u = x} (recode hxy) (
-                    Walk.cons {u = y} (recode hyz)
-                      (Walk.cons {u = z} (recode (Ne.symm hxz)) Walk.nil))}
-                  (Walk-IsCycle-mk
-                    (Walk-IsCircuit-mk
-                      (Walk.IsTrail.mk (
-                        simp (List.nodup-consᵖ, List.mem-consᵖ, Sym2.eqᵖ, Sym2.Rel.iff'ᵖ, pq,
-                            is_false hxy, is_false hyz, is_false hxz, List.not-mem-nilᵖ,
-                            List.Nodup.nilᵖ, logicᵖ)
-                          (in_not λ a. hxy (sym (out_eq a)))))
-                      (simp (Walk.eq-nil_iff_nil, ↔-false Walk.not-Nil-cons, logic) tt))
-                    (simp (List.nodup-cons, List.mem-cons, ↔-false hyz, ↔-false List.not-mem-nil,
-                        ∨-false, false-∨, List.Nodup.nil, logic)
-                      (Ne.symm hxy, Ne.symm hxz))))
-                (le_refl (#◌ 3)) (Std.le_refl (# 3)))
-          three-le-egirth
-      where
-        pq : {p q : α × α} → (p ≡ᵖ q) ≡ (p.0 ≡ᵖ q.0 ∧ᵖ p.1 ≡ᵖ q.1)
-        pq =
-            let f0 : α × α → α = λ r. r.0 in
-            let f1 : α × α → α = λ r. r.1 in
-            let mk : α → α → α × α = λ a b. (a, b) in
-            propext (λ e. in_and (in_eq (ap f0 (out_eq e))) (in_eq (ap f1 (out_eq e))),
-              λ e. in_eq (ap₂ mk (out_eq (e ⬝₀)) (out_eq (e ⬝₁))))
-
-    pub egirth-le-two-mul-ediam-add-one :
-        {G : SimpleGraph α} (h : ¬ IsAcyclic G) → egirth G ≤ # 2 * ediam G + 𝟙
-    egirth-le-two-mul-ediam-add-one {G} h =
-        obtain₂ (exists_egirth-eq-length.1 h) λ u w hw. rw hw.1 (tail u _ _ (half u w hw.0 hw.1))
-      where
-        h2 : (n : ℕ) → ℕ↑ {R = ℕ∞} n ≤ # 2 * ℕ↑ (n / 2) + 𝟙
-        h2 n =
-            rw (← Nat.cast-one {R = ℕ∞}, ← Nat.cast-mul {α = ℕ∞} 2 (n / 2), ← Nat.cast-add {R = ℕ∞})
-              (ENat.nat_cast-le-nat_cast.1 (omega nat_arith))
-
-        tail : (u v : α) (n : ℕ) → n / 2 ≤ dist G u v → ℕ↑ {R = ℕ∞} n ≤ # 2 * ediam G + 𝟙
-        tail u v n hd = le_trans (h2 n) (
-            add-le-add
-              (mul-le-mul' (le_refl _) (
-                le_trans (ENat.nat_cast-le-nat_cast.1 hd)
-                  (le_trans nat_cast-dist-le-edist edist-le-ediam)))
-              (le_refl _))
-
-        half : (u : α) (w : Walk G u u)
-            → Walk-IsCycle w
-            → egirth G ≡ ℕ↑ (Walk.length w)
-            → Walk.length w / 2 ≤ dist G u (Walk.get_vert w (Walk.length w / 2))
-        half u w hw hwl =
-            let hn : Walk.length w ≢ 0 =
-              λ e. Walk.IsCycle.not-Nil hw (Walk.length-eq-zero_iff.0 e) in
-            let l : Walk.length w / 2 < Walk.length w = omega nat_arith in
-            let ht = rw (min-eq_left (le_of_lt l)) at (Walk.take-length w (Walk.length w / 2)) in
+      mod _ (h₂ : (s : Set V) → Set.ncard s ≤ Set.ncard (⋃∈ s (neighbor_set G))) where
+        pub union-eq-univ_of_forall_ncard-le : p₁ ∪ p₂ ≡ Set.univ
+        unfolding neighbor_finset
+        union-eq-univ_of_forall_ncard-le = Set.eq-univ_iff_forall.1 λ x.
             obtain
-              (Reachable.exists_IsPath_of_dist (Walk.reachable (Walk.take w (Walk.length w / 2))))
-              λ p hp. suppose_not λ hlt.
-                obtain
-                  (Walk.IsPath.exists_IsCycle-length-le-add_of_ne hp.0
-                    (Walk.IsCycle.IsPath-take hw l)
-                    λ e. hlt (rw (← hp.1, ap Walk.length e, ht) (le_refl _)))
-                  λ x hx. obtain hx.1.1 λ c hc.
-                    let e1 =
-                      ENat.nat_cast-le-nat_cast.0
-                        (rw hwl at (Walk.IsCycle.egirth-le-length hc.0)) in
-                    let hc1 = hc.1 in let hp1 = hp.1 in omega nat_arith
+              ((Finset.all_card-le-bi_union-card_iff_exists_Injective
+                  ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ λ y. neighbor_finset G y).0
+                λ s.
+                  rw (← Set.ncard-coe-Finset s, ← Set.ncard-coe-Finset, Finset.coe-bi_union)
+                    (simp Set.coe-to_finset (h₂ ⟦ s ⟧)))
+              λ f hf.
+                or_elim (IsBipartiteWith.mem_of_Adj h₁ ((mem-neighbor_finset G x (f x)).0 (hf.1 x)))
+                  (λ a. (Set.mem-union x p₁ p₂).1 (or_inl a.0))
+                  λ a. (Set.mem-union x p₁ p₂).1 (or_inr a.0)
 
-  pub mod IsContained where
-    pub egirth-le {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : SimpleGraph α}
-        {G' : SimpleGraph β} (h : G ⊑ G')
-        → egirth G' ≤ egirth G
-    egirth-le {G} h =
-        by_em (IsAcyclic G) (λ hac. rw (IsAcyclic.egirth-eq-top hac) le-top)
-          λ n. obtain₂ (exists_egirth-eq-length.1 n) λ a w hw. nonempty_elim h.out λ c.
-            rw (hw.1, ← Walk.length-map c.to_hom w)
-              (Walk.IsCycle.egirth-le-length (Walk.IsCycle.map (Copy.injective c) hw.0))
+        pub exists_Bijective_of_forall_ncard-le :
+            ∃ λ (h : ↥ p₁ → ↥ p₂). Bijective h × ((a : ↥ p₁) → SimpleGraph-Adj G a.0 (h a).0)
+        unfolding neighbor_finset
+        exists_Bijective_of_forall_ncard-le =
+            obtain
+              ((Finset.all_card-le-bi_union-card_iff_exists_Injective ⦃dα = _⦄
+                  λ x. Set.to_finset (neighbor_set G x)).0
+                card)
+              λ f hf.
+                let adj : (x : V) → SimpleGraph-Adj G x (f x) =
+                  λ x. (mem-neighbor_finset G x (f x)).0 (hf.1 x) in
+                ∥∥₁_map
+                  (Embedding.schroeder_bernstein_of_rel
+                    {f = λ a. (f a.0, side p₁ p₂ h₁ a.0 (f a.0) (adj a.0) a.1)}
+                    {g = λ b.
+                      (f b.0, side p₂ p₁ (IsBipartiteWith.symm h₁) b.0 (f b.0) (adj b.0) b.1)}
+                    (Injective.fold λ a b e.
+                      Injective.unfold Subtype.val-Injective a b
+                        (Injective.unfold hf.0 a.0 b.0 (ap (λ z. z.0) e)))
+                    (Injective.fold λ a b e.
+                      Injective.unfold Subtype.val-Injective a b
+                        (Injective.unfold hf.0 a.0 b.0 (ap (λ z. z.0) e)))
+                    (λ x y. El (Adjᵖ G x.0 y.0)) (λ a. enc (adj a.0))
+                    λ b. enc (Adj-symm {G = G} (adj b.0)))
+                  λ (h, q). (h, (q.0, λ a. dec (q.1 a)))
+          where
+            card : (s : Finset V)
+                → ♯ s
+                  ≤ ♯ (Finset.bi_union ⦃dβ = classical_eq⦄ s λ x. Set.to_finset (neighbor_set G x))
+            card s =
+                rw (← Set.ncard-coe-Finset s,
+                    ← Set.ncard-coe-Finset
+                      (Finset.bi_union ⦃dβ = _⦄ s λ x. Set.to_finset (neighbor_set G x)),
+                    Finset.coe-bi_union)
+                  (simp Set.coe-to_finset (h₂ ⟦ s ⟧))
 
-  pub mod Iso where
-    pub egirth-eq {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : SimpleGraph α}
-        {G' : SimpleGraph β} (f : G ≃g G')
-        → egirth G ≡ egirth G'
-    egirth-eq f =
-        le_antisymm (IsContained.egirth-le (is_contained' f))
-          (IsContained.egirth-le (is_contained f))
+            side :
+                (s t : Set V) (hb : IsBipartiteWith G s t) (x y : V) (h : SimpleGraph-Adj G x y)
+                (hx : El (x ∈ᵖ s))
+                → El (y ∈ᵖ t)
+            side s t hb x y h hx =
+                or_elim (out_or (hb.mem_of_adj' x y h)) (λ c. c ⬝₁)
+                  λ c. absurd (Disjoint.not_mem_of_mem_left hb.disjoint' hx (c ⬝₀))
 
-  -- The girth of a simple graph is the length of its smallest cycle, or junk value `0` if the graph
-  -- is acyclic.
-  unfoldable pub girth {ℓ} : {α : Type ℓ} (G : SimpleGraph α) → ℕ
-  girth G = ENat.to_nat (egirth G)
-
-  pub mod Walk where
-    pub mod IsCycle where
-      pub girth-le-length {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {a : α} {w : Walk G a a}
-          (h : Walk-IsCycle w)
-          → girth G ≤ length w
-      unfolding girth
-      girth-le-length {G} h =
-          ENat.nat_cast-le-nat_cast.0
-            (le_trans (ENat.nat_cast-to_nat-le_self (egirth G)) (egirth-le-length h))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
-    pub nat_cast-girth-le-egirth : ℕ↑ (girth G) ≤ egirth G
-    unfolding girth
-    nat_cast-girth-le-egirth = ENat.nat_cast-to_nat-le_self (egirth G)
-
-    pub three-le-girth : (hG : ¬ IsAcyclic G) → 3 ≤ girth G
-    unfolding ENat.to_nat girth WithTop.rec_top_coe WithTop.untop_d
-    three-le-girth hG = ENat.to_nat-le-to_nat three-le-egirth λ e. hG (egirth-eq-top.0 e)
-
-    pub girth-eq-zero : girth G ≡ 0 ↔ IsAcyclic G
-    unfolding ENat.to_nat girth WithTop.rec_top_coe WithTop.untop_d
-    girth-eq-zero = (λ h. suppose_not λ n. let t = rw h at (three-le-girth n) in omega nat_arith,
-        λ h. rw (IsAcyclic.egirth-eq-top h) refl)
-
-  pub mod IsAcyclic where
-    pub girth-eq-zero {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} → IsAcyclic G → girth G ≡ 0
-    girth-eq-zero h = SimpleGraph.girth-eq-zero.1 h
-
-  pub girth_anti {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {G G' : SimpleGraph α} (hab : G ≤ G') (h : ¬ IsAcyclic G)
-      → girth G' ≤ girth G
-  unfolding girth
-  girth_anti {G} {G'} hab h =
-      ENat.to_nat-le-to_nat (Antitone.unfold egirth_anti G G' hab) λ e. h (egirth-eq-top.0 e)
-
-  pub mod Walk where
-    pub mod IsCircuit where
-      pub girth-le-length {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} {a : α} {w : Walk G a a}
-          (hwc : Walk-IsCircuit w)
-          → girth G ≤ length w
-      unfolding girth
-      girth-le-length {G} hwc =
-          ENat.nat_cast-le-nat_cast.0
-            (le_trans (ENat.nat_cast-to_nat-le_self (egirth G)) (egirth-le-length hwc))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub exists_girth-eq-length : {G : SimpleGraph α}
-        → ∃₂ (λ (a : α) (w : Walk G a a). Walk-IsCycle w × girth G ≡ Walk.length w) ↔ ¬ IsAcyclic G
-    unfolding ENat.to_nat girth WithTop.rec_top_coe WithTop.untop_d
-    exists_girth-eq-length = (λ e acyc. obtain₂ e λ a w p. IsAcyclic.unfold acyc a w p.0,
-        λ h. obtain₂ (exists_egirth-eq-length.1 h) λ a w p. witness₂ a w (p.0, rw p.1 refl))
-
-    pub girth-le-two-mul-ediam-add-one : {G : SimpleGraph α} → ℕ↑ (girth G) ≤ # 2 * ediam G + 𝟙
-    girth-le-two-mul-ediam-add-one {G} =
-        by_em (IsAcyclic G) (λ h. simp (girth-eq-zero.1 h) zero-le)
-          λ h. le_trans nat_cast-girth-le-egirth (egirth-le-two-mul-ediam-add-one h)
-
-    pub girth-le-two-mul-diam-add-one :
-        {G : SimpleGraph α} (h : ediam G ≢ ⊤) → girth G ≤ 2 * diam G + 1
-    girth-le-two-mul-diam-add-one {G} h = (Nat.cast-le {α = ℕ∞}).0 (
-        rw (Nat.cast-add {R = ℕ∞}, Nat.cast-mul {α = ℕ∞}, Nat.cast-one {R = ℕ∞})
-          (rw (← nat_cast-diam-eq-ediam_iff.1 h) at (girth-le-two-mul-ediam-add-one {G = G})))
-
-    pub girth-bot : girth {α = α} ⊥ₒ ≡ 0
-    unfolding ENat.to_nat girth WithTop.rec_top_coe WithTop.untop_d
-    girth-bot = rw egirth-bot refl
-
-    pub girth-top : (h : # 3 ≤ ENat.card α) → girth {α = α} ⊤ ≡ 3
-    unfolding ENat.to_nat girth WithTop.rec_top_coe WithTop.untop_d
-    girth-top h = rw (egirth-top h) refl
-
-  pub mod IsContained where
-    pub girth-le {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : SimpleGraph α}
-        {G' : SimpleGraph β} (h : G ⊑ G') (hG : ¬ IsAcyclic G)
-        → girth G' ≤ girth G
-    unfolding girth
-    girth-le h hG = ENat.to_nat-le-to_nat (egirth-le h) λ e. hG (egirth-eq-top.0 e)
-
-  pub mod Iso where
-    pub girth-eq {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : SimpleGraph α}
-        {G' : SimpleGraph β} (f : G ≃g G')
-        → girth G ≡ girth G'
-    unfolding girth
-    girth-eq f = ap ENat.to_nat (egirth-eq f)
-
--- ── rulesets
-pub ruleset simps = (SimpleGraph.egirth-eq-top, SimpleGraph.le-egirth, SimpleGraph.egirth-bot,
-    SimpleGraph.girth-bot)
-
-pub ruleset gcongr = (SimpleGraph.IsContained.egirth-le, SimpleGraph.Iso.egirth-eq)
+        -- This is the version of **Hall's marriage theorem** for bipartite graphs that finds a
+        -- perfect matching given that the neighborhood-condition holds globally.
+        pub exists_IsPerfectMatching_of_forall_ncard-le :
+            ∃ λ (M : Subgraph G). Subgraph.IsPerfectMatching M
+        exists_IsPerfectMatching_of_forall_ncard-le =
+            obtain exists_Bijective_of_forall_ncard-le λ b hb.
+              ∣ (hall_subgraph ⦃dVp = λ x. Classical.prop_decidable _⦄ (λ v. (b v).0)
+                  (λ v. Disjoint.not_mem_of_mem_right (IsBipartiteWith.disjoint h₁) (b v).1) hb.1,
+                Subgraph.IsPerfectMatching.fold
+                  (Subgraph.IsMatching.fold λ v hv.
+                      by_em (El (v ∈ᵖ p₁))
+                        (λ h.
+                          ExistsUnique.intro (b (v, h)).0 (rw (dite-eq_left h) in_refl)
+                            λ y hy. sym (out_eq (rw (dite-eq_left h) at hy)))
+                        λ nv.
+                          or_elim ((Set.mem-union v p₁ (Set.range λ u'. (b u').0)).0 hv)
+                            (λ hp. absurd (nv hp))
+                            λ hr. obtain (Set.mem-range.0 hr) λ y ey.
+                              ExistsUnique.intro y.0
+                                (rw (dite-eq_right nv, dite-eq_left y.1) (in_eq ey))
+                                λ z hz.
+                                  by_em (El (z ∈ᵖ p₁))
+                                    (λ zp.
+                                      ap (λ q. q.0)
+                                        (Injective.unfold (Bijective.unfold hb.0).0 (z, zp) y
+                                          (Injective.unfold Subtype.val-Injective (b (z, zp)) (b y)
+                                            (out_eq (rw (dite-eq_right nv, dite-eq_left zp) at hz)
+                                              ∙ sym ey))))
+                                    λ nz. absurd (out_false
+                                        (rw (dite-eq_right nv, dite-eq_right nz) at hz)),
+                    Subgraph.IsSpanning.iff.1 (
+                      rw (Set.range-comp' (λ (a : ↥ p₂). a.0) b,
+                          Surjective.range-eq (Bijective.surjective hb.0), Subtype.coe-image-univ)
+                        union-eq-univ_of_forall_ncard-le))) ∣₁

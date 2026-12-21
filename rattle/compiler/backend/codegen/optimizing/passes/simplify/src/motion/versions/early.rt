@@ -1,347 +1,381 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A load in a short arm of a loop's branch, of a part of a word that was read or written before
-//! the loop, as the second key of a pivot is. The word is loaded before the branch, the next walk
-//! takes the part from it, and the branch can be flattened.
+//! A loop gets a copy for its last turn: where a turn takes the lesser of what is left and a
+//! number, as `chunks` does, so that the walk knows what each takes, or where what follows reads a
+//! value that lanes would hold.
 
-ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
+ghost { from Rattle.mid.specs.Grown use RowsStay, Sized };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
+ghost { from Rattle.simplify.specs.Bounds.Copying use Grew };
 ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.View use Analyzed };
+ghost { from Rattle.simplify.specs.Renaming use EndsIn };
+ghost {
+  from Rattle.simplify.specs.TheConstants use motion-versions-search-blocks-MAX_BLOCKS as MAX_BLOCKS
+};
+ghost { from Rattle.simplify.specs.Checks.Versions use Listed, Near };
 
-use crate::blocks::{rows_of, write_memory};
-use crate::motion::versions::abreast::{Search, hand_on, place_of, way_in};
-use crate::motion::versions::plan::{Claim, Fact, Place, Plan};
-use ids::{Class, Label, Run};
+use crate::branches::copies::redirect;
+use crate::motion::versions::plan::{Place, Plan};
+use crate::motion::versions::search::blocks::{Blocks, MAX_BLOCKS};
+use crate::motion::versions::search::count::writer;
+use crate::motion::versions::write::{claim, copy_block, difference, name_set, new_block};
+use ids::{ENTRY, Label, Run};
 use machine::Width;
-use mid::{Addr, Func, Index, Inst, Term};
-use mid_flow::loops::Within as Around;
+use mid::{BLOCKS, BinOp, Cond, Func, INSTS, Inst, Operand, Term, Test};
 use mid_func::build;
-use mid_func::operand::same_start;
-use support::word;
+use mid_func::operand::{imm, reg, same};
+use support::{run, word};
 
-/// The most loads that rise in a function, rows of an arm, blocks above it that are passed, and
-/// ways into the block before which the word is loaded.
-const MOST: usize = 8;
-
-const MAX_ROWS: u32 = 6;
-
-const MAX_CLIMB: u32 = 3;
-
-const MAX_WAYS: u32 = 4;
-
-/// How many blocks above a loop are read, how many rows of each, and how often the facts go round.
-const MAX_ABOVE: u32 = 8;
-
-const MAX_BEHIND: u32 = 24;
-
-const MAX_ROUNDS: u32 = 6;
-
-/// The word at `at` is loaded on the ways into the block.
+/// What a turn takes, and of what.
 #[derive(Clone, Copy)]
-struct Early {
-    before: Label,
-    w: Width,
-    at: Addr,
+struct Share {
+    test: Test,
+    left: Operand,
+    taken: Operand,
 }
 
-#[derive(Drop)]
-pub struct Found {
-    all: [Option<Early>; MOST],
-    len: usize,
-}
-
-/// The access among the block's last rows that covers the load.
-fn covering(f: &Func, b: Label, w: Width, at: Addr) -> Option<(Width, Addr)>
-    requires { Good f.now }
-{
-    let rows = rows_of(f, b);
-    let end = rows.first + rows.len;
-    for row in end - rows.len.min(MAX_BEHIND)..end {
-        let line = f.insts[row as usize];
-        if let Inst::Load { w: own, addr, .. } | Inst::Store { w: own, addr, .. } = line {
-            let from = at.disp as i64 - addr.disp as i64;
-            let fits = 0 <= from && from + word::bytes(w) as i64 <= word::bytes(own) as i64;
-            if fits && same_start(addr, at) {
-                return Some((own, addr));
-            }
-        }
-    }
-    None
-}
-
-fn covering_above(s: &Search, head: Label, w: Width, at: Addr) -> Option<(Width, Addr)>
-    requires { Good s.now.f.now }
-{
-    let mut b = head;
-    for counter in 0..MAX_ABOVE {
-        b = *s.a.dom.idom.get(b.id as usize)?;
-        if let Some(found) = covering(s.f, b, w, at) {
-            return Some(found);
-        }
-    }
-    None
-}
-
-/// The first block above the arm to which several ways lead, if none between writes memory.
-fn top_of(s: &Search, arm: Label) -> Option<Label>
-    requires { Good s.now.f.now × (arm.id < BLOCKS) }
-{
-    let mut b = arm;
-    for counter in 0..MAX_CLIMB {
-        b = way_in(s, b, 0);
-        if b.id as usize >= s.f.nblocks || write_memory(s.f, rows_of(s.f, b)) {
-            return None;
-        }
-        let ways = s.a.graph.npreds(b);
-        if ways > 1 {
-            return (ways <= MAX_WAYS).then_some(b);
-        }
-    }
-    None
-}
-
-/// Whether the block is a short arm of a test in the loop, and both arms give a flag.
-fn is_arm(s: &Search, head: Label, b: Label) -> bool
-    requires { Good s.now.f.now × (b.id < s.now.f.now.nblocks) }
-{
-    let rows = rows_of(s.f, b);
-    let term = s.f.blocks[b.id as usize].term;
-    let Term::Jump { to } = term else {
-        return false;
+fn share_at(inst: &Inst) -> Option<Share> {
+    let Inst::Select { test, dst, yes, no } = *inst else {
+        return None;
     };
-    if rows.len > MAX_ROWS
-        || to.id == head.id
-        || s.a.graph.npreds(b) != 1
-        || write_memory(s.f, rows)
-    {
-        return false;
-    }
-    let above = s.f.blocks.get(way_in(s, b, 0).id as usize);
-    let Some(Term::Branch { yes, no, .. }) = above.map(|block| block.term) else {
-        return false;
+    let Test::Int { lhs, rhs, .. } = test else {
+        return None;
     };
-    only_flags(s.f, if yes.id == b.id { no } else { yes }, to) && sets_flag(s.f, rows)
+    let is_number = matches!(rhs, Operand::Imm { .. });
+    let picks = same(yes, lhs) && same(no, rhs) || same(yes, rhs) && same(no, lhs);
+    if !is_number || !picks {
+        return None;
+    }
+    Some(Share {
+        test,
+        left: lhs,
+        taken: reg(dst),
+    })
 }
 
-/// Whether the rows give the outcome of a test.
-fn sets_flag(f: &Func, rows: Run) -> bool
-    requires { Good f.now × Within_ rows f.now.ninsts }
+fn is_rest(inst: &Inst, share: Share) -> bool {
+    match *inst {
+        Inst::Bin {
+            op: BinOp::Sub,
+            lhs,
+            rhs,
+            ..
+        } => same(lhs, share.left) && same(rhs, share.taken),
+        _ => false,
+    }
+}
+
+fn takes_away(f: &Func, rows: Run, share: Share) -> bool
+    requires { rows.first + rows.len ≤ INSTS }
 {
     for row in rows.first..rows.first + rows.len {
-        let line = f.insts[row as usize];
-        if let Inst::Set { .. } = line {
+        if is_rest(&f.insts[row as usize], share) {
             return true;
         }
     }
     false
 }
 
-/// Whether the block gives a flag on the way to the join, and touches no memory.
-fn only_flags(f: &Func, b: Label, join: Label) -> bool
-    requires { Good f.now }
-{
-    let rows = rows_of(f, b);
-    for row in rows.first..rows.first + rows.len {
-        let line = f.insts[row as usize];
-        if !matches!(line, Inst::Set { .. } | Inst::Move { .. } | Inst::Nop) {
-            return false;
-        }
+fn with_left(test: Test, left: Operand) -> Test {
+    match test {
+        Test::Int { cond, w, rhs, .. } => Test::Int {
+            cond,
+            w,
+            lhs: left,
+            rhs,
+        },
+        Test::Float { .. } => test,
     }
-    let term = f.blocks.get(b.id as usize).map(|block| block.term);
-    matches!(term, Some(Term::Jump { to }) if to.id == join.id)
 }
 
-/// The word that was met before the loop and covers a load of the block.
-fn met_before(s: &Search, head: Label, b: Label) -> Option<(Width, Addr)>
-    requires { Good s.now.f.now }
+/// What tells the turns apart before the head: the test, of its left side less `less`. The copy
+/// takes the way of `is_last`.
+#[derive(Clone, Copy)]
+pub struct Choice {
+    test: Test,
+    less: u64,
+    is_last: bool,
+}
+
+/// For a turn that takes the lesser.
+pub fn find(f: &Func, blocks: &Blocks) -> Option<Choice>
+    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
 {
-    let rows = rows_of(s.f, b);
-    for row in rows.first..rows.first + rows.len.min(MAX_ROWS) {
-        let line = s.f.insts[row as usize];
-        if let Inst::Load { w, addr, .. } = line
-            && let Index::None = addr.index
-            && let Some(word) = covering_above(s, head, w, addr)
-        {
-            return Some(word);
+    let rows = blocks.rows(f, 0);
+    for row in rows.first..rows.first + rows.len {
+        let Some(share) = share_at(&f.insts[row as usize]) else {
+            continue;
+        };
+        if !takes_away(f, rows, share) {
+            continue;
+        }
+        if let Some(Inst::Move { src, .. }) = writer(f, blocks, share.left) {
+            return Some(Choice {
+                test: with_left(share.test, src),
+                less: 0,
+                is_last: true,
+            });
         }
     }
     None
 }
 
-pub fn find(s: &Search) -> Found
-    requires { Good s.now.f.now }
+/// The step that the select takes round a ring, as `(i + 1) % n` does.
+fn ring_at(f: &Func, blocks: &Blocks, inst: &Inst) -> Option<Choice>
+    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
 {
-    let mut found = Found {
-        all: [None; MOST],
-        len: 0,
+    let Inst::Select { test, no, .. } = *inst else {
+        return None;
     };
-    for b in 0..s.f.nblocks {
-        if s.a.loops.depth[b] > 0 && found.len < MOST {
-            found.add_arm(s, Label { id: b as u32 });
-        }
+    let Test::Int {
+        cond: Cond::Uge,
+        w: Width::W64,
+        lhs,
+        rhs,
+    } = test
+    else {
+        return None;
+    };
+    if !same(lhs, no) || writer(f, blocks, rhs).is_some() {
+        return None;
     }
-    found
-}
-
-/// Has the ways from the block to `old` lead to `new`.
-fn turn(out: &mut Func, from: Label, old: Label, new: Label)
-    requires { Sized out.old }
-    ensures { Sized out.new }
-{
-    if from.id as usize >= out.nblocks {
-        return;
-    }
-    let other = |to: Label| if to.id == old.id { new } else { to };
-    let term = out.blocks[from.id as usize].term;
-    out.blocks[from.id as usize].term = match term {
-        Term::Jump { to } => Term::Jump { to: other(to) },
-        Term::Branch { test, yes, no } => Term::Branch {
-            test,
-            yes: other(yes),
-            no: other(no),
+    let Some(
+        Inst::Bin {
+            op: BinOp::Add,
+            lhs: held,
+            rhs: Operand::Imm { bits },
+            ..
         },
-        _ => term,
+    ) = writer(f, blocks, lhs)
+    else {
+        return None;
     };
+    let Some(Inst::Move { src, .. }) = writer(f, blocks, held) else {
+        return None;
+    };
+    if !counts(f, blocks, src, held) || !ends_at(f, blocks, rhs) {
+        return None;
+    }
+    Some(Choice {
+        test: with_left(test, src),
+        less: word::neg(bits),
+        is_last: true,
+    })
 }
 
-impl Found {
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
+/// Whether a turn hands on what it took, and a number more.
+fn counts(f: &Func, blocks: &Blocks, handed: Operand, taken: Operand) -> bool
+    requires { Good f.now × Listed f.now blocks.now }
+{
+    let Some(Inst::Move { src, .. }) = writer(f, blocks, handed) else {
+        return false;
+    };
+    match writer(f, blocks, src) {
+        Some(
+            Inst::Bin {
+                op: BinOp::Add,
+                lhs,
+                rhs: Operand::Imm { .. },
+                ..
+            },
+        ) => same(lhs, taken),
+        _ => false,
     }
+}
 
-    fn add(&mut self, before: Label, word: Option<(Width, Addr)>) {
-        if let Some((w, at)) = word
-            && self.len < MOST
+/// Whether a block of the loop ends by a test against the limit.
+fn ends_at(f: &Func, blocks: &Blocks, limit: Operand) -> bool
+    requires { Good f.now × Listed f.now blocks.now }
+{
+    for k in 0..blocks.len {
+        let term = f.blocks[blocks.list[k].id as usize % BLOCKS].term;
+        if let Term::Branch {
+            test: Test::Int { rhs, .. },
+            ..
+        } = term
         {
-            self.all[self.len] = Some(Early { before, w, at });
-            self.len += 1;
-        }
-    }
-
-    /// Adds the word that the arm reads, and that of the test above it, which a tie may lead to.
-    fn add_arm(&mut self, s: &Search, arm: Label)
-        requires { Good s.now.f.now × (arm.id < s.now.f.now.nblocks) }
-    {
-        let Around::Loop { head } = s.a.loops.innermost(arm) else {
-            return;
-        };
-        if !is_arm(s, head, arm) {
-            return;
-        }
-        let (Some(word), Some(before)) = (met_before(s, head, arm), top_of(s, arm)) else {
-            return;
-        };
-        self.add(before, Some(word));
-        let above = way_in(s, arm, 0);
-        if above.id != before.id {
-            self.add(before, met_before(s, head, above));
-        }
-    }
-
-    /// Loads the words that may be read before the block.
-    fn load(&self, out: &mut Func, before: Label, mask: u64)
-        requires { Sized out.old }
-        ensures { Sized out.new × RowsGrew out.old out.new }
-    {
-        for k in 0..MOST {
-            if let Some(Early { before: b, w, at }) = self.all[k]
-                && b.id == before.id
-                && mask >> k & 1 == 1
-            {
-                let (addr, dst) = (at, build::fresh(out, Class::Int));
-                build::push(out, Inst::Load { w, dst, addr });
-            }
-        }
-    }
-
-    /// Claims each word for each block but the first, and cuts the claims down to what holds.
-    fn settle(&self, s: &Search, plan: &mut Plan) -> bool
-        requires { Good s.now.f.now × Analyzed s.now.a.now s.now.f.now }
-    {
-        for k in 0..MOST {
-            plan.facts[k] = match self.all[k] {
-                Some(Early { w, at, .. }) => Fact::Readable { w, at },
-                None => Fact::Nothing,
-            };
-        }
-        let set = Run {
-            first: 0,
-            len: MOST as u32,
-        };
-        for b in 0..s.f.nblocks {
-            plan.claims[b] = Claim {
-                place: place_of(s, Label { id: b as u32 }),
-                set,
-                mask: if b == 0 { 0 } else { (1 << MOST) - 1 },
-                measures: None,
-            };
-        }
-        for counter in 0..MAX_ROUNDS {
-            let mut took = false;
-            for i in 0..s.a.graph.norder {
-                took |= hand_on(s, plan, set, s.a.graph.order[i]);
-            }
-            if !took {
+            if same(rhs, limit) {
                 return true;
             }
         }
-        false
     }
+    false
+}
 
-    /// Puts the loads in `out`, a copy of the function. Returns whether it put any.
-    pub fn write(&self, s: &Search, out: &mut Func, plan: &mut Plan) -> bool
-        requires { Good s.now.f.now × Analyzed s.now.a.now s.now.f.now × Sized out.old }
-        ensures { Sized out.new }
-    {
-        if !self.settle(s, plan) {
-            return false;
-        }
-        let mut any = false;
-        for k in 0..MOST {
-            if let Some(early) = self.all[k] {
-                any |= put(s, out, plan, self, early.before, k);
+/// For a counter whose step goes round a ring in the last turns alone.
+pub fn find_ring(f: &Func, blocks: &Blocks) -> Option<Choice>
+    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
+{
+    for k in 0..blocks.len {
+        let rows = blocks.rows(f, k);
+        for row in rows.first..rows.first + rows.len {
+            if let Some(choice) = ring_at(f, blocks, &f.insts[row as usize]) {
+                return Some(choice);
             }
         }
-        any
+    }
+    None
+}
+
+fn stores(f: &Func, rows: Run, x: Operand) -> bool
+    requires { rows.first + rows.len ≤ INSTS }
+{
+    for row in rows.first..rows.first + rows.len {
+        if let Inst::Store { src, .. } = f.insts[row as usize] {
+            if same(src, x) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn moves(f: &Func, rows: Run, x: Operand) -> bool
+    requires { rows.first + rows.len ≤ INSTS }
+{
+    for row in rows.first..rows.first + rows.len {
+        if let Inst::Move { src, .. } = f.insts[row as usize] {
+            if same(src, x) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether each turn makes the value for memory alone, as a lane is made. What a turn hands on, as a
+/// sum or a hash, is no such value.
+fn is_data(f: &Func, blocks: &Blocks, x: Operand) -> bool
+    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
+{
+    let rows = blocks.rows(f, 0);
+    writer(f, blocks, x).is_some() && stores(f, rows, x) && !moves(f, rows, x)
+}
+
+fn stores_data(f: &Func, blocks: &Blocks, rows: Run) -> bool
+    requires {
+        Good f.now
+        × Listed f.now blocks.now
+        × (0 < blocks.now.len)
+        × (rows.first + rows.len ≤ INSTS)
+    }
+{
+    for row in rows.first..rows.first + rows.len {
+        if let Inst::Store { src, .. } = f.insts[row as usize] {
+            if is_data(f, blocks, src) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// For a loop of one block, after which a value of the last turn is stored.
+pub fn find_kept(f: &Func, blocks: &Blocks) -> Option<Choice>
+    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
+{
+    let head = blocks.list[0];
+    let term = &f.blocks[head.id as usize].term;
+    let Term::Branch { test, yes, no } = *term else {
+        return None;
+    };
+    let Test::Int { lhs, .. } = test else {
+        return None;
+    };
+    let rows = f.blocks[no.id as usize % BLOCKS].insts;
+    if blocks.len != 1 || yes.id != head.id || !run::within(rows, INSTS) {
+        return None;
+    }
+    if !stores_data(f, blocks, rows) {
+        return None;
+    }
+    let Some(
+        Inst::Bin {
+            op: BinOp::Add,
+            lhs: held,
+            rhs: Operand::Imm { bits },
+            ..
+        },
+    ) = writer(f, blocks, lhs)
+    else {
+        return None;
+    };
+    let Some(Inst::Move { src, .. }) = writer(f, blocks, held) else {
+        return None;
+    };
+    Some(Choice {
+        test: with_left(test, src),
+        less: word::neg(bits),
+        is_last: false,
+    })
+}
+
+fn lead_in(out: &mut Func, count: usize, head: Label, to: Label)
+    requires { Sized out.old × EndsIn out.old × (count ≤ out.old.nblocks) × (to.id < BLOCKS) }
+    ensures { Grew out.old out.new }
+{
+    for b in 0..count {
+        redirect(out, Label { id: b as u32 }, head, to);
     }
 }
 
-/// Puts a block that loads the words on the ways into the block, if word `k` may be read there and
-/// no such block stands there yet.
-fn put(s: &Search, out: &mut Func, plan: &mut Plan, found: &Found, to: Label, k: usize) -> bool
-    requires { Good s.now.f.now × Sized out.old × (k < 8) }
-    ensures { Sized out.new }
+pub fn lead_on(out: &mut Func, blocks: &Blocks, block: Label, names: &[Label; MAX_BLOCKS])
+    requires { Sized out.old × EndsIn out.old × Near names.now × (blocks.now.len ≤ MAX_BLOCKS) }
+    ensures { Grew out.old out.new }
 {
-    if to.id as usize >= s.f.nblocks {
-        return false;
+    if block.id as usize >= out.nblocks {
+        return;
     }
-    let claim = plan.claims[to.id as usize];
-    if claim.mask >> k & 1 == 0 || !is_reached(s, out, to) {
-        return false;
+    for to in 0..blocks.len {
+        redirect(out, block, blocks.list[to], names[to]);
     }
-    let new = build::label(out);
-    build::start(out, new);
-    found.load(out, to, claim.mask);
-    build::end(out, new, Term::Jump { to });
-    for way in 0..s.a.graph.npreds(to) {
-        turn(out, way_in(s, to, way), to, new);
-    }
-    let place = Place::Before { block: to };
-    plan.claims[new.id as usize] = Claim { place, ..claim };
-    true
 }
 
-/// Whether the first way into the block still leads there.
-fn is_reached(s: &Search, out: &Func, to: Label) -> bool
-    requires { to.id < BLOCKS }
+fn lessened(out: &mut Func, choice: Choice) -> Test
+    requires { Sized out.old }
+    ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
 {
-    let from = out.blocks.get(way_in(s, to, 0).id as usize);
-    match from.map(|block| block.term) {
-        Some(Term::Jump { to: next }) => next.id == to.id,
-        Some(Term::Branch { yes, no, .. }) => yes.id == to.id || no.id == to.id,
-        _ => false,
+    match choice.test {
+        Test::Int { lhs, .. } if choice.less != 0 => {
+            with_left(choice.test, reg(difference(out, lhs, imm(choice.less))))
+        }
+        _ => choice.test,
+    }
+}
+
+/// Puts the test before the head. Both ways make a turn, and come back to it.
+pub fn write(f: &Func, out: &mut Func, plan: &mut Plan, blocks: &Blocks, choice: Choice)
+    requires {
+        Good f.now
+        × Listed f.now blocks.now
+        × (0 < blocks.now.len)
+        × Sized out.old
+        × EndsIn out.old
+        × (f.now.nblocks ≤ out.old.nblocks)
+    }
+    ensures { Grew out.old out.new }
+{
+    let head = blocks.list[0];
+    let mut names = [ENTRY; MAX_BLOCKS];
+    name_set(out, u32::MAX >> (MAX_BLOCKS - blocks.len), &mut names);
+    let entry = new_block(out);
+    lead_in(out, f.nblocks, head, entry);
+    claim(plan, entry, Place::Before { block: head }, run::EMPTY, 0);
+    build::start(out, entry);
+    let test = lessened(out, choice);
+    let (yes, no) = if choice.is_last {
+        (names[0], head)
+    } else {
+        (head, names[0])
+    };
+    build::end(out, entry, Term::Branch { test, yes, no });
+    let mut ways = names;
+    ways[0] = entry;
+    for k in 0..blocks.len {
+        let block = blocks.list[k];
+        claim(plan, names[k], Place::Start { block }, run::EMPTY, 0);
+        copy_block(f, out, blocks, k, names[k]);
+        lead_on(out, blocks, names[k], &ways);
     }
 }

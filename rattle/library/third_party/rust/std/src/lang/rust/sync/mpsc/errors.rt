@@ -1,129 +1,121 @@
 // Modified by Anthropic, 2026-12-14
 
-use core::lang::rust;
-use crate::error::Error;
+mod object;
+
+pub use object::{MutexGuardDyn, RefMutex};
+
+use core::ops::{Deref, DerefMut};
 use crate::fmt::{self, Debug, Display, Formatter};
+use crate::sync;
+use super::{LockResult, TryLockError, TryLockResult};
 
-// ---- Sending
+#[derive(Drop)]
+#[tail_ref_form(RefMutex)]
+pub struct Mutex<T>(sync::Mutex<T>);
 
-/// The receiver is gone, so here is the message.
-#[derive(Clone, Copy, Drop, PartialEq, Eq, rust::LoosePartialEq, rust::LooseEq)]
-pub struct SendError<T>(pub T);
+impl<T> Mutex<T> {
+    pub const fn new(value: T) -> Mutex<T> {
+        Mutex(sync::Mutex::new(value))
+    }
 
-impl<T> Debug for SendError<T> {
+    #[partial]
+    pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
+        Ok(MutexGuard { mutex: self, held: self.0.lock() })
+    }
+
+    #[partial]
+    pub(super) fn relock(&self) -> MutexGuard<'_, T> {
+        MutexGuard { mutex: self, held: self.0.relock() }
+    }
+
+    #[partial]
+    pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, T>> {
+        match self.0.try_lock() {
+            Ok(held) => Ok(MutexGuard { mutex: self, held }),
+            Err(_) => Err(TryLockError::WouldBlock),
+        }
+    }
+
+    pub fn get_mut(&mut self) -> LockResult<&mut T> {
+        Ok(self.0.get_mut())
+    }
+
+    pub fn into_inner(self) -> LockResult<T> {
+        Ok(self.0.into_inner())
+    }
+
+    pub fn is_poisoned(&self) -> bool {
+        false
+    }
+
+    pub fn clear_poison(&self) {}
+}
+
+impl<T: Default> Default for Mutex<T> {
+    fn default() -> Mutex<T> {
+        Mutex::new(T::default())
+    }
+}
+
+impl<T> From<T> for Mutex<T> {
+    fn from(value: T) -> Mutex<T> {
+        Mutex::new(value)
+    }
+}
+
+impl<T: Debug> Debug for Mutex<T> {
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SendError").finish_non_exhaustive()
+        let mut fields = f.debug_struct("Mutex");
+        match self.0.try_lock() {
+            Ok(value) => fields.field("data", &value),
+            Err(_) => fields.field("data", &"<locked>"),
+        };
+        fields.field("poisoned", &false).finish_non_exhaustive()
     }
 }
 
-impl<T> Display for SendError<T> {
-    ghost shows = { λ _. Some specs.fmt.message };
+// ---- The guard
 
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_message("sending on a closed channel")
+#[derive(Drop)]
+#[dyn_form(MutexGuardDyn)]
+pub struct MutexGuard<'a, T> {
+    mutex: &'a Mutex<T>,
+    held: sync::MutexGuard<'a, T>,
+}
+
+impl<'a, T> MutexGuard<'a, T> {
+    /// Unlocks the mutex, and returns it.
+    pub(super) fn release(this: MutexGuard<'a, T>) -> &'a Mutex<T> {
+        let MutexGuard { mutex, held: _held } = this;
+        mutex
     }
 }
 
-impl<T> Error for SendError<T> {}
+impl<T> Deref for MutexGuard<'_, T> {
+    type Target = T;
 
-#[derive(Clone, Copy, Drop, PartialEq, Eq, rust::LoosePartialEq, rust::LooseEq)]
-pub enum TrySendError<T> {
-    Full(T),
-    Disconnected(T),
+    fn deref(&self) -> &T {
+        &*self.held
+    }
 }
 
-impl<T> Debug for TrySendError<T> {
+impl<T> DerefMut for MutexGuard<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut *self.held
+    }
+}
+
+impl<T: Debug> Debug for MutexGuard<'_, T> {
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            TrySendError::Full(_) => "TrySendError::Full(..)",
-            TrySendError::Disconnected(_) => "TrySendError::Disconnected(..)",
-        })
+        T::fmt(&**self, f)
     }
 }
 
-impl<T> Display for TrySendError<T> {
-    ghost shows = { λ _. Some specs.fmt.message };
-
+impl<T: Display> Display for MutexGuard<'_, T> {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_message(match self {
-            TrySendError::Full(_) => "sending on a full channel",
-            TrySendError::Disconnected(_) => "sending on a closed channel",
-        })
-    }
-}
-
-impl<T> Error for TrySendError<T> {}
-
-impl<T> From<SendError<T>> for TrySendError<T> {
-    fn from(error: SendError<T>) -> Self {
-        TrySendError::Disconnected(error.0)
-    }
-}
-
-// ---- Receiving
-
-/// The channel is empty, and every sender is gone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RecvError;
-
-impl Display for RecvError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_message("receiving on a closed channel")
-    }
-}
-
-impl Error for RecvError {}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TryRecvError {
-    Empty,
-    Disconnected,
-}
-
-impl Display for TryRecvError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_message(match self {
-            TryRecvError::Empty => "receiving on an empty channel",
-            TryRecvError::Disconnected => "receiving on a closed channel",
-        })
-    }
-}
-
-impl Error for TryRecvError {}
-
-impl From<RecvError> for TryRecvError {
-    fn from(_: RecvError) -> Self {
-        TryRecvError::Disconnected
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RecvTimeoutError {
-    Timeout,
-    Disconnected,
-}
-
-impl Display for RecvTimeoutError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_message(match self {
-            RecvTimeoutError::Timeout => "timed out waiting on channel",
-            RecvTimeoutError::Disconnected => "channel is empty and sending half is closed",
-        })
-    }
-}
-
-impl Error for RecvTimeoutError {}
-
-impl From<RecvError> for RecvTimeoutError {
-    fn from(_: RecvError) -> Self {
-        RecvTimeoutError::Disconnected
+        T::fmt(&**self, f)
     }
 }

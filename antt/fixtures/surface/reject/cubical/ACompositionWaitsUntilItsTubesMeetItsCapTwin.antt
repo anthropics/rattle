@@ -1,31 +1,18 @@
--- expect: reject [BoundaryMismatch] test
+-- expect: reject [TypeMismatch] no1
+-- also: [TypeMismatch] no2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/cubical/ACompositionWaitsUntilItsTubesMeetItsCap.antt with `b` decided as `ff`: the cap `g ff` is `su ze`, and the tubes start at `ze`.
-data B : Type 0 where
-  tt ff : B
+-- The face holds at (0, 1) alone.
+-- twin: accept/cubical/AConjunctionUnderAForall.antt; its `pin`; broken: the corner.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  ze : N
-  su : N → N
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+no1 : (a : ℕ) (s : (i j : 𝕀) → ℕ [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 1 ∧ j = 0) ↦ a ]) → Eq (s 0 0) a
+no1 a s = rf
 
-data Rb : B → Type 0 where
-  rb : (b : B) → Rb b
-
-abbrev g : B → N
-g tt = ze
-g ff = su ze
-
-data P (p : Path N ze ze) : Type 0 where
-  mkP : P p
-
-abbrev dec : (b : B) (p : Path N ze ze) → P p → Rb b → N
-dec b p h r = ze
-
-abbrev test : P (λ _. ze) → Rb ff → N
-test h r =
-    let b : B = _ in
-    dec b (λ i. hcom 0 1 (g b) [ i = 0 ↦ _. ze | i = 1 ↦ _. ze ]) h r
+no2 : (a : ℕ) (s : (i j : 𝕀) → ℕ [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 1 ∧ j = 0) ↦ a ]) → Eq (s 1 1) a
+no2 a s = rf

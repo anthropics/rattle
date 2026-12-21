@@ -1,496 +1,905 @@
--- Copyright (c) 2022 Kalle Kytölä. All rights reserved.
+-- Copyright (c) 2025 Etienne Marion. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kalle Kytölä
+-- Authors: Etienne Marion
 -- Modified by Anthropic, 2026-12-13
 --
--- # Spaces where indicators of closed sets have decreasing approximations by continuous functions
+-- # Characterization of a finite measure by the integrals of products of bounded functions
 --
--- In this file we define a class `HasOuterApproxClosed` for topological spaces in which indicator
--- functions of closed sets have sequences of bounded continuous functions approximating them from
--- above. All pseudo-emetrizable spaces have this property.
+-- Given two finite families of Borel spaces `(i : ι) → X i` and `(j : κ) → Y j` satisfying
+-- `HasOuterApproxClosed`, a finite measure `μ` over `((i : _) → X i) × ((j : _) → Y j)` is
+-- determined by the values `∫∂ μ λ p. (∏ λ i. f i (p.0 i)) * ∏ λ j. g j (p.1 j)`, for
+-- `f : (i : ι) → X i → ℝ` and `g : (j : κ) → Y j → ℝ` any families of bounded continuous functions.
 --
--- In spaces with the `HasOuterApproxClosed` property, finite Borel measures are uniquely
--- characterized by the integrals of bounded continuous functions. Also weak convergence of finite
--- measures and convergence in distribution for random variables behave somewhat well in spaces with
--- this property.
+-- In particular, if `μ` and `ν` are two finite measures over `(i : _) → X i` and `(j : _) → Y j`
+-- respectively, then their product is the only finite measure `ξ` over
+-- `((i : _) → X i) × ((j : _) → Y j)` such that for any two families bounded continuous functions
+-- `f : (i : ι) → X i → ℝ` and `g : (j : κ) → Y j → ℝ` we have `∫∂ ξ (λ p. ∏ (λ i. f i (p.0 i)) * ∏
+-- λ j. g j (p.1 j)) ≡ ∫∂ μ (λ x. ∏ λ i. f i (x i)) * ∫∂ ν λ y. ∏ λ j. g j (y j)`.
 --
--- ## Main definitions
+-- We specialize these results to the cases where one of the families contains only one type.
 --
--- * `HasOuterApproxClosed`: the class for topological spaces in which indicator functions of
---   closed sets have sequences of bounded continuous functions approximating them.
--- * `IsClosed.appr_seq`: a (non-constructive) choice of an approximating sequence to the indicator
---   function of a closed set.
+-- ## Main statements
 --
--- ## Main results
+-- * `Measure.ext_of_integral-prod-mul-prod-BoundedContinuousFunction`: A finite measure `μ` over
+--   `((i : _) → X i) × ((j : _) → Y j)` is determined by the values
+--   `∫∂ μ λ p. (∏ λ i. f i (p.0 i)) * ∏ λ j. g j (p.1 j)`, for `f : (i : ι) → X i → ℝ` and
+--   `g : (j : κ) → Y j → ℝ` any families of bounded continuous functions.
 --
--- * `has_outer_approx_closed_of_pseudo_metrizable`: Any pseudo-emetrizable space has the
---   property `HasOuterApproxClosed`.
--- * `HasOuterApproxClosed.Tendsto-lintegral-appr_seq`: The integrals of the approximating functions
---   to the indicator of a closed set tend to the measure of the set.
--- * `ext_of_forall_lintegral-eq_of_IsFiniteMeasure`: Two finite measures are equal if the integrals
---   of all bounded continuous functions with respect to both agree.
+--   This is stronger than `Measure.ext_of_integral-mul-BoundedContinuousFunction` because we do not
+--   require `(i : _) → X i` and `(j : _) → Y j` to be Borel spaces and only consider products of
+--   continuous bounded functions rather than general continuous bounded functions
+--   `((i : _) → X i) → ℝ` and `((j : _) → Y j) → ℝ`.
+-- * `Measure.eq-prod_of_integral-prod-mul-prod-BoundedContinuousFunction`: The product of two
+--   finite measures `μ` and `ν` is the only finite measure `ξ` over
+--   `((i : _) → X i) × ((j : _) → Y j)` such that for all families of real bounded continuous
+--   functions `f` and `g` we have `∫∂ ξ (λ p. ∏ (λ i. ⟦ f i ⟧ (p.0 i)) * ∏ λ j. ⟦ g j ⟧ (p.1 j)) ≡
+--   ∫∂ μ (λ x. ∏ λ i. ⟦ f i ⟧ (x i)) * ∫∂ ν λ y. ∏ λ j. ⟦ g j ⟧ (y j)`.
+-- * `Measure.ext_of_integral-mul-BoundedContinuousFunction`: A finite measure `μ` over `X × Y` is
+--   determined by the values `∫∂ μ λ p. f p.0 * g p.1`, for `f : X → ℝ` and `g : Y → ℝ` any bounded
+--   continuous functions.
+-- * `Measure.eq-prod_of_integral-mul-BoundedContinuousFunction`: The product of two finite measures
+--   `μ` and `ν` is the only finite measure `ξ` such that for all real bounded continuous functions
+--   `f` and `g` we have `∫∂ ξ (λ z. f z.0 * g z.1) ≡ ∫∂ μ (λ x. f x) * ∫∂ ν λ y. g y`.
+--
+-- ## Tags
+--
+-- bounded continuous function, product measure
 
-from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
-from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-from mathlib.Analysis.Normed.Order.Lattice use Real-has_solid_norm
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+use mathlib.Analysis.InnerProductSpace.Basic.RcLike
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Exists
-use mathlib.Data.Nat.Cast.Order.Field.Nat
-from mathlib.Instances.Parts.Measure use
-    add_groups, basics, extended_real_line, linear_ordered_monoids, measures, modules, naturals,
-    normed_rings, order_topologies, ordered_modules, ordered_rings, orders, rationals, real_field
+from mathlib.Basic.NnReal.Basic use NnReal-floor_semiring
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Fintype.EquivFin.Fintype
+use mathlib.Data.Prod.Basic.Prod
+use mathlib.Logic.Function.Basic.Function
 use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsPiSystem
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral_nonneg, lintegral-coe-eq-integral, ∫∂
+from mathlib.MeasureTheory.Constructions.BorelSpace.Real use EnnReal-measurable_mul₂
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral-eq-lintegral_of_nonneg_ae, integral-map-equiv, ∫∂
 from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
-    lintegral-indicator, lintegral-one, lintegral_mono, ∫⁻∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-const-lt-top
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+    lintegral, lintegral-const, lintegral-indicator, ∫⁻∂
+from mathlib.MeasureTheory.Integral.Prod use integral-prod-mul
+from mathlib.MeasureTheory.MeasurableSpace.Basic use IsCountablySpanning
+use mathlib.MeasureTheory.MeasurableSpace.Basic.IsCountablySpanning
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use
+    MeasurableSpace-pi, Prod-measurable_space
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe, ◌≃ᵐ◌
+from mathlib.MeasureTheory.MeasurableSpace.Pi use generate_from-eq-pi
+from mathlib.MeasureTheory.MeasurableSpace.Prod use generate_from-eq-prod
 use mathlib.MeasureTheory.Measure as Up
+from mathlib.MeasureTheory.Measure.HasOuterApproxClosed use HasOuterApproxClosed
+use mathlib.MeasureTheory.Measure.HasOuterApproxClosed.HasOuterApproxClosed
+from mathlib.MeasureTheory.Measure.Prod use Measure-prod-is_finite_measure
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, ext_of_generate_finite, measure-lt-top, measure-ne-top
+    IsFiniteMeasure, Measure-is_finite_measure_map, ext_of_generate_finite, measure-lt-top,
+    measure-ne-top
 use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
-from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
+    IsFiniteMeasure-to_sigma_finite, sfinite_of_sigma_finite
+from mathlib.MeasureTheory.PiSystem use IsPiSystem
+use mathlib.MeasureTheory.PiSystem.IsPiSystem
 use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.CountablyGenerated.Filter
+from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, Algebra-to_module, CommSemiring-to_semiring, DivInvMonoid-to_div,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    GroupWithZero-to_div_inv_monoid, MulZeroClass-to_smul_with_zero, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring, mul_zero_class_of_semiring, zero-le
+    AddCommMonoidWithOne-to_add_monoid_with_one, CommMonoid-to_monoid,
+    CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    Distrib-to_mul, FloorSemiring-zero_le_one_class, IsOrderedMonoid-to_mul_left_mono,
+    IsOrderedMonoid-to_mul_right_mono, IsOrderedRing-to_pos_mul_mono,
+    IsStrictOrderedRing-to_is_ordered_ring,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, Nat-is_strict_ordered_ring, Nat-semiring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring, mul-le-mul', mul-zero, mul_comm, mul_nonneg,
+    mul_zero_one_class_of_semiring, one-mul, zero-le, zero-mul, ∏◌
 from mathlib.Prelude.Analysis use
-    EnnReal-comm_semiring, NormedAlgebra-to_normed_space, NormedDivisionRing-to_division_ring,
-    NormedField-to_normed_division_ring, NormedField-to_normed_space, NormedSpace-to_module,
-    RcLike-to_normed_algebra, Real-field, Real-normed_add_comm_group, Real-normed_comm_ring,
-    Real-normed_field, Real-rc_like, SeminormedAddCommGroup-to_pseudo_metric_space, norm,
-    normed_algebra_rat, ℝ, ℝ≥0, ↑ℝ≥0∞◌, ↑ℝ◌
+    EnnReal-coded, EnnReal-comm_semiring, EnnReal-is_ordered_monoid, EnnReal-partial_order,
+    InnerProductSpace-to_normed_space, NnReal, NnReal-coded, NnReal-comm_monoid_with_zero,
+    NnReal-comm_semiring, NnReal-has_one, NnReal-has_zero, NnReal-is_ordered_ring,
+    NnReal-linear_ordered_comm_group_with_zero, NnReal-partial_order,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    Real-comm_monoid, Real-comm_monoid_with_zero, Real-comm_ring, Real-has_le,
+    Real-inner_product_space_real, Real-is_ordered_ring, Real-normed_add_comm_group,
+    Real-normed_comm_ring, Real-partial_order, Real-preorder, Real-rc_like, Real-semiring,
+    Real-zero_le_one_class, SeminormedCommRing-to_non_unital_seminormed_comm_ring, ℝ, ℝ≥0, ℝ≥0∞, ∞,
+    ↑ℝ≥0∞◌, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, by_em, by_prf, dec, enc, fun_ext, in_all, in_exists, recode, subst,
-    sym, via, Ω, ℕ, ∀₂ᵖ, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀,
-    ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El-coded, El-encodes, El-mere, U-coded, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻,
+    in_all, in_eq, in_refl, obtain, refl, subst, suppose_not, sym, Π_coded, Π_encodes, Σ_coded, ℕ,
+    ℚ_coded, →_encodes, ∃, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟙, ◌*◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Set, Set-has_membership, le_antisymm, le_refl, ne_of_lt, nonempty_of_inhabited
+    Finite, Finite-of_fintype, Finite-to_countable, Fintype, Nat-countable, Nat-inhabited,
+    Nat-linear_order, Nat-partial_order, Nat-preorder, PUnit-coded, PUnit-fintype, PUnit-unique,
+    PartialOrder-to_preorder, Preorder-to_le, Set, Set-coded, Set-has_inter, Set-has_membership,
+    Unit', ne_of_lt, nonempty_of_inhabited, set_of, ◌''◌, ◌×ˢ◌
 from mathlib.Prelude.Measure use
-    BorelSpace, MeasurableSet, MeasurableSpace, Measure, OpensMeasurableSpace, ae_of_all,
-    borel-eq-generate_from-IsClosed, ∀ᵐ, ∀ᵐᵖ
+    BorelSpace, BorelSpace-opens_measurable, ContinuousMul-measurable_mul₂,
+    EnnReal-measurable_space, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
+    Measure-fun_like-coe, Measure-outer_measure_class, NnReal-borel_space, NnReal-measurable_space,
+    ae_of_all, borel-eq-generate_from-IsClosed, second_countable_topology_either_of_right
 from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, Filter, IsClosed, Nat-discrete_topology,
-    Nat-topological_space, Pi-topological_space, PseudoEMetricSpace,
-    PseudoEMetricSpace-to_uniform_space, PseudoMetrizableSpace, Real-pseudo_metric_space, Tendsto,
-    Tendstoᵖ, TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-second_countable_topology, at_top, dist, map-Continuous, ∀ᶠ, 𝓝◌
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+    EMetricSpace-to_pseudo_emetric_space, EventuallyLeᵖ, Filter-at_top_ne_bot, IsClosed,
+    IsClosed-encodes, IsClosedᵖ, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space, Nat-discrete_topology,
+    Nat-topological_space, NnReal-is_topological_semiring, Pi-topological_space,
+    Prod-topological_space, PseudoEMetricSpace-pseudo_metrizable_space,
+    PseudoMetricSpace-to_uniform_space, Real-is_topological_ring, Real-metric_space,
+    Real-pseudo_metric_space, Real-second_countable_topology, Tendsto, TopologicalSpace,
+    TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-second_countable_topology, UniformSpace-to_topological_space, at_top, dist,
+    is_countably_generated_at_top, map-Continuous, ◌→ᶜ◌, 𝓝◌
+from mathlib.Topology.Bornology.BoundedOperation use
+    NnReal-bounded_mul, bounded_mul_non_unital_seminormed_ring
+from mathlib.Topology.Compactness.Lindelof.Countable use lindelof_space as Countable-lindelof_space
 from mathlib.Topology.ContinuousMap.Bounded.Basic use
     BoundedContinuousFunction-bounded_continuous_map_class, BoundedContinuousFunction-coded,
-    BoundedContinuousFunction-fun_like, BoundedContinuousFunction-fun_like-coe,
-    BoundedContinuousMapClass-to_continuous_map_class, ◌→ᵇ◌
+    BoundedContinuousFunction-comm_monoid, BoundedContinuousFunction-fun_like,
+    BoundedContinuousFunction-fun_like-coe, BoundedContinuousMapClass-to_continuous_map_class, ◌→ᵇ◌
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+from mathlib.Topology.Instances.Discrete use OrderTopology-of_linear_locally_finite
 from mathlib.Topology.Instances.Nat use Nat-metric_space
-from mathlib.Topology.Instances.Rat use NnRat-continuous_smul, NnRat-continuous_smul_rat_real
 from mathlib.Topology.MetricSpace.ProperSpace.Real use NnReal-second_countable_topology
-from mathlib.Topology.MetricSpace.ThickenedIndicator use
-    one-le-thickened_indicator_apply, thickened_indicator,
-    thickened_indicator-Tendsto-indicator-closure, thickened_indicator-le-one
-use mathlib.Topology.Metrizable.Uniformity.TopologicalSpace
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use NnReal-pseudo_metric_space
+from mathlib.Topology.Order.Real use EnnReal-t2_space, EnnReal-topological_space
+from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
 mod BoundedContinuousFunction where
   pub from mathlib.MeasureTheory.Integral.BoundedContinuousFunction.BoundedContinuousFunction use
-      lintegral-lt-top_of_nn_real, to_real-lintegral-coe-eq-integral
-  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use continuous
+      lintegral-lt-top_of_nn_real
+  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+      coe-one, coe-prod, comp_continuous_apply
   unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      const
+      comp_continuous
 mod Continuous where
   pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
-      aestrongly_measurable, comp-AeStronglyMeasurable
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp'
-
+      aestrongly_measurable
+  pub from mathlib.Topology.Constructions.Continuous use apply
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, snd
+  pub from mathlib.Topology.Continuous.Continuous use comp', id', tendsto
 mod EnnReal where
   pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-le-coeᵖ, coe-ne-top, coe-one, of_real, of_real-ne-top, to_real, to_real-eq-to_real_iff',
-      to_real-of_real
-  pub from mathlib.Basic.EnnReal.Lemmas.EnnReal use coe-indicator
+      coe-le-one_iff, coe-mul, coe-one, coe-zero, of_nn_real, of_real-coe_nn_real, to_real,
+      to_real-eq-to_real_iff'
+  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use
+      of_nn_real-finset_prod, of_real-prod_of_nonneg
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-mul
   pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use Continuous-coe
-
-  pub mod Tendsto where
-    pub from mathlib.Topology.Algebra.Ring.Real.EnnReal.Tendsto use coeᵖ
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use to_real_iff
-
-pub mod Integrable where
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use of_bound
-
-pub mod IsClosed where
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-eq-one, prod-singleton, prod_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, prod-const-one
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-eq-zero
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use prod_apply
+  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use
+      prod-le-one₀, prod_nonneg
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Finset use
+      AeStronglyMeasurable-fun-prod
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Finset use Measurable-prod
+mod IsClosed where
   pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
-  pub from mathlib.Topology.Basic.IsClosed use univ
-  pub from mathlib.Topology.Closure.IsClosed use closure-eq
-
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real, real_def
+  pub from mathlib.MeasureTheory.Measure.HasOuterApproxClosed.IsClosed use appr_seq
+  pub from mathlib.Topology.Basic.IsClosed use inter, univ
+mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use coe-NnReal-EnnReal
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use fun-mul
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
+      fst, of_eval, pi_apply, prod_mk, snd
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fun-comp, id'
+mod MeasurableEquiv where
+  pub from mathlib.MeasureTheory.Measure.Map.MeasurableEquiv use map-MeasurableEquiv-Injective
+  unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv use prod_comm
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod, univ-pi
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use univ
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod
   pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict_apply
-
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use is_finite_measure_map
 mod NnReal where
-  pub from mathlib.Basic.NnReal.Defs.NnReal use abs-eq, coe-le-oneᵖ, coe_nonneg
+  pub from mathlib.Basic.NnReal.Defs.NnReal use coe_nonneg
   pub from mathlib.Topology.UniformSpace.Real.NnReal use Continuous-coe
   unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use to_real
-
 mod Set where
   pub from mathlib.Algebra.Notation.Indicator.Set use
       indicator, indicator_of_mem, indicator_of_not_mem
   pub from mathlib.Data.Set.Basic.Set use univ-inter
   pub from mathlib.Data.Set.Defs.Set use univ
-
-pub mod Tendsto where
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use one-div-add-at_top-nhds-zero_nat
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-const
+  pub from mathlib.Data.Set.Operations.Set use
+      image2, mem-image, mem-image2, mem-image2_of_mem, mem-image_of_mem, mem-pi, mem-prod,
+      mem-univ, pi
+  pub from mathlib.Data.Set.Prod.Set use pi-inter_distrib, pi-univ, prod-inter-prod
+mod Tendsto where
   pub from mathlib.MeasureTheory.Integral.Lebesgue.DominatedConvergence.Tendsto use
       lintegral-Filter_of_dominated_convergence
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Topology.Algebra.Monoid.Tendsto use finset_prod
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
   pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
   pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+mod Unit where
+  pub from mathlib.Core.Prelude.Unit use unit
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Topology.MetricSpace.ThickenedIndicator use thickened_indicator
+pub mod Measure where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : ι → Type ℓ₃}
+      ⦃cX : (a : ι) → Coded (X a)⦄ {Y : κ → Type ℓ₄} ⦃cY : (a : κ) → Coded (Y a)⦄
+      ⦃mX : (i : ι) → MeasurableSpace (X i)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+      ⦃borelX : (i : ι) → BorelSpace (X i)⦄ ⦃oacX : (i : ι) → HasOuterApproxClosed (X i)⦄
+      ⦃mY : (j : κ) → MeasurableSpace (Y j)⦄ ⦃tY : (j : κ) → TopologicalSpace (Y j)⦄
+      ⦃borelY : (j : κ) → BorelSpace (Y j)⦄ ⦃oacY : (j : κ) → HasOuterApproxClosed (Y j)⦄
+      ⦃ftι : Fintype ι⦄ ⦃ftκ : Fintype κ⦄ where
+    closed_mem {ℓ} : {Z : Type ℓ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {S : Set Z}
+        → S ∈ set_of (IsClosedᵖ {X = Z}) ↔ IsClosed S
+    closed_mem = unfold Set ◌∈ᵖ◌ in (λ h. dec h, λ h. enc h)
 
-pub mod Tendsto where
-  -- A bounded convergence theorem for a finite measure:
-  -- If bounded continuous non-negative functions are uniformly bounded by a constant and tend to a
-  -- limit, then their integrals against the finite measure tend to the integral of the limit.
-  -- This formulation assumes:
-  -- * the functions tend to a limit along a countably generated filter;
-  -- * the limit is in the almost everywhere sense;
-  -- * boundedness holds almost everywhere;
-  -- * integration is `lintegral`, i.e., the functions and their integrals are
-  --   `ℝ≥0∞`-valued.
-  pub lintegral-nn-Filter_of_le-const {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃tΩ₀ : TopologicalSpace Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
-      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {L : Filter ι}
-      ⦃cgL : Filter.IsCountablyGenerated L⦄ (μ : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄
-      {fs : ι → Ω₀ →ᵇ ℝ≥0} {c : ℝ≥0} (fs_le_const : ∀ᶠ L λ i. ∀ᵐᵖ μ λ (ω : Ω₀). ⟦ fs i ⟧ ω ≤ᵖ c)
-      {f : Ω₀ → ℝ≥0} (fs_lim : ∀ᵐ μ λ (ω : Ω₀). Tendstoᵖ (λ i. ⟦ fs i ⟧ ω) L (𝓝 (f ω)))
-      → Tendsto (λ i. ∫⁻∂ μ λ ω. ↑ℝ≥0∞ (⟦ fs i ⟧ ω)) L (𝓝 (∫⁻∂ μ λ ω. ↑ℝ≥0∞ (f ω)))
-  lintegral-nn-Filter_of_le-const μ {fs} {c} fs_le_const fs_lim =
-      lintegral-Filter_of_dominated_convergence (λ _. ↑ℝ≥0∞ c)
-        (Eventually.of_forall λ i.
-          Continuous.measurable
-            (Continuous.comp EnnReal.Continuous-coe (BoundedContinuousFunction.continuous (fs i))))
-        (simp EnnReal.coe-le-coeᵖ fs_le_const)
-        (ne_of_lt (lintegral-const-lt-top EnnReal.coe-ne-top)) (simp EnnReal.Tendsto.coeᵖ fs_lim)
+    closed-spanning {ℓ} : {Z : Type ℓ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
+        → IsCountablySpanning (set_of (IsClosedᵖ {X = Z}))
+    closed-spanning =
+        IsCountablySpanning.fold
+          (∣ (λ _. Set.univ, (λ _. closed_mem.1 IsClosed.univ, Set.i_union-const Set.univ)) ∣₁)
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃tΩ₀ : TopologicalSpace Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄
-    ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ where
-  -- If bounded continuous functions tend to the indicator of a measurable set and are uniformly
-  -- bounded, then their integrals against a finite measure tend to the measure of the set. This
-  -- formulation assumes:
-  -- * the functions tend to a limit along a countably generated filter;
-  -- * the limit is in the almost everywhere sense;
-  -- * boundedness holds almost everywhere.
-  pub measure_of_cont_bdd_of_Tendsto-Filter-indicator {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ {L : Filter ι} ⦃cgL : Filter.IsCountablyGenerated L⦄
-      (μ : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄ {c : ℝ≥0} {E : Set Ω₀} (E_mble : MeasurableSet E)
-      (fs : ι → Ω₀ →ᵇ ℝ≥0) (fs_bdd : ∀ᶠ L λ i. ∀ᵐᵖ μ λ (ω : Ω₀). ⟦ fs i ⟧ ω ≤ᵖ c)
-      (fs_lim : ∀ᵐ μ λ (ω : Ω₀). Tendstoᵖ (λ i. ⟦ fs i ⟧ ω) L (𝓝 (Set.indicator E (λ _. 𝟙) ω)))
-      → Tendsto (λ n. ∫⁻∂ μ λ ω. ↑ℝ≥0∞ (⟦ fs n ⟧ ω)) L (𝓝 (⟦ μ ⟧ E))
-  measure_of_cont_bdd_of_Tendsto-Filter-indicator μ {E} E_mble fs fs_bdd fs_lim =
-      rw
-        (let a : ⟦ μ ⟧ E ≡ ∫⁻∂ μ λ ω. ↑ℝ≥0∞ Set.indicator E (λ _. 𝟙) ω =
-            let aux : (ω : Ω₀) → Set.indicator E (λ _. 𝟙) ω ≡ ↑ℝ≥0∞ Set.indicator E (λ _. 𝟙) ω =
-              λ _. simp EnnReal.coe-indicator in
-            simp (← aux) (
-              rw (lintegral-indicator E_mble, lintegral-one,
-                Measure.restrict_apply MeasurableSet.univ, Set.univ-inter)) in
-          a)
-        (Tendsto.lintegral-nn-Filter_of_le-const μ fs_bdd fs_lim)
+    mem-pi_closed {ℓ ℓ'} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {Z : J → Type ℓ'} ⦃cZ : (j : J) → Coded (Z j)⦄
+        ⦃tZ : (j : J) → TopologicalSpace (Z j)⦄ {S : Set ((j : J) → Z j)}
+        → S ∈ (Set.pi Set.univ '' Set.pi Set.univ λ j. set_of (IsClosedᵖ {X = Z j}))
+          ↔ ∃ λ (s : (j : J) → Set (Z j)). ((j : J) → IsClosed (s j)) × Set.pi Set.univ s ≡ S
+    mem-pi_closed =
+        (λ hS.
+            obtain ((Set.mem-image _ _ _).0 hS)
+              λ s hs. ∣ (s, (λ j. closed_mem.0 (Set.mem-pi.0 hs.0 j (Set.mem-univ j)), hs.1)) ∣₁,
+          λ e. obtain e λ s hs.
+            rw (← hs.1)
+              (Set.mem-image_of_mem (Set.pi Set.univ) (Set.mem-pi.1 λ j _. closed_mem.1 (hs.0 j))))
 
-  -- If a sequence of bounded continuous functions tends to the indicator of a measurable set and
-  -- the functions are uniformly bounded, then their integrals against a finite measure tend to the
-  -- measure of the set.
-  --
-  -- A similar result with more general assumptions is
-  -- `measure_of_cont_bdd_of_Tendsto-Filter-indicator`.
-  pub measure_of_cont_bdd_of_Tendsto-indicator :
-      (μ : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄ {c : ℝ≥0} {E : Set Ω₀} (E_mble : MeasurableSet E)
-      (fs : ℕ → Ω₀ →ᵇ ℝ≥0) (fs_bdd : (n : ℕ) (ω : Ω₀) → ⟦ fs n ⟧ ω ≤ c)
-      (fs_lim : Tendsto (λ (n : ℕ). ⟦ fs n ⟧) at_top (𝓝 (Set.indicator E λ _. 𝟙)))
-      → Tendsto (λ (n : ℕ). ∫⁻∂ μ λ ω. ↑ℝ≥0∞ (⟦ fs n ⟧ ω)) at_top (𝓝 (⟦ μ ⟧ E))
-  measure_of_cont_bdd_of_Tendsto-indicator μ E_mble fs fs_bdd fs_lim =
-      measure_of_cont_bdd_of_Tendsto-Filter-indicator μ E_mble fs
-        (Eventually.of_forall λ n. enc (ae_of_all μ (fs_bdd n)))
-        (ae_of_all μ (Tendsto.pi-nhds.0 fs_lim))
+    pi_closed-spanning {ℓ ℓ'} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {Z : J → Type ℓ'} ⦃cZ : (j : J) → Coded (Z j)⦄
+        ⦃tZ : (j : J) → TopologicalSpace (Z j)⦄
+        → IsCountablySpanning (Set.pi Set.univ '' Set.pi Set.univ λ j. set_of (IsClosedᵖ {X = Z j}))
+    pi_closed-spanning = IsCountablySpanning.fold (
+        ∣ (λ _. Set.univ,
+          (λ _. mem-pi_closed.1 (∣ (λ _. Set.univ, (λ _. IsClosed.univ, Set.pi-univ Set.univ)) ∣₁),
+          Set.i_union-const Set.univ)) ∣₁)
 
-pub mod Tendsto where
-  -- The integrals of thickened indicators of a closed set against a finite measure tend to the
-  -- measure of the closed set if the thickening radii tend to zero.
-  pub lintegral-thickened_indicator_of_IsClosed {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metΩ₀ : PseudoEMetricSpace Ω₀⦄
-      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄ {F : Set Ω₀}
-      (F_closed : IsClosed F) {δs : ℕ → ℝ} (δs_pos : (n : ℕ) → 𝟘 < δs n)
-      (δs_lim : Tendsto δs at_top (𝓝 𝟘))
-      → Tendsto
-          (λ (n : ℕ). ∫⁻∂ μ λ ω. ↑ℝ≥0∞ (⟦ thickened_indicator (δs_pos n) F ⟧ ω))
-          at_top
-          (𝓝 (⟦ μ ⟧ F))
-  lintegral-thickened_indicator_of_IsClosed {Ω₀} μ {F} F_closed δs_pos δs_lim =
-      measure_of_cont_bdd_of_Tendsto-indicator μ (IsClosed.measurable_set F_closed)
-        (λ n. thickened_indicator (δs_pos n) F) (λ n. thickened_indicator-le-one (δs_pos n) F)
-        (rw (IsClosed.closure-eq F_closed) at
-          (thickened_indicator-Tendsto-indicator-closure δs_pos δs_lim F))
+    pi_closed-inter {ℓ ℓ'} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {Z : J → Type ℓ'} ⦃cZ : (j : J) → Coded (Z j)⦄
+        ⦃tZ : (j : J) → TopologicalSpace (Z j)⦄ {a b : Set ((j : J) → Z j)}
+        → a ∈ (Set.pi Set.univ '' Set.pi Set.univ λ j. set_of (IsClosedᵖ {X = Z j}))
+        → b ∈ (Set.pi Set.univ '' Set.pi Set.univ λ j. set_of (IsClosedᵖ {X = Z j}))
+        → a ∩ b ∈ (Set.pi Set.univ '' Set.pi Set.univ λ j. set_of (IsClosedᵖ {X = Z j}))
+    pi_closed-inter ha hb = obtain (mem-pi_closed.0 ha) λ s hs. obtain (mem-pi_closed.0 hb) λ t ht.
+        mem-pi_closed.1 (
+          ∣ (λ j. s j ∩ t j, (λ j. IsClosed.inter (hs.0 j) (ht.0 j),
+            Set.pi-inter_distrib ∙ ap₂ ◌∩◌ hs.1 ht.1)) ∣₁)
 
-pub mod Integrable where
-  -- A thickened indicator is integrable.
-  pub thickened_indicator {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metΩ₀ : PseudoEMetricSpace Ω₀⦄
-      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ (F : Set Ω₀)
-      {δ : ℝ} (δ_pos : 𝟘 < δ)
-      → Integrable (λ ω. ↑ℝ (⟦ Root.thickened_indicator δ_pos F ⟧ ω)) μ
-  unfolding norm
-  thickened_indicator {Ω₀} {μ} F δ_pos =
-      of_bound
-        (Continuous.comp-AeStronglyMeasurable NnReal.Continuous-coe
-          (Continuous.aestrongly_measurable (map-Continuous _)))
-        𝟙
-        (ae_of_all μ λ x.
-          via (thickened_indicator-le-one δ_pos F x) (simp (NnReal.abs-eq, NnReal.coe-le-oneᵖ)))
+    prod-indicator {ℓ ℓ'} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {Z : J → Type ℓ'} ⦃cZ : (j : J) → Coded (Z j)⦄ ⦃ftJ : Fintype J⦄
+        (s : (j : J) → Set (Z j)) (x : (j : J) → Z j)
+        → ∏ (λ (j : J). Set.indicator (s j) (λ _. 𝟙 {α = ℝ≥0}) (x j))
+          ≡ Set.indicator (Set.pi Set.univ s) (λ _. 𝟙) x
+    prod-indicator {J} s x =
+        by_em (x ∈ Set.pi Set.univ s)
+          (λ hx.
+            Finset.prod-eq-one (λ j _. Set.indicator_of_mem (Set.mem-pi.0 hx j (Set.mem-univ j)) _)
+            ∙ sym (Set.indicator_of_mem hx _))
+          λ nx. rw (Set.indicator_of_not_mem nx) (
+            suppose_not λ n0. nx (
+              Set.mem-pi.1 λ j _.
+                suppose_not
+                  λ c. n0 (Finset.prod-eq-zero (Finset.mem-univ j) (Set.indicator_of_not_mem c _))))
 
-pub mod Tendsto where
-  -- The integrals of thickened indicators of a closed set against a finite measure tend to the
-  -- measure of the closed set if the thickening radii tend to zero.
-  pub integral-thickened_indicator_of_IsClosed {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metΩ₀ : PseudoEMetricSpace Ω₀⦄
-      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ (μ : Measure Ω₀) ⦃fmμ : IsFiniteMeasure μ⦄ {F : Set Ω₀}
-      (F_closed : IsClosed F) {δs : ℕ → ℝ} (δs_pos : (n : ℕ) → 𝟘 < δs n)
-      (δs_lim : Tendsto δs at_top (𝓝 𝟘))
-      → Tendsto
-          (λ (n : ℕ). ∫∂ μ λ ω. ↑ℝ (⟦ thickened_indicator (δs_pos n) F ⟧ ω))
-          at_top
-          (𝓝 (Measure.real μ F))
-  integral-thickened_indicator_of_IsClosed μ {F} F_closed δs_pos δs_lim =
-      subst
-        (λ r.
-          Tendsto (λ (n : ℕ). ∫∂ μ λ ω. ↑ℝ (⟦ thickened_indicator (δs_pos n) F ⟧ ω)) at_top (𝓝 r))
-        (sym (Measure.real_def μ F))
-        (subst (λ g. Tendsto g at_top (𝓝 (EnnReal.to_real (⟦ μ ⟧ F)))) (sym e)
-          ((EnnReal.Tendsto.to_real_iff (λ n. EnnReal.of_real-ne-top) (measure-ne-top μ F)).1 h))
-    where
-      h :
-          Tendsto
-            (λ (n : ℕ). EnnReal.of_real (∫∂ μ λ ω. ↑ℝ (⟦ thickened_indicator (δs_pos n) F ⟧ ω)))
+    tendsto-prod_appr {ℓ ℓ'} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {Z : J → Type ℓ'} ⦃cZ : (j : J) → Coded (Z j)⦄
+        ⦃tZ : (j : J) → TopologicalSpace (Z j)⦄ ⦃oacZ : (j : J) → HasOuterApproxClosed (Z j)⦄
+        ⦃ftJ : Fintype J⦄ {s : (j : J) → Set (Z j)} (hs : (j : J) → IsClosed (s j))
+        (x : (j : J) → Z j)
+        → Tendsto
+            (λ (n : ℕ). ∏ λ (j : J). ⟦ IsClosed.appr_seq (hs j) n ⟧ (x j))
             at_top
-            (𝓝 (⟦ μ ⟧ F))
-      h =
-          rw
-            (fun_ext λ n. lintegral-coe-eq-integral _ (Integrable.thickened_indicator F (δs_pos n)))
-            at (lintegral-thickened_indicator_of_IsClosed μ F_closed δs_pos δs_lim)
+            (𝓝 (Set.indicator (Set.pi Set.univ s) (λ _. 𝟙) x))
+    tendsto-prod_appr {s} hs x = rw (← prod-indicator s x) (
+        Tendsto.finset_prod Finset.univ
+          λ j _. Tendsto.pi-nhds.0 (HasOuterApproxClosed.Tendsto-appr_seq (hs j)) (x j))
 
-      e :
-          ◌≡◌ {A = ℕ → ℝ}
-            (λ (n : ℕ). ∫∂ μ λ ω. ↑ℝ (⟦ thickened_indicator (δs_pos n) F ⟧ ω))
-            λ (n : ℕ). EnnReal.to_real (EnnReal.of_real
-                (∫∂ μ λ ω. ↑ℝ (⟦ thickened_indicator (δs_pos n) F ⟧ ω)))
-      e = fun_ext λ n. sym (EnnReal.to_real-of_real (
-            integral_nonneg
-              unfold ◌≤ᵖ◌ in
-                in_all λ x. NnReal.coe_nonneg (⟦ thickened_indicator (δs_pos n) F ⟧ x)))
+    prod_appr-le-one {ℓ ℓ'} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {Z : J → Type ℓ'} ⦃cZ : (j : J) → Coded (Z j)⦄
+        ⦃tZ : (j : J) → TopologicalSpace (Z j)⦄ ⦃oacZ : (j : J) → HasOuterApproxClosed (Z j)⦄
+        ⦃ftJ : Fintype J⦄ {s : (j : J) → Set (Z j)} (hs : (j : J) → IsClosed (s j)) (n : ℕ)
+        (x : (j : J) → Z j)
+        → ↑ℝ≥0∞ ∏ (λ (j : J). ⟦ IsClosed.appr_seq (hs j) n ⟧ (x j)) ≤ 𝟙
+    prod_appr-le-one hs n x = EnnReal.coe-le-one_iff.1 (
+        Finset.prod-le-one₀ (λ _ _. zero-le)
+          λ j _. HasOuterApproxClosed.appr_seq_apply_le-one (hs j) n (x j))
 
--- A class for topological spaces in which the indicator functions of closed sets can be
--- approximated pointwise from above by a sequence of bounded continuous functions.
-pub record HasOuterApproxClosed {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    : Type ℓ where
-  pub ex_appr' : (F : Set X)
-      → IsClosed F
-      → El (
-          ∃ᵖ λ (fseq : ℕ → X →ᵇ ℝ≥0).
-            ∀₂ᵖ (λ (n : ℕ) (x : X). ⟦ fseq n ⟧ x ≤ᵖ 𝟙)
-            ∧ᵖ ∀₂ᵖ (λ (n : ℕ) (x : X). x ∈ᵖ F →ᵖ 𝟙 ≤ᵖ ⟦ fseq n ⟧ x)
-            ∧ᵖ Tendstoᵖ (λ (n : ℕ). ⟦ fseq n ⟧) at_top (𝓝 (Set.indicator F λ _. 𝟙)))
+    coe-tendsto-mul : {a b : ℕ → ℝ≥0} {A B : ℝ≥0}
+        → Tendsto a at_top (𝓝 A)
+        → Tendsto b at_top (𝓝 B)
+        → Tendsto (λ (n : ℕ). ↑ℝ≥0∞ (a n) * ↑ℝ≥0∞ (b n)) at_top (𝓝 (↑ℝ≥0∞ A * ↑ℝ≥0∞ B))
+    coe-tendsto-mul {a} {b} {A} {B} ha hb =
+        -- ℝ≥0∞'s product is not jointly continuous: multiply in ℝ≥0 and cast
+        let T : Tendsto (λ (n : ℕ). ↑ℝ≥0∞ (a n * b n)) at_top (𝓝 (↑ℝ≥0∞ (A * B))) =
+          Tendsto.comp (Continuous.tendsto EnnReal.Continuous-coe _) (Tendsto.mul ha hb) in
+        simp EnnReal.coe-mul at T
 
-abbrev pub HasOuterApproxClosedᵖ {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Ω
-HasOuterApproxClosedᵖ X = ⟪ HasOuterApproxClosed X ⟫
+    coe-indicator-mul {ℓ ℓ'} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ'} ⦃cβ : Coded β⦄ (A : Set α) (B : Set β) (p : α × β)
+        → ↑ℝ≥0∞ (Set.indicator A (λ _. 𝟙) p.0) * ↑ℝ≥0∞ (Set.indicator B (λ _. 𝟙) p.1)
+          ≡ Set.indicator (A ×ˢ B) (λ _. 𝟙) p
+    coe-indicator-mul A B p =
+        by_em (p ∈ A ×ˢ B)
+          (λ m. rw (Set.indicator_of_mem (Set.mem-prod.0 m).0,
+            Set.indicator_of_mem (Set.mem-prod.0 m).1, Set.indicator_of_mem m, EnnReal.coe-one,
+            one-mul))
+          λ n. rw (Set.indicator_of_not_mem n) (
+            by_em (p.0 ∈ A)
+              (λ h0. rw (Set.indicator_of_not_mem λ (h1 : p.1 ∈ B). n (Set.mem-prod.1 (h0, h1)),
+                EnnReal.coe-zero, mul-zero))
+              λ n0. rw (Set.indicator_of_not_mem n0, EnnReal.coe-zero, zero-mul))
 
-pub mod HasOuterApproxClosed where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub encodes : Enc (HasOuterApproxClosed X)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (HasOuterApproxClosed X)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (ex_appr : (F : Set X)
-          → IsClosed F
-          → El (
-              ∃ᵖ λ (fseq : ℕ → X →ᵇ ℝ≥0).
-                ∀₂ᵖ (λ (n : ℕ) (x : X). ⟦ fseq n ⟧ x ≤ᵖ 𝟙)
-                ∧ᵖ ∀₂ᵖ (λ (n : ℕ) (x : X). x ∈ᵖ F →ᵖ 𝟙 ≤ᵖ ⟦ fseq n ⟧ x)
-                ∧ᵖ Tendstoᵖ (λ (n : ℕ). ⟦ fseq n ⟧) at_top (𝓝 (Set.indicator F λ _. 𝟙))))
-        → HasOuterApproxClosed X
-    mk ex_appr = record { ex_appr' = ex_appr }
-
-    pub ex_appr : ⦃i : HasOuterApproxClosed X⦄ (F : Set X)
-        → IsClosed F
-        → ∃ λ (fseq : ℕ → X →ᵇ ℝ≥0).
-          ((n : ℕ) (x : X) → ⟦ fseq n ⟧ x ≤ 𝟙)
-          × (((n : ℕ) (x : X) → x ∈ F → 𝟙 ≤ ⟦ fseq n ⟧ x)
-              × Tendsto (λ (n : ℕ). ⟦ fseq n ⟧) at_top (𝓝 (Set.indicator F λ _. 𝟙)))
-    ex_appr ⦃i⦄ F h = dec (i.ex_appr' F h)
-
-    pub intro :
-        (ex_appr : (F : Set X)
-          → IsClosed F
-          → ∃ λ (fseq : ℕ → X →ᵇ ℝ≥0).
-            ((n : ℕ) (x : X) → ⟦ fseq n ⟧ x ≤ 𝟙)
-            × (((n : ℕ) (x : X) → x ∈ F → 𝟙 ≤ ⟦ fseq n ⟧ x)
-                × Tendsto (λ (n : ℕ). ⟦ fseq n ⟧) at_top (𝓝 (Set.indicator F λ _. 𝟙))))
-        → HasOuterApproxClosed X
-    intro ex_appr = mk (recode ex_appr)
-
-pub from HasOuterApproxClosed use
-    encodes as HasOuterApproxClosed-encodes, mere as HasOuterApproxClosed-mere
-
-pub mod IsClosed where
-  -- A sequence of continuous functions X → [0,1] tending to the indicator of a closed set.
-  unfoldable pub appr_seq {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃oacX : HasOuterApproxClosed X⦄
-      {F : Set X} (hF : IsClosed F)
-      → ℕ
-      → X →ᵇ ℝ≥0
-  appr_seq {F} hF n = Exists.choose (enc (HasOuterApproxClosed.ex_appr F hF)) n
-
-pub mod HasOuterApproxClosed where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃oacX : HasOuterApproxClosed X⦄
-      {F : Set X} (hF : IsClosed F) where
-    pub appr_seq_apply_le-one : (n : ℕ) (x : X) → ⟦ IsClosed.appr_seq hF n ⟧ x ≤ 𝟙
-    unfolding IsClosed.appr_seq
-    appr_seq_apply_le-one n x =
-        Exists.choose_spec (in_exists (∥∥₁_map (ex_appr F hF) λ (f, h). (f, enc h))) ⬝₀ ⬝ n ⬝ x
-
-    pub appr_seq_apply_eq-one : (n : ℕ) {x : X} (hxF : x ∈ F) → ⟦ IsClosed.appr_seq hF n ⟧ x ≡ 𝟙
-    unfolding IsClosed.appr_seq
-    appr_seq_apply_eq-one n {x} hxF = le_antisymm (appr_seq_apply_le-one n x) (
-        Exists.choose_spec (in_exists (∥∥₁_map (ex_appr F hF) λ (f, h). (f, enc h))) ⬝₁ ⬝₀
-        ⬝ n
-        ⬝ x
-        ⬝ hxF)
-
-    pub Tendsto-appr_seq :
-        Tendsto (λ (n : ℕ). ⟦ IsClosed.appr_seq hF n ⟧) at_top (𝓝 (Set.indicator F λ _. 𝟙))
-    unfolding IsClosed.appr_seq
-    Tendsto-appr_seq =
-        Exists.choose_spec (in_exists (∥∥₁_map (ex_appr F hF) λ (f, h). (f, enc h))) ⬝₁ ⬝₁
-
-    pub indicator-le-appr_seq : (n : ℕ) → Set.indicator F (λ _. 𝟙) ≤ ⟦ IsClosed.appr_seq hF n ⟧
-    unfolding ◌≤ᵖ◌
-    indicator-le-appr_seq n = in_all λ x.
-        by_em (x ∈ F)
-          (λ hxF.
-            rw (Set.indicator_of_mem {α = X} {M = ℝ≥0} hxF λ x'. 𝟙,
-                Up.HasOuterApproxClosed.HasOuterApproxClosed.appr_seq_apply_eq-one _ _ hxF)
-              (le_refl (𝟙 {α = ℝ≥0})))
-          λ hxF.
-            rw (Set.indicator_of_not_mem {α = X} {M = ℝ≥0} hxF λ x'. 𝟙)
-              (zero-le {a = ⟦ IsClosed.appr_seq hF n ⟧ x})
-
-    -- The measure of a closed set is at most the integral of any function in a decreasing
-    -- approximating sequence to the indicator of the set.
-    pub measure-le-lintegral :
-        ⦃msX : MeasurableSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ (μ : Measure X) (n : ℕ)
-        → ⟦ μ ⟧ F ≤ ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ IsClosed.appr_seq hF n ⟧ x)
-    measure-le-lintegral μ n = rw (← e) (lintegral_mono unfold ◌≤ᵖ◌ in in_all h)
+    -- A finite measure `μ` over `((i : _) → X i) × ((j : _) → Y j)` is determined by the values
+    -- `∫⁻∂ μ λ p. (∏ λ i. f i (p.0 i)) * ∏ λ j. g j (p.1 j)`, for `f : (i : ι) → X i → ℝ≥0` and
+    -- `g : (j : κ) → Y j → ℝ≥0` any families of bounded continuous functions.
+    pub ext_of_lintegral-prod-mul-prod-BoundedContinuousFunction :
+        {μ ν : Measure (((i : ι) → X i) × ((j : κ) → Y j))} ⦃fmμ : IsFiniteMeasure μ⦄
+        (h : (f : (i : ι) → X i →ᵇ ℝ≥0) (g : (j : κ) → Y j →ᵇ ℝ≥0)
+          → ∫⁻∂ μ (λ p. ↑ℝ≥0∞ ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ↑ℝ≥0∞ ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+            ≡ ∫⁻∂ ν λ p. ↑ℝ≥0∞ ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ↑ℝ≥0∞ ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+        → μ ≡ ν
+    ext_of_lintegral-prod-mul-prod-BoundedContinuousFunction {μ} {ν} h =
+        ext_of_generate_finite boxes
+          (sym (
+            generate_from-eq-prod
+              (generate_from-eq-pi
+                (λ _. sym (BorelSpace.measurable_eq ∙ borel-eq-generate_from-IsClosed))
+                λ _. closed-spanning)
+              (generate_from-eq-pi
+                (λ _. sym (BorelSpace.measurable_eq ∙ borel-eq-generate_from-IsClosed))
+                λ _. closed-spanning)
+              pi_closed-spanning pi_closed-spanning))
+          hπ1 hC hμν
       where
-        e : ∫⁻∂ μ (Set.indicator F λ _. 𝟙) ≡ ⟦ μ ⟧ F
-        e =
-            lintegral-indicator (IsClosed.measurable_set hF) (λ _. 𝟙)
-            ∙ lintegral-one
-            ∙ Measure.restrict_apply MeasurableSet.univ
-            ∙ ap (λ s. ⟦ μ ⟧ s) (Set.univ-inter F)
+        boxes : Set (Set (((i : ι) → X i) × ((j : κ) → Y j)))
+        boxes =
+            Set.image2 ◌×ˢ◌ (Set.pi Set.univ '' Set.pi Set.univ λ i. set_of (IsClosedᵖ {X = X i}))
+              (Set.pi Set.univ '' Set.pi Set.univ λ j. set_of (IsClosedᵖ {X = Y j}))
 
-        h : (x : X) → Set.indicator F (λ _. 𝟙) x ≤ ↑ℝ≥0∞ ⟦ IsClosed.appr_seq hF n ⟧ x
-        h x =
-            by_em (x ∈ F)
-              (λ hx.
-                rw (Set.indicator_of_mem hx λ _. 𝟙, appr_seq_apply_eq-one n hx, EnnReal.coe-one)
-                  (le_refl 𝟙))
-              λ hx. rw (Set.indicator_of_not_mem hx λ _. 𝟙) zero-le
+        hμν : ⟦ μ ⟧ Set.univ ≡ ⟦ ν ⟧ Set.univ
+        hμν =
+            simp (BoundedContinuousFunction.coe-one, Pi.one_apply, Finset.prod-const-one,
+                EnnReal.coe-one, one-mul, lintegral-const)
+              at (h (λ _. 𝟙) λ _. 𝟙)
 
-    -- The integrals along a decreasing approximating sequence to the indicator of a closed set
-    -- tend to the measure of the closed set.
-    pub Tendsto-lintegral-appr_seq :
-        ⦃msX : MeasurableSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄ (μ : Measure X)
-        ⦃fmμ : IsFiniteMeasure μ⦄
-        → Tendsto (λ (n : ℕ). ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ IsClosed.appr_seq hF n ⟧ x)) at_top (𝓝 (⟦ μ ⟧ F))
-    Tendsto-lintegral-appr_seq μ =
-        measure_of_cont_bdd_of_Tendsto-indicator μ (IsClosed.measurable_set hF)
-          (IsClosed.appr_seq hF) appr_seq_apply_le-one Tendsto-appr_seq
+        finν : IsFiniteMeasure ν
+        finν = IsFiniteMeasure.mk (rw (← hμν) (measure-lt-top μ Set.univ))
 
-instance pub has_outer_approx_closed_of_pseudo_metrizable {ℓ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-    → HasOuterApproxClosed X
-has_outer_approx_closed_of_pseudo_metrizable X =
-    let instance ihX = TopologicalSpace.pseudo_metrizable_space_pseudo_metric X in
-    HasOuterApproxClosed.intro λ F hF.
-      ∣ (λ n. thickened_indicator (Nat.one-div-pos_of_nat {α = ℝ} {n = n}) F,
-        (λ n. thickened_indicator-le-one (Nat.one-div-pos_of_nat {n = n}) F,
-        (λ n _. one-le-thickened_indicator_apply X (Nat.one-div-pos_of_nat {n = n}),
-        rw (IsClosed.closure-eq hF) at (
-          thickened_indicator-Tendsto-indicator-closure (λ x. Nat.one-div-pos_of_nat {n = x})
-            (Tendsto.one-div-add-at_top-nhds-zero_nat {𝕜 = ℝ}) F)))) ∣₁
+        hπ1 : IsPiSystem boxes
+        hπ1 = IsPiSystem.fold λ S hS T hT _. obtain (Set.mem-image2.0 hS) λ a ha.
+            obtain ha.1 λ b hb. obtain (Set.mem-image2.0 hT) λ c hc. obtain hc.1 λ d hd.
+              rw (← hb.1, ← hd.1, Set.prod-inter-prod)
+                (Set.mem-image2_of_mem (pi_closed-inter ha.0 hc.0) (pi_closed-inter hb.0 hd.0))
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃tΩ₀ : TopologicalSpace Ω₀⦄
-    ⦃oacΩ₀ : HasOuterApproxClosed Ω₀⦄ where
-  -- Two finite measures give equal values to all closed sets if the integrals of all bounded
-  -- continuous functions with respect to the two measures agree.
-  pub measure-IsClosed-eq_of_forall_lintegral-eq_of_IsFiniteMeasure :
-      ⦃omΩ₀ : OpensMeasurableSpace Ω₀⦄ {μ ν : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄
-      (h : (f : Ω₀ →ᵇ ℝ≥0) → ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ f ⟧ x)) ≡ ∫⁻∂ ν λ x. ↑ℝ≥0∞ (⟦ f ⟧ x)) {F : Set Ω₀}
-      (F_closed : IsClosed F)
-      → ⟦ μ ⟧ F ≡ ⟦ ν ⟧ F
-  unfolding BoundedContinuousFunction.const ContinuousMap.const DFunLike.coe
-  measure-IsClosed-eq_of_forall_lintegral-eq_of_IsFiniteMeasure {μ} {ν} h F_closed =
-      Tendsto.nhds_unique
-        (rw (fun_ext λ n. h (IsClosed.appr_seq F_closed n)) at
-          (HasOuterApproxClosed.Tendsto-lintegral-appr_seq F_closed μ))
-        (HasOuterApproxClosed.Tendsto-lintegral-appr_seq F_closed ν
-          ⦃fmμ = IsFiniteMeasure.mk
-            (rw (sym lintegral-one, sym w, lintegral-one) (measure-lt-top μ Set.univ))⦄)
-    where
-      w : ∫⁻∂ μ (λ (_ : Ω₀). 𝟙) ≡ ∫⁻∂ ν λ (_ : Ω₀). 𝟙
-      w = h (BoundedContinuousFunction.const Ω₀ 𝟙)
+        box : (s : (i : ι) → Set (X i)) (t : (j : κ) → Set (Y j))
+            → ((i : ι) → IsClosed (s i))
+            → ((j : κ) → IsClosed (t j))
+            → ⟦ μ ⟧ (Set.pi Set.univ s ×ˢ Set.pi Set.univ t)
+              ≡ ⟦ ν ⟧ (Set.pi Set.univ s ×ˢ Set.pi Set.univ t)
+        box s t hs ht =
+            let hF : (λ (n : ℕ). ∫⁻∂ ν (F n)) ≡ (λ n. ∫⁻∂ μ (F n)) =
+              fun_ext
+                λ n. sym (h (λ i. IsClosed.appr_seq (hs i) n) λ j. IsClosed.appr_seq (ht j) n) in
+            Tendsto.nhds_unique (lims μ) (rw hF at (lims ν ⦃fm = finν⦄))
+          where
+            F : ℕ → ((i : ι) → X i) × ((j : κ) → Y j) → ℝ≥0∞
+            F n p =
+                ↑ℝ≥0∞ ∏ (λ (i : ι). ⟦ IsClosed.appr_seq (hs i) n ⟧ (p.0 i))
+                * ↑ℝ≥0∞ ∏ λ (j : κ). ⟦ IsClosed.appr_seq (ht j) n ⟧ (p.1 j)
 
-  -- Two finite Borel measures are equal if the integrals of all non-negative bounded continuous
-  -- functions with respect to both agree.
-  pub ext_of_forall_lintegral-eq_of_IsFiniteMeasure :
-      ⦃borelΩ₀ : BorelSpace Ω₀⦄ {μ ν : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄
-      (h : (f : Ω₀ →ᵇ ℝ≥0) → ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ f ⟧ x)) ≡ ∫⁻∂ ν λ x. ↑ℝ≥0∞ (⟦ f ⟧ x))
-      → μ ≡ ν
-  unfolding Set ◌∈ᵖ◌
-  ext_of_forall_lintegral-eq_of_IsFiniteMeasure h =
-      ext_of_generate_finite _ (BorelSpace.measurable_eq ∙ borel-eq-generate_from-IsClosed)
-        IsPiSystem.is_closed
-        (λ s hs. measure-IsClosed-eq_of_forall_lintegral-eq_of_IsFiniteMeasure h (dec hs))
-        (measure-IsClosed-eq_of_forall_lintegral-eq_of_IsFiniteMeasure h IsClosed.univ)
+            lims : (m : Measure (((i : ι) → X i) × ((j : κ) → Y j))) ⦃fm : IsFiniteMeasure m⦄
+                → Tendsto
+                    (λ (n : ℕ). ∫⁻∂ m (F n))
+                    at_top
+                    (𝓝 (⟦ m ⟧ (Set.pi Set.univ s ×ˢ Set.pi Set.univ t)))
+            lims m =
+                rw
+                  (← (
+                    lintegral-indicator
+                      (MeasurableSet.prod
+                        (MeasurableSet.univ-pi λ i. IsClosed.measurable_set (hs i))
+                        (MeasurableSet.univ-pi λ j. IsClosed.measurable_set (ht j)))
+                      (λ _. 𝟙)
+                    ∙ lintegral-const 𝟙
+                    ∙ one-mul _
+                    ∙ restrict_apply MeasurableSet.univ
+                    ∙ ap (λ x. ⟦ m ⟧ x) (Set.univ-inter _)))
+                  (Tendsto.lintegral-Filter_of_dominated_convergence (λ _. 𝟙)
+                    (Eventually.of_forall λ n.
+                      Measurable.fun-mul
+                        (Measurable.coe-NnReal-EnnReal (
+                          Finset.Measurable-prod Finset.univ λ i _.
+                            Measurable.fun-comp
+                              (Continuous.measurable (map-Continuous (IsClosed.appr_seq (hs i) n)))
+                              (Measurable.fun-comp (Measurable.pi_apply i)
+                                (Measurable.fst Measurable.id'))))
+                        (Measurable.coe-NnReal-EnnReal (
+                          Finset.Measurable-prod Finset.univ λ j _.
+                            Measurable.fun-comp
+                              (Continuous.measurable (map-Continuous (IsClosed.appr_seq (ht j) n)))
+                              (Measurable.fun-comp (Measurable.pi_apply j)
+                                (Measurable.snd Measurable.id')))))
+                    (Eventually.of_forall λ n. ae_of_all m λ p.
+                      rw one-mul at
+                        (mul-le-mul' (prod_appr-le-one hs n p.0) (prod_appr-le-one ht n p.1)))
+                    (λ e. measure-ne-top m Set.univ (sym (lintegral-const 𝟙 ∙ one-mul _) ∙ e))
+                    (ae_of_all m λ p.
+                      rw (← coe-indicator-mul)
+                        (coe-tendsto-mul (tendsto-prod_appr hs p.0) (tendsto-prod_appr ht p.1))))
 
--- Two finite Borel measures are equal if the integrals of all bounded continuous functions with
--- respect to both agree.
-pub ext_of_forall_integral-eq_of_IsFiniteMeasure {ℓ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃tΩ₀ : TopologicalSpace Ω₀⦄
-    ⦃oacΩ₀ : HasOuterApproxClosed Ω₀⦄ ⦃borelΩ₀ : BorelSpace Ω₀⦄ {μ ν : Measure Ω₀}
-    ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-    (h : (f : Ω₀ →ᵇ ℝ) → ∫∂ μ ⟦ f ⟧ ≡ ∫∂ ν ⟦ f ⟧)
-    → μ ≡ ν
-unfolding DFunLike.coe NnReal.to_real dist
-ext_of_forall_integral-eq_of_IsFiniteMeasure {Ω₀} {μ} {ν} ⦃fmμ⦄ ⦃fmν⦄ h =
-    ext_of_forall_lintegral-eq_of_IsFiniteMeasure λ f.
-      let L = BoundedContinuousFunction.lintegral-lt-top_of_nn_real in
-      let T = BoundedContinuousFunction.to_real-lintegral-coe-eq-integral f in
-      (EnnReal.to_real-eq-to_real_iff' (ne_of_lt (L μ fmμ f)) (ne_of_lt (L ν fmν f))).0 (
-        rw (T μ, T ν)
-          (h (record {
-            to_continuous_map = record {
-              to_fun = λ x. ↑ℝ (⟦ f ⟧ x);
-              continuous_to_fun' =
-                  Continuous.comp' NnReal.Continuous-coe (BoundedContinuousFunction.continuous f);
-            };
-            map_bounded'' = f.map_bounded'';
-          })))
+        hC : (S : Set (((i : ι) → X i) × ((j : κ) → Y j))) → S ∈ boxes → ⟦ μ ⟧ S ≡ ⟦ ν ⟧ S
+        hC S hS = obtain (Set.mem-image2.0 hS) λ a ha. obtain ha.1 λ b hb.
+            obtain (mem-pi_closed.0 ha.0) λ s hs.
+              obtain (mem-pi_closed.0 hb.0) λ t ht. rw (← hb.1, ← hs.1, ← ht.1) (box s t hs.0 ht.0)
+
+    -- A finite measure `μ` over `((i : _) → X i) × ((j : _) → Y j)` is determined by the values
+    -- `∫∂ μ λ p. (∏ λ i. f i (p.0 i)) * ∏ λ j. g j (p.1 j)`, for `f : (i : ι) → X i → ℝ` and
+    -- `g : (j : κ) → Y j → ℝ` any families of bounded continuous functions.
+    pub ext_of_integral-prod-mul-prod-BoundedContinuousFunction :
+        {μ ν : Measure (((i : ι) → X i) × ((j : κ) → Y j))} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : (i : ι) → X i →ᵇ ℝ) (g : (j : κ) → Y j →ᵇ ℝ)
+          → ∫∂ μ (λ p. ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+            ≡ ∫∂ ν λ p. ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+        → μ ≡ ν
+    unfolding BoundedContinuousFunction.comp_continuous DFunLike.coe EventuallyLeᵖ dist
+    ext_of_integral-prod-mul-prod-BoundedContinuousFunction {μ} {ν} h =
+        Up.HasOuterApproxClosedProd.Measure.ext_of_lintegral-prod-mul-prod-BoundedContinuousFunction
+          λ f g.
+            (EnnReal.to_real-eq-to_real_iff' (fin μ f g) (fin ν f g)).0
+              (L μ f g ∙ h (λ i. rf i (f i)) (λ j. rg j (g j)) ∙ sym (L ν f g))
+      where
+        rf : (k : ι) → (X k →ᵇ ℝ≥0) → X k →ᵇ ℝ
+        rf k φ = record {
+          to_continuous_map = record {
+            to_fun = λ x. ↑ℝ (⟦ φ ⟧ x);
+            continuous_to_fun' = Continuous.comp' NnReal.Continuous-coe (map-Continuous φ);
+          };
+          map_bounded'' = unfold NnReal NnReal.to_real in φ.map_bounded'';
+        }
+
+        rg : (k : κ) → (Y k →ᵇ ℝ≥0) → Y k →ᵇ ℝ
+        rg k φ = record {
+          to_continuous_map = record {
+            to_fun = λ x. ↑ℝ (⟦ φ ⟧ x);
+            continuous_to_fun' = Continuous.comp' NnReal.Continuous-coe (map-Continuous φ);
+          };
+          map_bounded'' = unfold NnReal NnReal.to_real in φ.map_bounded'';
+        }
+
+        pr : (k : ι) → (((i : ι) → X i) × ((j : κ) → Y j)) →ᶜ X k
+        pr k = record {
+          to_fun = λ p. p.0 k;
+          continuous_to_fun' =
+              Continuous.comp' (Continuous.apply k) (Continuous.fst Continuous.id');
+        }
+
+        ps : (k : κ) → (((i : ι) → X i) × ((j : κ) → Y j)) →ᶜ Y k
+        ps k = record {
+          to_fun = λ p. p.1 k;
+          continuous_to_fun' =
+              Continuous.comp' (Continuous.apply k) (Continuous.snd Continuous.id');
+        }
+
+        q :
+            (f : (i : ι) → X i →ᵇ ℝ≥0) (g : (j : κ) → Y j →ᵇ ℝ≥0)
+            (p : ((i : ι) → X i) × ((j : κ) → Y j))
+            → ↑ℝ≥0∞ (
+                ⟦ ∏ (λ i. BoundedContinuousFunction.comp_continuous (f i) (pr i))
+                    * ∏ (λ j. BoundedContinuousFunction.comp_continuous (g j) (ps j)) ⟧
+                  p)
+              ≡ ↑ℝ≥0∞ (∏ λ i. ⟦ f i ⟧ (p.0 i)) * ↑ℝ≥0∞ (∏ λ j. ⟦ g j ⟧ (p.1 j))
+        q f g p =
+            ap EnnReal.of_nn_real (
+              ap₂ ◌*◌
+                (fun_ext⁻ (BoundedContinuousFunction.coe-prod Finset.univ _) p
+                  ∙ Finset.prod_apply p Finset.univ _)
+                (fun_ext⁻ (BoundedContinuousFunction.coe-prod Finset.univ _) p
+                  ∙ Finset.prod_apply p Finset.univ _))
+            ∙ EnnReal.coe-mul _ _
+
+        fin :
+            (m : Measure (((i : ι) → X i) × ((j : κ) → Y j))) ⦃hm : IsFiniteMeasure m⦄
+            (f : (i : ι) → X i →ᵇ ℝ≥0) (g : (j : κ) → Y j →ᵇ ℝ≥0)
+            → lintegral m (λ p. ↑ℝ≥0∞ (∏ λ i. ⟦ f i ⟧ (p.0 i)) * ↑ℝ≥0∞ (∏ λ j. ⟦ g j ⟧ (p.1 j))) ≢ ∞
+        fin m f g =
+            subst (λ φ. lintegral m φ ≢ ∞) (fun_ext (q f g))
+              (ne_of_lt (
+                BoundedContinuousFunction.lintegral-lt-top_of_nn_real m (
+                  ∏ (λ i. BoundedContinuousFunction.comp_continuous (f i) (pr i))
+                  * ∏ λ j. BoundedContinuousFunction.comp_continuous (g j) (ps j))))
+
+        L :
+            (m : Measure (((i : ι) → X i) × ((j : κ) → Y j))) (f : (i : ι) → X i →ᵇ ℝ≥0)
+            (g : (j : κ) → Y j →ᵇ ℝ≥0)
+            → EnnReal.to_real
+                (lintegral m λ p. ↑ℝ≥0∞ (∏ λ i. ⟦ f i ⟧ (p.0 i)) * ↑ℝ≥0∞ (∏ λ j. ⟦ g j ⟧ (p.1 j)))
+              ≡ (∫∂ m λ p. ∏ (λ i. ↑ℝ (⟦ f i ⟧ (p.0 i))) * ∏ λ j. ↑ℝ (⟦ g j ⟧ (p.1 j)))
+        L m f g =
+            ap (λ φ. EnnReal.to_real (lintegral m φ))
+              (fun_ext λ p. sym (
+                EnnReal.of_real-mul (Finset.prod_nonneg λ i _. NnReal.coe_nonneg (⟦ f i ⟧ (p.0 i)))
+                ∙ ap₂ ◌*◌
+                    (EnnReal.of_real-prod_of_nonneg (λ i _. NnReal.coe_nonneg _)
+                      ∙ Finset.prod_congr refl (λ i _. EnnReal.of_real-coe_nn_real)
+                      ∙ sym (EnnReal.of_nn_real-finset_prod Finset.univ _))
+                    (EnnReal.of_real-prod_of_nonneg (λ j _. NnReal.coe_nonneg _)
+                      ∙ Finset.prod_congr refl (λ j _. EnnReal.of_real-coe_nn_real)
+                      ∙ sym (EnnReal.of_nn_real-finset_prod Finset.univ _))))
+            ∙ sym (
+                integral-eq-lintegral_of_nonneg_ae
+                  (Eventually.of_forall λ p.
+                    mul_nonneg (Finset.prod_nonneg λ i _. NnReal.coe_nonneg (⟦ f i ⟧ (p.0 i)))
+                      (Finset.prod_nonneg λ j _. NnReal.coe_nonneg (⟦ g j ⟧ (p.1 j))))
+                  (AeStronglyMeasurable.mul
+                    (Finset.AeStronglyMeasurable-fun-prod Finset.univ λ i _.
+                      AeStronglyMeasurable.comp-Measurable
+                        (Continuous.aestrongly_measurable
+                          (Continuous.comp' NnReal.Continuous-coe (map-Continuous (f i))))
+                        (Measurable.fun-comp (Measurable.pi_apply i)
+                          (Measurable.fst Measurable.id')))
+                    (Finset.AeStronglyMeasurable-fun-prod Finset.univ λ j _.
+                      AeStronglyMeasurable.comp-Measurable
+                        (Continuous.aestrongly_measurable
+                          (Continuous.comp' NnReal.Continuous-coe (map-Continuous (g j))))
+                        (Measurable.fun-comp (Measurable.pi_apply j)
+                          (Measurable.snd Measurable.id')))))
+
+    -- The product of two finite measures `μ` and `ν` is the only finite measure `ξ` such that for
+    -- all families of real bounded continuous functions `f` and `g` we have `∫∂ ξ (λ p. ∏ (λ i. ⟦ f
+    -- i ⟧ (p.0 i)) * ∏ λ j. ⟦ g j ⟧ (p.1 j)) ≡ ∫∂ μ (λ x. ∏ λ i. ⟦ f i ⟧ (x i)) * ∫∂ ν λ y. ∏ λ j.
+    -- ⟦ g j ⟧ (y j)`.
+    pub eq-prod_of_integral-prod-mul-prod-BoundedContinuousFunction :
+        {μ : Measure ((i : ι) → X i)} {ν : Measure ((i : κ) → Y i)}
+        {ξ : Measure (((i : ι) → X i) × ((i : κ) → Y i))} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄ ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : (i : ι) → X i →ᵇ ℝ) (g : (j : κ) → Y j →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+            ≡ ∫∂ μ (λ x. ∏ λ (i : ι). ⟦ f i ⟧ (x i)) * ∫∂ ν λ y. ∏ λ (j : κ). ⟦ g j ⟧ (y j))
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-prod-mul-prod-BoundedContinuousFunction h =
+        Up.HasOuterApproxClosedProd.Measure.ext_of_integral-prod-mul-prod-BoundedContinuousFunction
+          λ f g.
+            h f g ∙ sym (integral-prod-mul (λ x. ∏ λ i. ⟦ f i ⟧ (x i)) λ y. ∏ λ j. ⟦ g j ⟧ (y j))
+
+  mod _ {ℓ₁ ℓ₂} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {T : Type ℓ₂} ⦃cT : Coded T⦄ where
+    pub ext_of_integral-prod-mul-BoundedContinuousFunction {ℓ₃} :
+        {X : ι → Type ℓ₃} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mX : (i : ι) → MeasurableSpace (X i)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃borelX : (i : ι) → BorelSpace (X i)⦄
+        ⦃oacX : (i : ι) → HasOuterApproxClosed (X i)⦄ ⦃mT : MeasurableSpace T⦄
+        ⦃tT : TopologicalSpace T⦄ ⦃borelT : BorelSpace T⦄ ⦃oacT : HasOuterApproxClosed T⦄
+        ⦃ftι : Fintype ι⦄ {μ ν : Measure (((i : ι) → X i) × T)} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : (i : ι) → X i →ᵇ ℝ) (g : T →ᵇ ℝ)
+          → ∫∂ μ (λ p. ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ⟦ g ⟧ p.1)
+            ≡ ∫∂ ν λ p. ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ⟦ g ⟧ p.1)
+        → μ ≡ ν
+    unfolding DFunLike.coe
+    ext_of_integral-prod-mul-BoundedContinuousFunction {X} {μ} {ν} ⦃fmμ⦄ ⦃fmν⦄ h =
+        let e : (((i : ι) → X i) × T) ≃ᵐ (((i : ι) → X i) × (Unit' → T)) = record {
+          to_equiv =
+              Equiv.mk (λ p. (p.0, λ _. p.1)) (λ p. (p.0, p.1 Unit.unit))
+                (dec (in_all λ p. in_eq (simp (Prod.mk-eta {p = p})))) (dec (in_all λ _. in_refl));
+          measurable_to_fun' =
+              Measurable.prod_mk
+                (Measurable.fst {f = λ (a : ((i : ι) → X i) × T). a} Measurable.id')
+                (Measurable.of_eval
+                  λ _. Measurable.snd {f = λ (a : ((i : ι) → X i) × T). a} Measurable.id');
+          measurable_inv_fun' =
+              Measurable.prod_mk
+                (Measurable.fst {f = λ (a : ((i : ι) → X i) × (Unit' → T)). a} Measurable.id')
+                (Measurable.fun-comp (Measurable.pi_apply {X = λ _. T} Unit.unit)
+                  (Measurable.snd {f = λ (a : ((i : ι) → X i) × (Unit' → T)). a} Measurable.id'));
+        } in
+        let s = ⟦ e ⟧ in
+        (Injective.eq_iff (MeasurableEquiv.map-MeasurableEquiv-Injective e)).0 (
+          ext_of_integral-prod-mul-prod-BoundedContinuousFunction
+            ⦃fmμ = is_finite_measure_map μ ⦃fmμ = fmμ⦄ s⦄
+            ⦃fmν = is_finite_measure_map ν ⦃fmμ = fmν⦄ s⦄
+            λ f g.
+              rw
+                (integral-map-equiv {μ = μ} e λ (p : ((i : ι) → X i) × (Unit' → T)).
+                    ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ∏ λ (j : Unit'). ⟦ g j ⟧ (p.1 j),
+                  integral-map-equiv)
+                (simp (Finset.univ-Unique, Finset.prod-singleton) (h f (g Unit.unit))))
+
+    pub eq-prod_of_integral-prod-mul-BoundedContinuousFunction {ℓ₃} :
+        {X : ι → Type ℓ₃} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mX : (i : ι) → MeasurableSpace (X i)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃borelX : (i : ι) → BorelSpace (X i)⦄
+        ⦃oacX : (i : ι) → HasOuterApproxClosed (X i)⦄ ⦃mT : MeasurableSpace T⦄
+        ⦃tT : TopologicalSpace T⦄ ⦃borelT : BorelSpace T⦄ ⦃oacT : HasOuterApproxClosed T⦄
+        ⦃ftι : Fintype ι⦄ {μ : Measure ((i : ι) → X i)} {ν : Measure T}
+        {ξ : Measure (((i : ι) → X i) × T)} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+        ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : (i : ι) → X i →ᵇ ℝ) (g : T →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ⟦ g ⟧ p.1)
+            ≡ ∫∂ μ (λ x. ∏ λ (i : ι). ⟦ f i ⟧ (x i)) * ∫∂ ν ⟦ g ⟧)
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-prod-mul-BoundedContinuousFunction h =
+        ext_of_integral-prod-mul-BoundedContinuousFunction
+          λ f g. h f g ∙ sym (integral-prod-mul (λ x. ∏ λ i. ⟦ f i ⟧ (x i)) ⟦ g ⟧)
+
+  mod _ {ℓ₁ ℓ₂} {κ : Type ℓ₁} ⦃cκ : Coded κ⦄ {Z : Type ℓ₂} ⦃cZ : Coded Z⦄ where
+    pub ext_of_integral-mul-prod-BoundedContinuousFunction {ℓ₃} :
+        {Y : κ → Type ℓ₃} ⦃cY : (a : κ) → Coded (Y a)⦄ ⦃mY : (j : κ) → MeasurableSpace (Y j)⦄
+        ⦃tY : (j : κ) → TopologicalSpace (Y j)⦄ ⦃borelY : (j : κ) → BorelSpace (Y j)⦄
+        ⦃oacY : (j : κ) → HasOuterApproxClosed (Y j)⦄ ⦃mZ : MeasurableSpace Z⦄
+        ⦃tZ : TopologicalSpace Z⦄ ⦃borelZ : BorelSpace Z⦄ ⦃oacZ : HasOuterApproxClosed Z⦄
+        ⦃ftκ : Fintype κ⦄ {μ ν : Measure (Z × ((j : κ) → Y j))} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : Z →ᵇ ℝ) (g : (j : κ) → Y j →ᵇ ℝ)
+          → ∫∂ μ (λ p. ⟦ f ⟧ p.0 * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+            ≡ ∫∂ ν λ p. ⟦ f ⟧ p.0 * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+        → μ ≡ ν
+    unfolding DFunLike.coe Equiv.prod_comm MeasurableEquiv.prod_comm
+    ext_of_integral-mul-prod-BoundedContinuousFunction {Y} {μ} {ν} h =
+        let e = MeasurableEquiv.prod_comm in
+        (Injective.eq_iff (MeasurableEquiv.map-MeasurableEquiv-Injective e)).0 (
+          ext_of_integral-prod-mul-BoundedContinuousFunction λ f g.
+            let E : (λ (p : Z × ((j : κ) → Y j)). ⟦ g ⟧ p.0 * ∏ λ (j : κ). ⟦ f j ⟧ (p.1 j))
+                ≡ (λ p. ∏ (λ (j : κ). ⟦ f j ⟧ (p.1 j)) * ⟦ g ⟧ p.0) =
+              fun_ext λ p. mul_comm _ _ in
+            rw (integral-map-equiv, integral-map-equiv, ← ap (∫∂ μ) E, ← ap (∫∂ ν) E) (h g f))
+
+    pub eq-prod_of_integral-mul-prod-BoundedContinuousFunction {ℓ₃} :
+        {Y : κ → Type ℓ₃} ⦃cY : (a : κ) → Coded (Y a)⦄ ⦃mY : (j : κ) → MeasurableSpace (Y j)⦄
+        ⦃tY : (j : κ) → TopologicalSpace (Y j)⦄ ⦃borelY : (j : κ) → BorelSpace (Y j)⦄
+        ⦃oacY : (j : κ) → HasOuterApproxClosed (Y j)⦄ ⦃mZ : MeasurableSpace Z⦄
+        ⦃tZ : TopologicalSpace Z⦄ ⦃borelZ : BorelSpace Z⦄ ⦃oacZ : HasOuterApproxClosed Z⦄
+        ⦃ftκ : Fintype κ⦄ {μ : Measure Z} {ν : Measure ((j : κ) → Y j)}
+        {ξ : Measure (Z × ((j : κ) → Y j))} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+        ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : Z →ᵇ ℝ) (g : (j : κ) → Y j →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ⟦ f ⟧ p.0 * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j))
+            ≡ ∫∂ μ ⟦ f ⟧ * ∫∂ ν λ y. ∏ λ (j : κ). ⟦ g j ⟧ (y j))
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-mul-prod-BoundedContinuousFunction h =
+        ext_of_integral-mul-prod-BoundedContinuousFunction
+          λ f g. h f g ∙ sym (integral-prod-mul ⟦ f ⟧ λ y. ∏ λ j. ⟦ g j ⟧ (y j))
+
+  mod _ {ℓ κ} {Z : Type ℓ} ⦃cZ : Coded Z⦄ {T : Type κ} ⦃cT : Coded T⦄ ⦃mZ : MeasurableSpace Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ ⦃borelZ : BorelSpace Z⦄ ⦃oacZ : HasOuterApproxClosed Z⦄
+      ⦃mT : MeasurableSpace T⦄ ⦃tT : TopologicalSpace T⦄ ⦃borelT : BorelSpace T⦄
+      ⦃oacT : HasOuterApproxClosed T⦄ where
+    -- A finite measure `μ` over `X × Y` is determined by the values `∫∂ μ λ p. f p.0 * g p.1`,
+    -- for `f : X → ℝ` and `g : Y → ℝ` any bounded continuous functions.
+    pub ext_of_integral-mul-BoundedContinuousFunction :
+        {μ ν : Measure (Z × T)} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : Z →ᵇ ℝ) (g : T →ᵇ ℝ)
+          → ∫∂ μ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ ν λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1)
+        → μ ≡ ν
+    unfolding DFunLike.coe
+    ext_of_integral-mul-BoundedContinuousFunction {μ} {ν} ⦃fmμ⦄ ⦃fmν⦄ h =
+        let e : (Z × T) ≃ᵐ ((Unit' → Z) × (Unit' → T)) = record {
+          to_equiv =
+              Equiv.mk (λ p. (λ _. p.0, λ _. p.1)) (λ p. (p.0 Unit.unit, p.1 Unit.unit))
+                (dec (in_all λ p. in_eq (simp (Prod.mk-eta {p = p})))) (dec (in_all λ _. in_refl));
+          measurable_to_fun' =
+              Measurable.prod_mk
+                (Measurable.of_eval λ _. Measurable.fst {f = λ (a : Z × T). a} Measurable.id')
+                (Measurable.of_eval λ _. Measurable.snd {f = λ (a : Z × T). a} Measurable.id');
+          measurable_inv_fun' =
+              Measurable.prod_mk
+                (Measurable.fun-comp (Measurable.pi_apply {X = λ _. Z} Unit.unit)
+                  (Measurable.fst {f = λ (a : (Unit' → Z) × (Unit' → T)). a} Measurable.id'))
+                (Measurable.fun-comp (Measurable.pi_apply {X = λ _. T} Unit.unit)
+                  (Measurable.snd {f = λ (a : (Unit' → Z) × (Unit' → T)). a} Measurable.id'));
+        } in
+        let s = ⟦ e ⟧ in
+        (Injective.eq_iff (MeasurableEquiv.map-MeasurableEquiv-Injective e)).0 (
+          ext_of_integral-prod-mul-prod-BoundedContinuousFunction
+            ⦃fmμ = is_finite_measure_map μ ⦃fmμ = fmμ⦄ s⦄
+            ⦃fmν = is_finite_measure_map ν ⦃fmμ = fmν⦄ s⦄
+            λ f g.
+              rw
+                (integral-map-equiv {μ = μ} e λ (p : (Unit' → Z) × (Unit' → T)).
+                    ∏ (λ (i : Unit'). ⟦ f i ⟧ (p.0 i)) * ∏ λ (j : Unit'). ⟦ g j ⟧ (p.1 j),
+                  integral-map-equiv)
+                (simp (Finset.univ-Unique, Finset.prod-singleton) (h (f Unit.unit) (g Unit.unit))))
+
+    -- The product of two finite measures `μ` and `ν` is the only finite measure `ξ` such that
+    -- for all real bounded continuous functions `f` and `g` we have
+    -- `∫∂ ξ (λ z. f z.0 * g z.1) ≡ ∫∂ μ (λ x. f x) * ∫∂ ν λ y. g y`.
+    pub eq-prod_of_integral-mul-BoundedContinuousFunction :
+        {μ : Measure Z} {ν : Measure T} {ξ : Measure (Z × T)} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄ ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : Z →ᵇ ℝ) (g : T →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ μ ⟦ f ⟧ * ∫∂ ν ⟦ g ⟧)
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-mul-BoundedContinuousFunction h =
+        ext_of_integral-mul-BoundedContinuousFunction
+          λ f g. h f g ∙ sym (integral-prod-mul ⟦ f ⟧ ⟦ g ⟧)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : ι → Type ℓ₃}
+      ⦃cX : (a : ι) → Coded (X a)⦄ {Y : κ → Type ℓ₄} ⦃cY : (a : κ) → Coded (Y a)⦄
+      ⦃mX : (i : ι) → MeasurableSpace (X i)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+      ⦃borelX : (i : ι) → BorelSpace (X i)⦄ ⦃oacX : (i : ι) → HasOuterApproxClosed (X i)⦄
+      ⦃mY : (j : κ) → MeasurableSpace (Y j)⦄ ⦃tY : (j : κ) → TopologicalSpace (Y j)⦄
+      ⦃borelY : (j : κ) → BorelSpace (Y j)⦄ ⦃oacY : (j : κ) → HasOuterApproxClosed (Y j)⦄
+      ⦃finι : Finite ι⦄ ⦃finκ : Finite κ⦄ where
+    pub ext_of_integral-prod-mul-prod-BoundedContinuousFunction' :
+        {μ ν : Measure (((i : ι) → X i) × ((j : κ) → Y j))} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : ((i : ι) → X i) →ᵇ ℝ) (g : ((j : κ) → Y j) →ᵇ ℝ)
+          → ∫∂ μ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ ν λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1)
+        → μ ≡ ν
+    ext_of_integral-prod-mul-prod-BoundedContinuousFunction' {μ} {ν} h =
+        let instance a = Fintype.of_finite ι in
+        let instance b = Fintype.of_finite κ in
+        let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+        ext_of_integral-prod-mul-prod-BoundedContinuousFunction λ f g.
+          let F' = λ (i : ι).
+            BoundedContinuousFunction.comp_continuous (f i)
+              (record { to_fun = Function.eval i; continuous_to_fun' = Continuous.apply i }) in
+          let G' = λ (j : κ).
+            BoundedContinuousFunction.comp_continuous (g j)
+              (record { to_fun = Function.eval j; continuous_to_fun' = Continuous.apply j }) in
+          let F = ∏ F' in
+          let G = ∏ G' in
+          let e : (λ (p : ((i : ι) → X i) × ((j : κ) → Y j)). ⟦ F ⟧ p.0 * ⟦ G ⟧ p.1)
+              ≡ (λ (p : ((i : ι) → X i) × ((j : κ) → Y j)).
+                  ∏ (λ (i : ι). ⟦ F' i ⟧ p.0) * ∏ λ (j : κ). ⟦ G' j ⟧ p.1) =
+            fun_ext λ p.
+              ap₂ ◌*◌
+                (fun_ext⁻
+                    (BoundedContinuousFunction.coe-prod {α = (i : ι) → X i} {R = ℝ} {ι = ι}
+                      Finset.univ F')
+                    p.0
+                  ∙ Finset.prod_apply {ι = ι} {α = (i : ι) → X i} {M = λ _. ℝ} p.0 Finset.univ
+                      λ i. ⟦ F' i ⟧)
+                (fun_ext⁻
+                    (BoundedContinuousFunction.coe-prod {α = (j : κ) → Y j} {R = ℝ} {ι = κ}
+                      Finset.univ G')
+                    p.1
+                  ∙ Finset.prod_apply {ι = κ} {α = (j : κ) → Y j} {M = λ _. ℝ} p.1 Finset.univ
+                      λ j. ⟦ G' j ⟧) in
+          let c : (λ (p : ((i : ι) → X i) × ((j : κ) → Y j)).
+            ∏ (λ (i : ι). ⟦ F' i ⟧ p.0) * ∏ λ (j : κ). ⟦ G' j ⟧ p.1)
+              ≡ (λ (p : ((i : ι) → X i) × ((j : κ) → Y j)).
+                  ∏ (λ (i : ι). ⟦ f i ⟧ (p.0 i)) * ∏ λ (j : κ). ⟦ g j ⟧ (p.1 j)) =
+            unfold BoundedContinuousFunction.comp_continuous DFunLike.coe in refl in
+          let e' = e ∙ c in sym (ap (∫∂ {G = ℝ} μ) e') ∙ h F G ∙ ap (∫∂ {G = ℝ} ν) e'
+
+    pub eq-prod_of_integral-prod-mul-prod-BoundedContinuousFunction' :
+        {μ : Measure ((i : ι) → X i)} {ν : Measure ((i : κ) → Y i)}
+        {ξ : Measure (((i : ι) → X i) × ((i : κ) → Y i))} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄ ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : ((i : ι) → X i) →ᵇ ℝ) (g : ((i : κ) → Y i) →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ μ ⟦ f ⟧ * ∫∂ ν ⟦ g ⟧)
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-prod-mul-prod-BoundedContinuousFunction' h =
+        Up.HasOuterApproxClosedProd.Measure.ext_of_integral-prod-mul-prod-BoundedContinuousFunction'
+          λ f g. h f g ∙ sym (integral-prod-mul ⟦ f ⟧ ⟦ g ⟧)
+
+  mod _ {ℓ₁ ℓ₂} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {T : Type ℓ₂} ⦃cT : Coded T⦄ where
+    pub ext_of_integral-prod-mul-BoundedContinuousFunction' {ℓ₃} :
+        {X : ι → Type ℓ₃} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mX : (i : ι) → MeasurableSpace (X i)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃borelX : (i : ι) → BorelSpace (X i)⦄
+        ⦃oacX : (i : ι) → HasOuterApproxClosed (X i)⦄ ⦃mT : MeasurableSpace T⦄
+        ⦃tT : TopologicalSpace T⦄ ⦃borelT : BorelSpace T⦄ ⦃oacT : HasOuterApproxClosed T⦄
+        ⦃finι : Finite ι⦄ {μ ν : Measure (((i : ι) → X i) × T)} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : ((i : ι) → X i) →ᵇ ℝ) (g : T →ᵇ ℝ)
+          → ∫∂ μ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ ν λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1)
+        → μ ≡ ν
+    ext_of_integral-prod-mul-BoundedContinuousFunction' {X} {μ} {ν} ⦃fmμ⦄ ⦃fmν⦄ h =
+        let instance ihι = Fintype.of_finite ι in
+        ext_of_integral-prod-mul-BoundedContinuousFunction ⦃ftι = ihι⦄ ⦃fmμ = fmμ⦄ ⦃fmν = fmν⦄
+          λ f g.
+            let F' = λ (i : ι).
+              BoundedContinuousFunction.comp_continuous (f i)
+                (record { to_fun = Function.eval i; continuous_to_fun' = Continuous.apply i }) in
+            let s = ∏ F' in
+            let E = fun_ext λ (p : ((i : ι) → X i) × T).
+              let C : (λ (c : ι). ⟦ F' c ⟧ p.0) ≡ (λ (c : ι). ⟦ f c ⟧ (p.0 c)) = fun_ext λ (c : ι).
+                BoundedContinuousFunction.comp_continuous_apply (f c)
+                  (record { to_fun = Function.eval c; continuous_to_fun' = Continuous.apply c }) p.0
+                ∙ ap ⟦ f c ⟧
+                    (fun_ext⁻ (ContinuousMap.coe-mk (Function.eval c) (Continuous.apply c)) p.0) in
+              ap (◌* ⟦ g ⟧ p.1) (
+                sym (
+                  fun_ext⁻ (BoundedContinuousFunction.coe-prod Finset.univ F') p.0
+                  ∙ Finset.prod_apply p.0 Finset.univ (λ i. ⟦ F' i ⟧)
+                  ∙ ap (λ (q : ι → ℝ). ∏ q) C)) in
+            ap (∫∂ μ) E ∙ h s g ∙ sym (ap (∫∂ ν) E)
+
+    pub eq-prod_of_integral-prod-mul-BoundedContinuousFunction' {ℓ₃} :
+        {X : ι → Type ℓ₃} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mX : (i : ι) → MeasurableSpace (X i)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃borelX : (i : ι) → BorelSpace (X i)⦄
+        ⦃oacX : (i : ι) → HasOuterApproxClosed (X i)⦄ ⦃mT : MeasurableSpace T⦄
+        ⦃tT : TopologicalSpace T⦄ ⦃borelT : BorelSpace T⦄ ⦃oacT : HasOuterApproxClosed T⦄
+        ⦃finι : Finite ι⦄ {μ : Measure ((i : ι) → X i)} {ν : Measure T}
+        {ξ : Measure (((i : ι) → X i) × T)} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+        ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : ((i : ι) → X i) →ᵇ ℝ) (g : T →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ μ ⟦ f ⟧ * ∫∂ ν ⟦ g ⟧)
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-prod-mul-BoundedContinuousFunction' h =
+        ext_of_integral-prod-mul-BoundedContinuousFunction'
+          λ f g. h f g ∙ sym (integral-prod-mul ⟦ f ⟧ ⟦ g ⟧)
+
+  mod _ {ℓ₁ ℓ₂} {κ : Type ℓ₁} ⦃cκ : Coded κ⦄ {Z : Type ℓ₂} ⦃cZ : Coded Z⦄ where
+    pub ext_of_integral-mul-prod-BoundedContinuousFunction' {ℓ₃} :
+        {Y : κ → Type ℓ₃} ⦃cY : (a : κ) → Coded (Y a)⦄ ⦃mY : (j : κ) → MeasurableSpace (Y j)⦄
+        ⦃tY : (j : κ) → TopologicalSpace (Y j)⦄ ⦃borelY : (j : κ) → BorelSpace (Y j)⦄
+        ⦃oacY : (j : κ) → HasOuterApproxClosed (Y j)⦄ ⦃mZ : MeasurableSpace Z⦄
+        ⦃tZ : TopologicalSpace Z⦄ ⦃borelZ : BorelSpace Z⦄ ⦃oacZ : HasOuterApproxClosed Z⦄
+        ⦃finκ : Finite κ⦄ {μ ν : Measure (Z × ((i : κ) → Y i))} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄
+        (h : (f : Z →ᵇ ℝ) (g : ((i : κ) → Y i) →ᵇ ℝ)
+          → ∫∂ μ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ ν λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1)
+        → μ ≡ ν
+    ext_of_integral-mul-prod-BoundedContinuousFunction' {Y} {μ} {ν} ⦃fmμ⦄ ⦃fmν⦄ h =
+        let instance ihκ = Fintype.of_finite κ in
+        ext_of_integral-mul-prod-BoundedContinuousFunction ⦃fmμ = fmμ⦄ ⦃fmν = fmν⦄ λ f g.
+          let e = fun_ext (key ⦃ft = ihκ⦄ g) in
+          step μ f _ _ e ∙ h f (G ⦃ft = ihκ⦄ g) ∙ sym (step ν f _ _ e)
+      where
+        step : (m : Measure (Z × ((i : κ) → Y i))) (f : Z →ᵇ ℝ) (F₁ F₂ : ((i : κ) → Y i) → ℝ)
+            → F₁ ≡ F₂
+            → ∫∂ m (λ p. ⟦ f ⟧ p.0 * F₁ p.1) ≡ ∫∂ m λ p. ⟦ f ⟧ p.0 * F₂ p.1
+        step m f F₁ F₂ e = ap (λ F. ∫∂ m λ p. ⟦ f ⟧ p.0 * F p.1) e
+
+        ev : (j : κ) (g' : Y j →ᵇ ℝ) (x : (i : κ) → Y i)
+            → ⟦ g' ⟧ (x j)
+              ≡ ⟦ BoundedContinuousFunction.comp_continuous {δ = (i : κ) → Y i} g'
+                    (record { to_fun = Function.eval j; continuous_to_fun' = Continuous.apply j }) ⟧
+                  x
+        ev j g' x = unfold BoundedContinuousFunction.comp_continuous DFunLike.coe in refl
+
+        G : ⦃ft : Fintype κ⦄ (g : (j : κ) → Y j →ᵇ ℝ) → ((i : κ) → Y i) →ᵇ ℝ
+        G g = ∏ λ (j : κ).
+            BoundedContinuousFunction.comp_continuous {δ = (i : κ) → Y i} (g j)
+              (record { to_fun = Function.eval j; continuous_to_fun' = Continuous.apply j })
+
+        key : ⦃ft : Fintype κ⦄ (g : (j : κ) → Y j →ᵇ ℝ) (x : (i : κ) → Y i)
+            → ∏ (λ (j : κ). ⟦ g j ⟧ (x j)) ≡ ⟦ G g ⟧ x
+        key g x =
+            ap (Finset.prod {ι = κ} {M = ℝ} Finset.univ) (fun_ext λ j. ev j (g j) x)
+            ∙ sym (
+                fun_ext⁻
+                  (BoundedContinuousFunction.coe-prod {α = (i : κ) → Y i} {R = ℝ} {ι = κ}
+                    Finset.univ _)
+                  x
+                ∙ Finset.prod_apply {ι = κ} {α = (i : κ) → Y i} {M = λ _. ℝ} x Finset.univ _)
+
+    pub eq-prod_of_integral-mul-prod-BoundedContinuousFunction' {ℓ₃} :
+        {Y : κ → Type ℓ₃} ⦃cY : (a : κ) → Coded (Y a)⦄ ⦃mY : (j : κ) → MeasurableSpace (Y j)⦄
+        ⦃tY : (j : κ) → TopologicalSpace (Y j)⦄ ⦃borelY : (j : κ) → BorelSpace (Y j)⦄
+        ⦃oacY : (j : κ) → HasOuterApproxClosed (Y j)⦄ ⦃mZ : MeasurableSpace Z⦄
+        ⦃tZ : TopologicalSpace Z⦄ ⦃borelZ : BorelSpace Z⦄ ⦃oacZ : HasOuterApproxClosed Z⦄
+        ⦃finκ : Finite κ⦄ {μ : Measure Z} {ν : Measure ((j : κ) → Y j)}
+        {ξ : Measure (Z × ((j : κ) → Y j))} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+        ⦃fmξ : IsFiniteMeasure ξ⦄
+        (h : (f : Z →ᵇ ℝ) (g : ((j : κ) → Y j) →ᵇ ℝ)
+          → ∫∂ ξ (λ p. ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1) ≡ ∫∂ μ ⟦ f ⟧ * ∫∂ ν ⟦ g ⟧)
+        → ξ ≡ prod μ ν
+    eq-prod_of_integral-mul-prod-BoundedContinuousFunction' h =
+        ext_of_integral-mul-prod-BoundedContinuousFunction'
+          λ f g. h f g ∙ sym (integral-prod-mul ⟦ f ⟧ ⟦ g ⟧)

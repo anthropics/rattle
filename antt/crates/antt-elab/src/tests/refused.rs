@@ -1,790 +1,910 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type mismatch whose two types cannot be shown computed points at the place where conversion found them different
-//! (`crate::elab::refused`).
+//! `reify L` finds the expressions for a proof by reflection (spec §4.13), end to end.
 
-use crate::elab::error::ElabErrorKind as EK;
-use crate::session::{CheckOptions, Checked, MemoryModules, check_with};
+use crate::session::{Status, check_file};
 
-/// `Row b big` takes more steps to compute than a display has, so a type that holds it has no computed form to show.
-const PRE: &str = "\
-data ℕ : Type 0 where
+const PRE: &str = r#"data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  false true : Bool
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
 
-abbrev T : Bool → Type 0
-T false = ⊥
-T true = Unit {0}
+abbrev nth : {A : Type 0} → A → List A → ℕ → A
+nth d nil i = d
+nth d (cons x xs) zero = x
+nth d (cons x xs) (suc i) = nth d xs i
 
-abbrev ten : ℕ → ℕ
-ten n = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc n)))))))))
+record Ring : Type 1 where
+  C : Type 0
+  lit : ℕ → C
+  add : C → C → C
+  neg : C → C
 
-abbrev plus : ℕ → ℕ → ℕ
-plus zero k = k
-plus (suc j) k = suc (plus j k)
+data E : Type 0 where
+  con : ℕ → E
+  add : E → E → E
+  sub : E → E → E
+  twice : E → E
+  same : E → E
+  neg : E → E
+  var : ℕ → E
 
-abbrev times : ℕ → ℕ → ℕ
-times zero m = zero
-times (suc n) m = plus m (times n m)
+abbrev run : (R : Ring) → List R.C → E → R.C
+run R env (con n) = R.lit n
+run R env (add a b) = R.add (run R env a) (run R env b)
+run R env (sub a b) = R.add (run R env a) (R.neg (run R env b))
+run R env (twice a) = R.add (run R env a) (run R env a)
+run R env (same a) = run R env a
+run R env (neg a) = R.neg (run R env a)
+run R env (var i) = nth (R.lit 0) env i
 
-abbrev odd : ℕ → Bool → Bool
-odd zero b = b
-odd (suc n) false = odd n true
-odd (suc n) true = odd n false
+abbrev One : (R : Ring) → R.C → Type 0
+One R t = (vs : List R.C) × (e : E) × Path R.C (run R vs e) t
 
--- (`none n` gives each row a call of its own: with `zero` the rows would share their sums)
-abbrev none : ℕ → ℕ
-none n = zero
+axiom plus : ℕ → ℕ → ℕ
+axiom minus : ℕ → ℕ
 
-data Counted : ℕ → Type 0 where
-  counted : (n : ℕ) → Counted n
+abbrev nat : Ring
+nat = record { C = ℕ; lit = λ n. n; add = plus; neg = minus }
 
-abbrev Row : Bool → ℕ → Type 0
-Row b zero = ⊥
-Row b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Counted (times (suc n) (ten (ten (none n)))) × Row b n
+abbrev alike : Ring
+alike = record { C = ℕ; lit = λ n. n; add = plus; neg = λ x. x }
 
-abbrev big : ℕ
-big = times (ten zero) (ten zero)
+axiom any : {A : Type 0} → A → A → A
+axiom swap : ℕ × ℕ → ℕ
 
-data Box : ℕ → Type 0 where
-  box : (n : ℕ) → Box n
+abbrev functions : Ring
+functions = record { C = ℕ → ℕ; lit = λ n m. n; add = any; neg = any (λ m. m) }
 
-data Two (A B : Type 0) : Type 0 where
-  two : A → B → Two A B
+abbrev doubled : Ring
+doubled = record { C = ℕ; lit = λ n. n; add = plus; neg = λ x. swap (x, 0) }
 
-";
+abbrev last : ℕ → List ℕ → E → ℕ
+last d env e = elim e as (λ _. ℕ) [ con n ↦ n | add (_ → a) (_ → b) ↦ plus a b | sub (_ → a) _ ↦ a | twice (_ → a) ↦ a | same (_ → a) ↦ a | neg (_ → a) ↦ minus a | var i ↦ nth d env i ]
 
-fn check(text: &str) -> Checked {
-    let src = format!("{PRE}{text}");
+abbrev of_numbers : List ℕ → E → List ℕ
+of_numbers env e = elim e as (λ _. List ℕ) [ con n ↦ nil | add (_ → a) _ ↦ a | sub (_ → a) _ ↦ a | twice (_ → a) ↦ a | same (_ → a) ↦ a | neg (_ → a) ↦ a | var i ↦ elim (nth 0 env i) as (λ _. List ℕ) [ zero ↦ nil | suc _ ↦ nil ] ]
+
+axiom Le : ℕ → ℕ → Type 0
+
+data S : Type 0 where
+  le : E → E → S
+  both : S → S → S
+  given : S → S → S
+
+abbrev says : List ℕ → S → Type 0
+says env (le a b) = Le (run nat env a) (run nat env b)
+says env (both p q) = says env p × says env q
+says env (given p q) = says env p → says env q
+
+abbrev Said : Type 0 → Type 1
+Said G = (vs : List ℕ) × (s : S) × Path (Type 0) (says vs s) G
+
+abbrev first : ℕ → ℕ → ℕ
+first a b = a
+
+abbrev deeper : ℕ → List ℕ → E → ℕ
+deeper d env (con n) = n
+deeper d env (add a b) = plus (deeper (suc d) env a) (deeper d env b)
+deeper d env (sub a b) = 0
+deeper d env (twice a) = 0
+deeper d env (same a) = 0
+deeper d env (neg a) = plus d (minus (deeper d env a))
+deeper d env (var i) = nth 0 env i
+
+data Box : Type 0 where
+  box : List ℕ → Box
+
+data Two : Type 0 where
+  one two : Two
+  under : Two → Two
+
+axiom on_functions : (ℕ → ℕ → ℕ) → ℕ
+axiom on_pairs : (ℕ × ℕ) × ℕ → ℕ
+axiom everywhere : (ℕ → ℕ) → ℕ
+
+abbrev closed : (ℕ × ℕ) × ℕ → Two → ℕ
+closed p one = on_functions plus
+closed p two = on_pairs p
+closed p (under a) = everywhere (λ n. plus n (closed p a))
+
+data K {ℓ} : Type 0 where
+
+abbrev at_levels : Two → Type 0
+at_levels one = K {0}
+at_levels two = K {1}
+at_levels (under a) = at_levels a
+
+abbrev on_a_line : ((𝕀 → ℕ) → ℕ) → {n : ℕ} → Path ℕ n n → 𝕀 → Two → ℕ
+on_a_line along p i one = p i
+on_a_line along p i two = 0
+on_a_line along p i (under a) = along (λ j. plus (p j) (on_a_line along p i a))
+
+record Top : Type 0 where
+
+axiom to_top : E → Top
+axiom of_top : Top → ℕ
+
+data Tree : Type 0 where
+  leaf : Tree
+  node : ℕ → (ℕ → Tree) → Tree
+
+abbrev at_the_root : Tree → E → ℕ
+at_the_root t e = elim e as (λ _. ℕ) [ con n ↦ n | add _ _ ↦ 0 | sub _ _ ↦ 0 | twice _ ↦ 0 | same _ ↦ 0 | neg _ ↦ 0 | var i ↦ elim t as (λ _. ℕ) [ leaf ↦ 0 | node x _ ↦ x ] ]
+
+abbrev keep : {A : Type 0} → Type 0 → A → Type 0
+keep T a = T
+
+abbrev says_so : List ℕ → S → Type 0
+says_so env (le a b) = Path ℕ (run nat env a) (run nat env b)
+says_so env (both p q) = Top
+says_so env (given p q) = (h : says_so env p) → keep (says_so env q) h
+
+shut : List ℕ → E → ℕ
+shut env e = run nat env e
+
+abbrev says_shut : List ℕ → S → Type 0
+says_shut env (le a b) = Le (shut env a) (shut env b)
+says_shut env (both p q) = says_shut env p × says_shut env q
+says_shut env (given p q) = says_shut env p → says_shut env q
+
+abbrev by_function : (ℕ → ℕ) → E → ℕ
+by_function ρ e = elim e as (λ _. ℕ) [ con n ↦ n | add (_ → a) (_ → b) ↦ plus a b | sub (_ → a) _ ↦ a | twice (_ → a) ↦ a | same (_ → a) ↦ a | neg (_ → a) ↦ minus a | var i ↦ ρ i ]
+
+data Snoc {ℓ} (A : Type ℓ) : Type ℓ where
+  lin : Snoc A
+  snoc : Snoc A → A → Snoc A
+
+abbrev from_the_end {ℓ} : {A : Type ℓ} → A → Snoc A → ℕ → A
+from_the_end d lin i = d
+from_the_end d (snoc xs x) zero = x
+from_the_end d (snoc xs x) (suc i) = from_the_end d xs i
+
+data Op : Type 0 where
+  ov : ℕ → Op
+  oo : Op → Op → Op
+
+abbrev by_op : {A : Type 0} → A → List A → Op → A
+by_op d env (ov i) = nth d env i
+by_op d env (oo a b) = any (by_op d env a) (by_op d env b)
+
+abbrev Square : Type 0
+Square = (i j : 𝕀) → ℕ [ ]
+
+abbrev pointwise : List (ℕ → ℕ) → Op → ℕ → ℕ
+pointwise env (ov i) n = nth minus env i n
+pointwise env (oo a b) n = any (pointwise env a) (pointwise env b) n
+
+abbrev arrows {ℓ} : Type ℓ → Snoc (Type ℓ) → Op → Type ℓ
+arrows D env (ov i) = from_the_end D env i
+arrows D env (oo a b) = arrows D env a → arrows D env b
+
+axiom erased : ℕ → Top
+axiom beside : Top → ℕ → ℕ → ℕ
+
+abbrev with_top : List ℕ → Op → ℕ
+with_top env (ov i) = nth 0 env i
+with_top env (oo a b) = beside (erased (with_top env a)) (with_top env a) (with_top env b)
+
+abbrev rest : List ℕ → List ℕ
+rest nil = nil
+rest (cons x xs) = xs
+
+abbrev number_first : ℕ → List ℕ → ℕ
+number_first zero xs = nth 0 xs 0
+number_first (suc i) xs = number_first i (rest xs)
+
+abbrev by_number : List ℕ → Op → ℕ
+by_number env (ov i) = number_first i env
+by_number env (oo a b) = plus (by_number env a) (by_number env b)
+
+abbrev forward : Snoc ℕ → List ℕ → List ℕ
+forward lin xs = xs
+forward (snoc ys y) xs = forward ys (cons y xs)
+
+abbrev from_the_start : Snoc ℕ → Op → ℕ
+from_the_start env (ov i) = nth 0 (forward env nil) i
+from_the_start env (oo a b) = plus (from_the_start env a) (from_the_start env b)
+
+shut_nth : List ℕ → ℕ → ℕ
+shut_nth = nth 0
+
+abbrev by_shut : List ℕ → Op → ℕ
+by_shut env (ov i) = shut_nth env i
+by_shut env (oo a b) = plus (by_shut env a) (by_shut env b)
+
+abbrev two_ways : Two → ℕ
+two_ways one = 0
+two_ways two = 1
+two_ways (under a) = plus (two_ways a) (closed ((0, 0), 0) a)
+
+data C : Type 0 where
+  atom : ℕ → C
+  mixed : E → Two → C
+  cle : E → E → C
+  imp : C → C → C
+  guard : E → E → C → C
+
+abbrev holds : List ℕ → Snoc (Type 0) → C → Type 0
+holds env ts (atom i) = from_the_end ℕ ts i
+holds env ts (mixed a b) = Path ℕ (run alike env a) (closed ((0, 0), 0) b)
+holds env ts (cle a b) = Le (run nat env a) (run nat env b)
+holds env ts (imp p q) = holds env ts p → holds env ts q
+holds env ts (guard a b q) = Le (run nat env a) (run nat env b) → holds env ts q
+
+abbrev Held : Type 0 → Type 1
+Held G = (vs : List ℕ) × (ts : Snoc (Type 0)) × (c : C) × Path (Type 0) (holds vs ts c) G
+"#;
+
+/// What is said of the first declaration of `text` that is not admitted: its errors and its notes. Nothing if all are admitted.
+fn told(text: &str) -> String {
+    let src = format!("{PRE}\n{text}\n");
     antt_terms::with_large_stack(move |stack| {
-        let modules = &mut MemoryModules(Default::default());
-        check_with(&src, "lib.App", modules, CheckOptions::on(stack))
+        let c = check_file(&src, stack);
+        let open = |s: &Status| !matches!(s, Status::Admitted | Status::Axiom);
+        let Some(d) = c.decls.iter().find(|d| open(&d.status)) else {
+            return String::new();
+        };
+        let errors = d.errors.iter().map(|e| e.message.to_string());
+        let notes = d.notes.iter().map(|it| it.1.clone());
+        format!("{}: {}", d.name, errors.chain(notes).collect::<String>())
     })
 }
 
-/// The words of `name`'s type mismatch.
-fn mismatch(c: &Checked, name: &str) -> String {
-    let d = c.decls.iter().find(|d| d.name == name).expect(name);
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
-    e.message.to_string()
-}
-
-const SILENT: &str = "what the two types compute to is not shown";
-const POINTS: &str = "compared part by part, the two types first differ ";
-
-/// The clause that points, from [`POINTS`] on, if the message has one. Beside long types it leads.
-fn points(said: &str) -> Option<&str> {
-    let at = said.find(POINTS)?;
-    let clause = &said[at + POINTS.len()..];
-    if at == 0 {
-        clause.split("; ").next()
-    } else {
-        Some(clause)
-    }
-}
-
-/// The two types differ in one number, beside a part that cannot be computed. The pair is shown, the right way round.
 #[test]
-fn the_pair_at_which_conversion_refused_is_shown() {
-    let c = check(
-        "f : (b : Bool) → Two (Row b big) (Box zero) → Two (Row b big) (Box (suc zero))
-f b x = x
-",
-    );
-    let said = mismatch(&c, "f");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(
-        points(&said),
-        Some("where one has `1` (expected) and the other has `0` (found)"),
-        "{said}"
-    );
-}
-
-/// Long types that have no normal form within the display's steps, but can be shown computed: the pair is found in what is shown.
-#[test]
-fn the_pair_is_told_of_long_types_that_are_shown_with_no_normal_form() {
-    let c = check(
-        "abbrev Waits : Bool → ℕ → Type 0
-Waits b zero = ⊥
-Waits b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Waits b n
-
-f : (b : Bool) → Two (Waits b big) (Box zero) → Two (Waits b big) (Box (suc zero))
-f b x = x
-",
-    );
-    let said = mismatch(&c, "f");
-    assert!(
-        said.contains("differ only where one has `1` (expected) and the other has `0` (found)"),
-        "{said}"
-    );
-}
-
-/// A half that cites a block's `abbrev` by its twin is shown like any other. No text can name a twin, but none has to: a refusal outside
-/// the block prints the `abbrev`'s body in its place.
-#[test]
-fn a_pair_that_cites_a_twin_is_shown() {
-    let c = check(
-        "mod _ (f : ℕ → ℕ) (w : Box zero) where
-  abbrev wrap : ℕ → ℕ
-  wrap n = f n
-
-  lem : (b : Bool) (p : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (wrap n))) → Two (Row b big) (Box (p (wrap n)))
-  lem b p n x = x
-
-t : (f : ℕ → ℕ) (w : Box zero) (b : Bool) (p q : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (f n))) → Two (Row b big) (Box (q (f n)))
-t f w b p q n x = lem f w b p n x
-",
-    );
-    let said = mismatch(&c, "t");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(
-        points(&said),
-        Some("where one has `q (f n)` (expected) and the other has `p (f n)` (found)"),
-        "{said}"
-    );
-}
-
-/// Under a binder that conversion went under, and with the clause's own names for the variables of the context, not the signature's. Where a half
-/// shows such a binder, which the refusal's place does not bind, the sentence says beneath what the two stand.
-#[test]
-fn variables_have_the_names_that_the_refusal_gives_them() {
-    let c = check(
-        "h : (b : Bool) (p q : ℕ) → (ℕ → Two (Row b big) (Box p)) → ℕ → Two (Row b big) (Box q)
-h b q p x = x
-
-k : (b : Bool) → ((n : ℕ) → Two (Row b big) (Box n)) → (n : ℕ) → Two (Row b big) (Box (suc n))
-k b x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "h")),
-        Some("where one has `p` (expected) and the other has `q` (found)")
-    );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
-        Some("where, beneath `(n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)")
-    );
-    // (and as data)
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let beneath = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-        crate::elab::error::Related::RefusedAt { beneath, .. } => Some(&**beneath),
-        _ => None,
-    });
-    assert_eq!(beneath, Some("(n : ℕ)"));
-}
-
-/// The binders go out with the two halves among the report's terms, so that a program can paste `λ (n : ℕ) (v : Box n). suc n` at the refusal's place,
-/// where `suc n` names nothing. A later binder's type is printed beneath the earlier ones. The refusal's two types stand beneath nothing.
-#[test]
-fn the_terms_of_the_pair_say_beneath_which_binders_they_stand() {
-    let c = check(
-        "k : (b : Bool) → ((n : ℕ) (v : Box n) → Two (Row b big) (Box n)) → (n : ℕ) (v : Box n) → Two (Row b big) (Box (suc n))
-k b x = x
-",
-    );
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
-    let mut o = serde_json::json!({});
-    crate::report::terms_json(&mut o, &e.message);
-    crate::report::beneath_json(&mut o, &e.message, &e.related);
-    let said: Vec<(&str, Option<&str>)> = (o["terms"].as_array().expect("terms").iter())
-        .map(|t| (t["text"].as_str().expect("text"), t["beneath"].as_str()))
-        .collect();
-    let beneath = Some("(n : ℕ) (v : Box n)");
-    assert_eq!(said.len(), 4, "{said:?}");
-    assert!(
-        said[..2].iter().all(|(_, beneath)| beneath.is_none()),
-        "{said:?}"
-    );
-    assert_eq!(said[2..], [("suc n", beneath), ("n", beneath)], "{said:?}");
-}
-
-/// A binder's type that shows a variable which the clause passes over cannot be pasted at the refusal's place. The data then has the binders' names alone, which a `λ` takes;
-/// the sentence keeps the type, which tells its reader what the binder is.
-#[test]
-fn a_binders_type_that_shows_a_variable_which_the_clause_passes_over_is_left_out_of_the_data() {
-    let c = check(
-        "k : {M : Type 0} (b : Bool) → ((m : M) (n : ℕ) → Two (Row b big) (Box n)) → (m : M) (n : ℕ) → Two (Row b big) (Box (suc n))
-k b x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
-        Some(
-            "where, beneath `(m : M) (n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)"
-        )
-    );
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let beneath = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-        crate::elab::error::Related::RefusedAt { beneath, .. } => Some(&**beneath),
-        _ => None,
-    });
-    assert_eq!(beneath, Some("m n"));
-}
-
-/// A variable that only the pair shows, and that the clause passes over, is listed as not in scope. A binder that the pair stands beneath is not.
-#[test]
-fn a_variable_that_only_the_pair_shows_is_listed_as_not_in_scope() {
-    let c = check(
-        "abbrev W : {M : Type 0} → M → Bool → Type 0
-W {M = M} m b = (n : ℕ) → Two (Row b big) (Two M (Box n))
-
-k : {M : Type 0} (m : M) (b : Bool) → W m b → (n : ℕ) → Two (Row b big) (Box n)
-k m b x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
-        Some(
-            "where, beneath `(n : ℕ)`, one has `Box n` (expected) and the other has `Two M (Box n)` (found)"
-        )
-    );
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let listed: Vec<&str> = (d.errors.iter().flat_map(|e| &e.related))
-        .filter_map(|r| match r {
-            crate::elab::error::Related::NotInScope { name } => Some(&**name),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(listed, ["M"]);
-}
-
-/// What stands beneath must itself be fit to paste, as the two halves are.
-/// A type is spelled as the sentence spells a term: a call of an abbrev that is stuck is shown as that call, not as the raw eliminator that it computes to.
-/// A name that is a reserved word is escaped, as a text writes it, and one that stands escaped already is not escaped twice.
-#[test]
-fn the_binders_are_spelled_as_a_text_spells_them() {
-    for (binders, n, beneath) in [
+fn the_expression_that_is_found() {
+    let binders = "(R : Ring) (x y : R.C) (n : ℕ) (sum : (ℕ → R.C) → R.C) (f : ℕ → R.C) (p : ℕ × ℕ) (g : ℕ × ℕ → ℕ)";
+    for (goal, field, found) in [
         (
-            "(m : ℕ) (v : T (odd m b))",
-            "m",
-            "(m : ℕ) (v : T (odd m b))",
+            "One R (R.add y (R.neg (R.neg x)))",
+            "1",
+            "sub (var 0) (neg (var 1))",
         ),
-        ("(m : ℕ) (v : Row b m)", "m", "(m : ℕ) (v : Row b m)"),
-        ("(«in» : ℕ)", "«in»", "(«in» : ℕ)"),
-        ("(«use» : ℕ)", "«use»", "(«use» : ℕ)"),
-        ("(max_len : ℕ)", "max_len", "(max_len : ℕ)"),
+        ("One R (R.add x x)", "1", "twice (var 0)"),
+        (
+            "One R (R.add (R.lit 3) (R.lit n))",
+            "1",
+            "add (con 3) (var 0)",
+        ),
+        (
+            "One R (R.add (sum (λ i. f i)) (sum f))",
+            "1",
+            "twice (var 0)",
+        ),
+        (
+            "One R (run R (cons x (cons y nil)) (neg (var 1)))",
+            "1",
+            "neg (var 0)",
+        ),
+        ("One nat (plus (suc n) (suc 1))", "1", "add (var 0) (con 2)"),
+        ("One nat (plus (g p) (g (p.0, p.1)))", "1", "twice (var 0)"),
+        (
+            "(e : E) × Path R.C (run R (cons x (cons (R.neg y) nil)) e) (R.add x (R.neg y))",
+            "0",
+            "add (var 0) (var 1)",
+        ),
+        (
+            "(e : E) × Path ℕ (by_function (λ i. g (i, n)) e) (plus (g (3, n)) 1)",
+            "0",
+            "add (var 3) (con 1)",
+        ),
+        (
+            "(a b : E) × (vs : List R.C) × Path R.C (run R vs b) y × Path R.C (run R vs a) (R.add x y)",
+            "0",
+            "add (var 1) (var 0)",
+        ),
+        (
+            "(vs : List R.C) × (es : E × E) × Path R.C (run R vs es.1) y × Path R.C (run R vs es.0) x",
+            "1.0",
+            "var 1",
+        ),
+        (
+            "One functions (any (any (λ m. m) minus) (plus n))",
+            "1",
+            "add (neg (var 0)) (var 1)",
+        ),
+        ("One doubled (swap (n, 0))", "1", "neg (var 0)"),
+        ("One doubled (swap p)", "1", "var 0"),
+        (
+            "One functions (λ m. any minus minus m)",
+            "1",
+            "twice (var 0)",
+        ),
+        (
+            "(e : E) × Path ℕ (last n (cons 1 nil) e) (plus n 1)",
+            "0",
+            "add (var 1) (var 0)",
+        ),
     ] {
-        let c = check(&format!(
-            "k : (b : Bool) → ({binders} → Two (Row b big) (Box {n})) → {binders} → Two (Row b big) (Box (suc {n}))
-k b x = x
-"
+        let said = told(&format!(
+            "mod _ {binders} where\n  abbrev q : {goal}\n  q = reify var\n  is : Path E q.{field} ({found})\n  is = λ _. {found}"
         ));
-        let said = format!(
-            "where, beneath `{beneath}`, one has `suc {n}` (expected) and the other has `{n}` (found)"
-        );
-        assert_eq!(points(&mismatch(&c, "k")), Some(&*said), "{binders}");
+        assert_eq!(said, "", "{goal}");
     }
 }
 
-/// A type that cannot be pasted is not given as if it could: the binders are then their names alone, in the sentence and in the data. Such is a type that
-/// holds a mark, for a name that the place cannot write or on a name that a nearer one hides, one that names a definition which antt lifted out and no
-/// text can name, and one that antt does not write out. (No text here reaches the marks `x@1` and `_@0`.)
+/// A clause may hand a field to another evaluator, or to the same at other parameters, and may be a function type or a pair of types.
 #[test]
-fn a_type_that_cannot_be_pasted_leaves_the_names_alone() {
-    let k = |binders: &str| {
-        format!(
-            "k : (b : Bool) → ({binders} → Two (Row b big) (Box n)) → {binders} → Two (Row b big) (Box (suc n))
-k b x = x
-"
-        )
-    };
-    let told = |c: &Checked| {
-        let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-        let data = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-            crate::elab::error::Related::RefusedAt { beneath, .. } => Some(beneath.clone()),
-            _ => None,
-        });
-        (points(&mismatch(c, "k")).map(str::to_string), data)
-    };
-    let pair = "one has `suc n` (expected) and the other has `n` (found)";
-    let alone = |names: &str| {
+fn statements_are_read_over_terms() {
+    for (goal, found) in [
         (
-            Some(format!("where, beneath the binders `{names}`, {pair}")),
-            Some(names.to_string()),
-        )
-    };
-    // a mark: `W3` is a public abbrev of `S`, which is private to another module. (The road that this text takes is a gap, and not the rule: the abbrev
-    // stands in a module below `S`'s, and a private type of a module above is not looked at yet. When that is cured this
-    // text is refused, and this part wants another road or goes.)
-    let src = format!("from A.M.C use W3\n\n{PRE}{}", k("(n : ℕ) (v : W3)"));
-    let c = antt_terms::with_large_stack(move |stack| {
-        let m = "pub mod C\n\ndata S : Type 0 where\n  s0 : S\n";
-        let below = "from A.M use S\n\nabbrev pub W3 : Type 0\nW3 = S\n";
-        let files = [("A.M", m), ("A.M.C", below)].map(|(n, t)| (n.to_string(), t.to_string()));
-        let modules = &mut MemoryModules(files.into_iter().collect());
-        check_with(&src, "lib.App", modules, CheckOptions::on(stack))
-    });
-    assert!(c.stopped.is_none(), "{:?}", c.stopped);
-    assert_eq!(told(&c), alone("n v"));
-    // (In `G i m`'s record type the label `i` hides the dimension, and the type mentions `m`, which stands after it. The field's binder gives way, and that can be pasted.)
-    let c = check(
-        "At : 𝕀 → ℕ → Type 0
-At j m = ℕ
-
-abbrev G : 𝕀 → ℕ → Type 0
-G j m = record { i : ℕ ; y : At j m }
-
-k : (i : 𝕀) (m : ℕ) → ((r : G i m) (n : ℕ) → Two (Row true big) (Box n)) → (r : G i m) (n : ℕ) → Two (Row true big) (Box (suc n))
-k i m y = y
-",
-    );
-    let typed = "(r : record {i as i' : ℕ; y : At i m}) (n : ℕ)";
-    assert_eq!(told(&c).1.as_deref(), Some(typed));
-    // (so too where it hides a term)
-    let c = check(
-        "abbrev G : ℕ → Type 0
-G n = record { x : ℕ ; y : Box n }
-
-k : (x : ℕ) → ((r : G x) (n : ℕ) → Two (Row true big) (Box n)) → (r : G x) (n : ℕ) → Two (Row true big) (Box (suc n))
-k x y = y
-",
-    );
-    let typed = "(r : record {x as x' : ℕ; y : Box x}) (n : ℕ)";
-    assert_eq!(
-        told(&c),
+            "Le x y → Le (plus y 1) x × Le 0 y",
+            "given (le (var 0) (var 1)) (both (le (add (var 1) (con 1)) (var 0)) (le (con 0) (var 1)))",
+        ),
         (
-            Some(format!("where, beneath `{typed}`, {pair}")),
-            Some(typed.to_string())
-        )
-    );
-    // a lifted name: what `unfold … in` makes
-    let c = check(&format!(
-        "infixl 6 ◌+◌
-◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev U : ℕ → Type 0
-U m = unfold ◌+◌ in Box (m + zero)
-
-{}",
-        k("(n : ℕ) (v : U n)")
-    ));
-    assert_eq!(told(&c), alone("n v"));
-    // a type that antt does not write out
-    let c = check(&format!(
-        "abbrev Dbl : ℕ → Type 0
-Dbl zero = ℕ
-Dbl (suc n) = Dbl n × Dbl n
-
-{}",
-        k("(v : Dbl big) (n : ℕ)")
-    ));
-    assert_eq!(told(&c), alone("v n"));
-}
-
-/// The three ways in which the binders are written otherwise than by name and type. None of them arises in `lib` or the ports, so only these texts hold
-/// them. A binder that has no name and that nothing shows is written `_`. Where the types take more than the sentence has room for, the sentence has the
-/// names alone, which a `λ` takes too, and the data has the types. Where a type is cut, both have the names alone.
-#[test]
-fn the_binders_where_a_name_or_a_type_is_wanting() {
-    let beneath_of = |c: &Checked| {
-        let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-        (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-            crate::elab::error::Related::RefusedAt { beneath, .. } => Some(beneath.clone()),
-            _ => None,
-        })
-    };
-    let pair = "one has `suc n` (expected) and the other has `n` (found)";
-    // no name
-    let c = check(
-        "k : (b : Bool) → (Bool → (n : ℕ) → Two (Row b big) (Box n)) → Bool → (n : ℕ) → Two (Row b big) (Box (suc n))
-k b x = x
-",
-    );
-    let said = format!("where, beneath `(_ : Bool) (n : ℕ)`, {pair}");
-    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
-    assert_eq!(beneath_of(&c).as_deref(), Some("(_ : Bool) (n : ℕ)"));
-    // a long type
-    let long = format!("{}Two ℕ ℕ{}", "Two ℕ (".repeat(59), ")".repeat(59));
-    let c = check(&format!(
-        "k : (b : Bool) → ((w : {long}) (n : ℕ) → Two (Row b big) (Box n)) → (w : {long}) (n : ℕ) → Two (Row b big) (Box (suc n))
-k b x = x
-"
-    ));
-    let said = format!("where, beneath the binders `w n`, {pair}");
-    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
-    assert_eq!(beneath_of(&c), Some(format!("(w : {long}) (n : ℕ)")));
-    // a type past the cap at which a print is cut
-    let longer = format!("{}Two ℕ ℕ{}", "Two ℕ (".repeat(599), ")".repeat(599));
-    let c = check(&format!(
-        "k : (b : Bool) → ((w : {longer}) (n : ℕ) → Two (Row b big) (Box n)) → (w : {longer}) (n : ℕ) → Two (Row b big) (Box (suc n))
-k b x = x
-"
-    ));
-    let said = format!("where, beneath the binders `w n`, {pair}");
-    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
-    assert_eq!(beneath_of(&c).as_deref(), Some("w n"));
-    // The pair is printed beside it as it is beside a short type. Where a SIDE is cut, both sides are written with nothing left out; that a binder's
-    // type is cut is no ground for that: `idl {A = ℕ} n` in both, not `idl {0} {A = ℕ} n` in the second.
-    for w in ["ℕ", &*longer] {
-        let c = check(&format!(
-            "idl {{ℓ}} : {{A : Type ℓ}} → A → A
-idl a = a
-
-k : (b : Bool) → ((w : {w}) (n : ℕ) → Two (Row b big) (Box (idl n))) → (w : {w}) (n : ℕ) → Two (Row b big) (Box (suc (idl n)))
-k b x = x
-"
+            "(h : Le x x) → Le (first y (size h)) x",
+            "given (le (var 0) (var 0)) (le (var 1) (var 0))",
+        ),
+    ] {
+        let said = told(&format!(
+            "mod _ (x y : ℕ) (size : Le x x → ℕ) where\n  abbrev q : Said ({goal})\n  q = reify var\n  is : Path S q.1 ({found})\n  is = λ _. {found}"
         ));
-        let said = mismatch(&c, "k");
-        let halves =
-            "one has `suc (idl {A = ℕ} n)` (expected) and the other has `idl {A = ℕ} n` (found)";
-        assert!(said.contains(halves), "{:?}", points(&said));
+        assert_eq!(said, "", "{goal}");
+    }
+    for (goal, of, found) in [
+        (
+            "(e : E) × Path ℕ (deeper 0 vs e) (plus (plus 1 (minus x)) x)",
+            "E",
+            "add (neg (var 0)) (var 0)",
+        ),
+        (
+            "(s : S) × Path (Type 0) (says_so vs s) (Path ℕ x 1 → Path ℕ 1 x)",
+            "S",
+            "given (le (var 0) (con 1)) (le (con 1) (var 0))",
+        ),
+        ("(e : E) × Path ℕ (run nat vs e) 1", "E", "con 1"),
+    ] {
+        let said = told(&format!(
+            "abbrev q : (x : ℕ) → (vs : List ℕ) × {goal}\nq x = reify var\n\nis : (x : ℕ) → Path {of} (q x).1 ({found})\nis x = λ _. {found}"
+        ));
+        assert_eq!(said, "", "{goal}");
     }
 }
 
-/// A binder's type that begins with a bracket is written whole like any other: the binders do not fall back to their names alone. A binder that the
-/// types name keeps that name though neither half shows it.
+/// A clause and a term are held together up to η, and under binders that the parts do not name. With no atoms there is no list.
 #[test]
-fn the_binders_are_written_as_a_lambda_takes_them() {
-    let c = check(
-        "k : (b : Bool) → ((f : (m : ℕ) → Box m) (u : Bool) (n : ℕ) → Two (Row b big) (Box n)) → (f : (m : ℕ) → Box m) (u : Bool) (n : ℕ) → Two (Row b big) (Box (suc n))
-k b x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
-        Some(
-            "where, beneath `(f : (m : ℕ) → Box m) (u : Bool) (n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)"
-        )
-    );
-}
-
-/// What a side waits for is named, as the reader writes it.
-#[test]
-fn a_definition_that_a_side_waits_for_is_named() {
-    let c = check(
-        "one : ℕ
-one = suc zero
-
-s : (b : Bool) → Two (Row b big) (Box one) → Two (Row b big) (Box (suc zero))
-s b x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "s")),
-        Some(
-            "where one has `1` (expected) and the other has `one` (found): the comparison waits for `one`, which does not unfold here"
-        )
-    );
-}
-
-/// A definition of another module that no line brings is named whole; behind `package.` where something nearer than the libraries is spelled like the first segment, as on the
-/// `use` line that the term beside it supposes. (Under `use lib.Th as A` a text reads `A.C.one` through the qualifier.)
-#[test]
-fn a_definition_that_a_side_waits_for_is_named_behind_package_where_its_first_segment_is_hidden() {
-    const NAT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
-    let rest = PRE.strip_prefix(NAT).expect("it begins so");
-    for (header, module) in [("use lib.Th as A\n", "package.A.C"), ("", "A.C")] {
-        let whole = format!("{module}.one");
-        let src = format!(
-            "{header}from {module} use ℕ, zero, suc\n\n{rest}s : (b : Bool) → Two (Row b big) (Box {whole}) → Two (Row b big) (Box (suc zero))\ns b x = x\n"
-        );
-        let c = antt_terms::with_large_stack(move |stack| {
-            let files = [
-                ("A.C", format!("pub {NAT}pub one : ℕ\none = suc zero\n")),
-                ("lib.Th", "pub from A.C use ℕ\n".to_string()),
-            ];
-            let modules =
-                &mut MemoryModules(files.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
-            check_with(&src, "lib.App", modules, CheckOptions::on(stack))
-        });
-        assert_eq!(
-            points(&mismatch(&c, "s")),
-            Some(&*format!(
-                "where one has `1` (expected) and the other has `one` (found): the comparison waits for `{whole}`, which does not unfold here\n\
-                 (to paste this, add: from {module} use one)"
-            ))
-        );
-        // (and as data)
-        let d = c.decls.iter().find(|d| d.name == "s").expect("s");
-        let waits_for = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-            crate::elab::error::Related::RefusedAt { waits_for, .. } => Some(waits_for.clone()),
-            _ => None,
-        });
-        assert_eq!(waits_for, Some(vec![whole]));
+fn up_to_eta_and_under_binders() {
+    for (term, found) in [
+        ("on_functions (λ a b. plus a b)", Some("one")),
+        ("on_pairs ((p.0.0, p.0.1), p.1)", Some("two")),
+        ("everywhere (λ n. plus n (on_pairs p))", Some("under two")),
+        ("everywhere (λ n. plus n (on_pairs (p.0, n)))", None),
+    ] {
+        let goal = format!("(p : (ℕ × ℕ) × ℕ) → (e : Two) × Path ℕ (closed p e) ({term})");
+        let is = found.unwrap_or("one");
+        let said = told(&format!(
+            "abbrev q : {goal}\nq p = reify\n\nis : (p : (ℕ × ℕ) × ℕ) → Path Two (q p).0 ({is})\nis p = λ _. {is}"
+        ));
+        assert_eq!(said.is_empty(), found.is_some(), "{term}: {said}");
     }
 }
 
-/// The same goes out as data.
+/// In turn: a part at a type with one element; a left end, and an evaluator's clauses, written η-expanded; a list whose rest comes first; a part of a lower universe;
+/// a look-up that goes by the number first; clauses that meet in one field while nothing reads the next; η at a square.
 #[test]
-fn the_pair_is_under_related_too() {
-    let c = check(
-        "one : ℕ
-one = suc zero
-
-s : (b : Bool) → Two (Row b big) (Box one) → Two (Row b big) (Box (suc zero))
-s b x = x
-",
-    );
-    let d = c.decls.iter().find(|d| d.name == "s").expect("s");
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
-    let found = e.related.iter().find_map(|r| match r {
-        crate::elab::error::Related::RefusedAt {
-            sides, waits_for, ..
-        } => {
-            let sides = sides.as_ref().expect("a pair that can be read");
-            let halves = sides
-                .each_ref()
-                .map(|(is, half)| format!("{is}: {}", &*half.print()));
-            Some((halves, waits_for.clone()))
-        }
-        _ => None,
-    });
-    assert_eq!(
-        found,
-        Some((
-            ["expected: 1".to_string(), "found: one".to_string()],
-            vec!["one".to_string()]
-        ))
-    );
+fn the_verdict_goes_by_neither_spelling_nor_order() {
+    let binders = "{ℓ} (P : Type ℓ) (x y : ℕ) (f : ℕ → ℕ) (p : ℕ × ℕ) (s : Square)";
+    let twice = ("Op", "oo (ov 0) (ov 0)");
+    for (goal, field, (of, found)) in [
+        (
+            "(e : Op) × Path ℕ (with_top (cons x nil) e) (beside (erased y) x x)",
+            "0",
+            twice,
+        ),
+        (
+            "(e : Op) × Path (ℕ → ℕ) (λ n. by_op f nil e n) (any f f)",
+            "0",
+            twice,
+        ),
+        (
+            "(e : Op) × Path (ℕ × ℕ) ((by_op p nil e).0, (by_op p nil e).1) (any p p)",
+            "0",
+            twice,
+        ),
+        (
+            "(vs : List (ℕ → ℕ)) × (e : Op) × Path (ℕ → ℕ) (pointwise vs e) (any f f)",
+            "1",
+            twice,
+        ),
+        (
+            "(vs : Snoc (Type 0)) × (e : Op) × Path (Type 0) (arrows ℕ vs e) (E → Two)",
+            "1",
+            ("Op", "oo (ov 0) (ov 1)"),
+        ),
+        (
+            "(vs : Snoc (Type ℓ)) × (e : Op) × Path (Type ℓ) (arrows P vs e) (E → P)",
+            "1",
+            ("Op", "ov 0"),
+        ),
+        (
+            "(e : Op) × Path ℕ (by_number (cons x (cons y nil)) e) (plus y 0)",
+            "0",
+            ("Op", "oo (ov 1) (ov 2)"),
+        ),
+        ("Held (Path ℕ (plus x x) x)", "2", ("C", "atom 0")),
+        (
+            "(e : Op) × Path Square (λ i j. by_op s nil e i j) (λ i j. any s s i j)",
+            "0",
+            twice,
+        ),
+    ] {
+        let said = told(&format!(
+            "mod _ {binders} where\n  abbrev q : {goal}\n  q = reify (ov, var, atom)\n  is : Path {of} q.{field} ({found})\n  is = λ _. {found}"
+        ));
+        assert_eq!(said, "", "{goal}");
+    }
+    let text = "it : (x : ℕ) (h : One nat 1 × Path ℕ x 1) → One nat 1 × Path ℕ x 1\nit x h = first_of (reify var, assumption)";
+    assert_eq!(told(text), "");
 }
 
-/// While anything of the declaration is open, "different" may only mean "not yet known": nothing is said. Here it is a hole that has
-/// nothing to do with the two types; conversion reads more than them, so the test is not finer.
+/// In turn: a type former that is applied in part; η where the clause's type waits for a field; one tuple at two types; one line at two numbers of dimensions; a field alone beside a call; one function at two places.
 #[test]
-fn nothing_is_said_while_something_is_open() {
-    let c = check(
-        "o : (b : Bool) → Two (Row b big) (Box zero) → Two ℕ (Two (Row b big) (Box (suc zero)))
-o b x = two ? x
-",
-    );
-    let said = mismatch(&c, "o");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
+fn goals_that_convert_get_one_expression() {
+    let text = "data Prod (A B : Type 0) : Type 0 where
+axiom Map : (Type 0 → Type 0) → Type 0
+axiom At : (A : Type 0) → A → Type 0
+axiom some : (A : Type 0) → A
+axiom pairs : List ℕ × ℕ → List E × ℕ → ℕ
+axiom lines : List ((i : 𝕀) → ((j : 𝕀) → ℕ [ ]) [ ]) → List ((i j : 𝕀) → ℕ [ ]) → ℕ
+axiom times : ℕ → ℕ → ℕ
+axiom of_two : (ℕ → ℕ) → (ℕ → ℕ) → ℕ
+data U : Type 0 where
+  uv : ℕ → U
+  mp pt : U → U
+abbrev el : Snoc (Type 0) → U → Type 0
+el ts (uv i) = from_the_end ℕ ts i
+el ts (mp a) = Map (Prod (el ts a))
+el ts (pt a) = At (el ts a) (some (el ts a))
+data I1 : Type 0 where
+  i1 : I1
+data I2 : Type 0 where
+  i2 : I2
+abbrev l1 : I1 → List ℕ
+l1 i1 = nil
+abbrev l2 : I2 → List E
+l2 i2 = nil
+data W : Type 0 where
+  wv wc : ℕ → W
+  wp : I1 → I2 → W → W → W
+  wl wm : W → W → W
+  ws : ℕ → W → W
+  w1 : W → W
+  w2 : W → W → W
+abbrev ew : List ℕ → W → ℕ
+ew vs (wv i) = nth 0 vs i
+ew vs (wc n) = n
+ew vs (wp a b c d) = pairs (l1 a, ew vs c) (l2 b, ew vs d)
+ew vs (wl c d) = lines (cons (λ i j. ew vs c) nil) (cons (λ i j. ew vs d) nil)
+ew vs (wm c d) = times (ew vs c) (ew vs d)
+ew vs (ws n d) = times n (ew vs d)
+ew vs (w1 c) = of_two (λ n. ew vs c) (λ n. ew vs c)
+ew vs (w2 c d) = of_two (λ n. ew vs c) (λ n. minus (ew vs d))
+abbrev OfU : Type 0 → Type 1
+OfU T = (ts : Snoc (Type 0)) × (e : U) × Path (Type 0) (el ts e) T
+abbrev OfW : ℕ → Type 0
+OfW t = (vs : List ℕ) × (e : W) × Path ℕ (ew vs e) t
+";
+    let both = "(wv 0) (wv 0)";
+    for (goal, of, found) in [
+        ("OfU (Map (λ B. Prod E B))", "U", "mp (uv 0)".to_string()),
+        (
+            "OfU (At (ℕ × ℕ) ((some (ℕ × ℕ)).0, (some (ℕ × ℕ)).1))",
+            "U",
+            "pt (uv 0)".to_string(),
+        ),
+        (
+            "OfW (pairs (nil, minus y) (nil, minus y))",
+            "W",
+            format!("wp i1 i2 {both}"),
+        ),
+        (
+            "OfW (lines (cons (λ i j. minus y) nil) (cons (λ i j. minus y) nil))",
+            "W",
+            format!("wl {both}"),
+        ),
+        ("OfW (times 2 y)", "W", "ws 2 (wv 0)".to_string()),
+        ("OfW (of_two minus minus)", "W", "wv 0".to_string()),
+    ] {
+        let said = told(&format!(
+            "{text}mod _ (y : ℕ) where\n  abbrev q : {goal}\n  q = reify (uv, wv)\n  is : Path {of} q.1 ({found})\n  is = λ _. {found}"
+        ));
+        assert_eq!(said, "", "{goal}");
+    }
 }
 
-/// Two functions that wait on one variable are compared by the code that they were compiled to: parameters, motives and cases. The two
-/// first differ in a case, `zero` against `n`, which no author wrote. Nothing of it is shown. What such a computation waits for is said, if
-/// that is a definition.
+/// The evaluators of a `mutual` block are fields of one value, and each is read.
 #[test]
-fn the_code_of_two_eliminations_that_wait_is_not_shown() {
-    let c = check(
-        "abbrev double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-e : (b : Bool) (n : ℕ) → Two (Row b big) (Box (double n)) → Two (Row b big) (Box (plus n n))
-e b n x = x
-
-shut : ℕ
-shut = zero
-
-w : (b : Bool) → Two (Row b big) (Box (double shut)) → Two (Row b big) (Box (plus shut shut))
-w b x = x
-",
+fn two_evaluators_of_one_block_are_read() {
+    let said = told(
+        "axiom too : Unit {0} × ℕ → Unit {0} × ℕ → Unit {0} × ℕ\naxiom pick : Unit {0} × ℕ → ℕ → ℕ\n\
+        axiom p : Unit {0} × ℕ\naxiom n0 : ℕ\ndata G : Type 0 where\n  leaf : G\n  guard : G → G → G\n\
+        abbrev mutual\n  ev : G → ℕ\n  ev leaf = n0\n  ev (guard x y) = pick (test x) (ev y)\n  \
+        test : G → Unit {0} × ℕ\n  test leaf = p\n  test (guard x y) = too (test x) (test y)\n\
+        q : (e : G) × Path ℕ (ev e) (pick p n0)\nq = reify",
     );
-    let said = mismatch(&c, "e");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
-    assert_eq!(
-        points(&mismatch(&c, "w")),
-        Some("at a computation that waits for `shut`, which does not unfold here")
-    );
+    assert_eq!(said, "");
 }
 
-/// The same where the first difference in that code can be read, and would be shown: two motives, `ℕ → ℕ` and `List`.
+/// The ends of `rp e` name `e`, and at a `V` type conversion looks at them. An atom that is met under a dimension is made anew outside it.
 #[test]
-fn a_motive_is_not_shown() {
-    let c = check(
-        "data List : Type 0 where
-  nil : List
-  cons : ℕ → List → List
-
-abbrev app : List → List → List
-app nil ys = ys
-app (cons x xs) ys = cons x (app xs ys)
-
-abbrev map : (ℕ → ℕ) → List → List
-map f nil = nil
-map f (cons x xs) = cons (f x) (map f xs)
-
-data BoxL : List → Type 0 where
-  boxL : (l : List) → BoxL l
-
-m : (b : Bool) (f : ℕ → ℕ) (xs ys : List) → Two (Row b big) (BoxL (map f (app xs ys)))
-  → Two (Row b big) (BoxL (app (map f xs) (map f ys)))
-m b f xs ys x = x
-",
-    );
-    let said = mismatch(&c, "m");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
+fn an_evaluator_may_end_in_a_path_at_a_dimension() {
+    let text = "data H : Type 0 where
+  hp : Two → Two → H
+mod _ (A B : Type 0) (eq : Equiv A B) (i : 𝕀) (g : Two → V i A B eq) (lp : (x : V i A B eq) → Path (V i A B eq) x x) where
+  abbrev rp : (e : Two) → Path (V i A B eq) (g e) (g e)
+  rp one = lp (g one)
+  rp two = lp (g two)
+  rp (under a) = lp (g (under a))
+  abbrev rh : H → V i A B eq
+  rh (hp a b) = any (rp a i) (rp b i)
+  it : (e : H) × Path (V i A B eq) (rh e) (any (lp (g two) i) (lp (g two) i))
+  it = reify";
+    assert_eq!(told(text), "");
+    let text = "data Z : Type 0 where
+  zv : ℕ → Z
+  zl : Z → Z
+mod _ (along : (𝕀 → ℕ) → ℕ) (p : Path ℕ 0 0) (x : ℕ) where
+  abbrev ez : List ℕ → Z → ℕ
+  ez vs (zv n) = nth 0 vs n
+  ez vs (zl a) = along (λ j. plus (p j) (ez vs a))
+  it : (vs : List ℕ) × (e : Z) × Path ℕ (ez vs e) (along (λ j. plus (p j) (hcom 0 1 x [ ])))
+  it = reify zv";
+    assert_eq!(told(text), "");
 }
 
-/// Where the two types differ at their heads, the pair would be the two types over again.
 #[test]
-fn the_two_types_are_not_shown_again() {
-    let c = check(
-        "data Other (A B : Type 0) : Type 0 where
-  other : A → B → Other A B
-
-r : (b : Bool) → Two (Row b big) ℕ → Other (Row b big) ℕ
-r b x = x
-",
-    );
-    let said = mismatch(&c, "r");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
+fn levels_dimensions_and_a_type_with_one_element() {
+    let text = "abbrev level : (e : Two) × Path (Type 0) (at_levels e) (K {1})\nlevel = reify\n
+is_two : Path Two level.0 two\nis_two = λ _. two\n
+mod _ (along : (𝕀 → ℕ) → ℕ) (n : ℕ) (p : Path ℕ n n) (i : 𝕀) where
+  abbrev line : (e : Two) × Path ℕ (on_a_line along p i e) (along (λ j. plus (p j) (p i)))\n  line = reify
+  is_under : Path Two line.0 (under one)\n  is_under = λ _. under one\n
+abbrev to_one : Two → ℕ\nto_one one = of_top (to_top (con 0))\nto_one two = 0\nto_one (under a) = 1\n
+unit : (e : Two) × Path ℕ (to_one e) (of_top (to_top (con 1)))\nunit = reify";
+    assert_eq!(told(text), "");
 }
 
-/// An argument that a definition drops is compared in an optimistic attempt, which is no necessary part of the comparison. What differs there is
-/// passed over, also two eliminations that wait.
 #[test]
-fn what_differs_in_an_attempt_is_passed_over() {
-    let c = check(
-        "abbrev double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-abbrev K : ℕ → ℕ → ℕ
-K dropped kept = kept
-
-a : (b : Bool) (n : ℕ) → Two (Row b big) (Two (Box (K (double n) zero)) (Box zero))
-  → Two (Row b big) (Two (Box (K (plus n n) zero)) (Box (suc zero)))
-a b n x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "a")),
-        Some("where one has `1` (expected) and the other has `0` (found)")
-    );
+fn what_is_refused_says_why() {
+    for (goal, list, says) in [
+        ("One nat x", "add", "`add` is no name of"),
+        ("One nat x", "(← var)", "`← var` is no name of"),
+        ("One nat x", "(var, con)", "`con` is no name of"),
+        ("One nat x", "zero", "`zero` is no name of"),
+        (
+            "(e : E) × Path ℕ (last (of_top (to_top e)) nil e) x",
+            "var",
+            "names its expression more than once",
+        ),
+        (
+            "(vs : List ℕ) × Path (List ℕ) vs vs",
+            "var",
+            "names another field",
+        ),
+        (
+            "One alike (plus x x)",
+            "var",
+            "`add` and `sub` both read `plus x x`",
+        ),
+        (
+            "(e : E) × Path ℕ (run nat nil e) (minus x)",
+            "var",
+            "reads `x`, and it is not among the values",
+        ),
+        (
+            "(e : E) × Path ℕ (run nat nil e) x",
+            "var",
+            "not used: `same`",
+        ),
+        (
+            "(e : E) × Path ℕ (shut nil e) x",
+            "var",
+            "is stuck on the field of type `E`",
+        ),
+        (
+            "(vs : List ℕ) × (s : S) × Path (Type 0) (says_shut vs s) (Le x 1)",
+            "var",
+            "`le` hands an expression to no evaluator that unfolds here",
+        ),
+        (
+            "(vs : List ℕ) × (e : Op) × Path ℕ (by_shut vs e) x",
+            "ov",
+            "name the look-up in the `unfolding` line",
+        ),
+        (
+            "(e : E) × Path ℕ x (run nat nil e)",
+            "var",
+            "the right end of a path",
+        ),
+        (
+            "(e : E) × Path ℕ (run nat nil e) 1 × Path ℕ (run nat nil e) 1",
+            "var",
+            "two paths",
+        ),
+        (
+            "(l : List ℕ) × Path ℕ (nth 0 l 0) x",
+            "var",
+            "names no constructor of `List ℕ`",
+        ),
+        (
+            "(r : ℕ → ℕ) × (e : E) × Path ℕ (by_function r e) x",
+            "var",
+            "which is no type of lists",
+        ),
+        (
+            "One nat 1 × Path ℕ x 1",
+            "var",
+            "`Path ℕ x 1` does not hold by `refl`",
+        ),
+        (
+            "(vs : List ℕ) × (e : E) × Path (List ℕ) (of_numbers vs e) (cons x nil)",
+            "var",
+            "no type of lists of the evaluator's values",
+        ),
+        (
+            "(p : Path (Type 0) ℕ E) → (e : E) × ((i : 𝕀) → p i [ i = 0 ↦ run nat nil e | i = 1 ↦ con x ])",
+            "var",
+            "a line of types that varies",
+        ),
+        (
+            "(e : E) × Path ℕ (run nat nil e) (of_top (to_top e))",
+            "var",
+            "names another field",
+        ),
+        (
+            "(t : Tree) × (e : E) × Path ℕ (at_the_root t e) x",
+            "var",
+            "`Tree`, which is no type of lists",
+        ),
+        (
+            "(b : Box) × Path ℕ (elim b as (λ _. ℕ) [ box l ↦ nth 0 l 0 ]) x",
+            "box",
+            "`box` is no name of",
+        ),
+        (
+            "(vs : Snoc ℕ) × (e : Op) × Path ℕ (from_the_start vs e) x",
+            "ov",
+            "does not give atom 0 the outermost element",
+        ),
+        (
+            "(a b : E) × Path ℕ (run nat nil a) x × Path ℕ (run alike nil b) (plus 1 1)",
+            "var",
+            "`add` and `sub` both read",
+        ),
+        ("(e : Two) × Path ℕ (two_ways e) x", "", "not used: `under`"),
+        (
+            "Said ((n : ℕ) → Le n x)",
+            "var",
+            "reads `ℕ`, and the list names no constructor of `S`",
+        ),
+    ] {
+        let p = if goal.starts_with("(p ") { "p" } else { "" };
+        let said = told(&format!("it : (x : ℕ) → {goal}\nit x {p} = reify {list}"));
+        assert!(said.contains(says), "{goal}: {said}");
+    }
 }
 
-/// Two projections differ on sight, after the arguments before them were staged, and those hold. So the judgment that does not hold is not the
-/// last that the handler was consulted on.
 #[test]
-fn a_refusal_that_was_met_after_other_judgments_were_staged_is_found() {
-    let c = check(
-        "q : (b : Bool) (p : ℕ → ℕ × ℕ) → Two (Row b big) (Box (p (plus zero zero)).0) → Two (Row b big) (Box (p zero).1)
-q b p x = x
-",
-    );
-    assert_eq!(
-        points(&mismatch(&c, "q")),
-        Some("where one has `(p 0).1` (expected) and the other has `(p (plus 0 0)).0` (found)")
-    );
+fn a_goal_that_is_too_wide_says_so() {
+    let goal = format!("{}ℕ{}", "D (".repeat(20), ")".repeat(20));
+    let said = told(&format!(
+        "abbrev D : Type 0 → Type 0\nD A = A × A\n\nit : {goal}\nit = reify"
+    ));
+    assert!(said.contains("more than 1000000 fields"), "{said}");
 }
 
-/// The other silent clause: the two computed texts agree for as many bytes as are printed. (They differ in two pairs, so the one
-/// pair is not there to be told.)
 #[test]
-fn two_computed_texts_that_agree_as_far_as_they_are_printed_get_the_clause() {
-    let c = check(
-        "abbrev Nest : ℕ → Type 0 → Type 0
-Nest zero X = X
-Nest (suc n) X = Two ℕ (Nest n X)
+fn a_universe_tells_two_clauses_apart() {
+    let text = "data Low : Type 0 where
+  le : E → E → Low
 
-abbrev deep : ℕ
-deep = times (ten (ten zero)) (ten (ten (ten zero)))
+data High : Type 0 where
+  eq : E → E → High
+  low_high : Low → High → High
+  high_high : High → High → High
 
-i : Nest deep (Two (Box zero) (Box zero)) → Nest deep (Two (Box (suc zero)) (Box (suc (suc zero))))
-i x = x
-",
-    );
-    let said = mismatch(&c, "i");
-    assert!(
-        said.contains("bytes of the two types are identical"),
-        "{said}"
-    );
-    assert_eq!(
-        points(&said),
-        Some("where one has `1` (expected) and the other has `0` (found)"),
-        "{said}"
-    );
+mod _ (R : Ring) (Le : R.C → R.C → Type 0) (Eq : R.C → R.C → Type 1) where
+  abbrev low : List R.C → Low → Type 0
+  low ρ (le a b) = Le (run R ρ a) (run R ρ b)
+
+  abbrev high : List R.C → High → Type 1
+  high ρ (eq a b) = Eq (run R ρ a) (run R ρ b)
+  high ρ (low_high p q) = low ρ p → high ρ q
+  high ρ (high_high p q) = high ρ p → high ρ q
+
+  t : (x y : R.C) → (ρ : List R.C) × (s : High) × Path (Type 1) (high ρ s) (Le x y → Eq x y → Eq y x)
+  t x y = reify var
+";
+    assert_eq!(told(text), "");
 }
 
-/// A mismatch whose computed forms are shown is run once, and says what it said.
 #[test]
-fn a_mismatch_that_shows_what_its_types_compute_to_is_left_alone() {
-    let c = check(
-        "p : Box zero → Box (suc zero)
-p x = x
-",
-    );
-    let said = mismatch(&c, "p");
-    assert!(!said.contains(SILENT) && points(&said).is_none(), "{said}");
+fn it_waits_for_its_goal() {
+    let by = "axiom by : {t : ℕ} → One nat t → Path ℕ t t\n\n";
+    let said = told(&format!("{by}it : Path ℕ 1 1\nit = by (reify var)"));
+    assert_eq!(said, "");
+    let said = told(&format!("{by}it : ℕ\nit = by (reify var) 0"));
+    assert!(said.contains("waits until that is known"), "{said}");
+    let text = "axiom later : {A : Type 0} → ((A → ℕ) → A → A → ℕ) → A → ℕ\n
+it : Top → ℕ\nit a = later (λ h y z. let q : (e : E) × Path ℕ (run nat (cons (h y) nil) e) (h z) = reify var in 0) a";
+    assert_eq!(told(text), "");
+    let text = "axiom later : {A : Type 0} → (A → One nat 1) → ℕ\n\nit : ℕ\nit = later {A = _} (λ h. reify var)";
+    assert!(!told(text).contains("was called while"));
+    let text = "axiom later {ℓ} : (Type ℓ → ℕ) → Type ℓ → ℕ\n
+it : Type 1 → ℕ\nit P = later (λ Q. let q : (vs : Snoc (Type 1)) × (e : Op) × Path (Type 1) (arrows P vs e) (Q → P) = reify ov in 0) ℕ";
+    assert_eq!(told(text), "");
 }
 
-/// Of two types of paths the ends are compared, so a refused `refl` is pointed at too. Where nothing on the way waits for a definition, no `unfolding` line is advised or tried; where something does, it is.
 #[test]
-fn a_refused_refl_is_pointed_at_by_its_ends() {
-    let c = check(
-        "abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a
-refl {a = a} = λ _. a
-
-shut : ℕ → ℕ
-shut n = n
-
-abbrev Both : ℕ → Bool → ℕ → Type 0
-Both n b m = Two (Box n) (Two (Row b big) (Box (shut m)))
-
-apart : (b : Bool) (m : ℕ) → Path (Type 0) (Both 0 b m) (Both 1 b m)
-apart b m = refl
-
-waits : (b : Bool) (m : ℕ) → Path (Type 0) (Both m b m) (Both (shut m) b m)
-waits b m = refl
-
-One : Type 0
-One = Unit {0}
-
-by-eta : (b : Bool) (P : One → Type 0) (x y : One) → Path (Type 0) (Two (P x) (Two One (Row b big))) (Two (P y) (Two One (Row b big)))
-by-eta b P x y = refl
-
-three : ℕ → ℕ
-three n = 3
-
-both : (b : Bool) {n : ℕ} → Box (three n) → Path (Type 0) (Two (Row b big) (Two (Box (three 5)) (Box n))) (Two (Row b big) (Two (Box (three 5)) (Box 1))) → ℕ
-both b x e = zero
-
-solved : (b : Bool) → Box (three 0) → ℕ
-solved b x = both b x refl
-",
-    );
-    let said = mismatch(&c, "apart");
-    let pair = "where one has `1` (expected) and the other has `0` (found)";
-    assert_eq!(points(&said), Some(pair), "{said}");
-    let tried = |name| {
-        let d = c.decls.iter().find(|d| d.name == name).expect("reported");
-        d.unfolding_help.is_some()
+fn the_atoms_are_told_unless_all_goes_well() {
+    let by = "axiom by : {t : ℕ} (q : One nat t) → Path E q.1 (neg (var 0)) → Path ℕ t t\n\n";
+    let it = |t: &str| {
+        format!("{by}it : (x : ℕ) → Path ℕ ({t}) ({t})\nit x = by (reify var) (λ _. neg (var 0))")
     };
-    assert!(!said.contains("unfolding") && !tried("apart"), "{said}");
-    let said = mismatch(&c, "waits");
-    assert!(
-        said.contains("waits for `shut`") && tried("waits"),
-        "{said}"
-    );
-    // (nor where a shut type may have one element, or a blank was solved beneath a shut call)
-    for name in ["by-eta", "solved"] {
-        assert!(tried(name), "{}", mismatch(&c, name));
+    let said = told(&it("plus (suc x) x"));
+    assert!(said.contains("took as atoms 0: `suc x`, 1: `x`."), "{said}");
+    assert!(said.contains("not used: `same`"), "{said}");
+    let src = format!("{PRE}\n{}\n", it("minus x"));
+    antt_terms::with_large_stack(move |stack| {
+        let c = check_file(&src, stack);
+        let last = c.decls.last().expect("declared");
+        assert_eq!((last.status, last.notes.len()), (Status::Admitted, 0));
+    });
+}
+
+#[test]
+fn an_operation_that_has_computed_is_told_beside_the_refusal() {
+    let rings = "abbrev pairs : Ring\npairs = record { C = ℕ × ℕ; lit = λ n. (n, n); add = λ a b. (plus a.0 b.0, plus a.1 b.1); neg = λ a. a }\n
+abbrev each : Ring\neach = record { C = ℕ → ℕ; lit = λ n m. n; add = λ a b m. plus (a m) (b m); neg = λ a. a }\n
+axiom by : (R : Ring) {t : R.C} (q : One R t) → Path E q.1 (con 0) → Path R.C t t\n\naxiom no : Path E (con 1) (con 1)\n\n";
+    for (ring, t, body, times) in [
+        ("pairs", "pairs.add x y", "(by pairs (reify var) no, 0)", 1),
+        ("each", "each.add x y", "(by each (reify var) cc, 0)", 1),
+        (
+            "each",
+            "each.add x y",
+            "(let q : One each (each.add x y) × One each (each.add x y) = (reify var, reify var) in by each q.0 no, 0)",
+            1,
+        ),
+        (
+            "pairs",
+            "pairs.add x y",
+            "(let q : One pairs (pairs.add x y) = reify var in by pairs q no, 0)",
+            1,
+        ),
+        // (it is written so; no operation is there; the refusal is of another term, or of another kind)
+        ("pairs", "(y.1, x.0)", "(by pairs (reify var) no, 0)", 0),
+        ("pairs", "any x y", "(by pairs (reify var) no, 0)", 0),
+        (
+            "pairs",
+            "pairs.add x y",
+            "(let q : One pairs (pairs.add x y) = reify var in λ _. pairs.add x y, x)",
+            0,
+        ),
+        (
+            "pairs",
+            "pairs.add x y",
+            "(by pairs (reify var) (no, no), 0)",
+            0,
+        ),
+    ] {
+        let said = told(&format!(
+            "{rings}it : (x y : {ring}.C) → Path {ring}.C ({t}) ({t}) × ℕ\nit x y = {body}"
+        ));
+        let told = format!(
+            "`reify` read `{t}` as one atom; if an operation computes there, first rewrite it to a copy that does not unfold, as in `simp L (reify …)`"
+        );
+        assert!(said.contains("took as atoms 0"), "{said}");
+        let both = [&*told, "as one atom"].map(|it| said.matches(it).count());
+        assert_eq!(both, [times; 2], "{said}");
     }
 }
 
-/// The second side of a refused `refl` is put together from the first, and two sides that are cut are printed again without being computed again.
+/// A part is read once, however often it stands in the term or in a clause and however many clauses go under a binder to it, and is asked once whether it is a constant.
 #[test]
-fn the_normal_forms_of_a_refused_refl_take_one_task() {
+fn the_cost_follows_the_nodes_of_the_term() {
+    let nest = |with: &str, deep| (0..deep).fold("x".to_string(), |t, _| format!("{with} ({t})"));
     let src = format!(
-        "{PRE}abbrev refl {{ℓ}} : {{A : Type ℓ}} {{a : A}} → Path A a a\nrefl {{a = a}} = λ _. a\n\n\
-         abbrev up : ℕ → ℕ → ℕ\nup zero k = k\nup (suc n) k = suc (up n k)\n\nt : (k : ℕ) → Path ℕ (up 900 k) (up 900 (suc k))\nt k = refl\n"
+        "{PRE}\nabbrev dup : ℕ → ℕ\ndup x = plus x x\n\nabbrev up : Ring\nup = record {{ C = ℕ; lit = λ n. n; add = plus; neg = suc }}\n
+parameter : (x : ℕ) → (vs : List ℕ) × (e : E) × Path ℕ (deeper ({0}) vs e) x\nparameter x = reify var\n
+shared : (x : ℕ) → One nat ({0})\nshared x = reify var\n\nlong : (x : ℕ) → One up ({1})\nlong x = reify var\n
+bound : (x : ℕ) (D : Le x x → Type 0) → Held ((h : Le x x) → {2}D h)\nbound x D = reify (var, atom)\n
+abbrev wide : Ring\nwide = record {{ C = ℕ; lit = λ n. n; add = λ a b. any (any (plus a b) 300) 300; neg = minus }}\n
+nest : (x : ℕ) → One wide (any (any (plus x (minus x)) 300) 300)\nnest x = reify var\n
+lets : (y0 : ℕ) → E\nlets y0 = {3}let q : One nat (plus (any y0 y30) y30) = reify var in q.1\n",
+        nest("dup", 12),
+        nest("suc", 400),
+        "Le x 1 → ".repeat(12),
+        String::from_iter((0..30).map(|n| format!("let y{} : ℕ = plus y{n} y{n} in ", n + 1)))
     );
-    let (c, begun) = antt_terms::with_large_stack(move |stack| {
-        let modules = &mut MemoryModules(Default::default());
-        let c = check_with(&src, "lib.App", modules, CheckOptions::on(stack));
-        (c, crate::session::NORMAL_FORMS_BEGUN.get())
+    antt_terms::with_large_stack(move |stack| {
+        let c = check_file(&src, stack);
+        for d in &c.decls[c.decls.len() - 7..] {
+            assert_eq!(d.status, Status::Admitted);
+            assert!(d.steps.elaboration < 45_000, "{}", d.steps.elaboration);
+        }
     });
-    let said = mismatch(&c, "t");
-    let pair = "where one has `suc k` (expected) and the other has `k` (found)";
-    assert!(said.contains(pair), "{said}");
-    assert_eq!(begun, 1);
-    // (not where the ends differ in a binder's name, which the print shows)
-    let c = check(
-        "abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a\nrefl {a = a} = λ _. a\n\n\
-         t : Path (ℕ → ℕ) (λ a. plus 1 a) (λ a. a)\nt = refl {A = ℕ → ℕ} {a = λ z. plus 1 z}\n",
-    );
-    assert!(mismatch(&c, "t").contains("(λ z. suc z) (λ z. suc z)`"));
+}
+
+/// An argument with a large normal form is not computed: in a record with a path, beside a bound variable, in a call that is refused. Nor is one that a call drops. A nest of stuck matches is read once.
+/// A function can name a variable by its type alone.
+#[test]
+fn what_names_no_variable_in_question_is_not_normalized() {
+    let text = "abbrev big : {A : Type 0} → ℕ → (A → A) → A → A
+big zero s = s
+big (suc n) s = big n (λ x. s (s x))
+
+record Laws : Type 0 where
+  step : ℕ → ℕ
+  law : Path ℕ zero zero
+
+abbrev laws : (ℕ → ℕ) → (Path ℕ zero zero → Path ℕ zero zero) → Laws
+laws s r = record { step = big 24 s; law = λ i. big 24 r (λ _. zero) i }
+
+abbrev over : (Laws → ℕ → ℕ → ℕ) → Laws → Ring
+over f l = record { C = ℕ; lit = λ n. n; add = f (record { step = l.step; law = λ i. l.law i }); neg = minus }
+
+abbrev law : Laws → Path ℕ zero zero
+law l = l.law
+
+abbrev grown : ℕ → Laws → (Path ℕ zero zero → ℕ → ℕ → ℕ) → ℕ → ℕ → ℕ
+grown zero l h a b = h (law l) a b
+grown (suc n) l h a b = grown n (record { step = λ x. l.step (l.step x); law = l.law }) h a b
+
+abbrev by_grown : Laws → (Path ℕ zero zero → ℕ → ℕ → ℕ) → List ℕ → Op → ℕ
+by_grown l h env (ov i) = nth 0 env i
+by_grown l h env (oo a b) = grown 24 l h (by_grown l h env a) (by_grown l h env b)
+
+axiom weigh : Two → ℕ
+
+abbrev at_ends : (e : Two) → (Path ℕ (weigh e) (weigh e) → ℕ) → ℕ
+at_ends one k = k (λ _. weigh one)
+at_ends two k = 0
+at_ends (under a) k = 0
+
+abbrev pred : ℕ → ℕ
+pred zero = zero
+pred (suc n) = n
+
+abbrev preds : ℕ → ℕ → ℕ
+preds zero x = x
+preds (suc n) x = preds n (pred x)
+
+mod _ (f : Laws → ℕ → ℕ → ℕ) (g : Laws → ℕ) (s : ℕ → ℕ) (r : Path ℕ zero zero → Path ℕ zero zero) (x : ℕ) (D : Laws → Le x x → Type 0) (N : ℕ → Type 0) (l : Laws) (h : Path ℕ zero zero → ℕ → ℕ → ℕ) where
+";
+    for (goal, says) in [
+        (
+            "One (over f (laws s r)) (f (laws s r) x (g (laws s r)))",
+            "",
+        ),
+        ("Held ((h : Le x x) → D (laws s r) h)", ""),
+        (
+            "(vs : List ℕ) × (e : Op) × Path ℕ (by_grown l h vs e) (h l.law x x)",
+            "",
+        ),
+        ("Held ((n : ℕ) → N (grown 24 l h n n))", ""),
+        ("Held ((n : ℕ) → N (preds 400 n))", ""),
+        (
+            "(e : E) × Path ℕ (last (f (laws s r) 0 (of_top (to_top e))) nil e) x",
+            "names its expression more than once",
+        ),
+        (
+            "(e : Two) × Path ℕ (at_ends e (λ p. p 0)) 0",
+            "names its expression more than once",
+        ),
+    ] {
+        let src = format!("{PRE}\n{text}  it : {goal}\n  it = reify (var, atom, ov)\n");
+        antt_terms::with_large_stack(move |stack| {
+            let c = check_file(&src, stack);
+            let it = c.decls.last().expect("declared");
+            let said = String::from_iter(it.errors.iter().map(|e| e.message.to_string()));
+            assert_eq!(said.is_empty(), says.is_empty(), "{goal}: {said}");
+            assert!(said.contains(says), "{goal}: {said}");
+            assert!(it.steps.elaboration < 60_000, "{}", it.steps.elaboration);
+        });
+    }
 }

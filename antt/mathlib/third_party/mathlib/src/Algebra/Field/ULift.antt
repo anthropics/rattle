@@ -1,159 +1,111 @@
--- Copyright (c) 2023 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2018 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Field instances for `ULift`
---
--- This file defines instances for fields, semifields, and related structures on `ULift` types.
---
--- (Recall `ULift α` is just a "copy" of a type `α` in a higher universe.)
+-- # `ZMod p` is a field
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-qsmul, DivisionRing-to_div, DivisionRing-to_division_semiring,
-    DivisionRing-to_nn_rat_cast, DivisionRing-to_rat_cast, DivisionRing-to_ring, DivisionSemiring,
-    DivisionSemiring-nnqsmul, DivisionSemiring-to_div, DivisionSemiring-to_group_with_zero,
-    DivisionSemiring-to_nn_rat_cast, DivisionSemiring-to_nontrivial, DivisionSemiring-to_semiring,
-    Field, Field-to_comm_ring, Field-to_division_ring, Semifield, Semifield-to_comm_group_with_zero,
-    Semifield-to_division_semiring
-use mathlib.Algebra.Field.Defs.DivisionRing
-use mathlib.Algebra.Field.Defs.DivisionSemiring
-from mathlib.Algebra.Group.Monoid use Monoid-to_mul
-from mathlib.Algebra.GroupWithZero.ULift use ULift-comm_group_with_zero, ULift-group_with_zero
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.Field.Basic use Field-is_domain
+from mathlib.Algebra.Field.Defs use Field, Field-to_semifield, Semifield-to_comm_semiring
+use mathlib.Algebra.Field.Defs.NnRat
+use mathlib.Algebra.Field.Defs.Rat
+from mathlib.Algebra.Group.DivInvMonoid use zpow_rec
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+from mathlib.Algebra.Group.Monoid use Monoid-to_mul, Monoid-to_npow, Monoid-to_one
+from mathlib.Algebra.Group.Nat.Defs use Nat-has_one
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
+from mathlib.Algebra.Order.IsBotOne use NeZero-of_gt'
+from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
 from mathlib.Algebra.Ring.Defs use
-    Ring-to_int_cast, Ring-to_semiring, Semiring-to_monoid, Semiring-to_nat_cast
-from mathlib.Algebra.Ring.ULift use ULift-comm_ring, ULift-ring, ULift-semiring
-from mathlib.Base.Std.Lifts use ULift
-from mathlib.Batteries.Classes.RatCast use RatCast, ℚ↑
-from mathlib.Core.Prelude use ULift-coded
-from mathlib.Data.Rat.Init use NnRatCast, ℚ≥0, ℚ≥0↑
-from mathlib.Prelude.Base use Coded, ap, in_eq, law, refl, ◌≡◌
-pub mod ULift where
-  pub from mathlib.Algebra.GroupWithZero.ULift.ULift use comm_group_with_zero, group_with_zero
-  pub from mathlib.Algebra.Ring.ULift.ULift use comm_ring, ring, semiring
-  pub from mathlib.Core.Prelude.ULift use up
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul, IsDomain,
+    IsDomain-to_is_cancel_mul_zero, Ring-to_add_group_with_one, Ring-to_int_cast, Ring-to_semiring,
+    Semiring-to_monoid, Semiring-to_nat_cast, distrib_of_semiring, mul_zero_class_of_semiring
+use mathlib.Algebra.Ring.Defs.IsDomain
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
+from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
+from mathlib.Data.ZMod.Basic use ZMod-char_p, ZMod-has_inv, ZMod-nontrivial
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
+from mathlib.Prelude.Base use
+    Add-coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes, Unit-mere,
+    VAdd-coded, Zero-coded, in_eq, in_refl, law, obtain, recode, ×_encodes, ×_mere, Π_coded,
+    Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere,
+    ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌⁻¹, ◌≡◌
+from mathlib.Prelude.Basic use Fact, Nat-preorder
+from std.Logic use ◌≢◌
+mod Div where
+  pub from mathlib.Base.Notation.Classes.Div use mk
+mod Int where
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
-pub mod ULift where
-  instance abbrev pub has_nn_rat_cast {ℓ κ} :
-      {α : Type ℓ} ⦃nrcα : NnRatCast α⦄ → NnRatCast (ULift {κ, ℓ} α)
-  has_nn_rat_cast = record { nnrat_cast = λ q. record { lower = ℚ≥0↑ q } }
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use symm as Coprime-symm
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
 
-  instance abbrev pub has_rat_cast {ℓ κ} : {α : Type ℓ} ⦃rcα : RatCast α⦄ → RatCast (ULift {κ, ℓ} α)
-  has_rat_cast = record { rat_cast = λ q. record { lower = ℚ↑ q } }
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use Coprime-iff_not-dvd
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub up-nnrat_cast {κ} : ⦃nrcα : NnRatCast α⦄ (q : ℚ≥0) → up {κ, ℓ} (ℚ≥0↑ {R = α} q) ≡ ℚ≥0↑ q
-    up-nnrat_cast q = refl
+pub mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use
+      coe-mul-inv-eq-one, has_inv, inv-zero, nat_cast-ZMod-Surjective, nontrivial
+  pub from mathlib.Data.ZMod.Defs.ZMod use comm_ring
 
-    pub down-nnrat_cast {κ} :
-        ⦃nrcα : NnRatCast α⦄ (q : ℚ≥0) → (ℚ≥0↑ {R = ULift {κ, ℓ} α} q).lower ≡ ℚ≥0↑ q
-    down-nnrat_cast q = refl
+pub mod ZMod where
+  pub mul-inv_cancel_aux :
+      (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (a : ZMod p) (h : a ≢ 𝟘) → a * a ⁻¹ ≡ 𝟙
+  mul-inv_cancel_aux p a h = obtain (Surjective.unfold nat_cast-ZMod-Surjective a) λ k hk.
+      rw (← hk) (
+        coe-mul-inv-eq-one k (
+          Nat.Coprime-symm (
+            (Nat.Prime.Coprime-iff_not-dvd Fact.out).1
+              λ d. h (rw (← hk) ((CharP.cast-eq-zero_iff (ZMod p) p k).1 d)))))
 
-    pub up-rat_cast {κ} : ⦃rcα : RatCast α⦄ (q : ℚ) → up {κ, ℓ} (ℚ↑ {R = α} q) ≡ ℚ↑ q
-    up-rat_cast q = refl
+  -- Field structure on `ZMod p` if `p` is prime.
+  instance abbrev pub field : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → Field (ZMod p)
+  field p =
+      let instance ip = Div.mk (DivInvMonoid.div' {G = ZMod p}) in
+      record {
+        to_comm_ring = comm_ring p;
+        to_inv = has_inv p;
+        to_div = ip;
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
+        zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
+        zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
+        zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
+        to_nontrivial' = nontrivial p;
+        to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec };
+        to_rat_cast = record { rat_cast = Rat.cast_rec };
+        mul_inv_cancel' = unfold law in recode (mul-inv_cancel_aux p);
+        inv_zero' = unfold law in in_eq (inv-zero p);
+        nnrat_cast_def' = unfold NnRat.cast_rec in λ _. in_refl;
+        nnqsmul = λ x. NnRat.cast_rec x *◌;
+        nnqsmul_def' = λ _ _. in_refl;
+        rat_cast_def' = unfold Rat.cast_rec in λ _. in_refl;
+        qsmul = λ x. Rat.cast_rec x *◌;
+        qsmul_def' = λ _ _. in_refl;
+      }
 
-    pub down-rat_cast {κ} : ⦃rcα : RatCast α⦄ (q : ℚ) → (ℚ↑ {R = ULift {κ, ℓ} α} q).lower ≡ ℚ↑ q
-    down-rat_cast q = refl
+  -- `ZMod p` is an integral domain when `p` is prime.
+  instance pub is_domain : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → IsDomain (ZMod p)
+  is_domain p = IsDomain.mk
 
-    instance abbrev pub division_semiring {κ} :
-        ⦃sα : DivisionSemiring α⦄ → DivisionSemiring (ULift {κ, ℓ} α)
-    division_semiring = record {
-      to_semiring = semiring {ℓ, κ};
-      to_inv = (group_with_zero {ℓ, κ} {α = α}).to_inv;
-      to_div = (group_with_zero {ℓ, κ} {α = α}).to_div;
-      to_zpow = (group_with_zero {ℓ, κ} {α = α}).to_zpow;
-      div_eq_mul_inv' = (group_with_zero {ℓ, κ} {α = α}).div_eq_mul_inv';
-      zpow_zero'' = (group_with_zero {ℓ, κ} {α = α}).zpow_zero'';
-      zpow_succ'' = (group_with_zero {ℓ, κ} {α = α}).zpow_succ'';
-      zpow_neg'' = (group_with_zero {ℓ, κ} {α = α}).zpow_neg'';
-      to_nontrivial' = (group_with_zero {ℓ, κ} {α = α}).to_nontrivial;
-      inv_zero' = (group_with_zero {ℓ, κ} {α = α}).inv_zero';
-      mul_inv_cancel' = (group_with_zero {ℓ, κ} {α = α}).mul_inv_cancel';
-      to_nn_rat_cast = has_nn_rat_cast {ℓ, κ};
-      nnrat_cast_def' =
-          unfold law in
-          λ x. in_eq (ap (up {κ, ℓ} {α = α}) (DivisionSemiring.nnrat_cast_def {K = α} x));
-      nnqsmul = λ q x. record { lower = DivisionSemiring-nnqsmul q x.lower };
-      nnqsmul_def' =
-          unfold law in
-          λ x x'. in_eq (ap (up {κ, ℓ} {α = α}) (DivisionSemiring.nnqsmul_def x x'.lower));
-    }
-
-    instance abbrev pub semifield {κ} : ⦃fα : Semifield α⦄ → Semifield (ULift {κ, ℓ} α)
-    semifield = record {
-      to_comm_semiring = record {
-        to_semiring = (division_semiring {κ}).to_semiring;
-        mul_comm' = (comm_group_with_zero {ℓ, κ} {α = α}).mul_comm';
-      };
-      to_inv = (division_semiring {κ}).to_inv;
-      to_div = (division_semiring {κ}).to_div;
-      to_zpow = (division_semiring {κ}).to_zpow;
-      div_eq_mul_inv' = (division_semiring {κ}).div_eq_mul_inv';
-      zpow_zero'' = (division_semiring {κ}).zpow_zero'';
-      zpow_succ'' = (division_semiring {κ}).zpow_succ'';
-      zpow_neg'' = (division_semiring {κ}).zpow_neg'';
-      to_nontrivial' = DivisionSemiring.to_nontrivial;
-      inv_zero' = (division_semiring {κ}).inv_zero';
-      mul_inv_cancel' = (division_semiring {κ}).mul_inv_cancel';
-      to_nn_rat_cast = (division_semiring {κ}).to_nn_rat_cast;
-      nnrat_cast_def' = (division_semiring {κ}).nnrat_cast_def';
-      nnqsmul = DivisionSemiring-nnqsmul;
-      nnqsmul_def' = (division_semiring {κ}).nnqsmul_def';
-    }
-
-    instance abbrev pub division_ring {κ} : ⦃rα : DivisionRing α⦄ → DivisionRing (ULift {κ, ℓ} α)
-    division_ring =
-        let g = group_with_zero in
-        record {
-          to_ring = ring;
-          to_inv = g.to_inv;
-          to_div = g.to_div;
-          to_zpow = g.to_zpow;
-          div_eq_mul_inv' = g.div_eq_mul_inv';
-          zpow_zero'' = g.zpow_zero'';
-          zpow_succ'' = g.zpow_succ'';
-          zpow_neg'' = g.zpow_neg'';
-          to_nontrivial = g.to_nontrivial;
-          to_nn_rat_cast = has_nn_rat_cast;
-          to_rat_cast = has_rat_cast;
-          mul_inv_cancel' = g.mul_inv_cancel';
-          inv_zero' = g.inv_zero';
-          nnrat_cast_def' = unfold law in λ x. in_eq (ap up (DivisionSemiring.nnrat_cast_def x));
-          nnqsmul = λ q x. record { lower = DivisionSemiring-nnqsmul q x.lower };
-          nnqsmul_def' =
-              unfold law in λ x y. in_eq (ap up (DivisionSemiring.nnqsmul_def x y.lower));
-          rat_cast_def' = unfold law in λ x. in_eq (ap up (DivisionRing.rat_cast_def x));
-          qsmul = λ q x. record { lower = DivisionRing-qsmul q x.lower };
-          qsmul_def' = unfold law in λ x y. in_eq (ap up (DivisionRing.qsmul_def x y.lower));
-        }
-
-    instance abbrev pub field {κ} : ⦃fα : Field α⦄ → Field (ULift {κ, ℓ} α)
-    field =
-        let d = division_ring in
-        record {
-          to_comm_ring = comm_ring;
-          to_inv = d.to_inv;
-          to_div = d.to_div;
-          to_zpow = d.to_zpow;
-          div_eq_mul_inv' = d.div_eq_mul_inv';
-          zpow_zero'' = d.zpow_zero'';
-          zpow_succ'' = d.zpow_succ'';
-          zpow_neg'' = d.zpow_neg'';
-          to_nontrivial' = d.to_nontrivial;
-          to_nn_rat_cast = d.to_nn_rat_cast;
-          to_rat_cast = d.to_rat_cast;
-          mul_inv_cancel' = d.mul_inv_cancel';
-          inv_zero' = d.inv_zero';
-          nnrat_cast_def' = d.nnrat_cast_def';
-          nnqsmul = d.nnqsmul;
-          nnqsmul_def' = d.nnqsmul_def';
-          rat_cast_def' = d.rat_cast_def';
-          qsmul = d.qsmul;
-          qsmul_def' = d.qsmul_def';
-        }
-
-pub from ULift use
-    has_nn_rat_cast as ULift-has_nn_rat_cast, has_rat_cast as ULift-has_rat_cast,
-    division_semiring as ULift-division_semiring, semifield as ULift-semifield,
-    division_ring as ULift-division_ring, field as ULift-field
+pub from ZMod use field as ZMod-field, is_domain as ZMod-is_domain

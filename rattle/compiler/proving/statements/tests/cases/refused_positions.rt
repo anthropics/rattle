@@ -1,304 +1,89 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sections as in `refused.rt`, about parameters and fields that antt takes by position.
+// Each section is a crate of its own. A ring needs `alloc`'s box.
 
-// ---- `total_if` has one more condition: MisplacedBinder
+// ---- A pattern swaps the fields of a ring's struct: MisplacedField
 
-pub fn f(a: u8, b: u8)
-    spec { λ run. total_if (λ _ _ _. ⊤) (λ _ _ _. no_effects) (λ _ x y. x < y) run (λ _ _ _ _. ⊤) }
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
+
+pub fn f(node: &Node)
+    requires { elim node.now [ types.make high low _ ↦ 0 < low ] }
 {
 }
 
-// ---- A condition renames the parameters: MisplacedBinder
+// ---- So does one after its type: MisplacedField
 
-pub fn f(x: u8, y: u8) -> u8
-    spec { λ run. total (λ _ _ _. panics_only_if ⊥) (λ _ _ _. ⊤) run (λ _ a b result. result ≡ b) }
-{
-    y
-}
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
 
-// ---- A condition renames the result, which follows the caller's location: MisplacedBinder
-
-#[track_caller]
-pub fn f(x: u8) -> u8
-    spec { λ run. partial (λ _ _ _. any_effects) (λ _ _ _. ⊤) run (λ _ x _ other. other ≡ x) }
-{
-    x
-}
-
-// ---- The result has its own name there: accepted
-
-#[track_caller]
-pub fn f(x: u8) -> u8
-    spec { λ run. partial (λ _ _ _. any_effects) (λ _ _ _. ⊤) run (λ _ x _ result. result ≡ x) }
-{
-    x
-}
-
-// ---- A condition takes a parameter apart: MisplacedBinder
-
-pub fn f(pair: (u8, u8)) -> u8
-    spec { λ run. partial (λ _ _. panics_only_if ⊥) (λ _ (low, high). low < high) run (λ _ _ _. ⊤) }
-{
-    0
-}
-
-// ---- A condition binds a parameter in a second λ: MisplacedBinder
-
-pub fn f(x: u8, y: u8) -> u8
-    spec { λ run. total (λ _ _ _. panics_only_if ⊥) (λ _ _ _. ⊤) run (λ _. λ _ x r. r ≡ x) }
-{
-    y
-}
-
-// ---- A condition is defined elsewhere: MisplacedBinder
-
-pub fn f(x: u8, y: u8) -> u8
-    spec { λ run. let pre = λ (_ : _) (a b : ℕ). a < b in partial (λ _ _ _. panics_only_if ⊥) pre run (λ _ _ _ _. ⊤) }
-{
-    y
-}
-
-// ---- A triple under a quantifier renames the parameters: MisplacedBinder
-
-pub fn f(x: u8, y: u8) -> u8
-    spec { λ run. (n : ℕ) → partial (λ _ _ _. panics_only_if ⊥) (λ _ a _. a < n) run (λ _ _ _ _. ⊤) }
-{
-    y
-}
-
-// ---- A triple with an account renames the parameters: MisplacedBinder
-
-pub fn f(x: u8, y: u8)
-    spec { λ run. total_triple (λ _ _ _ _. panics_only_if ⊥) (λ _ _ a b. a < b) run λ _ _ _ _ _ _. ⊤ }
+pub fn f(node: &Node)
+    requires { elim node.now [ types.Node.make high low _ ↦ 0 < low ] }
 {
 }
 
-// ---- A nested triple would pass for one with an account: MisplacedBinder
+// ---- So does one that is given its fields in two steps: MisplacedField
 
-pub fn f(a: u8, b: u8) -> u8
-    spec {
-        λ run. total_triple (λ _ _ _ _. panics_only_if ⊥) (λ _ _ _ _. ⊤) run (λ _ _ _ _ _ _. ⊤)
-            × ((k : ℕ) → partial (λ _ _ _. panics_only_if ⊥) (λ _ _ _. ⊤) run (λ _ _ a _. a ≡ k))
-    }
-{
-    b
-}
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
+pub struct Chain { pub next: Option<Box<Chain>> }
 
-// ---- A release renames the parameters: MisplacedBinder
-
-pub fn f(x: u8, y: u8)
-    spec { λ run. releasing (λ _ _ _. no_effects) (λ _ a _. specs.debt a) run }
+pub fn f(low: u8, high: u8, node: &Node)
+    requires { (next : types.Node-option) → (types.make (high)) (low) next ≡ node.now → 0 < low }
 {
 }
 
-// ---- `performs_only` calls the second parameter by the first's name: MisplacedBinder
+// ---- It would suit another struct: MisplacedField
 
-pub fn f(a: u8, b: u8)
-    spec { λ run. performs_only (λ _. λ _ a. cond (eqb a 0) no_effects any_effects) run }
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
+pub struct Triple(pub u8, pub u8, pub Option<Box<Triple>>);
+
+pub fn f(node: &Node)
+    requires { elim node.now [ types.make (high) (low) next ↦ 0 < low ] }
 {
 }
 
-// ---- Beside a triple with an account, it would call an operation by a parameter's name: AmbiguousName
+// ---- It has the names of another struct that has as many fields: MisplacedField
 
-pub fn f(a: u8)
-    spec {
-        λ run. total_triple (λ _ _ _. any_effects) (λ _ _ _. ⊤) run (λ _ _ _ _ _. ⊤)
-            × performs_only (λ _ _ a. any_effects a) run
-    }
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
+pub struct Span { pub start: u8, pub end: u8, pub rest: Option<Box<Span>> }
+
+pub fn f(node: &Node)
+    requires { elim node.now [ types.make start end rest ↦ 0 < start ] }
 {
 }
 
-// ---- `performs_only` may have each name in its place: accepted
+// ---- A pattern's number of fields tells two structs apart: accepted
 
-pub fn f(a: u8, b: u8)
-    spec { λ run. performs_only (λ _ a _. cond (eqb a 0) no_effects any_effects) run }
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
+pub struct Link { pub high: u8, pub next: Option<Box<Link>> }
+
+pub fn f(node: &Node, link: &Link)
+    requires { elim node.now [ types.make low high next ↦ 0 < low ] }
+    requires { elim link.now [ types.make high _ ↦ 0 < high ] }
 {
 }
 
-// ---- A condition may have each name in its place, with or without a type: accepted
+// ---- So does a type's name: accepted
 
-pub fn f(x: u8, data: u8, _: u8) -> u8
-    spec {
-        λ run. partial (λ this-call _ _ _. any_effects) (λ _ (x «data» : ℕ) _. x < «data») run
-            λ _ x _ _ result.
-                let sum = x + result in 0 ≤ sum
-    }
+pub struct Node { pub low: u8, pub high: u8, pub next: Option<Box<Node>> }
+pub struct Span { pub start: u8, pub end: u8, pub rest: Option<Box<Span>> }
+
+pub fn f(span: &Span)
+    requires { elim span.now [ types.Span.make start end rest ↦ 0 < start ] }
 {
-    x
 }
 
-// ---- A parameter called total doesn't hide a method's triple: MisplacedBinder
+// ---- A model reads nothing from a variant that leads back: MissingAny
+// Described: no theorem rests on this refusal.
 
-pub trait Shares {
-    fn share(&self, total: u8, part: u8) -> u8
-        spec { λ run. total (λ _ _ _ _. panics_only_if ⊥) (λ _ _ a b. b ≤ a) run (λ _ _ _ _ _. ⊤) };
-}
+pub struct Node { value: u8, next: (u8, Option<Box<Node>>) }
 
-// ---- A model's function renames the fields: MisplacedField
-
-pub struct Range { low: u8, high: u8 }
-
-impl core::marker::Model for Range {
+impl core::marker::Model for Node {
     ghost Value = { ℕ };
-    ghost Range = { λ a b. b - a };
+    ghost Node = { λ value _. value };
 }
 
-// ---- A model's function doesn't name the fields: MisplacedField
+// ---- A type on the way round has a ghost field and no model: UnmodeledRing
+// Described: no theorem rests on this refusal.
 
-pub struct Range { low: u8, high: u8 }
-
-impl core::marker::Model for Range {
-    ghost Value = { ℕ };
-    ghost Range = { ◌-◌ };
-}
-
-// ---- Fields with no names, and a single field, may go by position: accepted
-
-pub enum Shape { Square { side: u8 }, Pair(u8, u8), Oblong { width: u8, height: u8 } }
-
-impl core::marker::Model for Shape {
-    ghost Value = { ℕ };
-    ghost Square = { λ it. it * it };
-    ghost Pair = { ◌*◌ };
-    ghost Oblong = { λ width _. width };
-}
-
-// ---- A pattern swaps a variant's fields: MisplacedField
-
-pub enum Shape { Dot, Oblong { width: u8, height: u8 } }
-
-pub fn f(shape: &Shape)
-    requires { elim shape.now [ types.Dot ↦ ⊤ | types.Oblong height width ↦ 0 < width ] }
-{
-}
-
-// ---- A clause gives a variant's fields no names: MisplacedField
-
-pub mod shapes {
-    pub enum Shape { Dot, Oblong { width: u8, height: u8 } }
-}
-
-pub fn f(shape: &shapes::Shape)
-    requires { shape.now ≡ types.shapes-Shape.Oblong 1 2 }
-{
-}
-
-// ---- Nor does one that has the variant's whole path: MisplacedField
-
-pub enum Shape { Dot, Oblong { width: u8, height: u8 } }
-
-pub fn f(shape: &Shape)
-    requires { shape.now ≡ Rattle.app.types.Oblong 1 2 }
-{
-}
-
-// ---- Nor does an invariant: MisplacedField
-
-pub enum Shape { Dot, Oblong { width: u8, height: u8 } }
-
-pub struct Door { shape: Shape, ghost is_tall: { shape ≡ types.Oblong 1 2 } }
-
-// ---- Nor does a ghost member: MisplacedField
-
-pub enum Shape { Dot, Oblong { width: u8, height: u8 } }
-
-pub trait Drawn {
-    ghost shape: { types.Shape } = { types.«Oblong» 1 2 };
-}
-
-// ---- Nor does one that is imported: MisplacedField
-
-ghost { from Rattle.app.types use Oblong };
-
-pub enum Shape { Dot, Oblong { width: u8, height: u8 } }
-
-pub fn f(shape: &Shape)
-    requires { elim shape.now [ types.Dot ↦ ⊤ | Oblong height width ↦ 0 < width ] }
-{
-}
-
-// ---- Nor does a name that goes by its type: MisplacedField
-
-pub enum Left { Both { low: u8, high: u8 }, More(Box<Right>) }
-pub enum Right { Both { low: u8, high: u8 }, Other(Box<Left>) }
-
-pub fn f(left: &Left)
-    requires { elim left.now [ types.Left::Both high low ↦ 0 < low | _ ↦ ⊤ ] }
-{
-}
-
-// ---- A variant may be given its fields by their names: accepted
-
-pub enum Shape { Pair(u8, u8), Oblong { width: u8, height: u8 } }
-
-pub fn f(shape: &Shape, width: u8)
-    requires is_flat { let height : ℕ = 2 in shape.now ≡ types.Oblong width height }
-    requires is_wide { elim shape.now [ types.Pair a _ ↦ 0 < a | types.Shape.Oblong width _ ↦ 0 < width ] }
-{
-}
-
-// ---- A starred clause would see the public fields first: PrivateFieldFirst
-
-pub struct Tagged { secret: u8, pub tag: u8 }
-pub struct Outer(Option<Tagged>);
-
-pub fn f(outer: Outer)
-    requires* { specs.holds outer-model }
-{
-}
-
-// ---- So would the ownership of a type that holds them: PrivateFieldFirst
-
-pub struct Tagged { secret: u8, pub tag: u8 }
-pub struct Outer(Tagged);
-
-unsafe impl core::marker::Owns for Outer {
-    ghost Value = { ℕ };
-    ghost decode = { λ _ _. 0 };
-    ghost definition = { specs.definition Self-mir };
-}
-
-// ---- A member of an associated type's bound would mean the prelude's item: `length` is not in scope
-
-pub trait Stack {
-    ghost length: { Self → ℕ };
-}
-
-pub trait Stacks {
-    type Of<T>: Stack;
-}
-
-pub fn f<S: Stacks>(bytes: &[u8])
-    requires { length bytes.now ≢ 0 }
-{
-}
-
-// ---- A bound's member would mean the prelude's item: `length` is not in scope
-
-pub trait Stack {
-    ghost length: { Self → ℕ };
-}
-
-pub fn f<const N: usize>(stack: &[u8; N])
-    where [u8; N]: Stack
-    requires { length stack.now ≢ 0 }
-{
-}
-
-// ---- A parameter would mean antt's unit value: AmbiguousName
-
-pub fn f(tt: u8) -> u8
-    spec { λ run. partial (λ _ _. panics_only_if ⊥) (λ _ _. tt ≢ tt) run (λ _ _ _. ⊥) }
-{
-    0
-}
-
-// ---- A variable that is never set would mean the prelude's item: `max` is not in scope
-
-fn f() -> u8 {
-    let max: u8;
-    let g = || -> u8 ensures { max ≡ max } { 0 };
-    g()
-}
+pub struct Pool { jobs: Option<Box<Job>> }
+pub struct Job { pool: Box<Pool>, turns: u8, ghost few: { turns < 10 } }

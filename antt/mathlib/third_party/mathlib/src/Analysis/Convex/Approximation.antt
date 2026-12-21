@@ -1,772 +1,1091 @@
--- Copyright (c) 2026 Yongxi Lin. All rights reserved.
+-- Copyright (c) 2019 Alexander Bentkamp. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yongxi Lin
+-- Authors: Alexander Bentkamp, Yury Kudryashov, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Approximation to convex functions
+-- # Convex sets
 --
--- In this file we show that a convex lower-semicontinuous function is the upper envelope of a
--- family of continuous affine linear functions. We follow the proof in [N. Bourbaki, *Topological
--- vector spaces*, Chapter II, §5][bourbaki1987].
+-- In a 𝕜-vector space, we define the following property:
+-- * `Convex 𝕜 s`: A set `s` is convex if for any two points `x y ∈ s` it includes `segment 𝕜 x y`.
 --
--- ## Main Statement
---
--- * `ConvexOn.s_sup-affine-eq` : A function `φ : E → ℝ` that is convex and lower-semicontinuous on
---   a closed convex subset `s` is the supremum of a family of functions that are the restrictions
---   to `s` of continuous affine linear functions.
--- * `ConvexOn.s_sup_of_Countable-affine-eq` : Suppose `E` is a `HereditarilyLindelofSpace`. A
---   function `φ : E → ℝ` that is convex and lower-semicontinuous on a closed convex subset `s` is
---   the supremum of a family of countably many functions that are the restrictions to `s` of
---   continuous affine linear functions.
+-- We provide various equivalent versions, and prove that some specific sets are convex.
 
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-from mathlib.Algebra.Group.Action.Prod use Prod-is_scalar_tower
-from mathlib.Algebra.Group.IsApply use smul_apply
-use mathlib.Algebra.Group.IsApply.FunLike
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Notation.Prod use Prod-has_smul
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+from mathlib.Algebra.Group.Invertible.Defs use Invertible
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add_comm_monoid
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Group.Synonym use OrderDual-add_comm_monoid
 from mathlib.Algebra.Order.Module.Defs use
-    IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule-to_is_ordered_module,
-    IsStrictOrderedRing-to_is_strict_ordered_module
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use pos_of_right_mul-lt-le
-from mathlib.Analysis.Convex.Basic use Convex
-use mathlib.Analysis.Convex.Basic.Convex
-from mathlib.Analysis.Convex.Function use ConvexOn
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real use Real, Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
+    IsOrderedRing-to_is_ordered_module, OrderDual-pos_smul_mono, OrderDual-pos_smul_strict_mono,
+    PosSMulMono, PosSMulStrictMono, PosSMulStrictMono-to_pos_smul_mono, SMulPosMono,
+    smul-le-smul_of_nonneg_left, smul-le-smul_of_nonneg_right, smul-lt-smul_of_pos_left
+from mathlib.Algebra.Order.Module.Synonym use OrderDual-has_module
+from mathlib.Algebra.Order.Monoid.OrderDual use
+    OrderDual-is_ordered_add_cancel_monoid, OrderDual-is_ordered_add_monoid
+from mathlib.Analysis.Convex.Segment use
+    midpoint-mem-segment, open_segment, open_segment-subset-segment, segment,
+    segment-eq-image-line_map, segment-eq-u_icc, segment-subset-Icc, segment-subset_iff,
+    segment_symm, ◌─⟨◌⟩◌
+from mathlib.Analysis.Convex.Star use StarConvex
+use mathlib.Analysis.Convex.Star.StarConvex
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
-from mathlib.Data.EReal.Basic use EReal-coded, EReal-linear_order, EReal-partial_order
-use mathlib.Data.EReal.Basic.EReal
-from mathlib.Order.Bounds.Basic use i_sup_of_empty'
-use mathlib.Order.Bounds.Basic.BddAbove
-from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_sup-const
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Max.IsBot
-use mathlib.Order.Monotone.Defs.StrictMono
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+from mathlib.Instances.Parts.Ring use
+    add_actions, basics, cancel_orders, complete_lattices, fields, linear_maps, modules,
+    order_duals, ordered_modules, ordered_rings, pairs, pointwise, sets, submodules
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
+    AffineSubspace, AffineSubspace-set_like-coe
+from mathlib.LinearAlgebra.AffineSpace.Midpoint use midpoint
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Directed use Directed, DirectedOn
+from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+use mathlib.Order.OrderDual.OrderDual
+from mathlib.Order.Preorder.Chain use IsChain
+use mathlib.Order.Preorder.Chain.IsChain
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-add_left_reflect_le_of_add_left_mono,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    AddLeftMono-to_add_left_reflect_lt, AddLeftReflectLe-to_add_right_reflect_le, AddMonoid-to_add,
-    AddMonoid-to_add_zero_class, AddMonoid-to_zero, AddMonoidHom-add_monoid_hom_class,
-    AddMonoidHom-coded, AddMonoidHom-fun_like, AddMonoidHom-fun_like-coe,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one, AddRightMono-to_add_right_reflect_lt,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul,
-    CommMagma-to_mul, CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_semiring,
-    Distrib-left_distrib_class, Distrib-to_add, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, Int-has_nat_cast, Int-has_neg,
-    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_pos_mul_mono, IsScalarTower,
-    IsScalarTower-left, IsScalarTower-right, IsScalarTower-to_smul_comm_class',
-    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered, Module,
-    Module-to_distrib_mul_action, Monoid-to_semigroup, MulAction-to_semigroup_action,
-    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, NegZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-add_zero_class, Pi-has_add,
-    Pi-has_zero, PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Prod-add_comm_group, Prod-add_comm_monoid, Real-conditionally_complete_linear_order,
-    Real-sup_set, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
-    RingHomCompTriple-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero,
-    add_right_reflect_le_of_add_left_reflect_le, distrib_of_semiring, inv-mul_cancel₀, inv-pos,
-    is_right_cancel_add_of_add_right_reflect_le, lt_of_add-lt-add_left, map-zero, mul-add,
-    mul-le-mul_of_nonneg_left, mul-one, mul_assoc, mul_comm, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, neg-add-le_iff_le-add, one-mul,
-    ordered_ring_of_is_strict_ordered_ring, smul-eq-mul, smul-zero, zero-add
-from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace-to_normed_space,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
-    NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_locally_convex_space, NormedSpace-to_module,
-    RcLike, RcLike-re, RcLike-to_densely_normed_field, RcLike-to_normed_algebra,
-    Real-add_comm_group, Real-add_comm_monoid, Real-add_comm_semigroup, Real-add_group,
-    Real-add_left_cancel_semigroup, Real-add_monoid, Real-comm_ring, Real-comm_semiring, Real-field,
-    Real-has_add, Real-has_int_cast, Real-has_inv, Real-has_le, Real-has_lt, Real-has_mul,
-    Real-has_neg, Real-has_one, Real-has_sub, Real-has_zero, Real-inhabited,
-    Real-inner_product_space_real, Real-is_ordered_add_monoid, Real-is_ordered_ring,
-    Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-monoid, Real-nontrivial,
-    Real-normed_add_comm_group, Real-normed_comm_ring, Real-normed_field, Real-partial_order,
-    Real-preorder, Real-rc_like, Real-ring, Real-semigroup, Real-semiring, Real-zero_le_one_class,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, ℝ, ℝ↑
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidHomClass-to_add_hom_class, AddRightMono, AddSubmonoid, AddSubmonoid-set_like,
+    AddSubmonoid-set_like-coe, AddZero-to_add, AddZero-to_zero, Algebra, Algebra-to_smul,
+    CommMonoid-to_monoid, CommSemiring, CommSemiring-to_comm_monoid, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
+    InvOneClass-to_inv, IsCancelAdd-to_is_left_cancel_add, IsLinearMap, IsOrderedAddMonoid,
+    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_add_left_reflect_lt,
+    IsOrderedCancelAddMonoid-to_is_cancel_add, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid,
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsScalarTower, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class, Module,
+    Monoid-to_mul_action, Monoid-to_semigroup, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_mul_zero_one_class, Pi-add_comm_monoid, Pi-has_smul, Ring,
+    Ring-to_add_comm_group, RingHomSurjective, SMulWithZero-to_smul_zero_class,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, Submodule, SubtractionMonoid-to_sub_neg_monoid,
+    ZeroLeOneClass, add-add-add_comm, add-eq-zero_iff_of_nonneg, add-le-add, add-lt-add_of_lt_of_le,
+    add-pos', add-smul, add_comm, add_nonneg, algebra_map, algebra_map-coe-add, algebra_map_smul,
+    inv-le-one_of_one-le₀, inv_nonneg, is_right_cancel_add_of_add_right_reflect_le, map-add,
+    map-one, map-zero, mul-add, mul-one, mul-pos, mul-smul, mul_nonneg, neg-vadd-vadd, one-smul,
+    smul-add, smul_assoc, sub-add_cancel, sub-eq-add-neg, sub-smul, sub_nonneg_of_le, zero-add,
+    zero-le-one, zero-lt-one, zero-smul, ∑∈, #⟨◌⟩, ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, by_em, congr_fun, dec, fun_ext, fun_ext⁻, in_all, in_and, in_eq,
-    in_ex, in_exists, in_refl, in_true, obtain, obtain₂, or_elim, out_eq, out_ex, subst,
-    suppose_not, sym, witness₂, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ,
-    ℚ_coded, ℤ_coded, →_encodes, ∃, ∃_encodes, ∃₂, ∃₂ᵖ, ∅, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere,
-    ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-reads, List, SMul, ap, ap₂, by_em, code_of, dec, enc, eq-true, eqv, fun_ext,
+    iff_by, in_all, in_and, in_eq, in_ex, lt_of_lt_of_eq, obtain, or_elim, out_and, out_eq, out_ex,
+    out_false, propext, refl, subst, sym, Π_reads, Ω, ∀ᵖ, ∀₂ᵖ, ∃, ∃ᵖ, ∃₂ᵖ, ∅, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌,
+    ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DistribLattice-to_lattice,
-    Equiv-equiv_like-coe, False-is_empty, IsLub, Lattice-to_semilattice_inf, Le-le-refl,
-    Nat-inhabited, PartialOrder-to_preorder, Pi-conditionally_complete_lattice, Pi-preorder,
-    Pi-sup_set, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
-    Set-Elem-is_empty, Set-Elem-sort, Set-coded, Set-has_empty_collection, Set-has_le,
-    Set-has_membership, Subtype-coded, cs_sup-eq_of_forall_le_of_forall_lt_exists_gt,
-    distrib_lattice_of_linear_order, exists_between, i_sup, i_sup_apply, id, is_preorder,
-    lawful_order_lt', le_of_lt, le_refl, lt_irrefl, lt_of_le_of_lt, lt_trans, ne_of_gt,
-    nonempty_of_inhabited, not-le, s_sup, s_sup-range, s_sup_apply, set_of, smul_of_mul, ◌⁻¹'◌, ◌∘◌,
-    ⨆◌
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousLinearMap-add_comm_group, ContinuousLinearMap-coded,
-    ContinuousLinearMap-continuous_semilinear_map_class, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul,
-    ContinuousLinearMap-is_zero_apply, ContinuousLinearMap-zero,
-    ContinuousSemilinearMapClass-to_semilinear_map_class, IsClosed,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup,
-    IsTopologicalAddGroup-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
-    IsTopologicalRing-to_is_topological_semiring, OrderTopology-to_order_closed_topology,
-    Prod-topological_space, PseudoMetricSpace-to_uniform_space, Real-is_topological_add_group,
-    Real-is_topological_ring, Real-order_topology, Real-pseudo_metric_space,
-    Real-second_countable_topology, Subtype-topological_space, TopologicalSpace,
-    TopologicalSpace-SecondCountableTopology-to_separable_space, UniformSpace-to_topological_space,
-    closed_ici_topology, ◌→L⟨◌⟩◌
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
+    Antitone, AntitoneOn, AntitoneOnᵖ, ChainCompletePartialOrder-to_partial_order, Finset,
+    Finset-set_like, Le-le-trichotomous, LinearOrder, LinearOrder-to_max, List-has_membership,
+    MapsTo, Monotone, MonotoneOn, MonotoneOnᵖ, Multiset, Multiset-has_membership,
+    Nat-at_least_two_hadd, OrdConnected, OrdConnected-encodes, OrdConnectedᵖ, OrderDual,
+    OrderDual-partial_order, PartialOrder, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
+    Set, eq-or-lt_of_le, eq-or-ne, le_antisymm, le_antisymm_iff, le_of_eq, le_of_lt, le_trans,
+    lt_of_le_of_lt, lt_of_le_of_ne', lt_of_lt_of_le, max_rec', ne_of_gt, set_of, ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌,
+    ◌''◌, ◌×ˢ◌, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
+from mathlib.SolverAdapter.Abel use by_abel, by_abel_monoid
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Module use by_module, by_semimodule
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Group.Basic use Prod-is_topological_add_group
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup-is_topological_add_group
-from mathlib.Topology.Algebra.Module.LocallyConvex use LocallyConvexSpace, Prod-locally_convex_space
-from mathlib.Topology.Algebra.Module.ModuleTopology use
-    IsModuleTopology-to_continuous_smul, IsTopologicalSemiring-to_is_module_topology
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, Prod-continuous_smul
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-from mathlib.Topology.Compactness.Lindelof use
-    HereditarilyLindelofSpace, Subtype-hereditarily_lindelof_space
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.Order.Real use EReal-order_topology, EReal-topological_space
-from mathlib.Topology.Semicontinuity.Defs use LowerSemicontinuous, LowerSemicontinuousOn
-from mathlib.Topology.Semicontinuity.Lindelof use exists_Countable-LowerSemicontinuous-IsLub
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_map
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id
-  pub from mathlib.Topology.Instances.EReal.Lemmas.Continuous use coe-Real-EReal
-  pub from mathlib.Topology.Semicontinuity.Basic.Continuous use
-      comp-LowerSemicontinuousOn, lower_semicontinuous
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, comp_apply, cont, continuous, is_smul_apply, map-add, map-smul
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      inl, inl_apply
-pub mod ConvexOn where
-  pub from mathlib.Analysis.Convex.Function.ConvexOn use Convex-epigraph
-mod Function where
-  unfoldable pub from mathlib.Core.Prelude.Function use const
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use univ
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use empty_iff
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsLub use cs_sup, cs_sup-eq
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_semiring
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
+use std.Logic.Iff
+mod AddSubmonoid where
+  pub from mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoid use
+      List-sum-mem, Multiset-sum-mem, sum-mem
+pub mod AffineSubspace where
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
+      smul-vsub-vadd-mem'
+pub mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use antitone_on
+pub mod Convex where
+  pub from mathlib.Algebra.Module.Defs.Convex use combo_eq-smul-sub-add, combo_self
+  pub from mathlib.Analysis.Convex.Segment.Convex use combo_le-max
+pub mod Directed where
+  pub from mathlib.Order.Directed.Directed use «unfold»
+pub mod DirectedOn where
+  pub from mathlib.Order.Directed.DirectedOn use iff_Directed
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+  pub from mathlib.Order.Monotone.Defs.Injective use of_eq_imp_le
+mod IsLinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap use IsLinearMap-neg
+  pub from mathlib.Algebra.Module.LinearMap.Prod.IsLinearMap use IsLinearMap-add
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap use mk'
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use id
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, prod_map, snd
-pub mod LowerSemicontinuousOn where
-  pub from mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousOn use iff_IsClosed_epigraph
-  pub from mathlib.Topology.Semicontinuity.Defs.LowerSemicontinuousOn use univ_iff
-mod Pi where
-  pub from mathlib.Order.Defs.Prop.Pi use le_def
-  pub from mathlib.Topology.Constructions.Pi use Continuous-dom_restrict_apply
-mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Core.Ext.Prod use ext
-mod RcLike where
-  pub from mathlib.Analysis.LocallyConvex.Separation.RcLike use geometric_hahn_banach_point-IsClosed
-  pub from mathlib.Analysis.RcLike.Basic.RcLike use
-      Continuous-re, of_real-re, re-of_real-mul, real_ring_equiv-map-add', re·, smul-re
-  unfoldable pub from mathlib.Analysis.RcLike.Basic.RcLike use re_clm, re_lm
-mod Real where
-  pub from mathlib.Algebra.Order.Archimedean.Real.Basic.Real use s_sup-empty
-  pub from mathlib.Data.EReal.Basic.Real use to_ereal
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-add, map-smul, map-smulₛₗ
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul, mk₂, mk₂', mk₂'ₛₗ
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subset
+  pub from mathlib.Data.Set.Operations.MapsTo use «unfold»
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use monotone_on
+pub mod MonotoneOn where
+  pub from mathlib.Order.Monotone.Basic.MonotoneOn use dual
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use «unfold»
+pub mod OrdConnected where
+  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use iff_u_icc-subset, out
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, mem-empty_iff_false, mem_of_subset_of_mem, not-Nonempty_iff_eq-empty
-  pub from mathlib.Data.Set.CoeSort.Set use Elem
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use preimage-of_pred-eq
-  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, mem-univ
-  pub from mathlib.Data.Set.Restrict.Set use dom_restrict_apply
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+pub mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use add-image-prod, singleton-add
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use image-smul
+  pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use mem-smul-Set_iff_inv-smul-mem₀
+  pub from mathlib.Algebra.Ring.Action.Pointwise.Set.Set use add-smul-subset
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, mem_of_subset_of_mem, sep-univ, subset_def
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Image.Set use forall_mem-range, image-image
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_inter-range, s_union-eq-i_union
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-image2, mem-image2_of_mem, mem-image_of_mem, mem-preimage, mem-prod
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  pub from mathlib.Order.Interval.Set.Basic.Set use Ioi-inter-Iic, Ioi-inter-Iio
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ico, Ioc, Ioo
+  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-s_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, coded, image, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2, pi
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Iic, Iio, Ioi
+  unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use empty, exists_eq-range
+  pub mod Ici where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use inter-Iic, inter-Iio
 
-  pub mod Elem where
-    pub from mathlib.Data.Set.Basic.Set.Elem use is_empty
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod ConvexOn where
-  pub Convex-re_epigraph {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃modE : Module ℝ E⦄ {s : Set E} {φ : E → ℝ} (hφcv : ConvexOn ℝ s φ)
-      → Convex ℝ (set_of λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-  unfolding DFunLike.coe Function.prod LinearMap.fst LinearMap.prod LinearMap.prod_map LinearMap.snd
-      RcLike.re_lm Set ◌∈ᵖ◌
-  Convex-re_epigraph hφcv =
-      Convex.linear_preimage (Convex-epigraph hφcv) (LinearMap.prod_map LinearMap.id RcLike.re_lm)
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Pairwise.Basic.Set.Subsingleton use pairwise
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton
 
-pub mod LowerSemicontinuousOn where
-  pub IsClosed-re_epigraph {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃tE : TopologicalSpace E⦄ {s : Set E} {φ : E → ℝ} (hsc : IsClosed s)
-      (hφ_cont : LowerSemicontinuousOn φ s)
-      → IsClosed (set_of λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-  unfolding DFunLike.coe LinearMap.mk_continuous RcLike.re_clm RcLike.re_lm
-  IsClosed-re_epigraph {𝕜} {E} {s} {φ} hsc hφ_cont =
-      let hC : set_of (λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-          ≡ Prod.map (id {α = E}) (Real.to_ereal ∘ RcLike.re· {K = 𝕜})
-            ⁻¹' set_of λ p. p.0 ∈ᵖ s ∧ᵖ Real.to_ereal (φ p.0) ≤ᵖ p.1 =
-        simp (Set.preimage-of_pred-eq, EReal.coe-le-coe_iffᵖ) in
-      rw hC (
-        IsClosed.preimage
-          (Continuous.prod_map (Continuous.id {X = E}) (
-            Continuous.comp Continuous.coe-Real-EReal
-              (ContinuousLinearMap.cont (RcLike.re_clm {K = 𝕜}))))
-          {t = set_of λ p. p.0 ∈ᵖ s ∧ᵖ Real.to_ereal (φ p.0) ≤ᵖ p.1}
-          ((iff_IsClosed_epigraph {f = Real.to_ereal ∘ φ} hsc).0 (
-            Continuous.comp-LowerSemicontinuousOn Continuous.coe-Real-EReal hφ_cont
-              (StrictMono.monotone EReal.coe-StrictMono))))
+pub mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, zero-mem
 
-pub mod ConvexOn where
-  -- Let `φ : E → ℝ` be a convex and lower-semicontinuous function on a closed convex subset `s`.
-  -- For any point `x ∈ s` and `a < φ x`, there exists a continuous affine linear function `f` in
-  -- `E` such that `f ≤ φ` on `s` and `f x ≡ a`. This is an auxiliary lemma used in the proof of
-  -- `ConvexOn.s_sup-affine-eq`
-  pub exists_affine-le_of_lt {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-      ⦃lcE : LocallyConvexSpace ℝ E⦄ {s : Set E} {φ : E → ℝ} {x : E} {a : ℝ} (hx : x ∈ s)
-      (hax : a < φ x) (hsc : IsClosed s) (hφc : LowerSemicontinuousOn φ s) (hφcv : ConvexOn ℝ s φ)
-      → ∃₂ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-        Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c ≤ Set.dom_restrict s φ
-        × RcLike.re· (⟦ l ⟧ x) + c ≡ a
-  unfolding Function.const Set.dom_restrict
-  exists_affine-le_of_lt {𝕜} {E} {s} {φ} {x} {a} hx hax hsc hφc hφcv =
-      obtain₂
-        (RcLike.geometric_hahn_banach_point-IsClosed (Convex-re_epigraph {𝕜 = 𝕜} hφcv)
-          (LowerSemicontinuousOn.IsClosed-re_epigraph hsc hφc) hnot)
-        λ L b hLb.
-          witness₂ ((- ((RcLike.re· (⟦ L ⟧ (𝟘, 𝟙))) ⁻¹)) • u L)
-            ((RcLike.re· (⟦ L ⟧ (𝟘, 𝟙))) ⁻¹ * RcLike.re· (⟦ u L ⟧ x) + a)
-            (h1 (u L) (RcLike.re· (⟦ L ⟧ (𝟘, 𝟙)))
-                λ z hz. hine L z (lt_trans hLb.0 (hLb.1 _ (hmem z hz))),
-              h2 (u L) ((RcLike.re· (⟦ L ⟧ (𝟘, 𝟙))) ⁻¹))
-    where
-      u : (E × 𝕜) →L⟨ 𝕜 ⟩ 𝕜 → E →L⟨ 𝕜 ⟩ 𝕜
-      u L = ContinuousLinearMap.comp L (ContinuousLinearMap.inl 𝕜 E 𝕜)
+mod Root where
+  pub from mathlib.Analysis.Convex.Segment use open_segment
+  pub from mathlib.Prelude.Algebra use add-smul
 
-      hA : (p : E × 𝕜)
-          → ◌∈◌ {α = E × 𝕜} p (set_of λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-          → p.0 ∈ s × φ p.0 ≤ RcLike.re· p.1
-      hA p h =
-          let c : El (p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1) = unfold Set ◌∈ᵖ◌ in h in (c ⬝₀, c ⬝₁)
+mod _ {ℓ κ} (𝕜 : Type ℓ) {E : Type κ} ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄ (s : Set E) where
+  -- ### Convexity of sets
 
-      hB : (p : E × 𝕜)
-          → p.0 ∈ s
-          → φ p.0 ≤ RcLike.re· p.1
-          → ◌∈◌ {α = E × 𝕜} p (set_of λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-      hB p h0 h1 =
-          let c : El (p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1) = in_and h0 h1 in unfold Set ◌∈ᵖ◌ in c
+  unfoldable pub Convexᵖ : Ω
+  Convexᵖ = code_of ((x : E) → x ∈ s → StarConvex 𝕜 x s)
 
-      hnot : ◌∉◌ {α = E × 𝕜} (x, ℝ↑ a) (set_of λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-      hnot h = not-le.1 hax (subst (λ y. φ x ≤ y) (RcLike.of_real-re a) (hA (x, ℝ↑ a) h).1)
+  -- Convexity of sets.
+  abbrev pub Convex : Type 0
+  Convex = El Convexᵖ
 
-      hmem : (w : E)
-          → w ∈ s
-          → ◌∈◌ {α = E × 𝕜}
-              (w, ℝ↑ (φ w))
-              (set_of λ (p : E × 𝕜). p.0 ∈ᵖ s ∧ᵖ φ p.0 ≤ᵖ RcLike.re· p.1)
-      hmem w hw =
-          hB (w, ℝ↑ (φ w)) hw
-            (subst (λ y. φ w ≤ y) (sym (RcLike.of_real-re (φ w))) (Std.le_refl (φ w)))
+pub mod Convex where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ where
+    pub «unfold» : {s : Set E} (h : Convex 𝕜 s) (x : E) → x ∈ s → StarConvex 𝕜 x s
+    unfolding Convexᵖ
+    «unfold» h = dec h
 
-      hpair : (w : E) (t : 𝕜) → Path (E × 𝕜) (w, t) ((w, 𝟘) + t • (𝟘, 𝟙))
-      hpair w t =
-          Prod.ext (sym (ap (w +◌) (smul-zero t) ∙ add-zero w)) (sym (zero-add (t * 𝟙) ∙ mul-one t))
+    pub star_convex : {s : Set E} {x : E} (hs : Convex 𝕜 s) (hx : x ∈ s) → StarConvex 𝕜 x s
+    star_convex {x} hs hx = «unfold» hs x hx
 
-      hu : (L : (E × 𝕜) →L⟨ 𝕜 ⟩ 𝕜) (w : E) → ⟦ u L ⟧ w ≡ ⟦ L ⟧ (w, 𝟘)
-      hu L w =
-          ContinuousLinearMap.comp_apply L (ContinuousLinearMap.inl 𝕜 E 𝕜) w
-          ∙ ap ⟦ L ⟧ (ContinuousLinearMap.inl_apply {R = 𝕜} w)
+    pub iff_segment-subset :
+        {s : Set E} → Convex 𝕜 s ↔ ((x : E) → x ∈ s → (y : E) → y ∈ s → x ─⟨ 𝕜 ⟩ y ⊆ s)
+    unfolding Convexᵖ
+    iff_segment-subset = iff_by (simp StarConvex.iff_segment-subsetᵖ)
 
-      hsplit : (L : (E × 𝕜) →L⟨ 𝕜 ⟩ 𝕜) (w : E) (t : ℝ)
-          → RcLike.re· (⟦ L ⟧ (w, ℝ↑ t)) ≡ RcLike.re· (⟦ u L ⟧ w) + RcLike.re· (⟦ L ⟧ (𝟘, 𝟙)) * t
-      hsplit L w t =
-          let q : 𝕜 = ℝ↑ t in
-          ap (λ p. RcLike.re· (⟦ L ⟧ p)) (hpair w q)
-          ∙ ap RcLike.re· (ContinuousLinearMap.map-add L (w, 𝟘) (q • (𝟘, 𝟙)))
-          ∙ ap (λ y. RcLike.re· (⟦ L ⟧ (w, 𝟘) + y))
-              (ContinuousLinearMap.map-smul L q (𝟘, 𝟙) ∙ smul-eq-mul q (⟦ L ⟧ (𝟘, 𝟙)))
-          ∙ ap (λ y. RcLike.re· (y + q * ⟦ L ⟧ (𝟘, 𝟙))) (sym (hu L w))
-          ∙ out_eq (RcLike.real_ring_equiv-map-add' (⟦ u L ⟧ w) (q * ⟦ L ⟧ (𝟘, 𝟙)))
-          ∙ ap (RcLike.re· (⟦ u L ⟧ w) +◌)
-              (RcLike.re-of_real-mul t (⟦ L ⟧ (𝟘, 𝟙)) ∙ mul_comm t (RcLike.re· (⟦ L ⟧ (𝟘, 𝟙))))
+    pub segment-subset :
+        {s : Set E} (h : Convex 𝕜 s) {x y : E} (hx : x ∈ s) (hy : y ∈ s) → x ─⟨ 𝕜 ⟩ y ⊆ s
+    segment-subset h hx hy = grind iff_segment-subset
 
-      hine : (L : (E × 𝕜) →L⟨ 𝕜 ⟩ 𝕜) (w : E)
-          → RcLike.re· (⟦ L ⟧ (x, ℝ↑ a)) < RcLike.re· (⟦ L ⟧ (w, ℝ↑ (φ w)))
-          → RcLike.re· (⟦ u L ⟧ x) + RcLike.re· (⟦ L ⟧ (𝟘, 𝟙)) * a
-            < RcLike.re· (⟦ u L ⟧ w) + RcLike.re· (⟦ L ⟧ (𝟘, 𝟙)) * φ w
-      hine L w hw =
-          subst (λ y. y < RcLike.re· (⟦ u L ⟧ w) + RcLike.re· (⟦ L ⟧ (𝟘, 𝟙)) * φ w) (hsplit L x a)
-            (subst (λ y. RcLike.re· (⟦ L ⟧ (x, ℝ↑ a)) < y) (hsplit L w (φ w)) hw)
+    pub open_segment-subset : {s : Set E} (h : Convex 𝕜 s) {x y : E} (hx : x ∈ s) (hy : y ∈ s)
+        → Root.open_segment 𝕜 x y ⊆ s
+    open_segment-subset h hx hy = grind (segment-subset, open_segment-subset-segment, le_trans)
 
-      kk : (r : ℝ) → 𝟘 < r → (A t : ℝ) → r ⁻¹ * (A + r * t) ≡ r ⁻¹ * A + t
-      kk r hp A t =
-          mul-add (r ⁻¹) A (r * t)
-          ∙ ap (r ⁻¹ * A +◌)
-              (sym (mul_assoc (r ⁻¹) r t) ∙ ap (◌* t) (inv-mul_cancel₀ (ne_of_gt hp)) ∙ one-mul t)
+    pub iff_add-mem : {s : Set E}
+        → Convex 𝕜 s ↔ (
+            (x : E)
+            → x ∈ s
+            → (y : E) → y ∈ s
+            → (a b : 𝕜) → 𝟘 ≤ a
+            → 𝟘 ≤ b
+            → a + b ≡ 𝟙
+            → a • x + b • y ∈ s)
+    iff_add-mem =
+        Iff.trans iff_segment-subset (λ h x hx y hy. (segment-subset_iff 𝕜).0 (h x hx y hy),
+          λ h x hx y hy. (segment-subset_iff 𝕜).1 (h x hx y hy))
 
-      hsm : (U : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ) (z : E) → RcLike.re· (⟦ c • U ⟧ z) ≡ c * RcLike.re· (⟦ U ⟧ z)
-      hsm U c z =
-          ap RcLike.re· (smul_apply ⦃i = ContinuousLinearMap.is_smul_apply⦄ U c z)
-          ∙ RcLike.smul-re c (⟦ U ⟧ z)
+    pub fold : {s : Set E} (h : (x : E) → x ∈ s → StarConvex 𝕜 x s) → Convex 𝕜 s
+    unfolding Convexᵖ
+    fold h = enc h
 
-      nm : (c t : ℝ) → - c * t ≡ - (c * t)
-      nm c t = by_ring (reify terms) tt
-
-      hpt : (U : E →L⟨ 𝕜 ⟩ 𝕜) (r : ℝ)
-          → 𝟘 < r
-          → (z : E) → RcLike.re· (⟦ U ⟧ x) + r * a < RcLike.re· (⟦ U ⟧ z) + r * φ z
-          → RcLike.re· (⟦ (- (r ⁻¹)) • U ⟧ z) + (r ⁻¹ * RcLike.re· (⟦ U ⟧ x) + a) ≤ φ z
-      hpt U r hp z h =
-          let h' : r ⁻¹ * RcLike.re· (⟦ U ⟧ x) + a ≤ r ⁻¹ * RcLike.re· (⟦ U ⟧ z) + φ z =
-            subst (λ y. y ≤ r ⁻¹ * RcLike.re· (⟦ U ⟧ z) + φ z) (kk r hp (RcLike.re· (⟦ U ⟧ x)) a)
-              (subst (λ y. r ⁻¹ * (RcLike.re· (⟦ U ⟧ x) + r * a) ≤ y)
-                (kk r hp (RcLike.re· (⟦ U ⟧ z)) (φ z))
-                (mul-le-mul_of_nonneg_left (le_of_lt h) (le_of_lt (inv-pos.1 hp)))) in
-          let g : - (r ⁻¹ * RcLike.re· (⟦ U ⟧ z)) + (r ⁻¹ * RcLike.re· (⟦ U ⟧ x) + a) ≤ φ z =
-            neg-add-le_iff_le-add.1 h' in
-          subst (λ y. y + (r ⁻¹ * RcLike.re· (⟦ U ⟧ x) + a) ≤ φ z)
-            (sym (hsm U (- (r ⁻¹)) z ∙ nm (r ⁻¹) (RcLike.re· (⟦ U ⟧ z)))) g
-
-      h1 : (U : E →L⟨ 𝕜 ⟩ 𝕜) (r : ℝ)
-          → ((z : E) → z ∈ s → RcLike.re· (⟦ U ⟧ x) + r * a < RcLike.re· (⟦ U ⟧ z) + r * φ z)
-          → Set.dom_restrict s (RcLike.re· ∘ ⟦ (- (r ⁻¹)) • U ⟧)
-              + Function.const (↥ s) (r ⁻¹ * RcLike.re· (⟦ U ⟧ x) + a)
-            ≤ Set.dom_restrict s φ
-      h1 U r H = Pi.le_def.1 λ z.
-          hpt U r (pos_of_right_mul-lt-le (lt_of_add-lt-add_left (H x hx)) (le_of_lt hax)) z.0
-            (H z.0 z.1)
-
-      h2 : (U : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ)
-          → RcLike.re· (⟦ (- c) • U ⟧ x) + (c * RcLike.re· (⟦ U ⟧ x) + a) ≡ a
-      h2 U c =
-          let g : - c * RcLike.re· (⟦ U ⟧ x) + (c * RcLike.re· (⟦ U ⟧ x) + a) ≡ a =
-            by_ring (reify terms) tt in
-          ap (◌+ (c * RcLike.re· (⟦ U ⟧ x) + a)) (hsm U (- c) x) ∙ g
-
-  pub exists_affine-le_of_lt_real :
-      {s : Set ℝ} {f : ℝ → ℝ} {x a : ℝ} (hx : x ∈ s) (hax : a < f x) (hsc : IsClosed s)
-      (hfc : LowerSemicontinuousOn f s) (hf : ConvexOn ℝ s f)
-      → ∃₂ λ (c c' : ℝ). ((y : ℝ) → y ∈ s → c * y + c' ≤ f y) × c * x + c' ≡ a
-  unfolding DFunLike.coe Function.const Set.dom_restrict ◌≤ᵖ◌
-  exists_affine-le_of_lt_real {x} hx hax hsc hfc hf =
-      obtain₂ (exists_affine-le_of_lt hx hax hsc hfc hf) λ l c' h.
-        witness₂ (⟦ l ⟧ 𝟙) c' (λ y hy. grind only (h1 l y, h.0 ⬝ (y, hy)), rw (h1 l x) h.1)
-    where
-      h1 : (l : ℝ →L⟨ ℝ ⟩ ℝ) (y : ℝ) → ⟦ l ⟧ 𝟙 * y ≡ ⟦ l ⟧ y
-      h1 l y = rw (mul_comm (⟦ l ⟧ 𝟙) y, ← smul-eq-mul y (⟦ l ⟧ 𝟙),
-          ← ContinuousLinearMap.map-smul l y 𝟙, smul-eq-mul y 𝟙, mul-one y)
-
-  pub exists_affine-le_real :
-      {s : Set ℝ} {f : ℝ → ℝ} (hsc : IsClosed s) (hfc : LowerSemicontinuousOn f s)
-      (hf : ConvexOn ℝ s f)
-      → ∃₂ λ (c c' : ℝ). (x : ℝ) → x ∈ s → c * x + c' ≤ f x
-  exists_affine-le_real {s} {f} hsc hfc hf =
-      or_elim (Set.eq-empty-or-Nonempty s)
-        (λ e. witness₂ 𝟘 𝟘 λ x hx. absurd ((Set.mem-empty_iff_false x).0 (rw e at hx)))
-        λ hn. obtain (Set.Nonempty.unfold hn) λ x hxs.
-          let lt : f x - 𝟙 < f x = by_numbers (over_field ℝ) (reify terms) tt in
-          obtain₂ (exists_affine-le_of_lt_real hxs lt hsc hfc hf) λ c c' hh. witness₂ c c' hh.0
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-      ⦃lcE : LocallyConvexSpace ℝ E⦄ where
-    -- A function `φ : E → ℝ` that is convex and lower-semicontinuous on a closed convex subset `s`
-    -- is the supremum of a family of functions that are the restrictions to `s` of continuous
-    -- affine linear functions in `E`.
-    pub s_sup-affine-eq :
-        {s : Set E} {φ : E → ℝ} (hsc : IsClosed s) (hφc : LowerSemicontinuousOn φ s)
-        (hφcv : ConvexOn ℝ s φ)
-        → s_sup (
-            set_of λ f.
-              f ≤ᵖ Set.dom_restrict s φ
-              ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-                f ≡ᵖ Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c)
-          ≡ Set.dom_restrict s φ
-    unfolding Function.const Set Set.Nonemptyᵖ Set.dom_restrict Set.range i_sup ◌∈ᵖ◌ ◌≤ᵖ◌
-    s_sup-affine-eq {s} {φ} hsc hφc hφcv = fun_ext λ x.
-        s_sup_apply {α = ↥◌ s} {β = λ x'. mathlib.Base.Real.Cut.Real}
-        ∙ cs_sup-eq_of_forall_le_of_forall_lt_exists_gt
-            (obtain₂
-              (exists_affine-le_of_lt {𝕜 = 𝕜} {a = φ x.0 - 𝟙} x.1
-                (by_numbers (over_field ℝ) (reify terms) tt) hsc hφc hφcv)
-              λ l c hlc.
-                in_ex (φ x.0 - 𝟙)
-                  (rw (← hlc.1) (in_ex (_, in_and hlc.0 (in_ex l (in_ex c in_refl))) in_refl)))
-            (λ _ x'. obtain (out_ex x') λ f hf. rw (← out_eq hf) (f.1 ⬝₀ ⬝ x))
-            λ _ hr. obtain (exists_between hr) λ z hz.
-              obtain₂ (exists_affine-le_of_lt {𝕜 = 𝕜} x.1 hz.1 hsc hφc hφcv) λ l c hlc. ∣ (z,
-                (rw (← hlc.1) (in_ex (_, in_and hlc.0 (in_ex l (in_ex c in_refl))) in_refl),
-                hz.0)) ∣₁
-
-    -- The countable version of `s_sup-affine-eq`.
-    pub s_sup_of_Countable-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {s : Set E} {φ : E → ℝ} (hsc : IsClosed s)
-        (hφc : LowerSemicontinuousOn φ s) (hφcv : ConvexOn ℝ s φ)
-        → ∃ λ (𝓕' : Set (↥ s → ℝ)).
-          Set.Countable 𝓕'
-          × (s_sup 𝓕' ≡ Set.dom_restrict s φ
-              × ((f : ↥ s → ℝ)
-                  → f ∈ 𝓕'
-                  → f ≤ Set.dom_restrict s φ
-                    × ∃₂ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-                      f ≡ Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c))
-    unfolding Function.const
-    s_sup_of_Countable-affine-eq {s} {φ} hsc hφc hφcv =
-        by_em (Set.Nonempty s)
-          (λ hs.
-            obtain
-              (exists_Countable-LowerSemicontinuous-IsLub
-                (λ f hf. obtain₂ (mem_f f hf).1 λ l c e. rw e (cont l c)) (hl hs))
-              λ 𝓕' h. ∣ (𝓕', (h.1.0, (IsLub.cs_sup-eq h.1.1 (ne' h.1.1 hs),
-                λ f hf. mem_f f (Set.Subset.unfold (unfold ◌≤ᵖ◌ in h.0) f hf)))) ∣₁)
-          λ hs. ∣ (∅, (Set.Countable.empty,
-            (fun_ext λ x. absurd (hs (Set.Nonempty.fold (∣ (x.0, x.1) ∣₁))),
-            λ f hf. absurd ((Set.mem-empty_iff_false f).0 hf)))) ∣₁
+    -- Alternative definition of set convexity, in terms of pointwise set operations.
+    pub iff_pointwise_add-subset :
+        {s : Set E} → Convex 𝕜 s ↔ ((a b : 𝕜) → 𝟘 ≤ a → 𝟘 ≤ b → a + b ≡ 𝟙 → a • s + b • s ⊆ s)
+    iff_pointwise_add-subset {s} =
+        (λ hc a b ha hb hab.
+            rw Set.subset_def (in_all λ w. in_all λ hw. enc (fwd hc a b ha hb hab w (dec hw))),
+          λ hh. fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+            Set.mem_of_subset_of_mem (hh a b ha hb hab)
+              (Set.mem-image2_of_mem (Set.mem-image_of_mem _ hx) (Set.mem-image_of_mem _ hy)))
       where
-        lt1 : (a : ℝ) → a - 𝟙 < a
-        lt1 a = by_numbers (over_field ℝ) (reify terms) tt
+        fwd :
+            Convex 𝕜 s → (a b : 𝕜) → 𝟘 ≤ a → 𝟘 ≤ b → a + b ≡ 𝟙 → (w : E) → w ∈ a • s + b • s → w ∈ s
+        fwd hc a b ha hb hab w hw = obtain (Set.mem-image2.0 hw) λ p hp. obtain hp.1 λ r hr.
+            obtain ((Set.mem-image _ _ _).0 hp.0) λ u' hu.
+              obtain ((Set.mem-image _ _ _).0 hr.0) λ v' hv.
+                rw (← hr.1, ← hu.1, ← hv.1)
+                  (StarConvex.unfold («unfold» hc u' hu.0) v' hv.0 a b ha hb hab)
 
-        cont : (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ)
-            → LowerSemicontinuous (Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c)
-        cont l c = Continuous.lower_semicontinuous (
-            Continuous.add
-              (Pi.Continuous-dom_restrict_apply s
-                (Continuous.comp' RcLike.Continuous-re (ContinuousLinearMap.continuous l)))
-              Continuous.const)
+    pub Set-combo_subset :
+        {s : Set E} → Convex 𝕜 s → {a b : 𝕜} → 𝟘 ≤ a → 𝟘 ≤ b → a + b ≡ 𝟙 → a • s + b • s ⊆ s
+    Set-combo_subset h₁ h₂ h₃ h₄ = grind iff_pointwise_add-subset
 
-        mem_f : (f : ↥ s → ℝ)
-            → f ∈ set_of (λ (f : ↥ s → ℝ).
-              f ≤ᵖ Set.dom_restrict s φ
-              ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-                f ≡ᵖ Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c)
-            → f ≤ Set.dom_restrict s φ
-              × ∃₂ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-                f ≡ Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c
-        mem_f f h = dec unfold Set ◌∈ᵖ◌ in h
+    pub empty : Convex 𝕜 {E = E} ∅
+    unfolding Set.Unwrapᵖ ⊥ᵖ ◌∈ᵖ◌
+    empty = fold λ x hx. absurd (out_false hx)
 
-        ne_f :
-            Set.Nonempty s
-            → Set.Nonempty (
-                set_of λ (f : ↥ s → ℝ).
-                  f ≤ᵖ Set.dom_restrict s φ
-                  ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-                    f ≡ᵖ Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c)
-        ne_f hs = obtain (Set.Nonempty.unfold hs) λ x hx.
-            obtain₂ (exists_affine-le_of_lt {𝕜 = 𝕜} hx (lt1 (φ x)) hsc hφc hφcv) λ l c hlc.
-              Set.Nonempty.fold (
-                ∣ (Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c,
-                  unfold Set ◌∈ᵖ◌ in in_and hlc.0 (in_ex l (in_ex c in_refl))) ∣₁)
+    pub univ : Convex 𝕜 {E = E} Set.univ
+    univ = fold λ x _. StarConvex.univ x
 
-        hl :
-            Set.Nonempty s
-            → IsLub
-                (set_of λ (f : ↥ s → ℝ).
-                  f ≤ᵖ Set.dom_restrict s φ
-                  ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ).
-                    f ≡ᵖ Set.dom_restrict s (RcLike.re· ∘ ⟦ l ⟧) + Function.const (↥ s) c)
-                (Set.dom_restrict s φ)
-        hl hs = rw (s_sup-affine-eq hsc hφc hφcv) at (
-            IsLub.cs_sup (ne_f hs)
-              (BddAbove.def.1 (∣ (Set.dom_restrict s φ, λ y hy. (mem_f y hy).0) ∣₁)))
+    pub inter : {s t : Set E} (hs : Convex 𝕜 s) (ht : Convex 𝕜 t) → Convex 𝕜 (s ∩ t)
+    inter {s} {t} hs ht = fold λ x hx.
+        StarConvex.inter («unfold» hs x ((Set.mem-inter_iff x s t).0 hx).0)
+          («unfold» ht x ((Set.mem-inter_iff x s t).0 hx).1)
 
-        ne' : {G : Set (↥ s → ℝ)} → IsLub G (Set.dom_restrict s φ) → Set.Nonempty s → Set.Nonempty G
-        ne' h hs = suppose_not λ n. obtain (Set.Nonempty.unfold hs) λ x hx. lt_irrefl _ (
-            lt_of_le_of_lt
-              (Pi.le_def.0
-                (IsBot.unfold (IsLub.empty_iff.0 (rw (Set.not-Nonempty_iff_eq-empty.0 n) at h))
-                  λ y. Set.dom_restrict s φ y - 𝟙)
-                (x, hx))
-              (lt1 _))
+    pub s_inter : {S : Set (Set E)} (h : (s : Set E) → s ∈ S → Convex 𝕜 s) → Convex 𝕜 (⋂₀ S)
+    s_inter h =
+        fold λ x hx. StarConvex.s_inter λ t ht. «unfold» (h t ht) x (Set.mem-s_inter.0 hx t ht)
 
-    -- The sequential version of `s_sup_of_Countable-affine-eq`.
-    pub s_sup_of_Nat-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {s : Set E} {φ : E → ℝ} (hsc : IsClosed s)
-        (hφc : LowerSemicontinuousOn φ s) (hφcv : ConvexOn ℝ s φ)
-        → ∃₂ λ (l : ℕ → E →L⟨ 𝕜 ⟩ 𝕜) (c : ℕ → ℝ).
-          ((i : ℕ)
-            → Set.dom_restrict s (RcLike.re· ∘ ⟦ l i ⟧) + Function.const (↥ s) (c i)
-              ≤ Set.dom_restrict s φ)
-          × ⨆ (λ (i : ℕ). Set.dom_restrict s (RcLike.re· ∘ ⟦ l i ⟧) + Function.const (↥ s) (c i))
-            ≡ Set.dom_restrict s φ
-    unfolding Function.const Set.dom_restrict
-    s_sup_of_Nat-affine-eq {s} {φ} hsc hφc hφcv =
-        obtain (s_sup_of_Countable-affine-eq hsc hφc hφcv) λ F hF.
-          by_em (Set.Nonempty F)
-            (λ hn. obtain (Set.Countable.exists_eq-range hF.0 hn) λ f hf.
-              let mem : (i : ℕ) → f i ∈ F =
-                λ i. subst (λ t. f i ∈ t) (sym hf) (Set.mem-range_self i) in
-              let hi : (i : ℕ)
-                  → ∃ λ (p : (E →L⟨ 𝕜 ⟩ 𝕜) × ℝ).
-                    El (
-                      f i ≡ᵖ Set.dom_restrict s (RcLike.re· ∘ ⟦ p.0 ⟧) + Function.const (↥ s) p.1) =
-                λ i. obtain₂ (hF.1.1 (f i) (mem i)).1 λ l c e. ∣ ((l, c), in_eq e) ∣₁ in
-              let lc : ℕ → (E →L⟨ 𝕜 ⟩ 𝕜) × ℝ = λ i. Classical.choose (in_exists (hi i)) in
-              let eq : (i : ℕ)
-                  → f i
-                    ≡ Set.dom_restrict s (RcLike.re· ∘ ⟦ (lc i).0 ⟧)
-                      + Function.const (↥ s) (lc i).1 =
-                λ i. out_eq (Classical.choose_spec (in_exists (hi i))) in
-              witness₂ (λ i. (lc i).0) (λ i. (lc i).1)
-                (λ i. subst (λ g. g ≤ Set.dom_restrict s φ) (eq i) (hF.1.1 (f i) (mem i)).0,
-                  ap i_sup (fun_ext λ i. sym (eq i))
-                    ∙ sym s_sup-range
-                    ∙ ap s_sup (sym hf)
-                    ∙ hF.1.0))
-            λ hn.
-              let hE : F ≡ ∅ = Set.not-Nonempty_iff_eq-empty.0 hn in
-              let z : (x : ↥ s) → φ x.0 ≡ 𝟘 = λ x.
-                fun_ext⁻ (sym hF.1.0 ∙ ap s_sup hE) x
-                ∙ s_sup_apply {α = Set.Elem {α = E} s} {β = λ x'. Real}
-                ∙ i_sup_of_empty' ⦃empι = Set.Elem.is_empty _⦄ _
-                ∙ Real.s_sup-empty in
-              let zl : E →L⟨ 𝕜 ⟩ 𝕜 = 𝟘 in
-              let G0 : Set.dom_restrict s (RcLike.re· ∘ ⟦ zl ⟧) + Function.const (↥ s) 𝟘
-                  ≡ Set.dom_restrict s φ =
-                fun_ext λ x.
-                  add-zero _
-                  ∙ ap ⟦ RcLike-re {K = 𝕜} ⟧ (fun_ext⁻ (FunLike.coe-zero {F = E →L⟨ 𝕜 ⟩ 𝕜}) x.0)
-                  ∙ map-zero (RcLike-re {K = 𝕜})
-                  ∙ sym (z x) in
-              witness₂ (λ _. zl) (λ _. 𝟘) (λ i. rw G0 (le_refl _), ci_sup-const ∙ G0)
+    pub i_inter {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {s : ι → Set E} (h : (i : ι) → Convex 𝕜 (s i)) → Convex 𝕜 (⋂ s)
+    i_inter {s} h =
+        rw (← Set.s_inter-range s)
+          (s_inter λ t. (Set.forall_mem-range {p = λ t. El (Convexᵖ 𝕜 t)}).1 h t)
 
-    -- A function `φ : E → ℝ` that is convex and lower-semicontinuous is the supremum of a family of
-    -- continuous affine linear functions.
-    pub univ-s_sup-affine-eq :
-        {φ : E → ℝ} (hφc : LowerSemicontinuous φ) (hφcv : ConvexOn ℝ Set.univ φ)
-        → s_sup (
-            set_of λ f.
-              f ≤ᵖ φ
-              ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ). f ≡ᵖ RcLike.re· ∘ ⟦ l ⟧ + Function.const E c)
-          ≡ φ
-    unfolding Function.const Set Set.dom_restrict Set.univ i_sup ◌∈ᵖ◌ ◌≤ᵖ◌
-    univ-s_sup-affine-eq hφc hφcv = fun_ext λ x.
-        ap s_sup (
-          Set.ext λ y.
-            (λ h. obtain (Set.mem-range.0 h) λ f e. Set.mem-range.1 (
-                ∣ ((λ z. f.0 z.0,
-                    in_and (in_all λ z. f.1 ⬝₀ ⬝ z.0) (
-                      obtain (out_ex (f.1 ⬝₁)) λ l hl.
-                        obtain (out_ex hl)
-                          λ c q. in_ex l (in_ex c (in_eq (ap (λ k z. k z.0) (out_eq q)))))),
-                  e) ∣₁),
-              λ h. obtain (Set.mem-range.0 h) λ g e. Set.mem-range.1 (
-                ∣ ((λ z. g.0 (z, in_true),
-                    in_and (in_all λ z. g.1 ⬝₀ ⬝ (z, in_true)) (
-                      obtain (out_ex (g.1 ⬝₁)) λ l hl.
-                        obtain (out_ex hl) λ c q.
-                          in_ex l (in_ex c (in_eq (ap (λ k z. k (z, in_true)) (out_eq q)))))),
-                  e) ∣₁)))
-        ∙ fun_ext⁻ (s_sup-affine-eq IsClosed.univ (LowerSemicontinuousOn.univ_iff.1 hφc) hφcv)
-            (x, in_true)
+  pub i_inter₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ {s : (i : ι) → κ i → Set E}
+      (h : (i : ι) (j : κ i) → Convex 𝕜 (s i j))
+      → Convex 𝕜 (⋂ λ (i : ι). ⋂ (s i))
+  i_inter₂ h = grind i_inter
 
-    -- The countable version of `univ-s_sup-affine-eq`.
-    pub univ-s_sup_of_Countable-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {φ : E → ℝ} (hφc : LowerSemicontinuous φ)
-        (hφcv : ConvexOn ℝ Set.univ φ)
-        → ∃ λ (𝓕' : Set (E → ℝ)).
-          Set.Countable 𝓕'
-          × (s_sup 𝓕' ≡ φ
-              × ((f : E → ℝ)
-                  → f ∈ 𝓕'
-                  → f ≤ φ
-                    × ∃₂ λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ). f ≡ RcLike.re· ∘ ⟦ l ⟧ + Function.const E c))
-    unfolding Function.const Set Set.dom_restrict
-    univ-s_sup_of_Countable-affine-eq {φ} hφc hφcv =
-        let A = λ (l : E →L⟨ 𝕜 ⟩ 𝕜) (c : ℝ). ⟦ RcLike-re {K = 𝕜} ⟧ ∘ ⟦ l ⟧ + Function.const E c in
-        let 𝓕 : Set (E → ℝ) = set_of λ f. f ≤ᵖ φ ∧ᵖ ∃₂ᵖ λ l c. f ≡ᵖ A l c in
-        let ne : Set.Nonempty 𝓕 =
-          obtain
-            (exists_affine-le_of_lt {𝕜 = 𝕜} (Set.mem-univ 𝟘) (lt1 (φ 𝟘)) IsClosed.univ
-              (LowerSemicontinuousOn.univ_iff.1 hφc) hφcv)
-            λ l h₁. obtain h₁ λ c hlc. Set.Nonempty.fold (
-              ∣ (A l c,
-                unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  in_and (in_all λ x. hlc.0 ⬝ (x, Set.mem-univ x))
-                    (in_ex l (in_ex c in_refl))) ∣₁) in
-        obtain
-          (exists_Countable-LowerSemicontinuous-IsLub
-            (λ f hf.
-              let e : ∃₂ λ l c. f ≡ A l c = unfold ◌∈ᵖ◌ in dec (hf ⬝₁) in
-              obtain e λ l h₁. obtain h₁ λ c hlc. Continuous.lower_semicontinuous (
-                subst Continuous (sym hlc) (
-                  Continuous.add
-                    (Continuous.comp' RcLike.Continuous-re (ContinuousLinearMap.continuous l))
-                    Continuous.const)))
-            (subst (IsLub 𝓕) (univ-s_sup-affine-eq hφc hφcv)
-              (IsLub.cs_sup ne (BddAbove.def.1 (∣ (φ, λ y hy. unfold ◌∈ᵖ◌ in hy ⬝₀) ∣₁)))))
-          λ 𝓕' h. ∣ (𝓕', (h.1.0,
-            (IsLub.cs_sup-eq h.1.1 (
-              suppose_not λ n.
-                not-le.1 (lt1 (φ 𝟘))
-                  unfold ◌≤ᵖ◌ in
-                    IsBot.unfold
-                      (IsLub.empty_iff.0
-                        (subst (λ t. IsLub t φ) (Set.not-Nonempty_iff_eq-empty.0 n) h.1.1))
-                      (λ x. φ x - 𝟙)
-                    ⬝ 𝟘),
-            λ f hf.
-              let m = Set.mem_of_subset_of_mem h.0 hf in unfold ◌∈ᵖ◌ in (m ⬝₀, dec (m ⬝₁))))) ∣₁
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
+    pub prod {κ μ} :
+        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃s𝕜 : Semiring 𝕜⦄
+        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
+        ⦃smul𝕜F : SMul 𝕜 F⦄ {s : Set E} {t : Set F} (hs : Convex 𝕜 s) (ht : Convex 𝕜 t)
+        → Convex 𝕜 (s ×ˢ t)
+    prod hs ht = fold λ x hx.
+        StarConvex.prod («unfold» hs x.0 (Set.mem-prod.0 hx).0)
+          («unfold» ht x.1 (Set.mem-prod.0 hx).1)
+
+    pub pi {κ μ} :
+        ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : ι → Type μ}
+        ⦃cE : (a : ι) → Coded (E a)⦄ ⦃mE : (i : ι) → AddCommMonoid (E i)⦄
+        ⦃smul𝕜E : (i : ι) → SMul 𝕜 (E i)⦄ {s : Set ι} {t : (i : ι) → Set (E i)}
+        (ht : (i : ι) → i ∈ s → Convex 𝕜 (t i))
+        → Convex 𝕜 (Set.pi s t)
+    unfolding Set Set.pi ∀ᵖ ◌∈ᵖ◌
+    pi ht = fold λ x hx. StarConvex.pi λ i hi. «unfold» (ht i hi) (x i) (hx ⬝ i ⬝ hi)
+
+pub mod Directed where
+  pub Convex-i_union {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {s : ι → Set E} (hdir : Directed ◌⊆ᵖ◌ s) (hc : (i : ι) → Convex 𝕜 (s i))
+      → Convex 𝕜 (⋃ s)
+  unfolding ◌≤ᵖ◌
+  Convex-i_union hdir hc = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+      Set.mem-i_union.1 (
+        obtain (Set.mem-i_union.0 hx) λ i hxi. obtain (Set.mem-i_union.0 hy) λ j hyj.
+          obtain (Directed.unfold hdir i j) λ k hk. ∣ (k,
+            StarConvex.unfold (Convex.unfold (hc k) x (Set.Subset.unfold hk.0 x hxi)) y
+              (Set.Subset.unfold hk.1 y hyj) a b ha hb hab) ∣₁)
+
+pub mod DirectedOn where
+  pub Convex-s_union {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ {c : Set (Set E)}
+      (hdir : DirectedOn ◌⊆ᵖ◌ c) (hc : (A : Set E) → A ∈ c → Convex 𝕜 A)
+      → Convex 𝕜 (⋃₀ c)
+  Convex-s_union hdir hc =
+      rw Set.s_union-eq-i_union (Directed.Convex-i_union (iff_Directed.0 hdir) λ A. hc A.0 A.1)
+
+pub mod Convex where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ where
+    pub univᵖ : ⦃smul𝕜E : SMul 𝕜 E⦄ → Convexᵖ 𝕜 {E = E} Set.univ ≡ ⊤ᵖ
+    univᵖ = eq-true univ
+
+    pub set_of_pred-const_imp : ⦃smul𝕜E : SMul 𝕜 E⦄ {s : Set E} {P : Ω} (hs : Convex 𝕜 s)
+        → Convex 𝕜 (set_of λ (x : E). P →ᵖ x ∈ᵖ s)
+    unfolding Set ◌∈ᵖ◌
+    set_of_pred-const_imp hs = fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+        in_all λ p. StarConvex.unfold («unfold» hs x (hx ⬝ p)) y (hy ⬝ p) a b ha hb hab
+
+    pub iff_open_segment-subset : ⦃mod𝕜E : Module 𝕜 E⦄ ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ {s : Set E}
+        → Convex 𝕜 s ↔ ((x : E) → x ∈ s → (y : E) → y ∈ s → Root.open_segment 𝕜 x y ⊆ s)
+    iff_open_segment-subset =
+        (λ hc x hx. (StarConvex.iff_open_segment-subset hx).0 («unfold» hc x hx),
+          λ hh. fold λ x hx. (StarConvex.iff_open_segment-subset hx).1 (hh x hx))
+
+    pub iff_forall_pos : ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+        → Convex 𝕜 s ↔ (
+            (x : E)
+            → x ∈ s
+            → (y : E) → y ∈ s
+            → (a b : 𝕜) → 𝟘 < a
+            → 𝟘 < b
+            → a + b ≡ 𝟙
+            → a • x + b • y ∈ s)
+    iff_forall_pos = (λ hc x hx. (StarConvex.iff_forall_pos hx).0 («unfold» hc x hx),
+        λ hh. fold λ x hx. (StarConvex.iff_forall_pos hx).1 (hh x hx))
+
+    pub iff_Pairwise-pos : ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+        → Convex 𝕜 s
+          ↔ Set.Pairwise s
+              λ x y. ∀₂ᵖ λ (a b : 𝕜). 𝟘 <ᵖ a →ᵖ 𝟘 <ᵖ b →ᵖ a + b ≡ᵖ 𝟙 →ᵖ a • x + b • y ∈ᵖ s
+    iff_Pairwise-pos =
+        Iff.trans iff_forall_pos (λ h. Set.Pairwise.fold λ x hx y hy _. enc (h x hx y hy),
+          λ h x hx y hy a b ha hb hab.
+            or_elim (eq-or-ne x y) (λ h. rw (← h, combo_self hab) (rw (← h) at hy))
+              λ hxy. Set.Pairwise.unfold h x hx y hy hxy ⬝ a ⬝ b ⬝ ha ⬝ hb ⬝ in_eq hab)
+
+    pub StarConvex-iff :
+        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ {s : Set E} {x : E} (hs : Convex 𝕜 s)
+        (h : Set.Nonempty s)
+        → StarConvex 𝕜 x s ↔ x ∈ s
+    StarConvex-iff hs h = search (star_convex, StarConvex.mem)
+
+pub mod Set where
+  pub mod Subsingleton where
+    pub convex {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+        (h : Subsingleton s)
+        → Convex 𝕜 s
+    convex h = grind (Convex.iff_Pairwise-pos, pairwise)
+
+pub mod Convex where
+  pub singleton {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (c : E)
+      → Convex 𝕜 ｛ c ｝ˢ
+  singleton c = search (Set.Subsingleton.convex, Set.Subsingleton.singleton)
+
+  pub zero {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      → Convex 𝕜 {E = E} 𝟘
+  zero = Convex.singleton _
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+    pub segment :
+        ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        ⦃or𝕜 : IsOrderedRing 𝕜⦄ (x y : E)
+        → Convex 𝕜 (x ─⟨ 𝕜 ⟩ y)
+    unfolding mathlib.Analysis.Convex.Segment.segment ◌∈ᵖ◌
+    segment x y = fold λ p hp. StarConvex.fold λ q hq a b ha hb hab.
+        unfold Set in
+        obtain (out_ex (sg hp)) λ ap h0. obtain (out_ex h0) λ bp h. obtain (out_ex (sg hq)) λ aq k0.
+          obtain (out_ex k0) λ bq k. in_ex (a * ap + b * aq) (
+            in_ex (a * bp + b * bq) (
+              in_and (add_nonneg (mul_nonneg ha (h ⬝₀)) (mul_nonneg hb (k ⬝₀))) (
+                in_and (add_nonneg (mul_nonneg ha (h ⬝₁ ⬝₀)) (mul_nonneg hb (k ⬝₁ ⬝₀))) (
+                  in_and
+                    (in_eq (
+                      rw (add-add-add_comm, ← mul-add a, ← mul-add b, out_eq (h ⬝₁ ⬝₁ ⬝₀),
+                        out_eq (k ⬝₁ ⬝₁ ⬝₀), mul-one, mul-one, hab)))
+                    (in_eq (
+                      rw (← out_eq (h ⬝₁ ⬝₁ ⬝₁), ← out_eq (k ⬝₁ ⬝₁ ⬝₁),
+                          mathlib.Prelude.Algebra.add-smul (a * ap) (b * aq) x,
+                          mathlib.Prelude.Algebra.add-smul (a * bp) (b * bq) y, mul-smul a ap x,
+                          mul-smul b aq x, mul-smul a bp y, mul-smul b bq y,
+                          smul-add a (ap • x) (bp • y), smul-add b (aq • x) (bq • y))
+                        (by_abel_monoid (reify vectors) tt)))))))
       where
-        lt1 : (a : ℝ) → a - 𝟙 < a
-        lt1 a = linarith (over_field ℝ) (reify terms) found tt
+        sg : {z : E}
+            → z ∈ (x ─⟨ 𝕜 ⟩ y)
+            → El (∃₂ᵖ λ (a' b' : 𝕜). 𝟘 ≤ᵖ a' ∧ᵖ 𝟘 ≤ᵖ b' ∧ᵖ a' + b' ≡ᵖ 𝟙 ∧ᵖ a' • x + b' • y ≡ᵖ z)
+        sg h = unfold Set in h
 
-    -- The sequential version of `univ-s_sup_of_Countable-affine-eq`.
-    pub univ-s_sup_of_Nat-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {φ : E → ℝ} (hφc : LowerSemicontinuous φ)
-        (hφcv : ConvexOn ℝ Set.univ φ)
-        → ∃₂ λ (l : ℕ → E →L⟨ 𝕜 ⟩ 𝕜) (c : ℕ → ℝ).
-          ((i : ℕ) → RcLike.re· ∘ ⟦ l i ⟧ + Function.const E (c i) ≤ φ)
-          × ⨆ (λ (i : ℕ). RcLike.re· ∘ ⟦ l i ⟧ + Function.const E (c i)) ≡ φ
-    unfolding Function.const Set Set.dom_restrict Set.univ ◌∈ᵖ◌ ◌≤ᵖ◌
-    univ-s_sup_of_Nat-affine-eq hφc hφcv =
-        obtain₂ (s_sup_of_Nat-affine-eq IsClosed.univ (LowerSemicontinuousOn.univ_iff.1 hφc) hφcv)
-          λ (l : ℕ → E →L⟨ 𝕜 ⟩ 𝕜) c (hle, hsup).
-            witness₂ l c (λ i. in_all λ x. hle i ⬝ (x, in_true),
-              fun_ext λ x.
-                simp i_sup_apply
-                  (simp (Set.dom_restrict_apply, i_sup_apply) at (congr_fun hsup (x, in_true))))
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        ⦃mod𝕜F : Module 𝕜 F⦄ where
+      -- See `Convex.semilinear_image` for a version for semilinear maps, but requiring that `𝕜` be
+      -- a linear order, instead of just a partial order.
+      pub linear_image : {s : Set E} (hs : Convex 𝕜 s) (f : E →ₗ⟨ 𝕜 ⟩ F) → Convex 𝕜 (⟦ f ⟧ '' s)
+      unfolding Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌
+      linear_image hs f = iff_forall_pos.1 λ p hp q hq a b ha hb hab. obtain (out_ex hp) λ x hx.
+          obtain (out_ex hq) λ y hy. in_ex (a • x + b • y) (
+            in_and (iff_forall_pos.0 hs x (out_and hx).0 y (out_and hy).0 a b ha hb hab) (
+              in_eq (
+                rw (LinearMap.map-add f, LinearMap.map-smul f, LinearMap.map-smul f,
+                    out_eq (out_and hx).1, out_eq (out_and hy).1)
+                  refl)))
 
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄
-      ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
-      ⦃lcE : LocallyConvexSpace ℝ E⦄ where
-    -- The real version of `s_sup-affine-eq`.
-    pub Real-s_sup-affine-eq :
-        {s : Set E} {φ : E → ℝ} (hsc : IsClosed s) (hφc : LowerSemicontinuousOn φ s)
-        (hφcv : ConvexOn ℝ s φ)
-        → s_sup (
-            set_of λ f.
-              f ≤ᵖ Set.dom_restrict s φ
-              ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ ℝ ⟩ ℝ) (c : ℝ).
-                f ≡ᵖ Set.dom_restrict s ⟦ l ⟧ + Function.const (↥ s) c)
-          ≡ Set.dom_restrict s φ
-    unfolding DFunLike.coe
-    Real-s_sup-affine-eq hsc hφc hφcv = s_sup-affine-eq hsc hφc hφcv
+      pub IsLinear-image :
+          {s : Set E} (hs : Convex 𝕜 s) {f : E → F} (hf : IsLinearMap 𝕜 f) → Convex 𝕜 (f '' s)
+      unfolding DFunLike.coe IsLinearMap.mk'
+      IsLinear-image hs {f} hf = linear_image hs (IsLinearMap.mk' f hf)
 
-    -- The real version of `s_sup_of_Countable-affine-eq`.
-    pub Real-s_sup_of_Countable-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {s : Set E} {φ : E → ℝ} (hsc : IsClosed s)
-        (hφc : LowerSemicontinuousOn φ s) (hφcv : ConvexOn ℝ s φ)
-        → ∃ λ (𝓕' : Set (↥ s → ℝ)).
-          Set.Countable 𝓕'
-          × (s_sup 𝓕' ≡ Set.dom_restrict s φ
-              × ((f : ↥ s → ℝ)
-                  → f ∈ 𝓕'
-                  → f ≤ Set.dom_restrict s φ
-                    × ∃₂ λ (l : E →L⟨ ℝ ⟩ ℝ) (c : ℝ).
-                      f ≡ Set.dom_restrict s ⟦ l ⟧ + Function.const (↥ s) c))
-    unfolding DFunLike.coe
-    Real-s_sup_of_Countable-affine-eq hsc hφc hφcv = s_sup_of_Countable-affine-eq hsc hφc hφcv
+      pub linear_preimage : {s : Set F} (hs : Convex 𝕜 s) (f : E →ₗ⟨ 𝕜 ⟩ F) → Convex 𝕜 (⟦ f ⟧ ⁻¹' s)
+      linear_preimage hs f = iff_forall_pos.1 λ x hx y hy a b ha hb hab. Set.mem-preimage.1 (
+          rw (LinearMap.map-add f, LinearMap.map-smul f, LinearMap.map-smul f)
+            (iff_forall_pos.0 hs (⟦ f ⟧ x) (Set.mem-preimage.0 hx) (⟦ f ⟧ y) (Set.mem-preimage.0 hy)
+              a b ha hb hab))
 
-    -- The real version of `s_sup_of_Nat-affine-eq`.
-    pub Real-s_sup_of_Nat-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {s : Set E} {φ : E → ℝ} (hsc : IsClosed s)
-        (hφc : LowerSemicontinuousOn φ s) (hφcv : ConvexOn ℝ s φ)
-        → ∃₂ λ (l : ℕ → E →L⟨ ℝ ⟩ ℝ) (c : ℕ → ℝ).
-          ((i : ℕ) → Set.dom_restrict s ⟦ l i ⟧ + Function.const (↥ s) (c i) ≤ Set.dom_restrict s φ)
-          × ⨆ (λ (i : ℕ). Set.dom_restrict s ⟦ l i ⟧ + Function.const (↥ s) (c i))
-            ≡ Set.dom_restrict s φ
-    unfolding DFunLike.coe
-    Real-s_sup_of_Nat-affine-eq hsc hφc hφcv = s_sup_of_Nat-affine-eq hsc hφc hφcv
+      pub IsLinear-preimage :
+          {s : Set F} (hs : Convex 𝕜 s) {f : E → F} (hf : IsLinearMap 𝕜 f) → Convex 𝕜 (f ⁻¹' s)
+      unfolding DFunLike.coe IsLinearMap.mk'
+      IsLinear-preimage hs {f} hf = linear_preimage hs (IsLinearMap.mk' f hf)
 
-    -- The real version of `univ-s_sup-affine-eq`.
-    pub Real-univ-s_sup-affine-eq :
-        {φ : E → ℝ} (hφc : LowerSemicontinuous φ) (hφcv : ConvexOn ℝ Set.univ φ)
-        → s_sup
-            (set_of λ f. f ≤ᵖ φ ∧ᵖ ∃₂ᵖ λ (l : E →L⟨ ℝ ⟩ ℝ) (c : ℝ). f ≡ᵖ ⟦ l ⟧ + Function.const E c)
-          ≡ φ
-    unfolding DFunLike.coe
-    Real-univ-s_sup-affine-eq hφc hφcv = univ-s_sup-affine-eq hφc hφcv
+  pub add {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s t : Set E}
+      (hs : Convex 𝕜 s) (ht : Convex 𝕜 t)
+      → Convex 𝕜 (s + t)
+  add hs ht = rw (← Set.add-image-prod) (IsLinear-image (prod hs ht) IsLinearMap.IsLinearMap-add)
 
-    -- The real version of `univ-s_sup_of_Countable-affine-eq`.
-    pub Real-univ-s_sup_of_Countable-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {φ : E → ℝ} (hφc : LowerSemicontinuous φ)
-        (hφcv : ConvexOn ℝ Set.univ φ)
-        → ∃ λ (𝓕' : Set (E → ℝ)).
-          Set.Countable 𝓕'
-          × (s_sup 𝓕' ≡ φ
-              × ((f : E → ℝ)
-                  → f ∈ 𝓕'
-                  → f ≤ φ × ∃₂ λ (l : E →L⟨ ℝ ⟩ ℝ) (c : ℝ). f ≡ ⟦ l ⟧ + Function.const E c))
-    unfolding DFunLike.coe
-    Real-univ-s_sup_of_Countable-affine-eq hφc hφcv = univ-s_sup_of_Countable-affine-eq hφc hφcv
+mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+  -- The convex sets form an additive submonoid under pointwise addition.
+  unfoldable pub convex_add_submonoid : AddSubmonoid (Set E)
+  convex_add_submonoid = record {
+    to_add_subsemigroup = record {
+      carrier = set_of λ s. Convexᵖ 𝕜 s;
+      add_mem'' = unfold Set ◌∈ᵖ◌ in λ _ _. Convex.add;
+    };
+    zero_mem'' = unfold Set ◌∈ᵖ◌ in Convex.zero;
+  }
 
-    -- The real version of `univ-s_sup_of_Nat-affine-eq`.
-    pub Real-univ-s_sup_of_Nat-affine-eq :
-        ⦃hlE : HereditarilyLindelofSpace E⦄ {φ : E → ℝ} (hφc : LowerSemicontinuous φ)
-        (hφcv : ConvexOn ℝ Set.univ φ)
-        → ∃₂ λ (l : ℕ → E →L⟨ ℝ ⟩ ℝ) (c : ℕ → ℝ).
-          ((i : ℕ) → ⟦ l i ⟧ + Function.const E (c i) ≤ φ)
-          × ⨆ (λ (i : ℕ). ⟦ l i ⟧ + Function.const E (c i)) ≡ φ
-    unfolding DFunLike.coe
-    Real-univ-s_sup_of_Nat-affine-eq hφc hφcv = univ-s_sup_of_Nat-affine-eq hφc hφcv
+  pub coe-convex_add_submonoid : ⟦ convex_add_submonoid ⟧ ≡ set_of λ s. Convexᵖ 𝕜 s
+  unfolding SetLike.coe convex_add_submonoid
+  coe-convex_add_submonoid = refl
+
+pub mem-convex_add_submonoid {ℓ κ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+    ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+    → s ∈ convex_add_submonoid 𝕜 E ↔ Convex 𝕜 s
+unfolding Convexᵖ Set.Unwrapᵖ SetLike.coe convex_add_submonoid ∀ᵖ ◌∈ᵖ◌
+mem-convex_add_submonoid = Iff.rfl
+
+pub mod Convex where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
+    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+      pub List-sum :
+          {l : List (Set E)} (h : (i : Set E) → i ∈ l → Convex 𝕜 i) → Convex 𝕜 (List.sum l)
+      unfolding Convexᵖ Set.Unwrapᵖ SetLike.coe convex_add_submonoid ∀ᵖ ◌∈ᵖ◌
+      List-sum h = AddSubmonoid.List-sum-mem (convex_add_submonoid 𝕜 E) h
+
+      pub Multiset-sum :
+          {s : Multiset (Set E)} (h : (i : Set E) → i ∈ s → Convex 𝕜 i) → Convex 𝕜 (Multiset.sum s)
+      unfolding Convexᵖ Set.Unwrapᵖ SetLike.coe convex_add_submonoid ∀ᵖ ◌∈ᵖ◌
+      Multiset-sum {s} h = AddSubmonoid.Multiset-sum-mem (convex_add_submonoid 𝕜 E) s h
+
+      pub sum {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι} (t : ι → Set E)
+          (h : (i : ι) → i ∈ s → Convex 𝕜 (t i))
+          → Convex 𝕜 (∑∈ s t)
+      unfolding Set Set.coded SetLike.coe convex_add_submonoid ◌∈ᵖ◌
+      sum t h = AddSubmonoid.sum-mem (convex_add_submonoid 𝕜 E) h
+
+      pub vadd : {s : Set E} (hs : Convex 𝕜 s) (z : E) → Convex 𝕜 (z +ᵥ s)
+      vadd hs z = let c = add (singleton z) hs in rw Set.singleton-add at c
+
+      pub translate : {s : Set E} (hs : Convex 𝕜 s) (z : E) → Convex 𝕜 ((z +◌) '' s)
+      translate hs z = grind vadd
+
+      -- The translation of a convex set is also convex.
+      pub translate_preimage_right :
+          {s : Set E} (hs : Convex 𝕜 s) (z : E) → Convex 𝕜 ((λ (x : E). z + x) ⁻¹' s)
+      translate_preimage_right hs z = iff_forall_pos.1 λ x hx y hy a b ha hb hab.
+          let h =
+            iff_forall_pos.0 hs (z + x) (Set.mem-preimage.0 hx) (z + y) (Set.mem-preimage.0 hy) a b
+              ha hb hab in
+          Set.mem-preimage.1 (
+            rw (smul-add a z x, smul-add b z y, add-add-add_comm, ← Root.add-smul a b z, hab,
+                one-smul 𝕜 z)
+              at h)
+
+      -- The translation of a convex set is also convex.
+      pub translate_preimage_left :
+          {s : Set E} (hs : Convex 𝕜 s) (z : E) → Convex 𝕜 ((λ (x : E). x + z) ⁻¹' s)
+      translate_preimage_left hs z = simp (add_comm {G = E}) (translate_preimage_right hs z)
+
+    pub iic {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mβ : AddCommMonoid β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+        ⦃psmm𝕜β : PosSMulMono 𝕜 β⦄ (r : β)
+        → Convex 𝕜 (Set.Iic r)
+    unfolding Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    iic {β} r = iff_forall_pos.1 λ x hx y hy a b ha hb hab.
+        let h : a • x + b • y ≤ a • r + b • r =
+          add-le-add {α = β} (smul-le-smul_of_nonneg_left {α = 𝕜} {β = β} hx (le_of_lt ha))
+            (smul-le-smul_of_nonneg_left {α = 𝕜} {β = β} hy (le_of_lt hb)) in
+        rw (combo_self hab r) at h
+
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+        ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄
+        ⦃mod𝕜β : Module 𝕜 β⦄ ⦃psmm𝕜β : PosSMulMono 𝕜 β⦄ (r : β) where
+      pub ici : Convex 𝕜 (Set.Ici r)
+      unfolding Set.Ici Set.Iic ◌≤ᵖ◌
+      ici = let h = iic (OrderDual.wrap r) in unfold OrderDual in h
+
+      pub icc : (s : β) → Convex 𝕜 (Set.Icc r s)
+      icc s = rw (← Set.Ici.inter-Iic) (inter ici (iic s))
+
+    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄
+        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mβ : AddCommMonoid β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+        ⦃psmm𝕜β : PosSMulMono 𝕜 β⦄ {f : E → β} (h : IsLinearMap 𝕜 f) (r : β) where
+      pub half_space-le : Convex 𝕜 (set_of λ (w : E). f w ≤ᵖ r)
+      unfolding Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      half_space-le = IsLinear-preimage (iic r) h
+
+      pub half_space-ge : Convex 𝕜 (set_of λ (w : E). r ≤ᵖ f w)
+      unfolding Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      half_space-ge = IsLinear-preimage (ici r) h
+
+      pub hyperplane : Convex 𝕜 (set_of λ (w : E). f w ≡ᵖ r)
+      unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+      hyperplane =
+          let e : (λ (w : E). f w ≡ᵖ r) ≡ (λ w. f w ≤ᵖ r ∧ᵖ r ≤ᵖ f w) = fun_ext λ w.
+            propext (λ p. in_and (le_antisymm_iff.0 (out_eq p)).0 (le_antisymm_iff.0 (out_eq p)).1,
+              λ p. in_eq (le_antisymm_iff.1 (p ⬝₀, p ⬝₁))) in
+          rw e (inter half_space-le half_space-ge)
+
+    pub iio {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mβ : AddCommMonoid β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃ocamβ : IsOrderedCancelAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+        ⦃psmsm𝕜β : PosSMulStrictMono 𝕜 β⦄ (r : β)
+        → Convex 𝕜 (Set.Iio r)
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    iio r = fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+        or_elim (eq-or-lt_of_le ha)
+          (λ h.
+            rw (← h, zero-smul 𝕜 x, zero-add (b • y), rw (← h, zero-add b) at hab, one-smul _) hy)
+          λ ha'.
+            lt_of_lt_of_eq
+              (add-lt-add_of_lt_of_le (smul-lt-smul_of_pos_left hx ha')
+                (smul-le-smul_of_nonneg_left (le_of_lt hy) hb))
+              (combo_self hab r)
+
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+        ⦃mβ : AddCommMonoid β⦄ ⦃oβ : PartialOrder β⦄ ⦃ocamβ : IsOrderedCancelAddMonoid β⦄
+        ⦃mod𝕜β : Module 𝕜 β⦄ ⦃psmsm𝕜β : PosSMulStrictMono 𝕜 β⦄ (r : β) where
+      pub ioi : Convex 𝕜 (Set.Ioi r)
+      unfolding Set.Iio Set.Ioi ◌<ᵖ◌
+      ioi = let h = iio (OrderDual.wrap r) in unfold OrderDual in h
+
+      pub ioo : (s : β) → Convex 𝕜 (Set.Ioo r s)
+      ioo s = rw (← Set.Ioi-inter-Iio) (inter ioi (iio s))
+
+      pub ico : (s : β) → Convex 𝕜 (Set.Ico r s)
+      ico s = rw (← Set.Ici.inter-Iio) (inter (ici r) (iio s))
+
+      pub ioc : (s : β) → Convex 𝕜 (Set.Ioc r s)
+      ioc s = rw (← Set.Ioi-inter-Iic) (inter ioi (iic s))
+
+    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄
+        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mβ : AddCommMonoid β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃ocamβ : IsOrderedCancelAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+        ⦃psmsm𝕜β : PosSMulStrictMono 𝕜 β⦄ {f : E → β} (h : IsLinearMap 𝕜 f) (r : β) where
+      pub half_space-lt : Convex 𝕜 (set_of λ (w : E). f w <ᵖ r)
+      unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+      half_space-lt = IsLinear-preimage (iio r) h
+
+      pub half_space-gt : Convex 𝕜 (set_of λ (w : E). r <ᵖ f w)
+      unfolding Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+      half_space-gt = IsLinear-preimage (ioi r) h
+
+    pub u_icc {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mβ : AddCommMonoid β⦄
+        ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+        ⦃psmm𝕜β : PosSMulMono 𝕜 β⦄ (r s : β)
+        → Convex 𝕜 ⟦⟦ r ， s ⟧⟧
+    unfolding Set.Icc Set.u_icc
+    u_icc r s = icc _ _
+
+    -- Lift the convexity of a set up through a scalar tower.
+    pub lift {κ μ} :
+        {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
+        ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (R : Type μ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃oR : PartialOrder R⦄ ⦃modRE : Module R E⦄ ⦃modR𝕜 : Module R 𝕜⦄ ⦃stR : IsScalarTower R 𝕜 E⦄
+        ⦃smpmR𝕜 : SMulPosMono R 𝕜⦄ {s : Set E} (hs : Convex 𝕜 s)
+        → Convex R s
+    lift R hs = fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+        rw (smul_assoc a 𝟙 x, one-smul 𝕜, smul_assoc b 𝟙 y, one-smul 𝕜) at
+          (StarConvex.unfold («unfold» hs x hx) y hy (a • 𝟙) (b • 𝟙) (p ha) (p hb)
+            (rw (← Root.add-smul {R = R} {M = 𝕜}, hab, one-smul R)))
+      where
+        p : {c : R} → 𝟘 ≤ c → 𝟘 ≤ c • 𝟙 {α = 𝕜}
+        p h = le_trans (le_of_eq (sym (zero-smul R 𝟙))) (smul-le-smul_of_nonneg_right h zero-le-one)
+
+pub mod MonotoneOn where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : LinearOrder E⦄
+      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃oβ : PartialOrder β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {s : Set E} {f : E → β} (hf : MonotoneOn f s) (hs : Convex 𝕜 s)
+      (r : β) where
+    pub Convex-le : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ f x ≤ᵖ r)
+    unfolding Set ◌∈ᵖ◌
+    Convex-le = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+        let m = StarConvex.unfold (Convex.unfold hs x (hx ⬝₀)) y (hy ⬝₀) a b ha hb hab in
+        in_and m (
+          le_trans
+            (MonotoneOn.unfold hf _ m _ (max_rec' {α = E} (λ z. El (z ∈ᵖ s)) (hx ⬝₀) (hy ⬝₀))
+              (Convex.combo_le-max x y ha hb hab))
+            (max_rec' (λ z. El (f z ≤ᵖ r)) (hx ⬝₁) (hy ⬝₁)))
+
+    pub Convex-lt : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ f x <ᵖ r)
+    unfolding Set ◌∈ᵖ◌
+    Convex-lt = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+        let m = StarConvex.unfold (Convex.unfold hs x (hx ⬝₀)) y (hy ⬝₀) a b ha hb hab in
+        in_and m (
+          lt_of_le_of_lt
+            (MonotoneOn.unfold hf _ m _ (max_rec' {α = E} (λ z. El (z ∈ᵖ s)) (hx ⬝₀) (hy ⬝₀))
+              (Convex.combo_le-max x y ha hb hab))
+            (max_rec' (λ z. El (f z <ᵖ r)) (hx ⬝₁) (hy ⬝₁)))
+
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : LinearOrder E⦄
+      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃oβ : PartialOrder β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {s : Set E} {f : E → β} (hf : MonotoneOn f s) (hs : Convex 𝕜 s)
+      (r : β) where
+    pub Convex-ge : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ r ≤ᵖ f x)
+    Convex-ge =
+        let h =
+          Convex-le {𝕜 = 𝕜} (dual hf) (unfold OrderDual.of_dual Set in hs) (OrderDual.wrap r) in
+        unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set ◌≤ᵖ◌ in h
+
+    pub Convex-gt : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ r <ᵖ f x)
+    Convex-gt =
+        let h =
+          Convex-lt {𝕜 = 𝕜} (dual hf) (unfold OrderDual.of_dual Set in hs) (OrderDual.wrap r) in
+        unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set ◌<ᵖ◌ in h
+
+pub mod AntitoneOn {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ}
+    ⦃cβ : Coded β⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
+    ⦃oE : LinearOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃oβ : PartialOrder β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+    ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {s : Set E} {f : E → β} (hf : AntitoneOn f s) (hs : Convex 𝕜 s)
+    (r : β) where
+  pub Convex-le : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ f x ≤ᵖ r)
+  Convex-le =
+      let hf' : MonotoneOn (λ x. OrderDual.wrap (f x)) s =
+        unfold AntitoneOnᵖ MonotoneOnᵖ OrderDual ◌≤ᵖ◌ in hf in
+      let h = MonotoneOn.Convex-ge hf' hs (OrderDual.wrap r) in unfold OrderDual ◌≤ᵖ◌ in h
+
+  pub Convex-lt : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ f x <ᵖ r)
+  Convex-lt =
+      let hf' : MonotoneOn (λ x. OrderDual.wrap (f x)) s =
+        unfold AntitoneOnᵖ MonotoneOnᵖ OrderDual ◌≤ᵖ◌ in hf in
+      let h = MonotoneOn.Convex-gt hf' hs (OrderDual.wrap r) in unfold OrderDual ◌<ᵖ◌ in h
+
+  pub Convex-ge : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ r ≤ᵖ f x)
+  Convex-ge =
+      let hf' : MonotoneOn (λ x. OrderDual.wrap (f x)) s =
+        unfold AntitoneOnᵖ MonotoneOnᵖ OrderDual ◌≤ᵖ◌ in hf in
+      let h = MonotoneOn.Convex-le hf' hs (OrderDual.wrap r) in unfold OrderDual ◌≤ᵖ◌ in h
+
+  pub Convex-gt : Convex 𝕜 (set_of λ (x : E). x ∈ᵖ s ∧ᵖ r <ᵖ f x)
+  Convex-gt =
+      let hf' : MonotoneOn (λ x. OrderDual.wrap (f x)) s =
+        unfold AntitoneOnᵖ MonotoneOnᵖ OrderDual ◌≤ᵖ◌ in hf in
+      let h = MonotoneOn.Convex-lt hf' hs (OrderDual.wrap r) in unfold OrderDual ◌<ᵖ◌ in h
+
+pub mod Monotone where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : LinearOrder E⦄
+      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃oβ : PartialOrder β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {f : E → β} (hf : Monotone f) (r : β) where
+    pub Convex-le : Convex 𝕜 (set_of λ (x : E). f x ≤ᵖ r)
+    Convex-le =
+        subst (Convex 𝕜) Set.sep-univ (MonotoneOn.Convex-le (monotone_on hf Set.univ) Convex.univ r)
+
+    pub Convex-lt : Convex 𝕜 (set_of λ (x : E). f x <ᵖ r)
+    Convex-lt =
+        subst (Convex 𝕜) Set.sep-univ (MonotoneOn.Convex-lt (monotone_on hf Set.univ) Convex.univ r)
+
+    pub Convex-ge : Convex 𝕜 (set_of λ (x : E). r ≤ᵖ f x)
+    Convex-ge =
+        subst (Convex 𝕜) Set.sep-univ (MonotoneOn.Convex-ge (monotone_on hf Set.univ) Convex.univ r)
+
+    pub Convex-gt : Convex 𝕜 (set_of λ (x : E). r <ᵖ f x)
+    Convex-gt =
+        subst (Convex 𝕜) Set.sep-univ (MonotoneOn.Convex-gt (monotone_on hf Set.univ) Convex.univ r)
+
+pub mod Antitone where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃oE : LinearOrder E⦄
+      ⦃oamE : IsOrderedAddMonoid E⦄ ⦃oβ : PartialOrder β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {f : E → β} (hf : Antitone f) (r : β) where
+    pub Convex-le : Convex 𝕜 (set_of λ (x : E). f x ≤ᵖ r)
+    Convex-le = rw (← Set.sep-univ) (AntitoneOn.Convex-le (antitone_on hf Set.univ) Convex.univ r)
+
+    pub Convex-lt : Convex 𝕜 (set_of λ (x : E). f x <ᵖ r)
+    Convex-lt = rw (← Set.sep-univ) (AntitoneOn.Convex-lt (antitone_on hf Set.univ) Convex.univ r)
+
+    pub Convex-ge : Convex 𝕜 (set_of λ (x : E). r ≤ᵖ f x)
+    Convex-ge = rw (← Set.sep-univ) (AntitoneOn.Convex-ge (antitone_on hf Set.univ) Convex.univ r)
+
+    pub Convex-gt : Convex 𝕜 (set_of λ (x : E). r <ᵖ f x)
+    Convex-gt = rw (← Set.sep-univ) (AntitoneOn.Convex-gt (antitone_on hf Set.univ) Convex.univ r)
+
+pub mod Convex where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ where
+    mod _ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} (hs : Convex 𝕜 s) where
+      pub smul : (c : 𝕜) → Convex 𝕜 (c • s)
+      unfolding DFunLike.coe LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+      smul c = rw (← Set.image-smul) (linear_image hs (⟦ LinearMap.lsmul 𝕜 E ⟧ c))
+
+      pub smul-preimage : (c : 𝕜) → Convex 𝕜 ((λ (z : E). c • z) ⁻¹' s)
+      unfolding DFunLike.coe LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+      smul-preimage c = linear_preimage hs (⟦ LinearMap.lsmul 𝕜 E ⟧ c)
+
+      pub affinity : (z : E) (c : 𝕜) → Convex 𝕜 ((λ x. z + c • x) '' s)
+      affinity z c = simp Set.image-image at (vadd (smul c) z)
+
+    pub open_segment :
+        ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (a b : E)
+        → Convex 𝕜 (Root.open_segment 𝕜 a b)
+    unfolding mathlib.Analysis.Convex.Segment.open_segment Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    open_segment a b = iff_open_segment-subset.1 λ p hp q hq. dec (
+        Set.Subset.fold λ z hz. obtain (out_ex hp) λ ap h0. obtain (out_ex h0) λ bp h.
+          obtain (out_ex hq) λ aq k0. obtain (out_ex k0) λ bq k. obtain (out_ex hz) λ c l0.
+            obtain (out_ex l0) λ d l. in_ex (c * ap + d * aq) (
+              in_ex (c * bp + d * bq) (
+                in_and (P (l ⬝₀) (h ⬝₀) (l ⬝₁ ⬝₀) (k ⬝₀)) (
+                  in_and (P (l ⬝₀) (h ⬝₁ ⬝₀) (l ⬝₁ ⬝₀) (k ⬝₁ ⬝₀)) (
+                    in_and
+                      (in_eq (
+                        LinearCombination.eq_of_eq
+                          (LinearCombination.add-eq-eq
+                            (LinearCombination.add-eq-eq
+                              (LinearCombination.mul-const-eq (out_eq (h ⬝₁ ⬝₁ ⬝₀)) c)
+                              (LinearCombination.mul-const-eq (out_eq (k ⬝₁ ⬝₁ ⬝₀)) d))
+                            (out_eq (l ⬝₁ ⬝₁ ⬝₀)))
+                          (by_semiring (reify terms) tt)))
+                      (in_eq (
+                        rw (← out_eq (l ⬝₁ ⬝₁ ⬝₁), ← out_eq (h ⬝₁ ⬝₁ ⬝₁), ← out_eq (k ⬝₁ ⬝₁ ⬝₁))
+                          (by_semimodule 𝕜 (reify vectors) tt))))))))
+      where
+        P : {x y s t : 𝕜}
+            → El (𝟘 <ᵖ x)
+            → El (𝟘 <ᵖ y)
+            → El (𝟘 <ᵖ s)
+            → El (𝟘 <ᵖ t)
+            → El (𝟘 <ᵖ x * y + s * t)
+        P e f g i = add-pos' (mul-pos e f) (mul-pos g i)
+
+pub convex-vadd {ℓ κ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+    ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} (a : E)
+    → Convex 𝕜 (a +ᵥ s) ↔ Convex 𝕜 s
+convex-vadd {s} a = (λ h. rw (neg-vadd-vadd a s) at (Convex.vadd h (- a)), λ h. Convex.vadd h a)
+
+pub mod AffineSubspace where
+  -- Affine subspaces are convex.
+  pub convex {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (Q : AffineSubspace 𝕜 E E)
+      → Convex 𝕜 ⟦ Q ⟧
+  unfolding SetLike.coe
+  convex Q = Convex.fold λ x hx.
+      StarConvex.fold λ y hy a b ha hb hab.
+        rw (Convex.combo_eq-smul-sub-add hab) (smul-vsub-vadd-mem' Q b hy hx hx)
+
+pub mod Convex where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄
+        ⦃gF : AddCommGroup F⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ where
+      -- The preimage of a convex set under an affine map is convex.
+      pub affine-preimage :
+          (f : E →ᵃ⟨ 𝕜 ， E ， F ⟩ F) {s : Set F} (hs : Convex 𝕜 s) → Convex 𝕜 (⟦ f ⟧ᵃ ⁻¹' s)
+      unfolding Set ◌∈ᵖ◌
+      affine-preimage f hs = fold λ x hx. StarConvex.affine-preimage f («unfold» hs _ hx)
+
+      -- The image of a convex set under an affine map is convex.
+      pub affine-image :
+          {s : Set E} (f : E →ᵃ⟨ 𝕜 ， E ， F ⟩ F) (hs : Convex 𝕜 s) → Convex 𝕜 (⟦ f ⟧ᵃ '' s)
+      unfolding Set Set.image ∃ᵖ ◌∈ᵖ◌
+      affine-image {s} f hs = fold λ z hz. obtain (out_ex hz) λ x h.
+          subst (λ w'. StarConvex 𝕜 w' (⟦ f ⟧ᵃ '' s)) (out_eq (out_and h).1)
+            (StarConvex.affine-image f («unfold» hs x (out_and h).0))
+
+    mod _ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+      pub neg : {s : Set E} (hs : Convex 𝕜 s) → Convex 𝕜 (- s)
+      neg hs = search (IsLinear-preimage, IsLinearMap.IsLinearMap-neg)
+
+      pub sub : {s t : Set E} (hs : Convex 𝕜 s) (ht : Convex 𝕜 t) → Convex 𝕜 (s - t)
+      sub {s} {t} hs ht = rw (sub-eq-add-neg s t) (add hs (neg ht))
+
+      pub add-smul-mem :
+          ⦃arm𝕜 : AddRightMono 𝕜⦄ {s : Set E} (hs : Convex 𝕜 s) {x y : E} (hx : x ∈ s)
+          (hy : x + y ∈ s) {t : 𝕜} (ht : t ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙)
+          → x + t • y ∈ s
+      unfolding Set.Icc ◌∈ᵖ◌
+      add-smul-mem hs {x} {y} hx hy {t} ht =
+          let hi : El (𝟘 ≤ᵖ t ∧ᵖ t ≤ᵖ 𝟙) = unfold Set in ht in
+          let h : x + t • y ≡ (𝟙 - t) • x + t • (x + y) =
+            rw (sub-smul 𝟙 t x, one-smul 𝕜 x, smul-add t x y) (by_abel (reify vectors) tt) in
+          rw h (
+            StarConvex.unfold (Convex.unfold hs x hx) (x + y) hy (𝟙 - t) t
+              (sub_nonneg_of_le (hi ⬝₁)) (hi ⬝₀) (sub-add_cancel 𝟙 t))
+
+      pub smul-mem_of_zero-mem :
+          ⦃arm𝕜 : AddRightMono 𝕜⦄ {s : Set E} (hs : Convex 𝕜 s) {x : E} (zero_mem : 𝟘 {α = E} ∈ s)
+          (hx : x ∈ s) {t : 𝕜} (ht : t ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙)
+          → t • x ∈ s
+      smul-mem_of_zero-mem hs {x} zero_mem hx ht =
+          rw (zero-add {M = E}) at (add-smul-mem hs {y = x} zero_mem (rw (zero-add x) hx) ht)
+
+      pub MapsTo-line_map :
+          ⦃arm𝕜 : AddRightMono 𝕜⦄ {s : Set E} (h : Convex 𝕜 s) {x y : E} (hx : x ∈ s) (hy : y ∈ s)
+          → MapsTo ⟦ AffineMap.line_map {k = 𝕜} {V1 = E} x y ⟧ᵃ (Set.Icc 𝟘 𝟙) s
+      MapsTo-line_map h {x} {y} hx hy =
+          MapsTo.iff_image-subset.1
+            (rw (← segment-eq-image-line_map 𝕜 x y) (segment-subset h hx hy))
+
+      pub line_map-mem :
+          ⦃arm𝕜 : AddRightMono 𝕜⦄ {s : Set E} (h : Convex 𝕜 s) {x y : E} (hx : x ∈ s) (hy : y ∈ s)
+          {t : 𝕜} (ht : t ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙)
+          → ⟦ AffineMap.line_map {V1 = E} x y ⟧ᵃ t ∈ s
+      line_map-mem h hx hy {t} ht = MapsTo.unfold (MapsTo-line_map h hx hy) t ht
+
+      pub add-smul-sub-mem :
+          ⦃arm𝕜 : AddRightMono 𝕜⦄ {s : Set E} (h : Convex 𝕜 s) {x y : E} (hx : x ∈ s) (hy : y ∈ s)
+          {t : 𝕜} (ht : t ∈ Set.Icc (𝟘 {α = 𝕜}) 𝟙)
+          → x + t • (y - x) ∈ s
+      unfolding AffineMap.const AffineMap.line_map DFunLike.coe Function.const LinearMap.smul_right
+          LinearMap.to_affine_map
+      add-smul-sub-mem h {x} hx hy ht = rw (add_comm x) (line_map-mem h hx hy ht)
+
+    pub semilinear_image {μ ν} :
+        ⦃s𝕜 : Semiring 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ {𝕜' : Type μ}
+        ⦃c𝕜' : Coded 𝕜'⦄ ⦃s𝕜' : Semiring 𝕜'⦄ ⦃o𝕜' : PartialOrder 𝕜'⦄ {F' : Type ν} ⦃cF' : Coded F'⦄
+        ⦃mF' : AddCommMonoid F'⦄ ⦃mod𝕜'F' : Module 𝕜' F'⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {σ : 𝕜 →+* 𝕜'}
+        ⦃rhsσ : RingHomSurjective σ⦄ {s : Set E} (hs : Convex 𝕜 s)
+        (hσ : (s t : 𝕜) → ⟦ σ ⟧ s ≤ ⟦ σ ⟧ t ↔ s ≤ t) (f : E →ₛₗ⟨ σ ⟩ F')
+        → Convex 𝕜' (⟦ f ⟧ '' s)
+    unfolding Set Set.image ◌∈ᵖ◌
+    semilinear_image {𝕜'} ⦃rhsσ⦄ {s} hs hσ f = fold λ x a.
+        obtain {P = λ x'. x' ∈ s × ⟦ f ⟧ x' ≡ x} (dec a) λ x (hx, right).
+          subst (λ x. StarConvex 𝕜' x (⟦ f ⟧ '' s)) right
+            (StarConvex.fold λ y a.
+              obtain {P = λ y'. y' ∈ s × ⟦ f ⟧ y' ≡ y} (dec a) λ y (hy, right').
+                rw (← right') λ a b. obtain (Surjective.unfold rhsσ.is_surjective' a) λ r h.
+                  obtain (Surjective.unfold rhsσ.is_surjective' b) λ t h'.
+                    rw (← h, ← h')
+                      λ ha hb hab. dec (
+                        in_ex (r • x + t • y) (
+                          in_and
+                            (StarConvex.unfold («unfold» hs x hx) y hy r t
+                              ((hσ 𝟘 r).0 (rw map-zero ha)) ((hσ 𝟘 t).0 (rw map-zero hb))
+                              (Injective.unfold
+                                (Injective.of_eq_imp_le λ u v e. (hσ u v).0 (le_of_eq e)) (r + t) 𝟙
+                                (rw (map-add, map-one) hab)))
+                            (in_eq (simp (map-add, LinearMap.map-smulₛₗ))))))
+
+    pub subadditive_le :
+        ⦃s𝕜 : Semiring 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃or𝕜 : IsOrderedRing 𝕜⦄
+        ⦃smul𝕜E : SMul 𝕜 E⦄ {f : E → 𝕜} (hf1 : (x y : E) → f (x + y) ≤ f x + f y)
+        (hf2 : (c : 𝕜) (x : E) → 𝟘 ≤ c → f (c • x) ≤ c * f x) (B : 𝕜)
+        → Convex 𝕜 (set_of λ (x : E). f x ≤ᵖ B)
+    unfolding Set ◌∈ᵖ◌
+    subadditive_le hf1 hf2 B = fold λ x hx. StarConvex.fold λ y hy a b ha hb hab.
+        le_trans (hf1 _ _) (
+          le_trans (add-le-add (hf2 a x ha) (hf2 b y hb)) (
+            le_trans
+              (add-le-add (smul-le-smul_of_nonneg_left hx ha) (smul-le-smul_of_nonneg_left hy hb))
+              (le_of_eq (
+                sym (mathlib.Prelude.Algebra.add-smul a b B)
+                ∙ ap (λ t. t • B) hab
+                ∙ one-smul 𝕜 B))))
+
+    pub midpoint-mem :
+        ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ {s : Set E} {x y : E} (h : Convex 𝕜 s)
+        (hx : x ∈ s) (hy : y ∈ s)
+        → midpoint 𝕜 E x y ∈ s
+    midpoint-mem {x} {y} h hx hy =
+        Set.mem_of_subset_of_mem (segment-subset h hx hy) (midpoint-mem-segment x y)
+
+    mod _ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+        ⦃mod𝕜E : Module 𝕜 E⦄ where
+      -- Alternative definition of set convexity, using division.
+      pub iff_div : {s : Set E}
+          → Convex 𝕜 s ↔ (
+              (x : E)
+              → x ∈ s
+              → (y : E) → y ∈ s
+              → (a b : 𝕜) → 𝟘 ≤ a
+              → 𝟘 ≤ b
+              → 𝟘 < a + b
+              → (a / (a + b)) • x + (b / (a + b)) • y ∈ s)
+      unfolding Convexᵖ
+      iff_div = iff_by (simp StarConvex.iff_divᵖ)
+
+      pub mem-smul_of_zero-mem :
+          {s : Set E} (h : Convex 𝕜 s) {x : E} (zero_mem : 𝟘 {α = E} ∈ s) (hx : x ∈ s) {t : 𝕜}
+          (ht : 𝟙 ≤ t)
+          → x ∈ t • s
+      unfolding Set Set.Icc ◌∈ᵖ◌ ◌∧ᵖ◌
+      mem-smul_of_zero-mem {s} h {x} zero_mem hx ht =
+          (Set.mem-smul-Set_iff_inv-smul-mem₀
+              (ne_of_gt (
+                lt_of_lt_of_le
+                  (zero-lt-one
+                    ⦃h = NeZero.one
+                      ⦃ntM₀ = mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing-to_nontrivial⦄⦄)
+                  ht))
+              s x).1
+            (smul-mem_of_zero-mem h zero_mem hx
+              (in_and ((inv_nonneg).1 (le_trans zero-le-one ht)) (inv-le-one_of_one-le₀ ht)))
+
+      pub exists_mem-add-smul-eq :
+          {s : Set E} (h : Convex 𝕜 s) {x y : E} {p q : 𝕜} (hx : x ∈ s) (hy : y ∈ s) (hp : 𝟘 ≤ p)
+          (hq : 𝟘 ≤ q)
+          → ∃ λ (z : E). z ∈ s × (p + q) • z ≡ p • x + q • y
+      exists_mem-add-smul-eq h {x} {y} {p} {q} hx hy hp hq =
+          by_em (p ≡ 𝟘 × q ≡ 𝟘)
+            (λ (e1, e2). ∣ (x, (hx, rw (e1, e2) (by_module 𝕜 (reify vectors) tt))) ∣₁)
+            λ n.
+              let hpq : 𝟘 < p + q =
+                lt_of_le_of_ne' (add_nonneg hp hq) λ e. n ((add-eq-zero_iff_of_nonneg hp hq).0 e) in
+              let ne : p + q ≢ 𝟘 = ne_of_gt hpq in
+              let e1 : (p + q) * (p / (p + q)) ≡ p =
+                field_simp (in_field 𝕜 ⨾ ne) (reify terms) found tt in
+              let e2 : (p + q) * (q / (p + q)) ≡ q =
+                field_simp (in_field 𝕜 ⨾ ne) (reify terms) found tt in
+              let w : (p + q) • ((p / (p + q)) • x + (q / (p + q)) • y)
+                  ≡ ((p + q) * (p / (p + q))) • x + ((p + q) * (q / (p + q))) • y =
+                by_module 𝕜 (reify vectors) tt in
+              ∣ ((p / (p + q)) • x + (q / (p + q)) • y, (iff_div.0 h x hx y hy p q hp hq hpq,
+                w ∙ rw (e1, e2) refl)) ∣₁
+
+      pub add-smul : {s : Set E} (h_conv : Convex 𝕜 s) {p q : 𝕜} (hp : 𝟘 ≤ p) (hq : 𝟘 ≤ q)
+          → (p + q) • s ≡ p • s + q • s
+      unfolding Set Set.image Set.image2 ◌∈ᵖ◌ ◌≤ᵖ◌
+      add-smul {s} h_conv {p} {q} hp hq = le_antisymm (Set.add-smul-subset p q s) (
+          dec (
+            Set.Subset.fold λ x hx. obtain (out_ex hx) λ a h.
+              obtain (out_ex (out_and h).0) λ v' hv'. obtain (out_ex (out_and h).1) λ b h2.
+                obtain (out_ex (out_and h2).0) λ w hw'.
+                  obtain (exists_mem-add-smul-eq h_conv (out_and hv').0 (out_and hw').0 hp hq)
+                    λ z (hz, ez). in_ex z (
+                      in_and hz (
+                        in_eq (
+                          ez
+                          ∙ ap₂ ◌+◌ (out_eq (out_and hv').1) (out_eq (out_and hw').1)
+                          ∙ out_eq (out_and h2).1)))))
+
+      pub add-half_self_eq_self :
+          {s : Set E} (h_conv : Convex 𝕜 s) → (#⟨ 𝕜 ⟩ 2) ⁻¹ • s + (#⟨ 𝕜 ⟩ 2) ⁻¹ • s ≡ s
+      add-half_self_eq_self {s} h_conv = rw (← add-smul h_conv h h, e, one-smul 𝕜 s)
+        where
+          h : ◌≤◌ 𝟘 (#⟨ 𝕜 ⟩ 2 ⁻¹)
+          h = inv_nonneg.1 (Nat.of_nat_nonneg 2)
+
+          e : Path 𝕜 (#⟨ 𝕜 ⟩ 2 ⁻¹ + #⟨ 𝕜 ⟩ 2 ⁻¹) 𝟙
+          e = by_field (reify terms) tt
+
+pub mod OrdConnected where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ where
+    -- #### Convex sets in an ordered space
+    -- Relates `Convex` and `OrdConnected`.
+
+    pub Convex-of_IsChain :
+        ⦃oE : PartialOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {s : Set E} (hs : OrdConnected s) (h : IsChain ◌≤ᵖ◌ s)
+        → Convex 𝕜 s
+    Convex-of_IsChain hs h = Convex.iff_segment-subset.1 λ x hx y hy.
+        or_elim (IsChain.total h hx hy) (λ hxy. le_trans (segment-subset-Icc hxy) (out hs hx hy))
+          λ hyx. rw (segment_symm 𝕜 x y) (le_trans (segment-subset-Icc hyx) (out hs hy hx))
+
+    pub convex :
+        ⦃oE : LinearOrder E⦄ ⦃oamE : IsOrderedAddMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        ⦃psmm𝕜E : PosSMulMono 𝕜 E⦄ {s : Set E} (hs : OrdConnected s)
+        → Convex 𝕜 s
+    convex hs = search (Convex-of_IsChain, IsChain.of_Trichotomous)
+
+pub mod Convex where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ {s : Set 𝕜} where
+    pub iff_OrdConnected : Convex 𝕜 s ↔ OrdConnected s
+    iff_OrdConnected =
+        Iff.trans iff_segment-subset
+          (Iff.trans (simp segment-eq-u_icc Iff.rfl) (Iff.symm OrdConnected.iff_u_icc-subset))
+
+    pub iff_OrdConnectedᵖ : Convexᵖ 𝕜 s ≡ OrdConnectedᵖ s
+    iff_OrdConnectedᵖ = eqv iff_OrdConnected
+
+    pub ord_connected : Convex 𝕜 s → OrdConnected s
+    ord_connected h = iff_OrdConnected.0 h
+
+pub mod Submodule where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+    -- #### Convexity of submodules/subspaces
+
+    pub convex : (K : Submodule 𝕜 E) → Convex 𝕜 ⟦ K ⟧
+    unfolding ◌∈ᵖ◌
+    convex K = Convex.fold λ x hx.
+        StarConvex.fold λ y hy a b ha hb hab. add-mem {s = K} (smul-mem K a hx) (smul-mem K b hy)
+
+    pub star_convex : (K : Submodule 𝕜 E) → StarConvex 𝕜 𝟘 ⟦ K ⟧
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    star_convex K = Convex.unfold (convex K) 𝟘 (zero-mem K)
+
+    pub Convex-semilinear_range {μ ν} :
+        {𝕜' : Type μ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃s𝕜' : Semiring 𝕜'⦄ {F' : Type ν} ⦃cF' : Coded F'⦄
+        ⦃mF' : AddCommMonoid F'⦄ ⦃mod𝕜'F' : Module 𝕜' F'⦄ {σ : 𝕜' →+* 𝕜}
+        ⦃rhsσ : RingHomSurjective σ⦄ (f : F' →ₛₗ⟨ σ ⟩ E)
+        → Convex 𝕜 ⟦ LinearMap.range f ⟧
+    Convex-semilinear_range f = convex _
+
+pub mod Convex where
+  pub of_nonneg_surjective_algebra_map {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (A : Type κ) ⦃cA : Coded A⦄
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ ⦃oR : PartialOrder R⦄
+      ⦃oA : PartialOrder A⦄ ⦃fsmRA : FaithfulSMul R A⦄ {s : Set M}
+      (halg : Set.Ici 𝟘 ⊆ ⟦ algebra_map R A ⟧ '' Set.Ici 𝟘) (hs : Convex R s)
+      → Convex A s
+  unfolding Set Set.Ici Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  of_nonneg_surjective_algebra_map {R} A {s} halg hs = fold λ u' hu.
+      StarConvex.fold λ v' hv a b ha hb hab. obtain (out_ex (halg ⬝ a ⬝ ha)) λ c hc.
+        obtain (out_ex (halg ⬝ b ⬝ hb)) λ d hd.
+          let hc2 = out_eq (out_and hc).1 in
+          let hd2 = out_eq (out_and hd).1 in
+          subst (λ z. z ∈ s)
+            (sym (ap₂ (λ x y. x + y) (algebra_map_smul A c u') (algebra_map_smul A d v'))
+              ∙ ap₂ (λ x y. x • u' + y • v') hc2 hd2)
+            (StarConvex.unfold («unfold» hs u' hu) v' hv c d (out_and hc).0 (out_and hd).0 (
+              (FaithfulSMul.algebra_map-eq-one_iff R A).0
+                (rw (algebra_map-coe-add c d, hc2, hd2) hab)))
+
+-- ── rulesets
+pub ruleset simps =
+    (Convex.singleton, mem-convex_add_submonoid, convex-vadd, coe-convex_add_submonoid)

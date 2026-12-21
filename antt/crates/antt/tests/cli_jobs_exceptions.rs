@@ -1,264 +1,336 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! THE EXCEPTIONS to "what antt says of a library does not depend on `-j`" (docs/parallelism.md, "The
-//! exceptions"), pinned AS THEY ARE: what `-j 1` says and what `-j 4` says. A change that cures one fails
-//! its test here, and takes the exception out of the docs with the test. An exception that nobody knows
-//! of has no test here: tests/schedule_oracle.rs and tests/walks_oracle.rs are to catch it (neither
-//! sets `--arena-nodes`: whatever a term arena that fills does is under the first exception).
-//!
-//! One more case of the first, a run that a full arena ends at every `-j`, is pinned in
-//! tests/cli_dir_cache.rs, `an_arena_that_fills_while_a_cached_module_loads_retires_no_artifact`.
+//! The last line of `antt check` over a project, "… checked together: …". People read that line alone, so it must never look like a pass where the
+//! exit status is other than 0. The counts of declarations in it can: a module that stops (at a layout error, a parse error, a `use` line that names a
+//! module with errors) has few declarations in them, or none. So the line says what is amiss behind its count of modules. Where all is in order it
+//! reads as it always has. (A program goes by the exit status: the counts themselves are as they were.)
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::process::Command;
 
-/// A project of one library `p` with these modules, written afresh under the temporary directory.
-fn project(tag: &str, modules: &[(String, String)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("antt-exceptions-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("src")).expect("a directory");
-    let file = r#"{ "name": "p" }"#;
-    common::write(root.join(antt_elab::project::PROJECT_FILE), file).expect("written");
-    for (module, text) in modules {
-        common::write(root.join(format!("src/{module}.antt")), text).expect("written");
+const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n";
+const USES_A: &str = "from l.A use ℕ, zero\n\nabbrev pub z : ℕ\nz = zero\n";
+/// (items at column 5, and then a line at column 3)
+const LAYOUT_ERROR: &str = "pub data ℕ : Type 0 where\n    zero : ℕ\n  suc : ℕ → ℕ\n";
+const ONE_LIBRARY: &str = r#"{"name": "l"}"#;
+const CHECK: &[&str] = &["check", "--no-cache", "-j", "1", "."];
+const STOPS: &str = "so the counts may fall short";
+
+/// A project in a folder of its own, removed on drop.
+struct Project(std::path::PathBuf);
+
+/// What a run of antt said.
+struct Said {
+    code: Option<i32>,
+    /// the counts behind "checked together: ", less the seconds
+    counts: String,
+    stdout: String,
+    /// both streams
+    all: String,
+}
+
+impl Project {
+    fn new(tag: &str, project: &str) -> Project {
+        let dir = option_env!("CARGO_TARGET_TMPDIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join(format!("antt-last-line-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a directory");
+        common::lay_project(&dir, project);
+        Project(dir)
     }
-    root
-}
 
-/// `antt check -j threads flags… root`: the exit status, and both streams, standard output first, less
-/// the seconds.
-fn check(
-    root: &Path,
-    cache: Option<&Path>,
-    threads: usize,
-    flags: &[&str],
-) -> (Option<i32>, String) {
-    let mut c = std::process::Command::new(common::antt_program());
-    c.args(["check", "-j", &threads.to_string()]).args(flags);
-    match cache {
-        Some(dir) => c.env("ANTT_CACHE_DIR", dir),
-        None => c.arg("--no-cache"),
-    };
-    let out = (c.arg(root).env_remove("ANTT_CACHE_DEBUG").output()).expect("antt runs");
-    let (said, err) = (
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-    let lines: Vec<&str> = (said.lines().chain(err.lines()))
-        .map(|l| l.rsplit_once(", in ").map_or(l, |(before, _)| before))
-        .collect();
-    (out.status.code(), lines.join("\n"))
-}
+    /// Writes `files`. These tests' kit then lays each library's root, with a `mod` line for each file. A path that begins with `+` is written after
+    /// that, so no `mod` line names it.
+    fn write(&self, files: &[(&str, &str)]) {
+        let (loose, named): (Vec<_>, Vec<_>) =
+            files.iter().partition(|(file, _)| file.starts_with('+'));
+        for (file, text) in named {
+            let path = self.0.join(file);
+            std::fs::create_dir_all(path.parent().expect("in the folder")).expect("a directory");
+            common::write(path, text).expect("a file");
+        }
+        for (file, text) in loose {
+            std::fs::write(self.0.join(&file[1..]), text).expect("a file");
+        }
+    }
 
-/// The artifacts under `cache` go, the record packs stay.
-fn leave_the_records_alone(cache: &Path) {
-    let mut dirs = vec![cache.to_path_buf()];
-    while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).expect("a directory").flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                dirs.push(p);
-            } else if !p.to_string_lossy().ends_with(".decls.oantt") {
-                common::remove_file(p).expect("removed");
-            }
+    fn antt(&self, args: &[&str]) -> Said {
+        let out = Command::new(common::antt_program())
+            .env("ANTT_CACHE_DIR", self.0.join("cache"))
+            .current_dir(&self.0)
+            .args(args)
+            .output()
+            .expect("antt runs");
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        let all = stdout.clone() + &String::from_utf8_lossy(&out.stderr);
+        // (it is the LAST line that is read alone)
+        let counts = (all.lines().last())
+            .and_then(|line| line.split_once(" checked together: "))
+            .map_or("", |(_, counts)| {
+                counts
+                    .rsplit_once(", in ")
+                    .map_or(counts, |(counts, _)| counts)
+            });
+        Said {
+            code: out.status.code(),
+            counts: counts.to_string(),
+            stdout,
+            all,
         }
     }
 }
 
-/// The names that items keep (here: what the clauses call the argument after the one that they match on) all stay in the one session.
-/// So under an arena set small `-j 4` is refused as `-j 1` is.
-#[test]
-fn a_small_arena_serves_four_threads_no_better_than_one() {
-    let mut modules = vec![(
-        "Two".to_string(),
-        "pub data Two : Type 0 where\n  ff tt : Two\n".to_string(),
-    )];
-    for m in 0..18 {
-        let mut text = "from p.Two use Two, ff, tt\n".to_string();
-        for d in 0..60 {
-            text += &format!(
-                "\nabbrev g{d} : Two → Two → Two\ng{d} ff y{d}m{m} = y{d}m{m}\ng{d} tt z{d}m{m} = z{d}m{m}\n"
-            );
-        }
-        modules.push((format!("M{m:02}"), text));
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
-    let root = project("arena", &modules);
-    let small = ["--arena-nodes", "250000"];
-    // (declarations are refused one by one, and the run goes to its end)
-    let (alone, said) = check(&root, None, 1, &small);
-    // (the arena is the run's room: `out-of-memory`, exit 3)
-    assert_eq!(alone, Some(3), "{said}");
-    assert!(
-        said.contains(": ResourceLimit: ")
-            && said.contains("term arena is full: its table of binder and field names has no room"),
-        "{said}"
-    );
-    let (four, said) = check(&root, None, 4, &small);
-    assert_eq!(four, Some(3), "{said}");
-    let _ = std::fs::remove_dir_all(root);
 }
 
-/// Items' full names take no room in the arena, so a run that reads or writes the cache
-/// needs no more of it for them than one that only elaborates. (It did, and that was
-/// an exception, until the loader of an artifact's items stopped interning every string of the
-/// file's table.)
-#[test]
-fn long_item_names_take_no_room_in_the_arena_however_a_module_comes_in() {
-    let long = "ANameThatWouldTakeAGoodDealOfRoomInTheArenasTableOfNameBytes";
-    let mut modules = vec![(
-        "Two".to_string(),
-        "pub data Two : Type 0 where\n  ff tt : Two\n".to_string(),
-    )];
-    for m in 0..12 {
-        let mut text = format!("from p.Two use Two, ff\n\n{long}0 : Two\n{long}0 = ff\n");
-        for d in 1..=60 {
-            text += &format!("\nabbrev {long}{d} : Two\n{long}{d} = {long}{}\n", d - 1);
-        }
-        modules.push((format!("{long}{m:02}"), text));
-    }
-    let root = project("names", &modules);
-    // (all of these pass at 65536, the least the command takes; before, they needed 0.07 million
-    // without a cache at `-j 1`, 2.8 at `-j 4` and warm, 5.6 over an empty cache at `-j 1`)
-    let small = ["--arena-nodes", "400000"];
-    let cache = root.join("cache");
-    for threads in [1, 4] {
-        let (cold, said) = check(&root, None, threads, &small);
-        assert_eq!(cold, Some(0), "without a cache, -j {threads}: {said}");
-        let _ = std::fs::remove_dir_all(&cache);
-        for state in ["an empty cache", "a warm cache"] {
-            let (ended, said) = check(&root, Some(&cache), threads, &small);
-            assert_eq!(ended, Some(0), "over {state}, -j {threads}: {said}");
-        }
-    }
-    let _ = std::fs::remove_dir_all(root);
+/// Whether a person would take the line for a pass: a count of modules, of declarations admitted, and "0 not", with nothing between.
+fn reads_as_a_pass(counts: &str) -> bool {
+    let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    (counts.split_once(" module(s), "))
+        .and_then(|(modules, rest)| {
+            Some((
+                modules,
+                rest.strip_suffix(" declaration(s) admitted, 0 not")?,
+            ))
+        })
+        .is_some_and(|(modules, admitted)| number(modules) && number(admitted))
 }
 
-/// No exception: over a cache that has a module's records and not its artifact, the unchanged groups are installed on trust, on whichever thread. The clause on native
-/// code says the same, there and without a cache.
-#[test]
-fn the_clause_on_native_code_is_the_same_on_threads() {
-    let native = "from Prim.Native.Nat use ℕ, ◌+◌\n";
-    let root = project(
-        "ledger",
-        &[
-            (
-                "N1".to_string(),
-                format!(
-                    "{native}\nabbrev sum : Id ℕ (2 + 3) 5\nsum = refl\n\nabbrev pub five : ℕ\nfive = 2 + 3\n"
-                ),
-            ),
-            (
-                "N2".to_string(),
-                format!(
-                    "{native}from p.N1 use five\n\nabbrev pub ten : Id ℕ (five + five) 10\nten = refl\n"
-                ),
-            ),
-            // (`Z0` is ready when `N1` is, and `Z1` when `N2` is, so there is work side by side. Nothing uses `Z1`'s line, and no checked file says so.)
-            (
-                "Z0".to_string(),
-                "data One : Type 0 where\n  one : One\n".to_string(),
-            ),
-            (
-                "Z1".to_string(),
-                "use p.N1\n\npub data One : Type 0 where\n  one : One\n".to_string(),
-            ),
-        ],
-    );
-    let flags = ["--allow-native-ext", "nat"];
-    let said_at = |threads: usize| -> String {
-        let cache = root.join(format!("cache-{threads}"));
-        assert_eq!(check(&root, Some(&cache), 1, &flags).0, Some(0));
-        leave_the_records_alone(&cache);
-        let (status, said) = check(&root, Some(&cache), threads, &flags);
-        assert_eq!(status, Some(0), "{said}");
-        said
-    };
-    let (alone, on_threads) = (said_at(1), said_at(4));
-    let none = "it answered in none of the checks by which this session admitted an item of this library or of what it reaches, and the items admitted on trust had no check in it";
-    assert!(alone.contains(none), "{alone}");
-    assert_eq!(alone, on_threads);
-    let some =
-        "it answered in the checks of 3 kernel item(s) of this library or of what it reaches";
-    let [alone, on_threads] = [1, 4].map(|threads| check(&root, None, threads, &flags).1);
-    assert!(alone.contains(some), "{alone}");
-    assert_eq!(alone, on_threads);
-    let _ = std::fs::remove_dir_all(root);
-}
-
-/// Nor for a file that is loaded whole: the note of `nf --shared` says on how many items taken on trust the answer rests.
-#[test]
-fn nfs_note_counts_the_same_items_on_threads() {
-    let root = project(
-        "note",
-        &[
-            (
-                "A".to_string(),
-                "pub data Two : Type 0 where\n  ff tt : Two\n\nabbrev pub a : Two\na = ff\n"
-                    .to_string(),
-            ),
-            (
-                "B".to_string(),
-                "from p.A use Two, a\nuse p.Z\n\nabbrev pub b : Two\nb = a\n".to_string(),
-            ),
-            // (so that `A` gets a copy: it would get none with nothing else ready beside it)
-            (
-                "Z".to_string(),
-                "data One : Type 0 where\n  one : One\n".to_string(),
-            ),
-        ],
-    );
-    // the note's number, and everything printed with the number cut out
-    let said_at = |threads: usize| -> (usize, String) {
-        let cache = root.join(format!("cache-{threads}"));
-        assert_eq!(check(&root, Some(&cache), 1, &[]).0, Some(0));
-        leave_the_records_alone(&cache);
-        let mut c = std::process::Command::new(common::antt_program());
-        c.args(["nf", "--shared", "-j", &threads.to_string()]);
-        c.arg(root.join("src/B.antt")).arg("b");
-        c.env("ANTT_CACHE_DIR", &cache)
-            .env_remove("ANTT_CACHE_DEBUG");
-        let out = c.output().expect("antt runs");
-        let all = format!(
-            "{:?}\n{}\n{}",
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
+/// What holds of every run: the line is the last, it reads as a pass only where the status is 0, and those who find its counts by their words still do.
+#[track_caller]
+fn holds(tag: &str, said: &Said, status: i32, counts: &str) {
+    let all = &said.all;
+    assert_eq!(said.code, Some(status), "{tag}:\n{all}");
+    assert_eq!(said.counts, counts, "{tag}:\n{all}");
+    assert_eq!(reads_as_a_pass(&said.counts), status == 0, "{tag}:\n{all}");
+    // (antt's tests and outside scripts find the counts by these words, each by its first occurrence)
+    for needle in [" module(s)", " declaration(s) admitted", " not"] {
+        assert!(
+            common::num_before(&said.counts, needle).is_some(),
+            "{tag}:\n{all}"
         );
-        let (before, rest) = all.split_once("this answer rests on ").expect(&all);
-        let (number, after) = rest
-            .split_once(" kernel item(s) admitted on trust")
-            .expect(&all);
-        (number.parse().expect(&all), format!("{before}{after}"))
-    };
-    let ((alone, said), (on_threads, theirs)) = (said_at(1), said_at(4));
-    assert!(alone == on_threads && alone > 0, "{on_threads}\n{said}");
-    assert_eq!(said, theirs);
-    let _ = std::fs::remove_dir_all(root);
+    }
+    // (a phrase of a module's own line, which outside scripts count)
+    assert!(
+        !said.counts.contains("stopped before the end of the file"),
+        "{tag}:\n{all}"
+    );
 }
 
-/// `the_command_says_the_same` in tests/schedule_oracle.rs would pass if the command walked no module on another thread. The witness: the cache's debug line on the time of the
-/// thread that chooses, printed only where it has.
+/// A project, how antt is run over it, and what is to come of that.
+struct Case<'a> {
+    tag: &'a str,
+    /// the project file
+    project: &'a str,
+    /// [`Project::write`]
+    files: &'a [(&'a str, &'a str)],
+    /// antt's arguments
+    args: &'a [&'a str],
+    /// the exit status
+    status: i32,
+    /// [`Said::counts`]
+    counts: String,
+}
+
 #[test]
-fn at_j4_four_modules_are_walked_side_by_side() {
-    let beside = |n: usize| {
-        (
-            format!("M{n}"),
-            "data One : Type 0 where\n  one : One\n".to_string(),
-        )
+fn the_last_line_never_reads_as_a_pass_where_the_exit_status_is_not_0() {
+    let two = r#"{"name": "app", "src": "app", "mounts": {"base": "base"}}"#;
+    let with_an_empty_one = r#"{"name": "none", "src": "none", "mounts": {"l": "src"}}"#;
+    let wrong = "abbrev wrong : Type 0\nwrong = Type 0\n";
+    // (two declarations in order stand before the error, and are in no count either)
+    let late = format!(
+        "{NAT}\nabbrev pub z : ℕ\nz = zero\n\n{}",
+        LAYOUT_ERROR.replace('ℕ', "𝔹")
+    );
+    // (Each library has one module more than is written here: its root, which these tests' kit lays.)
+    let cases = [
+        Case {
+            tag: "in-order",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("src/B.antt", USES_A)],
+            args: CHECK,
+            status: 0,
+            counts: "3 module(s), 2 declaration(s) admitted, 0 not".to_string(),
+        },
+        Case {
+            tag: "a-layout-error",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", LAYOUT_ERROR), ("src/B.antt", USES_A), ("src/C.antt", NAT)],
+            args: CHECK,
+            status: 1,
+            counts: format!("4 module(s), 2 with errors (2 stopped before the end, {STOPS}), 1 declaration(s) admitted, 0 not"),
+        },
+        Case {
+            tag: "a-layout-error-behind-two-declarations",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", &late)],
+            args: CHECK,
+            status: 1,
+            counts: format!("2 module(s), 1 with errors (1 stopped before the end, {STOPS}), 0 declaration(s) admitted, 0 not"),
+        },
+        Case {
+            tag: "a-parse-error",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("src/B.antt", "abbrev x : Type 1\nx = (Type 0\n")],
+            args: CHECK,
+            status: 1,
+            counts: format!("3 module(s), 1 with errors (1 stopped before the end, {STOPS}), 1 declaration(s) admitted, 0 not"),
+        },
+        // (a name that is not there is an error outside any declaration; a module that is not there stops the module)
+        Case {
+            tag: "a-scope-error-on-a-use-line",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("src/B.antt", "from l.A use nope\n\nabbrev pub x : Type 1\nx = Type 0\n")],
+            args: CHECK,
+            status: 1,
+            counts: "3 module(s), 1 with errors, 2 declaration(s) admitted, 0 not".to_string(),
+        },
+        Case {
+            tag: "a-use-line-that-names-no-module",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("src/B.antt", "from Nowhere use x\n\nabbrev pub y : Type 1\ny = Type 0\n")],
+            args: CHECK,
+            status: 1,
+            counts: format!("3 module(s), 1 with errors (1 stopped before the end, {STOPS}), 1 declaration(s) admitted, 0 not"),
+        },
+        Case {
+            tag: "a-rejected-declaration",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("src/B.antt", wrong)],
+            args: CHECK,
+            status: 1,
+            counts: "3 module(s), 1 with errors, 1 declaration(s) admitted, 1 not".to_string(),
+        },
+        Case {
+            tag: "a-step-limit",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("src/B.antt", USES_A)],
+            args: &["check", "--no-cache", "-j", "1", "--step-limit", "1", "."],
+            status: 3,
+            counts: "3 module(s), 2 at a limit, 0 declaration(s) admitted, 2 not".to_string(),
+        },
+        Case {
+            tag: "a-library-with-no-module",
+            project: with_an_empty_one,
+            files: &[("src/A.antt", NAT), ("none/readme.txt", "nothing here")],
+            args: CHECK,
+            status: 2,
+            counts: "2 module(s), 1 library left unchecked, 1 declaration(s) admitted, 0 not".to_string(),
+        },
+        Case {
+            tag: "a-source-root-that-is-not-there",
+            project: with_an_empty_one,
+            files: &[("src/A.antt", NAT)],
+            args: CHECK,
+            status: 2,
+            counts: "2 module(s), 1 library left unchecked, 1 declaration(s) admitted, 0 not".to_string(),
+        },
+        Case {
+            tag: "a-file-that-no-mod-line-names",
+            project: ONE_LIBRARY,
+            files: &[("src/A.antt", NAT), ("+src/Orphan.antt", NAT)],
+            args: CHECK,
+            status: 1,
+            counts: "2 module(s), 1 file that is no module, 1 declaration(s) admitted, 0 not".to_string(),
+        },
+        Case {
+            tag: "an-error-in-a-dependency",
+            project: two,
+            files: &[("base/A.antt", wrong), ("app/Main.antt", "use base.A\n\nabbrev pub x : Type 1\nx = Type 0\n")],
+            args: &["check", "--no-cache", "-j", "1", "app"],
+            status: 1,
+            // (every declaration of the library that was asked for is admitted)
+            counts: "2 module(s), 1 more with errors among the dependencies, 1 declaration(s) admitted, 0 not".to_string(),
+        },
+    ];
+    for case in &cases {
+        let p = Project::new(case.tag, case.project);
+        p.write(case.files);
+        holds(case.tag, &p.antt(case.args), case.status, &case.counts);
+    }
+}
+
+/// Over a warm cache, as it was met: all is checked and cached, then a file gets a layout error.
+#[test]
+fn so_over_a_warm_cache() {
+    let p = Project::new("warm", ONE_LIBRARY);
+    p.write(&[
+        ("src/A.antt", NAT),
+        ("src/B.antt", USES_A),
+        ("src/C.antt", NAT),
+    ]);
+    let over_the_cache = &["check", "-j", "1", "."];
+    holds(
+        "cold",
+        &p.antt(over_the_cache),
+        0,
+        "4 module(s), 3 declaration(s) admitted, 0 not",
+    );
+    p.write(&[("src/A.antt", LAYOUT_ERROR)]);
+    let counts = format!(
+        "4 module(s), 2 with errors (2 stopped before the end, {STOPS}), 1 declaration(s) admitted, 0 not"
+    );
+    let said = p.antt(over_the_cache);
+    holds("warm", &said, 1, &counts);
+    // (PREMISE)
+    assert!(
+        said.all.contains(" unchanged, loaded from the cache"),
+        "nothing came from the cache:\n{}",
+        said.all
+    );
+}
+
+/// A library's own line says it too.
+#[test]
+fn a_librarys_line_says_what_is_amiss_in_it() {
+    let line_of = |tag: &str, files: &[(&str, &str)]| {
+        let p = Project::new(tag, ONE_LIBRARY);
+        p.write(files);
+        let said = p.antt(CHECK);
+        assert_eq!(said.code, Some(1), "{}", said.all);
+        let line = (said.all.lines()).find(|line| line.contains(": library `l`: "));
+        let line = line.expect("the library's line").to_string();
+        // (antt's tests cut the line at ", with ", behind which it tells of the dependencies' modules: this library has none)
+        assert!(!line.contains(", with "), "{line}");
+        line
     };
-    let root = project("witness", &[beside(0), beside(1), beside(2), beside(3)]);
-    let told = |threads: usize| -> usize {
-        let mut c = std::process::Command::new(common::antt_program());
-        c.args(["check", "-j", &threads.to_string()]).arg(&root);
-        c.env("ANTT_CACHE_DIR", root.join(format!("cache-{threads}")));
-        let out = c.env("ANTT_CACHE_DEBUG", "1").output().expect("antt runs");
-        String::from_utf8_lossy(&out.stderr)
-            .lines()
-            .filter(|l| l.contains("the time of the thread that chooses"))
-            .count()
-    };
-    assert_eq!((told(1), told(4)), (0, 1), "[needs a calm machine]");
-    let _ = std::fs::remove_dir_all(root);
+    let stopped = line_of(
+        "stopped",
+        &[
+            ("src/A.antt", LAYOUT_ERROR),
+            ("src/B.antt", USES_A),
+            ("src/C.antt", NAT),
+        ],
+    );
+    let expected = format!(
+        "4 module(s) (2 with errors, of these 2 stopped before the end, {STOPS}), 1 declaration(s) admitted"
+    );
+    assert!(stopped.contains(&expected), "{stopped}");
+    let orphan = line_of("orphan", &[("src/A.antt", NAT), ("+src/Orphan.antt", NAT)]);
+    assert!(
+        orphan.contains(
+            "2 module(s) (beside them 1 file that is no module), 1 declaration(s) admitted"
+        ),
+        "{orphan}"
+    );
+}
+
+/// What `antt report` says of a file that stops at a layout error, and of one that imports it: neither can be read as a pass.
+#[test]
+fn the_report_of_a_file_that_stopped_is_no_pass() {
+    let p = Project::new("report", ONE_LIBRARY);
+    p.write(&[("src/A.antt", LAYOUT_ERROR), ("src/B.antt", USES_A)]);
+    for file in ["src/A.antt", "src/B.antt"] {
+        let said = p.antt(&["report", "--no-cache", file]);
+        assert_eq!(said.code, Some(1), "{file}:\n{}", said.all);
+        let doc: serde_json::Value = serde_json::from_str(&said.stdout).expect("JSON");
+        assert_eq!(doc["verdict"], "rejected:user", "{file}:\n{}", said.stdout);
+        assert!(doc["stopped"].is_object(), "{file}:\n{}", said.stdout);
+    }
 }

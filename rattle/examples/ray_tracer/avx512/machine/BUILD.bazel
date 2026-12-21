@@ -1,19 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//examples/ray_tracer:processor.bzl", "PROCESSOR")
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.machine.crate.assembly
+from Rattle.routine.specs.Answer use implements
 
-rattle_library(
-    name = "machine",
-    processor = PROCESSOR,
-    tags = ["manual"],
-    target_compatible_with = select({
-        "//examples/ray_tracer:is_wide": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
-    deps = [
-        "//examples/ray_tracer/kernel",
-        "//examples/ray_tracer/routine",
-    ],
-)
+pub advance-asm-by_hand {𝓁} : assembly.advance {𝓁}
+advance-asm-by_hand _ order turns walkers queues boxes links balls enough =
+    implements order.now turns walkers.old queues.old boxes.now links.now balls.now enough

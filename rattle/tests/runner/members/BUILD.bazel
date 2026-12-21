@@ -1,15 +1,9 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+from Rattle.members.crate.impls.ForTests use tests-impl-Score-for-u8-value
+from std.Path use refl, ◌≡◌
 
-rattle_library(
-    name = "members",
-    deps = ["//library/std"],
-)
-
-rattle_test(
-    name = "members_test",
-    size = "small",
-    crate = ":members",
-)
+-- A test's proofs can name such a member.
+pub five_scores_zero : tests-impl-Score-for-u8-value 5 ≡ 0
+five_scores_zero = refl

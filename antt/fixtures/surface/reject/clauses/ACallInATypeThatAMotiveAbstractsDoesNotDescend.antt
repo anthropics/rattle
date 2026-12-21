@@ -1,17 +1,16 @@
--- expect: reject [NotStructural] g
+-- expect: reject [NotStructural] f
+-- message: leaves out argument 2 (`φ`), which no recursion generalizes
+-- code: match-call-changes-an-argument-that-the-recursion-keeps f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As accept/clauses/ACallInATypeThatAnElimsMotiveAbstracts.antt, but the call in the type does not descend. It is judged like any other.
+-- `f n` is a function of every cofibration, and the induction hypothesis holds at the clause's alone (matches §15.2).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+at : ((ψ : 𝔽) → ℕ) → ℕ
+at k = k (0 = 1)
 
-abbrev the : (A : Type 0) → A → A
-the A a = a
-
-abbrev g : ℕ → ℕ → ℕ
-g zero m = m
-g (suc n) m = let r = the (Eq ℕ (g (suc n) m) (g (suc n) m)) (elim m [ zero ↦ rfl | suc k ↦ rfl ]) in suc (g n m)
+f : ℕ → (φ : 𝔽) → ℕ
+f zero φ = zero
+f (suc n) φ = at (f n)

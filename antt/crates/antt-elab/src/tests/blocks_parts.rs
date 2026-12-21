@@ -1,406 +1,338 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A named block that is opened again.
+//! Named blocks: how their names are printed and advised.
 
 use crate::hash::Map;
-use crate::session::{Cache, CheckOptions, Checked, MemoryModules, check_with};
+use crate::session::{CheckOptions, Checked, MemoryModules, Status, check_with};
 
 const BASE: &str = "pub data N : Type 0 where
   z : N
   s : N → N
 
-unfoldable pub one : N
-one = s z
-
-pub record Box : Type 0 where
-  pub it : N
-
-abbrev pub get : ⦃b : Box⦄ → N
-get ⦃b⦄ = b.it
-
-pub Is : {A : Type 0} → A → Type 0
+unfoldable pub Is {l} : {A : Type l} → A → Type 0
 Is x = N
+
+pub far : N
+far = z
+
+pub record R : Type 0 where
+  pub k : N
+
+pub mod R where
+  pub mod In where
+    pub x : N
+    x = z
+
+pub unfolding Far = far
+
+pub r : R
+r = record { k = z }
+
+pub mod W where
+  pub mod r where
+    pub k : N
+    k = z
 ";
-const USE: &str = "from lib.Base use N, z, s, Box, get, Is\n";
-/// At each `-- cut` the block is left, and a declaration of the file stands there.
-const BLOCK: &str = "pub mod X {ℓ} (A : Type ℓ) (a : A) (◌∙◌ : A → A → A) where
-  unfolding lib.Base.one
-  infixl 6 ◌∙◌
-  from lib.Base use one as uno
-  use lib.Base as B
--- cut
-  abbrev kept : A
-  kept = a ∙ a ∙ a
--- cut
-  instance abbrev box : Box
-  box = record { it = B.s uno }
--- cut
-  open box use it
-  pub data D : Type ℓ where
+const USE: &str = "from lib.Base use N, z, s, Is\n";
+/// `-- in X` and its like are places for more declarations.
+const BLOCKS: &str = "pub top : N
+top = z
+
+pub data T : Type 0 where
+  c : T
+
+pub mod X (a : N) where
+  pub f : N
+  f = a
+
+  pub data D : Type 0 where
     c : D
-    ◌∷◌ : A → D → D
--- cut
-  infixr 5 ◌∷◌
-  pub mod Y (n : N) where
-    abbrev pub g : D
-    g = kept ∷ a ∷ c
--- cut
-  pub mod Y n where
-    abbrev pub h : N → D
-    h z = g
-    h (s _) = X.Y.g
--- cut
-  pub from Y use h
-  pub all : Id N get (s (s z)) × Id N it get × Id D (h z z) (X.kept ∷ a ∷ c)
-  all = (refl, refl, refl)
--- cut
-  abbrev pub last : D
-  last = h z (s z)
+    d : N → D
 
-from X N z (λ x _. x) use last, h
+  infixl 6 ◌+◌
+  pub ◌+◌ : N → N → N
+  x + y = a
 
-after : Id (X.D N z (λ x _. x)) last (h z z)
-after = refl
+  mod Y where
+    pub g : N
+    g = a
+
+    pub lost : N
+    lost = a
+
+    pub top : N
+    top = a
+-- in Y
+  pub from Y use g
+
+  pub shown : Is g
+  unfolding lib.Base.Is
+  shown = z
+  pub from lib.Base use far as near
+
+  pub mod Z where
+    pub h : N
+    h = a
+
+    unfoldable pub o : N
+    o = a
+
+  pub from Z use o
+-- in X
+
+mod T where
+  pub more : T
+  more = c
+
+pub from T use more
+-- after
 ";
 
-fn run(text: &str, more: &str, cache: Option<&std::path::Path>) -> Checked {
-    let map = Map::from_iter([
-        ("lib.Base".into(), BASE.into()),
-        ("lib.File".into(), format!("{USE}{more}")),
-    ]);
-    let text = format!("{USE}{text}");
-    let cache = cache.map(|it| Cache {
-        dir: it.to_path_buf(),
-        threads: 0,
-    });
+fn run(text: &str, module: &str) -> Checked {
+    let file = format!("{USE}\n{BLOCKS}");
+    let map = Map::from_iter([("lib.Base".into(), BASE.into()), ("lib.File".into(), file)]);
+    let (text, module) = (text.to_string(), module.to_string());
     antt_terms::with_large_stack(move |stack| {
         let opts = CheckOptions {
-            cache,
             allow_holes: true,
             ..CheckOptions::on(stack)
         };
-        check_with(&text, "lib.App", &mut MemoryModules(map), opts)
+        check_with(&text, &module, &mut MemoryModules(map), opts)
     })
 }
 
-/// The words of all refusals.
-fn refusals(text: &str) -> String {
-    let c = run(text, "", None);
-    let all = c.decls.iter().flat_map(|d| &d.errors);
-    let all = all.map(|e| format!("{}\n", e.words()));
-    all.chain(c.stopped.iter().map(|it| format!("{it:?}")))
-        .collect()
+/// The text with `more` at `place`: in `lib.File`, or in another module below the line `place`.
+fn with(place: &str, more: &str) -> Checked {
+    let pad = match place {
+        "-- in Y" => "    ",
+        "-- in X" => "  ",
+        "-- after" => "",
+        line => return run(&format!("{USE}{line}\n\n{more}"), "lib.App"),
+    };
+    let more = String::from_iter(more.lines().map(|it| format!("{pad}{it}\n")));
+    let text = format!("{USE}\n{}", BLOCKS.replace(place, &more));
+    run(&text, "lib.File")
 }
 
-fn items(text: &str) -> Vec<String> {
-    assert_eq!(refusals(text), "", "{text}");
-    let c = run(text, "", None);
-    let print = antt_terms::with_large_stack(move |stack| {
-        antt_text::session::print_items(&c.globals, &c.own_items(), stack).expect("it prints")
-    });
-    let mut all = Vec::from_iter(print.split("\n\n").map(|it| it.trim().to_string()));
-    all.sort();
-    all
+/// The goal of type `Is (term)` at `place` shows `shown`, and that is read back there as the same.
+#[track_caller]
+fn shows(place: &str, term: &str, shown: &str) {
+    let asked = with(place, &format!("t : Is ({term})\nt = ?\n"));
+    assert!(asked.stopped.is_none(), "{:?}", asked.stopped);
+    let goal = asked.decls.iter().flat_map(|d| &d.goals).next();
+    let goal = goal.and_then(|g| g.goal.as_ref());
+    assert_eq!(goal.map(|it| &*it.glued), Some(&*format!("Is {shown}")));
+    let back = format!("t : Is ({term}) → Is {shown}\nt x = x\n");
+    let refused = |d: &&crate::session::DeclReport| d.status != Status::Admitted;
+    let back = with(place, &back);
+    assert_eq!(back.decls.iter().find(refused).map(|d| &d.errors), None);
 }
 
-/// [`BLOCK`], left at the cuts that `at` holds for.
-fn cut(at: impl Fn(usize) -> bool) -> String {
-    let (mut above, mut text) = (String::new(), String::new());
-    for (k, part) in BLOCK.split("-- cut\n").enumerate() {
-        let between = format!("\nbetween{k} : N\nbetween{k} = z\n\n");
-        match k > 0 && at(k) {
-            true => text += &format!("{between}pub mod X {{ℓ}} A a ◌∙◌ where\n"),
-            false => above += &between,
-        }
-        text += part;
+#[test]
+fn a_name_is_bare_in_its_block_and_behind_it_after() {
+    shows("-- in X", "X.f", "f");
+    shows("-- in Y", "X.f", "f");
+    shows("-- after", "X.f z", "(X.f 0)");
+    shows("-- in X", "Y.lost", "Y.lost");
+    shows("-- after", "X.Z.h z", "(X.Z.h 0)");
+    shows("-- in X", "z + f", "(0 + f)");
+    shows("-- after", "X.◌+◌ z z z", "(X.◌+◌ 0 0 0)");
+    // (at other parameters, and where a nearer name hides it)
+    shows("-- in X", "lib.File.X.f z", "(lib.File.X.f 0)");
+    shows("-- in Y", "lib.File.top", "lib.File.top");
+    shows("-- in Y", "Y.top", "top");
+}
+
+#[test]
+fn a_name_that_is_shared_is_written_so_that_it_alone_is_meant() {
+    shows("-- in X", "T.c", "T.c");
+    shows("-- after", "T.c", "c");
+    // (an opened field hides the file's name; a member of a brought type comes before the block's)
+    let said = |text: &str| {
+        let c = run(&format!("{USE}from lib.Base use R\n\n{text}"), "lib.App");
+        let last = c.decls.last().expect("it is there");
+        last.errors[0].message.to_string()
+    };
+    let opened = "k : N\nk = z\n\nmod W (r : R) where\n  open r use k\n\n  t : Is lib.App.k → Is k\n  t x = x\n";
+    let words = said(opened);
+    assert!(words.contains("`Is lib.App.k`"), "{words}");
+    let veiled = "mod X where\n  from lib.Base use far\n\n  u : N\n  u = far\n\nfar : N\nfar = z\n\n\
+        mod X where\n  t : Is lib.App.far → Is far\n  t x = x\n";
+    let words = said(veiled);
+    assert!(words.contains("`Is lib.App.far`"), "{words}");
+    let again = "mod K where\n  infixl 6 ◌⊕◌\n  pub ◌⊕◌ : N → N → N\n  a ⊕ b = a\n\nmod W where\n  from K use ◌⊕◌\n  infixr 6 ◌⊕◌\n\n  \
+        mod X where\n    from K use ◌⊕◌\n\n    t : (a : N) → Is (a ⊕ (a ⊕ a)) → N\n    t a x = x\n";
+    let words = said(again);
+    assert!(words.contains("`Is (a ⊕ (a ⊕ a))`"), "{words}");
+    let set = "mod X (n : N) where\n  instance abbrev pub i : R\n  i = record { k = n }\n\n  mod Y (m : N) where\n    pub instances S = (i)\n";
+    assert!(said(set).contains("where no parameters stand"));
+    let rules = set.replace("instances S", "ruleset S");
+    assert!(said(&rules).contains("where no parameters stand"));
+    let open = "mod Y where\n  pub from lib.Base use far as f\n\nmod T where\n  mod Y where\n    t : Is lib.Base.far → N\n    t x = x\n";
+    let words = said(open);
+    assert!(!words.contains("Y.f"), "{words}");
+    let levels = "mod Q {l} where\n  pub lem : (A : Type l) → Is A\n  unfolding lib.Base.Is\n  lem A = z\n\n\
+        mod X {u} where\n  from Q {u + 1} use lem\n\n  pub ruleset S = (lem)\n";
+    assert!(said(levels).contains("where no parameters stand"));
+    let nested =
+        "mod W where\n  t : lib.Base.R → N\n  t x = x\n\n  mod R where\n    pub a : N\n    a = z\n";
+    let c = run(&format!("{USE}from lib.Base use R\n\n{nested}"), "lib.App");
+    let words = c.decls[0].errors[0].message.to_string();
+    assert!(!words.contains("type `R`"), "{words}");
+    let beside = "mod R where\n  pub k : N\n  k = z\n\n  abbrev pub w : Type 0\n  w = Id N k k\n\nt : R.w → N\nt x = x\n";
+    let words = said(beside);
+    assert!(words.contains("‹out of reach lib.App.R.k›"), "{words}");
+}
+
+#[test]
+fn no_line_is_supposed_for_a_name_that_a_later_path_brings() {
+    let later = "mod _ where\n  from lib.File use X.f\n\n  u : N\n  u = z";
+    shows(later, "lib.File.X.f z", "(lib.File.X.f 0)");
+}
+
+#[test]
+fn what_a_block_passes_on_is_written_behind_it() {
+    shows("-- after", "X.g z", "(X.g 0)");
+    shows("-- after", "lib.Base.far", "X.near");
+    let taken = "from lib.Base use far as g, far as more, far as c";
+    shows(taken, "lib.File.X.g z", "(lib.File.X.g 0)");
+    shows(taken, "lib.File.more", "lib.File.more");
+    shows(taken, "lib.File.T.c", "lib.File.c");
+    shows("use lib.File", "lib.File.X.f z", "(File.X.f 0)");
+    shows("use lib.File.X", "lib.File.X.Z.h z", "(X.Z.h 0)");
+    shows("use lib.File.X", "lib.Base.far", "X.near");
+    let gathered = "mod X where\n  pub from lib.File.X use f";
+    shows(gathered, "lib.File.X.f z", "(X.f 0)");
+    let bare_too = "mod W where\n  pub from lib.Base use s, far";
+    shows(bare_too, "s lib.Base.far", "(s W.far)");
+    shows("from lib.File.X use f", "lib.File.X.f z", "(f 0)");
+    shows("from lib.File.X z use f", "lib.File.X.f z", "f");
+}
+
+#[test]
+fn what_a_block_keeps_is_marked_and_not_advised() {
+    let leak = "pub mod W where\n  k : N\n  k = z\n\n  mod V where\n    pub k : N\n    k = z\n\n  \
+        pub open1 : N\n  open1 = k\n\n  unfoldable pub open2 : N\n  open2 = V.k\n\n";
+    let said = |it: &str| {
+        let text = format!("{leak}t : Id N W.{it} z\nunfolding W.{it}\nt = Prim.refl\n");
+        let c = with("-- after", &text);
+        let t = c.decls.last().expect("it is there");
+        let notes = t.noted.iter().map(|it| it.message.to_string());
+        Vec::from_iter(notes.chain(t.errors.iter().map(|it| it.message.to_string()))).join("\n")
+    };
+    let (private, shut) = (said("open1"), said("open2"));
+    assert!(private.contains("‹private lib.File.W.k›"), "{private}");
+    assert!(shut.contains("‹out of reach lib.File.W.V.k›"), "{shut}");
+    for words in [private, shut] {
+        assert!(words.contains("no `unfolding` line can name"), "{words}");
     }
-    above + &text
+    let inside = with("-- in X", "t : Id N f a\nt = Prim.refl\n");
+    let t = inside
+        .decls
+        .iter()
+        .find(|d| d.name == "X.t")
+        .expect("so named");
+    assert!(t.errors[0].message.to_string().contains("`unfolding f`"));
 }
 
 #[test]
-fn the_parts_say_what_one_block_says() {
-    let whole = items(&cut(|_| false));
-    assert_eq!(items(&cut(|_| true)), whole);
-    for k in 1..8 {
-        assert_eq!(items(&cut(|at| at == k)), whole, "{k}");
+fn the_commands_take_a_name_behind_its_blocks() {
+    antt_terms::with_large_stack(|stack| {
+        let mut base = MemoryModules(Map::from_iter([("lib.Base".into(), BASE.into())]));
+        let text = format!("{USE}\n{BLOCKS}");
+        let c = check_with(&text, "lib.File", &mut base, CheckOptions::on(stack));
+        assert_eq!(c.type_of("X.Z.h", stack).expect("admitted"), "N → N");
+        let passed_on = c.type_of("X.shown", stack);
+        assert_eq!(passed_on.expect("admitted"), "(a : N) → Is (X.g a)");
+        assert_eq!(c.normal_form("X.Z.h").expect("admitted"), "λ a. a");
+    })
+}
+
+fn first_words(text: &str) -> String {
+    let c = run(&format!("{USE}{text}"), "lib.App");
+    let refused = c
+        .decls
+        .iter()
+        .find(|d| !d.errors.is_empty())
+        .expect("one is");
+    let notes = refused.noted.iter().map(|it| it.message.to_string());
+    Vec::from_iter(notes.chain([refused.errors[0].message.to_string()])).join("\n")
+}
+
+#[test]
+fn a_name_that_a_block_takes_holds_outside_it() {
+    let text = "use lib.File as B\n\nmod W where\n  mod B where\n    pub a : N\n    a = z\n\nt : Is B.top → N\nt x = x\n";
+    assert!(first_words(text).contains("`Is B.top`"));
+}
+
+#[test]
+fn the_parameters_of_a_block_are_shown_without_the_names_from_inside_it() {
+    for block in ["_", "V"] {
+        let text = format!(
+            "mod {block} (F : Is lib.Base.far → Type 0) (h : F z) where\n  from lib.Base use far\n  t : N\n  t = far\n"
+        );
+        let words = first_words(&text);
+        assert!(words.contains("`Is lib.Base.far`"), "{words}");
     }
 }
 
 #[test]
-fn another_module_sees_one_table() {
-    let text = "use lib.File.X
-from lib.File.X N z (λ x _. x) use last, all
-
-p : Id (X.D N z (λ x _. x)) last (X.Y.h N z (λ x _. x) z (s z))
-p = refl
-";
-    let room = super::axioms::Room::new("blocks-parts");
-    for cache in [None, Some(&*room.0), Some(&*room.0)] {
-        assert!(run(text, &cut(|_| true), cache).accepted());
-    }
+fn a_value_beside_a_later_name_for_a_module_is_bracketed() {
+    let lines = "\nmod V where\n  from lib.Base use r\n  use lib.Base.W.r\n";
+    let words = first_words(&format!("{lines}  t : Is (r).k\n  t = z\n"));
+    assert!(words.contains("`Is (r).k`"), "{words}");
 }
 
 #[test]
-fn between_the_parts_the_block_is_closed() {
-    let text = "mod X (n : N) where
-  from lib.Base use one
-  instance abbrev box : Box
-  box = record { it = n }
-  pub f : N
-  f = one
-  kept : N
-  kept = n
-
-between : N
-between = $
-
-mod X n where
-  pub g : N
-  g = between
-";
-    assert_eq!(refusals(&text.replace('$', "X.f z")), "");
-    for it in ["f", "n", "one", "get", "X.kept z", "X.g z", "X.f"] {
-        assert_ne!(refusals(&text.replace('$', it)), "", "{it}");
-    }
+fn a_bundle_that_opens_the_definition_is_advised() {
+    let words = first_words("from lib.Base use far, Far\n\nt : Id N far z\nt = Prim.refl\n");
+    assert!(words.contains("`unfolding Far`"), "{words}");
 }
 
 #[test]
-fn what_has_come_between_is_seen_and_hidden_as_from_one_block() {
-    let text = "mod X where
-  from lib.Base use one
-  abbrev f : N
-  f = s z
-  data D : Type 0 where
-    c : D
-  mod V where
-    data V : Type 0 where
-      v : V
-    mod V where
-      w : V
-      w = v
-
-abbrev f : N
-f = z
-abbrev one : N
-one = z
-abbrev new : N
-new = z
-data E : Type 0 where
-  c : E
-
-mod X where
-  p : Id N f one × Id N new z
-  unfolding one
-  p = (refl, refl)
-  q : D × E
-  q = (c, c)
-  mod V where
-    w : V
-    w = v
-
-p : Id N f z
-p = refl
-";
-    assert_eq!(refusals(text), "");
+fn the_advised_way_to_a_hidden_or_nested_name_is_one() {
+    let nested = first_words("from lib.Base use R\n\nt : N\nt = R.In.x\n");
+    assert!(nested.contains("add `use lib.Base.R`"), "{nested}");
+    let declared = first_words("\nt : N\nt = R.In.x\n\nR : N\nR = z\n");
+    assert!(!declared.contains("add `use"), "{declared}");
+    let hidden = "\ndata X : Type 0 where\n\nmod X where\n  u : N\n  u = z\n\nmod K where\n  mod X where\n    p : X → N\n    p _ = z\n";
+    assert!(first_words(hidden).contains("write `lib.App.X`"));
+    let implicit = "\nmod X {n : N} where\n  pub u : N\n  u = n\n\nt : N\nt = u\n";
+    assert!(!first_words(implicit).contains("parameters first"));
 }
 
 #[test]
-fn a_spelling_of_the_block_means_its_entry_in_every_opening() {
-    let text = "mod X where
-  use lib.Base as B
-  mod T where
-    abbrev pub c : N
-    c = B.z
-
-record B : Type 0 where
-  z : N
-data T : Type 0 where
-  c : T
-data M : Type 0 where
-  nil : M
-  two : M
-
-mod X where
-  p : Id N T.c B.z
-  p = refl
-  f : M → N
-  f $ = z
-  f _ = z
-  data L : Type 0 where
-    nil : L
-";
-    assert_eq!(refusals(&text.replace('$', "nil")), "");
-    assert_ne!(refusals(&text.replace("f $ = z\n  f _", "f nil")), "");
+fn a_line_is_advised_by_a_row_with_the_right() {
+    let text = "mod W where\n  use lib.File\n\n  t : Id N (File.X.o z) z\n  t = Prim.refl\n";
+    let words = first_words(text);
+    assert!(words.contains("`unfolding lib.File.X.Z.o`"), "{words}");
 }
 
 #[test]
-fn each_opening_may_begin_with_the_same_lines() {
-    let part =
-        "mod X where\n  use lib.Base as Q\n  from lib.File use b\n  $ : N × N\n  $ = (Q.z, b.it)\n";
-    let text = |again: &str| format!("{}{}", part.replace('$', "f"), again.replace('$', "g"));
-    let file = "pub b : Box\nb = record { it = z }\n";
-    assert!(run(&text(part), file, None).accepted());
-    let other = part.replace("Base as", "File as").replace("Q.z", "Q.b.it");
-    assert!(!run(&text(&other), file, None).accepted());
-}
-
-#[test]
-fn the_first_line_keeps_its_instances() {
-    let text = "mod X where
-  instance abbrev mine : Box
-  mine = record { it = z }
-  mod Y (p : Id N get z) where
-    f : N
-    f = z
-
-mod W where
-  instance abbrev other : Box
-  other = record { it = s z }
-  e : Id N get (s z)
-  e = refl
-
-mod X where
-  mod Y p where
-    instance abbrev more : Box
-    more = record { it = s z }
-  mod Y p where
-    g : Id N mine.it z
-    g = p
-
-mod W where
-  e2 : Id N get (s z)
-  e2 = refl
-";
-    assert_eq!(refusals(text), "");
-}
-
-#[test]
-fn inside_every_name_of_an_item_is_at_the_parameters() {
-    let text = "mod X (n : N) where
-  abbrev pub f : N
-  f = n
-  pub mod Y where
-    pub from lib.Base use one
-
-mod W where
-  pub from X use f
-
-from X use f as k
-use X.Y
-
-mod X n where
-  p : Id N k n × Id N W.f n × Id N (lib.App.X.f z) z
-  p = (refl, refl, refl)
-  pub mod Y where
-    q : N
-    q = one
-";
-    assert_eq!(refusals(text), "");
-}
-
-#[test]
-fn refused() {
-    let (f, g) = ("  f : N\n  f = z\n", "  g : N\n  g = z\n");
-    for (text, words) in [
-        (format!("mod X n where\n{g}"), "no earlier"),
+fn no_path_is_advised_that_drops_arguments() {
+    let block =
+        "mod M (n : N) where\n  pub u : N\n  u = n\n\n  mod I where\n    pub k : N\n    k = n\n\n";
+    for (text, path) in [
         (
-            format!("mod X n where\n{g}mod X (n : N) where\n{f}"),
-            "no earlier",
+            "from M z use u\n\nmod X where\n  t : N\n  t = u\n\n  from M use u\n",
+            "M.u",
         ),
-        (
-            format!("mod X where\n{f}mod _ where\n mod X where\n{g}"),
-            "where it was first opened",
-        ),
-        (
-            format!("mod _ where\n mod X (n : N) where\n{f}mod X n where\n{g}"),
-            "no earlier",
-        ),
-        (
-            format!("pub mod X where\n{f}mod X where\n{g}"),
-            "`pub mod X where`",
-        ),
-        (format!("mod X where\n{f}mod X where\n{f}"), "already"),
-        (
-            format!("g : N\ng = z\nmod X where\n  f : N\n  f = g\nmod X where\n{g}"),
-            "further down",
-        ),
-        (
-            format!("mod X (n : N) where\n{f}use X z as Y\nmod X n where\n{g}"),
-            "opened again below",
-        ),
-        (
-            format!("mod X where\n pub mod Y (n : N) where\n{f}use X.Y z as W\nmod X where\n{g}"),
-            "opened again below",
-        ),
-        (
-            format!("mod X where\n  infixl 6 ◌+◌\n{f}mod X where\n{g}"),
-            "fixity",
-        ),
-        (
-            format!("mod X (n : No) where\n{f}mod X n where\n{g}"),
-            "`No`",
-        ),
-        (
-            format!(
-                "mod X where\n{f}mod X where\n  unfolding no\n  use lib.Base as Q\nmod X where\n  g : N\n  g = Q.z\n"
-            ),
-            "`no`",
-        ),
+        ("use M z as Q\n\nt : N → N\nt Q = Q.u\n", "lib.App.M.u"),
+        ("mod M n where\n  t : N → N\n  t I = I.k\n", "lib.App.M.I.k"),
     ] {
-        let said = refusals(&text);
-        assert!(said.contains(words), "{text}{said}");
+        let words = first_words(&format!("\n{block}{text}"));
+        assert!(!words.contains(&format!("{path}`")), "{words}");
     }
+    let none =
+        "\nmod X where\n  pub g : N\n  g = z\n\nmod _ (n : N) where\n  f : N → N\n  f X = X.g\n";
+    assert!(first_words(none).contains("`package.lib.App.X.g`"));
 }
 
 #[test]
-fn the_line_has_the_names_of_the_first() {
-    let text = "mod X {a b} {A : Type a} (x y : A) (_ : N) ⦃c : Box⦄ where
-  f : A
-  f = x
-
-mod X $ where
-  g : A
-  g = y
-";
-    let line = "{a b} {A} x y ⦃c⦄";
-    assert_eq!(refusals(&text.replace('$', line)), "");
-    for it in [
-        "",
-        "{a b} A x y ⦃c⦄",
-        "{a} {b} {A} x y ⦃c⦄",
-        "{a b A} x y ⦃c⦄",
-        "{a b} {A} y x ⦃c⦄",
-        "{a b} {A} x y",
-        "{a (b ≥ a)} {A} x y ⦃c⦄",
-        "{a b} {A : Type a} (x y : A) ⦃c : Box⦄",
-    ] {
-        let said = refusals(&text.replace('$', it));
-        assert!(said.contains(&format!("`mod X {line} where`")), "{said}");
-    }
-}
-
-#[test]
-fn a_later_part_prints_as_the_first() {
-    let text = "mod X (n : N) where
-  from lib.Base use one
-  kept : N
-  kept = n
-  pub f : N
-  f = n
-
-one : N
-one = z
-
-mod X n where
-  goal : Is kept × Is X.f × Is lib.App.one
-  goal = ?here
-
-after : Is (X.f z)
-after = ?there
-";
-    let c = run(text, "", None);
-    let goals = c.decls.iter().flat_map(|d| &d.goals);
-    let goals = Vec::from_iter(goals.filter_map(|it| Some(&*it.goal.as_ref()?.glued)));
-    assert_eq!(goals, ["Is kept × Is f × Is lib.App.one", "Is (X.f 0)"]);
+fn levels_for_a_refused_block_are_no_second_error() {
+    let text =
+        "\nmod _ {l} where\n  mod X (n : Nope) where\n    pub f : N\n    f = z\n\nuse X {0} as Y\n";
+    let c = run(&format!("{USE}{text}"), "lib.App");
+    assert_eq!(c.decls.iter().flat_map(|d| &d.errors).count(), 1);
 }

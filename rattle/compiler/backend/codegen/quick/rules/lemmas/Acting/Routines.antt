@@ -1,429 +1,376 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Intrinsics that call one of the linker's routines.
+-- The ways to show that code does what an action does.
 
-from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Prim.Native.String use String
+from Prim.Native.Nat use min, ℕ, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.flat_ir.specs.Meaning use number, word
-from Rattle.flat_ir.specs.Words use is_known, number_in
+from Rattle.flat_ir.specs.Words use number_in
 from Rattle.flat_rules.specs.Holding use Stands
 from Rattle.flat_rules.specs.Lemmas.Acting.Answering use
-    AnswersOnly, answers_if, faulting, is_scalar, performing
+    AnswersOnly, fits_in, is_scalar, only_after, same_tree, scalars_fit, what_fits
 from Rattle.flat_rules.specs.Lemmas.Acting.Inputs use
-    AreBefore, inputs_after_moves, inputs_after_steps
-from Rattle.flat_rules.specs.Lemmas.Acting.Lines use
-    AreAny, IsRoutineLine, any_are_found, both_found, calls_runtime, calls_wait, go_unmarked,
-    is_call, is_value
-from Rattle.flat_rules.specs.Lemmas.Acting.Rules use
-    acts_after_moving, acts_by_operating, acts_faulting, acts_if_shared, acts_learning
-from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Lines use whole_is_settled
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, moves_less
+    AreBefore, AreUnmarked, are_inputs, are_shared, by_width, in_full, inputs_in_full, inputs_last,
+    low_number, shared_if_unmarked
+from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Staged use at_by_moving
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use still_within
 from Rattle.flat_rules.specs.Lemmas.Words use spells_number
-from Rattle.flat_rules.specs.Reading.Acting use Acts, AreInputs, Enacts, IsInput
+from Rattle.flat_rules.specs.Reading.Acting use Acts, AreInputs, Enacts, IsOutput, size_of_value
 from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use Code, Run, operand, reader_of, this
-from Rattle.flat_rules.specs.Reading.Lines use AreFound, GoFirst
-from Rattle.flat_rules.specs.Reading.Moving use IsFurther, Made, Moves, nothing, taken_of
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use same_declarations
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Operating use
-    given_more, is_exact, is_in, number_in as has_number
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Routines use
-    map_pages_operates, remap_pages_operates, spawn_operates, system_call_operates,
-    timed_wait_given, unmap_pages_operates, wait_given, wake_all_given, wake_operates
+from Rattle.flat_rules.specs.Reading.Known use Code, Run, base, reader_of, this
+from Rattle.flat_rules.specs.Reading.Moving use Facts, IsFurther, Made, Moves, nothing, taken_of
+from Rattle.o3_interface.specs.Lowered use MirState, Points
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86, same_declarations
+from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree, at_fault, knowing, learning
 use Rattle.o3_tracking.specs.Activation as Shared
+from Rattle.o3_tracking.specs.Builtins.Copying use after
+from Rattle.o3_tracking.specs.Homes use IsImage
 from Rattle.o3_tracking.specs.Known use Known
+from Rattle.o3_tracking.specs.Numbers use IsScalar
 from Rattle.o3_tracking.specs.Reading.Builtins.Assigning use TakeWords
 use Rattle.o3_tracking.specs.Reading.Builtins.Operating as Any
-from Rattle.o3_tracking.specs.Reading.Builtins.Operating use Operates
-from Rattle.o3_tracking.specs.Reading.Builtins.Routines use CallsRuntime
-from Rattle.object.types use symbol-Runtime as Runtime
+from Rattle.o3_tracking.specs.Reading.Builtins.Operating use IsIn, Operates
+from Rattle.o3_tracking.specs.Reading.Calling use IsCall, Receiving, Sending
+from Rattle.o3_tracking.specs.Reading.Reader use Shows
+from Rattle.o3_tracking.specs.Reading.Statements use At
+from Rattle.o3_tracking.specs.Reading.Within use Finds
+from Rattle.o3_tracking.specs.Shared.Loans use AreHidden
 from Rattle.wide_run.specs.Run use Bytes
 from Rattle.x64_refinement.specs.Convention use Holds, type_of, word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use represents_u64
+from Rattle.x64_refinement.specs.Lemmas.Places.Laws use nans_are_unused
 from Rattle.x64_refinement.specs.Lemmas.Values use size_of_layout
-from RattleDenotation.Context use Action, Context, as_number, as_usize
+from RattleDenotation.Context use Action, gives
 from RattleDenotation.Denotation use run_action
-from RattleDenotation.Intrinsics use as_callee, intrinsic_action, waiting
-from RattleIntegers.Integer use pos
-from RattleLanguage.Options use is_some
+from RattleDenotation.Operations use Call, Op
+from RattleFunction.Proofs.Frame use grows_reflexive
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind, is_some
 from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Intrinsic, u32, u64
-from RattleLanguage.Value use Byte, Pointer, Value, byte, int, ptr, uninit
-from RattleLists.Cases use by_test, same_some
-from RattleLists.Members use in_front
-from RattleTables.Table use IsIn
+from RattleLanguage.Value use Byte, Value, byte, has_nan, uninit
+from RattleMachine.Thread use Computation
+from RattleTables.Proofs.View use same_view
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use fault-bind, pure-bind
+from RattleTrees.Tree use Tree, ◌>>=◌
 from native.List use length
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List
+from std.Logic use inl
+from std.Option use Option, none, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## What they give
+pub either : {Goal : Type 1} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
+either true holds _ = holds refl
+either false _ otherwise = otherwise refl
 
-is_one : (value : Value) {other : Value}
-    → is_scalar value ≡ true
-    → some value ≡ some other
-    → is_scalar other ≡ true
-is_one _ is same = ap is_scalar (sym (same_some same)) ∙ is
+found_in : {A : Type 0} (option : Option A) → is_some option ≡ true → (a : A) × (option ≡ some a)
+found_in (some a) _ = (a, refl)
+found_in none never = absurd (cc only never)
 
-mod _ (context : Context) where
-  abbrev GivesScalars : Intrinsic → Type 0
-  GivesScalars name =
-      (values : List Value) → AnswersOnly is_scalar (intrinsic_action context name values)
+mod _ (it : Run) where
+  mod _ {made : Made} {to : Code it} {known : Known} {now : MirState} {Needs : Facts}
+      {result : ℕ} where
+    pub acts_faulting : Acts it made to known now none Needs result
+    acts_faulting = record { runs = λ _ _ _ next _ _ _ _. as_tree (fault-bind next) at_fault }
 
-  mapping_gives : GivesScalars Intrinsic.map_pages
-  mapping_gives [ value ] = answers_if (as_usize context value) _ λ _ _.
-      performing _ _
-        (elim [ some _ ↦ λ _ found. is_one _ refl found | none ↦ λ _ found. is_one _ refl found ])
-  mapping_gives _ = faulting
+    pub acts_unless_none : {A : Type 0} (option : Option A) (action : A → Option Action)
+        → ((a : A) → option ≡ some a → Acts it made to known now (action a) Needs result)
+        → Acts it made to known now (bind option action) Needs result
+    acts_unless_none none _ _ = acts_faulting
+    acts_unless_none (some a) _ rest = rest a refl
 
-  unmapping_gives : GivesScalars Intrinsic.unmap_pages
-  unmapping_gives [ ptr _, value ] =
-      answers_if (as_usize context value) _ λ _ _. performing _ _ λ _ _ found. is_one _ refl found
-  unmapping_gives _ = faulting
+    pub acts_when : (test : Bool) (action : Option Action)
+        → (test ≡ true → Acts it made to known now action Needs result)
+        → Acts it made to known now (cond test action none) Needs result
+    acts_when false _ _ = acts_faulting
+    acts_when true _ rest = rest refl
 
-  remapping_gives : GivesScalars Intrinsic.remap_pages
-  remapping_gives [ ptr _, old, new ] = answers_if (as_usize context old) _ λ _ _.
-      answers_if (as_usize context new) _ λ _ _.
-        performing _ _
-          (elim [ some _ ↦ λ _ found. is_one _ refl found | none ↦ λ _ found. is_one _ refl found ])
-  remapping_gives _ = faulting
+    mod _ {tree : Tree (Op ⊕ Call) Value} where
+      pub acts_less : {Less : Facts}
+          → ((regs : Regs) (bytes : Bytes)
+              → Shows (reader_of it) known now regs bytes
+              → Needs regs bytes
+              → Less regs bytes)
+          → Enacts it made to known now tree Less result
+          → Enacts it made to known now tree Needs result
+      acts_less implies acts = record {
+        runs = λ scope points First next settled hidden first.
+            acts.runs scope points First next settled hidden λ regs bytes has.
+              let (shows, needs) = first regs bytes has in (shows, implies regs bytes shows needs);
+      }
 
-  spawning_gives : GivesScalars Intrinsic.spawn
-  spawning_gives [ entry, ptr _, size ] = answers_if (as_callee entry) _ λ _ _.
-      answers_if (as_number u64 size) _ λ _ _. performing _ _ λ _ _ found. is_one _ refl found
-  spawning_gives _ = faulting
+      -- A test of MIR's state that the program's state decides may be used before it moves.
+      pub acts_learning : (test : Bool)
+          → ((regs : Regs) (bytes : Bytes) → Needs regs bytes → test ≡ true)
+          → (test ≡ true → Enacts it made to known now tree Needs result)
+          → Enacts it made to known now tree Needs result
+      acts_learning test shown acts = record {
+        runs = λ scope points First next settled hidden first rest.
+            learning test (λ regs bytes has. shown regs bytes (first regs bytes has).1)
+              λ holds. (acts holds).runs scope points First next settled hidden first rest;
+      }
 
-  waking_gives : GivesScalars Intrinsic.wake
-  waking_gives [ ptr _ ] = performing _ _ λ _ _ found. is_one _ refl found
-  waking_gives [ ptr _, value ] =
-      answers_if (as_number u32 value) _ λ _ _. performing _ _ λ _ _ found. is_one _ refl found
-  waking_gives _ = faulting
+      pub acts_after_moving : (more : Made) (Then : MirState → Facts)
+          → IsFurther it made more
+          → Moves it made (some more.position) known now nothing Needs (λ _ _. Then now)
+          → ((steps : ℕ) (regs : Regs) (bytes : Bytes)
+              → Then now regs bytes
+              → Then (after now steps) regs bytes)
+          → ((steps : ℕ)
+              → Enacts it more to known (after now steps) tree (Then (after now steps)) result)
+          → Enacts it made to known now tree Needs result
+      acts_after_moving more Then further moves still acts = record {
+        runs = λ scope points _ next (within, settled) hidden first rest.
+            at_by_moving it {bound = 0} scope (within, settled) first moves
+              λ steps _ later.
+                (acts steps).runs scope points _ next (still_within it made further within, later)
+                  hidden (λ regs bytes (shows, has). (shows, still steps regs bytes has))
+                  λ value image last facts (is_later, is_settled).
+                    rest value image last facts
+                      (record {
+                        slots = is_later.slots;
+                        frames = is_later.frames;
+                        memory = is_later.memory;
+                        tables = is_later.tables;
+                      },
+                        is_settled);
+      }
 
-  wait_gives : (pointer : Pointer) (value : Value) (is_timed : Bool)
-      → AnswersOnly is_scalar (waiting context pointer value is_timed)
-  wait_gives _ value _ =
-      answers_if (as_number u32 value) _ λ _ _. performing _ _ λ _ _ found. is_one _ refl found
+    -- MIR has the value at once, and the code computes it.
+    pub acts_giving : (value : Value) (image : Mir.Bytes)
+        → IsScalar value × IsImage it.context.declarations value image
+        → Moves it made to known now nothing Needs (λ _ _. IsOutput it now result value image)
+        → Acts it made to known now (gives value) Needs result
+    acts_giving value image facts moves = record {
+      runs = λ scope _ _ next settled _ first rest. as_tree (pure-bind value next) (
+          at_by_moving it {bound = 0} scope settled first moves λ steps _ later.
+            rest value image (after now steps) facts
+              (record {
+                slots = λ _. inl refl;
+                frames = refl;
+                memory = grows_reflexive;
+                tables = same_view now.tables.view;
+              },
+                later));
+    }
 
-  waiting_gives : GivesScalars Intrinsic.wait
-  waiting_gives [ ptr pointer, value ] = wait_gives pointer value _
-  waiting_gives [ ptr pointer, value, limit ] =
-      answers_if (as_number u64 limit) _ λ _ _. wait_gives pointer value _
-  waiting_gives _ = faulting
+  -- ## By the rules for any reader
 
-  system_gives : (name : String) → GivesScalars (Intrinsic.system_call name)
-  system_gives _ _ = performing _ _ λ _ _ found. is_one _ refl found
+  abbrev plain_image : Value → Option Mir.Bytes
+  plain_image value =
+      bind (layout_of it.context.declarations (type_of value)) λ layout. layout.encode 0 value
 
--- ## Words
+  abbrev pub Got : (result width : ℕ) → Value → MirState → Facts
+  Got result width value later regs _ =
+      IsIn (reader_of it) later (low_number it regs (result, width)) value
+      × low_number it regs (result, width) < 2 ^ 64
 
-abbrev pub as_u64 : ℕ → Value
-as_u64 n = int u64 (pos n)
+  mod _ (later : MirState) (value : Value) (n : ℕ) (no_nan : has_nan value ≡ false)
+      (is_in : IsIn (reader_of it) later n value) where
+    held : Holds it.context.declarations (Shared.Stands (this it) later) value (word_bytes n)
+    held =
+        subst (λ own. Holds own (Shared.Stands (this it) later) value (word_bytes n))
+          (sym (same_declarations (reader_of it))) is_in
 
-mod _ (it : Run) (now : MirState) (regs : Regs) where
-  pub number_is_input : (at n : ℕ)
-      → number it.program it.placement regs.state 8 at ≡ some n
-      → IsInput it now regs at (as_u64 n)
-  number_is_input at n found =
+    is_plain : plain_image value ≡ some held.bytes
+    is_plain = rw held.has_layout (
+        sym (
+          nans_are_unused it.context.declarations (is_for_x86 (reader_of it)) (type_of value)
+            held.layout held.nans value held.has_layout no_nan)
+        ∙ held.encodes)
+
+  is_output :
+      (later : MirState) (result width : ℕ) (value : Value) (image : Mir.Bytes) (regs : Regs)
+      (bytes : Bytes)
+      → (has_nan value ≡ false) × (plain_image value ≡ some image)
+      → min (size_of_value it value) 8 ≤ width
+      → Got result width value later regs bytes
+      → IsOutput it later result value image regs bytes
+  is_output later result width value image regs _ (no_nan, is_image) short (is_in, small) =
+      let n = low_number it regs (result, width) in
+      let by : (found : Option ℕ)
+          → number it.program it.placement regs.state width result ≡ found
+          → number it.program it.placement regs.state width result ≡ some n =
+        elim [
+          | some _ ↦ λ found. rw found
+          | none ↦ λ missing. absurd (omega only (rw missing at small))
+        ] in
       let (own, is_word, is_number) =
-        bind_found (word it.program it.placement regs.state at) (number_in 8) found in
-      let (digits, small) = spells_number 8 n own is_number in
-      let held =
-        subst
-          (λ declarations.
-            Holds declarations (Shared.Stands (this it) now) (as_u64 n) (word_bytes n))
-          (sym (same_declarations (reader_of it)))
-          (is_in (reader_of it) now n (as_u64 n)
-            (represents_u64 (Shared.Public (this it) now) n small)) in
-      let size = size_of_layout it.context.declarations (type_of (as_u64 n)) _ held.has_layout in
+        bind_found (word it.program it.placement regs.state result) (number_in width) (by _ refl) in
+      let (digits, _) = spells_number width n own is_number in
+      let has = held later value n no_nan is_in in
+      let same = some-injective _ _ (sym is_image ∙ is_plain later value n no_nan is_in) in
+      let size = size_of_layout it.context.declarations (type_of value) _ has.has_layout in
       let stands : (i : ℕ) (it_is : Byte)
-          → i < 8
-          → Shared.Stands (this it) now it_is (word_bytes n i)
-          → Stands (this it) regs.hiding now it_is (own i) =
+          → i < width
+          → Shared.Stands (this it) later it_is (word_bytes n i)
+          → Stands (this it) regs.hiding later it_is (own i) =
         λ i. elim [
           | uninit ↦ λ _ _. tt
           | byte _ _ ↦
               λ inside (is_digit, is_public). (rw (← is_digit) (digits i inside), inl is_public)
         ] in
-      record {
-        own = own;
-        is_word = is_word;
-        is_known =
-            by_test (is_known 8 own) (λ known. known)
-              λ other. absurd (cc only (rw other at is_number));
-        image = held.bytes;
-        is_image = record {
-          layout = held.layout;
-          nans = held.nans;
-          has_layout = held.has_layout;
-          encodes = held.encodes;
-        };
-        has_low = λ i inside. stands i _ inside.1 (held.each i (omega only (inside, size)));
-      }
+      (own, is_word,
+        λ i inside.
+          stands i (image i) (omega only (inside, short))
+            (rw same (has.each i (omega only (inside, size)))))
 
-  input_is_number : (at n : ℕ)
-      → Any.IsInput (reader_of it) now (operand it regs at) (as_u64 n)
-      → (operand it regs at ≡ n) × n < 2 ^ 64
-  input_is_number _ n input = omega only (
-      has_number (reader_of it) now _ u64 n tt refl
-        (is_exact (reader_of it) now _ (as_u64 n) _ refl refl input))
+  -- The value has come in a word.
+  pub at_answer :
+      {points : Points (this it).mid} {tree : Computation} {to : Code it} {known : Known}
+      {now : MirState} (result width : ℕ) (value : Value)
+      → (fits_in it.context.declarations width value ≡ true) × (has_nan value ≡ false)
+      → ((image : Mir.Bytes)
+          → IsScalar value × IsImage it.context.declarations value image
+          → At (reader_of it) points tree now to λ regs bytes.
+            Shows (reader_of it) known now regs bytes
+            × IsOutput it now result value image regs bytes)
+      → At (reader_of it) points tree now to λ regs bytes.
+        Shows (reader_of it) known now regs bytes × Got result width value now regs bytes
+  at_answer {now} result width value (fits, no_nan) rest =
+      let (scalar, short) = what_fits it.context.declarations width value fits in
+      learning (is_some (plain_image value))
+        (λ _ _ (_, (is_in, _)). ap is_some (is_plain now value _ no_nan is_in))
+        λ has.
+          let (image, found) = found_in (plain_image value) has in
+          let (layout, has_layout, encodes) =
+            bind_found (layout_of it.context.declarations (type_of value)) _ found in
+          knowing _
+            (λ regs bytes (shows, got).
+              (shows, is_output now result width value image regs bytes (no_nan, found) short got))
+            (rest image (scalar,
+              record { layout = layout; nans = 0; has_layout = has_layout; encodes = encodes }))
 
-  same_count : (bytes : Bytes) (words : List ℕ) (values : List Value)
-      → AreInputs it now words values regs bytes
-      → length words ≡ length values
-  same_count _ [] [] _ = refl
-  same_count bytes (_ ∷ words) (_ ∷ values) (_, rest) = ap suc (same_count bytes words values rest)
-  same_count _ _ _ never = absurd never
-
-  inputs_are_found : (bytes : Bytes) (words : List ℕ) (values : List Value)
-      → AreInputs it now words values regs bytes
-      → AreFound it words regs
-  inputs_are_found _ [] [] _ = tt
-  inputs_are_found bytes (first ∷ words) (_ ∷ values) (input, rest) =
-      (ap is_some (is_value it regs first input.own input.is_word),
-        inputs_are_found bytes words values rest)
-  inputs_are_found _ _ _ never = absurd never
-
--- ## The rules
-
-mod _ (it : Run) (made : Made) (to result : ℕ) (known : Known) (now : MirState)
-    (is_made : made.objects ≤ length it.program.objects) where
-  abbrev Line : Runtime → (arguments : List ℕ) → Type 0
-  Line routine arguments = IsRoutineLine it made.position to routine arguments result
-
-  abbrev Does : Option Action → (words : List ℕ) → List Value → Type 1
-  Does action words values =
-      Operates (reader_of it) (taken_of made) (some made.position) (some to) known now
-        (run_action action) (λ regs _. Any.AreInputs (reader_of it) now regs words values) result
-
-  by_line :
-      {routine : Runtime} {action : Option Action} (arguments words : List ℕ) (values : List Value)
-      → Line routine arguments
-      → AreBefore made.position words × TakeWords values
-      → ((at : ℕ) → IsIn at words → IsIn at arguments)
-      → ((regs : Regs) → AreFound it words regs → AreFound it arguments regs)
-      → AnswersOnly is_scalar action
-      → Does action words values
-      → Acts it made (some to) known now action (AreInputs it now words values) result
-  by_line arguments words values line (early, take) among found answers operates =
-      acts_if_shared it words values (is_made, early) take
-        (is_call it (taken_of made) (omega only) line (AreFound it arguments) (GoFirst it arguments)
-          (λ _ has. has) λ _ _ _ sent. sent.0)
-        (λ regs bytes inputs. found regs (inputs_are_found it now regs bytes words values inputs))
-        (λ regs sent go at own listed.
-          go_unmarked it regs arguments sent go at own (among at listed))
-        λ shared. acts_by_operating it words values (is_made, early) take shared answers operates
-
-  mod _ (words others : List ℕ) (values : List Value) (few : (length words ≤ 6) × AreAny others)
-      (given : AreBefore made.position words × TakeWords values) where
-    abbrev pub Performs : Runtime → Intrinsic → Type 1
-    Performs routine name =
-        IsRoutineLine it made.position to routine (words ++ others) result
-        → Acts it made (some to) known now (intrinsic_action it.context name values)
-            (AreInputs it now words values) result
-
-    sending_all : (routine : Runtime) (name : Intrinsic)
-        → GivesScalars it.context name
-        → (CallsRuntime
-              (reader_of it)
-              (taken_of made)
-              (some made.position)
-              (some to)
-              routine words result
-            → Does (intrinsic_action it.context name values) words values)
-        → Performs routine name
-    sending_all routine _ gives operates line =
-        by_line (words ++ others) words values line given (in_front words others)
-          (λ regs found. both_found it regs words others found (any_are_found it regs others few.1))
-          (gives values)
-          (operates (calls_runtime it (taken_of made) (omega only) routine words others few line))
-
-    pub maps_pages : Performs Runtime.MapPages Intrinsic.map_pages
-    maps_pages =
-        sending_all Runtime.MapPages Intrinsic.map_pages (mapping_gives it.context)
-          (map_pages_operates (reader_of it) _ _ _ known now result values words)
-
-    pub unmaps_pages : Performs Runtime.UnmapPages Intrinsic.unmap_pages
-    unmaps_pages =
-        sending_all Runtime.UnmapPages Intrinsic.unmap_pages (unmapping_gives it.context)
-          (unmap_pages_operates (reader_of it) _ _ _ known now result values words)
-
-    pub remaps_pages : Performs Runtime.RemapPages Intrinsic.remap_pages
-    remaps_pages =
-        sending_all Runtime.RemapPages Intrinsic.remap_pages (remapping_gives it.context)
-          (remap_pages_operates (reader_of it) _ _ _ known now result values words)
-
-    pub spawns : Performs Runtime.Spawn Intrinsic.spawn
-    spawns =
-        sending_all Runtime.Spawn Intrinsic.spawn (spawning_gives it.context)
-          (spawn_operates (reader_of it) _ _ _ known now result values words)
-
-    pub calls_system : (name : String)
-        → Performs
-            (Runtime.SystemCall (it.call.scene.host.linking.system_call_id name))
-            (Intrinsic.system_call name)
-    calls_system name =
-        sending_all _ (Intrinsic.system_call name) (system_gives it.context name) λ row.
-          system_call_operates (reader_of it) _ _ _ known now result name values words row given.1
-
-  mod _ (values : List Value) (others : List ℕ) (any : AreAny others)
+  mod _ {made : Made} {to : Code it} {known : Known} {now : MirState} {action : Option Action}
+      {result : ℕ} (words : List ℕ) (values : List Value)
+      (is_made : (made.objects ≤ length it.program.objects) × AreBefore made.position words)
       (take : TakeWords values) where
-    pub wakes_some : (address count : ℕ)
-        → AreBefore made.position [ address, count ]
-        → IsRoutineLine it made.position to Runtime.Wake (address ∷ count ∷ others) result
-        → Acts it made
-            (some to)
-            known now
-            (intrinsic_action it.context Intrinsic.wake values)
-            (AreInputs it now [ address, count ] values)
+    acts_by_finding : (width : ℕ)
+        → are_shared now values ≡ true
+        → AnswersOnly (fits_in it.context.declarations width) action
+        → ((next : Value → Computation)
+            → AreHidden known.loans
+            → Finds
+                (reader_of it)
+                (taken_of made)
+                (some made.position)
+                to known now
+                (run_action action >>= next)
+                (λ regs _. Any.AreInputs (reader_of it) now regs words values)
+                next
+                (λ value _. has_nan value ≡ false)
+                (Got result width))
+        → Acts it made to known now action (AreInputs it now words values) result
+    acts_by_finding width shared answers finds = record {
+      runs = λ scope points First next (within, settled) hidden first rest.
+          let test = fits_in it.context.declarations width in
+          as_tree (same_tree next answers) (
+            knowing First
+              (λ regs bytes has.
+                let (shows, inputs) = first regs bytes has in (shows, (inputs, shows.1.has_base)))
+              (finds (only_after test next) hidden points scope
+                (λ state regs bytes.
+                  AreInputs it state words values regs bytes × (regs.state.base ≡ base it))
+                (within.depth, is_made.0)
+                (inputs_last it scope (taken_of made) words values is_made.1) settled
+                (λ regs bytes (_, (inputs, _)).
+                  are_inputs it now regs bytes words values (take, shared) inputs)
+                λ value later is_later still no_nan.
+                  either (test value)
+                    (λ fits. as_tree (rw fits refl) (
+                      knowing _ (λ _ _ ((shows, _), got). (shows, got))
+                        (at_answer result width value (fits, no_nan)
+                          λ image facts. rest value image later facts (is_later, still))))
+                    λ other. as_tree (rw other refl) at_fault));
+    }
+
+    pub acts_by_operating :
+        are_shared now values ≡ true
+        → AnswersOnly is_scalar action
+        → Operates
+            (reader_of it)
+            (taken_of made)
+            (some made.position)
+            to known now
+            (run_action action)
+            (λ regs _. Any.AreInputs (reader_of it) now regs words values)
             result
-    wakes_some address count early =
-        sending_all [ address, count ] others values (omega only, any) (early, take) _
-          Intrinsic.wake (waking_gives it.context)
-          λ row. wake_operates (reader_of it) _ _ _ known now result address count row values []
+        → Acts it made to known now action (AreInputs it now words values) result
+    acts_by_operating shared answers operates =
+        acts_by_finding 8 shared (scalars_fit it.context.declarations answers) operates.finds
 
-    -- A constant counts as one more operand.
-    pub wakes_all : (address most : ℕ)
-        → AreBefore made.position [ most, address ]
-        → IsRoutineLine it made.position to Runtime.Wake (address ∷ most ∷ others) result
-        → Acts it made
-            (some to)
-            known now
-            (intrinsic_action it.context Intrinsic.wake values)
-            (AreInputs it now [ most, address ] (as_u64 (2 ^ 32 - 1) ∷ values))
-            result
-    wakes_all address most early line =
-        by_line _ [ most, address ] (as_u64 (2 ^ 32 - 1) ∷ values) line (early, (refl, take))
-          (λ _. elim [
-            | inl is ↦ inr (inl is)
-            | inr (inl is) ↦ inl is
-            | inr (inr never) ↦ absurd never
-          ])
-          (λ regs (second, (first, _)). (first, (second, any_are_found it regs others any)))
-          (waking_gives it.context values)
-          (given_more
-            (λ regs _ _ (constant, inputs). (inputs, input_is_number it now regs most _ constant))
-            (wake_all_given (reader_of it) _ _ _ known now result address most
-              (calls_runtime it (taken_of made) (omega only) _ [ address, most ] others
-                (omega only, any) line)
-              values))
+    -- Only the result's first bytes are known.
+    pub acts_by_narrowing : (width : ℕ)
+        → are_shared now values ≡ true
+        → AnswersOnly (fits_in it.context.declarations width) action
+        → Operates
+            (by_width it)
+            (taken_of made)
+            (some made.position)
+            to known now
+            (run_action action)
+            (λ regs _. Any.AreInputs (by_width it) now regs (in_full it words) values)
+            (result, width)
+        → Acts it made to known now action (AreInputs it now words values) result
+    acts_by_narrowing width shared answers operates =
+        acts_by_finding width shared answers
+          λ next hidden points scope Extra fits lasts settled given rest. record {
+            goes =
+                (operates.finds next hidden points scope Extra fits
+                  (λ old regs bytes later new_regs new leaves.
+                    lasts old regs bytes later new_regs new (record {
+                      memory = leaves.memory;
+                      tables = leaves.tables;
+                      registers = leaves.registers;
+                      temporaries = leaves.temporaries;
+                    }))
+                  settled
+                  (λ regs bytes shows.
+                    inputs_in_full it now regs words values (given regs bytes shows))
+                  λ value later is_later still no_nan. record {
+                    goes =
+                        (rest value later
+                          (record {
+                            slots = is_later.slots;
+                            frames = is_later.frames;
+                            memory = is_later.memory;
+                            tables = is_later.tables;
+                          })
+                          still no_nan).goes;
+                  }).goes;
+          }
 
-    pub waits : (address expected flag : ℕ)
-        → AreBefore made.position [ flag, address, expected ]
-        → IsRoutineLine it made.position to Runtime.Wait
-            (address ∷ expected ∷ flag ∷ 0 ∷ others)
-            result
-        → Acts it made
-            (some to)
-            known now
-            (intrinsic_action it.context Intrinsic.wait values)
-            (AreInputs it now [ flag, address, expected ] (as_u64 0 ∷ values))
-            result
-    waits address expected flag early line =
-        by_line _ [ flag, address, expected ] (as_u64 0 ∷ values) line (early, (refl, take))
-          (λ _. elim [
-            | inl is ↦ inr (inr (inl is))
-            | inr (inl is) ↦ inl is
-            | inr (inr (inl is)) ↦ inr (inl is)
-            | inr (inr (inr never)) ↦ absurd never
-          ])
-          (λ regs (third, (first, (second, _))).
-            (first, (second, (third, (refl, any_are_found it regs others any)))))
-          (waiting_gives it.context values)
-          (given_more
-            (λ regs _ _ (constant, inputs).
-              (inputs, (input_is_number it now regs flag _ constant, (refl, tt), λ _ small. small)))
-            (wait_given (reader_of it) _ _ _ known now result address expected flag _ _
-              (calls_wait it (taken_of made) (omega only) address expected flag 0 others any line)
-              values))
-
-    pub waits_a_while : (address expected flag timeout : ℕ)
-        → AreBefore made.position [ flag, address, expected, timeout ]
-        → IsRoutineLine it made.position to Runtime.Wait
-            (address ∷ expected ∷ flag ∷ timeout ∷ others)
-            result
-        → Acts it made
-            (some to)
-            known now
-            (intrinsic_action it.context Intrinsic.wait values)
-            (AreInputs it now [ flag, address, expected, timeout ] (as_u64 1 ∷ values))
-            result
-    waits_a_while address expected flag timeout early line =
-        by_line _ [ flag, address, expected, timeout ] (as_u64 1 ∷ values) line
-          (early, (refl, take))
-          (λ _. elim [
-            | inl is ↦ inr (inr (inl is))
-            | inr (inl is) ↦ inl is
-            | inr (inr (inl is)) ↦ inr (inl is)
-            | inr (inr (inr (inl is))) ↦ inr (inr (inr (inl is)))
-            | inr (inr (inr (inr never))) ↦ absurd never
-          ])
-          (λ regs (third, (first, (second, (last, _)))).
-            (first, (second, (third, (last, any_are_found it regs others any)))))
-          (waiting_gives it.context values)
-          (given_more
-            (λ regs _ _ (constant, inputs). (inputs, input_is_number it now regs flag _ constant,
-              λ _ input. (((whole_is_settled it regs timeout input.1).0, tt), λ _ small. small)))
-            (timed_wait_given (reader_of it) _ _ _ known now result address expected flag _ _
-              (calls_wait it (taken_of made) (omega only) address expected flag timeout others any
-                line)
-              values timeout []))
-
-pub after_constant :
-    (it : Run) {made : Made} (more : Made) {to : Code it} {known : Known} {now : MirState}
-    {action : Option Action} {result : ℕ} (constant n : ℕ) (words : List ℕ) (values : List Value)
-    → IsFurther it made more
-    → AreBefore made.position words
-    → Moves it made
-        (some more.position)
-        known now nothing
-        (λ _ _. Unit)
-        (λ _ _ regs _. number it.program it.placement regs.state 8 constant ≡ some n)
-    → ((later : MirState)
-        → Acts it more to known later action
-            (AreInputs it later (constant ∷ words) (as_u64 n ∷ values))
-            result)
-    → Acts it made to known now action (AreInputs it now words values) result
-after_constant it more {now} constant n words values further early moves acts =
-    acts_after_moving it more (λ state. AreInputs it state (constant ∷ words) (as_u64 n ∷ values))
-      further
-      (moves_less it (covers_itself it _ _) (λ _ _ _ _. tt)
-        (λ _ _ next _ (_, inputs) changes has. (number_is_input it now next constant n has,
-          inputs_after_moves it now words values changes early inputs))
-        moves)
-      (λ steps regs bytes.
-        inputs_after_steps it now steps regs bytes (constant ∷ words) (as_u64 n ∷ values))
-      λ _. acts _
-
--- MIR faults on another number of operands.
-mod _ (it : Run) {made : Made} {to : Code it} {known : Known} {now : MirState} {result : ℕ}
-    (words : List ℕ) where
-  miscounted : {tree : _} (values : List Value)
-      → ¬ (length words ≡ length values)
-      → Enacts it made to known now tree (AreInputs it now words values) result
-  miscounted values never =
-      acts_learning it false
-        (λ regs bytes inputs. absurd (never (same_count it now regs bytes words values inputs)))
-        λ wrong. absurd (false≢true wrong)
-
-  pub wakes_never : (values : List Value)
-      → ¬ (length words ≡ 1) × ¬ (length words ≡ 2)
-      → Acts it made to known now
-          (intrinsic_action it.context Intrinsic.wake values)
-          (AreInputs it now words values)
-          result
-  wakes_never [ ptr pointer ] other = miscounted [ ptr pointer ] other.0
-  wakes_never [ ptr pointer, value ] other = miscounted [ ptr pointer, value ] other.1
-  wakes_never _ _ = acts_faulting it
-
-  pub waits_never : (values : List Value)
-      → ¬ (length words ≡ 2) × ¬ (length words ≡ 3)
-      → Acts it made to known now
-          (intrinsic_action it.context Intrinsic.wait values)
-          (AreInputs it now words values)
-          result
-  waits_never [ ptr pointer, value ] other = miscounted [ ptr pointer, value ] other.0
-  waits_never [ ptr pointer, value, limit ] other = miscounted [ ptr pointer, value, limit ] other.1
-  waits_never _ _ = acts_faulting it
+  mod _ {made : Made} {to : Code it} {known : Known} {now : MirState}
+      {tree : Tree (Op ⊕ Call) Value} {result : ℕ} (words : List ℕ) (values : List Value)
+      (is_made : (made.objects ≤ length it.program.objects) × AreBefore made.position words)
+      (take : TakeWords values) where
+    -- A call lets no mark out, so it goes on only if others can follow the pointers.
+    pub acts_if_shared :
+        {back : Code it} {number : ℕ} {Needs : Regs → Type 0} {Sends : Sending (reader_of it)}
+        {Gets : Receiving (reader_of it)}
+        → IsCall (reader_of it) (taken_of made) (some made.position) back number Needs Sends Gets
+        → ((regs : Regs) (bytes : Bytes) → AreInputs it now words values regs bytes → Needs regs)
+        → ((regs : Regs) (sent : List ℕ) → Sends regs sent → AreUnmarked it words regs)
+        → (are_shared now values ≡ true
+            → Enacts it made to known now tree (AreInputs it now words values) result)
+        → Enacts it made to known now tree (AreInputs it now words values) result
+    acts_if_shared is_call needs unmarked acts = either (are_shared now values) acts λ hidden.
+        record {
+          runs = λ scope points First next (within, settled) _ first _.
+              knowing First
+                (λ regs bytes has.
+                  let (shows, inputs) = first regs bytes has in (shows, (inputs, shows.1.has_base)))
+                (is_call.finds known now _ (AreInputs it now words values) ⊥ absurd (λ _ _. Unit)
+                  (λ _ _ _ _. Unit) (λ regs bytes _. needs regs bytes)
+                  (λ _ _ regs bytes sent _ _ inputs sends _. absurd (false≢true (
+                      sym hidden
+                      ∙ shared_if_unmarked it now regs bytes words values
+                          (take, unmarked regs sent sends) inputs)))
+                  points scope
+                  (λ state regs bytes.
+                    AreInputs it state words values regs bytes × (regs.state.base ≡ base it))
+                  (within.depth, is_made.0)
+                  (inputs_last it scope (taken_of made) words values is_made.1) settled
+                  (λ _ _ (_, (inputs, _)). inputs) λ never. absurd never);
+        }

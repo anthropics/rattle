@@ -3,10 +3,19 @@
 
 //= returns 0
 
-fn g<A, R, F: Fn(A) -> R>(_: &F) -> Option<R> { None }
-fn f(x: u8) -> bool { true }
+trait A {
+    type X;
+    fn f(self) -> Self::X;
+}
+impl A for u8 {
+    type X = u8;
+    fn f(self) -> u8 { 1 }
+}
+impl A for i32 {
+    type X = bool;
+    fn f(self) -> bool { true }
+}
 fn main() -> u8 {
-    let p: fn(u8) -> bool = f;
-    let _: Option<bool> = g(&p);
+    let _: bool = A::f(1);
     0
 }

@@ -1,355 +1,349 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Robin Carlier. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Robin Carlier
 -- Modified by Anthropic, 2026-12-13
 --
--- # Structured arrows when the target category is discrete
+-- # Sums and products of discrete categories.
 --
--- When `T` is a type with a unique element `t`, we show that
--- if `F : 𝒞 ⥤ Discrete T`, then the categories
--- `StructuredArrow (Discrete.mk t) F` and
--- `CostructuredArrow (Discrete.mk t) F` are equivalent to `C`.
+-- This file shows that binary products and binary sums of discrete categories
+-- are also discrete, both in the form of explicit equivalences and through the
+-- `CategoryTheory.IsDiscrete` class.
+--
+-- ## Main declarations
+--
+-- * `Discrete.product_equiv`: The equivalence of categories between `Discrete (J × K)`
+--   and `Discrete J × Discrete K`
+-- * `Discrete.sum_equiv`: The equivalence of categories between `Discrete (J ⊎ K)` and
+--   `Discrete J ⊎ Discrete K`.
+-- * `CategoryTheory.IsDiscrete.prod`: an `CategoryTheory.IsDiscrete` instance on the product of two
+--   discrete categories.
+-- * `CategoryTheory.IsDiscrete.sum`: an `CategoryTheory.IsDiscrete` instance on the sum of two
+--   discrete categories.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Basic.Comma
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
-    StructuredArrow-category, StructuredArrowᶜ
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
 from mathlib.CategoryTheory.EqToHom use eq_to_hom
-use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.Functor.Category.NatTrans
 use mathlib.CategoryTheory.Iso.Iso
 use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Products.Basic use ◌×ᶜ◌, ◌×ₘ◌
+from mathlib.CategoryTheory.Sums.Basic use ◌⊕ᶜ◌
+use mathlib.CategoryTheory.Sums.Basic.Functor
 use mathlib.Core.Core.Subsingleton
-from mathlib.Prelude.Base use Coded, El-encodes, in_eq, in_refl, refl, sym, Π_encodes, ⇓, ◌≐◌
-from mathlib.Prelude.Basic use PUnit-coded, Subsingleton
+use mathlib.Core.Ext.Prod
+from mathlib.Prelude.Base use
+    Coded, El-encodes, ap, in_eq, in_refl, law, refl, Π_encodes, Σ_coded, ⇑, ⇓, ≡_encodes, ◌≐◌, ◌≡◌,
+    ◌⊎◌
+from mathlib.Prelude.Basic use Subsingleton, Sum-coded, （◌，◌）
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Comma-coded,
-    Discrete, Discrete-coded, Discrete-subsingleton, Discrete-subsingleton_discrete_hom,
-    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, discrete_category, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ,
-    ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-pub mod Discrete where
-  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use mk
+    Category, Category-to_category_struct, CategoryTheory-IsDiscrete-subsingleton, Discrete,
+    Discrete-coded, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
+    discrete_category, 𝟙ᶜ, 𝟙ₛ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≅ₛ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌
+
+pub mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Discrete.Basic.CategoryTheory use IsDiscrete
+  pub from mathlib.CategoryTheory.Sums.Basic.CategoryTheory use sum
+
+  pub mod IsDiscrete where
+    pub from mathlib.CategoryTheory.Discrete.Basic.CategoryTheory.IsDiscrete use eq_of_hom, mk
+
+  pub mod Sum where
+    pub from mathlib.CategoryTheory.Sums.Basic.CategoryTheory.Sum use
+        hom_induction, inl_functor, inr_functor
 
 pub mod Discrete where
-  pub costructured_arrow_equivalence_of_unique-map_w {ℓ κ μ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {T : Type μ} ⦃cT : Coded T⦄ (F : 𝒞 ⥤ ⌜ Discrete T ⌝ₛ)
-      (t : T) ⦃ssT : Subsingleton T⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → F $₁ f
-          ≫⟨ ⌜ Discrete T ⌝ₛ ⟩
-            (CostructuredArrow.mk {S = F} (
-              eq_to_hom
-                ((discrete_category T) ˢᵗ)
-                (in_eq (Subsingleton.elim (F.obj Y) (mk t))))).hom
-        ≐ (CostructuredArrow.mk {Y = X} {S = F}
-            (eq_to_hom ((discrete_category T) ˢᵗ) (in_eq (Subsingleton.elim (F.obj X) (mk t))))).hom
-  costructured_arrow_equivalence_of_unique-map_w {T} F t {X} {Y} f = in_eq (
-      Subsingleton.elim
-        (F $₁ f ≫ eq_to_hom (discrete_category T ˢᵗ) (in_eq (Subsingleton.elim (F.obj Y) (mk t))))
-        (eq_to_hom (discrete_category T ˢᵗ) (in_eq (Subsingleton.elim (F.obj X) (mk t)))))
+  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use functor, mk, nat_iso
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T : Type μ} ⦃cT : Coded T⦄
-      (F : 𝒞 ⥤ ⌜ Discrete T ⌝ₛ) (t : T) ⦃ssT : Subsingleton T⦄ where
-    pub structured_arrow_equivalence_of_unique-unit_iso_w : (x : StructuredArrow (mk t) F)
-        → ((𝟭 (StructuredArrowᶜ (mk t) F)).obj x).hom
-            ≫ F $₁ (Iso.refl 𝒞 ((𝟭 (StructuredArrowᶜ (mk t) F)).obj x).right).hom
-          ≐ StructuredArrow.hom (
-              (StructuredArrow.proj (mk t) F
-                  ⋙ Functor.mk ⦃𝒞 = 𝒞⦄ ⦃𝒟 = StructuredArrowᶜ (mk t) F⦄
-                      (λ (X : C). StructuredArrow.mk {Y = X} (
-                        eq_to_hom
-                          ((discrete_category T) ˢᵗ)
-                          (in_eq (Subsingleton.elim (mk t) (F.obj X)))))
-                      (λ X Y f. StructuredArrow.hom_mk f (
-                        in_eq (
-                          Subsingleton.elim
-                            (eq_to_hom
-                                ((discrete_category T) ˢᵗ)
-                                (in_eq (Subsingleton.elim (mk t) (F.obj X)))
-                              ≫ F $₁ f)
-                            (eq_to_hom
-                              ((discrete_category T) ˢᵗ)
-                              (in_eq (Subsingleton.elim (mk t) (F.obj Y)))))))
-                      (unfold CategoryStruct-id in λ _. in_refl)
-                      unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl).obj
-                x)
-    structured_arrow_equivalence_of_unique-unit_iso_w x =
-        simp (Functor.map-id _, Category.comp-id)
-          (in_eq (
-            Subsingleton.elim (StructuredArrow.hom x) (
-              eq_to_hom (discrete_category T ˢᵗ)
-                (in_eq (Subsingleton.elim (mk t) (F.obj x.right))))))
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Discrete.Basic.Discrete.Hom use eq
 
-    pub structured_arrow_equivalence_of_unique-naturality :
-        let instance i = (discrete_category T).to_category_struct in
-        (X Y : StructuredArrow (mk t) F) (f : X ⟶⟨ StructuredArrowᶜ (mk t) F ⟩ Y)
-        → let obj₁ = (𝟭 (StructuredArrowᶜ (mk t) F)).obj in
-          let round_trip =
-            StructuredArrow.proj (mk t) F
-            ⋙ Functor.mk
-                (λ (X : C). StructuredArrow.mk {Y = X} (
-                  eq_to_hom
-                    ((discrete_category T) ˢᵗ)
-                    (in_eq (Subsingleton.elim (mk t) (F.obj X)))))
-                (λ X Y f. StructuredArrow.hom_mk f (
-                  in_eq (
-                    Subsingleton.elim
-                      (eq_to_hom
-                          ((discrete_category T) ˢᵗ)
-                          (in_eq (Subsingleton.elim (mk t) (F.obj X)))
-                        ≫ F $₁ f)
-                      (eq_to_hom
-                        ((discrete_category T) ˢᵗ)
-                        (in_eq (Subsingleton.elim (mk t) (F.obj Y)))))))
-                (unfold CategoryStruct-id in λ _. in_refl)
-                unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl in
-          let obj₂ = round_trip.obj in
-          𝟭 (StructuredArrowᶜ (mk t) F) $₁ f
-            ≫ (StructuredArrow.iso_mk {f = obj₁ Y} {f' = obj₂ Y}
-                (Iso.refl 𝒞 (obj₁ Y).right)
-                (structured_arrow_equivalence_of_unique-unit_iso_w Y)).hom
-          ≐ (StructuredArrow.iso_mk {f = obj₁ X} {f' = obj₂ X}
-              (Iso.refl 𝒞 (obj₁ X).right)
-              (structured_arrow_equivalence_of_unique-unit_iso_w X)).hom
-            ≫ round_trip $₁ f
-    unfolding Comma.iso_mk StructuredArrow.iso_mk
-    structured_arrow_equivalence_of_unique-naturality _ _ f = in_eq (
-        (StructuredArrow.hom-eq_iff _ _).1 (
-          rw (StructuredArrow.comp_right, StructuredArrow.comp_right, Category.comp-id,
-            Category.id-comp)))
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
 
-    pub structured_arrow_equivalence_of_unique-functor-unit_iso-comp :
-        (X : StructuredArrow (mk t) F)
-        → StructuredArrow.proj (mk t) F
-              $₁ (⇓
-                    (NatIso.of_components ⦃𝒞 = StructuredArrowᶜ (mk t) F⦄
-                      ⦃𝒟 = StructuredArrowᶜ (mk t) F⦄ {F = 𝟭 (StructuredArrowᶜ (mk t) F)}
-                      {G = StructuredArrow.proj (mk t) F ⋙ record {
-                        obj = λ X. StructuredArrow.mk {Y = X} (
-                            eq_to_hom
-                              ((discrete_category T) ˢᵗ)
-                              (in_eq (Subsingleton.elim (mk t) (F.obj X))));
-                        map = λ X Y f. StructuredArrow.hom_mk f (
-                            in_eq (
-                              Subsingleton.elim
-                                (eq_to_hom
-                                    ((discrete_category T) ˢᵗ)
-                                    (in_eq (Subsingleton.elim (mk t) (F.obj X)))
-                                  ≫ F $₁ f)
-                                (eq_to_hom
-                                  ((discrete_category T) ˢᵗ)
-                                  (in_eq (Subsingleton.elim (mk t) (F.obj Y))))));
-                        map_id' = unfold CategoryStruct-id in λ _. in_refl;
-                        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-                      }}
-                      (λ x.
-                        StructuredArrow.iso_mk
-                          (Iso.refl 𝒞 ((𝟭 (StructuredArrowᶜ (mk t) F)).obj x).right)
-                          (structured_arrow_equivalence_of_unique-unit_iso_w x))
-                      structured_arrow_equivalence_of_unique-naturality).hom).app
-                  X
-            ≫ (⇓
-                  (Iso.refl (𝒞 ⥤ᶜ 𝒞) (
-                    record {
-                      obj = λ X. StructuredArrow.mk {Y = X} (
-                          eq_to_hom
-                            ((discrete_category T) ˢᵗ)
-                            (in_eq (Subsingleton.elim (mk t) (F.obj X))));
-                      map = λ X Y f. StructuredArrow.hom_mk f (
-                          in_eq (
-                            Subsingleton.elim
-                              (eq_to_hom
-                                  ((discrete_category T) ˢᵗ)
-                                  (in_eq (Subsingleton.elim (mk t) (F.obj X)))
-                                ≫ F $₁ f)
-                              (eq_to_hom
-                                ((discrete_category T) ˢᵗ)
-                                (in_eq (Subsingleton.elim (mk t) (F.obj Y))))));
-                      map_id' = unfold CategoryStruct-id in λ _. in_refl;
-                      map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-                    }
-                    ⋙ StructuredArrow.proj (mk t) F)).hom).app
-                ((StructuredArrow.proj (mk t) F).obj X)
-          ≐ 𝟙⟨ 𝒞 ⟩ ((StructuredArrow.proj (mk t) F).obj X)
-    unfolding CategoryStruct-id Comma.iso_mk StructuredArrow.iso_mk
-    structured_arrow_equivalence_of_unique-functor-unit_iso-comp _ =
-        in_eq (grind only (Iso.refl_hom, Iso.refl_hom _, NatTrans.id-app, Category.comp-id))
+mod Root where
+  pub mod Sum where
+    pub from mathlib.Base.Std.Types.Sum use inl, inr
 
-    -- If `F : 𝒞 ⥤ Discrete T` is a functor with `T` containing
-    -- a unique element `t`, then this is the equivalence
-    -- `StructuredArrow (mk t) F ≌ 𝒞`.
-    unfoldable pub structured_arrow_equivalence_of_unique : StructuredArrowᶜ (mk t) F ≌ 𝒞
-    structured_arrow_equivalence_of_unique = record {
-      functor = StructuredArrow.proj (mk t) F;
-      inverse = G;
-      unit_iso =
-          NatIso.of_components
-            (λ x.
-              StructuredArrow.iso_mk (Iso.refl 𝒞 ((𝟭 (StructuredArrowᶜ (mk t) F)).obj x).right)
-                (in_eq refl))
-            structured_arrow_equivalence_of_unique-naturality;
-      counit_iso = Iso.refl (𝒞 ⥤ᶜ 𝒞) (G ⋙ StructuredArrow.proj (mk t) F);
-      functor_unit_iso_comp' = structured_arrow_equivalence_of_unique-functor-unit_iso-comp;
-    }
-      where
-        G : 𝒞 ⥤ StructuredArrowᶜ (mk t) F
-        G = record {
-          obj = λ X.
-              StructuredArrow.mk
-                (eq_to_hom (discrete_category T ˢᵗ) (in_eq (Subsingleton.elim (mk t) (F.obj X))));
-          map = λ _ _ f. StructuredArrow.hom_mk f (in_eq refl);
-          map_id' = λ X. in_eq (StructuredArrow.hom_ext _ _ (sym Comma.id_right));
-          map_comp' = λ X Y Z f g. in_eq (StructuredArrow.hom_ext _ _ (sym Comma.comp_right));
+pub mod Discrete where
+  abbrev pub product_equiv-cases_hom_pair {ℓ κ μ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {K : Type κ} ⦃cK : Coded K⦄ {X Y : Discrete J × Discrete K}
+      (motive : (X ⟶⟨ ⌜ Discrete J ⌝ₛ ×ᶜ ⌜ Discrete K ⌝ₛ ⟩ Y) → Type μ)
+      (x : X ⟶⟨ ⌜ Discrete J ⌝ₛ ×ᶜ ⌜ Discrete K ⌝ₛ ⟩ Y)
+      (h₁ : (f₁ : X.0 ⟶ₛ Y.0) (f₂ : X.1 ⟶ₛ Y.1) → motive (⇑ (f₁, f₂)))
+      → motive x
+  product_equiv-cases_hom_pair motive x h₁ = h₁ (⇓ x).0 (⇓ x).1
+
+  abbrev pub product_equiv-cases_pair {ℓ κ μ} :
+      {J : Type ℓ} {K : Type κ} (motive : J × K → Type μ) (x : J × K)
+      (h₁ : (j : J) (k : K) → motive (j, k))
+      → motive x
+  product_equiv-cases_pair motive x h₁ = h₁ x.0 x.1
+
+  abbrev pub sum_equiv-cases_sum {ℓ κ μ} :
+      {J : Type ℓ} {K : Type κ} (motive : J ⊎ K → Type μ) (t : J ⊎ K)
+      (h₁ : (j : J) → motive (Sum.inl j)) (h₂ : (k : K) → motive (Sum.inr k))
+      → motive t
+  sum_equiv-cases_sum motive t h₁ h₂ = elim t as motive [
+    | Sum.inl val ↦ h₁ val
+    | Sum.inr val ↦ h₂ val
+  ]
+
+  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {K : Type κ} ⦃cK : Coded K⦄ where
+    -- The discrete category on a product is equivalent to the product of the
+    -- discrete categories.
+    abbrev pub product_equiv : ⌜ Discrete (J × K) ⌝ₛ ≌ ⌜ Discrete J ⌝ₛ ×ᶜ ⌜ Discrete K ⌝ₛ
+    product_equiv =
+        let instance icK = ⌜ Discrete J ⌝ₛ ×ᶜ ⌜ Discrete K ⌝ₛ in
+        record {
+          functor = functor _ λ x. (mk x.0, mk x.1);
+          inverse = record {
+            obj = λ x. record { as' = (x.0.as', x.1.as') };
+            map = λ X Y x.
+                product_equiv-cases_hom_pair
+                  (λ _. mk （ X.0.as' ， X.1.as' ） ⟶ₛ mk (Y.0.as', Y.1.as')) x
+                  λ f₁ f₂.
+                    eq_to_hom (discrete_category (J × K) ˢᵗ)
+                      (in_eq (rw (Hom.eq (⇓ f₁), Hom.eq (⇓ f₂)) refl));
+            map_id' = λ _. in_refl;
+            map_comp' = λ _ _ _ _ _. in_refl;
+          };
+          unit_iso = NatIso.of_components (λ _. Iso.refl _ _) λ _ _ _. in_refl;
+          counit_iso = NatIso.of_components (λ _. Iso.refl _ _) λ _ _ _. in_refl;
+          functor_unit_iso_comp' = λ _. in_refl;
         }
 
-    pub costructured_arrow_equivalence_of_unique-map-comp :
-        (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → CostructuredArrow.hom_mk {S = F}
-            {f = CostructuredArrow.mk {Y = X}
-              (eq_to_hom ((discrete_category T) ˢᵗ) (in_eq (Subsingleton.elim (F.obj X) (mk t))))}
-            {f' = CostructuredArrow.mk {Y = Z}
-              (eq_to_hom ((discrete_category T) ˢᵗ) (in_eq (Subsingleton.elim (F.obj Z) (mk t))))}
-            (f ≫ g)
-            (in_eq (
-              Subsingleton.elim
-                (F $₁ (f ≫ g)
-                  ≫ eq_to_hom
-                      ((discrete_category T) ˢᵗ)
-                      (in_eq (Subsingleton.elim (F.obj Z) (mk t))))
-                (eq_to_hom
-                  ((discrete_category T) ˢᵗ)
-                  (in_eq (Subsingleton.elim (F.obj X) (mk t))))))
-          ≐ CostructuredArrow.hom_mk {S = F}
-              {f = CostructuredArrow.mk {Y = X}
-                (eq_to_hom ((discrete_category T) ˢᵗ) (in_eq (Subsingleton.elim (F.obj X) (mk t))))}
-              {f' = CostructuredArrow.mk {Y = Y}
-                (eq_to_hom ((discrete_category T) ˢᵗ) (in_eq (Subsingleton.elim (F.obj Y) (mk t))))}
-              f
-              (in_eq (
-                Subsingleton.elim
-                  (F $₁ f
-                    ≫ eq_to_hom
-                        ((discrete_category T) ˢᵗ)
-                        (in_eq (Subsingleton.elim (F.obj Y) (mk t))))
-                  (eq_to_hom
-                    ((discrete_category T) ˢᵗ)
-                    (in_eq (Subsingleton.elim (F.obj X) (mk t))))))
-            ≫ CostructuredArrow.hom_mk g (
+    pub product_equiv-counit_iso-hom-app :
+        (X : Discrete J × Discrete K) → (⇓ product_equiv.counit_iso.hom).app X ≡ (𝟙ₛ X.0 ×ₘ 𝟙ₛ X.1)
+    product_equiv-counit_iso-hom-app X = refl
+
+    pub product_equiv-inverse-map :
+        {X Y : Discrete J × Discrete K} (x : X ⟶⟨ ⌜ Discrete J ⌝ₛ ×ᶜ ⌜ Discrete K ⌝ₛ ⟩ Y)
+        → product_equiv.inverse $₁ x
+          ≡ product_equiv-cases_hom_pair
+              (λ _. mk （ X.0.as' ， X.1.as' ） ⟶ₛ mk (Y.0.as', Y.1.as'))
+              x
+              λ f₁ f₂.
+                eq_to_hom
+                  ((discrete_category (J × K)) ˢᵗ)
+                  unfold law in rw (Hom.eq (⇓ f₁), Hom.eq (⇓ f₂)) in_refl
+    product_equiv-inverse-map x = refl
+
+    pub product_equiv-counit_iso-inv-app :
+        (X : Discrete J × Discrete K) → (⇓ product_equiv.counit_iso.inv).app X ≡ (𝟙ₛ X.0 ×ₘ 𝟙ₛ X.1)
+    product_equiv-counit_iso-inv-app X = refl
+
+    pub product_equiv-inverse-obj_as :
+        (x : Discrete J × Discrete K) → (product_equiv.inverse.obj x).as' ≡ (x.0.as', x.1.as')
+    product_equiv-inverse-obj_as x = refl
+
+    pub product_equiv-functor-obj :
+        (a : Discrete (J × K)) → product_equiv.functor.obj a ≡ (mk a.as'.0, mk a.as'.1)
+    product_equiv-functor-obj a = refl
+
+    pub product_equiv-functor-map : {X Y : Discrete (J × K)} (f : X ⟶ₛ Y)
+        → product_equiv.functor $₁ f
+          ≡ ⇑ (⇓ (
+              eq_to_hom ((⌜ Discrete J ⌝ₛ ×ᶜ ⌜ Discrete K ⌝ₛ) ˢᵗ) (
                 in_eq (
-                  Subsingleton.elim
-                    (F $₁ g
-                      ≫ eq_to_hom
-                          ((discrete_category T) ˢᵗ)
-                          (in_eq (Subsingleton.elim (F.obj Z) (mk t))))
-                    (eq_to_hom
-                      ((discrete_category T) ˢᵗ)
-                      (in_eq (Subsingleton.elim (F.obj Y) (mk t))))))
-    unfolding CategoryStruct-comp
-    costructured_arrow_equivalence_of_unique-map-comp _ _ _ _ _ = in_refl
+                  ap
+                    (λ x.
+                      product_equiv-cases_pair (λ _. Discrete J × Discrete K) x λ j k. (mk j, mk k))
+                    (Hom.eq (⇓ f))))))
+    product_equiv-functor-map f = refl
 
-    pub costructured_arrow_equivalence_of_unique-hom_comm : (x : CostructuredArrow F (mk t))
-        → F $₁ (Iso.refl 𝒞 ((𝟭 (CostructuredArrowᶜ F (mk t))).obj x).left).hom
-            ≫ ((CostructuredArrow.proj F (mk t)
-                  ⋙ Functor.mk ⦃𝒞 = 𝒞⦄ ⦃𝒟 = CostructuredArrowᶜ F (mk t)⦄
-                      (λ (X : C). CostructuredArrow.mk {Y = X} (
-                        eq_to_hom
-                          ((discrete_category T) ˢᵗ)
-                          (in_eq (Subsingleton.elim (F.obj X) (mk t)))))
-                      (λ X Y f. CostructuredArrow.hom_mk f (
-                        in_eq (
-                          Subsingleton.elim
-                            (F $₁ f
-                              ≫ eq_to_hom
-                                  ((discrete_category T) ˢᵗ)
-                                  (in_eq (Subsingleton.elim (F.obj Y) (mk t))))
-                            (eq_to_hom
-                              ((discrete_category T) ˢᵗ)
-                              (in_eq (Subsingleton.elim (F.obj X) (mk t)))))))
-                      (unfold CategoryStruct-id in λ _. in_refl)
-                      unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl).obj
-                x).hom
-          ≐ CostructuredArrow.hom ((𝟭 (CostructuredArrowᶜ F (mk t))).obj x)
-    costructured_arrow_equivalence_of_unique-hom_comm x =
-        simp (Functor.map-id _, Category.id-comp)
-          (in_eq (
-            Subsingleton.elim
-              (eq_to_hom (discrete_category T ˢᵗ) (in_eq (Subsingleton.elim (F.obj x.left) (mk t))))
-              (CostructuredArrow.hom x)))
+    -- The discrete category on a sum is equivalent to the sum of the
+    -- discrete categories.
+    abbrev pub sum_equiv : ⌜ Discrete (J ⊎ K) ⌝ₛ ≌ ⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ
+    sum_equiv =
+        let instance icK =
+          CategoryTheory.sum (Discrete J) ⦃𝒞 = discrete_category J⦄ (Discrete K)
+            ⦃𝒟 = discrete_category K⦄ in
+        let SumCat = ⌜ Discrete J ⊎ Discrete K ⌝ₛ in
+        let DiscSum = ⌜ Discrete (J ⊎ K) ⌝ₛ in
+        let F = functor SumCat λ t. elim t as (λ _. Discrete J ⊎ Discrete K) [
+          | Sum.inl j ↦ Sum.inl (mk j)
+          | Sum.inr k ↦ Sum.inr (mk k)
+        ] in
+        let G =
+          Functor.sum' ⦃𝒜 = discrete_category J⦄ ⦃ℬ = discrete_category K⦄
+            (functor DiscSum λ t. mk (Sum.inl t)) (functor DiscSum λ t. mk (Sum.inr t)) in
+        let η = nat_iso λ x. elim x.as' as (λ t. (𝟭 DiscSum).obj (mk t) ≅ₛ (F ⋙ G).obj (mk t)) [
+          | Sum.inl j ↦ Iso.refl DiscSum (mk (Sum.inl j))
+          | Sum.inr k ↦ Iso.refl DiscSum (mk (Sum.inr k))
+        ] in
+        let ε =
+          Functor.sum_iso_ext ⦃𝒜 = discrete_category J⦄ ⦃ℬ = discrete_category K⦄
+            (nat_iso λ x.
+              Iso.refl SumCat
+                ((CategoryTheory.Sum.inl_functor ⌜ Discrete J ⌝ₛ ⌜ Discrete K ⌝ₛ ⋙ (G ⋙ F)).obj x))
+            (nat_iso λ x.
+              Iso.refl SumCat (
+                (CategoryTheory.Sum.inr_functor ⌜ Discrete J ⌝ₛ ⌜ Discrete K ⌝ₛ ⋙ (G ⋙ F)).obj
+                  x)) in
+        record {
+          functor = F;
+          inverse = G;
+          unit_iso = η;
+          counit_iso = ε;
+          functor_unit_iso_comp' =
+              unfold law in
+              λ X.
+                elim X.as'
+                  as (λ t.
+                    F $₁ (⇓ η.hom).app (mk t) ≫ (⇓ ε.hom).app (F.obj (mk t)) ≐ 𝟙ᶜ (F.obj (mk t))) [
+                      | Sum.inl j ↦ in_refl
+                      | Sum.inr k ↦ in_refl
+                    ];
+        }
 
-    pub costructured_arrow_equivalence_of_unique-naturality :
-        let instance i = (discrete_category T).to_category_struct in
-        let Arr = CostructuredArrowᶜ F (mk t) in
-        (X Y : CostructuredArrow F (mk t)) (f : X ⟶⟨ Arr ⟩ Y)
-        → let obj₁ = (𝟭 Arr).obj in
-          let G =
-            CostructuredArrow.proj F (mk t)
-            ⋙ Functor.mk
-                (λ (X : C). CostructuredArrow.mk {Y = X} (
-                  eq_to_hom
-                    ((discrete_category T) ˢᵗ)
-                    (in_eq (Subsingleton.elim (F.obj X) (mk t)))))
-                (λ X Y f. CostructuredArrow.hom_mk f (
-                  in_eq (
-                    Subsingleton.elim
-                      (F $₁ f
-                        ≫ eq_to_hom
-                            ((discrete_category T) ˢᵗ)
-                            (in_eq (Subsingleton.elim (F.obj Y) (mk t))))
-                      (eq_to_hom
-                        ((discrete_category T) ˢᵗ)
-                        (in_eq (Subsingleton.elim (F.obj X) (mk t)))))))
-                (unfold CategoryStruct-id in λ _. in_refl)
-                unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl in
-          let obj₂ = G.obj in
-          𝟭 Arr $₁ f
-            ≫ (CostructuredArrow.iso_mk {f = obj₁ Y} {f' = obj₂ Y}
-                (Iso.refl 𝒞 (obj₁ Y).left)
-                (costructured_arrow_equivalence_of_unique-hom_comm Y)).hom
-          ≐ (CostructuredArrow.iso_mk {f = obj₁ X} {f' = obj₂ X}
-              (Iso.refl 𝒞 (obj₁ X).left)
-              (costructured_arrow_equivalence_of_unique-hom_comm X)).hom
-            ≫ G $₁ f
-    unfolding Comma.iso_mk CostructuredArrow.iso_mk
-    costructured_arrow_equivalence_of_unique-naturality _ _ f = in_eq (
-        (CostructuredArrow.hom-eq_iff _ _).1 (
-          rw (CostructuredArrow.comp_left, CostructuredArrow.comp_left, Category.comp-id,
-            Category.id-comp)))
+    pub sum_equiv-unit_iso-hom-app : (X : Discrete (J ⊎ K))
+        → (⇓ sum_equiv.unit_iso.hom).app X
+          ≡ (elim X.as'
+              as (λ t.
+                mk t
+                ≅ₛ (Functor.sum'
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : J). mk (Sum.inl t))
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : K). mk (Sum.inr t))).obj
+                    (elim t [ Sum.inl j ↦ Sum.inl (mk j) | Sum.inr k ↦ Sum.inr (mk k) ])) [
+                      | Sum.inl j ↦ Iso.refl ⌜ Discrete (J ⊎ K) ⌝ₛ (mk (Sum.inl j))
+                      | Sum.inr k ↦ Iso.refl ⌜ Discrete (J ⊎ K) ⌝ₛ (mk (Sum.inr k))
+                    ]).hom
+    sum_equiv-unit_iso-hom-app X = refl
 
-    -- If `F : 𝒞 ⥤ Discrete T` is a functor with `T` containing
-    -- a unique element `t`, then this is the equivalence
-    -- `CostructuredArrow F (mk t) ≌ 𝒞`.
-    unfoldable pub costructured_arrow_equivalence_of_unique : CostructuredArrowᶜ F (mk t) ≌ 𝒞
-    unfolding CategoryStruct-id
-    costructured_arrow_equivalence_of_unique = record {
-      functor = CostructuredArrow.proj F (mk t);
-      inverse = record {
-        obj = λ X.
-            CostructuredArrow.mk
-              (eq_to_hom (discrete_category T ˢᵗ) (in_eq (Subsingleton.elim (F.obj X) (mk t))));
-        map = λ _ _ f. CostructuredArrow.hom_mk f (in_eq refl);
-        map_id' = λ X. in_eq (
-            CostructuredArrow.hom_ext _ _
-              (simp (CostructuredArrow.id_left, CostructuredArrow.hom_mk_left) refl));
-        map_comp' = costructured_arrow_equivalence_of_unique-map-comp;
-      };
-      unit_iso =
-          NatIso.of_components (λ x. CostructuredArrow.iso_mk (Iso.refl 𝒞 _) (in_eq refl))
-            costructured_arrow_equivalence_of_unique-naturality;
-      counit_iso = Iso.refl (𝒞 ⥤ᶜ 𝒞) (
-          record {
-            obj = λ X.
-                CostructuredArrow.mk (
-                  eq_to_hom ((discrete_category T) ˢᵗ)
-                    (in_eq (Subsingleton.elim (F.obj X) (mk t))));
-            map = λ _ _ f.
-                CostructuredArrow.hom_mk f (costructured_arrow_equivalence_of_unique-map_w F t f);
-            map_id' = λ _. in_refl;
-            map_comp' = costructured_arrow_equivalence_of_unique-map-comp;
-          }
-          ⋙ CostructuredArrow.proj F (mk t));
-      functor_unit_iso_comp' =
-          unfold Comma.iso_mk CostructuredArrow.iso_mk in
-          λ _. in_eq (grind only (Iso.refl_hom, Iso.refl_hom _, NatTrans.id-app, Category.comp-id));
+    pub sum_equiv-functor-obj : (a : Discrete (J ⊎ K))
+        → sum_equiv.functor.obj a ≡ elim a.as' as (λ _. Discrete J ⊎ Discrete K) [
+          | Sum.inl j ↦ Sum.inl (mk j)
+          | Sum.inr k ↦ Sum.inr (mk k)
+        ]
+    sum_equiv-functor-obj a = refl
+
+    pub sum_equiv-inverse-map :
+        {X Y : Discrete J ⊎ Discrete K} (f : X ⟶⟨ ⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ ⟩ Y)
+        → sum_equiv.inverse $₁ f
+          ≡ CategoryTheory.Sum.hom_induction
+              {P = λ x x' _.
+                (elim x as (λ _. Discrete (J ⊎ K)) [
+                  | Sum.inl X ↦ mk (Sum.inl X.as')
+                  | Sum.inr X ↦ mk (Sum.inr X.as')
+                ])
+                ⟶ₛ elim x' as (λ _. Discrete (J ⊎ K)) [
+                  | Sum.inl X ↦ record { as' = Sum.inl X.as' }
+                  | Sum.inr X ↦ record { as' = Sum.inr X.as' }
+                ]}
+              (λ _ _ f. functor ⌜ Discrete (J ⊎ K) ⌝ₛ (λ (t : J). mk (Sum.inl t)) $₁ f)
+              (λ _ _ g. functor ⌜ Discrete (J ⊎ K) ⌝ₛ (λ (t : K). mk (Sum.inr t)) $₁ g)
+              f
+    sum_equiv-inverse-map f = refl
+
+    pub sum_equiv-functor-map : {X Y : Discrete (J ⊎ K)} (f : X ⟶ₛ Y)
+        → sum_equiv.functor $₁ f
+          ≡ eq_to_hom ((⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ) ˢᵗ) (
+              in_eq (
+                ap
+                  (λ t.
+                    sum_equiv-cases_sum
+                      (λ _. Discrete J ⊎ Discrete K)
+                      t
+                      (λ j. Sum.inl (mk j))
+                      λ k. Sum.inr (mk k))
+                  (Hom.eq (⇓ f))))
+    sum_equiv-functor-map f = refl
+
+    pub sum_equiv-unit_iso-inv-app : (X : Discrete (J ⊎ K))
+        → (⇓ sum_equiv.unit_iso.inv).app X
+          ≡ (elim X.as'
+              as (λ t.
+                mk t
+                ≅ₛ (Functor.sum'
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : J). mk (Sum.inl t))
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : K). mk (Sum.inr t))).obj
+                    (elim t [ Sum.inl j ↦ Sum.inl (mk j) | Sum.inr k ↦ Sum.inr (mk k) ])) [
+                      | Sum.inl j ↦ Iso.refl ⌜ Discrete (J ⊎ K) ⌝ₛ (mk (Sum.inl j))
+                      | Sum.inr k ↦ Iso.refl ⌜ Discrete (J ⊎ K) ⌝ₛ (mk (Sum.inr k))
+                    ]).inv
+    sum_equiv-unit_iso-inv-app X = refl
+
+    pub sum_equiv-inverse-obj : (x : Discrete J ⊎ Discrete K)
+        → sum_equiv.inverse.obj x ≡ elim x as (λ _. Discrete (J ⊎ K)) [
+          | Sum.inl X ↦ mk (Sum.inl X.as')
+          | Sum.inr X ↦ mk (Sum.inr X.as')
+        ]
+    sum_equiv-inverse-obj x = refl
+
+    pub sum_equiv-counit_iso-inv-app : (X : Discrete J ⊎ Discrete K)
+        → let instance i = ⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ in
+          (⇓ sum_equiv.counit_iso.inv).app X
+          ≡ (elim X
+              as (λ x.
+                (elim ((Functor.sum'
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : J). mk (Sum.inl t))
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : K). mk (Sum.inr t))).obj
+                    x).as'
+                  as (λ _. Discrete J ⊎ Discrete K) [
+                    | Sum.inl j ↦ Sum.inl (mk j)
+                    | Sum.inr k ↦ Sum.inr (mk k)
+                  ])
+                ≅ₛ x) [
+                  | Sum.inl x ↦ Iso.refl (⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ) (Sum.inl x)
+                  | Sum.inr x ↦ Iso.refl (⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ) (Sum.inr x)
+                ]).inv
+    unfolding Functor.sum_iso_ext
+    sum_equiv-counit_iso-inv-app X = refl
+
+    pub sum_equiv-counit_iso-hom-app : (X : Discrete J ⊎ Discrete K)
+        → let instance i = ⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ in
+          (⇓ sum_equiv.counit_iso.hom).app X
+          ≡ (elim X
+              as (λ x.
+                (elim ((Functor.sum'
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : J). mk (Sum.inl t))
+                      (functor ⌜ Discrete (J ⊎ K) ⌝ₛ λ (t : K). mk (Sum.inr t))).obj
+                    x).as'
+                  as (λ _. Discrete J ⊎ Discrete K) [
+                    | Sum.inl j ↦ Sum.inl (mk j)
+                    | Sum.inr k ↦ Sum.inr (mk k)
+                  ])
+                ≅ₛ x) [
+                  | Sum.inl x ↦ Iso.refl (⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ) (Sum.inl x)
+                  | Sum.inr x ↦ Iso.refl (⌜ Discrete J ⌝ₛ ⊕ᶜ ⌜ Discrete K ⌝ₛ) (Sum.inr x)
+                ]).hom
+    unfolding Functor.sum_iso_ext
+    sum_equiv-counit_iso-hom-app X = refl
+
+pub mod CategoryTheory where
+  pub mod IsDiscrete where
+    -- A product of discrete categories is discrete.
+    instance pub prod {ℓ κ μ ν} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ ⦃disC : IsDiscrete 𝒞⦄ ⦃disD : IsDiscrete 𝒟⦄
+        → IsDiscrete (𝒞 ×ᶜ 𝒟)
+    prod C D = record {
+      subsingleton = λ x y. Subsingleton.intro λ f g. in_eq (
+          ap ⇑
+            (Prod.ext (Subsingleton.all_eq (⇓ f).0 (⇓ g).0) (Subsingleton.all_eq (⇓ f).1 (⇓ g).1)));
+      eq_of_hom' = λ _ _ f. in_eq (Prod.ext (eq_of_hom (⇓ f).0) (eq_of_hom (⇓ f).1));
     }
+
+    -- A sum of discrete categories is discrete.
+    instance pub sum {ℓ κ μ ν} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ (C' : Type κ) ⦃cC' : Coded C'⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+        ⦃𝒞' : Category {κ, ν} C'⦄ ⦃disC : IsDiscrete 𝒞⦄ ⦃disC' : IsDiscrete 𝒞'⦄
+        → IsDiscrete (𝒞 ⊕ᶜ 𝒞')
+    sum C C' ⦃𝒞⦄ ⦃𝒞'⦄ = mk ⦃𝒞 = CategoryTheory.sum C C'⦄ sub λ x y f. in_eq (
+        CategoryTheory.Sum.hom_induction {P = λ x y _. x ≡ y}
+          (λ a b g. ap Root.Sum.inl (eq_of_hom g)) (λ a b g. ap Root.Sum.inr (eq_of_hom g)) f)
+      where
+        sub : (x y : C ⊎ C') → Subsingleton (x ⟶⟨ CategoryTheory.sum C ⦃𝒞 = 𝒞⦄ C' ⦃𝒟 = 𝒞'⦄ ⟩ y)
+        sub (Root.Sum.inl a) (Root.Sum.inl b) = Subsingleton.intro λ f g.
+            in_eq (ap (λ h. ⇑ (record { lower = h })) (Subsingleton.all_eq (⇓ f).lower (⇓ g).lower))
+        sub (Root.Sum.inl a) (Root.Sum.inr b) = Subsingleton.intro λ f. elim (⇓ f) [ ]
+        sub (Root.Sum.inr a) (Root.Sum.inl b) = Subsingleton.intro λ f. elim (⇓ f) [ ]
+        sub (Root.Sum.inr a) (Root.Sum.inr b) = Subsingleton.intro λ f g.
+            in_eq (ap (λ h. ⇑ (record { lower = h })) (Subsingleton.all_eq (⇓ f).lower (⇓ g).lower))
+
+  from IsDiscrete use prod as IsDiscrete-prod, sum as IsDiscrete-sum
+
+pub from CategoryTheory.IsDiscrete use
+    prod as CategoryTheory-IsDiscrete-prod, sum as CategoryTheory-IsDiscrete-sum
+
+-- ── rulesets
+pub ruleset simps = (Discrete.product_equiv-counit_iso-hom-app, Discrete.sum_equiv-functor-map,
+    Discrete.product_equiv-counit_iso-inv-app, Discrete.sum_equiv-counit_iso-inv-app,
+    Discrete.product_equiv-functor-map, Discrete.sum_equiv-counit_iso-hom-app)

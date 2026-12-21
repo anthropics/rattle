@@ -1,41 +1,49 @@
-error: the field `value` of `Unique` doesn't implement `Copy`
-  --> uses.rt:17:1
+error: types that a generic bound suggests but doesn't force aren't supported yet
+  --> guesses.rt:14:5
    |
-17 | impl Copy for Unique {}
-   | ^
+14 |     give::<T, _>(1);
+   |     ^^^^^^^^^^^^^^^
 
-error: this needs an `unsafe` block
-  --> uses.rt:20:5
+error: a type or a bound here is circular, or too large or deep for `--search-depth`
+  --> guesses.rt:30:10
    |
-20 |     risky();
-   |     ^^^^^^^
+30 |     flag.name();
+   |          ^^^^
 
-error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
-  --> uses.rt:23:26
+error: `Deref` and `Fn` for pointers, and some operators' impls for numbers aren't supported yet
+  --> guesses.rt:66:11
    |
-23 | fn leaks(_value: Linear) {}
-   |                          ^^
-note: the value is at uses.rt:23:10
-   |
-23 | fn leaks(_value: Linear) {}
-   |          ^^^^^^
+66 |     maybe.pick();
+   |           ^^^^
 
-error: a field here is private
-  --> uses.rt:26:17
+error: types that a generic bound suggests but doesn't force aren't supported yet
+  --> guesses.rt:75:5
    |
-26 |     let Local { value } = local;
-   |                 ^^^^^
+75 |     take::<T, _>();
+   |     ^^^^^^^^^^^^^^
 
-error: `Local` doesn't implement `Send`, since `RustBox` doesn't implement `Send`
-  --> uses.rt:34:5
+error: types that a generic bound suggests but doesn't force aren't supported yet
+  --> guesses.rt:85:5
    |
-34 |     needs_send(local)
-   |     ^^^^^^^^^^^^^^^^^
+85 |     unpinned(Lent(&0));
+   |     ^^^^^^^^^^^^^^^^^^
 
-error: a value is dropped while it is borrowed
-  --> uses.rt:37:42
-   |
-37 | fn dangles(local: Local) -> &'static str {
-   |                                          ^
+error: types that a generic bound suggests but doesn't force aren't supported yet
+   --> guesses.rt:100:5
+    |
+100 |     single.offer(&true);
+    |     ^^^^^^^^^^^^^^^^^^^
 
-found 6 errors
+error: types that a generic bound suggests but doesn't force aren't supported yet
+   --> guesses.rt:108:5
+    |
+108 |     ignore::<T, _>(2);
+    |     ^^^^^^^^^^^^^^^^^
+
+error: types that a generic bound suggests but doesn't force aren't supported yet
+   --> guesses.rt:153:13
+    |
+153 |     let _ = [1; N][0];
+    |             ^^^^^^
+
+found 8 errors

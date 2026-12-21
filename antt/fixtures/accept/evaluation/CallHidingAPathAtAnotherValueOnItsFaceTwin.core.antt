@@ -1,23 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Twin of reject/evaluation/CallHidingAPathAtAnotherValueOnItsFace: under i = 0 the value is z.
+-- The twin of reject/evaluation/DeclaredTypeAtOtherLevels: at level 1 the path begins at U {1}.
+data U {α} : Type 0 where
+  u : U
 
-data N : Type 0 where
-  z : N
-  s : N → N
+data D {α} (f : Path (Type 0) (U {α}) (U {α}) → Type 0) : Type 0 where
+  d : D f
 
-add : N → N → N
-add = λ x y. elim N {0} (λ u. N) y (λ m ih. s ih) x
-
-pow : N → N
-pow = λ x. elim N {0} (λ u. N) (s z) (λ m ih. add ih ih) x
-
-const : N → Path N z z
-const = λ x. elim N {0} (λ u. Path N z z) (⟨_⟩ z) (λ m ih. ih) x
-
-wrap : N → (i : 𝕀) → N
-wrap = λ x (i : 𝕀). const x @ i
-
-ok : (P : N → Type 0) (i : 𝕀) → P (wrap (pow (s (s (s z)))) i) → [i = 0] → P z
-ok = λ P (i : 𝕀) x. λ [i = 0]. x
+thm : D {0} (λ p. p @ 0) → D {1} (λ p. p @ 0) → D {1} (λ p. U {1})
+thm = λ x y.
+  let first : D {0} (λ p. U {0}) = x in
+  y

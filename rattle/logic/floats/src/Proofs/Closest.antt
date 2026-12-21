@@ -1,110 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `closest n u` is a whole number nearest to n / u.
--- So a fraction near enough to a number of few digits rounds to it.
-from Prim.Native.Nat use compare, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleFloats.Ieee use closest, nearest
-from RattleFloats.Support.Numbers use pow-add, pow_mono, pow_pos
-from RattleSep.Proofs.Ieee.Digits use size-le, size-lt
-from RattleSep.Proofs.Ieee.Kept use drop, kept, kept-le
-from RattleSep.Proofs.Ieee.Nearest use closest_mono
+-- Finite floats compare as their values do.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+use RattleFloats.Ieee as F
+from RattleFloats.Ieee use Float, below, fin, level
+from RattleFloats.Proofs.Fractions use //_pos, add-//, sub-//, zero-//
+from RattleFloats.Proofs.Signed use common_left, common_right, signed-zero
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T, ltb→lt
+from RattleFloats.Value use IsFinite, signed, val
+from RattleSep.Proofs.Ieee.Fits use down_pos
 use native.Nat as Nat
+from reals.Rational.Rat use ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use total, ℚ_algebra
+from reals.Solver.Order use ≤_of_≡
+from std.Bool use Bool, false, true
 from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
-from std.Path use ap, subst, ◌∙◌, ◌≡◌
+from std.Path use subst₂, sym, ◌∙◌, ◌≡◌
 
--- The quotient stays or goes up by one, as the remainder is at most or at least a half.
-stays_or_rises : (w a b : ℕ)
-    → (nearest w (compare a b) ≡ w) × (a ≤ b) ⊎ (nearest w (compare a b) ≡ suc w) × (b ≤ a)
-stays_or_rises _ _ _ = grind_qf
+mod _ {c : ℕ} (positive : N.◌<◌ 0 c) where
+  //_lt : (a b : ℕ) → N.◌<◌ a b → a // c < b // c
+  //_lt a b less =
+      lin (//_pos (N.◌-◌ b a) c omega positive & sub-// b a c omega) (reify atom)
+        unfold follows in tt
 
-pub closest_near :
-    (n u : ℕ) → 0 < u → (2 * (closest n u * u) ≤ 2 * n + u) × (2 * n ≤ 2 * (closest n u * u) + u)
-closest_near n u positive =
-    let parts = Nat.div-add-mod' n u in
-    let rest = Nat.mod-lt n positive in
-    elim (stays_or_rises (n / u) (n % u * 2) u) [
-      | inl (stays, small) ↦ rw stays (omega only (parts, rest, small))
-      | inr (rises, large) ↦ rw rises (omega only (parts, rest, large))
+  below_sound : (s : Bool) (a : ℕ) (t : Bool) (b : ℕ)
+      → T (below s a t b)
+      → signed s (a // c) < signed t (b // c)
+  below_sound false a false b test = //_lt a b (ltb→lt a b test)
+  below_sound false _ true _ never = absurd never
+  below_sound true a false b test =
+      lin (//_pos _ c (ltb→lt _ _ test) positive & add-// a b c) (reify atom) unfold follows in tt
+  below_sound true a true b test =
+      lin (//_lt b a (ltb→lt b a test)) (reify atom) unfold follows in tt
+
+level_sound : (c : ℕ) (s : Bool) (a : ℕ) (t : Bool) (b : ℕ)
+    → T (level s a t b)
+    → signed s (a // c) ≡ signed t (b // c)
+level_sound c s a t b test =
+    let cases : ((s ≡ t) × (a ≡ b)) ⊎ ((a ≡ 0) × (b ≡ 0)) = grind_qf in
+    elim cases [
+      | inl (sign, size) ↦ λ i. signed (sign i) (size i // c)
+      | inr (left, right) ↦ rw (left, right, zero-// c, signed-zero s, signed-zero t)
     ]
 
--- Only one whole number is less than a half away.
-pub closest_is : (q n u : ℕ) → 2 * (q * u) < 2 * n + u → 2 * n < 2 * (q * u) + u → closest n u ≡ q
-closest_is q n u above below =
-    let near = closest_near n u (omega only (above, below)) in
-    Nat.le_antisymm (Nat.le_of_suc-le-suc (Nat.lt_of_mul-lt-mul_right u (omega only (near, below))))
-      (Nat.le_of_suc-le-suc (Nat.lt_of_mul-lt-mul_right u (omega only (near, above))))
+one_of_three : (s : Bool) (a : ℕ) (t : Bool) (b : ℕ)
+    → T (below s a t b) ⊎ T (level s a t b) ⊎ T (below t b s a)
+one_of_three _ _ _ _ = grind_qf
 
--- The number n is g to within a part in t.
-abbrev pub Near : ℕ → ℕ → ℕ → Type 0
-Near t n g = (t * g ≤ t * n + g) × (t * n ≤ t * g + g)
+-- A test that passes is right, and of `lt`, `eq` and `lt` turned around, one passes.
+Tests : Float → Float → Type 0
+Tests x y =
+    (T (F.lt x y) → val x < val y)
+    × (T (F.eq x y) → val x ≡ val y)
+    × (T (F.lt x y) ⊎ T (F.eq x y) ⊎ T (F.lt y x))
 
-pub Near-rescale :
-    (t n g n' g' k d : ℕ) → 0 < d → n * k ≡ n' * d → g * k ≡ g' * d → Near t n g → Near t n' g'
-Near-rescale t _ _ _ _ k _ positive left right near =
-    let left' = ap (λ (x : ℕ). t * x) left in
-    let right' = ap (λ (x : ℕ). t * x) right in
-    (Nat.le_of_mul-le-mul_right (omega only (Nat.mul-le-mul_right k near.0, left', right', right))
-        positive,
-      Nat.le_of_mul-le-mul_right (omega only (Nat.mul-le-mul_right k near.1, left', right', right))
-        positive)
+tests : (x y : Float) → IsFinite x → IsFinite y → Tests x y
+unfolding Tests val
+tests (fin s m e) (fin t n d) _ _ =
+    let left = sym (common_left (down_pos e) (down_pos d) s _) in
+    let right = sym (common_right (down_pos e) (down_pos d) t _) in
+    (λ test.
+        subst₂ ◌<◌ left right (below_sound (Nat.mul-pos (down_pos e) (down_pos d)) s _ t _ test),
+      λ test. sym left ∙ level_sound _ s _ t _ test ∙ right, one_of_three s _ t _)
+tests (fin _ _ _) _ _ never = absurd never
+tests _ _ never _ = absurd never
 
--- Below the bound b, n / u is less than a half from q.
--- At b it may be a half below, and the tie goes up.
-closest_snaps : (b q n u : ℕ)
-    → 0 < u
-    → closest (2 * b - 1) 2 ≡ b
-    → n < b * u
-    → closest n u ≤ b
-    → Near (2 * b) n (q * u)
-    → closest n u ≡ q
-closest_snaps zero _ _ _ _ _ never _ _ = absurd (omega only never)
-closest_snaps (suc s) q n u positive tie bounded capped near = elim (Nat.eq-or-lt_of_le at_most) [
-  | inl at ↦
-      let close : 2 * (suc s * u) ≤ 2 * n + u =
-        Nat.le_of_mul-le-mul_left {k = suc s}
-          (omega only (subst (λ x. Near (2 * suc s) n (x * u)) at near)) omega in
-      omega only (at, tie, capped,
-        closest_mono (2 * suc s - 1) 2 n u omega positive
-          (omega only (close, Nat.mul-sub u (2 * suc s) 1)))
-  | inr under ↦
-      let less = Nat.mul-lt-mul_of_pos_right under positive in
-      closest_is q n u (Nat.lt_of_mul-lt-mul_left (suc s) (omega only (near, less)))
-        (Nat.lt_of_mul-lt-mul_left (suc s) (omega only (near, less)))
-]
-  where
-    at_most : q ≤ suc s
-    at_most = Nat.le_of_suc-le-suc (
-        Nat.lt_of_mul-lt-mul_right ((2 * s + 1) * u)
-          (omega only (near, Nat.mul-lt-mul_of_pos_left {k = 2 * suc s} bounded omega)))
+pub lt_iff : (x y : Float) → IsFinite x → IsFinite y → T (F.lt x y) ↔ (val x < val y)
+unfolding Tests
+lt_iff x y x_fin y_fin =
+    let (lt_sound, eq_sound, cases) = tests x y x_fin y_fin in
+    (lt_sound,
+      λ less. elim cases [
+        | inl lt ↦ lt
+        | inr (inl eq) ↦ absurd (less (≤_of_≡ ℚ_algebra _ _ (sym (eq_sound eq))))
+        | inr (inr gt) ↦ absurd (less (total _ _ ((tests y x y_fin x_fin).0 gt)))
+      ])
 
-whole_part_lt : (p k n c : ℕ) → 0 < c → (n / c < 2 ^ (p + k)) ↔ (n < 2 ^ p * (c * 2 ^ k))
-whole_part_lt p k n c positive =
-    let regrouped : 2 ^ (p + k) * c ≡ 2 ^ p * (c * 2 ^ k) = rw (pow-add 2 p k) omega in
-    rw (← regrouped) (Nat.div-lt_iff_lt-mul positive)
+pub eq_iff : (x y : Float) → IsFinite x → IsFinite y → T (F.eq x y) ↔ (val x ≡ val y)
+unfolding Tests
+eq_iff x y x_fin y_fin =
+    let (lt_sound, eq_sound, cases) = tests x y x_fin y_fin in
+    (eq_sound,
+      λ same. elim cases [
+        | inl lt ↦ absurd (lt_sound lt (≤_of_≡ ℚ_algebra _ _ (sym same)))
+        | inr (inl eq) ↦ eq
+        | inr (inr gt) ↦ absurd ((tests y x y_fin x_fin).0 gt (≤_of_≡ ℚ_algebra _ _ same))
+      ])
 
--- A fraction within a part in 2 ^ (p + 1) of m * 2 ^ j, for an m of p digits, rounds to it.
-pub kept_snaps : (p m j n c : ℕ)
-    → 0 < c
-    → closest (2 * 2 ^ p - 1) 2 ≡ 2 ^ p
-    → m < 2 ^ p
-    → Near (2 * 2 ^ p) n (m * (c * 2 ^ j))
-    → kept p n c * 2 ^ drop p n c ≡ m * 2 ^ j
-kept_snaps p m j n c positive tie short near =
-    let k = drop p n c in
-    let fewer : k ≤ j = omega only (size-le _ _ few_digits) in
-    let power : 2 ^ j ≡ 2 ^ k * 2 ^ (j - k) = rw (← pow-add, Nat.add-sub_of_le fewer) in
-    let bounded =
-      (whole_part_lt p k n c positive).0 (Nat.lt_of_lt_of_le (size-lt _) (pow_mono omega)) in
-    ap (λ (x : ℕ). x * 2 ^ k)
-      (closest_snaps (2 ^ p) (m * 2 ^ (j - k)) n (c * 2 ^ k) (Nat.mul-pos positive (pow_pos k)) tie
-        bounded (kept-le p n c) (subst (Near (2 * 2 ^ p) n) (rw power omega) near))
-    ∙ rw power omega
-  where
-    few_digits : n / c < 2 ^ (p + j)
-    few_digits =
-        let unit = c * 2 ^ j in
-        (whole_part_lt p j n c positive).1 (
-          Nat.lt_of_mul-lt-mul_left (2 * 2 ^ p) (
-            omega only (near, Nat.mul-le-mul_right (2 * 2 ^ p * unit) short,
-              Nat.mul-lt-mul_of_pos_right short (Nat.mul-pos positive (pow_pos j)))))
+pub le_iff : (x y : Float) → IsFinite x → IsFinite y → T (F.le x y) ↔ (val x ≤ val y)
+unfolding Tests
+le_iff x y x_fin y_fin =
+    let (lt_sound, eq_sound, cases) = tests x y x_fin y_fin in
+    let split : T (F.le x y) → T (F.lt x y) ⊎ T (F.eq x y) = grind_qf in
+    (λ le. elim (split le) [
+      | inl lt ↦ total _ _ (lt_sound lt)
+      | inr eq ↦ ≤_of_≡ ℚ_algebra _ _ (eq_sound eq)
+    ],
+      λ order.
+        let not_above : ¬ T (F.lt y x) = λ gt. (tests y x y_fin x_fin).0 gt order in
+        grind_qf only (cases, not_above))

@@ -1,356 +1,379 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The MIR of an assignment leaves in the local what the fold holds for the variable.
+-- Each variable that a coroutine keeps has a field in its frame, and so have its flags.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.body.specs.Erasure use is_slice
-from Rattle.body.specs.Lowering use
-    Location, address_into, behind, count_local, cursor_local, follow, in_variable, load_into,
-    locate, lower_cast, lower_operand, lower_rvalue, mir_ty, plain, raw_local, table_local, term,
-    value_at, with_place, ◌+++◌, ◌≔◌
-from Rattle.body.specs.Syntax use
-    Declaration, Home, Operand, Place, Rvalue, Variable, borrow, borrow_static, cast, constant,
-    construct, copy, deref, function, home_of, in_local, move, operand, read, reborrow, repeat,
-    take, to_pointer, to_slice, to_table, type_of, variable
-use Rattle.body.specs.Types
-from Rattle.lower.specs.Internal.Statics.Folds use
-    Evaluates, Gives, Held, Takes, after_use, held_by, two, value_of
-from Rattle.lower.specs.Lemmas.Folding.Expressions use
-    ReadAll, Reads, Yields, a_first_word, a_function, a_load, a_number, a_second_word, a_static,
-    a_table, an_address, an_aggregate, an_array, an_operand, read_more, read_none, read_two
-from Rattle.lower.specs.Lemmas.Folding.States use
-    Agrees, IsLocal, IsSlot, Stage, Stands, at, context, not_updated, updated, variable_count,
-    watch, with_local, with_scratch, without_value
-from Rattle.lower.specs.Lemmas.Folding.Trees use
-    Claim, Fits, IsPlain, Normally, Runs, assigns, runs_both
-from RattleDenotation.Context use has_type
-from RattleDenotation.Expressions use Locals, update
-from RattleLanguage.Options use any, bind
-from RattleLanguage.Proofs.Options use All, bind_found
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Constant, Constants, aggregate_constant, scalar_constant
-from RattleLanguage.Value use Value
-from RattleLists.Cases use either_way, not_none, same_found, same_some
-from RattleMemory.Memory use Memory
-from native.List use get_elem?, length, set
-from std.Bool use cond, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Internal.Slots use all_slots
+from Rattle.body.specs.Lemmas.Extents use each_ends
+from Rattle.body.specs.Lemmas.Scopes use same_variable
+from Rattle.body.specs.Lemmas.Slots use slot_is_room
+from Rattle.body.specs.Meaning use numbers
+from Rattle.body.specs.Ranges use HasVariable
+from Rattle.body.specs.Storage use awaits_in, slot_of, stored, within
+from Rattle.body.specs.Structure use HasField, IsPlanned
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Rattle.body.types use
+    function-Node as Node, handle-Body as Body, handle-Variable as Variable,
+    statement-Await as Await, statement-Statement as Statement
+from Rattle.lower.specs.Internal.Calling use AreFlagsOf
+from Rattle.lower.specs.Internal.Ready use
+    EndsInside, HasLocal, HasSlot, HasSlotIn, HasVisited, Holds, IsInBody, IsKept, IsReady, MayKeep,
+    body_in, flags_on, lang_in_use, world_in
+from Rattle.lower.specs.Internal.Suspending use CanAwait
+from Rattle.lower.specs.Lemmas.Emitting.Plans use parts_of, some_frame
+from Rattle.lower.specs.Lemmas.Lists use by_test
+from Rattle.lower.specs.Lemmas.Lookups.OnPlaces.Known use stored_is_sound
+from Rattle.lower.types use emitter-Emitter as Emitter, emitter-frame-Frame as Frame
+from Rattle.types.specs.Checks.Kinds use World
+from Rattle.types.types use lang-LangItem as LangItem
+from RattleLanguage.Options use all, any
+from RattleLemmas.Lists use flat_map
+from RattleLemmas.Options use IsSome, IsSomeAnd
+from RattleLemmas.Proofs.Quantifiers use
+    All-Contains, All-drop, All-head, All-take, All_of_Contains, All_weaken, Any-cons, Any-head,
+    Contains-append_left, Contains-append_right, Contains-cons, Contains-get_or, Contains-head
+from RattleLemmas.Proofs.Tests use or_of_left, or_of_right
+from RattleLemmas.Quantifiers use All, Any, Contains
+from RattleLists.Cases use either_true
+from native.Bool use eqb
+from native.List use get_elem?-eq-get_or, get_or, length
+from std.Bool use Bool, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, map as option_map, none as None, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-is_literal : (from : Mir.Ty) (bits : ℕ)
-    → lower_cast from Mir.raw_pointer (Mir.constant from bits)
-      ≡ Mir.operand (Mir.constant Mir.raw_pointer bits)
-is_literal Mir.raw_pointer _ = refl
-is_literal _ _ = refl
+mod _ {A : Type 0} (test : A → Bool) where
+  passes_somewhere :
+      (all : List A) (one : A) → Contains all one → test one ≡ true → any test all ≡ true
+  passes_somewhere [] _ (_, inside, _) _ = absurd (omega only inside)
+  passes_somewhere (_ ∷ _) _ (zero, _, same) passes = rw (same, passes) refl
+  passes_somewhere (first ∷ rest) one (suc index, inside, same) passes =
+      by_test (test first) (λ is. rw is refl)
+        λ is. rw is (passes_somewhere rest one (index, omega, same) passes)
 
-mod _ (s : Stage) where
-  abbrev pub Goes : Mir.Body → Locals → Memory → Claim Locals → Type 0
-  Goes body locals memory Post =
-      Runs (watch s) (context s) s.types body locals memory (Normally (watch s) Post)
+  one_passes :
+      (all : List A) → any test all ≡ true → (one : A) × Contains all one × (test one ≡ true)
+  one_passes [] never = absurd (cc only never)
+  one_passes (first ∷ rest) passes =
+      by_test (test first) (λ is. (first, Contains-head first rest, is))
+        λ is.
+          let (one, listed, holds) = one_passes rest (rw is at passes) in
+          (one, Contains-cons first rest one listed, holds)
 
-  abbrev pub lowered : Operand → Mir.Operand
-  lowered = lower_operand s.lang s.f plain
+mod _ {A : Type 0} (members : A → List Variable) where
+  abbrev Lists : (x : ℕ) → A → Type 0
+  Lists x slot = Any (λ (member : Variable). member.field-0 ≡ x) (members slot)
 
-  abbrev pub InLocal : Operand → Type 0
-  InLocal (copy x) = IsLocal s x
-  InLocal (move x) = IsLocal s x
-  InLocal _ = Unit
-
-  abbrev pub ReadsLocals : Rvalue → Type 0
-  ReadsLocals (operand a) = InLocal a
-  ReadsLocals (construct _ fields) = All InLocal fields
-  ReadsLocals (repeat a _) = InLocal a
-  ReadsLocals (to_slice a _) = InLocal a
-  ReadsLocals _ = Unit
-
-  abbrev IsScratch : Mir.Local → Type 0
-  IsScratch local = variable_count s + length s.f.flagged ≤ local
-
-  reads_back :
-      (locals : Locals) (memory : Memory) (local : Mir.Local) (it : Constant) (value : Value)
-      → Stands s it value
-      → Reads s (update locals local value) memory (Mir.copy local) it
-  reads_back locals _ local it value stands _ has =
-      subst (Stands s it) (same_found (updated locals local value) has) stands
-
-  pub by_home : (x : Variable) (Holds : Mir.Body × Location → Type 0) (found : Mir.Body × Location)
-      → locate s.lang s.f plain (variable x) ≡ some found
-      → (IsLocal s x → Holds (Mir.skip, in_variable (at s x)))
-      → ((ty : Types.Ty) → IsSlot s x ty → Holds (Mir.skip, behind s.lang s.f plain (at s x) ty))
-      → Holds found
-  by_home x Holds found is if_local if_slot =
-      let (declared, has, located) = bind_found (get_elem? s.f.variables x) _ is in
-      by_cases declared has declared.home refl located
+  slot_exists : (slots : List A) (x : Variable)
+      → Any (Lists x.field-0) slots
+      → IsSome (slot_of (map members slots) x)
+  slot_exists [] _ (_, _, inside, _, _) = absurd (omega only inside)
+  slot_exists (first ∷ _) x (zero, _, _, same, (index, member, inside, is_there, is)) =
+      let here =
+        passes_somewhere (λ (y : Variable). eqb x.field-0 y.field-0) (members first) member
+          (rw same (index, inside, is_there)) (grind_qf only is) in
+      rw here refl
+  slot_exists (first ∷ rest) x (suc index, slot, inside, same, lists) =
+      by_test (any (λ (y : Variable). eqb x.field-0 y.field-0) (members first))
+        (λ here. rw here refl)
+        λ later. rw later (further _ (slot_exists rest x (index, slot, omega, same, lists)))
     where
-      by_cases : (declared : Declaration)
-          → get_elem? s.f.variables x ≡ some declared
-          → (home : Home) → declared.home ≡ home
-          → elim declared.home as (λ _. Option (Mir.Body × Location)) [
-            | in_local ↦ some (Mir.skip, in_variable (at s x))
-            | _ ↦ some (Mir.skip, behind s.lang s.f plain (at s x) declared.ty)
-          ]
-            ≡ some found
-          → Holds found
-      by_cases _ has in_local home located =
-          subst Holds (same_some (rw home at located)) (if_local (rw (has, home) refl))
-      by_cases declared has _ home located =
-          subst Holds (same_some (rw home at located)) (
-            if_slot declared.ty
-              (record { has_type = rw has refl; in_memory = rw (has, home) refl }))
+      further : (found : Option ℕ) → IsSome found → IsSome (option_map (λ at. at + 1) found)
+      further None never = never
+      further (Some _) _ = refl
 
-  mod _ {Full : Place → Type 0} {held : Held} {locals : Locals} {memory : Memory}
-      (agrees : Agrees s Full held locals memory) where
-    pub reads_operand : (a : Operand) (it : Constant)
-        → InLocal a
-        → value_of s.lang s.library s.f s.terms held a ≡ some it
-        → Reads s locals memory (lowered a) it
-    reads_operand (copy x) it is_local holds value = agrees.in_locals x it value is_local holds
-    reads_operand (move x) it is_local holds value = agrees.in_locals x it value is_local holds
-    reads_operand (constant _ _) _ _ is value =
-        subst (λ c. _ → Stands s c value) (same_some is) λ has. has
+  member_is_among : (slots : List A) (x : Variable)
+      → Any (Lists x.field-0) slots
+      → Contains (flat_map members slots) x
+  member_is_among [] _ (_, _, inside, _, _) = absurd (omega only inside)
+  member_is_among (first ∷ rest) x (zero, _, _, same, (index, member, inside, is_there, is)) =
+      Contains-append_left (members first) (flat_map members rest) x (
+        subst (Contains (members first)) (same_variable member x is)
+          (rw same (index, inside, is_there)))
+  member_is_among (first ∷ rest) x (suc index, slot, inside, same, lists) =
+      Contains-append_right (members first) (flat_map members rest) x
+        (member_is_among rest x (index, slot, omega, same, lists))
 
-    pub after_operand : (a : Operand) → Agrees s Full (after_use held a) locals memory
-    after_operand (move x) = without_value s agrees x
-    after_operand _ = agrees
+pub slot_is_found : (frame : Frame) (x : Variable)
+    → HasSlot frame x.field-0
+    → IsSome (slot_of (all_slots frame.fields frame.coroutine.now.shared) x)
+unfolding HasSlot
+slot_is_found frame x (inl (index, field, inside, is_there, is)) =
+    slot_is_room frame.fields (map (λ it. it.1) frame.coroutine.now.shared) x
+    ∙ or_of_left _ _ (
+        passes_somewhere (λ (y : Variable). eqb x.field-0 y.field-0) frame.fields field
+          (index, inside, is_there) (grind_qf only is))
+slot_is_found frame x (inr shared) =
+    slot_is_room frame.fields _ x ∙ or_of_right _ _ (slot_exists (λ it. it.1) _ x shared)
 
-    pub sets : (x : Variable) (it : Constant) (value : Mir.Rvalue)
-        → IsLocal s x
-        → IsPlain (watch s) (context s) s.types value
-        → Yields s locals memory value (Stands s it)
-        → Goes (at s x ≔ value) locals memory (Agrees s Full (set held x (some it)))
-    sets x it value is_local is_plain yields =
-        assigns _ _ _ (at s x) value is_plain
-          (yields.acts _ λ result stands _. with_local s agrees x it result is_local stands)
+abbrev Is : (x : ℕ) → Variable → Type 0
+Is x field = field.field-0 ≡ x
 
-    via_scratch :
-        (to : Mir.Local) (value : Mir.Rvalue) {Holds : Value → Type 0} {rest : Mir.Body}
-        {Post : Claim Locals}
-        → IsScratch to
-        → IsPlain (watch s) (context s) s.types value
-        → Yields s locals memory value Holds
-        → ((result : Value)
-            → Holds result
-            → Fits (watch s) (context s) s.types to result
-            → Agrees s Full held (update locals to result) memory
-            → Goes rest (update locals to result) memory Post)
-        → Goes (to ≔ value +++ rest) locals memory Post
-    via_scratch to value {rest} {Post} is_scratch is_plain yields next =
-        runs_both _ _ _ {Between = λ its later. Goes rest its later Post}
-          (assigns _ _ _ to value is_plain (
-            yields.acts _ λ result holds fits.
-              next result holds fits (with_scratch s agrees to result is_scratch)))
-          λ _ _ goes. goes
+is_listed : (all : List Variable) (x : Variable)
+    → Contains all x
+    → Any (λ (field : Variable). field.field-0 ≡ x.field-0) all
+is_listed _ x (index, inside, is_there) = (index, x, inside, is_there, refl)
 
-  pub takes_all :
-      {Full : Place → Type 0} {locals : Locals} {memory : Memory} (held : Held)
-      (operands : List Operand) (fields : Constants) (later : Held)
-      → Agrees s Full held locals memory
-      → All InLocal operands
-      → Takes s.lang s.library s.f s.terms held operands fields later
-      → ReadAll s locals memory (map lowered operands) fields × Agrees s Full later locals memory
-  takes_all {locals} {memory} _ [] _ _ agrees _ (no_fields, same) =
-      rw (no_fields, same) (read_none s locals memory, agrees)
-  takes_all {locals} {memory} held (first ∷ rest) _ later agrees local takes =
-      let (it, others, holds, more, same) = takes in
-      let (read_rest, after) =
-        takes_all (after_use held first) rest others later (after_operand agrees first) local.1
-          more in
-      (subst⁻¹ (ReadAll s locals memory (map lowered (first ∷ rest))) same (
-          read_more s locals memory (lowered first) (map lowered rest) it others
-            (reads_operand agrees first it local.0 holds) read_rest),
-        after)
+number_is_listed : (all : List Variable) (x : ℕ)
+    → any (eqb x) (numbers all) ≡ true
+    → Any (λ (field : Variable). field.field-0 ≡ x) all
+number_is_listed [] _ never = absurd (cc only never)
+number_is_listed (first ∷ rest) x passes =
+    by_test (eqb x first.field-0) (λ is. Any-head (Is x) first rest (grind_qf only is))
+      λ is. Any-cons (Is x) first rest (number_is_listed rest x (rw is at passes))
 
-  mod _ {Full : Place → Type 0} {held : Held} {locals : Locals} {memory : Memory}
-      (agrees : Agrees s Full held locals memory) (x : Variable) (is_local : IsLocal s x) where
-    abbrev Sets : Held → Constant → Mir.Body → Type 0
-    Sets later it body = Goes body locals memory (Agrees s Full (set later x (some it)))
+listed_number :
+    (all : List Variable) (x : Variable) → Contains all x → any (eqb x.field-0) (numbers all) ≡ true
+listed_number [] _ (_, inside, _) = absurd (omega only inside)
+listed_number (first ∷ _) x (zero, _, same) =
+    let is : eqb x.field-0 first.field-0 ≡ true =
+      grind_qf only (ap (λ (it : Variable). it.field-0) same) in
+    rw is refl
+listed_number (first ∷ rest) x (suc index, inside, same) =
+    by_test (eqb x.field-0 first.field-0) (λ is. rw is refl)
+      λ is. rw is (listed_number rest x (index, omega, same))
 
-    loads : (y : Variable) (it : Constant) (later : Held) (body : Mir.Body)
-        → held_by held y ≡ some it
-        → Agrees s Full later locals memory
-        → with_place s.lang s.f plain (variable y) (load_into s.lang s.f plain (at s x)) ≡ some body
-        → Sets later it body
-    loads y it later body holds after is =
-        let (found, located, rest) = bind_found (locate s.lang s.f plain (variable y)) _ is in
-        subst (Sets later it) (same_some rest) (
-          by_home y (λ its. Sets later it (its.0 +++ at s x ≔ value_at its.1)) found located
-            (λ in_a_local.
-              sets after x it _ is_local (λ _. refl)
-                (an_operand s locals memory (Mir.copy (at s y)) it
-                  λ value. agrees.in_locals y it value in_a_local holds))
-            λ ty slot. sets after x it _ is_local (λ _. refl) (a_load s agrees y ty it slot holds))
+listed_later : (front back : List Variable) (x : ℕ)
+    → Any (λ (field : Variable). field.field-0 ≡ x) back
+    → Any (λ (field : Variable). field.field-0 ≡ x) (front ++ back)
+listed_later [] _ _ listed = listed
+listed_later (first ∷ rest) back x listed =
+    Any-cons (Is x) first _ (listed_later rest back x listed)
 
-    abbrev Borrows : Types.Ty → Types.Ty → Constant → Mir.Body × Location → Type 0
-    Borrows pointer pointee it base =
-        (body : Mir.Body)
-        → bind (follow s.lang s.f plain pointer pointee base) (λ (before, found).
-          bind (address_into s.lang s.f plain (at s x) found) λ after. some (before +++ after))
-          ≡ some body
-        → Sets held it body
+among_is_listed : (all : List Variable) (x : ℕ)
+    → any (λ (other : Variable). eqb other.field-0 x) all ≡ true
+    → Any (Is x) all
+among_is_listed all x passes =
+    let (one, (index, inside, is_there), is) = one_passes _ all passes in
+    (index, one, inside, is_there, grind_qf only is)
 
-    borrows :
-        (y : Variable) (pointer pointee : Types.Ty) (it : Constant) (found : Mir.Body × Location)
-        → held_by held y ≡ some it
-        → locate s.lang s.f plain (variable y) ≡ some found
-        → Borrows pointer pointee it found
-    borrows y pointer pointee it found holds located =
-        let ty = mir_ty s.lang s.f plain pointee in
-        by_home y (Borrows pointer pointee it) found located
-          (λ in_a_local _ is. subst (Sets held it) (same_some is) (
-            sets agrees x it _ is_local (λ _. refl)
-              (an_address s locals memory (at s y) ty it
-                λ value. agrees.in_locals y it value in_a_local holds)))
-          λ own slot _ is.
-            subst (Sets held it) (same_some is)
-              let to = spare (mir_ty s.lang s.f plain pointer) in
-                via_scratch agrees to _ (is_scratch (mir_ty s.lang s.f plain pointer)) (λ _. refl)
-                  (a_load s agrees y own it slot holds)
-                  λ loaded stands _ next.
-                    sets next x it _ is_local (λ _. refl)
-                      (an_address s (update locals to loaded) memory to ty it
-                        (reads_back locals memory to it loaded stands))
-      where
-        spare : Mir.Ty → Mir.Local
-        spare ty = elim ty [
-          | Mir.raw_pointer ↦ raw_local s.lang s.f plain
-          | _ ↦ cursor_local s.lang s.f plain
-        ]
+field_cases : (world : World) (lang : LangItem → Option ℕ) (c : Coroutine) (x : ℕ)
+    → HasField world lang c x
+    → Any (Is x) c.fields ⊎ Any (λ slot. Any (Is x) slot.1) c.shared
+field_cases _ _ c x has = elim (either_true _ _ has) [
+  | inl own ↦ inl (among_is_listed _ x own)
+  | inr shared ↦
+      let (slot, (index, inside, is_there), among) = one_passes _ c.shared shared in
+      inr (index, slot, inside, is_there, among_is_listed _ x among)
+]
 
-        is_scratch : (ty : Mir.Ty) → IsScratch (spare ty)
-        is_scratch Mir.raw_pointer = omega
-        is_scratch _ = omega
+-- The fields are the coroutine's, and then the flags of all that it keeps.
+pub frame_keeps : (it : Emitter) (frame : Frame) (flags : List Variable)
+    → let c = frame.coroutine.now in
+      frame.fields ≡ c.fields ++ flags
+      → AreFlagsOf it (c.fields ++ flat_map (λ slot. slot.1) c.shared) (numbers flags)
+      → (x : Variable) → HasField (world_in it) (lang_in_use it) c x.field-0
+      → IsKept (body_in it) it.work.flags frame x
+unfolding HasSlot
+frame_keeps it frame flags fields are_flags x has =
+    let c = frame.coroutine.now in
+    let shared = flat_map (λ slot. slot.1) c.shared in
+    let own = flags_on (body_in it) it.work.flags x in
+    let (slot, among) : HasSlot frame x.field-0 × Contains (c.fields ++ shared) x =
+      elim (field_cases (world_in it) (lang_in_use it) c x.field-0 has) [
+        | inl (index, field, inside, is_there, is) ↦
+            let listed : Contains c.fields x =
+              subst (Contains c.fields) (same_variable field x is) (index, inside, is_there) in
+            (inl (rw fields (is_listed _ x (Contains-append_left _ flags x listed))),
+              Contains-append_left _ shared x listed)
+        | inr member ↦ (inr member,
+            Contains-append_right _ shared x (member_is_among (λ slot. slot.1) _ x member))
+      ] in
+    (slot,
+      All_of_Contains (HasSlot frame) own λ flag listed. inl (
+        rw fields (
+          listed_later _ flags flag (
+            number_is_listed flags flag (
+              are_flags flag
+              ∙ passes_somewhere _ _ x among
+                  (passes_somewhere (eqb flag) own flag listed grind_qf))))))
 
-    rebuilds : (y : Variable) (ty own : Mir.Ty) (first second : Constant) (spare : Mir.Local)
-        → IsLocal s y
-        → held_by held y ≡ some (aggregate_constant own 0 (two first second))
-        → IsScratch spare × ¬ (spare ≡ cursor_local s.lang s.f plain)
-        → let cursor = cursor_local s.lang s.f plain in
-          Sets held (aggregate_constant ty 0 (two first second)) (
-            spare ≔ Mir.extract (Mir.copy (at s y)) 0 1
-            +++ cursor ≔ Mir.extract (Mir.copy (at s y)) 0 0
-            +++ at s x ≔ Mir.construct ty 0 [ Mir.copy cursor, Mir.copy spare ])
-    rebuilds y ty own first second spare in_a_local holds (is_scratch, differs) =
-        let cursor = cursor_local s.lang s.f plain in
-        via_scratch agrees spare _ is_scratch (λ _. refl)
-          (a_second_word s locals memory (at s y) own first second
-            λ value. agrees.in_locals y _ value in_a_local holds)
-          λ b stands_b _ next.
-            via_scratch next cursor _ omega (λ _. refl)
-              (a_first_word s (update locals spare b) memory (at s y) own first second
-                λ value. next.in_locals y _ value in_a_local holds)
-              λ a stands_a _ last.
-                let now = update (update locals spare b) cursor a in
-                sets last x _ _ is_local (λ _. refl)
-                  (an_aggregate s now memory ty 0 [ Mir.copy cursor, Mir.copy spare ]
-                    (two first second)
-                    (read_two s now memory (Mir.copy cursor) (Mir.copy spare) first second
-                      (reads_back (update locals spare b) memory cursor first a stands_a)
-                      λ value has.
-                        reads_back locals memory spare second b stands_b value
-                          (sym (not_updated (update locals spare b) cursor spare a differs) ∙ has)))
+pub flags_have_slots : (it : Emitter) (kept flags : List Variable)
+    → All (MayKeep it) kept
+    → AreFlagsOf it kept (numbers flags)
+    → All (λ (flag : Variable). HasSlotIn it flag.field-0) flags
+flags_have_slots it kept flags may are_flags =
+    All_of_Contains (λ (flag : Variable). HasSlotIn it flag.field-0) flags
+      λ flag listed.
+        let (x, among, has) =
+          one_passes _ kept (sym (are_flags flag.field-0) ∙ listed_number flags flag listed) in
+        let (number, is_own, same) = one_passes _ _ has in
+        let is : number ≡ flag.field-0 = grind_qf only same in
+        in_frame it.frame x flag.field-0 (All-Contains (MayKeep it) kept x may among).1
+          (rw (← is) is_own)
+  where
+    in_frame : (found : Option Frame) (x : Variable) (flag : ℕ)
+        → IsSomeAnd found (λ frame. IsKept (body_in it) it.work.flags frame x)
+        → Contains (flags_on (body_in it) it.work.flags x) flag
+        → IsSomeAnd found λ frame. HasSlot frame flag
+    in_frame None _ _ never _ = never
+    in_frame (Some frame) _ flag keeps own = All-Contains (HasSlot frame) _ flag keeps.1 own
 
-    measures : (ty : Mir.Ty) (start : Operand) (index n : ℕ) (first : Constant)
-        → InLocal start
-        → value_of s.lang s.library s.f s.terms held start ≡ some first
-        → get_elem? s.terms index ≡ some (Mir.const_term n)
-        → let count = count_local s.lang s.f plain in
-          Sets held (aggregate_constant ty 0 (two first (scalar_constant Mir.usize n))) (
-            count ≔ Mir.const_value index
-            +++ at s x ≔ Mir.construct ty 0 [ lowered start, Mir.copy count ])
-    measures ty start index n first in_a_local holds is_number =
-        let count = count_local s.lang s.f plain in
-        let number = scalar_constant Mir.usize n in
-        via_scratch agrees count _ omega (λ _. refl) (a_number s locals memory index n is_number)
-          λ word stands (its, has_type, fits) next.
-            let now = update locals count word in
-            let typed = rw (same_found has_type s.counts_in_words) at fits in
-            sets next x _ _ is_local (λ _. refl)
-              (an_aggregate s now memory ty 0 [ lowered start, Mir.copy count ] (two first number) (
-                read_two s now memory (lowered start) (Mir.copy count) first number
-                  (reads_operand next start first in_a_local holds)
-                  (reads_back locals memory count number word (stands typed))))
+pub kept_have_slots : (it : Emitter) (kept : List Variable)
+    → All (MayKeep it) kept
+    → All (λ x. HasLocal (body_in it) x × HasSlotIn it x.field-0) kept
+kept_have_slots it kept =
+    All_weaken (MayKeep it) (λ x. HasLocal (body_in it) x × HasSlotIn it x.field-0)
+      (λ x may. (omega only may.0, in_frame it.frame x may.1)) kept
+  where
+    in_frame : (found : Option Frame) (x : Variable)
+        → IsSomeAnd found (λ frame. IsKept (body_in it) it.work.flags frame x)
+        → IsSomeAnd found λ frame. HasSlot frame x.field-0
+    in_frame None _ never = never
+    in_frame (Some _) _ keeps = keeps.0
 
-    gives : (ty : Types.Ty) (value : Rvalue) (it : Constant) (body : Mir.Body)
-        → ReadsLocals value
-        → Gives s.lang s.library s.f s.terms held ty value it
-        → lower_rvalue s.lang s.f plain (at s x) ty value ≡ some body
-        → Sets held it body
-    gives _ (read (variable y)) it body _ holds is = loads y it held body holds agrees is
-    gives _ (borrow _ (deref (variable y) pointee)) it body _ holds is =
-        let (found, located, rest) =
-          bind_found (locate s.lang s.f plain (deref (variable y) pointee)) _ is in
-        let (pointer, _, more) = bind_found (type_of s.f (variable y)) _ located in
-        let (base, has_base, followed) = bind_found (locate s.lang s.f plain (variable y)) _ more in
-        borrows y pointer pointee it base holds has_base body (rw followed rest)
-    gives _ (cast (constant from bits)) _ _ _ (is_raw, same) is =
-        let literal = is_literal (mir_ty s.lang s.f plain from) bits in
-        subst (Sets held _) (same_some (rw (is_raw, literal) at is)) (
-          rw same (
-            sets agrees x _ _ is_local (λ _. refl)
-              (an_operand s locals memory (Mir.constant Mir.raw_pointer bits)
-                (scalar_constant Mir.raw_pointer bits) λ _ has. has)))
-    gives _ (to_table _ _) _ _ _ same is =
-        subst (Sets held _) (same_some is)
-          (rw same (sets agrees x _ _ is_local (λ _. refl) (a_table s locals memory _)))
-    gives _ (to_pointer (function id _)) _ _ _ same is =
-        subst (Sets held _) (same_some is)
-          (rw same (sets agrees x _ _ is_local (λ _. refl) (a_function s locals memory id _)))
-    gives _ (borrow_static id) _ _ _ same is =
-        subst (Sets held _) (same_some is) (
-          rw same
-            (sets agrees x _ _ is_local (λ _. refl) (a_static s locals memory id agrees.kept)))
-    gives ty (reborrow (variable y)) it body _ (own, first, second, home, holds, same) is =
-        let in_a_local : IsLocal s y = rw home refl in
-        let (found, located, rest) = bind_found (locate s.lang s.f plain (variable y)) _ is in
-        let is_found : (Mir.skip, in_variable (at s y)) ≡ found =
-          by_home y (λ its. (Mir.skip, in_variable (at s y)) ≡ its) found located (λ _. refl)
-            λ _ slot. absurd (cc only (in_a_local, slot.in_memory)) in
-        subst (Sets held it) (same_some (rw (← is_found) at rest)) (
-          rw same (
-            rebuilds y (mir_ty s.lang s.f plain ty) own first second _ in_a_local holds (
-              either_way (λ it. IsScratch it × ¬ (it ≡ cursor_local s.lang s.f plain))
-                (is_slice s.lang s.f.table ty) _ _ (omega, omega) (omega, omega))))
-    gives ty (to_slice start count) _ _ in_a_local (first, n, holds, is_number, same) is =
-        subst (Sets held _) (same_some is) (
-          rw same (
-            measures (mir_ty s.lang s.f plain ty) start (term s.lang s.f plain count) n first
-              in_a_local holds is_number))
-    gives _ _ _ _ _ never _ = absurd never
+abbrev Awaits : Await → Body → Node → Type 0
+Awaits its on_cancel node = node.statement ≡ Statement.Await its on_cancel
 
-    pub evaluates :
-        (ty : Types.Ty) (value : Rvalue) (it : Constant) (later : Held) (body : Mir.Body)
-        → ReadsLocals value
-        → Evaluates s.lang s.library s.f s.terms held ty value it later
-        → lower_rvalue s.lang s.f plain (at s x) ty value ≡ some body
-        → Goes body locals memory (Agrees s Full (set later x (some it)))
-    evaluates _ (operand a) it _ _ in_a_local (holds, same) is = subst (Sets _ it) (same_some is) (
-        rw same (
-          sets (after_operand agrees a) x it _ is_local (λ _. refl)
-            (an_operand s locals memory (lowered a) it
-              (reads_operand agrees a it in_a_local holds))))
-    evaluates _ (take (variable y)) it _ body _ (holds, same) is =
-        rw same (loads y it _ body holds (without_value s agrees y) is)
-    evaluates ty (construct variant operands) _ later _ in_locals (fields, takes, same) is =
-        let (read_all, after) = takes_all held operands fields later agrees in_locals takes in
-        subst (Sets later _) (same_some is) (
-          rw same (
-            sets after x _ _ is_local (λ _. refl)
-              (an_aggregate s locals memory _ variant (map lowered operands) fields read_all)))
-    evaluates ty (repeat element _) it later _ in_a_local (n, has_length, how) is =
-        let array = mir_ty s.lang s.f plain ty in
-        subst (Sets later it) (same_some is) (elim how [
-          | inl (empty, same, stays) ↦ rw stays (
-              sets agrees x it _ is_local (λ _. refl)
-                (an_array s locals memory array (lowered element) n (Stands s it) has_length
-                  λ own _ has_own _. rw (same, empty) (own, [], has_own, tt, refl)))
-          | inr (each, holds, same, after) ↦ rw after (
-              sets (after_operand agrees element) x it _ is_local (λ _. refl)
-                (an_array s locals memory array (lowered element) n (Stands s it) has_length
-                  λ own value has_own has. rw same (own, value, has_own,
-                    reads_operand agrees element each in_a_local holds value has, refl)))
-        ])
-    evaluates ty other it _ body in_locals given is =
-        rw given.1 (gives ty other it body in_locals given.0 is)
+await_is_stored : (nodes : List Node) (its : Await) (on_cancel : Body)
+    → Contains (awaits_in nodes) (its, on_cancel)
+    → Any (λ (node : Node). node.statement ≡ Statement.Await its on_cancel) nodes
+await_is_stored [] _ _ (_, inside, _) = absurd (omega only inside)
+await_is_stored (first ∷ rest) its on_cancel listed =
+    by_statement (await_is_stored rest its on_cancel) first.statement refl listed
+  where
+    here_or_later :
+        (Contains (awaits_in rest) (its, on_cancel) → Any (Awaits its on_cancel) rest)
+        → (own : Await) (inner : Body) → first.statement ≡ Statement.Await own inner
+        → Contains ((own, inner) ∷ awaits_in rest) (its, on_cancel)
+        → Any (Awaits its on_cancel) (first ∷ rest)
+    here_or_later _ _ _ is (zero, _, same) =
+        Any-head (Awaits its on_cancel) first rest
+          (is ∙ ap (λ (it : Await × Body). Statement.Await it.0 it.1) same)
+    here_or_later later _ _ _ (suc index, inside, same) =
+        Any-cons (Awaits its on_cancel) first rest (later (index, omega, same))
+
+    by_statement :
+        (Contains (awaits_in rest) (its, on_cancel) → Any (Awaits its on_cancel) rest)
+        → (statement : Statement) → first.statement ≡ statement
+        → Contains (awaits_in (first ∷ rest)) (its, on_cancel)
+        → Any (Awaits its on_cancel) (first ∷ rest)
+    by_statement later (Statement.Await own inner) is listed =
+        here_or_later later own inner is (rw is at listed)
+    by_statement later _ is listed =
+        Any-cons (Awaits its on_cancel) first rest (later (rw is at listed))
+
+stored_is_listed : (nodes : List Node) (its : Await) (on_cancel : Body)
+    → Any (Awaits its on_cancel) nodes
+    → Contains (awaits_in nodes) (its, on_cancel)
+stored_is_listed [] _ _ (_, _, inside, _, _) = absurd (omega only inside)
+stored_is_listed (first ∷ rest) its on_cancel (zero, _, _, same, is) =
+    rw (same, is) (Contains-head (its, on_cancel) (awaits_in rest))
+stored_is_listed (first ∷ rest) its on_cancel (suc index, node, inside, same, is) =
+    by_statement first.statement refl
+      (stored_is_listed rest its on_cancel (index, node, omega, same, is))
+  where
+    by_statement : (statement : Statement)
+        → first.statement ≡ statement
+        → Contains (awaits_in rest) (its, on_cancel)
+        → Contains (awaits_in (first ∷ rest)) (its, on_cancel)
+    by_statement (Statement.Await own inner) is later =
+        rw is (Contains-cons (own, inner) (awaits_in rest) (its, on_cancel) later)
+    by_statement _ is later = rw is later
+
+each_passes : {A : Type 0} (test : A → Bool) (entries : List A) (one : A)
+    → all test entries ≡ true
+    → Contains entries one
+    → test one ≡ true
+each_passes _ [] _ _ (_, inside, _) = absurd (omega only inside)
+each_passes _ (_ ∷ _) _ passes (zero, _, same) = rw (← same) (grind_qf only passes)
+each_passes test (_ ∷ rest) one passes (suc index, inside, same) =
+    each_passes test rest one (grind_qf only passes) (index, omega, same)
+
+kept_has_field :
+    (world : World) (lang : LangItem → Option ℕ) (c : Coroutine) (its : Await) (on_cancel : Body)
+    → IsPlanned world lang c
+    → Any (Awaits its on_cancel) c.function.tables.nodes
+    → All
+        (λ (x : Variable). HasField world lang c x.field-0)
+        (within c.function.tables.variables its.kept.field-0)
+kept_has_field world lang c _ _ planned (index, node, inside, is_there, is) =
+    rw (is_there, is) at (planned.kept index node inside)
+
+mod _ (it : Emitter) (ready : IsReady it) (frame : Frame) (is : it.frame ≡ Some frame) where
+  pub holds : Holds (world_in it) (lang_in_use it) (body_in it) it.erasure.now it.work.flags frame
+  holds = rw is at ready.1.framed
+
+  may_keep : (x : Variable)
+      → HasVariable (body_in it) x
+      → HasField (world_in it) (lang_in_use it) frame.coroutine.now x.field-0
+      → MayKeep it x
+  may_keep x declared has = (declared, rw is (holds.kept x has))
+
+  pub has_parameters : (body_in it).parameter_count ≤ length frame.coroutine.now.fields
+  has_parameters = rw (← holds.function) (parts_of frame.coroutine.now).enough
+
+  pub fields_are_kept : All (MayKeep it) frame.coroutine.now.fields
+  fields_are_kept = All_of_Contains (MayKeep it) _ λ x listed.
+      may_keep x
+        (rw (← holds.function) (
+          All-Contains (HasVariable frame.coroutine.now.function) _ x
+            (parts_of frame.coroutine.now).declared listed))
+        (or_of_left _ _ (
+          passes_somewhere (λ (other : Variable). eqb other.field-0 x.field-0) _ x listed grind_qf))
+
+  awaited_are_kept : (its : Await) (on_cancel : Body)
+      → IsInBody it (Statement.Await its on_cancel)
+      → All (MayKeep it) (within (body_in it).tables.variables its.kept.field-0)
+  awaited_are_kept its on_cancel stored = λ k d inside.
+      let Declared = HasVariable (body_in it) in
+      let fields =
+        kept_has_field (world_in it) (lang_in_use it) frame.coroutine.now its on_cancel
+          holds.planned (rw holds.function stored) in
+      may_keep _
+        (All-take Declared _ _ (All-drop Declared _ _ ready.1.typed.in_range.variables) k d inside)
+        ((rw holds.function at fields) k d inside)
+
+  awaits_are_in_body : (its : Await) (on_cancel : Body)
+      → Contains frame.coroutine.now.awaits (its, on_cancel)
+      → IsInBody it (Statement.Await its on_cancel)
+  awaits_are_in_body its on_cancel listed =
+      rw (← holds.function)
+        (await_is_stored _ its on_cancel (rw frame.coroutine.now.lists_awaits at listed))
+
+cancel_ends_inside : (it : Emitter) (its : Await) (on_cancel : Body)
+    → IsInBody it (Statement.Await its on_cancel)
+    → EndsInside it on_cancel
+cancel_ends_inside it _ _ (point, node, inside, is_there, is) =
+    let nodes = (body_in it).tables.nodes in
+    let ends =
+      each_ends (body_in it) (record { field-0 = point }) node
+        (get_elem?-eq-get_or nodes node {n = point} inside ∙ ap Some is_there) in
+    (rw is at ends.inner).has
+
+pub can_await : (it : Emitter) (its : Await) (on_cancel : Body)
+    → IsReady it
+    → IsInBody it (Statement.Await its on_cancel)
+    → CanAwait it its
+can_await it its on_cancel ready stored =
+    let sound = stored_is_sound it _ ready stored in
+    let (framed, _, shows) = sound.structured in
+    let (frame, is) = some_frame it.frame framed in
+    let (_, _, _, witness, _) = sound.in_range in
+    record {
+      framed = framed;
+      in_range = sound.in_range;
+      witness = record {
+        in_range = witness;
+        visited = All-head (HasVisited it.erasure.now) its.witness [] sound.visited;
+        erased = shows.0;
+      };
+      polls = shows;
+      kept = awaited_are_kept it ready frame is its on_cancel stored;
+    }
+
+pub listed_can_await :
+    (it : Emitter) (frame : Frame) (awaits : List (Await × Body)) (index : ℕ) (other : Await × Body)
+    → IsReady it
+    → it.frame ≡ Some frame
+    → awaits ≡ frame.coroutine.now.awaits
+    → index < length awaits
+    → let listed = get_or awaits index other in CanAwait it listed.0 × EndsInside it listed.1
+listed_can_await it frame awaits index other ready is same inside =
+    let listed = get_or awaits index other in
+    let stored =
+      awaits_are_in_body it ready frame is listed.0 listed.1
+        (rw (← same) (Contains-get_or awaits index other inside)) in
+    (can_await it listed.0 listed.1 ready stored, cancel_ends_inside it listed.0 listed.1 stored)

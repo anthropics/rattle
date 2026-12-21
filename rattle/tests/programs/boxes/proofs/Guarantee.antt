@@ -1,22 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Through
+mod Guarantee
+from Prim.Native.Nat use ℕ
+from Rattle.boxes.crate.needs use keep-needs, main-needs
+pub from Rattle.boxes.crate.proofs.Through use through-by_hand
+from RattleOwnership.References use MutValue
+from std.Path use subst, ◌∙◌, ◌≡◌
 
-from Rattle.boxes.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 7;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
+pub keep {𝓁} : (g : _) → keep-needs {𝓁} g
+keep _ = record {
+  returns = λ known.
+      subst (λ (it : MutValue ℕ). it.new ≡ it.old) known.new_in-_boxed.ensures.value known.drop-_boxed.lower;
 }
-its_claim = refl
+
+pub main {𝓁} : main-needs {𝓁}
+main = record {
+  returns-else-new_in = λ known. known.through-status.ensures.value;
+  returns = λ known. known.keep.ensures.value ∙ known.through-status.ensures.value;
+}

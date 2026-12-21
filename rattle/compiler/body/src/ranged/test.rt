@@ -1,438 +1,450 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test that a function's handles are its own.
+//! The test that bodies are well typed.
 
-ghost { from Rattle.body.specs.Internal.Readers use HasName, HasNames };
+mod calls;
+mod forms;
+
+ghost { from Rattle.body.specs.Internal.Structuring use lang_of };
 ghost {
-  from Rattle.body.specs.Ranges use
-    AwaitIn, CalleeIn, EntryIn, HasArguments, HasCallee, HasFrame, HasKeys, HasPlace, HasType,
-    HasVariable, IsInRange, IsInside, NoteIn, OperandIn, RvalueIn, SlotIn, StatementIn, StepIn,
-    places_of, points_of, variables_of
+  from Rattle.body.specs.Internal.Testing use
+    AreStructured, HasScope, IsFit, IsReceived, Starts, Suits, read_body
 };
+ghost {
+  from Rattle.body.specs.Ranges use CanStart, EntryIn, HasType, NoteIn, RvalueIn, StatementIn
+};
+ghost { from Rattle.body.specs.Reading use read };
+ghost { from Rattle.body.specs.Structure use IsStructured };
+ghost {
+  from Rattle.body.specs.Typing use
+    AreBodies, Gives, IsDynAt, IsScoped, IsShown, IsTypedNote, IsTypedPlace, IsTypedStatement,
+    IsWellTyped, Receives, ShowEach, Shows, body_of, tables_in
+};
+ghost { from Rattle.types.specs.Internal.Viewing use seen };
+ghost { from Rattle.types.specs.Checks.Kinds use IsScope };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
 ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from std.List use map };
 
-use crate::function::Node;
-use crate::handle::Extent;
+use super::{scopes, structure};
 use crate::place::Entry;
-use crate::{
-    Arguments, Arm, Await, Callee, CalleeId, Coroutine, Declaration, Function, Note, Operand,
-    Place, Rvalue, Site, Statement, Step, Variable,
-};
-use types::Ty;
+use crate::{Note, Point, Ranged, Rvalue, Statement, Variable};
+use base::{ItemId, Occurrences};
+use types::{Head, In, Item, ItemKind, Origin, Ty, View, lifetime_count, trait_in};
 
-pub fn is_in_range(function: &Function) -> bool
-    ensures { IsTrue result ↔ IsInRange function.now }
-{
-    let tables = function.tables();
-    has_counts(function)
-        & has_type(function, function.result())
-        & nodes_are_in(function, &tables.nodes)
-        & has_declared_types(function, &tables.declarations)
-        & entries_are_in(function, &tables.places.entries)
-        & has_places(function, &tables.places.roots)
-        & operands_are_in(function, &tables.operands)
-        & has_variables(function, &tables.variables)
-        & has_types(function, &tables.types)
-        & callees_are_in(function, &tables.callees)
-        & has_places(function, &tables.flagged)
-        & has_places(function, &tables.must_move)
-        & are_keyed(function, &tables.arms)
-}
-
-pub fn has_names(function: &Function) -> bool
-    ensures { IsTrue result ↔ HasNames function.now }
-{
-    let tables = function.tables();
-    are_named(function, &tables.sites) && are_declared_by_name(function, &tables.declarations)
-}
-
-pub fn has_frame(coroutine: &Coroutine) -> bool
-    ensures { IsTrue result ↔ HasFrame coroutine.now }
-{
-    let function = coroutine.function();
-    has_type(function, coroutine.frame())
-        && has_type(function, coroutine.poll())
-        && slots_are_in(function, coroutine.shared())
-}
-
-fn has_counts(function: &Function) -> bool
-    ensures points {
-        let points = points_of function.now in
-        IsTrue result
-        → (0 < points)
-          × (points ≤ 4294967295)
-          × (function.now.body.field-0.end ≤ points)
-          × (length function.now.tables.sites ≡ points)
-    }
-    ensures variables {
-        let variables = variables_of function.now in
-        IsTrue result
-        → (variables ≤ 4294967295)
-          × (function.now.parameter_count ≤ variables)
-          × (length function.now.tables.places.roots ≡ variables)
-    }
-    ensures places { IsTrue result → places_of function.now ≤ 4294967295 }
-    ensures passes { IsInRange function.now → IsTrue result }
-{
-    let tables = function.tables();
-    let (points, variables) = (tables.nodes.len(), tables.declarations.len());
-    (points > 0)
-        & (points <= u32::MAX as usize)
-        & (function.body().0.end as usize <= points)
-        & (tables.sites.len() == points)
-        & (variables <= u32::MAX as usize)
-        & (function.parameter_count() as usize <= variables)
-        & (tables.places.roots.len() == variables)
-        & (tables.places.entries.len() <= u32::MAX as usize)
-}
-
-fn nodes_are_in(function: &Function, all: &[Node]) -> bool
-    ensures { IsTrue result ↔ All (λ node. StatementIn function.now node.statement) all.now }
-{
-    for it in all {
-        if !statement_is_in(function, &it.statement) {
-            return false;
-        }
-    }
-    true
-}
-
-fn has_declared_types(function: &Function, all: &[Declaration]) -> bool
-    ensures { IsTrue result ↔ All (λ its. HasType function.now its.ty) all.now }
-{
-    for it in all {
-        if !has_type(function, it.ty) {
-            return false;
-        }
-    }
-    true
-}
-
-fn entries_are_in(function: &Function, all: &[Entry]) -> bool
-    ensures { IsTrue result ↔ All (EntryIn function.now) all.now }
-{
-    for it in all {
-        if !entry_is_in(function, it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn has_places(function: &Function, all: &[Place]) -> bool
-    ensures { IsTrue result ↔ All (HasPlace function.now) all.now }
-{
-    for it in all {
-        if !has_place(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn operands_are_in(function: &Function, all: &[Operand]) -> bool
-    ensures { IsTrue result ↔ All (OperandIn function.now) all.now }
-{
-    for it in all {
-        if !operand_is_in(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn has_variables(function: &Function, all: &[Variable]) -> bool
-    ensures { IsTrue result ↔ All (HasVariable function.now) all.now }
-{
-    for it in all {
-        if !has_variable(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn has_types(function: &Function, all: &[Ty]) -> bool
-    ensures { IsTrue result ↔ All (HasType function.now) all.now }
-{
-    for it in all {
-        if !has_type(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn callees_are_in(function: &Function, all: &[Callee]) -> bool
-    ensures { IsTrue result ↔ All (CalleeIn function.now) all.now }
-{
-    for it in all {
-        if !callee_is_in(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn are_keyed(function: &Function, all: &[Arm]) -> bool
-    ensures { IsTrue result ↔ All (HasKeys function.now) all.now }
-{
-    for it in all {
-        if !has_keys(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn are_named(function: &Function, all: &[Site]) -> bool
-    ensures { IsTrue result ↔ All (HasName function.now) all.now }
-{
-    for it in all {
-        if !has_name(function, *it) {
-            return false;
-        }
-    }
-    true
-}
-
-fn are_declared_by_name(function: &Function, all: &[Declaration]) -> bool
-    ensures { IsTrue result ↔ All (λ its. HasName function.now its.site) all.now }
-{
-    for it in all {
-        if !has_name(function, it.site) {
-            return false;
-        }
-    }
-    true
-}
-
-fn slots_are_in(function: &Function, all: &[(Ty, Vec<Variable>)]) -> bool
-    ensures { IsTrue result ↔ All (λ slot. SlotIn function.now slot.0 slot.1) all.now }
-{
-    for it in all {
-        if !(has_type(function, it.0) && has_variables(function, &it.1)) {
-            return false;
-        }
-    }
-    true
-}
-
-#[inline]
-fn has_keys(function: &Function, arm: Arm) -> bool
-    ensures { IsTrue result ↔ HasKeys function.now arm }
-{
-    is_inside(&function.tables().keys, arm.keys)
-}
-
-#[inline]
-fn has_name(function: &Function, site: Site) -> bool
-    ensures { IsTrue result ↔ HasName function.now site }
-{
-    let names = function.tables().names.as_str();
-    site.name.start <= site.name.end
-        && names.is_char_boundary(site.name.start as usize)
-        && names.is_char_boundary(site.name.end as usize)
-}
-
-#[inline]
-fn has_variable(function: &Function, variable: Variable) -> bool
-    ensures { IsTrue result ↔ HasVariable function.now variable }
-{
-    (variable.0 as usize) < function.tables().declarations.len()
-}
-
-#[inline]
-fn has_place(function: &Function, place: Place) -> bool
-    ensures { IsTrue result ↔ HasPlace function.now place }
-{
-    (place.0 as usize) < function.tables().places.entries.len()
-}
-
-#[inline]
-fn has_any_place(function: &Function, place: Option<Place>) -> bool
-    ensures { IsTrue result ↔ IfSome place (HasPlace function.now) }
-{
-    match place {
-        Some(it) => has_place(function, it),
-        None => true,
-    }
-}
-
-#[inline]
-fn has_type(function: &Function, ty: Ty) -> bool
-    ensures { IsTrue result ↔ HasType function.now ty }
-{
-    function.table().has(ty)
-}
-
-#[inline]
-fn has_callee(function: &Function, callee: CalleeId) -> bool
-    ensures { IsTrue result ↔ HasCallee function.now callee }
-{
-    (callee.0 as usize) < function.tables().callees.len()
-}
-
-#[inline]
-fn is_inside<T>(table: &[T], extent: Extent) -> bool
-    ensures { IsTrue result ↔ IsInside table.now extent }
-{
-    (extent.start <= extent.end) & (extent.end as usize <= table.len())
-}
-
-#[inline(always)]
-fn has_arguments(function: &Function, arguments: Arguments) -> bool
-    ensures { IsTrue result ↔ HasArguments function.now arguments }
-{
-    is_inside(&function.tables().lifetimes, arguments.lifetimes)
-        & is_inside(&function.tables().types, arguments.terms)
-}
-
-#[inline]
-fn operand_is_in(function: &Function, operand: Operand) -> bool
-    ensures { IsTrue result ↔ OperandIn function.now operand }
-{
-    match operand {
-        Operand::Copy(variable) | Operand::Move(variable) => has_variable(function, variable),
-        Operand::Constant(ty, _) => has_type(function, ty),
-    }
-}
-
-#[inline(always)]
-fn callee_is_in(function: &Function, callee: Callee) -> bool
-    ensures { IsTrue result ↔ CalleeIn function.now callee }
-{
-    match callee {
-        Callee::Function(_, arguments) | Callee::DynMethod { arguments, .. } => {
-            has_arguments(function, arguments)
-        }
-        Callee::Method {
-            witness,
-            arguments,
-            ..
-        } => has_type(function, witness) & has_arguments(function, arguments),
-        Callee::Indirect(pointer) => has_variable(function, pointer),
-    }
-}
-
-#[inline(always)]
-fn rvalue_is_in(function: &Function, value: Rvalue) -> bool
-    ensures { IsTrue result ↔ RvalueIn function.now value }
-{
-    match value {
-        Rvalue::Operand(a) | Rvalue::Unary(_, a) | Rvalue::Cast(a) => operand_is_in(function, a),
-        Rvalue::Read(place)
-        | Rvalue::Take(place)
-        | Rvalue::Borrow(_, place)
-        | Rvalue::Address(place)
-        | Rvalue::VariantOf(place)
-        | Rvalue::Reborrow(place) => has_place(function, place),
-        Rvalue::ConstValue(ty) => has_type(function, ty),
-        Rvalue::Binary(_, a, b) => operand_is_in(function, a) & operand_is_in(function, b),
-        Rvalue::Construct(_, fields) => is_inside(&function.tables().operands, fields.0),
-        Rvalue::Repeat(a, ty) | Rvalue::ToSlice(a, ty) => {
-            operand_is_in(function, a) & has_type(function, ty)
-        }
-        Rvalue::ToTable(ty, markers) => {
-            has_type(function, ty) & is_inside(&function.tables().types, markers.0)
-        }
-        Rvalue::ToPointer(callee) => has_callee(function, callee),
-        Rvalue::BorrowStatic(_) | Rvalue::ThreadLocal(_) | Rvalue::WideConstant(_) => true,
-    }
-}
-
-#[inline(always)]
-fn note_is_in(function: &Function, note: Note) -> bool
-    ensures { IsTrue result ↔ NoteIn function.now note }
-{
-    match note {
-        Note::Mention(place) => has_place(function, place),
-        Note::Ascribe(place, _, ty) | Note::Requires(place, ty) => {
-            has_place(function, place) & has_type(function, ty)
-        }
-        Note::Ends(variable) | Note::Find(variable) => has_variable(function, variable),
-        Note::Freeze(variable, place) | Note::Reserve(variable, place) => {
-            has_variable(function, variable) & has_place(function, place)
-        }
-        Note::Prove(_) => true,
-    }
-}
-
-fn await_is_in(function: &Function, it: Await) -> bool
-    ensures { IsTrue result ↔ AwaitIn function.now it }
-{
-    has_variable(function, it.destination)
-        & has_variable(function, it.future)
-        & has_variable(function, it.polled)
-        & has_type(function, it.witness)
-        & is_inside(&function.tables().variables, it.kept.0)
-}
-
-#[inline(always)]
-fn statement_is_in(function: &Function, statement: &Statement) -> bool
-    ensures { IsTrue result ↔ StatementIn function.now statement.now }
-{
-    let tables = function.tables();
-    match *statement {
-        Statement::Assign(variable, value) => {
-            has_variable(function, variable) & rvalue_is_in(function, value)
-        }
-        Statement::Call(variable, callee, operands) => {
-            has_variable(function, variable)
-                & has_callee(function, callee)
-                & is_inside(&tables.operands, operands.0)
-        }
-        Statement::Write(place, value) => {
-            has_place(function, place) & operand_is_in(function, value)
-        }
-        Statement::Unpack(place, _) => has_place(function, place),
-        Statement::Replace(place, value, witness) => {
-            has_place(function, place)
-                & operand_is_in(function, value)
-                & has_type(function, witness)
-        }
-        Statement::Drop(place, witness) => has_place(function, place) & has_type(function, witness),
-        Statement::Scope(variables, _) => is_inside(&tables.variables, variables.0),
-        Statement::Branch(condition, _, _) => operand_is_in(function, condition),
-        Statement::Switch(place, arms, _) => {
-            has_place(function, place) & is_inside(&tables.arms, arms.0)
-        }
-        Statement::Return(value) => operand_is_in(function, value),
-        Statement::Await(it, _) => await_is_in(function, it),
-        Statement::Note(note) => note_is_in(function, note),
-        _ => true,
-    }
-}
-
-#[inline(always)]
-fn entry_is_in(function: &Function, entry: &Entry) -> bool
-    ensures { IsTrue result ↔ EntryIn function.now entry.now }
-{
-    has_variable(function, entry.root)
-        & has_type(function, entry.ty)
-        & from_is_in(function, entry.from)
-        & has_any_place(function, entry.last_child)
-        & has_any_place(function, entry.earlier_sibling)
-        & match entry.flag {
-            Some(flag) => (flag as usize) < function.tables().flagged.len(),
-            None => true,
-        }
-}
-
-#[inline(always)]
-fn from_is_in(function: &Function, from: Option<(Place, Step)>) -> bool
+/// It tests their exits and scopes too. Their tables have been tested. `local` has the items that their closures add, and all start with `inherited` lifetimes.
+/// A body that has an entry in `may_await` is to be lowered, so its structure is tested too.
+pub fn are_bodies(
+    view: View<'_>,
+    local: &[Item],
+    inherited: usize,
+    bodies: &[(ItemId, Ranged<'_>)],
+    may_await: &[bool],
+) -> bool
+    requires { All (HasScope (seen view)) bodies.now }
     ensures {
-        IsTrue result ↔ IfSome from λ it. HasPlace function.now it.0 × StepIn function.now it.1
+        IsTrue result
+        ↔ AreBodies (seen view) local.now inherited (map read_body bodies.now)
+          × All Starts bodies.now
+          × AreStructured (seen view) (lang_of view) bodies.now may_await.now
     }
 {
-    match from {
-        Some((parent, Step::Element(index))) => {
-            has_place(function, parent) & has_variable(function, index)
+    if bodies.is_empty() {
+        return false;
+    }
+    are_typed(view, inherited, bodies, may_await)
+        && receive_closures(view, inherited, local, bodies)
+}
+
+fn are_typed(
+    view: View<'_>,
+    inherited: usize,
+    bodies: &[(ItemId, Ranged<'_>)],
+    may_await: &[bool],
+) -> bool
+    requires { All (HasScope (seen view)) bodies.now }
+    ensures {
+        IsTrue result
+        ↔ All (IsFit (seen view) inherited) bodies.now
+          × All Starts bodies.now
+          × AreStructured (seen view) (lang_of view) bodies.now may_await.now
+    }
+{
+    for index in 0..bodies.len() {
+        if !is_fit(
+            view,
+            inherited,
+            &bodies[index],
+            may_await.get(index).copied(),
+        ) {
+            return false;
         }
-        Some((parent, _)) => has_place(function, parent),
-        None => true,
+    }
+    true
+}
+
+fn is_fit(
+    view: View<'_>,
+    inherited: usize,
+    it: &(ItemId, Ranged<'_>),
+    may_await: Option<bool>,
+) -> bool
+    requires { HasScope (seen view) it.now }
+    ensures {
+        IsTrue result
+        ↔ IsFit (seen view) inherited it.now
+          × Starts it.now
+          × IfSome may_await (IsStructured (seen view) (lang_of view) (read it.now.1))
+    }
+{
+    let (of, test) = (it.1, Test { view, of: it.1 });
+    if of.generics().lifetimes().len() < inherited {
+        return false;
+    }
+    match may_await {
+        Some(may_await) => test.can_be_lowered(may_await),
+        None => scopes::is_nested(of, None) && test.is_well_typed(),
+    }
+}
+
+#[inline]
+pub(super) fn is_typed_place(view: View<'_>, of: Ranged<'_>, entry: &Entry) -> bool
+    requires { EntryIn (read of) entry.now }
+    ensures { IsTrue result ↔ IsTypedPlace (seen view) (read of) entry.now }
+{
+    Test { view, of }.is_typed_place(entry)
+}
+
+#[inline(always)]
+pub(super) fn is_typed(view: View<'_>, of: Ranged<'_>, statement: &Statement) -> bool
+    requires { StatementIn (read of) statement.now }
+    ensures { IsTrue result ↔ IsTypedStatement (seen view) (read of) statement.now }
+{
+    Test { view, of }.is_typed(statement)
+}
+
+pub(super) fn tables_in(view: View<'_>, of: Ranged<'_>, witness: Ty) -> Vec<Ty>
+    requires { HasType (read of) witness }
+    ensures value { result ≡ tables_in (seen view) (read of) witness }
+    ensures has { All (HasType (read of)) result }
+{
+    Test { view, of }.tables_in(witness)
+}
+
+fn receive_closures(
+    view: View<'_>,
+    inherited: usize,
+    local: &[Item],
+    bodies: &[(ItemId, Ranged<'_>)],
+) -> bool
+    ensures { IsTrue result ↔ All (IsReceived (seen view) inherited bodies.now) local.now }
+{
+    if local.is_empty() {
+        return true;
+    }
+    let by_id = Occurrences::new(ids_of(bodies));
+    for closure in local {
+        if !receive(view, inherited, closure, bodies, &by_id) {
+            return false;
+        }
+    }
+    true
+}
+
+fn receive(
+    view: View<'_>,
+    inherited: usize,
+    closure: &Item,
+    bodies: &[(ItemId, Ranged<'_>)],
+    by_id: &Occurrences,
+) -> bool
+    requires { by_id.now ≡ map (λ it. it.0) bodies.now }
+    ensures { IsTrue result ↔ IsReceived (seen view) inherited bodies.now closure.now }
+{
+    let Some(id) = body_of(view, closure) else {
+        return true;
+    };
+    let mut next = by_id.first(id);
+    while let Some(position) = next {
+        if !suits(view, inherited, closure, &bodies[position]) {
+            return false;
+        }
+        next = by_id.after(position);
+    }
+    true
+}
+
+/// For an index of the bodies.
+pub fn ids_of(bodies: &[(ItemId, Ranged<'_>)]) -> Vec<ItemId>
+    ensures { result ≡ map (λ it. it.0) bodies.now }
+{
+    let mut ids = Vec::with_capacity(bodies.len());
+    for it in bodies {
+        ids.push(it.0);
+    }
+    ids
+}
+
+fn suits(view: View<'_>, inherited: usize, closure: &Item, it: &(ItemId, Ranged<'_>)) -> bool
+    ensures { IsTrue result ↔ Suits (seen view) inherited closure.now it.now }
+{
+    let test = Test { view, of: it.1 };
+    body_of(view, closure) != Some(it.0)
+        || inherited as u64 <= lifetime_count(closure) && test.receives(closure.id())
+}
+
+fn body_of(_view: View<'_>, item: &Item) -> Option<ItemId>
+    ensures { result ≡ body_of (seen _view) item.now }
+{
+    let ItemKind::Type(it) = item.kind() else {
+        return None;
+    };
+    match it.origin() {
+        Origin::Closure(id) | Origin::Opaque(id) => Some(id),
+        Origin::Written | Origin::Derived | Origin::Coroutine(_) => None,
+    }
+}
+
+/// A body, with the items that it sees.
+#[derive(Clone, Copy)]
+struct Test<'a> {
+    view: View<'a>,
+    of: Ranged<'a>,
+}
+
+impl<'a> Test<'a> {
+    #[inline]
+    fn scope(self) -> In<'a>
+        ensures view { result.view ≡ self.view }
+        ensures table { result.table.now ≡ (read self.of).table }
+        ensures generics { result.generics.now ≡ (read self.of).generics }
+    {
+        In::new(self.view, self.of.table(), self.of.generics())
+    }
+
+    fn is_well_typed(self) -> bool
+        requires { IsScope (seen self.view) (read self.of).table (read self.of).generics }
+        ensures { IsTrue result ↔ IsWellTyped (seen self.view) (read self.of) }
+    {
+        let (scope, parameters) = (self.scope(), self.of.generics().parameters().len() as u64);
+        scope.asks_plainly(parameters.saturating_sub(1))
+            && scope.are_declared(&self.of.function.tables().lifetimes)
+            && self.are_typed_places()
+            && self.are_typed_statements()
+    }
+
+    fn can_be_lowered(self, may_await: bool) -> bool
+        requires { IsScope (seen self.view) (read self.of).table (read self.of).generics }
+        ensures {
+            IsTrue result
+            ↔ IsWellTyped (seen self.view) (read self.of)
+              × IsScoped (seen self.view) (read self.of)
+              × CanStart (read self.of)
+              × IsStructured
+                  (seen self.view)
+                  (lang_of self.view)
+                  (read self.of)
+                  may_await
+        }
+    {
+        let (scope, parameters) = (self.scope(), self.of.generics().parameters().len() as u64);
+        scope.asks_plainly(parameters.saturating_sub(1))
+            && scope.are_declared(&self.of.function.tables().lifetimes)
+            && structure::passes(self.view, self.of, may_await, true)
+    }
+
+    fn receives(self, closure: ItemId) -> bool
+        ensures { IsTrue result ↔ Receives (seen self.view) closure (read self.of) }
+    {
+        if self.of.parameter_count() == 0 {
+            return false;
+        }
+        let (table, ty) = (
+            self.of.table(),
+            self.of.declaration(Variable::from_index(0)).ty,
+        );
+        if matches!(table.head_at(ty), Head::Named(id) if id == closure) {
+            return true;
+        }
+        match table.children_at(ty).first() {
+            Some(pointee) => matches!(table.head_at(*pointee), Head::Named(id) if id == closure),
+            None => false,
+        }
+    }
+
+    fn are_typed_statements(self) -> bool
+        ensures {
+            IsTrue result
+            ↔ All
+                (λ node.
+                  IsTypedStatement (seen self.view) (read self.of) node.statement)
+                (read self.of).tables.nodes
+        }
+    {
+        for index in 0..self.of.on_cancel().end().index() {
+            if !self.is_typed(&self.of.node(Point::from_index(index)).statement) {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[inline(always)]
+    fn is_typed(self, statement: &Statement) -> bool
+        requires { StatementIn (read self.of) statement.now }
+        ensures {
+            IsTrue result
+            ↔ IsTypedStatement (seen self.view) (read self.of) statement.now
+        }
+    {
+        let of = self.of;
+        match *statement {
+            Statement::Assign(variable, value) => self.gives(value, of.declaration(variable).ty),
+            Statement::Call(_, callee, operands) => {
+                self.accepts(of.callee(callee), of.operands(operands))
+            }
+            Statement::Replace(_, _, witness) | Statement::Drop(_, witness) => self.shows(witness),
+            Statement::Await(it, _) => self.shows(it.witness),
+            Statement::Note(note) => self.is_typed_note(note),
+            _ => true,
+        }
+    }
+
+    #[inline]
+    fn is_typed_note(self, note: Note) -> bool
+        requires { NoteIn (read self.of) note }
+        ensures { IsTrue result ↔ IsTypedNote (seen self.view) (read self.of) note }
+    {
+        match note {
+            Note::Requires(_, witness) => self.shows(witness),
+            Note::Freeze(holder, _) | Note::Reserve(holder, _) => {
+                let ty = self.of.declaration(holder).ty;
+                matches!(self.of.table().head_at(ty), Head::Reference(_)) || self.is_wide(ty)
+            }
+            _ => true,
+        }
+    }
+
+    #[inline(always)]
+    fn gives(self, value: Rvalue, ty: Ty) -> bool
+        requires { RvalueIn (read self.of) value × HasType (read self.of) ty }
+        ensures { IsTrue result ↔ Gives (seen self.view) (read self.of) value ty }
+    {
+        let (of, table) = (self.of, self.of.table());
+        match value {
+            Rvalue::Borrow(..) => matches!(table.head_at(ty), Head::Reference(_)),
+            Rvalue::Reborrow(place) => self.is_wide(ty) && self.is_wide(of.places().ty(place)),
+            // A type that has the last of them has the others too.
+            Rvalue::Construct(variant, fields) => match of.operands(fields).len().checked_sub(1) {
+                Some(last) => self.has_field(variant, last, ty),
+                None => true,
+            },
+            Rvalue::ToTable(witness, markers) => self.makes_table(witness, of.types(markers), ty),
+            Rvalue::ToPointer(callee) => {
+                let count = table.children_at(ty).len().saturating_sub(1);
+                self.takes(count, ty) && self.is_static(of.callee(callee), count)
+            }
+            _ => true,
+        }
+    }
+
+    fn makes_table(self, witness: Ty, markers: &[Ty], ty: Ty) -> bool
+        requires {
+            HasType (read self.of) witness
+            × All (HasType (read self.of)) markers.now
+            × HasType (read self.of) ty
+        }
+        ensures {
+            IsTrue result
+            ↔ IsDynAt
+                (seen self.view)
+                (read self.of)
+                1
+                (ShowEach
+                  (seen self.view)
+                  (read self.of)
+                  (tables_in (seen self.view) (read self.of) witness ++ markers.now))
+                ty
+        }
+    {
+        let Some(object) = self.dyn_at(1, ty) else {
+            return false;
+        };
+        let mut witnesses = self.tables_in(witness);
+        witnesses.extend_from_slice(markers);
+        self.show_each(&witnesses, self.of.table().children_at(object))
+    }
+
+    fn show_each(self, witnesses: &[Ty], bounds: &[Ty]) -> bool
+        requires { All (HasType (read self.of)) witnesses.now }
+        ensures {
+            IsTrue result
+            ↔ ShowEach (seen self.view) (read self.of) witnesses.now bounds.now
+        }
+    {
+        self.all_show(witnesses) && self.are_shown(witnesses, bounds)
+    }
+
+    fn tables_in(self, witness: Ty) -> Vec<Ty>
+        requires { HasType (read self.of) witness }
+        ensures value {
+            result ≡ tables_in (seen self.view) (read self.of) witness
+        }
+        ensures has { All (HasType (read self.of)) result }
+    {
+        let table = self.of.table();
+        if !matches!(table.head_at(witness), Head::DynTable) {
+            return vec![witness];
+        }
+        match table.children_at(witness).split_first() {
+            Some((_, rest)) => rest.to_vec(),
+            None => Vec::new(),
+        }
+    }
+
+    fn all_show(self, witnesses: &[Ty]) -> bool
+        requires { All (HasType (read self.of)) witnesses.now }
+        ensures {
+            IsTrue result ↔ All (Shows (seen self.view) (read self.of)) witnesses.now
+        }
+    {
+        for it in witnesses {
+            if !self.shows(*it) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn are_shown(self, witnesses: &[Ty], bounds: &[Ty]) -> bool
+        requires { All (HasType (read self.of)) witnesses.now }
+        ensures {
+            IsTrue result
+            ↔ All (IsShown (seen self.view) (read self.of) witnesses.now) bounds.now
+        }
+    {
+        for bound in bounds {
+            if !self.any_shows(witnesses, *bound) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn any_shows(self, witnesses: &[Ty], bound: Ty) -> bool
+        requires { All (HasType (read self.of)) witnesses.now }
+        ensures {
+            IsTrue result ↔ IsShown (seen self.view) (read self.of) witnesses.now bound
+        }
+    {
+        let wanted = trait_in(self.of.table(), bound);
+        for it in witnesses {
+            if self.scope().shows(*it) == wanted {
+                return true;
+            }
+        }
+        false
     }
 }

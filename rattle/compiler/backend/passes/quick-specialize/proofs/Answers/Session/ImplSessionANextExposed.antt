@@ -2,57 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplSessionANextExposed {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ImplSessionAQueue {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
 from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use held_by
 from Rattle.specializer.specs.Lemmas.Sessions.Serving use
-    advances, keeps_aside, serves_new_code, serving, shown
+    serving, shown, stay_aside, stays, stays_served
 from Rattle.specializer.specs.Valid.Lender use IsValidLender
+from std.Path use refl
 
-pub session-impl-Session-a-next_exposed-next_exposed-found-requires-clause-serves :
-    goal.session-impl-Session-a-next_exposed-next_exposed-found-requires-clause-serves-goal
-session-impl-Session-a-next_exposed-next_exposed-found-requires-clause-serves known =
+pub session-impl-Session-a-queue-queue-requires :
+    goal.session-impl-Session-a-queue-queue-requires-goal
+session-impl-Session-a-queue-queue-requires known =
     let instance valid-0 : IsValidLender known.args.self.old.parts.lender = record {
       are_plain = known.ranges.self-parts-lender-invariant.are_plain;
       are_first = known.ranges.self-parts-lender-invariant.are_first;
     } in
-    serving (shown known.args.self.old known.show_served.ensures.holds)
+    let served = shown known.args.self.old known.show_served.ensures.holds in
+    (held_by (serving served), rw known.in-Some.is at served.copies.1)
 
-pub session-impl-Session-a-next_exposed-seal-requires-clause-served :
-    goal.session-impl-Session-a-next_exposed-seal-requires-clause-served-goal
-session-impl-Session-a-next_exposed-seal-requires-clause-served known =
+pub session-impl-Session-a-queue-seal-requires-clause-served :
+    goal.session-impl-Session-a-queue-seal-requires-clause-served-goal
+session-impl-Session-a-queue-seal-requires-clause-served known =
     let instance valid-0 : IsValidLender known.args.self.old.parts.lender = record {
       are_plain = known.ranges.self-parts-lender-invariant.are_plain;
       are_first = known.ranges.self-parts-lender-invariant.are_first;
     } in
-    let instance valid-1 : IsValidLender known.borrow-next_exposed.new = record {
-      are_plain = known.ranges-returned-self-parts-lender.self-parts-lender-invariant.are_plain;
-      are_first = known.ranges-returned-self-parts-lender.self-parts-lender-invariant.are_first;
-    } in
-    serves_new_code _ _ (shown known.args.self.old known.show_served.ensures.holds)
-      known.next_exposed-found.ensures.lends known.next_exposed-found.ensures.ready (λ _ _ _ _. tt)
-      known.next_exposed-found.ensures.bought
+    stays_served _ _ (shown known.args.self.old known.show_served.ensures.holds)
+      known.queue.ensures.ready λ program ready. (known.queue.ensures.keeps program ready).0
 
-pub session-impl-Session-a-next_exposed-seal-requires-clause-aside :
-    goal.session-impl-Session-a-next_exposed-seal-requires-clause-aside-goal
-session-impl-Session-a-next_exposed-seal-requires-clause-aside known =
+pub session-impl-Session-a-queue-seal-requires-clause-aside :
+    goal.session-impl-Session-a-queue-seal-requires-clause-aside-goal
+session-impl-Session-a-queue-seal-requires-clause-aside known =
     let instance valid-0 : IsValidLender known.args.self.old.parts.lender = record {
       are_plain = known.ranges.self-parts-lender-invariant.are_plain;
       are_first = known.ranges.self-parts-lender-invariant.are_first;
     } in
-    let instance valid-1 : IsValidLender known.borrow-next_exposed.new = record {
-      are_plain = known.ranges-returned-self-parts-lender.self-parts-lender-invariant.are_plain;
-      are_first = known.ranges-returned-self-parts-lender.self-parts-lender-invariant.are_first;
-    } in
-    (keeps_aside known.args.self.old known.borrow-next_exposed-4.new known.show_served.ensures.holds
-        known.next_exposed-found.ensures.lends known.next_exposed-found.ensures.keeps,
-      rw known.clear.ensures.value λ _ _ _ _ _ never. absurd never)
+    stay_aside known.args.self.old known.borrow-queue.new known.show_served.ensures.holds
+      λ program ready. (known.queue.ensures.keeps program ready).0
 
-pub session-impl-Session-a-next_exposed-returns-clause-advances :
-    goal.session-impl-Session-a-next_exposed-returns-clause-advances-goal
-session-impl-Session-a-next_exposed-returns-clause-advances known =
+pub session-impl-Session-a-queue-returns-clause-stays :
+    goal.session-impl-Session-a-queue-returns-clause-stays-goal
+session-impl-Session-a-queue-returns-clause-stays known =
     rw (ended_at known.args.self known.end-self) (
-      advances known.args.self.old _ known.seal.ensures.value.0
-        known.next_exposed-found.ensures.lends known.next_exposed-found.ensures.ready
-        known.next_exposed-found.ensures.keeps)
+      stays known.args.self.old _ known.seal.ensures.value.0 refl known.queue.ensures.same_store
+        known.queue.ensures.ready known.queue.ensures.keeps)

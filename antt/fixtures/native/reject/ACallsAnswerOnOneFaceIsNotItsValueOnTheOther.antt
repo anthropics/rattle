@@ -1,17 +1,42 @@
--- expect: reject [BoundaryMismatch] sum
+-- expect: reject [TypeMismatch] wrong
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The sum `2 + p j` is written once, off both faces, and handed to `faces` as `v`; the types of the two arguments
--- after it name `v`, one on each face. On j = 0 the point p j is 3, and the sum is compared with another call,
--- `1 + 4`. Both are 5: "A bound operation applied to literals unfolds to the extension's answer."
--- On j = 1 the point p j is 7 and the sum is 9, which
--- `1 + 4` is not. What a call is on one face is not what it is on another.
--- accept/AnOperationOnAPathsPointAtBothEnds compares such a sum with numerals; here the other side is a call, with
--- other arguments, on purpose, and the point is the operation's second argument.
-from Prim.Native.Nat use ℕ, ◌+◌
+-- The long run of `F` under the first binder is not to be taken for the run under the second.
+from Prim.Native.Nat use suc, zero, ℕ
 
-abbrev faces : (j : 𝕀) (v : ℕ) → ([ j = 0 ] → (k : 𝕀) → ℕ [ k = 0 ↦ v | k = 1 ↦ v ]) → ([ j = 1 ] → (k : 𝕀) → ℕ [ k = 0 ↦ v | k = 1 ↦ v ]) → ℕ
-faces j v at-0 at-1 = v
+infix 4 ◌≡◌
+abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+◌≡◌ {A = A} a b = Path A a b
 
-abbrev sum : (p : (i : 𝕀) → ℕ [ i = 0 ↦ 3 | i = 1 ↦ 7 ]) → (j : 𝕀) → ℕ
-sum p j = faces j (2 + p j) (λ _. 1 + 4) (λ _. 1 + 4)
+abbrev refl : {A : Type 0} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+data B : Type 0 where
+  t f : B
+
+data Pr : Type 0 where
+  mk : B → B → Pr
+
+abbrev not : B → B
+not t = f
+not f = t
+
+abbrev at1 : (𝕀 → B) → B
+at1 l = l 1
+
+abbrev k2 : B → B → B
+k2 a b = a
+
+abbrev F : ℕ → B → B → Pr
+F zero y x = let w : B = not y in elim (k2 w t) as (λ _. Pr) [ t ↦ mk x x | f ↦ mk y w ]
+F (suc n) y x = let r : Pr = F n y x in r
+
+abbrev id : {α : Type 0} → α → α
+id x = x
+
+-- false: the second components are `mk t f` and `mk f f`
+wrong :
+    id {α = ((t ≡ t) → Pr) × ((f ≡ f) → Pr)}
+      (λ x. F 300 (at1 λ i. x i) (at1 λ i. x i), λ x. F 300 t t)
+    ≡ (λ x. mk t f, λ x. mk (at1 λ i. x i) f)
+wrong = refl

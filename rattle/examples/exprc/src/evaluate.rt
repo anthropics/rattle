@@ -1,89 +1,87 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Code that leaves an expression's value in `rax`.
+//! The language.
 
-use crate::assembler::Instr::{Alu, Imul, MovImm, Neg, Not, Pop, Push};
-use crate::assembler::Reg::{Rax, Rcx};
-use crate::assembler::{AluOp, Instr, encode};
-use crate::expr::{BinOp, Expr, UnOp};
-
-ghost { from Rattle.exprc.specs.Assembler use Encodes };
-ghost { from Rattle.exprc.specs.Evaluate use DoesAll, nodes, turns };
-ghost { from Rattle.exprc.specs.Machine use Computes, SetsRax, rax, rcx };
+ghost { from Rattle.exprc.specs.Machine use slot as word };
 ghost { use Rattle.exprc.specs.Twins as twin };
 
-pub fn evaluate(expr: Expr) -> Vec<u8>
-    ensures { Computes result (twin.eval expr) }
-{
-    let mut code = Vec::new();
-    let mut tasks = vec![Task::Visit(expr)];
-    while let Some(task) = tasks.pop() {
-        match task {
-            Task::Visit(part) => visit(&mut tasks, part),
-            Task::Emit(instr) => encode(&mut code, instr),
-        }
-    }
-    tasks.destroy_empty();
-    code
+#[derive(Clone, Copy)]
+pub enum UnOp {
+    Neg,
+    Not,
 }
 
-enum Task {
-    Visit(Expr),
-    Emit(Instr),
+#[derive(Clone, Copy)]
+pub enum BinOp {
+    Add,
+    Sub,
+    Mul,
+    And,
+    Or,
+    Xor,
 }
 
-/// The last task runs first. A right operand waits on the stack while the left one is computed.
-fn visit(tasks: &mut Vec<Task>, expr: Expr)
-    ensures suffices {
-        (code : List ℕ)
-        → DoesAll code tasks.new
-        → DoesAll code (tasks.old ++ [ types.Visit expr ])
-    }
-    ensures shrinks { turns tasks.new < turns tasks.old + 4 * nodes expr }
-{
-    match expr {
-        Expr::Const(n) => tasks.push(Task::Emit(MovImm(Rax, n.cast_unsigned()))),
-        Expr::Un(op, operand) => {
-            tasks.push(Task::Emit(unary(op)));
-            tasks.push(Task::Visit(*operand));
-        }
-        Expr::Bin(op, left, right) => {
-            tasks.push(Task::Emit(binary(op)));
-            tasks.push(Task::Emit(Pop(Rcx)));
-            tasks.push(Task::Visit(*left));
-            tasks.push(Task::Emit(Push(Rax)));
-            tasks.push(Task::Visit(*right));
+/// It has no `Drop`, since a derived one would recurse. Use it up, or give it to `free`.
+pub enum Expr {
+    Const(i64),
+    Un(UnOp, Box<Expr>),
+    Bin(BinOp, Box<Expr>, Box<Expr>),
+}
+
+// ---- What an expression means. Values are 64-bit words, so arithmetic wraps.
+
+impl UnOp {
+    fn eval(self, x: u64) -> u64
+        ensures { word result ≡ twin.UnOp-eval self (word x) }
+    {
+        match self {
+            UnOp::Neg => x.wrapping_neg(),
+            UnOp::Not => !x,
         }
     }
 }
 
-fn unary(op: UnOp) -> Instr
-    ensures {
-        (code : List ℕ)
-        → Encodes code result
-        → SetsRax code 0 λ before. twin.UnOp-eval op (rax before)
-    }
-{
-    match op {
-        UnOp::Neg => Neg(Rax),
-        UnOp::Not => Not(Rax),
+impl BinOp {
+    fn eval(self, x: u64, y: u64) -> u64
+        ensures { word result ≡ twin.BinOp-eval self (word x) (word y) }
+    {
+        match self {
+            BinOp::Add => x.wrapping_add(y),
+            BinOp::Sub => x.wrapping_sub(y),
+            BinOp::Mul => x.wrapping_mul(y),
+            BinOp::And => x & y,
+            BinOp::Or => x | y,
+            BinOp::Xor => x ^ y,
+        }
     }
 }
 
-fn binary(op: BinOp) -> Instr
-    ensures {
-        (code : List ℕ)
-        → Encodes code result
-        → SetsRax code 0 λ before. twin.BinOp-eval op (rax before) (rcx before)
+impl Expr {
+    /// It recurses, so the compiler never calls it.
+    pub fn eval(&self) -> u64
+        ensures { word result ≡ twin.eval self.now }
+    {
+        match self {
+            Expr::Const(n) => n.cast_unsigned(),
+            Expr::Un(op, operand) => op.eval(operand.eval()),
+            Expr::Bin(op, left, right) => op.eval(left.eval(), right.eval()),
+        }
     }
-{
-    match op {
-        BinOp::Add => Alu(AluOp::Add, Rax, Rcx),
-        BinOp::Sub => Alu(AluOp::Sub, Rax, Rcx),
-        BinOp::Mul => Imul(Rax, Rcx),
-        BinOp::And => Alu(AluOp::And, Rax, Rcx),
-        BinOp::Or => Alu(AluOp::Or, Rax, Rcx),
-        BinOp::Xor => Alu(AluOp::Xor, Rax, Rcx),
+}
+
+// ---- Freeing
+
+pub fn free(mut exprs: Vec<Expr>) {
+    while let Some(expr) = exprs.pop() {
+        match expr {
+            Expr::Const(_) => {}
+            Expr::Un(_, operand) => exprs.push(*operand),
+            Expr::Bin(_, left, right) => {
+                exprs.push(*left);
+                exprs.push(*right);
+            }
+        }
     }
+    exprs.destroy_empty();
 }

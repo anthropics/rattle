@@ -1,15 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this is mutably borrowed while it is already borrowed
+  --> format_borrows.rs:12:35
+   |
+12 |     write!(text, "{} {}", x, bump(&mut x)).unwrap();
+   |                                   ^^^^^^
 
-use std::fmt::Write;
-
-fn bump(x: &mut u32) -> u32 {
-    *x += 1;
-    *x
-}
-
-fn changes_an_argument(mut x: u32, text: &mut String) {
-    write!(text, "{} {}", x, bump(&mut x)).unwrap();
-}
-
-fn main() {}
+found 1 error

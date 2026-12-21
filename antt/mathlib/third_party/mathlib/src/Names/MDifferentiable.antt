@@ -1,41 +1,49 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MDifferentiable`.
+-- What the library has under `MDifferentiableAt`.
 
-pub from mathlib.Geometry.Manifold.Algebra.Monoid.MDifferentiable use
+pub from mathlib.Geometry.Manifold.Algebra.Monoid.MDifferentiableAt use
     add_left, add_right, mul_left, mul_right
-pub from mathlib.Geometry.Manifold.Complex.MDifferentiable use
-    apply_eq_of_CompactSpace, exists_eq-const_of_CompactSpace, is_locally_constant
-pub from mathlib.Geometry.Manifold.GroupLieAlgebra.MDifferentiable use
+pub from mathlib.Geometry.Manifold.GroupLieAlgebra.MDifferentiableAt use
     add_invariant_vector_field, mul_invariant_vector_field
-pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.MDifferentiable use chart, of_mem-atlas
-pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiable use
-    comp, comp-MDifferentiableOn, continuous, iff, iff_target, mdifferentiable_at,
-    mdifferentiable_on, mfderiv_within, of_MDifferentiableOn-i_union_of_IsOpen,
-    of_MDifferentiableOn-union_of_IsOpen, of_Subsingleton
-pub from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiable
-pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiable use fold, «unfold»
-pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.MDifferentiable use
-    differentiable, iff_Differentiable
-pub from mathlib.Geometry.Manifold.MFDeriv.NormedSpace.MDifferentiable use
+pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.MDifferentiableAt use
+    IsInteriorPoint-of_Surjective-mfderiv
+pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.MDifferentiableAt use
+    atlas, atlas_symm, ext_chart_at, of_mem-maximal_atlas, symm_of_mem-maximal_atlas
+pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt use
+    comp, comp-MDifferentiableWithinAt, comp-MDifferentiableWithinAt_of_eq, comp_of_eq,
+    congr_of_EventuallyEq, has_mfderiv_at, iff_of_mem-source, iff_source_of_mem-source, iff_target,
+    iff_target_of_mem-source, mdifferentiable_within_at, mfderiv, mfderiv_abuse,
+    of_IsInvertible-mfderiv, of_mfderiv-Injective
+pub from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiableAt
+pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiableAt use
+    DifferentiableWithinAt-written_in_ext_chart_at, continuous_at, fold, iff, «unfold»
+pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.MDifferentiableAt use
+    differentiable_at, iff_DifferentiableAt
+pub from mathlib.Geometry.Manifold.MFDeriv.NormedSpace.MDifferentiableAt use
     ContinuousAlternatingMap-apply, cle-arrow_congr, clm-comp, clm-postcomp, clm-precomp,
     clm-prod_map, clm_apply, comp_continuous_alternating_map_clm, comp_continuous_linear_map_clm,
-    continuous_alternating_map_congr, fun-smul, smul
-pub from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiable use
-    add, apply, const, const-smul, div, fst, id, inv, mul, neg, pi-space_iff, pi_iff, pow, prod,
-    prod-module_iff, prod_iff, prod_map, prod_mk, prod_mk-space, snd, sub, sum
-pub from mathlib.Geometry.Manifold.VectorBundle.Hom.MDifferentiable use
-    clm_bundle_apply, clm_bundle_apply₂
-pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiable use
-    add_section, coord_change, coord_change_l, finsum_section_of_LocallyFinite, neg_section,
-    smul-const_section, smul_section, sub_section, sum_section, sum_section_of_LocallyFinite
-pub from mathlib.Geometry.Manifold.VectorBundle.Riemannian.MDifferentiable use inner_bundle
-pub from mathlib.Geometry.Manifold.VectorField.Pullback.MDifferentiable use mpullback-vector_field
-pub from mathlib.NumberTheory.ModularForms.Basic.MDifferentiable use slash
-pub from mathlib.NumberTheory.ModularForms.JacobiTheta.Manifold.MDifferentiable use jacobi_theta
+    continuous_alternating_map_congr, fun-smul, mvfderiv, smul
+pub from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiableAt use
+    add, apply, const, const-smul, div, fst, id, inv, mfderiv-prod, mul, neg, pi-space, pi_iff, pow,
+    prod, prod-module_iff, prod_iff, prod_map, prod_map', prod_mk, prod_mk-space, snd, sub, sum
+pub from mathlib.Geometry.Manifold.VectorBundle.CovariantDerivative.LeviCivita.MDifferentiableAt use
+    inner_bundle'
+pub from mathlib.Geometry.Manifold.VectorBundle.Hom.MDifferentiableAt use
+    clm_bundle_apply, clm_bundle_apply₂, hom_bundle
+pub from mathlib.Geometry.Manifold.VectorBundle.LocalFrame.MDifferentiableAt use
+    iff_local_frame_coeff, local_frame_coeff
+pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableAt use
+    add_section, clm_apply_of_in_coordinates, coord_change, coord_change_l,
+    finsum_section_of_LocallyFinite, fun-add_section, fun-smul_section, neg_section, section,
+    smul-const_section, smul_section, sub_section, sum_section, sum_section_of_LocallyFinite,
+    total_space
+pub from mathlib.Geometry.Manifold.VectorBundle.Riemannian.MDifferentiableAt use inner_bundle
+pub from mathlib.Geometry.Manifold.VectorField.Pullback.MDifferentiableAt use mpullback-vector_field
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiable.continuous,
-    mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiable,
-    mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiable.add)
+pub ruleset fun_prop = (mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiableAt,
+    mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiableAt.add,
+    mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableAt.fun-add_section,
+    mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableAt.fun-smul_section)

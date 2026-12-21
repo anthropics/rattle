@@ -1,62 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Mapping and filtering.
+-- Two lists side by side.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from RattleLemmas.Lists use cons_option, filter, filter_map, flat_map
-from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
-from RattleLists.Cases use by_test
-from native.List use get_elem?, get_or, length, replicate, take
-from std.Bool use Bool
-from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
-from std.Option use Option, map as option_map, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌<◌
+from RattleLanguage.Options use pair_up
+from RattleLemmas.Lists use zip
+from native.List use get_or, length, replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, ◌≡◌
 
-pub filter-append {ℓ} : {A : Type ℓ} (test : A → Bool) (xs ys : List A)
-    → filter test (xs ++ ys) ≡ filter test xs ++ filter test ys
-filter-append _ [] _ = refl
-filter-append test (first ∷ rest) ys =
-    let later = filter-append test rest ys in
-    by_test (test first) (λ passes. rw (passes, later)) λ fails. rw (fails, later)
+mod _ {A B C : Type 0} (f : A → B → C) where
+  pub length-pair_up :
+      (xs : List A) (ys : List B) → length (pair_up f xs ys) ≡ min (length xs) (length ys)
+  length-pair_up [] _ = omega
+  length-pair_up (_ ∷ _) [] = omega
+  length-pair_up (_ ∷ left) (_ ∷ right) = omega (length-pair_up left right)
 
-mod _ {ℓ κ} {A : Type ℓ} {B : Type κ} where
-  pub get_elem?-map :
-      (f : A → B) (xs : List A) (i : ℕ) → get_elem? (map f xs) i ≡ option_map f (get_elem? xs i)
-  get_elem?-map _ [] _ = refl
-  get_elem?-map _ (_ ∷ _) zero = refl
-  get_elem?-map f (_ ∷ rest) (suc i) = get_elem?-map f rest i
+  pub length-pair_up_of_eq :
+      (xs : List A) (ys : List B) → length xs ≡ length ys → length (pair_up f xs ys) ≡ length xs
+  length-pair_up_of_eq xs ys long = omega (length-pair_up xs ys)
 
-  pub map-take_next : (f : A → B) (xs : List A) (i : ℕ) (default : A)
+  pub get_or-pair_up : (xs : List A) (ys : List B) (i : ℕ) (a : A) (b : B) (c : C)
       → i < length xs
-      → map f (take (i + 1) xs) ≡ map f (take i xs) ++ [ f (get_or xs i default) ]
-  map-take_next f xs i default inside =
-      ap (map f) (take_next-get_or xs i default inside)
-      ∙ map-append f (take i xs) [ get_or xs i default ]
+      → i < length ys
+      → get_or (pair_up f xs ys) i c ≡ f (get_or xs i a) (get_or ys i b)
+  get_or-pair_up [] _ _ _ _ _ never _ = absurd (omega only never)
+  get_or-pair_up (_ ∷ _) [] _ _ _ _ _ never = absurd (omega only never)
+  get_or-pair_up (_ ∷ _) (_ ∷ _) zero _ _ _ _ _ = refl
+  get_or-pair_up (_ ∷ left) (_ ∷ right) (suc i) a b c in_left in_right =
+      get_or-pair_up left right i a b c omega omega
 
-  pub map-replicate :
-      (f : A → B) (count : ℕ) (a : A) → map f (replicate count a) ≡ replicate count (f a)
+  pub pair_up-replicate : (count : ℕ) (a : A) (b : B)
+      → pair_up f (replicate count a) (replicate count b) ≡ replicate count (f a b)
   unfolding replicate
-  map-replicate _ zero _ = refl
-  map-replicate f (suc count) a = rw (map-replicate f count a)
+  pair_up-replicate zero _ _ = refl
+  pair_up-replicate (suc count) a b = rw (pair_up-replicate count a b)
 
-  pub flat_map-append :
-      (f : A → List B) (xs ys : List A) → flat_map f (xs ++ ys) ≡ flat_map f xs ++ flat_map f ys
-  flat_map-append _ [] _ = refl
-  flat_map-append f (_ ∷ rest) ys = rw (flat_map-append f rest ys, append_assoc)
+mod _ {A B : Type 0} where
+  pub length-zip : (xs : List A) (ys : List B) → length (zip xs ys) ≡ min (length xs) (length ys)
+  length-zip xs ys = length-pair_up _ xs ys
 
-  pub append-flat_map-push : (f : A → List B) (front : List B) (xs : List A) (a : A)
-      → front ++ flat_map f xs ++ f a ≡ front ++ flat_map f (xs ++ [ a ])
-  append-flat_map-push f _ xs a = rw (flat_map-append f xs [ a ], append-nil (f a), append_assoc)
+  pub get_or-zip : (xs : List A) (ys : List B) (i : ℕ) (default : A × B)
+      → i < length xs
+      → i < length ys
+      → get_or (zip xs ys) i default ≡ (get_or xs i default.0, get_or ys i default.1)
+  get_or-zip xs ys i default = get_or-pair_up _ xs ys i default.0 default.1 default
 
-  cons_option-append : (first : Option B) (xs ys : List B)
-      → cons_option first (xs ++ ys) ≡ cons_option first xs ++ ys
-  cons_option-append none _ _ = refl
-  cons_option-append (some _) _ _ = refl
-
-  pub filter_map-append : (f : A → Option B) (xs ys : List A)
-      → filter_map f (xs ++ ys) ≡ filter_map f xs ++ filter_map f ys
-  filter_map-append _ [] _ = refl
-  filter_map-append f (first ∷ rest) ys =
-      rw (filter_map-append f rest ys)
-        (cons_option-append (f first) (filter_map f rest) (filter_map f ys))
+pub pair_up-append : {A B C : Type 0} (f : A → B → C) (a more : List A) (b rest : List B)
+    → length a ≡ length b
+    → pair_up f (a ++ more) (b ++ rest) ≡ pair_up f a b ++ pair_up f more rest
+pair_up-append _ [] _ [] _ _ = refl
+pair_up-append f (x ∷ a) more (y ∷ b) rest long =
+    ap (λ it. f x y ∷ it) (pair_up-append f a more b rest (omega only long))
+pair_up-append _ _ _ _ _ never = absurd (omega only never)

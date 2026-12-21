@@ -2,107 +2,298 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Mxcsr
+public import X86.Syntax.Operand
 
-/-! The x87 unit: eight 80-bit registers used as a stack. MMX uses their low 64 bits. SDM 1 8.1 and
-9.2, APM 1 6.2. -/
+/-! General-purpose instructions, grouped as in SDM 1 5.1 and APM 1 3.3. -/
 
 @[expose] public section
-namespace X86
+namespace X86.Insn
 
-structure X87Control where
-  masked : FloatExceptions
-  /-- Selects the significand width that results are rounded to. -/
-  precision : Bits 2
-  mode : RoundMode
-  /-- Stored, with no effect. -/
-  infinity : Bool
+inductive Direction | left | right
+inductive Sign | unsigned | signed
 
-structure X87Status where
-  raised : FloatExceptions
-  stackFault : Bool
-  (c0 c1 c2 c3 : Bool)
-  /-- The register at the top of the stack. -/
-  top : Bits 3
+/-- APX can tell some instructions to leave the flags alone (NF). -/
+inductive FlagEffect | set | keep
 
-structure X87 where
-  /-- By physical number, not stack position. -/
-  reg : Table (Bits 3) (Bits 80)
-  inUse : Table (Bits 3) Bool
-  control : X87Control
-  status : X87Status
-  lastOpcode : Bits 11
-  (lastIp lastData : Bits 64)
-  (lastCs lastDs : Bits 16)
+/-! ## Data transfer -/
 
-def X87Control.toBits (c : X87Control) : Bits 16 :=
-  let switches := Bits.ofFlags 16 [(6, true), (12, c.infinity)]
-  ((switches.splice 0 c.masked.toBits).splice 8 c.precision).splice 10 c.mode.toBits
+/-- If the condition fails, memory is not accessed. A register destination is written in full. -/
+inductive CfcmovOperands (sz : Size)
+  /-- Zero on failure. -/
+  | toReg (dst : Gpr) (src : RegMem sz)
+  | toMem (dst : Address) (src : Gpr)
+  /-- `other` on failure. -/
+  | select (dst other : Gpr) (src : RegMem sz)
 
-def X87Control.ofBits (x : Bits 16) : X87Control :=
-  { masked := FloatExceptions.ofBits (x.slice 0 6), precision := x.slice 8 2
-    mode := RoundMode.ofBits (x.slice 10 2), infinity := x.bit 12 }
+inductive EnqcmdOp | enqcmd | enqcmds
 
-def X87Status.ofBits (x : Bits 16) : X87Status :=
-  { raised := FloatExceptions.ofBits (x.slice 0 6), stackFault := x.bit 6
-    c0 := x.bit 8, c1 := x.bit 9, c2 := x.bit 10, c3 := x.bit 14, top := x.slice 11 3 }
+inductive Move
+  | mov (size : Size) (operands : TwoOperands size)
+  /-- MOVZX, MOVSX and MOVSXD; on RAX also CBW, CWDE and CDQE. Some encodings have a source as
+  wide as the destination, or wider. -/
+  | extend (sign : Sign) (size : Size16Up) (dst : Gpr) (srcSize : Size32Down)
+      (src : RegMem srcSize.size)
+  /-- CWD, CDQ and CQO fill RDX with the sign of RAX. -/
+  | cwd (size : Size16Up)
+  /-- A load with a hint that other processors will read the line too. It only steers caches. -/
+  | movrs (size : Size) (dst : Reg size) (src : Address)
+  /-- MOVBE reverses the bytes. -/
+  | movbeLoad (size : Size16Up) (dst : Gpr) (src : RegMem size.size)
+  | movbeStore (size : Size16Up) (dst : Address) (src : Gpr)
+  | bswap (size : Size16Up) (dst : Gpr)
+  /-- Load AL from the table at RBX, indexed by AL. -/
+  | xlat (seg : Seg) (addressSize : Size16Up)
+  | lea (size : Size16Up) (dst : Gpr) (src : Address)
+  | cmovcc (cond : Cond) (size : Size16Up) (dst : Ndd Gpr Gpr) (src : RegMem size.size)
+  | cfcmovcc (cond : Cond) (size : Size16Up) (operands : CfcmovOperands size.size)
+  /-- A non-temporal store. -/
+  | movnti (size : Size32Up) (dst : Address) (src : Gpr)
+  /-- A non-temporal store that is atomic when aligned. -/
+  | movdiri (size : Size32Up) (dst : Address) (src : Gpr)
+  /-- Copy 64 bytes with one atomic non-temporal store. -/
+  | movdir64b (dst : Gpr) (src : Address)
+  /-- Send 64 bytes to a device. Sent to memory, they are dropped and ZF asks for a retry. -/
+  | enqcmd (op : EnqcmdOp) (dst : Gpr) (src : Address)
+  | nop
+  /-- UD2 and other opcodes that are read in full and then invalid. -/
+  | ud2
 
-/-- An unmasked exception waits to be reported. -/
-def X87.pending (f : X87) : Bool := f.status.raised.toBits &&& ~~~f.control.masked.toBits != 0#6
+/-! ## Exchange -/
 
-def X87.statusWord (f : X87) : Bits 16 :=
-  let s := f.status
-  let switches := Bits.ofFlags 16
-    [(6, s.stackFault), (7, f.pending), (8, s.c0), (9, s.c1), (10, s.c2), (14, s.c3),
-     (15, f.pending)]
-  (switches.splice 0 s.raised.toBits).splice 11 s.top
+inductive RaoOp | aadd | aand | aor | axor
 
-/-- A position on the stack, counted from the top. -/
-structure StackPos where
-  depth : Bits 3
+inductive Exchange
+  | xchg (size : Size) (left : RegMem size) (right : Reg size)
+  | xadd (size : Size) (dst : RmwDest size) (src : Reg size)
+  | cmpxchg (size : Size) (dst : RmwDest size) (src : Reg size)
+  /-- CMPXCHG8B and CMPXCHG16B, on two words of `size`. -/
+  | cmpxchg8b16b (size : Size32Up) (lock : Lock) (dst : Address)
+  /-- Add to memory if it compares as `cond` says; always locked. -/
+  | cmpccxadd (cond : Cond) (size : Size32Up) (dst : Address) (compared addend : Gpr)
+  /-- An atomic update ordered like a non-temporal store. Only its faults are modelled. -/
+  | rao (op : RaoOp) (size : Size32Up) (dst : Address) (src : Gpr)
 
-def st0 : StackPos := ⟨0#3⟩
-def st1 : StackPos := ⟨1#3⟩
-def st7 : StackPos := ⟨7#3⟩
+/-! ## The stack -/
 
-def X87.physical (f : X87) (i : StackPos) : Bits 3 := f.status.top + i.depth
+/-- `size` is the width of a slot. -/
+inductive StackInstr
+  | push (size : Size16Up) (src : RegMemImm size.size)
+  | pop (size : Size16Up) (dst : RegMem size.size)
+  | push2 (first second : Gpr)
+  | pop2 (first second : Gpr)
+  | pusha (size : Size16To32)
+  | popa (size : Size16To32)
+  /-- Make a stack frame, copying `level - 1` outer frame pointers. -/
+  | enter (size : Size16Up) (frameSize : Bits 16) (level : Bits 8)
+  | leave (size : Size16Up)
 
-/-- One bit per register, set if it is in use. -/
-def X87.shortTags (f : X87) : Bits 8 :=
-  Bits.ofLanes 8 1 fun r => Bits.ofBool 1 (f.inUse.get (Bits.ofNat 3 r))
+/-! ## Arithmetic, logic and comparison -/
 
-def X87.withShortTags (f : X87) (x : Bits 8) : X87 :=
-  { f with inUse := Table.ofFn fun r => x.bit r.toNat }
+inductive AluOp | add | sub | and | or | xor
+inductive CarryOp | adc | sbb
+inductive AdxOp | adcx | adox
+inductive UnaryOp | inc | dec | neg
 
-/-- 0 for a normal number, 1 for zero, 2 for any other contents, 3 if empty. SDM 1 8.1.7. -/
-def X87.tag (f : X87) (r : Bits 3) : Bits 2 :=
-  let x := f.reg.get r
-  let exponent := x.slice 64 15
-  if !f.inUse.get r then 3#2
-  else if x.slice 0 79 == 0#79 then 1#2
-  else if x.bit 63 && exponent != 0#15 && exponent != Bits.allOnes 15 then 0#2
-  else 2#2
+inductive SourceCond
+  | always | never
+  | cond (c : Cond)
 
-def X87.tagWord (f : X87) : Bits 16 := Bits.ofLanes 16 2 fun r => f.tag (Bits.ofNat 3 r)
+/-- If the condition fails, a comparison sets these flags instead, with PF as CF and AF clear. -/
+structure Guard where
+  cond : SourceCond
+  (of sf zf cf : Bool)
 
-def X87.withTagWord (f : X87) (x : Bits 16) : X87 :=
-  { f with inUse := Table.ofFn fun r => x.lane 2 r.toNat != 3#2 }
+/-- The binary result that is corrected to decimal. -/
+inductive Adjusted | sum | difference
 
-def X87.initial : X87 :=
-  { reg := Table.const 0#80, inUse := Table.const false
-    control := X87Control.ofBits 0x37F#16, status := X87Status.ofBits 0#16
-    lastOpcode := 0#11, lastIp := 0#64, lastData := 0#64, lastCs := 0#16, lastDs := 0#16 }
+inductive Arithmetic
+  | alu (op : AluOp) (size : Size) (operands : Ndd (RmwOperands size) (TwoOperands size))
+      (effect : FlagEffect)
+  | withCarry (op : CarryOp) (size : Size) (operands : Ndd (RmwOperands size) (TwoOperands size))
+  /-- Add with a carry in CF or OF, and change no other flag. -/
+  | adx (op : AdxOp) (size : Size32Up) (dst : Ndd Gpr Gpr) (src : RegMem size.size)
+  | unary (op : UnaryOp) (size : Size) (dst : Ndd (RmwDest size) (RegMem size))
+      (effect : FlagEffect)
+  | not (size : Size) (dst : Ndd (RmwDest size) (RegMem size))
+  | cmp (size : Size) (operands : TwoOperands size)
+  | test (size : Size) (left : RegMem size) (right : RegImm size)
+  | ccmp (guard : Guard) (size : Size) (operands : TwoOperands size)
+  | ctest (guard : Guard) (size : Size) (left : RegMem size) (right : RegImm size)
+  /-- One-operand MUL and IMUL. -/
+  | mul (sign : Sign) (size : Size) (src : RegMem size) (effect : FlagEffect)
+  | imul (size : Size16Up) (dst : Ndd Gpr Gpr) (src : RegMem size.size) (effect : FlagEffect)
+  | imulImm (size : Size16Up) (dst : Gpr) (src : RegMem size.size) (factor : Bits size.bits)
+      (effect : FlagEffect)
+  /-- The 16-bit form that clears the rest of the register. -/
+  | imulzu (dst : Gpr) (src : RegMem .b16) (factor : Bits 16) (effect : FlagEffect)
+  | mulx (size : Size32Up) (high low : Gpr) (src : RegMem size.size)
+  | div (sign : Sign) (size : Size) (src : RegMem size) (effect : FlagEffect)
+  /-- AAA and AAS correct one decimal digit in AL and carry into AH. -/
+  | asciiAdjust (result : Adjusted)
+  /-- DAA and DAS correct two decimal digits in AL. -/
+  | decimalAdjust (result : Adjusted)
+  | aam (base : Bits 8)
+  | aad (base : Bits 8)
 
-def X87.holds (f : X87) (i : StackPos) : Bool := f.inUse.get (f.physical i)
+/-! ## Shifts and rotates -/
 
-def X87.st (f : X87) (i : StackPos) : Bits 80 := f.reg.get (f.physical i)
+inductive ShiftOp | shl | shr | sar | rol | ror
+inductive PlainShift | shl | shr | sar
 
-/-- One of these exceptions is raised and unmasked. -/
-def X87.stopped (f : X87) (stops : List FloatException) : Bool :=
-  stops.any fun e => f.status.raised.get e && !f.control.masked.get e
+inductive Shift
+  | shift (op : ShiftOp) (size : Size) (dst : Ndd (RegMem size) (RegMem size)) (count : ShiftCount)
+      (effect : FlagEffect)
+  /-- SHLD and SHRD. -/
+  | doubleShift (direction : Direction) (size : Size16Up)
+      (dst : Ndd (RegMem size.size) (RegMem size.size)) (fill : Gpr) (count : ShiftCount)
+      (effect : FlagEffect)
+  /-- RCL and RCR. -/
+  | carryRotate (direction : Direction) (size : Size) (dst : Ndd (RegMem size) (RegMem size))
+      (count : ShiftCount)
+  /-- SHLX, SHRX and SARX, which like RORX keep the flags. -/
+  | shiftx (op : PlainShift) (size : Size32Up) (dst : Gpr) (src : RegMem size.size) (count : Gpr)
+  | rorx (size : Size32Up) (dst : Gpr) (src : RegMem size.size) (count : Bits 8)
 
-/-- Keep the old control word if an exception is pending. -/
-def X87.keepingControl (f old : X87) : X87 :=
-  if f.pending then { f with control := old.control } else f
+/-! ## Bits and bytes -/
 
-end X86
+inductive BtOp | bts | btr | btc
+inductive BlsOp | blsi | blsmsk | blsr
+
+inductive BitOps
+  | bt (size : Size16Up) (base : RegMem size.size) (offset : RegImm size.size)
+  | bitModify (op : BtOp) (size : Size16Up) (base : RmwDest size.size) (offset : RegImm size.size)
+  /-- BSF and BSR. -/
+  | scan (start : Half) (size : Size16Up) (dst : Gpr) (src : RegMem size.size)
+  /-- TZCNT and LZCNT. -/
+  | countZeros (start : Half) (size : Size16Up) (dst : Gpr) (src : RegMem size.size)
+      (effect : FlagEffect)
+  | popcnt (size : Size16Up) (dst : Gpr) (src : RegMem size.size) (effect : FlagEffect)
+  | bls (op : BlsOp) (size : Size32Up) (dst : Gpr) (src : RegMem size.size) (effect : FlagEffect)
+  | andn (size : Size32Up) (dst left : Gpr) (right : RegMem size.size) (effect : FlagEffect)
+  | bextr (size : Size32Up) (dst : Gpr) (src : RegMem size.size) (control : Gpr)
+      (effect : FlagEffect)
+  | bzhi (size : Size32Up) (dst : Gpr) (src : RegMem size.size) (index : Gpr) (effect : FlagEffect)
+  | pdep (size : Size32Up) (dst src : Gpr) (mask : RegMem size.size)
+  | pext (size : Size32Up) (dst src : Gpr) (mask : RegMem size.size)
+  | setcc (cond : Cond) (dst : RegMem .b8)
+  /-- SETcc on the whole register. -/
+  | setzucc (cond : Cond) (dst : Gpr)
+  | crc32 (size : Size) (dst : Gpr) (src : RegMem size)
+
+/-! ## Near jumps, calls and returns -/
+
+inductive LoopOp | loop | loope | loopne
+
+/-- The NOTRACK prefix lets an indirect branch land on something other than ENDBR. -/
+inductive Tracking | tracked | noTrack
+  deriving DecidableEq
+
+/-- `size` is the width of the target and of the return address.
+`offset` is relative to the next instruction. -/
+inductive Branch
+  | jcc (cond : Cond) (size : Size16Up) (offset : Bits 64)
+  /-- JCXZ, JECXZ and JRCXZ; `counter` is the width of RCX. -/
+  | jrcxz (counter size : Size16Up) (offset : Bits 64)
+  | loop (op : LoopOp) (counter size : Size16Up) (offset : Bits 64)
+  | jmp (size : Size16Up) (offset : Bits 64)
+  | jmpabs (target : Bits 64)
+  | jmpIndirect (tracking : Tracking) (size : Size16Up) (target : RegMem size.size)
+  | call (size : Size16Up) (offset : Bits 64)
+  | callIndirect (tracking : Tracking) (size : Size16Up) (target : RegMem size.size)
+  | ret (size : Size16Up) (popBytes : Bits 16)
+
+/-! ## Far transfers, software interrupts and system calls -/
+
+/-- A segment selector with an offset. In memory the offset comes first. -/
+inductive FarPointer (sz : Size)
+  | imm (selector : Bits 16) (offset : Bits sz.bits)
+  | mem (a : Address)
+
+inductive FarInstr
+  | jmpFar (size : Size16Up) (target : FarPointer size.size)
+  | callFar (size : Size16Up) (target : FarPointer size.size)
+  | retFar (size : Size16Up) (popBytes : Bits 16)
+  | int (vector : Bits 8)
+  | int3 | int1 | into
+  | bound (size : Size16To32) (index : Gpr) (bounds : Address)
+  | iret (size : Size16Up)
+  | syscall | sysenter
+
+/-! ## Strings -/
+
+inductive Times | once | counted
+
+/-- `seg` is the segment of the operand at RSI. -/
+inductive StringOp
+  | movs (seg : Seg) (times : Times)
+  | stos (times : Times)
+  | lods (seg : Seg) (times : Times)
+  | cmps (seg : Seg) (loop : Rep)
+  | scas (loop : Rep)
+
+structure StringInstr where
+  op : StringOp
+  size : Size
+  /-- The width of RSI, RDI and RCX. -/
+  addressSize : Size16Up
+
+/-! ## Ports -/
+
+inductive PortInstr
+  /-- IN and OUT; the port is in DX if not given. -/
+  | inPort (size : Size32Down) (port : Option (Bits 8))
+  | outPort (size : Size32Down) (port : Option (Bits 8))
+  /-- Strings from and to the port in DX. -/
+  | ins (size : Size32Down) (addressSize : Size16Up) (times : Times)
+  | outs (size : Size32Down) (seg : Seg) (addressSize : Size16Up) (times : Times)
+
+/-! ## Flags -/
+
+inductive FlagInstr
+  | clc | stc | cmc | cld | std | cli | sti | lahf | sahf
+  /-- Fill AL with CF. SDM 3B 25.15. -/
+  | salc
+  | pushf (size : Size16Up)
+  | popf (size : Size16Up)
+
+/-! ## Segments -/
+
+/-- The segment registers whose base is read and written directly. -/
+inductive BaseSeg | fs | gs
+
+/-- A register, or 16 bits of memory. -/
+inductive RegMem16
+  | reg (size : Size16Up) (r : Gpr)
+  | mem (a : Address)
+
+inductive SegmentInstr
+  | movToSeg (dst : LoadableSeg) (src : RegMem .b16)
+  | movFromSeg (dst : RegMem16) (src : Seg)
+  | pushSeg (size : Size16Up) (src : Seg)
+  | popSeg (size : Size16Up) (dst : LoadableSeg)
+  /-- LDS, LES, LFS, LGS and LSS. -/
+  | loadFar (size : Size16Up) (seg : LoadableSeg) (dst : Gpr) (src : Address)
+  /-- RDFSBASE, RDGSBASE, WRFSBASE and WRGSBASE. -/
+  | readBase (size : Size32Up) (dst : Gpr) (src : BaseSeg)
+  | writeBase (size : Size32Up) (dst : BaseSeg) (src : Gpr)
+  | lar (size : Size16Up) (dst : Gpr) (selector : RegMem .b16)
+  | lsl (size : Size16Up) (dst : Gpr) (selector : RegMem .b16)
+  | verr (selector : RegMem .b16)
+  | verw (selector : RegMem .b16)
+  | arpl (dst : RegMem .b16) (src : Gpr)
+
+/-! ## Fences and cache control -/
+
+/-- The suffix of the PREFETCH mnemonic. -/
+inductive PrefetchHint | none | t0 | t1 | t2 | nta | w | it0 | it1 | rst2
+
+inductive CacheInstr
+  | sfence | lfence | mfence | serialize | mcommit | pause
+  | prefetch (hint : PrefetchHint) (target : Address)
+  | cldemote (target : Address)
+  | clwb (target : Address)
+  | clflush (target : Address)
+  | clflushopt (target : Address)
+  | clzero (seg : Seg) (addressSize : Size16Up)
+
+end X86.Insn

@@ -1,477 +1,272 @@
--- Copyright (c) 2025 Weiyi Wang. All rights reserved.
+-- Copyright (c) 2021 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Weiyi Wang
+-- Authors: Yaël Dillies, Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Embedding of archimedean groups into reals
+-- # Pointwise operations on sets of reals
 --
--- This file provides embedding of any archimedean groups into reals.
+-- This file relates `s_inf (a • s)`/`s_sup (a • s)` with `a • s_inf s`/`a • s_sup s` for
+-- `s : Set ℝ`.
 --
--- ## Main declarations
--- * `Archimedean.embed_real` defines an injective `M →+o ℝ` for archimedean group `M` with a
---   positive `𝟙` element. `𝟙` is preserved by the map.
--- * `Archimedean.exists_OrderAddMonoidHom-Real-Injective` states there exists an injective
---   `M →+o ℝ` for any archimedean group `M` without specifying the `𝟙` element in `M`.
+-- From these, it relates `⨅ λ i. a • f i` / `⨆ λ i. a • f i` with `a • (⨅ λ i. f i)` /
+-- `a • (⨆ λ i. f i)`, and provides lemmas about distributing `*` over `⨅` and `⨆`.
 
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-use mathlib.Algebra.Arithmetic.IntOrder as Int
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.Group.Monoid.NSMul
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add
-from mathlib.Algebra.Order.Archimedean.Basic use exists_Rat_btwn
-from mathlib.Algebra.Order.Archimedean.Defs use Archimedean
-from mathlib.Algebra.Order.Group.Basic use zsmul-lt-zsmul_right
-from mathlib.Algebra.Order.Group.Pointwise.CompleteLattice use cs_sup-add
-from mathlib.Algebra.Order.Hom.Monoid use
-    OrderAddMonoidHom-fun_like-coe, OrderAddMonoidHom-has_zero, ◌→+o◌
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
 from mathlib.Algebra.Order.Module.Defs use
-    Int-pos_smul_strict_mono, Int-smul_pos_strict_mono, Nat-pos_smul_mono, Nat-pos_smul_strict_mono,
-    PosSMulMono-to_pos_smul_reflect_lt, PosSMulStrictMono-to_pos_smul_mono,
-    SMulPosReflectLe-to_smul_pos_reflect_lt, SMulPosStrictMono-to_smul_pos_reflect_le,
-    le_of_smul-le-smul_right, lt_of_smul-lt-smul_left, neg_of_smul-neg_right,
-    smul-lt-smul_iff_of_pos_left, smul-lt-smul_iff_of_pos_right, smul-neg_iff_of_neg_left
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftStrictMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.Pow use
-    nsmul-le-nsmul_right, nsmul-lt-nsmul_iff_left, nsmul-lt-nsmul_left
-use mathlib.Algebra.Order.ZeroLeOne.ZeroLeOneClass
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Rat use mk_rat
+    IsOrderedModule, IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule-to_is_ordered_module,
+    IsStrictOrderedRing-to_is_strict_ordered_module
+from mathlib.Algebra.Order.Module.Field use PosSMulMono-to_pos_smul_reflect_le
+use mathlib.Algebra.Order.Module.Pointwise.BddAbove
+use mathlib.Algebra.Order.Module.Pointwise.BddBelow
+from mathlib.Base.Real use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Subsingleton
-use mathlib.Basic.Real as Up
-from mathlib.Basic.Real.Basic use Real-field, ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Rat.Cast.Defs use eq-rat_cast
-from mathlib.Instances.Parts.Ring use
-    basics, cancel_orders, complete_lattices, integers, linear_ordered_monoids, naturals,
-    number_modules, ordered_rings, rationals, real_field, ring_homs, rings
-use mathlib.Logic.Function.Basic.Injective
-from mathlib.Order.Bounds.Basic use mem-upper_bounds
-use mathlib.Order.Bounds.Image.Monotone
+from mathlib.Basic.Real.Basic use
+    Real-add_comm_group, Real-comm_ring, Real-field, Real-has_le, Real-has_mul, Real-has_zero,
+    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order,
+    Real-preorder, ℝ
+use mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompleteLattice
+from mathlib.Order.ConditionallyCompletePartialOrder.Basic use cs_inf-singleton, cs_sup-singleton
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddLeftStrictMono,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddRightMono,
-    AddRightStrictMono, AddZero-to_add, AddZero-to_zero, CommMagma-to_mul, CommMonoid-to_monoid,
-    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
-    Int-add_comm_group, Int-comm_ring, Int-has_add, Int-monoid, Int-semigroup, IsOrderedAddMonoid,
-    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulOne-to_mul, NSMul-to_smul, Nat-comm_semiring, Nat-is_domain,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
-    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZSMul-to_smul,
-    ZeroLeOneClass, abs-ne-zero, abs_nonneg, add-lt-add, add-smul, add-sub_cancel,
-    add-sub_cancel_right, is_right_cancel_add_of_add_right_reflect_le, le-sub_iff_add-le,
-    lt-add_of_pos_left, lt_of_sub-pos, mul-ne-zero, mul-one, mul-pos, mul-smul, mul_assoc, mul_comm,
-    nat_cast-zsmul, neg-lt, neg-smul, nsmul-zero, one-mul, one-smul, pos-add_self_iff, smul-add,
-    smul-smul, smul-sub, sub-add_cancel, sub-le_iff_le-add, sub-lt_comm, sub-pos, sub-smul,
-    zero-add, zero-le-one, zero-lt-one, zero-nsmul, ℕ↑, ℤ↑, ↑ℤ◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
+    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
+    DistribSMul-to_smul_zero_class, DivisionSemiring-to_group_with_zero, Field, Field-to_semifield,
+    GroupWithZero-to_monoid_with_zero, IsStrictOrderedRing, Module, Module-to_distrib_mul_action,
+    Module-to_mul_action_with_zero, Monoid-to_semigroup, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_action_with_zero, MonoidWithZero-to_mul_zero_one_class,
+    MulAction-to_semigroup_action, MulActionWithZero, MulActionWithZero-to_mul_action,
+    MulActionWithZero-to_smul_with_zero, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Real-conditionally_complete_linear_order,
+    Real-inf_set, Real-sup_set, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
+    Semiring-to_module, Semiring-to_monoid, SubNegMonoid-to_add_monoid, mul_comm,
+    mul_zero_class_of_semiring, smul-zero, zero-smul
 from mathlib.Prelude.Base use
-    Coded, El, One, ap, dec, enc, in_eq, in_ex, obtain, or_elim, recode, refl, subst, suc,
-    suppose_not, sym, ℕ, ℤ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌,
-    ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El-mere, ap, by_em, fun_ext, or_elim, subst, sym, ℚ_coded, ≡_mere, 𝟘, ◌*◌, ◌•◌, ◌∙◌, ◌≡◌,
+    ◌≤◌
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, Injective, LinearOrder, SemilatticeInf-to_partial_order, Set,
-    Set-has_membership, StrictMono, cs_sup-le, exists_ne, le-cs_sup_iff, le_antisymm, le_of_lt,
-    le_trans, lt-cs_sup_of_lt, lt_of_le_of_lt, lt_of_lt_of_le, not-le, s_sup, set_of, ◌''◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-use std.Logic.Iff
-mod AddGroup where
-  pub from mathlib.Algebra.Group.Defs.AddGroup use
-      to_add_cancel_monoid-to_is_left_cancel_add, to_add_cancel_monoid-to_is_right_cancel_add
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup use to_add_left_reflect_le
-pub mod Archimedean where
-  pub from mathlib.Algebra.Order.Archimedean.Defs.Archimedean use arch
-mod ExistsUnique where
-  pub from mathlib.Algebra.Order.Archimedean.Basic.ExistsUnique use add-zsmul-mem-Ico
-  pub from mathlib.Basic.ExistsUnique.ExistsUnique use «unfold»
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use zero-lt_of_ne-zero
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-mod One where
-  pub from mathlib.Base.Notation.Classes.One use mk
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat.Rat use reduced
-  pub from mathlib.Algebra.Arithmetic.Rat use den-nz, den-pos
-  pub from mathlib.Algebra.Arithmetic.RatLemmas use
-      den-int_cast, den-nat_cast, le_iff, lt_iff, mk_rat-mul_left, mk_rat-num-den, mk_rat_self,
-      num-int_cast, num-nat_cast
-  pub from mathlib.Algebra.Order.Ring.Unbundled.Rat.Rat use mk_rat-pos, num-neg, num_nonpos
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast_hom
-  pub from mathlib.Data.Rat.Cast.Order.Rat use
-      cast-le-nat_cast, cast-lt-nat_cast, cast-lt-zero, cast-pos, cast_mono, cast_nonpos
-  pub from mathlib.Data.Rat.Defs.Rat use den-ne-zero, mk_rat-num-den'
-  pub from mathlib.Data.Rat.Lemmas.Rat use add-num-den', mk_rat-add-mk_rat_of_den
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
-
+    BddAbove, BddBelow, ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, DistribLattice-to_lattice,
+    Lattice-to_semilattice_inf, LinearOrder, OrderDual-coded,
+    OrderDual-conditionally_complete_lattice, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeInf-to_partial_order, Set, distrib_lattice_of_linear_order, eq-or-lt_of_le, i_inf,
+    i_sup, mt, s_inf, s_sup, ⨅◌, ⨆◌
+mod Equiv where
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Action.Units.Equiv use smul_right
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+mod OrderDual where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
+      conditionally_complete_lattice
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
+mod OrderIso where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Indexed.OrderIso use map-cs_inf', map-cs_sup'
+  unfoldable pub from mathlib.Algebra.Order.Module.Defs.OrderIso use smul_right
+  unfoldable pub from mathlib.Algebra.Order.Module.Field.OrderIso use smul_right_dual
+pub mod Real where
+  pub from mathlib.Algebra.Order.Archimedean.Real.Basic.Real use
+      conditionally_complete_linear_order, s_inf-empty, s_inf_of_not-BddBelow, s_sup-empty,
+      s_sup_of_not-BddAbove
+  pub from mathlib.Basic.Real.Basic.Real use has_le, partial_order
 mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add, mem-add
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, image
-  pub from mathlib.Data.Set.Image.Set use image-Nonempty
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred, mem-of_pred-eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ico
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use smul-Set-empty
+  pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use zero-smul-Set
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty
+  pub from mathlib.Data.Set.Image.Set use range-comp
+  pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+pub mod Real where
+  pub s_inf-smul_of_nonneg {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
+      ⦃actα : MulActionWithZero α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄ {a : α} (ha : 𝟘 ≤ a) (s : Set ℝ)
+      → s_inf (a • s) ≡ a • s_inf s
+  unfolding DFunLike.coe Equiv.smul_right OrderIso.smul_right
+  s_inf-smul_of_nonneg {α} {a} ha s =
+      or_elim (Set.eq-empty-or-Nonempty s)
+        (λ h. rw (h, Set.smul-Set-empty, s_inf-empty, smul-zero {A = ℝ} a))
+        λ hs.
+          or_elim (eq-or-lt_of_le ha)
+            (λ h.
+              rw (← h, Set.zero-smul-Set {α = α} hs, zero-smul α (s_inf s)) (cs_inf-singleton 𝟘))
+            λ ha'.
+              by_em (BddBelow s) (λ h. sym (OrderIso.map-cs_inf' (OrderIso.smul_right ha') hs h))
+                λ h. rw (s_inf_of_not-BddBelow (mt (BddBelow.smul_iff_of_pos {s = s} ha').0 h),
+                  s_inf_of_not-BddBelow h, smul-zero {A = ℝ} a)
 
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use injective
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone
+  pub smul-i_inf_of_nonneg {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄
+      ⦃sorα : IsStrictOrderedRing α⦄ ⦃actα : MulActionWithZero α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄
+      {a : α} (ha : 𝟘 ≤ a) (f : ι → ℝ)
+      → a • ⨅ f ≡ ⨅ λ (i : ι). a • f i
+  unfolding i_inf
+  smul-i_inf_of_nonneg {a} ha f =
+      sym (s_inf-smul_of_nonneg ha (Set.range f)) ∙ ap s_inf (sym (Set.range-comp (λ x. a • x) f))
 
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-    ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ where
-  pub mul-smul-one-lt_iff : {num : ℤ} {n den : ℕ} (hn : 0 < n) {x : M}
-      → (num * ↑ℤ n) • 𝟙 < (↑ℤ n * ↑ℤ den) • x ↔ num • 𝟙 < den • x
-  mul-smul-one-lt_iff {num} {n} {den} hn {x} =
-      rw (mul_comm num (↑ℤ n), mul-smul (↑ℤ n) num (𝟙 {α = M}), mul-smul {α = ℤ} {β = M} _,
-          nat_cast-zsmul x den)
-        (λ h. lt_of_smul-lt-smul_left h (Int.nat_cast_nonneg n),
-          zsmul-lt-zsmul_right (Int.nat_cast-pos.1 hn))
+  pub s_sup-smul_of_nonneg {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
+      ⦃actα : MulActionWithZero α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄ {a : α} (ha : 𝟘 ≤ a) (s : Set ℝ)
+      → s_sup (a • s) ≡ a • s_sup s
+  unfolding DFunLike.coe Equiv.smul_right OrderIso.smul_right
+  s_sup-smul_of_nonneg {α} {a} ha s =
+      or_elim (Set.eq-empty-or-Nonempty s)
+        (λ e.
+          subst (λ t. s_sup (a • t) ≡ a • s_sup t) (sym e)
+            (ap s_sup (Set.smul-Set-empty {α = α})
+              ∙ s_sup-empty
+              ∙ sym (smul-zero a)
+              ∙ ap (λ r. a • r) (sym s_sup-empty)))
+        λ hs.
+          or_elim (eq-or-lt_of_le ha)
+            (λ e.
+              subst (λ c. s_sup (c • s) ≡ c • s_sup s) e
+                (ap s_sup (Set.zero-smul-Set {α = α} hs)
+                  ∙ cs_sup-singleton 𝟘
+                  ∙ sym (zero-smul α (s_sup s))))
+            λ ha'.
+              by_em (BddAbove s) (λ h. sym (OrderIso.map-cs_sup' (OrderIso.smul_right ha') hs h))
+                λ h.
+                  rw (s_sup_of_not-BddAbove λ hb. h ((BddAbove.smul_iff_of_pos ha').0 hb),
+                      s_sup_of_not-BddAbove h)
+                    (sym (smul-zero a))
 
-  -- For `u v : ℚ` and `x y : M`, one can informally write `u < x → v < y → u + v < x + y`. We
-  -- formalize this using scalar multiplication.
-  pub num-smul-one-lt-den-smul-add :
-      {u v : ℚ} {x y : M} (hu : Rat.num u • 𝟙 < Rat.den u • x) (hv : Rat.num v • 𝟙 < Rat.den v • y)
-      → Rat.num (u + v) • 𝟙 < Rat.den (u + v) • (x + y)
-  num-smul-one-lt-den-smul-add {u} {v} {x} {y} hu hv =
-      let d : ℤ = ↑ℤ (Rat.den (u + v)) in
-      (mul-smul-one-lt_iff (mul-pos (Rat.den-pos u) (Rat.den-pos v))).0 (
-        rw (Nat.cast-mul {α = ℤ}, ← mul_assoc {G = ℤ}, Rat.add-num-den', mul_comm _ d,
-            ← smul-smul {α = M} d, add-smul {R = ℤ} {M = M}, mul_comm _ d, ← smul-smul {α = M} d,
-            smul-add {M = ℤ} _ x y)
-          ((smul-lt-smul_iff_of_pos_left (Int.nat_cast-pos.1 (Rat.den-pos (u + v)))).1 (
-            add-lt-add
-              (rw (mul_comm (ℕ↑ {R = ℤ} (Rat.den u)) (ℕ↑ (Rat.den v)))
-                ((mul-smul-one-lt_iff (Rat.den-pos v)).1 hu))
-              ((mul-smul-one-lt_iff (Rat.den-pos u)).1 hv))))
+  pub smul-i_sup_of_nonneg {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄
+      ⦃sorα : IsStrictOrderedRing α⦄ ⦃actα : MulActionWithZero α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄
+      {a : α} (ha : 𝟘 ≤ a) (f : ι → ℝ)
+      → a • ⨆ f ≡ ⨆ λ (i : ι). a • f i
+  unfolding i_sup
+  smul-i_sup_of_nonneg {a} ha f =
+      sym (s_sup-smul_of_nonneg ha (Set.range f)) ∙ ap s_sup (sym (Set.range-comp (λ x. a • x) f))
 
-  -- Given `x` from `M`, one can informally write that, by transitivity,
-  -- `num / den ≤ x → x ≤ n → num / den ≤ n` for `den : ℕ` and `num n : ℤ`. To avoid writing
-  -- division for integer `num` and `den`, we express this in terms of multiplication.
-  pub num-le-Nat-mul-den :
-      ⦃zloM : ZeroLeOneClass M⦄ ⦃h' : NeZero {R = M} 𝟙⦄ {num : ℤ} {den : ℕ} {x : M}
-      (h : num • 𝟙 ≤ den • x) {n : ℤ} (hn : x ≤ n • 𝟙)
-      → num ≤ n * ↑ℤ den
-  num-le-Nat-mul-den {den} h {n} hn =
-      le_of_smul-le-smul_right
-        (le_trans h (
-          simp (← nat_cast-zsmul (n • 𝟙) den, smul-smul (↑ℤ den) n 𝟙, mul_comm (↑ℤ den) n) at
-            (nsmul-le-nsmul_right hn den)))
-        zero-lt-one
+  pub s_inf-smul_of_nonpos {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
+      ⦃modα : Module α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄ {a : α} (ha : a ≤ 𝟘) (s : Set ℝ)
+      → s_inf (a • s) ≡ a • s_sup s
+  s_inf-smul_of_nonpos {α} ⦃omα⦄ {a} ha s =
+      let l = conditionally_complete_linear_order.to_conditionally_complete_lattice in
+      let p = IsOrderedModule-to_pos_smul_mono ⦃oβ = _⦄ ⦃i = omα⦄ in
+      let o = partial_order in
+      let z = smul-zero a in
+      or_elim (Set.eq-empty-or-Nonempty s)
+        (λ h.
+          subst (λ t. s_inf (a • t) ≡ a • s_sup t) (sym h)
+            (ap s_inf (Set.smul-Set-empty {α = α})
+              ∙ s_inf-empty
+              ∙ sym z
+              ∙ ap (λ r. a • r) (sym s_sup-empty)))
+        λ n.
+          or_elim (eq-or-lt_of_le ha)
+            (λ h.
+              subst (λ c. s_inf (c • s) ≡ c • s_sup s) (sym h)
+                (ap s_inf (Set.zero-smul-Set {α = α} n)
+                  ∙ cs_inf-singleton 𝟘
+                  ∙ sym (zero-smul α (s_sup s))))
+            λ b.
+              by_em (BddAbove ⦃leα = _⦄ s)
+                (λ h.
+                  unfold DFunLike.coe Equiv.refl Equiv.smul_right Equiv.trans OrderDual.to_dual
+                    OrderIso.smul_right_dual Set in
+                  sym (
+                    OrderIso.map-cs_sup' ⦃lα = l⦄
+                      ⦃lβ = OrderDual.conditionally_complete_lattice ℝ ⦃lα = l⦄⦄
+                      (OrderIso.smul_right_dual ℝ ⦃oG = o⦄ ⦃psmm𝕜G = p⦄ b) n h))
+                λ h.
+                  rw
+                    (s_inf_of_not-BddBelow
+                        (mt (BddBelow.smul_iff_of_neg ⦃oβ = o⦄ ⦃psmmαβ = p⦄ b).0 h),
+                      s_sup_of_not-BddAbove h, z)
 
-pub mod Archimedean where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄ where
-    -- Set of rational numbers that are less than the "number" `x / 𝟙`.
-    -- Formally, these are numbers `p / q` such that `p • 𝟙 < q • x`.
-    abbrev pub rat_lt : ⦃oneM : One M⦄ (x : M) → Set ℚ
-    rat_lt x = set_of λ r. Rat.num r • 𝟙 <ᵖ Rat.den r • x
+  pub smul-i_sup_of_nonpos {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄
+      ⦃sorα : IsStrictOrderedRing α⦄ ⦃modα : Module α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄ {a : α}
+      (ha : a ≤ 𝟘) (f : ι → ℝ)
+      → a • ⨆ f ≡ ⨅ λ (i : ι). a • f i
+  unfolding i_inf i_sup
+  smul-i_sup_of_nonpos {a} ha f =
+      sym (s_inf-smul_of_nonpos ha (Set.range f)) ∙ ap s_inf (sym (Set.range-comp (a •◌) f))
 
-    pub mk_rat-mem-rat_lt :
-        ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ {num : ℤ} {den : ℕ} (hden : den ≢ 0) {x : M}
-        → mk_rat num den ∈ rat_lt x ↔ num • 𝟙 < den • x
-    mk_rat-mem-rat_lt {num} {den} hden {x} =
-        obtain
-          (Rat.mk_rat-num-den {z' = Rat.den-nz _} {c = Rat.reduced _} hden
-            (sym (Rat.mk_rat_self _)))
-          λ m (hm, (hn, hd)).
-            let e : El (Rat.num (mk_rat num den) • 𝟙 <ᵖ Rat.den (mk_rat num den) • x)
-                ↔ Rat.num (mk_rat num den) • 𝟙 < Rat.den (mk_rat num den) • x =
-              Iff.rfl in
-            Iff.trans Set.mem-of_pred (Iff.trans e (go hm hn hd))
-      where
-        go : {n' : ℤ} {d' m : ℕ}
-            → m ≢ 0
-            → num ≡ n' * ℕ↑ m
-            → den ≡ d' * m
-            → n' • 𝟙 < d' • x ↔ num • 𝟙 < den • x
-        go {n'} {d'} {m} hm hn hd = grind only (hn, mul_comm n' (ℕ↑ m),
-            smul-smul {M = ℤ} (ℕ↑ m) n' (𝟙 {α = M}), nat_cast-zsmul, hd, mul_comm d' m,
-            smul-smul {M = ℕ} m d' x,
-            Iff.symm
-              (smul-lt-smul_iff_of_pos_left ⦃smulαβ = NSMul.to_smul⦄ (Nat.zero-lt_of_ne-zero hm)))
+  pub s_sup-smul_of_nonpos {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
+      ⦃modα : Module α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄ {a : α} (ha : a ≤ 𝟘) (s : Set ℝ)
+      → s_sup (a • s) ≡ a • s_inf s
+  unfolding DFunLike.coe Equiv.refl Equiv.smul_right Equiv.trans OrderDual.to_dual
+      OrderIso.smul_right_dual Set
+  s_sup-smul_of_nonpos {α} ⦃oα⦄ ⦃omα⦄ {a} ha s =
+      let l = conditionally_complete_linear_order.to_conditionally_complete_lattice in
+      let m = IsOrderedModule-to_pos_smul_mono ⦃oβ = _⦄ ⦃i = omα⦄ in
+      or_elim (Set.eq-empty-or-Nonempty s)
+        (λ h.
+          subst (λ t. s_sup (a • t) ≡ a • s_inf t) (sym h)
+            (ap s_sup (Set.smul-Set-empty {α = α})
+              ∙ s_sup-empty
+              ∙ sym (smul-zero {A = ℝ} a)
+              ∙ ap (λ r. a • r) (sym s_inf-empty)))
+        λ hs.
+          or_elim (eq-or-lt_of_le ha)
+            (λ h.
+              subst (λ c. s_sup (c • s) ≡ c • s_inf s) (sym h)
+                (ap s_sup (Set.zero-smul-Set {α = α} hs)
+                  ∙ cs_sup-singleton
+                      ⦃oα = (ConditionallyCompleteLattice.to_conditionally_complete_partial_order
+                        ⦃lα = l⦄).to_conditionally_complete_partial_order_sup⦄
+                      𝟘
+                  ∙ sym (zero-smul α (s_inf s))))
+            λ ha'.
+              by_em (BddBelow ⦃leα = has_le⦄ s)
+                (λ h. sym (
+                  OrderIso.map-cs_inf' ⦃lα = l⦄
+                    ⦃lβ = OrderDual.conditionally_complete_lattice ℝ ⦃lα = l⦄⦄
+                    (OrderIso.smul_right_dual ℝ ⦃oG = partial_order⦄ ⦃psmm𝕜G = m⦄ ha') hs h))
+                λ h.
+                  rw
+                    (s_sup_of_not-BddAbove (
+                        mt
+                          (BddAbove.smul_iff_of_neg ⦃oβ = partial_order⦄ ⦃psmmαβ = m⦄ {s = s} ha').0
+                          h),
+                      s_inf_of_not-BddBelow h, smul-zero {A = ℝ} a)
 
-    -- `rat_lt` as a set of real numbers.
-    abbrev pub rat_lt' : ⦃oneM : One M⦄ (x : M) → Set ℝ
-    rat_lt' x = ⟦ Rat.cast_hom ℝ ⟧ '' rat_lt x
+  pub smul-i_inf_of_nonpos {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄
+      ⦃sorα : IsStrictOrderedRing α⦄ ⦃modα : Module α ℝ⦄ ⦃omα : IsOrderedModule α ℝ⦄ {a : α}
+      (ha : a ≤ 𝟘) (f : ι → ℝ)
+      → a • ⨅ f ≡ ⨆ λ (i : ι). a • f i
+  unfolding i_inf i_sup
+  smul-i_inf_of_nonpos {a} ha f =
+      sym (s_sup-smul_of_nonpos ha (Set.range f)) ∙ ap s_sup (sym (Set.range-comp (a •◌) f))
 
-    -- Mapping `M` to `ℝ`, defined as the supremum of `rat_lt' x`.
-    abbrev pub embed_real_fun : ⦃oneM : One M⦄ (x : M) → ℝ
-    embed_real_fun x = s_sup (rat_lt' x)
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {r : ℝ} where
+    -- ## Special cases for real multiplication
 
-    mod _ ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄
-        ⦃h : NeZero {R = M} 𝟙⦄ ⦃arcM : Archimedean M⦄ (x : M) where
-      pub rat_lt-BddAbove : BddAbove (rat_lt x)
-      unfolding BddAboveᵖ Set.Nonemptyᵖ
-      rat_lt-BddAbove = obtain (arch x zero-lt-one) λ n hn. in_ex (ℕ↑ n) (
-          mem-upper_bounds.1 λ q hq. (Rat.le_iff q (ℕ↑ n)).1 (
-            rw (Rat.num-nat_cast, Rat.den-nat_cast, Nat.cast-one, mul-one)
-              (num-le-Nat-mul-den (le_of_lt (Set.mem-of_pred.0 hq)) (rw nat_cast-zsmul hn))))
+    pub mul-i_inf_of_nonneg : (ha : 𝟘 ≤ r) (f : ι → ℝ) → r * ⨅ f ≡ ⨅ λ (i : ι). r * f i
+    mul-i_inf_of_nonneg ha f = smul-i_inf_of_nonneg ha f
 
-      pub rat_lt-Nonempty : Set.Nonempty (rat_lt x)
-      rat_lt-Nonempty =
-          obtain (arch (- x) zero-lt-one)
-            λ n hn. Set.Nonempty.fold (∣ (ℤ↑ (- ↑ℤ (n + 1)), mem n hn) ∣₁)
-        where
-          key : (n : ℕ) → - x ≤ n • 𝟙 → - ((n + 1) • 𝟙) < x
-          key n hn =
-              let instance alsm : AddLeftStrictMono M =
-                mathlib.Algebra.Order.Monoid.Unbundled.Defs.add_left_strict_mono_of_add_left_reflect_le
-                  M ⦃alrlN = AddGroup.to_add_left_reflect_le⦄ in
-              (neg-lt ⦃alsmα = alsm⦄
-                  ⦃arsmα = AddLeftStrictMono.to_add_right_strict_mono ⦃alsmα = alsm⦄⦄).0
-                (lt_of_le_of_lt hn
-                  ((nsmul-lt-nsmul_iff_left ⦃alsmM = alsm⦄ zero-lt-one).1 (omega nat_arith)))
+    pub mul-i_sup_of_nonneg : (ha : 𝟘 ≤ r) (f : ι → ℝ) → r * ⨆ f ≡ ⨆ λ (i : ι). r * f i
+    mul-i_sup_of_nonneg ha f = smul-i_sup_of_nonneg ha f
 
-          mem : (n : ℕ) → - x ≤ n • 𝟙 → ℤ↑ {R = ℚ} (- ↑ℤ (n + 1)) ∈ rat_lt x
-          mem n hn =
-              let e1 : ◌•◌ (- ↑ℤ (n + 1)) 𝟙 ≡ - ((n + 1) • 𝟙) =
-                neg-smul (↑ℤ (n + 1)) 𝟙 ∙ ap (λ w. - w) (nat_cast-zsmul 𝟙 (n + 1)) in
-              let h2 : ◌•◌ (- ↑ℤ (n + 1)) 𝟙 < ◌•◌ {M = ℕ} 1 x =
-                subst (λ w. w < ◌•◌ {M = ℕ} 1 x) (sym e1)
-                  (subst (λ w. - ((n + 1) • 𝟙) < w) (sym (one-smul ℕ x)) (key n hn)) in
-              let g : Rat.num (ℤ↑ (- ↑ℤ (n + 1))) • 𝟙 < Rat.den (ℤ↑ (- ↑ℤ (n + 1))) • x =
-                subst (λ w. w • 𝟙 < Rat.den (ℤ↑ (- ↑ℤ (n + 1))) • x)
-                  (sym (Rat.num-int_cast (- ↑ℤ (n + 1))))
-                  (subst (λ w. ◌•◌ (- ↑ℤ (n + 1)) 𝟙 < w • x) (sym (Rat.den-int_cast (- ↑ℤ (n + 1))))
-                    h2) in
-              unfold Set ◌∈ᵖ◌ in g
+    pub mul-i_inf_of_nonpos : (ha : r ≤ 𝟘) (f : ι → ℝ) → r * ⨅ f ≡ ⨆ λ (i : ι). r * f i
+    mul-i_inf_of_nonpos ha f = smul-i_inf_of_nonpos ha f
 
-      pub rat_lt-add : (y : M) → rat_lt (x + y) ≡ rat_lt x + rat_lt y
-      unfolding Set.Ico
-      rat_lt-add y = Set.ext λ a.
-          (λ h.
-              rw (← Rat.mk_rat-num-den' a)
-                (g _ _ (Rat.den-ne-zero a) (subst El Set.mem-of_pred-eq h)),
-            λ h. obtain (Set.mem-add.0 h) λ u p. obtain p.1 λ v q. rw (← q.1) (
-              subst El (sym Set.mem-of_pred-eq) (
-                num-smul-one-lt-den-smul-add (subst El Set.mem-of_pred-eq p.0)
-                  (subst El Set.mem-of_pred-eq q.0))))
-        where
-          Q : AddRightMono M
-          Q = IsOrderedAddMonoid.to_add_right_mono
+    pub mul-i_sup_of_nonpos : (ha : r ≤ 𝟘) (f : ι → ℝ) → r * ⨆ f ≡ ⨅ λ (i : ι). r * f i
+    mul-i_sup_of_nonpos ha f = smul-i_sup_of_nonpos ha f
 
-          R : AddRightStrictMono M
-          R =
-              IsRightCancelAdd.add_right_strict_mono_of_add_right_mono M
-                ⦃rcaN = AddGroup.to_add_cancel_monoid-to_is_right_cancel_add⦄
+    pub i_inf-mul_of_nonneg : (ha : 𝟘 ≤ r) (f : ι → ℝ) → ⨅ f * r ≡ ⨅ λ (i : ι). f i * r
+    i_inf-mul_of_nonneg ha f =
+        mul_comm (⨅ λ (i : ι). f i) r
+        ∙ mul-i_inf_of_nonneg ha f
+        ∙ ap i_inf (fun_ext λ i. mul_comm r (f i))
 
-          L : AddLeftStrictMono M
-          L =
-              IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono M
-                ⦃lcaN = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add⦄
-                ⦃almN = IsOrderedAddMonoid.to_add_left_mono⦄
+    pub i_sup-mul_of_nonneg : (ha : 𝟘 ≤ r) (f : ι → ℝ) → ⨆ f * r ≡ ⨆ λ (i : ι). f i * r
+    i_sup-mul_of_nonneg ha f =
+        mul_comm (⨆ f) r ∙ mul-i_sup_of_nonneg ha f ∙ ap i_sup (fun_ext λ i. mul_comm r (f i))
 
-          ab : (o C B : M) → o + o + C - B ≡ o + (C - B) + o
-          ab o C B = by_abel (reify vectors) tt
+    pub i_inf-mul_of_nonpos : (ha : r ≤ 𝟘) (f : ι → ℝ) → ⨅ f * r ≡ ⨆ λ (i : ι). f i * r
+    i_inf-mul_of_nonpos ha f =
+        mul_comm (⨅ f) r ∙ mul-i_inf_of_nonpos ha f ∙ ap i_sup (fun_ext λ i. mul_comm r (f i))
 
-          g : (n : ℤ) (d : ℕ) → d ≢ 0 → n • 𝟙 < d • (x + y) → mk_rat n d ∈ rat_lt x + rat_lt y
-          g n d hd hl = obtain (arch (𝟙 + 𝟙) ((sub-pos ⦃arsmα = R⦄).1 hl)) λ k hk.
-              let hk0 : k ≢ 0 =
-                λ e. not-le.1 (pos-add_self_iff.1 zero-lt-one) (rw (e, zero-nsmul _) at hk) in
-              let D : k * d ≢ 0 = mul-ne-zero hk0 hd in
-              obtain
-                (ExistsUnique.unfold (ExistsUnique.add-zsmul-mem-Ico zero-lt-one 𝟘 (k • d • x - 𝟙)))
-                λ m hm.
-                  let P =
-                    subst El
-                      (Set.mem-of_pred-eq {p = λ z. (k • d • x - 𝟙) ≤ᵖ z ∧ᵖ z <ᵖ k • d • x - 𝟙 + 𝟙})
-                      hm.0 in
-                  let t : (ℕ↑ k * n) • 𝟙 - (k * d) • y < m • 𝟙 =
-                    rw (← smul-smul (ℕ↑ k) n 𝟙, nat_cast-zsmul, ← smul-smul k d y)
-                      (lt_of_lt_of_le (lt-add_of_pos_left _ zero-lt-one) (
-                        le_trans
-                          ((le-sub_iff_add-le ⦃armα = Q⦄).1 (
-                            rw ab at (
-                              sub-le_iff_le-add.1 (
-                                (le-sub_iff_add-le ⦃armα = Q⦄).0
-                                  let E : k • (d • (x + y) - n • 𝟙)
-                                        ≡ k • d • x + k • d • y - k • n • 𝟙 =
-                                      ap (λ w. k • (w - n • 𝟙)) (smul-add d x y)
-                                      ∙ smul-sub k _ _
-                                      ∙ ap (λ w. w - k • n • 𝟙) (smul-add k _ _) in
-                                    subst (λ w. 𝟙 + 𝟙 ≤ w) E hk))))
-                          (rw zero-add at (P ⬝₀)))) in
-                  Set.mem-add.1 (
-                    ∣ (mk_rat m (k * d),
-                      ((mk_rat-mem-rat_lt D).1 (rw (zero-add, sub-add_cancel, smul-smul) at (P ⬝₁)),
-                      ∣ (mk_rat (ℕ↑ k * n - m) (k * d),
-                        ((mk_rat-mem-rat_lt D).1 (
-                          subst (λ w. w < (k * d) • y) (sym (sub-smul (ℕ↑ k * n) m 𝟙))
-                            (sub-lt_comm.0 t)),
-                        Rat.mk_rat-add-mk_rat_of_den _ _ D
-                          ∙ ap (λ w. mk_rat w (k * d)) (add-sub_cancel _ _)
-                          ∙ Rat.mk_rat-mul_left hk0)) ∣₁)) ∣₁)
-
-      pub rat_lt'-BddAbove : BddAbove (rat_lt' x)
-      unfolding DFunLike.coe
-      rat_lt'-BddAbove = Monotone.map-BddAbove Rat.cast_mono rat_lt-BddAbove
-
-      pub rat_lt'-Nonempty : Set.Nonempty (rat_lt' x)
-      rat_lt'-Nonempty = grind (Up.Embedding.Archimedean.rat_lt-Nonempty, Set.image-Nonempty)
-
-      pub rat_lt'-add : (y : M) → rat_lt' (x + y) ≡ rat_lt' x + rat_lt' y
-      rat_lt'-add y =
-          ap (Set.image (DFunLike.coe (Rat.cast_hom ℝ))) (rat_lt-add y)
-          ∙ Set.image-add (Rat.cast_hom ℝ)
-
-  pub embed_real_fun-zero {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄ ⦃h : NeZero {R = M} 𝟙⦄
-      ⦃arcM : Archimedean M⦄
-      → embed_real_fun {M = M} 𝟘 ≡ 𝟘
-  unfolding Set ◌∈ᵖ◌
-  embed_real_fun-zero M ⦃h⦄ =
-      le_antisymm
-        (cs_sup-le (rat_lt'-Nonempty 𝟘) λ b hb. obtain ((Set.mem-image _ _ _).0 hb) λ q (hq, e).
-          let h : Rat.num q • 𝟙 < Rat.den q • 𝟘 {α = M} = dec hq in
-          rw (← e, eq-rat_cast)
-            (Rat.cast_nonpos.1 (Rat.num_nonpos.0 (le_of_lt
-                (neg_of_smul-neg_right (rw (nsmul-zero (Rat.den q)) at h) zero-le-one)))))
-        ((le-cs_sup_iff (rat_lt'-BddAbove 𝟘) (rat_lt'-Nonempty 𝟘)).1 λ b hb. suppose_not λ n.
-          obtain (exists_Rat_btwn (not-le.0 n)) λ y (hxy, hy).
-            let m : Rat.num y • 𝟙 < Rat.den y • 𝟘 {α = M} =
-              rw (nsmul-zero (Rat.den y)) (
-                (smul-neg_iff_of_neg_left (Rat.num-neg.1 (Rat.cast-lt-zero.0 hy))).1 zero-lt-one) in
-            not-le.1 hxy (
-              mem-upper_bounds.0 hb _
-                ((Set.mem-image _ _ _).1 (∣ (y, (enc m, eq-rat_cast _ y)) ∣₁))))
-
-  pub embed_real_fun-add {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄ ⦃h : NeZero {R = M} 𝟙⦄
-      ⦃arcM : Archimedean M⦄ (x y : M)
-      → embed_real_fun (x + y) ≡ embed_real_fun x + embed_real_fun y
-  embed_real_fun-add x y =
-      ap s_sup (rat_lt'-add x y)
-      ∙ cs_sup-add (rat_lt'-Nonempty x) (rat_lt'-BddAbove x) (rat_lt'-Nonempty y)
-          (rat_lt'-BddAbove y)
-
-  mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄ ⦃h : NeZero {R = M} 𝟙⦄
-      ⦃arcM : Archimedean M⦄ where
-    pub embed_real_fun-StrictMono : StrictMono (embed_real_fun {M = M})
-    embed_real_fun-StrictMono = StrictMono.fold λ x y h.
-        let e : embed_real_fun y - embed_real_fun x ≡ embed_real_fun (y - x) =
-          ap (λ w. embed_real_fun w - embed_real_fun x) (sym (sub-add_cancel y x))
-          ∙ ap (λ w. w - embed_real_fun x) (embed_real_fun-add (y - x) x)
-          ∙ add-sub_cancel_right (embed_real_fun (y - x)) (embed_real_fun x) in
-        lt_of_sub-pos
-          ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-            ⦃rcaN = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
-              ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
-          (subst (λ w. 𝟘 < w) (sym e) (go (y - x) ((sub-pos ⦃arsmα = R⦄).1 h)))
-      where
-        Q : AddRightMono M
-        Q = IsOrderedAddMonoid.to_add_right_mono
-
-        R : AddRightStrictMono M
-        R =
-            IsRightCancelAdd.add_right_strict_mono_of_add_right_mono M
-              ⦃rcaN = AddGroup.to_add_cancel_monoid-to_is_right_cancel_add⦄ ⦃armN = Q⦄
-
-        L : AddLeftStrictMono M
-        L =
-            IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono M
-              ⦃lcaN = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add⦄
-              ⦃almN = IsOrderedAddMonoid.to_add_left_mono⦄
-
-        go : (z : M) → 𝟘 < z → 𝟘 < embed_real_fun z
-        go z hz = obtain (arch 𝟙 hz) λ n hn.
-            let hd : suc n ≢ 0 = omega nat_arith in
-            lt-cs_sup_of_lt (rat_lt'-BddAbove z)
-              ((Set.mem-image _ _ _).1 (
-                ∣ (mk_rat 𝟙 (suc n),
-                  ((mk_rat-mem-rat_lt hd).1 (
-                    subst (λ w. w < suc n • z) (sym (one-smul ℤ 𝟙))
-                      (lt_of_le_of_lt hn (nsmul-lt-nsmul_left ⦃alsmM = L⦄ hz (omega nat_arith)))),
-                  eq-rat_cast (Rat.cast_hom ℝ) (mk_rat 𝟙 (suc n)))) ∣₁))
-              (Rat.cast-pos.1 (Rat.mk_rat-pos zero-lt-one hd))
-
-    -- The bundled `M →+o ℝ` for archimedean `M` that preserves `𝟙`.
-    unfoldable pub embed_real : M →+o ℝ
-    embed_real = record {
-      to_add_monoid_hom = record {
-        to_zero_hom = record {
-          to_fun = embed_real_fun;
-          map_zero'' = in_eq (embed_real_fun-zero M);
-        };
-        map_add'' = recode (embed_real_fun-add {M = M});
-      };
-      monotone'' = StrictMono.monotone embed_real_fun-StrictMono;
-    }
-
-  pub embed_real_apply {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄ ⦃h : NeZero {R = M} 𝟙⦄
-      ⦃arcM : Archimedean M⦄ (a : M)
-      → ⟦ embed_real M ⟧ a ≡ embed_real_fun a
-  unfolding embed_real DFunLike.coe
-  embed_real_apply a = refl
-
-  pub embed_real-Injective {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄ ⦃h : NeZero {R = M} 𝟙⦄
-      ⦃arcM : Archimedean M⦄
-      → Injective ⟦ embed_real M ⟧
-  unfolding embed_real DFunLike.coe
-  embed_real-Injective M = StrictMono.injective (embed_real_fun-StrictMono M)
-
-  pub embed_real-one {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃oneM : One M⦄ ⦃zloM : ZeroLeOneClass M⦄ ⦃h : NeZero {R = M} 𝟙⦄
-      ⦃arcM : Archimedean M⦄
-      → ⟦ embed_real M ⟧ 𝟙 ≡ 𝟙
-  unfolding Rat.computes Set ◌∈ᵖ◌
-  embed_real-one {M} ⦃h⦄ = rw embed_real_apply (
-      le_antisymm
-        (cs_sup-le (rat_lt'-Nonempty 𝟙) λ b hb. obtain ((Set.mem-image _ _ _).0 hb) λ q (hq, e).
-          let h : Rat.num q • 𝟙 < Rat.den q • 𝟙 {α = M} = dec hq in
-          let h2 : Rat.num q • 𝟙 < ℕ↑ {R = ℤ} (Rat.den q) • 𝟙 {α = M} = rw nat_cast-zsmul h in
-          let k0 : Rat.num q * 𝟙 ≤ 𝟙 * ℕ↑ {R = ℤ} (Rat.den q) =
-            rw (mul-one (Rat.num q), one-mul (ℕ↑ {R = ℤ} (Rat.den q)))
-              (le_of_lt ((smul-lt-smul_iff_of_pos_right zero-lt-one).0 h2)) in
-          rw (← e, eq-rat_cast, ← Nat.cast-one {R = ℝ})
-            (Rat.cast-le-nat_cast.1 (rw (Nat.cast-one {R = ℚ}) ((Rat.le_iff q 𝟙).1 k0))))
-        ((le-cs_sup_iff (rat_lt'-BddAbove 𝟙) (rat_lt'-Nonempty 𝟙)).1 λ b hb. suppose_not λ n.
-          obtain (exists_Rat_btwn (not-le.0 n)) λ y (hxy, hy).
-            let hy1 : ℚ↑ {R = ℝ} y < ℕ↑ 1 = rw Nat.cast-one hy in
-            let hq : y < 𝟙 = rw (← Nat.cast-one {R = ℚ}) (Rat.cast-lt-nat_cast.0 hy1) in
-            let k : Rat.num y * ℕ↑ (Rat.den 𝟙) < Rat.num 𝟙 * ℕ↑ (Rat.den y) =
-              (Rat.lt_iff y 𝟙).0 hq in
-            let k2 : Rat.num y < ℕ↑ (Rat.den y) =
-              rw (← mul-one (Rat.num y), ← one-mul (ℕ↑ {R = ℤ} (Rat.den y))) k in
-            let m : Rat.num y • 𝟙 < Rat.den y • 𝟙 {α = M} =
-              rw (← nat_cast-zsmul) ((smul-lt-smul_iff_of_pos_right zero-lt-one).1 k2) in
-            not-le.1 hxy (
-              mem-upper_bounds.0 hb _
-                ((Set.mem-image _ _ _).1 (∣ (y, (enc m, eq-rat_cast _ y)) ∣₁)))))
-
-  pub exists_OrderAddMonoidHom-Real-Injective {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃oM : LinearOrder M⦄
-      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃arcM : Archimedean M⦄
-      → ∃ λ (f : M →+o ℝ). Injective ⟦ f ⟧
-  exists_OrderAddMonoidHom-Real-Injective M =
-      or_elim (Subsingleton.or-Nontrivial M) (λ h. ∣ (𝟘, Injective.of_Subsingleton ⦃ssα = h⦄ _) ∣₁)
-        λ h. obtain (exists_ne ⦃ntα = h⦄ 𝟘) λ a ha.
-          let instance o = One.mk (∣ a ∣) in
-          let instance z = ZeroLeOneClass.mk (abs_nonneg a) in
-          let instance n = NeZero.mk (abs-ne-zero.1 ha) in
-          ∣ (embed_real M, embed_real-Injective M) ∣₁
-
--- ── rulesets
-pub ruleset simps = (Archimedean.embed_real-one)
+    pub i_sup-mul_of_nonpos : (ha : r ≤ 𝟘) (f : ι → ℝ) → ⨆ f * r ≡ ⨅ λ (i : ι). f i * r
+    i_sup-mul_of_nonpos ha f =
+        mul_comm (⨆ f) r ∙ mul-i_sup_of_nonpos ha f ∙ ap i_inf (fun_ext λ i. mul_comm r (f i))

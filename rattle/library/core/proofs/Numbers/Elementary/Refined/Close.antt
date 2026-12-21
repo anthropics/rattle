@@ -1,208 +1,222 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds of a tie that agrees with a value to 1,000 bits, and what the last stages then say of that value.
+-- Each way to an estimate of a function of the argument's size, from the tests that lead to it.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+from Prim.Native.Nat use ℕ, ◌^◌
 from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Measure use
-    two, two-add, two-is
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use
-    whole-nat, whole-small, whole-sub
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Auxiliary use nat_injective
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Powers use
-    dyadic-scaled, is_dyadic, ln-size, undone, whole-dyadic
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Smooth use within-real
-use Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks as Marks
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks use place-huge, place-is, place_mono
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Roots use at_nonneg
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Inverses use
-    HasArea, HasLogarithm, IsInverse, area, area-range, bases, by_area, by_logarithm_of,
-    in_base_ten, in_base_two, logarithm_is_inverse
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Parts use
-    cancel_size, one-≤-two^, same, unit-tiny
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use ln_10_near, ln_2_near
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-neg-whole, exp2-whole
-use Rattle.core.specs.Numbers.Elementary.Functions as Functions
-from Rattle.core.specs.Numbers.Elementary.Functions use ln
-from Rattle.core.specs.Numbers.Elementary.Marks use Exceeds, IsExponent, digits, place, twos
-from Rattle.core.specs.Numbers.Elementary.Refined use IsClose, Places, Settles
-from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use Orders, flipped, hyperbolic, power
-from Rattle.core.specs.Numbers.Elementary.Refined.Last use IsModest, PowerExceeds, base_mark
-from RattleFloats.Proofs.Real use abs_le, rat-mul, rat-sub, rat_mono
-use RattleFloats.Solve.Rat as S
-from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, ◌&◌, ◌✕◌
-from native.Bool use ltb
-from native.Nat use le_of_lt
-from reals.Dedekind use ℝ
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Clear use loose, tight
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Halves use cosh_has_steps
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use Is
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Turns use literal
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Clear use
+    IsSized, Suits, between, both_true, by_even, by_odd, compared_as, size_of
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Growth use
+    cosh_suits, halve, sinh_suits, small_sinh_suits
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Logarithms use
+    acosh_suits, asinh_suits, large_suits
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Outcomes use odd_of_real, tangent_is_odd
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Sines use
+    is_fine, is_positive_angle, quarter_on, sine_margin, sines_suit, slope_of, tangent_margin,
+    tangent_suits
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use is_true
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use asinh-neg, cosh-neg, sinh-neg
+use Rattle.core.specs.Numbers.Elementary as It
+from Rattle.core.specs.Numbers.Elementary use Nearest64, a_nan
+use Rattle.core.specs.Numbers.Elementary.Angles
+use Rattle.core.specs.Numbers.Elementary.Functions
+from Rattle.core.specs.Numbers.Elementary.Functions use cosh, sinh
+from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+use Rattle.core.specs.Numbers.Elementary.Models.Estimate
+use Rattle.core.specs.Numbers.Elementary.Models.Exp
+use Rattle.core.specs.Numbers.Elementary.Models.Ops
+use Rattle.core.specs.Numbers.Elementary.Models.Trig
+use Rattle.core.specs.Numbers.Elementary.Refined.Estimates as Model
+from Rattle.core.specs.Numbers.Elementary.Refined.Estimates use Clears, Decides, IsSplit
+use RattleFloats.Ieee as F
+from RattleFloats.Ieee use Float, binary64, fits
+from RattleFloats.Proofs.ErrorFree use canonicalize_finite
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Tracking use tests
+from RattleFloats.Value use val
+from RattleIeee.Float use canonicalize, fin, inf, is_sign_negative, nan
+from reals.Analysis.Trig use cos, cos-neg, sin, sin-neg
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, abs, rat, whole, 𝟘, 𝟙, ◌*◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use whole_nonneg
-from reals.Rational.Rat use inv, nat, ◌*◌ as ◌*ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌
-from reals.Rational.RatLaws use nat-mul
-from std.Bool use Bool, cond, false, not, true
+from reals.Rational.Dec use T
+from reals.Rational.Rat use nat, ℚ, 𝟙, ◌+◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use ≤→leb
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, sym, ◌≡◌
 
-close-size : {v : ℝ} {tie : ℕ}
-    → IsClose v tie
-    → v - rat (place tie) ≤± rat (1 // (2 ^ 1000)) * rat (place tie)
-close-size {tie = tie} it =
-    lin (it.near omega & (unit-tiny 64 omega).1 ✕ at_nonneg tie & at_nonneg tie) (reify atom)
-      unfold follows in tt
+abbrev pub Between : (x : Float) (low high : ℕ) → Type 0
+Between x low high = (F.le (Ops.lit low) (size_of x) && F.lt (size_of x) (Ops.lit high)) ≡ true
 
-mark_below : (a b : ℕ) → ¬ (rat {R = ℝ} (place b) ≤ rat (place a)) → a <ℕ b
-mark_below a b h =
-    let less : ¬ (b ≤ℕ a) = λ e. h (rat_mono _ _ (place_mono b a e)) in omega only less
+small : Is (Ops.lit 0x3e30000000000000) (1 // (2 ^ 28))
+small = literal (Ops.lit 0x3e30000000000000) _ unfold tests in tt
 
-is_middling : (v : ℝ) (tie : ℕ) → IsClose v tie → IsInverse v → 0x7820000000000000 ≤ℕ tie
-is_middling v tie close range = le_of_lt (
-    mark_below 0x7820000000000000 tie (
-      lin
-        (range
-          & close-size close
-          & rat_mono (place 0x7820000000000000) (1 // (2 ^ 62)) (
-              S.lin (Marks.at 0x7820000000000000 (2 ^ 53) 960 refl refl) (reify atom)
-                unfold follows in tt))
-        (reify atom) unfold follows in tt))
+eighth : Is (Ops.lit 0x3fc0000000000000) (1 // 8)
+eighth = literal (Ops.lit 0x3fc0000000000000) _ unfold tests in tt
 
-as_order : (it : Bool) (v : ℝ) (mark : ℕ) → Exceeds it v mark → Orders 64 v mark (some it)
-unfolding Exceeds
-as_order true _ _ h = lin h (reify atom) unfold follows in tt
-as_order false _ _ h = lin h (reify atom) unfold follows in tt
+moderate : Is (Ops.lit 0x4084a00000000000) (nat 660)
+moderate = literal (Ops.lit 0x4084a00000000000) _ unfold tests in tt
 
-of_places : (it : Bool) (v : ℝ) (mark : ℕ) → Places 64 v mark (some it) → Exceeds it v mark
-unfolding Exceeds
-of_places true _ _ h = lin h (reify atom) unfold follows in tt
-of_places false _ _ h = lin h (reify atom) unfold follows in tt
+large : Is (Ops.lit 0x58f0000000000000) (nat (2 ^ 400))
+large = literal (Ops.lit 0x58f0000000000000) _ unfold tests in tt
 
--- A mark has too few digits to be that close to another power of two.
-is_power : (v : ℝ) (tie up down : ℕ)
-    → IsClose v tie
-    → v * whole (2 ^ up) - whole (2 ^ down) ≤± 𝟘
-    → v - rat (place tie) ≤± 𝟘
-is_power v tie up down close is =
-    let ratio = place tie *ℚ two up *ℚ inv (two down) in
-    let parts : ratio *ℚ nat (2 ^ down) ≡ place tie *ℚ nat (2 ^ up) =
-      S.lin
-        (S.multiple (place tie *ℚ two up) (undone down)
-          & S.multiple ratio (two-is down)
-          & S.multiple (place tie) (two-is up))
-        (reify atom) unfold follows in tt in
-    let known = is & of_≡ (sym (rat-mul _ _) ∙ ap real parts ∙ rat-mul _ _) in
-    let near : rat ratio - 𝟙 ≤± rat (1 // (2 ^ 99)) =
-      cancel_size (whole (2 ^ down)) _ _ (lin (one-≤-two^ down) (reify atom) unfold follows in tt) (
-        lin (known & close-size close ✕ whole_nonneg ℝ (2 ^ up)) (reify atom)
-          unfold follows in tt) in
-    let range =
-      within-real (ratio -ℚ nat 1) (1 // (2 ^ 99))
-        (lin (near & of_≡ (rat-sub ratio (nat 1))) (reify atom) unfold follows in tt) in
-    let scaled = S.multiple ratio (two-is 55) in
-    let one : ratio ≡ nat 1 =
-      S.lin
-        (scaled
-          & whole-small
-              (whole-sub
-                (whole-dyadic ratio 0 (dyadic-scaled _ up down (is_dyadic tie close.positive))
-                  (S.lin (range & S.multiple ratio (two-is 0)) (reify atom) unfold follows in tt))
-                (whole-nat (2 ^ 55)))
-              (S.lin (range & scaled) (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt in
-    cancel_size (whole (2 ^ up)) _ 𝟘 (lin (one-≤-two^ up) (reify atom) unfold follows in tt) (
-      lin (known & multiple (whole (2 ^ down)) (of_≡ (ap real one))) (reify atom)
-        unfold follows in tt)
+huge : Is (Ops.lit 0x7fa0000000000000) (nat (2 ^ 1019))
+huge = literal (Ops.lit 0x7fa0000000000000) _ unfold tests in tt
 
-pub exp2_settles : (s : Bool) (t tie : ℕ) (result : Option Bool)
-    → IsClose (power 0x8000000000000000 s t) tie
-    → PowerExceeds false s t tie result
-    → Settles true (power 0x8000000000000000 s t) tie result
-exp2_settles _ _ _ (some _) _ h = h
-exp2_settles false t tie none close (k, is) = λ _.
-    is_power _ tie 0 k close
-      (rw (is, same bases.0) (lin (of_≡ (exp2-whole k)) (reify atom) unfold follows in tt))
-exp2_settles true t tie none close (k, is) = λ _.
-    is_power _ tie k 0 close
-      (rw (is, same bases.0) (lin (of_≡ (exp2-neg-whole k)) (reify atom) unfold follows in tt))
+mod _ (x : Float) (own : T (fits binary64 x)) (result : Option Float) where
+  abbrev size : Float
+  size = canonicalize (size_of x)
 
-not_whole : (tie k : ℕ) → tie % 2 ≡ 1 → IsModest tie → ¬ (place tie ≡ nat k)
-not_whole tie k odd modest is =
-    let shift = 1074 -ℕ twos tie in
-    is_even (k *ℕ 2 ^ shift) (
-      nat_injective _ _ (
-        S.lin
-          (S.multiple (two shift) (sym is ∙ place-is tie)
-            & S.multiple (nat (digits tie))
-                (sym (two-is 1074) ∙ two-add shift (twos tie) 1074 (omega only modest.1))
-            & S.multiple (nat k) (two-is shift)
-            & nat-mul k (2 ^ shift)
-            & nat-mul 2 (k *ℕ 2 ^ shift))
-          (reify atom) unfold follows in tt))
+  of_size : (P : Float → Type 0) {least most : ℚ} → IsSized x least most → P size → P (size_of x)
+  of_size P it = subst P (canonicalize_finite _ it.good.1.0)
+
+  abbrev ClearsOdd : Double → Float → Type 0
+  ClearsOdd sum margin = Clears (is_sign_negative x) sum margin result
+
+  pub sinh_decides :
+      Between x 0x3fc0000000000000 0x4084a00000000000
+      → (Exp.HasSteps size
+          → ClearsOdd (Model.minus (Exp.halves (size_of x)).0 (Exp.halves (size_of x)).1) loose)
+      → Decides (It.sinh x) result
+  sinh_decides test clears =
+      let it = between x own eighth moderate test in
+      by_odd _ (λ q. sinh (real q)) x result (odd_of_real sinh sinh-neg) it.good.0.0
+        (lin it.range (reify atom) unfold follows in tt)
+        (sinh_suits _ it.good.1 (lin it.range (reify atom) unfold follows in tt) it.range.0)
+        (clears (
+          cosh_has_steps x own
+            (both_true (F.le (Ops.lit 0x3fc0000000000000) (size_of x)) _ test).1))
+
+  abbrev ByGrowths : Float → Type 0
+  ByGrowths y =
+      Exp.HasSteps y
+      → Exp.HasSteps (Ops.neg y)
+      → ClearsOdd (halve (Model.minus (Estimate.exp_m1 y) (Estimate.exp_m1 (Ops.neg y)))) tight
+
+  pub small_sinh_decides :
+      Between x 0x3e30000000000000 0x3fc0000000000000 → ByGrowths size → Decides (It.sinh x) result
+  small_sinh_decides test clears =
+      let it = between x own small eighth test in
+      let (first, second, enough) = small_sinh_suits _ it.good.1 it.range in
+      by_odd _ (λ q. sinh (real q)) x result (odd_of_real sinh sinh-neg) it.good.0.0
+        (lin it.range (reify atom) unfold follows in tt) enough
+        (of_size ByGrowths it clears first second)
+
+  pub cosh_decides :
+      Between x 0x3e30000000000000 0x4084a00000000000
+      → (Exp.HasSteps size
+          → Clears false
+              (Model.plus (Exp.halves (size_of x)).0 (Exp.halves (size_of x)).1)
+              tight result)
+      → Decides (It.cosh x) result
+  cosh_decides test clears =
+      let it = between x own small moderate test in
+      by_even It.cosh cosh x result (λ _ _ _. refl) cosh-neg it.good.0.0
+        (cosh_suits _ it.good.1 (lin it.range (reify atom) unfold follows in tt))
+        (clears (
+          cosh_has_steps x own
+            (both_true (F.le (Ops.lit 0x3e30000000000000) (size_of x)) _ test).1))
+
+  abbrev BySides : Float → Type 0
+  BySides y =
+      let root = Ops.sqrt (Ops.mul_add y y Estimate.one) in
+      ClearsOdd (Model.ln_of_sides root y root (Ops.lit 0xbff0000000000000)) tight
+
+  pub asinh_decides :
+      Between x 0x3e30000000000000 0x58f0000000000000 → BySides size → Decides (It.asinh x) result
+  asinh_decides test clears =
+      let it = between x own small large test in
+      by_odd _ (λ q. Functions.asinh (real q)) x result (odd_of_real Functions.asinh asinh-neg)
+        it.good.0.0 (lin it.range (reify atom) unfold follows in tt)
+        (asinh_suits _ it.good.1 it.range) (of_size BySides it clears)
+
+  pub large_asinh_decides :
+      Between x 0x58f0000000000000 0x7fa0000000000000
+      → ClearsOdd (Model.ln (Ops.◌+◌ size size)) tight
+      → Decides (It.asinh x) result
+  large_asinh_decides test clears =
+      let it = between x own large huge test in
+      by_odd _ (λ q. Functions.asinh (real q)) x result (odd_of_real Functions.asinh asinh-neg)
+        it.good.0.0 (lin it.range (reify atom) unfold follows in tt)
+        (large_suits _ it.good.1 it.range).0
+        (of_size (λ y. ClearsOdd (Model.ln (Ops.◌+◌ y y)) tight) it clears)
+
+  pub sin_decides : (it : Trig.Split)
+      → IsSplit (size_of x) it
+      → ClearsOdd (Model.sine it.0 it.1) (sine_margin it.1)
+      → Decides (It.sin x) result
+  sin_decides it split =
+      let (finite, fine) = is_fine x it own split in
+      by_odd _ (λ q. sin (real q)) x result (odd_of_real sin sin-neg) finite
+        (is_positive_angle x finite fine) (sines_suit it.1 fine).0
+
+  pub cos_decides : (it : Trig.Split)
+      → IsSplit (size_of x) it
+      → Clears false (Model.sine (quarter_on it.0) it.1) (sine_margin it.1) result
+      → Decides (It.cos x) result
+  cos_decides it split =
+      let (finite, fine) = is_fine x it own split in
+      by_even It.cos cos x result (λ _ _ _. refl) cos-neg finite (sines_suit it.1 fine).1
+
+  pub tan_decides : (it : Trig.Split)
+      → IsSplit (size_of x) it
+      → ClearsOdd
+          (slope_of (Model.sine it.0 it.1) (Model.sine (quarter_on it.0) it.1))
+          (tangent_margin it.1)
+      → Decides (It.tan x) result
+  tan_decides it split =
+      let (finite, fine) = is_fine x it own split in
+      by_odd _ Angles.tan x result tangent_is_odd finite (is_positive_angle x finite fine)
+        (tangent_suits it.1 fine)
+
+abbrev by_root : Float → (is_moderate : Bool) → Double
+by_root x true =
+    let root = Ops.sqrt (Ops.mul_add x x (Ops.lit 0xbff0000000000000)) in
+    Model.ln_of_sides x root root Estimate.one
+by_root x false = Model.ln (Ops.◌+◌ x x)
+
+pub acosh_decides : (x : Float)
+    → T (fits binary64 x)
+    → (result : Option Float) (is_moderate : Bool)
+    → (F.le (Ops.lit 0x3ff0000000400000) x ≡ true)
+      × (F.lt x (Ops.lit 0x7fa0000000000000) ≡ true)
+      × (F.lt x (Ops.lit 0x58f0000000000000) ≡ is_moderate)
+    → Clears false (by_root (canonicalize x) is_moderate) tight result
+    → Decides (It.acosh x) result
+acosh_decides _ _ none _ _ _ = tt
+acosh_decides (nan _ _ _) _ (some _) _ test _ = absurd (false≢true test.1)
+acosh_decides (inf false) _ (some _) _ test _ = absurd (false≢true test.1)
+acosh_decides (inf true) _ (some _) _ test _ = absurd (false≢true test.0)
+acosh_decides (fin s m e) own (some y) is_moderate test clears =
+    subst (λ b. Nearest64 (cond (not b) a_nan (It.near (Functions.acosh (real (val x))))) y)
+      (sym (is_true _ (≤→leb 𝟙 (val x) (lin range (reify atom) unfold follows in tt))))
+      ((by_size is_moderate test.2).rounds false y clears)
   where
-    is_even : (half : ℕ) → ¬ (digits tie ≡ 2 *ℕ half)
-    is_even half e = omega only (e, odd)
+    x : Float
+    x = fin s m e
 
-abbrev pub logarithm : (is_ten : Bool) → ℕ → ℝ
-logarithm false t = Functions.log2 (place t)
-logarithm true t = Functions.log10 (place t)
+    is : Is x (val x)
+    is = ((tt, own), refl)
 
-in_base : (is_ten : Bool) (t : ℕ)
-    → let rate = ln (place (base_mark is_ten)) in
-      In (rat (69 // 100)) (whole 3) rate × (logarithm is_ten t * rate - ln (place t) ≤± 𝟘)
-in_base false t = lin (in_base_two t & bases & ln_2_near) (reify atom) unfold follows in tt
-in_base true t = lin (in_base_ten t & bases & ln_10_near) (reify atom) unfold follows in tt
-
-mod _ (is_ten : Bool) (t tie : ℕ) (has : HasLogarithm t)
-    (close : IsClose (abs (logarithm is_ten t)) tie) where
-  pub is_modest : IsModest tie
-  is_modest =
-      let l = logarithm is_ten t in
-      let (range, is) = in_base is_ten t in
-      let size : l ≤± whole 1090 =
-        cancel_size (ln (place (base_mark is_ten))) _ _
-          (lin range (reify atom) unfold follows in tt)
-          (lin (range & is & ln-size t has.1) (reify atom) unfold follows in tt) in
-      let low = is_middling _ tie close (
-        logarithm_is_inverse (base_mark is_ten) t l has
-          (lin range (reify atom) unfold follows in tt) is) in
-      let high = mark_below tie 0x8122600000000000 (
+    range : (𝟙 + 1 // (2 ^ 30) ≤ val x) × (val x ≤ nat (2 ^ 1019))
+    range =
         lin
-          (close-size close
-            & abs_le _ _ size.0 size.1
-            & rat_mono (nat 1100) (place 0x8122600000000000) (
-                S.lin (Marks.at 0x8122600000000000 0x22600000000000 1032 refl refl) (reify atom)
-                  unfold follows in tt))
-          (reify atom) unfold follows in tt) in
-      omega only (low, high)
+          ((compared_as
+                (literal (Ops.lit 0x3ff0000000400000) (𝟙 + 1 // (2 ^ 30)) unfold tests in tt) is).1
+              test.0
+            & (compared_as is huge).0 test.1)
+          (reify atom) unfold follows in tt
 
-  pub logarithm_settles : (result : Option Bool)
-      → PowerExceeds is_ten (ltb t 0x7fe0000000000000) tie t result
-      → Settles true (abs (logarithm is_ten t)) tie (flipped (ltb 0x7fe0000000000000 t) result)
-  logarithm_settles none (k, is) = absurd (not_whole tie k close.odd is_modest is)
-  logarithm_settles (some it) h =
-      let flips = ltb 0x7fe0000000000000 t in
-      of_places (cond flips (not it) it) _ tie (
-        by_logarithm_of (base_mark is_ten) t (logarithm is_ten t) has
-          (lin (in_base is_ten t) (reify atom) unfold follows in tt) (in_base is_ten t).1 {n = 64}
-          tie (ltb t 0x7fe0000000000000) flips (some it)
-          (is_middling _ tie close (
-            logarithm_is_inverse (base_mark is_ten) t _ has
-              (lin (in_base is_ten t) (reify atom) unfold follows in tt) (in_base is_ten t).1))
-          (refl, grind only has) (as_order it _ t h))
-
-mod _ (is_cosh : Bool) (t tie : ℕ) (has : HasArea is_cosh t)
-    (close : IsClose (area is_cosh t) tie) where
-  pub is_exponent : IsExponent tie
-  is_exponent =
-      let known = close-size close & area-range is_cosh t has in
-      (le_of_lt (
-          mark_below 0x7920000000000000 tie
-            (lin (known & of_≡ (ap real Marks.place-tiny)) (reify atom) unfold follows in tt)),
-        mark_below tie 0x810e980000000000
-          (lin (known & of_≡ (ap real place-huge)) (reify atom) unfold follows in tt))
-
-  pub area_settles :
-      (it : Bool) → Exceeds it (hyperbolic is_cosh tie) t → Exceeds (not it) (area is_cosh t) tie
-  area_settles it h =
-      of_places (not it) _ tie (
-        by_area {n = 64} is_cosh t tie (some it) (has, omega only is_exponent.0)
-          (as_order it _ t h))
+    by_size : (b : Bool)
+        → F.lt x (Ops.lit 0x58f0000000000000) ≡ b
+        → Suits (Functions.acosh (real (val x))) (by_root x b) tight
+    by_size true h =
+        acosh_suits x is.0
+          (lin (range & (compared_as is large).0 h) (reify atom) unfold follows in tt)
+    by_size false h =
+        (large_suits x is.0
+          (lin (range & (compared_as is large).2 h) (reify atom) unfold follows in tt)).1

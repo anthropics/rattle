@@ -1,312 +1,276 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The calls that a `Block`'s methods make.
-from RattleGenerated.Prelude use ThisTarget
-mod Calls {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.core.contracts {𝓁} as core
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use asking_no_more
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    and_scalar, callee_contract, calls_down, only_starred, plain_part, scalars, size_by_model,
-    the_callee, with_plain
-from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use CanCall, by_contract
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use passed_on
-from Rattle.core.specs.Lemmas.Tokens {𝓁} use bounded_callee, for_ever, with_bound
-from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use Slot
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use slice_parts
-use Rattle.core.specs.Lemmas.Written
-from Rattle.core.specs.Lemmas.Written use fact_among
-from Rattle.core.specs.Sequences.Slice use borrowed_values_at
-from Rattle.core.specs.Unsafe.Memory use IsSize, align_of, size_of
-use Rattle.std.crate.contracts {𝓁} as private
-from Rattle.std.crate.proofs.Collections.Rows.Block.Layout {𝓁} use IsTail, distance
-from Rattle.std.specs.Collections.Nodes.Rows.Block use IsNear, alignment, shortcut, size, usable
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, given, truth
-from RattleDescriptions.Calls use Wanted, needs_for
-from RattleDescriptions.Function {𝓁} use callee_at
-from RattleDescriptions.Linking.HostFacts {𝓁} use on_this_target
-from RattleDescriptions.Mode {𝓁} use keeping_to, no_effects, no_more
-from RattleDescriptions.Use {𝓁} use Basics, Use, UsesHold
-from RattleGenerated.Prelude use usize_bits
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Concrete, instance_of, to_args
-from RattleLanguage.Value use Pointer, Value, ptr, to_values
-from RattleOwnership.Builtin {𝓁} use Scalar
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, listed, number, number_of
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use mut, scalar_model
+-- What owning or sharing a `Block` gives.
+mod Laws {𝓁} where
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use block_defining
+from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use struct_value
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use values_defining, values_subtype
+from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use Slot, slot_type
+from Rattle.core.specs.Unsafe.Memory use size_of, values_at
+use Rattle.core.types {𝓁} as core
+from Rattle.std.specs.Collections.Nodes.Rows.Block use
+    IsBase, IsBlock, base, definition, first_key, key_slots, remains, shortcut, start_in,
+    value_slots, values_after
+use Rattle.std.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use exists, given
+from RattleAssertions.Shares use Share, whole
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameters_in
+from RattleDescriptions.Derived {𝓁} use arguments_of
+from RattleFloats.Code use twice
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Formula {𝓁} use Definition, Formula, fown, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven
+from RattleOwnership.Formula.Forms {𝓁} use flent_place, fplace
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use defining, mean, own, place, shared
+from RattleOwnership.Model use Model, listed, number, pair
+from RattleOwnership.Name {𝓁} use
+    Name, Subtype, arg_0, args, concrete_of, fixed, item, nothing, sub_args, sub_fixed, sub_item,
+    sub_nothing
+from RattleOwnership.Place {𝓁} use points, remainder
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use MutSlice, RefSlice
-from RattleOwnership.Source {𝓁} use SourceType
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use
-    HasLayout, HasType, HasVariants, a_usize, bool_type, non_null_type, pointer_of,
-    raw_pointer_type, slice_length, slice_start, slice_value, type_align
-from RattleSep.Places.Alignments use alignment_bounds
-from RattleSep.Places.Typing use alignment_of
-from RattleSep.Statements.Scalars use bool_of, usize_type
-from RattleSep.Statements.Symbolic use Typed, values_of
-from RattleSpecs.Accounts use Thread
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Needs use Offers
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, along, itself, mono, ◌⨾◌
+from RattleOwnership.Values use HasType, HasVariants, field_pointer, non_null_type
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
+from RattleSep.Places.Typing use the_variant
+from RattleSep.Script {𝓁} use both_twice
+from RattleSep.Statements.Scalars use as_raw, typed_raw
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, assoc', comm, forget, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
-from RattleSpecs.Tables use AreCovered
-from RattleStatements.Goal {𝓁} use AreMet, Budget, own_floor
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at
-from RattleStatements.ThisTarget use usize_range
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTypes.Lifetime use ⊑_meet
-from RattleTypes.Slice.Elements {𝓁} use shared_drop, shared_places
-from RattleTyping.Givens {𝓁} use use_among
-from RattleTyping.Givens use find_use, key_of_use
-from native.Bool use eqb
-from native.List use drop
-from std.Bool use false, true
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use offset_by
+from RattleTypes.Builtin.Shared {𝓁} use
+    both_included, freeze_bytes, lent_place, place_lent, readable
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Name {𝓁} use same_concrete
+from RattleTypes.Rules.Borrows {𝓁} use
+    borrow_close, borrow_iff, borrow_open, borrow_split, fractured_included, fractured_twice
+from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack, share, unpack
+from RattleTypes.Setting {𝓁} use borrow
+from RattleTypes.Slice.Elements {𝓁} use
+    places, shared_places, shared_places_below, shared_places_included, shared_places_twice,
+    unlisted_listed
+from native.List use length
+from std.Bool use false
 from std.List use List, [], ◌∷◌
-from std.Logic use Lift
-from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-said_so : (v : Value) → bool_of v ≡ true → eqb (number_of (scalar_model v)) 1 ≡ true
-said_so (Value.bool true) _ = refl
-said_so _ never = absurd (cc only never)
+abbrev pub Block : (K V : Name) → Name
+Block = types.collections-btree_map-block-Block-name
+
+abbrev pub block_model : (start shortcut : ℕ) (ks vs : List Model) → Model
+block_model start shortcut ks vs = pair (pair (number start) (number shortcut)) (pair (listed ks) (listed vs))
+
+sub_slot : {U T : Name} → Subtype U T → Subtype (Slot U) (Slot T)
+sub_slot {U} {T} below =
+    let Of = λ (c : Concrete).
+      item (slot_type c) core.slot-Slot-head.id
+        (args (arg_0 (arguments_of (Slot (item c 0 nothing)))) (args T nothing)) in
+    subst (λ c. Subtype (Slot U) (Of c)) (same_concrete below)
+      (sub_item (sub_args sub_fixed (sub_args below sub_nothing)))
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub a_size : (ℕ → Type 0) → Value → Assertion
-  a_size P v = truth ((n : ℕ) × (v ≡ a_usize n) × n < address_space S.declarations.target × P n)
+  abbrev pub block_meaning : Name → Definition
+  block_meaning a =
+      let it = parameters_in types.collections-btree_map-block-Block-head a in
+      definition (fixed_in a).self (it.type 0) (it.type 1)
 
-  pub and_size : {Rest : Assertion} {ty : Ty} (G : Basics) (n : ℕ)
-      → emp ⊢ Rest → emp ⊢ own (Scalar ty) (scalar_model (a_usize n)) (a_usize n) ∗ Rest
-  and_size {ty = ty} G n = and_scalar G ty (a_usize n)
+  -- The layout is apart from the names here, so that a subtype can change one at a time.
+  mod _ (key value : Concrete) (K V : Name) (m : Model) (p : Pointer) where
+    abbrev pub keys_from : Pointer
+    keys_from = base key value (start_in m) p
 
-  -- A caller takes the slice apart and builds it again.
-  abbrev pub a_slice : Name → Model → Value → Assertion
-  a_slice T m v =
-      let parts = slice_value (concrete_of T) (ptr (pointer_of (slice_start v))) (a_usize (slice_length v)) in
-      given (v ≡ parts) (own T m parts)
+    abbrev pub values_from : Pointer
+    values_from = values_after key value keys_from (length (key_slots m))
 
-  abbrev pub SharedSlots : Lifetime → Name → Name
-  SharedSlots κ T = RefSlice (instance_of core.slice-RefSlice-head.id (to_args [ concrete_of (Slot T) ])) κ (Slot T)
+    abbrev pub fcolumns : Formula
+    fcolumns =
+        values_at (Slot K) keys_from (key_slots m)
+        ⋆ values_at (Slot V) values_from (value_slots m)
+        ⋆ remains key value keys_from (length (key_slots m))
 
-  abbrev pub LentSlots : Lifetime → Name → Name
-  LentSlots κ T = MutSlice (instance_of core.slice-MutSlice-head.id (to_args [ concrete_of (Slot T) ])) κ (Slot T)
+    abbrev pub shared_columns : Lifetime → Assertion
+    shared_columns κ =
+        shared_places (Slot K) κ keys_from (key_slots m) ∗ shared_places (Slot V) κ values_from (value_slots m)
 
-  pub is_positive : {c : Concrete} → HasLayout c → 0 < type_align c
-  is_positive laid = (alignment_bounds (alignment_of S.valid_target laid)).0
+  abbrev pub fblock : (K V : Name) → Model → Pointer → Formula
+  fblock K V m p =
+      fgiven (IsBlock (concrete_of K) (concrete_of V) m p) (fcolumns (concrete_of K) (concrete_of V) K V m p)
 
-  is_slice : (T : Name) (m : Model) (v : Value) (Seen : Model × Value → Assertion)
-      → HasVariants (concrete_of T) false [ [ non_null_type, usize_type ] ]
-      → HasType (concrete_of T) v
-      → (exists λ (o : Model × Value). given (v ≡ o.1) (own T o.0 v) ∗ Seen o ∗ truth (o.0 ≡ m)) ⊢ a_slice T m v
-  is_slice T m v _ declared typed = for_each λ _. by do
-    from [ "slice", "_", "model" ]
-    _ ← obtain "slice" itself
-    is ← obtain "model" itself
-    let parts = (slice_parts declared typed).0
-    exact [ "slice" ] (along (λ y. own T y v) is ⨾ along (own T m) parts ⨾ give parts)
+  abbrev pub columns_at : (K V : Name) (ks vs : List Model) (p : Pointer) (capacity : ℕ) → Assertion
+  columns_at K V ks vs p capacity =
+      places (Slot K) p ks
+      ∗ places (Slot V) (values_after (concrete_of K) (concrete_of V) p capacity) vs
+      ∗ mean (remains (concrete_of K) (concrete_of V) p capacity)
 
-  asking_within : {requires : Type 𝓁} {α β : Lifetime} (wanted : Wanted) → requires → α ⊑ β
-      → requires
-        × (wanted.is_total ≡ true → Unit {𝓁})
-        × AreCovered (keeping_to no_more no_effects (Lift {0, 𝓁} ⊥)) wanted.may
-        × ((α ⊑ β) × Unit {0})
-  asking_within wanted h inside = let it = asking_no_more wanted h in (h, it.1, it.2, (inside, tt))
+  pub from_columns : (K V : Name) (start kept : ℕ) (ks vs : List Model) (p q : Pointer) (capacity : ℕ)
+      → (length ks ≡ capacity) × (length vs ≡ capacity) × start ≤ capacity
+      → IsBase (concrete_of K) (concrete_of V) q capacity
+      → q ≡ base (concrete_of K) (concrete_of V) start p
+      → kept ≡ shortcut (concrete_of K) (concrete_of V) start capacity
+      → columns_at K V ks vs q capacity ⊢ mean (fblock K V (block_model start kept ks vs) p)
+  from_columns K V start kept ks vs _ _ _ (counts, is_even, inside) facts is is_right =
+      let keys = sym (unlisted_listed ks) in
+      give (is_even, inside, facts, is_right)
+      ⨾ along
+          (λ (z : List Model × List Model × Pointer × ℕ).
+            given
+              ((length z.1 ≡ z.3) × start ≤ z.3 × IsBase (concrete_of K) (concrete_of V) z.2 z.3
+                × (kept ≡ shortcut (concrete_of K) (concrete_of V) start z.3))
+              (columns_at K V z.0 z.1 z.2 z.3))
+          λ i. (keys i, sym (unlisted_listed vs) i, is i, (sym counts ∙ ap length keys) i)
 
-  mod _ (G : Basics) (B : Budget) (τ : Token) (t : Thread)
-      (suits : Offers (needs_for B.wanted (own_floor B)) t) (used : List Use)
-      (uses : UsesHold G B.callees used) where
-    -- Each of these is `refl`.
-    abbrev pub IsUsed : Use → Type (𝓁 + 3)
-    IsUsed it = find_use (key_of_use it) used ≡ some it
+  block_defined : (K V : Name) (m : Model) (p : Pointer) → mean (fblock K V m p) ⊢ defining (fblock K V m p)
+  block_defined K V m _ = for_each λ facts.
+      mono (values_defining (Slot K) _ (key_slots m)) (
+        mono (values_defining (Slot V) _ (value_slots m))
+          (either (on_left _) (mono itself (block_defining _ _ _) ⨾ on_right _)))
+      ⨾ give facts
 
-    same_width : IsUsed on_this_target → address_space S.declarations.target ≡ 2 ^ usize_bits
-    same_width it = ap address_space (fact_among G B.callees used uses on_this_target it).it ∙ usize_range
+  block_varies : (own_part K V : Name) (m : Model) (v : Value) (b : Name)
+      → Subtype b (args (fixed own_part) (args K (args V nothing)))
+      → mean ((block_meaning b).owned m v) ⊢ mean (fblock K V m (first_key v))
+  block_varies _ K V m v _ (sub_args sub_fixed (sub_args for_keys (sub_args for_values sub_nothing))) =
+      (for_each λ facts.
+        mono (values_subtype _ (key_slots m) (sub_slot for_keys))
+          (mono (values_subtype _ (value_slots m) (sub_slot for_values)) itself)
+        ⨾ give facts)
+      ⨾ along
+          (λ (c : Concrete × Concrete).
+            mean (fgiven (IsBlock c.0 c.1 m (first_key v)) (fcolumns c.0 c.1 K V m (first_key v))))
+          λ i. (same_concrete for_keys i, same_concrete for_values i)
 
-    pub to_alignment : (K V : Name)
-        → IsUsed (calls_function private.collections-btree_map-block-alignment-contract)
-        → CanCall B τ t (callee_at private.collections-btree_map-block-alignment-contract S.declarations (record {}))
-            [ (usize_type, a_usize (align_of K)), (usize_type, a_usize (align_of V)) ] emp
-            (a_size λ n. n ≡ alignment (concrete_of K) (concrete_of V)) usize_type
-    to_alignment K V it =
-        let f = private.collections-btree_map-block-alignment-contract in
-        by_contract (callee_contract B f (record {}))
-          (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) it) (tt, tt))
-          (scalars [ a_usize (align_of K), a_usize (align_of V) ]) refl
-          (⊑_static, passed_on B t _ suits, calls_down B 1)
-          (and_size G (align_of K) (and_size G (align_of V) itself) ⨾ with_plain λ _. asking_no_more B.wanted tt)
-          λ v typed. plain_part G _ _ v ⨾ for_each λ h.
-            give (number_of (scalar_model v), (size_by_model typed).0, (size_by_model typed).1, h.1.lower)
+  share_column : {β : Lifetime} (W : Assertion) (σ : Token) (T : Name) → σ.lifetime ⊑ β
+      → (p : Pointer) (ms : List Model)
+      → Update (world W) (borrow β (values_at T p ms) ∗ alive σ) (shared_places T β p ms ∗ alive σ)
+  share_column _ _ _ _ _ [] = entailed (mono forget itself)
+  share_column {β} W σ T lasts p (m ∷ rest) = by do
+    let q = offset_by p (size_of T)
+    begin [ "both" ]
+    update [ "both" ] [ "first", "rest" ] (borrow_split W σ (fplace T m p) (values_at T q rest) lasts)
+    update [ "rest" ] [ "rest", "alive" ] (share_column {β = β} W σ T lasts q rest)
+    update [ "first", "alive" ] [ "first", "alive" ]
+        (borrow_iff W σ (fplace T m p) (flent_place T whole m p) lasts (place_lent m p T) (lent_place m p T))
+    update [ "first" ] [ "first" ] (share W β T whole m p)
+    finish [ "first", "rest", "alive" ] (assoc' _ _ _)
 
-    pub to_usable : (address capacity align : ℕ) → 0 < align
-        → IsUsed (calls_function private.collections-btree_map-block-usable-contract)
-        → CanCall B τ t (callee_at private.collections-btree_map-block-usable-contract S.declarations (record {}))
-            [ (usize_type, a_usize address), (usize_type, a_usize capacity), (usize_type, a_usize align) ] emp
-            (a_size λ n. n ≡ usable address capacity align) usize_type
-    to_usable address capacity align positive it =
-        let f = private.collections-btree_map-block-usable-contract in
-        by_contract (callee_contract B f (record {}))
-          (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) it) (tt, tt))
-          (scalars [ a_usize address, a_usize capacity, a_usize align ]) refl
-          (⊑_static, passed_on B t _ suits, calls_down B 1)
-          (and_size G address (and_size G capacity (and_size G align itself))
-            ⨾ with_plain λ _. Written.asking_no_more B.wanted positive)
-          λ v typed. plain_part G _ _ v ⨾ for_each λ h.
-            give (number_of (scalar_model v), (size_by_model typed).0, (size_by_model typed).1, h.1.lower)
+  mod _ (defined : Defines types.collections-btree_map-block-Block-head.id block_meaning)
+      (K V : Name) where
+    abbrev self : Concrete
+    self = concrete_of (Block K V)
 
-    mod _ (K V : Name) (capacity : ℕ) (laid : HasLayout (concrete_of V))
-        (wide : IsUsed on_this_target) where
-      abbrev pub sizes : List Typed
-      sizes =
-          [ (usize_type, a_usize capacity), (usize_type, a_usize (size_of K)), (usize_type, a_usize (size_of V)),
-            (usize_type, a_usize (align_of V)) ]
+    pub block_in : (m : Model) (v : Value) → mean (fblock K V m (first_key v)) ⊢ own (Block K V) m v
+    block_in m v = block_defined K V m (first_key v) ⨾ pack m v defined self (arguments_of (Block K V))
 
-      pub to_is_possible : IsUsed (calls_function private.collections-btree_map-block-is_possible-contract)
-          → CanCall B τ t
-              (callee_at private.collections-btree_map-block-is_possible-contract S.declarations (record {}))
-              sizes emp
-              (λ v. truth (bool_of v ≡ true
-                → IsSize (size (concrete_of K) (concrete_of V) capacity)
-                  × IsNear (concrete_of K) (concrete_of V) capacity))
-              bool_type
-      to_is_possible it =
-          let f = private.collections-btree_map-block-is_possible-contract in
-          by_contract (callee_contract B f (record {}))
-            (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) it) (tt, tt))
-            (scalars (values_of sizes)) refl (⊑_static, passed_on B t _ suits, calls_down B 1)
-            (and_size G capacity (and_size G (size_of K) (and_size G (size_of V) (and_size G (align_of V) itself)))
-              ⨾ with_plain λ _. Written.asking_no_more B.wanted (is_positive laid))
-            λ v _. plain_part G _ _ v ⨾ for_each λ h.
-              give λ yes.
-                let (is_small, is_near) = h.1.lower (said_so v yes) in
-                (omega only (is_small, same_width wide), is_near)
+    pub block_out : (m : Model) (v : Value) → own (Block K V) m v ⊢ mean (fblock K V m (first_key v))
+    block_out m v = unpack self m v defined (arguments_of (Block K V)) (block_varies _ K V m v)
 
-      pub to_block_size : IsUsed (calls_function private.collections-btree_map-block-block_size-contract)
-          → IsSize (size (concrete_of K) (concrete_of V) capacity)
-          → CanCall B τ t (callee_at private.collections-btree_map-block-block_size-contract S.declarations (record {}))
-              sizes emp (a_size λ n. n ≡ size (concrete_of K) (concrete_of V) capacity) usize_type
-      to_block_size it is_small =
-          let f = private.collections-btree_map-block-block_size-contract in
-          by_contract (callee_contract B f (record {}))
-            (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) it) (tt, tt))
-            (scalars (values_of sizes)) refl (⊑_static, passed_on B t _ suits, calls_down B 1)
-            (and_size G capacity (and_size G (size_of K) (and_size G (size_of V) (and_size G (align_of V) itself)))
-              ⨾ with_plain λ _. Written.asking_no_more B.wanted
-                  (record { positive = is_positive laid; fits = omega only (is_small, same_width wide) }))
-            λ v typed. plain_part G _ _ v ⨾ for_each λ h.
-              give (number_of (scalar_model v), (size_by_model typed).0, (size_by_model typed).1, h.1.lower)
+    abbrev view_by : (key value : Concrete) → Lifetime → Model → Pointer → Assertion
+    view_by key value κ m p =
+        exists λ (z : (v : Value) × HasType self v × IsBlock key value m (first_key v)).
+          readable self κ p z.0 ∗ shared_columns key value K V m (first_key z.0) κ
 
-      pub to_shortcut : (start : ℕ) → IsUsed (calls_function private.collections-btree_map-block-shortcut-contract)
-          → start ≤ capacity
-          → IsSize (size (concrete_of K) (concrete_of V) capacity)
-          → CanCall B τ t (callee_at private.collections-btree_map-block-shortcut-contract S.declarations (record {}))
-              ((usize_type, a_usize start) ∷ sizes) emp
-              (a_size λ n. n ≡ shortcut (concrete_of K) (concrete_of V) start capacity) usize_type
-      to_shortcut start it inside is_small =
-          let f = private.collections-btree_map-block-shortcut-contract in
-          by_contract (callee_contract B f (record {}))
-            (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) it) (tt, tt))
-            (scalars (a_usize start ∷ values_of sizes)) refl (⊑_static, passed_on B t _ suits, calls_down B 1)
-            (and_size G start (
-                and_size G capacity (and_size G (size_of K) (and_size G (size_of V) (and_size G (align_of V) itself))))
-              ⨾ with_plain λ _. Written.asking_no_more B.wanted
-                  (record { inside = (inside, is_positive laid); fits = omega only (is_small, same_width wide) }))
-            λ v typed. plain_part G _ _ v ⨾ for_each λ h.
-              give (number_of (scalar_model v), (size_by_model typed).0, (size_by_model typed).1, h.1.lower)
+    abbrev pub block_view : Lifetime → Model → Pointer → Assertion
+    block_view κ m p = mean ((definition self K V).lent κ m p)
 
-      pub to_distance : (kept start : ℕ)
-          → IsUsed (calls_function private.collections-btree_map-block-distance_by-contract)
-          → start ≤ capacity
-          → IsSize (size (concrete_of K) (concrete_of V) capacity)
-          → kept ≡ shortcut (concrete_of K) (concrete_of V) start capacity
-          → CanCall B τ t
-              (callee_at private.collections-btree_map-block-distance_by-contract S.declarations (record {}))
-              ((usize_type, a_usize kept) ∷ (usize_type, a_usize start) ∷ sizes) emp
-              (a_size λ n. n ≡ distance K V start capacity) usize_type
-      to_distance kept start it inside is_small is_right =
-          let f = private.collections-btree_map-block-distance_by-contract in
-          by_contract (callee_contract B f (record {}))
-            (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) it) (tt, tt))
-            (scalars (a_usize kept ∷ a_usize start ∷ values_of sizes)) refl
-            (⊑_static, passed_on B t _ suits, calls_down B 1)
-            (and_size G kept (and_size G start (
-                and_size G capacity (and_size G (size_of K) (and_size G (size_of V) (and_size G (align_of V) itself)))))
-              ⨾ with_plain λ _. Written.asking_no_more B.wanted
-                  (record { inside = (inside, is_positive laid); fits = omega only (is_small, same_width wide);
-                    is_right = is_right }))
-            λ v typed. plain_part G _ _ v ⨾ for_each λ h.
-              give (number_of (scalar_model v), (size_by_model typed).0, (size_by_model typed).1, h.1.lower)
+    block_shares : (ϝ κ : Lifetime) (m : Model) (p : Pointer) (b : Name) (β : Lifetime)
+        → Subtype b (arguments_of (Block K V))
+        → Shares (item self types.collections-btree_map-block-Block-head.id b) (block_meaning b) ϝ κ β m p
+            (block_view κ m p)
+    block_shares ϝ κ m p _ β
+        (sub_args sub_fixed (sub_args {a = T} for_keys (sub_args {a = U} for_values sub_nothing))) =
+        let b = args (arg_0 (arguments_of (Block K V))) (args T (args U nothing)) in
+        let It = item self types.collections-btree_map-block-Block-head.id b in
+        let key = concrete_of T in
+        let value = concrete_of U in
+        record {
+          begins = λ r W σ lasts _. by do
+            begin [ "both" ]
+            update [ "both" ] [ "all" ] (freeze_bytes W σ It r m p lasts)
+            v ← obtain "all" itself
+            typed ← obtain "all" itself
+            have [ "all" ] [ "bytes", "borrow", "alive" ] itself
+            let opens = unpack self m v defined b (block_varies _ T U m v)
+            update [ "borrow", "alive" ] [ "opened", "block" ] (borrow_open W σ (fown It m v) lasts)
+            facts ← learn [ "block" ] (opens ⨾ for_each λ h. forget ⨾ give h)
+            update [ "opened", "block" ] [ "borrow" ] (borrow_close W β σ (fown It m v))
+            update [ "borrow" ] [ "borrow" ] (
+                borrow_iff W σ (fown It m v) (fcolumns key value T U m (first_key v)) lasts
+                  (opens ⨾ for_each λ _. itself)
+                  (give facts ⨾ block_defined T U m (first_key v) ⨾ pack m v defined self b))
+            let ks = keys_from key value T U m (first_key v)
+            let vs = values_from key value T U m (first_key v)
+            let Later = values_at (Slot U) vs (value_slots m)
+            let Rest = remains {𝓁} key value ks (length (key_slots m))
+            update [ "borrow" ] [ "keys", "borrow" ]
+                (borrow_split W σ (values_at (Slot T) ks (key_slots m)) (Later ⋆ Rest) lasts)
+            update [ "borrow" ] [ "values", "_", "alive" ] (borrow_split W σ Later Rest lasts)
+            update [ "keys", "alive" ] [ "keys", "alive" ] (share_column W σ (Slot T) lasts ks (key_slots m))
+            update [ "values", "alive" ] [ "values", "alive" ] (share_column W σ (Slot U) lasts vs (value_slots m))
+            have [ "bytes", "keys", "values" ] [ "view" ] itself
+            finish [ "view", "alive" ] (mono (choosing _ (v, typed, facts) itself) itself);
+          begins_pinned = tt;
+          twice = for_each λ z.
+              both_twice (fractured_twice _ _) (
+                both_twice (shared_places_twice (Slot T) β _ (key_slots m))
+                  (shared_places_twice (Slot U) β _ (value_slots m)))
+              ⨾ mono (choosing _ z itself) (choosing _ z itself);
+          shortens =
+              comm _ _
+              ⨾ (for_each_beside _ _ λ z. choosing _ z (
+                  comm _ _
+                  ⨾ both_included κ β _ _ (fractured_included κ β _) (
+                      both_included κ β _ _
+                        (shared_places_included (Slot T) κ β _ (key_slots m)
+                          ⨾ shared_places_below (sub_slot for_keys) (⊑_refl {α = κ}) _ (key_slots m))
+                        (shared_places_included (Slot U) κ β _ (value_slots m)
+                          ⨾ shared_places_below (sub_slot for_values) (⊑_refl {α = κ}) _ (value_slots m)))))
+              ⨾ along (λ (c : Concrete × Concrete). view_by c.0 c.1 κ m p)
+                  λ i. (same_concrete for_keys i, same_concrete for_values i);
+        }
 
-    pub to_lent_slots : {column p : Pointer} {all : List Model} {start count : ℕ}
-        (T : SourceType) (κ : Lifetime) (γ : ℕ)
-        → IsTail T.name column all start p count
-        → let ms = drop start all in
-          let f = core.slice-from_raw_parts_mut-contract in
-          let g : f.Generics = record { T = core.slot-Slot-source S.declarations T; T-lives = [] } in
-          IsUsed (calls_function f)
-          → HasVariants (concrete_of (LentSlots κ T.name)) false [ [ non_null_type, usize_type ] ]
-          → τ.lifetime ⊑ κ
-          → CanCall B τ t (callee_at f S.declarations g)
-              [ (raw_pointer_type, ptr p), (usize_type, a_usize count) ]
-              (mean (borrowed_values_at (Slot T.name) κ γ p ms)) (a_slice (LentSlots κ T.name) (mut γ (listed ms)))
-              (concrete_of (LentSlots κ T.name))
-    to_lent_slots {p = p} {all} {start} {count} T κ γ tail it declared lasts =
-        let ms = drop start all in
-        let f = core.slice-from_raw_parts_mut-contract in
-        let g : f.Generics = record { T = core.slot-Slot-source S.declarations T; T-lives = [] } in
-        by_contract (callee_contract B f g)
-          (the_callee G B f g (use_among G B.callees used uses (calls_function f) it) (tt, (for_ever, tt)))
-          (record {
-            ghost = (λ _. κ, record { lower = record { name = γ; models = ms } });
-            models = listed [ scalar_model (ptr p), number count ];
-            values = to_values [ ptr p, a_usize count ];
-          }, tt)
-          refl (⊑_meet lasts ⊑_static, passed_on B t _ suits, calls_down B 1)
-          (add_emp
-            ⨾ mono (give tail.parts) itself
-            ⨾ only_starred (and_scalar G _ (ptr p) (and_size G count itself))
-                λ _. asking_within B.wanted (record { lower = tail.counts }) ⊑_static)
-          λ v. is_slice (LentSlots κ T.name) _ v _ declared
+    pub look_block : {κ : Lifetime} (τ : Token) (m : Model) (p : Pointer)
+        → τ.lifetime ⊑ κ
+        → shared (Block K V) κ m p ∗ alive τ ⇛ block_view κ m p ∗ alive τ
+    look_block {κ} τ m p lasts =
+        look self τ m p _ defined (arguments_of (Block K V)) lasts (block_shares τ.lifetime κ m p)
 
-    pub to_shared_slots : {column p : Pointer} {all : List Model} {start count : ℕ}
-        (T : SourceType) (lives κ : Lifetime)
-        → IsTail T.name column all start p count
-        → let ms = drop start all in
-          let f = core.slice-from_raw_parts-contract in
-          let g : f.Generics = record { T = core.slot-Slot-source S.declarations T; T-lives = lives } in
-          IsUsed (calls_function f)
-          → HasVariants (concrete_of (SharedSlots κ T.name)) false [ [ non_null_type, usize_type ] ]
-          → AreMet G B.wanted.is_total B.witnesses (f.at_generics S.declarations g).constraints
-          → τ.lifetime ⊑ meet κ B.witnesses.during
-          → κ ⊑ lives
-          → CanCall B τ t (callee_at f S.declarations g) [ (raw_pointer_type, ptr p), (usize_type, a_usize count) ]
-              (shared_places (Slot T.name) κ column all) (a_slice (SharedSlots κ T.name) (listed ms))
-              (concrete_of (SharedSlots κ T.name))
-    to_shared_slots {column} {p} {all} {start} {count} T lives κ tail it declared met lasts inside =
-        let ms = drop start all in
-        let f = core.slice-from_raw_parts-contract in
-        let g : f.Generics = record { T = core.slot-Slot-source S.declarations T; T-lives = lives } in
-        by_contract (with_bound B f g)
-          (bounded_callee G B f g (use_among G B.callees used uses (calls_function f) it) (tt, met))
-          (record {
-            ghost = (λ _. κ, record { lower = record { models = ms } });
-            models = listed [ scalar_model (ptr p), number count ];
-            values = to_values [ ptr p, a_usize count ];
-          }, tt)
-          refl (lasts, passed_on B t _ suits, may_call_at B B.witnesses.during B.witnesses.level 1)
-          (shared_drop (Slot T.name) κ column start all
-            ⨾ along (λ q. shared_places (Slot T.name) κ q ms) tail.begins
-            ⨾ add_emp
-            ⨾ mono (give tail.parts) itself
-            ⨾ only_starred (and_scalar G _ (ptr p) (and_size G count itself))
-                λ _. asking_within B.wanted (record { lower = tail.counts }) inside)
-          λ v. is_slice (SharedSlots κ T.name) _ v _ declared
+  -- ---- Its one field
+
+  abbrev pub pointing : Concrete → Pointer → Value
+  pointing c p = aggregate c 0 (to_values [ ptr p ])
+
+  mod _ {c : Concrete} (declared : HasVariants c false [ [ non_null_type ] ]) where
+    pub is_pointing : {v : Value} → HasType c v → v ≡ pointing c (first_key v)
+    is_pointing typed =
+        let (_, is, each) = struct_value declared typed in
+        subst (λ v. v ≡ pointing c (first_key v)) is
+          (ap (λ v. aggregate c 0 (to_values [ v ])) (typed_raw (as_raw each.0)).0)
+
+    abbrev pub field_at : Share → (place p : Pointer) → Assertion
+    field_at q place p = points non_null_type q (field_pointer c 0 0 place) (ptr p) ∗ remainder c q place 0
+
+    pub field_in : (q : Share) (place p : Pointer) → field_at q place p ⊢ points c q place (pointing c p)
+    field_in q place p = fields_points q place (the_variant declared 0 refl) (ptr p, tt)
+
+    pub field_out : (q : Share) (place : Pointer) {v : Value} → HasType c v
+        → points c q place v ⊢ field_at q place (first_key v)
+    field_out q place {v} typed =
+        along (points c q place) (is_pointing typed)
+        ⨾ points_fields q place (the_variant declared 0 refl) (ptr (first_key v), tt)
+
+    pub field_back : (q : Share) (place : Pointer) {v : Value} → HasType c v
+        → field_at q place (first_key v) ⊢ points c q place v
+    field_back q place {v} typed = field_in q place (first_key v) ⨾ along (points c q place) (sym (is_pointing typed))

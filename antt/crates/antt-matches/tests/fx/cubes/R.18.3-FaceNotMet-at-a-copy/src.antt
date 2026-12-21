@@ -1,9 +1,10 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prelude use Bool, true, false, S¹, pt, loop
-
-abbrev pub sw3 : Bool → S¹ → Bool
-sw3 b pt = b
-sw3 true (loop i) = false
-sw3 false (loop i) = false
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data W : Type 0 where
+  w0 : W
+  w1 : W → W
+  p : (i : 𝕀) → W [ i = 0 ↦ w0 | i = 1 ↦ w0 ]

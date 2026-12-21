@@ -1,1204 +1,842 @@
--- Copyright (c) 2025 Salvatore Mercuri. All rights reserved.
+-- Copyright (c) 2018 Robert Y. Lewis. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Salvatore Mercuri
+-- Authors: Robert Y. Lewis
 -- Modified by Anthropic, 2026-12-13
 --
--- # Isomorphisms between adic completions of `ℚ` and `ℚ_⟨ p ⟩`
+-- # Hensel's lemma on `ℤ_⟨ p ⟩`
 --
--- Let `R` have field of fractions `ℚ`. If `v : HeightOneSpectrum R`, then the adic completion of
--- `ℚ` at `v` is the uniform space completion of `ℚ` with respect to the `v`-adic valuation. On the
--- other hand, `ℚ_⟨ p ⟩` is the `p`-adic numbers, defined as the completion of `ℚ` with respect to
--- the `p`-adic norm using the completion of Cauchy sequences. This file constructs continuous
--- `ℚ`-algebra isomorphisms between the two, as well as continuous `ℤ`-algebra isomorphisms for
--- their respective rings of integers.
+-- This file proves Hensel's lemma on `ℤ_⟨ p ⟩`, roughly following Keith Conrad's writeup:
+-- <http://www.math.uconn.edu/~kconrad/blurbs/gradnumthy/hensel.pdf>
 --
--- Isomorphisms are provided in both directions, allowing traversal of the following diagram:
--- ```
--- HeightOneSpectrum R <---------------------------------->  Nat.Primes
---           |                                                  |
---           |                                                  |
---           v                                                  v
--- HeightOneSpectrum.adic_completion_integers ℚ v  <------>  ℤ_⟨ p ⟩
---           |                                                  |
---           |                                                  |
---           v                                                  v
--- HeightOneSpectrum.AdicCompletion ℚ v  <---------------->  ℚ_⟨ p ⟩
--- ```
+-- Hensel's lemma gives a simple condition for the existence of a root of a polynomial.
 --
--- ## Main definitions
--- - `Rat.HeightOneSpectrum.primes_equiv` : the equivalence between height-one prime ideals of
---   `R` and prime numbers in `ℕ`.
--- - `Rat.HeightOneSpectrum.adic_completion-padic_equiv v` : the continuous `ℚ`-algebra isomorphism
---   from the adic completion of `ℚ` at `v` to `ℚ_⟨ Rat.HeightOneSpectrum.primes_equiv v ⟩`.
--- - `Padic.adic_completion_equiv p` : the continuous `ℚ`-algebra isomorphism from `ℚ_⟨ p ⟩` to the
---   adic completion of `ℚ` at the inverse image of `p` under `Rat.HeightOneSpectrum.primes_equiv`.
--- - `Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv v` : the continuous `ℤ`-algebra
---   isomorphism from the ring of integers of the adic completion of `ℚ` at `v` to
---   `ℤ_⟨ Rat.HeightOneSpectrum.nat_generator v ⟩`.
--- - `PadicInt.adic_completion_integers_equiv p` : the continuous `ℤ`-algebra isomorphism from
---   `ℤ_⟨ p ⟩` to the ring of integers of the adic completion of `ℚ` at the inverse image of `p`
---   under `Rat.HeightOneSpectrum.primes_equiv`.
+-- The proof and motivation are described in the paper
+-- [R. Y. Lewis, *A formal proof of Hensel's lemma over the p-adic integers*][lewis2019].
+--
+-- ## References
+--
+-- * <http://www.math.uconn.edu/~kconrad/blurbs/gradnumthy/hensel.pdf>
+-- * [R. Y. Lewis, *A formal proof of Hensel's lemma over the p-adic integers*][lewis2019]
+-- * <https://en.wikipedia.org/wiki/Hensel%27s_lemma>
+--
+-- ## Tags
+--
+-- p-adic, p adic, padic, p-adic integer
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Algebra.Tower.IsScalarTower
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-use mathlib.Algebra.Field.Defs.Field
-from mathlib.Algebra.Field.Rat use Rat-field
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.WithOne.Defs use ◌ᵐ⁰
-from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
-from mathlib.Algebra.Order.Monoid.TypeTags use Multiplicative-is_ordered_cancel_monoid
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
-    Multiplicative-linear_order, Multiplicative-preorder
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Algebra.Prime.Defs use Prime, Primeᵖ
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Defs.Ring
-use mathlib.Algebra.Ring.Defs.Semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_ring, Rat-comm_semiring
-from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_subsemiring_class
-use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.HEq
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, map-int_cast
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Data.Rat.Cast.Defs use eq-rat_cast, map-rat_cast
-from mathlib.Data.Rat.Defs use Rat-nontrivial
-use mathlib.Data.Set.Operations.BijOn
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Instances.Parts.Analysis use
-    basics, fields, lattices, linear_ordered_monoids, normed_fields, number_algebras,
-    product_spaces, ring_homs, subrings, type_tags, with_ends
-from mathlib.Instances.Parts.Commutative use commutative_algebra
-use mathlib.Logic.Equiv.Defs.EquivLike
-from mathlib.NumberTheory.NumberField.Basic use
-    RingOfIntegers-algebra, RingOfIntegers-coded, RingOfIntegers-comm_ring,
-    RingOfIntegers-is_integral_closure, 𝓞◌
-use mathlib.NumberTheory.NumberField.Basic.RingOfIntegers
-use mathlib.NumberTheory.Padics as Up
+from mathlib.Algebra.Order.CauSeq.Basic use
+    CauSeq, CauSeq-coded, CauSeq-equiv, CauSeq-unwrap-cast, CauSeq-wrap-cast, IsCauSeq
+use mathlib.Algebra.Order.CauSeq.Basic.IsCauSeq
+use mathlib.Algebra.Order.GroupWithZero.Basic.Bound
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+use mathlib.Analysis.Normed.Ring.Basic.NormMulClass
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Base.Real.Carry use field
+use mathlib.Core.Core.Setoid
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Data.Zero use npow_rec
+use mathlib.Core.Prelude.Or
+from mathlib.Instances.Parts.Topology use
+    add_groups, basics, groups_with_zero, lattices, metric_spaces, naturals, ordered_rings,
+    readings, real_line, topological_rings
 from mathlib.NumberTheory.Padics.PadicIntegers use
-    PadicInt, PadicInt-coded, PadicInt-comm_ring, PadicInt-normed_comm_ring, PadicInt-unwrap-cast,
-    PadicInt-wrap-cast, ℤ_⟨◌⟩
+    PadicInt, PadicInt-coded, PadicInt-comm_ring, PadicInt-complete, PadicInt-has_norm,
+    PadicInt-metric_space, PadicInt-norm_mul_class, PadicInt-norm_one_class,
+    PadicInt-normed_comm_ring, PadicInt-unwrap-cast, ℤ_⟨◌⟩
+use mathlib.NumberTheory.Padics.PadicIntegers.Padic
+use mathlib.NumberTheory.Padics.PadicIntegers.PadicInt
 from mathlib.NumberTheory.Padics.PadicNumbers use
-    Padic, Padic-char_zero, Padic-coded, Padic-comm_ring, Padic-field, Padic-normed_field, ℚ_⟨◌⟩
+    Padic, Padic-coded, Padic-field, Padic-has_div, Padic-normed_field, ℚ_⟨◌⟩
+use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+from mathlib.Order.MinMax use max-le-max
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, AlgHom-fun_like-coe, Algebra,
-    Algebra-id, Algebra-to_module, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid_with_zero, DivisionRing-to_ring, Field-to_comm_ring, Ideal,
-    Int-comm_ring, Int-has_add, Int-has_mul, Int-is_domain, InvOneClass-to_one,
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid,
-    LinearOrderedCommMonoidWithZero-to_linear_order, MulOne-to_mul, MulOne-to_one, Nat-has_dvd,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-to_add_comm_group,
-    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Submodule-has_bot,
-    Submodule-set_like, WithZero-linear_ordered_comm_monoid_with_zero, abs, algebra_map,
-    map-nat_cast, ℕ↑, ↑ℤ◌, ◌→+*◌, ◌≃+*◌
-from mathlib.Prelude.Analysis use SeminormedRing-to_pseudo_metric_space
+    AddCommMagma-to_add, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
+    AddZero-to_add, Algebra, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring, CommSemiring-to_semiring, Distrib-right_distrib_class,
+    Distrib-to_add, Distrib-to_mul, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, IsStrictOrderedRing-to_char_zero,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, Nat-monoid_with_zero, NegZeroClass-to_neg,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, NonUnitalSemiring-to_semigroup_with_zero,
+    PosMulStrictMono-to_pos_mul_mono, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
+    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    add-add-neg_cancel'_right, add-neg_cancel, add-neg_cancel_comm_assoc, add-sub_cancel, add_assoc,
+    add_comm, algebra_map, distrib_of_semiring, div-le-div_of_nonneg_right, div-lt-one, div-lt_iff₀,
+    div-pos, div-pow, div-sq_cancel, eq-neg_of_add-eq-zero_left, eq-zero-or-eq-zero_of_mul-eq-zero,
+    eq_of_sub-eq-zero, mul-div-mul_left, mul-div_assoc, mul-div_cancel₀, mul-le-mul_of_nonneg_left,
+    mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_left, mul-lt_iff_lt-one_right, mul-neg, mul-zero,
+    mul_assoc, mul_nonneg, mul_zero_one_class_of_semiring, neg-add_cancel_left, one-mul,
+    pow-le-pow_left₀, pow-le-pow_of_le-one, pow-lt-one₀, pow-lt-pow_right_of_lt-one₀, pow-mul,
+    pow-ne-zero, pow-one, pow_nonneg, pow_right_mono₀, right_distrib, sq, sub-add-sub_cancel,
+    sub-eq-add-neg, sub-zero, sub_self, two-ne-zero, zero-add, ◌[X]
+from mathlib.Prelude.Analysis use
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup-to_normed_add_group, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_norm_mul_class,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, NormedRing-to_norm,
+    NormedRing-to_ring, NormedRing-to_seminormed_ring, Real-div_inv_monoid, Real-field,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_norm,
+    SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedRing-to_pseudo_metric_space,
+    continuous-norm, norm, norm-div, norm-eq-zero, norm-mul, norm-neg, norm-pos_iff, norm-pow,
+    norm-sub_rev, norm-zero, norm_nonneg, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Add, Coded, El, Mul, ap, dec, eqv, iff_by, in_all, in_eq, in_refl, logic, obtain, out_eq, refl,
-    subst, sym, ℕ, ℤ, ↔-false, ⇑, ⇓, ∀ᵖ, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧,
-    ⟨◌⟩
+    Coded, El, Subtype, ap, ap_proof, ap₂, by_em, code_of, dec, enc, fun_ext, in_eq, in_refl, logic,
+    max, obtain, or_inl, out_eq, refl, subst, subst⁻¹, suc, suppose_not, sym, zero, Ω, ℕ, ℕ#, ↔_mpr,
+    ⇑, ⇓, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌^◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌,
+    ◌≥◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    BijOn, Equiv-equiv_like-coe, Fact, Injective, SemilatticeInf-to_partial_order, Set,
-    Set-has_membership, SurjOnᵖ, Surjective, cast, cast-eq, cast-heq, eq-cast_iff_heq, forall_eq,
-    ⊥ₒ, ◌≍◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use Continuous
-from mathlib.RingTheory.DedekindDomain.AdicValuation use
-    HeightOneSpectrum-AdicCompletion-algebra, HeightOneSpectrum-AdicCompletion-coded,
-    HeightOneSpectrum-AdicCompletion-field, HeightOneSpectrum-AdicCompletion-uniform_space
-from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
-use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
-from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use
-    HeightOneSpectrum, HeightOneSpectrum-coded, HeightOneSpectrum-is_prime
-from mathlib.RingTheory.Ideal.Maps use Ideal-map_is_prime_of_equiv
-from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing-principal
-use mathlib.RingTheory.IntegralClosure.IntegrallyClosed.IsIntegrallyClosed
-use mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral
-from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing, Rat-is_fraction_ring
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
-from mathlib.RingTheory.Valuation.Basic use Valuation-fun_like-coe
-from mathlib.RingTheory.Valuation.ValuationSubring use
-    ValuationSubring-coded, ValuationSubring-comm_ring_subtype_mem, ValuationSubring-set_like,
-    ValuationSubring-set_like-coe, ValuationSubring-set_like-sort, ValuationSubring-subring_class
-from mathlib.Topology.Algebra.Algebra.Equiv use
-    ContinuousAlgEquiv-equiv_like, ContinuousAlgEquiv-equiv_like-coe, ◌≃A⟨◌⟩◌
-use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
-from mathlib.Topology.Algebra.Field use
-    IsTopologicalDivisionRing, IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.UniformField use CompletableTopField, UniformSpace-Completion-field
-from mathlib.Topology.Algebra.UniformRing use UniformSpace-Completion-ring
-from mathlib.Topology.Algebra.Valued.ValuationTopology use Valued-to_is_uniform_add_group, Valued-v
-from mathlib.Topology.Algebra.Valued.ValuedField use Valued-valued_completion
-use mathlib.Topology.Algebra.Valued.ValuedField.Valued
-from mathlib.Topology.Algebra.Valued.WithVal use
-    WithVal, WithVal-coded, WithVal-field, WithVal-is_topological_ring_of_valued,
-    WithVal-is_uniform_add_group_of_valued, WithVal-ring, WithVal-uniform_space_of_valued,
-    WithVal-valued
-use mathlib.Topology.Algebra.Valued.WithVal.WithVal
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-use mathlib.Topology.UniformSpace.AbstractCompletion.AbstractCompletion
-from mathlib.Topology.UniformSpace.Completion use
-    UniformSpace-Completion-coded, UniformSpace-Completion-uniform_space
-from mathlib.Topology.UniformSpace.Equiv use UniformEquiv-equiv_like-coe, ◌≃ᵤ◌
-use mathlib.Topology.UniformSpace.Equiv.UniformEquiv
-from std.Equiv use ◌≃◌
+    Fact, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, le_of_lt, le_rfl, le_trans,
+    lt_irrefl, lt_of_le_of_lt, lt_of_le_of_ne, max-eq_right, max-eq_right_of_lt, max-lt, mt,
+    ne_of_gt, ne_of_lt, nonempty_of_inhabited
+from mathlib.Prelude.Topology use
+    ContinuousAtᵖ, EventuallyEqᵖ, Tendsto, at_top, gt-mem-nhds, squeeze_zero, 𝓝◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+use mathlib.Topology.Continuous.Continuous
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, cast_apply, inv_fun, mk, symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use cast, trans
-  unfoldable pub from mathlib.Topology.UniformSpace.Equiv.Equiv use
-      to_uniform_equiv_of_is_uniform_inducing
-mod HeightOneSpectrum where
-  pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum use
-      AdicCompletion, adic_completion_integers
-mod Ideal where
-  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use
-      Prime-span-singleton_iffᵖ, map-Prime_of_equiv
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
-      apply_mem_of_equiv_iff, comap, comap-map_of_Bijective, map, map-comap_of_Surjective,
-      map-eq-bot_iff_of_Injective, map_symm
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span, span-singleton-abs
-  pub from mathlib.RingTheory.PrincipalIdealDomain.Ideal use span-singleton-generator
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
-
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
-  pub from mathlib.Algebra.GcdMonoid.Nat.Int use Associated-iff_nat_abs
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use of_nat-dvd
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
-  pub mod Prime where
-    pub from mathlib.RingTheory.Int.Basic.Int.Prime use iff_nat_abs-Prime
-
-mod IsIntegralClosure where
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use
-      algebra_map-lift, is_integral
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs.IsIntegralClosure use
-      algebra_map-Injective
-  unfoldable pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use
-      equiv
-
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-
+mod CauSeq where
+  pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq use equiv-lim, lim
+  pub from mathlib.Topology.MetricSpace.CauSeqFilter.CauSeq use Tendsto-limit
+  unfoldable pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use LimZeroᵖ, const, of_eq
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use mul
+mod Even where
+  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
+  pub from mathlib.Algebra.Ring.Parity.Even use neg-pow, two, two-mul
 mod Nat where
-  pub from mathlib.Algebra.Order.Ring.Int.Nat use cast-nat_abs
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primes, Primeᵖ
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
-    pub from mathlib.Data.Nat.Prime.Int.Nat.Prime use iff_Prime_intᵖ
-
-pub mod Padic where
-  unfoldable pub from mathlib.NumberTheory.Padics.WithVal.Padic use
-      with_val_ring_equiv, with_val_uniform_equiv
-
-pub mod PadicInt where
-  pub from mathlib.NumberTheory.Padics.PadicIntegers.PadicInt use subring
-  unfoldable pub from mathlib.NumberTheory.Padics.WithVal.PadicInt use
-      with_val_integers_ring_equiv, with_val_integers_uniform_equiv
-
-pub mod Rat where
-  pub from mathlib.Base.Rat.Rat use den
-  pub from mathlib.NumberTheory.NumberField.Basic.Rat use ring_of_integers_equiv
-  pub from mathlib.NumberTheory.Padics.PadicNumbers.Rat use
-      padic_valuation, padic_valuation-le-one_iff
-  pub from mathlib.RingTheory.DedekindDomain.AdicValuation.Rat use valuation-le-one_iff_den
-
-mod RingEquiv where
-  pub from mathlib.Algebra.Ring.Equiv.RingEquiv use bijective, injective, refl, surjective
-  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use
-      cast, of_ring_hom, symm, to_ring_hom, trans
-  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingEquiv use restrict
-
-mod RingHom where
-  pub from mathlib.Data.Int.CharZero.RingHom use Injective-Int
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use restrict
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.RingHom use dom_restrict
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use image
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod Submodule where
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span-eq-bot
-
-  pub mod IsPrincipal where
-    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use generator
-    pub from mathlib.RingTheory.PrincipalIdealDomain.Submodule.IsPrincipal use
-        Associated-generator-span_self, Prime-generator_of_IsPrime
-
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left, le-add_right
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_le
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-of_nat
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-map, derivative·
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, map
+  pub from mathlib.Algebra.Polynomial.Identities.Polynomial use binom_expansion, eval_sub_factor
+  pub from mathlib.Topology.Algebra.Polynomial.Polynomial use continuous_at
 mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
   pub from mathlib.Core.Prelude.Subtype use property
-  pub from mathlib.Data.Subtype.Subtype use heq_iff_coe-heq
+pub mod Tendsto where
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use iff_norm-sub-Tendsto-zero
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use
+      pow-at_top-at_top_of_one-lt, pow-at_top-nhds-zero_of_lt-one
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr, congr', eventually
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
+pub padic-Polynomial-dist {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ (F : R [X]) (x y : ℤ_⟨ p ⟩)
+    → ‖ Polynomial.aeval· x F - Polynomial.aeval· y F ‖ ≤ ‖ x - y ‖
+padic-Polynomial-dist {R} {p} F x y =
+    let z = Polynomial.eval_sub_factor (Polynomial.map (algebra_map R ℤ_⟨ p ⟩) F) x y in
+    let hz : Polynomial.aeval· x F - Polynomial.aeval· y F ≡ z.0 * (x - y) =
+      ap₂ (λ a b. a - b) (sym (Polynomial.eval-map-algebra_map F x))
+        (sym (Polynomial.eval-map-algebra_map F y))
+      ∙ out_eq z.1 in
+    let e : ‖ Polynomial.aeval· x F - Polynomial.aeval· y F ‖ ≡ ‖ z.0 ‖ * ‖ x - y ‖ =
+      ap (λ w. ‖ w ‖) hz ∙ norm-mul z.0 (x - y) in
+    subst (λ t. t ≤ ‖ x - y ‖) (sym e)
+      (subst (λ t. ‖ z.0 ‖ * ‖ x - y ‖ ≤ t) (one-mul ‖ x - y ‖)
+        (mul-le-mul_of_nonneg_right (PadicInt.norm-le-one z.0) (norm_nonneg (x - y))))
 
-  pub mod Completion where
-    pub from mathlib.Topology.Algebra.UniformField.UniformSpace.Completion use field
-    unfoldable pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
-        coe_ring_hom, extension_hom, map_ring_equiv, map_ring_hom
-    unfoldable pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
-        extension, map_equiv
+comp-Tendsto-lim : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {F : ℤ_⟨ p ⟩ [X]} (ncs : CauSeq ℤ_⟨ p ⟩ norm)
+    → Tendsto
+        (λ (i : ℕ). Polynomial.eval ((⇓ ncs).0 i) F)
+        at_top
+        (𝓝 (Polynomial.eval (CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ ncs) F))
+unfolding ContinuousAtᵖ
+comp-Tendsto-lim {F} ncs =
+    Tendsto.comp (Polynomial.continuous_at F) (CauSeq.Tendsto-limit ⦃hn = _⦄ ncs ⦃comβ = _⦄)
 
-mod Valuation where
-  pub from mathlib.RingTheory.Valuation.Basic.Valuation use IsEquiv
-  pub from mathlib.RingTheory.Valuation.ValuationSubring.Valuation use valuation_subring
-  pub from mathlib.Topology.Algebra.Valued.WithVal.Valuation use Completion
-  unfoldable pub from mathlib.RingTheory.Valuation.Integers.Valuation use integer
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ {ncs : CauSeq ℤ_⟨ p ⟩ norm} {F : R [X]} where
+  ncs-Tendsto-lim :
+      Tendsto
+        (λ (i : ℕ). ‖ Polynomial.aeval· ((⇓ ncs).0 i) (Polynomial.derivative· F) ‖)
+        at_top
+        (𝓝 ‖ Polynomial.aeval·
+          (CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ ncs)
+          (Polynomial.derivative· F) ‖)
+  unfolding CauSeq ContinuousAtᵖ
+  ncs-Tendsto-lim =
+      let instance i = NormMulClass.is_absolute_value_norm {α = ℤ_⟨ p ⟩} in
+      let G = Polynomial.derivative· F in
+      Tendsto.comp ((Continuous.iff_ContinuousAt {X = ℤ_⟨ p ⟩}).0 continuous-norm _) (
+        rw (← Polynomial.eval-map-algebra_map G (CauSeq.lim ⦃comβ = _⦄ ncs))
+          (Tendsto.congr (λ _. simp Polynomial.eval-map-algebra_map) (comp-Tendsto-lim ncs)))
 
-  pub mod IsEquiv where
-    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsEquiv use iff_val-le-one
-    pub from mathlib.Topology.Algebra.Valued.WithVal.Valuation.IsEquiv use
-        valued_completion-le-one_iff
-    unfoldable pub from mathlib.Topology.Algebra.Valued.WithVal.Valuation.IsEquiv use uniform_equiv
+  mod _ {a : ℤ_⟨ p ⟩}
+      (ncs_der_val : (n : ℕ)
+        → ‖ Polynomial.aeval· ((⇓ ncs).0 n) (Polynomial.derivative· F) ‖
+          ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖) where
+    ncs-Tendsto-const :
+        Tendsto
+          (λ (i : ℕ). ‖ Polynomial.aeval· ((⇓ ncs).0 i) (Polynomial.derivative· F) ‖)
+          at_top
+          (𝓝 ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖)
+    ncs-Tendsto-const = Tendsto.congr (λ n. sym (ncs_der_val n)) Tendsto.const-nhds
 
-mod Root where
-  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum
+    norm-deriv-eq :
+        ‖ Polynomial.aeval·
+          (CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ ncs)
+          (Polynomial.derivative· F) ‖
+        ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+    norm-deriv-eq = Tendsto.nhds_unique ncs-Tendsto-lim ncs-Tendsto-const
 
-  pub mod HeightOneSpectrum where
-    pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum use of_prime
-    pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum use
-        valuation, AdicCompletion, adic_completion_integers
+pub mod Tendsto where
+  pub zero_of_norm-Tendsto-zero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+      ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ {ncs : CauSeq ℤ_⟨ p ⟩ norm} {F : R [X]}
+      (hnorm : Tendsto (λ (i : ℕ). ‖ Polynomial.aeval· ((⇓ ncs).0 i) F ‖) at_top (𝓝 𝟘))
+      → Tendsto (λ (i : ℕ). Polynomial.aeval· ((⇓ ncs).0 i) F) at_top (𝓝 𝟘)
+  zero_of_norm-Tendsto-zero {p} hnorm =
+      iff_norm-sub-Tendsto-zero.1 (congr (λ i. ap {A = ℤ_⟨ p ⟩} norm (sym (sub-zero _))) hnorm)
 
-    pub mod AdicCompletion where
-      pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion use
-          equiv, uniform_equiv
+-- `T_gen` is an auxiliary value that is used to control the behavior of the polynomial `F`.
+unfoldable pub T_gen {ℓ} :
+    (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ (F : R [X])
+    → ℤ_⟨ p ⟩
+    → ℝ
+T_gen p F a =
+    ‖ (⇓ (Polynomial.aeval· a F)).0 / (⇓ (Polynomial.aeval· a (Polynomial.derivative· F) ^ₙ 2)).0 ‖
 
-pub fact_nat_prime_primes : (p : Nat.Primes) → Fact (Nat.Primeᵖ p.0)
-fact_nat_prime_primes p = Fact.mk p.1
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ where
+  pub limit-zero_of_norm-Tendsto-zero :
+      {ncs : CauSeq ℤ_⟨ p ⟩ norm} {F : R [X]}
+      (hnorm : Tendsto (λ (i : ℕ). ‖ Polynomial.aeval· ((⇓ ncs).0 i) F ‖) at_top (𝓝 𝟘))
+      → Polynomial.aeval· (CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ ncs) F ≡ 𝟘
+  limit-zero_of_norm-Tendsto-zero {ncs} {F} hnorm =
+      Tendsto.nhds_unique
+        (Tendsto.congr (λ i. Polynomial.eval-map-algebra_map F _)
+          (rw (← Polynomial.eval-map-algebra_map {R = R} {B = ℤ_⟨ p ⟩} F) (comp-Tendsto-lim ncs)))
+        (Tendsto.zero_of_norm-Tendsto-zero hnorm)
 
-pub mod Rat where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℚ⦄ where
-    pub Int-algebra_map-Injective : Injective ⟦ algebra_map ℤ R ⟧
-    unfolding DFunLike.coe
-    Int-algebra_map-Injective = Injective.of_comp {f = ⟦ algebra_map R ℚ ⟧} (
-        subst (λ g. Injective ⟦ g ⟧) (IsScalarTower.algebra_map-eq ℤ R ℚ)
-          (RingHom.Injective-Int (algebra_map ℤ ℚ)))
+  a-soln_is_unique :
+      {F : R [X]} {a : ℤ_⟨ p ⟩} (ha : Polynomial.aeval· a F ≡ 𝟘) (z' : ℤ_⟨ p ⟩)
+      (hz' : Polynomial.aeval· z' F ≡ 𝟘)
+      (hnormz' : ‖ z' - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖)
+      → z' ≡ a
+  a-soln_is_unique {F} {a} ha z' hz' hnormz' =
+      let h = z' - a in
+      let D = Polynomial.aeval· a (Polynomial.derivative· F) in
+      let s = Polynomial.binom_expansion (Polynomial.map (algebra_map R ℤ_⟨ p ⟩) F) a h in
+      let q = s.0 in
+      let E : Polynomial.aeval· (a + h) F ≡ Polynomial.aeval· a F + D * h + q * h ^ₙ 2 =
+        sym (Polynomial.eval-map-algebra_map F (a + h))
+        ∙ out_eq s.1
+        ∙ ap₂ (λ u v. u + v * h + q * h ^ₙ 2) (Polynomial.eval-map-algebra_map F a)
+            (ap (Polynomial.eval a) (Polynomial.derivative-map F (algebra_map R ℤ_⟨ p ⟩))
+              ∙ Polynomial.eval-map-algebra_map (Polynomial.derivative· F) a) in
+      let e₀ : (D + q * h) * h ≡ Polynomial.aeval· (a + h) F =
+        right_distrib D (q * h) h
+        ∙ ap (λ x. D * h + x) (mul_assoc q h h)
+        ∙ ap (λ x. D * h + q * x) (sym (sq h))
+        ∙ ap (λ x. x + q * h ^ₙ 2) (sym (zero-add (D * h)))
+        ∙ ap (λ x. x + D * h + q * h ^ₙ 2) (sym ha)
+        ∙ sym E in
+      let e = e₀ ∙ ap (λ x. Polynomial.aeval· x F) (add-sub_cancel a z') ∙ hz' in
+      let hz : h ≡ 𝟘 = suppose_not λ hne.
+        let e₂ : D ≡ - (q * h) =
+          eq-neg_of_add-eq-zero_left (Or.resolve_right (eq-zero-or-eq-zero_of_mul-eq-zero e) hne) in
+        let n : ‖ D ‖ ≡ ‖ q ‖ * ‖ h ‖ = ap (λ x. ‖ x ‖) e₂ ∙ norm-neg (q * h) ∙ norm-mul q h in
+        let k : ‖ D ‖ ≤ ‖ h ‖ =
+          subst (λ x. x ≤ ‖ h ‖) (sym n)
+            (rw (one-mul {M = ℝ} _) at (
+              mul-le-mul_of_nonneg_right (PadicInt.norm-le-one q)
+                (le_of_lt (norm-pos_iff.1 hne)))) in
+        lt_irrefl ‖ D ‖ (lt_of_le_of_lt k hnormz') in
+      eq_of_sub-eq-zero hz
 
-    pub Int-algebra_map-Surjective :
-        ⦃icR : IsIntegralClosure R ℤ ℚ⦄ ⦃frR : IsFractionRing R ℚ⦄ → Surjective ⟦ algebra_map ℤ R ⟧
-    Int-algebra_map-Surjective = Surjective.fold λ x.
-        obtain
-          (IsIntegrallyClosed.IsIntegral-iff.0
-            (IsIntegral.algebra_map {B = ℚ} (IsIntegralClosure.is_integral ℤ ℚ x)))
-          λ y hy. ∣ (y,
-            Injective.unfold (IsFractionRing.injective R ℚ) _ x
-              (simp (← IsScalarTower.algebra_map_apply ℤ R ℚ _, hy))) ∣₁
+  T_def : {F : R [X]} {a : ℤ_⟨ p ⟩}
+      → T_gen p F a
+        ≡ ‖ Polynomial.aeval· a F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2
+  unfolding PadicInt T_gen norm
+  T_def {F} {a} =
+      let d = Polynomial.aeval· a (Polynomial.derivative· F) in
+      let e = Polynomial.aeval· a F in norm-div e.0 (d ^ₙ 2).0 ∙ ap (◌/◌ ‖ e ‖) (norm-pow d 2)
 
-    -- If `R` has field of fractions `ℚ` and is the integral closure of `ℤ` in `ℚ` then it is
-    -- isomorphic to `ℤ`.
-    unfoldable pub IsIntegralClosure-int_equiv : ⦃icR : IsIntegralClosure R ℤ ℚ⦄ → R ≃+* ℤ
-    IsIntegralClosure-int_equiv =
-        RingEquiv.trans (RingEquiv.symm (RingOfIntegers.equiv R)) ring_of_integers_equiv
+  T_nonneg : {F : R [X]} {a : ℤ_⟨ p ⟩} → 𝟘 ≤ T_gen p F a
+  unfolding T_gen
+  T_nonneg = norm_nonneg {E = Padic p} _
 
-  pub IsIntegralClosure-int_equiv_apply_eq-ring_of_integers_equiv :
-      (x : 𝓞 ℚ) → ⟦ IsIntegralClosure-int_equiv (𝓞 ℚ) ⟧ x ≡ ⟦ ring_of_integers_equiv ⟧ x
-  unfolding AlgEquiv.of_alg_hom AlgEquiv.symm DFunLike.coe Equiv.trans IsIntegralClosure.equiv
-      MulEquiv.symm MulEquiv.trans IsIntegralClosure-int_equiv RingEquiv.symm RingEquiv.trans
-      RingOfIntegers.equiv
-  IsIntegralClosure-int_equiv_apply_eq-ring_of_integers_equiv x = ap ⟦ ring_of_integers_equiv ⟧ (
-      Injective.unfold (IsIntegralClosure.algebra_map-Injective (𝓞 ℚ) ℤ ℚ) _ _
-        (IsIntegralClosure.algebra_map-lift ℤ (𝓞 ℚ) ℚ ⦃intRS = _⦄ x))
+  T-pow_nonneg : {F : R [X]} {a : ℤ_⟨ p ⟩} (n : ℕ) → 𝟘 ≤ T_gen p F a ^ n
+  T-pow_nonneg n = pow_nonneg T_nonneg n
 
-  pub mod HeightOneSpectrum where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℚ⦄
-        ⦃icR : IsIntegralClosure R ℤ ℚ⦄ (v : Root.HeightOneSpectrum R) where
-      -- If `v : HeightOneSpectrum R` then `nat_generator v` is the generator in
-      -- `ℕ` of the corresponding ideal in `ℤ`.
-      unfoldable pub nat_generator : ℕ
-      nat_generator = Int.nat_abs (Submodule.IsPrincipal.generator
-            (Ideal.map (IsIntegralClosure-int_equiv R) v.as_ideal))
+  mod _ {F : R [X]} {a : ℤ_⟨ p ⟩}
+      (hnorm : ‖ Polynomial.aeval· a F ‖
+        < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2) where
+    deriv-sq-norm-pos : 𝟘 < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2
+    deriv-sq-norm-pos = lt_of_le_of_lt (norm_nonneg {E = ℤ_⟨ p ⟩} _) hnorm
 
-      pub span-nat_generator :
-          Ideal.span ｛ ↑ℤ nat_generator ｝ˢ ≡ Ideal.map (IsIntegralClosure-int_equiv R) v.as_ideal
-      unfolding nat_generator abs
-      span-nat_generator =
-          simp (Nat.cast-nat_abs {α = ℤ} _, Ideal.span-singleton-abs {α = ℤ} _)
-            (Ideal.span-singleton-generator _)
+    deriv-sq-norm-ne-zero : ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 ≢ 𝟘
+    deriv-sq-norm-ne-zero = ne_of_gt deriv-sq-norm-pos
 
-      pub nat_generator-dvd_iff : {n : ℕ}
-          → nat_generator ∣ n ↔ ↑ℤ n ∈ Ideal.map {S = ℤ} (IsIntegralClosure-int_equiv R) v.as_ideal
-      nat_generator-dvd_iff =
-          rw (← span-nat_generator) (Iff.symm (Iff.trans Ideal.mem-span-singleton Int.of_nat-dvd))
+    pub deriv-norm-ne-zero : ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ≢ 𝟘
+    deriv-norm-ne-zero h = deriv-sq-norm-ne-zero (sq _ ∙ ap (λ x. x * x) h ∙ mul-zero 𝟘)
 
-      pub Prime-nat_generator : Nat.Prime nat_generator
-      unfolding nat_generator
-      Prime-nat_generator =
-          let I = Ideal.map (IsIntegralClosure-int_equiv R) v.as_ideal in
-          let instance iv = HeightOneSpectrum-is_prime v in
-          Int.Prime.iff_nat_abs-Prime.0 (
-            Submodule.IsPrincipal.Prime-generator_of_IsPrime I (
-              (Iff.not (Ideal.map-eq-bot_iff_of_Injective (RingEquiv.injective
-                    (IsIntegralClosure-int_equiv R)))).1
-                v.ne_bot'))
+    deriv-norm-pos : 𝟘 < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+    deriv-norm-pos = lt_of_le_of_ne (norm_nonneg {E = ℤ_⟨ p ⟩} _) (Ne.symm deriv-norm-ne-zero)
 
-    pub primes_equiv-span-Prime : (p : Nat.Primes) → Prime (Ideal.span ｛ ↑ℤ p.0 ｝ˢ)
-    primes_equiv-span-Prime p =
-        let e : Primeᵖ (Ideal.span ｛ ↑ℤ p.0 ｝ˢ) ≡ _ =
-          Ideal.Prime-span-singleton_iffᵖ ⦃ddA = IsPrincipalIdealRing.is_dedekind_domain ℤ⦄ in
-        let e' : _ ≡ Primeᵖ (↑ℤ p.0) = Nat.Prime.iff_Prime_intᵖ in simp (e, ← e') p.1
+    deriv-ne-zero : Polynomial.aeval· a (Polynomial.derivative· F) ≢ 𝟘
+    deriv-ne-zero h = deriv-norm-ne-zero (norm-eq-zero.1 h)
 
-    pub primes_equiv-span-ne-bot : (p : Nat.Primes) → Ideal.span ｛ ↑ℤ p.0 ｝ˢ ≢ ⊥ₒ
-    primes_equiv-span-ne-bot p =
-        simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq, Int.nat_cast-eq-zero,
-            ↔-false (Nat.Prime.ne-zero p.1), logic)
-          tt
+    T-lt-one : T_gen p F a < 𝟙
+    T-lt-one = rw T_def ((div-lt-one deriv-sq-norm-pos).1 hnorm)
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℚ⦄
-        ⦃icR : IsIntegralClosure R ℤ ℚ⦄ ⦃ddR : IsDedekindDomain R⦄ where
-      pub primes_equiv-map-span-Prime : (p : Nat.Primes)
-          → Prime (
-              Ideal.map {S = R}
-                (RingEquiv.symm (IsIntegralClosure-int_equiv R))
-                (Ideal.span ｛ ↑ℤ p.0 ｝ˢ))
-      primes_equiv-map-span-Prime p =
-          let instance i = IsPrincipalIdealRing.is_dedekind_domain ℤ in
-          Ideal.map-Prime_of_equiv (RingEquiv.symm (IsIntegralClosure-int_equiv R))
-            (let e : Primeᵖ (Ideal.span ｛ ↑ℤ p.0 ｝ˢ) ≡ _ = Ideal.Prime-span-singleton_iffᵖ in
-              let e' : _ ≡ Primeᵖ (↑ℤ p.0) = Nat.Prime.iff_Prime_intᵖ in simp (e, ← e') p.1)
-            (simp (Submodule.span-eq-bot, Set.mem-singleton_iff, forall_eq, Int.nat_cast-eq-zero,
-                ↔-false (Nat.Prime.ne-zero p.1), logic)
-              tt)
+    T-pow : {n : ℕ} (hn : n ≢ 0) → T_gen p F a ^ n < 𝟙
+    T-pow hn = pow-lt-one₀ T_nonneg T-lt-one hn
 
-      pub primes_equiv-left_inv : (v : Root.HeightOneSpectrum R)
-          → Root.HeightOneSpectrum.of_prime (
-              Ideal.map-Prime_of_equiv ⦃ddT = IsPrincipalIdealRing.is_dedekind_domain ℤ⦄
-                (RingEquiv.symm (IsIntegralClosure-int_equiv R))
-                (primes_equiv-span-Prime (nat_generator v, Prime-nat_generator v))
-                (primes_equiv-span-ne-bot (nat_generator v, Prime-nat_generator v)))
-            ≐ v
-      unfolding mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum.of_prime
-      primes_equiv-left_inv v =
-          let e = IsIntegralClosure-int_equiv R in
-          in_eq (
-            go _
-              (Ideal.map_symm e
-                ∙ ap (Ideal.comap e) (span-nat_generator v)
-                ∙ Ideal.comap-map_of_Bijective e (RingEquiv.bijective e))
-              _)
-        where
-          go : (I : Ideal R)
-              → I ≡ v.as_ideal
-              → (h : Prime I)
-              → mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum.of_prime h ≡ v
-          go I p =
-              subst
-                (λ J.
-                  (h : Prime J)
-                  → mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum.of_prime h ≡ v)
-                (sym p) λ _. refl
+    T-pow' : (n : ℕ) → T_gen p F a ^ ℕ# 2 ^ n < 𝟙
+    T-pow' n = T-pow (pow-ne-zero n two-ne-zero)
 
-      -- The equivalence between height-one prime ideals of `R` and primes in `ℕ`.
-      unfoldable pub primes_equiv : Root.HeightOneSpectrum R ≃ Nat.Primes
-      unfolding mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum.of_prime
-          Int.computes nat_generator
-      primes_equiv =
-          Equiv.mk (λ v. (nat_generator v, Prime-nat_generator v))
-            (λ p.
-              mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum.of_prime
-                (primes_equiv-map-span-Prime p))
-            (in_all primes_equiv-left_inv) (in_all λ p. in_eq (Subtype.ext (ri p)))
-        where
-          ri : (p : Nat.Primes)
-              → nat_generator (
-                mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum.of_prime
-                  (primes_equiv-map-span-Prime p))
-                ≡ p.0
-          ri p =
-              rw (Ideal.map_symm,
-                  Ideal.map-comap_of_Surjective (IsIntegralClosure-int_equiv R)
-                    (RingEquiv.surjective (IsIntegralClosure-int_equiv R)))
-                (Int.Associated-iff_nat_abs.0 (
-                  Submodule.IsPrincipal.Associated-generator-span_self (ℕ↑ p.0)))
+  unfoldable pub IhGenᵖ : (F : R [X]) (a : ℤ_⟨ p ⟩) (n : ℕ) (z : ℤ_⟨ p ⟩) → Ω
+  IhGenᵖ F a n z = code_of (
+      ‖ Polynomial.aeval· z (Polynomial.derivative· F) ‖
+        ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+      × ‖ Polynomial.aeval· z F ‖
+        ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * T_gen p F a ^ ℕ# 2 ^ n)
 
-      pub valuation-equiv-padic_valuation-fact :
-          (v : Root.HeightOneSpectrum R) → Fact (Nat.Primeᵖ (⟦ primes_equiv ⟧ v).0)
-      valuation-equiv-padic_valuation-fact v = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)
+  -- We will construct a sequence of elements of `ℤ_⟨ p ⟩` satisfying successive values of `ih`.
+  abbrev pub IhGen : (F : R [X]) (a : ℤ_⟨ p ⟩) (n : ℕ) (z : ℤ_⟨ p ⟩) → Type 0
+  IhGen F a n z = El (IhGenᵖ F a n z)
 
-      mod _ ⦃frR : IsFractionRing R ℚ⦄ (v : Root.HeightOneSpectrum R) where
-        pub valuation-equiv-padic_valuation :
-            Valuation.IsEquiv
-              (Root.HeightOneSpectrum.valuation ℚ v)
-              (padic_valuation (⟦ primes_equiv ⟧ v).0 ⦃hp = valuation-equiv-padic_valuation-fact v⦄)
-        unfolding DFunLike.coe primes_equiv
-        valuation-equiv-padic_valuation =
-            let e = IsIntegralClosure-int_equiv R in
-            let instance iv = fact_nat_prime_primes (⟦ primes_equiv ⟧ v) in
-            Valuation.IsEquiv.iff_val-le-one.1 λ x. Iff.trans valuation-le-one_iff_den (
-              Iff.trans
-                (Iff.not (Iff.symm (
-                    Iff.trans (nat_generator-dvd_iff v) (
-                      subst
-                        (λ z. z ∈ Ideal.map {S = ℤ} e v.as_ideal ↔ ℕ↑ {R = R} (den x) ∈ v.as_ideal)
-                        (map-nat_cast {R = R} e (den x)) Ideal.apply_mem_of_equiv_iff))))
-                (Iff.symm padic_valuation-le-one_iff))
+  pub mod IhGen where
+    pub fold :
+        {F : R [X]} {a : ℤ_⟨ p ⟩} {n : ℕ} {z : ℤ_⟨ p ⟩}
+        (h : ‖ Polynomial.aeval· z (Polynomial.derivative· F) ‖
+            ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+          × ‖ Polynomial.aeval· z F ‖
+            ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * T_gen p F a ^ ℕ# 2 ^ n)
+        → IhGen F a n z
+    unfolding IhGenᵖ
+    fold h = enc h
 
-        -- The uniform space isomorphism `ℚ ≃ᵤ ℚ`, where the LHS has the uniformity from
-        -- `HeightOneSpectrum.valuation ℚ v` and the RHS has uniformity from
-        -- `Rat.padic_valuation (nat_generator v)`, for a height-one prime ideal
-        -- `v : HeightOneSpectrum R`.
-        unfoldable pub with_val_equiv :
-            let instance iv = valuation-equiv-padic_valuation-fact v in
-            WithVal (Root.HeightOneSpectrum.valuation ℚ v)
-            ≃ᵤ WithVal (padic_valuation (⟦ primes_equiv ⟧ v).0)
-        with_val_equiv = Valuation.IsEquiv.uniform_equiv valuation-equiv-padic_valuation
+  pub ih_0 :
+      {F : R [X]} {a : ℤ_⟨ p ⟩}
+      (hnorm : ‖ Polynomial.aeval· a F ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2)
+      → IhGen F a 0 a
+  unfolding Cut.mul Nat.pow PadicInt.coded T_gen field mathlib.Base.Real.Cut.Real.ordered_field
+      npow_rec
+  ih_0 {F} {a} hnorm = IhGen.fold (refl,
+      subst (λ x. ‖ Polynomial.aeval· a F ‖ ≤ x)
+        (sym (
+          ap (λ t. ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * t)
+            (pow-one (T_gen p F a) ∙ T_def)
+          ∙ mul-div_cancel₀ _ (ne_of_gt (deriv-sq-norm-pos hnorm))))
+        (Std.le_refl _))
 
-        pub adic_completion-padic_equiv-WithVal-equiv-Continuous : Continuous ⟦ with_val_equiv ⟧
-        adic_completion-padic_equiv-WithVal-equiv-Continuous =
-            UniformEquiv.continuous with_val_equiv
+  pub mod IhGen where
+    pub «unfold» : {F : R [X]} {a : ℤ_⟨ p ⟩} {n : ℕ} {z : ℤ_⟨ p ⟩} (h : IhGen F a n z)
+        → ‖ Polynomial.aeval· z (Polynomial.derivative· F) ‖
+            ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+          × ‖ Polynomial.aeval· z F ‖
+            ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * T_gen p F a ^ ℕ# 2 ^ n
+    unfolding IhGenᵖ
+    «unfold» h = dec h
 
-        pub adic_completion-padic_equiv-continuous_symm :
-            Continuous ⟦ UniformEquiv.symm with_val_equiv ⟧
-        adic_completion-padic_equiv-continuous_symm =
-            UniformEquiv.continuous (UniformEquiv.symm with_val_equiv)
+  pub calc_norm-le-one :
+      {F : R [X]} {a : ℤ_⟨ p ⟩}
+      (hnorm : ‖ Polynomial.aeval· a F ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2)
+      {n : ℕ} {z : ℤ_⟨ p ⟩} (hz : IhGen F a n z)
+      → ‖ (⇓ (Polynomial.aeval· z F)).0 / (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0 ‖
+        ≤ 𝟙
+  unfolding PadicInt norm
+  calc_norm-le-one {F} {a} hnorm {n} {z} hz =
+      let h = IhGen.unfold hz in
+      let d = ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ in
+      let t = T_gen p F a ^ ℕ# 2 ^ n in
+      let k : d * t ≤ 𝟙 =
+        Bound.mul-le-one (PadicInt.norm-le-one (Polynomial.aeval· a (Polynomial.derivative· F)))
+          (le_of_lt (T-pow' hnorm n))
+          (or_inl (norm_nonneg (Polynomial.aeval· a (Polynomial.derivative· F)))) in
+      let m : ‖ Polynomial.aeval· z F ‖ / d ≤ d * t = rw (← div-sq_cancel d t) (
+        div-le-div_of_nonneg_right h.1
+          (norm_nonneg (Polynomial.aeval· a (Polynomial.derivative· F)))) in
+      let e : ‖ (Polynomial.aeval· z F).0 ‖ / ‖ (Polynomial.aeval· z (Polynomial.derivative· F)).0 ‖
+          ≡ ‖ Polynomial.aeval· z F ‖ / d =
+        simp h.0 in
+      rw
+        (norm-div {α = ℚ_⟨ p ⟩} ((⇓ (Polynomial.aeval· z F)).0)
+            ((⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0),
+          e)
+        (le_trans m k)
 
-        pub adic_completion-padic_equiv-commutes : El (
-            ∀ᵖ λ (r : ℚ).
-              (RingEquiv.trans (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v) (
-                  RingEquiv.trans
-                    (UniformSpace.Completion.map_ring_equiv
-                      (WithVal.congr
-                        (Root.HeightOneSpectrum.valuation ℚ v)
-                        (padic_valuation
-                          (⟦ primes_equiv ⟧ v).0
-                          ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄)
-                        (RingEquiv.refl ℚ))
-                      (unfold DFunLike.coe Valuation.IsEquiv.uniform_equiv
-                          Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                        adic_completion-padic_equiv-WithVal-equiv-Continuous)
-                      unfold DFunLike.coe MulEquiv.symm RingEquiv.symm UniformEquiv.symm
-                          Valuation.IsEquiv.uniform_equiv
-                          Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                        adic_completion-padic_equiv-continuous_symm)
-                    (Padic.with_val_ring_equiv
-                      ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄))).to_equiv.0
-                (⟦ algebra_map ℚ (Root.HeightOneSpectrum.AdicCompletion ℚ v) ⟧ r)
-              ≡ᵖ ⟦ algebra_map ℚ (
-                    ℚ_⟨◌⟩
-                      (⟦ primes_equiv ⟧ v).0
-                      ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄) ⟧
-                  r)
-        adic_completion-padic_equiv-commutes =
-            let instance iv = fact_nat_prime_primes (⟦ primes_equiv ⟧ v) in
-            in_all λ r. in_eq (
-              go
-                (RingEquiv.trans (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v) (
-                  RingEquiv.trans
-                    (UniformSpace.Completion.map_ring_equiv ⦃trα = _⦄ ⦃uagα = _⦄ ⦃uagβ = _⦄
-                      ⦃trβ = _⦄
-                      (WithVal.congr (Root.HeightOneSpectrum.valuation ℚ v)
-                        (padic_valuation (⟦ primes_equiv ⟧ v).0) (RingEquiv.refl ℚ))
-                      (unfold DFunLike.coe Valuation.IsEquiv.uniform_equiv
-                          Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                        adic_completion-padic_equiv-WithVal-equiv-Continuous)
-                      unfold DFunLike.coe MulEquiv.symm RingEquiv.symm UniformEquiv.symm
-                          Valuation.IsEquiv.uniform_equiv
-                          Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                        adic_completion-padic_equiv-continuous_symm)
-                    Padic.with_val_ring_equiv))
-                r)
-          where
-            go :
-                {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-                (E : Root.HeightOneSpectrum.AdicCompletion ℚ v ≃+* ℚ_⟨ p ⟩) (r : ℚ)
-                → E.to_equiv.0 (⟦ algebra_map ℚ (Root.HeightOneSpectrum.AdicCompletion ℚ v) ⟧ r)
-                  ≡ ⟦ algebra_map ℚ (ℚ_⟨ p ⟩) ⟧ r
-            go {p} E r =
-                let h : ⟦ E ⟧ (⟦ algebra_map ℚ (Root.HeightOneSpectrum.AdicCompletion ℚ v) ⟧ r)
-                    ≡ ⟦ algebra_map ℚ (ℚ_⟨ p ⟩) ⟧ r =
-                  ap (λ x. ⟦ E ⟧ x)
-                    (eq-rat_cast (algebra_map ℚ (Root.HeightOneSpectrum.AdicCompletion ℚ v)) r)
-                  ∙ map-rat_cast {F = Root.HeightOneSpectrum.AdicCompletion ℚ v ≃+* ℚ_⟨ p ⟩} E r
-                  ∙ sym (eq-rat_cast (algebra_map ℚ (ℚ_⟨ p ⟩)) r) in
-                unfold DFunLike.coe EquivLike.to_equiv in h
+  pub calc_deriv-dist :
+      {F : R [X]} {a : ℤ_⟨ p ⟩}
+      (hnorm : ‖ Polynomial.aeval· a F ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2)
+      {z z' z1 : ℤ_⟨ p ⟩} (hz' : z' ≡ z - z1)
+      (hz1 : ‖ z1 ‖
+        ≡ ‖ Polynomial.aeval· z F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖)
+      {n : ℕ} (hz : IhGen F a n z)
+      → ‖ Polynomial.aeval· z' (Polynomial.derivative· F)
+          - Polynomial.aeval· z (Polynomial.derivative· F) ‖
+        < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+  calc_deriv-dist {F} {a} hnorm {z} {z'} {z1} hz' hz1 {n} hz =
+      lt_of_le_of_lt (padic-Polynomial-dist _ z' z) (
+        subst (λ t. t < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖) (sym e)
+          (lt_of_le_of_lt
+            (div-le-div_of_nonneg_right (IhGen.unfold hz).1 (norm_nonneg {E = ℤ_⟨◌⟩ p ⦃hp = hp⦄} _))
+            (subst (λ t. t < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖)
+              (sym (
+                div-sq_cancel ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+                  (T_gen p F a ^ ℕ# 2 ^ n)))
+              ((mul-lt_iff_lt-one_right (deriv-norm-pos hnorm)).1 (T-pow' hnorm n)))))
+    where
+      e :
+          ‖ z' - z ‖
+          ≡ ‖ Polynomial.aeval· z F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+      e =
+          ap (λ w. ‖ w ‖)
+            (ap (λ w. w - z) hz'
+              ∙ sub-eq-add-neg (z - z1) z
+              ∙ ap (λ w. w + - z) (sub-eq-add-neg z z1)
+              ∙ add_assoc z (- z1) (- z)
+              ∙ add-add-neg_cancel'_right z (- z1))
+          ∙ norm-neg z1
+          ∙ hz1
 
-        pub adic_completion-padic_equiv-Continuous-to_fun :
-            Continuous
-              (RingEquiv.trans (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v) (
-                RingEquiv.trans
-                  (UniformSpace.Completion.map_ring_equiv
-                    (WithVal.congr
-                      (Root.HeightOneSpectrum.valuation ℚ v)
-                      (padic_valuation
-                        (⟦ primes_equiv ⟧ v).0
-                        ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄)
-                      (RingEquiv.refl ℚ))
-                    (unfold DFunLike.coe Valuation.IsEquiv.uniform_equiv
-                        Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                      adic_completion-padic_equiv-WithVal-equiv-Continuous)
-                    unfold DFunLike.coe MulEquiv.symm RingEquiv.symm UniformEquiv.symm
-                        Valuation.IsEquiv.uniform_equiv
-                        Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                      adic_completion-padic_equiv-continuous_symm)
-                  (Padic.with_val_ring_equiv
-                    ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄))).to_equiv.0
-        unfolding AbstractCompletion.map AbstractCompletion.map_equiv DFunLike.coe
-            Equiv.to_uniform_equiv_of_is_uniform_inducing
-            mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.equiv
-            mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.uniform_equiv
-            MulEquiv.symm MulEquiv.to_monoid_hom MulEquiv.trans Padic.with_val_ring_equiv
-            Padic.with_val_uniform_equiv with_val_equiv RingEquiv.of_ring_hom RingEquiv.symm
-            RingEquiv.to_ring_hom RingEquiv.trans UniformEquiv.symm UniformEquiv.trans
-            UniformSpace.Completion.coe_ring_hom UniformSpace.Completion.extension
-            UniformSpace.Completion.extension_hom UniformSpace.Completion.map_equiv
-            UniformSpace.Completion.map_ring_equiv UniformSpace.Completion.map_ring_hom
-            Valuation.IsEquiv.uniform_equiv
-        adic_completion-padic_equiv-Continuous-to_fun = UniformEquiv.continuous (
-            UniformEquiv.trans
-              (mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.uniform_equiv
-                ℚ v)
-              (UniformEquiv.trans (UniformSpace.Completion.map_equiv with_val_equiv)
-                (Padic.with_val_uniform_equiv ⦃hp = _⦄)))
+  pub calc_eval_z'-aeval-eq-mul-sq :
+      {F : R [X]} {z z' z1 : ℤ_⟨ p ⟩} (hz' : z' ≐ z - z1) (q : ℤ_⟨ p ⟩)
+      (hq : Polynomial.eval (z + - z1) (Polynomial.map (algebra_map R ℤ_⟨ p ⟩) F)
+        ≐ Polynomial.eval z (Polynomial.map (algebra_map R ℤ_⟨ p ⟩) F)
+          + Polynomial.eval z (Polynomial.derivative· (Polynomial.map (algebra_map R ℤ_⟨ p ⟩) F))
+            * - z1
+          + q * (- z1) ^ₙ 2)
+      (this : Polynomial.aeval· z (Polynomial.derivative· F) * - z1 ≐ - Polynomial.aeval· z F)
+      → Polynomial.aeval· z' F ≐ q * z1 ^ₙ 2
+  calc_eval_z'-aeval-eq-mul-sq {F} {z} {z1} hz' q hq this = in_eq (
+      ap (λ x. Polynomial.aeval· x F) (out_eq hz' ∙ sub-eq-add-neg z z1)
+      ∙ sym (Polynomial.eval-map-algebra_map F (z + - z1))
+      ∙ out_eq hq
+      ∙ ap₂ (λ u v. u + v * - z1 + q * (- z1) ^ₙ 2) (Polynomial.eval-map-algebra_map F z)
+          (ap (Polynomial.eval z) (Polynomial.derivative-map F (algebra_map R ℤ_⟨ p ⟩))
+            ∙ Polynomial.eval-map-algebra_map (Polynomial.derivative· F) z)
+      ∙ ap (λ w. Polynomial.aeval· z F + w + q * (- z1) ^ₙ 2) (out_eq this)
+      ∙ ap (λ w. w + q * (- z1) ^ₙ 2) (add-neg_cancel _)
+      ∙ zero-add _
+      ∙ ap (q *◌) (Even.neg-pow Even.two z1))
 
-        pub adic_completion-padic_equiv-Continuous-inv_fun : Continuous (
-            Equiv.inv_fun
-              (RingEquiv.trans (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v) (
-                RingEquiv.trans
-                  (UniformSpace.Completion.map_ring_equiv
-                    (WithVal.congr
-                      (Root.HeightOneSpectrum.valuation ℚ v)
-                      (padic_valuation
-                        (⟦ primes_equiv ⟧ v).0
-                        ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄)
-                      (RingEquiv.refl ℚ))
-                    (unfold DFunLike.coe Valuation.IsEquiv.uniform_equiv
-                        Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                      adic_completion-padic_equiv-WithVal-equiv-Continuous)
-                    unfold DFunLike.coe MulEquiv.symm RingEquiv.symm UniformEquiv.symm
-                        Valuation.IsEquiv.uniform_equiv
-                        Up.HeightOneSpectrum.Rat.HeightOneSpectrum.with_val_equiv in
-                      adic_completion-padic_equiv-continuous_symm)
-                  (Padic.with_val_ring_equiv
-                    ⦃hp = fact_nat_prime_primes (⟦ primes_equiv ⟧ v)⦄))).to_equiv)
-        unfolding AbstractCompletion.map AbstractCompletion.map_equiv DFunLike.coe
-            Equiv.to_uniform_equiv_of_is_uniform_inducing
-            mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.equiv
-            mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.uniform_equiv
-            MulEquiv.symm MulEquiv.to_monoid_hom MulEquiv.trans Padic.with_val_ring_equiv
-            Padic.with_val_uniform_equiv with_val_equiv RingEquiv.of_ring_hom RingEquiv.symm
-            RingEquiv.to_ring_hom RingEquiv.trans UniformEquiv.symm UniformEquiv.trans
-            UniformSpace.Completion.coe_ring_hom UniformSpace.Completion.extension
-            UniformSpace.Completion.extension_hom UniformSpace.Completion.map_equiv
-            UniformSpace.Completion.map_ring_equiv UniformSpace.Completion.map_ring_hom
-            Valuation.IsEquiv.uniform_equiv
-        adic_completion-padic_equiv-Continuous-inv_fun = UniformEquiv.continuous (
-            UniformEquiv.symm (
-              UniformEquiv.trans
-                (mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.uniform_equiv
-                  ℚ v)
-                (UniformEquiv.trans (UniformSpace.Completion.map_equiv with_val_equiv)
-                  (Padic.with_val_uniform_equiv ⦃hp = _⦄))))
+  unfoldable pub calc_eval_z' :
+      {F : R [X]} {a : ℤ_⟨ p ⟩}
+      (hnorm : ‖ Polynomial.aeval· a F ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2)
+      {z z' z1 : ℤ_⟨ p ⟩} (hz' : z' ≐ z - z1) {n : ℕ} (hz : IhGen F a n z)
+      (h1 : ‖ (⇓ (Polynomial.aeval· z F)).0
+          / (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0 ‖
+        ≤ 𝟙)
+      (hzeq : z1 ≐ Padic.lift
+          ((⇓ (Polynomial.aeval· z F)).0 / (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0)
+          h1)
+      → Subtype λ (q : ℤ_⟨ p ⟩). Polynomial.aeval· z' F ≡ᵖ q * z1 ^ₙ 2
+  unfolding Padic.lift PadicInt
+  calc_eval_z' {F} {a} hnorm {z} {z1} hz' hz h1 hzeq =
+      let b = Polynomial.binom_expansion (Polynomial.map (algebra_map R ℤ_⟨ p ⟩) F) z (- z1) in
+      (b.0,
+        unfold norm in
+          calc_eval_z'-aeval-eq-mul-sq {z1 = z1} hz' b.0 b.1
+            let d = Polynomial.aeval· z (Polynomial.derivative· F) in
+              let f = Polynomial.aeval· z F in
+              let L = Padic.lift ((⇓ f).0 / (⇓ d).0) h1 in
+              let X : - (d * L) ≡ - f = ap -◌ (
+                ap_proof Padic.lift
+                  (mul-div_cancel₀ (⇓ f).0 λ h.
+                    mt (norm-eq-zero {a = Polynomial.aeval· z (Polynomial.derivative· F)}).1
+                      (rw (IhGen.unfold hz).0 (deriv-norm-ne-zero {F = F} hnorm))
+                      (↔_mpr Subtype.ext_iff h))
+                  (rw (norm-mul {α = ℚ_⟨ p ⟩} _) (
+                    Bound.mul-le-one
+                      (PadicInt.norm-le-one (Polynomial.aeval· z (Polynomial.derivative· F))) h1
+                      (simp (norm_nonneg {E = ℤ_⟨ p ⟩} _, norm-div {α = ℚ_⟨ p ⟩} _, logic) tt)))) in
+              in_eq (ap (λ x. d * - x) (out_eq hzeq) ∙ mul-neg d L ∙ X))
 
-    -- The continuous `ℚ`-algebra isomorphism between `HeightOneSpectrum.AdicCompletion ℚ v` and
-    -- `ℚ_⟨ primes_equiv v ⟩`.
-    unfoldable pub adic_completion-padic_equiv {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℚ⦄
-        ⦃icR : IsIntegralClosure R ℤ ℚ⦄ ⦃ddR : IsDedekindDomain R⦄ ⦃frR : IsFractionRing R ℚ⦄
-        (v : Root.HeightOneSpectrum R)
-        → let instance iv = valuation-equiv-padic_valuation-fact v in
-          Root.HeightOneSpectrum.AdicCompletion ℚ v ≃A⟨ ℚ ⟩ ℚ_⟨ (⟦ primes_equiv {R = R} ⟧ v).0 ⟩
-    unfolding DFunLike.coe MulEquiv.symm with_val_equiv RingEquiv.symm UniformEquiv.symm
-        Valuation.IsEquiv.uniform_equiv
-    adic_completion-padic_equiv {R} v =
-        let instance iv = fact_nat_prime_primes (⟦ primes_equiv {R = R} ⟧ v) in
-        let s = RingEquiv.trans (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v) (
-          RingEquiv.trans
-            (UniformSpace.Completion.map_ring_equiv
-              (WithVal.congr (Root.HeightOneSpectrum.valuation ℚ v)
-                (padic_valuation (⟦ primes_equiv {R = R} ⟧ v).0) (RingEquiv.refl ℚ))
-              (adic_completion-padic_equiv-WithVal-equiv-Continuous v)
-              (adic_completion-padic_equiv-continuous_symm v))
-            Padic.with_val_ring_equiv) in
-        record {
-          to_alg_equiv = record {
-            to_equiv = s.to_equiv;
-            map_mul'' = s.map_mul'';
-            map_add'' = s.map_add'';
-            commutes'' = adic_completion-padic_equiv-commutes v;
-          };
-          continuous_to_fun' = adic_completion-padic_equiv-Continuous-to_fun v;
-          continuous_inv_fun' = adic_completion-padic_equiv-Continuous-inv_fun v;
-        }
+  pub calc_eval-z'-norm :
+      {F : R [X]} {a z z' z1 : ℤ_⟨ p ⟩} {n : ℕ} (hz : IhGen F a n z) {q : ℤ_⟨ p ⟩}
+      (heq : Polynomial.aeval· z' F ≡ q * z1 ^ₙ 2)
+      (h1 : ‖ (⇓ (Polynomial.aeval· z F)).0
+          / (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0 ‖
+        ≤ 𝟙)
+      (hzeq : z1 ≡ Padic.lift
+          ((⇓ (Polynomial.aeval· z F)).0 / (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0)
+          h1)
+      → ‖ Polynomial.aeval· z' F ‖
+        ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * T_gen p F a ^ ℕ# 2 ^ (n + 1)
+  unfolding Nat.pow Padic.lift norm
+  calc_eval-z'-norm {F} {a} {z} {z'} {z1} {n} hz {q} heq h1 hzeq =
+      let d = ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 in
+      let T = T_gen p F a ^ ℕ# 2 ^ n in
+      let h = IhGen.unfold hz in
+      let E = Even.pow_nonneg (Even.two-mul 1) in
+      let e : ‖ Polynomial.aeval· z' F ‖ ≡ ‖ q ‖ * ‖ z1 ‖ ^ₙ 2 =
+        ap (λ w. ‖ w ‖) heq ∙ norm-mul q (z1 ^ₙ 2) ∙ ap (‖ q ‖ *◌) (norm-pow {α = ℤ_⟨ p ⟩} z1 2) in
+      let A : ‖ Polynomial.aeval· z' F ‖ ≤ 𝟙 * ‖ z1 ‖ ^ₙ 2 =
+        subst (λ w. w ≤ 𝟙 * ‖ z1 ‖ ^ₙ 2) (sym e)
+          (mul-le-mul_of_nonneg_right (PadicInt.norm-le-one q) (E ‖ z1 ‖)) in
+      let B : 𝟙 * ‖ z1 ‖ ^ₙ 2 ≡ ‖ Polynomial.aeval· z F ‖ ^ₙ 2 / d =
+        one-mul _
+        ∙ ap (λ w. ‖ w ‖ ^ₙ 2) hzeq
+        ∙ ap (λ r. r ^ₙ 2)
+            (norm-div (⇓ (Polynomial.aeval· z F)).0
+              (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0)
+        ∙ div-pow _ _ 2
+        ∙ ap (λ r. ‖ Polynomial.aeval· z F ‖ ^ₙ 2 / r ^ₙ 2) h.0 in
+      let C : ‖ Polynomial.aeval· z F ‖ ^ₙ 2 / d ≤ (d * T) ^ₙ 2 / d =
+        div-le-div_of_nonneg_right (pow-le-pow_left₀ (norm_nonneg (Polynomial.aeval· z F)) h.1 2)
+          (E ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖) in
+      let D₁ : (d * T) ^ₙ 2 / d ≡ d ^ₙ 2 * T ^ₙ 2 / d = by_field (reify terms) tt in
+      let D₂ : d * T ^ₙ 2 ≡ d * T_gen p F a ^ ℕ# 2 ^ (n + 1) =
+        ap (d *◌) (sym (pow-mul (T_gen p F a) (ℕ# 2 ^ n) 2)) in
+      let D : (d * T) ^ₙ 2 / d ≡ d * T_gen p F a ^ ℕ# 2 ^ (n + 1) =
+        D₁ ∙ div-sq_cancel d (T ^ₙ 2) ∙ D₂ in
+      le_trans A (rw B (rw D at C))
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℚ⦄ where
-      mod _ ⦃ddR : IsDedekindDomain R⦄ where
-        pub adic_completion_integers-padic_int_equiv-completable_top_field :
-            (frR : IsFractionRing R ℚ) (v : Root.HeightOneSpectrum R)
-            → let instance ifrR = frR in
-              CompletableTopField (WithVal (Root.HeightOneSpectrum.valuation ℚ v))
-        adic_completion_integers-padic_int_equiv-completable_top_field frR v =
-            Valued.completable {Γ₀ = ℤ ᵐ⁰}
+  mod _ {F : R [X]} {a : ℤ_⟨ p ⟩}
+      (hnorm : ‖ Polynomial.aeval· a F ‖
+        < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2) where
+    -- Given `z : ℤ_⟨ p ⟩` satisfying `IhGen F a n z`, construct `z' : ℤ_⟨ p ⟩` satisfying
+    -- `IhGen F a (n + 1) z'`. We need the hypothesis `IhGen F a n z`, since otherwise `z'` is not
+    -- necessarily an integer.
+    unfoldable pub ih_n :
+        {n : ℕ} {z : ℤ_⟨ p ⟩} (hz : IhGen F a n z) → Subtype λ (z' : ℤ_⟨ p ⟩). IhGenᵖ F a (n + 1) z'
+    ih_n {z} hz =
+        (z
+            - Padic.lift
+                ((⇓ (Polynomial.aeval· z F)).0
+                  / (⇓ (Polynomial.aeval· z (Polynomial.derivative· F))).0)
+                (calc_norm-le-one hnorm hz),
+          unfold Padic.lift norm in
+            let d = Polynomial.aeval· z (Polynomial.derivative· F) in
+            let l = Padic.lift ((Polynomial.aeval· z F).0 / d.0) (calc_norm-le-one hnorm hz) in
+            let e = Polynomial.aeval· (z - l) (Polynomial.derivative· F) in
+            let k = ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ in
+            let u = (IhGen.unfold hz).0 in
+            let h : ‖ e - d ‖ < k =
+              calc_deriv-dist hnorm {z1 = l} refl (simp (norm-div {α = ℚ_⟨ p ⟩} _, u)) hz in
+            let c = calc_eval_z' hnorm in_refl hz (calc_norm-le-one hnorm hz) in_refl in
+            IhGen.fold
+              (rw (norm-neg d, u) at
+                  (PadicInt.norm-eq_of_norm-add-lt_right {z1 = e} {z2 = - d} (
+                    rw (← norm-neg d) at
+                      (rw (← u) at (subst (λ x. ‖ x ‖ < k) (sub-eq-add-neg e d) h)))),
+                calc_eval-z'-norm hz {q = c.0} (dec c.1) (calc_norm-le-one hnorm hz) refl))
 
-        pub adic_completion_integers-padic_int_equiv-is_topological_division_ring :
-            (frR : IsFractionRing R ℚ) (v : Root.HeightOneSpectrum R)
-            → let instance ifrR = frR in
-              IsTopologicalDivisionRing
-                (WithVal (Root.HeightOneSpectrum.valuation ℚ v))
-                ⦃tK = (WithVal.valued (Root.HeightOneSpectrum.valuation ℚ v)).to_topological_space⦄
-        adic_completion_integers-padic_int_equiv-is_topological_division_ring frR v =
-            Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}
+    unfoldable pub newton_seq_aux : (n : ℕ) → Subtype λ (z : ℤ_⟨ p ⟩). IhGenᵖ F a n z
+    newton_seq_aux zero = (a, ih_0 hnorm)
+    newton_seq_aux (suc k) = ih_n (newton_seq_aux k).1
 
-        pub adic_completion_integers-padic_int_equiv-mem-integers_iff :
-            ⦃frR : IsFractionRing R ℚ⦄ (v : Root.HeightOneSpectrum R)
-            → let instance iv =
-                adic_completion_integers-padic_int_equiv-completable_top_field frR v in
-              let instance i =
-                adic_completion_integers-padic_int_equiv-is_topological_division_ring frR v in
-              (x : Root.HeightOneSpectrum.AdicCompletion ℚ v)
-              → x ∈ Root.HeightOneSpectrum.adic_completion_integers ℚ v
-                ↔ ⟦ Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v ⟧ x
-                  ∈ Valuation.valuation_subring
-                      {K = Valuation.Completion (Root.HeightOneSpectrum.valuation ℚ v)} {Γ = ℤ ᵐ⁰}
-                      Valued-v
-        unfolding DFunLike.coe
-            mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.equiv
-            mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.equiv_completion
-            Set SetLike.coe Valuation.integer ◌∈ᵖ◌
-        adic_completion_integers-padic_int_equiv-mem-integers_iff v _ =
-            grind only
-              (mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.mem-adic_completion_integers,
-                mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion.valued_to_completion_apply)
+    unfoldable pub newton_seq_gen : (n : ℕ) → ℤ_⟨ p ⟩
+    newton_seq_gen n = (newton_seq_aux n).0
 
-      mod _ ⦃icR : IsIntegralClosure R ℤ ℚ⦄ ⦃ddR : IsDedekindDomain R⦄ where
-        mod _ (v : Root.HeightOneSpectrum R) where
-          pub adic_completion_integers-padic_int_equiv-completable_padic :
-              let instance iv = valuation-equiv-padic_valuation-fact v in
-              CompletableTopField (WithVal (padic_valuation (⟦ primes_equiv {R = R} ⟧ v).0))
-          adic_completion_integers-padic_int_equiv-completable_padic =
-              Valued.completable {Γ₀ = ℤ ᵐ⁰}
+    newton-seq-deriv-norm : (n : ℕ)
+        → ‖ Polynomial.aeval· (newton_seq_gen n) (Polynomial.derivative· F) ‖
+          ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+    unfolding IhGenᵖ newton_seq_gen
+    newton-seq-deriv-norm n = out_eq (Subtype.property (newton_seq_aux n) ⬝₀)
 
-          pub adic_completion_integers-padic_int_equiv-is_top_division_ring_padic :
-              let instance iv = valuation-equiv-padic_valuation-fact v in
-              IsTopologicalDivisionRing
-                (WithVal (padic_valuation (⟦ primes_equiv {R = R} ⟧ v).0))
-                ⦃tK = (WithVal.valued
-                  (padic_valuation (⟦ primes_equiv {R = R} ⟧ v).0)).to_topological_space⦄
-          adic_completion_integers-padic_int_equiv-is_top_division_ring_padic =
-              Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}
+    newton-seq-norm-le : (n : ℕ)
+        → ‖ Polynomial.aeval· (newton_seq_gen n) F ‖
+          ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * T_gen p F a ^ ℕ# 2 ^ n
+    unfolding IhGenᵖ newton_seq_gen
+    newton-seq-norm-le n = Subtype.property (newton_seq_aux n) ⬝₁
 
-        mod _ ⦃frR : IsFractionRing R ℚ⦄ (v : Root.HeightOneSpectrum R) where
-          pub adic_completion_integers-padic_int_equiv-mem_subring_iff :
-              let instance iv = valuation-equiv-padic_valuation-fact v in
-              let instance i = adic_completion_integers-padic_int_equiv-completable_padic v in
-              let instance j =
-                adic_completion_integers-padic_int_equiv-is_top_division_ring_padic v in
-              let instance k =
-                adic_completion_integers-padic_int_equiv-completable_top_field frR v in
-              let instance l =
-                adic_completion_integers-padic_int_equiv-is_topological_division_ring frR v in
-              (x : UniformSpace.Completion (WithVal (Root.HeightOneSpectrum.valuation ℚ v)))
-              → x ∈ Valuation.valuation_subring
-                    {K = Valuation.Completion (Root.HeightOneSpectrum.valuation ℚ v)} {Γ = ℤ ᵐ⁰}
-                    Valued-v
-                ↔ ⟦ UniformSpace.Completion.map_ring_equiv
-                      (WithVal.congr
-                        (Root.HeightOneSpectrum.valuation ℚ v)
-                        (padic_valuation (⟦ primes_equiv {R = R} ⟧ v).0)
-                        (RingEquiv.refl ℚ))
-                      (unfold DFunLike.coe with_val_equiv Valuation.IsEquiv.uniform_equiv in
-                        UniformEquiv.continuous (with_val_equiv v))
-                      (unfold DFunLike.coe MulEquiv.symm with_val_equiv RingEquiv.symm
-                          UniformEquiv.symm Valuation.IsEquiv.uniform_equiv in
-                        UniformEquiv.continuous (UniformEquiv.symm (with_val_equiv v))) ⟧
-                    x
-                  ∈ Valued.integer
-                      (Valuation.Completion (padic_valuation (⟦ primes_equiv {R = R} ⟧ v).0))
-                      (ℤ ᵐ⁰)
-          unfolding AbstractCompletion.map AbstractCompletion.map_equiv DFunLike.coe
-              MulEquiv.to_monoid_hom RingEquiv.of_ring_hom RingEquiv.to_ring_hom Set SetLike.coe
-              UniformEquiv.symm UniformSpace.Completion.coe_ring_hom
-              UniformSpace.Completion.extension UniformSpace.Completion.extension_hom
-              UniformSpace.Completion.map_equiv UniformSpace.Completion.map_ring_equiv
-              UniformSpace.Completion.map_ring_hom Valuation.IsEquiv.uniform_equiv Valuation.integer
-              ◌∈ᵖ◌
-          adic_completion_integers-padic_int_equiv-mem_subring_iff x = iff_by (eqv (
-                Valuation.IsEquiv.valued_completion-le-one_iff (valuation-equiv-padic_valuation v)
-                  {x = x}))
-
-          pub adic_completion_integers-padic_int_equiv-commutes :
-              let instance iv = valuation-equiv-padic_valuation-fact v in
-              let instance j =
-                Valued.is_topological_division_ring
-                  {K = WithVal (Root.HeightOneSpectrum.valuation ℚ v)} {Γ₀ = ℤ ᵐ⁰} in
-              let instance k =
-                Valued.completable {K = WithVal (Root.HeightOneSpectrum.valuation ℚ v)}
-                  {Γ₀ = ℤ ᵐ⁰} in
-              El (
-                ∀ᵖ λ (r : ℤ).
-                  let p = (⟦ primes_equiv {R = R} ⟧ v).0 in
-                  let h₁ = fact_nat_prime_primes (⟦ primes_equiv {R = R} ⟧ v) in
-                  (RingEquiv.trans ⦃mulS = _⦄ ⦃addS = _⦄
-                      (let int_subring =
-                          Valuation.valuation_subring
-                            {K = Valuation.Completion (Root.HeightOneSpectrum.valuation ℚ v)}
-                            {Γ = ℤ ᵐ⁰} Valued-v in
-                        RingEquiv.trans ⦃mulS' = _⦄ ⦃addS' = _⦄
-                          (RingEquiv.restrict
-                            (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v)
-                            (Root.HeightOneSpectrum.adic_completion_integers ℚ v)
-                            int_subring
-                            (adic_completion_integers-padic_int_equiv-mem-integers_iff v))
-                          let padic_valuation₁ = padic_valuation p ⦃hp = h₁⦄ in
-                            RingEquiv.restrict
-                              ⦃sS = Semiring.to_non_assoc_semiring
-                                ⦃i = (Field.to_semifield
-                                  {K = UniformSpace.Completion (WithVal padic_valuation₁)}
-                                  ⦃fK = UniformSpace.Completion.field
-                                    ⦃tdrK = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
-                                    ⦃ctfK = Valued.completable {Γ₀ = ℤ ᵐ⁰}⦄⦄).to_semiring⦄⦄
-                              ⦃subσSS = SubringClass-to_subsemiring_class
-                                ⦃rR = (CommRing.to_non_assoc_comm_ring
-                                  ⦃rα = (UniformSpace.Completion.field
-                                    {K = WithVal (padic_valuation p)}
-                                    ⦃tdrK = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
-                                    ⦃ctfK = Valued.completable
-                                      {Γ₀ = ℤ ᵐ⁰}⦄).to_comm_ring⦄).to_non_assoc_ring⦄⦄
-                              (UniformSpace.Completion.map_ring_equiv
-                                (WithVal.congr
-                                  (Root.HeightOneSpectrum.valuation ℚ v)
-                                  padic_valuation₁
-                                  (RingEquiv.refl ℚ))
-                                (unfold DFunLike.coe with_val_equiv
-                                    Valuation.IsEquiv.uniform_equiv in
-                                  adic_completion-padic_equiv-WithVal-equiv-Continuous v)
-                                unfold DFunLike.coe MulEquiv.symm with_val_equiv RingEquiv.symm
-                                    UniformEquiv.symm Valuation.IsEquiv.uniform_equiv in
-                                  adic_completion-padic_equiv-continuous_symm v)
-                              int_subring
-                              (Valued.integer
-                                (Valuation.Completion padic_valuation₁)
-                                ⦃fK = UniformSpace.Completion.field
-                                  ⦃tdrK = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
-                                  ⦃ctfK = Valued.completable {Γ₀ = ℤ ᵐ⁰}⦄⦄
-                                (ℤ ᵐ⁰))
-                              adic_completion_integers-padic_int_equiv-mem_subring_iff)
-                      (PadicInt.with_val_integers_ring_equiv ⦃hp = h₁⦄)).to_equiv.0
-                    (⟦ algebra_map ℤ (↥ (Root.HeightOneSpectrum.adic_completion_integers ℚ v)) ⟧ r)
-                  ≡ᵖ ⟦ algebra_map ℤ (ℤ_⟨◌⟩ p ⦃hp = h₁⦄) ⟧ r)
-          adic_completion_integers-padic_int_equiv-commutes =
-              let instance iv = fact_nat_prime_primes (⟦ primes_equiv {R = R} ⟧ v) in
-              go ⦃mS = _⦄ ⦃aS = _⦄ _ _
-                (algebra_map ℤ (↥ Root.HeightOneSpectrum.adic_completion_integers ℚ v))
-                (algebra_map ℤ (ℤ_⟨ (⟦ primes_equiv {R = R} ⟧ v).0 ⟩))
-            where
-              go :
-                  {A B S : Type 0} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cS : Coded S⦄ ⦃rA : Ring A⦄
-                  ⦃rB : Ring B⦄ ⦃mS : Mul S⦄ ⦃aS : Add S⦄ (X : A ≃+* S) (Y : S ≃+* B) (f : ℤ →+* A)
-                  (g : ℤ →+* B)
-                  → El (∀ᵖ λ (r : ℤ). (RingEquiv.trans X Y).to_equiv.0 (⟦ f ⟧ r) ≡ᵖ ⟦ g ⟧ r)
-              go X Y f g = in_all λ r.
-                  in_eq
-                    let h : (RingEquiv.trans X Y).to_equiv.0 (⟦ f ⟧ r)
-                          ≡ ⟦ RingEquiv.trans X Y ⟧ (⟦ f ⟧ r) =
-                        unfold DFunLike.coe EquivLike.to_equiv in refl in
-                      h
-                      ∙ ap (λ x. ⟦ RingEquiv.trans X Y ⟧ x)
-                          (eq-int_cast ⦃rα = Ring.to_non_assoc_ring⦄ f r)
-                      ∙ map-int_cast ⦃rα = Ring.to_non_assoc_ring⦄ ⦃rβ = Ring.to_non_assoc_ring⦄
-                          (RingEquiv.trans X Y) r
-                      ∙ sym (eq-int_cast ⦃rα = Ring.to_non_assoc_ring⦄ g r)
-
-          -- The continuous `ℤ`-algebra isomorphism between
-          -- `HeightOneSpectrum.adic_completion_integers ℚ v` and
-          -- `ℤ_⟨ primes_equiv v ⟩`.
-          unfoldable pub adic_completion_integers-padic_int_equiv :
-              let instance iv = valuation-equiv-padic_valuation-fact v in
-              ↥ (Root.HeightOneSpectrum.adic_completion_integers ℚ v)
-              ≃A⟨ ℤ ⟩ ℤ_⟨ (⟦ primes_equiv {R = R} ⟧ v).0 ⟩
-          unfolding DFunLike.coe MulEquiv.symm with_val_equiv RingEquiv.symm UniformEquiv.symm
-              Valuation.IsEquiv.uniform_equiv
-          adic_completion_integers-padic_int_equiv =
-              let q = ⟦ primes_equiv {R = R} ⟧ v in
-              let instance fact = fact_nat_prime_primes q in
-              let adic = Root.HeightOneSpectrum.valuation ℚ v in
-              let padic = padic_valuation q.0 in
-              let instance tdr =
-                Valued.is_topological_division_ring {K = WithVal adic} {Γ₀ = ℤ ᵐ⁰} in
-              let instance ctf = Valued.completable ⦃hv = WithVal.valued adic⦄ in
-              let instance uag = Valued-to_is_uniform_add_group ⦃i = WithVal.valued adic⦄ in
-              let instance tdp =
-                Valued.is_topological_division_ring {K = WithVal padic} {Γ₀ = ℤ ᵐ⁰} in
-              let instance cfp = Valued.completable ⦃hv = WithVal.valued padic⦄ in
-              let instance uap = Valued-to_is_uniform_add_group ⦃i = WithVal.valued padic⦄ in
-              let oi =
-                Valuation.valuation_subring {K = Valuation.Completion adic} {Γ = ℤ ᵐ⁰} Valued-v in
-              let hadic = adic_completion_integers-padic_int_equiv-mem-integers_iff v in
-              let hpadic = adic_completion_integers-padic_int_equiv-mem_subring_iff in
-              let e =
-                RingEquiv.trans
-                  (RingEquiv.trans
-                    (RingEquiv.restrict (Root.HeightOneSpectrum.AdicCompletion.equiv ℚ v)
-                      (Root.HeightOneSpectrum.adic_completion_integers ℚ v) oi hadic)
-                    (RingEquiv.restrict
-                      (UniformSpace.Completion.map_ring_equiv
-                        (WithVal.congr adic padic (RingEquiv.refl ℚ))
-                        (UniformEquiv.continuous (with_val_equiv v))
-                        (UniformEquiv.continuous (UniformEquiv.symm (with_val_equiv v))))
-                      oi (Valued.integer (Valuation.Completion padic) (ℤ ᵐ⁰)) hpadic))
-                  PadicInt.with_val_integers_ring_equiv in
-              record {
-                to_alg_equiv = record {
-                  to_equiv = e.to_equiv;
-                  map_mul'' = e.map_mul'';
-                  map_add'' = e.map_add'';
-                  commutes'' = adic_completion_integers-padic_int_equiv-commutes;
-                };
-                continuous_to_fun' =
-                    unfold AbstractCompletion.map AbstractCompletion.map_equiv Equiv.subtype_equiv
-                      Equiv.to_uniform_equiv_of_is_uniform_inducing
-                      Root.HeightOneSpectrum.AdicCompletion.equiv
-                      Root.HeightOneSpectrum.AdicCompletion.uniform_equiv MulEquiv.to_monoid_hom
-                      MulEquiv.trans Padic.with_val_uniform_equiv
-                      PadicInt.with_val_integers_ring_equiv PadicInt.with_val_integers_uniform_equiv
-                      RingEquiv.of_ring_hom RingEquiv.restrict RingEquiv.to_ring_hom RingEquiv.trans
-                      RingHom.dom_restrict RingHom.restrict RingHomClass.to_ring_hom
-                      SubsemiringClass.subtype UniformEquiv.subtype UniformEquiv.trans
-                      UniformSpace.Completion.coe_ring_hom UniformSpace.Completion.extension
-                      UniformSpace.Completion.extension_hom UniformSpace.Completion.map_equiv
-                      UniformSpace.Completion.map_ring_equiv UniformSpace.Completion.map_ring_hom in
-                    UniformEquiv.continuous (
-                      UniformEquiv.trans
-                        (UniformEquiv.trans
-                          (UniformEquiv.subtype
-                            (Root.HeightOneSpectrum.AdicCompletion.uniform_equiv ℚ v) hadic)
-                          (UniformEquiv.subtype
-                            (UniformSpace.Completion.map_equiv (with_val_equiv v)) hpadic))
-                        PadicInt.with_val_integers_uniform_equiv);
-                continuous_inv_fun' =
-                    unfold AbstractCompletion.map AbstractCompletion.map_equiv Equiv.subtype_equiv
-                      Equiv.to_uniform_equiv_of_is_uniform_inducing
-                      Root.HeightOneSpectrum.AdicCompletion.equiv
-                      Root.HeightOneSpectrum.AdicCompletion.uniform_equiv MulEquiv.to_monoid_hom
-                      MulEquiv.trans Padic.with_val_uniform_equiv
-                      PadicInt.with_val_integers_ring_equiv PadicInt.with_val_integers_uniform_equiv
-                      RingEquiv.of_ring_hom RingEquiv.restrict RingEquiv.to_ring_hom RingEquiv.trans
-                      RingHom.dom_restrict RingHom.restrict RingHomClass.to_ring_hom
-                      SubsemiringClass.subtype UniformEquiv.subtype UniformEquiv.to_homeomorph
-                      UniformEquiv.trans UniformSpace.Completion.coe_ring_hom
-                      UniformSpace.Completion.extension UniformSpace.Completion.extension_hom
-                      UniformSpace.Completion.map_equiv UniformSpace.Completion.map_ring_equiv
-                      UniformSpace.Completion.map_ring_hom in
-                    Homeomorph.Continuous-inv_fun (UniformEquiv.to_homeomorph (
-                      UniformEquiv.trans
-                        (UniformEquiv.trans
-                          (UniformEquiv.subtype
-                            (Root.HeightOneSpectrum.AdicCompletion.uniform_equiv ℚ v) hadic)
-                          (UniformEquiv.subtype
-                            (UniformSpace.Completion.map_equiv (with_val_equiv v)) hpadic))
-                        PadicInt.with_val_integers_uniform_equiv));
-              }
-
-          -- The diagram
-          -- ```
-          -- adic_completion_integers ℚ v  --->  ℤ_⟨ primes_equiv v ⟩
-          --       |                               |
-          --       |                               |
-          --       v                               v
-          -- AdicCompletion ℚ v  ------------->  ℚ_⟨ primes_equiv v ⟩
-          -- ```
-          -- commutes.
-          pub adic_completion_integers-coe-padic_int_equiv_apply :
-              (x : ↥ (Root.HeightOneSpectrum.adic_completion_integers ℚ v))
-              → (⇓ (⟦ adic_completion_integers-padic_int_equiv ⟧ x)).0
-                ≡ ⟦ adic_completion-padic_equiv v ⟧ x.0
-          unfolding DFunLike.coe Equiv.trans MulEquiv.trans PadicInt.with_val_integers_ring_equiv
-              adic_completion-padic_equiv adic_completion_integers-padic_int_equiv
-              RingEquiv.restrict RingEquiv.trans RingHom.dom_restrict RingHom.restrict
-              RingHomClass.to_ring_hom SubsemiringClass.subtype
-          adic_completion_integers-coe-padic_int_equiv_apply x = refl
-
-          -- The diagram
-          -- ```
-          -- adic_completion_integers ℚ v  <---  ℤ_⟨ primes_equiv v ⟩
-          --       |                               |
-          --       |                               |
-          --       v                               v
-          -- AdicCompletion ℚ v  <-------------  ℚ_⟨ primes_equiv v ⟩
-          -- ```
-          -- commutes.
-          pub adic_completion_integers-coe-padic_int_equiv_symm_apply :
-              (x : ℤ_⟨◌⟩ (⟦ primes_equiv {R = R} ⟧ v).0 ⦃hp = _⦄)
-              → (⟦ ContinuousAlgEquiv.symm adic_completion_integers-padic_int_equiv ⟧ x).0
-                ≡ ⟦ ContinuousAlgEquiv.symm (adic_completion-padic_equiv v) ⟧ (⇓ x).0
-          unfolding AlgEquiv.symm ContinuousAlgEquiv.symm DFunLike.coe Equiv.trans MulEquiv.symm
-              MulEquiv.trans PadicInt.with_val_integers_ring_equiv adic_completion-padic_equiv
-              adic_completion_integers-padic_int_equiv RingEquiv.restrict RingEquiv.symm
-              RingEquiv.trans RingHom.dom_restrict RingHom.restrict RingHomClass.to_ring_hom
-              SubsemiringClass.subtype
-          adic_completion_integers-coe-padic_int_equiv_symm_apply x = refl
-
-          pub adic_completion-padic_equiv-BijOn :
-              let instance iv = valuation-equiv-padic_valuation-fact v in
-              BijOn
-                ⟦ adic_completion-padic_equiv v ⟧
-                ⟦ Root.HeightOneSpectrum.adic_completion_integers ℚ v ⟧
-                ⟦ PadicInt.subring (⟦ primes_equiv {R = R} ⟧ v).0 ⟧
-          unfolding DFunLike.coe SurjOnᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-          adic_completion-padic_equiv-BijOn =
-              let instance iv = fact_nat_prime_primes (⟦ primes_equiv {R = R} ⟧ v) in
-              BijOn.fold
-                (MapsTo.fold λ x hx.
-                    subst (λ w. w ∈ ⟦ PadicInt.subring (⟦ primes_equiv {R = R} ⟧ v).0 ⟧)
-                      (adic_completion_integers-coe-padic_int_equiv_apply (x, hx))
-                      (Subtype.property (⇓ (⟦ adic_completion_integers-padic_int_equiv ⟧ (x, hx)))),
-                  (Injective.inj_on
-                    (AlgEquiv.injective (adic_completion-padic_equiv v).to_alg_equiv),
-                  dec (
-                    Set.Subset.fold λ y hy.
-                      let t : ℤ_⟨ (⟦ primes_equiv {R = R} ⟧ v).0 ⟩ = ⇑ (y, hy) in
-                      obtain
-                        (Surjective.unfold
-                          (ContinuousAlgEquiv.surjective ⦃sA = _⦄ ⦃algRA = _⦄
-                            adic_completion_integers-padic_int_equiv)
-                          t)
-                        λ z hz.
-                          let e : ⟦ adic_completion-padic_equiv v ⟧ z.0 ≡ y =
-                            sym (adic_completion_integers-coe-padic_int_equiv_apply z)
-                            ∙ ap (λ w. (⇓ w).0) hz
-                            ∙ unfold PadicInt in refl in
-                          subst
-                            (λ w.
-                              w ∈ Set.image ⟦ adic_completion-padic_equiv v ⟧
-                                ⟦ Root.HeightOneSpectrum.adic_completion_integers ℚ v ⟧)
-                            e (Set.mem-image_of_mem _ (Subtype.property z)))))
-
-pub mod Padic where
-  -- The continuous `ℚ`-algebra isomorphism between `ℚ_⟨ p ⟩` and `HeightOneSpectrum.AdicCompletion
-  -- ℚ (⟦ Equiv.symm Rat.HeightOneSpectrum.primes_equiv ⟧ p)`.
-  unfoldable pub adic_completion_equiv {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄ ⦃algR : Algebra R ℚ⦄
-      ⦃icR : IsIntegralClosure R ℤ ℚ⦄ ⦃frR : IsFractionRing R ℚ⦄ (p : Nat.Primes)
-      → let instance ip = fact_nat_prime_primes p in
-        ℚ_⟨ p.0 ⟩
-        ≃A⟨ ℚ ⟩
-          HeightOneSpectrum.AdicCompletion ℚ
-            (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p)
-  adic_completion_equiv R p =
-      ContinuousAlgEquiv.trans
-        (ContinuousAlgEquiv.cast {A = λ p. ℚ_⟨◌⟩ p.0 ⦃hp = fact_nat_prime_primes p⦄}
-          (in_eq (sym (Equiv.apply_symm_apply Rat.HeightOneSpectrum.primes_equiv p))))
-        (ContinuousAlgEquiv.symm (Rat.HeightOneSpectrum.adic_completion-padic_equiv
-            (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p)))
-
-pub mod PadicInt where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄
-      ⦃algR : Algebra R ℚ⦄ ⦃icR : IsIntegralClosure R ℤ ℚ⦄ ⦃frR : IsFractionRing R ℚ⦄
-      (p : Nat.Primes) where
-    -- The continuous `ℤ`-algebra isomorphism between `ℤ_⟨ p ⟩` and
-    -- `HeightOneSpectrum.adic_completion_integers ℚ (⟦ Equiv.symm
-    -- Rat.HeightOneSpectrum.primes_equiv ⟧ p)`.
-    unfoldable pub adic_completion_integers_equiv :
-        let instance ip = fact_nat_prime_primes p in
-        ℤ_⟨ p.0 ⟩
-        ≃A⟨ ℤ ⟩
-          ↥ (
-            HeightOneSpectrum.adic_completion_integers ℚ
-              (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p))
-    adic_completion_integers_equiv =
-        ContinuousAlgEquiv.trans
-          (ContinuousAlgEquiv.cast {A = λ p. ℤ_⟨◌⟩ p.0 ⦃hp = fact_nat_prime_primes p⦄}
-            (in_eq (sym (Equiv.apply_symm_apply Rat.HeightOneSpectrum.primes_equiv p))))
-          (ContinuousAlgEquiv.symm (Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv
-              (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p)))
-
-    -- The diagram
-    -- ```
-    -- ℤ_⟨ p ⟩  ------>  adic_completion_integers ℚ (primes_equiv⁻¹ p)
-    --    |                          |
-    --    |                          |
-    --    v                          v
-    -- ℚ_⟨ p ⟩  ------>  AdicCompletion ℚ (primes_equiv⁻¹ p)
-    -- ```
-    -- commutes.
-    pub coe-adic_completion_integers_equiv_apply : (x : ℤ_⟨◌⟩ p.0 ⦃hp = _⦄)
-        → (⟦ adic_completion_integers_equiv ⟧ x).0 ≡ ⟦ Padic.adic_completion_equiv R p ⟧ (⇓ x).0
-    unfolding AddEquiv.cast AlgEquiv.cast AlgEquiv.symm AlgEquiv.trans ContinuousAlgEquiv.cast
-        ContinuousAlgEquiv.symm ContinuousAlgEquiv.trans DFunLike.coe Equiv.cast Equiv.trans
-        MulEquiv.symm MulEquiv.trans Padic.adic_completion_equiv adic_completion_integers_equiv
-        with_val_integers_ring_equiv Rat.HeightOneSpectrum.adic_completion-padic_equiv
-        Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv RingEquiv.cast
-        RingEquiv.restrict RingEquiv.symm RingEquiv.trans RingHom.dom_restrict RingHom.restrict
-        RingHomClass.to_ring_hom SubsemiringClass.subtype
-    coe-adic_completion_integers_equiv_apply x =
-        let E = Rat.HeightOneSpectrum.primes_equiv {R = R} in
-        let instance a = fact_nat_prime_primes p in
-        let instance b = fact_nat_prime_primes (⟦ E ⟧ (⟦ Equiv.symm E ⟧ p)) in
-        let h = Equiv.apply_symm_apply E p in
-        let h2 =
-          (Subtype.heq_iff_coe-heq (ap (λ q. ⟨ Padic q.0 ⦃hp = fact_nat_prime_primes q⦄ ⟩) h) (
-              subst
-                (λ q.
-                  Membership.memᵖ {α = Padic (⟦ E ⟧ (⟦ Equiv.symm E ⟧ p)).0 ⦃hp = b⦄}
-                    (subring (⟦ E ⟧ (⟦ Equiv.symm E ⟧ p)).0 ⦃hp = b⦄)
-                  ≍ Membership.memᵖ {α = Padic q.0 ⦃hp = fact_nat_prime_primes q⦄}
-                      (subring q.0 ⦃hp = fact_nat_prime_primes q⦄))
-                h HEq.rfl)).0
-            (cast-heq
-              (in_eq λ i. let instance j = fact_nat_prime_primes (sym h i) in ⟨ ℤ_⟨ (sym h i).0 ⟩ ⟩)
-              x) in
-        let e = (eq-cast_iff_heq).1 h2 in
-        ap
-          (DFunLike.coe (ContinuousAlgEquiv.symm (
-            Rat.HeightOneSpectrum.adic_completion-padic_equiv (⟦ Equiv.symm E ⟧ p))))
-          e
-
-    -- The diagram
-    -- ```
-    -- ℤ_⟨ p ⟩  <------  adic_completion_integers ℚ (primes_equiv⁻¹ p)
-    --    |                          |
-    --    |                          |
-    --    v                          v
-    -- ℚ_⟨ p ⟩  <------  AdicCompletion ℚ (primes_equiv⁻¹ p)
-    -- ```
-    -- commutes.
-    pub coe-adic_completion_integers_equiv_symm_apply :
-        (x : ↥ (
-          HeightOneSpectrum.adic_completion_integers ℚ
-            (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p)))
-        → (⇓ (⟦ ContinuousAlgEquiv.symm adic_completion_integers_equiv ⟧ x)).0
-          ≡ ⟦ ContinuousAlgEquiv.symm (Padic.adic_completion_equiv R p) ⟧ x.0
-    unfolding Padic.adic_completion_equiv adic_completion_integers_equiv
-    coe-adic_completion_integers_equiv_symm_apply x =
-        ap (λ w. (⇓ w).0) step1
-        ∙ gen _ (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p) _
-        ∙ ap
-            (cast (in_eq (
-                ap (λ a. ⟨ ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                  (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p))))
-            (Rat.HeightOneSpectrum.adic_completion_integers-coe-padic_int_equiv_apply
-              (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) x)
-        ∙ sym step2
+    newton-seq-norm-eq : (n : ℕ)
+        → ‖ newton_seq_gen (n + 1) - newton_seq_gen n ‖
+          ≡ ‖ Polynomial.aeval· (newton_seq_gen n) F ‖
+            / ‖ Polynomial.aeval· (newton_seq_gen n) (Polynomial.derivative· F) ‖
+    unfolding ih_n newton_seq_aux newton_seq_gen norm
+    newton-seq-norm-eq n = g _ _ ∙ L _ _ _
       where
-        gen : (j : Nat.Primes) (E : j ≡ p) (y : ℤ_⟨ j.0 ⟩ ⦃hp = fact_nat_prime_primes j⦄)
-            → (⇓ (cast (in_eq (ap (λ a. ⟨ ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩) E)) y)).0
-              ≡ cast (in_eq (ap (λ a. ⟨ ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩) E)) (⇓ y).0
-        gen j E y =
-            Eq.rec {a = p}
-              {motive = λ b t.
-                (z : ℤ_⟨ b.0 ⟩ ⦃hp = fact_nat_prime_primes b⦄)
-                → (⇓ (
-                    cast
-                      (in_eq
-                        (ap (λ a. ⟨ ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩) (sym (out_eq t))))
-                      z)).0
-                  ≡ cast
-                      (in_eq
-                        (ap (λ a. ⟨ ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩) (sym (out_eq t))))
-                      (⇓ z).0}
-              (λ z.
-                ap (λ w. (⇓ w).0)
-                  (cast-eq
-                    (in_eq (
-                      ap (λ a. ⟨ ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                        (sym (out_eq in_refl))))
-                    z)
-                ∙ sym (
-                    cast-eq
-                      (in_eq (
-                        ap (λ a. ⟨ ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                          (sym (out_eq in_refl))))
-                      (⇓ z).0))
-              (in_eq (sym E)) y
+        g : (z q : ℤ_⟨ p ⟩) → ‖ z - q - z ‖ ≡ ‖ q ‖
+        g z q =
+            ap ‖◌‖ (
+              sub-eq-add-neg (z - q) z
+              ∙ ap (◌+ - z) (sub-eq-add-neg z q)
+              ∙ add_comm (z + - q) (- z)
+              ∙ neg-add_cancel_left z (- q))
+            ∙ norm-neg q
 
-        step1 :
-            ⟦ ContinuousAlgEquiv.symm adic_completion_integers_equiv ⟧ x
-            ≡ cast
-                (in_eq (
-                  ap
-                    (λ a. ⟨ ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                    (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p)))
-                (⟦ Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv
-                    (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) ⟧
-                  x)
-        step1 =
-            ContinuousAlgEquiv.symm_trans_apply _ _ x
-            ∙ ap
-                (λ z.
-                  ⟦ ContinuousAlgEquiv.symm (
-                      ContinuousAlgEquiv.cast {R = ℤ}
-                        {A = λ a. ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄}
-                        (in_eq (sym (
-                            Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R})
-                              p)))) ⟧
-                    z)
-                (ap (λ e. ⟦ e ⟧ x)
-                  (ContinuousAlgEquiv.symm_symm (
-                    Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv
-                      (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p))))
-            ∙ ContinuousAlgEquiv.cast_symm_apply {A = λ a. ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄}
-                (in_eq (sym
-                    (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p)))
-                (⟦ Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv
-                    (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) ⟧
-                  x)
-            ∙ Equiv.cast_apply
-                (in_eq (
-                  ap (λ a. ⟨ ℤ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                    (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p)))
-                (⟦ Rat.HeightOneSpectrum.adic_completion_integers-padic_int_equiv
-                    (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) ⟧
-                  x)
+        L : (x y : ℤ_⟨ p ⟩) (h : ‖ (⇓ x).0 / (⇓ y).0 ‖ ≤ 𝟙)
+            → ‖ Padic.lift ((⇓ x).0 / (⇓ y).0) h ‖ ≡ ‖ x ‖ / ‖ y ‖
+        L x y h =
+            unfold Padic.lift in
+            norm-div (⇓ x).0 (⇓ y).0 ∙ ap₂ ◌/◌ (PadicInt.norm-coe x) (PadicInt.norm-coe y)
 
-        step2 :
-            ⟦ ContinuousAlgEquiv.symm (Padic.adic_completion_equiv R p) ⟧ x.0
-            ≡ cast
-                (in_eq (
-                  ap
-                    (λ a. ⟨ ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                    (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p)))
-                (⟦ Rat.HeightOneSpectrum.adic_completion-padic_equiv
-                    (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) ⟧
-                  x.0)
-        step2 =
-            ContinuousAlgEquiv.symm_trans_apply _ _ x.0
-            ∙ ap
-                (λ z.
-                  ⟦ ContinuousAlgEquiv.symm (
-                      ContinuousAlgEquiv.cast {R = ℚ}
-                        {A = λ a. ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄}
-                        (in_eq (sym (
-                            Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R})
-                              p)))) ⟧
-                    z)
-                (ap (λ e. ⟦ e ⟧ x.0)
-                  (ContinuousAlgEquiv.symm_symm (Rat.HeightOneSpectrum.adic_completion-padic_equiv
-                      (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p))))
-            ∙ ContinuousAlgEquiv.cast_symm_apply {A = λ a. ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄}
-                (in_eq (sym
-                    (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p)))
-                (⟦ Rat.HeightOneSpectrum.adic_completion-padic_equiv
-                    (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) ⟧
-                  x.0)
-            ∙ Equiv.cast_apply
-                (in_eq (
-                  ap (λ a. ⟨ ℚ_⟨ a.0 ⟩ ⦃hp = fact_nat_prime_primes a⦄ ⟩)
-                    (Equiv.apply_symm_apply (Rat.HeightOneSpectrum.primes_equiv {R = R}) p)))
-                (⟦ Rat.HeightOneSpectrum.adic_completion-padic_equiv
-                    (⟦ Equiv.symm (Rat.HeightOneSpectrum.primes_equiv {R = R}) ⟧ p) ⟧
-                  x.0)
+    newton-seq-succ-dist : (n : ℕ)
+        → ‖ newton_seq_gen (n + 1) - newton_seq_gen n ‖
+          ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ * T_gen p F a ^ ℕ# 2 ^ n
+    newton-seq-succ-dist n =
+        let d = ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ in
+        let t = T_gen p F a ^ ℕ# 2 ^ n in
+        rw (newton-seq-norm-eq n, newton-seq-deriv-norm n, ← div-sq_cancel d t)
+          (div-le-div_of_nonneg_right (newton-seq-norm-le n) (norm_nonneg {E = ℤ_⟨ p ⟩} _))
 
--- ── rulesets
-pub ruleset simps = (Rat.IsIntegralClosure-int_equiv_apply_eq-ring_of_integers_equiv)
+newton-seq-dist_aux {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ {F : R [X]} {a : ℤ_⟨ p ⟩}
+    (hnorm : ‖ Polynomial.aeval· a F ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2)
+    (n k : ℕ)
+    → ‖ newton_seq_gen hnorm (n + k) - newton_seq_gen hnorm n ‖
+      ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ * T_gen p F a ^ ℕ# 2 ^ n
+newton-seq-dist_aux {p} {F} {a} hnorm n zero =
+    subst (λ x. x ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ * T_gen p F a ^ ℕ# 2 ^ n)
+      (sym (ap (λ x. ‖ x ‖) (sub_self (newton_seq_gen hnorm n)) ∙ norm-zero {E = ℤ_⟨ p ⟩}))
+      (mul_nonneg (norm_nonneg {E = ℤ_⟨ p ⟩} (Polynomial.aeval· a (Polynomial.derivative· F)))
+        (T-pow_nonneg {p = p} {F = F} {a = a} (ℕ# 2 ^ n)))
+newton-seq-dist_aux {p} {F} {a} hnorm n (suc k) =
+    let s = newton_seq_gen hnorm in
+    let d = Polynomial.aeval· a (Polynomial.derivative· F) in
+    let M = max ‖ s (n + k + 1) - s (n + k) ‖ ‖ s (n + k) - s n ‖ in
+    let h1 =
+      subst (λ z. ‖ z ‖ ≤ M) (sub-add-sub_cancel (s (n + k + 1)) (s (n + k)) (s n))
+        (PadicInt.nonarchimedean (s (n + k + 1) - s (n + k)) (s (n + k) - s n)) in
+    let h2 = max-le-max (newton-seq-succ-dist hnorm (n + k)) (newton-seq-dist_aux hnorm n k) in
+    let m =
+      Monotone.unfold (pow_right_mono₀ (Nat.one-le-of_nat {α = ℕ} {n = 2})) _ _
+        (Nat.le-add_right n k) in
+    let t0 : 𝟘 ≤ T_gen p F a =
+      subst (λ x. 𝟘 ≤ x) (pow-one (T_gen p F a)) (T-pow_nonneg {p = p} {F = F} {a = a} 1) in
+    let h3 = max-eq_right (
+      mul-le-mul_of_nonneg_left (pow-le-pow_of_le-one t0 (le_of_lt (T-lt-one hnorm)) m)
+        (norm_nonneg d)) in
+    le_trans h1 (subst (λ x. M ≤ x) h3 h2)
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ {F : R [X]} {a : ℤ_⟨ p ⟩}
+    (hnorm : ‖ Polynomial.aeval· a F ‖
+      < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2) where
+  newton-seq-dist : {n k : ℕ} (hnk : n ≤ k)
+      → ‖ newton_seq_gen hnorm k - newton_seq_gen hnorm n ‖
+        ≤ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ * T_gen p F a ^ ℕ# 2 ^ n
+  newton-seq-dist {n} hnk =
+      obtain (Nat.exists_eq-add_of_le hnk) λ m e. rw e (newton-seq-dist_aux hnorm n m)
+
+  Hensel-bound' :
+      Tendsto
+        (λ (n : ℕ). ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ * T_gen p F a ^ ℕ# 2 ^ n)
+        at_top
+        (𝓝 𝟘)
+  unfolding T_gen
+  Hensel-bound' =
+      let c : ℝ = ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ in
+      subst (λ z. Tendsto (λ (n : ℕ). c * T_gen p F a ^ ℕ# 2 ^ n) at_top (𝓝 z)) (mul-zero c)
+        (Tendsto.mul Tendsto.const-nhds (
+          Tendsto.comp
+            (Tendsto.pow-at_top-nhds-zero_of_lt-one (norm_nonneg {E = ℚ_⟨ p ⟩} _) (T-lt-one hnorm))
+            (Tendsto.pow-at_top-at_top_of_one-lt {r = 2} (simp Order.lt-two_iff (Std.le_refl 𝟙)))))
+
+  Hensel-bound : {ε : ℝ}
+      → ε > 𝟘
+      → ∃ λ (N : ℕ). (n : ℕ)
+          → n ≥ N
+          → ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ * T_gen p F a ^ ℕ# 2 ^ n < ε
+  Hensel-bound h =
+      ∥∥₁_map (Eventually.at_top.0 (Tendsto.eventually Hensel-bound' (gt-mem-nhds h)))
+        λ (N, hN). (N, hN)
+
+  bound'-sq :
+      Tendsto
+        (λ (n : ℕ).
+          ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2 * T_gen p F a ^ ℕ# 2 ^ n)
+        at_top
+        (𝓝 𝟘)
+  bound'-sq =
+      let c : ℝ = ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ in
+      subst (λ g. Tendsto g at_top (𝓝 𝟘))
+        (fun_ext
+          λ n. sym (ap (◌* T_gen p F a ^ ℕ# 2 ^ n) (sq c) ∙ mul_assoc c c (T_gen p F a ^ ℕ# 2 ^ n)))
+        (subst (λ z. Tendsto (λ (n : ℕ). c * (c * T_gen p F a ^ ℕ# 2 ^ n)) at_top (𝓝 z))
+          (mul-zero c) (Tendsto.mul Tendsto.const-nhds Hensel-bound'))
+
+  pub newton_seq_is_cauchy : IsCauSeq norm (newton_seq_gen hnorm)
+  newton_seq_is_cauchy = IsCauSeq.fold λ ε hε.
+      ∥∥₁_map (Hensel-bound hε)
+        λ (N, hN). (N, λ j hj. lt_of_le_of_lt (newton-seq-dist hj) (hN N le_rfl))
+
+  unfoldable pub newton_cau_seq : CauSeq ℤ_⟨ p ⟩ norm
+  newton_cau_seq = ⇑ (newton_seq_gen hnorm, newton_seq_is_cauchy)
+
+  unfoldable pub soln_gen : ℤ_⟨ p ⟩
+  soln_gen = CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ newton_cau_seq
+
+  soln_spec : {ε : ℝ} (hε : ε > 𝟘)
+      → ∃ λ (N : ℕ). (i : ℕ) → i ≥ N → ‖ soln_gen - (⇓ newton_cau_seq).0 i ‖ < ε
+  unfolding CauSeq.LimZeroᵖ CauSeq.const CauSeq.of_eq soln_gen
+  soln_spec hε =
+      let instance i = NormMulClass.is_absolute_value_norm {α = ℤ_⟨ p ⟩} in
+      dec ((Setoid.symm (CauSeq.equiv-lim newton_cau_seq)).out ⬝ _ ⬝ hε)
+
+  soln-deriv-norm :
+      ‖ Polynomial.aeval· soln_gen (Polynomial.derivative· F) ‖
+      ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+  unfolding CauSeq newton_cau_seq soln_gen
+  soln-deriv-norm = norm-deriv-eq (newton-seq-deriv-norm hnorm)
+
+  newton-seq-norm-Tendsto-zero :
+      Tendsto (λ (i : ℕ). ‖ Polynomial.aeval· ((⇓ newton_cau_seq).0 i) F ‖) at_top (𝓝 𝟘)
+  unfolding CauSeq newton_cau_seq
+  newton-seq-norm-Tendsto-zero =
+      squeeze_zero (λ _. norm_nonneg {E = ℤ_⟨ p ⟩} _) (newton-seq-norm-le hnorm) bound'-sq
+
+  newton-seq-dist-Tendsto' :
+      Tendsto (λ (n : ℕ). ‖ (⇓ newton_cau_seq).0 n - a ‖) at_top (𝓝 ‖ soln_gen - a ‖)
+  unfolding CauSeq soln_gen
+  newton-seq-dist-Tendsto' = Tendsto.comp (Continuous.tendsto continuous-norm _) (
+      Tendsto.sub (CauSeq.Tendsto-limit ⦃hn = NormMulClass.is_absolute_value_norm⦄ newton_cau_seq)
+        Tendsto.const-nhds)
+
+  eval-soln : Polynomial.aeval· soln_gen F ≡ 𝟘
+  unfolding soln_gen
+  eval-soln = limit-zero_of_norm-Tendsto-zero newton-seq-norm-Tendsto-zero
+
+  T-pos : (hnsol : Polynomial.aeval· a F ≢ 𝟘) → T_gen p F a > 𝟘
+  T-pos hnsol = rw T_def (div-pos (norm-pos_iff.1 hnsol) (deriv-sq-norm-pos hnorm))
+
+  newton-seq-succ-dist-weak : (hnsol : Polynomial.aeval· a F ≢ 𝟘) (n : ℕ)
+      → ‖ newton_seq_gen hnorm (n + 2) - newton_seq_gen hnorm (n + 1) ‖
+        < ‖ Polynomial.aeval· a F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+  unfolding Nat.pow PadicInt T_gen norm
+  newton-seq-succ-dist-weak hnsol n =
+      let t = T-lt-one hnorm in
+      let d = Polynomial.aeval· a (Polynomial.derivative· F) in
+      let e = Polynomial.aeval· a F in
+      let c = ‖ d ‖ in
+      let y = (d * d).0 in
+      let D =
+        subst⁻¹ (λ z. c * ‖ e.0 / z.0 ‖ ^ₙ 1 ≡ ‖ e ‖ / c) (sq d)
+          (rw (pow-one ‖ e.0 / y ‖, norm-div e.0 y, ← mul-div_assoc c ‖ e.0 ‖ ‖ y ‖,
+              PadicInt.coe-mul d d, norm-mul d.0 d.0)
+            (mul-div-mul_left ‖ e ‖ ‖ d.0 ‖ (deriv-norm-ne-zero hnorm))) in
+      lt_of_le_of_lt (newton-seq-succ-dist hnorm (n + 1)) (
+        lt_of_le_of_lt
+          (mul-le-mul_of_nonneg_left
+            (pow-le-pow_of_le-one (norm_nonneg (e.0 / (d ^ₙ 2).0)) (le_of_lt t)
+              (Monotone.unfold (pow_right_mono₀ Nat.one-le-of_nat) _ _ (Nat.le-add_left 1 n)))
+            (norm_nonneg d))
+          (subst (λ w. c * T_gen p F a ^ₙ 2 < w) D
+            (mul-lt-mul_of_pos_left (pow-lt-pow_right_of_lt-one₀ (T-pos hnsol) t (omega nat_arith))
+              (deriv-norm-pos hnorm))))
+
+newton-seq-dist_to_a {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ {F : R [X]} {a : ℤ_⟨ p ⟩}
+    (hnorm : ‖ Polynomial.aeval· a F ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2)
+    (hnsol : Polynomial.aeval· a F ≢ 𝟘) (n : ℕ)
+    → 0 < n
+    → ‖ newton_seq_gen hnorm n - a ‖
+      ≡ ‖ Polynomial.aeval· a F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+newton-seq-dist_to_a {p} {a} hnorm hnsol zero h = let e : ⊥ = omega nat_arith in absurd e
+newton-seq-dist_to_a {p} {a} hnorm hnsol (suc zero) h =
+    unfold ih_n newton_seq_aux newton_seq_gen in
+    ap (λ x. ‖ x ‖)
+      (sub-eq-add-neg _ _
+        ∙ ap (λ x. x + - a) (sub-eq-add-neg _ _)
+        ∙ add_assoc _ _ _
+        ∙ add-neg_cancel_comm_assoc _ _)
+    ∙ norm-neg {E = ℤ_⟨ p ⟩} _
+    ∙ L _ _
+    ∙ norm-div {α = ℚ_⟨ p ⟩} _ _
+    ∙ ap₂ (λ x y. x / y) (sym PadicInt.norm_def) (sym PadicInt.norm_def)
+  where
+    L : (x : ℚ_⟨ p ⟩) (hx : ‖ x ‖ ≤ 𝟙) → ‖ Padic.lift x hx ‖ ≡ ‖ x ‖
+    L x hx = PadicInt.norm_def ∙ unfold Padic.lift PadicInt in refl
+newton-seq-dist_to_a {a} hnorm hnsol (suc (suc k)) h =
+    let ih = newton-seq-dist_to_a hnorm hnsol (suc k) (Nat.succ-pos k) in
+    let hlt : ‖ newton_seq_gen hnorm (k + 2) - newton_seq_gen hnorm (k + 1) ‖
+        < ‖ newton_seq_gen hnorm (k + 1) - a ‖ =
+      subst (λ x. ‖ newton_seq_gen hnorm (k + 2) - newton_seq_gen hnorm (k + 1) ‖ < x) (sym ih)
+        (newton-seq-succ-dist-weak hnorm hnsol k) in
+    sym (
+      ap (λ x. ‖ x ‖)
+        (sub-add-sub_cancel (newton_seq_gen hnorm (k + 2)) (newton_seq_gen hnorm (k + 1)) a))
+    ∙ PadicInt.norm-add-eq-max_of_ne (ne_of_lt hlt)
+    ∙ max-eq_right_of_lt hlt
+    ∙ ih
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+    ⦃algRp : Algebra R ℤ_⟨ p ⟩⦄ {F : R [X]} {a : ℤ_⟨ p ⟩}
+    (hnorm : ‖ Polynomial.aeval· a F ‖
+      < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖ ^ₙ 2) where
+  newton-seq-dist-Tendsto : (hnsol : Polynomial.aeval· a F ≢ 𝟘)
+      → Tendsto
+          (λ (n : ℕ). ‖ (⇓ (newton_cau_seq hnorm)).0 n - a ‖)
+          at_top
+          (𝓝 (‖ Polynomial.aeval· a F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖))
+  unfolding CauSeq EventuallyEqᵖ newton_cau_seq
+  newton-seq-dist-Tendsto hnsol =
+      Tendsto.congr'
+        (dec (Eventually.at_top.1
+            (∣ (1, λ b hb. in_eq (sym (newton-seq-dist_to_a hnorm hnsol b (omega nat_arith)))) ∣₁)))
+        Tendsto.const-nhds
+
+  soln-dist_to_a : (hnsol : Polynomial.aeval· a F ≢ 𝟘)
+      → ‖ soln_gen hnorm - a ‖
+        ≡ ‖ Polynomial.aeval· a F ‖ / ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+  soln-dist_to_a hnsol =
+      Tendsto.nhds_unique (newton-seq-dist-Tendsto' hnorm) (newton-seq-dist-Tendsto hnsol)
+
+  soln-dist_to_a-lt-deriv : (hnsol : Polynomial.aeval· a F ≢ 𝟘)
+      → ‖ soln_gen hnorm - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+  soln-dist_to_a-lt-deriv hnsol =
+      subst (λ x. x < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖)
+        (sym (soln-dist_to_a hnsol))
+        ((div-lt_iff₀ (deriv-norm-pos hnorm)).1
+          (subst (λ x. ‖ Polynomial.aeval· a F ‖ < x) (sq _) hnorm))
+
+  soln_unique :
+      (hnsol : Polynomial.aeval· a F ≢ 𝟘) (z : ℤ_⟨ p ⟩) (hev : Polynomial.aeval· z F ≡ 𝟘)
+      (hnlt : ‖ z - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖)
+      → z ≡ soln_gen hnorm
+  soln_unique hnsol z hev hnlt = a-soln_is_unique (eval-soln hnorm) z hev (
+      rw (soln-deriv-norm hnorm, ← sub-add-sub_cancel z a (soln_gen hnorm))
+        (lt_of_le_of_lt (PadicInt.nonarchimedean (z - a) (a - soln_gen hnorm))
+          (max-lt hnlt (rw (norm-sub_rev a (soln_gen hnorm)) (soln-dist_to_a-lt-deriv hnsol)))))
+
+  a_is_soln : (ha : Polynomial.aeval· a F ≡ 𝟘)
+      → Polynomial.aeval· a F ≡ 𝟘
+        × (‖ a - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+            × (‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+                  ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+                × ((z' : ℤ_⟨ p ⟩)
+                    → Polynomial.aeval· z' F ≡ 𝟘
+                    → ‖ z' - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+                    → z' ≡ a)))
+  a_is_soln ha = (ha, (rw (sub_self a, norm-zero {E = ℤ_⟨ p ⟩}) (deriv-norm-pos hnorm), (refl,
+      a-soln_is_unique ha)))
+
+  pub hensels_lemma : ∃ λ (z : ℤ_⟨ p ⟩).
+      Polynomial.aeval· z F ≡ 𝟘
+      × (‖ z - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+          × (‖ Polynomial.aeval· z (Polynomial.derivative· F) ‖
+                ≡ ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+              × ((z' : ℤ_⟨ p ⟩)
+                  → Polynomial.aeval· z' F ≡ 𝟘
+                  → ‖ z' - a ‖ < ‖ Polynomial.aeval· a (Polynomial.derivative· F) ‖
+                  → z' ≡ z)))
+  hensels_lemma =
+      by_em (Polynomial.aeval· a F ≡ 𝟘) (λ ha. ∣ (a, a_is_soln ha) ∣₁)
+        λ ha. ∣ (soln_gen hnorm, (eval-soln hnorm, (soln-dist_to_a-lt-deriv ha,
+          (soln-deriv-norm hnorm, soln_unique ha)))) ∣₁

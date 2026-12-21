@@ -1,26 +1,15 @@
--- expect: reject [TypeMismatch] t
--- message: must be a type in some `Type ℓ`, but the one found for it is a pretype, which is in no universe
+-- expect: reject [TypeMismatch] w
+-- message: must be a family of types in some `Type ℓ`, but every value of what was found for it is a proof sort `[φ]`, which is not a type: `𝕀`, `𝔽` and `[φ]` may only be a function's domain, as in `(i : 𝕀) → A`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An implicit argument `{X : Type ℓ}` is never solved by a pretype, whatever `ℓ` turns out to be
--- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `X` would be the line `𝕀 → S¹`, the type of `l`.
--- The refusal is the elaborator's, at the argument, and it must never be a crash: were the solution kept while
--- `ℓ` is open, the unifier would go on to unfold `tr2` and to evaluate a `coe` at the pretype.
--- Accepted with the type of lines, `(i : 𝕀) → ℕ [ ]`: accept/cubical/ALineSolvesAnImplicitTypeInALetTwin.antt.
+-- `𝕀`, `𝔽` and `[φ]` are not types (docs/kernel/cubical.md, "The judgmental layer"), so none of them is a value of
+-- an implicit family `{B : ℕ → Type ℓ}`, whatever `ℓ` turns out to be
+-- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `B n → ℕ` meets the partial type `[ i = 0 ] → ℕ`.
+-- Accepted with a family of types: accept/cubical/AProofSortIsTheValueOfAnImplicitFamilyTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-abbrev tr2 {ℓ} : {X Y : Type ℓ} → X → Y → X
-tr2 {X = X} x y = coe 0 1 (z. X) x
-abbrev l : 𝕀 → S¹
-l = λ i. loop i
-abbrev t : (P : S¹ → Type 0) (p : P base) → P base
-t P p = let q : P (tr2 l zero 0) = p in q
+abbrev fam {ℓ} : {B : ℕ → Type ℓ} → ((n : ℕ) → B n → ℕ) → ℕ
+fam f = zero
+abbrev w : (i : 𝕀) (u : (n : ℕ) → [ i = 0 ] → ℕ) → ℕ
+w i u = fam u

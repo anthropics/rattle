@@ -1,128 +1,189 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A type that has a layout has fields that have one.
+-- Lists, spans and traversals.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.layout.specs.Shape use at_field
-from Rattle.layout.specs.Soundness use element_type, field_type
-from Rattle.specializer.specs.Lemmas.Terms.Lists use
-    at_below, found, is_below, is_there, long_traversed, not_none, same_some, traversed_at
-from RattleLanguage.Layout use
-    Layout, composite_layout, is_vector, layout_of, layout_within, shape_by
-from RattleLanguage.Options use all, bind, is_some, only_if, repeat, traverse
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Types use
-    Concrete, Declarations, GenericArgs, array_of, instance_of, simd_of, variants_of
-from RattleMirOptimizer.Proofs.Copying.Pure use deeper
-from RattleMirOptimizer.Proofs.Renaming use kept_found
-from native.List use get_elem?
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.layout.specs.Errors use to_maybe
+from Rattle.layout.specs.Lemmas.Lists use get_elem?-slice_get
+from Rattle.specializer.specs.Internal.Lists use grown
+from Rattle.specializer.specs.Internal.Terms.Steps use IsBefore
+from Rattle.specializer.specs.Internal.Terms.Table use IsInside, IsSpan, within
+from Rattle.specializer.types use table-Span as Span
+pub from RattleLists.Cases use is_there, not_none, same_found, same_some
+pub from RattleLists.Elements use
+    at_back, at_below, at_drop, at_end, at_front, at_map, at_other, at_set, at_take, front_or_end,
+    is_below, is_item, long_drop, map_set, mapped_at, mapped_from, or_is, same_or_set, short_take,
+    take_next
+pub from RattleLists.Members use at_in, in_at, in_back, in_front, in_parts, map_alike
+pub from RattleLists.Traversals use
+    long_traversed, traverse_alike, traverse_both, traverse_each, traverse_more, traverse_next,
+    traverse_parts, traversed, traversed_at
+pub from RattleSpecializer.Proofs.Pairs use each_at, each_both, each_long, each_more, each_next
+from native.Decide use ℕ_discrete
+from native.List use
+    drop, drop-append_of_le, drop_left, get_elem?, get_elem? as slice_get, length, length-append,
+    length-take_of_le, replicate, take, take-append_of_le, take_left
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-repeated : (count : ℕ) (element : Concrete) (variant index : ℕ) (field : Concrete)
-    → at_field [ repeat count element ] variant index ≡ some field
-    → field ≡ element
-repeated _ _ (suc _) _ _ p = absurd (not_none p)
-repeated zero _ zero _ _ p = absurd (not_none p)
-repeated (suc _) _ zero zero _ p = sym (same_some p)
-repeated (suc count) element zero (suc index) field p = repeated count element 0 index field p
+mod _ {A : Type 0} where
+  pub found : (xs : List A) (i : ℕ) {a : A} → slice_get xs i ≡ Some a → get_elem? xs i ≡ some a
+  found xs i p = get_elem?-slice_get xs i ∙ ap to_maybe p
 
-mod _ (declarations : Declarations) where
-  pub element_is_field : (whole element field : Concrete) (variant index : ℕ)
-      → element_type whole ≡ some element
-      → field_type declarations whole variant index ≡ some field
-      → field ≡ element
-  element_is_field (array_of own count) _ field variant index p q =
-      repeated count own variant index field q ∙ same_some p
-  element_is_field (simd_of own count) _ field variant index p q =
-      repeated count own variant index field q ∙ same_some p
-  element_is_field _ _ _ _ _ p _ = absurd (not_none p)
+  pub by_cases : (it : Option A) → (it ≡ none) ⊎ ((a : A) × (it ≡ some a))
+  by_cases none = inl refl
+  by_cases (some a) = inr (a, refl)
 
-  one_deeper : (depth : ℕ) (ty : Concrete) (layout : Layout)
-      → layout_within declarations depth ty ≡ some layout
-      → is_some (layout_within declarations (suc depth) ty) ≡ true
-  one_deeper depth ty _ p = ap is_some (kept_found (deeper declarations depth ty) p)
+  pub none_beyond : (xs : List A) (i : ℕ) → length xs ≤ i → get_elem? xs i ≡ none
+  none_beyond [] _ _ = refl
+  none_beyond (_ ∷ _) zero never = absurd (omega only never)
+  none_beyond (_ ∷ rest) (suc i) p = none_beyond rest i (omega only p)
 
-  element_within : (depth : ℕ) (whole element : Concrete) (layout : Layout)
-      → element_type whole ≡ some element
-      → layout_within declarations (suc depth) whole ≡ some layout
-      → is_some (layout_within declarations (suc depth) element) ≡ true
-  element_within depth (array_of own count) _ _ p q =
-      let f = layout_within declarations depth in
-      let (_, small, _) = bind_found (bind (shape_by declarations f (array_of own count)) _) _ q in
-      let (_, shaped, _) = bind_found (shape_by declarations f (array_of own count)) _ small in
-      let (it, found, _) = bind_found (f own) _ shaped in
-      rw (← same_some p) (one_deeper depth own it found)
-  element_within depth (simd_of own count) _ _ p q =
-      let f = layout_within declarations depth in
-      let (_, small, _) = bind_found (bind (shape_by declarations f (simd_of own count)) _) _ q in
-      let (_, shaped, _) = bind_found (shape_by declarations f (simd_of own count)) _ small in
-      let (it, both, _) = bind_found (bind (only_if (is_vector own count) own) f) _ shaped in
-      let (lane, is_lane, found) = bind_found (only_if (is_vector own count) own) f both in
-      rw (← same_some p)
-        (one_deeper depth own it (ap f (only_if_found (is_vector own count) own is_lane).1 ∙ found))
-  element_within _ _ _ _ p _ = absurd (not_none p)
+  pub got_end : (xs : List A) (a : A) → slice_get (xs ++ [ a ]) (length xs) ≡ Some a
+  got_end [] _ = refl
+  got_end (_ ∷ rest) a = got_end rest a
 
-  pub element_has_layout : (whole element : Concrete)
-      → element_type whole ≡ some element
-      → is_some (layout_of declarations whole) ≡ true
-      → is_some (layout_of declarations element) ≡ true
-  element_has_layout whole element p has =
-      let (layout, found) = is_there _ has in
-      element_within declarations.limits.max_type_depth whole element layout p found
+  pub take_whole : (xs : List A) (n : ℕ) → length xs ≤ n → take n xs ≡ xs
+  take_whole [] zero _ = refl
+  take_whole [] (suc _) _ = refl
+  take_whole (_ ∷ _) zero never = absurd (omega only never)
+  take_whole (x ∷ rest) (suc n) p = ap (λ it. x ∷ it) (take_whole rest n (omega only p))
 
-  fields_within : (depth id : ℕ) (arguments : GenericArgs) (layout : Layout)
-      → layout_within declarations (suc depth) (instance_of id arguments) ≡ some layout
-      → (variants : List (List Concrete)) × (layouts : List (List Layout)) × (variants_of
-            declarations
-            (instance_of id arguments)
-          ≡ some variants)
-        × (traverse (traverse (layout_within declarations depth)) variants ≡ some layouts)
-  fields_within depth id arguments _ p =
-      let f = λ (field : Concrete). layout_within declarations depth field in
-      let whole = instance_of id arguments in
-      let (_, _, defined) = bind_found (declarations.types id) _ p in
-      let (_, kept, _) = bind_found (bind (composite_layout declarations f whole) _) _ defined in
-      let (_, plain, _) = bind_found (composite_layout declarations f whole) _ kept in
-      let (_, small, _) = bind_found (bind (shape_by declarations f whole) _) _ plain in
-      let (_, shaped, _) = bind_found (shape_by declarations f whole) _ small in
-      let (_, _, again) = bind_found (declarations.types id) _ shaped in
-      let (variants, has, arranged) = bind_found (variants_of declarations whole) _ again in
-      let (layouts, all, _) = bind_found (traverse (traverse f) variants) _ arranged in
-      (variants, layouts, has, all)
+  pub drop_whole : (xs : List A) (n : ℕ) → length xs ≤ n → drop n xs ≡ []
+  drop_whole [] zero _ = refl
+  drop_whole [] (suc _) _ = refl
+  drop_whole (_ ∷ _) zero never = absurd (omega only never)
+  drop_whole (_ ∷ rest) (suc n) p = drop_whole rest n (omega only p)
 
-  field_within :
-      (f : Concrete → Option Layout) (variants : List (List Concrete))
-      (layouts : List (List Layout)) (variant index : ℕ) (own : Concrete)
-      → traverse (traverse f) variants ≡ some layouts
-      → at_field variants variant index ≡ some own
-      → (it : Layout) × (f own ≡ some it)
-  field_within f variants layouts variant index _ all is_field =
-      let (types, listed, place) = bind_found (get_elem? variants variant) _ is_field in
-      let (row, has_row) =
-        at_below layouts variant (
-          omega only
-            (is_below variants variant listed, long_traversed (traverse f) variants all)) in
-      let each : traverse f types ≡ some row =
-        rw listed at (sym (traversed_at (traverse f) variants variant all) ∙ has_row) in
-      let (it, has_it) =
-        at_below row index (omega only (is_below types index place, long_traversed f types each)) in
-      (it, rw place at (sym (traversed_at f types index each) ∙ has_it))
+  pub moved : {whole left rest : List A} (done : List A) (x : A)
+      → whole ≡ done ++ left
+      → left ≡ x ∷ rest
+      → whole ≡ (done ++ [ x ]) ++ rest
+  moved {rest} done x p q = p ∙ ap (λ it. done ++ it) q ∙ sym (append_assoc done [ x ] rest)
 
-  pub field_has_layout : (id : ℕ) (arguments : GenericArgs) (variant index : ℕ) (own : Concrete)
-      → ((variants : List (List Concrete))
-          → variants_of declarations (instance_of id arguments) ≡ some variants
-          → at_field variants variant index ≡ some own)
-      → is_some (layout_of declarations (instance_of id arguments)) ≡ true
-      → is_some (layout_of declarations own) ≡ true
-  field_has_layout id arguments variant index own is_field has =
-      let (layout, found) = is_there _ has in
-      let (variants, layouts, exist, all) =
-        fields_within declarations.limits.max_type_depth id arguments layout found in
-      let (it, has_it) =
-        field_within (layout_within declarations declarations.limits.max_type_depth) variants
-          layouts variant index own all (is_field variants exist) in
-      one_deeper declarations.limits.max_type_depth own it has_it
+  pub ended :
+      {whole left : List A} (done : List A) → whole ≡ done ++ left → left ≡ [] → whole ≡ done
+  ended done p q = p ∙ ap (λ it. done ++ it) q ∙ append-nil done
+
+  -- After two pushes, what stays below `start` and what lies above it.
+  pub popped : {middle last : List A} (first front back : List A) (start : ℕ)
+      → start ≡ length first
+      → middle ≡ first ++ front
+      → last ≡ middle ++ back
+      → (start ≤ length last) × (take start last ≡ first) × (drop start last ≡ front ++ back)
+  popped first front back _ start p q =
+      rw (q, p, start, append_assoc first front back)
+        (omega only (length-append first (front ++ back)), take_left first (front ++ back),
+          drop_left first (front ++ back))
+
+  pub at_copy : (count index : ℕ) (value : A) {a : A}
+      → get_elem? (replicate count value) index ≡ some a
+      → a ≡ value
+  unfolding replicate
+  at_copy zero _ _ p = absurd (not_none p)
+  at_copy (suc _) zero _ p = sym (same_some p)
+  at_copy (suc count) (suc index) value p = at_copy count index value p
+
+  pub old_or_grown : (xs : List A) (count index : ℕ) (value : A) {a : A}
+      → get_elem? (grown xs count value) index ≡ some a
+      → (a ≡ value) ⊎ (get_elem? xs index ≡ some a)
+  old_or_grown xs count index value p = elim (ℕ_discrete (length xs - index) 0) [
+    | no inside ↦ inr (sym (at_front xs _ index (omega only inside)) ∙ p)
+    | yes beyond ↦
+        let place : length xs + (index - length xs) ≡ index = omega only beyond in
+        inl (
+          at_copy _ (index - length xs) value (
+            sym (at_back xs _ (index - length xs))
+            ∙ ap (get_elem? (grown xs count value)) place
+            ∙ p))
+  ]
+
+  -- ## One list before another
+
+  pub before_itself : (xs : List A) → IsBefore xs xs
+  before_itself xs = record { more = []; is = sym (append-nil xs) }
+
+  pub before_more : {xs ys : List A} (more : List A) → ys ≡ xs ++ more → IsBefore xs ys
+  before_more more is = record { more = more; is = is }
+
+  pub before_same : {xs ys : List A} → ys ≡ xs → IsBefore xs ys
+  before_same {xs} is = record { more = []; is = is ∙ sym (append-nil xs) }
+
+  pub before_both : {xs ys zs : List A} → IsBefore xs ys → IsBefore ys zs → IsBefore xs zs
+  before_both {xs} p q = record {
+    more = p.more ++ q.more;
+    is = q.is ∙ ap (λ it. it ++ q.more) p.is ∙ append_assoc xs p.more q.more;
+  }
+
+  pub still_at : {xs ys : List A} (i : ℕ) {a : A}
+      → IsBefore xs ys
+      → get_elem? xs i ≡ some a
+      → get_elem? ys i ≡ some a
+  still_at {xs} i p q = ap (λ it. get_elem? it i) p.is ∙ at_front xs p.more i (is_below xs i q) ∙ q
+
+  pub same_at :
+      {xs ys : List A} (i : ℕ) → IsBefore xs ys → i < length xs → get_elem? ys i ≡ get_elem? xs i
+  same_at {xs} i p q = ap (λ it. get_elem? it i) p.is ∙ at_front xs p.more i q
+
+  pub no_shorter : {xs ys : List A} → IsBefore xs ys → length xs ≤ length ys
+  no_shorter {xs} p = omega only (ap length p.is, length-append xs p.more)
+
+  -- ## Spans
+
+  pub at_within : (xs : List A) (span : Span) (i : ℕ)
+      → i < span.len
+      → get_elem? (within xs span) i ≡ get_elem? xs (span.start + i)
+  at_within xs span i p = at_take (drop span.start xs) span.len i p ∙ at_drop xs span.start i
+
+  pub long_within :
+      (xs : List A) (span : Span) → IsInside span xs → length (within xs span) ≡ span.len
+  long_within xs span p =
+      length-take_of_le span.len (drop span.start xs)
+        (omega only (p, long_drop xs span.start (omega only p)))
+
+  pub still_inside :
+      {xs ys : List A} (span : Span) → IsBefore xs ys → IsInside span xs → IsInside span ys
+  still_inside _ before p = omega only (p, no_shorter before)
+
+  pub still_within : {xs ys : List A} (span : Span)
+      → IsBefore xs ys
+      → IsInside span xs
+      → within ys span ≡ within xs span
+  still_within {xs} span p q =
+      let starts : span.start ≤ length xs = omega only q in
+      ap (λ it. within it span) p.is
+      ∙ ap (take span.len) (drop-append_of_le span.start xs p.more starts)
+      ∙ take-append_of_le span.len (drop span.start xs) p.more
+          (omega only (q, long_drop xs span.start starts))
+
+  pub span_long : (xs : List A) (span : Span) → IsSpan span xs → length (within xs span) ≡ span.len
+  span_long xs span p = long_within xs span p.0
+
+  pub span_stays : {xs ys : List A} (span : Span) → IsBefore xs ys → IsSpan span xs → IsSpan span ys
+  span_stays span before p = (still_inside span before p.0, p.1)
+
+  pub span_same : {xs ys : List A} (span : Span)
+      → IsBefore xs ys
+      → IsSpan span xs
+      → within ys span ≡ within xs span
+  span_same span before p = still_within span before p.0
+
+  pub within_added : (xs ys : List A) (span : Span)
+      → (span.start ≡ length xs) × (span.len ≡ length ys)
+      → span.start + span.len < 2 ^ 32
+      → IsSpan span (xs ++ ys) × (within (xs ++ ys) span ≡ ys)
+  within_added xs ys span (p, q) fits = ((omega only (p, q, length-append xs ys), fits),
+      rw (p, q, drop_left xs ys) (take_whole ys (length ys) omega))
+
+  -- What a read by `Span::at` finds.
+  pub read_within : (xs : List A) (span : Span) (i : ℕ) {a : A}
+      → IsSpan span xs
+      → i < span.len
+      → slice_get xs (span.start + i) ≡ Some a
+      → get_elem? (within xs span) i ≡ some a
+  read_within xs span i inside p there =
+      let same : span.start + i ≡ (span.start + i) = omega only (inside.1, p) in
+      at_within xs span i p ∙ found xs (span.start + i) (ap (slice_get xs) same ∙ there)

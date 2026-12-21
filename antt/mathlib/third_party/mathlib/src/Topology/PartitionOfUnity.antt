@@ -1,1146 +1,1201 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2020 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuous partition of unity
+-- # Paths in topological spaces
 --
--- In this file we define `PartitionOfUnity ι X s` to be a continuous partition of unity on `s`
--- indexed by `ι`. More precisely, `f : PartitionOfUnity ι X s` is a collection of continuous
--- functions `f i : X →ᶜ ℝ`, `i : ι`, such that
+-- This file introduces continuous paths and provides API for them.
 --
--- * the supports of `f i` form a locally finite family of sets;
--- * each `f i` is nonnegative;
--- * `∑ᶠ (λ i. f i x) ≡ 𝟙` for all `x ∈ s`;
--- * `∑ᶠ (λ i. f i x) ≤ 𝟙` for all `x : X`.
+-- ## Main definitions
 --
--- In the case `s ≡ Set.univ` the last assumption follows from the previous one but it is convenient
--- to have this assumption in the case `s ≢ Set.univ`.
+-- In this file the unit interval [0, 1] in `ℝ` is written I in comments, and `X` is a topological
+-- space.
 --
--- We also define a bump function covering, `BumpCovering ι X s`, to be a collection of functions
--- `f i : X →ᶜ ℝ`, `i : ι`, such that
+-- * `Path' x y` is the type of paths from `x` to `y`, i.e., continuous maps from `I` to `X` mapping
+--   `𝟘` to `x` and `𝟙` to `y`.
+-- * `Path.refl x : Path x x` is the constant path at `x`.
+-- * `Path.symm γ : Path y x` is the reverse of a path `γ : Path x y`.
+-- * `Path.trans γ γ' : Path' x z` is the concatenation of two paths `γ : Path' x y`,
+--   `γ' : Path' y z`.
+-- * `Path.map γ hf : Path (f x) (f y)` is the image of `γ : Path x y` under a continuous map `f`.
+-- * `Path.reparam γ f hf hf₀ hf₁ : Path' x y` is the reparametrization of `γ : Path' x y` by a
+--   continuous map `f : I → I` fixing `𝟘` and `𝟙`.
+-- * `Path.truncate γ t₀ t₁ : Path' (γ t₀) (γ t₁)` is the path that follows `γ` from `t₀` to `t₁`
+--   and stays constant otherwise.
+-- * `Path.extend γ : ℝ →ᶜ X` is the extension `γ` to `ℝ` that is constant before `𝟘` and after `𝟙`.
 --
--- * the supports of `f i` form a locally finite family of sets;
--- * each `f i` is nonnegative;
--- * for each `x ∈ s` there exists `i : ι` such that `f i y ≡ 𝟙` in a neighborhood of `x`.
---
--- The term is motivated by the smooth case.
---
--- If `f` is a bump function covering indexed by a linearly ordered type, then g i x = f i x · ∏_{j
--- < i} (1 - f j x) is a partition of unity, see `BumpCovering.to_partition_of_unity`. Note that
--- only finitely many terms `𝟙 - f j x` are not equal to one, so this product is well-defined.
---
--- Note that g i x = ∏_{j < i} (1 - f j x) - ∏_{j ≤ i} (1 - f j x), so most terms in the sum
--- `∑ᶠ λ i. g i x` cancel, and we get `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ i. (𝟙 - f i x)`, and the latter
--- product equals zero because one of `f i x` is equal to one.
---
--- We say that a partition of unity or a bump function covering `f` is *subordinate* to a family of
--- sets `U i`, `i : ι`, if the closure of the support of each `f i` is included in `U i`. We use
--- Urysohn's Lemma to prove that a locally finite open covering of a normal topological space admits
--- a subordinate bump function covering (hence, a subordinate partition of unity), see
--- `BumpCovering.exists_IsSubordinate_of_LocallyFinite`. If `X` is a paracompact space, then any
--- open covering admits a locally finite refinement, hence it admits a subordinate bump function
--- covering and a subordinate partition of unity, see `BumpCovering.exists_IsSubordinate`.
---
--- We also provide two slightly more general versions of these lemmas,
--- `BumpCovering.exists_IsSubordinate_of_LocallyFinite_of_prop` and
--- `BumpCovering.exists_IsSubordinate_of_prop`, to be used later in the construction of a smooth
--- partition of unity.
+-- `Path x y` is equipped with the topology induced by the compact-open topology on `I →ᶜ X`, and
+-- several of the above constructions are shown to be continuous.
 --
 -- ## Implementation notes
 --
--- Most (if not all) books only define a partition of unity of the whole space. However, quite a few
--- proofs only deal with `f i` such that `tsupport (f i)` meets a specific closed subset, and
--- it is easier to formalize these proofs if we don't have other functions right away.
+-- By default, all paths have I as their source and `X` as their target, but there is an operation
+-- `Set.icc_extend` that will extend any continuous map γ : I → X into a continuous map
+-- `Set.icc_extend zero-le-one γ : ℝ → X` that is constant before 0 and after 1.
 --
--- We use `WellOrderingRel j i` instead of `j < i` in the definition of
--- `BumpCovering.to_partition_of_unity` to avoid a `LinearOrder ι` assumption. While
--- `WellOrderingRel j i` is a well order, not only a strict linear order, we never use this
--- property.
---
--- ## Tags
---
--- partition of unity, bump function, Urysohn's lemma, normal space, paracompact space
+-- This is used to define `Path.extend` that turns `γ : Path x y` into a continuous map
+-- `Path.extend γ : ℝ → X` whose restriction to I is the original `γ`, and is equal to `x` on (-∞,
+-- 0] and to `y` on [1, +∞).
 
-from mathlib.Algebra.BigOperators.Finprod use
-    finprod, finprod-cond-eq-prod_of_cond_iff, finprod-cond_nonneg,
-    finprod-eq-prod_of_mul_support-subset, finprod-eq-zero, finprod_nonneg, finsum, finsum-eq-sum,
-    finsum-eq-sum_of_support-subset, finsum-zero, finsum_nonneg, single-le-finsum, ∏ᶠ◌, ∑ᶠ◌
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Fintype
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupportᵖ
-use mathlib.Algebra.FiniteSupport.Defs.HasFiniteMulSupport
-from mathlib.Algebra.Module.Torsion.Field use DivisionSemiring-to_module_is_torsion_free
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+from mathlib.Algebra.Order.Interval.Set.Instances use Set-Icc-has_one, Set-Icc-has_zero
+from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
+from mathlib.Base.Encode use the
 from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, ℝ, 𝟘ℝ
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
+from mathlib.Basic.Real.Basic use
+    Real-add_comm_group, Real-add_comm_monoid, Real-comm_ring, Real-decidable_le, Real-field,
+    Real-has_le, Real-has_max, Real-has_min, Real-has_nat_cast, Real-has_one, Real-has_zero,
+    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-nontrivial, Real-partial_order, Real-preorder, Real-semilattice_inf,
+    Real-zero_le_one_class, ℝ, ℝ#, 𝟘ℝ, 𝟙ℝ
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, continuous_maps, fields, finsets, modules, normed_rings,
-    ordered_monoids, real_line, sets
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_comm_semiring, Grind-CommSemiring-to_semiring, Grind-Semiring-to_mul
+use mathlib.Core.Grind.Ring.Basic.Grind
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring, Grind-Field-to_div
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, continuous_maps, fields, order_topologies, ordered_rings,
+    product_spaces, sets, topological_rings
+use mathlib.Logic.Function.Basic.Involutive
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, FloorRing-to_floor_semiring,
-    FloorSemiring-char_zero, IsOrderedRing-to_pos_mul_mono, Module, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulZeroClass-to_mul, NegZeroClass-to_zero,
-    Pi-add_comm_monoid, Pi-has_mul, Pi-has_one, Pi-has_zero, SMulWithZero,
-    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, mul_nonneg, sub-eq_self, sub-le_self_iff,
-    sub-sub_cancel, sub_nonneg, sub_self, zero-add, zero-le-one, zero-mul, zero-ne-one, ∏∈, ∑∈, ∑◌
+    AddCommGroup-to_add_group, AddZero-to_zero, DivInvMonoid-to_inv,
+    DivisionRing-to_division_semiring, DivisionRing-to_ring, DivisionSemiring-to_semiring,
+    GroupWithZero-to_div_inv_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
+    MulZeroClass-to_mul, Nat-ne_zero_succ, Real-conditionally_complete_linear_order,
+    Real-floor_ring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, mul-inv_cancel₀, mul-sub,
+    mul-zero, one-div, sub-sub_cancel, sub_self, zero-le-one, zero-le-one', zero-le-oneᵖ, #◌
 from mathlib.Prelude.Base use
-    Coded, CoeFun, El, El-reads, Fin, Mere, ap, back, code_of, codes, dec, decode, enc, fun_ext,
-    iff_by, in_all, in_and, in_eq, in_ex, in_exists, in_not, in_true, logic, obtain, of_false,
-    out_all, out_and, out_eq, out_ex, out_not, prf, recode, refl, suppose_not, sym, unbox, Π_reads,
-    Ω, ℕ, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Add, Coded, CoeFun, El, El-prop, Inv, Mul, Neg, ap, back, by_em, codes, dec, fun_ext, in_all,
+    in_and, in_eq, in_ex, in_refl, law, max, min, obtain, of_eq-true, or_elim, or_inr, out_and,
+    out_eq, out_not, refl, subst, sym, via, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
+    ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Disjoint, EqOn, EqOnᵖ, Fin-fintype,
-    Finite-of_fintype, Finset, FunLike, Inhabited, Injective, LinearOrder,
-    LinearOrder-to_decidable_lt, SemilatticeInf-to_partial_order, Set, classical_eq, classical_pred,
-    default, ge_of_eq, is_strict_total_order_of_is_well_order, le-update_iff, le_antisymm, le_rfl,
-    le_trans, linear_order_of_sto, not-lt, not-not, set_of, update-le_iff, ⋂∈, ⋃◌, ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌
+    Bijective, ConditionallyCompletePartialOrderSup-to_partial_order, FunLike,
+    Function-has_uncurry_base, Function-has_uncurry_induction, LinearOrder-to_partial_order,
+    Nat-at_least_two_hadd, Nontrivial-to_nonempty, SemilatticeInf-to_partial_order, Set,
+    Subtype-linear_order, and_self, dite, dite-eq_left, dite-eq_right, id, inf_of_le_left,
+    inf_of_le_right, ite-eq_left, ite-eq_right, ite_self, le-max_iff, le-max_left, le-min,
+    le_antisymm, le_of_lt, le_refl, le_total, le_trans, lt_of_lt_of_le, lt_of_not-ge, max-eq_left,
+    max-eq_right, min-eq_left, min-eq_right, min-le_left, min_self, not-le, set_of, if◌then◌else◌,
+    ↿◌, ◌''◌, ◌∘◌, ◌⊆◌, （◌，◌）, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, ContinuousAt, ContinuousOn, EventuallyEqᵖ, Eventuallyᵖ,
-    Filter-has_membership, IsClosed, IsCompact, IsOpen, LocallyCompactSpace, T2Space,
-    TopologicalSpace, closure, closure_mono, map-Continuous, nhds, subset-closure, ∀ᶠ, ◌=ᶠᵖ⟨◌⟩◌,
-    ◌=ᶠ⟨◌⟩◌, ◌→ᶜ◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.SetTheory.Cardinal.Order use
-    WellOrderingRel, WellOrderingRel-is_well_order, WellOrderingRelᵖ
+    Continuous, ContinuousAdd, ContinuousAt, ContinuousInv, ContinuousMapClass, ContinuousMul,
+    ContinuousNeg, ContinuousOn, Filter, PseudoMetricSpace-to_uniform_space,
+    Real-is_topological_add_group, Real-is_topological_ring, Real-order_topology,
+    Real-pseudo_metric_space, Subtype-order_closed_topology, Tendsto, TopologicalSpace,
+    UniformSpace-to_topological_space, continuous-Subtype-val, continuous-add, continuous-fst,
+    continuous-inv, continuous-mul, continuous-neg, continuous-snd, locally_compact_of_proper,
+    map-Continuous, proper_of_compact, to_continuous_map, ◌×ᶠ◌, ◌→ᶜ◌, 𝓝◌
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
-use mathlib.Tactic.Contrapose.Contrapose
-use mathlib.Topology as Up
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.Algebra.MulAction.ContinuousAt
-from mathlib.Topology.Algebra.Support use
-    HasCompactSupport, HasCompactSupportᵖ, tsupport, tsupport-smul-subset_left
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Compactness.Paracompact use ParacompactSpace, precise_refinement_Set
-from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-comm_monoid, ContinuousMap-has_sub, ContinuousMap-has_zero
-from mathlib.Topology.ContinuousMap.Ordered use ContinuousMap-partial_order
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.Linarith.Lemmas.Linarith
+from mathlib.Topology.CompactOpen use ContinuousMap-continuous_eval
+from mathlib.Topology.Compactness.LocallyCompact use locally_compact_pair
+from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk as ContinuousMap-mk
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
 use mathlib.Topology.ContinuousOn.ContinuousOn
-from mathlib.Topology.LocallyFinite use LocallyFinite
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.NhdsWithin use nhds_within-univ
-from mathlib.Topology.Separation.Regular use NormalSpace, regular_space_of_weakly_locally_compact
-from mathlib.Topology.ShrinkingLemma use
-    exists_subset-i_union-closure-subset, exists_subset-i_union-closure-subset-T2Space
-from mathlib.Topology.UrysohnsLemma use
-    exists_continuous_zero-one_of_IsClosed, exists_continuous_zero-one_of_IsCompact'
-from std.Logic use ◌≢◌
+use mathlib.Topology.Defs.Induced.TopologicalSpace
+from mathlib.Topology.Hom.ContinuousEval use ContinuousEval
+use mathlib.Topology.Hom.ContinuousEval.ContinuousEval
+from mathlib.Topology.Order.Compact use compact_space_icc
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
+from mathlib.Topology.UnitInterval use
+    unit_interval, unit_interval-Continuous-symm, unit_interval-coe_symm_eq,
+    unit_interval-mul-pos-mem_iff, unit_interval-nontrivial_elem_real, unit_interval-symm,
+    unit_interval-symm_Involutive, unit_interval-symm_one, unit_interval-symm_proj_icc,
+    unit_interval-symm_symm, unit_interval-symm_zero, unit_interval-two-mul-mem,
+    unit_interval-two-mul-sub-one-mem, unit_interval-two-mul-sub-one-mem_iff
 use std.Logic.Iff
-mod Continuous where
+mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use iff_has_inverse, surjective
+  pub from mathlib.Logic.Function.Defs.Bijective use id
+pub mod Continuous where
   pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use finprod-cond, finsum
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Algebra.Support.Continuous use of_tsupport
-  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-mul
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_map, prod_mk, snd
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id, id'
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.Hom.ContinuousEval.Continuous use eval
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom, induced_rng
+  pub from mathlib.Topology.Order.OrderClosed.Continuous use if_le, max, min
+  pub from mathlib.Topology.Order.ProjIcc.Continuous use Icc-extend', icc_extend, proj_icc
+pub mod ContinuousAt where
+  pub from mathlib.Topology.Order.ProjIcc.ContinuousAt use icc_extend
 mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use coe-one, coe-prod
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use continuous_at
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
+  pub from mathlib.Topology.CompactOpen.ContinuousMap use
+      Continuous-of_Continuous-uncurry, Continuous-uncurry_of_Continuous, compact_open
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use
+      Continuous-to_fun, coded, to_fun-eq-coe
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id, pi, prod_mk
 mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use mono
+  pub from mathlib.Data.Set.Function.EqOn use image-eq
   pub from mathlib.Data.Set.Operations.EqOn use fold
-  pub from mathlib.Order.Filter.Basic.EqOn use EventuallyEq-of_mem
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
-mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use refl
-  pub from mathlib.Topology.Neighborhoods.EventuallyEq use eq_of_nhds
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use eventually_and
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem, univ-mem'
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-sdiff, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use prod_apply, sum_apply
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use prod-one-sub_ordered
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr, mem-filter
-  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
 mod Function where
-  pub from mathlib.Algebra.GroupWithZero.Indicator.Function use mul_support-one-sub
-  pub from mathlib.Algebra.Module.Basic.Function use support-smul, support-smul-subset_left
-  pub from mathlib.Algebra.Notation.Support.Function use
-      mem-support, mul_support, support-subset_iff', support-zero
-  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use compl_iff
-  pub from mathlib.Topology.Closure.IsClosed use closure
-mod LocallyFinite where
-  pub from mathlib.Topology.Algebra.Monoid.LocallyFinite use exists_Finset-support
-  pub from mathlib.Topology.Algebra.Support.LocallyFinite use exists_Finset-nhds-support-subset
-  pub from mathlib.Topology.LocallyFinite.LocallyFinite use
-      Eventually-subset, closure, fold, of_Finite, point_Finite, subset, «unfold»
+  pub from mathlib.Logic.Function.Basic.Function use HasUncurry
+  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
 mod Real where
-  pub from mathlib.Basic.Real.Basic.Real use add_group, partial_order
+  pub from mathlib.Basic.Real.Basic.Real use decidable_le, has_nat_cast
   pub from mathlib.Base.Real.Cut.Real use coded
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, not_mem-emptyᵖ, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter
+  pub from mathlib.Algebra.Order.Group.Pointwise.Interval.Set use
+      image-mul_left_Ici, image-mul_left_Iic, image-sub-const-Ici
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use
+      image-image, image-subset-range, image-union, image-univ, range-comp, range-const,
+      range-eq-univ, range-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Iccᵖ, mem-Ici, mem-Iic
+  pub from mathlib.Order.Interval.Set.ProjIcc.Set use
+      icc_extend-range, icc_extend-val, icc_extend_left, icc_extend_of_le_left, icc_extend_of_mem,
+      icc_extend_of_right_le, icc_extend_right, proj_icc
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
   unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+  unfoldable pub from mathlib.Order.Interval.Set.ProjIcc.Set use icc_extend
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use right
+  pub mod Icc where
+    pub from mathlib.Algebra.Order.Interval.Set.Instances.Set.Icc use coe-one, mk-one, mk-zero
+    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Ici_self, subset-Iic_self
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
-        coe-to_finset, mem-to_finset, mem-to_finsetᵖ, singleton, subset, to_finset-subset-to_finset,
-        univ
-    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+  pub mod Iic where
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Iic use union-Ici
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
+    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
--- A continuous partition of unity on a set `s : Set X` is a collection of continuous functions
--- `f i` such that
---
--- * the supports of `f i` form a locally finite family of sets, i.e., for every point `x : X` there
---   exists a neighborhood U ∋ x such that all but finitely many functions `f i` are zero on `U`;
--- * the functions `f i` are nonnegative;
--- * the sum `∑ᶠ λ i. f i x` is equal to one for every `x ∈ s` and is less than or equal to one
---   otherwise.
---
--- If `X` is a normal paracompact space, then `PartitionOfUnity.exists_IsSubordinate` guarantees
--- that for every open covering `U : Set (Set X)` of `s` there exists a partition of unity that is
--- subordinate to `U`.
-pub record PartitionOfUnity {ℓ κ} (ι : Type ℓ) ⦃cι : Coded ι⦄ (X : Type κ) ⦃cX : Coded X⦄
-    ⦃tX : TopologicalSpace X⦄ (s : Set X) : Type (ℓ ⊔ κ) where
-  -- The collection of continuous functions underlying this partition of unity
-  pub to_fun : ι → X →ᶜ ℝ
-  -- the supports of the underlying functions are a locally finite family of sets
-  pub locally_finite'' : LocallyFinite λ (i : ι). Function.support ⟦ to_fun i ⟧
-  -- the functions are non-negative
-  pub nonneg'' : 𝟘 ≤ to_fun
-  -- the functions sum up to one on `s`
-  pub sum_eq_one'' : (x : X) → x ∈ s → ∑ᶠ (λ (i : ι). ⟦ to_fun i ⟧ x) ≐ 𝟙
-  -- the functions sum up to at most one, globally
-  pub sum_le_one'' : (x : X) → ∑ᶠ (λ (i : ι). ⟦ to_fun i ⟧ x) ≤ 𝟙
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded, property
 
-pub mod PartitionOfUnity where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} where
-    instance pub coded : Coded (PartitionOfUnity ι X s)
-    coded = hlevel (codes, Real.coded, ContinuousMap.coded)
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use fold
+  pub from mathlib.Data.Set.Image.Surjective use range-comp
+  pub from mathlib.Logic.Function.Basic.Surjective use exists
 
-    pub sum-eq-one' :
-        (u : PartitionOfUnity ι X s) (x : X) → x ∈ s → ∑ᶠ (λ (i : ι). ⟦ u.to_fun i ⟧ x) ≡ 𝟙
-    sum-eq-one' u = recode u.sum_eq_one''
+pub mod Tendsto where
+  pub from mathlib.Topology.Order.ProjIcc.Tendsto use icc_extend
 
-    pub sum-le-one' : (u : PartitionOfUnity ι X s) (x : X) → ∑ᶠ (λ (i : ι). ⟦ u.to_fun i ⟧ x) ≤ 𝟙
-    sum-le-one' u = u.sum_le_one''
+mod Root where
+  pub from mathlib.Prelude.Base use refl
+  pub from mathlib.Prelude.Basic use id
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} (e : PartitionOfUnity ι X s) where
-    pub locally_finite' : LocallyFinite λ (i : ι). Function.support ⟦ e.to_fun i ⟧
-    locally_finite' = e.locally_finite''
+-- ### Paths
 
-    pub nonneg' : 𝟘 ≤ e.to_fun
-    nonneg' = e.nonneg''
+-- Continuous path connecting two points `x` and `y` in a topological space
+pub record Path' {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (x y : X) : Type ℓ where
+  pub to_continuous_map : ↥ unit_interval →ᶜ X
+  pub open to_continuous_map use *
+  -- The start point of a `Path'`.
+  pub source'' : to_continuous_map.to_fun 𝟘 ≐ x
+  -- The end point of a `Path'`.
+  pub target'' : to_continuous_map.to_fun 𝟙 ≐ y
 
-pub from PartitionOfUnity use coded as PartitionOfUnity-coded
+pub mod Path' where
+  instance pub coded {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x y : X} → Coded (Path' x y)
+  coded = hlevel (codes, Real.coded, Subtype.coded, ContinuousMap.coded)
 
--- A `BumpCovering ι X s` is an indexed family of functions `f i`, `i : ι`, such that
---
--- * the supports of `f i` form a locally finite family of sets, i.e., for every point `x : X` there
---   exists a neighborhood U ∋ x such that all but finitely many functions `f i` are zero on `U`;
--- * for all `i`, `x` we have 0 ≤ f i x ≤ 1;
--- * each point `x ∈ s` belongs to the interior of `set_of λ x. f i x ≡ᵖ 𝟙` for some `i`.
---
--- One of the main use cases for a `BumpCovering` is to define a `PartitionOfUnity`, see
--- `BumpCovering.to_partition_of_unity`, but some proofs can directly use a `BumpCovering` instead
--- of a `PartitionOfUnity`.
---
--- If `X` is a normal paracompact space, then `BumpCovering.exists_IsSubordinate` guarantees that
--- for every open covering `U : Set (Set X)` of `s` there exists a `BumpCovering` of `s` that is
--- subordinate to `U`.
-pub record BumpCovering {ℓ κ} (ι : Type ℓ) (X : Type κ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    (s : Set X) : Type (ℓ ⊔ κ) where
-  -- The collections of continuous functions underlying this bump covering
-  pub to_fun : ι → X →ᶜ ℝ
-  -- the supports of the underlying functions are a locally finite family of sets
-  pub locally_finite'' : LocallyFinite λ (i : ι). Function.support ⟦ to_fun i ⟧
-  -- the functions are non-negative
-  pub nonneg'' : 𝟘 ≤ to_fun
-  -- the functions are each at most one
-  pub le_one'' : to_fun ≤ 𝟙
-  -- Each point `x ∈ s` belongs to the interior of `set_of λ x. f i x ≡ᵖ 𝟙` for some `i`.
-  pub eventually_eq_one'' : (x : X) → x ∈ s → El (∃ᵖ λ (i : ι). ⟦ to_fun i ⟧ =ᶠᵖ⟨ 𝓝 x ⟩ 𝟙)
+pub from Path' use coded as Path'-coded
 
-pub mod BumpCovering where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} where
-    instance pub coded : Coded (BumpCovering ι X s)
-    coded = hlevel (codes, Real.coded, ContinuousMap.coded)
+pub mod Path where
+  abbrev pub mk {ℓ} :
+      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {x y : X} (to_continuous_map : ↥ unit_interval →ᶜ X)
+      (source' : to_continuous_map.to_fun 𝟘 ≐ x) (target' : to_continuous_map.to_fun 𝟙 ≐ y)
+      → Path' x y
+  mk to_continuous_map source' target' = record {
+    to_continuous_map = to_continuous_map;
+    source'' = source';
+    target'' = target';
+  }
 
-    pub EventuallyEq-one' :
-        (t : BumpCovering ι X s) (x : X) → x ∈ s → ∃ λ (i : ι). ⟦ t.to_fun i ⟧ =ᶠ⟨ 𝓝 x ⟩ 𝟙
-    EventuallyEq-one' t = recode t.eventually_eq_one''
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x y : X} where
+    pub source' : (p : Path' x y) → p.to_fun 𝟘 ≡ x
+    source' p = dec p.source''
 
-  mod _ {ℓ κ} {ι : Type ℓ} {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
-      (e : BumpCovering ι X s) where
-    pub locally_finite' : LocallyFinite λ (i : ι). Function.support ⟦ e.to_fun i ⟧
-    locally_finite' = e.locally_finite''
+    pub target' : (p : Path' x y) → p.to_fun 𝟙 ≡ y
+    target' p = dec p.target''
 
-    pub nonneg' : 𝟘 ≤ e.to_fun
-    nonneg' = e.nonneg''
+    instance abbrev pub fun_like : FunLike (Path' x y) (↥ unit_interval) X
+    fun_like = record {
+      coe' = λ γ. γ.to_fun;
+      coe_injective' =
+          unfold DFunLike.coe in
+          Injective.fold λ γ₁ γ₂ h.
+            let e : γ₁.to_continuous_map ≡ γ₂.to_continuous_map = via h (
+              simp (ContinuousMap.to_fun-eq-coe {X = ↥ unit_interval} {Y = X} {f = _},
+                DFunLike.coe-fn-eqᵖ {F = (↥ unit_interval) →ᶜ X} {α = ↥ unit_interval} {β = λ x'. X}
+                  {f = γ₁.to_continuous_map} {g = γ₂.to_continuous_map})) in
+            λ i. record {
+              to_continuous_map = e i;
+              source'' = rw (back e i) γ₁.source'';
+              target'' = rw (back e i) γ₁.target'';
+            };
+    }
 
-    pub le-one' : e.to_fun ≤ 𝟙
-    le-one' = e.le_one''
+    instance pub continuous_map_class : ContinuousMapClass (Path' x y) (↥ unit_interval) X
+    unfolding DFunLike.coe
+    continuous_map_class =
+        ContinuousMapClass.mk λ γ. ContinuousMap.Continuous-to_fun γ.to_continuous_map
 
-pub from BumpCovering use coded as BumpCovering-coded
+    instance abbrev pub fun_like-coe : CoeFun (Path' x y)
+    fun_like-coe = record { Arrow = ↥ unit_interval → X; fn = DFunLike.coe {β = λ _. X} }
 
-pub mod PartitionOfUnity where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    mod _ {s : Set X} where
-      pub fun_like-coe-Injective : Injective λ (a : PartitionOfUnity ι X s). a.to_fun
-      fun_like-coe-Injective = Injective.fold λ f _ h i. record {
-        to_fun = h i;
-        locally_finite'' = rw (back h i) f.locally_finite'';
-        nonneg'' = rw (back h i) f.nonneg'';
-        sum_eq_one'' = rw (back h i) f.sum_eq_one'';
-        sum_le_one'' = rw (back h i) f.sum_le_one'';
+    pub ext : {γ₁ γ₂ : Path' x y} → ⟦ γ₁ ⟧ ≡ ⟦ γ₂ ⟧ → γ₁ ≡ γ₂
+    unfolding DFunLike.coe
+    ext {γ₁} {γ₂} h =
+        let x' : (c : Continuous γ₂.to_fun) (s : γ₂.to_fun 𝟘 ≡ x) (r : γ₂.to_fun 𝟙 ≡ y)
+            → γ₁ ≡ record {
+              to_continuous_map = record { to_fun = γ₂.to_fun; continuous_to_fun' = c };
+              source'' = in_eq s;
+              target'' = in_eq r;
+            } =
+          rw (← h) λ _ _ _. mathlib.Prelude.Base.refl in
+        x' γ₂.continuous_to_fun' (dec γ₂.source'') (dec γ₂.target'')
+
+    pub ext_iff : {γ₁ γ₂ : Path' x y} → γ₁ ≡ γ₂ ↔ ⟦ γ₁ ⟧ ≡ ⟦ γ₂ ⟧
+    ext_iff = (ap λ g. ⟦ g ⟧, ext)
+
+    -- A path constructed from a continuous map `f` has the same underlying function.
+    pub coe-mk' : (f : ↥ unit_interval →ᶜ X) (h₁ : f.to_fun 𝟘 ≐ x) (h₂ : f.to_fun 𝟙 ≐ y)
+        → ⟦ mk f h₁ h₂ ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-mk' f h₁ h₂ = mathlib.Prelude.Base.refl
+
+    pub coe-mk-mk : (f : ↥ unit_interval → X) (h₁ : Continuous f) (h₂ : f 𝟘 ≐ x) (h₃ : f 𝟙 ≐ y)
+        → ⟦ mk (ContinuousMap-mk f h₁) h₂ h₃ ⟧ ≡ f
+    unfolding DFunLike.coe
+    coe-mk-mk f h₁ h₂ h₃ = mathlib.Prelude.Base.refl
+
+    pub continuous : (γ : Path' x y) → Continuous ⟦ γ ⟧
+    continuous γ = map-Continuous γ
+
+    pub source : (γ : Path' x y) → ⟦ γ ⟧ 𝟘 ≡ x
+    unfolding DFunLike.coe
+    source γ = dec γ.source''
+
+    pub target : (γ : Path' x y) → ⟦ γ ⟧ 𝟙 ≡ y
+    unfolding DFunLike.coe
+    target γ = dec γ.target''
+
+    pub coe-to_continuous_map : (γ : Path' x y) → ⟦ γ.to_continuous_map ⟧ ≡ ⟦ γ ⟧
+    unfolding DFunLike.coe
+    coe-to_continuous_map γ = mathlib.Prelude.Base.refl
+
+    pub range-coe :
+        Set.range (to_continuous_map {F = Path' x y} {X = ↥ unit_interval} {Y = X})
+        ≡ set_of λ f. ⟦ f ⟧ 𝟘 ≡ᵖ x ∧ᵖ ⟦ f ⟧ 𝟙 ≡ᵖ y
+    unfolding DFunLike.coe Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+    range-coe =
+        Set.Subset.antisymm
+          (Set.range-subset_iff.1 λ γ. in_and (in_eq (source γ)) (in_eq (target γ)))
+          (Set.Subset.fold λ f x.
+            let (hf₀, hf₁) = out_and x in
+            in_ex (record { to_continuous_map = f; source'' = hf₀; target'' = hf₁ }) in_refl)
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- Any function `φ : (a : α) → Path' (x a) (y a)` can be seen as a function `α × I → X`.
+    instance abbrev pub has_uncurry_path {κ} : {α : Type κ} {x y : α → X}
+        → Function.HasUncurry ((a : α) → Path' (x a) (y a)) (α × ↥ unit_interval) X
+    has_uncurry_path = record { uncurry = λ φ p. ⟦ φ p.0 ⟧ p.1 }
+
+    pub source-mem-range : {x y : X} (γ : Path' x y) → x ∈ Set.range ⟦ γ ⟧
+    unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
+    source-mem-range γ = in_ex 𝟘 (in_eq (source γ))
+
+    pub target-mem-range : {x y : X} (γ : Path' x y) → y ∈ Set.range ⟦ γ ⟧
+    unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
+    target-mem-range γ = in_ex 𝟙 (in_eq (target γ))
+
+  -- The path 0 ⟶ 1 in `I`
+  unfoldable pub id : Path' {X = ↥ unit_interval} 𝟘 𝟙
+  id = record {
+    to_continuous_map = ContinuousMap.id (↥ unit_interval);
+    source'' = unfold ContinuousMap.id in in_refl;
+    target'' = unfold ContinuousMap.id in in_refl;
+  }
+
+  pub id_apply : (a : ↥ unit_interval) → ⟦ id ⟧ a ≡ a
+  unfolding ContinuousMap.id DFunLike.coe id
+  id_apply a = Root.refl
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- The constant path from a point to itself
+    unfoldable pub refl : (x : X) → Path' x x
+    unfolding ContinuousMap.const
+    refl x = record {
+      to_continuous_map = ContinuousMap.const (↥ unit_interval) x;
+      source'' = in_refl;
+      target'' = in_refl;
+    }
+
+    pub refl_apply : (x : X) (y : ↥ unit_interval) → ⟦ refl x ⟧ y ≡ x
+    unfolding DFunLike.coe refl
+    refl_apply x y = mathlib.Prelude.Base.refl
+
+    pub refl_range : {a : X} → Set.range ⟦ refl a ⟧ ≡ ｛ a ｝ˢ
+    unfolding DFunLike.coe refl Set.range
+    refl_range = Set.range-const
+
+    -- The reverse of a path from `x` to `y`, as a path from `y` to `x`
+    unfoldable pub symm : {x y : X} (γ : Path' x y) → Path' y x
+    symm γ = record {
+      to_continuous_map = record {
+        to_fun = ⟦ γ ⟧ ∘ unit_interval-symm;
+        continuous_to_fun' =
+            Continuous.comp' {g = ⟦ γ ⟧} (map-Continuous γ) unit_interval-Continuous-symm;
+      };
+      source'' = in_eq (grind only (unit_interval-symm_zero, target, El-prop));
+      target'' = in_eq (grind (unit_interval-symm_one, source, El-prop));
+    }
+
+    pub symm_apply : {x y : X} (γ : Path' x y) (a : ↥ unit_interval)
+        → ⟦ symm γ ⟧ a ≡ (⟦ γ ⟧ ∘ unit_interval-symm) a
+    unfolding DFunLike.coe symm unit_interval-symm
+    symm_apply γ a = mathlib.Prelude.Base.refl
+
+    pub symm_symm : {x y : X} (γ : Path' x y) → symm (symm γ) ≡ γ
+    symm_symm γ = ext (
+        fun_ext λ t.
+          symm_apply (symm γ) t
+          ∙ symm_apply γ (unit_interval-symm t)
+          ∙ ap ⟦ γ ⟧ (unit_interval-symm_symm t))
+
+    pub symm_Bijective : {x y : X} → Bijective (symm {x = x} {y = y})
+    symm_Bijective =
+        Bijective.iff_has_inverse.1
+          (∣ (symm, (in_all λ γ. in_eq (symm_symm γ), in_all λ γ. in_eq (symm_symm γ))) ∣₁)
+
+    pub refl_symm : {a : X} → symm (refl a) ≡ refl a
+    unfolding DFunLike.coe refl symm
+    refl_symm = mathlib.Prelude.Base.refl
+
+    pub symm_range : {a b : X} (γ : Path' a b) → Set.range ⟦ symm γ ⟧ ≡ Set.range ⟦ γ ⟧
+    unfolding DFunLike.coe symm
+    symm_range γ = Surjective.range-comp (Involutive.surjective unit_interval-symm_Involutive) ⟦ γ ⟧
+
+    -- #### Space of paths
+
+    -- The following instance defines the topology on the path space to be induced from the
+    -- compact-open topology on the space `↥ unit_interval →ᶜ X` of continuous maps from I to `X`.
+    instance abbrev pub topological_space : {x y : X} → TopologicalSpace (Path' x y)
+    topological_space =
+        TopologicalSpace.induced to_continuous_map
+          (ContinuousMap.compact_open {X = ↥ unit_interval} {Y = X})
+
+    instance pub continuous_eval : {x y : X} → ContinuousEval (Path' x y) (↥ unit_interval) X
+    unfolding DFunLike.coe
+    continuous_eval =
+        ContinuousEval.of_Continuous-forget Continuous.induced_dom λ g. mathlib.Prelude.Base.refl
+
+    pub Continuous-uncurry_iff {κ} :
+        {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {x y : X} {g : Y → Path' x y}
+        → Continuous {X = Y × ↥ unit_interval} {Y = X} (↿ g) ↔ Continuous g
+    unfolding DFunLike.coe Function.uncurry
+    Continuous-uncurry_iff {g} = Iff.symm (
+        Iff.trans Continuous.induced_rng
+          (λ h.
+              ContinuousMap.Continuous-uncurry_of_Continuous
+                (record { to_fun = _; continuous_to_fun' = h }),
+            ContinuousMap.Continuous-of_Continuous-uncurry λ z. to_continuous_map (g z)))
+
+    -- A continuous map extending a path to `ℝ`, constant before `𝟘` and after `𝟙`.
+    unfoldable pub extend : {x y : X} (γ : Path' x y) → ℝ →ᶜ X
+    extend γ = record {
+      to_fun = Set.icc_extend zero-le-one ⟦ γ ⟧;
+      continuous_to_fun' = Continuous.Icc-extend' (map-Continuous γ);
+    }
+
+pub from Path use
+    fun_like as Path-fun_like, continuous_map_class as Path-continuous_map_class,
+    fun_like-coe as Path-fun_like-coe, has_uncurry_path as Path-has_uncurry_path,
+    topological_space as Path-topological_space, continuous_eval as Path-continuous_eval
+
+pub mod Continuous where
+  pub path_extend {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {x y : X} {γ : Y → Path' x y} {f : Y → ℝ}
+      (hγ : Continuous {X = Y × ↥ unit_interval} {Y = X} (↿ γ)) (hf : Continuous f)
+      → Continuous λ (t : Y). ⟦ Path.extend (γ t) ⟧ (f t)
+  unfolding DFunLike.coe Path.extend
+  path_extend hγ hf = icc_extend hγ hf
+
+pub mod Path where
+  -- A useful special case of `Continuous.path_extend`.
+  pub Continuous-extend {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x y : X} (γ : Path' x y)
+      → Continuous ⟦ extend γ ⟧
+  unfolding DFunLike.coe extend
+  Continuous-extend γ = Continuous.Icc-extend' (continuous γ)
+
+pub mod Tendsto where
+  pub path_extend {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {l r : Y → X} {y : Y} {l₁ : Filter ℝ} {l₂ : Filter X}
+      {γ : (y : Y) → Path' (l y) (r y)}
+      (hγ : Tendsto (↿ γ) (𝓝 y ×ᶠ Filter.map (Set.proj_icc 𝟘ℝ 𝟙 zero-le-one) l₁) l₂)
+      → Tendsto (↿◌ {α = Y → ℝ → X} λ x. ⟦ Path.extend (γ x) ⟧) (𝓝 y ×ᶠ l₁) l₂
+  unfolding DFunLike.coe Path.extend
+  path_extend {γ} hγ = icc_extend (λ x. ⟦ γ x ⟧) hγ
+
+pub mod ContinuousAt where
+  pub path_extend {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {g : Y → ℝ} {l r : Y → X} (γ : (y : Y) → Path' (l y) (r y)) {y : Y}
+      (hγ : ContinuousAt {Y = X} (↿ γ) （ y ， Set.proj_icc 𝟘 𝟙 zero-le-one (g y) ）)
+      (hg : ContinuousAt g y)
+      → ContinuousAt (λ i. ⟦ Path.extend (γ i) ⟧ (g i)) y
+  unfolding DFunLike.coe Path.extend Set.icc_extend
+  path_extend γ hγ hg = icc_extend (λ x. ⟦ γ x ⟧) hγ hg
+
+pub mod Path where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    pub extend_apply :
+        {a b : X} (γ : Path' a b) {t : ℝ} (ht : t ∈ Set.Icc 𝟘ℝ 𝟙) → ⟦ extend γ ⟧ t ≡ ⟦ γ ⟧ (t, ht)
+    unfolding DFunLike.coe extend
+    extend_apply γ ht = Set.icc_extend_of_mem _ ⟦ γ ⟧ ht
+
+    pub extend-zero : {x y : X} (γ : Path' x y) → ⟦ extend γ ⟧ 𝟘 ≡ x
+    extend-zero γ = extend_apply γ (Set.mem-Icc.1 (Std.le_refl 𝟘, zero-le-one)) ∙ source γ
+
+    pub extend-one : {x y : X} (γ : Path' x y) → ⟦ extend γ ⟧ 𝟙 ≡ y
+    extend-one γ = extend_apply γ (Set.mem-Icc.1 (zero-le-one, Std.le_refl 𝟙)) ∙ target γ
+
+    pub extend_extends' :
+        {a b : X} (γ : Path' a b) (t : ↥ (Set.Icc 𝟘ℝ 𝟙)) → ⟦ extend γ ⟧ t.0 ≡ ⟦ γ ⟧ t
+    unfolding DFunLike.coe extend
+    extend_extends' γ t = Set.icc_extend-val _ ⟦ γ ⟧ t
+
+    pub extend-range : {a b : X} (γ : Path' a b) → Set.range ⟦ extend γ ⟧ ≡ Set.range ⟦ γ ⟧
+    unfolding DFunLike.coe extend
+    extend-range γ = simp Set.icc_extend-range
+
+    pub image-extend_of_subset : {x y : X} (γ : Path' x y) {s : Set ℝ} (h : unit_interval ⊆ s)
+        → ⟦ extend γ ⟧ '' s ≡ Set.range ⟦ γ ⟧
+    unfolding Set Set.Subsetᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    image-extend_of_subset γ {s} h =
+        le_antisymm (rw (extend-range γ) at (Set.image-subset-range ⟦ extend γ ⟧ s)) (
+          Set.range-subset_iff.1
+            λ t. in_ex t.0 (in_and (h ⬝ t.0 ⬝ Subtype.property t) (in_eq (extend_extends' γ t))))
+
+    pub extend_of_le-zero : {a b : X} (γ : Path' a b) {t : ℝ} (ht : t ≤ 𝟘) → ⟦ extend γ ⟧ t ≡ a
+    unfolding DFunLike.coe extend
+    extend_of_le-zero γ ht = Set.icc_extend_of_le_left _ ⟦ γ ⟧ ht ∙ source γ
+
+    pub extend_of_one-le : {a b : X} (γ : Path' a b) {t : ℝ} (ht : 𝟙 ≤ t) → ⟦ extend γ ⟧ t ≡ b
+    unfolding DFunLike.coe extend
+    extend_of_one-le γ ht = Set.icc_extend_of_right_le _ ⟦ γ ⟧ ht ∙ target γ
+
+    pub refl_extend : {a : X} → extend (refl a) ≡ ContinuousMap.const ℝ a
+    unfolding DFunLike.coe extend refl Set.icc_extend
+    refl_extend = mathlib.Prelude.Base.refl
+
+    pub extend_symm_apply :
+        {x y : X} (γ : Path' x y) (t : ℝ) → ⟦ extend (symm γ) ⟧ t ≡ ⟦ extend γ ⟧ (𝟙 - t)
+    unfolding DFunLike.coe extend Set.icc_extend
+    extend_symm_apply γ t = symm_apply γ _ ∙ ap ⟦ γ ⟧ (unit_interval-symm_proj_icc t)
+
+    pub extend_symm : {x y : X} (γ : Path' x y) → ⟦ extend (symm γ) ⟧ ≡ λ x. ⟦ extend γ ⟧ (𝟙 - x)
+    extend_symm γ = fun_ext (extend_symm_apply γ)
+
+    -- The path obtained from a map defined on `ℝ` by restriction to the unit interval.
+    unfoldable pub of_line :
+        {x y : X} {f : ℝ → X} (hf : ContinuousOn f unit_interval) (h₀ : f 𝟘 ≐ x) (h₁ : f 𝟙 ≐ y)
+        → Path' x y
+    of_line {f} hf h₀ h₁ = record {
+      to_continuous_map = record {
+        to_fun = f ∘ λ s. s.0;
+        continuous_to_fun' = ContinuousOn.comp-Continuous hf continuous-Subtype-val λ x. x.1;
+      };
+      source'' = h₀;
+      target'' = h₁;
+    }
+
+    pub of_line-mem :
+        {x y : X} {f : ℝ → X} (hf : ContinuousOn f unit_interval) (h₀ : f 𝟘 ≐ x) (h₁ : f 𝟙 ≐ y)
+        (t : ↥ unit_interval)
+        → ⟦ of_line hf h₀ h₁ ⟧ t ∈ f '' unit_interval
+    unfolding DFunLike.coe of_line Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌
+    of_line-mem hf h₀ h₁ t = in_ex t.0 (in_and (Subtype.property t) in_refl)
+
+    pub of_line-extend : {x y : X} (γ : Path' x y)
+        → of_line
+            (Continuous.continuous_on (
+              Continuous.path_extend
+                (Continuous.comp' (map-Continuous γ) (Continuous.snd Continuous.id'))
+                Continuous.id'))
+            (in_eq (extend-zero γ))
+            (in_eq (extend-one γ))
+          ≡ γ
+    unfolding DFunLike.coe extend of_line
+    of_line-extend γ = ext (fun_ext (extend_extends' γ))
+
+    -- Concatenation of two paths from `x` to `y` and from `y` to `z`, putting the first path on [0,
+    -- 1/2] and the second one on [1/2, 1].
+    unfoldable pub trans : {x y z : X} (γ : Path' x y) (γ' : Path' y z) → Path' x z
+    trans γ γ' = record {
+      to_continuous_map = record {
+        to_fun =
+            (λ (t : ℝ).
+              if t ≤ᵖ 𝟙 / # 2 then ⟦ extend γ ⟧ (# 2 * t) else ⟦ extend γ' ⟧ (# 2 * t - 𝟙))
+            ∘ λ s. s.0;
+        continuous_to_fun' =
+            let a : 𝟙ℝ ≤ # 2 * (𝟙 / # 2) = by_numbers (over_field ℝ) (reify terms) tt in
+            let b : # 2 * (𝟙ℝ / # 2) - 𝟙 ≤ 𝟘 = by_numbers (over_field ℝ) (reify terms) tt in
+            let hfg : (s : ℝ) → s ≡ 𝟙 / # 2 → ⟦ extend γ ⟧ (# 2 * s) ≡ ⟦ extend γ' ⟧ (# 2 * s - 𝟙) =
+              λ s e. rw e (extend_of_one-le γ a ∙ sym (extend_of_le-zero γ' b)) in
+            Continuous.comp
+              (Continuous.if_le {g = λ _. 𝟙 / # 2}
+                (Continuous.comp' {g = ⟦ extend γ ⟧} (map-Continuous (extend γ))
+                  (Continuous.const-mul Continuous.id' (# 2)))
+                (Continuous.comp' {g = ⟦ extend γ' ⟧} (map-Continuous (extend γ'))
+                  (Continuous.fun-sub (Continuous.const-mul Continuous.id' (# 2)) Continuous.const))
+                Continuous.id' Continuous.const hfg)
+              continuous-Subtype-val;
+      };
+      source'' =
+          let h : 𝟘ℝ ≤ 𝟙 / # 2 = by_numbers (over_field ℝ) (reify terms) tt in
+          in_eq (
+            ite-eq_left {h = Real.decidable_le 𝟘ℝ (𝟙 / # 2)} h {e = ⟦ extend γ' ⟧ (# 2 * 𝟘ℝ - 𝟙)}
+            ∙ ap ⟦ extend γ ⟧ (mul-zero (ℝ# 2))
+            ∙ extend-zero γ);
+      target'' =
+          let e : ℝ# 2 * 𝟙 - 𝟙 ≡ 𝟙 = by_ring (reify terms) tt in
+          let l : 𝟙 / ℝ# 2 < 𝟙 = by_numbers (over_field ℝ) (reify terms) tt in
+          in_eq (
+            ite-eq_right {h = Real.decidable_le 𝟙ℝ (𝟙 / # 2)} ((not-le {α = ℝ}).1 l)
+              {t = ⟦ extend γ ⟧ (# 2 * 𝟙ℝ)}
+            ∙ ap ⟦ extend γ' ⟧ e
+            ∙ extend-one γ');
+    }
+
+  pub trans_apply-two-mul-mem {ℓ} :
+      (t : ↥ unit_interval) (h : t.0 ≤ 𝟙 / # 2) → # 2 * t.0 ∈ unit_interval
+  unfolding Set Set.Icc ◌∈ᵖ◌
+  trans_apply-two-mul-mem t h =
+      (unit_interval-mul-pos-mem_iff (zero-lt-two ⦃h = NeZero.char_zero_one⦄)).1 (in_and (t.1 ⬝₀) h)
+
+  pub trans_apply-two-mul-sub-one-mem {ℓ} :
+      (t : ↥ unit_interval) (h : El (¬ᵖ t.0 ≤ᵖ 𝟙 / # 2)) → # 2 * t.0 - 𝟙 ∈ unit_interval
+  unfolding Set Set.Icc ◌∈ᵖ◌
+  trans_apply-two-mul-sub-one-mem t h =
+      unit_interval-two-mul-sub-one-mem_iff.1 (in_and (le_of_lt (not-le.0 (out_not h))) (t.1 ⬝₁))
+
+  pub trans_apply {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x y z : X} (γ : Path' x y)
+      (γ' : Path' y z) (t : ↥ unit_interval)
+      → ⟦ trans γ γ' ⟧ t
+        ≡ dite
+            (t.0 ≤ᵖ 𝟙 / # 2)
+            (λ h. ⟦ γ ⟧ (# 2 * t.0, unit_interval-two-mul-mem t h))
+            λ h. ⟦ γ' ⟧ (# 2 * t.0 - 𝟙, unit_interval-two-mul-sub-one-mem t h)
+  unfolding DFunLike.coe trans Set Set.Icc ◌∈ᵖ◌
+  trans_apply ⦃cX⦄ ⦃tX⦄ {x} γ γ' t =
+      by_em (El (t.0 ≤ᵖ 𝟙 / # 2))
+        (λ h.
+          ite-eq_left h
+            {e = ⟦◌⟧ (extend ⦃cX = cX⦄ ⦃tX = tX⦄ γ') (
+              ◌-◌
+                (◌*◌ ⦃i = Grind.Semiring-to_mul {α = mathlib.Basic.Real.Basic.ℝ}⦄
+                  (#◌ {R = mathlib.Basic.Real.Basic.ℝ} ⦃ncR = Real.has_nat_cast⦄ 2) t.0)
+                (𝟙 {α = mathlib.Basic.Real.Basic.ℝ}))}
+          ∙ extend_apply _
+              ((unit_interval-mul-pos-mem_iff (Nat.of_nat-pos {n = 2})).1 (dec (in_and (t.1 ⬝₀) h)))
+          ∙ sym (
+              dite-eq_left h {t = λ h'. ⟦ γ ⟧ (# 2 * t.0, unit_interval-two-mul-mem t h')}
+                {e = λ h'. ⟦ γ' ⟧ (# 2 * t.0 - 𝟙, unit_interval-two-mul-sub-one-mem t h')}))
+        λ h.
+          ite-eq_right h {t = ⟦ extend γ ⟧ (# 2 * t.0)}
+          ∙ extend_apply _ (
+              (unit_interval-two-mul-sub-one-mem_iff {t = t.0}).1
+                (dec (in_and (le_of_lt (not-le.0 λ x. h x)) (t.1 ⬝₁))))
+          ∙ sym (
+              dite-eq_right h {t = λ h'. ⟦ γ ⟧ (# 2 * t.0, unit_interval-two-mul-mem t h')}
+                {e = λ h'. ⟦ γ' ⟧ (# 2 * t.0 - 𝟙, unit_interval-two-mul-sub-one-mem t h')})
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+    mod _ ⦃tX : TopologicalSpace X⦄ where
+      pub trans_symm : {x y z : X} (γ : Path' x y) (γ' : Path' y z)
+          → symm (trans γ γ') ≡ trans (symm γ') (symm γ)
+      trans_symm γ γ' = ext (
+          fun_ext λ t.
+            let s = unit_interval-coe_symm_eq t in
+            let D = Real.decidable_le in
+            rw (symm_apply (trans γ γ') t, trans_apply γ γ', trans_apply (symm γ') (symm γ))
+              (by_em (t.0 ≤ 𝟙 / # 2)
+                (λ h1.
+                  by_em ((unit_interval-symm t).0 ≤ 𝟙 / # 2)
+                    (λ h2.
+                      let e2 : # 2 * t.0 ≡ 𝟙 =
+                        Linarith.eq_of_not-lt_of_not-gt _ _
+                          (λ l. linarith (over_field ℝ ⨾ l ⨾ h2 ⨾ s) (reify terms) found tt)
+                          λ l. linarith (over_field ℝ ⨾ l ⨾ h1) (reify terms) found tt in
+                      let e1 : # 2 * (unit_interval-symm t).0 ≡ 𝟙 =
+                        rw (s, mul-sub, e2) (by_ring (reify terms) tt) in
+                      let e0 : 𝟘 ≡ 𝟙 - # 2 * t.0 = rw e2 (by_ring (reify terms) tt) in
+                      dite-eq_left {h = D _ _} h2
+                      ∙ ap ⟦ γ ⟧ (Subtype.ext e1)
+                      ∙ target γ
+                      ∙ sym (source γ')
+                      ∙ k γ' 𝟘 _ e0
+                      ∙ sym (dite-eq_left {h = D _ _} h1))
+                    λ n2.
+                      let e : # 2 * (unit_interval-symm t).0 - 𝟙 ≡ 𝟙 - # 2 * t.0 =
+                        rw s (by_ring (reify terms) tt) in
+                      dite-eq_right {h = D _ _} n2 ∙ k γ' _ _ e ∙ sym (dite-eq_left {h = D _ _} h1))
+                λ n1.
+                  by_em ((unit_interval-symm t).0 ≤ 𝟙 / # 2)
+                    (λ h2.
+                      let e : # 2 * (unit_interval-symm t).0 ≡ 𝟙 - (# 2 * t.0 - 𝟙) =
+                        rw s (by_ring (reify terms) tt) in
+                      dite-eq_left {h = D _ _} h2 ∙ k γ _ _ e ∙ sym (dite-eq_right {h = D _ _} n1))
+                    λ n2. absurd (
+                      linarith (over_field ℝ ⨾ (lt_of_not-ge n1) ⨾ (lt_of_not-ge n2) ⨾ s)
+                        (reify terms) found tt)))
+        where
+          k : {a b : X} (δ : Path' a b) (p q : ↥ unit_interval)
+              → p.0 ≡ 𝟙 - q.0
+              → ⟦ δ ⟧ p ≡ ⟦ symm δ ⟧ q
+          k δ p q e =
+              ap ⟦ δ ⟧ (Subtype.ext (e ∙ sym (unit_interval-coe_symm_eq q))) ∙ sym (symm_apply δ q)
+
+      pub extend_trans_of_le-half :
+          {x y z : X} (γ₁ : Path' x y) (γ₂ : Path' y z) {t : ℝ} (ht : t ≤ 𝟙 / # 2)
+          → ⟦ extend (trans γ₁ γ₂) ⟧ t ≡ ⟦ extend γ₁ ⟧ (# 2 * t)
+      unfolding Set Set.Icc ◌∈ᵖ◌
+      extend_trans_of_le-half γ₁ γ₂ {t} ht =
+          or_elim (le_total t 𝟘)
+            (λ h.
+              extend_of_le-zero _ h
+              ∙ sym (extend_of_le-zero _ (linarith (over_field ℝ ⨾ h) (reify terms) found tt)))
+            λ ht₀.
+              extend_apply _
+                (dec (in_and ht₀ (linarith (over_field ℝ ⨾ ht) (reify terms) found tt)))
+              ∙ trans_apply γ₁ γ₂ _
+              ∙ dite-eq_left {h = Real.decidable_le t (◌/◌ 𝟙 (#◌ 2))} ht
+              ∙ sym (
+                  extend_apply _ (
+                    (unit_interval-mul-pos-mem_iff (zero-lt-two ⦃h = NeZero.char_zero_one⦄)).1
+                      (dec (in_and ht₀ ht))))
+
+      pub extend_trans_of_half-le :
+          {x y z : X} (γ₁ : Path' x y) (γ₂ : Path' y z) {t : ℝ} (ht : 𝟙 / # 2 ≤ t)
+          → ⟦ extend (trans γ₁ γ₂) ⟧ t ≡ ⟦ extend γ₂ ⟧ (# 2 * t - 𝟙)
+      extend_trans_of_half-le γ₁ γ₂ {t} ht =
+          ap ⟦ extend (trans γ₁ γ₂) ⟧ (sym (sub-sub_cancel 𝟙 t))
+          ∙ sym (extend_symm_apply _ (𝟙 - t))
+          ∙ ap (λ p. ⟦ extend p ⟧ (𝟙 - t)) (trans_symm γ₁ γ₂)
+          ∙ extend_trans_of_le-half _ _ (linarith (over_field ℝ ⨾ ht) (reify terms) found tt)
+          ∙ extend_symm_apply γ₂ _
+          ∙ ap ⟦ extend γ₂ ⟧ (by_ring (reify terms) tt)
+
+      pub refl_trans_refl : {a : X} → trans (refl a) (refl a) ≡ refl a
+      refl_trans_refl =
+          ext (fun_ext λ t. simp (trans_apply, refl_apply, ite_self {α = X}) Root.refl)
+
+      pub trans_range : {a b c : X} (γ₁ : Path' a b) (γ₂ : Path' b c)
+          → Set.range ⟦ trans γ₁ γ₂ ⟧ ≡ Set.range ⟦ γ₁ ⟧ ∪ Set.range ⟦ γ₂ ⟧
+      trans_range {a} γ₁ γ₂ =
+          rw (← extend-range (trans γ₁ γ₂), ← Set.image-univ, ← Set.Iic.union-Ici {a = 𝟙 / # 2},
+              Set.image-union,
+              EqOn.image-eq (EqOn.fold λ _ h. extend_trans_of_le-half γ₁ γ₂ (Set.mem-Iic.0 h)),
+              EqOn.image-eq (EqOn.fold λ _ h. extend_trans_of_half-le γ₁ γ₂ (Set.mem-Ici.0 h)),
+              ← Set.image-image ⟦ extend γ₁ ⟧ (ℝ# 2 *◌),
+              ← Set.image-image (λ (x : ℝ). ⟦ extend γ₂ ⟧ (x - 𝟙)) (ℝ# 2 *◌),
+              ← Set.image-image ⟦ extend γ₂ ⟧ (◌- 𝟙))
+            (simp (one-div {G = ℝ} _, Set.image-mul_left_Iic (Nat.of_nat-pos {α = ℝ} {n = 2}),
+              mul-inv_cancel₀ (OfNat.of_nat-ne-zero {R = ℝ} 2),
+              image-extend_of_subset _ Set.Icc.subset-Iic_self,
+              Set.image-mul_left_Ici (Nat.of_nat-pos {α = ℝ} {n = 2}),
+              Set.image-sub-const-Ici {α = ℝ} _, sub_self {G = ℝ} _,
+              image-extend_of_subset _ Set.Icc.subset-Ici_self))
+
+    mod _ {κ} {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
+      -- Image of a path from `x` to `y` by a map which is continuous on the path.
+      unfoldable pub map' :
+          {x y : X} (γ : Path' x y) {f : X → Y} (h : ContinuousOn f (Set.range ⟦ γ ⟧))
+          → Path' (f x) (f y)
+      map' γ {f} h = record {
+        to_continuous_map = record {
+          to_fun = f ∘ ⟦ γ ⟧;
+          continuous_to_fun' = ContinuousOn.comp-Continuous h (continuous γ) Set.mem-range_self;
+        };
+        source'' = in_eq (simp source);
+        target'' = in_eq (simp target);
       }
 
-      instance abbrev pub fun_like : FunLike (PartitionOfUnity ι X s) ι (X →ᶜ ℝ)
-      fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
+      -- Image of a path from `x` to `y` by a continuous map
+      unfoldable pub map :
+          {x y : X} (γ : Path' x y) {f : X → Y} (h : Continuous f) → Path' (f x) (f y)
+      map γ h = map' γ (Continuous.continuous_on h)
 
-      instance abbrev pub fun_like-coe : CoeFun (PartitionOfUnity ι X s)
-      fun_like-coe = record { Arrow = ι → X →ᶜ ℝ; fn = DFunLike.coe {β = λ _. X →ᶜ ℝ} }
+      pub map-coe :
+          {x y : X} (γ : Path' x y) {f : X → Y} (h : Continuous f) → ⟦ map γ h ⟧ ≡ f ∘ ⟦ γ ⟧
+      unfolding DFunLike.coe map map'
+      map-coe γ h = mathlib.Prelude.Base.refl
 
-    mod _ {s : Set X} (f : PartitionOfUnity ι X s) where
-      pub locally_finite : LocallyFinite λ (i : ι). Function.support ⟦ ⟦ f ⟧ i ⟧
-      unfolding DFunLike.coe
-      locally_finite = f.locally_finite''
+      pub map_symm :
+          {x y : X} (γ : Path' x y) {f : X → Y} (h : Continuous f) → symm (map γ h) ≡ map (symm γ) h
+      unfolding DFunLike.coe map map' symm
+      map_symm γ h = mathlib.Prelude.Base.refl
 
-      pub LocallyFinite-tsupport : LocallyFinite λ (i : ι). tsupport ⟦ ⟦ f ⟧ i ⟧
-      unfolding tsupport
-      LocallyFinite-tsupport = LocallyFinite.closure locally_finite
+      pub map_trans : {x y z : X} (γ : Path' x y) (γ' : Path' y z) {f : X → Y} (h : Continuous f)
+          → map (trans γ γ') h ≡ trans (map γ h) (map γ' h)
+      map_trans γ γ' h = ext (
+          fun_ext λ t.
+            rw (trans_apply, map-coe (trans γ γ') h, trans_apply, map-coe γ h, map-coe γ' h)
+              (by_em (El (t.0 ≤ᵖ 𝟙 / # 2)) (λ c. rw (dite-eq_left c, dite-eq_left c) Root.refl)
+                λ c. rw (dite-eq_right c, dite-eq_right c) Root.refl))
 
-      pub nonneg : (i : ι) (x : X) → 𝟘 ≤ ⟦ ⟦ f ⟧ i ⟧ x
-      unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
-      nonneg i x = f.nonneg'' ⬝ i ⬝ x
+    pub map-id : ⦃tX : TopologicalSpace X⦄ {x y : X} (γ : Path' x y) → map γ Continuous.id ≡ γ
+    unfolding DFunLike.coe map map'
+    map-id γ = ext mathlib.Prelude.Base.refl
 
-      pub sum-eq-one : {x : X} (hx : x ∈ s) → ∑ᶠ (λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x) ≡ 𝟙
-      unfolding DFunLike.coe
-      sum-eq-one {x} hx = sum-eq-one' f x hx
+  pub map-map {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {x y : X} (γ : Path' x y) {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} (hf : Continuous f) {g : Y → Z} (hg : Continuous g)
+      → map (map γ hf) hg ≡ map γ (Continuous.comp hg hf)
+  unfolding DFunLike.coe map map'
+  map-map γ hf hg = Root.refl
 
-      -- If `f` is a partition of unity on `s`, then for every `x ∈ s` there exists an index `i`
-      -- such that `𝟘 < f i x`.
-      pub exists_pos : {x : X} (hx : x ∈ s) → ∃ λ (i : ι). 𝟘 < ⟦ ⟦ f ⟧ i ⟧ x
-      exists_pos {x} hx = suppose_not λ n. zero-ne-one ⦃h = NeZero.char_zero_one⦄ (
-          sym finsum-zero
-          ∙ ap finsum (fun_ext λ i. sym (le_antisymm (not-lt.0 λ h. n (∣ (i, h) ∣₁)) (nonneg i x)))
-          ∙ sum-eq-one hx)
-
-      pub sum-le-one : (x : X) → ∑ᶠ (λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x) ≤ 𝟙
-      unfolding DFunLike.coe
-      sum-le-one x = sum-le-one' f x
-
-      pub sum_nonneg : (x : X) → 𝟘 ≤ ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x
-      sum_nonneg x = finsum_nonneg λ i. nonneg i x
-
-      pub le-one : (i : ι) (x : X) → ⟦ ⟦ f ⟧ i ⟧ x ≤ 𝟙
-      unfolding Function.support HasFiniteSupportᵖ Set ◌∈ᵖ◌
-      le-one i x =
-          le_trans
-            (single-le-finsum i (LocallyFinite.point_Finite locally_finite x) λ j. nonneg j x)
-            (sum-le-one x)
-
-    mod _ {s : Set X} (ρ : PartitionOfUnity ι X s) where
-      -- The support of a partition of unity at a point `x₀` as a `Finset`.
-      -- This is the set of `i : ι` such that `x₀ ∈ support f i`, i.e. `f i x₀ ≢ 𝟘`.
-      unfoldable pub finsupport : (x₀ : X) → Finset ι
-      finsupport x₀ = Set.Finite.to_finset (LocallyFinite.point_Finite (locally_finite ρ) x₀)
-
-      pub mem-finsupport :
-          (x₀ : X) {i : ι} → i ∈ finsupport x₀ ↔ i ∈ Function.support λ (i : ι). ⟦ ⟦ ρ ⟧ i ⟧ x₀
-      unfolding Function.support finsupport Set Set.Finite.to_finset ◌∈ᵖ◌
-      mem-finsupport x₀ =
-          Set.Finite.mem-to_finset (LocallyFinite.point_Finite (locally_finite ρ) x₀)
-
-      pub coe-finsupport : (x₀ : X) → ⟦ finsupport x₀ ⟧ ≡ Function.support λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀
-      coe-finsupport x₀ = Set.ext λ j. Iff.trans Finset.mem-coe (mem-finsupport x₀)
-
-      pub sum-finsupport : {x₀ : X} (hx₀ : x₀ ∈ s) → ∑∈ (finsupport x₀) (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀) ≡ 𝟙
-      sum-finsupport {x₀} hx₀ =
-          rw (← sum-eq-one ρ hx₀, finsum-eq-sum_of_support-subset _ (ge_of_eq (coe-finsupport x₀)))
-
-      pub sum-finsupport' : {x₀ : X} (hx₀ : x₀ ∈ s) {I : Finset ι} (hI : finsupport x₀ ⊆ I)
-          → ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀) ≡ 𝟙
-      sum-finsupport' {x₀} hx₀ {I} hI =
-          let instance iι = classical_eq {α = ι} in
-          rw (← Finset.sum-sdiff hI, Up.PartitionOfUnity.PartitionOfUnity.sum-finsupport _ hx₀,
-            Finset.sum_congr refl λ _ hx.
-              (simp (Finset.mem-sdiff, Up.PartitionOfUnity.PartitionOfUnity.mem-finsupport,
-                  Function.mem-support, not-not)
-                at hx).1,
-            Finset.sum-const-zero, zero-add)
-
-      pub sum-finsupport-smul-eq-finsum {μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modM : Module ℝ M⦄ {x₀ : X}
-          (φ : ι → X → M)
-          → ∑∈ (finsupport x₀) (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀)
-            ≡ ∑ᶠ λ (i : ι). ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀
-      sum-finsupport-smul-eq-finsum {x₀} φ = sym (
-          finsum-eq-sum_of_support-subset (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x₀ • φ i x₀)
-            (rw (Up.PartitionOfUnity.PartitionOfUnity.coe-finsupport, Function.support-smul _)
-              Set.inter-subset_left))
-
-      -- The `tsupport`s of a partition of unity are locally finite.
-      pub Finite-tsupport : (x₀ : X) → Set.Finite (set_of λ (i : ι). x₀ ∈ᵖ tsupport ⟦ ⟦ ρ ⟧ i ⟧)
-      unfolding tsupport
-      Finite-tsupport x₀ = LocallyFinite.point_Finite (LocallyFinite.closure (locally_finite ρ)) x₀
-
-      -- The tsupport of a partition of unity at a point `x₀` as a `Finset`.
-      -- This is the set of `i : ι` such that `x₀ ∈ tsupport f i`.
-      unfoldable pub fintsupport : (x₀ : X) → Finset ι
-      fintsupport x₀ = Set.Finite.to_finset (Finite-tsupport x₀)
-
-      pub mem-fintsupport_iff : (x₀ : X) (i : ι) → i ∈ fintsupport x₀ ↔ x₀ ∈ tsupport ⟦ ⟦ ρ ⟧ i ⟧
-      unfolding fintsupport Set ◌∈ᵖ◌
-      mem-fintsupport_iff x₀ i = iff_by (simp Set.Finite.mem-to_finsetᵖ)
-
-      pub Eventually-fintsupport-subset : (x₀ : X) → ∀ᶠ (𝓝 x₀) λ y. fintsupport y ⊆ᵖ fintsupport x₀
-      unfolding fintsupport tsupport
-      Eventually-fintsupport-subset x₀ =
-          Eventually.mono
-            (LocallyFinite.Eventually-subset (LocallyFinite.closure (locally_finite ρ))
-              (λ _. IsClosed.closure) x₀)
-            λ _ hy. Set.Finite.to_finset-subset-to_finset.1 (dec hy)
-
-      pub finsupport-subset-fintsupport : (x₀ : X) → finsupport x₀ ⊆ fintsupport x₀
-      unfolding Function.support Set tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
-      finsupport-subset-fintsupport x₀ = in_all₂ λ i hi.
-          (Up.PartitionOfUnity.PartitionOfUnity.mem-fintsupport_iff _ _ _).1 (
-            Set.Subset.unfold subset-closure x₀
-              ((Up.PartitionOfUnity.PartitionOfUnity.mem-finsupport _ _).0 hi))
-
-      pub Eventually-finsupport-subset : (x₀ : X) → ∀ᶠ (𝓝 x₀) λ y. finsupport y ⊆ᵖ fintsupport x₀
-      Eventually-finsupport-subset x₀ =
-          Eventually.mono (Eventually-fintsupport-subset x₀)
-            λ y. le_trans (finsupport-subset-fintsupport y)
-
-    mod _ {μ} {E : Type μ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃smE : SMulWithZero ℝ E⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ {s : Set X}
-        (f : PartitionOfUnity ι X s) where
-      -- If `f` is a partition of unity on `s : Set X` and `g : X → E` is continuous at every point
-      -- of the topological support of some `f i`, then `λ x. f i x • g x` is continuous on the
-      -- whole space.
-      pub Continuous-smul :
-          {g : X → E} {i : ι} (hg : (x : X) → x ∈ tsupport ⟦ ⟦ f ⟧ i ⟧ → ContinuousAt g x)
-          → Continuous λ (x : X). ⟦ ⟦ f ⟧ i ⟧ x • g x
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      Continuous-smul {g} {i} hg = Continuous.of_tsupport λ x hx.
-          ContinuousAt.smul (ContinuousMap.continuous_at (⟦ f ⟧ i) x)
-            (hg x ((tsupport-smul-subset_left ⟦ ⟦ f ⟧ i ⟧ g) ⬝ x ⬝ hx))
-
-      -- If `f` is a partition of unity on a set `s : Set X` and `g : ι → X → E` is a family of
-      -- functions such that each `g i` is continuous at every point of the topological support of
-      -- `f i`, then the sum `λ x. ∑ᶠ λ i. f i x • g i x` is continuous on the whole space.
-      pub Continuous-finsum-smul :
-          ⦃caE : ContinuousAdd E⦄ {g : ι → X → E}
-          (hg : (i : ι) (x : X) → x ∈ tsupport ⟦ ⟦ f ⟧ i ⟧ → ContinuousAt (g i) x)
-          → Continuous λ (x : X). ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x • g i x
-      Continuous-finsum-smul hg =
-          Continuous.finsum (λ i. Continuous-smul (hg i))
-            (LocallyFinite.subset (locally_finite f) λ i. Function.support-smul-subset_left _ _)
-
-    unfoldable pub IsSubordinateᵖ : {s : Set X} (f : PartitionOfUnity ι X s) (U : ι → Set X) → Ω
-    IsSubordinateᵖ f U = code_of ((i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-
-    -- A partition of unity `f i` is subordinate to a family of sets `U i` indexed by the same type
-    -- if for each `i` the closure of the support of `f i` is a subset of `U i`.
-    abbrev pub IsSubordinate : {s : Set X} (f : PartitionOfUnity ι X s) (U : ι → Set X) → Type 0
-    IsSubordinate f U = El (IsSubordinateᵖ f U)
-
-    pub exists_Finset-nhds' : {s : Set X} (ρ : PartitionOfUnity ι X s) (x₀ : X)
-        → ∃ λ (I : Finset ι).
-          ∀ᶠ (𝓝⟨ s ⟩ x₀) (λ x. ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ≡ᵖ 𝟙)
-          × ∀ᶠ (𝓝 x₀) λ x. Function.support (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ⊆ᵖ ⟦ I ⟧
-    exists_Finset-nhds' ρ x₀ =
-        obtain (LocallyFinite.exists_Finset-support (locally_finite ρ) x₀) λ I hI. ∣ (I,
-          (Eventually.nhds_within_iff.1 (
-            Eventually.mono hI λ x hx.
-              in_all λ xin. in_eq (sym (finsum-eq-sum_of_support-subset _ hx) ∙ sum-eq-one ρ xin)),
-          hI)) ∣₁
-
-    pub exists_Finset-nhds : (ρ : PartitionOfUnity ι X Set.univ) (x₀ : X)
-        → ∃ λ (I : Finset ι).
-          ∀ᶠ
-            (𝓝 x₀)
-            λ x. ∑∈ I (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ≡ᵖ 𝟙 ∧ᵖ Function.support (λ i. ⟦ ⟦ ρ ⟧ i ⟧ x) ⊆ᵖ ⟦ I ⟧
-    exists_Finset-nhds ρ x₀ =
-        obtain (exists_Finset-nhds' ρ x₀)
-          λ I H. ∣ (I, Filter.eventually_and.1 (rw (nhds_within-univ x₀) at H.0, H.1)) ∣₁
-
-    pub exists_Finset-nhds-support-subset :
-        {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X} (hso : IsSubordinate f U)
-        (ho : (i : ι) → IsOpen (U i)) (x : X)
-        → ∃₂ λ (is : Finset ι) (n : Set X).
-          n ∈ 𝓝 x
-          × (n ⊆ ⋂∈ is U × ((z : X) → z ∈ n → Function.support (λ x. ⟦ ⟦ f ⟧ x ⟧ z) ⊆ ⟦ is ⟧))
-    unfolding IsSubordinateᵖ
-    exists_Finset-nhds-support-subset {f} hso ho x =
-        LocallyFinite.exists_Finset-nhds-support-subset (locally_finite f) (λ i. hso ⬝ i) ho x
-
-  pub mod IsSubordinate where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-        ⦃tX : TopologicalSpace X⦄ where
-      pub fold :
-          {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X}
-          (h : (i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-          → IsSubordinate f U
-      unfolding IsSubordinateᵖ
-      fold h = in_all h
-
-      pub «unfold» :
-          {s : Set X} {f : PartitionOfUnity ι X s} {U : ι → Set X} (h : IsSubordinate f U) (i : ι)
-          → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i
-      unfolding IsSubordinateᵖ
-      «unfold» h = out_all h
-
-      -- If `f` is a partition of unity that is subordinate to a family of open sets `U i` and
-      -- `g : ι → X → E` is a family of functions such that each `g i` is continuous on `U i`, then
-      -- the sum `λ x. ∑ᶠ λ i. f i x • g i x` is a continuous function.
-      pub Continuous-finsum-smul {μ} :
-          {E : Type μ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃smE : SMulWithZero ℝ E⦄
-          ⦃tE : TopologicalSpace E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃caE : ContinuousAdd E⦄ {s : Set X}
-          {f : PartitionOfUnity ι X s} {U : ι → Set X} (ho : (i : ι) → IsOpen (U i))
-          (hf : IsSubordinate f U) {g : ι → X → E} (hg : (i : ι) → ContinuousOn (g i) (U i))
-          → Continuous λ (x : X). ∑ᶠ λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x • g i x
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      Continuous-finsum-smul {f} ho hf hg = PartitionOfUnity.Continuous-finsum-smul f λ i x hx.
-          ContinuousOn.continuous_at (hg i)
-            (IsOpen.mem-nhds (ho i) (Set.Subset.unfold («unfold» hf i) x hx))
-
-pub from PartitionOfUnity use
-    fun_like as PartitionOfUnity-fun_like, fun_like-coe as PartitionOfUnity-fun_like-coe
-
-pub mod BumpCovering where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    pub fun_like-coe-Injective : {s : Set X} → Injective λ (a : BumpCovering ι X s). a.to_fun
-    fun_like-coe-Injective = Injective.fold λ f _ h i. record {
-      to_fun = h i;
-      locally_finite'' = rw (back h i) f.locally_finite'';
-      nonneg'' = rw (back h i) f.nonneg'';
-      le_one'' = rw (back h i) f.le_one'';
-      eventually_eq_one'' = rw (back h i) f.eventually_eq_one'';
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- Casting a path from `x` to `y` to a path from `x'` to `y'` when `x' ≡ x` and `y' ≡ y`
+    unfoldable pub cast :
+        {x y : X} (γ : Path' x y) {x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) → Path' x' y'
+    cast γ hx hy = record {
+      to_continuous_map = record { to_fun = ⟦ γ ⟧; continuous_to_fun' = continuous γ };
+      source'' = in_eq (rw (source, out_eq hx));
+      target'' = in_eq (rw (target, out_eq hy));
     }
 
-    instance abbrev pub fun_like : {s : Set X} → FunLike (BumpCovering ι X s) ι (X →ᶜ ℝ)
-    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
+    pub cast_rfl_rfl : {x y : X} (γ : Path' x y) → cast γ in_refl in_refl ≡ γ
+    unfolding DFunLike.coe cast
+    cast_rfl_rfl γ = ext mathlib.Prelude.Base.refl
 
-    instance abbrev pub fun_like-coe : {s : Set X} → CoeFun (BumpCovering ι X s)
-    fun_like-coe = record { Arrow = ι → X →ᶜ ℝ; fn = DFunLike.coe {β = λ _. X →ᶜ ℝ} }
+    pub cast_symm : {a₁ a₂ b₁ b₂ : X} (γ : Path' a₂ b₂) (ha : a₁ ≐ a₂) (hb : b₁ ≐ b₂)
+        → cast (symm γ) hb ha ≡ symm (cast γ ha hb)
+    unfolding DFunLike.coe cast symm
+    cast_symm γ ha hb = mathlib.Prelude.Base.refl
 
-    pub to_fun-eq-coe : {s : Set X} (f : BumpCovering ι X s) → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = refl
+    pub cast_trans :
+        {a₁ a₂ b₁ b₂ c₁ c₂ : X} (γ : Path' a₂ b₂) (γ' : Path' b₂ c₂) (ha : a₁ ≐ a₂) (hb : b₁ ≐ b₂)
+        (hc : c₁ ≐ c₂)
+        → cast (trans γ γ') ha hc ≡ trans (cast γ ha hb) (cast γ' hb hc)
+    unfolding DFunLike.coe cast extend trans
+    cast_trans γ γ' ha hb hc = mathlib.Prelude.Base.refl
 
-    pub locally_finite :
-        {s : Set X} (f : BumpCovering ι X s) → LocallyFinite λ (i : ι). Function.support ⟦ ⟦ f ⟧ i ⟧
-    unfolding DFunLike.coe
-    locally_finite f = f.locally_finite''
+    pub extend-cast : {x y x' y' : X} (γ : Path' x y) (hx : x' ≐ x) (hy : y' ≐ y)
+        → extend (cast γ hx hy) ≡ extend γ
+    unfolding DFunLike.coe cast extend
+    extend-cast γ hx hy = mathlib.Prelude.Base.refl
 
-    pub LocallyFinite-tsupport :
-        {s : Set X} (f : BumpCovering ι X s) → LocallyFinite λ (i : ι). tsupport ⟦ ⟦ f ⟧ i ⟧
-    unfolding tsupport
-    LocallyFinite-tsupport f = LocallyFinite.closure (locally_finite f)
+    pub cast-coe :
+        {x y : X} (γ : Path' x y) {x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) → ⟦ cast γ hx hy ⟧ ≡ ⟦ γ ⟧
+    unfolding DFunLike.coe cast
+    cast-coe γ hx hy = mathlib.Prelude.Base.refl
 
-    pub point_Finite : {s : Set X} (f : BumpCovering ι X s) (x : X)
-        → Set.Finite (set_of λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x ≢ᵖ 𝟘)
-    unfolding Function.support Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    point_Finite f x = LocallyFinite.point_Finite (locally_finite f) x
+    pub Bijective-cast :
+        {x y x' y' : X} (hx : x' ≐ x) (hy : y' ≐ y) → Bijective λ (x : Path' x y). cast x hx hy
+    unfolding DFunLike.coe cast
+    Bijective-cast {y} {x'} {y'} hx hy =
+        subst (λ z. (e : x' ≡ z) → Bijective λ (p : Path' z y). cast p (in_eq e) hy) (out_eq hx)
+          (λ e.
+            subst (λ w. (e' : y' ≡ w) → Bijective λ (p : Path' x' w). cast p (in_eq e) (in_eq e'))
+              (out_eq hy) (λ e'. Bijective.id) (out_eq hy))
+          (out_eq hx)
 
-    pub nonneg : {s : Set X} (f : BumpCovering ι X s) (i : ι) (x : X) → 𝟘 ≤ ⟦ ⟦ f ⟧ i ⟧ x
-    unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
-    nonneg f i x = f.nonneg'' ⬝ i ⬝ x
+    pub exists_congr {κ} :
+        {x₁ x₂ y₁ y₂ : X} {p : Path' x₁ y₁ → Type κ} (hx : x₁ ≡ x₂) (hy : y₁ ≡ y₂)
+        → ∃ (λ (γ : Path' x₁ y₁). p γ) ↔ ∃ λ (γ : Path' x₂ y₂). p (cast γ (in_eq hx) (in_eq hy))
+    exists_congr hx hy =
+        Surjective.exists (Bijective.surjective (Bijective-cast (in_eq hx) (in_eq hy)))
 
-    pub le-one : {s : Set X} (f : BumpCovering ι X s) (i : ι) (x : X) → ⟦ ⟦ f ⟧ i ⟧ x ≤ 𝟙
-    unfolding ContinuousMap.const DFunLike.coe ◌≤ᵖ◌
-    le-one f i x = f.le_one'' ⬝ i ⬝ x
+    pub symm_Continuous_family {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tι : TopologicalSpace ι⦄ {a b : ι → X}
+        (γ : (t : ι) → Path' (a t) (b t)) (h : Continuous {X = ι × ↥ unit_interval} {Y = X} (↿ γ))
+        → Continuous (↿◌ ⦃uncα = has_uncurry_path⦄ λ t. symm (γ t))
+    unfolding DFunLike.coe symm
+    symm_Continuous_family γ h =
+        Continuous.comp h (Continuous.prod_map Continuous.id unit_interval-Continuous-symm)
 
-    pub single-locally_finite : (i : ι)
-        → LocallyFinite
-            λ (j : ι). Function.support ⟦ Pi.single₁ ⦃dι = classical_eq⦄ i (𝟙 {α = X →ᶜ ℝ}) j ⟧
-    unfolding ContinuousMap.const DFunLike.coe Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    single-locally_finite i = LocallyFinite.fold λ x. ∣ (Set.univ, (Filter.univ-mem {f = 𝓝 x},
-        Set.Finite.subset (Set.Finite.singleton i) (
-          Set.Subset.fold λ _ a. obtain (out_ex a) λ _ h.
-            let (hx, _) = out_and h in
-            Contrapose.contrapose₁
-              (λ hx. of_false (
-                simp
-                  (Pi.single-eq_of_ne ⦃dι = classical_eq {α = ι}⦄
-                      λ x. (rw Set.mem-singleton_iffᵖ at hx) (in_eq x),
-                    Function.support-zero, Set.not_mem-emptyᵖ)))
-              hx))) ∣₁
+    pub Continuous-symm : {x y : X} → Continuous (symm {x = x} {y = y})
+    Continuous-symm = Continuous-uncurry_iff.0 (
+        symm_Continuous_family (λ p. p)
+          (Continuous.eval (Continuous.fst Continuous.id') (Continuous.snd Continuous.id')))
 
-    -- A `BumpCovering` that consists of a single function, uniformly equal to one.
-    unfoldable pub single : (i : ι) (s : Set X) → BumpCovering ι X s
-    single i s = record {
-      to_fun = Pi.single₁ ⦃dι = classical_eq⦄ i 𝟙;
-      locally_finite'' = single-locally_finite i;
-      nonneg'' =
-          unfold ContinuousMap.const Pi.single ◌≤ᵖ◌ in
-          (le-update_iff {π = λ _. X →ᶜ ℝ} ⦃dι = classical_eq⦄ {x = 𝟘}).1
-            (in_all λ _. zero-le-one {α = ℝ}, λ x _. le_rfl {a = 𝟘 {α = ι → X →ᶜ ℝ} x});
-      le_one'' =
-          unfold ContinuousMap.const Pi.single ◌≤ᵖ◌ in
-          (update-le_iff {π = λ _. X →ᶜ ℝ} ⦃dι = classical_eq⦄ {x = 𝟙}).1
-            (le_rfl {α = X →ᶜ ℝ} {a = 𝟙}, λ _ _. in_all λ _. zero-le-one {α = ℝ});
-      eventually_eq_one'' = λ x _.
-          in_ex i (rw (Pi.single-eq_same, ContinuousMap.coe-one) (EventuallyEq.refl (𝓝 x) 𝟙));
+    pub Continuous-uncurry-extend_of_Continuous_family {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tι : TopologicalSpace ι⦄ {a b : ι → X}
+        (γ : (t : ι) → Path' (a t) (b t)) (h : Continuous {X = ι × ↥ unit_interval} {Y = X} (↿ γ))
+        → Continuous {X = ι × ℝ} {Y = X} (↿◌ {α = ι → ℝ → X} λ t. ⟦ extend (γ t) ⟧)
+    unfolding DFunLike.coe extend Set.icc_extend
+    Continuous-uncurry-extend_of_Continuous_family γ h =
+        Continuous.comp h (Continuous.prod_map Continuous.id Continuous.proj_icc)
+
+    pub trans_Continuous_family {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tι : TopologicalSpace ι⦄ {a b c : ι → X}
+        (γ₁ : (t : ι) → Path' (a t) (b t))
+        (h₁ : Continuous {X = ι × ↥ unit_interval} {Y = X} (↿ γ₁))
+        (γ₂ : (t : ι) → Path' (b t) (c t))
+        (h₂ : Continuous {X = ι × ↥ unit_interval} {Y = X} (↿ γ₂))
+        → Continuous (↿◌ ⦃uncα = has_uncurry_path⦄ λ t. trans (γ₁ t) (γ₂ t))
+    unfolding DFunLike.coe trans
+    trans_Continuous_family {ι} γ₁ h₁ γ₂ h₂ =
+        let s =
+          Continuous.const-mul {X = ↥ unit_interval} {f = λ q. q.0} continuous-Subtype-val (ℝ# 2) in
+        Continuous.if_le {α = ℝ} {f = λ p. p.1.0} {g = λ _. 𝟙 / # 2}
+          {f' = λ p. ⟦ extend (γ₁ p.0) ⟧ (# 2 * p.1.0)}
+          {g' = λ p. ⟦ extend (γ₂ p.0) ⟧ (# 2 * p.1.0 - 𝟙)}
+          (Continuous.comp (Continuous-uncurry-extend_of_Continuous_family γ₁ h₁)
+            (Continuous.prod_map (Continuous.id' {X = ι}) s))
+          (Continuous.comp (Continuous-uncurry-extend_of_Continuous_family γ₂ h₂) (
+            Continuous.prod_map (Continuous.id' {X = ι})
+              (Continuous.fun-sub {g = λ _. 𝟙} s Continuous.const)))
+          (Continuous.comp {f = λ q. q.1} (continuous-Subtype-val {X = ℝ} {p = ◌∈ᵖ unit_interval})
+            continuous-snd)
+          Continuous.const
+          λ st hst. rw (hst,
+            extend_of_one-le (γ₁ st.0) {t = # 2 * (𝟙 / # 2)}
+              (by_numbers (over_field ℝ) (reify terms) tt),
+            extend_of_le-zero (γ₂ st.0) {t = # 2 * (𝟙 / # 2) - 𝟙}
+              (by_numbers (over_field ℝ) (reify terms) tt))
+
+pub mod Continuous where
+  pub Path-trans {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {x y z : X} {f : Y → Path' x y} {g : Y → Path' y z}
+      → Continuous f
+      → Continuous g
+      → Continuous λ (t : Y). Path.trans (f t) (g t)
+  Path-trans {f} {g} h₁ h₂ = Path.Continuous-uncurry_iff.0 (
+      Path.trans_Continuous_family f (Path.Continuous-uncurry_iff.1 h₁) g
+        (Path.Continuous-uncurry_iff.1 h₂))
+
+pub mod Path where
+  pub Continuous-trans {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x y z : X}
+      → Continuous λ (ρ : Path' x y × Path' y z). trans ρ.0 ρ.1
+  Continuous-trans =
+      Continuous.Path-trans (Continuous.fst Continuous.id') (Continuous.snd Continuous.id')
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ where
+    -- #### Product of paths
+
+    -- Given a path in `X` and a path in `Y`, we can take their pointwise product to get a path in
+    -- `X × Y`.
+    unfoldable pub prod :
+        {a₁ a₂ : X} {b₁ b₂ : Y} (γ₁ : Path' a₁ a₂) (γ₂ : Path' b₁ b₂) → Path' （ a₁ ， b₁ ） (a₂, b₂)
+    prod γ₁ γ₂ =
+        let x : ↥ unit_interval →ᶜ (X × Y) =
+          ContinuousMap.prod_mk γ₁.to_continuous_map γ₂.to_continuous_map in
+        record {
+          to_continuous_map = x;
+          source'' = unfold ContinuousMap.prod_mk in in_eq (simp (coe-to_continuous_map, source));
+          target'' = unfold ContinuousMap.prod_mk in in_eq (simp (coe-to_continuous_map, target));
+        }
+
+    pub prod-coe : {a₁ a₂ : X} {b₁ b₂ : Y} (γ₁ : Path' a₁ a₂) (γ₂ : Path' b₁ b₂)
+        → ⟦ prod γ₁ γ₂ ⟧ ≡ λ t. (⟦ γ₁ ⟧ t, ⟦ γ₂ ⟧ t)
+    unfolding ContinuousMap.prod_mk DFunLike.coe prod
+    prod-coe γ₁ γ₂ = mathlib.Prelude.Base.refl
+
+    -- Path composition commutes with products
+    pub trans_prod-eq-prod_trans :
+        {a₁ a₂ a₃ : X} {b₁ b₂ b₃ : Y} (γ₁ : Path' a₁ a₂) (δ₁ : Path' a₂ a₃) (γ₂ : Path' b₁ b₂)
+        (δ₂ : Path' b₂ b₃)
+        → trans (prod γ₁ γ₂) (prod δ₁ δ₂) ≡ prod (trans γ₁ δ₁) (trans γ₂ δ₂)
+    unfolding ContinuousMap.prod_mk DFunLike.coe prod
+    trans_prod-eq-prod_trans γ₁ δ₁ γ₂ δ₂ = ext (
+        fun_ext λ t.
+          let r : ⟦ prod (trans γ₁ δ₁) (trans γ₂ δ₂) ⟧ t ≡ (⟦ trans γ₁ δ₁ ⟧ t, ⟦ trans γ₂ δ₂ ⟧ t) =
+            mathlib.Prelude.Base.refl in
+          rw (trans_apply (prod γ₁ γ₂) (prod δ₁ δ₂) t, r, trans_apply γ₁ δ₁ t, trans_apply γ₂ δ₂ t)
+            (by_em (t.0 ≤ 𝟙 / # 2)
+              (λ h. rw (dite-eq_left h, dite-eq_left h, dite-eq_left h) mathlib.Prelude.Base.refl)
+              λ n.
+                let m : ¬ El (t.0 ≤ᵖ 𝟙 / # 2) = n in
+                rw (dite-eq_right m, dite-eq_right m, dite-eq_right m) mathlib.Prelude.Base.refl))
+
+  -- Given a family of paths, one in each Xᵢ, we take their pointwise product to get a path in
+  -- Π i, Xᵢ.
+  unfoldable pub pi {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {χ : ι → Type κ} ⦃cχ : (a : ι) → Coded (χ a)⦄
+      ⦃tχ : (i : ι) → TopologicalSpace (χ i)⦄ {as' bs : (i : ι) → χ i}
+      (γ : (i : ι) → Path' (as' i) (bs i))
+      → Path' as' bs
+  pi {ι} {χ} γ =
+      let x : ↥ unit_interval →ᶜ ((i : ι) → χ i) = ContinuousMap.pi λ i. (γ i).to_continuous_map in
+      record {
+        to_continuous_map = x;
+        source'' = unfold ContinuousMap.pi DFunLike.coe in in_eq (simp source);
+        target'' = unfold ContinuousMap.pi DFunLike.coe in in_eq (simp target);
+      }
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {χ : ι → Type κ} ⦃cχ : (a : ι) → Coded (χ a)⦄
+      ⦃tχ : (i : ι) → TopologicalSpace (χ i)⦄ {as' bs : (i : ι) → χ i} where
+    pub pi-coe : (γ : (i : ι) → Path' (as' i) (bs i)) → ⟦ pi γ ⟧ ≡ λ t i. ⟦ γ i ⟧ t
+    unfolding ContinuousMap.pi DFunLike.coe pi
+    pi-coe γ = mathlib.Prelude.Base.refl
+
+    -- Path composition commutes with products
+    pub trans_pi-eq-pi_trans :
+        {cs : (i : ι) → χ i} (γ₀ : (i : ι) → Path' (as' i) (bs i))
+        (γ₁ : (i : ι) → Path' (bs i) (cs i))
+        → trans (pi γ₀) (pi γ₁) ≡ pi λ i. trans (γ₀ i) (γ₁ i)
+    unfolding ContinuousMap.pi DFunLike.coe extend pi trans Set.icc_extend
+    trans_pi-eq-pi_trans γ₀ γ₁ = ext (
+        fun_ext λ t. fun_ext λ i.
+          by_em (El (t.0 ≤ᵖ 𝟙 / # 2)) (λ h. rw (ite-eq_left h, ite-eq_left h))
+            λ h. rw (ite-eq_right h, ite-eq_right h))
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- #### Pointwise operations on paths in a topological (additive) group
+
+    -- Pointwise multiplication of paths in a topological group.
+    unfoldable pub mul :
+        ⦃mulX : Mul X⦄ ⦃cmX : ContinuousMul X⦄ {a₁ b₁ a₂ b₂ : X} (γ₁ : Path' a₁ b₁)
+        (γ₂ : Path' a₂ b₂)
+        → Path' (a₁ * a₂) (b₁ * b₂)
+    mul γ₁ γ₂ = map (prod γ₁ γ₂) continuous-mul
+
+    pub mul_apply :
+        ⦃mulX : Mul X⦄ ⦃cmX : ContinuousMul X⦄ {a₁ b₁ a₂ b₂ : X} (γ₁ : Path' a₁ b₁)
+        (γ₂ : Path' a₂ b₂) (a : ↥ unit_interval)
+        → ⟦ mul γ₁ γ₂ ⟧ a ≡ ⟦ γ₁ ⟧ a * ⟦ γ₂ ⟧ a
+    unfolding ContinuousMap.prod_mk DFunLike.coe map map' mul prod
+    mul_apply γ₁ γ₂ a = mathlib.Prelude.Base.refl
+
+    -- Pointwise addition of paths in a topological additive group.
+    unfoldable pub add :
+        ⦃addX : Add X⦄ ⦃caX : ContinuousAdd X⦄ {a₁ b₁ a₂ b₂ : X} (γ₁ : Path' a₁ b₁)
+        (γ₂ : Path' a₂ b₂)
+        → Path' (a₁ + a₂) (b₁ + b₂)
+    add γ₁ γ₂ = map (prod γ₁ γ₂) continuous-add
+
+    pub add_apply :
+        ⦃addX : Add X⦄ ⦃caX : ContinuousAdd X⦄ {a₁ b₁ a₂ b₂ : X} (γ₁ : Path' a₁ b₁)
+        (γ₂ : Path' a₂ b₂) (a : ↥ unit_interval)
+        → ⟦ add γ₁ γ₂ ⟧ a ≡ ⟦ γ₁ ⟧ a + ⟦ γ₂ ⟧ a
+    unfolding ContinuousMap.prod_mk DFunLike.coe add map map' prod
+    add_apply γ₁ γ₂ a = mathlib.Prelude.Base.refl
+
+    -- Pointwise inversion of paths in a topological group.
+    unfoldable pub inv :
+        ⦃invX : Inv X⦄ ⦃ciX : ContinuousInv X⦄ {a b : X} (γ : Path' a b) → Path' (a ⁻¹) (b ⁻¹)
+    inv γ = map γ continuous-inv
+
+    -- Pointwise negation of paths in a topological group.
+    unfoldable pub neg :
+        ⦃negX : Neg X⦄ ⦃cnX : ContinuousNeg X⦄ {a b : X} (γ : Path' a b) → Path' (- a) (- b)
+    neg γ = map γ continuous-neg
+
+    pub neg_apply :
+        ⦃negX : Neg X⦄ ⦃cnX : ContinuousNeg X⦄ {a₁ b : X} (γ : Path' a₁ b) (a₂ : ↥ unit_interval)
+        → ⟦ neg γ ⟧ a₂ ≡ - ⟦ γ ⟧ a₂
+    unfolding DFunLike.coe map map' neg
+    neg_apply γ a₂ = mathlib.Prelude.Base.refl
+
+    pub inv_apply :
+        ⦃invX : Inv X⦄ ⦃ciX : ContinuousInv X⦄ {a₁ b : X} (γ : Path' a₁ b) (a₂ : ↥ unit_interval)
+        → ⟦ inv γ ⟧ a₂ ≡ (⟦ γ ⟧ a₂) ⁻¹
+    unfolding DFunLike.coe inv map map'
+    inv_apply γ a₂ = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {a b : X} (γ : Path' a b) where
+    -- #### Truncating a path
+
+    -- `truncate γ t₀ t₁` is the path which follows the path `γ` on the time interval [t₀, t₁]
+    -- and stays still otherwise.
+    unfoldable pub truncate : (t₀ t₁ : ℝ) → Path' (⟦ extend γ ⟧ (min t₀ t₁)) (⟦ extend γ ⟧ t₁)
+    truncate t₀ t₁ = record {
+      to_continuous_map = record {
+        to_fun = λ s. ⟦ extend γ ⟧ (min (max s.0 t₀) t₁);
+        continuous_to_fun' = Continuous.comp (Continuous-extend γ) (
+            Continuous.min {g = λ _. t₁}
+              (Continuous.max {g = λ _. t₀} (continuous-Subtype-val {p = ◌∈ᵖ unit_interval})
+                Continuous.const)
+              Continuous.const);
+      };
+      source'' =
+          by_em ((𝟘 {α = ↥ unit_interval}).0 ≤ t₀) (λ h. in_eq (rw (max-eq_right h) Root.refl))
+            λ n.
+              let hz : (𝟘 {α = ↥ unit_interval}).0 ≤ 𝟘 = le_refl 𝟘 in
+              let hl : t₀ < (𝟘 {α = ↥ unit_interval}).0 = lt_of_not-ge n in
+              let h₁ : min (max (𝟘 {α = ↥ unit_interval}).0 t₀) t₁ ≤ 𝟘 =
+                rw (max-eq_left (le_of_lt hl)) (le_trans (min-le_left _ t₁) hz) in
+              let h₂ : min t₀ t₁ ≤ 𝟘 =
+                le_trans (min-le_left t₀ t₁) (le_of_lt (lt_of_lt_of_le hl hz)) in
+              in_eq (extend_of_le-zero γ h₁ ∙ sym (extend_of_le-zero γ h₂));
+      target'' =
+          or_elim (le_total 𝟙 t₁)
+            (λ h. in_eq (
+              rw (Set.Icc.coe-one {R = ℝ}, extend_of_one-le γ (le-min (le-max_left 𝟙 t₀) h),
+                extend_of_one-le γ h)))
+            λ h. in_eq (rw (Set.Icc.coe-one {R = ℝ}, min-eq_right (le_trans h (le-max_left 𝟙 t₀))));
     }
 
-    pub coe-single : (i : ι) (s : Set X) → ⟦ single i s ⟧ ≡ Pi.single₁ ⦃dι = classical_eq⦄ i 𝟙
-    unfolding single DFunLike.coe
-    coe-single i s = refl
+    -- `truncate_of_le γ t₀ t₁ h`, where `h : t₀ ≤ t₁` is `truncate γ t₀ t₁`
+    -- casted as a path from `extend γ t₀` to `extend γ t₁`.
+    unfoldable pub truncate_of_le :
+        {t₀ t₁ : ℝ} (h : t₀ ≤ t₁) → Path' (⟦ extend γ ⟧ t₀) (⟦ extend γ ⟧ t₁)
+    truncate_of_le {t₀} {t₁} h = cast (truncate t₀ t₁) (rw (min-eq_left h) in_refl) in_refl
 
-    instance abbrev pub inhabited :
-        ⦃inhι : Inhabited ι⦄ {s : Set X} → Inhabited (BumpCovering ι X s)
-    inhabited {s} = record { default = single default s }
+    pub truncate-range : {t₀ t₁ : ℝ} → Set.range ⟦ truncate t₀ t₁ ⟧ ⊆ Set.range ⟦ γ ⟧
+    unfolding DFunLike.coe truncate
+    truncate-range = rw (← extend-range γ) (Set.range-subset_iff.1 λ y. Set.mem-range_self _)
 
-    unfoldable pub IsSubordinateᵖ : {s : Set X} (f : BumpCovering ι X s) (U : ι → Set X) → Ω
-    IsSubordinateᵖ f U = code_of ((i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
+    -- For a path `γ`, `truncate γ` gives a "continuous family of paths", by which we mean
+    -- the uncurried function which maps `(t₀, t₁, s)` to `truncate γ t₀ t₁ s` is continuous.
+    pub truncate-Continuous_family :
+        Continuous λ (x : ℝ × (ℝ × ↥ unit_interval)). ⟦ truncate x.0 x.1.0 ⟧ x.1.1
+    unfolding DFunLike.coe truncate
+    truncate-Continuous_family = Continuous.comp (Continuous-extend γ) (
+        Continuous.min
+          (Continuous.max
+            (Continuous.comp continuous-Subtype-val (Continuous.comp continuous-snd continuous-snd))
+            continuous-fst)
+          (Continuous.comp continuous-fst continuous-snd))
 
-    -- A collection of bump functions `f i` is subordinate to a family of sets `U i` indexed by the
-    -- same type if for each `i` the closure of the support of `f i` is a subset of `U i`.
-    abbrev pub IsSubordinate : {s : Set X} (f : BumpCovering ι X s) (U : ι → Set X) → Type 0
-    IsSubordinate f U = El (IsSubordinateᵖ f U)
+    pub truncate-const-Continuous_family :
+        (t : ℝ) → Continuous {X = ℝ × ↥ unit_interval} {Y = X} (↿ (truncate t))
+    truncate-const-Continuous_family t =
+        Continuous.comp truncate-Continuous_family
+          (Continuous.prod_mk Continuous.const Continuous.id')
 
-  pub mod IsSubordinate where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-        ⦃tX : TopologicalSpace X⦄ where
-      pub fold :
-          {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X}
-          (h : (i : ι) → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i)
-          → IsSubordinate f U
-      unfolding IsSubordinateᵖ
-      fold h = in_all h
+    pub truncate_self : (t : ℝ)
+        → truncate t t
+          ≡ cast (refl (⟦ extend γ ⟧ t)) (unfold law in rw (min_self t) in_refl) in_refl
+    unfolding DFunLike.coe cast truncate
+    truncate_self t = ext (
+        fun_ext λ x.
+          ap ⟦ extend γ ⟧ (inf_of_le_right (le-max_iff.1 (or_inr (Std.le_refl t))))
+          ∙ sym (refl_apply _ x))
 
-      pub «unfold» :
-          {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X} (h : IsSubordinate f U) (i : ι)
-          → tsupport ⟦ ⟦ f ⟧ i ⟧ ⊆ U i
-      unfolding IsSubordinateᵖ
-      «unfold» h = out_all h
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    mod _ {a b : X} (γ : Path' a b) where
+      pub truncate-zero-zero :
+          truncate γ 𝟘 𝟘
+          ≡ cast
+              (refl a)
+              (unfold law in rw (min_self 𝟘ℝ, extend-zero) in_refl)
+              (in_eq (extend-zero γ))
+      unfolding DFunLike.coe cast
+      truncate-zero-zero = truncate_self γ 𝟘 ∙ ext (ap (λ x. ⟦ refl x ⟧) (extend-zero γ))
 
-      pub mono :
-          {s : Set X} {f : BumpCovering ι X s} {U V : ι → Set X} (hU : IsSubordinate f U)
-          (hV : (i : ι) → U i ⊆ V i)
-          → IsSubordinate f V
-      mono hU hV = fold λ i. Set.Subset.trans («unfold» hU i) (hV i)
+      pub truncate-one-one :
+          truncate γ 𝟙 𝟙
+          ≡ cast
+              (refl b)
+              (unfold law in rw (min_self 𝟙ℝ, extend-one) in_refl)
+              (in_eq (extend-one γ))
+      unfolding DFunLike.coe cast
+      truncate-one-one = truncate_self γ 𝟙 ∙ ext (ap (λ x. ⟦ refl x ⟧) (extend-one γ))
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
-    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
-    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `BumpCovering.exists_IsSubordinate`. This version assumes that `p : (X → ℝ) → Type μ` is a
-    -- predicate (with `Mere (p a)` for each `a`) that satisfies Urysohn's lemma, and provides a
-    -- `BumpCovering` such that each function of the covering satisfies `p`.
-    pub exists_IsSubordinate_of_LocallyFinite_of_prop {μ} :
-        ⦃norX : NormalSpace X⦄ {s : Set X} (p : (X → ℝ) → Type μ) ⦃mp : (a : X → ℝ) → Mere (p a)⦄
-        (h01 : (s t : Set X)
-          → IsClosed s
-          → IsClosed t
-          → Disjoint s t
-          → ∃ λ (f : X →ᶜ ℝ).
-            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
-        (hs : IsClosed s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U)
-        (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧) × IsSubordinate f U
-    unfolding IsSubordinateᵖ ContinuousMap.const DFunLike.coe EqOnᵖ Set.Icc Set.Subsetᵖ Set.Unwrapᵖ
-        tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_IsSubordinate_of_LocallyFinite_of_prop {s} p h01 hs U ho hf hU =
-        obtain
-          (exists_subset-i_union-closure-subset hs ho (λ x _. LocallyFinite.point_Finite hf x) hU)
-          λ V (hsV, (hVo, hVU)).
-            let hVU' : (i : ι) → V i ⊆ U i = λ i. Set.Subset.trans subset-closure (hVU i) in
-            obtain
-              (exists_subset-i_union-closure-subset hs hVo
-                (λ x _. LocallyFinite.point_Finite (LocallyFinite.subset hf hVU') x) hsV)
-              λ W (hsW, (hWo, hWV)).
-                let P : ι → (X →ᶜ ℝ) → Ω = λ i f.
-                  ⟪ p ⟦ f ⟧ ⟫
-                  ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟘 (V i ᶜ)
-                      ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟙 (closure (W i))
-                          ∧ᵖ ∀ᵖ λ (x : X). ⟦ f ⟧ x ∈ᵖ Set.Icc 𝟘ℝ 𝟙)) in
-                let H : (i : ι) → El (∃ᵖ (P i)) = λ i.
-                  obtain
-                    (h01 (V i ᶜ) (closure (W i)) (IsClosed.compl_iff.1 (hVo i)) IsClosed.closure (
-                      Set.Disjoint.right.1
-                        λ x hx h. not-not.1 (Set.Subset.unfold (hWV i) x hx) (dec h)))
-                    λ f (h1, (h2, (h3, h4))).
-                      in_ex f (in_and (prf h1) (in_and h2 (in_and h3 (in_all h4)))) in
-                let F = λ (i : ι). Classical.choose (H i) in
-                let c = λ (i : ι). Classical.choose_spec (H i) in
-                let hsupp : (i : ι) → Function.support ⟦ F i ⟧ ⊆ V i =
-                  λ i. Function.support-subset_iff'.1 (dec (c i ⬝₁ ⬝₀)) in
-                let B : BumpCovering ι X s = record {
-                  to_fun = F;
-                  locally_finite'' =
-                      LocallyFinite.subset hf λ i. Set.Subset.trans (hsupp i) (hVU' i);
-                  nonneg'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₀);
-                  le_one'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₁);
-                  eventually_eq_one'' = λ x hx.
-                      obtain (Set.mem-i_union.0 (Set.Subset.unfold hsW x hx)) λ i hi. in_ex i (
-                        EqOn.EventuallyEq-of_mem (EqOn.mono subset-closure (c i ⬝₁ ⬝₁ ⬝₀))
-                          (IsOpen.mem-nhds (hWo i) hi));
-                } in
-                ∣ (B, (λ i. unbox (c i ⬝₀),
-                  IsSubordinate.fold {f = B}
-                    λ i. Set.Subset.trans (closure_mono (hsupp i)) (hVU i))) ∣₁
+      pub truncate-zero-one-extend-min-zero-one : ⟦ extend γ ⟧ (min 𝟘 𝟙) ≐ a
+      truncate-zero-one-extend-min-zero-one = in_eq (
+          ap ⟦ extend γ ⟧ (inf_of_le_left zero-le-one)
+          ∙ extend_apply γ
+              (of_eq-true (simp (Set.mem-Iccᵖ, Std.le_reflᵖ, the zero-le-oneᵖ, and_self)))
+          ∙ source γ)
 
-    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
-    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
-    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `BumpCovering.exists_IsSubordinate`.
-    pub exists_IsSubordinate_of_LocallyFinite :
-        ⦃norX : NormalSpace X⦄ {s : Set X} (hs : IsClosed s) (U : ι → Set X)
-        (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). IsSubordinate f U
-    exists_IsSubordinate_of_LocallyFinite hs U ho hf hU =
-        obtain
-          (exists_IsSubordinate_of_LocallyFinite_of_prop (λ _. El ⊤ᵖ)
-            (λ _ _ a b d.
-              ∥∥₁_map (exists_continuous_zero-one_of_IsClosed a b d) λ (g, hg). (g, (in_true, hg)))
-            hs U ho hf hU)
-          λ f h. ∣ (f, h.1) ∣₁
+      pub truncate-zero-one-extend-one : ⟦ extend γ ⟧ 𝟙 ≐ b
+      truncate-zero-one-extend-one = in_eq (
+          extend_apply γ
+            (of_eq-true (simp (Set.mem-Iccᵖ, the zero-le-oneᵖ, Std.le_reflᵖ, and_self)))
+          ∙ target γ)
 
-    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
-    -- `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. This version
-    -- assumes that `p` is a predicate on functions `X → ℝ` that satisfies Urysohn's lemma, and
-    -- provides a `BumpCovering` such that each function of the covering satisfies `p`.
-    pub exists_IsSubordinate_of_prop {μ} :
-        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (p : (X → ℝ) → Type μ)
-        ⦃mp : (a : X → ℝ) → Mere (p a)⦄
-        (h01 : (s t : Set X)
-          → IsClosed s
-          → IsClosed t
-          → Disjoint s t
-          → ∃ λ (f : X →ᶜ ℝ).
-            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
-        (hs : IsClosed s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧) × IsSubordinate f U
-    exists_IsSubordinate_of_prop p h01 hs U ho hU =
-        obtain (precise_refinement_Set hs U ho hU) λ V hh.
-          ∥∥₁_map (exists_IsSubordinate_of_LocallyFinite_of_prop p h01 hs V hh.0 hh.1.1.0 hh.1.0)
-            λ (f, (hfp, hf)). (f, (hfp, IsSubordinate.mono hf hh.1.1.1))
+      pub truncate-zero-one :
+          truncate γ 𝟘 𝟙 ≡ cast γ truncate-zero-one-extend-min-zero-one truncate-zero-one-extend-one
+      unfolding DFunLike.coe cast truncate Set Set.Icc ◌∈ᵖ◌
+      truncate-zero-one = ext (
+          fun_ext λ x.
+            let this : El (x.0 ∈ᵖ Set.Icc (𝟘 {α = ℝ}) 𝟙) = x.1 in
+            rw (max-eq_left {α = ℝ} {a = _} (dec (this ⬝₀)),
+                min-eq_left {α = ℝ} {a = _} (dec (this ⬝₁)))
+              (extend_extends' γ x))
 
-    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
-    -- `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`.
-    pub exists_IsSubordinate :
-        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s). IsSubordinate f U
-    exists_IsSubordinate hs U ho hU = obtain (precise_refinement_Set hs U ho hU) λ V h.
-        obtain (exists_IsSubordinate_of_LocallyFinite hs V h.0 h.1.1.0 h.1.0)
-          λ f hf. ∣ (f, IsSubordinate.mono hf h.1.1.1) ∣₁
+    mod _ {x y : X} (γ : Path' x y) where
+      -- #### Reparametrizing a path
 
-    -- If `X` is a locally compact T2 topological space and `U i`, `i : ι`, is a locally finite open
-    -- covering of a compact set `s`, then there exists a `BumpCovering ι X s` that is subordinate
-    -- to `U`. If `X` is a paracompact space, then the assumption `hf : LocallyFinite U` can be
-    -- omitted, see `exists_IsSubordinate`. This version assumes that `p : (X → ℝ) → Type μ` is a
-    -- predicate (with `Mere (p a)` for each `a`) that satisfies Urysohn's lemma, and provides a
-    -- `BumpCovering` such that each function of the covering satisfies `p`.
-    pub exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space {μ} :
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (p : (X → ℝ) → Type μ)
-        ⦃mp : (a : X → ℝ) → Mere (p a)⦄
-        (h01 : (s t : Set X)
-          → IsClosed s
-          → IsCompact t
-          → Disjoint s t
-          → ∃ λ (f : X →ᶜ ℝ).
-            p ⟦ f ⟧ × (EqOn ⟦ f ⟧ 𝟘 s × (EqOn ⟦ f ⟧ 𝟙 t × ((x : X) → ⟦ f ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙))))
-        (hs : IsCompact s) (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U)
-        (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s).
-          ((i : ι) → p ⟦ ⟦ f ⟧ i ⟧)
-          × (IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧))
-    unfolding ContinuousMap.const DFunLike.coe EqOnᵖ HasCompactSupportᵖ Set Set.Icc Set.Unwrapᵖ
-        tsupport ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space p h01 hs U ho hf hU =
-        obtain
-          (exists_subset-i_union-closure-subset-T2Space hs ho
-            (λ x _. LocallyFinite.point_Finite hf x) hU)
-          λ V (a, (b, (d, e))).
-            let L = LocallyFinite.subset hf λ i. Set.Subset.trans subset-closure (d i) in
-            obtain
-              (exists_subset-i_union-closure-subset-T2Space hs b
-                (λ x _. LocallyFinite.point_Finite L x) a)
-              λ W (g, (k, (m, n))).
-                let H : (i : ι)
-                    → El (
-                        ∃ᵖ λ (f : X →ᶜ ℝ).
-                          ⟪ p ⟦ f ⟧ ⟫
-                          ∧ᵖ (Function.support ⟦ f ⟧ ≤ᵖ V i
-                              ∧ᵖ (EqOnᵖ ⟦ f ⟧ 𝟙 (W i) ∧ᵖ ∀ᵖ λ x. ⟦ f ⟧ x ∈ᵖ Set.Icc 𝟘ℝ 𝟙))) =
-                  λ i.
-                    obtain
-                      (h01 _ _ (IsClosed.compl_iff.1 (b i)) (n i) (
-                        Set.Disjoint.right.1
-                          λ x y h. not-not.1 (Set.Subset.unfold (m i) x y) (dec h)))
-                      λ f (q, (r, (t, u))). in_ex f (
-                        in_and (prf q) (
-                          in_and (Function.support-subset_iff'.1 (dec r))
-                            (in_and (EqOn.mono subset-closure t) (in_all u)))) in
-                let c = λ (i : ι). Classical.choose_spec (H i) in
-                ∣ (record {
-                  to_fun = λ i. Classical.choose (H i);
-                  locally_finite'' = LocallyFinite.subset L λ i. c i ⬝₁ ⬝₀;
-                  nonneg'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₀);
-                  le_one'' = dec (in_all₂ λ i x. c i ⬝₁ ⬝₁ ⬝₁ ⬝ x ⬝₁);
-                  eventually_eq_one'' = λ x y.
-                      obtain (Set.mem-i_union.0 (Set.Subset.unfold g x y)) λ i z.
-                        in_ex i (EqOn.EventuallyEq-of_mem (c i ⬝₁ ⬝₁ ⬝₀) (IsOpen.mem-nhds (k i) z));
-                },
-                  (λ i. unbox (c i ⬝₀),
-                  (IsSubordinate.fold λ i. le_trans {α = Set X} (closure_mono (c i ⬝₁ ⬝₀)) (d i),
-                  λ i.
-                    IsCompact.of_IsClosed-subset (e i) IsClosed.closure
-                      (closure_mono (c i ⬝₁ ⬝₀))))) ∣₁
+      -- Given a path `γ` and a function `f : I → I` where `f 𝟘 ≡ 𝟘` and `f 𝟙 ≡ 𝟙`, `reparam γ f`
+      -- is the path defined by `γ ∘ f`.
+      unfoldable pub reparam :
+          (f : ↥ unit_interval → ↥ unit_interval) (hfcont : Continuous f) (hf₀ : f 𝟘 ≐ 𝟘)
+          (hf₁ : f 𝟙 ≐ 𝟙)
+          → Path' x y
+      reparam f hfcont hf₀ hf₁ = record {
+        to_continuous_map = record {
+          to_fun = ⟦ γ ⟧ ∘ f;
+          continuous_to_fun' = Continuous.comp' {g = ⟦ γ ⟧} (map-Continuous γ) hfcont;
+        };
+        source'' = in_eq (simp (out_eq hf₀, source));
+        target'' = in_eq (simp (out_eq hf₁, target));
+      }
 
-    -- If `X` is a normal topological space and `U i`, `i : ι`, is a locally finite open covering of
-    -- a closed set `s`, then there exists a `BumpCovering ι X s` that is subordinate to `U`. If `X`
-    -- is a paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `exists_IsSubordinate`.
-    pub exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space :
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (hs : IsCompact s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : BumpCovering ι X s).
-          IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧)
-    exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space hs U ho hf hU =
-        obtain
-          (exists_IsSubordinate_of_LocallyFinite_of_prop_T2Space (λ _. El ⊤ᵖ)
-            (λ _ _ a b d.
-              ∥∥₁_map
-                (exists_continuous_zero-one_of_IsCompact'
-                  ⦃regX = regular_space_of_weakly_locally_compact⦄ b a (Disjoint.symm d))
-                λ (g, hg). (g, (in_true, hg)))
-            hs U ho hf hU)
-          λ f h. ∣ (f, h.1) ∣₁
+      pub coe-reparam :
+          {f : ↥ unit_interval → ↥ unit_interval} (hfcont : Continuous f) (hf₀ : f 𝟘 ≐ 𝟘)
+          (hf₁ : f 𝟙 ≐ 𝟙)
+          → ⟦ reparam f hfcont hf₀ hf₁ ⟧ ≡ ⟦ γ ⟧ ∘ f
+      unfolding DFunLike.coe reparam
+      coe-reparam hfcont hf₀ hf₁ = mathlib.Prelude.Base.refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      {s : Set X} (f : BumpCovering ι X s) where
-    -- Index of a bump function such that `f i =ᶠ⟨ 𝓝 x ⟩ 𝟙`.
-    unfoldable pub ind : (x : X) (hx : x ∈ s) → ι
-    ind x hx = Exists.choose (in_exists (EventuallyEq-one' f x hx))
+      pub reparam-id : reparam Root.id Continuous.id in_refl in_refl ≡ γ
+      unfolding DFunLike.coe reparam
+      reparam-id = mathlib.Prelude.Base.refl
 
-    pub EventuallyEq-one : (x : X) (hx : x ∈ s) → ⟦ ⟦ f ⟧ (ind x hx) ⟧ =ᶠ⟨ 𝓝 x ⟩ 𝟙
-    unfolding ind DFunLike.coe
-    EventuallyEq-one x hx =
-        Exists.choose_spec {p = λ i. ⟦ f.to_fun i ⟧ =ᶠᵖ⟨ 𝓝 x ⟩ 𝟙}
-          (in_exists (∥∥₁_map (EventuallyEq-one' f x hx) λ (i, e). (i, e)))
+      pub range-reparam :
+          {f : ↥ unit_interval → ↥ unit_interval} (hfcont : Continuous f) (hf₀ : f 𝟘 ≐ 𝟘)
+          (hf₁ : f 𝟙 ≐ 𝟙)
+          → Set.range ⟦ reparam f hfcont hf₀ hf₁ ⟧ ≡ Set.range ⟦ γ ⟧
+      unfolding DFunLike.coe reparam Set Set.Icc Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+      range-reparam {f} hfcont hf₀ hf₁ =
+          let this : Set.range f ≡ Set.univ = Set.range-eq-univ.1 (
+            Surjective.fold λ t.
+              let h₁ = Continuous.Icc-extend' {h = zero-le-one' ℝ} hfcont in
+              let this' = intermediate_value-Icc (zero-le-one' ℝ) (Continuous.continuous_on h₁) in
+              obtain {P = λ w. w ∈ Set.Icc 𝟘ℝ 𝟙 × Set.icc_extend (zero-le-one' ℝ) f w ≡ t}
+                (dec (
+                  Set.Subset.unfold
+                    (rw (Set.icc_extend_left, Set.icc_extend_right, Set.Icc.mk-zero _,
+                        Set.Icc.mk-one _, out_eq hf₀, out_eq hf₁)
+                      at this')
+                    t t.1))
+                λ (w : ℝ) (hw₁, hw₂). ∣ ((w, hw₁), rw (Set.icc_extend_of_mem _ _ hw₁) at hw₂) ∣₁) in
+          rw (Set.range-comp, this, Set.image-univ)
 
-    pub ind_apply : (x : X) (hx : x ∈ s) → ⟦ ⟦ f ⟧ (ind x hx) ⟧ x ≡ 𝟙
-    ind_apply x hx =
-        grind (Up.PartitionOfUnity.BumpCovering.EventuallyEq-one, EventuallyEq.eq_of_nhds)
-
-    -- Partition of unity defined by a `BumpCovering`. We use this auxiliary definition to prove
-    -- some properties of the new family of functions before bundling it into a `PartitionOfUnity`.
-    -- Do not use this definition, use `BumpCovering.to_partition_of_unity` instead.
-    --
-    -- The partition of unity is given by the formula g i x = f i x * ∏ᶠ j < i, (1 - f j x). In
-    -- other words, g i x = ∏ᶠ j < i, (1 - f j x) - ∏ᶠ j ≤ i, (1 - f j x), so
-    -- `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ j. (𝟙 - f j x)`. If `x ∈ s`, then one of `f j x` equals one,
-    -- hence the product of `𝟙 - f j x` vanishes, and `∑ᶠ (λ i. g i x) ≡ 𝟙`.
-    --
-    -- In order to avoid an assumption `LinearOrder ι`, we use `WellOrderingRel` instead of `◌<ᵖ◌`.
-    unfoldable pub to_pou_fun : (i : ι) (x : X) → ℝ
-    to_pou_fun i x = ⟦ ⟦ f ⟧ i ⟧ x * ∏ᶠ λ (j : ι). ∏ᶠ λ (_ : WellOrderingRel j i). 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-
-    pub to_pou_fun-zero_of_zero : {i : ι} {x : X} (h : ⟦ ⟦ f ⟧ i ⟧ x ≡ 𝟘) → to_pou_fun i x ≡ 𝟘
-    unfolding to_pou_fun
-    to_pou_fun-zero_of_zero h = rw h (zero-mul _)
-
-    pub support-to_pou_fun-subset :
-        (i : ι) → Function.support (to_pou_fun i) ⊆ Function.support ⟦ ⟦ f ⟧ i ⟧
-    unfolding to_pou_fun Function.support Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    support-to_pou_fun-subset i =
-        in_all₂ λ x hx. in_not λ e. out_not hx (in_eq (to_pou_fun-zero_of_zero (out_eq e)))
-
-    pub to_pou_fun-eq-mul-prod :
-        (i : ι) (x : X) (t : Finset ι)
-        (ht : (j : ι) → WellOrderingRel j i → ⟦ ⟦ f ⟧ j ⟧ x ≢ 𝟘 → j ∈ t)
-        → to_pou_fun i x
-          ≡ ⟦ ⟦ f ⟧ i ⟧ x
-            * ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-    unfolding to_pou_fun
-    to_pou_fun-eq-mul-prod i x t ht = ap (⟦ ⟦ f ⟧ i ⟧ x *◌) (
-        finprod-cond-eq-prod_of_cond_iff (λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x)
-          λ j hj. (λ w. (Finset.mem-filter ⦃dp = _⦄).1 (ht j w λ e. hj (sub-eq_self.1 e), w),
-            λ m. ((Finset.mem-filter ⦃dp = _⦄).0 m).1))
-
-    pub sum-to_pou_fun-eq :
-        (x : X) → ∑ᶠ (λ (i : ι). to_pou_fun i x) ≡ 𝟙 - ∏ᶠ λ (i : ι). 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x
-    unfolding Function.support Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    sum-to_pou_fun-eq x =
-        rw (finsum-eq-sum_of_support-subset _ A, finprod-eq-prod_of_mul_support-subset _ B,
-            Finset.prod-one-sub_ordered ⦃oι = lo⦄ (Set.Finite.to_finset hf) λ i. ⟦ ⟦ f ⟧ i ⟧ x,
-            sub-sub_cancel {G = ℝ})
-          (Finset.sum_congr refl λ i _.
-            to_pou_fun-eq-mul-prod i x (Set.Finite.to_finset hf)
-              (λ j _ hj. (Set.Finite.mem-to_finset hf).1 (enc hj))
-            ∙ ap (λ (t : Finset ι). ⟦ ⟦ f ⟧ i ⟧ x * ∏∈ t λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x)
-                (Finset.filter_congr ⦃dp = _⦄ ⦃dq = _⦄ λ j _. unfold ◌<ᵖ◌ in Iff.rfl))
-      where
-        hf : Set.Finite (set_of λ (i : ι). ⟦ ⟦ f ⟧ i ⟧ x ≢ᵖ 𝟘)
-        hf = point_Finite f x
-
-        lo : LinearOrder ι
-        lo = linear_order_of_sto WellOrderingRelᵖ ⦃dr = λ a b. Classical.prop_decidable _⦄
-
-        A : Function.support (λ i. to_pou_fun i x) ⊆ ⟦ Set.Finite.to_finset hf ⟧
-        A =
-            rw (Set.Finite.coe-to_finset hf)
-              (dec (Set.Subset.fold λ i. Set.Subset.unfold (support-to_pou_fun-subset i) x))
-
-        B : Function.mul_support (λ i. 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x) ⊆ ⟦ Set.Finite.to_finset hf ⟧
-        B =
-            rw (Set.Finite.coe-to_finset hf, Function.mul_support-one-sub λ i. ⟦ ⟦ f ⟧ i ⟧ x)
-              (dec (Set.Subset.fold λ i hi. hi))
-
-    pub exists_Finset-to_pou_fun-EventuallyEq : (i : ι) (x : X)
-        → ∃ λ (t : Finset ι).
-          to_pou_fun i
-          =ᶠ⟨ 𝓝 x ⟩
-            ⟦ ⟦ f ⟧ i ⟧
-            * ⟦ ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                (λ j. 𝟙 - ⟦ f ⟧ j) ⟧
-    unfolding ContinuousMap.const DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Function.support Set
-        Set.inter ◌∈ᵖ◌
-    exists_Finset-to_pou_fun-EventuallyEq i x =
-        obtain (LocallyFinite.unfold (locally_finite f) x) λ _ (hU, hf). ∣ (Set.Finite.to_finset hf,
-          Filter.mp_mem {f = nhds x} hU (
-            Filter.univ-mem' {f = nhds x} λ y. in_all λ hyU.
-              simp (ContinuousMap.coe-prod _, Finset.prod_apply _)
-                (in_eq (
-                  to_pou_fun-eq-mul-prod i y _ λ _ _ hj.
-                    (Set.Finite.mem-to_finset hf).1
-                      (dec (Set.Nonempty.fold (∣ (y, dec (in_and (enc hj) hyU)) ∣₁))))))) ∣₁
-
-    pub Continuous-to_pou_fun : (i : ι) → Continuous (to_pou_fun i)
-    unfolding to_pou_fun
-    Continuous-to_pou_fun i = Continuous.mul (map-Continuous (⟦ f ⟧ i)) (
-        Continuous.finprod-cond
-          (λ j _. Continuous.fun-sub Continuous.const (map-Continuous (⟦ f ⟧ j)))
-          (simp (Function.mul_support-one-sub _) (locally_finite f)))
-
-    pub to_partition_of_unity-nonneg : 𝟘 {α = ι → X →ᶜ ℝ} ≤ λ i. record {
-      to_fun = to_pou_fun i;
-      continuous_to_fun' = Continuous-to_pou_fun i;
-    }
-    unfolding to_pou_fun ContinuousMap.const ◌≤ᵖ◌
-    to_partition_of_unity-nonneg = in_all₂ λ i x.
-        mul_nonneg {a = ⟦ ⟦ f ⟧ i ⟧ x}
-          {b = ∏ᶠ λ (j : ι).
-            finprod {α = mathlib.Base.Prop.El (WellOrderingRelᵖ j i)} λ _. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x}
-          (nonneg f i x)
-          (finprod-cond_nonneg {R = ℝ} {p = λ j. WellOrderingRelᵖ j i} {f = λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x}
-            λ (j : ι) _.
-              ↔_mpr
-                (sub_nonneg {0} ⦃cα = Real.coded⦄ ⦃gα = Real.add_group⦄
-                  ⦃leα = Real.partial_order.to_le⦄ ⦃armα = IsOrderedAddMonoid.to_add_right_mono⦄)
-                (le-one f j x))
-
-    -- The partition of unity defined by a `BumpCovering`.
-    --
-    -- The partition of unity is given by the formula g i x = f i x * ∏ᶠ j < i, (1 - f j x). In
-    -- other words, g i x = ∏ᶠ j < i, (1 - f j x) - ∏ᶠ j ≤ i, (1 - f j x), so
-    -- `∑ᶠ (λ i. g i x) ≡ 𝟙 - ∏ᶠ λ j. (𝟙 - f j x)`. If `x ∈ s`, then one of `f j x` equals one,
-    -- hence the product of `𝟙 - f j x` vanishes, and `∑ᶠ (λ i. g i x) ≡ 𝟙`.
-    --
-    -- In order to avoid an assumption `LinearOrder ι`, we use `WellOrderingRel` instead of `◌<ᵖ◌`.
-    unfoldable pub to_partition_of_unity : PartitionOfUnity ι X s
-    unfolding DFunLike.coe
-    to_partition_of_unity = record {
-      to_fun = λ i. record { to_fun = to_pou_fun i; continuous_to_fun' = Continuous-to_pou_fun i };
-      locally_finite'' = LocallyFinite.subset (locally_finite f) support-to_pou_fun-subset;
-      nonneg'' = to_partition_of_unity-nonneg;
-      sum_eq_one'' =
-          unfold Function.support in
-          λ x hx.
-            simp (Up.PartitionOfUnity.BumpCovering.sum-to_pou_fun-eq, sub-eq_self {G = ℝ} {a = _},
-                decode)
-              (finprod-eq-zero (λ i. 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x) (ind x hx)
-                (simp (Up.PartitionOfUnity.BumpCovering.ind_apply, sub_self {G = ℝ} _))
-                (rw (HasFiniteMulSupport.eq_1, Function.mul_support-one-sub {ι = ι} {R = ℝ} _)
-                  (point_Finite f x)));
-      sum_le_one'' = λ x.
-          simp (Up.PartitionOfUnity.BumpCovering.sum-to_pou_fun-eq, sub-le_self_iff {α = ℝ} _)
-            (finprod_nonneg λ i. ↔_mpr sub_nonneg (le-one f i x));
-    }
-
-    pub to_partition_of_unity_apply : (i : ι) (x : X)
-        → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x
-          ≡ ⟦ ⟦ f ⟧ i ⟧ x * ∏ᶠ λ (j : ι). ∏ᶠ λ (_ : WellOrderingRel j i). 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-    unfolding to_partition_of_unity to_pou_fun DFunLike.coe
-    to_partition_of_unity_apply i x = refl
-
-    pub to_partition_of_unity-eq-mul-prod :
-        (i : ι) (x : X) (t : Finset ι)
-        (ht : (j : ι) → WellOrderingRel j i → ⟦ ⟦ f ⟧ j ⟧ x ≢ 𝟘 → j ∈ t)
-        → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x
-          ≡ ⟦ ⟦ f ⟧ i ⟧ x
-            * ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                λ j. 𝟙 - ⟦ ⟦ f ⟧ j ⟧ x
-    unfolding to_partition_of_unity DFunLike.coe
-    to_partition_of_unity-eq-mul-prod i x t ht = to_pou_fun-eq-mul-prod i x t ht
-
-    pub exists_Finset-to_partition_of_unity-EventuallyEq : (i : ι) (x : X)
-        → ∃ λ (t : Finset ι).
-          ⟦ ⟦ to_partition_of_unity ⟧ i ⟧
-          =ᶠ⟨ 𝓝 x ⟩
-            ⟦ ⟦ f ⟧ i ⟧
-            * ⟦ ∏∈
-                (Finset.filter (λ j. WellOrderingRelᵖ j i) ⦃dp = classical_pred⦄ t)
-                (λ j. 𝟙 - ⟦ f ⟧ j) ⟧
-    unfolding to_partition_of_unity DFunLike.coe
-    exists_Finset-to_partition_of_unity-EventuallyEq i x = exists_Finset-to_pou_fun-EventuallyEq i x
-
-    pub to_partition_of_unity-zero_of_zero :
-        {i : ι} {x : X} (h : ⟦ ⟦ f ⟧ i ⟧ x ≡ 𝟘) → ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x ≡ 𝟘
-    unfolding to_partition_of_unity DFunLike.coe
-    to_partition_of_unity-zero_of_zero h =
-        simp Up.PartitionOfUnity.BumpCovering.to_pou_fun-zero_of_zero
-
-    pub support-to_partition_of_unity-subset :
-        (i : ι) → Function.support ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ ⊆ Function.support ⟦ ⟦ f ⟧ i ⟧
-    unfolding to_partition_of_unity DFunLike.coe
-    support-to_partition_of_unity-subset i = support-to_pou_fun-subset i
-
-    pub sum-to_partition_of_unity-eq : (x : X)
-        → ∑ᶠ (λ (i : ι). ⟦ ⟦ to_partition_of_unity ⟧ i ⟧ x) ≡ 𝟙 - ∏ᶠ λ (i : ι). 𝟙 - ⟦ ⟦ f ⟧ i ⟧ x
-    unfolding to_partition_of_unity DFunLike.coe
-    sum-to_partition_of_unity-eq x = sum-to_pou_fun-eq x
-
-  pub mod IsSubordinate where
-    pub to_partition_of_unity {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-        {s : Set X} {f : BumpCovering ι X s} {U : ι → Set X} (h : IsSubordinate f U)
-        → PartitionOfUnity.IsSubordinate (BumpCovering.to_partition_of_unity f) U
-    unfolding tsupport
-    to_partition_of_unity {f} h = PartitionOfUnity.IsSubordinate.fold λ i.
-        Set.Subset.trans (closure_mono (support-to_partition_of_unity-subset f i)) («unfold» h i)
-
-pub from BumpCovering use
-    fun_like as BumpCovering-fun_like, fun_like-coe as BumpCovering-fun_like-coe,
-    inhabited as BumpCovering-inhabited
-
-pub mod PartitionOfUnity where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub inhabited :
-        ⦃inhι : Inhabited ι⦄ {s : Set X} → Inhabited (PartitionOfUnity ι X s)
-    inhabited = record { default = BumpCovering.to_partition_of_unity default }
-
-    -- If `X` is a normal topological space and `U` is a locally finite open covering of a closed
-    -- set `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`. If `X` is a
-    -- paracompact space, then the assumption `hf : LocallyFinite U` can be omitted, see
-    -- `BumpCovering.exists_IsSubordinate`.
-    pub exists_IsSubordinate_of_LocallyFinite :
-        ⦃norX : NormalSpace X⦄ {s : Set X} (hs : IsClosed s) (U : ι → Set X)
-        (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : PartitionOfUnity ι X s). IsSubordinate f U
-    exists_IsSubordinate_of_LocallyFinite hs U ho hf hU =
-        obtain (BumpCovering.exists_IsSubordinate_of_LocallyFinite hs U ho hf hU) λ f h.
-          ∣ (BumpCovering.to_partition_of_unity f,
-            BumpCovering.IsSubordinate.to_partition_of_unity h) ∣₁
-
-    -- If `X` is a paracompact normal topological space and `U` is an open covering of a closed set
-    -- `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`.
-    pub exists_IsSubordinate :
-        ⦃norX : NormalSpace X⦄ ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : PartitionOfUnity ι X s). IsSubordinate f U
-    exists_IsSubordinate hs U ho hU = obtain (BumpCovering.exists_IsSubordinate hs U ho hU) λ f h.
-        ∣ (BumpCovering.to_partition_of_unity f,
-          BumpCovering.IsSubordinate.to_partition_of_unity h) ∣₁
-
-    -- If `X` is a locally compact T2 topological space and `U` is a locally finite open covering of
-    -- a compact set `s`, then there exists a `PartitionOfUnity ι X s` that is subordinate to `U`.
-    pub exists_IsSubordinate_of_LocallyFinite-T2Space :
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃t2X : T2Space X⦄ {s : Set X} (hs : IsCompact s)
-        (U : ι → Set X) (ho : (i : ι) → IsOpen (U i)) (hf : LocallyFinite U) (hU : s ⊆ ⋃ U)
-        → ∃ λ (f : PartitionOfUnity ι X s).
-          IsSubordinate f U × ((i : ι) → HasCompactSupport ⟦ ⟦ f ⟧ i ⟧)
-    unfolding HasCompactSupportᵖ tsupport
-    exists_IsSubordinate_of_LocallyFinite-T2Space hs U ho hf hU =
-        obtain
-          (BumpCovering.exists_IsSubordinate-HasCompactSupport_of_LocallyFinite-T2Space hs U ho hf
-            hU)
-          λ f h. ∣ (BumpCovering.to_partition_of_unity f,
-            (BumpCovering.IsSubordinate.to_partition_of_unity h.0,
-            λ i.
-              IsCompact.of_IsClosed-subset (h.1 i) IsClosed.closure
-                (closure_mono (BumpCovering.support-to_partition_of_unity-subset f i)))) ∣₁
-
-pub from PartitionOfUnity use inhabited as PartitionOfUnity-inhabited
-
--- A variation of **Urysohn's lemma**.
---
--- In a locally compact T2 space `X`, for a compact set `t` and a finite family of open sets {s i}_i
--- such that `t ⊆ ⋃ λ i. s i`, there is a family of compactly supported continuous functions {f i}_i
--- supported in `s i`, `∑ (λ i. f i x) ≡ 𝟙` on `t` and 0 ≤ f i x ≤ 1.
-pub exists_continuous_sum-one_of_IsOpen-IsCompact {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t2X : T2Space X⦄
-    ⦃lcX : LocallyCompactSpace X⦄ {n : ℕ} {t : Set X} {s : Fin n → Set X}
-    (hs : (i : Fin n) → IsOpen (s i)) (htcp : IsCompact t) (hst : t ⊆ ⋃ s)
-    → ∃ λ (f : Fin n → X →ᶜ ℝ).
-      ((i : Fin n) → tsupport ⟦ f i ⟧ ⊆ s i)
-      × (EqOn (∑ λ (i : Fin n). ⟦ f i ⟧) 𝟙 t
-          × (((i : Fin n) (x : X) → ⟦ f i ⟧ x ∈ Set.Icc 𝟘ℝ 𝟙)
-              × ((i : Fin n) → HasCompactSupport ⟦ f i ⟧)))
-unfolding DFunLike.coe HasFiniteSupportᵖ Set Set.Icc ◌∈ᵖ◌
-exists_continuous_sum-one_of_IsOpen-IsCompact {X} {n} {s} hs htcp hst =
-    obtain
-      (PartitionOfUnity.exists_IsSubordinate_of_LocallyFinite-T2Space htcp s hs
-        (LocallyFinite.of_Finite s) hst)
-      λ f (hfsub, hfcp). ∣ (⟦ f ⟧, (PartitionOfUnity.IsSubordinate.unfold hfsub,
-        (EqOn.fold λ x hx.
-          let F =
-            Set.Finite.subset (Set.Finite.univ {α = Fin n})
-              (Set.subset-univ (Function.support λ i. ⟦ f.to_fun i ⟧ x)) in
-          simp (Finset.sum_apply {ι = Fin n} {α = X} {M = λ _. ℝ} _) (
-            sym (
-              Fintype.sum-subset {M = ℝ} {s = Set.Finite.to_finset F} {f = λ i. ⟦ f.to_fun i ⟧ x}
-                λ (_ : Fin n). simp (Set.Finite.mem-to_finset F, Function.mem-support, logic) tt)
-            ∙ sym (finsum-eq-sum _ F)
-            ∙ PartitionOfUnity.sum-eq-one' f x hx),
-        (λ i x. dec (in_and (PartitionOfUnity.nonneg f i x) (PartitionOfUnity.le-one f i x)),
-        hfcp)))) ∣₁
+    pub refl_reparam :
+        {x : X} {f : ↥ unit_interval → ↥ unit_interval} (hfcont : Continuous f) (hf₀ : f 𝟘 ≐ 𝟘)
+        (hf₁ : f 𝟙 ≐ 𝟙)
+        → reparam (refl x) f hfcont hf₀ hf₁ ≡ refl x
+    unfolding DFunLike.coe reparam
+    refl_reparam {x} {f} hfcont hf₀ hf₁ =
+        ext (fun_ext λ s. refl_apply x (f s) ∙ sym (refl_apply x s))
 
 -- ── rulesets
-pub ruleset simps = (BumpCovering.coe-single, PartitionOfUnity.mem-finsupport,
-    PartitionOfUnity.coe-finsupport, BumpCovering.to_fun-eq-coe)
+pub ruleset fun_prop = (Continuous.path_extend, Continuous.Path-trans, Path.Continuous-trans,
+    Path.symm_Continuous_family)
 
-pub ruleset fun_prop = (PartitionOfUnity.Continuous-finsum-smul)
+pub ruleset continuity = (Continuous.path_extend, Path.continuous,
+    Path.Continuous-uncurry-extend_of_Continuous_family, Path.trans_Continuous_family,
+    Path.truncate-Continuous_family, Continuous.Path-trans, Path.Continuous-trans,
+    Path.symm_Continuous_family, Path.truncate-const-Continuous_family, Path.Continuous-symm)
+
+pub ruleset simps = (Path.source, Path.target, Path.prod-coe, Path.extend_apply, Path.symm_apply,
+    Path.trans_symm, Path.cast_trans, Path.mul_apply, Path.extend-range, Path.neg_apply,
+    Path.source-mem-range, Path.map-id, Path.refl_extend, Path.target-mem-range, Path.inv_apply,
+    Path.coe-reparam, Path.reparam-id, Path.range-coe, Path.extend_symm, Path.map-coe,
+    Path.id_apply, Path.refl_apply, Path.refl_trans_refl, Path.cast_rfl_rfl, Path.symm_symm,
+    Path.coe-to_continuous_map, Path.add_apply, Path.map_symm, Path.truncate_self, Path.refl_range,
+    Path.of_line-extend, Path.symm_range, Path.cast-coe, Path.truncate-zero-one, Path.cast_symm,
+    Path.extend-cast, Path.refl_symm, Path.pi-coe, Path.coe-mk', Path.map_trans, Path.map-map)

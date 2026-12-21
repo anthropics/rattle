@@ -2,36 +2,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Method {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌
+mod PlainDescriptor {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Lines use LoadsWord
-from Rattle.flat.specs.Lemmas.Readers.Lookups.Tables use finds_method
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleIntegers.Integer use negsuc
-from RattleLemmas.Proofs.Widths use signed_integers
-from std.Path use subst
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Tables use points_to_plain
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use adds_to, has_side_value
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from RattleLemmas.Proofs.Rules use bounds
+from std.Path use refl
 
-pub calls-lookups-method-returns-then-index-ge16777216-clause-exists :
-    goal.calls-lookups-method-returns-then-index-ge16777216-clause-exists-goal
-calls-lookups-method-returns-then-index-ge16777216-clause-exists known =
-    grind_qf only (known.requires, known.if-index-ge16777216.is, known.decline.ensures.declines,
-      known.decline.ensures.any)
+pub calls-lookups-plain_descriptor-symbol-code-requires :
+    goal.calls-lookups-plain_descriptor-symbol-code-requires-goal
+calls-lookups-plain_descriptor-symbol-code-requires known = grind_qf
 
-pub calls-lookups-method-table_word-requires : goal.calls-lookups-method-table_word-requires-goal
-calls-lookups-method-table_word-requires known = grind_qf
+pub calls-lookups-plain_descriptor-entry-address-requires :
+    goal.calls-lookups-plain_descriptor-entry-address-requires-goal
+calls-lookups-plain_descriptor-entry-address-requires known = search bounds
 
-pub calls-lookups-method-returns-clause-meaning :
-    goal.calls-lookups-method-returns-clause-meaning-goal
-calls-lookups-method-returns-clause-meaning known = finds_method _ _ _ _ _ (
-    subst
-      (λ offset.
-        LoadsWord known.args.l.old known.args.l.new known.args.vtable offset
-          known.table_word.result)
-      {y = negsuc (7 + 8 * known.args.index)}
-      (grind (usual, signed_integers, known.if-index-ge16777216.is))
-      known.table_word.ensures.meaning)
+pub calls-lookups-plain_descriptor-pointer-requires :
+    goal.calls-lookups-plain_descriptor-pointer-requires-goal
+calls-lookups-plain_descriptor-pointer-requires known = search bounds
 
-pub calls-lookups-method-returns-clause-exists :
-    goal.calls-lookups-method-returns-clause-exists-goal
-calls-lookups-method-returns-clause-exists known = grind_qf
+pub calls-lookups-plain_descriptor-returns-clause-meaning :
+    goal.calls-lookups-plain_descriptor-returns-clause-meaning-goal
+calls-lookups-plain_descriptor-returns-clause-meaning known = bridge.but known.args.l.new (
+    simp known.end-l
+      (points_to_plain _ _ _ _ _ _
+          ((simp known.end-l at
+            (bridge.beside known.args.l.new known.symbol-code.ensures.meaning)).0)
+          (adds_to _ _ _ _ 8 _ known.entry-address.result known.entry-address.ensures.meaning
+            λ fine is_address.
+              ((known.pointer.ensures.meaning (has_side_value is_address.base)
+                  (has_side_value is_address.index)).0,
+                known.pointer.ensures.fine fine is_address)),
+        refl))
+
+pub calls-lookups-plain_descriptor-returns-clause-exists :
+    goal.calls-lookups-plain_descriptor-returns-clause-exists-goal
+calls-lookups-plain_descriptor-returns-clause-exists known = rw known.end-l (
+    grind_qf only (known.requires, known.symbol-code.ensures.exists,
+      known.entry-address.ensures.exists, known.pointer.ensures.exists))
+
+pub calls-lookups-plain_descriptor-returns-clause-flows :
+    goal.calls-lookups-plain_descriptor-returns-clause-flows-goal
+calls-lookups-plain_descriptor-returns-clause-flows known = search bounds

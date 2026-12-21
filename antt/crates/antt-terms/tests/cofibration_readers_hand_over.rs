@@ -1,338 +1,268 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The readers of a cofibration formula read its first levels by recursion and hand what is deeper
-//! to a loop (`interval.rs`, `SHALLOW`). Across that hand-over they make the calls a plain recursion
-//! makes, in its order. The shapes here are chosen around it: every chain length from 29 to 36 on
-//! either side, two arms that both pass it, a comb whose every tooth crosses it.
+//! What the tests of the kernel's interners share: a model, a generator, and different values with
+//! one hash.
+//!
+//! An interner finds candidates by a value's hash and then asks of each whether it IS the value.
+//! How much of the hash must agree before it asks differs. The arena's index wants 31 bits and the
+//! place in the table, which two values drawn at random never give, so that there the question is
+//! only ever answered yes. The pairs that [`colliding`] makes agree in all 64 bits.
+//!
+//! The kernel's hasher is public (`store::FixedHasher`), and takes a word at a time. Its state
+//! after a word is a function of `state.rotate_left(5) ^ word`. So two values that differ in an
+//! earlier word can be brought back to one state by the choice of a later word, and equal words
+//! after that keep the two states equal. That is all that is assumed of it, and [`colliding`]
+//! asserts what comes of it: the two hashes are equal.
+//!
+//! What such pairs cannot show:
+//! - Two values with one hash differ in at least two words. So a comparison that leaves out ONE
+//!   word, or takes a shorter value for the whole, passes whatever pairs are made.
+//! - If an interner stops hashing with `FixedState`, or hashes another form of the value, the pairs
+//!   stop meeting in it, and no test says so. Then plant "the comparison answers yes" again.
+// (each file that has this module uses a part of it)
+#![allow(dead_code)]
 
-use antt_terms::interval::{Cof, CofF, I, ILvl};
-use antt_terms::syntax::{Ix, Terms, Tm, TmId};
-use std::cell::RefCell;
-use std::collections::HashSet;
-use std::rc::Rc;
+use antt_terms::native::{ExtIx, ExtensionRef, NativeExtension, NativeRegistry};
+use antt_terms::store::{FixedHasher, FixedState};
+use antt_terms::syntax::Lit;
+use std::collections::HashMap;
+use std::fmt::Debug;
+use std::hash::{BuildHasher, Hash, Hasher};
+use std::sync::Arc;
 
-/// A nesting of connectives (true: a conjunction), made once and turned into a value or a term.
-#[derive(Clone, Debug)]
-enum Shape {
-    Atom,
-    Node(bool, Box<Shape>, Box<Shape>),
+// ---- the model ----
+
+/// What one interner has been seen to answer. It holds the values themselves, both ways.
+#[derive(Clone)]
+pub struct Model<V, I> {
+    id_of: HashMap<V, I>,
+    value_of: HashMap<I, V>,
 }
 
-fn node(and: bool, a: Shape, b: Shape) -> Shape {
-    Shape::Node(and, Box::new(a), Box::new(b))
+impl<V: Clone + Eq + Hash + Debug, I: Copy + Eq + Hash + Debug> Model<V, I> {
+    pub fn new() -> Model<V, I> {
+        Model {
+            id_of: HashMap::new(),
+            value_of: HashMap::new(),
+        }
+    }
+
+    /// Checks the id that `who` gave `v` against every earlier answer: equal ids if and only if
+    /// equal values. Says whether `v` was new to it.
+    pub fn answered(&mut self, who: &str, v: &V, id: I) -> bool {
+        match self.id_of.get(v) {
+            Some(&known) => assert_eq!(id, known, "{who}: one value, two ids: {v:?}"),
+            None => {
+                if let Some(other) = self.value_of.insert(id, v.clone()) {
+                    panic!("{who}: one id, {id:?}, for two values: {other:?} and {v:?}");
+                }
+            }
+        }
+        self.id_of.insert(v.clone(), id).is_none()
+    }
+
+    /// Every id given so far, with its value.
+    pub fn given(&self) -> impl Iterator<Item = (I, &V)> {
+        self.value_of.iter().map(|(&id, v)| (id, v))
+    }
+
+    pub fn len(&self) -> usize {
+        self.id_of.len()
+    }
 }
 
-/// bottom under links links; side(k) says whether link k has the rest on its left.
-fn sunk(links: usize, bottom: Shape, side: impl Fn(usize) -> bool) -> Shape {
-    (0..links).fold(bottom, |rest, k| {
-        let and = k % 3 != 0;
-        if side(k) {
-            node(and, rest, Shape::Atom)
+// ---- one hash, two values ----
+
+pub fn hash_of<T: Hash + ?Sized>(x: &T) -> u64 {
+    FixedState::default().hash_one(x)
+}
+
+/// The kernel's hasher, noting each word that it is given and its state before that word.
+#[derive(Default)]
+struct Noting {
+    hasher: FixedHasher,
+    words: Vec<(u64, u64)>,
+}
+
+impl Hasher for Noting {
+    fn finish(&self) -> u64 {
+        self.hasher.finish()
+    }
+    /// Bytes go in as the kernel's hasher takes them: eight to a word, the rest padded with zeros,
+    /// then their number. ([`state_before`] asserts that the two end alike.)
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+        self.write_usize(bytes.len());
+    }
+    fn write_u64(&mut self, word: u64) {
+        self.words.push((self.hasher.finish(), word));
+        self.hasher.write_u64(word);
+    }
+    fn write_u8(&mut self, word: u8) {
+        self.write_u64(u64::from(word));
+    }
+    fn write_u32(&mut self, word: u32) {
+        self.write_u64(u64::from(word));
+    }
+    fn write_usize(&mut self, word: usize) {
+        self.write_u64(word as u64);
+    }
+}
+
+/// The hasher's state before the last word of `x` that is `word`.
+fn state_before<T: Hash>(x: &T, word: u64) -> u64 {
+    let mut noting = Noting::default();
+    x.hash(&mut noting);
+    assert_eq!(
+        noting.finish(),
+        hash_of(x),
+        "the kernel's hasher no longer takes its words as this file thinks"
+    );
+    let found = noting.words.iter().rev().find(|&&(_, w)| w == word);
+    found
+        .expect("a value hashes the word that it was made from")
+        .0
+}
+
+/// Two different values with one hash. `make(early, late)` makes a value that hashes the word
+/// `early` and after it the word `late`, or `None` where those two make no value. The `earlies` are
+/// tried in turn against the first of them.
+pub fn colliding<T: Hash + Eq + Debug>(
+    make: impl Fn(u64, u64) -> Option<T>,
+    mut earlies: impl Iterator<Item = u64>,
+    late: u64,
+) -> [T; 2] {
+    let first = earlies.next().expect("a first word");
+    let a = make(first, late).expect("the first pair of words makes a value");
+    let before_a = state_before(&a, late);
+    let b = earlies
+        .find_map(|early| {
+            let before_b = state_before(&make(early, late)?, late);
+            make(
+                early,
+                late ^ before_a.rotate_left(5) ^ before_b.rotate_left(5),
+            )
+        })
+        .expect("one of the words tried gives a second value");
+    assert_ne!(a, b, "the two are to be different values");
+    assert_eq!(hash_of(&a), hash_of(&b), "the two are to have one hash");
+    [a, b]
+}
+
+/// Where the two words in which a pair differs stand among the words that the two share: how many
+/// of those come before, and how many after. A comparison that looked at the head only, or at the
+/// tail only, would take the two of some pair for one.
+const FRAMES: [(usize, usize); 4] = [(0, 0), (2, 2), (2, 0), (0, 2)];
+
+/// A pair with one hash for each of [`FRAMES`]. `make` makes a value that hashes the words given,
+/// in that order, or `None` where they make no value. `shared` is the word that the two share.
+pub fn pairs<T: Hash + Eq + Debug>(
+    make: impl Fn(&[u64]) -> Option<T>,
+    earlies: impl Iterator<Item = u64> + Clone,
+    late: u64,
+    shared: u64,
+) -> Vec<[T; 2]> {
+    assert_ne!(shared, late, "the late word is found again by its value");
+    let framed = |(before, after): (usize, usize)| {
+        let words =
+            |early, late| [vec![shared; before], vec![early, late], vec![shared; after]].concat();
+        colliding(
+            |early, late| make(&words(early, late)),
+            earlies.clone(),
+            late,
+        )
+    };
+    FRAMES.map(framed).into()
+}
+
+/// The bytes of some words.
+pub fn bytes_of(words: &[u64]) -> Vec<u8> {
+    words.iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
+// ---- owners of literals ----
+
+/// An extension to own literals. Neither an arena nor a task's interner asks it anything.
+#[derive(Debug)]
+struct Opaque(&'static str);
+
+impl NativeExtension for Opaque {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn summary(&self) -> &'static str {
+        "byte strings"
+    }
+}
+
+static OWNERS: [ExtensionRef; 2] = [&Opaque("one"), &Opaque("other")];
+
+pub fn two_owners() -> [ExtIx; 2] {
+    let registry = NativeRegistry::new(&OWNERS);
+    ["one", "other"].map(|name| registry.get(name).expect("registered").0)
+}
+
+/// Literals of both owners: short payloads of few values, so that one payload comes up under both,
+/// and payloads of up to three words, each under both. No two are equal.
+pub fn literals(rng: &mut Rng, owners: [ExtIx; 2]) -> Vec<Lit> {
+    let mut payload = |longest: usize, values: usize| -> Arc<[u8]> {
+        (0..rng.below(longest + 1))
+            .map(|_| rng.below(values) as u8)
+            .collect()
+    };
+    let mut all: Vec<Lit> = Vec::new();
+    for k in 0..300 {
+        let bytes = if k % 3 == 0 {
+            payload(24, 2)
         } else {
-            node(and, Shape::Atom, rest)
-        }
-    })
-}
-
-fn full(depth: usize) -> Shape {
-    if depth == 0 {
-        Shape::Atom
-    } else {
-        node(depth.is_multiple_of(2), full(depth - 1), full(depth - 1))
-    }
-}
-
-/// A spine of links links whose other operands are chains of teeth links each.
-fn comb(links: usize, teeth: usize, side: impl Fn(usize) -> bool) -> Shape {
-    (0..links).fold(Shape::Atom, |rest, k| {
-        let tooth = sunk(teeth, Shape::Atom, |j| (j + k) % 2 == 0);
-        if side(k) {
-            node(k % 2 == 0, rest, tooth)
-        } else {
-            node(k % 2 == 0, tooth, rest)
-        }
-    })
-}
-
-fn shapes() -> Vec<(String, Shape)> {
-    type Side = fn(usize) -> bool;
-    let sides: [(&str, Side); 3] = [
-        ("left", |_| true),
-        ("right", |_| false),
-        ("zigzag", |k| k % 2 == 0),
-    ];
-    let mut out = Vec::new();
-    for (name, side) in sides {
-        for links in (0usize..=3).chain(29..=36).chain([64, 70]) {
-            out.push((
-                format!("{name} chain of {links}"),
-                sunk(links, Shape::Atom, side),
-            ));
-            out.push((
-                format!("a full tree of depth 5 under a {name} chain of {links}"),
-                sunk(links, full(5), side),
-            ));
-            for (d1, d2) in [(1usize, 40usize), (40, 1), (34, 40), (3, 3)] {
-                let fork = node(
-                    true,
-                    sunk(d1, Shape::Atom, side),
-                    sunk(d2, Shape::Atom, |k| !side(k)),
-                );
-                out.push((
-                    format!("a fork {d1}/{d2} under a {name} chain of {links}"),
-                    sunk(links, fork, side),
-                ));
-            }
-        }
-        out.push((format!("{name} comb"), comb(40, 40, side)));
-    }
-    out
-}
-
-fn mix(and: bool, a: u64, b: u64) -> u64 {
-    a.wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(7)
-        ^ b.wrapping_mul(0xc2b2_ae3d_27d4_eb4f).rotate_left(29)
-        ^ u64::from(and)
-}
-
-fn addr(f: &CofF) -> usize {
-    std::ptr::from_ref(f).addr()
-}
-
-// CofF::fold: enter / atom / join, each node once, in a recursion's order
-
-/// The atoms are i1 = 0, i2 = 0, ... from left to right.
-fn formula(s: &Shape, next: &mut u32) -> CofF {
-    match s {
-        Shape::Atom => {
-            *next += 1;
-            CofF::Eq(I::var(*next), I::ZERO)
-        }
-        Shape::Node(and, a, b) => {
-            let a = Rc::new(formula(a, next));
-            let b = Rc::new(formula(b, next));
-            if *and {
-                CofF::And(a, b)
-            } else {
-                CofF::Or(a, b)
-            }
-        }
-    }
-}
-
-fn atom_id(f: &CofF) -> u64 {
-    match f {
-        CofF::Eq(i, _) => u64::from(i.as_var().expect("a variable")),
-        other => panic!("not one of these atoms: {other:?}"),
-    }
-}
-
-#[test]
-fn fold_makes_a_recursions_calls_at_the_hand_over() {
-    fn calls(f: &CofF, log: &mut Vec<(u8, u64)>) -> u64 {
-        log.push((0, addr(f) as u64));
-        match f {
-            CofF::And(a, b) | CofF::Or(a, b) => {
-                let x = calls(a, log);
-                let y = calls(b, log);
-                let h = mix(matches!(f, CofF::And(..)), x, y);
-                log.push((2, h));
-                h
-            }
-            atom => {
-                let id = atom_id(atom);
-                log.push((1, id));
-                id
-            }
-        }
-    }
-    for (name, shape) in shapes() {
-        let f = formula(&shape, &mut 0);
-        let log: RefCell<Vec<(u8, u64)>> = RefCell::new(Vec::new());
-        let whole = f.fold(
-            |x| log.borrow_mut().push((0, addr(x) as u64)),
-            |x| {
-                let id = atom_id(x);
-                log.borrow_mut().push((1, id));
-                id
-            },
-            |and, a, b| {
-                let h = mix(and, a, b);
-                log.borrow_mut().push((2, h));
-                h
-            },
-        );
-        let mut expected = Vec::new();
-        let want = calls(&f, &mut expected);
-        assert_eq!(whole, want, "{name}: the result");
-        let made = log.into_inner();
-        let first = made.iter().zip(&expected).position(|(x, y)| x != y);
-        assert!(
-            made == expected,
-            "{name}: {} calls made, {} expected, first difference at {first:?}",
-            made.len(),
-            expected.len()
-        );
-    }
-}
-
-// Terms::fold_cof: the same, and an Err at any atom ends it there
-
-/// The atoms are the variables of index 1, 2, ... from left to right.
-fn term(ts: &Terms, s: &Shape, next: &mut u32) -> TmId {
-    match s {
-        Shape::Atom => {
-            *next += 1;
-            ts.add(Tm::Var(Ix(*next)))
-        }
-        Shape::Node(and, a, b) => {
-            let a = term(ts, a, next);
-            let b = term(ts, b, next);
-            ts.add(if *and {
-                Tm::CofAnd(a, b)
-            } else {
-                Tm::CofOr(a, b)
-            })
-        }
-    }
-}
-
-#[test]
-fn fold_cof_stops_at_any_atom_as_a_recursion_does() {
-    fn atom(ts: &Terms, t: TmId, bad: u32, log: &mut Vec<(u8, u64)>) -> Result<u64, u32> {
-        let Tm::Var(Ix(k)) = ts.get(t) else {
-            panic!("not one of these atoms: {:?}", ts.get(t))
+            payload(4, 3)
         };
-        log.push((1, u64::from(k)));
-        if k == bad { Err(k) } else { Ok(u64::from(k)) }
+        all.extend(owners.map(|ext| Lit {
+            ext,
+            bytes: bytes.clone(),
+        }));
     }
-    fn by_recursion(ts: &Terms, t: TmId, bad: u32, log: &mut Vec<(u8, u64)>) -> Result<u64, u32> {
-        match ts.get(t) {
-            Tm::CofAnd(a, b) | Tm::CofOr(a, b) => {
-                let x = by_recursion(ts, a, bad, log)?;
-                let y = by_recursion(ts, b, bad, log)?;
-                let h = mix(matches!(ts.get(t), Tm::CofAnd(..)), x, y);
-                log.push((2, h));
-                Ok(h)
-            }
-            _ => atom(ts, t, bad, log),
-        }
-    }
-    let ts = Terms::new();
-    for (name, shape) in shapes() {
-        let mut atoms = 0;
-        let t = term(&ts, &shape, &mut atoms);
-        // bad = 0: no atom is an error
-        for bad in (0..=atoms).step_by(if atoms > 200 { 37 } else { 1 }) {
-            let log: RefCell<Vec<(u8, u64)>> = RefCell::new(Vec::new());
-            let folded = ts.fold_cof(
-                t,
-                |t| atom(&ts, t, bad, &mut log.borrow_mut()),
-                |and, a, b| {
-                    let h = mix(and, a, b);
-                    log.borrow_mut().push((2, h));
-                    h
-                },
-            );
-            let mut expected = Vec::new();
-            assert_eq!(
-                folded,
-                by_recursion(&ts, t, bad, &mut expected),
-                "{name}, atom {bad} of {atoms} bad: the result"
-            );
-            assert!(
-                log.into_inner() == expected,
-                "{name}, atom {bad} of {atoms} bad: the calls differ"
-            );
-        }
-    }
+    all.sort_by_key(|l| (l.ext, l.bytes.clone()));
+    all.dedup();
+    rng.shuffle(&mut all);
+    all
 }
 
-// Cof::entails: looks at exactly the atoms a recursion with && and || looks at
-
-fn next(seed: &mut u64) -> u64 {
-    *seed ^= *seed << 13;
-    *seed ^= *seed >> 7;
-    *seed ^= *seed << 17;
-    *seed
+/// Pairs of literals of one owner with one hash.
+pub fn pairs_of_literals(ext: ExtIx) -> Vec<[Lit; 2]> {
+    let of = |words: &[u64]| {
+        let bytes = bytes_of(words).into();
+        Some(Lit { ext, bytes })
+    };
+    pairs(of, 1..3, 7, 9)
 }
 
-/// The atoms are ⊤ and ⊥. Fifteen in sixteen are the value that does NOT settle the connective they
-/// stand under, so that the walk goes deep and is settled at a random place.
-fn valued(s: &Shape, under_and: bool, seed: &mut u64) -> CofF {
-    match s {
-        Shape::Atom => {
-            let holds = if next(seed).is_multiple_of(16) {
-                !under_and
-            } else {
-                under_and
-            };
-            if holds { CofF::Top } else { CofF::Bot }
-        }
-        Shape::Node(and, a, b) => {
-            let a = Rc::new(valued(a, *and, seed));
-            let b = Rc::new(valued(b, *and, seed));
-            if *and {
-                CofF::And(a, b)
-            } else {
-                CofF::Or(a, b)
-            }
-        }
+// ---- the generator ----
+
+/// A small generator of its own, so that every run draws the same.
+pub struct Rng(u64);
+
+impl Rng {
+    pub fn new(seed: u64) -> Rng {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }
-}
-
-/// What a recursion answers, and the atoms it looks at.
-fn looks(f: &CofF, seen: &mut Vec<usize>) -> bool {
-    match f {
-        CofF::Top => {
-            seen.push(addr(f));
-            true
-        }
-        CofF::Bot => {
-            seen.push(addr(f));
-            false
-        }
-        CofF::And(a, b) => looks(a, seen) && looks(b, seen),
-        CofF::Or(a, b) => looks(a, seen) || looks(b, seen),
-        other => panic!("not one of these atoms: {other:?}"),
+    pub fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
     }
-}
-
-/// f with every atom that is not in keep replaced by an equation on a variable that is not in scope:
-/// Cof::rep panics on it, so looking at it is noticed.
-fn wired(f: &CofF, keep: &HashSet<usize>) -> CofF {
-    match f {
-        CofF::And(a, b) => CofF::And(Rc::new(wired(a, keep)), Rc::new(wired(b, keep))),
-        CofF::Or(a, b) => CofF::Or(Rc::new(wired(a, keep)), Rc::new(wired(b, keep))),
-        atom if keep.contains(&addr(atom)) => atom.clone(),
-        _ => CofF::Eq(I::var(1_000_000), I::ZERO),
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
     }
-}
-
-#[test]
-fn entails_looks_at_the_atoms_a_recursion_looks_at() {
-    let theta = Cof::top(ILvl(0));
-    let quietly =
-        |f: &CofF| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| theta.entails(f))).ok();
-    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-    for (name, shape) in shapes() {
-        for round in 0..10 {
-            let f = valued(&shape, true, &mut seed);
-            let mut seen = Vec::new();
-            let want = looks(&f, &mut seen);
-            let mut keep: HashSet<usize> = seen.iter().copied().collect();
-            assert_eq!(
-                quietly(&wired(&f, &keep)),
-                Some(want),
-                "{name}, round {round}: an atom a recursion leaves alone was looked at"
-            );
-            keep.remove(seen.last().expect("some atom is looked at"));
-            assert_eq!(
-                quietly(&wired(&f, &keep)),
-                None,
-                "{name}, round {round}: the atom that decides it was not looked at"
-            );
+    pub fn shuffle<T>(&mut self, xs: &mut [T]) {
+        for i in (1..xs.len()).rev() {
+            xs.swap(i, self.below(i + 1));
         }
     }
 }

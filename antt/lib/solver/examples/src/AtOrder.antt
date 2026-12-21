@@ -1,109 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Signs, monotonicity and numbers through the classes.
-use Prim.Native.Nat as N
-from Prim.Native.Nat use ℕ
-from solver.FieldSimp use at_most, field_simp, found
-use solver.Linarith
-from solver.Linarith use linarith, over, square, ◌&◌
-use solver.NormNum
-from solver.NormNum use Apart, apart, by_numbers
-use solver.NormNum.Numerals
-from solver.NormNum.Numerals use Numerals, number-shown, numerals
-use solver.Numbers.Q
-from solver.Numbers.Q use Q
-from solver.Ordered use char_zero
-from solver.Poly use Poly
-from solver.Ring use atoms
-from solver.Value use value
-use solver_examples.Adapter
-from solver_examples.Classes use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_zero, AddSemigroup-to_add,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Field,
-    Field-to_comm_ring, Field-to_div, Field-to_inv, NatCast-to_of_nat,
-    NonUnitalSemiring-to_add_comm_monoid, NonUnitalSemiring-to_mul, One-to_of_nat, Ring-to_neg,
-    Ring-to_semiring, Ring-to_sub, Semiring-to_nat_cast, Semiring-to_non_unital, Semiring-to_one,
-    Semiring-to_pow, Zero-to_of_nat, 𝟘, 𝟙, #◌, ↑◌, −◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌⁻¹
-from solver_examples.Order use
-    IsStrictOrderedRing, LinearOrder, LinearOrder-to_le, LinearOrder-to_lt, ordered, ◌<◌, ◌≤◌
-from std.List use []
-from std.Logic use ◌≢◌
-from std.Path use refl, ◌≡◌
-mod AtOrder {ℓ} {R : Type ℓ} ⦃c : Field R⦄ ⦃o : LinearOrder R⦄ (s : IsStrictOrderedRing R) where
-from solver.OrderFieldLaws (Adapter.field c) (ordered s) use monotone_quotients, positive_quotients
-from solver.OrderLaws (ordered s) use monotone, positive
+-- `ring` at the rationals and the real numbers of `reals`. Their power unfolds, so `x ^ n` at a variable n is an atom.
+from Prim.Native.Nat use suc, ℕ
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ
+from reals_classical.Classical use ◌⁻¹
+from solver.Ring use Setting, atoms, ring
+from solver.Settings use of_field
+use solver_examples.Rational
+use solver_examples.Real
+from std.Path use ◌≡◌
 
-ruleset signs = (positive, positive_quotients)
+instance abbrev at_ℚ : Setting ℚ
+at_ℚ = of_field Rational.ℚ_field Rational.ℚ_char_zero
 
-ruleset orders = (monotone, monotone_quotients, signs)
+instance abbrev at_ℝ : Setting ℝ
+at_ℝ = of_field (Real.field ℝ) (Real.char_zero ℝ)
 
-half : (ε : R) → 𝟘 < ε → 𝟘 < ε / # 2
-half ε h = search signs depth 30 fits 20000
+halves_ℚ : (x : ℚ) → x Q./ Q.nat 2 Q.+ x Q./ Q.nat 2 ≡ x
+halves_ℚ x = ring (reify atoms) tt
 
-casts : (x : R) (n : ℕ) → 𝟘 < x → 𝟘 < 𝟙 / (↑ n + 𝟙) * x ^ n
-casts x n h = search signs depth 30 fits 20000
+difference_ℚ : (x y : ℚ) → (x Q.+ y) Q.* (x Q.- y) ≡ x Q.^ 2 Q.- y Q.^ 2
+difference_ℚ x y = ring (reify atoms) tt
 
-nonzero : (x y : R) → x ≢ 𝟘 → 𝟘 < y → x * y ^ 3 / # 7 ≢ 𝟘
-nonzero x y h k = search signs depth 30 fits 20000
+power_ℚ : (x : ℚ) (n : ℕ) → x Q.^ suc n ≡ x Q.^ n Q.* x
+power_ℚ x n = ring (reify atoms) tt
 
-nested : (a b c y : R)
-    → 𝟘 ≤ a
-    → 𝟘 ≤ b
-    → 𝟘 ≤ c
-    → 𝟘 < y
-    → 𝟘 < ((a + (b + y) * (c + y)) * (a + b + y ^ 2) + c)
-          / ((a * b + y) * (b * c + (a + y) / (c + y)) + a ^ 3)
-        + ((a + b) * (b + c) * (a + c)) ^ 2
-nested a b c y h k l m = search signs depth 30 fits 20000
+difference_ℝ : (x y : ℝ) → (x + y) * (x - y) ≡ x ^ 2 - y ^ 2
+difference_ℝ x y = ring (reify atoms) tt
 
-both_factors : (a b c d : R) → a ≤ b → c ≤ d → 𝟘 ≤ a → 𝟘 ≤ c → a * c + # 2 ≤ b * d + # 2
-both_factors a b c d h k p q = search orders depth 30 fits 20000
-
-denominator : (a b c : R) → 𝟘 < c → c ≤ b → 𝟘 ≤ a → a / b ≤ a / c
-denominator a b c h k l = search orders depth 30 fits 20000
-
-exponents : (m n : ℕ) (x : R) → m N.≤ n → 𝟙 ≤ x → x ^ m + ↑ m ≤ x ^ n + ↑ n
-exponents m n x h k = search orders depth 30 fits 20000
-
-compound : (a b c d x : R)
-    → a ≤ b
-    → c ≤ d
-    → 𝟘 < x
-    → 𝟘 ≤ a
-    → 𝟘 ≤ c
-    → (a + x) ^ 2 * (c + 𝟙) / x ≤ (b + x) ^ 2 * (d + 𝟙) / x
-compound a b c d x h k p q r = search orders depth 30 fits 20000
-
-instance abbrev distinct : Apart R
-distinct = NormNum.of_field (Adapter.field c) (char_zero (ordered s))
-
-two-ne-zero : #◌ {α = R} 2 ≢ 𝟘
-two-ne-zero = apart (reify atoms) tt
-
-below : (x : R) → x - # 1 / # 2 < x + (# 3) ⁻¹
-below x = by_numbers (over (Linarith.of_field (Adapter.field c) (ordered s))) (reify atoms) tt
-
--- a shut function of the instances alone
-number : Poly Q → R
-number = value (Q.casts (Adapter.field c) (char_zero (ordered s))) [] []
-
-number-eq :
-    (p : Poly Q) → number p ≡ value (Q.casts (Adapter.field c) (char_zero (ordered s))) [] [] p
-unfolding number
-number-eq p = refl
-
-instance abbrev written : Numerals R
-written = record (Numerals.of_field (Adapter.field c) (char_zero (ordered s))) {
-  number = number;
-  number-eq = number-eq;
-}
-
-folded : (P : R → Type 0) (x : R) → P (x * (− (# 5 / # 6))) → P (x * (− (# 1 / # 2) - # 1 / # 3))
-folded P x h = simp numerals (simp number-shown h)
-
-mean : (a b : R) → 𝟘 < a → 𝟘 < b → # 2 ≤ a / b + b / a
-mean a b h k =
-    let L = Linarith.of_field (Adapter.field c) (ordered s) in
-    field_simp (at_most (Adapter.field c) (ordered s)) (reify atoms) found assumption
-      (linarith (over L & square L (a - b)) (reify atoms) found tt)
+halves_ℝ : (x : ℝ) → x * whole 2 ⁻¹ + x * whole 2 ⁻¹ + 𝟘 ≡ x * 𝟙
+halves_ℝ x = ring (reify atoms) tt

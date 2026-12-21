@@ -1,137 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Refuses an `asm fn` whose reference may do more than give its answer, since its machine code doesn't.
+//! The axioms of a program: one contract for each import of foreign code, and those of the logic that its
+//! build accepts.
 
-use base::ItemId;
-use codegen::Named;
-use mir::{
-    AllStatements, Declaration, FunctionRef, Intrinsic, PackedDeclaration, PackedFunction, Rvalue,
-    Statement,
-};
-use prover::Verdict;
-use std::collections::{HashMap, HashSet};
+use cli::render::printable;
+use prover::Import;
 
-type Functions<'a> = HashMap<ItemId, &'a Named<PackedFunction>>;
+const HEADING: &str =
+    "this verdict is conditional: the program's MIR keeps `main`'s contract if these axioms hold";
 
-type Declarations<'a> = HashMap<ItemId, &'a Named<PackedDeclaration>>;
+const TRUSTED: &str =
+    "Each also says that what it gives is valid at its type, and that it doesn't exit unless it is unconfined.\nNo theorem covers the executable. It also trusts the backend, the link, libc and all other code in the image.\n";
 
+const LOGIC_HEADING: &str = "this verdict is conditional: its proofs may use these axioms";
+
+/// One of the paths has to allow each import.
 #[never_panics]
-pub fn check_references(verdict: &Verdict) -> Result<(), String> {
-    let references = verdict.references().functions();
-    if references.is_empty() {
-        return Ok(());
-    }
-
-    let (mut functions, mut declarations) = (HashMap::new(), HashMap::new());
-    add_all(references, &mut functions);
-    'crates: for unit in verdict.crates() {
-        add_all(unit.functions(), &mut functions);
-        add_all(unit.declarations(), &mut declarations);
-    }
-
-    'references: for it in references {
-        if let Some(effect) = first_effect(it.id(), &functions, &declarations) {
-            return Err(format!(
-                "error: the body of the `asm fn` `{}` may only compute, but it reaches {effect}",
-                it.name().as_str()
+pub fn check(paths: &[&str], imports: &[Import]) -> Result<(), String> {
+    let mut errors = String::new();
+    for import in imports {
+        let name = name_of(import);
+        if !paths.iter().any(|path| allows(path, name)) {
+            errors.push_str(&format!(
+                "error: the program takes the contract of `{name}` as an axiom, and no `--axiom` allows that\n"
             ));
         }
     }
-    Ok(())
+
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(String::from(errors.trim_end()))
 }
 
 #[never_panics]
-fn add_all<'a, T>(items: &'a [Named<T>], by_id: &mut HashMap<ItemId, &'a Named<T>>) {
-    for it in items {
-        by_id.insert(it.id(), it);
-    }
+fn name_of(import: &Import) -> &str {
+    import.function().name().as_str()
 }
 
-/// Follows all that the function names, including an impl's methods and what a static points to.
+/// A function and a module can share a name, so a module's path ends in `::*`.
 #[never_panics]
-fn first_effect(
-    start: ItemId,
-    functions: &Functions<'_>,
-    declarations: &Declarations<'_>,
-) -> Option<String> {
-    let (mut pending, mut seen) = (vec![start], HashSet::new());
-    while let Some(id) = pending.pop() {
-        if !seen.insert(id) {
-            continue;
-        }
-
-        if let Some(it) = declarations.get(&id) {
-            match it.item().get() {
-                Declaration::Type(_) => {}
-                Declaration::Impl(declared) => goals::in_impl(declared, &mut pending),
-                Declaration::Static(declared) if !declared.writable => {
-                    goals::in_static(declared, &mut pending)
-                }
-                Declaration::Static(_) | Declaration::ThreadLocal(_) => {
-                    return Some(format!("`{}`, which can change", it.name().as_str()));
-                }
-            }
-        }
-        if let Some(it) = functions.get(&id) {
-            if let Some(effect) = effect_in(it.item(), functions) {
-                return Some(format!("{effect} in `{}`", it.name().as_str()));
-            }
-            goals::in_function(it.item().get(), &mut pending);
-        }
-    }
-    None
+fn allows(path: &str, name: &str) -> bool {
+    let parent = match path.strip_suffix("::*") {
+        Some(module) => module,
+        None if path.contains("::") => return name == path,
+        None => path,
+    };
+    matches!(name.strip_prefix(parent), Some(rest) if rest.starts_with("::"))
 }
 
 #[never_panics]
-fn effect_in(function: &PackedFunction, functions: &Functions<'_>) -> Option<&'static str> {
-    for statement in AllStatements::new(function.get().body) {
-        if let Some(effect) = effect_of(&statement, functions) {
-            return Some(effect);
-        }
+pub fn list(imports: &[Import], of_logic: &[String]) -> String {
+    let mut text = format!("{HEADING}\n\n");
+    for import in imports {
+        describe(import, &mut text);
     }
-    None
+    text.push_str(TRUSTED);
+    if !of_logic.is_empty() {
+        text.push('\n');
+        text.push_str(&list_of_logic(of_logic));
+    }
+    text
 }
 
 #[never_panics]
-fn effect_of(statement: &Statement<'_>, functions: &Functions<'_>) -> Option<&'static str> {
-    match statement {
-        Statement::Assign(_, Rvalue::Intrinsic(intrinsic, _)) => effect_of_intrinsic(intrinsic),
-        Statement::Call(_, FunctionRef::Function(id, _), _) if !functions.contains_key(id) => Some(
-            "a call of a foreign or unproved function",
-        ),
-        Statement::Call(_, FunctionRef::Indirect(_) | FunctionRef::IndirectC(_), _)
-        | Statement::WithWitness(..) => Some("an indirect call"),
-        _ => None,
+pub fn list_of_logic(descriptions: &[String]) -> String {
+    let mut text = format!("{LOGIC_HEADING}\n");
+    for description in descriptions {
+        text.push('\n');
+        text.push_str(description.as_str());
     }
+    text
 }
 
-#[total]
-fn effect_of_intrinsic(intrinsic: &Intrinsic<'_>) -> Option<&'static str> {
-    use Intrinsic::*;
-
-    match intrinsic {
-        // Only a panic makes this call, and the reference is proved not to panic.
-        SystemCall(call) if matches!(call.name(), b"report") => None,
-        MapPages | RemapPages | UnmapPages | Spawn | Wait | Wake | SystemCall(_) => Some(
-            "a system call",
-        ),
-        AtomicLoad(..) | AtomicStore(..) | Swap(..) | CompareExchange(..) | Fetch(..) | Fence =>
-            Some("an atomic"),
-        Wide(..)
-        | FunnelShl
-        | FunnelShr
-        | Select(_)
-        | Repeat(_)
-        | BlackBox(_)
-        | Transmute(..)
-        | Prefetch
-        | SpinLoop
-        | Offset
-        | Distance
-        | Addr
-        | WithAddr
-        | ExposeProvenance
-        | WithExposedProvenance => None,
+#[never_panics]
+fn describe(import: &Import, text: &mut String) {
+    let (name, symbol) = (name_of(import), printable(import.symbol().as_str()));
+    text.push_str(&format!("axiom {name}, of the symbol `{symbol}`\n"));
+    for line in import.text().lines() {
+        text.push_str(&format!("    {}\n", printable(line)));
     }
+    text.push('\n');
 }

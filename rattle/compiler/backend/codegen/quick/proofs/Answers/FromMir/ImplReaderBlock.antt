@@ -2,91 +2,104 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplReaderBlock {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod ImplReaderBody {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Flow use MayReach
-from Rattle.flat.specs.Internal.Locals use HoldsExisting
-from Rattle.flat.specs.Internal.Mir.Scopes use HasRead
-from Rattle.flat.specs.Lemmas.Existing.Holding use word_pushed
-from Rattle.flat.specs.Lemmas.Fine.Flow.Nesting use
-    closes_own, opens_own, own_may_jump, reach_lasts, reaches_more, skips
-from Rattle.flat.specs.Lemmas.Readers.Mir.Control use building, reads_block
-from Rattle.flat.specs.Lemmas.Readers.Mir.Scopes use read_inside
+from Rattle.flat.specs.Internal.Mir.Scopes use Finishes, Goes, HasRead, HasReadBody, Runs
+from Rattle.flat.specs.Lemmas.Readers.Mir.Scopes use Ends, ends_here, goes_so, runs_rest
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.mir.specs.Bodies use body_of
-use RattleLanguage.Syntax as Mir
-from std.Path use refl, subst⁻¹, ◌∙◌
+from Rattle.mir.specs.Bodies use body_of, statement_of
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub from_mir-impl-Reader-block-label-done-requires :
-    goal.from_mir-impl-Reader-block-label-done-requires-goal
-from_mir-impl-Reader-block-label-done-requires known = grind_qf
+pub from_mir-impl-Reader-body-statements-init : goal.from_mir-impl-Reader-body-statements-init-goal
+from_mir-impl-Reader-body-statements-init known =
+    rw (known.new-walk.ensures.open, known.new-walk.ensures.rest)
+      (record {
+        may_read = record { exist = known.requires.exist; shaped = known.requires.shaped };
+        then = λ _ read. read;
+      })
 
-pub from_mir-impl-Reader-block-returns : goal.from_mir-impl-Reader-block-returns-goal
-from_mir-impl-Reader-block-returns known =
-    let old = known.args.self.old in
-    let body = body_of known.args.body in
-    let begun = building old known.borrow-label.new in
-    let held : HoldsExisting begun = grind_qf only (known.requires.exist,
-      (simp known.end-self at
-        (bridge.beside known.args.self.new known.label-done.ensures.exists)).0) in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (record {
-          may_read = record {
-            exist = grind_qf only (held,
-                (simp known.end-self at
-                  (bridge.beside known.args.self.new known.label-done.ensures.exists)).0,
-                word_pushed _ _ (
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new known.push.ensures.items)).0));
-            shaped = λ _. known.requires.shaped;
-          };
-          then = λ middle inner. record {
-            resumes =
-                grind_qf only
-                  ((simp known.end-self at
-                      (bridge.beside known.args.self.new known.label-done.ensures.exists)).0,
-                    inner.exists);
-            then = λ _ finishes.
-                let inside =
-                  read_inside begun middle known.label-done.result body _
-                    ((simp known.end-self at
-                      (bridge.beside known.args.self.new known.push.ensures.items)).0)
-                    held inner in
-                let joins = finishes old.targets (
-                  inner.exists.2.0
-                  ∙ ((simp known.end-self at
-                      (bridge.beside known.args.self.new known.push.ensures.items)).0)) in
-                subst⁻¹ (HasRead old (Mir.block body)) joins.is (record {
-                  meaning =
-                      reads_block old _ known.borrow-label.new joins.last known.label-done.result
-                        body
-                        ((simp known.end-self at
-                          (bridge.beside known.args.self.new known.label-done.ensures.meaning)).0)
-                        inside.meaning joins.binds.meaning;
-                  exists =
-                      grind_qf only
-                        ((simp known.end-self at
-                            (bridge.beside known.args.self.new known.label-done.ensures.exists)).0,
-                          inside.exists, joins.binds.exists);
-                  flows =
-                      skips (λ flow. MayReach flow old.targets) old.l.b known.borrow-label.new
-                        middle.l.b joins.last known.label-done.result
-                        (reach_lasts old.l.b old.targets)
-                        (grind_qf only
-                          ((simp known.end-self at (
-                              bridge.beside known.args.self.new known.label-done.ensures.exists)).0,
-                            inside.exists, joins.binds.exists))
-                        (opens_own old.l.b known.borrow-label.new known.label-done.result (
-                          (simp known.end-self at (
-                            bridge.beside known.args.self.new known.label-done.ensures.flows.1)).0))
-                        (λ flow (may, own). inside.flows flow (
-                          reaches_more flow old.targets known.label-done.result may
-                            (own_may_jump own)))
-                        (closes_own middle.l.b joins.last known.label-done.result
-                          joins.binds.flows);
-                });
-          };
-        },
-          refl))
+pub from_mir-impl-Reader-body-begin-inner-requires-clause-exist :
+    goal.from_mir-impl-Reader-body-begin-inner-requires-clause-exist-goal
+from_mir-impl-Reader-body-begin-inner-requires-clause-exist known = grind_qf
+
+pub from_mir-impl-Reader-body-returns-else-leave-clause-meaning :
+    goal.from_mir-impl-Reader-body-returns-else-leave-clause-meaning-goal
+from_mir-impl-Reader-body-returns-else-leave-clause-meaning known =
+    let read =
+      rw (← known.reachable.ensures.open,
+          (rw known.in-None-leave.is at known.leave-scope.ensures.value).0)
+        at
+        (ends_here
+          ((simp (known.end-reached, known.end-self) at
+            (bridge.beside known.args.reached.new known.statements.invariant)).0)
+          (rw known.in-None.is at known.reachable.ensures).steps) in
+    bridge.but known.args.reached.new
+      (simp (known.end-reached, known.end-self) (read.meaning, refl))
+
+pub from_mir-impl-Reader-body-returns-else-leave-clause-exists :
+    goal.from_mir-impl-Reader-body-returns-else-leave-clause-exists-goal
+from_mir-impl-Reader-body-returns-else-leave-clause-exists known =
+    let read =
+      rw (← known.reachable.ensures.open,
+          (rw known.in-None-leave.is at known.leave-scope.ensures.value).0)
+        at
+        (ends_here
+          ((simp (known.end-reached, known.end-self) at
+            (bridge.beside known.args.reached.new known.statements.invariant)).0)
+          (rw known.in-None.is at known.reachable.ensures).steps) in
+    bridge.but known.args.reached.new (simp (known.end-reached, known.end-self) (read.exists, refl))
+
+pub from_mir-impl-Reader-body-returns-else-leave-clause-flows :
+    goal.from_mir-impl-Reader-body-returns-else-leave-clause-flows-goal
+from_mir-impl-Reader-body-returns-else-leave-clause-flows known =
+    let read =
+      rw (← known.reachable.ensures.open,
+          (rw known.in-None-leave.is at known.leave-scope.ensures.value).0)
+        at
+        (ends_here
+          ((simp (known.end-reached, known.end-self) at
+            (bridge.beside known.args.reached.new known.statements.invariant)).0)
+          (rw known.in-None.is at known.reachable.ensures).steps) in
+    bridge.but known.args.reached.new (simp (known.end-reached, known.end-self) (read.flows, refl))
+
+pub from_mir-impl-Reader-body-resume-inner-requires :
+    goal.from_mir-impl-Reader-body-resume-inner-requires-goal
+from_mir-impl-Reader-body-resume-inner-requires known =
+    (rw
+      (← known.reachable.ensures.open, rw known.in-Some-leave.is at known.leave-scope.ensures.value)
+      at
+      (ends_here known.statements.invariant
+        (rw known.in-None.is at known.reachable.ensures).steps)).resumes
+
+pub from_mir-impl-Reader-body-statements-preserved :
+    goal.from_mir-impl-Reader-body-statements-preserved-goal
+from_mir-impl-Reader-body-statements-preserved known =
+    let old = known.statements.self in
+    let joined = known.match-reachable in
+    let next = known.reachable.ensures in
+    let runs = rw (← next.open) at known.statements.invariant in
+    let goes_on : Goes
+        (Runs (Ends (HasReadBody known.args.self.old (body_of known.args.body)) joined.walk.open)
+          (body_of joined.walk.rest))
+        joined.self joined.inner =
+      elim joined.branch [
+        | inl way ↦
+            rw (way.self-is, way.walk-is, way.inner-is)
+              (goes_so (HasRead old (statement_of way.in-Some.field-0)) _ _ way.begin-inner.result
+                way.begin-inner.ensures.value (runs_rest (rw way.in-Some.is at next.steps) runs))
+        | inr way ↦
+            let left = rw way.in-Some-leave.is at way.leave-scope.ensures.value in
+            rw (way.self-is, way.walk-is, way.inner-is)
+              (goes_so (Finishes way.in-Some-leave.field-0 old) _ _ way.resume-inner.result
+                way.resume-inner.ensures.value
+                (rw left at (ends_here runs (rw way.in-None.is at next.steps))).then)
+      ] in
+    elim known.after-match-inner.branch [
+      | inl way ↦
+          rw (way.walk-is, way.enter.ensures.open, way.enter.ensures.rest)
+            (rw way.in-Some-inner.is at goes_on)
+      | inr way ↦ rw way.walk-is (rw way.in-None-inner.is at goes_on)
+    ]

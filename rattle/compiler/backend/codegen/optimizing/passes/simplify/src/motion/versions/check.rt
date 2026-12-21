@@ -1,147 +1,176 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks a function against its source by the plan, from the last block to the first: a block that
-//! goes on with a block of the source comes after those that lead to it.
+//! Registers that hold the same: moves pass it on, and so do sums with one number.
 
-pub mod alike;
-mod ends;
-pub mod facts;
-mod lines;
-pub mod room;
-
-ghost { from Rattle.mid.specs.Graph use graph };
-ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.Variants use a_place_rest };
-ghost { from Rattle.simplify.specs.Checks.Versions use Checked, Ends, Goes, Later, Whole };
-ghost { from Rattle.simplify.types use motion-versions-plan-Place as Place };
-ghost { from Rattle.versions_theory.specs.Versioned use Versioned };
+ghost { from Rattle.simplify.specs.Variants use a_fact_ahead, a_fact_is, a_fact_same };
+ghost { from Rattle.simplify.specs.Checks.Versions use Derived, Fits, living };
+ghost { from Rattle.versions_theory.specs.Lemmas.Alike use Matched, Paired };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::motion::versions::plan::{Place, Plan};
-use check_reshape::equal;
-use facts::Alive;
-use ids::Label;
-use mid::Func;
+use crate::motion::versions::check::facts::Alive;
+use crate::motion::versions::plan::{Fact, Plan};
+use machine::Size;
+use mid::{BinOp, Inst, Operand, Reg};
 
-#[derive(Drop)]
-pub struct Sides<'a> {
-    pub source: &'a Func,
-    pub target: &'a Func,
-    pub plan: &'a Plan,
-    /// The block of the target that is checked.
-    pub block: usize,
+/// Whether the two hold the same, by their names or by a fact.
+pub fn are_same(a: &Alive, plan: &Plan, one: Reg, other: Reg) -> bool
+    requires { Fits a.now }
+    ensures { T result → Matched (living plan.now a.now) one other }
+{
+    if one.id == other.id {
+        return true;
+    }
+    if a.finds(plan, Fact::Same { one, other }) {
+        return true;
+    }
+    let (one, other) = (other, one);
+    a.finds(plan, Fact::Same { one, other })
 }
 
-/// The end of the rows that are not the test's.
-fn stop_of(s: &Sides) -> Option<usize>
-    requires { Later s.now }
-    ensures { Ends s.now result }
+pub fn sets(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, number: u64) -> bool
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_is of number) }
 {
-    let insts = s.target.blocks[s.block].insts;
-    let end = (insts.first + insts.len) as usize;
-    match s.plan.claims[s.block].measures {
-        None => Some(end),
-        Some(_) if insts.len >= ends::MEASURE => Some(end - ends::MEASURE as usize),
-        Some(_) => None,
-    }
-}
-
-/// Whether the block goes on from the row of the source's block as that does.
-fn rest_holds(s: &Sides, block: Label, row: u32) -> bool
-    requires { Later s.now }
-    ensures { T result → Whole s.now (a_place_rest block row) }
-{
-    if block.id as usize >= s.source.nblocks {
-        return false;
-    }
-    let insts = s.source.blocks[block.id as usize].insts;
-    if row < insts.first || row > insts.first + insts.len {
-        return false;
-    }
-    let Some(stop) = stop_of(s) else {
+    let line = *inst;
+    let Inst::Move {
+        dst,
+        src: Operand::Imm { bits },
+    } = line
+    else {
         return false;
     };
-    let Some(mut alive) = Alive::claimed(&s.plan.claims[s.block]) else {
+    if dst.id != of.id {
         return false;
-    };
-    let Some(at) = lines::both(s, &mut alive, block, row, stop) else {
-        return false;
-    };
-    match s.plan.claims[s.block].measures {
-        Some(k) => ends::measured(s, &alive, Place::Rest { block, row: at }, stop, k),
-        None => at == insts.first + insts.len && ends::alike(s, &alive, block),
     }
+    bits == number
 }
 
-/// Whether the block only loads and tests on the way to the source's block.
-fn guard_holds(s: &Sides, block: Label) -> bool
-    requires { Later s.now }
-    ensures { T result → Whole s.now (Place.Before block) }
+pub fn steps(a: &Alive, plan: &Plan, inst: &Inst, sum: Reg, of: Reg, size: Size, by: u64) -> bool
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_ahead sum of size by) }
 {
-    let Some(stop) = stop_of(s) else {
+    let line = *inst;
+    let Inst::Bin {
+        op: BinOp::Add,
+        s,
+        dst,
+        lhs: Operand::Reg { reg },
+        rhs: Operand::Imm { bits },
+    } = line
+    else {
         return false;
     };
-    let Some(mut alive) = Alive::claimed(&s.plan.claims[s.block]) else {
+    if s != size || dst.id != sum.id || reg.id != of.id || bits != by {
+        return false;
+    }
+    of.id != sum.id
+}
+
+/// Whether fact `k` has `kept` as far ahead of what `from` holds.
+fn is_ahead(a: &Alive, plan: &Plan, k: usize, kept: Reg, from: Reg, size: Size, step: u64) -> bool
+    requires { Fits a.now × (k < a.now.set.len) }
+    ensures { T result → Paired (living plan.now a.now) kept from size step }
+{
+    let Fact::Ahead { dst, of, s, by } = plan.facts[a.set.first as usize + k] else {
         return false;
     };
-    if !lines::adds(s, &mut alive, stop) {
+    if !a.on[k] || dst.id != kept.id || s != size || by != step {
         return false;
     }
-    let place = Place::Before { block };
-    match s.plan.claims[s.block].measures {
-        Some(k) => ends::measured(s, &alive, place, stop, k),
-        None => ends::leaves(s, &alive, place),
-    }
+    are_same(a, plan, of, from)
 }
 
-fn block_holds(s: &Sides) -> bool
-    requires { Later s.now }
-    ensures { T result → Checked s.now.source.now s.now.target.now s.now.plan.now s.now.block }
+fn runs_ahead(a: &Alive, plan: &Plan, kept: Reg, from: Reg, size: Size, step: u64) -> bool
+    requires { Fits a.now }
+    ensures { T result → Paired (living plan.now a.now) kept from size step }
 {
-    match s.plan.claims[s.block].place {
-        Place::Nowhere => true,
-        Place::Start { block } => {
-            (block.id as usize) < s.source.nblocks
-                && rest_holds(s, block, s.source.blocks[block.id as usize].insts.first)
-        }
-        Place::Rest { block, row } => rest_holds(s, block, row),
-        Place::Before { block } => guard_holds(s, block),
-    }
-}
-
-fn starts_bare(plan: &Plan) -> bool
-    ensures { T result → Goes plan.now }
-{
-    let claim = &plan.claims[0];
-    match claim.place {
-        Place::Start { block } => block.id == 0 && claim.mask == 0,
-        _ => false,
-    }
-}
-
-pub fn holds(source: &Func, target: &Func, plan: &Plan) -> bool
-    requires { Good source.now × Good target.now }
-    ensures { T result → Versioned (graph source.now) (graph target.now) }
-{
-    if source.area != target.area || !starts_bare(plan) {
-        return false;
-    }
-    if !equal::results(source, target, source.params, target.params) {
-        return false;
-    }
-    let mut block = target.nblocks;
-    while block > 0 {
-        block -= 1;
-        let sides = Sides {
-            source,
-            target,
-            plan,
-            block,
-        };
-        if !block_holds(&sides) {
-            return false;
+    for k in 0..a.set.len as usize {
+        if is_ahead(a, plan, k, kept, from, size, step) {
+            return true;
         }
     }
-    true
+    false
+}
+
+fn moves(a: &Alive, plan: &Plan, inst: &Inst, kept: Reg, new: Reg) -> bool
+    requires { Fits a.now × ¬ (kept.id ≡ new.id) }
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_same kept new) }
+{
+    let line = *inst;
+    let Inst::Move {
+        dst,
+        src: Operand::Reg { reg },
+    } = line
+    else {
+        return false;
+    };
+    if dst.id != new.id {
+        return false;
+    }
+    are_same(a, plan, kept, reg)
+}
+
+fn moves_number(a: &Alive, plan: &Plan, inst: &Inst, kept: Reg, new: Reg) -> bool
+    requires { Fits a.now × ¬ (kept.id ≡ new.id) }
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_same kept new) }
+{
+    let line = *inst;
+    let Inst::Move {
+        dst,
+        src: Operand::Imm { bits },
+    } = line
+    else {
+        return false;
+    };
+    if dst.id != new.id {
+        return false;
+    }
+    a.finds(plan, Fact::Is { of: kept, bits })
+}
+
+fn adds(a: &Alive, plan: &Plan, inst: &Inst, kept: Reg, new: Reg) -> bool
+    requires { Fits a.now × ¬ (kept.id ≡ new.id) }
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_same kept new) }
+{
+    let line = *inst;
+    let Inst::Bin {
+        op: BinOp::Add,
+        s,
+        dst,
+        lhs: Operand::Reg { reg },
+        rhs: Operand::Imm { bits },
+    } = line
+    else {
+        return false;
+    };
+    if dst.id != new.id {
+        return false;
+    }
+    runs_ahead(a, plan, kept, reg, s, bits)
+}
+
+/// Whether the line gives `new` what `kept` holds.
+fn takes(a: &Alive, plan: &Plan, inst: &Inst, kept: Reg, new: Reg) -> bool
+    requires { Fits a.now }
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_same kept new) }
+{
+    if kept.id == new.id {
+        return false;
+    }
+    if moves(a, plan, inst, kept, new) {
+        return true;
+    }
+    if moves_number(a, plan, inst, kept, new) {
+        return true;
+    }
+    adds(a, plan, inst, kept, new)
+}
+
+pub fn joins(a: &Alive, plan: &Plan, inst: &Inst, one: Reg, other: Reg) -> bool
+    requires { Fits a.now }
+    ensures { T result → Derived plan.now a.now inst.now (a_fact_same one other) }
+{
+    if takes(a, plan, inst, one, other) {
+        return true;
+    }
+    takes(a, plan, inst, other, one)
 }

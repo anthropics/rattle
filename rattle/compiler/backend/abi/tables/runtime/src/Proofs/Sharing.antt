@@ -1,523 +1,218 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Making a witness's vtable.
+-- Reading and filling a word that `Contents` describes.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Types use
-    Concrete, a_const, array_of, instance_of, maybe_uninit_of, part_of, scalar, simd_of, witness_of
-from RattleTableRuntime.Contents use depth_limit, is_witness_value, method_word, part_word
-from RattleTableRuntime.Keys use
-    a_part, a_slot, count_above, count_below, head_for, key_count, unit_in
-from RattleTableRuntime.Language use intern, lay_out, share, vtable_of
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from RattleTableRuntime.Contents use IsContent, still_content
+from RattleTableRuntime.Keys use Position, a_part, a_slot, is_global, location
+from RattleTableRuntime.Language use Name
 from RattleTableRuntime.Meaning use
-    Caller, Exchanges, InFunctionFrame, Memory, in_cache, in_scratch, with_scratch
-from RattleTableRuntime.Proofs.Changes use same_or_not
-from RattleTableRuntime.Proofs.Intern use intern_spec
-from RattleTableRuntime.Proofs.Methods use KeepsFunction, is_absent, method_entry_spec, no_more
-from RattleTableRuntime.Proofs.Rules use Returns, Since, counts, since
-from RattleTableRuntime.Proofs.Slots use begin
-from RattleTableRuntime.Proofs.Steps.Applying use HasKey, Makes, gives_key, keyed, one_run
-from RattleTableRuntime.Proofs.Steps.Decoding use same_inside
-from RattleTableRuntime.Proofs.Steps.Frames use
-    IsWordFor, below_frames, fill_spec, fills_word, grown, keeps_all, keeps_both, keeps_less, plays,
-    reads_word, unchanged, with_tables
-from RattleTableRuntime.Proofs.Steps.Lists use either_way
-from RattleTableRuntime.Proofs.Steps.Recipes use
-    WitnessAt, address_part, impl_units, moved_word, recipe_fits, witness_at
-from RattleTableRuntime.Proofs.Steps.Resolving use resolve_spec
-from RattleTableRuntime.Proofs.Steps.Witnesses use
-    has_impl, is_complete, is_witness_spec, lacks_parts, no_such_part
-from RattleTableRuntime.Proofs.Tables use table_fits
-from RattleTableRuntime.Protocol use Grows, HasPosition, IsCache, in_block
-from RattleTableRuntime.Runtime use trying
-from RattleTables.Encoding use IsLinked
-from RattleTables.Executable use Executable
-from RattleTables.Format use depth_unit, first_part, vtable_flag
-from RattleTables.Prepared use HasMethods, IsDyn, IsLaidOut, IsPart, KnowsLayout
-from RattleTables.Proofs.Growing use still_has_methods
-from RattleTables.Proofs.Lists use is_inside
+    Caller, Exchanges, IsCacheWord, Memory, Postcondition, Reads, Runs
+from RattleTableRuntime.Procedures use procedure_named
+from RattleTableRuntime.Proofs.Changes use filled, fills, grows_twice, unchanged
+from RattleTableRuntime.Proofs.Rules use enter
+from RattleTableRuntime.Proofs.Tables use content_of, is_in_block, is_in_globals, locate, own_word
+from RattleTableRuntime.Proofs.Words use not_in_both
+from RattleTableRuntime.Protocol use
+    Grows, HasPosition, IsCache, IsWord, a_global, of_block, word_of
+from RattleTableRuntime.Runtime use Calls, Tries, WithVariables, followed_by
+from RattleTables.Executable use Executable, IsSharedWord
+from RattleTables.Proofs.Lists use inspect
 from RattleTables.Stored use Tables
-from RattleTables.Table use or_zero, slot_at, value_table, vtable, word_at
-from RattleTables.View use Extends, Represents, View
-from native.Bool use leb
-from native.List use get_elem?, length
-from std.Bool use Bool, false, not, true
-from std.List use [], ◌∷◌
+from RattleTables.Table use Table, or_zero
+from native.Bool use eqb
+from native.List use length
+from std.Bool use cond, false
+from std.List use List
 from std.Logic use inl, inr
-from std.Option use none, none-ne-some, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, subst, subst⁻¹, sym, transport, ◌∙◌, ◌≡◌
 
-vtable_counts : (executable : Executable) (recipe : ℕ)
-    → recipe < 2 ^ 47
-    → let head = recipe + vtable_flag in
-      (key_count executable head ≡ 1)
-      × (count_below executable head ≡ unit_in executable recipe 4)
-      × (count_above executable head ≡ 1 + unit_in executable recipe 3)
-vtable_counts _ recipe small =
-    let same : (recipe + vtable_flag) % depth_unit ≡ recipe = omega in
-    let large : leb vtable_flag (recipe + vtable_flag) ≡ true = grind_qf only small in
-    (grind_qf only large, grind_qf only (same, large), grind_qf only (same, large))
+pub word_after_fill : (executable : Executable) (tables : Tables) (address n : ℕ)
+    → ¬ (address ≡ executable.cache.start)
+    → (other : ℕ)
+    → word_of executable (record tables { view = filled address n tables.view }) other
+      ≡ cond (eqb other address) n (word_of executable tables other)
+word_after_fill _ _ _ _ not_first _ = grind_qf only not_first
 
-never_both : (b : Bool) → b ≡ true → ¬ (not b ≡ true)
-never_both _ one two = grind_qf only (one, two)
+pub same_word : (word : ℕ → ℕ) (address n : ℕ)
+    → word address ≡ n
+    → (other : ℕ) → word other ≡ cond (eqb other address) n (word other)
+same_word _ _ _ same _ = grind_qf only same
 
-as_part : (executable : Executable) (view : View) (n : ℕ) (value : Concrete)
-    → (is_witness_value value ≡ true → HasMethods executable view n value)
-    → (is_witness_value value ≡ false → KnowsLayout executable view n value)
-    → IsPart executable view n value
-as_part _ _ _ (witness_of _ _) if_witness _ = if_witness refl
-as_part _ _ _ (scalar _) _ if_type = if_type refl
-as_part _ _ _ (array_of _ _) _ if_type = if_type refl
-as_part _ _ _ (simd_of _ _) _ if_type = if_type refl
-as_part _ _ _ (maybe_uninit_of _) _ if_type = if_type refl
-as_part _ _ _ (a_const _) _ if_type = if_type refl
-as_part _ _ _ (instance_of _ _) _ if_type = if_type refl
-
-abbrev pub CanLayOut : Type 1
-CanLayOut =
-    (caller : Caller) (room : ℕ) (memory : Memory) (table : ℕ) (ty : Concrete)
-    → 17 ≤ room
-    → caller.MayRunOut
-    → IsCache caller.is_linked memory.tables
-    → Represents memory.tables.view table ty
-    → (layout_of caller.executable.program.declarations ty ≡ none → caller.MayAbort)
-    → Returns caller room lay_out [ table ] memory λ _ after.
-      IsLaidOut caller.executable after.tables.view table ty × KeepsFunction caller memory after
-
-mod _ {executable : Executable} (linked : IsLinked executable) {view : View} {address : ℕ}
-    {witness : Concrete} (it : WitnessAt linked view address witness) where
-  vtable_head : head_for executable (vtable witness) ≡ some (address_part it.n + vtable_flag)
-  vtable_head = (λ i. head_for executable (vtable (it.is_witness i))) ∙ λ i.
-      bind (it.has_recipe i) λ recipe. some (recipe + vtable_flag)
-
-  pub has_part_word : (index : ℕ)
-      → index < length it.at.impl.parts
-      → HasPosition linked (vtable witness) (a_part index)
-  has_part_word index inside =
-      let counted = vtable_counts executable _ (recipe_fits linked _ _ it.has_recipe).1 in
-      in_block _ vtable_head (subst⁻¹ (λ n. n ≤ 1 + index) counted.0 (omega only inside),
-          subst⁻¹ (λ n. 1 + index < n)
-            (counted.2 ∙ ap (λ found. 1 + or_zero found) (impl_units linked it.at).parts)
-            (omega only inside))
-        λ wrong. absurd (grind_qf only wrong)
+pub same_position : (table : Table) (address : ℕ) (a b : Position)
+    → is_global table ≡ false
+    → 8 ≤ location table address a
+    → location table address a ≡ location table address b
+    → a ≡ b
+same_position _ _ (a_slot _) (a_slot _) local large same =
+    ap a_slot (grind_qf only (local, large, same))
+same_position _ _ (a_part _) (a_part _) _ _ same = ap a_part (omega only same)
+same_position _ _ (a_slot _) (a_part _) local _ same = absurd (grind_qf only (local, same))
+same_position _ _ (a_part _) (a_slot _) local _ same = absurd (grind_qf only (local, same))
 
 mod _ (caller : Caller) where
-  mod _ {view : View} {address : ℕ} {witness : Concrete}
-      (it : WitnessAt caller.is_linked view address witness) where
-    method_at : {later : View} (table index : ℕ)
-        → later.table_at table ≡ some (vtable witness)
-        → index < length it.at.impl.methods
-        → IsWordFor caller later table (vtable witness) (a_slot index) (method_word witness index)
-    method_at _ index is_table inside = record {
-      is_table = is_table;
-      has_role = refl;
-      has_position =
-          in_block _ (vtable_head caller.is_linked it)
-            (subst⁻¹ (λ n. index < n)
-              ((vtable_counts caller.executable _
-                  (recipe_fits caller.is_linked _ _ it.has_recipe).1).1
-                ∙ ap or_zero (impl_units caller.is_linked it.at).methods)
-              inside)
-            λ wrong. absurd (grind_qf only wrong);
-    }
+  pub begin :
+      {room : ℕ} {name : Name} {arguments : List ℕ} {memory : Memory} {Return : Postcondition}
+      → 0 < room
+      → length arguments ≡ (procedure_named name).parameter_count
+      → WithVariables (procedure_named name).variable_count (λ rest.
+        Runs caller
+          (Calls caller (room - 1))
+          (Tries caller (room - 1))
+          Return
+          (procedure_named name).body
+          (λ _ _. ⊥)
+          (followed_by arguments rest)
+          memory)
+      → Calls caller room name arguments memory Return
+  begin has_room as_many runs = enter caller has_room (as_many, runs)
 
-    part_word_at : {later : View} (table index : ℕ)
-        → later.table_at table ≡ some (vtable witness)
-        → index < length it.at.impl.parts
-        → IsWordFor caller later table (vtable witness) (a_part index) (part_word witness index)
-    part_word_at _ index is_table inside = record {
-      is_table = is_table;
-      has_role = refl;
-      has_position = has_part_word caller.is_linked it index inside;
-    }
+  pub is_cache_word :
+      (address : ℕ) → IsSharedWord caller.executable address → IsCacheWord caller address
+  is_cache_word _ (aligned, inl inside) = (inr (omega, inside.1), aligned)
+  is_cache_word _ (aligned, inr inside) = (inl inside, aligned)
 
-    no_part_beyond : (index : ℕ)
-        → length it.at.impl.parts ≤ index
-        → part_of caller.executable.program.declarations
-            (depth_limit caller.executable)
-            witness index
-          ≡ none
-    no_part_beyond index beyond =
-        elim (either_way (is_complete caller.executable.program.declarations witness)) [
-          | inl is_whole ↦ no_such_part caller it is_whole index beyond _
-          | inr partial ↦ lacks_parts caller.executable.program.declarations _ index witness partial
-        ]
+  pub not_counter : (address : ℕ)
+      → IsSharedWord caller.executable address
+      → ¬ (address ≡ caller.executable.cache.start)
+  not_counter _ (_, inl inside) = omega
+  not_counter address (_, inr inside) = λ first.
+      let large : 4096 ≤ caller.executable.cache.size = caller.is_linked.cache_fits.1 in
+      not_in_both caller.is_linked address (omega, omega) (omega, omega)
 
-  -- What a loop has done since `first`.
-  record Later (first memory : Memory) : Type 0 where
-    pub grown : Since caller.is_linked first.tables.view memory
-    pub kept : KeepsFunction caller first memory
-
-  then_later : {a b c : Memory}
-      → Later a b
-      → Since caller.is_linked b.tables.view c
-      → KeepsFunction caller b c
-      → Later a c
-  then_later first more kept = record {
-    grown = since caller.is_linked first.grown more;
-    kept = keeps_both first.kept kept;
+  pub reads_word : (memory : Memory) (address : ℕ)
+      → IsCacheWord caller address
+      → (Then : Postcondition)
+      → ((tables : Tables)
+          → Grows caller.is_linked memory.tables tables
+          → Then (word_of caller.executable tables address) (record memory { tables = tables }))
+      → Reads caller memory address Then
+  reads_word _ _ inside _ goes_on = record {
+    is_inside = inside;
+    goes_on = λ tables grows.
+        (tables, unchanged caller.is_linked grows.is_cache, λ _. refl, goes_on tables grows);
   }
 
-  then_grown : {a b : Memory} {tables : Tables}
-      → Later a b
-      → Grows caller.is_linked b.tables tables
-      → Later a (with_tables b tables)
-  then_grown first grows = record { grown = grown caller first.grown grows; kept = first.kept }
+  -- It is written once.
+  abbrev pub IsPlain : Tables → (address : ℕ) → Type 0
+  IsPlain now address =
+      (tables : Tables)
+      → Grows caller.is_linked now tables
+      → IsSharedWord caller.executable address
+        × (word_of caller.executable tables address ≡ or_zero (tables.view.word address))
 
-  recovered : {memory after : Memory}
-      → IsCache caller.is_linked after.tables
-      → Extends memory.tables.view after.tables.view
-      → ((index : ℕ) → InFunctionFrame index → after.scratch_word index ≡ memory.scratch_word index)
-      → Later memory after
-  recovered is_cache extends kept = record {
-    grown = record { is_cache = is_cache; extends = extends };
-    kept = record { same = λ at low high. kept at (low, high) };
-  }
+  mod _ (memory : Memory) (address : ℕ) (is_cache : IsCache caller.is_linked memory.tables)
+      (is_plain : IsPlain memory.tables address) where
+    pub reads_plain : (Then : Postcondition)
+        → ((tables : Tables)
+            → Grows caller.is_linked memory.tables tables
+            → Then (or_zero (tables.view.word address)) (record memory { tables = tables }))
+        → Reads caller memory address Then
+    reads_plain Then goes_on =
+        reads_word memory address
+          (is_cache_word address (is_plain _ (unchanged caller.is_linked is_cache)).0) Then
+          λ tables grows.
+            subst⁻¹ (λ n. Then n (record memory { tables = tables })) (is_plain tables grows).1
+              (goes_on tables grows)
 
-  vtable_of_spec : {room : ℕ} (memory : Memory) (address : ℕ) (witness : Concrete)
-      → 15 ≤ room
-      → caller.MayRunOut
-      → IsCache caller.is_linked memory.tables
-      → Represents memory.tables.view address witness
-      → is_witness_value witness ≡ true
-      → Returns caller room vtable_of [ address ] memory λ result after.
-        HasMethods caller.executable after.tables.view result witness
-        × KeepsFunction caller memory after
-  vtable_of_spec {room} memory address witness has_room runs_out is_cache is_table is_impl Then
-        goes_on =
-      let it = witness_at caller.is_linked is_cache witness is_table is_impl in
-      let head = address_part it.n + vtable_flag in
-      let count = length it.at.impl.methods in
-      let short =
-        keyed caller (with_scratch caller 26 address memory) 0 (caller.scratch_address + 208) 1 in
-      let has_key : HasKey caller short [ value_table witness ] =
-        one_run caller short _ refl refl (record {
-          is_short = omega only has_room;
-          each = λ index own found.
-              let is_first : index ≡ 0 =
-                omega only (is_inside [ value_table witness ] index found) in
-              inl (refl, address,
-                in_scratch 26 (record { is_below = omega only has_room }) (omega only is_first)
-                  refl,
-                is_table ∙ ap (get_elem? [ value_table witness ]) (sym is_first) ∙ found);
-        }) in
-      begin caller (omega only has_room) refl λ _ _ counter _. (it.n, in_cache it.has_word, (_,
-        (impl_units caller.is_linked it.at).methods, (below_frames caller omega,
-        (below_frames caller omega, (omega only caller.scratch_fits, (below_frames caller omega,
-        (below_frames caller omega, (below_frames caller omega,
-        (omega only (recipe_fits caller.is_linked _ _ it.has_recipe).1,
-        subst
-          (λ n.
-            Returns caller (room - 1) intern [ head, n, 0 ] short
-              (Makes caller short (vtable witness)))
-          (vtable_counts caller.executable _ (recipe_fits caller.is_linked _ _ it.has_recipe).1).0
-          (intern_spec caller (vtable witness) head 0 (omega only has_room) runs_out is_cache
-            (vtable_head caller.is_linked it) tt refl
-            (gives_key caller (vtable witness) _ runs_out refl has_key))
-          _
-          λ table first made_it made.
-            let before : Later memory first = record {
-              grown = made_it;
-              kept =
-                  keeps_both {b = short.scratch_word}
-                    (record { same = λ _ low high. grind_qf only (low, high) }) (keeps_all made.1);
-            } in
-            let AreFilled : (done : ℕ) → Memory → Type 0 = λ done now.
-              (index : ℕ)
-              → index < done
-              → (m : ℕ) × (now.tables.view.word (slot_at table index) ≡ some m) in
-            let ends : (last : Memory) → Later first last → AreFilled count last → Then table last =
-              λ last later are_filled.
-                let whole = then_later before later.grown later.kept in
-                goes_on table last whole.grown
-                  (record {
-                    is_vtable = later.grown.extends.table_at _ _ made.0;
-                    method = λ trait index has.
-                        let inside : index < count = grind_qf only (has, has_impl caller it) in
-                        let own = are_filled index inside in
-                        (own.0, own.1,
-                          (plays caller (method_at it table index made.0 inside) later.grown own.0
-                            own.1).1);
-                  },
-                    whole.kept) in
-            let start : Later first first = record {
-              grown = unchanged caller first made_it.is_cache;
-              kept = keeps_all refl;
-            } in
-            (λ is_none. ends first start λ _ inside. absurd (omega only (is_none, inside)),
-              λ any. (omega only any,
-                reads_word caller (method_at it table (count - 1) made.0 (omega only any)) first
-                  start.grown _ refl
-                  λ seen tables grows if_set.
-                    (λ _.
-                        counts count
-                          (λ done. (now : Memory) × ℕ × Later first now × AreFilled done now)
-                          (λ _ now. ([ address, table, count, counter, now.1 ], now.0))
-                          (with_tables first tables, seen, then_grown start grows,
-                            λ _ inside. absurd (omega only inside))
-                          (λ _ _ _ next. next)
-                          (λ index now inside Again again.
-                            method_entry_spec caller now.0 address index witness
-                              (omega only has_room) runs_out now.2.grown.is_cache
-                              (now.2.grown.extends.table_at _ _
-                                (made_it.extends.table_at _ _ is_table))
-                              (λ may_fail. no_more (trying caller may_fail)) _
-                              λ n next further found.
-                                let later = then_later now.2 further found.2 in
-                                fill_spec caller (method_at it table index made.0 inside) next
-                                  (omega only has_room) later.grown n (found.0, found.1,
-                                    λ earlier less.
-                                      let own = now.3 earlier less in
-                                      (own.0, further.extends.word _ _ own.1))
-                                  (λ _ _ wrong. absurd (omega only wrong.0)) refl _
-                                  λ result last more stored. again (last, result,
-                                    then_later later more (keeps_all stored.scratch),
-                                    λ other less. elim (same_or_not index other) [
-                                      | inl same ↦ (stored.n,
-                                          (λ i. last.tables.view.word (slot_at table (sym same i)))
-                                            ∙ stored.holds)
-                                      | inr differs ↦
-                                          stored.plays.2 other (omega only (less, differs))
-                                    ]))
-                          λ last. ends last.0 last.2 last.3,
-                      λ nonzero.
-                        let own = if_set (omega only nonzero) in
-                        ends _ (then_grown start grows) λ other less.
-                          elim (same_or_not (count - 1) other) [
-                            | inl same ↦
-                                (seen, (λ i. tables.view.word (slot_at table (sym same i))) ∙ own.0)
-                            | inr differs ↦ own.1.2 other (omega only (less, differs))
-                          ]))))))))))))
+    pub fills_plain : (value : ℕ)
+        → ((tables : Tables)
+            → Grows caller.is_linked memory.tables tables
+            → IsWord caller.is_linked tables address value
+              × (tables.view.word address ≡ some 0 → value ≡ 0))
+        → (Then : Postcondition)
+        → ((old n : ℕ) (tables : Tables)
+            → Grows caller.is_linked memory.tables tables
+            → tables.view.word address ≡ some n
+            → Then old (record memory { tables = tables }))
+        → Exchanges caller memory address 0 value Then
+    fills_plain value may_fill Then goes_on =
+        let shared = (is_plain _ (unchanged caller.is_linked is_cache)).0 in
+        record {
+          is_inside = is_cache_word address shared;
+          fails = λ tables grows differs. elim (inspect (tables.view.word address)) [
+            | inl empty ↦ absurd (differs ((is_plain tables grows).1 ∙ ap or_zero empty))
+            | inr (n, has) ↦ goes_on _ n tables grows has
+          ];
+          succeeds = λ tables grows was_zero fits. elim (inspect (tables.view.word address)) [
+            | inl empty ↦
+                let more =
+                  fills caller.is_linked grows.is_cache address value empty fits
+                    (may_fill tables grows).0 in
+                (_, more,
+                  word_after_fill caller.executable tables address value
+                    (not_counter address shared),
+                  goes_on 0 value _ (grows_twice caller.is_linked grows more) grind_qf)
+            | inr (n, has) ↦
+                let also : value ≡ 0 = (may_fill tables grows).1 (
+                  has
+                  ∙ ap some (sym (ap or_zero has) ∙ sym (is_plain tables grows).1 ∙ was_zero)) in
+                (tables, unchanged caller.is_linked grows.is_cache,
+                  same_word (word_of caller.executable tables) address value (was_zero ∙ sym also),
+                  goes_on 0 n tables grows has)
+          ];
+        }
 
-  pub share_spec : {room : ℕ} (memory : Memory) (address : ℕ) (witness : Concrete)
-      → CanLayOut
-      → 18 ≤ room
-      → caller.MayRunOut
-      → IsCache caller.is_linked memory.tables
-      → Represents memory.tables.view address witness
-      → Returns caller room share [ address ] memory λ result after.
-        IsDyn caller.executable after.tables.view result witness × KeepsFunction caller memory after
-  share_spec memory address witness lays has_room runs_out is_cache is_table Then goes_on =
-      begin caller (omega only has_room) refl λ _ _ counter unused _.
-        is_witness_spec caller memory is_cache address witness is_table (omega only has_room)
-          λ answer is_answer. (λ _. runs_out,
-            λ is_set.
-              let is_impl : is_witness_value witness ≡ true = grind_qf only (is_answer, is_set) in
-              let it = witness_at caller.is_linked is_cache witness is_table is_impl in
-              let count = length it.at.impl.parts in
-              vtable_of_spec memory address witness (omega only has_room) runs_out is_cache is_table
-                is_impl _
-                λ table first made_it made.
-                  let own_part =
-                    part_of caller.executable.program.declarations (depth_limit caller.executable)
-                      witness in
-                  let IsFilled : Memory → (index : ℕ) → Type 0 = λ now index.
-                    (value : Concrete)
-                    → own_part index ≡ some value
-                    → (m : ℕ) × (now.tables.view.word (word_at table (first_part + index))
-                        ≡ some m) in
-                  let ends : (last : Memory)
-                      → Later first last
-                      → ((index : ℕ) → index < count → IsFilled last index)
-                      → Then table last =
-                    λ last later are_filled.
-                      goes_on table last (since caller.is_linked made_it later.grown)
-                        (record {
-                          own = still_has_methods later.grown.extends caller.executable made.0;
-                          part = λ index value has.
-                              let within : ¬ (count ≤ index) = λ beyond.
-                                none-ne-some _ (sym (no_part_beyond it index beyond) ∙ has) in
-                              let inside : index < count = omega only within in
-                              let own = are_filled index inside value has in
-                              let role =
-                                (plays caller (part_word_at it table index made.0.is_vtable inside)
-                                  later.grown own.0 own.1).1 in
-                              (own.0, own.1,
-                                subst (IsPart caller.executable last.tables.view own.0)
-                                  (same_inside (sym role.1 ∙ has)) role.2);
-                        },
-                          keeps_both made.1 later.kept) in
-                  let start : Later first first = record {
-                    grown = unchanged caller first made_it.is_cache;
-                    kept = keeps_all refl;
-                  } in
-                  (it.n, in_cache (made_it.extends.word _ _ it.has_word), (_,
-                    (impl_units caller.is_linked it.at).parts,
-                    (λ is_none. ends first start λ _ inside. absurd (omega only (is_none, inside)),
-                    λ any. (omega only any,
-                      reads_word caller
-                        (part_word_at it table (count - 1) made.0.is_vtable (omega only any)) first
-                        start.grown _ (omega only any)
-                        λ seen tables grows if_set.
-                          (λ nonzero.
-                              let own = if_set (omega only nonzero) in
-                              ends _ (then_grown start grows) λ other less value has.
-                                elim (same_or_not (count - 1) other) [
-                                  | inl same ↦ (seen,
-                                      moved_word caller.is_linked grows.is_cache (omega only same)
-                                        own.0)
-                                  | inr differs ↦
-                                      own.1.2 other value (omega only (less, differs)) has
-                                ],
-                            λ _.
-                              counts count
-                                (λ done.
-                                  (now : Memory) × ℕ
-                                  × ℕ
-                                  × Later first now
-                                  × ((index : ℕ) → index < done → IsFilled now index))
-                                (λ _ now. ([ address, table, count, counter, now.1, now.2 ], now.0))
-                                (with_tables first tables, unused, seen, then_grown start grows,
-                                  λ _ inside. absurd (omega only inside))
-                                (λ _ _ _ next. next)
-                                (λ index now inside Again again.
-                                  let steps_on : (part n : ℕ) (last : Memory)
-                                      → Later now.0 last
-                                      → IsFilled last index
-                                      → Again [ address, table, count, index, part, n ] last =
-                                    λ part n last later is_filled. again (last, part, n,
-                                      then_later now.3 later.grown later.kept,
-                                      λ other less. elim (same_or_not index other) [
-                                        | inl same ↦ subst (IsFilled last) same is_filled
-                                        | inr differs ↦ λ value has.
-                                            let own =
-                                              now.4 other (omega only (less, differs)) value has in
-                                            (own.0, later.grown.extends.word _ _ own.1)
-                                      ]) in
-                                  record {
-                                    may_fail = not (is_some (own_part index));
-                                    is_cache = now.3.grown.is_cache;
-                                    recovers = λ fails after still extends kept.
-                                        (λ wrong. absurd (wrong refl),
-                                          λ _.
-                                            steps_on 0 now.2 after (recovered still extends kept)
-                                              λ _ has.
-                                                absurd
-                                                  (none-ne-some _ (sym (is_absent _ fails) ∙ has)));
-                                    runs =
-                                        resolve_spec
-                                          (trying caller (not (is_some (own_part index)))) now.0
-                                          (omega only has_room) runs_out address index witness
-                                          (λ lacks. ap (λ own. not (is_some own)) lacks)
-                                          now.3.grown.is_cache
-                                          (now.3.grown.extends.table_at _ _
-                                            (made_it.extends.table_at _ _ is_table))
-                                          _
-                                          λ result next further resolved.
-                                            let value = resolved.0 in
-                                            let so_far : Later now.0 next = record {
-                                              grown = further;
-                                              kept =
-                                                  keeps_less resolved.3.frames (omega only has_room)
-                                                    (omega only has_room);
-                                            } in
-                                            let is_positive : 0 < result = omega only (
-                                              table_fits caller.is_linked further.is_cache
-                                                resolved.2) in
-                                            let stores : (part : ℕ) (last : Memory)
-                                                → Later now.0 last
-                                                → 0 < part
-                                                → IsPart caller.executable last.tables.view part
-                                                    value
-                                                → Exchanges caller last
-                                                    (word_at table (index + first_part)) 0 part
-                                                    λ n.
-                                                      Again
-                                                        [ address, table, count, index, part, n ] =
-                                              λ part last later is_word is_part.
-                                                fills_word caller
-                                                  (part_word_at it table index made.0.is_vtable
-                                                    inside)
-                                                  last
-                                                  (since caller.is_linked now.3.grown later.grown) _
-                                                  part (omega only inside) (is_word,
-                                                    (value, resolved.1, is_part),
-                                                    λ earlier other less has.
-                                                      let own = now.4 earlier less other has in
-                                                      (own.0, later.grown.extends.word _ _ own.1))
-                                                  (λ _ _ wrong. absurd (omega only wrong.0))
-                                                  λ old n _ more has _.
-                                                    steps_on part old _ (then_grown later more)
-                                                      λ _ _. (n, has) in
-                                            (λ _.
-                                                is_witness_spec caller next further.is_cache result
-                                                  value resolved.2 (omega only has_room)
-                                                  λ kind is_kind.
-                                                    (λ is_one.
-                                                        let is_own : is_witness_value value ≡ true =
-                                                          grind_qf only (is_kind, is_one) in
-                                                        vtable_of_spec next result value
-                                                          (omega only has_room) runs_out
-                                                          further.is_cache resolved.2 is_own _
-                                                          λ part last more own.
-                                                            stores part last
-                                                            (then_later so_far more own.1)
-                                                            (omega only (
-                                                            table_fits caller.is_linked
-                                                            more.is_cache own.0.is_vtable))
-                                                            (as_part caller.executable _ part value
-                                                            (λ _. own.0)
-                                                            λ wrong.
-                                                            absurd (grind_qf only (is_own, wrong))),
-                                                      λ other.
-                                                        let is_type : is_witness_value value
-                                                            ≡ false =
-                                                          grind_qf only (is_kind, other) in
-                                                        let knows =
-                                                          λ (last : Memory)
-                                                            (later : Later next last)
-                                                            (if_any : is_some (
-                                                            layout_of
-                                                            caller.executable.program.declarations
-                                                            value)
-                                                            ≡ true
-                                                            → IsLaidOut caller.executable
-                                                            last.tables.view result value).
-                                                            stores result last
-                                                            (then_later so_far later.grown
-                                                            later.kept)
-                                                            is_positive
-                                                            (as_part caller.executable
-                                                            last.tables.view result value
-                                                            (λ wrong.
-                                                            absurd (grind_qf only (is_type, wrong)))
-                                                            λ _.
-                                                            (later.grown.extends.table_at _ _
-                                                            resolved.2,
-                                                            if_any)) in
-                                                        record {
-                                                          may_fail = not (is_some (
-                                                            layout_of
-                                                            caller.executable.program.declarations
-                                                            value));
-                                                          is_cache = further.is_cache;
-                                                          runs =
-                                                            lays
-                                                            (trying caller (
-                                                            not (is_some (
-                                                            layout_of
-                                                            caller.executable.program.declarations
-                                                            value))))
-                                                            _ next result value
-                                                            (omega only has_room) runs_out
-                                                            further.is_cache resolved.2
-                                                            (λ lacks.
-                                                            ap (λ own. not (is_some own)) lacks)
-                                                            _
-                                                            λ _ last more own.
-                                                            knows last
-                                                            (record { grown = more; kept = own.1 })
-                                                            λ _. own.0;
-                                                          recovers =
-                                                            λ fails after still extends kept.
-                                                            knows after
-                                                            (recovered still extends kept)
-                                                            λ has. absurd (never_both _ has fails);
-                                                        }),
-                                              λ is_none.
-                                                absurd (omega only (is_positive, is_none)));
-                                  })
-                                λ last. ends last.0 last.3 last.4))))))
+mod _ (caller : Caller) (memory : Memory) (address : ℕ) (table : Table) (position : Position)
+    (is_cache : IsCache caller.is_linked memory.tables)
+    (is_table : memory.tables.view.table_at address ≡ some table)
+    (has_position : HasPosition caller.is_linked table position) where
+  stays_own : IsPlain caller memory.tables (location table address position)
+  stays_own _ grows =
+      own_word caller.is_linked grows.is_cache (grows.extends.table_at _ _ is_table) has_position
+
+  pub reads_own : (Then : Postcondition)
+      → ((tables : Tables)
+          → Grows caller.is_linked memory.tables tables
+          → Then
+              (or_zero (tables.view.word (location table address position)))
+              (record memory { tables = tables }))
+      → Reads caller memory (location table address position) Then
+  reads_own = reads_plain caller memory _ is_cache stays_own
+
+  -- Afterward the word is filled, though maybe by another thread. A word that holds zero looks empty, so
+  -- it must be able to hold nothing else.
+  pub fills_own : (value : ℕ)
+      → IsContent caller.is_linked memory.tables.view table address position value
+      → ((tables : Tables)
+          → Grows caller.is_linked memory.tables tables
+          → IsContent caller.is_linked tables.view table address position 0
+          → value ≡ 0)
+      → (Then : Postcondition)
+      → ((old n : ℕ) (tables : Tables)
+          → Grows caller.is_linked memory.tables tables
+          → tables.view.word (location table address position) ≡ some n
+          → Then old (record memory { tables = tables }))
+      → Exchanges caller memory (location table address position) 0 value Then
+  fills_own value content only_zero =
+      fills_plain caller memory _ is_cache stays_own value λ tables grows.
+        let still = grows.extends.table_at _ _ is_table in
+        let now = still_content caller.is_linked grows.extends content in
+        (elim (locate caller.is_linked grows.is_cache has_position still) [
+          | is_in_block block has_block local it ↦
+              of_block address block has_block it.0 it.1 (record {
+                if_head = λ same. absurd (omega only (same, it.2));
+                if_link = λ child. absurd (omega only (child, it.2));
+                if_key = λ low high. absurd (omega only (low, high, it.2));
+                if_own = λ _. (table, still,
+                    λ other _ same.
+                      subst (λ own. IsContent caller.is_linked tables.view table address own value)
+                        (same_position table address position other local
+                          (omega only
+                            (it.0.0, (grows.is_cache.blocks address block has_block).fits.0))
+                          same)
+                        now);
+              })
+          | is_in_globals item index is_item is_slot found low high ↦
+              a_global item address index found low high
+                (λ i. location (is_item i) address (is_slot i))
+                (transport
+                  (λ i.
+                    IsContent caller.is_linked tables.view (is_item i) address (is_slot i) value)
+                  now)
+        ],
+          λ has.
+            only_zero tables grows
+              (content_of caller.is_linked grows.is_cache still has_position has))

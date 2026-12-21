@@ -1,167 +1,198 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The words of the inner contracts. Each lane's floats shadow one run of the spec, which uses its
--- slack to follow them. So each bounce starts afresh, and errors of place never add up.
+-- What a box says of a shape, and what a ray learns by meeting it.
 
 from Prim.Native.Nat use ℕ
-from Rattle.fast.types use rays-Rays
-from Rattle.lanes.specs.Lanes use Flags, Vectors, nought
+from Rattle.fast.specs.Refines use
+    AllNear, Course, IsAlong, IsAt, IsTime, Rays, Tracks, Triple, course, exact, triple, ε
+from Rattle.fast.types use boxes-Boxes, rays-Landing, rays-Meeting, spans-Span
+from Rattle.lanes.specs.Lanes use Floats, lt, nought
+from Rattle.lemmas.specs.Balls use distance, middle
 from Rattle.lemmas.specs.Floats use IsFinite, real
-from Rattle.lemmas.specs.Linear use ◌≤±◌
-from Rattle.lemmas.specs.Near use Near
-from Rattle.lemmas.specs.Reals use bit
+from Rattle.lemmas.specs.Lengths use InCube
+from Rattle.lemmas.specs.Linear use min, ◌≤±◌, ◌≺◌
 from Rattle.optics.specs.May use ◌∈◌
-from Rattle.optics.specs.Solids use Ray, aim, block
+from Rattle.optics.specs.Solids use Ray, Strikes, Touches, along, block, grown
 from Rattle.optics.specs.Space use
-    In, Vec, abs, length, rat, vec, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌, ◌⊛◌
-from RattleIeee.Float use Float, fin
-from RattleIntegers.Integer use pos
+    In, Vec, fixed, max, point, rat, vec, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌,
+    ◌⊕◌, ◌⊖◌, ◌⊛◌
+from Rattle.optics.types use Ball, Block, Point, Shape
+from RattleIeee.Float use Float
+from RattleIntegers.Integer use ℤ
 from reals.Rational.Rat use ◌//◌
-from std.Bool use cond, false
+from std.Bool use Bool, cond, false, true
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- About 500 roundings.
-abbrev pub ε : ℝ
-ε = rat (3 // 100_000)
+abbrev pub Boxes : Type 0
+Boxes = boxes-Boxes
 
--- ---- Numbers
+abbrev pub Meeting : Type 0
+Meeting = rays-Meeting
 
-pub record Triple : Type 0 where
-  pub x : Float
-  pub y : Float
-  pub z : Float
+-- ---- Boxes
 
-abbrev pub triple : Vectors → (lane : ℕ) → Triple
-triple v i = record { x = v.x i; y = v.y i; z = v.z i }
+pub record Box : Type 0 where
+  pub low : Triple
+  pub high : Triple
 
-abbrev pub exact : Triple → Vec
-exact v = vec (real v.x) (real v.y) (real v.z)
+abbrev pub box : Boxes → (lane : ℕ) → Box
+box boxes i = record { low = triple boxes.low i; high = triple boxes.high i }
 
-abbrev pub AllFinite : Triple → Type 0
-AllFinite v = IsFinite v.x × IsFinite v.y × IsFinite v.z
+abbrev pub IsPlace : Float → Type 0
+IsPlace a = IsFinite a × (real a ≤± whole 3)
 
-abbrev pub AllNear : (size error : ℝ) → Triple → Vec → Type 0
-AllNear size error u v = Near size error u.x v.x × Near size error u.y v.y × Near size error u.z v.z
+abbrev pub IsBox : Box → Type 0
+IsBox it =
+    let IsCorner = λ (v : Triple). IsPlace v.x × IsPlace v.y × IsPlace v.z in
+    IsCorner it.low × IsCorner it.high
 
-infix 50 ◌≐◌ ◌≣◌ ◌≈◌ ◌≋◌ ◌∼◌
-abbrev pub ◌≐◌ : Float → ℝ → Type 0
-◌≐◌ = Near 𝟙 𝟘
+abbrev pub cube : ℝ → Vec
+cube k = vec k k k
 
-abbrev pub ◌≣◌ : Triple → Vec → Type 0
-◌≣◌ = AllNear 𝟙 𝟘
+-- The shape stays a quarter of a skin inside the box, which is more than rounding can cost.
+pub record Encloses (it : Box) (shape : Shape) : Type 1 where
+  pub sane : IsBox it
+  pub inside : (p : Vec)
+      → p ∈ grown shape 𝟘
+      → p ∈ block (exact it.low ⊕ cube (ε / 4)) (exact it.high ⊖ cube (ε / 4))
 
-abbrev pub ◌≈◌ : Float → ℝ → Type 0
-◌≈◌ = Near 𝟙 (bit 22)
+abbrev pub Joins : (one other both : Box) → Type 1
+Joins one other both =
+    IsBox one
+    → IsBox other
+    → IsBox both
+      × ((shape : Shape) → Encloses one shape ⊎ Encloses other shape → Encloses both shape)
 
-abbrev pub ◌≋◌ : Triple → Vec → Type 0
-◌≋◌ = AllNear 𝟙 (bit 22)
+-- The shape's own box, which reaches halfway through its skin.
+unfoldable pub Fits : Box → Shape → Type 0
+Fits it (Ball center radius) =
+    let reach = cube (fixed radius + ε / 2) in
+    let IsCorner = AllNear (whole 17 / 8) (ε / 128) in
+    IsCorner it.low (point center ⊖ reach)
+    × IsCorner it.high (point center ⊕ reach)
+    × (InCube 𝟙 (point center) × In 𝟘 𝟙 (fixed radius))
+Fits it (Block low high) =
+    let IsCorner = AllNear (𝟙 + ε) (ε / 128) in
+    IsCorner it.low (point low ⊖ cube (ε / 2))
+    × IsCorner it.high (point high ⊕ cube (ε / 2))
+    × (point low ∈ block (point low) (point high))
 
--- Near enough to aim at.
-abbrev pub ◌∼◌ : Triple → Vec → Type 0
-◌∼◌ = AllNear (whole 4) (ε / 5)
+abbrev pub IsAround : Shape → Option Boxes → Type 1
+IsAround shape none = (p : Vec) → ¬ (p ∈ grown shape 𝟘)
+IsAround shape (some it) = (i : ℕ) → Fits (box it i) shape × Encloses (box it i) shape
 
--- Near enough for the camera, which has less slack.
-abbrev pub IsSeen : Triple → Vec → Type 0
-IsSeen = AllNear (whole 3) (ε * whole 23 / 500)
+abbrev pub is_ball : Shape → Bool
+is_ball (Ball _ _) = true
+is_ball (Block _ _) = false
 
-abbrev pub IsAt : Triple → Vec → Type 0
-IsAt = AllNear (whole 17 / 8) (ε / 20)
+abbrev pub IsBlockOf : Box → Shape → Type 0
+IsBlockOf it shape = Fits it shape × (is_ball shape ≡ false)
 
--- Only its length is off.
-pub record IsAlong (u : Triple) (d : Vec) : Type 1 where
-  pub near : AllNear 𝟙 (ε / 64) u d
-  pub unit : length d ≡ 𝟙
-  pub scale : ℝ
-  pub close : scale - 𝟙 ≤± ε / 64
-  pub scaled : exact u ∈ block (d ⊛ scale) (d ⊛ scale)
+abbrev pub IsBallOf : Box → Shape → Type 0
+IsBallOf it shape = Fits it shape × (is_ball shape ≡ true)
 
-abbrev pub IsModest : Triple → Type 0
-IsModest v = AllFinite v × In (bit 24) (whole 16) (length (exact v))
+-- ---- Meetings
 
--- Each coordinate is divided by the same L, and is good to one rounding of its own size.
-abbrev pub IsScaled : (v u : Triple) → Type 1
-IsScaled v u =
-    (L : ℝ) × In 𝟘 (whole 17) L
-    × let Scales = λ (a b : Float). real b * L - real a ≤± ε / 400 * (abs (real a) + bit 16) in
-      Scales v.x u.x × Scales v.y u.y × Scales v.z u.z
+-- The ray passes the shape until t, and for good if that is `far`.
+abbrev pub Clears : Ray → Shape → (t : Float) → Type 1
+Clears r shape t = (s : ℝ) → 𝟘 < s → along r s ∈ grown shape 𝟘 → In (real t) (whole 15) s
 
--- Each coordinate is good to a few roundings of its own size.
-abbrev pub IsUnitOf : (v u : Triple) → Type 1
-IsUnitOf v u =
-    let L = length (exact v) in
-    let Scales = λ (a b : Float). real b * L - real a ≤± ε / 70 * (abs (real a) + L * bit 20) in
-    (d : Vec) × IsAlong u d × (Scales v.x u.x × Scales v.y u.y × Scales v.z u.z) × IsScaled v u
+-- Where the floats would put a ray at time s, with no more rounding.
+abbrev pub place : Course → (s : ℝ) → Vec
+place it s = exact it.from ⊕ exact it.toward ⊛ s
 
--- ---- Rays
+-- How far x is above the one of two planes that is turned to a ray.
+abbrev pub height : (rises : Bool) (low high x : ℝ) → ℝ
+height rises low high x = cond rises (low - x) (x - high)
 
-abbrev pub Rays : Type 0
-Rays = rays-Rays
+abbrev pub IsPast : (speed : Float) (low high : ℤ) (x : ℝ) → Type 0
+IsPast speed low high x = height (lt nought speed) (fixed low) (fixed high) x ≺ ε / 2 - ε / 16
 
-pub record Course : Type 0 where
-  pub from : Triple
-  pub toward : Triple
-  pub inverse : Triple
+-- It is far enough from the center, and from the middle of its chord, to outweigh a normal's error.
+abbrev pub IsEntry : Ray → (center : Point) (radius : ℤ) (t : ℝ) → Type 0
+IsEntry r center radius t =
+    (fixed radius + ε * rat (11 // 40) ≤ distance r center t)
+    × (t + ε * rat (13 // 50) ≺ middle r center)
+    × (t ≤ whole 11 / 2)
 
-abbrev pub course : Rays → (lane : ℕ) → Course
-course rays i = record {
-  from = triple rays.from i;
-  toward = triple rays.toward i;
-  inverse = triple rays.inverse i;
-}
+-- At time t the ray is about halfway through the skin, on its way in.
+unfoldable pub Enters : Course → Ray → Shape → (t : ℝ) → Type 0
+Enters it r (Ball center radius) t = IsEntry r center radius t
+Enters it r (Block low high) t =
+    let v = it.toward in
+    let p = place it t in
+    (p ∈ grown (Block low high) (ε / 2 + ε / 16))
+    × ¬ (IsPast v.x low.x high.x p.x × IsPast v.y low.y high.y p.y × IsPast v.z low.z high.z p.z)
 
-abbrev pub IsSpeed : Float → Type 0
-IsSpeed a = IsFinite a × In (bit 30) (whole 2) (abs (real a))
+pub record Stops (it : Course) (r : Ray) (shape : Shape) (t : Float) : Type 1 where
+  pub time : IsTime t
+  pub touches : (s : ℝ) × Touches ε r shape s
+  pub inside : real t ≤ 𝟘 → r.from ∈ grown shape ε
+  pub enters : 𝟘 ≺ real t → Touches ε r shape (real t) × Enters it r shape (real t)
 
-abbrev pub Inverts : (speed inverse : Float) → Type 0
-Inverts a b = IsSpeed a × IsFinite b × (real a * real b - 𝟙 ≤± ε / 400)
+-- A ray that ends at `end` is tested against shapes that are within something, or are that thing.
+pub record Meets {ℓ} (IsWithin : Shape → Type ℓ) (Is : Shape → Type 0) (it : Course) (end : Float)
+    (met : Bool) (t : Float) : Type (ℓ ⊔ 1) where
+  pub sooner : met ≡ true → IsTime t × (real t ≺ real end)
+  pub clears :
+      (r : Ray) (shape : Shape) → Tracks it r → IsWithin shape → Clears r shape (cond met t end)
+  pub stops : (r : Ray) (shape : Shape) → Tracks it r → Is shape → met ≡ true → Stops it r shape t
 
-pub record Heads (toward inverse : Triple) (d : Vec) : Type 1 where
-  pub along : IsAlong toward d
-  pub inverts : Inverts toward.x inverse.x × Inverts toward.y inverse.y × Inverts toward.z inverse.z
+abbrev pub AllMeet {ℓ} : (IsWithin : Box → Shape → Type ℓ) (Is : Box → Shape → Type 0)
+    → Boxes
+    → Rays
+    → Meeting
+    → Type (ℓ ⊔ 1)
+AllMeet IsWithin Is boxes rays it =
+    (i : ℕ)
+    → IsTime (rays.t i)
+    → Meets (IsWithin (box boxes i)) (Is (box boxes i)) (course rays i) (rays.t i) (it.met i)
+        (it.t i)
 
-pub record Tracks (it : Course) (r : Ray) : Type 1 where
-  pub from : IsAt it.from r.from
-  pub heads : Heads it.toward it.inverse r.toward
+abbrev pub Lands : Ray → Shape → (t : Float) (spot normal : Triple) → Type 1
+Lands r shape t spot normal =
+    (p n : Vec) × (IsAt spot p × IsAlong normal n) × Strikes ε r shape (real t) p n
 
-abbrev pub IsNudged : (a result : Float) → Type 0
-IsNudged a result =
-    IsFinite a × (real a ≤± whole 4 + ε)
-    → IsFinite result × ((real result - real a ≤± ε / 60) × (bit 24 ≤ abs (real result)))
+abbrev pub AllLand : (Is : Box → Shape → Type 0) → Boxes → Rays → rays-Landing → Type 1
+AllLand Is boxes rays it =
+    (i : ℕ) (r : Ray) (shape : Shape)
+    → Tracks (course rays i) r
+    → Is (box boxes i) shape
+    → Stops (course rays i) r shape (rays.t i)
+    → 𝟘 ≺ real (rays.t i)
+    → Lands r shape (rays.t i) (triple it.point i) (triple it.normal i)
 
--- It is one way to aim at v, from anywhere.
-abbrev pub AimsWithin : (slack : ℝ) (toward inverse : Triple) (v : Vec) → Type 1
-AimsWithin slack toward inverse v =
-    (d : Vec) × Heads toward inverse d
-    × ((p : Vec) → record { from = p; toward = d } ∈ aim slack p v)
+-- ---- Spans
 
-abbrev pub AimsAt : (toward inverse : Triple) (v : Vec) → Type 1
-AimsAt = AimsWithin ε
+abbrev pub Span : Type 0
+Span = spans-Span
 
-abbrev pub IsAimed : (v : Vectors) → Rays → Type 1
-IsAimed v rays =
-    (i : ℕ) (u : Vec) → triple v i ∼ u → AimsAt (triple rays.toward i) (triple rays.inverse i) u
+pub record Lasts (span : Span) (i : ℕ) (enter exit : ℝ) : Type 1 where
+  pub 0 : IsFinite (span.enter i) × (real (span.enter i) ≡ enter)
+  pub 1 : IsFinite (span.exit i) × (real (span.exit i) ≡ exit)
 
-abbrev pub IsSighted : (v : Vectors) → Rays → Type 1
-IsSighted v rays =
-    (i : ℕ) (u : Vec)
-    → IsSeen (triple v i) u
-    → AimsWithin (ε / 4) (triple rays.toward i) (triple rays.inverse i) u
+abbrev pub IsBetween : (a b : Floats) → Span → Type 1
+IsBetween a b span =
+    (i : ℕ)
+    → IsFinite (a i)
+    → IsFinite (b i)
+    → Lasts span i (min (real (a i)) (real (b i))) (max (real (a i)) (real (b i)))
 
-abbrev pub IsTurned : (old new : Rays) → Type 0
-IsTurned old new = (new.from ≡ old.from) × (new.t ≡ old.t) × (new.thing ≡ old.thing)
+abbrev pub IsOverlap : (one other both : Span) → Type 1
+IsOverlap one other both =
+    (i : ℕ) (a b c d : ℝ) → Lasts one i a b → Lasts other i c d → Lasts both i (max a c) (min b d)
 
-abbrev pub far : Float
-far = fin false 1 (pos 4)
-
-abbrev pub IsTime : Float → Type 0
-IsTime t = IsFinite t × In 𝟘 (whole 16) (real t)
-
-abbrev pub started : Rays → (from : Vectors) (wanted : Flags) → Rays
-started rays from wanted = record {
-  from = from;
-  toward = rays.toward;
-  inverse = rays.inverse;
-  t = λ i. cond (wanted i) far nought;
-  thing = rays.thing;
-}
+pub record Begins (span : Span) (i : ℕ) (end : Float) (met : Bool) (t : Float) : Type 1 where
+  pub sooner : met ≡ true → IsTime t × (real t ≺ real end)
+  pub first : {enter exit : ℝ}
+      → Lasts span i enter exit
+      → (s : ℝ) → 𝟘 ≤ s
+      → (enter ≺ s) × (s ≺ exit)
+      → real (cond met t end) ≤ s
+  pub within : {enter exit : ℝ}
+      → Lasts span i enter exit
+      → met ≡ true
+      → (real t ≡ max enter 𝟘) × (real t < exit)

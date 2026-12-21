@@ -1,630 +1,645 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The locals of a part hold what its storage does.
+-- How a named type's layout is made of its fields' layouts.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from RattleDenotation.Context use gives
-from RattleDenotation.Expressions use Locals, evaluate
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Options use is_some
-from RattleLanguage.Proofs.Information use AreBytes
-from RattleLanguage.Syntax use Local, u32
-from RattleLanguage.Types use Concrete, Declarations, array_of
-from RattleLanguage.Value use Value, Values, aggregate, fits, int, uninit
-from RattleMirOptimizer.Promote use Steps, is_prefix
-from RattleMirOptimizer.Promote.Parts use
-    Fits, HasNoPlace, NewLocals, Part, TagFits, Uses, can_split, field_type, is_enum, no_part,
-    split, stays, variant_count, variant_in, whole
-from RattleMirOptimizer.Proofs.Promote.Assignments use compared
-from RattleMirOptimizer.Proofs.Promote.Fields use
-    IsLaid, Named, Within, enum_facts, enum_is_named, field_facts, is_typed, offset_in, one_field,
-    some_found, split_is_named, still_valid, tag_at, tag_is_local, taken_apart, value_at,
-    value_is_local
-from std.Bool use Bool, false, false≢true, true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleLanguage.Bytes use
+    Bytes, byte_provenance, from_offset, in_range, read_number, read_provenance, same_provenance,
+    to_list
+from RattleLanguage.Floats use float_size
+from RattleLanguage.Layout use
+    arrange, composite_layout, extent_of, if_small, is_supported, is_vector, layout_of,
+    layout_within, shape_by, shape_from, shape_of
+from RattleLanguage.Layout.Rules use
+    Case, Extent, Plan, Slot, arrangement_of, at_offsets, best_plan, case_of, cases_from, offset_in,
+    place_fields, place_in_order, round_up, with_tag_in_front
+from RattleLanguage.Layout.Scalars use
+    Layout, Niche, if_outside, in_niche, maybe_uninit_layout, no_niche, pointer_layout, restricted,
+    scalar_layout
+from RattleLanguage.Layout.Shapes use
+    Field, Shape, aggregate_layout, array_shape, decode_aggregate, decode_fields, elements,
+    field_range, tag_of_variant, tags_differ, variant_of_tag
+from RattleLanguage.Options use all, bind, is_some, only_if, pair_up, repeat, traverse
+from RattleLanguage.Proofs.Bytes use Agree, same_number
+from RattleLanguage.Proofs.EveryLayout use decoded, of_every_layout
+from RattleLanguage.Proofs.Layout use
+    Covered, GoodShape, OfFields, array_is_good, has_bytes, shape_is_good, usable_is_good
+from RattleLanguage.Proofs.Options use All, all_at, bind_found, index_in_bounds, only_if_found
+from RattleLanguage.Proofs.Usable.Checks use
+    are_apart, are_ascending, field_fits, is_recognized, is_usable, variant_fits
+from RattleLanguage.Proofs.Usable.Layouts use instance_is_usable, is_proper_within
+from RattleLanguage.Syntax use Repr, Ty, TypeDefinition, TypeId, non_null, raw_pointer
+from RattleLanguage.Target use Target, word_bytes
+from RattleLanguage.Types use
+    Concrete, Declarations, GenericArgs, array_of, instance_of, maybe_uninit_of, scalar, simd_of,
+    variants_of
+from RattleLanguage.Value use Byte, Value, aggregate, no_provenance, width
+from RattleMirOptimizer.Promote.Parts use can_split
+from native.Bool use all_below, of_all_below
+from native.List use get_elem?, length
+from native.Nat use suc-mul
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, ap₂, fun_ext, refl, subst, ◌∙◌, ◌≡◌
 
-pub prefix_refl : (steps : Steps) → is_prefix steps steps ≡ true
-prefix_refl [] = refl
-prefix_refl (first ∷ rest) = rw (prefix_refl rest) grind_qf
+pub data Pairwise {A B : Type 0} (R : A → B → Type 0) : List A → List B → Type 0 where
+  no_pairs : Pairwise R [] []
+  next_pair : {a : A} {b : B} {left : List A} {right : List B}
+      → R a b
+      → Pairwise R left right
+      → Pairwise R (a ∷ left) (b ∷ right)
 
-pub prefix_shorter : (steps other : Steps) (last : ℕ × ℕ)
-    → is_prefix (steps ++ [ last ]) other ≡ true
-    → (is_prefix steps other ≡ true) × (is_prefix other steps ≡ false)
-prefix_shorter [] [] _ wrong = absurd (false≢true wrong)
-prefix_shorter [] (_ ∷ _) _ _ = (refl, refl)
-prefix_shorter (_ ∷ _) [] _ wrong = absurd (false≢true wrong)
-prefix_shorter (a ∷ steps) (b ∷ other) last holds =
-    grind_qf only (holds, prefix_shorter steps other last)
+abbrev pub EndsBy : ℕ → Field → Type 0
+EndsBy size field = field.offset + field.layout.size ≤ size
 
-prefix_forks : (steps other : Steps) (a b : ℕ × ℕ)
-    → is_prefix (steps ++ [ a ]) other ≡ true
-    → is_prefix (steps ++ [ b ]) other ≡ true
-    → a.1 ≡ b.1
-prefix_forks [] [] _ _ wrong _ = absurd (false≢true wrong)
-prefix_forks [] (_ ∷ _) _ _ p q = grind_qf only (p, q)
-prefix_forks (_ ∷ _) [] _ _ wrong _ = absurd (false≢true wrong)
-prefix_forks (_ ∷ steps) (_ ∷ other) a b p q =
-    prefix_forks steps other a b (grind_qf only p) (grind_qf only q)
+-- Even a field with no bytes lies inside.
+abbrev pub HoldsFields : Shape → Type 0
+HoldsFields shape =
+    (variant index : ℕ) (fields : List Field) (field : Field)
+    → get_elem? shape.variants variant ≡ some fields
+    → get_elem? fields index ≡ some field
+    → EndsBy shape.size field
 
-prefix_longer : (steps other : Steps) (last : ℕ × ℕ)
-    → is_prefix steps other ≡ true
-    → is_prefix steps (other ++ [ last ]) ≡ true
-prefix_longer [] _ _ _ = refl
-prefix_longer (_ ∷ _) [] _ wrong = absurd (false≢true wrong)
-prefix_longer (a ∷ steps) (b ∷ other) last holds =
-    grind_qf only (holds, prefix_longer steps other last)
+fits_at : (shape : Shape) (fields : List Field) (index : ℕ) (field : Field)
+    → all (field_fits shape) fields ≡ true
+    → get_elem? fields index ≡ some field
+    → EndsBy shape.size field
+fits_at _ [] _ field _ found = absurd (none-ne-some field found)
+fits_at shape (first ∷ _) zero field each found =
+    subst (EndsBy shape.size) (some-injective first field found) (grind_qf only each)
+fits_at shape (_ ∷ rest) (suc index) field each found =
+    fits_at shape rest index field (grind_qf only each) found
 
-pub same_steps : (steps other : Steps)
-    → is_prefix steps other ≡ true
-    → is_prefix other steps ≡ true
-    → steps ≡ other
-same_steps [] [] _ _ = refl
-same_steps [] (_ ∷ _) _ wrong = absurd (false≢true wrong)
-same_steps (_ ∷ _) [] wrong _ = absurd (false≢true wrong)
-same_steps (a ∷ steps) (b ∷ other) p q =
-    let first : a.0 ≡ b.0 = grind_qf only p in
-    let second : a.1 ≡ b.1 = grind_qf only p in
-    let rest = same_steps steps other (grind_qf only p) (grind_qf only q) in
-    λ i. (first i, second i) ∷ rest i
+usable_holds : (shape : Shape) → is_usable shape ≡ true → HoldsFields shape
+usable_holds shape usable variant index fields field found =
+    let each =
+      of_all_below (length shape.variants) (variant_fits shape) (grind_qf only usable) variant
+        (index_in_bounds shape.variants variant fields found) in
+    let own : all (field_fits shape) fields
+          && (are_ascending 0 fields || are_apart fields)
+          && is_recognized shape variant fields (tag_of_variant shape variant)
+        ≡ true =
+      rw found at each in
+    fits_at shape fields index field (grind_qf only own)
 
-last_steps : (steps other : Steps) (a b : ℕ × ℕ)
-    → steps ++ [ a ] ≡ other ++ [ b ]
-    → (steps ≡ other) × (a ≡ b)
-last_steps [] [] _ _ same = (refl, cc only same)
-last_steps [] [ _ ] _ _ same = absurd (cc only same)
-last_steps [] (_ ∷ _ ∷ _) _ _ same = absurd (cc only same)
-last_steps [ _ ] [] _ _ same = absurd (cc only same)
-last_steps (_ ∷ _ ∷ _) [] _ _ same = absurd (cc only same)
-last_steps (x ∷ steps) (y ∷ other) a b same =
-    let first : x ≡ y = cc only same in
-    let rest = last_steps steps other a b (cc only same) in (λ i. first i ∷ rest.0 i, rest.1)
+elements_end : (layout : Layout) (start count index : ℕ) (field : Field)
+    → get_elem? (elements layout start count) index ≡ some field
+    → EndsBy (start + count * layout.size) field
+elements_end _ _ zero _ field found = absurd (none-ne-some field found)
+elements_end layout start (suc count) zero field found =
+    subst (EndsBy (start + suc count * layout.size)) (some-injective _ field found)
+      (omega only (suc-mul count layout.size))
+elements_end layout start (suc count) (suc index) field found =
+    omega only
+      (elements_end layout (start + layout.size) count index field found, suc-mul count layout.size)
 
--- One storage's bytes and known variants, and the target's locals.
-pub record Moment : Type 0 where
-  pub contents : Bytes
-  pub locals : Locals
-  pub facts : Steps → (variant : ℕ) → Bool
+array_holds : (layout : Layout) (count : ℕ) → HoldsFields (array_shape layout count)
+array_holds layout count zero index fields field found has_field =
+    let same = some-injective (elements layout 0 count) fields found in
+    omega only
+      (elements_end layout 0 count index field (ap (λ it. get_elem? it index) same ∙ has_field))
+array_holds _ _ (suc _) _ fields _ found _ = absurd (none-ne-some fields found)
 
-abbrev pub moment : Bytes → Locals → (Steps → ℕ → Bool) → Moment
-moment contents locals facts = record { contents = contents; locals = locals; facts = facts }
+-- The second is the first, if that is anything.
+data Extends {A : Type 0} : Option A → Option A → Type 0 where
+  from_none : {o : Option A} → Extends none o
+  from_some : {a : A} → Extends (some a) (some a)
 
--- Where a part is.
-pub record Site : Type 0 where
-  pub type : Concrete
-  pub steps : Steps
-  pub address : ℕ
+itself : {A : Type 0} (o : Option A) → Extends o o
+itself none = from_none
+itself (some _) = from_some
 
-mod _ (frame : NewLocals) where
-  abbrev declarations : Declarations
-  declarations = frame.context.declarations
+extends_bind : {A B : Type 0} {o p : Option A} {k l : A → Option B}
+    → Extends o p
+    → ((a : A) → Extends (k a) (l a))
+    → Extends (bind o k) (bind p l)
+extends_bind from_none _ = from_none
+extends_bind from_some next = next _
 
-  abbrev pub field_site : Site → (variant index : ℕ) → Concrete → Site
-  field_site at variant index inner = record {
-    type = inner;
-    steps = at.steps ++ [ (variant, index) ];
-    address = at.address + offset_in declarations at.type variant index;
+extends_traverse : {A B : Type 0} {k l : A → Option B}
+    → ((a : A) → Extends (k a) (l a))
+    → (list : List A) → Extends (traverse k list) (traverse l list)
+extends_traverse _ [] = from_some
+extends_traverse each (first ∷ rest) =
+    extends_bind (each first)
+      λ b. extends_bind (extends_traverse each rest) λ others. itself (some (b ∷ others))
+
+extended : {A : Type 0} {o p : Option A} {a : A} → Extends o p → o ≡ some a → p ≡ some a
+extended {a} from_none found = absurd (none-ne-some a found)
+extended from_some found = found
+
+pub traversed : {A B : Type 0} (R : A → B → Type 0) (k : A → Option B)
+    → ((a : A) (b : B) → k a ≡ some b → R a b)
+    → (list : List A) (results : List B) → traverse k list ≡ some results
+    → Pairwise R list results
+traversed {B} R _ _ [] results found =
+    subst (Pairwise R []) (some-injective {A = List B} [] results found) no_pairs
+traversed {B} R k each (first ∷ rest) results found =
+    let (b, head, more) =
+      bind_found (k first) (λ b. bind (traverse k rest) λ others. some (b ∷ others)) found in
+    let (others, tail, e) = bind_found (traverse k rest) (λ others. some (b ∷ others)) more in
+    subst (Pairwise R (first ∷ rest)) (some-injective {A = List B} (b ∷ others) results e)
+      (next_pair (each first b head) (traversed R k each rest others tail))
+
+placed_count : (order : List ℕ) (start : ℕ) (extents : List Extent)
+    → length (place_in_order order start extents) ≡ length extents
+placed_count [] start extents = go start extents
+  where
+    go : (start : ℕ) (extents : List Extent) → length (place_fields start extents) ≡ length extents
+    go _ [] = refl
+    go start (first ∷ rest) = ap suc (go (round_up start first.align + first.size) rest)
+placed_count (number ∷ order) start extents =
+    go (λ it. offset_in extents it start (number ∷ order)) extents
+  where
+    go : (at : ℕ → ℕ) (extents : List Extent) → length (at_offsets at extents) ≡ length extents
+    go _ [] = refl
+    go at (_ ∷ rest) = ap suc (go (λ it. at (suc it)) rest)
+
+mod _ (declarations : Declarations) where
+  composite_extends : {k l : Concrete → Option Layout}
+      → ((ty : Concrete) → Extends (k ty) (l ty))
+      → (ty : Concrete)
+      → Extends (composite_layout declarations k ty) (composite_layout declarations l ty)
+  composite_extends {k} {l} each ty =
+      extends_bind (extends_bind (shapes ty) λ shape. itself (if_small declarations shape))
+        λ shape. itself (some (aggregate_layout declarations.target ty shape))
+    where
+      shapes : (ty : Concrete) → Extends (shape_by declarations k ty) (shape_by declarations l ty)
+      shapes (array_of element count) =
+          extends_bind (each element) λ layout. itself (some (array_shape layout count))
+      shapes (simd_of lane count) =
+          extends_bind (extends_bind (itself (only_if (is_vector lane count) lane)) each) λ layout.
+            itself (some (record (array_shape layout count) { align = count * layout.size }))
+      shapes (instance_of id arguments) =
+          extends_bind (itself (declarations.types id)) λ definition.
+            extends_bind (itself (variants_of declarations (instance_of id arguments))) λ variants.
+              extends_bind (extends_traverse (extends_traverse each) variants)
+                λ layouts. itself (arrange declarations definition.repr variants layouts)
+      shapes _ = from_none
+
+  abbrev finished : TypeDefinition → Layout → Layout
+  finished definition layout = record layout {
+    niche = cond definition.hides_niche no_niche layout.niche;
   }
 
-  abbrev pub value_in : Site → Bytes → Option Value
-  value_in at = value_at declarations at.type at.address
-
-  abbrev pub tag_in : Site → Bytes → Option ℕ
-  tag_in at = tag_at declarations at.type at.address
-
-  abbrev pub IsActive : Option Local → Site → Bytes → (variant : ℕ) → Type 0
-  IsActive none _ _ variant = variant ≡ 0
-  IsActive (some _) at contents variant = tag_in at contents ≡ some variant
-
-  abbrev pub TagHolds : Option Local → Site → Moment → Type 0
-  TagHolds none _ _ = Unit
-  TagHolds (some tag) at now =
-      ((variant : ℕ)
-        → tag_in at now.contents ≡ some variant
-        → (now.locals tag ≡ some (int u32 (pos variant)))
-          × (is_some (value_in at now.contents) ≡ true))
-      × ((variant : ℕ) → now.facts at.steps variant ≡ true → tag_in at now.contents ≡ some variant)
-
-  -- The site is a part of the first, at any depth.
-  pub data Inside (at : Site) : Site → Type 0 where
-    at_top : (site : Site) → site ≡ at → Inside at site
-    in_field : (site outer : Site) (variant index : ℕ) (inner : Concrete)
-        → Inside at outer
-        → can_split declarations outer.type ≡ true
-        → field_type declarations outer.type variant index ≡ some inner
-        → site ≡ field_site outer variant index inner
-        → Inside at site
-
-  pub lies_inside : {at site : Site}
-      → IsLaid declarations at.type
-      → Inside at site
-      → IsLaid declarations site.type
-        × (is_prefix at.steps site.steps ≡ true)
-        × ((i : ℕ)
-            → Within declarations site.type site.address i
-            → Within declarations at.type at.address i)
-  lies_inside {at} laid (at_top _ e) = rw e (laid, prefix_refl at.steps, λ _ within. within)
-  lies_inside {at} laid (in_field _ outer variant index inner above splits found e) =
-      let (is_laid, prefix, within) = lies_inside laid above in
-      let field =
-        field_facts declarations (split_is_named declarations outer.type splits is_laid) variant
-          index inner found in
-      rw e (field.0, prefix_longer at.steps outer.steps (variant, index) prefix,
-        λ i own. within i (field.2 outer.address i own))
-
-  one_site : {at a b : Site}
-      → IsLaid declarations at.type
-      → Inside at a
-      → Inside at b
-      → a.steps ≡ b.steps
-      → a ≡ b
-  one_site _ (at_top _ p) (at_top _ q) _ = p ∙ sym q
-  one_site {at} laid (at_top _ p) (in_field _ outer variant index _ above _ _ q) same =
-      let longer : is_prefix (outer.steps ++ [ (variant, index) ]) at.steps ≡ true =
-        rw (← (rw (p, q) at same)) (prefix_refl at.steps) in
-      absurd (false≢true (
-        sym (prefix_shorter outer.steps at.steps (variant, index) longer).1
-        ∙ (lies_inside laid above).1))
-  one_site {at} laid (in_field _ outer variant index _ above _ _ p) (at_top _ q) same =
-      let longer : is_prefix (outer.steps ++ [ (variant, index) ]) at.steps ≡ true =
-        rw (rw (p, q) at same) (prefix_refl at.steps) in
-      absurd (false≢true (
-        sym (prefix_shorter outer.steps at.steps (variant, index) longer).1
-        ∙ (lies_inside laid above).1))
-  one_site laid (in_field _ x v i s first _ has_s p) (in_field _ y w j t second _ has_t q) same =
-      let (earlier, last) = last_steps x.steps y.steps (v, i) (w, j) (rw (p, q) at same) in
-      let outer = one_site laid first second earlier in
-      let variant : v ≡ w = ap (λ (it : ℕ × ℕ). it.0) last in
-      let index : i ≡ j = ap (λ (it : ℕ × ℕ). it.1) last in
-      let inner = some-injective s t (sym has_s ∙ rw (outer, variant, index) has_t) in
-      p ∙ (λ k. field_site (outer k) (variant k) (index k) (inner k)) ∙ sym q
-
-  abbrev pub IsFresh : Site → Bytes → Type 0
-  IsFresh at contents = (i : ℕ) → Within declarations at.type at.address i → contents i ≡ uninit
-
-  -- What tests have found of the enums in it is true.
-  abbrev pub TestsHold : Site → Moment → Type 0
-  TestsHold at now =
-      (site : Site) (variant : ℕ)
-      → Inside at site
-      → is_enum declarations site.type ≡ true
-      → now.facts site.steps variant ≡ true
-      → tag_in site now.contents ≡ some variant
-
-  abbrev pub Holds : Part → Site → Moment → Type 0
-  Holds (whole local) at now =
-      ((value : Value)
-        → value_in at now.contents ≡ some value
-        → (now.locals local ≡ some value) × (is_typed declarations at.type value ≡ true))
-      × ((variant : ℕ)
-          → is_enum declarations at.type ≡ true
-          → tag_in at now.contents ≡ some variant
-          → is_some (value_in at now.contents) ≡ true)
-      × (IsFresh at now.contents ⊎ (is_some (value_in at now.contents) ≡ true))
-      × TestsHold at now
-  Holds (split tag fields) at now =
-      TagHolds tag at now
-      × ((variant index : ℕ) (inner : Concrete)
-          → IsActive tag at now.contents variant
-          → field_type declarations at.type variant index ≡ some inner
-          → Holds (fields variant index) (field_site at variant index inner) now)
-  Holds stays _ _ = Unit
-  Holds no_part _ _ = Unit
-
-  pub record SameInside (part : Part) (at : Site) (old new : Moment) : Type 0 where
-    pub bytes : (i : ℕ) → Within declarations at.type at.address i → new.contents i ≡ old.contents i
-    pub locals : (x : Local) → Uses part x → new.locals x ≡ old.locals x
-    pub facts : (steps : Steps) (variant : ℕ)
-        → is_prefix at.steps steps ≡ true
-        → new.facts steps variant ≡ true
-        → old.facts steps variant ≡ true
-
-  pub record SameOutside (part : Part) (at : Site) (old new : Moment) : Type 0 where
-    pub bytes :
-        (i : ℕ) → (Within declarations at.type at.address i → ⊥) → new.contents i ≡ old.contents i
-    pub locals : (x : Local) → x < frame.scratch → (Uses part x → ⊥) → new.locals x ≡ old.locals x
-    pub facts : (steps : Steps) (variant : ℕ)
-        → (is_prefix at.steps steps ≡ true → ⊥)
-        → new.facts steps variant ≡ true
-        → old.facts steps variant ≡ true
-    pub are_bytes : AreBytes new.contents
-    pub stays_valid :
-        is_some (value_in at old.contents) ≡ true → is_some (value_in at new.contents) ≡ true
-
-  mod _ (at : Site) (old new : Moment)
-      (same_tag : tag_in at new.contents ≡ tag_in at old.contents) where
-    was_active : (tag : Option Local) (variant : ℕ)
-        → IsActive tag at new.contents variant
-        → IsActive tag at old.contents variant
-    was_active none _ active = active
-    was_active (some _) _ active = sym same_tag ∙ active
-
-    tag_stays : (tag : Option Local)
-        → (is_some (value_in at old.contents) ≡ true → is_some (value_in at new.contents) ≡ true)
-        → ((x : Local) → tag ≡ some x → new.locals x ≡ old.locals x)
-        → ((variant : ℕ) → new.facts at.steps variant ≡ true → old.facts at.steps variant ≡ true)
-        → TagHolds tag at old
-        → TagHolds tag at new
-    tag_stays none _ _ _ _ = tt
-    tag_stays (some x) valid locals facts holds =
-        (λ variant reads.
-            let it = holds.0 variant (sym same_tag ∙ reads) in (locals x refl ∙ it.0, valid it.1),
-          λ variant known. same_tag ∙ holds.1 variant (facts variant known))
-
-  pub still_holds : (part : Part) (at : Site) (old new : Moment)
-      → Fits frame part at.type
-      → IsLaid declarations at.type
-      → SameInside part at old new
-      → Holds part at old
-      → Holds part at new
-  still_holds (whole x) at old new _ laid same holds =
-      let value =
-        value_is_local declarations at.type at.address old.contents new.contents same.bytes in
-      (λ v found. let it = holds.0 v (sym value ∙ found) in (same.locals x refl ∙ it.0, it.1),
-        λ variant enum reads.
-          ap is_some value
-          ∙ holds.1 variant enum (
-              sym (
-                tag_is_local declarations (enum_is_named declarations at.type enum laid) at.address
-                  old.contents new.contents same.bytes)
-              ∙ reads),
-        elim holds.2 [
-          | inl fresh ↦ inl λ i within. same.bytes i within ∙ fresh i within
-          | inr valid ↦ inr (ap is_some value ∙ valid)
-        ],
-        λ site variant inside enum known.
-          let (is_laid, prefix, within) = lies_inside laid inside in
-          tag_is_local declarations (enum_is_named declarations site.type enum is_laid) site.address
-            old.contents new.contents (λ i own. same.bytes i (within i own))
-          ∙ holds.3 site variant inside enum (same.facts site.steps variant prefix known))
-  still_holds (split tag fields) at old new fits laid same holds =
-      let named = split_is_named declarations at.type fits.can_split laid in
-      let same_tag =
-        tag_is_local declarations named at.address old.contents new.contents same.bytes in
-      let value =
-        value_is_local declarations at.type at.address old.contents new.contents same.bytes in
-      (tag_stays at old new same_tag tag (λ valid. ap is_some value ∙ valid)
-          (λ x is. same.locals x (inl is))
-          (λ variant. same.facts at.steps variant (prefix_refl at.steps)) holds.0,
-        λ variant index inner active found.
-          let field = field_facts declarations named variant index inner found in
-          still_holds (fields variant index) (field_site at variant index inner) old new
-            (fits.fields_fit variant index inner found) field.0
-            (record {
-              bytes = λ i within. same.bytes i (field.2 at.address i within);
-              locals = λ x uses. same.locals x (inr (variant, index, uses));
-              facts = λ steps n under.
-                  same.facts steps n (prefix_shorter at.steps steps (variant, index) under).0;
-            })
-            (holds.1 variant index inner (was_active at old new same_tag tag variant active) found))
-  still_holds stays _ _ _ _ _ _ _ = tt
-  still_holds no_part _ _ _ _ _ _ _ = tt
-
-  -- A test has found this variant, in a part that is kept whole.
-  pub tested_inside :
-      (x : Local) (at site : Site) (now : Moment) (facts : Steps → ℕ → Bool) (found : ℕ)
-      → IsLaid declarations at.type
-      → Inside at site
-      → tag_in site now.contents ≡ some found
-      → ((other : Site) (variant : ℕ)
-          → Inside at other
-          → facts other.steps variant ≡ true
-          → (now.facts other.steps variant ≡ true)
-            ⊎ ((other.steps ≡ site.steps) × (found ≡ variant)))
-      → Holds (whole x) at now
-      → Holds (whole x) at (record now { facts = facts })
-  tested_inside _ _ _ now _ _ laid inside reads known_by holds = (holds.0, holds.1, holds.2,
-      λ other variant within enum known. elim (known_by other variant within known) [
-        | inl before ↦ holds.3 other variant within enum before
-        | inr (same, is) ↦
-            ap (λ it. tag_in it now.contents) (one_site laid within inside same)
-            ∙ reads
-            ∙ ap some is
-      ])
-
-  -- A test has found this variant.
-  pub holds_tested : (part : Part) (at : Site) (now : Moment) (facts : Steps → ℕ → Bool) (found : ℕ)
-      → Fits frame part at.type
-      → IsLaid declarations at.type
-      → tag_in at now.contents ≡ some found
-      → ((steps : Steps) (variant : ℕ)
-          → facts steps variant ≡ true
-          → (now.facts steps variant ≡ true)
-            ⊎ ((is_prefix steps at.steps ≡ true) × (found ≡ variant)))
-      → Holds part at now
-      → Holds part at (record now { facts = facts })
-  holds_tested (split tag fields) at now facts _ fits laid reads known_by holds =
-      (with_more tag holds.0,
-        λ variant index inner active found.
-          still_holds (fields variant index) (field_site at variant index inner) now _
-            (fits.fields_fit variant index inner found)
-            (field_facts declarations (split_is_named declarations at.type fits.can_split laid)
-              variant index inner found).0
-            (record {
-              bytes = λ _ _. refl;
-              locals = λ _ _. refl;
-              facts = λ steps n under known. elim (known_by steps n known) [
-                | inl before ↦ before
-                | inr (above, _) ↦ absurd (false≢true
-                      (sym (prefix_shorter at.steps steps (variant, index) under).1 ∙ above))
-              ];
-            })
-            (holds.1 variant index inner active found))
+  deeper : (depth more : ℕ) (ty : Concrete)
+      → depth ≤ more
+      → Extends (layout_within declarations depth ty) (layout_within declarations more ty)
+  deeper zero _ _ _ = from_none
+  deeper (suc _) zero _ small = absurd omega
+  deeper (suc depth) (suc more) ty small = go (λ inner. deeper depth more inner omega) ty
     where
-      with_more : (tag : Option Local)
-          → TagHolds tag at now
-          → TagHolds tag at (record now { facts = facts })
-      with_more none _ = tt
-      with_more (some _) it = (it.0,
-          λ variant known. elim (known_by at.steps variant known) [
-            | inl before ↦ it.1 variant before
-            | inr (_, same) ↦ reads ∙ ap some same
-          ])
-  holds_tested (whole x) at now facts found _ laid reads known_by holds =
-      tested_inside x at at now facts found laid (at_top at refl) reads
-        (λ other variant inside known. elim (known_by other.steps variant known) [
-          | inl before ↦ inl before
-          | inr (above, is) ↦
-              inr (same_steps other.steps at.steps above (lies_inside laid inside).1, is)
-        ])
-        holds
-  holds_tested stays _ _ _ _ _ _ _ _ _ = tt
-  holds_tested no_part _ _ _ _ _ _ _ _ _ = tt
+      go :
+          ((ty : Concrete)
+            → Extends (layout_within declarations depth ty) (layout_within declarations more ty))
+          → (ty : Concrete)
+          → Extends
+              (layout_within declarations (suc depth) ty)
+              (layout_within declarations (suc more) ty)
+      go _ (scalar ty) = itself (scalar_layout declarations.target ty)
+      go each (maybe_uninit_of ty) =
+          extends_bind (each ty) λ inner. itself (some (maybe_uninit_layout ty inner))
+      go each (instance_of id arguments) =
+          extends_bind (itself (declarations.types id)) λ definition.
+            extends_bind
+              (extends_bind (composite_extends each (instance_of id arguments))
+                λ plain. itself (some (restricted declarations.target definition.repr.valid plain)))
+              λ layout. itself (some (finished definition layout))
+      go each ty = composite_extends each ty
 
-  -- One field of the active variant has changed.
-  pub holds_around :
-      (tag : Option Local) (fields : ℕ → ℕ → Part) (at : Site) (variant index : ℕ)
-      (inner : Concrete) (old new : Moment)
-      → Fits frame (split tag fields) at.type
-      → IsLaid declarations at.type
-      → ((x : Local) → Uses (split tag fields) x → x < frame.scratch)
-      → field_type declarations at.type variant index ≡ some inner
-      → IsActive tag at old.contents variant
-      → Holds (split tag fields) at old
-      → SameOutside (fields variant index) (field_site at variant index inner) old new
-      → Holds (fields variant index) (field_site at variant index inner) new
-      → SameOutside (split tag fields) at old new × Holds (split tag fields) at new
-  holds_around tag fields at variant index inner old new fits laid small found active holds same
-        changed =
-      (record {
-        bytes = λ i outside. same.bytes i λ within.
-            outside
-              ((field_facts declarations named variant index inner found).2 at.address i within);
-        locals = λ x early unused. same.locals x early λ uses. unused (inr (variant, index, uses));
-        facts = λ steps n outside.
-            same.facts steps n
-              λ under. outside (prefix_shorter at.steps steps (variant, index) under).0;
-        are_bytes = same.are_bytes;
-        stays_valid = λ valid. (kept valid).1;
-      },
-        (new_tag tag active holds.0 λ x is.
-          same.locals x (small x (inl is)) λ uses. fits.tag_is_apart variant index x uses is,
-        λ other j ty now_active.
-          subst⁻¹
-            (λ n.
-              field_type declarations at.type n j ≡ some ty
-              → Holds (fields n j) (field_site at n j ty) new)
-            (one_variant tag other active holds.0 now_active)
-            λ has. each j ty has (compared j index)))
+  pub maybe_uninit_opened : (ty : Concrete) (layout : Layout)
+      → layout_of declarations (maybe_uninit_of ty) ≡ some layout
+      → (inner : Layout) × (layout_of declarations ty ≡ some inner)
+        × (layout_of declarations (maybe_uninit_of ty) ≡ some (maybe_uninit_layout ty inner))
+  maybe_uninit_opened ty _ found =
+      let depth = declarations.limits.max_type_depth in
+      let wrap =
+        λ (inner : Layout). let it : Option Layout = some (maybe_uninit_layout ty inner) in it in
+      let (inner, has_inner, _) = bind_found (layout_within declarations depth ty) wrap found in
+      (inner, extended (deeper depth (suc depth) ty omega) has_inner,
+        ap (λ o. bind o wrap) has_inner)
+
+  abbrev pub LaysOut : Concrete → Field → Type 0
+  LaysOut ty field = layout_of declarations ty ≡ some field.layout
+
+  pub record Opened (ty : Concrete) (layout : Layout) : Type 0 where
+    pub shape : Shape
+    pub types : List (List Concrete)
+    pub has_shape : shape_of declarations ty ≡ some shape
+    pub has_types : variants_of declarations ty ≡ some types
+    pub is_good : GoodShape declarations.target shape
+    pub holds_fields : HoldsFields shape
+    pub fields : Pairwise (Pairwise LaysOut) types shape.variants
+    pub size : layout.size ≡ shape.size
+    pub decodes : (bytes : Bytes) (value : Value)
+        → layout.decode bytes ≡ some value
+        → decode_aggregate declarations.target ty shape bytes ≡ some value
+    pub is_plain :
+        can_split declarations ty ≡ true
+        → (layout.decode ≡ decode_aggregate declarations.target ty shape)
+          × (layout.encode ≡ (aggregate_layout declarations.target ty shape).encode)
+
+  abbrev pub HasLayout : Concrete → Layout → Type 0
+  HasLayout ty layout = layout_of declarations ty ≡ some layout
+
+  abbrev field_at : ℕ → Layout → Field
+  field_at offset layout = record { offset = offset; layout = layout }
+
+  fields_placed : {types : List Concrete} {layouts : List Layout} (slot : List Slot)
+      → Pairwise HasLayout types layouts
+      → length slot ≡ length (map extent_of layouts)
+      → Pairwise LaysOut types (pair_up field_at (map (λ (it : Slot). it.offset) slot) layouts)
+  fields_placed [] no_pairs _ = no_pairs
+  fields_placed (_ ∷ _) no_pairs _ = no_pairs
+  fields_placed [] (next_pair _ _) count = absurd (omega only count)
+  fields_placed (_ ∷ slot) (next_pair first rest) count =
+      next_pair first (fields_placed slot rest (omega only count))
+
+  variants_placed :
+      (repr : Repr) (start : Case → ℕ) {types : List (List Concrete)} {layouts : List (List Layout)}
+      (index : ℕ)
+      → Pairwise (Pairwise HasLayout) types layouts
+      → Pairwise (Pairwise LaysOut) types (
+          pair_up
+            (pair_up field_at)
+            (map
+              (λ (case : Case).
+                map
+                  (λ (it : Slot). it.offset)
+                  (place_in_order case.order (start case) case.extents))
+              (cases_from repr index (map (map extent_of) layouts)))
+            layouts)
+  variants_placed _ _ _ no_pairs = no_pairs
+  variants_placed repr start index (next_pair {b} first rest) =
+      let case = case_of repr index (map extent_of b) in
+      next_pair
+        (fields_placed (place_in_order case.order (start case) case.extents) first
+          (placed_count case.order (start case) case.extents))
+        (variants_placed repr start (index + 1) rest)
+
+  arranged_fields :
+      (repr : Repr) (types : List (List Concrete)) (layouts : List (List Layout)) (shape : Shape)
+      → Pairwise (Pairwise HasLayout) types layouts
+      → arrange declarations repr types layouts ≡ some shape
+      → Pairwise (Pairwise LaysOut) types shape.variants
+  arranged_fields repr types layouts shape laid_out found =
+      let extents = map (map extent_of) layouts in
+      let cases = cases_from repr 0 extents in
+      let plan : Plan = elim repr.tag [
+        | some ty ↦ with_tag_in_front declarations.target cases (width ty / 8)
+        | none ↦ best_plan declarations.target cases
+      ] in
+      let own = shape_from (arrangement_of declarations.target repr extents) layouts in
+      let (_, is) =
+        only_if_found (tags_differ own.tags && is_supported declarations.target repr types own) own
+          found in
+      subst (λ (it : Shape). Pairwise (Pairwise LaysOut) types it.variants) is
+        (variants_placed repr plan.start 0 laid_out)
+
+  unrestricted : (valid : Option (ℕ × ℕ)) (plain : Layout)
+      → ((restricted declarations.target valid plain).size ≡ plain.size)
+        × ((bytes : Bytes) (value : Value)
+            → (restricted declarations.target valid plain).decode bytes ≡ some value
+            → plain.decode bytes ≡ some value)
+        × (not (is_some valid) ≡ true
+            → ((restricted declarations.target valid plain).decode ≡ plain.decode)
+              × ((restricted declarations.target valid plain).encode ≡ plain.encode))
+  unrestricted none _ = (refl, λ _ _ found. found, λ _. (refl, refl))
+  unrestricted (some bounds) plain = (refl, decodes, λ wrong. absurd (false≢true wrong))
     where
-      named : Named declarations at.type
-      named = split_is_named declarations at.type fits.can_split laid
+      gap : Niche
+      gap = (restricted declarations.target (some bounds) plain).niche
 
-      own_variant : (tag : Option Local) (n : ℕ)
-          → TagFits frame tag at.type
-          → IsActive tag at old.contents variant
-          → tag_in at old.contents ≡ some n
-          → n < variant_count declarations at.type
-          → tag_in at old.contents ≡ some variant
-      own_variant none n one first reads exists =
-          reads ∙ ap some let e : n ≡ variant = omega only (one, first, exists) in e
-      own_variant (some _) _ _ reads _ _ = reads
+      decodes : (bytes : Bytes) (value : Value)
+          → bind (if_outside declarations.target gap bytes) plain.decode ≡ some value
+          → plain.decode bytes ≡ some value
+      decodes bytes value found =
+          let (kept, outside, decoded) =
+            bind_found (if_outside declarations.target gap bytes) plain.decode found in
+          let (n, _, allowed) =
+            bind_found
+              (read_number declarations.target.endianness gap.bytes.size
+                (from_offset gap.bytes.start bytes))
+              (λ n. only_if (not (in_niche gap n)) bytes) outside in
+          ap plain.decode (only_if_found (not (in_niche gap n)) bytes allowed).1 ∙ decoded
 
-      kept :
-          is_some (value_in at old.contents) ≡ true
-          → (tag_in at new.contents ≡ some variant) × (is_some (value_in at new.contents) ≡ true)
-      kept valid =
-          let (value, decodes) = some_found (value_in at old.contents) valid in
-          let parts = taken_apart declarations named at.address old.contents value decodes in
-          still_valid declarations named variant index at.address inner old.contents new.contents
-            value fits.can_split found decodes
-            (own_variant tag parts.0 fits.tag_fits active parts.3 parts.4) same.are_bytes same.bytes
-            same.stays_valid
+  abbrev named_layout : (Concrete → Option Layout) → TypeId → GenericArgs → Option Layout
+  named_layout field id arguments = bind (declarations.types id) λ definition.
+      bind
+        (bind (composite_layout declarations field (instance_of id arguments))
+          λ plain. some (restricted declarations.target definition.repr.valid plain))
+        λ layout. some (finished definition layout)
 
-      one_variant : (tag : Option Local) (other : ℕ)
-          → IsActive tag at old.contents variant
-          → TagHolds tag at old
-          → IsActive tag at new.contents other
-          → other ≡ variant
-      one_variant none _ was _ is = is ∙ sym was
-      one_variant (some _) other was it is =
-          some-injective other variant (sym is ∙ (kept (it.0 variant was).1).0)
+  opened_by :
+      (field : Concrete → Option Layout) (id : TypeId) (arguments : GenericArgs) (layout : Layout)
+      → ((ty : Concrete) (it : Layout) → field ty ≡ some it → HasLayout ty it)
+      → shape_of declarations (instance_of id arguments)
+        ≡ shape_by declarations field (instance_of id arguments)
+      → named_layout field id arguments ≡ some layout
+      → Opened (instance_of id arguments) layout
+  opened_by field id arguments layout each same_shape found =
+      let ty : Concrete = instance_of id arguments in
+      let target = declarations.target in
+      let (definition, is_defined, a) =
+        bind_found (declarations.types id)
+          (λ definition.
+            bind
+              (bind (composite_layout declarations field ty)
+                λ plain. some (restricted target definition.repr.valid plain))
+              λ layout. some (finished definition layout))
+          found in
+      let (limited, b, is_layout) =
+        bind_found
+          (bind (composite_layout declarations field ty)
+            λ plain. some (restricted target definition.repr.valid plain))
+          (λ layout. some (finished definition layout)) a in
+      let (plain, c, is_limited) =
+        bind_found (composite_layout declarations field ty)
+          (λ plain. some (restricted target definition.repr.valid plain)) b in
+      let (small, d, is_plain) =
+        bind_found (bind (shape_by declarations field ty) (if_small declarations))
+          (λ shape. some (aggregate_layout target ty shape)) c in
+      let (shape, has_shape, is_small) =
+        bind_found (shape_by declarations field ty) (if_small declarations) d in
+      let (again, _, e) =
+        bind_found (declarations.types id)
+          (λ again.
+            bind (variants_of declarations ty) λ types.
+              bind (traverse (traverse field) types) (arrange declarations again.repr types))
+          has_shape in
+      let (types, has_types, g) =
+        bind_found (variants_of declarations ty)
+          (λ types. bind (traverse (traverse field) types) (arrange declarations again.repr types))
+          e in
+      let (layouts, laid_out, h) =
+        bind_found (traverse (traverse field) types) (arrange declarations again.repr types) g in
+      let usable =
+        instance_is_usable declarations
+          (layout_within declarations declarations.limits.max_type_depth)
+          (is_proper_within declarations declarations.limits.max_type_depth) id arguments shape
+          (same_shape ∙ has_shape) in
+      let fields =
+        arranged_fields again.repr types layouts shape
+          (traversed _ (traverse field) (traversed HasLayout field each) types layouts laid_out)
+          h in
+      let is : finished definition
+            (restricted target definition.repr.valid (aggregate_layout target ty shape))
+          ≡ layout =
+        ap (finished definition) (
+          ap (restricted target definition.repr.valid) (
+            ap (aggregate_layout target ty) (only_if_found _ shape is_small).1
+            ∙ some-injective _ _ is_plain)
+          ∙ some-injective _ _ is_limited)
+        ∙ some-injective _ _ is_layout in
+      let facts = unrestricted definition.repr.valid (aggregate_layout target ty shape) in
+      subst (Opened ty) is (record {
+        shape = shape;
+        types = types;
+        has_shape = same_shape ∙ has_shape;
+        has_types = has_types;
+        is_good = usable_is_good target shape usable;
+        holds_fields = usable_holds shape usable;
+        fields = fields;
+        size = facts.0;
+        decodes = facts.1;
+        is_plain = λ splits. facts.2 (rw is_defined at splits);
+      })
 
-      new_tag : (tag : Option Local)
-          → IsActive tag at old.contents variant
-          → TagHolds tag at old
-          → ((x : Local) → tag ≡ some x → new.locals x ≡ old.locals x)
-          → TagHolds tag at new
-      new_tag none _ _ _ = tt
-      new_tag (some x) was it locals =
-          tag_stays at old new ((kept (it.0 variant was).1).0 ∙ sym was) (some x)
-            (λ valid. (kept valid).1) locals
-            (λ n. same.facts at.steps n λ under.
-              let both = prefix_shorter at.steps at.steps (variant, index) under in
-              false≢true (sym both.1 ∙ both.0))
-            it
+  pub layout_of_part : (ty : Concrete) (layout : Layout)
+      → layout_within declarations declarations.limits.max_type_depth ty ≡ some layout
+      → layout_of declarations ty ≡ some layout
+  layout_of_part ty _ =
+      let depth = declarations.limits.max_type_depth in extended (deeper depth (suc depth) ty omega)
 
-      each : (j : ℕ) (ty : Concrete)
-          → field_type declarations at.type variant j ≡ some ty
-          → (j ≡ index) ⊎ (j ≡ index → ⊥)
-          → Holds (fields variant j) (field_site at variant j ty) new
-      each j ty has (inl e) =
-          subst⁻¹ (λ n. Holds (fields variant n) (field_site at variant n ty) new) e
-            (subst⁻¹ (λ it. Holds (fields variant index) (field_site at variant index it) new)
-              (some-injective ty inner
-                (sym has ∙ ap (field_type declarations at.type variant) e ∙ found))
-              changed)
-      each j ty has (inr other) =
-          still_holds (fields variant j) (field_site at variant j ty) old new
-            (fits.fields_fit variant j ty has) (field_facts declarations named variant j ty has).0
-            (record {
-              bytes = λ i mine. same.bytes i λ theirs. other (
-                  one_field declarations named variant j index at.address i ty inner has found mine
-                    theirs);
-              locals = λ x mine.
-                  same.locals x (small x (inr (variant, j, mine)))
-                    λ theirs. other (fits.fields_are_apart variant j variant index x mine theirs).1;
-              facts = λ steps n mine. same.facts steps n λ theirs.
-                  other (prefix_forks at.steps steps (variant, j) (variant, index) mine theirs);
-            })
-            (holds.1 variant j ty active has)
+  pub opened : (id : TypeId) (arguments : GenericArgs) (layout : Layout)
+      → layout_of declarations (instance_of id arguments) ≡ some layout
+      → Opened (instance_of id arguments) layout
+  opened id arguments layout =
+      opened_by (layout_within declarations declarations.limits.max_type_depth) id arguments layout
+        (λ ty _. extended (
+          deeper declarations.limits.max_type_depth (suc declarations.limits.max_type_depth) ty
+            omega))
+        refl
 
-  array_is_no_enum : (ty : Concrete) → Fits frame stays ty → is_enum declarations ty ≡ true → ⊥
-  array_is_no_enum ty (element, count, is) enum =
-      let several = (enum_facts declarations (array_of element count) (rw is at enum)).0 in
-      omega only several
+  pub elements_laid : (element : Concrete) (inner : Layout) (start count : ℕ)
+      → HasLayout element inner
+      → Pairwise LaysOut (repeat count element) (elements inner start count)
+  elements_laid _ _ _ zero _ = no_pairs
+  elements_laid element inner start (suc count) has =
+      next_pair has (elements_laid element inner (start + inner.size) count has)
 
-  pub test_holds : (part : Part) (at : Site) (now : Moment) (variant : ℕ)
-      → Fits frame part at.type
-      → is_enum declarations at.type ≡ true
-      → Holds part at now
-      → now.facts at.steps variant ≡ true
-      → tag_in at now.contents ≡ some variant
-  test_holds (whole _) at _ variant _ enum holds = holds.3 at variant (at_top at refl) enum
-  test_holds (split (some _) _) _ _ variant _ _ holds = holds.0.1 variant
-  test_holds (split none _) at _ _ fits enum _ =
-      absurd (omega only (fits.tag_fits, (enum_facts declarations at.type enum).0))
-  test_holds stays at _ _ fits enum _ = absurd (array_is_no_enum at.type fits enum)
-  test_holds no_part _ _ _ fits _ _ = absurd fits
-
-  -- What `variant_at` finds, the part's locals give.
-  pub variant_held : (part : Part) (at : Site) (now : Moment) (variant : ℕ)
-      → Fits frame part at.type
-      → IsLaid declarations at.type
-      → is_enum declarations at.type ≡ true
-      → Holds part at now
-      → tag_in at now.contents ≡ some variant
-      → (evaluate frame.context now.locals (variant_in part) ≡ gives (int u32 (pos variant)))
-        × (variant < variant_count declarations at.type)
-  variant_held part at now variant fits laid enum holds reads = go part fits holds
-    where
-      opened :
-          is_some (value_in at now.contents) ≡ true
-          → (values : Values) × (value_in at now.contents ≡ some (aggregate at.type variant values))
-            × (variant < variant_count declarations at.type)
-      opened valid =
-          let (value, decodes) = some_found (value_in at now.contents) valid in
-          let parts =
-            taken_apart declarations (enum_is_named declarations at.type enum laid) at.address
-              now.contents value decodes in
-          let e = some-injective parts.0 variant (sym parts.3 ∙ reads) in
-          (parts.1, decodes ∙ ap some (sym parts.2 ∙ ap (λ n. aggregate at.type n parts.1) e),
-            subst (λ n. n < variant_count declarations at.type) e parts.4)
-
-      go : (part : Part)
-          → Fits frame part at.type
-          → Holds part at now
-          → (evaluate frame.context now.locals (variant_in part) ≡ gives (int u32 (pos variant)))
-            × (variant < variant_count declarations at.type)
-      go (whole _) _ it =
-          let (_, decodes, exists) = opened (it.1 variant enum reads) in
-          (rw (it.0 _ decodes).0, exists)
-      go (split (some _) _) _ it =
-          (rw (it.0.0 variant reads).0, (opened (it.0.0 variant reads).1).2)
-      go (split none _) fits _ =
-          absurd (omega only (fits.tag_fits, (enum_facts declarations at.type enum).0))
-      go stays fits _ = absurd (array_is_no_enum at.type fits enum)
-      go no_part fits _ = absurd fits
-
-  -- The byte is in an array that stays in the storage.
-  abbrev pub InStaying : Part → Site → ℕ → Type 0
-  InStaying stays at i = Within declarations at.type at.address i
-  InStaying (split none fields) at i =
-      (index : ℕ) × (inner : Concrete) × (field_type declarations at.type 0 index ≡ some inner)
-      × InStaying (fields 0 index) (field_site at 0 index inner) i
-  InStaying _ _ _ = ⊥
-
-  pub nothing_stays : (part : Part) (at : Site) (i : ℕ) → HasNoPlace part → InStaying part at i → ⊥
-  nothing_stays stays _ _ never _ = never
-  nothing_stays (split none fields) at i each (index, inner, _, deeper) =
-      nothing_stays (fields 0 index) (field_site at 0 index inner) i (each 0 index) deeper
-  nothing_stays (split (some _) _) _ _ _ never = never
-  nothing_stays (whole _) _ _ _ never = never
-  nothing_stays no_part _ _ _ never = never
-
-  pub staying_is_within : (part : Part) (at : Site) (i : ℕ)
-      → Fits frame part at.type
-      → IsLaid declarations at.type
-      → InStaying part at i
-      → Within declarations at.type at.address i
-  staying_is_within stays _ _ _ _ within = within
-  staying_is_within (split none fields) at i fits laid (index, inner, found, deeper) =
-      let field =
-        field_facts declarations (split_is_named declarations at.type fits.can_split laid) 0 index
-          inner found in
-      field.2 at.address i (
-        staying_is_within (fields 0 index) (field_site at 0 index inner) i
-          (fits.fields_fit 0 index inner found) field.0 deeper)
-  staying_is_within (split (some _) _) _ _ _ _ never = absurd never
-  staying_is_within (whole _) _ _ _ _ never = absurd never
-  staying_is_within no_part _ _ _ _ never = absurd never
-
-  -- Only bytes of arrays that stay have changed.
-  pub holds_beside : (part : Part) (at : Site) (now : Moment) (contents : Bytes)
-      → Fits frame part at.type
-      → IsLaid declarations at.type
-      → ((i : ℕ)
-          → Within declarations at.type at.address i
-          → (InStaying part at i → ⊥)
-          → contents i ≡ now.contents i)
-      → Holds part at now
-      → Holds part at (record now { contents = contents })
-  holds_beside stays _ _ _ _ _ _ _ = tt
-  holds_beside no_part _ _ _ _ _ _ _ = tt
-  holds_beside (split none fields) at now contents fits laid same holds = (tt,
-      λ variant index inner first.
-        subst⁻¹
-          (λ n.
-            field_type declarations at.type n index ≡ some inner
-            → Holds (fields n index) (field_site at n index inner)
-                (record now { contents = contents }))
-          first
-          λ found.
-            let named = split_is_named declarations at.type fits.can_split laid in
-            let field = field_facts declarations named 0 index inner found in
-            holds_beside (fields 0 index) (field_site at 0 index inner) now contents
-              (fits.fields_fit 0 index inner found) field.0
-              (λ i mine apart. same i (field.2 at.address i mine) λ (j, ty, has, deeper).
-                let theirs =
-                  staying_is_within (fields 0 j) (field_site at 0 j ty) i
-                    (fits.fields_fit 0 j ty has) (field_facts declarations named 0 j ty has).0
-                    deeper in
-                let e =
-                  one_field declarations named 0 j index at.address i ty inner has found theirs
-                    mine in
-                let is =
-                  some-injective ty inner
-                    (sym has ∙ ap (field_type declarations at.type 0) e ∙ found) in
-                apart
-                  (coe 0 1 (k. InStaying (fields 0 (e k)) (field_site at 0 (e k) (is k)) i) deeper))
-              (holds.1 0 index inner refl found))
-  holds_beside (split (some tag) fields) at now contents fits laid same holds =
-      still_holds (split (some tag) fields) at now _ fits laid
+  pub opened_array : (element : Concrete) (count : ℕ) (layout : Layout)
+      → layout_of declarations (array_of element count) ≡ some layout
+      → Opened (array_of element count) layout
+  opened_array element count layout found =
+      let ty : Concrete = array_of element count in
+      let depth = declarations.limits.max_type_depth in
+      let (small, a, is_plain) =
+        bind_found (bind (shape_of declarations ty) (if_small declarations))
+          (λ shape. some (aggregate_layout declarations.target ty shape)) found in
+      let (shape, has_shape, is_small) =
+        bind_found (shape_of declarations ty) (if_small declarations) a in
+      let (inner, has_inner, is_shape) =
+        bind_found (layout_within declarations depth element) (λ it. some (array_shape it count))
+          has_shape in
+      subst (Opened ty)
+        (ap (aggregate_layout declarations.target ty) (
+            some-injective (array_shape inner count) shape is_shape
+            ∙ (only_if_found _ shape is_small).1)
+          ∙ some-injective _ _ is_plain)
         (record {
-          bytes = λ i within. same i within λ never. never;
-          locals = λ _ _. refl;
-          facts = λ _ _ _ known. known;
+          shape = array_shape inner count;
+          types = [ repeat count element ];
+          has_shape = has_shape ∙ std.Path.sym is_shape;
+          has_types = refl;
+          is_good = array_is_good declarations.target inner count inner.align;
+          holds_fields = array_holds inner count;
+          fields =
+              next_pair
+                (elements_laid element inner 0 count
+                  (extended (deeper depth (suc depth) element omega) has_inner))
+                no_pairs;
+          size = refl;
+          decodes = λ _ _ same. same;
+          is_plain = λ _. (refl, refl);
         })
-        holds
-  holds_beside (whole x) at now contents fits laid same holds =
-      still_holds (whole x) at now _ fits laid
+
+  pub opened_vector : (lane : Concrete) (count : ℕ) (layout : Layout)
+      → layout_of declarations (simd_of lane count) ≡ some layout
+      → Opened (simd_of lane count) layout
+  opened_vector lane count layout found =
+      let ty : Concrete = simd_of lane count in
+      let depth = declarations.limits.max_type_depth in
+      let aligned = λ (it : Layout).
+        let shape : Shape = record (array_shape it count) { align = count * it.size } in shape in
+      let (small, a, is_plain) =
+        bind_found (bind (shape_of declarations ty) (if_small declarations))
+          (λ shape. some (aggregate_layout declarations.target ty shape)) found in
+      let (shape, has_shape, is_small) =
+        bind_found (shape_of declarations ty) (if_small declarations) a in
+      let test = only_if (is_vector lane count) lane in
+      let (inner, has_inner, is_shape) =
+        bind_found (bind test (layout_within declarations depth)) (λ it. some (aligned it))
+          has_shape in
+      let (own, passes, laid) = bind_found test (layout_within declarations depth) has_inner in
+      let is_lane = (only_if_found _ lane passes).1 in
+      subst (Opened ty)
+        (ap (aggregate_layout declarations.target ty)
+            (some-injective (aligned inner) shape is_shape ∙ (only_if_found _ shape is_small).1)
+          ∙ some-injective _ _ is_plain)
         (record {
-          bytes = λ i within. same i within λ never. never;
-          locals = λ _ _. refl;
-          facts = λ _ _ _ known. known;
+          shape = aligned inner;
+          types = [ repeat count lane ];
+          has_shape = has_shape ∙ std.Path.sym is_shape;
+          has_types = refl;
+          is_good = array_is_good declarations.target inner count (count * inner.size);
+          holds_fields = array_holds inner count;
+          fields =
+              next_pair
+                (elements_laid lane inner 0 count (
+                  extended (deeper depth (suc depth) lane omega)
+                    (ap (layout_within declarations depth) is_lane ∙ laid)))
+                no_pairs;
+          size = refl;
+          decodes = λ _ _ same. same;
+          is_plain = λ never. absurd (false≢true never);
         })
-        holds
+
+-- A load reads only its type's own bytes.
+pub record IsLocal (layout : Layout) : Type 0 where
+  pub same : (a b : Bytes) → Agree layout.size a b → layout.decode a ≡ layout.decode b
+
+mod _ (target : Target) where
+  by_number : (size : ℕ) (k : ℕ → Option Value) (a b : Bytes)
+      → Agree size a b
+      → bind (read_number target.endianness size a) k
+        ≡ bind (read_number target.endianness size b) k
+  by_number size k a b agree = ap (λ it. bind it k) (same_number target.endianness size a b agree)
+
+  same_tests : (size : ℕ) (p q : ℕ → Bool)
+      → ((i : ℕ) → i < size → p i ≡ q i)
+      → all_below size p ≡ all_below size q
+  same_tests zero _ _ _ = refl
+  same_tests (suc size) p q each = rw (same_tests size p q λ i small. each i omega, each size omega)
+
+  pointer_is_local : (lowest : ℕ) → IsLocal (pointer_layout target lowest)
+  pointer_is_local lowest = record {
+    same = λ a b agree.
+        rw (same_number target.endianness (word_bytes target) a b agree, provenances a b agree);
+  }
+    where
+      provenances : (a b : Bytes)
+          → Agree (word_bytes target) a b
+          → read_provenance (word_bytes target) a ≡ read_provenance (word_bytes target) b
+      provenances a b agree =
+          let first = agree 0 (has_bytes target target.pointer_size).0 in
+          ap₂ (λ (holds : Bool) (it : Byte). cond holds (byte_provenance it) no_provenance)
+            (same_tests (word_bytes target)
+              (λ i. same_provenance (byte_provenance (a i)) (byte_provenance (a 0)))
+              (λ i. same_provenance (byte_provenance (b i)) (byte_provenance (b 0)))
+              λ i small.
+                ap₂ (λ (x y : Byte). same_provenance (byte_provenance x) (byte_provenance y))
+                  (agree i small) first)
+            first
+
+  scalar_is_local :
+      (ty : Ty)
+      → elim (scalar_layout target ty) as (λ _. Type 0) [ some it ↦ IsLocal it | none ↦ Unit ]
+  scalar_is_local Ty.unit = record { same = λ _ _ _. refl }
+  scalar_is_local Ty.bool = record { same = by_number 1 _ }
+  scalar_is_local (Ty.int ty) = record { same = by_number (width ty / 8) _ }
+  scalar_is_local (Ty.float format) = record { same = by_number (float_size format) _ }
+  scalar_is_local (Ty.maybe_nan format) = record { same = by_number (float_size format) _ }
+  scalar_is_local raw_pointer = pointer_is_local 0
+  scalar_is_local non_null = pointer_is_local 1
+  scalar_is_local _ = tt
+
+  same_list : (size : ℕ) (a b : Bytes) → Agree size a b → to_list size a ≡ to_list size b
+  same_list zero _ _ _ = refl
+  same_list (suc size) a b agree =
+      rw (same_list size (λ i. a (suc i)) (λ i. b (suc i)) λ i small. agree (suc i) omega,
+        agree 0 omega)
+
+  pub same_field : (field : Field) (a b : Bytes)
+      → IsLocal field.layout
+      → ((i : ℕ) → in_range (field_range field) i ≡ true → a i ≡ b i)
+      → field.layout.decode (from_offset field.offset a)
+        ≡ field.layout.decode (from_offset field.offset b)
+  same_field field _ _ local agree =
+      local.same _ _ λ i small. agree (field.offset + i) (grind_qf only small)
+
+  same_fields : (fields : List Field) (a b : Bytes)
+      → OfFields IsLocal fields
+      → ((i : ℕ) → Covered target fields i → a i ≡ b i)
+      → decode_fields fields a ≡ decode_fields fields b
+  same_fields [] _ _ _ _ = refl
+  same_fields (field ∷ rest) a b each agree =
+      rw (same_fields rest a b each.1 λ i it. agree i (inr it),
+        same_field field a b each.0 λ i it. agree i (inl it))
+
+  shape_is_local : (ty : Concrete) (shape : Shape)
+      → GoodShape target shape
+      → All (OfFields IsLocal) shape.variants
+      → IsLocal (aggregate_layout target ty shape)
+  shape_is_local ty shape good each = record {
+    same = λ a b agree.
+        ap₂
+          (λ (found : Option ℕ) (k : ℕ → Option Value). bind (bind found (variant_of_tag shape)) k)
+          (same_number target.endianness shape.tag.size (from_offset shape.tag.start a)
+            (from_offset shape.tag.start b)
+            λ i small. agree (shape.tag.start + i) (omega only (small, good.tag_inside)))
+          (fun_ext λ variant. in_variant a b agree variant (get_elem? shape.variants variant) refl);
+  }
+    where
+      rest : Bytes → ℕ → List Field → Option Value
+      rest bytes variant fields =
+          bind (decode_fields fields bytes) λ values. some (aggregate ty variant values)
+
+      in_variant : (a b : Bytes)
+          → Agree shape.size a b
+          → (variant : ℕ) (found : Option (List Field)) → get_elem? shape.variants variant ≡ found
+          → bind found (rest a variant) ≡ bind found (rest b variant)
+      in_variant _ _ _ _ none _ = refl
+      in_variant a b agree variant (some fields) e = rw (
+          same_fields fields a b (all_at _ shape.variants variant fields each e)
+            λ i covered. agree i ((good.variant variant fields e).inside i covered))
+
+pub layout_is_local : (declarations : Declarations) (ty : Concrete) (layout : Layout)
+    → layout_of declarations ty ≡ some layout
+    → IsLocal layout
+layout_is_local declarations = of_every_layout declarations IsLocal (record {
+  of_scalar = scalar_is_local declarations.target;
+  of_maybe_uninit = λ ty inner _. record {
+    same = λ a b agree. rw (same_list declarations.target inner.size a b agree);
+  };
+  of_shape = λ depth ty shape each found _.
+      let good =
+        shape_is_good IsLocal declarations (layout_within declarations depth) each
+          (is_proper_within declarations depth) ty shape found in
+      shape_is_local declarations.target ty shape good.0 good.1;
+  of_restricted = λ _ _ bounds plain _ _ local. record {
+    same = λ a b agree.
+        limited (restricted declarations.target (some bounds) plain).niche plain a b
+          (local.same a b agree)
+          (same_number declarations.target.endianness plain.size (from_offset 0 a) (from_offset 0 b)
+            λ i small. agree (0 + i) omega);
+  };
+  with_niche = λ _ _ local. record { same = local.same };
+})
+  where
+    limited : (gap : Niche) (plain : Layout) (a b : Bytes) {m n : Option ℕ}
+        → plain.decode a ≡ plain.decode b
+        → m ≡ n
+        → bind (bind m λ it. only_if (not (in_niche gap it)) a) plain.decode
+          ≡ bind (bind n λ it. only_if (not (in_niche gap it)) b) plain.decode
+    limited _ _ _ _ {n = none} _ e = rw e
+    limited gap plain a b {n = some it} same e =
+        rw e
+          (elim (not (in_niche gap it))
+            as (λ c. bind (only_if c a) plain.decode ≡ bind (only_if c b) plain.decode) [
+              | true ↦ same
+              | false ↦ refl
+            ])

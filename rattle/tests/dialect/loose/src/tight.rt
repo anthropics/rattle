@@ -1,11 +1,10 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A type with only the lawful impls, and a function that needs them.
+load("//tests:defs.bzl", "program_test")
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Tight(pub u8);
-
-pub fn is_less<T: Ord>(one: &T, other: &T) -> bool {
-    one < other
-}
+program_test(
+    name = "loose_library",
+    status = 0,
+    deps = ["//library/std"],
+)

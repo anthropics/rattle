@@ -1,145 +1,93 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! What the recording compiler prints of each function, for `frames` to read.
+# report.sh PROFILE COPY [ROWS]: sums a profile from `perf record` by source function, for each of its events.
+#
+# COPY is what `frames` printed, and has to be the file that ran. With ROWS as `stacks`, this prints
+# each event's inlined stacks instead, outermost first, with their counts.
+set -euo pipefail
+[ $# -ge 2 ] || { echo "usage: report.sh PROFILE COPY [ROWS|stacks]" >&2; exit 2; }
 
-#![targets("x86_64-linux")]
-#![dialect(Rust)]
+profile=$1 copy=$(realpath "$2") rows=${3:-25}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export LC_ALL=C DEBUGINFOD_URLS=
 
-use base::Name;
-use encoding::{DecodeError, Decoder, Encode, Encoder};
+HEX='function hex(text, at, number) {
+  sub(/^0x/, "", text)
+  for (at = 1; at <= length(text); at++) number = 16 * number + index("123456789abcdef", substr(text, at, 1))
+  return number
+}'
 
-/// Each record starts with this, so a build's other output may lie between them.
-const MARK: &[u8] = b"\0rattle frames\0";
+# Prints an event, a count and a place, which is an address in the copy or another file's name.
+samples() {
+  readelf --segments --wide "$copy" | awk '$1 == "LOAD" { print $2, $3, $5 }' > "$work/segments"
+  perf script --input "$profile" --hide-call-graph --fields period,event,ip,dso,dsoff | COPY=$copy awk "$HEX"'
+    NR == FNR { start[NR] = hex($1); address[NR] = hex($2); size[NR] = hex($3); next }
+    {
+      file = substr($0, index($0, "(") + 1)
+      offset = match(file, /\+0x[0-9a-f]+\)$/) ? hex(substr(file, RSTART + 1, RLENGTH - 2)) : 0
+      sub(/(\+0x[0-9a-f]+)?\)$/, "", file)
 
-pub struct Record {
-    pub code: Fingerprint,
-    /// The function's own comes first, and each caller before its callees.
-    pub frames: Vec<Frame>,
-    /// Its instructions, from its first byte on.
-    pub runs: Vec<Run>,
+      place = "(" file ")"
+      if (file == ENVIRON["COPY"])
+        for (n in start)
+          if (start[n] <= offset && offset < start[n] + size[n]) place = sprintf("0x%x", address[n] + offset - start[n])
+      sub(/:$/, "", $2)
+      counts[$2 "\t" place] += $1
+    }
+    END { for (key in counts) printf "%s\t%.0f\n", key, counts[key] }' "$work/segments" -
 }
 
-pub struct Frame {
-    pub function: Name,
-    pub caller: u32,
+# Adds each place's stack.
+with_stacks() {
+  cut -f 2 "$work/samples" | grep ^0x | sort -u > "$work/addresses" ||
+    { echo "report.sh: $profile has no sample in $copy" >&2; exit 1; }
+
+  llvm-addr2line --exe "$copy" --addresses --functions --inlines < "$work/addresses" | awk -F '\t' '
+    NR == FNR && /^0x/ { place = $0; line = 0; next }
+    NR == FNR { if (line++ % 2 == 0) { sub(/#[0-9a-f]+$/, ""); stack[place] = $0 (line > 1 ? ";" stack[place] : "") }; next }
+    { print $0 "\t" ($2 in stack ? stack[$2] : $2) }' - "$work/samples"
 }
 
-#[derive(Clone, Copy)]
-pub struct Run {
-    pub length: u32,
-    /// The innermost.
-    pub frame: u32,
+# Prints an event, a table's title, a share and a row's name.
+shares() {
+  awk -F '\t' "$HEX"'
+    function add(table, row) { sums[$1 "\t" table "\t" row] += $3 }
+    {
+      totals[$1] += $3
+      depth = split($4, stack, ";")
+      add("1. By its own code", stack[depth])
+
+      split("", seen)
+      for (at = 1; at <= depth; at++) if (!seen[stack[at]]++) add("2. With what is inlined into it", stack[at])
+
+      for (at = depth; at > 1 && stack[at] ~ /^(core|os|access|heap|global|alloc|std)::/; at--);
+      add("3. With the library code that it inlines", stack[at])
+      if (at < depth) add("4. By inlined call of the library", stack[at] " > " stack[at + 1])
+
+      crate = stack[1]
+      if (!sub(/::.*/, "", crate)) next
+      add("5. By crate, with the size of the 64-byte lines that have samples", crate)
+      if (!is_sampled[$1, int(hex($2) / 64)]++) lines[$1, crate]++
+    }
+    END {
+      for (key in sums) {
+        split(key, part, "\t")
+        size = part[2] ~ /^5/ ? sprintf(" (%.0f KiB)", lines[part[1], part[3]] / 16) : ""
+        printf "%s\t%s\t%.2f\t%s\n", part[1], part[2], 100 * sums[key] / totals[part[1]], part[3] size
+      }
+    }'
 }
 
-/// Recognizes a function's code in an executable.
-pub struct Fingerprint {
-    length: u32,
-    /// The start and end of each range that the linker writes.
-    holes: Vec<(u32, u32)>,
-    checksum: u64,
-}
+samples > "$work/samples"
+with_stacks > "$work/stacks"
 
-impl Fingerprint {
-    pub fn of(code: &object::Code) -> Fingerprint {
-        let holes: Vec<(u32, u32)> = code
-            .relocations()
-            .iter()
-            .map(|it| (it.offset(), it.end() as u32))
-            .collect();
-        Fingerprint {
-            length: code.bytes().len() as u32,
-            checksum: checksum(code.bytes(), &holes),
-            holes,
-        }
-    }
-
-    pub fn is_at_start_of(&self, bytes: &[u8]) -> bool {
-        let length = self.length as usize;
-        length <= bytes.len() && checksum(&bytes[..length], &self.holes) == self.checksum
-    }
-}
-
-fn checksum(code: &[u8], holes: &[(u32, u32)]) -> u64 {
-    let mut bytes = code.to_vec();
-    for (start, end) in holes {
-        bytes[*start as usize..*end as usize].fill(0);
-    }
-    u64::from_le_bytes(encoding::checksum_of(&bytes))
-}
-
-impl Record {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let encoded = encoding::to_bytes(self);
-        let mut bytes = MARK.to_vec();
-        bytes.extend_from_slice(&(encoded.len() as u32).to_le_bytes());
-        bytes.extend_from_slice(&encoded);
-        bytes
-    }
-
-    /// `None` if one is damaged.
-    pub fn all_in(mut output: &[u8]) -> Option<Vec<Record>> {
-        let mut records = Vec::new();
-        while !output.is_empty() {
-            if !output.starts_with(MARK) {
-                output = &output[1..];
-                continue;
-            }
-            let (length, rest) = output[MARK.len()..].split_first_chunk::<4>()?;
-            let (encoded, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
-            records.push(encoding::from_bytes(encoded).ok()?);
-            output = rest;
-        }
-        Some(records)
-    }
-}
-
-impl Encode for Record {
-    fn encode(&self, out: &mut Encoder) {
-        (self.code.length, self.code.checksum).encode(out);
-        out.write_list(&self.code.holes);
-        out.write_list(&self.frames);
-        out.write_list(&self.runs);
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Record, DecodeError> {
-        let (length, checksum) = <(u32, u64)>::decode(input)?;
-        let code = Fingerprint {
-            length,
-            checksum,
-            holes: input.read_list()?,
-        };
-        Ok(Record {
-            code,
-            frames: input.read_list()?,
-            runs: input.read_list()?,
-        })
-    }
-}
-
-impl Encode for Frame {
-    fn encode(&self, out: &mut Encoder) {
-        self.function.encode(out);
-        self.caller.encode(out);
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Frame, DecodeError> {
-        Ok(Frame {
-            function: Name::decode(input)?,
-            caller: u32::decode(input)?,
-        })
-    }
-}
-
-impl Encode for Run {
-    fn encode(&self, out: &mut Encoder) {
-        (self.length, self.frame).encode(out);
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Run, DecodeError> {
-        Ok(Run {
-            length: u32::decode(input)?,
-            frame: u32::decode(input)?,
-        })
-    }
-}
+if [ "$rows" = stacks ]; then
+  awk -F '\t' '{ sums[$1 ";" $4] += $3 } END { for (key in sums) printf "%s %.0f\n", key, sums[key] }' "$work/stacks" | sort
+  exit
+fi
+shares < "$work/stacks" | sort -t $'\t' -k 1,2 -k 3,3nr | awk -F '\t' -v rows="$rows" '
+  !shown[$1, $2]++ { printf "\n%s: %s\n", $1, $2 }
+  shown[$1, $2] <= rows + 0 { printf "%7.2f%%  %s\n", $3, $4 }'

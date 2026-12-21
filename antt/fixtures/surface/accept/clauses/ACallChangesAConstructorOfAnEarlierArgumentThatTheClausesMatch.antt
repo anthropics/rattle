@@ -1,28 +1,33 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call's first argument has `sel (suc zero) a`, which is `zero`, where the clause's pattern `mk (suc a) y` has `suc a`. The recursion is on `k`,
--- the second argument, and the first is bound again in its reach (matches §11.3, §11.5), so the call may have any `P` there. Guards against a refusal as `NotStructural`.
+-- The type of `mk`'s second field hangs on the first. The pattern `mk (suc a) (x , y)` has a pair there; the call changes the first field to `sel 1
+-- a`, which computes to `zero`, so its second field is a number. The recursion is on `k`, the second argument: its node stands above the split of
+-- `p`, and `p`, which the call varies, is bound again in the node's reach (matches §11.3, §11.5). So nothing of the call's first argument is held
+-- against the pattern. Guards against a refusal as `NotStructural` and against internal errors from projections of what is no tuple.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
 abbrev sel : ℕ → ℕ → ℕ
 sel zero a = suc a
 sel (suc m) a = zero
 
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
+abbrev G : ℕ → Type 0
+G zero = ℕ
+G (suc n) = ℕ × ℕ
+
+abbrev pgs : (m a : ℕ) → ℕ → ℕ → G (sel m a)
+pgs zero a x y = (y, x)
+pgs (suc m) a x y = zero
 
 data P : Type 0 where
-  mk : (a : ℕ) → F a → P
+  mk : (n : ℕ) → G n → P
 
 abbrev f : (p : P) → ℕ → ℕ
-f (mk zero g) k = zero
-f (mk (suc a) y) zero = zero
-f (mk (suc a) y) (suc k) = f (mk (sel (suc zero) a) (pty (suc zero) a y)) k
+f (mk zero z) k = zero
+f (mk (suc a) (x, y)) zero = x
+f (mk (suc a) (x, y)) (suc k) = f (mk (sel (suc zero) a) (pgs (suc zero) a x y)) k

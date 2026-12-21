@@ -1,66 +1,43 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- No one has to open a field whose type has one element at most (docs/elaborator/s3 §3.1).
-pub data N : Type 0 where
-  z : N
+-- docs/elaborator/s4 §4.14: a line first in a `mod _` block is added to the line of each definition inside, but not to an `abbrev`'s.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-pub record El (p : Type 0) : Type 0 where
-  pub out : ¬ ¬ p
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-unfoldable pub f : N → N
-f n = n
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-unfoldable pub k : N → N → N
-k m n = n
+double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
 
-pub record R : Type 0 where
-  pub g : N → N
-  pub law : (a : N) → El (Id N (g a) a)
+one : ℕ
+one = suc zero
 
-abbrev pub r : R
-r = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
+mod _ (n : ℕ) where
+  unfolding double
 
-unfoldable pub under_a_binder : R
-under_a_binder = record { g = f; law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } }
+  abbrev Same : ℕ → Type 0
+  Same m = m ≡ m
 
-abbrev pub with_a_parameter : N → R × N
-with_a_parameter m =
-    (record { g = k m; law = unfold k in λ a. record { out = λ (c : ¬ Id N (k m a) a). c refl } }, m)
+  double-zero : double zero ≡ zero
+  double-zero = refl
 
-abbrev pub under_a_let : N → R
-under_a_let m =
-    let h = k m in
-    record { g = h; law = unfold k in λ a. record { out = λ (c : ¬ Id N (h a) a). c refl } }
+  double-one : double one ≡ suc (suc zero)
+  unfolding one
+  double-one = refl
 
-abbrev pub leaves_some_out : {A : Type 0} → A → N → R × R
-leaves_some_out x = λ m. (record { g = f; law = unfold f in λ a. record { out = λ c. c refl } },
-    record r { law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } })
+  mod _ where
+    unfolding one
 
-pub record T (a : N) : Type 0 where
-  pub law : ¬ ¬ Id N (f a) a
-  pub all : N → ¬ ¬ Id N (f a) a
-  pub same : (j : N) → Id (¬ ¬ Id N (f a) a) law (all j)
+    again : double one ≡ suc one
+    again = refl
 
-abbrev pub solved_from_a_later_field : (a : N) → T a
-solved_from_a_later_field a = record {
-  law = _;
-  all = λ j. unfold f in λ c. c refl;
-  same = λ j. refl;
-}
-
-mod _ (unused : N) where
-  abbrev pub in_a_block : R
-  in_a_block = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
-
-abbrev pub Both : Type 0 → Type 0 → Type 0
-Both A B = (A → B) × (B → A)
-
-pub record S : Type 0 where
-  pub law : Both (El (Id N (f z) z)) (El (Id N z z))
-
-abbrev pub by_its_arguments : S
-by_its_arguments = record { law = unfold f in (λ x. x, λ x. x) }
-
-any_other : (l : (a : N) → El (Id N (f a) a)) → Id R r (record { g = f; law = l })
-any_other l = refl
+  same : Same n → n ≡ n
+  same p = p

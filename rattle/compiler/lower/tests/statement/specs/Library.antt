@@ -1,35 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A few items, as the compiler stores them.
+-- `fn keep<T: Drop + Send>(a: T, b: bool, c: bool) { let x; if b { x = a }; show::<T, (), bool>(b, c); }`
 
 from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from Rattle.base.specs.Item use child_id
-from Rattle.lower_statement_tests.specs.Build use entry, ty
+from Rattle.body.specs.Lowering use single, ◌+++◌, ◌≔◌
+from Rattle.body.specs.Storage use is_built, stored
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use
+    function-Home as Home, function-Tables as Tables, statement-Callee as Callee,
+    statement-Note as Note, statement-Operand as Operand, statement-Statement as Statement
+from Rattle.lower.specs.Known use Known, known_from
+from Rattle.lower_statement_tests.specs.Build use
+    declare, entry, extent, node, place, points, root, site, ty, var
+from Rattle.lower_statement_tests.specs.Crate use
+    box_type, drop_trait, global, lang, send_trait, show
 from Rattle.types.specs.Layout.Storage use Table, no_levels
-from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.types use
-    head-Head as Head, item-GhostMembers as GhostMembers, item-ItemKind as ItemKind,
-    item-Origin as Origin, item-Visibility as Visibility,
-    item-signature-Implementation as Implementation, item-signature-Inline as Inline,
-    item-signature-Owner as Owner, lang-LangItem as LangItem
-from RattleLanguage.Options use find
-from RattleLemmas.Text use codes
-from native.Bool use eqb
-from std.Bool use false
+    definition-Variance as Variance, head-Head as Head, head-IntTy as IntTy, head-Scalar as Scalar,
+    item-parameters-Parameter as Parameter
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Tests use IsTrue
+from std.Bool use false, true
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none as None, some as Some
+from std.Option use none as None, some as Some
+from std.Path use refl
 
-abbrev item : ℕ → String → Table → ItemKind → Header
-item id path table kind = record {
-  path = record { id = id; text = codes path };
-  visibility = Visibility.Public;
-  lang = None;
+abbrev pub known : Known
+known = known_from global [] lang
+
+-- Only a note uses the `u8`. The call takes `()` and `bool` as arguments, so they need terms. Nothing uses the `Box<T>`.
+abbrev pub table : Table
+table = record {
+  entries = [ entry (Head.Parameter 0) 0 0, entry (Head.Parameter 1) 0 0,
+      entry (Head.Parameter 2) 0 0, entry (Head.Bound true 0 send_trait) 0 1,
+      entry (Head.Bound true 0 drop_trait) 0 1, entry (Head.Scalar (Scalar.Int IntTy.U8)) 0 0,
+      entry (Head.Scalar Scalar.Bool) 0 0, entry (Head.Scalar Scalar.Unit) 0 0,
+      entry (Head.Named box_type) 0 1 ];
+  children = [ ty 0 ];
+  lifetimes = [];
+  levels = no_levels;
+}
+
+abbrev pub tables : Tables
+tables = record {
+  nodes = [ node 6 (Statement.Scope (record { field-0 = extent 0 2 }) (points 1 6)),
+      node 3 (Statement.Branch (Operand.Copy (var 1)) (points 2 3) (points 3 3)),
+      node 3 (Statement.Write (place 3) (Operand.Move (var 0))),
+      node 4 (Statement.Call (var 4) (record { field-0 = 0 }) (record { field-0 = extent 0 2 })),
+      node 5 (Statement.Note (Note.Ascribe (place 3) Variance.Covariant (ty 5))),
+      node 6 (Statement.Drop (place 3) (ty 2)),
+      node 7 (Statement.Return (Operand.Constant (ty 7) 0)) ];
+  sites = [ site, site, site, site, site, site, site ];
+  declarations = [ declare Home.InLocal 0, declare Home.InLocal 6, declare Home.InLocal 6,
+      declare Home.OnStack 0, declare Home.InLocal 7 ];
+  places = record {
+    entries = [ root 0 0 None, root 1 6 None, root 2 6 None, root 3 0 (Some 0), root 4 7 None ];
+    roots = [ place 0, place 1, place 2, place 3, place 4 ];
+  };
+  arms = [];
+  keys = [];
+  operands = [ Operand.Copy (var 1), Operand.Copy (var 2) ];
+  variables = [ var 3, var 4 ];
+  types = [ ty 0, ty 7, ty 6, ty 1, ty 2 ];
+  lifetimes = [];
+  callees = [ Callee.Function show (record { lifetimes = extent 0 0; terms = extent 0 5 }) ];
+  written_levels = no_levels;
+  names = [];
+  flagged = [ place 3 ];
+  must_move = [];
+  has_freezes = false;
+}
+
+pub is_built_lem : IsTrue (is_built (stored tables) (points 0 7))
+unfolding is_built
+is_built_lem = refl
+
+abbrev pub keep : Function
+keep = record {
   table = table;
   generics = record {
     lifetimes = [];
-    parameters = [];
+    parameters = [ Parameter.«Type» [ b'T' ], Parameter.Witness (ty 3), Parameter.Witness (ty 4) ];
     outlives = [];
     defaults = [];
     inherited = 0;
@@ -39,75 +91,70 @@ item id path table kind = record {
     levels = record { bound = None };
     const_types = [];
   };
-  kind = kind;
-  constant = None;
-  stage = 0;
-  defines = None;
-  variant = None;
+  parameter_count = 3;
+  result = ty 7;
+  body = points 0 7;
+  tables = tables;
+  is_built = is_built_lem;
 }
 
-abbrev no_table : Table
-no_table = record { entries = []; children = []; lifetimes = []; levels = no_levels }
+abbrev pub unnamed_tables : Tables
+unnamed_tables = record tables {
+  nodes = [ node 1 (Statement.Return (Operand.Constant (ty 8) 0)) ];
+  sites = [ site ];
+}
 
-abbrev trait : ℕ → String → (methods : List ℕ) → Header
-trait id path methods = item id path no_table (
-    ItemKind.Trait (record {
-      is_marker = false;
-      has_contracts = false;
-      is_unsafe = false;
-      parts = [];
-      methods = methods;
-      ghosts = GhostMembers.Absent;
-      constants = [];
-      final_methods = [];
-      inner_bounds = [];
-    }))
+pub unnamed_is_built : IsTrue (is_built (stored unnamed_tables) (points 0 1))
+unfolding is_built
+unnamed_is_built = refl
 
-abbrev function : ℕ → String → Implementation → Header
-function id path implementation = item id path no_table (
-    ItemKind.Function (record {
-      owner = Owner.Module;
-      receiver = None;
-      ty = ty 0;
-      implementation = implementation;
-      is_async = false;
-      is_const = false;
-      is_test_with_result = false;
-      inline = Inline.Unmarked;
-      is_extern_c = false;
-      export = None;
-      is_asm = false;
-      is_cold = false;
-    }))
+-- It returns a constant of the type that nothing uses.
+abbrev pub unnamed : Function
+unnamed = record keep { body = points 0 1; tables = unnamed_tables; is_built = unnamed_is_built }
 
-abbrev impl : ℕ → String → (trait : ℕ) (members : List ℕ) → Header
-impl id path its members =
-    item id path (record no_table { entries = [ entry (Head.Bound false 0 its) 0 0 ] })
-      (ItemKind.Impl (record {
-        self_ty = ty 0;
-        implements = Some (ty 0);
-        members = members;
-        origin = Origin.Written;
-        name = None;
-        namesakes = [];
-        unsized_trait = None;
-        wide_heads = [];
-        witnesses = [];
-      }))
+abbrev pub set_flag : ℕ → Mir.Body
+set_flag bits = 5 ≔ Mir.operand (Mir.constant Mir.bool bits)
 
-abbrev pub global : ℕ → Option Header
-global id = find (λ (it : Header). eqb it.path.id id) [ trait 10 "core::Future" [ 11, 12 ],
-    function 11 "core::Future::poll" Implementation.Required,
-    function 12 "core::Future::finish" Implementation.Required,
-    function 30 "core::size_of" (Implementation.Intrinsic (codes "size_of")) ]
+abbrev pub drop_x : Mir.Body
+drop_x =
+    6 ≔ Mir.address_of (Mir.deref (Mir.copy 3) (Mir.generic 0))
+    +++ single (Mir.call 10 (Mir.method (Mir.known 1) drop_trait 0 []) [ Mir.copy 6 ])
 
-abbrev pub lang : LangItem → Option ℕ
-lang LangItem.Future = Some 10
-lang _ = None
+-- The parts that the wrong versions change.
+pub record Choices : Type 0 where
+  pub terms : List Mir.Term
+  pub generic_arguments : List Mir.GenericArg
+  pub arguments : List Mir.Operand
+  pub after_write : Mir.Body
+  pub drop : Mir.Body
 
-abbrev pub method : String → ℕ
-method name = child_id 20 (codes name)
+abbrev pub right : Choices
+right = record {
+  terms = [ Mir.type_term Mir.unit, Mir.type_term Mir.bool ];
+  generic_arguments = [ Mir.known 0, Mir.known 2, Mir.known 3, Mir.known 1 ];
+  arguments = [ Mir.copy 1, Mir.copy 2 ];
+  after_write = set_flag 1;
+  drop = single (Mir.Statement.cond (Mir.copy 5) drop_x Mir.skip);
+}
 
--- The impl lists its methods in the other order.
-abbrev pub local : List Header
-local = [ impl 20 "timer::impl" 10 [ method "finish", method "poll" ] ]
+abbrev pub mir : Choices → Mir.Function
+mir it = record {
+  generics = record { parameter_count = 2; terms = it.terms };
+  parameters = [ Mir.generic 0, Mir.bool, Mir.bool ];
+  result = Mir.unit;
+  variables = [ Mir.non_null, Mir.unit, Mir.bool, Mir.non_null, Mir.non_null, Mir.usize,
+      Mir.int Mir.u32, Mir.unit, Mir.raw_pointer, Mir.non_null, Mir.non_null ];
+  body =
+      single (
+        Mir.with_storage 3 (Mir.generic 0) (
+          set_flag 0
+          +++ single (
+              Mir.Statement.cond (Mir.copy 1)
+                (single (Mir.store (Mir.deref (Mir.copy 3) (Mir.generic 0)) (Mir.copy 0))
+                  +++ it.after_write)
+                Mir.skip)
+          +++ single (Mir.call 4 (Mir.function show it.generic_arguments) it.arguments)
+          +++ it.drop
+          +++ set_flag 0))
+      +++ single (Mir.return (Mir.constant Mir.unit 0));
+}

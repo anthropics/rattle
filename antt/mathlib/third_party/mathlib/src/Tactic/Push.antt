@@ -1,41 +1,31 @@
--- Copyright (c) 2019 Patrick Massot. All rights reserved.
+-- Copyright (c) 2022 Moritz Doll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jovan Gerbscheid, Patrick Massot, Simon Hudon, Alice Laroche, Frédéric Dupuis,
--- Jireh Loreaux
+-- Authors: Moritz Doll, Mario Carneiro, Robert Y. Lewis
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: Push
+-- # Lemmas that translated proofs rest on: Qify
 
-from mathlib.Basic.Logic.Basic use iff_iff_and-or-not-and-not, not-and-orᵖ, not_iff
-from mathlib.Core.BinderNameHint use binder_name_hint
-from mathlib.Core.Classical use not-not, not_forallᵖ
-from mathlib.Core.Core use or_comm
-from mathlib.Core.PropLemmas use not_exists
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Mere, eqv, ×_encodes, Π_encodes, Π_mere, Ω, →_encodes,
-    ↔_encodes, ∀ᵖ, ∃_encodes, ∃ᵖ, ∨_encodes, ⊥_encodes, ⊥_mere, ¬ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌,
-    ◌≡◌
+from mathlib.Algebra.Arithmetic.Rat use has_int_cast, has_le, has_lt, ℚ
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-add_left_mono, Rat-partial_order
+from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_ring, Rat-semiring
+from mathlib.Data.Rat.Defs use Rat-nontrivial
+from mathlib.Prelude.Algebra use
+    AddGroupWithOne-to_int_cast, CommRing-to_non_assoc_comm_ring, CommRing-to_ring, Int-has_le,
+    Int-has_lt, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
+    Rat-zero_le_one_class, Ring-to_add_group_with_one, mul_zero_one_class_of_semiring, ℤ↑
+from mathlib.Prelude.Base use ℚ_coded, ℤ, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌
 use std.Logic.Iff
-mod Root where
-  pub from mathlib.Basic.Logic.Basic use not_iff
+mod Int where
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
 
-pub mod Push where
-  pub not_iff {ℓ κ} :
-      (p : Type ℓ) ⦃mp : Mere p⦄ (q : Type κ) ⦃mq : Mere q⦄ → ¬ (p ↔ q) ↔ p × ¬ q ∨₁ ¬ p × q
-  not_iff p q = Iff.trans Root.not_iff (
-      Iff.trans iff_iff_and-or-not-and-not
-        (Iff.trans (Iff.or Iff.rfl (Iff.and not-not Iff.rfl)) or_comm))
+pub mod Qify where
+  pub int_cast-eq : (a b : ℤ) → a ≡ b ↔ ℤ↑ {R = ℚ} a ≡ ℤ↑ b
+  int_cast-eq a b = Iff.symm Int.cast_inj
 
-  pub not_iffᵖ : (p q : Ω) → ¬ᵖ (p ↔ᵖ q) ≡ p ∧ᵖ ¬ᵖ q ∨ᵖ ¬ᵖ p ∧ᵖ q
-  not_iffᵖ p q = eqv ⦃a = →_encodes ⦃a = ↔_encodes⦄⦄ (not_iff (El p) (El q))
+  pub int_cast-le : (a b : ℤ) → a ≤ b ↔ ℤ↑ {R = ℚ} a ≤ ℤ↑ b
+  int_cast-le a b = Iff.symm (Int.cast-le ⦃h = NeZero.one⦄)
 
-  pub not_existsᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : α → Ω)
-      → ¬ᵖ ∃ᵖ s ≡ ∀ᵖ λ (x : α). binder_name_hint x s (¬ᵖ s x)
-  not_existsᵖ s = eqv (not_exists {p = λ a. El (s a)})
-
-  pub not-and-or-eq : (p q : Ω) → ¬ᵖ (p ∧ᵖ q) ≡ ¬ᵖ p ∨ᵖ ¬ᵖ q
-  not-and-or-eq p q = not-and-orᵖ
-
-  pub not_forall_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (s : α → Ω) → ¬ᵖ ∀ᵖ (λ (x : α). s x) ≡ ∃ᵖ λ (x : α). ¬ᵖ s x
-  not_forall_eq s = not_forallᵖ
+  pub int_cast-lt : (a b : ℤ) → a < b ↔ ℤ↑ {R = ℚ} a < ℤ↑ b
+  int_cast-lt a b = Iff.symm (Int.cast-lt ⦃h = NeZero.one⦄)

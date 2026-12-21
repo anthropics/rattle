@@ -1,236 +1,273 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2025 Violeta Hernández Palacios. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # The order on `Ω`
+-- ### Order instances on quotients
 --
--- Instances on `Ω` such as `DistribLattice`, `BoundedOrder`, `LinearOrder`.
+-- We define a `Preorder` instance on a general `Quotient`, as the transitive closure of the
+-- `x ≤ y ∨₁ x ≈ y` relation. This is the quotient object in the category of preorders.
+--
+-- We show that in the case of a linear order with `OrdConnected` equivalence classes, this
+-- relation is automatically transitive (we don't need to take the transitive closure), and gives a
+-- `LinearOrder` structure on the quotient. In that case, the resulting order is sometimes called a
+-- **condensation**.
 
 from mathlib.Base.Steps use in_all₂
-from mathlib.Batteries.Logic use funext₂
-from mathlib.Core.Classical use classical, classical_rel
-from mathlib.Core.Core use Eq-decidable, Iff-decidable, Subsingleton
-use mathlib.Core.Core.Eq
-use mathlib.Core.Core.False
+from mathlib.Batteries.Logic use congr_fun₂
+use mathlib.Core.Core.Setoid
 use mathlib.Core.Core.Std
-use mathlib.Core.Core.True
-from mathlib.Core.Prelude use DecidableEq, DecidablePred, DecidableRel
-from mathlib.Core.PropLemmas use or-and_left
-from mathlib.Instances.Parts.Order use basics, decidables, lattices
-from mathlib.Order.Basic use Pi-partial_order, Prop-partial_order, update-le_iff
-from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderDual-order_bot, OrderTop, OrderTop-to_top, Pi-bounded_order, Pi-has_bot, Pi-has_top,
-    Pi-order_bot, Pi-order_top, bot-le
-from mathlib.Order.Defs.Lattice use DistribLattice, SemilatticeInf-to_min
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use PartialOrder
-from mathlib.Order.Defs.Unbundled use not-rel_of_Subsingletonᵖ, rel_of_Subsingletonᵖ
-from mathlib.Order.Disjoint use Codisjoint, Codisjointᵖ, Disjoint, Disjointᵖ, IsCompl
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.Lattice.Lattice
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-partial_order
-use mathlib.Order.OrderDual.OrderDual
+from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
+use mathlib.Order.Defs.PartialOrder.PartialOrder
+use mathlib.Order.Defs.PartialOrder.Preorder
+use mathlib.Order.Defs.Unbundled.IsTrans
+use mathlib.Order.Interval.Set.OrdConnected.OrdConnected
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El, by_em, dec, enc, in_all, in_and, in_left, in_right, in_true, of_eq-true, of_false,
-    or_elim, or_inl, or_inr, out_and, out_false, out_or, recode, refl, suppose_not, Π_encodes, Ω,
-    →_encodes, ⊤ᵖ, ⊥ᵖ, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌
+    Coded, El, El-coded, El-encodes, El-mere, Le, Quot-coded, SameCode-refl, ap, by_em, dec, enc,
+    eqv, iff_by, in_all, in_and, in_eq, in_left, in_refl, in_right, law, or_elim, or_inl, or_inr,
+    out_eq, out_or, propext, recode, subst, sym, ×_encodes, Π_encodes, Π_mere, Ω_coded, →_encodes,
+    ∥∥₁_mere, ∨_encodes, ≡_mere, ⊥_encodes, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+from mathlib.Prelude.Basic use
+    Decidable, Decidable-coded, Decidable-subsingleton, DecidableRel, DistribLattice-to_lattice,
+    HasEquiv-Equivˢ⁰-encodes, IsEquiv-to_is_preorder, IsEquiv-to_symm, IsPreorder-to_refl, IsTrans,
+    Lattice-to_semilattice_inf, Le-total, LinearOrder, LinearOrder-to_decidable_le, Monotone,
+    Monotoneᵖ, Or-decidable, OrdConnected, PartialOrder-to_preorder, Preorder, Preorder-to_le,
+    Preorder-to_lt, Quotient, Quotient-coded, Quotient-is_equiv_equiv,
+    SemilatticeInf-to_partial_order, Set, Setoid, classical_rel, decidable_eq_of_decidable_le,
+    decidable_lt_of_decidable_le, decidable_of_iff', distrib_lattice_of_linear_order,
+    has_equiv_of_setoid, le_antisymm, le_of_eq, le_of_lt, le_trans, not-le, not-or, refl', symm,
+    total_of, trans, if◌then◌else◌, ◌⁻¹'◌, ◌≈ᵖ◌, ◌≈◌, ｛◌｝ˢ
 use std.Logic.Iff
-pub mod Pi where
-  pub from mathlib.Order.Defs.Prop.Pi use le_def
-pub mod Prop where
-  pub from mathlib.Order.Basic.Prop use partial_order
+pub mod Quotient where
+  pub from mathlib.Core.Core.Quotient use
+      coded, induction_on, lift, lift₂, rec_on_subsingleton₂, sound
+  pub from mathlib.Data.Quot.Quotient use eq_iff_equiv, is_equiv_equiv
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
 
-mod Root where
-  pub mod Iff where
-    pub from mathlib.Core.Core.Iff use decidable
+mod Relation where
+  pub from mathlib.Core.Core.Relation use TransGen, TransGenᵖ
 
-pub mod Prop where
-  pub distrib_lattice-inf_le_left : (a b : Ω) → (a ∧ᵖ b) ≤ a
-  unfolding ◌≤ᵖ◌
-  distrib_lattice-inf_le_left a =
-      recode ⦃a = Π_encodes ⦃a = λ _. →_encodes⦄⦄
-        ((let a' : (a b : Ω) → El a × El b → El a = λ _ _ s. s.0 in a') a)
+  pub mod TransGen where
+    pub from mathlib.Core.Core.Relation.TransGen use rec, single, trans
+    pub from mathlib.Logic.Relation.Relation.TransGen use eq_self
 
-  pub distrib_lattice-inf_le_right : (a b : Ω) → (a ∧ᵖ b) ≤ b
-  unfolding ◌≤ᵖ◌
-  distrib_lattice-inf_le_right a =
-      recode ⦃a = Π_encodes ⦃a = λ _. →_encodes⦄⦄
-        ((let a' : (a b : Ω) → El a × El b → El b = λ _ _ s. s.1 in a') a)
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, singleton
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
-  -- Propositions form a distributive lattice.
-  instance abbrev pub distrib_lattice : DistribLattice Ω
-  distrib_lattice = record {
-    to_lattice = record {
-      to_semilattice_sup = record {
-        to_partial_order = partial_order;
-        sup = ◌∨ᵖ◌;
-        le_sup_left' = unfold ◌≤ᵖ◌ in λ _ _. in_all in_left;
-        le_sup_right' = unfold ◌≤ᵖ◌ in λ _ _. in_all in_right;
-        sup_le' =
-            unfold ◌≤ᵖ◌ in λ _ _ _ inl' inr'. in_all λ t. or_elim (out_or t) (inl' ⬝◌) (inr' ⬝◌);
-      };
-      inf = ◌∧ᵖ◌;
-      inf_le_left' = distrib_lattice-inf_le_left;
-      inf_le_right' = distrib_lattice-inf_le_right;
-      le_inf' = unfold ◌≤ᵖ◌ in λ _ _ _ Hab Hac. in_all λ Ha. in_and (Hab ⬝ Ha) (Hac ⬝ Ha);
-    };
-    le_sup_inf' =
-        unfold ◌≤ᵖ◌ in λ x x' x''. enc (or-and_left {a = El x} {b = El x'} {c = El x''}).1;
-  }
+pub mod Quotient where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub has_le-TransGen-wd : ⦃s : Setoid α⦄ ⦃leα : Le α⦄ (a₁ b₁ a₂ b₂ : α)
+        → a₁ ≈ a₂
+        → b₁ ≈ b₂
+        → Relation.TransGenᵖ (λ x y. x ≤ᵖ y ∨ᵖ x ≈ᵖ y) a₁ b₁
+          ≐ Relation.TransGenᵖ (λ x y. x ≤ᵖ y ∨ᵖ x ≈ᵖ y) a₂ b₂
+    has_le-TransGen-wd a b c d hx hy = in_eq (
+        propext
+          (λ h.
+              Relation.TransGen.trans
+                (Relation.TransGen.single (in_right (symm {α = α} {r = ◌≈ᵖ◌} hx.out)))
+                (Relation.TransGen.trans h (Relation.TransGen.single (in_right hy.out))),
+            λ h. Relation.TransGen.trans (Relation.TransGen.single (in_right hx.out)) (
+              Relation.TransGen.trans h
+                (Relation.TransGen.single (in_right (symm {α = α} {r = ◌≈ᵖ◌} hy.out))))))
 
-  -- Propositions form a bounded order.
-  instance abbrev pub bounded_order : BoundedOrder Ω
-  bounded_order = record {
-    to_order_top = record {
-      to_top = record { top = ⊤ᵖ };
-      le_top' = unfold ◌≤ᵖ◌ in λ _. in_all λ _. in_true;
-    };
-    to_order_bot = record {
-      to_bot = record { bot = ⊥ᵖ };
-      bot_le' = unfold ◌≤ᵖ◌ in λ a. enc ((let a' : (C : Ω) → ⊥ → El C = λ _. absurd in a') a);
-    };
-  }
+    instance abbrev pub has_le : {s : Setoid α} ⦃leα : Le α⦄ → Le (Quotient s)
+    has_le {s} =
+        let instance is = s in
+        record { le = lift₂ (Relation.TransGenᵖ λ x y. x ≤ᵖ y ∨ᵖ x ≈ᵖ y) has_le-TransGen-wd }
 
-  pub bot-eq-false : ⊥ₒ ≡ ⊥ᵖ
-  bot-eq-false = refl
+    pub le_def : ⦃s : Setoid α⦄ ⦃leα : Le α⦄ {x y : α}
+        → mk s x ≤ mk s y ↔ Relation.TransGen (λ x y. x ≤ᵖ y ∨ᵖ x ≈ᵖ y) x y
+    unfolding mk ◌≤ᵖ◌
+    le_def = Iff.rfl
 
-  pub top-eq-true : ⊤ ≡ ⊤ᵖ
-  top-eq-true = refl
+    mod _ {s : Setoid α} ⦃leα : Le α⦄ where
+      instance pub refl_le : Std.Refl λ (x₁ x₂ : Quotient s). x₁ ≤ᵖ x₂
+      unfolding mk ◌≤ᵖ◌
+      refl_le =
+          let instance i = s in
+          let instance j = is_equiv_equiv {α = α} in
+          let l = has_le in
+          Std.Refl.mk λ x. induction_on {s = s} {motive = λ x. El (◌≤ᵖ◌ ⦃i = l⦄ x x)} x λ a.
+            Relation.TransGen.single (in_right (
+              refl' {r = ◌≈ᵖ◌}
+                ⦃reflr = mathlib.Order.Defs.Unbundled.IsPreorder-to_refl
+                  ⦃i = mathlib.Order.Defs.Unbundled.IsEquiv-to_is_preorder⦄⦄
+                a))
 
-  instance pub le_total : Std.Total λ (x₁ x₂ : Ω). x₁ ≤ᵖ x₂
-  unfolding ◌≤ᵖ◌
-  le_total = Std.Total.mk (dec (
-        in_all₂ λ p q.
-          by_em (El q) (λ hq. in_left (in_all λ _. hq)) λ nq. in_right (in_all λ h. absurd (nq h))))
+      instance pub is_trans : IsTrans (Quotient s) ◌≤ᵖ◌
+      unfolding mk ◌≤ᵖ◌
+      is_trans =
+          let r = ◌≤ᵖ◌ ⦃i = has_le⦄ in
+          let m = mk s in
+          IsTrans.mk λ x y z h k.
+            (induction_on {s = s} {motive = λ x. El (r x y →ᵖ r y z →ᵖ r x z)} x λ a.
+              induction_on {s = s} {motive = λ y. El (r (m a) y →ᵖ r y z →ᵖ r (m a) z)} y λ b.
+                induction_on {s = s} {motive = λ z. El (r (m a) (m b) →ᵖ r (m b) z →ᵖ r (m a) z)} z
+                  λ c. in_all₂ Relation.TransGen.trans)
+            ⬝ h
+            ⬝ k
 
-  -- The order on `Ω` is a `LinearOrder`.
-  --
-  -- This is not an instance.
-  abbrev pub linear_order : LinearOrder Ω
-  linear_order =
-      Lattice.to_linear_order Ω
-        ⦃dα = λ _ _. Eq.decidable ⦃d = Root.Iff.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄⦄
-        ⦃dα' = classical_rel⦄ ⦃dα'' = classical_rel⦄
+      instance pub total_le :
+          ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ → Std.Total λ (x₁ x₂ : Quotient s). x₁ ≤ᵖ x₂
+      unfolding mk ◌≤ᵖ◌
+      total_le =
+          let l = has_le in
+          let m = λ (x y : Quotient s). ◌≤ᵖ◌ ⦃i = l⦄ x y ∨ᵖ ◌≤ᵖ◌ ⦃i = l⦄ y x in
+          Std.Total.mk λ x y. induction_on {s = s} {motive = λ x. El (m x y)} x λ x.
+            induction_on {s = s} {motive = λ y. El (m (mk s x) y)} y λ y.
+              or_elim (total_of ◌≤ᵖ◌ x y) (λ h. in_left (Relation.TransGen.single (in_left h)))
+                λ h. in_right (Relation.TransGen.single (in_left h))
 
-pub from Prop use
-    distrib_lattice as Prop-distrib_lattice, bounded_order as Prop-bounded_order,
-    le_total as Prop-le_total
+      pub preorder-le_refl : (a : Quotient s) → a ≤ a
+      preorder-le_refl = refl' {r = ◌≤ᵖ◌}
 
-pub sup-Prop-eq : ◌⊔◌ ≡ ◌∨ᵖ◌
-sup-Prop-eq = refl
+      pub preorder-le_trans : (x x' x'' : Quotient s) → x ≤ x' → x' ≤ x'' → x ≤ x''
+      preorder-le_trans x x' x'' = trans ⦃transαr = is_trans⦄
 
-pub inf-Prop-eq : ◌⊓◌ ≡ ◌∧ᵖ◌
-inf-Prop-eq = refl
+      instance abbrev pub preorder : Preorder (Quotient s)
+      preorder = Preorder.of_defaults preorder-le_refl preorder-le_trans
 
-pub mod Pi where
-  pub Disjoint-iff {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α' : ι → Type κ} ⦃cα' : (a : ι) → Coded (α' a)⦄
-      ⦃oα' : (i : ι) → PartialOrder (α' i)⦄ ⦃oα'' : (i : ι) → OrderBot (α' i)⦄
-      {f g : (i : ι) → α' i}
-      → Disjoint f g ↔ ((i : ι) → Disjoint (f i) (g i))
-  Disjoint-iff {ι} =
-      (λ h i. Disjoint.fold λ x hf hg.
-          let D : DecidableEq ι = λ a b. classical in
-          ((update-le_iff ⦃dι = D⦄).0 (
-            Disjoint.unfold h _ ((update-le_iff ⦃dι = D⦄).1 (hf, λ _ _. bot-le))
-              ((update-le_iff ⦃dι = D⦄).1 (hg, λ _ _. bot-le)))).0,
-        λ h.
-          Disjoint.fold
-            λ x hf hg. le_def.1 λ i. Disjoint.unfold (h i) (x i) (le_def.0 hf i) (le_def.0 hg i))
+    pub mk-Monotone : {s : Setoid α} ⦃oα : Preorder α⦄ → Monotone (mk s)
+    unfolding mk
+    mk-Monotone {s} =
+        Monotone.fold ⦃cβ = coded {s = s}⦄ ⦃oβ = _⦄
+          λ _ _ h. unfold ◌≤ᵖ◌ in Relation.TransGen.single (in_left h)
 
-  pub Codisjoint-iff {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α' : ι → Type κ} ⦃cα' : (a : ι) → Coded (α' a)⦄
-      ⦃oα' : (i : ι) → PartialOrder (α' i)⦄ ⦃oα'' : (i : ι) → OrderTop (α' i)⦄
-      {f g : (i : ι) → α' i}
-      → Codisjoint f g ↔ ((i : ι) → Codisjoint (f i) (g i))
-  unfolding Codisjointᵖ Disjointᵖ ◌≤ᵖ◌
-  Codisjoint-iff {ι} {α'} {f} {g} = unfold OrderDual in (D.0, λ h. D.1 h)
-    where
-      D :
-          Disjoint {α = (i : ι) → OrderDual (α' i)}
-            (λ i. OrderDual.wrap (f i))
-            (λ i. OrderDual.wrap (g i))
-          ↔ ((i : ι) → Disjoint (OrderDual.wrap (f i)) (OrderDual.wrap (g i)))
-      D = Disjoint-iff
+    pub lift-Monotone {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃s : Setoid α⦄ ⦃oβ : Preorder β⦄ (f : α → β)
+        (hf : Monotone f) (H : (x₁ x₂ : α) → x₁ ≈ x₂ → f x₁ ≐ f x₂)
+        → Monotone (lift f H)
+    unfolding Monotoneᵖ mk ◌≤ᵖ◌
+    lift-Monotone ⦃s⦄ f hf H =
+        let g = lift f H in
+        let P = preorder {s = s} in
+        let r = ◌≤ᵖ◌ ⦃i = P.to_le⦄ in
+        let m = mk s in
+        in_all₂ λ x y. in_all λ h.
+          (induction_on {s = s} {motive = λ x. El (r x y →ᵖ g x ≤ᵖ g y)} x λ a.
+            induction_on {s = s} {motive = λ y. El (r (m a) y →ᵖ g (m a) ≤ᵖ g y)} y λ b. in_all (
+              Relation.TransGen.rec {motive = λ c _. El (g (m a) ≤ᵖ g (m c))}
+                (λ c e.
+                  or_elim (out_or e) (λ e. hf ⬝ a ⬝ c ⬝ e) λ e. le_of_eq (out_eq (H a c (dec e))))
+                λ c d _ e ih. le_trans {a = g (m a)} (dec ih) (
+                  or_elim (out_or e) (λ e. dec (hf ⬝ c ⬝ d ⬝ e))
+                    λ e. le_of_eq (out_eq (H c d (dec e))))))
+          ⬝ h
 
-  pub IsCompl-iff {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α' : ι → Type κ} ⦃cα' : (a : ι) → Coded (α' a)⦄
-      ⦃oα' : (i : ι) → PartialOrder (α' i)⦄ ⦃oα'' : (i : ι) → BoundedOrder (α' i)⦄
-      {f g : (i : ι) → α' i}
-      → IsCompl f g ↔ ((i : ι) → IsCompl (f i) (g i))
-  IsCompl-iff =
-      (λ h i. record {
-        disjoint' = Disjoint-iff.0 h.disjoint' i;
-        codisjoint' = Codisjoint-iff.0 h.codisjoint' i;
-      },
-        λ h. record {
-          disjoint' = Disjoint-iff.1 λ i. (h i).disjoint';
-          codisjoint' = Codisjoint-iff.1 λ i. (h i).codisjoint';
-        })
+    pub mk-le-mk :
+        ⦃s : Setoid α⦄ ⦃oα : LinearOrder α⦄ ⦃H : (x : Quotient s) → OrdConnected (mk s ⁻¹' ｛ x ｝ˢ)⦄
+        {x y : α}
+        → mk s x ≤ mk s y ↔ x ≤ y ∨₁ x ≈ y
+    unfolding mk Set.Icc Set.Subsetᵖ Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    mk-le-mk ⦃s⦄ ⦃H⦄ {x} {y} =
+        let e =
+          congr_fun₂
+            (Relation.TransGen.eq_self
+              ⦃transαr = IsTrans.mk λ a b c p q. enc (t a b c (dec p) (dec q))⦄)
+            x y in
+        (λ h. dec (subst El e h), λ h. subst El (sym e) (enc h))
+      where
+        k : (a b c : α) → mk s b ≡ mk s c → c ≤ a → a ≤ b → mk s a ≡ mk s c
+        k a b c q p r =
+            unfold Set in
+            out_eq ⦃c = coded {s = s}⦄
+              (OrdConnected.out (H (mk s c)) (dec in_refl) (dec (in_eq q)) ⬝ a ⬝ in_and p r)
 
-  instance pub symm_top_forall_forall_prop {ℓ} : (α : Type ℓ) → Std.Symm {α = α} ⊤
-  symm_top_forall_forall_prop α = record { symm' = λ a b h. h }
+        t : (a b c : α) → a ≤ b ∨₁ a ≈ b → b ≤ c ∨₁ b ≈ c → a ≤ c ∨₁ a ≈ c
+        t a b c p q =
+            or_elim p
+              (λ p.
+                or_elim q (λ q. or_inl (le_trans {α = α} p q))
+                  λ q. by_em (a ≤ c) or_inl λ n.
+                    or_inr (eq_iff_equiv.0 (k a b c (sound q) (le_of_lt {α = α} (not-le.0 n)) p)))
+              λ p.
+                or_elim q
+                  (λ q. by_em (a ≤ c) or_inl λ n. or_inr (eq_iff_equiv.0
+                      (sound p ∙ sym (k c a b (sound p) q (le_of_lt {α = α} (not-le.0 n))))))
+                  λ q. or_inr (eq_iff_equiv.0 (sound p ∙ sound q))
 
-  instance pub symm_bot_forall_forall_prop {ℓ} : (α : Type ℓ) → Std.Symm {α = α} ⊥ₒ
-  symm_bot_forall_forall_prop α = record { symm' = λ a b h. h }
+    pub linear_order-le_total :
+        {s : Setoid α} ⦃oα : LinearOrder α⦄ (a b : Quotient s) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)
+    linear_order-le_total {s} = recode (total_of (◌≤ᵖ◌ {α = Quotient s}))
 
-  pub eq-top_iff_refl_of_Subsingleton {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ssα : Subsingleton α⦄ {r : α → α → Ω} → r ≡ ⊤ ↔ Std.Refl r
-  eq-top_iff_refl_of_Subsingleton {r} = (λ h. Std.Refl.mk λ _. of_eq-true (simp h),
-      λ x. funext₂ λ a b. simp (rel_of_Subsingletonᵖ r ⦃reflr = x⦄ a b))
+    pub linear_order-le_antisymm :
+        {s : Setoid α} ⦃oα : LinearOrder α⦄ ⦃H : (x : Quotient s) → OrdConnected (mk s ⁻¹' ｛ x ｝ˢ)⦄
+        (x y : Quotient s)
+        → x ≤ y
+        → y ≤ x
+        → x ≐ y
+    linear_order-le_antisymm {s} =
+        let instance is = s in
+        λ x y h₁ h₂. in_eq (
+          induction_on {motive = λ x. x ≤ y → y ≤ x → x ≡ y} x
+            (λ x. induction_on {motive = λ y. mk s x ≤ y → y ≤ mk s x → mk s x ≡ y} y λ _ h₁ h₂.
+              or_elim (simp mk-le-mk at h₁)
+                (λ h₁.
+                  or_elim (simp mk-le-mk at h₂) (λ h₂. ap (mk s) (le_antisymm h₁ h₂))
+                    λ h. sym (sound h))
+                sound)
+            h₁ h₂)
 
-  pub eq-bot_iff_irrefl_of_Subsingleton {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ssα : Subsingleton α⦄ {r : α → α → Ω} → r ≡ ⊥ₒ ↔ Std.Irrefl r
-  eq-bot_iff_irrefl_of_Subsingleton {r} = (λ h. Std.Irrefl.mk λ _. of_false (simp h),
-      λ x. funext₂ λ a b. simp (not-rel_of_Subsingletonᵖ r ⦃irrr = x⦄ a b))
+    mod _ ⦃s : Setoid α⦄ ⦃oα : LinearOrder α⦄
+        ⦃H : (x : Quotient s) → OrdConnected (mk s ⁻¹' ｛ x ｝ˢ)⦄ where
+      instance abbrev pub linear_order :
+          ⦃dα : DecidableRel λ (x₁ x₂ : α). x₁ ≈ᵖ x₂⦄ → LinearOrder (Quotient s)
+      linear_order ⦃dα⦄ =
+          let instance iH = PartialOrder.mk anti in
+          record {
+            to_partial_order = record { to_preorder = preorder; le_antisymm' = anti };
+            to_min = record { min = λ a b. if◌then◌else◌ (a ≤ᵖ b) ⦃dc = d a b⦄ a b };
+            to_max = record { max = λ a b. if◌then◌else◌ (a ≤ᵖ b) ⦃dc = d a b⦄ b a };
+            to_ord = record {
+              compare = λ a b.
+                  compare_of_less_and_eq a b ⦃dα = decidable_eq_of_decidable_le ⦃dα = d⦄⦄
+                    ⦃dxy = decidable_lt_of_decidable_le ⦃dα = d⦄ a b⦄;
+            };
+            le_total' = recode (total_of (◌≤ᵖ◌ {α = Quotient s}));
+            to_decidable_le = d;
+            to_decidable_eq = decidable_eq_of_decidable_le ⦃dα = d⦄;
+            to_decidable_lt = decidable_lt_of_decidable_le ⦃dα = d⦄;
+            min_def' = unfold law in λ _ _. in_refl;
+            max_def' = unfold law in λ _ _. in_refl;
+            compare_eq_compare_of_less_and_eq' = unfold law in λ _ _. in_refl;
+          }
+        where
+          d : DecidableRel λ (x y : Quotient s). x ≤ᵖ y
+          d x y =
+              rec_on_subsingleton₂ {motive = λ x x'. Decidable (x ≤ᵖ x')} x y λ x y.
+                decidable_of_iff' (x ≤ᵖ y ∨ᵖ x ≈ᵖ y) (iff_by (eqv (mk-le-mk {x = x} {y = y})))
 
-pub from Pi use
-    symm_top_forall_forall_prop as Pi-symm_top_forall_forall_prop,
-    symm_bot_forall_forall_prop as Pi-symm_bot_forall_forall_prop
+          anti : (x y : Quotient s) → x ≤ y → y ≤ x → x ≐ y
+          anti x y h₁ h₂ =
+              induction_on {motive = λ x. El (x ≤ᵖ y →ᵖ y ≤ᵖ x →ᵖ x ≡ᵖ y)} x (λ a.
+                induction_on {motive = λ y. El (mk s a ≤ᵖ y →ᵖ y ≤ᵖ mk s a →ᵖ mk s a ≡ᵖ y)} y λ b.
+                  in_all₂ λ h₁ h₂.
+                    or_elim ((mk-le-mk {y = b}).0 (dec h₁))
+                      (λ h₁.
+                        or_elim ((mk-le-mk {y = a}).0 (dec h₂))
+                          (λ h₂. in_eq (ap (mk s) (le_antisymm h₁ h₂))) λ h. in_eq (sym (sound h)))
+                      λ h. in_eq (sound h))
+              ⬝ h₁
+              ⬝ h₂
 
-pub mod Prop where
-  pub Disjoint-iff : {P Q : Ω} → Disjoint P Q ↔ ¬ (El P × El Q)
-  unfolding ◌≤ᵖ◌
-  Disjoint-iff =
-      Iff.trans Disjoint.iff_inf-le
-        (λ h pq. out_false (h ⬝ in_and pq.0 pq.1), λ n. in_all λ a. absurd (n (out_and a)))
+      pub mk-lt-mk : {x y : α} → mk s x < mk s y ↔ x < y × ¬ x ≈ y
+      mk-lt-mk =
+          let instance is = classical_rel {r = ◌≈ᵖ◌ {α = α}} in
+          Iff.trans (Iff.symm not-le) (
+            Iff.trans (Iff.not mk-le-mk)
+              (Iff.trans not-or (Iff.and not-le (Iff.not (Setoid.symm, Setoid.symm)))))
 
-  pub Codisjoint-iff : {P Q : Ω} → Codisjoint P Q ↔ El P ∨₁ El Q
-  unfolding ◌≤ᵖ◌
-  Codisjoint-iff {P} {Q} =
-      Iff.trans Codisjoint.iff_le-sup
-        (λ h. dec (h ⬝ in_true), λ h. let k : El ⊤ᵖ → El P ∨₁ El Q = λ _. h in enc k)
+    pub lt_of_mk-lt-mk :
+        {s : Setoid α} ⦃oα : LinearOrder α⦄ ⦃H : (x : Quotient s) → OrdConnected (mk s ⁻¹' ｛ x ｝ˢ)⦄
+        {x y : α} (h : mk s x < mk s y)
+        → x < y
+    lt_of_mk-lt-mk h = grind mk-lt-mk
 
-  pub IsCompl-iff : {P Q : Ω} → IsCompl P Q ↔ ¬ (El P ↔ El Q)
-  IsCompl-iff {P} =
-      (λ c e.
-          let d = Disjoint-iff.0 c.disjoint' in
-          or_elim (Codisjoint-iff.0 c.codisjoint') (λ p. d (p, e.0 p)) λ q. d (e.1 q, q),
-        λ n. record {
-          disjoint' = Disjoint-iff.1 λ (p, q). n (λ _. q, λ _. p);
-          codisjoint' = Codisjoint-iff.1 (
-              by_em (El P) or_inl
-                λ np. or_inr (suppose_not λ nq. n (λ p. absurd (np p), λ q. absurd (nq q))));
-        })
-
-  abbrev pub decidable_pred_bot {ℓ} : {α : Type ℓ} → DecidablePred {α = α} ⊥ₒ
-  decidable_pred_bot _ = False.decidable
-
-  abbrev pub decidable_pred_top {ℓ} : {α : Type ℓ} → DecidablePred {α = α} ⊤
-  decidable_pred_top _ = True.decidable
-
-  abbrev pub decidable_rel_bot {ℓ} : {α : Type ℓ} → DecidableRel (⊥ₒ {α = α → α → Ω})
-  decidable_rel_bot _ _ = False.decidable
-
-  abbrev pub decidable_rel_top {ℓ} : {α : Type ℓ} → DecidableRel (⊤ {α = α → α → Ω})
-  decidable_rel_top _ _ = True.decidable
-
--- ── rulesets
-pub ruleset simps = (Prop.Disjoint-iff, Prop.Codisjoint-iff, Prop.IsCompl-iff)
-
-pub ruleset unmarked = (Prop.decidable_pred_bot, Prop.decidable_rel_bot, Prop.decidable_pred_top,
-    Prop.decidable_rel_top)
+pub from Quotient use
+    has_le as Quotient-has_le, refl_le as Quotient-refl_le, is_trans as Quotient-is_trans,
+    total_le as Quotient-total_le, preorder as Quotient-preorder,
+    linear_order as Quotient-linear_order

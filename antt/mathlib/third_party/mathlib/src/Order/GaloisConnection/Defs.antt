@@ -1,600 +1,391 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Junyan Xu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Junyan Xu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Galois connections, insertions and coinsertions
+-- # Game addition relation
 --
--- Galois connections are order-theoretic adjoints, i.e. a pair of functions `u` and `l`,
--- such that `(a b : _) → l a ≤ b ↔ a ≤ u b`.
+-- This file defines, given relations `rα : α → α → Ω` and `rβ : β → β → Ω`, a relation
+-- `Prod.GameAdd` on pairs, such that `Prod.GameAdd rα rβ x y` iff `x` can be reached from `y` by
+-- decreasing either entry (with respect to `rα` and `rβ`). It is so called since it models the
+-- subsequency relation on the addition of combinatorial games.
 --
--- ## Main definitions
+-- We also define `Sym2.GameAdd`, which is the unordered pair analog of `Prod.GameAdd`.
 --
--- * `GaloisConnection`: A Galois connection is a pair of functions `l` and `u` satisfying
---   `l a ≤ b ↔ a ≤ u b`. They are special cases of adjoint functors in category theory.
--- * `GaloisInsertion`: A Galois insertion is a Galois connection where `l ∘ u ≡ id`
--- * `GaloisCoinsertion`: A Galois coinsertion is a Galois connection where `u ∘ l ≡ id`
+-- ## Main definitions and results
+--
+-- - `Prod.GameAdd`: the game addition relation on ordered pairs.
+-- - `WellFounded.prod-GameAdd`: formalizes induction on ordered pairs, where exactly one entry
+--   decreases at a time.
+--
+-- - `Sym2.GameAdd`: the game addition relation on unordered pairs.
+-- - `WellFounded.Sym2-GameAdd`: formalizes induction on unordered pairs, where exactly one entry
+--   decreases at a time.
 
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Data.Function use Injective, LeftInverse, Surjective
-from mathlib.Core.Prelude use id, ◌∘◌
-from mathlib.Core.PropLemmas use forall_commᵖ
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Basic use Pi-preorder, lt_iff_lt_of_le_iff_le
-from mathlib.Order.BoundedOrder.Basic use
-    OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top, bot-le, bot_unique, le-bot_iff, le-top,
-    top-le_iff, top_unique
-from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, Preorder, ge_antisymm, ge_of_eq, ge_trans, le_antisymm, le_of_eq, le_rfl, le_trans
-from mathlib.Order.Monotone.Defs use Monotone, Monotoneᵖ, StrictMono
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-preorder, ◌ᵒᵈ
-use mathlib.Order.OrderDual.OrderDual
+use mathlib.Core.Core.Relation
+from mathlib.Core.Wf use Prod-RProd-encodes, WellFounded
+from mathlib.Data.Sym.Sym2 use Sym2, s⟨◌，◌⟩
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, code_of, codes, dec, enc, enc_iff, fun_ext, in_all, in_eq, in_iff, in_refl,
-    law, obtain, out_eq, out_iff, subst, sym, Π_reads, Ω, ∀ᵖ, ∀₂ᵖ, ∃, ◌<ᵖ◌, ◌<◌, ◌↔ᵖ◌, ◌↔◌, ◌≐◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⟺◌, ◌⬝◌
+    Acc, Accᵖ, Coded, El, Mere, dec, enc, eqv, in_all, in_all₃, in_or, in_refl, or_elim, or_inl,
+    or_inr, out_and, out_eq, out_or, prf, propext, refl, subst, sym, unbox, Ω, ◌→ᵖ◌, ◌↔◌, ◌∨ᵖ◌,
+    ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Quotient, or_comm
+from mathlib.SolverAdapter.Logic use by_tauto, prop
 use std.Logic.Iff
-mod LeftInverse where
-  pub from mathlib.Core.Data.Function.LeftInverse use injective
-  pub from mathlib.Logic.Function.Basic.LeftInverse use surjective
-mod Root where
-  pub from mathlib.Core.Prelude use id
-
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (l : α → β)
-    (u : β → α) where
-  unfoldable pub GaloisConnectionᵖ : Ω
-  GaloisConnectionᵖ = code_of ((a : α) (b : β) → l a ≤ᵖ b ⟺ a ≤ᵖ u b)
-
-  -- A Galois connection is a pair of functions `l` and `u` satisfying `l a ≤ b ↔ a ≤ u b`. They are
-  -- special cases of adjoint functors in category theory.
-  abbrev pub GaloisConnection : Type 0
-  GaloisConnection = El GaloisConnectionᵖ
-
-pub mod GaloisConnection where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {l : α → β} {u : β → α} where
-    pub fold : (h : (a : α) (b : β) → l a ≤ b ↔ a ≤ u b) → GaloisConnection l u
-    unfolding GaloisConnectionᵖ
-    fold h = in_all₂ λ a b. enc_iff (h a b)
-
-    pub Monotone-intro :
-        (hu : Monotone u) (hl : Monotone l) (h_u_l : (a : α) → a ≤ u (l a))
-        (h_l_u : (a : β) → l (u a) ≤ a)
-        → GaloisConnection l u
-    unfolding GaloisConnectionᵖ
-    Monotone-intro hu hl h_u_l h_l_u = in_all₂ λ a b.
-        in_iff (λ h. le_trans (h_u_l a) (Monotone.unfold hu _ _ h))
-          λ h. le_trans (Monotone.unfold hl _ _ h) (h_l_u b)
-
-    pub «unfold» : (h : GaloisConnection l u) (a : α) (b : β) → l a ≤ b ↔ a ≤ u b
-    unfolding GaloisConnectionᵖ
-    «unfold» h a b = out_iff (h ⬝ a ⬝ b)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ where
-    pub dual : {l : α → β} {u : β → α} (gc : GaloisConnection l u)
-        → GaloisConnection
-            (OrderDual.to_dual· ∘ u ∘ OrderDual.of_dual·)
-            (OrderDual.to_dual· ∘ l ∘ OrderDual.of_dual·)
-    unfolding DFunLike.coe Equiv.refl GaloisConnectionᵖ OrderDual OrderDual.of_dual
-        OrderDual.to_dual ◌≤ᵖ◌
-    dual gc = in_all₂ λ a b.
-        in_iff («unfold» ⦃oα = oα⦄ ⦃oβ = oβ⦄ gc b a).1 («unfold» ⦃oα = oα⦄ ⦃oβ = oβ⦄ gc b a).0
-
-    pub to_dual_eq : (l : α → β) (u : β → α)
-        → GaloisConnectionᵖ u l ≡ ∀₂ᵖ λ (a : α) (b : β). b ≤ᵖ l a ↔ᵖ u b ≤ᵖ a
-    unfolding GaloisConnectionᵖ
-    to_dual_eq l u = rw forall_commᵖ (simp mathlib.Core.Core.Iff.commᵖ)
-
-    le_iff_le-to_dual :
-        {u : α → β} {l : β → α} (gc : GaloisConnection l u) {a : α} {b : β} → b ≤ u a ↔ l b ≤ a
-    le_iff_le-to_dual gc {a} {b} = Iff.symm («unfold» gc b a)
-
-    pub le_iff_le :
-        {l : α → β} {u : β → α} (gc : GaloisConnection l u) {a : α} {b : β} → l a ≤ b ↔ a ≤ u b
-    le_iff_le gc {a} {b} = «unfold» gc a b
-
-    pub l-le :
-        {l : α → β} {u : β → α} (gc : GaloisConnection l u) {a : α} {b : β} → a ≤ u b → l a ≤ b
-    l-le gc {a} {b} h = («unfold» gc a b).1 h
-
-    pub le-u :
-        {u : α → β} {l : β → α} (gc : GaloisConnection l u) {a : α} {b : β} → l b ≤ a → b ≤ u a
-    le-u gc {a} {b} h = («unfold» gc b a).0 h
-
-  pub le-u-l {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {l : α → β} {u : β → α} (gc : GaloisConnection l u) (a : α)
-      → a ≤ u (l a)
-  le-u-l gc a = grind (le-u, le_rfl)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {u : α → β} {l : β → α} (gc : GaloisConnection l u) where
-    pub l-u-le : (a : α) → l (u a) ≤ a
-    l-u-le a = grind (l-le, le_rfl)
-
-    pub Monotone-l : Monotone l
-    unfolding Monotoneᵖ
-    Monotone-l = enc g
-      where
-        g : (a b : β) → a ≤ b → l a ≤ l b
-        g a b H = l-le gc (ge_trans (le-u-l gc b) H)
-
-  pub Monotone-u {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {l : α → β} {u : β → α} (gc : GaloisConnection l u)
-      → Monotone u
-  unfolding Monotoneᵖ
-  Monotone-u {β} {u} gc = enc g
-    where
-      g : (a b : β) → a ≤ b → u a ≤ u b
-      g a b H = le-u gc (le_trans (l-u-le gc a) H)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ where
-      pub Monotone-l-comp-u : {l : α → β} {u : β → α} (gc : GaloisConnection l u) → Monotone (l ∘ u)
-      Monotone-l-comp-u gc = grind (Monotone-l, Monotone-u, Monotone.comp)
-
-      pub Monotone-u-comp-l : {u : α → β} {l : β → α} (gc : GaloisConnection l u) → Monotone (u ∘ l)
-      Monotone-u-comp-l gc = grind (Monotone-l, Monotone-u, Monotone.comp)
-
-      -- If `(l, u)` is a Galois connection, then the relation `x ≤ u (l y)` is a transitive
-      -- relation. If `l` is a closure operator (`Submodule.span`, `Subgroup.closure`, ...) and `u`
-      -- is the map to the underlying `Set`, this reads as "if `U` is in the closure of `V` and `V`
-      -- is in the closure of `W` then `U` is in the closure of `W`".
-      pub le-u-l_trans :
-          {l : α → β} {u : β → α} (gc : GaloisConnection l u) {x y z : α} (hxy : x ≤ u (l y))
-          (hyz : y ≤ u (l z))
-          → x ≤ u (l z)
-      unfolding Monotoneᵖ
-      le-u-l_trans gc hxy hyz = le_trans hxy (Monotone-u gc ⬝ _ ⬝ _ ⬝ l-le gc hyz)
-
-      pub l-u-le_trans :
-          {u : α → β} {l : β → α} (gc : GaloisConnection l u) {x y z : α} (hxy : l (u y) ≤ x)
-          (hyz : l (u z) ≤ y)
-          → l (u z) ≤ x
-      unfolding Monotoneᵖ
-      l-u-le_trans gc hxy hyz = ge_trans hxy (Monotone-l gc ⬝ _ ⬝ _ ⬝ le-u gc hyz)
-
-    mod _ ⦃oα : PartialOrder α⦄ ⦃oβ : Preorder β⦄ where
-      pub l-u-l-eq-l :
-          {u : α → β} {l : β → α} (gc : GaloisConnection l u) (b : β) → l (u (l b)) ≡ l b
-      l-u-l-eq-l {l} gc b =
-          ge_antisymm (Monotone.unfold (Monotone-l gc) _ _ (le-u-l gc b)) (l-u-le gc (l b))
-
-      pub u-l-u-eq-u :
-          {l : α → β} {u : β → α} (gc : GaloisConnection l u) (b : β) → u (l (u b)) ≡ u b
-      u-l-u-eq-u {u} gc b =
-          le_antisymm (Monotone.unfold (Monotone-u gc) _ _ (l-u-le gc b)) (le-u-l gc (u b))
-
-      pub l-u-l-eq-l' : {u : α → β} {l : β → α} (gc : GaloisConnection l u) → l ∘ u ∘ l ≡ l
-      l-u-l-eq-l' gc = fun_ext (l-u-l-eq-l gc)
-
-      pub u-l-u-eq-u' : {l : α → β} {u : β → α} (gc : GaloisConnection l u) → u ∘ l ∘ u ≡ u
-      u-l-u-eq-u' gc = fun_ext (u-l-u-eq-u gc)
-
-      pub u_unique :
-          {l : α → β} {u : β → α} (gc : GaloisConnection l u) {l' : α → β} {u' : β → α}
-          (gc' : GaloisConnection l' u') (hl : (a : α) → l a ≡ l' a) {b : β}
-          → u b ≡ u' b
-      u_unique {u} gc {u'} gc' hl {b} =
-          le_antisymm (le-u gc' (rw (← hl (u b)) (l-u-le gc b)))
-            (le-u gc (rw (hl (u' b)) (l-u-le gc' b)))
-
-      pub l_unique :
-          {u : α → β} {l : β → α} (gc : GaloisConnection l u) {u' : α → β} {l' : β → α}
-          (gc' : GaloisConnection l' u') (hu : (a : α) → u a ≡ u' a) {b : β}
-          → l b ≡ l' b
-      l_unique {l} gc {l'} gc' hu {b} =
-          ge_antisymm (l-le gc' (rw (← hu (l b)) (le-u-l gc b)))
-            (l-le gc (rw (hu (l' b)) (le-u-l gc' b)))
-
-      -- If there exists a `b` such that `a ≡ u b`, then `b ≡ l a` is one such element.
-      pub exists_eq-u : {l : α → β} {u : β → α} (gc : GaloisConnection l u) (a : α)
-          → ∃ (λ (b : β). a ≡ u b) ↔ a ≡ u (l a)
-      exists_eq-u {l} {u} gc a =
-          (λ h. obtain h λ b hS. subst (λ x. x ≡ u (l x)) (sym hS) (sym (u-l-u-eq-u gc b)),
-            λ HI. ∣ (l a, HI) ∣₁)
-
-      pub exists_eq-l : {u : α → β} {l : β → α} (gc : GaloisConnection l u) (a : α)
-          → ∃ (λ (b : β). a ≡ l b) ↔ a ≡ l (u a)
-      exists_eq-l {u} {l} gc a =
-          (λ h. obtain h λ b hS. subst (λ x. x ≡ l (u x)) (sym hS) (sym (l-u-l-eq-l gc b)),
-            λ HI. ∣ (u a, HI) ∣₁)
-
-      pub l-eq : {u : α → β} {l : β → α} (gc : GaloisConnection l u) {z : α} {y : β}
-          → l y ≡ z ↔ ((x : α) → z ≤ x ↔ y ≤ u x)
-      l-eq {l} gc {z} {y} = (λ p x. rw (← p) («unfold» gc y x),
-          λ H. ge_antisymm ((H (l y)).1 (le-u-l gc y)) ((«unfold» gc y z).1 ((H z).0 le_rfl)))
-
-      pub u-eq : {l : α → β} {u : β → α} (gc : GaloisConnection l u) {z : α} {y : β}
-          → u y ≡ z ↔ ((x : α) → x ≤ z ↔ l x ≤ y)
-      u-eq {u} gc {z} {y} = (λ p x. rw (← p) (Iff.symm («unfold» gc x y)),
-          λ H. le_antisymm ((H (u y)).1 (l-u-le gc y)) ((«unfold» gc z y).0 ((H z).0 le_rfl)))
-
-      pub l-eq-bot : ⦃oα' : OrderBot α⦄ {u : α → β} {l : β → α} (gc : GaloisConnection l u) {x : β}
-          → l x ≡ ⊥ₒ ↔ x ≤ u ⊥ₒ
-      l-eq-bot gc = Iff.trans (Iff.symm le-bot_iff) (Iff.symm (le_iff_le-to_dual gc))
-
-      pub u-eq-top : ⦃oα' : OrderTop α⦄ {l : α → β} {u : β → α} (gc : GaloisConnection l u) {x : β}
-          → u x ≡ ⊤ ↔ l ⊤ ≤ x
-      u-eq-top gc = Iff.trans (Iff.symm top-le_iff) (Iff.symm (le_iff_le gc))
-
-      pub l-bot :
-          ⦃oα' : OrderBot α⦄ ⦃oβ' : OrderBot β⦄ {u : α → β} {l : β → α} (gc : GaloisConnection l u)
-          → l ⊥ₒ ≡ ⊥ₒ
-      l-bot gc = (l-eq-bot gc).1 bot-le
-
-      pub u-top :
-          ⦃oα' : OrderTop α⦄ ⦃oβ' : OrderTop β⦄ {l : α → β} {u : β → α} (gc : GaloisConnection l u)
-          → u ⊤ ≡ ⊤
-      u-top gc = (u-eq-top gc).1 le-top
-
-      pub u-l-top :
-          ⦃oα' : OrderTop α⦄ {l : α → β} {u : β → α} (gc : GaloisConnection l u) → u (l ⊤) ≡ ⊤
-      u-l-top gc = (u-eq-top gc).1 le_rfl
-
-      pub l-u-bot :
-          ⦃oα' : OrderBot α⦄ {u : α → β} {l : β → α} (gc : GaloisConnection l u) → l (u ⊥ₒ) ≡ ⊥ₒ
-      l-u-bot gc = (l-eq-bot gc).1 le_rfl
-
-    pub lt_iff_lt :
-        ⦃oα : LinearOrder α⦄ ⦃oβ : LinearOrder β⦄ {l : α → β} {u : β → α}
-        (gc : GaloisConnection l u) {a : α} {b : β}
-        → b < l a ↔ u b < a
-    lt_iff_lt gc {a} {b} = lt_iff_lt_of_le_iff_le («unfold» gc a b)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub id : ⦃pα : Preorder α⦄ → GaloisConnection (Root.id {α = α}) Root.id
-    unfolding GaloisConnectionᵖ ∀ᵖ
-    id = in_all₂ λ a b. in_iff (λ x. x) λ x. x
-
-    pub compose {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-        ⦃oγ : Preorder γ⦄ {l1 : α → β} {u1 : β → α} {l2 : β → γ} {u2 : γ → β}
-        (gc1 : GaloisConnection l1 u1) (gc2 : GaloisConnection l2 u2)
-        → GaloisConnection (l2 ∘ l1) (u1 ∘ u2)
-    unfolding GaloisConnectionᵖ
-    compose {l1} {u2} gc1 gc2 = in_all₂ λ a b.
-        in_iff (Iff.trans («unfold» gc2 (l1 a) b) («unfold» gc1 a (u2 b))).0
-          (Iff.trans («unfold» gc2 (l1 a) b) («unfold» gc1 a (u2 b))).1
-
-  pub dfun {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : ι → Type μ}
-      ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃oβ : (i : ι) → Preorder (β i)⦄
-      (l : (i : ι) → α i → β i) (u : (i : ι) → β i → α i)
-      (gc : (i : ι) → GaloisConnection (l i) (u i))
-      → GaloisConnection (λ (a : (i : ι) → α i) i. l i (a i)) λ (b : (i : ι) → β i) i. u i (b i)
-  unfolding ◌≤ᵖ◌
-  dfun l u gc = fold λ a b. (λ h. in_all λ i. («unfold» (gc i) (a i) (b i)).0 (h ⬝ i),
-      λ h. in_all λ i. («unfold» (gc i) (a i) (b i)).1 (h ⬝ i))
-
-  pub l_comm_of_u_comm {ℓ κ μ ν} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃oX : Preorder X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃oY : Preorder Y⦄
-      {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃oZ : Preorder Z⦄ {W : Type ν} ⦃cW : Coded W⦄
-      ⦃oW : PartialOrder W⦄ {lYX : X → Y} {uXY : Y → X} (hXY : GaloisConnection lYX uXY)
-      {lWZ : Z → W} {uZW : W → Z} (hZW : GaloisConnection lWZ uZW) {lWY : Y → W} {uYW : W → Y}
-      (hWY : GaloisConnection lWY uYW) {lZX : X → Z} {uXZ : Z → X} (hXZ : GaloisConnection lZX uXZ)
-      (h : (w : W) → uXZ (uZW w) ≡ uXY (uYW w)) {x : X}
-      → lWZ (lZX x) ≡ lWY (lYX x)
-  l_comm_of_u_comm hXY hZW hWY hXZ h = l_unique (compose hXZ hZW) (compose hXY hWY) h
-
-  mod _ {ℓ κ μ ν} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃oX : PartialOrder X⦄ {Y : Type κ} ⦃cY : Coded Y⦄
-      ⦃oY : Preorder Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃oZ : Preorder Z⦄ {W : Type ν}
-      ⦃cW : Coded W⦄ where
-    pub u_comm_of_l_comm :
-        ⦃oW : Preorder W⦄ {lYX : X → Y} {uXY : Y → X} (hXY : GaloisConnection lYX uXY) {lWZ : Z → W}
-        {uZW : W → Z} (hZW : GaloisConnection lWZ uZW) {lWY : Y → W} {uYW : W → Y}
-        (hWY : GaloisConnection lWY uYW) {lZX : X → Z} {uXZ : Z → X}
-        (hXZ : GaloisConnection lZX uXZ) (h : (x : X) → lWZ (lZX x) ≡ lWY (lYX x)) {w : W}
-        → uXZ (uZW w) ≡ uXY (uYW w)
-    u_comm_of_l_comm hXY hZW hWY hXZ h = u_unique (compose hXZ hZW) (compose hXY hWY) h
-
-    pub l_comm_iff_u_comm :
-        ⦃oW : PartialOrder W⦄ {lYX : X → Y} {uXY : Y → X} (hXY : GaloisConnection lYX uXY)
-        {lWZ : Z → W} {uZW : W → Z} (hZW : GaloisConnection lWZ uZW) {lWY : Y → W} {uYW : W → Y}
-        (hWY : GaloisConnection lWY uYW) {lZX : X → Z} {uXZ : Z → X}
-        (hXZ : GaloisConnection lZX uXZ)
-        → ((w : W) → uXZ (uZW w) ≡ uXY (uYW w)) ↔ ((x : X) → lWZ (lZX x) ≡ lWY (lYX x))
-    l_comm_iff_u_comm hXY hZW hWY hXZ =
-        (λ h x. l_comm_of_u_comm hXY hZW hWY hXZ h, λ h w. u_comm_of_l_comm hXY hZW hWY hXZ h)
-
--- A Galois insertion is a Galois connection where `l ∘ u ≡ id`. It also contains a constructive
--- choice function. Dual to `GaloisCoinsertion`
-pub record GaloisInsertion {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-    (l : α → β) (u : β → α) : Type (ℓ ⊔ κ) where
-  -- A constructive choice function for images of `l`.
-  pub choice : (x : α) → u (l x) ≤ x → β
-  -- The Galois connection associated to a Galois insertion.
-  pub gc' : GaloisConnection l u
-  -- Main property of a Galois insertion.
-  pub le_l_u' : (x : β) → x ≤ l (u x)
-  -- Property of the choice function.
-  pub choice_eq' : (a : α) (h : u (l a) ≤ a) → choice a h ≐ l a
-
-pub mod GaloisInsertion where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {l : α → β} {u : β → α} where
-    instance pub coded : Coded (GaloisInsertion l u)
-    coded = hlevel codes
-
-    pub gc : (s : GaloisInsertion l u) → GaloisConnection l u
-    gc s = s.gc'
-
-    pub le-l-u : (s : GaloisInsertion l u) (x : β) → x ≤ l (u x)
-    le-l-u s = s.le_l_u'
-
-    pub choice-eq : (s : GaloisInsertion l u) (a : α) (h : u (l a) ≤ a) → s.choice a h ≡ l a
-    choice-eq s a h = out_eq (s.choice_eq' a h)
-
-pub from GaloisInsertion use coded as GaloisInsertion-coded
-
--- A Galois coinsertion is a Galois connection where `u ∘ l ≡ id`. It also contains a constructive
--- choice function. Dual to `GaloisInsertion`
-pub record GaloisCoinsertion {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-    (l : α → β) (u : β → α) : Type (ℓ ⊔ κ) where
-  -- A constructive choice function for images of `u`.
-  pub choice : (x : β) → x ≤ l (u x) → α
-  -- The Galois connection associated to a Galois coinsertion.
-  pub gc' : GaloisConnection l u
-  -- Main property of a Galois coinsertion.
-  pub u_l_le' : (x : α) → u (l x) ≤ x
-  -- Property of the choice function.
-  pub choice_eq' : (a : β) (h : a ≤ l (u a)) → choice a h ≐ u a
-
-pub mod GaloisCoinsertion where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {l : α → β} {u : β → α} where
-    instance pub coded : Coded (GaloisCoinsertion l u)
-    coded = hlevel codes
-
-    pub gc : (s : GaloisCoinsertion l u) → GaloisConnection l u
-    gc s = s.gc'
-
-    pub u-l-le : (s : GaloisCoinsertion l u) (x : α) → u (l x) ≤ x
-    u-l-le s = s.u_l_le'
-
-    pub choice-eq : (s : GaloisCoinsertion l u) (a : β) (h : a ≤ l (u a)) → s.choice a h ≡ u a
-    choice-eq s a h = out_eq (s.choice_eq' a h)
-
-pub from GaloisCoinsertion use coded as GaloisCoinsertion-coded
-
-pub mod GaloisInsertion where
-  -- A constructor for a Galois insertion with the trivial `choice` function.
-  unfoldable pub monotone_intro {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {l : α → β} {u : β → α} (hu : Monotone u) (hl : Monotone l) (h_u_l : (a : α) → a ≤ u (l a))
-      (h_l_u : (b : β) → l (u b) ≐ b)
-      → GaloisInsertion l u
-  monotone_intro {l} hu hl h_u_l h_l_u = record {
-    choice = λ x _. l x;
-    gc' = GaloisConnection.Monotone-intro hu hl h_u_l λ b. le_of_eq (dec (h_l_u b));
-    le_l_u' = λ b. le_of_eq (sym (dec (h_l_u b)));
-    choice_eq' = λ _ _. in_refl;
-  }
-
-pub mod GaloisCoinsertion where
-  -- A constructor for a Galois coinsertion with the trivial `choice` function.
-  unfoldable pub monotone_intro {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {u : α → β} {l : β → α} (hu : Monotone u) (hl : Monotone l) (h_l_u : (a : α) → l (u a) ≤ a)
-      (h_u_l : (b : β) → u (l b) ≐ b)
-      → GaloisCoinsertion l u
-  monotone_intro {u} hu hl h_l_u h_u_l = record {
-    choice = λ x _. u x;
-    gc' = GaloisConnection.Monotone-intro hu hl (λ b. ge_of_eq (dec (h_u_l b))) h_l_u;
-    u_l_le' = λ b. ge_of_eq (sym (dec (h_u_l b)));
-    choice_eq' = λ _ _. in_refl;
-  }
-
-pub mod GaloisConnection where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ where
-    -- Make a `GaloisInsertion l u` from a `GaloisConnection l u` such that `(b : _) → b ≤ l (u b)`
-    unfoldable pub to_galois_insertion :
-        {l : α → β} {u : β → α} (gc : GaloisConnection l u) (h : (b : β) → b ≤ l (u b))
-        → GaloisInsertion l u
-    to_galois_insertion {l} gc h = record {
-      choice = λ x _. l x;
-      gc' = gc;
-      le_l_u' = h;
-      choice_eq' = λ _ _. in_refl;
-    }
-
-    -- Make a `GaloisCoinsertion` between `α ᵒᵈ` and `β ᵒᵈ` from a `GaloisInsertion` between
-    -- `α` and `β`.
-    unfoldable pub to_galois_coinsertion :
-        {u : α → β} {l : β → α} (gc : GaloisConnection l u) (h : (b : β) → u (l b) ≤ b)
-        → GaloisCoinsertion l u
-    to_galois_coinsertion {u} gc h = record {
-      choice = λ x _. u x;
-      gc' = gc;
-      u_l_le' = h;
-      choice_eq' = λ _ _. in_refl;
-    }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
-    -- Lift the bottom along a Galois connection
-    abbrev pub lift_order_bot :
-        ⦃oα' : OrderBot α⦄ ⦃oβ : PartialOrder β⦄ {l : α → β} {u : β → α} (gc : GaloisConnection l u)
-        → OrderBot β
-    lift_order_bot {l} {u} gc = record {
-      to_bot = record { bot = l ⊥ₒ };
-      bot_le' = unfold law in λ x. l-le gc (bot-le {a = u x});
-    }
-
-    -- Lift the top along a Galois connection
-    abbrev pub lift_order_top :
-        ⦃oα' : OrderTop α⦄ ⦃oβ : PartialOrder β⦄ {u : α → β} {l : β → α} (gc : GaloisConnection l u)
-        → OrderTop β
-    lift_order_top {u} {l} gc = record {
-      to_top = record { top = u ⊤ };
-      le_top' = unfold law in λ x. le-u gc (le-top {a = l x});
-    }
-
-pub mod GaloisCoinsertion where
-  pub u-l-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ {u : α → β} {l : β → α} (gi : GaloisCoinsertion l u) (b : β)
-      → u (l b) ≡ b
-  u-l-eq gi b = ge_antisymm (GaloisConnection.le-u-l gi.gc' b) (u-l-le gi b)
-
-pub mod GaloisInsertion where
-  pub l-u-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ {l : α → β} {u : β → α} (gi : GaloisInsertion l u) (b : β)
-      → l (u b) ≡ b
-  l-u-eq gi b = le_antisymm (GaloisConnection.l-u-le gi.gc' b) (le-l-u gi b)
-
-pub mod GaloisCoinsertion where
-  pub LeftInverse-u-l {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ {u : α → β} {l : β → α} (gi : GaloisCoinsertion l u)
-      → LeftInverse u l
-  LeftInverse-u-l gi = in_all λ x. in_eq (u-l-eq gi x)
-
-pub mod GaloisInsertion where
-  pub LeftInverse-l-u {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ {l : α → β} {u : β → α} (gi : GaloisInsertion l u)
-      → LeftInverse l u
-  LeftInverse-l-u gi = in_all λ x. in_eq (l-u-eq gi x)
-
-pub mod GaloisCoinsertion where
-  pub u-bot {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oα' : OrderBot α⦄ ⦃oβ' : OrderBot β⦄ {u : α → β} {l : β → α}
-      (gi : GaloisCoinsertion l u)
-      → u ⊥ₒ ≡ ⊥ₒ
-  u-bot {l} gi = bot_unique (
-      ge_trans (u-l-le gi ⊥ₒ)
-        (Monotone.unfold (GaloisConnection.Monotone-u gi.gc') ⊥ₒ (l ⊥ₒ) bot-le))
-
-pub mod GaloisInsertion where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ where
-    pub l-top :
-        ⦃oα' : OrderTop α⦄ ⦃oβ' : OrderTop β⦄ {l : α → β} {u : β → α} (gi : GaloisInsertion l u)
-        → l ⊤ ≡ ⊤
-    l-top {u} gi = top_unique (
-        le_trans (le-l-u gi ⊤)
-          (Monotone.unfold (GaloisConnection.Monotone-l gi.gc') (u ⊤) ⊤ le-top))
-
-    pub l-Surjective : {l : α → β} {u : β → α} (gi : GaloisInsertion l u) → Surjective l
-    l-Surjective gi = LeftInverse.surjective (LeftInverse-l-u gi)
-
-pub mod GaloisCoinsertion where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ {u : α → β} {l : β → α} (gi : GaloisCoinsertion l u) where
-    pub u-Surjective : Surjective u
-    u-Surjective = LeftInverse.surjective (LeftInverse-u-l gi)
-
-    pub l-Injective : Injective l
-    l-Injective = LeftInverse.injective {g = u} (LeftInverse-u-l gi)
-
-pub mod GaloisInsertion where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
-    pub u-Injective :
-        ⦃oβ : PartialOrder β⦄ {l : α → β} {u : β → α} (gi : GaloisInsertion l u) → Injective u
-    u-Injective {l} gi = LeftInverse.injective {g = l} (LeftInverse-l-u gi)
-
-    pub u-le-u_iff : ⦃oβ : Preorder β⦄ {l : α → β} {u : β → α} (gi : GaloisInsertion l u) {a b : β}
-        → u a ≤ u b ↔ a ≤ b
-    u-le-u_iff gi {a} {b} = (λ h. le_trans (le-l-u gi a) (GaloisConnection.l-le (gc gi) h),
-        λ h. Monotone.unfold (GaloisConnection.Monotone-u (gc gi)) a b h)
-
-pub mod GaloisCoinsertion where
-  pub l-le-l_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {u : α → β} {l : β → α} (gi : GaloisCoinsertion l u) {a b : β}
-      → l b ≤ l a ↔ b ≤ a
-  unfolding Monotoneᵖ
-  l-le-l_iff gi {a} {b} = (λ h. ge_trans (u-l-le gi a) (GaloisConnection.le-u (gc gi) h),
-      λ h. (GaloisConnection.Monotone-l (gc gi)) ⬝ b ⬝ a ⬝ h)
-
-pub mod GaloisInsertion where
-  pub StrictMono-u {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {l : α → β} {u : β → α} (gi : GaloisInsertion l u)
-      → StrictMono u
-  StrictMono-u gi = StrictMono.of_le_iff_le λ x y. Iff.symm (u-le-u_iff gi)
-
-pub mod GaloisCoinsertion where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ where
-    pub StrictMono-l : {u : α → β} {l : β → α} (gi : GaloisCoinsertion l u) → StrictMono l
-    StrictMono-l gi = StrictMono.of_le_iff_le λ x y. Iff.symm (l-le-l_iff gi)
-
-    -- Make a `GaloisInsertion` between `α ᵒᵈ` and `β ᵒᵈ` from a `GaloisCoinsertion` between `α` and
-    -- `β`.
-    unfoldable pub dual : {l : α → β} {u : β → α}
-        → GaloisCoinsertion l u
-        → GaloisInsertion
-            (OrderDual.to_dual· ∘ u ∘ OrderDual.of_dual·)
-            (OrderDual.to_dual· ∘ l ∘ OrderDual.of_dual·)
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
-    dual a = record {
-      choice = a.choice;
-      gc' = GaloisConnection.dual ⦃oα = _⦄ ⦃oβ = _⦄ a.gc';
-      le_l_u' = a.u_l_le';
-      choice_eq' = λ a' h. in_eq (out_eq (a.choice_eq' a' h));
-    }
-
-pub mod GaloisInsertion where
-  -- Make a `GaloisCoinsertion` between `α ᵒᵈ` and `β ᵒᵈ` from a `GaloisInsertion` between
-  -- `α` and `β`.
-  unfoldable pub dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {u : α → β} {l : β → α}
-      → GaloisInsertion l u
-      → GaloisCoinsertion
-          (OrderDual.to_dual· ∘ u ∘ OrderDual.of_dual·)
-          (OrderDual.to_dual· ∘ l ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
-  dual a = record {
-    choice = a.choice;
-    gc' = GaloisConnection.dual ⦃oα = _⦄ ⦃oβ = _⦄ a.gc';
-    u_l_le' = a.le_l_u';
-    choice_eq' = λ a' h. in_eq (out_eq (a.choice_eq' a' h));
-  }
-
-pub mod GaloisCoinsertion where
-  -- Make a `GaloisInsertion` between `α` and `β` from a `GaloisCoinsertion` between `α ᵒᵈ` and
-  -- `β ᵒᵈ`.
-  unfoldable pub of_dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {l : α ᵒᵈ → β ᵒᵈ} {u : β ᵒᵈ → α ᵒᵈ}
-      → GaloisCoinsertion l u
-      → GaloisInsertion
-          (OrderDual.of_dual· ∘ u ∘ OrderDual.to_dual·)
-          (OrderDual.of_dual· ∘ l ∘ OrderDual.to_dual·)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
-  of_dual a = record {
-    choice = a.choice;
-    gc' = unfold ◌<ᵖ◌ in GaloisConnection.dual ⦃oα = _⦄ ⦃oβ = _⦄ a.gc';
-    le_l_u' = a.u_l_le';
-    choice_eq' = λ a' h. in_eq (out_eq (a.choice_eq' a' h));
-  }
-
-pub mod GaloisInsertion where
-  -- Make a `GaloisCoinsertion` between `α` and `β` from a `GaloisInsertion` between `α ᵒᵈ`
-  -- and `β ᵒᵈ`.
-  unfoldable pub of_dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {u : α ᵒᵈ → β ᵒᵈ} {l : β ᵒᵈ → α ᵒᵈ}
-      → GaloisInsertion l u
-      → GaloisCoinsertion
-          (OrderDual.of_dual· ∘ u ∘ OrderDual.to_dual·)
-          (OrderDual.of_dual· ∘ l ∘ OrderDual.to_dual·)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
-  of_dual a = record {
-    choice = a.choice;
-    gc' = unfold ◌<ᵖ◌ in GaloisConnection.dual ⦃oα = _⦄ ⦃oβ = _⦄ a.gc';
-    u_l_le' = a.le_l_u';
-    choice_eq' = λ a' h. in_eq (out_eq (a.choice_eq' a' h));
-  }
+use std.Logic.Or
+pub mod Acc where
+  pub from mathlib.Base.Primitives.Acc use intro, rec
+mod AccStep where
+  pub from mathlib.Base.Primitives.AccStep use «elim»
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  pub from mathlib.Base.Mere.Prf use «open»
+
+pub mod Prod where
+  pub from mathlib.Core.Data.Prod.Prod use swap
+  pub from mathlib.Core.Wf.Prod use Lexᵖ, RProdᵖ
+
+  pub mod Lex where
+    pub from mathlib.Core.Wf.Prod.Lex use left, right
+
+  pub mod RProd where
+    pub from mathlib.Core.Wf.Prod.RProd use rec
+
+pub mod Sym2 where
+  pub from mathlib.Data.Sym.Sym2.Sym2 use eq-swap, ind, induction_on
+  unfoldable pub from mathlib.Data.Sym.Sym2.Sym2 use lift₂
+
+pub mod WellFounded where
+  pub from mathlib.Core.Wf.WellFounded use apply, fix, fix-eq, intro
+  pub from mathlib.Order.WellFounded.WellFounded use on_fun
+
+-- ### `Prod.GameAdd`
+
+pub mod Prod where
+  pub mod GameAdd where
+    pub data GameAddᴰ {ℓ κ} {α : Type ℓ} {β : Type κ} (rα : α → α → Ω) (rβ : β → β → Ω)
+        : α × β → α × β → Type (ℓ ⊔ κ) where
+      fstᴰ : (a₁ a₂ : α) (b : β) → El (rα a₁ a₂) → GameAddᴰ rα rβ (a₁, b) (a₂, b)
+      sndᴰ : (a : α) (b₁ b₂ : β) → El (rβ b₁ b₂) → GameAddᴰ rα rβ (a, b₁) (a, b₂)
+
+  pub from GameAdd use GameAddᴰ
+
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (rα : α → α → Ω) (rβ : β → β → Ω) where
+    unfoldable pub GameAddᵖ : α × β → α × β → Ω
+    GameAddᵖ a b = ⟪ GameAddᴰ rα rβ a b ⟫
+
+    -- `GameAdd rα rβ x y` means that `x` can be reached from `y` by decreasing either entry with
+    -- respect to the relations `rα` and `rβ`.
+    --
+    -- It is so called, as it models game addition within combinatorial game theory. If `rα a₁ a₂`
+    -- means that `a₂ ⟶ a₁` is a valid move in game `α`, and `rβ b₁ b₂` means that `b₂ ⟶ b₁` is a
+    -- valid move in game `β`, then `GameAdd rα rβ` specifies the valid moves in the
+    -- juxtaposition of `α` and `β`: the player is free to choose one of the games and make a move
+    -- in it, while leaving the other game unchanged.
+    --
+    -- See `Sym2.GameAdd` for the unordered pair analog.
+    abbrev pub GameAdd : α × β → α × β → Type 0
+    GameAdd a b = El (GameAddᵖ a b)
+
+  pub mod GameAdd where
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {rα : α → α → Ω} {rβ : β → β → Ω} {a b : α × β} where
+      pub close : GameAddᴰ rα rβ a b → GameAdd rα rβ a b
+      unfolding GameAddᵖ
+      close = prf
+
+      pub «open» {μ} : {Goal : Type μ} ⦃mGoal : Mere Goal⦄
+          → GameAdd rα rβ a b
+          → (GameAddᴰ rα rβ a b → Goal)
+          → Goal
+      unfolding GameAddᵖ
+      «open» = Prf.open
+
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {rα : α → α → Ω} {rβ : β → β → Ω} where
+      pub fst : {a₁ a₂ : α} {b : β} → El (rα a₁ a₂) → GameAdd rα rβ (a₁, b) (a₂, b)
+      unfolding GameAddᵖ
+      fst {a₁} {a₂} {b} h = prf (fstᴰ a₁ a₂ b h)
+
+      pub snd : {a : α} {b₁ b₂ : β} → El (rβ b₁ b₂) → GameAdd rα rβ (a, b₁) (a, b₂)
+      unfolding GameAddᵖ
+      snd {a} {b₁} {b₂} h = prf (sndᴰ a b₁ b₂ h)
+
+    pub rec {ℓ κ μ} :
+        {α : Type ℓ} {β : Type κ} {rα : α → α → Ω} {rβ : β → β → Ω}
+        {motive : (a a' : α × β) → GameAdd rα rβ a a' → Type μ}
+        ⦃m_motive : (a a' : α × β) (t : GameAdd rα rβ a a') → Mere (motive a a' t)⦄
+        (fst : (a₁ a₂ : α) (b : β) (a : El (rα a₁ a₂)) → motive (a₁, b) (a₂, b) (GameAdd.fst a))
+        (snd : (a : α) (b₁ b₂ : β) (a' : El (rβ b₁ b₂)) → motive (a, b₁) (a, b₂) (GameAdd.snd a'))
+        {a b : α × β} (t : GameAdd rα rβ a b)
+        → motive a b t
+    unfolding GameAddᵖ
+    rec {rα} {rβ} {motive} fst snd {a} {b} t = unbox (
+        Prf.ind
+          (λ (t : GameAddᴰ rα rβ a b). elim t as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
+            | fstᴰ a₁ a₂ b a ↦ prf (fst a₁ a₂ b a)
+            | sndᴰ a b₁ b₂ a'' ↦ prf (snd a b₁ b₂ a'')
+          ])
+          t)
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {rα : α → α → Ω}
+        {rβ : β → β → Ω} where
+      pub iff : {x y : α × β}
+          → GameAdd rα rβ x y ↔ El (rα x.0 y.0) × x.1 ≡ y.1 ∨₁ El (rβ x.1 y.1) × x.0 ≡ y.0
+      iff {x} {y} =
+          (rec
+              {motive = λ a a' _.
+                (El (rα a.0 a'.0) × a.1 ≡ a'.1) ∨₁ (El (rβ a.1 a'.1) × a.0 ≡ a'.0)}
+              (λ _ _ _ r. or_inl (r, refl)) λ _ _ _ r. or_inr (r, refl),
+            λ h.
+              or_elim h (λ p. subst (λ b. GameAdd rα rβ x (y.0, b)) p.1 (fst p.0))
+                λ p. subst (λ a. GameAdd rα rβ x (a, y.1)) p.1 (snd p.0))
+
+      pub mk_iff : {a₁ a₂ : α} {b₁ b₂ : β}
+          → GameAdd rα rβ (a₁, b₁) (a₂, b₂) ↔ El (rα a₁ a₂) × b₁ ≡ b₂ ∨₁ El (rβ b₁ b₂) × a₁ ≡ a₂
+      mk_iff = iff
+
+    pub swap-swap {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (rα : α → α → Ω) (rβ : β → β → Ω)
+        (a b : α × β)
+        → GameAdd rβ rα (swap a) (swap b) ↔ GameAdd rα rβ a b
+    swap-swap rα rβ a b = Iff.trans mk_iff (Iff.trans or_comm (Iff.symm mk_iff))
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (rα : α → α → Ω)
+        (rβ : β → β → Ω) where
+      pub swap-swap-mk : (a₁ a₂ : α) (b₁ b₂ : β)
+          → GameAdd rα rβ (a₁, b₁) (a₂, b₂) ↔ GameAdd rβ rα (b₁, a₁) (b₂, a₂)
+      swap-swap-mk a₁ a₂ b₁ b₂ = grind swap-swap
+
+      -- `GameAdd` is a subrelation of `Prod.Lex`.
+      pub le-Lex : GameAddᵖ rα rβ ≤ Lexᵖ rα rβ
+      unfolding ◌≤ᵖ◌
+      le-Lex = dec (
+          in_all₂ λ _ _. in_all (
+            rec {motive = λ x y _. El (Lexᵖ rα rβ x y)} (λ _ _ b h. (Lex.left b b h).out)
+              λ a _ _ h. (Lex.right a h).out))
+
+  pub mod RProd where
+    -- `Prod.RProd` is a subrelation of the transitive closure of `GameAdd`.
+    pub le-TransGen-GameAdd {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (rα : α → α → Ω) (rβ : β → β → Ω)
+        → RProdᵖ rα rβ ≤ Relation.TransGenᵖ (GameAddᵖ rα rβ)
+    unfolding ◌≤ᵖ◌
+    le-TransGen-GameAdd rα rβ = dec (
+        in_all₃ λ x y h.
+          rec {motive = λ x y _. El (Relation.TransGenᵖ (GameAddᵖ rα rβ) x y)}
+            (λ _ _ _ _ p q.
+              Relation.TransGen.tail (Relation.TransGen.single (GameAdd.fst p)) (GameAdd.snd q))
+            (dec h))
+
+pub mod Acc where
+  -- If `a` is accessible under `rα` and `b` is accessible under `rβ`, then `(a, b)` is
+  -- accessible under `Prod.GameAdd rα rβ`. Notice that `Prod.lex_accessible` requires the
+  -- stronger condition `(b : _) → Acc rβ b`.
+  pub prod-GameAdd {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {rα : α → α → Ω} {rβ : β → β → Ω}
+      {a : α} {b : β} (ha : Acc rα a) (hb : Acc rβ b)
+      → Acc (Prod.GameAddᵖ rα rβ) (a, b)
+  prod-GameAdd {β} {rα} {rβ} {a} {b} ha hb =
+      rec {motive = λ a _. (b : β) → Acc rβ b → Acc (Prod.GameAddᵖ rα rβ) (a, b)}
+        (λ a _ I b. rec {motive = λ b _. Acc (Prod.GameAddᵖ rα rβ) (a, b)} λ b hb J.
+          intro (a, b)
+            λ h g.
+              Prod.GameAdd.rec
+                {motive = λ x y _. El (h ≡ᵖ x →ᵖ (a, b) ≡ᵖ y →ᵖ Accᵖ (Prod.GameAddᵖ rα rβ) h)}
+                (λ x y c r. in_all₂ λ e f.
+                  let q = out_eq f in
+                  rw (out_eq e) (
+                    subst (λ z. El (Accᵖ (Prod.GameAddᵖ rα rβ) (x, z))) (λ i. (q i).1)
+                      (I x (subst (λ z. El (rα x z)) (sym λ i. (q i).0) r) b (intro b (dec hb)))))
+                (λ x y c r. in_all₂ λ e f.
+                  let q = out_eq f in
+                  rw (out_eq e) (
+                    subst (λ z. El (Accᵖ (Prod.GameAddᵖ rα rβ) (z, y))) (λ i. (q i).0)
+                      (J y (subst (λ z. El (rβ y z)) (sym λ i. (q i).1) r))))
+                g
+              ⬝ in_refl
+              ⬝ in_refl)
+        ha b hb
+
+pub mod WellFounded where
+  -- The `Prod.GameAdd` relation on well-founded inputs is well-founded.
+  --
+  -- In particular, the sum of two well-founded games is well-founded.
+  pub prod-GameAdd {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {rα : α → α → Ω} {rβ : β → β → Ω}
+      (hα : WellFounded rα) (hβ : WellFounded rβ)
+      → WellFounded (Prod.GameAddᵖ rα rβ)
+  prod-GameAdd hα hβ = intro λ (a, b). Acc.prod-GameAdd (apply hα a) (apply hβ b)
+
+pub mod Prod where
+  pub mod GameAdd where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+      -- Recursion on the well-founded `GameAdd` relation.
+      -- Note that it's strictly more general to recurse on the lexicographic order instead.
+      unfoldable pub recursion {μ} :
+          {C : α → β → Type μ} {rα : α → α → Ω} {rβ : β → β → Ω} (hα : WellFounded rα)
+          (hβ : WellFounded rβ)
+          (IH : (a₁ : α) (b₁ : β)
+            → ((a₂ : α) (b₂ : β) → GameAdd rα rβ (a₂, b₂) (a₁, b₁) → C a₂ b₂)
+            → C a₁ b₁)
+          (a : α) (b : β)
+          → C a b
+      recursion hα hβ IH a b =
+          WellFounded.fix (WellFounded.prod-GameAdd hα hβ) (λ x ih. IH x.0 x.1 λ a' b'. ih (a', b'))
+            (a, b)
+
+      pub recursion-eq {μ} :
+          {C : α → β → Type μ} ⦃cC : (a : α) (a' : β) → Coded (C a a')⦄ {rα : α → α → Ω}
+          {rβ : β → β → Ω} (hα : WellFounded rα) (hβ : WellFounded rβ)
+          (IH : (a₁ : α) (b₁ : β)
+            → ((a₂ : α) (b₂ : β) → GameAdd rα rβ (a₂, b₂) (a₁, b₁) → C a₂ b₂)
+            → C a₁ b₁)
+          (a : α) (b : β)
+          → recursion hα hβ IH a b ≡ IH a b λ a' b' _. recursion hα hβ IH a' b'
+      unfolding recursion
+      recursion-eq hα hβ IH a b =
+          WellFounded.fix-eq (WellFounded.prod-GameAdd hα hβ)
+            (λ x ih. IH x.0 x.1 λ a' b'. ih (a', b')) (a, b)
+
+      -- ### `Sym2.GameAdd`
+
+      pub swap-swap-mkᵖ : (rα : α → α → Ω) (rβ : β → β → Ω) (a₁ a₂ : α) (b₁ b₂ : β)
+          → GameAddᵖ rα rβ (a₁, b₁) (a₂, b₂) ≡ GameAddᵖ rβ rα (b₁, a₁) (b₂, a₂)
+      swap-swap-mkᵖ rα rβ a₁ a₂ b₁ b₂ = propext (swap-swap-mk rα rβ a₁ a₂ b₁ b₂)
+
+pub mod Sym2 where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (rα : α → α → Ω) where
+    unfoldable pub GameAddᵖ : Sym2 α → Sym2 α → Ω
+    GameAddᵖ =
+        let g = Prod.GameAddᵖ rα rα in
+        ⟦ lift₂ {α = α} {β = α} {γ = Ω} ⟧ (λ p q r s. g (p, q) (r, s) ∨ᵖ g (q, p) (r, s),
+          enc
+            {P = (a₁ b₁ a₂ b₂ : α)
+              → Prod.GameAddᵖ rα rα (a₁, b₁) (a₂, b₂) ∨ᵖ Prod.GameAddᵖ rα rα (b₁, a₁) (a₂, b₂)
+                  ≐ Prod.GameAddᵖ rα rα (b₁, a₁) (a₂, b₂) ∨ᵖ Prod.GameAddᵖ rα rα (a₁, b₁) (a₂, b₂)
+                × Prod.GameAddᵖ rα rα (a₁, b₁) (a₂, b₂) ∨ᵖ Prod.GameAddᵖ rα rα (b₁, a₁) (a₂, b₂)
+                  ≐ Prod.GameAddᵖ rα rα (a₁, b₁) (b₂, a₂) ∨ᵖ Prod.GameAddᵖ rα rα (b₁, a₁) (b₂, a₂)}
+            λ a₁ b₁ a₂ b₂.
+              rw (Prod.GameAdd.swap-swap-mkᵖ rα rα b₁ b₂ a₁ a₂,
+                  Prod.GameAdd.swap-swap-mkᵖ rα rα a₁ b₂ b₁ a₂)
+                (out_and (by_tauto (reify prop) tt)))
+
+    -- `GameAdd rα x y` means that `x` can be reached from `y` by decreasing either entry with
+    -- respect to the relation `rα`.
+    --
+    -- See `Prod.GameAdd` for the ordered pair analog.
+    abbrev pub GameAdd : Sym2 α → Sym2 α → Type 0
+    GameAdd a b = El (GameAddᵖ a b)
+
+  pub mod GameAdd where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {rα : α → α → Ω} where
+      pub iff : {x y : α × α}
+          → GameAdd rα s⟨ x.0 ， x.1 ⟩ s⟨ y.0 ， y.1 ⟩
+            ↔ Prod.GameAdd rα rα x y ∨₁ Prod.GameAdd rα rα (Prod.swap x) y
+      unfolding DFunLike.coe GameAddᵖ lift₂ ◌∨ᵖ◌
+      iff = (dec, enc)
+
+      pub mk'_iff : {a₁ a₂ b₁ b₂ : α}
+          → GameAdd rα s⟨ a₁ ， b₁ ⟩ s⟨ a₂ ， b₂ ⟩
+            ↔ Prod.GameAdd rα rα (a₁, b₁) (a₂, b₂) ∨₁ Prod.GameAdd rα rα (b₁, a₁) (a₂, b₂)
+      unfolding DFunLike.coe GameAddᵖ lift₂ ◌∨ᵖ◌
+      mk'_iff = (λ h. Or.imp (λ x. x) (λ x. x) (out_or h), λ h. in_or (Or.imp (λ x. x) (λ x. x) h))
+
+pub mod Prod where
+  pub mod GameAdd where
+    pub to_sym2 {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {rα : α → α → Ω} {a₁ a₂ b₁ b₂ : α}
+        (h : GameAdd rα rα (a₁, b₁) (a₂, b₂))
+        → Sym2.GameAdd rα s⟨ a₁ ， b₁ ⟩ s⟨ a₂ ， b₂ ⟩
+    to_sym2 h = Sym2.GameAdd.iff.1 (or_inl h)
+
+pub mod Sym2 where
+  pub mod GameAdd where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {rα : α → α → Ω} where
+      pub fst : {a₁ a₂ b : α} (h : El (rα a₁ a₂)) → GameAdd rα s⟨ a₁ ， b ⟩ s⟨ a₂ ， b ⟩
+      fst h = Prod.GameAdd.to_sym2 (Prod.GameAdd.fst h)
+
+      pub snd : {a b₁ b₂ : α} (h : El (rα b₁ b₂)) → GameAdd rα s⟨ a ， b₁ ⟩ s⟨ a ， b₂ ⟩
+      snd h = Prod.GameAdd.to_sym2 (Prod.GameAdd.snd h)
+
+      pub fst-snd : {a₁ a₂ b : α} (h : El (rα a₁ a₂)) → GameAdd rα s⟨ a₁ ， b ⟩ s⟨ b ， a₂ ⟩
+      fst-snd h = rw eq-swap (snd h)
+
+      pub snd-fst : {a₁ a₂ b : α} (h : El (rα a₁ a₂)) → GameAdd rα s⟨ b ， a₁ ⟩ s⟨ a₂ ， b ⟩
+      snd-fst h = rw eq-swap (fst h)
+
+pub mod Acc where
+  pub Sym2-GameAdd {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {rα : α → α → Ω} {a b : α} (ha : Acc rα a) (hb : Acc rα b)
+      → Acc (Sym2.GameAddᵖ rα) s⟨ a ， b ⟩
+  Sym2-GameAdd {α} {rα} {a} {b} ha hb =
+      rec {motive = λ a _. (b : α) → Acc rα b → Acc (Sym2.GameAddᵖ rα) s⟨ a ， b ⟩}
+        (λ a _ iha b. rec {motive = λ b _. Acc (Sym2.GameAddᵖ rα) s⟨ a ， b ⟩} λ b hb' ihb.
+          let hb₀ = intro b (AccStep.elim α rα b hb') in
+          intro _ λ s hs.
+            Sym2.ind {f = λ s. El (Sym2.GameAddᵖ rα s s⟨ a ， b ⟩ →ᵖ Accᵖ (Sym2.GameAddᵖ rα) s)}
+              (λ c d. in_all λ h.
+                unfold DFunLike.coe Quotient Sym2.GameAddᵖ Sym2.lift₂ in
+                or_elim (out_or h)
+                  (λ g.
+                    or_elim (Prod.GameAdd.iff.0 g) (λ p. rw p.1 (iha c p.0 b hb₀))
+                      λ p. rw p.1 (ihb d p.0))
+                  λ g. rw Sym2.eq-swap (
+                    or_elim (Prod.GameAdd.iff.0 g) (λ p. rw p.1 (iha d p.0 b hb₀))
+                      λ p. rw p.1 (ihb c p.0)))
+              s
+            ⬝ hs)
+        ha b hb
+
+pub mod WellFounded where
+  -- The `Sym2.GameAdd` relation on well-founded inputs is well-founded.
+  pub Sym2-GameAdd {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {rα : α → α → Ω} (h : WellFounded rα)
+      → WellFounded (Sym2.GameAddᵖ rα)
+  Sym2-GameAdd {rα} h = intro λ i.
+      Sym2.induction_on {f = Acc (Sym2.GameAddᵖ rα)} i
+        λ x y. Acc.Sym2-GameAdd (apply h x) (apply h y)
+
+pub mod Sym2 where
+  pub mod GameAdd where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      iffᵖ : {rα : α → α → Ω} {x y : α × α}
+          → GameAddᵖ rα s⟨ x.0 ， x.1 ⟩ s⟨ y.0 ， y.1 ⟩
+            ≡ Prod.GameAddᵖ rα rα x y ∨ᵖ Prod.GameAddᵖ rα rα (Prod.swap x) y
+      iffᵖ {rα} {x} {y} = eqv (iff {rα = rα} {x = x} {y = y})
+
+      pub recursion-WellFounded : {rα : α → α → Ω} (hr : WellFounded rα)
+          → WellFounded
+              λ (x y : α × α). Prod.GameAddᵖ rα rα x y ∨ᵖ Prod.GameAddᵖ rα rα (Prod.swap x) y
+      recursion-WellFounded hr = simp (← iffᵖ) (WellFounded.on_fun (WellFounded.Sym2-GameAdd hr))
+
+      -- Recursion on the well-founded `GameAdd` relation.
+      unfoldable pub recursion {κ} :
+          {C : α → α → Type κ} {rα : α → α → Ω} (hr : WellFounded rα)
+          (IH : (a₁ b₁ : α)
+            → ((a₂ b₂ : α) → GameAdd rα s⟨ a₂ ， b₂ ⟩ s⟨ a₁ ， b₁ ⟩ → C a₂ b₂)
+            → C a₁ b₁)
+          (a b : α)
+          → C a b
+      unfolding DFunLike.coe GameAddᵖ lift₂
+      recursion hr IH a b =
+          WellFounded.fix (recursion-WellFounded hr) (λ x ih. IH x.0 x.1 λ a' b'. ih (a', b'))
+            (a, b)
+
+      pub recursion-eq {κ} :
+          {C : α → α → Type κ} ⦃cC : (a a' : α) → Coded (C a a')⦄ {rα : α → α → Ω}
+          (hr : WellFounded rα)
+          (IH : (a₁ b₁ : α)
+            → ((a₂ b₂ : α) → GameAdd rα s⟨ a₂ ， b₂ ⟩ s⟨ a₁ ， b₁ ⟩ → C a₂ b₂)
+            → C a₁ b₁)
+          (a b : α)
+          → recursion hr IH a b ≡ IH a b λ a' b' _. recursion hr IH a' b'
+      unfolding recursion
+      recursion-eq hr IH a b =
+          WellFounded.fix-eq (recursion-WellFounded hr) (λ x ih. IH x.0 x.1 λ a' b'. ih (a', b'))
+            (a, b)
+
+-- ── rulesets
+pub ruleset simps = (Prod.GameAdd.swap-swap)

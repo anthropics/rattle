@@ -1,17 +1,22 @@
 -- expect: accept
--- theory: B6
+-- theory: B6ᴰ, N7
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row B6: the line of a formal coercion in a face is a sort of the
--- declaration at its own parameters p̄, and at external indices.
+-- docs/kernel/theory-data.md, 19.2, clause B6: a formal coercion in a face is read as coe in the
+-- motive along the coercion's own filler. The method's type is written by hand from the clause,
+-- from a generic start.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data D (A : Type 0) : ℕ → Type 0 where
-  c : D A zero
-  p : (x : D A zero) → (i : 𝕀) → D A zero [i = 0 ↦ fcoe 0 1 (k. D A zero) x]
+data F : ℕ → Type 0 where
+  c : (n : ℕ) → F n
+  p : (h : Ext (j. ℕ) []) (i k : 𝕀) → F (h @ 1)
+    [i = 0 ↦ fcoe k 1 (z. F (h @ z)) (c (h @ k))]
 
-row : (A : Type 0) (x : D A zero) → Path (D A zero) (p A x 0) (fcoe 0 1 (k. D A zero) x)
-row = λ A x. ⟨_⟩ p A x 0
+row : (P : (n : ℕ) → F n → Type 0) (mc : (n : ℕ) → P n (c n))
+  (mp : (h : Ext (j. ℕ) []) → Ext (i k. P (h @ 1) (p h i k))
+    [i = 0 ↦ coe k 1 (w. P (h @ w) (fcoe k w (z. F (h @ z)) (c (h @ k))))
+      (mc (h @ k))]) (n : ℕ) (x : F n) → P n x
+row = λ P mc mp n x. elim F {0} P mc mp n x

@@ -1,89 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Locked accesses that stall other processors, which the kernel can trap or refuse.
-use X86.Base.Address.{lineBytes}
+-- What calls, returns and indirect jumps do when control-flow enforcement is on.
+use X86.Base.Address.{Loc, Size32Up-wrap}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Config.Choice.{Choice}
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
-use X86.Config.Quirk.{Quirk}
-use X86.Init.{Bool, List, Nat, eqBits, none, some, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌||◌}
-use X86.Machine.Guest.GuestNotice.{GuestNotice}
-use X86.Machine.Request.{PlatformReq}
-use X86.Sem.Fault.{alignmentFault}
-use X86.Sem.Order.{inTurn}
-use X86.Sem.Physical
+use X86.Base.Size
+use X86.Base.Size.{Size32Up-size}
+use X86.Config.Choice.Choice.{endBeforeAlignment, legacyMapIgnoresAc, shadowAlignmentChecked}
+use X86.Init.{
+  Bool, Nat, [], addBits, addNat, divNat, eqBits, eqNat, false, modNat, subBits, subNat, !◌,
+  if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌+++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌||◌, ◌∷◌,
+}
+use X86.Sem.Access.{checkFetch, checksAlignment, load, locateLinear, store}
+use X86.Sem.Fault.{alignmentFault, gp}
+use X86.Sem.Segmentation
 use X86.Sem.Sem
 use X86.Sem.Sem.{
-  Sem, askPlatform, beforeFault, cpu, maybe, modifyRegs, notifyHost, par, parAll, pure, quirk, regs,
-  when, whenShownIf, ◌>>=◌, ◌>>◌,
+  Sem, anyBoolIf, anyOf, maybe, modifyRegs, persist, pure, raiseIf, regs, shows, startRegs, when,
+  whenShownIf, ◌>>=◌, ◌>>◌,
 }
-use X86.State.Regs.{Regs}
-use X86.State.Segment.{ring0}
-use X86.State.Virt
-use X86.Std.List
+use X86.State.Cet.{Tracker, eqTracker}
+use X86.State.Cet.Tracker.{idle, suppressed, waiting}
+use X86.State.Control.{Cr4-linearBits}
+use X86.State.Interrupt.{ControlFault}
+use X86.State.Interrupt.Exception.{controlProtection}
+use X86.State.Mode.{
+  Regs-addressWidth, Regs-awaitsEndbranch, Regs-cetControl, Regs-inUserMode, Regs-shadowActive,
+  Regs-systemWidth, Regs-tracking, Regs-withTracker,
+}
+use X86.State.Translation.{AccessKind}
+use X86.State.Translation.AccessKind.{read, shadowRead, shadowWrite}
+use X86.State.Translation.Privilege.{implicit, supervisor, user}
 
-unfoldable pub crossesLine : (start size : Nat) → Bool
-crossesLine start size = ! Physical.within lineBytes start size
+unfoldable pub setTracker : (t : Tracker) → Sem Unit
+setTracker t = do when (Regs-tracking (← regs)) (modifyRegs λ x. Regs-withTracker x t)
 
-unfoldable pub detectsBusLocks : Sem Bool
-detectsBusLocks = do
+unfoldable pub waitUnlessSuppressed : Sem Unit
+waitUnlessSuppressed = do
+  when ((Regs-cetControl (← regs)).tracker != suppressed) (setTracker waiting)
+
+-- Whether the legacy map marks the page of this instruction. SDM 1 18.3.6.
+unfoldable pub onLegacyPage : Sem Bool
+onLegacyPage = do
+  r ← startRegs
+  let page = Bits.field (Segmentation.instructionStart r) 12 (Cr4-linearBits r.cr4 - 12)
+  let width = Regs-systemWidth r
+  let la =
+      Size32Up-wrap width (((Regs-cetControl r).legacyMap +++ 0 # 12) + Bits.ofNat 64 (page / 8))
+  let explicit = supervisor r.systemFlags.ac
+  let kernel = if (← shows legacyMapIgnoresAc) then implicit else explicit
+  let privilege = if Regs-inUserMode r then user else kernel
+  loc ← locateLinear r la 1 (record { kind = read; privilege = privilege; width = width }) gp
+  pure (Bits.bit (← load 8 loc) (page % 8))
+
+-- For an instruction that is not ENDBR. On a legacy page the wait ends and the instruction
+-- restarts, so its first and last byte may be fetched again.
+unfoldable pub checkEndbranch : Sem Unit
+checkEndbranch = do
+  r ← startRegs
+  when (Regs-awaitsEndbranch r) do
+    admitted ← if (Regs-cetControl r).legIwEn then onLegacyPage else pure false
+    raiseIf (! admitted) (controlProtection ControlFault.endbranch)
+    persist λ x. Regs-withTracker x (if (Regs-cetControl r).suppressDis then idle else suppressed)
+    Sem.forM (λ rip. maybe (checkFetch rip))
+        [ r.rip, Size32Up-wrap (Regs-addressWidth r) ((← regs).rip - 1 # 64) ]
+
+-- CR4.LASS reads the AC flag, which a transfer may change before or after this access.
+unfoldable pub locateShadow : (la : Bits 64) (size : Nat) (kind : AccessKind) → Sem Loc
+locateShadow la size kind = do
   r ← regs
-  pure (r.debug.debugCtl.bld && r.cpl != ring0 && CpuModel-has (← cpu) Feature.busLockDetect)
+  let everSet = r.systemFlags.ac || (← startRegs).systemFlags.ac
+  ac ← anyBoolIf (r.cr4.lass && everSet)
+  let privilege = if Regs-inUserMode r then user else supervisor ac
+  whenShownIf shadowAlignmentChecked (checksAlignment r && Bits.toNat la % size != 0) do
+    whenShownIf endBeforeAlignment (! Segmentation.canonicalRange r la size) (maybe gp)
+    alignmentFault
+  locateLinear r (Size32Up-wrap (Regs-addressWidth r) la) size
+      (record { kind = kind; privilege = privilege; width = Regs-addressWidth r }) gp
 
--- A lock on more than one cache line locks the bus. SDM 3A 11.1.2, APM 2 7.3.3.
-unfoldable pub noteBusLock : (start size : Nat) → Sem Unit
-noteBusLock start size = do
-  let note = modifyRegs λ r. record r { busLockDue = true }
-  if crossesLine start size
-      then note
-      else whenShownIf Choice.misalignedBusLock (! Physical.aligned start size) note
+unfoldable pub loadShadow : (n : Nat) (la : Bits 64) → Sem (Bits n)
+loadShadow n la = do load n (← locateShadow la (n / 8) shadowRead)
 
--- A VMX host may learn of a bus lock at the next exit.
-unfoldable pub reportBusLock : Sem Unit
-reportBusLock = notifyHost GuestNotice.lockedBus
+unfoldable pub storeShadow : {n : Nat} (la : Bits 64) (v : Bits n) → Sem Unit
+storeShadow {n} la v = do store (← locateShadow la (n / 8) shadowWrite) v
 
--- `m` locates a locked access across lines. If it faults, a host may still learn of a bus lock.
--- SDM 3C 30.2.1.
-unfoldable pub lockingBus : {α : Type 0} (m : Sem α) → Sem α
-lockingBus m = beforeFault m do when (Virt.inGuest (← regs).virt) (maybe reportBusLock)
+unfoldable pub setSsp : (ssp : Bits 64) → Sem Unit
+setSsp ssp = modifyRegs λ r. record r { ssp = ssp }
 
--- The result, and whether a bus lock has been noted.
-unfoldable pub withLock : {α : Type 0} (m : Sem α) → Sem (α × Bool)
-withLock m = do pure ((← m), (← regs).busLockDue)
+-- Where no check catches a pointer that is too high, its upper half stays or is cleared.
+unfoldable pub mayNarrow : (ssp : Bits 64) → Sem (Bits 64)
+mayNarrow ssp = do
+  let low = Size32Up-wrap (Regs-addressWidth (← regs)) ssp
+  if low == ssp then pure ssp else anyOf ssp [ low ]
 
-unfoldable pub keepLocks : {α β : Type 0} (both : Sem ((α × Bool) × (β × Bool))) → Sem (α × β)
-keepLocks both = do
-  z ← both
-  modifyRegs λ r. record r { busLockDue = z.0.1 || z.1.1 }
-  pure (z.0.0, z.1.0)
+unfoldable pub narrowSsp : Sem Unit
+narrowSsp = do r ← regs; when (Regs-shadowActive r) do setSsp (← mayNarrow r.ssp)
 
--- As `par`, but a bus lock that either notes is kept.
-unfoldable pub parLocking : {α β : Type 0} (x : Sem α) (y : Sem β) → Sem (α × β)
-parLocking x y = keepLocks (par (withLock x) (withLock y))
-
--- As `parLocking`, for `inTurn`.
-unfoldable pub inTurnLocking : {α β : Type 0} (d : Choice) (x : Sem α) (y : Sem β) → Sem (α × β)
-inTurnLocking d x y = keepLocks (inTurn d (withLock x) (withLock y))
-
--- As `parLocking`, for `parModify`.
-unfoldable pub parModifyLocking : (changes : List (Sem (Regs → Regs))) → Sem Unit
-parModifyLocking changes = do
-  Sem.forM (λ x. modifyRegs λ r. record (x.0 r) { busLockDue = r.busLockDue || x.1 })
-      (← parAll (List.map withLock changes))
-
-unfoldable pub memoryControl : Bits 32
-memoryControl = 0x33 # 32
-
-unfoldable pub splitLockDisable : Nat
-splitLockDisable = 29
-
--- The kernel can refuse locks on more than one cache line. SDM 3A 11.1.2.3.
-unfoldable pub checkSplitLock : Sem Unit
-checkSplitLock = do
-  when ((← quirk Quirk.splitLockControl) && ! (← cpu).lacksMsr memoryControl) do
-    elim (← askPlatform (PlatformReq.readMsr memoryControl)) [
-      | some control ↦ when (Bits.bit control splitLockDisable) alignmentFault
-      | none ↦ maybe alignmentFault
-    ]
+unfoldable pub addSsp : (delta : Bits 64) → Sem Unit
+addSsp delta = do
+  modifyRegs λ r. record r {
+    ssp =
+        Bits.splice r.ssp 0
+          (Bits.zext (Size.bits (Size32Up-size (Regs-addressWidth r))) (r.ssp + delta));
+  }
+  narrowSsp

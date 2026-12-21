@@ -1,632 +1,548 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The pieces run: they write what the loop writes, and leave its registers.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand_theory.specs.Expanded use Agree, Flows, Moves, Stands, steps, there
-from Rattle.expand_theory.specs.Lemmas.Bulk.Covered use
-    Covered, Covered-same, May-part, bare, cover, same_perm
-from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use Room
-from Rattle.expand_theory.specs.Lemmas.Bulk.Turns use
-    Apart, Last, Left, Read, len, start, stop, to, value
+-- What the pass writes at a jump into a loop that copies or fills, in the terms of the rule.
+pub mod Rows
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.expand_theory.specs.Lemmas.Blocks use Line-known
+from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use Fills
+from Rattle.expand_theory.specs.Lemmas.Bulk.Leap use
+    AtBegin, Known, Once, OneLine, Prepares, Widened, at_begin, far, ones, opening, ordered, scaled,
+    sizing
+from Rattle.expand_theory.specs.Lemmas.Bulk.Leap.Entering use Leaps-Once, leaps
+from Rattle.expand_theory.specs.Lemmas.Bulk.Sounding use EachNeeded, known
 from Rattle.expand_theory.specs.Lemmas.Bulk.Wide use
-    ByLength, Made, Span, Two, address-past, all_but_one, copied, copy-effect, filled, final_code,
-    leaving, line_code, load-effect, made_reg, past, readable, reload, round_code, sets, small,
-    wide, within_count, words, writes
-from Rattle.expand_theory.specs.Lemmas.Copies.Copy use then
-from Rattle.expand_theory.specs.Lemmas.Copies.Long use leaves
-from Rattle.expand_theory.specs.Lemmas.Copies.Moved use load_digit
-from Rattle.expand_theory.specs.Lemmas.Copies.Pieces use effect_of
-from Rattle.expand_theory.specs.Lemmas.Rules use Agree-fresh, Agree-update
-from Rattle.expand_theory.specs.Turning use
-    Loop, NotLoaded, Sound, Source, Sourced, again, byte, first, loaded, size
+    ByLength, Copying, Filling, Holds, Long, Made, Short, Span, Two, at_reg, copied, filled,
+    leaving, made_reg, piece, reload, round_code, small, words
+from Rattle.expand_theory.specs.Lemmas.Running use Hand-lines
+from Rattle.expand_theory.specs.Lemmas.Steps use
+    Adds-Lines, Goes-of, Goes-so, step_End, step_fewer, step_label, step_of_lem, step_so,
+    step_start, step_then
+from Rattle.expand_theory.specs.Running use Closing, Into, LeavesIn, Lines, old, old_below
+from Rattle.expand_theory.specs.Turning use Loop, Sound, Source, again, byte, loaded, renamed, turn
+from Rattle.ids.types use Label
+from Rattle.lower_build.specs.Emits use Whole
+from Rattle.lower_build.specs.Lemmas.Ends use here_in
+from Rattle.lower_build.specs.Lemmas.Steps use Extends-back, Hand-End, Hand-label
+from Rattle.lower_build.specs.Written use Prefix
 from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, Graph, branch, jump, plain
-from Rattle.mid.specs.Meaning use Regs, State, address, effect, operand, set, state, test, write
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use Addr, BinOp, Cond, Inst, Operand, Reg-Type as Reg, Test-Type as Test
-from Rattle.simplify_theory.specs.Lemmas.Blocks use Goes-to
-from Rattle.wide_run.specs.Run use AreBytes, Mem, perm_of, refill
-from RattleIntegers.Integer use pos
-from RattleLemmas.Memory use allowed, can_read, can_write, load_bytes, store_bytes, update
-from RattleLemmas.Proofs.Memory use update_other, update_same
-from RattleLemmas.Proofs.Tests use
-    Passes-leb, Passes-ltb, false_unless_Passes, le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
-from RattleLemmas.Tests use Passes
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, branch, end_of, graph, jump, plain
+from Rattle.mid.specs.Grown use closed, labeled, opened
+from Rattle.mid.specs.Shape use EachLine
+from Rattle.mid.types use
+    Addr, BinOp, Cond, Func, Inst, Operand, Reg-Type as Reg, Term, Test-Type as Test
 from RattleLemmas.Widths use bytes
-from native.Bool use leb, ltb
-from native.Decide use dec_lt, ℕ_discrete
-from native.List use get_elem?
+from native.List use get_elem?, length
 from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌≢◌
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ (old : ℕ → Bool) (l : Loop) (area : ℕ) (ρ₀ : Regs) (m₀ : Mem) where
-  abbrev n : ℕ
-  n = len l area ρ₀ m₀
+-- ---- ways to end a block
+pub Closing-so : (o o' : Func) (h : ℕ) (P Q : Graph → Code → Type 0)
+    → Closing o o' h P
+    → (Whole o → (G : Graph) (c : Code) → P G c → Q G c)
+    → Closing o o' h Q
+Closing-so o o' h P Q a k whole =
+    Goes-so o o' (some h) _ _ a
+      (λ w v here p. (p.0, λ G ext. let (c, hand, x) = p.1 G ext in (c, hand, k (a whole).0 G c x)))
+      whole
 
-  abbrev t₀ : ℕ
-  t₀ = to l area ρ₀ m₀
+pub Closing-End : (o o' : Func) (h : ℕ) (t : Term) (e : End)
+    → (Whole o' → o' ≡ closed o h t)
+    → ((f : Func) → Prefix (closed o h t) f → end_of f t ≡ e)
+    → Closing o o' h λ G c. c ≡ ([], e)
+Closing-End o o' h t e at stable = Goes-of o o' (some h) _ (
+    step_so o.nblocks o o' _ _ _ (step_End o.nblocks o o' h t e at stable) λ w u here is.
+      (rw is (here_in w.here w e refl), λ G x. (([], e), Hand-End w G e (rw is at x), refl)))
 
-  abbrev val : ℕ → ℕ
-  val = value l area ρ₀ m₀ l.source
+abbrev pub After : List Line → (Graph → Code → Type 0) → Graph → Code → Type 0
+After ls P G c = (c₁ : Code) × (c ≡ (ls ++ c₁.0, c₁.1)) × P G c₁
 
-  -- the register of `made` holds what the pieces are made of
-  abbrev pub Makes : Source → Made → Regs → Type 0
-  Makes (loaded from d) (copied r) ρ = ρ r.id ≡ first l area ρ₀ from
-  Makes (loaded from d) (filled r) ρ = ⊥
-  Makes (byte v) (copied r) ρ = ⊥
-  Makes (byte v) (filled r) ρ = (k : ℕ) → k < 8 → ρ r.id / 256 ^ k % 256 ≡ operand ρ₀ v % 256
-  Makes (again from d) (copied r) ρ = ⊥
-  Makes (again from d) (filled r) ρ =
-      (k : ℕ) → k < 8 → ρ r.id / 256 ^ k % 256 ≡ m₀.at (address area ρ₀ from)
+pub Closing-Lines : (o g o' : Func) (h : ℕ) (ls : List Line) (P : Graph → Code → Type 0)
+    → Lines o g ls
+    → Closing g o' h P
+    → Closing o o' h (After ls P)
+Closing-Lines o g o' h ls P lines a = Goes-of o o' (some h) _ (
+    step_so o.nblocks o o' _ _ _
+      (step_then o.nblocks o g o' _ _ _ _ (Adds-Lines _ o g (some h) ls lines)
+        (step_of_lem _ g o' (some h) _ a) λ w v here p. p.here ∙ here)
+      λ w u here (v, p, went, (gone, holds)). (gone,
+        λ G ext.
+          let (c, hand, x) = holds G ext in
+          ((ls ++ c.0, c.1), Hand-lines w v ls G c p.here p.lines hand, (c, refl, x))))
 
-  -- the target leaves the loop's registers as the source does
-  mod _ (end : Reg) (G : Graph)
-      (kept : (area' : ℕ) (ρ ρ' : Regs)
-        → Agree old ρ ρ'
-        → address area' ρ l.to ≡ address area' ρ' l.to)
-      (sound : Sound l) (many : start l area ρ₀ m₀ < stop l area ρ₀ m₀) (ρ₁ : Regs) (m₁ : Mem)
-      (left : Left l area ρ₀ m₀ ρ₁ m₁) (P : State → Mem → Type 0) where
-    abbrev e : ℕ
-    e = stop l area ρ₀ m₀
+pub Closing-Into : (o g o' : Func) (h : ℕ) (i : Inst) (d : Reg) (P : Graph → Code → Type 0)
+    → Into o g i d
+    → Closing g o' h P
+    → Closing o o' h λ G c. (o.nregs ≤ d.id) × (d.id < g.nregs) × After (plain i ∷ []) P G c
+Closing-Into o g o' h i d P into a whole =
+    let (low, high) = into.1 (a whole).0 in
+    Closing-so o o' h _ _ (Closing-Lines o g o' h _ P into.0 a) (λ u G c x. (low, high, x)) whole
 
-    -- ρ is ρ₀ with the loop's registers written
-    abbrev After : Source → Regs → Regs
-    After (loaded from d) ρ = update ρ d.id (load_bytes m₁.at (size l) (t₀ + n - size l))
-    After (byte v) ρ = ρ
-    After (again from d) ρ = update ρ d.id (load_bytes m₁.at (size l) (t₀ + n - size l))
+-- a new label, the end of the block in hand, and then the label's block
+pub Closing-then : (o o₁ o₂ o₃ o₄ : Func) (h : ℕ) (l : Label) (P Q : Graph → Code → Type 0)
+    → (Whole o₁ → (o₁ ≡ labeled o) × (l.id ≡ o.nblocks) × (o.nblocks < length o.blocks))
+    → Closing o₁ o₂ h P
+    → o₃ ≡ opened o₂ l.id
+    → Closing o₃ o₄ l.id Q
+    → Closing o o₄ h λ G c. (o₁.nregs ≡ o.nregs) × P G c × Holds G l.id Q
+Closing-then o o₁ o₂ o₃ o₄ h l P Q label a started b whole =
+    let w₂ : Whole o₂ = rw started at (b whole).0 in
+    let (at, is, room) = label (a w₂).0 in
+    let regs : o₁.nregs ≡ o.nregs = ap (λ (x : Func). x.nregs) at in
+    let n = suc l.id in
+    let m = o.nblocks in
+    let before =
+      step_then n o o₁ o₂ _ _ _ _ (step_label n o o₁ (some h) l.id label)
+        (step_of_lem n o₁ o₂ (some h) _ a) λ w v here p. p.0.here ∙ here in
+    let after =
+      step_then m o₂ o₃ o₄ _ _ _ _ (step_start m o₂ o₃ l.id (λ x. omega) started)
+        (step_of_lem m o₃ o₄ (some l.id) _ b) λ w v pre e. rw e refl in
+    Goes-of o o₄ (some h) _
+      (step_so m o o₄ _ _ _
+        (step_then m o o₂ o₄ _ _ _ _ (step_fewer n m o o₂ _ _ (λ x. omega) before) after
+          λ w v here (v₁, (added, waits), went, (gone, holds)). (gone, went.2 l.id omega waits))
+        λ w u here
+            (v, (v₁, (added, waits), went₁, (gone, holds)), went, (v₃, e, went₃, (gone', holds'))).
+          (gone',
+            λ G ext.
+              let (c, hand, p) = holds G (Extends-back v u G went.1 ext) in
+              let (c', hand', q) = holds' G ext in
+              (c, Hand-lines w v₁ [] G c added.here added.lines hand, (regs, p, (c',
+                Hand-label v G l.id c' (rw e at hand'), q)))))
+      whole
 
-    abbrev ended : Regs → Regs
-    ended ρ = update (update (After l.source (update ρ l.at.id (e - 1))) l.sum.id e) l.phi.id e
+-- ---- what each function of the pass leaves
+mod _ (l : Loop) (n : ℕ) where
+  abbrev pub Far : Reg → Reg → Reg → ℕ → Graph → Code → Type 0
+  Far a b span next G c = (gap : Reg) × (n ≤ gap.id) × (c ≡ far l gap a b span next)
 
-    Agree-after : (s : Source) (ρ ρ' : Regs) → Agree old ρ ρ' → Agree old (After s ρ) (After s ρ')
-    Agree-after (loaded from d) ρ ρ' h = Agree-update old ρ ρ' _ _ h
-    Agree-after (byte v) ρ ρ' h = h
-    Agree-after (again from d) ρ ρ' h = Agree-update old ρ ρ' _ _ h
+  abbrev pub Prepared : ℕ → Reg → Reg → ℕ → Made → Graph → Code → Type 0
+  Prepared later dst span body made G c =
+      ((made_reg made).id < later) × Prepares G l l.source dst span n body made c
 
-    at_after : (s : Source) → Sourced l s → (ρ : Regs) → After s ρ l.at.id ≡ ρ l.at.id
-    at_after (loaded from d) h ρ = update_other ρ d.id _ _ λ q. h.1 (sym q)
-    at_after (byte v) h ρ = refl
-    at_after (again from d) h ρ = update_other ρ d.id _ _ λ q. h.1 (sym q)
+  abbrev pub Pieced : Reg → Reg → Bool → Graph → Code → Type 0
+  Pieced end count big G c =
+      (dst span last done : Reg) × (made : Made) × (body later : ℕ) × (rest : Code) × ((n ≤ dst.id)
+        × (dst.id < span.id)
+        × (span.id < last.id)
+        × (last.id < done.id))
+      × (c ≡ (sizing l count dst span last done rest.0, rest.1))
+      × Prepares G l l.source dst span (done.id + 1) body made rest
+      × ((done.id < later) × ((made_reg made).id < later))
+      × Holds G body (
+          ByLength l later (record { end = end; dst = dst; span = span; last = last; done = done })
+            made big body)
 
-    -- a register that is not one of the three counts
-    other_After : (s : Source)
-        → l.source ≡ s
-        → (y₀ : ℕ) → y₀ ≢ l.at.id
-        → y₀ ≢ l.sum.id
-        → y₀ ≢ l.phi.id
-        → ρ₁ y₀ ≡ After s (update ρ₀ l.at.id (e - 1)) y₀
-    other_After (byte v) is y₀ a b c =
-        left.same y₀ (a, b, c, subst (λ (y : Source). NotLoaded y y₀) (sym is) tt)
-        ∙ sym (update_other ρ₀ _ _ y₀ a)
-    other_After (loaded from d) is y₀ a b c = elim (ℕ_discrete y₀ d.id) [
-      | yes same ↦
-          let fits = left.wrote.fits in
-          let got : Last l area ρ₀ m₀ (loaded from d) ρ₁ m₁ =
-            subst (λ (y : Source). Last l area ρ₀ m₀ y ρ₁ m₁) is left.last in
-          rw same (got omega ∙ sym (update_same _ d.id _))
-      | no other ↦
-          left.same y₀ (a, b, c, subst (λ (y : Source). NotLoaded y y₀) (sym is) other)
-          ∙ sym (update_other _ d.id _ y₀ other ∙ update_other ρ₀ _ _ y₀ a)
-    ]
-    other_After (again from d) is y₀ a b c = elim (ℕ_discrete y₀ d.id) [
-      | yes same ↦
-          let fits = left.wrote.fits in
-          let got : Last l area ρ₀ m₀ (again from d) ρ₁ m₁ =
-            subst (λ (y : Source). Last l area ρ₀ m₀ y ρ₁ m₁) is left.last in
-          rw same (got omega ∙ sym (update_same _ d.id _))
-      | no other ↦
-          left.same y₀ (a, b, c, subst (λ (y : Source). NotLoaded y y₀) (sym is) other)
-          ∙ sym (update_other _ d.id _ y₀ other ∙ update_other ρ₀ _ _ y₀ a)
-    ]
+  abbrev pub Opened : Graph → Code → Type 0
+  Opened G c =
+      (end count dst span last done : Reg) × (made : Made) × (big : Bool) × (long ready body
+        later : ℕ)
+      × (c ≡ opening l end count long)
+      × (get_elem? G.blocks long ≡ some (ordered l end ready))
+      × (big ≡ true → l.w ≢ Width.W8)
+      × Widened G l n end count dst span last done made big ready body later
 
-    left_ended : (y₀ : ℕ) → ρ₁ y₀ ≡ ended ρ₀ y₀
-    left_ended y₀ = elim (ℕ_discrete y₀ l.phi.id) [
-      | yes is ↦ rw is (left.phi ∙ sym (update_same _ l.phi.id e))
-      | no c ↦ elim (ℕ_discrete y₀ l.sum.id) [
-        | yes is ↦
-            ap ρ₁ is
-            ∙ left.sum
-            ∙ sym (update_other _ l.phi.id e y₀ c ∙ rw is (update_same _ l.sum.id e))
-        | no b ↦ elim (ℕ_discrete y₀ l.at.id) [
-          | yes is ↦
-              ap ρ₁ is
-              ∙ left.at
-              ∙ sym (
-                  update_other _ l.phi.id e y₀ c
-                  ∙ update_other _ l.sum.id e y₀ b
-                  ∙ rw is (at_after l.source sound.source _ ∙ update_same ρ₀ l.at.id (e - 1)))
-          | no a ↦
-              other_After l.source refl y₀ a b c
-              ∙ sym (update_other _ l.phi.id e y₀ c ∙ update_other _ l.sum.id e y₀ b)
-        ]
-      ]
-    ]
+abbrev pub Left : Loop → Reg → Graph → Code → Type 0
+Left l end G c = c ≡ (leaving l end, jump l.exit)
 
-    read_back : (d : Reg) (c : Code) (ρ : Regs)
-        → Agree old (update ρ₀ l.at.id (e - 1)) ρ
-        → Flows G P (state c (update ρ d.id (load_bytes m₁.at (size l) (t₀ + n - size l))) area) m₁
-        → Flows G P (state (plain (Inst.Load l.w d l.to) ∷ c.0, c.1) ρ area) m₁
-    read_back d c ρ agree k =
-        let fits = left.wrote.fits in
-        let ρ₂ = update ρ₀ l.at.id (e - 1) in
-        let p = start l area ρ₀ m₀ in
-        let some = within_count l.w (e - p) omega in
-        let inside : size l ≤ n = some in
-        let back : (e - p - 1) * size l ≡ n - size l = all_but_one l.w (e - p) omega in
-        let at : ρ₂ l.at.id % 2 ^ 64 ≡ p + (e - p - 1) =
-          rw (update_same ρ₀ l.at.id (e - 1)) omega in
-        let place : address area ρ l.to ≡ t₀ + n - size l =
-          sym (kept area ρ₂ ρ agree)
-          ∙ sound.to area ρ₀ ρ₂ (e - p - 1) (λ y kept. update_other ρ₀ _ _ y kept.0) at
-          ∙ omega in
-        let sum : t₀ + (n - size l) ≡ t₀ + n - size l = omega in
-        sets G area P _ c ρ m₁ d.id _
-          (load-effect area ρ m₁ l.w d l.to _ place omega (
-            rw (left.wrote.perm, ← sum)
-              (May-part can_read m₀ t₀ n (n - size l) (size l)
-                (λ y low. readable m₀ _ (left.wrote.may y low)) omega)))
-          k
+pub Prepares-from :
+    (G : Graph) (l : Loop) (s : Source) (dst span : Reg) (r r' body : ℕ) (made : Made) (c : Code)
+    → r' ≤ r
+    → Prepares G l s dst span r body made c
+    → Prepares G l s dst span r' body made c
+Prepares-from G l (loaded from d) dst span r r' body (filled x) c le h = h
+Prepares-from G l (byte v) dst span r r' body (copied x) c le h = h
+Prepares-from G l (loaded from d) dst span r r' body (copied x) c le
+      (up, down, second, a, b, e, is, at) =
+    (up, down, second, omega, b, e, is, at)
+Prepares-from G l (byte v) dst span r r' body (filled x) c le (whole, low, unit, a, b, d, e, is) =
+    (whole, low, unit, omega, omega, d, omega, is)
+Prepares-from G l (again from d) dst span r r' body (copied x) c le h = h
+Prepares-from G l (again from d) dst span r r' body (filled x) c le (low, unit, a, b, e, is) =
+    (low, unit, omega, b, omega, is)
 
-    reloads : (s : Source) (c : Code) (ρ : Regs)
-        → Agree old (update ρ₀ l.at.id (e - 1)) ρ
-        → Flows G P (state c (After s ρ) area) m₁
-        → Flows G P (state (reload l s c.0, c.1) ρ area) m₁
-    reloads (byte v) c ρ agree k = k
-    reloads (loaded from d) c ρ agree k = read_back d c ρ agree k
-    reloads (again from d) c ρ agree k = read_back d c ρ agree k
+abbrev pub Reloads : Loop → List Line
+Reloads l = reload l l.source []
 
-    mod _ (b' : Code) (exit : get_elem? G.blocks l.exit ≡ some b')
-        (stands : (t : State) (m : Mem) → Moves G (Stands old b' ρ₁ area m₁) t m → P t m) where
-      pub leaves_loop : (ρ : Regs)
-          → Agree old ρ₀ ρ
-          → ρ end.id % 2 ^ 64 ≡ e
-          → Flows G P (state (leaving l end, jump l.exit) ρ area) m₁
-      unfolding effect bin
-      leaves_loop ρ agree held =
-          let less : (ρ end.id % 2 ^ 64 + 2 ^ 64 - 1 % 2 ^ 64) % 2 ^ 64 ≡ e - 1 = omega in
-          let ρ₂ = update ρ l.at.id (e - 1) in
-          let agree₂ = Agree-update old ρ₀ ρ l.at.id (e - 1) agree in
-          let ρ₃ = After l.source ρ₂ in
-          let at₃ : ρ₃ l.at.id ≡ e - 1 =
-            at_after l.source sound.source ρ₂ ∙ update_same ρ l.at.id (e - 1) in
-          let more : (ρ₃ l.at.id % 2 ^ 64 + 1 % 2 ^ 64) % 2 ^ 64 ≡ e = rw at₃ omega in
-          let ρ₄ = update ρ₃ l.sum.id e in
-          let move = [ plain (Inst.Move l.phi (Operand.Reg l.sum)) ] in
-          let rest = wide BinOp.Add l.sum l.at (Operand.Imm 1) ∷ move in
-          let agree₅ =
-            Agree-update old _ _ l.phi.id e
-              (Agree-update old _ _ l.sum.id e (Agree-after l.source _ ρ₂ agree₂)) in
-          sets G area P _ (reload l l.source rest, jump l.exit) ρ m₁ l.at.id (e - 1)
-            (ap (λ (y : ℕ). some (set l.at.id y)) less)
-            (reloads l.source (rest, jump l.exit) ρ₂ agree₂
-              (sets G area P _ (move, jump l.exit) ρ₃ m₁ l.sum.id e
-                (ap (λ (y : ℕ). some (set l.sum.id y)) more)
-                (sets G area P _ ([], jump l.exit) ρ₄ m₁ l.phi.id e
-                  (ap (λ (y : ℕ). some (set l.phi.id y)) (update_same ρ₃ l.sum.id e))
-                  (there (
-                    stands _ m₁ (
-                      Moves.steps _ m₁ (Goes-to G _ area m₁ (jump l.exit) l.exit b' refl exit)
-                        λ _. there (refl, refl, refl, λ y t. left_ended y ∙ agree₅ y t, refl)))))))
+pub reload_then :
+    (l : Loop) (s : Source) (rest : List Line) → reload l s [] ++ rest ≡ reload l s rest
+reload_then l (loaded from d) rest = refl
+reload_then l (byte v) rest = refl
+reload_then l (again from d) rest = refl
 
-      -- the memory once all the bytes have gone at once
-      abbrev copied_all : Addr → Mem
-      copied_all from =
-          refill m₀ (store_bytes m₀.at n t₀ (load_bytes m₀.at n (first l area ρ₀ from))) m₀.world
+abbrev pub Labeled : Func → Func → Label → Type 0
+Labeled o o' l = Whole o' → (o' ≡ labeled o) × (l.id ≡ o.nblocks) × (o.nblocks < length o.blocks)
 
-      -- all the bytes go by the line i
-      by_line : (from : Addr) (d : Reg)
-          → l.source ≡ loaded from d
-          → (i : Inst) (ρ : Regs) → Agree old ρ₀ ρ
-          → ρ end.id % 2 ^ 64 ≡ e
-          → AreBytes m₀.at
-          → (first l area ρ₀ from + n < 2 ^ 64
-              → t₀ + n < 2 ^ 64
-              → allowed can_read (perm_of m₀) n (first l area ρ₀ from) ≡ true
-              → allowed can_write (perm_of m₀) n t₀ ≡ true
-              → effect area ρ m₀ i ≡ some (write (copied_all from)))
-          → Flows G P (state (plain i ∷ leaving l end, jump l.exit) ρ area) m₀
-      by_line from d is i ρ agree held bytes₀ does =
-          let f = first l area ρ₀ from in
-          let fits = left.wrote.fits in
-          let (source_fits, may) : Read l area ρ₀ m₀ (loaded from d) n =
-            subst (λ (y : Source). Read l area ρ₀ m₀ y n) is left.wrote.read in
-          let v = load_bytes m₀.at n f in
-          let m' = copied_all from in
-          let at_f : f + 0 ≡ f = omega in
-          let at_t : t₀ + 0 ≡ t₀ = omega in
-          let all : 0 + n ≡ n = omega in
-          let may_read : allowed can_read (perm_of m₀) n f ≡ true =
-            true_of_Passes _ (rw at_f at (May-part can_read m₀ f n 0 n may omega)) in
-          let may_write : allowed can_write (perm_of m₀) n t₀ ≡ true =
-            true_of_Passes _ (rw at_t at (May-part can_write m₀ t₀ n 0 n left.wrote.may omega)) in
-          let digits : (y : ℕ) → y < n → v / 256 ^ y % 256 ≡ val (0 + y) = λ y low.
-            let sum : f + y ≡ f + (0 + y) = omega in
-            load_digit m₀.at bytes₀ n f y low
-            ∙ ap m₀.at sum
-            ∙ ap (λ (z : Source). value l area ρ₀ m₀ z (0 + y)) (sym is) in
-          let covered : Covered m₀ val t₀ n m' =
-            rw (at_t, all) at
-              (cover m₀ val t₀ 0 m₀ 0 n v (bare m₀ val t₀ bytes₀) omega omega digits) in
-          writes G area P _ (leaving l end, jump l.exit) ρ m₀ m'
-            (does source_fits fits may_read may_write)
-            (subst (Flows G P (state (leaving l end, jump l.exit) ρ area))
-              (Covered-same m₀ val t₀ n m₁ m' (left.wrote.covered omega) covered)
-              (leaves_loop ρ agree held))
+pub Closing-with : (o g o' : Func) (h : ℕ) (ls : List Line) (t : Term) (e : End)
+    → Lines o g ls
+    → (Whole o' → o' ≡ closed g h t)
+    → ((f : Func) → Prefix (closed g h t) f → end_of f t ≡ e)
+    → Closing o o' h λ G c. c ≡ (ls, e)
+Closing-with o g o' h ls t e lines at stable =
+    Closing-so o o' h _ _ (Closing-Lines o g o' h ls _ lines (Closing-End g o' h t e at stable))
+      λ u G x (y, is, z). rw (z, append-nil ls) at is
 
-      -- all the bytes go by one line that holds the length
-      pub in_line : (from : Addr) (d : Reg)
-          → l.source ≡ loaded from d
-          → (dst x : Reg) (ρ : Regs) → Agree old ρ₀ ρ
-          → ρ end.id % 2 ^ 64 ≡ e
-          → ρ dst.id ≡ t₀
-          → ρ x.id ≡ first l area ρ₀ from
-          → AreBytes m₀.at
-          → Flows G P (state (line_code l end dst x n) ρ area) m₀
-      in_line from d is dst x ρ agree held has_dst has_x bytes₀ =
-          by_line from d is _ ρ agree held bytes₀ λ source_fits fits may_read may_write.
-            copy-effect area ρ m₀ dst x n t₀ _ has_dst has_x fits source_fits may_read may_write
+-- a branch to two new blocks
+pub forked :
+    (h : ℕ) (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ : Func) (a b : Label) (t : Test) (P Q : Graph → Code → Type 0)
+    → Labeled o o₁ b
+    → Labeled o₁ o₂ a
+    → (Whole o₃ → o₃ ≡ closed o₂ h (Term.Branch t a b))
+    → o₄ ≡ opened o₃ a.id
+    → Closing o₄ o₅ a.id P
+    → o₆ ≡ opened o₅ b.id
+    → Closing o₆ o₇ b.id Q
+    → Closing o o₇ h λ G c.
+      (o.nregs ≤ o₄.nregs)
+      × (o.nregs ≤ o₆.nregs)
+      × (c ≡ ([], branch t a.id b.id))
+      × Holds G a.id P
+      × Holds G b.id Q
+forked h o o₁ o₂ o₃ o₄ o₅ o₆ o₇ a b t P Q at_b at_a ended started p started' q all =
+    let end = Closing-End o₂ o₃ h (Term.Branch t a b) (branch t a.id b.id) ended λ f x. refl in
+    let inner = Closing-then o₁ o₂ o₃ o₄ o₅ h a _ _ at_a end started p in
+    let w₅ : Whole o₅ = rw started' at (q all).0 in
+    let more₅ : o₁.nregs ≤ o₆.nregs = rw started' (inner w₅).2.0 in
+    let more₄ : o₂.nregs ≤ o₄.nregs = rw started (end (rw started at (p w₅).0)).2.0 in
+    Closing-so o o₇ h _ _ (Closing-then o o₁ o₅ o₆ o₇ h b _ _ at_b inner started' q)
+      (λ u G y (regs, (regs', e, x), z). (omega, omega, e, x, z)) all
 
-  mod _ (end dst span last done : Reg) (made : Made) (r : ℕ) where
-    pub record Held (ρ : Regs) : Type 0 where
-      pub agree : Agree old ρ₀ ρ
-      pub has_end : ρ end.id % 2 ^ 64 ≡ stop l area ρ₀ m₀
-      pub has_dst : ρ dst.id ≡ t₀
-      pub has_span : ρ span.id ≡ n
-      pub has_last : 16 ≤ n → ρ last.id ≡ n - 16
-      pub makes : Makes l.source made ρ
+-- a word of eight bytes like `low`, and the jump to `body`
+abbrev pub Spreads : Func → Func → ℕ → Reg → Label → Made → Type 0
+Spreads o o' h low body made =
+    (o₁ o₂ : Func) × (unit x : Reg) × (made ≡ filled x)
+    × Into o o₁ (Inst.Move unit (Operand.Imm ones)) unit
+    × Into o₁ o₂ (Inst.Bin BinOp.Mul Size.S64 x (Operand.Reg low) (Operand.Reg unit)) x
+    × (Whole o' → o' ≡ closed o₂ h (Term.Jump body))
 
-    -- the target's own registers, and the loop's
-    pub record Names : Type 0 where
-      pub own : Passes (old done.id) → ⊥
-      pub not_end : end.id ≢ done.id
-      pub not_dst : dst.id ≢ done.id
-      pub not_span : span.id ≢ done.id
-      pub not_last : last.id ≢ done.id
-      pub not_made : (made_reg made).id ≢ done.id
-      pub later : (x : ℕ)
-          → r ≤ x
-          → (Passes (old x) → ⊥)
-            × (end.id < x)
-            × (dst.id < x)
-            × (span.id < x)
-            × (last.id < x)
-            × ((made_reg made).id < x)
-      pub kept :
-          (area' : ℕ) (ρ ρ' : Regs) → Agree old ρ ρ' → address area' ρ l.to ≡ address area' ρ' l.to
+pub Spreads-of : (o o₁ o₂ o' : Func) (h : ℕ) (low unit x : Reg) (body : Label)
+    → Into o o₁ (Inst.Move unit (Operand.Imm ones)) unit
+    → Into o₁ o₂ (Inst.Bin BinOp.Mul Size.S64 x (Operand.Reg low) (Operand.Reg unit)) x
+    → (Whole o' → o' ≡ closed o₂ h (Term.Jump body))
+    → Spreads o o' h low body (filled x)
+Spreads-of o o₁ o₂ o' h low unit x body i₁ i₂ ended = (o₁, o₂, unit, x, refl, i₁, i₂, ended)
 
-    Makes-kept : (s : Source) (x : Made) (ρ : Regs) (d v : ℕ)
-        → (made_reg x).id ≢ d
-        → Makes s x ρ
-        → Makes s x (update ρ d v)
-    Makes-kept (loaded from u) (copied x) ρ d v other h = update_other ρ d v _ other ∙ h
-    Makes-kept (loaded from u) (filled x) ρ d v other h = h
-    Makes-kept (byte u) (copied x) ρ d v other h = h
-    Makes-kept (byte u) (filled x) ρ d v other h =
-        λ k low. rw (update_other ρ d v _ other) (h k low)
-    Makes-kept (again from u) (copied x) ρ d v other h = h
-    Makes-kept (again from u) (filled x) ρ d v other h =
-        λ k low. rw (update_other ρ d v _ other) (h k low)
+mod _ (l : Loop) (h : ℕ) where
+  pub prepared_copy :
+      (o o₁ o₂ o₃ o₄ o₅ : Func) (from : Addr) (d x dst span : Reg) (second : Label) (body : ℕ)
+      → Into o o₁ (Inst.Lea x (renamed from l.at l.phi)) x
+      → Labeled o₁ o₂ second
+      → Closing o₂ o₃ h (Far l o₂.nregs dst x span second.id)
+      → o₄ ≡ opened o₃ second.id
+      → Closing o₄ o₅ second.id (Far l o₄.nregs x dst span body)
+      → Closing o o₅ h
+          λ G c. (x.id < o₅.nregs) × Prepares G l (loaded from d) dst span o.nregs body (copied x) c
+  prepared_copy o o₁ o₂ o₃ o₄ o₅ from d x dst span second body address label up started down whole =
+      let later : o₂.nregs ≤ o₄.nregs = rw started (up (rw started at (down whole).0)).2.0 in
+      let latest : o₄.nregs ≤ o₅.nregs = (down whole).2.0 in
+      Closing-so o o₅ h _ _
+        (Closing-Into o o₁ o₅ h _ x _ address
+          (Closing-then o₁ o₂ o₃ o₄ o₅ h second _ _ label up started down))
+        (λ u G y (low, high, (y₁, is, (regs, (a, far_a, e₁), (y₂, at, (b, far_b, e₂))))).
+          (omega, (a, b, second.id, low, omega, omega, rw e₁ at is, at ∙ ap some e₂)))
+        whole
 
-    mod _ (G : Graph) (names : Names) (sound : Sound l) (apart : Apart l area ρ₀ m₀ l.source)
-        (enough : 4 ≤ n) (big : Bool) (wordy : big ≡ true → 16 ≤ n)
-        (many : start l area ρ₀ m₀ < stop l area ρ₀ m₀) (ρ₁ : Regs) (m₁ : Mem)
-        (left : Left l area ρ₀ m₀ ρ₁ m₁) (P : State → Mem → Type 0) where
-      abbrev Then : Code → Regs → ℕ → Type 0
-      Then c ρ hi = (m' : Mem) → Covered m₀ val t₀ hi m' → Flows G P (state c ρ area) m'
+  pub prepared_fill :
+      (o o₁ o₂ o₃ o₄ o₅ : Func) (v : Operand) (whole low unit x dst span : Reg) (body : Label)
+      → Into o o₁ (Inst.Move whole v) whole
+      → Into o₁ o₂ (Inst.Bin BinOp.And Size.S64 low (Operand.Reg whole) (Operand.Imm 255)) low
+      → Into o₂ o₃ (Inst.Move unit (Operand.Imm ones)) unit
+      → Into o₃ o₄ (Inst.Bin BinOp.Mul Size.S64 x (Operand.Reg low) (Operand.Reg unit)) x
+      → (Whole o₅ → o₅ ≡ closed o₄ h (Term.Jump body))
+      → Closing o o₅ h
+          λ G c. (x.id < o₅.nregs) × Prepares G l (byte v) dst span o.nregs body.id (filled x) c
+  prepared_fill o o₁ o₂ o₃ o₄ o₅ v whole low unit x dst span body i₁ i₂ i₃ i₄ ended all =
+      let same : o₅.nregs ≡ o₄.nregs = ap (λ (y : Func). y.nregs) (ended all) in
+      Closing-so o o₅ h _ _
+        (Closing-Into o o₁ o₅ h _ whole _ i₁ (
+          Closing-Into o₁ o₂ o₅ h _ low _ i₂ (
+            Closing-Into o₂ o₃ o₅ h _ unit _ i₃ (
+              Closing-Into o₃ o₄ o₅ h _ x _ i₄
+                (Closing-End o₄ o₅ h (Term.Jump body) (jump body.id) ended λ f p. refl)))))
+        (λ u G y (p₁, q₁, (y₁, e₁, (p₂, q₂, (y₂, e₂, (p₃, q₃, (y₃, e₃, (p₄, q₄, (y₄, e₄, e₅)))))))).
+          (omega, (whole, low, unit, p₁, omega, omega, omega, rw (e₂, e₃, e₄, e₅) at e₁)))
+        all
 
-      -- s bytes are copied, from the byte o on
-      put_copy : (from : Addr) (d : Reg)
-          → l.source ≡ loaded from d
-          → (x by : Reg) (s : ℕ) (c : Code) (ρ : Regs) (m : Mem) (o hi : ℕ)
-          → ρ x.id ≡ first l area ρ₀ from
-          → ρ dst.id ≡ t₀
-          → ρ by.id ≡ o
-          → o + s ≤ n
-          → o ≤ hi
-          → hi ≤ o + s
-          → Covered m₀ val t₀ hi m
-          → Then c ρ (o + s)
-          → Flows G P
-              (state
-                (plain (Inst.Copy (past dst by (pos 0)) (past x by (pos 0)) s true) ∷ c.0, c.1)
-                ρ area)
-              m
-      put_copy from d is x by s c ρ m o hi makes at off inside low high h k =
-          let f = first l area ρ₀ from in
-          let fits = left.wrote.fits in
-          let (source_fits, may) : Read l area ρ₀ m₀ (loaded from d) n =
-            subst (λ (y : Source). Read l area ρ₀ m₀ y n) is left.wrote.read in
-          let far : Apart l area ρ₀ m₀ (loaded from d) = subst (Apart l area ρ₀ m₀) is apart in
-          let perm = same_perm m₀ val t₀ hi m h in
-          let v = load_bytes m.at s (f + o) in
-          writes G area P _ c ρ m _
-            (effect_of area ρ m _ _ s true (t₀ + o) (f + o)
-              (address-past area ρ dst by 0 t₀ o at off omega omega ∙ omega)
-              (address-past area ρ x by 0 f o makes off omega omega ∙ omega) omega omega
-              (λ u. elim far [ inl up ↦ inl omega | inr down ↦ inr omega ])
-              (rw perm (May-part can_read m₀ f n o s may inside))
-              (rw perm (May-part can_write m₀ t₀ n o s left.wrote.may inside)))
-            (k _ (
-              cover m₀ val t₀ hi m o s v h low high λ y few.
-                let sum : f + o + y ≡ f + (o + y) = omega in
-                load_digit m.at h.bytes s (f + o) y few
-                ∙ h.outside _ (elim far [ inl up ↦ inr omega | inr down ↦ inl omega ])
-                ∙ ap m₀.at sum
-                ∙ ap (λ (z : Source). value l area ρ₀ m₀ z (o + y)) (sym is)))
+  pub prepared_again :
+      (o o₁ o₂ o₃ o₄ : Func) (from : Addr) (d low unit x dst span : Reg) (body : Label)
+      → Into o o₁ (Inst.Load Width.W8 low from) low
+      → Into o₁ o₂ (Inst.Move unit (Operand.Imm ones)) unit
+      → Into o₂ o₃ (Inst.Bin BinOp.Mul Size.S64 x (Operand.Reg low) (Operand.Reg unit)) x
+      → (Whole o₄ → o₄ ≡ closed o₃ h (Term.Jump body))
+      → Closing o o₄ h λ G c.
+        (x.id < o₄.nregs) × Prepares G l (again from d) dst span o.nregs body.id (filled x) c
+  prepared_again o o₁ o₂ o₃ o₄ from d low unit x dst span body i₁ i₂ i₃ ended all =
+      let same : o₄.nregs ≡ o₃.nregs = ap (λ (y : Func). y.nregs) (ended all) in
+      Closing-so o o₄ h _ _
+        (Closing-Into o o₁ o₄ h _ low _ i₁ (
+          Closing-Into o₁ o₂ o₄ h _ unit _ i₂ (
+            Closing-Into o₂ o₃ o₄ h _ x _ i₃
+              (Closing-End o₃ o₄ h (Term.Jump body) (jump body.id) ended λ f p. refl))))
+        (λ u G y (p₁, q₁, (y₁, e₁, (p₂, q₂, (y₂, e₂, (p₃, q₃, (y₃, e₃, e₄)))))).
+          (omega, (low, unit, p₁, omega, omega, rw (e₂, e₃, e₄) at e₁)))
+        all
 
-      -- one piece of k bytes, from the byte o on
-      put : (s : Source)
-          → l.source ≡ s
-          → (x by : Reg) (k : ℕ) (c : Code) (ρ : Regs) (m : Mem) (o hi : ℕ) → Makes s (copied x) ρ
-          → ρ dst.id ≡ t₀
-          → ρ by.id ≡ o
-          → o + k ≤ n
-          → o ≤ hi
-          → hi ≤ o + k
-          → Covered m₀ val t₀ hi m
-          → Then c ρ (o + k)
-          → Flows G P
-              (state
-                (plain (Inst.Copy (past dst by (pos 0)) (past x by (pos 0)) k true) ∷ c.0, c.1)
-                ρ area)
-              m
-      put (loaded from d) is x by k c ρ m o hi makes = put_copy from d is x by k c ρ m o hi makes
-      put (byte v) is x by k c ρ m o hi makes = absurd makes
-      put (again from d) is x by k c ρ m o hi makes = absurd makes
+  pub prepared_spread :
+      (o o₁ o₂ o₃ : Func) (v : Operand) (whole low dst span : Reg) (body : Label) (made : Made)
+      → Into o o₁ (Inst.Move whole v) whole
+      → Into o₁ o₂ (Inst.Bin BinOp.And Size.S64 low (Operand.Reg whole) (Operand.Imm 255)) low
+      → Spreads o₂ o₃ h low body made
+      → Closing o o₃ h λ G c.
+        ((made_reg made).id < o₃.nregs) × Prepares G l (byte v) dst span o.nregs body.id made c
+  prepared_spread o o₁ o₂ o₃ v whole low dst span body made i₁ i₂
+        (g₁, g₂, unit, x, is, i₃, i₄, ended) =
+      rw is (prepared_fill o o₁ o₂ g₁ g₂ o₃ v whole low unit x dst span body i₁ i₂ i₃ i₄ ended)
 
-      mod _ (b' : Code) (exit : get_elem? G.blocks l.exit ≡ some b')
-          (stands : (t : State) (m : Mem) → Moves G (Stands old b' ρ₁ area m₁) t m → P t m) where
-        leave : (ρ : Regs) → Held ρ → Flows G P (state (leaving l end, jump l.exit) ρ area) m₁
-        leave ρ h =
-            leaves_loop end G names.kept sound many ρ₁ m₁ left P b' exit stands ρ h.agree h.has_end
+  pub prepared_reread :
+      (o o₁ o₂ : Func) (from : Addr) (d low dst span : Reg) (body : Label) (made : Made)
+      → Into o o₁ (Inst.Load Width.W8 low from) low
+      → Spreads o₁ o₂ h low body made
+      → Closing o o₂ h λ G c.
+        ((made_reg made).id < o₂.nregs)
+        × Prepares G l (again from d) dst span o.nregs body.id made c
+  prepared_reread o o₁ o₂ from d low dst span body made i₁ (g₁, g₂, unit, x, is, i₂, i₃, ended) =
+      rw is (prepared_again o o₁ g₁ g₂ o₂ from d low unit x dst span body i₁ i₂ i₃ ended)
 
-        abbrev more : Test
-        more = words Cond.Ult done (Operand.Reg last)
+  mod _ (s : Span) (from : Reg) where
+    pub two_ends : (o o₁ o₂ o₃ o₄ : Func) (w : Width) (x : Reg)
+        → Lines o o₁ (small s.dst s.done from w ∷ [])
+        → Into o₁ o₂
+            (Inst.Bin BinOp.Sub Size.S64 x (Operand.Reg s.span) (Operand.Imm (bytes (width w))))
+            x
+        → Lines o₂ o₃ (small s.dst x from w ∷ [])
+        → Closing o₃ o₄ h (Left l s.end)
+        → Closing o o₄ h (Two l o.nregs s from w)
+    two_ends o o₁ o₂ o₃ o₄ w x first less second left all =
+        let rest = Closing-Into o₁ o₂ o₄ h _ x _ less (Closing-Lines o₂ o₃ o₄ h _ _ second left) in
+        let more : o.nregs ≤ o₁.nregs = (first.1 (rest all).0).2.0 in
+        Closing-so o o₄ h _ _ (Closing-Lines o o₁ o₄ h _ _ first rest)
+          (λ u G y (y₁, e₁, (p, q, (y₂, e₂, (y₃, e₃, e₄)))). (x, omega, rw (e₂, e₃, e₄) at e₁)) all
 
-        abbrev regs : Span
-        regs = record { end = end; dst = dst; span = span; last = last; done = done }
+    two_from : (r r' : ℕ) (w : Width) (G : Graph) (b : ℕ)
+        → r' ≤ r
+        → Holds G b (Two l r s from w)
+        → Holds G b (Two l r' s from w)
+    two_from r r' w G b le (c, at, (x, p, e)) = (c, at, (x, omega, e))
 
-        -- a piece at each end
-        both_ends : (from : Reg)
-            → made ≡ copied from
-            → (w : Width) (c : Code) → Two l r regs from w G c
-            → (ρ : Regs) → Held ρ
-            → ρ done.id ≡ 0
-            → AreBytes m₀.at
-            → bytes (width w) ≤ n
-            → n ≤ bytes (width w) + bytes (width w)
-            → Flows G P (state c ρ area) m₀
-        unfolding effect bin
-        both_ends from so w c (x, fresh, is) ρ h zero_done bytes₀ low high =
-            let s = bytes (width w) in
-            let fits = left.wrote.fits in
-            let (new, a₁, a₂, a₃, a₄, a₅) = names.later x.id fresh in
-            let less : (ρ span.id % 2 ^ 64 + 2 ^ 64 - s % 2 ^ 64) % 2 ^ 64 ≡ n - s =
-              rw h.has_span omega in
-            let ρ₂ = update ρ x.id (n - s) in
-            let h₂ : Held ρ₂ = record {
-              agree = Agree-fresh old ρ₀ ρ _ (n - s) new h.agree;
-              has_end = rw (update_other ρ x.id (n - s) end.id λ q. omega) h.has_end;
-              has_dst = update_other ρ x.id (n - s) _ (λ q. omega) ∙ h.has_dst;
-              has_span = update_other ρ x.id (n - s) _ (λ q. omega) ∙ h.has_span;
-              has_last = λ u. update_other ρ x.id (n - s) _ (λ q. omega) ∙ h.has_last u;
-              makes = Makes-kept l.source made ρ x.id (n - s) (λ q. omega) h.makes;
-            } in
-            let out : Code = (leaving l end, jump l.exit) in
-            let second : Code = (small dst x from w ∷ out.0, out.1) in
-            let all : n - s + s ≡ n = omega in
-            subst (λ (y : Code). Flows G P (state y ρ area) m₀) (sym is)
-              (put l.source refl from done s
-                (wide BinOp.Sub x span (Operand.Imm s) ∷ second.0, second.1) ρ m₀ 0 0
-                (rw so at h.makes) h.has_dst zero_done omega omega omega (bare m₀ val t₀ bytes₀)
-                λ m' h'.
-                  sets G area P _ second ρ m' x.id (n - s) (ap (λ (y : ℕ). some (set x.id y)) less)
-                    (put l.source refl from x s out ρ₂ m' (n - s) (0 + s) (rw so at h₂.makes)
-                      h₂.has_dst (update_same ρ x.id (n - s)) omega omega omega h'
-                      λ m'' h''.
-                        subst (Flows G P (state out ρ₂ area))
-                          (Covered-same m₀ val t₀ n m₁ m'' (left.wrote.covered omega)
-                            (subst (λ (y : ℕ). Covered m₀ val t₀ y m'') all h''))
-                          (leave ρ₂ h₂)))
+    pub shortened : (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ : Func) (eight four : Label)
+        → Labeled o o₁ four
+        → Labeled o₁ o₂ eight
+        → (Whole o₃
+            → o₃ ≡ closed o₂ h (Term.Branch (words Cond.Uge s.span (Operand.Imm 8)) eight four))
+        → o₄ ≡ opened o₃ eight.id
+        → Closing o₄ o₅ eight.id (Two l o₄.nregs s from Width.W64)
+        → o₆ ≡ opened o₅ four.id
+        → Closing o₆ o₇ four.id (Two l o₆.nregs s from Width.W32)
+        → Closing o o₇ h (Short l o.nregs s from)
+    shortened o o₁ o₂ o₃ o₄ o₅ o₆ o₇ eight four at_four at_eight ended started p started' q =
+        Closing-so o o₇ h _ _
+          (forked h o o₁ o₂ o₃ o₄ o₅ o₆ o₇ eight four _ _ _ at_four at_eight ended started p
+            started' q)
+          λ u G y (a, b, e, x, z).
+            (eight.id, four.id, e, two_from _ _ Width.W64 G _ a x, two_from _ _ Width.W32 G _ b z)
 
-        -- a test of the length against k
-        by_span : (k a b : ℕ) (ca cb : Code) (ρ : Regs)
-            → Held ρ
-            → k < 2 ^ 64
-            → get_elem? G.blocks a ≡ some ca
-            → get_elem? G.blocks b ≡ some cb
-            → (k ≤ n → Flows G P (state ca ρ area) m₀)
-            → (n < k → Flows G P (state cb ρ area) m₀)
-            → Flows G P (state ([], branch (words Cond.Uge span (Operand.Imm k)) a b) ρ area) m₀
-        unfolding compare
-        by_span k a b ca cb ρ h word at_a at_b yes_k no_k =
-            let fits = left.wrote.fits in
-            let t = words Cond.Uge span (Operand.Imm k) in
-            let told : test ρ t ≡ leb (k % 2 ^ 64) (n % 2 ^ 64) = rw h.has_span refl in
-            elim (dec_lt n k) [
-              | yes under ↦
-                  steps _ m₀
-                    (leaves G t a b ρ area m₀ b cb
-                      (rw (told,
-                          false_unless_Passes (leb (k % 2 ^ 64) (n % 2 ^ 64))
-                            λ q. let le = le_of_Passes-leb _ _ q in omega)
-                        refl)
-                      at_b)
-                    λ z. no_k under
-              | no over ↦
-                  steps _ m₀
-                    (leaves G t a b ρ area m₀ a ca
-                      (rw (told,
-                          true_of_Passes (leb (k % 2 ^ 64) (n % 2 ^ 64)) (Passes-leb _ _ omega))
-                        refl)
-                      at_a)
-                    λ z. yes_k omega
-            ]
+    pub lengthened : (o o₁ o₂ o₃ o₄ o₅ : Func) (tail : Label)
+        → Labeled o o₁ tail
+        → Closing o₁ o₂ h (λ G c. c ≡ round_code s.dst s.last s.done from h tail.id)
+        → o₃ ≡ opened o₂ tail.id
+        → Lines o₃ o₄ (piece s.dst s.last from [])
+        → Closing o₄ o₅ tail.id (Left l s.end)
+        → Closing o o₅ h (Long l s from h)
+    lengthened o o₁ o₂ o₃ o₄ o₅ tail at_tail round started lines left =
+        Closing-so o o₅ h _ _
+          (Closing-then o o₁ o₂ o₃ o₅ h tail _ _ at_tail round started
+            (Closing-Lines o₃ o₄ o₅ tail.id _ _ lines left))
+          λ u G y (regs, e, (t, found, (t₁, g₁, g₂))). (tail.id, e, found ∙ ap some (rw g₂ at g₁))
 
-        mod _ (from : Reg) (so : made ≡ copied from) (long : 16 ≤ n) (body tail : ℕ)
-            (at_body : get_elem? G.blocks body ≡ some (round_code dst last done from body tail))
-            (at_tail : get_elem? G.blocks tail ≡ some (final_code l end dst last from)) where
-          abbrev round : Code
-          round = round_code dst last done from body tail
+    pub chosen : (big : Bool) (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ : Func) (many few : Label)
+        → Labeled o o₁ few
+        → Labeled o₁ o₂ many
+        → (Whole o₃
+            → o₃ ≡ closed o₂ h (Term.Branch (words Cond.Uge s.span (Operand.Imm 16)) many few))
+        → o₄ ≡ opened o₃ many.id
+        → Closing o₄ o₅ many.id (Long l s from many.id)
+        → o₆ ≡ opened o₅ few.id
+        → Closing o₆ o₇ few.id (Short l o₆.nregs s from)
+        → Closing o o₇ h (Copying l o.nregs s from big h)
+    chosen big o o₁ o₂ o₃ o₄ o₅ o₆ o₇ many few at_few at_many ended started p started' q =
+        Closing-so o o₇ h _ _
+          (forked h o o₁ o₂ o₃ o₄ o₅ o₆ o₇ many few _ _ _ at_few at_many ended started p started' q)
+          λ u G y (a, b, e, x, (c, at, (eight, four, e₂, x₂, z₂))). inr (many.id, few.id, e, x, (c,
+            at, (eight, four, e₂, two_from _ _ Width.W64 G _ b x₂,
+            two_from _ _ Width.W32 G _ b z₂)))
 
-          finish_off : (ρ : Regs) (m : Mem) (hi : ℕ)
-              → Held ρ
-              → n - 16 ≤ hi
-              → hi ≤ n
-              → Covered m₀ val t₀ hi m
-              → Flows G P (state (final_code l end dst last from) ρ area) m
-          finish_off ρ m hi h low high covered =
-              let fits = left.wrote.fits in
-              let all : n - 16 + 16 ≡ n = omega in
-              put l.source refl from last 16 (leaving l end, jump l.exit) ρ m (n - 16) hi
-                (rw so at h.makes) h.has_dst (h.has_last long) omega low omega covered
-                λ m' h'.
-                  subst (Flows G P (state (leaving l end, jump l.exit) ρ area))
-                    (Covered-same m₀ val t₀ n m₁ m' (left.wrote.covered omega)
-                      (subst (λ (y : ℕ). Covered m₀ val t₀ y m') all h'))
-                    (leave ρ h)
+    -- a range that is known to be long goes straight to the long way
+    pub straight : (big : Bool) (o o' : Func)
+        → big ≡ true
+        → Closing o o' h (Long l s from h)
+        → Closing o o' h (Copying l o.nregs s from big h)
+    straight big o o' other long = Closing-so o o' h _ _ long λ u G y x. inl (other, x)
 
-          tested :
-              (ρ : Regs) (x : ℕ) → Held ρ → ρ done.id ≡ x → x ≤ n → test ρ more ≡ ltb x (n - 16)
-          unfolding compare
-          tested ρ x h is inside =
-              let fits = left.wrote.fits in
-              let low : x % 2 ^ 64 ≡ x = omega in
-              let high : (n - 16) % 2 ^ 64 ≡ n - 16 = omega in rw (is, h.has_last long, low, high)
+  pub filling : (s : Span) (word : Reg) (big : Bool) (o o₁ o₂ o₃ o₄ : Func) (after : Label)
+      → Labeled o o₁ after
+      → Closing o₁ o₂ h (
+          Fills
+            (record { to = s.dst; word = Operand.Reg word; len = s.span })
+            none o₁.nregs
+            (cond big 16 4)
+            (2 ^ 64 - 1)
+            after.id)
+      → o₃ ≡ opened o₂ after.id
+      → Closing o₃ o₄ after.id (Left l s.end)
+      → Closing o o₄ h (Filling l o.nregs s word big)
+  filling s word big o o₁ o₂ o₃ o₄ after at_after fills started left =
+      Closing-so o o₄ h _ _ (Closing-then o o₁ o₂ o₃ o₄ h after _ _ at_after fills started left)
+        λ u G y (regs, x, (t, found, e)). (after.id, rw regs at x, found ∙ ap some e)
 
-          -- at most k more rounds follow this one
-          rounds : (k o : ℕ) (ρ : Regs) (m : Mem)
-              → Held ρ
-              → ρ done.id ≡ o
-              → o + 16 ≤ n
-              → n ≤ o + k
-              → Covered m₀ val t₀ o m
-              → Flows G P (state round ρ area) m
-          unfolding effect bin
-          rounds zero o ρ m h is inside few covered = absurd omega
-          rounds (suc k) o ρ m h is inside few covered =
-              let fits = left.wrote.fits in
-              let x = o + 16 in
-              let value : (ρ done.id % 2 ^ 64 + 16 % 2 ^ 64) % 2 ^ 64 ≡ x = rw is omega in
-              let ρ₂ = update ρ done.id x in
-              let h₂ : Held ρ₂ = record {
-                agree = Agree-fresh old ρ₀ ρ _ x names.own h.agree;
-                has_end = rw (update_other ρ done.id x _ names.not_end) h.has_end;
-                has_dst = update_other ρ done.id x _ names.not_dst ∙ h.has_dst;
-                has_span = update_other ρ done.id x _ names.not_span ∙ h.has_span;
-                has_last = λ u. update_other ρ done.id x _ names.not_last ∙ h.has_last u;
-                makes = Makes-kept l.source made ρ done.id x names.not_made h.makes;
-              } in
-              let now = update_same ρ done.id x in
-              let told = tested ρ₂ x h₂ now inside in
-              put l.source refl from done 16
-                ([ wide BinOp.Add done done (Operand.Imm 16) ], round.1) ρ m o o (rw so at h.makes)
-                h.has_dst is inside omega omega covered
-                λ m' h'.
-                  sets G area P _ ([], round.1) ρ m' done.id x
-                    (ap (λ (y : ℕ). some (set done.id y)) value)
-                    (elim (dec_lt x (n - 16)) [
-                      | yes going ↦
-                          steps _ m'
-                            (leaves G more body tail ρ₂ area m' body round
-                              (rw (told, true_of_Passes (ltb x (n - 16)) (Passes-ltb _ _ going))
-                                refl)
-                              at_body)
-                            λ z. rounds k x ρ₂ m' h₂ now omega omega h'
-                      | no over ↦
-                          steps _ m'
-                            (leaves G more body tail ρ₂ area m' tail _
-                              (rw (told,
-                                  false_unless_Passes (ltb x (n - 16))
-                                    λ q. over (lt_of_Passes-ltb _ _ q))
-                                refl)
-                              at_tail)
-                            λ z. finish_off ρ₂ m' x h₂ omega inside h'
-                    ])
+  pub pieced :
+      (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ : Func) (end count dst span last done : Reg) (made : Made)
+      (big : Bool) (body : Label)
+      → Into o o₁ (Inst.Lea dst (renamed l.to l.at l.phi)) dst
+      → Into o₁ o₂ (scaled l.w span count) span
+      → Into o₂ o₃ (Inst.Bin BinOp.Sub Size.S64 last (Operand.Reg span) (Operand.Imm 16)) last
+      → Into o₃ o₄ (Inst.Move done (Operand.Imm 0)) done
+      → Labeled o₄ o₅ body
+      → Closing o₅ o₆ h (Prepared l o₅.nregs o₆.nregs dst span body.id made)
+      → o₇ ≡ opened o₆ body.id
+      → Closing o₇ o₈ body.id (
+          ByLength l o₇.nregs
+            (record { end = end; dst = dst; span = span; last = last; done = done })
+            made big body.id)
+      → Closing o o₈ h (Pieced l o.nregs end count big)
+  pieced o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ end count dst span last done made big body i₁ i₂ i₃ i₄ at_body
+        ready started lengths all =
+      let same : o₇.nregs ≡ o₆.nregs = ap (λ (y : Func). y.nregs) started in
+      let more : o₅.nregs ≤ o₆.nregs = (ready (rw started at (lengths all).0)).2.0 in
+      Closing-so o o₈ h _ _
+        (Closing-Into o o₁ o₈ h _ dst _ i₁ (
+          Closing-Into o₁ o₂ o₈ h _ span _ i₂ (
+            Closing-Into o₂ o₃ o₈ h _ last _ i₃ (
+              Closing-Into o₃ o₄ o₈ h _ done _ i₄
+                (Closing-then o₄ o₅ o₆ o₇ o₈ h body _ _ at_body ready started lengths)))))
+        (λ u G y (p₁, q₁, (y₁, e₁, (p₂, q₂, (y₂, e₂, (p₃, q₃, (y₃, e₃, (p₄, q₄, (rest, e₄, (regs,
+              (below, prepares), held))))))))).
+          (dst, span, last, done, made, body.id, o₇.nregs, rest, (p₁, omega, omega, omega),
+            rw (e₂, e₃, e₄) at e₁,
+            Prepares-from G l l.source dst span _ (done.id + 1) body.id made rest omega prepares,
+            (omega, omega), held))
+        all
 
-        fewest : (x : Bool) → big ≡ x → cond x 16 4 ≤ n
-        fewest true is = wordy is
-        fewest false is = enough
+  pub opened_up :
+      (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ : Func) (end count : Reg) (big : Bool) (ready long : Label)
+      → (big ≡ true → l.w ≢ Width.W8)
+      → Into o o₁ (Inst.Move end l.end) end
+      → Into o₁ o₂ (Inst.Bin BinOp.Sub Size.S64 count (Operand.Reg end) (Operand.Reg l.phi)) count
+      → Labeled o₂ o₃ ready
+      → Labeled o₃ o₄ long
+      → Closing o₄ o₅ h (λ G c. c ≡ ([], (opening l end count long.id).1))
+      → o₆ ≡ opened o₅ long.id
+      → Closing o₆ o₇ long.id (λ G c. c ≡ ordered l end ready.id)
+      → o₈ ≡ opened o₇ ready.id
+      → Closing o₈ o₉ ready.id (Pieced l o₈.nregs end count big)
+      → Closing o o₉ h (Opened l o.nregs)
+  opened_up o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ end count big ready long wider i₁ i₂ at_ready at_long first
+        started second started' pieces whole =
+      let inner = Closing-then o₃ o₄ o₅ o₆ o₇ h long _ _ at_long first started second in
+      let later : o₃.nregs ≤ o₈.nregs = rw started' (inner (rw started' at (pieces whole).0)).2.0 in
+      Closing-so o o₉ h _ _
+        (Closing-Into o o₁ o₉ h _ end _ i₁ (
+          Closing-Into o₁ o₂ o₉ h _ count _ i₂
+            (Closing-then o₂ o₃ o₇ o₈ o₉ h ready _ _ at_ready inner started' pieces)))
+        (λ u G y (p₁, q₁, (y₁, e₁, (p₂, q₂, (y₂, e₂, (regs, (regs', e₃, (z, found, e₄)), (x, found',
+              (dst, span, last, done, made, body, after, rest, (r₁, r₂, r₃, r₄), e₅, prepares,
+              beyond, held))))))).
+          (end, count, dst, span, last, done, made, big, long.id, ready.id, body, after,
+            rw (e₂, e₃) at e₁, found ∙ ap some e₄, wider,
+            record {
+              rising = (p₁, omega, omega, r₂, r₃, r₄);
+              rest = rest;
+              at_ready = found' ∙ ap some e₅;
+              prepares = prepares;
+              beyond = beyond;
+              at_body = held;
+            }))
+        whole
 
-        -- the byte of a fill
-        one_byte : (s : Source)
-            → l.source ≡ s
-            → (x : Reg) (ρ : Regs) → Makes l.source (filled x) ρ
-            → (b : ℕ) × ((k : ℕ) → k < 8 → ρ x.id / 256 ^ k % 256 ≡ b) × (val ≡ λ k. b)
-        one_byte (loaded from d) is x ρ makes = absurd (rw is at makes)
-        one_byte (byte v) is x ρ makes =
-            (operand ρ₀ v % 256, rw is at makes, ap (value l area ρ₀ m₀) is)
-        one_byte (again from d) is x ρ makes =
-            (m₀.at (address area ρ₀ from), rw is at makes, ap (value l area ρ₀ m₀) is)
+  -- the lines of `clearing`, and the block of the one line
+  pub cleared :
+      (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ : Func) (end dst x span : Reg) (from : Addr) (len : ℕ)
+      (clear : Label)
+      → Into o o₁ (Inst.Move end l.end) end
+      → Into o₁ o₂ (Inst.Lea dst (renamed l.to l.at l.phi)) dst
+      → Into o₂ o₃ (Inst.Lea x (renamed from l.at l.phi)) x
+      → Into o₃ o₄ (Inst.Move span (Operand.Imm len)) span
+      → Labeled o₄ o₅ clear
+      → Closing o₅ o₆ h (Far l o₅.nregs dst x span clear.id)
+      → o₇ ≡ opened o₆ clear.id
+      → Lines o₇ o₈ (plain (Inst.Copy (at_reg dst) (at_reg x) len false) ∷ [])
+      → Closing o₈ o₉ clear.id (Left l end)
+      → Closing o o₉ h (OneLine l o.nregs from len)
+  cleared o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ end dst x span from len clear i₁ i₂ i₃ i₄ at_clear tested
+        started copies left =
+      Closing-so o o₉ h _ _
+        (Closing-Into o o₁ o₉ h _ end _ i₁ (
+          Closing-Into o₁ o₂ o₉ h _ dst _ i₂ (
+            Closing-Into o₂ o₃ o₉ h _ x _ i₃ (
+              Closing-Into o₃ o₄ o₉ h _ span _ i₄ (
+                Closing-then o₄ o₅ o₆ o₇ o₉ h clear _ _ at_clear tested started
+                  (Closing-Lines o₇ o₈ o₉ clear.id _ _ copies left))))))
+        λ u G y (p₁, q₁, (y₁, e₁, (p₂, q₂, (y₂, e₂, (p₃, q₃, (y₃, e₃, (p₄, q₄, (y₄, e₄, (regs,
+              (gap, above, e₅), (z, found, (z₁, g₁, g₂))))))))))).
+          (end, dst, x, span, gap, clear.id, (p₁, omega, omega, omega, omega),
+            rw (e₂, e₃, e₄, e₅) at e₁, found ∙ ap some (rw g₂ at g₁))
 
-        lengths : (y : Made)
-            → made ≡ y
-            → (b : ℕ) (c : Code) → get_elem? G.blocks b ≡ some c
-            → ByLength l r regs y big b G c
-            → (ρ : Regs) → Held ρ
-            → ρ done.id ≡ 0
-            → AreBytes m₀.at
-            → Flows G P (state c ρ area) m₀
-        lengths (copied from) so b c at (inl (other, (tail, e₁, at_tail))) ρ h zero_done bytes₀ =
-            subst (λ (y : Code). Flows G P (state y ρ area) m₀) (sym e₁)
-              (rounds from so (wordy other) b tail (at ∙ ap some e₁) at_tail n 0 ρ m₀ h zero_done
-                (wordy other) omega (bare m₀ val t₀ bytes₀))
-        lengths (filled x) so b c at (after, fills, at_after) ρ h zero_done bytes₀ =
-            let (new, a₁, a₂, a₃, a₄, a₅) = names.later r omega in
-            let fits = left.wrote.fits in
-            let (b, spread, same) = one_byte l.source refl x ρ (rw so at h.makes) in
-            let least : cond big 16 4 ≤ n = fewest big refl in
-            let room : Room m₀ t₀ n = record {
-              may = left.wrote.may;
-              target = fits;
-              bytes = bytes₀;
-            } in
-            then G _ P _ m₀
-              (fills (a₂, rw so at a₅, a₃) _ at_after area ρ m₀ b (rw h.has_span least)
-                (rw h.has_span omega) (rw (h.has_dst, h.has_span) room) spread tt)
-              λ t m' (lines, end_is, area_is, kept, done_all).
-                let is : state (leaving l end, jump l.exit) t.regs area ≡ t = λ i. record {
-                  lines = sym lines i;
-                  end = sym end_is i;
-                  regs = t.regs;
-                  area = sym area_is i;
-                } in
-                let covered : Covered m₀ val t₀ n m' =
-                  rw same (rw (h.has_dst, h.has_span) at done_all) in
-                let olds : (y : ℕ) → Passes (old y) → y < r = λ y known. elim (dec_lt y r) [
-                  | yes below ↦ below
-                  | no above ↦ absurd ((names.later y omega).0 known)
-                ] in
-                subst (λ (y : State). Flows G P y m') is
-                  (subst (Flows G P (state (leaving l end, jump l.exit) t.regs area))
-                    (Covered-same m₀ val t₀ n m₁ m' (left.wrote.covered omega) covered)
-                    (leaves_loop end G names.kept sound many ρ₁ m₁ left P b' exit stands t.regs
-                      (λ y known. h.agree y known ∙ sym (kept y (olds y known)))
-                      (rw (kept _ a₁) h.has_end)))
-        lengths (copied from) so b c at
-              (inr (many', few, is, (c₁, at₁, (tail, e₁, at_tail)), (c₂, at₂, (eight, four, e₂,
-                (c₃, at₃, two₃), (c₄, at₄, two₄)))))
-              ρ h zero_done bytes₀ =
-            subst (λ (y : Code). Flows G P (state y ρ area) m₀) (sym is)
-              (by_span 16 many' few _ _ ρ h omega (at₁ ∙ ap some e₁) (at₂ ∙ ap some e₂)
-                (λ long.
-                  rounds from so long many' tail (at₁ ∙ ap some e₁) at_tail n 0 ρ m₀ h zero_done
-                    omega omega (bare m₀ val t₀ bytes₀))
-                λ under.
-                  by_span 8 eight four c₃ c₄ ρ h omega at₃ at₄
-                    (λ over. both_ends from so Width.W64 c₃ two₃ ρ h zero_done bytes₀ omega omega)
-                    λ tiny. both_ends from so Width.W32 c₄ two₄ ρ h zero_done bytes₀ omega omega)
+  -- the test of the counter, and then the lines of `clearing`
+  pub at_begun : (o o₁ o₂ o₃ o₄ : Func) (from : Addr) (begin len : ℕ) (begun : Label)
+      → Labeled o o₁ begun
+      → Closing o₁ o₂ h (λ G c. c ≡ at_begin l begin begun.id)
+      → o₃ ≡ opened o₂ begun.id
+      → Closing o₃ o₄ begun.id (OneLine l o₃.nregs from len)
+      → Closing o o₄ h (AtBegin l o.nregs from begin len)
+  at_begun o o₁ o₂ o₃ o₄ from begin len begun label first started rest whole =
+      let later : o₁.nregs ≤ o₃.nregs = rw started (first (rw started at (rest whole).0)).2.0 in
+      Closing-so o o₄ h _ _ (Closing-then o o₁ o₂ o₃ o₄ h begun _ _ label first started rest)
+        (λ u G y
+            (regs, e, (c, at, (end, dst, x, span, gap, clear, (r₁, r₂, r₃, r₄, r₅), is, at_clear))).
+          (begun.id, e, (c, at, (end, dst, x, span, gap, clear, (omega, r₂, r₃, r₄, r₅), is,
+            at_clear))))
+        whole
 
-        pub by_length : (b : ℕ) (c : Code)
-            → get_elem? G.blocks b ≡ some c
-            → ByLength l r regs made big b G c
-            → (ρ : Regs) → Held ρ
-            → ρ done.id ≡ 0
-            → AreBytes m₀.at
-            → Flows G P (state c ρ area) m₀
-        by_length = lengths made refl
+pub each_needed : (n : ℕ) (ls : List Line) → EachLine n ls → EachNeeded (old_below n) ls
+each_needed n [] h = tt
+each_needed n (x ∷ ls) h = (Line-known n x h.0, each_needed n ls h.2)
+
+-- the block is such a loop
+abbrev pub IsLoop : Func → Loop → Type 0
+IsLoop f l = (get_elem? (graph f).blocks l.head ≡ some (turn l)) × Sound l × Known (old f) l
+
+pub widened : (f o o' : Func) (h : ℕ) (l : Loop)
+    → IsLoop f l
+    → Closing o o' h (Opened l o.nregs)
+    → LeavesIn f o o' h (jump l.head)
+widened f o o' h l (here, sound, known) a = Goes-so o o' (some h) _ _ a λ w v at p. (p.0,
+    λ below G ext.
+      let (c, hand, (end, count, dst, span, last, done, made, big, long, ready, body, later, is,
+          at_long, wider, code)) =
+        p.1 G ext in
+      (c, hand,
+        rw is (
+          leaps (old f) (graph f) G l sound known here o.nregs below end count dst span last done
+            made big ready body later code long at_long wider)))
+
+pub widened_once : (f o o' : Func) (h : ℕ) (l : Loop) (from : Addr) (begin len : ℕ)
+    → IsLoop f l
+    → Once l from begin len
+    → Closing o o' h (AtBegin l o.nregs from begin len)
+    → LeavesIn f o o' h (jump l.head)
+widened_once f o o' h l from begin len (here, sound, known) once a =
+    Goes-so o o' (some h) _ _ a λ w v at p. (p.0,
+      λ below G ext.
+        let (c, hand, (begun, is, held)) = p.1 G ext in
+        (c, hand,
+          rw is (
+            Leaps-Once (old f) (graph f) G l sound known here o.nregs below from begin len begun
+              once held)))

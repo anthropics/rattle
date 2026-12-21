@@ -1,12 +1,13 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [ExpectedDataType] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A formal coercion fcoe r s (z. T) t is a value unless r = s (docs/kernel/kan-data.md "Values of a sort"),
--- and formal coercions are compared componentwise. p and q are loops at a, so
--- both values have the type Id A a a, and nothing relates the two index lines.
+-- fcoe is the formal coercion between the INDICES of an indexed sort; at a sort whose index
+-- telescope is empty it would step to its argument at once and is not written (docs/kernel/
+-- kan-data.md "Typing of the kernel-internal formers"; Cavallo–Harper Fig. 4).
 
-data Id (A : Type 0) (a : A) : (b : A) → Type 0 where
-  refl : Id A a a
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-bad : (A : Type 0) (a : A) (p q : Path A a a) → Path (Id A a a) (fcoe 0 1 (z. Id A a (p @ z)) refl) (fcoe 0 1 (z. Id A a (q @ z)) refl)
-bad = λ A a p q. ⟨_⟩ fcoe 0 1 (z. Id A a (p @ z)) refl
+bad : ℕ
+bad = fcoe 0 1 (z. ℕ) zero

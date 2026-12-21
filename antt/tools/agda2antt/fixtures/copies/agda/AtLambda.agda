@@ -1,14 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Applied at a λ: the original's parameter stands applied in a constructor's type.
-module AtLambda where
+-- A module applied at a record-constructor value, with a type that projects from it: Agda shows
+-- the copy's types with the projection computed.
+module AtValue where
 
 open import Base
-open import ParamF (λ X → X)
 
-w : Wrap
-w = wrap (suc zero)
+record Pr : Set where
+  constructor mkPr
+  field
+    p1 : ℕ
+    p2 : ℕ
 
-unwrap-w : unwrap w ≡ suc zero
-unwrap-w = refl
+module M (p : Pr) where
+  data D : Set where
+    d : Pr.p1 p ≡ zero → D
+
+open M (mkPr zero (suc zero))
+
+dd : D
+dd = d refl

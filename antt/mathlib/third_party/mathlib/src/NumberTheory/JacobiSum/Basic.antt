@@ -1,600 +1,532 @@
--- Copyright (c) 2024 Michael Stoll. All rights reserved.
+-- Copyright (c) 2021 Anne Baanen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
+-- Authors: Anne Baanen, Paul Lezeau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Jacobi Sums
+-- # Kummer-Dedekind theorem
 --
--- This file defines the *Jacobi sum* of two multiplicative characters `χ` and `ψ` on a finite
--- commutative ring `R` with values in another commutative ring `R'`:
+-- This file proves the Kummer-Dedekind theorem on the splitting of prime ideals in an extension of
+-- the ring of integers. This states the following: assume we are given
+--   - A prime ideal `I` of Dedekind domain `R`
+--   - An `R`-algebra `S` that is a Dedekind Domain
+--   - An `α : S` that is integral over `R` with minimal polynomial `f`
 --
--- `jacobi_sum χ ψ ≡ ∑ λ (x : R). χ x * ψ (𝟙 - x)`
+-- If the conductor `𝓒` of `x` is such that `𝓒 ∩ R` is coprime to `I` then the prime
+-- factorizations of `I * S` and f mod I have the same shape, i.e. they have the same number of
+-- prime factors, and each prime factors of `I * S` can be paired with a prime factor of f mod I in
+-- a way that ensures multiplicities match (in fact, this pairing can be made explicit
+-- with a formula).
 --
--- (see `jacobi_sum`) and provides some basic results and API lemmas on Jacobi sums.
+-- ## Main definitions
+--
+-- * `KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk` : The bijection in
+--   the Kummer-Dedekind theorem. This is the pairing between the prime factors of `I * S` and the
+--   prime factors of f mod I.
+--
+-- ## Main results
+--
+-- * `KummerDedekind.normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map` : The
+--   Kummer-Dedekind theorem.
+-- * `KummerDedekind.Ideal-Irreducible-map_of_Irreducible-minpoly` :
+--   `Ideal.map· (algebra_map R S) I` is irreducible if the image of `minpoly R pb.gen` under the
+--   map of polynomials induced by `Ideal.Quotient.mk I` is irreducible, where `pb` is a power basis
+--   of `S` over `R`.
+--   * `KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk_symm_apply_eq-span`
+--     : Let `Q` be a lift of factor of the minimal polynomial of `x`, a generator of `S` over `R`,
+--     taken mod I. Then (the reduction of) `Q` corresponds via
+--     `KummerDedekind.normalized_factors_map_equiv_normalized_factors_min_poly_mk` to
+--     `Ideal.span (⟦ Ideal.map· (algebra_map R S) I ⟧ ∪ ｛ Polynomial.aeval· x Q ｝ˢ)`.
 --
 -- ## References
 --
--- We essentially follow
--- * [K. Ireland, M. Rosen, *A classical introduction to modern number theory*
---   (Section 8.3)][IrelandRosen1990]
+-- * [J. Neukirch, *Algebraic Number Theory*][Neukirch1992]
 --
--- but generalize where appropriate.
+-- ## Tags
 --
--- This is based on Lean code written as part of the bachelor's thesis of Alexander Spahl.
+-- kummer, dedekind, kummer dedekind, dedekind-kummer, dedekind kummer
 
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-set_like
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+    Subalgebra-algebra, Subalgebra-coded, Subalgebra-faithful_smul_subtype_mem, Subalgebra-set_like,
+    Subalgebra-set_like-sort, Subalgebra-to_algebra, Subalgebra-to_semiring
 use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-use mathlib.Algebra.CharP.Basic.CharP
-from mathlib.Algebra.CharP.Defs use ring_char, ring_char-char_p
-from mathlib.Algebra.Group.AddChar use AddChar, AddChar-comm_group, AddChar-fun_like-coe
-use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
-from mathlib.Algebra.GroupWithZero.Units.Fintype use Units-fintype
-from mathlib.Algebra.Ring.GeomSum use geom_sum-mul
+use mathlib.Algebra.CharZero.Defs.Nat
+from mathlib.Algebra.GcdMonoid.Basic use
+    CommGroupWithZero-strong_normalized_gcd_monoid, NormalizedGcdMonoid-to_normalization_monoid,
+    normalize, normalized_gcd_monoid_of_strong
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-mere
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+use mathlib.Algebra.Module.Submodule.Pointwise.Submodule
+use mathlib.Algebra.Module.Torsion.Free.Module
+from mathlib.Algebra.Order.Kleene use
+    IdemCommSemiring-to_comm_semiring, IdemSemiring-to_semilattice_sup
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.FieldDivision use
+    Polynomial-euclidean_domain, Polynomial-normalization_monoid
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Base.Codes use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Exists
+use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Data.PNat.Defs.PNat
-use mathlib.FieldTheory.Finite.Basic.FiniteField
-from mathlib.GroupTheory.OrderOfElement use order_of, order_of-one, pow-ne-one_of_lt-order_of
-from mathlib.Instances.Parts.Ring use basics, domains, fields, finsets, orders, ring_homs
-from mathlib.NumberTheory.Cyclotomic.Basic use
-    CyclotomicField-algebra, CyclotomicField-coded, CyclotomicField-field
-from mathlib.NumberTheory.GaussSum use
-    gauss_sum, gauss_sum-mul, gauss_sum-mul-gauss_sum-eq-card,
-    gauss_sum-mul-gauss_sum-pow-order_of-sub-one, gauss_sum-ne-zero_of_nontrivial
-from mathlib.NumberTheory.MulChar.Basic use
-    MulChar, MulChar-coded, MulChar-comm_group, MulChar-fun_like, MulChar-fun_like-coe,
-    MulChar-has_mul, MulChar-mul_char_class, MulCharClass-to_monoid_hom_class
-from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
+from mathlib.Data.ENat.Defs use ENat-coded
+from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one, ENat-char_zero
+use mathlib.Data.Subtype.Subtype
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-monic
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul, Module-Free-self
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, Algebra, CommGroup-to_group,
-    CommGroupWithZero-to_comm_monoid_with_zero, CommMagma-to_mul, CommMonoid-to_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero,
-    DivInvMonoid-to_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, Int-comm_ring, Int-comm_semiring, InvOneClass-to_inv, IsDomain,
-    IsDomain-to_no_zero_divisors, Monoid-to_mul_one_class, MonoidHomClass-to_mul_hom_class,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, Nat-has_add, Nat-has_dvd, Nat-has_le, Nat-has_lt,
-    Nat-has_mul, Nat-has_sub, Nat-mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Ring-to_int_algebra, Semifield-to_comm_semiring, Semigroup-to_mul,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionCommMonoid-to_add_comm_monoid,
-    SubtractionMonoid-to_sub_neg_monoid, add-eq-zero_iff_eq-neg, add-zero, algebra_map,
-    div-eq-mul-inv, div-eq_iff, div-zero, eq-div_iff, eq-neg_of_add-eq-zero_right, inv-ne-one,
-    map-mul, map-nat_cast, map-sum, mul-inv, mul-mul-mul_comm, mul-ne-zero_iff, mul-one,
-    mul-one-sub, mul-rotate, mul-zero, mul_assoc, mul_comm, mul_left_comm, mul_right_Injective₀,
-    mul_right_comm, neg-eq-neg-one-mul, one-ne-zero, pow-eq-zero_iff, pow-one, pow-succ, pow-succ',
-    sq, sub-add_cancel_left, sub-eq-zero, sub-ne-zero, sub-ne-zero_of_ne, sub-sub_cancel, sub-zero,
-    sub_self, zero-mul, zero-ne-one, zero-sub, ℕ↑, ∏∈, ∑∈, #◌, ∑◌, ◌ˣ, ◌→+*◌
+    AddCancelMonoid-to_is_cancel_add, AddCommMonoid-to_add_monoid, AddGroup-to_add_cancel_monoid,
+    AddGroupWithOne-to_add_group, AlgHom-fun_like, Algebra, Algebra-id, Algebra-to_module,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
+    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    DistribMulAction-to_mul_action, Field-to_division_ring, Field-to_semifield,
+    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, IsDomain, IsDomain-to_is_cancel_mul_zero,
+    IsDomain-to_nontrivial, Module-IsTorsionFree-to_faithful_smul, Module-to_distrib_mul_action,
+    Monoid-to_semigroup, MonoidWithZero-to_monoid, MulAction-to_semigroup_action, Polynomial-coded,
+    Polynomial-comm_ring, Polynomial-comm_semiring, Polynomial-decidable_eq, Polynomial-has_zero,
+    Polynomial-is_domain, Polynomial-ring, Polynomial-semiring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_semiring, RingEquiv-coded, RingEquiv-equiv_like,
+    RingEquiv-equiv_like-coe, RingEquiv-ring_equiv_class, RingEquivClass-to_ring_hom_class,
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, SemigroupAction-to_smul,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Submodule-coded,
+    Submodule-complete_lattice, Submodule-decidable_eq, Submodule-has_bot, Submodule-has_top,
+    Submodule-set_like-coe, Units-coded, algebra_map, distrib_of_semiring, ◌[X], ◌≃+*◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, dec, enc, eq_comm, fun_ext, logic, obtain, or_elim, or_inl, out_ex, refl,
-    subst, suc, sym, ℕ, ℤ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌∈◌, ◌∖◌,
-    ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, Subtype, ap, by_em, fun_ext⁻, in_eq, obtain, refl, subst,
+    sym, Π_encodes, Σ_coded, ↔_mp, ∃, ≡_encodes, ⊥_mere, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌⊔◌, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-equiv_like-coe, Finite, Finite-of_fintype, Fintype, Fintype-ne_zero_nat_card,
-    Nat-preorder, Nontrivial, Nontrivial-to_nonempty, classical_eq, eq-or-ne, ite-eq_left, le_refl,
-    lt_trans, ne_of_eq_of_ne, not-or, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ᶠ,
-    ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ˢ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ˢ, ｛◌，◌｝ᶠ, ｛◌｝ˢ, ｛◌｝ᶠ
-use mathlib.RingTheory.RootsOfUnity.Lemmas.IsPrimitiveRoot
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use IsPrimitiveRoot
-use mathlib.RingTheory.SimpleRing.Basic.RingHom
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Equiv-equiv_like-coe, EquivLike-to_fun_like, Lattice-to_semilattice_sup, Multiset,
+    Multiset-coded, Multiset-has_membership, Multiset-has_singleton, SemilatticeSup-to_max, Set,
+    Set-Elem-sort, Set-has_membership, Set-has_union, Subtype-decidable_eq, Unique-subsingleton,
+    classical_eq, set_of, sup_comm, ⊤, ⊥ₒ, ｛◌｝ˢ
+from mathlib.RingTheory.Adjoin.Polynomial.Basic use Algebra-comm_ring_adjoin_singleton
+use mathlib.RingTheory.AdjoinRoot.PowerBasis
+from mathlib.RingTheory.Conductor use
+    conductor, quot_adjoin_equiv_quot_map, quot_adjoin_equiv_quot_map_apply_mk
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain, IsDedekindDomain-to_is_domain
+use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
+from mathlib.RingTheory.DedekindDomain.Ideal.Basic use Ideal-unique_factorization_monoid
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use Ideal-strong_normalized_gcd_monoid
+use mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.IsDedekindDomain
+from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-is_prime'
+from mathlib.RingTheory.Ideal.Operations use Ideal-idem_comm_semiring, Ideal-unique_units
+from mathlib.RingTheory.Ideal.Quotient.Basic use
+    Ideal-Quotient-field, Ideal-Quotient-is_domain, Ideal-Quotient-no_zero_divisors
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+    Ideal-Quotient-comm_ring, Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-ring,
+    Ideal-has_quotient, Ideal-has_quotient_ring
+from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-algebra_quotient
+from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use IsIntegrallyClosed
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
+from mathlib.RingTheory.Multiplicity use emultiplicity
+from mathlib.RingTheory.Polynomial.UniqueFactorization use Polynomial-unique_factorization_monoid
+from mathlib.RingTheory.PrincipalIdealDomain use
+    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
+from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
-
-mod AddChar where
-  pub from mathlib.Algebra.Group.AddChar.AddChar use map-zero-eq-one
-  pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar use IsPrimitive
-
-  pub mod FiniteField where
-    pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar.FiniteField use primitive_char
-
-  pub mod PrimitiveAddChar where
-    pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar.PrimitiveAddChar use prim
-
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, self_mem-adjoin-singleton
-  pub from mathlib.Algebra.CharP.Algebra.Algebra use ring_char-eq
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, subset-adjoin
+  pub from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed.Algebra use
+      adjoin-power_basis', adjoin-power_basis'-gen
+  pub from mathlib.RingTheory.IsAdjoinRoot.Algebra use adjoin-power_basis'-minpoly-gen
 
-mod Equiv where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
-  pub from mathlib.Algebra.Group.Units.Equiv.Equiv use sub_left, sub_left_apply
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Equiv.Equiv use mul_left₀
+mod Ideal where
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use
+      emultiplicity-normalized_factors_equiv_span_normalized_factors_symm_eq-emultiplicity
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      comap, comap-map_of_Surjective', comap·, map, map-eq-bot_iff_of_Injective, map-span, map·
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use zero-eq-bot
+  pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal use
+      quot_equiv_of_eq, quot_equiv_of_eq-mk, quot_equiv_of_eq_symm
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use mk-ker
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-eq, span-singleton-eq-bot, span-union
+  unfoldable pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use
+      normalized_factors_equiv_span_normalized_factors
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-eq-zero, sum-pair, sum-sdiff-eq-sub, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      prod-empty, sum-sub_distrib, sum_bij'
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
-      sum-eq-sum-sdiff-singleton-add
-  pub from mathlib.Algebra.BigOperators.Intervals.Finset use prod-Ico-succ-top
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
-  pub from mathlib.Algebra.Module.BigOperators.Finset use cast-card
-  pub from mathlib.Data.Finset.Card.Finset use card-pair, card-sdiff_of_subset
-  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, mem-singleton
-  pub from mathlib.Data.Finset.Range.Finset use range
-  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
-  pub from mathlib.Data.Fintype.Card.Finset use card-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, subset-univ, univ
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use Ico-eq-empty_of_le
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk, mk-Surjective
 
-mod Fintype where
-  pub from mathlib.Algebra.GroupWithZero.Units.Fintype.Fintype use card-eq-card-Units-add-one
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use card-eq-sum-ones
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use one-lt-card
+mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, prod-singleton
+  pub from mathlib.Data.Multiset.Count.Multiset use count, count-attach, count-eq-zero, ext'
+  pub from mathlib.Data.Multiset.Defs.Multiset use attach
+  pub from mathlib.Data.Multiset.Filter.Multiset use count-map-eq-count'
+  pub from mathlib.Data.Multiset.MapFold.Multiset use
+      attach-map-val, map, map-Injective, map-eq-singleton, map-singleton, mem-map
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use mem-singleton
 
-pub mod MulChar where
-  pub from mathlib.NumberTheory.MulChar.Basic.MulChar use
-      inv_apply', map-one, map-zero, mul_apply, one_apply, ring_hom_comp-inv, ring_hom_comp-mul,
-      ring_hom_comp-ne-one_iff, sum-eq-zero_of_ne-one, sum-one-eq-card-Units, trivial, trivial_apply
-  pub from mathlib.NumberTheory.MulChar.Lemmas.MulChar use
-      apply_mem-algebra_adjoin_of_pow-eq-one, exists_apply_eq-pow
-  unfoldable pub from mathlib.NumberTheory.MulChar.Basic.MulChar use ring_hom_comp
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, coe-aeval-mk_apply
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use map-Monic-ne-zero
+  pub from mathlib.RingTheory.Polynomial.UniqueFactorization.Polynomial use
+      unique_factorization_monoid
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-one-le_of_lt, add-one-ne-zero, sub-eq_iff_eq-add, sub-one-add-one-eq_of_pos
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.Basic.Nat use preorder
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Init.Nat use le_induction
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use image-singleton
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-mod NeZero where
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-  pub from mathlib.Core.Data.NeZero.NeZero use mk
-  pub from mathlib.Data.Nat.Cast.NeZero.NeZero use one-le
+mod UniqueFactorizationMonoid where
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.UniqueFactorizationMonoid use
+      emultiplicity-eq-count-normalized_factors
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid use
+      Irreducible-of_normalized_factor, normalize-normalized_factor, normalized_factors,
+      normalized_factors-Irreducible, prod-normalized_factors
 
-mod Units where
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use mul_left
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
+pub mod KummerDedekind where
+  -- The isomorphism of rings between S / I and (R / I)[X] / minpoly x when `I`
+  -- and `(conductor R x) ∩ R` are coprime.
+  unfoldable pub quot_map_equiv_quot_quot_map {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ ⦃domR : IsDomain R⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃ddS : IsDedekindDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} {I : Ideal R}
+      (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≐ ⊤) (hx' : IsIntegral R x)
+      → S ⧸ Ideal.map· (algebra_map R S) I
+        ≃+* (R ⧸ I) [X] ⧸ Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ
+  quot_map_equiv_quot_quot_map {R} {S} {x} {I} hx hx' =
+      RingEquiv.trans
+        (RingEquiv.symm (
+          quot_adjoin_equiv_quot_map hx
+            (FaithfulSMul.algebra_map-Injective (↥ (Algebra.adjoin R ｛ x ｝ˢ)) S)))
+        (RingEquiv.trans
+          (AlgEquiv.to_ring_equiv
+            (PowerBasis.quotient_equiv_quotient_minpoly_map (Algebra.adjoin-power_basis' hx') I))
+          (Ideal.quot_equiv_of_eq (in_eq
+              (grind only (Algebra.adjoin-power_basis'-minpoly-gen hx')))))
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄ ⦃rR : CommRing R⦄
-    ⦃ftR : Fintype R⦄ ⦃rR' : CommRing R'⦄ where
-  -- ### Jacobi sums: definition and first properties
-
-  -- The *Jacobi sum* of two multiplicative characters on a finite commutative ring.
-  unfoldable pub jacobi_sum : (χ ψ : MulChar R R') → R'
-  jacobi_sum χ ψ = ∑ λ (x : R). ⟦ χ ⟧ x * ⟦ ψ ⟧ (𝟙 - x)
-
-  pub jacobi_sum_comm : (χ ψ : MulChar R R') → jacobi_sum χ ψ ≡ jacobi_sum ψ χ
-  unfolding jacobi_sum
-  jacobi_sum_comm χ ψ =
-      Finset.sum_congr refl
-        (λ x _. rw (Equiv.sub_left_apply, sub-sub_cancel {G = R}) (mul_comm _ _))
-      ∙ Equiv.sum-comp (Equiv.sub_left 𝟙) λ x. ⟦ ψ ⟧ x * ⟦ χ ⟧ (𝟙 - x)
-
--- The Jacobi sum is compatible with ring homomorphisms.
-pub jacobi_sum-ring_hom_comp {ℓ κ μ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄ ⦃rR : CommRing R⦄ ⦃ftR : Fintype R⦄
-    ⦃rR' : CommRing R'⦄ {R'' : Type μ} ⦃cR'' : Coded R''⦄ ⦃rR'' : CommRing R''⦄ (χ ψ : MulChar R R')
-    (f : R' →+* R'')
-    → jacobi_sum (MulChar.ring_hom_comp χ f) (MulChar.ring_hom_comp ψ f) ≡ ⟦ f ⟧ (jacobi_sum χ ψ)
-unfolding DFunLike.coe MulChar.ring_hom_comp jacobi_sum
-jacobi_sum-ring_hom_comp {R'} χ ψ f =
-    sym (map-sum {M = R'} f _ Finset.univ ∙ Finset.sum_congr refl λ x _. map-mul {M = R'} f _ _)
-
-mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-  mod _ ⦃rF : CommRing F⦄ ⦃ntF : Nontrivial F⦄ ⦃ftF : Fintype F⦄ ⦃dF : DecidableEq F⦄
-      ⦃rR : CommRing R⦄ (χ ψ : MulChar F R) where
-    -- ### Jacobi sums over finite fields
-
-    -- The Jacobi sum of two multiplicative characters on a nontrivial finite commutative ring `F`
-    -- can be written as a sum over F \ {0,1}.
-    pub jacobi_sum-eq-sum-sdiff :
-        jacobi_sum χ ψ ≡ ∑∈ (Finset.univ ∖ ｛ 𝟘 ， 𝟙 ｝ᶠ) λ (x : F). ⟦ χ ⟧ x * ⟦ ψ ⟧ (𝟙 - x)
-    unfolding jacobi_sum
-    jacobi_sum-eq-sum-sdiff = sym (
-        Finset.sum-sdiff-eq-sub {s₁ = ｛ 𝟘 ， 𝟙 ｝ᶠ} (Finset.subset-univ _)
-        ∙ rw (Finset.sum-pair {ι = F} {M = R} (zero-ne-one ⦃h = NeZero.one⦄), MulChar.map-zero,
-              zero-mul {M₀ = R}, sub_self {G = F}, MulChar.map-zero {R' = R} {R = F},
-              mul-zero {M₀ = R}, add-zero {M = R}, sub-zero {G = R})
-            refl)
-
-    jacobi_sum-eq_aux :
-        jacobi_sum χ ψ
-        ≡ ∑ ⟦ χ ⟧
-          + ∑ ⟦ ψ ⟧
-          - ℕ↑ (Fintype.card F)
-          + ∑∈ (Finset.univ ∖ ｛ 𝟘 ， 𝟙 ｝ᶠ) λ (x : F). (⟦ χ ⟧ x - 𝟙) * (⟦ ψ ⟧ (𝟙 - x) - 𝟙)
-    unfolding jacobi_sum
-    jacobi_sum-eq_aux =
-        ap (Finset.sum Finset.univ) (fun_ext r)
-        ∙ rw (Finset.sum-add_distrib,
-              Finset.sum-sub_distrib {s = Finset.univ} (λ (x : F). ⟦ χ ⟧ x + ⟦ ψ ⟧ (𝟙 - x)) λ _. 𝟙,
-              Finset.sum-add_distrib, e, Fintype.card-eq-sum-ones,
-              Nat.cast-sum {R = R} Finset.univ λ (_ : F). 1, Nat.cast-one {R = R},
-              Finset.sum-sdiff-eq-sub {G = R} {f = λ (x : F). (⟦ χ ⟧ x - 𝟙) * (⟦ ψ ⟧ (𝟙 - x) - 𝟙)}
-                (Finset.subset-univ ｛ 𝟘 {α = F} ， 𝟙 ｝ᶠ),
-              Finset.sum-pair {M = R} {f = λ (x : F). (⟦ χ ⟧ x - 𝟙) * (⟦ ψ ⟧ (𝟙 - x) - 𝟙)}
-                (zero-ne-one {α = F} ⦃h = NeZero.one⦄),
-              sub-zero {G = F} 𝟙, MulChar.map-one ψ, MulChar.map-one χ, sub_self {G = R} 𝟙,
-              mul-zero {M₀ = R} _, zero-mul {M₀ = R} _, add-zero {M = R} 𝟘, sub-zero {G = R} _)
-            refl
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃domR : IsDomain R⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃ddS : IsDedekindDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} {I : Ideal R} where
+    pub quot_map_equiv_quot_quot_map_symm_apply :
+        (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≐ ⊤) (hx' : IsIntegral R x)
+        (Q : R [X])
+        → ⟦ RingEquiv.symm (quot_map_equiv_quot_quot_map hx hx') ⟧ (
+            ⟦ Ideal.Quotient.mk
+                (Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ) ⟧
+              (Polynomial.map (Ideal.Quotient.mk I) Q))
+          ≡ ⟦ Ideal.Quotient.mk (Ideal.map· (algebra_map R S) I) ⟧ (Polynomial.aeval· x Q)
+    unfolding quot_map_equiv_quot_quot_map
+    quot_map_equiv_quot_quot_map_symm_apply hx hx' Q =
+        let qa = quot_adjoin_equiv_quot_map {x = x} hx (
+          FaithfulSMul.algebra_map-Injective (↥ (Algebra.adjoin R ｛ x ｝ˢ)) S
+            ⦃algRA = Subalgebra.to_algebra (Algebra.adjoin R ｛ x ｝ˢ)⦄
+            ⦃fsmRA = Subalgebra.faithful_smul_subtype_mem (Algebra.adjoin R ｛ x ｝ˢ)⦄) in
+        let a =
+          ⟦ Ideal.Quotient.mk (Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ) ⟧
+            (Polynomial.map (Ideal.Quotient.mk I) Q) in
+        let pe =
+          AlgEquiv.to_ring_equiv
+            (PowerBasis.quotient_equiv_quotient_minpoly_map (Algebra.adjoin-power_basis' hx') I) in
+        RingEquiv.symm_trans_apply (RingEquiv.symm qa) _ a
+        ∙ fun_ext⁻ (ap (λ f. ⟦ f ⟧) (RingEquiv.symm_symm qa)) _
+        ∙ ap ⟦ qa ⟧ (
+            RingEquiv.symm_trans_apply pe (Ideal.quot_equiv_of_eq (in_eq h)) a
+            ∙ ap ⟦ RingEquiv.symm pe ⟧ (
+                ap (λ e. ⟦ e ⟧ a) (Ideal.quot_equiv_of_eq_symm (in_eq h))
+                ∙ Ideal.quot_equiv_of_eq-mk (in_eq (sym h))
+                    (Polynomial.map (Ideal.Quotient.mk I) Q)))
+        ∙ unfold AlgEquiv.symm DFunLike.coe in
+          ap ⟦ qa ⟧ (
+            PowerBasis.quotient_equiv_quotient_minpoly_map_symm_apply_mk
+              (Algebra.adjoin-power_basis' hx') I Q)
+          ∙ quot_adjoin_equiv_quot_map_apply_mk hx
+              (FaithfulSMul.algebra_map-Injective (↥ (Algebra.adjoin R ｛ x ｝ˢ)) S
+                ⦃algRA = Subalgebra.to_algebra (Algebra.adjoin R ｛ x ｝ˢ)⦄
+                ⦃fsmRA = Subalgebra.faithful_smul_subtype_mem (Algebra.adjoin R ｛ x ｝ˢ)⦄)
+              _
+          ∙ ap ⟦ Ideal.Quotient.mk (Ideal.map {S = S} (algebra_map R S) I) ⟧ (
+              ap (λ (g : ↥ (Algebra.adjoin R ｛ x ｝ˢ)). (Polynomial.aeval· g Q).0)
+                (Algebra.adjoin-power_basis'-gen hx')
+              ∙ Polynomial.coe-aeval-mk_apply x
+                  unfold ◌≤ᵖ◌ in
+                    SetLike.mem-coe.0
+                      (Set.Subset.unfold Algebra.subset-adjoin x (Set.mem-singleton x)))
       where
-        r : (x : F)
-            → ⟦ χ ⟧ x * ⟦ ψ ⟧ (𝟙 - x)
-              ≡ ⟦ χ ⟧ x + ⟦ ψ ⟧ (𝟙 - x) - 𝟙 + (⟦ χ ⟧ x - 𝟙) * (⟦ ψ ⟧ (𝟙 - x) - 𝟙)
-        r x = by_ring (reify terms) tt
+        h :
+            Ideal.span
+              ｛ Polynomial.map
+                (Ideal.Quotient.mk I)
+                (minpoly R (Algebra.adjoin-power_basis' hx').gen) ｝ˢ
+            ≡ Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ
+        h =
+            ap (λ p. Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) p ｝ˢ)
+              (sym (Algebra.adjoin-power_basis'-minpoly-gen hx'))
 
-        e : ∑ (λ (x : F). ⟦ ψ ⟧ (𝟙 - x)) ≡ ∑ ⟦ ψ ⟧
-        e = simp (← Equiv.sub_left_apply {G = F} 𝟙) (Equiv.sum-comp (Equiv.sub_left 𝟙) ⟦ ψ ⟧)
+    -- The first half of the **Kummer-Dedekind Theorem**, stating that the prime
+    -- factors of I*S are in bijection with those of the minimal polynomial of the generator of `S`
+    -- over `R`, taken mod I.
+    unfoldable pub normalized_factors_map_equiv_normalized_factors_min_poly_mk :
+        (hI : Ideal.IsMaximal I) (hI' : I ≢ ⊥ₒ)
+        (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≐ ⊤) (hx' : IsIntegral R x)
+        → let instance ihI = hI in
+          let instance iI = classical_eq {α = R ⧸ I} in
+          ↥ (
+            set_of λ (J : Ideal S).
+              J ∈ᵖ UniqueFactorizationMonoid.normalized_factors (Ideal.map· (algebra_map R S) I))
+          ≃ ↥ (
+              set_of λ (d : (R ⧸ I) [X]).
+                d ∈ᵖ UniqueFactorizationMonoid.normalized_factors
+                  (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)))
+    normalized_factors_map_equiv_normalized_factors_min_poly_mk hI hI' hx hx' =
+        let instance ihI = hI in
+        let instance iI = classical_eq {α = R ⧸ I} in
+        Equiv.trans
+          (IsDedekindDomain.normalized_factors_equiv_of_quot_equiv
+            ⦃ddA = IsPrincipalIdealRing.is_dedekind_domain ((R ⧸ I) [X])⦄
+            (quot_map_equiv_quot_quot_map hx hx')
+            (simp (Ideal.map-eq-bot_iff_of_Injective (FaithfulSMul.algebra_map-Injective R S)) hI')
+            let instance ihI = hI in
+              λ h.
+                let this =
+                  Polynomial.map-Monic-ne-zero {f = Ideal.Quotient.mk I} (minpoly-monic hx') in
+                this (↔_mp Ideal.span-singleton-eq-bot h))
+          (Equiv.symm (
+            Ideal.normalized_factors_equiv_span_normalized_factors
+              {r = Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)}
+              (Polynomial.map-Monic-ne-zero (minpoly-monic hx'))))
 
-  mod _ ⦃fF : Field F⦄ ⦃ftF : Fintype F⦄ ⦃rR : CommRing R⦄ where
-    -- The Jacobi sum of twice the trivial multiplicative character on a finite field `F`
-    -- equals #F-2.
-    pub jacobi_sum-trivial-trivial :
-        jacobi_sum (MulChar.trivial F R) (MulChar.trivial F R) ≡ ℕ↑ (Fintype.card F) - # 2
-    jacobi_sum-trivial-trivial =
-        let instance iF = classical_eq {α = F} in
-        rw jacobi_sum-eq-sum-sdiff
-          let this : (x : F)
-                → x ∈ Finset.univ ∖ ｛ 𝟘 ， 𝟙 ｝ᶠ
-                → ⟦ MulChar.trivial F R ⟧ x * ⟦ MulChar.trivial F R ⟧ (𝟙 - x) ≡ 𝟙 =
-              λ x hx. rw (← map-mul {M = F} {N = R} {F = MulChar F R}, MulChar.trivial_apply,
-                ite-eq_left (
-                  simp (IsUnit.iff_ne-zero, mul-ne-zero_iff {M₀ = F} {a = _}, sub-eq-zero, eq_comm)
-                    (simp (Finset.mem-sdiff, Finset.mem-univ, Finset.mem-insert,
-                        Finset.mem-singleton, not-or, logic)
-                      at hx))) in
-            Finset.sum_congr refl this
-            ∙ sym (Finset.cast-card (Finset.univ ∖ ｛ 𝟘 ， 𝟙 ｝ᶠ))
-            ∙ (rw (Finset.card-sdiff_of_subset (Finset.subset-univ _), Finset.card-univ,
-                Finset.card-pair (zero-ne-one {α = F} ⦃h = NeZero.one⦄),
-                Nat.cast-sub (Nat.add-one-le_of_lt Fintype.one-lt-card)))
+  -- The second half of the **Kummer-Dedekind Theorem**, stating that the bijection
+  -- `normalized_factors_map_equiv_normalized_factors_min_poly_mk` defined in the first
+  -- half preserves multiplicities.
+  pub emultiplicity-factors-map-eq-emultiplicity {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ ⦃domR : IsDomain R⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃ddS : IsDedekindDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} {I : Ideal R}
+      (hI : Ideal.IsMaximal I) (hI' : I ≢ ⊥ₒ)
+      (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≐ ⊤) (hx' : IsIntegral R x)
+      {J : Ideal S}
+      (hJ : J ∈ UniqueFactorizationMonoid.normalized_factors (Ideal.map· (algebra_map R S) I))
+      → emultiplicity J (Ideal.map· (algebra_map R S) I)
+        ≡ emultiplicity
+            (⟦ normalized_factors_map_equiv_normalized_factors_min_poly_mk hI hI' hx hx' ⟧
+              (J, unfold Set ◌∈ᵖ◌ in hJ)).0
+            (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x))
+  unfolding normalized_factors_map_equiv_normalized_factors_min_poly_mk Set ◌∈ᵖ◌
+  emultiplicity-factors-map-eq-emultiplicity {R} {S} {x} {I} hI hI' hx hx' {J} hJ =
+      let instance a = hI in
+      let instance c = classical_eq {α = R ⧸ I} in
+      let d = IsPrincipalIdealRing.is_dedekind_domain ((R ⧸ I) [X]) in
+      let f = quot_map_equiv_quot_quot_map hx hx' in
+      let m = Polynomial.map-Monic-ne-zero (minpoly-monic hx') in
+      let n : Ideal.map (algebra_map R S) I ≢ ⊥ₒ = λ e.
+        hI' ((Ideal.map-eq-bot_iff_of_Injective (FaithfulSMul.algebra_map-Injective R S)).0 e) in
+      let k : Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ ≢ ⊥ₒ =
+        λ h. m (Ideal.span-singleton-eq-bot.0 h) in
+      let s = IsDedekindDomain.normalized_factors_equiv_of_quot_equiv ⦃ddA = d⦄ f n k in
+      sym (
+        IsDedekindDomain.normalized_factors_equiv_of_quot_equiv-emultiplicity-eq-emultiplicity
+          ⦃ddA = d⦄ f n k J hJ)
+      ∙ sym (
+          Ideal.emultiplicity-normalized_factors_equiv_span_normalized_factors_symm_eq-emultiplicity
+            m (⟦ s ⟧ (J, hJ)))
+      ∙ ap (λ h. emultiplicity (h (J, hJ)).0 (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)))
+          (sym (
+            Equiv.coe_trans s
+              (Equiv.symm (Ideal.normalized_factors_equiv_span_normalized_factors m))))
 
-    -- If `𝟙` is the trivial multiplicative character on a finite field `F`, then J(1,1) = #F-2.
-    pub jacobi_sum-one-one : jacobi_sum {R = F} {R' = R} 𝟙 𝟙 ≡ ℕ↑ (Fintype.card F) - # 2
-    jacobi_sum-one-one = jacobi_sum-trivial-trivial
+  unfoldable abbrev pub normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map-cast
+        {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃rα₂ : CommRing α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a : α₂} {b : Ideal α₁}
+      ⦃maxb : Ideal.IsMaximal b⦄
+      (x : let instance ib = classical_eq {α = α₁ ⧸ b} in
+        Multiset (
+          Subtype λ (x : (α₁ ⧸ b) [X]).
+            x ∈ᵖ UniqueFactorizationMonoid.normalized_factors
+              (Polynomial.map (Ideal.Quotient.mk b) (minpoly α₁ a))))
+      → let instance ib = classical_eq {α = α₁ ⧸ b} in
+        Multiset (
+          ↥ (
+            set_of λ (d : (α₁ ⧸ b) [X]).
+              d ∈ᵖ UniqueFactorizationMonoid.normalized_factors
+                (Polynomial.map (Ideal.Quotient.mk b) (minpoly α₁ a))))
+  unfolding Set ◌∈ᵖ◌
+  normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map-cast x = x
 
-    -- If `χ` is a nontrivial multiplicative character on a finite field `F`, then J(1,χ) = -1.
-    pub jacobi_sum-one_nontrivial :
-        ⦃domR : IsDomain R⦄ {χ : MulChar F R} (hχ : χ ≢ 𝟙) → jacobi_sum 𝟙 χ ≡ - 𝟙
-    jacobi_sum-one_nontrivial {χ} hχ =
-        let instance iF = classical_eq {α = F} in
-        let this : ∑∈ (Finset.univ {α = F} ∖ ｛ 𝟘 ， 𝟙 ｝ᶠ)
-              (λ (x : F). (⟦ 𝟙 {α = MulChar F R} ⟧ x - 𝟙) * (⟦ χ ⟧ (𝟙 - x) - 𝟙))
-            ≡ 𝟘 =
-          Finset.sum-eq-zero λ x hx.
-            rw
-              (MulChar.one_apply (
-                  IsUnit.iff_ne-zero.1 λ e.
-                    ((Finset.mem-sdiff {s = Finset.univ {α = F}} {t = ｛ 𝟘 ， 𝟙 ｝ᶠ}).0 hx).1
-                      ((Finset.mem-insert {s = ｛ 𝟙 ｝ᶠ}).1 (or_inl e))),
-                sub_self {G = R} 𝟙, zero-mul {M₀ = R} _) in
-        rw (jacobi_sum-eq_aux, MulChar.sum-one-eq-card-Units, MulChar.sum-eq-zero_of_ne-one hχ,
-          add-zero {M = R} _, Fintype.card-eq-card-Units-add-one F,
-          Nat.cast-add {R = R} (Fintype.card (F ˣ)) 1, Nat.cast-one {R = R},
-          sub-add_cancel_left (ℕ↑ {R = R} (Fintype.card (F ˣ))) 𝟙, this, add-zero {M = R} (- 𝟙))
+  -- The **Kummer-Dedekind Theorem**.
+  pub normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ ⦃domR : IsDomain R⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃ddS : IsDedekindDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} {I : Ideal R}
+      (hI : Ideal.IsMaximal I) (hI' : I ≢ ⊥ₒ)
+      (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≐ ⊤) (hx' : IsIntegral R x)
+      → let instance ihI = hI in
+        let instance iI = classical_eq {α = R ⧸ I} in
+        UniqueFactorizationMonoid.normalized_factors (Ideal.map· (algebra_map R S) I)
+        ≡ Multiset.map
+            (λ f.
+              (⟦ Equiv.symm
+                  (normalized_factors_map_equiv_normalized_factors_min_poly_mk hI hI' hx hx') ⟧
+                f).0)
+            (normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map-cast (
+              Multiset.attach (UniqueFactorizationMonoid.normalized_factors
+                (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)))))
+  unfolding Set ◌∈ᵖ◌
+  normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map {R} {S} {x} {I} hI hI' hx hx' =
+      let instance ihI = hI in
+      let instance iI = classical_eq {α = R ⧸ I} in
+      let E = normalized_factors_map_equiv_normalized_factors_min_poly_mk hI hI' hx hx' in
+      let hinj = Injective.comp Subtype.coe-Injective (Equiv.injective (Equiv.symm E)) in
+      Multiset.ext' λ J.
+        by_em
+          (J ∈ UniqueFactorizationMonoid.normalized_factors (Ideal.map {S = S} (algebra_map R S) I))
+          (λ hJ.
+            let J' = ⟦ E ⟧ (J, hJ) in
+            let hJm : J'.0 ∈ UniqueFactorizationMonoid.normalized_factors
+                  (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)) =
+              Subtype.prop J' in
+            let h1 =
+              sym (
+                UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors
+                  (UniqueFactorizationMonoid.Irreducible-of_normalized_factor J hJ)
+                  λ h. hI' (
+                    (Ideal.map-eq-bot_iff_of_Injective (FaithfulSMul.algebra_map-Injective R S)).0
+                      (h ∙ Submodule.zero-eq-bot)))
+              ∙ emultiplicity-factors-map-eq-emultiplicity hI hI' hx hx' hJ
+              ∙ UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors
+                  (UniqueFactorizationMonoid.Irreducible-of_normalized_factor _ hJm)
+                  (Polynomial.map-Monic-ne-zero (minpoly-monic hx')) in
+            sym (
+              ap (λ y. Multiset.count y _)
+                (UniqueFactorizationMonoid.normalize-normalized_factor J hJ))
+            ∙ Nat.cast_inj.0 h1
+            ∙ ap
+                (λ y. Multiset.count y (
+                  UniqueFactorizationMonoid.normalized_factors
+                    (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x))))
+                (UniqueFactorizationMonoid.normalize-normalized_factor _ hJm)
+            ∙ sym (Multiset.count-attach J')
+            ∙ sym (Multiset.count-map-eq-count' _ _ hinj J')
+            ∙ ap (λ (y : Ideal S). Multiset.count y _) (ap (λ z. z.0) (Equiv.symm_apply_apply E _)))
+          λ hJ.
+            Multiset.count-eq-zero.1 hJ
+            ∙ sym (
+                Multiset.count-eq-zero.1 λ hm.
+                  obtain (Multiset.mem-map.0 hm)
+                    λ a p. hJ (rw (← p.1) (Subtype.prop (⟦ Equiv.symm E ⟧ a))))
 
-    -- If `χ` is a nontrivial multiplicative character on a finite field `F`,
-    -- then J(χ,χ⁻¹) = -χ(-1).
-    pub jacobi_sum_nontrivial_inv :
-        ⦃domR : IsDomain R⦄ {χ : MulChar F R} (hχ : χ ≢ 𝟙) → jacobi_sum χ (χ ⁻¹) ≡ - ⟦ χ ⟧ (- 𝟙)
-    unfolding Finset.sum jacobi_sum
-    jacobi_sum_nontrivial_inv {χ} hχ =
-        ap (λ f. ∑ f) (fun_ext E)
-        ∙ Finset.sum-eq-sum-sdiff-singleton-add ⦃dι = D⦄ (Finset.mem-univ 𝟙) _
-        ∙ ap₂ ◌+◌ (S ⦃d = D⦄) (
-            ap (λ y. ⟦ χ ⟧ (𝟙 / y)) (sub_self 𝟙)
-            ∙ ap (λ y. ⟦ χ ⟧ y) (div-zero 𝟙)
-            ∙ MulChar.map-zero χ)
-        ∙ add-zero _
-        ∙ add-eq-zero_iff_eq-neg.0 (
-            sym (Finset.sum-eq-sum-sdiff-singleton-add ⦃dι = D⦄ (Finset.mem-univ (- 𝟙)) _)
-            ∙ MulChar.sum-eq-zero_of_ne-one hχ)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃domR : IsDomain R⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃ddS : IsDedekindDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} {I : Ideal R}
+      (hI : Ideal.IsMaximal I) where
+    pub Ideal-Irreducible-map_of_Irreducible-minpoly :
+        (hI' : I ≢ ⊥ₒ) (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≡ ⊤)
+        (hx' : IsIntegral R x)
+        (hf : Irreducible (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)))
+        → Irreducible (Ideal.map· (algebra_map R S) I)
+    Ideal-Irreducible-map_of_Irreducible-minpoly hI' hx hx' hf = obtain ex λ y hy.
+        subst Irreducible
+          (sym (ap Multiset.prod hy ∙ Multiset.prod-singleton y)
+            ∙ Associated.iff_eq.0 (
+                UniqueFactorizationMonoid.prod-normalized_factors λ e. hI' (
+                  (Ideal.map-eq-bot_iff_of_Injective (FaithfulSMul.algebra_map-Injective R S)).0
+                    (e ∙ Ideal.zero-eq-bot))))
+          (UniqueFactorizationMonoid.Irreducible-of_normalized_factor y
+            (subst (λ s. y ∈ s) (sym hy) (Multiset.mem-singleton.1 refl)))
       where
-        E : (x : F) → ⟦ χ ⟧ x * ⟦ χ ⁻¹ ⟧ (𝟙 - x) ≡ ⟦ χ ⟧ (x / (𝟙 - x))
-        E x = rw (MulChar.inv_apply' χ, ← map-mul χ, div-eq-mul-inv) refl
+        ex : ∃ λ (y : Ideal S).
+            UniqueFactorizationMonoid.normalized_factors (Ideal.map· (algebra_map R S) I) ≡ ｛ y ｝
+        ex =
+            let instance ihI = hI in
+            let instance iI = classical_eq {α = R ⧸ I} in
+            let nf =
+              UniqueFactorizationMonoid.normalized_factors-Irreducible
+                ⦃ufmα = Polynomial.unique_factorization_monoid⦄ hf in
+            ∣ (_,
+              normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map hI hI' (in_eq hx)
+                  hx'
+                ∙ Multiset.map-eq-singleton.1 (
+                    ∣ ((normalize (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)),
+                        unfold Set ◌∈ᵖ◌ in
+                          subst
+                            (λ s.
+                              normalize (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)) ∈ s)
+                            (sym nf) ((Multiset.mem-singleton).1 refl)),
+                      (Injective.unfold (Multiset.map-Injective Subtype.coe-Injective) _ _ (
+                        (let h =
+                            Multiset.attach-map-val (
+                              UniqueFactorizationMonoid.normalized_factors
+                                ⦃ufmα = Polynomial.unique_factorization_monoid⦄
+                                (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)))
+                            ∙ nf in
+                          unfold normalized_factors-Ideal-map-eq-normalized_factors-min-poly-mk-map-cast in
+                          h)
+                        ∙ sym (Multiset.map-singleton _ _)),
+                      refl)) ∣₁)) ∣₁
 
-        D : DecidableEq F
-        D = classical_eq
-
-        m : ⦃d : DecidableEq F⦄ {a c : F} → a ∈ Finset.univ ∖ ｛ c ｝ᶠ → a ≢ c
-        m h e = ((Finset.mem-sdiff {s = Finset.univ}).0 h).1 (Finset.mem-singleton.1 e)
-
-        i : ⦃d : DecidableEq F⦄ {a c : F} → a ≢ c → a ∈ Finset.univ ∖ ｛ c ｝ᶠ
-        i n = Finset.mem-sdiff.1 (Finset.mem-univ _, λ k. n (Finset.mem-singleton.0 k))
-
-        K : {a u : F} → u ≢ 𝟘 → a ≡ a / u * u
-        K h = (div-eq_iff h).0 refl
-
-        A : {a v : F} → a ≡ v * (𝟙 - a) → v ≢ - 𝟙
-        A {a} k e =
-            one-ne-zero ⦃h = NeZero.one⦄
-              (ring_using (in_ring F ⨾ (subst (λ w. a ≡ w * (𝟙 - a)) e k)) (reify terms) found tt)
-
-        B : {b v : F} → b ≡ v * (𝟙 + b) → v ≢ 𝟙
-        B {b} k e = one-ne-zero ⦃h = NeZero.one⦄ (
-            ring_using (in_ring F ⨾ (sym (subst (λ w. b ≡ w * (𝟙 + b)) e k))) (reify terms) found
-              tt)
-
-        P : {a : F} → 𝟙 - a ≢ 𝟘 → a / (𝟙 - a) / (𝟙 + a / (𝟙 - a)) ≡ a
-        P {a} u =
-            (div-eq_iff λ z. A (K u) (eq-neg_of_add-eq-zero_right z)).1
-              (ring_using (in_ring F ⨾ (sym (K {a = a} u))) (reify terms) found tt)
-
-        Q : {b : F} → 𝟙 + b ≢ 𝟘 → b / (𝟙 + b) / (𝟙 - b / (𝟙 + b)) ≡ b
-        Q {b} u =
-            (div-eq_iff λ z. B (K u) (sym (sub-eq-zero.0 z))).1
-              (ring_using (in_ring F ⨾ (sym (K {a = b} u))) (reify terms) found tt)
-
-        S : ⦃d : DecidableEq F⦄
-            → ∑∈ (Finset.univ ∖ ｛ 𝟙 ｝ᶠ) (λ x. ⟦ χ ⟧ (x / (𝟙 - x)))
-              ≡ ∑∈ (Finset.univ ∖ ｛ - 𝟙 ｝ᶠ) ⟦ χ ⟧
-        S =
-            Finset.sum_bij' (λ a _. a / (𝟙 - a)) (λ b _. b / (𝟙 + b))
-              (λ a h. i (A (K (sub-ne-zero.1 (Ne.symm (m h))))))
-              (λ b h. i (B (K λ z. m h (eq-neg_of_add-eq-zero_right z))))
-              (λ a h. P (sub-ne-zero.1 (Ne.symm (m h))))
-              (λ b h. Q λ z. m h (eq-neg_of_add-eq-zero_right z)) λ _ _. refl
-
-    -- If `χ` and `φ` are multiplicative characters on a finite field `F` such that
-    -- `χφ` is nontrivial, then g(χφ) * J(χ,φ) = g(χ) * g(φ).
-    pub jacobi_sum-mul_nontrivial :
-        ⦃domR : IsDomain R⦄ {χ φ : MulChar F R} (h : χ * φ ≢ 𝟙) (ψ : AddChar F R)
-        → gauss_sum (χ * φ) ψ * jacobi_sum χ φ ≡ gauss_sum χ ψ * gauss_sum φ ψ
-    unfolding DFunLike.coe Finset.sum gauss_sum jacobi_sum
-    jacobi_sum-mul_nontrivial {χ} {φ} h ψ =
-        Finset.sum-mul Finset.univ _ _
-        ∙ ap (λ g. ∑ g) (fun_ext λ t. sym (s t))
-        ∙ sym (gauss_sum-mul χ φ ψ)
+    -- Let `Q` be a lift of factor of the minimal polynomial of `x`, a generator of `S` over `R`,
+    -- taken mod I. Then (the reduction of) `Q` corresponds via
+    -- `normalized_factors_map_equiv_normalized_factors_min_poly_mk` to
+    -- `Ideal.span (⟦ Ideal.map· (algebra_map R S) I ⟧ ∪ ｛ Polynomial.aeval· x Q ｝ˢ)`.
+    pub normalized_factors_map_equiv_normalized_factors_min_poly_mk_symm_apply_eq-span :
+        {Q : R [X]}
+        (hQ : let instance ihI = hI in
+          let instance iI = classical_eq {α = R ⧸ I} in
+          Polynomial.map (Ideal.Quotient.mk I) Q
+          ∈ UniqueFactorizationMonoid.normalized_factors
+              (Polynomial.map (Ideal.Quotient.mk I) (minpoly R x)))
+        (hI' : I ≢ ⊥ₒ) (hx : Ideal.comap· (algebra_map R S) (conductor R x) ⊔ I ≐ ⊤)
+        (hx' : IsIntegral R x)
+        → (⟦ Equiv.symm
+              (normalized_factors_map_equiv_normalized_factors_min_poly_mk hI hI' hx hx') ⟧
+            (Polynomial.map (Ideal.Quotient.mk I) Q, unfold Set ◌∈ᵖ◌ in hQ)).0
+          ≡ Ideal.span (⟦ Ideal.map· (algebra_map R S) I ⟧ ∪ ｛ Polynomial.aeval· x Q ｝ˢ)
+    unfolding Equiv.of_bijective Equiv.trans Ideal.normalized_factors_equiv_span_normalized_factors
+        IsDedekindDomain.ideal_factors_equiv_of_quot_equiv
+        IsDedekindDomain.ideal_factors_fun_of_quot_hom
+        IsDedekindDomain.normalized_factors_equiv_of_quot_equiv
+        normalized_factors_map_equiv_normalized_factors_min_poly_mk OrderIso.of_hom_inv
+        OrderIso.symm RelIso.symm
+    normalized_factors_map_equiv_normalized_factors_min_poly_mk_symm_apply_eq-span {Q} hQ hI' hx
+          hx' =
+        let M = Ideal.map {S = S} (algebra_map R S) I in
+        let P = Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ in
+        let g =
+          RingHomClass.to_ring_hom {α = (R ⧸ I) [X] ⧸ P} {β = S ⧸ M}
+            (RingEquiv.symm (quot_map_equiv_quot_quot_map {I = I} hx hx')) in
+        ap (λ K. Ideal.comap (Ideal.Quotient.mk M) (Ideal.map {S = S ⧸ M} g K))
+          (Ideal.map-span (Ideal.Quotient.mk P) ｛ Polynomial.map (Ideal.Quotient.mk I) Q ｝ˢ
+            ∙ ap Ideal.span Set.image-singleton)
+        ∙ ap (Ideal.comap (Ideal.Quotient.mk M)) (
+            Ideal.map-span g ｛ ⟦ Ideal.Quotient.mk P ⟧ (Polynomial.map (Ideal.Quotient.mk I) Q) ｝ˢ
+            ∙ ap Ideal.span (Set.image-singleton ∙ ap ｛◌｝ˢ hE))
+        ∙ ap (Ideal.comap (Ideal.Quotient.mk M)) (
+            sym (
+              Ideal.map-span (Ideal.Quotient.mk M) ｛ Polynomial.aeval· x Q ｝ˢ
+              ∙ ap Ideal.span Set.image-singleton))
+        ∙ Ideal.comap-map_of_Surjective' (Ideal.Quotient.mk M) Ideal.Quotient.mk-Surjective
+            (Ideal.span ｛ Polynomial.aeval· x Q ｝ˢ)
+        ∙ ap (λ K. Ideal.span ｛ Polynomial.aeval· x Q ｝ˢ ⊔ K) Ideal.mk-ker
+        ∙ sym (
+            Ideal.span-union ⟦ M ⟧ ｛ Polynomial.aeval· x Q ｝ˢ
+            ∙ ap (λ K. K ⊔ Ideal.span ｛ Polynomial.aeval· x Q ｝ˢ) (Ideal.span-eq M)
+            ∙ sup_comm M (Ideal.span ｛ Polynomial.aeval· x Q ｝ˢ))
       where
-        k : (a b c d e : R) → a * b * (c * d) * e ≡ a * c * e * (b * d)
-        k a b c d e = by_ring (reify terms) tt
-
-        q : (t y : F)
-            → ⟦ χ ⟧ (t * y) * ⟦ φ ⟧ (t - t * y) * ⟦ ψ ⟧ t
-              ≡ ⟦ χ * φ ⟧ t * ⟦ ψ ⟧ t * (⟦ χ ⟧ y * ⟦ φ ⟧ (𝟙 - y))
-        q t y =
-            ap₂ (λ a b. a * b * ⟦ ψ ⟧ t) (map-mul χ t y)
-              (ap (λ u. ⟦ φ ⟧ u) (sym (mul-one-sub t y)) ∙ map-mul φ t (𝟙 - y))
-            ∙ k _ _ _ _ _
-            ∙ ap (λ a. a * ⟦ ψ ⟧ t * (⟦ χ ⟧ y * ⟦ φ ⟧ (𝟙 - y))) (sym (MulChar.mul_apply χ φ t))
-
-        s : (t : F)
-            → ∑ (λ x. ⟦ χ ⟧ x * ⟦ φ ⟧ (t - x) * ⟦ ψ ⟧ t) ≡ ⟦ χ * φ ⟧ t * ⟦ ψ ⟧ t * jacobi_sum χ φ
-        s t =
-            by_em (t ≡ 𝟘)
-              (λ e.
-                ap (λ g. ∑ g)
-                  (fun_ext λ x.
-                    ap₂ (λ a b. ⟦ χ ⟧ x * ⟦ φ ⟧ a * b)
-                      (ap (◌- x) e ∙ zero-sub x ∙ neg-eq-neg-one-mul x)
-                      (ap (λ u. ⟦ ψ ⟧ u) e ∙ AddChar.map-zero-eq-one ψ)
-                    ∙ mul-one _
-                    ∙ ap (⟦ χ ⟧ x *◌) (map-mul φ (- 𝟙) x)
-                    ∙ mul_left_comm _ _ _
-                    ∙ ap (⟦ φ ⟧ (- 𝟙) *◌) (sym (MulChar.mul_apply χ φ x)))
-                ∙ sym (Finset.mul-sum Finset.univ _ _)
-                ∙ ap (⟦ φ ⟧ (- 𝟙) *◌) (MulChar.sum-eq-zero_of_ne-one h)
-                ∙ mul-zero _
-                ∙ sym (rw (e, MulChar.map-zero (χ * φ), zero-mul {M₀ = R}, zero-mul {M₀ = R})))
-              λ n.
-                sym (Equiv.sum-comp (Equiv.mul_left₀ t n) _)
-                ∙ ap (λ g. ∑ g)
-                    (fun_ext λ y. unfold Equiv.mul_left₀ Units.mk0 Units.mul_left in q t y)
-                ∙ sym (Finset.mul-sum Finset.univ _ _)
-
-mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {F' : Type κ} ⦃cF' : Coded F'⦄ ⦃ftF : Fintype F⦄
-    ⦃fF : Field F⦄ ⦃fF' : Field F'⦄ where
-  -- If `χ` and `φ` are multiplicative characters on a finite field `F` with values
-  -- in another field `F'` and such that `χφ` is nontrivial, then J(χ,φ) = g(χ) * g(φ) / g(χφ).
-  pub jacobi_sum-eq-gauss_sum-mul-gauss_sum-div-gauss_sum :
-      (h : ℕ↑ {R = F'} (Fintype.card F) ≢ 𝟘) {χ φ : MulChar F F'} (hχφ : χ * φ ≢ 𝟙)
-      {ψ : AddChar F F'} (hψ : AddChar.IsPrimitive ψ)
-      → jacobi_sum χ φ ≡ gauss_sum χ ψ * gauss_sum φ ψ / gauss_sum (χ * φ) ψ
-  jacobi_sum-eq-gauss_sum-mul-gauss_sum-div-gauss_sum h hχφ {ψ} hψ =
-      (eq-div_iff (gauss_sum-ne-zero_of_nontrivial h hχφ hψ)).1
-        (mul_comm _ _ ∙ jacobi_sum-mul_nontrivial hχφ ψ)
-
-  -- If `χ` and `φ` are multiplicative characters on a finite field `F` with values in another field
-  -- `F'` such that `χ`, `φ` and `χφ` are all nontrivial and `ring_char F' ≢ ring_char F`, then
-  -- J(χ,φ) * J(χ⁻¹,φ⁻¹) = #F (in `F'`).
-  pub jacobi_sum-mul-jacobi_sum-inv :
-      (h : ring_char F' ≢ ring_char F) {χ φ : MulChar F F'} (hχ : χ ≢ 𝟙) (hφ : φ ≢ 𝟙)
-      (hχφ : χ * φ ≢ 𝟙)
-      → jacobi_sum χ φ * jacobi_sum (χ ⁻¹) (φ ⁻¹) ≡ ℕ↑ (Fintype.card F)
-  jacobi_sum-mul-jacobi_sum-inv h {χ} {φ} hχ hφ hχφ =
-      main (AddChar.PrimitiveAddChar.prim (AddChar.FiniteField.primitive_char F F' h))
-    where
-      core :
-          {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {a b : MulChar F K} (ha : a ≢ 𝟙) (hb : b ≢ 𝟙)
-          (hab : a * b ≢ 𝟙) {ψ : AddChar F K} (hψ : AddChar.IsPrimitive ψ)
-          (hc : ℕ↑ (Fintype.card F) ≢ 𝟘 {α = K})
-          → jacobi_sum a b * jacobi_sum (a ⁻¹) (b ⁻¹) ≡ ℕ↑ (Fintype.card F)
-      core {a} {b} ha hb hab {ψ} hψ hc =
-          let gc = gauss_sum-mul-gauss_sum-eq-card hab hψ in
-          Injective.unfold (mul_right_Injective₀ (ne_of_eq_of_ne gc hc)) _ _ (
-            rw (mul-mul-mul_comm, jacobi_sum-mul_nontrivial hab ψ, gc, mul-inv a b,
-              jacobi_sum-mul_nontrivial (rw (mul-inv a b) at (inv-ne-one.1 hab)) (ψ ⁻¹),
-              mul-mul-mul_comm, gauss_sum-mul-gauss_sum-eq-card ha hψ,
-              gauss_sum-mul-gauss_sum-eq-card hb hψ))
-
-      main :
-          {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃alg : Algebra F' K⦄ {ψ : AddChar F K}
-          (hψ : AddChar.IsPrimitive ψ)
-          → jacobi_sum χ φ * jacobi_sum (χ ⁻¹) (φ ⁻¹) ≡ ℕ↑ (Fintype.card F)
-      main {K} hψ =
-          let f = algebra_map F' K in
-          let hinj = RingHom.injective f in
-          Injective.unfold hinj _ _ (
-            map-mul f _ _
-            ∙ ap₂ (λ a b. a * b) (sym (jacobi_sum-ring_hom_comp χ φ f))
-                (sym (jacobi_sum-ring_hom_comp (χ ⁻¹) (φ ⁻¹) f)
-                  ∙ ap₂ jacobi_sum (sym (MulChar.ring_hom_comp-inv χ f))
-                      (sym (MulChar.ring_hom_comp-inv φ f)))
-            ∙ core ((MulChar.ring_hom_comp-ne-one_iff hinj).1 hχ)
-                ((MulChar.ring_hom_comp-ne-one_iff hinj).1 hφ)
-                (rw (MulChar.ring_hom_comp-mul χ φ f) at
-                  ((MulChar.ring_hom_comp-ne-one_iff hinj).1 hχφ))
-                hψ
-                (λ H. obtain (FiniteField.card F (ring_char F)) λ n hx. h (
-                  Algebra.ring_char-eq F' K
-                  ∙ CharP.ring_char_of_Prime-eq-zero hx.0
-                      ((pow-eq-zero_iff (PNat.ne-zero n)).0 (rw (hx.1, Nat.cast-pow) at H))))
-            ∙ sym (map-nat_cast f _))
-
-pub mod MulChar where
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃fF : Field F⦄
-      ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃finF : Finite F⦄ {n : ℕ} ⦃nzn : NeZero n⦄ where
-    exists_apply_sub-one-eq-mul-sub-one :
-        {χ : MulChar F R} {μ : R} (hχ : χ ^ n ≡ 𝟙) (hμ : IsPrimitiveRoot μ n) {x : F} (hx : x ≢ 𝟘)
-        → ∃ λ (z : R). z ∈ Algebra.adjoin ℤ ｛ μ ｝ˢ × ⟦ χ ⟧ x - 𝟙 ≡ z * (μ - 𝟙)
-    exists_apply_sub-one-eq-mul-sub-one {μ} hχ hμ hx = obtain (exists_apply_eq-pow hχ hμ hx) λ k hk.
-        ∣ (∑∈ (Finset.range k) (μ ^◌),
-          (Subalgebra.sum-mem _
-            λ m _. Subalgebra.pow-mem _ (Algebra.self_mem-adjoin-singleton ℤ μ) m,
-          rw hk.1 (sym (geom_sum-mul μ k)))) ∣₁
-
-    pub exists_apply_sub-one-mul_apply_sub-one :
-        {χ ψ : MulChar F R} {μ : R} (hχ : χ ^ n ≡ 𝟙) (hψ : ψ ^ n ≡ 𝟙) (hμ : IsPrimitiveRoot μ n)
-        (x : F)
-        → ∃ λ (z : R).
-          z ∈ Algebra.adjoin ℤ ｛ μ ｝ˢ × (⟦ χ ⟧ x - 𝟙) * (⟦ ψ ⟧ (𝟙 - x) - 𝟙) ≡ z * (μ - 𝟙) ^ₙ 2
-    exists_apply_sub-one-mul_apply_sub-one {χ} {ψ} hχ hψ hμ x =
-        or_elim (eq-or-ne x 𝟘)
-          (λ h. ∣ (𝟘, (Subalgebra.zero-mem _,
-            rw (h, sub-zero {G = F}, map-one ψ, sub_self {G = R}, mul-zero {M₀ = R},
-              zero-mul {M₀ = R}))) ∣₁)
-          λ h0.
-            or_elim (eq-or-ne x 𝟙)
-              (λ h. ∣ (𝟘, (Subalgebra.zero-mem _,
-                rw (h, map-one χ, sub_self {G = R}, zero-mul {M₀ = R}, zero-mul {M₀ = R}))) ∣₁)
-              λ h1. obtain (exists_apply_sub-one-eq-mul-sub-one hχ hμ h0) λ z₁ p.
-                obtain (exists_apply_sub-one-eq-mul-sub-one hψ hμ (sub-ne-zero_of_ne (Ne.symm h1)))
-                  λ z₂ q. ∣ (z₁ * z₂, (Subalgebra.mul-mem _ p.0 q.0,
-                    rw (p.1, q.1, sq) (mul-mul-mul_comm _ _ _ _))) ∣₁
-
-mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-  mod _ ⦃fF : Field F⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃ftF : Fintype F⦄ {n : ℕ} where
-    -- If `χ` and `φ` are multiplicative characters on a finite field `F` satisfying
-    -- `χ ^ n ≡ φ ^ n ≡ 𝟙` and with values in an integral domain `R`, and `μ` is a primitive `n`th
-    -- root of unity in `R`, then the Jacobi sum `jacobi_sum χ φ` is in ℤ[μ] ⊆ R.
-    pub jacobi_sum-mem-algebra_adjoin_of_pow-eq-one :
-        ⦃nzn : NeZero n⦄ {χ φ : MulChar F R} (hχ : χ ^ n ≡ 𝟙) (hφ : φ ^ n ≡ 𝟙) {μ : R}
-        (hμ : IsPrimitiveRoot μ n)
-        → jacobi_sum χ φ ∈ Algebra.adjoin ℤ ｛ μ ｝ˢ
-    unfolding jacobi_sum
-    jacobi_sum-mem-algebra_adjoin_of_pow-eq-one hχ hφ hμ = Subalgebra.sum-mem _ λ x _.
-        Subalgebra.mul-mem _ (MulChar.apply_mem-algebra_adjoin_of_pow-eq-one hχ hμ x)
-          (MulChar.apply_mem-algebra_adjoin_of_pow-eq-one hφ hμ _)
-
-    -- If `χ` and `ψ` are multiplicative characters of order dividing `n` on a finite field `F` with
-    -- values in an integral domain `R` and `μ` is a primitive `n`th root of unity in `R`, then
-    -- `jacobi_sum χ ψ ≡ - 𝟙 + z * (μ - 𝟙) ^ₙ 2` for some z ∈ ℤ[μ] ⊆ R. (We assume that #F ≡ 1 mod
-    -- n.) Note that we do not state this as a divisibility in `R`, as this would give a weaker
-    -- statement.
-    pub exists_jacobi_sum-eq-neg-one-add :
-        (hn : 2 < n) {χ ψ : MulChar F R} {μ : R} (hχ : χ ^ n ≡ 𝟙) (hψ : ψ ^ n ≡ 𝟙)
-        (hn' : n ∣ Fintype.card F - 1) (hμ : IsPrimitiveRoot μ n)
-        → ∃ λ (z : R). z ∈ Algebra.adjoin ℤ ｛ μ ｝ˢ × jacobi_sum χ ψ ≡ - 𝟙 + z * (μ - 𝟙) ^ₙ 2
-    unfolding ◌∣ᵖ◌
-    exists_jacobi_sum-eq-neg-one-add hn {χ} {ψ} {μ} hχ hψ hn' hμ =
-        let instance iF = classical_eq {α = F} in
-        let S = Algebra.adjoin ℤ ｛ μ ｝ˢ in
-        obtain (out_ex hn') λ q hq.
-          let hcard =
-            (Nat.sub-eq_iff_eq-add {c = n * q} (NeZero.one-le {n = Fintype.card F})).0 (dec hq) in
-          obtain (IsPrimitiveRoot.self_sub-one-pow-dvd-order hn hμ) λ z₁ (hz₁, Hz₁).
-            let z0 = Subalgebra.zero-mem S in
-            by_em (χ ≡ 𝟙)
-              (λ hχ₀.
-                by_em (ψ ≡ 𝟙)
-                  (λ hψ₀.
-                    rw (hχ₀, hψ₀, jacobi_sum-one-one)
-                      (∣ (ℕ↑ q * z₁, (Subalgebra.mul-mem S (Subalgebra.nat_cast-mem S q) hz₁,
-                        rw (hcard, Nat.cast-add {R = R} (n * q) 1, Nat.cast-mul {α = R} n q, Hz₁)
-                          (by_ring (reify terms) tt))) ∣₁))
-                  λ hψ₀. ∣ (𝟘, (z0,
-                    rw (hχ₀, jacobi_sum-one_nontrivial hψ₀, zero-mul {M₀ = R} _,
-                      add-zero {M = R} (- 𝟙)))) ∣₁)
-              λ hχ₀.
-                by_em (ψ ≡ 𝟙)
-                  (λ hψ₀. ∣ (𝟘, (z0,
-                    rw (jacobi_sum_comm, hψ₀, jacobi_sum-one_nontrivial hχ₀, zero-mul {M₀ = R} _,
-                      add-zero {M = R} (- 𝟙)))) ∣₁)
-                  λ hψ₀.
-                    let H =
-                      MulChar.exists_apply_sub-one-mul_apply_sub-one {n = n}
-                        ⦃nzn = NeZero.mk (omega only (nat_arith, hn))⦄ hχ hψ hμ in
-                    let w : F → R = λ x. Exists.choose (enc (H x)) in
-                    let Hcs : (x : F)
-                        → w x ∈ S × (⟦ χ ⟧ x - 𝟙) * (⟦ ψ ⟧ (𝟙 - x) - 𝟙) ≡ w x * (μ - 𝟙) ^ₙ 2 =
-                      λ x. dec (Exists.choose_spec (enc (H x))) in
-                    ∣ (- ℕ↑ q * z₁ + ∑∈ (Finset.univ ∖ ｛ 𝟘 ， 𝟙 ｝ᶠ) w,
-                      (Subalgebra.add-mem S
-                        (Subalgebra.mul-mem S (Subalgebra.neg-mem S (Subalgebra.nat_cast-mem S q))
-                          hz₁)
-                        (Subalgebra.sum-mem S λ x _. (Hcs x).0),
-                      rw (jacobi_sum-eq_aux, MulChar.sum-eq-zero_of_ne-one hχ₀,
-                          MulChar.sum-eq-zero_of_ne-one hψ₀, hcard, fun_ext λ (x : F). (Hcs x).1,
-                          ← Finset.sum-mul _ w _, Nat.cast-add {R = R} (n * q) 1,
-                          Nat.cast-mul {α = R} n q, Hz₁)
-                        (by_ring (reify terms) tt))) ∣₁
-
-  mod _ ⦃ftF : Fintype F⦄ ⦃fF : Field F⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ where
-    pub gauss_sum-pow-eq-prod-jacobi_sum_aux :
-        (χ : MulChar F R) (ψ : AddChar F R) {n : ℕ} (hn₁ : 0 < n) (hn₂ : n < order_of χ)
-        → gauss_sum χ ψ ^ n ≡ gauss_sum (χ ^ n) ψ * ∏∈ (Finset.Ico 1 n) λ j. jacobi_sum χ (χ ^ j)
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    gauss_sum-pow-eq-prod-jacobi_sum_aux χ ψ {n} hn₁ hn₂ =
-        Nat.le_induction {m = suc 0}
-          {P = λ n _.
-            n < order_of χ
-            → gauss_sum χ ψ ^ n
-              ≡ gauss_sum (χ ^ n) ψ * ∏∈ (Finset.Ico 1 n) λ j. jacobi_sum χ (χ ^ j)}
-          (λ _. simp (pow-one, pow-one {M = MulChar F R} _,
-            Finset.Ico-eq-empty_of_le ⦃oα = Nat.preorder⦄ (le_refl (suc 0)), Finset.prod-empty,
-            mul-one {M = R} _))
-          (λ n hn ih hn₂.
-            let gauss_rw : gauss_sum (χ ^ n) ψ * gauss_sum χ ψ
-                ≡ jacobi_sum χ (χ ^ n) * gauss_sum (χ ^ (n + 1)) ψ =
-              let hχn : χ * χ ^ n ≢ 𝟙 =
-                rw (← pow-succ' χ n)
-                  (pow-ne-one_of_lt-order_of {x = χ} (Nat.add-one-ne-zero n) hn₂) in
-              rw (mul_comm (gauss_sum (χ ^ n) ψ) (gauss_sum χ ψ), ← jacobi_sum-mul_nontrivial hχn,
-                mul_comm (gauss_sum (χ * χ ^ n) ψ) (jacobi_sum χ (χ ^ n)), ← pow-succ' χ n) in
-            rw
-              (rw (mul_right_comm {G = R} _, ← pow-succ {M = R}, gauss_rw) at
-                  (ap (◌* gauss_sum χ ψ)
-                    (ih (lt_trans {a = n} {b = suc n} {c = order_of χ} (Nat.lt-succ_self n) hn₂))),
-                Finset.prod-Ico-succ-top hn, mul-rotate {G = R} _, mul_assoc {G = R} _))
-          n hn₁ hn₂
-
-    -- If `χ` is a multiplicative character of order `n ≥ 2` on a finite field `F`,
-    -- then g(χ)^n = χ(-1) * #F * J(χ,χ) * J(χ,χ²) * ... * J(χ,χⁿ⁻²).
-    pub gauss_sum-pow-eq-prod-jacobi_sum :
-        {χ : MulChar F R} {ψ : AddChar F R} (hχ : 2 ≤ order_of χ) (hψ : AddChar.IsPrimitive ψ)
-        → gauss_sum χ ψ ^ order_of χ
-          ≡ ⟦ χ ⟧ (- 𝟙)
-            * ℕ↑ (Fintype.card F)
-            * ∏∈ (Finset.Ico 1 (order_of χ - 1)) λ i. jacobi_sum χ (χ ^ i)
-    gauss_sum-pow-eq-prod-jacobi_sum {χ} {ψ} hχ hψ =
-        ap (gauss_sum χ ψ ^◌) (sym (Nat.sub-one-add-one-eq_of_pos (omega nat_arith)))
-        ∙ pow-succ' _ _
-        ∙ ap (gauss_sum χ ψ *◌)
-            (gauss_sum-pow-eq-prod-jacobi_sum_aux χ ψ (omega nat_arith) (omega nat_arith))
-        ∙ sym (mul_assoc _ _ _)
-        ∙ ap (◌* ∏∈ (Finset.Ico 1 (order_of χ - 1)) λ j. jacobi_sum χ (χ ^ j)) (
-            gauss_sum-mul-gauss_sum-pow-order_of-sub-one
-              (λ h. let e : 2 ≤ 1 = rw (h, order_of-one) at hχ in omega nat_arith) hψ)
+        hE :
+            ⟦ RingHomClass.to_ring_hom
+                {α = (R ⧸ I) [X]
+                  ⧸ Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ}
+                {β = S ⧸ Ideal.map {S = S} (algebra_map R S) I}
+                (RingEquiv.symm (quot_map_equiv_quot_quot_map hx hx')) ⟧
+              (⟦ Ideal.Quotient.mk
+                  (Ideal.span ｛ Polynomial.map (Ideal.Quotient.mk I) (minpoly R x) ｝ˢ) ⟧
+                (Polynomial.map (Ideal.Quotient.mk I) Q))
+            ≡ ⟦ Ideal.Quotient.mk (Ideal.map {S = S} (algebra_map R S) I) ⟧ (Polynomial.aeval· x Q)
+        hE = refl ∙ quot_map_equiv_quot_quot_map_symm_apply hx hx' Q

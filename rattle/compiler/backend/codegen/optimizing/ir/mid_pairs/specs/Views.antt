@@ -1,114 +1,481 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What the lists of mid_pairs hold: the operands and the shape of the instructions, as the
--- relations of a function of Mid speak of them.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.mid.types use Addr, Base, Index, Inst, Operand, Reg-Type as Reg, Test-Type as Test
-from Rattle.mid_pairs.types use
-    insts-Inputs as Inputs, insts-Output as Output, pairs-Operands as Operands,
-    pairs-Pairs as Pairs, pairs-Written as Written
-from Rattle.simplify_theory.specs.Uses use
-    addr_shape, base_shape, index_shape, inputs, of_test, output, shape, test_shape
-from native.List use length, take
-from std.Bool use Bool, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+//! Compares two instructions of Mid: what stays of each when its registers are taken away, and what
+//! each reads and writes.
 
-abbrev pub read_of : Inputs → List Operand
-read_of o = map (λ (i : Operand). i) (take o.len o.operands)
+ghost {
+  from Rattle.mid_pairs.specs.Views use
+    Extended, Fresh, InputsOf, Paired, Room, addr_alike, as_operand, base_alike, index_alike,
+    output_is, same_shape, test_alike
+};
+ghost { from Rattle.simplify_theory.specs.Uses use inputs, of_addr, of_test, output };
 
-abbrev pub Room : Inputs → ℕ → Type 0
-Room o n = (length o.operands ≡ 6) × (o.len + n ≤ 6)
+use crate::pairs::Pairs;
+use machine::Width;
+use mid::{Addr, Base, Index, Inst, LaneOp, Operand, Reg, Test, ThreeOp};
+use mid_func::lanes;
 
--- what is read grew by ys
-abbrev pub Extended : Inputs → Inputs → List Operand → Type 0
-Extended a b ys =
-    (length b.operands ≡ 6) × (b.len ≡ a.len + length ys) × (read_of b ≡ read_of a ++ ys)
+/// The most operands that an instruction reads.
+const INPUTS: usize = 6;
 
-abbrev pub as_operand : Reg → Operand
-as_operand r = Operand.Reg r
+/// What an instruction reads, in order. A part of an address counts, whether it is there or not.
+#[derive(Drop)]
+struct Inputs {
+    operands: [Operand; INPUTS],
+    len: usize,
+}
 
-abbrev pub same_shape : Bool → Inst → Inst → Type 0
-same_shape r a b = r ≡ true → shape a ≡ shape b
+const ZERO: Operand = Operand::Imm { bits: 0 };
 
-abbrev pub base_alike : Bool → Base → Base → Type 0
-base_alike r a b = r ≡ true → (k : ℕ) → base_shape k a ≡ base_shape k b
+impl Inputs {
+    fn put(&mut self, operand: Operand)
+        requires { Room self.old 1 }
+        ensures { Extended self.old self.new (operand ∷ []) }
+    {
+        self.operands[self.len] = operand;
+        self.len += 1;
+    }
 
-abbrev pub index_alike : Bool → Index → Index → Type 0
-index_alike r a b = r ≡ true → (k : ℕ) → index_shape k a ≡ index_shape k b
+    fn put_reg(&mut self, reg: Reg)
+        requires { Room self.old 1 }
+        ensures { Extended self.old self.new (as_operand reg ∷ []) }
+    {
+        self.put(Operand::Reg { reg });
+    }
 
-abbrev pub addr_alike : Bool → Addr → Addr → Type 0
-addr_alike r a b = r ≡ true → (k : ℕ) → addr_shape k a ≡ addr_shape k b
+    fn put_addr(&mut self, addr: Addr)
+        requires { Room self.old 2 }
+        ensures { Extended self.old self.new (of_addr addr []) }
+    {
+        match addr.base {
+            Base::Reg { reg } => self.put_reg(reg),
+            Base::Area => self.put(ZERO),
+        }
+        match addr.index {
+            Index::Scaled { reg, .. } => self.put_reg(reg),
+            Index::None => self.put(ZERO),
+        }
+    }
 
-abbrev pub test_alike : Bool → Test → Test → Type 0
-test_alike r a b = r ≡ true → test_shape a ≡ test_shape b
+    fn put_test(&mut self, test: Test)
+        requires { Room self.old 2 }
+        ensures { Extended self.old self.new (of_test test []) }
+    {
+        match test {
+            Test::Int { lhs, rhs, .. } => {
+                self.put(lhs);
+                self.put(rhs);
+            }
+            Test::Float { lhs, rhs, .. } => {
+                self.put_reg(lhs);
+                self.put_reg(rhs);
+            }
+        }
+    }
 
--- ---- what two instructions read and write, side by side
-abbrev pub sources : Pairs → List Operand
-sources p = map (λ (o : Operands). o.source) (take p.nreads p.reads)
+    fn put_two(&mut self, first: Operand, second: Operand)
+        requires { Room self.old 2 }
+        ensures { Extended self.old self.new (first ∷ second ∷ []) }
+    {
+        self.put(first);
+        self.put(second);
+    }
 
-abbrev pub targets : Pairs → List Operand
-targets p = map (λ (o : Operands). o.target) (take p.nreads p.reads)
+    /// Appends the operands of the instruction.
+    fn fill_inputs(&mut self, inst: &Inst)
+        requires { Room self.old 6 }
+        ensures { Extended self.old self.new (inputs inst.now) }
+    {
+        match *inst {
+            Inst::Nop | Inst::Call { .. } | Inst::Havoc { .. } | Inst::Address { .. } => {}
+            Inst::Move { src, .. } => self.put(src),
+            Inst::Bin { lhs, rhs, .. }
+            | Inst::Div { lhs, rhs, .. }
+            | Inst::Lanes { lhs, rhs, .. } => self.put_two(lhs, rhs),
+            Inst::Un { src, .. }
+            | Inst::Zext { src, .. }
+            | Inst::Sext { src, .. }
+            | Inst::AssumeFits { src, .. }
+            | Inst::AssumeIs { src, .. } => self.put_reg(src),
+            Inst::Set { test, .. } => self.put_test(test),
+            Inst::Select { test, yes, no, .. } => {
+                self.put_test(test);
+                self.put_two(yes, no);
+            }
+            Inst::Lea { addr, .. } | Inst::Load { addr, .. } => self.put_addr(addr),
+            Inst::Store { addr, src, .. } => {
+                self.put_addr(addr);
+                self.put(src);
+            }
+            Inst::Copy { dst, src, .. } => {
+                self.put_addr(dst);
+                self.put_addr(src);
+            }
+            Inst::FloatBin { lhs, rhs, .. } => {
+                self.put_reg(lhs);
+                self.put_reg(rhs);
+            }
+            Inst::FloatNeg { src, .. }
+            | Inst::IntToFloat { src, .. }
+            | Inst::FloatToInt { src, .. }
+            | Inst::FloatToFloat { src, .. } => self.put_reg(src),
+            Inst::Bulk { dst, src, len, .. } => {
+                self.put_reg(dst);
+                self.put_reg(src);
+                self.put_reg(len);
+            }
+            Inst::Three { a, b, c, .. } => {
+                self.put_reg(a);
+                self.put_reg(b);
+                self.put_reg(c);
+            }
+            Inst::Block { a, b, c, .. } => {
+                self.put_reg(a.low);
+                self.put_reg(a.high);
+                self.put_reg(b.low);
+                self.put_reg(b.high);
+                self.put_reg(c.low);
+                self.put_reg(c.high);
+            }
+        }
+    }
+}
 
-abbrev pub PairRoom : Pairs → ℕ → Type 0
-PairRoom p n = (length p.reads ≡ 6) × (p.nreads + n ≤ 6)
+fn inputs_of(inst: &Inst) -> Inputs
+    ensures { InputsOf result inst.now }
+{
+    let mut out = Inputs {
+        operands: [ZERO; INPUTS],
+        len: 0,
+    };
+    out.fill_inputs(inst);
+    out
+}
 
-pub record PairAdded (p p' : Pairs) (x y : Operand) : Type 0 where
-  pub room : length p'.reads ≡ 6
-  pub count : p'.nreads ≡ p.nreads + 1
-  pub source : sources p' ≡ sources p ++ [ x ]
-  pub target : targets p' ≡ targets p ++ [ y ]
-  pub alike : p'.alike ≡ p.alike
-  pub write : p'.write ≡ p.write
+#[derive(Drop)]
+pub enum Output {
+    Nothing,
+    Written { reg: Reg },
+}
 
-abbrev pub writes : Written → Option ℕ × Option ℕ
-writes Written.Nothing = (none, none)
-writes (Written.Both a b) = (some a.id, some b.id)
+pub fn output_of(inst: &Inst) -> Output
+    ensures { output_is result ≡ output inst.now }
+{
+    match *inst {
+        Inst::Nop
+        | Inst::Call { .. }
+        | Inst::Store { .. }
+        | Inst::Copy { .. }
+        | Inst::Bulk { .. } => Output::Nothing,
+        Inst::Move { dst, .. }
+        | Inst::Bin { dst, .. }
+        | Inst::Div { dst, .. }
+        | Inst::Un { dst, .. }
+        | Inst::Zext { dst, .. }
+        | Inst::Sext { dst, .. }
+        | Inst::AssumeFits { dst, .. }
+        | Inst::AssumeIs { dst, .. }
+        | Inst::Set { dst, .. }
+        | Inst::Select { dst, .. }
+        | Inst::Lea { dst, .. }
+        | Inst::Load { dst, .. }
+        | Inst::FloatBin { dst, .. }
+        | Inst::Three { dst, .. }
+        | Inst::FloatNeg { dst, .. }
+        | Inst::IntToFloat { dst, .. }
+        | Inst::FloatToInt { dst, .. }
+        | Inst::FloatToFloat { dst, .. }
+        | Inst::Lanes { dst, .. }
+        | Inst::Block { dst, .. }
+        | Inst::Address { dst, .. }
+        | Inst::Havoc { dst } => Output::Written { reg: dst },
+    }
+}
 
-abbrev pub output_is : Output → Option ℕ
-output_is Output.Nothing = none
-output_is (Output.Written r) = some r.id
+fn same_base_shape(a: Base, b: Base) -> bool
+    ensures { base_alike result a b }
+{
+    match a {
+        Base::Reg { .. } => match b {
+            Base::Reg { .. } => true,
+            Base::Area => false,
+        },
+        Base::Area => match b {
+            Base::Area => true,
+            Base::Reg { .. } => false,
+        },
+    }
+}
 
--- a new list of pairs
-abbrev pub Fresh : Pairs → Type 0
-Fresh p = (length p.reads ≡ 6) × (p.nreads ≡ 0) × (p.write ≡ Written.Nothing)
+fn same_index_shape(a: Index, b: Index) -> bool
+    ensures { index_alike result a b }
+{
+    match a {
+        Index::Scaled { scale, .. } => match b {
+            Index::Scaled { scale: scale2, .. } => scale == scale2,
+            Index::None => false,
+        },
+        Index::None => match b {
+            Index::None => true,
+            Index::Scaled { .. } => false,
+        },
+    }
+}
 
-abbrev pub InputsOf : Inputs → Inst → Type 0
-InputsOf r i = (length r.operands ≡ 6) × (r.len ≤ 6) × (read_of r ≡ inputs i)
+pub fn same_lanes(a: LaneOp, b: LaneOp, w: Width, v: Width) -> bool
+    ensures { result ≡ true → (a ≡ b) × (w ≡ v) }
+{
+    lanes::same(a, b) && w == v
+}
 
-pub record Paired (p : Pairs) (s t : Inst) : Type 0 where
-  pub room : (length p.reads ≡ 6) × (p.nreads ≤ 6)
-  pub same : p.alike ≡ true → shape s ≡ shape t
-  pub source : p.alike ≡ true → sources p ≡ inputs s
-  pub target : p.alike ≡ true → targets p ≡ inputs t
-  pub written : p.alike ≡ true → writes p.write ≡ (output s, output t)
+pub fn same_addr_shape(a: Addr, b: Addr) -> bool
+    ensures { addr_alike result a b }
+{
+    a.disp == b.disp && same_base_shape(a.base, b.base) && same_index_shape(a.index, b.index)
+}
 
--- the loop of pair: the first k operands of both are in
-pub record Pairing (p₀ : Pairs) (a b : Inputs) (p : Pairs) (k : ℕ) : Type 0 where
-  pub room : length p.reads ≡ 6
-  pub sized_a : (length a.operands ≡ 6) × (a.len ≤ 6)
-  pub sized_b : (length b.operands ≡ 6) × (b.len ≤ 6)
-  pub bound : k ≤ a.len
-  pub lens : a.len ≡ b.len
-  pub count : p.nreads ≡ k
-  pub source : sources p ≡ take k (read_of a)
-  pub target : targets p ≡ take k (read_of b)
-  pub alike : p.alike ≡ p₀.alike
-  pub write : p.write ≡ p₀.write
+pub fn same_test_shape(a: Test, b: Test) -> bool
+    ensures { test_alike result a b }
+{
+    match a {
+        Test::Int { cond, w, .. } => match b {
+            Test::Int {
+                cond: cond2,
+                w: w2,
+                ..
+            } => cond == cond2 && w == w2,
+            Test::Float { .. } => false,
+        },
+        Test::Float { cond, f, .. } => match b {
+            Test::Float {
+                cond: cond2,
+                f: f2,
+                ..
+            } => cond == cond2 && f == f2,
+            Test::Int { .. } => false,
+        },
+    }
+}
 
--- what two tests of one kind add to the pairs
-pub record TestAdded (p p' : Pairs) (s t : Test) : Type 0 where
-  pub room : length p'.reads ≡ 6
-  pub most : p'.nreads ≤ p.nreads + 2
-  pub alike : p'.alike ≡ p.alike
-  pub write : p'.write ≡ p.write
-  pub source : test_shape s ≡ test_shape t → sources p' ≡ sources p ++ of_test s []
-  pub target : test_shape s ≡ test_shape t → targets p' ≡ targets p ++ of_test t []
+fn same_integer_shape(source: &Inst, target: &Inst) -> bool
+    ensures { same_shape result source.now target.now }
+{
+    match *source {
+        Inst::Bin { op, s, .. } => match *target {
+            Inst::Bin { op: op2, s: s2, .. } => op == op2 && s == s2,
+            _ => false,
+        },
+        Inst::Div { op, s, .. } => match *target {
+            Inst::Div { op: op2, s: s2, .. } => op == op2 && s == s2,
+            _ => false,
+        },
+        Inst::Un { op, s, .. } => match *target {
+            Inst::Un { op: op2, s: s2, .. } => op == op2 && s == s2,
+            _ => false,
+        },
+        Inst::Zext { from, .. } => match *target {
+            Inst::Zext { from: from2, .. } => from == from2,
+            _ => false,
+        },
+        Inst::Sext { from, to, .. } => match *target {
+            Inst::Sext {
+                from: from2,
+                to: to2,
+                ..
+            } => from == from2 && to == to2,
+            _ => false,
+        },
+        Inst::AssumeFits { w, .. } => match *target {
+            Inst::AssumeFits { w: w2, .. } => w == w2,
+            _ => false,
+        },
+        Inst::Set { test, .. } => match *target {
+            Inst::Set { test: test2, .. } => same_test_shape(test, test2),
+            _ => false,
+        },
+        Inst::Select { test, .. } => match *target {
+            Inst::Select { test: test2, .. } => same_test_shape(test, test2),
+            _ => false,
+        },
+        Inst::Havoc { .. } => match *target {
+            Inst::Havoc { .. } => true,
+            _ => false,
+        },
+        Inst::AssumeIs { bits, .. } => match *target {
+            Inst::AssumeIs { bits: bits2, .. } => bits == bits2,
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
-pub record WroteBoth (p p' : Pairs) (x y : Reg) : Type 0 where
-  pub reads : p'.reads ≡ p.reads
-  pub count : p'.nreads ≡ p.nreads
-  pub alike : p'.alike ≡ p.alike
-  pub write : p'.write ≡ Written.Both x y
+fn same_memory_shape(source: &Inst, target: &Inst) -> bool
+    ensures { same_shape result source.now target.now }
+{
+    match *source {
+        Inst::Lea { addr, .. } => match *target {
+            Inst::Lea { addr: addr2, .. } => same_addr_shape(addr, addr2),
+            _ => false,
+        },
+        Inst::Address { at, .. } => match *target {
+            Inst::Address { at: at2, .. } => at == at2,
+            _ => false,
+        },
+        Inst::Load { w, addr, .. } => match *target {
+            Inst::Load {
+                w: w2,
+                addr: addr2,
+                ..
+            } => w == w2 && same_addr_shape(addr, addr2),
+            _ => false,
+        },
+        Inst::Store { w, addr, .. } => match *target {
+            Inst::Store {
+                w: w2,
+                addr: addr2,
+                ..
+            } => w == w2 && same_addr_shape(addr, addr2),
+            _ => false,
+        },
+        Inst::Copy {
+            dst,
+            src,
+            len,
+            apart,
+        } => match *target {
+            Inst::Copy {
+                dst: dst2,
+                src: src2,
+                len: len2,
+                apart: apart2,
+            } => {
+                len == len2
+                    && apart == apart2
+                    && same_addr_shape(dst, dst2)
+                    && same_addr_shape(src, src2)
+            }
+            _ => false,
+        },
+        Inst::Bulk { within, .. } => match *target {
+            Inst::Bulk { within: other, .. } => {
+                within.work == other.work
+                    && within.least == other.least
+                    && within.most == other.most
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn same_float_shape(source: &Inst, target: &Inst) -> bool
+    ensures { same_shape result source.now target.now }
+{
+    match *source {
+        Inst::FloatBin { op, f, .. } => match *target {
+            Inst::FloatBin { op: op2, f: f2, .. } => lanes::same_float(op, op2) && f == f2,
+            _ => false,
+        },
+        Inst::Three {
+            op: ThreeOp::Fma { f },
+            ..
+        } => match *target {
+            Inst::Three {
+                op: ThreeOp::Fma { f: f2 },
+                ..
+            } => f == f2,
+            _ => false,
+        },
+        Inst::Three {
+            op: ThreeOp::Sum { less },
+            ..
+        } => match *target {
+            Inst::Three {
+                op: ThreeOp::Sum { less: other },
+                ..
+            } => less == other,
+            _ => false,
+        },
+        Inst::Three {
+            op: ThreeOp::Carry { less },
+            ..
+        } => match *target {
+            Inst::Three {
+                op: ThreeOp::Carry { less: other },
+                ..
+            } => less == other,
+            _ => false,
+        },
+        Inst::Three {
+            op: ThreeOp::Divide { rest },
+            ..
+        } => match *target {
+            Inst::Three {
+                op: ThreeOp::Divide { rest: other },
+                ..
+            } => rest == other,
+            _ => false,
+        },
+        Inst::FloatNeg { f, .. } => match *target {
+            Inst::FloatNeg { f: f2, .. } => f == f2,
+            _ => false,
+        },
+        Inst::IntToFloat { f, s, .. } => match *target {
+            Inst::IntToFloat { f: f2, s: s2, .. } => f == f2 && s == s2,
+            _ => false,
+        },
+        Inst::FloatToInt { f, s, .. } => match *target {
+            Inst::FloatToInt { f: f2, s: s2, .. } => f == f2 && s == s2,
+            _ => false,
+        },
+        Inst::FloatToFloat { to, .. } => match *target {
+            Inst::FloatToFloat { to: to2, .. } => to == to2,
+            _ => false,
+        },
+        Inst::Lanes { op, w, .. } => match *target {
+            Inst::Lanes { op: op2, w: w2, .. } => lanes::same(op, op2) && w == w2,
+            _ => false,
+        },
+        Inst::Block { op, high, .. } => match *target {
+            Inst::Block {
+                op: op2,
+                high: high2,
+                ..
+            } => op == op2 && high == high2,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Whether the two differ only in their registers and operands. False for a `Nop`, a move and a
+/// call, which the checks take apart themselves.
+fn same_shape(source: &Inst, target: &Inst) -> bool
+    ensures { same_shape result source.now target.now }
+{
+    same_integer_shape(source, target)
+        || same_memory_shape(source, target)
+        || same_float_shape(source, target)
+}
+
+/// Fills `p`, which is new. `alike` stays false where the two do not have the same shape.
+pub fn pair(p: &mut Pairs, source: &Inst, target: &Inst)
+    requires { Fresh p.old }
+    ensures { Paired p.new source.now target.now }
+{
+    p.alike = same_shape(source, target);
+    if !p.alike {
+        return;
+    }
+    let a = inputs_of(source);
+    let b = inputs_of(target);
+    for k in 0..a.len {
+        p.read(a.operands[k], b.operands[k]);
+    }
+    if let Output::Written { reg } = output_of(source) {
+        if let Output::Written { reg: reg2 } = output_of(target) {
+            p.write(reg, reg2);
+        }
+    }
+}

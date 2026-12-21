@@ -1,65 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Cycle`.
+-- What the library has under `Cylinder`.
 
-unfoldable pub from mathlib.Data.List.Cycle use Cycle
-pub from mathlib.Data.List.Cycle.Cycle use
-    Chain, Mem, Nodup, Nontrivial, Subsingleton, card-to_multiset, coe-cons-eq-coe-append,
-    coe-eq-coe, coe-eq-coeᵖ, coe-eq-nil, coe-nil, coe-to_finset, coe-to_multiset, decidable_eq,
-    decidable_mem, empty-eq, fintype_nodup_cycle, fintype_nodup_nontrivial_cycle,
-    forall_eq_of_Chain, has_empty_collection, has_membership, induction_on, inhabited,
-    length-Nontrivial, length-Subsingleton_iff, length-coe, length-nil, length-reverse, lists-coe,
-    lists-nil, map-coe, map-eq-nil, map-nil, mem-coe_iff, mem-lists_iff_coe-eq, mem-map,
-    mem-reverse_iff, mk''-eq-coe, mk-eq-coe, next-mem, next-prev, next-reverse-eq-prev,
-    next-reverse-eq-prev', nil-to_finset, nil-to_multiset, not_mem-nil, prev-mem, prev-next,
-    prev-reverse-eq-next, prev-reverse-eq-next', reverse-coe, reverse-nil, reverse-reverse,
-    to_finset-eq-nil, to_finset-to_multiset, to_multiset-eq-nil
-unfoldable pub from mathlib.Data.List.Cycle.Cycle use
-    Chainᵖ, Memᵖ, Nodupᵖ, Nontrivialᵖ, Subsingletonᵖ, coded, decidable_nontrivial_coe, length,
-    lists, map, next, nil, of_list, prev, reverse, to_finset, to_multiset, unwrap, wrap
-pub from mathlib.GroupTheory.Perm.Cycle.Concrete.Cycle use
-    IsCycle-form_perm, form_perm-Subsingleton, form_perm-coe, form_perm-eq-form_perm_iff,
-    form_perm-eq_self_of_not_mem, form_perm-reverse, form_perm_apply_mem-eq-next, support-form_perm
-unfoldable pub from mathlib.GroupTheory.Perm.Cycle.Concrete.Cycle use form_perm
-pub mod Chain where
-  pub from mathlib.Data.List.Cycle.Cycle.Chain use
-      coe-cons, eq-nil_of_WellFounded, eq-nil_of_irrefl, iff_pairwise, imp, map, mono, ne-nil, nil,
-      of_pairwise, range-succ, singleton
-pub mod Nodup where
-  pub from mathlib.Data.List.Cycle.Cycle.Nodup use
-      Nontrivial-iff, coe_iff, decidable, nil, reverse_iff
-pub mod Nontrivial where
-  pub from mathlib.Data.List.Cycle.Cycle.Nontrivial use
-      coe-Nodup_iff, decidable, fold, reverse_iff, «unfold»
-pub mod Subsingleton where
-  pub from mathlib.Data.List.Cycle.Cycle.Subsingleton use
-      congr, fold, nil, nodup, reverse_iff, «unfold»
+pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder use Cylinder
+pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder use
+    IsGood, IsGood-cofibration_i, IsGoodᵖ, IsVeryGood, IsVeryGood-fibration_π,
+    IsVeryGood-to_is_good, IsVeryGoodᵖ, coded, cofibration_i₀, cofibration_i₁, exists_very_good,
+    is_cofibrant_i, is_fibrant_i, is_fibrant_i_of_factorization_data, is_good_symm, is_good_trans,
+    is_very_good, is_very_good_symm, nonempty, of_factorization_data, of_factorization_data-I,
+    of_factorization_data-i, of_factorization_data-i₀, of_factorization_data-i₁,
+    of_factorization_data-π, symm, symm_I, symm_i, symm_i_assoc, symm_i₀, symm_i₁, symm_π, trans,
+    trans_I, trans_i₀, trans_i₁, trans_π, weak_equivalence_i₀, weak_equivalence_i₁
+pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Cylinder use LeftHomotopy
+pub mod IsGood where
+  pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.IsGood use encodes, mere, mk
+pub mod IsVeryGood where
+  pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.IsVeryGood use
+      encodes, mere, mk
+pub mod LeftHomotopy where
+  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Cylinder.LeftHomotopy use
+      WeakEquivalence-iff, coded, covering_homotopy, exists_IsGood-Cylinder, left_homotopy_rel,
+      postcomp, refl, symm, trans
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Data.List.Cycle.Cycle.Chain.coe-cons,
-    mathlib.Data.List.Cycle.Cycle.Chain.nil, mathlib.Data.List.Cycle.Cycle.Nodup.coe_iff,
-    mathlib.Data.List.Cycle.Cycle.Nodup.nil, mathlib.Data.List.Cycle.Cycle.Nodup.reverse_iff,
-    mathlib.Data.List.Cycle.Cycle.Nontrivial.coe-Nodup_iff,
-    mathlib.Data.List.Cycle.Cycle.Nontrivial.reverse_iff,
-    mathlib.Data.List.Cycle.Cycle.Subsingleton.reverse_iff,
-    mathlib.Data.List.Cycle.Cycle.card-to_multiset, mathlib.Data.List.Cycle.Cycle.coe-eq-coe,
-    mathlib.Data.List.Cycle.Cycle.coe-eq-coeᵖ, mathlib.Data.List.Cycle.Cycle.coe-eq-nil,
-    mathlib.Data.List.Cycle.Cycle.coe-nil, mathlib.Data.List.Cycle.Cycle.coe-to_finset,
-    mathlib.Data.List.Cycle.Cycle.coe-to_multiset, mathlib.Data.List.Cycle.Cycle.length-coe,
-    mathlib.Data.List.Cycle.Cycle.length-nil, mathlib.Data.List.Cycle.Cycle.length-reverse,
-    mathlib.Data.List.Cycle.Cycle.lists-coe, mathlib.Data.List.Cycle.Cycle.lists-nil,
-    mathlib.Data.List.Cycle.Cycle.map-coe, mathlib.Data.List.Cycle.Cycle.map-eq-nil,
-    mathlib.Data.List.Cycle.Cycle.map-nil, mathlib.Data.List.Cycle.Cycle.mem-coe_iff,
-    mathlib.Data.List.Cycle.Cycle.mem-lists_iff_coe-eq, mathlib.Data.List.Cycle.Cycle.mem-map,
-    mathlib.Data.List.Cycle.Cycle.mem-reverse_iff, mathlib.Data.List.Cycle.Cycle.mk''-eq-coe,
-    mathlib.Data.List.Cycle.Cycle.mk-eq-coe, mathlib.Data.List.Cycle.Cycle.next-mem,
-    mathlib.Data.List.Cycle.Cycle.next-prev, mathlib.Data.List.Cycle.Cycle.next-reverse-eq-prev',
-    mathlib.Data.List.Cycle.Cycle.nil-to_finset, mathlib.Data.List.Cycle.Cycle.nil-to_multiset,
-    mathlib.Data.List.Cycle.Cycle.not_mem-nil, mathlib.Data.List.Cycle.Cycle.prev-next,
-    mathlib.Data.List.Cycle.Cycle.prev-reverse-eq-next', mathlib.Data.List.Cycle.Cycle.reverse-coe,
-    mathlib.Data.List.Cycle.Cycle.reverse-nil, mathlib.Data.List.Cycle.Cycle.reverse-reverse,
-    mathlib.Data.List.Cycle.Cycle.to_finset-eq-nil,
-    mathlib.Data.List.Cycle.Cycle.to_finset-to_multiset,
-    mathlib.Data.List.Cycle.Cycle.to_multiset-eq-nil,
-    mathlib.GroupTheory.Perm.Cycle.Concrete.Cycle.form_perm-coe)
+pub ruleset unmarked =
+    (mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.IsGood-cofibration_i,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.IsVeryGood-fibration_π,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.cofibration_i₀,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.cofibration_i₁,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_fibrant_i_of_factorization_data,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_cofibrant_i,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_fibrant_i,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_good_symm,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_good_trans,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_very_good,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.is_very_good_symm,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.weak_equivalence_i₀,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.weak_equivalence_i₁)
+
+pub ruleset simps =
+    (mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.of_factorization_data-i,
+      mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder.symm_i)

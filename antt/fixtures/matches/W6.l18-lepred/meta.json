@@ -1,14 +1,7 @@
-{
- "functions": [
-  "le-pred"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.5 case 2",
-  "7.4 conflict",
-  "7.7",
-  "5.1"
- ],
- "derivation": "attack/walk6/l18-lepred/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub le-pred : {m n : ℕ} → Le (suc m) (suc n) → Le m n
+le-pred (s≤ p) = p

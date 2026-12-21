@@ -1,308 +1,382 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Making rooms and variables.
+-- The variables of a function are apart, so its locals may live in them.
 
-pub mod Housing
-pub mod Padding
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.flat.specs.Internal.Data use
-    AddsRoom, Goes, IsFit, IsMade, IsRoomIn, NoVariable, Runs, Writes, made_of
-from Rattle.flat.specs.Internal.Existing use ScopeExists
-from Rattle.flat.specs.Internal.Fine use AreFine, Refines
-use Rattle.flat.specs.Internal.Shape
-from Rattle.flat.specs.Lemmas.Fine.Adding use refines_then, side_stays
-from Rattle.flat.specs.Lemmas.Fine.Entries use object_makes, variable_refines
-from Rattle.flat.specs.Lemmas.Fine.Refining use refines_alike
-from Rattle.flat.specs.Lemmas.Fine.Words use idle_after_one
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_then, is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use aside_is_free
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
-    appends_by, has_op, idles_in_place, runs_nowhere, runs_on, writes_by
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use builds_both
-from Rattle.flat.specs.Lemmas.Tables.Building use
-    builds, builds_object, follows_pushes, same_floats, same_values
-from Rattle.flat.specs.Lemmas.Tables.Entries use builds_variable
-from Rattle.flat.specs.Lemmas.Tables.Opening use opens_alike
-from Rattle.flat.specs.Open use AddsObject, AddsVariable, Builds, count, marker, unknown
+    AddsRoom, AddsVariables, Extends, IsPartOf, IsRoom, IsVariable, kept_as, made_of, variable_of
+from Rattle.flat.specs.Internal.Fine use AreFine
+from Rattle.flat.specs.Internal.Housing use AreDeclared, room_in
+from Rattle.flat.specs.Internal.Operating.Vectors use vector_home
+from Rattle.flat.specs.Internal.Types use IsType
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use only_memory
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_room, still_variable
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use room_has, room_lasts, room_object
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use has_op
+from Rattle.flat.specs.Open use Follows, IsEnd, count
+from Rattle.flat.specs.View use program_of
 from Rattle.flat.types use
-    builder-Builder as Builder, builder-Knowledge as Knowledge, builder-Link as Link,
-    data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Program use Encloses, directly, lasting
-from Rattle.flat_ir.types use Kind
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    covers_itself, moves_less, moves_nothing, moves_to, moves_when_ready
-from Rattle.flat_rules.specs.Lemmas.Reading.Objects use inside_is_shared
-from Rattle.flat_rules.specs.Lemmas.Reading.Operations use moves_frame
-from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.flat_rules.specs.Reading.Moving use IsNew, nothing
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.x64_refinement.specs.Convention use padded
-from RattleLists.Cases use by_test
-from RattleLists.Elements use at_end, front_or_end, still_at
+    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Rattle.flat_ir.specs.Program use Program, lasting, outermost
+use Rattle.flat_rules.specs.Reading.Data as Kept
+from Rattle.flat_rules.specs.Reading.Data use memory, vector, words
+from Rattle.flat_rules.specs.Reading.Known use
+    Home, IsPlaced, Run, result_room, size_of, start_of, stored, this, uses
+from Rattle.flat_rules.specs.Reading.Moving use IsWithin
+from Rattle.o3_tracking.specs.Activation use setting, the_start
+from Rattle.o3_tracking.specs.Known use Scope
+from Rattle.x64_refinement.specs.Convention use by_address, padded
+from RattleLanguage.Bytes use end_of, range
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Local
+from RattleLists.Cases use by_test, same_some
+from RattleLists.Elements use front_or_end, is_below
 from native.Bool use eqb, ltb
-from native.List use get_elem?, length, length-append
-from std.Bool use Bool, true
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
+from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Rooms
+-- ## Declaring
 
-pub builds_scope :
-    (b : Builder) (scope : ℕ) → Builds b (record b { scope = scope }) (λ _. Unit) λ _. Unit
-builds_scope b scope =
-    let new = record b { scope = scope } in
-    let follows =
-      follows_pushes b new [] (sym (append-nil b.ops)) (same_floats b new refl)
-        (λ _ _ found. found, λ _ _ found. found) in
-    builds follows (same_values follows (refl, refl))
-      λ whole ends was _. (opens_alike b new refl true whole ends was, tt)
-
-pub scope_refines : (b : Builder) (scope : ℕ) → AreFine b → Refines b (record b { scope = scope })
-scope_refines b scope fine =
-    refines_alike b _ (builds_scope b scope).follows (refl, fine.rooms) fine
-
--- ## Links
-
-mod _ (b : Builder) (links : List Link) where
-  builds_links : Builds b (record b { links = links }) (λ _. Unit) λ _. Unit
-  builds_links =
-      let new = record b { links = links } in
-      let follows =
-        follows_pushes b new [] (sym (append-nil b.ops)) (same_floats b new refl)
-          (λ _ _ found. found, λ _ _ found. found) in
-      builds follows (same_values follows (refl, refl))
-        λ whole ends was _. (opens_alike b new refl true whole ends was, tt)
-
-  pub links_refine : AreFine b → Refines b (record b { links = links })
-  links_refine fine = refines_alike b _ builds_links.follows (refl, fine.rooms) fine
-
-pub runs_linking :
-    (l : Lowerer) (links : List Link) {MaySet : ℕ → Type 0}
-    {Does : (it : Run) → Known → MirState → Type 1}
-    → ((it : Run) (known : Known) (now : MirState) → Does it known now)
-    → Runs l (record l { b.links = links }) MaySet Does
-runs_linking l links does = record {
-  writes =
-      writes_by l (record l.b { links = links }) (builds_links l.b links)
-        (links_refine l.b links, λ idle. idle)
-        (appends_by l.b _ [] (sym (append-nil l.b.ops)) λ _ _ never. absurd (cc only never))
-        ((omega only, omega only, omega only), refl, refl) λ it _ _ known now. does it known now;
-  same_reach = refl;
+pub declared_none : (l : Lowerer) → AreDeclared l []
+declared_none _ = record {
+  are_made = λ _ _ never. absurd (cc only never);
+  are_counted = λ _ _ never. absurd (cc only never);
+  in_order = λ _ _ _ _ _ never. absurd (cc only never);
 }
 
--- The innermost room is no part of what is written, but of what may be kept.
-writes_inward : {old new : Lowerer} {Deed : Run → Type 1} (inner : ℕ)
-    → (inner ≡ old.inner) ⊎ (¬ (old.inner ≡ lasting) × Encloses new.b.objects old.inner inner)
-    → Writes old new NoVariable Deed
-    → Writes old (record new { inner = inner }) NoVariable Deed
-writes_inward _ inward writes =
-    let was = writes.extends in
-    record {
-      extends = record {
-        words = was.words;
-        values = was.values;
-        refines = was.refines;
-        idles = was.idles;
-        ops = was.ops;
-        variables = was.variables;
-        targets = was.targets;
-        objects = was.objects;
-        numbers = was.numbers;
-        result = was.result;
-        rooms = was.rooms;
-        inner = inward;
-      };
-      appends = writes.appends;
-      aims = writes.aims;
-      builds = writes.builds;
-      does = λ it ends. writes.does it (record {
-        is_end = ends.is_end;
-        few_words = ends.few_words;
-        few_variables = ends.few_variables;
-      });
-    }
+pub names_room : {b : Builder} {object : ℕ} (it : Datum)
+    → IsRoom b it.at object it.ty.size
+    → room_in (program_of b) it ≡ object
+names_room {b} it room = rw (op_found (program_of b) it.at _ room.op)
 
-pub adds_room : (l : Lowerer) (b : Builder) (outer inner size result : ℕ)
-    → AddsObject (record l.b { scope = outer }) b (padded size) 8 result
-    → ((outer ≡ lasting) × (inner ≡ l.inner))
-      ⊎ (¬ (outer ≡ lasting) × (outer ≡ l.inner) × (inner ≡ b.scope) × ScopeExists l.b outer)
-    → (b.scope < 2 ^ 32) × (size ≤ 2 ^ 24)
-    → AreFine l.b
-    → AddsRoom l (record l { b = record b { scope = l.b.scope }; inner = inner }) outer size result
-adds_room l b outer inner size result added place (small, few) fine =
-    let outside = record l.b { scope = outer } in
-    let last = record b { scope = l.b.scope } in
-    let object = length l.b.objects in
-    let op = record (marker Kind.Frame object) { x = 1 } in
-    let pushes : b.ops ≡ l.b.ops ++ [ op ] = rw added.is_next.1 at added.pushes in
-    let out = scope_refines l.b outer fine in
-    let room_fits : Shape.IsRoom object (record { size = padded size; align = 8; outer = outer }) =
-      record {
-        is_inner = elim place [
-          | inl (lasts, _) ↦ inr (omega only lasts)
-          | inr (_, _, _, exists) ↦ grind_qf only exists
-        ];
-        has_alignment = omega only;
-        divides = refl;
-        is_small = omega only few;
-        lasting = λ _. omega only;
-      } in
-    let (made, side) =
-      object_makes outside b (padded size) 8 result out.are_fine (small, room_fits) added in
-    let back = scope_refines b l.b.scope made.are_fine in
-    let more : length b.objects ≡ object + 1 = ap length added.adds ∙ length-append l.b.objects _ in
-    let room : IsRoomIn outer last result object size = record {
-      has = side_stays back side;
-      op = rw (added.is_next.0, pushes) (at_end l.b.ops op);
-      room = rw added.adds (at_end l.b.objects _);
-    } in
-    record {
-      keeps = rw added.keeps refl;
-      inner = elim place [
-        | inl (lasts, same) ↦ rw lasts same
-        | inr (differs, _, same, _) ↦ grind_qf only (differs, same, added.is_next.1)
-      ];
-      is_next = (added.is_next.0, more);
-      pushes = pushes;
-      is_room = room;
-      runs = record {
-        writes =
-            writes_inward inner
-              (elim place [
-                | inl (_, same) ↦ inl same
-                | inr (differs, is, same, _) ↦
-                    inr (rw (← is, same, added.is_next.1) (differs, directly room.room))
-              ])
-              (writes_by l last
-                (builds_both (builds_scope l.b outer) (
-                  builds_both (builds_object outside b _ _ result added)
-                    (builds_scope b l.b.scope)))
-                (λ _. refines_then out (refines_then made back),
-                  idle_after_one l.b last op pushes (λ kind. cc only kind, λ kind. cc only kind))
-                (appends_by l.b last [ op ] pushes λ index own found.
-                  elim (front_or_end [] op index found) [
-                    | inl never ↦ absurd (cc only never)
-                    | inr (_, same) ↦ rw (← same) ((λ kind. cc only kind,
-                          λ _ never. absurd (cc only never)),
-                        λ _ never. absurd (cc only never))
-                  ])
-                ((rw added.keeps (omega only), rw added.keeps (omega only), omega only more), refl,
-                  rw added.keeps refl)
-                λ it ends _ _ now.
-                  let next : count b ≡ suc (count l.b) =
-                    omega only (ap length pushes, length-append l.b.ops [ op ]) in
-                  let found =
-                    has_op (count l.b) op ends.is_end (rw pushes (at_end l.b.ops op))
-                      λ kind. cc only kind in
-                  let exists = ends.is_end.objects object _ room.room in
-                  let is_new : IsNew it (made_of l) (object + 1) object = (omega only,
-                    elim place [
-                      | inl (lasts, _) ↦ inl (_, exists, lasts)
-                      | inr (differs, is, _, _) ↦ inr (
-                          inr
-                            (λ other own there.
-                                ends.is_end.objects other own
-                                  (rw added.adds (still_at l.b.objects _ other there)),
-                              rw (← is) differs, rw (← is) (directly exists)))
-                    ]) in
-                  moves_when_ready it λ ready. moves_to it (ap some next) (
-                    moves_less it (covers_itself it _ _) (λ _ _ _ _. tt)
-                      (λ _ _ regs bytes _ changes _.
-                        aside_is_free it ends.is_end room regs bytes (ready,
-                            elim place [
-                              | inl (lasts, _) ↦ inl (_, exists, lasts)
-                              | inr (differs, is, _, _) ↦ inr (
-                                  inside_is_shared it outer object
-                                    (rw is (
-                                      ready.is_within.roots.1 λ other own there.
-                                        ends.is_end.objects other own
-                                          (rw added.adds (still_at l.b.objects _ other there))))
-                                    (differs, directly exists))
-                            ])
-                          (changes.same.0 ∙ changes.has_base))
-                      (moves_frame it op found (object + 1) (refl, refl) is_new)));
-        same_reach = rw added.keeps refl;
-      };
-    }
+mod _ {old new : Lowerer} (extends : Extends old new) (fine : AreFine old.b)
+    (follows : Follows old.b new.b) where
+  pub same_room : (it : Datum)
+      → IsVariable old it
+      → it.ty.form ≡ Form.Memory
+      → room_in (program_of new.b) it ≡ room_in (program_of old.b) it
+  same_room it made form =
+      let (_, room) = made.room form in
+      names_room it (still_room extends fine follows room) ∙ sym (names_room it room)
 
-mod _ {old new : Lowerer} {size result : ℕ} (added : AddsRoom old new old.inner size result) where
-  pub added_is_made : IsMade old new result (length old.b.objects) size
-  added_is_made = record {
-    is_room = added.is_room;
-    is_open =
-        by_test (eqb old.inner lasting) (λ lasts. inl (grind_qf only (lasts, added.inner)))
-          λ other. inr (grind_qf only other, inl (grind_qf only (other, added.inner)));
+  pub still_declared :
+      {variables : List Datum} → AreDeclared old variables → AreDeclared new variables
+  still_declared declared = record {
+    are_made =
+        λ index it found. still_variable extends fine follows it (declared.are_made index it found);
+    are_counted = λ index it found other.
+        omega only (declared.are_counted index it found other, extends.variables);
+    in_order = λ first second a b order is_a is_b.
+        let (before, ascend) = declared.in_order first second a b order is_a is_b in
+        (before,
+          λ one other.
+            rw (same_room a (declared.are_made first a is_a) one,
+                same_room b (declared.are_made second b is_b) other)
+              (ascend one other));
   }
 
-  pub added_is_innermost : (old.inner ≡ lasting) ⊎ (new.inner ≡ length old.b.objects)
-  added_is_innermost = grind_qf only added.inner
-
--- ## New variables
-
-pub record AddsSome (old new : Lowerer) (kind : Bool) (done : ℕ) : Type 1 where
-  pub keeps : new ≡ record old { b.variables = new.b.variables }
-  pub has_count : length new.b.variables ≡ length old.b.variables + done
-  pub each : (index : ℕ)
-      → index < done
-      → (known : Knowledge) × (get_elem? new.b.variables (length old.b.variables + index)
-          ≡ some known)
-        × (known.is_float ≡ kind)
-        × (length old.b.variables + index < 2 ^ 32)
-  pub runs :
-      Runs old new NoVariable
-        λ it known now. Goes old new it known now nothing (λ _ _. Unit) λ _ _. Unit
-
-pub adds_none : (l : Lowerer) (kind : Bool) → AddsSome l l kind 0
-adds_none l _ = record {
-  keeps = refl;
-  has_count = omega only;
-  each = λ _ never. absurd (omega only never);
-  runs = runs_nowhere l λ it _ _ _. moves_nothing it λ _ _ _ _. tt;
-}
-
-pub adds_one_more : {old from : Lowerer} (b : Builder) (kind : Bool) (done result : ℕ)
-    → IsFit old.b
-    → AddsSome old from kind done
-    → AddsVariable from.b b kind result × (result < 2 ^ 32)
-    → AddsSome old (record from { b = b }) kind (done + 1)
-adds_one_more {old} {from} b kind done result fit some_added (added, small) =
-    let more : length b.variables ≡ length from.b.variables + 1 =
-      ap length added.adds ∙ length-append from.b.variables _ in
-    let same : count b ≡ count from.b = rw added.keeps refl in
-    let no_ops : b.ops ≡ from.b.ops ++ [] = rw added.keeps (sym (append-nil from.b.ops)) in
-    let step : Runs from (record from { b = b }) NoVariable
-        (λ it known now.
-          Goes from (record from { b = b }) it known now nothing (λ _ _. Unit) λ _ _. Unit) =
+  pub declared_more : (variables : List Datum) (last : Datum)
+      → AreDeclared old variables
+      → IsVariable new last
+      → (last.ty.form ≡ Form.Memory → AddsRoom old new lasting last.ty.size last.at)
+      → (¬ (last.ty.form ≡ Form.Memory) → AddsVariables old new last.ty last.at)
+      → AreDeclared new (variables ++ [ last ])
+  declared_more variables last declared made room adds =
+      let later = still_declared declared in
       record {
-        writes =
-            writes_by from b (builds_variable from.b b kind result added)
-              (λ fine. variable_refines from.b b fine kind result added,
-                idles_in_place (builds_variable from.b b kind result added).follows no_ops)
-              (appends_by from.b b [] no_ops λ _ _ never. absurd (cc only never)) ((omega only more,
-                  rw added.keeps (omega only), rw added.keeps (omega only)),
-                rw added.keeps refl, rw added.keeps refl)
-              λ it _ _ _ _. moves_to it (ap some same) (moves_nothing it λ _ _ _ _. tt);
-        same_reach = rw added.keeps refl;
-      } in
-    record {
-      keeps = rw (added.keeps, some_added.keeps) refl;
-      has_count = omega only (more, some_added.has_count);
-      each = λ index inside.
-          by_test (ltb index done)
-            (λ is_old.
-              let (known, found, side, fits) = some_added.each index (grind_qf only is_old) in
-              (known, rw added.adds (still_at from.b.variables _ _ found), side, fits))
-            λ is_new.
-              let last : length old.b.variables + index ≡ length from.b.variables =
-                grind_qf only (is_new, inside, some_added.has_count) in
-              (unknown kind, rw (last, added.adds) (at_end from.b.variables _), refl,
-                omega only (last, small, added.is_next));
-      runs = runs_on some_added.runs step λ it _ _ _ early late.
-          goes_then it (made_of from) (λ _ _. Unit) (is_further it some_added.runs.writes.extends)
-            (covers_itself it _ _, covers_itself it _ _) (record { lasts = λ _ _ _ _ _ _. tt })
-            (λ _ _ _ _. (tt, tt)) early (λ _ _ _ _. tt) late;
-    }
+        are_made = λ index it found. elim (front_or_end variables last index found) [
+          | inl earlier ↦ later.are_made index it earlier
+          | inr (_, same) ↦ rw (← same) made
+        ];
+        are_counted = λ index it found. elim (front_or_end variables last index found) [
+          | inl earlier ↦ later.are_counted index it earlier
+          | inr (_, same) ↦ rw (← same) λ other. omega only (adds other).adds
+        ];
+        in_order = λ first second a b order is_a is_b.
+            elim (front_or_end variables last first is_a) [
+              | inr (is_last, _) ↦ absurd (elim (front_or_end variables last second is_b) [
+                | inl earlier ↦ omega only (order, is_last, is_below variables second earlier)
+                | inr (also, _) ↦ omega only (order, is_last, also)
+              ])
+              | inl was ↦ elim (front_or_end variables last second is_b) [
+                | inl earlier ↦ later.in_order first second a b order was earlier
+                | inr (_, same) ↦
+                    let own = declared.are_made first a was in
+                    rw (← same)
+                      ((λ one other.
+                            omega only ((own.room one).1.has.is_there.0, (room other).is_next.0),
+                          λ one other.
+                            omega only
+                              (declared.are_counted first a was one, (adds other).is_next)),
+                        λ one other.
+                          rw (same_room a own one, names_room a (own.room one).1,
+                              names_room last (room other).is_room)
+                            (is_below old.b.objects _ (own.room one).1.room))
+              ]
+            ];
+      }
+
+-- ## Whose room an object is
+
+abbrev is_memory : Form → Bool
+is_memory Form.Memory = true
+is_memory _ = false
+
+memory_form : (form : Form) → is_memory form ≡ true → form ≡ Form.Memory
+memory_form Form.Memory _ = refl
+memory_form _ never = absurd (cc only never)
+
+mod _ (program : Program) (object : ℕ) where
+  -- The first variable that has the room.
+  pub owner_in : List Datum → Option ℕ
+  owner_in [] = none
+  owner_in (first ∷ rest) =
+      cond (is_memory first.ty.form && eqb (room_in program first) object) (some 0)
+        (bind (owner_in rest) λ index. some (suc index))
+
+  owner_has : (variables : List Datum) (index : ℕ)
+      → owner_in variables ≡ some index
+      → (it : Datum) × (get_elem? variables index ≡ some it)
+        × (it.ty.form ≡ Form.Memory)
+        × (room_in program it ≡ object)
+  unfolding owner_in
+  owner_has [] _ never = absurd (cc only never)
+  owner_has (first ∷ rest) index found =
+      by_test (is_memory first.ty.form && eqb (room_in program first) object)
+        (λ here.
+          rw (← same_some (rw here at found))
+            (first, refl, memory_form _ (grind_qf only here), grind_qf only here))
+        λ later.
+          let (earlier, is_owner, next) = bind_found (owner_in rest) _ (rw later at found) in
+          rw (← same_some next) (owner_has rest earlier is_owner)
+
+  first_owns : (variables : List Datum) (index : ℕ) (it : Datum)
+      → get_elem? variables index ≡ some it
+      → (it.ty.form ≡ Form.Memory) × (room_in program it ≡ object)
+      → ((earlier : ℕ) (other : Datum)
+          → earlier < index
+          → get_elem? variables earlier ≡ some other
+          → other.ty.form ≡ Form.Memory
+          → ¬ (room_in program other ≡ object))
+      → owner_in variables ≡ some index
+  unfolding owner_in
+  first_owns [] _ _ never _ _ = absurd (cc only never)
+  first_owns (_ ∷ _) zero _ found (form, room) _ =
+      let same : eqb object object ≡ true = grind_qf only in rw (same_some found, form, room, same)
+  first_owns (first ∷ rest) (suc index) it found has is_first =
+      by_test (is_memory first.ty.form && eqb (room_in program first) object)
+        (λ here. absurd (
+          is_first 0 first (omega only) refl (memory_form _ (grind_qf only here))
+            (grind_qf only here)))
+        λ later. rw (later,
+          first_owns rest index it found has
+            λ earlier other below. is_first (suc earlier) other (omega only below))
+
+-- ## The locals
+
+is_part : (it : Run) (variable : Datum) (own : ℕ)
+    → IsType variable.ty
+    → uses it (stored (variable_of variable)) variable.ty.size own
+    → IsPartOf variable own
+is_part it variable own = by_form variable.ty.form refl
+  where
+    by_form : (form : Form)
+        → variable.ty.form ≡ form
+        → IsType variable.ty
+        → uses it (stored (variable_of variable)) variable.ty.size own
+        → IsPartOf variable own
+    by_form Form.Memory form _ used = absurd (
+        by_test (eqb variable.at 4294967295) (λ unset. rw (form, unset) at used)
+          λ is_set. rw (form, is_set) at used)
+    by_form Form.Words form _ used =
+        by_test (eqb variable.at 4294967295) (λ unset. absurd (rw (form, unset) at used))
+          λ is_set.
+            let (_, inside, same) = rw (form, is_set) at used in
+            (λ other. cc only (form, other), omega only same, omega only (same, inside))
+    by_form _ form is_type used =
+        let same : own ≡ variable.at = rw form at used in
+        (λ other. cc only (form, other), omega only same, grind_qf only (same, rw form at is_type))
+
+count_up : (form : Form) (at : ℕ) (each : ℕ → ℕ)
+    → kept_as form at (λ index. at + index) ≡ words each
+    → (index : ℕ) → each index ≡ at + index
+count_up Form.Words at each same index =
+    by_test (eqb at 4294967295) (λ unset. absurd (cc only (rw unset at same)))
+      λ is_set.
+        let parts : Kept.Datum → ℕ = elim [ words own ↦ own index | _ ↦ 0 ] in
+        sym (ap parts (rw is_set at same))
+count_up Form.Memory at _ same _ =
+    by_test (eqb at 4294967295) (λ unset. absurd (cc only (rw unset at same)))
+      λ is_set. absurd (cc only (rw is_set at same))
+count_up _ _ _ never _ = absurd (cc only never)
+
+only_pointer :
+    (at pointer : ℕ) → kept_as Form.Memory at (λ index. at + index) ≡ memory pointer → pointer ≡ at
+only_pointer at _ same =
+    by_test (eqb at 4294967295) (λ unset. absurd (cc only (rw unset at same)))
+      λ is_set. cc only (rw is_set at same)
+
+-- The locals that are stored have these variables, in this order.
+pub record AreHoused (it : Run) (variables : List Datum) (local_of : (index : ℕ) → Local)
+    : Type 0 where
+  pub homes : (local : Local) (place : Kept.Datum)
+      → it.home local ≡ stored place
+      → (index : ℕ) × (variable : Datum) × (get_elem? variables index ≡ some variable)
+        × (local ≡ local_of index)
+        × (((place ≡ variable_of variable) × (size_of it local ≡ variable.ty.size))
+            ⊎ ((place ≡ vector variable.at) × (variable.ty ≡ vector_home))
+            ⊎ ((place ≡ variable_of variable) × (variable.ty.form ≡ Form.Memory)))
+  pub sizes : (index : ℕ) (variable : Datum)
+      → get_elem? variables index ≡ some variable
+      → variable.ty.form ≡ Form.Memory
+      → size_of it (local_of index) ≤ variable.ty.size
+  pub owners : (object : ℕ)
+      → it.owner object ≡ bind (owner_in it.program object variables) λ index. some (local_of index)
+
+mod _ {it : Run} {l : Lowerer} {variables : List Datum} {local_of : (index : ℕ) → Local}
+    (ends : IsEnd l.b it.program) (declared : AreDeclared l variables)
+    (housed : AreHoused it variables local_of) where
+  used_by : (local own : ℕ) (home : Home)
+      → it.home local ≡ home
+      → uses it home (size_of it local) own
+      → (index : ℕ) × (variable : Datum) × (get_elem? variables index ≡ some variable)
+        × (local ≡ local_of index)
+        × IsPartOf variable own
+  used_by local own (stored place) is_home used =
+      let (index, variable, found, same, is_place) = housed.homes local place is_home in
+      (index, variable, found, same,
+        elim is_place [
+          | inl (plain, size) ↦
+              is_part it variable own (declared.are_made index variable found).is_type
+                (rw (plain, size) at used)
+          | inr (inl (whole, float)) ↦
+              let is_it : own ≡ variable.at = rw whole at used in
+              rw float (λ never. cc only never, omega only is_it, omega only is_it)
+          | inr (inr (plain, form)) ↦
+              by_test (eqb variable.at (2 ^ 32 - 1))
+                (λ unset. absurd (rw (plain, form, unset) at used))
+                λ is_set. absurd (rw (plain, form, is_set) at used)
+        ])
+  used_by _ _ _ _ never = absurd never
+
+  kept_in : (local : ℕ) (place : Kept.Datum)
+      → ((at : ℕ) → ¬ (place ≡ vector at))
+      → it.home local ≡ stored place
+      → (index : ℕ) × (variable : Datum) × (get_elem? variables index ≡ some variable)
+        × (local ≡ local_of index)
+        × (place ≡ variable_of variable)
+  kept_in local place other is_home =
+      let (index, variable, found, same, is_place) = housed.homes local place is_home in
+      (index, variable, found, same,
+        elim is_place [
+          | inl (plain, _) ↦ plain
+          | inr (inl (whole, _)) ↦ absurd (other _ whole)
+          | inr (inr (plain, _)) ↦ plain
+        ])
+
+  in_program : (index : ℕ) (variable : Datum)
+      → get_elem? variables index ≡ some variable
+      → variable.ty.form ≡ Form.Memory
+      → room_in it.program variable ≡ room_in (program_of l.b) variable
+  in_program index variable found form =
+      let (_, room) = (declared.are_made index variable found).room form in
+      room_object it ends room ∙ sym (names_room variable room)
+
+  pub owned_by : (object local : ℕ)
+      → it.owner object ≡ some local
+      → (index : ℕ) × (variable : Datum) × (get_elem? variables index ≡ some variable)
+        × (local ≡ local_of index)
+        × (variable.ty.form ≡ Form.Memory)
+        × IsRoom l.b variable.at object variable.ty.size
+  owned_by object _ owns =
+      let (index, is_owner, same) =
+        bind_found (owner_in it.program object variables) _ (sym (housed.owners object) ∙ owns) in
+      let (variable, found, form, names) = owner_has it.program object variables index is_owner in
+      let (_, room) = (declared.are_made index variable found).room form in
+      (index, variable, found, sym (same_some same), form,
+        rw (← names, room_object it ends room) room)
+
+  pub is_placed :
+      (it.result_passing ≡ by_address
+        → ((the_start (this it)).top ≤ (result_room it).start)
+          × (end_of (result_room it) ≤ end_of (setting it.call).stack))
+      → IsPlaced it
+  is_placed above = record {
+    rooms = λ local pointer is_home.
+        let (index, variable, found, same, is_place) =
+          kept_in local _ (λ _ never. cc only never) is_home in
+        let form = only_memory variable.ty.form variable.at pointer _ (sym is_place) in
+        let (object, room) = (declared.are_made index variable found).room form in
+        let names = room_object it ends room in
+        let is_op =
+          op_found it.program variable.at _
+            (has_op variable.at _ ends room.op λ never. cc only never) in
+        rw (only_pointer variable.at pointer (rw form at (sym is_place))) (record {
+          is_frame = rw is_op (refl, refl);
+          is_owned =
+              housed.owners _
+              ∙ rw
+                  (first_owns it.program _ variables index variable found (form, refl)
+                      λ earlier other below is_other also equal. omega only (equal,
+                        in_program earlier other is_other also,
+                        in_program index variable found form,
+                        (declared.in_order earlier index other variable below is_other found).1 also
+                          form),
+                    same);
+          lasts = rw names (room_lasts it ends room);
+          fits = rw names (
+              room_has it ends room (range (start_of it object) (padded (size_of it local)))
+                (omega only,
+                  omega only (ap (size_of it) same, housed.sizes index variable found form)));
+        });
+    owned = λ object local owns.
+        let (index, variable, found, same, form, room) = owned_by object local owns in
+        (room_lasts it ends room,
+          rw same (
+            room_has it ends room (range (start_of it object) (size_of it (local_of index)))
+              (omega only, omega only (housed.sizes index variable found form))));
+    variables_differ = λ a b own first second.
+        let (one, x, is_x, is_a, in_x) = used_by a own _ refl first in
+        let (other, y, is_y, is_b, in_y) = used_by b own _ refl second in
+        by_test (ltb one other)
+          (λ early.
+            let order = (declared.in_order one other x y (grind_qf only early) is_x is_y).0 in
+            absurd (omega only (order.1 in_x.0 in_y.0, in_x.1, in_x.2, in_y.1)))
+          λ late.
+            by_test (ltb other one)
+              (λ after.
+                let order = (declared.in_order other one y x (grind_qf only after) is_y is_x).0 in
+                absurd (omega only (order.1 in_y.0 in_x.0, in_y.1, in_y.2, in_x.1)))
+              λ same. is_a ∙ ap local_of (grind_qf only (late, same)) ∙ sym is_b;
+    words_differ = λ local at first second is_home same.
+        let (_, variable, _, _, is_place) = kept_in local _ (λ _ never. cc only never) is_home in
+        let each = count_up variable.ty.form variable.at at (sym is_place) in
+        omega only (same, each first, each second);
+    result_is_above = above;
+  }
+
+  pub is_within : (scope : Scope)
+      → (scope.depth ≤ length l.b.objects) × (scope.given ≡ []) × (scope.loans ≡ [])
+      → (l.b.scope ≡ outermost) × (l.inner ≡ lasting)
+      → ((value : ℕ) → it.result ≡ some value → value < count l.b)
+      → IsWithin it (made_of l) scope
+  is_within _ (depth, none_given, no_loans) (top, lasts) pins = record {
+    depth = depth;
+    storages = rw none_given λ _ never. absurd never;
+    roots = (inl top, λ _. inl lasts);
+    variables = λ local own used.
+        let (index, variable, found, _, part) = used_by local own _ refl used in
+        omega only (declared.are_counted index variable found part.0, part.1, part.2);
+    rooms = λ object local owns.
+        let (_, _, _, _, _, room) = owned_by object local owns in
+        is_below l.b.objects object room.room;
+    loans = rw no_loans λ _ _ never. absurd never;
+    pins = pins;
+  }

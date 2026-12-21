@@ -1,312 +1,189 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes the bytes of a section.
+//! Writes the executable. It has three segments.
+//!
+//! | Segment | Rights        | Sections                                             |
+//! |---------|---------------|------------------------------------------------------|
+//! | First   | Read          | A page of headers, `.rela.dyn` and `.rodata`         |
+//! | Second  | Read, execute | `.text`                                              |
+//! | Third   | Read, write   | `.data`, `.bss`, the shortcuts and the thread locals |
+//!
+//! The symbols and section headers come last in the file, and aren't loaded.
 
 ghost { from Rattle.limits.specs.TheConstants use MAX_IMAGE_BYTES };
-ghost {
-  from Rattle.link.specs.Internal.Contents use
-    CanWriteOut, IsContentsOf, IsDataIn, IsReady, KeepsSize, KeepsSizeIn, filler, part_of, slot_of
-};
-ghost { from Rattle.link.specs.Internal.Layout use HasAddress, IsSiteOf, address_in };
-ghost { from Rattle.link.specs.Internal.Measure use definitions_in };
-ghost { from Rattle.link.specs.Internal.Recent use Locates };
-ghost { from Rattle.link.specs.Link use definitions_of, footprint };
-ghost { from Rattle.link.specs.Memory use initial_bytes, pointer_entries };
-ghost { from Rattle.object.specs.Code use AreInside, relocate };
-ghost { from Rattle.object.specs.Rope use joined };
-ghost { from RattleLemmas.Digits use to_le_bytes };
-ghost { from RattleLemmas.Lists use flat_map };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Widths use w64 };
-ghost { from native.List use replicate };
+ghost { from Rattle.link.specs.Internal.Bytes use HasAt };
+ghost { use Rattle.link.specs.Internal.Elf as spec };
+ghost { from Rattle.link.specs.Internal.Sections use padded_total };
+ghost { from Rattle.link.specs.Loading use FitsIn, IsStaticPie, WhenLoaded };
+ghost { from Rattle.link.specs.Memory use pointer_entry };
+ghost { from Rattle.link.specs.TheConstants use section-PAGE_BYTES as PAGE_BYTES };
 
-use crate::layout::{Layout, Placed};
-use crate::recent::Recent;
-use crate::section::{PAGE_BYTES, Section, Site};
-use crate::{Rope, elf};
-use limits::FUNCTIONS_PER_LINK_BATCH;
-use object::{Code, Contents, Definition, Object, Relocation, Run, Symbol};
+mod build_id;
+mod format;
+mod sections;
+pub mod symbols;
 
-/// What fills the rest of a section, and of a slot of code. It is `int3`, which traps.
-pub const PADDING: u8 = 0xcc;
+use crate::Rope;
+use crate::contents::PADDING;
+use crate::section::{self, PAGE_BYTES, POINTER_ENTRY_BYTES, Section, Sizes};
+pub use format::SYMBOL_BYTES;
+use format::*;
+use pool::Pool;
+use sections::{SECTION_COUNT, SHSTRTAB_INDEX, SectionTable};
+pub use symbols::SymbolTable;
 
-/// Every definition in order, cut into units of parallel work.
-pub fn batches(objects: &[Object]) -> Vec<&[Definition]>
-    ensures { flat_map (λ batch. batch.now) result ≡ definitions_of objects.now }
-{
-    let mut batches = Vec::new();
-    for object in objects {
-        push_object(&mut batches, object);
+const SEGMENT_COUNT: u16 = 7;
+
+// Where each part of the first page begins.
+const SEGMENTS_OFFSET: u64 = HEADER_BYTES;
+
+const BUILD_ID_OFFSET: u64 = SEGMENTS_OFFSET + SEGMENT_COUNT as u64 * SEGMENT_BYTES;
+
+const DYNSYM_OFFSET: u64 = BUILD_ID_OFFSET + 24;
+
+const HASH_OFFSET: u64 = DYNSYM_OFFSET + SYMBOL_BYTES;
+
+const DYNAMIC_OFFSET: u64 = HASH_OFFSET + 16;
+
+const DYNSTR_OFFSET: u64 = DYNAMIC_OFFSET + 10 * DYNAMIC_ENTRY_BYTES;
+
+const HEADERS_END: u64 = DYNSTR_OFFSET + 1;
+
+/// The id itself is the last eight bytes of its note.
+pub const BUILD_ID_VALUE_OFFSET: u64 = DYNSYM_OFFSET - 8;
+
+/// The sections that are in the file, which follow its first page.
+pub fn join_sections(
+    sizes: &Sizes,
+    pointers: Rope,
+    rodata: Rope,
+    text: Rope,
+    variables: Rope,
+) -> Rope
+    requires {
+        (length pointers ≡ sizes.now.pointers)
+        × (length rodata ≡ sizes.now.rodata)
+        × (length text ≡ sizes.now.text)
+        × (length variables ≡ sizes.now.variables)
     }
-    batches
+    ensures { result ≡ spec.body_of sizes.now pointers rodata text variables }
+{
+    let mut body = pad(pointers, sizes.size(Section::Pointers));
+    body.append(pad(rodata, sizes.size(Section::Rodata)));
+    body.append(pad(text, sizes.size(Section::Text)));
+    body.append(pad(variables, sizes.size(Section::Data)));
+    body
 }
 
-fn push_object<'a>(out: &mut Vec<&'a [Definition]>, object: &'a Object)
-    ensures {
-        flat_map (λ batch. batch.now) out.new
-        ≡ flat_map (λ batch. batch.now) out.old ++ object.now.definitions
-    }
+fn pad(mut bytes: Rope, size: u64) -> Rope
+    requires { (length bytes ≡ size) × (size ≤ MAX_IMAGE_BYTES) }
+    ensures bytes { result ≡ spec.padded bytes size }
+    ensures size { length result ≤ size + PAGE_BYTES }
 {
-    for batch in object.batches() {
-        push_pieces(out, batch.definitions());
-    }
+    bytes.push(vec![PADDING; (section::in_pages(size) - size) as usize]);
+    bytes
 }
 
-pub fn pieces<T>(items: &[T]) -> Vec<&[T]>
-    ensures { flat_map (λ piece. piece.now) result ≡ items.now }
+#[partial]
+pub fn write(sizes: &Sizes, entry: u64, body: Rope, symbols: SymbolTable, pool: &Pool) -> Rope
+    requires { spec.CanWrite sizes.now entry body }
+    ensures format { IsStaticPie result }
+    ensures size { FitsIn (padded_total sizes.now) result }
+    ensures loads { WhenLoaded result (spec.MapsBody sizes.now entry body) }
 {
-    let mut pieces = Vec::new();
-    push_pieces(&mut pieces, items);
-    pieces
+    let build_id = build_id::compute(sizes, entry, &body, &symbols, pool);
+    let sections = SectionTable::new(sizes, &symbols);
+
+    let mut file = Rope::new();
+    file.push(first_page(sizes, entry, sections.offset(), build_id));
+    file.append(body);
+
+    file.append(symbols.entries);
+    file.append(symbols.names);
+    file.push(sections.into_bytes());
+    file
 }
 
-fn push_pieces<'a, T>(out: &mut Vec<&'a [T]>, items: &'a [T])
-    ensures {
-        flat_map (λ batch. batch.now) out.new
-        ≡ flat_map (λ batch. batch.now) out.old ++ items.now
-    }
+pub fn write_pointer_entry(out: &mut Vec<u8>, place: u64, target: u64)
+    ensures { out.new ≡ out.old ++ pointer_entry place target }
 {
-    let mut rest = items;
-    while !rest.is_empty() {
-        let (batch, after) = rest.split_at(rest.len().min(FUNCTIONS_PER_LINK_BATCH));
-        out.push(batch);
-        rest = after;
-    }
+    put_u64s(out, &[place, R_X86_64_RELATIVE, target]);
 }
 
-pub fn joined(runs: Vec<Run>) -> Rope
-    requires { length (joined runs) < 2 ^ 64 }
-    ensures { result ≡ joined runs }
+fn first_page(sizes: &Sizes, entry: u64, section_table: u64, build_id: u64) -> Vec<u8>
+    ensures len { length result ≡ 4096 }
+    ensures headers {
+        HasAt result 0 (spec.headers (spec.bounds_of sizes.now) entry section_table)
+    }
 {
-    let mut rope = Rope::new();
-    rope.extend(runs);
-    rope
+    let mut page = Vec::with_capacity(PAGE_BYTES as usize);
+
+    write_header(&mut page, entry, section_table);
+    for segment in &segments(sizes) {
+        segment.write(&mut page);
+    }
+
+    page.extend_from_slice(&build_id::note(build_id));
+    page.extend_from_slice(&dynamic_tables(sizes));
+    page.resize(PAGE_BYTES as usize, 0);
+    page
 }
 
-pub fn of_piece(
-    section: Section,
-    piece: &[Placed<'_>],
-    layout: &Layout<'_>,
-    recent: &Recent,
-) -> Vec<Run>
-    requires ready { All (IsReady layout.now) piece.now }
-    requires locates { Locates layout.now recent.now }
-    ensures { IsContentsOf layout.now section (definitions_in piece.now) (joined result) }
+fn write_header(out: &mut Vec<u8>, entry: u64, section_table: u64)
+    ensures { out.new ≡ out.old ++ spec.encode_header entry section_table }
 {
-    let mut runs = Vec::new();
-    let mut out = Vec::with_capacity(size_of_piece(section, piece));
-    for &item in piece {
-        match with_holes(section, item.definition) {
-            Some(bytes) => out = write_around(&mut runs, out, bytes, item, layout),
-            None => write_part(&mut out, section, item, layout, recent),
-        }
-    }
-    runs.push(Run::new(out, 0));
-    runs
+    out.extend_from_slice(&IDENTIFICATION);
+    put_u16s(out, &[ET_DYN, EM_X86_64]);
+    put_u32s(out, &[EV_CURRENT]);
+    put_u64s(out, &[entry, SEGMENTS_OFFSET, section_table]);
+    put_u32s(out, &[0]); // No flags.
+    put_u16s(out, &[HEADER_BYTES as u16]);
+    put_u16s(out, &[SEGMENT_BYTES as u16, SEGMENT_COUNT]);
+    put_u16s(out, &[SECTION_BYTES as u16, SECTION_COUNT, SHSTRTAB_INDEX]);
 }
 
-/// The item's bytes, if they are in this section and its slot has holes.
-#[inline]
-fn with_holes(section: Section, definition: &Definition) -> Option<&Rope>
-    ensures { IfSome result λ it. IsDataIn section definition.now it.now }
+fn segments(sizes: &Sizes) -> [Segment; SEGMENT_COUNT as usize]
+    ensures { result ≡ spec.segments (spec.bounds_of sizes.now) }
 {
-    match definition.contents() {
-        Contents::Constant(value) | Contents::Variable(value)
-            if (value.bytes().has_holes() || value.align() > PAGE_BYTES)
-                && section.holds(definition.contents()) => Some(value.bytes()),
-        _ => None,
-    }
+    let page = PAGE_BYTES;
+    let text = sizes.start(Section::Text);
+    let variables = sizes.start(Section::Data);
+    let zeros = sizes.start(Section::Bss);
+    let end = sizes.locals_end();
+
+    [
+        Segment::new(PT_PHDR, PF_R, SEGMENTS_OFFSET, BUILD_ID_OFFSET, 8),
+        Segment::new(PT_LOAD, PF_R, 0, text, sizes.align()),
+        Segment::new(PT_LOAD, PF_R | PF_X, text, variables, page),
+        Segment::new(PT_LOAD, PF_R | PF_W, variables, zeros, page).with_zeros_until(end),
+        Segment::new(PT_DYNAMIC, PF_R, DYNAMIC_OFFSET, DYNSTR_OFFSET, 8),
+        Segment::new(PT_GNU_STACK, PF_R | PF_W, 0, 0, 0),
+        Segment::new(PT_NOTE, PF_R, BUILD_ID_OFFSET, DYNSYM_OFFSET, 4),
+    ]
 }
 
-/// Like `write_slot`, but it ends `out` before the slot, and returns a new buffer.
-fn write_around(
-    runs: &mut Vec<Run>,
-    out: Vec<u8>,
-    bytes: &Rope,
-    item: Placed<'_>,
-    layout: &Layout<'_>,
-) -> Vec<u8>
-    requires is_ready { IsReady layout.now item }
-    requires has_bytes { bytes.now ≡ initial_bytes (address_in layout.now) item.definition.now }
-    requires is_data { filler item.definition.now.contents ≡ 0 }
-    ensures {
-        joined runs.new ++ result
-        ≡ (joined runs.old ++ out) ++ slot_of layout.now item.definition.now
-    }
-{
-    let before = layout.site(item).padding as usize;
-    let after = Section::slack(item.definition.contents()) as usize - before;
+/// Tools tell a PIE from a shared library by a flag in its dynamic table, and that table in turn
+/// must point to three others, which are empty.
+fn dynamic_tables(sizes: &Sizes) -> Vec<u8> {
+    let mut tables = vec![0; SYMBOL_BYTES as usize];
+    put_u32s(&mut tables, &[1, 1, 0, 0]); // The hash table has one bucket and one chain.
 
-    runs.push(Run::new(out, before));
-    runs.append(&mut bytes.clone().into_runs());
-    runs.push(Run::new(Vec::new(), after));
-    Vec::new()
-}
-
-/// How much of the section comes before the piece's first hole.
-fn size_of_piece(section: Section, piece: &[Placed<'_>]) -> usize
-    requires { All (λ it. footprint it.definition.now.contents ≤ MAX_IMAGE_BYTES) piece.now }
-{
-    let mut size = 0usize;
-    for item in piece {
-        if with_holes(section, item.definition).is_some() {
-            break;
-        }
-        size = size.saturating_add(section.room_for(item.definition.contents()) as usize);
+    for (tag, value) in [
+        (DT_FLAGS_1, DF_1_PIE),
+        (DT_RELA, sizes.start(Section::Pointers)),
+        (DT_RELASZ, sizes.size(Section::Pointers)),
+        (DT_RELAENT, POINTER_ENTRY_BYTES),
+        (DT_SYMTAB, DYNSYM_OFFSET),
+        (DT_SYMENT, SYMBOL_BYTES),
+        (DT_STRTAB, DYNSTR_OFFSET),
+        (DT_STRSZ, 1),
+        (DT_HASH, HASH_OFFSET),
+        (DT_NULL, 0),
+    ] {
+        put_u64s(&mut tables, &[tag, value]);
     }
-    size
-}
 
-/// Appends whatever the item has in this section.
-#[inline]
-fn write_part(
-    out: &mut Vec<u8>,
-    section: Section,
-    item: Placed<'_>,
-    layout: &Layout<'_>,
-    recent: &Recent,
-)
-    requires is_ready { IsReady layout.now item }
-    requires locates { Locates layout.now recent.now }
-    ensures bytes {
-        out.new ≡ out.old ++ part_of layout.now section item.definition.now
-    }
-    ensures size { KeepsSizeIn layout.now section item.definition.now }
-{
-    if let Section::Pointers = section {
-        write_pointers(out, item, layout, recent);
-    } else if section.holds(item.definition.contents()) {
-        write_slot(out, item.definition, layout.site(item), layout, recent);
-    }
-}
-
-fn write_pointers(out: &mut Vec<u8>, item: Placed<'_>, layout: &Layout<'_>, recent: &Recent)
-    requires is_ready { IsReady layout.now item }
-    requires locates { Locates layout.now recent.now }
-    ensures {
-        out.new ≡ out.old
-          ++ pointer_entries (address_in layout.now) item.definition.now
-    }
-{
-    for pointer in item.definition.contents().pointers() {
-        let place = beyond(layout.site(item).address, pointer.offset());
-        let target = beyond(recent.address(pointer.target(), layout), pointer.addend());
-        elf::write_pointer_entry(out, place, target);
-    }
-}
-
-/// Only the low eight bytes of the sum are written.
-#[inline]
-fn beyond(address: u64, offset: u64) -> u64
-    ensures { to_le_bytes w64 result ≡ to_le_bytes w64 (address + offset) }
-{
-    address.wrapping_add(offset)
-}
-
-fn write_slot(
-    out: &mut Vec<u8>,
-    definition: &Definition,
-    site: Site,
-    layout: &Layout<'_>,
-    recent: &Recent,
-)
-    requires can_write { CanWriteOut layout.now definition.now }
-    requires site { IsSiteOf layout.now definition.now site }
-    requires locates { Locates layout.now recent.now }
-    ensures bytes { out.new ≡ out.old ++ slot_of layout.now definition.now }
-    ensures size { KeepsSize layout.now definition.now }
-{
-    let before = site.padding as usize;
-    let after = Section::slack(definition.contents()) as usize - before;
-    let byte = filler(definition.contents());
-
-    fill(out, before, byte);
-    write_item(out, definition, site, layout, recent);
-    fill(out, after, byte);
-}
-
-/// What pads a slot. Data gets zeros, which can be a hole in the file.
-#[inline]
-fn filler(contents: &Contents) -> u8
-    ensures { result ≡ filler contents.now }
-{
-    if let Contents::Code(_) = contents {
-        PADDING
-    } else {
-        0
-    }
-}
-
-fn write_item(
-    out: &mut Vec<u8>,
-    definition: &Definition,
-    site: Site,
-    layout: &Layout<'_>,
-    recent: &Recent,
-)
-    requires can_write { CanWriteOut layout.now definition.now }
-    requires site { IsSiteOf layout.now definition.now site }
-    requires locates { Locates layout.now recent.now }
-    ensures bytes {
-        out.new ≡ out.old ++ initial_bytes (address_in layout.now) definition.now
-    }
-    ensures size { KeepsSize layout.now definition.now }
-{
-    match definition.contents() {
-        Contents::Code(code) => write_code(out, code, site.address, layout, recent),
-        Contents::Constant(value) | Contents::Variable(value) => value.bytes().write_to(out),
-        Contents::Zeroed(size, _) | Contents::ThreadLocal(size, _) | Contents::Cache(size, _) => {
-            fill(out, *size as usize, 0)
-        }
-    }
-}
-
-#[inline]
-fn fill(out: &mut Vec<u8>, count: usize, byte: u8)
-    ensures { out.new ≡ out.old ++ replicate count byte }
-{
-    out.reserve(count);
-    out.resize(out.len() + count, byte);
-}
-
-fn write_code(out: &mut Vec<u8>, code: &Code, address: u64, layout: &Layout<'_>, recent: &Recent)
-    requires targets { All (λ it. HasAddress layout.now it.target) code.now.relocations }
-    requires locates { Locates layout.now recent.now }
-    ensures bytes {
-        out.new ≡ out.old
-          ++ relocate (address_in layout.now) address code.now.relocations code.now.bytes
-    }
-    ensures size {
-        length (relocate (address_in layout.now) address code.now.relocations code.now.bytes)
-        ≡ length code.now.bytes
-    }
-{
-    let start = out.len();
-    out.extend_from_slice(code.bytes());
-    patch(
-        &mut out[start..],
-        code.relocations(),
-        address,
-        layout,
-        recent,
-    );
-}
-
-fn patch(
-    bytes: &mut [u8],
-    relocations: &[Relocation<Symbol>],
-    address: u64,
-    layout: &Layout<'_>,
-    recent: &Recent,
-)
-    requires inside { AreInside relocations.now (length bytes.old) }
-    requires targets { All (λ it. HasAddress layout.now it.target) relocations.now }
-    requires locates { Locates layout.now recent.now }
-    ensures { bytes.new ≡ relocate (address_in layout.now) address relocations.now bytes.old }
-{
-    for relocation in relocations {
-        relocation.apply(bytes, address, recent.address(relocation.target(), layout));
-    }
+    tables.push(0);
+    tables
 }

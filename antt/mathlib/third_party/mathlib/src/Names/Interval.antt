@@ -1,60 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Interval`.
+-- What the library has under `IntervalIntegrable`.
 
-pub from mathlib.Algebra.Order.Interval.Basic.Interval use
-    add-bot, add-eq-zero_iff, add_comm_monoid, add_zero_class, bot-add, bot-div, bot-mul,
-    bot-ne-one, bot-ne-zero, bot-nsmul, bot-pow, bot-sub, coe-one, coe-zero, comm_monoid, div-bot,
-    division_comm_monoid, has_add, has_div, has_inv, has_mul, has_neg, has_one, has_sub, has_zero,
-    inv-bot, length-add-le, length-bot, length-neg, length-pure, length-sub-le, length-sum-le,
-    length-zero, length_nonneg, mul-bot, mul-eq-one_iff, mul_one_class, neg-bot, one-mem-one,
-    one-ne-bot, pure-one, pure-zero, sub-bot, subtraction_comm_monoid, zero-mem-zero, zero-ne-bot
-unfoldable pub from mathlib.Algebra.Order.Interval.Basic.Interval use length
-unfoldable pub from mathlib.Order.Interval.Basic use Interval
-pub from mathlib.Order.Interval.Basic.Interval use
-    Disjoint-coe, bot-ne-pure, bot-ne-pureᵖ, bounded_order, can_lift, coe-Injective, coe-bot,
-    coe-coe, coe-dual, coe-i_inf, coe-i_inf₂, coe-inf, coe-le-coe, coe-pure, coe-s_inf,
-    coe-s_subset-coe, coe-subset-coe, coe-top, coe_inj, complete_lattice, dual-bot, dual-map,
-    dual-pure, dual-top, exists, forall, has_le, inf-coe, inhabited, lattice, map-map, map-pure,
-    mem-pure, mem-pure_self, nontrivial, order_bot, partial_order, preorder, pure-Injective,
-    pure-ne-bot, semilattice_sup, set_like, subset-coe-map, unique
-unfoldable pub from mathlib.Order.Interval.Basic.Interval use
-    coded, «coe», coe_hom, dual, map, pure, rec_bot_coe, unwrap, wrap
+pub from mathlib.Analysis.SpecialFunctions.Integrability.Basic.IntervalIntegrable use log
+pub from mathlib.Analysis.SpecialFunctions.Integrability.Log.IntervalIntegrable use log-cos, log-sin
+pub from mathlib.Analysis.SpecialFunctions.NonIntegrable.IntervalIntegrable use inv_iff, sub-inv_iff
+pub from mathlib.Analysis.SumIntegralComparisons.IntervalIntegrable use subset_of_IntegrableOn
+pub from mathlib.MeasureTheory.Function.AbsolutelyContinuous.IntervalIntegrable use
+    AbsolutelyContinuousOnInterval-interval_integral
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use
+    AeStronglyMeasurable-restrict-u_ioc, ContinuousOn-mul, ContinuousOn-smul,
+    IntervalIntegrable-enorm_iff, IntervalIntegrable-norm_iff, abs, add, aestrongly_measurable,
+    aestrongly_measurable', comp-add_left, comp-add_left_iff, comp-add_right, comp-add_right_iff,
+    comp-mul_left, comp-mul_left_iff, comp-mul_right, comp-sub_left, comp-sub_left_iff,
+    comp-sub_right, comp-sub_right_iff, congr, congr_ae, congr_codiscrete_within, congr_u_ioo,
+    const, const-mul, const_iff, def', div-const, enorm, finsum, fold, iff, iff',
+    iff_IntegrableOn-Icc_of_le, iff_IntegrableOn-Ico_of_le, iff_IntegrableOn-Ioc_of_le,
+    iff_IntegrableOn-Ioo_of_le, iff_comp-neg, iffᵖ, integral-smul, mono, mono_Set, mono_Set',
+    mono_fun, mono_fun', mono_fun-enorm, mono_fun-enorm', mono_measure, mono_set_ae,
+    mul-ContinuousOn, mul-const, neg, norm, of_even, of_even₀, of_odd, of_odd₀, refl, smul,
+    smul-ContinuousOn, sub, sum, symm, symm_iff, trans, trans_iff, trans_iterate, trans_iterate-Ico,
+    «unfold», zero
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm.IntervalIntegrable use
+    ae-HasDerivAt-integral
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Slope.IntervalIntegrable use
+    IntervalIntegrable-slope
+pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.IntervalIntegrable use char_fun
+pub from mathlib.NumberTheory.ZetaValues.IntervalIntegrable use bernoulli_fun
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Interval.Basic.Interval.add-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.bot-add,
-    mathlib.Algebra.Order.Interval.Basic.Interval.bot-div,
-    mathlib.Algebra.Order.Interval.Basic.Interval.bot-mul,
-    mathlib.Algebra.Order.Interval.Basic.Interval.bot-ne-one,
-    mathlib.Algebra.Order.Interval.Basic.Interval.bot-ne-zero,
-    mathlib.Algebra.Order.Interval.Basic.Interval.bot-sub,
-    mathlib.Algebra.Order.Interval.Basic.Interval.coe-one,
-    mathlib.Algebra.Order.Interval.Basic.Interval.coe-zero,
-    mathlib.Algebra.Order.Interval.Basic.Interval.div-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.inv-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.length-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.length-neg,
-    mathlib.Algebra.Order.Interval.Basic.Interval.length-pure,
-    mathlib.Algebra.Order.Interval.Basic.Interval.length-zero,
-    mathlib.Algebra.Order.Interval.Basic.Interval.length_nonneg,
-    mathlib.Algebra.Order.Interval.Basic.Interval.mul-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.neg-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.one-ne-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.pure-one,
-    mathlib.Algebra.Order.Interval.Basic.Interval.pure-zero,
-    mathlib.Algebra.Order.Interval.Basic.Interval.sub-bot,
-    mathlib.Algebra.Order.Interval.Basic.Interval.zero-ne-bot,
-    mathlib.Order.Interval.Basic.Interval.Disjoint-coe,
-    mathlib.Order.Interval.Basic.Interval.bot-ne-pure,
-    mathlib.Order.Interval.Basic.Interval.bot-ne-pureᵖ,
-    mathlib.Order.Interval.Basic.Interval.coe-bot, mathlib.Order.Interval.Basic.Interval.coe-coe,
-    mathlib.Order.Interval.Basic.Interval.coe-dual, mathlib.Order.Interval.Basic.Interval.coe-i_inf,
-    mathlib.Order.Interval.Basic.Interval.coe-inf, mathlib.Order.Interval.Basic.Interval.coe-le-coe,
-    mathlib.Order.Interval.Basic.Interval.coe-pure, mathlib.Order.Interval.Basic.Interval.coe-s_inf,
-    mathlib.Order.Interval.Basic.Interval.coe-top, mathlib.Order.Interval.Basic.Interval.dual-bot,
-    mathlib.Order.Interval.Basic.Interval.dual-map, mathlib.Order.Interval.Basic.Interval.dual-pure,
-    mathlib.Order.Interval.Basic.Interval.dual-top, mathlib.Order.Interval.Basic.Interval.map-map,
-    mathlib.Order.Interval.Basic.Interval.map-pure, mathlib.Order.Interval.Basic.Interval.mem-pure,
-    mathlib.Order.Interval.Basic.Interval.pure-ne-bot)
+pub ruleset simps = (mathlib.Analysis.SpecialFunctions.Integrability.Basic.IntervalIntegrable.log,
+    mathlib.Analysis.SpecialFunctions.NonIntegrable.IntervalIntegrable.inv_iff,
+    mathlib.Analysis.SpecialFunctions.NonIntegrable.IntervalIntegrable.sub-inv_iff,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.add,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.const,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.const-mul,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.div-const,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.finsum,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.mul-const,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.refl,
+    mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable.sub)

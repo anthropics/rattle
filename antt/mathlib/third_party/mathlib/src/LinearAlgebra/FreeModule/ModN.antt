@@ -1,496 +1,268 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Junyan Xu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Junyan Xu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quotienting out a free `ℤ`-module
---
--- If `G` is a rank `d` free `ℤ`-module, then G/nG is a finite group of cardinality `n ^ d`.
+-- # Norms on free modules over principal ideal domains
 
-use mathlib.Algebra.CharP.Defs.CharP
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-from mathlib.Algebra.Group.Hom.Basic use AddMonoidHom-add
-use mathlib.Algebra.Group.Semigroup.AddCommMagma
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
-use mathlib.Algebra.Module.NatInt.AddCommGroup
-use mathlib.Algebra.Order.IsBotOne.NeZero
-use mathlib.Algebra.Quotient.HasQuotient
+use mathlib.Algebra.Algebra.Bilinear.NonUnitalAlgHom
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.Group.Monoid.MulOneClass
+from mathlib.Algebra.GroupWithZero.Associated use ◌~ᵤ◌
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use
+    NoZeroDivisors-to_no_zero_smul_divisors, is_torsion_free_of_no_zero_smul_divisors
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain
+use mathlib.Algebra.Ring.Defs.CommRing
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.Finsupp.Fintype use Finsupp-fintype
-use mathlib.Data.Finsupp.Fintype.Fintype
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-use mathlib.Data.Set.Operations.Set
-from mathlib.Data.ZMod.Defs use ZMod
-use mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientAddGroup-Quotient-add_comm_group
-from mathlib.GroupTheory.Torsion use IsAddTorsion
-from mathlib.Instances.Parts.Commutative use
-    coded_types, commutative_algebra, finsupps, integers, linear_maps, linear_ordered_monoids,
-    monoid_homs, number_modules, orders, rings, subgroups, submodules, zmods
+use mathlib.Data.Fintype.EquivFin.Fintype
+from mathlib.Data.Matrix.Mul use ◌*ᵥ◌
+from mathlib.Instances.Parts.Ring use
+    basics, class_codes, direct_sums, matrices, polynomials, set_like
 from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
 use mathlib.LinearAlgebra.Basis.Defs.Basis
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix
 from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-has_quotient
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-add_comm_monoid,
+    Submodule-Quotient-add_monoid, Submodule-Quotient-distrib_mul_action',
+    Submodule-Quotient-module'
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Defs.Bijective
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMagma-to_is_commutative, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
-    AddMonoid, AddMonoidHomClass-to_zero_hom_class, AddSemigroup-to_add, AddSubgroup,
-    AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, Finsupp-add_comm_group, Finsupp-add_zero_class,
-    HasQuotient-Quotient, HasQuotient-Quotient-coded, Int-add_comm_group, Int-comm_ring, Module,
-    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulActionWithZero-to_smul_with_zero, MulOne-to_one, NSMul-to_smul,
-    Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, Nat-mul_zero_class, Nat-semiring,
-    NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, dvd-mul_right, map-nsmul, map-zero,
-    nat_cast-zsmul, smul-eq-mul, smul_comm_class_self, zero-smul, ℤ↑, ↑ℤ◌, ◌→+◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌⧸◌
+    AddCancelMonoid-to_is_cancel_add, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_add_cancel_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
+    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id, Algebra-to_module,
+    Algebra-to_smul, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    HasQuotient-Quotient-coded, Ideal, IsDomain, IsDomain-to_no_zero_divisors, IsScalarTower,
+    IsScalarTower-left, IsScalarTower-right, LinearMap-IsScalarTower-compatible_smul,
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
+    Module-End-semiring, Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    MonoidHom-fun_like-coe, MulActionWithZero-to_smul_with_zero, MulOneClass-to_mul_one,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, Nat-add_comm_monoid,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Polynomial-distrib_mul_action,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHomCompTriple-ids,
+    RingHomInvPair-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_bot, Submodule-has_module,
+    Submodule-is_scalar_tower', Submodule-module', Submodule-set_like, Submodule-set_like-sort,
+    distrib_of_semiring, is_domain_of_semifield, ite-smul, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, smul_comm_class_self, zero-smul, ∏◌, ◌[X], ◌→ₗ⟨◌⟩◌, ◌∘ₛₗ⟨◌⟩◌,
+    ◌≪≫ₗ◌, ◌⧸◌, ⟦◌⟧ʳ
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, Subtype, ap, dec, fun_ext⁻, in_all, in_eq, in_refl, obtain, out_eq,
-    out_ex, refl, subst, sym, Π_encodes, ℕ, ℤ, ℤ_coded, →_encodes, ⇑, ⇓, ∀ᵖ, ∥∥₁_mere, ≡_encodes,
-    ≡_mere, ⊥_encodes, 𝟘, ◌*◌, ◌^◌, ◌•◌, ◌•⟬◌⟭◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Bijective, Finite, Nat-partial_order, Set, smul_of_mul, ◌→₀◌, ⟮◌，◌⟯
-from mathlib.RingTheory.Finiteness.Basic use Module-Finite-of_finite
-from std.Equiv use ◌≃◌
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use
-      coded, coe-of_class, comp, comp_apply, of_class
-  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use ker, mem-ker
-  pub from mathlib.Algebra.Module.LinearMap.Defs.AddMonoidHom use
-      coe-to_int_linear_map, to_int_linear_map
-  pub from mathlib.Algebra.Module.ZMod.AddMonoidHom use
-      coe-to_zmod_linear_map, to_zmod_linear_map, to_zmod_linear_map_equiv
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
+    Coded, ap, dec, enc, eq-true, eq_of_heq, in_eq, in_true, is_false, out_eq, out_false, refl,
+    subst, sym, Π_encodes, ≡_encodes, 𝟘, 𝟙, ↥◌, ◌*◌, ◌•◌, ◌∈ᵖ⟬◌⟭◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌,
+    ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Equiv-equiv_like-coe, EquivLike-to_fun_like, Finite, Finite-of_fintype, Fintype,
+    classical, classical_eq, ite-eq_left, ite_congr, smul_of_mul, ⊥ₒ, ifᶜ◌then◌else◌, if◌then◌else◌,
+    ◌*⟨◌⟩◌, ◌•⟨◌⟩◌, ⟦◌⟧⟨◌⟩, ｛◌｝ˢ
+from mathlib.RingTheory.AdjoinRoot use
+    AdjoinRoot, AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring
+use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_ring_to_ring, Ideal-has_quotient
+from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-algebra_quotient
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
+use mathlib.RingTheory.PowerBasis.PowerBasis
+from mathlib.RingTheory.PrincipalIdealDomain use EuclideanDomain-is_principal_ideal_ring
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
+from mathlib.SolverAdapter.Abel use by_abel, vectors
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
+  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.Algebra use lmul
+  unfoldable pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
+pub mod Associated where
+  pub from mathlib.Algebra.GroupWithZero.Associated.Associated use symm
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem, set_like
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
 mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      ext, map_range, map_range-Surjective, map_range_apply, zero_apply
-  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul_apply
-  pub from mathlib.Data.Finsupp.Single.Finsupp use map_range-single, single
-  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
-      map_range-linear_map, map_range-linear_map_apply
-mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-mod Int where
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use ring
-  pub from mathlib.Base.Int.Int use ediv
-  pub from mathlib.Base.Int.Laws.Int use zero-ediv
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use mul-ediv_cancel'
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-one, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_add_hom, coe-cast_add_hom
-mod IsAddTorsion where
-  pub from mathlib.Algebra.Module.Torsion.Basic.IsAddTorsion use iff_IsTorsion_int
-  pub from mathlib.GroupTheory.Torsion.IsAddTorsion use fold
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_comm_monoid
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded, fun_like
+  pub from mathlib.Data.Finsupp.SMul.Finsupp use has_module
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single-eq-pi-single
+mod Ideal where
+  pub from mathlib.LinearAlgebra.FreeModule.IdealQuotient.Ideal use finrank-quotient-eq-sum
+  pub from mathlib.LinearAlgebra.FreeModule.Pid.Ideal use
+      ring_basis, self_basis, self_basis_def, smith_coeffs, smith_coeffs-ne-zero
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-singleton-eq-bot
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use left
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, coe-to_linear_map, injective, map-smul, symm, to_equiv
-  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_bijective, of_bijective_apply
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+      restrict_scalars, restrict_scalars_apply
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use equiv_like
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearEquiv use coord, coord_apply_smul
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+
 mod LinearMap where
   pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      comp_apply, ext, map-smul, map-zero, to_add_monoid_hom, to_add_monoid_hom-coe, zero_apply
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range-le-ker_iff
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul_apply
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul, mk₂, mk₂', mk₂'ₛₗ
+      add_comm_monoid, coded, fun_like, has_module, ext_iff
+  pub from mathlib.LinearAlgebra.Determinant.LinearMap use Associated-det_of_eq-comp, det-to_lin
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
 
-pub mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-eq-card-ChooseBasisIndex
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub mod IsScalarTower where
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
 
-  pub mod Finite where
-    pub from mathlib.GroupTheory.FiniteAbelian.Basic.Module.Finite use of_fg_IsTorsion
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use of_finite
+mod Matrix where
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
+  pub from mathlib.Data.Matrix.Mul.Matrix use diagonal-mul_vec-single
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use add_comm_monoid, coded, has_module
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det-diagonal
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin, to_lin_apply
 
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use choose_basis
+mod Module where
+  pub from mathlib.Algebra.Module.Defs.Module use to_mul_action_with_zero
 
-mod Nat where
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card, card-eq-Fintype-card, card_congr
+  pub mod End where
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use semiring
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk, unwrap
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use nat_degree-prod
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      nat_degree, nat_degree-eq_of_degree-eq
+  pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial use degree-eq-degree_of_Associated
 
-mod QuotientAddGroup where
-  pub from mathlib.Algebra.Module.ZMod.QuotientAddGroup use zmod_module
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use AddMonoidHom-ext, ker-mk'
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use lift, mk'
-
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup.Quotient use add_group
+mod Semiring where
+  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
+  pub from mathlib.Algebra.Ring.Defs.Semiring use to_monoid_with_zero, to_non_assoc_semiring
 
 mod Submodule where
   pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      mem-to_add_subgroup, mem-to_add_submonoid, to_add_subgroup
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q, lift_q_apply
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use
-      has_quotient, mk_q, mk_q-Surjective, mk_q_apply
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+      add_comm_monoid, has_module, is_scalar_tower', module', set_like
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use has_bot
 
-  pub mod Quotient where
-    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk, mk-eq-zero
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use not
 
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use coded
+pub mod Associated where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃pirR : IsPrincipalIdealRing R⦄ ⦃rS : CommRing S⦄
+      ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃ftι : Fintype ι⦄ (b : Basis ι R S) {f : S}
+      (hf : f ≢ 𝟘) where
+    norm-prod_smith-to_lin_diagonal : ⦃dι : DecidableEq ι⦄ (v : Basis ι R S) (d : ι → R) (i : ι)
+        → ⟦ DFunLike.coe {β = λ _. S →ₗ⟨ R ⟩ S} (Matrix.to_lin v v) (Matrix.diagonal d) ⟧ (⟦ v ⟧ᵇ i)
+          ≡ d i • ⟦ v ⟧ᵇ i
+    norm-prod_smith-to_lin_diagonal v d i =
+        rw (Matrix.to_lin_apply, Basis.repr_self, Finsupp.single-eq-pi-single,
+            Matrix.diagonal-mul_vec-single)
+          (Finset.sum_congr refl (λ j _.
+              ap (λ (t : R). t • ⟦ v ⟧ᵇ j) (Pi.single_apply i (d i * 𝟙) j)
+              ∙ ite-smul (j ≡ᵖ i) (⟦ v ⟧ᵇ j) (d i * 𝟙) (𝟘 {α = R})
+              ∙ ite_congr {b = j ≡ᵖ i} refl
+                  (λ _. ap (λ (t : R). t • ⟦ v ⟧ᵇ j) (MulOneClass.mul-one (d i)))
+                  λ _. zero-smul R (⟦ v ⟧ᵇ j))
+            ∙ Finset.sum-ite-eq' Finset.univ i (λ j. d i • ⟦ v ⟧ᵇ j)
+            ∙ ite-eq_left (Finset.mem-univ i) {e = 𝟘 {α = S}})
 
-mod ZMod where
-  pub from mathlib.Data.ZMod.Basic.ZMod use int_cast-Surjective, int_cast-ZMod-eq-zero_iff_dvd
-  pub from mathlib.Data.ZMod.Defs.ZMod use card
+    -- For a nonzero element `f` in an algebra `S` over a principal ideal domain `R` that is finite
+    -- and free as an `R`-module, the norm of `f` relative to `R` is associated to the product of
+    -- the Smith coefficients of the ideal generated by `f`.
+    pub norm-prod_smith :
+        ⟦ Algebra.norm R {S = S} ⟧ f
+        ~ᵤ ∏ λ (i : ι).
+          Ideal.smith_coeffs b
+            (Ideal.span ｛ f ｝ˢ)
+            ((Root.Iff.not Ideal.span-singleton-eq-bot).1 hf)
+            i
+    unfolding Algebra.lmul Algebra.norm DFunLike.coe LinearEquiv.trans LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ NonUnitalAlgHom.lmul
+    norm-prod_smith =
+        let instance dι = classical_eq {α = ι} in
+        let I = Ideal.span ｛ f ｝ˢ in
+        let hI = (Root.Iff.not Ideal.span-singleton-eq-bot).1 hf in
+        let b' = Ideal.ring_basis b I hI in
+        let d = Ideal.smith_coeffs b I hI in
+        let coord = LinearEquiv.coord S S f hf in
+        let e =
+          Basis.equiv b' (Ideal.self_basis b I hI) (Equiv.refl ι)
+          ≪≫ₗ LinearEquiv.restrict_scalars R coord in
+        let mulf = ⟦ (Algebra.lmul R S).to_monoid_hom ⟧⟨ MonoidHom.fun_like ⟩ f in
+        -- multiplication by f after e sends b' i to d i • b' i
+        let on_basis : (i : ι)
+            → d i • ⟦ b' ⟧ᵇ i ≡ ⟦ mulf ⟧ (DFunLike.coe {β = λ _. S} e (⟦ b' ⟧ᵇ i)) =
+          λ i.
+            let y = ⟦ Ideal.self_basis b I hI ⟧ᵇ (⟦ Equiv.refl ι ⟧ i) in
+            let c = DFunLike.coe {β = λ _. S} coord y in
+            let comm : f * c ≡ c * f =
+              by_ring ⦃md = mathlib.SolverAdapter.Plain.by_default⦄ (reify terms) tt in
+            let key : f * c ≡ y.0 = comm ∙ LinearEquiv.coord_apply_smul S S f hf y in
+            sym (Ideal.self_basis_def b I hI i)
+            ∙ ap (λ k. (⟦ Ideal.self_basis b I hI ⟧ᵇ k).0) (sym (Equiv.refl_apply i))
+            ∙ sym key
+            ∙ ap (λ z. f * DFunLike.coe {β = λ _. S} coord z)
+                (sym (Basis.equiv_apply b' i (Ideal.self_basis b I hI) (Equiv.refl ι)))
+            ∙ ap (λ z. f * z)
+                (sym (
+                  LinearEquiv.restrict_scalars_apply R coord (
+                    DFunLike.coe {β = λ _. ↥ I}
+                      (Basis.equiv b' (Ideal.self_basis b I hI) (Equiv.refl ι)) (⟦ b' ⟧ᵇ i)))) in
+        let maps_eq : DFunLike.coe {β = λ _. S →ₗ⟨ R ⟩ S} (Matrix.to_lin b' b') (Matrix.diagonal d)
+            ≡ mulf ∘ₛₗ⟨ RingHom.id R ⟩ e.to_linear_map =
+          Basis.ext b' λ i. norm-prod_smith-to_lin_diagonal b' d i ∙ on_basis i in
+        rw (← Matrix.det-diagonal, ← LinearMap.det-to_lin b')
+          (Associated.symm
+            (LinearMap.Associated-det_of_eq-comp e _ mulf (LinearMap.ext_iff.0 maps_eq)))
 
--- `ModN G n` denotes the quotient of `G` by multiples of `n`
-abbrev pub ModN {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (n : ℕ) → Type ℓ
-ModN G n = G ⧸ LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n))
+pub mod HasQuotient where
+  instance pub Quotient-finite_dimensional {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rS : CommRing S⦄ ⦃domS : IsDomain S⦄
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃algFS : Algebra (F [X]) S⦄ ⦃finι : Finite ι⦄
+      (b : Basis ι (F [X]) S) {I : Ideal S} (hI : I ≢ ⊥ₒ) (i : ι)
+      → FiniteDimensional F (F [X] ⧸ Ideal.span ｛ Ideal.smith_coeffs b I hI i ｝ˢ)
+  unfolding AdjoinRoot
+  Quotient-finite_dimensional b {I} hI i =
+      PowerBasis.finite ⦃cS = _⦄ (AdjoinRoot.power_basis (Ideal.smith_coeffs-ne-zero b I hI i))
 
-pub mod ModN where
-  abbrev pub coded {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {n : ℕ} → Coded (ModN G n)
-  coded = HasQuotient.Quotient-coded
+pub from HasQuotient use Quotient-finite_dimensional as HasQuotient-Quotient-finite_dimensional
 
-pub mod Module where
-  abbrev pub via_mod_n {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ {a : ℕ}
-      (x : Module
-        (ZMod a)
-        (α ⧸ Submodule.to_add_subgroup (LinearMap.range (⟦ LinearMap.lsmul ℤ α ⟧ (↑ℤ a)))))
-      → Module (ZMod a) (ModN α a)
-  via_mod_n x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a a''. ⇑ (⇓ (
-                  a
-                  •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭
-                    ⇑ (⇓ a'')));
-          };
-          mul_smul' =
-              unfold HasQuotient-Quotient in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold HasQuotient-Quotient in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold HasQuotient-Quotient in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold HasQuotient-Quotient in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold HasQuotient-Quotient in x.add_smul';
-    zero_smul' = unfold HasQuotient-Quotient in x.zero_smul';
-  }
-
-pub mod ModN where
-  instance abbrev pub has_module {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {n : ℕ} → Module (ZMod n) (ModN G n)
-  has_module {n} = Module.via_mod_n (
-      QuotientAddGroup.zmod_module λ x.
-        (Submodule.mem-to_add_subgroup {R = ℤ} _).1
-          (LinearMap.mem-range.1 (∣ (x, LinearMap.lsmul_apply _ _ ∙ nat_cast-zsmul x n) ∣₁)))
-
-  unfoldable abbrev pub lift_equiv-cast_to_quotient_hom {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ {a : ℕ}
-      (x : α →+ (α ⧸ Submodule.to_add_subgroup (LinearMap.range (⟦ LinearMap.lsmul ℤ α ⟧ (↑ℤ a)))))
-      → α →+ ModN α a
-  unfolding HasQuotient-Quotient
-  lift_equiv-cast_to_quotient_hom x = x
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gG : AddCommGroup G⦄ ⦃mM : AddMonoid M⦄ {n : ℕ} where
-      pub lift_equiv-nsmul-eq-zero : (f : ModN G n →+ M) (g : G)
-          → n
-              • ⟦ AddMonoidHom.comp f (
-                    lift_equiv-cast_to_quotient_hom (QuotientAddGroup.mk' (
-                    Submodule.to_add_subgroup (LinearMap.range
-                      (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))))) ⟧
-                  g
-            ≐ 𝟘
-      lift_equiv-nsmul-eq-zero f g = in_eq (
-          sym (
-            map-nsmul
-              (AddMonoidHom.comp f (lift_equiv-cast_to_quotient_hom (QuotientAddGroup.mk' N))) n g)
-          ∙ h3)
-        where
-          N : AddSubgroup G
-          N = Submodule.to_add_subgroup (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))
-
-          h0 : ⟦ ⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n) ⟧ g ≡ n • g
-          h0 = LinearMap.lsmul_apply (↑ℤ n) g ∙ nat_cast-zsmul g n
-
-          h1 : n • g ∈ N
-          h1 = (AddSubgroup.mem-to_add_submonoid N (n • g)).0 (
-              (Submodule.mem-to_add_submonoid (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))
-                  (n • g)).1
-                (LinearMap.mem-range.1 (∣ (g, h0) ∣₁)))
-
-          h2 : ⟦ QuotientAddGroup.mk' N ⟧ (n • g) ≡ 𝟘
-          h2 = AddMonoidHom.mem-ker.0 (rw (QuotientAddGroup.ker-mk' N) h1)
-
-          h2' : ⟦ lift_equiv-cast_to_quotient_hom (QuotientAddGroup.mk' N) ⟧ (n • g) ≡ 𝟘
-          h2' = unfold HasQuotient-Quotient lift_equiv-cast_to_quotient_hom in h2
-
-          h3 :
-              ⟦ AddMonoidHom.comp f (lift_equiv-cast_to_quotient_hom (QuotientAddGroup.mk' N)) ⟧
-                (n • g)
-              ≡ 𝟘
-          h3 =
-              AddMonoidHom.comp_apply f (lift_equiv-cast_to_quotient_hom (QuotientAddGroup.mk' N))
-                (n • g)
-              ∙ ap (λ y. ⟦ f ⟧ y) h2'
-              ∙ map-zero f
-
-      pub lift_equiv-range-le-ker : (φ : Subtype λ (φ : G →+ M). ∀ᵖ λ (g : G). n • ⟦ φ ⟧ g ≡ᵖ 𝟘)
-          → Submodule.to_add_subgroup (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))
-            ≤ AddMonoidHom.ker φ.0
-      unfolding DFunLike.coe LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-          LinearMap.range Set Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌ ◌≤ᵖ◌
-      lift_equiv-range-le-ker φ = in_all₂ λ _ a. obtain (out_ex a) λ g h.
-          subst (λ (x : G). x ∈ AddMonoidHom.ker φ.0) (out_eq h)
-            (simp
-              (nat_cast-zsmul {G = G}, AddMonoidHom.mem-ker, map-nsmul {G = G} {H = M} {F = G →+ M})
-              (dec (φ.1 ⬝ g)))
-
-      -- The universal property of `ModN G n` in terms of monoids: Monoid homomorphisms from
-      -- `ModN G n` are the same as monoid homomorphisms from `G` whose values are `n`-torsion.
-      unfoldable pub lift_equiv :
-          (ModN G n →+ M) ≃ Subtype λ (φ : G →+ M). ∀ᵖ λ (g : G). n • ⟦ φ ⟧ g ≡ᵖ 𝟘
-      unfolding AddCon.lift AddCon.lift_on AddMonoidHom.mk' DFunLike.coe HasQuotient-Quotient
-          HasQuotient.Quotient-unwrap HasQuotient.Quotient-wrap lift_equiv-cast_to_quotient_hom
-          Quotient.lift_on' Quotient.mk Quotient.unwrap QuotientAddGroup.lift QuotientAddGroup.mk'
-      lift_equiv =
-          let ac = AddCommMagma.to_is_commutative {G = G} ⦃cG = cG⦄ in
-          let nrm = AddSubgroup.normal_of_is_add_commutative ⦃cG = cG⦄ ⦃acG = ac⦄ in
-          Equiv.mk
-            ⦃cα = AddMonoidHom.coded ⦃cM = coded {G = G} ⦃cG = cG⦄ {n = n}⦄ ⦃cN = cM⦄ ⦃azM = _⦄⦄
-            ⦃cβ = Subtype.coded ⦃cα = AddMonoidHom.coded ⦃cM = cG⦄ ⦃cN = cM⦄⦄⦄
-            (λ f.
-              ⟮ AddMonoidHom.comp ⦃azN = _⦄ f (
-                lift_equiv-cast_to_quotient_hom ⦃cα = cG⦄
-                  (QuotientAddGroup.mk' ⦃cG = cG⦄ _ ⦃nN = nrm _⦄)) ， in_all
-                    (lift_equiv-nsmul-eq-zero f) ⟯)
-            (λ φ.
-              QuotientAddGroup.lift ⦃cG = cG⦄ ⦃cM = cM⦄ _ ⦃nN = nrm _⦄ φ.0
-                (lift_equiv-range-le-ker φ))
-            -- on the image of `mk'` both sides compute to `f`
-            (in_all λ f.
-              in_eq (QuotientAddGroup.AddMonoidHom-ext ⦃cG = cG⦄ ⦃cM = cM⦄ _ ⦃nN = nrm _⦄ refl))
-            (in_all λ φ. in_refl)
-
-    -- The universal property of `ModN G n` in terms of `ZMod n`-modules: `ZMod n`-linear maps from
-    -- `ModN G n` are the same as monoid homomorphisms from `G` whose values are `n`-torsion.
-    unfoldable pub lift_equiv' {κ} :
-        {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄ ⦃gH : AddCommGroup H⦄ {n : ℕ}
-        ⦃modnH : Module (ZMod n) H⦄
-        → (ModN G n →ₗ⟨ ZMod n ⟩ H) ≃ Subtype λ (φ : G →+ H). ∀ᵖ λ (g : G). n • ⟦ φ ⟧ g ≡ᵖ 𝟘
-    lift_equiv' {n} =
-        Equiv.trans (AddEquiv.symm (AddMonoidHom.to_zmod_linear_map_equiv n)).to_equiv lift_equiv
-
-    -- The quotient map G → G / nG.
-    unfoldable pub mk_q : ⦃gG : AddCommGroup G⦄ (n : ℕ) → G →+ ModN G n
-    mk_q n =
-        AddMonoidHom.of_class (Submodule.mk_q (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n))))
-
-    -- Given a free module `G` over `ℤ`, construct the corresponding basis of G / ⟨n⟩ over `ZMod n`.
-    unfoldable pub basis {κ} :
-        ⦃gG : AddCommGroup G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (b : Basis ι ℤ G)
-        → Basis ι (ZMod n) (ModN G n)
-    basis {ι} {n} b = record {
-      repr =
-          LinearEquiv.of_bijective
-            (AddMonoidHom.to_zmod_linear_map n (
-              LinearMap.to_add_monoid_hom (
-                Submodule.lift_q (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))
-                  (Finsupp.map_range-linear_map (AddMonoidHom.to_int_linear_map (Int.cast_add_hom
-                        (ZMod n)))
-                    ∘ₗ b.repr.to_linear_map)
-                  hker)))
-            bij;
-    }
-      where
-        md_apply : (z : ι →₀ ℤ) (i : ι)
-            → ⟦◌⟧ {F = ι →₀ ZMod n}
-                (⟦◌⟧ {F = (ι →₀ ℤ) →ₗ⟨ ℤ ⟩ (ι →₀ ZMod n)}
-                  (Finsupp.map_range-linear_map (AddMonoidHom.to_int_linear_map (Int.cast_add_hom
-                      (ZMod n))))
-                  z)
-                i
-              ≡ ℤ↑ (⟦ z ⟧ i)
-        md_apply z i =
-            DFunLike.congr_fun (Finsupp.map_range-linear_map_apply _ z) i
-            ∙ Finsupp.map_range_apply {hf = in_eq (LinearMap.map-zero _)}
-            ∙ fun_ext⁻ (AddMonoidHom.coe-to_int_linear_map (Int.cast_add_hom (ZMod n))) _
-            ∙ fun_ext⁻ (Int.coe-cast_add_hom {α = ZMod n}) _
-
-        step : (x : G) (i : ι)
-            → ⟦ ⟦ b.repr.to_linear_map ⟧ (⟦ ⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n) ⟧ x) ⟧ i
-              ≡ ↑ℤ n * ⟦ ⟦ b.repr.to_linear_map ⟧ x ⟧ i
-        step x i = rw (LinearMap.lsmul_apply, LinearMap.map-smul b.repr.to_linear_map,
-            Finsupp.smul_apply, smul-eq-mul)
-
-        hker :
-            LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n))
-            ≤ LinearMap.ker (
-                Finsupp.map_range-linear_map (AddMonoidHom.to_int_linear_map (Int.cast_add_hom
-                  (ZMod n)))
-                ∘ₗ b.repr.to_linear_map)
-        hker = (LinearMap.range-le-ker_iff {τ₁₃ = RingHom.id ℤ}).1 (
-            LinearMap.ext λ x. Finsupp.ext λ i.
-              rw (LinearMap.comp_apply,
-                  LinearMap.comp_apply
-                    (Finsupp.map_range-linear_map (AddMonoidHom.to_int_linear_map (
-                      Int.cast_add_hom (ZMod n))))
-                    b.repr.to_linear_map)
-                (md_apply _ i
-                  ∙ ap (ℤ↑ {R = ZMod n}) (step x i)
-                  ∙ (ZMod.int_cast-ZMod-eq-zero_iff_dvd _ n).1 (dvd-mul_right _ _)
-                  ∙ sym (DFunLike.congr_fun (LinearMap.zero_apply _) i ∙ Finsupp.zero_apply)))
-
-        key : (x : G)
-            → ⟦ AddMonoidHom.to_zmod_linear_map n (
-                  LinearMap.to_add_monoid_hom (
-                    Submodule.lift_q
-                      (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))
-                      (Finsupp.map_range-linear_map (AddMonoidHom.to_int_linear_map (
-                          Int.cast_add_hom (ZMod n)))
-                        ∘ₗ b.repr.to_linear_map)
-                      hker)) ⟧
-                (Submodule.Quotient.mk x)
-              ≡ ⟦ Finsupp.map_range-linear_map {α = ι}
-                    (AddMonoidHom.to_int_linear_map (Int.cast_add_hom (ZMod n))) ⟧
-                  (⟦ b.repr.to_linear_map ⟧ x)
-        key x =
-            fun_ext⁻ (AddMonoidHom.coe-to_zmod_linear_map n _) _
-            ∙ fun_ext⁻ (LinearMap.to_add_monoid_hom-coe _) _
-            ∙ Submodule.lift_q_apply _ _ _
-            ∙ LinearMap.comp_apply _ _ _
-
-        mem : (x : G)
-            → ⟦ Finsupp.map_range-linear_map {α = ι}
-                  (AddMonoidHom.to_int_linear_map (Int.cast_add_hom (ZMod n))) ⟧
-                (⟦ b.repr.to_linear_map ⟧ x)
-              ≡ 𝟘
-            → x ∈ LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n))
-        mem x h = LinearMap.mem-range.1 (
-            ∣ (⟦ (LinearEquiv.symm b.repr).to_linear_map ⟧ (
-                Finsupp.map_range (λ (z : ℤ). Int.ediv z (↑ℤ n)) (in_eq (Int.zero-ediv (↑ℤ n)))
-                  (⟦ b.repr.to_linear_map ⟧ x)),
-              Injective.unfold (LinearEquiv.injective b.repr) _ _ (
-                rw (LinearMap.lsmul_apply, LinearEquiv.map-smul,
-                    LinearEquiv.coe-to_linear_map (LinearEquiv.symm b.repr),
-                    LinearEquiv.apply_symm_apply, ← LinearEquiv.coe-to_linear_map b.repr)
-                  (Finsupp.ext λ i.
-                    rw (Finsupp.smul_apply,
-                        Finsupp.map_range_apply {hf = in_eq (Int.zero-ediv (↑ℤ n))},
-                        smul-eq-mul {α = ℤ})
-                      (Int.mul-ediv_cancel' (
-                        (ZMod.int_cast-ZMod-eq-zero_iff_dvd _ n).0 (
-                          sym (md_apply _ i) ∙ DFunLike.congr_fun h i ∙ Finsupp.zero_apply)))))) ∣₁)
-
-        bij :
-            Bijective
-              ⟦ AddMonoidHom.to_zmod_linear_map n (
-                LinearMap.to_add_monoid_hom (
-                  Submodule.lift_q
-                    (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))
-                    (Finsupp.map_range-linear_map (AddMonoidHom.to_int_linear_map (
-                        Int.cast_add_hom (ZMod n)))
-                      ∘ₗ b.repr.to_linear_map)
-                    hker)) ⟧
-        bij =
-            Bijective.fold
-              ((Injective.iff_map-eq-zero _).1 λ a ha.
-                  obtain
-                    (Surjective.unfold
-                      (Submodule.mk_q-Surjective (LinearMap.range (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n))))
-                      a)
-                    λ x hx.
-                      rw (← hx, Submodule.mk_q_apply)
-                        ((Submodule.Quotient.mk-eq-zero (LinearMap.range
-                              (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))).1
-                          (mem x (
-                            sym (key x)
-                            ∙ DFunLike.congr_arg _ (sym (Submodule.mk_q_apply _ x) ∙ hx)
-                            ∙ ha))),
-                Surjective.fold λ y.
-                  obtain
-                    (Surjective.unfold
-                      (Finsupp.map_range-Surjective (λ z. ℤ↑ {R = ZMod n} z) (in_eq Int.cast-zero)
-                        ZMod.int_cast-Surjective)
-                      y)
-                    λ z hz.
-                      ∣ (Submodule.Quotient.mk (⟦ (LinearEquiv.symm b.repr).to_linear_map ⟧ z),
-                        rw (key, LinearEquiv.coe-to_linear_map b.repr,
-                            LinearEquiv.coe-to_linear_map (LinearEquiv.symm b.repr),
-                            LinearEquiv.apply_symm_apply)
-                          ((Finsupp.ext λ i.
-                              rw (Finsupp.map_range_apply {hf = in_eq Int.cast-zero})
-                                (md_apply z i))
-                            ∙ hz)) ∣₁)
-
-  pub basis_apply_eq-mk_q {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {n : ℕ}
-      ⦃nzn : NeZero n⦄ (b : Basis ι ℤ G) (i : ι)
-      → ⟦ basis b ⟧ᵇ i ≡ ⟦ mk_q {G = G} n ⟧ (⟦ b ⟧ᵇ i)
-  unfolding basis mk_q
-  basis_apply_eq-mk_q {G} {n} b i = Basis.apply_eq_iff.1 (
-      LinearEquiv.of_bijective_apply _ _
-      ∙ ap (DFunLike.coe _) (
-          fun_ext⁻
-            (AddMonoidHom.coe-of_class (Submodule.mk_q (LinearMap.range
-                (⟦ LinearMap.lsmul ℤ G ⟧ (↑ℤ n)))))
-            (⟦ b ⟧ᵇ i))
-      ∙ fun_ext⁻ (AddMonoidHom.coe-to_zmod_linear_map n _) _
-      ∙ fun_ext⁻ (LinearMap.to_add_monoid_hom-coe _) _
-      ∙ ap (DFunLike.coe _) (Submodule.mk_q_apply _ _)
-      ∙ Submodule.lift_q_apply _ _ _
-      ∙ LinearMap.comp_apply _ _ _
-      ∙ ap (DFunLike.coe _) (fun_ext⁻ (LinearEquiv.coe-to_linear_map _) _ ∙ Basis.repr_self b i)
-      ∙ Finsupp.map_range-linear_map_apply _ _
-      ∙ Finsupp.map_range-single
-      ∙ ap (Finsupp.single i) (
-          fun_ext⁻ (AddMonoidHom.coe-to_int_linear_map _) _
-          ∙ fun_ext⁻ Int.coe-cast_add_hom _
-          ∙ Int.cast-one))
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ where
-    -- The quotient `ModN G n` is a torsion group.
-    pub is_add_torsion : {n : ℕ} ⦃nzn : NeZero n⦄ → IsAddTorsion (ModN G n)
-    is_add_torsion {n} = IsAddTorsion.fold λ x. IsOfFinAddOrder.iff_nsmul-eq-zero.1 (
-        ∣ (n, (NeZero.pos n,
-          rw (← Nat.cast-smul-eq-nsmul (ZMod n) n x, CharP.cast-eq-zero (ZMod n) n,
-            zero-smul (ZMod n) x))) ∣₁)
-
-    mod _ ⦃finG : Module.Finite ℤ G⦄ {n : ℕ} ⦃nzn : NeZero n⦄ where
-      instance pub finite : Finite (ModN G n)
-      finite =
-          Module.Finite.of_fg_IsTorsion (ModN G n) (IsAddTorsion.iff_IsTorsion_int.0 is_add_torsion)
-
-      instance pub module_finite : Module.Finite (ZMod n) (ModN G n)
-      module_finite = Module.Finite.of_finite
-
-  pub nat_card-eq {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (n : ℕ) ⦃finG : Module.Finite ℤ G⦄
-      ⦃freeG : Module.Free ℤ G⦄ ⦃nzn : NeZero n⦄
-      → Nat.card (ModN G n) ≡ n ^ finrank ℤ G
-  nat_card-eq G n =
-      Nat.card_congr (LinearEquiv.to_equiv (basis (Module.Free.choose_basis ℤ G)).repr)
-      ∙ rw (Nat.card-eq-Fintype-card, Fintype.card-Finsupp, ZMod.card,
-          Module.finrank-eq-card-ChooseBasisIndex ℤ G)
-
-pub from ModN use
-    has_module as ModN-has_module, finite as ModN-finite, module_finite as ModN-module_finite
-
--- ── rulesets
-pub ruleset simps = (ModN.nat_card-eq)
+-- For a nonzero element `f` in a `F [X]`-module `S`, the dimension of S/⟨f⟩ as an
+-- `F`-vector space is the degree of the norm of `f` relative to `F [X]`.
+pub finrank-quotient-span-eq-nat_degree-norm {ℓ κ μ} :
+    {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rS : CommRing S⦄ ⦃domS : IsDomain S⦄
+    {F : Type μ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃algFS : Algebra (F [X]) S⦄ ⦃finι : Finite ι⦄
+    ⦃algFS' : Algebra F S⦄ ⦃stF : IsScalarTower F (F [X]) S⦄ (b : Basis ι (F [X]) S) {f : S}
+    (hf : f ≢ 𝟘)
+    → finrank F (S ⧸ Ideal.span ｛ f ｝ˢ) ≡ Polynomial.nat_degree (⟦ Algebra.norm (F [X]) {S = S} ⟧ f)
+unfolding AdjoinRoot.power_basis
+finrank-quotient-span-eq-nat_degree-norm {ι} {F} b {f} hf =
+    let instance fι = Fintype.of_finite ι in
+    let h = (Iff.not Ideal.span-singleton-eq-bot).1 hf in
+    sym (
+      Polynomial.nat_degree-eq_of_degree-eq (Polynomial.degree-eq-degree_of_Associated
+        (Associated.norm-prod_smith b hf))
+      ∙ Polynomial.nat_degree-prod _ _ (λ i _. Ideal.smith_coeffs-ne-zero b _ h i)
+      ∙ Finset.sum_congr refl (λ i _.
+        sym
+          unfold AdjoinRoot in
+            PowerBasis.finrank ⦃cS = _⦄
+              (AdjoinRoot.power_basis (Ideal.smith_coeffs-ne-zero b _ h i)))
+      ∙ sym (Ideal.finrank-quotient-eq-sum F h b))

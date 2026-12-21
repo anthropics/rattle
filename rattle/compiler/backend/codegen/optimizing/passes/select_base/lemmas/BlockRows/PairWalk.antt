@@ -1,347 +1,409 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A pair of lines in the walk up a block.
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.abi_theory.specs.Signed use places_at
-from Rattle.ids.types use Label, Signatures
+-- What selection asks of two neighboring lines taken as a pair.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Label
 use Rattle.mid.specs.Graph as Mid
 from Rattle.mid.specs.Graph use plain
-from Rattle.mid.specs.Shape use line_writes
-from Rattle.mid.types use Func as MidFunc
-from Rattle.select_base.specs.Emits use Frame-then
-from Rattle.select_base.specs.Lemmas.BlockRows.Lines use Frame-same, past_same, row_same
-from Rattle.select_base.specs.Lemmas.BlockRows.Pairing use Here-back, both_at, frame_back
-from Rattle.select_base.specs.Lemmas.BlockRows.Turning use
-    Grew-Turned, InBlock, ReadIn, Ready-read, Ready-turned, Ready-up, StepUp, TurnedIn, Walking,
-    WantedFrom, read-Live, turn_step
-from Rattle.select_base.specs.Lemmas.BlockRows.Wanted use
-    Grew-less, Walked-same, in_block, in_code, in_frame, in_graph, in_then, point_up, row_Line,
-    wider_up
-from Rattle.select_base.specs.Steps use LineAt, LineStep, PairAt, Turned, backed
+from Rattle.mid.specs.Meaning use havoc, nothing, set, write
+from Rattle.mid.specs.Shape use Below, line_reads, line_writes
+from Rattle.mid.specs.Tags.Inst use the_type as InstEnum-the_type
+from Rattle.mid.types use Func as MidFunc, Inst as MidInst
+from Rattle.select_base.specs.Emits use Frame-then, decide_T, not_yes, or_left, or_right
+from Rattle.select_base.specs.Lemmas.BlockRows.Kept use Kept-Fine, Kept-frame, both_yes
+from Rattle.select_base.specs.Lemmas.BlockRows.Lines use Frame-same, one_key, past_same
+from Rattle.select_base.specs.Lemmas.BlockRows.Sealing use block_Within
+from Rattle.select_base.specs.Lemmas.BlockRows.Wanted use t_not
+from Rattle.select_base.specs.Steps use IsPlain, PairAt, PairEnds, PairHere, backed
 from Rattle.select_base.specs.Views use
-    Did, Fine, Point, ReadAt, Ready, SameFrame, SeenBefore, block_of, code_of, frame_of, graph_of,
-    line_here, live_of, mid_block, names_∙, noted_of, out, past_of, place_of, point_of, reading_of,
-    row_line, row_of, source, tables, written_of
+    Fine, Kept, PairSelected, Ready, SameFrame, block_of, frame_of, graph_of, live_of, mid_block,
+    out, past_of, reading_of, row_of, source, written_of
 from Rattle.select_base.types use cx-Cx as Cx
-from Rattle.selected.specs.Built use Finally, Frame, Grew, Selects, Walked
+from Rattle.selected.specs.Built use Frame, SelectsBoth, choice_of
 from Rattle.selected.specs.Chip use Chip
-from Rattle.selected.specs.Lemmas.Built use
-    Appended-then, Grew-by, Grew-then, Walked-both, Walked-on
-from Rattle.selected.specs.Selected use Live, Passes
+from Rattle.selected.specs.Lemmas.Kit use Runs-map
+from Rattle.selected.specs.Lemmas.Lines use after_weaker
+from Rattle.selected.specs.Selected use Choice, Joins, Live
+from Rattle.simplify_theory.specs.Uses use output
+from Rattle.std_lemmas.specs.Tagged use tag_of
 from Rattle.wide_low.specs.Func use Func
-from Rattle.wide_low.specs.Grown use Appended, pushed
+from Rattle.wide_low.specs.Graph use Graph, graph
 from Rattle.wide_low.specs.Target use Target
-from Rattle.wide_low.types use Inst, Term as LowTerm
+from Rattle.wide_low.types use Inst
 from Rattle.wide_run.specs.Places use Places
-from RattleLemmas.Proofs.Tests use either_passes
-from RattleLemmas.Tests use Passes as T, is_one_of
-from native.List use drop
-from std.List use List, [], reverse, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
-from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Tests use both_pass, not_listed
+from RattleLemmas.Tests use OneOf, Passes, is_one_of
+from native.Decide use ℕ_discrete
+from native.List use get_or
+from std.Bool use false, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ⊎_elim
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌≡◌
+
+-- a line of any kind but a call
+pub not_call {𝓁 ≥ 1} : (i : MidInst)
+    → OneOf
+        [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25,
+          26 ]
+        (tag_of (InstEnum-the_type {𝓁}) i)
+    → IsPlain i
+not_call MidInst.Nop key = λ f. refl
+not_call (MidInst.Move d a) key = λ f. refl
+not_call (MidInst.Bin o s d a b) key = λ f. refl
+not_call (MidInst.Div o s d a b) key = λ f. refl
+not_call (MidInst.Un o s d a) key = λ f. refl
+not_call (MidInst.Zext w d a) key = λ f. refl
+not_call (MidInst.Sext w s d a) key = λ f. refl
+not_call (MidInst.AssumeFits w d a) key = λ f. refl
+not_call (MidInst.AssumeIs d a w) key = λ f. refl
+not_call (MidInst.Set t d) key = λ f. refl
+not_call (MidInst.Select t d a b) key = λ f. refl
+not_call (MidInst.Lea d a) key = λ f. refl
+not_call (MidInst.Load w d a) key = λ f. refl
+not_call (MidInst.Store w a v) key = λ f. refl
+not_call (MidInst.Copy d a n k) key = λ f. refl
+not_call (MidInst.Bulk d a n k) key = λ f. refl
+not_call (MidInst.FloatBin o f d a b) key = λ f. refl
+not_call (MidInst.Three o d a b f) key = λ f. refl
+not_call (MidInst.Block o hi d a b f) key = λ f. refl
+not_call (MidInst.Lanes o f d a b) key = λ f. refl
+not_call (MidInst.Address d f) key = λ f. refl
+not_call (MidInst.FloatNeg f d a) key = λ f. refl
+not_call (MidInst.IntToFloat f s d a) key = λ f. refl
+not_call (MidInst.FloatToInt f s d a) key = λ f. refl
+not_call (MidInst.FloatToFloat f d a) key = λ f. refl
+not_call (MidInst.Havoc d) key = λ f. refl
+not_call (MidInst.Call g a r) key = absurd (
+    not_listed [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23,
+        24, 25, 26 ]
+      19 tt key)
+
+abbrev written : Option ℕ → List ℕ
+written none = []
+written (some d) = [ d ]
+
+-- what a line writes, by what its output is
+pub writes_output : (i : MidInst) → line_writes (Mid.plain i) ≡ written (output i)
+writes_output MidInst.Nop = refl
+writes_output (MidInst.Move d a) = refl
+writes_output (MidInst.Bin o s d a b) = refl
+writes_output (MidInst.Div o s d a b) = refl
+writes_output (MidInst.Un o s d a) = refl
+writes_output (MidInst.Zext w d a) = refl
+writes_output (MidInst.Sext w s d a) = refl
+writes_output (MidInst.AssumeFits w d a) = refl
+writes_output (MidInst.AssumeIs d a w) = refl
+writes_output (MidInst.Set t d) = refl
+writes_output (MidInst.Select t d a b) = refl
+writes_output (MidInst.Lea d a) = refl
+writes_output (MidInst.Load w d a) = refl
+writes_output (MidInst.Store w a v) = refl
+writes_output (MidInst.Copy d a n k) = refl
+writes_output (MidInst.Bulk d a n k) = refl
+writes_output (MidInst.FloatBin o f d a b) = refl
+writes_output (MidInst.Three o d a b f) = refl
+writes_output (MidInst.Block o hi d a b f) = refl
+writes_output (MidInst.Lanes o f d a b) = refl
+writes_output (MidInst.Address d f) = refl
+writes_output (MidInst.FloatNeg f d a) = refl
+writes_output (MidInst.IntToFloat f s d a) = refl
+writes_output (MidInst.FloatToInt f s d a) = refl
+writes_output (MidInst.FloatToFloat f d a) = refl
+writes_output (MidInst.Havoc d) = refl
+writes_output (MidInst.Call g a r) = refl
+
+-- a line that writes nothing is apart from any other
+pub apart_none :
+    (i : MidInst) (r : ℕ) → output i ≡ none → Passes (not (is_one_of (line_writes (Mid.plain i)) r))
+apart_none i r e = rw (writes_output i, e) tt
+
+-- a line that writes d is apart from a list of reads without d
+pub apart_some : (i : MidInst) (d r : ℕ) (reads : List ℕ)
+    → output i ≡ some d
+    → is_one_of reads d ≡ false
+    → Passes (is_one_of reads r)
+    → Passes (not (is_one_of (line_writes (Mid.plain i)) r))
+apart_some i d r reads e absent t =
+    rw (writes_output i, e)
+      (not_yes (is_one_of [ d ] r) λ u. let same = one_key d r u in absurd (rw (same, absent) at t))
+
+pub below_of : (a b : ℕ) → a ≤ b → ¬ (b ≡ a) → a < b
+below_of a b l n = by (ℕ_discrete a b)
+  where
+    by : Dec (a ≡ b) → a < b
+    by (yes q) = absurd (n (sym q))
+    by (no m) = omega
+
+-- the register that a line writes is one of those that it lists
+pub reg_Below :
+    (i : MidInst) (d n : ℕ) → Below n (line_writes (Mid.plain i)) → output i ≡ some d → d < n
+reg_Below i d n h e = (rw (writes_output i, e) at h).0
 
 mod _ {S O C : Type 0} {τ : Target O C} (χ : Chip τ) where
-  -- what depends on these stands for c if it stands for c₁
-  six : (c c₁ : Cx S O C) (F : Mid.Graph → Frame χ → ℕ → ℕ → List Mid.Line → Live → Type 0)
+  -- a row of the block is a row of the function
+  pub row_low : (c : Cx S O C)
+      → Ready χ c
+      → (row : ℕ) → row < c.first + (mid_block c).insts.len
+      → row < (source c).ninsts
+  row_low c r row less =
+      let inside = block_Within (source c) (block_of c) r.read r.shaped r.in_source in
+      omega r.block_row
+
+  -- the line here and the one before it make a pair
+  pub pair_ends : (c : Cx S O C)
+      → Ready χ c
+      → c.at < c.first + (mid_block c).insts.len
+      → c.first < c.at
+      → IsPlain (get_or (source c).insts (c.at - 1) MidInst.Nop)
+      → IsPlain (get_or (source c).insts c.at MidInst.Nop)
+      → ((r : ℕ)
+          → Passes (is_one_of (line_reads (Mid.plain (get_or (source c).insts c.at MidInst.Nop))) r)
+          → Passes (not (
+              is_one_of
+                (line_writes (Mid.plain (get_or (source c).insts (c.at - 1) MidInst.Nop)))
+                r)))
+      → PairEnds c
+  pair_ends c ready less more p q apart =
+      let e : c.at - 1 + 1 ≡ c.at = omega in
+      (more, get_or (source c).insts (c.at - 1) MidInst.Nop,
+        get_or (source c).insts c.at MidInst.Nop,
+        record {
+          inside = omega;
+          first = refl;
+          second = rw e refl;
+          first_plain = p (source c);
+          second_plain = q (source c);
+          apart = apart;
+        })
+
+mod _ {S O C : Type 0} where
+  -- the lines of a pair, read from where they stand
+  pub here_self : (b : Cx S O C) (i j : MidInst)
+      → PairHere b i j
+      → PairHere b
+          (get_or (source b).insts b.at MidInst.Nop)
+          (get_or (source b).insts (b.at + 1) MidInst.Nop)
+  here_self b i j h = rw (h.first, h.second) h
+
+  pub here_on : (b c : Cx S O C) (i j : MidInst) → SameFrame b c → PairHere b i j → PairHere c i j
+  here_on b c i j f h = record {
+    inside = rw (f.same_at, f.same_first, f.same_source, f.same_block) h.inside;
+    first = rw (f.same_at, f.same_source) h.first;
+    second = rw (f.same_at, f.same_source) h.second;
+    first_plain = rw f.same_source h.first_plain;
+    second_plain = rw f.same_source h.second_plain;
+    apart = h.apart;
+  }
+
+  pub Here-back : (b c : Cx S O C) (i j : MidInst) → SameFrame b c → PairHere c i j → PairHere b i j
+  Here-back b c i j f h = record {
+    inside = rw (← f.same_at, ← f.same_first, ← f.same_source, ← f.same_block) h.inside;
+    first = rw (← f.same_at, ← f.same_source) h.first;
+    second = rw (← f.same_at, ← f.same_source) h.second;
+    first_plain = rw (← f.same_source) h.first_plain;
+    second_plain = rw (← f.same_source) h.second_plain;
+    apart = h.apart;
+  }
+
+  pub frame_back : (c c' : Cx S O C) → SameFrame c c' → SameFrame (backed c) (backed c')
+  frame_back c c' f = record {
+    same_source = f.same_source;
+    same_block = f.same_block;
+    same_first = f.same_first;
+    same_at = rw f.same_at refl;
+    same_kept = f.same_kept;
+    same_names = f.same_names;
+    same_id = f.same_id;
+    cases_grew = f.cases_grew;
+    rows_grew = f.rows_grew;
+    same_blocks = f.same_blocks;
+    same_flow = f.same_flow;
+    same_graph = f.same_graph;
+    seen_stay = f.seen_stay;
+    same_point = rw (f.same_source, f.same_block, f.same_first, f.same_at) refl;
+  }
+
+  -- a pair that ends here ends here in a context with the same frame
+  pub ends_on : (c c' : Cx S O C) → SameFrame c c' → PairEnds c → PairEnds c'
+  ends_on c c' f e = (rw (f.same_first, f.same_at) e.0, e.1, e.2,
+      here_on (backed c) (backed c') e.1 e.2 (frame_back c c' f) e.3)
+
+  -- c and c' with the line in hand one back
+  pub Kept-back : (c c' : Cx S O C) → Kept c c' → Kept (backed c) (backed c')
+  Kept-back c c' k = record {
+    seen_stay = k.seen_stay;
+    same_source = k.same_source;
+    same_out = k.same_out;
+    same_block = k.same_block;
+    same_first = k.same_first;
+    same_at = rw k.same_at refl;
+    same_kept = k.same_kept;
+    same_names = k.same_names;
+    same_outcome = k.same_outcome;
+    same_flow = k.same_flow;
+    same_graph = k.same_graph;
+    same_noted = k.same_noted;
+    same_nreads = k.same_nreads;
+    same_full = k.same_full;
+  }
+
+mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (π : ℕ → Places) (G : Mid.Graph) (L : Graph τ)
+    (κ : Choice χ) where
+  -- the after of two lines covers what stood after them
+  Joins-fewer :
+      (past : List Mid.Line) (live after after' : Live) (i j : MidInst) (code : List (Inst O))
+      → ((r : ℕ) → Passes (after' r) → Passes (after r))
+      → Joins π G L κ past live i j code after
+      → Joins π G L κ past live i j code after'
+  Joins-fewer past live after after' i j code less b area ρ m t first p st nothing q = λ e' q'.
+      Runs-map code t m _ _
+        (λ t' m' a. after_weaker π G L κ after after' ρ area m e' first t' m' less a)
+        (b area ρ m t first p st nothing q e' q')
+  Joins-fewer past live after after' i j code less b area ρ m t first p st (set d v) q = λ e' q'.
+      Runs-map code t m _ _
+        (λ t' m' a. after_weaker π G L κ after after' (update ρ d v) area m e' first t' m' less a)
+        (b area ρ m t first p st (set d v) q e' q')
+  Joins-fewer past live after after' i j code less b area ρ m t first p st (havoc d) q =
+      b area ρ m t first p st (havoc d) q
+  Joins-fewer past live after after' i j code less b area ρ m t first p st (write w) q = λ e' q'.
+      Runs-map code t m _ _
+        (λ t' m' a. after_weaker π G L κ after after' ρ area w e' first t' m' less a)
+        (b area ρ m t first p st (write w) q e' q')
+
+mod _ {S O C : Type 0} {τ : Target O C} (χ : Chip τ) where
+  pub both_at :
+      (π : ℕ → Places) (c c₁ : Cx S O C) (f : Func O C) (live : Live) (i j : MidInst)
+      (code : List (Inst O)) (a : Live)
       → SameFrame c c₁
       → row_of c₁ ≡ row_of c
-      → live_of c₁ ≡ live_of c
-      → F (graph_of c₁) (frame_of χ c₁) (block_of c₁) (row_of c₁) (past_of c₁) (live_of c₁)
-      → F (graph_of c) (frame_of χ c) (block_of c) (row_of c) (past_of c) (live_of c)
-  six c c₁ F f row live x =
-      let graph_eq : graph_of c₁ ≡ graph_of c = ap (λ (g : MidFunc). Mid.graph g) f.same_source in
-      let block_eq : block_of c₁ ≡ block_of c = ap (λ (l : Label). l.id) f.same_block in
-      subst (λ (a : Live). F (graph_of c) (frame_of χ c) (block_of c) (row_of c) (past_of c) a) live
+      → SelectsBoth π
+          (graph_of c₁)
+          (frame_of χ c₁)
+          (block_of c₁)
+          (row_of c₁)
+          f
+          (past_of c₁)
+          live i j code a
+      → SelectsBoth π
+          (graph_of c)
+          (frame_of χ c)
+          (block_of c)
+          (row_of c)
+          f
+          (past_of c)
+          live i j code a
+  both_at π c c₁ f live i j code a frame row s =
+      let graph_eq : graph_of c₁ ≡ graph_of c =
+        ap (λ (g : MidFunc). Mid.graph g) frame.same_source in
+      let block_eq : block_of c₁ ≡ block_of c = ap (λ (l : Label). l.id) frame.same_block in
+      subst
+        (λ (x : List Mid.Line).
+          SelectsBoth π (graph_of c) (frame_of χ c) (block_of c) (row_of c) f x live i j code a)
+        (past_same c c₁ frame)
         (subst
-          (λ (p : List Mid.Line).
-            F (graph_of c) (frame_of χ c) (block_of c) (row_of c) p (live_of c₁))
-          (past_same c c₁ f)
-          (subst (λ (r : ℕ). F (graph_of c) (frame_of χ c) (block_of c) r (past_of c₁) (live_of c₁))
-            row
+          (λ (x : ℕ).
+            SelectsBoth π (graph_of c) (frame_of χ c) (block_of c) x f (past_of c₁) live i j code a)
+          row
+          (subst
+            (λ (x : ℕ).
+              SelectsBoth π (graph_of c) (frame_of χ c) x (row_of c₁) f (past_of c₁) live i j code
+                a)
+            block_eq
             (subst
-              (λ (b : ℕ). F (graph_of c) (frame_of χ c) b (row_of c₁) (past_of c₁) (live_of c₁))
-              block_eq
+              (λ (x : Frame χ).
+                SelectsBoth π (graph_of c) x (block_of c₁) (row_of c₁) f (past_of c₁) live i j code
+                  a)
+              (Frame-same χ c c₁ frame)
               (subst
-                (λ (fr : Frame χ).
-                  F (graph_of c) fr (block_of c₁) (row_of c₁) (past_of c₁) (live_of c₁))
-                (Frame-same χ c c₁ f)
-                (subst
-                  (λ (g : Mid.Graph).
-                    F g (frame_of χ c₁) (block_of c₁) (row_of c₁) (past_of c₁) (live_of c₁))
-                  graph_eq x)))))
+                (λ (x : Mid.Graph).
+                  SelectsBoth π x (frame_of χ c₁) (block_of c₁) (row_of c₁) f (past_of c₁) live i j
+                    code a)
+                graph_eq s))))
 
-  -- a step that wrote no code and kept the frame does not change what comes after it
-  step_back : (s : Signatures) (c c₁ c₂ : Cx S O C) (code : List (Inst O)) (l : Mid.Line)
-      → SameFrame c c₁
-      → row_of c₁ ≡ row_of c
-      → live_of c₁ ≡ live_of c
-      → LineStep χ s c₁ c₂ code l
-      → LineStep χ s c c₂ code l
-  step_back s c c₁ c₂ code (Mid.plain i) f row live x =
-      six c c₁ (λ G fr b r p a. Selects (places_at s) G fr b r (out c₂) p (reading_of c₂) i code a)
-        f row live x
-  step_back s c c₁ c₂ code (Mid.call g args results) f row live x =
-      six c c₁
-        (λ G fr b r p a.
-          (before later : List (Inst O)) × (code ≡ before ++ (Inst.Call record { id = g } ∷ later))
-          × Finally (places_at s) G fr b r (out c₂) λ L κ h.
-            Passes (places_at s) G L κ p (reading_of c₂) record { id = g } args results before later
-              a)
-        f row live x
+  both_fewer :
+      (π : ℕ → Places) (c : Cx S O C) (f : Func O C) (live a a' : Live) (i j : MidInst)
+      (code : List (Inst O))
+      → ((r : ℕ) → Passes (a' r) → Passes (a r))
+      → SelectsBoth π
+          (graph_of c)
+          (frame_of χ c)
+          (block_of c)
+          (row_of c)
+          f
+          (past_of c)
+          live i j code a
+      → SelectsBoth π
+          (graph_of c)
+          (frame_of χ c)
+          (block_of c)
+          (row_of c)
+          f
+          (past_of c)
+          live i j code a'
+  both_fewer π c f live a a' i j code less s live₀ enter g grew whole =
+      Joins-fewer π (graph_of c) (graph τ g) (choice_of (frame_of χ c) live₀ enter) (past_of c) live
+        a a' i j code less (s live₀ enter g grew whole)
 
-  pub Did-line :
-      (s : Signatures) (c c₁ c₂ : Cx S O C) → Did χ c c₁ [] → LineAt χ s c₁ c₂ → LineAt χ s c c₂
-  Did-line s c c₁ c₂ d l =
-      let f = d.1 in
-      let here : line_here c₁ ≡ line_here c = rw (f.same_source, f.same_at) refl in
-      (l.0, Frame-then f l.1,
+  -- both lines' writes are marked dead, the point steps back, and the two are selected
+  pub pair_at : (c k₁ k₂ c' : Cx S O C) (i j : MidInst)
+      → c.first < c.at
+      → PairHere (backed c) i j
+      → ((q : ℕ) → live_of k₁ q ≡ (live_of c q && not (is_one_of (written_of c) q)))
+      → Kept c k₁
+      → ((q : ℕ) → live_of k₂ q ≡ (live_of k₁ q && not (is_one_of (written_of (backed k₁)) q)))
+      → Kept (backed k₁) k₂
+      → PairSelected χ k₂ c' i j
+      → PairAt χ c c'
+  pair_at c k₁ k₂ c' i j more h rel₁ e₁ rel₂ e₂ l =
+      let b₁ = Kept-back c k₁ e₁ in
+      let frame : SameFrame (backed c) k₂ =
+        Frame-then (Kept-frame (backed c) (backed k₁) b₁) (Kept-frame (backed k₁) k₂ e₂) in
+      let up : c.at - 1 + 1 ≡ c.at = omega in
+      let row_j : get_or (source c).insts c.at MidInst.Nop ≡ j = rw up at h.second in
+      let wrote_j : written_of c ≡ line_writes (plain j) = rw (row_j, h.second_plain) refl in
+      let wrote_i : written_of (backed k₁) ≡ line_writes (plain i) =
+        rw (e₁.same_source, e₁.same_at, h.first, h.first_plain) refl in
+      (l.0, Frame-then frame l.1, more,
         λ fine.
           let q = l.2 fine in
-          let p = d.2 q.0 in
-          let row : row_of c₁ ≡ row_of c = row_same c c₁ [] f p.1 in
-          let live : live_of c₁ ≡ live_of c = fun_ext λ r. p.1.same_live r in
-          (p.0, q.1, Appended-then p.1.rows q.2,
-            step_back s c c₁ c₂ q.1 (line_here c) f row live (rw here at q.3),
-            λ r t. let v = q.4 r t in (rw (← p.1.same_live r) v.0, rw here at v.1)))
-
-  pub Did-pair : (c c₁ c₂ : Cx S O C) → Did χ c c₁ [] → PairAt χ c₁ c₂ → PairAt χ c c₂
-  Did-pair c c₁ c₂ d l =
-      let f = d.1 in
-      let b = frame_back c c₁ f in
-      (l.0, Frame-then b l.1, rw (← f.same_first, ← f.same_at) l.2,
-        λ fine.
-          let q = l.3 fine in
-          let p = d.2 q.0 in
-          let row : row_of c₁ ≡ row_of c = row_same c c₁ [] f p.1 in
-          let live : live_of c₁ ≡ live_of c = fun_ext λ r. p.1.same_live r in
-          (p.0, q.1, Appended-then p.1.rows q.2, q.3, q.4,
-            Here-back (backed c) (backed c₁) q.3 q.4 b q.5,
-            λ π. rw live at (
-              both_at χ π (backed c) (backed c₁) (out c₂) (reading_of c₂) q.3 q.4 q.1 (live_of c₁) b
-                row (q.6 π)),
-            λ r t. let v = q.7 r t in (rw (← p.1.same_live r) v.0, v.1, v.2)))
-
-  -- two lines up: the pair selected, what it read joined, its rows turned round
-  pub walk_pair : (s : Signatures) (c cx c₁ c₂ c₃ c₄ : Cx S O C) (row : ℕ) (term : LowTerm C)
-      → Walking χ s c cx row term
-      → StepUp cx c₁
-      → c₁.at < c₁.first + (mid_block c₁).insts.len
-      → PairAt χ c₁ c₂
-      → ReadIn c₂ c₃
-      → TurnedIn c₃ c₄ (out c₁).ninsts
-      → Walking χ s c c₄ row term
-  walk_pair s c cx c₁ c₂ c₃ c₄ row term w u less pair rd tn =
-      let r₃ = Ready-read χ c₂ c₃ pair.0 rd in
-      let r₄ = Ready-turned χ c₃ c₄ _ r₃ tn in
-      let t = tn.turned in
-      record {
-        ready = r₄;
-        same = record {
-          same_source =
-              rw (tn.same_source, rd.same_source, pair.1.same_source, u.same_source)
-                w.same.same_source;
-          same_block =
-              rw (tn.same_block, rd.same_block, pair.1.same_block, u.same_block) w.same.same_block;
-          same_first =
-              rw (tn.same_first, rd.same_first, pair.1.same_first, u.same_first) w.same.same_first;
-          same_kept =
-              rw (tn.same_kept, rd.same_kept, pair.1.same_kept, u.same_kept) w.same.same_kept;
-          same_names = names_∙ tn.same_names (
-              names_∙ rd.same_names
-                (names_∙ pair.1.same_names (names_∙ u.same_names w.same.same_names)));
-          same_id = rw (tn.turned.same_id, rd.same_out, pair.1.same_id, u.same_out) w.same.same_id;
-          same_flow =
-              rw (tn.same_tables, rd.same_flow, pair.1.same_flow, u.same_tables) w.same.same_flow;
-          same_graph =
-              rw (tn.same_tables, rd.same_graph, pair.1.same_graph, u.same_tables)
-                w.same.same_graph;
-        };
-        nothing = rw tn.same_tables rd.nothing;
-        seen = seen_step;
-        fine = walk_Fine;
-      }
-    where
-      π : ℕ → Places
-      π = places_at s
-
-      t : Turned (out c₃) (out c₄) (out c₁).ninsts
-      t = tn.turned
-
-      b₁ : Cx S O C
-      b₁ = backed c₁
-
-      r₁_of : Ready χ c₁
-      r₁_of = Ready-up χ cx c₁ w.ready u w.nothing
-
-      e_up : InBlock cx c₁
-      e_up = record {
-        same_source = u.same_source;
-        same_block = u.same_block;
-        same_first = u.same_first;
-        same_kept = u.same_kept;
-        same_names = u.same_names;
-        same_id = rw u.same_out refl;
-        same_flow = rw u.same_tables;
-        same_graph = rw u.same_tables;
-      }
-
-      live₄ : (r : ℕ) → live_of c₄ r ≡ reading_of c₂ r
-      live₄ r = rw (tn.same_source, tn.same_tables, tn.same_block) (read-Live χ c₂ c₃ pair.0 rd r)
-
-      walk_Fine :
-          Fine c₄
-          → Fine c
-            × (code : List (Inst O)) × Walked
-                (places_at s)
-                (graph_of c)
-                (frame_of χ c)
-                (block_of c)
-                row
-                (out c₄)
-                (code_of c)
-                term
-                (place_of c₄)
-                (live_of c₄)
-                code
-            × (pushed (out c₄) row ≡ reverse code)
-            × (row ≡ row_of c₄)
-            × ((r : ℕ)
-                → T (live_of c₄ r)
-                → T (WantedFrom c (place_of c₄) r) ⊎ ReadAt (point_of c₄) r)
-            × Grew (block_of c) row (out c) (out c₄)
-      walk_Fine f₄ =
-          let f₃ : Fine c₃ =
-            (sym t.same_full ∙ f₄.0, rw tn.same_outcome at f₄.1, rw tn.same_tables at f₄.2) in
-          let f₂ : Fine c₂ =
-            (rw rd.same_out at f₃.0, rw rd.same_outcome at f₃.1, rw rd.same_full at f₃.2) in
-          let q = pair.3 f₂ in
-          let f₀ : Fine cx =
-            (rw u.same_out at q.0.0, rw u.same_outcome at q.0.1, rw u.same_tables at q.0.2) in
-          let p = w.fine f₀ in
-          let in₁ = in_then c cx c₁ w.same e_up in
-          let row₁ : row ≡ row_of c₁ = p.4 ∙ sym (rw (u.same_out, u.same_block) refl) in
-          let low : row ≤ (out c₁).ninsts = rw row₁ (r₁_of.below q.0.0) in
-          let a = q.2 in
-          let later : (out c₁).ninsts ≤ (out c₂).ninsts = omega a.rows in
-          let turned₁ : Grew (block_of c) row (out c₂) (out c₄) = rw (← rd.same_out) (
-            Grew-less (block_of c) row (out c₁).ninsts (out c₃) (out c₄) low
-              (Grew-Turned (block_of c) (out c₁).ninsts (out c₃) (out c₄) t)) in
-          let grew₀ : Grew (block_of c) row (out cx) (out c₄) =
-            rw (← u.same_out) (Grew-then (Grew-by low a) turned₁) in
-          let more : c₁.first < c₁.at = pair.2 in
-          let i = q.3 in
-          let j = q.4 in
-          let h = q.5 in
-          let place₁ : suc (place_of c₁) ≡ place_of cx = omega (u.up, u.same_first, u.inside) in
-          let place₂ : suc (place_of b₁) ≡ place_of c₁ = omega more in
-          let same_live : live_of c₁ ≡ live_of cx =
-            fun_ext λ r. rw (u.same_source, u.same_tables, u.same_block) refl in
-          let w₀ =
-            Walked-on π (graph_of c) (frame_of χ c) (block_of c) row (place_of cx) (out cx) (out c₄)
-              (code_of c) term (live_of cx) p.1 grew₀ p.2 in
-          let w₁ : Walked π (graph_of c₁) (frame_of χ c₁) (block_of c₁) (row_of c₁) (out c₄)
-              (code_of c₁) term (suc (suc (place_of b₁))) (live_of c₁) p.1 =
-            rw (place₂, place₁, same_live)
-              (Walked-same χ π (graph_of c) (graph_of c₁) (frame_of χ c) (frame_of χ c₁)
-                (block_of c) (block_of c₁) row (row_of c₁) (out c₄) (code_of c) (code_of c₁) term
-                (place_of cx) (live_of cx) p.1 (sym (in_graph c c₁ in₁)) (sym (in_frame χ c c₁ in₁))
-                (sym (in_block c c₁ in₁)) row₁ (sym (in_code c c₁ in₁)) w₀) in
-          let d₁ = row_Line χ c₁ b₁.at r₁_of (omega more) (omega h.inside) in
-          let d₂ = row_Line χ c₁ (b₁.at + 1) r₁_of (omega more) h.inside in
-          let p₂ : (b₁.at + 1) - c₁.first ≡ suc (place_of b₁) = omega more in
-          let d₂' = rw p₂ at d₂ in
-          let e₁ : row_line c₁ b₁.at ≡ plain i = rw (h.first, h.first_plain) refl in
-          let e₂ : row_line c₁ (b₁.at + 1) ≡ plain j = rw (h.second, h.second_plain) refl in
-          let e₀ : drop (place_of b₁) (code_of c₁).0
-              ≡ plain i ∷ (plain j ∷ drop (suc (suc (place_of b₁))) (code_of c₁).0) =
-            rw (d₁, e₁, d₂', e₂) refl in
-          let g₀ : Grew (block_of c₁) row (out c₂) (out c₄) = rw (in_block c c₁ in₁) turned₁ in
-          let g₁ = subst (λ (x : ℕ). Grew (block_of c₁) x (out c₂) (out c₄)) row₁ g₀ in
-          let w₂ =
-            Walked-both π (graph_of c₁) (frame_of χ c₁) (block_of c₁) (row_of c₁) (place_of b₁)
-              (out c₄) (code_of c₁) term (reading_of c₂) (live_of c₁) i j _ q.1 p.1 e₀
-              (λ live₀ enter g more₂ whole. q.6 π live₀ enter g (Grew-then g₁ more₂) whole) w₁ in
-          let place₄ : place_of c₄ ≡ place_of b₁ =
-            rw (tn.same_at, tn.same_first, rd.same_at, rd.same_first, pair.1.same_at,
-                pair.1.same_first)
-              refl in
-          let w₃ : Walked π (graph_of c) (frame_of χ c) (block_of c) row (out c₄) (code_of c) term
-              (place_of c₄) (live_of c₄) (q.1 ++ p.1) =
-            rw (place₄, fun_ext live₄)
-              (Walked-same χ π (graph_of c₁) (graph_of c) (frame_of χ c₁) (frame_of χ c)
-                (block_of c₁) (block_of c) (row_of c₁) row (out c₄) (code_of c₁) (code_of c) term
-                (place_of b₁) (reading_of c₂) (q.1 ++ p.1) (in_graph c c₁ in₁) (in_frame χ c c₁ in₁)
-                (in_block c c₁ in₁) (sym row₁) (in_code c c₁ in₁) w₂) in
-          (p.0, q.1 ++ p.1, w₃,
-            turn_step (out c₁) (out c₃) (out c₄) row q.1 p.1 low
-              (subst (λ (f : Func O C). pushed f row ≡ reverse p.1) (sym u.same_out) p.3)
-              (subst (λ (f : Func O C). Appended (out c₁) f q.1) (sym rd.same_out) a) t,
-            row₁
-              ∙ rw (tn.same_block, rd.same_block, pair.1.same_block, t.same_blocks, rd.same_out,
-                    a.blocks)
-                  refl,
-            λ r h₀.
-              let h' : T (reading_of c₂ r) = rw (live₄ r) at h₀ in
-              let point₃ : point_of c₄ ≡ point_of c₂ =
-                rw (tn.same_source, tn.same_block, tn.same_first, tn.same_at, rd.same_source,
-                    rd.same_block, rd.same_first, rd.same_at)
-                  refl in
-              let want : WantedFrom c₁ (place_of b₁) ≡ WantedFrom c (place_of c₄) =
-                rw (place₄, in_code c c₁ in₁, in_block c c₁ in₁, in₁.same_flow, in₁.same_graph)
-                  refl in
-              let want_up : WantedFrom c (place_of cx) ≡ WantedFrom c₁ (suc (place_of c₁)) =
-                rw (← place₁, in_code c c₁ in₁, in_block c c₁ in₁, in₁.same_flow, in₁.same_graph)
-                  refl in
-              let point-up : point_of cx ≡ point_up c₁ =
-                rw (u.same_source, u.same_block, u.same_first, sym u.up) refl in
+          let f₀ : Fine c = Kept-Fine c k₁ e₁ (Kept-Fine (backed k₁) k₂ e₂ q.0) in
+          let row : row_of k₂ ≡ row_of (backed c) =
+            rw (e₂.same_out, e₁.same_out, e₂.same_block, e₁.same_block) refl in
+          let less : (r : ℕ)
+              → Passes (live_of c r)
+              → Passes (
+                  (live_of k₂ r || is_one_of (line_writes (plain i)) r)
+                  || is_one_of (line_writes (plain j)) r) =
+            λ r t.
               ⊎_elim
-                (λ y. inr (subst (λ (x : Point). ReadAt x r) (sym point₃) (pair.0.noted_read r y)))
-                (λ y.
-                  let d = q.7 r y in
-                  let above =
-                    ⊎_elim (λ x. inl (subst (λ (f : Live). T (f r)) want_up x))
-                      (λ x. inr (subst (λ (e : Point). ReadAt e r) point-up x))
-                      (p.5 r (subst (λ (f : Live). T (f r)) same_live d.0)) in
-                  let at_up : b₁.at + 1 ≡ c₁.at = omega more in
-                  let wrote_j : written_of c₁ ≡ line_writes (plain j) =
-                    ap line_writes (rw at_up at e₂) in
-                  let wrote_i : written_of b₁ ≡ line_writes (plain i) = ap line_writes e₁ in
-                  let mid = wider_up χ c₁ r r₁_of less (rw wrote_j d.2) above in
-                  let none₁ : (tables c₁).nreads ≡ 0 = rw u.same_tables w.nothing in
-                  let rb : Ready χ b₁ =
-                    Ready-up χ c₁ b₁ r₁_of
-                      (record {
-                        same_source = refl;
-                        same_out = refl;
-                        same_tables = refl;
-                        same_block = refl;
-                        same_first = refl;
-                        same_kept = refl;
-                        same_names = (refl, refl);
-                        same_outcome = refl;
-                        up = at_up;
-                        inside = omega more;
-                      })
-                      none₁ in
-                  let point_b : point_of c₁ ≡ point_up b₁ = rw at_up refl in
-                  let mid₂ =
-                    ⊎_elim (λ x. inl (rw (← place₂) at x))
-                      (λ x. inr (subst (λ (e : Point). ReadAt e r) point_b x)) mid in
-                  ⊎_elim (λ x. inl (subst (λ (f : Live). T (f r)) want x))
-                    (λ x.
-                      inr (subst (λ (e : Point). ReadAt e r) (sym (point₃ ∙ pair.1.same_point)) x))
-                    (wider_up χ b₁ r rb (omega h.inside) (rw wrote_i d.1) mid₂))
-                (either_passes (is_one_of (noted_of c₂) r) (live_of c₂ r) h'),
-            Grew-then p.6 grew₀)
-
-      seen_step : SeenBefore c₄ (block_of c + 1)
-      seen_step =
-          let in₁ = in_then c cx c₁ w.same e_up in
-          let b₁' : block_of c₁ ≡ block_of c = in_block c c₁ in₁ in
-          let s₁ : SeenBefore c₁ (block_of c₁ + 1) =
-            rw (u.same_tables, u.same_source, b₁') w.seen in
-          let s₂ = pair.1.seen_stay s₁ in
-          let b₂ : block_of c₂ ≡ block_of c₁ = ap (λ (l : Label). l.id) pair.1.same_block in
-          let s₃ = rd.seen (source c₂).nregs (rw b₂ s₂) in
-          rw (tn.same_tables, tn.same_source, rd.same_source, ← b₁', ← b₂) s₃
+                (λ wj.
+                  or_right (live_of k₂ r || is_one_of (line_writes (plain i)) r)
+                    (is_one_of (line_writes (plain j)) r) wj)
+                (λ nj.
+                  or_left (live_of k₂ r || is_one_of (line_writes (plain i)) r)
+                    (is_one_of (line_writes (plain j)) r)
+                    (⊎_elim (λ wi. or_right (live_of k₂ r) (is_one_of (line_writes (plain i)) r) wi)
+                      (λ ni. or_left (live_of k₂ r) (is_one_of (line_writes (plain i)) r) (
+                        rw (rel₂ r, rel₁ r, wrote_i, wrote_j)
+                          (both_yes (live_of c r && not (is_one_of (line_writes (plain j)) r))
+                            (not (is_one_of (line_writes (plain i)) r))
+                            (both_yes (live_of c r) (not (is_one_of (line_writes (plain j)) r)) t
+                              (not_yes _ nj))
+                            (not_yes _ ni))))
+                      (decide_T (is_one_of (line_writes (plain i)) r))))
+                (decide_T (is_one_of (line_writes (plain j)) r)) in
+          (f₀, q.1, rw (e₂.same_out, e₁.same_out) at q.2.rows, i, j, h,
+            λ π.
+              both_fewer π (backed c) (out c') (reading_of c') _ (live_of c) i j q.1 less
+                (both_at π (backed c) k₂ (out c') (reading_of c') i j q.1 _ frame row (q.3 π)),
+            λ r t.
+              let u : Passes (live_of k₁ r && not (is_one_of (line_writes (plain i)) r)) =
+                rw (← wrote_i, ← rel₂ r, ← q.2.same_live r) t in
+              let v = both_pass (live_of k₁ r) (not (is_one_of (line_writes (plain i)) r)) u in
+              let w : Passes (live_of c r && not (is_one_of (line_writes (plain j)) r)) =
+                rw (← wrote_j, ← rel₁ r) v.0 in
+              let x = both_pass (live_of c r) (not (is_one_of (line_writes (plain j)) r)) w in
+              (x.0, t_not _ v.1, t_not _ x.1)))

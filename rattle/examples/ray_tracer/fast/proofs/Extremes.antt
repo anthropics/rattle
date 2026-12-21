@@ -1,81 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The lesser and the greater of two floats are exact.
+-- A cast takes each packet from one stage to the next.
 
-from Rattle.lanes.specs.Lanes use greater, lesser
-from Rattle.lemmas.specs.Floats use IsFinite, lt_false, lt_true, real
-from Rattle.lemmas.specs.Linear use atom, follows, linear, min, ◌&◌, ◌≺◌
-from Rattle.lemmas.specs.Prelude use
-    lt, max-eq_left, max-eq_right, min-eq_left, min-eq_right, ≤_of_not-≤, ≤_refl
-from Rattle.lemmas.specs.Reals use max_above, min_below
-from Rattle.optics.specs.Space use max, ℝ, ℝ_field, ◌≤◌
-from RattleIeee.Float use Float, fin, inf, nan
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.fast.specs.Beams use AllLive, IsTracked
+from Rattle.fast.specs.Casts use Casts, IsCastIn, no_rays, packet
+from Rattle.fast.specs.Paths use
+    AreFlying, AreSunward, HaveFlown, HaveLanded, HaveLooked, Packet, sun_of
+from Rattle.fast.specs.Pixels use
+    AllFly, AllLinger, Basks, IsLive, IsOver, IsReady, Lingers, Seeks, Slot, holding, nth, slot
+from Rattle.fast.specs.Refines use AimsAt, Course, Rays, Triple, course
+from Rattle.fast.types use
+    Any, First, pixel-Pixel as Pixel, pixel-Tracer as Tracer, rays-Wanted as Wanted
+from Rattle.lanes.specs.Lanes use nought
+from Rattle.lanes.specs.Loops use rewritten
+from Rattle.lanes.specs.Sets use Set
+from Rattle.lemmas.specs.Outcomes.Merely use ◌>>=◌
+from RattleIeee.Compare use lt
 from std.Bool use Bool, cond, false, true
-from std.Path use refl, sym, ◌≡◌
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst⁻¹, ◌≡◌
 
-pub by_test {ℓ} : (P : Float → Type ℓ) (test : Bool) (a b : Float)
-    → (test ≡ true → P a)
-    → (test ≡ false → P b)
-    → P (cond test a b)
-by_test P true a b first _ = first refl
-by_test P false a b _ second = second refl
+abbrev pub IsCastFrom : Packet → Wanted → (old new : Rays) → Type 1
+IsCastFrom it wanted old new = (i : ℕ) → i < 8 → Casts it.scene.things wanted old new i
 
-pub either_of : (P : Float → Type 0) (test : Bool) (a b : Float) → P a → P b → P (cond test a b)
-either_of P test a b h k = by_test P test a b (λ _. h) λ _. k
+abbrev AreTracked : Rays → Type 1
+AreTracked rays = (i : ℕ) → i < 8 → lt nought (rays.t i) ≡ true → IsTracked (course rays i)
 
-abbrev pub HasValue : ℝ → Float → Type 1
-HasValue x a = IsFinite a × (real a ≡ x)
+-- ---- One packet
 
-mod _ (a b : Float) {x y : ℝ} (h : HasValue x a) (k : HasValue y b) where
-  pub lesser_value : HasValue (min x y) (lesser a b)
-  lesser_value =
-      rw (← h.1, ← k.1)
-        (by_test (HasValue _) (lt a b) a b
-          (λ test. (h.0, sym (min-eq_left ℝ _ _ (≤_of_not-≤ _ _ (lt_true a b h.0 k.0 test)))))
-          λ test. (k.0, sym (min-eq_right ℝ _ _ (lt_false a b h.0 k.0 test))))
+mod _ (b : ℕ) (it : Packet) (s : Slot) where
+  unfolding AreFlying HaveFlown HaveLanded HaveLooked AreSunward
 
-  pub greater_value : HasValue (max x y) (greater a b)
-  greater_value =
-      rw (← h.1, ← k.1)
-        (by_test (HasValue _) (lt b a) a b
-          (λ test. (h.0, sym (max-eq_left ℝ _ _ (≤_of_not-≤ _ _ (lt_true b a k.0 h.0 test)))))
-          λ test. (k.0, sym (max-eq_right ℝ _ _ (lt_false b a k.0 h.0 test))))
+  flying_tracked : IsLive AreFlying b it s → AreTracked s.rays
+  flying_tracked live i lane moving = live.2 i lane >>= λ path. elim path.2 [
+    | inl (idle, _) ↦ absurd (grind_qf (rw idle at moving))
+    | inr (_, ray) ↦ ∣ (ray.0, ray.1) ∣₁
+  ]
 
-mod _ (a b : Float) (h : IsFinite a) (k : IsFinite b) where
-  pub lesser_below : (real (lesser a b) ≤ real a) × (real (lesser a b) ≤ real b)
-  lesser_below = rw (lesser_value a b (h, refl) (k, refl)).1 (min_below _ _)
+  flown : {rays : Rays}
+      → IsLive AreFlying b it s
+      → IsCastFrom it First s.rays rays
+      → IsLive HaveFlown b it (holding s.paths rays s.sun)
+  flown live cast = (λ i lane. (cast i lane).known (live.0 i lane), live.1,
+      λ i lane. do
+        (finish, carries, state) ← live.2 i lane
+        let step = cast i lane
+        ∣ (finish, carries,
+            elim state [
+              | inl (idle, dark) ↦ inl (step.idle idle, dark)
+              | inr (started, (r, tracks, _, rest)) ↦
+                  inr (r, rw step.same tracks, step.finds started r tracks, rest)
+            ]) ∣₁)
 
-  pub greater_above : (real a ≤ real (greater a b)) × (real b ≤ real (greater a b))
-  greater_above = rw (greater_value a b (h, refl) (k, refl)).1 (max_above _ _)
+  seeking_tracked : IsLive HaveLanded b it s × Seeks true s → AreTracked s.sun
+  seeking_tracked (live, (started, _)) = rw started λ i lane moving. do
+    (_, _, state) ← live.2 i lane
+    let matte : s.paths.matte i ≡ true = grind_qf
+    let (p, _, on, _) = rw matte at state
+    let (d, heads, _) = live.1 i lane
+    ∣ (record { from = p; toward = d }, record { from = on.0; heads = heads }) ∣₁
 
--- Neither a NaN nor an infinity lies between two floats.
-pub squeezed : (a b c : Float) → lt a b ≡ true → lt b c ≡ true → IsFinite b
-squeezed _ (fin _ _ _) _ _ _ = tt
-squeezed _ (nan _ _ _) _ _ never = cc
-squeezed _ (inf false) c _ never = grind_qf
-squeezed a (inf true) _ never _ = grind_qf
+  looked : {sun : Rays}
+      → IsLive HaveLanded b it s × Seeks true s
+      → IsCastFrom it Any s.sun sun
+      → Basks b it (holding s.paths s.rays sun)
+  looked {sun} (live, (started, _)) cast =
+      let sunward : AreSunward it sun.toward sun.inverse = λ i lane.
+        subst⁻¹ (λ (c : Course). AimsAt c.toward c.inverse (sun_of it i)) (cast i lane).same
+          (live.1 i lane) in
+      ((live.0, sunward, live.2), (sunward,
+        λ i lane.
+          let step = rw started at (cast i lane) in
+          let same = ap (λ (c : Course). c.toward) step.same in
+          rw (ap (λ (v : Triple). v.x) same, ap (λ (v : Triple). v.y) same,
+              ap (λ (v : Triple). v.z) same)
+            (λ dark. step.idle (rw dark),
+              λ lit r from heads. step.finds (rw lit) r record {
+                from = from;
+                heads = rw (← ap (λ (c : Course). c.inverse) step.same) heads;
+              })))
 
--- So whatever a span holds, a meeting is in range.
-pub clamped : (enter exit low high : Float)
-    → IsFinite low
-    → IsFinite high
-    → let t = greater enter low in
-      lt t (lesser exit high) ≡ true → IsFinite t × ((real low ≤ real t) × (real t ≺ real high))
-unfolding follows
-clamped enter exit low high h k met =
-    let t = greater enter low in
-    let u = lesser exit high in
-    let late =
-      by_test (λ a. lt a u ≡ true → IsFinite a × (real low ≤ real a)) (lt low enter) enter low
-        (λ test met.
-          let finite = squeezed low enter u test met in
-          (finite, ≤_of_not-≤ _ _ (lt_true low enter h finite test)))
-        (λ _ _. (h, ≤_refl _)) met in
-    let early =
-      by_test (λ a. lt t a ≡ true → IsFinite a × (real a ≤ real high)) (lt exit high) exit high
-        (λ test met.
-          let finite = squeezed t exit high met test in
-          (finite, ≤_of_not-≤ _ _ (lt_true exit high finite k test)))
-        (λ _ _. (k, ≤_refl _)) met in
-    (late.0, linear (late.1 & early.1 & lt_true t u late.0 early.0 met) (reify atom))
+  basks : (landed asked : Bool) {sun : Rays}
+      → Lingers b landed asked it s
+      → (asked ≡ true → IsCastFrom it Any s.sun sun)
+      → (asked ≡ false → sun ≡ s.sun)
+      → cond landed (Basks b it (holding s.paths s.rays sun)) (IsOver it s)
+  basks false _ over _ _ = over.0
+  basks true true live cast _ = looked live (cast refl)
+  basks true false (live, (started, idle)) _ kept =
+      rw (kept refl)
+        (live, (live.1, λ i _. (λ dark. rw started (rw dark), λ lit. absurd (cc (idle refl i)))))
+
+-- ---- All of them
+
+all_tracked : {rays : List Rays} {set : Set}
+    → ((k : ℕ) → set k ≡ true → AreTracked (packet rays k))
+    → AllLive rays set IsTracked
+all_tracked {rays} each k it i inside found =
+    rw (← (rewritten no_rays rays k it found).0) (each k inside i)
+
+mod _ (tracer : Tracer) (it : Pixel) {b : ℕ} {new : List Rays} (ready : IsReady tracer) where
+  pub all_flown : {live : Set}
+      → b < 4
+      → AllFly tracer b live it
+      → IsCastIn tracer.scene.now.things First live it.rays new
+      → (k : ℕ)
+      → let s = holding (slot it k).paths (packet new k) (packet it.suns k) in
+        cond (live k) (IsLive HaveFlown b (nth tracer k) s) (IsOver (nth tracer k) s)
+  all_flown {live} early all cast k =
+      let step =
+        cast (all_tracked λ j is. flying_tracked b (nth tracer j) (slot it j) (grind_qf (all j))) in
+      grind (all k, step.changed k, flown b (nth tracer k) (slot it k) {rays = packet new k})
+
+  pub all_looked : {landed asked : Set}
+      → AllLinger tracer b landed asked it
+      → IsCastIn tracer.scene.now.things Any asked it.suns new
+      → (k : ℕ)
+      → let s = holding (slot it k).paths (packet it.rays k) (packet new k) in
+        cond (landed k) (Basks b (nth tracer k) s) (IsOver (nth tracer k) s)
+  all_looked {landed} {asked} all cast k =
+      let step =
+        cast (all_tracked λ j is. seeking_tracked b (nth tracer j) (slot it j) (grind (all j))) in
+      basks b (nth tracer k) (slot it k) (landed k) (asked k) (all k) (step.changed k) (step.kept k)

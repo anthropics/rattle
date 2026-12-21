@@ -2,86 +2,116 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Abi.Elf
-public import X86User.Linux.Interface
-public import X86User.Machine.AddressSpace
+public import X86User.Linux.Children
+public import X86User.Linux.Robust
 
-/-! The stack on which Linux starts a program (x86-64 psABI, 3.4). -/
+/-! The end of a thread or process. -/
 
 @[expose] public section
 namespace X86.User.Linux
 
-/-- The readable bytes of an address space. -/
-abbrev ByteView := U64 → Option Byte
+variable {α : Type}
 
-def ByteView.Contains (read : ByteView) (a : Nat) (bytes : List Byte) : Prop :=
-  a + bytes.length ≤ 2 ^ 64 ∧ ∀ i, i < bytes.length → read (Bits.ofNat 64 (a + i)) = bytes[i]?
+def setTidAddress (i : Nat) (a : U64) : M U64 := do
+  pure ((← getModifyState (updateTask i fun t => { t with clearChildTid := a })).task i).tid
 
-/-- `key` occurs once, with this value. -/
-def Auxv.Maps (auxv : Auxv) (key : U64) (value : Nat) : Prop :=
-  auxv.filter (·.1 == key) = [(key, Bits.ofNat 64 value)]
+/-- The last mask is kept, unless a call that waits under another mask was cut short or the thread
+was told to end. -/
+def removeTask (i : Nat) (x : State) : State :=
+  let id := (x.task i).tid
+  let stack := (x.task i).altStack.size
+  let last := (x.tasks.filter (·.thread == i)).map fun t =>
+    (t.tid, if t.savedMask.isNone && !x.dying then some t.blocked else none)
+  { x with tasks := x.tasks.filter (·.thread != i), picked := none
+           ending := x.tasks.filter (·.thread == i) ++ x.ending.filter (·.thread != i)
+           lastMasks := last ++ x.lastMasks.filter (·.1 != id)
+           lastStacks := stack :: x.lastStacks.filter (· != stack)
+           pending := x.pending.filter fun g => g.processDirected || g.target != id }
 
-/-- What a process is told about its program and interpreter. -/
-structure Auxv.Describes (auxv : Auxv) (program : Image) (interpreter : Option Image) : Prop where
-  phdr : auxv.Maps AT_PHDR (program.base + program.elf.phdr)
-  phent : auxv.Maps AT_PHENT Elf.phentsize
-  phnum : auxv.Maps AT_PHNUM program.elf.phnum
-  pagesz : auxv.Maps AT_PAGESZ pageBytes
-  base : auxv.Maps AT_BASE ((interpreter.map (·.base)).getD 0)
-  entry : auxv.Maps AT_ENTRY program.entry
+def unpinAndDrain : M Unit := do
+  request (.unpin fun _ => false)
+  drain
 
-/-- The end mark, and the keys for the file, the stack and the vDSO. -/
-def loaderAuxKeys : List U64 :=
-  [AT_NULL, AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_BASE, AT_ENTRY, AT_PLATFORM, AT_RANDOM,
-   AT_EXECFN, AT_SYSINFO_EHDR]
+/-- The last user of the space may leave alone the word to clear, which shows if it is shared. A
+dying process counts as leaving a private word, unless it `endsLate` or `vfork` made it. With
+no other thread and no shared mapping no one can see the store, so a bad word is passed over. -/
+def leavesWord (x : State) (t : KernelTask) : M Bool :=
+  let key := FutexKey.shared t.clearChildTid
+  let last := (x.current :: x.sharers).all fun y => y.dying || y.tasks.isEmpty
+  let prompt := x.dying && !x.endsLate && !x.inVfork
+  let unseen := x.sharers.isEmpty && x.tasks.all (·.thread == t.thread) && !x.files.any (·.shared)
+  if last && x.sharedAt key.address.toNat 4 then chance .lastUser
+  else pure ((prompt && x.isInternalFutex key) || (unseen && !x.validKey key))
 
-namespace Stack
+/-- What Linux does to memory at the end of a thread. It ignores a fault on the word to clear. In a
+`dying` process no waiter returns with a lock. -/
+def releaseThreadMemory (t : KernelTask) (dying : Bool) : M Unit := do
+  exitRobustList t
+  when (!dying) (releasePiLocks t.thread)
+  when (t.clearChildTid != 0#64) do
+    let x ← get
+    when (!(← leavesWord x t)) do
+      growToRefused x.mm [.word32 t.clearChildTid .write]
+      when (!x.mustFault .write t.clearChildTid || t.clearChildTid.field 0 2 != 0)
+        (store32 t.clearChildTid 0#32)
+      wakeOne (.shared t.clearChildTid)
 
-/-- Strings one after the other, each ended by a zero. -/
-def cStrings (strings : List (List Byte)) : List Byte := strings.flatMap (· ++ [0#8])
+/-- The state without the current process, unless it is the last. -/
+def dropProcess (x : State) : State := ((x.focus x.spacesLeft fun _ => true).map pruneCache).getD x
 
-/-- The addresses of strings packed from `a`, then a null pointer. -/
-def pointers (a : Nat) : List (List Byte) → List U64
-  | [] => [0#64]
-  | s :: rest => Bits.ofNat 64 a :: pointers (a + s.length + 1) rest
+/-- A process ends with its last thread, and the run with the last process. -/
+def threadEnd (i : Nat) (status : ExitStatus) (x : State) : ThreadEnd interface State :=
+  let left :=
+    { removeTask i x with threads := x.threads.filter (· != i), family := x.familyWithout i }
+  let final := x.groupExit.getD status
+  let root := if x.isRoot then some final else x.rootStatus
+  if !left.threads.isEmpty then ⟨left, some .threadExited, none⟩
+  else
+    ⟨{ dropProcess left with rootStatus := root }, some (.finished final),
+      if x.alone then root else none⟩
 
-def auxWords (auxv : Auxv) : List U64 := auxv.flatMap (fun x => [x.1, x.2]) ++ [AT_NULL, 0#64]
+/-- If the first process is alone, the run ends without waiting for its other threads. -/
+def processEnd (i : Nat) (status : ExitStatus) (x : State) : ThreadEnd interface State :=
+  let ending := setGroupExit status x
+  if x.isRoot && x.alone then ⟨x, none, ending.groupExit⟩ else threadEnd i status ending
 
-/-- What the stack pointer points at, if `args` and then `env` are packed from `a`. -/
-def argBlock (a : Nat) (args env : List (List Byte)) (auxv : Auxv) : List Byte :=
-  let words := pointers a args ++ pointers (a + (cStrings args).length) env ++ auxWords auxv
-  (Bits.ofNat 64 args.length :: words).flatMap Bits.toBytes
+/-- The world takes a last look at what was stored in files. -/
+def syncFiles : M Unit := do
+  when (← get).writesFiles (askEvenIfDying .syncAtExit)
 
-/-- "x86_64" -/
-def platformName : List Byte := [0x78#8, 0x38#8, 0x36#8, 0x5F#8, 0x36#8, 0x34#8]
+def syncAndExit (i : Nat) (status : ExitStatus) : M α := do
+  syncFiles
+  .exit (.thread (processEnd i status))
 
-/-- What the kernel chooses. -/
-structure Layout where
-  random : Bits 128
-  /-- The address of the random bytes, which the platform name follows. -/
-  randomAddr : Nat
-  /-- The address of the arguments, which the environment and the path follow. -/
-  stringsAddr : Nat
+def exitThread (i : Nat) (status : ExitStatus) : M α := do
+  unpinAndDrain
+  let x ← getModifyState (removeTask i)
+  releaseThreadMemory (x.task i) x.dying
+  if (removeTask i x).tasks.isEmpty then syncAndExit i status
+  else .exit (.thread (threadEnd i status))
 
-def Layout.randomAndPlatform (l : Layout) : List Byte := l.random.toBytes ++ cStrings [platformName]
+/-- Files may be written, other processes are left, or the end of a thread in `tasks` touches memory
+or may cut a call. -/
+def State.exitObservable (x : State) : Bool :=
+  x.writesFiles || !x.alone
+    || x.tasks.any fun t => t.clearChildTid != 0#64 || t.robustList != 0#64 || t.exposed
 
-structure LaidOut (read : ByteView) (rsp : U64) (path : List Byte) (args env : List (List Byte))
-    (auxv : Auxv) (l : Layout) : Prop where
-  aligned : rsp.toNat % 16 = 0
-  holdsArgBlock : read.Contains rsp.toNat (argBlock l.stringsAddr args env auxv)
-  holdsExtras : read.Contains l.randomAddr l.randomAndPlatform
-  holdsStrings : read.Contains l.stringsAddr (cStrings (args ++ env ++ [path]))
-  argBlockFirst : rsp.toNat + (argBlock l.stringsAddr args env auxv).length ≤ l.randomAddr
-  stringsLast : l.randomAddr + l.randomAndPlatform.length ≤ l.stringsAddr
-  noZeroByte : ∀ s, s ∈ args ++ env ++ [path] → s.contains 0#8 = false
-  noZeroKey : ∀ x, x ∈ auxv → x.1 ≠ AT_NULL
-  platform : auxv.Maps AT_PLATFORM (l.randomAddr + 16)
-  random : auxv.Maps AT_RANDOM l.randomAddr
-  execfn : auxv.Maps AT_EXECFN (l.stringsAddr + (cStrings (args ++ env)).length)
+/-- The world may hear of the end before any thread does. -/
+def endProcess (i : Nat) (status : ExitStatus) : M α := do
+  unpinAndDrain
+  when (← chance .endHeard) (notify (.ending (some status)))
+  let x ← getModifyState fun y => if y.dying then y else setGroupExit status y
+  if x.dying then exitThread i status
+  else
+    releaseThreadMemory (x.task i) (dying := true)
+    syncAndExit i status
 
-def Initial (read : ByteView) (rsp : U64) (path : List Byte) (args env : List (List Byte))
-    (auxv : Auxv) : Prop :=
-  ∃ l, LaidOut read rsp path args env auxv l
+/-- If `exitObservable`, threads end one by one, each when it would next leave the kernel. The first
+caller ends the process, unless it is already dying. -/
+def exitGroup (i : Nat) (status : ExitStatus) : M α := do
+  let x ← get
+  if x.dying then exitThread i status
+  else if x.exitObservable then endProcess i status
+  else .exit (.thread fun y => processEnd i status { y with groupExit := none })
 
-end Stack
 end X86.User.Linux

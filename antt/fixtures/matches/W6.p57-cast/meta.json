@@ -1,14 +1,9 @@
-{
- "functions": [
-  "cast",
-  "castF"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "7.6 target side",
-  "5.1"
- ],
- "derivation": "attack/walk6/p57-cast/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub cast : {A : Type 0} {m n : ℕ} → Id ℕ m n → Vec A m → Vec A n
+cast refl v = v
+abbrev pub castF : {n m : ℕ} → Id ℕ m n → Fin m → Fin n
+castF refl i = i

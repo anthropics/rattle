@@ -2,236 +2,172 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Fields {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
+mod Means {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.machine.specs.Sizes use width
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp, Operand
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lemmas.RowLines.Fields use Awaits-on, Did-here, Parts-on, part_gets
-from Rattle.vector.specs.Lemmas.RowLines.Moments use
-    Did-map, Did-never, Did-then, Keeps-on, Keeps-then, Knows-on, set_on, with
-from Rattle.vector.specs.Lemmas.RowLines.Passing use Stored-past, no_store
-from Rattle.vector.specs.Lemmas.RowLines.Storing use
-    Awaits-more, awaiting, placed_lanes, set_awaiting
-from Rattle.vector.specs.Parts use part_of, with_part
-from Rattle.vector.specs.Turns.Moment use Scene
-from Rattle.vector.specs.View use row_at
-from RattleLemmas.Proofs.Rules use common_steps
-from native.List use get_elem?, get_elem?-eq-get_or, length
-from std.Bool use true≢false
+from Rattle.vector.specs.Groups use Shifts, group_of
+from Rattle.vector.specs.Lanes.Means use Adds, Halves, join_of, step_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Fine-back, Wrote-then, carried_on, held_on
+from Rattle.vector.specs.Lemmas.RowLines.Means use Adds-fewer, mean_lane, mean_stays
+from Rattle.vector.specs.Lemmas.RowLines.Moments use Keeps-on, Pure-of, Pure-then, counts, with
+from Rattle.vector.specs.Lemmas.RowLines.Working use Both, Both-values, Carries-so, each_at
+from Rattle.vector.specs.Turns.Moment use Scene, turns, value_of
+from Rattle.vector.types use groups-Group as Group
+from Rattle.vector_theory.specs.Carries use Carries
+from RattleLemmas.Proofs.Rules use bounds
+from RattleLemmas.Words use shift_right, truncate
+from std.Bool use true
 from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub rows-fields-flush-loop-row-init : goal.rows-fields-flush-loop-row-init-goal
-rows-fields-flush-loop-row-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds =
-      let b = known.args.b.old in
-      (known.requires.2, (known.requires.0, refl, refl, refl, refl, refl),
-        Did-here b b _ _ known.requires.0 refl λ σ is μ ρ m h. (h.0, h.1.0, h.1.3));
-}
-
-pub rows-fields-flush-loop-row-preserved : goal.rows-fields-flush-loop-row-preserved-goal
-rows-fields-flush-loop-row-preserved known =
-    let row-loop = known.loop-row.invariant in
-    let row-holds = row-loop.holds in
-    loops.ranged_at (known.loop-row.row + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let b = known.args.b.old in
-          let (low, kept, did) = row-holds in
-          let waits =
-            Awaits-on b known.loop-row.b known.args.x did.0 kept.1 did.1 known.requires.3 in
-          (omega known.loop-row-test.is,
-            Keeps-then b known.loop-row.b known.borrow-put.new kept known.put.ensures.value.0,
-            Did-then b known.loop-row.b known.borrow-put.new _ _ _ _ _ kept.1 did
-              known.put.ensures.value.1
-              (λ fine σ is μ ρ ρ₁ m m₁ below h p. (rw kept.2 p.0, p.1, p.2))
-              λ f₁ f₂ σ is μ ρ₁ ρ₂ m m₁ m₂ below p q.
-                let here = is ∙ std.Path.sym kept.1 in
-                (rw kept.2 at
-                    (Knows-on known.loop-row.b kept.0 f₁ ρ₁ ρ₂ below σ here μ (rw kept.2 p.0)),
-                  q,
-                  Parts-on known.loop-row.b known.args.x known.args.end ρ₁ ρ₂ σ μ kept.0 f₁ below
-                    here waits p.2));
-    })
-
-pub rows-fields-flush-returns : goal.rows-fields-flush-returns-goal
-rows-fields-flush-returns known =
-    let row-loop = known.loop-row.invariant in
-    let row-holds = row-loop.holds in
-    let spelled = known.end-b in
-    let (low, kept, did) = (simp spelled at (bridge.beside known.args.b.new row-holds)).0 in
-    let all : known.loop-row.row ≡ known.args.end = omega (low, known.loop-row-test.is) in
+pub rows-means-emit-returns : goal.rows-means-emit-returns-goal
+rows-means-emit-returns known =
+    let b = known.args.b.old in
+    let m = known.args.m in
+    let b₁ = known.borrow-value-2.new in
+    let e = known.borrow-lines.new in
+    let x =
+      Both-values b known.borrow-value.new b₁ m.of.x m.of.y known.value-x.result
+        known.value-y.result known.requires.0
+        ((simp known.end-b at (bridge.beside known.args.b.new known.value-x.ensures.value.0.0)).0)
+        ((simp known.end-b at (bridge.beside known.args.b.new known.value-x.ensures.value.1)).0)
+        known.value-y.ensures.value.1 in
     bridge.but known.args.b.new (
-      simp spelled ((kept,
-          Did-map known.args.b.old known.loop-row.b _ _ _ _ did (λ fine σ is μ ρ m h. h)
-            λ fine σ is μ ρ ρ' m m' below h p. rw all at p.1),
+      simp known.end-b ((known.lines.ensures.value.0.0,
+          Pure-then b b₁ (with b₁ e) (Both m.of.x known.value-x.result m.of.y known.value-y.result)
+            _ _ known.requires.0 x
+            (Pure-of b₁ (with b₁ e) _ _ (Keeps-on b₁ e _ x.0.0 known.lines.ensures.value.1.1)
+              known.lines.ensures.value.1 λ fine σ is μ ρ ρ' below knowledge q. q)
+            λ f₀ f₁ f₂ σ is μ ρ ρ₁ ρ₂ low below knowledge p q.
+              let cnt = counts b₁ x.0.0 σ (is ∙ sym x.0.1) in
+              let halves =
+                subst (λ (y : Scene). Halves y.f y.t y.p.bounds known.args.s known.args.sum 1 m)
+                  (sym is) known.requires.1 in
+              let (sx, sy) =
+                mean_stays σ μ b.groups ρ known.args.s known.args.sum m knowledge halves in
+              let done =
+                rw (cnt,
+                    (simp known.end-b at
+                      (bridge.beside known.args.b.new known.value-x.ensures.value.0.1)).0)
+                  at
+                  (q (value_of σ μ m.of.x) (value_of σ μ m.of.y) (rw cnt (p.0 sx))
+                    (rw cnt (p.1 sy))) in
+              Carries-so (turns σ) ρ₂ known.lines.result m.w _ _
+                (known.lines.ensures.value.0.1
+                  ∙ ((simp known.end-b at
+                      (bridge.beside known.args.b.new known.value-x.ensures.value.0.1)).0))
+                (λ j l.
+                  ap (truncate (width m.w))
+                    (mean_lane σ μ known.args.s known.args.sum m halves j l))
+                done),
         refl))
 
-pub rows-fields-item_of-returns : goal.rows-fields-item_of-returns-goal
-rows-fields-item_of-returns known = grind (usual, common_steps)
+pub rows-means-find-returns : goal.rows-means-find-returns-goal
+rows-means-find-returns known =
+    let f = known.args.f.now in
+    let t = known.args.t.now in
+    let first = known.in_ok-sides.field-0 in
+    let o = known.within-outer.result in
+    let (ox, oy, ow) = known.within-outer.ensures.value in
+    let outer : Adds f t known.args.sum o.x o.y o.wide =
+      rw (ox, oy)
+        (Adds-fewer f t known.args.sum first.x first.y first.wide o.wide (λ e. (ow e).0)
+          (known.sides.ensures.value first known.in_ok-sides.is)) in
+    let word = λ (e : o.wide ≡ true). known.is_word.ensures.value (ow e).1 in
+    elim known.match-less_one.branch [
+      | inl way ↦ rw way.value-is λ m is.
+          let (of, up, fit) = way.fitting.ensures.value m is in
+          let found = way.in-Some.field-0 in
+          let (ix, iy, iw) = way.within.ensures.value in
+          let (one, inner) = known.less_one.ensures.value found way.in-Some.is in
+          let wide = way.within.result.wide in
+          ((known.if-count-ne1.is, rw of λ e. word (iw e).1), fit,
+            inr (up, o.x,
+              rw of (
+                Adds-fewer f t known.args.sum o.x (Operand.Imm 1) o.wide wide (λ e. (iw e).1)
+                  (rw one at outer)),
+              rw (of, ix, iy)
+                (Adds-fewer f t o.x found.x found.y found.wide wide (λ e. (iw e).0) inner)))
+      | inr way ↦ rw way.value-is λ m is.
+          let (of, up, fit) = way.fitting-in-None.ensures.value m is in
+          ((known.if-count-ne1.is, rw of word), fit, inl (up, rw of outer))
+    ]
 
-pub rows-fields-lanes_of-returns-then-row-row : goal.rows-fields-lanes_of-returns-then-row-row-goal
-rows-fields-lanes_of-returns-then-row-row known =
-    let inside : known.loop-i.i < length known.args.x.parts =
-      omega (known.requires, known.loop-i-test.is) in
-    let at : get_elem? known.args.x.parts known.loop-i.i
-        ≡ some (part_of known.args.x known.loop-i.i) =
-      get_elem?-eq-get_or known.args.x.parts none inside in
-    (known.loop-i.i, known.in-Some.field-0, cc (at, known.element-x-parts.is, known.in-Some.is),
-      known.if-row-row.is, refl)
-
-pub rows-fields-park-returns-then-not-is_free : goal.rows-fields-park-returns-then-not-is_free-goal
-rows-fields-park-returns-then-not-is_free known =
-    let spelled = known.end-b in
-    let b = known.args.b.old in
-    bridge.but known.args.b.new (
-      simp spelled
-        ((set_on b known.borrow-need.new [] known.requires.0
-              ((simp spelled at (bridge.beside known.args.b.new known.need.ensures.value.0)).0),
-            refl, refl, refl, refl,
-            Did-never b (with b known.borrow-need.new) _ _ []
-              ((simp spelled at (bridge.beside known.args.b.new known.need.ensures.value.0)).0)
-              λ fine. true≢false (sym (
-                  ((simp spelled at (bridge.beside known.args.b.new known.need.ensures.value.2)).0)
-                    fine.1))),
-          refl))
-
-pub rows-fields-park-returns-then-not-is_whole :
-    goal.rows-fields-park-returns-then-not-is_whole-goal
-rows-fields-park-returns-then-not-is_whole known =
-    let spelled = known.end-b in
-    let b = known.args.b.old in
+pub rows-means-lines-returns : goal.rows-means-lines-returns-goal
+rows-means-lines-returns known =
+    let e = known.args.e.old in
+    let k = e.turns in
     let x = known.args.x in
-    let g = known.args.lanes in
-    let i = known.place_of-place.result in
-    let row = known.args.row in
-    let a = known.requires.3 in
-    let near : i < 4 = omega known.if-place-ge4.is in
-    let is = known.with_part-now.ensures.value.0 in
-    let same : g.w ≡ x.w = let same : g.w ≡ x.w = grind_qf in same in
-    let more = Awaits-more b x i row g a near known.requires.1 known.requires.2 same in
-    bridge.but known.args.b.new (
-      simp spelled
-        (rw is (set_awaiting b _ known.requires.0 more, refl, refl, refl, refl,
-            Did-here b (awaiting b (Option.some (with_part x i row g))) _ _ known.requires.0 refl
-              λ σ here μ ρ m h.
-                placed_lanes σ μ x row i known.args.addr g ρ m (rw here known.requires.1) a.0 near
-                  (omega known.if-place-all.is)
-                  (known.is_free.ensures.value (rw known.if-not-is_free.is refl)) same
-                  (rw here (
-                    ((simp spelled at
-                        (bridge.beside known.args.b.new known.is_along.ensures.value)).0)
-                      (rw known.if-not-is_along.is refl)))
-                  (known.place_of-place.ensures.value near) h.1 h.2),
-          refl))
-
-pub rows-fields-park-flush-requires : goal.rows-fields-park-flush-requires-goal
-rows-fields-park-flush-requires known =
-    let x = known.args.x in
-    let g = known.args.lanes in
-    let near : known.place_of-place.result < 4 = omega known.if-place-ge4.is in
-    let is = known.with_part-now.ensures.value.0 in
-    let same : g.w ≡ x.w = grind_qf in
-    let more =
-      Awaits-more known.args.b.old x _ known.args.row g known.requires.3 near known.requires.1
-        known.requires.2 same in
-    (known.requires.0, omega known.requires.1, rw is omega, rw is more, known.requires.4)
-
-pub rows-fields-park-returns : goal.rows-fields-park-returns-goal
-rows-fields-park-returns known =
-    let b = known.args.b.old in
-    let x = known.args.x in
-    let g = known.args.lanes in
-    let i = known.place_of-place.result in
-    let row = known.args.row in
-    let a = known.requires.3 in
-    let near : i < 4 = omega known.if-place-ge4.is in
-    let is = known.with_part-now.ensures.value.0 in
-    let same : g.w ≡ x.w = let same : g.w ≡ x.w = grind_qf in same in
-    let kept = known.flush.ensures.value.0 in
-    (kept.0, kept.1, kept.2, kept.4, kept.5,
-      Did-map b known.args.b.new _ _ _ _ known.flush.ensures.value.1
-        (λ fine σ here μ ρ m h. (h.0,
-          rw is (
-            placed_lanes σ μ x row i known.args.addr g ρ m (rw here known.requires.1) a.0 near
-              (omega known.if-place-all.is)
-              (known.is_free.ensures.value (rw known.if-not-is_free.is refl)) same
-              (rw here (known.is_along.ensures.value (rw known.if-not-is_along.is refl)))
-              (known.place_of-place.ensures.value near) h.1 h.2)))
-        λ fine σ here μ ρ ρ' m m' below h p. rw (kept.3 ∙ known.requires.4) p)
-
-pub rows-fields-put-returns-else-row : goal.rows-fields-put-returns-else-row-goal
-rows-fields-put-returns-else-row known =
-    let spelled = known.end-b in
-    let b = known.args.b.old in
-    let row = known.args.row in
-    bridge.but known.args.b.new (
-      simp spelled
-        (let other = no_store b.f.now b.t.now row λ w a v e.
-              let stores =
-                ((simp spelled at (bridge.beside known.args.b.new known.row-addr.ensures.value)).0)
-                ∙ e in
-              let said = rw stores at known.in_default.is in grind_qf in
-            ((known.requires.0, refl, refl, refl, refl, refl),
-              Did-here b b _ _ known.requires.0 refl
-                λ σ is μ ρ m h. Stored-past σ μ Option.none row ρ m (rw is other) h.1),
-          refl))
-
-pub rows-fields-put-returns-else-lanes_of : goal.rows-fields-put-returns-else-lanes_of-goal
-rows-fields-put-returns-else-lanes_of known =
-    let spelled = known.end-b in
-    let b = known.args.b.old in
-    bridge.but known.args.b.new (
-      simp spelled
-        ((Keeps-on b known.borrow-need.new _ known.requires.0
-              ((simp spelled at (bridge.beside known.args.b.new known.need.ensures.value.0)).0),
-            Did-never b (with b known.borrow-need.new) _ _ _
-              ((simp spelled at (bridge.beside known.args.b.new known.need.ensures.value.0)).0)
-              λ fine. true≢false (sym (
-                  ((simp spelled at (bridge.beside known.args.b.new known.need.ensures.value.2)).0)
-                    fine.1))),
-          refl))
-
-pub rows-fields-put-returns-then-not-is_spaced :
-    goal.rows-fields-put-returns-then-not-is_spaced-goal
-rows-fields-put-returns-then-not-is_spaced known =
-    let spelled = known.end-b in
-    let b = known.args.b.old in
-    bridge.but known.args.b.new (
-      simp spelled
-        ((Keeps-on b known.borrow-need-then-not-is_spaced.new _ known.requires.0 (
-              (simp spelled at
-                (bridge.beside known.args.b.new known.need-then-not-is_spaced.ensures.value.0)).0),
-            Did-never b (with b known.borrow-need-then-not-is_spaced.new) _ _ _
-              ((simp spelled at
-                (bridge.beside known.args.b.new known.need-then-not-is_spaced.ensures.value.0)).0)
-              λ fine. true≢false (sym (
-                  ((simp spelled at (
-                      bridge.beside known.args.b.new
-                        known.need-then-not-is_spaced.ensures.value.2)).0)
-                    fine.1))),
-          refl))
-
-pub rows-fields-put-returns : goal.rows-fields-put-returns-goal
-rows-fields-put-returns known =
-    let b = known.args.b.old in
-    let free = known.requires.3 in
-    let (i, p, at, row, same) = rw known.in-Some.is at known.lanes_of-lanes.ensures.value in
-    (known.store_field.ensures.value.0,
-      Did-map b known.args.b.new _ _ _ _ known.store_field.ensures.value.1
-        (λ fine σ is μ ρ m h.
-          let here =
-            ap (λ (y : Scene). row_at y.f y.t known.args.row) is
-            ∙ sym known.row-addr.ensures.value
-            ∙ known.in-Store.is in
-          (h.0, rw free h.1,
-            rw (same, ← row)
-              (part_gets σ μ known.args.x i known.args.end p known.in-Store.w known.in-Store.addr
-                known.in-Store.src ρ (rw (is, row) known.requires.1) (rw row here) (h.2 i p at))))
-        λ fine σ is μ ρ ρ' m m' below h q. rw (known.store_field.ensures.value.0.3 ∙ free) at q)
+    let y = known.args.y in
+    let w = x.w in
+    let v = width w in
+    let e₁ = known.borrow-wordwise.new in
+    let e₂ = known.borrow-wordwise-2.new in
+    let e₃ = known.borrow-shift.new in
+    let t₁ : e₁.turns ≡ k = known.wordwise-join.ensures.value.1.1.0.1 in
+    let t₂ : e₂.turns ≡ k = known.wordwise-differ.ensures.value.1.1.0.1 ∙ t₁ in
+    let t₃ : e₃.turns ≡ k = known.shift-half.ensures.value.1.1.0.1 ∙ t₂ in
+    let is_h : known.shift-half.result.w ≡ w =
+      known.shift-half.ensures.value.0.1 ∙ known.wordwise-differ.ensures.value.0.1 in
+    let Join = λ (f g : ℕ → ℕ) (j : ℕ).
+      bin (join_of known.args.up) v (truncate v (f j)) (truncate v (g j)) in
+    let Differ = λ (f g : ℕ → ℕ) (j : ℕ). bin BinOp.Xor v (truncate v (f j)) (truncate v (g j)) in
+    let Half = λ (f g : ℕ → ℕ) (j : ℕ). shift_right v (truncate v (Differ f g j)) 1 in
+    let Has = λ (ρ : Regs) (a : Group) (f : ℕ → ℕ). Carries k ρ (group_of a) f in
+    let two =
+      Wrote-then e e₁ e₂ _ _
+        (λ φ ρ ρ'.
+          (f g : ℕ → ℕ)
+          → Has ρ x f
+          → Has ρ y g
+          → Has ρ' known.wordwise-join.result (Join f g)
+            × Has ρ' known.wordwise-differ.result (Differ f g))
+        known.wordwise-join.ensures.value.1 known.wordwise-differ.ensures.value.1
+        λ f₁ f₂ φ ρ ρ₁ ρ₂ b₁ b₂ p q f g hx hy.
+          let f₀ = Fine-back e e₁ _ known.wordwise-join.ensures.value.1.1 f₁ in
+          let joined =
+            each_at k k refl φ ρ ρ₁ w known.wordwise-join.result x y
+              known.wordwise-join.ensures.value.0.1 refl known.requires.2.1 f g
+              (join_of known.args.up)
+              (rw (known.each.ensures.value, known.join_for.ensures.value) at p) hx hy in
+          (rw t₁ at (
+              carried_on e₁ known.wordwise-join.result ρ₁ ρ₂ (Join f g)
+                known.wordwise-join.ensures.value.0.0 f₁ b₂ (rw t₁ joined)),
+            each_at k e₁.turns t₁ φ ρ₁ ρ₂ w known.wordwise-differ.result x y
+              known.wordwise-differ.ensures.value.0.1 refl known.requires.2.1 f g BinOp.Xor
+              (rw known.each-2.ensures.value at q) (carried_on e x ρ ρ₁ f known.requires.1 f₀ b₁ hx)
+              (carried_on e y ρ ρ₁ g known.requires.2.0 f₀ b₁ hy)) in
+    let held =
+      held_on e₁ e₂ _ known.wordwise-differ.ensures.value.1.1 _
+        known.wordwise-join.ensures.value.0.0 in
+    let three =
+      Wrote-then e e₂ e₃ _ _
+        (λ φ ρ ρ'.
+          (f g : ℕ → ℕ)
+          → Has ρ x f
+          → Has ρ y g
+          → Has ρ' known.wordwise-join.result (Join f g)
+            × Has ρ' known.shift-half.result (Half f g))
+        two known.shift-half.ensures.value.1
+        λ f₁ f₂ φ ρ ρ₁ ρ₂ b₁ b₂ p q f g hx hy.
+          let (joined, differ) = p f g hx hy in
+          (rw t₂ at
+              (carried_on e₂ known.wordwise-join.result ρ₁ ρ₂ (Join f g) held f₁ b₂ (rw t₂ joined)),
+            rw (t₂, known.wordwise-differ.ensures.value.0.1) at
+              (q shift_right (Differ f g) Shifts.down (rw t₂ differ))) in
+    ((known.wordwise.ensures.value.0.0,
+        known.wordwise.ensures.value.0.1 ∙ known.wordwise-join.ensures.value.0.1),
+      Wrote-then e e₃ known.args.e.new _ _ _ three known.wordwise.ensures.value.1
+        λ f₁ f₂ φ ρ ρ₁ ρ₂ b₁ b₂ p q f g hx hy.
+          let (joined, half) = p f g hx hy in
+          each_at k e₃.turns t₃ φ ρ₁ ρ₂ w known.wordwise.result known.wordwise-join.result
+            known.shift-half.result
+            (known.wordwise.ensures.value.0.1 ∙ known.wordwise-join.ensures.value.0.1)
+            known.wordwise-join.ensures.value.0.1 is_h (Join f g) (Half f g) (step_of known.args.up)
+            (rw (known.each-3.ensures.value, known.step_for.ensures.value) at q) joined half)

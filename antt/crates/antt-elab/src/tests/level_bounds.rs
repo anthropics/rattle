@@ -1,190 +1,205 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A lower bound on a level parameter, `{h ≥ ℓ + 1}` (spec §4.11).
+//! A level that only a hole's filling can decide waits for that hole, as a blank does (spec §5.7, "A blank that hangs on a hole").
 
-use super::modules::run_as;
-use crate::elab::error::ElabErrorKind as EK;
-use crate::session::Status;
+use crate::session::{CheckOptions, Checked, DeclReport, Status, check_file_with};
 
-const LOW: &str = "\
-pub record As {a b} (M : Type a) : Type (a ⊔ (b + 1)) where
-  pub holds : M → Type b
+const PRE: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-pub data Id {a} {A : Type a} (x : A) : A → Type a where
-  same : Id x x
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-pub F {ℓ (h ≥ ℓ + 1)} : {M : Type (ℓ + 1)} → As {ℓ + 1, h} M → As {ℓ + 1, h} M
-F P = P
+refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ i. a
 
-pub F_id {ℓ (h ≥ ℓ + 1)} : {M : Type (ℓ + 1)} (P : As {ℓ + 1, h} M) → Path (As {ℓ + 1, h} M) (F P) P
-unfolding F
-F_id P = λ _. P
+subst {ℓ κ} : {A : Type ℓ} (P : A → Type κ) {a b : A} → a ≡ b → P a → P b
+subst P p u = coe 0 1 (i. P (p i)) u
+
+ph {ℓ κ} : {A : Type ℓ} → A → ℕ
+ph a = zero
+
+data U {ℓ} : Type ℓ where
+  tt : U
+
+abbrev k : (A : Type 0) → A → ℕ
+k A a = zero
+
+pc {ℓ κ} : Type (ℓ ⊔ κ) → ℕ
+pc A = zero
+
 ";
 
-/// The last declaration of `text`, read in a module that imports [`LOW`].
-fn last(text: &str) -> crate::session::DeclReport {
-    let text = format!("from lib.Low use As, Id, same, F, F_id\n\n{text}");
-    let mut c = run_as(&[("lib.Low", LOW)], "lib.App", &text);
-    assert!(c.stopped.is_none(), "{:?}", c.stopped);
-    c.decls.pop().expect("a declaration")
-}
-
-/// A use is found at the bound and above it, is one term however the level is written, and is refused below the bound.
-#[test]
-fn a_use_finds_the_level_from_the_bound_up() {
-    let over = |levels: &str, at: &str, result: &str, body: &str| {
-        let its = format!("As {{ℓ + 1, {at}}} M");
-        let result = result.replace('#', &its);
-        last(&format!(
-            "t {levels} : {{M : Type (ℓ + 1)}} (P : {its}) → {result}\nt P = {body}\n"
-        ))
-    };
-    for (levels, at) in [
-        ("{ℓ}", "ℓ + 1"),
-        ("{ℓ}", "ℓ + 3"),
-        ("{ℓ ν}", "ν ⊔ (ℓ + 1)"),
-        ("{ℓ (h ≥ ℓ + 1)}", "h"),
-    ] {
-        for (result, body) in [
-            ("#", "F (F P)"),
-            ("Id (F {ℓ, _} P) (F P)", "same"),
-            ("Path (#) (F (F P)) P", "rw F_id (F_id P)"),
-            ("Path (#) (F (F P)) P", "simp F_id"),
-            ("Path (#) (F P) P", "search F_id"),
-        ] {
-            let t = over(levels, at, result, body);
-            assert_eq!(t.status, Status::Admitted, "{at} {body}: {:?}", t.errors);
-        }
-    }
-    let t = over("{ℓ}", "ℓ + 1", "Id (F {ℓ, 0} P) (F {ℓ, ℓ + 1} P)", "same");
-    assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
-    for (levels, at) in [("{ℓ}", "ℓ"), ("{ℓ ν}", "ν")] {
-        let t = over(levels, at, "#", "F P");
-        assert_eq!(t.errors[0].kind, EK::TypeMismatch, "{at}");
-    }
-}
-
-/// A `use` line passes a bounded level as a term would, and a `mod … where` line may have a bound too.
-#[test]
-fn a_use_line_passes_the_join() {
-    let low = "mod Low {a (b ≥ a + 1)} where\n\npub K : Type b → Type b\nK A = A\n";
-    let app = "from lib.Low {0, 0} use K\nuse lib.Low\n\n\
-               data Same {l} {A : Type l} (x : A) : A → Type l where\n  same : Same x x\n\n\
-               at_the_bound : Same K (Low.K {0, 1})\nat_the_bound = same\n\n\
-               mod _ {h ≥ 2} where\n  from lib.Low {h, 0} use K as Kh\n\n  \
-               passed : Same Kh (Low.K {h, h + 1})\n  passed = same\n";
-    let c = run_as(&[("lib.Low", low)], "lib.App", app);
-    assert!(c.stopped.is_none(), "{:?}", c.stopped);
-    for d in &c.decls {
-        assert_eq!(d.status, Status::Admitted, "{}: {:?}", d.name, d.errors);
-    }
-}
-
-/// A tactic finds a lemma's bounded level where only the universe of a type or a record's level shows it.
-#[test]
-fn a_tactic_finds_a_bounded_level_in_a_type() {
-    let law = "record Fix {k} (A : Type k) (f : A → A) : Type k where\n  at : A\n  is : Path A (f at) at\n\n\
-               law {h ≥ 1} : {A : Type h} (f : A → A) (L : Fix A f) → Path A (f L.at) L.at\nlaw f L = L.is\n\n";
-    for tactic in ["rw", "simp"] {
-        for (level, admitted) in [(0, false), (1, true), (3, true)] {
-            let t = last(&format!(
-                "{law}t : (A : Type {level}) (f : A → A) (L : Fix A f) → Path A (f L.at) L.at\nt A f L = {tactic} (law, L)\n"
-            ));
-            assert_eq!(t.status == Status::Admitted, admitted, "{tactic} {level}");
-        }
-    }
-}
-
-/// A module that passes a bounded level on has to be applied, so it is no way to the item at any level.
-#[test]
-fn a_line_that_passes_a_bounded_level_moves_it() {
-    for (line, moves) in [("{a b}", 0), ("{a (b ≥ a + 1)}", 1)] {
-        let src = format!("mod M {line} where\npub from lib.Low {{a, b}} use K\n");
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        let (toks, cst) = crate::parse_file(&src, stack).expect("parses");
-        assert_eq!(cst.leaves_that_may_pass(&src, &toks).len(), moves);
-    }
-}
-
-/// Two lemmas that are passed one level, and of which one has a bound, each stand at their own levels.
-#[test]
-fn a_lemma_does_not_get_the_bound_of_another() {
-    let base = "pub record One {a} : Type a where\n\npub data N : Type 0 where\n  z : N\n";
-    let module = |name: &str, line: &str| {
-        format!(
-            "mod {name} {{{line}}} where\nfrom lib.Base use One, N, z\n\npub f : One {{h}} → N\nf x = z\n\n\
-             pub law : (x : One {{h}}) → Path N (f x) z\nunfolding f\nlaw x = λ _. z\n"
+fn check(text: &str) -> Checked {
+    let src = format!("{PRE}{text}");
+    antt_terms::with_large_stack(move |stack| {
+        let allow_holes = true;
+        check_file_with(
+            &src,
+            CheckOptions {
+                allow_holes,
+                ..CheckOptions::on(stack)
+            },
         )
-    };
-    let (bounded, plain) = (module("B", "h ≥ 1"), module("P", "h"));
-    let modules = [("lib.Base", base), ("lib.B", &bounded), ("lib.P", &plain)];
-    for list in ["B.law, P.law", "P.law, B.law"] {
-        let app = format!(
-            "mod App {{v}} where\nfrom lib.Base use One, N\nuse lib.B {{v}} as B\nuse lib.P {{v}} as P\n\n\
-             t : (y : One {{v}}) → Path N (P.f y) (B.f (record {{}}))\nt y = simp ({list})\n"
-        );
-        let c = run_as(&modules, "lib.App", &app);
-        assert_eq!(c.decls[0].status, Status::Admitted, "{list}");
+    })
+}
+
+fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
+    (c.decls.iter().find(|d| d.name == name))
+        .unwrap_or_else(|| panic!("no {name}: {:?}", c.stopped))
+}
+
+/// A hole for a family. The level of the family's universe stands in the hole's own type, and nowhere else: the declaration has a hole
+/// and no obligation, it is admitted by its signature, and what uses it is checked. The level is listed with the goal.
+#[test]
+fn the_level_of_a_holes_own_type_waits_for_the_hole() {
+    const OF: &str = "of {κ} : (ℕ → Type κ) → ℕ\nof P = zero\n\n";
+    let c = check(&format!(
+        "{OF}h : ℕ → ℕ\nh n = of ?\n\nuses : ℕ\nuses = h zero\n"
+    ));
+    let h = decl(&c, "h");
+    assert_eq!(h.status, Status::HasHoles, "{:?}", h.obligations);
+    assert!(h.obligations.is_empty(), "{:?}", h.obligations);
+    let decides: Vec<&str> = (h.goals.iter().flat_map(|g| &g.decides))
+        .map(|o| o.id.as_str())
+        .collect();
+    assert_eq!(decides.len(), 1, "{decides:?}");
+    assert!(decides[0].starts_with("?ℓ"), "{decides:?}");
+    assert_eq!(decl(&c, "uses").status, Status::Admitted);
+    // the filled twin is admitted
+    let c = check(&format!("{OF}h : ℕ → ℕ\nh n = of (λ _. ℕ)\n"));
+    assert_eq!(decl(&c, "h").status, Status::Admitted);
+    // (where a value of the family is held against a type, the level is that type's, whatever fills the hole)
+    let c =
+        check("h : (n m : ℕ) (P : ℕ → Type 0) → n ≡ m → P n → P m\nh n m P e u = subst ? e u\n");
+    assert_eq!(decl(&c, "h").goals[0].goal_text(), "ℕ → Type 0");
+}
+
+/// A level that no filling of the hole can decide stays an obligation: it stands in nothing that is read for the hole. What uses the
+/// declaration rests on a refusal. So it is in a declaration with no hole.
+#[test]
+fn a_level_that_the_hole_cannot_decide_is_still_told() {
+    for text in [
+        // (beside a hole that has nothing to do with it)
+        "t : ℕ → ℕ\nt n = let a : ℕ = ? in ph n\n",
+        // (in another argument of the call that the hole stands in)
+        "two : ℕ → ℕ → ℕ\ntwo a b = a\n\nt : ℕ → ℕ\nt n = two ? (ph n)\n",
+        // (no hole)
+        "t : ℕ → ℕ\nt n = ph n\n",
+    ] {
+        let c = check(&format!("{text}\nuses : ℕ\nuses = t zero\n"));
+        let t = decl(&c, "t");
+        let told = |o: &crate::report::Obligation| o.id.starts_with("?ℓ");
+        assert!(t.obligations.iter().any(told), "{text}{:?}", t.obligations);
+        assert!(!t.goals.iter().flat_map(|g| &g.decides).any(told), "{text}");
+        assert_eq!(decl(&c, "uses").depends_on_refused, ["t"], "{text}");
     }
 }
 
-/// What is found does not hang on the order of the arguments, and a block's own items are one term however they are reached.
-#[test]
-fn the_order_of_the_arguments_does_not_matter() {
-    for takes in ["Type (h ⊔ 1) → Type l", "Type l → Type (h ⊔ 1)"] {
-        let t = last(&format!(
-            "f {{l (h ≥ l)}} : {takes} → Type 1\nf A B = Type 0\n\nt : Type 1\nt = f (Type 0) (Type 0)\n"
-        ));
-        assert_eq!(t.status, Status::Admitted, "{takes}: {:?}", t.errors);
-    }
-    let t = last(
-        "mod _ {h ≥ 1} where\n  data W : Type h where\n    mk : W\n\n  g : W\n  g = mk\n\n  t : Id (search g) g\n  t = same\n",
-    );
-    assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
+/// How many levels are listed under the goals of `d`, and how many are its obligations.
+fn levels_of(d: &DeclReport) -> (usize, usize) {
+    let level = |o: &&crate::report::Obligation| o.id.starts_with("?ℓ");
+    let waiting = d
+        .goals
+        .iter()
+        .flat_map(|g| &g.decides)
+        .filter(level)
+        .count();
+    (waiting, d.obligations.iter().filter(level).count())
 }
 
-/// Two bounded levels that wait for each other are given one join.
+/// More roads by which a level belongs to a hole: the type of a blank that belongs to it; the value of a definition that the text at the
+/// hole can name. A constructor that waits for the hole has no level yet. Each beside a filling of the hole that decides the level. (Not pinned here: the type of a variable of the hole's
+/// context, and a term that waits.)
 #[test]
-fn two_bounded_levels_that_are_one() {
-    let t = last(
-        "data U {a} : Type a where\n\n\
-         f {(q ≥ 1) (p ≥ 2)} : (U {q ⊔ 2} → U {p}) → (U {p} → U {q}) → U {p} → Type 1\nf x y z = Type 0\n\n\
-         t : U {3} → Type 1\nt z = f (λ x. x) (λ x. x) z\n",
-    );
-    assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
-    // (their join is no more than each bound)
-    let t = last(
-        "record U {a} : Type a where\n\nboth {(a ≥ 1) (b ≥ 1)} : Type a → Type b → Type (a ⊔ b)\nboth A B = A × B\n\nt : Type 1\nt = both U U\n",
-    );
-    assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
-}
-
-/// A goal writes the parameter by its name, and reads back.
-#[test]
-fn a_goal_writes_the_parameter_alone() {
-    let with = |body: &str| {
-        last(&format!(
-            "t {{ℓ (h ≥ ℓ + 1)}} : (M : Type (ℓ + 1)) (P : As {{ℓ + 1, h}} M) → Type h\nt M P = {body}\n"
-        ))
-    };
-    let shown = with("?").goals[0].context_text();
-    assert!(shown.contains("P : As {ℓ + 1, h} M"), "{shown}");
-    assert_eq!(with("?").goals[0].goal_text(), "Type h");
-}
-
-/// A bound names earlier parameters alone and has no blank, and the members of a `mutual` block share theirs.
-#[test]
-fn what_is_no_bound_is_refused() {
-    for (text, kind) in [
-        ("t {h ≥ h + 1} : Type 1\nt = Type 0\n", EK::Scope),
-        ("t {(h ≥ k) k} : Type 1\nt = Type 0\n", EK::Scope),
-        ("t {h ≥ _} : Type 1\nt = Type 0\n", EK::Scope),
+fn a_level_belongs_to_a_hole_by_more_roads() {
+    for (sketch, (waiting, owed), filled) in [
+        // (`{A}` hangs on the hole, and `{ℓ}` stands in its type; `{κ}` stands nowhere, and is owed before the filling and after it)
+        ("t : ℕ\nt = ph ?\n", (1, 1), "t : ℕ\nt = ph zero\n"),
+        ("t : ℕ\nt = k ? tt\n", (0, 0), "t : ℕ\nt = k U tt\n"),
         (
-            "mutual\n  data A {h ≥ 1} : Type h where\n  data B {h ≥ 2} : Type h where\n",
-            EK::TypeMismatch,
+            "t : ℕ\nt = let y : ℕ = ph zero in ?\n",
+            (1, 0),
+            "t : ℕ\nt = let y : ℕ = ph zero in let w : y ≡ ph {0, 3} zero = refl in zero\n",
         ),
     ] {
-        assert_eq!(last(text).errors[0].kind, kind, "{text}");
+        assert_eq!(
+            levels_of(decl(&check(sketch), "t")),
+            (waiting, owed),
+            "{sketch}"
+        );
+        let c = check(filled);
+        assert_eq!(levels_of(decl(&c, "t")), (0, owed), "{filled}");
+        assert_eq!(
+            decl(&c, "t").status == Status::Admitted,
+            owed == 0,
+            "{filled}"
+        );
     }
+}
+
+/// A cost: both levels of `Type (?ℓ ⊔ ?κ)` stand in the hole's goal, so they wait, though a filling need not decide
+/// either. They are told once the hole is filled.
+#[test]
+fn a_compound_level_in_a_goal_is_told_a_round_late() {
+    assert_eq!(levels_of(decl(&check("t : ℕ\nt = pc ?\n"), "t")), (2, 0));
+    let filled = check("t : ℕ\nt = pc (Type 0)\n");
+    assert_eq!(levels_of(decl(&filled, "t")), (0, 2));
+}
+
+/// (Lines of types at a dimension, `Line n i`, whose universe their type says.)
+const WRAPPED: &str = "abbrev sel : ℕ → ℕ → ℕ\nsel zero a = suc a\nsel (suc m) a = zero\n\ndata W (n : ℕ) : Type 0 where\n  wc : W n\n\nabbrev R : (n : ℕ) → W n → Type 0\nR n wc = n ≡ n\n\nabbrev id' {ℓ} : {A : Type ℓ} → A → A\nid' x = x\n\nLine : ℕ → (i : 𝕀) → Type 0 [ ]\nLine n = λ i. ℕ\n\non : (i : 𝕀) (n : ℕ) → Line n i\nunfolding Line\non i n = n\n\ng : (i : 𝕀) (n : ℕ) (w : W n) → R n w → Line n i\ng i n w d = on i n\n\ndata Q : ℕ → Type 0 where\n  q : (n : ℕ) → Q n\n\nabbrev evq : {n : ℕ} → Q n → ℕ\nevq (q n) = n\n\ngt {κ} : (n : ℕ) → Q n\ngt n = q n\n\nh3 : (i : 𝕀) (x : Q (suc zero)) → Line (evq x) i\nh3 i x = on i (evq x)\n\nUp : ℕ → (i : 𝕀) → Type 1 [ ]\nUp n = λ i. Type 0\n\nup : (i : 𝕀) (n : ℕ) → Up n i\nunfolding Up\nup i n = ℕ\n\ndata Big : ℕ → Type 1 where\n  big : (n : ℕ) → Big n\n\nidc {ℓ κ} : {A : Type (ℓ ⊔ κ)} → A → A\nidc x = x\n\nid1 {ℓ} : {A : Type (ℓ + 1)} → A → A\nid1 x = x\n\n";
+
+/// `id'` takes a term whose type hangs on the blank `m`, which waits for the hole. The type's universe does not hang on it, and decides the level. The filled twin is admitted.
+#[test]
+fn a_universe_is_read_beside_a_blank_that_waits() {
+    let c = check(&format!(
+        "{WRAPPED}t : (i : 𝕀) (a : ℕ) → ℕ\nt i a = let m : ℕ = _ in let r = id' (g i (sel m a) wc ?) in a\n"
+    ));
+    let t = decl(&c, "t");
+    assert_eq!(levels_of(t), (0, 0), "{:?}", t.obligations);
+    assert!(t.obligations.is_empty(), "{:?}", t.obligations);
+    let c = check(&format!(
+        "{WRAPPED}t : (i : 𝕀) (a : ℕ) → ℕ\nt i a = let m : ℕ = zero in let r = id' (g i (sel m a) wc refl) in a\n"
+    ));
+    assert_eq!(decl(&c, "t").status, Status::Admitted);
+}
+
+/// What stands in a TERM that waits does not belong to the hole. `gt`'s level stands in the call `gt ?`, with which nothing is compared, and no filling decides it: it is
+/// told, before the filling and after.
+#[test]
+fn a_level_in_a_term_that_waits_is_told() {
+    let c = check(&format!(
+        "{WRAPPED}t : (i : 𝕀) → ℕ\nt i = let z = id' (h3 i (gt ?)) in zero\n\nuses : ℕ\nuses = t 0\n"
+    ));
+    assert_eq!(levels_of(decl(&c, "t")), (0, 1));
+    assert_eq!(decl(&c, "uses").status, Status::Skipped);
+    let c = check(&format!(
+        "{WRAPPED}t : (i : 𝕀) → ℕ\nt i = let z = id' (h3 i (gt (suc zero))) in zero\n"
+    ));
+    assert!(levels_of(decl(&c, "t")).1 >= 1);
+    let c = check(&format!(
+        "{WRAPPED}t : (i : 𝕀) → ℕ\nt i = let z = id' (h3 i (gt {{0}} (suc zero))) in zero\n"
+    ));
+    assert_eq!(decl(&c, "t").status, Status::Admitted);
+}
+
+/// A compound level, and a universe that no filling fits, are told at once: the first as unsolved, the second as a mismatch.
+#[test]
+fn two_levels_in_comparisons_of_universes_are_told_at_once() {
+    let one = |body: &str| {
+        check(&format!(
+            "{WRAPPED}t : (i : 𝕀) → ℕ\nt i = let r = {body} in zero\n"
+        ))
+    };
+    assert_eq!(levels_of(decl(&one("idc (up i ?)"), "t")), (0, 2));
+    assert_eq!(levels_of(decl(&one("idc (up i zero)"), "t")), (0, 2));
+    assert_eq!(decl(&one("id1 (on i ?)"), "t").status, Status::Rejected);
+    assert_eq!(decl(&one("id1 (on i zero)"), "t").status, Status::Rejected);
+    assert_eq!(levels_of(decl(&one("idc (big ?)"), "t")), (0, 2));
+    assert_eq!(decl(&one("id1 (q ?)"), "t").status, Status::Rejected);
 }

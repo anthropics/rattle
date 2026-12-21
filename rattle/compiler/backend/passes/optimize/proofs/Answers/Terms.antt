@@ -2,145 +2,160 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Terms {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Output
-pub mod Kinds
-pub mod Interner
-pub mod Import
-pub mod Fields
-pub mod Exposed
-pub mod Evaluate
-pub mod Embedding
-pub mod Constants
-pub mod Compare
+mod Compare {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Lemmas.Lists use after_push, at_none
-from Rattle.mir_optimizer.specs.Lemmas.Tables use all_new, all_pushed
-from Rattle.mir_optimizer.specs.Lemmas.TermTables.Contexts use has_context
-from Rattle.mir_optimizer.specs.Lemmas.TermTables.Terms use are_below
-from Rattle.mir_optimizer.specs.Terms use Fits, HasContext, IsAccepting, IsFactBelow, IsTrueIn
-from RattleLemmas.Proofs.Rules use bounds as rules, common_steps
-from native.List use length
-from std.List use ◌∷◌
-from std.Path use subst, sym, ◌≡◌
+from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.mir_optimizer.specs.Lemmas.TermTables.TermSteps use listed_apart, same_together
+from Rattle.mir_optimizer.specs.Steps.Comparing use comparing
+from Rattle.stack.specs.Lemmas.Contracts use can_resume_lowered, goes_on_lifted, lift
+from Rattle.stack.specs.Lemmas.Ending use goes_on_if_ends, resumes
+from Rattle.stack.specs.Pieces use in_pieces
+from Rattle.stack.types use step-Step as Step
+from std.Bool use false
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub terms-impl-Terms-a-accepts-returns-clause-context :
-    goal.terms-impl-Terms-a-accepts-returns-clause-context-goal
-terms-impl-Terms-a-accepts-returns-clause-context known = λ accepts.
-    let own = known.fields_of-self in
-    subst HasContext (sym known.fields_of-self.is) (
-      has_context (own.declarations.now.items, own.interner, own.has_refused)
-        known.invariant_of-self.in_order (grind_qf only accepts))
-
-pub terms-impl-Terms-a-declaration-returns-clause-declared :
-    goal.terms-impl-Terms-a-declaration-returns-clause-declared-goal
-terms-impl-Terms-a-declaration-returns-clause-declared known = λ w h.
-    let (id, listed) = (rw known.in_ok-find.is at known.find.ensures).item in
-    rw (known.declaration.ensures.value, ← id)
-      ((subst (Fits w) known.fields_of-self.is h).items.1 _
-        (rw known.items.ensures.items at listed)).declares
-
-pub terms-impl-Terms-a-declaration-returns-clause-in_order :
-    goal.terms-impl-Terms-a-declaration-returns-clause-in_order-goal
-terms-impl-Terms-a-declaration-returns-clause-in_order known =
-    rw known.declaration.ensures.value
-      (known.items.ensures.in_order _ (rw known.in_ok-find.is at known.find.ensures).item.1)
-
-pub terms-impl-Terms-a-instance_hash-node-requires :
-    goal.terms-impl-Terms-a-instance_hash-node-requires-goal
-terms-impl-Terms-a-instance_hash-node-requires known =
-    let argument-same : known.into_iter.result ≡ known.arguments.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = argument-loop.holds in
-    let argument-fits = loops.counted_fits argument-loop argument-same in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    let argument-number = loops.counted_item argument-loop argument-same argument-steps 0 in
-    grind usual
-
-pub terms-impl-Terms-a-instance_hash-loop-argument-preserved :
-    goal.terms-impl-Terms-a-instance_hash-loop-argument-preserved-goal
-terms-impl-Terms-a-instance_hash-loop-argument-preserved known =
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step argument-loop argument-steps grind_qf
-
-pub terms-impl-Terms-a-new-invariant_of-result :
-    goal.terms-impl-Terms-a-new-invariant_of-result-goal
-terms-impl-Terms-a-new-invariant_of-result known = record {
-  invariant = (all_new (IsFactBelow (length known.new.result)) known.new-2.ensures.value,
-      search rules,
-      λ w _. (rw known.new-2.ensures.value (at_none λ _. IsTrueIn w),
-        known.with_capacity.ensures.value w.declarations));
-  in_order = known.new.ensures.value;
+pub terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-then-not-is_same :
+    goal.terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-then-not-is_same-goal
+terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-then-not-is_same known = record {
+  goes =
+      let ((matches, listed), same, _) =
+        resumes comparing known.args.waiting _ _
+          (can_resume_lowered (in_pieces comparing) _ _ _ known.requires) in
+      bridge.but known.args.self.new (
+        simp known.end-self
+          (goes_on_lifted (in_pieces comparing) _ _ _ _ (Step.Done false) (
+              goes_on_if_ends comparing _ _ _ _ (Step.Done false)
+                ((matches, λ never. absurd cc), λ never. absurd cc)),
+            refl));
+  shrinks = grind_qf;
 }
 
-pub terms-impl-Terms-a-node-returns-clause-arguments :
-    goal.terms-impl-Terms-a-node-returns-clause-arguments-goal
-terms-impl-Terms-a-node-returns-clause-arguments known =
-    let (head, arguments, count) =
-      known.invariant_of-self.in_order known.args.term known.get.result.now
-        known.get.ensures.value in
-    are_below _ _ arguments
+pub terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-has_arguments-requires :
+    goal.terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-has_arguments-requires-goal
+terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-has_arguments-requires known =
+    (resumes comparing known.args.waiting _ _
+      (can_resume_lowered (in_pieces comparing) _ _ _ known.requires)).2
 
-pub terms-impl-Terms-a-recall-item-requires : goal.terms-impl-Terms-a-recall-item-requires-goal
-terms-impl-Terms-a-recall-item-requires known =
-    let restated-0 =
-      bridge.got known.fields_of-self.by_key known.args.key known.get-index.result
-        (known.get-index.ensures.value bridge.default_hasher) in
-    grind usual
-
-pub terms-impl-Terms-a-recall-returns-clause-holds :
-    goal.terms-impl-Terms-a-recall-returns-clause-holds-goal
-terms-impl-Terms-a-recall-returns-clause-holds known = λ w h.
-    let (_, _, knowledge) = known.invariant_of-self.invariant in
-    (knowledge w (subst (Fits w) known.fields_of-self.is h)).0 _ _ known.item.ensures.value
-
-pub terms-impl-Terms-a-remember-invariant_of-self :
-    goal.terms-impl-Terms-a-remember-invariant_of-self-goal
-terms-impl-Terms-a-remember-invariant_of-self known =
-    let restated-0 =
-      bridge.assigned known.fields_of-self.by_key known.borrow-insert.new known.args.key
-        (known.insert.ensures.value bridge.default_hasher).1 in
+pub terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-then-not-has_arguments :
+    goal.terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-then-not-has_arguments-goal
+terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-then-not-has_arguments known =
     record {
-      invariant =
-          let (below, keys, knowledge) = known.invariant_of-self.invariant in
-          (all_pushed (IsFactBelow (length known.fields_of-self.interner)) _ _
-              known.push-index.ensures.items below
-              (rw known.fields_of-self.is at known.requires.has),
-            grind common_steps,
-            λ w h.
-              let (facts, layouts) = knowledge w h in
-              (after_push known.fields_of-self.facts known.args.fact (λ _. IsTrueIn w)
-                  known.push-index.ensures.items facts
-                  (known.requires.holds w (subst (Fits w) (sym known.fields_of-self.is) h)),
-                layouts));
-      in_order = known.invariant_of-self.in_order;
+      goes =
+          let ((matches, listed), same, _) =
+            resumes comparing known.args.waiting _ _
+              (can_resume_lowered (in_pieces comparing) _ _ _ known.requires) in
+          bridge.but known.args.self.new (
+            simp known.end-self
+              (goes_on_lifted (in_pieces comparing) _ _ _ _ (Step.Tail known.args.waiting.2) (
+                  goes_on_if_ends comparing _ _ _ _ (Step.Tail known.args.waiting.2)
+                    ((matches, listed), λ _ _ later. (later, λ _. known.if-not-is_same.is))),
+                refl));
+      shrinks = grind_qf;
     }
 
-pub terms-impl-Terms-a-limits-returns-clause-context :
-    goal.terms-impl-Terms-a-limits-returns-clause-context-goal
-terms-impl-Terms-a-limits-returns-clause-context known = λ accepting.
-    let own = known.fields_of-self in
-    subst HasContext (sym known.fields_of-self.is) (
-      has_context (own.declarations.now.items, own.interner, own.has_refused)
-        known.invariant_of-self.in_order (subst IsAccepting known.fields_of-self.is accepting))
+pub terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns :
+    goal.terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns-goal
+terms-compare-impl-Machine-Lists-x-a-b-for-Matches-resume-returns known = record {
+  goes =
+      let ((matches, listed), same, _) =
+        resumes comparing known.args.waiting _ _
+          (can_resume_lowered (in_pieces comparing) _ _ _ known.requires) in
+      rw (ended_at known.args.self known.end-self) (
+        goes_on_lifted (in_pieces comparing) _ _ _ _ (Step.Tail known.args.waiting.2) (
+          goes_on_if_ends comparing _ _ _ _ (Step.Tail known.args.waiting.2)
+            ((record {
+              each =
+                  let found = same known.if-not-is_same.is in
+                  let old = matches.each in
+                  let updates =
+                    (bridge.assigned known.args.self.old.field-0 known.borrow-insert.new
+                      known.args.waiting.0
+                      (known.insert.ensures.value bridge.default_hasher).1).0 in
+                  grind;
+            },
+                listed),
+              λ _ _ later. (later, λ _. known.if-not-is_same.is))));
+  shrinks = grind_qf;
+}
 
-pub terms-impl-Terms-a-forget_if_spent-invariant_of-self :
-    goal.terms-impl-Terms-a-forget_if_spent-invariant_of-self-goal
-terms-impl-Terms-a-forget_if_spent-invariant_of-self known = record {
-  invariant =
-      let (below, keys, knowledge) = known.invariant_of-self.invariant in
-      (below, keys, λ w h. ((knowledge w h).0, known.clear.ensures.value w.declarations));
-  in_order = known.invariant_of-self.in_order;
+pub terms-compare-impl-Machine-Lists-x-a-b-for-Matches-start-returns-then-is_matched :
+    goal.terms-compare-impl-Machine-Lists-x-a-b-for-Matches-start-returns-then-is_matched-goal
+terms-compare-impl-Machine-Lists-x-a-b-for-Matches-start-returns-then-is_matched known = record {
+  goes =
+      let apart =
+        listed_apart known.args.lists known.in-Some.field-0.0.now known.in-Some-2.field-0.0.now
+          (record known.args.lists {
+            own = known.in-Some.field-0.1;
+            others = known.in-Some-2.field-0.1;
+          })
+          (let is = (rw known.in-Some.is at known.split_first.ensures.value).1 in
+            (is, grind only (is, usual)))
+          (let is = (rw known.in-Some-2.is at known.split_first-2.ensures.value).1 in
+            (is, grind only (is, usual)))
+          known.requires.lower.1 in
+      let together =
+        same_together known.args.lists known.in-Some.field-0.0.now known.in-Some-2.field-0.0.now
+          (record known.args.lists {
+            own = known.in-Some.field-0.1;
+            others = known.in-Some-2.field-0.1;
+          })
+          (let is = (rw known.in-Some.is at known.split_first.ensures.value).1 in
+            (is, grind only (is, usual)))
+          let is = (rw known.in-Some-2.is at known.split_first-2.ensures.value).1 in
+            (is, grind only (is, usual)) in
+      let matches = known.requires.lower.0 in
+      rw (ended_at known.args.self known.end-self) (
+        (lift (matches, apart.2),
+          λ _ _ later. lift (later.lower.0,
+            λ is_same.
+              together
+                (matches.each _ _
+                  ((rw known.if-is_matched.is at known.is_matched.ensures.value) refl))
+                (later.lower.1 is_same))));
+  shrinks = grind_qf;
+}
+
+pub terms-compare-impl-Machine-Lists-x-a-b-for-Matches-start-returns :
+    goal.terms-compare-impl-Machine-Lists-x-a-b-for-Matches-start-returns-goal
+terms-compare-impl-Machine-Lists-x-a-b-for-Matches-start-returns known = record {
+  goes = elim known.match-arguments_of.branch [
+    | inl way ↦
+        let apart =
+          listed_apart known.args.lists known.in-Some.field-0.0.now known.in-Some-2.field-0.0.now
+            (record known.args.lists {
+              own = known.in-Some.field-0.1;
+              others = known.in-Some-2.field-0.1;
+            })
+            (let is = (rw known.in-Some.is at known.split_first.ensures.value).1 in
+              (is, grind only (is, usual)))
+            (let is = (rw known.in-Some-2.is at known.split_first-2.ensures.value).1 in
+              (is, grind only (is, usual)))
+            known.requires.lower.1 in
+        let together =
+          same_together known.args.lists known.in-Some.field-0.0.now known.in-Some-2.field-0.0.now
+            (record known.args.lists {
+              own = known.in-Some.field-0.1;
+              others = known.in-Some-2.field-0.1;
+            })
+            (let is = (rw known.in-Some.is at known.split_first.ensures.value).1 in
+              (is, grind only (is, usual)))
+            let is = (rw known.in-Some-2.is at known.split_first-2.ensures.value).1 in
+              (is, grind only (is, usual)) in
+        let (terms, other, listed, same) =
+          rw way.in-Some-arguments_of.is at known.arguments_of.ensures.value in
+        rw (ended_at known.args.self known.end-self, way.value-is)
+          ((lift (rw (terms, other) known.requires.lower.0, listed),
+            lift λ _ _ inside.
+              let (matches, are_same) = rw (terms, other) at inside in
+              (((matches, apart.2), λ given. same (are_same given), apart.0),
+                λ _ _ after. (after.0.0,
+                  λ is_same. together (same (are_same (after.1 is_same))) (after.0.1 is_same)))))
+    | inr way ↦ grind_qf
+  ];
+  shrinks = elim known.match-arguments_of.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ];
 }

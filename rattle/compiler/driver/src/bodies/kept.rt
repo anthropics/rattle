@@ -1,232 +1,257 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The same MIR after an edit, and how it differs.
+//! The headers of the generic functions that a proved program's pieces call.
+//!
+//! No edit reuses a piece, so these skip the engine, where each key costs serial time.
 
-use super::{add_crossings_among, hint, items_of};
-use crate::Session;
+mod layouts;
+
+ghost { from Rattle.driver.specs.Ranks use IsOfAnItem };
+
+use crate::back::foreign::ForeignHeaders;
+use crate::back::mentions::outside_mentions;
+use crate::back::own_mir::OwnMir;
+use crate::back::used::Used;
 use crate::checked::Checked;
-use crate::error::Diagnostic;
-use base::ItemId;
-use foreign::Crossing;
-use mir_library::{Bodies, Change, Declared, Defined, changes_since};
+use crate::passes::frames::check_frames;
+use crate::results::{self, build_headers, build_items};
+use crate::scratch::SpareTested;
+use crate::{Diagnostic, Key, Session};
+use base::{ItemId, ItemIndex};
+use codegen::{Header, Named};
+use layouts::Finished;
+use limits::{BATCHES_PER_TASK, HEADERS_PER_TASK};
+use mir::{Declaration, PackedDeclaration, PackedFunction};
+use parallel::Reached;
 use pool::Pool;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
-use types::Items;
-
-/// What each batch gave last time, by its first item.
-#[derive(Drop)]
-pub struct KeptBodies {
-    batches: HashMap<ItemId, Arc<Given>>,
-    /// Those of no item.
-    others: Vec<Arc<Given>>,
-    in_order: Vec<Arc<Given>>,
-    /// Those of the roots that cross to foreign code.
-    crossings: Vec<ItemId>,
-    /// The ids of the constants that would make the functions cross.
-    constants: HashSet<ItemId>,
-}
-
-/// How a crate's MIR has changed, and all of it but its items.
-#[derive(Drop)]
-pub struct Edited {
-    pub removed: Bodies,
-    pub added: Bodies,
-    pub changes: Vec<Change>,
-    pub rest: Bodies,
-}
+use types::Tested;
 
 #[derive(Drop)]
-struct Given {
-    batch: Arc<Checked>,
-    items: Bodies,
+pub struct Callees {
+    /// In lists of `HEADERS_PER_TASK`. The engine has any that needed an impl.
+    headers: Vec<Vec<Option<Header>>>,
+    positions: ItemIndex,
+    /// A one-shot build never frees a session, so keeping these saves time.
+    _layouts: Option<Finished>,
 }
 
-impl KeptBodies {
+impl Callees {
     pub fn new() -> Self {
-        KeptBodies {
-            batches: HashMap::new(),
-            others: Vec::new(),
-            in_order: Vec::new(),
-            crossings: Vec::new(),
-            constants: HashSet::new(),
+        Callees {
+            headers: Vec::new(),
+            positions: ItemIndex::new(),
+            _layouts: None,
         }
     }
 
-    /// All the items, in the order of [`Session::bodies`].
-    pub fn items(&self) -> (Vec<Defined>, Vec<Declared>) {
-        joined(&self.in_order)
-    }
-
-    fn given_by(&self, batch: &Arc<Checked>, items: &Items) -> Arc<Given> {
-        if let Some(old) = key_of(batch).and_then(|key| self.batches.get(&key))
-            && Arc::ptr_eq(&old.batch, batch)
-            && has_hints(batch, old.items.functions(), items)
-        {
-            return old.clone();
-        }
-        let (functions, declarations) = items_of(batch, items);
-        Arc::new(Given {
-            batch: batch.clone(),
-            items: Bodies::new(functions, declarations, Vec::new()),
-        })
-    }
-
-    /// The same, if each batch has stayed in its place. Only those that were set can have other hints.
-    fn replace_some(
-        &mut self,
-        ids: &[ItemId],
-        batches: &[Arc<Checked>],
-        touched: &HashSet<ItemId>,
-        items: &Items,
-    ) -> Option<(Bodies, Bodies)> {
-        if batches.len() != self.in_order.len() {
-            return None;
-        }
-        let mut replaced = Vec::with_capacity(batches.len());
-        for ((id, batch), old) in ids.iter().zip(batches.iter()).zip(self.in_order.iter()) {
-            if Arc::ptr_eq(&old.batch, batch) && !touched.contains(id) {
-                replaced.push(None);
-                continue;
-            }
-            let key = key_of(batch).filter(|it| key_of(&old.batch) == Some(*it))?;
-            replaced.push(Some((key, self.given_by(batch, items))));
-        }
-
-        let (mut removed, mut added) = (Vec::new(), Vec::new());
-        for (old, new) in self.in_order.iter_mut().zip(replaced) {
-            if let Some((key, new)) = new
-                && !Arc::ptr_eq(old, &new)
-            {
-                self.batches.insert(key, new.clone());
-                added.push(new.clone());
-                removed.push(std::mem::replace(old, new));
-            }
-        }
-        Some((as_one(&removed), as_one(&added)))
-    }
-
-    /// An item may have moved to another batch.
-    fn replace(&mut self, all: Vec<Arc<Given>>) -> (Bodies, Bodies) {
-        let mut left = std::mem::replace(&mut self.batches, HashMap::with_capacity(all.len()));
-        let mut removed = std::mem::replace(&mut self.others, Vec::new());
-        let mut added = Vec::new();
-        for given in &all {
-            let Some(key) = key_of(&given.batch) else {
-                added.push(given.clone());
-                self.others.push(given.clone());
-                continue;
-            };
-            if matches!(left.get(&key), Some(old) if Arc::ptr_eq(old, given)) {
-                left.remove(&key);
-            } else {
-                added.push(given.clone());
-            }
-            self.batches.insert(key, given.clone());
-        }
-        removed.extend(left.values().map(|it| it.clone()));
-        self.in_order = all;
-        (as_one(&removed), as_one(&added))
-    }
-
-    /// They follow from the items' ids.
-    fn renew_crossings(&mut self, added: &Bodies, changes: &[Change]) {
-        let mut functions = HashSet::new();
-        for function in added.functions() {
-            functions.insert(function.id);
-            self.constants.insert(Crossing::constant_of(function.id));
-        }
-        if changes.iter().any(|it| !it.is_only_body
-            && (functions.contains(&it.id) || self.may_cross(it.id)))
-        {
-            self.crossings = crossings_in(&self.in_order);
-        }
-    }
-
-    fn may_cross(&self, id: ItemId) -> bool {
-        self.constants.contains(&id) || self.crossings.contains(&id)
+    pub fn header(&self, id: ItemId) -> Option<&Header> {
+        let position = self.positions.get(id)?;
+        self.headers
+            .get(position / HEADERS_PER_TASK)?
+            .get(position % HEADERS_PER_TASK)?
+            .as_ref()
     }
 }
 
-impl Session {
-    /// Like [`Self::bodies`], since the last call that succeeded.
-    pub fn bodies_again(
-        &mut self,
-        kept: &mut KeptBodies,
-        pool: &Pool,
-    ) -> Result<Edited, Vec<Diagnostic>> {
-        let batches = self.check_layouts(pool)?;
-        let interface = self.current_interface(false, pool);
-        let (mut roots, _) = self.named_roots(&interface, pool)?;
+/// It also finds the types that contain themselves.
+pub fn prepare(
+    session: &mut Session,
+    foreign: &ForeignHeaders,
+    batches: &[Arc<Checked>],
+    pool: &Pool,
+) -> Result<Used, Vec<Diagnostic>> {
+    let Needs {
+        outside,
+        mut types,
+        callees,
+    } = Needs::of_all(session, batches, pool);
+    let used = Used::of(session, foreign, outside, &HashSet::new())?;
 
-        let (ids, touched) = (self.all_batches(), self.lasting.renew_given());
-        let some = match &touched {
-            Some(touched) => kept.replace_some(&ids, &batches, touched, self.items()),
-            None => None,
-        };
-        let (removed, added) = match some {
-            Some(replaced) => replaced,
-            None => {
-                let (earlier, items) = (&*kept, self.items());
-                let all = pool.map(&batches, |batch| earlier.given_by(batch, items));
-                kept.replace(all)
-            }
-        };
-        let changes = changes_since(&removed, &added);
-        kept.renew_crossings(&added, &changes);
-        roots.extend_from_slice(&kept.crossings);
-        Ok(Edited {
-            removed,
-            added,
-            changes,
-            rest: self.with_externs(Vec::new(), Vec::new(), roots),
-        })
-    }
+    let mut pending = foreign_types(session, &used);
+    pending.append(&mut types);
+    check_frames(session, pool)?;
+    let made_up = results::made_up(session, pool)?;
+    let (finished, left) = layouts::lay_out(&OwnMir::new(session, made_up.clone()), pending, pool);
+    let keys: Vec<Key> = left
+        .iter()
+        .map(
+            |id|
+                ensures { IsOfAnItem result }
+            { Key::Layout(*id) },
+        )
+        .collect();
+    build_items(session, &keys, pool)?;
+
+    let (found, rest) = find_headers(
+        &OwnMir::new(session, made_up),
+        foreign,
+        finished,
+        &callees,
+        pool,
+    );
+    session.callees = found;
+    let keys: Vec<Key> = rest
+        .iter()
+        .map(
+            |id|
+                ensures { IsOfAnItem result }
+            { Key::Header(*id) },
+        )
+        .collect();
+    build_headers(session, foreign, &keys, pool)?;
+    Ok(used)
 }
 
-fn key_of(batch: &Checked) -> Option<ItemId> {
-    Some(batch.parts.first()?.id)
+/// What some batches name, and the types that they define.
+#[derive(Drop)]
+struct Needs {
+    outside: Vec<ItemId>,
+    callees: Vec<ItemId>,
+    types: Vec<ItemId>,
 }
 
-/// An attribute can change while the MIR stays the same.
-fn has_hints(batch: &Checked, functions: &[Defined], items: &Items) -> bool {
-    let mut position = 0usize;
-    'parts: for part in &batch.parts {
-        'functions: while position < part.functions.end
-            && let Some(function) = functions.get(position)
-        {
-            let now = hint(function.id, part.id, items);
-            if !matches!(&function.source, Some(it) if it.summary.hint == now) {
-                return false;
-            }
-            position += 1;
+impl Needs {
+    fn new() -> Self {
+        Needs {
+            outside: Vec::new(),
+            callees: Vec::new(),
+            types: Vec::new(),
         }
     }
-    true
+
+    fn of_all(session: &Session, batches: &[Arc<Checked>], pool: &Pool) -> Self {
+        let mut all = Needs::new();
+        for some in pool.map(&parallel::pieces(batches, BATCHES_PER_TASK), |task| {
+            Needs::of(session, task)
+        }) {
+            all.outside.extend_from_slice(&some.outside);
+            all.callees.extend_from_slice(&some.callees);
+            all.types.extend_from_slice(&some.types);
+        }
+        all
+    }
+
+    fn of(session: &Session, batches: &[Arc<Checked>]) -> Self {
+        let (mut needs, none) = (Needs::new(), Reached::with_capacity(0));
+        for batch in batches {
+            needs.add(session, batch);
+        }
+        none.keep_new(&mut needs.outside);
+        none.keep_new(&mut needs.callees);
+        needs
+    }
+
+    fn add(&mut self, session: &Session, checked: &Checked) {
+        self.outside
+            .append(&mut outside_mentions(&session.passes, checked));
+        self.callees.extend_from_slice(&checked.callees);
+        for declaration in checked.unit.declarations() {
+            push_if_type(declaration, &mut self.types);
+        }
+    }
 }
 
-fn crossings_in(all: &[Arc<Given>]) -> Vec<ItemId> {
-    let (mut declared, mut crossings) = (HashSet::new(), Vec::new());
-    'declarations: for given in all {
-        declared.extend(given.items.declarations().iter().map(|it| it.id));
+fn push_if_type(declaration: &Named<PackedDeclaration>, types: &mut Vec<ItemId>) {
+    if let Declaration::Type(_) = declaration.item().get() {
+        types.push(declaration.id());
     }
-    'functions: for given in all {
-        add_crossings_among(given.items.functions(), &declared, &mut crossings);
-    }
-    crossings
 }
 
-fn as_one(all: &[Arc<Given>]) -> Bodies {
-    let (functions, declarations) = joined(all);
-    Bodies::new(functions, declarations, Vec::new())
+fn foreign_types(session: &Session, used: &Used) -> Vec<ItemId> {
+    let (imported, mut types) = (&session.imported, Vec::new());
+    for id in &used.declarations {
+        if let Some(declaration) = imported.declaration(*id) {
+            push_if_type(declaration, &mut types);
+        }
+    }
+    types
 }
 
-fn joined(all: &[Arc<Given>]) -> (Vec<Defined>, Vec<Declared>) {
-    let (mut functions, mut declarations) = (Vec::new(), Vec::new());
-    for given in all {
-        functions.extend(given.items.functions().iter().map(|it| it.clone()));
-        declarations.extend(given.items.declarations().iter().map(|it| it.clone()));
+/// Also gives the ids of those that it couldn't make from the types' layouts.
+fn find_headers(
+    own: &OwnMir<'_>,
+    foreign: &ForeignHeaders,
+    layouts: Finished,
+    callees: &[ItemId],
+    pool: &Pool,
+) -> (Callees, Vec<ItemId>) {
+    let (mut positions, mut ids) = (ItemIndex::new(), Vec::new());
+    positions.reserve(callees.len());
+    for &id in callees {
+        if positions.get(id).is_none() {
+            positions.insert(id, ids.len());
+            ids.push(id);
+        }
     }
-    (functions, declarations)
+
+    let (known, spare) = (
+        &layouts,
+        &SpareTested::new(own.session.items(), &own.session.passes.marks),
+    );
+    let (headers, rest) = parallel::unzip(pool.map(
+        &parallel::pieces(&ids, HEADERS_PER_TASK),
+        |task| {
+            headers_of(own, foreign, spare, known, task)
+        },
+    ));
+    (
+        Callees {
+            headers,
+            positions,
+            _layouts: Some(layouts),
+        },
+        parallel::concat(rest),
+    )
+}
+
+fn headers_of(
+    own: &OwnMir<'_>,
+    foreign: &ForeignHeaders,
+    spare: &SpareTested<'_>,
+    layouts: &Finished,
+    ids: &[ItemId],
+) -> (Vec<Option<Header>>, Vec<ItemId>) {
+    let (mut headers, mut rest) = (Vec::with_capacity(ids.len()), Vec::new());
+    let mut tested = spare.take();
+    for &id in ids {
+        let header = header_of(own, foreign, &mut tested, layouts, id);
+        if header.is_none() {
+            rest.push(id);
+        }
+        headers.push(header);
+    }
+    spare.give_back(tested);
+    (headers, rest)
+}
+
+fn header_of(
+    own: &OwnMir<'_>,
+    foreign: &ForeignHeaders,
+    tested: &mut Tested<'_>,
+    mut layouts: &Finished,
+    id: ItemId,
+) -> Option<Header> {
+    Header::new(function_of(own, foreign, tested, id)?, &mut layouts).ok()
+}
+
+fn function_of(
+    own: &OwnMir<'_>,
+    foreign: &ForeignHeaders,
+    tested: &mut Tested<'_>,
+    id: ItemId,
+) -> Option<Named<PackedFunction>> {
+    if let Some(batch) = own.batch_with(id)
+        && let Some(found) = batch.named_header(id)
+    {
+        return Some(found);
+    }
+    match foreign.get(&own.session.passes, tested, &own.session.imported, id) {
+        Ok(Some(found)) => Some(found),
+        Ok(None) => own.generator_of(id)?.named_header(id),
+        // It is left to the engine, whose result is then refused.
+        Err(_) => None,
+    }
 }

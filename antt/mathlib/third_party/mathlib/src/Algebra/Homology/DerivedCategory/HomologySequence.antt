@@ -1,907 +1,355 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The homology sequence
+-- # Morphisms to K-injective complexes in the derived category
 --
--- In this file, we construct `DerivedCategory.homology_functor C n : DerivedCategory C ⥤ 𝒞` for all
--- `n : ℤ`, show that they are homological functors which form a shift sequence, and construct the
--- long exact homology sequences associated to distinguished triangles in the derived category.
+-- In this file, we show that if `L : CochainComplex C ℤ` is K-injective, then for any object K of
+-- the homotopy category of cochain complexes in C indexed by ℤ, the functor `DerivedCategory.Qh`
+-- induces a bijection from the type of morphisms `K ⟶ (HomotopyCategory.quotient _ _).obj L` (i.e.
+-- homotopy classes of morphisms of cochain complexes) to the type of morphisms in the derived
+-- category. We obtain that a morphism between `K`-injective cochain complexes is a
+-- quasi-isomorphism iff it is a homotopy equivalence. In particular, a morphism between cochain
+-- complexes indexed by `ℕ` which consist of injective objects is a quasi-isomorphism iff it is a
+-- homotopy equivalence.
 
-from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, ℤ#
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
-from mathlib.Algebra.Group.Monoid use AddZero-to_zero
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Defs use AddGroup-to_add_cancel_monoid
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like, AddMonoidHom-fun_like-coe
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-add_group, Int-add_monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCancelCommMonoid-to_add_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddMonoid-to_add_zero_class, AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    AddZeroClass-to_add_zero
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-has_one
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, add_comm
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add
 from mathlib.Algebra.Homology.DerivedCategory.Basic use
     DerivedCategory, DerivedCategory-category, DerivedCategory-coded,
-    DerivedCategory-comm_shift_cochain_complex_int_q,
-    DerivedCategory-comm_shift_homological_complex,
-    DerivedCategory-comm_shift_homotopy_category_int_up_qh, DerivedCategory-ess_surj_arrow_homotopy,
-    DerivedCategory-faithful_functor_homotopy, DerivedCategory-full_functor_homotopy,
-    DerivedCategory-has_shift, DerivedCategory-has_zero_object,
-    DerivedCategory-is_localization_qh_quasi_iso,
-    DerivedCategory-is_triangulated_homotopy_category_int_up_qh, DerivedCategory-preadditive,
-    DerivedCategory-pretriangulated, DerivedCategoryᶜ, HasDerivedCategory
-from mathlib.Algebra.Homology.HomologicalComplex use CochainComplex, CochainComplexᶜ
+    DerivedCategory-comm_shift_cochain_complex_int_q, DerivedCategory-has_shift,
+    DerivedCategory-is_iso_map_cochain_complex_int_q, DerivedCategory-is_localization_q,
+    DerivedCategory-is_localization_qh_acyclic, HasDerivedCategory
+use mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory
+use mathlib.Algebra.Homology.DerivedCategory.Basic.HasDerivedCategory
+from mathlib.Algebra.Homology.Embedding.Basic use ComplexShape-is_rel_iff_nat_int_embedding_up_nat
+from mathlib.Algebra.Homology.HomologicalComplex use
+    CochainComplex, CochainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded
 from mathlib.Algebra.Homology.HomotopyCategory use
-    HomotopyCategory, HomotopyCategory-has_zero_object, HomotopyCategoryᶜ
-from mathlib.Algebra.Homology.HomotopyCategory.HomologicalFunctor use
-    HomotopyCategory-is_homological_int_up_homology_functor
+    HomotopyCategory, HomotopyCategory-category, HomotopyCategory-coded,
+    HomotopyCategory-has_zero_object, HomotopyCategory-preadditive
+from mathlib.Algebra.Homology.HomotopyCategory.Acyclic use
+    HomotopyCategory-is_triangulated_int_up_subcategory_acyclic
+from mathlib.Algebra.Homology.HomotopyCategory.HomComplex use
+    CochainComplex-HomComplex-Cochain-coded
+from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology use
+    CochainComplex-HomComplex-CohomologyClass-add_comm_group,
+    CochainComplex-HomComplex-CohomologyClass-coded
+from mathlib.Algebra.Homology.HomotopyCategory.KInjective use
+    CochainComplex-is_k_injective_extend_up_nat
 from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated use HomotopyCategory-pretriangulated
-from mathlib.Algebra.Homology.HomotopyCategory.Shift use HomotopyCategory-comm_shift_quotient
-from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence use
-    CochainComplex-shift_sequence_homological_complex,
-    HomotopyCategory-shift_sequence_int_up_homology_functor
-from mathlib.Algebra.Homology.Localization use q_factors_through_homotopy_int_up
-use mathlib.Algebra.Homology.Localization.HomologicalComplexUpToQuasiIso
-from mathlib.Algebra.Homology.ShortComplex.Homology use CategoryWithHomology-has_homology
-from mathlib.CategoryTheory.Abelian.Basic use Abelian
+from mathlib.Algebra.Homology.HomotopyCategory.Shift use
+    CochainComplex-has_shift, HomotopyCategory-has_shift
+from mathlib.Algebra.Homology.HomotopyCategory.Triangulated use HomotopyCategory-is_triangulated
+from mathlib.Algebra.Homology.QuasiIso use
+    QuasiIso, QuasiIso-encodes, homotopy_equivalences-le-quasi_iso
+from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
+from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
+    HomologicalComplex-HasHomology-encodes
+from mathlib.Algebra.Homology.ShortComplex.Homology use ShortComplex-HasHomology-encodes
+from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
+from mathlib.Algebra.Ring.Int.Defs use Int-ring
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Abelian.Basic use
+    Abelian, Abelian-has_binary_biproducts, Abelian-has_zero_object, Abelian-to_preadditive
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-from mathlib.CategoryTheory.Localization.HasLocalization use
-    Localization'ᶜ, MorphismProperty-Localization'-category
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-RespectsIso-isomorphisms
-use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
 use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.CategoryTheory.Shift.Basic use shift_functor, ◌⇧⟨◌⟩◌
+from mathlib.CategoryTheory.Shift.Basic use ◌⇧⟨◌⟩◌
 use mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom
-from mathlib.CategoryTheory.Triangulated.HomologicalFunctor use
-    Functor-IsHomological-to_preserves_zero_morphisms
-from mathlib.CategoryTheory.Triangulated.Pretriangulated use Pretriangulated-distinguished_triangles
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Instances.Parts.Commutative use
-    additive_categories, categories, complexes, encodings, integers, rings
+use mathlib.CategoryTheory.Triangulated.Orthogonal.ObjectProperty
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Defs use Shrink-coded
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, enc, eqv, in_eq, in_refl, law, out_eq, recode, refl, sym, ℤ, ℤ_coded, ↔_mpr,
-    ⇓, 𝟘, 𝟙, ◌+◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El, El-coded, El-mere, SameCode-refl, ap, ap₂, dec, enc, fun_ext, in_and, in_eq, in_ex,
+    obtain, recode, refl, subst, sym, Σ_coded, ℕ, ℤ, ℤ_coded, ↔_mpr, ⇓, ∃_encodes, ≡_encodes,
+    ≡_mere, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijective, Equiv-equiv_like-coe
 from mathlib.Prelude.Category use
-    Category, Epi, HasZeroMorphisms-zero, IsIso, IsIsoᵖ, Mono, cancel_Epi, comp-zero, zero-comp,
-    ◌$₁◌, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Category, Category-to_category_struct, Functor-category, Functor-coded, Functor-map,
+    IsIso-encodes, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use injective, of_comp_iff', surjective
+  pub from mathlib.Logic.Function.Defs.Bijective use comp
 
 mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory use Injective
+
   pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use inverts
+    pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization use
+        HasSmallLocalizedShiftedHom, SmallShiftedHom
+
+    pub mod SmallShiftedHom where
+      pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization.SmallShiftedHom use
+          equiv
 
 pub mod CochainComplex where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use shift
+  pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex use
+      CohomologyClass as HomComplex-CohomologyClass
+  pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex use
+      IsKInjective, is_k_injective_obj_int_shift_functor
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use has_shift
 
-pub mod DerivedCategory where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
-      additive_shift_functor_int, category
-  unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
-      Q, Qh, quotient_comp_qh_iso
+  pub mod HomComplex where
+    pub mod CohomologyClass where
+      pub from mathlib.Algebra.Homology.DerivedCategory.SmallShiftedHom.CochainComplex.HomComplex.CohomologyClass use
+          equiv-to_small_shifted_hom-mk, to_small_shifted_hom
+      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex.CohomologyClass use
+          mk-Surjective, to_hom, to_hom-Bijective, to_hom-mk
+
+  pub mod IsKInjective where
+    pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex.IsKInjective use
+        right_orthogonal
+
+mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use up
+  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use embedding_up_nat
+
+mod Function where
+  pub from mathlib.Core.Prelude.Function use comp
+  pub from mathlib.Logic.Function.Basic.Function use surj_inv, surj_inv-eq
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow, map_arrow_functor
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc, map-id
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso, map_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
-  pub from mathlib.CategoryTheory.Shift.ShiftSequence.Functor use
-      ShiftSequence, shift, shift_iso, shift_map-comp, shift_map-comp'
-  pub from mathlib.CategoryTheory.Triangulated.Functor.Functor use map_triangle
-  pub from mathlib.CategoryTheory.Triangulated.HomologicalFunctor.Functor use
-      IsHomological, IsHomological-to_preserves_zero_morphisms, comp-homology_sequence_δ,
-      homology_sequence-Epi-shift-map-mor₁_iff, homology_sequence-Epi-shift-map-mor₂_iff,
-      homology_sequence-Exact₁, homology_sequence-Exact₂, homology_sequence-Exact₃,
-      homology_sequence-Mono-shift-map-mor₁_iff, homology_sequence-Mono-shift-map-mor₂_iff,
-      homology_sequence_δ-comp
-  unfoldable pub from mathlib.CategoryTheory.Shift.ShiftSequence.Functor use shift_map
-  unfoldable pub from mathlib.CategoryTheory.Triangulated.HomologicalFunctor.Functor use
-      homology_sequence_δ
-
-  pub mod CommShift where
-    pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use comp
-
-  pub mod IsHomological where
-    pub from mathlib.CategoryTheory.Triangulated.HomologicalFunctor.Functor.IsHomological use
-        of_localization
-
-  pub mod ShiftSequence where
-    pub from mathlib.CategoryTheory.Shift.InducedShiftSequence.Functor.ShiftSequence use
-        induced, induced-shift_map
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use comm_shift_iso
 
 mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
+  pub from mathlib.Algebra.Homology.Embedding.ExtendHomology.HomologicalComplex use
+      QuasiIso-extend_map_iff
+  pub from mathlib.Algebra.Homology.Embedding.ExtendHomotopy.HomologicalComplex use
+      homotopy_equivalences-extend_map_iffᵖ
+  pub from mathlib.Algebra.Homology.Homotopy.HomologicalComplex use homotopy_equivalences
   pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      HasHomology, homology, homology_functor, homology_map, sc
+      HasHomology, sc
+  unfoldable pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
 
 mod HomotopyCategory where
   pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use
-      category, homology_functor, homology_functor_factors, quotient
+      inverse_image-quotient-isomorphisms, quotient
   pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.HomotopyCategory use
-      additive_int_up_shift_functor, has_shift
-  pub from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence.HomotopyCategory use
-      homology_functor-shift_map
-  pub from mathlib.Algebra.Homology.Localization.HomotopyCategory use mem-quasi_iso_iff, quasi_iso
+      additive_int_up_shift_functor
 
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app, inv-hom-id-app, inv-hom-id-app_assoc
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use isomorphisms
-
-  pub mod Arrow where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use iso_iff
-
-  pub mod IsInvertedBy where
-    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
-        «unfold»
-
-mod Pretriangulated where
-  pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated use Triangle
-  pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
-      comp-dist_triang-mor-zero₁₂
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use iso_mk, mk
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
-
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use of_iso
-
-  pub mod HasHomology where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HasHomology use
-        enc, encodes
-
-pub mod DerivedCategory where
-  unfoldable abbrev pub homology_functor-cast {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃abα : Abelian catα⦄
-      ⦃a : HasDerivedCategory {ℓ, κ, μ} catα⦄
-      (x : Localization'ᶜ (HomologicalComplex.quasi_iso catα (ComplexShape.up ℤ)) ⦃locW = a⦄ ⥤ catα)
-      → DerivedCategoryᶜ catα ⦃derC = a⦄ ⥤ catα
-  unfolding DerivedCategory
-  homology_functor-cast x = x
-
-  -- The homology functor `DerivedCategory C ⥤ 𝒞` in degree `n : ℤ`.
-  unfoldable pub homology_functor {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (n : ℤ)
-      → DerivedCategoryᶜ {ℓ, κ, μ} 𝒞 ⥤ 𝒞
-  homology_functor 𝒞 n =
-      let instance i𝒞 = 𝒞 in
-      homology_functor-cast
-        (HomologicalComplexUpToQuasiIso.homology_functor 𝒞 (ComplexShape.up ℤ) n)
-
-  unfoldable abbrev pub homology_functor_factors-cast {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃abα : Abelian catα⦄
-      ⦃a : HasDerivedCategory {ℓ, κ, μ} catα⦄ {b : ℤ}
-      (x : HomologicalComplexUpToQuasiIso.Q catα ⦃locCc = a⦄
-          ⋙ HomologicalComplexUpToQuasiIso.homology_functor catα (ComplexShape.up ℤ) b
-        ≅ᶠ HomologicalComplex.homology_functor catα (ComplexShape.up ℤ) b)
-      → Q catα ⦃derC = a⦄ ⋙ homology_functor catα b
-        ≅ᶠ HomologicalComplex.homology_functor catα (ComplexShape.up ℤ) b
-  unfolding DerivedCategory homology_functor Q
-  homology_functor_factors-cast x = x
-
-  -- The homology functor on the derived category is induced by the homology
-  -- functor on the category of cochain complexes.
-  unfoldable pub homology_functor_factors {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (n : ℤ)
-      → Q {ℓ, κ, μ} 𝒞 ⋙ homology_functor 𝒞 n
-        ≅ᶠ HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) n
-  homology_functor_factors 𝒞 n =
-      let instance i𝒞 = 𝒞 in
-      homology_functor_factors-cast
-        (HomologicalComplexUpToQuasiIso.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ {K L : CochainComplex 𝒞 ℤ}
-      (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L) (n : ℤ) where
-    pub homology_functor_factors-hom_naturality :
-        homology_functor {ℓ, κ, μ} 𝒞 n $₁ Q {ℓ, κ, μ} 𝒞 $₁ f
-          ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).hom).app L
-        ≡ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).hom).app K
-          ≫ HomologicalComplex.homology_map f n
-    homology_functor_factors-hom_naturality =
-        NatTrans.naturality (⇓ (homology_functor_factors 𝒞 ⦃derC = derC⦄ n).hom) f
-
-    pub homology_functor_factors-hom_naturality_assoc :
-        {Z : C} (h : (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) n).obj L ⟶⟨ 𝒞 ⟩ Z)
-        → homology_functor {ℓ, κ, μ} 𝒞 n $₁ Q {ℓ, κ, μ} 𝒞 $₁ f
-            ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).hom).app L
-            ≫ h
-          ≡ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).hom).app K
-            ≫ HomologicalComplex.homology_map f n
-            ≫ h
-    homology_functor_factors-hom_naturality_assoc h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' homology_functor_factors-hom_naturality h
-        ∙ Category.assoc _ _ h
-
-  unfoldable abbrev pub homology_functor_factorsh-cast {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃abα : Abelian catα⦄
-      ⦃a : HasDerivedCategory {ℓ, κ, μ} catα⦄ {b : ℤ}
-      (x : HomologicalComplexUpToQuasiIso.Qh catα ⦃locCc = a⦄
-          ⋙ HomologicalComplexUpToQuasiIso.homology_functor catα (ComplexShape.up ℤ) b
-        ≅ᶠ HomotopyCategory.homology_functor catα (ComplexShape.up ℤ) b)
-      → Qh catα ⦃derC = a⦄ ⋙ homology_functor catα b
-        ≅ᶠ HomotopyCategory.homology_functor catα (ComplexShape.up ℤ) b
-  unfolding DerivedCategory homology_functor Qh
-  homology_functor_factorsh-cast x = x
-
-  -- The homology functor on the derived category is induced by the homology
-  -- functor on the homotopy category of cochain complexes.
-  unfoldable pub homology_functor_factorsh {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (n : ℤ)
-      → Qh {ℓ, κ, μ} 𝒞 ⋙ homology_functor 𝒞 n
-        ≅ᶠ HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) n
-  homology_functor_factorsh 𝒞 n =
-      let instance i𝒞 = 𝒞 in
-      homology_functor_factorsh-cast
-        (HomologicalComplexUpToQuasiIso.homology_functor_factorsh 𝒞 (ComplexShape.up ℤ) n)
-
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (K : CochainComplex 𝒞 ℤ) (n : ℤ) where
-    pub homology_functor_factorsh-hom-app-quotient-obj :
-        (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 n).hom).app
-          ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K)
-        ≡ homology_functor 𝒞 n $₁ (⇓ (quotient_comp_qh_iso {ℓ, κ, μ} 𝒞).hom).app K
-          ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).hom).app K
-          ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n).inv).app K
-    unfolding DerivedCategory homology_functor homology_functor_factors homology_functor_factorsh Q
-        Qh quotient_comp_qh_iso
-    homology_functor_factorsh-hom-app-quotient-obj =
-        HomologicalComplexUpToQuasiIso.homology_functor_factorsh-hom-app-quotient-obj C
-          (ComplexShape.up ℤ) K n
-
-    pub homology_functor_factorsh-hom-app-quotient-obj_assoc :
-        {Z : C}
-        (h : (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) n).obj
-            ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K)
-          ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 n).hom).app
-              ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K)
-            ≫ h
-          ≡ homology_functor 𝒞 n $₁ (⇓ (quotient_comp_qh_iso {ℓ, κ, μ} 𝒞).hom).app K
-            ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).hom).app K
-            ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n).inv).app K
-            ≫ h
-    homology_functor_factorsh-hom-app-quotient-obj_assoc h =
-        rw homology_functor_factorsh-hom-app-quotient-obj (simp Category.assoc refl)
-
-    pub homology_functor_factorsh-inv-app-quotient-obj :
-        (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 n).inv).app
-          ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K)
-        ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n).hom).app K
-          ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).inv).app K
-          ≫ homology_functor 𝒞 n $₁ (⇓ (quotient_comp_qh_iso {ℓ, κ, μ} 𝒞).inv).app K
-    unfolding DerivedCategory homology_functor homology_functor_factors homology_functor_factorsh Q
-        Qh quotient_comp_qh_iso
-    homology_functor_factorsh-inv-app-quotient-obj =
-        HomologicalComplexUpToQuasiIso.homology_functor_factorsh-inv-app-quotient-obj C
-          (ComplexShape.up ℤ) K n
-
-    pub homology_functor_factorsh-inv-app-quotient-obj_assoc :
-        {Z : C}
-        (h : (homology_functor 𝒞 n).obj
-            ((Qh {ℓ, κ, μ} 𝒞).obj ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K))
-          ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 n).inv).app
-              ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K)
-            ≫ h
-          ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) n).hom).app K
-            ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 n).inv).app K
-            ≫ homology_functor 𝒞 n $₁ (⇓ (quotient_comp_qh_iso {ℓ, κ, μ} 𝒞).inv).app K
-            ≫ h
-    homology_functor_factorsh-inv-app-quotient-obj_assoc h =
-        Reassoc.eq-whisker' homology_functor_factorsh-inv-app-quotient-obj h
-        ∙ Category.assoc _ _ _
-        ∙ ap (◌≫◌ _) (Category.assoc _ _ _)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ {X Y : HomotopyCategory 𝒞 (ComplexShape.up ℤ)}
-      (f : X ⟶⟨ HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ) ⟩ Y) where
-    pub IsIso-Qh-map_iff :
-        IsIso (Qh {ℓ, κ, μ} 𝒞 $₁ f) ↔ El (HomotopyCategory.quasi_iso 𝒞 (ComplexShape.up ℤ) X Y f)
-    IsIso-Qh-map_iff =
-        (λ hf. (HomotopyCategory.mem-quasi_iso_iff _).1 λ n.
-            (NatIso.IsIso-map_iff (homology_functor_factorsh 𝒞 n) _).0
-              (Functor.map_is_iso (homology_functor 𝒞 n) (Qh 𝒞 $₁ f) ⦃isof = hf⦄),
-          MorphismProperty.IsInvertedBy.unfold
-            (CategoryTheory.Localization.inverts (Qh 𝒞)
-              (HomotopyCategory.quasi_iso 𝒞 (ComplexShape.up ℤ)))
-            X Y f)
-
-    IsIso-Qh-map_iffᵖ :
-        IsIsoᵖ (Qh {ℓ, κ, μ} 𝒞 $₁ f) ≡ HomotopyCategory.quasi_iso 𝒞 (ComplexShape.up ℤ) X Y f
-    IsIso-Qh-map_iffᵖ = eqv IsIso-Qh-map_iff
-
-  pub IsIso-iff {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ {K L : DerivedCategory {ℓ, κ, μ} 𝒞}
-      (f : K ⟶⟨ DerivedCategoryᶜ 𝒞 ⟩ L)
-      → IsIso f ↔ ((n : ℤ) → IsIso (homology_functor 𝒞 n $₁ f))
-  IsIso-iff C ⦃𝒞⦄ ⦃derC⦄ f = (λ hf n. Functor.map_is_iso (homology_functor 𝒞 n) f ⦃isof = hf⦄,
-      λ hf.
-        let e =
-          Functor.obj_obj_preimage_iso (Functor.map_arrow (Qh 𝒞 ⦃derC = derC⦄)) (Arrow.mk f) in
-        let g =
-          Arrow.hom (Functor.obj_preimage (Functor.map_arrow (Qh 𝒞 ⦃derC = derC⦄)) (Arrow.mk f)) in
-        dec (
-          (MorphismProperty.Arrow.iso_iff
-              (MorphismProperty.isomorphisms (category C ⦃𝒞 = 𝒞⦄ {derC = derC})) e).0
-            (rw (IsIso-Qh-map_iffᵖ g) (
-              ↔_mpr (HomotopyCategory.mem-quasi_iso_iff ⦃𝒞 = 𝒞⦄ _) λ n. dec (
-                (MorphismProperty.Arrow.iso_iff (MorphismProperty.isomorphisms 𝒞) (
-                    Functor.map_iso (Functor.map_arrow (homology_functor 𝒞 ⦃derC = derC⦄ n))
-                      (Iso.symm e)
-                    ≪≫ Iso.app
-                        (Functor.map_iso
-                          (Functor.map_arrow_functor
-                            (HomotopyCategory.category C ⦃𝒱 = 𝒞⦄ (ComplexShape.up ℤ)) 𝒞)
-                          (homology_functor_factorsh 𝒞 ⦃derC = derC⦄ n))
-                        (Arrow.mk g))).0
-                  (enc (hf n)))))))
-
-  instance pub is_homological_homology_functor {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {derC : HasDerivedCategory {ℓ, κ, μ} 𝒞} (n : ℤ)
-      → Functor.IsHomological
-          (homology_functor 𝒞 ⦃derC = derC⦄ n)
-          ⦃addC = additive_shift_functor_int⦄
-  is_homological_homology_functor C ⦃𝒞⦄ {derC} n =
-      let instance iderC = derC in
-      Functor.IsHomological.of_localization ⦃addD = _⦄
-        ⦃addC = HomotopyCategory.additive_int_up_shift_functor C⦄ (Qh 𝒞) (homology_functor 𝒞 n) _
-        (homology_functor_factorsh 𝒞 n)
-
-  -- The functors `homology_functor C n : DerivedCategory C ⥤ 𝒞` for all `n : ℤ` are
-  -- part of a "shift sequence", i.e. they satisfy compatibilities with shifts.
-  instance abbrev pub shift_sequence_homology_functor {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {derC : HasDerivedCategory {ℓ, κ, μ} 𝒞}
-      → Functor.ShiftSequence (homology_functor 𝒞 ⦃derC = derC⦄ 𝟘) ℤ
-  shift_sequence_homology_functor C ⦃𝒞⦄ {derC} =
-      let instance iderC = derC in
-      Functor.ShiftSequence.induced {L = Qh 𝒞} (homology_functor_factorsh 𝒞 (# 0)) ℤ
-        (homology_functor 𝒞) (homology_functor_factorsh 𝒞)
-
-  pub shift-homology_functor {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (n : ℤ)
-      → Functor.shift (homology_functor {ℓ, κ, μ} 𝒞 𝟘) n ≡ homology_functor 𝒞 n
-  shift-homology_functor C n = refl
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ where
-    mod _ {K L : HomotopyCategory 𝒞 (ComplexShape.up ℤ)} {n : ℤ}
-        (f : K ⟶⟨ HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ) ⟩ L ⇧⟨ HomotopyCategory.has_shift C ⟩ n)
-        (a a' : ℤ) where
-      pub shift_map-homology_functor-map-Qh : (h : n + a ≐ a')
-          → Functor.shift_map
-              (homology_functor {ℓ, κ, μ} 𝒞 𝟘)
-              (ShiftedHom.map {a = n} f (Qh {ℓ, κ, μ} 𝒞))
-              a a' h
-            ≡ (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 a).hom).app K
-              ≫ Functor.shift_map
-                  (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                  f a a' h
-              ≫ (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 a').inv).app L
-      unfolding ShiftedHom.map
-      shift_map-homology_functor-map-Qh h =
-          Functor.ShiftSequence.induced-shift_map (homology_functor_factorsh 𝒞 (# 0)) ℤ
-            (homology_functor 𝒞) (homology_functor_factorsh 𝒞) f a a' h
-
-      pub shift_map-homology_functor-map-Qh_assoc :
-          (h₁ : n + a ≐ a') {Z : C}
-          (h₂ : (Functor.shift (homology_functor {ℓ, κ, μ} 𝒞 𝟘) a').obj ((Qh {ℓ, κ, μ} 𝒞).obj L)
-            ⟶⟨ 𝒞 ⟩ Z)
-          → Functor.shift_map
-                (homology_functor {ℓ, κ, μ} 𝒞 𝟘)
-                (ShiftedHom.map {a = n} f (Qh {ℓ, κ, μ} 𝒞))
-                a a' h₁
-              ≫ h₂
-            ≡ ((⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 a).hom).app K
-                ≫ Functor.shift_map
-                    (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                    f a a' h₁
-                ≫ (⇓ (homology_functor_factorsh {ℓ, κ, μ} 𝒞 a').inv).app L)
-              ≫ h₂
-      shift_map-homology_functor-map-Qh_assoc h₁ h₂ =
-          Reassoc.eq-whisker' (shift_map-homology_functor-map-Qh h₁) h₂
-
-    mod _ {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
-        (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n) (a a' : ℤ) where
-      pub shift_map-homology_functor-map-Q : (h : n + a ≐ a')
-          → Functor.shift_map
-              (homology_functor {ℓ, κ, μ} 𝒞 𝟘)
-              (ShiftedHom.map {a = n} f (Q {ℓ, κ, μ} 𝒞))
-              a a' h
-            ≡ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 a).hom).app K
-              ≫ Functor.shift_map
-                  (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                  {Y = L}
-                  f a a' h
-              ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 a').inv).app L
-      shift_map-homology_functor-map-Q h =
-          ap (λ x. Functor.shift_map (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) x a a' h) s
-          ∙ Functor.shift_map-comp' (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) _ _ a a' h
-          ∙ ap
-              (◌≫◌ (
-                Functor.shift (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) a
-                $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).inv).app K))
-              (Functor.shift_map-comp (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) _ _ a a' h
-                ∙ ap
-                    (λ x.
-                      Functor.shift_map (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) x a a' h
-                      ≫ Functor.shift (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) a'
-                        $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).hom).app L)
-                    (ShiftedHom.comp-map {M = ℤ} f (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))
-                      (Qh 𝒞 ⦃derC = derC⦄))
-                ∙ ap
-                    (◌≫ (
-                      Functor.shift (homology_functor 𝒞 ⦃derC = derC⦄ (# 0)) a'
-                      $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).hom).app L))
-                    (shift_map-homology_functor-map-Qh _ a a' h))
-          ∙ gen' e1 e2 e3 e4 (homology_functor_factorsh-hom-app-quotient-obj C K a) hq
-              (homology_functor_factorsh-inv-app-quotient-obj C L a')
-        where
-          s :
-              ShiftedHom.map {M = ℤ} f (Q 𝒞 ⦃derC = derC⦄)
-              ≡ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).inv).app K
-                ≫ ShiftedHom.map {M = ℤ} f
-                    (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ) ⋙ Qh 𝒞 ⦃derC = derC⦄)
-                    ⦃csFM = Functor.CommShift.comp
-                      (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))
-                      (Qh 𝒞 ⦃derC = derC⦄)⦄
-                ≫ shift_functor (category C) n
-                  $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).hom).app L
-          s =
-              sym (
-                ShiftedHom.map_naturality_1 {a = n} f (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄)
-                  ⦃csFM = Functor.CommShift.comp (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ))
-                    (Qh 𝒞 ⦃derC = derC⦄)⦄)
-              ∙ ShiftedHom.mk₀-comp {M = ℤ} _ in_refl _ _
-              ∙ ap (◌≫◌ _) (ShiftedHom.comp-mk₀ {M = ℤ} _ _ in_refl _)
-
-          hq :
-              Functor.shift_map
-                (HomotopyCategory.homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
-                (ShiftedHom.map {M = ℤ} f (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)))
-                a a' h
-              ≡ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a).hom).app K
-                ≫ Functor.shift_map
-                    (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
-                    {Y = L}
-                    f a a' h
-                ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a').inv).app L
-          hq = HomotopyCategory.homology_functor-shift_map f a a' h
-
-          e1 :
-              homology_functor 𝒞 ⦃derC = derC⦄ a
-                  $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).inv).app K
-                ≫ homology_functor 𝒞 ⦃derC = derC⦄ a
-                  $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).hom).app K
-              ≡ 𝟙⟨ 𝒞 ⟩ ((homology_functor 𝒞 ⦃derC = derC⦄ a).obj ((Q 𝒞 ⦃derC = derC⦄).obj K))
-          e1 =
-              sym (Functor.map-comp (homology_functor 𝒞 ⦃derC = derC⦄ a) _ _)
-              ∙ ap (λ x. homology_functor 𝒞 ⦃derC = derC⦄ a $₁ x)
-                  (Iso.inv-hom-id-app (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄) K)
-              ∙ Functor.map-id (homology_functor 𝒞 ⦃derC = derC⦄ a) _
-
-          e4 :
-              homology_functor 𝒞 ⦃derC = derC⦄ a'
-                  $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).inv).app L
-                ≫ homology_functor 𝒞 ⦃derC = derC⦄ a'
-                  $₁ (⇓ (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄).hom).app L
-              ≡ 𝟙⟨ 𝒞 ⟩ ((homology_functor 𝒞 ⦃derC = derC⦄ a').obj ((Q 𝒞 ⦃derC = derC⦄).obj L))
-          e4 =
-              sym (Functor.map-comp (homology_functor 𝒞 ⦃derC = derC⦄ a') _ _)
-              ∙ ap (λ x. homology_functor 𝒞 ⦃derC = derC⦄ a' $₁ x)
-                  (Iso.inv-hom-id-app (quotient_comp_qh_iso 𝒞 ⦃derC = derC⦄) L)
-              ∙ Functor.map-id (homology_functor 𝒞 ⦃derC = derC⦄ a') _
-
-          e2 :
-              (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a).inv).app K
-                ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a).hom).app K
-              ≡ 𝟙⟨ 𝒞 ⟩ ((HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) a).obj K)
-          e2 =
-              Iso.inv-hom-id-app (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a)
-                K
-
-          e3 :
-              (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a').inv).app L
-                ≫ (⇓ (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a').hom).app L
-              ≡ 𝟙⟨ 𝒞 ⟩ ((HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) a').obj L)
-          e3 =
-              Iso.inv-hom-id-app
-                (HomotopyCategory.homology_functor_factors 𝒞 (ComplexShape.up ℤ) a') L
-
-          gen :
-              {A B P R P' R' A' B' : C} (u : A ⟶⟨ 𝒞 ⟩ B) (v : B ⟶⟨ 𝒞 ⟩ A) (p : A ⟶⟨ 𝒞 ⟩ P)
-              (i : P ⟶⟨ 𝒞 ⟩ R) (j : R ⟶⟨ 𝒞 ⟩ P) (sm : P ⟶⟨ 𝒞 ⟩ P') (i' : P' ⟶⟨ 𝒞 ⟩ R')
-              (j' : R' ⟶⟨ 𝒞 ⟩ P') (q : P' ⟶⟨ 𝒞 ⟩ A') (u' : A' ⟶⟨ 𝒞 ⟩ B') (v' : B' ⟶⟨ 𝒞 ⟩ A')
-              → u ≫ v ≡ 𝟙⟨ 𝒞 ⟩ A
-              → i ≫ j ≡ 𝟙⟨ 𝒞 ⟩ P
-              → i' ≫ j' ≡ 𝟙⟨ 𝒞 ⟩ P'
-              → u' ≫ v' ≡ 𝟙⟨ 𝒞 ⟩ A'
-              → u ≫ (((v ≫ p ≫ i) ≫ ((j ≫ sm ≫ i') ≫ (j' ≫ q ≫ u'))) ≫ v') ≡ p ≫ sm ≫ q
-          gen u v p i j sm i' j' q u' v' h1 h2 h3 h4 = simp Category.assoc (
-              rw (← Category.assoc u v, h1, Category.id-comp, ← Category.assoc i j, h2,
-                Category.id-comp, ← Category.assoc i' j', h3, Category.id-comp, h4,
-                Category.comp-id))
-
-          gen' :
-              {A B P R P' R' A' B' : C} {u : A ⟶⟨ 𝒞 ⟩ B} {v : B ⟶⟨ 𝒞 ⟩ A} {p : A ⟶⟨ 𝒞 ⟩ P}
-              {i : P ⟶⟨ 𝒞 ⟩ R} {j : R ⟶⟨ 𝒞 ⟩ P} {sm : P ⟶⟨ 𝒞 ⟩ P'} {i' : P' ⟶⟨ 𝒞 ⟩ R'}
-              {j' : R' ⟶⟨ 𝒞 ⟩ P'} {q : P' ⟶⟨ 𝒞 ⟩ A'} {u' : A' ⟶⟨ 𝒞 ⟩ B'} {v' : B' ⟶⟨ 𝒞 ⟩ A'}
-              {hH : B ⟶⟨ 𝒞 ⟩ R} {sH : R ⟶⟨ 𝒞 ⟩ R'} {iH : R' ⟶⟨ 𝒞 ⟩ B'}
-              → u ≫ v ≡ 𝟙⟨ 𝒞 ⟩ A
-              → i ≫ j ≡ 𝟙⟨ 𝒞 ⟩ P
-              → i' ≫ j' ≡ 𝟙⟨ 𝒞 ⟩ P'
-              → u' ≫ v' ≡ 𝟙⟨ 𝒞 ⟩ A'
-              → hH ≡ v ≫ p ≫ i
-              → sH ≡ j ≫ sm ≫ i'
-              → iH ≡ j' ≫ q ≫ u'
-              → u ≫ ((hH ≫ sH ≫ iH) ≫ v') ≡ p ≫ sm ≫ q
-          gen' {u} {v} {p} {i} {j} {sm} {i'} {j'} {q} {u'} {v'} h1 h2 h3 h4 hh hs hi =
-              rw (hh, hs, hi) (gen u v p i j sm i' j' q u' v' h1 h2 h3 h4)
-
-      pub shift_map-homology_functor-map-Q_assoc :
-          (h₁ : n + a ≐ a') {Z : C}
-          (h₂ : (Functor.shift (homology_functor {ℓ, κ, μ} 𝒞 𝟘) a').obj ((Q {ℓ, κ, μ} 𝒞).obj L)
-            ⟶⟨ 𝒞 ⟩ Z)
-          → Functor.shift_map
-                (homology_functor {ℓ, κ, μ} 𝒞 𝟘)
-                (ShiftedHom.map {a = n} f (Q {ℓ, κ, μ} 𝒞))
-                a a' h₁
-              ≫ h₂
-            ≡ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 a).hom).app K
-              ≫ Functor.shift_map
-                  (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) 𝟘)
-                  {Y = L}
-                  f a a' h₁
-              ≫ (⇓ (homology_functor_factors {ℓ, κ, μ} 𝒞 a').inv).app L
-              ≫ h₂
-      shift_map-homology_functor-map-Q_assoc h₁ h₂ =
-          Reassoc.eq-whisker' (shift_map-homology_functor-map-Q h₁) h₂
-          ∙ Category.assoc _ _ h₂
-          ∙ ap (◌≫◌ _) (Category.assoc _ _ h₂)
-
-  pub mod HomologySequence where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        (T : Pretriangulated.Triangle (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)) where
-      -- The connecting homomorphism on the homology sequence attached to a distinguished
-      -- triangle in the derived category.
-      unfoldable pub δ : (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-          → (homology_functor 𝒞 n₀).obj T.obj₃ ⟶⟨ 𝒞 ⟩ (homology_functor 𝒞 n₁).obj T.obj₁
-      δ n₀ n₁ h =
-          Functor.shift_map (homology_functor 𝒞 (# 0)) T.mor₃ n₀ n₁
-            (rw (add_comm (# 1) n₀, out_eq h) in_refl)
-
-      mod _
-          (hT : T ∈ Pretriangulated-distinguished_triangles
-              (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-              ⦃addC = additive_shift_functor_int⦄)
-          (n₀ : ℤ) where
-        pub comp-δ : (n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁) → homology_functor 𝒞 n₀ $₁ T.mor₂ ≫ δ n₀ n₁ h ≡ 𝟘
-        unfolding δ Functor.homology_sequence_δ
-        comp-δ n₁ h =
-            Functor.comp-homology_sequence_δ (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀ n₁ h
-
-        pub comp-δ_assoc :
-            (n₁ : ℤ) (h₁ : n₀ + 𝟙 ≐ n₁) {Z : C} (h₂ : (homology_functor 𝒞 n₁).obj T.obj₁ ⟶⟨ 𝒞 ⟩ Z)
-            → homology_functor 𝒞 n₀ $₁ T.mor₂ ≫ δ n₀ n₁ h₁ ≫ h₂ ≡ 𝟘 ≫ h₂
-        comp-δ_assoc n₁ h₁ h₂ = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (comp-δ n₁ h₁) h₂
-
-        pub δ-comp : (n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁) → δ n₀ n₁ h ≫ homology_functor 𝒞 n₁ $₁ T.mor₁ ≡ 𝟘
-        unfolding δ Functor.homology_sequence_δ
-        δ-comp n₁ h =
-            Functor.homology_sequence_δ-comp (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀ n₁ h
-
-        pub δ-comp_assoc :
-            (n₁ : ℤ) (h₁ : n₀ + 𝟙 ≐ n₁) {Z : C} (h₂ : (homology_functor 𝒞 n₁).obj T.obj₂ ⟶⟨ 𝒞 ⟩ Z)
-            → δ n₀ n₁ h₁ ≫ homology_functor 𝒞 n₁ $₁ T.mor₁ ≫ h₂ ≡ 𝟘 ≫ h₂
-        δ-comp_assoc n₁ h₁ h₂ = sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (δ-comp n₁ h₁) h₂
-
-        pub exact₂ : ShortComplex.Exact (
-            ShortComplex.mk
-              (homology_functor 𝒞 n₀ $₁ T.mor₁)
-              (homology_functor 𝒞 n₀ $₁ T.mor₂)
-              unfold law in
-                in_eq (
-                  rw (← Functor.map-comp _,
-                    Pretriangulated.comp-dist_triang-mor-zero₁₂ ⦃addC = additive_shift_functor_int⦄
-                      T hT,
-                    Functor.map-zero
-                      (homology_functor 𝒞 n₀)
-                      ⦃pzmF = (is_homological_homology_functor C n₀).to_preserves_zero_morphisms⦄
-                      T.obj₁ T.obj₃)))
-        exact₂ =
-            Functor.homology_sequence-Exact₂ (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀
-
-        pub exact₃ : (n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-            → ShortComplex.Exact (
-                ShortComplex.mk (homology_functor 𝒞 n₀ $₁ T.mor₂) (δ n₀ n₁ h) (in_eq (comp-δ n₁ h)))
-        unfolding δ Functor.homology_sequence_δ
-        exact₃ n₁ h =
-            Functor.homology_sequence-Exact₃ (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀ n₁ h
-
-        pub exact₁ : (n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-            → ShortComplex.Exact (
-                ShortComplex.mk (δ n₀ n₁ h) (homology_functor 𝒞 n₁ $₁ T.mor₁) (in_eq (δ-comp n₁ h)))
-        unfolding δ Functor.homology_sequence_δ
-        exact₁ n₁ h =
-            Functor.homology_sequence-Exact₁ (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀ n₁ h
-
-        pub Epi-homology_map-mor₁_iff :
-            Epi (homology_functor 𝒞 n₀ $₁ T.mor₁) ↔ homology_functor 𝒞 n₀ $₁ T.mor₂ ≡ 𝟘
-        Epi-homology_map-mor₁_iff =
-            Functor.homology_sequence-Epi-shift-map-mor₁_iff (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀
-
-        pub Mono-homology_map-mor₁_iff :
-            (n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁) → Mono (homology_functor 𝒞 n₁ $₁ T.mor₁) ↔ δ n₀ n₁ h ≡ 𝟘
-        unfolding δ Functor.homology_sequence_δ
-        Mono-homology_map-mor₁_iff n₁ h =
-            Functor.homology_sequence-Mono-shift-map-mor₁_iff (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀ n₁ h
-
-        pub Epi-homology_map-mor₂_iff :
-            (n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁) → Epi (homology_functor 𝒞 n₀ $₁ T.mor₂) ↔ δ n₀ n₁ h ≡ 𝟘
-        unfolding δ Functor.homology_sequence_δ
-        Epi-homology_map-mor₂_iff n₁ h =
-            Functor.homology_sequence-Epi-shift-map-mor₂_iff (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀ n₁ h
-
-        pub Mono-homology_map-mor₂_iff :
-            Mono (homology_functor 𝒞 n₀ $₁ T.mor₂) ↔ homology_functor 𝒞 n₀ $₁ T.mor₁ ≡ 𝟘
-        Mono-homology_map-mor₂_iff =
-            Functor.homology_sequence-Mono-shift-map-mor₂_iff (homology_functor 𝒞 (# 0))
-              ⦃addC = additive_shift_functor_int⦄ T hT n₀
-
-pub from DerivedCategory use
-    is_homological_homology_functor as DerivedCategory-is_homological_homology_functor,
-    shift_sequence_homology_functor as DerivedCategory-shift_sequence_homology_functor
+  pub from mathlib.CategoryTheory.HomCongr.Iso use hom_congr, hom_congr_apply
+  pub from mathlib.CategoryTheory.Iso.Iso use symm, trans
+  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app, hom-inv-id-app_assoc
 
 pub mod CochainComplex where
+  pub mod IsKInjective where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+      pub Qh-map-Bijective {μ} :
+          ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ (K : HomotopyCategory 𝒞 (ComplexShape.up ℤ))
+          (L : CochainComplex 𝒞 ℤ) ⦃kiL : IsKInjective L⦄
+          → Bijective (
+              Functor-map
+                (DerivedCategory.Qh {ℓ, κ, μ} 𝒞)
+                {X = K}
+                {Y = (HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj L})
+      Qh-map-Bijective K L =
+          ObjectProperty.right_orthogonal-map-Bijective_of_IsTriangulated
+            ⦃addC = HomotopyCategory.additive_int_up_shift_functor C⦄ (right_orthogonal L)
+            (DerivedCategory.Qh 𝒞) K
+
+      pub QuasiIso-iff-has_homology :
+          (L : CochainComplex 𝒞 ℤ) (i : ℤ) → HomologicalComplex.HasHomology L i
+      QuasiIso-iff-has_homology L i =
+          recode (category_with_homology_of_abelian.has_homology (HomologicalComplex.sc L i))
+
+      pub QuasiIso-iff :
+          {K L : CochainComplex 𝒞 ℤ} ⦃kiK : IsKInjective K⦄ ⦃kiL : IsKInjective L⦄
+          (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
+          → QuasiIso f ⦃homK = QuasiIso-iff-has_homology K⦄ ⦃homL = QuasiIso-iff-has_homology L⦄
+            ↔ El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.up ℤ) K L f)
+      unfolding HomologicalComplex.quasi_iso ◌≤ᵖ◌
+      QuasiIso-iff {K} {L} f =
+          let instance iabC = HasDerivedCategory.standard 𝒞 in
+          let P = HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ) in
+          let Qh = DerivedCategory.Qh 𝒞 in
+          let Qf = DerivedCategory.Q {ℓ, κ, ℓ ⊔ κ} 𝒞 $₁ f in
+          let D = DerivedCategory {ℓ, κ, ℓ ⊔ κ} 𝒞 in
+          let E = DerivedCategory.quotient_comp_qh_iso {ℓ, κ, ℓ ⊔ κ} 𝒞 in
+          (λ x.
+              let instance ix =
+                DerivedCategory.is_iso_map_cochain_complex_int_q {derC = iabC} f ⦃qif = x⦄ in
+              subst (λ Q. El (Q K L f))
+                (HomotopyCategory.inverse_image-quotient-isomorphisms C (ComplexShape.up ℤ))
+                (↔_mpr (MorphismProperty.inverse_image_iff {ℓ ⊔ κ, κ, ℓ ⊔ κ, κ} _ _ _) (
+                  obtain
+                    (Surjective.unfold (Bijective.surjective (Qh-map-Bijective (P.obj L) K))
+                      ((⇓ E.hom).app L ≫ CategoryTheory.inv Qf ≫ (⇓ E.inv).app K))
+                    λ g hg. enc (
+                      IsIso.mk {f = P $₁ f} (
+                        in_ex g (
+                          in_and
+                            (in_eq (
+                              Injective.unfold (Bijective.injective (Qh-map-Bijective (P.obj K) K))
+                                _ _
+                                (Functor.map-comp Qh (P $₁ f) g
+                                  ∙ ap (λ t. Qh $₁ (P $₁ f) ≫ t) hg
+                                  ∙ DerivedCategory.quotient_comp_qh_iso-hom_naturality_assoc f _
+                                  ∙ ap (λ t. (⇓ E.hom).app K ≫ t) (IsIso.hom-inv-id_assoc Qf _)
+                                  ∙ Iso.hom-inv-id-app {F = P ⋙ Qh} E K
+                                  ∙ sym (Functor.map-id Qh _))))
+                            (in_eq (
+                              Injective.unfold (Bijective.injective (Qh-map-Bijective (P.obj L) L))
+                                _ _
+                                (Functor.map-comp Qh g (P $₁ f)
+                                  ∙ ap (λ t. t ≫ Qh $₁ (P $₁ f)) hg
+                                  ∙ Category.assoc {obj = D} _ _ _
+                                  ∙ ap (λ t. (⇓ E.hom).app L ≫ t)
+                                      (Category.assoc {obj = D} _ _ _
+                                        ∙ ap (λ t. CategoryTheory.inv Qf ≫ t)
+                                            (sym (
+                                              DerivedCategory.quotient_comp_qh_iso-inv_naturality
+                                                f))
+                                        ∙ IsIso.inv-hom-id_assoc Qf _)
+                                  ∙ Iso.hom-inv-id-app {F = P ⋙ Qh} E L
+                                  ∙ sym (Functor.map-id Qh _))))))))),
+            λ hf. dec (homotopy_equivalences-le-quasi_iso C (ComplexShape.up ℤ) ⬝ K ⬝ L ⬝ f ⬝ hf))
+
+  pub mod HomComplex where
+    pub mod CohomologyClass where
+      mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+        pub Bijective-to_small_shifted_hom_of_IsKInjective {κ μ} :
+            ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (K L : CochainComplex 𝒞 ℤ) (n : ℤ)
+            ⦃slshC : CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
+              (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
+              ℤ K L⦄
+            ⦃kiL : IsKInjective L⦄
+            → Bijective (to_small_shifted_hom {n = n} ⦃slshC = slshC⦄)
+        unfolding ShiftedHom.map
+        Bijective-to_small_shifted_hom_of_IsKInjective ⦃𝒞⦄ K L n ⦃kiL⦄ =
+            let instance d = HasDerivedCategory.standard 𝒞 in
+            let Q = DerivedCategory.Q 𝒞 ⦃derC = d⦄ in
+            let qc = DerivedCategory.quotient_comp_qh_iso 𝒞 ⦃derC = d⦄ in
+            let cs = Functor.comm_shift_iso Q n in
+            let α = Iso.app (Iso.symm qc) K in
+            let β =
+              Iso.trans (Iso.app (Iso.symm cs) L) (Iso.app (Iso.symm qc) (L ⇧⟨ has_shift C ⟩ n)) in
+            let E1 =
+              CategoryTheory.Localization.SmallShiftedHom.equiv
+                (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)) {M = ℤ} Q {X = K} {Y = L}
+                {m = n} in
+            let h1 =
+              Bijective.comp
+                (IsKInjective.Qh-map-Bijective ⦃derC = d⦄
+                  ((HomotopyCategory.quotient 𝒞 (ComplexShape.up ℤ)).obj K) (L ⇧⟨ has_shift C ⟩ n)
+                  ⦃kiL = is_k_injective_obj_int_shift_functor L n⦄)
+                (to_hom-Bijective K L n) in
+            let F =
+              Function.comp (Functor-map (DerivedCategory.Qh 𝒞 ⦃derC = d⦄))
+                (DFunLike.coe (to_hom 𝒞 {K = K} {L = L} {n = n})) in
+            let G =
+              Function.comp ⟦ Iso.hom_congr α β ⟧
+                (Function.comp ⟦ E1 ⟧ (to_small_shifted_hom {K = K} {L = L} {n = n})) in
+            let e : F ≡ G = fun_ext λ x. obtain (Surjective.unfold mk-Surjective x) λ y hy.
+              subst (λ z. F z ≡ G z) hy
+                (ap (λ g. DerivedCategory.Qh 𝒞 ⦃derC = d⦄ $₁ g) (to_hom-mk y)
+                  ∙ sym (
+                      ap ⟦ Iso.hom_congr α β ⟧ (equiv-to_small_shifted_hom-mk ⦃derC = d⦄ y)
+                      ∙ Iso.hom_congr_apply α β _
+                      ∙ ap (λ g. α.inv ≫ g)
+                          (Category.assoc _ _ _
+                            ∙ ap₂ ◌≫◌ refl (Iso.hom-inv-id-app_assoc cs L _)
+                            ∙ NatTrans.naturality (⇓ qc.inv) _)
+                      ∙ Iso.hom-inv-id-app_assoc qc K _)) in
+            (Bijective.of_comp_iff' (Equiv.bijective E1)
+                (to_small_shifted_hom {K = K} {L = L} {n = n})).0
+              ((Bijective.of_comp_iff' (Equiv.bijective (Iso.hom_congr α β))
+                  (Function.comp ⟦ E1 ⟧ (to_small_shifted_hom {K = K} {L = L} {n = n}))).0
+                (subst Bijective e h1))
+
+        -- When `L` is a K-injective cochain complex, cohomology classes in
+        -- `CochainComplex.HomComplex.CohomologyClass K L n` identify to elements in a type
+        -- `CategoryTheory.Localization.SmallShiftedHom` relatively to quasi-isomorphisms.
+        unfoldable pub equiv_of_is_k_injective {κ μ} :
+            (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
+            ⦃slshC : CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
+              (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
+              ℤ K L⦄
+            ⦃kiL : IsKInjective ⦃𝒞 = 𝒞⦄ L⦄
+            → let instance i𝒞 = 𝒞 in
+              HomComplex-CohomologyClass K L n
+              ≃ CategoryTheory.Localization.SmallShiftedHom
+                  (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
+                  K L
+                  ⦃slshW = slshC⦄
+                  n
+        equiv_of_is_k_injective 𝒞 {K} {L} {n} =
+            let instance i𝒞 = 𝒞 in
+            Equiv.of_bijective to_small_shifted_hom
+              (Bijective-to_small_shifted_hom_of_IsKInjective K L n)
+
+        mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
+            ⦃slshC : CategoryTheory.Localization.HasSmallLocalizedShiftedHom {ℓ ⊔ κ, κ, 0, μ}
+              (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
+              ℤ K L⦄
+            ⦃kiL : IsKInjective L⦄ where
+          pub equiv_of_is_k_injective_apply : (x : HomComplex-CohomologyClass K L n)
+              → ⟦ equiv_of_is_k_injective 𝒞 {n = n} ⦃slshC = slshC⦄ ⟧ x ≡ to_small_shifted_hom x
+          unfolding equiv_of_is_k_injective DFunLike.coe Equiv.of_bijective
+          equiv_of_is_k_injective_apply x = refl
+
+          pub equiv_of_is_k_injective_symm_apply :
+              (b : CategoryTheory.Localization.SmallShiftedHom
+                (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ))
+                K L n)
+              → ⟦ Equiv.symm (equiv_of_is_k_injective 𝒞 {n = n} ⦃slshC = slshC⦄) ⟧ b
+                ≡ Function.surj_inv
+                    (Bijective.surjective (Bijective-to_small_shifted_hom_of_IsKInjective K L n))
+                    b
+          unfolding equiv_of_is_k_injective DFunLike.coe Equiv.of_bijective
+          equiv_of_is_k_injective_symm_apply b =
+              Injective.unfold
+                (Bijective.injective (Bijective-to_small_shifted_hom_of_IsKInjective K L n)) _ _
+                (Equiv.apply_symm_apply (equiv_of_is_k_injective 𝒞 {L = L}) b
+                  ∙ sym (
+                      Function.surj_inv-eq
+                        (Bijective.surjective
+                          (Bijective-to_small_shifted_hom_of_IsKInjective K L n))
+                        b))
+
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    -- If `T` is a triangle in `CochainComplex C ℤ`, this is the connecting homomorphism
-    -- `HomologicalComplex.homology T.obj₃ n₀ ⟶ HomologicalComplex.homology T.obj₁ n₁` in homology
-    -- when `n₀ + # 1 ≐ n₁`.
-    unfoldable pub homology_δ_of_triangle :
-        (T : Pretriangulated.Triangle (CochainComplexᶜ 𝒞 ℤ)) (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-        → HomologicalComplex.homology T.obj₃ n₀ ⟶⟨ 𝒞 ⟩ HomologicalComplex.homology T.obj₁ n₁
-    homology_δ_of_triangle T n₀ n₁ h =
-        HomologicalComplex.homology_map T.mor₃ n₀
-          ⦃homLi = record {
-            out =
-                ShortComplex.HasHomology.enc (HomologicalComplex.sc (T.obj₁ ⇧⟨ shift 𝒞 ⟩ ℤ# 1) n₀) (
-                  CategoryWithHomology-has_homology
-                    (HomologicalComplex.sc (T.obj₁ ⇧⟨ shift 𝒞 ⟩ ℤ# 1) n₀));
-          }⦄
-        ≫ (⇓
-              (Functor.shift_iso (HomologicalComplex.homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
-                (# 1) n₀ n₁ (rw (add_comm (# 1) n₀, out_eq h) in_refl)).hom).app
-            T.obj₁
+    pub QuasiIso-iff_of_Injective-has_homology :
+        (L : CochainComplex 𝒞 ℕ) (i : ℕ) → HomologicalComplex.HasHomology L i
+    QuasiIso-iff_of_Injective-has_homology L i =
+        recode (category_with_homology_of_abelian.has_homology (HomologicalComplex.sc L i))
 
-    mod _ {μ} ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄
-        (T : Pretriangulated.Triangle (CochainComplexᶜ 𝒞 ℤ)) where
-      mod _ (n₀ n₁ : ℤ) where
-        pub homology_functor_factors-hom-app-homology_δ_of_triangle : (h : n₀ + 𝟙 ≐ n₁)
-            → (⇓ (DerivedCategory.homology_functor_factors {ℓ, κ, μ} 𝒞 n₀).hom).app T.obj₃
-                ≫ homology_δ_of_triangle T n₀ n₁ h
-              ≡ DerivedCategory.HomologySequence.δ
-                  ((Functor.map_triangle (DerivedCategory.Q {ℓ, κ, μ} 𝒞)).obj T)
-                  n₀ n₁ h
-                ≫ (⇓ (DerivedCategory.homology_functor_factors {ℓ, κ, μ} 𝒞 n₁).hom).app T.obj₁
-        unfolding homology_δ_of_triangle DerivedCategory.HomologySequence.δ Functor.shift_map
-            ShiftedHom.map
-        homology_functor_factors-hom-app-homology_δ_of_triangle h = sym (
-            ap (◌≫ (⇓ (DerivedCategory.homology_functor_factors 𝒞 ⦃derC = derC⦄ n₁).hom).app T.obj₁)
-              (DerivedCategory.shift_map-homology_functor-map-Q T.mor₃ n₀ n₁
-                (in_eq (add_comm _ _ ∙ out_eq h)))
-            ∙ Category.assoc _ _ _
-            ∙ ap (◌≫◌ _) (
-                Category.assoc _ _ _
-                ∙ ap (◌≫◌ _)
-                    (Iso.inv-hom-id-app (DerivedCategory.homology_functor_factors 𝒞 n₁) T.obj₁)
-                ∙ Category.comp-id _))
-
-        pub homology_functor_factors-hom-app-homology_δ_of_triangle_assoc :
-            (h₁ : n₀ + 𝟙 ≐ n₁) {Z : C} (h₂ : HomologicalComplex.homology T.obj₁ n₁ ⟶⟨ 𝒞 ⟩ Z)
-            → (⇓ (DerivedCategory.homology_functor_factors {ℓ, κ, μ} 𝒞 n₀).hom).app T.obj₃
-                ≫ homology_δ_of_triangle T n₀ n₁ h₁
-                ≫ h₂
-              ≡ DerivedCategory.HomologySequence.δ
-                  ((Functor.map_triangle (DerivedCategory.Q {ℓ, κ, μ} 𝒞)).obj T)
-                  n₀ n₁ h₁
-                ≫ (⇓ (DerivedCategory.homology_functor_factors {ℓ, κ, μ} 𝒞 n₁).hom).app T.obj₁
-                ≫ h₂
-        homology_functor_factors-hom-app-homology_δ_of_triangle_assoc h₁ h₂ =
-            sym (Category.assoc _ _ h₂)
-            ∙ Reassoc.eq-whisker' (homology_functor_factors-hom-app-homology_δ_of_triangle h₁) h₂
-            ∙ Category.assoc _ _ h₂
-
-      mod _
-          (hT : (Functor.map_triangle (DerivedCategory.Q {ℓ, κ, μ} 𝒞)).obj T
-            ∈ Pretriangulated-distinguished_triangles
-                (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-                ⦃addC = DerivedCategory.additive_shift_functor_int⦄) where
-        pub homology_map-comp-eq-zero_of_dist_triang : (n : ℤ)
-            → HomologicalComplex.homology_map T.mor₁ n ≫ HomologicalComplex.homology_map T.mor₂ n
-              ≡ 𝟘
-        homology_map-comp-eq-zero_of_dist_triang n =
-            let factor_hom =
-              (⇓ (DerivedCategory.homology_functor_factors 𝒞 ⦃derC = derC⦄ n).hom).app in
-            let s = factor_hom T.obj₁ in
-            let Q = DerivedCategory.Q 𝒞 in
-            let H = DerivedCategory.homology_functor 𝒞 n in
-            (cancel_Epi s
-                ⦃epif = epi_of_effective_epi s
-                  ⦃eef = effective_epi_of_is_iso s
-                    ⦃isof = NatIso.hom_app_is_iso (DerivedCategory.homology_functor_factors 𝒞 n)
-                      T.obj₁⦄⦄⦄).0
-              (sym (
-                  DerivedCategory.homology_functor_factors-hom_naturality_assoc T.mor₁ n
-                    (HomologicalComplex.homology_map T.mor₂ n))
-                ∙ ap (◌≫◌ (H $₁ Q $₁ T.mor₁))
-                    (sym (DerivedCategory.homology_functor_factors-hom_naturality T.mor₂ n))
-                ∙ sym (Functor.map-comp_assoc H (Q $₁ T.mor₁) (Q $₁ T.mor₂) (factor_hom T.obj₃))
-                ∙ ap (λ x. H $₁ x ≫ factor_hom T.obj₃)
-                    (Pretriangulated.comp-dist_triang-mor-zero₁₂
-                      ⦃addC = DerivedCategory.additive_shift_functor_int⦄
-                      ((Functor.map_triangle Q).obj T) hT)
-                ∙ ap (λ x. x ≫ factor_hom T.obj₃)
-                    (Functor.map-zero H
-                      ⦃pzmF = Functor.IsHomological-to_preserves_zero_morphisms
-                        ⦃addC = DerivedCategory.additive_shift_functor_int⦄⦄
-                      (Q.obj T.obj₁) (Q.obj T.obj₃))
-                ∙ zero-comp
-                ∙ sym comp-zero)
-
-        pub homology_map-comp-eq-zero_of_dist_triang_assoc :
-            (n : ℤ) {Z : C} (h : HomologicalComplex.homology T.obj₃ n ⟶⟨ 𝒞 ⟩ Z)
-            → HomologicalComplex.homology_map T.mor₁ n
-                ≫ HomologicalComplex.homology_map T.mor₂ n
-                ≫ h
-              ≡ 𝟘 ≫ h
-        homology_map-comp-eq-zero_of_dist_triang_assoc n h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (homology_map-comp-eq-zero_of_dist_triang n) h
-
-        pub homology_δ_of_triangle-homology_map : (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-            → homology_δ_of_triangle T n₀ n₁ h ≫ HomologicalComplex.homology_map T.mor₁ n₁ ≡ 𝟘
-        homology_δ_of_triangle-homology_map n₀ n₁ h =
-            let s =
-              (⇓ (DerivedCategory.homology_functor_factors 𝒞 ⦃derC = derC⦄ n₀).hom).app T.obj₃ in
-            let h₂ : HomologicalComplex.HasHomology T.obj₂ n₁ =
-              recode ⦃a = ShortComplex.HasHomology.encodes⦄ ⦃e = record { over = λ x. x }⦄
-                (CategoryWithHomology-has_homology (HomologicalComplex.sc T.obj₂ n₁)) in
-            (cancel_Epi s
-                ⦃epif = epi_of_effective_epi s
-                  ⦃eef = effective_epi_of_is_iso s
-                    ⦃isof = NatIso.hom_app_is_iso
-                      (DerivedCategory.homology_functor_factors 𝒞 ⦃derC = derC⦄ n₀) T.obj₃⦄⦄⦄).0
-              (homology_functor_factors-hom-app-homology_δ_of_triangle_assoc n₀ n₁ h (
-                  HomologicalComplex.homology_map T.mor₁ n₁
-                    ⦃homKi = recode ⦃a = ShortComplex.HasHomology.encodes⦄
-                      ⦃e = record { over = λ x. x }⦄
-                      (CategoryWithHomology-has_homology (HomologicalComplex.sc T.obj₁ n₁))⦄
-                    ⦃homLi = h₂⦄)
-                ∙ ap
-                    (DerivedCategory.HomologySequence.δ
-                      ((Functor.map_triangle (DerivedCategory.Q 𝒞 ⦃derC = derC⦄)).obj T) n₀ n₁ h ≫◌)
-                    (sym (
-                      DerivedCategory.homology_functor_factors-hom_naturality ⦃derC = derC⦄ T.mor₁
-                        n₁))
-                ∙ sym (Category.assoc _ _ _)
-                ∙ Reassoc.eq-whisker'
-                    (DerivedCategory.HomologySequence.δ-comp
-                      ((Functor.map_triangle (DerivedCategory.Q 𝒞 ⦃derC = derC⦄)).obj T) hT n₀ n₁ h)
-                    _
-                ∙ zero-comp ⦃𝒞 = 𝒞⦄
-                ∙ sym (comp-zero ⦃𝒞 = 𝒞⦄))
-
-        pub homology_δ_of_triangle-homology_map_assoc :
-            (n₀ n₁ : ℤ) (h₁ : n₀ + 𝟙 ≐ n₁) {Z : C}
-            (h₂ : HomologicalComplex.homology T.obj₂ n₁ ⟶⟨ 𝒞 ⟩ Z)
-            → homology_δ_of_triangle T n₀ n₁ h₁ ≫ HomologicalComplex.homology_map T.mor₁ n₁ ≫ h₂
-              ≡ 𝟘 ≫ h₂
-        homology_δ_of_triangle-homology_map_assoc n₀ n₁ h₁ h₂ =
-            sym (Category.assoc _ _ h₂)
-            ∙ Reassoc.eq-whisker' (homology_δ_of_triangle-homology_map n₀ n₁ h₁) h₂
-
-        pub homology_map-homology_δ_of_triangle : (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-            → HomologicalComplex.homology_map T.mor₂ n₀ ≫ homology_δ_of_triangle T n₀ n₁ h ≡ 𝟘
-        homology_map-homology_δ_of_triangle n₀ n₁ h =
-            sym (
-              Iso.inv-hom-id-app_assoc (DerivedCategory.homology_functor_factors 𝒞 ⦃derC = derC⦄ n₀)
-                T.obj₂
-                (HomologicalComplex.homology_map T.mor₂ n₀ ⦃homKi = _⦄
-                  ≫ homology_δ_of_triangle T n₀ n₁ h))
-            ∙ ap
-                ((⇓ (DerivedCategory.homology_functor_factors 𝒞 ⦃derC = derC⦄ n₀).inv).app T.obj₂
-                  ≫◌)
-                (sym (
-                    DerivedCategory.homology_functor_factors-hom_naturality_assoc ⦃derC = derC⦄
-                      T.mor₂ n₀ (homology_δ_of_triangle T n₀ n₁ h))
-                  ∙ ap
-                      (DerivedCategory.homology_functor 𝒞 ⦃derC = derC⦄ n₀
-                        $₁ DerivedCategory.Q 𝒞
-                        $₁ T.mor₂ ≫◌)
-                      (homology_functor_factors-hom-app-homology_δ_of_triangle n₀ n₁ h)
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ Reassoc.eq-whisker' (DerivedCategory.HomologySequence.comp-δ _ hT n₀ n₁ h) _
-                  ∙ zero-comp ⦃𝒞 = 𝒞⦄)
-            ∙ comp-zero ⦃𝒞 = 𝒞⦄
-
-        pub homology_map-homology_δ_of_triangle_assoc :
-            (n₀ n₁ : ℤ) (h₁ : n₀ + 𝟙 ≐ n₁) {Z : C}
-            (h₂ : HomologicalComplex.homology T.obj₁ n₁ ⟶⟨ 𝒞 ⟩ Z)
-            → HomologicalComplex.homology_map T.mor₂ n₀ ≫ homology_δ_of_triangle T n₀ n₁ h₁ ≫ h₂
-              ≡ 𝟘 ≫ h₂
-        homology_map-homology_δ_of_triangle_assoc n₀ n₁ h₁ h₂ =
-            sym (Category.assoc _ _ h₂)
-            ∙ Reassoc.eq-whisker' (homology_map-homology_δ_of_triangle n₀ n₁ h₁) h₂
-
-        pub homology_map-Exact₁_of_dist_triang : (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-            → ShortComplex.Exact (
-                ShortComplex.mk
-                  (homology_δ_of_triangle T n₀ n₁ h)
-                  (HomologicalComplex.homology_map T.mor₁ n₁)
-                  (in_eq (homology_δ_of_triangle-homology_map n₀ n₁ h)))
-        homology_map-Exact₁_of_dist_triang n₀ n₁ h =
-            ShortComplex.Exact.of_iso
-              (ShortComplex.iso_mk (Iso.app (DerivedCategory.homology_functor_factors _ n₀) T.obj₃)
-                (Iso.app (DerivedCategory.homology_functor_factors _ n₁) T.obj₁)
-                (Iso.app (DerivedCategory.homology_functor_factors _ n₁) T.obj₂)
-                (in_eq (homology_functor_factors-hom-app-homology_δ_of_triangle n₀ n₁ h))
-                (in_eq (sym (DerivedCategory.homology_functor_factors-hom_naturality T.mor₁ n₁))))
-              (DerivedCategory.HomologySequence.exact₁ _ hT n₀ n₁ h)
-
-        pub homology_map-Exact₂_of_dist_triang : (n : ℤ)
-            → ShortComplex.Exact (
-                ShortComplex.mk
-                  (HomologicalComplex.homology_map T.mor₁ n)
-                  (HomologicalComplex.homology_map T.mor₂ n)
-                  (in_eq (homology_map-comp-eq-zero_of_dist_triang n)))
-        homology_map-Exact₂_of_dist_triang n =
-            let factors = DerivedCategory.homology_functor_factors 𝒞 n in
-            ShortComplex.Exact.of_iso
-              (ShortComplex.iso_mk (Iso.app factors T.obj₁) (Iso.app factors T.obj₂)
-                (Iso.app factors T.obj₃)
-                (in_eq (sym (DerivedCategory.homology_functor_factors-hom_naturality T.mor₁ n)))
-                (in_eq (sym (DerivedCategory.homology_functor_factors-hom_naturality T.mor₂ n))))
-              (DerivedCategory.HomologySequence.exact₂ _ hT n)
-
-        pub homology_map-Exact₃_of_dist_triang : (n₀ n₁ : ℤ) (h : n₀ + 𝟙 ≐ n₁)
-            → ShortComplex.Exact (
-                ShortComplex.mk
-                  (HomologicalComplex.homology_map T.mor₂ n₀)
-                  (homology_δ_of_triangle T n₀ n₁ h)
-                  (in_eq (homology_map-homology_δ_of_triangle n₀ n₁ h)))
-        homology_map-Exact₃_of_dist_triang n₀ n₁ h =
-            let s = DerivedCategory.homology_functor_factors 𝒞 in
-            ShortComplex.Exact.of_iso
-              (ShortComplex.iso_mk (Iso.app (s n₀) T.obj₂) (Iso.app (s n₀) T.obj₃)
-                (Iso.app (s n₁) T.obj₁)
-                (in_eq (sym (DerivedCategory.homology_functor_factors-hom_naturality T.mor₂ n₀)))
-                (in_eq (homology_functor_factors-hom-app-homology_δ_of_triangle n₀ n₁ h)))
-              (DerivedCategory.HomologySequence.exact₃ _ hT n₀ n₁ h)
-
--- ── rulesets
-pub ruleset simps = (CochainComplex.homology_functor_factors-hom-app-homology_δ_of_triangle,
-    CochainComplex.homology_functor_factors-hom-app-homology_δ_of_triangle_assoc,
-    DerivedCategory.homology_functor_factors-hom_naturality,
-    DerivedCategory.HomologySequence.δ-comp,
-    DerivedCategory.homology_functor_factors-hom_naturality_assoc,
-    DerivedCategory.HomologySequence.comp-δ, DerivedCategory.HomologySequence.δ-comp_assoc,
-    DerivedCategory.HomologySequence.comp-δ_assoc)
+    pub QuasiIso-iff_of_Injective :
+        {K L : CochainComplex 𝒞 ℕ} ⦃injK : (n : ℕ) → CategoryTheory.Injective 𝒞 (K.X n)⦄
+        ⦃injL : (n : ℕ) → CategoryTheory.Injective 𝒞 (L.X n)⦄ (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℕ ⟩ L)
+        → QuasiIso f ⦃homK = QuasiIso-iff_of_Injective-has_homology K⦄
+            ⦃homL = QuasiIso-iff_of_Injective-has_homology L⦄
+          ↔ El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.up ℕ) K L f)
+    QuasiIso-iff_of_Injective f =
+        Iff.trans
+          (Iff.symm (
+            HomologicalComplex.QuasiIso-extend_map_iff _ ComplexShape.embedding_up_nat ⦃homK = _⦄
+              ⦃homL = _⦄))
+          (Iff.trans (IsKInjective.QuasiIso-iff _)
+            let e =
+                HomologicalComplex.homotopy_equivalences-extend_map_iffᵖ f
+                  ComplexShape.embedding_up_nat in
+              simp e Iff.rfl)

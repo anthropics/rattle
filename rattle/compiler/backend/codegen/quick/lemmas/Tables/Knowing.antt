@@ -1,364 +1,187 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the builder knows of variables stays true as it adds operations.
+-- The tables beside the operations go on agreeing with them.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Log use Learns
-from Rattle.flat.specs.Open use
-    Held, IsAimed, IsAware, IsChange, IsEnd, IsJumpAt, IsKnowledge, IsLogged, IsStart, Pushes, count
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use
-    builder-Builder as Builder, builder-Change as Change, builder-Knowledge as Knowledge,
-    builder-Target as Target
-from Rattle.flat_ir.specs.Program use Program, is_jump_to, kind_at, nothing, op_at
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Log use Numbers
+from Rattle.flat.specs.Lemmas.Tables.Knowing use by_position, is_next
+from Rattle.flat.specs.Open use Pushes, count
+from Rattle.flat.specs.View use IsNumbered, number_of, program_of
+from Rattle.flat.types use builder-Builder as Builder, builder-Target as Target
+from Rattle.flat_ir.specs.Program use is_jump_to, is_label, is_loop, op_at
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Knowing use
-    IsDead, IsTracked, Lasts, further, is_landing, is_set_of, kept
-from Rattle.flat_rules.specs.Lemmas.Available use lasts_later
-from Rattle.flat_rules.specs.Lemmas.Giving use found_at
-from Rattle.o3_bytes.specs.Lemmas.Lists use get_elem?-append, get_elem?-append_back
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleMirOptimizer.Proofs.Lists use found_in_set, found_in_snoc, snoc_length
-from native.Bool use eqb, ltb
-from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, get_or-eq_default, length
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.Bool use eqb
+from native.List use get_elem?, get_elem? as slice_get, length, set
+from std.Bool use true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
+from std.Option use some, some as Some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub found_last :
-    {A : Type 0} (list : List A) (last : A) → get_elem? (list ++ [ last ]) (length list) ≡ some last
-found_last list last =
-    let same : length list ≡ length list + 0 = omega only in
-    ap (get_elem? (list ++ [ last ])) same ∙ get_elem?-append_back list [ last ] 0
+pub got : {A : Type 0} (list : List A) (index : ℕ) {it : A}
+    → slice_get list index ≡ Some it
+    → get_elem? list index ≡ some it
+got [] _ never = absurd (grind_qf only never)
+got (_ ∷ _) zero found = grind_qf only found
+got (_ ∷ rest) (suc index) found = got rest index (grind only found)
 
--- ## Parts that last
+pub found_set : {A : Type 0} (list : List A) (index : ℕ) (old new : A)
+    → get_elem? list index ≡ some old
+    → get_elem? (set list index new) index ≡ some new
+found_set [] _ _ _ never = absurd (cc only never)
+found_set (_ ∷ _) zero _ _ _ = refl
+found_set (_ ∷ rest) (suc index) old new found = found_set rest index old new found
 
-pub logged_later : (old new : Builder) (whole : Program)
-    → IsStart old.changes new.changes
-    → (variable changed : ℕ) → IsLogged old whole variable changed
-    → IsLogged new whole variable changed
-logged_later _ _ _ logs _ _ logged position early =
-    let (index, it, found, named, low, high, past) = logged position early in
-    (index, it, logs index it found, named, low, high, past)
+pub found_beside : {A : Type 0} (list : List A) (index other : ℕ) (new : A)
+    → ¬ (other ≡ index)
+    → get_elem? (set list index new) other ≡ get_elem? list other
+found_beside [] _ _ _ _ = refl
+found_beside (_ ∷ _) zero zero _ differs = absurd (differs refl)
+found_beside (_ ∷ _) zero (suc _) _ _ = refl
+found_beside (_ ∷ _) (suc _) zero _ _ = refl
+found_beside (_ ∷ rest) (suc index) (suc other) new differs =
+    found_beside rest index other new λ same. differs (ap suc same)
 
-mod _ {is_checked : Bool} (old new : Builder) (whole : Program)
-    (later : (old.latest_loop ≤ new.latest_loop) × (count old ≤ count new)) where
-  pub held_later : {variable known since from until : ℕ}
-      → Held old whole is_checked variable known since from until
-      → Held new whole is_checked variable known since from until
-  held_later held = record {
-    at_jumps = λ current. held.at_jumps (omega only (current, later));
-    is_past = elim held.is_past [
-      | inl past ↦ inl (omega only (past, later))
-      | inr (final, past, lasts) ↦
-          inr (final, omega only (past, later), lasts_later whole is_checked _ _ _ later.1 lasts)
-    ];
-  }
+abbrev pub IsLoopAt : Builder → (label start : ℕ) → Type 0
+IsLoopAt b label start =
+    (start ≤ b.latest_loop)
+    × (it : Target) × (get_elem? b.targets label ≡ some it)
+    × (it.first ≡ start)
 
-  pub change_later :
-      IsStart old.changes new.changes
-      → (it : Change) → IsChange old whole is_checked it
-      → IsChange new whole is_checked it
-  change_later logs it change = record {
-    held = held_later change.held;
-    is_logged = logged_later old new whole logs it.variable it.changed change.is_logged;
-    is_past = omega only (change.is_past, later);
-  }
+-- A variable may have its number just before its first `Get`.
+pub record IsNearlyNumbered (b : Builder) : Type 0 where
+  pub reads_are_few : b.read_count ≤ count b + 1
+  pub reads_are_numbered : (position : ℕ)
+      → (op_at (program_of b) position).kind ≡ Kind.Get
+      → number_of b (op_at (program_of b) position).c < b.read_count
+  pub numbers_fit :
+      (variable : ℕ) → (number_of b variable < b.read_count) ⊎ (number_of b variable ≡ 2 ^ 32 - 1)
+  pub numbers_differ : (first second : ℕ)
+      → number_of b first < b.read_count
+      → number_of b first ≡ number_of b second
+      → first ≡ second
+  pub loops_are_known :
+      (label start : ℕ) → is_loop label (op_at (program_of b) start) ≡ true → IsLoopAt b label start
+  pub labels_exist : (label position : ℕ)
+      → (is_label label (op_at (program_of b) position) ≡ true)
+        ⊎ (is_jump_to label (op_at (program_of b) position) ≡ true)
+      → label < length b.targets
 
-  pub knowledge_onward : (variable : ℕ) (it : Knowledge)
-      → count new ≡ suc (count old)
-      → IsKnowledge old whole is_checked variable it
-      → IsLogged new whole variable it.changed
-      → (new.latest_loop < it.since
-          → IsTracked whole is_checked variable it.value (count old)
-          → IsTracked whole is_checked variable it.value (suc (count old)))
-      → IsKnowledge new whole is_checked variable it
-  knowledge_onward variable it next knows logged step =
-      let holds =
-        λ (current : new.latest_loop < it.since). knows.holds (omega only (current, later)) in
-      record {
-        holds = λ current. rw next (step current (holds current));
-        held = record {
-          at_jumps = λ current position label (late, early) is_jump.
-              by_test (ltb position (count old))
-                (λ before.
-                  knows.held.at_jumps (omega only (current, later)) position label
-                    (late, grind_qf only before) is_jump)
-                λ here.
-                  let same : position ≡ count old = grind_qf only (here, early, next) in
-                  rw same (holds current);
-          is_past = (held_later knows.held).is_past;
-        };
-        is_logged = logged;
-        is_past = omega only (knows.is_past, later);
-      }
-
-pub aimed_again : (old new : Builder) (whole : Program) (label : ℕ) (it : Target)
-    → count old ≤ count new
-    → ((from : ℕ) → IsJumpAt new whole label from → IsJumpAt old whole label from)
-    → IsAimed old whole label it
-    → IsAimed new whole label it
-aimed_again _ _ _ _ _ longer jumps aimed = record {
-  is_few = omega only (aimed.is_few, longer);
-  counts = λ from is_jump.
-      let (some_jump, one) = aimed.counts from (jumps from is_jump) in
-      (some_jump, λ is_one other also. one is_one other (jumps other also));
-  how = elim aimed.how [
-    | inl target ↦ inl (record {
-      has_each = λ from is_jump. target.has_each from (jumps from is_jump);
-      has_none = target.has_none;
-    })
-    | inr (start, early, is_start) ↦ inr (start, omega only (early, longer), is_start)
-  ];
+pub nearly : {b : Builder} → IsNumbered b → IsNearlyNumbered b
+nearly numbered = record {
+  reads_are_few = omega only numbered.reads_are_few;
+  reads_are_numbered = numbered.reads_are_numbered;
+  numbers_fit = numbered.numbers_fit;
+  numbers_differ = numbered.numbers_differ;
+  loops_are_known = numbered.loops_are_known;
+  labels_exist = numbered.labels_exist;
 }
 
--- ## One more operation
-
-mod _ (old new : Builder) (op : Op) (pushes : Pushes old new [ op ]) where
-  pub is_next : count new ≡ suc (count old)
-  is_next = ap length pushes ∙ snoc_length old.ops op
-
-  pub same_before :
-      (at : ℕ) → at < count old → op_at (program_of new) at ≡ op_at (program_of old) at
-  same_before at early = rw pushes (get_or-append old.ops [ op ] nothing at early)
-
-  pub is_last : get_elem? new.ops (count old) ≡ some op
-  is_last = rw pushes (found_last old.ops op)
-
-  -- Each operation of the longer program is an old one, the new one, or none.
-  pub by_position : (Holds : Op → Type 0) (at : ℕ)
-      → (at < count old → Holds (op_at (program_of old) at))
-      → (at ≡ count old → Holds op)
-      → Holds nothing
-      → Holds (op_at (program_of new) at)
-  by_position _ at before here past =
-      by_test (ltb at (count old))
-        (λ early.
-          let inside : at < count old = grind_qf only early in
-          rw (same_before at inside) (before inside))
-        λ late.
-          by_test (eqb at (count old))
-            (λ equal.
-              let same : at ≡ count old = grind_qf only equal in
-              rw (same, found_at (program_of new) (count old) op is_last) (here same))
-            λ other.
-              rw (get_or-eq_default new.ops nothing {n = at} (grind_qf only (late, other, is_next)))
-                past
-
-  mod _ (whole : Program) (ends : IsEnd new whole) where
-    pub is_kept : (at : ℕ) → at < count old → op_at whole at ≡ op_at (program_of old) at
-    is_kept at early =
-        let found = get_elem?-eq-get_or old.ops nothing early in
-        elim (ends.begins.ops at _ (rw pushes (get_elem?-append _ [ op ] at _ found))) [
-          | inl there ↦ found_at whole at _ there
-          | inr last ↦ absurd (omega only (last.0, early, is_next))
-        ]
-
-    pub is_there : ¬ (op.kind ≡ Kind.Jump) → op_at whole (count old) ≡ op
-    is_there other = elim (ends.begins.ops (count old) op is_last) [
-      | inl there ↦ found_at whole (count old) op there
-      | inr last ↦ absurd (other last.1)
+pub numbers_one_more : (old new : Builder) (variable : ℕ)
+    → count old ≤ 2 ^ 31
+    → IsNumbered old
+    → Numbers old new variable
+    → IsNearlyNumbered new × (number_of new variable < new.read_count)
+numbers_one_more old new variable small numbered numbers =
+    let was : number_of old variable ≡ numbers.known.number = rw numbers.is_known refl in
+    elim numbers.numbers [
+      | inl (has, same) ↦ rw same (nearly numbered,
+          elim (numbered.numbers_fit variable) [
+            | inl fits ↦ fits
+            | inr never ↦ absurd (has (sym was ∙ never))
+          ])
+      | inr (has_none, variables, counted, keeps) ↦
+          let more : new.read_count ≡ old.read_count + 1 =
+            omega only (counted, small, numbered.reads_are_few) in
+          let own : number_of new variable ≡ old.read_count =
+            rw (variables, found_set old.variables variable _ _ numbers.is_known) refl in
+          let other : (it : ℕ) → ¬ (it ≡ variable) → number_of new it ≡ number_of old it =
+            λ it differs. rw (variables, found_beside old.variables variable it _ differs) refl in
+          let each : (it : ℕ)
+              → ((it ≡ variable) × (number_of new it ≡ old.read_count))
+                ⊎ (¬ (it ≡ variable) × (number_of new it ≡ number_of old it)) =
+            λ it.
+              by_test (eqb it variable)
+                (λ equal. let same : it ≡ variable = grind_qf only equal in inl (same, rw same own))
+                λ differs.
+                  let apart : ¬ (it ≡ variable) = grind_qf only differs in
+                  inr (apart, other it apart) in
+          let ops : new.ops ≡ old.ops = ap (λ (b : Builder). b.ops) keeps in
+          (record {
+            reads_are_few = omega only (more, numbered.reads_are_few, ap count keeps);
+            reads_are_numbered = λ position is_get.
+                let before = numbered.reads_are_numbered position (rw ops at is_get) in
+                rw ops (elim (each (op_at (program_of old) position).c) [
+                  | inl (_, is_new) ↦ omega only (is_new, more)
+                  | inr (_, is_old) ↦ omega only (is_old, more, before)
+                ]);
+            numbers_fit = λ it. elim (each it) [
+              | inl (_, is_new) ↦ inl (omega only (is_new, more))
+              | inr (_, is_old) ↦ omega only (is_old, more, numbered.numbers_fit it)
+            ];
+            numbers_differ = λ first second fits same. elim (each first) [
+              | inl (is_first, is_new) ↦ elim (each second) [
+                | inl (is_second, _) ↦ is_first ∙ sym is_second
+                | inr (_, is_old) ↦ absurd (
+                    omega only (is_new, is_old, same, numbered.numbers_fit second, small,
+                      numbered.reads_are_few))
+              ]
+              | inr (_, is_old) ↦ elim (each second) [
+                | inl (_, is_new) ↦ absurd (
+                    omega only (is_new, is_old, same, numbered.numbers_fit first, small,
+                      numbered.reads_are_few))
+                | inr (_, also_old) ↦
+                    numbered.numbers_differ first second
+                      (omega only (is_old, fits, more, numbered.numbers_fit first, small,
+                        numbered.reads_are_few))
+                      (sym is_old ∙ same ∙ also_old)
+              ]
+            ];
+            loops_are_known = rw keeps numbered.loops_are_known;
+            labels_exist = rw keeps numbered.labels_exist;
+          },
+            omega only (own, more))
     ]
 
-    pub is_small : count old ≤ 2 ^ 31
-    is_small =
-        by_test (ltb 0 (count old))
-          (λ some_ops.
-            let last = count old - 1 in
-            let early : last < count old = grind_qf only some_ops in
-            let it = op_at (program_of old) last in
-            let found = get_elem?-eq-get_or old.ops nothing early in
-            elim (ends.begins.ops last it (rw pushes (get_elem?-append _ [ op ] last it found))) [
-              | inl there ↦
-                  omega only (index_in_bounds whole.ops last it there, ends.is_shaped.is_small.0)
-              | inr never ↦ absurd (omega only (never.0, early, is_next))
-            ])
-          λ no_ops. grind_qf only no_ops
-
-    -- A jump that isn't the last operation has stayed.
-    pub was_dead : {is_checked : Bool}
-        → IsAware old whole is_checked
-        → old.is_reached ≡ false
-        → IsDead whole (count old)
-    was_dead aware unreached = elim (aware.is_dead unreached) [
-      | inl dead ↦ dead
-      | inr (was_jump, is_gone) ↦ absurd (
-          cc only (was_jump, is_gone,
-            ap (λ (it : Op). it.kind) (is_kept (count old - 1) (omega only aware.has_any))))
-    ]
-
-    pub still_aimed : (label : ℕ) (it : Target)
-        → is_jump_to label op ≡ false
-        → IsAimed old whole label it
-        → IsAimed new whole label it
-    still_aimed label it other = aimed_again old new whole label it (omega only is_next) λ from.
-        by_position (λ own. is_jump_to label own ≡ true → IsJumpAt old whole label from) from
-          (λ _ earlier. earlier) (λ _ never. absurd (cc only (never, other)))
-          λ never. absurd (cc only never)
-
-    abbrev pub StaysDead : Type 0
-    StaysDead =
-        new.is_reached ≡ false
-        → IsDead whole (count new)
-          ⊎ ((kind_at (program_of new) (count new - 1) ≡ Kind.Jump)
-              × (kind_at whole (count new - 1) ≡ Kind.Nothing))
-
-    pub stays_dead : {is_checked : Bool}
-        → IsAware old whole is_checked
-        → new.is_reached ≡ old.is_reached
-        → is_landing (op_at whole (count old)) ≡ false
-        → StaysDead
-    stays_dead aware same plain unreached =
-        inl (rw is_next (further (was_dead aware (sym same ∙ unreached)) plain))
-
-    -- It changes no variable.
-    pub stays_aware : {is_checked : Bool}
-        → IsAware old whole is_checked
-        → (new.variables ≡ old.variables) × (new.changes ≡ old.changes)
-        → (old.latest_loop ≤ new.latest_loop) × (new.latest_loop ≤ count old)
-        → ((variable : ℕ) (it : Knowledge)
-            → IsKnowledge old whole is_checked variable it
-            → new.latest_loop < it.since
-            → IsTracked whole is_checked variable it.value (count old)
-            → IsTracked whole is_checked variable it.value (suc (count old)))
-        → ((label : ℕ) (it : Target)
-            → get_elem? new.targets label ≡ some it
-            → IsAimed new whole label it)
-        → StaysDead
-        → IsAware new whole is_checked
-    stays_aware aware (variables, changes) loops step aims dead =
-        let later : (old.latest_loop ≤ new.latest_loop) × (count old ≤ count new) =
-          omega only (loops, is_next) in
-        let logs : IsStart old.changes new.changes = λ _ _ found. rw changes found in
-        record {
-          has_any = omega only is_next;
-          loop_is_past = omega only (loops, is_next);
-          knows = λ variable it found.
-              let knows = aware.knows variable it (rw variables at found) in
-              knowledge_onward old new whole later variable it is_next knows
-                (logged_later old new whole logs variable _ knows.is_logged)
-                (step variable it knows);
-          logs = λ index it found.
-              change_later old new whole later logs it (aware.logs index it (rw changes at found));
-          in_order = rw changes aware.in_order;
-          aims = aims;
-          is_dead = dead;
-        }
-
-    -- It sets or reads this variable.
-    pub learns_more : {is_checked : Bool} (last : Builder) (variable value : ℕ) (is_final : Bool)
-        → IsAware old whole is_checked
-        → new ≡ record old { ops = new.ops }
-        → Learns new last variable value is_final
-        → ((label : ℕ) → is_jump_to label op ≡ false) × (is_landing op ≡ false)
-        → ((other : ℕ) → ¬ (other ≡ variable) → is_set_of other op ≡ false)
-        → IsTracked whole is_checked variable value (suc (count old)) × (value ≤ count old)
-        → (is_final ≡ true → Lasts whole is_checked variable (count last))
-        → IsAware last whole is_checked
-    learns_more last variable value is_final aware keeps learns (no_jump, plain) others
-          (learned, early) final =
-        let here = is_there λ is_jump. grind_qf only (rw is_jump at (no_jump op.c)) in
-        let same_count : count last ≡ count new = ap count learns.keeps in
-        let next : count last ≡ suc (count old) = same_count ∙ is_next in
-        let position : learns.position ≡ count old = omega only (learns.is_last, is_next) in
-        let same_loop : last.latest_loop ≡ old.latest_loop =
-          ap (λ (b : Builder). b.latest_loop) learns.keeps
-          ∙ ap (λ (b : Builder). b.latest_loop) keeps in
-        let later : (old.latest_loop ≤ last.latest_loop) × (count old ≤ count last) =
-          omega only (same_loop, next) in
-        let old_changes = ap (λ (b : Builder). b.changes) keeps in
-        let old_variables = ap (λ (b : Builder). b.variables) keeps in
-        let change : Change = record {
-          variable = variable;
-          position = learns.position;
-          from = learns.known.changed;
-          until = learns.position;
-          value = learns.known.value;
-          since = learns.known.since;
-          changed = learns.known.changed;
-        } in
-        let logged : last.changes ≡ old.changes ++ [ change ] =
-          learns.logs ∙ ap (λ list. list ++ [ change ]) old_changes in
-        let logs : IsStart old.changes last.changes =
-          λ index it found. rw logged (get_elem?-append _ _ index it found) in
-        let was = aware.knows variable learns.known (rw old_variables at learns.is_known) in
-        let was_logged = logged_later old last whole logs variable _ was.is_logged in
-        record {
-          has_any = omega only next;
-          loop_is_past = omega only (aware.loop_is_past, same_loop, next);
-          knows = λ other it found.
-              elim (found_in_set _ variable other _ it (rw learns.learns at found)) [
-                | inl (same, is_new) ↦
-                    rw (same, ← is_new)
-                      (record {
-                        holds = λ _. rw next learned;
-                        held = record {
-                          at_jumps = λ _ at label inside is_jump.
-                              let is_here : at ≡ count old = omega only (inside, position, next) in
-                              absurd (cc only (no_jump label, rw (is_here, here) at is_jump));
-                          is_past =
-                              by_test is_final
-                                (λ is_so.
-                                  inr (rw is_so refl, omega only (early, next), final is_so))
-                                λ is_not. inl (rw is_not (omega only (position, next)));
-                        };
-                        is_logged = λ at before.
-                            by_test (ltb at learns.known.changed)
-                              (λ sooner.
-                                let (index, other_change, there, named, low, high, past) =
-                                  was_logged at (grind_qf only sooner) in
-                                (index, other_change, there, named, low, high,
-                                  omega only (past, was.is_past, position)))
-                              λ since. (length old.changes, change,
-                                rw logged (found_last old.changes change), refl,
-                                grind_qf only since, before, omega only);
-                        is_past = omega only (position, next);
-                      })
-                | inr (differs, there) ↦
-                    let knows = aware.knows other it (rw old_variables at there) in
-                    knowledge_onward old last whole later other it next knows
-                      (logged_later old last whole logs other _ knows.is_logged)
-                      λ _ known. kept known (rw here (others other differs)) (rw here plain)
-              ];
-          logs = λ index it found. elim (found_in_snoc _ index _ it (rw logged at found)) [
-            | inl there ↦ change_later old last whole later logs it (aware.logs index it there)
-            | inr (_, is_new) ↦ rw (← is_new) (record {
-              held = record {
-                at_jumps = λ current at label inside is_jump.
-                    by_test (eqb at (count old))
-                      (λ equal.
-                        let is_here : at ≡ count old = grind_qf only equal in
-                        absurd (cc only (no_jump label, rw (is_here, here) at is_jump)))
-                      λ differs.
-                        was.held.at_jumps (rw same_loop at current) at label
-                          (inside.0, grind_qf only (differs, inside, position)) is_jump;
-                is_past = (held_later old last whole later was.held).is_past;
-              };
-              is_logged = was_logged;
-              is_past = omega only (was.is_past, position, next);
-            })
-          ];
-          in_order = λ first second it after order is_first is_second.
-              elim (found_in_snoc _ first _ it (rw logged at is_first)) [
-                | inl there ↦ elim (found_in_snoc _ second _ after (rw logged at is_second)) [
-                  | inl also ↦ aware.in_order first second it after order there also
-                  | inr (_, is_new) ↦
-                      rw (← is_new) (omega only ((aware.logs first it there).is_past, position))
-                ]
-                | inr (at_end, _) ↦ absurd (
-                    omega only (order, at_end, ap length logged, snoc_length old.changes change,
-                      index_in_bounds last.changes second after is_second))
-              ];
-          aims = λ label it found.
-              aimed_again new last whole label it (omega only same_count)
-                (λ _ is_jump. rw learns.keeps at is_jump)
-                (still_aimed label it (no_jump label)
-                  (aware.aims label it (rw (learns.keeps, keeps) at found)));
-          is_dead =
-              rw learns.keeps
-                (stays_dead aware (ap (λ (b : Builder). b.is_reached) keeps) (rw here plain));
-        }
+pub numbered_after : (old new : Builder) (op : Op)
+    → Pushes old new [ op ]
+    → IsNearlyNumbered old
+    → (new.read_count ≡ old.read_count)
+      × ((variable : ℕ) → number_of new variable ≡ number_of old variable)
+      × (length new.targets ≡ length old.targets)
+    → (op.kind ≡ Kind.Get → number_of old op.c < old.read_count)
+    → ((label start : ℕ)
+        → is_loop label (op_at (program_of old) start) ≡ true
+        → IsLoopAt old label start
+        → IsLoopAt new label start)
+    → ((label : ℕ) → is_loop label op ≡ true → IsLoopAt new label (count old))
+    → ((label : ℕ)
+        → (is_label label op ≡ true) ⊎ (is_jump_to label op ≡ true)
+        → label < length old.targets)
+    → IsNumbered new
+numbered_after old new op pushes numbered (reads, numbers, labels) is_read keeps starts exists =
+    record {
+      reads_are_few = omega only (reads, numbered.reads_are_few, is_next old new op pushes);
+      reads_are_numbered = λ position.
+          by_position old new op pushes
+            (λ it. it.kind ≡ Kind.Get → number_of new it.c < new.read_count) position
+            (λ _ is_get. rw (numbers, reads) (numbered.reads_are_numbered position is_get))
+            (λ _ is_get. rw (numbers, reads) (is_read is_get)) λ never. absurd (cc only never);
+      numbers_fit = λ variable. rw (numbers, reads) (numbered.numbers_fit variable);
+      numbers_differ = λ first second fits same.
+          numbered.numbers_differ first second (rw (numbers, reads) at fits)
+            (sym (numbers first) ∙ same ∙ numbers second);
+      loops_are_known = λ label start.
+          by_position old new op pushes (λ it. is_loop label it ≡ true → IsLoopAt new label start)
+            start (λ _ is_it. keeps label start is_it (numbered.loops_are_known label start is_it))
+            (λ same is_it. rw same (starts label is_it)) λ never. absurd (cc only never);
+      labels_exist = λ label position.
+          by_position old new op pushes
+            (λ it.
+              (is_label label it ≡ true) ⊎ (is_jump_to label it ≡ true)
+              → label < length new.targets)
+            position (λ _ is_it. rw labels (numbered.labels_exist label position is_it))
+            (λ _ is_it. rw labels (exists label is_it)) λ never. absurd (grind_qf only never);
+    }

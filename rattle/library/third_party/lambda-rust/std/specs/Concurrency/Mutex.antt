@@ -1,153 +1,189 @@
 -- Modified by Anthropic, 2026-12-14
 
--- What a `Mutex<T>` and its guard mean.
+-- What an `Rc<T>` means, and what the weak pointers to it do. Its model is its value's, and its block is
+-- like an `Arc`'s. Both counts lie in one of this thread's cells.
+
+mod Rc {𝓁} where
 from Prim.Native.Nat use suc, zero, ℕ
-use Rattle.core.specs.Objects.DynGuard as dyn_guard
-from Rattle.core.specs.Threads.Guarded use guarded
-from Rattle.core.specs.Threads.Levels use Level
-from Rattle.os.specs.Guarded use definition_by, lock_at
-pub from Rattle.os.specs.Lock.Promising use level_or_zero
-from Rattle.os.specs.Lock.Whole use Hold, LockNames, holding, is_lock, raw_lock_type
-use Rattle.std.types as types
-from RattleDescriptions.Locking use Debt, MayTake
-from RattleDescriptions.Mode use Effects, allocations, keeping_to, no_effects
-pub from RattleLanguage.Options use is_some
+from Rattle.core.specs.Cells.Counting {𝓁} use fcounted, fpiece
+from Rattle.std.specs.Owners.Arc {𝓁} use
+    Address, FirstAddress, arc_to, frest, funique, inner_type, observers_in, owners_in,
+    unless_empty, value_in
+from Rattle.std.specs.Owners.SharedObject {𝓁} use Form, FirstWords, Holding, Inside, fhidden, wide
+from RattleAssertions.Shares use Share, whole
 from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
-from RattleOwnership.Builtin use fmut, freadable
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula use Definition, Formula, fincluded, fshared, ◌⋆◌
-from RattleOwnership.Formula.Binders use fsome, ftruth
-from RattleOwnership.Lifetime use Lifetime, meet
-from RattleOwnership.Model use Model, left_of, model_at, number_of, right_of, unlisted
-from RattleOwnership.Name use Name, item
-from RattleOwnership.References use mut
-from RattleOwnership.Values use field_pointer
-from native.Bool use eqb
-from std.Bool use cond
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Atom {𝓁} use has_room, is_atom_alive
+from RattleOwnership.Builtin {𝓁} use freadable
+from RattleOwnership.Formula {𝓁} use
+    Definition, Formula, fatom, fbelow, fdead, feither, fhere, fincluded, flender, fpoints, fshared,
+    fsome_name, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Values use IsPlace, a_usize, usize_type
+from RattleSpecs.Ambient {𝓁} use fkey
+from RattleSpecs.Threads {𝓁} use fthread_cell
+from std.Bool use Bool, cond
 from std.List use [], ◌∷◌
-from std.Logic use Lift
-from std.Option use Option, none, some
+from std.Option use none
 from std.Path use ◌≡◌
 
-abbrev pub MaybeLevel : Type 0
-MaybeLevel = Option Level
+-- Each owner has a piece of one atom's token, and each observer of another's.
+pub record Sharing : Type 0 where
+  pub value_atom : ℕ
+  pub block_atom : ℕ
+  pub owners : ℕ
+  pub observers : ℕ
+  pub permit : ℕ
 
--- For a `total_if`.
-abbrev pub MayLock : MaybeLevel → (lock_limit : ℕ) → Type 0
-MayLock none _ = ⊥
-MayLock (some level) lock_limit = MayTake level lock_limit
+abbrev pub flasts : (atom : ℕ) → Share → Formula
+flasts a r = fatom (is_atom_alive a λ _. r)
 
--- The limit `allocations` with no panic, for a triple in a `spec`.
-abbrev pub only_allocations {𝓁} : Effects {𝓁}
-only_allocations = keeping_to {𝓁} allocations (no_effects {𝓁}) (Lift {0, 𝓁} ⊥)
+-- There is only one, and the last owner gets it.
+abbrev pub fpermit : Sharing → Formula
+fpermit s = fkey s.permit 0 0
 
--- A mutex's model is the level of its `RawLock`, or 0 for none, since only the heap's is that low.
-abbrev pub raw_level : ℕ → Option ℕ
-raw_level zero = none
-raw_level (suc level) = some (suc level)
+abbrev pub fowning : Sharing → Formula
+fowning s = fpiece (flasts s.value_atom) s.owners
 
-abbrev pub level_by : ℕ → MaybeLevel
-level_by zero = none
-level_by (suc level) = some level
+abbrev pub fobserving : Sharing → Formula
+fobserving s = fpiece (flasts s.block_atom) s.observers
 
-abbrev pub decode : Ends → Model → MaybeLevel
-decode _ m = level_by (number_of m)
+-- What is left once the block is freed, or has just one pointer again.
+abbrev pub fgone : Sharing → Formula
+fgone s = fdead [ s.value_atom ] ⋆ fdead [ s.block_atom ] ⋆ fpermit s
 
--- The model counts only if the mutex's second argument is `Leveled`.
-abbrev pub number_in {𝓁} : (L : Name {𝓁}) → Model → ℕ
-number_in (item _ id _) m = cond (eqb id types.sync-mutex-Leveled-head.id) (number_of m) 0
-number_in _ _ = 0
+abbrev pub its_atom : (is_owner : Bool) → Sharing → ℕ
+its_atom is_owner s = cond is_owner s.value_atom s.block_atom
 
-abbrev pub definition {𝓁} : ⦃D : Declarations⦄ → Concrete → (T L : Name {𝓁}) → Definition {𝓁}
-definition c T L = definition_by (λ m. raw_level (number_in L m)) c T
+mod _ ⦃D : Declarations⦄ (c : Concrete) where
+  abbrev pub ffor_owner : Name → Model → Pointer → Sharing → Formula
+  ffor_owner T m p s = flender 0 [ s.value_atom ] (flent_place T whole m (value_in c p)) ⋆ fpermit s
 
-abbrev pub no_values {𝓁} : Definition {𝓁}
-no_values = record { owned = λ _ _. ftruth ⊥; lent = λ _ _ _. ftruth ⊥; pinned = none }
+  abbrev pub fvacated : Pointer → Sharing → Formula
+  fvacated p s = fatom (has_room c (value_in c p)) ⋆ fpermit s
 
--- ---- The guard. Its model has the value's on its left, and these on its right.
+  -- The owners together count as one observer. The last gets that piece when the value has gone.
+  abbrev pub fwith_owners : Name → Model → Pointer → Sharing → (count : ℕ) → Formula
+  fwith_owners _ _ p s zero = fdead [ s.value_atom ] ⋆ feither (fobserving s) (fvacated p s)
+  fwith_owners T m p s (suc n) =
+      fcounted (flasts s.value_atom) s.owners (suc n) ⋆ ffor_owner T m p s ⋆ fobserving s
 
-pub record Held : Type 0 where
-  pub mutex : ℕ
-  pub address : ℕ
-  pub hold : Hold
+  abbrev pub fbalance : Name → Model → Pointer → Sharing → (owners observers : ℕ) → Formula
+  fbalance T m p s owners observers =
+      fwith_owners T m p s owners ⋆ fcounted (flasts s.block_atom) s.observers observers ⋆ frest c p
 
-abbrev pub held_in : Model → Held
-held_in m =
-    let part = λ (i : ℕ). number_of (model_at (unlisted m) i) in
-    record { mutex = part 0; address = part 1; hold = (part 2, part 3) }
+  abbrev pub fcounts : Name → Model → Pointer → Sharing → Formula
+  fcounts T m p s =
+      feither
+        (fsome (ℕ × ℕ) λ n.
+          fpoints usize_type whole (owners_in c p) (a_usize n.0)
+          ⋆ fpoints usize_type whole (observers_in c p) (a_usize n.1)
+          ⋆ fbalance T m p s n.0 n.1)
+        (fgone s)
 
--- The wake-up that the guard's thread owes until it unlocks.
-abbrev pub debt_for : Held → Debt
-debt_for it = record {
-  is_owed = is_some (level_by it.mutex);
-  level = level_or_zero (level_by it.mutex);
-  promise = record {
-    name = it.hold.0;
-    futex = record {
-      address = it.address;
-      level = it.mutex;
-      credits = suc it.hold.1;
-      place = 0;
-      sole = none;
-    };
-  };
-}
+  -- The value comes back at the type that it was shared with, which may be a subtype of T.
+  abbrev pub fhandle : Name → Model → Pointer → Sharing → Formula
+  fhandle T m p s =
+      (fsome_name (λ _. Unit {0})
+        λ z. fbelow z.0 T ⋆ fhere λ home. fthread_cell home 0 (fcounts z.0 m p s))
+      ⋆ fshared T [ s.value_atom ] m (value_in c p)
 
-pub record Guard (A : Type 0) : Type 0 where
-  pub value : A
-  pub debt : Debt
+  abbrev pub fone_owner : Name → Model → Pointer → Formula
+  fone_owner T m p = fsome Sharing λ s. fhandle T m p s ⋆ fowning s
 
-abbrev pub decode_guard : {A : Type 0} → (Ends → Model → A) → Ends → Model → Guard A
-decode_guard decode_value π m = record {
-  value = decode_value π (left_of m);
-  debt = debt_for (held_in (right_of m));
-}
+  abbrev pub fone_observer : Name → Pointer → Formula
+  fone_observer T p = fsome (Model × Sharing) λ (m, s). fhandle T m p s ⋆ fobserving s
 
-abbrev pub guard_value : Concrete → (lock value : Pointer) → Value
-guard_value c lock value = aggregate c 0 (to_values [ ptr lock, ptr value ])
+  -- An owner or an observer lasts for κ.
+  abbrev pub fview : Name → Lifetime → Pointer → Formula
+  fview T κ p =
+      fsome (Model × Sharing × Bool)
+        λ (m, s, is_owner). fhandle T m p s ⋆ fincluded κ [ its_atom is_owner s ]
 
--- What a guard has of its lock, beside the `&mut` named δ.
-abbrev pub Holding {𝓁} : Type (𝓁 + 1)
-Holding = Held → Lifetime → (δ : ℕ) (lock value : Pointer) → Formula {𝓁}
-
-mod _ {𝓁} ⦃D : Declarations⦄ where
-  abbrev pub held_by : Held → Lifetime → Pointer → Formula {𝓁} → Formula {𝓁}
-  held_by it β p P =
-      fsome (LockNames × ((field_pointer (raw_lock_type {𝓁}) 0 0 p).address ≡ it.address))
-        λ z. let l = lock_at (raw_level it.mutex) β p z.0 in is_lock l P ⋆ holding l P it.hold
-
-  abbrev pub mutex_holds : Name {𝓁} → Holding {𝓁}
-  mutex_holds T it β δ lock value = held_by it β lock (guarded T β δ value)
-
-  abbrev pub guard_owned : Holding {𝓁} → Concrete → Name {𝓁} → Lifetime → Model → Value → Formula {𝓁}
-  guard_owned H c T κ m v =
-      fsome (Lifetime × ℕ × (lock value : Pointer) × (guard_value c lock value ≡ v))
-        λ (β, δ, lock, value, _).
-          fincluded κ β
-          ⋆ fmut β T (mut δ (left_of m)) value
-          ⋆ H (held_in (right_of m)) β δ lock value
-
-  abbrev pub guard_lent : Concrete → Name {𝓁} → Lifetime → Lifetime → Model → Pointer → Formula {𝓁}
-  guard_lent c T κ γ m p = fsome (Pointer × Pointer) λ (lock, value).
-      freadable c γ p (guard_value c lock value) ⋆ fshared T (meet γ κ) (left_of m) value
-
-  abbrev pub definition_with : Holding {𝓁} → Concrete → Name {𝓁} → Lifetime → Definition {𝓁}
-  definition_with H c T κ = record {
-    owned = guard_owned H c T κ;
-    lent = guard_lent c T κ;
+  abbrev pub meaning : (Self : Concrete) (T : Name) → Definition
+  meaning Self T = record {
+    owned = λ m v. fsome (Address c Self v) λ z. feither (funique c T m z.0) (fone_owner T m z.0);
+    lent = λ κ m l. fsome ((p : Pointer) × Sharing × IsPlace (inner_type c) p) λ (p, s, _).
+        freadable Self κ l (arc_to Self p) ⋆ fhandle T m p s ⋆ fincluded κ [ s.value_atom ];
     pinned = none;
   }
 
-  abbrev pub guard_definition : Concrete → Name {𝓁} → Lifetime → Definition {𝓁}
-  guard_definition c T = definition_with (mutex_holds T) c T
+  abbrev pub observer_meaning : (Self : Concrete) (T : Name) → Definition
+  observer_meaning Self T = record {
+    owned = λ _ v. fsome (Address c Self v) λ z. fone_observer T z.0;
+    lent = λ κ _ l.
+        fsome ((p : Pointer) × IsPlace (inner_type c) p)
+          λ (p, _). freadable Self κ l (arc_to Self p) ⋆ fview T κ p;
+    pinned = none;
+  }
 
-  -- ---- The guard of a `dyn`. Its mutex has no level, so there is no debt.
+  abbrev pub fweak : (T : Name) → Pointer → Formula
+  fweak T p = unless_empty c p (fone_observer T p)
 
-  abbrev pub dyn_guard_holds : (δ : ℕ) → dyn_guard.Guarding {𝓁}
-  dyn_guard_holds δ β T lock value = fsome (LockNames × Hold) λ z.
-      let l = lock_at none β lock z.0 in
-      is_lock l (guarded T β δ value) ⋆ holding l (guarded T β δ value) z.1
+  abbrev pub weak_meaning : (Self : Concrete) (T : Name) → Definition
+  weak_meaning Self T = record {
+    owned = λ _ v. fsome ((p : Pointer) × (arc_to Self p ≡ v)) λ z. fweak T z.0;
+    lent = λ κ _ l.
+        fsome Pointer λ p. freadable Self κ l (arc_to Self p) ⋆ unless_empty c p (fview T κ p);
+    pinned = none;
+  }
 
-  abbrev pub dyn_guard_definition : Concrete → Name {𝓁} → Lifetime → Definition {𝓁}
-  dyn_guard_definition = dyn_guard.guard_definition (dyn_guard.a_writer dyn_guard_holds)
+  abbrev pub counts_meaning : (Self : Concrete) (T : Name) → Lifetime → Definition
+  counts_meaning Self T κ = record {
+    owned = λ _ v. fsome (FirstAddress c Self v) λ z. fview T κ z.0;
+    lent = λ _ _ _. ftrue;
+    pinned = none;
+  }
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub definition : (Self : Concrete) (T : Name) → Definition
+  definition Self T = meaning (concrete_of T) Self T
+
+  abbrev pub observer_definition : (Self : Concrete) (T : Name) → Definition
+  observer_definition Self T = observer_meaning (concrete_of T) Self T
+
+  abbrev pub weak_definition : (Self : Concrete) (T : Name) → Definition
+  weak_definition Self T = weak_meaning (concrete_of T) Self T
+
+  abbrev pub counts_definition : (Self : Concrete) (T : Name) → Lifetime → Definition
+  counts_definition Self T = counts_meaning (concrete_of T) Self T
+
+-- ---- An `Rc<dyn ..>` is an `Rc` of some type, with that type's table. Its weak pointers are alike.
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub an_owner : Holding
+  an_owner shown T p =
+      fsome (Inside shown) λ (m, _). feither (funique (concrete_of T) T m p) (fone_owner (concrete_of T) T m p)
+
+  abbrev pub a_lent_owner : Lifetime → Holding
+  a_lent_owner κ shown T p =
+      fsome (Inside shown × Sharing)
+        λ ((m, _), s). fhandle (concrete_of T) T m p s ⋆ fincluded κ [ s.value_atom ]
+
+  abbrev pub an_observer : Holding
+  an_observer _ T = fone_observer (concrete_of T) T
+
+  abbrev pub a_view : Lifetime → Holding
+  a_view κ _ T = fview (concrete_of T) T κ
+
+  abbrev pub a_view_inside : Lifetime → Holding
+  a_view_inside κ shown T p =
+      fsome (Inside shown × Sharing × Bool) λ ((m, _), s, is_owner).
+        fhandle (concrete_of T) T m p s ⋆ fincluded κ [ its_atom is_owner s ]
+
+  abbrev pub hidden_owner : (Self : Concrete) (K : Form) → Definition
+  hidden_owner = wide an_owner a_lent_owner
+
+  abbrev pub hidden_observer : (Self : Concrete) (K : Form) → Definition
+  hidden_observer = wide an_observer a_view
+
+  abbrev pub hidden_counts : (Self : Concrete) (K : Form) → Lifetime → Definition
+  hidden_counts Self K κ = record {
+    owned = λ m v. fsome (FirstWords Self v) λ z. fhidden K (a_view_inside κ) m z.0 z.1;
+    lent = λ _ _ _. ftrue;
+    pinned = none;
+  }

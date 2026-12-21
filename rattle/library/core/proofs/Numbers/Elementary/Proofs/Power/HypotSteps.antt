@@ -1,167 +1,393 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The root of a sum of two squares, between the two scalings.
-
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Models.Power use diagonal
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Power.Diagonal use
-    rest, share, squares, squares_near, step_near
-from Rattle.core.crate.proofs.Numbers.Elementary.Tracked.Root use root_near
+-- The logarithm that a power needs: 67 good places, and a high part that has 23 of them alone.
 from Prim.Native.Nat use ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.LogTaylor use
+    bend, cubic, log_taylor, widest
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Polynomials use is_within, polynomial
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use times
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Reduce use Cut, Far-size, cut
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Power.Operations use
+    added, multiplied, multiplied_and_added, subtracted_exactly, within_rationals
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use
+    of_abs, rounded, sized, tiny, to_abs, ◌≤±◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Turns use Is
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Code use plain
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values use rat_within
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Basics use one_or_away
+use Rattle.core.crate.proofs.Numbers.Elementary.Tracked.Sized as Sized
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use ln-one
+from Rattle.core.specs.Numbers.Elementary.Functions use ln
+use Rattle.core.specs.Numbers.Elementary.Models.Double as D
+use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
+use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
+use Rattle.core.specs.Numbers.Elementary.Models.Power as M
+from RattleFloats.Code use done, fused, lit, mul
 from RattleFloats.Ieee use Float, binary64
-from RattleFloats.Proofs.ErrorFree use Good, mul_add_good
-from RattleFloats.Proofs.Results use mul_add_rounds
-from RattleFloats.Rounds use bit, round_rat
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
-from RattleFloats.Value use fl, val
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use ℚ_algebra
-use reals.Solver.Order as Order
-from std.Path use ap, ◌∙◌, ◌≡◌
+from RattleFloats.Proofs.ErrorFree use Good, Held-val, fast_sum_leads, mul_good, scale_near
+from RattleFloats.Proofs.Exact use Multiple_finer
+from RattleFloats.Proofs.ExactSteps use Leads-of_Multiple
+from RattleFloats.Proofs.Held use abs_cases
+from RattleFloats.Proofs.Real use
+    abs_le, rat-add, rat-mul, rat-sub, rat_mono, rat_nonneg, rat_reflects
+from RattleFloats.Proofs.RoundRat use same_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Proofs.Tracking use accurate
+from RattleFloats.Proofs.Using use good_at
+from RattleFloats.Rounds use bit
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+use RattleFloats.Solve.Real as S
+from RattleFloats.Solve.Real use of_≡
+from RattleFloats.Tracking use Claim, Setting, Step, accepts, look, run, tests
+from RattleFloats.Value use fl, least_normal, step, val
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+use reals.Field.CompleteField as R
+from reals.Field.CompleteField use rat
+from reals.Rational.Dec use T
+from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra, ≤_antisymm
+from reals.Solver.Order use abs_nonneg
+use reals.Solver.Poly as P
+from reals.Solver.Poly use Expr, var, ⊖, ◌⊕◌
+from reals.Solver.Ring use eval
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Sides : ℚ → ℚ → Type 0
-Sides x e = (neg e ≤ x) × (x ≤ e)
+-- ---- The series past the square
 
-pub sides : (x e : ℚ) → abs x ≤ e → Sides x e
-sides x e h = go x _ e (Order.≤-abs ℚ_algebra x) (Order.neg-≤-abs ℚ_algebra x) h
+abbrev series_code : List Step
+series_code =
+    (mul 0 0 λ square. lit 0xbfd0000000000007 λ a. lit 0x3fd5555555555557 λ b. fused 0 a b λ first.
+        lit 0xbfc555555523b986 λ c. lit 0x3fc99999997d4515 λ d. fused 0 c d λ second.
+          lit 0xbfc0002e56eb8b7d λ e. lit 0x3fc2494c5fcfd05f λ f.
+            fused 0 e f
+              λ third. fused square third second λ upper. fused square upper first λ _. done)
+      1
+
+abbrev fitted : Expr
+fitted =
+    polynomial [ val (Ops.lit 0x3fd5555555555557), val (Ops.lit 0xbfd0000000000007),
+        val (Ops.lit 0x3fc99999997d4515), val (Ops.lit 0xbfc555555523b986),
+        val (Ops.lit 0x3fc2494c5fcfd05f), val (Ops.lit 0xbfc0002e56eb8b7d) ]
+      (var 0)
+
+abbrev setting : Setting
+setting = record { ranges = []; rules = []; rounds = 0; given = 1; small = bit 80 }
+
+abbrev claims : List Claim
+claims = [ record { computed = var 12; wanted = fitted; most = 7 // 10 * bit 53; powers = [] } ]
+
+passes : T (accepts setting [ plain 𝟘 widest ] [ var 0 ] series_code claims)
+unfolding tests
+passes = tt
+
+abbrev series : ℚ → ℚ
+series z = eval ℚ_algebra [ z ] (cubic (var 0))
+
+series_near : (r : Float)
+    → Good r
+    → val r ≤± widest
+    → Good (M.log_series r) × (val (M.log_series r) - series (val r) ≤± 17 // 10 * bit 53)
+unfolding run look eval
+series_near r G h =
+    let (good, holds) =
+      accurate setting [ plain 𝟘 widest ] [ var 0 ] series_code claims passes [] [ val r ] [ r ] tt
+        refl (Sized.plain [] _ _ (lin tt (reify atom) unfold follows in tt) (to_abs _ _ h), tt) tt
+        ((G, refl), tt) tt in
+    (good_at (run series_code [ r ]) 12 good,
+      both _ (eval ℚ_algebra [ val r ] fitted) _ (of_abs _ _ (Sized.unweighed [] _ _ holds.0)) (
+        within_rationals (fitted ⊕ ⊖ (cubic (var 0))) widest (bit 53) (unfold is_within tests in tt)
+          (val r) h))
   where
-    go : (x a e : ℚ) → x ≤ a → neg x ≤ a → a ≤ e → Sides x e
-    go x a e p q h = lin (p & q & h) (reify atom) unfold follows in tt
+    both :
+        (a b c : ℚ) → a - b ≤± 7 // 10 * bit 53 → b + neg c ≤± bit 53 → a - c ≤± 17 // 10 * bit 53
+    both a b c h k = lin (h & k) (reify atom) unfold follows in tt
 
-pub of_sides : (x e : ℚ) → Sides x e → abs x ≤ e
-of_sides x e h = Order.abs-≤ ℚ_algebra x e h.1 (go x e h.0)
+series_size : (z : ℚ) → z ≤± widest → series z - 1 // 3 ≤± 134 // 100000
+unfolding eval
+series_size = within_rationals (cubic (var 0) ⊕ ⊖ (P.lit 1 3)) widest _ unfold is_within tests in tt
+
+bend_is : (z : ℚ) → bend z ≡ z * z * (neg (1 // 2) + z * series z)
+unfolding bend eval
+bend_is z = refl
+
+bend_size : (z t : ℚ) → z ≤± t → t ≤ widest → bend z ≤± 266 // 100000 * t
+bend_size z t h most =
+    let small : z ≤± widest = lin (h & most) (reify atom) unfold follows in tt in
+    let inner : neg (1 // 2) + z * series z ≤± 5018 // 10000 =
+      lin (small & small ✕ series_size z small) (reify atom) unfold follows in tt in
+    lin (bend_is z & h & times (times h small) inner) (reify atom) unfold follows in tt
+
+-- ---- The parts, against the size of the first two terms
+
+abbrev Sizes : Log.Reduced → Type 0
+Sizes y =
+    let l = abs (val y.0 + val y.2) in
+    let t = abs (val y.2) in
+    (bit 53 ≤ l)
+    × (t ≤ nat 3 * l)
+    × (t * t * t ≤ 166 // 10000000 * l)
+    × (val y.1 ≤± 61 // 1000000000 * l)
+
+abbrev Sums : ℝ → Log.Reduced → Type 0
+Sums L y =
+    R.◌≤±◌ (R.◌-◌ L (rat (val y.0 + val y.1 + (val y.2 + bend (val y.2)))))
+      (R.◌*◌ (rat (bit 74)) (rat (abs (val y.0 + val y.2))))
+
+parts : (x : ℚ) (y : Log.Reduced) → 𝟘 < x → bit 53 ≤ abs (x - 𝟙) → Cut x y → Sizes y × Sums (ln x) y
+parts x y X apart it =
+    let z = val y.2 in
+    let t = abs z in
+    let l = abs (val y.0 + z) in
+    let terms_sum = val y.0 + val y.1 + (z + bend z) in
+    let known = sized z & it.rest & sized (val y.0 + z) & bend_size z t (sized z) it.rest in
+    let above = exp-ln (𝟙 + z) (lin known (reify atom) unfold follows in tt) ∙ rat-add 𝟙 z in
+    let split = of_≡ (rat-add (val y.0 + val y.1) (z + bend z)) in
+    let cubed = λ (m : ℚ) (h : R.◌≤◌ (R.abs (ln x)) (rat m)).
+      rat_reflects (t * (t * t)) (164 // 10000000 * m) (
+        S.lin (it.cube & h & of_≡ (rat-mul (164 // 10000000) m)) (reify atom)
+          unfold follows in tt) in
+    elim it.side [
+      | inl center ↦
+          let same : l ≡ t = ap abs (lin center (reify atom) unfold follows in tt) in
+          let size : abs (x - 𝟙) ≡ t = ap abs (lin center (reify atom) unfold follows in tt) in
+          let least : bit 53 ≤ t = lin (apart & size) (reify atom) unfold follows in tt in
+          let nothing : val y.0 + val y.1 ≡ 𝟘 = lin center (reify atom) unfold follows in tt in
+          let facts =
+            log_taylor _ z t (lin tt (reify atom) unfold follows in tt)
+              (lin least (reify atom) unfold follows in tt, it.rest) above
+            & of_≡ (ap ln center.2)
+            & split
+            & of_≡ (ap (rat {R = ℝ}) nothing)
+            & of_≡ (ap (rat {R = ℝ}) same)
+            & rat_mono _ _ least
+            & rat_within terms_sum (1003 // 1000 * t)
+                (lin (known & nothing) (reify atom) unfold follows in tt)
+            & of_≡ (rat-mul (1003 // 1000) t)
+            & of_≡ (rat-mul (101 // 100) t) in
+          let cube = cubed (101 // 100 * t) (
+            abs_le _ _ (S.lin facts (reify atom) unfold follows in tt)
+              (S.lin facts (reify atom) unfold follows in tt)) in
+          (lin (cube & same & least & center) (reify atom) unfold follows in tt,
+            S.lin facts (reify atom) unfold follows in tt)
+      | inr far ↦
+          let facts =
+            log_taylor _ z widest it.rest (lin tt (reify atom) unfold follows in tt) above
+            & it.is
+            & split
+            & rat_within terms_sum (l + 1411 // 100000000)
+                (lin (known & of_abs _ _ it.small) (reify atom) unfold follows in tt)
+            & of_≡ (rat-add l (1411 // 100000000))
+            & of_≡ (rat-add l (15 // 1000000)) in
+          let most =
+            abs_le (ln x) (rat (l + 15 // 1000000)) (S.lin facts (reify atom) unfold follows in tt)
+              (S.lin facts (reify atom) unfold follows in tt) in
+          let least =
+            rat_reflects (1935 // 1000000) l
+              (S.lin (facts & most & Far-size x X far) (reify atom) unfold follows in tt) in
+          (lin (cubed _ most & least & it.rest & of_abs _ _ it.small) (reify atom)
+              unfold follows in tt,
+            S.lin (facts & rat_mono _ _ least) (reify atom) unfold follows in tt)
+    ]
+
+-- ---- The operations
+
+literals :
+    Is (Ops.lit 0x3fe0000000000000) (1 // 2)
+    × Is (Ops.lit 0xbfe0000000000000) (neg (1 // 2))
+    × Is (Ops.lit 0x3fd5555555555557) (0x15555555555557 // (2 ^ 54))
+unfolding tests
+literals = (((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt),
+    ≤_antisymm _ _ tt tt))
+
+halved : (r : Float)
+    → Good r
+    → val r ≤± 𝟙
+    → let it = Ops.◌*◌ r (Ops.lit 0xbfe0000000000000) in Good it × (val it + 1 // 2 * val r ≤± tiny)
+halved r G h =
+    let ((A, a), (B, b), _) = literals in
+    let facts = h & multiple (val r) a & multiple (val r) b in
+    let (_, plus) = mul_good r _ G A (to_abs _ _ (lin facts (reify atom) unfold follows in tt)) in
+    let (H, minus) = mul_good r _ G B (to_abs _ _ (lin facts (reify atom) unfold follows in tt)) in
+    let (_, close) =
+      scale_near r _ 1 G A (inr a) (to_abs _ _ (lin facts (reify atom) unfold follows in tt)) in
+    let q = val r * val (Ops.lit 0x3fe0000000000000) in
+    let opposite =
+      minus
+      ∙ ap (fl binary64) {y = neg q} (lin facts (reify atom) unfold follows in tt)
+      ∙ fl-neg binary64 q in
+    (H, lin (opposite & plus & facts & of_abs _ _ close) (reify atom) unfold follows in tt)
+
+-- Whatever the high part is, the low part takes it back exactly. Each later rounding is of about r ^ 3 / 3.
+computed : (x : ℚ) (y : Log.Reduced)
+    → Cut x y
+    → Sizes y
+    → let it = M.logarithm y in
+      let l = abs (val y.0 + val y.2) in
+      (Good it.0 × Good it.1)
+      × ((99 // 100 * l ≤ abs (val it.0))
+          × (val it.0 ≤± nat 760)
+          × (val it.1 ≤± 9 // 100000000 * l))
+      × (val it.0 + val it.1 - (val y.0 + val y.1 + (val y.2 + bend (val y.2)))
+          ≤± 7 // (2 ^ 70) * l)
+unfolding M.logarithm
+computed x y it sizes =
+    let (W, Small, G) = it.good in
+    let r = y.2 in
+    let z = val r in
+    let t = abs z in
+    let l = abs (val y.0 + z) in
+    let narrow = of_abs _ _ it.rest in
+    let most =
+      to_abs (val y.0 + z) (nat 751)
+        (lin (narrow & of_abs _ _ it.whole.1) (reify atom) unfold follows in tt) in
+    let z₁ : z ≤± nat 3 * l = lin (sized z & sizes) (reify atom) unfold follows in tt in
+    let z₂ : z * z ≤± 16 // 1000 * l =
+      lin (z₁ & times z₁ narrow) (reify atom) unfold follows in tt in
+    let z₃ : z * z * z ≤± 166 // 10000000 * l =
+      lin (sizes & times (times (sized z) (sized z)) (sized z)) (reify atom) unfold follows in tt in
+    let known = sizes.0 & sizes.3 & most & sized (val y.0 + z) in
+    let line = D.fast_sum y.0 r in
+    let (Line, line_is, Error, error) =
+      fast_sum_leads y.0 r W G
+        (Leads-of_Multiple binary64 1014 _ _ (Multiple_finer binary64 1014 1032 _ omega it.whole.0)
+          (Held-val _ G) (lin (it.rest & fine) (reify atom) unfold follows in tt))
+        (lin it.whole.1 (reify atom) unfold follows in tt)
+        (lin it.rest (reify atom) unfold follows in tt) in
+    let e₁ : val line.0 - (val y.0 + z) ≤± bit 52 * l =
+      lin (line_is & known & rounded _ l (sized (val y.0 + z))) (reify atom) unfold follows in tt in
+    let square = Ops.◌*◌ r r in
+    let (Square, squared) =
+      multiplied r r G G _ (z₂, lin known (reify atom) unfold follows in tt) in
+    let slope = Ops.mul_add r (Ops.lit 0x3fd5555555555557) (Ops.lit 0xbfe0000000000000) in
+    let terms = narrow & multiple z literals.2.1 & literals.1.1 in
+    let (Slope, sloped) =
+      multiplied_and_added r _ G literals.2.0 _ literals.1.0 𝟙
+        (lin terms (reify atom) unfold follows in tt) in
+    let e₂ : val slope - (1 // 3 * z - 1 // 2) ≤± bit 52 =
+      lin (sloped & terms) (reify atom) unfold follows in tt in
+    let steep : val slope ≤± 𝟙 = lin (e₂ & narrow) (reify atom) unfold follows in tt in
+    let e₃ : val square * val slope - z * z * (1 // 3 * z - 1 // 2) ≤± bit 53 * l =
+      lin (times squared steep & times z₂ e₂ & known) (reify atom) unfold follows in tt in
+    let high = Ops.mul_add square slope line.0 in
+    let (High, e₄) =
+      multiplied_and_added square slope Square Slope line.0 Line (nat 2 * l)
+        (lin (e₁ & e₃ & z₂ & z₃ & known) (reify atom) unfold follows in tt) in
+    let e₅ : val high - val line.0 - z * z * (1 // 3 * z - 1 // 2) ≤± bit 51 * l =
+      lin (e₃ & e₄ & known) (reify atom) unfold follows in tt in
+    let head = e₁ & e₅ & z₂ & z₃ & known in
+    let large : (99 // 100 * l ≤ abs (val line.0)) × (99 // 100 * l ≤ abs (val high)) =
+      let facts = head & sized (val line.0) & sized (val high) in
+      elim (abs_cases (val y.0 + z)) [
+        | inl h ↦ lin (h & facts) (reify atom) unfold follows in tt
+        | inr h ↦ lin (h & facts) (reify atom) unfold follows in tt
+      ] in
+    let (Gap, gap) =
+      subtracted_exactly line.0 high Line High (1 // 2 * l)
+        (lin (head & large) (reify atom) unfold follows in tt) in
+    let half = Ops.◌*◌ r (Ops.lit 0xbfe0000000000000) in
+    let (Half, e₆) = halved r G (lin narrow (reify atom) unfold follows in tt) in
+    let third = 561 // 100000000 * l in
+    let lost = e₅ & gap & times e₆ narrow & z₃ & known in
+    let missed = Ops.mul_add half r (Ops.◌-◌ line.0 high) in
+    let (Missed, e₇) =
+      multiplied_and_added half r Half G _ Gap third (lin lost (reify atom) unfold follows in tt) in
+    let (Rest, e₈) =
+      added y.1 line.1 Small Error (bit 23 * l)
+        (lin (error & e₁ & known) (reify atom) unfold follows in tt) in
+    let rest = Ops.◌+◌ missed (Ops.◌+◌ y.1 line.1) in
+    let (Both, e₉) =
+      added missed _ Missed Rest third
+        (lin (lost & error & e₁ & e₇ & e₈) (reify atom) unfold follows in tt) in
+    let lower : val high + val rest - (val y.0 + val y.1 + z - 1 // 2 * (z * z))
+        ≤± 12 // 1000000 * bit 53 * l =
+      lin (lost & error & e₇ & e₈ & e₉) (reify atom) unfold follows in tt in
+    let cube = Ops.◌*◌ square r in
+    let carried = times squared narrow & z₃ & known in
+    let (Cube, cubed) =
+      multiplied square r Square G (167 // 10000000 * l)
+        (lin carried (reify atom) unfold follows in tt) in
+    let relative =
+      (multiplied r r G G (t * t) (times (sized z) (sized z),
+        lin
+          (times (own t it.rest (abs_nonneg ℚ_algebra z)) (own t it.rest (abs_nonneg ℚ_algebra z)))
+          (reify atom) unfold follows in tt)).1 in
+    let e₁₀ : val cube - z * z * z ≤± 334 // 10000000 * bit 53 * l =
+      lin (cubed & times relative (sized z) & sizes & it.rest) (reify atom) unfold follows in tt in
+    let (Series, e₁₁) = series_near r G narrow in
+    let flat = series_size z narrow in
+    let factor : val (M.log_series r) ≤± 335 // 1000 =
+      lin (e₁₁ & flat) (reify atom) unfold follows in tt in
+    let upper : val cube * val (M.log_series r) - z * z * z * series z
+        ≤± 40 // 1000000 * bit 53 * l =
+      lin (times e₁₀ factor & times z₃ e₁₁ & known) (reify atom) unfold follows in tt in
+    let all = lower & upper & times z₃ flat & e₁ & e₅ & known in
+    let (Low, e₁₂) =
+      multiplied_and_added cube _ Cube Series rest Both (bit 23 * l)
+        (lin all (reify atom) unfold follows in tt) in
+    ((High, Low), (large.1, lin head (reify atom) unfold follows in tt,
+        lin (all & e₁₂) (reify atom) unfold follows in tt),
+      lin (lower & upper & e₁₂ & bend_is z & known) (reify atom) unfold follows in tt)
   where
-    go : (x e : ℚ) → neg e ≤ x → neg x ≤ e
-    go x e h = lin h (reify atom) unfold follows in tt
+    fine : step binary64 1014 ≡ bit 60
+    fine = unfold tests in ≤_antisymm _ _ tt tt
 
--- a is U, but for an underflow
-square_moves : (a U m : ℚ)
-    → Sides (a - U) (bit 1075)
-    → 𝟘 ≤ U
-    → U ≤ m
-    → bit 400 ≤ m
-    → Sides a (m * (𝟙 + bit 200)) × Sides (a * a - U * U) (bit 500 * (m * m))
-square_moves a U m h p q k =
-    let (i, j, l, n) = parts a U m h p q k in
-    let (above, below) = Order.mul_sizes ℚ_algebra _ _ _ _ i j l n in
-    (size a U m h p q k, product a U m above below (Order.square_nonneg ℚ_algebra m))
-  where
-    parts : (a U m : ℚ)
-        → Sides (a - U) (bit 1075)
-        → 𝟘 ≤ U
-        → U ≤ m
-        → bit 400 ≤ m
-        → (a - U ≤ bit 600 * m)
-          × (neg (a - U) ≤ bit 600 * m)
-          × (a + U ≤ nat 3 * m)
-          × (neg (a + U) ≤ nat 3 * m)
-    parts a U m h p q k = lin (h & p & q & k) (reify atom) unfold follows in tt
+    own : (t : ℚ) → t ≤ widest → 𝟘 ≤ t → t ≤± widest
+    own t h k = lin (h & k) (reify atom) unfold follows in tt
 
-    size : (a U m : ℚ)
-        → Sides (a - U) (bit 1075)
-        → 𝟘 ≤ U
-        → U ≤ m
-        → bit 400 ≤ m
-        → Sides a (m * (𝟙 + bit 200))
-    size a U m h p q k = lin (h & p & q & k) (reify atom) unfold follows in tt
+-- ---- The whole
 
-    product : (a U m : ℚ)
-        → (a - U) * (a + U) ≤ bit 600 * m * (nat 3 * m)
-        → neg ((a - U) * (a + U)) ≤ bit 600 * m * (nat 3 * m)
-        → 𝟘 ≤ m * m
-        → Sides (a * a - U * U) (bit 500 * (m * m))
-    product a U m h k l = lin (h & k & l) (reify atom) unfold follows in tt
+abbrev pub IsLogarithm : ℝ → D.Double → Type 0
+IsLogarithm L y =
+    (Good y.0 × Good y.1)
+    × ((val y.0 ≤± nat 760) × (val y.1 ≤± bit 23 * abs (val y.0)))
+    × R.◌≤±◌ (R.◌-◌ L (rat (val y.0 + val y.1))) (R.◌*◌ (rat (bit 67)) (rat (abs (val y.0))))
 
--- What the last rounding of the root takes.
-abbrev pub IsRoot : (W : ℚ) → Float → ℚ → Type 0
-IsRoot W y q =
-    Good y
-    × (val y ≡ fl binary64 q)
-    × (bit 452 ≤ q)
-    × Sides (q * q - W) (bit 92 * W)
-    × (y ≡ round_rat binary64 q)
+at_one :
+    M.logarithm (Log.reduce (Ops.to_bits (Ops.lit 0x3ff0000000000000)) Log.usual) ≡ (D.zero, D.zero)
+unfolding M.logarithm Log.reduce Log.reciprocal
+at_one = refl
 
-pub root_of_squares : (a b : Float) (U V m : ℚ)
-    → Good a
-    → Good b
-    → (𝟘 ≤ val b) × (val b ≤ val a)
-    → abs (val a - U) ≤ bit 1075
-    → abs (val b - V) ≤ bit 1075
-    → (𝟘 ≤ U) × (U ≤ m)
-    → (𝟘 ≤ V) × (V ≤ m)
-    → m * m ≤ U * U + V * V
-    → (bit 400 ≤ m) × (m ≤ nat (2 ^ 400))
-    → (q : ℚ) × IsRoot (U * U + V * V) (diagonal a b) q
-unfolding diagonal
-root_of_squares a b U V m A B order p q u v most range =
-    let (s, i) = square_moves _ U m (sides _ _ p) u.0 u.1 range.0 in
-    let (_, j) = square_moves _ V m (sides _ _ q) v.0 v.1 range.0 in
-    let (least, large) = ranged m range in
-    let y = squares a b in
-    let (H, L, both, low) = squares_near a b _ A B order.0 order.1 s.1 least large in
-    let (below, above) = squared m range in
-    let twice =
-      doubled U V m (Order.mul_mono₂ ℚ_algebra _ _ _ _ u.0 u.0 u.1 u.1)
-        (Order.mul_mono₂ ℚ_algebra _ _ _ _ v.0 v.0 v.1 v.1) in
-    let (k, l, n, o) =
-      sum _ _ _ _ _ _ m i j (sides _ _ both) (sides _ _ low) most twice below above in
-    let (R, S, miss, small) = step_near y H L k l (of_sides _ _ n) in
-    let (G, root_least, root_most, root) = root_near y.0 H k l in
-    let r = val (Ops.sqrt y.0) in
-    let c = val (rest y) * val (share y) in
-    let (w, x, turned) = last r c (sides _ _ small) root_least root_most in
-    let (good, value) = mul_add_good _ _ _ R S G (of_sides _ _ x) in
-    (r + c, (good, value ∙ ap (fl binary64) turned, w,
-      near _ _ _ _ _ (sides _ _ miss) (sides _ _ root) n o k,
-      mul_add_rounds binary64 _ _ R.0 S.0 _ G.0 (apart _ _ w turned)
-        ∙ ap (round_rat binary64) turned))
-  where
-    ranged : (m : ℚ)
-        → (bit 400 ≤ m) × (m ≤ nat (2 ^ 400))
-        → (1 // (2 ^ 405) ≤ m * (𝟙 + bit 200)) × (m * (𝟙 + bit 200) ≤ nat (2 ^ 405))
-    ranged m h = lin h (reify atom) unfold follows in tt
+ends : Is (Ops.lit 0x3ff0000000000000) 𝟙 × Is D.zero 𝟘
+unfolding tests
+ends = (((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt))
 
-    squared :
-        (m : ℚ) → (bit 400 ≤ m) × (m ≤ nat (2 ^ 400)) → (bit 800 ≤ m * m) × (m * m ≤ nat (2 ^ 800))
-    squared m h = lin (h & h ✕ h) (reify atom) unfold follows in tt
-
-    doubled : (U V m : ℚ) → U * U ≤ m * m → V * V ≤ m * m → U * U + V * V ≤ nat 2 * (m * m)
-    doubled U V m h k = lin (h & k) (reify atom) unfold follows in tt
-
-    sum : (x y a b U V m : ℚ)
-        → Sides (a * a - U * U) (bit 500 * (m * m))
-        → Sides (b * b - V * V) (bit 500 * (m * m))
-        → Sides
-            (x + y - (a * a + b * b))
-            (1 // (2 ^ 100) * (m * (𝟙 + bit 200) * (m * (𝟙 + bit 200))))
-        → Sides y (5 // (2 ^ 53) * (m * (𝟙 + bit 200) * (m * (𝟙 + bit 200))))
-        → m * m ≤ U * U + V * V
-        → U * U + V * V ≤ nat 2 * (m * m)
-        → bit 800 ≤ m * m
-        → m * m ≤ nat (2 ^ 800)
-        → (1 // (2 ^ 900) ≤ x)
-          × (x ≤ nat (2 ^ 900))
-          × Sides y (1 // (2 ^ 50) * x)
-          × Sides (x + y - (U * U + V * V)) (bit 99 * (U * U + V * V))
-    sum x y a b U V m i j k l n o p q =
-        lin (i & j & k & l & n & o & p & q) (reify atom) unfold follows in tt
-
-    apart : (x y : ℚ) → bit 452 ≤ x → y ≡ x → ¬ (y ≡ 𝟘)
-    apart x y h k e = lin (h & k & e) (reify atom) unfold follows in tt
-
-    last : (r c : ℚ)
-        → Sides c (1 // (2 ^ 49) * r)
-        → 1 // (2 ^ 451) ≤ r
-        → r ≤ nat (2 ^ 451)
-        → (bit 452 ≤ r + c) × Sides (c + r) (nat (2 ^ 1020)) × (c + r ≡ r + c)
-    last r c h k l = lin (h & k & l) (reify atom) unfold follows in tt
-
-    near : (s x y z W : ℚ)
-        → Sides (s - (x + y)) (1 // (2 ^ 97) * z)
-        → Sides (x - z) (3 // (2 ^ 53) * z)
-        → Sides y (1 // (2 ^ 50) * x)
-        → Sides (x + y - W) (bit 99 * W)
-        → 1 // (2 ^ 900) ≤ x
-        → Sides (s - W) (bit 92 * W)
-    near s x y z W h k l n o = lin (h & k & l & n & o) (reify atom) unfold follows in tt
+pub logarithm_near : (x : Float)
+    → Good x
+    → least_normal binary64 ≤ val x
+    → IsLogarithm (ln (val x)) (M.logarithm (Log.reduce (Ops.to_bits x) Log.usual))
+logarithm_near x X normal =
+    let positive : 𝟘 < val x = lin normal (reify atom) unfold follows in tt in
+    elim (one_or_away x X) [
+      | inl one ↦
+          let same = same_val binary64 x _ X.1 ends.0.0.1 positive (one ∙ sym ends.0.1) in
+          let (Z, nothing) = ends.1 in
+          let size = abs_nonneg ℚ_algebra (val D.zero) in
+          let both : val D.zero + val D.zero ≡ 𝟘 = lin nothing (reify atom) unfold follows in tt in
+          subst (IsLogarithm (ln (val x)))
+            (sym (ap (λ u. M.logarithm (Log.reduce (Ops.to_bits u) Log.usual)) same ∙ at_one)) ((Z,
+                Z),
+              lin (nothing & size) (reify atom) unfold follows in tt,
+              S.lin (of_≡ (ap ln one ∙ ln-one) & of_≡ (ap (rat {R = ℝ}) both) & rat_nonneg _ size)
+                (reify atom) unfold follows in tt)
+      | inr apart ↦
+          let y = Log.reduce (Ops.to_bits x) Log.usual in
+          let l = abs (val y.0 + val y.2) in
+          let terms_sum = val y.0 + val y.1 + (val y.2 + bend (val y.2)) in
+          let (sizes, sums) = parts _ y positive apart (cut x X normal) in
+          let (good, bounds, close) = computed _ y (cut x X normal) sizes in
+          (good, lin (bounds & sizes.0) (reify atom) unfold follows in tt,
+            S.lin
+              (sums
+                & rat_within _ _ close
+                & rat_mono _ _ bounds.0
+                & rat_mono _ _ sizes.0
+                & of_≡ (rat-sub (val (M.logarithm y).0 + val (M.logarithm y).1) terms_sum)
+                & of_≡ (rat-mul (7 // (2 ^ 70)) l)
+                & of_≡ (rat-mul (99 // 100) l))
+              (reify atom) unfold follows in tt)
+    ]

@@ -1,442 +1,177 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `asin` and `acos` meet their clauses.
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.SineSeries use asin_above
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Basics use
-    In, by_limit, by_range, of_abs, rat_in, to_abs, unit_float
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Edges use
-    Gives, Good-size, as_value, gives_itself, gives_near, real-fin, same_square, sign_is,
-    size_nonneg, size_pos, val_signed, with_sign_of
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Grown use
-    Grows, gives_complement, gives_grown
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Sines use
-    chord_of, far_holds, fits_at_the_end, fits_everywhere, growth_grows
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Top use mirrored
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Turns use
-    both_parts, one_back, right_angle, straight_angle, turned, two_back, unturned
-from Rattle.core.crate.proofs.Numbers.Elementary.Statements use AcosMeets, AsinMeets, Holds
-from Rattle.core.specs.Lemmas.Numbers.Elementary.ArcLaws use
-    acos-neg, asin-neg, same_angle, sin-asin_total
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use
-    is_false, is_true, size_val, zero_exponent
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Horner use sizes
-from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts, π/2_within
-use Rattle.core.specs.Numbers.Elementary as it
-from Rattle.core.specs.Numbers.Elementary use Near64, near, signed
-use Rattle.core.specs.Numbers.Elementary.Angles as Angles
-use Rattle.core.specs.Numbers.Elementary.Models.Arc as Arc
-from Rattle.core.specs.Numbers.Elementary.Models.Arc use
-    far_acos, growth, plus_turns, small_acos, small_asin
-use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit
-from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use quarter_turn
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.FloatOps use eq_iff, lt_iff
-use RattleFloats.Proofs.Real as Real
-from RattleFloats.Proofs.Real use abs_le, rat_mono, rat_pos, rat_reflects
-from RattleFloats.Proofs.Results use RoundsWithin-of_Close
-from RattleFloats.Proofs.RoundRat use round_rat-//, same_val
-from RattleFloats.Rounds use bit, real
-from RattleFloats.Solve.Rat use alike, atom, follows, lin, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as S
+-- The test on bits that tells whether a size lies between two limits.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Edges use size_nonneg
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.NormalBits use normal_of_test
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use is_true
+from Rattle.core.specs.Numbers.Elementary.Models.Exp use IsBetween
+from Rattle.core.specs.Numbers.Elementary.Models.Log use huge
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit, to_bits
+from RattleFloats.Ieee use Float, binary64, fin, fits, inf, le, lt, nan, with_sign
+from RattleFloats.Proofs.ErrorFree use Good, with_sign-fits
+from RattleFloats.Proofs.Exact use step-add, step_pos
+from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, neg_val
+from RattleFloats.Proofs.Patterns use fields_of
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
 from RattleFloats.Tracking use tests
-use RattleFloats.Value as Value
-from RattleFloats.Value use val
-from RattleIeee.Compare use eq, le, lt
-from RattleIeee.Float use Float, binary64, canonicalize, fin, inf, is_nan, nan, with_sign
-from RattleIntegers.Integer use pos, ℤ
-from reals.Analysis.Pi use cos-π/2, sin-π/2, π, π/2
-from reals.Analysis.Trig use cos, pythagoras, sin_lower
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-use reals.Field.CompleteField as R
-from reals.Field.CompleteField use rat, ◌≤±◌
+from RattleFloats.Value use IsFinite, least_normal, step, val
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits, to_bits-lt
+from native.Bits use two-pow-le-two-pow
+from native.Bool use ltb
 from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, leb, neg, ℚ, 𝟘, 𝟙, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use leb→≤, total, ℚ_algebra, ≤_antisymm, ≤_dec, ≤→leb
-use reals.Solver.Order as Ord
-from reals.Solver.Ring use at
-from std.Bool use Bool, and-false, cond, false, not, true
-from std.Logic use inl, inr
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat
+from reals.Rational.RatLaws use nat-add, nat_mono, total, ≤_dec, ≤_trans
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Numbers
+abbrev IsNormal : Float → Type 0
+IsNormal x = Good x × Q.◌≤◌ (least_normal binary64) (val x)
 
-pub size_is : (s : Bool) (a : ℚ) → 𝟘 ≤ a → abs (Value.signed s a) ≡ a
-size_is false a A = Ord.abs_of_nonneg ℚ_algebra a A
-size_is true a A = Ord.abs-neg ℚ_algebra a ∙ Ord.abs_of_nonneg ℚ_algebra a A
+normal : (x : Float)
+    → T (fits binary64 x)
+    → 2 ^ 52 ≤ to_bits x × to_bits x < 0x7ff0000000000000
+    → IsNormal x
+normal x fit range =
+    let (finite, large) = normal_of_test x fit (grind_qf only range) in
+    ((subst T (sym finite) tt, fit), large)
 
-pub abs-val : (s : Bool) (m : ℕ) (e : ℤ) → abs (val (fin s m e)) ≡ val (fin false m e)
-abs-val s m e = ap abs (val_signed s m e) ∙ size_is s _ (size_nonneg m e)
-
-pub asin_signed : (s : Bool) (a : ℝ)
-    → R.In (R.neg R.𝟙) R.𝟙 a
-    → signed s (Angles.asin a) ≡ Angles.asin (signed s a)
-asin_signed false a _ = refl
-asin_signed true a h = sym (asin-neg a h)
-
-pub acos_signed : (s : Bool) (a : ℝ)
-    → R.In (R.neg R.𝟙) R.𝟙 a
-    → cond s (R.◌-◌ π (Angles.acos a)) (Angles.acos a) ≡ Angles.acos (signed s a)
-acos_signed false a _ = refl
-acos_signed true a h = sym (acos-neg a h)
-
-pub in_unit : (a : ℚ) → 𝟘 ≤ a → a ≤ 𝟙 → R.In (R.neg R.𝟙) R.𝟙 (rat {R = ℝ} a)
-in_unit a A B = (S.lin (Real.rat_nonneg a A) (reify atom) unfold follows in tt, Real.rat_mono _ _ B)
-
-pub inside : (f : ℝ → ℝ) (q : ℚ) (r : Float)
-    → abs q ≤ 𝟙
-    → Near64 (near (f (rat q))) r
-    → Near64 (it.on_unit f q) r
-inside f q r h = go (leb (abs q) 𝟙) (≤→leb _ _ h)
-  where
-    go : (b : Bool)
-        → T b
-        → Near64 (near (f (rat q))) r
-        → Near64 (cond (not b) it.a_nan (near (f (rat q)))) r
-    go true _ k = k
-    go false never _ = elim never [ ]
-
-outside : (f : ℝ → ℝ) (q : ℚ) (r : Float) → 𝟙 < abs q → is_nan r ≡ true → Near64 (it.on_unit f q) r
-outside f q r h = go (leb (abs q) 𝟙) λ t. h (leb→≤ _ _ t)
-  where
-    go : (b : Bool) → ¬ T b → is_nan r ≡ true → Near64 (cond (not b) it.a_nan (near (f (rat q)))) r
-    go true never _ = absurd (never tt)
-    go false _ k = k
-
-abbrev pub one : Bool → Float
-one s = fin s 1 (pos 0)
-
-pub val-one : val (one false) ≡ 𝟙
-unfolding tests
-val-one = ≤_antisymm _ _ tt tt
-
-is_one : (s : Bool) (m : ℕ) (e : ℤ)
-    → Holds binary64 (fin s m e)
-    → val (fin false m e) ≡ 𝟙
-    → one s ≡ fin s m e
-is_one s m e X h = ap (with_sign s) (
-    same_val binary64 (one false) _ (unfold tests in tt) (Good-size s m e X).1
-      (lin val-one (reify atom) unfold follows in tt) (val-one ∙ sym h))
-
-asin-one : Angles.asin (real (one false)) ≡ π/2
-asin-one =
-    let unit = in_unit _ (size_nonneg 1 (pos 0)) (Ord.≤_of_≡ ℚ_algebra _ _ val-one) in
-    let θ = Angles.asin (real (one false)) in
-    let sine = S.of_≡ (sin-asin_total _ unit ∙ ap rat val-one) in
-    let none : R.◌*◌ (cos θ) (cos θ) ≡ R.𝟘 = S.to_≡ (
-      S.lin (S.of_≡ (pythagoras θ) & sine & S.multiple (reals.Analysis.Trig.sin θ) sine)
-        (reify atom) unfold follows in tt) in
-    let range =
-      (Rattle.core.specs.Lemmas.Numbers.Elementary.ArcLaws.IsAngle-asin _ unit
-        (Real.rat_nonneg _ (size_nonneg 1 (pos 0)))).0 in
-    let C =
-      reals.Analysis.Pi.cos_nonneg θ
-        (S.lin (range & π/2_within.0) (reify atom) unfold follows in tt) in
-    let flat : R.◌≤◌ (cos θ) R.𝟘 =
-      Ord.≤_of_squares Real.ℝ_algebra _ _ (Real.≤_refl _)
-        (S.lin (S.of_≡ none) (reify atom) unfold follows in tt) in
-    same_angle θ π/2 (S.lin (range & π/2_within) (reify atom) unfold follows in tt)
-      (rw (sin-π/2, cos-π/2) (S.to_≡ (S.lin (C & flat) (reify atom) unfold follows in tt)))
-
--- ---- By the argument's size
-
-pub numbers :
-    (val (lit 0x3fe0000000000000) ≡ 1 // 2)
-    × (val (lit 0x3ff0000000000000) ≡ 𝟙)
-    × (val (lit 0xbff0000000000000) ≡ neg 𝟙)
-    × (val (lit 0x3e10000000000000) ≡ bit 30)
-unfolding tests
-numbers = (≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt)
-
-mod _ (s : Bool) (m : ℕ) (e : ℤ) (X : Holds binary64 (fin s m e)) where
-  abbrev x : Float
-  x = fin s m e
-
-  abbrev a : Float
-  a = fin false m e
-
-  all_fail :
-      𝟙 < val a
-      → (lt a (lit 0x3fe0000000000000) ≡ false)
-        × (lt a (lit 0x3ff0000000000000) ≡ false)
-        × (eq x (lit 0x3ff0000000000000) ≡ false)
-        × (eq x (lit 0xbff0000000000000) ≡ false)
-  all_fail h =
-      let i = lt_iff a (lit 0x3fe0000000000000) tt tt in
-      let j = lt_iff a (lit 0x3ff0000000000000) tt tt in
-      let size = abs-val s m e in
-      (is_false _ λ t. lin (i.0 t & h & numbers.0) (reify atom) unfold follows in tt,
-        is_false _ λ t. lin (j.0 t & h & numbers.1) (reify atom) unfold follows in tt,
-        is_false _ λ t.
-          let z = ap abs ((eq_iff x _ tt tt).0 t ∙ numbers.1) in
-          h (Ord.≤_of_≡ ℚ_algebra _ _ (sym size ∙ z ∙ size_is false 𝟙 unfold tests in tt)),
-        is_false _ λ t.
-          let z = ap abs ((eq_iff x _ tt tt).0 t ∙ numbers.2) in
-          h (Ord.≤_of_≡ ℚ_algebra _ _ (sym size ∙ z ∙ size_is true 𝟙 unfold tests in tt)))
-
-  pub asin_beyond : 𝟙 < val a → is_nan (Arc.asin x) ≡ true
-  unfolding Arc.asin
-  asin_beyond h = let (p, q, r, t) = all_fail h in rw (p, q, r, t, and-false (le Exp.small a)) refl
-
-  pub acos_beyond : 𝟙 < val a → is_nan (Arc.acos x) ≡ true
-  unfolding Arc.acos
-  acos_beyond h = let (p, q, r, t) = all_fail h in rw (p, q, r, t, and-false (le Exp.tiny a)) refl
-
-asin_far : (a : Float)
-    → Good a
-    → 1 // 2 ≤ val a × val a < 𝟙
-    → Gives true (Angles.asin (real a)) (plus_turns (lit 0xbff0000000000000) (far_acos a))
-unfolding Angles.acos
-asin_far a G range = elim (≤_dec (val a) (33 // 64)) [
-  -- Just above a half, the difference loses a bit, and leaves the least room.
-  | inl h ↦
-      let (around, sizes) =
-        far_holds (31 // 128) (12 // (2 ^ 63)) fits_at_the_end a G range
-          (lin h (reify atom) unfold follows in tt) in
-      turned one_back true _ _ _ _ _ around (S.ring (reify atom) unfold alike in tt)
-        (S.lin (sizes & two_parts) (reify atom) unfold follows in tt)
-  | inr h ↦
-      let (around, sizes) =
-        far_holds 𝟘 (18 // (2 ^ 63)) fits_everywhere a G range
-          (lin range (reify atom) unfold follows in tt) in
-      let room =
-        sizes
-        & two_parts
-        & rat_mono _ _ (total _ _ h)
-        & S.square (R.◌-◌ (chord_of a) (rat (63 // 64))) in
-      turned one_back true _ _ _ _ _ around (S.ring (reify atom) unfold alike in tt)
-        (S.lin room (reify atom) unfold follows in tt)
-]
-
-acos_far : (s : Bool) (a : Float)
-    → Good a
-    → 1 // 2 ≤ val a × val a < 𝟙
-    → Gives s
-        (mirrored s (Angles.acos (real a)))
-        (plus_turns (Ops.◌-◌ (unit_float s) (lit 0x3ff0000000000000)) (far_acos a))
-acos_far false a G range =
-    let ((good, low, sum), sizes) =
-      far_holds 𝟘 (18 // (2 ^ 63)) fits_everywhere a G range
-        (lin range (reify atom) unfold follows in tt) in
-    let whole : In (both_parts (far_acos a)) (3 // 2) =
-      (rat_reflects _ _ (S.lin (sum & sizes) (reify atom) unfold follows in tt),
-        rat_reflects _ _ (S.lin (sum & sizes) (reify atom) unfold follows in tt)) in
-    (_, unturned _ good (lin (whole & low) (reify atom) unfold follows in tt),
-      S.lin sizes (reify atom) unfold follows in tt,
-      S.lin (sum & sizes) (reify atom) unfold follows in tt)
-acos_far true a G range =
-    let (around, sizes) =
-      far_holds 𝟘 (18 // (2 ^ 63)) fits_everywhere a G range
-        (lin range (reify atom) unfold follows in tt) in
-    turned two_back true _ _ _ _ _ around (S.ring (reify atom) unfold alike in tt)
-      (S.lin (sizes & two_parts) (reify atom) unfold follows in tt)
-
-tiny_is : val (lit 0x3c30000000000000) ≤ bit 60
-unfolding tests
-tiny_is = tt
-
-mod _ (s : Bool) (m : ℕ) (e : ℤ) (X : Holds binary64 (fin s m e))
-    (half : In (val (fin s m e)) (1 // 2)) where
-  abbrev sine : ℝ
-  sine = real (fin false m e)
-
-  grows : Grows sine (Angles.asin sine) (growth (fin s m e))
-  grows = growth_grows _ _ (tt, X) half (Real.rat_nonneg _ (size_nonneg m e)) (same_square s m e)
-
-  asin_small : 𝟘 < val (fin false m e) → Gives s (Angles.asin sine) (small_asin (fin s m e))
-  unfolding small_asin
-  asin_small P = gives_grown (fin s m e) _ _ _ (tt, X) grows s (real-fin s m e) (rat_pos _ P)
-
-  small_angle : (most : ℚ)
-      → In (val (fin s m e)) most
-      → (signed s (Angles.asin sine) ≡ Angles.asin (real (fin s m e)))
-        × Angles.asin sine ≤± R.◌*◌ (rat (9 // 8)) (rat most)
-  small_angle most size =
-      let positive = Real.rat_nonneg _ (size_nonneg m e) in
-      let sizes = abs-val s m e & to_abs _ _ size & to_abs _ _ half in
-      (asin_signed s _ (in_unit _ (size_nonneg m e) (lin sizes (reify atom) unfold follows in tt))
-          ∙ ap Angles.asin (sym (real-fin s m e)),
-        S.lin
-          (grows.2
-            & rat_in _ _ grows.1 ✕ positive
-            & positive
-            & rat_mono (val (fin false m e)) most (lin sizes (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt)
-
-  acos_small : Gives false (Angles.acos (real (fin s m e))) (small_acos (fin s m e))
-  unfolding small_acos Angles.acos
-  acos_small =
-      let (is, size) = small_angle _ half in
-      gives_complement (fin s m e) _ _ _ (tt, X) grows s (real-fin s m e) half _
-        (S.lin (S.of_≡ is & size) (reify atom) unfold follows in tt)
-
-  nearly_right :
-      In (val (fin s m e)) (bit 60) → Gives false (Angles.acos (real (fin s m e))) quarter_turn.0
-  unfolding Angles.acos
-  nearly_right tiny =
-      let (is, size) = small_angle _ tiny in
-      right_angle _ (S.lin (S.of_≡ is & either_way s size) (reify atom) unfold follows in tt)
-    where
-      either_way : {φ ε : ℝ} (t : Bool) → φ ≤± ε → signed t φ ≤± ε
-      either_way false h = h
-      either_way true h = S.lin h (reify atom) unfold follows in tt
-
-pub asin_tiny : (a : ℚ)
-    → 𝟘 < a
-    → a ≤ bit 30
-    → let θ = Angles.asin (rat a) in R.In (R.◌-◌ θ (R.◌*◌ (rat (bit 60)) θ)) θ (rat a)
-asin_tiny a P h =
-    let t₀ = Real.rat_nonneg _ (total _ _ P) in
-    let t₁ = Real.rat_mono _ _ h in
-    let unit = in_unit _ (total _ _ P) (lin h (reify atom) unfold follows in tt) in
-    let θ = Angles.asin (rat a) in
-    let size = asin_above (rat a) t₀ (S.lin (t₀ ✕ t₁ & t₁) (reify atom) unfold follows in tt) in
-    let θ₀ : R.◌≤◌ R.𝟘 θ = S.lin (size & t₀) (reify atom) unfold follows in tt in
-    let θ₁ : R.◌≤◌ θ (rat (bit 29)) = S.lin (size & t₁) (reify atom) unfold follows in tt in
-    S.lin
-      (sin_lower θ θ₀ & S.of_≡ (sin-asin_total (rat a) unit) & size & θ₀ ✕ θ₁ & θ₀ ✕ θ₀ ✕ θ₁ & θ₀)
-      (reify atom) unfold follows in tt
-
-tiny : (a : Float) → Good a → 𝟘 < val a → val a ≤ bit 30 → Gives false (Angles.asin (real a)) a
-tiny a G P h =
-    gives_itself _ a G P
-      (S.lin (asin_tiny _ P h & Real.rat_nonneg _ (total _ _ P)) (reify atom) unfold follows in tt)
-
-mod _ (s : Bool) (m : ℕ) (e : ℤ) (X : Holds binary64 (fin s m e))
-    (below : val (fin false m e) < 𝟙) where
-  half_size : val (fin false m e) < val (lit 0x3fe0000000000000) → In (val (fin s m e)) (1 // 2)
-  half_size h = of_abs _ _ (lin (h & abs-val s m e & numbers) (reify atom) unfold follows in tt)
-
-  below_one : lt (fin false m e) (lit 0x3ff0000000000000) ≡ true
-  below_one =
-      is_true _ ((lt_iff (fin false m e) (lit 0x3ff0000000000000) tt tt).1 (rw numbers.1 below))
-
-  pub asin_of_size :
-      𝟘 < val (fin false m e)
-      → Near64 (near (signed s (Angles.asin (real (fin false m e))))) (Arc.asin (fin s m e))
-  unfolding Arc.asin
-  asin_of_size P =
-      let a = fin false m e in
-      let G = Good-size s m e X in
-      let Goal = Near64 (near (signed s (Angles.asin (real a)))) in
-      by_range Goal a 0x3e10000000000000 0x3fe0000000000000 (tt, tt, tt)
-        (λ h. gives_near s _ _ (asin_small s m e X (half_size h.1) P))
-        λ outside.
-          by_limit Goal a 0x3fe0000000000000 tt tt
-            (λ h.
-              let k : val a < val Exp.small = λ k. outside (k, h) in
-              with_sign_of s false _ a
-                (tiny a G P (lin (k & numbers) (reify atom) unfold follows in tt)))
-            λ h. rw below_one (
-              with_sign_of s true _ _
-                (asin_far a G (lin (h & numbers) (reify atom) unfold follows in tt, below)))
-
-  pub asin_below :
-      𝟘 < val (fin false m e)
-      → Near64 (near (Angles.asin (real (fin s m e)))) (Arc.asin (fin s m e))
-  asin_below P =
-      subst (λ φ. Near64 (near φ) (Arc.asin (fin s m e)))
-        (asin_signed s _ (in_unit _ (size_nonneg m e) (total _ _ below))
-          ∙ ap Angles.asin (sym (real-fin s m e)))
-        (asin_of_size P)
-
-  pub acos_below : Near64 (near (Angles.acos (real (fin s m e)))) (Arc.acos (fin s m e))
-  unfolding Arc.acos
-  acos_below =
-      let a = fin false m e in
-      let is =
-        acos_signed s _ (in_unit _ (size_nonneg m e) (total _ _ below))
-        ∙ ap Angles.acos (sym (real-fin s m e)) in
-      let Goal = Near64 (near (Angles.acos (real (fin s m e)))) in
-      by_range Goal a 0x3c30000000000000 0x3fe0000000000000 (tt, tt, tt)
-        (λ h. gives_near false _ _ (acos_small s m e X (half_size h.1)))
-        λ outside.
-          by_limit Goal a 0x3fe0000000000000 tt tt
-            (λ h.
-              let k : val a < val Exp.tiny = λ k. outside (k, h) in
-              gives_near false _ _ (
-                nearly_right s m e X (half_size h) (
-                  of_abs _ _
-                    (lin (k & tiny_is & size_val s m e) (reify atom) unfold follows in tt))))
-            λ h.
-              rw (below_one, sign_is (fin s m e) X)
-                (as_value false _ _ _ is (
-                  with_sign_of false s _ _ (
-                    acos_far s a (Good-size s m e X)
-                      (lin (h & numbers) (reify atom) unfold follows in tt, below))))
-
-unit-one : R.In (R.neg R.𝟙) R.𝟙 (real (one false))
-unit-one = in_unit _ (size_nonneg 1 (pos 0)) (Ord.≤_of_≡ ℚ_algebra _ _ val-one)
-
-asin_at_one : (s : Bool) → Near64 (near (Angles.asin (real (one s)))) (Arc.asin (one s))
-asin_at_one s =
-    subst (λ φ. Near64 (near φ) (Arc.asin (one s)))
-      (ap (signed s) (sym asin-one)
-        ∙ asin_signed s _ unit-one
-        ∙ ap Angles.asin (sym (real-fin s 1 (pos 0))))
-      (subst (Near64 (near (signed s π/2))) (is s)
-        (with_sign_of s false π/2 _ (right_angle π/2 (S.lin tt (reify atom) unfold follows in tt))))
-  where
-    is : (s : Bool) → canonicalize (with_sign s quarter_turn.0) ≡ Arc.asin (one s)
-    is false = unfold Arc.asin in refl
-    is true = unfold Arc.asin in refl
-
-acos-one : Angles.acos (real (one false)) ≡ R.𝟘
-unfolding Angles.acos
-acos-one = S.to_≡ (S.lin (S.of_≡ asin-one) (reify atom) unfold follows in tt)
-
-acos_at_one : (s : Bool) → Near64 (near (Angles.acos (real (one s)))) (Arc.acos (one s))
-unfolding Arc.acos
-acos_at_one false =
-    let θ = Angles.acos (real (one false)) in
-    let facts = S.of_≡ acos-one & Ord.abs_nonneg Real.ℝ_algebra θ in
-    inl (
-      RoundsWithin-of_Close binary64 56 (bit 56) θ 𝟘 _ (sym (round_rat-// binary64 0 1 omega))
-        (abs_le _ _ (S.lin facts (reify atom) unfold follows in tt)
-          (S.lin facts (reify atom) unfold follows in tt))
-        (Ord.≤_refl ℚ_algebra _))
-acos_at_one true =
-    let is = acos_signed true _ unit-one ∙ ap Angles.acos (sym (real-fin true 1 (pos 0))) in
-    as_value false π _ _
-      (S.to_≡ (S.lin (S.of_≡ is & S.of_≡ acos-one) (reify atom) unfold follows in tt))
-      (gives_near false π _ straight_angle)
-
-by_size : (f : ℝ → ℝ) (model : Float → Float) (s : Bool) (m : ℕ) (e : ℤ)
-    → Holds binary64 (fin s m e)
-    → (𝟙 < val (fin false m e) → is_nan (model (fin s m e)) ≡ true)
-    → (val (fin false m e) < 𝟙 → Near64 (near (f (real (fin s m e)))) (model (fin s m e)))
-    → Near64 (near (f (real (one s)))) (model (one s))
-    → Near64 (it.on_unit f (val (fin s m e))) (model (fin s m e))
-by_size f model s m e X beyond below at =
-    let same = abs-val s m e in
-    elim (≤_dec (abs (val (fin s m e))) 𝟙) [
-      | inr h ↦ outside f _ _ h (beyond (subst (λ z. 𝟙 < z) same h))
-      | inl h ↦ inside f _ _ h (elim (≤_dec 𝟙 (val (fin false m e))) [
-        | inr k ↦ below k
-        | inl k ↦
-            subst (λ x. Near64 (near (f (real x))) (model x))
-              (is_one s m e X (≤_antisymm _ _ (subst (λ z. z ≤ 𝟙) same h) k)) at
-      ])
+increases : (a b : Float) → IsNormal a → IsNormal b → to_bits a < to_bits b → Q.◌<◌ (val a) (val b)
+increases a b A B less =
+    let (j, m, (whole, short, _, (first, before))) = fields_of a A.0 A.1 in
+    let (k, n, (long, few, _, (second, after))) = fields_of b B.0 B.1 in
+    let unit = total _ _ (step_pos binary64 j) in
+    let known = first & second & step_pos binary64 j & multiple (step binary64 j) (nat-add m 1) in
+    let order : ((j ≡ k) × m < n) ⊎ (j < k) = omega only (whole, few, before, after, less) in
+    elim order [
+      | inl same ↦
+          lin
+            (known
+              & multiple (nat n) (ap (step binary64) same.0)
+              & unit ✕ nat_mono (m + 1) n (omega only same))
+            (reify atom) unfold follows in tt
+      | inr lower ↦
+          let larger =
+            ap (step binary64) {x = k} (omega only lower) ∙ step-add binary64 (k - j) j in
+          lin
+            (known
+              & larger
+              & unit ✕ nat_mono _ _ (two-pow-le-two-pow 1 (k - j) (omega only lower))
+              & unit ✕ nat_mono (m + 1) (2 ^ 53) (omega only short)
+              & total _ _ (step_pos binary64 k) ✕ nat_mono _ _ long)
+            (reify atom) unfold follows in tt
     ]
 
-pub asin_meets : AsinMeets
-unfolding Arc.asin
-asin_meets (nan _ _ _) _ = refl
-asin_meets (inf false) _ = refl
-asin_meets (inf true) _ = refl
-asin_meets (fin s zero e) X = rw (zero_exponent s e X) refl
-asin_meets (fin s (suc m) e) X =
-    by_size Angles.asin Arc.asin s (suc m) e X (asin_beyond s (suc m) e X)
-      (λ h. asin_below s (suc m) e X h (size_pos m e)) (asin_at_one s)
+in_order : (a b : Float) → IsNormal a → IsNormal b → (to_bits a < to_bits b) ↔ Q.◌<◌ (val a) (val b)
+in_order a b A B =
+    let order : (to_bits a < to_bits b) ⊎ ((to_bits a ≡ to_bits b) ⊎ (to_bits b < to_bits a)) =
+      omega in
+    (increases a b A B,
+      λ less. elim order [
+        | inl it ↦ it
+        | inr (inl same) ↦
+            let is =
+              sym (of_bits-to_bits binary64 a A.0.1)
+              ∙ ap lit same
+              ∙ of_bits-to_bits binary64 b B.0.1 in
+            absurd (lin (less & ap val is) (reify atom) unfold follows in tt)
+        | inr (inr more) ↦
+            absurd (lin (less & increases b a B A more) (reify atom) unfold follows in tt)
+      ])
 
-pub acos_meets : AcosMeets
-unfolding Arc.acos
-acos_meets (nan _ _ _) _ = refl
-acos_meets (inf false) _ = refl
-acos_meets (inf true) _ = refl
-acos_meets (fin s m e) X =
-    by_size Angles.acos Arc.acos s m e X (acos_beyond s m e X) (acos_below s m e X) (acos_at_one s)
+finite_between : (low x high : Float) → IsFinite low → T (le low x) → T (lt x high) → IsFinite x
+finite_between _ (fin _ _ _) _ _ _ _ = tt
+finite_between _ (nan _ _ _) _ _ _ never = never
+finite_between _ (inf false) (nan _ _ _) _ _ never = never
+finite_between _ (inf false) (inf _) _ _ never = never
+finite_between _ (inf false) (fin _ _ _) _ _ never = never
+finite_between (fin _ _ _) (inf true) _ _ never _ = never
+finite_between (nan _ _ _) (inf true) _ never _ _ = never
+finite_between (inf _) (inf true) _ never _ _ = never
+
+between : (low x high : Float)
+    → T (fits binary64 x)
+    → IsNormal low
+    → IsNormal high
+    → 2 ^ 52 ≤ to_bits low × to_bits high < 0x7ff0000000000000
+    → (to_bits low ≤ to_bits x × to_bits x < to_bits high) ↔ (T (le low x) × T (lt x high))
+between low x high fit L H range =
+    (λ inside.
+        let X = normal x fit (omega only (range, inside)) in
+        ((le_iff low x L.0.0 X.0.0).1 (elim (≤_dec (val low) (val x)) [
+          | inl it ↦ it
+          | inr less ↦ let it = (in_order x low X L).1 less in absurd (omega only (it, inside))
+        ]),
+          (lt_iff x high X.0.0 H.0.0).1 (increases x high X H inside.1)),
+      λ inside.
+        let finite = finite_between low x high L.0.0 inside.0 inside.1 in
+        let above = (le_iff low x L.0.0 finite).0 inside.0 in
+        let X : IsNormal x = ((finite, fit), ≤_trans _ _ _ L.1 above) in
+        let not_less : ¬ (to_bits x < to_bits low) = λ less. increases x low X L less above in
+        (omega only not_less, (in_order x high X H).1 ((lt_iff x high finite H.0.0).0 inside.1)))
+
+pub sign_bit : (x : Float)
+    → let size = to_bits (with_sign false x) in
+      (to_bits (with_sign true x) ≡ size + 2 ^ 63) × (to_bits x % 2 ^ 63 ≡ size % 2 ^ 63)
+sign_bit (nan false _ _) = omega
+sign_bit (nan true _ _) = omega
+sign_bit (inf false) = omega
+sign_bit (inf true) = omega
+sign_bit (fin false _ _) = omega
+sign_bit (fin true _ _) = omega
+
+abbrev pub past : (bits low : ℕ) → ℕ
+past bits low = (bits / 2 ^ 31 % 2 ^ 32 + 2 ^ 32 - low / 2 ^ 31 % 2 ^ 32) % 2 ^ 32
+
+one_test : (bits size low high : ℕ) (first second : Bool)
+    → (bits % 2 ^ 63 ≡ size) × (low % 2 ^ 31 ≡ 0) × (high % 2 ^ 31 ≡ 0) × low ≤ high × high < 2 ^ 63
+    → (low ≤ size × size < high) ↔ (T first × T second)
+    → ltb (past bits low) (past high low) ≡ (first && second)
+one_test bits size low high first second given same =
+    let inside : low ≤ size × size < high → past bits low < past high low =
+      λ it. omega only (given, it) in
+    let passed : past bits low < past high low → low ≤ size × size < high =
+      λ it. omega only (given, it) in
+    go _ _ first second (λ it. same.0 (passed it)) λ it. inside (same.1 it)
+  where
+    go : (a b : ℕ) (first second : Bool)
+        → (a < b → T first × T second)
+        → (T first × T second → a < b)
+        → ltb a b ≡ (first && second)
+    go a b true true _ back = let it = back (tt, tt) in grind_qf only it
+    go a b true false forth _ = let it : ¬ (a < b) = λ less. (forth less).1 in grind_qf only it
+    go a b false _ forth _ = let it : ¬ (a < b) = λ less. (forth less).0 in grind_qf only it
+
+pub is_between : (x low high : Float)
+    → T (fits binary64 x) × T (fits binary64 low) × T (fits binary64 high)
+    → IsBetween x low high
+        (ltb (past (to_bits x) (to_bits low)) (past (to_bits high) (to_bits low)))
+is_between x low high (X, L, H) short =
+    let signs = sign_bit x in
+    let most : to_bits (with_sign true x) < 2 ^ 64 =
+      to_bits-lt binary64 _ (with_sign-fits binary64 true x X) in
+    one_test _ _ _ _ _ _ (omega only (signs, most, short)) (
+      between low (with_sign false x) high (with_sign-fits binary64 false x X)
+        (normal low L (omega only short)) (normal high H (omega only short)) (omega only short))
+
+-- Above -1, only a number above 0 can be huge.
+pub size_below_huge :
+    (x : Float) → lt (lit 0xbff0000000000000) x ≡ true → lt (with_sign false x) huge ≡ lt x huge
+size_below_huge (nan _ _ _) _ = refl
+size_below_huge (inf false) _ = refl
+size_below_huge (inf true) never = never
+size_below_huge (fin false _ _) _ = refl
+size_below_huge (fin true m e) above =
+    let x = fin true m e in
+    let limits : Q.◌≤◌ (Q.neg Q.𝟙) (val (lit 0xbff0000000000000)) × Q.◌≤◌ Q.𝟙 (val huge) =
+      unfold tests in (tt, tt) in
+    let facts =
+      (lt_iff (lit 0xbff0000000000000) x tt tt).0 (subst T (sym above) tt)
+      & limits
+      & (neg_val x tt).1
+      & size_nonneg m e in
+    is_true _ ((lt_iff (fin false m e) huge tt tt).1 (lin facts (reify atom) unfold follows in tt))
+    ∙ sym (is_true _ ((lt_iff x huge tt tt).1 (lin facts (reify atom) unfold follows in tt)))

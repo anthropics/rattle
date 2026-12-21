@@ -1,204 +1,200 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An array of copies is built where the next instruction puts it, if it can be.
+-- The memory that a callee gets: its arguments', and the place for its result.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Aggregates use Repeats
-from Rattle.flat.specs.Internal.Code.Handle use tables_in
-from Rattle.flat.specs.Internal.Code.Lending use is_private
-from Rattle.flat.specs.Internal.Code.Loans use FindsRoom
-from Rattle.flat.specs.Internal.Code.Others use CopiesAs, IsCopy
-from Rattle.flat.specs.Internal.Code.Reading use IsRow, Source, State, frame_in, owner_at
-from Rattle.flat.specs.Internal.Code.Values use ReadsOperand
-from Rattle.flat.specs.Internal.Operating use IsCopying
-from Rattle.flat.specs.Lemmas.Readers.Code.Computing.Preparing use
-    fetching, has_form, same_operands, started, starts
-from Rattle.flat.specs.Lemmas.Readers.Code.Constructing use if_allowed, room_before
-from Rattle.flat.specs.Lemmas.Readers.Code.Constructing.Operands use is_on_loan
-from Rattle.flat.specs.Lemmas.Readers.Code.Constructing.Rooms use finds_address, leaves_built
-from Rattle.flat.specs.Lemmas.Readers.Code.Others.Kinds use is_assign, is_intrinsic
-from Rattle.flat.specs.Lemmas.Readers.Code.Others.Listed use calls_nothing, in_range, needs_no_owner
-from Rattle.flat.specs.Lemmas.Readers.Code.Others.Steps use found, runs_writing
-from Rattle.flat.specs.Lemmas.Readers.Code.Straight use
-    reads_both, reads_lowering, reads_then, runs_both, with_lowerer
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Copying use as_piece, places_copies
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Gathering use keeps_pieces
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use is_memory
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use reaches_less
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_there
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use ends_before
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Calls use IsResultOf, returning_of
+from Rattle.flat.specs.Internal.Data use
+    IsEndOf, IsRoom as IsObject, IsRoomIn, Points, made_of, mark_of_object
+from Rattle.flat.specs.Internal.Invoking use IsRoom
+from Rattle.flat.specs.Lemmas.Readers.Calls.Taking use room_is_home
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use
+    aside_is_free, room_has, room_is_free, room_lasts, room_object
 from Rattle.flat.types use
-    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type
-from Rattle.specializer.types use code-Instruction as Instruction
-use RattleLanguage.Syntax as Mir
-from RattleSpecializer.Code use slice
-from RattleSpecializer.Leaves use intrinsic_parts
-from RattleSpecializer.Meaning use Acts, Each, IsOperand, local_of
-from native.Bool use eqb
-from native.List use get_or
-from std.Bool use Bool, false, not, true
-from std.List use List, [], ◌∷◌
+    calls-Callee as Written-Callee, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
+    data-Type as Data-Type
+from Rattle.flat_rules.specs.Lemmas.Reading.Building use
+    AreApartFromResult, AreApartFromRoom, avoids_all_but_result, avoids_all_but_room
+from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Rooms use
+    aside_is_lendable, avoids_home, kept_stays_old, lasting_is_lendable, lasting_stays_old
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use IsReady
+from Rattle.flat_rules.specs.Lemmas.Reading.Obeying use settled_with_fewer
+from Rattle.flat_rules.specs.Lemmas.Reading.Objects use
+    aside_is_clear, clear_is_own, has_byte_of, is_in_range, kept_is_aside, real_is_shown,
+    result_is_apart
+from Rattle.flat_rules.specs.Lemmas.Reading.Places use within_fewer
+from Rattle.flat_rules.specs.Reading.Data use Regs, memory
+from Rattle.flat_rules.specs.Reading.Known use
+    IsAside, IsForResult, IsInside, IsKept, IsShared, LiesUnder, Mark, Run, reader_of, size_of,
+    start_of, stored, this
+from Rattle.flat_rules.specs.Reading.Moving use Made, mark_at
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Known use Known, lending, with_loans
+from Rattle.o3_tracking.specs.Reading.Reader use Shows
+use Rattle.o3_tracking.specs.Shared.Loans
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreApartFrom, Loans
+from Rattle.o3_tracking.specs.Words use IsAboveCallee
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_backend.types use signature-Passing as Passing
+from Rattle.x64_refinement.specs.Convention use by_address, padded
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Local
+from std.Bool use true
 from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use none
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-abbrev any_repeat : Mir.Intrinsic → Mir.Statement
-any_repeat name = Mir.assign 0 (Mir.intrinsic name [])
+mod _ (it : Run) {made : Made} {known : Known} {now : MirState}
+    (ready : IsReady it made known now) where
+  ready_with_fewer :
+      (left : Loans) → AreAmong left known.loans → IsReady it made (with_loans known left) now
+  ready_with_fewer left among = record {
+    scope = lending ready.scope left;
+    any_bytes = ready.any_bytes;
+    is_within =
+        within_fewer it left (rw (← ready.is_settled.steady.has_loans) among) ready.is_within;
+    is_settled = settled_with_fewer it ready.scope known now left among ready.is_settled;
+    well_formed = ready.well_formed;
+  }
 
-repeats_alike : (it : Mir.Intrinsic) → IsCopying (intrinsic_parts it).left → IsCopying it
-repeats_alike (Mir.repeat _) _ = tt
-repeats_alike (Mir.transmute _ _) _ = tt
-repeats_alike _ never = absurd never
+  aside_is_above : (object address size : ℕ)
+      → (0 < size) × (address < 2 ^ 63)
+      → IsAside it object × IsInside it (range address size) object
+      → IsAboveCallee (this it) now (λ _. 0) (range address size)
+  aside_is_above object address size (has_bytes, low) (aside, inside) =
+      let shown =
+        real_is_shown it object (address + 0)
+          (has_byte_of it _ object _ inside (is_in_range it address size 0 has_bytes))
+          (omega only low) in
+      let (room, found, above, below) = inside in
+      let placed = rw shown at (it.is_running.is_placement.inside object room found) in
+      let area = it.is_running.has_area in
+      record {
+        is_above = inl (grind_qf only (placed, area),
+            grind_qf only (placed, area, rw shown at above, rw shown at below));
+        each = λ other is_in.
+            (clear_is_own it ready.well_formed ready.is_settled object other
+              (aside_is_clear it ready.well_formed ready.is_settled object aside)
+              (has_byte_of it _ object other inside is_in) shown).is_hidden;
+      }
 
-only_one : {A : Type 0} (R : ℕ → A → Type 0) (item : ℕ) (all : List A)
-    → Each R [ item ] all
-    → (it : A) × (all ≡ [ it ]) × R item it
-only_one _ _ [] never = absurd never
-only_one _ _ [ it ] (is_so, _) = (it, refl, is_so)
-only_one _ _ (_ ∷ _ ∷ _) (_, never) = absurd never
+  pub lies_above_callee : (mark : Mark) (address size : ℕ) (lender : Loans.Source)
+      → ¬ (lender ≡ Loans.memory)
+      → LiesUnder it known now mark (range address size) lender
+      → (0 < size) × (address < 2 ^ 63)
+      → IsAboveCallee (this it) now (λ _. 0) (range address size)
+  lies_above_callee _ _ _ Loans.memory other _ _ = absurd (other refl)
+  lies_above_callee _ _ _ Loans.caller _ (inl (above, below, each)) _ = record {
+    is_above = inr (omega only (above, it.call.is_below, it.call.is_placed.is_inside), below);
+    each = λ other is_in. (each other is_in).0;
+  }
+  lies_above_callee _ address size Loans.caller _ (inr (object, kept, _, inside)) low =
+      aside_is_above object address size low (kept_is_aside it object kept, inside)
+  lies_above_callee _ address size (Loans.buffer _) _ (object, _, lasts, inside) low =
+      aside_is_above object address size low (inl lasts, inside)
 
-is_repeat :
-    (source : Source) (row : Instruction) (here operand : ℕ) (ty : Written-Type)
-    (statement : Mir.Statement) (name : Mir.Intrinsic)
-    → IsCopying name × IsCopy source row here ty (any_repeat name)
-    → slice source.store.lists row.a row.b ≡ [ operand ]
-    → Acts (frame_in source) here statement
-    → (kind : Mir.Intrinsic) × (written : Mir.Operand) × (statement ≡ Mir.assign
-          (local_of (frame_in source) here)
-          (Mir.intrinsic kind [ written ]))
-      × IsOperand (frame_in source) operand written
-      × IsCopying kind
-is_repeat source _ _ operand _ statement _ (copying, copy) one acts =
-    let made = copy.remade statement acts in
-    let (rvalue, is_it, parts, are_parts, form, operands, _) =
-      is_assign made.parts statement _ made.are_parts made.has_form in
-    let (performed, same, like, _) = is_intrinsic parts rvalue _ are_parts form in
-    let (written, only, is_operand) =
-      only_one (IsOperand (frame_in source)) operand parts.operands
-        (rw (one, operands) at made.operands.1) in
-    (performed, written, rw (made.target, same, only) at is_it, is_operand,
-      repeats_alike performed (rw like copying))
+mod _ (it : Run) (old new : Lowerer) (callee : Written-Callee) (ty : Data-Type) (way : Passing)
+    (room : ℕ) (result : Datum) {known : Known} {now : MirState}
+    (ready : IsReady it (made_of old) known now) (left : Loans) (among : AreAmong left known.loans)
+    (lost : Local) where
+  pub result_is_room : (l : Lowerer)
+      → IsResultOf it l × (l.result ≡ ty) × (l.result_address ≡ room)
+      → (returning_of l.result ≡ Passing.Address) × (way ≡ Passing.Address)
+      → AreApartFromResult it left
+      → IsRoom old new callee it ty way room result
+          (with_loans known left)
+          now lost none it.result_address
+        × ((regs : Regs) (bytes : Bytes)
+            → Shows (reader_of it) known now regs bytes
+            → Points it now room none it.result_address regs bytes)
+  result_is_room l (is_result, same, is_address) (passing, lends) apart =
+      let by_place : it.result_passing ≡ by_address = is_result.passing ∙ rw passing in
+      let is_for : (address : ℕ)
+          → in_range (range it.result_address (padded ty.size)) address ≡ true
+          → IsForResult it address =
+        λ _ inside. (by_place, rw (is_result.size, same) inside) in
+      let own = ready.is_settled.rest.result_is_own in
+      let (above, below) = ready.is_settled.rest.is_placed.result_is_above by_place in
+      let less = ready_with_fewer it ready left among in
+      (record {
+        is_lendable =
+            inr
+              (record {
+                is_above = inr (omega only (above, it.call.is_below, it.call.is_placed.is_inside),
+                    rw (is_result.size, same) at below);
+                each = λ other inside. (own other (is_for other inside)).is_hidden;
+              },
+                λ other inside. own other (is_for other inside));
+        is_old = λ i _ object inside _ has.
+            result_is_apart it ready.well_formed ready.is_settled object _
+              (is_for _ (is_in_range it _ _ i inside))
+              (has_byte_of it _ object _ has (grind_qf only));
+        avoids =
+            avoids_all_but_result it less.well_formed less.is_settled _ lost
+              (λ _ never. never, λ _ _ never. never, λ other may. is_for other may.1) λ _ _. apart;
+        is_home = λ never. absurd (never lends);
+      },
+        λ _ _ shows.
+          let (word, found, number) =
+            bind_found _ _ (rw is_address at (shows.1.has_result _ (is_result.address passing))) in
+          (word, found, number, λ _ never. absurd (cc only never)))
 
-pub copies_repeat :
-    (old middle placed : State) (l : Lowerer) (row : Instruction) (here : ℕ) (ty : Written-Type)
-    (operand : ℕ) (element : Datum) (is_lent : Bool) (room : ℕ) (result : Datum)
-    (name : Mir.Intrinsic)
-    → IsCopying name
-    → (row.b ≡ 1) × (get_or (tables_in old.s).lists row.a 0 ≡ operand)
-    → ReadsOperand old middle operand element
-    → (is_lent ≡ false
-        → (element.ty.form ≡ Form.Memory) × (operand < 2 ^ 31)
-        → is_private (owner_at middle.r operand) ≡ true)
-    → FindsRoom middle placed here (not is_lent) (not is_lent) room
-      × (¬ (ty.form ≡ Form.Memory) → room ≡ 0)
-    → Repeats placed.r.l l ty room element result
-    → CopiesAs old (with_lowerer placed l) row here ty (any_repeat name) result (not (eqb room 0))
-copies_repeat old middle placed l row here ty operand element is_lent room result name copying
-      (single, stored) reads owns (rooms, no_room) repeats =
-    reads_then
-      (fetching here
-        {Given = λ source.
-          (IsRow row here source × IsCopy source row here ty (any_repeat name))
-          × (slice source.store.lists row.a row.b ≡ [ operand ])}
-        reads λ _ ((is_row, copy), one). rw ((in_range is_row copy).1, one) (inl refl))
-      (reads_both rooms (reads_lowering placed l {Claim = λ _. _} repeats λ _ _ _ did. did))
-      λ source (about, about_middle) (_, fit) fetch rest (is_row, copy) (idle, is_reached) before
-          ready earlier may.
-        let one : slice source.store.lists row.a row.b ≡ [ operand ] =
-          rw (single, ← about.has_store, stored) in
-        let start = starts (about, fit) (ready, earlier, may) in
-        let got = fetch before ((is_row, copy), one) start in
-        let at_middle = started about_middle start got.runs in
-        let (about_placed, find, fill) = rest at_middle.is_fit in
-        let roomy = find before at_middle.is_ready (start.are_earlier, at_middle.are_live) may in
-        let at_placed = started about_placed at_middle roomy.runs in
-        let ((there, is_element), computed) = got.fact in
-        let finding = roomy.runs.achieves in
-        let early = runs_both got.runs roomy.runs in
-        let reaching = early.achieves in
-        let still = early.same_reach ∙ is_reached in
-        let (stays, filled, nests) = fill at_placed.is_fit (copy.is_type,
-          (still_there finding.extends at_middle.is_fit.1 element there, is_element), roomy.is_word,
-          roomy.lists.fields ∙ got.lists.fields ∙ idle.0) in
-        let ends = stays still in
-        let in_memory : ¬ (room ≡ 0) → ty.form ≡ Form.Memory = λ given. elim (is_memory ty.form) [
-          | inl form ↦ form
-          | inr other ↦ absurd (given (no_room other))
-        ] in
-        let is_room = λ (given : ¬ (room ≡ 0)).
-          room_before old.r middle.r (got.runs.achieves.extends, got.runs.achieves.variables)
-            (roomy.if_found given).1 in
-        let form = rw (← filled.has_type) at copy.has_form in
-        let (a, b, _, _) = same_operands source row here is_row in
-        found result _ start
-          (runs_both early
-            (runs_writing placed l at_placed.is_ready (filled.writes, ends ∙ sym still)))
-          ((filled.is_there, rw filled.has_type copy.is_type), (filled.lists.0,
-            filled.lists.1 ∙ roomy.lists.arguments ∙ got.lists.arguments ∙ idle.1))
-          (rw copy.is_other, calls_nothing is_row copy placed.s)
-          (λ _. needs_no_owner is_row copy old.r)
-          (λ is_placed.
-            let given : ¬ (room ≡ 0) = grind_qf only is_placed in
-            (rw filled.has_type (in_memory given), form, (roomy.if_found given).0,
-              elim (filled.place (in_memory given)) [
-                | inl (never, _) ↦ absurd (given never)
-                | inr (_, same, _) ↦ rw same (if_allowed (is_room given))
-              ]))
-          λ statement acts.
-            let (kind, written, is_it, is_operand, is_copying) =
-              is_repeat source row here operand ty statement name (copying, copy) one acts in
-            (has_form source _ _ result.ty (copy.remade statement acts).has_type form,
-              λ it _ scope stage (_, (fits, fetched, finds), fills) _.
-                let is_end = ends_before filled.writes it.program stage.is_end in
-                rw is_it (
-                  leaves_built start stage (inr copy.is_other)
-                    (places_copies _ _ _ _ _ _ _ _ element _ kind written _ _ (record {
-                      is_copying = is_copying;
-                      is_within = (stage.is_within, is_further it reaching.extends);
-                      suits = stage.suits;
-                      are_types = (rw filled.has_type nests, is_element);
-                      is_type = rw filled.has_type copy.is_type;
-                      is_short =
-                          omega only (is_end.is_end.is_longer, is_end.is_end.is_shaped.is_small.0);
-                      gets = λ known now value settled is_read.
-                          let (of, address, on_loan, moving) =
-                            (fetched known now settled).1 written value is_operand is_read in
-                          let piece = as_piece element address _ in
-                          let (goes_on, aims) = finds known now settled in
-                          (of, address,
-                            is_on_loan before operand written piece is_lent
-                              (reaching.is_ready, fits, settled) is_operand
-                              (λ below.
-                                let (made, is_value) = computed below in
-                                (rw early.same_tables.0 made, rw early.same_tables.0 is_value,
-                                  may.can_run operand
-                                    (rw ((in_range is_row copy).1, one) (inl refl)) below))
-                              (rw roomy.runs.same_tables.1 owns) on_loan,
-                            reaches_less it {bound = 0} placed.r.l
-                              (keeps_pieces it middle.r.l placed.r.l [ piece ]
-                                (finding.extends, is_further it got.runs.achieves.extends)
-                                (λ _ listed. elim listed [
-                                  | inl same ↦ rw same (there, is_element)
-                                  | inr never ↦ absurd never
-                                ])
-                                (reaches_less it {bound = 0} middle.r.l moving
-                                  λ _ _ _ holds _ listed. elim listed [
-                                    | inl same ↦ rw same holds
-                                    | inr never ↦ absurd never
-                                  ])
-                                (finds_address source it here room middle placed goes_on aims))
-                              λ _ _ _ (held, has). (held piece (inl refl), has));
-                      fills = λ known now mark address at many n whole.
-                          rw filled.has_type λ is_new (total, apart).
-                            rw (ends, filled.has_type) at
-                              (fills known now
-                                (record { image = whole; source = at; count = many; byte = n }) mark
-                                address is_new (total, apart, still));
-                    }))
-                    (rw (← a, ← b, one) (is_operand, tt)) form
-                    (reaching.extends, reaching.is_ready, reaching.variables, at_placed.is_fit.1)
-                    (is_end, roomy.is_word) (rw (← filled.has_type) at filled.place)
-                    filled.writes.extends
-                    λ given. (rw filled.has_type (in_memory given), (roomy.if_found given).0,
-                      is_room given)))
+  pub variable_is_room : (last : Lowerer) (object : ℕ)
+      → IsEndOf last it.program × IsObject last.b room object ty.size
+      → (it.home lost ≡ stored (memory room)) × (size_of it lost ≡ ty.size)
+      → AreApartFrom left lost
+      → IsRoom old new callee it ty way room result
+          (with_loans known left)
+          now lost
+          (mark_of_object it now object)
+          (start_of it object)
+        × ((regs : Regs) (bytes : Bytes)
+            → Shows (reader_of it) known now regs bytes
+            → Points it now room (mark_of_object it now object) (start_of it object) regs bytes)
+  variable_is_room last object (ends, has) (is_home, has_size) apart =
+      let lasts = room_lasts it ends.is_end has in
+      let same = room_object it ends.is_end has in
+      let owned = rw same at (ready.is_settled.rest.is_placed.rooms lost room is_home).is_owned in
+      (record {
+        is_lendable =
+            lasting_is_lendable it ready object ty.size lasts
+              (room_has it ends.is_end has _ (omega only));
+        is_old =
+            lasting_stays_old it ready object _ lasts (room_has it ends.is_end has _ (omega only))
+              (ready.is_within.rooms object lost owned);
+        avoids =
+            rw (same, has_size) at
+              (avoids_home it (ready_with_fewer it ready left among) lost room is_home apart);
+        is_home = λ _. room_is_home it last room object lost (ends, has) is_home apart;
+      },
+        λ regs bytes shows. (room_is_free it ends.is_end has regs bytes ready shows.1.has_base).0)
+
+  pub spent_is_room : (last : Lowerer) (outer object : ℕ)
+      → IsEndOf last it.program × IsRoomIn outer last.b room object ty.size
+      → (way ≡ Passing.Address) × IsShared it object × IsKept it (mark_at (made_of old)) object
+      → AreApartFromRoom it object left
+      → IsRoom old new callee it ty way room result
+          (with_loans known left)
+          now lost
+          (mark_of_object it now object)
+          (start_of it object)
+        × ((regs : Regs) (bytes : Bytes)
+            → Shows (reader_of it) known now regs bytes
+            → Points it now room (mark_of_object it now object) (start_of it object) regs bytes)
+  spent_is_room _ _ object (ends, has) (lends, shares, kept) apart =
+      let inside =
+        room_has it ends.is_end has (range (start_of it object) (padded ty.size))
+          (omega only, omega only) in
+      let less = ready_with_fewer it ready left among in
+      (record {
+        is_lendable = aside_is_lendable it ready object ty.size (inr shares) inside;
+        is_old = kept_stays_old it ready object _ kept inside;
+        avoids =
+            avoids_all_but_room it less.well_formed less.is_settled object ty.size lost
+              (shares, inside) apart;
+        is_home = λ never. absurd (never lends);
+      },
+        λ regs bytes shows.
+          (aside_is_free it ends.is_end has regs bytes (ready, inr shares) shows.1.has_base).0)

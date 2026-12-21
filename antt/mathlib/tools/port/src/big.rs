@@ -1,219 +1,360 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Natural numbers of any size.
-use std::cmp::Ordering;
+//! Rules for case splits in proofs. Lean eliminates into Prop through a motive, so the goal and the branches would be under El.
+//! Here a structure is taken apart by its projections, and other splits call the lemmas of Base.Exact.Cases, which keep the goal's shape.
+use crate::env::*;
+use crate::out::*;
+use crate::sig::*;
+use crate::term::{N::*, *};
+use crate::tr::*;
+use crate::util::*;
+use std::sync::LazyLock;
 
-/// S below 2^64; else L, with the lowest digit first and a highest digit that is not 0.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub enum Big { S(u64), L(Vec<u64>) }
-use Big::*;
-impl Default for Big { fn default() -> Big { S(0) } }
+/// The numbers are places of arguments: what is split, then the branches. Contra has the place of the refutation of ¬p.
+#[derive(Clone, Copy, PartialEq)]
+enum Case { Ex(usize, usize), Or(usize, usize, usize), Some(usize, usize), Void, Absurd, Contra(usize), Split(usize, usize, usize), Same, IntroEq, Eq }
+static CASES: LazyLock<Map<Name, (Case, usize)>> = LazyLock::new(|| {
+    use Case::*;
+    [("Exists.casesOn", Ex(3, 4), 5), ("Exists.recOn", Ex(3, 4), 5), ("Exists.rec", Ex(4, 3), 5), ("Exists.elim", Ex(3, 4), 5),
+     ("Or.casesOn", Or(3, 4, 5), 6), ("Or.recOn", Or(3, 4, 5), 6), ("Or.rec", Or(5, 3, 4), 6), ("Or.elim", Or(3, 4, 5), 6),
+     ("Nonempty.casesOn", Some(2, 3), 4), ("Nonempty.recOn", Some(2, 3), 4), ("Nonempty.rec", Some(3, 2), 4), ("Nonempty.elim", Some(2, 3), 4),
+     ("False.elim", Void, 2), ("False.casesOn", Void, 2), ("False.recOn", Void, 2), ("False.rec", Void, 2), ("absurd", Absurd, 4),
+     ("Classical.byContradiction", Contra(1), 2), ("Decidable.byContradiction", Contra(2), 3), ("by_contra", Contra(1), 2), ("by_contradiction", Contra(1), 2),
+     ("dite", Split(1, 3, 4), 5), ("Classical.byCases", Split(0, 2, 3), 4), ("Decidable.byCases", Split(0, 3, 4), 5), ("by_cases", Split(0, 2, 3), 4),
+     ("eagerReduce", Same, 2), ("inferInstance", Same, 2), ("Lean.Grind.nestedProof", Same, 2), ("Lean.Grind.intro_with_eq", IntroEq, 5), ("Eq.casesOn", Eq, 6), ("Eq.recOn", Eq, 6)]
+        .iter().filter_map(|&(s, k, n)| Option::Some((find(s)?, (k, n)))).collect()
+});
 
-/// 10^19, the highest power of ten in one digit.
-const TEN: u64 = 10_000_000_000_000_000_000;
+/// In an exact text over a library, proofs are written so that they cost the check little.
+pub fn on() -> bool { static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("TR_EXACT").is_some() && crate::table::on()); *ON }
+/// The lemmas of Base.Exact.Cases may be called.
+pub fn lemmas() -> bool { !crate::table::held() }
+thread_local!(static DEARLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+/// While this lives, the rules are off if the item is a library's: which codes and lemmas its declarations take must not go by them.
+pub struct Dearly(bool);
+impl Dearly { pub fn of(i: crate::level::ItemId) -> Dearly { Dearly(DEARLY.replace(on() && crate::table::has(i))) } }
+impl Drop for Dearly { fn drop(&mut self) { DEARLY.set(self.0) } }
+fn ind(c: Name) -> &'static Ind { let Kind::Ind(i) = &decl(c).kind else { unreachable!() }; i }
 
-fn trim(mut a: &[u64]) -> &[u64] { while let [r @ .., 0] = a { a = r } a }
-/// a += b; the carry out of a is returned. a is at least as long as b.
-fn add_to(a: &mut [u64], b: &[u64]) -> bool {
-    let (low, high) = a.split_at_mut(b.len());
-    let mut c = false;
-    for (x, &y) in low.iter_mut().zip(b) { let (s, p) = x.overflowing_add(y); let (s, q) = s.overflowing_add(c as u64); *x = s; c = p | q }
-    for x in high { if !c { break } (*x, c) = x.overflowing_add(1) }
-    c
-}
-/// a -= b, for a >= b.
-fn sub_from(a: &mut [u64], b: &[u64]) {
-    let (low, high) = a.split_at_mut(b.len());
-    let mut c = false;
-    for (x, &y) in low.iter_mut().zip(b) { let (s, p) = x.overflowing_sub(y); let (s, q) = s.overflowing_sub(c as u64); *x = s; c = p | q }
-    for x in high { if !c { break } (*x, c) = x.overflowing_sub(1) }
-}
-fn sum(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let (a, b) = if a.len() < b.len() { (b, a) } else { (a, b) };
-    let mut r = Vec::with_capacity(a.len() + 1);
-    r.extend_from_slice(a);
-    if add_to(&mut r, b) { r.push(1) }
-    r
-}
-/// a.len() + b.len() digits; by Karatsuba's method where both are long.
-fn product(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let (a, b) = if a.len() < b.len() { (b, a) } else { (a, b) };
-    let mut r = vec![0; a.len() + b.len()];
-    if b.len() < 40 {
-        for (i, &y) in b.iter().enumerate() {
-            let mut c = 0;
-            for (z, &x) in r[i..].iter_mut().zip(a) { let t = x as u128 * y as u128 + *z as u128 + c as u128; *z = t as u64; c = (t >> 64) as u64 }
-            r[i + a.len()] = c;
-        }
-    } else if a.len() >= 2 * b.len() {
-        for (i, part) in a.chunks(b.len()).enumerate() { add_to(&mut r[i * b.len()..], &product(part, b)); }
-    } else {
-        let h = a.len() / 2;
-        let ((a0, a1), (b0, b1)) = (a.split_at(h), b.split_at(h));
-        let (low, high, mut mid) = (product(a0, b0), product(a1, b1), product(&sum(a0, a1), &sum(b0, b1)));
-        sub_from(&mut mid, trim(&low));
-        sub_from(&mut mid, trim(&high));
-        r[..2 * h].copy_from_slice(&low);
-        r[2 * h..].copy_from_slice(&high);
-        add_to(&mut r[h..], trim(&mid));
+impl Tr {
+    /// The rules for cheap exact proofs apply here.
+    pub fn cheap(&self) -> bool { on() && !self.l.dec.on && !crate::lines::OFF.get() && !DEARLY.get() }
+    /// The rules apply in the proof of an item that takes every code, so a step may name one that the first pass hasn't seen. Not so in its statement, whose lemmas take the codes that they name.
+    pub fn takes_all(&self) -> bool { let c = crate::level::item_mask(self.l.item).0; self.cheap() && self.l.split.whole.is_some() && matches!(decl(c).kind, Kind::Thm(_)) && !own_codes(c) }
+    /// p unfolds to a predicate that has a fold and an unfold: this part at its arguments, the predicate, and the shape of its body with the body.
+    pub fn fold_part(&mut self, p: E, s: Sh, part: &'static str) -> Option<(A, E, Sh, E)> {
+        if !self.takes_all() || self.open.is_none() || !matches!(self.shape(s), Shape::El | Shape::Rec) || matches!(self.cx.n(p), Pi(..)) { return None }
+        self.tried(|t| {
+            let (q, s2, b) = crate::dec_elim::folded(t, p, s).filter(|f| matches!(t.shape(f.1), Shape::Pi(..) | Shape::Not(_)))?;
+            let (f, xs) = t.cx.spine(q);
+            let Const(c, ls) = t.cx.n(f) else { unreachable!() };
+            let (u, sig) = t.use_sig(c, ls);
+            let (g, ty, all) = (t.global(&u, part), t.cx.const_type(c, ls), sig.params.iter().map(|p| matches!(p.kind, PK::Type { .. })).collect::<Vec<_>>());
+            Some((t.telescope(g, ty, &sig, &all, &xs, true).0, q, s2, b))
+        })
     }
-    r
-}
-/// a /= d; the remainder is returned.
-fn short_div(a: &mut [u64], d: u64) -> u64 {
-    let mut r = 0;
-    for x in a.iter_mut().rev() {
-        let t = (r as u128) << 64 | *x as u128;
-        *x = (t / d as u128) as u64;
-        r = (t as u64).wrapping_sub(x.wrapping_mul(d));
+    /// propext, eq_true or eq_false of a theorem that has an equation of codes beside it.
+    pub fn by_eqn(&mut self, e: E) -> Option<(A, Sh, E)> {
+        if !crate::table::on() { return None }
+        let (h, false) = self.as_eqn(e)? else { return None };
+        let (f, ys) = self.cx.spine(h);
+        let Const(c, ls) = self.cx.n(f) else { unreachable!() };
+        let (u, sig) = self.use_sig(c, ls);
+        if u.item == self.l.item || !crate::table::present(&crate::base::item_name(u.item, "eqn")) && crate::table::has(u.item) { return None }
+        let sig = sig.at_codes();
+        let (g, ty) = (self.global(&u, "eqn"), self.cx.const_type(c, ls));
+        let (g, r) = self.telescope(g, ty, &sig, &sig.takes, &ys, false);
+        let Res::Proof(s) = sig.res else { unreachable!() };
+        let (x, y) = self.eqn_sides(c, s, r)?;
+        let (z, prop) = (self.cx.lzero(), self.cx.infer(x));
+        let one = self.cx.lsucc(z);
+        Some((g, self.sh(Shape::Path), self.cx.call("Eq", &[one], &[prop, x, y])))
     }
-    r
-}
-/// a * 2^n, with one digit to spare at the top.
-fn shifted(a: &[u64], n: usize) -> Vec<u64> {
-    let (mut r, s, mut c) = (Vec::with_capacity(n / 64 + a.len() + 1), n % 64, 0);
-    r.resize(n / 64, 0);
-    for &x in a { r.push(x << s | c); c = x >> 1 >> (63 - s) }
-    r.push(c);
-    r
-}
-/// Long division (Knuth's algorithm D), for a >= b and b of two digits or more.
-fn long_div(a: &[u64], b: &[u64]) -> (Big, Big) {
-    let (n, s) = (b.len(), b[b.len() - 1].leading_zeros());
-    let (mut u, v) = (shifted(a, s as usize), shifted(b, s as usize));
-    let (v, v1, v2) = (&v[..n], v[n - 1] as u128, v[n - 2] as u128);
-    let mut q = vec![0; a.len() - n + 1];
-    for j in (0..q.len()).rev() {
-        let w = &mut u[j..=j + n];
-        let top = (w[n] as u128) << 64 | w[n - 1] as u128;
-        let mut g = (top / v1).min(u64::MAX as u128);
-        let mut rest = top - g * v1;
-        while rest >> 64 == 0 && g * v2 > (rest << 64 | w[n - 2] as u128) { g -= 1; rest += v1 }
-        let mut c = 0;
-        for (x, &y) in w.iter_mut().zip(v) {
-            let t = g * y as u128 + c as u128;
-            let (d, under) = x.overflowing_sub(t as u64);
-            *x = d;
-            c = (t >> 64) as u64 + under as u64;
-        }
-        // The guess is right or one too high.
-        if w[n] < c { g -= 1; add_to(&mut w[..n], v); }
-        w[n] = 0;
-        q[j] = g as u64;
-    }
-    (Big::make(q), Big::make(u).shr(s))
-}
-
-impl Big {
-    fn make(mut v: Vec<u64>) -> Big {
-        v.truncate(trim(&v).len());
-        if v.len() > 1 { L(v) } else { S(v.first().copied().unwrap_or(0)) }
-    }
-    #[inline] fn wide(x: u128) -> Big { if x >> 64 == 0 { S(x as u64) } else { L(vec![x as u64, (x >> 64) as u64]) } }
-    #[inline] fn digits(&self) -> &[u64] { match self { S(0) => &[], S(x) => std::slice::from_ref(x), L(v) => v } }
-    #[inline] pub fn of(n: u32) -> Big { S(n as u64) }
-    /// From digits of 32 bits, the lowest first.
-    pub fn of_words(ws: &[u32]) -> Big { Big::make(ws.chunks(2).map(|w| w[0] as u64 | (w.get(1).copied().unwrap_or(0) as u64) << 32).collect()) }
-    #[inline] pub fn is_zero(&self) -> bool { matches!(self, S(0)) }
-    #[inline] pub fn small(&self) -> Option<u32> { self.small64()?.try_into().ok() }
-    #[inline] pub fn small64(&self) -> Option<u64> { if let S(x) = self { Some(*x) } else { None } }
-    /// Infinity where the number is too large.
-    pub fn approx(&self) -> f64 {
-        match self.digits() {
-            [] => 0.0,
-            [x] => *x as f64,
-            [low @ .., x, y] => ((*y as u128) << 64 | *x as u128) as f64 * 2f64.powi(64 * low.len().min(17) as i32),
+    /// Any two elements of a type of this shape convert.
+    fn strict(&mut self, s: Sh) -> bool {
+        match self.shape(s) {
+            Shape::Pi(_, c) => self.strict(c),
+            Shape::And(a, b) | Shape::Iff(a, b) => self.strict(a) && self.strict(b),
+            Shape::Path | Shape::Ex(_) | Shape::Or(..) | Shape::Var => false,
+            _ => true,
         }
     }
-    #[inline]
-    pub fn le(&self, o: &Big) -> bool {
-        match (self, o) {
-            (S(a), S(b)) => a <= b,
-            (S(_), L(_)) => true,
-            (L(_), S(_)) => false,
-            (L(a), L(b)) => a.len().cmp(&b.len()).then_with(|| a.iter().rev().cmp(b.iter().rev())) != Ordering::Greater,
+    /// A proof that form_ty s p is a proposition, if one lemma gives it.
+    fn prop_lemma(&mut self, s: Sh, p: E) -> Option<A> {
+        let p = self.view(p);
+        let xs = self.cx.spine(p).1;
+        Some(match self.shape(s) {
+            Shape::Path => { let ((l, a, x, y), c) = (self.ends(&xs), self.code(xs[0])); self.l.o.call("path-prop", &l, &[a, c, x, y]) }
+            Shape::Ex(_) => { let (l, t) = (self.form_lev(s, p), self.form_ty(s, p)); let AN::App(_, x) = self.l.o.n(t) else { unreachable!() }; self.l.o.call("trunc-prop", &l, &[x]) }
+            Shape::Or(a, b) => {
+                let (l, x, y) = (format!("{}, {}", self.form_lev(a, xs[0]), self.form_lev(b, xs[1])), self.form_ty(a, xs[0]), self.form_ty(b, xs[1]));
+                self.l.o.call("or-prop", &l, &[x, y])
+            }
+            Shape::Var => { let m = self.plain_at(p, true); self.l.o.proj(m, "prop") }
+            _ => return None,
+        })
+    }
+    /// The point at i of a path from u to v in form_ty s p.
+    fn prop_line(&mut self, s: Sh, p: E, u: A, v: A, i: A, top: E) -> A {
+        if self.strict(s) { return u }
+        if let Some(f) = self.prop_lemma(s, p) { return self.l.o.apps(f, &[u, v, i]) }
+        let xs = self.cx.spine(p).1;
+        let parts = match self.shape(s) {
+            Shape::Pi(d, c) => {
+                let Pi(a, b) = self.cx.n(p) else { unreachable!() };
+                let x = self.fresh(p, a, d.map_or(DATA, proof_tag), &[p, top]);
+                let (b, w, y) = (self.cx.inst(b, &[x]), self.v(x, false), self.var(x, false));
+                let (u, v) = (self.l.o.app(u, y), self.l.o.app(v, y));
+                let r = self.prop_line(c, b, u, v, i, x);
+                return self.l.o.lam(w, r);
+            }
+            Shape::And(a, b) => [(a, xs[0]), (b, xs[1])],
+            Shape::Iff(a, b) => [(self.sh(Shape::Pi(Some(a), b)), self.cx.mk(Pi(xs[0], xs[1]))), (self.sh(Shape::Pi(Some(b), a)), self.cx.mk(Pi(xs[1], xs[0])))],
+            _ => unreachable!(),
+        };
+        let r = [0, 1].map(|k| { let l = ["0", "1"][k]; let (u, v) = (self.l.o.proj(u, l), self.l.o.proj(v, l)); self.prop_line(parts[k].0, parts[k].1, u, v, i, top) });
+        self.l.o.tuple(&r)
+    }
+    /// A proof that form_ty s p is a proposition.
+    pub fn is_prop_form(&mut self, s: Sh, p: E) -> A {
+        if self.strict(s) {
+            let u = *self.l.any.get_or_insert_with(|| self.l.o.new_var("x", 0));
+            let (x, blank) = (self.l.o.var(u), self.l.o.blank());
+            return self.l.o.lams(&[u, blank, blank], x);
         }
+        if let Some(f) = self.prop_lemma(s, p) { return f }
+        let l = self.cx.above(&[p]);
+        let top = self.cx.local(l + 2, p, DATA);
+        let vs = [("u", l), ("v", l + 1), ("i", l + 2)].map(|(h, l)| self.l.o.new_var(h, l * 2));
+        let [u, v, i] = vs.map(|v| self.l.o.var(v));
+        let r = self.prop_line(s, p, u, v, i, top);
+        self.l.o.lams(&vs, r)
     }
-    pub fn add(&self, o: &Big) -> Big {
-        if let (S(a), S(b)) = (self, o) { Big::wide(*a as u128 + *b as u128) } else { L(sum(self.digits(), o.digits())) }
+    /// A new local x of the type a, or of f's own binder type if a is data, and f applied to x.
+    fn enter(&mut self, f: E, a: E, tag: u32, es: &[E]) -> (E, E) {
+        let a = match self.cx.n(f) { Lam(b, _) if tag == DATA && self.soft(b, a) => b, _ => a };
+        let x = self.fresh(f, a, tag, es);
+        (x, self.cx.beta(f, &[x]))
     }
-    /// 0 if o is the larger.
-    pub fn sub(&self, o: &Big) -> Big {
-        if let (S(a), S(b)) = (self, o) { return S(a.saturating_sub(*b)) }
-        if self.le(o) { return S(0) }
-        let mut r = self.digits().to_vec();
-        sub_from(&mut r, o.digits());
-        Big::make(r)
+    /// λ h. f h ys as a proof of p, where h proves a in the shape d.
+    fn branch(&mut self, f: E, a: E, d: u32, ys: &[E], p: E, s: Sh, top: &[E]) -> A {
+        let (h, b) = self.enter(f, a, d, top);
+        let b = self.cx.apps(b, ys);
+        let (r, v) = (self.check(b, p, s), self.v(h, false));
+        self.lam(v, r)
     }
-    pub fn mul(&self, o: &Big) -> Big {
-        if let (S(a), S(b)) = (self, o) { Big::wide(*a as u128 * *b as u128) } else { Big::make(product(self.digits(), o.digits())) }
+    /// If c is casesOn, recOn or rec of a structure: the structure, the places of the major premise and the branch, and the number of fields.
+    fn record_cases(&self, c: Name) -> Option<(Name, usize, usize, usize)> {
+        let (t, k) = show(c).rsplit_once('.')?;
+        if !matches!(k, "casesOn" | "recOn" | "rec") { return None }
+        let t = find(t)?;
+        let Kind::Ind(d) = &env().decls[t as usize].as_ref()?.kind else { return None };
+        if !d.structure_like() || crate::base::made(t).is_some() || matches!(&decl(c).kind, Kind::Rec(r) if r.motives > 1) { return None }
+        let Kind::Ctor { fields, .. } = decl(d.ctors[0]).kind else { return None };
+        Some(if k == "rec" { (t, d.params + 2, d.params + 1, fields) } else { (t, d.params + 1, d.params + 2, fields) })
     }
-    pub fn pred(&self) -> Option<Big> { (!self.is_zero()).then(|| self.sub(&S(1))) }
-    /// By 0: 0 and the dividend.
-    pub fn divmod(&self, o: &Big) -> (Big, Big) {
-        match (self, o) {
-            (_, S(0)) => (S(0), self.clone()),
-            (S(a), S(b)) => (S(a / b), S(a % b)),
-            (L(a), S(b)) => { let mut q = a.clone(); let r = short_div(&mut q, *b); (Big::make(q), S(r)) }
-            _ if !o.le(self) => (S(0), self.clone()),
-            _ => long_div(self.digits(), o.digits()),
+    /// x, if e is the constructor c of a record at the fields of x.
+    pub fn whole_again(&mut self, c: Name, e: E, xs: &[E]) -> Option<E> {
+        let Kind::Ctor { ind: t, params, fields, .. } = decl(c).kind else { return None };
+        if fields == 0 || xs.len() != params + fields || !self.l.in_proof || !self.cheap() { return None }
+        let Proj(_, 0, x) = self.cx.n(xs[params]) else { return None };
+        if !(0..fields).all(|i| self.cx.n(xs[params + i]) == Proj(t, i as u32, x)) || !ind(t).structure_like() || crate::base::made(t).is_some() { return None }
+        let (a, b) = (self.cx.infer(x), self.cx.infer(e));
+        self.soft(a, b).then_some(x)
+    }
+    /// A proof of what e proves, without the split or wrapper at its head.
+    pub fn case_rewritten(&mut self, e: E) -> Option<E> {
+        let c = self.cx.head_const(e)?;
+        if c == self.known.ndrec && self.cx.head_n(e).1 > 6 {
+            let (f, mut xs) = self.cx.spine(e);
+            let (motive, m, ys) = self.trimmed(xs[2], xs[3], &xs[6..])?;
+            (xs[2], xs[3]) = (motive, m);
+            return Some(self.cx.apps(f, &[&xs[..6], &ys].concat()));
         }
-    }
-    pub fn gcd(&self, o: &Big) -> Big {
-        let (mut a, mut b) = (self.clone(), o.clone());
-        while !b.is_zero() { let r = a.divmod(&b).1; a = std::mem::replace(&mut b, r) }
-        a
-    }
-    pub fn pow(&self, n: u32) -> Big {
-        if self.is_zero() { return S((n == 0) as u64) }
-        // Factors of two are shifted in at the end.
-        let d = self.digits();
-        let z = d.iter().take_while(|&&x| x == 0).count();
-        let twos = z * 64 + d[z].trailing_zeros() as usize;
-        let (odd, mut r) = (self.down(twos), S(1));
-        for i in (0..32 - n.leading_zeros()).rev() {
-            r = r.mul(&r);
-            if n >> i & 1 == 1 { r = r.mul(&odd) }
-        }
-        r.up(twos * n as usize)
-    }
-    fn up(&self, n: usize) -> Big {
-        match self { S(0) => S(0), S(a) if n < 64 => Big::wide((*a as u128) << n), _ => Big::make(shifted(self.digits(), n)) }
-    }
-    fn down(&self, n: usize) -> Big {
-        if let S(a) = self { return S(if n < 64 { a >> n } else { 0 }) }
-        let (d, s) = (self.digits().get(n / 64..).unwrap_or(&[]), n % 64);
-        Big::make((0..d.len()).map(|i| d[i] >> s | d.get(i + 1).map_or(0, |x| x << 1 << (63 - s))).collect())
-    }
-    pub fn shl(&self, n: u32) -> Big { self.up(n as usize) }
-    pub fn shr(&self, n: u32) -> Big { self.down(n as usize) }
-    /// f on each pair of 32-bit digits, the shorter number filled with zeros. f(0, 0) must be 0.
-    pub fn zip(&self, o: &Big, mut f: impl FnMut(u32, u32) -> u32) -> Big {
-        let mut g = |x: u64, y: u64| f(x as u32, y as u32) as u64 | (f((x >> 32) as u32, (y >> 32) as u32) as u64) << 32;
-        if let (S(a), S(b)) = (self, o) { return S(g(*a, *b)) }
-        let (a, b) = (self.digits(), o.digits());
-        Big::make((0..a.len().max(b.len())).map(|i| g(a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0))).collect())
-    }
-    pub fn decimal(&self) -> String {
-        /// Writes x, which is below 10^(19 * 2^tens.len()); pad fills that width with zeros.
-        fn put(x: &Big, tens: &[Big], pad: bool, s: &mut String) {
-            let Some((t, tens)) = tens.split_last() else {
-                let x = x.small64().unwrap();
-                return s.push_str(&if pad { format!("{x:019}") } else { x.to_string() });
+        if let Some(&(k, n)) = CASES.get(&c) {
+            let xs = self.cx.spine(e).1;
+            if xs.len() < n { return None }
+            let r = match k {
+                Case::Same => { let z = self.cx.lzero(); self.cx.call("id", &[z], &xs[..2]) }
+                Case::IntroEq => {
+                    let (l, z) = (self.cx.above(&xs), self.cx.lzero());
+                    let x = self.cx.local(l, xs[0], DATA);
+                    let h = self.cx.call("Eq.mp", &[z], &[xs[0], xs[1], xs[3], x]);
+                    let b = self.cx.app(xs[4], h);
+                    self.cx.bind(Lam, &[x], b)
+                }
+                Case::Eq if self.cx.is_prop(xs[0]) => xs[5],
+                _ => return None,
             };
-            let (q, r) = x.divmod(t);
-            let high = pad || !q.is_zero();
-            if high { put(&q, tens, pad, s) }
-            put(&r, tens, high, s)
+            return Some(self.cx.apps(r, &xs[n..]));
         }
-        if let S(x) = self { return x.to_string() }
-        let (mut tens, mut t, mut s) = (vec![], S(TEN), String::new());
-        while t.le(self) { let next = t.mul(&t); tens.push(std::mem::replace(&mut t, next)) }
-        put(self, &tens, false, &mut s);
-        s
+        let (t, major, minor, n) = self.record_cases(c)?;
+        let xs = self.cx.spine(e).1;
+        let all = major.max(minor) + 1;
+        if xs.len() < all { return None }
+        let x = xs[major];
+        let fs: Vec<E> = (0..n).map(|i| self.cx.mk(Proj(t, i as u32, x))).collect();
+        if self.cx.is_proof(x) {
+            let Const(_, ls) = self.cx.n(self.cx.head(e)) else { unreachable!() };
+            let (k, ls) = (ind(t).ctors[0], self.cx.ls(ls));
+            let ls = self.cx.levels(&ls[ls.len() - decl(t).levels.len()..]);
+            let u = self.cx.const_type(k, ls);
+            let ys = self.cx.open_pis(u, 1, usize::MAX).0;
+            if !ys[ind(t).params..].iter().all(|&y| self.cx.is_proof(y)) { return None }
+        } else {
+            let mut y = x;
+            while let Proj(_, _, z) = self.cx.n(y) { y = z }
+            if !matches!(self.cx.n(y), Local(..)) || n == 0 { return None }
+            let Const(_, ls) = self.cx.n(self.cx.head(e)) else { unreachable!() };
+            let ls = self.cx.ls(ls);
+            let made = self.cx.konst(ind(t).ctors[0], &ls[ls.len() - decl(t).levels.len()..]);
+            let made = self.cx.apps(made, &[&xs[..ind(t).params], &fs].concat());
+            if !self.soft(made, x) { return None }
+        }
+        let r = self.cx.beta(xs[minor], &fs);
+        Some(self.cx.apps(r, &xs[all..]))
     }
-}
-impl std::fmt::Display for Big {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.decimal()) }
+    /// e proves p in the shape s, by a lemma of Base.Exact.Cases.
+    pub fn case_check(&mut self, e: E, p: E, s: Sh) -> Option<A> {
+        let &(k, n) = CASES.get(&self.cx.head_const(e)?)?;
+        let xs = self.cx.spine(e).1;
+        if xs.len() < n || matches!(k, Case::Same | Case::IntroEq) || !lemmas() { return None }
+        let (ys, top) = (&xs[n..], [e, p]);
+        if k == Case::Eq {
+            return self.tried(|tr| tr.cases_eq(&xs, p, s)).or_else(|| {
+                let (ls, z) = ([self.cx.lzero(), self.cx.sort_of(xs[0])], [xs[0], xs[1], xs[2], xs[5], xs[3], xs[4]]);
+                let r = self.cx.call("Eq.rec", &ls, &[&z[..], ys].concat());
+                Some(self.check(r, p, s))
+            });
+        }
+        if let Case::Contra(h) = k {
+            if !ys.is_empty() || s == EL || !self.fits_line(s, xs[0]) || !self.same_form(s, xs[0], p) { return None }
+            let (no, f) = (self.sh(Shape::False), self.cx.konst(self.known.fals, &[]));
+            let (d, q) = (self.sh(Shape::Not(s)), self.cx.call("Not", &[], &[p]));
+            let (d, q) = (self.sh(Shape::Pi(Some(d), no)), self.cx.mk(Pi(q, f)));
+            let (l, g, w, h) = (self.form_lev(s, p), self.form_ty(s, p), self.is_prop_form(s, p), self.check(xs[h], q, d));
+            return Some(self.l.o.call("by_contra", &l, &[g, w, h]));
+        }
+        let (l, g) = (self.form_lev(s, p), self.form_ty(s, p));
+        let Const(_, ls) = self.cx.n(self.cx.head(e)) else { unreachable!() };
+        let ls = self.cx.ls(ls);
+        Some(match k {
+            Case::Void | Case::Absurd => {
+                let (no, f) = (self.sh(Shape::False), self.cx.konst(self.known.fals, &[]));
+                let t = if k == Case::Void { xs[1] } else { self.cx.app(xs[3], xs[2]) };
+                let t = self.check(t, f, no);
+                if s == no { t } else { self.l.o.call("void", &l, &[g, t]) }
+            }
+            Case::Or(t, a, b) if find("Classical.byCases").is_some() && (self.cx.is(xs[t], "Classical.em") || self.cx.is(xs[t], "em")) && self.cx.head_n(xs[t]).1 == 1 => {
+                let e = self.cx.call("Classical.byCases", &[], &[&[xs[0], p, xs[a], xs[b]], ys].concat());
+                return self.case_check(e, p, s);
+            }
+            Case::Split(c, a, b) => {
+                let d = self.shape_of(xs[c], Style::Native, false);
+                let (not, q) = (self.sh(Shape::Not(d)), self.cx.call("Not", &[], &xs[c..c + 1]));
+                let (lc, t, w) = (self.form_lev(d, xs[c]), self.form_ty(d, xs[c]), self.is_prop_form(d, xs[c]));
+                let (a, b) = (self.branch(xs[a], xs[c], proof_tag(d), ys, p, s, &top), self.branch(xs[b], q, proof_tag(not), ys, p, s, &top));
+                self.l.o.call("prop_cases", &format!("{lc}, {l}"), &[t, w, g, a, b])
+            }
+            Case::Some(t, f) => {
+                let q = self.cx.call("Nonempty", &ls, &xs[..1]);
+                let (la, a, w, t, tag) = (self.alev(xs[0]), self.ty(xs[0]), self.is_prop_form(s, p), self.check(xs[t], q, EL), self.first_tag(xs[0]));
+                let f = self.branch(xs[f], xs[0], tag, ys, p, s, &top);
+                self.l.o.call("some_rec", &format!("{la}, {l}"), &[a, g, w, t, f])
+            }
+            Case::Or(t, f1, f2) => {
+                let (t, st, q) = self.infer(xs[t]);
+                let w = self.is_prop_form(s, p);
+                if let Shape::Or(a, b) = self.shape(st) {
+                    let zs = self.cx.spine(q).1;
+                    let (ls, x, y) = (format!("{}, {}, {l}", self.form_lev(a, zs[0]), self.form_lev(b, zs[1])), self.form_ty(a, zs[0]), self.form_ty(b, zs[1]));
+                    let (f1, f2) = (self.branch(xs[f1], zs[0], proof_tag(a), ys, p, s, &[e, p, q]), self.branch(xs[f2], zs[1], proof_tag(b), ys, p, s, &[e, p, q]));
+                    self.l.o.call("or_rec", &ls, &[x, y, g, w, t, f1, f2])
+                } else {
+                    let or = self.cx.call("Or", &[], &xs[..2]);
+                    let (t, x, y) = (self.coerce(t, st, q, EL, or), self.val(xs[0]), self.val(xs[1]));
+                    let (f1, f2) = (self.branch(xs[f1], xs[0], proof_tag(EL), ys, p, s, &top), self.branch(xs[f2], xs[1], proof_tag(EL), ys, p, s, &top));
+                    self.l.o.call("or_recᵖ", &l, &[x, y, g, w, t, f1, f2])
+                }
+            }
+            Case::Ex(t, f) => {
+                let (t, st, q) = self.infer(xs[t]);
+                let (b, zs, t) = if let Shape::Ex(b) = self.shape(st) { (Some(b), self.cx.spine(q).1, t) } else {
+                    let ex = self.cx.call("Exists", &ls, &xs[..2]);
+                    (None, xs[..2].to_vec(), self.coerce(t, st, q, EL, ex))
+                };
+                let (tag, w) = (self.first_tag(zs[0]), self.is_prop_form(s, p));
+                let (x, f) = self.enter(xs[f], zs[0], tag, &[e, p, q]);
+                let body = self.cx.beta(zs[1], &[x]);
+                let (f, v) = (self.branch(f, body, proof_tag(b.unwrap_or(EL)), ys, p, s, &[e, p, q, x]), self.v(x, false));
+                let f = self.lam(v, f);
+                if let Some(b) = b {
+                    let (x, body) = self.ex_body(&zs);
+                    let (ls, a, fam, v) = (format!("{}, {}, {l}", self.alev(zs[0]), self.form_lev(b, body)), self.ty(zs[0]), self.form_ty(b, body), self.v(x, false));
+                    let fam = self.l.o.lam(v, fam);
+                    self.l.o.call("ex_rec", &ls, &[a, fam, g, w, t, f])
+                } else {
+                    let (la, a, pr) = self.ex_parts(&zs);
+                    self.l.o.call("ex_recᵖ", &format!("{la}, {l}"), &[a, pr, g, w, t, f])
+                }
+            }
+            _ => unreachable!(),
+        })
+    }
+    /// The motive f, the proof m and the further arguments ys of an Eq.ndrec, without the arguments that neither f nor m uses.
+    fn trimmed(&mut self, f: E, m: E, ys: &[E]) -> Option<(E, E, Vec<E>)> {
+        let Lam(a, b) = self.cx.n(f) else { return None };
+        let l = self.cx.above(&[&[f, m], ys].concat());
+        let y = self.cx.local(l, a, DATA);
+        let b = self.cx.inst(b, &[y]);
+        let (zs, g) = self.cx.open_pis(b, l + 1, ys.len());
+        let (mut ws, mut body) = (vec![], m);
+        while let (Lam(a, b), true) = (self.cx.n(body), ws.len() < zs.len()) { let w = self.cx.local(l + 1 + ws.len() as u32, a, DATA); ws.push(w); body = self.cx.inst(b, &[w]) }
+        let (mut keep, n) = (vec![true; ys.len()], ws.len());
+        let mut g = self.cx.bind(Pi, &zs[n..], g);
+        for k in (0..n).rev() {
+            let (g2, b2) = (self.cx.bind(Pi, &zs[k..k + 1], g), self.cx.bind(Lam, &ws[k..k + 1], body));
+            let (Pi(_, u), Lam(_, v)) = (self.cx.n(g2), self.cx.n(b2)) else { unreachable!() };
+            keep[k] = self.cx.loose(u) > 0 || self.cx.loose(v) > 0;
+            if keep[k] { (g, body) = (g2, b2) }
+        }
+        if !keep.contains(&false) { return None }
+        Some((self.cx.bind(Lam, &[y], g), body, ys.iter().zip(keep).filter(|x| x.1).map(|x| *x.0).collect()))
+    }
+    /// Eq.casesOn as the tactic cases writes it: the motive is y = b → HEq h t → G, where G names neither b nor t. The branch is then the proof, with no cast.
+    fn cases_eq(&mut self, xs: &[E], p: E, s: Sh) -> Option<A> {
+        if xs.len() < 8 { return None }
+        let Lam(_, m) = self.cx.n(xs[2]) else { return None };
+        let Lam(_, m) = self.cx.n(m) else { return None };
+        let Pi(_, m) = self.cx.n(m) else { return None };
+        let Pi(_, g) = self.cx.n(m) else { return None };
+        if self.uses(g, 2, &mut Map::default()) + self.uses(g, 3, &mut Map::default()) > 0 { return None }
+        let l = self.cx.sort_of(xs[0]);
+        let refl = self.cx.call("Eq.refl", &[l], &xs[..2]);
+        let b = self.cx.beta(xs[2], &[xs[1], refl]);
+        let Pi(q, b) = self.cx.n(b) else { return None };
+        let Pi(he, _) = self.cx.n(b) else { return None };
+        let (qs, hs, refl) = (self.cx.spine(q).1, self.cx.spine(he).1, self.cx.head_const(xs[6]));
+        if !self.cx.is(q, "Eq") || qs.len() != 3 || qs[0] != xs[0] || qs[2] != xs[1] || !self.cx.is(he, "HEq") || hs.len() != 4 || self.cx.loose(he) > 0 { return None }
+        if refl != Some(self.known.refl) && refl != Some(self.known.rfl) || !self.soft(qs[1], xs[3]) { return None }
+        let back = self.cx.call("Eq.symm", &[l], &[xs[0], xs[1], xs[3], xs[4]]);
+        let x = self.fresh(b, he, proof_tag(EL), &[xs, &[p]].concat());
+        let body = self.cx.beta(xs[5], &[back, x]);
+        let body = self.cx.apps(body, &xs[8..]);
+        let (r, v) = (self.check(body, p, s), self.v(x, false));
+        if !self.l.o.variables(&[r]).contains(&v) { return Some(r) }
+        let ys = [self.val(hs[0]), self.check(hs[1], hs[0], EL), self.val(hs[2]), self.check(hs[3], hs[2], EL)];
+        let (t, h) = (self.ty(he), self.l.o.call("heq-any", "", &ys));
+        Some(self.l.o.mk(AN::Let(v, t, h, r)))
+    }
+    /// Tr::infer by a lemma of Base.Exact.Cases.
+    pub fn case_infer(&mut self, e: E) -> Option<(A, Sh, E)> {
+        if !CASES.contains_key(&self.cx.head_const(e)?) { return None }
+        let p = self.cx.infer(e);
+        let p = self.cx.head_beta(p);
+        let s = self.shape_of(p, Style::Native, false);
+        let r = self.tried(|tr| tr.case_check(e, p, s))?;
+        Some((self.named_term(r, s, p, |_, r| r), s, p))
+    }
 }

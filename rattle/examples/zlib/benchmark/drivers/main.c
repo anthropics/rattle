@@ -1,65 +1,64 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// The driver for a library in C. Its state and buffers are made once, outside the timing.
-#include "codec.h"
-#include <fcntl.h>
-#include <string.h>
-#include <sys/mman.h>
-#include <time.h>
-#include <unistd.h>
+// The functions of codec.h, for a library that has no interface to C.
+use miniz_oxide::deflate::core::{compress, CompressorOxide, TDEFLFlush, TDEFLStatus};
+use miniz_oxide::inflate::core::inflate_flags::*;
+use miniz_oxide::inflate::core::{decompress, DecompressorOxide};
+use miniz_oxide::inflate::TINFLStatus;
+use miniz_oxide::DataFormat;
+use std::alloc::{GlobalAlloc, Layout};
+use std::ptr::null_mut;
+use std::slice::{from_raw_parts, from_raw_parts_mut};
 
-#define ROOM (1 << 26)
+static mut COMPRESSOR: *mut CompressorOxide = null_mut();
+static mut DECOMPRESSOR: *mut DecompressorOxide = null_mut();
+static mut FLAGS: u32 = TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
 
-void *allocate(size_t size) {
-    static byte *next;
-    if (!next) {
-        next = aligned_alloc(1 << 21, ROOM);
-        madvise(next, ROOM, MADV_HUGEPAGE);
+extern "C" {
+    fn allocate(size: usize) -> *mut u8;
+}
+
+struct Allocate;
+
+unsafe impl GlobalAlloc for Allocate {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        allocate(layout.size())
     }
-    byte *memory = next;
-    next += (size / 64 + 1) * 64;
-    return memset(memory, 0, size);
+
+    unsafe fn dealloc(&self, _: *mut u8, _: Layout) {}
 }
 
-static long now(void) {
-    struct timespec time;
-    clock_gettime(CLOCK_MONOTONIC, &time);
-    return time.tv_sec * 1000000000 + time.tv_nsec;
+#[global_allocator]
+static ALLOCATOR: Allocate = Allocate;
+
+#[no_mangle]
+unsafe extern "C" fn start_compressing(is_zlib: bool, level: i32) {
+    let format = if is_zlib { DataFormat::Zlib } else { DataFormat::Raw };
+    COMPRESSOR = Box::into_raw(Box::default());
+    (*COMPRESSOR).set_format_and_level(format, level as u8);
 }
 
-static size_t read_file(const char *path, byte *input) {
-    int file = open(path, O_RDONLY);
-    ssize_t length = read(file, input, ROOM);
-    CHECK(length >= 0 && close(file) == 0);
-    return length;
+#[no_mangle]
+unsafe extern "C" fn start_decompressing(is_zlib: bool) {
+    FLAGS |= if is_zlib { TINFL_FLAG_PARSE_ZLIB_HEADER } else { 0 };
+    DECOMPRESSOR = Box::into_raw(Box::default());
 }
 
-int main(int count, char **arguments) {
-    CHECK(count >= 5);
-    char *task = arguments[1], **files = arguments + 3;
-    int level = atoi(arguments[2]);
-    bool is_compressing = !strstr(task, "decompress"), is_zlib = strstr(task, "zlib");
+#[no_mangle]
+unsafe extern "C" fn compress_buffer(input: *const u8, length: usize, output: *mut u8, room: usize) -> usize {
+    let (input, output) = (from_raw_parts(input, length), from_raw_parts_mut(output, room));
+    (*COMPRESSOR).reset();
+    let (status, _, written) = compress(&mut *COMPRESSOR, input, output, TDEFLFlush::Finish);
+    assert!(status == TDEFLStatus::Done);
+    written
+}
 
-    // Only a fresh process, which has one file, leaves the output's pages for the call to touch.
-    byte *input = aligned_alloc(64, ROOM), *output = aligned_alloc(64, ROOM);
-    if (count > 5) memset(output, 1, ROOM);
-
-    if (is_compressing) start_compressing(is_zlib, level);
-    else start_decompressing(is_zlib);
-    size_t (*code)(byte *, size_t, byte *, size_t) = is_compressing ? compress_buffer : decompress_buffer;
-
-    // A library may examine the processor in its first call, so that one is for no data.
-    byte empty[] = {0x78, 0x9c, 3, 0, 0, 0, 0, 1};
-    code(is_zlib ? empty : empty + 2, is_compressing ? 0 : is_zlib ? 8 : 2, input, ROOM);
-
-    // time-batch.js puts files to warm up on first, and repeats the whole process.
-    for (char **file = files; *file; file += 2) {
-        size_t length = read_file(file[1], input);
-        long start = now();
-        size_t written = code(input, length, output, ROOM);
-        long time = now() - start;
-        CHECK(write(1, output, written) == written);
-        fprintf(stderr, "%ld %zu\n", time, written);
-    }
+#[no_mangle]
+unsafe extern "C" fn decompress_buffer(input: *const u8, length: usize, output: *mut u8, room: usize) -> usize {
+    let (input, output) = (from_raw_parts(input, length), from_raw_parts_mut(output, room));
+    (*DECOMPRESSOR).init();
+    let (status, _, written) = decompress(&mut *DECOMPRESSOR, input, output, 0, FLAGS);
+    assert!(status == TINFLStatus::Done);
+    written
 }

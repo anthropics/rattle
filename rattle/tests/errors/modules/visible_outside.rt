@@ -1,14 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `within` is private
+  --> visible_outside.rt:13:19
+   |
+13 |     outer::inner::within();
+   |                   ^^^^^^
 
-//! `pub(in path)` hides an item from what is outside that module.
-
-mod outer {
-    pub mod inner {
-        pub(in crate::outer) fn within() {}
-    }
-}
-
-fn outside() {
-    outer::inner::within();
-}
+found 1 error

@@ -2,45 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Ends {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+mod Fills {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.expand.crate.given {𝓁} as goal
-from Rattle.expand_theory.specs.Lemmas.Blocks.Filling use Filling
-from Rattle.expand_theory.specs.Running use Doing
+from Rattle.expand.specs.View use both_of, fill_of
+from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use Fills, pairs
+from Rattle.expand_theory.specs.Running use Begun, Closing, Lines
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Graph use end_of
-from Rattle.mid.specs.Grown use Sized, block_row
-from Rattle.mid.types use Jump as mid-Jump
-from native.List use get_or
+from Rattle.mid.specs.Grown use Sized
+from Rattle.mid.specs.TheConstants use BLOCKS
+from Rattle.mid.types use Func
+from std.Option use some
 
-abbrev pub ends-block : goal.ends-block-given {0}
-ends-block = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial
-        (λ at.
-          now.row-initial ≤ (
-            now.row-initial
-            + (get_or now.args.f.now.blocks now.args.label.id (record {
-              insts = record { first = 0; len = 0 };
-              term = mid-Jump (record { id = 0 });
-            })).insts.len)
-          → at ≤ (
-              now.row-initial
-              + (get_or now.args.f.now.blocks now.args.label.id (record {
-                insts = record { first = 0; len = 0 };
-                term = mid-Jump (record { id = 0 });
-              })).insts.len))
-        now.row
-        λ row-at.
+abbrev pub fills-piece : goal.fills-piece-given {0}
+fills-piece = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
           Sized now.out.old
-          × Filling now.f.now now.out-initial.old now.out.old now.label.id
-              (end_of now.f.now (block_row now.f.now now.label.id).term) now.label.id
-              now.row-initial (row-at - now.row-initial);
+          × (k-at ≤ now.vectors)
+          × Lines now.out-initial.old now.out.old (pairs now.start (both_of now.b) k-at);
 }
 
-abbrev pub ends-part : goal.ends-part-given {0}
-ends-part = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.out.old × (b-at ≤ now.f.now.nblocks) × Doing now.f.now now.out.old b-at;
+abbrev pub fills-wide : goal.fills-wide-given {0}
+fills-wide = record {
+  sizes = λ now.
+      let Ends = λ (old : Func) (block vectors : ℕ) (new : Func).
+        (least : ℕ)
+        → 16 * vectors ≤ least
+        → now.g.least ≤ least
+        → Closing old new block
+            (Fills (fill_of now.f) (some (both_of now.b)) old.nregs least now.g.most now.next.id) in
+      Sized now.out.old
+      × (now.block.id < BLOCKS)
+      × Begun now.out.old now.block.id
+      × (1 ≤ now.vectors)
+      × (now.vectors ≤ 16)
+      × ((new : Func)
+          → Ends now.out.old now.block.id now.vectors new
+          → Ends now.args.out.old now.args.block.id now.args.vectors new);
+  sizes-measure = λ now. 16 - now.vectors;
 }

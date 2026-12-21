@@ -1,7 +1,7 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `p.a` was found equal to `q.a`. `o` eliminates what `q` eliminates, with another case.
+-- `p.a` was found equal to `p.a`. That says nothing of `q.b` against `p.b`.
 -- `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
 
 data ℕ : Type 0 where
@@ -23,10 +23,6 @@ id = λ w. w
 T : Type 0
 T = {a : ℕ; b : ℕ}
 
-idn : ℕ → ℕ
-idn = λ n. n
-
-bad : (w : W) (m n : ℕ) (P : W → ℕ → ℕ → Type 0) (s t : T) (line : Ext (l. ℕ → ℕ) []) (l : 𝕀)
-  → let y : ℕ → ℕ = line @ l in let x : ℕ = y m in let x' : ℕ = y (idn m) in let p : T = elim ℕ {0} (λ _. T) s (λ _ ih. ih) x in let q : T = elim ℕ {0} (λ _. T) s (λ _ ih. ih) x' in let o : T = elim ℕ {0} (λ _. T) t (λ _ ih. ih) x' in
-    (P (id w) p.a p.b) → P w q.a o.b
-bad = λ w m n P s t line (l : 𝕀) k. k
+bad : (w : W) (line : Ext (l. ℕ → T) []) (l : 𝕀) (m n : ℕ) (P : W → ℕ → ℕ → Type 0)
+  → let y : ℕ → T = line @ l in let p : T = y m in let q : T = y n in P (id w) p.a q.b → P w p.a p.b
+bad = λ w line (l : 𝕀) m n P k. k

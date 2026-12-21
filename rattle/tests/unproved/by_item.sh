@@ -2,8 +2,8 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# After each edit that adds or changes one item, checks that an incremental build prints what a fresh
-# one does, and that their programs exit alike. It runs those programs, so it needs a sandbox.
+# Checks that each step refuses a file that is cut short, of another kind, mixed from two builds or
+# damaged where the step reads it. Damage that a step skips, as unreached, leaves its result the same.
 set -euo pipefail
 
 rattle=$(realpath -s "$RATTLE")
@@ -11,102 +11,129 @@ core=$(realpath -s "$(dirname "$0")/../../library/core/core")
 mkdir -p "$1"
 cd "$1"
 
+below=(--interface "$core.rti" --codegen-interface "$core.rtc")
+
+front() {
+    "$rattle" bodies --crate-name app "${below[@]}" --interface low.rti --codegen-interface low.rtc \
+        --output out app.rt
+}
+
+specialize() {
+    "$rattle" object --crate-name app --output out app.rtb "$core.rtg" low.rtg
+}
+
+link() {
+    "$rattle" link --unproved --crate-name app --output out "$core.rts" low.rts app.rts
+}
+
 build() {
-    "$rattle" build --unproved --crate-name app "$@" \
-        "core=$core.rti" low=low.rt,core mid=mid.rt,core,low app=app.rt,core,mid
+    "$rattle" build --unproved --crate-name app --output out "core=$core.rti" low=low.rti,core app=app.rt,core,low
 }
 
-status() {
-    [[ -e $1 ]] || { echo none; return; }
-    "./$1" && echo 0 || echo $?
+flip() {
+    printf '\x5a' | dd of="$1" bs=1 seek="$2" conv=notrunc status=none
+    ! cmp -s "$1" whole || printf '\xa5' | dd of="$1" bs=1 seek="$2" conv=notrunc status=none
 }
 
-# Takes the program's status, or `none` if the build should fail.
-expect() {
-    read -r answer <&"${COPROC[0]}"
-    build --output fresh 2> fresh.errors && fresh=ok || fresh=failed
-    diff fresh.errors errors
-    found="$answer $(status app) $(status fresh)"
-    [[ $found == "$fresh $1 $1" ]] || { echo "expected $fresh $1 $1, and found $found"; cat errors; exit 1; }
-    : > errors
+# The length that begins the last 12 bytes of the input.
+last_length() {
+    tail -c 12 | od -An -tu4 -N4
 }
 
-# edit FILE OLD NEW STATUS
-edit() {
-    text=$(< "$1")
-    echo "${text/"$2"/"$3"}" > "$1"
-    echo >&"${COPROC[1]}"
-    expect "$4"
+# Takes the listing, with its two lengths, from a build with other texts.
+mix() {
+    local kept=$(($(last_length < whole) + 24))
+    { head -c -$kept whole; tail -c $kept "other/$1"; } > "$1"
+}
+
+# The same for an object's own index, which comes before the listing.
+mix_index() {
+    local after=$(($(last_length < whole) + 24))
+    local from=$(($(head -c -$after whole | last_length) + 12 + after))
+    { head -c -$from whole; tail -c $from "other/$1" | head -c -$after; tail -c $after whole; } > "$1"
+}
+
+# This step reads objects whole.
+imports() {
+    "$rattle" imports --crate-name app --output out "$core.rts" low.rts app.rts
+}
+
+# try STEP FILE MAY_SKIP DAMAGE...
+try() {
+    "${@:4}"
+    rm -f out
+    if "$1" 2> errors; then
+        [[ $3 == yes ]] && cmp -s out expected
+    else
+        grep -q '^error: ' errors && [[ ! -e out ]]
+    fi || { echo "$1 should refuse what this leaves: ${*:4}"; cat errors; exit 1; }
+    cp whole "$2"
+}
+
+places_of() {
+    grep -abo "$1" whole | cut -d : -f 1 || true
+}
+
+# spoil STEP FILE OTHER MAY_SKIP, where OTHER is a file of another kind
+spoil() {
+    "$1"
+    mv out expected
+    cp "$2" whole
+    local size=$(stat -c %s whole)
+    try "$1" "$2" no truncate -s $((size - 1)) "$2"
+    try "$1" "$2" no truncate -s 0 "$2"
+    try "$1" "$2" no cp "$3" "$2"
+    for at in 0 $((size - 1)) $(places_of reached-text); do
+        try "$1" "$2" no flip "$2" "$at"
+    done
+    [[ $2 != *.rts ]] || try "$1" "$2" no mix "$2"
+    [[ $2 != *.rtg ]] || try "$1" "$2" yes mix "$2"
+    for at in $(seq 8 $((size / 12)) $((size - 1))) $(places_of skipped-text); do
+        try "$1" "$2" "$4" flip "$2" "$at"
+    done
+}
+
+publish() {
+    "$rattle" interface --crate-name low "${below[@]}" --output low.rti --codegen-output low.rtc low.rt
+    "$rattle" bodies --crate-name low "${below[@]}" --output low.rtb low.rt
+    "$rattle" export --crate-name low --output low.rtg low.rtb
+    "$rattle" object --crate-name low --output low.rts low.rtb "$core.rtg"
 }
 
 cat > low.rt <<'END'
-#[derive(Clone, Copy)]
-pub struct Cell { pub value: u8 }
-#[macro_export]
-macro_rules! step { () => { 1u8 }; }
-pub const fn twice(n: u8) -> u8 { n + n }
-pub fn none() -> u8 { 0 }
-#[derive(Clone, Copy)]
-pub enum Side { Left, Right }
+pub fn reached<T>(_: &T) -> u8 { plain() + b"reached-text"[0] }
+pub fn plain() -> u8 { b"reached-text"[1] }
+pub fn skipped<T>(_: &T) -> u8 { unused() + b"skipped-text"[0] }
+pub fn unused() -> u8 { b"skipped-text"[1] }
 END
-cat > mid.rt <<'END'
-pub use low::Cell;
-use low::Side::Left;
-use low::none;
-pub fn left() -> u8 { Left as u8 + none() }
-pub const BASE: u8 = low::twice(2);
-pub fn cell() -> Cell { Cell { value: low::step!() } }
-pub trait Named { fn get(&self) -> u8 { 10 } }
-impl Named for Cell {}
-// more
-END
-cat > app.rt <<'END'
-use mid::*;
-#[derive(Clone, Copy)]
-struct Own;
-impl Named for Own {}
-// more
-fn read(it: &Cell) -> u8 { it.value }
-fn main() -> u8 { BASE + read(&cell()) + cell().get() + Own.get() + left() }
-END
+echo 'fn main() -> u8 { low::reached(&1u8) }' > app.rt
+publish
+mkdir -p other
+sed 's/reached-text/REACHED-TEXT/' low.rt > other/low.rt
+(cd other && publish)
+front
+mv out app.rtb
+specialize
+mv out app.rts
 
-coproc build --incremental --output app 2>> errors
-server=$COPROC_PID
-expect 25
+spoil front low.rti low.rtc no
+spoil front low.rtc low.rti no
+spoil specialize app.rtb app.rts no
+spoil specialize low.rtg low.rts yes
+spoil link low.rts low.rtg yes
+imports
+cp low.rts whole
+try imports low.rts no mix_index low.rts
 
-# A new item changes what an old name means.
-edit app.rt '// more' 'impl Own { fn get(&self) -> u8 { 20 } } // more' 35
-edit app.rt '// more' 'const BASE: u8 = 50; // more' 81
-edit app.rt 'const BASE: u8 = 50;' '' 35
-edit app.rt '// more' 'trait Other { fn get(&self) -> u8 { 0 } } impl Other for Cell {} // more' none
-edit app.rt 'impl Other for Cell {}' '' 35
-edit mid.rt '// more' 'pub struct Own; // more' 35
-edit app.rt '// more' 'struct Cell { value: u8 } // more' none
-edit app.rt 'struct Cell { value: u8 }' '' 35
-edit app.rt '// more' 'struct u8; // more' none
-edit app.rt 'struct u8;' '' 35
-edit app.rt '// more' 'enum Own {} // more' none
-edit app.rt 'enum Own {}' '' 35
+# A listing ends with the lengths of the part that is always read, and of that with the pages.
+cp app.rts whole
+end=$(($(stat -c %s whole) - 24))
+for at in $((end - $(tail -c 24 whole | od -An -tu4 -N4))) $((end - $(tail -c 12 whole | od -An -tu4 -N4))) \
+    $(places_of low::plain | tail -1); do
+    try link app.rts no flip app.rts "$at"
+done
 
-# An edit reaches a crate that only sees it through another.
-edit low.rt '{ 1u8 }' '{ $crate::twice(3) }' 40
-edit low.rt 'n + n' 'n + n + n' 45
-edit low.rt 'pub value: u8' 'pub value: u8, pub other: u8' none
-edit mid.rt 'low::step!() }' 'low::step!(), other: 0 }' 45
-edit mid.rt 'impl Named for Cell {}' 'impl Named for Cell { fn get(&self) -> u8 { self.other } }' 35
-edit low.rt '#[macro_export]' '' none
-edit low.rt 'macro_rules! step' '#[macro_export] macro_rules! step' 35
-
-# What an import leads to goes, or gets another number.
-edit low.rt 'pub fn none' 'pub fn nothing' none
-edit low.rt 'pub fn nothing' 'pub fn none' 35
-edit low.rt 'Left, Right' 'Right, Left' 36
-
-# A macro starts to write an item, or to ask where it is.
-edit low.rt '{ $crate::twice(3) }' '{ { fn inner() -> u8 { 1 } inner() } }' 28
-edit low.rt '{ { fn inner() -> u8 { 1 } inner() } }' '{ line!() as u8 }' 33
-edit mid.rt 'pub fn cell' $'\npub fn cell' 34
-
-input=${COPROC[1]}
-exec {input}>&-
-wait "$server"
+spoil build low.rti low.rtc no
+spoil build low.rtc low.rti no
+spoil build low.rtg low.rts yes
+spoil build low.rts low.rtg yes

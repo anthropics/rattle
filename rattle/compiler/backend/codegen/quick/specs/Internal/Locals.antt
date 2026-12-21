@@ -1,74 +1,186 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The homes, labels and table that the reader of MIR holds exist. This holds after a decline too.
+-- What the builder's private functions do to its tables.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Holding use
-    ArgumentsExist, DatumExists, IsBacked, StaysBacked, misfits, rooms_needed_by,
-    variables_needed_by
-from Rattle.flat.specs.Internal.Types use IsType, is_float
-from Rattle.flat.types use data-Datum as Datum, from_mir-Home as Home, from_mir-Reader as Reader
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
-from RattleLanguage.Options use is_some
-from RattleLists.Greatest use greatest
-from native.List use get_elem?, length
-from std.Bool use cond, not, true, ◌&&◌
-from std.List use List
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Open use BindsHere, count, unknown
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use
+    builder-Builder as Builder, builder-Change as Change, builder-Knowledge as Knowledge,
+    builder-Target as Target
+from Rattle.flat_ir.specs.Program use op_at
+from Rattle.flat_ir.types use Kind
+from native.Bool use eqb, leb
+from native.List use get_elem?, length, set
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub rooms_needed_by_home : Home → ℕ
-rooms_needed_by_home it = rooms_needed_by it.variable
+abbrev pub restored : Knowledge → Change → (now : ℕ) (still_holds : Bool) → Knowledge
+restored known change now still_holds = record known {
+  value = change.value;
+  since = cond still_holds change.since 0;
+  changed = cond (eqb change.since 0) change.changed now;
+}
 
-abbrev pub variables_needed_by_home : Home → ℕ
-variables_needed_by_home it = variables_needed_by it.variable
+abbrev pub renewed : Change → (latest : Knowledge) (now : ℕ) → Change
+renewed change latest now = record change {
+  from = latest.changed;
+  until = now - 1;
+  value = latest.value;
+  since = latest.since;
+}
 
-abbrev pub home_misfits : Home → ℕ
-home_misfits it =
-    misfits it.variable
-    + misfits (record it.variable { ty = it.ty })
-    + cond (it.is_vector && not (is_float it.variable.ty.form)) 1 0
+-- The same change, or one that keeps what is known now.
+abbrev pub IsRenewal : Builder → (was it : Change) → Type 0
+IsRenewal b was it =
+    (it ≡ was)
+    ⊎ ((latest : Knowledge) × (get_elem? b.variables was.variable ≡ some latest)
+        × (it ≡ renewed was latest (count b)))
 
-pub record HaveLayouts (layouts : Layouts) (homes : List Home) : Type 0 where
-  pub each : (local : ℕ) (home : Home)
-      → get_elem? homes local ≡ some home
-      → is_some ((shapes_of layouts).shape (ty_of home.declared)) ≡ true
+abbrev pub was_read : Builder → Change → Bool
+was_read b change =
+    let op = op_at (program_of b) change.value in
+    elim op.kind [ Kind.Get ↦ eqb op.c change.variable | _ ↦ false ]
 
-mod _ (r : Reader) where
-  -- Each local's type has a layout. Otherwise the function was declined before its first statement.
-  abbrev pub IsLaidOut : Type 0
-  IsLaidOut = HaveLayouts r.layouts.now r.homes
+abbrev pub may_hold : Builder → Change → (position : ℕ) (is_only_way : Bool) → Bool
+may_hold b change position is_only_way =
+    is_only_way && leb change.from position && leb position change.until && not (was_read b change)
 
-  abbrev pub HomesExist : Type 0
-  HomesExist =
-      (greatest rooms_needed_by_home r.homes ≤ length r.l.b.ops)
-      × (greatest variables_needed_by_home r.homes ≤ length r.l.b.variables)
-      × (greatest home_misfits r.homes ≡ 0)
+-- What is known of the variable, if it exists.
+abbrev pub IsEntry : Builder → (variable : ℕ) → Knowledge → Type 0
+IsEntry b variable it = variable < length b.variables → get_elem? b.variables variable ≡ some it
 
-  abbrev pub IsTyped : Home → Type 0
-  IsTyped home =
-      IsType home.ty × (home.is_vector ≡ true → home.variable.at < length r.l.b.variables)
+abbrev pub IsFirstAfter : Builder → (position start : ℕ) → Type 0
+IsFirstAfter b position start =
+    (start ≤ length b.changes)
+    × ((index : ℕ) (it : Change)
+        → get_elem? b.changes index ≡ some it
+        → (start ≤ index → position < it.position) × (index + 1 ≡ start → it.position ≤ position))
 
-  abbrev pub HoldsExisting : Type 0
-  HoldsExisting =
-      IsBacked r.l
-      × ArgumentsExist r.l
-      × HomesExist
-      × (greatest suc r.targets ≤ length r.l.b.targets)
-      × (r.loops < length r.l.b.ops)
+mod _ (old new : Builder) where
+  pub record ForgetsBelow (index : ℕ) : Type 0 where
+    pub keeps : new ≡ record old { variables = new.variables }
+    pub same_count : length new.variables ≡ length old.variables
+    pub each : (variable : ℕ) (now : Knowledge)
+        → get_elem? new.variables variable ≡ some now
+        → (was : Knowledge) × (get_elem? old.variables variable ≡ some was)
+          × (now.is_float ≡ was.is_float)
+          × (variable < index → now ≡ unknown was.is_float)
 
-mod _ (old new : Reader) where
-  abbrev pub KeepsAims : Type 0
-  KeepsAims = (new.targets ≡ old.targets) × (new.started ≡ old.started)
+  pub record Numbers (variable : ℕ) : Type 0 where
+    pub known : Knowledge
+    pub is_known : get_elem? old.variables variable ≡ some known
+    pub numbers :
+        (¬ (known.number ≡ 2 ^ 32 - 1) × (new ≡ old))
+        ⊎ ((known.number ≡ 2 ^ 32 - 1)
+            × (new.variables ≡ set old.variables variable
+                  (record known { number = old.read_count }))
+            × (new.read_count ≡ (old.read_count + 1) % 2 ^ 32)
+            × (new ≡ record old { variables = new.variables; read_count = new.read_count }))
 
-  abbrev pub GoesOn : Type 0
-  GoesOn = HoldsExisting new × StaysBacked old.l new.l × KeepsAims
+  pub record Learns (variable value : ℕ) (is_final : Bool) : Type 0 where
+    pub known : Knowledge
+    pub is_known : get_elem? old.variables variable ≡ some known
+    pub position : ℕ
+    pub is_last : 0 < count old → position + 1 ≡ count old
+    pub logs :
+        new.changes ≡ old.changes ++ [
+          record {
+            variable = variable;
+            position = position;
+            from = known.changed;
+            until = position;
+            value = known.value;
+            since = known.since;
+            changed = known.changed;
+          },
+        ]
+    pub learns :
+        new.variables ≡ set old.variables variable (record known {
+          value = value;
+          since = cond is_final (2 ^ 32 - 1) position;
+          changed = position;
+        })
+    pub keeps : new ≡ record old { variables = new.variables; changes = new.changes }
 
-  abbrev pub GoesOnWith : (value : ℕ) → Type 0
-  GoesOnWith value = GoesOn × (value < length new.l.b.ops)
+  pub record RenewsFrom (start : ℕ) : Type 0 where
+    pub keeps : new ≡ record old { changes = new.changes }
+    pub same_length : length new.changes ≡ length old.changes
+    pub each : (index : ℕ) (it : Change)
+        → get_elem? new.changes index ≡ some it
+        → (was : Change) × (get_elem? old.changes index ≡ some was) × IsRenewal old was it
+    pub earlier : (at : ℕ) → at < start → get_elem? new.changes at ≡ get_elem? old.changes at
 
-  abbrev pub GoesOnTo : Datum → Type 0
-  GoesOnTo it = GoesOn × DatumExists new.l it
+  abbrev pub RenewsOne : (index : ℕ) → Type 0
+  RenewsOne index =
+      (new ≡ old)
+      ⊎ ((was : Change) × (get_elem? old.changes index ≡ some was)
+          × (it : Change) × IsRenewal old was it
+          × (new ≡ record old { changes = set old.changes index it }))
+
+  pub record Restores (change : Change) (still_holds : Bool) : Type 0 where
+    pub known : Knowledge
+    pub is_known : IsEntry old change.variable known
+    pub restores :
+        new.variables ≡ set old.variables change.variable
+          (restored known change (count old) still_holds)
+    pub keeps : new ≡ record old { variables = new.variables }
+
+  mod _ (position : ℕ) (is_only_way : Bool) (start index kept : ℕ) where
+    -- The first change of its variable after the position, among those that have been looked at.
+    pub record IsUndone (change : Change) : Type 0 where
+      pub at : ℕ
+      pub is_seen : (start ≤ at) × (at < index)
+      pub is_there : get_elem? old.changes at ≡ some change
+      pub is_first : change.changed ≤ position
+
+    abbrev pub IsLoggedAgain : Change → Type 0
+    IsLoggedAgain change =
+        (at : ℕ) × ((start ≤ at) × (at < kept))
+        × (get_elem? new.changes at ≡ some (record change { position = count old }))
+
+    pub data IsRewound (variable : ℕ) (was now : Knowledge) : Type 0 where
+      untouched :
+          now ≡ was
+          → ((change : Change) → IsUndone change → ¬ (change.variable ≡ variable))
+          → IsRewound variable was now
+      undone : (change : Change)
+          → IsUndone change
+          → change.variable ≡ variable
+          → now ≡ restored was change (count old) (may_hold old change position is_only_way)
+          → (change.since ≡ 0) ⊎ IsLoggedAgain change
+          → IsRewound variable was now
+      forgotten : (change : Change)
+          → IsUndone change
+          → change.variable ≡ variable
+          → now ≡ restored was (record change { since = 0 }) (count old) false
+          → IsRewound variable was now
+
+    pub record RewindsBelow : Type 0 where
+      pub in_order : (start ≤ kept) × (kept ≤ index)
+      pub keeps : new ≡ record old { variables = new.variables; changes = new.changes }
+      pub same_count : length new.variables ≡ length old.variables
+      pub variables : (variable : ℕ) (now : Knowledge)
+          → get_elem? new.variables variable ≡ some now
+          → (was : Knowledge) × (get_elem? old.variables variable ≡ some was)
+            × IsRewound variable was now
+      pub earlier : (at : ℕ) → at < start → get_elem? new.changes at ≡ get_elem? old.changes at
+      pub again : (at : ℕ) (it : Change)
+          → (start ≤ at) × (at < kept)
+          → get_elem? new.changes at ≡ some it
+          → (change : Change) × IsUndone change × (it ≡ record change { position = count old })
+
+  pub record Rewinds (position : ℕ) (is_only_way : Bool) : Type 0 where
+    pub start : ℕ
+    pub is_start : IsFirstAfter old position start
+    pub rewinds : RewindsBelow position is_only_way start (length old.changes) (length new.changes)
+
+  abbrev pub PlacesLabel : (label : ℕ) → Target → (is_only_way : Bool) → Type 0
+  PlacesLabel label target is_only_way =
+      get_elem? old.targets label ≡ some target
+      → (is_only_way ≡ true → (target.jumps ≡ 1) × (old.is_reached ≡ false))
+      → BindsHere old new label

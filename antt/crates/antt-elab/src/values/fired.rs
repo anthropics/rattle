@@ -1,166 +1,229 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Once a clause of a function has been taken, its recursive call is the eliminator's hypothesis, and a match that is left over is a stuck eliminator. Neither has a name, and written out a
-//! hypothesis can double with each constructor. So a reading that leaves definitions folded writes such a hypothesis as the function's call, if it is still a function, and so a stuck
-//! eliminator whose cases name one.
+//! What is asked of closed terms, and of the heads of values.
 
-use super::calls::{Clause, is_app};
-use super::read::{At, Frame, How, Q, Reader, Spine, Unfolding, Within};
-use antt_terms::syntax::{Tm, TmId};
-use antt_text::readback::{ArgumentFrom, CallsTold};
-use antt_values::{Binder, Kind, Node, Tag, Val, View};
-use std::cell::Cell;
+use super::read::{A_STEP, Frame, Q, Reader, Unfolding};
+use crate::elab::error::{Call, Then};
+use crate::elab::{HEAD_STEPS, NATIVE_ARGUMENTS, Natives, seen::Seen};
+use antt_terms::globals::DefBody;
+use antt_terms::store::{Limits, Resource, ResourceLimitExceeded};
+use antt_terms::syntax::{DefId, Tm, TmId};
+use antt_values::{Cx, Lenv, Levels, Machine, Scope, Stopped, Val, View};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-/// One reading with [`CallsTold`].
-pub(crate) struct FiredCalls<'a> {
-    told: &'a CallsTold,
-    /// how many steps the reading may take from its first such call on: a call can hold what computing the cases drops, and so be far larger than they are
-    room: u64,
-    /// the count of steps at which that room ends; `None`: no call has been begun
-    pub(super) until: Cell<Option<u64>>,
+/// How [`Reader::call_at_the_head`] copies an argument, given what has been read, and a head.
+pub(crate) type ShowsForAHost<'s> = (
+    &'s dyn Fn(&antt_terms::trace::Trace, TmId) -> crate::message::Part,
+    &'s dyn Fn(TmId) -> antt_text::show::Node,
+);
+
+/// What unwinds, but for a limit of the machine's, which the machine is to catch.
+fn but_for_limits<T>(work: impl FnOnce() -> T) -> std::thread::Result<T> {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Err(limit) if limit.is::<antt_values::Limit>() => resume_unwind(limit),
+        it => it,
+    }
 }
 
-/// [`FiredCalls::room`] in the first round.
-const ROOM_FOR_CALLS: u64 = 1024;
-
 impl Reader<'_, '_> {
-    /// `v` read with [`FiredCalls`], if `unf` leaves definitions folded; and whether a call was begun. Either tree can be exponentially larger than the other, so they take turns: the plain
-    /// one gets as many steps as the other has just taken, and that gets four times the room next. A graph takes no turns.
+    /// Nothing in scope, and these symbols held.
+    pub(crate) fn holding(&mut self, symbols: &[DefId]) -> Scope {
+        let all = symbols.iter().map(|p| self.m.symbol_id(p.0)).collect();
+        Scope::empty(Lenv::new(Levels::NONE, self.m.held_of(all)))
+    }
+
+    /// Whether the closed term, which holds no metavariable, has this type, or with none some type, by the kernel's rules.
+    pub(crate) fn checks(&mut self, at: Scope, t: TmId, ty: Option<Val>) -> bool {
+        let (cx, t) = (Cx::empty(at.lv), super::taken(self.g, self.m, &[t])[0]);
+        self.m.names_lines = false;
+        let checks = match ty {
+            Some(ty) => self.m.check_in(cx, t, ty).is_ok(),
+            None => self.m.infer_in(cx, t).is_ok(),
+        };
+        self.m.names_lines = true;
+        checks
+    }
+
+    /// What `work` gives, or which of the task's `limits` it met.
+    pub(crate) fn catch<T>(
+        &mut self,
+        limits: Limits,
+        work: impl FnOnce(&mut Self) -> T,
+    ) -> Result<T, Resource> {
+        let caught = antt_values::view::catch(self, |r| r.m, |r| but_for_limits(|| work(r)));
+        let found = match caught {
+            Ok(Ok(it)) => Ok(it),
+            Ok(Err(it)) => match it.downcast::<ResourceLimitExceeded>() {
+                Ok(met) => Err(met.resource),
+                Err(bug) => resume_unwind(bug),
+            },
+            Err(Stopped::Limit(it)) => Err(super::met(it, limits, (0, 0)).resource),
+            Err(Stopped::Broke) => unreachable!("caught inside"),
+        };
+        found.inspect_err(|met| self.so_far.1.borrow_mut().push(*met))
+    }
+
+    /// What `work` gives, if it takes no more than so many steps. The task may go on.
+    pub(crate) fn within<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let done = antt_values::view::within(
+            self,
+            |r| r.m,
+            A_STEP * steps,
+            |r| but_for_limits(|| work(r)),
+        );
+        done.map(|it| it.unwrap_or_else(|other| resume_unwind(other)))
+    }
+
+    /// `v` with its calls folded, if that takes no more than so many steps.
+    pub(crate) fn shown_within(&mut self, depth: u32, v: Val, steps: u64) -> Option<TmId> {
+        let q = Q::new(depth).until(self.steps().saturating_add(steps));
+        let t = self.quote_in(q, v, Unfolding::Nothing);
+        (self.steps() <= q.until).then_some(t)
+    }
+
+    /// The constant that the head of a stuck value is, and whether it is sealed or taken out of its subtype.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a value that holds a function's eliminator has come of its body, which is listed as read"
+        clippy::disallowed_fields,
+        reason = "the value holds it"
     )]
-    pub(crate) fn with_calls(&mut self, q: Q, at: &At<'_>, v: Val, unf: How<'_>) -> (TmId, bool) {
-        let told = (self.g.items().carried()).filter(|_| unf.unfolding == Unfolding::Nothing);
-        let Some(told) = told.and_then(|it| it.downcast_ref()) else {
-            return (self.quote_at_how(q, at, v, unf), false);
-        };
-        let mut room = unf.written.map_or(ROOM_FOR_CALLS, |_| u64::MAX);
-        loop {
-            let (until, began) = (Cell::default(), self.steps());
-            let calls = FiredCalls { told, room, until };
-            let within = Within {
-                fired: Some(&calls),
-                ..Within::room(u64::MAX)
-            };
-            let read = self.quote_at_how(
-                q,
-                at,
-                v,
-                How {
-                    within: Some(&within),
-                    ..unf
-                },
-            );
-            if self.steps() > q.until || calls.until.get().is_none_or(|it| self.steps() <= it) {
-                return (read, calls.until.get().is_some());
-            }
-            let bounded = q.within(2 * self.steps() - began);
-            let read = self.quote_at_how(bounded, at, v, unf);
-            if self.steps() > q.until || self.steps() <= bounded.until {
-                return (read, false);
-            }
-            room = room.saturating_mul(4);
+    pub(crate) fn rigid(&mut self, head: Val) -> Option<(DefId, bool)> {
+        if let View::OutS(of) = self.m.view(head) {
+            let of = self.m.force(of);
+            return matches!(self.m.view(of), View::Rigid(.., args) if args.is_empty())
+                .then(|| self.reference(of).map(|it| (it.0, true)))?;
         }
+        let d = self.reference(head)?.0;
+        Some((d, self.g.def(d)?.body == DefBody::Sealed))
     }
 
-    fn is_a_constructor(&self, v: Val) -> bool {
-        let v = self.as_computed(v, drop);
-        matches!(v.tag(), Tag::Con | Tag::Con0) || self.is_a_literal(v)
-    }
-
-    /// The call that `v` is, if it is a hypothesis `h` at a constructor that is still a function, or `λ x̄. h ā x̄` where `ā` names none of `x̄`.
-    #[inline(never)]
-    pub(super) fn hypothesis_as_a_call(&mut self, q: Q, mut v: Val, unf: How<'_>) -> Option<TmId> {
-        let mut given = Vec::new();
-        if let View::Lam(Binder::Term, mut t) = self.m.view(v) {
-            let (mut binders, at) = (1, self.m.scope_of(v));
-            while let Node::Lam(Binder::Term, under) = self.m.node(t) {
-                (t, binders) = (under, binders + 1);
+    /// The abstract definition that `v` is stuck on. A call of a native operation is stuck on what the first part of its arguments that is no literal is stuck on,
+    /// or else on the operation.
+    pub(crate) fn stuck_on(&mut self, natives: Natives<'_>, v: Val) -> Option<DefId> {
+        // (what is still to be looked at, the next one last; all but the first are to be literals)
+        let (mut todo, mut operation) = (vec![v], None);
+        for _ in 0..NATIVE_ARGUMENTS {
+            let Some(v) = todo.pop() else { break };
+            let v = self.m.force(v);
+            match self.m.view(v) {
+                _ if Machine::is_literal(v) => {}
+                View::Con(c, fields) if operation.is_some() => {
+                    let c = self.con(c);
+                    let proof = |k| natives.proof_fields.contains(&(c.data, c.con, k));
+                    let fields = fields.iter().zip(0..fields.len() as u32).rev();
+                    todo.extend(fields.filter(|it| !proof(it.1)).map(|it| it.0));
+                }
+                _ if v.stuck() => {
+                    let s = self.spine(v);
+                    let Some((d, true)) = self.rigid(s.head) else {
+                        break;
+                    };
+                    if !natives.ops.contains(&d) {
+                        return Some(d);
+                    }
+                    operation = operation.or(Some(d));
+                    todo.clear();
+                    todo.extend(
+                        s.frames[..s.arguments()]
+                            .iter()
+                            .rev()
+                            .filter_map(Frame::argument),
+                    );
+                }
+                _ => break,
             }
-            let (f, args) = self.m.terms.app(t)?;
-            let (own, bound) = args.split_at(args.len().checked_sub(binders as usize)?);
-            let in_turn = |(&x, k)| self.m.terms.var(x) == Some(k);
-            bound.iter().rev().zip(0..).all(in_turn).then_some(())?;
-            (own.iter().all(|&a| !self.m.terms.mentions(a, 0, binders))).then_some(())?;
-            v = self
-                .m
-                .at_index(at, self.m.terms.var(f)?.checked_sub(binders)?);
-            // (anything can stand in for those)
-            let anything = vec![Val::STAR; binders as usize];
-            given.extend(own.iter().map(|&a| self.m.later_with(at, &anything, a)));
         }
-        let waits = v.tag() == Tag::Flex && self.m.kind(v) == Kind::Elim;
-        let on = waits
-            .then(|| self.m.part(v, 0))
-            .filter(|&on| self.is_a_constructor(on))?;
-        let (call, _) = self.eliminator_as_a_call(q, (v, Err(on)), None, unf)?;
-        let apply = |call, a| self.ts.add(Tm::App(call, self.quote_how(q, a, unf)));
-        Some(given.into_iter().fold(call, apply))
+        operation
     }
 
-    /// The call that the eliminator of `frame` is; `on`: what it eliminates, read or to be read. `after`: the spine that it stands in, and the frame at which its later arguments begin;
-    /// the second result counts those. Without: the call without its later arguments, if the function takes those last.
-    #[inline(never)]
-    pub(super) fn eliminator_as_a_call(
+    /// `v` unfolded at its head, one definition at a time, until a definition that the host names stands there under arguments and fields alone, or a data type, a record type
+    /// or a universe; and its arguments likewise. The search for one head is given up after a sixteenth of [`HEAD_STEPS`], and the writing out of one argument after half of that.
+    /// Neither begins past `until`.
+    pub(crate) fn call_at_the_head(
         &mut self,
-        q: Q,
-        (frame, on): (Val, Result<TmId, Val>),
-        after: Option<(&Spine, usize)>,
-        unf: How<'_>,
-    ) -> Option<(TmId, usize)> {
-        let calls = unf.within?.fired?;
-        let (motive, body, around) = self.motive_of(frame)?;
-        #[expect(clippy::disallowed_methods, reason = "as above")]
-        let of = (calls.told.0)(self.ts, self.g.items(), (body.0, Some(body.1)))
-            .filter(|it| it.env == around)?;
-        let takes = of.after as usize;
-        let given = match after {
-            Some((s, from)) => {
-                let told = |j| of.args.contains(&ArgumentFrom::After(j));
-                let applied = s.frames.get(from..from + takes)?.iter().all(is_app);
-                (applied && (0..of.after).all(told)).then_some(of.args.len())?
+        depth: u32,
+        (seen, show): (Seen<'_>, &ShowsForAHost<'_>),
+        v: Val,
+        until: u64,
+    ) -> Option<Call> {
+        const SHARE: u64 = HEAD_STEPS / 16;
+        let found = |r: &mut Self, v| {
+            (r.steps() < until).then_some(())?;
+            r.within(SHARE, |r| {
+                let mut w = r.force(v);
+                while w.glued {
+                    r.step();
+                    let s = r.spine(w.v);
+                    let (d, lv) = r.reference(s.head)?;
+                    if let Some((named, lacks)) = seen.named_by_the_host(d)
+                        && s.frames
+                            .iter()
+                            .all(|it| matches!(it, Frame::App(_) | Frame::Proj(_)))
+                    {
+                        return Some((r.quote_def_ref(named, lv), s.frames, lacks));
+                    }
+                    w = r.unfolding(w);
+                }
+                let (head, args) = match r.m.view(w.v) {
+                    View::Type(l) => (r.ts.add(Tm::Type(r.level(l))), antt_values::Run::EMPTY),
+                    View::Data(..) | View::Record(..) => r.constant(w.v),
+                    _ => return None,
+                };
+                Some((head, args.iter().map(Frame::App).collect(), Vec::new()))
+            })?
+        };
+        // (a copy counts no step, and costs by the size of the context)
+        let a_copy = u64::from(depth).clamp(SHARE / 4, 2 * SHARE);
+        let written = |r: &mut Self, frames: &[Frame]| {
+            Vec::from_iter(frames.iter().map(|frame| match *frame {
+                Frame::Proj(label) => Then::Field(r.m.text_of(label)),
+                Frame::App(x) => {
+                    let read = |r: &mut Self| r.shown_within(depth, x, SHARE / 2);
+                    let read = (r.steps() < until)
+                        .then(|| r.within(SHARE, read))
+                        .flatten()
+                        .flatten();
+                    let term = read.map(|t| {
+                        r.m.meter.tick(A_STEP * a_copy);
+                        (show.0)(&r.reads(), t)
+                    });
+                    Then::Argument { term, call: None }
+                }
+                _ => unreachable!("arguments and fields alone"),
+            }))
+        };
+        let call = |head, mut then: Vec<Then>, lacks: Vec<u32>| {
+            for place in lacks {
+                let (term, call) = (None, None);
+                then.insert(
+                    then.len().min(place as usize),
+                    Then::Argument { term, call },
+                );
             }
-            None => {
-                let given = of.args.len().checked_sub(takes)?;
-                let mut last = of.args[given..].iter().zip(0..);
-                (takes > 0 && last.all(|(a, j)| *a == ArgumentFrom::After(j))).then_some(given)?
+            Call {
+                head: (show.1)(head),
+                then,
             }
         };
-        // What each hypothesis is at. (Under a case's own binders it is a variable, which may stand for anything: there the eliminator is no call.)
-        let at = |&(hypothesis, field): &(u32, u32)| {
-            let [it, field] = [hypothesis, field].map(|level| self.held(motive, level));
-            (self.m.kind_of(it) == Some(Kind::Elim) && self.m.part(it, 0) == field).then_some(field)
-        };
-        let at: Vec<Val> = of.recurses_on.iter().map(at).collect::<Option<_>>()?;
-        if after.is_some() && !at.iter().any(|&at| self.is_a_constructor(at)) {
-            return None;
+        // (all heads are sought before the copies spend the steps)
+        let (head, frames, lacks) = found(self, v)?;
+        let below = Vec::from_iter(frames.iter().map(|it| found(self, it.argument()?)));
+        let mut then = written(self, &frames);
+        for (step, below) in then.iter_mut().zip(below) {
+            if let (Then::Argument { call: its, .. }, Some((head, frames, lacks))) = (step, below) {
+                *its = Some(call(head, written(self, &frames), lacks));
+            }
         }
-        let until = self.steps().saturating_add(calls.room);
-        calls.until.update(|had| had.or(Some(until)));
-        let mut args = Vec::new();
-        for from in &of.args[..given] {
-            let u = match (*from, after) {
-                (ArgumentFrom::Env(level), _) => self.quote_how(q, self.held(motive, level), unf),
-                (ArgumentFrom::StuckOn, _) => on.unwrap_or_else(|on| self.quote_how(q, on, unf)),
-                (ArgumentFrom::After(j), Some((s, from)))
-                    if let Some(&Frame::App(x)) = s.frames[from..from + takes].get(j as usize) =>
-                {
-                    self.quote_at_how(q, &s.at(from + j as usize), x, unf)
-                }
-                (ArgumentFrom::After(_), _) => return None,
-                (ArgumentFrom::Con(c, fields), _) => {
-                    let fields = args.split_off(args.len().checked_sub(fields as usize)?);
-                    self.constructor_at(c, &fields)
-                }
-            };
-            args.push(u);
+        Some(call(head, then, lacks))
+    }
+}
+
+impl Frame {
+    pub(crate) fn argument(&self) -> Option<Val> {
+        match self {
+            Frame::App(x) => Some(*x),
+            _ => None,
         }
-        let head = self.quote_function(&Clause { of, motive });
-        Some((
-            (args.into_iter()).fold(head, |f, u| self.ts.add(Tm::App(f, u))),
-            takes,
-        ))
     }
 }

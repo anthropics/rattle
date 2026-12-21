@@ -1,47 +1,47 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Bijective`.
+-- What the library has under `BinaryBicone`.
 
-pub from mathlib.Algebra.Algebra.Basic.Bijective use
-    algebra_map_of_LinearEquiv, algebra_map_of_LinearMap
-pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Bijective use
-    finset_prod, finset_sum, prod-comp, sum-comp
-pub from mathlib.AlgebraicTopology.ModelCategory.FundamentalLemma.Bijective use
-    left_homotopy_class_to_hom,
-    left_homotopy_class_to_hom_iff_Bijective-right_homotopy_class_to_hom,
-    right_homotopy_class_to_hom
-pub from mathlib.Analysis.Normed.Operator.Fredholm.Basic.Bijective use IsFredholm-iff
-pub from mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar.Bijective use
-    roots_of_unity_add_char
-pub from mathlib.Basic.Finite.Defs.Bijective use Finite-iff
-pub from mathlib.Basic.IsEmpty.Basic.Bijective use of_IsEmpty
-pub from mathlib.CategoryTheory.Types.Basic.Bijective use iff_IsIso-of_hom
-pub from mathlib.Data.List.Basic.Bijective use List-map
-pub from mathlib.Data.Prod.Basic.Bijective use prod_map
-pub from mathlib.Data.Set.Function.Bijective use BijOn-preimage, BijOn-univ
-pub from mathlib.Data.Set.Restrict.Bijective use restrict_preimage
-pub from mathlib.Data.Sum.Basic.Bijective use sum_map
-pub from mathlib.FieldTheory.Perfect.Bijective use frobenius, iterate_frobenius
-pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.Bijective use
-    AddActionHom-Embedding-is_bijective, MulActionHom-Embedding-is_bijective
-pub from mathlib.Instances.Decidable.Listed.Bijective use decidable'
-pub from mathlib.Logic.Function.Basic.Bijective use
-    ExistsUnique-iff, comp_left, comp_right, exists_unique, iff_ExistsUnique, iff_ExistsUniqueᵖ,
-    iff_has_inverse, injective, of_Subsingleton, of_Subsingleton', of_comp_iff, of_comp_iff',
-    of_comp_left, pi_map, surjective
-pub from mathlib.Logic.Function.Defs use Bijective
-pub from mathlib.Logic.Function.Defs.Bijective use comp, fold, id, «unfold»
-pub from mathlib.Logic.Function.Iterate.Bijective use iterate
-pub from mathlib.Logic.Pairwise.Bijective use Pairwise-comp_iff
-pub from mathlib.NumberTheory.NumberField.ExistsRamified.Bijective use
-    algebra_map-Int_of_Finite_of_Unramified
-pub from mathlib.RingTheory.LocalProperties.Exactness.Bijective use
-    of_IsLocalization-IsMaximal, of_IsLocalization_of_span-eq-top, of_is_localized-IsMaximal,
-    of_is_localized-span, of_localized-IsMaximal, of_localized_span
-pub from mathlib.RingTheory.Valuation.LocalSubring.Bijective use
-    range_restrict-comp_of_ValuationRing
-pub from mathlib.Topology.UniformSpace.Cauchy.Bijective use CauchySeq-comp_iff
+pub from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use BinaryBicone
+pub from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone use
+    BinaryCofan-inl-to_cocone, BinaryCofan-inr-to_cocone, IsBilimit, binary_fan-fst-to_cone,
+    binary_fan-snd-to_cone, category, category-comp-hom, category-id-hom, coded, fst_kernel_fork,
+    fst_kernel_fork-ι, inl-fst, inl-fst_assoc, inl-snd, inl-snd_assoc, inl_cokernel_cofork,
+    inl_cokernel_cofork-π, inr-fst, inr-fst_assoc, inr-snd, inr-snd_assoc, inr_cokernel_cofork,
+    inr_cokernel_cofork-π, is_split_epi_fst, is_split_epi_snd, is_split_mono_inl, is_split_mono_inr,
+    of_iso, of_iso-fst, of_iso-inl, of_iso-inr, of_iso-pt, of_iso-snd, op, op-fst, op-inl, op-inr,
+    op-pt, op-snd, snd_kernel_fork, snd_kernel_fork-ι, to_bicone, to_bicone_functor,
+    to_bicone_functor-map-hom, to_bicone_functor-obj-pt, to_bicone_functor-obj-ι,
+    to_bicone_functor-obj-π, to_cocone, to_cocone-pt, to_cocone-ι-app_left, to_cocone-ι-app_right,
+    to_cone, to_cone-pt, to_cone-π-app_left, to_cone-π-app_right
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone use
+    is_colimit_inl_cokernel_cofork, is_colimit_inr_cokernel_cofork, is_limit_fst_kernel_fork,
+    is_limit_snd_kernel_fork, retract_left, retract_right, to_bicone_is_bilimit,
+    to_bicone_is_colimit, to_bicone_is_limit
+pub from mathlib.CategoryTheory.Preadditive.Biproducts.BinaryBicone use
+    of_colimit_cocone, of_colimit_cocone-fst, of_colimit_cocone-inl, of_colimit_cocone-inr,
+    of_colimit_cocone-pt, of_colimit_cocone-snd, of_limit_cone, of_limit_cone-fst,
+    of_limit_cone-inl, of_limit_cone-inr, of_limit_cone-pt, of_limit_cone-snd
+unfoldable pub from mathlib.CategoryTheory.Preadditive.Biproducts.BinaryBicone use
+    is_bilimit_of_cokernel_fst, is_bilimit_of_cokernel_snd, is_bilimit_of_kernel_inl,
+    is_bilimit_of_kernel_inr
+pub mod IsBilimit where
+  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.IsBilimit use coded
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.IsBilimit use
+      of_iso, op
 
 -- ── rulesets
-pub ruleset simps = (mathlib.FieldTheory.Perfect.Bijective.frobenius)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.category-comp-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.category-id-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.inl-fst_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.inl-snd_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.inr-fst_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.inr-snd_assoc)
+
+pub ruleset unmarked =
+    (mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.is_split_epi_fst,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.is_split_epi_snd,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.is_split_mono_inl,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone.is_split_mono_inr)

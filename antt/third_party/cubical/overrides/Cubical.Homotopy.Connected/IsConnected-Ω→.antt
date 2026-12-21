@@ -1,36 +1,71 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
-from cubical.Cubical.Foundations.Prelude use transport, double_comp_path_filler, ◌∙∙◌∙∙◌
-from cubical.Cubical.Homotopy.Loopspace use Ω, Ω→
+from cubical.Cubical.Core.Everything use rev, rev_f
+from cubical.Agda.Builtin.Cubical.Equiv use IsEquiv
+from cubical.Cubical.Foundations.HLevels use HLevel, TypeOfHLevel, IsOfHLevel
+from cubical.Cubical.Foundations.Structure use Typ
+use cubical.Cubical.Hits.Pushout.Base as PushoutBase
+from cubical.Cubical.Hits.Pushout.Base use Pushout
 
--- Agda's term (Homotopy/Connected.agda), exactly as the translator renders it, with ONE respelling: the
--- inferred implicit of IsConnectedFun in the transport family (and its two endpoint copies) is Agda's
--- 'sym p (~ i) ≡ p i', which Agda prints normalized as {B = p i ≡ p i} but which the explicit argument —
--- the ported double_comp_path_filler (sym (snd f)) (cong (fst f) q) (snd f) at stage i, a PathP over rev (rev p) i ≡ p i —
--- only inhabits un-normalized (rev ∘ rev is not the identity here); written {B = rev (λ k. rev p k) i ≡ p i}
--- it checks. No filler differs from Agda's; computes as Agda's.
-abbrev pub IsConnected-Ω→ {ℓ ℓ'} :
-    (A : Pointed {ℓ})
-    → (B : Pointed {ℓ'}) → (n : Nat) → (f' : ◌→∙◌ {ℓ, ℓ'} A B)
-    → (x : IsConnectedFun {ℓ, ℓ'} (suc n) {A = A.0} {B = B.0} f'.0)
-    → IsConnectedFun {ℓ, ℓ'} n {A = (Ω {ℓ} A).0} {B = (Ω {ℓ'} B).0} (Ω→ {ℓ, ℓ'} A B f').0
-IsConnected-Ω→ A B n f' g' =
-    transport {ℓ ⊔ ℓ'}
-      {A = IsConnectedFun {ℓ, ℓ'} n {A = ◌≡◌ {ℓ} {A = A.0} A.1 A.1}
-        {B = ◌≡◌ {ℓ'} {A = B.0} (rev {A = B.0} (λ k. rev {A = B.0} (λ k'. f'.1 k') k) 0) (f'.1 0)}
-        (λ b.
-          double_comp_path_filler {ℓ'} {A = B.0} {x = B.1} {y = f'.0 A.1} {z = f'.0 A.1} {w = B.1}
-            (λ i. rev (λ k'. f'.1 k') i) (λ i. f'.0 (b i)) f'.1 0)}
-      {B = IsConnectedFun {ℓ, ℓ'} n {A = ◌≡◌ {ℓ} {A = A.0} A.1 A.1}
-        {B = ◌≡◌ {ℓ'} {A = B.0} (rev {A = B.0} (λ k. rev {A = B.0} (λ k'. f'.1 k') k) 1) (f'.1 1)}
-        (λ b.
-          double_comp_path_filler {ℓ'} {A = B.0} {x = B.1} {y = f'.0 A.1} {z = f'.0 A.1} {w = B.1}
-            (λ i. rev (λ k'. f'.1 k') i) (λ i. f'.0 (b i)) f'.1 1)}
-      (λ i.
-        IsConnectedFun {ℓ, ℓ'} n {A = ◌≡◌ {ℓ} {A = A.0} A.1 A.1}
-          {B = ◌≡◌ {ℓ'} {A = B.0} (rev {A = B.0} (λ k. rev {A = B.0} (λ k'. f'.1 k') k) i) (f'.1 i)}
-          (λ b.
-            double_comp_path_filler {ℓ'} {A = B.0} {x = B.1} {y = f'.0 A.1} {z = f'.0 A.1} {w = B.1}
-              (λ i'. rev (λ k'. f'.1 k') i') (λ i'. f'.0 (b i')) f'.1 i))
-      (IsConnected-cong {ℓ, ℓ'} n {A = A.0} {B = B.0} f'.0 g' A.1 A.1)
+-- fun a transports h (g a) forward along P ∘ rev (push a) (Agda: along P ∘ push a ∘ ~, which is
+-- transport⁻ of P ∘ push a on the nose, so transportTransport⁻ closes the i = 1 side). Here the
+-- path over P ∘ push a from fun a back to h (g a) is -back: a com from i = 1 to i = 0 through
+-- P over rev_f (push a) — the square filling rev's own composition, push a on its i = 0 side,
+-- rev (push a) on its m = 1 side, constantly inl (f a) on the other two — capped at fun a, with
+-- the coercion filler of fun a as the m = 1 tube. The push clause is then fun's fiber path
+-- (reversed) followed by -back; the point clauses and both endpoints are Agda's.
+abbrev k-back {ℓ ℓ' ℓ'' ℓ₁} :
+    {A : Type ℓ}
+    → {B : Type ℓ'} → {C : Type ℓ''} → (n : HLevel) → (f' : C → A) → (g' : C → B)
+    → (iscon : IsConnectedFun {ℓ'', ℓ} n {A = C} {B = A} f')
+    → (P : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g' → TypeOfHLevel {ℓ₁} n)
+    → (h : (b : B) → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inr b))) → (a : C) → (m : 𝕀)
+    → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.push a m)) [
+      | m = 0 ↦ fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a
+      | m = 1 ↦ h (g' a)
+    ]
+k-back {A = A} {B = B} {C = C} n f' g' iscon P h a m =
+    com 1 0
+      (i'. Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (
+        P (
+          rev_f {A = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
+            (λ k'. PushoutBase.push a k') i' m)))
+      (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a)
+      [
+        | m = 0 ↦ _. fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a
+        | m = 1 ↦ i'.
+            coe 0 i'
+              (k'. Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (
+                P (
+                  rev {A = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
+                    (λ k''. PushoutBase.push a k'') k')))
+              (h (g' a))
+      ]
+
+abbrev pub k {ℓ ℓ' ℓ'' ℓ₁} :
+    {A : Type ℓ}
+    → {B : Type ℓ'} → {C : Type ℓ''} → (n : HLevel) → (f' : C → A) → (g' : C → B)
+    → (iscon : IsConnectedFun {ℓ'', ℓ} n {A = C} {B = A} f')
+    → (P : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g' → TypeOfHLevel {ℓ₁} n)
+    → (h : (b : B) → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inr b)))
+    → (d' : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g')
+    → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P d')
+k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.inl x) =
+    ((elim-IsEquiv-precompose {ℓ'', ℓ, ℓ₁} {A = C} {B = A} f' n
+          (Q {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h) iscon).equiv_proof
+        (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)).0.0
+      x
+k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.inr x) = h x
+k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.push a i) =
+    hcom 0 1 (k-back {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a i) [
+      | i = 0 ↦ k'.
+          rev {A = Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inl (f' a)))}
+            (λ k''.
+              ((elim-IsEquiv-precompose {ℓ'', ℓ, ℓ₁} {A = C} {B = A} f' n
+                    (Q {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)
+                    iscon).equiv_proof
+                  (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)).0.1
+                k'' a)
+            k'
+      | i = 1 ↦ _. h (g' a)
+    ]

@@ -1,256 +1,278 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two functions as instructions. The first subtracts, and wraps.
+-- Specialized and shared code that call each other. `main` calls an instance of `identity<T>`, and
+-- then the shared `relay<T>`, which calls `helper`, which calls the instance. Another crate has its own
+-- copy of that instance.
 
-from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from RattleBehavior.Behavior use Allows, Behavior, HangingCalls, IsSafe, Source
+from RattleDenotation.Program use Program
+from RattleGuarantees.Guarantee use main_call
+use RattleInstances.Behavior as Own
+from RattleInstances.Declaring use declaring
+from RattleInstances.Program use IsAmong
+use RattleInstances.Proofs.ToMir
 from RattleLanguage.Syntax use
-    Body, Function, Operand, Place, Statement, arm, assign, binary, bit_cast, copy, int, otherwise,
-    return, skip, sub, switch, u64, unit, unreachable, wrapping, ◌⨾◌
-from RattleLanguage.Types use scalar
-from RattleMirOptimizerTests.Returning use on_linux
-from RattleSpecializer.Code use Code, Instruction, Op, Reading, Store
-from RattleSpecializer.Leaves use gap, of_type, parts
-from RattleSpecializer.Meaning use
-    Acts, Frame, IsCodeOf, IsListingOf, IsOperand, IsType, Ready, Says, Spells, Steps, aborts, acts,
-    at, calls, computes, copies, ends, exits, faults, frame_of, goes_on, last_arm, leaves, next_arm,
-    of_constant, of_position, returns, sets, skips, steps, stores, switches, to_element, to_field,
-    to_further, written_in
-from native.Bool use ltb
+    Body, Function, FunctionRef, GenericArg, Statement, Term, Ty, constant, copy, function,
+    local_types, return, skip, u8, ◌⨾◌
+from RattleLanguage.Types use Concrete, Environment, scalar
+from RattleLanguage.Value use Callee
+from RattleMachineTests.Script use no_scripts
+from RattleMirOptimizer.Copying use
+    CopiesFunction, Host, Instances, IsPlaced, call_instance, copy_call, copy_next, copy_nothing,
+    copy_return, local_type, names, shifted, to_caller
+from RattleMirOptimizer.Foreign use no_code_is_tame
+from RattleMirOptimizer.Inlined use Functions, origin, with_functions
+from RattleMirOptimizer.Matching use next_pair, no_pairs, same_function, same_known
+from RattleMirOptimizer.Optimized use Derived, from_source
+from RattleMirOptimizer.Proofs.BlockIds.Linux use linux_ignores_ids
+from RattleMirOptimizer.Proofs.Programs.Theorem use source_of
+from RattleMirOptimizer.Renaming use new_context, old_context, same_constant, same_copy
+from RattleMirOptimizerTests.Examples use byte_type
+from RattleMirOptimizerTests.Returning use on_linux, some_config
+from RattleMirOptimizerTests.Settling use IsSeven, settled_is_safe, settles_by_script
+from RattleSpecializer.Proofs.Derived use derived_is_specialized
+from RattleSpecializer.Proofs.Theorem use declaring_stands_in, specializing_composes
+from RattleSpecializer.Specialized use AreSpecialized
+from RattleTables.Table use IsIn
+from native.List use length
 from std.Bool use false
-from std.List use [], ◌∷◌
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none, none-ne-some, some
-from std.Path use refl, ◌≡◌
+from std.Option use none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev row : Op → (a b : ℕ) → Instruction
-row op a b = record { op = op; ty = 12; a = a; b = b; c = 12; folds = false }
-
-abbrev store : (a b : ℕ) → Store
-store a b = record {
-  instructions = [ row Op.parameter 0 0, row Op.parameter 1 0, row (Op.binary (sub wrapping)) a b,
-      row Op.return 2 0 ];
-  lists = [];
-  constants = [];
-  arms = [];
-  keys = [];
-  others = [];
+abbrev written : (count : ℕ) → List Term → (parameters : List Ty) → Ty → List Ty → Body → Function
+written count terms parameters result variables body = record {
+  generics = record { parameter_count = count; terms = terms };
+  parameters = parameters;
+  result = result;
+  variables = variables;
+  body = body;
 }
 
-abbrev words : Reading
-words = record {
-  value = λ _. some (scalar (int u64));
-  callee = λ _. none;
-  name = λ _. none;
-  is_open = false;
-}
+abbrev identity_at : (count : ℕ) → Ty → Function
+identity_at count ty = written count [] [ ty ] ty [] (return (copy 0) ⨾ skip)
 
-abbrev code : Code
-code = record {
-  instructions = record { start = 0; len = 4 };
-  variables = record { start = 0; len = 0 };
-  parameter_count = 2;
-  result = 12;
-}
+abbrev of_seven : FunctionRef → Statement
+of_seven name = Statement.call 0 name [ constant byte_type 7 ]
 
-abbrev subtract : Function
-subtract = record {
-  generics = record { parameter_count = 0; terms = [] };
-  parameters = [ int u64, int u64 ];
-  result = int u64;
-  variables = [ int u64 ];
-  body = assign 2 (binary (sub wrapping) (int u64) (copy 0) (copy 1)) ⨾ return (copy 2) ⨾ skip;
-}
+abbrev main_by : FunctionRef → Function
+main_by name = written 0 [ Term.type_term byte_type ] [] byte_type [ byte_type, byte_type ] (
+    of_seven name
+    ⨾ Statement.call 1 (function 3 [ GenericArg.known 0 ]) [ copy 0 ]
+    ⨾ return (copy 1)
+    ⨾ skip)
 
-pub subtract_is_code : IsCodeOf (store 0 1) words code (on_linux []).declarations subtract
-subtract_is_code = record { is_inside = (omega, omega); is_listing = is_listing }
-  where
-    is_listing :
-        IsListingOf
-          (store 0 1)
-          words
-          (written_in (store 0 1) code)
-          (on_linux []).declarations
-          subtract
-    is_listing = record {
-      terms = [];
-      starts = record { has_terms = refl; has_layouts = refl };
-      has_parameters = refl;
-      parts =
-          (elim [
-            | zero ↦ λ _. (refl, (int u64, refl, (scalar (int u64), refl, refl, refl, refl)), refl)
-            | suc zero ↦
-                λ _. (refl, (int u64, refl, (scalar (int u64), refl, refl, refl, refl)), refl)
-            | suc (suc _) ↦ λ never. absurd omega
-          ],
-            λ _ term never. absurd (none-ne-some term never),
-            (scalar (int u64), refl, refl, refl, refl),
-            goes_on refl
-              (λ value listed _. elim listed [
-                | inl p ↦ rw p
-                | inr (inl p) ↦ rw p
-                | inr (inr never) ↦ absurd never
-              ])
-              (acts (
-                computes (copy 1, of_position omega refl, (int u64, copy 0,
-                    (scalar (int u64), refl, refl, refl, refl), of_position omega refl, refl))
-                  (int u64, refl, (scalar (int u64), refl, refl, refl, refl))))
-              (goes_on refl
-                (λ value listed _. elim listed [ inl p ↦ rw p | inr never ↦ absurd never ])
-                (leaves {after = λ _. false} (returns refl (of_position omega refl)))
-                (ends λ _ never. never)));
+abbrev relay : Function
+relay =
+    written 1 [] [ Ty.generic 0 ] byte_type [ byte_type ]
+      (Statement.call 1 (function 4 []) [] ⨾ return (copy 1) ⨾ skip)
+
+abbrev helper_by : List Term → FunctionRef → Function
+helper_by terms name =
+    written 0 terms [] byte_type [ byte_type ] (of_seven name ⨾ return (copy 0) ⨾ skip)
+
+abbrev generic_identity : FunctionRef
+generic_identity = function 1 [ GenericArg.known 0 ]
+
+abbrev shared : Functions
+shared zero = some (main_by generic_identity)
+shared (suc zero) = some (identity_at 1 (Ty.generic 0))
+shared (suc (suc (suc zero))) = some relay
+shared (suc (suc (suc (suc zero)))) = some (helper_by [ Term.type_term byte_type ] generic_identity)
+shared _ = none
+
+abbrev pub specialized : Functions
+specialized zero = some (main_by (function 2 []))
+specialized (suc (suc zero)) = some (identity_at 0 byte_type)
+specialized (suc (suc (suc (suc zero)))) = some (helper_by [] (function 2 []))
+specialized (suc (suc (suc (suc (suc zero))))) = some (identity_at 0 byte_type)
+specialized id = shared id
+
+abbrev pub original : Program
+original = with_functions (on_linux []) shared
+
+abbrev at_byte : Callee
+at_byte = record { id = 1; generic_args = [ scalar byte_type ] }
+
+abbrev two_instances : Instances
+two_instances (suc (suc zero)) = some at_byte
+two_instances (suc (suc (suc (suc (suc zero))))) = some at_byte
+two_instances _ = none
+
+abbrev just_byte : Environment
+just_byte = [ some (scalar byte_type) ]
+
+placed : (host : Host) (f : Function)
+    → (let r = names host (shifted f just_byte 0 to_caller) in
+        (x : ℕ)
+        → x < length (local_types f)
+        → local_type (old_context r) (local_types f) x
+          ≡ local_type (new_context r) host.types (0 + x))
+    → IsPlaced host (shifted f just_byte 0 to_caller)
+placed host f same =
+    let r = names host (shifted f just_byte 0 to_caller) in
+    record {
+      in_range = λ _ _ _. omega;
+      apart = λ x x' y p q. omega (some-injective (0 + x) y p, some-injective (0 + x') y q);
+      typed = λ x y declared p. same x declared ∙ λ i.
+          local_type (new_context r) host.types (some-injective (0 + x) y p i);
     }
 
-mod _ (it : IsCodeOf (store 1 0) words code (on_linux []).declarations subtract) where
-  abbrev frame : Frame
-  frame =
-      frame_of (store 1 0) words (written_in (store 1 0) code) (on_linux []).declarations subtract
-        it.is_listing.terms
-
-  abbrev first_of : Statement → Operand
-  first_of (assign _ (binary _ _ a _)) = a
-  first_of _ = copy 1
-
-  is_second : {a : Operand} → IsOperand frame 1 a → a ≡ copy 1
-  is_second (of_position _ _) = refl
-  is_second (of_constant _ _ never _) = absurd (cc only never)
-
-  no_step : {place : Place} → ¬ (Steps frame (at frame 2) place)
-  no_step (to_field never _) = cc only never
-  no_step (to_element never _ _) = cc only never
-  no_step (to_further never _ _) = cc only never
-
-  in_act : {s : Statement} → Acts frame 2 s → first_of s ≡ copy 1
-  in_act (computes (_, _, (_, _, _, is_a, same)) _) = rw same (is_second is_a)
-  in_act (steps step _ _) = absurd (no_step step)
-  in_act (sets never _ _) = absurd (cc only never)
-  in_act (stores _ _ _) = refl
-  in_act (calls _ _ _ _) = refl
-  in_act (copies never _ _) = absurd (cc only never)
-
-  in_statement : {before after : Ready} {next : ℕ} {s : Statement}
-      → Says frame [] before 2 next s after
-      → first_of s ≡ copy 1
-  in_statement (acts act) = in_act act
-  in_statement (leaves (exits _ _ _)) = refl
-  in_statement (leaves (returns _ _)) = refl
-  in_statement (leaves (aborts _)) = refl
-  in_statement (leaves (faults _)) = refl
-  in_statement _ = refl
-
-  abbrev head : Body → Statement
-  head (s ⨾ _) = s
-  head skip = unreachable
-
-  in_body : {before after : Ready} {to : ℕ} (body : Body)
-      → first_of (head body) ≡ copy 0
-      → ¬ (Spells frame [] before 2 to body after)
-  in_body _ never (ends _) = cc only never
-  in_body _ _ (skips (inl never) _ _ _) = cc only never
-  in_body _ _ (skips (inr never) _ _ _) = cc only never.0
-  in_body _ given (goes_on _ _ says _) = cc only (given, in_statement says)
-
-pub swapped_is_other_code : ¬ (IsCodeOf (store 1 0) words code (on_linux []).declarations subtract)
-swapped_is_other_code it = in_body it _ refl it.is_listing.parts.3
-
--- ## A switch, and a statement that is copied
-
-abbrev converts : (target : ℕ) → Statement
-converts target = assign target (bit_cast (int u64) (int u64) (copy 0))
-
-abbrev marked : Op → (a b c : ℕ) → Instruction
-marked op a b c = record { op = op; ty = 12; a = a; b = b; c = c; folds = false }
-
-abbrev branches : Store
-branches = record {
-  instructions = [ marked Op.parameter 0 0 0, marked Op.switch 0 2 1, marked Op.case 0 0 1,
-      marked Op.return 0 0 0, marked Op.case 0 0 1, marked Op.other 0 1 0, marked Op.return 5 0 0,
-      marked Op.end_switch 0 0 1 ];
-  lists = [ 0, 12, 12 ];
-  constants = [];
-  arms = [
-    record { start = 0; len = 0 },
-    record { start = 0; len = 1 },
-    record { start = 1; len = 0 },
-  ];
-  keys = [ 7 ];
-  others = [ record { statement = converts 9; term_count = 2 } ];
+copies_main :
+    CopiesFunction original two_instances (main_by generic_identity) [] (main_by (function 2 []))
+copies_main = record {
+  old_terms = just_byte;
+  new_terms = just_byte;
+  local = λ x. some (0 + x);
+  is_dead = λ _. false;
+  old_starts = record { has_terms = refl; has_layouts = refl };
+  new_starts = record { has_terms = refl; has_layouts = refl };
+  keeps_parameters = λ _ never. absurd omega;
+  parts = (no_pairs, refl,
+      placed _ (main_by generic_identity)
+        (elim [ zero ↦ λ _. refl | suc zero ↦ λ _. refl | suc (suc _) ↦ λ never. absurd omega ]),
+      copy_next (refl, refl)
+        (call_instance at_byte refl refl refl (next_pair (same_constant refl) no_pairs))
+        (copy_next (refl, refl)
+          (copy_call refl (same_function (next_pair (same_known refl) no_pairs))
+            (next_pair (same_copy refl) no_pairs))
+          (copy_next (refl, refl) (copy_return refl (same_copy refl)) copy_nothing)));
 }
 
-abbrev picking : Code
-picking = record {
-  instructions = record { start = 0; len = 8 };
-  variables = record { start = 0; len = 0 };
-  parameter_count = 1;
-  result = 12;
+copies_identity :
+    CopiesFunction original two_instances
+      (identity_at 1 (Ty.generic 0))
+      [ scalar byte_type ]
+      (identity_at 0 byte_type)
+copies_identity = record {
+  old_terms = just_byte;
+  new_terms = [];
+  local = λ x. some (0 + x);
+  is_dead = λ _. false;
+  old_starts = record { has_terms = refl; has_layouts = refl };
+  new_starts = record { has_terms = refl; has_layouts = refl };
+  keeps_parameters = elim [ zero ↦ λ _. refl | suc _ ↦ λ never. absurd omega ];
+  parts = (next_pair refl no_pairs, refl,
+      placed _ (identity_at 1 (Ty.generic 0))
+        (elim [ zero ↦ λ _. refl | suc _ ↦ λ never. absurd omega ]),
+      copy_next (refl, refl) (copy_return refl (same_copy refl)) copy_nothing);
 }
 
-abbrev pick : Function
-pick = record {
-  generics = record { parameter_count = 0; terms = [] };
-  parameters = [ int u64 ];
-  result = int u64;
-  variables = [ int u64, int u64, int u64, int u64, int u64 ];
-  body =
-      switch (copy 0)
-        (arm [ 7 ] (return (copy 0) ⨾ skip) (otherwise (converts 5 ⨾ return (copy 5) ⨾ skip)))
-      ⨾ skip;
+copies_helper :
+    CopiesFunction original two_instances
+      (helper_by [ Term.type_term byte_type ] generic_identity)
+      []
+      (helper_by [] (function 2 []))
+copies_helper = record {
+  old_terms = just_byte;
+  new_terms = [];
+  local = λ x. some (0 + x);
+  is_dead = λ _. false;
+  old_starts = record { has_terms = refl; has_layouts = refl };
+  new_starts = record { has_terms = refl; has_layouts = refl };
+  keeps_parameters = λ _ never. absurd omega;
+  parts = (no_pairs, refl,
+      placed _ (helper_by [ Term.type_term byte_type ] generic_identity)
+        (elim [ zero ↦ λ _. refl | suc _ ↦ λ never. absurd omega ]),
+      copy_next (refl, refl)
+        (call_instance at_byte refl refl refl (next_pair (same_constant refl) no_pairs))
+        (copy_next (refl, refl) (copy_return refl (same_copy refl)) copy_nothing));
 }
 
-abbrev picked : Frame
-picked = frame_of branches words (written_in branches picking) (on_linux []).declarations pick []
+for_each : (P : ℕ → Type 0) → P 0 → P 2 → P 4 → P 5 → (id : ℕ) → IsIn id [ 0, 2, 4, 5 ] → P id
+for_each P a _ _ _ _ (inl p) = subst P (sym p) a
+for_each P _ b _ _ _ (inr (inl p)) = subst P (sym p) b
+for_each P _ _ c _ _ (inr (inr (inl p))) = subst P (sym p) c
+for_each P _ _ _ d _ (inr (inr (inr (inl p)))) = subst P (sym p) d
+for_each _ _ _ _ _ _ (inr (inr (inr (inr never)))) = absurd never
 
-abbrev first : Ready
-first value = ltb value 1
+is_new : (id : ℕ) (callee : Callee) → two_instances id ≡ some callee → shared id ≡ none
+is_new (suc (suc zero)) _ _ = refl
+is_new (suc (suc (suc (suc (suc zero))))) _ _ = refl
+is_new _ callee never = absurd (none-ne-some callee never)
 
-pub pick_is_code : IsCodeOf branches words picking (on_linux []).declarations pick
-pick_is_code = record {
-  is_inside = (omega, omega);
-  is_listing = record {
-    terms = [];
-    starts = record { has_terms = refl; has_layouts = refl };
-    has_parameters = refl;
-    parts =
-        (elim [ zero ↦ λ _. (refl, (int u64, refl, word), refl) | suc _ ↦ λ never. absurd omega ],
-          λ _ term never. absurd (none-ne-some term never), word,
-          goes_on refl (λ _ listed _. elim listed [ inl p ↦ rw p | inr never ↦ absurd never ])
-            (switches {after = λ _. false} (refl, omega) (of_position omega refl)
-              (next_arm (refl, refl) (refl, omega) returns_first
-                (last_arm (refl, refl) (_, refl, refl) returns_copy (refl, refl))))
-            (ends λ _ never. never));
-  };
-}
-  where
-    word : IsType picked 12 (int u64)
-    word = (scalar (int u64), refl, refl, refl, refl)
+abbrev the_specialized : AreSpecialized original specialized
+the_specialized =
+    derived_is_specialized
+      (record {
+        instances = two_instances;
+        are_new = is_new;
+        changed = [ 0, 2, 4, 5 ];
+        shared = [];
+        still_shared = λ _ never. absurd never;
+        others = elim [
+          | zero ↦ inl (inl refl)
+          | suc (suc zero) ↦ inl (inr (inl refl))
+          | suc (suc (suc (suc zero))) ↦ inl (inr (inr (inl refl)))
+          | suc (suc (suc (suc (suc zero)))) ↦ inl (inr (inr (inr (inl refl))))
+          | _ ↦ inr (refl, inr refl)
+        ];
+        derived =
+            for_each
+              (λ id.
+                (f : Function) × (specialized id ≡ some f)
+                × Derived original two_instances (origin (two_instances id) id) f)
+              (_, refl, from_source _ _ _ refl copies_main)
+              (_, refl, from_source at_byte _ _ refl copies_identity)
+              (_, refl, from_source _ _ _ refl copies_helper)
+              (_, refl, from_source at_byte _ _ refl copies_identity);
+        are_unused = λ _ _ _. refl;
+        is_tame = no_code_is_tame;
+      })
+      refl
 
-    returns_first : Spells picked [] first 3 4 (return (copy 0) ⨾ skip) λ _. false
-    returns_first =
-        goes_on refl (λ _ listed _. elim listed [ inl p ↦ rw p | inr never ↦ absurd never ])
-          (leaves {after = λ _. false} (returns refl (of_position omega refl)))
-          (ends λ _ never. never)
+pub is_specialized : AreSpecialized original specialized
+is_specialized = the_specialized
 
-    returns_copy : Spells picked [] first 5 7 (converts 5 ⨾ return (copy 5) ⨾ skip) λ _. false
-    returns_copy =
-        goes_on refl (λ _ listed _. elim listed [ inl p ↦ rw p | inr never ↦ absurd never ])
-          (acts (
-            copies refl
-              (record {
-                source = _;
-                old_parts = _;
-                new_parts =
-                    parts (assign 0 (bit_cast unit unit gap)) [ copy 0 ]
-                      [ of_type (int u64), of_type (int u64) ];
-                is_listed = refl;
-                are_parts = (refl, refl);
-                same_form = refl;
-                same_counts = (refl, refl);
-                operands = (omega, (of_position omega refl, tt));
-                is_inside = omega;
-                mentions = (word, (word, tt));
-                target = refl;
-              })
-              (int u64, refl, word)))
-          (goes_on refl (λ _ listed _. elim listed [ inl p ↦ rw p | inr never ↦ absurd never ])
-            (leaves {after = λ _. false} (returns refl (of_position omega refl)))
-            (ends λ _ never. never))
+pub original_is_safe : IsSafe (source_of original (main_call 0) some_config)
+original_is_safe =
+    settled_is_safe original IsSeven some_config (λ state starts. some-injective _ state starts.1)
+      40 (settles_by_script original IsSeven (no_scripts original) 40 ((7, refl, refl), λ _. refl))
+
+pub example_composes :
+    let target = with_functions original specialized in
+    let old = source_of original (main_call 0) some_config in
+    let new = source_of target (main_call 0) some_config in
+    IsSafe new
+    × ((may_hang : HangingCalls) (behavior : Behavior)
+        → Allows new may_hang behavior
+        → Allows old may_hang behavior)
+example_composes =
+    specializing_composes some_config original specialized (main_call 0) the_specialized (λ _. refl)
+      linux_ignores_ids original_is_safe
+
+-- A table may lead to either copy of the identity too.
+abbrev just_at_byte : (id : ℕ) → List Concrete → List ℕ
+just_at_byte (suc zero) [ scalar (Ty.int u8) ] = [ 2, 5 ]
+just_at_byte _ _ = []
+
+abbrev declared : Callee → List ℕ
+declared callee = just_at_byte callee.id callee.generic_args
+
+is_its_copy : (id : ℕ) (arguments : List Concrete) (own : ℕ)
+    → IsAmong own (just_at_byte id arguments)
+    → two_instances own ≡ some (record { id = id; generic_args = arguments })
+is_its_copy (suc zero) [ scalar (Ty.int u8) ] own (zero, is) =
+    ap two_instances (sym (some-injective 2 own is))
+is_its_copy (suc zero) [ scalar (Ty.int u8) ] own (suc zero, is) =
+    ap two_instances (sym (some-injective 5 own is))
+is_its_copy _ _ own (_, never) = absurd (none-ne-some own never)
+
+pub declares_both : declared at_byte ≡ [ 2, 5 ]
+declares_both = refl
+
+abbrev given : Source
+given = source_of original (main_call 0) some_config
+
+pub example_declares :
+    Own.IsSafe (
+      declaring
+        (source_of (with_functions original specialized) (main_call 0) some_config)
+        declared)
+example_declares =
+    (declaring_stands_in some_config original specialized declared (main_call 0) the_specialized
+        (λ callee. is_its_copy callee.id callee.generic_args) (λ _. refl) linux_ignores_ids).is_safe
+      (ToMir.was_safe given original_is_safe)

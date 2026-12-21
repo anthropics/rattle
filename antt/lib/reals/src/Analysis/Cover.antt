@@ -1,144 +1,430 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Heine–Borel for covers that are built (HoTT book, 11.5).
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc, ℕ, ◌≤◌ as ◌≤ℕ◌
-from native.Decide use dec_le
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use archimedean, ℝ_field
-from reals.Field.CompleteField use rat, ◌<◌
-from reals.Field.FieldLaws use
-    <_cotrans, <_of_<_of_≤, <_of_≤_of_<, <_trans, rat-lt, rat_mono, ≤_of_<
-from reals.Field.Size use In
-from reals.Rational.Rat use ℚ, ◌<◌ as ◌<ℚ◌, ◌≤◌ as ◌≤ℚ◌
-use reals.Rational.RatFacts as Q'
-from reals.Rational.RatLaws use total, ≤_dec
-from std.HLevel use Π_prop
-from std.Logic use if_neg, if_pos, inl, inr, ite, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop
-from std.Path use ap, subst⁻¹, ◌∙◌, ◌≡◌
+-- Derivatives on a closed interval, with a remainder of second order, and the mean value inequality.
+from Prim.Native.Nat use suc, zero, ℕ
+from reals.Field.CompleteField use Archimedean, OrderedField, neg, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use fold-rat, mul_nonneg, reify, ≤_antisymm, ≤_refl, ≤_trans
+from reals.Field.Size use
+    In, below_halves, mul_mono, square_nonneg, whole, whole-suc, ½, ≡_stable, ≤_cases, ≤_of_≡,
+    ≤±-add, ≤±-mul, ≤±-neg, ≤±-one_plus_square, ≤±-square, ≤±_more, ≤±_nonneg, ≤±_stable, ◌^◌, ◌≤±◌
+from reals.Rational.Rat use nat
+from reals.Solver.Atoms use with, ◌▸◌
+from reals.Solver.Linear use lin, multiple, of_≡, square, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use alike, con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from reals.Solver.Ring use ring
+from std.List use [], ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
 
--- the open intervals (l i, r i) cover from a to b
-pub data Covers {ℓ} (I : Type ℓ) (l r : I → ℚ) : ℚ → ℚ → Type ℓ where
-  member : (i : I) → Covers I l r (l i) (r i)
-  inside : (a b c d : ℚ) → c ≤ℚ a → b ≤ℚ d → Covers I l r c d → Covers I l r a b
-  overlap : (a b c d : ℚ) → c <ℚ b → Covers I l r a b → Covers I l r c d → Covers I l r a d
-  within : (a b : ℚ) → ((c d : ℚ) → a <ℚ c → c <ℚ d → d <ℚ b → Covers I l r c d) → Covers I l r a b
-  squash : (a b : ℚ) (x y : Covers I l r a b) (j : 𝕀) → Covers I l r a b [ j = 0 ↦ x | j = 1 ↦ y ]
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- f' is the derivative of f from a to b, with one bound for f, for f' and for the remainder of second order
+  pub record Deriv (a b : R) (f f' : R → R) : Type ℓ where
+    pub bound : R
+    pub value : (x : R) → In a b x → f x ≤± bound
+    pub slope : (x : R) → In a b x → f' x ≤± bound
+    pub rest :
+        (x y : R) → In a b x → In a b y → f y - f x - (y - x) * f' x ≤± bound * ((y - x) * (y - x))
 
--- finitely many of the intervals hold each point from a to b
-abbrev pub FiniteCover {ℓ} : (I : Type ℓ) (l r : I → ℚ) → ℝ → ℝ → Type (ℓ ⊔ 1)
-FiniteCover I l r a b = ∥ (
-    (n : ℕ) × (pick : ℕ → I) × ((x : ℝ)
-      → In a b x
-      → ∥ ((k : ℕ) × (k ≤ℕ n) × (rat (l (pick k)) < x) × (x < rat (r (pick k)))) ∥₁)) ∥₁
+  -- on each closed interval; f' is then Lipschitz there, and may itself have no derivative
+  abbrev pub DerivEverywhere : (R → R) → (R → R) → Type ℓ
+  DerivEverywhere f f' = (a b : R) → Deriv a b f f'
 
--- f 0, …, f n, g 0, g 1, …
-append {ℓ} : {I : Type ℓ} → ℕ → (ℕ → I) → (ℕ → I) → ℕ → I
-append n f g k = ite (dec_le k n) (f k) (g (Nat.◌-◌ k (suc n)))
+  mod _ {a b : R} where
+    pub same : {f f' : R → R} (g g' : R → R)
+        → ((x : R) → In a b x → f x ≡ g x)
+        → ((x : R) → In a b x → f' x ≡ g' x)
+        → Deriv a b f f'
+        → Deriv a b g g'
+    same {f} {f'} g g' p q d = record {
+      bound = d.bound;
+      value = λ x h. subst (λ w. w ≤± d.bound) (p x h) (d.value x h);
+      slope = λ x h. subst (λ w. w ≤± d.bound) (q x h) (d.slope x h);
+      rest = λ x y h k.
+          rw (← p x h, ← q x h)
+            (subst (λ w. w - f x - (y - x) * f' x ≤± d.bound * ((y - x) * (y - x))) (p y k)
+              (d.rest x y h k));
+    }
 
-append_left {ℓ} : {I : Type ℓ} (n : ℕ) (f g : ℕ → I) (k : ℕ) → k ≤ℕ n → append n f g k ≡ f k
-unfolding append
-append_left n f g k h = if_pos (dec_le k n) h _ _
+    pub narrow : {f f' : R → R} (c e : R) → a ≤ c → e ≤ b → Deriv a b f f' → Deriv c e f f'
+    narrow c e p q d =
+        let inside : (x : R) → In c e x → In a b x =
+          λ x h. (≤_trans _ _ _ p h.0, ≤_trans _ _ _ h.1 q) in
+        record {
+          bound = d.bound;
+          value = λ x h. d.value x (inside x h);
+          slope = λ x h. d.slope x (inside x h);
+          rest = λ x y h k. d.rest x y (inside x h) (inside y k);
+        }
 
-append_right {ℓ} :
-    {I : Type ℓ} (n : ℕ) (f g : ℕ → I) (k : ℕ) → append n f g (Nat.◌+◌ (suc n) k) ≡ g k
-unfolding append
-append_right n f g k = if_neg (dec_le (Nat.◌+◌ (suc n) k) n) omega _ _ ∙ ap g omega
+    pub constant : (c : R) → Deriv a b (λ x. c) λ x. 𝟘
+    constant c = record {
+      bound = 𝟙 + c * c;
+      value = λ x h. ≤±-one_plus_square c;
+      slope = λ x h. with [ c ] λ ρ e₀. rw e₀ (
+          simp (reify, fold-rat ρ)
+            let all = square (var 0) in
+              (lin all unfold follows in tt, lin all unfold follows in tt));
+      rest = λ x y h k. with [ c, x, y ] λ ρ e₀ e₁ e₂.
+          rw (e₀, e₁, e₂)
+            (simp (reify, fold-rat ρ)
+              let all = square ((var 2) ⊕ ⊖ (var 1)) & square ((var 0) ⊗ ((var 2) ⊕ ⊖ (var 1))) in
+                (lin all unfold follows in tt, lin all unfold follows in tt));
+    }
 
-mod _ {ℓ} (I : Type ℓ) (l r : I → ℚ) where
-  FiniteCover-join :
-      (a s t b : ℝ) → s < t → FiniteCover I l r a t → FiniteCover I l r s b → FiniteCover I l r a b
-  FiniteCover-join a s t b h u v = ∥∥₁_elim u ∥∥₁_prop λ (m, f, F). ∥∥₁_map v λ (n, g, G).
-      (Nat.◌+◌ (suc m) n, append m f g,
-        λ x (i, j). ∥∥₁_elim (<_cotrans s t x h) ∥∥₁_prop λ w. elim w [
-          | inl late ↦ ∥∥₁_map (G x (≤_of_< s x late, j)) λ (k, b, p, q). (Nat.◌+◌ (suc m) k, omega,
-              subst⁻¹ (λ c. rat (l c) < x) (append_right m f g k) p,
-              subst⁻¹ (λ c. x < rat (r c)) (append_right m f g k) q)
-          | inr early ↦ ∥∥₁_map (F x (i, ≤_of_< x t early)) λ (k, b, p, q). (k, omega,
-              subst⁻¹ (λ c. rat (l c) < x) (append_left m f g k b) p,
-              subst⁻¹ (λ c. x < rat (r c)) (append_left m f g k b) q)
-        ])
+    pub identity : Deriv a b (λ x. x) λ x. 𝟙
+    identity = record {
+      bound = 𝟙 + a * a + b * b;
+      value = λ x h. with [ a, b, x ] λ ρ e₀ e₁ e₂.
+          ≤±-one_plus_square b
+          ▸ ≤±-one_plus_square a
+          ▸ h
+          ▸ rw (e₀, e₁, e₂)
+              (simp (reify, fold-rat ρ)
+                λ h₀ h₁ h₂.
+                  let all =
+                    h₀.0 & h₀.1 & h₁.0 & h₁.1 & h₂.0 & h₂.1 & square (var 0) & square (var 1) in
+                  (lin all unfold follows in tt, lin all unfold follows in tt));
+      slope = λ x h. with [ a, b ] λ ρ e₀ e₁.
+          rw (e₀, e₁)
+            (simp (reify, fold-rat ρ)
+              let all = square (var 0) & square (var 1) in
+                (lin all unfold follows in tt, lin all unfold follows in tt));
+      rest = λ x y h k. with [ a, b, x, y ] λ ρ e₀ e₁ e₂ e₃.
+          rw (e₀, e₁, e₂, e₃)
+            (simp (reify, fold-rat ρ)
+              let all =
+                  square ((var 3) ⊕ ⊖ (var 2))
+                  & square ((var 0) ⊗ ((var 3) ⊕ ⊖ (var 2)))
+                  & square ((var 1) ⊗ ((var 3) ⊕ ⊖ (var 2))) in
+                (lin all unfold follows in tt, lin all unfold follows in tt));
+    }
 
-  -- each closed interval inside (a, b) has a finite cover
-  abbrev Finite : ℚ → ℚ → Type _
-  Finite a b = (c d : ℚ) → a <ℚ c → c ≤ℚ d → d <ℚ b → FiniteCover I l r (rat c) (rat d)
+    pub minus : {f f' : R → R} → Deriv a b f f' → Deriv a b (λ x. neg (f x)) λ x. neg (f' x)
+    minus {f} {f'} d = record {
+      bound = d.bound;
+      value = λ x h. ≤±-neg _ _ (d.value x h);
+      slope = λ x h. ≤±-neg _ _ (d.slope x h);
+      rest = λ x y h k. with [ f x, f y, f' x, x, y, d.bound ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅.
+          d.rest x y h k
+          ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅)
+              (simp reify λ h₀.
+                let all = h₀.0 & h₀.1 in
+                (lin all unfold follows in tt, lin all unfold follows in tt));
+    }
 
-  Finite-prop : (a b : ℚ) → IsProp (Finite a b)
-  Finite-prop a b = Π_prop λ c. Π_prop λ d. Π_prop λ h. Π_prop λ k. Π_prop λ g. ∥∥₁_prop
+    pub plus : {f f' g g' : R → R}
+        → Deriv a b f f'
+        → Deriv a b g g'
+        → Deriv a b (λ x. f x + g x) λ x. f' x + g' x
+    plus {f} {f'} {g} {g'} d e = record {
+      bound = d.bound + e.bound;
+      value = λ x h. ≤±-add _ _ _ _ (d.value x h) (e.value x h);
+      slope = λ x h. ≤±-add _ _ _ _ (d.slope x h) (e.slope x h);
+      rest = λ x y h k.
+          with [ f x, f y, f' x, g x, g y, g' x, x, y, d.bound, e.bound ]
+            λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆ e₇ e₈ e₉.
+              e.rest x y h k
+              ▸ d.rest x y h k
+              ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₈, e₉)
+                  (simp reify λ h₀ h₁.
+                    let all = h₀.0 & h₀.1 & h₁.0 & h₁.1 in
+                    (lin all unfold follows in tt, lin all unfold follows in tt));
+    }
 
-  Finite-overlap : (a b a' b' : ℚ) → a' <ℚ b → Finite a b → Finite a' b' → Finite a b'
-  Finite-overlap a b a' b' o u v c d h k g = elim (≤_dec b d) [
-    | inr early ↦ u c d h k early
-    | inl late ↦ elim (≤_dec c a') [
-      | inr past ↦ v c d past k g
-      | inl before ↦
-          let s = Q'.middle a' b in
-          let a's = Q'.<-middle a' b o in
-          let sb = Q'.middle-< a' b o in
-          let st = Q'.<-middle s b sb in
-          FiniteCover-join _ _ _ _ ((rat-lt ℝ _ _).0 st)
-            (u c _ h (total _ c (Q'.<_of_≤_of_< c a' _ before (Q'.<_trans a' s _ a's st)))
-              (Q'.middle-< s b sb))
-            (v s d a's (total d s (Q'.<_of_<_of_≤ s b d sb late)) g)
-    ]
-  ]
+  apart : (a b x y : R) → In a b x → In a b y → y - x ≤± b - a
+  apart a b x y h k = with [ a, b, x, y ] λ ρ e₀ e₁ e₂ e₃.
+      k
+      ▸ h
+      ▸ rw (e₀, e₁, e₂, e₃)
+          (simp reify λ h₀ h₁.
+            let all = h₀.0 & h₀.1 & h₁.0 & h₁.1 in
+            (lin all unfold follows in tt, lin all unfold follows in tt))
 
-  finite : (a b : ℚ) → Covers I l r a b → Finite a b
-  finite a b t = elim t as (λ a b t. Finite a b) [
-    | member i ↦ λ c d h k g. ∣ (0, λ n. i,
-        λ x (p, q). ∣ (0, omega, <_of_<_of_≤ _ _ x ((rat-lt ℝ _ c).0 h) p,
-          <_of_≤_of_< x _ _ q ((rat-lt ℝ d _).0 g)) ∣₁) ∣₁
-    | inside a b a' b' p q (t → u) ↦
-        λ c d h k g. u c d (Q'.<_of_≤_of_< a' a c p h) k (Q'.<_of_<_of_≤ d b b' g q)
-    | overlap a b a' b' o (s → u) (t → v) ↦ Finite-overlap a b a' b' o u v
-    | within a b (t → u) ↦ λ c d h k g.
-        let left = Q'.middle-< a c h in
-        let right = Q'.<-middle d b g in
-        u _ _ (Q'.<-middle a c h) (Q'.<_trans _ c _ left (Q'.<_of_≤_of_< c d _ k right))
-          (Q'.middle-< d b g) c d left k right
-    | squash a b (x → u) (y → v) j ↦ Finite-prop a b u v j
-  ]
+  times_rest : (fx fy f' gx gy g' h B C w : R)
+      → fy - fx - h * f' ≤± B * (h * h)
+      → gy - gx - h * g' ≤± C * (h * h)
+      → fx ≤± B
+      → f' ≤± B
+      → gy ≤± C
+      → g' ≤± C
+      → h ≤± w
+      → fy * gy - fx * gx - h * (f' * gx + fx * g') ≤± B * C * (whole 3 + w) * (h * h)
+  times_rest fx fy f' gx gy g' h B C w E E' bf bf' bg bg' bh =
+      with [ fx, fy, f', gx, gy, g', h, B, C, w ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆ e₇ e₈ e₉.
+        ≤±-add _ _ _ _ (≤±-add _ _ _ _ (≤±-mul _ _ _ _ E bg) (≤±-mul _ _ _ _ bf E')) (
+          ≤±-add _ _ _ _ (≤±-mul _ _ _ _ (≤±-square h) (≤±-mul _ _ _ _ bf' bg'))
+            (≤±-mul _ _ _ _ (≤±-mul _ _ _ _ bh bf') E'))
+        ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₈, e₉)
+            (simp (reify, fold-rat ρ)
+              λ h₀.
+                let all = h₀.0 & h₀.1 in
+                (lin all unfold follows in tt, lin all unfold follows in tt))
 
-  pub heine_borel : (a b c d : ℚ)
-      → a <ℚ c
-      → c ≤ℚ d
-      → d <ℚ b
-      → Covers I l r a b
-      → FiniteCover I l r (rat c) (rat d)
-  heine_borel a b c d h k g t = finite a b t c d h k g
+  pub times : {a b : R} {f f' g g' : R → R}
+      → Deriv a b f f'
+      → Deriv a b g g'
+      → Deriv a b (λ x. f x * g x) λ x. f' x * g x + f x * g' x
+  times {a} {b} {f} {f'} {g} {g'} d e = record {
+    bound = d.bound * e.bound * (whole 3 + (b - a));
+    value = λ x h.
+        let p = ≤±-mul _ _ _ _ (d.value x h) (e.value x h) in
+        ≤±_more _ _ _ p (
+          with [ d.bound, e.bound, a, b ] λ ρ e₀ e₁ e₂ e₃.
+            ≤_trans _ _ _ h.0 h.1
+            ▸ ≤±_nonneg _ _ p
+            ▸ rw (e₀, e₁, e₂, e₃)
+                (simp (reify, fold-rat ρ) λ h₀ h₁. lin (h₀ & h₁ & h₀ ✕ h₁) unfold follows in tt));
+    slope = λ x h.
+        let p = ≤±-mul _ _ _ _ (d.value x h) (e.value x h) in
+        ≤±_more _ _ _
+          (≤±-add _ _ _ _ (≤±-mul _ _ _ _ (d.slope x h) (e.value x h))
+            (≤±-mul _ _ _ _ (d.value x h) (e.slope x h)))
+          (with [ d.bound, e.bound, a, b ] λ ρ e₀ e₁ e₂ e₃.
+            ≤_trans _ _ _ h.0 h.1
+            ▸ ≤±_nonneg _ _ p
+            ▸ rw (e₀, e₁, e₂, e₃)
+                (simp (reify, fold-rat ρ) λ h₀ h₁. lin (h₀ & h₁ & h₀ ✕ h₁) unfold follows in tt));
+    rest = λ x y h k.
+        times_rest (f x) (f y) (f' x) (g x) (g y) (g' x) (y - x) d.bound e.bound (b - a)
+          (d.rest x y h k) (e.rest x y h k) (d.value x h) (d.slope x h) (e.value y k) (e.slope x h)
+          (apart a b x y h k);
+  }
 
--- a cover of the members of a cover
-mod _ {ℓ ℓ'} {I : Type ℓ} {J : Type ℓ'} (l r : I → ℚ) (l' r' : J → ℚ)
-    (h : (j : J) → Covers I l r (l' j) (r' j)) where
-  pub Covers-trans : (a b : ℚ) → Covers J l' r' a b → Covers I l r a b
-  Covers-trans a b t = elim t as (λ a b t. Covers I l r a b) [
-    | member j ↦ h j
-    | inside a b c d p q (t → u) ↦ inside a b c d p q u
-    | overlap a b c d o (s → u) (t → v) ↦ overlap a b c d o u v
-    | within a b (t → u) ↦ within a b u
-    | squash a b (x → u) (y → v) j ↦ squash a b u v j
-  ]
+  pub scaled :
+      {a b : R} {f f' : R → R} (c : R) → Deriv a b f f' → Deriv a b (λ x. c * f x) λ x. c * f' x
+  scaled {f} {f'} c d =
+      same _ _ (λ x h. refl)
+        (λ x h. with [ f x, f' x, c ] λ ρ e₀ e₁ e₂.
+          rw (e₀, e₁, e₂) (simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)))
+        (times (constant c) d)
 
--- a cover that is built holds each point
-mod _ {ℓ} (I : Type ℓ) (l r : I → ℚ) where
-  abbrev pub Holds : ℚ → ℚ → Type (ℓ ⊔ 1)
-  Holds a b = (x : ℝ) → rat a < x → x < rat b → ∥ ((i : I) × (rat (l i) < x) × (x < rat (r i))) ∥₁
+  step_squared : (k g' h C w : R)
+      → k - h * g' ≤± C * (h * h)
+      → g' ≤± C
+      → h ≤± w
+      → k * k ≤ whole 2 * (C * C) * (𝟙 + w * w) * (h * h)
+  step_squared k g' h C w E bg bh = with [ k, g', h, C, w ] λ ρ e₀ e₁ e₂ e₃ e₄.
+      (mul_mono _ _ _ (square_nonneg (C * h)) (≤±-mul _ _ _ _ bh bh).1)
+      ▸ (mul_mono _ _ _ (square_nonneg h) (≤±-mul _ _ _ _ bg bg).1)
+      ▸ ((≤±-mul _ _ _ _ E E).1)
+      ▸ rw (e₀, e₁, e₂, e₃, e₄)
+          (simp (reify, fold-rat ρ)
+            λ h₀ h₁ h₂.
+              lin (h₀ & h₁ & h₂ & square ((var 0) ⊕ ⊖ (con (nat 2) ⊗ (var 2) ⊗ (var 1))))
+                unfold follows in tt)
 
-  Holds-prop : (a b : ℚ) → IsProp (Holds a b)
-  Holds-prop a b = Π_prop λ x. Π_prop λ h. Π_prop λ k. ∥∥₁_prop
+  after_rest : (fy fx f' k g' h B C w : R)
+      → fy - fx - k * f' ≤± B * (k * k)
+      → k - h * g' ≤± C * (h * h)
+      → f' ≤± B
+      → g' ≤± C
+      → h ≤± w
+      → fy - fx - h * (f' * g') ≤± B * (𝟙 + C + whole 2 * (C * C) * (𝟙 + w * w)) * (h * h)
+  after_rest fy fx f' k g' h B C w E E' bf bg bh =
+      with [ fy, fx, f', k, g', h, B, C, w ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆ e₇ e₈.
+        mul_nonneg _ _ (≤±_nonneg _ _ bf) (square_nonneg h)
+        ▸ mul_mono _ _ _ (≤±_nonneg _ _ bf) (step_squared k g' h C w E' bg bh)
+        ▸ ≤±-mul _ _ _ _ E' bf
+        ▸ E
+        ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₈)
+            (simp (reify, fold-rat ρ)
+              λ h₀ h₁ h₂ h₃.
+                let all = h₀.0 & h₀.1 & h₁.0 & h₁.1 & h₂ & h₃ in
+                (lin all unfold follows in tt, lin all unfold follows in tt))
 
-  pub pointwise_of_Covers : (a b : ℚ) → Covers I l r a b → Holds a b
-  pointwise_of_Covers a b t = elim t as (λ a b t. Holds a b) [
-    | member i ↦ λ x p q. ∣ (i, p, q) ∣₁
-    | inside a b c d p q (t → u) ↦ λ x h k.
-        u x (<_of_≤_of_< _ _ x (rat_mono ℝ _ _ p) h) (<_of_<_of_≤ x _ _ k (rat_mono ℝ _ _ q))
-    | overlap a b c d o (s → u) (t → v) ↦ λ x h k.
-        ∥∥₁_elim (<_cotrans _ _ x ((rat-lt ℝ c b).0 o)) ∥∥₁_prop
-          λ w. elim w [ inl e ↦ v x e k | inr e ↦ u x h e ]
-    | within a b (t → u) ↦ λ x h k. ∥∥₁_elim (archimedean _ _ h) ∥∥₁_prop λ (c, i, j).
-        ∥∥₁_elim (archimedean _ _ k) ∥∥₁_prop λ (d, m, n).
-          u c d ((rat-lt ℝ a c).1 i) ((rat-lt ℝ c d).1 (<_trans _ _ _ j m)) ((rat-lt ℝ d b).1 n) x j
-            m
-    | squash a b (x → u) (y → v) j ↦ Holds-prop a b u v j
-  ]
+  -- the chain rule
+  pub after : {a b c e : R} {f f' g g' : R → R}
+      → Deriv c e f f'
+      → Deriv a b g g'
+      → ((x : R) → In a b x → In c e (g x))
+      → Deriv a b (λ x. f (g x)) λ x. f' (g x) * g' x
+  after {a} {b} {f} {f'} {g} {g'} df dg into = record {
+    bound = df.bound * (𝟙 + dg.bound + whole 2 * (dg.bound * dg.bound) * (𝟙 + (b - a) * (b - a)));
+    value = λ x h.
+        let p = df.value (g x) (into x h) in
+        ≤±_more _ _ _ p (
+          with [ df.bound, dg.bound, b - a ] λ ρ e₀ e₁ e₂.
+            ≤±_nonneg _ _ (dg.value x h)
+            ▸ ≤±_nonneg _ _ p
+            ▸ rw (e₀, e₁, e₂)
+                (simp (reify, fold-rat ρ)
+                  λ h₀ h₁.
+                    lin (h₀ ✕ h₁ & h₀ ✕ square (var 1) & h₀ ✕ square ((var 1) ⊗ (var 2)))
+                      unfold follows in tt));
+    slope = λ x h.
+        let p = df.slope (g x) (into x h) in
+        ≤±_more _ _ _ (≤±-mul _ _ _ _ p (dg.slope x h)) (
+          with [ df.bound, dg.bound, b - a ] λ ρ e₀ e₁ e₂.
+            ≤±_nonneg _ _ p
+            ▸ rw (e₀, e₁, e₂)
+                (simp (reify, fold-rat ρ)
+                  λ h₀.
+                    lin (h₀ & h₀ ✕ square (var 1) & h₀ ✕ square ((var 1) ⊗ (var 2)))
+                      unfold follows in tt));
+    rest = λ x y h k.
+        after_rest (f (g y)) (f (g x)) (f' (g x)) (g y - g x) (g' x) (y - x) df.bound dg.bound
+          (b - a) (df.rest (g x) (g y) (into x h) (into y k)) (dg.rest x y h k)
+          (df.slope (g x) (into x h)) (dg.slope x h) (apart a b x y h k);
+  }
+
+  pub power : {a b : R} (n : ℕ) → Deriv a b (λ x. x ^ suc n) λ x. whole (suc n) * x ^ n
+  power zero =
+      same _ _
+        (λ x h.
+          with [ x ] λ ρ e₀. rw e₀ (simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)))
+        (λ x h.
+          with [ 𝟘 {R = R} ] λ ρ e₀. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt))
+        identity
+  power (suc n) =
+      same _ _ (λ x h. refl)
+        (λ x h. with [ x ^ n, whole (suc (suc n)), whole (suc n), x ] λ ρ e₀ e₁ e₂ e₃.
+          whole-suc {R = R} (suc n)
+          ▸ rw (e₀, e₁, e₂, e₃)
+              (simp (reify, fold-rat ρ)
+                λ h₀. to_≡ (lin (multiple ((var 3) ⊗ (var 0)) (of_≡ h₀)) unfold follows in tt)))
+        (times identity (power n))
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ where
+  -- ---- the mean value inequality
+  mod _ {a b : R} {f f' : R → R} (d : Deriv a b f f') where
+    halved : (lo : R) (n : ℕ) (x y : R)
+        → In a b x
+        → In a b y
+        → x ≤ y
+        → ((t : R) → In x y t → lo ≤ f' t)
+        → lo * (y - x) - (f y - f x) ≤ d.bound * ((y - x) * (y - x)) * ½ ^ n
+    halved lo zero x y hx hy h s =
+        with [ f x, f y, f' x, d.bound, lo, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆.
+          s x (≤_refl x, h)
+          ▸ h
+          ▸ ((d.rest x y hx hy).0)
+          ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆)
+              (simp (reify, fold-rat ρ)
+                λ h₀ h₁ h₂. lin (h₀ & h₁ & h₂ & h₁ ✕ h₂) unfold follows in tt)
+    halved lo (suc n) x y hx hy h s =
+        let m = ½ * (x + y) in
+        let xm : x ≤ ½ * (x + y) =
+          with [ x, y ] λ ρ e₀ e₁.
+            h ▸ rw (e₀, e₁) (simp (reify, fold-rat ρ) λ h₀. lin h₀ unfold follows in tt) in
+        let my : ½ * (x + y) ≤ y =
+          with [ x, y ] λ ρ e₀ e₁.
+            h ▸ rw (e₀, e₁) (simp (reify, fold-rat ρ) λ h₀. lin h₀ unfold follows in tt) in
+        let hm : In a b m = (≤_trans _ _ _ hx.0 xm, ≤_trans _ _ _ my hy.1) in
+        with [ f x, f y, f (½ * (x + y)), d.bound, ½ ^ n, lo, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆ e₇.
+          halved lo n (½ * (x + y)) y hm hy my (λ t ht. s t (≤_trans _ _ _ xm ht.0, ht.1))
+          ▸ halved lo n x (½ * (x + y)) hx hm xm (λ t ht. s t (ht.0, ≤_trans _ _ _ ht.1 my))
+          ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆, e₇)
+              (simp (reify, fold-rat ρ) λ h₀ h₁. lin (h₀ & h₁) unfold follows in tt)
+
+    pub rises : (lo x y : R)
+        → In a b x
+        → In a b y
+        → x ≤ y
+        → ((t : R) → In x y t → lo ≤ f' t)
+        → lo * (y - x) ≤ f y - f x
+    rises lo x y hx hy h s = with [ f x, f y, lo, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄.
+        below_halves _ _ (λ n. halved lo n x y hx hy h s)
+        ▸ rw (e₀, e₁, e₂, e₃, e₄) (simp (reify, fold-rat ρ) λ h₀. lin h₀ unfold follows in tt)
+
+  mod _ {a b : R} {f f' : R → R} (d : Deriv a b f f') where
+    pub rises_at_most : (hi x y : R)
+        → In a b x
+        → In a b y
+        → x ≤ y
+        → ((t : R) → In x y t → f' t ≤ hi)
+        → f y - f x ≤ hi * (y - x)
+    rises_at_most hi x y hx hy h s = with [ f x, f y, hi, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄.
+        rises (minus d) (neg hi) x y hx hy h (λ t ht.
+          with [ f' t, hi ]
+            λ ρ e₀ e₁. s t ht ▸ rw (e₀, e₁) (simp reify λ h₀. lin h₀ unfold follows in tt))
+        ▸ rw (e₀, e₁, e₂, e₃, e₄) (simp reify λ h₀. lin h₀ unfold follows in tt)
+
+    pub moves_at_most : (l x y : R)
+        → In a b x
+        → In a b y
+        → x ≤ y
+        → ((t : R) → In x y t → f' t ≤± l)
+        → f y - f x ≤± l * (y - x)
+    moves_at_most l x y hx hy h s = with [ f x, f y, l, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄.
+        rises_at_most l x y hx hy h (λ t ht. (s t ht).1)
+        ▸ rises d (neg l) x y hx hy h (λ t ht. (s t ht).0)
+        ▸ rw (e₀, e₁, e₂, e₃, e₄)
+            (simp reify λ h₀ h₁.
+              let all = h₀ & h₁ in (lin all unfold follows in tt, lin all unfold follows in tt))
+
+    pub monotone :
+        (x y : R) → In a b x → In a b y → x ≤ y → ((t : R) → In x y t → 𝟘 ≤ f' t) → f x ≤ f y
+    monotone x y hx hy h s = with [ f x, f y, x, y ] λ ρ e₀ e₁ e₂ e₃.
+        rises d 𝟘 x y hx hy h s
+        ▸ rw (e₀, e₁, e₂, e₃) (simp (reify, fold-rat ρ) λ h₀. lin h₀ unfold follows in tt)
+
+    pub antitone :
+        (x y : R) → In a b x → In a b y → x ≤ y → ((t : R) → In x y t → f' t ≤ 𝟘) → f y ≤ f x
+    antitone x y hx hy h s = with [ f x, f y, x, y ] λ ρ e₀ e₁ e₂ e₃.
+        rises_at_most 𝟘 x y hx hy h s
+        ▸ rw (e₀, e₁, e₂, e₃) (simp (reify, fold-rat ρ) λ h₀. lin h₀ unfold follows in tt)
+
+  -- a function with slope 0 is constant
+  pub flat : {f f' : R → R} → DerivEverywhere f f' → ((t : R) → f' t ≡ 𝟘) → (x y : R) → f x ≡ f y
+  flat {f} {f'} d z x y = ≤_cases x y (≡_stable _ _) (go x y) λ h. sym (go y x h)
+    where
+      go : (x y : R) → x ≤ y → f x ≡ f y
+      go x y h =
+          ≤_antisymm _ _
+            (monotone (d x y) x y (≤_refl x, h) (h, ≤_refl y) h λ t ht. ≤_of_≡ _ _ (sym (z t)))
+            (antitone (d x y) x y (≤_refl x, h) (h, ≤_refl y) h λ t ht. ≤_of_≡ _ _ (z t))
+
+  -- a bound on the second derivative bounds the remainder
+  pub rest_by_second : {a b : R} {f f' f'' : R → R}
+      → Deriv a b f f'
+      → Deriv a b f' f''
+      → (l : R) → ((t : R) → In a b t → f'' t ≤± l)
+      → (x y : R) → In a b x
+      → In a b y
+      → f y - f x - (y - x) * f' x ≤± l * ((y - x) * (y - x))
+  rest_by_second {a} {b} {f} {f'} {f''} d e l s x y hx hy = ≤_cases x y (≤±_stable _ _) right left
+    where
+      L : 𝟘 ≤ l
+      L = ≤±_nonneg _ _ (s x hx)
+
+      right : x ≤ y → f y - f x - (y - x) * f' x ≤± l * ((y - x) * (y - x))
+      right h =
+          let near : (t : R) → In x y t → In (f' x - l * (y - x)) (f' x + l * (y - x)) (f' t) =
+            λ t ht.
+              let inside : (u : R) → In x t u → In a b u =
+                λ u hu. (≤_trans _ _ _ hx.0 hu.0, ≤_trans _ _ _ hu.1 (≤_trans _ _ _ ht.1 hy.1)) in
+              with [ f' x, f' t, l, x, y, t ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅.
+                mul_mono _ _ _ L ht.1
+                ▸ moves_at_most e l x t hx (inside t (ht.0, ≤_refl t)) ht.0
+                    (λ u hu. s u (inside u hu))
+                ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅)
+                    (simp reify λ h₀ h₁.
+                      let all = h₀.0 & h₀.1 & h₁ in
+                      (lin all unfold follows in tt, lin all unfold follows in tt)) in
+          with [ f x, f y, f' x, l, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅.
+            rises_at_most d _ x y hx hy h (λ t ht. (near t ht).1)
+            ▸ rises d _ x y hx hy h (λ t ht. (near t ht).0)
+            ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅)
+                (simp reify λ h₀ h₁.
+                  let all = h₀ & h₁ in (lin all unfold follows in tt, lin all unfold follows in tt))
+
+      left : y ≤ x → f y - f x - (y - x) * f' x ≤± l * ((y - x) * (y - x))
+      left h =
+          let near : (t : R) → In y x t → In (f' x - l * (x - y)) (f' x + l * (x - y)) (f' t) =
+            λ t ht.
+              let inside : (u : R) → In t x u → In a b u =
+                λ u hu. (≤_trans _ _ _ hy.0 (≤_trans _ _ _ ht.0 hu.0), ≤_trans _ _ _ hu.1 hx.1) in
+              with [ f' x, f' t, l, x, y, t ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅.
+                mul_mono _ _ _ L ht.0
+                ▸ moves_at_most e l t x (inside t (≤_refl t, ht.1)) hx ht.1
+                    (λ u hu. s u (inside u hu))
+                ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅)
+                    (simp reify λ h₀ h₁.
+                      let all = h₀.0 & h₀.1 & h₁ in
+                      (lin all unfold follows in tt, lin all unfold follows in tt)) in
+          with [ f x, f y, f' x, l, x, y ] λ ρ e₀ e₁ e₂ e₃ e₄ e₅.
+            rises_at_most d _ y x hy hx h (λ t ht. (near t ht).1)
+            ▸ rises d _ y x hy hx h (λ t ht. (near t ht).0)
+            ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅)
+                (simp reify λ h₀ h₁.
+                  let all = h₀ & h₁ in (lin all unfold follows in tt, lin all unfold follows in tt))

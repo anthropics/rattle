@@ -1,90 +1,90 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading a recipe's steps, and the values that they name.
+-- What only a function's steps ask for: methods, constants and vtables.
 
-from Prim.Native.Nat use suc, zero, ℕ
+from RattleTableRuntime.Intern use short_key
 from RattleTableRuntime.Language use
-    Expression, Name, Procedure, Statement, built_in, entry, if_else, masked, no_room, operation,
-    past, return, scratch, set_scratch, target, ◌⨾◌
+    Procedure, apply, fill, find_method, force_terms, if_else, impl_of, intern, is_witness, lay_out,
+    method_entry, no_room, no_value, overflow, past, resolve, return, target, vtable_of, ◌⨾◌
 from RattleTableRuntime.Notation use
-    #, call, compare_exchange, for, procedure, slot, when, word, ◌!=◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
-    ◌:=◌, ◌<◌, ◌==◌
+    #, call, compare_exchange, for, procedure, read, slot, try_call, when, word, ◌!=◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌:=◌, ◌==◌, ◌≤◌
+from RattleTableRuntime.Operands use head_of, item_count, piece, repeat, return_call, unit
+from RattleTableRuntime.Scratch use draft, first_run, item_frame
 from RattleTables.Format use
-    argument_count_unit, argument_operand, first_argument, first_constant, kind_unit, layout_slots,
-    plain_kind, register_operand, scalar_words, slot_operand, table_unit
-from std.List use List
+    argument_count_unit, constant_count_unit, first_argument, first_part, forwarded, impl_header,
+    in_static, method_count_unit, part_count_unit, uncallable_head, vtable_flag
+from std.List use [], ◌∷◌
 
-abbrev pub address_in : Expression → Expression
-address_in n = operation masked n (# 0xFFFF_FFFF_FFFF)
+-- Gives a method's descriptor. The last three are a run of more arguments.
+abbrev pub find_method_procedure : Procedure
+find_method_procedure = procedure 5 3 λ witness index frame more count recipe at function.
+    call recipe impl_of [ witness ]
+    ⨾ when (unit recipe method_count_unit ≤ index) no_value
+    ⨾ draft item_frame [ witness, recipe ]
+    ⨾ call at force_terms
+        [ # item_frame, piece recipe (index + # impl_header + unit recipe part_count_unit) ]
+    ⨾ at := past at (# 1)
+    ⨾ function := target at (# 2)
+    ⨾ when (item_count at - # 2 + count != unit function argument_count_unit)
+        (return_call at intern [ # uncallable_head, # 0, overflow ])
+    ⨾ draft first_run [ # item_frame, past at (# 6), item_count at - # 2, frame, more, count ]
+    ⨾ return_call at apply [ function, # 0 ]
 
-abbrev pub head_of : (table : Expression) → Expression
-head_of table = address_in (word table (# 0))
+-- A method that is too deep overflows here, so a call needs no test. A witness that lacks some
+-- arguments has no methods, but a `dyn` may have it as a part.
+abbrev pub method_entry_procedure : Procedure
+method_entry_procedure = procedure 5 1 λ witness index frame more count found.
+    try_call found find_method [ witness, index, frame, more, count ]
+    ⨾ when (found != # 0) (return found)
+    ⨾ try_call found impl_of [ witness ]
+    ⨾ when (found != # 0) no_room
+    ⨾ return_call found intern [ # uncallable_head, # 0, overflow ]
 
-abbrev pub argument : (table : Expression) (index : ℕ) → Expression
-argument table zero = word table (# first_argument)
-argument table (suc _) = word table (# (suc first_argument))
+-- Gives a constant's address. An impl may forward it to one of its arguments.
+abbrev pub find_constant_procedure : Procedure
+find_constant_procedure = procedure 2 2 λ witness index at turn. repeat turn (
+    call at is_witness [ witness ]
+    ⨾ when (at == # 0) no_value
+    ⨾ at := head_of witness
+    ⨾ when (unit at constant_count_unit ≤ index) no_value
+    ⨾ at := past at
+        (index * # 5 + # impl_header + unit at part_count_unit + unit at method_count_unit)
+    ⨾ when (unit at 0 == # in_static) (return (target at (# 1)))
+    ⨾ witness := word witness (unit at 1 + # first_argument)
+    ⨾ when (witness == # 1) no_value
+    ⨾ when (unit at 0 != # forwarded) (return (witness + # 8 * # first_argument))
+    ⨾ index := unit at 2)
 
-abbrev pub unit : (at : Expression) (index : ℕ) → Expression
-unit at index = entry at (# index)
+-- Gives a witness's vtable, with its methods. They are filled in order, as its parts are.
+abbrev pub vtable_of_procedure : Procedure
+vtable_of_procedure = procedure 1 4 λ witness table count i n.
+    n := head_of witness
+    ⨾ count := unit n method_count_unit
+    ⨾ short_key 1 [ witness ]
+    ⨾ call table intern [ n + # vtable_flag, # 1, # 0 ]
+    ⨾ when (count == # 0) (return table)
+    ⨾ read n (slot table (count - # 1))
+    ⨾ when (n == # 0) (
+        for i count
+          (call n method_entry [ witness, i, # 0, # 0, # 0 ] ⨾ call n fill [ table, i, n ]))
+    ⨾ return table
 
--- Where the position in that unit leads.
-abbrev pub piece : (recipe index : Expression) → Expression
-piece recipe index = past recipe (entry recipe index)
-
-abbrev pub opcode : (step : Expression) → Expression
-opcode step = unit step 0 % # 16
-
-abbrev pub item_count : (step : Expression) → Expression
-item_count step = unit step 0 / # 16
-
-abbrev pub items : (step : Expression) → Expression
-items step = past step (# 4)
-
-abbrev pub next_step : (step : Expression) → Expression
-next_step step = past step (item_count step + # 4)
-
--- The table of a type with no parameters.
-abbrev pub constant_table : (recipe : Expression) → Expression
-constant_table recipe = piece recipe (# table_unit)
-
--- A loop that ends by returning. Running out counts as running out of room, so no proof needs it to
--- make progress.
-abbrev pub repeat : (counter : Expression) → Statement → Statement
-repeat counter body = for counter (# 0x4000_0000_0000_0000) body ⨾ no_room
-
-abbrev pub return_call : (value : Expression) → Name → List Expression → Statement
-return_call value name arguments = call value name arguments ⨾ return value
-
-abbrev pub number_at_procedure : Procedure
-number_at_procedure = procedure 1 0 λ at.
-    return (((unit at 3 * # 0x10000 + unit at 2) * # 0x10000 + unit at 1) * # 0x10000 + unit at 0)
-
-abbrev pub fetch_procedure : Procedure
-fetch_procedure = procedure 2 3 λ frame operand index table recipe.
-    index := operand / # 4
-    ⨾ operand := operand % # 4
-    ⨾ when (operand == # register_operand) (return (word scratch (frame + # 2 + index)))
-    ⨾ table := word scratch frame
-    ⨾ when (operand == # argument_operand) (return (word table (index + # first_argument)))
-    ⨾ recipe := word scratch (frame + # 1)
-    ⨾ when (operand == # slot_operand) (
-        when (unit recipe kind_unit == # plain_kind) (return (word table (index - # 1)))
-        ⨾ return (slot table index))
-    ⨾ when (index < # first_constant)
-        (return (built_in + (index * # scalar_words + # layout_slots) * # 8))
-    ⨾ recipe := target recipe ((index - # first_constant) * # 4)
-    ⨾ when (unit recipe argument_count_unit != # 0) no_room
-    ⨾ return (constant_table recipe)
-
--- Threads that race to fill a slot have the same value for it.
-abbrev pub put_procedure : Procedure
-put_procedure = procedure 3 3 λ frame operand value index table old.
-    index := operand / # 4
-    ⨾ when (operand % # 4 == # register_operand)
-        (set_scratch (frame + # 2 + index) value ⨾ return (# 0))
-    ⨾ table := word scratch frame
-    ⨾ if_else (unit (word scratch (frame + # 1)) kind_unit == # plain_kind)
-        (compare_exchange old (word table (index - # 1)) (# 0) value)
-        (compare_exchange old (slot table index) (# 0) value)
-    ⨾ return (# 0)
+-- The same, with its parts too.
+abbrev pub share_procedure : Procedure
+share_procedure = procedure 1 5 λ witness table count i part n.
+    call n is_witness [ witness ]
+    ⨾ when (n == # 0) no_room
+    ⨾ call table vtable_of [ witness ]
+    ⨾ count := unit (head_of witness) part_count_unit
+    ⨾ when (count == # 0) (return table)
+    ⨾ read n (word table (count - # 1 + # first_part))
+    ⨾ when (n != # 0) (return table)
+    ⨾ for i count (
+        try_call part resolve [ witness, i ]
+        ⨾ when (part != # 0) (
+            call n is_witness [ part ]
+            ⨾ if_else (n == # 1) (call part vtable_of [ part ]) (try_call n lay_out [ part ])
+            ⨾ compare_exchange n (word table (i + # first_part)) (# 0) part))
+    ⨾ return table

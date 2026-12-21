@@ -1,64 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a copy's description says.
+-- The tables in statics, which the start code fills in.
 
 from Prim.Native.Nat use ℕ
-from Rattle.codegen.types use unit-Named as Named
-from Rattle.mir.specs.Items use function_of
-from Rattle.mir.specs.Types.Items.ItemFunction use Function
-from Rattle.table_linking.specs.Written use Use
-from RattleLanguage.Options use all, is_some, traverse
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use ◌⨾◌
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate, lookup
-from RattleLanguage.Value use Callee
+from Rattle.link.specs.Link use definitions_of
+from Rattle.object.specs.Object use Object
+from Rattle.runtime.specs.Routines use Hole
+from Rattle.x64_linking.specs.Fills use holes_of
+from RattleLanguage.Syntax use
+    Constant, Constants, aggregate_constant, function_constant, next_constant, no_constants,
+    repeat_constant, table_constant
 from RattleTables.Table use IsIn
-from std.Bool use true
-from std.List use List, [], map
-from std.Option use Option, none, some
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, not
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- The terms have these values in every program.
-pub record AlwaysEvaluate (generics : Mir.Generics) : Type 0 where
-  pub environment : Environment
-  pub are_these : (declarations : Declarations)
-      → declarations.target ≡ x86_64
-      → instantiate declarations generics [] ≡ some environment
-  pub lack_none : all is_some environment ≡ true
+-- A zero for each table and each generic function.
+abbrev mutual
+  pub table_marks : Constant → List ℕ
+  table_marks (table_constant _) = [ 0 ]
+  table_marks (function_constant _ terms) = cond (eqb (length terms) 0) [] [ 0 ]
+  table_marks (aggregate_constant _ _ fields) = marks_in fields
+  table_marks (repeat_constant _ _ element) = table_marks element
+  table_marks _ = []
 
-abbrev pub name_called : Mir.Statement → Option Mir.FunctionRef
-name_called (Mir.call _ name _) = some name
-name_called _ = none
+  pub marks_in : Constants → List ℕ
+  marks_in no_constants = []
+  marks_in (next_constant first rest) = table_marks first ++ marks_in rest
 
-abbrev pub last_name : Mir.Body → Option Mir.FunctionRef
-last_name (last ⨾ Mir.skip) = name_called last
-last_name (_ ⨾ last ⨾ Mir.skip) = name_called last
-last_name _ = none
+abbrev pub holds_table : Constant → Bool
+holds_table it = not (eqb (length (table_marks it)) 0)
 
-pub record CallsLast (f : Mir.Function) (callee : Callee) : Type 0 where
-  pub terms : List ℕ
-  pub is_last : last_name f.body ≡ some (Mir.FunctionRef.function callee.id (map Mir.known terms))
-  pub values : AlwaysEvaluate f.generics
-  pub has_arguments : traverse (lookup values.environment) terms ≡ some callee.generic_args
+-- These are the statics that have the holes.
+pub record AreHolders (holes : List Hole) (ids : List ℕ) : Type 0 where
+  pub has_each : (hole : Hole) → IsIn hole holes → IsIn hole.id ids
+  pub has_only : (id : ℕ) → IsIn id ids → (hole : Hole) × IsIn hole holes × (hole.id ≡ id)
 
-pub record Describes (it : Named Function) (id : ℕ) (terms : List ℕ) : Type 0 where
-  pub arguments : List Concrete
-  pub calls : CallsLast (function_of it.item) (record { id = id; generic_args = arguments })
-  pub has_terms : calls.terms ≡ terms
+pub record HasAdded (id : ℕ) (old new : List ℕ) : Type 0 where
+  pub either : ((new ≡ old) × IsIn id old) ⊎ (new ≡ old ++ [ id ])
 
--- The description is of what a function with these terms asks for.
-pub record Stands (generics : Mir.Generics) (it : Use) (description : Named Function) : Type 0 where
-  pub is_copy : description.id ≡ it.copy
-  pub terms : List ℕ
-  pub describes : Describes description it.callee terms
-  pub same : (declarations : Declarations) (environment : Environment) (values : List Concrete)
-      → declarations.target ≡ x86_64
-      → instantiate declarations generics [] ≡ some environment
-      → traverse (lookup environment) it.terms ≡ some values
-      → values ≡ describes.arguments
+-- The start code runs the holders' recipes, and perhaps the copies' before them.
+pub record StartsHolders (copies holders ids : List ℕ) : Type 0 where
+  pub order : (ids ≡ holders) ⊎ (ids ≡ copies ++ holders)
 
-abbrev pub IsDescribedIn : Mir.Generics → List (Named Function) → Use → Type 0
-IsDescribedIn generics descriptions it =
-    (description : Named Function) × IsIn description descriptions × Stands generics it description
+pub record FillsObjects (copies holders : List ℕ) (objects : List Object) (ids : List ℕ)
+    (holes : List Hole) : Type 0 where
+  pub has_holes : holes ≡ holes_of (definitions_of objects)
+  pub are_holders : AreHolders holes holders
+  pub starts : StartsHolders copies holders ids

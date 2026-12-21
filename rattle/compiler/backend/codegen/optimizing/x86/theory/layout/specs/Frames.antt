@@ -1,220 +1,284 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the pass makes of an operand, where Low's register is a cell of the frame: cells and vectors are where those lie above rsp.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.types use Reg, Size, Width
-from Rattle.x64.types use AluOp, Imm, Mem-Type as Mem, Op-Type as Op, Rm, Xm
-from Rattle.x64_layout_theory.specs.Laid use Each, rsp_reg
-from RattleIntegers.Integer use pos
-from RattleLemmas.Widths use to_ℤ, w32, w64
-from RattleLemmas.Words use sign_extend
-from native.Bool use eqb, leb
-from std.Bool use cond, ◌&&◌
+-- What layout establishes: the items are a function of Low, laid out in a frame. `At i ls e` says that the code from item i on does
+-- what is left of a block, ls and then e. A block may be written out at its home, or again in the place of a jump to it.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use FnId, Label
+from Rattle.machine.types use Reg, Scale, Size, Width
+from Rattle.wide_low.specs.Graph use either, jcc, jmp, ret, table, trap
+from Rattle.wide_low.types use Inst, Loc
+from Rattle.wide_run.specs.Places use Places, Where, gpr, stack, vec
+from Rattle.wide_run.specs.Steps use Act, loads
+from Rattle.wide_x64_low.specs.Low use Code, Graph, LowEnd, LowInst
+from Rattle.x64.specs.Exec use imm_val
+from Rattle.x64.types use
+    AluOp, Coding, Cond, Imm, Inst as Machine, Mem-Type as Mem, Op-Type as Op, Rm
+from Rattle.x64_asm.specs.Steps use Suits, access_row, load_from, row
+from Rattle.x64_asm.types use Item
+from Rattle.x64_layout_theory.specs.Agrees use Apart, Coded, Layout, Moves, Opposite, Same, extent
+from RattleIntegers.Integer use pos, ℤ
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, some
+from std.Path use ◌≡◌
 
-abbrev pub RmFits : ℕ → Rm → Type 0
-RmFits cells (Rm.Reg r) = 32 ≤ r.n → cells + 8 * (r.n - 32) < 2 ^ 31
-RmFits cells (Rm.Mem q) = Unit {0}
+abbrev pub Each : {A : Type 0} → (A → Type 0) → List A → Type 0
+Each P [] = Unit {0}
+Each P (x ∷ xs) = P x × Each P xs
 
-abbrev pub read_of : ℕ → Rm → Rm
-read_of cells (Rm.Reg r) =
-    cond (leb 32 r.n) (Rm.Mem (Mem.Base rsp_reg (pos (cells + 8 * (r.n - 32))))) (Rm.Reg r)
-read_of cells (Rm.Mem q) = Rm.Mem q
+-- a word in a register that the processor has, which is not the stack pointer
+abbrev pub InRegister : Where → Type 0
+InRegister (gpr r) = (r < 32) × ¬ (r ≡ 4)
+InRegister (vec x) = x < 32
+InRegister (stack k) = ⊥
 
-abbrev pub XmFits : ℕ → ℕ → Xm → Type 0
-XmFits vectors u (Xm.Xmm x) = 32 ≤ x.n → vectors + u * (x.n - 32) < 2 ^ 31
-XmFits vectors u (Xm.Mem q) = Unit {0}
+-- the same, or one of the first n words on the stack
+abbrev pub Travels : ℕ → Where → Type 0
+Travels n (gpr r) = (r < 32) × ¬ (r ≡ 4)
+Travels n (vec x) = x < 32
+Travels n (stack k) = k < n
 
-abbrev pub read_xm_of : ℕ → ℕ → Xm → Xm
-read_xm_of vectors u (Xm.Xmm x) =
-    cond (leb 32 x.n) (Xm.Mem (Mem.Base rsp_reg (pos (vectors + u * (x.n - 32))))) (Xm.Xmm x)
-read_xm_of vectors u (Xm.Mem q) = Xm.Mem q
+-- a word that is not in the general register n
+abbrev pub Spares : ℕ → Where → Type 0
+Spares n (gpr r) = ¬ (r ≡ n)
+Spares n (vec x) = Unit {0}
+Spares n (stack k) = Unit {0}
 
--- Only a word of 64 bits can be a cell: a narrower write must stay in a register, and the code that has one is refused.
-abbrev pub written_of : ℕ → Width → Rm → Rm
-written_of cells Width.W8 rm = rm
-written_of cells Width.W16 rm = rm
-written_of cells Width.W32 rm = rm
-written_of cells Width.W64 rm = read_of cells rm
+-- a call of a function whose words travel as p says can be made from this frame
+pub record Sends (F : Layout) (p : Places) : Type 0 where
+  pub params : Each (Travels F.outgoing) p.params
+  pub results : Each InRegister p.results
+  pub words : p.words ≤ F.outgoing
+  pub aligned : (F.top + 8) % 16 ≡ 0
+  pub free : p.in_line ≡ false → Each (Spares 0) p.params
 
-abbrev pub alu_dst_of : ℕ → AluOp → Width → Rm → Rm
-alu_dst_of cells AluOp.Add w rm = written_of cells w rm
-alu_dst_of cells AluOp.Or w rm = written_of cells w rm
-alu_dst_of cells AluOp.And w rm = written_of cells w rm
-alu_dst_of cells AluOp.Sub w rm = written_of cells w rm
-alu_dst_of cells AluOp.Xor w rm = written_of cells w rm
-alu_dst_of cells AluOp.Cmp w rm = read_of cells rm
-alu_dst_of cells AluOp.Adc w rm = written_of cells w rm
-alu_dst_of cells AluOp.Sbb w rm = written_of cells w rm
+-- and it can be made once the frame is gone
+pub record Passes (F : Layout) (p : Places) : Type 0 where
+  pub area : (F.area ≡ 0) ⊎ (p.leaves ≡ true)
+  pub in_place : F.lowered ≡ false
+  pub params : Each InRegister p.params
+  pub results : Each InRegister p.results
+  pub words : p.words ≡ 0
+  pub free : Each (Spares 0) p.params
+  pub jumps : p.in_line ≡ false
 
-abbrev pub size_width : Size → Width
-size_width Size.S32 = Width.W32
-size_width Size.S64 = Width.W64
+abbrev pub rax : Reg
+rax = record { n = 0 }
 
-abbrev pub imm_w : Imm → Width
-imm_w (Imm.I8 n) = Width.W8
-imm_w (Imm.I16 n) = Width.W16
-imm_w (Imm.I32 n) = Width.W32
-imm_w (Imm.I64 n) = Width.W64
+abbrev pub rsp_reg : Reg
+rsp_reg = record { n = 4 }
 
--- a number goes straight to its cell, where its sign extends to it
-abbrev pub constant_of : ℕ → Reg → ℕ → Op
-constant_of cells d v =
-    cond (leb 32 d.n && eqb (sign_extend w32 w64 (v % 2 ^ 32)) v)
-      (Op.StoreImm (Mem.Base rsp_reg (pos (cells + 8 * (d.n - 32))))
-        (Imm.I64 (to_ℤ w32 (v % 2 ^ 32))))
-      (Op.Const d v)
+-- the place names registers that the processor has, and not the stack pointer
+abbrev pub IsAfar : Mem → Type 0
+IsAfar (Mem.Base b z) = InRegister (gpr b.n)
+IsAfar (Mem.Indexed b x k z) = InRegister (gpr b.n) × InRegister (gpr x.n)
+IsAfar (Mem.Scaled x k z) = InRegister (gpr x.n)
 
--- the operands of an operation that may be cells
-abbrev pub rms_of : Op → List Rm
-rms_of (Op.Mov s d p) = [ p ]
-rms_of (Op.Const d v) = [ Rm.Reg d ]
-rms_of (Op.Store w q r) = []
-rms_of (Op.StoreImm q i) = []
-rms_of (Op.Movzx n d p) = [ p ]
-rms_of (Op.Movsx n t d p) = [ p ]
-rms_of (Op.Movsxd d p) = [ p ]
-rms_of (Op.Lea s d q) = []
-rms_of (Op.Prefetch q) = []
-rms_of (Op.Alu op w d p) = [ p ]
-rms_of (Op.AluTo op w p r) = [ p ]
-rms_of (Op.AluImm op p i) = [ p ]
-rms_of (Op.Test w p r) = [ p ]
-rms_of (Op.Unary op w p) = [ p ]
-rms_of (Op.Shift op s p n) = [ p ]
-rms_of (Op.ShiftCl op s p) = [ p ]
-rms_of (Op.Imul s d p) = [ p ]
-rms_of (Op.ImulImm s d p n) = [ p ]
-rms_of (Op.Wide op s p) = [ p ]
-rms_of (Op.Cdq s) = []
-rms_of (Op.Bits op s d p) = [ p ]
-rms_of (Op.Three op s d p b) = [ p ]
-rms_of (Op.Rorx s d p n) = [ p ]
-rms_of (Op.Mulx s h l p) = [ p ]
-rms_of (Op.Set k p) = []
-rms_of (Op.Cmov k s d p) = [ p ]
-rms_of (Op.FloatLoad f d q) = []
-rms_of (Op.FloatStore f q x) = []
-rms_of (Op.Movaps d x) = []
-rms_of (Op.VecLoad d q) = []
-rms_of (Op.VecStore q x) = []
-rms_of (Op.ToXmm s d r) = []
-rms_of (Op.FromXmm s d x) = []
-rms_of (Op.FloatArith op f d x p) = []
-rms_of (Op.Fma f d x p) = []
-rms_of (Op.MixLanes f d x p) = []
-rms_of (Op.Ucomis f a p) = []
-rms_of (Op.IntToFloat f s d x p) = [ p ]
-rms_of (Op.FloatToInt f s d p) = []
-rms_of (Op.FloatToFloat t d x p) = []
-rms_of (Op.Vector by d x p) = []
-rms_of (Op.ShiftLanes op l d x count) = []
-rms_of (Op.Pshufd d x order) = []
-rms_of (Op.Signs l d x) = []
-rms_of (Op.TestImm p i) = [ p ]
-rms_of (Op.Bit op s d r) = []
-rms_of (Op.Long l) = []
+-- the line puts the address of the place in rax
+pub data Aims : LowInst → Mem → Type 0 where
+  adds : {m : Mem} → IsAfar m → Aims (Inst.Op (Op.Lea Size.S64 rax m)) m
+  copies : {b : Reg}
+      → InRegister (gpr b.n)
+      → Aims (Inst.Move (Loc.Gpr rax) (Loc.Gpr b)) (Mem.Base b (pos 0))
 
-abbrev pub xms_of : Op → List Xm
-xms_of (Op.FloatArith op f d x p) = [ p ]
-xms_of (Op.Fma f d x p) = [ p ]
-xms_of (Op.Ucomis f a p) = [ p ]
-xms_of (Op.FloatToInt f s d p) = [ p ]
-xms_of (Op.FloatToFloat t d x p) = [ p ]
-xms_of (Op.Mov s d p) = []
-xms_of (Op.Const d v) = []
-xms_of (Op.Store w q r) = []
-xms_of (Op.StoreImm q i) = []
-xms_of (Op.Movzx n d p) = []
-xms_of (Op.Movsx n t d p) = []
-xms_of (Op.Movsxd d p) = []
-xms_of (Op.Lea s d q) = []
-xms_of (Op.Prefetch q) = []
-xms_of (Op.Alu op w d p) = []
-xms_of (Op.AluTo op w p r) = []
-xms_of (Op.AluImm op p i) = []
-xms_of (Op.Test w p r) = []
-xms_of (Op.Unary op w p) = []
-xms_of (Op.Shift op s p n) = []
-xms_of (Op.ShiftCl op s p) = []
-xms_of (Op.Imul s d p) = []
-xms_of (Op.ImulImm s d p n) = []
-xms_of (Op.Wide op s p) = []
-xms_of (Op.Cdq s) = []
-xms_of (Op.Bits op s d p) = []
-xms_of (Op.Three op s d p b) = []
-xms_of (Op.Rorx s d p n) = []
-xms_of (Op.Mulx s h l p) = []
-xms_of (Op.Set k p) = []
-xms_of (Op.Cmov k s d p) = []
-xms_of (Op.FloatLoad f d q) = []
-xms_of (Op.FloatStore f q x) = []
-xms_of (Op.Movaps d x) = []
-xms_of (Op.VecLoad d q) = []
-xms_of (Op.VecStore q x) = []
-xms_of (Op.ToXmm s d r) = []
-xms_of (Op.FromXmm s d x) = []
-xms_of (Op.IntToFloat f s d x p) = []
-xms_of (Op.Vector by d x p) = []
-xms_of (Op.MixLanes f d x p) = []
-xms_of (Op.ShiftLanes op l d x count) = []
-xms_of (Op.Pshufd d x order) = []
-xms_of (Op.Signs l d x) = []
-xms_of (Op.TestImm p i) = []
-xms_of (Op.Bit op s d r) = []
-xms_of (Op.Long l) = []
+abbrev pub Loads : Width → Places → Type 0
+Loads w p = (a : Act) × (p.step ≡ some a) × Suits a p × (row a ≡ access_row w loads)
 
--- every cell that the operation names lies where a displacement reaches
-abbrev pub OpFits : ℕ → ℕ → ℕ → Op → Type 0
-OpFits cells vectors u o = Each (RmFits cells) (rms_of o) × Each (XmFits vectors u) (xms_of o)
+-- the item of a call, which goes by r10 where `via` says so
+abbrev pub call_item : Bool → FnId → Item
+call_item via g = cond via (Item.CallVia g) (Item.Call g)
 
--- the operation with each operand in its place
-abbrev pub placed_of : ℕ → ℕ → ℕ → Op → Op
-placed_of c v u (Op.Const d n) = constant_of c d n
-placed_of c v u (Op.Mov s d p) = Op.Mov s d (read_of c p)
-placed_of c v u (Op.Movzx n d p) = Op.Movzx n d (read_of c p)
-placed_of c v u (Op.Movsx n t d p) = Op.Movsx n t d (read_of c p)
-placed_of c v u (Op.Movsxd d p) = Op.Movsxd d (read_of c p)
-placed_of c v u (Op.Alu op w d p) = Op.Alu op w d (read_of c p)
-placed_of c v u (Op.AluTo op w p r) = Op.AluTo op w (alu_dst_of c op w p) r
-placed_of c v u (Op.AluImm op p i) = Op.AluImm op (alu_dst_of c op (imm_w i) p) i
-placed_of c v u (Op.Test w p r) = Op.Test w (read_of c p) r
-placed_of c v u (Op.Unary op w p) = Op.Unary op w (written_of c w p)
-placed_of c v u (Op.Shift op s p n) = Op.Shift op s (written_of c (size_width s) p) n
-placed_of c v u (Op.ShiftCl op s p) = Op.ShiftCl op s (written_of c (size_width s) p)
-placed_of c v u (Op.Imul s d p) = Op.Imul s d (read_of c p)
-placed_of c v u (Op.ImulImm s d p n) = Op.ImulImm s d (read_of c p) n
-placed_of c v u (Op.Wide op s p) = Op.Wide op s (read_of c p)
-placed_of c v u (Op.Bits op s d p) = Op.Bits op s d (read_of c p)
-placed_of c v u (Op.Three op s d p b) = Op.Three op s d (read_of c p) b
-placed_of c v u (Op.Rorx s d p n) = Op.Rorx s d (read_of c p) n
-placed_of c v u (Op.Mulx s h l p) = Op.Mulx s h l (read_of c p)
-placed_of c v u (Op.Cmov k s d p) = Op.Cmov k s d (read_of c p)
-placed_of c v u (Op.FloatArith op f d x p) = Op.FloatArith op f d x (read_xm_of v u p)
-placed_of c v u (Op.Fma f d x p) = Op.Fma f d x (read_xm_of v u p)
-placed_of c v u (Op.Ucomis f a p) = Op.Ucomis f a (read_xm_of v u p)
-placed_of c v u (Op.IntToFloat f s d x p) = Op.IntToFloat f s d x (read_of c p)
-placed_of c v u (Op.FloatToInt f s d p) = Op.FloatToInt f s d (read_xm_of v u p)
-placed_of c v u (Op.FloatToFloat t d x p) = Op.FloatToFloat t d x (read_xm_of v u p)
-placed_of c v u (Op.Store w q r) = Op.Store w q r
-placed_of c v u (Op.StoreImm q i) = Op.StoreImm q i
-placed_of c v u (Op.Lea s d q) = Op.Lea s d q
-placed_of c v u (Op.Prefetch q) = Op.Prefetch q
-placed_of c v u (Op.Cdq s) = Op.Cdq s
-placed_of c v u (Op.Set k p) = Op.Set k p
-placed_of c v u (Op.FloatLoad f d q) = Op.FloatLoad f d q
-placed_of c v u (Op.FloatStore f q x) = Op.FloatStore f q x
-placed_of c v u (Op.Movaps d x) = Op.Movaps d x
-placed_of c v u (Op.VecLoad d q) = Op.VecLoad d q
-placed_of c v u (Op.VecStore q x) = Op.VecStore q x
-placed_of c v u (Op.ToXmm s d r) = Op.ToXmm s d r
-placed_of c v u (Op.FromXmm s d x) = Op.FromXmm s d x
-placed_of c v u (Op.Vector by d x p) = Op.Vector by d x p
-placed_of c v u (Op.MixLanes f d x p) = Op.MixLanes f d x p
-placed_of c v u (Op.ShiftLanes op l d x count) = Op.ShiftLanes op l d x count
-placed_of c v u (Op.Pshufd d x order) = Op.Pshufd d x order
-placed_of c v u (Op.Signs l d x) = Op.Signs l d x
-placed_of c v u (Op.Long l) = Op.Long l
-placed_of c v u (Op.TestImm p i) = Op.TestImm (read_of c p) i
-placed_of c v u (Op.Bit op s d r) = Op.Bit op s d r
+mod _ (items : List Item) where
+  abbrev pub Item_at : ℕ → Item → Type 0
+  Item_at i x = get_elem? items i ≡ some x
+
+  -- an operation with no vector register: the coding leaves the bits above 128 by itself
+  abbrev pub Op_at : ℕ → Op → Type 0
+  Op_at i o = Item_at i (Item.Inst (Machine.Op Coding.Plain o))
+
+  -- the items from i up to j are these instructions
+  abbrev pub Insts_at : List Machine → ℕ → ℕ → Type 0
+  Insts_at [] i j = i ≡ j
+  Insts_at (x ∷ xs) i j = Item_at i (Item.Inst x) × Insts_at xs (suc i) j
+
+  -- The upper halves of the vector registers are cleared at item i, or no code does it, and the code goes on at item j.
+  abbrev pub Clears : ℕ → ℕ → Type 0
+  Clears i j = (j ≡ i) ⊎ ((j ≡ suc i) × Item_at i (Item.Inst Machine.Vzeroupper))
+
+  -- From item i rsp is moved by n, and the code goes on at item j.
+  pub data Bumps (op : AluOp) : ℕ → ℕ → ℕ → Type 0 where
+    stays : {i : ℕ} → Bumps op i 0 i
+    moved : {i n : ℕ} (z : ℤ)
+        → Op_at i (Op.AluImm op (Rm.Reg rsp_reg) (Imm.I64 z))
+        → imm_val (Imm.I64 z) ≡ n
+        → Bumps op i n (suc i)
+
+  -- From item i the code jumps by the table at the label t, at the row that index names. Each row is a distance from that label.
+  pub record Dispatch (i : ℕ) (index base target : Reg) (t : Label) : Type 0 where
+    pub index_real : index.n < 32
+    pub base_real : (base.n < 32) × ¬ (base.n ≡ 4)
+    pub target_real : (target.n < 32) × ¬ (target.n ≡ 4)
+    pub base_index : ¬ (base.n ≡ index.n)
+    pub base_target : ¬ (base.n ≡ target.n)
+    pub address : Item_at i (Item.AddrOf base t)
+    pub row : Op_at (suc i) (Op.Movsxd target (Rm.Mem (Mem.Indexed base index Scale.X4 (pos 0))))
+    pub added : Op_at (suc (suc i)) (Op.Alu AluOp.Add Width.W64 target (Rm.Reg base))
+    pub jump : Item_at (suc (suc (suc i))) (Item.Inst (Machine.JmpTo target))
+
+  -- The code from the first item on comes to the item s. Where the function is lowered it copies rsp to rax, lowers rsp to a multiple of 64,
+  -- then by 8, and writes rax there, so that rsp points at what it was as a call's return address would.
+  pub data Begins (ps : List Where) : Bool → ℕ → Type 0 where
+    at_once : Begins ps false 0
+    lowers : (mask : ℤ)
+        → Each (Spares 0) ps
+        → imm_val (Imm.I64 mask) ≡ 2 ^ 64 - 64
+        → Op_at 0 (Op.Mov Size.S64 rax (Rm.Reg rsp_reg))
+        → Op_at 1 (Op.AluImm AluOp.And (Rm.Reg rsp_reg) (Imm.I64 mask))
+        → Bumps AluOp.Sub 2 8 3
+        → Op_at 3 (Op.Store Width.W64 (Mem.Base rsp_reg (pos 0)) rax)
+        → Begins ps true 4
+
+  -- The code from item s on makes a frame of n bytes, and goes on at item j.
+  pub data Opens (ps : List Where) (n : ℕ) : ℕ → ℕ → Type 0 where
+    plain : {s j : ℕ} → n < 2 ^ 31 → Bumps AluOp.Sub s n j → Opens ps n s j
+
+mod _ (π : ℕ → Places) (L : Graph) (items : List Item) (F : Layout) (home : ℕ → Option ℕ) where
+  pub data At : ℕ → List LowInst → LowEnd → Type 0 where
+    -- items that Low does not see
+    passes : {i : ℕ} {ls : List LowInst} {e : LowEnd} {l : Label}
+        → Item_at items i (Item.Here l)
+        → At (suc i) ls e
+        → At i ls e
+    jumps : {i j : ℕ} {ls : List LowInst} {e : LowEnd} {l : Label}
+        → Item_at items i (Item.Jmp l)
+        → Item_at items j (Item.Here l)
+        → At j ls e
+        → At i ls e
+    -- instructions with no code
+    nop : {i : ℕ} {ls : List LowInst} {e : LowEnd} → At i ls e → At i (Inst.Nop ∷ ls) e
+    havoc :
+        {i : ℕ} {ls : List LowInst} {e : LowEnd} (d : Loc) → At i ls e → At i (Inst.Havoc d ∷ ls) e
+    stays :
+        {i : ℕ} {ls : List LowInst} {e : LowEnd} (d : Loc) → At i ls e → At i (Inst.Move d d ∷ ls) e
+    -- instructions with code
+    op : {i : ℕ} {ls : List LowInst} {e : LowEnd} {o o' : Op} (k : Coding)
+        → Item_at items i (Item.Inst (Machine.Op k o'))
+        → Same F o o'
+        → At (suc i) ls e
+        → At i (Inst.Op o ∷ ls) e
+    move : {i : ℕ} {ls : List LowInst} {e : LowEnd} {d s : Loc} {o' : Op} (k : Coding)
+        → Item_at items i (Item.Inst (Machine.Op k o'))
+        → Moves F d s o'
+        → At (suc i) ls e
+        → At i (Inst.Move d s ∷ ls) e
+    call : {i j : ℕ} {ls : List LowInst} {e : LowEnd} {g : FnId} (via : Bool)
+        → (π g.id).in_line ≡ false
+        → Clears items i j
+        → Item_at items j (call_item via g)
+        → Sends F (π g.id)
+        → At (suc j) ls e
+        → At i (Inst.Call g ∷ ls) e
+    -- nothing comes before a call that keeps the registers
+    call_bare : {i : ℕ} {ls : List LowInst} {e : LowEnd} {g : FnId}
+        → (π g.id).in_line ≡ true
+        → Item_at items i (Item.Call g)
+        → Sends F (π g.id)
+        → At (suc i) ls e
+        → At i (Inst.Call g ∷ ls) e
+    in_line : {i j : ℕ} {ls : List LowInst} {e : LowEnd} {g : FnId} (p : Act)
+        → (π g.id).step ≡ some p
+        → Suits p (π g.id)
+        → Insts_at items (row p) i j
+        → Sends F (π g.id)
+        → At j ls e
+        → At i (Inst.Call g ∷ ls) e
+    -- A load overwrites rax, so a line that only puts its address there needs no code.
+    aimed : {i : ℕ} {ls : List LowInst} {e : LowEnd} {x : LowInst} {g : FnId} {m : Mem} (w : Width)
+        → Aims x m
+        → Loads w (π g.id)
+        → Item_at items i (Item.Inst (load_from w m))
+        → At (suc i) ls e
+        → At i (x ∷ Inst.Call g ∷ ls) e
+    address : {i to : ℕ} {ls : List LowInst} {e : LowEnd} {d : Reg}
+        → Item_at items i (Item.Address d to)
+        → InRegister (gpr d.n)
+        → At (suc i) ls e
+        → At i (Inst.Address d to ∷ ls) e
+    -- the end of a block
+    falls : {i b : ℕ} → home b ≡ some i → At i [] (jmp b)
+    into : {i b : ℕ} {c : Code} → get_elem? L.blocks b ≡ some c → At i c.0 c.1 → At i [] (jmp b)
+    branch : {i j a b : ℕ} {k : Cond} {l : Label}
+        → Item_at items i (Item.Jcc k l)
+        → Item_at items j (Item.Here l)
+        → At j [] (jmp a)
+        → At (suc i) [] (jmp b)
+        → At i [] (jcc k a b)
+    flip : {i a b : ℕ} {c k : Cond} → Opposite c k → At i [] (jcc k b a) → At i [] (jcc c a b)
+    both : {i a b : ℕ} {c : Cond} → At i [] (jmp a) → At i [] (jmp b) → At i [] (jcc c a b)
+    branch₂ : {i j a b : ℕ} {c d : Cond} {l : Label}
+        → Item_at items i (Item.Jcc c l)
+        → Item_at items j (Item.Here l)
+        → At j [] (jmp a)
+        → At (suc i) [] (jcc d a b)
+        → At i [] (either c d a b)
+    -- the dispatch on a table, whose label stands at item j and whose kth row follows it and leads to the label `to k` at item `q k`
+    dispatches :
+        {i : ℕ} {ls : List ℕ} {index base target : Reg} {t : Label} (j : ℕ) (to : ℕ → Label)
+        (q : ℕ → ℕ)
+        → Dispatch items i index base target t
+        → Item_at items j (Item.Here t)
+        → ((k b : ℕ) → get_elem? ls k ≡ some b → Item_at items (suc j + k) (Item.Entry t (to k)))
+        → ((k b : ℕ) → get_elem? ls k ≡ some b → Item_at items (q k) (Item.Here (to k)))
+        → ((k b : ℕ) → get_elem? ls k ≡ some b → At (q k) [] (jmp b))
+        → At i [] (table index.n base.n target.n ls)
+    leaves : {i h j : ℕ}
+        → F.lowered ≡ false
+        → Clears items i h
+        → Bumps items AluOp.Add h F.top j
+        → Item_at items j (Item.Inst Machine.Ret)
+        → At i [] ret
+    leaves_lowered : {i h : ℕ}
+        → F.lowered ≡ true
+        → Clears items i h
+        → Op_at items h (Op.Mov Size.S64 rsp_reg (Rm.Mem (Mem.Base rsp_reg (pos F.top))))
+        → Item_at items (suc h) (Item.Inst Machine.Ret)
+        → At i [] ret
+    -- A call that the return follows. The callee needs nothing of the frame, so the code unmakes it and jumps.
+    tail : {i h j : ℕ} {g : FnId}
+        → Passes F (π g.id)
+        → Clears items i h
+        → Bumps items AluOp.Add h F.top j
+        → Item_at items j (Item.Tail g)
+        → At i [ Inst.Call g ] ret
+    traps : {i : ℕ} → At i [] trap
+
+  -- A block's code comes after its label, so a loop can't be laid out as no code at all.
+  abbrev pub IsHome : ℕ → Code → Type 0
+  IsHome i c = (l : Label) × Item_at items i (Item.Here l) × At (suc i) c.0 c.1
+
+pub record Laid (π : ℕ → Places) (L : Graph) (items : List Item) (frame : ℕ) : Type 0 where
+  pub layout : Layout
+  pub apart : Apart layout
+  pub coded : (i : ℕ) (k : Coding) (o : Op)
+      → Item_at items i (Item.Inst (Machine.Op k o))
+      → Coded layout k o
+  pub outgoing : layout.outgoing ≡ L.outgoing
+  pub area : layout.area ≡ L.area
+  pub incoming : layout.incoming ≡ (π L.id).words
+  pub sized : frame ≡ extent layout
+  pub aligned : 0 < L.area → ((layout.top + 8) % 16 ≡ 0) × (L.outgoing % 2 ≡ 0)
+  pub params : Each (Travels layout.incoming) (π L.id).params
+  pub results : Each InRegister (π L.id).results
+  pub home : ℕ → Option ℕ
+  pub blocks : (b i : ℕ)
+      → home b ≡ some i
+      → (c : Code) × (get_elem? L.blocks b ≡ some c) × IsHome π L items layout home i c
+  pub lone : layout.lowered ≡ true → layout.incoming ≡ 0
+  pub first : ℕ
+  pub begins : Begins items (π L.id).params layout.lowered first
+  pub start : ℕ
+  pub opens : Opens items (π L.id).params layout.top first start
+  pub entry : At π L items layout home start [] (jmp 0)

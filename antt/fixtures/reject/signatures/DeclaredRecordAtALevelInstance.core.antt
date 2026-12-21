@@ -1,15 +1,13 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- viaBox {5} is Box {5} (docs/kernel/theory.md, row Δ1), not Box {w}. A kernel that left u in Box {u} would
--- read it as bad's own w and admit this: (bad {0} (record {unbox = Type 4})).unbox would be Type 4 in Type 0.
--- Accepted at Box {5}: `good` in accept/signatures/DeclaredRecordAtALevelInstanceTwin.core.antt.
+-- A declared record is equal only to itself at convertible level arguments and parameters
+-- (docs/kernel/signatures.md "Record declarations: nominal, negative signatures"). R {0} and R {1} both live
+-- in Type 9, no higher than field g needs, so P takes either; f is a Type 0 in one and a Type 1 in the other.
 
-record Box {u} : Type (u + 1) where
-  unbox : Type u
+record R {α} : Type (α + 1 ⊔ 9) where
+  f : Type α
+  g : Type 8
 
-viaBox {u} : Type (u + 1)
-viaBox = Box {u}
-
-bad {w} : viaBox {5} → Box {w}
-bad = λ b. b
+bad : (P : Type 9 → Type 0) → P (R {0}) → P (R {1})
+bad = λ P p. p

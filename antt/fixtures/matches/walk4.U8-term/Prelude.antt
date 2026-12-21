@@ -1,9 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-abbrev pub plus : ℕ → ℕ → ℕ
-plus zero k = k
-plus (suc n) k = suc (plus n k)
+from fx.Prelude use ℕ, zero, suc, plus
+from fx.src use f2
+from fx.hand use f2·hand
+agree : (x₁ x₂ : ℕ) → Id ℕ (f2 x₁ x₂) (f2·hand x₁ x₂)
+agree x₁ x₂ = refl

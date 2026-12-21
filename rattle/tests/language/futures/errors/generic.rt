@@ -1,6 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this type contains itself, or this `async fn` awaits itself
+ --> generic.rt:4:1
+  |
+4 | async fn forever<T: Drop>(value: T) {
+  | ^
 
-async fn forever<T: Drop>(value: T) {
-    forever(value).await
-}
+found 1 error

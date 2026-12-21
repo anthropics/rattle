@@ -1,31 +1,31 @@
-error: a generic type may not live long enough
-  --> implied_static.rt:17:41
-   |
-17 | fn bad_method<T: Wrap>(it: T) { it.wrap(); }
-   |                                         ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a generic type may not live long enough
-  --> implied_static.rt:22:56
-   |
-22 | fn bad_family<T: Family, G: Gives<T::Of<u8>>>(it: G) { it.give(); }
-   |                                                        ^^^^^^^^^
+//! An error here is found again after the walk.
 
-error: a generic type may not live long enough
-  --> implied_static.rt:28:45
-   |
-28 | async fn bad_output<T>() -> Option<Kept<T>> { loop {} }
-   |                                             ^^^^^^^^^^^
+trait Keep<'a> {
+    type Out;
+    fn keep(cell: &mut Option<&'static u8>, it: &'a u8);
+}
 
-error: a generic type may not live long enough
-  --> implied_static.rt:36:27
-   |
-36 | fn bad_header<T>(it: T) { it.run() }
-   |                           ^^^^^^^^
+struct Only;
 
-error: a lifetime may not live long enough
-  --> implied_static.rt:42:27
-   |
-42 | fn bad_item(all: &[u8]) { all.iter().items() }
-   |                           ^^^^^^^^^^
+impl Keep<'static> for Only {
+    type Out = u8;
+    fn keep(cell: &mut Option<&'static u8>, it: &'static u8) {
+        *cell = Some(it);
+    }
+}
 
-found 5 errors
+trait Run {
+    fn run(&self, cell: &mut Option<&'static u8>);
+}
+
+trait Maker {
+    type Of<T: for<'a> Keep<'a, Out = u8>>;
+}
+fn bad_handed<M: Maker>(it: M::Of<Only>) -> M::Of<Only> {
+    let call = move || it;
+    call()
+}
+

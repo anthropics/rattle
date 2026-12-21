@@ -1,322 +1,431 @@
--- Copyright (c) 2023 Michael Stoll. All rights reserved.
+-- Copyright (c) 2019 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
+-- Authors: Chris Hughes, Michael Stoll
 -- Modified by Anthropic, 2026-12-13
 --
--- # The sum of the reciprocals of the primes diverges
+-- # Sums of two squares
 --
--- We show that the sum of 1/p, where `p` runs through the prime numbers, diverges.
--- We follow the elementary proof by Erdős that is reproduced in "Proofs from THE BOOK".
--- There are two versions of the main result: `not-Summable-one-div_on_primes`, which
--- expresses the sum as a sub-sum of the harmonic series, and `Nat.Primes.not-Summable-one-div`,
--- which writes it as a sum over `Nat.Primes`. We also show that the sum of p^r for `r : ℝ`
--- converges if and only if `r < - 𝟙`; see `Nat.Primes.Summable-rpow`.
+-- Fermat's theorem on the sum of two squares. Every prime `p` congruent to 1 mod 4 is the
+-- sum of two squares; see `Nat.Prime.sq-add-sq` (which has the weaker assumption `p % 4 ≢ 3`).
 --
--- ## References
+-- We also give the result that characterizes the (positive) natural numbers that are sums
+-- of two squares as those numbers `n` such that for every prime `q` congruent to 3 mod 4, the
+-- exponent of the largest power of `q` dividing `n` is even; see `Nat.eq-sq-add-sq_iff`.
 --
--- See the sixth proof for the infinity of primes in Chapter 1 of [aigner1999proofs].
--- The proof is due to Erdős.
+-- There is an alternative characterization as the numbers of the form `a ^ₙ 2 * b`, where `b` is a
+-- natural number such that `- 𝟙` is a square modulo `b`; see `Nat.eq-sq-add-sq_iff_eq-sq-mul`.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.Semigroup.CommSemigroup
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-from mathlib.Data.Finset.SDiff use Finset-has_sdiff
-from mathlib.Data.Nat.Prime.Defs use Nat-decidable_prime
-from mathlib.Instances.Parts.Topology use
-    add_groups, basics, groups_with_zero, lattices, metric_spaces, naturals, ordered_rings, sets
+from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-is_domain
+from mathlib.Algebra.Group.Even use Even, Evenᵖ, IsSquare, IsSquareᵖ
+use mathlib.Algebra.Group.Even.IsSquare
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-encodes
+from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Notation.Prod use Prod-has_neg, Prod-has_one
+from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
+from mathlib.Algebra.Order.Ring.Abs use sq-abs
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Prod use Prod-non_assoc_ring
+from mathlib.Algebra.Squarefree.Basic use Squarefree
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.Logic.Basic.Fact
+from mathlib.Core.Grind.Ordered.Int use Grind-lawful_order_lt_int, Grind-ordered_ring_int
+from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
+from mathlib.Core.GrindInstances.Ring.Int use Grind-comm_ring_int
+use mathlib.Data.Finset.Defs.Finset
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.Factorization.Induction use induction_on_primes
+from mathlib.Data.Nat.PadicValNat use padic_val_nat, padic_val_nat-zero_right
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-unique
+from mathlib.Instances.Parts.Commutative use
+    basics, class_codes, commutative_algebra, fields, finsets, integers, naturals, pairs, ring_homs,
+    zmods
+use mathlib.NumberTheory as Up
+from mathlib.NumberTheory.Padics.PadicVal.Basic use
+    padic_val_nat-eq-zero_of_not-dvd, padic_val_nat-mul, padic_val_nat-pow
+from mathlib.NumberTheory.Zsqrtd.Basic use Zsqrtd-coded, Zsqrtd-comm_semiring, Zsqrtd-semiring
+from mathlib.NumberTheory.Zsqrtd.GaussianInt use GaussianInt-comm_ring, GaussianInt-euclidean_domain
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast, AddZero-to_zero,
-    CommMonoid, CommMonoid-to_monoid, CommRing-to_non_unital_comm_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    IsStrictOrderedRing-to_zero_le_one_class, Monoid-to_mul_one_class, MulOne-to_one,
-    MulZeroClass-to_mul, Nat-comm_monoid, Nat-comm_semigroup, Nat-comm_semiring, Nat-semigroup,
-    NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Real-floor_ring,
-    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_division_semiring,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, mul-le-mul_iff_right₀,
-    mul-one-div, mul_assoc, mul_comm, mul_zero_class_of_semiring, one-div, one-half-pos, pow-pos,
-    pow-two, pow_right_comm, zero-lt-one, ℕ↑, ∑∈, #◌
-from mathlib.Prelude.Analysis use
-    Real-add_comm_group, Real-comm_ring, Real-div_inv_monoid, Real-field, Real-has_add, Real-has_le,
-    Real-has_lt, Real-has_nat_cast, Real-has_neg, Real-has_one, Real-is_ordered_add_monoid,
-    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-monoid,
-    Real-nontrivial, Real-normed_add_comm_group, Real-partial_order, Real-preorder, Real-ring, ℝ,
-    ℝ#, 𝟙ℝ
+    AddGroupWithOne-to_add_group, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    DivisionRing-to_ring, Int-comm_ring, Int-has_add, Int-has_int_cast, Int-monoid, Int-nat_pow,
+    IsOrderedAddMonoid-to_add_left_mono, MulOne-to_one, Nat-comm_monoid, Nat-comm_semigroup,
+    Nat-comm_semiring, Nat-monoid_with_zero, Nat-semigroup, NegZeroClass-to_neg,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Ring-to_add_comm_group,
+    Semifield-to_comm_semiring, SubNegMonoid-to_sub, dvd-mul_of_dvd_right, dvd_of_mul_left_dvd,
+    dvd_of_mul_right_dvd, map-neg, map-one, mul-dvd-mul_left, mul-one, mul-zero, mul_comm,
+    one-ne-zero, sq, ℕ↑, ℤ↑, #◌, -#◌, ∣◌∣, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, fun_ext, le_of_le_of_eq, obtain, refl, subst, suc, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, El, by_em, dec, enc, eqv, iff_by, in_all, in_eq, in_ex, in_refl, obtain, obtain₂,
+    of_true, or_elim, refl, subst, suc, suppose_not, sym, witness₂, zero, ℕ, ℤ, ∀ᵖ, ∃₂, ∃₂ᵖ, 𝟘, 𝟙,
+    -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Set, Set-decidable_set_of, ite-eq_left, ite-eq_right, le_of_lt, le_trans, lt_irrefl,
-    lt_of_le_of_lt, not-lt, set_of, if◌then◌else◌, ♯◌
-from mathlib.Prelude.Topology use
-    Iio-mem-nhds, Real-is_topological_add_group, Real-is_uniform_add_group,
-    Real-pseudo_metric_space, TopologicalSpace, closed_ici_topology
+    Decidable, Fact, Finset-decidable_dforall_finset, Finsupp-fun_like-coe,
+    Fintype-decidable_forall_fintype, Nat-nontrivial, Not-decidable, Unique-subsingleton,
+    decidable_of_iff', eq_iff_true_of_Subsingletonᵖ, forall_prop_decidable, is_partial_order,
+    is_preorder, le_antisymm, lt_irrefl
+from mathlib.RingTheory.Coprime.Basic use IsCoprime
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid-decomposition_monoid
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
 from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Order use over_int
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.Topology.Algebra.InfiniteSum.Basic use tprod-subtype, tsum-subtype
-use mathlib.Topology.Algebra.InfiniteSum.Basic.HasProd
-use mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum
-use mathlib.Topology.Algebra.InfiniteSum.Basic.Multipliable
-from mathlib.Topology.Algebra.InfiniteSum.Defs use
-    HasProdᵘ, HasSumᵘ, Multipliableᵘ, Summableᵘ, ∏'◌, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.UniformSpace.Real use Real-complete_space
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
-  pub from mathlib.Data.Finset.Filter.Finset use mem-filter
-  pub from mathlib.Data.Finset.Range.Finset use mem-range
-  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
+from mathlib.SolverAdapter.Ring use by_ring, by_semiring
+use std.Logic.Iff
+mod Even where
+  pub from mathlib.Algebra.Group.Even.Even use fold, zero
+mod GaussianInt where
+  pub from mathlib.NumberTheory.Zsqrtd.GaussianInt.GaussianInt use
+      sq-add-sq_of_Nat-Prime_of_not-Irreducible
+  pub from mathlib.NumberTheory.Zsqrtd.QuadraticReciprocity.GaussianInt use
+      Prime-iff_mod-four-eq-three_of_Nat-Prime
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_abs-dvd
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use of_nat_inj
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-cast
+  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use nat_cast-nat_abs
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg_succ
+  unfoldable pub from mathlib.Base.Int.Int use computes
+mod Irreducible where
+  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use not-IsUnit
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use iff_Prime
+mod IsCoprime where
+  pub from mathlib.RingTheory.Coprime.Basic.IsCoprime use of_add-mul_right_right, «unfold»
+  pub from mathlib.RingTheory.Coprime.Lemmas.IsCoprime use pow, pow_left_iff
 
 pub mod Nat where
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
+  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos, mul-zero, pos_of_ne-zero, zero-mul
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime, exists_Coprime'
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use one_left as Coprime-one_left
+  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-mul_left_of_dvd, dvd-mul_right
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd-eq-zero_iff
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-mod
   pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-two
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-pos', cast_nonneg'
-  pub from mathlib.Data.Nat.Cast.Order.Field.Nat use cast-div-le
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primes
-  pub from mathlib.Data.Nat.Sqrt.Nat use sqrt-eq'
-  pub from mathlib.NumberTheory.SmoothNumbers.Nat use
-      rough_numbers_up_to, rough_numbers_up_to-card-le,
-      smooth_numbers_up_to-card-add-rough_numbers_up_to-card, smooth_numbers_up_to-card-le
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
+  pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization_def
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
+  pub from mathlib.Data.Nat.PrimeFin.Nat use
+      dvd_of_mem-prime_factors, mem-prime_factors, prime_factors
+  pub from mathlib.Data.Nat.Squarefree.Nat use sq-mul-Squarefree_of_pos
   unfoldable pub from mathlib.Base.Nat.Nat use pow
   unfoldable pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-  unfoldable pub from mathlib.NumberTheory.PrimeCounting.Nat use primes_below
+
+  pub mod Coprime where
+    pub from mathlib.RingTheory.Coprime.Lemmas.Nat.Coprime use is_coprime
+
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use one-lt
-    pub from mathlib.NumberTheory.PrimeCounting.Nat.Prime use of_mem-primes_below
+    pub from mathlib.Data.Nat.Factorization.Basic.Nat.Prime use dvd_iff_one-le-factorization
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_iff_not-Coprime
+    pub from mathlib.Data.Nat.PrimeFin.Nat.Prime use of_mem-prime_factors
 
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use raw_refl
+mod Squarefree where
+  pub from mathlib.Algebra.Squarefree.Basic.Squarefree use ne-zero, of_mul_right, «unfold»
+  pub from mathlib.Data.Nat.Squarefree.Squarefree use nat_factorization-le-one
 
-mod Positivity where
-  pub from mathlib.Algebra.Order.Field.Basic.Positivity use div_nonneg_of_pos_of_nonneg
-  pub from mathlib.Tactic.Positivity.Core.Positivity use pos_of_IsNat
+pub mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use
+      cast_hom, chinese_remainder, int_cast-eq-int_cast_iff_dvd-sub, nontrivial
+  pub from mathlib.NumberTheory.LegendreSymbol.Basic.ZMod use
+      exists_sq-eq-neg-one_iff, mod-four-ne-three_of_sq-eq-neg-sq'
 
-mod Real where
-  pub from mathlib.Analysis.PSeries.Real use Summable-Nat-rpow
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      rpow-le-rpow_of_exponent-le, rpow-neg-one
+mod Root where
+  pub from mathlib.Algebra.Group.Even use Even
 
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator_apply, indicator_of_mem, mul_indicator, mul_indicator_apply
-  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator_nonneg
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_right, mem-inter
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iio
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-
-mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use subtype_iff_indicator
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use indicator, subtype
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use Nat-tsum_vanishing
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use sum-le-tsum
-
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use pow-add, pow-one-cast_of_IsNat
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Even.Even use fold, zero
 
 pub mod Nat where
-  pub mod Primes where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-      ite-Prime-eq-indicator : ⦃mM : AddCommMonoid M⦄ (f : ℕ → M)
-          → (λ n. if Primeᵖ n then f n else 𝟘) ≡ Set.indicator (set_of λ n. Primeᵖ n) f
-      unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-      ite-Prime-eq-indicator f =
-          fun_ext λ n. sym (Set.indicator_apply (set_of Primeᵖ) f n ⦃dsa = _⦄)
+  pub mod Prime where
+    -- **Fermat's theorem on the sum of two squares**. Every prime not congruent to 3 mod 4 is the
+    -- sum of two squares. Also known as **Fermat's Christmas theorem**.
+    pub sq-add-sq :
+        {p : ℕ} ⦃hp' : Fact (Primeᵖ p)⦄ (hp : p % 4 ≢ 3) → ∃₂ λ (a b : ℕ). a ^ₙ 2 + b ^ₙ 2 ≡ p
+    sq-add-sq {p} hp = GaussianInt.sq-add-sq_of_Nat-Prime_of_not-Irreducible p λ hi.
+        hp ((GaussianInt.Prime-iff_mod-four-eq-three_of_Nat-Prime p).0 (Irreducible.iff_Prime.0 hi))
 
-      ite-Prime-eq-mul_indicator : ⦃mM : CommMonoid M⦄ (f : ℕ → M)
-          → (λ n. if Primeᵖ n then f n else 𝟙) ≡ Set.mul_indicator (set_of λ n. Primeᵖ n) f
-      ite-Prime-eq-mul_indicator f = fun_ext λ n.
-          by_em (Prime n)
-            (λ h. rw (Set.mul_indicator_apply _ f n, ite-eq_left h,
-              ite-eq_left (subst El (sym Set.mem-of_pred-eq) h)))
-            λ h. rw (Set.mul_indicator_apply _ f n, ite-eq_right h,
-              ite-eq_right λ m. h (subst El Set.mem-of_pred-eq m))
+-- ### Generalities on sums of two squares
 
-      -- Reindex a product over `Nat.Primes` as a product over `ℕ`, extending `f` by `𝟙`.
-      pub tprod-eq-tprod-ite : ⦃mM : CommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : ℕ → M)
-          → ∏' (λ (p : Primes). f p.0) ≡ ∏' λ (n : ℕ). if Primeᵖ n then f n else 𝟙
-      unfolding Set ◌∈ᵖ◌
-      tprod-eq-tprod-ite f = rw (Nat.Primes.ite-Prime-eq-mul_indicator f) (tprod-subtype _ f)
-
-      -- Reindex a sum over `Nat.Primes` as a sum over `ℕ`, extending `f` by `0`.
-      pub tsum-eq-tsum-ite : ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : ℕ → M)
-          → ∑' (λ (p : Primes). f p.0) ≡ ∑' λ (n : ℕ). if Primeᵖ n then f n else 𝟘
-      unfolding Set ◌∈ᵖ◌
-      tsum-eq-tsum-ite f = rw (Nat.Primes.ite-Prime-eq-indicator f) (tsum-subtype _ f)
-
-      -- `Multipliable` over `Nat.Primes` iff over `ℕ` extending `f` by `𝟙`.
-      pub Multipliable-iff_Multipliable-ite :
-          ⦃mM : CommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : ℕ → M)
-          → Multipliableᵘ (λ (p : Primes). f p.0)
-            ↔ Multipliableᵘ λ (n : ℕ). if Primeᵖ n then f n else 𝟙
-      unfolding Set ◌∈ᵖ◌
-      Multipliable-iff_Multipliable-ite f =
-          rw (Nat.Primes.ite-Prime-eq-mul_indicator f) Multipliable.subtype_iff_mul_indicator
-
-      -- `Summable` over `Nat.Primes` iff over `ℕ` extending `f` by `0`.
-      pub Summable-iff_Summable-ite : ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : ℕ → M)
-          → Summableᵘ (λ (p : Primes). f p.0) ↔ Summableᵘ λ (n : ℕ). if Primeᵖ n then f n else 𝟘
-      unfolding Set ◌∈ᵖ◌
-      Summable-iff_Summable-ite f =
-          rw (Nat.Primes.ite-Prime-eq-indicator f) Summable.subtype_iff_indicator
-
-      -- `HasProd` over `Nat.Primes` iff over `ℕ` extending `f` by `𝟙`.
-      pub HasProd-iff_HasProd-ite :
-          ⦃mM : CommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : ℕ → M) {a : M}
-          → HasProdᵘ (λ (p : Primes). f p.0) a ↔ HasProdᵘ (λ (n : ℕ). if Primeᵖ n then f n else 𝟙) a
-      unfolding Set ◌∈ᵖ◌
-      HasProd-iff_HasProd-ite f =
-          rw (Nat.Primes.ite-Prime-eq-mul_indicator f) HasProd.subtype_iff_mul_indicator
-
-      -- `HasSum` over `Nat.Primes` iff over `ℕ` extending `f` by `0`.
-      pub HasSum-iff_HasSum-ite :
-          ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : ℕ → M) {a : M}
-          → HasSumᵘ (λ (p : Primes). f p.0) a ↔ HasSumᵘ (λ (n : ℕ). if Primeᵖ n then f n else 𝟘) a
-      unfolding Set ◌∈ᵖ◌
-      HasSum-iff_HasSum-ite f =
-          rw (Nat.Primes.ite-Prime-eq-indicator f) HasSum.subtype_iff_indicator
-
-  -- The cardinality of the set of `k`-rough numbers `≤ N` is bounded by `N` times the sum
-  -- of 1/p over the primes k ≤ p ≤ N.
-  pub rough_numbers_up_to-card-le' : (N k : ℕ)
-      → ℕ↑ {R = ℝ} (♯ (rough_numbers_up_to N k))
-        ≤ ℕ↑ N * ∑∈ (primes_below (suc N) ∖ primes_below k) λ p. 𝟙 / ℕ↑ p
-  rough_numbers_up_to-card-le' N k = rw (Finset.mul-sum {R = ℝ} _) (
-      simp (mul-one-div {G = ℝ}) (
-        le_trans (cast-le.1 (rough_numbers_up_to-card-le N k))
-          (rw (cast-sum {R = ℝ} {ι = ℕ}) (Finset.sum-le-sum λ n _. cast-div-le))))
-
--- The sum over primes k ≤ p ≤ 4^(π(k - 1) + 1) over 1/p (as a real number) is at least 1/2.
-pub one-half-le-sum_primes_ge-one-div : (k : ℕ)
-    → 𝟙ℝ / # 2
-      ≤ ∑∈
-          (Nat.primes_below (suc (4 ^ (♯ (Nat.primes_below k) + 1))) ∖ Nat.primes_below k)
-          λ p. 𝟙 / ℕ↑ p
-unfolding Nat.pow
-one-half-le-sum_primes_ge-one-div k =
-    let c : ℕ = ♯ (Nat.primes_below k) in
-    fin (Nat.smooth_numbers_up_to-card-add-rough_numbers_up_to-card (4 ^ (c + 1)) k)
-      (Nat.smooth_numbers_up_to-card-le (4 ^ (c + 1)) k)
-      (Nat.rough_numbers_up_to-card-le' (4 ^ (c + 1)) k) (e2 c) (hpos c)
-  where
-    NE : (c : ℕ) → Path ℕ (4 ^ (c + 1)) ((2 ^ (c + 1)) ^ₙ 2)
-    NE c = sym (pow_right_comm 2 (c + 1) 2)
-
-    P : (c : ℕ) → Path ℕ (2 ^ (c + 1)) (2 ^ c * 2)
-    P c =
-        Tactic.Ring.pow-add {b₂ = 1} refl
-          (Tactic.Ring.pow-one-cast_of_IsNat 2 1 (NormNum.IsNat.raw_refl 1)) refl
-
-    e2 : (c : ℕ) → 2 * (2 ^ c * Nat.sqrt (4 ^ (c + 1))) ≡ 4 ^ (c + 1)
-    e2 c =
-        ap (λ y. 2 * (2 ^ c * y)) (ap Nat.sqrt (NE c) ∙ Nat.sqrt-eq' (2 ^ (c + 1)))
-        ∙ sym (mul_assoc 2 (2 ^ c) (2 ^ (c + 1)))
-        ∙ ap (λ z. z * 2 ^ (c + 1))
-            (mul_comm ⦃cmG = CommSemigroup.to_comm_magma⦄ 2 (2 ^ c) ∙ sym (P c))
-        ∙ sym (pow-two (2 ^ (c + 1)))
-        ∙ sym (NE c)
-
-    h4 : ◌<◌ {α = ℕ} 0 4
-    h4 = omega nat_arith
-
-    hpos : (c : ℕ) → 𝟘 < ℕ↑ {R = ℝ} (4 ^ (c + 1))
-    hpos c =
-        subst (λ z. 𝟘 < z) (sym (Nat.cast-pow 4 (c + 1)))
-          (pow-pos ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 h4) (c + 1))
-
-    lin : {a b d m S : ℝ} → a + b ≡ m → a ≤ d → b ≤ m * S → # 2 * d ≡ m → m * (𝟙 / # 2) ≤ m * S
-    lin e ha hb hd = linarith (over_field ℝ ⨾ e ⨾ ha ⨾ hb ⨾ hd) (reify terms) found tt
-
-    fin : {n s r q : ℕ} {S : ℝ}
-        → s + r ≡ n
-        → s ≤ q
-        → ℕ↑ r ≤ ℕ↑ n * S
-        → 2 * q ≡ n
-        → 𝟘 < ℕ↑ {R = ℝ} n
-        → 𝟙 / ℝ# 2 ≤ S
-    fin {s} {r} {q} {S} e hs hr hq hn =
-        subst (λ z. 𝟙 / z ≤ S) (sym Nat.cast-two)
-          ((mul-le-mul_iff_right₀ hn).0 (
-            lin (sym (Nat.cast-add s r) ∙ ap ℕ↑ e) (Nat.cast-le.1 hs) hr
-              (ap (◌* ℕ↑ q) (sym Nat.cast-two) ∙ sym (Nat.cast-mul 2 q) ∙ ap ℕ↑ hq)))
-
--- The sum over the reciprocals of the primes diverges.
-pub not-Summable-one-div_on_primes :
-    ¬ Summableᵘ (Set.indicator {M = ℝ} (set_of λ p. Nat.Primeᵖ p) λ (n : ℕ). 𝟙 / ℕ↑ n)
-unfolding Nat.primes_below
-not-Summable-one-div_on_primes h =
-    obtain (Summable.Nat-tsum_vanishing h (Iio-mem-nhds one-half-pos)) λ k hk.
-      let P = set_of Nat.Primeᵖ in
-      let f = Set.indicator P λ (n : ℕ). 𝟙 / ℕ↑ n in
-      let S = P ∩ set_of λ p. k ≤ᵖ p in
-      let B = Nat.primes_below k in
-      let D = Nat.primes_below (suc (4 ^ (♯ B + 1))) ∖ B in
-      let m : (p : ℕ) → ◌∈◌ ⦃i = _⦄ p D → p ∈ P × p ∈ S = λ p hp.
-        let q = Finset.mem-sdiff.0 hp in
-        let r = Nat.Prime.of_mem-primes_below q.0 in
-        let a : p ∈ set_of Nat.Primeᵖ = rw Set.mem-of_pred-eq r in
-        (a,
-          Set.mem-inter a (
-            rw Set.mem-of_pred-eq
-              (not-lt.0 λ lt. q.1 (Finset.mem-filter.1 (Finset.mem-range.1 lt, r))))) in
-      lt_irrefl _ (
-        lt_of_le_of_lt
-          (le_of_le_of_eq (one-half-le-sum_primes_ge-one-div k) (
-            Finset.sum_congr refl
-              λ p hp. sym (Set.indicator_of_mem (m p hp).1 f ∙ Set.indicator_of_mem (m p hp).0 _)))
-          (lt_of_le_of_lt
-            (Summable.sum-le-tsum D
-              (λ _ _.
-                Set.indicator_nonneg
-                  (λ _ _.
-                    Set.indicator_nonneg
-                      (λ b _.
-                        Positivity.div_nonneg_of_pos_of_nonneg
-                          (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl)
-                          (Nat.cast_nonneg' b))
-                      _)
-                  _)
-              (Summable.indicator h S))
-            (Set.mem-Iio.0 (rw (tsum-subtype S f) at (hk S Set.inter-subset_right)))))
+-- The set of sums of two squares is closed under multiplication in any commutative ring.
+-- See also `sq-add-sq-mul-sq-add-sq`.
+pub sq-add-sq-mul {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {a b x y u v : R} (ha : a ≡ x ^ₙ 2 + y ^ₙ 2)
+    (hb : b ≡ u ^ₙ 2 + v ^ₙ 2)
+    → ∃₂ λ (r s : R). a * b ≡ r ^ₙ 2 + s ^ₙ 2
+sq-add-sq-mul {x} {y} {u} {v} ha hb =
+    witness₂ (x * u - y * v) (x * v + y * u) (rw (ha, hb) (by_ring (reify terms) tt))
 
 pub mod Nat where
-  pub mod Primes where
-    -- The sum over the reciprocals of the primes diverges.
-    pub not-Summable-one-div : ¬ Summableᵘ {α = ℝ} λ (p : Primes). 𝟙 / ℕ↑ p.0
-    unfolding Primeᵖ Set.Unwrapᵖ SummationFilter.unconditional ◌∈ᵖ◌
-    not-Summable-one-div h = not-Summable-one-div_on_primes (Summable.subtype_iff_indicator.0 h)
+  -- The set of natural numbers that are sums of two squares is closed under multiplication.
+  pub sq-add-sq-mul : {a b x y u v : ℕ} (ha : a ≡ x ^ₙ 2 + y ^ₙ 2) (hb : b ≡ u ^ₙ 2 + v ^ₙ 2)
+      → ∃₂ λ (r s : ℕ). a * b ≡ r ^ₙ 2 + s ^ₙ 2
+  sq-add-sq-mul {a} {b} ha hb = obtain₂ (Up.SumTwoSquares.sq-add-sq-mul (c ha) (c hb)) λ r s h.
+      witness₂ (Int.nat_abs r) (Int.nat_abs s) (
+        Int.of_nat_inj.0 (
+          rw (Nat.cast-mul {α = ℤ} a b, Nat.cast-add, Nat.cast-pow, Nat.cast-pow,
+              Int.nat_cast-nat_abs r, Int.nat_cast-nat_abs s, sq-abs r, sq-abs s)
+            h))
+    where
+      c : {m p q : ℕ} → m ≡ p ^ₙ 2 + q ^ₙ 2 → ℕ↑ {R = ℤ} m ≡ ℕ↑ p ^ₙ 2 + ℕ↑ q ^ₙ 2
+      c e = rw (e, Nat.cast-add, Nat.cast-pow, Nat.cast-pow) refl
 
-    -- The series over p^r for primes `p` converges if and only if `r < - 𝟙`.
-    pub Summable-rpow : {r : ℝ} → Summableᵘ {α = ℝ} (λ (p : Primes). ℕ↑ p.0 ^ r) ↔ r < - 𝟙
-    Summable-rpow {r} =
-        by_em (r < - 𝟙) (λ h. (λ _. h, λ _. Summable.subtype (Real.Summable-Nat-rpow.1 h) _))
-          λ h.
-            (λ H. absurd (not-Summable-one-div (
-                  Summable.of_nonneg_of_le
-                    (λ p.
-                      Positivity.div_nonneg_of_pos_of_nonneg
-                        (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (cast_nonneg' p.0))
-                    (λ p.
-                      rw (one-div {G = ℝ}, ← Real.rpow-neg-one)
-                        (Real.rpow-le-rpow_of_exponent-le
-                          (rw (← cast-one) (cast-le.1 (le_of_lt (Prime.one-lt p.1)))) (not-lt.0 h)))
-                    H)),
-              λ h2. absurd (h h2))
+-- ### Results on when -1 is a square modulo a natural number
+
+pub mod ZMod where
+  -- If `- 𝟙` is a square modulo `n` and `m` divides `n`, then `- 𝟙` is also a square modulo `m`.
+  pub IsSquare-neg-one_of_dvd :
+      {m n : ℕ} (hd : m ∣ n) (hs : IsSquare (- 𝟙 {α = ZMod n})) → IsSquare (- 𝟙 {α = ZMod m})
+  IsSquare-neg-one_of_dvd {m} {n} hd hs =
+      let f : ZMod n →+* ZMod m = cast_hom hd (ZMod m) in
+      rw (map-neg f 𝟙, map-one f) at (IsSquare.map {β = ZMod m} f hs)
+
+  -- If `- 𝟙` is a square modulo coprime natural numbers `m` and `n`, then `- 𝟙` is also a square
+  -- modulo `m * n`.
+  pub IsSquare-neg-one-mul :
+      {m n : ℕ} (hc : Nat.Coprime m n) (hm : IsSquare (- 𝟙 {α = ZMod m}))
+      (hn : IsSquare (- 𝟙 {α = ZMod n}))
+      → IsSquare (- 𝟙 {α = ZMod (m * n)})
+  IsSquare-neg-one-mul {m} {n} hc hm hn =
+      let this : IsSquare (- 𝟙 {α = ZMod m × ZMod n}) = obtain (IsSquare.unfold hm) λ x hx.
+        obtain (IsSquare.unfold hn) λ y hy. rw (hx, hy) (IsSquare.fold (∣ ((x, y), refl) ∣₁)) in
+      simp (RingEquiv.map-neg-one {R = ZMod m × ZMod n} {S = ZMod (m * n)} _) at
+        (IsSquare.map {β = ZMod (m * n)} (RingEquiv.symm (chinese_remainder hc)) this)
+
+pub mod Nat where
+  -- If `p` is a prime factor of `n` such that `- 𝟙` is a square modulo `n`, then `p % 4 ≢ 3`.
+  pub mod-four-ne-three_of_mem-prime_factors_of_IsSquare-neg-one :
+      {p n : ℕ} (hp : p ∈ prime_factors n) (hs : IsSquare (- 𝟙 {α = ZMod n})) → p % 4 ≢ 3
+  mod-four-ne-three_of_mem-prime_factors_of_IsSquare-neg-one {p} hp hs =
+      obtain (IsSquare.unfold (ZMod.IsSquare-neg-one_of_dvd (dvd_of_mem-prime_factors hp) hs))
+        λ y h.
+          let this = Fact.mk (Prime.of_mem-prime_factors hp) in
+          ZMod.mod-four-ne-three_of_sq-eq-neg-sq' ⦃hp = this⦄ {x = y}
+            (one-ne-zero
+              ⦃h = NeZero.one
+                ⦃ntM₀ = ZMod.nontrivial p
+                  ⦃hn = mathlib.Data.Nat.Prime.Defs.Nat.Prime.one_lt' p ⦃hp = this⦄⦄⦄⦄)
+            (rw (sq y, sq {M = ZMod p} 𝟙, mul-one) (sym h))
+
+pub mod ZMod where
+  -- If `n` is a squarefree natural number, then `- 𝟙` is a square modulo `n` if and only if
+  -- `n` does not have a prime factor `q` such that `q % 4 ≡ 3`.
+  pub IsSquare-neg-one_iff_forall_mem-prime_factors-mod-four-ne-three : {n : ℕ} (hn : Squarefree n)
+      → IsSquare (- 𝟙 {α = ZMod n}) ↔ ((q : ℕ) → q ∈ Nat.prime_factors n → q % 4 ≢ 3)
+  unfolding Nat.Primeᵖ
+  IsSquare-neg-one_iff_forall_mem-prime_factors-mod-four-ne-three {n} hn =
+      (λ H q hq. Nat.mod-four-ne-three_of_mem-prime_factors_of_IsSquare-neg-one hq H,
+        induction_on_primes
+          {motive = λ k.
+            Squarefree k
+            → ((q : ℕ) → q ∈ Nat.prime_factors k → q % 4 ≢ 3)
+            → IsSquare (- 𝟙 {α = ZMod k})}
+          (λ h0 _. absurd (Squarefree.ne-zero h0 refl))
+          (λ _ _.
+            IsSquare.fold
+              (∣ (𝟘, of_true (simp (mul-zero {M₀ = ZMod 1} _, eq_iff_true_of_Subsingletonᵖ))) ∣₁))
+          (λ p a hpp ih hs G.
+            IsSquare-neg-one-mul {m = p} {n = a}
+              (suppose_not λ hc. Irreducible.not-IsUnit (dec {P = Irreducible p} hpp) (
+                Squarefree.unfold hs p
+                  (mul-dvd-mul_left {b = p} {c = a} p ((Nat.Prime.dvd_iff_not-Coprime hpp).1 hc))))
+              ((exists_sq-eq-neg-one_iff ⦃hp = Fact.mk hpp⦄).1 (
+                G p
+                  (Nat.mem-prime_factors.1 (hpp, (Nat.dvd-mul_right p a, Squarefree.ne-zero hs)))))
+              (ih (Squarefree.of_mul_right {m = p} hs) λ q hq. G q (
+                Nat.mem-prime_factors.1 (Nat.Prime.of_mem-prime_factors hq,
+                  (dvd-mul_of_dvd_right (Nat.dvd_of_mem-prime_factors hq) p,
+                  Squarefree.ne-zero hs)))))
+          n hn)
+
+  -- If `n` is a squarefree natural number, then `- 𝟙` is a square modulo `n` if and only if
+  -- `n` has no divisor `q` that is ≡ 3 mod 4.
+  pub IsSquare-neg-one_iff' :
+      {n : ℕ} (hn : Squarefree n) → IsSquare (- 𝟙 {α = ZMod n}) ↔ ((q : ℕ) → q ∣ n → q % 4 ≢ 3)
+  IsSquare-neg-one_iff' {n} hn =
+      Iff.trans (IsSquare-neg-one_iff_forall_mem-prime_factors-mod-four-ne-three hn)
+        (λ H q hq. dec (
+            induction_on_primes (enc (t 0 (omega nat_arith))) (enc (t 1 (omega nat_arith)))
+              (λ p a hp ha. enc (s H p a hp λ h. dec (ha ⬝ h))) q
+            ⬝ hq),
+          λ H q hq. H q (Nat.dvd_of_mem-prime_factors hq))
+    where
+      t : (m : ℕ) → m % 4 ≢ 3 → m ∣ n → m % 4 ≢ 3
+      t m h _ = h
+
+      r : (a b : ℕ) → a ≢ 3 → b ≢ 3 → a < 4 → b < 4 → (a * b) % 4 ≢ 3
+      r zero b ha hb la lb = omega nat_arith
+      r (suc zero) b ha hb la lb = omega nat_arith
+      r (suc (suc zero)) b ha hb la lb = omega nat_arith
+      r (suc (suc (suc zero))) b ha hb la lb = absurd (ha refl)
+      r (suc (suc (suc (suc a)))) b ha hb la lb = omega nat_arith
+
+      s :
+          ((q : ℕ) → q ∈ Nat.prime_factors n → q % 4 ≢ 3)
+          → (p a : ℕ) → Nat.Prime p
+          → (a ∣ n → a % 4 ≢ 3)
+          → p * a ∣ n
+          → (p * a) % 4 ≢ 3
+      s H p a hp ha hpa = rw (Nat.mul-mod p a 4) (
+          r (p % 4) (a % 4)
+            (H p (Nat.mem-prime_factors.1 (hp, (dvd_of_mul_right_dvd hpa, Squarefree.ne-zero hn))))
+            (ha (dvd_of_mul_left_dvd hpa)) (omega nat_arith) (omega nat_arith))
+
+-- ### Relation to sums of two squares
+
+pub mod Nat where
+  -- If `- 𝟙` is a square modulo the natural number `n`, then `n` is a sum of two squares.
+  pub eq-sq-add-sq_of_IsSquare-mod-neg-one :
+      {n : ℕ} (h : IsSquare (- 𝟙 {α = ZMod n})) → ∃₂ λ (x y : ℕ). n ≡ x ^ₙ 2 + y ^ₙ 2
+  unfolding pow ◌∣ᵖ◌
+  eq-sq-add-sq_of_IsSquare-mod-neg-one {n} h = dec (
+      induction_on_primes
+        {motive = λ n. El (IsSquareᵖ (- 𝟙 {α = ZMod n}) →ᵖ ∃₂ᵖ λ (x y : ℕ). n ≡ᵖ x ^ₙ 2 + y ^ₙ 2)}
+        (in_all λ _. in_ex 0 (in_ex 0 in_refl)) (in_all λ _. in_ex 0 (in_ex 1 in_refl))
+        (λ p n hpp ih. in_all λ h.
+          obtain₂
+            (Prime.sq-add-sq ⦃hp' = Fact.mk hpp⦄ (
+              (ZMod.exists_sq-eq-neg-one_iff ⦃hp = Fact.mk hpp⦄).0
+                (ZMod.IsSquare-neg-one_of_dvd (dec (in_ex n in_refl)) h)))
+            λ u v huv.
+              obtain₂ {P = λ x y. n ≡ x ^ₙ 2 + y ^ₙ 2}
+                (dec (ih ⬝ ZMod.IsSquare-neg-one_of_dvd (dec (in_ex p (in_eq (mul_comm p n)))) h))
+                λ x y hxy. enc (sq-add-sq-mul (sym huv) hxy))
+        _
+      ⬝ h)
+
+pub mod ZMod where
+  -- If the integer `n` is a sum of two squares of coprime integers,
+  -- then `- 𝟙` is a square modulo `n`.
+  pub IsSquare-neg-one_of_eq-sq-add-sq_of_IsCoprime :
+      {n x y : ℤ} (h : n ≡ x ^ₙ 2 + y ^ₙ 2) (hc : IsCoprime x y)
+      → IsSquare (- 𝟙 {α = ZMod (Int.nat_abs n)})
+  unfolding ◌∣ᵖ◌
+  IsSquare-neg-one_of_eq-sq-add-sq_of_IsCoprime {n} {x} {y} h hc =
+      obtain₂
+        (IsCoprime.unfold (
+          (IsCoprime.pow_left_iff zero-lt-two).0 (
+            IsCoprime.of_add-mul_right_right {y = n} {z = -# 1} (
+              rw
+                (let a' : y ^ₙ 2 ≡ n + -# 1 * x ^ₙ 2 =
+                    linarith (over_int ⨾ h) (reify terms) found tt in
+                  a')
+                at (IsCoprime.pow {m = 2} {n = 2} hc)))))
+        λ u v huv.
+          let k = - v ^ₙ 2 * n + u ^ₙ 2 + # 2 * v in
+          let H : u * y * (u * y) - -# 1 ≡ n * k =
+            ring_using (in_ring ℤ ⨾ huv ⨾ h) (reify terms) found tt in
+          IsSquare.fold (
+            ∣ (ℤ↑ u * ℤ↑ y,
+              dec (
+                simp (← Int.cast-mul {α = ZMod (Int.nat_abs n)} _) (
+                  rw
+                    (let a : - 𝟙 ≡ ℤ↑ (-# 1) =
+                        unfold Int.computes in
+                        simp (← Nat.cast-one {R = ZMod (Int.nat_abs n)},
+                          ← Int.cast-neg_succ {R = ZMod (Int.nat_abs n)} 0) in
+                      a)
+                    (in_eq (
+                      (int_cast-eq-int_cast_iff_dvd-sub _ _ (Int.nat_abs n)).1
+                        ((Int.nat_abs-dvd {a = n}).1 (in_ex k (in_eq H)))))))) ∣₁)
+
+  -- If the natural number `n` is a sum of two squares of coprime natural numbers, then
+  -- `- 𝟙` is a square modulo `n`.
+  pub IsSquare-neg-one_of_eq-sq-add-sq_of_Coprime :
+      {n x y : ℕ} (h : n ≡ x ^ₙ 2 + y ^ₙ 2) (hc : Nat.Coprime x y) → IsSquare (- 𝟙 {α = ZMod n})
+  IsSquare-neg-one_of_eq-sq-add-sq_of_Coprime {n} {x} {y} h hc =
+      let h' : ℕ↑ n ≡ ℕ↑ x ^ₙ 2 + ℕ↑ y ^ₙ 2 = rw (h, Nat.cast-add, Nat.cast-pow, Nat.cast-pow) in
+      subst (λ m. IsSquare (- 𝟙 {α = ZMod m})) (Int.nat_abs-cast n)
+        (IsSquare-neg-one_of_eq-sq-add-sq_of_IsCoprime h' (Nat.Coprime.is_coprime hc))
+
+pub mod Nat where
+  -- A natural number `n` is a sum of two squares if and only if `n ≡ a ^ₙ 2 * b` with natural
+  -- numbers `a` and `b` such that `- 𝟙` is a square modulo `b`.
+  pub eq-sq-add-sq_iff_eq-sq-mul : {n : ℕ}
+      → ∃₂ (λ (x y : ℕ). n ≡ x ^ₙ 2 + y ^ₙ 2)
+        ↔ ∃₂ λ (a b : ℕ). n ≡ a ^ₙ 2 * b × IsSquare (- 𝟙 {α = ZMod b})
+  unfolding pow
+  eq-sq-add-sq_iff_eq-sq-mul =
+      (λ h. obtain₂ h λ x y e.
+          by_em (x ≡ 0 × y ≡ 0)
+            (λ z. witness₂ 0 1 (rw (e, z.0, z.1) refl,
+              ZMod.IsSquare-neg-one_of_eq-sq-add-sq_of_Coprime refl (Coprime-one_left 0)))
+            λ z. obtain (exists_Coprime' (pos_of_ne-zero λ q. z (gcd-eq-zero_iff.0 q))) λ g H.
+              obtain H λ x₁ H. obtain H λ y₁ H.
+                witness₂ g (x₁ ^ₙ 2 + y₁ ^ₙ 2) (rw (e, H.1.1.0, H.1.1.1) (r x₁ y₁ g),
+                  ZMod.IsSquare-neg-one_of_eq-sq-add-sq_of_Coprime refl H.1.0),
+        λ h. obtain₂ h λ a b (h₁, h₂).
+          obtain₂ (eq-sq-add-sq_of_IsSquare-mod-neg-one h₂)
+            λ x y e. witness₂ (a * x) (a * y) (rw (h₁, e) (sym (s x y a))))
+    where
+      r : {R : Type 0} ⦃cR : Coded R⦄ ⦃i : CommSemiring R⦄ (a b g : R)
+          → (a * g) ^ₙ 2 + (b * g) ^ₙ 2 ≡ g ^ₙ 2 * (a ^ₙ 2 + b ^ₙ 2)
+      r a b g = by_semiring (reify terms) tt
+
+      s : {R : Type 0} ⦃cR : Coded R⦄ ⦃i : CommSemiring R⦄ (a b g : R)
+          → (g * a) ^ₙ 2 + (g * b) ^ₙ 2 ≡ g ^ₙ 2 * (a ^ₙ 2 + b ^ₙ 2)
+      s a b g = by_semiring (reify terms) tt
+
+  -- ### Characterization in terms of the prime factorization
+
+  -- A (positive) natural number `n` is a sum of two squares if and only if the exponent of
+  -- every prime `q` such that `q % 4 ≡ 3` in the prime factorization of `n` is even.
+  -- (The assumption `0 < n` is not present, since for `n ≡ 0`, both sides are satisfied;
+  -- the right-hand side holds, since `padic_val_nat q 0 ≡ 0` by definition.)
+  pub eq-sq-add-sq_iff : {n : ℕ}
+      → ∃₂ (λ (x y : ℕ). n ≡ x ^ₙ 2 + y ^ₙ 2)
+        ↔ ((q : ℕ) → q ∈ prime_factors n → q % 4 ≡ 3 → Root.Even (padic_val_nat q n))
+  eq-sq-add-sq_iff {n} =
+      or_elim (eq-zero-or-pos n)
+        (λ h. rw h (λ _ _ _ _. rw padic_val_nat-zero_right Root.Even.zero,
+          λ _. witness₂ 0 0 unfold pow in refl))
+        λ hn₀.
+          Iff.trans eq-sq-add-sq_iff_eq-sq-mul
+            (λ x q hq h. obtain₂ x λ a b (h₁, h₂).
+                let P : Prime q = Prime.of_mem-prime_factors hq in
+                let F : Fact (Primeᵖ q) = Fact.mk P in
+                let n1 : a ^ₙ 2 ≢ 0 = λ e. lt_irrefl 0 (rw (h₁, e, zero-mul b) at hn₀) in
+                let n2 : b ≢ 0 = λ e. lt_irrefl 0 (rw (h₁, e, mul-zero (a ^ₙ 2)) at hn₀) in
+                rw (h₁, padic_val_nat-mul ⦃hp = F⦄ n1 n2,
+                    padic_val_nat-eq-zero_of_not-dvd {p = q} λ d.
+                      mod-four-ne-three_of_mem-prime_factors_of_IsSquare-neg-one
+                        (mem-prime_factors.1 (P, (d, n2))) h₂ h,
+                    padic_val_nat-pow ⦃hp = F⦄ a 2)
+                  (Root.Even.fold (∣ (padic_val_nat q a, omega nat_arith) ∣₁)),
+              λ H. obtain₂ (sq-mul-Squarefree_of_pos hn₀) λ a b (ha0, (hb0, (hab, hs))).
+                witness₂ b a (sym hab,
+                  (ZMod.IsSquare-neg-one_iff_forall_mem-prime_factors-mod-four-ne-three hs).1
+                    λ q hq hq4.
+                      let m = mem-prime_factors.0 hq in
+                      let F : Fact (Primeᵖ q) = Fact.mk m.0 in
+                      let b2 : b ^ₙ 2 ≢ 0 = λ e. lt_irrefl 0 (rw (← hab, e, zero-mul a) at hn₀) in
+                      let hn : q ∈ prime_factors n = mem-prime_factors.1 (m.0,
+                        (rw (← hab) (dvd-mul_left_of_dvd m.1.0 (b ^ₙ 2)),
+                        λ e. lt_irrefl 0 (rw e at hn₀))) in
+                      let f1 : padic_val_nat q a ≡ 1 =
+                        sym (factorization_def a m.0)
+                        ∙ le_antisymm (Squarefree.nat_factorization-le-one q hs)
+                            ((Prime.dvd_iff_one-le-factorization m.0 m.1.1).0 m.1.0) in
+                      let E =
+                        rw (← hab, padic_val_nat-mul ⦃hp = F⦄ b2 m.1.1,
+                            padic_val_nat-pow ⦃hp = F⦄ b 2, f1)
+                          at (H q hn hq4) in
+                      let E' = Nat.Even.iff.0 E in omega nat_arith))
+
+pub mod Exists where
+  instance abbrev pub decidable : {n : ℕ} → Decidable (∃₂ᵖ λ (x y : ℕ). n ≡ᵖ x ^ₙ 2 + y ^ₙ 2)
+  decidable {n} =
+      decidable_of_iff'
+        (∀ᵖ λ (q : ℕ). q ∈ᵖ Nat.prime_factors n →ᵖ q % 4 ≡ᵖ 3 →ᵖ Evenᵖ (padic_val_nat q n))
+        (iff_by (eqv (Nat.eq-sq-add-sq_iff {n = n})))
+        ⦃db = Finset.decidable_dforall_finset
+          ⦃dp = λ a _. forall_prop_decidable λ _. Evenᵖ (padic_val_nat a n)⦄⦄
+
+pub from Exists use decidable as Exists-decidable

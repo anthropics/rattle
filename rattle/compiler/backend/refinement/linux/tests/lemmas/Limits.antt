@@ -1,171 +1,177 @@
--- What a limit on `main` rules out of an executable.
+-- What MIR's table says of the calls with a list of buffers, and how they show in the trace.
 
-from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from Rattle.linux.specs.Claim use KeepsClaim, MeetsClaim, ShowsOnly
-from Rattle.linux.specs.Executable use IsCallFor, NeedsCall, snapshot
-from Rattle.linux.specs.Lemmas.Limit use IsLimited, MayDo, needs_only
-from Rattle.linux.specs.Lemmas.Placement use usually_runs_well
-from Rattle.linux_tests.specs.Lemmas.Run use
-    Machine, elf_with, host_exists, in_world, later, later_is_reached, launch, loaded, plain_host,
-    proceed, starts
-from Rattle.linux_tests.specs.Lemmas.WrongFiles use WhenLoaded, when_loaded
-from RattleBehavior.Behavior use Ledger, Snapshot, Source, crashed, exited, overflowed, panicked
-from RattleBehavior.Budget use RuntimeConfig
-from RattleBehaviorTests.OneCall use never_hangs
-from RattleDenotation.Operations use Builtin, on_world, plain, spawn, system_call, wait
-from RattleDenotation.Platform use Event, requested
-from RattleDenotation.Program use Program
-from RattleGuarantees.Calls use is_named
-from RattleGuarantees.Guarantee use Claim
-from RattleGuarantees.Limit use IsRequestable, RequestsOnly
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌^◌
+from Rattle.linux.specs.Observe use add_event, request_of
+from Rattle.linux_tests.specs.Lemmas.Files use Separates
+from RattleDenotation.Platform use Event, replied
 from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use from_list
-from RattleLanguage.MemoryOp use map_pages
-from RattleLanguage.Syntax use FunctionId, u32, u64
-from RattleLanguage.Value use Pointer, int, ptr
-from RattleLinux.Proofs use call_table
-from RattleLinux.SystemCalls use linux_calls
-from X86.Init use ◌∈◌
-from X86User.Abi.Elf use File
+from RattleLanguage.Bytes use Bytes, digits
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use u32, u64
+from RattleLanguage.Value use int, no_provenance, ptr, uninit
+from RattleLinux.Proofs use by_attribute, by_header, call_table, indirect_call
+from RattleLinux.Vectored use at_cursor, vectored
+from X86.Base.Bits use Byte, ofNat
 from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Interface use Arg, syscall
+from X86User.Machine.Interface use reply
 from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from std.Bool use Bool, false, false≢true, true
-from std.HLevel use ⊥_prop
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ∥∥₁_elim
-from std.Option use none, some, some-injective
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Bool use ltb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use none
+from std.Path use refl, ◌≡◌
 
-abbrev is_call : (name : String) → Builtin → Bool
-is_call wanted (system_call name _) = is_named wanted name
-is_call _ _ = false
+-- The list is at 4096. It has these words, and then zeros.
+abbrev is_defined : (fills : Bool) (count : ℕ) (words : List ℕ) → Bool
+is_defined fills count words = is_some (
+    (vectored fills at_cursor).footprint (λ _. uninit)
+      (λ i. digits (get_or words (i / 8) 0) no_provenance (i % 8)) [ int u32 (pos 3),
+        ptr (record { address = 4096; provenance = no_provenance }), int u64 (pos count) ])
 
-abbrev IsCall : (name : String) → Builtin → Type 0
-IsCall name operation = is_call name operation ≡ true
+a_list_may_be_empty : Separates (λ fills. is_defined fills 0 []) [ false, true ] []
+a_list_may_be_empty = (refl, refl)
 
--- ## Two files
+an_empty_buffer_is_at_0_or_1 :
+    Separates (λ address. is_defined false 1 [ address, 0 ]) [ 0, 1 ] [ 2, 2 ^ 47 ]
+an_empty_buffer_is_at_0_or_1 = (refl, refl)
 
-abbrev soon : Machine → Snapshot
-soon first = snapshot (later (in_world first) 40)
+buffers_may_overlap : Separates (λ fills. is_defined fills 2 [ 64, 8, 68, 8 ]) [ false, true ] []
+buffers_may_overlap = (refl, refl)
 
--- read(0, rsp, 2), which gets no reply.
-abbrev reader : File
-reader = elf_with [ 0x48, 0x89, 0xe6, 0xb2, 2, 0x0f, 0x05 ]
+the_list_is_not_filled :
+    Separates (λ address. is_defined true 1 [ address, 2 ]) [ 4094, 4112 ] [ 4095, 4111 ]
+the_list_is_not_filled = (refl, refl)
 
-abbrev one_request : List Event
-one_request = [ requested 0 (record { name = "read"; arguments = [ 0, 2 ]; sent = [] }) ]
+the_list_may_be_sent : is_defined false 1 [ 4096, 16 ] ≡ true
+the_list_may_be_sent = refl
 
-abbrev HasAsked : Snapshot → Type 0
-HasAsked seen = seen.trace ≡ one_request
+abbrev may_write : (count : ℕ) → Bool
+may_write count = (vectored false at_cursor).allows [] (record {
+  request = record {
+    name = "writev";
+    arguments = [ 3, 3, 1, 0, 2 ];
+    sent = [ [ 7 ], [], [ 8, 9 ] ];
+  };
+  received = [];
+  result = pos count;
+})
 
-does_ask : WhenLoaded (loaded reader) λ first. HasAsked (soon first)
-unfolding x86_user-specs-Proofs-Unfold-all proceed call_table
-does_ask = refl
+a_write_may_end_anywhere : Separates may_write [ 0, 1, 2, 3 ] [ 4 ]
+a_write_may_end_anywhere = (refl, refl)
 
-abbrev just_panics : File
-just_panics = elf_with [ 0x0f, 0x0b ]  -- ud2
+abbrev may_read_two : (received : List (List ℕ)) → Bool
+may_read_two received = (vectored true at_cursor).allows [] (record {
+  request = record { name = "readv"; arguments = [ 3, 3, 1, 0, 2 ]; sent = [] };
+  received = received;
+  result = pos 2;
+})
 
-abbrev HasPanicked : Snapshot → Type 0
-HasPanicked seen = seen.status ≡ panicked
+a_read_fills_in_order :
+    Separates may_read_two [ [ [ 7 ], [], [ 8 ] ] ] [ [ [ 7 ] ], [ [], [], [ 7, 8 ] ] ]
+a_read_fills_in_order = (refl, refl)
 
-does_panic : WhenLoaded (loaded just_panics) λ first. HasPanicked (soon first)
-unfolding x86_user-specs-Proofs-Unfold-all proceed
-does_panic = refl
+-- ## Messages
 
--- ## What a limit rules out, whatever else the claim allows
+abbrev as_bytes : (words : List ℕ) → Bytes
+as_bytes words i =
+    cond (ltb (i / 8) (length words)) (digits (get_or words (i / 8) 0) no_provenance (i % 8)) uninit
 
-mod _ (config : RuntimeConfig) (program : Program) (main : FunctionId) (claim : Claim {0, 0})
-    (is_plain : config.uses_avx512 ≡ false) where
-  abbrev OnlyWrites : File → Type 0
-  OnlyWrites = MeetsClaim config program main λ _. record claim { limit = some (IsCall "write") }
+-- The header is at 8192, and has these words.
+abbrev is_message : (fills : Bool) (flags : ℕ) (header list : List ℕ) → Bool
+is_message fills flags header list = is_some (
+    (indirect_call (by_header fills)).footprint (as_bytes header) (as_bytes list) [ int u32 (pos 3),
+      ptr (record { address = 8192; provenance = no_provenance }), int u32 (pos flags) ])
 
-  what_shows : (file : File) (Holds : Snapshot → Type 0)
-      → WhenLoaded (loaded file) (λ first. Holds (soon first))
-      → OnlyWrites file
-      → (seen : Snapshot) × Holds seen × ShowsOnly (some (IsCall "write")) seen
-  what_shows file Holds ran meets =
-      let (first, found, holds) = when_loaded (loaded file) (λ first. Holds (soon first)) ran in
-      let runs = usually_runs_well (
-        meets.runs plain_host launch never_hangs (in_world first) (host_exists is_plain)
-          (starts never_hangs first file found)) in
-      (soon first, holds, (runs.keeps _ (later_is_reached never_hangs (in_world first) 40)).limit)
+an_address_is_optional :
+    Separates
+      (λ address. is_message true 0 (address ++ [ 4096, 1, 0, 0 ]) [ 64, 8 ])
+      [ [ 0, 0 ], [ 0, 16 ], [ 128, 16 ] ]
+      [ [ 128, 0 ] ]
+an_address_is_optional = (refl, refl)
 
-  an_unanswered_read_is_refused : ¬ (OnlyWrites reader)
-  an_unanswered_read_is_refused meets =
-      let (_, asked, within) = what_shows reader HasAsked does_ask meets in
-      ∥∥₁_elim (within (is_call "write") λ _ it. it).0 ⊥_prop
-        λ each. false≢true (subst (RequestsOnly linux_calls (IsCall "write")) asked each).0.allowed
+control_data_is_refused :
+    Separates
+      (λ control. is_message true 0 ([ 0, 0, 4096, 1 ] ++ control) [ 64, 8 ])
+      [ [ 0, 0 ] ]
+      [ [ 128, 24 ], [ 128, 0 ], [ 0, 24 ], [] ]
+control_data_is_refused = (refl, refl)
 
-  a_panic_is_refused : ¬ (OnlyWrites just_panics)
-  a_panic_is_refused meets =
-      let (_, panics, within) = what_shows just_panics HasPanicked does_panic meets in
-      false≢true ((within (is_call "write") λ _ it. it).1 panics)
+the_header_is_not_filled :
+    Separates
+      (λ start. is_message true 0 [ 0, 0, 4096, 1, 0, 0 ] [ start, 2 ])
+      [ 8190, 8248 ]
+      [ 8191, 8247, 4096 ]
+the_header_is_not_filled = (refl, refl)
 
--- ## What it allows
+-- MSG_NOSIGNAL and MSG_PEEK are allowed, but not MSG_ZEROCOPY, MSG_FASTOPEN or MSG_TRUNC.
+some_flags_are_refused :
+    Separates
+      (λ (it : Bool × ℕ). is_message it.0 it.1 [ 0, 0, 4096, 1, 0, 0 ] [ 64, 8 ])
+      [ (false, 0x4000), (true, 2) ]
+      [ (false, 0x400_0000), (false, 0x2000_0000), (true, 0x20) ]
+some_flags_are_refused = (refl, refl)
 
-no_limit_adds_nothing : (claim : Claim {0, 0}) (seen : Snapshot)
-    → ¬ (seen.status ≡ crashed)
-    → (seen.status ≡ panicked → claim.may_panic ≡ true)
-    → ∥ claim.always seen.trace ∥₁
-    → ((code : ℕ) → seen.status ≡ exited code → ∥ claim.ensures code seen.trace ∥₁)
-    → KeepsClaim (record claim { limit = none }) seen
-no_limit_adds_nothing _ _ runs panics always ensures = record {
-  has_not_crashed = runs;
-  may_panic = panics;
-  always = always;
-  ensures = ensures;
-  limit = tt;
-}
+-- ## Attributes
 
--- Any program may run out of stack.
-a_read_and_an_overflow : (buffer : Pointer) (ledger : Ledger)
-    → ShowsOnly
-        (some (IsCall "read"))
-        (record { status = overflowed; trace = one_request; ledger = ledger })
-unfolding call_table
-a_read_and_an_overflow buffer _ = λ _ passes.
-    (∣ (record {
-      operands = [ int u32 (pos 0), ptr buffer, int u64 (pos 2) ];
-      allowed = passes _ refl;
-      row = _;
-      listed = refl;
-      header = from_list [];
-      list = from_list [];
-      footprint = _;
-      has_footprint = refl;
-      arguments = refl;
-    },
-        tt) ∣₁,
-      λ never. absurd (cc only never))
+abbrev is_attribute : (fills : Bool) (size : ℕ) (header : List ℕ) → Bool
+is_attribute fills size header =
+    let pointer = λ (address : ℕ). ptr (record { address = address; provenance = no_provenance }) in
+    is_some (
+      (indirect_call (by_attribute fills)).footprint (as_bytes header) (as_bytes [])
+        [ int u32 (pos 3), pointer 8, int u32 (pos 0), pointer 16, pointer 8192, int u64 (pos size),
+          int u64 (pos 2), int u64 (pos 2) ])
 
--- ## A filter
+a_header_has_sixteen_bytes : Separates (λ size. is_attribute true size [ 64, 8 ]) [ 16 ] [ 15, 24 ]
+a_header_has_sixteen_bytes = (refl, refl)
 
-abbrev LacksRead : List Sysno → Type 0
-LacksRead [] = Unit
-LacksRead (Sysno.read ∷ _) = ⊥
-LacksRead (_ ∷ rest) = LacksRead rest
+only_setting_takes_flags :
+    Separates (λ fills. is_attribute fills 16 [ 64, 0x1_0000_0008 ]) [ false ] [ true ]
+only_setting_takes_flags = (refl, refl)
 
-not_listed : (calls : List Sysno) → Sysno.read ∈ calls → ¬ (LacksRead calls)
-not_listed _ ◌∈◌.head never = never
-not_listed (Sysno.read ∷ _) (◌∈◌.tail _) never = never
-not_listed (_ ∷ rest) (◌∈◌.tail member) lacks = not_listed rest member lacks
+a_value_to_get_has_bytes : Separates (is_attribute true 16) [ [ 64, 1 ] ] [ [ 64, 0 ], [ 64 ] ]
+a_value_to_get_has_bytes = (refl, refl)
 
-mod _ {source : Source} (limited : IsLimited source (IsCall "write")) where
-  nothing_reads :
-      (operation : Builtin) → MayDo limited operation → ¬ (IsCallFor operation Sysno.read [])
-  unfolding x86_user-specs-Proofs-Unfold-all call_table
-  nothing_reads (system_call name _) may named = ∥∥₁_elim may ⊥_prop λ (it, same, asked).
-      let Named = λ (name : String).
-        IsRequestable source.program.system_calls (IsCall "write") (record it { name = name }) in
-      false≢true (subst Named (same ∙ sym (some-injective "read" name named.0)) asked).allowed
-  nothing_reads (on_world (wait _ _ true)) _ member = not_listed _ member tt
-  nothing_reads (spawn _ _) _ member = not_listed _ member tt
-  nothing_reads _ _ never = grind_qf only never
+-- ## The trace
 
-  read_may_be_banned : ¬ (NeedsCall source Sysno.read [])
-  read_may_be_banned needed = elim (needs_only limited _ _ needed) [
-    | inl (inl member) ↦ not_listed _ member tt
-    | inl (inr probes) ↦ cc only probes.0
-    | inr (operation, may, is_for) ↦ nothing_reads operation may is_for
-  ]
+abbrev bytes : List ℕ → List Byte
+bytes = map (ofNat 8)
+
+abbrev with_sizes : (list : Arg) → List Arg
+with_sizes list = [ Arg.value (ofNat 64 3), list,
+    Arg.input (bytes [ 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0 ]) ]
+
+a_write_shows_each_buffer :
+    request_of Sysno.writev (with_sizes (Arg.input (bytes [ 7, 8, 9 ])))
+    ≡ record { name = "writev"; arguments = [ 3, 2, 1, 2 ]; sent = [ [ 7 ], [ 8, 9 ] ] }
+unfolding x86_user-specs-Proofs-Unfold-all call_table
+a_write_shows_each_buffer = refl
+
+an_offset_comes_before_the_sizes :
+    (request_of Sysno.preadv (with_sizes (Arg.output 3) ++ [ Arg.value (ofNat 64 9) ])).arguments
+    ≡ [ 3, 2, 9, 1, 2 ]
+unfolding x86_user-specs-Proofs-Unfold-all call_table
+an_offset_comes_before_the_sizes = refl
+
+abbrev received_in : Event → List (List ℕ)
+received_in (replied _ it) = it.received
+received_in _ = []
+
+a_read_shows_each_buffer :
+    map received_in (
+      add_event [] (
+        reply 0
+          (syscall Sysno.readv (with_sizes (Arg.output 3)) false)
+          (record { result = ofNat 64 2; outputs = [ bytes [ 7, 8 ] ]; signal = none })))
+    ≡ [ [], [ [ 7 ], [ 8 ] ] ]
+unfolding x86_user-specs-Proofs-Unfold-all call_table
+a_read_shows_each_buffer = refl
+
+-- MIR makes no such request, so compiled code can't use one to fake a failure.
+too_long_a_list_shows_no_sizes :
+    (request_of Sysno.readv
+      [ Arg.value (ofNat 64 3), Arg.output 0, Arg.value (ofNat 64 4096) ]).arguments
+    ≡ [ 3, 4096 ]
+unfolding x86_user-specs-Proofs-Unfold-all call_table
+too_long_a_list_shows_no_sizes = refl

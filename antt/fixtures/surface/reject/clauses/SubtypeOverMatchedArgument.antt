@@ -1,16 +1,21 @@
--- expect: reject [IndexEquationNotSolved] g
--- message: `p` cannot be bound again (it stands at a pretype), and its type depends on argument 1 (`t`), which is matched on
--- code: match-argument-at-a-pretype-depends-on-what-is-matched-on g
+-- expect: reject [IndexEquationNotSolved] k
+-- message: cannot solve the index equation `0` = `n + 0`
+-- code: match-no-step-solves-the-equation k
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A cubical-subtype argument typed OVER the argument that the clauses match: `p : ℕ [ i = 0 ↦ t ]` is bound after `t` and its boundary names `t`. An
--- entry at a pretype stays: no motive binds it again, a motive over it being a pretype. So a match on `t` cannot keep `p` in step, and is refused at
--- that pattern (matches §15.2). The twin states the condition as a `Path` argument; a local `elim t [ … ]` in the body, which refines nothing, is the
--- other way.
+-- ClauseUnderStuckIndexEquation as a bare `elim [ … ]` that is the clause's whole body: `zero ≗ n + zero` has no step (matches §7.0, §7.8). What to
+-- write: accept/clauses/StuckIndexEquation.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev g : (t : ℕ) (i : 𝕀) (p : ℕ [ i = 0 ↦ t ]) → ℕ
-g zero i p = zero
-g (suc n) i p = suc n
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc k + m = suc (k + m)
+
+data IsZ : ℕ → Type 0 where
+  isz : IsZ zero
+
+abbrev k : (n : ℕ) → IsZ (n + zero) → ℕ
+k n = elim [ isz ↦ λ e₁ e₂. suc n ]

@@ -1,14 +1,7 @@
--- expect: reject [CofibrationNotEntailed] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As EmptySystemInALivePosition, one level down: a tube's face i = 0 can hold (i is generic), so
--- the tube is a live position and is typed under i = 0, where the empty disjunction still does
--- not hold (docs/kernel/cubical.md "Dead positions": the branch that reaches a live position
--- refuses [] for not covering).
-
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-bad : (i : 𝕀) → Bool
-bad = λ (i : 𝕀). hcom 0 1 Bool [i = 0 ↦ k. []] true
+-- docs/kernel/cubical.md, "Not definitional: regularity (…), composition of coercions, `hcom` with
+-- an empty tube …": a composite with an empty tube is not definitionally its cap, so the reflexive path below does not have the stated endpoints.
+bad : (A : Type 0) (a : A) → Path A (hcom 0 1 A [] a) a
+bad = λ A a. ⟨_⟩ a

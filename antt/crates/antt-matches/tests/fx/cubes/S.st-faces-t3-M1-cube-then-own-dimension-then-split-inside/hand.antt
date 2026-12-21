@@ -3,17 +3,8 @@
 
 from Prelude use Bool, true, false, S¹, base, loop, T², pt, p, q, surf
 
-abbrev pub m1·hand : S¹ → (k : 𝕀) → Bool → T²
-m1·hand x k b = (elim x as (λ _. (k' : 𝕀) → (Bool → T²) [ ])
-  [ base ↦ λ k' b'. elim b' as (λ _. T²) [ true ↦ q k' | false ↦ q k' ]
-  | loop i ↦ λ k' b'. elim b' as (λ _. T²) [ true ↦ surf i k' | false ↦ surf i k' ] ]) k b
-
--- the clauses, stated of the hand-written term
-cl-1 : (k : 𝕀) → Id T² (m1·hand base k true) (q k)
-cl-1 k = refl
-cl-2 : (k : 𝕀) → Id T² (m1·hand base k false) (q k)
-cl-2 k = refl
-cl-3 : (i : 𝕀) (k : 𝕀) → Id T² (m1·hand (loop i) k true) (surf i k)
-cl-3 i k = refl
-cl-4 : (i : 𝕀) (k : 𝕀) → Id T² (m1·hand (loop i) k false) (surf i k)
-cl-4 i k = refl
+abbrev pub m1 : S¹ → (k : 𝕀) → Bool → T²
+m1 base k true = q k
+m1 base k false = q k
+m1 (loop i) k true = surf i k
+m1 (loop i) k false = surf i k

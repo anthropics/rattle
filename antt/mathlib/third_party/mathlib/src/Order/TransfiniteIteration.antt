@@ -1,144 +1,245 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Violeta Hernández Palacios
+-- Authors: Mario Carneiro, Simon Hudon, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Transfinite iteration of a function `I → I`
+-- # Order-related type synonyms
 --
--- Given `φ : I → I` where `SupSet I`, we define the `j`th transfinite iteration of `φ`
--- for any `j : J`, with `J` a well-ordered type: this is `transfinite_iterate φ j : I → I`.
--- If `i₀ : I`, then `transfinite_iterate φ ⊥ₒ i₀ ≡ i₀`; if `j` is a non-maximal element,
--- then `transfinite_iterate φ (Order.succ j) i₀ ≡ φ (transfinite_iterate φ j i₀)`; and
--- if `j` is a limit element, `transfinite_iterate φ j i₀` is the supremum
--- of the `transfinite_iterate φ l i₀` for `l < j`.
---
--- If `I` is a complete lattice, we show that `λ j. transfinite_iterate φ j i₀` is a monotone
--- function if `i ≤ φ i` for all `i`. Moreover, if `i < φ i` when `i ≢ ⊤`, we show that there exists
--- `j : J` such that the `j`-th transfinite iterate of `φ` starting from `i₀` is `⊤` if we assume
--- that `λ j. transfinite_iterate φ j i₀ : J → I` is not injective (which shall hold when we know
--- `Cardinal.mk I < Cardinal.mk J`).
+-- In this file we define `WithBot` and `WithTop`.
 
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Order as Up
-use mathlib.Order.BoundedOrder.Basic.IsMin
-use mathlib.Order.Interval.Set.Defs.Set
-from mathlib.Order.Max use IsMax, not-IsMax_iff
-from mathlib.Order.SuccPred.Basic use SuccOrder
-from mathlib.Order.SuccPred.Limit use Order-IsSuccLimit-encodes
-use mathlib.Order.SuccPred.Limit.SuccOrder
-from mathlib.Prelude.Base use
-    Coded, El, by_em, dec, in_all, or_elim, out_not, refl, suppose_not, sym, ∃, ↥◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Injective, IsMin-iff_eq-bot, LinearOrder,
-    Monotone, OrderBot, OrderBot-to_bot, OrderTop-to_top, Pi-sup_set,
-    SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_membership, SupSet, WellFoundedLt,
-    i_sup_apply, id, is_linear_order', is_partial_order, lawful_order_lt', le-bot_iff, le-i_sup,
-    le_of_lt, le_refl, le_trans, lt-or-eq_of_le, lt_of_lt_of_le, lt_self_iff_false, ⊤, ⊥ₒ, ◌∘◌, ⨆◌
-from std.Logic use ◌≢◌
+from mathlib.Core.Prelude use Inhabited, Option-coded
+use mathlib.Core.Prelude.Option
+from mathlib.Order.Notation use Bot, Top, ⊤, ⊥ₒ
+from mathlib.Prelude.Base use Coded, Option, Unwrap, Wrap, none, refl, some, ℕ, ⇑, ⇓, ◌≡◌
+mod Root where
+  pub from mathlib.Prelude.Base use some
 
-mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use eq_of_le_of_le, le_of_not-lt
+-- Attach `⊥ₒ` to a type.
+unfoldable pub WithBot {ℓ} : (α : Type ℓ) → Type ℓ
+WithBot α = Option α
 
-pub mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
+pub mod WithBot where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (WithBot α)
+  unfolding WithBot
+  coded = Option.coded
 
-mod Order where
-  pub from mathlib.Order.SuccPred.Basic.Order use lt-succ_iff_of_not-IsMax, succ, succ-le_of_lt
-  pub from mathlib.Order.SuccPred.Limit.Order use IsSuccLimit
+unfoldable pub from WithBot use coded as WithBot-coded
 
-mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃supI : SupSet I⦄ (φ : I → I) {J : Type κ} ⦃cJ : Coded J⦄
-    ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ where
-  -- The `j`th-iteration of a function `φ : I → I` when `j : J` belongs to
-  -- a well-ordered type.
-  unfoldable pub transfinite_iterate : (j : J) → I → I
-  unfolding Set Set.Iio ◌∈ᵖ◌
-  transfinite_iterate j a =
-      SuccOrder.limit_rec_on j (λ _ _. id) (λ _ _ g. φ ∘ g)
-        (λ y _ h. ⨆ λ (x : ↥ (Set.Iio y)). h x.0 x.1) a
+-- Attach `⊤` to a type.
+unfoldable pub WithTop {ℓ} : (α : Type ℓ) → Type ℓ
+WithTop α = Option α
 
-  pub transfinite_iterate-bot : ⦃oJ'' : OrderBot J⦄ (i₀ : I) → transfinite_iterate ⊥ₒ i₀ ≡ i₀
-  unfolding transfinite_iterate
-  transfinite_iterate-bot i₀ =
-      let IsMin-iff_eq-bot = IsMin-iff_eq-bot {α = J} in
-      rw (SuccOrder.limit_rec_on-IsMin _ _ _ (IsMin-iff_eq-bot.1 refl)) refl
+pub mod WithTop where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (WithTop α)
+  unfolding WithTop
+  coded = Option.coded
 
-  pub transfinite_iterate-succ : (i₀ : I) (j : J) (hj : ¬ IsMax j)
-      → transfinite_iterate (Order.succ j) i₀ ≡ φ (transfinite_iterate j i₀)
-  unfolding transfinite_iterate
-  transfinite_iterate-succ i₀ j hj = rw (SuccOrder.limit_rec_on-succ_of_not-IsMax _ _ _ hj) refl
+unfoldable pub from WithTop use coded as WithTop-coded
 
-  pub transfinite_iterate-limit : (i₀ : I) (j : J) (hj : Order.IsSuccLimit j)
-      → transfinite_iterate j i₀ ≡ ⨆ λ (x : ↥ (Set.Iio j)). transfinite_iterate x.0 i₀
-  unfolding transfinite_iterate
-  transfinite_iterate-limit i₀ j hj =
-      rw (SuccOrder.limit_rec_on_of_IsSuccLimit _ _ _ hj, i_sup_apply) refl
+pub mod WithBot where
+  -- The canonical map from `α` into `WithBot α`
+  unfoldable pub some {ℓ} : {α : Type ℓ} → α → WithBot α
+  unfolding WithBot
+  some a = Root.some a
 
-pub mod Monotone where
-  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃lI : CompleteLattice I⦄ (φ : I → I) (i₀ : I) {J : Type κ}
-      ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
-      ⦃wflJ : WellFoundedLt J⦄ where
-    pub transfinite_iterate : (hφ : (i : I) → i ≤ φ i)
-        → Monotone λ (j : J). Up.TransfiniteIteration.transfinite_iterate φ j i₀
-    unfolding Set Set.Iio ◌∈ᵖ◌
-    transfinite_iterate hφ = Monotone.fold λ k j hkj. dec (
-        SuccOrder.limit_rec_on j
-          {motive = λ j. El (
-            k ≤ᵖ j
-            →ᵖ Up.TransfiniteIteration.transfinite_iterate φ k i₀
-              ≤ᵖ Up.TransfiniteIteration.transfinite_iterate φ j i₀)}
-          (λ a hk.
-            in_all λ h. rw (IsMin.eq-bot hk, le-bot_iff.0 (rw (IsMin.eq-bot hk) at h)) (le_refl _))
-          (λ k' hk' ih. in_all λ h.
-            or_elim (lt-or-eq_of_le (dec h))
-              (λ lt.
-                le_trans {b = Up.TransfiniteIteration.transfinite_iterate φ k' i₀}
-                  (dec (ih ⬝ (Order.lt-succ_iff_of_not-IsMax (out_not hk')).0 lt))
-                  (rw (transfinite_iterate-succ _ _ _ (out_not hk')) (hφ _)))
-              λ e. rw e (le_refl _))
-          (λ k' hk' _. in_all λ h.
-            or_elim (lt-or-eq_of_le (dec h))
-              (λ lt.
-                rw (transfinite_iterate-limit φ i₀ k' (dec hk'))
-                  (le-i_sup (λ x. Up.TransfiniteIteration.transfinite_iterate φ x.0 i₀) (k, lt)))
-              λ e. rw e (le_refl _))
-        ⬝ hkj)
+pub mod WithTop where
+  -- The canonical map from `α` into `WithTop α`
+  unfoldable pub some {ℓ} : {α : Type ℓ} → α → WithTop α
+  unfolding WithTop
+  some a = Root.some a
 
-mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃lI : CompleteLattice I⦄ (φ : I → I) (i₀ : I) {J : Type κ}
-    ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
-    ⦃wflJ : WellFoundedLt J⦄ where
-  pub top-mem-range-transfinite_iterate :
-      (hφ' : (i : I) → i ≢ ⊤ → i < φ i) (φtop : φ ⊤ ≡ ⊤)
-      (H : ¬ Injective λ (j : J). transfinite_iterate φ j i₀)
-      → ∃ λ (j : J). transfinite_iterate φ j i₀ ≡ ⊤
-  top-mem-range-transfinite_iterate hφ' φtop H = suppose_not λ hne. H (
-      Injective.fold λ a b e.
-        Grind.Order.eq_of_le_of_le (Grind.Order.le_of_not-lt λ h. key hne b a h (sym e))
-          (Grind.Order.le_of_not-lt λ h. key hne a b h e))
-    where
-      hφ : (i : I) → i ≤ φ i
-      hφ i = by_em (i ≡ ⊤) (λ h. rw (h, φtop) (le_refl ⊤)) λ n. le_of_lt (hφ' i n)
+pub mod WithBot where
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Option α) → WithBot α
+  unfolding WithBot
+  wrap x = x
 
-      key :
-          ¬ (∃ λ (j : J). transfinite_iterate φ j i₀ ≡ ⊤)
-          → (a b : J) → a < b
-          → transfinite_iterate φ a i₀ ≡ transfinite_iterate φ b i₀
-          → ⊥
-      key hne a b h e =
-          let lt : transfinite_iterate φ a i₀ < transfinite_iterate φ b i₀ =
-            lt_of_lt_of_le (hφ' _ λ t. hne (∣ (a, t) ∣₁)) (
-              rw (← transfinite_iterate-succ φ i₀ a (not-IsMax_iff.1 (∣ (b, h) ∣₁))) (
-                Monotone.unfold ((Monotone.transfinite_iterate φ i₀) hφ) _ _
-                  (Order.succ-le_of_lt h))) in
-          (lt_self_iff_false _).0 (rw e at lt)
+  instance abbrev pub bot {ℓ} : {α : Type ℓ} → Bot (WithBot α)
+  bot = record { bot = wrap none }
+
+pub from WithBot use bot as WithBot-bot
+
+pub mod WithTop where
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : Option α) → WithTop α
+  unfolding WithTop
+  wrap x = x
+
+  instance abbrev pub top {ℓ} : {α : Type ℓ} → Top (WithTop α)
+  top = record { top = wrap none }
+
+pub from WithTop use top as WithTop-top
+
+pub mod WithBot where
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (WithBot α)
+  inhabited = record { default = ⊥ₒ }
+
+pub from WithBot use inhabited as WithBot-inhabited
+
+pub mod WithTop where
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (WithTop α)
+  inhabited = record { default = ⊤ }
+
+pub from WithTop use inhabited as WithTop-inhabited
+
+infixr 1000 ↑⊥◌
+abbrev pub ↑⊥◌ {ℓ} : {α : Type ℓ} → α → WithBot α
+↑⊥◌ a = WithBot.some a
+
+pub mod WithBot where
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithBot α) → Option α
+  unfolding WithBot
+  unwrap x = x
+
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithBot α)
+  wrap-cast {α} = record { Inner = Option α; fn = wrap }
+
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithBot α)
+  unwrap-cast {α} = record { Inner = Option α; fn = unwrap }
+
+  unfoldable abbrev pub pred_order-cases-cast_arg {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → Type κ} {a : WithBot α₁} (x : α₂ (⇑ (⇓ a))) → α₂ a
+  unfolding WithBot
+  pred_order-cases-cast_arg x = x
+
+  -- Recursor for `WithBot` using the preferred forms `⊥ₒ` and `↑⊥ a`.
+  unfoldable pub rec_bot_coe {ℓ κ} :
+      {α : Type ℓ} {C : WithBot α → Type κ} (bot : C ⊥ₒ) (coe' : (a : α) → C (↑⊥ a)) (n : WithBot α)
+      → C n
+  unfolding some
+  rec_bot_coe {C} bot coe' n = elim n as C [ none ↦ bot | Root.some a ↦ coe' a ]
+
+pub from WithBot use wrap-cast as WithBot-wrap-cast, unwrap-cast as WithBot-unwrap-cast
+
+infixr 1000 ↑⊤◌
+abbrev pub ↑⊤◌ {ℓ} : {α : Type ℓ} → α → WithTop α
+↑⊤◌ a = WithTop.some a
+
+pub mod WithTop where
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithTop α) → Option α
+  unfolding WithTop
+  unwrap x = x
+
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithTop α)
+  wrap-cast {α} = record { Inner = Option α; fn = wrap }
+
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithTop α)
+  unwrap-cast {α} = record { Inner = Option α; fn = unwrap }
+
+pub from WithTop use wrap-cast as WithTop-wrap-cast, unwrap-cast as WithTop-unwrap-cast
+
+pub mod MulAction where
+  pub mod IsMultiplyPreprimitive where
+    unfoldable abbrev pub of_IsMultiplyPretransitive-succ-cast_down_up {ℓ κ} :
+        {α₁ : Type ℓ} {α₂ : WithTop α₁ → Type κ} {a : WithTop α₁} (x : α₂ (⇑ (⇓ a))) → α₂ a
+    unfolding WithTop
+    of_IsMultiplyPretransitive-succ-cast_down_up x = x
+
+pub mod WithTop where
+  -- Recursor for `WithTop` using the preferred forms `⊤` and `↑⊤ a`.
+  unfoldable pub rec_top_coe {ℓ κ} :
+      {α : Type ℓ} {C : WithTop α → Type κ} (top : C ⊤) (coe' : (a : α) → C (↑⊤ a)) (n : WithTop α)
+      → C n
+  unfolding some
+  rec_top_coe {C} top coe' n = elim n as C [ none ↦ top | Root.some a ↦ coe' a ]
+
+  pub rec_top_coe-top {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithTop α → Type κ} ⦃cC : (a : WithTop α) → Coded (C a)⦄
+      (d : C ⊤) (f : (a : α) → C (↑⊤ a))
+      → rec_top_coe {C = C} d f ⊤ ≡ d
+  unfolding rec_top_coe
+  rec_top_coe-top d f = refl
+
+pub mod WithBot where
+  pub rec_bot_coe-bot {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithBot α → Type κ} ⦃cC : (a : WithBot α) → Coded (C a)⦄
+      (d : C ⊥ₒ) (f : (a : α) → C (↑⊥ a))
+      → rec_bot_coe {C = C} d f ⊥ₒ ≡ d
+  unfolding rec_bot_coe
+  rec_bot_coe-bot d f = refl
+
+pub mod WithTop where
+  pub rec_top_coe-coe {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithTop α → Type κ} ⦃cC : (a : WithTop α) → Coded (C a)⦄
+      (d : C ⊤) (f : (a : α) → C (↑⊤ a)) (x : α)
+      → rec_top_coe {C = C} d f (↑⊤ x) ≡ f x
+  unfolding rec_top_coe
+  rec_top_coe-coe d f x = refl
+
+pub mod WithBot where
+  pub rec_bot_coe-coe {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {C : WithBot α → Type κ} ⦃cC : (a : WithBot α) → Coded (C a)⦄
+      (d : C ⊥ₒ) (f : (a : α) → C (↑⊥ a)) (x : α)
+      → rec_bot_coe {C = C} d f (↑⊥ x) ≡ f x
+  unfolding rec_bot_coe
+  rec_bot_coe-coe d f x = refl
+
+pub mod Sym where
+  unfoldable abbrev pub cons-equiv-eq-equiv-cons-cast_out_in {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithTop α₁ → Type κ} {a : WithBot α₁} {b : WithTop α₁}
+      (x : α₂ (⇑ (⇓ a)) b)
+      → α₂ a b
+  unfolding WithBot
+  cons-equiv-eq-equiv-cons-cast_out_in x = x
+
+pub mod WithBot where
+  unfoldable abbrev pub mul_zero_class-cases_pair-cast_snd_of_none {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithBot α₁ → Type κ} {a : WithBot α₁}
+      (x : α₂ (⇑ none) (⇑ (⇓ a)))
+      → α₂ (⇑ none) a
+  unfolding WithBot
+  mul_zero_class-cases_pair-cast_snd_of_none x = x
+
+pub mod WithTop where
+  pub mod LinearOrderedAddCommGroup where
+    unfoldable abbrev pub has_sub-cases_top_coe-cast_motive_left {ℓ κ} :
+        {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a : WithTop α₁} {b : α₁}
+        (x : α₂ (⇑ (⇓ a)) (⇑ (Root.some b)))
+        → α₂ a (⇑ (Root.some b))
+    unfolding WithTop
+    has_sub-cases_top_coe-cast_motive_left x = x
+
+pub mod WithBot where
+  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : WithBot α₁ → WithBot α₁ → Type κ} {a : WithBot α₁} where
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_snd_of_some :
+        {b : α₁} (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a))) → α₂ (⇑ (Root.some b)) a
+    unfolding WithBot
+    mul_zero_class-cases_pair-cast_snd_of_some x = x
+
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_pair :
+        {b : WithBot α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
+    unfolding WithBot
+    mul_zero_class-cases_pair-cast_pair x = x
+
+pub mod WithTop where
+  pub mod LinearOrderedAddCommGroup where
+    unfoldable abbrev pub has_sub-cases_top_coe-cast_motive {ℓ κ} :
+        {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a b : WithTop α₁}
+        (x : α₂ a (⇑ (⇓ b)))
+        → α₂ a b
+    unfolding WithTop
+    has_sub-cases_top_coe-cast_motive x = x
+
+  unfoldable abbrev pub add_monoid-cases_coe_nat-cast_motive {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : WithTop α₁ → ℕ → Type κ} {a : WithTop α₁} {b : ℕ} (x : α₂ (⇑ (⇓ a)) b)
+      → α₂ a b
+  unfolding WithTop
+  add_monoid-cases_coe_nat-cast_motive x = x
+
+  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : WithTop α₁ → WithTop α₁ → Type κ} {a : WithTop α₁} where
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_left :
+        {b : WithTop α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
+    unfolding WithTop
+    mul_zero_class-cases_pair-cast_motive_left x = x
+
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_right_coe :
+        {b : α₁} (x : α₂ (⇑ (Root.some b)) (⇑ (⇓ a))) → α₂ (⇑ (Root.some b)) a
+    unfolding WithTop
+    mul_zero_class-cases_pair-cast_motive_right_coe x = x
+
+    unfoldable abbrev pub mul_zero_class-cases_pair-cast_motive_right_top :
+        (x : α₂ (⇑ none) (⇑ (⇓ a))) → α₂ (⇑ none) a
+    unfolding WithTop
+    mul_zero_class-cases_pair-cast_motive_right_top x = x
 
 -- ── rulesets
-pub ruleset simps = (transfinite_iterate-bot)
+pub ruleset simps = (WithTop.rec_top_coe-top, WithBot.rec_bot_coe-bot, WithTop.rec_top_coe-coe,
+    WithBot.rec_bot_coe-coe)

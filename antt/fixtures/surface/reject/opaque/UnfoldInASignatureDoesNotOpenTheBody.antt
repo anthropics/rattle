@@ -1,8 +1,8 @@
--- expect: reject [TypeMismatch] no-line
--- message: no-line.@unfold-1 n e
+-- expect: reject [NotYetSupported] r
+-- message: this `unfold … in` uses the result of a recursive call
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15: the form opens `◌+◌` for the expression after `in`, and for nothing else of the declaration.
+-- docs/elaborator/s4 §4.15: as in a `where` function. The call's result can be handed in.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,5 +22,6 @@ suc m + n = suc (m + n)
 data D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
-no-line : (n : ℕ) (e : D n) → unfold ◌+◌ in (◌≡◌ {A = D (zero + n)} e e)
-no-line n e = refl
+r : ℕ → ℕ
+r zero = zero
+r (suc n) = unfold ◌+◌ in (zero + r n)

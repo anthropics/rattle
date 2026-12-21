@@ -3,11 +3,8 @@
 
 load("//tests:defs.bzl", "program_test")
 
-exports_files(["variants.sh"])
-
 program_test(
-    name = "allowing",
-    output = "output",
-    status = 7,
+    name = "fallible",
+    status = 42,
     deps = ["//library/std"],
 )

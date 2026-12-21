@@ -2,24 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Lanes {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Widths
-pub mod Shifting
-pub mod Choosing
-pub mod Places
-pub mod Folded
-pub mod Divided
-pub mod Chained
-pub mod Beside
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod Beside {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.lanes_theory.specs.Lane use lane
 use Rattle.simplify.crate.given {𝓁} as goal
-from std.Path use ◌≡◌
 
-abbrev pub walk-lanes-count_of : goal.walk-lanes-count_of-given {0}
-walk-lanes-count_of = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. (i-at ≤ now.i-end) × ((j : ℕ) → j < i-at → lane now.width now.k.lo j ≡ now.first);
+abbrev pub walk-lanes-beside-later : goal.walk-lanes-beside-later-given {0}
+walk-lanes-beside-later = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub walk-lanes-beside-stores_next : goal.walk-lanes-beside-stores_next-given {0}
+walk-lanes-beside-stores_next = record {
+  loop-next = λ now.
+      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
+        now.next λ next-at. Unit;
+}
+
+abbrev pub walk-lanes-beside-stores_two_words : goal.walk-lanes-beside-stores_two_words-given {0}
+walk-lanes-beside-stores_two_words = record {
+  loop-at = λ now.
+      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
+        λ at-at. Unit;
 }

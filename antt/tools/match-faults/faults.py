@@ -1,542 +1,454 @@
+#!/usr/bin/env python3
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""The faults that run.py plants in a copy of antt's compiler of matches, and the helper that switches them on.
+"""Plants faults in a copy of antt's compiler of matches and scores which guard sees each. README.md beside this file says what for.
 
-Every edit is (file under the antt tree, the text that stands there, the text that is put for it).
-The old text must stand in the file exactly once when its turn comes. There are no line numbers, which any change above would move.
-All the edits are made at once. Each keeps the old behavior unless a fault's name is in the environment variable
-ANTT_MATCH_FAULTS (names with commas between them), so one build serves every run.
-README.md says how to add a fault and what to do when an old text no longer fits.
+usage: run.py --tree TREE --work DIR [--jobs N] [--target-dir DIR] [--antt PROGRAM] [--keep-build]
+       run.py --self-test [--tree TREE]
+
+TREE is an antt tree (the folder that holds Cargo.toml and crates/). It is only read.
+Everything is written under DIR, and under --target-dir if that is given.
+--antt PROGRAM skips the copy, the planting and the build, and runs PROGRAM: a program that an earlier run kept.
+--self-test builds and runs nothing: it asks whether every edit still fits TREE and whether the table is whole.
+
+Exit status: 0 GREEN, 1 RED, 3 COULD NOT RUN. The last line of standard output says which, in one line.
+README.md explains the three words, the line and the files under DIR/out.
 """
 
-SWITCH = "ANTT_MATCH_FAULTS"
+import argparse
+import concurrent.futures
+import json
+import os
+import shutil
+import subprocess
+import sys
+import traceback
 
-# Added at the end of this file of the copy. The product has no such function and reads no such variable.
-HELPER_FILE = "crates/antt-matches/src/lib.rs"
-HELPER = """
-/// Planted by tools/match-faults/run.py in a copy of the tree: is this planted fault switched on?
-pub fn planted(fault: &str) -> bool {
-    std::env::var("ANTT_MATCH_FAULTS").is_ok_and(|on| on.split(',').any(|f| f == fault))
-}
-"""
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True  # nothing is written into the tree that holds this tool
+try:
+    from . import faults
+except ImportError:  # run by its path
+    import faults
 
-# (name, whether the compiled function is WRONG under it, what it is, where).
-# Under a fault that leaves the function right, a refusal is a false alarm.
-FAULTS = [
-    (
-        "m1t",
-        True,
-        "a constructor's two variable patterns are swapped, in the tree alone",
-        "antt-matches: tree/cases.rs, sort",
-    ),
-    (
-        "m1",
-        True,
-        "the same in the tree and in the oracle's walk, which sorts by the same function",
-        "antt-matches: tree/cases.rs, sort",
-    ),
-    (
-        "m1p",
-        True,
-        "the same one step earlier, where the tree, an indirect slot and the walk all come",
-        "antt-matches: tree/cases.rs, spread",
-    ),
-    (
-        "m2t",
-        True,
-        "a case takes the clauses of another constructor (both with no field), in the tree alone",
-        "antt-matches: tree/cases.rs, sort",
-    ),
-    (
-        "m2",
-        True,
-        "the same in the tree and in the walk",
-        "antt-matches: tree/cases.rs, sort",
-    ),
-    (
-        "m3",
-        True,
-        "a recursive call is served by the hypothesis of another recursive field",
-        "antt-matches: rec/serve.rs",
-    ),
-    (
-        "m4",
-        True,
-        "a call two constructors down is served one constructor higher",
-        "antt-matches: rec/serve.rs",
-    ),
-    (
-        "m5",
-        True,
-        "an argument before the one recursed on: the entry's own value, not what the call writes",
-        "antt-matches: rec/serve.rs",
-    ),
-    (
-        "m5a",
-        True,
-        "the same at an argument after the one recursed on",
-        "antt-matches: rec/serve.rs",
-    ),
-    (
-        "m6t",
-        True,
-        "a solved variable's slot gets another variable of its type, in the tree alone",
-        "antt-matches: unify/solve.rs",
-    ),
-    (
-        "m6",
-        True,
-        "the same in the tree and in the walk",
-        "antt-matches: unify/solve.rs",
-    ),
-    (
-        "m7",
-        True,
-        "in a block, a sibling's call is served by the other member's component",
-        "antt-matches: rec/serve.rs",
-    ),
-    (
-        "m8t",
-        True,
-        "a path constructor's two dimensions are swapped, in the tree alone",
-        "antt-matches: tree/cases.rs, sort",
-    ),
-    (
-        "m8",
-        True,
-        "the same in the tree and in the walk",
-        "antt-matches: tree/cases.rs, sort",
-    ),
-    (
-        "m9",
-        True,
-        "under a written motive a constructor with no field takes the case of another",
-        "antt-matches: elim.rs, cases_of",
-    ),
-    (
-        "m10",
-        True,
-        "a call may change what an enclosing hypothesis is about",
-        "antt-matches: rec/serve.rs",
-    ),
-    (
-        "mL",
-        False,
-        "what a split variable's slot holds has the constructor's two fields in the other order",
-        "antt-matches: split.rs",
-    ),
-    (
-        "s1",
-        False,
-        "the term of an elim expression with a nested pattern is ascribed its type, so that it has another shape",
-        "antt-refiner: matches/drive.rs, form_at",
-    ),
-    (
-        "k1",
-        True,
-        "of two copies that match a case, the later takes it",
-        "antt-matches: tree/column.rs",
-    ),
-    (
-        "g1a",
-        True,
-        "two names of one type stand for each other's slot, where the body is read alone",
-        "antt-refiner: matches/drive.rs, at_a_leaf",
-    ),
-    (
-        "g1b",
-        True,
-        "the same in what is kept for the check too",
-        "antt-refiner: matches/drive.rs, at_a_leaf",
-    ),
-    (
-        "g1c",
-        True,
-        "the same in the declaration's first copy of a catch-all alone",
-        "antt-refiner: matches/drive.rs, at_a_leaf",
-    ),
-    (
-        "g1d",
-        True,
-        "the same in its second alone",
-        "antt-refiner: matches/drive.rs, at_a_leaf",
-    ),
-    (
-        "g5",
-        True,
-        "in the cases that bind a name, of an elim expression in the declaration's second copy of a catch-all, the last two names from around it stand for each other",
-        "antt-refiner: matches/drive.rs, at_a_leaf",
-    ),
-    (
-        "g2",
-        True,
-        "a where function is applied to its spine with two entries of one type exchanged",
-        "antt-refiner: lift.rs, where_head",
-    ),
-    (
-        "g3",
-        True,
-        "two of a served call's arguments, of one type, are exchanged",
-        "antt-refiner: matches/calls.rs, served",
-    ),
-    (
-        "g4",
-        True,
-        "in a block of two functions each name means the other function",
-        "antt-refiner: matches/calls.rs, being_compiled and calls_in",
-    ),
+TABLE = os.path.join(HERE, "expected.tsv")
+TEXTS = os.path.join(HERE, "texts")
+SECONDS_A_RUN = 120
+
+# The guards: a column of the table for each, with the variables that set it.
+COLUMNS = [
+    ("nobody", {"ANTT_MATCH_NOBODY": "1"}),
+    ("check", {}),
 ]
+RIGHT, UNSEEN, BROKE = "right", "unseen", "broke"
+NO_FAULT = "-"
+PROJECT = '{"name":"scratch","src":"."}\n'
 
-R = "crates/antt-refiner/src/"
 
-EDITS = [
-    (
-        "crates/antt-matches/src/tree/column.rs",
-        r"""    let mut matched = false;
-""",
-        r"""    // FAULT k1
-    if crate::planted("k1")
-        && let [a, b, ..] = &alive[..]
-        && [a, b].iter().all(|a| a.is_a_copy() && a.open.is_empty())
-    {
-        alive.swap(0, 1);
-    }
-    let mut matched = false;
-""",
-    ),
-    # (m6 writes a slot's value from another module)
-    (
-        "crates/antt-matches/src/state.rs",
-        "pub struct Carried<T: Types> {\n    value: T::V,",
-        "pub struct Carried<T: Types> {\n    pub value: T::V,",
-    ),
-    (
-        "crates/antt-matches/src/tree/cases.rs",
-        r"""    Ok(parts
-""",
-        r"""    let mut all: Vec<Pat<S::T>> = parts
-""",
-    ),
-    (
-        "crates/antt-matches/src/tree/cases.rs",
-        r"""        .collect())
-""",
-        r"""        .collect();
-    // FAULT m1p: a constructor's two variable patterns are swapped, here, where the tree, 4.7 and the oracle's walk all come.
-    if crate::planted("m1p")
-        && all.len() == 2
-        && all.iter().all(|p| matches!(p, Pat::Variable { .. }))
-    {
-        all.swap(0, 1);
-    }
-    Ok(all)
-""",
-    ),
-    (
-        "crates/antt-matches/src/tree/cases.rs",
-        r"""    let names_c =
-        |pat: &Pat<S::T>| matches!(pat, Pat::Con { cons, .. } if cons.contains(&decl.con));
-""",
-        r"""    // The faults m1t, m2t, m8t are in the tree alone; m1, m2, m8 are the same in the tree and in the oracle's walk, which sorts by this function too.
-    let in_the_tree = !st.nothing_leaves();
-    // FAULT m2t, m2: at a constructor with no field the case takes the clauses of ANOTHER constructor with no field.
-    let wrong_case = (crate::planted("m2t") && in_the_tree) || crate::planted("m2");
-    let bare = decl.fields.is_empty() && decl.dims == 0;
-    let names_c = |pat: &Pat<S::T>| match pat {
-        Pat::Con {
-            cons,
-            explicit,
-            named,
-            ..
-        } if wrong_case && bare && explicit.is_empty() && named.is_empty() => {
-            !cons.contains(&decl.con)
-        }
-        Pat::Con { cons, .. } => cons.contains(&decl.con),
-        _ => false,
-    };
-""",
-    ),
-    (
-        "crates/antt-matches/src/tree/cases.rs",
-        r"""            let written = spread(s, &st.label, decl, nth, explicit, named, *at)?;
-""",
-        r"""            let mut written = spread(s, &st.label, decl, nth, explicit, named, *at)?;
-            // FAULT m1t, m1: a constructor's two variable patterns are swapped. FAULT m8t, m8: a path constructor's two dimensions.
-            let two_names =
-                written.len() == 2 && (written.iter()).all(|p| matches!(p, Pat::Variable { .. }));
-            if ((crate::planted("m1t") && in_the_tree) || crate::planted("m1")) && two_names {
-                written.swap(0, 1);
-            }
-            if ((crate::planted("m8t") && in_the_tree) || crate::planted("m8")) && decl.dims == 2 {
-                let n = written.len();
-                written.swap(n - 2, n - 1);
-            }
-""",
-    ),
-    (
-        "crates/antt-matches/src/split.rs",
-        r"""        .collect();
-    let whole = s.con(decl.con, &p.data.levels, &ps, &with_dims);
-""",
-        r"""        .collect();
-    // FAULT mL: what x's slot holds, and what is put for x, has c's two fields in the other order.
-    let mut with_dims = with_dims;
-    if crate::planted("mL") && with_dims.len() == 2 && dims.is_empty() {
-        with_dims.swap(0, 1);
-    }
-    let whole = s.con(decl.con, &p.data.levels, &ps, &with_dims);
-""",
-    ),
-    (
-        "crates/antt-matches/src/rec/serve.rs",
-        r"""        (true, [_, ..]) => row(record, Part::Below),
-""",
-        r"""        (true, [_, ..]) => row(record, Part::Below),
-        // FAULT m3: the hypothesis of ANOTHER recursive field. (Not where the node's telescope has a cube: the prelude's own ∥∥₁_rec would fall, at a face.)
-        (false, [down])
-            if crate::planted("m3") && record.telescope.iter().all(|p| p.cube.is_none()) =>
-        {
-            (record.telescope.iter())
-                .find(|p| matches!(p.part, Part::Hypothesis(k) if k != down.field))
-                .or_else(|| row(record, Part::Hypothesis(down.field)))
-        }
-""",
-    ),
-    (
-        "crates/antt-matches/src/rec/serve.rs",
-        r"""        let last = entry.steps.len() - 1;
-        for (j, down) in entry.steps.iter().enumerate() {
-""",
-        r"""        // FAULT m4: a call two constructors down or more is served one constructor higher.
-        let steps = match crate::planted("m4") && entry.steps.len() > 1 {
-            true => &entry.steps[..entry.steps.len() - 1],
-            false => &entry.steps[..],
-        };
-        let last = steps.len() - 1;
-        for (j, down) in steps.iter().enumerate() {
-""",
-    ),
-    (
-        "crates/antt-matches/src/rec/serve.rs",
-        r"""        pr = s.proj_nth(pr, j);
-""",
-        r"""        // FAULT m7: the other member's component.
-        pr = s.proj_nth(pr, if crate::planted("m7") { j ^ 1 } else { j });
-""",
-    ),
-    (
-        "crates/antt-matches/src/rec/serve.rs",
-        r"""                spine.push(s.quote(*value)?);
-""",
-        r"""                // FAULT m5: the entry's own present value, and not what the call has there.
-                // FAULT m5a: the same at an argument AFTER the one that is recursed on.
-                let fault = if present.part == Part::Reach { "m5" } else { "m5a" };
-                let value = if crate::planted(fault) {
-                    present.held.read(s, trail)?.0
-                } else {
-                    *value
-                };
-                spine.push(s.quote(value)?);
-""",
-    ),
-    (
-        "crates/antt-matches/src/rec/serve.rs",
-        r"""    let trail = &nodes.label.trail;
-    let then =""",
-        r"""    // FAULT m10: nothing is asked.
-    if crate::planted("m10") {
-        return Ok(None);
-    }
-    let trail = &nodes.label.trail;
-    let then =""",
-    ),
-    (
-        "crates/antt-matches/src/unify/solve.rs",
-        r"""    let puts = vec![(w, other.witness()), (q, refl)];
-""",
-        r"""    let puts = vec![(w, other.witness()), (q, refl)];
-    let slot_of_w = st.label.slot_of(w);
-""",
-    ),
-    (
-        "crates/antt-matches/src/unify/solve.rs",
-        r"""    let again = st.asked(again, s, carrying, &[], hand.at)?;
-""",
-        r"""    let again = st.asked(again, s, carrying, &[], hand.at)?;
-    // FAULT m6t (in the tree alone), m6 (in the tree and in the oracle's walk): w's slot gets the LAST variable of Δ, and not a.
-    if (crate::planted("m6t") && !st.nothing_leaves()) || crate::planted("m6") {
-        let last = (st.delta.iter().rev()).find_map(|e| e.as_variable().map(|v| v.bound.value));
-        if let (Some(slot), Some(z)) = (slot_of_w, last) {
-            st.label.row_mut(slot).held.value = z;
-        }
-    }
-""",
-    ),
-    (
-        "crates/antt-matches/src/elim.rs",
-        r"""            let nth = declared.picks(position, cons)?;
-""",
-        r"""            // FAULT m9: under a written motive a constructor with no field takes the case of another with none.
-            let (nth, at, _) = declared.pick(cons)?;
-            let bare = |k: usize| declared.cons[k].fields.is_empty() && declared.cons[k].dims == 0;
-            let several = (0..declared.cons.len()).filter(|k| bare(*k)).count() > 1;
-            let taken = match crate::planted("m9") && several && bare(at) && bare(position) {
-                true => at != position,
-                false => at == position,
-            };
-            let nth = taken.then_some(nth)?;
-""",
-    ),
-    (
-        R + "matches/drive.rs",
-        "        let (mut cx, lets) = self.with_names(cx, &leaf.names)?;\n",
-        """        let text = !self.el.looks.around().prefix.starts_with("Prim");
-        let planted = |fault| text && antt_matches::planted(fault);
-        let mut leaf = leaf;
-        let copy = match leaf.covers.is_empty() {
-            true => self.el.ambient(cx).copy,
-            false => { self.el.told.copies += 1; self.el.told.copies }
-        };
-        let mut cx = self.el.with_ambient(cx, |it| it.copy = copy);
-        if planted("g1b") || planted("g1c") && copy == 1 || planted("g1d") && copy == 2 {
-            leaf.names = self.exchanged(&leaf.names);
-        }
-        if planted("g5") && copy == 2 && self.text.local && !leaf.names.is_empty() {
-            let mut all = Vec::new();
-            for (x, named, _) in self.el.names_of(cx) {
-                if let Some(x) = x.filter(|x| all.iter().all(|it: &(_, _)| it.0 != *x)) { all.push((x, named)); }
-            }
-            if let [(a, at_a), (b, at_b), ..] = all[..] {
-                cx = self.el.rename(cx, a, at_b);
-                cx = self.el.rename(cx, b, at_a);
-            }
-        }
-        let stand = if planted("g1a") { self.exchanged(&leaf.names) } else { leaf.names.clone() };
-        let (mut cx, lets) = self.with_names(cx, &stand)?;
-""",
-    ),
-    (
-        R + "matches/drive.rs",
-        "    pub fn at_a_leaf(",
-        """    fn exchanged(&mut self, names: &[LeafName<K>]) -> Vec<LeafName<K>> {
-        let mut out = names.to_vec();
-        for i in 0..out.len() {
-            for j in i + 1..out.len() {
-                if let (Some(a), Some(b)) = (out[i].ty, out[j].ty)
-                    && matches!(self.converts(None, a.val, b.val), Ok(true))
-                {
-                    let (value, own) = (out[i].value, out[i].own);
-                    (out[i].value, out[i].own) = (out[j].value, out[j].own);
-                    (out[j].value, out[j].own) = (value, own);
-                    return out;
-                }
-            }
-        }
-        out
-    }
+class CouldNotRun(Exception):
+    pass
 
-    pub fn at_a_leaf(""",
-    ),
-    (
-        R + "matches/drive.rs",
-        "                self.compiled_form(checked, tm);\n",
-        """                let tm = match !self.looks.around().prefix.starts_with("Prim") && antt_matches::planted("s1") {
-                    true => { let ty = self.quote(cx, goal.ty); self.mk(Node::The(ty, tm)) }
-                    false => tm,
-                };
-                self.compiled_form(checked, tm);
-""",
-    ),
-    (
-        R + "lift.rs",
-        "        let there = self.m.outer(cx.k, it.cx.depth()).env;\n",
-        """        let mut it = it;
-        if antt_matches::planted("g2") && let Node::App(f, args) = self.m.node(it.tm) {
-            let (mut args, depth) = (args.to_vec(), it.cx.depth());
-            let ty = |el: &mut Self, a| { let x = el.m.terms.var(a)?; let ty = el.m.type_at(cx.k, depth - 1 - x); Some(el.quote(cx, ty)) };
-            'pairs: for a in 0..args.len() {
-                for b in a + 1..args.len() {
-                    if let (Some(s), Some(t)) = (ty(self, args[a]), ty(self, args[b])) && s == t {
-                        args.swap(a, b);
-                        break 'pairs;
-                    }
-                }
-            }
-            it.tm = self.m.out().app(f, &args);
+
+# ---------------------------------------------------------------- what the tool holds: faults, texts, the table
+
+
+def fault_names():
+    return [name for name, _, _, _ in faults.FAULTS]
+
+
+def leaves_the_function_right(on):
+    """Whether no fault of the set (names with commas) makes the compiled function wrong."""
+    wrong = {name for name, wrong, _, _ in faults.FAULTS if wrong}
+    return not any(f in wrong for f in on.split(","))
+
+
+class Text:
+    """A text under texts/: its short name (the file's name up to the first '-') and the three lists of its header."""
+
+    def __init__(self, stem):
+        self.stem, self.short = stem, stem.split("-")[0]
+        self.body = open(os.path.join(TEXTS, stem + ".antt"), encoding="utf-8").read()
+        self.faults, self.watch, self.true = [], [], []
+        for line in self.body.split("\n"):
+            for word, into in (
+                ("FAULTS", self.faults),
+                ("WATCH", self.watch),
+                ("TRUE", self.true),
+            ):
+                if line.startswith("-- %s:" % word):
+                    into.extend(line.split(":", 1)[1].split())
+
+
+def read_texts():
+    stems = sorted(f[: -len(".antt")] for f in os.listdir(TEXTS) if f.endswith(".antt"))
+    return {t.short: t for t in map(Text, stems)}
+
+
+def rows_wanted(texts):
+    """Every run's name: (set of faults, text). Each text runs with no fault, and with each set that its header names."""
+    return [(on, t.short) for t in texts.values() for on in [NO_FAULT] + t.faults]
+
+
+def read_table(path):
+    """expected.tsv: the control in its head, then a row for each set of faults and text, with a cell for each column."""
+    control, rows, wrong = None, {}, []
+    for n, line in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
+        words = line.split()
+        if line.startswith("# control ") and len(words) == 6:
+            control = tuple(words[2:6])
+        elif line.startswith("#") or not line.strip():
+            continue
+        else:
+            cells = line.split("\t")
+            if len(cells) != 2 + len(COLUMNS):
+                wrong.append(
+                    "line %d has %d cells, not %d" % (n, len(cells), 2 + len(COLUMNS))
+                )
+            elif (cells[0], cells[1]) in rows:
+                wrong.append("line %d: %s@%s comes twice" % (n, cells[0], cells[1]))
+            else:
+                rows[(cells[0], cells[1])] = cells[2:]
+    return control, rows, wrong
+
+
+def whole(texts, control, rows, wrong):
+    """What is amiss with the tool's own files, as a list of sentences."""
+    amiss = list(wrong)
+    known = set(fault_names())
+    for t in texts.values():
+        for on in t.faults:
+            amiss += [
+                "%s names the fault %s, which faults.py does not have" % (t.stem, f)
+                for f in on.split(",")
+                if f not in known
+            ]
+        if not (t.faults and t.watch and t.true):
+            amiss.append("%s lacks a FAULTS, a WATCH or a TRUE line" % t.stem)
+    drawn = {f for t in texts.values() for on in t.faults for f in on.split(",")}
+    amiss += ["no text draws the fault %s" % f for f in fault_names() if f not in drawn]
+    wanted = set(rows_wanted(texts))
+    amiss += ["the table has no row %s@%s" % r for r in sorted(wanted - set(rows))]
+    amiss += [
+        "the table's row %s@%s is of no text" % r for r in sorted(set(rows) - wanted)
+    ]
+    if control is None:
+        amiss.append("the table's head names no control")
+    elif control[:2] not in rows or control[2] not in [c for c, _ in COLUMNS]:
+        amiss.append("the control names no row, or no column, of the table")
+    return amiss
+
+
+# ---------------------------------------------------------------- planting and building
+
+
+def planted(tree):
+    """The files that the edits change, as they read afterward: path under the tree -> text. Raises if an edit does not fit."""
+    after = {}
+    for path, old, new in faults.EDITS:
+        text = after.get(path)
+        if text is None:
+            text = open(os.path.join(tree, path), encoding="utf-8").read()
+        if text.count(old) != 1:
+            first = old.strip().split("\n")[0].strip()
+            raise CouldNotRun(
+                "an edit of %s fits %d times, not once: it begins %r"
+                % (path, text.count(old), first)
+            )
+        after[path] = text.replace(old, new)
+    helper = (
+        after.get(faults.HELPER_FILE)
+        or open(os.path.join(tree, faults.HELPER_FILE), encoding="utf-8").read()
+    )
+    after[faults.HELPER_FILE] = helper + faults.HELPER
+    return after
+
+
+def build(tree, work, target, jobs):
+    copy = os.path.join(work, "tree")
+    os.makedirs(copy)
+    for name in ("Cargo.toml", "Cargo.lock"):
+        shutil.copy(os.path.join(tree, name), copy)
+    for name in ("crates", "kernels", "tools"):  # the workspace's members
+        shutil.copytree(os.path.join(tree, name), os.path.join(copy, name))
+    for path, text in planted(copy).items():
+        open(os.path.join(copy, path), "w", encoding="utf-8").write(text)
+    env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_JOBS=str(jobs))
+    # (the dev profile on purpose: its assertions count among the guards)
+    ran = subprocess.run(
+        [
+            "nice",
+            "-n",
+            "19",
+            "cargo",
+            "build",
+            "-p",
+            "antt",
+            "--offline",
+            "--color",
+            "never",
+        ],
+        cwd=copy,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    open(os.path.join(work, "out", "build.log"), "w", encoding="utf-8").write(
+        ran.stdout
+    )
+    if ran.returncode != 0:
+        raise CouldNotRun("the build of the planted copy failed: DIR/out/build.log")
+    program = os.path.join(work, "antt-with-faults")
+    shutil.copy(os.path.join(target, "debug", "antt"), program)
+    return program
+
+
+# ---------------------------------------------------------------- running, and reading a report
+
+
+def how_it_ended(report, text):
+    """A cell: 'right', 'unseen', 'broke', or how the first watched declaration that is not admitted was refused (kind, and code if it has one)."""
+    ended = {d["name"].split(".")[-1]: d for d in report["declarations"]}
+    for name in text.watch + text.true:
+        if name not in ended:
+            return BROKE
+    for name in text.watch:
+        d = ended[name]
+        if d["status"] != "admitted":
+            if not d["errors"]:
+                continue  # (refused with its block: the member that has the error says how)
+            e = d["errors"][0]
+            code = (e.get("matter") or {}).get("code")
+            return e["kind"] + (":" + code if code else "")
+    if any(ended[name]["status"] != "admitted" for name in text.watch):
+        return BROKE
+    return (
+        RIGHT
+        if all(ended[name]["status"] == "admitted" for name in text.true)
+        else UNSEEN
+    )
+
+
+def one_run(program, work, prelude, text, on, column, variables):
+    folder = os.path.join(
+        work, "texts", "%s@%s@%s" % (on.replace(",", "+"), text.short, column)
+    )
+    os.makedirs(folder)
+    open(os.path.join(folder, "Lib.antt"), "w", encoding="utf-8").write(
+        prelude + "\n" + text.body
+    )
+    open(os.path.join(folder, "antt-project.json"), "w", encoding="utf-8").write(
+        PROJECT
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANTT_")}
+    env.update(variables)
+    if on != NO_FAULT:
+        env[faults.SWITCH] = on
+    try:
+        ran = subprocess.run(
+            ["nice", "-n", "19", program, "report", "--no-cache", "Lib.antt"],
+            cwd=folder,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=SECONDS_A_RUN,
+        )
+        return how_it_ended(json.loads(ran.stdout), text)
+    except (subprocess.TimeoutExpired, ValueError, KeyError):
+        return BROKE
+
+
+def run_all(program, work, texts, jobs):
+    prelude = open(os.path.join(TEXTS, "PRELUDE"), encoding="utf-8").read()
+    found = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        waiting = {
+            (on, short, column): pool.submit(
+                one_run, program, work, prelude, texts[short], on, column, variables
+            )
+            for on, short in rows_wanted(texts)
+            for column, variables in COLUMNS
         }
-        let there = self.m.outer(cx.k, it.cx.depth()).env;
-""",
-    ),
-    (
-        R + "matches/calls.rs",
-        "        let given = self.arguments(call, tm)?;\n        let applied",
-        """        let mut given = self.arguments(call, tm)?;
-        if antt_matches::planted("g3") {
-            'pairs: for a in (0..given.args.len()).rev() {
-                for b in (0..a).rev() {
-                    if matches!(self.converts(None, given.args[a].ty.val, given.args[b].ty.val), Ok(true)) {
-                        given.args.swap(a, b);
-                        break 'pairs;
-                    }
-                }
-            }
-        }
-        let applied""",
-    ),
-    (
-        R + "matches/calls.rs",
-        "        members.iter().find(|it| it.decl == d).map(|it| it.level)\n",
-        """        if antt_matches::planted("g4") && members.len() == 2 && members.iter().any(|it| it.decl == d) {
-            return members.iter().find(|it| it.decl != d).map(|it| it.level);
-        }
-        members.iter().find(|it| it.decl == d).map(|it| it.level)
-""",
-    ),
-    (
-        R + "matches/calls.rs",
-        "FunctionId(f as u32));\n",
-        """FunctionId(if antt_matches::planted("g4") && members.len() == 2 { 1 - f as u32 } else { f as u32 }));\n""",
-    ),
-    (
-        R + "matches/clauses.rs",
-        "        let (rows, mut equations) = (",
-        """        if std::env::var_os("ANTT_MATCH_NOBODY").is_some() {
-            return Ok(());
-        }
-        let (rows, mut equations) = (""",
-    ),
-    (
-        R + "matches/clauses.rs",
-        "    pub fn holds_as_it_stands(&mut self, form: T, since: usize) {\n",
-        """    pub fn holds_as_it_stands(&mut self, form: T, since: usize) {
-        if std::env::var_os("ANTT_MATCH_NOBODY").is_some() {
-            return;
-        }
-""",
-    ),
-    (
-        R + "matches/clauses.rs",
-        "        all.sort_by_key(function);\n",
-        """        if std::env::var_os("ANTT_MATCH_NOBODY").is_some() {
-            return Ok(());
-        }
-        all.sort_by_key(function);
-""",
-    ),
-    (
-        R + "matches/again.rs",
-        "    pub fn read_again(&mut self, all: Vec<First>) -> Res {\n",
-        """    pub fn read_again(&mut self, all: Vec<First>) -> Res {
-        if std::env::var_os("ANTT_MATCH_NOBODY").is_some() {
-            return Ok(());
-        }
-""",
-    ),
-    # (both readings serve a call alike, and this assertion is their guard)
-    (
-        R + "matches/calls.rs",
-        "            head == self.m.terms.var(self.spine(tm).0),\n",
-        """            std::env::var_os("ANTT_MATCH_NOBODY").is_some() || head == self.m.terms.var(self.spine(tm).0),\n""",
-    ),
-]
+        for (on, short, column), cell in waiting.items():
+            found.setdefault((on, short), {})[column] = cell.result()
+    return {row: [cells[c] for c, _ in COLUMNS] for row, cells in found.items()}
+
+
+# ---------------------------------------------------------------- the score
+
+
+def named(rows):
+    return ",".join("%s@%s/%s" % r for r in rows) or "none"
+
+
+def score(found, rows, control):
+    """The words after 'MATCH-FAULTS GREEN|RED: ', and whether it is green."""
+    by_column, now_unseen, newly_seen, otherwise, same = [], [], [], [], 0
+    for k, (column, _) in enumerate(COLUMNS):
+        on = [(r, cells[k]) for r, cells in sorted(found.items()) if r[0] != NO_FAULT]
+        wrong = [(r, c) for r, c in on if not leaves_the_function_right(r[0])]
+        alarms = sum(1 for r, c in on if leaves_the_function_right(r[0]) and c != RIGHT)
+        unseen = sum(1 for _, c in wrong if c == UNSEEN)
+        without_effect = sum(1 for _, c in wrong if c == RIGHT)
+        by_column.append(
+            "%s: seen %d, unseen %d, without effect %d, false alarms %d"
+            % (
+                column,
+                len(wrong) - unseen - without_effect,
+                unseen,
+                without_effect,
+                alarms,
+            )
+        )
+        for r, cells in sorted(found.items()):
+            was, now = rows[r][k], cells[k]
+            if was == now:
+                same += 1
+            elif now == UNSEEN:
+                now_unseen.append(r + (column,))
+            elif was == UNSEEN:
+                newly_seen.append(r + (column,))
+            else:
+                otherwise.append(r + (column,))
+    words = (
+        "by column: %s; against the table: the same %d, NOW UNSEEN %d (%s), newly seen %d (%s), otherwise different %d (%s)"
+        % (
+            "; ".join(by_column),
+            same,
+            len(now_unseen),
+            named(now_unseen),
+            len(newly_seen),
+            named(newly_seen),
+            len(otherwise),
+            named(otherwise),
+        )
+    )
+    return words, not (now_unseen or newly_seen or otherwise)
+
+
+def control_bites(found, control):
+    """The program has the switches, and makes the checks: the control's fault is seen as the table's head says, and no text fails with no fault on."""
+    on, short, column, cell = control
+    k = [c for c, _ in COLUMNS].index(column)
+    clean = all(
+        c == RIGHT for r, cells in found.items() if r[0] == NO_FAULT for c in cells
+    )
+    return clean and found[(on, short)][k] == cell
+
+
+def write_found(path, found, control):
+    lines = [
+        "# What the run found, in the shape of expected.tsv.",
+        "# control %s %s %s %s" % control,
+        "#",
+        "# faults\ttext\t" + "\t".join(c for c, _ in COLUMNS),
+    ]
+    order = fault_names()
+    key = lambda r: (
+        r[1],
+        [-1] if r[0] == NO_FAULT else [order.index(f) for f in r[0].split(",")],
+    )
+    lines += ["\t".join(list(r) + found[r]) for r in sorted(found, key=key)]
+    open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------- the command
+
+
+def the_run(args):
+    texts = read_texts()
+    control, rows, wrong = read_table(TABLE)
+    amiss = whole(texts, control, rows, wrong)
+    if args.self_test:
+        planted(args.tree)
+        if amiss:
+            return 1, "RED: " + "; ".join(amiss)
+        return 0, "GREEN: self-test: %d edits fit; faults %d; texts %d; rows %d" % (
+            len(faults.EDITS),
+            len(faults.FAULTS),
+            len(texts),
+            len(rows),
+        )
+    if amiss:
+        raise CouldNotRun("; ".join(amiss))
+    work = os.path.abspath(args.work)
+    if os.path.commonpath([work, os.path.abspath(args.tree)]) == os.path.abspath(
+        args.tree
+    ):
+        raise CouldNotRun("--work lies inside --tree")
+    target = (
+        os.path.abspath(args.target_dir)
+        if args.target_dir
+        else os.path.join(work, "target")
+    )
+    for name in ("tree", "texts", "out") + (() if args.target_dir else ("target",)):
+        shutil.rmtree(os.path.join(work, name), ignore_errors=True)
+    os.makedirs(os.path.join(work, "out"))
+    if args.antt:
+        program, how_many = (
+            os.path.abspath(args.antt),
+            "planted 0 of %d (--antt gave the program)" % len(faults.FAULTS),
+        )
+    else:
+        program, how_many = (
+            build(args.tree, work, target, args.jobs),
+            "planted %d of %d" % (len(faults.FAULTS), len(faults.FAULTS)),
+        )
+    found = run_all(program, work, texts, args.jobs)
+    write_found(os.path.join(work, "out", "found.tsv"), found, control)
+    if not args.keep_build:
+        shutil.rmtree(os.path.join(work, "tree"), ignore_errors=True)
+        if not args.target_dir:
+            shutil.rmtree(target, ignore_errors=True)
+    head = "%s; texts %d; runs %d" % (how_many, len(texts), len(found) * len(COLUMNS))
+    if not control_bites(found, control):
+        raise CouldNotRun(
+            "%s; CONTROL DID NOT BITE: a text fails with no fault on, or %s@%s is not %s under %s"
+            % (head, control[0], control[1], control[3], control[2])
+        )
+    words, green = score(found, rows, control)
+    return (0 if green else 1), "%s: %s; %s; control bites" % (
+        "GREEN" if green else "RED",
+        head,
+        words,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--tree", default=os.path.dirname(os.path.dirname(HERE)))
+    parser.add_argument("--work")
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--target-dir")
+    parser.add_argument("--antt")
+    parser.add_argument("--keep-build", action="store_true")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    try:
+        if not args.self_test and not args.work:
+            raise CouldNotRun("--work DIR is wanted")
+        status, line = the_run(args)
+    except CouldNotRun as why:
+        status, line = 3, "COULD NOT RUN; why: %s" % why
+    except (
+        Exception
+    ):  # never a status of 0, and always the line, after a failure of this script's own
+        traceback.print_exc()
+        status, line = (
+            3,
+            "COULD NOT RUN; why: this script failed (the trace is on standard error)",
+        )
+    line = "MATCH-FAULTS " + line
+    if args.work and os.path.isdir(os.path.join(args.work, "out")):
+        open(os.path.join(args.work, "out", "line.txt"), "w", encoding="utf-8").write(
+            line + "\n"
+        )
+    print(line)
+    sys.exit(status)
+
+
+if __name__ == "__main__":
+    main()

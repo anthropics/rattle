@@ -1,367 +1,409 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What goals know of a constant or a static, and what they ask of it.
-//!
-//! Computing a value owes no proof, so each part of it that has an invariant is a goal.
+//! The lifetimes inside a witness. A derivation gives none, since they follow from its trait's arguments.
 
-use super::shared::Shown;
-use crate::Unsupported;
 use crate::builder::Builder;
-use crate::items::Callable;
-use crate::ownership::values::{Typed, field_model};
-use crate::terms::expr::{Expr, Exprs, Hole, Node, count};
-use crate::terms::forms::lang_of;
+use crate::callees::bounds::{Called, Need};
+use crate::callees::pointer_methods::as_closure;
+use crate::callees::relaxed::substituted;
+use crate::certificate::tables::Relabeling;
+use crate::handles::Ty;
+use crate::items::Member;
+use crate::terms::expr::{Expr, count, plus};
+use crate::terms::forms::Form;
 use crate::terms::instances::Type;
-use base::ItemId;
-use mir::Constant;
-use std::collections::BTreeSet;
-use types::{Head, Item, LangItem};
-
-const NO_MODEL: &str =
-    "a constant or a static with an invariant, whose value is recursive, very large or not just its fields";
-
-/// The invariant of one value, or that one function keeps a pointer's contract.
-#[derive(Clone, Drop)]
-pub(super) struct Claim<'a> {
-    goal: String,
-    pub(super) claim: Expr<'a>,
-    /// It is no goal if it has this.
-    pub(super) proof: Option<Expr<'a>>,
-}
-
-/// The values that one reader takes, of a type with an invariant.
-#[derive(Drop)]
-pub(super) struct Tested<'a> {
-    pub(super) ty: Type<'a>,
-    pub(super) is_declared: Expr<'a>,
-    /// Each one's model, variant and claim.
-    pub(super) values: Vec<(Expr<'a>, u32, Claim<'a>)>,
-    /// For the two parts of its `Valid`.
-    pub(super) models: Hole,
-    pub(super) proof: Hole,
-    /// The proof of its claims, from `valid`.
-    from_valid: Expr<'a>,
-}
-
-/// A list for each reader of a type with an invariant, and for each function. The laws take all of these, as `valid`.
-#[derive(Drop)]
-pub(super) struct Claims<'a> {
-    lists: Vec<Vec<Claim<'a>>>,
-    pub(super) tested: Vec<Tested<'a>>,
-    /// Whether one is about a `dyn`'s table.
-    pub(super) has_tables: bool,
-}
-
-impl<'a> Claims<'a> {
-    pub(super) fn new() -> Self {
-        Claims {
-            lists: Vec::new(),
-            tested: Vec::new(),
-            has_tables: false,
-        }
-    }
-
-    /// Gives the proof of them all, from `valid`.
-    fn add_list(&mut self, x: &'a Exprs, list: Vec<Claim<'a>>) -> Expr<'a> {
-        let mut rest = x.the("valid");
-        for _ in &self.lists {
-            rest = x.field(rest, "1");
-        }
-        self.lists.push(list);
-        x.field(rest, "0")
-    }
-
-    /// The same, for one goal.
-    pub(super) fn add(&mut self, x: &'a Exprs, goal: &str, claim: Expr<'a>) -> Expr<'a> {
-        let only = Claim {
-            goal: String::from(goal),
-            claim,
-            proof: None,
-        };
-        x.field(self.add_list(x, vec![only]), "0")
-    }
-
-    /// The same, for a claim whose proof needs the answers to goals.
-    pub(super) fn add_shown(&mut self, x: &'a Exprs, claim: Expr<'a>, proof: Expr<'a>) -> Expr<'a> {
-        let only = Claim {
-            goal: String::new(),
-            claim,
-            proof: Some(proof),
-        };
-        x.field(self.add_list(x, vec![only]), "0")
-    }
-
-    /// Has each reader take just its own values, by `valid`.
-    pub(super) fn test_separately(&self, x: &'a Exprs) {
-        for it in &self.tested {
-            let models: Vec<Expr<'a>> = it.values.iter().map(|value| value.0).collect();
-            let shown = [x.list(&models), it.is_declared, x.constantly(it.from_valid)];
-            x.fill(it.models, x.list(&models));
-            x.fill(it.proof, x.call("are_valid", &shown));
-        }
-    }
-}
-
-/// The list of the models that a reader takes, and the logic's `AreValid` for them.
-#[derive(Clone, Copy)]
-pub(super) struct Valid<'a> {
-    pub(super) models: Expr<'a>,
-    pub(super) proof: Expr<'a>,
-}
+use crate::terms::recalled::Topic;
+use crate::walks::Preorder;
+use antt::Term;
+use statements::{Constraint, Error, Region, if_stated};
+use types::{Head, ItemRef, Level, Parameter};
 
 impl<'a> Builder<'a> {
-    // Values
+    /// Numbers its lifetimes, after the first `used` of a call's.
+    pub(crate) fn at_next_positions(&self, ty: &Type<'a>, used: &mut usize) -> Type<'a> {
+        let (first, mut pairs) = (*used, Vec::new());
+        let general = self.numbered(ty, used);
+        for position in first..*used {
+            pairs.push((
+                self.at_position("regions", position),
+                self.call_lifetime(position),
+            ));
+        }
+        self.with_lifetimes(&general, &pairs)
+    }
 
-    /// Its `NAME-value`, if it is the function of a constant that has one.
-    pub(crate) fn value_of_constant(&self, function: Callable<'a>) -> Option<Expr<'a>> {
-        let item = function.item().get();
-        if item.constant().is_some()
-            && function.summary().has_ensures
-            && !self.plan.is_table_reader(function.id())
+    /// Those that each call picks. The others are among its generics.
+    pub(crate) fn late_lifetimes(&self, called: &Called<'a>) -> Vec<Expr<'a>> {
+        let mut late = Vec::new();
+        for index in statements::late_lifetimes(called.function.seen.item()) {
+            late.push(self.lifetime_at(&called.lifetimes, index));
+        }
+        late
+    }
+
+    /// A method's witness. The lifetimes of its trait's arguments go by position, after the method's own.
+    pub(crate) fn general_witness(&mut self, in_table: Ty<'a>, member: Member<'a>) -> Type<'a> {
+        let mut supply = self.supply(&[]);
+        let written = self.own_type(in_table, &mut supply);
+        let witness = self.normalized(&written);
+        let Some((of, mut arguments)) = self.trait_of(&witness) else {
+            return witness;
+        };
+
+        let mut used = member.lifetime_count();
+        arguments.pop();
+        for argument in &mut arguments {
+            *argument = self.at_next_positions(argument, &mut used);
+        }
+        if as_closure(&witness).is_some() {
+            arguments.truncate(witness.parts.len());
+            return self.for_arguments(&witness, arguments);
+        }
+        let lifetimes = self.call_lifetimes(0..of.item().generics().lifetimes().len());
+        self.fitted_at(&witness, &lifetimes, &arguments)
+    }
+
+    /// Gives each witness among an item's arguments the lifetimes that its bound has.
+    pub(crate) fn fit_witnesses(
+        &mut self,
+        item: ItemRef<'a>,
+        lifetimes: &[Expr<'a>],
+        levels: &[Level],
+        arguments: &mut Vec<Type<'a>>,
+    ) {
+        if !self.any_needs_fitting(arguments) {
+            return;
+        }
+
+        let (mut terms, mut variables, own) = (self.terms(), self.first_variables(), self.itself());
+        let Ok(mut at) = self.evaluate_all(&mut terms, lifetimes, levels, arguments, &mut variables)
+        else {
+            return;
+        };
+        if self
+            .tried(terms.scope.fit_witnesses(item, &mut at))
+            .is_none()
         {
-            Some(self.stated_value(item))
-        } else {
-            None
+            return;
+        }
+
+        for (argument, value) in arguments.iter_mut().zip(at.values.iter()) {
+            if self.needs_fitting(argument) {
+                *argument = self.translate(&mut terms, value, &own, &variables);
+            }
         }
     }
 
-    /// Like `show_static`, but the law says only that the value can be owned.
-    pub(super) fn own_constant(
+    /// The values of MIR's terms that don't compute, such as its own witnesses' parts, and then their proofs from `premises`.
+    pub(crate) fn own_parts(&mut self) -> (Expr<'a>, Expr<'a>) {
+        self.parts_from(self.generic_argument_count(), Vec::new())
+    }
+
+    /// The same for the terms from `first` on. `parts` has some, each with its number, value and proof.
+    pub(crate) fn parts_from(
         &mut self,
-        id: ItemId,
-        ty: &Type<'a>,
-    ) -> Result<(&'a goals::Declared, Shown<'a>), Unsupported> {
-        let x = self.exprs;
-        if let Some(owned) = self.owns_nothing(ty) {
-            let (declared, _) = self.enter_static(id, &mut Vec::new())?;
-            let shown = Shown {
-                reader: x.library("any_reader"),
-                claim: x.library("Trivial"),
-                valid: x.unit(),
-                law: x.constantly(x.call("owns_any", &[self.type_name(ty), owned])),
-                is_accepted: x.refl(),
-                lends: None,
-                has_tables: false,
-                reads_by_name: false,
-            };
-            return Ok((declared, shown));
-        }
-
-        let (declared, shown) = self.show_static(id, ty)?;
-        let law = x.call(
-            "owns_as_read",
-            &[self.type_name(ty), shown.reader, shown.claim, shown.law],
-        );
-        Ok((declared, Shown { law, ..shown }))
-    }
-
-    pub(super) fn value_of_static(&self, held_in: ItemId) -> Option<Expr<'a>> {
-        let id = self.constant_in(held_in).unwrap_or(held_in);
-        let item = self.plan.items().find(id)?;
-        if self.plan.valued.contains(&id) {
-            Some(self.stated_value(item))
-        } else {
-            None
-        }
-    }
-
-    /// What the model that the compiler computes reads as.
-    pub(super) fn value_by_model(&self, id: ItemId, ty: &Type<'a>) -> Option<Expr<'a>> {
-        let (values, (mut terms, stated, _)) = (self.plan.values(), self.in_own_scope(ty).ok()?);
-        let whole = values.value_in(id)?;
-        let model = values.model_as(&mut terms.scope, stated, id, &whole)?;
-        Some(self.value_with(ty, self.import(&model, &[])).term)
-    }
-
-    /// The constant with a value that this static holds, if the function reads one in place.
-    fn constant_in(&self, id: ItemId) -> Option<ItemId> {
-        self.source
-            .closures()
-            .iter()
-            .find(|it| it.id() == id && it.name() == lower::VALUE)?;
-        self.plan
-            .valued
-            .iter()
-            .copied()
-            .find(|it| lower::value_id(*it) == id)
-    }
-
-    fn stated_value(&self, item: &Item) -> Expr<'a> {
-        self.import(&statements::cite_value(item), &[])
-    }
-
-    /// The type's `SourceType`, as a function of the declarations.
-    pub(super) fn source_anywhere(&self, ty: &Type<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        x.function(
-            &["declarations"],
-            x.given("generics", self.no_generics(), self.source_type(ty)),
-        )
-    }
-
-    /// Fills in the size of its pointers if that is known, so that a negative `isize` computes.
-    pub(crate) fn with_known_size(&self, target: Typed<'a>) -> Typed<'a> {
-        let x = self.exprs;
-        if !self.planned.has_wide_pointers() && !self.plan.knows_word_size {
-            return target;
-        }
-        let size = Typed {
-            term: x.library("bits64"),
-            path: x.on(self.wide_pointers()),
-        };
-        Typed::apply(x, x.library("resized"), &[target, size])
-    }
-
-    // Invariants
-
-    /// Adds a list for these values of a type, which are in that static.
-    pub(super) fn claim_invariants(
-        &mut self,
-        claims: &mut Claims<'a>,
-        ty: &Type<'a>,
-        within: ItemId,
-        constants: &[Constant<'a>],
-    ) -> Result<Valid<'a>, Unsupported> {
-        // This refuses one that depends on a type parameter's values.
-        self.invariant_of_models(ty);
-
-        let (mut terms, stated, _) = self.in_own_scope(ty)?;
-        let (x, mut seen, mut values) = (self.exprs, BTreeSet::new(), Vec::new());
-        for constant in constants {
-            if lang_of(ty.named) == Some(LangItem::RefStr) {
-                self.check_text(constant)?;
+        first: u32,
+        mut parts: Vec<(u32, Expr<'a>, Expr<'a>)>,
+    ) -> (Expr<'a>, Expr<'a>) {
+        let (x, table) = (self.exprs, self.function.table());
+        for ty in table.all() {
+            let is_new = ty.can_be_named()
+                && matches!(self.term_here(ty), Some(term) if term >= first);
+            if is_new
+                && is_wide_number(table.head(ty))
+                && let Ok(term) = self.term_of(ty)
+            {
+                let wide = self.plain_type(ty);
+                let (premises, number) = (self.premises_of_terms(), self.constant(&wide));
+                let proof = x.call("wide_term", &[premises, number, x.refl(), x.refl()]);
+                parts.push((term, self.concrete(&wide), proof));
             }
-            let (&Constant::Aggregate(_, variant, _), Some(term)) = (
-                constant,
-                self.plan
-                    .values()
-                    .model_as(&mut terms.scope, stated.clone(), within, constant),
-            ) else {
-                return self.unsupported(NO_MODEL);
-            };
-            let model = self.import(&term, &[]);
-            if seen.insert(model.number()) {
-                values.push((model, variant, self.claim_of(ty, variant, model)));
+            if !matches!(table.head(ty), Head::Part(_) | Head::Apply(_)) || !is_new {
+                continue;
+            }
+
+            let written = self.plain_type(ty);
+            let part = self.at_static(&written);
+            if let Form::Part(index, whole) | Form::Apply(index, whole) = part.form() {
+                let need = Need::Part(whole.clone(), *index);
+                if self.root_of(&part).is_some() {
+                    self.add_family_terms(ty, &part, &mut parts);
+                } else if let Some(position) = self.position_of_need(&need) {
+                    let rule = self.own_part_rule(position, &need);
+                    let proof = match self.openings.current() {
+                        Some(_) => x.call("given_part", &[self.own_givens(), position, x.refl()]),
+                        None => x.call(rule, &[x.the("premises"), position, x.refl()]),
+                    };
+                    if let Ok(term) = self.term_of(ty) {
+                        parts.push((term, self.concrete(&part), proof));
+                    }
+                } else if let Some(proof) = self.show_written_part(whole, *index)
+                    && let Ok(term) = self.term_of(ty)
+                {
+                    parts.push((term, self.concrete(&part), proof));
+                }
             }
         }
+        parts.sort_by_key(|it| it.0);
 
-        let (models, proof) = (x.hole(), x.hole());
-        let from_valid = claims.add_list(x, values.iter().map(|it| it.2.clone()).collect());
-        claims.tested.push(Tested {
-            ty: ty.clone(),
-            is_declared: self.declared(ty),
-            values,
-            models,
-            proof,
-            from_valid,
-        });
-        Ok(Valid {
-            models: x.at(models),
-            proof: x.at(proof),
-        })
-    }
-
-    fn claim_of(&mut self, ty: &Type<'a>, variant: u32, model: Expr<'a>) -> Claim<'a> {
-        let (x, mut fields) = (self.exprs, Vec::new());
-        if let Some(types) = self.field_types(ty).get(variant as usize) {
-            for field in types {
-                fields.push(self.value_with(field, field_model(x, model, count(fields.len()))));
-            }
-        }
-
-        let name = self.data(ty).map_or("", |it| it.item().name());
-        let value = self.value_with(ty, model);
-        let (claim, proof) = match self.invariant_of(ty, value, variant, &fields) {
-            Some(it) => (it.term, self.invariant_of_constant(ty, value.term)),
-            None => (x.library("Trivial"), Some(x.unit())),
-        };
-        Claim {
-            goal: format!("invariant_of-{name}"),
-            claim,
-            proof,
-        }
-    }
-
-    fn value_with(&self, ty: &Type<'a>, model: Expr<'a>) -> Typed<'a> {
-        let read = self.import(&statements::logic("constant_value"), &[]);
-        Typed::fixed(self.exprs.apply(read, &[self.source_anywhere(ty), model]))
-    }
-
-    /// A string's invariant is one equation, which holds of known bytes by computing.
-    fn invariant_of_string(&self, ty: &Type<'a>) -> Option<Expr<'a>> {
-        let field = match lang_of(ty.named)? {
-            LangItem::RefStr => "is_utf8",
-            LangItem::RefCStr => "is_terminated",
-            _ => return None,
-        };
-        Some(self.exprs.value(&[(field, self.exprs.refl())]))
-    }
-
-    /// A `Duration`'s holds by computing too, so a program with no proofs can have one as a constant.
-    fn invariant_of_constant(&self, ty: &Type<'a>, value: Expr<'a>) -> Option<Expr<'a>> {
-        if ty.head != Head::Named(goals::duration_id()) {
-            return self.invariant_of_string(ty);
-        }
-        let (x, nanos) = (self.exprs, self.exprs.field(value, "nanos"));
-        let second = x.call("natural_power", &[x.number(10), x.number(9)]);
-        let is_normal = x.call("literal_below", &[nanos, second, x.refl()]);
-        Some(x.value(&[("is_normal", is_normal)]))
-    }
-
-    /// A string literal is built from a borrow of a static that has no name.
-    pub(crate) fn invariant_of_literal(
-        &self,
-        ty: &Type<'a>,
-        fields: &[Typed<'a>],
-    ) -> Option<Expr<'a>> {
-        let (x, mut term) = (self.exprs, fields.first()?.term);
-        loop {
-            term = match x.node(term) {
-                Node::Record(_, Some(now)) => now.value,
-                Node::Project(inner, _) | Node::Apply(inner, _) => inner,
-                _ if term == x.library("static_value") => return self.invariant_of_string(ty),
-                _ => return None,
-            };
-        }
-    }
-
-    /// The type of `valid`.
-    pub(super) fn all_claims(&self, claims: &Claims<'a>) -> Expr<'a> {
-        let (x, mut all) = (self.exprs, self.exprs.library("Trivial"));
-        for list in claims.lists.iter().rev() {
-            let mut each = x.library("Trivial");
-            for it in list.iter().rev() {
-                each = x.call("Both", &[it.claim, each]);
-            }
-            all = x.call("Both", &[each, all]);
-        }
-        all
-    }
-
-    /// Gives `valid`.
-    pub(super) fn ask_claims(&mut self, claims: &Claims<'a>) -> Expr<'a> {
-        let (x, mut all) = (self.exprs, Vec::new());
-        for list in &claims.lists {
-            let mut each = Vec::new();
-            for it in list {
-                let proof = match it.proof {
-                    Some(proof) => proof,
-                    None => self.ask_once(&it.goal, x.as_written(it.claim)),
+        let (mut next, mut values, mut proofs) = (first, Vec::new(), Vec::new());
+        for (term, value, proof) in &parts {
+            while next <= *term {
+                let stated = if next == *term {
+                    quote::some(Term::Local(0))
+                } else {
+                    quote::none()
                 };
-                each.push(x.convert(it.claim, proof, true));
+                values.push(self.import(&stated, &[*value]));
+                if next == *term {
+                    proofs.push(*proof);
+                }
+                next = plus(next, 1);
             }
-            all.push(x.nested(&each, x.unit()));
         }
-        x.nested(&all, x.unit())
+        (x.list(&values), x.nested(&proofs, x.unit()))
     }
 
-    /// The claim depends on no step, so every borrow in the function shares its goal.
-    pub(super) fn ask_once(&mut self, name: &str, claim: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        match self.asked.goals.iter().find(|it| it.claim == claim) {
-            Some(goal) => x.project(x.the("needs"), goal.binder.name),
-            None => self.add_goal(&self.unused_goal_name(name), claim, None),
+    /// MIR passes nothing for a marker's witness.
+    fn generic_argument_count(&self) -> u32 {
+        let (mut terms, parameters, mut found) = (
+            self.terms(),
+            self.function.generics().parameters(),
+            0u32,
+        );
+        let own = terms.scope.own();
+        for (index, parameter) in parameters
+            .iter()
+            .take(self.own_parameter_count())
+            .enumerate()
+        {
+            let is_marker = matches!(parameter, Parameter::Witness(_))
+                && matches!(self.stated(is_marker_at(&mut terms, &own, index)), Ok(true));
+            if !is_marker {
+                found = plus(found, 1);
+            }
+        }
+        found
+    }
+
+    pub(crate) fn fitted(&mut self, witness: &Type<'a>, of_trait: &[Type<'a>]) -> Type<'a> {
+        self.fitted_at(witness, &[], of_trait)
+    }
+
+    /// The same, with the trait's own lifetimes.
+    pub(crate) fn fitted_at(
+        &mut self,
+        witness: &Type<'a>,
+        lifetimes: &[Expr<'a>],
+        of_trait: &[Type<'a>],
+    ) -> Type<'a> {
+        let mut question = self.question(Topic::Fitted, witness);
+        question.add_arguments(lifetimes, of_trait);
+        if let Some(known) = self.recalled.type_for(&question) {
+            return known;
+        }
+        let found = self.find_fitted(witness, lifetimes, of_trait);
+        self.keep_answer(&question, vec![found.clone()]);
+        found
+    }
+
+    fn find_fitted(
+        &mut self,
+        witness: &Type<'a>,
+        lifetimes: &[Expr<'a>],
+        of_trait: &[Type<'a>],
+    ) -> Type<'a> {
+        let (own, Ok((mut terms, given, mut variables))) = (
+            self.itself(),
+            self.in_own_scope(witness),
+        ) else {
+            return witness.clone();
+        };
+        let Ok(at) = self.evaluate_all(&mut terms, lifetimes, &[], of_trait, &mut variables) else {
+            return witness.clone();
+        };
+
+        match self.tried(terms.scope.fitted(&given, &at)) {
+            Some(value) if self.needs_fitting(witness) => self.translate(
+                &mut terms, &value, &own, &variables,
+            ),
+            _ => witness.clone(),
         }
     }
+
+    pub(crate) fn is_same_need(&self, need: &Need<'a>, another: &Need<'a>) -> bool {
+        match (need, another) {
+            (Need::FamilyFact(one, i, m), Need::FamilyFact(other, j, n))
+            | (Need::FamilyMethod(one, i, m), Need::FamilyMethod(other, j, n)) => {
+                i == j && m == n && self.is_same_type(one, other)
+            }
+            (Need::HiddenLasts(one), Need::HiddenLasts(other)) => one == other,
+            (Need::TypeLives(one), Need::TypeLives(other)) => self.is_same_type(one, other),
+            (Need::FindsAlive(one), Need::FindsAlive(other)) => one == other,
+            (Need::Fits(one, i), Need::Fits(other, j)) => i == j && self.is_same_type(one, other),
+            (Need::IsCopy(one), Need::IsCopy(other))
+            | (Need::IsUnpin(one), Need::IsUnpin(other))
+            | (Need::IsFnPtr(one), Need::IsFnPtr(other))
+            | (Need::IsPlain(one), Need::IsPlain(other))
+            | (Need::SelfOutlives(one, _), Need::SelfOutlives(other, _))
+            | (Need::CanCall(one), Need::CanCall(other)) => self.is_same_type(one, other),
+            (Need::CanCallPointer(one), Need::CanCallPointer(other)) => {
+                self.share_a_contract(one, other)
+            }
+            (Need::IsMarked(i, one), Need::IsMarked(j, other)) => {
+                i == j && self.is_same_type(one, other)
+            }
+            (Need::Constant(one, i), Need::Constant(other, j)) => {
+                i.index == j.index && self.is_same_type(one, other)
+            }
+            (Need::Part(one, i), Need::Part(other, j)) => i == j && self.is_same_type(one, other),
+            (Need::Method(one, i), Need::Method(other, j))
+            | (Need::GenericMethod(one, i), Need::GenericMethod(other, j)) => {
+                i.index == j.index && self.is_same_type(one, other)
+            }
+            _ => false,
+        }
+    }
+
+    /// A marker's bound holds only at the lifetimes that it is written with, unless it is for all of them. A
+    /// proof about a type or a call is for any lifetimes, but for those that the call can't vary.
+    pub(crate) fn holds_at(&mut self, need: &Need<'a>, own: &Constraint<'a>) -> bool {
+        let (
+            Need::IsCopy(wanted) | Need::IsMarked(_, wanted) | Need::IsUnpin(wanted),
+            Constraint::IsCopy(written, _)
+            | Constraint::IsMarked(_, written, _)
+            | Constraint::IsUnpin(written, _),
+        ) = (need, own) else {
+            return true;
+        };
+        let given = self.lifetimes_in(wanted);
+        if given.is_empty() || self.own_scope.lifetimes_taken(own) > 0 {
+            return true;
+        }
+
+        let (mut terms, stated) = (self.own_scope.clone(), self.as_stated());
+        let written = self.at_arguments(&mut terms, written, &stated);
+        given == self.lifetimes_in(&written) || !self.is_named_with_lifetimes(&written)
+    }
+
+    /// The position of the function's own bound that says the same, but for lifetimes.
+    pub(crate) fn bound_elsewhere(&mut self, need: &Need<'a>) -> Option<Expr<'a>> {
+        let (None, Some(all)) = (self.position_of_need(need), &self.calling.own_needs) else {
+            return None;
+        };
+        for (position, (own, _)) in all.iter().enumerate() {
+            if self.is_same_need(need, own) {
+                return Some(self.exprs.number(count(position)));
+            }
+        }
+        None
+    }
+
+    /// `itself`, with the early lifetimes that its contract has.
+    fn as_stated(&self) -> Called<'a> {
+        let (terms, variables, mut pairs) = (self.terms(), self.first_variables(), Vec::new());
+        for (declared, region) in terms.scope.own().regions.iter().enumerate() {
+            if matches!(region, Region::Slot(_) | Region::Static) {
+                pairs.push((
+                    self.at_position("regions", declared),
+                    self.own_region(&terms, *region, &variables),
+                ));
+            }
+        }
+
+        let mut own = self.itself();
+        for lifetime in &mut own.lifetimes {
+            *lifetime = substituted(self.exprs, *lifetime, &pairs);
+        }
+        own
+    }
+
+    fn is_named_with_lifetimes(&self, ty: &Type<'a>) -> bool {
+        self.type_name(&self.numbered(ty, &mut 0))
+            != self.type_name(&self.relabeled(ty, Relabeling::Static))
+    }
+
+    /// Apart from lifetimes, and from the levels of witnesses, which follow from their types'.
+    pub(crate) fn is_same_type(&self, one: &Type<'a>, other: &Type<'a>) -> bool {
+        let (mut parts, mut other_parts) = (Preorder::of(one), Preorder::of(other));
+        while let Some(part) = parts.next()
+            && let Some(other_part) = other_parts.next()
+        {
+            if part.head != other_part.head
+                || part.parts.len() != other_part.parts.len()
+                || !matches!(part.head, Head::Impl(_) | Head::BuiltIn(_))
+                    && part.levels != other_part.levels
+            {
+                return false;
+            }
+            if !Type::ptr_eq(part, other_part) {
+                parts.enter(&part.parts);
+                other_parts.enter(&other_part.parts);
+            }
+        }
+        true
+    }
+
+    fn any_needs_fitting(&self, arguments: &[Type<'a>]) -> bool {
+        for argument in arguments {
+            if self.needs_fitting(argument) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn needs_fitting(&self, witness: &Type<'a>) -> bool {
+        matches!(witness.head, Head::Impl(_))
+            || witness.levels.contains(&None)
+            || !self.lifetimes_given(witness).is_empty()
+            || self.root_of(witness).is_some()
+    }
+}
+
+fn is_marker_at<'a>(
+    terms: &mut statements::Terms<'a>,
+    own: &statements::Arguments<'a>,
+    index: usize,
+) -> Result<bool, Error> {
+    let witness = own.value(index)?;
+    terms.is_marker(&witness)
+}
+
+/// The index of a parameter, and then of each part on the way from it.
+pub(crate) fn path_to<'a>(
+    terms: &mut statements::Terms<'a>,
+    value: &statements::Value<'a>,
+) -> Result<Option<(u32, Vec<u32>)>, Error> {
+    let own = terms.scope.own();
+    if let Some(index) = own.values.iter().position(|it| it.is(&value)) {
+        return Ok(Some((count(index), Vec::new())));
+    }
+
+    for slot in &terms.scope.slots().to_vec() {
+        if matches!(
+            slot.sort,
+            statements::Sort::Type | statements::Sort::ByLifetimes | statements::Sort::Witness
+        ) && matches!(&if_stated(terms.scope.follow(&slot.path, &own))?, Some(it) if it.is(&value))
+        {
+            return Ok(split_path(&slot.path));
+        }
+    }
+    Ok(
+        terms
+            .scope
+            .path_of_marker(value)
+            .and_then(|path| split_path(&path)),
+    )
+}
+
+fn split_path(path: &[u32]) -> Option<(u32, Vec<u32>)> {
+    let (first, rest) = path.split_first()?;
+    Some((*first, rest.to_vec()))
+}
+
+/// A smaller number's term computes on any target.
+pub(crate) fn is_wide_number(head: Head) -> bool {
+    matches!(head, Head::Number(value) if u32::try_from(value).is_err())
 }

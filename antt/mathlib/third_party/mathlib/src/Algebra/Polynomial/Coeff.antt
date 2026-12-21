@@ -1,667 +1,548 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2023 Alex Meiburg. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Johannes Hölzl, Kim Morrison, Jens Wagemaker
+-- Authors: Alex Meiburg
 -- Modified by Anthropic, 2026-12-13
 --
--- # Theory of univariate polynomials
+-- # A list of coefficients of a polynomial
 --
--- The theorems include formulas for computing coefficients, such as
--- `Polynomial.coeff-add`, `Polynomial.coeff-sum`, `Polynomial.coeff-mul`
+-- ## Definition
+--
+-- * `Polynomial.coeff_list f`: a `List` of the coefficients, from leading term down to constant
+--   term.
+-- * `Polynomial.coeff_list 𝟘` is defined to be `[]`.
+--
+-- This is useful for talking about polynomials in terms of list operations. It is "redundant" data
+-- in the sense that `Polynomial` is already a `Finsupp` (of its coefficients), and
+-- `Polynomial.coeff` turns this into a function, and these have exactly the same data as
+-- `Polynomial.coeff_list`. The difference is that `Polynomial.coeff_list` is intended for working
+-- together with list operations: getting `List.head`, comparing adjacent coefficients with each
+-- other, or anything that involves induction on Polynomials by dropping the leading term (which is
+-- `Polynomial.erase_lead`).
+--
+-- Note that `Polynomial.coeff_list` _starts_ with the highest-degree terms and _ends_ with the
+-- constant term. This might seem backward in the sense that `Polynomial.coeff` and list indexing
+-- are reversed to one another, but it means that induction on `List`s is the same as induction on
+-- `Polynomial.leading_coeff`.
+--
+-- The most significant theorem here is `Polynomial.coeff_list-erase_lead`, which says that
+-- `Polynomial.coeff_list P` can be written as `Polynomial.leading_coeff P ∷ List.replicate k 𝟘 ++
+-- Polynomial.coeff_list (Polynomial.erase_lead P)`. That is, the list of coefficients starts with
+-- the leading coefficient, followed by some number of zeros, and then the coefficients of
+-- `Polynomial.erase_lead P`.
+--
+-- ## Polynomials from coefficient lists
+--
+-- * `Polynomial.of_coeff_list l`: constructs a polynomial from coefficients in the list `l`,
+--   starting with the constant coefficient. It inverts `Polynomial.coeff_list` up to reversing the
+--   list, see `Polynomial.of_coeff_list-reverse-coeff_list` and
+--   `Polynomial.of_coeff_list-coeff_list`.
+-- * `Polynomial.of_coeff_list-map-mul`, `Polynomial.of_coeff_list-zip_with_all-add`,
+--   `Polynomial.of_coeff_list-zero-cons`, and `Polynomial.of_coeff_list-zip_with_all-sub` relate
+--   the arithmetic of polynomials to operations on their respective lists.
 
-from mathlib.Algebra.Arithmetic.Int use ℤ↑
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
-from mathlib.Algebra.BigOperators.Group.List.Basic use map-List-sum
-from mathlib.Algebra.CharP.Defs use CharP
-use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.CharZero.Defs use CharZero
-use mathlib.Algebra.CharZero.Defs.CharZero
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right
-from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
-from mathlib.Algebra.Group.Basic use add-sub_cancel, sub-zero
-use mathlib.Algebra.Group.Basic.SubtractionMonoid
-from mathlib.Algebra.Group.Defs use sub_self
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
-from mathlib.Algebra.Group.Hom.Defs use map-one
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, add-zero, mul-one, one-mul,
-    one-pow, pow-one, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
-from mathlib.Algebra.Group.Pointwise.Finset.Basic use Finset-add
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, Semigroup-to_mul, add_comm, mul_assoc
-from mathlib.Algebra.Group.Units.Defs use IsUnit
-use mathlib.Algebra.Group.Units.Hom.IsUnit
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass, SMulZeroClass-to_smul, smul-zero
-from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, mul-zero, zero-mul
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use
-    SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra, AddMonoidAlgebra-coded, AddMonoidAlgebra-semiring
-from mathlib.Algebra.Notation.Defs use mul-ite
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use le_of_add-le_right
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-use mathlib.Algebra.Polynomial as Up
-from mathlib.Algebra.Polynomial.Basic use
-    Polynomial-coded, Polynomial-has_add, Polynomial-has_int_cast, Polynomial-has_module,
-    Polynomial-has_mul, Polynomial-has_nat_cast, Polynomial-has_nsmul, Polynomial-has_one,
-    Polynomial-has_zero, Polynomial-ring, Polynomial-semiring, Polynomial-smul_zero_class, 𝐗, ◌[X],
-    𝐂◌
-use mathlib.Algebra.Regular.Basic.IsLeftRegular
-from mathlib.Algebra.Regular.Defs use IsLeftRegular, IsRegular
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-to_add_comm_group, Semiring,
-    Semiring-to_add_comm_monoid, nsmul-eq-mul
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Solve use ◌&◌
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-add_zero_class, WithBot-has_nat_cast
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Classical use not-not
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-from mathlib.Core.Data.Function use Injectiveᵖ, Surjective
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Prelude use if◌then◌else◌, ◌⊆◌
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite_congr
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use Finset
-from mathlib.Data.Finset.Insert use ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Finsupp.Defs use Finsupp-fun_like-coe, ◌→₀◌
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Nat.Cast.Basic use map-nat_cast
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Nat.Init use AtLeastTwo
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Data use
-    basics, finsets, linear_maps, modules, naturals, ordered_monoids, orders, rings
-from mathlib.Order.Basic use le_imp_le_of_le_of_le
-from mathlib.Order.Defs.LinearOrder use not-le, not-lt
-from mathlib.Order.Defs.PartialOrder use
-    le_of_eq, le_refl, lt_of_le_of_lt, lt_trans, ne_of_gt, ne_of_lt
-from mathlib.Order.RelClasses use subset_antisymm
+use mathlib.Core.Core.Eq
+from mathlib.Core.GetElem use GetElem?-to_get_elem, get_elem, get_elem?-neg, get_elem?-pos, ◌⟬◌⟭?
+use mathlib.Core.Prelude.Fin
+from mathlib.Instances.Parts.Ring use
+    basics, finsupps, linear_ordered_monoids, lists, naturals, orders, polynomials, ring_homs, rings
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order, Nat-succ_order
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidWithOne-to_add_monoid, Nat-has_nat_cast, NegZeroClass-to_neg, NoZeroDivisors,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class, Ring,
+    Ring-to_add_comm_group, Ring-to_non_assoc_ring, SemigroupWithZero-to_semigroup, Semiring,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_sub, add-add-add_comm, add-sub-add_comm, add-zero,
+    add_comm, map-add, map-neg, map-sub, map-zero, mul-add, mul-neg, mul-sub, mul-zero, mul_assoc,
+    neg-add_rev, neg-zero, sub-zero, zero-add, zero-mul, zero-sub, 𝐗, ◌[X], ◌→+*◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, ap₂, by_em, dec, enc, fun_ext, in_eq, in_ex, in_refl, in_true, law, logicᵖ,
-    obtain, of_true, or_elim, out_eq, out_ex, propext, recode, refl, subst, sym, ℕ, ℤ, ⊤ᵖ, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
-    ⟦◌⟧
+    Coded, List, ap, ap_proof, ap₂, by_em, dec, fun_ext, fun_ext⁻, in_refl, in_true, is_true, none,
+    obtain, of_true, refl, some, suc, sym, zero, ℕ, ∃, 𝟘, -◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌,
+    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, LinearOrder-to_partial_order, WithBot-coded, infer_instance, ite-eq_left,
+    ite-eq_left_of_eq-true, ite-eq_right, mt, ne_of_lt, not-le, not-leᵖ, not-lt, if◌then◌else◌
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Logic use prop, tauto
-mod AddMonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff-add, coeff-mul-antidiag, coeff-mul-single-zero, coeff-single-zero-mul
-  pub from mathlib.Algebra.MonoidAlgebra.Support.AddMonoidAlgebra use support-coeff-mul-subset
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff_equiv, mul'
-mod Commute where
-  pub from mathlib.Algebra.Group.Semigroup.Commute use eq
-  pub from mathlib.Data.Nat.Choose.Sum.Commute use add-pow
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-eq-single, sum-eq-zero, sum-range-one, sum-range-succ, sum-singleton, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-map
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq, sum-ite-eq'
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Data.Finset.Card.Finset use card-insert_of_not_mem, card-le-card, card-singleton
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem, subset_iff
-  pub from mathlib.Data.Finset.Insert.Finset use
-      insert-subset_iff, mem-insert, mem-singleton, singleton-subset_iff
-  pub from mathlib.Data.Finset.NAry.Finset use card-image₂-le
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-
-  pub mod Nat where
-    pub from mathlib.Data.Finset.NatAntidiagonal.Finset.Nat use antidiagonal-eq-map
-
-mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
-
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
-
+from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use sum
-  pub from mathlib.Core.Data.List.Lemmas.List use map-map
-  pub from mathlib.Core.Prelude.List use map
-
+  pub from mathlib.Base.Std.Types.List use cons
+  pub from mathlib.Core.Data.List.Basic.List use
+      append-nil, head, length-append, length-cons, length-replicate, map-cons, map-nil, replicate
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      ext_get, ext_get_elem?, get_d-eq-get_elem?-get_d, get_elem-map, get_elem-replicate,
+      get_elem-reverse, get_elem?-append, get_elem?-append_right, get_elem?-cons-succ,
+      get_elem?-map, get_elem?-reverse, head?-eq-some-head, length-map, length-reverse,
+      map-eq-nil_iff, map-id-fun', map-map, map-reverse, map_inj_left, reverse-append,
+      reverse-eq-nil_iff, reverse-reverse
+  pub from mathlib.Core.Data.List.Nat.Range.List use mem-range
+  pub from mathlib.Core.Data.List.Range.List use
+      get_elem-range, get_elem?-range, length-range, range-eq-nil, range-succ
+  pub from mathlib.Core.GetElem.List use get_elem?-eq-none, has_get_elem, lawful_get_elem
+  pub from mathlib.Core.Prelude.List use get, length, map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+      head?, range, range-loop, reverse, reverse_aux, zip_with_all
+  unfoldable pub from mathlib.Core.Data.List.BasicAux.List use get_d
 mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose-eq-zero_of_lt, choose_self
+  pub from mathlib.Algebra.Arithmetic.Nat use lt_of_succ-le, sub-one-sub-lt_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_of_le
   unfoldable pub from mathlib.Base.Nat.Nat use sub
-
+mod Option where
+  pub from mathlib.Core.Data.Option.Basic.Option use map-some
+  pub from mathlib.Core.Prelude.Option use get_d, map
+mod Order where
+  pub from mathlib.Algebra.Order.SuccPred.Basic.Order use lt-add-one_iffᵖ, succ-eq-zero
+  unfoldable pub from mathlib.Order.SuccPred.Basic.Order use succ
 pub mod Polynomial where
   pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C-eq-nat_cast, C-mul-X-pow-eq-monomial, C-pow, C_0, C_1, C_inj, Commute-X, Commute-X-pow, X,
-      X-pow-mul, coeff-C-zero, coeff-X-zero, coeff-monomial, coeff-nat_cast-ite, coeff-neg,
-      coeff-one-zero, coeff-sub, coeff-update_apply, coeff-zero, ext, ext_iff, mem-support_iff,
-      monomial, monomial-zero_left, monomial·, of_finsupp, of_finsupp-mul, of_finsupp-single,
-      sum-add_index, sum-eq_of_subset, support-binomial-subset, support-trinomial-subset,
-      to_finsupp-mul, update
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C, coeff, has_add, has_mul, sum, support
+      C, C-mul, C-ne-zero, X-mul-C, coeff, coeff-C-succ, coeff-C-zero, coeff-X-zero,
+      coeff-monomial_of_ne, coeff-neg, coeff-zero, ext, monomial-eq-zero_iff, monomial·
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
+      coeff-C-mul, coeff-X-mul, coeff-add, mul-coeff-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      degree, degree-C, degree-eq-bot, degree-eq-nat_degree, degree-neg, degree-zero,
+      leading_coeff-monomial, leading_coeff-ne-zero, nat_degree-C, nat_degree-monomial-eq,
+      next_coeff, with_bot_succ-degree-eq-nat_degree-add-one
+  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use
+      nat_degree-pos_of_next_coeff-ne-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+      coeff-eq-zero_of_nat_degree-lt, degree-mul, eq-C_of_nat_degree-eq-zero,
+      ne-zero_of_nat_degree-gt
+  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use
+      erase_lead, erase_lead-C, erase_lead-add-monomial-nat_degree-leading_coeff,
+      erase_lead-coeff_of_ne, erase_lead-nat_degree-le, nat_degree-erase_lead-add-one,
+      next_coeff-eq-zero_of_erase_lead-eq-zero
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      map, map-C, map-X, map-add, map-mul, map-zero
+  pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use
+      coeff-reverse, rev_at-eq_self_of_lt, rev_at-le, reverse, reverse-zero
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      leading_coeff, nat_degree
+mod WithBot where
+  unfoldable pub from mathlib.Order.SuccPred.WithBot.WithBot use succ
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+mod Root where
+  pub from mathlib.Prelude.Algebra use map-add, map-zero
 
 pub mod Polynomial where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub coeff-add : ⦃sR : Semiring R⦄ (p q : R [X]) (n : ℕ)
-        → ⟦ coeff (p + q) ⟧ n ≡ ⟦ coeff p ⟧ n + ⟦ coeff q ⟧ n
-    unfolding DFunLike.coe coeff has_add
-    coeff-add p q n = h p.to_finsupp q.to_finsupp
-      where
-        h : (a b : AddMonoidAlgebra R ℕ)
-            → ⟦ coeff (of_finsupp a + of_finsupp b) ⟧ n
-              ≡ ⟦ coeff (of_finsupp a) ⟧ n + ⟦ coeff (of_finsupp b) ⟧ n
-        h a b = rw (AddMonoidAlgebra.coeff-add a b) (Finsupp.add_apply a.coeff b.coeff n)
+  -- The list of coefficients starting from the leading term down to the constant term.
+  unfoldable pub coeff_list {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (P : R [X]) → List R
+  coeff_list P = List.map ⟦ coeff P ⟧ (List.reverse (List.range (WithBot.succ (degree P))))
 
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃smzSR : SMulZeroClass S R⦄ (r : S)
-        (p : R [X]) where
-      pub coeff-smul : (n : ℕ) → ⟦ coeff (r • p) ⟧ n ≡ r • ⟦ coeff p ⟧ n
-      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset coeff
-      coeff-smul n = refl
-
-      pub support-smul : support (r • p) ⊆ support p
-      support-smul =
-          Finset.subset_iff.1 λ i hi.
-            mem-support_iff.1 λ hz. mem-support_iff.0 hi (rw (coeff-smul i, hz) (smul-zero r))
-
-    pub card-support-mul-le :
-        ⦃sR : Semiring R⦄ {p q : R [X]} → ♯ (support (p * q)) ≤ ♯ (support p) * ♯ (support q)
-    unfolding support
-    card-support-mul-le {p} {q} =
-        le_imp_le_of_le_of_le
-          (Finset.card-le-card (
-            rw (← to_finsupp-mul p q) at
-              (AddMonoidAlgebra.support-coeff-mul-subset p.to_finsupp q.to_finsupp)))
-          (Finset.card-image₂-le _ _ _) (le_refl _)
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sA : Semiring A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRA : Module R A⦄
-      ⦃modRM : Module R M⦄ (f : ℕ → A →ₗ⟨ R ⟩ M) where
-    -- `Polynomial.sum` as a linear map.
-    unfoldable pub lsum : A [X] →ₗ⟨ R ⟩ M
-    lsum = record {
-      to_add_hom = record {
-        to_fun = λ p. sum p λ x₁. ⟦ f x₁ ⟧;
-        map_add'' = λ p q. in_eq (
-            sum-add_index p q (λ x₁. ⟦ f x₁ ⟧) (λ n. LinearMap.map-zero (f n))
-              λ n. LinearMap.map-add (f n));
-      };
-      map_smul'' =
-          unfold DFunLike.coe sum in
-          enc
-            {P = (c : R) (p : A [X])
-              → sum (c • p) (λ x₁ x₂. ⟦ f x₁ ⟧ x₂) ≐ ⟦ RingHom.id R ⟧ c • sum p λ x₁. ⟦ f x₁ ⟧}
-            λ c p. in_eq (
-              sum-eq_of_subset (λ x₁ x₂. ⟦ f x₁ ⟧ x₂) (λ n. LinearMap.map-zero (f n))
-                (support-smul c p)
-              ∙ Finset.sum_congr refl (λ x _.
-                ap ⟦ f x ⟧ (coeff-smul c p x)
-                ∙ map-smul {X = A}
-                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                    (f x) c _)
-              ∙ sym (Finset.smul-sum {M = R}));
-    }
-
-    pub lsum_apply : (p : A [X]) → ⟦ lsum ⟧ p ≡ sum p λ x₁. ⟦ f x₁ ⟧
-    unfolding DFunLike.coe Finset.sum lsum sum
-    lsum_apply p = refl
-
-  -- The nth coefficient, as a linear map.
-  unfoldable pub lcoeff {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (n : ℕ) → R [X] →ₗ⟨ R ⟩ R
-  lcoeff R n = record {
-    to_add_hom = record { to_fun = λ p. ⟦ coeff p ⟧ n; map_add'' = λ p q. in_eq (coeff-add p q n) };
-    map_smul'' = unfold DFunLike.coe in in_all₂ λ r p. in_eq (coeff-smul r p n);
-  }
+  pub coeff_list-zero {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → coeff_list {R = R} 𝟘 ≡ []
+  unfolding List.range List.range-loop List.reverse List.reverse_aux coeff_list WithBot.rec_bot_coe
+      WithBot.succ
+  coeff_list-zero R = rw degree-zero
 
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub lcoeff_apply : (n : ℕ) (f : R [X]) → ⟦ lcoeff R n ⟧ f ≡ ⟦ coeff f ⟧ n
-    unfolding DFunLike.coe lcoeff
-    lcoeff_apply n f = refl
+    -- Only the zero polynomial has no coefficients.
+    pub coeff_list-eq-nil : {P : R [X]} → coeff_list P ≡ [] ↔ P ≡ 𝟘
+    unfolding coeff_list
+    coeff_list-eq-nil = Iff.trans List.map-eq-nil_iff (
+        Iff.trans List.reverse-eq-nil_iff
+          (Iff.trans List.range-eq-nil (Iff.trans Order.succ-eq-zero degree-eq-bot)))
 
-    pub finset_sum-coeff {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → R [X]) (n : ℕ)
-        → ⟦ coeff (∑∈ s f) ⟧ n ≡ ∑∈ s λ b. ⟦ coeff (f b) ⟧ n
-    finset_sum-coeff s f n =
-        sym (lcoeff_apply n (∑∈ s f))
-        ∙ map-sum (lcoeff R n) f s
-        ∙ ap (Finset.sum s) (fun_ext λ b. lcoeff_apply n (f b))
+    pub coeff_list_of_ne-zero : {P : R [X]} (h : P ≢ 𝟘)
+        → coeff_list P ≡ List.map ⟦ coeff P ⟧ (List.reverse (List.range (nat_degree P + 1)))
+    unfolding coeff_list
+    coeff_list_of_ne-zero h = rw (with_bot_succ-degree-eq-nat_degree-add-one h)
 
-    pub coeff-List-sum :
-        (l : List (R [X])) (n : ℕ) → ⟦ coeff (List.sum l) ⟧ n ≡ List.sum (List.map ⟦ lcoeff R n ⟧ l)
-    unfolding DFunLike.coe lcoeff
-    coeff-List-sum l n = map-List-sum (lcoeff R n) l
+    pub coeff_list-C : {x : R} (h : x ≢ 𝟘) → coeff_list (𝐂 x) ≡ x ∷ []
+    unfolding List.range List.range-loop List.reverse List.reverse_aux Order.succ coeff_list
+        WithBot.rec_bot_coe WithBot.succ
+    coeff_list-C {x} h =
+        rw (degree-eq-nat_degree (C-ne-zero.1 h), nat_degree-C x) (ap (λ y. [ y ]) coeff-C-zero)
 
-    pub coeff-List-sum-map {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (l : List ι) (f : ι → R [X]) (n : ℕ)
-        → ⟦ coeff (List.sum (List.map f l)) ⟧ n ≡ List.sum (List.map (λ a. ⟦ coeff (f a) ⟧ n) l)
-    coeff-List-sum-map l f n = rw (coeff-List-sum, List.map-map) (simp lcoeff_apply refl)
+    pub coeff_list-eq-cons-leading_coeff :
+        {P : R [X]} (h : P ≢ 𝟘) → ∃ λ (ls : List R). coeff_list P ≡ leading_coeff P ∷ ls
+    unfolding DFunLike.coe List.reverse List.reverse_aux coeff_list leading_coeff
+    coeff_list-eq-cons-leading_coeff {P} h =
+        ∣ (List.map ⟦ coeff P ⟧ (List.reverse (List.range (nat_degree P))),
+          rw (with_bot_succ-degree-eq-nat_degree-add-one h, List.range-succ, List.reverse-append,
+              List.map-cons)
+            refl) ∣₁
 
-    -- Decomposes the coefficient of the product `p * q` as a sum
-    -- over `antidiagonal`. A version which sums over `range (n + 1)` can be obtained
-    -- by using `Finset.Nat.sum-antidiagonal-eq-sum-range-succ`.
-    pub coeff-mul : (p q : R [X]) (n : ℕ)
-        → ⟦ coeff (p * q) ⟧ n ≡ ∑∈ (antidiagonal n) λ x. ⟦ coeff p ⟧ x.0 * ⟦ coeff q ⟧ x.1
-    unfolding coeff
-    coeff-mul p q n = rw (← of_finsupp-mul p.to_finsupp q.to_finsupp) (
-        AddMonoidAlgebra.coeff-mul-antidiag _ _ n (antidiagonal n)
-          λ x. HasAntidiagonal.mem-antidiagonal)
+    pub head?-coeff_list :
+        {P : R [X]} (h : P ≢ 𝟘) → List.head? (coeff_list P) ≡ some (leading_coeff P)
+    unfolding List.head?
+    head?-coeff_list h = obtain (coeff_list-eq-cons-leading_coeff h) λ ls e. rw e refl
 
-    pub mul-coeff-zero : (p q : R [X]) → ⟦ coeff (p * q) ⟧ 0 ≡ ⟦ coeff p ⟧ 0 * ⟦ coeff q ⟧ 0
-    mul-coeff-zero p q =
-        rw (coeff-mul p q 0, HasAntidiagonal.antidiagonal-zero, Finset.sum-singleton)
-
-    pub mul-coeff-one : (p q : R [X])
-        → ⟦ coeff (p * q) ⟧ 1 ≡ ⟦ coeff p ⟧ 0 * ⟦ coeff q ⟧ 1 + ⟦ coeff p ⟧ 1 * ⟦ coeff q ⟧ 0
-    unfolding DFunLike.coe Nat.sub coeff law
-    mul-coeff-one p q = rw (coeff-mul p q 1, Finset.Nat.antidiagonal-eq-map 1, Finset.sum-map,
-        Finset.sum-range-succ, Finset.sum-range-one)
-
-    -- `constant_coeff p` returns the constant term of the polynomial `p`, defined as
-    -- `⟦ coeff p ⟧ 0`. This is a ring homomorphism.
-    unfoldable pub constant_coeff : R [X] →+* R
-    constant_coeff = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = λ p. ⟦ coeff p ⟧ 0; map_one'' = in_eq coeff-one-zero };
-        map_mul'' = recode mul-coeff-zero;
-      };
-      map_zero'' = in_eq (coeff-zero 0);
-      map_add'' = λ p q. in_eq (coeff-add p q 0);
-    }
-
-    pub constant_coeff_apply : (p : R [X]) → ⟦ constant_coeff ⟧ p ≡ ⟦ coeff p ⟧ 0
-    unfolding DFunLike.coe constant_coeff
-    constant_coeff_apply p = refl
-
-    pub constant_coeff-Surjective : Surjective ⟦ constant_coeff ⟧
-    constant_coeff-Surjective =
-        Surjective.fold λ x. ∣ (𝐂 x, constant_coeff_apply (𝐂 x) ∙ coeff-C-zero) ∣₁
-
-    pub IsUnit-C : {x : R} → IsUnit (𝐂 x) ↔ IsUnit x
-    IsUnit-C {x} =
-        (λ h.
-            let k = IsUnit.map {F = R [X] →+* R} {N = R} constant_coeff h in
-            rw (constant_coeff_apply (𝐂 x), coeff-C-zero {a = x}) at k,
-          IsUnit.map {F = R →+* R [X]} {M = R} {N = R [X]} C)
-
-    pub coeff-mul-X-zero : (p : R [X]) → ⟦ coeff (p * 𝐗) ⟧ 0 ≡ 𝟘
-    coeff-mul-X-zero p = simp (mul-coeff-zero, coeff-X-zero, mul-zero {M₀ = R})
-
-    pub coeff-X-mul-zero : (p : R [X]) → ⟦ coeff (𝐗 * p) ⟧ 0 ≡ 𝟘
-    coeff-X-mul-zero p = simp (mul-coeff-zero, coeff-X-zero, zero-mul {M₀ = R})
-
-    pub coeff-C-mul-X-pow :
-        (x : R) (k n : ℕ) → ⟦ coeff (𝐂 x * 𝐗 ^ k) ⟧ n ≡ (if n ≡ᵖ k then x else 𝟘)
-    coeff-C-mul-X-pow x k n =
-        rw (C-mul-X-pow-eq-monomial, coeff-monomial)
-          (ite_congr {c = n ≡ᵖ k}
-            (propext (λ h. in_eq (sym (out_eq h)), λ h. in_eq (sym (out_eq h)))) (λ _. refl)
-            λ _. refl)
-
-    pub coeff-C-mul-X : (x : R) (n : ℕ) → ⟦ coeff (𝐂 x * 𝐗) ⟧ n ≡ (if n ≡ᵖ 1 then x else 𝟘)
-    coeff-C-mul-X x n = rw (← pow-one 𝐗) (coeff-C-mul-X-pow x 1 n)
-
-    pub coeff-C-mul : {a : R} {n : ℕ} (p : R [X]) → ⟦ coeff (𝐂 a * p) ⟧ n ≡ a * ⟦ coeff p ⟧ n
-    unfolding AddMonoidAlgebra.mul' coeff has_mul
-    coeff-C-mul {a} {n} p =
-        rw (← monomial-zero_left {R = R} {a = a}, ← of_finsupp-single 0 a)
-          (AddMonoidAlgebra.coeff-single-zero-mul p.to_finsupp a n)
-
-    pub C-mul' : (a : R) (f : R [X]) → 𝐂 a * f ≡ a • f
-    C-mul' a f = ext λ n. rw (coeff-C-mul f, coeff-smul a f n, smul-eq-mul a (⟦ coeff f ⟧ n))
-
-    pub coeff-mul-C : (p : R [X]) (n : ℕ) (a : R) → ⟦ coeff (p * 𝐂 a) ⟧ n ≡ ⟦ coeff p ⟧ n * a
-    unfolding AddMonoidAlgebra.mul' coeff has_mul
-    coeff-mul-C p n a =
-        rw (← monomial-zero_left {R = R} {a = a}, ← of_finsupp-single 0 a)
-          (AddMonoidAlgebra.coeff-mul-single-zero p.to_finsupp a n)
-
-    pub coeff-mul-nat_cast : {p : R [X]} {a k : ℕ} → ⟦ coeff (p * ℕ↑ a) ⟧ k ≡ ⟦ coeff p ⟧ k * ℕ↑ a
-    unfolding DFunLike.coe C
-    coeff-mul-nat_cast {p} {a} {k} = coeff-mul-C p k (ℕ↑ a)
-
-    pub coeff-nat_cast-mul : {p : R [X]} {a k : ℕ} → ⟦ coeff (ℕ↑ a * p) ⟧ k ≡ ℕ↑ a * ⟦ coeff p ⟧ k
-    unfolding DFunLike.coe C
-    coeff-nat_cast-mul {p} = coeff-C-mul p
-
-    pub coeff-mul-of_nat :
-        {p : R [X]} {a k : ℕ} ⦃alta : AtLeastTwo a⦄ → ⟦ coeff (p * ℕ↑ a) ⟧ k ≡ ⟦ coeff p ⟧ k * ℕ↑ a
-    unfolding DFunLike.coe C
-    coeff-mul-of_nat {p} {a} {k} = coeff-mul-C p k (ℕ↑ a)
-
-    pub coeff-of_nat-mul :
-        {p : R [X]} {a k : ℕ} ⦃alta : AtLeastTwo a⦄ → ⟦ coeff (ℕ↑ a * p) ⟧ k ≡ ℕ↑ a * ⟦ coeff p ⟧ k
-    unfolding DFunLike.coe C
-    coeff-of_nat-mul {p} = coeff-C-mul p
-
-  pub coeff-sum {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      {p : R [X]} (n : ℕ) (f : ℕ → R → S [X])
-      → ⟦ coeff (sum p f) ⟧ n ≡ sum p λ a b. ⟦ coeff (f a b) ⟧ n
-  unfolding sum
-  coeff-sum {p} n f = finset_sum-coeff (support p) (λ b. f b (⟦ coeff p ⟧ b)) n
-
-  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {p : S [X]} {a : ℤ} {k : ℕ} where
-    pub coeff-mul-int_cast : ⟦ coeff (p * ℤ↑ a) ⟧ k ≡ ⟦ coeff p ⟧ k * ℤ↑ a
-    unfolding DFunLike.coe C
-    coeff-mul-int_cast = coeff-mul-C p k (ℤ↑ a)
-
-    pub coeff-int_cast-mul : ⟦ coeff (ℤ↑ a * p) ⟧ k ≡ ℤ↑ a * ⟦ coeff p ⟧ k
-    unfolding DFunLike.coe C
-    coeff-int_cast-mul = coeff-C-mul p
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub coeff-X-pow : (k n : ℕ) → ⟦ coeff (𝐗 {R = R} ^ k) ⟧ n ≡ (if n ≡ᵖ k then 𝟙 else 𝟘)
-    coeff-X-pow k n = rw (← coeff-C-mul-X-pow 𝟙 k n, map-one C, one-mul {M = R [X]} (𝐗 ^ k))
-
-    pub coeff-X-pow_self : (n : ℕ) → ⟦ coeff (𝐗 {R = R} ^ n) ⟧ n ≡ 𝟙
-    coeff-X-pow_self n = of_true (simp (coeff-X-pow, ite-eq_left_of_eq-true, logicᵖ))
-
-    pub support-binomial : {k m : ℕ} (hkm : k ≢ m) {x y : R} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
-        → support (𝐂 x * 𝐗 ^ k + 𝐂 y * 𝐗 ^ m) ≡ ｛ k ， m ｝ᶠ
-    support-binomial {k} {m} hkm {x} {y} hx hy = subset_antisymm (support-binomial-subset k m x y) (
-        Finset.insert-subset_iff.1
-          (mem-support_iff.1 (
-              rw (coeff-add, coeff-C-mul {a = x} {n = k} (𝐗 ^ k),
-                  coeff-C-mul {a = y} {n = k} (𝐗 ^ m), coeff-X-pow_self k, coeff-X-pow m k,
-                  ite-eq_right λ e. hkm (out_eq e), mul-one x, mul-zero y, add-zero x)
-                hx),
-            Finset.singleton-subset_iff.1 (mem-support_iff.1 (
-                rw (coeff-add, coeff-C-mul {a = x} {n = m} (𝐗 ^ k),
-                    coeff-C-mul {a = y} {n = m} (𝐗 ^ m), coeff-X-pow_self m, coeff-X-pow k m,
-                    ite-eq_right λ e. hkm (sym (out_eq e)), mul-zero x, mul-one y, zero-add y)
-                  hy))))
-
-    pub support-trinomial :
-        {k m n : ℕ} (hkm : k < m) (hmn : m < n) {x y z : R} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
-        → support (𝐂 x * 𝐗 ^ k + 𝐂 y * 𝐗 ^ m + 𝐂 z * 𝐗 ^ n) ≡ ｛ k ， m ， n ｝ᶠ
-    support-trinomial {k} {m} {n} hkm hmn {x} {y} {z} hx hy hz =
-        subset_antisymm (support-trinomial-subset k m n x y z) (
-          simp (Finset.insert-subset_iff {α = ℕ} {s = _}) (
-            simp Finset.singleton-subset_iff (
-              simp mem-support_iff (
-                dec (
-                  simp coeff-add (
-                    simp coeff-C-mul (
-                      simp coeff-X-pow_self (
-                        simp (mul-one {M = R} _) (
-                          simp coeff-X-pow (
-                            rw
-                              (ite-eq_right {h = Nat.decidable_eq k m} (λ x. ne_of_lt hkm (dec x))
-                                  {α = R} {t = 𝟙} {e = 𝟘},
-                                ite-eq_right {h = Nat.decidable_eq m k} (λ x. ne_of_gt hkm (dec x))
-                                  {α = R} {t = 𝟙} {e = 𝟘},
-                                ite-eq_right {h = Nat.decidable_eq m n} (λ x. ne_of_lt hmn (dec x))
-                                  {α = R} {t = 𝟙} {e = 𝟘},
-                                ite-eq_right {h = Nat.decidable_eq n m} (λ x. ne_of_gt hmn (dec x))
-                                  {α = R} {t = 𝟙} {e = 𝟘},
-                                ite-eq_right {h = Nat.decidable_eq k n}
-                                  (λ x. ne_of_lt (lt_trans hkm hmn) (dec x)) {α = R} {t = 𝟙}
-                                  {e = 𝟘},
-                                ite-eq_right λ x. ne_of_gt (lt_trans hkm hmn) (dec x))
-                              (simp (mul-zero {M₀ = R} _) (
-                                simp (add-zero {M = R} _) (
-                                  simp (zero-add {M = R} _)
-                                    (tauto (enc hx & enc hy & enc hz) (reify prop) tt))))))))))))))
-
-    pub card-support-binomial : {k m : ℕ} (h : k ≢ m) {x y : R} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
-        → ♯ (support (𝐂 x * 𝐗 ^ k + 𝐂 y * 𝐗 ^ m)) ≡ 2
-    card-support-binomial h hx hy = rw (support-binomial h hx hy,
-        Finset.card-insert_of_not_mem λ e. h (Finset.mem-singleton.0 e), Finset.card-singleton)
-
-    pub card-support-trinomial :
-        {k m n : ℕ} (hkm : k < m) (hmn : m < n) {x y z : R} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
-        → ♯ (support (𝐂 x * 𝐗 ^ k + 𝐂 y * 𝐗 ^ m + 𝐂 z * 𝐗 ^ n)) ≡ 3
-    card-support-trinomial hkm hmn hx hy hz = rw (support-trinomial hkm hmn hx hy hz,
-        Finset.card-insert_of_not_mem λ e.
-          or_elim (Finset.mem-insert.0 e) (ne_of_lt hkm)
-            λ e'. ne_of_lt (lt_trans hkm hmn) (Finset.mem-singleton.0 e'),
-        Finset.card-insert_of_not_mem λ e. ne_of_lt hmn (Finset.mem-singleton.0 e),
-        Finset.card-singleton)
-
-    pub coeff-mul-X-pow : (p : R [X]) (n d : ℕ) → ⟦ coeff (p * 𝐗 ^ n) ⟧ (d + n) ≡ ⟦ coeff p ⟧ d
-    coeff-mul-X-pow p n d =
-        rw (coeff-mul, Finset.sum-eq-single (d, n) h0 h1, coeff-X-pow, ite-eq_left in_refl, mul-one)
-          refl
+    pub head-coeff_list :
+        (P : R [X]) (hP : coeff_list P ≢ []) → List.head (coeff_list P) hP ≡ leading_coeff P
+    head-coeff_list P hP = sm (rw (List.head?-eq-some-head hP) at (head?-coeff_list hn))
       where
-        h0 : (b : ℕ × ℕ)
-            → ◌∈◌ b (antidiagonal (d + n))
-            → b ≢ (d, n)
-            → ⟦ coeff p ⟧ b.0 * ⟦ coeff (X {R = R} ^ n) ⟧ b.1 ≡ 𝟘
-        h0 b hb hne =
-            rw (coeff-X-pow,
-                ite-eq_right λ e.
-                  hne
-                    let s : b.0 + b.1 ≡ d + n = HasAntidiagonal.mem-antidiagonal.0 hb in
-                      let q : b.1 ≡ n = out_eq e in
-                      let r : b.0 ≡ d = omega nat_arith in ap₂ (λ x y. (x, y)) r q,
-                mul-zero {M₀ = R})
+        hn : P ≢ 𝟘
+        hn = λ e. hP (coeff_list-eq-nil.1 e)
+
+        sm : {a b : R} → some a ≡ some b → a ≡ b
+        sm {a} e = ap (λ o. elim o [ none ↦ a | some c ↦ c ]) e
+
+    pub length-coeff_list-eq-with_bot_succ-degree :
+        (P : R [X]) → List.length (coeff_list P) ≡ WithBot.succ (degree P)
+    unfolding coeff_list
+    length-coeff_list-eq-with_bot_succ-degree P =
+        rw (List.length-map, List.length-reverse, List.length-range)
+
+    pub length-coeff_list-eq-ite : ⦃dR : DecidableEq R⦄ (P : R [X])
+        → List.length (coeff_list P) ≡ (if P ≡ᵖ 𝟘 then 0 else nat_degree P + 1)
+    length-coeff_list-eq-ite P =
+        by_em (P ≡ 𝟘) (λ e. rw (e, coeff_list-zero R, ite-eq_left in_refl))
+          λ n. rw (length-coeff_list-eq-with_bot_succ-degree P,
+            with_bot_succ-degree-eq-nat_degree-add-one n, ite-eq_right λ x. n (dec x))
+
+    pub leading_coeff-cons-erase_lead : {P : R [X]} (h : next_coeff P ≢ 𝟘)
+        → leading_coeff P ∷ coeff_list (erase_lead P) ≡ coeff_list P
+    unfolding List.reverse List.reverse_aux coeff_list leading_coeff
+    leading_coeff-cons-erase_lead {P} h =
+        rw (with_bot_succ-degree-eq-nat_degree-add-one h₂,
+            with_bot_succ-degree-eq-nat_degree-add-one h₃, List.range-succ {n = nat_degree P},
+            List.reverse-append, ← nat_degree-erase_lead-add-one h, List.map-reverse,
+            List.map-reverse)
+          (ap₂ ◌∷◌ refl (
+            ap List.reverse (
+              List.map_inj_left.1 λ a ha.
+                erase_lead-coeff_of_ne a
+                  λ q. ne_of_lt (List.mem-range.0 ha) (q ∙ sym (nat_degree-erase_lead-add-one h)))))
+      where
+        h₂ : P ≢ 𝟘
+        h₂ = ne-zero_of_nat_degree-gt (nat_degree-pos_of_next_coeff-ne-zero h)
+
+        h₃ : erase_lead P ≢ 𝟘
+        h₃ = λ e. h (next_coeff-eq-zero_of_erase_lead-eq-zero e)
+
+    pub coeff_list-monomial :
+        {x : R} (hx : x ≢ 𝟘) (n : ℕ) → coeff_list (monomial· n x) ≡ x ∷ List.replicate n 𝟘
+    unfolding Nat.sub coeff_list leading_coeff nat_degree
+    coeff_list-monomial {x} hx n =
+        ap (λ m. List.map ⟦ coeff (monomial· n x) ⟧ (List.reverse (List.range m)))
+          (with_bot_succ-degree-eq-nat_degree-add-one (mt (monomial-eq-zero_iff x n).0 hx)
+            ∙ ap (◌+ 1) (nat_degree-monomial-eq n hx))
+        ∙ List.ext_get
+            (rw (List.length-map, List.length-reverse, List.length-range, List.length-cons,
+              List.length-replicate))
+            go
+      where
+        go :
+            (k : ℕ)
+            (h₁ : k < List.length
+                (List.map ⟦ coeff (monomial· n x) ⟧ (List.reverse (List.range (n + 1)))))
+            (h₂ : k < List.length (x ∷ List.replicate n 𝟘))
+            → List.get
+                (List.map ⟦ coeff (monomial· n x) ⟧ (List.reverse (List.range (n + 1))))
+                (Fin.mk k h₁)
+              ≡ List.get (x ∷ List.replicate n 𝟘) (Fin.mk k h₂)
+        go zero h₁ h₂ =
+            List.get_elem-map ⟦ coeff (monomial· n x) ⟧ {h = h₁}
+            ∙ ap ⟦ coeff (monomial· n x) ⟧ (
+                List.get_elem-reverse _
+                ∙ List.get_elem-range _
+                ∙ ap (λ m. m - 1 - 0) List.length-range
+                ∙ sym (nat_degree-monomial-eq n hx))
+            ∙ leading_coeff-monomial x n
+        go (suc k) h₁ h₂ =
+            List.get_elem-map ⟦ coeff (monomial· n x) ⟧ {h = h₁}
+            ∙ ap ⟦ coeff (monomial· n x) ⟧ (
+                List.get_elem-reverse _
+                ∙ List.get_elem-range _
+                ∙ ap (λ m. m - 1 - suc k) List.length-range)
+            ∙ coeff-monomial_of_ne x
+                (λ e. let h = rw (List.length-cons, List.length-replicate) at h₂ in omega nat_arith)
+            ∙ sym (List.get_elem-replicate {n = n} {i = k} _)
+
+    -- Coefficients of a polynomial `P` are always the leading coefficient, some number of zeros,
+    -- and then `coeff_list (erase_lead P)`.
+    pub coeff_list-erase_lead : {P : R [X]} (h : P ≢ 𝟘)
+        → coeff_list P
+          ≡ leading_coeff P
+            ∷ (List.replicate (nat_degree P - WithBot.succ (degree (erase_lead P))) 𝟘
+                ++ coeff_list (erase_lead P))
+    unfolding Nat.sub coeff_list nat_degree
+    coeff_list-erase_lead {P} h =
+        by_em (erase_lead P ≡ 𝟘)
+          (λ hep.
+            rw (hep, coeff_list-zero R, List.append-nil,
+                sym (LEN 𝟘)
+                  ∙ ap List.length (coeff_list-zero R)
+                  ∙ List.length-replicate {n = 0} {a = leading_coeff P})
+              (ap coeff_list (
+                  sym (
+                    rw (hep, zero-add {M = R [X]}) at
+                      (erase_lead-add-monomial-nat_degree-leading_coeff P)))
+                ∙ coeff_list-monomial ((leading_coeff-ne-zero {p = P}).1 h) _))
+          λ hep.
+            let h2 = with_bot_succ-degree-eq-nat_degree-add-one hep in
+            obtain (coeff_list-eq-cons-leading_coeff h) λ ls hls.
+              hls
+              ∙ ap (List.cons (leading_coeff P)) (
+                  List.ext_get_elem? λ k.
+                    sym (List.get_elem?-cons-succ {a = leading_coeff P} {i = k} {l = ls})
+                    ∙ ap (λ L. L ⟬ k + 1 ⟭?) (sym hls)
+                    ∙ KG _ _ k refl refl (with_bot_succ-degree-eq-nat_degree-add-one h) h2
+                        (erase_lead-nat_degree-le P)
+                        λ e. hep (ap erase_lead (eq-C_of_nat_degree-eq-zero e) ∙ erase_lead-C _))
+              ∙ ap
+                  (λ a.
+                    List.cons (leading_coeff P)
+                      (List.replicate {α = R} (nat_degree P - a) 𝟘 ++ coeff_list (erase_lead P)))
+                  (sym h2)
+      where
+        MR : (f : ℕ → R) {M : ℕ} (N j : ℕ)
+            → M ≡ N + 1
+            → j < N + 1
+            → List.map f (List.reverse (List.range M)) ⟬ j ⟭? ≡ some (f (N - j))
+        MR f {M} N j hM hj =
+            let ix : List.length (List.range M) - 1 - j ≡ N - j =
+              rw List.length-range (omega nat_arith) in
+            let r : N - j < M = omega nat_arith in
+            List.get_elem?-map {α = ℕ} {β = R} {f = f} {i = j}
+            ∙ ap (Option.map f) (
+                List.get_elem?-reverse {l = List.range M} {i = j} (rw (List.length-range, hM) hj)
+                ∙ ap (λ x. List.range M ⟬ x ⟭?) ix
+                ∙ List.get_elem?-range r)
+            ∙ Option.map-some (N - j) f
+
+        LEN : (Q : R [X]) → List.length (coeff_list Q) ≡ WithBot.succ (degree Q)
+        LEN Q = List.length-map ⟦ coeff Q ⟧ ∙ List.length-reverse ∙ List.length-range
+
+        KG : (d m k : ℕ)
+            → nat_degree P ≡ d
+            → nat_degree (erase_lead P) ≡ m
+            → WithBot.succ (degree P) ≡ d + 1
+            → WithBot.succ (degree (erase_lead P)) ≡ m + 1
+            → m ≤ d - 1
+            → d ≢ 0
+            → coeff_list P ⟬ k + 1 ⟭?
+              ≡ (List.replicate (d - (m + 1)) 𝟘 ++ coeff_list (erase_lead P)) ⟬ k ⟭?
+        KG d m k hdP hmE h1 h2 hm hd0 =
+            let ne : d - (k + 1) ≢ d = omega nat_arith in
+            let ce = sym (erase_lead-coeff_of_ne {f = P} (d - (k + 1)) λ e. ne (e ∙ hdP)) in
+            by_em (k < d - (m + 1))
+              (λ hkn.
+                let hk' : k < List.length (List.replicate {α = R} (d - (m + 1)) 𝟘) =
+                  rw List.length-replicate hkn in
+                MR ⟦ coeff P ⟧ d (k + 1) h1 (omega nat_arith)
+                ∙ ap some (ce ∙ coeff-eq-zero_of_nat_degree-lt (rw hmE (omega nat_arith)))
+                ∙ sym (
+                    List.get_elem?-append {i = k}
+                    ∙ ite-eq_left_of_eq-true {dc = infer_instance} _ _
+                        (Eq.prop_intro (λ _. in_true) λ _. hk')
+                    ∙ get_elem?-pos {cont = List R} {idx = ℕ} {elem = R}
+                        {dom = λ l i. i <ᵖ List.length l} _ k hk'
+                    ∙ ap some (List.get_elem-replicate hk')))
+              λ hkn.
+                let hkn' : d - (m + 1) ≤ k = not-lt.0 hkn in
+                by_em (d ≤ k)
+                  (λ hdk.
+                    List.get_elem?-eq-none {i = k + 1} (rw (LEN P, h1) (omega nat_arith))
+                    ∙ sym (
+                        List.get_elem?-eq-none {i = k} (
+                          rw (List.length-append, List.length-replicate, LEN (erase_lead P), h2)
+                            (omega nat_arith))))
+                  λ hdk.
+                    let eqj : d - (k + 1) ≡ m - (k - (d - (m + 1))) = omega nat_arith in
+                    let hle : List.length (List.replicate {α = R} (d - (m + 1)) 𝟘) ≤ k =
+                      rw List.length-replicate hkn' in
+                    MR ⟦ coeff P ⟧ d (k + 1) h1 (omega nat_arith)
+                    ∙ ap some (ce ∙ ap ⟦ coeff (erase_lead P) ⟧ eqj)
+                    ∙ sym (
+                        List.get_elem?-append_right {i = k} hle
+                        ∙ ap (λ x. coeff_list (erase_lead P) ⟬ k - x ⟭?)
+                            (List.length-replicate {α = R} {n = d - (m + 1)} {a = 𝟘})
+                        ∙ MR ⟦ coeff (erase_lead P) ⟧ m (k - (d - (m + 1))) h2 (omega nat_arith))
+
+    -- Construct a polynomial from a little-endian (i.e. constant term first) coefficient list.
+    --
+    -- `of_coeff_list` sends the list [c₀, c₁, …] to c₀ + c₁ X + …
+    --
+    -- Little-endian ordering of coefficients is convenient for:
+    --
+    -- * defining multiplication by X (by cons `λ l. 𝟘 ∷ l`)
+    -- * defining addition of two polynomials of different degrees (their coefficient lists indexes
+    --   align)
+    unfoldable pub of_coeff_list : List R → R [X]
+    of_coeff_list [] = 𝟘
+    of_coeff_list (c ∷ p) = 𝐂 c + 𝐗 * of_coeff_list p
+
+    pub of_coeff_list-nil : of_coeff_list [] ≡ 𝟘
+    unfolding of_coeff_list
+    of_coeff_list-nil = refl
+
+    pub of_coeff_list-cons :
+        (c : R) (p : List R) → of_coeff_list (c ∷ p) ≡ 𝐂 c + 𝐗 * of_coeff_list p
+    unfolding of_coeff_list
+    of_coeff_list-cons c p = refl
+
+    pub coeff-of_coeff_list :
+        (l : List R) (i : ℕ) → ⟦ coeff (of_coeff_list l) ⟧ i ≡ List.get_d l i 𝟘
+    unfolding List.get_d
+    coeff-of_coeff_list l i = go l i
+      where
+        go : (l : List R) (i : ℕ) → ⟦ coeff (of_coeff_list l) ⟧ i ≡ List.get_d l i 𝟘
+        go [] i = rw (of_coeff_list-nil, coeff-zero i) refl
+        go (c ∷ p) zero =
+            rw (of_coeff_list-cons c p, coeff-add (𝐂 c) (𝐗 * (of_coeff_list p)) 0,
+                mul-coeff-zero 𝐗 (of_coeff_list p), coeff-C-zero {R = R}, coeff-X-zero {R = R},
+                zero-mul ((⟦ coeff (of_coeff_list p) ⟧) 0), add-zero c)
               refl
+        go (c ∷ p) (suc i) =
+            rw (of_coeff_list-cons c p, coeff-add (𝐂 c) (𝐗 * (of_coeff_list p)) (suc i),
+                coeff-C-succ {R = R}, coeff-X-mul, zero-add ((⟦ coeff (of_coeff_list p) ⟧) i))
+              (go p i)
 
-        h1 :
-            ¬ (◌∈◌ {α = ℕ × ℕ} (d, n) (antidiagonal (d + n)))
-            → ⟦ coeff p ⟧ d * ⟦ coeff (X {R = R} ^ n) ⟧ n ≡ 𝟘
-        h1 hn = absurd (hn (HasAntidiagonal.mem-antidiagonal.1 refl))
-
-    pub coeff-X-pow-mul : (p : R [X]) (n d : ℕ) → ⟦ coeff (𝐗 ^ n * p) ⟧ (d + n) ≡ ⟦ coeff p ⟧ d
-    coeff-X-pow-mul p n d = rw (Commute.eq (Commute-X-pow p n), coeff-mul-X-pow p n d)
-
-    pub coeff-mul-X-pow' : (p : R [X]) (n d : ℕ)
-        → ⟦ coeff (p * 𝐗 ^ n) ⟧ d ≡ (if n ≤ᵖ d then ⟦ coeff p ⟧ (d - n) else 𝟘)
-    coeff-mul-X-pow' p n d =
-        by_em (El (n ≤ᵖ d))
-          (λ h. rw (ite-eq_left h) (rw (tsub-add_cancel_of_le h) at (coeff-mul-X-pow p n (d - n))))
-          λ h.
-            rw (ite-eq_right h, coeff-mul p (𝐗 ^ n) d)
-              (Finset.sum-eq-zero λ x hx. rw (coeff-X-pow n x.1,
-                ite-eq_right λ e.
-                  ne_of_lt
-                    (lt_of_le_of_lt
-                      (le_of_add-le_right (le_of_eq (HasAntidiagonal.mem-antidiagonal.0 hx)))
-                      (not-le.0 h))
-                    (out_eq e),
-                mul-zero (⟦ coeff p ⟧ x.0)))
-
-    pub coeff-X-pow-mul' : (p : R [X]) (n d : ℕ)
-        → ⟦ coeff (𝐗 ^ n * p) ⟧ d ≡ (if n ≤ᵖ d then ⟦ coeff p ⟧ (d - n) else 𝟘)
-    coeff-X-pow-mul' p n d = rw (Commute.eq (Commute-X-pow p n), coeff-mul-X-pow' p n d)
-
-    pub coeff-mul-X : (p : R [X]) (n : ℕ) → ⟦ coeff (p * 𝐗) ⟧ (n + 1) ≡ ⟦ coeff p ⟧ n
-    coeff-mul-X p n = rw (← pow-one 𝐗) (coeff-mul-X-pow p 1 n)
-
-    pub coeff-X-mul : (p : R [X]) (n : ℕ) → ⟦ coeff (𝐗 * p) ⟧ (n + 1) ≡ ⟦ coeff p ⟧ n
-    coeff-X-mul p n = rw (Commute.eq (Commute-X p), coeff-mul-X p n)
-
-    pub coeff-mul-monomial :
-        (p : R [X]) (n d : ℕ) (r : R) → ⟦ coeff (p * monomial· n r) ⟧ (d + n) ≡ ⟦ coeff p ⟧ d * r
-    coeff-mul-monomial p n d r =
-        ap (λ q. ⟦ coeff q ⟧ (d + n))
-          (ap (λ q. p * q) (sym C-mul-X-pow-eq-monomial ∙ sym X-pow-mul)
-            ∙ sym (mul_assoc p (𝐗 ^ n) (𝐂 r)))
-        ∙ coeff-mul-C (p * 𝐗 ^ n) (d + n) r
-        ∙ ap (λ q. q * r) (coeff-mul-X-pow p n d)
-
-    pub coeff-monomial-mul :
-        (p : R [X]) (n d : ℕ) (r : R) → ⟦ coeff (monomial· n r * p) ⟧ (d + n) ≡ r * ⟦ coeff p ⟧ d
-    coeff-monomial-mul p n d r = rw (← C-mul-X-pow-eq-monomial, mul_assoc (𝐂 r) (𝐗 ^ n) p,
-        coeff-C-mul, X-pow-mul, coeff-mul-X-pow)
-
-    pub coeff-mul-monomial-zero :
-        (p : R [X]) (d : ℕ) (r : R) → ⟦ coeff (p * monomial· 0 r) ⟧ d ≡ ⟦ coeff p ⟧ d * r
-    coeff-mul-monomial-zero p d r = coeff-mul-monomial p 0 d r
-
-    pub coeff-monomial-zero-mul :
-        (p : R [X]) (d : ℕ) (r : R) → ⟦ coeff (monomial· 0 r * p) ⟧ d ≡ r * ⟦ coeff p ⟧ d
-    coeff-monomial-zero-mul p d r = coeff-monomial-mul p 0 d r
-
-    pub mul-X-pow-eq-zero : {p : R [X]} {n : ℕ} (H : p * 𝐗 ^ n ≡ 𝟘) → p ≡ 𝟘
-    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe coeff
-    mul-X-pow-eq-zero {p} {n} H = ext λ k. sym (coeff-mul-X-pow p n k) ∙ ext_iff.0 H (k + n)
-
-    pub IsRegular-X-pow : (n : ℕ) → IsRegular (𝐗 {R = R} ^ n)
-    IsRegular-X-pow n =
-        let this : IsLeftRegular (𝐗 ^ n) =
-          Injective.fold
-            λ P Q hPQ. ext λ i. rw (← coeff-X-pow-mul P n i, hPQ) (coeff-X-pow-mul Q n i) in
-        record {
-          left' = this;
-          right' = IsLeftRegular.right_of_Commute (λ p. Commute-X-pow p n) this;
-        }
-
-    pub IsRegular-X : IsRegular (𝐗 {R = R})
-    IsRegular-X = subst IsRegular (pow-one 𝐗) (IsRegular-X-pow 1)
-
-    pub coeff-X-add-C-pow :
-        (r : R) (n k : ℕ) → ⟦ coeff ((𝐗 + 𝐂 r) ^ n) ⟧ k ≡ r ^ (n - k) * ℕ↑ (Nat.choose n k)
-    coeff-X-add-C-pow r n k =
-        rw (Commute.add-pow (Commute-X (𝐂 r)) n, finset_sum-coeff)
-          (Finset.sum-eq-single k (λ b hb hne. g b ∙ h0 b hne) (λ hk. g k ∙ h1 hk)
-            ∙ g k
-            ∙ rw (coeff-X-pow_self k, one-mul (r ^ (n - k))) refl)
+    pub of_coeff_list-reverse-coeff_list :
+        (P : R [X]) → of_coeff_list (List.reverse (coeff_list P)) ≡ P
+    unfolding coeff_list
+    of_coeff_list-reverse-coeff_list P = ext λ i.
+        rw (coeff-of_coeff_list, List.get_d-eq-get_elem?-get_d, List.map-reverse,
+            List.reverse-reverse, List.get_elem?-map)
+          (by_em (i < WithBot.succ (degree P)) (λ h. rw (List.get_elem?-range h))
+            λ h.
+              rw (List.get_elem?-eq-none (rw List.length-range (not-lt.0 h)))
+                (sym (z i (not-lt.0 h))))
       where
-        g : (b : ℕ)
-            → ⟦ coeff (𝐗 ^ b * 𝐂 r ^ (n - b) * ℕ↑ (Nat.choose n b)) ⟧ k
-              ≡ ⟦ coeff {R = R} (𝐗 ^ b) ⟧ k * r ^ (n - b) * ℕ↑ (Nat.choose n b)
-        g b =
-            ap (λ q. ⟦ coeff (𝐗 ^ b * 𝐂 r ^ (n - b) * q) ⟧ k) (sym (C-eq-nat_cast (Nat.choose n b)))
-            ∙ ap (λ q. ⟦ coeff (𝐗 ^ b * q * 𝐂 (ℕ↑ (Nat.choose n b))) ⟧ k)
-                (sym (C-pow {a = r} {n = n - b}))
-            ∙ coeff-mul-C (𝐗 ^ b * 𝐂 (r ^ (n - b))) k (ℕ↑ (Nat.choose n b))
-            ∙ ap (λ q. q * ℕ↑ (Nat.choose n b)) (coeff-mul-C (𝐗 ^ b) k (r ^ (n - b)))
+        z : (i : ℕ) → WithBot.succ (degree P) ≤ i → ⟦ coeff P ⟧ i ≡ 𝟘
+        z i h =
+            by_em (P ≡ 𝟘) (λ e. rw e (coeff-zero i))
+              λ e. coeff-eq-zero_of_nat_degree-lt (Nat.lt_of_succ-le
+                  (rw (with_bot_succ-degree-eq-nat_degree-add-one e) at h))
 
-        h0 : (b : ℕ) → b ≢ k → ⟦ coeff {R = R} (𝐗 ^ b) ⟧ k * r ^ (n - b) * ℕ↑ (Nat.choose n b) ≡ 𝟘
-        h0 b hne = rw (coeff-X-pow b k, ite-eq_right λ e. hne (sym (out_eq e)),
-            zero-mul (r ^ (n - b)), zero-mul (ℕ↑ (Nat.choose n b)))
+    pub of_coeff_list-coeff_list : (P : R [X]) → of_coeff_list (coeff_list P) ≡ reverse P
+    unfolding Nat.sub coeff_list
+    of_coeff_list-coeff_list P =
+        by_em (P ≡ 𝟘) (λ hP. rw (hP, coeff_list-zero, of_coeff_list-nil, reverse-zero))
+          λ hP.
+            let N = nat_degree P in
+            let coeffs = List.map ⟦ coeff P ⟧ (List.range (N + 1)) in
+            ext λ i.
+              simp (with_bot_succ-degree-eq-nat_degree-add-one hP, List.map-reverse,
+                  coeff-of_coeff_list, List.get_d-eq-get_elem?-get_d, coeff-reverse)
+                (by_em (i ≤ N)
+                  (λ hi.
+                    let a : i < List.length (List.reverse coeffs) =
+                      simp (List.length-reverse, List.length-map, List.length-range)
+                        (Nat.lt-succ_of_le hi) in
+                    let s₅ = Nat.sub-one-sub-lt_of_lt (rw List.length-reverse at a) in
+                    let e : List.length coeffs - 1 - i ≡ N - i =
+                      simp (List.length-map, List.length-range) in
+                    simp (get_elem?-pos ⦃h' = List.lawful_get_elem⦄ (List.reverse coeffs) i a,
+                        List.get_elem-reverse a, rev_at-le hi)
+                      (ap_proof (get_elem ⦃inst = List.has_get_elem⦄ coeffs) e s₅
+                        ∙ List.get_elem-map ⟦ coeff P ⟧ {l = List.range (N + 1)} {i = N - i}
+                            {h = rw (← e) s₅}
+                        ∙ ap ⟦ coeff P ⟧
+                            (List.get_elem-range (rw (← List.length-map ⟦ coeff P ⟧, ← e) s₅))))
+                  λ hi.
+                    let s₅ = simp (not-le {α = ℕ} {a = _}) at hi in
+                    simp
+                      (get_elem?-neg ⦃h' = List.lawful_get_elem⦄ (List.reverse coeffs) i (
+                          of_true (
+                            simp (List.length-reverse, List.length-map, List.length-range,
+                              Order.lt-add-one_iffᵖ, not-leᵖ, is_true s₅))),
+                        rev_at-eq_self_of_lt s₅, coeff-eq-zero_of_nat_degree-lt s₅))
 
-        h1 :
-            k ∉ Finset.range (n + 1)
-            → ⟦ coeff {R = R} (𝐗 ^ k) ⟧ k * r ^ (n - k) * ℕ↑ (Nat.choose n k) ≡ 𝟘
-        h1 hk =
-            let q : n + 1 ≤ k = (not-lt {a = k} {b = n + 1}).0 λ t. hk (Finset.mem-range.1 t) in
-            let hl : n < k = omega nat_arith in
-            rw (Nat.choose-eq-zero_of_lt hl, Nat.cast-zero {R = R},
-              mul-zero (⟦ coeff {R = R} (𝐗 ^ k) ⟧ k * r ^ (n - k)))
+  pub map-of_coeff_list {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄
+      (f : R →+* S) (l : List R)
+      → map f (of_coeff_list l) ≡ of_coeff_list (List.map ⟦ f ⟧ l)
+  unfolding of_coeff_list
+  map-of_coeff_list f [] = map-zero f
+  map-of_coeff_list {R} {S} f (c ∷ l) =
+      rw (map-add f, map-C {R = R} {S = S} {a = c} f, map-mul f, map-X f, map-of_coeff_list f l)
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (n k : ℕ) where
-    pub coeff-X-add-one-pow : ⟦ coeff ((𝐗 {R = R} + 𝟙) ^ n) ⟧ k ≡ ℕ↑ (Nat.choose n k)
-    coeff-X-add-one-pow =
-        (rw C_1 at (coeff-X-add-C-pow {R = R} 𝟙 n k)) ∙ rw (one-pow (n - k), one-mul)
+  pub of_coeff_list-map-mul {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (a : R) (l : List R)
+      → of_coeff_list (List.map (a *◌) l) ≡ 𝐂 a * of_coeff_list l
+  of_coeff_list-map-mul a [] = rw (List.map-nil, of_coeff_list-nil, mul-zero (𝐂 a))
+  of_coeff_list-map-mul a (c ∷ l) =
+      let P = of_coeff_list l in
+      of_coeff_list-cons (a * c) (List.map (a *◌) l)
+      ∙ ap₂ (λ u' v. u' + v) C-mul (ap (λ y. 𝐗 * y) (of_coeff_list-map-mul a l))
+      ∙ ap (λ y. 𝐂 a * 𝐂 c + y)
+          (sym (mul_assoc 𝐗 (𝐂 a) P) ∙ ap (λ y. y * P) (X-mul-C a) ∙ mul_assoc (𝐂 a) 𝐗 P)
+      ∙ sym (mul-add (𝐂 a) (𝐂 c) (𝐗 * P))
+      ∙ ap (λ y. 𝐂 a * y) (sym (of_coeff_list-cons c l))
 
-    pub coeff-one-add-X-pow : ⟦ coeff {R = R} ((𝟙 + 𝐗) ^ n) ⟧ k ≡ ℕ↑ (Nat.choose n k)
-    coeff-one-add-X-pow = simp (Up.Coeff.Polynomial.coeff-X-add-one-pow, add_comm {G = R [X]})
-
-  pub one-add-X-pow-sub-X-pow {ℓ} : {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (d : ℕ)
-      → (𝟙 {α = S [X]} + 𝐗) ^ d - 𝐗 ^ d ≡ ∑∈ (Finset.range d) λ i. Nat.choose d i • 𝐗 ^ i
-  one-add-X-pow-sub-X-pow {S} d = ext λ i.
-      simp (coeff-sub, coeff-one-add-X-pow S, coeff-X-pow, nsmul-eq-mul {α = S [X]} _,
-          finset_sum-coeff, coeff-nat_cast-mul, mul-ite {α = S}, mul-one {M = S} _,
-          mul-zero {M₀ = S} _, Finset.sum-ite-eq {ι = ℕ} {M = S} _)
-        (by_em (i < d)
-          (λ h. rw (ite-eq_right {c = i ≡ᵖ d} λ e. ne_of_lt h (out_eq e),
-            ite-eq_left {c = i ∈ᵖ Finset.range d} (Finset.mem-range.1 h),
-            sub-zero ⦃mG = SubtractionMonoid.to_sub_neg_zero_monoid⦄ _))
-          λ n. rw (ite-eq_right {c = i ∈ᵖ Finset.range d} λ m. n (Finset.mem-range.0 m)) (
-            by_em (i ≡ d)
-              (λ e. rw (ite-eq_left (in_eq e), e, Nat.choose_self, the Nat.cast-one, sub_self _))
-              λ ne. rw (ite-eq_right {c = i ≡ᵖ d} λ x. ne (out_eq x),
-                Nat.choose-eq-zero_of_lt {n = d} {k = i} (omega nat_arith),
-                the (Nat.cast-zero {R = S}), sub_self _)))
+  pub of_coeff_list-zip_with_all-add {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (p q : List R)
+      → of_coeff_list (List.zip_with_all (λ a b. Option.get_d a 𝟘 + Option.get_d b 𝟘) p q)
+        ≡ of_coeff_list p + of_coeff_list q
+  unfolding List.zip_with_all
+  of_coeff_list-zip_with_all-add {R} [] q =
+      simp (zero-add {M = R}, zero-add {M = R [X]}, List.map-id-fun', of_coeff_list-nil)
+  of_coeff_list-zip_with_all-add (c ∷ p) [] =
+      ap of_coeff_list (
+        ap₂ (λ h t. h ∷ t) (add-zero c)
+          (fun_ext⁻ (ap List.map (fun_ext add-zero) ∙ List.map-id-fun') p))
+      ∙ sym
+          (ap (λ y. of_coeff_list (c ∷ p) + y) of_coeff_list-nil ∙ add-zero (of_coeff_list (c ∷ p)))
+  of_coeff_list-zip_with_all-add (c ∷ p) (d ∷ q) =
+      of_coeff_list-cons (c + d) _
+      ∙ ap (λ y. 𝐂 (c + d) + 𝐗 * y) (of_coeff_list-zip_with_all-add p q)
+      ∙ ap₂ (λ a b. a + b) (Root.map-add C c d) (mul-add 𝐗 (of_coeff_list p) (of_coeff_list q))
+      ∙ add-add-add_comm (𝐂 c) (𝐂 d) _ _
+      ∙ sym (ap₂ (λ a b. a + b) (of_coeff_list-cons c p) (of_coeff_list-cons d q))
 
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub C-dvd_iff_dvd-coeff :
-        ⦃sR : Semiring R⦄ (r : R) (φ : R [X]) → 𝐂 r ∣ φ ↔ ((i : ℕ) → r ∣ ⟦ coeff φ ⟧ i)
-    unfolding ◌∣ᵖ◌
-    C-dvd_iff_dvd-coeff r φ =
-        (λ a.
-            obtain (out_ex a)
-              λ q e. rw (out_eq e) λ i. rw coeff-C-mul (dvd-mul_right r (⟦ coeff q ⟧ i)),
-          λ h. dec (
-            in_ex (∑∈ (support φ) λ i. ⟦ monomial {R = R} i ⟧ (Classical.choose (h i))) (
-              in_eq (
-                ext λ j.
-                  simp (coeff-C-mul, finset_sum-coeff, coeff-monomial,
-                      Finset.sum-ite-eq' {ι = ℕ} {M = R} _)
-                    (by_em (j ∈ support φ)
-                      (λ m. rw (ite-eq_left m {α = R}) (dec (Classical.choose_spec (h j))))
-                      λ n.
-                        rw (ite-eq_right n {α = R}, mul-zero r)
-                          ((not-not {a = ⟦ coeff φ ⟧ j ≡ 𝟘}).0 λ z. n (mem-support_iff.1 z)))))))
+    pub of_coeff_list-zero-cons :
+        ⦃sR : Semiring R⦄ (l : List R) → of_coeff_list (𝟘 ∷ l) ≡ 𝐗 * of_coeff_list l
+    of_coeff_list-zero-cons l =
+        rw (of_coeff_list-cons, Root.map-zero C, zero-add (𝐗 * of_coeff_list l))
 
-    pub smul-eq-C-mul : ⦃sR : Semiring R⦄ {p : R [X]} (a : R) → a • p ≡ 𝐂 a * p
-    smul-eq-C-mul {p} a = ext_iff.1 λ n. coeff-smul a p n ∙ sym (coeff-C-mul p)
+    pub coeff_list-neg : ⦃rR : Ring R⦄ (P : R [X]) → coeff_list (- P) ≡ List.map -◌ (coeff_list P)
+    unfolding coeff_list
+    coeff_list-neg P =
+        rw (degree-neg P, List.map-map)
+          (ap (λ f. List.map f (List.reverse (List.range (WithBot.succ (degree P)))))
+            (fun_ext (coeff-neg P)))
 
-    pub update-eq-add-sub-coeff :
-        ⦃rR : Ring R⦄ (p : R [X]) (n : ℕ) (a : R) → update p n a ≡ p + 𝐂 (a - ⟦ coeff p ⟧ n) * 𝐗 ^ n
-    update-eq-add-sub-coeff p n a = ext λ i.
-        rw (coeff-update_apply p n a i, coeff-add p (𝐂 (a - ⟦ coeff p ⟧ n) * 𝐗 ^ n) i,
-            coeff-C-mul-X-pow (a - ⟦ coeff p ⟧ n) n i)
-          (by_em (El (i ≡ᵖ n))
-            (λ h.
-              rw (ite-eq_left h, ite-eq_left h, out_eq h, add-sub_cancel (⟦ coeff p ⟧ n) a) refl)
-            λ h. rw (ite-eq_right h, ite-eq_right h, add-zero (⟦ coeff p ⟧ i)) refl)
+  pub of_coeff_list-map-neg {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (l : List R)
+      → of_coeff_list (List.map -◌ l) ≡ - of_coeff_list l
+  of_coeff_list-map-neg {R} [] = rw (List.map-nil, of_coeff_list-nil {R = R}, neg-zero {G = R [X]})
+  of_coeff_list-map-neg {R} (c ∷ l) =
+      let P = of_coeff_list l in
+      of_coeff_list-cons (- c) (List.map -◌ l)
+      ∙ ap₂ (λ u' v. u' + v) (map-neg {F = R →+* R [X]} C c)
+          (ap (λ y. 𝐗 * y) (of_coeff_list-map-neg l) ∙ mul-neg 𝐗 P)
+      ∙ add_comm (- 𝐂 c) (- (𝐗 * P))
+      ∙ sym (neg-add_rev (𝐂 c) (𝐗 * P))
+      ∙ ap (λ y. - y) (sym (of_coeff_list-cons c l))
 
-    pub nat_cast-coeff-zero : ⦃sR : Semiring R⦄ {n : ℕ} → ⟦ coeff {R = R} (ℕ↑ n) ⟧ 0 ≡ ℕ↑ n
-    nat_cast-coeff-zero = rw (coeff-nat_cast-ite, ite-eq_left in_refl) refl
+  pub of_coeff_list-zip_with_all-sub {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (p q : List R)
+      → of_coeff_list (List.zip_with_all (λ a b. Option.get_d a 𝟘 - Option.get_d b 𝟘) p q)
+        ≡ of_coeff_list p - of_coeff_list q
+  unfolding List.zip_with_all
+  of_coeff_list-zip_with_all-sub {R} [] q =
+      simp (zero-sub {G = R}, zero-sub {G = R [X]}, of_coeff_list-nil, of_coeff_list-map-neg) refl
+  of_coeff_list-zip_with_all-sub {R} (c ∷ p) [] =
+      rw (of_coeff_list-nil, sub-zero (of_coeff_list (c ∷ p))) (ap of_coeff_list (idm (c ∷ p)))
+    where
+      idm : (l : List R) → List.map (λ a. Option.get_d (some a) 𝟘 - Option.get_d none 𝟘) l ≡ l
+      idm [] = refl
+      idm (x ∷ l) = ap₂ ◌∷◌ (sub-zero x) (idm l)
+  of_coeff_list-zip_with_all-sub (c ∷ p) (d ∷ q) =
+      of_coeff_list-cons (c - d) _
+      ∙ ap (λ x. 𝐂 (c - d) + 𝐗 * x) (of_coeff_list-zip_with_all-sub p q)
+      ∙ ap₂ (λ a b. a + b) (map-sub C c d) (mul-sub 𝐗 (of_coeff_list p) (of_coeff_list q))
+      ∙ sym (add-sub-add_comm (𝐂 c) (𝐗 * of_coeff_list p) (𝐂 d) (𝐗 * of_coeff_list q))
+      ∙ sym (ap₂ ◌-◌ (of_coeff_list-cons c p) (of_coeff_list-cons d q))
 
-    pub nat_cast_inj :
-        ⦃sR : Semiring R⦄ ⦃czR : CharZero R⦄ {m n : ℕ} → ℕ↑ {R = R [X]} m ≡ ℕ↑ n ↔ m ≡ n
-    nat_cast_inj =
-        (λ h.
-            simp (coeff-nat_cast-ite, Nat.cast_inj) at (ap (λ (x : ℕ →₀ R). ⟦ x ⟧ 0) (ap coeff h)),
-          ap ℕ↑)
-
-    pub int_cast-coeff-zero : ⦃rR : Ring R⦄ {i : ℤ} → ⟦ coeff {R = R} (ℤ↑ i) ⟧ 0 ≡ ℤ↑ i
-    int_cast-coeff-zero {i} =
-        let t : ◌≡ᵖ◌ {A = ℕ} 0 0 ≡ ⊤ᵖ = propext (λ _. in_true, λ _. in_refl) in
-        Int.cases_on {motive = λ x. ⟦ coeff {R = R} (ℤ↑ x) ⟧ 0 ≡ ℤ↑ x} i
-          (λ m.
-            rw (Int.cast-nat_cast {R = R [X]} m, Int.cast-nat_cast {R = R} m, coeff-nat_cast-ite,
-                ite-eq_left_of_eq-true {α = ℕ} m 0 t)
-              refl)
-          λ m.
-            rw (Int.cast-neg_succ {R = R [X]} m, Int.cast-neg_succ {R = R} m, coeff-neg,
-                coeff-nat_cast-ite, ite-eq_left_of_eq-true {α = ℕ} (m + 1) 0 t)
-              refl
-
-    pub int_cast_inj : ⦃rR : Ring R⦄ ⦃czR : CharZero R⦄ {m n : ℤ} → ℤ↑ {R = R [X]} m ≡ ℤ↑ n ↔ m ≡ n
-    int_cast_inj =
-        (λ h.
-            Int.cast_inj.0
-              (sym int_cast-coeff-zero ∙ ap (λ q. ⟦ coeff q ⟧ 0) h ∙ int_cast-coeff-zero),
-          ap ℤ↑)
-
-    instance pub char_zero : ⦃sR : Semiring R⦄ ⦃czR : CharZero R⦄ → CharZero (R [X])
-    unfolding Injectiveᵖ
-    char_zero = CharZero.mk (enc h)
-      where
-        h : (x y : ℕ) → ℕ↑ {R = R [X]} x ≡ ℕ↑ y → x ≡ y
-        h x y e = nat_cast_inj.0 e
-
-    instance pub char_p : ⦃sR : Semiring R⦄ {p : ℕ} ⦃chRp : CharP R p⦄ → CharP (R [X]) p
-    char_p {p} = CharP.mk λ n.
-        let e = map-nat_cast C n in
-        let s = CharP.cast-eq-zero_iff R p n in
-        (λ h. s.0 (C_inj.0 (e ∙ out_eq h ∙ sym C_0)),
-          λ h. in_eq (sym e ∙ ap (λ x. ⟦ C {R = R} ⟧ x) (s.1 h) ∙ C_0))
-
-pub from Polynomial use char_zero as Polynomial-char_zero, char_p as Polynomial-char_p
+  pub coeff_list-C-mul {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃nzdR : NoZeroDivisors R⦄ (P : R [X]) {x : R}
+      (hx : x ≢ 𝟘)
+      → coeff_list (𝐂 x * P) ≡ List.map (x *◌) (coeff_list P)
+  unfolding coeff_list
+  coeff_list-C-mul P hx =
+      rw (degree-mul, degree-C hx, zero-add (degree P), List.map-map)
+        (List.map_inj_left.1 λ a _. coeff-C-mul P)
 
 -- ── rulesets
-pub ruleset simps = (Polynomial.coeff-mul-C, Polynomial.coeff-mul-nat_cast, Polynomial.coeff-add,
-    Polynomial.int_cast-coeff-zero, Polynomial.coeff-C-mul, Polynomial.coeff-X-pow,
-    Polynomial.mul-coeff-zero, Polynomial.coeff-int_cast-mul, Polynomial.coeff-smul,
-    Polynomial.lcoeff_apply, Polynomial.coeff-mul-X-pow, Polynomial.coeff-X-pow-mul,
-    Polynomial.lsum_apply, Polynomial.finset_sum-coeff, Polynomial.coeff-sum,
-    Polynomial.coeff-mul-int_cast, Polynomial.constant_coeff_apply, Polynomial.IsRegular-X,
-    Polynomial.coeff-mul-of_nat, Polynomial.coeff-nat_cast-mul, Polynomial.coeff-of_nat-mul,
-    Polynomial.coeff-mul-X, Polynomial.coeff-X-mul)
+pub ruleset simps = (Polynomial.coeff_list-zero, Polynomial.of_coeff_list-nil,
+    Polynomial.coeff-of_coeff_list, Polynomial.of_coeff_list-coeff_list,
+    Polynomial.coeff_list-eq-nil, Polynomial.coeff_list-C, Polynomial.of_coeff_list-zero-cons,
+    Polynomial.of_coeff_list-reverse-coeff_list, Polynomial.coeff_list-neg,
+    Polynomial.head?-coeff_list, Polynomial.of_coeff_list-zip_with_all-add,
+    Polynomial.length-coeff_list-eq-ite, Polynomial.coeff_list-monomial, Polynomial.head-coeff_list,
+    Polynomial.of_coeff_list-map-mul, Polynomial.of_coeff_list-map-neg,
+    Polynomial.of_coeff_list-zip_with_all-sub)

@@ -1,39 +1,54 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- hcom at Π: λx. hcom r s (B x) [φ ↦ z. t z x] (f x); hcom at Path: ⟨j⟩ hcom r s (A j)
--- [j=0 ↦ _.a | j=1 ↦ _.b | φ ↦ z. t z @ j] (p @ j)   (cubical.md per-former rules)
+-- hcom at a record telescope: the first (independent) field by hcom at its type, the dependent
+-- second field by com along the first field's filler (cubical.md record rule, kan-data.md's
+-- by-dependency reading; cctt's Σ rule), with com r s expanded as hcom at A[s] of the coe'd tube over the
+-- coe'd cap (ABCFHL) since `com` is not in the text format yet. Structural former written directly;
+-- the declared record (core.md "Nominal records": coe/hcom componentwise, as for the structural
+-- former) reached through a generic homogeneous composition. Both compared with the hand-written rule.
+record Sg (A : Type 0) (B : A → Type 0) : Type 0 where
+  fst : A
+  snd : B fst
 
-lhsPi : (A : Type 0) (B : A → Type 0) (i : 𝕀) (t : 𝕀 → (x : A) → B x)
-      → Sub ((x : A) → B x) [i = 1 ↦ t 0] → (x : A) → B x
-lhsPi = λ A B (i : 𝕀) t f. hcom 0 1 ((x : A) → B x) [ i = 1 ↦ z. t z ] (out_s f)
+St : (A : Type 0) (B : A → Type 0) → Type 0
+St = λ A B. {fst : A; snd : B fst}
 
-rhsPi : (A : Type 0) (B : A → Type 0) (i : 𝕀) (t : 𝕀 → (x : A) → B x)
-      → Sub ((x : A) → B x) [i = 1 ↦ t 0] → (x : A) → B x
-rhsPi = λ A B (i : 𝕀) t f x. hcom 0 1 (B x) [ i = 1 ↦ z. t z x ] (out_s f x)
+-- generic: compose a line p with constant tube on the other side
+g2 : (T : Type 0) (k : 𝕀) (x : T) (p : Path T x x) → T
+g2 = λ T (k : 𝕀) x p. hcom 0 1 T [ k = 0 ↦ j. p @ j | k = 1 ↦ j. x ] x
 
-samePi : (A : Type 0) (B : A → Type 0) (i : 𝕀) (t : 𝕀 → (x : A) → B x)
-       → (f : Sub ((x : A) → B x) [i = 1 ↦ t 0]) → Path ((x : A) → B x) (lhsPi A B i t f) (rhsPi A B i t f)
-samePi = λ A B (i : 𝕀) t f. ⟨_⟩ rhsPi A B i t f
+fill1 : (A : Type 0) (k j : 𝕀) (x : A) (p : Path A x x) → A
+fill1 = λ A (k j : 𝕀) x p. hcom 0 j A [ k = 0 ↦ m. p @ m | k = 1 ↦ m. x ] x
 
-lhsPa : (A : 𝕀 → Type 0) (a : A 0) (b : A 1) (i : 𝕀) (t : 𝕀 → PathP (j. A j) a b)
-      → Sub (PathP (j. A j) a b) [i = 1 ↦ t 0] → PathP (j. A j) a b
-lhsPa = λ A a b (i : 𝕀) t p. hcom 0 1 (PathP (j. A j) a b) [ i = 1 ↦ z. t z ] (out_s p)
+expFst : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t) → A
+expFst = λ A B (k : 𝕀) t p. hcom 0 1 A [ k = 0 ↦ j. (p @ j).fst | k = 1 ↦ j. t.fst ] t.fst
 
-rhsPa : (A : 𝕀 → Type 0) (a : A 0) (b : A 1) (i : 𝕀) (t : 𝕀 → PathP (j. A j) a b)
-      → Sub (PathP (j. A j) a b) [i = 1 ↦ t 0] → PathP (j. A j) a b
-rhsPa = λ A a b (i : 𝕀) t p. ⟨j⟩ hcom 0 1 (A j)
-   [ j = 0 ↦ z. a | j = 1 ↦ z. b | i = 1 ↦ z. t z @ j ] (out_s p @ j)
+expSnd : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t)
+       → B (expFst A B k t p)
+expSnd = λ A B (k : 𝕀) t p.
+  hcom 0 1 (B (hcom 0 1 A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst))
+      [ k = 0 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. [] ] t.fst)) (p @ j).snd | k = 1 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. [] | k = 1 ↦ m. t.fst ] t.fst)) t.snd ]
+      (coe 0 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst)) t.snd)
 
-samePa : (A : 𝕀 → Type 0) (a : A 0) (b : A 1) (i : 𝕀) (t : 𝕀 → PathP (j. A j) a b)
-      → (p : Sub (PathP (j. A j) a b) [i = 1 ↦ t 0]) → Path (PathP (j. A j) a b) (lhsPa A a b i t p) (rhsPa A a b i t p)
-samePa = λ A a b (i : 𝕀) t p. ⟨_⟩ rhsPa A a b i t p
+agreeS1 : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t)
+        → Path A (g2 (St A B) k t p).fst (expFst A B k t p)
+agreeS1 = λ A B (k : 𝕀) t p. ⟨z⟩ expFst A B k t p
 
--- tube order permuted: systems are compared extensionally on a cover (a5)
-rhsPa2 : (A : 𝕀 → Type 0) (a : A 0) (b : A 1) (i : 𝕀) (t : 𝕀 → PathP (j. A j) a b)
-      → Sub (PathP (j. A j) a b) [i = 1 ↦ t 0] → PathP (j. A j) a b
-rhsPa2 = λ A a b (i : 𝕀) t p. ⟨j⟩ hcom 0 1 (A j)
-   [ i = 1 ↦ z. t z @ j | j = 1 ↦ z. b | j = 0 ↦ z. a | i = 1 ∧ j = 0 ↦ z. a ] (out_s p @ j)
-samePa2 : (A : 𝕀 → Type 0) (a : A 0) (b : A 1) (i : 𝕀) (t : 𝕀 → PathP (j. A j) a b)
-      → (p : Sub (PathP (j. A j) a b) [i = 1 ↦ t 0]) → Path (PathP (j. A j) a b) (lhsPa A a b i t p) (rhsPa2 A a b i t p)
-samePa2 = λ A a b (i : 𝕀) t p. ⟨_⟩ lhsPa A a b i t p
+agreeS2 : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : St A B) (p : Path (St A B) t t)
+        → Path (B (expFst A B k t p)) (g2 (St A B) k t p).snd (expSnd A B k t p)
+agreeS2 = λ A B (k : 𝕀) t p. ⟨z⟩ expSnd A B k t p
+
+expFstN : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : Sg A B) (p : Path (Sg A B) t t) → A
+expFstN = λ A B (k : 𝕀) t p. hcom 0 1 A [ k = 0 ↦ j. (p @ j).fst | k = 1 ↦ j. t.fst ] t.fst
+
+expSndN : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : Sg A B) (p : Path (Sg A B) t t)
+        → B (expFstN A B k t p)
+expSndN = λ A B (k : 𝕀) t p.
+  hcom 0 1 (B (hcom 0 1 A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst))
+      [ k = 0 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. [] ] t.fst)) (p @ j).snd | k = 1 ↦ j. coe j 1 (j. B (hcom 0 j A [ k = 0 ↦ m. [] | k = 1 ↦ m. t.fst ] t.fst)) t.snd ]
+      (coe 0 1 (j. B (hcom 0 j A [ k = 0 ↦ m. (p @ m).fst | k = 1 ↦ m. t.fst ] t.fst)) t.snd)
+
+agreeN2 : (A : Type 0) (B : A → Type 0) (k : 𝕀) (t : Sg A B) (p : Path (Sg A B) t t)
+        → Path (B (expFstN A B k t p)) (g2 (Sg A B) k t p).snd (expSndN A B k t p)
+agreeN2 = λ A B (k : 𝕀) t p. ⟨z⟩ expSndN A B k t p

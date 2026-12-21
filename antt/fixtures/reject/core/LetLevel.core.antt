@@ -1,6 +1,11 @@
--- expect: reject [TypeMismatch] U
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Type-in-Type through let: the let's declared type is checked, and the body at it.
-U : Type 0
-U = let T : Type 1 = Type 0 in T
+-- Level arguments stand right after a name, or after the one label that follows a name, and never after a `)`
+-- (docs/listing.md, "What a name means in core text").
+-- See also reject/core/LevelArgumentsAfterAParenthesizedSortsLabel.
+g {a} : Type (a + 1)
+g = Type a
+
+t : Type 1
+t = (g) {0}

@@ -3,278 +3,308 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Dimension of a simplicial set
+-- # Finite simplicial sets
 --
--- For a simplicial set `X` and `d : ℕ`, we introduce a class
--- `SSet.HasDimensionLt X d` saying that the dimension of `X` is `< d`,
--- i.e. all nondegenerate simplices of `X` are of dimension `< d`.
+-- A simplicial set is finite (`SSet.Finite`) if it has finitely
+-- many nondegenerate simplices.
 
+from mathlib.AlgebraicTopology.SimplexCategory.Basic use SimplexCategory-finite_hom
+use mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-use mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
 from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet
+from mathlib.AlgebraicTopology.SimplicialSet.Dimension use SSet-Subcomplex-has_dimension_lt_to_sset
+from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplices use SSet-N-coded
 from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex use
-    SSet-Subcomplex-epi_to_range, SSet-Subcomplex-is_iso_to_range, SSet-Subcomplex-mono_hom_of_le
-from mathlib.Base.Steps use in_all₂
+    SSet-Subcomplex-epi_to_range, SSet-Subcomplex-mono_hom_of_le
+from mathlib.Basic.Finite.Sigma use Finite-has_sigma
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Opposite.Opposite
 from mathlib.Basic.UnivLe use UnivLe-self
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono use epi_app_of_functor
+from mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono use mono_app_of_functor
+use mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono.NatTrans
 from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
     fintype_walking_pair, has_colimits_of_shape_wide_pushout_shape,
-    has_finite_colimits_of_has_colimits, has_finite_wide_pushouts_of_has_finite_limits
+    has_finite_colimits_of_has_colimits, has_finite_limits_of_has_limits,
+    has_finite_wide_pullbacks_of_has_finite_limits, has_finite_wide_pushouts_of_has_finite_limits,
+    has_limits_of_shape_wide_pullback_shape
 from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_size
-from mathlib.CategoryTheory.Subfunctor.Basic use
-    Subfunctor-coded, Subfunctor-complete_lattice, Subfunctor-partial_order
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limits_of_size
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor-coded, Subfunctor-complete_lattice
 use mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor
 use mathlib.CategoryTheory.Types.Basic.Epi
-use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Category use basics, categories, complete_lattices, naturals, sets
+from mathlib.Data.Finset.BooleanAlgebra use Finset-bounded_order
+use mathlib.Data.Fintype.EquivFin.Fintype
+from mathlib.Instances.Parts.Category use
+    basics, categories, complete_lattices, finsets, naturals, sets, type_categories
+use mathlib.Order.WithBot.WithBot
 from mathlib.Prelude.Base use
-    Coded, Enc, by_prf, dec, fun_ext, in_and, in_eq, logic, obtain, out_eq, out_false, recode,
-    suppose_not, Π_encodes, Ω, ℕ, →_encodes, ⇓, ∅, ↥◌, ◌+◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≐◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, Enc, Fin, Mere, ap, by_em, by_prf, dec, in_refl, logic, mere, obtain, obtain₂, refl, suc,
+    sym, Ω, ℕ, ⇓, ∃, ↥◌, ◌+◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_sup_set, Finite-of_fintype, OrderBot-to_bot, OrderTop-to_top,
-    SemilatticeInf-to_min, Set, Set-bounded_order, le_trans, not-lt, top-le_iff, ⊤, ⊥ₒ, ◌ᵒᵖ₀, ◌⊆◌,
-    ⨆◌
-from mathlib.Prelude.Category use Epi, Mono, types, ◌≅ᶠ◌, ◌⟹◌
+    BoundedOrder-to_order_top, CompleteLattice-to_lattice, ConditionallyCompleteLattice-to_sup_set,
+    Fin-fintype, Finite, Finite-of_fintype, OrderTop-to_top, SemilatticeInf-to_partial_order, Sigma,
+    Subtype-finite, Surjective, WithBot-coded, cast-eq, exists_apply_eq_apply, le-i_sup, not-lt, ⊤,
+    ◌ᵒᵖ, ◌ᵒᵖ₀, ◌∘◌, ⨆◌
+from mathlib.Prelude.Category use Epi, Epi-encodes, Mono, ◌$₁◌, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌⟶ₛ◌, ◌⟹◌
 from mathlib.Solve.Omega use nat_arith
-use std.Logic.Iff
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use not-le-eq
-  pub from mathlib.Algebra.Arithmetic.NatInternalLinear.Linear.ExprCnstr use
-      eq-false_of_is_unsat as Linear-ExprCnstr-eq-false_of_is_unsat
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ
+
+mod CategoryTheory where
+  pub mod Injective where
+    pub from mathlib.CategoryTheory.Types.Basic.CategoryTheory.Injective use of_Mono
+
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
+
+mod Finite where
+  pub from mathlib.Basic.Finite.Sigma.Finite use has_sigma
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_Injective, of_Surjective
+
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, not-Nonempty_iff_eq-empty, not_mem-empty
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Max.Finset use le-max, max_of_Nonempty
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
 
 pub mod SSet where
   pub from mathlib.AlgebraicTopology.SimplicialSet.Degenerate.SSet use
-      degenerate, degenerate-app_apply, degenerate_iff_of_IsIso
+      exists_non_degenerate, mem-degenerate_iff_not_mem-non_degenerate, non_degenerate,
+      non_degenerate_iff_of_Mono
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Dimension.SSet use
+      HasDimensionLt, non_degenerate-eq-empty_of_HasDimensionLt
+  pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplices.SSet use N
   pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet use Subcomplex
-  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.Degenerate.SSet use non_degenerate
+
+  pub mod HasDimensionLt where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Dimension.SSet.HasDimensionLt use
+        intro, of_Epi, of_Mono
+
+  pub mod N where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplices.SSet.N use
+        mk, mk_surjective, non_degenerate
+
+  pub mod S where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Simplices.SSet.S use ext_iff'
 
   pub mod Subcomplex where
     pub from mathlib.AlgebraicTopology.SimplicialSet.Degenerate.SSet.Subcomplex use
-        degenerate-eq-top_iff, le_iff_contains-non_degenerate, mem-degenerate_iff
+        mem-non_degenerate_iff
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Dimension.SSet.Subcomplex use
+        has_dimension_lt_to_sset
     pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use
         hom_of_le, range, to_range, to_sset, top_iso
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-eq_right, mem-empty_iff_false, univ-inter
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset_iff
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false
+  pub from mathlib.Data.Set.Defs.Set use ext
   pub from mathlib.Data.Set.Operations.Set use mem-univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod Elem where
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use coded
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Fintype.EquivFin.Subtype use finite
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
+
+mod Root where
+  pub from mathlib.Prelude.Basic use Finite
+  pub from mathlib.Prelude.Base use mere
+
+  pub mod Finite where
+    pub from mathlib.Data.Fintype.EquivFin.Finite use of_Injective, of_Surjective
+    pub from mathlib.Basic.Finite.Sigma.Finite use has_sigma
 
 pub mod SSet where
-  -- A simplicial set `X` has dimension `< d` iff for any `n : ℕ`
-  -- such that `d ≤ n`, all `n`-simplices are degenerate.
-  pub record HasDimensionLt {ℓ} (X : SSet {ℓ}) (d : ℕ) : Type 0 where
-    pub degenerate_eq_top' : (n : ℕ) → d ≤ n → degenerate X n ≐ ⊤
+  -- A simplicial set is finite if it has finitely many nondegenerate simplices.
+  pub record Finite {ℓ} (X : SSet {ℓ}) : Type 0 where
+    pub finite : Root.Finite (N X)
 
-  abbrev pub HasDimensionLtᵖ {ℓ} : (X : SSet {ℓ}) (d : ℕ) → Ω
-  HasDimensionLtᵖ X d = ⟪ HasDimensionLt X d ⟫
+  abbrev pub Finiteᵖ {ℓ} : (X : SSet {ℓ}) → Ω
+  Finiteᵖ X = ⟪ Finite X ⟫
 
-  pub mod HasDimensionLt where
-    instance abbrev pub encodes {ℓ} : {X : SSet {ℓ}} {d : ℕ} → Enc (HasDimensionLt X d)
+  pub mod Finite where
+    instance abbrev pub encodes {ℓ} : {X : SSet {ℓ}} → Enc (Finite X)
     encodes = by_prf λ x _ _. x
 
-    pub mk {ℓ} : {X : SSet {ℓ}} {d : ℕ} (degenerate_eq_top : (n : ℕ) → d ≤ n → degenerate X n ≐ ⊤)
-        → HasDimensionLt X d
-    mk degenerate_eq_top = record { degenerate_eq_top' = degenerate_eq_top }
+    instance pub mere {ℓ} : {X : SSet {ℓ}} → Mere (Finite X)
+    mere = Root.mere λ x _ _. x
 
-    pub degenerate-eq-top {ℓ} :
-        {X : SSet {ℓ}} {d : ℕ} ⦃i : HasDimensionLt X d⦄ (n : ℕ) (hn : d ≤ n) → degenerate X n ≡ ⊤
-    degenerate-eq-top {X} ⦃i⦄ n hn =
-        let instance code₁ = (X.obj (SimplexCategory.mk n ᵒᵖ₀)).coded in
-        out_eq (i.degenerate_eq_top' n hn)
+    pub mk {ℓ} : {X : SSet {ℓ}} (finite : Root.Finite (N X)) → Finite X
+    mk finite = record { finite = finite }
 
-    pub iff {ℓ} :
-        (X : SSet {ℓ}) (d : ℕ) → HasDimensionLt X d ↔ ((n : ℕ) → d ≤ n → degenerate X n ≡ ⊤)
-    iff X d = (λ h. degenerate-eq-top ⦃i = h⦄, λ h. mk (dec (in_all₂ λ n hn. in_eq (h n hn))))
+  from Finite use encodes as Finite-encodes, mere as Finite-mere
 
-    pub intro {ℓ} :
-        {X : SSet {ℓ}} {d : ℕ} (degenerate_eq_top : (n : ℕ) → d ≤ n → degenerate X n ≡ ⊤)
-        → HasDimensionLt X d
-    intro {X} degenerate_eq_top = mk (
-        recode ⦃a = Π_encodes ⦃a = λ n. let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in →_encodes⦄⦄
-          degenerate_eq_top)
+  instance pub Finite-finite {ℓ} : {X : SSet {ℓ}} ⦃i : Finite X⦄ → Root.Finite (N X)
+  Finite-finite ⦃i⦄ = i.finite
 
-  from HasDimensionLt use encodes as HasDimensionLt-encodes
+  instance pub finite_elem_obj {ℓ} :
+      (X : SSet {ℓ}) ⦃finX : Finite X⦄ (n : ℕ) → Root.Finite (↥ (non_degenerate X n))
+  finite_elem_obj X n =
+      let instance code₁ = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+      Root.Finite.of_Injective (λ x. N.mk {X = X} x.0 x.1)
+        (Injective.fold λ x y h.
+          obtain ((S.ext_iff' _ _).0 (ap (λ z. z.to_s) h))
+            λ hd e. Subtype.ext (sym (cast-eq in_refl x.0) ∙ e))
 
-  abbrev pub HasDimensionLeᵖ {ℓ} : (X : SSet {ℓ}) (d : ℕ) → Ω
-  HasDimensionLeᵖ X d = HasDimensionLtᵖ X (d + 1)
-
-  -- A simplicial set has dimension `≤ d` if it has dimension `< d + 1`.
-  abbrev pub HasDimensionLe {ℓ} : (X : SSet {ℓ}) (d : ℕ) → Type 0
-  HasDimensionLe X d = HasDimensionLt X (d + 1)
-
-  pub degenerate-eq-univ_of_HasDimensionLt {ℓ} :
-      (X : SSet {ℓ}) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄ (n : ℕ) (hn : d ≤ n)
-      → degenerate X n ≡ Set.univ
-  degenerate-eq-univ_of_HasDimensionLt X d n hn = HasDimensionLt.degenerate-eq-top {X = X} n hn
-
-  pub non_degenerate-eq-empty_of_HasDimensionLt {ℓ} :
-      (X : SSet {ℓ}) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄ (n : ℕ) (hn : d ≤ n)
-      → non_degenerate X n ≡ ∅
-  unfolding non_degenerate
-  non_degenerate-eq-empty_of_HasDimensionLt X d n hn =
-      let instance code₁ = (X.obj (SimplexCategory.mk n ᵒᵖ₀)).coded in
-      rw (degenerate-eq-univ_of_HasDimensionLt X d n hn) Set.compl-univ
-
-  pub dim-lt_of_non_degenerate {ℓ} :
-      (X : SSet {ℓ}) {n : ℕ} (x : ↥ (non_degenerate X n)) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄
-      → n < d
-  dim-lt_of_non_degenerate X {n} x d =
-      let instance code₁ = (X.obj (SimplexCategory.mk n ᵒᵖ₀)).coded in
-      suppose_not λ h.
-        let e = non_degenerate-eq-empty_of_HasDimensionLt X d n (not-lt.0 h) in
-        let m : x.0 ∈ non_degenerate X n = x.1 in (Set.mem-empty_iff_false x.0).0 (rw e at m)
-
-  pub dim-le_of_non_degenerate {ℓ} :
-      (X : SSet {ℓ}) {n : ℕ} (x : ↥ (non_degenerate X n)) (d : ℕ) ⦃dlXd : HasDimensionLe X d⦄
-      → n ≤ d
-  dim-le_of_non_degenerate X x d = search (Nat.le_of_lt-succ, dim-lt_of_non_degenerate)
+  pub mod Finite where
+    pub of_HasDimensionLt {ℓ} :
+        (X : SSet {ℓ}) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄
+        (h : (i : ℕ) → i < d → Root.Finite (↥ (non_degenerate X i)))
+        → Finite X
+    of_HasDimensionLt X d h =
+        let cb = λ (i : Fin d).
+          let instance ci = (X.obj (Opposite.op ⦋ i.val ⦌)).coded in Set.Elem.coded in
+        let instance cd = Sigma.coded ⦃cβ = cb⦄ in
+        mk (
+          Root.Finite.of_Surjective
+            ⦃finα = Root.Finite.has_sigma ⦃cβ = cb⦄ ⦃finβ = λ i. h i.val (Fin.is_lt i)⦄⦄
+            (λ (x : Sigma λ (i : Fin d). ↥ (non_degenerate X i.val)). N.mk x.snd.0 (dec x.snd.1))
+            (Surjective.fold λ x.
+              by_em (x.dim < d)
+                (λ hj. ∣ (Sigma.mk (Fin.mk x.dim hj) (x.simplex, N.non_degenerate x), refl) ∣₁)
+                λ hj. absurd (
+                  simp
+                    (non_degenerate-eq-empty_of_HasDimensionLt _ _ _
+                        (simp (not-lt {α = ℕ} {a = _}) at hj),
+                      Set.mem-empty_iff_false ⦃cα = (X.obj (Opposite.op ⦋ x.dim ⦌)).coded⦄)
+                    at (N.non_degenerate x))))
 
   pub mod HasDimensionLt where
-    pub of_le {ℓ} :
-        (X : SSet {ℓ}) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄ (n : ℕ) (hn : d ≤ n) → HasDimensionLt X n
-    of_le X d n hn = mk (dec
-          (in_all₂ λ i hi. in_eq (degenerate-eq-univ_of_HasDimensionLt X d i (le_trans hn hi))))
+    pub of_Finite {ℓ} : (X : SSet {ℓ}) ⦃finX : Finite X⦄ → ∃ λ (d : ℕ). HasDimensionLt X d
+    of_Finite X =
+        let instance f = Fintype.of_finite (N X) in
+        obtain {P = λ d. (s : ℕ) → s ∈ Finset.image (λ (x : N X). x.dim) ⊤ → s < d}
+          (by_em (Finset.Nonempty (Finset.image (λ (x : N X). x.dim) ⊤))
+            (λ h. obtain (Finset.max_of_Nonempty h) λ d hd. ∣ (d + 1,
+              λ s hs.
+                let a : s ≤ d = WithBot.coe-le-coe.0 (rw hd at (Finset.le-max hs)) in
+                omega nat_arith) ∣₁)
+            λ h. ∣ (0,
+              λ s hs. absurd (
+                Finset.not_mem-empty s (rw (simp Finset.not-Nonempty_iff_eq-empty at h) at hs))) ∣₁)
+          λ d hd. ∣ (d,
+            intro λ n.
+              let instance c = (X.obj (Opposite.op ⦋ n ⦌)).coded in
+              λ hn. Set.ext λ x.
+                simp (mem-degenerate_iff_not_mem-non_degenerate, Set.mem-univ, logic)
+                  λ hx.
+                    let t = hd (N.mk {X = X} x hx).dim (
+                      simp (Finset.mem-image, Finset.mem-univ, logic)
+                        (exists_apply_eq_apply (λ x. x.dim) (N.mk x hx))) in
+                    omega nat_arith) ∣₁
 
-  pub has_dimension_lt_add_nat {ℓ} :
-      (X : SSet {ℓ}) (n : ℕ) ⦃dlXn : HasDimensionLt X n⦄ (k : ℕ) → HasDimensionLt X (n + k)
-  has_dimension_lt_add_nat X n k = grind (nat_arith, HasDimensionLt.of_le,
-      Nat.Linear-ExprCnstr-eq-false_of_is_unsat, Nat.not-le-eq, Classical.by_contradiction)
+  pub finite_obj_opposite_simplex_category {ℓ} :
+      (X : SSet {ℓ}) ⦃finX : Finite X⦄ (n : SimplexCategory ᵒᵖ) → Root.Finite (X.obj n).carrier
+  finite_obj_opposite_simplex_category X n =
+      let instance cd : (k : ℕ) → Coded (X.obj (⦋ k ⦌ ᵒᵖ₀)).carrier =
+        λ k. (X.obj (⦋ k ⦌ ᵒᵖ₀)).coded in
+      let m = n.unop.len in
+      Root.Finite.of_Surjective
+        ⦃finα = Root.Finite.has_sigma {α = Fin (suc m)}
+          ⦃finβ = λ k.
+            Root.Finite.has_sigma {α = ⦋ m ⦌ ⟶ₛ ⦋ k.val ⦌} ⦃finβ = λ _. finite_elem_obj X k.val⦄⦄⦄
+        (λ s. ⟦ X $₁ s.snd.fst ᵒᵖ₁ ⟧ s.snd.snd.0)
+        (Surjective.fold λ x. obtain (exists_non_degenerate X x) λ k r. obtain r λ f r2.
+          obtain r2 λ e r3. obtain r3 λ y p.
+            let h : k ≤ m = SimplexCategory.le_of_Epi f ⦃epif = dec e⦄ in
+            let l : ◌<◌ k (suc m) = omega nat_arith in
+            ∣ (record { fst = Fin.mk k l; snd = record { fst = f; snd = y } }, sym p) ∣₁)
 
-  pub mod Subcomplex where
-    instance pub has_dimension_lt_to_sset {ℓ} :
-        {X : SSet {ℓ}} (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄ (A : Subcomplex X)
-        → HasDimensionLt (to_sset A) d
-    has_dimension_lt_to_sset {X} d A = HasDimensionLt.mk λ n.
-        let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
-        λ hd. in_eq (
-          Set.ext λ _.
-            simp (mem-degenerate_iff, degenerate-eq-univ_of_HasDimensionLt _ _ _ hd, Set.mem-univ,
-                logic)
-              tt)
+  instance pub finite_to_sset {ℓ} :
+      (X : SSet {ℓ}) ⦃finX : Finite X⦄ (A : Subcomplex X) → Finite (Subcomplex.to_sset A)
+  finite_to_sset X A = obtain (HasDimensionLt.of_Finite X) λ d h.
+      Finite.of_HasDimensionLt _ d ⦃dlXd = Subcomplex.has_dimension_lt_to_sset d ⦃dlXd = h⦄ A⦄ λ i.
+        let instance c' = (X.obj (Opposite.op ⦋ i ⦌)).coded in
+        λ _.
+          Root.Finite.of_Injective
+            ⦃finβ = finite_obj_opposite_simplex_category X (Opposite.op ⦋ i ⦌)⦄ _
+            (Injective.comp Subtype.val-Injective Subtype.val-Injective)
 
-    pub le_iff_of_HasDimensionLt {ℓ} :
-        {X : SSet {ℓ}} (A B : Subcomplex X) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄
-        → A ≤ B ↔ ((i : ℕ) → i < d → A.obj (⦋ i ⦌ ᵒᵖ₀) ∩ non_degenerate X i ⊆ B.obj (⦋ i ⦌ ᵒᵖ₀))
-    unfolding Set.Subsetᵖ Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    le_iff_of_HasDimensionLt {X} A B d =
-        Iff.trans (le_iff_contains-non_degenerate A B)
-          (λ h i hi. dec (
-              Set.Subset.fold ⦃cα = (X.obj (Opposite.op ⦋ i ⦌)).coded⦄
-                λ a ha. h i (a, ha ⬝₁) (ha ⬝₀)),
-            λ h n x hx. h n (dim-lt_of_non_degenerate X x d) ⬝ x.0 ⬝ in_and hx x.1)
+  pub mod Finite where
+    pub of_Mono {ℓ} : {X Y : SSet {ℓ}} ⦃finY : Finite Y⦄ (f : X ⟹ Y) ⦃hf : Mono f⦄ → Finite X
+    of_Mono {X} {Y} f = obtain (HasDimensionLt.of_Finite Y) λ d h.
+        let this = HasDimensionLt.of_Mono f d ⦃dlYd = h⦄ in
+        of_HasDimensionLt X d ⦃dlXd = this⦄ λ x.
+          let instance cx = (X.obj (⦋ x ⦌ ᵒᵖ₀)).coded in
+          let instance cx' = (Y.obj (⦋ x ⦌ ᵒᵖ₀)).coded in
+          λ _.
+            Root.Finite.of_Injective ⦃finβ = finite_obj_opposite_simplex_category Y (⦋ x ⦌ ᵒᵖ₀)⦄
+              (⟦ (⇓ f).app (⦋ x ⦌ ᵒᵖ₀) ⟧ ∘ λ s. s.0)
+              (Injective.comp
+                (CategoryTheory.Injective.of_Mono ((⇓ f).app (⦋ x ⦌ ᵒᵖ₀))
+                  ⦃hf = mono_app_of_functor f (⦋ x ⦌ ᵒᵖ₀)⦄)
+                Subtype.val-Injective)
 
-    pub eq-top_iff_of_HasDimensionLt {ℓ} :
-        {X : SSet {ℓ}} (A : Subcomplex X) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄
-        → A ≡ ⊤ ↔ ((i : ℕ) → i < d → non_degenerate X i ⊆ A.obj (⦋ i ⦌ ᵒᵖ₀))
-    eq-top_iff_of_HasDimensionLt {X} A d = Iff.trans (Iff.symm top-le_iff) (
-        Iff.trans (le_iff_of_HasDimensionLt ⊤ A d)
-          (λ h i hi.
-              rw
-                (Set.univ-inter ⦃cα = (X.obj (SimplexCategory.mk i ᵒᵖ₀)).coded⦄
-                  (non_degenerate X i))
-                at (h i hi),
-            λ h i hi.
-              rw
-                (Set.univ-inter ⦃cα = (X.obj (SimplexCategory.mk i ᵒᵖ₀)).coded⦄
-                  (non_degenerate X i))
-                (h i hi)))
+    pub of_Epi {ℓ} : {X Y : SSet {ℓ}} ⦃finX : Finite X⦄ (f : X ⟹ Y) ⦃hf : Epi f⦄ → Finite Y
+    of_Epi {X} {Y} f ⦃hf⦄ = obtain (HasDimensionLt.of_Finite X) λ d h.
+        of_HasDimensionLt Y d ⦃dlXd = HasDimensionLt.of_Epi f d ⦃dlXd = h⦄⦄ λ i _.
+          let instance a = (X.obj (Opposite.op ⦋ i ⦌)).coded in
+          let instance b = (Y.obj (Opposite.op ⦋ i ⦌)).coded in
+          let instance t =
+            Root.Finite.of_Surjective
+              ⦃finα = finite_obj_opposite_simplex_category X (Opposite.op ⦋ i ⦌)⦄ _
+              ((Epi.iff_Surjective ((⇓ f).app (Opposite.op ⦋ i ⦌))).0
+                ((NatTrans.Epi-iff_Epi-app f).0 hf (Opposite.op ⦋ i ⦌))) in
+          Subtype.finite
 
-  from Subcomplex use has_dimension_lt_to_sset as Subcomplex-has_dimension_lt_to_sset
+    pub of_iso {ℓ} : {X Y : SSet {ℓ}} (e : X ≅ᶠ Y) ⦃finX : Finite X⦄ → Finite Y
+    of_iso e = of_Mono e.inv ⦃hf = IsIso.mono_of_iso e.inv ⦃isof = Iso.is_iso_inv e⦄⦄
 
-  pub mod HasDimensionLt where
-    pub of_Mono {ℓ} :
-        {X Y : SSet {ℓ}} (f : X ⟹ Y) ⦃monof : Mono f⦄ (d : ℕ) ⦃dlYd : HasDimensionLt Y d⦄
-        → HasDimensionLt X d
-    of_Mono {X} {Y} f d = mk (dec (
-          in_all₂ λ n hn. in_eq (
-            Set.ext ⦃cα = (X.obj (Opposite.op (SimplexCategory.mk n))).coded⦄ λ x.
-              (λ _. Set.mem-univ ⦃cα = (X.obj (Opposite.op (SimplexCategory.mk n))).coded⦄ x,
-                λ _. (degenerate_iff_of_IsIso (Subcomplex.to_range f) x).0 (
-                  (Subcomplex.mem-degenerate_iff (Subcomplex.range f) _).1 (
-                    rw (degenerate-eq-univ_of_HasDimensionLt Y d n hn) (
-                      Set.mem-univ ⦃cα = (Y.obj (Opposite.op (SimplexCategory.mk n))).coded⦄
-                        _)))))))
+    pub iff_of_iso {ℓ} : {X Y : SSet {ℓ}} (e : X ≅ᶠ Y) → Finite X ↔ Finite Y
+    iff_of_iso e = search of_iso
 
-  pub mod Subcomplex where
-    pub HasDimensionLt-of_le {ℓ} :
-        {X : SSet {ℓ}} {A B : Subcomplex X} (h : A ≤ B) (d : ℕ)
-        ⦃dlBd : HasDimensionLt (to_sset B) d⦄
-        → HasDimensionLt (to_sset A) d
-    HasDimensionLt-of_le h d = HasDimensionLt.of_Mono (hom_of_le h) d
+    pub Subcomplex-top_iff {ℓ} : (X : SSet {ℓ}) → Finite (Subcomplex.to_sset {X = X} ⊤) ↔ Finite X
+    Subcomplex-top_iff X = iff_of_iso (Subcomplex.top_iso X)
 
-  pub mod HasDimensionLt where
-    pub of_Epi {ℓ} : {X Y : SSet {ℓ}} (f : X ⟹ Y) ⦃epif : Epi f⦄ (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄
-        → HasDimensionLt Y d
-    of_Epi {X} {Y} f d = mk λ n.
-        let instance cn = (Y.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
-        let instance cn' = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
-        λ hn. in_eq (
-          Set.ext λ y.
-            simp (Set.mem-univ, logic)
-              (obtain
-                (Surjective.unfold
-                  ((Epi.iff_Surjective ((⇓ f).app (⦋ n ⦌ ᵒᵖ₀))).0
-                    (epi_app_of_functor f (⦋ n ⦌ ᵒᵖ₀)))
-                  y)
-                λ x h. rw (← h) (
-                  degenerate-app_apply
-                    (rw (degenerate-eq-univ_of_HasDimensionLt _ _ _ hn) (Set.mem-univ x)) f)))
+  pub finite_range {ℓ} : {X Y : SSet {ℓ}} (f : Y ⟹ X) ⦃finY : Finite Y⦄
+      → Finite (Subcomplex.to_sset (Subcomplex.range f))
+  finite_range f = Finite.of_Epi (Subcomplex.to_range f)
 
-    pub iff_of_iso {ℓ} :
-        {X Y : SSet {ℓ}} (e : X ≅ᶠ Y) (d : ℕ) → HasDimensionLt X d ↔ HasDimensionLt Y d
-    iff_of_iso e d = (λ h. let instance i = Iso.is_iso_hom e in of_Epi e.hom d ⦃dlXd = h⦄,
-        λ h. let instance i = Iso.is_iso_inv e in of_Epi e.inv d ⦃dlXd = h⦄)
+  pub mod Finite where
+    pub i_sup_iff {ℓ κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃finι : Root.Finite ι⦄ {X : SSet {ℓ}} (A : ι → Subcomplex X)
+        → Finite (Subcomplex.to_sset (⨆ A)) ↔ ((i : ι) → Finite (Subcomplex.to_sset (A i)))
+    unfolding DFunLike.coe Subfunctor.hom_of_le
+    i_sup_iff {ι} {X} A = (λ h i. of_Mono ⦃finY = h⦄ (j i),
+        λ h. mk (
+          Root.Finite.of_Surjective ⦃finα = Root.Finite.has_sigma ⦃finβ = λ i. (h i).finite⦄⦄ f
+            surj))
+      where
+        j : (i : ι) → Subcomplex.to_sset (A i) ⟹ Subcomplex.to_sset (⨆ A)
+        j i = Subcomplex.hom_of_le (le-i_sup A i)
 
-  pub has_dimension_lt_to_sset_range {ℓ} :
-      {X Y : SSet {ℓ}} (f : X ⟹ Y) (d : ℕ) ⦃dlXd : HasDimensionLt X d⦄
-      → HasDimensionLt (Subcomplex.to_sset (Subcomplex.range f)) d
-  has_dimension_lt_to_sset_range f d = HasDimensionLt.of_Epi (Subcomplex.to_range f) d
+        f : Sigma (λ i. N (Subcomplex.to_sset (A i))) → N (Subcomplex.to_sset (⨆ A))
+        f p =
+            N.mk (⟦ (⇓ (j p.fst)).app (⦋ p.snd.dim ⦌ ᵒᵖ₀) ⟧ p.snd.simplex)
+              ((non_degenerate_iff_of_Mono (j p.fst) p.snd.simplex).1 (N.non_degenerate p.snd))
 
-  pub mod HasDimensionLt where
-    pub i_sup_iff {ℓ κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {X : SSet {ℓ}} (A : ι → Subcomplex X) (d : ℕ)
-        → HasDimensionLt (Subcomplex.to_sset (⨆ A)) d
-          ↔ ((i : ι) → HasDimensionLt (Subcomplex.to_sset (A i)) d)
-    i_sup_iff {X} A d =
-        simp (iff, Subcomplex.degenerate-eq-top_iff)
-          (λ a i n hn.
-              let instance c = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
-              Set.inter-eq_right.1 (
-                Set.i_union-subset_iff.0
-                  (rw (Subfunctor.i_sup-obj A (⦋ n ⦌ ᵒᵖ₀)) at (Set.inter-eq_right.0 (a n hn))) i),
-            λ a n hn.
-              let instance c = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
-              Set.inter-eq_right.1 (
-                rw (Subfunctor.i_sup-obj A (⦋ n ⦌ ᵒᵖ₀))
-                  (Set.i_union-subset_iff.1 λ i. Set.inter-eq_right.0 (a i n hn))))
+        surj : Surjective f
+        surj = Surjective.fold λ s. obtain₂ (N.mk_surjective s) λ d y e.
+            obtain
+              ((Set.mem-i_union ⦃cα = (X.obj (⦋ d ⦌ ᵒᵖ₀)).coded⦄).0
+                (rw (Subfunctor.i_sup-obj A (⦋ d ⦌ ᵒᵖ₀)) at y.0.1))
+              λ i hi.
+                let z : ↥ (A i).obj (⦋ d ⦌ ᵒᵖ₀) = (y.0.0, hi) in
+                ∣ (record {
+                  fst = i;
+                  snd = N.mk z (
+                      (Subcomplex.mem-non_degenerate_iff (A i) z).1
+                        ((Subcomplex.mem-non_degenerate_iff (⨆ A) y.0).0 y.1));
+                },
+                  sym e) ∣₁
 
-    pub Subcomplex-top_iff {ℓ} : (X : SSet {ℓ}) (d : ℕ)
-        → HasDimensionLt (Subcomplex.to_sset {X = X} ⊤) d ↔ HasDimensionLt X d
-    Subcomplex-top_iff X d = iff_of_iso (Subcomplex.top_iso X) d
-
-  instance pub has_dimension_lt_to_sset_bot_subcomplex {ℓ} :
-      {X : SSet {ℓ}} (n : ℕ) → HasDimensionLt (Subcomplex.to_sset {X = X} ⊥ₒ) n
-  unfolding Set ◌∈ᵖ◌
-  has_dimension_lt_to_sset_bot_subcomplex n =
-      HasDimensionLt.intro λ k _. fun_ext λ (_, hx). absurd (out_false hx)
-
-pub from SSet.HasDimensionLt use encodes as SSet-HasDimensionLt-encodes
-pub from SSet.Subcomplex use has_dimension_lt_to_sset as SSet-Subcomplex-has_dimension_lt_to_sset
+pub from SSet.Finite use encodes as SSet-Finite-encodes, mere as SSet-Finite-mere
 pub from SSet use
-    has_dimension_lt_to_sset_bot_subcomplex as SSet-has_dimension_lt_to_sset_bot_subcomplex
+    Finite-finite as SSet-Finite-finite, finite_elem_obj as SSet-finite_elem_obj,
+    finite_to_sset as SSet-finite_to_sset
 
 -- ── rulesets
-pub ruleset unmarked = (SSet.has_dimension_lt_to_sset_range, SSet.has_dimension_lt_add_nat)
+pub ruleset unmarked = (SSet.finite_obj_opposite_simplex_category, SSet.finite_range)

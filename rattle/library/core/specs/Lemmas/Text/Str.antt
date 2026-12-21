@@ -1,330 +1,228 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The test `is_utf8` decides `IsUtf8`, and cutting at a boundary or appending keeps it.
+-- UTF-8 can be decoded in only one way, from either end.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Text.Char use to_ascii_lowercase, to_ascii_uppercase
-from Rattle.core.specs.Lemmas.Text.Utf8 use
-    StartsWith, encode_length, first_in, spelled_in, utf8_after, utf8_before, utf8_empty,
-    utf8_encode
-from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
-from Rattle.core.specs.Text.Str use
-    IsBoundary, IsRange, following, highest_after, in_lowercase, in_uppercase, is_utf8,
-    lowest_after, passes
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8 use
-    AreScalars, IsFirst, IsLast, IsScalar, IsUtf8, Spells, byte_at, encode, encode_all, last_bits
-from native.Bool use eqb, ltb
-from native.List use
-    drop, get_elem?, get_elem?-eq-none, length, length-take_of_le, lengths, take, take-append-drop
-from std.Bool use cond, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Option use some
+    AreScalars, HasNo, IsFirst, IsLast, IsScalar, IsUtf8, Spells, Takes, byte_at, encode,
+    encode_all, last_bits
+from native.List use drop, drop_left, length, lengths, take
+from std.List use List, [], append-nil, append_assoc, append_cancel_right, ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev next : (count byte : ℕ) → ℕ
-next count byte = cond (eqb count 0) (following byte) (count - 1)
+-- ---- One character
 
-afresh : (bytes : List ℕ) (previous : ℕ) → passes bytes 0 previous ≡ is_utf8 bytes
-afresh [] _ = refl
-afresh (_ ∷ _) _ = refl
+abbrev pub HasBytes : (c first second third fourth : ℕ) → Type 0
+HasBytes c first second third fourth =
+    (c < 0x80 × (first ≡ c))
+    ⊎ (0x80 ≤ c × c < 0x800 × (first ≡ 0xc0 + c / 0x40) × (second ≡ last_bits c))
+    ⊎ (0x800 ≤ c
+        × c < 0x1_0000
+        × (first ≡ 0xe0 + c / 0x1000)
+        × (second ≡ last_bits (c / 0x40))
+        × (third ≡ last_bits c))
+    ⊎ (0x1_0000 ≤ c
+        × (first ≡ 0xf0 + c / 0x4_0000)
+        × (second ≡ last_bits (c / 0x1000))
+        × (third ≡ last_bits (c / 0x40))
+        × (fourth ≡ last_bits c))
 
-past_lead : (count byte : ℕ) (rest : List ℕ)
-    → 0xc2 ≤ byte × byte ≤ 0xf4 × (following byte ≡ count)
-    → is_utf8 (byte ∷ rest) ≡ passes rest count byte
-past_lead _ _ _ h = grind only h
+pub spelled_in : {a b d e c : ℕ} → IsScalar c → HasBytes c a b d e → Spells a b d e c
+spelled_in is_scalar has = (is_scalar, grind only has)
 
-past_inner : (count byte previous : ℕ) (rest : List ℕ)
-    → lowest_after previous ≤ byte × byte ≤ highest_after previous
-    → passes (byte ∷ rest) (suc count) previous ≡ passes rest count byte
-past_inner _ _ _ _ h = grind only h
+pub spelled_out : {a b d e c : ℕ} → Spells a b d e c → HasBytes c a b d e
+spelled_out it = grind only it.1
 
-past_two : (a b : ℕ) (rest : List ℕ)
-    → 0xc2 ≤ a × a < 0xe0 × 0x80 ≤ b × b ≤ 0xbf
-    → is_utf8 (a ∷ b ∷ rest) ≡ is_utf8 rest
-past_two a b rest h =
-    past_lead 1 a (b ∷ rest) (grind only h) ∙ past_inner 0 b a rest (grind only h) ∙ afresh rest b
+pub encode_length : (c : ℕ) → 1 ≤ length (encode c) × length (encode c) ≤ 4
+encode_length c = grind
 
-past_three : (a b d : ℕ) (rest : List ℕ)
-    → 0xe0 ≤ a × a < 0xf0 × lowest_after a ≤ b × b ≤ highest_after a × 0x80 ≤ d × d ≤ 0xbf
-    → is_utf8 (a ∷ b ∷ d ∷ rest) ≡ is_utf8 rest
-past_three a b d rest h =
-    past_lead 2 a (b ∷ d ∷ rest) (grind only h)
-    ∙ past_inner 1 b a (d ∷ rest) (grind only h)
-    ∙ past_inner 0 d b rest (grind only h)
-    ∙ afresh rest d
+pub encode_ascii : {c : ℕ} → c < 0x80 → encode c ≡ [ c ]
+encode_ascii small = grind only small
 
-past_four : (a b d e : ℕ) (rest : List ℕ)
-    → 0xf0 ≤ a
-      × a ≤ 0xf4
-      × lowest_after a ≤ b
-      × b ≤ highest_after a
-      × 0x80 ≤ d
-      × d ≤ 0xbf
-      × 0x80 ≤ e
-      × e ≤ 0xbf
-    → is_utf8 (a ∷ b ∷ d ∷ e ∷ rest) ≡ is_utf8 rest
-past_four a b d e rest h =
-    past_lead 3 a (b ∷ d ∷ e ∷ rest) (grind only h)
-    ∙ past_inner 2 b a (d ∷ e ∷ rest) (grind only h)
-    ∙ past_inner 1 d b (e ∷ rest) (grind only h)
-    ∙ past_inner 0 e d rest (grind only h)
-    ∙ afresh rest e
+-- ---- The first character
 
-pub past_one : (c : ℕ) (rest : List ℕ) → IsScalar c → is_utf8 (encode c ++ rest) ≡ is_utf8 rest
-past_one c rest is_scalar =
-    let widths : c < 0x80 ⊎ (0x80 ≤ c × c < 0x800) ⊎ (0x800 ≤ c × c < 0x1_0000) ⊎ 0x1_0000 ≤ c =
-      omega in
-    let at = λ (bytes : List ℕ) (e : encode c ≡ bytes). ap (λ it. is_utf8 (it ++ rest)) e in
-    let fourth = last_bits c in
-    let third = last_bits (c / 0x40) in
-    let second = last_bits (c / 0x1000) in
-    elim widths [
-      | inl h ↦
-          at [ c ] (grind only h)
-          ∙ let step : is_utf8 (c ∷ rest) ≡ is_utf8 rest = grind only (h, afresh rest c) in step
-      | inr (inl h) ↦
-          at [ 0xc0 + c / 0x40, fourth ] (grind only h)
-          ∙ past_two (0xc0 + c / 0x40) fourth rest (grind only h)
-      | inr (inr (inl h)) ↦
-          at [ 0xe0 + c / 0x1000, third, fourth ] (grind only h)
-          ∙ past_three (0xe0 + c / 0x1000) third fourth rest (grind only (h, is_scalar))
-      | inr (inr (inr h)) ↦
-          at [ 0xf0 + c / 0x4_0000, second, third, fourth ] (grind only h)
-          ∙ past_four (0xf0 + c / 0x4_0000) second third fourth rest (grind only (h, is_scalar))
-    ]
+abbrev padded : (count : ℕ) → List ℕ → List ℕ
+padded zero _ = []
+padded (suc n) [] = 0xff ∷ padded n []
+padded (suc n) (byte ∷ rest) = byte ∷ padded n rest
 
-pub test_in : {bytes : List ℕ} → IsUtf8 bytes → is_utf8 bytes ≡ true
-test_in it = ap is_utf8 it.2 ∙ each it.0 it.1
-  where
-    each : (characters : List ℕ) → AreScalars characters → is_utf8 (encode_all characters) ≡ true
-    each [] _ = refl
-    each (c ∷ rest) h = past_one c (encode_all rest) h.0 ∙ each rest h.1
+abbrev HasNoPadding : List ℕ → Type 0
+HasNoPadding [] = Unit {0}
+HasNoPadding (byte ∷ rest) = byte < 0xff × HasNoPadding rest
 
-abbrev code_of : (first second third fourth : ℕ) → ℕ
-code_of a b d e = cond (ltb a 0x80) a (
-    cond (ltb a 0xe0) ((a - 0xc0) * 0x40 + (b - 0x80)) (
-      cond (ltb a 0xf0) ((a - 0xe0) * 0x1000 + (b - 0x80) * 0x40 + (d - 0x80))
-        ((a - 0xf0) * 0x4_0000 + (b - 0x80) * 0x1000 + (d - 0x80) * 0x40 + (e - 0x80))))
+first_four : (bytes : List ℕ)
+    → [ byte_at bytes 0, byte_at bytes 1, byte_at bytes 2, byte_at bytes 3 ] ≡ padded 4 bytes
+first_four [] = refl
+first_four [ _ ] = refl
+first_four [ _, _ ] = refl
+first_four [ _, _, _ ] = refl
+first_four (_ ∷ _ ∷ _ ∷ _ ∷ _) = refl
 
-abbrev first_code : List ℕ → ℕ
-first_code bytes = code_of (byte_at bytes 0) (byte_at bytes 1) (byte_at bytes 2) (byte_at bytes 3)
+from_padded : (start : List ℕ) (n : ℕ) (bytes : List ℕ)
+    → HasNoPadding start
+    → take (length start) (padded n bytes) ≡ start
+    → bytes ≡ start ++ drop (length start) bytes
+from_padded [] _ _ _ _ = refl
+from_padded (_ ∷ _) zero _ _ e = absurd (cc only e)
+from_padded (_ ∷ _) (suc _) [] h e = absurd (grind only (h.0, e))
+from_padded (x ∷ start) (suc n) (byte ∷ rest) h e =
+    let later = from_padded start n rest h.1 (cc only e) in cc only (e, later)
 
-spells_code : (a b d e : ℕ)
-    → a < 0x80 ⊎ (0xc2 ≤ a × a ≤ 0xf4 × lowest_after a ≤ b × b ≤ highest_after a)
-    → (0xe0 ≤ a → 0x80 ≤ d × d ≤ 0xbf)
-    → (0xf0 ≤ a → 0x80 ≤ e × e ≤ 0xbf)
-    → Spells a b d e (code_of a b d e)
-spells_code a _ _ _ h k l =
-    let widths : a < 0xe0 ⊎ (0xe0 ≤ a × a < 0xf0) ⊎ 0xf0 ≤ a = omega in
-    elim widths [
-      | inl w ↦ spelled_in (grind only (h, w)) (grind only (h, w))
-      | inr (inl w) ↦ spelled_in (grind only (h, k w.0, w)) (grind only (h, k w.0, w))
-      | inr (inr w) ↦ spelled_in (grind only (h, k, l w, w)) (grind only (h, k, l w, w))
-    ]
+to_padded : (start : List ℕ) (n : ℕ) (rest : List ℕ)
+    → length start ≤ n
+    → take (length start) (padded n (start ++ rest)) ≡ start
+to_padded [] _ _ _ = refl
+to_padded (_ ∷ _) zero _ h = absurd (grind only h)
+to_padded (x ∷ start) (suc n) rest h =
+    ap (λ later. x ∷ later) (to_padded start n rest (grind only h))
 
-lead_out : (byte : ℕ) (rest : List ℕ)
-    → is_utf8 (byte ∷ rest) ≡ true
-    → (byte < 0x80 ⊎ (0xc2 ≤ byte × byte ≤ 0xf4)) × (passes rest (following byte) byte ≡ true)
-lead_out _ _ h = grind only h
+no_padding : {c : ℕ} → IsScalar c → HasNoPadding (encode c)
+no_padding is_scalar = grind only is_scalar
 
-inner_out : (index count previous : ℕ) (bytes : List ℕ)
-    → passes (drop index bytes) count previous ≡ true
-    → 0 < count
-    → let byte = byte_at bytes index in
-      (lowest_after previous ≤ byte × byte ≤ highest_after previous)
-      × (passes (drop (suc index) bytes) (count - 1) byte ≡ true)
-inner_out zero _ _ [] h k = absurd (grind only (h, k))
-inner_out (suc _) _ _ [] h k = absurd (grind only (h, k))
-inner_out zero _ _ (_ ∷ _) h k = grind only (h, k)
-inner_out (suc index) count previous (_ ∷ rest) h k = inner_out index count previous rest h k
+abbrev pub StartsWith : List ℕ → ℕ → Type 0
+StartsWith bytes = Spells (byte_at bytes 0) (byte_at bytes 1) (byte_at bytes 2) (byte_at bytes 3)
 
-has_first : (byte : ℕ) (rest : List ℕ)
-    → is_utf8 (byte ∷ rest) ≡ true
-    → StartsWith (byte ∷ rest) (first_code (byte ∷ rest))
-has_first a rest h =
-    let first = lead_out a rest h in
-    let second = λ (wide : 0x80 ≤ a). inner_out 0 (following a) a rest first.1 (grind only wide) in
-    let third = λ (wide : 0xe0 ≤ a).
-      inner_out 1 (following a - 1) (byte_at rest 0) rest (second (omega only wide)).1
-        (grind only wide) in
-    let fourth = λ (wide : 0xf0 ≤ a).
-      inner_out 2 (following a - 1 - 1) (byte_at rest 1) rest (third (omega only wide)).1
-        (grind only wide) in
-    spells_code a (byte_at rest 0) (byte_at rest 1) (byte_at rest 2)
-      (elim first.0 [
-        | inl small ↦ inl small
-        | inr wide ↦
-            inr (wide.0, wide.1, (second (omega only wide)).0.0, (second (omega only wide)).0.1)
-      ])
-      (λ wide. grind only (third wide).0) λ wide. grind only (fourth wide).0
+pub first_in :
+    (bytes : List ℕ) (c : ℕ) → StartsWith bytes c → IsFirst bytes c (drop (length (encode c)) bytes)
+first_in bytes c it = (it.0,
+    from_padded (encode c) 4 bytes (no_padding it.0)
+      (ap (take (length (encode c))) (sym (first_four bytes)) ∙ it.1))
 
-with_fuel : (fuel : ℕ) (bytes : List ℕ) → length bytes ≤ fuel → is_utf8 bytes ≡ true → IsUtf8 bytes
-with_fuel _ [] _ _ = utf8_empty
-with_fuel zero (_ ∷ _) short _ = absurd (grind only short)
-with_fuel (suc fuel) (byte ∷ later) short h =
-    let c = first_code (byte ∷ later) in
-    let rest = drop (length (encode c)) (byte ∷ later) in
-    let first = first_in (byte ∷ later) c (has_first byte later h) in
-    utf8_before c rest first (
-      with_fuel fuel rest (shorter (byte ∷ later) (length (encode c)) short (encode_length c).0)
-        (sym (ap is_utf8 first.1 ∙ past_one c rest first.0) ∙ h))
-  where
-    shorter : (all : List ℕ) (n : ℕ) → length all ≤ suc fuel → 1 ≤ n → length (drop n all) ≤ fuel
-    shorter _ _ a b = grind only (lengths, a, b)
+pub first_out : {bytes : List ℕ} (c : ℕ) (rest : List ℕ) → IsFirst bytes c rest → StartsWith bytes c
+first_out {bytes} c rest it = (it.0,
+    ap (take (length (encode c))) (first_four bytes ∙ ap (padded 4) it.1)
+      ∙ to_padded (encode c) 4 rest (encode_length c).1)
 
-pub test_out : (bytes : List ℕ) → is_utf8 bytes ≡ true → IsUtf8 bytes
-test_out bytes = with_fuel (length bytes) bytes omega
-
-joined : (front back : List ℕ) (count previous : ℕ)
-    → passes front count previous ≡ true
-    → is_utf8 back ≡ true
-    → passes (front ++ back) count previous ≡ true
-joined [] back _ previous h k = grind only (h, k, afresh back previous)
-joined (byte ∷ front) back count _ h k =
-    grind only (h, joined front back (next count byte) byte (grind only h) k)
-
-pub test_append : (front back : List ℕ)
-    → is_utf8 front ≡ true
-    → is_utf8 back ≡ true
-    → is_utf8 (front ++ back) ≡ true
-test_append front back = joined front back 0 0
-
-abbrev pub IsOutside : (bytes : List ℕ) (position : ℕ) → Type 0
-IsOutside bytes position = (byte : ℕ) → get_elem? bytes position ≡ some byte → byte / 64 ≢ 2
-
-parted : (position : ℕ) (bytes : List ℕ) (count previous : ℕ)
-    → passes bytes count previous ≡ true
-    → IsOutside bytes position
-    → (passes (take position bytes) count previous ≡ true) × (is_utf8 (drop position bytes) ≡ true)
-parted zero [] _ _ h _ = (h, refl)
-parted zero (byte ∷ _) _ _ h at = grind only (h, at byte refl)
-parted (suc _) [] _ _ h _ = (h, refl)
-parted (suc position) (byte ∷ rest) count _ h at =
-    let later = parted position rest (next count byte) byte (grind only h) at in
-    (grind only (h, later.0), later.1)
-
-pub test_cut : (position : ℕ) (bytes : List ℕ)
-    → is_utf8 bytes ≡ true
-    → IsBoundary bytes position
-    → (is_utf8 (take position bytes) ≡ true) × (is_utf8 (drop position bytes) ≡ true)
-test_cut zero _ h _ = (refl, h)
-test_cut (suc position) bytes h at = parted (suc position) bytes 0 0 h λ byte. at.1 byte omega
-
-pub starts_outside :
-    (front back : List ℕ) → is_utf8 back ≡ true → IsOutside (front ++ back) (length front)
-starts_outside [] [] _ _ e = absurd (cc only e)
-starts_outside [] (_ ∷ _) h _ e = grind only (h, e)
-starts_outside (_ ∷ front) back h byte e = starts_outside front back h byte e
-
-pub between :
-    (front back : List ℕ) → is_utf8 back ≡ true → IsBoundary (front ++ back) (length front)
-between front back h = (grind only lengths, λ byte _. starts_outside front back h byte)
-
-pub before_suffix : (text : List ℕ) (start : ℕ)
-    → start ≤ length text
-    → is_utf8 (drop start text) ≡ true
-    → IsBoundary text start
-before_suffix text start fits h =
-    let whole = take-append-drop start text in
-    let len = length-take_of_le start text fits in
-    subst (IsBoundary text) len (
-      subst (λ bytes. IsBoundary bytes (length (take start text))) whole
-        (between (take start text) (drop start text) h))
-
-pub after_first : (text : List ℕ) (c : ℕ) (rest : List ℕ)
-    → is_utf8 text ≡ true
+pub first_once : {text : List ℕ} (c other : ℕ) (rest others : List ℕ)
     → IsFirst text c rest
-    → IsBoundary text (length (encode c))
-after_first text c rest h first =
-    subst (λ bytes. IsBoundary bytes (length (encode c))) (sym first.1)
-      (between (encode c) rest (test_in (utf8_after c rest first (test_out text h))))
+    → IsFirst text other others
+    → (c ≡ other) × (rest ≡ others)
+first_once c other rest others one two =
+    let its_bytes = spelled_out (first_out c rest one) in
+    let other_bytes = spelled_out (first_out other others two) in
+    let same : c ≡ other = omega only (its_bytes, other_bytes) in
+    (same,
+      sym (drop_left (encode c) rest)
+        ∙ ap (drop (length (encode c)))
+            (sym one.1 ∙ two.1 ∙ ap (λ x. encode x ++ others) (sym same))
+        ∙ drop_left (encode c) others)
 
-pub before_last : (text : List ℕ) (c : ℕ) (rest : List ℕ)
+pub takes_first : {text : List ℕ} (c : ℕ) (rest : List ℕ) (found : Option ℕ) (left : List ℕ)
+    → IsFirst text c rest
+    → Takes IsFirst text found left
+    → (found ≡ some c) × (left ≡ rest)
+takes_first c rest (some other) left first took =
+    let same = first_once other c left rest took first in (ap some same.0, same.1)
+takes_first c rest none _ first took = absurd (took.1 c rest first)
+
+-- ---- The last character
+
+abbrev backward : (bytes after : List ℕ) → List ℕ
+backward [] after = after
+backward (byte ∷ rest) after = backward rest (byte ∷ after)
+
+backward_append : (front back after : List ℕ)
+    → backward (front ++ back) after ≡ backward back (backward front after)
+backward_append [] _ _ = refl
+backward_append (byte ∷ front) back after = backward_append front back (byte ∷ after)
+
+same_backward : (c other : ℕ) (rest others : List ℕ)
+    → backward (encode c) rest ≡ backward (encode other) others
+    → c ≡ other
+same_backward _ _ _ _ e = grind only e
+
+pub last_once : {text : List ℕ} (c other : ℕ) (rest others : List ℕ)
     → IsLast text c rest
-    → IsBoundary text (length text - length (encode c))
-before_last text c rest last =
-    let start : length rest ≡ length text - length (encode c) = grind only (lengths, last.1) in
-    subst (IsBoundary text) start (
-      subst (λ bytes. IsBoundary bytes (length rest)) (sym last.1)
-        (between rest (encode c) (test_in (utf8_encode c last.0))))
+    → IsLast text other others
+    → (c ≡ other) × (rest ≡ others)
+last_once c other rest others one two =
+    let both = sym one.1 ∙ two.1 in
+    let same = same_backward c other _ _ (
+      sym (backward_append rest (encode c) [])
+      ∙ ap (λ bytes. backward bytes []) both
+      ∙ backward_append others (encode other) []) in
+    (same,
+      append_cancel_right rest others (encode c) (both ∙ ap (λ x. others ++ encode x) (sym same)))
 
-left_over : (front back : List ℕ) (count previous : ℕ)
-    → passes (front ++ back) count previous ≡ true
-    → passes front count previous ≡ true
-    → is_utf8 back ≡ true
-left_over [] back _ previous h k = grind only (h, k, afresh back previous)
-left_over (byte ∷ front) back count _ h k =
-    left_over front back (next count byte) byte (grind only h) (grind only k)
+pub takes_last : {text : List ℕ} (c : ℕ) (rest : List ℕ) (found : Option ℕ) (left : List ℕ)
+    → IsLast text c rest
+    → Takes IsLast text found left
+    → (found ≡ some c) × (left ≡ rest)
+takes_last c rest (some other) left last took =
+    let same = last_once other c left rest took last in (ap some same.0, same.1)
+takes_last c rest none _ last took = absurd (took.1 c rest last)
 
-pub after_prefix : (text : List ℕ) (len : ℕ)
-    → len ≤ length text
-    → is_utf8 text ≡ true
-    → is_utf8 (take len text) ≡ true
-    → IsBoundary text len
-after_prefix text len fits h k =
-    let whole = take-append-drop len text in
-    let rest = left_over (take len text) (drop len text) 0 0 (ap is_utf8 whole ∙ h) k in
-    before_suffix text len fits rest
+-- ---- Whole texts
 
-kept_in_front :
-    (text : List ℕ) (index end : ℕ) → index < end → get_elem? (take end text) index ≡ get_elem? text index
-kept_in_front [] _ (suc _) _ = refl
-kept_in_front _ _ zero h = absurd (omega only h)
-kept_in_front (_ ∷ _) zero (suc _) _ = refl
-kept_in_front (_ ∷ rest) (suc index) (suc end) h = kept_in_front rest index end (omega only h)
+pub utf8_empty : IsUtf8 []
+utf8_empty = ([], tt, refl)
 
-pub boundary_in_front :
-    (text : List ℕ) (start end : ℕ) → IsRange text start end → IsBoundary (take end text) start
-boundary_in_front text start end h = (grind only (lengths, h.0, h.2.0),
-    λ byte later e.
-      let before : start < end = grind only (lengths, get_elem?-eq-none, h.0, e) in
-      h.1.1 byte later (sym (kept_in_front text start end before) ∙ e))
+pub utf8_before :
+    {text : List ℕ} (c : ℕ) (rest : List ℕ) → IsFirst text c rest → IsUtf8 rest → IsUtf8 text
+utf8_before c _ first later =
+    (c ∷ later.0, (first.0, later.1), first.1 ∙ ap (λ bytes. encode c ++ bytes) later.2)
 
-pub boundary_in_whole : (text : List ℕ) (start end : ℕ)
-    → IsBoundary (take end text) start
-    → IsBoundary text end
-    → IsBoundary text start
-boundary_in_whole text start end h k = (grind only (lengths, h.0), λ byte later e.
-    let ways : start < end ⊎ (start ≡ end) = grind only (lengths, h.0) in
-    elim ways [
-      | inl before ↦ h.1 byte later (kept_in_front text start end before ∙ e)
-      | inr same ↦ k.1 byte (omega only (later, same)) (cc only (same, e))
-    ])
+pub utf8_encode : (c : ℕ) → IsScalar c → IsUtf8 (encode c)
+utf8_encode c is_scalar = utf8_before c [] (is_scalar, sym (append-nil (encode c))) utf8_empty
 
-pub test_ascii : (byte : ℕ) (rest : List ℕ) → byte < 0x80 → is_utf8 (byte ∷ rest) ≡ is_utf8 rest
-test_ascii byte rest h = grind only (h, afresh rest byte)
+pub utf8_append : {front back : List ℕ} → IsUtf8 front → IsUtf8 back → IsUtf8 (front ++ back)
+utf8_append {back} one two = subst (λ bytes. IsUtf8 (bytes ++ back)) (sym one.2) (each one.0 one.1)
+  where
+    each : (characters : List ℕ) → AreScalars characters → IsUtf8 (encode_all characters ++ back)
+    each [] _ = two
+    each (c ∷ rest) h =
+        utf8_before c _ (h.0, append_assoc (encode c) (encode_all rest) back) (each rest h.1)
 
-pub before_ascii : (text : List ℕ) (index byte : ℕ)
-    → get_elem? text index ≡ some byte
-    → byte < 0x80
-    → IsBoundary text index
-before_ascii text index _ found small =
-    (grind only (get_elem?-eq-none, found), λ _ _ e. grind only (found, small, e))
+-- What taking the first character of a known text gives.
+pub took_first : (characters : List ℕ) (c : ℕ) (rest : List ℕ)
+    → AreScalars characters
+    → IsFirst (encode_all characters) c rest
+    → (later : List ℕ) × AreScalars later × (rest ≡ encode_all later) × (characters ≡ c ∷ later)
+took_first [] c rest _ first = absurd (grind only first.1)
+took_first (other ∷ later) c rest h first =
+    let same = first_once c other rest (encode_all later) first (h.0, refl) in
+    (later, h.1, same.1, ap (λ x. x ∷ later) (sym same.0))
 
-pub after_ascii : (text : List ℕ) (index byte : ℕ)
-    → is_utf8 text ≡ true
-    → get_elem? text index ≡ some byte
-    → byte < 0x80
-    → IsBoundary text (suc index)
-after_ascii text index byte h found small =
-    let from_it = (test_cut index text h (before_ascii text index byte found small)).1 in
-    before_suffix text (suc index) (grind only (get_elem?-eq-none, found)) (
-      sym (test_ascii byte (drop (suc index) text) small)
-      ∙ ap is_utf8 (sym (drop_at text index found))
-      ∙ from_it)
+last_of : (first : ℕ) (others : List ℕ)
+    → AreScalars (first ∷ others)
+    → (earlier : List ℕ) × (c : ℕ) × AreScalars earlier
+      × IsLast (encode_all (first ∷ others)) c (encode_all earlier)
+      × (first ∷ others ≡ earlier ++ [ c ])
+last_of first [] h = ([], first, tt, (h.0, append-nil (encode first)), refl)
+last_of first (next ∷ others) h =
+    let (earlier, c, are_scalars, last, is) = last_of next others h.1 in
+    (first ∷ earlier, c, (h.0, are_scalars),
+      (last.0,
+        ap (λ bytes. encode first ++ bytes) last.1
+        ∙ sym (append_assoc (encode first) (encode_all earlier) (encode c))),
+      ap (λ it. first ∷ it) is)
 
-recased : (f : ℕ → ℕ)
-    → ((byte : ℕ) → (f byte ≡ byte) ⊎ (byte < 0x80 × f byte < 0x80))
-    → (bytes : List ℕ) (count previous : ℕ)
-    → passes (map f bytes) count (f previous) ≡ passes bytes count previous
-recased _ _ [] _ _ = refl
-recased f keeps (byte ∷ rest) count previous =
-    grind only (keeps byte, keeps previous, recased f keeps rest (next count byte) byte)
+pub took_last : (characters : List ℕ) (c : ℕ) (rest : List ℕ)
+    → AreScalars characters
+    → IsLast (encode_all characters) c rest
+    → (earlier : List ℕ) × AreScalars earlier × (rest ≡ encode_all earlier) × (characters ≡ earlier ++ [ c ])
+took_last [] c rest _ last = absurd (grind only (last.1, lengths, encode_length c))
+took_last (first ∷ others) c rest h last =
+    let (earlier, other, are_scalars, its_last, is) = last_of first others h in
+    let same = last_once c other rest (encode_all earlier) last its_last in
+    (earlier, are_scalars, same.1, is ∙ ap (λ x. earlier ++ [ x ]) (sym same.0))
 
-pub test_lowercase : (bytes : List ℕ) → is_utf8 (in_lowercase bytes) ≡ is_utf8 bytes
-test_lowercase bytes = recased to_ascii_lowercase (λ _. grind) bytes 0 0
+pub took_none : (characters rest : List ℕ)
+    → AreScalars characters
+    → Takes IsFirst (encode_all characters) none rest
+    → characters ≡ []
+took_none [] _ _ _ = refl
+took_none (c ∷ later) _ h took = absurd (took.1 c (encode_all later) (h.0, refl))
 
-pub test_uppercase : (bytes : List ℕ) → is_utf8 (in_uppercase bytes) ≡ is_utf8 bytes
-test_uppercase bytes = recased to_ascii_uppercase (λ _. grind) bytes 0 0
+pub utf8_after :
+    {text : List ℕ} (c : ℕ) (rest : List ℕ) → IsFirst text c rest → IsUtf8 text → IsUtf8 rest
+utf8_after c rest first whole =
+    let it = took_first whole.0 c rest whole.1 (first.0, sym whole.2 ∙ first.1) in
+    (it.0, it.1, it.2)
+
+pub utf8_ended : (text : List ℕ) → HasNo IsFirst text → IsUtf8 text → text ≡ []
+utf8_ended _ _ ([], _, same) = same
+utf8_ended _ missing (c ∷ later, h, same) = absurd (missing c (encode_all later) (h.0, same))

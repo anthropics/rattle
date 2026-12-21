@@ -1,196 +1,183 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reading a `&dyn`. A function that borrows the static shows that each hidden type meets the `dyn`'s
-//! bounds, as if it had made the table.
+//! Reading the private fields of another crate's struct.
+//!
+//! We don't know their types, so a reader follows the value's MIR, and the logic works out each type's name.
 
-use super::named::NOT_NAMED;
-use super::{NOT_WHOLE, Next, Reader, Readers, Reading, Values, parts_of, unzipped};
+use super::scalars::{are_scalars, has_wide_positive};
+use super::{Known, Next, Reader, Readers, Reading, Values};
 use crate::Unsupported;
 use crate::builder::Builder;
-use crate::callees::relaxed::CallLifetimes;
-use crate::terms::expr::{Expr, Exprs, Node};
-use crate::terms::instances::{Instance, Type};
-use base::ItemId;
-use goals::Declared;
-use mir::{Constant, TermIndex};
-use types::Head;
+use crate::terms::expr::{Expr, count};
+use crate::terms::forms::Outline;
+use crate::walks::Visit;
+use goals::{Layout, Use};
+use mir::Constant;
+use types::{DataRef, Head, HeadRef, KindRef, ProofView};
 
-const NOT_FOREVER: &str =
-    "a constant or a static with a `dyn`, by an impl with a bound between lifetimes";
-
-const STARRED: &str = "a constant or a static with a `dyn` whose method has starred clauses";
-
-/// Values of a `&dyn`, which are read one after another.
-#[derive(Drop)]
-pub(super) struct Objects<'a> {
-    ty: Type<'a>,
-    object: Type<'a>,
-    unread: Vec<Constant<'a>>,
-    seen: Vec<(ItemId, TermIndex)>,
-    /// The checker's `Hider` for each, with its law.
-    hiders: Vec<Reading<'a>>,
-}
-
-impl<'a> Objects<'a> {
-    pub(super) fn new(ty: &Type<'a>, object: &Type<'a>, unread: Vec<Constant<'a>>) -> Self {
-        Objects {
-            ty: ty.clone(),
-            object: object.clone(),
-            unread,
-            seen: Vec::new(),
-            hiders: Vec::new(),
-        }
-    }
-}
-
-/// The static that is being read.
-#[derive(Drop)]
-pub(super) struct Hiding<'a> {
-    target: &'a Declared,
-    hidden: Type<'a>,
-    /// The witness, or a bundle of them, and its term.
-    table: Type<'a>,
-    term: TermIndex,
-}
+const NOT_READABLE: &str =
+    "a constant or a static with another crate's private field that holds a pointer, a cell, or a private or generic type with an invariant";
 
 impl<'a> Builder<'a> {
-    /// Goes on with the next target, if there is one.
-    pub(super) fn read_objects(
+    /// One reader for all of these values of the type with this name.
+    pub(super) fn read_by_name(
         &mut self,
         walk: &mut Readers<'a>,
-        mut objects: Objects<'a>,
+        name: Expr<'a>,
+        constants: Vec<Constant<'a>>,
     ) -> Result<Next<'a>, Unsupported> {
-        walk.is_particular = true;
-        let within = self.static_within(walk)?;
-        let named = self.named_in(within.mir());
-        while let Some(constant) = objects.unread.pop() {
-            let Some((id, term)) = target_and_table(constant) else {
-                return self.unsupported(NOT_WHOLE);
-            };
-            if objects.seen.contains(&(id, term)) {
-                continue;
+        let x = self.exprs;
+        let (ty, length) = match constants.first() {
+            Some(Constant::Aggregate(ty, _, parts)) => (*ty, parts.len()),
+            Some(Constant::Repeat(ty, times, _)) => (*ty, *times as usize),
+            None => {
+                return Ok(
+                    walk.fold.value(Reading {
+                        reader: x.library("no_reader"),
+                        law: x.call("reads_nothing", &[name]),
+                    }),
+                );
             }
-            objects.seen.push((id, term));
+            _ if are_scalars(&constants) && !has_wide_positive(&constants) => {
+                return Ok(
+                    walk.fold.value(Reading {
+                        reader: x.call("any_scalar_reader", &[name]),
+                        law: x.call("reads_any_scalar", &[name, x.refl()]),
+                    }),
+                );
+            }
+            _ => return self.unsupported(NOT_READABLE),
+        };
 
-            let Some(table) = named
-                .get(term as usize)
-                .cloned()
-                .flatten()
-                .or_else(|| self.table_of_pointer(within, term, &objects.object))
-            else {
-                return self.unsupported(NOT_NAMED);
+        match walk
+            .above
+            .last()
+            .and_then(|within| self.plan.values().layout(*within, ty))
+        {
+            Some(Layout::Array) => {
+                let element = Known::Name(x.call("type_of_element", &[name]));
+                self.read_arrays(walk, element, length as u64, constants)
+            }
+            Some(Layout::Fields(id)) => match self.plan.closed().find(id).map(|it| it.kind()) {
+                Some(KindRef::Type(data)) => self.read_named(walk, data, name, constants),
+                None if id == statements::tuple_id(length) => {
+                    let description = self.description_of(HeadRef::Plain(Head::Tuple), &[], length);
+                    self.read_described(walk, (description, name), &[length], constants)
+                }
+                None
+                    if !self.has_invariant(Head::Named(id))
+                        && let Some(description) = self.plan.private_type(id) => {
+                    // Nothing here says whether it has an `impl Owns`.
+                    self.doubt = self.doubt.or(Some(NOT_READABLE));
+                    self.read_described(
+                        walk,
+                        (self.import(&description, &[]), name),
+                        self.plan.field_counts(id),
+                        constants,
+                    )
+                }
+                _ => self.unsupported(NOT_READABLE),
+            },
+            _ => self.unsupported(NOT_READABLE),
+        }
+    }
+
+    /// MIR says all of a type that takes no parameter.
+    fn read_named(
+        &self,
+        walk: &mut Readers<'a>,
+        data: DataRef<'a>,
+        name: Expr<'a>,
+        constants: Vec<Constant<'a>>,
+    ) -> Result<Next<'a>, Unsupported> {
+        let (head, generics) = (HeadRef::Named(data), data.item().generics());
+        if generics.parameters().is_empty() {
+            let lifetimes = vec![self.exprs.list(&[]); generics.lifetimes().len()];
+            let outline = Outline {
+                head,
+                lifetimes,
+                levels: Vec::new(),
             };
-            let hidden = self.hidden_by(&table);
-            let (target, initial) = self.enter_static(id, &mut walk.above)?;
-            let value = Values::InTarget(target, hidden.clone(), vec![initial]);
-            let hiding = Hiding {
-                target,
-                hidden,
-                table,
-                term,
-            };
-            return Ok(
-                walk.fold
-                    .after(vec![value], Reader::Objects(objects, hiding)),
-            );
+            let ty = self.formed(outline, Vec::new());
+            return Ok(Visit::Enter(Values::Of(Known::Type(ty), constants)));
         }
 
-        let (x, (hiders, laws)) = (self.exprs, unzipped(&objects.hiders));
-        let named = [
-            self.own_givens(),
-            self.import(&within.declared().mir(), &[]),
-            self.type_name(&objects.ty),
-            x.call("object_name", &[self.object_term(&objects.object)?]),
-            x.list(&hiders),
-        ];
-        Ok(
-            walk.fold.value(Reading {
-                reader: x.call("object_reader", &[x.list(&hiders)]),
-                law: x.apply(
-                    x.call("reads_object", &named),
-                    &[x.pair(x.refl(), x.refl()), x.nested(&laws, x.unit())],
-                ),
-            }),
+        let (id, uses) = (data.id(), self.planned.uses());
+        if data.get().proof_view() == ProofView::Custom
+            || self.has_invariant(Head::Named(id))
+            || !uses.contains(&Use::Layout(id))
+            || !uses.contains(&Use::Ownership(id))
+        {
+            return self.unsupported(NOT_READABLE);
+        }
+
+        let mut counts = Vec::new();
+        for variant in data.get().variants() {
+            counts.push(if variant.has_hidden_fields() {
+                field_count(&constants)
+            } else {
+                variant.fields().len()
+            });
+        }
+        self.read_described(
+            walk,
+            (self.description_of(head, &[], 0), name),
+            &counts,
+            constants,
         )
     }
 
-    fn hidden_by(&mut self, table: &Type<'a>) -> Type<'a> {
-        match table.parts.first() {
-            Some(first) if table.head == Head::DynTable => first.clone(),
-            _ => self.normalized(&Instance::part_of(table, 0)),
-        }
-    }
-
-    /// `read` has the one reading of the target.
-    pub(super) fn add_hider(
-        &mut self,
+    /// `counts` has how many fields each variant has.
+    fn read_described(
+        &self,
         walk: &mut Readers<'a>,
-        objects: &mut Objects<'a>,
-        it: &Hiding<'a>,
-        read: &[Reading<'a>],
-    ) -> Result<(), Unsupported> {
-        walk.has_targets = true;
-        walk.above.pop();
-        self.calling.described = CallLifetimes::new(&[]);
-        self.calling.described.are_alive = false;
-        self.begin_callee();
+        (description, name): (Expr<'a>, Expr<'a>),
+        counts: &[usize],
+        constants: Vec<Constant<'a>>,
+    ) -> Result<Next<'a>, Unsupported> {
+        let mut variants = Vec::new();
+        for total in counts {
+            let mut fields = Vec::new();
+            self.add_by_name(
+                &mut fields,
+                (description, name),
+                count(variants.len()),
+                *total,
+            );
+            variants.push(fields);
+        }
+        self.read_fields(
+            walk,
+            &variants,
+            constants,
+            Reader::Data(
+                self.declared_as(self.own_givens(), description, name, self.exprs.refl()),
+                None,
+            ),
+        )
+    }
 
-        let (x, parts) = (self.exprs, (&it.hidden, &objects.object));
-        let coerced = self.coerce((&it.hidden, false), parts, &it.table)?;
-        if !self.calling.described.bounds.is_empty() || self.fixed_lifetimes() != x.list(&[]) {
-            return self.unsupported(NOT_FOREVER);
+    /// Adds a variant's remaining fields, until there are `total`. Private ones follow the public ones.
+    pub(super) fn add_by_name(
+        &self,
+        fields: &mut Vec<Known<'a>>,
+        (description, name): (Expr<'a>, Expr<'a>),
+        variant: u32,
+        total: usize,
+    ) {
+        let x = self.exprs;
+        for index in fields.len()..total {
+            let field = [description, name, x.number(variant), x.number(count(index))];
+            fields.push(Known::Name(x.call("type_of_payload", &field)));
         }
-        if !self.carried_claims(parts, &it.table)?.is_empty() {
-            return self.unsupported(STARRED);
-        }
-        self.calling.described = CallLifetimes::new(&[]);
-        let kept = self.keeps_all(parts, &it.table, &[])?;
-        walk.claims.has_tables = true;
-        let (coercion, kept) = (forever(x, coerced.coercion), forever(x, kept));
-        let claim = x.call("IsKept", &[coercion]);
-        let meets = x.call(
-            "is_coerced",
-            &[
-                self.own_givens(),
-                coercion,
-                x.nested(&[x.refl(), x.refl()], x.refl()),
-                coerced.alike,
-                forever(x, coerced.shown),
-                walk.claims.add_shown(x, claim, kept),
-            ],
-        );
-
-        let (mir, term) = (
-            self.import(&it.target.mir(), &[]),
-            x.add(Node::Number(it.term as u64)),
-        );
-        let within = self.import(&self.static_within(walk)?.declared().mir(), &[]);
-        for reading in read {
-            objects.hiders.push(Reading {
-                reader: x.call("hider", &[within, mir, reading.reader, term]),
-                law: x.value(&[
-                    ("hidden", self.type_name(&it.hidden)),
-                    ("is_available", x.refl()),
-                    ("reads", reading.law),
-                    ("is_witness", x.refl()),
-                    ("meets", meets),
-                ]),
-            });
-        }
-        Ok(())
     }
 }
 
-/// A static's table is made outside any call, where each position is `'static`.
-fn forever<'a>(x: &'a Exprs, term: Expr<'a>) -> Expr<'a> {
-    x.given("regions", x.library("no_regions"), term)
-}
-
-fn target_and_table(pointer: Constant<'_>) -> Option<(ItemId, TermIndex)> {
-    let (_, mut words) = parts_of(pointer)?;
-    match (words.pop()?, words.pop()?) {
-        (Constant::Table(term), Constant::Static(id, 0)) => Some((id, term)),
-        _ => None,
+/// Of a struct that has these values.
+pub(super) fn field_count(constants: &[Constant<'_>]) -> usize {
+    match constants.first() {
+        Some(Constant::Aggregate(_, _, fields)) => fields.len(),
+        _ => 0,
     }
 }

@@ -1,20 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `reveal` is private
+  --> alias_of_private_trait.rs:19:21
+   |
+19 |     sealed::Output::reveal(&1u8);
+   |                     ^^^^^^
 
-mod sealed {
-    trait Secret {
-        type Output;
-
-        fn reveal(&self) {}
-    }
-
-    impl Secret for u8 {
-        type Output = u8;
-    }
-
-    pub type Output<T> = <T as Secret>::Output;
-}
-
-fn main() {
-    sealed::Output::reveal(&1u8);
-}
+found 1 error

@@ -3,943 +3,780 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Idempotent completeness and homological complexes
+-- # The Karoubi envelope of a category
 --
--- This file contains the construction of an equivalence of categories
--- `Karoubi (HomologicalComplex C c) ≌ HomologicalComplex (Karoubi C) c`.
+-- In this file, we define the Karoubi envelope `Idempotents.Karoubi 𝒞` of a category `𝒞`.
 --
--- When the category `C` is idempotent complete, it is shown that
--- `HomologicalComplex (Idempotents.Karoubi C) c` is also idempotent complete.
+-- ## Main constructions and definitions
+--
+-- - `Idempotents.Karoubi 𝒞` is the Karoubi envelope of a category `𝒞`: it is an idempotent complete
+--   category. It is also preadditive when `𝒞` is preadditive.
+-- - `Idempotents.to_karoubi C` is a fully faithful functor from C to `Idempotents.Karoubi C`, which
+--   is an equivalence (`Idempotents.to_karoubi_is_equivalence`) when C is idempotent complete.
 
-from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add
-use mathlib.Algebra.Homology.Additive.Equivalence
-from mathlib.Algebra.Homology.ComplexShape use ComplexShape
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplexᶜ, CochainComplexᶜ, HomologicalComplex, HomologicalComplex-category,
-    HomologicalComplex-coded, HomologicalComplexᶜ
-use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
+from mathlib.Algebra.Group.Basic use neg_inj
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, neg-add_cancel
+use mathlib.Algebra.Group.Defs.AddCommGroup
+from mathlib.Algebra.Group.DivInvMonoid use
+    InvolutiveNeg-to_neg, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid,
+    SubtractionMonoid-to_involutive_neg, ZSMul-to_smul
+from mathlib.Algebra.Group.Hom.Defs use map-zsmul, ◌→+◌
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, add-zero, zero-add
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_assoc, add_comm
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom-app, eq_to_hom_refl, eq_to_iso
-use mathlib.CategoryTheory.EqToHom.Functor
-use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Category.Basic.Epi
+use mathlib.CategoryTheory.Category.Basic.Mono
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+use mathlib.CategoryTheory.Idempotents as Up
 from mathlib.CategoryTheory.Idempotents.Basic use IsIdempotentComplete
-from mathlib.CategoryTheory.Idempotents.Karoubi use
-    Idempotents-Karoubi-category, Idempotents-Karoubi-coded,
-    Idempotents-Karoubi-is_idempotent_complete, Idempotents-Karoubi-preadditive,
-    Idempotents-to_karoubi_equivalence_functor_additive, Karoubiᶜ
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-from mathlib.Instances.Parts.Base use encodings
+use mathlib.CategoryTheory.Idempotents.Basic.IsIdempotentComplete
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.CategoryTheory.Retract use Retract
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Instances.Parts.Algebra use add_groups, basics, monoid_homs
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, One, ap, ap₂, congr_fun, dec, enc, fun_ext, in_eq, in_refl, law, out_eq,
-    recode, refl, sym, Π_coded, ⇑, ⇓, 𝟘, ◌∙◌, ◌≐◌, ◌≡◌
+    Add, Coded, El, Neg, Zero, ap, by_fields, dec, decode, eqv, in_all₃, in_and, in_eq, in_ex,
+    in_refl, law, obtain₃, out_eq, refl, subst, subst⁻¹, sym, ℤ, ⇑, ⇓, ∀₂ᵖ, ∥∥₁_congr, ∨_congr, 𝟘,
+    -◌, ◌+◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Finset, Inhabited
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, HasZeroMorphisms-zero, Preadditive, Preadditive-preadditive_has_zero_morphisms,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, comp-zero, zero-comp, 𝟭, ◌$₁◌,
-    ◌ˢᵗ, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, cancel_Epi, cancel_Mono, comp-zero, zero-comp, 𝟙ᶜ, ◌$₁◌, ◌ˢᵗ, ◌≌◌, ◌≫◌,
+    ◌≫⟨◌⟩◌, ◌⟶q⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use std.Logic.Iff
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec⁰
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
+  pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
+      PreservesEpimorphisms, PreservesMonomorphisms
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, FullyFaithful
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
+
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use intro
+
+  pub mod EssSurj where
+    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
+
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use faithful, full
+
+  pub mod IsEquivalence where
+    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
+
+  pub mod PreservesEpimorphisms where
+    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.PreservesEpimorphisms use mk
+
+  pub mod PreservesMonomorphisms where
+    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.PreservesMonomorphisms use mk
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod Idempotents where
-  pub from mathlib.CategoryTheory.Idempotents.Basic.Idempotents use
-      IsIdempotentComplete-iff_of_Equivalence
-  pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents use
-      Karoubi, to_karoubi_equivalence
+  -- In a preadditive category `𝒞`, when an object `X` decomposes as `X ≅ P ⨿⟨ 𝒞 ⟩ Q`, one may
+  -- consider `P` as a direct factor of `X` and up to unique isomorphism, it is determined by the
+  -- obvious idempotent X ⟶ P ⟶ X which is the projection onto `P` with kernel `Q`. More generally,
+  -- one may define a formal direct factor of an object `X : C` : it consists of an idempotent
+  -- `p : X ⟶ X` which is thought as the "formal image" of `p`. The type `Karoubi 𝒞` shall
+  -- be the type of the objects of the karoubi envelope of `𝒞`. It makes sense for any category `𝒞`.
+  pub record Karoubi {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+    -- an object of the underlying category
+    pub X : C
+    -- an endomorphism of the object
+    pub p : X ⟶⟨ 𝒞 ⟩ X
+    -- the condition that the given endomorphism is an idempotent
+    pub idem' : p ≫⟨ 𝒞 ⟩ p ≐ p
 
   pub mod Karoubi where
-    pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use
-        category, comp-f, comp-p, eq_to_hom-f, hom-eq-zero_iff, hom_ext, hom_ext_iff, idem,
-        is_idempotent_complete, p-comp, p_comm
+    instance abbrev pub coded {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (Karoubi 𝒞)
+    coded =
+        by_fields (_ × (_ × _)) (λ s. (s.X, (s.p, s.idem')))
+          (λ t. record { X = t.0; p = t.1.0; idem' = t.1.1 }) λ _. Id.refl
 
-mod Root where
-  pub mod Functor where
-    pub from mathlib.CategoryTheory.EqToHom.Functor use ext
+    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) where
+      abbrev pub mk : (p : X ⟶⟨ 𝒞 ⟩ X) (idem : p ≫ p ≐ p) → Karoubi 𝒞
+      mk p idem = record { X = X; p = p; idem' = idem }
 
-pub mod Idempotents where
-  pub mod Karoubi where
-    pub mod HomologicalComplex where
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {ι : Type μ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} where
-        mod _ {P Q : Karoubi (HomologicalComplexᶜ 𝒞 c)}
-            (f : P ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ Q) (n : ι) where
-          pub p-comp-d : (⇓ P.p).f n ≫ (⇓ (⇓ f).f).f n ≡ (⇓ (⇓ f).f).f n
-          unfolding CategoryStruct-comp
-              mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.comp
-          p-comp-d = ap (λ g. (⇓ g).f n) (p-comp (⇓ f))
+      pub has_coe-idem : 𝟙⟨ 𝒞 ⟩ X ≫ 𝟙⟨ 𝒞 ⟩ X ≐ 𝟙⟨ 𝒞 ⟩ X
+      has_coe-idem = 𝒞.comp_id' X X _
 
-          pub p-comp-d_assoc : {Z : C} (h : Q.X.X n ⟶⟨ 𝒞 ⟩ Z)
-              → (⇓ P.p).f n ≫ (⇓ (⇓ f).f).f n ≫ h ≡ (⇓ (⇓ f).f).f n ≫ h
-          p-comp-d_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' p-comp-d h
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub idem : (s : Karoubi 𝒞) → s.p ≫ s.p ≡ s.p
+      idem s = dec s.idem'
 
-          pub comp-p-d : (⇓ (⇓ f).f).f n ≫ (⇓ Q.p).f n ≡ (⇓ (⇓ f).f).f n
-          unfolding CategoryStruct-comp
-              mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.comp
-          comp-p-d = ap (λ g. (⇓ g).f n) (comp-p (⇓ f))
+      pub idem_assoc : (s : Karoubi 𝒞) {Z : C} (h : s.X ⟶⟨ 𝒞 ⟩ Z) → s.p ≫ s.p ≫ h ≡ s.p ≫ h
+      idem_assoc s h = grind (idem, Reassoc.eq-whisker', Category.assoc)
 
-          pub comp-p-d_assoc : {Z : C} (h : Q.X.X n ⟶⟨ 𝒞 ⟩ Z)
-              → (⇓ (⇓ f).f).f n ≫ (⇓ Q.p).f n ≫ h ≡ (⇓ (⇓ f).f).f n ≫ h
-          comp-p-d_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' comp-p-d h
+      pub ext :
+          {P Q : Karoubi 𝒞} (h_X : P.X ≐ Q.X)
+          (h_p : P.p ≫ eq_to_hom (𝒞 ˢᵗ) h_X ≡ eq_to_hom (𝒞 ˢᵗ) h_X ≫ Q.p)
+          → P ≡ Q
+      ext {P} {Q} h_X h_p = dec (
+          Eq.rec⁰
+            {motive = λ X h. ∀₂ᵖ λ (p : X ⟶⟨ 𝒞 ⟩ X) (idem : p ≫ p ≐ p).
+              P.p ≫ eq_to_hom (𝒞 ˢᵗ) h ≡ᵖ eq_to_hom (𝒞 ˢᵗ) h ≫ p
+              →ᵖ P ≡ᵖ record { X = X; p = p; idem' = idem }}
+            (in_all₃ λ p idem h.
+              let E = eq_to_hom_refl {ℓ, κ} P.X in_refl in
+              in_eq (
+                subst (λ q. (i : q ≫ q ≐ q) → P ≡ record { X = P.X; p = q; idem' = i })
+                  (sym (Category.comp-id P.p)
+                    ∙ ap (P.p ≫◌) (sym E)
+                    ∙ out_eq h
+                    ∙ ap (◌≫ p) E
+                    ∙ Category.id-comp p)
+                  (λ _. refl) idem))
+            (out_eq h_X)
+          ⬝ Q.p
+          ⬝ in_eq (Idempotents.Karoubi.idem Q)
+          ⬝ in_eq h_p)
 
-          pub p_comm_f : (⇓ P.p).f n ≫ (⇓ (⇓ f).f).f n ≡ (⇓ (⇓ f).f).f n ≫ (⇓ Q.p).f n
-          unfolding CategoryStruct-comp
-              mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.comp
-          p_comm_f = ap (λ g. (⇓ g).f n) (p_comm (⇓ f))
+    -- A morphism `P ⟶ Q` in the category `Idempotents.Karoubi.category` is a morphism in the
+    -- underlying category `𝒞` which satisfies a relation, which in the preadditive case, expresses
+    -- that it induces a map between the corresponding "formal direct factors" and that it vanishes
+    -- on the complement formal direct factor.
+    pub record Hom {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : Karoubi 𝒞) : Type κ where
+      -- a morphism between the underlying objects
+      pub f : P.X ⟶⟨ 𝒞 ⟩ Q.X
+      -- compatibility of the given morphism with the given idempotents
+      pub comm' : P.p ≫ f ≫ Q.p ≐ f
 
-          pub p_comm_f_assoc : {Z : C} (h : Q.X.X n ⟶⟨ 𝒞 ⟩ Z)
-              → (⇓ P.p).f n ≫ (⇓ (⇓ f).f).f n ≫ h ≡ (⇓ (⇓ f).f).f n ≫ (⇓ Q.p).f n ≫ h
-          p_comm_f_assoc h =
-              sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' p_comm_f h ∙ Category.assoc _ _ h
+    pub mod Hom where
+      instance abbrev pub coded {ℓ κ} :
+          {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P Q : Karoubi 𝒞} → Coded (Hom P Q)
+      coded =
+          by_fields (_ × _) (λ s. (s.f, s.comm')) (λ t. record { f = t.0; comm' = t.1 })
+            λ _. Id.refl
 
-        mod _ (P : Karoubi (HomologicalComplexᶜ 𝒞 c)) (n : ι) where
-          pub p_idem : (⇓ P.p).f n ≫ (⇓ P.p).f n ≡ (⇓ P.p).f n
-          unfolding CategoryStruct-comp
-              mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.comp
-          p_idem i = (⇓ (idem P i)).f n
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+        pub comm : {P Q : Karoubi 𝒞} (f : Hom P Q) → P.p ≫ f.f ≫ Q.p ≡ f.f
+        comm f = dec f.comm'
 
-          pub p_idem_assoc :
-              {Z : C} (h : P.X.X n ⟶⟨ 𝒞 ⟩ Z) → (⇓ P.p).f n ≫ (⇓ P.p).f n ≫ h ≡ (⇓ P.p).f n ≫ h
-          p_idem_assoc h = rw Category.assoc at (Reassoc.eq-whisker' p_idem h)
+        pub ext : {P Q : Karoubi 𝒞} {x y : Hom P Q} (f : x.f ≡ y.f) → x ≡ y
+        ext {P} {Q} {x} {y} f =
+            subst (λ g. (c : El (P.p ≫ g ≫ Q.p ≡ᵖ g)) → x ≡ record { f = g; comm' = c }) f
+              (λ c. refl) y.comm'
 
-  pub mod KaroubiHomologicalComplexEquivalence where
-    pub mod Functor where
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {ι : Type μ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} where
-        mod _ (P : Karoubi (HomologicalComplexᶜ 𝒞 c)) where
-          -- The functor `Karoubi (HomologicalComplex C c) ⥤ HomologicalComplex (Karoubi C) c`,
-          -- on objects.
-          abbrev pub obj : HomologicalComplex (Karoubiᶜ 𝒞) c
-          obj = record {
-            X = λ n. record { X = P.X.X n; p = (⇓ P.p).f n; idem' = in_eq (e n) };
-            d = λ i j. record {
-              out = record {
-                f = (⇓ P.p).f i ≫ P.X.d i j;
-                comm' =
-                    unfold law in
-                    in_eq (
-                      rw (Category.assoc, ← HomologicalComplex.Hom.comm (⇓ P.p) i j,
-                        ← Category.assoc, e i, ← Category.assoc, e i));
-              };
-            };
-            shape' =
-                unfold law in
-                λ i j h. in_eq (Karoubi.hom-eq-zero_iff.1
-                    (rw (HomologicalComplex.shape P.X i j h, comp-zero)));
-            d_comp_d'' =
-                unfold law in
-                λ i j k _ _. in_eq (Karoubi.hom-eq-zero_iff.1 (
-                    simp (Karoubi.comp-f {C = C}, Category.assoc,
-                        HomologicalComplex.Hom.comm (⇓ P.p) j k,
-                        HomologicalComplex.d-comp-d_assoc {ι = ι} {V = C} {c = c},
-                        zero-comp {C = C} {X = P.X.X k} {Y = P.X.X k} {Z = P.X.X i},
-                        comp-zero {C = C} {X = P.X.X i} {Y = P.X.X i} {Z = P.X.X k})
-                      refl));
-          }
-            where
-              e : (n : ι) → (⇓ P.p).f n ≫ (⇓ P.p).f n ≡ (⇓ P.p).f n
-              e n = sym (HomologicalComplex.comp-f P.p P.p n) ∙ ap (λ x. (⇓ x).f n) (Karoubi.idem P)
+        pub ext_iff : {P Q : Karoubi 𝒞} {x y : Hom P Q} → x ≡ y ↔ x.f ≡ y.f
+        ext_iff = (ap λ z. z.f, ext)
 
-          pub obj-X-p : (n : ι) → (obj.X n).p ≡ (⇓ P.p).f n
-          obj-X-p n = refl
+        pub inhabited-comm :
+            ⦃paC : Preadditive 𝒞⦄ (P Q : Karoubi 𝒞) → P.p ≫ 𝟘 {α = P.X ⟶⟨ 𝒞 ⟩ Q.X} ≫ Q.p ≐ 𝟘
+        inhabited-comm P Q = rw (zero-comp {X = _}) (in_eq comp-zero)
 
-          pub obj-X-X : (n : ι) → (obj.X n).X ≡ P.X.X n
-          obj-X-X n = refl
-
-          pub obj-d-f : (i j : ι) → (⇓ (obj.d i j)).f ≡ (⇓ P.p).f i ≫ P.X.d i j
-          obj-d-f i j = refl
-
-        mod _ {P Q : Karoubi (HomologicalComplexᶜ 𝒞 c)}
-            (f : P ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ Q) where
-          pub map-comm :
-              (n : ι) → ((obj P).X n).p ≫ (⇓ (⇓ f).f).f n ≫ ((obj Q).X n).p ≐ (⇓ (⇓ f).f).f n
-          map-comm n =
-              in_eq
-                (simp (Karoubi.HomologicalComplex.comp-p-d, Karoubi.HomologicalComplex.p-comp-d))
-
-          pub map-comm' : (i j : ι)
-              → El (c.Rel i j)
-              → ⇑ {F = (obj P).X i ⟶⟨ Karoubiᶜ 𝒞 ⟩ (obj Q).X i} (record {
-                f = (⇓ (⇓ f).f).f i;
-                comm' =
-                    unfold law in
-                    in_eq (
-                      simp
-                        (Karoubi.HomologicalComplex.comp-p-d, Karoubi.HomologicalComplex.p-comp-d));
-              })
-                  ≫ (obj Q).d i j
-                ≐ (obj P).d i j
-                  ≫ ⇑ (record {
-                    f = (⇓ (⇓ f).f).f j;
-                    comm' =
-                        unfold law in
-                        in_eq (
-                          simp (Karoubi.HomologicalComplex.comp-p-d,
-                            Karoubi.HomologicalComplex.p-comp-d));
-                  })
-          map-comm' _ _ _ = in_eq (
-              simp (Karoubi.hom_ext_iff, Karoubi.comp-f,
-                HomologicalComplex.Hom.comm {ι = ι} ⦃𝒱 = 𝒞⦄ {c = _},
-                HomologicalComplex.Hom.comm_assoc {ι = ι} ⦃𝒱 = 𝒞⦄ {c = _},
-                Karoubi.HomologicalComplex.comp-p-d, Category.assoc,
-                Karoubi.HomologicalComplex.p-comp-d))
-
-          -- The functor `Karoubi (HomologicalComplex C c) ⥤ HomologicalComplex (Karoubi C) c`,
-          -- on morphisms.
-          unfoldable pub map : obj P ⟶⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ obj Q
-          map = ⇑ (record {
-            f = λ n. ⇑ (record { f = (⇓ (⇓ f).f).f n; comm' = map-comm n });
-            comm'' = map-comm';
-          })
-
-          pub map-f-f : (n : ι) → (⇓ ((⇓ map).f n)).f ≡ (⇓ (⇓ f).f).f n
-          unfolding map
-          map-f-f n = refl
-
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {c : ComplexShape ι} where
-        pub functor-map-id : (X : Karoubi (HomologicalComplexᶜ 𝒞 c))
-            → Functor.map (𝟙⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ X)
-              ≐ 𝟙⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ (Functor.obj X)
-        unfolding CategoryStruct-id HomologicalComplex.id Functor.map
-        functor-map-id _ = in_refl
-
-        pub functor-map-comp :
-            (X Y Z : Karoubi (HomologicalComplexᶜ 𝒞 c))
-            (f : X ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ Y)
-            (g : Y ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ Z)
-            → Functor.map (f ≫ g) ≐ Functor.map f ≫ Functor.map g
-        unfolding CategoryStruct-comp HomologicalComplex.comp Functor.map
-        functor-map-comp _ _ _ _ _ = in_refl
-
-      -- The functor `Idempotents.Karoubi (HomologicalComplex C c) ⥤ HomologicalComplex
-      -- (Karoubi C) c`.
-      abbrev pub functor {κ μ} :
-          (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃paC : Preadditive 𝒞⦄
-          {c : ComplexShape ι}
-          → Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⥤ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c
-      functor 𝒞 =
-          let instance i𝒞 = 𝒞 in
-          record {
-            obj = Functor.obj;
-            map = λ _ _ f. Functor.map f;
-            map_id' = functor-map-id;
-            map_comp' = functor-map-comp;
-          }
-
-      mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {c : ComplexShape ι} where
-        pub functor-map :
-            {X Y : Karoubi (HomologicalComplexᶜ 𝒞 c)}
-            (f : X ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ Y)
-            → functor 𝒞 $₁ f ≡ Functor.map f
-        functor-map f = refl
-
-        pub functor-obj :
-            (P : Karoubi (HomologicalComplexᶜ 𝒞 c)) → (functor 𝒞).obj P ≡ Functor.obj P
-        functor-obj P = refl
-
-    pub mod Inverse where
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {ι : Type μ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} where
-        mod _ (K : HomologicalComplex (Karoubiᶜ 𝒞) c) where
-          pub obj-d-comp-d' : (i j k : ι) → (⇓ (K.d i j)).f ≫ (⇓ (K.d j k)).f ≐ 𝟘
-          unfolding CategoryStruct-comp
-          obj-d-comp-d' i j k =
-              in_eq (Karoubi.hom-eq-zero_iff.0 (HomologicalComplex.d-comp-d K i j k))
-
-          -- The functor `HomologicalComplex (Karoubi C) c ⥤ Karoubi (HomologicalComplex C c)`,
-          -- on objects
-          abbrev pub obj : Karoubi (HomologicalComplexᶜ 𝒞 c)
-          obj = record {
-            X = record {
-              X = λ n. (K.X n).X;
-              d = λ i j. (⇓ (K.d i j)).f;
-              shape' = λ i j hij.
-                  in_eq ((Karoubi.hom-eq-zero_iff {f = K.d i j}).0 (dec (K.shape' i j hij)));
-              d_comp_d'' = λ i j k _ _. obj-d-comp-d' i j k;
-            };
-            p = record {
-              out = record {
-                f = λ n. (K.X n).p;
-                comm'' =
-                    unfold CategoryStruct-comp in
-                    λ _ _ _. in_eq (simp (Karoubi.p-comp, Karoubi.comp-p));
-              };
-            };
-            idem' =
-                unfold CategoryStruct-comp HomologicalComplex.comp in
-                in_eq (HomologicalComplex.hom_ext _ _ λ n. simp Karoubi.idem);
-          }
-
-          pub obj-X-X : (n : ι) → obj.X.X n ≡ (K.X n).X
-          obj-X-X n = refl
-
-          pub obj-X-d : (i j : ι) → obj.X.d i j ≡ (⇓ (K.d i j)).f
-          obj-X-d i j = refl
-
-          pub obj-p-f : (n : ι) → (⇓ obj.p).f n ≡ (K.X n).p
-          obj-p-f n = refl
-
-        mod _ {K L : HomologicalComplex (Karoubiᶜ 𝒞) c}
-            (f : K ⟶⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ L) where
-          -- The functor `HomologicalComplex (Karoubi C) c ⥤ Karoubi
-          -- (HomologicalComplex C c)`, on morphisms
-          unfoldable pub map : obj K ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ obj L
-          map = record {
-            out = record {
-              f = record {
-                out = record {
-                  f = λ n. (⇓ ((⇓ f).f n)).f;
-                  comm'' =
-                      unfold CategoryStruct-comp in
-                      λ i j hij.
-                        in_eq (Karoubi.hom_ext_iff.0 (HomologicalComplex.Hom.comm' (⇓ f) i j hij));
-                };
-              };
-              comm' = in_eq (
-                  HomologicalComplex.hom_ext _ _ λ n.
-                    rw (HomologicalComplex.comp-f, HomologicalComplex.comp-f)
-                      (out_eq (⇓ ((⇓ f).f n)).comm'));
-            };
-          }
-
-          pub map-f-f : (n : ι) → (⇓ (⇓ map).f).f n ≡ (⇓ ((⇓ f).f n)).f
-          unfolding map
-          map-f-f n = refl
-
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {c : ComplexShape ι} where
-        pub inverse-map-id : (X : HomologicalComplex (Karoubiᶜ 𝒞) c)
-            → Inverse.map (𝟙⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ X)
-              ≐ 𝟙⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ (Inverse.obj X)
-        unfolding CategoryStruct-id HomologicalComplex.id Inverse.map
-        inverse-map-id _ = in_refl
-
-        pub inverse-map-comp :
-            (X Y Z : HomologicalComplex (Karoubiᶜ 𝒞) c)
-            (f : X ⟶⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ Y)
-            (g : Y ⟶⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ Z)
-            → Inverse.map (f ≫ g) ≐ Inverse.map f ≫ Inverse.map g
-        unfolding CategoryStruct-comp HomologicalComplex.comp Inverse.map
-        inverse-map-comp _ _ _ _ _ = in_refl
-
-      -- The functor `HomologicalComplex (Karoubi C) c ⥤ Karoubi
-      -- (HomologicalComplex C c)`.
-      abbrev pub inverse {κ μ} :
-          (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃paC : Preadditive 𝒞⦄
-          {c : ComplexShape ι}
-          → HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⥤ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c)
-      inverse 𝒞 =
-          let instance i𝒞 = 𝒞 in
-          record {
-            obj = Inverse.obj;
-            map = λ _ _ f. Inverse.map f;
-            map_id' = inverse-map-id;
-            map_comp' = inverse-map-comp;
-          }
-
-      mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {c : ComplexShape ι} where
-        pub inverse-map :
-            {X Y : HomologicalComplex (Karoubiᶜ 𝒞) c}
-            (f : X ⟶⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ Y)
-            → inverse 𝒞 $₁ f ≡ Inverse.map f
-        inverse-map f = refl
-
-        pub inverse-obj :
-            (K : HomologicalComplex (Karoubiᶜ 𝒞) c) → (inverse 𝒞).obj K ≡ Inverse.obj K
-        inverse-obj K = refl
-
-        pub counit_iso-X-eq : (P : HomologicalComplex (Karoubiᶜ 𝒞) c)
-            → ((inverse 𝒞 ⋙ functor 𝒞).obj P).X ≐ ((𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c)).obj P).X
-        counit_iso-X-eq P = in_refl
-
-        pub counit_iso-d_comm : (P : HomologicalComplex (Karoubiᶜ 𝒞) c) (i j : ι)
-            → El (c.Rel i j)
-            → ((inverse 𝒞 {c = c} ⋙ functor 𝒞 {c = c}).obj P).d i j
-                ≫ eq_to_hom ((Karoubiᶜ 𝒞) ˢᵗ) (
-                    in_eq (
-                      congr_fun {f = ((inverse 𝒞 {c = c} ⋙ functor 𝒞 {c = c}).obj P).X}
-                        {g = ((𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c)).obj P).X} refl j))
-              ≐ eq_to_hom ((Karoubiᶜ 𝒞) ˢᵗ) (
-                  in_eq (
-                    congr_fun {f = ((inverse 𝒞 {c = c} ⋙ functor 𝒞 {c = c}).obj P).X}
-                      {g = ((𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c)).obj P).X} refl i))
-                ≫ ((𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c)).obj P).d i j
-        unfolding CategoryStruct-comp
-        counit_iso-d_comm P i j h = in_eq (
-            Karoubi.hom_ext_iff.1
-              let D = ((inverse 𝒞 ⋙ functor 𝒞).obj P).d i j in
-                ap (λ q. (⇓ D).f ≫ q) (hE _ _)
-                ∙ Karoubi.comp-p (⇓ D)
-                ∙ ap (λ q. q ≫ (⇓ (P.d i j)).f) (sym (hE _ _)))
-          where
-            hE : (Q : Karoubi 𝒞) (e : Q ≐ Q) → (⇓ (eq_to_hom (Karoubi.category ˢᵗ) e)).f ≡ Q.p
-            hE Q e =
-                Karoubi.eq_to_hom-f (dec e)
-                ∙ ap (λ q. Q.p ≫ q) (eq_to_hom_refl Q.X in_refl)
-                ∙ Category.comp-id Q.p
-
-        pub counit_iso-map-eq :
-            (X Y : HomologicalComplex (Karoubiᶜ 𝒞) c)
-            (f : X ⟶⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩ Y)
-            → (inverse 𝒞 ⋙ functor 𝒞) $₁ f
-              ≐ eq_to_hom ((HomologicalComplexᶜ (Karoubiᶜ 𝒞) c) ˢᵗ) (
-                  in_eq (HomologicalComplex.ext (counit_iso-X-eq X) (recode (counit_iso-d_comm X))))
-                ≫ 𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c) $₁ f
-                ≫ eq_to_hom ((HomologicalComplexᶜ (Karoubiᶜ 𝒞) c) ˢᵗ) (
-                    in_eq (sym
-                      (HomologicalComplex.ext (counit_iso-X-eq Y) (recode (counit_iso-d_comm Y)))))
-        unfolding Functor.map Inverse.map
-        counit_iso-map-eq X Y f = in_eq (
-            HomologicalComplex.hom_ext _ _ λ n. Karoubi.hom_ext _ _ (
-              sym (
-                ap (λ z. (⇓ z).f) (hc f (e X) (sym (e Y)) n)
-                ∙ k ((⇓ f).f n) (ap (λ x. x.X n) (e X)) (ap (λ x. x.X n) (sym (e Y))))))
-          where
-            e : (P : HomologicalComplex (Karoubi.category ⦃𝒞 = 𝒞⦄) c)
-                → (inverse 𝒞 ⋙ functor 𝒞).obj P
-                  ≡ (𝟭 (HomologicalComplexᶜ (Karoubi.category ⦃𝒞 = 𝒞⦄) c)).obj P
-            e P = HomologicalComplex.ext (dec (counit_iso-X-eq P)) (recode (counit_iso-d_comm P))
-
-            hE : {Q : Karoubi 𝒞} (e1 : Q ≡ Q)
-                → (⇓ (eq_to_hom (Karoubi.category ˢᵗ) (in_eq e1))).f ≡ Q.p
-            hE {Q} e1 =
-                Karoubi.eq_to_hom-f (in_eq e1)
-                ∙ ap (λ q. Q.p ≫ q) (eq_to_hom_refl Q.X in_refl)
-                ∙ Category.comp-id ⦃i = 𝒞⦄ Q.p
-
-            k : {P Q : Karoubi 𝒞} (g : P ⟶⟨ Karoubi.category ⟩ Q) (e1 : P ≡ P) (e2 : Q ≡ Q)
-                → (⇓ (
-                    eq_to_hom (Karoubi.category ˢᵗ) (in_eq e1)
-                    ≫ g
-                    ≫ eq_to_hom (Karoubi.category ˢᵗ) (in_eq e2))).f
-                  ≡ (⇓ g).f
-            k g e1 e2 = rw (Karoubi.comp-f {ℓ, κ}, Karoubi.comp-f {ℓ, κ}, hE e1, hE e2,
-                Karoubi.comp-p (⇓ g), Karoubi.p-comp (⇓ g))
-
-            hc :
-                {K1 K2 L1 L2 : HomologicalComplex (Karoubi.category ⦃𝒞 = 𝒞⦄) c}
-                (g : K2 ⟶⟨ HomologicalComplexᶜ (Karoubi.category ⦃𝒞 = 𝒞⦄) c ⟩ L1) (e1 : K1 ≡ K2)
-                (e2 : L1 ≡ L2) (n : ι)
-                → (⇓ (
-                      eq_to_hom (HomologicalComplexᶜ (Karoubi.category ⦃𝒞 = 𝒞⦄) c ˢᵗ) (in_eq e1)
-                      ≫ g
-                      ≫ eq_to_hom
-                          (HomologicalComplexᶜ (Karoubi.category ⦃𝒞 = 𝒞⦄) c ˢᵗ)
-                          (in_eq e2))).f
-                    n
-                  ≡ eq_to_hom (Karoubi.category ⦃𝒞 = 𝒞⦄ ˢᵗ) (in_eq (ap (λ x. x.X n) e1))
-                    ≫ (⇓ g).f n
-                    ≫ eq_to_hom (Karoubi.category ⦃𝒞 = 𝒞⦄ ˢᵗ) (in_eq (ap (λ x. x.X n) e2))
-            hc g e1 e2 n =
-                rw (HomologicalComplex.comp-f, HomologicalComplex.comp-f)
-                  (ap₂ (λ a b. a ≫ (⇓ g).f n ≫ b) (HomologicalComplex.eq_to_hom-f (in_eq e1) n)
-                    (HomologicalComplex.eq_to_hom-f (in_eq e2) n))
-
-        pub counit_iso-functor-eq : inverse 𝒞 ⋙ functor 𝒞 ≐ 𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c)
-        counit_iso-functor-eq = in_eq (
-            Root.Functor.ext
-              (λ P. HomologicalComplex.ext (in_refl) λ i j a.
-                out_eq
-                  unfold CategoryStruct-comp in
-                    let hE : (Q : Karoubi 𝒞) (e : Q ≐ Q)
-                        → (⇓ (eq_to_hom (Karoubi.category ˢᵗ) e)).f ≡ Q.p =
-                      λ Q e.
-                        Karoubi.eq_to_hom-f (dec e)
-                        ∙ ap (λ q. Q.p ≫ q) (eq_to_hom_refl Q.X in_refl)
-                        ∙ Category.comp-id Q.p in
-                    in_eq (
-                      Karoubi.hom_ext_iff.1
-                        let D = ((inverse 𝒞 ⋙ functor 𝒞).obj P).d i j in
-                          ap (λ q. (⇓ D).f ≫ q) (hE _ _)
-                          ∙ Karoubi.comp-p (⇓ D)
-                          ∙ ap (λ q. q ≫ (⇓ (P.d i j)).f) (sym (hE _ _))))
-              λ X Y f. out_eq (counit_iso-map-eq X Y f))
-
-    -- The counit isomorphism of the equivalence
-    -- `Idempotents.Karoubi (HomologicalComplex C c) ≌ HomologicalComplex (Karoubi C) c`.
-    unfoldable pub counit_iso {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
-        ⦃paC : Preadditive 𝒞⦄ {c : ComplexShape ι}
-        → inverse 𝒞 ⋙ functor 𝒞 ≅ᶠ 𝟭 (HomologicalComplexᶜ (Karoubiᶜ 𝒞) c)
-    counit_iso 𝒞 {c} =
-        let instance i𝒞 = 𝒞 in
-        eq_to_iso
-          (HomologicalComplexᶜ (Karoubi.category ⦃𝒞 = 𝒞⦄) c
-            ⥤ᶜ HomologicalComplexᶜ (Karoubi.category ⦃𝒞 = 𝒞⦄) c)
-          (in_eq (
-            Root.Functor.ext
-              (λ P. HomologicalComplex.ext (in_refl) λ i j a. out_eq (counit_iso-d_comm P i j a))
-              λ X Y f. out_eq (counit_iso-map-eq X Y f)))
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        {ι : Type μ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} where
-      pub counit_iso-hom :
-          (counit_iso 𝒞).hom
-          ≡ eq_to_hom
-              ((HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⥤ᶜ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c) ˢᵗ)
-              counit_iso-functor-eq
-      unfolding counit_iso eq_to_iso
-      counit_iso-hom = refl
-
-      pub counit_iso-inv :
-          (counit_iso 𝒞).inv
-          ≡ eq_to_hom
-              ((HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⥤ᶜ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c) ˢᵗ)
-              (in_eq (sym (dec counit_iso-functor-eq)))
-      unfolding counit_iso eq_to_iso
-      counit_iso-inv = refl
-
-      pub unit_iso-comm : (P : Karoubi (HomologicalComplexᶜ 𝒞 c))
-          → ((𝟭 (Karoubiᶜ (HomologicalComplexᶜ 𝒞 c))).obj P).p
-              ≫ ⇑ (record {
-                f = λ n. (⇓ P.p).f n;
-                comm'' =
-                    unfold law in
-                    λ _ _ _. in_eq (
-                      rw (HomologicalComplex.Hom.comm, HomologicalComplex.Hom.comm_assoc,
-                        Karoubi.HomologicalComplex.p_idem));
-              })
-              ≫ ((functor 𝒞 ⋙ inverse 𝒞).obj P).p
-            ≐ ⇑ (record {
-              f = λ n. (⇓ P.p).f n;
-              comm'' =
-                  unfold law in
-                  λ _ _ _. in_eq (
-                    rw (HomologicalComplex.Hom.comm, HomologicalComplex.Hom.comm_assoc,
-                      Karoubi.HomologicalComplex.p_idem));
-            })
-      unfolding HomologicalComplex.comp
-      unit_iso-comm P = in_eq (
-          HomologicalComplex.hom_ext _ _ λ _.
-            unfold CategoryStruct-comp in
-            rw (Karoubi.HomologicalComplex.p_idem, Karoubi.HomologicalComplex.p_idem))
-
-      pub unit_iso-naturality :
-          (P Q : Karoubi (HomologicalComplexᶜ 𝒞 c))
-          (φ : P ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ⟩ Q)
-          → 𝟭 (Karoubiᶜ (HomologicalComplexᶜ 𝒞 c)) $₁ φ
-              ≫ ⇑ (record {
-                f = ⇑ (record {
-                  f = λ n. (⇓ Q.p).f n;
-                  comm'' =
-                      unfold law in
-                      λ _ _ _. in_eq (
-                        rw (HomologicalComplex.Hom.comm, HomologicalComplex.Hom.comm_assoc,
-                          Karoubi.HomologicalComplex.p_idem));
-                });
-                comm' = unit_iso-comm Q;
-              })
-            ≐ ⇑ (record {
-              f = ⇑ (record {
-                f = λ n. (⇓ P.p).f n;
-                comm'' =
-                    unfold law in
-                    λ _ _ _. in_eq (
-                      rw (HomologicalComplex.Hom.comm, HomologicalComplex.Hom.comm_assoc,
-                        Karoubi.HomologicalComplex.p_idem));
-              });
-              comm' = unit_iso-comm P;
-            })
-              ≫ (functor 𝒞 ⋙ inverse 𝒞) $₁ φ
-      unfolding CategoryStruct-comp HomologicalComplex.comp Functor.map Inverse.map
-      unit_iso-naturality P Q φ = in_eq (
-          Karoubi.hom_ext _ _ (
-            HomologicalComplex.hom_ext _ _ λ n.
-              Karoubi.HomologicalComplex.comp-p-d φ n
-              ∙ sym (Karoubi.HomologicalComplex.p-comp-d φ n)))
-
-      pub unit_iso-p-d_comm : (P : Karoubi (HomologicalComplexᶜ 𝒞 c)) (i j : ι)
-          → (⇓ P.p).f i ≫ ((𝟭 (Karoubiᶜ (HomologicalComplexᶜ 𝒞 c))).obj P).X.d i j
-            ≐ ((functor 𝒞 ⋙ inverse 𝒞).obj P).X.d i j ≫ (⇓ P.p).f j
-      unit_iso-p-d_comm P i j =
-          in_eq
-            (rw (HomologicalComplex.Hom.comm, Category.assoc, Karoubi.HomologicalComplex.p_idem))
-
-      pub unit_iso-p_comm : (P : Karoubi (HomologicalComplexᶜ 𝒞 c))
-          → ((functor 𝒞 ⋙ inverse 𝒞).obj P).p
-              ≫ ⇑
-                  {F = ((functor 𝒞 ⋙ inverse 𝒞).obj P).X
-                    ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ ((𝟭 (Karoubiᶜ (HomologicalComplexᶜ 𝒞 c))).obj P).X}
-                  (record { f = λ n. (⇓ P.p).f n; comm'' = λ i j _. unit_iso-p-d_comm P i j })
-              ≫ ((𝟭 (Karoubiᶜ (HomologicalComplexᶜ 𝒞 c))).obj P).p
-            ≐ ⇑ (record { f = λ n. (⇓ P.p).f n; comm'' = λ i j _. unit_iso-p-d_comm P i j })
-      unfolding HomologicalComplex.comp
-      unit_iso-p_comm P = in_eq (
-          HomologicalComplex.hom_ext _ _ λ _.
-            unfold CategoryStruct-comp in
-            rw (Karoubi.HomologicalComplex.p_idem, Karoubi.HomologicalComplex.p_idem))
-
-    -- The unit isomorphism of the equivalence
-    -- `Idempotents.Karoubi (HomologicalComplex C c) ≌ HomologicalComplex (Karoubi C) c`.
-    unfoldable pub unit_iso {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
-        ⦃paC : Preadditive 𝒞⦄ {c : ComplexShape ι}
-        → 𝟭 (Karoubiᶜ (HomologicalComplexᶜ 𝒞 c)) ≅ᶠ functor 𝒞 ⋙ inverse 𝒞
-    unfolding CategoryStruct-comp CategoryStruct-id HomologicalComplex.comp
-    unit_iso 𝒞 {ι} {c} =
-        let instance i𝒞 = 𝒞 in
-        record {
-          hom = ⇑ (record {
-            app = λ P. ⇑ (record {
-              f = ⇑ (record {
-                f = λ n. (⇓ P.p).f n;
-                comm'' = λ i j _. in_eq (
-                    rw (HomologicalComplex.Hom.comm {ι = ι} ⦃𝒱 = 𝒞⦄ {c = _},
-                      HomologicalComplex.Hom.comm_assoc {ι = ι} ⦃𝒱 = 𝒞⦄ {c = _},
-                      Karoubi.HomologicalComplex.p_idem));
-              });
-              comm' = in_eq (
-                  HomologicalComplex.hom_ext _ _
-                    λ _. rw (Karoubi.HomologicalComplex.p_idem, Karoubi.HomologicalComplex.p_idem));
-            });
-            naturality' = enc (unit_iso-naturality ⦃𝒞 = 𝒞⦄ {c = c});
-          });
-          inv = record {
-            out = record {
-              app = λ P. ⇑ (record {
-                f = ⇑ (record {
-                  f = λ n. (⇓ P.p).f n;
-                  comm'' = λ i j _. in_eq (
-                      rw (HomologicalComplex.Hom.comm {ι = ι} ⦃𝒱 = 𝒞⦄ {c = _}, Category.assoc,
-                        Karoubi.HomologicalComplex.p_idem));
-                });
-                comm' = in_eq (
-                    HomologicalComplex.hom_ext _ _ λ _.
-                      rw (Karoubi.HomologicalComplex.p_idem, Karoubi.HomologicalComplex.p_idem));
-              });
-              naturality' =
-                  unfold Functor.map Inverse.map in
-                  enc
-                    {P = (P Q : Karoubi (HomologicalComplexᶜ 𝒞 c))
-                        (φ : P ⟶⟨ Karoubi.category ⦃𝒞 = HomologicalComplexᶜ 𝒞 c⦄ ⟩ Q)
-                      → (functor 𝒞 {c = c} ⋙ inverse 𝒞 {c = c}) $₁ φ
-                          ≫ ⇑
-                              {F = (functor 𝒞 {c = c} ⋙ inverse 𝒞 {c = c}).obj Q
-                                ⟶⟨ Karoubi.category ⦃𝒞 = HomologicalComplexᶜ 𝒞 c⦄ ⟩
-                                  (𝟭 (Karoubi.category ⦃𝒞 = HomologicalComplexᶜ 𝒞 c⦄)).obj Q}
-                              (record {
-                                f = ⇑ (record {
-                                  f = λ n. (⇓ Q.p).f n;
-                                  comm'' = λ i j _. unit_iso-p-d_comm Q i j;
-                                });
-                                comm' = unit_iso-p_comm Q;
-                              })
-                        ≐ ⇑
-                            {F = (functor 𝒞 {c = c} ⋙ inverse 𝒞 {c = c}).obj P
-                              ⟶⟨ Karoubi.category ⦃𝒞 = HomologicalComplexᶜ 𝒞 c⦄ ⟩
-                                (𝟭 (Karoubi.category ⦃𝒞 = HomologicalComplexᶜ 𝒞 c⦄)).obj P}
-                            (record {
-                              f = ⇑ (record {
-                                f = λ n. (⇓ P.p).f n;
-                                comm'' = λ i j _. unit_iso-p-d_comm P i j;
-                              });
-                              comm' = unit_iso-p_comm P;
-                            })
-                          ≫ 𝟭 (Karoubi.category ⦃𝒞 = HomologicalComplexᶜ 𝒞 c⦄) $₁ φ}
-                    λ P Q φ. in_eq (
-                      Karoubi.hom_ext _ _ (
-                        HomologicalComplex.hom_ext _ _
-                          λ n. sym (Karoubi.HomologicalComplex.p_comm_f φ n)));
-            };
+        instance abbrev pub inhabited :
+            ⦃paC : Preadditive 𝒞⦄ (P Q : Karoubi 𝒞) → Inhabited (Hom P Q)
+        inhabited P Q = record {
+          default = record {
+            f = 𝟘;
+            comm' = unfold law in rw (zero-comp {X = _}) (in_eq comp-zero);
           };
-          hom_inv_id' = in_eq (NatTrans.ext' (
-                fun_ext λ P.
-                  Karoubi.hom_ext _ _
-                    (HomologicalComplex.hom_ext _ _ λ n. Karoubi.HomologicalComplex.p_idem P n)));
-          inv_hom_id' = in_eq (NatTrans.ext' (
-                fun_ext λ P.
-                  Karoubi.hom_ext _ _
-                    (HomologicalComplex.hom_ext _ _ λ n. Karoubi.HomologicalComplex.p_idem P n)));
         }
 
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        {ι : Type μ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} (P : Karoubi (HomologicalComplexᶜ 𝒞 c))
-        (n : ι) where
-      pub unit_iso-inv-app-f-f : (⇓ (⇓ ((⇓ (unit_iso 𝒞 {c = c}).inv).app P)).f).f n ≡ (⇓ P.p).f n
-      unfolding unit_iso
-      unit_iso-inv-app-f-f = refl
+    from Hom use coded as Hom-coded, inhabited as Hom-inhabited
 
-      pub unit_iso-hom-app-f-f : (⇓ (⇓ ((⇓ (unit_iso 𝒞 {c = c}).hom).app P)).f).f n ≡ (⇓ P.p).f n
-      unfolding unit_iso
-      unit_iso-hom-app-f-f = refl
+    pub category-comm {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : Karoubi 𝒞) → P.p ≫ P.p ≫ P.p ≐ P.p
+    category-comm P = rw (out_eq P.idem') P.idem'
 
-  pub karoubi_homological_complex_equivalence-functor-unit_iso-comp {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {ι : Type μ}
-      ⦃cι : Coded ι⦄ (c : ComplexShape ι) (X : Karoubi (HomologicalComplexᶜ 𝒞 c))
-      → KaroubiHomologicalComplexEquivalence.functor 𝒞
-            $₁ (⇓ (KaroubiHomologicalComplexEquivalence.unit_iso 𝒞 {c = c}).hom).app X
-          ≫ (⇓ (KaroubiHomologicalComplexEquivalence.counit_iso 𝒞 {c = c}).hom).app
-              ((KaroubiHomologicalComplexEquivalence.functor 𝒞 {c = c}).obj X)
-        ≐ 𝟙⟨ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c ⟩
-            ((KaroubiHomologicalComplexEquivalence.functor 𝒞 {c = c}).obj X)
-  unfolding CategoryStruct-comp CategoryStruct-id HomologicalComplex.comp HomologicalComplex.id
-      KaroubiHomologicalComplexEquivalence.Functor.map
-      KaroubiHomologicalComplexEquivalence.counit_iso KaroubiHomologicalComplexEquivalence.unit_iso
-      eq_to_iso
-  karoubi_homological_complex_equivalence-functor-unit_iso-comp C ⦃𝒞⦄ c X = in_eq (
-      HomologicalComplex.hom_ext _ _ λ n.
-        Karoubi.hom_ext _ _
-          let h : KaroubiHomologicalComplexEquivalence.inverse 𝒞
-                  ⋙ KaroubiHomologicalComplexEquivalence.functor 𝒞
-                ≡ 𝟭 (HomologicalComplexᶜ Karoubi.category c) =
-              dec (KaroubiHomologicalComplexEquivalence.counit_iso-functor-eq ⦃𝒞 = 𝒞⦄ {c = c}) in
-            let Y = (KaroubiHomologicalComplexEquivalence.functor 𝒞).obj X in
-            let d : (⇓ X.p).f n ≫ eq_to_hom (𝒞 ˢᵗ) in_refl ≡ (⇓ X.p).f n =
-              ap (λ z. (⇓ X.p).f n ≫ z) (eq_to_hom_refl (X.X.X n) in_refl) ∙ Category.comp-id _ in
-            ap (λ z. (⇓ X.p).f n ≫ z)
-              (ap (λ z. (⇓ ((⇓ z).f n)).f) (eq_to_hom-app (in_eq h) Y)
-                ∙ ap (λ z. (⇓ z).f)
-                    (HomologicalComplex.eq_to_hom-f {V = Karoubi 𝒞} ⦃𝒱 = Karoubi.category⦄
-                      (in_eq (Functor.congr_obj h Y)) n)
-                ∙ Karoubi.eq_to_hom-f ⦃𝒞 = 𝒞⦄ (in_eq (ap (λ x. x.X n) (Functor.congr_obj h Y)))
-                ∙ d)
-            ∙ Karoubi.HomologicalComplex.p_idem X n)
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P Q : Karoubi 𝒞}
+        (f : Hom P Q) where
+      pub p-comp : P.p ≫ f.f ≡ f.f
+      p-comp =
+          ap (P.p ≫◌) (sym (Hom.comm f))
+          ∙ sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ (f.f ≫ Q.p)) (idem P)
+          ∙ Hom.comm f
 
-  -- The equivalence `Idempotents.Karoubi (HomologicalComplex C c) ≌ HomologicalComplex
-  -- (Karoubi C) c`.
-  abbrev pub karoubi_homological_complex_equivalence {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃paC : Preadditive 𝒞⦄ (c : ComplexShape ι)
-      → Karoubiᶜ (HomologicalComplexᶜ 𝒞 c) ≌ HomologicalComplexᶜ (Karoubiᶜ 𝒞) c
-  karoubi_homological_complex_equivalence {C} 𝒞 c = record {
-    functor = KaroubiHomologicalComplexEquivalence.functor 𝒞;
-    inverse = KaroubiHomologicalComplexEquivalence.inverse 𝒞;
-    unit_iso = KaroubiHomologicalComplexEquivalence.unit_iso 𝒞;
-    counit_iso = KaroubiHomologicalComplexEquivalence.counit_iso 𝒞;
-    functor_unit_iso_comp' =
-        karoubi_homological_complex_equivalence-functor-unit_iso-comp C ⦃𝒞 = 𝒞⦄ c;
+      pub p-comp_assoc : {Z : C} (h : Q.X ⟶⟨ 𝒞 ⟩ Z) → P.p ≫ f.f ≫ h ≡ f.f ≫ h
+      p-comp_assoc h = rw (← Category.assoc) (Reassoc.eq-whisker' p-comp h)
+
+      pub comp-p : f.f ≫ Q.p ≡ f.f
+      comp-p =
+          ap (◌≫ Q.p) (sym (Hom.comm f))
+          ∙ Category.assoc _ _ _
+          ∙ ap (P.p ≫◌) (Category.assoc _ _ _ ∙ ap (f.f ≫◌) (idem Q))
+          ∙ Hom.comm f
+
+      pub comp-p_assoc : {Z : C} (h : Q.X ⟶⟨ 𝒞 ⟩ Z) → f.f ≫ Q.p ≫ h ≡ f.f ≫ h
+      comp-p_assoc h = rw (← Category.assoc) (Reassoc.eq-whisker' comp-p h)
+
+      pub p_comm : P.p ≫ f.f ≡ f.f ≫ Q.p
+      p_comm = simp (Up.Karoubi.Idempotents.Karoubi.p-comp, Up.Karoubi.Idempotents.Karoubi.comp-p)
+
+      pub p_comm_assoc : {Z : C} (h : Q.X ⟶⟨ 𝒞 ⟩ Z) → P.p ≫ f.f ≫ h ≡ f.f ≫ Q.p ≫ h
+      p_comm_assoc h =
+          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' p_comm h ∙ Category.assoc _ _ _
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub comp_proof :
+          {P Q R : Karoubi 𝒞} (g : Hom Q R) (f : Hom P Q) → P.p ≫ (f.f ≫ g.f) ≫ R.p ≡ f.f ≫ g.f
+      comp_proof g f = simp (p-comp_assoc, comp-p, Category.assoc)
+
+      pub category-id-comp :
+          (X Y : Karoubi 𝒞) (f : X ⟶q⟨ Quiver.mk (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ Y)
+          → ◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                comp = λ _ _ _ f g.
+                    ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+              }⦄
+              (𝟙ᶜ
+                ⦃catC = record {
+                  to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                  id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                  comp = λ _ _ _ f g.
+                      ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+                }⦄
+                X)
+              f
+            ≐ f
+      unfolding CategoryStruct-comp CategoryStruct-id
+      category-id-comp x x' x'' = in_eq (
+          ap {B = x ⟶q⟨ Quiver.mk {ℓ ⊔ κ, κ} (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ x'}
+            (λ (x : Hom x x'). ⇑ x) {y = ⇓ x''} (Hom.ext (p-comp (⇓ x''))))
+
+      pub category-comp-id :
+          (X Y : Karoubi 𝒞) (f : X ⟶q⟨ Quiver.mk (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ Y)
+          → ◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                comp = λ _ _ _ f g.
+                    ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+              }⦄
+              f
+              (𝟙ᶜ
+                ⦃catC = record {
+                  to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                  id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                  comp = λ _ _ _ f g.
+                      ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+                }⦄
+                Y)
+            ≐ f
+      unfolding CategoryStruct-comp CategoryStruct-id
+      category-comp-id x x' x'' = in_eq (
+          ap {B = x ⟶q⟨ Quiver.mk {ℓ ⊔ κ, κ} (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ x'}
+            (λ (x : Hom x x'). ⇑ x) {y = ⇓ x''} (Hom.ext (comp-p (⇓ x''))))
+
+      pub category-assoc :
+          (W X Y Z : Karoubi 𝒞) (f : W ⟶q⟨ Quiver.mk (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ X)
+          (g : X ⟶q⟨ Quiver.mk (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ Y)
+          (h : Y ⟶q⟨ Quiver.mk (λ (a a' : Karoubi 𝒞). ⟨ Hom a a' ⟩) ⟩ Z)
+          → ◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                comp = λ _ _ _ f g.
+                    ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+              }⦄
+              (◌≫◌
+                ⦃catC = record {
+                  to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                  id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                  comp = λ _ _ _ f g.
+                      ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+                }⦄
+                f g)
+              h
+            ≐ ◌≫◌
+                ⦃catC = record {
+                  to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                  id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                  comp = λ _ _ _ f g.
+                      ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+                }⦄
+                f
+                (◌≫◌
+                  ⦃catC = record {
+                    to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+                    id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+                    comp = λ _ _ _ f g.
+                        ⇑ (record {
+                          f = (⇓ f).f ≫ (⇓ g).f;
+                          comm' = in_eq (comp_proof (⇓ g) (⇓ f));
+                        });
+                  }⦄
+                  g h)
+      unfolding CategoryStruct-comp
+      category-assoc x _ _ x' x'' x₃ x₄ =
+          in_eq (ap (λ x. ⇑ x) (Hom.ext (Category.assoc (⇓ x'').f (⇓ x₃).f (⇓ x₄).f)))
+
+      -- The category structure on the karoubi envelope of a category.
+      instance abbrev pub category : Category {ℓ ⊔ κ, κ} (Karoubi 𝒞)
+      category = record {
+        to_category_struct = record {
+          to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+          id = λ P. ⇑ (record { f = P.p; comm' = category-comm P });
+          comp = λ _ _ _ f g.
+              ⇑ (record { f = (⇓ f).f ≫ (⇓ g).f; comm' = in_eq (comp_proof (⇓ g) (⇓ f)) });
+        };
+        id_comp' = category-id-comp;
+        comp_id' = category-comp-id;
+        assoc' = category-assoc;
+      }
+
+  from Karoubi use coded as Karoubi-coded, category as Karoubi-category
+  from Karoubi.Hom use coded as Karoubi-Hom-coded, inhabited as Karoubi-Hom-inhabited
+
+pub from Idempotents.Karoubi use
+    coded as Idempotents-Karoubi-coded, category as Idempotents-Karoubi-category
+pub from Idempotents.Karoubi.Hom use
+    coded as Idempotents-Karoubi-Hom-coded, inhabited as Idempotents-Karoubi-Hom-inhabited
+
+abbrev pub Karoubiᶜ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    → Category {ℓ ⊔ κ, κ} (Idempotents.Karoubi 𝒞)
+Karoubiᶜ 𝒞 = Idempotents.Karoubi.category ⦃𝒞 = 𝒞⦄
+
+pub mod Idempotents where
+  pub mod Karoubi where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {P : Karoubi 𝒞} where
+        pub hom_ext_iff : {Q : Karoubi 𝒞} {f g : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q} → f ≡ g ↔ (⇓ f).f ≡ (⇓ g).f
+        hom_ext_iff {f} {g} = (λ h. rw h, λ x i. ⇑ (Hom.ext {x = ⇓ f} {y = ⇓ g} x i))
+
+        pub hom_ext_iffᵖ : {Q : Karoubi 𝒞} {f g : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q} → f ≡ᵖ g ≡ (⇓ f).f ≡ᵖ (⇓ g).f
+        hom_ext_iffᵖ {f} {g} = eqv (hom_ext_iff {f = f} {g = g})
+
+        pub hom_ext : {Q : Karoubi 𝒞} (f g : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) (h : (⇓ f).f ≡ (⇓ g).f) → f ≡ g
+        hom_ext f g h = hom_ext_iff.1 h
+
+        pub comp-f : {Q R : Karoubi 𝒞} (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) (g : Q ⟶⟨ Karoubiᶜ 𝒞 ⟩ R)
+            → (⇓ (f ≫ g)).f ≡ (⇓ f).f ≫ (⇓ g).f
+        unfolding CategoryStruct-comp
+        comp-f f g = refl
+
+        pub id-f : (⇓ (𝟙⟨ Karoubiᶜ 𝒞 ⟩ P)).f ≡ P.p
+        unfolding CategoryStruct-id
+        id-f = refl
+
+      pub coe-X : (X : C) → (mk X (𝟙⟨ 𝒞 ⟩ X) unfold law in rw Category.comp-id in_refl).X ≡ X
+      coe-X X = search
+
+      pub coe-p : (X : C) → (mk X (𝟙⟨ 𝒞 ⟩ X) unfold law in rw Category.comp-id in_refl).p ≡ 𝟙⟨ 𝒞 ⟩ X
+      coe-p X = refl
+
+      pub eq_to_hom-f : {P Q : Karoubi 𝒞} (h : P ≐ Q)
+          → (⇓ (eq_to_hom ((Karoubiᶜ 𝒞) ˢᵗ) h)).f
+            ≡ P.p ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ (a : Karoubi 𝒞). a.X) (out_eq h)))
+      eq_to_hom-f {P} {Q} h = dec (
+          Eq.rec⁰
+            {motive = λ Q h.
+              (⇓ (eq_to_hom (category ˢᵗ) h)).f
+              ≡ᵖ P.p ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ (a : Karoubi 𝒞). a.X) (out_eq h)))}
+            (in_eq (
+              ap (λ f. (⇓ f).f) (eq_to_hom_refl {ℓ ⊔ κ, κ} P in_refl)
+              ∙ rw id-f (sym (ap (P.p ≫◌) (eq_to_hom_refl P.X in_refl) ∙ Category.comp-id P.p))))
+            (out_eq h))
+
+  pub to_karoubi-comm {ℓ κ} :
+      (C : Type ℓ) ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → 𝟙⟨ 𝒞 ⟩ X ≫ f ≫ 𝟙⟨ 𝒞 ⟩ Y ≐ f
+  to_karoubi-comm C ⦃𝒞⦄ {X} {Y} f =
+      in_eq (simp (out_eq (𝒞.comp_id' X Y f), out_eq (𝒞.id_comp' X Y f)))
+
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub to_karoubi-map-id : (X : C)
+        → ⇑ (record {
+          f = 𝟙⟨ 𝒞 ⟩ X;
+          comm' = unfold law in in_eq (simp (Category.comp-id (𝟙⟨ 𝒞 ⟩ X), Category.id-comp));
+        })
+          ≐ 𝟙⟨ Karoubiᶜ 𝒞 ⟩
+              (record { X = X; p = 𝟙⟨ 𝒞 ⟩ X; idem' = unfold law in rw Category.comp-id in_refl })
+    unfolding CategoryStruct-id
+    to_karoubi-map-id = λ _. in_refl
+
+    pub to_karoubi-map-comp : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        → ⇑
+            {F = record { X = X; p = 𝟙⟨ 𝒞 ⟩ X; idem' = unfold law in rw Category.comp-id in_refl }
+              ⟶⟨ Karoubiᶜ 𝒞 ⟩ record {
+                X = Z;
+                p = 𝟙⟨ 𝒞 ⟩ Z;
+                idem' = unfold law in rw Category.comp-id in_refl;
+              }}
+            (record {
+              f = f ≫ g;
+              comm' = unfold law in in_eq (simp (Category.comp-id, Category.id-comp));
+            })
+          ≐ ⇑
+              {F = record { X = X; p = 𝟙⟨ 𝒞 ⟩ X; idem' = unfold law in rw Category.comp-id in_refl }
+                ⟶⟨ Karoubiᶜ 𝒞 ⟩ record {
+                  X = Y;
+                  p = 𝟙⟨ 𝒞 ⟩ Y;
+                  idem' = unfold law in rw Category.comp-id in_refl;
+                }}
+              (record {
+                f = f;
+                comm' = unfold law in in_eq (simp (Category.comp-id, Category.id-comp));
+              })
+            ≫ ⇑ (record {
+              f = g;
+              comm' = unfold law in in_eq (simp (Category.comp-id, Category.id-comp));
+            })
+    unfolding CategoryStruct-comp
+    to_karoubi-map-comp = λ _ _ _ _ _. in_refl
+
+  -- The obvious fully faithful functor `to_karoubi` sends an object `X : C` to the
+  -- obvious formal direct factor of `X` given by `𝟙ᶜ X`.
+  abbrev pub to_karoubi {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → 𝒞 ⥤ Karoubiᶜ 𝒞
+  to_karoubi {C} 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = λ X. record { X = X; p = 𝟙⟨ 𝒞 ⟩ X; idem' = Karoubi.has_coe-idem X };
+        map = λ _ _ f. ⇑ (record { f = f; comm' = to_karoubi-comm C f });
+        map_id' = to_karoubi-map-id C;
+        map_comp' = to_karoubi-map-comp C;
+      }
+
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub to_karoubi-obj-X : (X : C) → ((to_karoubi 𝒞).obj X).X ≡ X
+    to_karoubi-obj-X X = refl
+
+    pub to_karoubi-map-f : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (⇓ (to_karoubi 𝒞 $₁ f)).f ≡ f
+    to_karoubi-map-f f = refl
+
+    pub to_karoubi-obj-p : (X : C) → ((to_karoubi 𝒞).obj X).p ≡ 𝟙⟨ 𝒞 ⟩ X
+    to_karoubi-obj-p X = refl
+
+  -- The functor `to_karoubi 𝒞` from `𝒞` to its Karoubi envelope is fully faithful.
+  unfoldable pub fully_faithful_to_karoubi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+      → Functor.FullyFaithful ⦃𝒞 = 𝒞⦄ (to_karoubi 𝒞)
+  fully_faithful_to_karoubi 𝒞 = record {
+    preimage = λ _ _ f. (⇓ f).f;
+    map_preimage' = λ _ _ _. in_refl;
+    preimage_map' = λ _ _ _. in_refl;
   }
 
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ (c : ComplexShape ι) where
-    pub karoubi_homological_complex_equivalence-counit_iso :
-        (karoubi_homological_complex_equivalence 𝒞 c).counit_iso
-        ≡ KaroubiHomologicalComplexEquivalence.counit_iso 𝒞
-    karoubi_homological_complex_equivalence-counit_iso = refl
+  instance pub full_karoubi_to_karoubi {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → Functor.Full (to_karoubi 𝒞)
+  full_karoubi_to_karoubi C ⦃𝒞⦄ = Functor.FullyFaithful.full (fully_faithful_to_karoubi 𝒞)
 
-    pub karoubi_homological_complex_equivalence-functor :
-        (karoubi_homological_complex_equivalence 𝒞 c).functor
-        ≡ KaroubiHomologicalComplexEquivalence.functor 𝒞
-    karoubi_homological_complex_equivalence-functor = refl
+  instance pub faithful_karoubi_to_karoubi {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → Functor.Faithful (to_karoubi 𝒞)
+  faithful_karoubi_to_karoubi C ⦃𝒞⦄ = Functor.FullyFaithful.faithful (fully_faithful_to_karoubi 𝒞)
 
-    pub karoubi_homological_complex_equivalence-inverse :
-        (karoubi_homological_complex_equivalence 𝒞 c).inverse
-        ≡ KaroubiHomologicalComplexEquivalence.inverse 𝒞
-    karoubi_homological_complex_equivalence-inverse = refl
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      {P Q : Karoubi 𝒞} where
+    pub has_add-comm :
+        (f g : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → P.p ≫ ((⇓ f).f + (⇓ g).f) ≫ Q.p ≐ (⇓ f).f + (⇓ g).f
+    has_add-comm f g =
+        rw (Preadditive.add-comp, Preadditive.comp-add, Karoubi.Hom.comm (⇓ f), Karoubi.Hom.comm)
+          in_refl
 
-    pub karoubi_homological_complex_equivalence-unit_iso :
-        (karoubi_homological_complex_equivalence 𝒞 c).unit_iso
-        ≡ KaroubiHomologicalComplexEquivalence.unit_iso 𝒞
-    karoubi_homological_complex_equivalence-unit_iso = refl
+    instance abbrev pub has_add : Add (P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+    has_add = record { add = λ f g. ⇑ (record { f = (⇓ f).f + (⇓ g).f; comm' = has_add-comm f g }) }
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-      (α : Type μ) ⦃cα : Coded α⦄ ⦃sgα : AddRightCancelSemigroup α⦄ ⦃oneα : One α⦄ where
-    -- The equivalence
-    -- `Idempotents.Karoubi (ChainComplex C α) ≌ ChainComplex (Karoubi C) α`.
-    abbrev pub karoubi_chain_complex_equivalence :
-        Karoubiᶜ (ChainComplexᶜ 𝒞 α) ≌ ChainComplexᶜ (Karoubiᶜ 𝒞) α
-    karoubi_chain_complex_equivalence =
-        karoubi_homological_complex_equivalence 𝒞 (ComplexShape.down α)
+    pub add_def : (f g : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+        → ⇓ (f + g) ≡ record {
+          f = (⇓ f).f + (⇓ g).f;
+          comm' =
+              unfold law in
+              rw
+                (Preadditive.add-comp, Preadditive.comp-add, Karoubi.Hom.comm (⇓ f),
+                  Karoubi.Hom.comm)
+                in_refl;
+        }
+    add_def f g = refl
 
-    -- The equivalence `Idempotents.Karoubi (CochainComplex C α) ≌ CochainComplex (Karoubi
-    -- C) α`.
-    abbrev pub karoubi_cochain_complex_equivalence :
-        Karoubiᶜ (CochainComplexᶜ 𝒞 α) ≌ CochainComplexᶜ (Karoubiᶜ 𝒞) α
-    karoubi_cochain_complex_equivalence =
-        karoubi_homological_complex_equivalence 𝒞 (ComplexShape.up α)
+    pub has_neg-comm : (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → P.p ≫ (- (⇓ f).f) ≫ Q.p ≐ - (⇓ f).f
+    has_neg-comm f =
+        simp (Preadditive.neg-comp, Preadditive.comp-neg, neg_inj {a = _}, decode)
+          (Karoubi.Hom.comm (⇓ f))
 
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      (α : Type μ) ⦃cα : Coded α⦄ ⦃sgα : AddRightCancelSemigroup α⦄ ⦃oneα : One α⦄ where
-    pub karoubi_chain_complex_equivalence-counit_iso-hom :
-        (karoubi_chain_complex_equivalence 𝒞 α).counit_iso.hom
-        ≡ eq_to_hom
-            ((ChainComplexᶜ (Karoubiᶜ 𝒞) α ⥤ᶜ ChainComplexᶜ (Karoubiᶜ 𝒞) α) ˢᵗ)
-            KaroubiHomologicalComplexEquivalence.counit_iso-functor-eq
-    unfolding KaroubiHomologicalComplexEquivalence.counit_iso eq_to_iso
-    karoubi_chain_complex_equivalence-counit_iso-hom = refl
+    instance abbrev pub has_neg : Neg (P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+    has_neg = record { neg = λ f. ⇑ (record { f = - (⇓ f).f; comm' = has_neg-comm f }) }
 
-    pub karoubi_chain_complex_equivalence-functor-map-f-f :
-        {X Y : Karoubi (ChainComplexᶜ 𝒞 α)} (f : X ⟶⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 α) ⟩ Y) (n : α)
-        → (⇓ ((⇓ ((karoubi_chain_complex_equivalence 𝒞 α).functor $₁ f)).f n)).f ≡ (⇓ (⇓ f).f).f n
-    unfolding KaroubiHomologicalComplexEquivalence.Functor.map
-    karoubi_chain_complex_equivalence-functor-map-f-f f n = refl
+    pub neg_def : (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+        → ⇓ (- f) ≡ record {
+          f = - (⇓ f).f;
+          comm' =
+              unfold law in
+              simp
+                (Preadditive.neg-comp, Preadditive.comp-neg, neg_inj, decode, ∥∥₁_congr, ∨_congr)
+                (Karoubi.Hom.comm (⇓ f));
+        }
+    neg_def f = refl
 
-    pub karoubi_chain_complex_equivalence-unit_iso-inv-app-f-f :
-        (P : Karoubi (ChainComplexᶜ 𝒞 α)) (n : α)
-        → (⇓ (⇓ ((⇓ (karoubi_chain_complex_equivalence 𝒞 α).unit_iso.inv).app P)).f).f n
-          ≡ (⇓ P.p).f n
-    unfolding KaroubiHomologicalComplexEquivalence.unit_iso
-    karoubi_chain_complex_equivalence-unit_iso-inv-app-f-f P n = refl
+    instance abbrev pub has_zero : Zero (P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+    has_zero = record { zero = ⇑ (record { f = 𝟘; comm' = Karoubi.Hom.inhabited-comm P Q }) }
 
-    pub karoubi_chain_complex_equivalence-functor-obj-d-f :
-        (P : Karoubi (ChainComplexᶜ 𝒞 α)) (i j : α)
-        → (⇓ (((karoubi_chain_complex_equivalence 𝒞 α).functor.obj P).d i j)).f
-          ≡ P.X.d i j ≫ (⇓ P.p).f j
-    karoubi_chain_complex_equivalence-functor-obj-d-f P i j =
-        HomologicalComplex.Hom.comm (⇓ P.p) i j
+    pub zero_def :
+        ⇓ (𝟘 {α = P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q})
+        ≡ record { f = 𝟘; comm' = unfold law in rw (zero-comp, comp-zero) in_refl }
+    zero_def = refl
 
-    pub karoubi_chain_complex_equivalence-unit_iso-hom-app-f-f :
-        (P : Karoubi (ChainComplexᶜ 𝒞 α)) (n : α)
-        → (⇓ (⇓ ((⇓ (karoubi_chain_complex_equivalence 𝒞 α).unit_iso.hom).app P)).f).f n
-          ≡ (⇓ P.p).f n
-    unfolding KaroubiHomologicalComplexEquivalence.unit_iso
-    karoubi_chain_complex_equivalence-unit_iso-hom-app-f-f P n = refl
+    pub add_comm_group_hom-add_assoc : (f g h' : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → f + g + h' ≐ f + (g + h')
+    add_comm_group_hom-add_assoc f g h' =
+        in_eq (Karoubi.hom_ext _ _ (add_assoc (⇓ f).f (⇓ g).f (⇓ h').f))
 
-    pub karoubi_chain_complex_equivalence-functor-obj-X-p :
-        (P : Karoubi (ChainComplexᶜ 𝒞 α)) (n : α)
-        → (((karoubi_chain_complex_equivalence 𝒞 α).functor.obj P).X n).p ≡ (⇓ P.p).f n
-    karoubi_chain_complex_equivalence-functor-obj-X-p P n = refl
+    pub add_comm_group_hom-zero-add : (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → 𝟘 + f ≐ f
+    add_comm_group_hom-zero-add f = in_eq (Karoubi.hom_ext _ f (zero-add _))
 
-    pub karoubi_chain_complex_equivalence-counit_iso-inv :
-        (karoubi_chain_complex_equivalence 𝒞 α).counit_iso.inv
-        ≡ eq_to_hom
-            ((ChainComplexᶜ (Karoubiᶜ 𝒞) α ⥤ᶜ ChainComplexᶜ (Karoubiᶜ 𝒞) α) ˢᵗ)
-            (in_eq (sym (dec KaroubiHomologicalComplexEquivalence.counit_iso-functor-eq)))
-    unfolding KaroubiHomologicalComplexEquivalence.counit_iso eq_to_iso
-    karoubi_chain_complex_equivalence-counit_iso-inv = refl
+    pub add_comm_group_hom-add-zero : (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → f + 𝟘 ≐ f
+    add_comm_group_hom-add-zero f = in_eq (Karoubi.hom_ext _ f (add-zero _))
 
-    pub karoubi_chain_complex_equivalence-functor-obj-X-X :
-        (P : Karoubi (ChainComplexᶜ 𝒞 α)) (n : α)
-        → (((karoubi_chain_complex_equivalence 𝒞 α).functor.obj P).X n).X ≡ P.X.X n
-    karoubi_chain_complex_equivalence-functor-obj-X-X P n = refl
+    pub add_comm_group_hom-neg-add_cancel : (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → - f + f ≐ 𝟘
+    add_comm_group_hom-neg-add_cancel f = in_eq (Karoubi.hom_ext _ 𝟘 (neg-add_cancel (⇓ f).f))
 
-    pub karoubi_chain_complex_equivalence-inverse-obj-X-d :
-        (K : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.down α)) (i j : α)
-        → ((karoubi_chain_complex_equivalence 𝒞 α).inverse.obj K).X.d i j ≡ (⇓ (K.d i j)).f
-    karoubi_chain_complex_equivalence-inverse-obj-X-d K i j = refl
+    pub add_comm_group_hom-add_comm : (f g : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → f + g ≐ g + f
+    add_comm_group_hom-add_comm f g = in_eq (Karoubi.hom_ext _ _ (add_comm (⇓ f).f (⇓ g).f))
 
-    pub karoubi_chain_complex_equivalence-inverse-obj-X-X :
-        (K : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.down α)) (n : α)
-        → ((karoubi_chain_complex_equivalence 𝒞 α).inverse.obj K).X.X n ≡ (K.X n).X
-    karoubi_chain_complex_equivalence-inverse-obj-X-X K n = refl
+    instance abbrev pub add_comm_group_hom : AddCommGroup (P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+    add_comm_group_hom =
+        AddCommGroup.of_defaults add_comm_group_hom-add_assoc add_comm_group_hom-zero-add
+          add_comm_group_hom-add-zero add_comm_group_hom-neg-add_cancel add_comm_group_hom-add_comm
 
-    pub karoubi_chain_complex_equivalence-inverse-map-f-f :
-        {X Y : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.down α)}
-        (f : X ⟶⟨ ChainComplexᶜ (Karoubiᶜ 𝒞) α ⟩ Y) (n : α)
-        → (⇓ (⇓ ((karoubi_chain_complex_equivalence 𝒞 α).inverse $₁ f)).f).f n ≡ (⇓ ((⇓ f).f n)).f
-    unfolding KaroubiHomologicalComplexEquivalence.Inverse.map
-    karoubi_chain_complex_equivalence-inverse-map-f-f f n = refl
+  pub mod Karoubi where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+      pub hom-eq-zero_iff : {P Q : Karoubi 𝒞} {f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q} → f ≡ 𝟘 ↔ (⇓ f).f ≡ 𝟘
+      hom-eq-zero_iff = simp hom_ext_iff Iff.rfl
 
-    pub karoubi_chain_complex_equivalence-inverse-obj-p-f :
-        (K : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.down α)) (n : α)
-        → (⇓ ((karoubi_chain_complex_equivalence 𝒞 α).inverse.obj K).p).f n ≡ (K.X n).p
-    karoubi_chain_complex_equivalence-inverse-obj-p-f K n = refl
+      -- The map sending `f : P ⟶ Q` to `f.f : P.X ⟶ Q.X` is additive.
+      unfoldable pub inclusion_hom : (P Q : Karoubi 𝒞) → (P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) →+ (P.X ⟶⟨ 𝒞 ⟩ Q.X)
+      inclusion_hom P Q = record {
+        to_zero_hom = record { to_fun = λ f. (⇓ f).f; map_zero'' = in_refl };
+        map_add'' = λ _ _. in_refl;
+      }
 
-    pub karoubi_cochain_complex_equivalence-inverse-obj-X-X :
-        (K : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.up α)) (n : α)
-        → ((karoubi_cochain_complex_equivalence 𝒞 α).inverse.obj K).X.X n ≡ (K.X n).X
-    karoubi_cochain_complex_equivalence-inverse-obj-X-X K n = refl
+      pub inclusion_hom_apply :
+          (P Q : Karoubi 𝒞) (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) → ⟦ inclusion_hom P Q ⟧ f ≡ (⇓ f).f
+      unfolding DFunLike.coe inclusion_hom
+      inclusion_hom_apply P Q f = refl
 
-    pub karoubi_cochain_complex_equivalence-inverse-map-f-f :
-        {X Y : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.up α)}
-        (f : X ⟶⟨ CochainComplexᶜ (Karoubiᶜ 𝒞) α ⟩ Y) (n : α)
-        → (⇓ (⇓ ((karoubi_cochain_complex_equivalence 𝒞 α).inverse $₁ f)).f).f n ≡ (⇓ ((⇓ f).f n)).f
-    unfolding KaroubiHomologicalComplexEquivalence.Inverse.map
-    karoubi_cochain_complex_equivalence-inverse-map-f-f f n = refl
+      pub sum-hom {μ} :
+          {α : Type μ} ⦃cα : Coded α⦄ {P Q : Karoubi 𝒞} (s : Finset α) (f : α → P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+          → (⇓ (∑∈ s f)).f ≡ ∑∈ s λ x. (⇓ (f x)).f
+      unfolding DFunLike.coe inclusion_hom
+      sum-hom {P} {Q} s f = map-sum (inclusion_hom P Q) f s
 
-    pub karoubi_cochain_complex_equivalence-inverse-obj-X-d :
-        (K : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.up α)) (i j : α)
-        → ((karoubi_cochain_complex_equivalence 𝒞 α).inverse.obj K).X.d i j ≡ (⇓ (K.d i j)).f
-    karoubi_cochain_complex_equivalence-inverse-obj-X-d K i j = refl
+      pub preadditive-add-comp :
+          (P Q R : Karoubi 𝒞) (f f' : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) (g : Q ⟶⟨ Karoubiᶜ 𝒞 ⟩ R)
+          → (f + f') ≫ g ≐ f ≫ g + f' ≫ g
+      preadditive-add-comp _ _ _ _ _ _ = in_eq (simp (hom_ext_iff, comp-f, Preadditive.add-comp))
 
-    pub karoubi_cochain_complex_equivalence-inverse-obj-p-f :
-        (K : HomologicalComplex (Karoubiᶜ 𝒞) (ComplexShape.up α)) (n : α)
-        → (⇓ ((karoubi_cochain_complex_equivalence 𝒞 α).inverse.obj K).p).f n ≡ (K.X n).p
-    karoubi_cochain_complex_equivalence-inverse-obj-p-f K n = refl
+      pub preadditive-comp-add :
+          (P Q R : Karoubi 𝒞) (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q) (g g' : Q ⟶⟨ Karoubiᶜ 𝒞 ⟩ R)
+          → f ≫ (g + g') ≐ f ≫ g + f ≫ g'
+      preadditive-comp-add _ _ _ _ _ _ = in_eq (simp (hom_ext_iff, comp-f, Preadditive.comp-add))
 
-    pub karoubi_cochain_complex_equivalence-counit_iso-hom :
-        (karoubi_cochain_complex_equivalence 𝒞 α).counit_iso.hom
-        ≡ eq_to_hom
-            ((CochainComplexᶜ (Karoubiᶜ 𝒞) α ⥤ᶜ CochainComplexᶜ (Karoubiᶜ 𝒞) α) ˢᵗ)
-            KaroubiHomologicalComplexEquivalence.counit_iso-functor-eq
-    unfolding KaroubiHomologicalComplexEquivalence.counit_iso eq_to_iso
-    karoubi_cochain_complex_equivalence-counit_iso-hom = refl
+      -- The category `category` is preadditive if `𝒞` is.
+      instance abbrev pub preadditive : Preadditive (Karoubiᶜ 𝒞)
+      preadditive =
+          Preadditive.of_defaults (λ _ _. add_comm_group_hom) preadditive-add-comp
+            preadditive-comp-add
 
-    pub karoubi_cochain_complex_equivalence-functor-obj-X-p :
-        (P : Karoubi (CochainComplexᶜ 𝒞 α)) (n : α)
-        → (((karoubi_cochain_complex_equivalence 𝒞 α).functor.obj P).X n).p ≡ (⇓ P.p).f n
-    karoubi_cochain_complex_equivalence-functor-obj-X-p P n = refl
+  from Karoubi use preadditive as Karoubi-preadditive
 
-    pub karoubi_cochain_complex_equivalence-functor-map-f-f :
-        {X Y : Karoubi (CochainComplexᶜ 𝒞 α)} (f : X ⟶⟨ Karoubiᶜ (CochainComplexᶜ 𝒞 α) ⟩ Y) (n : α)
-        → (⇓ ((⇓ ((karoubi_cochain_complex_equivalence 𝒞 α).functor $₁ f)).f n)).f ≡ (⇓ (⇓ f).f).f n
-    unfolding KaroubiHomologicalComplexEquivalence.Functor.map
-    karoubi_cochain_complex_equivalence-functor-map-f-f f n = refl
+  instance pub additive_karoubi_to_karoubi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      → Functor.Additive (to_karoubi 𝒞)
+  additive_karoubi_to_karoubi = Functor.Additive.intro λ X Y f g. refl
 
-    pub karoubi_cochain_complex_equivalence-functor-obj-X-X :
-        (P : Karoubi (CochainComplexᶜ 𝒞 α)) (n : α)
-        → (((karoubi_cochain_complex_equivalence 𝒞 α).functor.obj P).X n).X ≡ P.X.X n
-    karoubi_cochain_complex_equivalence-functor-obj-X-X P n = refl
+  pub mod Karoubi where
+    instance pub is_idempotent_complete {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → IsIdempotentComplete (Karoubiᶜ 𝒞)
+    is_idempotent_complete C = IsIdempotentComplete.mk λ P p hp.
+        let s = simp (hom_ext_iff, comp-f) at hp in
+        in_ex (record { X = P.X; p = (⇓ p).f; idem' = in_eq s })
+          (in_ex
+            (⇑ (record { f = (⇓ p).f; comm' = rw (comp-p (⇓ p)) (subst⁻¹ (◌≐ (⇓ p).f) s in_refl) }))
+            (in_ex
+              (⇑ (record {
+                f = (⇓ p).f;
+                comm' = subst⁻¹ (λ x. P.p ≫ x ≐ (⇓ p).f) s (rw (p-comp (⇓ p)) in_refl);
+              }))
+              (in_and (in_eq (hom_ext_iff.1 unfold CategoryStruct-comp CategoryStruct-id in s))
+                (in_eq (hom_ext_iff.1 unfold CategoryStruct-comp in s)))))
 
-    pub karoubi_cochain_complex_equivalence-unit_iso-inv-app-f-f :
-        (P : Karoubi (CochainComplexᶜ 𝒞 α)) (n : α)
-        → (⇓ (⇓ ((⇓ (karoubi_cochain_complex_equivalence 𝒞 α).unit_iso.inv).app P)).f).f n
-          ≡ (⇓ P.p).f n
-    unfolding KaroubiHomologicalComplexEquivalence.unit_iso
-    karoubi_cochain_complex_equivalence-unit_iso-inv-app-f-f P n = refl
+  from Karoubi use is_idempotent_complete as Karoubi-is_idempotent_complete
 
-    pub karoubi_cochain_complex_equivalence-unit_iso-hom-app-f-f :
-        (P : Karoubi (CochainComplexᶜ 𝒞 α)) (n : α)
-        → (⇓ (⇓ ((⇓ (karoubi_cochain_complex_equivalence 𝒞 α).unit_iso.hom).app P)).f).f n
-          ≡ (⇓ P.p).f n
-    unfolding KaroubiHomologicalComplexEquivalence.unit_iso
-    karoubi_cochain_complex_equivalence-unit_iso-hom-app-f-f P n = refl
+  instance pub ess_surj_karoubi_to_karoubi {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃icC : IsIdempotentComplete 𝒞⦄
+      → Functor.EssSurj (to_karoubi 𝒞)
+  unfolding Functor.ess_image
+  ess_surj_karoubi_to_karoubi C = Functor.EssSurj.mk λ P.
+      obtain₃ (IsIdempotentComplete.idempotents_split P.X P.p (Karoubi.idem P)) λ Y i e (h₁, h₂).
+        in_ex Y (
+          Nonempty.intro (record {
+            hom = ⇑ (record {
+              f = i;
+              comm' = in_eq (simp (← h₂, ← Category.assoc, h₁, Category.id-comp));
+            });
+            inv = ⇑ (record {
+              f = e;
+              comm' = in_eq (simp (← h₂, Category.comp-id, Category.assoc, h₁));
+            });
+            hom_inv_id' =
+                in_eq (Karoubi.hom_ext_iff.1 unfold CategoryStruct-comp CategoryStruct-id in h₁);
+            inv_hom_id' =
+                in_eq (Karoubi.hom_ext_iff.1 unfold CategoryStruct-comp CategoryStruct-id in h₂);
+          }))
 
-    pub karoubi_cochain_complex_equivalence-counit_iso-inv :
-        (karoubi_cochain_complex_equivalence 𝒞 α).counit_iso.inv
-        ≡ eq_to_hom
-            ((CochainComplexᶜ (Karoubiᶜ 𝒞) α ⥤ᶜ CochainComplexᶜ (Karoubiᶜ 𝒞) α) ˢᵗ)
-            (in_eq (sym (dec KaroubiHomologicalComplexEquivalence.counit_iso-functor-eq)))
-    unfolding KaroubiHomologicalComplexEquivalence.counit_iso eq_to_iso
-    karoubi_cochain_complex_equivalence-counit_iso-inv = refl
+  -- If `𝒞` is idempotent complete, the functor `to_karoubi 𝒞` from `𝒞` to its Karoubi
+  -- envelope is an equivalence.
+  instance pub to_karoubi_is_equivalence {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃icC : IsIdempotentComplete 𝒞⦄
+      → Functor.IsEquivalence (to_karoubi 𝒞)
+  to_karoubi_is_equivalence C =
+      Functor.IsEquivalence.mk (faithful_karoubi_to_karoubi C) (full_karoubi_to_karoubi C)
+        (ess_surj_karoubi_to_karoubi C)
 
-    pub karoubi_cochain_complex_equivalence-functor-obj-d-f :
-        (P : Karoubi (CochainComplexᶜ 𝒞 α)) (i j : α)
-        → (⇓ (((karoubi_cochain_complex_equivalence 𝒞 α).functor.obj P).d i j)).f
-          ≡ P.X.d i j ≫ (⇓ P.p).f j
-    karoubi_cochain_complex_equivalence-functor-obj-d-f P i j =
-        HomologicalComplex.Hom.comm (⇓ P.p) i j
+  -- The equivalence `𝒞 ≌ Karoubi C` when `C` is idempotent complete.
+  abbrev pub to_karoubi_equivalence {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃icC : IsIdempotentComplete 𝒞⦄
+      → 𝒞 ≌ Karoubiᶜ 𝒞
+  to_karoubi_equivalence 𝒞 = let instance i𝒞 = 𝒞 in Functor.as_equivalence (to_karoubi 𝒞)
 
-  instance pub is_idempotent_complete_homological_complex {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {ι : Type μ}
-      ⦃cι : Coded ι⦄ (c : ComplexShape ι) ⦃icC : IsIdempotentComplete 𝒞⦄
-      → IsIdempotentComplete (HomologicalComplexᶜ 𝒞 c)
-  is_idempotent_complete_homological_complex C ⦃𝒞⦄ c =
-      (IsIdempotentComplete-iff_of_Equivalence
-          (Equivalence.map_homological_complex (to_karoubi_equivalence 𝒞) c)).1
-        ((IsIdempotentComplete-iff_of_Equivalence (karoubi_homological_complex_equivalence 𝒞 c)).0
-          (Karoubi.is_idempotent_complete (HomologicalComplex 𝒞 c)))
+  instance pub to_karoubi_equivalence_functor_additive {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃icC : IsIdempotentComplete 𝒞⦄
+      → Functor.Additive (to_karoubi_equivalence 𝒞).functor
+  to_karoubi_equivalence_functor_additive C = additive_karoubi_to_karoubi
+
+  pub mod Karoubi where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : Karoubi 𝒞) where
+      -- The split mono which appears in the factorization `Idempotents.Karoubi.decomp_id P`.
+      unfoldable pub decomp_id_i :
+          P ⟶⟨ Karoubiᶜ 𝒞 ⟩ record { X = P.X; p = 𝟙⟨ 𝒞 ⟩ P.X; idem' = has_coe-idem P.X }
+      decomp_id_i = ⇑ (record { f = P.p; comm' = rw (Category.comp-id P.p, idem P) in_refl })
+
+      pub decomp_id-i-f : (⇓ decomp_id_i).f ≡ P.p
+      unfolding decomp_id_i
+      decomp_id-i-f = refl
+
+      -- The split epi which appears in the factorization `Idempotents.Karoubi.decomp_id P`.
+      unfoldable pub decomp_id_p :
+          record { X = P.X; p = 𝟙⟨ 𝒞 ⟩ P.X; idem' = has_coe-idem P.X } ⟶⟨ Karoubiᶜ 𝒞 ⟩ P
+      decomp_id_p =
+          ⇑ (record { f = P.p; comm' = rw (Category.id-comp (P.p ≫ P.p), idem P) in_refl })
+
+      pub decomp_id-p-f : (⇓ decomp_id_p).f ≡ P.p
+      unfolding decomp_id_p
+      decomp_id-p-f = refl
+
+      -- The formal direct factor of `P.X` given by the idempotent `P.p` in the category `𝒞` is
+      -- actually a direct factor in the category `category`.
+      pub decomp_id : 𝟙⟨ Karoubiᶜ 𝒞 ⟩ P ≡ decomp_id_i ≫ decomp_id_p
+      unfolding CategoryStruct-comp CategoryStruct-id decomp_id_i decomp_id_p
+      decomp_id = hom_ext ⦃cC = cC⦄ _ _ (sym (idem ⦃cC = cC⦄ P))
+
+      pub decomp_id_assoc :
+          {Z : Karoubi 𝒞} (h : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Z) → h ≡ decomp_id_i ≫ decomp_id_p ≫ h
+      decomp_id_assoc h =
+          sym (Category.id-comp h) ∙ Reassoc.eq-whisker' decomp_id h ∙ Category.assoc _ _ h
+
+      pub decomp_p : to_karoubi 𝒞 $₁ P.p ≡ decomp_id_p ≫ decomp_id_i
+      unfolding CategoryStruct-comp CategoryStruct-id decomp_id_i decomp_id_p
+      decomp_p = hom_ext ⦃cC = cC⦄ _ _ (sym (idem ⦃cC = cC⦄ P))
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub decomp_id-i-to_karoubi :
+          (X : C) → decomp_id_i ((to_karoubi 𝒞).obj X) ≡ 𝟙⟨ Karoubiᶜ 𝒞 ⟩ ((to_karoubi 𝒞).obj X)
+      unfolding CategoryStruct-id decomp_id_i
+      decomp_id-i-to_karoubi X = refl
+
+      pub decomp_id-p-to_karoubi : (X : C)
+          → decomp_id_p ((to_karoubi 𝒞).obj X)
+            ≡ 𝟙⟨ Karoubiᶜ 𝒞 ⟩ (record {
+              X = ((to_karoubi 𝒞).obj X).X;
+              p = 𝟙⟨ 𝒞 ⟩ ((to_karoubi 𝒞).obj X).X;
+              idem' = unfold law in rw Category.comp-id in_refl;
+            })
+      unfolding CategoryStruct-id decomp_id_p
+      decomp_id-p-to_karoubi X = refl
+
+      pub decomp_id-i_naturality : {P Q : Karoubi 𝒞} (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+          → f ≫ decomp_id_i Q
+            ≡ decomp_id_i P
+              ≫ ⇑ (record {
+                f = (⇓ f).f;
+                comm' = unfold law in in_eq (simp (Category.comp-id, Category.id-comp));
+              })
+      decomp_id-i_naturality f =
+          unfold CategoryStruct-comp in simp (hom_ext_iff, decomp_id-i-f, comp-p, p-comp)
+
+      pub decomp_id-p_naturality : {P Q : Karoubi 𝒞} (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+          → decomp_id_p P ≫ f
+            ≡ ⇑ (record {
+              f = (⇓ f).f;
+              comm' = unfold law in in_eq (simp (Category.comp-id, Category.id-comp));
+            })
+              ≫ decomp_id_p Q
+      decomp_id-p_naturality f =
+          unfold CategoryStruct-comp in simp (hom_ext_iff, decomp_id-p-f, p-comp, comp-p)
+
+      pub zsmul-hom : ⦃paC : Preadditive 𝒞⦄ {P Q : Karoubi 𝒞} (n : ℤ) (f : P ⟶⟨ Karoubiᶜ 𝒞 ⟩ Q)
+          → (⇓ (n • f)).f ≡ n • (⇓ f).f
+      unfolding DFunLike.coe inclusion_hom
+      zsmul-hom {P} {Q} n f = map-zsmul (inclusion_hom P Q) n f
+
+      -- If `X : Karoubi 𝒞`, then `X` is a retract of `(to_karoubi 𝒞).obj X.X`.
+      unfoldable pub retract : (X : Karoubi 𝒞) → Retract (Karoubiᶜ 𝒞) X ((to_karoubi 𝒞).obj X.X)
+      retract X = record {
+        i = ⇑ (record { f = X.p; comm' = in_eq (simp (Category.comp-id, idem)) });
+        r = ⇑ (record { f = X.p; comm' = in_eq (simp (idem, Category.id-comp)) });
+        retract' = in_eq (simp (hom_ext_iff, id-f, comp-f, idem));
+      }
+
+      pub retract-i-f : (X : Karoubi 𝒞) → (⇓ (retract X).i).f ≡ X.p
+      unfolding retract
+      retract-i-f X = refl
+
+      pub retract-r-f : (X : Karoubi 𝒞) → (⇓ (retract X).r).f ≡ X.p
+      unfolding retract
+      retract-r-f X = refl
+
+  instance pub preserves_epimorphisms_karoubi_to_karoubi {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      → Functor.PreservesEpimorphisms (to_karoubi 𝒞)
+  preserves_epimorphisms_karoubi_to_karoubi C = Functor.PreservesEpimorphisms.mk λ _ _ _ x.
+      Epi.intro λ _ g h eq. Karoubi.hom_ext g h (
+        (cancel_Epi _ ⦃epif = x⦄).0
+          (simp (Karoubi.hom_ext_iff, Karoubi.comp-f, to_karoubi-map-f) at eq))
+
+  instance pub preserves_monomorphisms_karoubi_to_karoubi {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      → Functor.PreservesMonomorphisms (to_karoubi 𝒞)
+  preserves_monomorphisms_karoubi_to_karoubi C = Functor.PreservesMonomorphisms.mk λ _ _ _ x.
+      Mono.intro λ _ g h eq. Karoubi.hom_ext g h (
+        (cancel_Mono _ ⦃monof = x⦄).0
+          (simp (Karoubi.hom_ext_iff, Karoubi.comp-f, to_karoubi-map-f) at eq))
 
 pub from Idempotents use
-    is_idempotent_complete_homological_complex as Idempotents-is_idempotent_complete_homological_complex
+    full_karoubi_to_karoubi as Idempotents-full_karoubi_to_karoubi,
+    faithful_karoubi_to_karoubi as Idempotents-faithful_karoubi_to_karoubi,
+    has_add as Idempotents-has_add, has_neg as Idempotents-has_neg,
+    has_zero as Idempotents-has_zero, add_comm_group_hom as Idempotents-add_comm_group_hom,
+    additive_karoubi_to_karoubi as Idempotents-additive_karoubi_to_karoubi,
+    ess_surj_karoubi_to_karoubi as Idempotents-ess_surj_karoubi_to_karoubi,
+    to_karoubi_is_equivalence as Idempotents-to_karoubi_is_equivalence,
+    to_karoubi_equivalence_functor_additive as Idempotents-to_karoubi_equivalence_functor_additive,
+    preserves_epimorphisms_karoubi_to_karoubi as Idempotents-preserves_epimorphisms_karoubi_to_karoubi,
+    preserves_monomorphisms_karoubi_to_karoubi as Idempotents-preserves_monomorphisms_karoubi_to_karoubi
+pub from Idempotents.Karoubi use
+    preadditive as Idempotents-Karoubi-preadditive,
+    is_idempotent_complete as Idempotents-Karoubi-is_idempotent_complete
 
 -- ── rulesets
-pub ruleset simps = (Idempotents.Karoubi.HomologicalComplex.p_idem,
-    Idempotents.Karoubi.HomologicalComplex.comp-p-d,
-    Idempotents.Karoubi.HomologicalComplex.p-comp-d,
-    Idempotents.karoubi_chain_complex_equivalence-counit_iso-hom,
-    Idempotents.karoubi_cochain_complex_equivalence-inverse-map-f-f,
-    Idempotents.KaroubiHomologicalComplexEquivalence.unit_iso-inv-app-f-f,
-    Idempotents.karoubi_chain_complex_equivalence-functor-map-f-f,
-    Idempotents.KaroubiHomologicalComplexEquivalence.unit_iso-hom-app-f-f,
-    Idempotents.KaroubiHomologicalComplexEquivalence.counit_iso-hom,
-    Idempotents.karoubi_chain_complex_equivalence-unit_iso-inv-app-f-f,
-    Idempotents.karoubi_cochain_complex_equivalence-counit_iso-hom,
-    Idempotents.karoubi_cochain_complex_equivalence-functor-map-f-f,
-    Idempotents.karoubi_chain_complex_equivalence-functor-obj-d-f,
-    Idempotents.karoubi_chain_complex_equivalence-unit_iso-hom-app-f-f,
-    Idempotents.karoubi_cochain_complex_equivalence-unit_iso-inv-app-f-f,
-    Idempotents.karoubi_cochain_complex_equivalence-unit_iso-hom-app-f-f,
-    Idempotents.karoubi_chain_complex_equivalence-counit_iso-inv,
-    Idempotents.KaroubiHomologicalComplexEquivalence.Inverse.map-f-f,
-    Idempotents.karoubi_cochain_complex_equivalence-counit_iso-inv,
-    Idempotents.KaroubiHomologicalComplexEquivalence.counit_iso-inv,
-    Idempotents.KaroubiHomologicalComplexEquivalence.Functor.map-f-f,
-    Idempotents.karoubi_cochain_complex_equivalence-functor-obj-d-f,
-    Idempotents.karoubi_chain_complex_equivalence-inverse-map-f-f)
+pub ruleset simps = (Idempotents.Karoubi.idem, Idempotents.Karoubi.comp-p,
+    Idempotents.Karoubi.p-comp, Idempotents.Karoubi.p-comp_assoc, Idempotents.Karoubi.hom_ext_iff,
+    Idempotents.Karoubi.hom_ext_iffᵖ, Idempotents.Karoubi.sum-hom,
+    Idempotents.Karoubi.decomp_id-p-f, Idempotents.Karoubi.decomp_id-i-f,
+    Idempotents.Karoubi.idem_assoc, Idempotents.Karoubi.comp-f, Idempotents.Karoubi.eq_to_hom-f,
+    Idempotents.Karoubi.retract-i-f, Idempotents.Karoubi.inclusion_hom_apply,
+    Idempotents.Karoubi.zsmul-hom, Idempotents.Karoubi.id-f, Idempotents.Karoubi.retract-r-f,
+    Idempotents.Karoubi.comp-p_assoc)

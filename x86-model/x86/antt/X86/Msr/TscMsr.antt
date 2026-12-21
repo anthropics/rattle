@@ -1,45 +1,62 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- The time-stamp counter (APM 2 13.2.4) and its adjustment. A write to either moves both by the
--- same amount, and leaves the clock itself alone. SDM 3B 20.17.3.
+-- The MSRs that set up user interrupts. SDM 3A 9.3.2.
+use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Config.Config.{CpuModel, CpuModel-has}
+use X86.Config.Config.{CpuModel, CpuModel-canonical, CpuModel-has}
 use X86.Config.Feature
-use X86.Init.{Bool, Option, [], addBits, eqBits, subBits, true, !◌, ◌#◌, ◌+◌, ◌-◌, ◌==◌, ◌||◌, ◌∷◌}
-use X86.Machine.ApicRules.{Countdown-hasDeadline}
-use X86.Machine.Request.{PlatformReq, Req}
+use X86.Init.{Option, [], addNat, eqBits, !◌, ◌!=◌, ◌#◌, ◌+++◌, ◌>>>◌, ◌||◌, ◌∷◌}
 use X86.Msr.MsrSpec
 use X86.Msr.MsrSpec.{MsrSpec}
-use X86.Sem.Fault.{stuckUnless}
-use X86.Sem.Sem.{Sem, ask, askPlatform, modifyRegs, pure, regs, ◌>>=◌, ◌>>◌}
-use X86.State.Regs
+use X86.Sem.Fault.{gpIf, mayGpIf}
+use X86.Sem.Registers.{setUintr}
+use X86.Sem.Sem.{Sem, cpu, pure, ◌>>=◌, ◌>>◌}
+use X86.State.Uintr.{Uintr}
 use X86.Std.List
 
-pub data TscMsr : Type 0 where
-  tsc tscAdjust : TscMsr
+pub data UintrMsr : Type 0 where
+  uirr handler stackAdjust misc upid uitt : UintrMsr
 
-unfoldable pub index : TscMsr → Bits 32
-index tsc = 0x10 # 32
-index tscAdjust = 0x3B # 32
+unfoldable pub ofIndex : (index : Bits 32) → Option UintrMsr
+ofIndex index = List.lookup index [
+  (0x985 # 32, uirr),
+  (0x986 # 32, handler),
+  (0x987 # 32, stackAdjust),
+  (0x988 # 32, misc),
+  (0x989 # 32, upid),
+  (0x98A # 32, uitt),
+]
 
-unfoldable pub ofIndex : (x : Bits 32) → Option TscMsr
-ofIndex x = List.find? (λ y. index y == x) [ tsc, tscAdjust ]
+unfoldable pub read : (u : Uintr) → UintrMsr → Bits 64
+read u uirr = u.uirr
+read u handler = u.handler
+read u stackAdjust = u.stackAdjust
+read u misc = Bits.zext 64 (u.uinv +++ u.uittSize)
+read u upid = u.upidAddr
+read u uitt = u.uittAddr
 
-unfoldable pub implemented : (c : CpuModel) → TscMsr → Bool
-implemented c tsc = true
-implemented c tscAdjust = CpuModel-has c Feature.tscAdjust
+unfoldable pub assign : (u : Uintr) (v : Bits 64) → UintrMsr → Uintr
+assign u v uirr = record u { uirr = v }
+assign u v handler = record u { handler = v }
+assign u v stackAdjust = record u { stackAdjust = v }
+assign u v misc = record u { uinv = Bits.slice v 32 8; uittSize = Bits.slice v 0 32 }
+assign u v upid = record u { upidAddr = v }
+assign u v uitt = record u { uittAddr = v }
 
-unfoldable pub read : TscMsr → Sem (Bits 64)
-read tsc = do pure (Regs.timeStamp (← regs) (← askPlatform PlatformReq.clock))
-read tscAdjust = do pure (← regs).tscAdjust
+-- Only SDM 4 Table 2-2 reserves two bits of the stack adjustment.
+unfoldable pub admit : (c : CpuModel) (v : Bits 64) → UintrMsr → Sem Unit
+admit c v uirr = pure tt
+admit c v handler = gpIf (! CpuModel-canonical c v)
+admit c v stackAdjust = do gpIf (! CpuModel-canonical c v); mayGpIf (Bits.slice v 1 2 != 0 # 2)
+admit c v misc = gpIf (v >>> 40 != 0 # 64)
+admit c v upid = gpIf (! CpuModel-canonical c v || Bits.slice v 0 6 != 0 # 6)
+admit c v uitt = gpIf (! CpuModel-canonical c v || Bits.slice v 1 3 != 0 # 3)
 
--- Changing the counter while a timer deadline is set is not modelled.
-unfoldable pub write : (reg : TscMsr) (v : Bits 64) → Sem Unit
-write reg v = do
-  let change = v - (← read reg)
-  stuckUnless (change == 0 # 64 || ! Countdown-hasDeadline (← ask Req.readApic).timer.countdown)
-  modifyRegs λ r. record r { tscAdjust = r.tscAdjust + change }
+unfoldable pub write : (reg : UintrMsr) (v : Bits 64) → Sem Unit
+write reg v = do admit (← cpu) v reg; setUintr λ u. assign u v reg
 
-unfoldable pub spec : (reg : TscMsr) → MsrSpec
-spec reg = MsrSpec.serializing (λ x. implemented x reg) (λ _. read reg) (write reg)
+unfoldable pub spec : (reg : UintrMsr) → MsrSpec
+spec reg =
+    MsrSpec.serializing (λ x. CpuModel-has x Feature.uintr) (λ r. pure (read r.uintr reg))
+      (write reg)

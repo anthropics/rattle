@@ -1,147 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The other numbers have the same values as one of these, and so the same answers.
-mod Scalars {𝓁} where
-from Prim.Native.Nat use ℕ
-use Rattle.core.crate.impls {𝓁} as impls
-use Rattle.core.specs.Traits.Cmp as cmp
-use Rattle.core.specs.Lemmas.Traits.Cmp as laws
-use Rattle.core.specs.Lemmas.Traits.PartialCmp as partial_laws
-use Rattle.core.specs as specs
-from RattleIntegers.Integer use ℤ
-from std.Bool use Bool
-from std.Option use some
+-- A jump through a range is made of single steps.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from Rattle.core.specs.Traits.Iterator use
+    Compares, ComparesSigned, Falls, FallsSigned, Follows, FollowsSigned, IsRow, IsStepwise,
+    Precedes, PrecedesSigned, Rises, RisesSigned
+from Rattle.core.specs.Text.Row use
+    ComparesChars, FallsChars, FollowsChar, PrecedesChar, RisesChars, place
+from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌
+from native.Bool use ltb
+from std.Bool use cond
 from std.Path use refl, ◌≡◌
 
-pub cmp-scalars-impl-PartialEq-for-bool-laws :
-    cmp.IsPartialEquivalence impls.cmp-scalars-impl-PartialEq-for-bool-eq
-cmp-scalars-impl-PartialEq-for-bool-laws = partial_laws.of_ties laws.bool_total
+pub rising : IsStepwise Compares Follows Rises
+rising = record {
+  stays = λ _ _ _ jump. grind only jump;
+  starts = λ _ value _ _ jump.
+      (grind only jump, grind only jump, value + 1, refl, grind only jump);
+}
 
-pub cmp-scalars-impl-PartialOrd-for-bool-laws :
-    cmp.IsPartialOrder impls.cmp-scalars-impl-PartialEq-for-bool-eq
-      impls.cmp-scalars-impl-PartialOrd-for-bool-partial_cmp
-cmp-scalars-impl-PartialOrd-for-bool-laws = partial_laws.of_total laws.bool_total
+pub falling : IsStepwise (λ a b. Compares b a) Precedes Falls
+falling = record {
+  stays = λ _ _ _ jump. grind only jump;
+  starts = λ _ value _ _ jump.
+      (grind only jump, grind only jump, value - 1, grind only jump, grind only jump);
+}
 
-pub cmp-scalars-impl-Eq-for-bool-laws : cmp.IsEquivalence
-  impls.cmp-scalars-impl-PartialEq-for-bool-eq
-cmp-scalars-impl-Eq-for-bool-laws = laws.ties laws.bool_total
+pub rising_signed : IsStepwise ComparesSigned FollowsSigned RisesSigned
+rising_signed = record {
+  stays = λ _ _ _ jump. grind only jump;
+  starts = λ _ value _ _ jump.
+      (grind only jump, grind only jump, value +ℤ pos 1, refl, grind only jump);
+}
 
-pub cmp-scalars-impl-Ord-for-bool-total : cmp.IsTotalOrder impls.cmp-scalars-impl-Ord-for-bool-cmp
-cmp-scalars-impl-Ord-for-bool-total = laws.bool_total
+pub falling_signed : IsStepwise (λ a b. ComparesSigned b a) PrecedesSigned FallsSigned
+falling_signed = record {
+  stays = λ _ _ _ jump. grind only jump;
+  starts = λ _ value _ _ jump.
+      (grind only jump, grind only jump, value -ℤ pos 1, grind only jump, grind only jump);
+}
 
-pub cmp-scalars-impl-Ord-for-bool-matches_partial_cmp : (x y : Bool)
-    → impls.cmp-scalars-impl-PartialOrd-for-bool-partial_cmp x y
-      ≡ some (impls.cmp-scalars-impl-Ord-for-bool-cmp x y)
-cmp-scalars-impl-Ord-for-bool-matches_partial_cmp = λ _ _. refl
+pub ending : IsRow Compares Follows Precedes Rises
+ending = record {
+  is_strict = λ _. omega;
+  reaches = λ far value inside. (far - value, grind only inside);
+  keeps_inside = λ _ _ _ _ inside jump. grind only (inside, jump);
+  undoes = λ _ value last room back. (last - value, grind only (room, back), grind only back, grind only back);
+}
 
-pub cmp-scalars-impl-Ord-for-bool-matches_eq : (x y : Bool)
-    → impls.cmp-scalars-impl-PartialEq-for-bool-eq x y ≡ cmp.is_eq
-      (impls.cmp-scalars-impl-Ord-for-bool-cmp x y)
-cmp-scalars-impl-Ord-for-bool-matches_eq = λ _ _. refl
+natural : (number : ℤ) → pos 0 ≤ℤ number → (count : ℕ) × (pos count ≡ number)
+natural (pos count) _ = (count, refl)
+natural (negsuc _) never = absurd (grind only never)
 
-pub cmp-scalars-impl-PartialEq-for-u8-laws :
-    cmp.IsPartialEquivalence impls.cmp-scalars-impl-PartialEq-for-u8-eq
-cmp-scalars-impl-PartialEq-for-u8-laws = partial_laws.of_ties laws.nat_total
+pub ending_signed : IsRow ComparesSigned FollowsSigned PrecedesSigned RisesSigned
+ending_signed = record {
+  is_strict = λ _. grind;
+  reaches = λ far value inside.
+      let (count, is) = natural (far -ℤ value) (grind only inside) in
+      (count, grind only is);
+  keeps_inside = λ _ _ _ _ inside jump. grind only (inside, jump);
+  undoes = λ _ value last room back.
+      let (count, is) = natural (last -ℤ value) (grind only (room, back)) in
+      (count, grind only (is, back), grind only back, grind only back);
+}
 
-pub cmp-scalars-impl-PartialOrd-for-u8-laws :
-    cmp.IsPartialOrder impls.cmp-scalars-impl-PartialEq-for-u8-eq
-      impls.cmp-scalars-impl-PartialOrd-for-u8-partial_cmp
-cmp-scalars-impl-PartialOrd-for-u8-laws = partial_laws.of_total laws.nat_total
+-- ---- Characters, whose places are the numbers again
 
-pub cmp-scalars-impl-Eq-for-u8-laws : cmp.IsEquivalence impls.cmp-scalars-impl-PartialEq-for-u8-eq
-cmp-scalars-impl-Eq-for-u8-laws = laws.ties laws.nat_total
+abbrev at : ℕ → ℕ
+at n = cond (ltb n 0xd800) n (cond (ltb n 0x10_f800) (n + 0x800) (cond (ltb n 0x11_0000) (n - 0x10_2000) n))
 
-pub cmp-scalars-impl-Ord-for-u8-total : cmp.IsTotalOrder impls.cmp-scalars-impl-Ord-for-u8-cmp
-cmp-scalars-impl-Ord-for-u8-total = laws.nat_total
+is_placed : (n : ℕ) → place (at n) ≡ n
+is_placed n = grind
 
-pub cmp-scalars-impl-Ord-for-u8-matches_partial_cmp : (x y : ℕ)
-    → impls.cmp-scalars-impl-PartialOrd-for-u8-partial_cmp x y
-      ≡ some (impls.cmp-scalars-impl-Ord-for-u8-cmp x y)
-cmp-scalars-impl-Ord-for-u8-matches_partial_cmp = λ _ _. refl
+one_at_each : (a b : ℕ) → place a ≡ place b → a ≡ b
+one_at_each a b same = grind
 
-pub cmp-scalars-impl-Ord-for-u8-matches_eq : (x y : ℕ)
-    → impls.cmp-scalars-impl-PartialEq-for-u8-eq x y ≡ cmp.is_eq
-      (impls.cmp-scalars-impl-Ord-for-u8-cmp x y)
-cmp-scalars-impl-Ord-for-u8-matches_eq = λ _ _. refl
+pub rising_chars : IsStepwise ComparesChars FollowsChar RisesChars
+rising_chars = record {
+  stays = λ far value last jump. one_at_each value last (rising.stays (place far) _ _ jump);
+  starts = λ far value count last jump.
+      let (has_room, is_inside, next, follows, rest) = rising.starts (place far) (place value) count _ jump in
+      (has_room, is_inside, at next, rw (is_placed next) follows, rw (is_placed next) rest);
+}
 
-pub cmp-scalars-impl-PartialEq-for-i8-laws :
-    cmp.IsPartialEquivalence impls.cmp-scalars-impl-PartialEq-for-i8-eq
-cmp-scalars-impl-PartialEq-for-i8-laws = partial_laws.of_ties laws.int_total
+pub falling_chars : IsStepwise (λ a b. ComparesChars b a) PrecedesChar FallsChars
+falling_chars = record {
+  stays = λ far value last jump. one_at_each value last (falling.stays (place far) _ _ jump);
+  starts = λ far value count last jump.
+      let (has_room, is_inside, next, precedes, rest) = falling.starts (place far) (place value) count _ jump in
+      (has_room, is_inside, at next, rw (is_placed next) precedes, rw (is_placed next) rest);
+}
 
-pub cmp-scalars-impl-PartialOrd-for-i8-laws :
-    cmp.IsPartialOrder impls.cmp-scalars-impl-PartialEq-for-i8-eq
-      impls.cmp-scalars-impl-PartialOrd-for-i8-partial_cmp
-cmp-scalars-impl-PartialOrd-for-i8-laws = partial_laws.of_total laws.int_total
-
-pub cmp-scalars-impl-Eq-for-i8-laws : cmp.IsEquivalence impls.cmp-scalars-impl-PartialEq-for-i8-eq
-cmp-scalars-impl-Eq-for-i8-laws = laws.ties laws.int_total
-
-pub cmp-scalars-impl-Ord-for-i8-total : cmp.IsTotalOrder impls.cmp-scalars-impl-Ord-for-i8-cmp
-cmp-scalars-impl-Ord-for-i8-total = laws.int_total
-
-pub cmp-scalars-impl-Ord-for-i8-matches_partial_cmp : (x y : ℤ)
-    → impls.cmp-scalars-impl-PartialOrd-for-i8-partial_cmp x y
-      ≡ some (impls.cmp-scalars-impl-Ord-for-i8-cmp x y)
-cmp-scalars-impl-Ord-for-i8-matches_partial_cmp = λ _ _. refl
-
-pub cmp-scalars-impl-Ord-for-i8-matches_eq : (x y : ℤ)
-    → impls.cmp-scalars-impl-PartialEq-for-i8-eq x y ≡ cmp.is_eq
-      (impls.cmp-scalars-impl-Ord-for-i8-cmp x y)
-cmp-scalars-impl-Ord-for-i8-matches_eq = λ _ _. refl
-
-pub cmp-scalars-impl-PartialEq-for-f32-laws :
-    cmp.IsPartialEquivalence impls.cmp-scalars-impl-PartialEq-for-f32-eq
-cmp-scalars-impl-PartialEq-for-f32-laws = partial_laws.of_order specs.float_order
-
-pub cmp-scalars-impl-PartialOrd-for-f32-laws :
-    cmp.IsPartialOrder impls.cmp-scalars-impl-PartialEq-for-f32-eq
-      impls.cmp-scalars-impl-PartialOrd-for-f32-partial_cmp
-cmp-scalars-impl-PartialOrd-for-f32-laws = specs.float_order
-
-pub cmp-scalars-impl-PartialEq-for-Ordering-laws :
-    cmp.IsPartialEquivalence impls.cmp-scalars-impl-PartialEq-for-Ordering-eq
-cmp-scalars-impl-PartialEq-for-Ordering-laws = partial_laws.of_ties laws.ordering_total
-
-pub cmp-scalars-impl-PartialOrd-for-Ordering-laws :
-    cmp.IsPartialOrder impls.cmp-scalars-impl-PartialEq-for-Ordering-eq
-      impls.cmp-scalars-impl-PartialOrd-for-Ordering-partial_cmp
-cmp-scalars-impl-PartialOrd-for-Ordering-laws = partial_laws.of_total laws.ordering_total
-
-pub cmp-scalars-impl-Eq-for-Ordering-laws :
-    cmp.IsEquivalence impls.cmp-scalars-impl-PartialEq-for-Ordering-eq
-cmp-scalars-impl-Eq-for-Ordering-laws = laws.ties laws.ordering_total
-
-pub cmp-scalars-impl-Ord-for-Ordering-total : cmp.IsTotalOrder
-  impls.cmp-scalars-impl-Ord-for-Ordering-cmp
-cmp-scalars-impl-Ord-for-Ordering-total = laws.ordering_total
-
-pub cmp-scalars-impl-Ord-for-Ordering-matches_partial_cmp : (x y : cmp.Ordering)
-    → impls.cmp-scalars-impl-PartialOrd-for-Ordering-partial_cmp x y
-      ≡ some (impls.cmp-scalars-impl-Ord-for-Ordering-cmp x y)
-cmp-scalars-impl-Ord-for-Ordering-matches_partial_cmp = λ _ _. refl
-
-pub cmp-scalars-impl-Ord-for-Ordering-matches_eq : (x y : cmp.Ordering)
-    → impls.cmp-scalars-impl-PartialEq-for-Ordering-eq x y
-      ≡ cmp.is_eq (impls.cmp-scalars-impl-Ord-for-Ordering-cmp x y)
-cmp-scalars-impl-Ord-for-Ordering-matches_eq = λ _ _. refl
-
-pub cmp-scalars-impl-Scalar-for-bool-ties : (x y : _)
-    → impls.cmp-scalars-impl-PartialEq-for-bool-eq x y
-      ≡ cmp.is_tie (impls.cmp-scalars-impl-PartialOrd-for-bool-partial_cmp x y)
-cmp-scalars-impl-Scalar-for-bool-ties = cmp-scalars-impl-PartialOrd-for-bool-laws.matches_eq
-
-pub cmp-scalars-impl-Scalar-for-u8-ties : (x y : _)
-    → impls.cmp-scalars-impl-PartialEq-for-u8-eq x y
-      ≡ cmp.is_tie (impls.cmp-scalars-impl-PartialOrd-for-u8-partial_cmp x y)
-cmp-scalars-impl-Scalar-for-u8-ties = cmp-scalars-impl-PartialOrd-for-u8-laws.matches_eq
-
-pub cmp-scalars-impl-Scalar-for-i8-ties : (x y : _)
-    → impls.cmp-scalars-impl-PartialEq-for-i8-eq x y
-      ≡ cmp.is_tie (impls.cmp-scalars-impl-PartialOrd-for-i8-partial_cmp x y)
-cmp-scalars-impl-Scalar-for-i8-ties = cmp-scalars-impl-PartialOrd-for-i8-laws.matches_eq
-
-pub cmp-scalars-impl-Scalar-for-f32-ties : (x y : _)
-    → impls.cmp-scalars-impl-PartialEq-for-f32-eq x y
-      ≡ cmp.is_tie (impls.cmp-scalars-impl-PartialOrd-for-f32-partial_cmp x y)
-cmp-scalars-impl-Scalar-for-f32-ties = cmp-scalars-impl-PartialOrd-for-f32-laws.matches_eq
+pub ending_chars : IsRow ComparesChars FollowsChar PrecedesChar RisesChars
+ending_chars = record {
+  is_strict = λ value. ending.is_strict (place value);
+  reaches = λ far value. ending.reaches (place far) (place value);
+  keeps_inside = λ far value count last. ending.keeps_inside (place far) (place value) count (place last);
+  undoes = λ far value last. ending.undoes (place far) (place value) (place last);
+}

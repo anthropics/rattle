@@ -1,131 +1,111 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Delivering an interrupt is a forced call: look the vector up in the interrupt descriptor table
--- (IDT), switch to the handler's privilege level and stack, save where to return to, and jump.
--- Delivery reads and writes memory, so it can itself fault. SDM 3A 7.14 and 2A INT n, APM 2 8.9.
-use X86.Base.Bits
+-- Kinds of events and named vectors. FRED frames, the VMCS and the VMCB use the same numbers for
+-- the kinds. SDM 3A 8.3.2 and 3C Table 27-18, APM 2 15.20.
 use X86.Base.Bits.{Bits}
-use X86.Config.Choice.{Choice}
-use X86.Config.Choice.Choice.{
-  deliveryKeepsBuffer, faultTagFree, heldTrapFree, interruptKeepsPrefetch, kernelBranchStepFree,
-  pageFaultKeepsBuffer, systemTrapsInexact,
-}
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
-use X86.Config.Quirk.{Quirk}
-use X86.Delivery.EventKind.{Interrupt-isDoubleFault, Interrupt-setsExt}
-use X86.Delivery.FredDelivery.{Fred-enter}
-use X86.Delivery.LegacyDelivery.{Delivery-enterProtected, Delivery-enterReal}
-use X86.Delivery.LongDelivery.{Delivery-enterLong}
-use X86.Init.{Bool, false, none, some, true, !◌, if◌then◌else◌, ◌&&◌, ◌==◌, ◌||◌}
-use X86.Machine.Guest.GuestNotice.{GuestNotice}
-use X86.Machine.Memory.{Fence}
-use X86.Machine.Prog.{Stop, Unmodelled}
-use X86.Sem.Access.{discardPrefetch, fence}
-use X86.Sem.Breakpoint.{reportDebug, resetDue, setDue, singleStepTrap, watchingAccesses}
-use X86.Sem.PageRoot.{dropFaulted}
-use X86.Sem.Progress.{persistResumeFlag}
-use X86.Sem.Segmentation
-use X86.Sem.Sem.{
-  Sem, anyBits, anyBool, cpu, maybe, modifyRegs, notifyHost, onFault, persist, pure, quirk, raise,
-  regs, showsIf, startRegs, stop, stuck, unlessShown, when, whenShownIf, ◌>>=◌, ◌>>◌,
-}
-use X86.State.Debug.{PendingBreakpoint}
+use X86.Init.{Bool, DecidableEq, List, Nat, [], ofDiscrete, !◌, ◌#◌, ◌==◌, ◌∷◌}
 use X86.State.Interrupt.{
-  Exception, Exception-escalate, Exception-report, Interrupt,
-  exceptionClass as Interrupt-exceptionClass, isNmi as Interrupt-isNmi,
+  DebugCause, ErrorCode, ErrorIndex, Exception, InjectedKind, Interrupt,
+  exceptionClass as Interrupt-exceptionClass, isSoftware as Interrupt-isSoftware,
 }
-use X86.State.Interrupt.Exception.{alignmentCheck, debug, pageFault}
-use X86.State.Interrupt.Interrupt.{exception}
-use X86.State.Mode.{Regs-mode, Regs-trapDue, Regs-trapPending}
-use X86.State.Mode.Mode.{protected16, protected32, real16, real32, v86, wideV86}
-use X86.State.Regs.{ExceptionClass, InterruptShadow, eqInterruptShadow}
-use X86.Std.Option
+use X86.State.Interrupt.SoftwareKind.{interrupt, systemCall, trap}
+use X86.State.Regs.{ExceptionClass, eqExceptionClass}
+use X86.Std.List
 
-unfoldable pub enterByMode : (e : Interrupt) → Sem Unit
-enterByMode e = do
-  elim (Regs-mode (← regs)) [
-    | real16 ↦ Delivery-enterReal e
-    | real32 ↦ Delivery-enterReal e
-    | v86 ↦ Delivery-enterProtected e
-    | wideV86 ↦ Delivery-enterProtected e
-    | protected16 ↦ Delivery-enterProtected e
-    | protected32 ↦ Delivery-enterProtected e
-    | _ ↦ do if (← regs).cr4.fred then Fred-enter e else Delivery-enterLong e
-  ]
+pub data EventKind : Type 0 where
+  external reserved nmi hardwareException softwareInterrupt privilegedException : EventKind
+  softwareException other : EventKind
 
--- The manuals differ on whether an alignment fault is marked external, and on what it does
--- during a double fault, so that case may be stuck. SDM 3A 7.15 (vectors 8, 17), APM 2 8.2.9 and
--- 8.2.17.
-unfoldable pub raiseDuring : (e : Interrupt) → Exception → Sem Unit
-raiseDuring e (alignmentCheck _) = do
-  when (Interrupt-isDoubleFault e) (maybe (stuck Unmodelled.system))
-  raise (alignmentCheck (Interrupt-setsExt e && (← anyBool)))
-raiseDuring e fault = raise fault
+instance abbrev pub eqEventKind : DecidableEq EventKind
+eqEventKind = ofDiscrete hlevel
 
-unfoldable pub isDebug : Interrupt → Bool
-isDebug (exception (debug _)) = true
-isDebug _ = false
+-- In the order of their numbers.
+unfoldable pub all : List EventKind
+all = [ external, reserved, nmi, hardwareException, softwareInterrupt, privilegedException,
+    softwareException, other ]
 
--- A debug handler also receives the trap that a load of SS held back.
-unfoldable pub enter : (e : Interrupt) → Sem Unit
-enter e = do
-  notifyHost (GuestNotice.delivering e (← regs).rip)
-  onFault (enterByMode e) (raiseDuring e)
-  when (isDebug e) (modifyRegs (setDue PendingBreakpoint.no))
-  notifyHost GuestNotice.delivered
+unfoldable pub number : EventKind → Nat
+number external = 0
+number reserved = 1
+number nmi = 2
+number hardwareException = 3
+number softwareInterrupt = 4
+number privilegedException = 5
+number softwareException = 6
+number other = 7
 
--- Whether a page fault shows any value in place of AMD's tag, as it may for an access that ran
--- into the tag's bits. APM 2 5.10.3.
-unfoldable pub losesTag : (address : Bits 64) → Sem Bool
-losesTag address = do
-  r ← regs
-  pure ((← showsIf faultTagFree r.efer.uaie) || (r.efer.uaie && Segmentation.tagged r address))
+unfoldable pub InjectedKind-eventKind : InjectedKind → EventKind
+InjectedKind-eventKind InjectedKind.exception = hardwareException
+InjectedKind-eventKind InjectedKind.int1 = privilegedException
+InjectedKind-eventKind InjectedKind.nmi = nmi
+InjectedKind-eventKind InjectedKind.software = softwareInterrupt
 
-unfoldable pub forgetTag : Interrupt → Sem Unit
-forgetTag (exception (pageFault address _ _)) = do
-  when (← losesTag address)
-      do tag ← anyBits 7; persist λ r. record r { cr2 = Bits.splice r.cr2 57 tag }
-forgetTag _ = pure tt
+abbrev pub VectorOf-debug : Bits 8
+VectorOf-debug = 1 # 8
 
-unfoldable pub keepsBuffer : Interrupt → Choice
-keepsBuffer (exception (pageFault _ _ _)) = pageFaultKeepsBuffer
-keepsBuffer _ = deliveryKeepsBuffer
+abbrev pub VectorOf-nmi : Bits 8
+VectorOf-nmi = 2 # 8
 
--- Deliver an exception or hardware interrupt. The manuals drain the buffer here (SDM 3A 14.10, APM
--- 2 7.5.1), but processors may not.
-unfoldable pub run : (e : Interrupt) → Sem Unit
-run e = do
-  reportDebug e
-  forgetTag e
-  let dropped = Regs-trapDue (← regs) && ! (← showsIf heldTrapFree (Regs-trapDue (← regs)))
-  persist λ r.
-      record (resetDue
-        (Regs-trapPending r && r.interruptShadow == InterruptShadow.movSs && ! dropped) r) {
-          interruptShadow = InterruptShadow.none;
-          nmiBlocked = r.nmiBlocked || Interrupt-isNmi e;
-          delivering = some (Interrupt-exceptionClass e);
-        }
-  let drain = unlessShown (keepsBuffer e) (fence Fence.drain)
-  drain
-  unlessShown interruptKeepsPrefetch (fence Fence.discardPrefetch)
-  watchingAccesses systemTrapsInexact (enter e)
-  modifyRegs λ r. record r { delivering = none }
-  unlessShown interruptKeepsPrefetch do drain; discardPrefetch
-  let stepping = (← startRegs).systemFlags.tf && (← regs).debug.debugCtl.btf
-  whenShownIf kernelBranchStepFree (stepping && (← quirk Quirk.interruptIsBranch)) singleStepTrap
+abbrev pub VectorOf-breakpoint : Bits 8
+VectorOf-breakpoint = 3 # 8
 
--- An exit to a hypervisor may have left RF set. SDM 3C 30.3.3.
-unfoldable pub afterHiddenExit : Sem Unit
-afterHiddenExit = do when (CpuModel-has (← cpu) Feature.hypervisor) (maybe persistResumeFlag)
+abbrev pub VectorOf-overflow : Bits 8
+VectorOf-overflow = 4 # 8
 
--- Deliver the exception or a double fault, or shut down, which may set RF. SDM 3C 30.3.3.
-unfoldable pub afterRaise : (e : Exception) → Sem Unit
-afterRaise e = do
-  dropFaulted e
-  persist λ r. Exception-report r e
-  elim (Exception-escalate e (Option.getD (← regs).delivering ExceptionClass.benign)) [
-    | some next ↦ run (exception next)
-    | none ↦ do maybe persistResumeFlag; stop Stop.shutdown
-  ]
+abbrev pub VectorOf-invalidTss : Bits 8
+VectorOf-invalidTss = 10 # 8
+
+abbrev pub VectorOf-pageFault : Bits 8
+VectorOf-pageFault = 14 # 8
+
+abbrev pub VectorOf-x87Error : Bits 8
+VectorOf-x87Error = 16 # 8
+
+abbrev pub VectorOf-machineCheck : Bits 8
+VectorOf-machineCheck = 18 # 8
+
+abbrev pub VectorOf-vmmCommunication : Bits 8
+VectorOf-vmmCommunication = 29 # 8
+
+abbrev pub Interrupt-int1 : Interrupt
+Interrupt-int1 = Interrupt.exception (Exception.debug DebugCause.int1)
+
+abbrev pub Interrupt-int3 : Interrupt
+Interrupt-int3 = Interrupt.software trap VectorOf-breakpoint
+
+abbrev pub Interrupt-into : Interrupt
+Interrupt-into = Interrupt.software trap VectorOf-overflow
+
+abbrev pub Interrupt-syscall : Interrupt
+Interrupt-syscall = Interrupt.software systemCall (1 # 8)
+
+abbrev pub Interrupt-sysenter : Interrupt
+Interrupt-sysenter = Interrupt.software systemCall (2 # 8)
+
+unfoldable pub Interrupt-kind : Interrupt → EventKind
+Interrupt-kind (Interrupt.external _) = external
+Interrupt-kind (Interrupt.nmi _) = nmi
+Interrupt-kind (Interrupt.exception (Exception.debug DebugCause.int1)) = privilegedException
+Interrupt-kind (Interrupt.exception _) = hardwareException
+Interrupt-kind (Interrupt.injected x) = InjectedKind-eventKind x.kind
+Interrupt-kind (Interrupt.software interrupt _) = softwareInterrupt
+Interrupt-kind (Interrupt.software trap _) = softwareException
+Interrupt-kind (Interrupt.software systemCall _) = other
+
+-- An instruction asked for `e`. Unlike `isSoftware`, this includes INT1.
+unfoldable pub Interrupt-byInstruction : (e : Interrupt) → Bool
+Interrupt-byInstruction e =
+    List.contains [ softwareInterrupt, privilegedException, softwareException, other ]
+      (Interrupt-kind e)
+
+abbrev pub Interrupt-isDoubleFault : (e : Interrupt) → Bool
+Interrupt-isDoubleFault e = Interrupt-exceptionClass e == ExceptionClass.doubleFault
+
+-- Whether a fault during the delivery of `e` sets the external bit of its error code.
+abbrev pub Interrupt-setsExt : (e : Interrupt) → Bool
+Interrupt-setsExt e = ! Interrupt-isSoftware e
+
+-- The code of a fault during the delivery.
+abbrev pub Interrupt-faultCode : (e : Interrupt) (index : ErrorIndex) → ErrorCode
+Interrupt-faultCode e index = record { index = index; external = Interrupt-setsExt e }

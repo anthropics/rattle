@@ -3,13 +3,15 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.std_lemmas.specs.Tagged use Tagged
-from Rattle.x64.types use ShiftOp as Own, ShiftOp as Values
+from Rattle.x64.types use ThreeOp as Own, ThreeOp as Values
 
 abbrev pub the_tag : Values → ℕ
-the_tag Own.Rol = 0
-the_tag Own.Shl = 1
-the_tag Own.Shr = 2
-the_tag Own.Sar = 3
+the_tag Own.Andn = 0
+the_tag Own.Pdep = 1
+the_tag Own.Pext = 2
+the_tag Own.Shlx = 3
+the_tag Own.Shrx = 4
+the_tag Own.Sarx = 5
 
 abbrev pub the_type {𝓁} : Tagged
 the_type = record { Denot = Values; tag = the_tag }

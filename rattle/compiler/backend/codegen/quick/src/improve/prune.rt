@@ -1,247 +1,372 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Drops the jumps and `Set`s that no run reaches, and the branches that no run takes.
+//! Uses again what a run has loaded, stored or tested on its only way to an operation.
 
+ghost { from Prim.Native.Nat use suc };
 ghost { from Rattle.flat.specs.Deciding use Betters, IsReady };
-ghost { from Rattle.flat.specs.Internal.Existing use HasNamed, IsIndexed };
-ghost { from Rattle.flat.specs.Passes.Pruning use IsKey, Opposes, is_idle };
 ghost {
-  from Rattle.flat.specs.Pruning use
-    HasAimed, HasDropped, HasDroppedListed, HasMarked, HasTested, IsEntered, IsPassed, MayDrop,
-    listed_if
+  from Rattle.flat.specs.Passes.Recalling use
+    IsBefore, IsDecided, as_load, decided, is_renamed, may_forward, spares_memory
+};
+ghost {
+  from Rattle.flat.specs.Recalling use
+    AreAimed, HasAimed, IsBranch, IsRenaming, IsTwin, MaySettle, Repeats, renamed_by
 };
 ghost { from Rattle.flat.specs.View use program_of };
+ghost { from Rattle.flat.types use builder-Builder as Builder };
 ghost { from Rattle.flat_ir.specs.Program use is_jump_to };
-ghost { from Rattle.flat_stages.specs.Building use falls_through };
+ghost { from Rattle.flat_ir.types use Kind };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleTables.Table use IsIn };
 
+mod bounds;
+mod merge;
+
+use super::is_same;
+use super::prune::{Pruner, falls_through};
 use crate::builder::Builder;
 use crate::table::Table;
 use flat_ir::*;
+use limits::{MAX_RECALLED_STEPS, MAX_RECALLED_WITHOUT_LOOP};
+use merge::Merger;
+
+/// More than one jump goes to the label.
+const MANY: u32 = NONE - 1;
 
 #[derive(Drop)]
-pub struct Pruner {
-    /// The labels that a jump so far goes to.
-    are_aimed: Table<bool>,
-    /// For each label, the branch that is its one jump so far, or zero.
-    tests: Table<u32>,
-    dropped: Table<u32>,
+pub struct Recaller {
+    /// The earlier value that stands for each load, or the value itself.
+    twins: Table<Value>,
+    /// The only jump to each label.
+    jumps: Table<u32>,
+    pruner: Pruner,
+    merger: Merger,
 }
 
-impl Pruner {
-    pub fn new() -> Pruner {
-        Pruner {
-            are_aimed: Table::new(),
-            tests: Table::new(),
-            dropped: Table::new(),
+impl Recaller {
+    pub fn new() -> Recaller {
+        Recaller {
+            twins: Table::new(),
+            jumps: Table::new(),
+            pruner: Pruner::new(),
+            merger: Merger::new(),
         }
     }
 
-    pub fn run<level l>(&mut self, b: &mut Builder)
+    pub fn recall<level l>(&mut self, b: &mut Builder)
+    where
+        l >= 1,
+        logic l
+        requires { IsReady b.old }
+        ensures { Betters b.old b.new }
+    {
+        if repays(b) {
+            self.use_again(b);
+        }
+        self.merger.run(b);
+    }
+
+    fn use_again<level l>(&mut self, b: &mut Builder)
+    where
+        l >= 1,
+        logic l
+        requires { IsReady b.old }
+        ensures { Betters b.old b.new }
+    {
+        self.rename(b);
+        if self.settle(b) {
+            self.pruner.run(b);
+        }
+    }
+
+    fn rename<level l>(&mut self, b: &mut Builder)
     where
         l >= 1,
         logic l
         requires { IsReady b.old }
         ensures betters { Betters b.old b.new }
-        ensures keeps { b.new.variables ≡ b.old.variables }
+        ensures only { AreAimed (program_of b.new) self.new.jumps (length b.new.ops) }
     {
-        self.are_aimed.fill(b.targets.len(), false);
-        self.tests.fill(b.targets.len(), 0);
-        self.dropped.clear();
-        let (mut falls, mut passed) = (true, 0);
+        self.twins.clear();
+        self.jumps.fill(b.targets.len(), NONE);
         for position in 0..b.position() {
-            if !(falls & (passed == 0) & only_goes_on(b.op(position))) {
-                (falls, passed) = self.mark(b, position, falls, passed);
-            }
+            self.step(b, position);
         }
-        drop_listed(b, &self.dropped);
     }
 
-    /// Says whether a run goes on from here to the next position, and which branch each such run
-    /// has just taken, or zero.
     #[inline(always)]
-    fn mark(&mut self, b: &Builder, position: u32, falls: bool, passed: u32) -> (bool, u32)
+    fn step(&mut self, b: &mut Builder, position: u32)
         requires {
-            IsIndexed b.now
-            × (position < length b.now.ops)
-            × HasMarked b.now self.old falls passed position
+            (position < length b.old.ops)
+            × (first : Builder) × IsRenaming first b.old self.old.twins self.old.jumps position
         }
-        ensures { HasMarked b.now self.new result.0 result.1 (position + 1) }
+        ensures {
+            (first : Builder)
+            → IsRenaming first b.old self.old.twins self.old.jumps position
+            → IsRenaming first b.new self.new.twins self.new.jumps (position + 1)
+        }
     {
-        let op = b.at(position);
-        let is_reached = falls | is_entered(b, &self.are_aimed, op);
-        let taken = taken_before(b, &self.tests, op, falls, passed);
-        let is_dropped = may_drop(b, position, is_reached, taken);
-        note_test(
-            b,
-            &mut self.tests,
-            &self.are_aimed,
-            op,
-            position,
-            is_dropped,
-        );
-        aim(b, &mut self.are_aimed, op, is_dropped);
-        list(&mut self.dropped, position, is_dropped);
-        (is_reached & falls_through(op), taken_after(op, taken))
+        let op = renamed(&self.twins, b.op(position));
+        b.ops.put(position, op);
+        let twin = twin_of(b, &self.twins, &self.jumps, op, position);
+        self.twins.push(twin);
+        aim(&mut self.jumps, op, position);
+    }
+
+    /// Says whether a branch went.
+    fn settle<level l>(&self, b: &mut Builder) -> bool
+    where
+        l >= 1,
+        logic l
+        requires { IsReady b.old × AreAimed (program_of b.old) self.now.jumps (length b.old.ops) }
+        ensures { Betters b.old b.new }
+    {
+        let mut has_settled = false;
+        for position in 0..b.position() {
+            has_settled |= settle_one(b, &self.jumps, position);
+        }
+        has_settled
+    }
+}
+
+/// A loop does, and so may a small function, which may call itself.
+fn repays(b: &Builder) -> bool {
+    b.latest_loop != 0 || b.ops.len() <= MAX_RECALLED_WITHOUT_LOOP
+}
+
+#[inline(always)]
+fn renamed(twins: &Table<Value>, op: Op) -> Op
+    requires { is_renamed op.kind ≡ true → (op.a < length twins.now) × (op.b < length twins.now) }
+    ensures { result ≡ renamed_by twins.now op }
+{
+    if !is_renamed(op.kind) {
+        return op;
+    }
+    Op {
+        a: twins.item(op.a),
+        b: twins.item(op.b),
+        ..op
     }
 }
 
 #[inline(always)]
-fn taken_before(_b: &Builder, tests: &Table<u32>, op: Op, falls: bool, passed: u32) -> u32
-    requires { HasNamed _b.now op × (length tests.now ≡ length _b.now.targets) }
-    ensures { IsPassed tests.now op falls passed result }
+fn is_renamed(kind: Kind) -> bool
+    ensures { result ≡ is_renamed kind }
 {
-    match op.kind {
-        Kind::Label if !falls => tests.item(op.c),
-        Kind::Label | Kind::Loop => 0,
-        _ => passed,
-    }
-}
-
-#[inline(always)]
-fn taken_after(op: Op, taken: u32) -> u32
-    ensures { result ≡ cond (is_idle op.kind) taken 0 }
-{
-    match op.kind {
-        Kind::Nothing | Kind::Constant | Kind::Label => taken,
-        _ => 0,
-    }
-}
-
-#[inline(always)]
-fn note_test(
-    _b: &Builder,
-    tests: &mut Table<u32>,
-    are_aimed: &Table<bool>,
-    op: Op,
-    position: u32,
-    is_dropped: bool,
-)
-    requires {
-        HasNamed _b.now op
-        × (length tests.old ≡ length _b.now.targets)
-        × (length are_aimed.now ≡ length _b.now.targets)
-    }
-    ensures { HasTested tests.old tests.new are_aimed.now op position is_dropped }
-{
-    if is_dropped {
-        return;
-    }
-    match op.kind {
-        Kind::Branch if !are_aimed.item(op.c) => tests.put(op.c, position),
-        Kind::Jump | Kind::Branch => tests.put(op.c, 0),
-        _ => {}
-    }
-}
-
-#[inline(always)]
-fn only_goes_on(op: Op) -> bool
-    ensures {
-        IsTrue result → (falls_through op ≡ true) × ((label : ℕ) → is_jump_to label op ≡ false)
-    }
-{
-    !matches!(
-        op.kind,
-        Kind::Call | Kind::Return | Kind::Unreachable | Kind::Jump | Kind::Branch
+    matches!(
+        kind,
+        Kind::Load
+            | Kind::Store
+            | Kind::Address
+            | Kind::Alu
+            | Kind::Multiply
+            | Kind::Shift
+            | Kind::Compare
+            | Kind::Branch
+            | Kind::Extend
+            | Kind::Set
+            | Kind::Outgoing
     )
 }
 
 #[inline(always)]
-fn list(dropped: &mut Table<u32>, position: u32, is_dropped: bool)
-    ensures { dropped.new ≡ listed_if is_dropped dropped.old position }
+fn aim(jumps: &mut Table<u32>, op: Op, position: u32)
+    requires { is_jump_to op.c op ≡ true → op.c < length jumps.old }
+    ensures aims { HasAimed jumps.old jumps.new op position }
+    ensures size { length jumps.new ≡ length jumps.old }
 {
-    if is_dropped {
-        dropped.push(position);
+    if matches!(op.kind, Kind::Jump | Kind::Branch) {
+        let is_first = jumps.item(op.c) == NONE;
+        jumps.put(op.c, if is_first { position } else { MANY });
     }
 }
 
+/// Where every run to this position comes from.
 #[inline(always)]
-fn is_entered(_b: &Builder, are_aimed: &Table<bool>, op: Op) -> bool
-    requires { HasNamed _b.now op × (length are_aimed.now ≡ length _b.now.targets) }
-    ensures { IsEntered are_aimed.now op result }
+fn before(b: &Builder, jumps: &Table<u32>, at: u32) -> Option<u32>
+    requires {
+        (0 < at)
+        × (at < length b.now.ops)
+        × (at < 2 ^ 31)
+        × AreAimed (program_of b.now) jumps.now at
+    }
+    ensures { IfSome result λ from. (from < at) × IsBefore (program_of b.now) from at }
 {
+    let op = b.op(at);
     match op.kind {
-        Kind::Label => are_aimed.item(op.c),
-        Kind::Loop => true,
-        _ => false,
-    }
-}
-
-#[inline(always)]
-fn aim(_b: &Builder, are_aimed: &mut Table<bool>, op: Op, is_dropped: bool)
-    requires { HasNamed _b.now op × (length are_aimed.old ≡ length _b.now.targets) }
-    ensures { HasAimed are_aimed.old are_aimed.new op is_dropped }
-{
-    if matches!(op.kind, Kind::Jump | Kind::Branch) && !is_dropped {
-        are_aimed.put(op.c, true);
-    }
-}
-
-#[inline(always)]
-fn may_drop(b: &Builder, position: u32, is_reached: bool, taken: u32) -> bool
-    requires { IsIndexed b.now × (position < length b.now.ops) × (taken < length b.now.ops) }
-    ensures { IsTrue result → MayDrop b.now position is_reached taken }
-{
-    if !is_reached {
-        matches!(b.op(position).kind, Kind::Set | Kind::Jump | Kind::Branch)
-    } else {
-        taken != 0 && opposes(b, taken, position)
-    }
-}
-
-/// The second tests a word against the same constant, for the opposite.
-fn opposes(b: &Builder, first: u32, second: u32) -> bool
-    requires { IsIndexed b.now × (first < length b.now.ops) × (second < length b.now.ops) }
-    ensures { IsTrue result → Opposes (program_of b.now) first second }
-{
-    let (one, other) = (b.at(first), b.at(second));
-    let (key, own) = (b.op(one.b), b.op(other.b));
-    other.kind == Kind::Branch
-        && (one.a, one.width, one.x / 2) == (other.a, other.width, other.x / 2)
-        && one.x % 2 != other.x % 2
-        && b.op(one.a).class <= 8
-        && is_key(one.b, key)
-        && is_key(other.b, own)
-        && key.c == own.c
-        && key.d == own.d
-}
-
-#[inline(always)]
-fn is_key(value: Value, op: Op) -> bool
-    ensures { IsTrue result → IsKey value op }
-{
-    value != ANY && op.kind == Kind::Constant && op.class <= 8
-}
-
-#[inline(always)]
-pub fn falls_through(op: Op) -> bool
-    ensures { result ≡ falls_through op }
-{
-    match op.kind {
-        Kind::Jump | Kind::Return | Kind::Unreachable => false,
-        Kind::Call => op.x != FOR_GOOD,
-        _ => true,
-    }
-}
-
-fn drop_listed(b: &mut Builder, dropped: &Table<u32>)
-    requires { (position : ℕ) → IsIn position dropped.now → position < length b.old.ops }
-    ensures { HasDroppedListed b.old b.new dropped.now }
-{
-    for index in 0..dropped.len() {
-        b.ops.put(dropped.item(index), NOTHING);
-    }
-}
-
-pub fn drop_marked(b: &mut Builder, are_dropped: &Table<bool>)
-    requires { length are_dropped.now ≡ length b.old.ops }
-    ensures { HasDropped b.old b.new are_dropped.now (length b.old.ops) }
-{
-    for position in 0..b.position() {
-        if are_dropped.item(position) {
-            b.ops.put(position, NOTHING);
+        Kind::Loop => None,
+        Kind::Label => {
+            let jump = jumps.item(op.c);
+            if jump >= at || falls_through(b.op(at - 1)) {
+                return None;
+            }
+            Some(jump)
         }
+        _ => Some(at - 1),
     }
+}
+
+#[inline(always)]
+fn twin_of(b: &Builder, twins: &Table<Value>, jumps: &Table<u32>, op: Op, position: u32) -> Value
+    requires {
+        (position < length b.now.ops)
+        × (position < 2 ^ 31)
+        × AreAimed (program_of b.now) jumps.now position
+        × (length twins.now ≡ position)
+    }
+    ensures { IsTwin (program_of b.now) twins.now op position result }
+{
+    if matches!(op.kind, Kind::Load)
+        && let Some(from) = look_for_load(b, jumps, op, position)
+    {
+        let first = b.op(from);
+        return if matches!(first.kind, Kind::Store) {
+            first.c
+        } else {
+            twins.item(from)
+        };
+    }
+    position
+}
+
+/// An earlier load that gave the same, or the store that put it there.
+fn look_for_load(b: &Builder, jumps: &Table<u32>, load: Op, position: u32) -> Option<Value>
+    requires {
+        (position < length b.now.ops)
+        × (position < 2 ^ 31)
+        × AreAimed (program_of b.now) jumps.now position
+        × (load.kind ≡ Kind.Load)
+    }
+    ensures { IfSome result (Repeats (program_of b.now) load position) }
+{
+    let (mut at, floor) = (position, load.a.max(load.b));
+    'way: for _ in 0..MAX_RECALLED_STEPS {
+        if at <= floor {
+            return None;
+        }
+        let from = before(b, jumps, at)?;
+        let op = b.op(from);
+        if is_same(op, load) {
+            return Some(from);
+        } else if !spares_memory(op.kind) {
+            return if is_same(as_load(op), load) && may_forward(b, op) {
+                Some(from)
+            } else {
+                None
+            };
+        }
+        at = from;
+    }
+    None
+}
+
+/// The load that reads what a store writes.
+#[inline(always)]
+fn as_load(store: Op) -> Op
+    ensures { result ≡ as_load store }
+{
+    Op {
+        kind: Kind::Load,
+        class: store.width,
+        c: 0,
+        ..store
+    }
+}
+
+/// Whether a load would give the very word that was stored. All of its bytes have to be known, and
+/// it mustn't be a hidden object's address that goes into another.
+fn may_forward(b: &Builder, store: Op) -> bool
+    ensures { IsTrue result → may_forward (program_of b.now) store ≡ true }
+{
+    if !matches!(store.kind, Kind::Store) || store.c >= b.position() || store.a >= b.position() {
+        return false;
+    }
+    let (word, came_in) = (b.op(store.c), matches!(b.op(store.a).kind, Kind::Incoming));
+    word.class == store.width
+        && store.width <= 8
+        && match word.kind {
+            Kind::Address => came_in,
+            Kind::Alu => came_in || word.width != 8 || (word.x != ADD && word.x != SUB),
+            _ => false,
+        }
+}
+
+#[inline(always)]
+fn spares_memory(kind: Kind) -> bool
+    ensures { result ≡ spares_memory kind }
+{
+    !matches!(
+        kind,
+        Kind::Store
+            | Kind::Atomic
+            | Kind::Copy
+            | Kind::Barrier
+            | Kind::Call
+            | Kind::Return
+            | Kind::Frame
+    )
+}
+
+#[inline(always)]
+fn settle_one(b: &mut Builder, jumps: &Table<u32>, position: u32) -> bool
+    requires {
+        IsReady b.old
+        × AreAimed (program_of b.old) jumps.now (length b.old.ops)
+        × (position < length b.old.ops)
+    }
+    ensures settles { MaySettle b.old b.new }
+    ensures only { AreAimed (program_of b.new) jumps.now (length b.new.ops) }
+    ensures size { length b.new.ops ≡ length b.old.ops }
+{
+    let op = b.op(position);
+    if !bounds::is_branch(op.kind) {
+        return false;
+    }
+    let Some(holds) = decided(b, jumps, position) else {
+        return false;
+    };
+    b.ops.put(position, settled(op, holds));
+    true
+}
+
+#[inline(always)]
+fn settled(op: Op, holds: bool) -> Op
+    ensures { result ≡ decided op holds }
+{
+    if holds {
+        marker(Kind::Jump, op.c, 0)
+    } else {
+        marker(Kind::Nothing, 0, 0)
+    }
+}
+
+fn decided(b: &Builder, jumps: &Table<u32>, position: u32) -> Option<bool>
+    requires { IsBranch b.now position × AreAimed (program_of b.now) jumps.now (length b.now.ops) }
+    ensures { IfSome result (IsDecided (program_of b.now) position) }
+{
+    if let Some(holds) = bounds::by_form(b, position) {
+        return Some(holds);
+    }
+    let (mut at, floor) = (position, b.op(position).a);
+    'way: for _ in 0..MAX_RECALLED_STEPS {
+        if at <= floor {
+            return None;
+        }
+        let from = before(b, jumps, at)?;
+        if let Some(holds) = bounds::by_test(b, from, is_taken(from, at), position) {
+            return Some(holds);
+        }
+        at = from;
+    }
+    None
+}
+
+/// Whether a branch there jumps to get here.
+#[inline(always)]
+fn is_taken(from: u32, at: u32) -> bool
+    requires { from < at }
+    ensures { result ≡ not (eqb at (suc from)) }
+{
+    at - 1 != from
 }

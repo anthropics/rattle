@@ -1,14 +1,16 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! Borrows another crate's statics that hold a cell.
 
-program_test(
-    name = "counting",
-    const_eval = True,
-    status = 3,
-    deps = [
-        "//compiler/proving/proof-terms/tests/examples/constants/counters",
-        "//library/std",
-    ],
-)
+#![dialect(Rust)]
+
+use counters::{CALLS, ERRORS, LOG};
+use std::sync::atomic::Ordering;
+
+fn main() -> u8 {
+    LOG.lock().unwrap().push('a');
+    ERRORS.add();
+    CALLS.fetch_add(1, Ordering::Relaxed);
+    CALLS.load(Ordering::Relaxed) as u8
+}

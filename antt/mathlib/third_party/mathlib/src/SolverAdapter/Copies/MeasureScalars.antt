@@ -2,46 +2,36 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The actions of ℝ≥0∞ and ℝ≥0 on measures.
--- The general instances would close a cycle in the `all_` sets.
-from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_smul
-from mathlib.Algebra.Field.Defs use DivisionSemiring-to_semiring, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SemigroupAction-to_smul
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, Monoid-to_semigroup
-from mathlib.Algebra.Module.Defs use Module
-use mathlib.Basic.EnnReal.Action.EnnReal
-from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-comm_semiring, ℝ≥0∞
-from mathlib.Basic.EnnReal.Inv use EnnReal-div_inv_one_monoid
-from mathlib.Basic.NnReal.Defs use NnReal-coded, NnReal-semifield, ℝ≥0
-from mathlib.Instances.Parts.Algebra use fields
-from mathlib.Instances.Parts.Ring use algebras
-from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSpace
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, Measure-coded
-from mathlib.MeasureTheory.Measure.Module use Measure-add_comm_monoid
-use mathlib.MeasureTheory.Measure.Module.Measure as ModuleMeasure
+-- `Nontrivial` at pairs, functions and matrices. Lean's instances ask for `Nonempty`,
+-- which closes a cycle of instances here.
+use mathlib.Basic.Nontrivial.Basic as Basic
+use mathlib.Basic.Nontrivial.Basic.Function as BasicFunction
+from mathlib.Basic.Nontrivial.Defs use Nontrivial, Nontrivial-to_nonempty
+from mathlib.Core.Prelude use Inhabited, nonempty_of_inhabited
+from mathlib.Instances.Parts.Base use coded_types
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-coded
+use mathlib.LinearAlgebra.Matrix.Defs.Matrix as DefsMatrix
 from mathlib.Prelude.Base use Coded
-from mathlib.SolverAdapter.Copies.Roads use Algebra-to_module'
-from mathlib.SolverAdapter.Copies.Scalars use EnnReal-nn_real_algebra
 
-pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    instance abbrev pub module_enn_real : Module ℝ≥0∞ (Measure α)
-    module_enn_real = ModuleMeasure.has_module
+pub mod Prod where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ntβ : Nontrivial β⦄ where
+    instance pub nontrivial : ⦃ntα : Nontrivial α⦄ → Nontrivial (α × β)
+    nontrivial = Basic.nontrivial_prod_left
 
-    instance abbrev pub module_nn_real : Module ℝ≥0 (Measure α)
-    module_nn_real = ModuleMeasure.has_module
+pub from Prod use nontrivial as Prod-nontrivial
 
-    -- The same action as most of the library's statements have it: `c • μ` computes to
-    -- `↑ℝ≥0∞ c • μ`.
-    instance abbrev pub module_nn_real' : Module ℝ≥0 (Measure α)
-    module_nn_real' = EnnReal.module_nn_real
+pub mod Function where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ntβ : Nontrivial β⦄ where
+    instance pub nontrivial_of_inhabited : ⦃inhα : Inhabited α⦄ → Nontrivial (α → β)
+    nontrivial_of_inhabited = Basic.Function.nontrivial
 
-    instance pub nn_real_is_scalar_tower : IsScalarTower ℝ≥0 ℝ≥0∞ (Measure α)
-    nn_real_is_scalar_tower = ModuleMeasure.is_scalar_tower
+pub from Function use nontrivial_of_inhabited as Function-nontrivial_of_inhabited
 
-pub from Measure use module_enn_real as Measure-module_enn_real
-pub from Measure use module_nn_real as Measure-module_nn_real
-pub from Measure use module_nn_real' as Measure-module_nn_real'
-pub from Measure use nn_real_is_scalar_tower as Measure-nn_real_is_scalar_tower
+pub mod Matrix where
+  instance pub nontrivial_of_inhabited {ℓ κ μ} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃inhm : Inhabited m⦄ ⦃inhn : Inhabited n⦄ ⦃ntα : Nontrivial α⦄
+      → Nontrivial (Matrix m n α)
+  nontrivial_of_inhabited = DefsMatrix.nonempty
+
+pub from Matrix use nontrivial_of_inhabited as Matrix-nontrivial_of_inhabited

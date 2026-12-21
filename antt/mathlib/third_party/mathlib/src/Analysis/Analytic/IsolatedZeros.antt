@@ -1,835 +1,722 @@
--- Copyright (c) 2022 Vincent Beffara. All rights reserved.
+-- Copyright (c) 2024 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Vincent Beffara, Stefan Kebekus
+-- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Principle of isolated zeros
+-- # The iterated derivative of an analytic function
 --
--- This file proves the fact that the zeros of a non-constant analytic function of one variable are
--- isolated. It also introduces a little bit of API about `HasFPowerSeriesAt` that is useful in this
--- setup.
+-- If a function is analytic, written as f (x + y) = ∑ pₙ (y, ..., y) then its `n`-th iterated
+-- derivative at `x` is given by (v₁, ..., vₙ) ↦ ∑ pₙ (v_{σ (1)}, ..., v_{σ (n)}) where the sum
+-- is over all permutations of {1, ..., n}. In particular, it is symmetric.
 --
--- ## Main results
+-- This generalizes the result of `HasFPowerSeriesOnBall.factorial-smul` giving
+-- D^n f (v, ..., v) = n! * pₙ (v, ..., v).
 --
--- * `AnalyticAt.Eventually-eq-zero-or-Eventually-ne-zero` is the main statement that if a function
---   is analytic at `z₀`, then either it is identically zero in a neighborhood of `z₀`, or it does
---   not vanish in a punctured neighborhood of `z₀`.
--- * `AnalyticOnNhd.EqOn-of_IsPreconnected_of_Frequently-eq` is the identity theorem for analytic
---   functions: if a function `f` is analytic on a connected set `U` and is zero on a set with an
---   accumulation point in `U` then `f` is identically `𝟘` on `U`.
+-- ## Main result
 --
--- ## Applications
+-- * `HasFPowerSeriesOnBall.iterated_fderiv-eq-sum` shows that
+--   `iterated_fderiv 𝕜 n f x v ≡ ∑ λ (σ : Perm (Fin n)). p n (λ i. v (σ i))`, when `f` has `p` as
+--   power series within the set `s` on the ball B(x, r).
+-- * `ContDiffAt.iterated_fderiv-comp-Perm` proves the symmetry of the iterated derivative of an
+--   analytic function, in the form `iterated_fderiv 𝕜 n f x (v ∘ σ) ≡ iterated_fderiv 𝕜 n f x v`
+--   for any permutation `σ` of `Fin n`.
 --
--- * Vanishing of products of analytic functions,
---   `AnalyticOnNhd.eq-zero-or-eq-zero_of_smul-eq-zero`: If `f, g` are analytic on a neighborhood of
---   the preconnected open set `U`, and `f • g ≡ 𝟘` on `U`, then either `f ≡ 𝟘` on `U` or `g ≡ 𝟘` on
---   `U`.
--- * Preimages of codiscrete sets, `AnalyticOnNhd.preimage-mem-codiscrete_within`: if `f` is
---   analytic on a neighborhood of `U` and not locally constant, then the preimage of any subset
---   codiscrete within `f '' U` is codiscrete within `U`.
+-- Versions within sets are also given.
+--
+-- ## Implementation
+--
+-- To prove the formula for the iterated derivative, we decompose an analytic function as
+-- the sum of y ↦ pₙ (y, ..., y) and the rest. For the former, its iterated derivative follows
+-- from the formula for iterated derivatives of multilinear maps
+-- (see `ContinuousMultilinearMap.iterated_fderiv-comp-diagonal`). For the latter, we show by
+-- induction on `n` that if the `n`-th term in a power series is zero, then the `n`-th iterated
+-- derivative vanishes (see `HasFPowerSeriesWithinOnBall.iterated_fderiv_within-eq-zero`).
+--
+-- All these results are proved assuming additionally that the function is analytic on the relevant
+-- set (which does not follow from the fact that the function has a power series, if the target
+-- space is not complete). This makes it possible to avoid all completeness assumptions in the final
+-- statements. When needed, we give versions of some statements assuming completeness and dropping
+-- analyticity, for ease of use.
 
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
 from mathlib.Algebra.Group.IsApply use zero_apply
-from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero, smul-eq-zero_iff_right, smul_right_inj
-use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use
-    NoZeroDivisors-to_no_zero_smul_divisors, is_torsion_free_of_no_zero_smul_divisors
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Torsor.Defs use vsub-eq-sub
-use mathlib.Algebra.Torsor.Defs.AddGroup
-from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticAtᵖ, AnalyticOnNhd, HasFPowerSeriesAt
-from mathlib.Analysis.Calculus.DSlope use dslope, dslope_same, pow-sub-smul-iterate-dslope_of_zero
-from mathlib.Analysis.Calculus.Deriv.Basic use deriv
-from mathlib.Analysis.Calculus.FormalMultilinearSeries use
-    FormalMultilinearSeries, FormalMultilinearSeries-add_comm_group
-use mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Base.Codes use ℕ_coded
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.LinearAlgebra.AffineSpace.Slope use slope
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Order.Filter.Basic.Frequently
+from mathlib.Algebra.Group.Units.Equiv use to_units
+use mathlib.Algebra.Group.Units.Equiv.Units
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
+from mathlib.Analysis.Analytic.Basic use
+    AnalyticOn, HasFPowerSeriesOnBall, HasFPowerSeriesWithinOnBall
+use mathlib.Analysis.Analytic.Basic.AnalyticWithinAt
+use mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt
+from mathlib.Analysis.Analytic.CPolynomialDef use HasFiniteFPowerSeriesOnBall
+use mathlib.Analysis.Analytic.CPolynomialDef.HasFiniteFPowerSeriesOnBall
+from mathlib.Analysis.Calculus.ContDiff.Defs use
+    ContDiff, ContDiffAt, ContDiffAtᵖ, ContDiffOnᵖ, ContDiffWithinAt,
+    iterated_fderiv_within-eq-iterated_fderiv
+use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn
+from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
+    iterated_fderiv, iterated_fderiv-comp-sub, iterated_fderiv_within,
+    iterated_fderiv_within-inter-IsOpen, iterated_fderiv_within-succ-eq-comp_left,
+    iterated_fderiv_within-univ, iterated_fderiv_within-zero-eq-comp
+from mathlib.Analysis.Calculus.ContDiff.Operations use iterated_fderiv_within-add_apply
+from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv_within
+from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
+use mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn
+from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffOn
+from mathlib.Analysis.Normed.Group.Constructions use Pi-normed_add_comm_group
+from mathlib.Analysis.Normed.Module.Multilinear.Basic use
+    ContinuousMultilinearMap-normed_add_comm_group', ContinuousMultilinearMap-normed_space,
+    ContinuousMultilinearMap-seminormed_add_comm_group
+from mathlib.Analysis.Normed.Module.Multilinear.Curry use
+    continuous_multilinear_curry_fin0, continuous_multilinear_curry_left_equiv
+from mathlib.Analysis.Normed.Operator.Basic use
+    ContinuousLinearMap-to_normed_space, ContinuousLinearMap-to_seminormed_add_comm_group
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.ENat.Basic use ENat-preorder
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ENat-has_top, ℕ∞
+use mathlib.Data.Fintype.Defs.Fintype
+from mathlib.Data.Fintype.Perm use Equiv-fintype
+from mathlib.Data.Fintype.Pi use Embedding-fintype
+use mathlib.Data.Multiset.Defs.Multiset
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
+use mathlib.LinearAlgebra.Pi.LinearMap
+use mathlib.Order.WithBot.WithTop
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup-to_add_cancel_comm_monoid,
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
-    AddSemigroup-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommGroupWithZero-to_division_comm_monoid, CommRing-to_comm_monoid,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_monoid_with_zero, Int-add_comm_group, Int-has_le, Int-has_nat_cast,
-    Int-has_sub, InvOneClass-to_inv, InvOneClass-to_one, IsDomain, IsDomain-to_is_cancel_mul_zero,
-    IsDomain-to_no_zero_divisors, IsScalarTower-left, Module, Module-to_distrib_mul_action,
-    Module-to_mul_action_with_zero, Monoid-to_mul_one_class, Monoid-to_npow,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action,
-    MulActionWithZero-to_smul_with_zero, MulOne-to_mul, MulOneClass-to_mul_one, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
-    NPow-to_pow, Nat-comm_semiring, Nat-has_add, Nat-has_lt, NegZeroClass-to_zero,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_comm_semiring, NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalSemiring-to_semigroup_with_zero,
-    Pi-has_one, Pi-has_sub, Pi-has_zero, Ring-to_add_comm_group, Ring-to_semiring,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, SemigroupWithZero-to_semigroup, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZPow-to_pow, Zero-nonempty, add-eq_left, add-sub_assoc, add-sub_cancel_left, add-zero,
-    distrib_of_semiring, eq_of_sub-eq-zero, inv-mul_cancel₀, is_cancel_mul_zero,
-    is_domain_of_semifield, is_reduced_of_no_zero_divisors, mul-inv_cancel₀, mul-smul, mul_assoc,
-    mul_zero_class_of_semiring, one-mul, one-smul, pow-add, pow-ne-zero, pow-succ', pow-zero,
-    smul-smul, smul-zero, sub-eq-zero, sub-eq-zeroᵖ, sub-ne-zero, sub-zero, sub_self, zero-add,
-    zero-pow, zero-smul, zero-zpow, zpow-add₀, zpow-nat_cast, zpow-ne-zero, ∑∈, ↑ℤ◌
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_mul_action,
+    DivisionMonoid-to_involutive_inv, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Group-to_division_monoid, Module,
+    Module-to_distrib_mul_action, MulZeroClass-to_zero, Nat-has_add, Nat-has_le, Nat-has_lt,
+    NegZeroClass-to_zero, Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_module, Ring-to_semiring,
+    RingHomInvPair-ids, Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel, add-sub_cancel_left, add-zero,
+    mul_zero_class_of_semiring, smul_comm_class_self, sub_self, ∑◌
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
     NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
     NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra, NormedAlgebra-id,
-    NormedAlgebra-to_normed_space, NormedCommRing-to_non_unital_normed_comm_ring,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, NormedRing,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
-    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    NormedField-nhds_ne_ne_bot, NormedField-to_field, NormedField-to_normed_comm_ring, NormedSpace,
+    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Pi-normed_space,
+    PolynormableSpace-continuous_smul, RingHomIsometric-ids,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space, is_normable_space,
+    polynormable_space_of_is_normable_space, ℝ≥0∞
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, U-coded, ap, ap₂, by_em, dec, decode, enc, fun_ext,
-    in_all, in_and, in_eq, in_ex, in_false, in_refl, insert, logic, logicᵖ, obtain, obtain₂,
-    of_true, or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_false, out_not, refl, subst, suc,
-    suppose_not, sym, witness₂, zero, Π_coded, Π_encodes, Π_mere, Ω_coded, ℕ, ℤ, ℤ_coded, →_encodes,
-    ↔-false, ∃, ∃₂, ∅, ∥∥₁_congr, ∥∥₁_mere, ∨_congr, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes,
-    ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∨₁◌, ◌∪◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+    Coded, El, El-coded, El-encodes, Fin, U-coded, ap, eq-true, fun_ext, fun_ext⁻, in_and, in_refl,
+    in_true, logic, obtain, out_eq, out_false, propext, props, refl, subst, subst_refl, suc, sym,
+    zero, Π_coded, Π_encodes, Σ_coded, Ω, Ω_coded, ℕ, ↔-false, ∃, ∥∥₁_mere, ≡_mere, 𝟘, -◌, ¬ᵖ◌, ◌+◌,
+    ◌-◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, EqOn, EqOnᵖ, False-is_empty,
-    Fin-coded, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Set, Set-coded,
-    Set-has_compl, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership,
-    Set-has_sdiff, Set-has_union, classical_eq, forall_eq, le_of_lt, ne_of_gt, not-le, not_forall,
-    or_iff_not_imp_right, set_of, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ｛◌｝ˢ
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, Decidable, Embedding-coded, Embedding-fun_like-coe,
+    Equiv-coded, Equiv-equiv_like-coe, Fin-coded, Fin-decidable_eq, Fin-fintype, Finite-of_fintype,
+    Fintype-decidable_mem_range_fintype, Nat-decidable_eq, PartialOrder-to_preorder, Preorder-to_le,
+    Set, Set-complete_atomic_boolean_algebra, Set-has_insert, Set-has_inter, Set-has_le,
+    Set-has_membership, WithTop, WithTop-coded, WithTop-order_top, WithTop-preorder, WithTop-top,
+    classical_eq, dite, dite-eq_left_of_eq-true, dite-eq_right_of_eq-false, infer_instance, le_refl,
+    le_rfl, ⊤, ◌↪◌, ◌∘◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    AccPtᵖ, EMetricSpace-metrizable_space, EventuallyEqᵖ, Eventuallyᵖ, Filter-complete_lattice,
-    Filter-has_membership, Filter-partial_order, Frequentlyᵖ,
-    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space, NeBot-encodes,
-    PseudoMetricSpace-to_uniform_space, SeparatelyContinuousMul-to_continuous_smul,
-    T2Space-t1_space, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space, closure, separately_continuous_mul_of_continuous_mul, ∀ᶠ, ∃ᶠ,
-    𝓝≠◌, 𝓝◌
+    CompleteSpace, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe,
+    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
+    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space, Pi-topological_space,
+    PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_uniform_space, TopologicalSpace,
+    UniformSpace-to_topological_space, WeakEMetricSpace-to_weak_pseudo_emetric_space,
+    WeakPseudoEMetricSpace-to_edist, eball, ◌→L⟨◌⟩◌
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter-le_at_top_unconditional, SummationFilter-ne_bot_unconditional
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup-is_topological_add_group
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
 from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
-    ContinuousMultilinearMap-has_zero, ContinuousMultilinearMap-is_zero_apply
-from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
+    ContinuousMultilinearMap, ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
+    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-has_zero,
+    ContinuousMultilinearMap-is_add_apply, ContinuousMultilinearMap-is_zero_apply
+from mathlib.Topology.Algebra.Module.Multilinear.Topology use
+    ContinuousMultilinearMap-continuous_const_smul, ContinuousMultilinearMap-topological_space
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-continuous_const_smul
 from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-from mathlib.Topology.Connected.Basic use ConnectedSpace, IsPreconnected
-from mathlib.Topology.DiscreteSubset use mem-codiscrete_within
+use mathlib.Topology.EMetricSpace.Defs.Metric
 from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.NhdsWithin use
-    insert-mem-nhds_iff, mem-closure-ne_iff_Frequently_within, nhds_within-le-nhds
-from mathlib.Topology.Perfect use PerfectSpace-not_isolated
-use mathlib.Topology.Perfect.Preperfect
-from std.Logic use ◌≢◌
-use std.Logic.Or
-pub mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use continuous_at, fold, «unfold»
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const, pow, smul, sub
-  pub from mathlib.Analysis.Analytic.Linear.AnalyticAt use id
-pub mod AnalyticOnNhd where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use «unfold»
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticOnNhd use sub
-  pub from mathlib.Analysis.Analytic.Uniqueness.AnalyticOnNhd use
-      EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero
-mod ContinuousAt where
-  pub from mathlib.Topology.Continuous.ContinuousAt use preimage-mem-nhds
-  pub from mathlib.Topology.Separation.Basic.ContinuousAt use Eventually-ne
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, frequently, mono, of_forall
-  pub from mathlib.Topology.NhdsWithin.Eventually use
-      nhds_within_iff, nhds_within_of_Eventually-nhds
-mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use eq_1
-  pub from mathlib.Topology.Neighborhoods.EventuallyEq use eq_of_nhds
+pub mod AnalyticOn where
+  pub from mathlib.Analysis.Analytic.Basic.AnalyticOn use mono, «unfold»
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticOn use sub
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.AnalyticOn use cont_diff_on
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticOn use iterated_fderiv_within
+mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use const, id
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use
+      cont_diff_at, cont_diff_on, cont_diff_within_at
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use pi, sub
+pub mod ContDiffWithinAt where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use cont_diff_on'
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffWithinAt use sub
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Analytic.Basic.ContinuousLinearMap use comp-HasFPowerSeriesWithinOnBall
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearMap use
+      iterated_fderiv-comp_right
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      map-zero
+  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
+      comp_continuous_multilinear_map, comp_continuous_multilinear_map-coe
+  pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
+      continuous_const_smul
+  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.ContinuousLinearMap use
+      comp_formal_multilinear_series
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      id
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+      pi
+pub mod ContinuousMultilinearMap where
+  pub from mathlib.Analysis.Calculus.ContDiff.CPolynomial.ContinuousMultilinearMap use cont_diff
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.ContinuousMultilinearMap use iterated_fderiv-eq
+  pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.ContinuousMultilinearMap use
+      iterated_fderiv_component_apply
+  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
+      comp_continuous_linear_map_apply, ext
+  pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
+      continuous_const_smul
+  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.ContinuousMultilinearMap use
+      iterated_fderiv
+  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
+      dom_dom_congr
+mod Embedding where
+  pub from mathlib.Logic.Equiv.Fintype.Embedding use to_equiv_range, to_equiv_range_symm_apply_self
+  unfoldable pub from mathlib.Data.Fintype.EquivFin.Embedding use equiv_of_finite_self_embedding
 
-mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use Disjoint-principal_right
-  pub from mathlib.Order.Filter.Defs.Filter use map, mem_of_superset, mp_mem, univ-mem'
-  pub from mathlib.Order.Filter.EventuallyConst.Filter use EventuallyConst
-  pub from mathlib.Order.Filter.Map.Filter use mem-map
-  pub from mathlib.Topology.DiscreteSubset.Filter use codiscrete_within
+mod Equiv where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
+  pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use inv, inv_apply
+  pub from mathlib.Data.Fintype.EquivFin.Equiv use
+      embedding_equiv_of_finite, embedding_equiv_of_finite_apply
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      Perm, of_bijective_apply, of_bijective_symm_apply_apply, surjective, symm
+  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Equiv use mul_left
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
-  pub mod EventuallyConst where
-    pub from mathlib.Order.Filter.EventuallyConst.Filter.EventuallyConst use iff_exists_EventuallyEq
+  pub mod Perm where
+    pub from mathlib.Algebra.Group.End.Equiv.Perm use coe-inv
+
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use coded
+  pub from mathlib.Data.Fintype.Basic.Fin use fintype
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-zero, sum-range-one
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-eq-single_of_mem, sum_congr
+  pub from mathlib.Data.Finset.Range.Finset use mem-range
 
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use update_of_ne
-  pub from mathlib.Logic.Function.Defs.Function use swap
+pub mod FormalMultilinearSeries where
+  pub from mathlib.Analysis.Analytic.ChangeOrigin.FormalMultilinearSeries use
+      deriv_series, deriv_series-eq-zero
+  pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use congr_zero
 
-pub mod HasFPowerSeriesAt where
-  pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesAt use
-      Eventually-eq-zero, coeff-zero, continuous_at, iff
-  pub from mathlib.Analysis.Analytic.Uniqueness.HasFPowerSeriesAt use eq-zero_of_eventually
-  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesAt use deriv
+pub mod HasFPowerSeriesOnBall where
+  pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesOnBall use
+      has_fpower_series_within_on_ball
 
-pub mod HasSum where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use single
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use unique
-  pub from mathlib.Topology.Algebra.InfiniteSum.Module.HasSum use const-smul
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Nat-add_iff'
-
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use of_nat_inj
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use to_nat-sub_of_le
-
-mod IsPreconnected where
-  pub from mathlib.Topology.Connected.Basic.IsPreconnected use univ
-  pub from mathlib.Topology.Perfect.IsPreconnected use Preperfect-of_Nontrivial
+pub mod HasFPowerSeriesWithinOnBall where
+  pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall use
+      coeff-zero, mono, r-pos, univ
+  pub from mathlib.Analysis.Analytic.ChangeOrigin.HasFPowerSeriesWithinOnBall use analytic_on
+  pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesWithinOnBall use sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesWithinOnBall use
+      fderiv_within_of_mem_of_AnalyticOn
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  pub from mathlib.Algebra.Arithmetic.Nat use zero-add
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use succ-add-eq-add-succ
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-union
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-preimage, mem-sdiff, mem-univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-sdiff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image, singleton
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Nontrivial where
-    pub from mathlib.Data.Set.Subsingleton.Set.Nontrivial use iff_ne-singleton
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub from mathlib.Data.Set.Insert.Set use insert-eq_of_mem
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-univ, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
 
 mod Root where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+  pub from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
+      iterated_fderiv_within, iterated_fderiv
 
-  pub mod Or where
-    pub from mathlib.Core.SimpLemmas.Or use imp
+pub mod FormalMultilinearSeries where
+  -- Formal multilinear series associated to the iterated derivative, defined by iterating
+  -- `λ p. deriv_series p` and currying suitably. It is defined so that, if a
+  -- function has `p` as a power series, then its iterated derivative of order `k` has
+  -- `iterated_fderiv_series p k` as a power series.
+  unfoldable pub iterated_fderiv_series {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (p : FormalMultilinearSeries 𝕜 E F)
+      (k : ℕ)
+      → FormalMultilinearSeries 𝕜 E (ContinuousMultilinearMap 𝕜 (λ (_ : Fin k). E) F)
+  iterated_fderiv_series {𝕜} {E} {F} p zero =
+      ContinuousLinearMap.comp_formal_multilinear_series
+        ⦃ccsm𝕜G = ContinuousMultilinearMap.continuous_const_smul⦄
+        (ContinuousLinearEquiv.to_continuous_linear_map (
+          LinearIsometryEquiv.to_continuous_linear_equiv (LinearIsometryEquiv.symm
+            (continuous_multilinear_curry_fin0 𝕜 E F))))
+        p
+  iterated_fderiv_series {𝕜} {E} {F} p (suc k') =
+      ContinuousLinearMap.comp_formal_multilinear_series
+        ⦃ccsm𝕜F = ContinuousLinearMap.continuous_const_smul⦄
+        ⦃ccsm𝕜G = ContinuousMultilinearMap.continuous_const_smul⦄
+        (ContinuousLinearEquiv.to_continuous_linear_map (
+          LinearIsometryEquiv.to_continuous_linear_equiv (LinearIsometryEquiv.symm
+            (continuous_multilinear_curry_left_equiv 𝕜 {n = k'} (λ _. E) F))))
+        (deriv_series (iterated_fderiv_series p k'))
 
-pub mod HasSum where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    pub HasSum-at_zero : (a : ℕ → E) → HasSumᵘ (λ (n : ℕ). 𝟘 {α = 𝕜} ^ n • a n) (a 0)
-    HasSum-at_zero a =
-        subst (HasSumᵘ λ (n : ℕ). 𝟘 {α = 𝕜} ^ n • a n)
-          (ap (◌• a 0) (pow-zero {M = 𝕜} 𝟘) ∙ one-smul 𝕜 (a 0))
-          (single 0 (λ b h. ap {A = 𝕜} (◌• a b) (zero-pow h) ∙ zero-smul 𝕜 (a b)) _)
+pub mod HasFPowerSeriesWithinOnBall where
+  -- If a function has a power series on a ball, then so do its iterated derivatives.
+  pub iterated_fderiv_within {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {s : Set E} {x : E} {r : ℝ≥0∞}
+      (h : HasFPowerSeriesWithinOnBall f p s x r) (h' : AnalyticOn 𝕜 f s) (k : ℕ)
+      (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s)
+      → HasFPowerSeriesWithinOnBall
+          (Root.iterated_fderiv_within 𝕜 k f s)
+          (FormalMultilinearSeries.iterated_fderiv_series p k)
+          s x r
+  unfolding FormalMultilinearSeries.iterated_fderiv_series
+  iterated_fderiv_within {𝕜} {E} {F} {f} {p} {s} {x} {r} h _ zero _ _ =
+      let e = LinearIsometryEquiv.symm (continuous_multilinear_curry_fin0 𝕜 E F) in
+      let c = LinearIsometryEquiv.to_continuous_linear_equiv e in
+      let g = ContinuousLinearEquiv.to_continuous_linear_map c in
+      let hg =
+        ContinuousLinearEquiv.coe-coe c ∙ LinearIsometryEquiv.coe-to_continuous_linear_equiv e in
+      -- by a term: the rewrite holds only up to equal proofs
+      subst
+        (λ φ.
+          HasFPowerSeriesWithinOnBall φ (FormalMultilinearSeries.iterated_fderiv_series p 0) s x r)
+        (ap (λ d. d ∘ f) hg ∙ sym iterated_fderiv_within-zero-eq-comp)
+        (ContinuousLinearMap.comp-HasFPowerSeriesWithinOnBall g h)
+  iterated_fderiv_within {𝕜} {E} {F} {f} {p} {s} {x} {r} h h' (suc k) hs hx =
+      let e =
+        LinearIsometryEquiv.symm (continuous_multilinear_curry_left_equiv 𝕜 {n = k} (λ _. E) F) in
+      let c = LinearIsometryEquiv.to_continuous_linear_equiv e in
+      let g = ContinuousLinearEquiv.to_continuous_linear_map c in
+      let hg =
+        ContinuousLinearEquiv.coe-coe c ∙ LinearIsometryEquiv.coe-to_continuous_linear_equiv e in
+      let ih = iterated_fderiv_within h h' k hs hx in
+      subst
+        (λ φ.
+          HasFPowerSeriesWithinOnBall φ (FormalMultilinearSeries.iterated_fderiv_series p (suc k)) s
+            x r)
+        (ap (λ d. d ∘ fderiv_within 𝕜 (Root.iterated_fderiv_within 𝕜 k f s) s) hg
+          ∙ sym iterated_fderiv_within-succ-eq-comp_left)
+        (ContinuousLinearMap.comp-HasFPowerSeriesWithinOnBall g
+          (fderiv_within_of_mem_of_AnalyticOn ih (AnalyticOn.iterated_fderiv_within h' hs k) hs hx))
 
-    pub exists_HasSum-smul_of_apply_eq-zero :
-        {s : E} {n : ℕ} {z : 𝕜} {a : ℕ → E} (hs : HasSumᵘ (λ (m : ℕ). z ^ m • a m) s)
-        (ha : (k : ℕ) → k < n → a k ≡ 𝟘)
-        → ∃ λ (t : E). z ^ n • t ≡ s × HasSumᵘ (λ (m : ℕ). z ^ m • a (m + n)) t
-    exists_HasSum-smul_of_apply_eq-zero {s} {n} {z} {a} hs ha =
-        or_elim (Nat.eq-zero-or-pos n)
-          (λ e. ∣ (s, (ap (λ k. z ^ k • s) e ∙ ap (◌• s) (pow-zero z) ∙ one-smul 𝕜 s,
-            subst (λ k. HasSumᵘ (λ m. z ^ m • a (m + k)) s) (sym e) hs)) ∣₁)
-          λ hn.
-            by_em (z ≡ 𝟘)
-              (λ h. ∣ (a (0 + n),
-                (ap (◌• a (0 + n)) (ap (◌^ n) h ∙ zero-pow (ne_of_gt hn))
-                  ∙ zero-smul 𝕜 _
-                  ∙ sym (
-                      unique (subst (λ w. HasSumᵘ (λ m. w ^ m • a m) s) h hs) (HasSum-at_zero a)
-                      ∙ ha 0 hn),
-                subst (λ w. HasSumᵘ (λ m. w ^ m • a (m + n)) (a (0 + n))) (sym h)
-                  (HasSum-at_zero λ m. a (m + n)))) ∣₁)
-              λ h.
-                let ef : (λ (m : ℕ). (z ^ n) ⁻¹ • z ^ (m + n) • a (m + n))
-                    ≡ (λ m. z ^ m • a (m + n)) =
-                  fun_ext λ m.
-                    let en : m + n ≡ n + m = omega nat_arith in
-                    smul-smul {M = 𝕜} _ _ _
-                    ∙ ap (◌• a (m + n)) (
-                        ap ((z ^ n) ⁻¹ *◌) (ap (λ k. z ^ k) en ∙ pow-add z n m)
-                        ∙ sym (mul_assoc _ _ _)
-                        ∙ ap (◌* z ^ m) (inv-mul_cancel₀ (pow-ne-zero n h))
-                        ∙ one-mul _) in
-                ∣ ((z ^ n) ⁻¹ • s,
-                  (smul-smul {M = 𝕜} _ _ s
-                    ∙ ap (◌• s) (mul-inv_cancel₀ (pow-ne-zero n h))
-                    ∙ one-smul 𝕜 s,
-                  subst (λ g. HasSumᵘ g ((z ^ n) ⁻¹ • s)) ef
-                    (const-smul ((z ^ n) ⁻¹) (
-                      subst (HasSumᵘ λ m. z ^ (m + n) • a (m + n))
-                        (ap (λ t. s - t)
-                            (Finset.sum-eq-zero λ k hk.
-                              ap (z ^ k •◌) (ha k (Finset.mem-range.0 hk)) ∙ smul-zero {M = 𝕜} _)
-                          ∙ sub-zero s)
-                        ((Nat-add_iff' n).1 hs))))) ∣₁
+pub mod FormalMultilinearSeries where
+  pub iterated_fderiv_series-eq-zero {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {p : FormalMultilinearSeries 𝕜 E F}
+      {k n : ℕ} (h : p (n + k) ≡ 𝟘)
+      → iterated_fderiv_series p k n ≡ 𝟘
+  unfolding ContinuousLinearMap.comp_formal_multilinear_series iterated_fderiv_series
+  iterated_fderiv_series-eq-zero {F} {p} {k = zero} {n} h =
+      z ⦃cR = _⦄ ⦃sR = _⦄ ⦃cι = _⦄ ⦃cM = _⦄ ⦃mM = _⦄ ⦃dM = _⦄ ⦃tM = _⦄ ⦃cG = _⦄ ⦃mG = _⦄ ⦃dG = _⦄
+        ⦃tG = _⦄ ⦃cH = _⦄ ⦃mH = _⦄ ⦃dH = _⦄ ⦃tH = _⦄ _ (p n) (congr_zero p refl h)
+    where
+      z :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {ι : Type 0} ⦃cι : Coded ι⦄ {M : ι → Type κ}
+          ⦃cM : (i : ι) → Coded (M i)⦄ ⦃mM : (i : ι) → AddCommMonoid (M i)⦄
+          ⦃dM : (i : ι) → Module R (M i)⦄ ⦃tM : (i : ι) → TopologicalSpace (M i)⦄ {G : Type μ}
+          ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ ⦃dG : Module R G⦄ ⦃tG : TopologicalSpace G⦄
+          {H : Type (κ ⊔ μ)} ⦃cH : Coded H⦄ ⦃mH : AddCommMonoid H⦄ ⦃dH : Module R H⦄
+          ⦃tH : TopologicalSpace H⦄ (L : G →L⟨ R ⟩ H) (f : ContinuousMultilinearMap R M G)
+          → f ≡ 𝟘
+          → ContinuousLinearMap.comp_continuous_multilinear_map L f ≡ 𝟘
+      z {R} {M} {G} {H} L f hf =
+          ap (ContinuousLinearMap.comp_continuous_multilinear_map L) hf
+          ∙ ContinuousMultilinearMap.ext λ x.
+            fun_ext⁻ (ContinuousLinearMap.comp_continuous_multilinear_map-coe L 𝟘) x
+            ∙ ap ⟦ L ⟧ (zero_apply {F = ContinuousMultilinearMap R M G} x)
+            ∙ ContinuousLinearMap.map-zero L
+            ∙ sym (zero_apply {F = ContinuousMultilinearMap R M H} x)
+  iterated_fderiv_series-eq-zero {p} {k = suc k} {n} h =
+      z ⦃cR = _⦄ ⦃sR = _⦄ ⦃cι = _⦄ ⦃cM = _⦄ ⦃mM = _⦄ ⦃dM = _⦄ ⦃tM = _⦄ ⦃cG = _⦄ ⦃mG = _⦄ ⦃dG = _⦄
+        ⦃tG = _⦄ ⦃cH = _⦄ ⦃mH = _⦄ ⦃dH = _⦄ ⦃tH = _⦄ _ (deriv_series (iterated_fderiv_series p k) n)
+        (deriv_series-eq-zero (iterated_fderiv_series p k) (
+          iterated_fderiv_series-eq-zero {p = p} {k = k} {n = suc n}
+            (congr_zero p (sym (Nat.succ-add-eq-add-succ n k)) h)))
+    where
+      z :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {ι : Type 0} ⦃cι : Coded ι⦄ {M : ι → Type κ}
+          ⦃cM : (i : ι) → Coded (M i)⦄ ⦃mM : (i : ι) → AddCommMonoid (M i)⦄
+          ⦃dM : (i : ι) → Module R (M i)⦄ ⦃tM : (i : ι) → TopologicalSpace (M i)⦄ {G : Type (κ ⊔ μ)}
+          ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ ⦃dG : Module R G⦄ ⦃tG : TopologicalSpace G⦄
+          {H : Type (κ ⊔ μ)} ⦃cH : Coded H⦄ ⦃mH : AddCommMonoid H⦄ ⦃dH : Module R H⦄
+          ⦃tH : TopologicalSpace H⦄ (L : G →L⟨ R ⟩ H) (f : ContinuousMultilinearMap R M G)
+          → f ≡ 𝟘
+          → ContinuousLinearMap.comp_continuous_multilinear_map L f ≡ 𝟘
+      z {R} {M} {G} {H} L f hf =
+          ap (ContinuousLinearMap.comp_continuous_multilinear_map L) hf
+          ∙ ContinuousMultilinearMap.ext λ x.
+            fun_ext⁻ (ContinuousLinearMap.comp_continuous_multilinear_map-coe L 𝟘) x
+            ∙ ap ⟦ L ⟧ (zero_apply {F = ContinuousMultilinearMap R M G} x)
+            ∙ ContinuousLinearMap.map-zero L
+            ∙ sym (zero_apply {F = ContinuousMultilinearMap R M H} x)
 
-pub mod HasFPowerSeriesAt where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    pub has_fpower_series-dslope-fslope :
-        {p : FormalMultilinearSeries 𝕜 𝕜 E} {f : 𝕜 → E} {z₀ : 𝕜} (hp : HasFPowerSeriesAt f p z₀)
-        → HasFPowerSeriesAt (dslope f z₀) (FormalMultilinearSeries.fslope p) z₀
-    has_fpower_series-dslope-fslope {p} {f} {z₀} hp = iff.1 (Eventually.mono (iff.0 hp) go)
-      where
-        hp0 : FormalMultilinearSeries.coeff p 0 ≡ f z₀
-        hp0 = unfold FormalMultilinearSeries.coeff in coeff-zero hp _
+pub mod HasFPowerSeriesWithinOnBall where
+  -- If the `n`-th term in a power series is zero, then the `n`-th derivative of the corresponding
+  -- function vanishes.
+  pub iterated_fderiv_within-eq-zero {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {s : Set E} {x : E} {r : ℝ≥0∞}
+      (h : HasFPowerSeriesWithinOnBall f p s x r) (h' : AnalyticOn 𝕜 f s) (hu : UniqueDiffOn 𝕜 s)
+      (hx : x ∈ s) {n : ℕ} (hn : p n ≡ 𝟘)
+      → Root.iterated_fderiv_within 𝕜 n f s x ≡ 𝟘
+  iterated_fderiv_within-eq-zero {𝕜} {E} {F} {p} h h' hu hx {n} hn =
+      sym (coeff-zero (iterated_fderiv_within h h' n hu hx) λ _. 𝟘)
+      ∙ ap
+          (λ (q : ContinuousMultilinearMap 𝕜 (λ (_ : Fin 0). E)
+              (ContinuousMultilinearMap 𝕜 (λ (_ : Fin n). E) F)).
+            ⟦ q ⟧ λ _. 𝟘)
+          (FormalMultilinearSeries.iterated_fderiv_series-eq-zero
+            (FormalMultilinearSeries.congr_zero p (sym (Nat.zero-add n)) hn))
+      ∙ zero_apply _
 
-        hpd : Root.deriv f z₀ ≡ FormalMultilinearSeries.coeff p 1
-        hpd = unfold FormalMultilinearSeries.coeff in deriv hp
+pub mod ContinuousMultilinearMap where
+  pub iterated_fderiv-comp-diagonal {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : ℕ}
+      (f : ContinuousMultilinearMap 𝕜 (λ (_ : Fin n). E) F) (x : E) (v : Fin n → E)
+      → ⟦ Root.iterated_fderiv 𝕜 n (λ x. ⟦ f ⟧ λ _. x) x ⟧ v
+        ≡ ∑ λ (σ : Equiv.Perm (Fin n)). ⟦ f ⟧ λ i. v (⟦ σ ⟧ i)
+  unfolding iterated_fderiv Embedding.equiv_of_finite_self_embedding
+  iterated_fderiv-comp-diagonal {𝕜} {E} {n} f x v =
+      ap (λ φ. ⟦ Root.iterated_fderiv 𝕜 n φ x ⟧ v) h1
+      ∙ ap (λ φ. ⟦ φ ⟧ v)
+          (ContinuousLinearMap.iterated_fderiv-comp_right g (cont_diff f) x {i = n} le_rfl)
+      ∙ comp_continuous_linear_map_apply _ _ v
+      ∙ ap (λ φ. ⟦ φ (⟦ g ⟧ x) ⟧ λ i. ⟦ g ⟧ (v i)) (iterated_fderiv-eq f n)
+      ∙ sum_apply _ _ _
+      ∙ (Finset.sum_congr refl (λ e _.
+            iterated_fderiv_component_apply {E₁ = λ _. E} f (Embedding.to_equiv_range ⦃dβ = _⦄ e)
+              ⦃dιs = _⦄ _ _
+            ∙ (ap ⟦ f ⟧ (
+                fun_ext λ j.
+                  dl _
+                    ⦃d = record {
+                      decide =
+                          (Multiset.decidable_exists_multiset
+                            ⦃dp = λ a. classical_eq {α = Fin n} (⟦◌⟧ e a.0) j⦄).decide;
+                      reflects_decide' =
+                          (Fintype.decidable_mem_range_fintype ⦃cα = Fin.coded {n = n}⦄
+                            ⦃ftα = Fin.fintype n⦄ ⦃dβ = classical_eq {α = Fin n}⦄ (⟦◌⟧ e)
+                            j).reflects_decide';
+                    }⦄
+                    _ _ (hj e j)
+                  ∙ hg _ j
+                  ∙ ap v (k e j (hj e j)))))
+          ∙ sym hrhs)
+    where
+      dl : (c : Ω) ⦃d : Decidable c⦄ (t : El c → E) (e' : El (¬ᵖ c) → E) (hc : El c)
+          → dite c ⦃h = d⦄ t e' ≡ t hc
+      dl c ⦃d⦄ t e' hc = dite-eq_left_of_eq-true {dc = d} {t = t} {e = e'} (eq-true hc) ∙ ap t refl
 
-        ez : (x : 𝕜)
-            → x ≡ 𝟘
-            → ◌^◌ {β = ℕ} x 0 • FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) 0
-              ≡ dslope f z₀ (z₀ + x)
-        ez x h =
-            ap (◌• FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) 0) (pow-zero x)
-            ∙ one-smul 𝕜 _
-            ∙ FormalMultilinearSeries.coeff-fslope
-            ∙ sym hpd
-            ∙ sym (dslope_same f z₀)
-            ∙ ap (dslope f z₀) (sym (ap (z₀ +◌) h ∙ add-zero z₀))
+      g : E →L⟨ 𝕜 ⟩ (Fin n → E)
+      g = ContinuousLinearMap.pi λ i. ContinuousLinearMap.id 𝕜 E
 
-        zc : (x : 𝕜)
-            → x ≡ 𝟘
-            → HasSumᵘ
-                (λ (n : ℕ).
-                  x ^ n • FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) n)
-                (dslope f z₀ (z₀ + x))
-        zc x h =
-            subst
-              (HasSumᵘ λ (n : ℕ).
-                x ^ n • FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) n)
-              (ez x h)
-              (HasSum.single 0
-                (λ b hb.
-                  ap (◌• FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) b)
-                    (ap (◌^ b) h ∙ zero-pow hb)
-                  ∙ zero-smul 𝕜 _)
-                (SummationFilter.unconditional ℕ))
+      h1 : (λ (y : E). ⟦ f ⟧ λ _. y) ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+      h1 = fun_ext λ y.
+          unfold ContinuousLinearMap.id ContinuousLinearMap.pi DFunLike.coe LinearMap.pi in refl
 
-        ef : (x : 𝕜)
-            → x ≢ 𝟘
-            → ◌≡◌ {A = ℕ → E}
-                (λ (n : ℕ).
-                  x ^ n • FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) n)
-                λ (n : ℕ). x ⁻¹ • x ^ (n + 1) • FormalMultilinearSeries.coeff p (n + 1)
-        ef x h = fun_ext λ n.
-            ap (x ^ n •◌) FormalMultilinearSeries.coeff-fslope
-            ∙ sym (
-                smul-smul (x ⁻¹) (x ^ (n + 1)) _
-                ∙ ap (◌• FormalMultilinearSeries.coeff p (n + 1)) (
-                    ap (x ⁻¹ *◌) (pow-succ' x n)
-                    ∙ sym (mul_assoc _ _ _)
-                    ∙ ap (◌* x ^ n) (inv-mul_cancel₀ h)
-                    ∙ one-mul _))
+      hg : (y : E) (j : Fin n) → ⟦ g ⟧ y j ≡ y
+      hg y j =
+          unfold ContinuousLinearMap.id ContinuousLinearMap.pi DFunLike.coe LinearMap.pi in refl
 
-        ev : (x : 𝕜)
-            → x ≢ 𝟘
-            → dslope f z₀ (z₀ + x)
-              ≡ x ⁻¹
-                • (f (z₀ + x)
-                    - ∑∈ (Finset.range 1) λ (n : ℕ). x ^ n • FormalMultilinearSeries.coeff p n)
-        ev x h =
-            let hne : z₀ + x ≢ z₀ = λ e. h (add-eq_left.0 e) in
-            let e1 : dslope f z₀ (z₀ + x) ≡ slope ⦃atEPE = AddGroup.add_torsor E⦄ f z₀ (z₀ + x) =
-              unfold dslope in
-              Function.update_of_ne ⦃dα = classical_eq {α = 𝕜}⦄ hne (Root.deriv f z₀)
-                (slope ⦃atEPE = AddGroup.add_torsor E⦄ f z₀) in
-            let e2 : slope ⦃atEPE = AddGroup.add_torsor E⦄ f z₀ (z₀ + x)
-                ≡ x ⁻¹ • (f (z₀ + x) - f z₀) =
-              unfold slope in
-              ap₂ (λ (a : 𝕜) (b : E). a ⁻¹ • b) (add-sub_cancel_left z₀ x)
-                (vsub-eq-sub (f (z₀ + x)) (f z₀)) in
-            let e3 : ∑∈ (Finset.range 1) (λ (n : ℕ). x ^ n • FormalMultilinearSeries.coeff p n)
-                ≡ f z₀ =
-              Finset.sum-range-one _
-              ∙ ap (◌• FormalMultilinearSeries.coeff p 0) (pow-zero x)
-              ∙ one-smul 𝕜 _
-              ∙ hp0 in
-            e1 ∙ e2 ∙ ap (λ w. x ⁻¹ • (f (z₀ + x) - w)) (sym e3)
+      surj : (e : Fin n ↪ Fin n) (j : Fin n) → ∃ λ (y : Fin n). ⟦ e ⟧ y ≡ j
+      surj e j =
+          obtain
+            (Surjective.unfold (Equiv.surjective (Embedding.equiv_of_finite_self_embedding e)) j)
+            λ y hy. ∣ (y, sym (Equiv.of_bijective_apply _ _ y) ∙ hy) ∣₁
 
-        nzc : (x : 𝕜)
-            → x ≢ 𝟘
-            → HasSumᵘ (λ (n : ℕ). x ^ n • FormalMultilinearSeries.coeff p n) (f (z₀ + x))
-            → HasSumᵘ
-                (λ (n : ℕ).
-                  x ^ n • FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) n)
-                (dslope f z₀ (z₀ + x))
-        nzc x h hx =
-            subst (λ (g : ℕ → E). HasSumᵘ g (dslope f z₀ (z₀ + x))) (sym (ef x h))
-              (subst
-                (HasSumᵘ λ (n : ℕ). x ⁻¹ • x ^ (n + 1) • FormalMultilinearSeries.coeff p (n + 1))
-                (sym (ev x h)) (HasSum.const-smul (x ⁻¹) ((HasSum.Nat-add_iff' 1).1 hx)))
+      hj : (e : Fin n ↪ Fin n) (j : Fin n) → El (j ∈ᵖ Set.range ⟦ e ⟧)
+      hj e j = Set.mem-range.1 (surj e j)
 
-        go : (x : 𝕜)
-            → HasSumᵘ (λ (n : ℕ). x ^ n • FormalMultilinearSeries.coeff p n) (f (z₀ + x))
-            → HasSumᵘ
-                (λ (n : ℕ).
-                  x ^ n • FormalMultilinearSeries.coeff (FormalMultilinearSeries.fslope p) n)
-                (dslope f z₀ (z₀ + x))
-        go x hx = by_em (x ≡ 𝟘) (zc x) λ h. nzc x h hx
+      k' : (e : Fin n ↪ Fin n) (y : Fin n) (h : El (⟦ e ⟧ y ∈ᵖ Set.range ⟦ e ⟧))
+          → ⟦ Equiv.symm (Embedding.to_equiv_range ⦃dβ = classical_eq⦄ e) ⟧ (⟦ e ⟧ y, h)
+            ≡ ⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧ (⟦ Equiv.embedding_equiv_of_finite (Fin n) ⟧ e) ⟧
+                (⟦ e ⟧ y)
+      k' e y h =
+          let step : ⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧
+                  (⟦ Equiv.embedding_equiv_of_finite (Fin n) ⟧ e) ⟧
+                (⟦ e ⟧ y)
+              ≡ y =
+            ap (λ σ. ⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧ σ ⟧ (⟦ e ⟧ y))
+              (Equiv.embedding_equiv_of_finite_apply (Fin n) e)
+            ∙ ap (λ φ. ⟦ φ (Embedding.equiv_of_finite_self_embedding e) ⟧ (⟦ e ⟧ y))
+                (Equiv.inv_apply (Equiv.Perm (Fin n)))
+            ∙ fun_ext⁻ (Equiv.Perm.coe-inv (Embedding.equiv_of_finite_self_embedding e)) (⟦ e ⟧ y)
+            ∙ Equiv.of_bijective_symm_apply_apply ⟦ e ⟧ _ y in
+          Embedding.to_equiv_range_symm_apply_self ⦃dβ = classical_eq⦄ e y ∙ sym step
 
-    pub has_fpower_series-iterate-dslope-fslope :
-        {p : FormalMultilinearSeries 𝕜 𝕜 E} {f : 𝕜 → E} {z₀ : 𝕜} (n : ℕ)
-        (hp : HasFPowerSeriesAt f p z₀)
-        → HasFPowerSeriesAt
-            ((Function.swap dslope z₀ ^⟨ n ⟩) f)
-            ((FormalMultilinearSeries.fslope ^⟨ n ⟩) p)
-            z₀
-    unfolding Nat.iterate
-    has_fpower_series-iterate-dslope-fslope zero hp' = hp'
-    has_fpower_series-iterate-dslope-fslope {p = p'} (suc n') hp' =
-        has_fpower_series-iterate-dslope-fslope {p = FormalMultilinearSeries.fslope p'} n'
-          (has_fpower_series-dslope-fslope hp')
+      k : (e : Fin n ↪ Fin n) (j : Fin n) (h : El (j ∈ᵖ Set.range ⟦ e ⟧))
+          → ⟦ Equiv.symm (Embedding.to_equiv_range ⦃dβ = classical_eq⦄ e) ⟧ (j, h)
+            ≡ ⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧ (⟦ Equiv.embedding_equiv_of_finite (Fin n) ⟧ e) ⟧
+                j
+      k e j h = obtain (surj e j) λ y hy.
+          subst
+            (λ j'.
+              (h' : El (j' ∈ᵖ Set.range ⟦ e ⟧))
+              → ⟦ Equiv.symm (Embedding.to_equiv_range ⦃dβ = classical_eq⦄ e) ⟧ (j', h')
+                ≡ ⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧
+                      (⟦ Equiv.embedding_equiv_of_finite (Fin n) ⟧ e) ⟧
+                    j')
+            hy (k' e y) h
 
-    pub iterate-dslope-fslope-ne-zero :
-        {p : FormalMultilinearSeries 𝕜 𝕜 E} {f : 𝕜 → E} {z₀ : 𝕜} (hp : HasFPowerSeriesAt f p z₀)
-        (h : p ≢ 𝟘)
-        → (Function.swap dslope z₀ ^⟨ FormalMultilinearSeries.order p ⟩) f z₀ ≢ 𝟘
-    unfolding FormalMultilinearSeries.coeff
-    iterate-dslope-fslope-ne-zero {p} hp h e = FormalMultilinearSeries.apply_order-ne-zero h (
-        (FormalMultilinearSeries.coeff-eq-zero {p = p}).0 (
-          rw (zero-add (FormalMultilinearSeries.order p)) at (
-            sym (FormalMultilinearSeries.coeff-iterate-fslope (FormalMultilinearSeries.order p) 0)
-            ∙ coeff-zero
-                (has_fpower_series-iterate-dslope-fslope (FormalMultilinearSeries.order p) hp) 𝟙
-            ∙ e)))
+      hrhs :
+          ∑ (λ (σ : Equiv.Perm (Fin n)). ⟦ f ⟧ λ i. v (⟦ σ ⟧ i))
+          ≡ ∑ λ (e : Fin n ↪ Fin n). ⟦ f ⟧ λ i. v (
+              ⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧ (⟦ Equiv.embedding_equiv_of_finite (Fin n) ⟧ e) ⟧
+                i)
+      hrhs =
+          sym (Equiv.sum-comp (Equiv.inv (Equiv.Perm (Fin n))) λ σ. ⟦ f ⟧ λ i. v (⟦ σ ⟧ i))
+          ∙ sym (
+              Equiv.sum-comp (Equiv.embedding_equiv_of_finite (Fin n))
+                λ σ. ⟦ f ⟧ λ i. v (⟦ ⟦ Equiv.inv (Equiv.Perm (Fin n)) ⟧ σ ⟧ i))
 
-    pub eq-pow-order-mul-iterate-dslope :
-        {p : FormalMultilinearSeries 𝕜 𝕜 E} {f : 𝕜 → E} {z₀ : 𝕜} (hp : HasFPowerSeriesAt f p z₀)
-        (z : 𝕜)
-        → f z
-          ≡ (z - z₀) ^ FormalMultilinearSeries.order p
-            • (Function.swap dslope z₀ ^⟨ FormalMultilinearSeries.order p ⟩) f z
-    unfolding FormalMultilinearSeries.coeff
-    eq-pow-order-mul-iterate-dslope {p} hp z = sym (
-        pow-sub-smul-iterate-dslope_of_zero (FormalMultilinearSeries.order p)
-          (λ k hk.
-            sym (coeff-zero (has_fpower_series-iterate-dslope-fslope k hp) 𝟙)
-            ∙ FormalMultilinearSeries.coeff-iterate-fslope k 0
-            ∙ rw (zero-add k, FormalMultilinearSeries.apply_eq-zero_of_lt-order hk) (zero_apply 𝟙))
-          z)
+pub mod HasFPowerSeriesWithinOnBall where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+    iterated_fderiv_within-eq-sum_of_subset :
+        {f : E → F} {p : FormalMultilinearSeries 𝕜 E F} {s : Set E} {x : E} {r : ℝ≥0∞}
+        (h : HasFPowerSeriesWithinOnBall f p s x r) (h' : AnalyticOn 𝕜 f s) (hs : UniqueDiffOn 𝕜 s)
+        (hx : x ∈ s) {n : ℕ} (v : Fin n → E) (h's : s ⊆ eball x r)
+        → ⟦ Root.iterated_fderiv_within 𝕜 n f s x ⟧ v
+          ≡ ∑ λ (σ : Equiv.Perm (Fin n)). ⟦ p n ⟧ λ i. v (⟦ σ ⟧ i)
+    unfolding ContDiffOnᵖ
+    iterated_fderiv_within-eq-sum_of_subset {f} {p} {s} {x} {r} h h' hs hx {n} v h's =
+        let g : E → F = λ z. ⟦ p n ⟧ λ _. z - x in
+        let gc : (m : WithTop ℕ∞) → ContDiff 𝕜 m g = λ m.
+          ContDiff.comp (ContinuousMultilinearMap.cont_diff (p n))
+            (ContDiff.pi.1 λ i. ContDiff.sub ContDiff.id ContDiff.const) in
+        let lt : n < n + 1 = omega nat_arith in
+        let q : FormalMultilinearSeries 𝕜 E F = λ k.
+          dite (n ≡ᵖ k)
+            (λ e. subst (λ m. ContinuousMultilinearMap 𝕜 (λ (_ : Fin m). E) F) (out_eq e) (p n))
+            λ _. 𝟘 in
+        let ip : IsProp (n ≡ n) = hlevel props in
+        let qn : q n ≡ p n =
+          dite-eq_left_of_eq-true {dc = infer_instance}
+            (propext (λ _. in_true, λ _. in_refl {a = n}))
+          ∙ ap (λ (e : n ≡ n). subst (λ m. ContinuousMultilinearMap 𝕜 (λ (_ : Fin m). E) F) e (p n))
+              (ip (out_eq in_refl) refl)
+          ∙ subst_refl (λ m. ContinuousMultilinearMap 𝕜 (λ (_ : Fin m). E) F) (p n) in
+        let qz : (k : ℕ) → n ≢ k → q k ≡ 𝟘 = λ k hk.
+          dite-eq_right_of_eq-false {dc = infer_instance}
+            (propext (λ e. absurd (hk (out_eq e)), λ b. absurd (out_false b))) in
+        let A : HasFiniteFPowerSeriesOnBall g q x (n + 1) r =
+          HasFiniteFPowerSeriesOnBall.mk' (λ m hm. qz m λ e. omega nat_arith) (r-pos h)
+            λ y _.
+              Finset.sum-eq-single_of_mem n (Finset.mem-range.1 lt)
+                (λ b _ hb. ap (λ φ. ⟦ φ ⟧ λ _. y) (qz b (Ne.symm hb)) ∙ zero_apply _)
+              ∙ ap (λ φ. ⟦ φ ⟧ λ _. y) qn
+              ∙ ap (λ z. ⟦ p n ⟧ λ (_ : Fin n). z) (sym (add-sub_cancel_left x y)) in
+        ap (λ φ. ⟦ φ ⟧ v)
+          (ap (λ φ. Root.iterated_fderiv_within 𝕜 n φ s x) (sym (add-sub_cancel g f))
+            ∙ iterated_fderiv_within-add_apply (ContDiff.cont_diff_within_at (gc _))
+                (ContDiffWithinAt.sub (ContDiffOn.unfold (AnalyticOn.cont_diff_on h' hs) x hx)
+                  (ContDiff.cont_diff_within_at (gc _)))
+                hs hx
+            ∙ ap (Root.iterated_fderiv_within 𝕜 n g s x +◌) (
+                iterated_fderiv_within-eq-zero
+                  (sub h (
+                    HasFPowerSeriesOnBall.has_fpower_series_within_on_ball
+                      (HasFiniteFPowerSeriesOnBall.to_has_fpower_series_on_ball A)))
+                  (AnalyticOn.sub h' (ContDiffOn.analytic_on (ContDiff.cont_diff_on (gc _)))) hs hx
+                  (rw qn (sub_self (p n))))
+            ∙ add-zero _
+            ∙ iterated_fderiv_within-eq-iterated_fderiv hs (ContDiff.cont_diff_at (gc _)) hx
+            ∙ iterated_fderiv-comp-sub n x x)
+        ∙ ContinuousMultilinearMap.iterated_fderiv-comp-diagonal (p n) (x - x) v
 
-    pub locally_ne-zero :
-        {p : FormalMultilinearSeries 𝕜 𝕜 E} {f : 𝕜 → E} {z₀ : 𝕜} (hp : HasFPowerSeriesAt f p z₀)
-        (h : p ≢ 𝟘)
-        → ∀ᶠ (𝓝≠ z₀) λ z. f z ≢ᵖ 𝟘
-    unfolding Eventuallyᵖ Set Set.singleton ◌∈ᵖ◌
-    locally_ne-zero {p} {f} {z₀} hp h = Eventually.nhds_within_iff.1 (
-        Filter.mp_mem {f = 𝓝 z₀} {t = set_of λ x. x ∈ᵖ ｛ z₀ ｝ˢ ᶜ →ᵖ f x ≢ᵖ 𝟘}
-          (ContinuousAt.Eventually-ne
-            (continuous_at
-              (has_fpower_series-iterate-dslope-fslope (FormalMultilinearSeries.order p) hp))
-            (iterate-dslope-fslope-ne-zero hp h))
-          (Filter.univ-mem' {f = 𝓝◌ z₀} λ z. in_all λ a. in_all λ b. enc (k z (dec a) (dec b))))
-      where
-        k : (z : 𝕜)
-            → (Function.swap dslope z₀ ^⟨ FormalMultilinearSeries.order p ⟩) f z ≢ 𝟘
-            → z ≢ z₀
-            → f z ≢ 𝟘
-        k z e1 e2 e3 = e1 (
-            (smul-eq-zero_iff_right
-                (pow-ne-zero (FormalMultilinearSeries.order p) (sub-ne-zero.1 e2))).0
-              (sym (eq-pow-order-mul-iterate-dslope hp z) ∙ e3))
+    -- If a function has a power series in a ball, then its `n`-th iterated derivative is given by
+    -- (v₁, ..., vₙ) ↦ ∑ pₙ (v_{σ (1)}, ..., v_{σ (n)}) where the sum is over all
+    -- permutations of {1, ..., n}.
+    pub iterated_fderiv_within-eq-sum :
+        {f : E → F} {p : FormalMultilinearSeries 𝕜 E F} {s : Set E} {x : E} {r : ℝ≥0∞}
+        (h : HasFPowerSeriesWithinOnBall f p s x r) (h' : AnalyticOn 𝕜 f s) (hs : UniqueDiffOn 𝕜 s)
+        (hx : x ∈ s) {n : ℕ} (v : Fin n → E)
+        → ⟦ Root.iterated_fderiv_within 𝕜 n f s x ⟧ v
+          ≡ ∑ λ (σ : Equiv.Perm (Fin n)). ⟦ p n ⟧ λ i. v (⟦ σ ⟧ i)
+    unfolding Set Set.inter ◌∈ᵖ◌
+    iterated_fderiv_within-eq-sum {f} {s} {x} {r} h h' hs hx {n} v =
+        let this : mathlib.Analysis.Calculus.ContDiff.FTaylorSeries.iterated_fderiv_within 𝕜 n f s x
+            ≡ mathlib.Analysis.Calculus.ContDiff.FTaylorSeries.iterated_fderiv_within 𝕜 n f
+                (s ∩ eball x r) x =
+          sym (
+            iterated_fderiv_within-inter-IsOpen Metric.IsOpen-eball
+              (Metric.mem-eball_self h.r_pos')) in
+        rw this (
+          iterated_fderiv_within-eq-sum_of_subset (mono h Set.inter-subset_left)
+            (AnalyticOn.mono h' Set.inter-subset_left) (UniqueDiffOn.inter hs Metric.IsOpen-eball)
+            (in_and hx (Metric.mem-eball_self h.r_pos')) v Set.inter-subset_right)
 
-    pub locally_zero_iff :
-        {p : FormalMultilinearSeries 𝕜 𝕜 E} {f : 𝕜 → E} {z₀ : 𝕜} (hp : HasFPowerSeriesAt f p z₀)
-        → ∀ᶠ (𝓝 z₀) (λ z. f z ≡ᵖ 𝟘) ↔ p ≡ 𝟘
-    unfolding EventuallyEqᵖ
-    locally_zero_iff {f} {z₀} hp = (eq-zero_of_eventually hp,
-        λ e. Eventually-eq-zero (subst (λ q. HasFPowerSeriesAt f q z₀) e hp))
+pub mod HasFPowerSeriesOnBall where
+  -- If a function has a power series in a ball, then its `n`-th iterated derivative is given by
+  -- (v₁, ..., vₙ) ↦ ∑ pₙ (v_{σ (1)}, ..., v_{σ (n)}) where the sum is over all
+  -- permutations of {1, ..., n}.
+  pub iterated_fderiv-eq-sum {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} (h : HasFPowerSeriesOnBall f p x r)
+      (h' : AnalyticOn 𝕜 f Set.univ) {n : ℕ} (v : Fin n → E)
+      → ⟦ iterated_fderiv 𝕜 n f x ⟧ v ≡ ∑ λ (σ : Equiv.Perm (Fin n)). ⟦ p n ⟧ λ i. v (⟦ σ ⟧ i)
+  iterated_fderiv-eq-sum {x} h h' v = rw (← iterated_fderiv_within-univ) (
+      HasFPowerSeriesWithinOnBall.iterated_fderiv_within-eq-sum
+        (HasFPowerSeriesWithinOnBall.univ.1 h) h' UniqueDiffOn.univ (Set.mem-univ x) v)
 
-pub mod AnalyticAt where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    -- The *principle of isolated zeros* for an analytic function, local version: if a function is
-    -- analytic at `z₀`, then either it is identically zero in a neighborhood of `z₀`, or it does
-    -- not vanish in a punctured neighborhood of `z₀`.
-    pub Eventually-eq-zero-or-Eventually-ne-zero : {f : 𝕜 → E} {z₀ : 𝕜} (hf : AnalyticAt 𝕜 f z₀)
-        → ∀ᶠ (𝓝 z₀) (λ z. f z ≡ᵖ 𝟘) ∨₁ ∀ᶠ (𝓝≠ z₀) λ z. f z ≢ᵖ 𝟘
-    unfolding AnalyticAtᵖ
-    Eventually-eq-zero-or-Eventually-ne-zero {f} {z₀} hf = obtain (out_ex hf) λ p hp.
-        by_em (p ≡ 𝟘)
-          (λ e. or_inl (HasFPowerSeriesAt.Eventually-eq-zero
-              (subst (λ q. HasFPowerSeriesAt f q z₀) e hp)))
-          λ n. or_inr (HasFPowerSeriesAt.locally_ne-zero hp n)
+pub mod HasFPowerSeriesWithinOnBall where
+  -- If a function has a power series in a ball, then its `n`-th iterated derivative is given by
+  -- (v₁, ..., vₙ) ↦ ∑ pₙ (v_{σ (1)}, ..., v_{σ (n)}) where the sum is over all
+  -- permutations of {1, ..., n}.
+  pub iterated_fderiv_within-eq-sum_of_CompleteSpace {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {s : Set E} {x : E} {r : ℝ≥0∞}
+      (h : HasFPowerSeriesWithinOnBall f p s x r) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) {n : ℕ}
+      (v : Fin n → E)
+      → ⟦ Root.iterated_fderiv_within 𝕜 n f s x ⟧ v
+        ≡ ∑ λ (σ : Equiv.Perm (Fin n)). ⟦ p n ⟧ λ i. v (⟦ σ ⟧ i)
+  unfolding Set Set.inter ◌∈ᵖ◌
+  iterated_fderiv_within-eq-sum_of_CompleteSpace h hs hx v =
+      rw
+        (← iterated_fderiv_within-inter-IsOpen Metric.IsOpen-eball
+          (Metric.mem-eball_self (r-pos h)))
+        (iterated_fderiv_within-eq-sum_of_subset (mono h Set.inter-subset_left)
+          (AnalyticOn.mono (analytic_on h) (rw (Set.insert-eq_of_mem hx) (le_refl _)))
+          (UniqueDiffOn.inter hs Metric.IsOpen-eball) (in_and hx (Metric.mem-eball_self (r-pos h)))
+          v Set.inter-subset_right)
 
-    pub Eventually-eq-or-Eventually-ne :
-        {f g : 𝕜 → E} {z₀ : 𝕜} (hf : AnalyticAt 𝕜 f z₀) (hg : AnalyticAt 𝕜 g z₀)
-        → ∀ᶠ (𝓝 z₀) (λ z. f z ≡ᵖ g z) ∨₁ ∀ᶠ (𝓝≠ z₀) λ z. f z ≢ᵖ g z
-    Eventually-eq-or-Eventually-ne {f} {g} hf hg =
-        Or.imp
-          (λ h.
-            Eventually.mono h
-              λ x e. enc {P = f x ≡ g x} (sub-eq-zero.0 (dec {P = f x - g x ≡ 𝟘} e)))
-          (λ h.
-            Eventually.mono h
-              λ x e. enc {P = f x ≢ g x} λ q. dec {P = f x - g x ≢ 𝟘} e (sub-eq-zero.1 q))
-          (Eventually-eq-zero-or-Eventually-ne-zero (sub hf hg))
+pub mod HasFPowerSeriesOnBall where
+  -- If a function has a power series in a ball, then its `n`-th iterated derivative is given by
+  -- (v₁, ..., vₙ) ↦ ∑ pₙ (v_{σ (1)}, ..., v_{σ (n)}) where the sum is over all
+  -- permutations of {1, ..., n}.
+  pub iterated_fderiv-eq-sum_of_CompleteSpace {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} (h : HasFPowerSeriesOnBall f p x r)
+      {n : ℕ} (v : Fin n → E)
+      → ⟦ iterated_fderiv 𝕜 n f x ⟧ v ≡ ∑ λ (σ : Equiv.Perm (Fin n)). ⟦ p n ⟧ λ i. v (⟦ σ ⟧ i)
+  iterated_fderiv-eq-sum_of_CompleteSpace {x} h v = rw (← iterated_fderiv_within-univ) (
+      HasFPowerSeriesWithinOnBall.iterated_fderiv_within-eq-sum_of_CompleteSpace
+        (HasFPowerSeriesWithinOnBall.univ.1 h) UniqueDiffOn.univ (Set.mem-univ x) v)
 
-    pub Frequently-zero_iff_Eventually-zero : {f : 𝕜 → E} {w : 𝕜} (hf : AnalyticAt 𝕜 f w)
-        → ∃ᶠ (𝓝≠ w) (λ z. f z ≡ᵖ 𝟘) ↔ ∀ᶠ (𝓝 w) λ z. f z ≡ᵖ 𝟘
-    unfolding Frequentlyᵖ
-    Frequently-zero_iff_Eventually-zero hf =
-        (λ hfr.
-            or_elim (Eventually-eq-zero-or-Eventually-ne-zero hf) (λ a. a)
-              λ b. absurd (out_not hfr b),
-          λ h. Eventually.frequently (Eventually.Filter-mono nhds_within-le-nhds h))
+pub mod AnalyticOn where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E} {x : E}
+      (h : AnalyticOn 𝕜 f s) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) {n : ℕ} where
+    -- The `n`-th iterated derivative of an analytic function on a set is symmetric.
+    pub iterated_fderiv_within-comp-Perm : (v : Fin n → E) (σ : Equiv.Perm (Fin n))
+        → ⟦ Root.iterated_fderiv_within 𝕜 n f s x ⟧ (v ∘ ⟦ σ ⟧)
+          ≡ ⟦ Root.iterated_fderiv_within 𝕜 n f s x ⟧ v
+    unfolding DFunLike.coe Equiv.mul_left Equiv.trans Units.mul_left to_units
+    iterated_fderiv_within-comp-Perm v σ =
+        obtain (AnalyticWithinAt.unfold (AnalyticOn.unfold h x hx)) λ p hp.
+          obtain (HasFPowerSeriesWithinAt.unfold hp) λ r hr.
+            rw (HasFPowerSeriesWithinOnBall.iterated_fderiv_within-eq-sum hr h hs hx,
+                HasFPowerSeriesWithinOnBall.iterated_fderiv_within-eq-sum hr h hs hx)
+              (Equiv.sum-comp (Equiv.mul_left σ) λ τ. ⟦ p n ⟧ λ i. v (⟦ τ ⟧ i))
 
-    pub Frequently-eq_iff_Eventually-eq :
-        {f g : 𝕜 → E} {z₀ : 𝕜} (hf : AnalyticAt 𝕜 f z₀) (hg : AnalyticAt 𝕜 g z₀)
-        → ∃ᶠ (𝓝≠ z₀) (λ z. f z ≡ᵖ g z) ↔ ∀ᶠ (𝓝 z₀) λ z. f z ≡ᵖ g z
-    Frequently-eq_iff_Eventually-eq hf hg =
-        simp sub-eq-zeroᵖ at (Frequently-zero_iff_Eventually-zero (sub hf hg))
+    pub dom_dom_congr-iterated_fderiv_within : (σ : Equiv.Perm (Fin n))
+        → ContinuousMultilinearMap.dom_dom_congr σ (Root.iterated_fderiv_within 𝕜 n f s x)
+          ≡ Root.iterated_fderiv_within 𝕜 n f s x
+    unfolding ContinuousMultilinearMap.dom_dom_congr DFunLike.coe MultilinearMap.dom_dom_congr
+    dom_dom_congr-iterated_fderiv_within σ =
+        ContinuousMultilinearMap.ext λ v'. iterated_fderiv_within-comp-Perm v' σ
 
-    -- For a function `f` on `𝕜`, and `z₀ : 𝕜`, there exists at most one `n` such that on a
-    -- punctured neighborhood of `z₀` we have `f z ≡ (z - z₀) ^ n • g z`, with `g` analytic and
-    -- nonvanishing at `z₀`. We formulate this with `n : ℤ`, and deduce the case `n : ℕ` later, for
-    -- applications to meromorphic functions.
-    pub unique_EventuallyEq-zpow-smul_nonzero :
-        {f : 𝕜 → E} {z₀ : 𝕜} {m n : ℤ}
-        (hm : ∃
-          λ (g : 𝕜 → E). AnalyticAt 𝕜 g z₀ × (g z₀ ≢ 𝟘 × ∀ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ (z - z₀) ^ m • g z))
-        (hn : ∃
-          λ (g : 𝕜 → E). AnalyticAt 𝕜 g z₀ × (g z₀ ≢ 𝟘 × ∀ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ (z - z₀) ^ n • g z))
-        → m ≡ n
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.singleton ◌∈ᵖ◌
-    unique_EventuallyEq-zpow-smul_nonzero {f} {z₀} {m} {n} hm hn = obtain hm λ g p.
-        obtain hn
-          λ j q. by_em (n ≤ m) (λ h. key g j h p q) λ h. sym (key j g (le_of_lt (not-le.0 h)) q p)
-      where
-        alg : {x y u : E} {a b : ℤ} {w : 𝕜}
-            → u ≡ w ^ a • x
-            → u ≡ w ^ b • y
-            → w ≢ 𝟘
-            → y ≡ w ^ (a - b) • x
-        alg {x} {a} {b} {w} p q hz = (smul_right_inj (zpow-ne-zero b hz)).0 (
-            sym q
-            ∙ p
-            ∙ ap (◌• x) (
-                ap (λ (e : ℤ). w ^ e) (sym (add-sub_cancel_left b a) ∙ add-sub_assoc b a b)
-                ∙ zpow-add₀ hz b (a - b))
-            ∙ mul-smul (w ^ b) _ x)
+pub mod ContDiffWithinAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E} {x : E}
+      (h : ContDiffWithinAt 𝕜 ⊤ f s x) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) {n : ℕ} where
+    -- The `n`-th iterated derivative of an analytic function on a set is symmetric.
+    pub iterated_fderiv_within-comp-Perm : (v : Fin n → E) (σ : Equiv.Perm (Fin n))
+        → ⟦ iterated_fderiv_within 𝕜 n f s x ⟧ (v ∘ ⟦ σ ⟧) ≡ ⟦ iterated_fderiv_within 𝕜 n f s x ⟧ v
+    unfolding Set Set.inter ◌∈ᵖ◌
+    iterated_fderiv_within-comp-Perm v σ =
+        obtain
+          (cont_diff_on' (le_rfl {α = WithTop ℕ∞}) (simp (↔-false WithTop.top-ne-coe, logic) tt) h)
+          λ (_ : Set E) (u_open, (xu, hu)).
+            let this =
+              iterated_fderiv_within-inter-IsOpen ⦃n𝕜F = n𝕜F⦄ {s = s} {f = f} {n = n} u_open xu in
+            rw (← this) (
+              AnalyticOn.iterated_fderiv_within-comp-Perm
+                (ContDiffOn.analytic_on (rw (Set.insert-eq_of_mem hx) at hu))
+                (UniqueDiffOn.inter hs u_open) (in_and hx xu) v σ)
 
-        key : {a b : ℤ} (g j : 𝕜 → E)
-            → b ≤ a
-            → AnalyticAt 𝕜 g z₀ × (g z₀ ≢ 𝟘 × ∀ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ (z - z₀) ^ a • g z)
-            → AnalyticAt 𝕜 j z₀ × (j z₀ ≢ 𝟘 × ∀ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ (z - z₀) ^ b • j z)
-            → a ≡ b
-        key {a} {b} g j l p q = suppose_not λ r. q.1.0 (
-            simp (sub_self z₀, zero-zpow (a - b) (sub-ne-zero.1 r), zero-smul 𝕜 _) at
-              (EventuallyEq.eq_of_nhds (
-                (Frequently-eq_iff_Eventually-eq q.0 (
-                    subst (λ F. AnalyticAt 𝕜 F z₀)
-                      (fun_ext λ z. ap (◌• g z) (
-                        sym (zpow-nat_cast (z - z₀) _)
-                        ∙ ap (λ (e : ℤ). (z - z₀) ^ e) (Int.to_nat-sub_of_le l)))
-                      (smul (pow (sub id const) _) p.0))).0
-                  (Eventually.frequently (Eventually.nhds_within_iff.1 (
-                      Filter.mp_mem {f = 𝓝 z₀} (Eventually.nhds_within_iff.0 p.1.1) (
-                        Filter.mp_mem {f = 𝓝 z₀} (Eventually.nhds_within_iff.0 q.1.1) (
-                          Filter.univ-mem' {f = 𝓝 z₀} λ z. in_all λ h2. in_all λ h1. in_all λ hs.
-                            in_eq (
-                              alg (out_eq (h1 ⬝ hs)) (out_eq (h2 ⬝ hs))
-                                (sub-ne-zero.1 (dec hs)))))))))))
+    pub dom_dom_congr-iterated_fderiv_within : (σ : Equiv.Perm (Fin n))
+        → ContinuousMultilinearMap.dom_dom_congr σ (iterated_fderiv_within 𝕜 n f s x)
+          ≡ iterated_fderiv_within 𝕜 n f s x
+    unfolding ContinuousMultilinearMap.dom_dom_congr DFunLike.coe MultilinearMap.dom_dom_congr
+        iterated_fderiv_within
+    dom_dom_congr-iterated_fderiv_within σ =
+        ContinuousMultilinearMap.ext λ v'. iterated_fderiv_within-comp-Perm v' σ
 
-    -- For a function `f` on `𝕜`, and `z₀ : 𝕜`, there exists at most one `n` such that on a
-    -- neighborhood of `z₀` we have `f z ≡ (z - z₀) ^ n • g z`, with `g` analytic and nonvanishing
-    -- at `z₀`.
-    pub unique_EventuallyEq-pow-smul_nonzero :
-        {f : 𝕜 → E} {z₀ : 𝕜} {m n : ℕ}
-        (hm : ∃
-          λ (g : 𝕜 → E). AnalyticAt 𝕜 g z₀ × (g z₀ ≢ 𝟘 × ∀ᶠ (𝓝 z₀) λ z. f z ≡ᵖ (z - z₀) ^ m • g z))
-        (hn : ∃
-          λ (g : 𝕜 → E). AnalyticAt 𝕜 g z₀ × (g z₀ ≢ 𝟘 × ∀ᶠ (𝓝 z₀) λ z. f z ≡ᵖ (z - z₀) ^ n • g z))
-        → m ≡ n
-    unique_EventuallyEq-pow-smul_nonzero {f} {z₀} {m} {n} hm hn = Int.of_nat_inj.0 (
-        unique_EventuallyEq-zpow-smul_nonzero {f = f} {z₀ = z₀} {m = ↑ℤ m} {n = ↑ℤ n}
-          (obtain (simp (← zpow-nat_cast {G = 𝕜} _) at hm)
-            λ g (h₁, (h₂, h₃)). ∣ (g, (h₁, (h₂, Eventually.Filter-mono nhds_within-le-nhds h₃))) ∣₁)
-          (obtain (simp (← zpow-nat_cast {G = 𝕜} _) at hn) λ g (h₁, (h₂, h₃)).
-            ∣ (g, (h₁, (h₂, Eventually.Filter-mono nhds_within-le-nhds h₃))) ∣₁))
+pub mod AnalyticOn where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
+      (h : AnalyticOn 𝕜 f Set.univ) {n : ℕ} where
+    -- The `n`-th iterated derivative of an analytic function is symmetric.
+    pub iterated_fderiv-comp-Perm : (v : Fin n → E) (σ : Equiv.Perm (Fin n))
+        → ⟦ iterated_fderiv 𝕜 n f x ⟧ (v ∘ ⟦ σ ⟧) ≡ ⟦ iterated_fderiv 𝕜 n f x ⟧ v
+    iterated_fderiv-comp-Perm v σ =
+        rw (← iterated_fderiv_within-univ)
+          (iterated_fderiv_within-comp-Perm h UniqueDiffOn.univ (Set.mem-univ x) v σ)
 
-    -- If `f` is analytic at `z₀`, then exactly one of the following two possibilities occurs:
-    -- either `f` vanishes identically near `z₀`, or locally around `z₀` it has the form
-    -- `λ z. (z - z₀) ^ n • g z` for some `n` and some `g` which is analytic and non-vanishing at
-    -- `z₀`.
-    pub exists_EventuallyEq-pow-smul_nonzero_iff : {f : 𝕜 → E} {z₀ : 𝕜} (hf : AnalyticAt 𝕜 f z₀)
-        → ∃₂ (λ (n : ℕ) (g : 𝕜 → E).
-          AnalyticAt 𝕜 g z₀ × (g z₀ ≢ 𝟘 × ∀ᶠ (𝓝 z₀) λ z. f z ≡ᵖ (z - z₀) ^ n • g z))
-          ↔ ¬ ∀ᶠ (𝓝 z₀) λ z. f z ≡ᵖ 𝟘
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set Set.singleton ◌∈ᵖ◌
-    exists_EventuallyEq-pow-smul_nonzero_iff {f} {z₀} hf =
-        (λ h hf0. obtain₂ h λ n g hh. hh.1.0 (EventuallyEq.eq_of_nhds (
-              (Frequently-eq_iff_Eventually-eq hh.0 const).0 (
-                Eventually.frequently (Eventually.nhds_within_iff.1 (
-                  Filter.mp_mem {f = 𝓝 z₀} hh.1.1 (
-                    Filter.mp_mem {f = 𝓝 z₀} hf0 (
-                      Filter.univ-mem' {f = 𝓝 z₀} λ z.
-                        in_all
-                          λ a. in_all λ b. in_all λ c. enc (k n g z (dec a) (dec b) (dec c))))))))),
-          λ hne. obtain (AnalyticAt.unfold hf) λ p hp.
-            witness₂ (FormalMultilinearSeries.order p)
-              ((Function.swap dslope z₀ ^⟨ FormalMultilinearSeries.order p ⟩) f)
-              (fold (∣ (_, HasFPowerSeriesAt.has_fpower_series-iterate-dslope-fslope _ hp) ∣₁),
-                (HasFPowerSeriesAt.iterate-dslope-fslope-ne-zero hp
-                  λ e. hne ((HasFPowerSeriesAt.locally_zero_iff hp).1 e),
-                Eventually.of_forall {f = 𝓝 z₀}
-                  λ z. in_eq (HasFPowerSeriesAt.eq-pow-order-mul-iterate-dslope hp z))))
-      where
-        k : (n : ℕ) (g : 𝕜 → E) (z : 𝕜) → f z ≡ 𝟘 → f z ≡ (z - z₀) ^ n • g z → z ≢ z₀ → g z ≡ 𝟘
-        k n g z a b c = (smul-eq-zero_iff_right (pow-ne-zero n (sub-ne-zero.1 c))).0 (sym b ∙ a)
+    pub dom_dom_congr-iterated_fderiv : (σ : Equiv.Perm (Fin n))
+        → ContinuousMultilinearMap.dom_dom_congr σ (iterated_fderiv 𝕜 n f x)
+          ≡ iterated_fderiv 𝕜 n f x
+    dom_dom_congr-iterated_fderiv σ =
+        rw (← iterated_fderiv_within-univ)
+          (dom_dom_congr-iterated_fderiv_within h UniqueDiffOn.univ (Set.mem-univ x) σ)
 
-pub mod AnalyticOnNhd where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-      -- The *principle of isolated zeros* for an analytic function, global version: if a function
-      -- is analytic on a connected set `U` and vanishes in arbitrary neighborhoods of a point
-      -- `z₀ ∈ U`, then it is identically zero in `U`.
-      -- For higher-dimensional versions requiring that the function vanishes in a neighborhood of
-      -- `z₀`, see `AnalyticOnNhd.EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero`.
-      pub EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero :
-          {f : 𝕜 → E} {z₀ : 𝕜} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hU : IsPreconnected U)
-          (h₀ : z₀ ∈ U) (hfw : ∃ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ 𝟘)
-          → EqOn f 𝟘 U
-      unfolding EventuallyEqᵖ Eventuallyᵖ
-      EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero {z₀} hf hU h₀ hfw =
-          EqOn-zero_of_IsPreconnected_of_EventuallyEq-zero hf hU h₀
-            ((AnalyticAt.Frequently-zero_iff_Eventually-zero (AnalyticOnNhd.unfold hf z₀ h₀)).0 hfw)
+pub mod ContDiffAt {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E} (h : ContDiffAt 𝕜 ⊤ f x)
+    {n : ℕ} where
+  -- The `n`-th iterated derivative of an analytic function is symmetric.
+  pub iterated_fderiv-comp-Perm : (v : Fin n → E) (σ : Equiv.Perm (Fin n))
+      → ⟦ iterated_fderiv 𝕜 n f x ⟧ (v ∘ ⟦ σ ⟧) ≡ ⟦ iterated_fderiv 𝕜 n f x ⟧ v
+  unfolding ContDiffAtᵖ
+  iterated_fderiv-comp-Perm v σ =
+      rw (← iterated_fderiv_within-univ)
+        (ContDiffWithinAt.iterated_fderiv_within-comp-Perm h UniqueDiffOn.univ (Set.mem-univ x) v σ)
 
-      pub EqOn-zero-or-Eventually-ne-zero_of_IsPreconnected :
-          {f : 𝕜 → E} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hU : IsPreconnected U)
-          → EqOn f 𝟘 U ∨₁ ∀ᶠ (Filter.codiscrete_within U) λ x. f x ≢ᵖ 𝟘
-      unfolding Eventuallyᵖ Frequentlyᵖ
-      EqOn-zero-or-Eventually-ne-zero_of_IsPreconnected {f} hf hU =
-          simp (mem-codiscrete_within, Filter.Disjoint-principal_right, or_iff_not_imp_right,
-              not_forall, ∥∥₁_congr)
-            λ a. obtain₂ a λ _ hx hx2. EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero hf hU hx (
-              in_all λ nh. in_false (hx2 (
-                  Filter.mp_mem nh (
-                    Filter.univ-mem' λ a.
-                      unfold Set ◌∈ᵖ◌ in
-                      in_all λ ha.
-                        simp (Set.mem-sdiff, ↔-false (dec {P = f a ≢ 𝟘} ha), decode, logic) tt))))
-
-      pub EqOn-zero_of_IsPreconnected_of_mem-closure :
-          {f : 𝕜 → E} {z₀ : 𝕜} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hU : IsPreconnected U)
-          (h₀ : z₀ ∈ U) (hfz₀ : z₀ ∈ closure (set_of (λ z. f z ≡ᵖ 𝟘) ∖ ｛ z₀ ｝ˢ))
-          → EqOn f 𝟘 U
-      unfolding Set ◌∈ᵖ◌
-      EqOn-zero_of_IsPreconnected_of_mem-closure hf hU h₀ hfz₀ =
-          EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero hf hU h₀
-            (mem-closure-ne_iff_Frequently_within.0 hfz₀)
-
-      -- The *identity principle* for analytic functions, global version: if two functions are
-      -- analytic on a connected set `U` and coincide at points which accumulate to a point
-      -- `z₀ ∈ U`, then they coincide globally in `U`.
-      -- For higher-dimensional versions requiring that the functions coincide in a neighborhood of
-      -- `z₀`, see `AnalyticOnNhd.EqOn-of_IsPreconnected_of_EventuallyEq`.
-      pub EqOn-of_IsPreconnected_of_Frequently-eq :
-          {f g : 𝕜 → E} {z₀ : 𝕜} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hg : AnalyticOnNhd 𝕜 g U)
-          (hU : IsPreconnected U) (h₀ : z₀ ∈ U) (hfg : ∃ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ g z)
-          → EqOn f g U
-      EqOn-of_IsPreconnected_of_Frequently-eq {f} {g} hf hg hU h₀ hfg =
-          let h0 = EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero (sub hf hg) hU h₀ (
-            Frequently.mono hfg λ z h. in_eq (rw (Pi.sub_apply f g z, out_eq h, sub_self (g z)))) in
-          EqOn.fold λ x hx.
-            let e : (f - g) x ≡ 𝟘 = EqOn.unfold h0 x hx in
-            sub-eq-zero.0 (rw (Pi.sub_apply f g x) at e)
-
-      pub EqOn-or-Eventually-ne_of_IsPreconnected :
-          {f g : 𝕜 → E} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hg : AnalyticOnNhd 𝕜 g U)
-          (hU : IsPreconnected U)
-          → EqOn f g U ∨₁ ∀ᶠ (Filter.codiscrete_within U) λ x. f x ≢ᵖ g x
-      EqOn-or-Eventually-ne_of_IsPreconnected hf hg hU =
-          Root.Or.imp (λ h. EqOn.fold λ x hx. eq_of_sub-eq-zero (EqOn.unfold h x hx))
-            (simp (sub-eq-zeroᵖ, logic) tt)
-            (EqOn-zero-or-Eventually-ne-zero_of_IsPreconnected (sub hf hg) hU)
-
-      pub EqOn-of_IsPreconnected_of_mem-closure :
-          {f g : 𝕜 → E} {z₀ : 𝕜} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hg : AnalyticOnNhd 𝕜 g U)
-          (hU : IsPreconnected U) (h₀ : z₀ ∈ U)
-          (hfg : z₀ ∈ closure (set_of (λ z. f z ≡ᵖ g z) ∖ ｛ z₀ ｝ˢ))
-          → EqOn f g U
-      unfolding Set ◌∈ᵖ◌
-      EqOn-of_IsPreconnected_of_mem-closure hf hg hU h₀ hfg =
-          EqOn-of_IsPreconnected_of_Frequently-eq hf hg hU h₀
-            (mem-closure-ne_iff_Frequently_within.0 hfg)
-
-      -- The *identity principle* for analytic functions, global version: if two functions on a
-      -- normed field `𝕜` are analytic everywhere and coincide at points which accumulate to a point
-      -- `z₀`, then they coincide globally.
-      -- For higher-dimensional versions requiring that the functions coincide in a neighborhood of
-      -- `z₀`, see `AnalyticOnNhd.eq_of_EventuallyEq`.
-      pub eq_of_Frequently-eq :
-          ⦃con𝕜 : ConnectedSpace 𝕜⦄ {f g : 𝕜 → E} {z₀ : 𝕜} (hf : AnalyticOnNhd 𝕜 f Set.univ)
-          (hg : AnalyticOnNhd 𝕜 g Set.univ) (hfg : ∃ᶠ (𝓝≠ z₀) λ z. f z ≡ᵖ g z)
-          → f ≡ g
-      eq_of_Frequently-eq {z₀} hf hg hfg = fun_ext λ x.
-          EqOn.unfold
-            (EqOn-of_IsPreconnected_of_Frequently-eq hf hg
-              (IsPreconnected.univ
-                ⦃i = mathlib.Topology.Connected.Basic.ConnectedSpace-to_preconnected_space⦄)
-              (Set.mem-univ z₀) hfg)
-            x (Set.mem-univ x)
-
-    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃domA : IsDomain A⦄
-        ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ where
-      -- ### Vanishing of products of analytic functions
-
-      -- If `f, g` are analytic on a neighborhood of the preconnected open set `U`, and `f • g ≡ 𝟘`
-      -- on `U`, then either `f ≡ 𝟘` on `U` or `g ≡ 𝟘` on `U`.
-      pub eq-zero-or-eq-zero_of_smul-eq-zero {μ} :
-          {B : Type μ} ⦃cB : Coded B⦄ ⦃gB : NormedAddCommGroup B⦄ ⦃n𝕜B : NormedSpace 𝕜 B⦄
-          ⦃modAB : Module A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ {U : Set 𝕜} {f : 𝕜 → A} {g : 𝕜 → B}
-          (hf : AnalyticOnNhd 𝕜 f U) (hg : AnalyticOnNhd 𝕜 g U)
-          (hfg : (z : 𝕜) → z ∈ U → f z • g z ≡ 𝟘) (hU : IsPreconnected U)
-          → ((z : 𝕜) → z ∈ U → f z ≡ 𝟘) ∨₁ ((z : 𝕜) → z ∈ U → g z ≡ 𝟘)
-      unfolding AccPtᵖ EqOnᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-      eq-zero-or-eq-zero_of_smul-eq-zero ⦃tfAB⦄ {U} {f} hf hg hfg hU =
-          by_em (U ≡ ∅) (λ e. of_true (simp (e, IsEmpty.forall_iffᵖ, logicᵖ)))
-            λ e. obtain (Set.Nonempty.unfold (Set.Nonempty.iff_ne-empty.1 e)) λ z hz.
-              by_em (U ≡ ｛ z ｝ˢ)
-                (λ s.
-                  simp (s, Set.mem-singleton_iff, forall_eq, ∨_congr)
-                    (simp smul-eq-zero at (hfg z hz)))
-                λ s.
-                  Or.imp (λ h. dec (EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero hf hU hz h))
-                    (λ h. dec (EqOn-zero_of_IsPreconnected_of_Frequently-eq-zero hg hU hz h))
-                    (Frequently.or_distrib.0 (
-                      Frequently.mp
-                        ((Frequently.mem_iff_NeBot {s = U}).1 (
-                          dec (
-                            Preperfect.unfold
-                              (IsPreconnected.Preperfect-of_Nontrivial
-                                ((Set.Nontrivial.iff_ne-singleton hz).1 s) hU)
-                              z hz)))
-                        (Filter.univ-mem' {f = 𝓝≠ z} λ w'.
-                          dec
-                            (in_all λ hw. enc ((smul-eq-zero ⦃tfRM = tfAB⦄).0 (hfg w' (dec hw)))))))
-
-      -- If `f, g` are analytic on a neighborhood of the preconnected open set `U`, and `f * g ≡ 𝟘`
-      -- on `U`, then either `f ≡ 𝟘` on `U` or `g ≡ 𝟘` on `U`.
-      pub eq-zero-or-eq-zero_of_mul-eq-zero :
-          {U : Set 𝕜} {f g : 𝕜 → A} (hf : AnalyticOnNhd 𝕜 f U) (hg : AnalyticOnNhd 𝕜 g U)
-          (hfg : (z : 𝕜) → z ∈ U → f z * g z ≡ 𝟘) (hU : IsPreconnected U)
-          → ((z : 𝕜) → z ∈ U → f z ≡ 𝟘) ∨₁ ((z : 𝕜) → z ∈ U → g z ≡ 𝟘)
-      eq-zero-or-eq-zero_of_mul-eq-zero hf hg hfg hU =
-          eq-zero-or-eq-zero_of_smul-eq-zero hf hg hfg hU
-
-pub mod AnalyticAt where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {x : 𝕜} {f : 𝕜 → E} where
-    -- ### Preimages of codiscrete sets
-
-    -- Preimages of codiscrete sets, local version: if `f` is analytic at `x` and not locally
-    -- constant, then the preimage of any punctured neighborhood of `f x` is a punctured
-    -- neighborhood of `x`.
-    pub preimage_of_nhds_ne :
-        {s : Set E} (hfx : AnalyticAt 𝕜 f x) (h₂f : ¬ Filter.EventuallyConst f (𝓝 x))
-        (hs : s ∈ 𝓝≠ (f x))
-        → f ⁻¹' s ∈ 𝓝≠ x
-    unfolding Eventuallyᵖ
-    preimage_of_nhds_ne {s} hfx h₂f hs =
-        let this : ∀ᶠ (𝓝 x) λ z. f z ∈ᵖ insert (f x) s =
-          Filter.mp_mem
-            (ContinuousAt.preimage-mem-nhds (continuous_at hfx) (insert-mem-nhds_iff.1 hs))
-            (Filter.univ-mem' λ _. unfold Set ◌∈ᵖ◌ in in_all λ a. a) in
-        Contrapose.contrapose₂
-          (λ h. Filter.EventuallyConst.iff_exists_EventuallyEq.1 (
-            ∣ (f x,
-              rw EventuallyEq.eq_1 (
-                simp (← Frequently-eq_iff_Eventually-eq hfx const) (
-                  Frequently.mono
-                    (Frequently.and-Eventually (Frequently.imp_distrib_right.1 λ a. in_false (h a))
-                      (Eventually.nhds_within_of_Eventually-nhds this))
-                    λ _ h.
-                      let (h₁z, h₂z) = out_and h in
-                      or_elim (simp Set.mem-insert_iff at h₂z) in_eq
-                        λ h. absurd (out_false (h₁z ⬝ h))))) ∣₁))
-          h₂f
-
-    -- Preimages of codiscrete sets, local filter version: if `f` is analytic at `x` and not locally
-    -- constant, then the push-forward of the punctured neighborhood filter `𝓝≠ x` is less than or
-    -- equal to the punctured neighborhood filter `𝓝≠ (f x)`.
-    pub map-nhds_ne : (hfx : AnalyticAt 𝕜 f x) (h₂f : ¬ Filter.EventuallyConst f (𝓝 x))
-        → Filter.map f (𝓝≠ x) ≤ 𝓝≠ (f x)
-    unfolding ◌≤ᵖ◌
-    map-nhds_ne hfx h₂f =
-        let h : (s : Set E) → s ∈ 𝓝≠ (f x) → s ∈ Filter.map f (𝓝≠ x) =
-          λ s hs. Filter.mem-map.1 (preimage_of_nhds_ne hfx h₂f hs) in
-        enc h
-
-pub mod AnalyticOnNhd where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {U : Set 𝕜} where
-    -- Preimages of codiscrete sets: if `f` is analytic on a neighborhood of `U` and not locally
-    -- constant, then the preimage of any subset codiscrete within `f '' U` is codiscrete within
-    -- `U`.
-    --
-    -- See `AnalyticOnNhd.preimage-zero-mem-codiscrete_within` for the special case that `s` is the
-    -- complement of zero. Applications might want to use the theorem
-    -- `Filter.codiscrete_within_mono`.
-    pub preimage-mem-codiscrete_within :
-        {s : Set E} {f : 𝕜 → E} (hfU : AnalyticOnNhd 𝕜 f U)
-        (h₂f : (x : 𝕜) → x ∈ U → ¬ Filter.EventuallyConst f (𝓝 x))
-        (hs : s ∈ Filter.codiscrete_within (f '' U))
-        → f ⁻¹' s ∈ Filter.codiscrete_within U
-    unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-    preimage-mem-codiscrete_within {s} {f} hfU h₂f hs = mem-codiscrete_within.1 λ x hx.
-        Filter.Disjoint-principal_right.1 (
-          rw Set.compl-sdiff (
-            Filter.mem_of_superset {f = 𝓝≠ x}
-              (AnalyticAt.preimage_of_nhds_ne (AnalyticOnNhd.unfold hfU x hx) (h₂f x hx) (
-                rw Set.compl-sdiff at (
-                  Filter.Disjoint-principal_right.0
-                    (mem-codiscrete_within.0 hs (f x) (in_ex x (in_and hx in_refl))))))
-              (dec (
-                Set.Subset.fold λ y a.
-                  or_elim
-                    ((Set.mem-union _ _ _).0
-                      ((Set.mem-preimage {f = f} {s = s ∪ ((f '' U) ᶜ)}).0 a))
-                    (λ h. (Set.mem-union _ _ _).1 (or_inl ((Set.mem-preimage {f = f} {s = s}).1 h)))
-                    λ h. (Set.mem-union _ _ _).1 (
-                      or_inr (
-                        (Set.mem-compl_iff U y).1 λ u'.
-                          (Set.mem-compl_iff (f '' U) (f y)).0 h
-                            ((Set.mem-image _ _ _).1 (∣ (y, (u', refl)) ∣₁))))))))
-
-    -- Preimages of codiscrete sets, filter version: if `f` is analytic on a neighborhood of `U` and
-    -- not locally constant, then the push-forward of the filter of sets codiscrete within `U` is
-    -- less than or equal to the filter of sets codiscrete within `f '' U`.
-    --
-    -- Applications might want to use the theorem `Filter.codiscrete_within_mono`.
-    pub map-codiscrete_within :
-        {f : 𝕜 → E} (hfU : AnalyticOnNhd 𝕜 f U)
-        (h₂f : (x : 𝕜) → x ∈ U → ¬ Filter.EventuallyConst f (𝓝 x))
-        → Filter.map f (Filter.codiscrete_within U) ≤ Filter.codiscrete_within (f '' U)
-    unfolding ◌≤ᵖ◌
-    map-codiscrete_within {f} hfU h₂f =
-        let h : (s : Set E)
-            → s ∈ Filter.codiscrete_within (f '' U)
-            → s ∈ Filter.map f (Filter.codiscrete_within U) =
-          λ s hs. Filter.mem-map.1 (preimage-mem-codiscrete_within hfU h₂f hs) in
-        enc h
+  pub dom_dom_congr-iterated_fderiv : (σ : Equiv.Perm (Fin n))
+      → ContinuousMultilinearMap.dom_dom_congr σ (iterated_fderiv 𝕜 n f x) ≡ iterated_fderiv 𝕜 n f x
+  unfolding ContDiffAtᵖ
+  dom_dom_congr-iterated_fderiv σ =
+      rw (← iterated_fderiv_within-univ) (
+        ContDiffWithinAt.dom_dom_congr-iterated_fderiv_within h UniqueDiffOn.univ (Set.mem-univ x)
+          σ)

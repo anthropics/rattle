@@ -1,19 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a `.rs` file's name already picks its dialect
+ --> rs_attributes.rs:6:4
+  |
+6 | #![dialect(Rust)]
+  |    ^^^^^^^
 
-// Nor has it a dialect, or an attribute that changes a contract.
+error: a `.rs` file can't have a contract or ghost code; rename it to `.rt` and add `#![dialect(Rust)]`
+ --> rs_attributes.rs:7:4
+  |
+7 | #![never_panics]
+  |    ^^^^^^^^^^^^
 
-#![dialect(Rust)]
-#![never_panics]
+error: a `.rs` file can't have a contract or ghost code; rename it to `.rt` and add `#![dialect(Rust)]`
+ --> rs_attributes.rs:9:3
+  |
+9 | #[total]
+  |   ^^^^^
 
-#[total]
-fn ends() {}
+error: a `.rs` file's name already picks its dialect
+  --> rs_attributes.rs:13:29
+   |
+13 |     () => { mod native { #![dialect(Rattle)] } };
+   |                             ^^^^^^^
 
-macro_rules! escape {
-    () => { mod native { #![dialect(Rattle)] } };
-}
-
-// These are no attributes: #[total]
-fn accepted(total: usize, dialect: [u8; 2]) -> (u8, &'static str) {
-    (dialect[total], "#![dialect(Rust)]")
-}
+found 4 errors

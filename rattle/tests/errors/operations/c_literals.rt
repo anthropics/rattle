@@ -1,25 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a C string can't hold a zero byte
+ --> c_literals.rt:7:5
+  |
+7 |     c"a\0b"
+  |     ^^^^^^^
 
-use std::ffi::CStr;
+error: a C string can't hold a zero byte
+  --> c_literals.rt:11:5
+   |
+11 |     c"\u{0}"
+   |     ^^^^^^^^
 
-fn inner_zero() -> &'static CStr {
-    c"a\0b"
-}
+error: a C string can't be a pattern, so compare it in a guard
+  --> c_literals.rt:16:9
+   |
+16 |         c"a" => true,
+   |         ^^^^
 
-fn zero_by_code_point() -> &'static CStr {
-    c"\u{0}"
-}
+error: expected `&str`, found `&CStr`
+  --> c_literals.rt:22:5
+   |
+22 |     c"a"
+   |     ^^^^
 
-fn in_a_pattern(text: &CStr) -> bool {
-    match text {
-        c"a" => true,
-        _ => false,
-    }
-}
-
-fn is_no_text() -> &'static str {
-    c"a"
-}
-
-fn main() {}
+found 4 errors

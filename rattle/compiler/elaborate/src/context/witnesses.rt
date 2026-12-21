@@ -1,768 +1,555 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which traits a settled type has, and by which witnesses.
+//! Choosing among patterns by nested switches, which look at each place once.
+//!
+//! Then no case is left that only the earlier tests rule out, so a proof has none to refute.
 
+ghost { from Rattle.elaborate.specs.Internal.Bound use bound };
 ghost {
-  from Rattle.elaborate.specs.Internal.Asking use HasCandidate, HasEvidence, HasFound, Kind, Leads
+  from Rattle.elaborate.specs.Internal.Deciding use
+    Grows, HasCases, HasDecision, HasLeaf, HasNode, PlanSizes, all_exprs, all_patterns,
+    decision_leaves, decision_nodes, decision_patterns, leaf_exprs, leaf_patterns, row_exprs,
+    row_patterns, test_patterns
 };
-ghost {
-  from Rattle.elaborate.specs.Internal.Typing use
-    Extends, HasAnyTy, HasGoals, HasId, HasItem, HasTrait, HasTy, HasTys, InTable, NamesTrait,
-    copying_terms
-};
-ghost { from Rattle.types.specs.Known use AreEnough };
+ghost { from Rattle.elaborate.types use decisions-Decision as Decision };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from native.List use length as vec_len };
 
-use super::{Candidate, Check, Context, Copying, Evidence, FieldAt, Found, Wanted};
-use crate::context::fields::is_just_its_fields;
-use crate::context::questions::{Answer, Next, Question, Waiting};
-use base::{ItemId, SmallVec, Span};
-use stack::Step;
-use traits::Progress;
-use types::{Access, Goal, Head, Item, LangItem, Table, Ty, UnknownKind};
-use walk::{Preorder, Seen};
+use crate::walk::guards::Choice;
+use crate::walk::slice_patterns::Offset;
+use std::marker::Model;
+use typeck::{Arm, Pattern};
 
-impl Context<'_> {
-    #[inline(always)]
-    pub fn copying(&mut self, ty: Ty) -> Copying
-        requires known { HasTy self.old.types ty }
-        ensures typed {
-            Extends self.old.types self.new.types × (copying_terms result ≤ self.new.types.terms)
+/// A step toward what a test looks at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hop {
+    Deref,
+    /// Or the element of an array that has this number.
+    Field { variant: u32, index: u32 },
+    Element(Offset),
+    /// From a slice to whether it has at least this many elements.
+    AtLeast(u64),
+}
+
+/// Each hop comes with its pattern, which has its type.
+pub(crate) type Route = Vec<(Hop, Pattern)>;
+
+/// What a tested place can hold.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Values {
+    Bool,
+    Variants(usize),
+    Integers,
+}
+
+/// A row matches only if a place has this key.
+#[derive(Clone, Drop)]
+pub(crate) struct Test {
+    /// To that place, from the one that is being matched.
+    pub(crate) path: Route,
+    pub(crate) values: Values,
+    pub(crate) key: u64,
+}
+
+/// Where a row leads.
+#[derive(Clone, Copy)]
+pub(crate) enum Outcome {
+    Arm(Arm),
+    /// These two are for a pattern that is tried on its own.
+    Match(Pattern),
+    Mismatch,
+}
+
+/// A pattern, with one alternative of each `|`.
+#[derive(Clone, Drop)]
+pub(crate) struct Row {
+    /// A variant comes before its fields, and a length before the elements.
+    pub(crate) tests: Vec<Test>,
+    pub(crate) leaf: Leaf,
+}
+
+/// What is left of a row once its tests have passed.
+#[derive(Clone, Drop)]
+pub(crate) struct Leaf {
+    pub(crate) outcome: Outcome,
+    pub(crate) chosen: Choice,
+    /// The parts that no switch decides, such as a range or a string.
+    pub(crate) others: Vec<(Pattern, Route)>,
+}
+
+impl Leaf {
+    pub fn has_guard(&self) -> bool {
+        matches!(self.outcome, Outcome::Arm(arm) if arm.guard().is_some())
+    }
+}
+
+/// A decision of a plan.
+#[derive(Clone, Copy)]
+pub(crate) struct Node(usize);
+
+/// The cases of a switch, which are consecutive nodes.
+#[derive(Clone, Copy)]
+pub(crate) struct Cases {
+    next: usize,
+    end: usize,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LeafId(usize);
+
+#[derive(Drop)]
+pub(crate) enum Decision {
+    /// If it is true, and if it is false.
+    Branch(Route, Node, Node),
+    Switch(Route, Cases),
+    /// A row whose guard or other parts may fail. Then the next decision runs.
+    Try(LeafId, Node),
+    Take(LeafId),
+    /// The rows that were tried cover this case between them.
+    Impossible,
+}
+
+#[derive(Drop)]
+struct Entry {
+    /// Of the case that leads here. A case with no key is for any other.
+    key: Option<u64>,
+    decision: Decision,
+}
+
+#[derive(Drop)]
+pub(crate) struct Plan {
+    root: Node,
+    entries: Vec<Entry>,
+    leaves: Vec<Leaf>,
+    has_try: bool,
+    has_mismatch: bool,
+    /// The pattern of the arm that each `Try` and `Take` leads to.
+    reached: Vec<Pattern>,
+    ghost invariant: {
+        (root.field-0 < vec_len entries)
+          × (bound entries (λ x. decision_nodes x.decision) ≤ vec_len entries)
+          × (bound entries (λ x. decision_leaves x.decision) ≤ vec_len leaves)
+    },
+}
+
+impl Model for Plan {
+    ghost Value = { PlanSizes };
+
+    ghost Plan = {
+        λ root entries leaves has_try has_mismatch reached. record {
+          nodes = vec_len entries;
+          leaves = vec_len leaves;
+          patterns =
+              max
+                (bound entries λ x. decision_patterns x.decision)
+                (bound leaves leaf_patterns);
+          exprs = bound leaves leaf_exprs;
         }
+    };
+}
+
+impl Plan {
+    pub(crate) fn root(&self) -> Node
+        ensures { HasNode self.now result }
     {
-        match self.types.head(ty) {
-            Head::Scalar(_)
-            | Head::Never
-            | Head::Reference(Access::Shared)
-            | Head::Pointer { .. }
-            | Head::Function { .. } => Copying::Always,
-            Head::Reference(_) => Copying::Never,
-            _ => match self.witness(LangItem::Copy, ty) {
-                Some(witness) => Copying::By(witness),
-                None => Copying::Never,
-            },
-        }
+        self.root
     }
 
-    /// Whether a witness for a bound on this type may hold for only some lifetimes.
-    pub fn may_depend_on_lifetimes(&self, ty: Ty, witness: Ty) -> bool
-        requires known { HasTy self.now.types ty × HasTy self.now.types witness }
-    {
-        match (self.types.head(ty), self.types.head(witness)) {
-            (Head::Parameter(_), Head::Parameter(_)) => false,
-            _ => !self.is_closed(ty) || !self.is_closed(witness),
+    pub(crate) fn decision(&self, node: Node) -> &Decision
+        requires { HasNode self.now node }
+        ensures {
+            HasDecision self.now result.now × (decision_patterns result.now ≤ self.now.patterns)
         }
+    {
+        &self.entries[node.0].decision
     }
 
-    /// Whether it has no lifetime, and nothing that could stand for one.
-    pub fn is_closed(&self, ty: Ty) -> bool
-        requires known { HasTy self.now.types ty }
+    /// Its key, where it leads, and the cases after it.
+    pub(crate) fn first_case(&self, cases: Cases) -> Option<(Option<u64>, Node, Cases)>
+        requires { HasCases self.now cases }
+        ensures { IfSome result (λ it. HasNode self.now it.1 × HasCases self.now it.2) }
     {
-        let (mut walk, mut seen) = (Preorder::new(ty), Seen::new());
-        while let Some(part) = walk.next() {
-            if !self.types.lifetimes(part).is_empty()
-                || matches!(
-                    self.types.head(part),
-                    Head::Parameter(_) | Head::Closure(_) | Head::AsyncBlock(_)
-                )
+        if cases.next >= cases.end {
+            return None;
+        }
+        let rest = Cases {
+            next: cases.next + 1,
+            end: cases.end,
+        };
+        Some((self.entries[cases.next].key, Node(cases.next), rest))
+    }
+
+    pub(crate) fn leaf(&self, leaf: LeafId) -> &Leaf
+        requires { HasLeaf self.now leaf }
+        ensures {
+            (leaf_patterns result.now ≤ self.now.patterns)
+            × (leaf_exprs result.now ≤ self.now.exprs)
+        }
+    {
+        &self.leaves[leaf.0]
+    }
+
+    pub(crate) fn has_try(&self) -> bool {
+        self.has_try
+    }
+
+    pub(crate) fn has_mismatch(&self) -> bool {
+        self.has_mismatch
+    }
+
+    pub(crate) fn measures_slice(&self) -> bool {
+        for entry in &self.entries {
+            if let Decision::Branch(path, ..) = &entry.decision
+                && matches!(path.last(), Some((Hop::AtLeast(_), _)))
             {
-                return false;
-            }
-            if seen.is_new(part) {
-                walk.enter(self.types.children(part));
-            }
-        }
-        true
-    }
-
-    pub fn is_copy(&mut self, ty: Ty) -> bool
-        requires known { HasTy self.old.types ty }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        self.copying(ty) != Copying::Never
-    }
-
-    /// Whether dropping a value is allowed and surely does nothing.
-    #[inline(always)]
-    pub fn is_trivial(&mut self, ty: Ty) -> bool
-        requires known { HasTy self.old.types ty }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        self.is_plainly_trivial(ty) || self.is_trivial_inside(ty)
-    }
-
-    /// The same for a struct's or a closure's derived `drop`, even if its impl holds only at some lifetimes.
-    pub fn has_trivial_fields(&mut self, ty: Ty) -> bool
-        requires known { HasTy self.old.types ty }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        if self.is_trivial(ty) {
-            return true;
-        }
-        if !matches!(self.definition(ty), Some(it) if is_just_its_fields(it)) {
-            return false;
-        }
-
-        let mut fields = Preorder::over(self.fields(ty, 0).as_slice());
-        while let Some(field) = fields.next() {
-            if !self.is_trivial(field) {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn is_trivial_inside(&mut self, whole: Ty) -> bool
-        requires known { HasTy self.old.types whole }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        let mut checks = Preorder::empty();
-        if !self.check_type(whole, 0, &mut checks) {
-            return false;
-        }
-        while let Some((ty, check)) = checks.next() {
-            let may_be_trivial = match check {
-                Check::Unseen { depth } => {
-                    self.is_plainly_trivial(ty) || self.check_type(ty, depth, &mut checks)
-                }
-                Check::UpTo(field) => self.check_fields(ty, field, &mut checks),
-            };
-            if !may_be_trivial {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Whether a type may be trivial. It is if the checks that this adds all pass.
-    fn check_type(&mut self, asked: Ty, depth: u32, checks: &mut Preorder<(Ty, Check)>) -> bool
-        requires known {
-            HasTy self.old.types asked × All (λ it. HasTy self.old.types it.0) checks.old
-        }
-        ensures typed {
-            Extends self.old.types self.new.types × All (λ it. HasTy self.new.types it.0) checks.new
-        }
-    {
-        let ty = self.representative(asked);
-        if let Some(known) = self.memory.trivial.get(ty) {
-            return known;
-        }
-
-        if self.mentions_undrafted(ty) {
-            return false;
-        }
-
-        // This is the answer until all its parts have passed, in case it contains itself.
-        self.memory.trivial.set(ty, false);
-
-        if self.holds_a_parameter(ty) {
-            return false;
-        }
-        if depth >= self.types.limits().search_depth() && self.may_be_endless(ty, depth) {
-            self.types.give_up();
-            return false;
-        }
-        if self.always_has(LangItem::Copy, ty) {
-            self.memory.trivial.set(ty, true);
-            return true;
-        }
-
-        let lang = self.lang_of(ty);
-        if ignores_its_parts(self.types.head(ty), lang) {
-            self.memory.trivial.set(ty, true);
-            return true;
-        }
-
-        let Some(parts) = self.unnamed_parts(ty, lang) else {
-            return false;
-        };
-        let first = FieldAt {
-            variant: 0,
-            index: 0,
-            depth: depth.saturating_add(1),
-        };
-        checks.push((ty, Check::UpTo(first)));
-        checks.enter_with(parts.as_slice(), Check::Unseen { depth: first.depth });
-        true
-    }
-
-    /// For a type that is deep inside another. A type may contain ever larger ones, a repeat may be
-    /// very far away, and it isn't noticed if it has a closure.
-    #[cold]
-    fn may_be_endless(&self, ty: Ty, depth: u32) -> bool
-        requires known { HasTy self.now.types ty }
-    {
-        depth >= self.types.limits().max_type_size()
-            || self.types.is_too_large(ty)
-            || (self.types.has_closures() && self.mentions_closure(ty))
-    }
-
-    /// The parts other than named fields. It is `None` if a drop does more than drop the parts, or
-    /// the type can't be dropped.
-    fn unnamed_parts(&mut self, ty: Ty, lang: Option<LangItem>) -> Option<SmallVec<Ty>>
-        requires known { HasTy self.old.types ty }
-        ensures typed {
-            Extends self.old.types self.new.types × IfSome result (HasTys self.new.types)
-        }
-    {
-        match self.types.head(ty) {
-            _ if let Some((element, _)) = self.types.as_array(ty) => Some(SmallVec::from_slice(&[
-                element,
-            ])),
-            Head::Tuple => Some(self.fields(ty, 0)),
-            Head::Closure(index) if self.types.captures(index).is_some() => Some(self.fields(
-                ty, 0,
-            )),
-            Head::Named(_) if matches!(lang, Some(LangItem::ManuallyDrop)) => Some(SmallVec::new()),
-            Head::Named(id)
-                if !matches!(lang, Some(LangItem::BoxDyn | LangItem::PinBoxDyn))
-                    && is_just_its_fields(self.types.definition(id))
-                    && self.may_be_dropped(ty) => Some(SmallVec::new()),
-            _ => None,
-        }
-    }
-
-    fn may_be_dropped(&self, ty: Ty) -> bool
-        requires known { HasTy self.now.types ty }
-    {
-        matches!(self.types.lang(LangItem::Drop), Some(drop) if self.types.has_candidate(drop, ty))
-    }
-
-    /// Like `check_type`, for a struct or an enum from one of its fields on.
-    fn check_fields(&mut self, ty: Ty, mut at: FieldAt, checks: &mut Preorder<(Ty, Check)>) -> bool
-        requires known {
-            HasTy self.old.types ty × All (λ it. HasTy self.old.types it.0) checks.old
-        }
-        ensures typed {
-            Extends self.old.types self.new.types × All (λ it. HasTy self.new.types it.0) checks.new
-        }
-    {
-        let Head::Named(id) = self.types.head(ty) else {
-            self.memory.trivial.set(ty, true);
-            return true;
-        };
-        if self.types.lang(LangItem::ManuallyDrop) != Some(id)
-            && let Some(field) = self.next_doubtful_field(ty, &mut at)
-        {
-            checks.push((ty, Check::UpTo(at)));
-            checks.push((field, Check::Unseen { depth: at.depth }));
-            return true;
-        }
-        let answer = self.always_has(LangItem::Drop, ty);
-        self.memory.trivial.set(ty, answer);
-        answer
-    }
-
-    /// Moves past the next field that isn't plainly trivial, and gives its type.
-    fn next_doubtful_field(&mut self, ty: Ty, at: &mut FieldAt) -> Option<Ty>
-        requires known { HasTy self.old.types ty }
-        ensures typed { Extends self.old.types self.new.types × HasAnyTy self.new.types result }
-    {
-        let (id, arguments) = self.types.as_named(ty)?;
-        let item = self.types.item(id);
-        let variants = self.types.definition(id).variants();
-        while at.variant < variants.len() {
-            let fields = variants[at.variant].fields();
-            if at.index >= fields.len() {
-                at.variant += 1;
-                at.index = 0;
-                continue;
-            }
-            let field = self.instantiate(item, fields[at.index].ty(), arguments.as_slice());
-            at.index += 1;
-            if !self.is_plainly_trivial(field) {
-                return Some(field);
-            }
-        }
-        None
-    }
-
-    /// A trivial drop leaves no witness for the borrow checker, so it may not depend on a lifetime.
-    pub(super) fn always_has(&mut self, lang: LangItem, ty: Ty) -> bool
-        requires known { HasTy self.old.types ty × NamesTrait lang }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        match self.witness(lang, ty) {
-            Some(witness) => !self.depends_on_lifetimes(witness),
-            None => false,
-        }
-    }
-
-    /// This looks into closures' captures too.
-    fn depends_on_lifetimes(&mut self, witness: Ty) -> bool
-        requires known { HasTy self.old.types witness }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        if !self.types.has_closures() {
-            return self.types.depends_on_lifetimes(witness);
-        }
-        let (mut walk, mut seen) = (Preorder::new((witness, false)), Seen::new());
-        while let Some((part, is_checked)) = walk.next() {
-            if !seen.is_new(part) {
-                continue;
-            }
-            if !is_checked && self.types.depends_on_lifetimes(part) {
                 return true;
-            }
-            let Some((trait_id, closure)) = self.about_closure(part) else {
-                // The solver has checked the parts of a witness along with it.
-                let is_witness = matches!(self.types.head(part), Head::Impl(_) | Head::BuiltIn(_));
-                walk.enter_with(self.types.children(part), is_witness);
-                continue;
-            };
-            if let Some(evidence) = self.closure_evidence(trait_id, closure) {
-                walk.enter_with(&evidence, false);
             }
         }
         false
     }
 
-    pub fn instantiate(&mut self, item: &Item, ty: Ty, arguments: &[Ty]) -> Ty
-        requires known {
-            HasTys self.old.types arguments.now
-            × HasItem self.old.types item.now
-            × InTable item.now.table ty
-        }
-        requires count { AreEnough item.now arguments.now }
-        ensures typed { Extends self.old.types self.new.types × HasTy self.new.types result }
-    {
-        let mut goals = Vec::new();
-        let instance = self.types.instantiate(item, ty, arguments, &mut goals);
-        if !goals.is_empty() {
-            self.solve_all(goals);
-        }
-        instance
+    /// Whether some row has a test that no switch makes.
+    pub(crate) fn has_comparison(&self) -> bool {
+        self.leaves.iter().any(|it| !it.others.is_empty())
     }
 
-    /// The same, for a caller that can't show that it has all of the item's arguments.
-    pub fn instantiate_counting(&mut self, item: &Item, ty: Ty, arguments: &[Ty]) -> Ty
-        requires known {
-            HasTys self.old.types arguments.now
-            × HasItem self.old.types item.now
-            × InTable item.now.table ty
-        }
-        ensures typed { Extends self.old.types self.new.types × HasTy self.new.types result }
-    {
-        let mut goals = Vec::new();
-        let instance = self
-            .types
-            .instantiate_counting(item, ty, arguments, &mut goals);
-        if !goals.is_empty() {
-            self.solve_all(goals);
-        }
-        instance
+    /// How many decisions lead to an arm.
+    pub(crate) fn ways_to(&self, arm: Arm) -> usize {
+        let pattern = arm.pattern();
+        self.reached.iter().filter(|it| **it == pattern).count()
     }
 
-    /// The same, by the head alone.
-    #[inline]
-    pub fn is_plainly_trivial(&self, ty: Ty) -> bool
-        requires known { HasTy self.now.types ty }
+    pub(crate) fn chooses_all(&self, arms: &[Arm]) -> bool {
+        arms.iter().all(|arm| self.ways_to(*arm) > 0)
+    }
+
+    fn new() -> Self
+        ensures { (result.patterns ≡ 0) × (result.exprs ≡ 0) }
     {
-        match self.types.head(ty) {
-            Head::Reference(_) => !self.is_owning(ty),
-            head => matches!(
-                head,
-                Head::Scalar(_) | Head::Never | Head::Pointer { .. } | Head::Function { .. }
-            ),
+        Plan {
+            root: Node(0),
+            entries: vec![undecided(None)],
+            leaves: Vec::new(),
+            has_try: false,
+            has_mismatch: false,
+            reached: Vec::new(),
         }
     }
 
-    pub fn is_linear(&mut self, ty: Ty) -> bool
-        requires known { HasTy self.old.types ty }
-        ensures typed { Extends self.old.types self.new.types }
+    fn node_count(&self) -> usize
+        ensures { result ≡ self.now.nodes }
     {
-        !self.is_trivial(ty) && self.witness(LangItem::Drop, ty).is_none()
+        self.entries.len()
     }
 
-    #[inline(always)]
-    pub fn witness(&mut self, lang: LangItem, ty: Ty) -> Option<Ty>
-        requires known { HasTy self.old.types ty × NamesTrait lang }
-        ensures typed { Extends self.old.types self.new.types × HasAnyTy self.new.types result }
+    fn add_node(&mut self, key: Option<u64>) -> Node
+        ensures grows { Grows self.old self.new }
+        ensures has { HasNode self.new result }
+        ensures patterns { self.new.patterns ≤ self.old.patterns }
+        ensures exprs { self.new.exprs ≡ self.old.exprs }
     {
-        self.witness_of(
-            Wanted {
-                lang,
-                trait_id: self.types.lang(lang)?,
-            },
-            ty,
-        )
+        let node = Node(self.entries.len());
+        self.entries.push(undecided(key));
+        node
     }
 
-    #[inline(never)]
-    fn witness_of(&mut self, wanted: Wanted, asked: Ty) -> Option<Ty>
-        requires known { HasTy self.old.types asked × HasTrait self.old.types wanted.trait_id }
-        ensures typed { Extends self.old.types self.new.types × HasAnyTy self.new.types result }
+    fn add_leaf(&mut self, leaf: &Leaf) -> LeafId
+        ensures grows { Grows self.old self.new }
+        ensures has { HasLeaf self.new result }
+        ensures patterns { self.new.patterns ≤ max self.old.patterns (leaf_patterns leaf.now) }
+        ensures exprs { self.new.exprs ≤ max self.old.exprs (leaf_exprs leaf.now) }
     {
-        let ty = self.representative(asked);
-        self.witness_of_representative(wanted, ty)
-    }
-
-    /// The witness of `Copy`, if the type's representative is known and the answer is remembered.
-    pub fn lasting_copy_witness(&mut self, asked: Ty) -> Option<Ty>
-        requires known { HasTy self.old.types asked }
-        ensures typed { Extends self.old.types self.new.types × HasAnyTy self.new.types result }
-    {
-        let (lang, found) = (LangItem::Copy, self.types.resolve(asked));
-        let trait_id = self.types.lang(lang)?;
-        let ty = self.known_representative(found)?;
-        if self.mentions_undrafted(ty) {
-            return None;
+        match leaf.outcome {
+            Outcome::Arm(arm) => self.reached.push(arm.pattern()),
+            Outcome::Mismatch => self.has_mismatch = true,
+            Outcome::Match(_) => {}
         }
-        self.witness_of_representative(Wanted { lang, trait_id }, ty)
+        let id = LeafId(self.leaves.len());
+        self.leaves.push(leaf.clone());
+        id
     }
 
-    #[inline(always)]
-    fn witness_of_representative(&mut self, wanted: Wanted, ty: Ty) -> Option<Ty>
-        requires known { HasTy self.old.types ty × HasTrait self.old.types wanted.trait_id }
-        ensures typed { Extends self.old.types self.new.types × HasAnyTy self.new.types result }
+    fn set(&mut self, node: Node, decision: Decision)
+        requires { HasNode self.old node × HasDecision self.old decision }
+        ensures same { (self.new.nodes ≡ self.old.nodes) × (self.new.leaves ≡ self.old.leaves) }
+        ensures patterns { self.new.patterns ≤ max self.old.patterns (decision_patterns decision) }
+        ensures exprs { self.new.exprs ≡ self.old.exprs }
     {
-        match self.witness_at_once(wanted, ty) {
-            Found::Answer(answer) => answer,
-            Found::Candidate(witness) => self
-                .ask(Question::Candidate {
-                    wanted,
-                    ty,
-                    witness,
-                })
-                .witness(),
-        }
+        self.has_try = self.has_try || matches!(decision, Decision::Try(..));
+        self.entries[node.0].decision = decision;
+    }
+}
+
+fn undecided(key: Option<u64>) -> Entry
+    ensures { result.decision ≡ Decision.Impossible }
+{
+    Entry {
+        key,
+        decision: Decision::Impossible,
+    }
+}
+
+/// A decision about a place, with the cases that are still to be planned.
+#[derive(Drop)]
+struct Look<'r> {
+    test: &'r Test,
+    /// Of the case that is being planned.
+    key: Option<u64>,
+    /// Those that may still match.
+    rows: Vec<&'r Row>,
+    cases: Cases,
+    /// The key whose rows the case with no key uses, if no row matches other keys.
+    other_key: Option<u64>,
+}
+
+#[derive(Drop)]
+struct Planner<'r> {
+    plan: Plan,
+    /// The decisions that lead to the current one.
+    open: Vec<Look<'r>>,
+    steps_left: usize,
+    ghost fits: { bound «open» (λ it. it.cases.end) ≤ plan.nodes },
+}
+
+/// The rows have to match every value. It gives up if the plan is too large.
+pub(crate) fn decide(rows: &[Row]) -> Option<Plan>
+    ensures {
+        IfSome result (λ it.
+          (it.patterns ≤ bound rows.now row_patterns) × (it.exprs ≤ bound rows.now row_exprs))
+    }
+{
+    if rows.len() >= limits::MAX_DECISIONS {
+        return None;
+    }
+    let mut all = Vec::new();
+    for index in 0..rows.len() {
+        all.push(&rows[index]);
     }
 
-    #[inline(always)]
-    fn witness_at_once(&mut self, wanted: Wanted, ty: Ty) -> Found
-        requires known { HasTy self.old.types ty × HasTrait self.old.types wanted.trait_id }
-        ensures typed { Extends self.old.types self.new.types × HasFound self.new.types result }
-    {
-        if let Some(known) = self.known_witness(wanted.lang, ty) {
-            return Found::Answer(known);
-        }
-        match self.types.witness(wanted.trait_id, ty) {
-            Some(witness) if self.rests_on_closure(witness) => Found::Candidate(witness),
-            answer => Found::Answer(self.remember_witness(wanted, ty, answer)),
-        }
-    }
-
-    #[inline(always)]
-    fn known_witness(&self, lang: LangItem, ty: Ty) -> Option<Option<Ty>>
-        ensures typed { IfSome result (HasAnyTy self.now.types) }
-    {
-        let known = match lang {
-            LangItem::Copy => self.memory.copies.get(ty)?,
-            LangItem::Drop => self.memory.drops.get(ty)?,
-            _ => return None,
+    let mut planner = Planner {
+        plan: Plan::new(),
+        open: Vec::new(),
+        steps_left: limits::MAX_DECISIONS,
+    };
+    planner.choose(planner.plan.root(), &all);
+    while planner.steps_left > 0 {
+        let Some(look) = planner.open.pop() else {
+            return Some(planner.plan);
         };
-        match known {
-            Some(witness) if self.types.has(witness) => Some(Some(witness)),
-            Some(_) => None,
-            None => Some(None),
-        }
+        planner.next_case(look);
     }
+    None
+}
 
-    pub fn seek_copy_witness(&mut self, ty: Ty) -> Next
-        requires known { HasTy self.old.types ty }
-        ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types Kind.witness result
+impl<'r> Planner<'r> {
+    /// Among the rows that may still match.
+    fn choose(&mut self, first: Node, rows: &[&'r Row])
+        requires { HasNode self.old.plan first }
+        ensures patterns {
+            all_patterns self.new.plan self.new.«open»
+            ≤ max
+                (all_patterns self.old.plan self.old.«open»)
+                (bound rows.now λ it. row_patterns it.now)
+        }
+        ensures exprs {
+            all_exprs self.new.plan self.new.«open»
+            ≤ max
+                (all_exprs self.old.plan self.old.«open»)
+                (bound rows.now λ it. row_exprs it.now)
         }
     {
-        match self.types.lang(LangItem::Copy) {
-            Some(trait_id) => self.seek_witness(
-                Wanted {
-                    lang: LangItem::Copy,
-                    trait_id,
-                },
-                ty,
-            ),
-            None => Step::Done(Answer::Witness(None)),
-        }
-    }
-
-    pub fn seek_witness(&mut self, wanted: Wanted, asked: Ty) -> Next
-        requires known { HasTy self.old.types asked × HasTrait self.old.types wanted.trait_id }
-        ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types Kind.witness result
-        }
-    {
-        let found = self.types.resolve(asked);
-        match self.known_representative(found) {
-            Some(ty) => self.find_witness(wanted, ty),
-            None => Step::Call(
-                Question::Erased(Span::new(0, 0), found),
-                Waiting::Representative(wanted, found),
-            ),
-        }
-    }
-
-    /// The type has to be its own `representative`.
-    pub fn find_witness(&mut self, wanted: Wanted, ty: Ty) -> Next
-        requires known { HasTy self.old.types ty × HasTrait self.old.types wanted.trait_id }
-        ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types Kind.witness result
-        }
-    {
-        match self.witness_at_once(wanted, ty) {
-            Found::Answer(answer) => Step::Done(Answer::Witness(answer)),
-            Found::Candidate(witness) => Step::Tail(Question::Candidate {
-                wanted,
-                ty,
-                witness,
-            }),
-        }
-    }
-
-    pub fn check_closures(&mut self, mut it: Candidate) -> Next
-        requires known { HasCandidate self.old.types it }
-        ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types Kind.witness result
-        }
-    {
-        if let Some((trait_id, closure)) = self.next_closure(
-            it.witness,
-            &mut it.unchecked,
-            &mut it.seen,
-        ) {
-            return Step::Call(
-                Question::Evidence(trait_id, closure),
-                Waiting::Candidate(Box::new(it)),
-            );
-        }
-        Step::Done(Answer::Witness(self.remember_witness(it.wanted, it.ty, Some(it.witness))))
-    }
-
-    fn rests_on_closure(&self, witness: Ty) -> bool
-        requires known { HasTy self.now.types witness }
-    {
-        self.types.has_closures()
-            && self.mentions_closure(witness)
-            && self
-                .next_closure(witness, &mut Preorder::new(witness), &mut Seen::new())
-                .is_some()
-    }
-
-    /// The next part of a witness that is about a closure, as its trait and that closure.
-    fn next_closure(
-        &self,
-        whole: Ty,
-        unchecked: &mut Preorder<Ty>,
-        seen: &mut Seen<Ty>,
-    ) -> Option<(ItemId, u32)>
-        requires known { HasTys self.now.types unchecked.old }
-        ensures typed {
-            HasTys self.now.types unchecked.new × IfSome result (λ it. HasTrait self.now.types it.0)
-        }
-    {
-        while let Some(part) = unchecked.next() {
-            if let Some(found) = self.about_closure(part) {
-                return Some(found);
+        let mut node = first;
+        for position in 0..rows.len() {
+            let row = rows[position];
+            if !self.take_step() {
+                return;
             }
-            let is_witness = matches!(self.types.head(part), Head::Impl(_) | Head::BuiltIn(_));
-            if (is_witness || part == whole) && seen.is_new(self.types.resolve(part)) {
-                unchecked.enter(self.types.children(part));
+            if let Some(test) = self.next_test(row) {
+                return self.look_at(node, &rows[position..], test);
+            }
+
+            let leaf = self.plan.add_leaf(&row.leaf);
+            if !row.leaf.has_guard() && (row.leaf.others.is_empty() || position + 1 == rows.len()) {
+                return self.plan.set(node, Decision::Take(leaf));
+            }
+            let next = self.plan.add_node(None);
+            self.plan.set(node, Decision::Try(leaf, next));
+            node = next;
+        }
+        self.take_step();
+        self.plan.set(node, Decision::Impossible);
+    }
+
+    fn look_at(&mut self, node: Node, rows: &[&'r Row], test: &'r Test)
+        requires { HasNode self.old.plan node }
+        ensures patterns {
+            all_patterns self.new.plan self.new.«open»
+            ≤ max
+                (all_patterns self.old.plan self.old.«open»)
+                (max (bound rows.now λ it. row_patterns it.now) (test_patterns test.now))
+        }
+        ensures exprs {
+            all_exprs self.new.plan self.new.«open»
+            ≤ max
+                (all_exprs self.old.plan self.old.«open»)
+                (bound rows.now λ it. row_exprs it.now)
+        }
+    {
+        let (next, path) = (self.plan.node_count(), test.path.clone());
+        let mut other_key = None;
+        if test.values == Values::Bool {
+            let (on_true, on_false) = (self.plan.add_node(Some(1)), self.plan.add_node(Some(0)));
+            self.plan
+                .set(node, Decision::Branch(path, on_true, on_false));
+        } else {
+            other_key = self.add_cases(rows, test);
+            let end = self.plan.node_count();
+            self.plan
+                .set(node, Decision::Switch(path, Cases { next, end }));
+        }
+        self.open.push(Look {
+            test,
+            key: None,
+            rows: rows.to_vec(),
+            cases: Cases {
+                next,
+                end: self.plan.node_count(),
+            },
+            other_key,
+        });
+    }
+
+    /// Of a switch. It gives the `other_key`.
+    fn add_cases(&mut self, rows: &[&Row], test: &Test) -> Option<u64>
+        ensures grows { Grows self.old.plan self.new.plan }
+        ensures patterns {
+            all_patterns self.new.plan self.new.«open»
+            ≤ all_patterns self.old.plan self.old.«open»
+        }
+        ensures exprs {
+            all_exprs self.new.plan self.new.«open»
+            ≤ all_exprs self.old.plan self.old.«open»
+        }
+    {
+        let (mut keys, mut has_wildcard) = (Vec::new(), false);
+        for &row in rows {
+            match row.key_of(test) {
+                Some(key) if !keys.contains(&key) => keys.push(key),
+                Some(_) => {}
+                None => has_wildcard = true,
             }
         }
-        None
-    }
 
-    pub fn remember_witness(&mut self, wanted: Wanted, ty: Ty, answer: Option<Ty>) -> Option<Ty>
-        requires known { HasTy self.old.types ty × HasAnyTy self.old.types answer }
-        ensures typed { Extends self.old.types self.new.types × HasAnyTy self.new.types result }
-    {
-        // A closure has no traits until it is drafted.
-        if answer.is_some() || !self.mentions_undrafted(ty) {
-            match wanted.lang {
-                LangItem::Copy => self.memory.copies.set(ty, answer),
-                LangItem::Drop => self.memory.drops.set(ty, answer),
-                _ => {}
-            }
+        self.take_step();
+        for &key in &keys {
+            self.plan.add_node(Some(key));
         }
-        answer
-    }
-
-    fn mentions_undrafted(&self, ty: Ty) -> bool
-        requires known { HasTy self.now.types ty }
-    {
-        if !self.types.has_closures() {
-            return false;
+        if test.values != Values::Variants(keys.len()) {
+            self.plan.add_node(None);
         }
-        let (mut walk, mut seen) = (Preorder::new(ty), Seen::new());
-        while let Some(part) = walk.next() {
-            let found = self.types.resolve(part);
-            if let Head::Closure(index) = self.types.head_at(found)
-                && self.types.captures(index).is_none()
-            {
-                return true;
-            }
-            if seen.is_new(found) {
-                walk.enter(self.types.children_at(found));
-            }
-        }
-        false
-    }
-
-    /// The generic arguments of a trait's method. `other` is the trait's own, if it has one.
-    pub fn method_arguments(
-        &mut self,
-        method: ItemId,
-        self_ty: Ty,
-        other: Option<Ty>,
-    ) -> Option<SmallVec<Ty>>
-        requires known {
-            HasTy self.old.types self_ty
-            × HasAnyTy self.old.types other
-            × HasId self.old.types method
-        }
-        ensures typed {
-            Extends self.old.types self.new.types × IfSome result (HasTys self.new.types)
-        }
-    {
-        let mut arguments = SmallVec::from_slice(&[self_ty]);
-        if let Some(ty) = other {
-            arguments.push(ty);
-        }
-        if self.types.head(self_ty) == Head::Dyn {
-            arguments.push(self_ty);
-            return Some(arguments);
-        }
-        arguments.push(self.types.fresh(UnknownKind::Any));
-        if arguments.len() < self.types.item(method).generics().parameters().len() {
-            self.pass_on_generics(&mut arguments);
-        }
-
-        let mut goals = Vec::new();
-        let item = self.types.item(method);
-        if arguments.len() < item.generics().parameters().len() {
-            self.wrong_shape();
-            return None;
-        }
-
-        self.types
-            .require_bounds(item, arguments.as_slice(), &mut goals);
-        if self.solve_all(goals) {
-            Some(arguments)
+        if test.values == Values::Integers && !has_wildcard {
+            // No other number gets here, so any case will do.
+            Some(test.key)
         } else {
             None
         }
     }
 
-    /// A derived method that is generic, like `hash`, gives each field's its own parameters.
-    fn pass_on_generics(&mut self, arguments: &mut SmallVec<Ty>)
-        requires known { HasTys self.old.types arguments.old }
-        ensures typed {
-            Extends self.old.types self.new.types × HasTys self.new.types arguments.new
+    /// The decision stays open while it has a case left.
+    fn next_case(&mut self, mut look: Look<'r>)
+        requires { HasCases self.old.plan look.cases }
+        ensures patterns {
+            all_patterns self.new.plan self.new.«open»
+            ≤ max
+                (all_patterns self.old.plan self.old.«open»)
+                (bound look.rows λ it. row_patterns it.now)
+        }
+        ensures exprs {
+            all_exprs self.new.plan self.new.«open»
+            ≤ max
+                (all_exprs self.old.plan self.old.«open»)
+                (bound look.rows λ it. row_exprs it.now)
         }
     {
-        let generics = self.header().generics();
-        for index in generics.inherited()..base::checked::to_u32(generics.parameters().len()) {
-            arguments.push(self.types.leaf(Head::Parameter(index)));
-        }
-    }
-
-    pub fn solve_all(&mut self, goals: Vec<Goal>) -> bool
-        requires known { HasGoals self.old.types goals }
-        ensures typed { Extends self.old.types self.new.types }
-    {
-        let mut pending = goals;
-        while !pending.is_empty() {
-            let mut later = Vec::new();
-            let mut has_advanced = false;
-            for &goal in &pending {
-                match self.types.solve(goal, &mut later) {
-                    Progress::Solved => has_advanced = true,
-                    Progress::Stuck => later.push(goal),
-                    Progress::Failed | Progress::GaveUp => return false,
-                }
-            }
-            if !has_advanced {
-                return false;
-            }
-            pending = later;
-        }
-        true
-    }
-
-    pub fn about_closure(&self, witness: Ty) -> Option<(ItemId, u32)>
-        requires known { HasTy self.now.types witness }
-        ensures typed { IfSome result (λ it. HasTrait self.now.types it.0) }
-    {
-        let (trait_id, subject) = self.types.as_built_in(witness)?;
-        match self.types.head(subject) {
-            Head::Closure(index) => Some((trait_id, index)),
-            Head::AsyncBlock(index) if !self.types.trait_of(trait_id).is_marker() => Some((
-                trait_id, index,
-            )),
-            _ => None,
-        }
-    }
-
-    /// If a closure implements a trait, the witnesses for its captures that this rests on.
-    fn closure_evidence(&mut self, trait_id: ItemId, closure: u32) -> Option<Vec<Ty>>
-        requires known { HasTrait self.old.types trait_id }
-        ensures typed {
-            Extends self.old.types self.new.types
-            × IfSome result (λ it. HasTys self.new.types it)
-        }
-    {
-        self.ask(Question::Evidence(trait_id, closure)).evidence()
-    }
-
-    pub fn seek_evidence(&self, trait_id: ItemId, closure: u32) -> Next
-        requires known { HasTrait self.now.types trait_id }
-        ensures typed { Leads self.now.types Kind.evidence result }
-    {
-        let (Some(lang), Some(captures)) = (
-            self.types.item(trait_id).lang(),
-            self.types.captures(closure),
-        ) else {
-            return Step::Done(Answer::Evidence(None));
+        let Some((case, node, rest)) = self.plan.first_case(look.cases) else {
+            return;
         };
-        let is_call = matches!(lang, LangItem::Fn | LangItem::FnMut | LangItem::FnOnce);
-        if is_call && !captures.allows(lang) {
-            return Step::Done(Answer::Evidence(None));
-        }
-        if is_call || matches!(lang, LangItem::Future | LangItem::Unconditional) {
-            return Step::Done(Answer::Evidence(Some(Vec::new())));
+        // With no key, the place has one that no row asks for.
+        look.key = case.or(look.other_key);
+        let mut remaining = Vec::new();
+        for index in 0..look.rows.len() {
+            let row = look.rows[index];
+            if row.allows(look.test, look.key) {
+                remaining.push(row);
+            }
         }
 
-        self.next_evidence(Box::new(Evidence {
-            wanted: Wanted { lang, trait_id },
-            captured: captures.types(),
-            found: Vec::new(),
-        }))
+        look.cases = rest;
+        self.open.push(look);
+        self.take_step();
+        self.choose(node, &remaining);
     }
 
-    pub fn add_evidence(&self, mut it: Box<Evidence>, witness: Ty) -> Next
-        requires known { HasEvidence self.now.types it × HasTy self.now.types witness }
-        ensures typed { Leads self.now.types Kind.evidence result }
+    /// Says whether any are left.
+    fn take_step(&mut self) -> bool
+        ensures { (self.new.plan ≡ self.old.plan) × (self.new.«open» ≡ self.old.«open») }
     {
-        it.found.push(witness);
-        self.next_evidence(it)
+        self.steps_left = self.steps_left.saturating_sub(1);
+        self.steps_left > 0
     }
 
-    pub fn lack_evidence(&mut self, it: Box<Evidence>) -> Next
-        ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types Kind.evidence result
-        }
+    fn next_test(&self, row: &'r Row) -> Option<&'r Test>
+        ensures { IfSome result (λ it. test_patterns it.now ≤ row_patterns row.now) }
     {
-        self.unfit_capture = it.found.len();
-        Step::Done(Answer::Evidence(None))
-    }
-
-    fn next_evidence(&self, it: Box<Evidence>) -> Next
-        requires known { HasEvidence self.now.types it }
-        ensures typed { Leads self.now.types Kind.evidence result }
-    {
-        match it.captured.as_slice().get(it.found.len()) {
-            Some(&ty) => Step::Call(Question::Witness(it.wanted, ty), Waiting::Evidence(it)),
-            None => Step::Done(Answer::Evidence(Some(Box::into_inner(it).found))),
+        for index in 0..row.tests.len() {
+            let test = &row.tests[index];
+            if !self.open.iter().any(|it| it.test.settles(it.key, test)) {
+                return Some(test);
+            }
         }
+        None
     }
 }
 
-pub(super) fn ignores_its_parts(head: Head, lang: Option<LangItem>) -> bool {
-    head == Head::MaybeUninit
-        || matches!(
-            lang,
-            Some(LangItem::MutSlice | LangItem::MutDyn | LangItem::PinDyn)
-        )
+impl Test {
+    /// Whether finding this key here means that the other test would find it too.
+    fn settles(&self, key: Option<u64>, other: &Test) -> bool {
+        if self.path.len() != other.path.len() {
+            return false;
+        }
+        for index in 0..self.path.len() {
+            let follows = match (self.path[index].0, other.path[index].0) {
+                (Hop::AtLeast(known), Hop::AtLeast(asked)) if key == Some(1) => asked <= known,
+                (Hop::AtLeast(known), Hop::AtLeast(asked)) => asked >= known,
+                (own, theirs) => own == theirs,
+            };
+            if !follows {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl Row {
+    /// The key that it wants where a switch looks.
+    fn key_of(&self, switch: &Test) -> Option<u64> {
+        for test in &self.tests {
+            if switch.settles(None, test) {
+                return Some(test.key);
+            }
+        }
+        None
+    }
+
+    /// Whether it may still match, once a test has found this key.
+    fn allows(&self, done: &Test, key: Option<u64>) -> bool {
+        for test in &self.tests {
+            if key != Some(test.key) && done.settles(key, test) {
+                return false;
+            }
+        }
+        true
+    }
 }

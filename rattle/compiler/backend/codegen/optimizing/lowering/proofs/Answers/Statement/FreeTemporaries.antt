@@ -2,27 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod FreeTemporaries {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Label {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.to_mid.crate.needs {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Temporaries use count
-from Rattle.to_mid.specs.Lemmas.Building.Existing use is_in_area, more_room
-from std.Path use refl
+from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of
+from Rattle.to_mid.specs.Internal.Statements use owned_in
+from Rattle.to_mid.specs.Lemmas.Control.Scoping use walks_label
+from Rattle.to_mid.specs.Lemmas.Control.Structures use gives_up_on
+use RattleLanguage.Syntax as Mir
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌≡◌
 
-pub statement-free_temporaries-returns-clause-within :
-    goal.statement-free_temporaries-returns-clause-within-goal
-statement-free_temporaries-returns-clause-within known =
-    let out = known.args.out.old in
-    bridge.but known.args.out.new (
-      simp known.end-out
-        (is_in_area out.pieces (count out) _ _ (omega only known.requires.0), refl))
-
-pub statement-free_temporaries-returns-clause-exists :
-    goal.statement-free_temporaries-returns-clause-exists-goal
-statement-free_temporaries-returns-clause-exists known =
-    let out = known.args.out.old in
-    let fewer =
-      more_room out.pieces (count out) (count out) out.depth known.args.depth out.graph.area
-        out.graph.area (omega only) known.requires.1 in
-    bridge.but known.args.out.new (simp known.end-out ((omega only fewer, refl, refl), refl))
+pub statement-label-returns : goal.statement-label-returns-goal
+statement-label-returns known = elim known.if-is_empty.branch [
+  | inl way ↦ λ shared.
+      let old = known.args.pass.old in
+      let owns_none : old.owned ≡ [] = grind_qf in
+      walks_label old (record old { loans = way.borrow-clear.new }) known.args.pass.new shared
+        known.args.number (λ local. ap (λ owned. owned_in owned local) owns_none)
+        (ap loans_of way.clear.ensures.empties) way.resume_here.ensures.value
+  | inr way ↦ bridge.but known.args.pass.new (
+      simp way.end-pass
+        (λ shared. gives_up_on known.args.pass.old shared _ (Mir.label known.args.number), refl))
+]

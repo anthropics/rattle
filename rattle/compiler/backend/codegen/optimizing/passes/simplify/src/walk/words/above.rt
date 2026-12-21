@@ -1,137 +1,192 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A right shift drops the low bits of a word, and with them an operand of an `Xor` or an `Or` that
-//! has only those bits. In a checksum by tables the upper bytes of the input then do not wait for
-//! the sum. An extension drops the high bits, and with them an operand of an `Or` that has only
-//! those.
+//! The two carries of one limb of a long sum, or the two borrows of a difference, are never both 1.
 
-ghost { from Rattle.simplify.specs.Rules.Above use Below as Below_, Kept as Kept_, ShiftedAlike };
-ghost { from Rattle.simplify.specs.Walk.Reading use Unextended };
 ghost {
-  from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of, values_of
+  from Rattle.simplify.specs.Rules.Carrying use
+    Apart as Apart_, Below as Below_, CarryOf, JoinedFlags, MadeBy, SignIs
 };
+ghost { from Rattle.simplify.specs.Rules.Gathering use Joins };
+ghost { from Rattle.simplify.specs.Walk.Conditions.FlagArms use IsBit };
+ghost { from Rattle.simplify.specs.Walk.Told use Aimed, Live, WalkOk, out_of, values_of };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::state::{Stage, Walk};
-use crate::walk::tables::values::{Values, def};
-use crate::walk::words::shifts::joined;
+use crate::values::known;
+use crate::walk::arith;
+use crate::walk::state::{Dest, Stage, Walk};
+use crate::walk::tables::values::{def, resolved};
 use machine::{Size, Width};
-use mid::{BinOp, Func, Inst, Operand};
-use mid_func::operand::{is_imm, same};
-use support::word;
+use mid::{BinOp, Cond, Inst, Operand, Test};
+use mid_func::operand::{imm, same};
 
-fn is_below(out: &Func, v: &Values, a: Operand, count: u64) -> bool
-    requires { Readable_ out.now v.now × Live out.now a × (count < 64) }
-    ensures { T result → Below_ v.now count a }
-{
-    v.known_of(a).hi < 1u64 << count
+/// Two operands, of a test or of an operation.
+#[derive(Clone, Copy)]
+struct Two {
+    lhs: Operand,
+    rhs: Operand,
 }
 
-/// Whether `a` is a left shift that a right shift by `count` cannot take back. Such a shift goes
-/// into the operation that reads it, or into `halves`, if nothing else reads it.
-fn is_raised(out: &Func, v: &Values, a: Operand, count: u64) -> bool
-    requires { Readable_ out.now v.now × Live out.now a × (count < 64) }
+/// Whether the word is known to be 0 or 1.
+fn is_bit(w: &Walk, x: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) x }
+    ensures { T result → IsBit (values_of w.now) x }
 {
-    match def(out, v, a) {
-        Inst::Bin { op, .. } if op == BinOp::Shl => {
-            same(joined(out, v, BinOp::Shr, Size::S64, a, count).of, a)
-        }
-        _ => false,
+    w.t.values.known_of(x).hi <= 1
+}
+
+/// The words of which the flag says that the first is below the second.
+fn below(w: &Walk, flag: Operand) -> Option<Two>
+    requires { WalkOk w.now × Live (out_of w.now) flag }
+    ensures { Below_ (out_of w.now) (values_of w.now) flag result }
+{
+    match def(w.out, &w.t.values, flag) {
+        Inst::Set {
+            test: Test::Int {
+                cond: Cond::Ult,
+                w: Width::W64,
+                lhs,
+                rhs,
+            },
+            ..
+        } => Some(Two { lhs, rhs }),
+        _ => None,
     }
 }
 
-/// The register that has bits from `count` up, if the other side has none, and else `a`.
-fn kept(out: &Func, v: &Values, a: Operand, lhs: Operand, rhs: Operand, count: u64) -> Operand
-    requires { Readable_ out.now v.now × Live out.now lhs × Live out.now rhs × (count < 64) }
-    ensures { Kept_ v.now count a lhs rhs result }
+fn made_by(w: &Walk, op: BinOp, x: Operand) -> Option<Two>
+    requires { WalkOk w.now × Live (out_of w.now) x }
+    ensures { MadeBy (out_of w.now) (values_of w.now) op x result }
 {
-    if !is_raised(out, v, lhs, count) && is_below(out, v, rhs, count) {
-        lhs
-    } else if !is_imm(rhs) && !is_raised(out, v, rhs, count) && is_below(out, v, lhs, count) {
-        rhs
-    } else {
-        a
-    }
-}
-
-/// The word under a mask that keeps its low bits, and else `a`.
-fn unmasked(out: &Func, v: &Values, from: Width, a: Operand) -> Operand
-    requires { Readable_ out.now v.now × Live out.now a }
-    ensures { Unextended out.now v.now from a result }
-{
-    let Inst::Bin {
-        op: BinOp::And,
-        lhs,
-        rhs: Operand::Imm { bits },
-        ..
-    } = def(out, v, a)
-    else {
-        return a;
-    };
-    if from != Width::W64 && word::low(from, bits) == word::mask(from) {
-        lhs
-    } else {
-        a
-    }
-}
-
-/// The side of an `Or` that has all of its low bits, if the other has none, and else `a` with no
-/// mask. So the tag of an enum is read from a word that was put together from its parts.
-pub fn low_side(out: &Func, v: &Values, from: Width, a: Operand) -> Operand
-    requires { Readable_ out.now v.now × Live out.now a }
-    ensures { Unextended out.now v.now from a result }
-{
-    let Inst::Bin {
-        op: BinOp::Or,
-        s: Size::S64,
-        lhs,
-        rhs,
-        ..
-    } = def(out, v, a)
-    else {
-        return unmasked(out, v, from, a);
-    };
-    let mask = word::mask(from);
-    if v.known_of(lhs).zeros & mask == mask {
-        rhs
-    } else if v.known_of(rhs).zeros & mask == mask {
-        lhs
-    } else {
-        a
-    }
-}
-
-/// What the operation may read in place of `a`. It waits for the last walk, since an earlier one
-/// finds a rotation by two shifts of one word.
-pub fn shifted(w: &Walk, op: BinOp, s: Size, a: Operand, count: u64) -> Operand
-    requires { WalkOk w.now × Live (out_of w.now) a }
-    ensures { ShiftedAlike (out_of w.now) (values_of w.now) op s count a result }
-{
-    if w.stage == Stage::Early || count >= 64 {
-        return a;
-    }
-    let BinOp::Shr = op else {
-        return a;
-    };
-    let Size::S64 = s else {
-        return a;
-    };
-    match def(w.out, &w.t.values, a) {
+    match def(w.out, &w.t.values, x) {
         Inst::Bin {
-            op: BinOp::Xor,
+            op: own,
             s: Size::S64,
             lhs,
             rhs,
             ..
-        } => kept(w.out, &w.t.values, a, lhs, rhs, count),
-        Inst::Bin {
-            op: BinOp::Or,
-            s: Size::S64,
-            lhs,
-            rhs,
-            ..
-        } => kept(w.out, &w.t.values, a, lhs, rhs, count),
-        _ => a,
+        } if own == op => Some(Two { lhs, rhs }),
+        _ => None,
     }
+}
+
+/// The sum whose carry the flag is.
+fn carry_of(w: &Walk, flag: Operand) -> Option<Operand>
+    requires { WalkOk w.now × Live (out_of w.now) flag }
+    ensures { CarryOf (out_of w.now) (values_of w.now) flag result }
+{
+    let test = below(w, flag)?;
+    let sum = made_by(w, BinOp::Add, test.lhs)?;
+    if same(test.rhs, sum.lhs) || same(test.rhs, sum.rhs) {
+        Some(test.lhs)
+    } else {
+        None
+    }
+}
+
+/// A sum that wraps is below the greatest word, so one more does not wrap.
+fn adds_on(w: &Walk, first: Operand, second: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) first × Live (out_of w.now) second }
+    ensures { T result → Apart_ (out_of w.now) (values_of w.now) first second }
+{
+    let Some(t) = carry_of(w, first) else {
+        return false;
+    };
+    let Some(s) = carry_of(w, second) else {
+        return false;
+    };
+    let Some(sum) = made_by(w, BinOp::Add, s) else {
+        return false;
+    };
+    (same(sum.lhs, t) && is_bit(w, sum.rhs)) || (same(sum.rhs, t) && is_bit(w, sum.lhs))
+}
+
+/// A word and a bit wrap to 0, which nothing is below.
+fn takes_sum(w: &Walk, first: Operand, second: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) first × Live (out_of w.now) second }
+    ensures { T result → Apart_ (out_of w.now) (values_of w.now) first second }
+{
+    let Some(u) = carry_of(w, first) else {
+        return false;
+    };
+    let Some(sum) = made_by(w, BinOp::Add, u) else {
+        return false;
+    };
+    let Some(test) = below(w, second) else {
+        return false;
+    };
+    same(test.rhs, u) && (is_bit(w, sum.lhs) || is_bit(w, sum.rhs))
+}
+
+/// A difference that wraps is not 0, so it is not below a bit.
+fn takes_on(w: &Walk, first: Operand, second: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) first × Live (out_of w.now) second }
+    ensures { T result → Apart_ (out_of w.now) (values_of w.now) first second }
+{
+    let Some(x) = below(w, first) else {
+        return false;
+    };
+    let Some(y) = below(w, second) else {
+        return false;
+    };
+    let Some(d) = made_by(w, BinOp::Sub, y.lhs) else {
+        return false;
+    };
+    same(d.lhs, x.lhs) && same(d.rhs, x.rhs) && is_bit(w, y.rhs)
+}
+
+/// Whether `second` is the carry of the step after `first`, so the two are never both 1.
+fn follows(w: &Walk, first: Operand, second: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) first × Live (out_of w.now) second }
+    ensures { T result → Apart_ (out_of w.now) (values_of w.now) first second }
+{
+    adds_on(w, first, second) || takes_sum(w, first, second) || takes_on(w, first, second)
+}
+
+/// `a op b` as a sum that is a bit, for a sum or an `Or` of two such flags. `adc` adds a flag with
+/// no register. An `Or` waits for the last walk, so that the rules for flags in the early walks
+/// still see it.
+pub fn joined(
+    w: &mut Walk,
+    dest: Dest,
+    op: BinOp,
+    s: Size,
+    a: Operand,
+    b: Operand,
+) -> Option<Operand>
+    requires {
+        WalkOk w.old
+        × Aimed (out_of w.old) dest
+        × Live (out_of w.old) a
+        × Live (out_of w.old) b
+        × Joins op
+    }
+    ensures { JoinedFlags w.old w.new dest op s a b result }
+{
+    let is_due = op == BinOp::Add || (op == BinOp::Or && w.stage == Stage::Last);
+    if !is_due || !(follows(w, a, b) || follows(w, b, a)) {
+        return None;
+    }
+    let sum = arith::plain(w, dest, BinOp::Add, s, a, b);
+    w.narrow(sum, known::range(0, 1));
+    Some(sum)
+}
+
+/// The top bit of `0 - x - y` or of `0 - x`, for bits.
+pub fn sign_of(w: &mut Walk, dest: Dest, a: Operand) -> Option<Operand>
+    requires { WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a }
+    ensures { SignIs w.old w.new dest a result }
+{
+    let last = made_by(w, BinOp::Sub, a)?;
+    if !is_bit(w, last.rhs) {
+        return None;
+    }
+    if same(resolved(w.out, &w.t.values, last.lhs), imm(0)) {
+        return Some(arith::zext(w, dest, Width::W64, last.rhs));
+    }
+    let first = made_by(w, BinOp::Sub, last.lhs)?;
+    if !is_bit(w, first.rhs) || !same(resolved(w.out, &w.t.values, first.lhs), imm(0)) {
+        return None;
+    }
+    Some(arith::plain(w, dest, BinOp::Or, Size::S64, first.rhs, last.rhs))
 }

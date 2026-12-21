@@ -2,90 +2,134 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Constant {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Data {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.layout.specs.Lemmas.Ids use shape_is_current
-from Rattle.mir.specs.Items use type_definition_of
-from Rattle.mir.types use ty-Ty as mir-Ty
 use Rattle.recipes.crate.needs {𝓁} as goal
-from Rattle.recipes.specs.Constant use AreSlots, offset_at
-from Rattle.recipes.specs.Lemmas.Constant use are_constant_words, has_offset, more_offsets
-from Rattle.recipes.specs.Lemmas.Numbers use each_pushed, long_pushed
-from RattleLemmas.Proofs.Rules use common_steps, elements
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Rules use bounds, common_steps
+from std.List use ◌∷◌
+from std.Path use refl, ◌≡◌
 
-pub constant-all_offsets-loop-variant-preserved :
-    goal.constant-all_offsets-loop-variant-preserved-goal
-constant-all_offsets-loop-variant-preserved known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    loops.ranged_at (known.loop-variant.variant + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          more_offsets _ _ _ _ _ _ variant-holds
-            (rw known.in_ok-add_offsets.is at known.add_offsets.ensures.value)
-            known.length_at.ensures.value;
-    })
+pub data-impl-Data-push_fields-loop-item-init : goal.data-impl-Data-push_fields-loop-item-init-goal
+data-impl-Data-push_fields-loop-item-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = search bounds;
+}
 
-pub constant-constant_table-find_shape-shape-requires :
-    goal.constant-constant_table-find_shape-shape-requires-goal
-constant-constant_table-find_shape-shape-requires known =
-    shape_is_current known.args.layouts.now (mir-Ty.Term 0) known.in-Some.field-0 cc
+pub data-impl-Data-push_fields-loop-item-preserved :
+    goal.data-impl-Data-push_fields-loop-item-preserved-goal
+data-impl-Data-push_fields-loop-item-preserved known =
+    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
+    loops.counted_step item-loop item-steps (grind (usual, common_steps))
 
-pub constant-constant_table-depth-depth-requires :
-    goal.constant-constant_table-depth-depth-requires-goal
-constant-constant_table-depth-depth-requires known =
-    shape_is_current known.args.layouts.now (mir-Ty.Term 0) known.in-Some.field-0 cc
+pub data-impl-Data-push_fields-returns : goal.data-impl-Data-push_fields-returns-goal
+data-impl-Data-push_fields-returns known = grind (usual, common_steps)
 
-pub constant-constant_table-returns : goal.constant-constant_table-returns-goal
-constant-constant_table-returns known =
-    let layouts = known.args.layouts.now in
-    let definition = type_definition_of known.args.definition.now in
-    let own = known.in-Some-find_shape.field-0.now in
-    let depth = known.in-Some-depth.field-0 in
-    let slots = known.in_ok-slots.field-0 in
-    are_constant_words layouts definition known.in-Some.field-0 own depth slots
-      known.reversed.result cc grind_qf
-      (rw known.in-Some-depth.is at known.depth-depth.ensures.value)
-      (subst (λ extent. AreSlots definition extent own depth slots)
-        known.layout-layout.ensures.value
-        (rw known.in_ok-slots.is at known.slots_for-slots.ensures.value))
-      known.reversed.ensures.value
+pub data-impl-Data-push_numbers-loop-item-init :
+    goal.data-impl-Data-push_numbers-loop-item-init-goal
+data-impl-Data-push_numbers-loop-item-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = search bounds;
+}
 
-pub constant-field_offset-unwrap-allowed : goal.constant-field_offset-unwrap-allowed-goal
-constant-field_offset-unwrap-allowed known =
-    let (_, found) =
-      has_offset known.args.shape.now known.args.variant known.args.index known.requires in
-    grind_qf
+pub data-impl-Data-push_numbers-loop-item-preserved :
+    goal.data-impl-Data-push_numbers-loop-item-preserved-goal
+data-impl-Data-push_numbers-loop-item-preserved known =
+    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-holds = item-loop.holds in
+    let item-fits = loops.counted_fits item-loop item-same in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item-test = loops.counted_inside item-loop item-same item-steps in
+    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
+    let item-number = loops.counted_item item-loop item-same item-steps 0 in
+    loops.counted_step item-loop item-steps (grind (usual, common_steps))
 
-pub constant-length_at-returns : goal.constant-length_at-returns-goal
-constant-length_at-returns known = grind (usual, common_steps)
+pub data-impl-Data-push_numbers-returns : goal.data-impl-Data-push_numbers-returns-goal
+data-impl-Data-push_numbers-returns known = grind (usual, common_steps)
 
-pub constant-offsets_of-loop-index-preserved : goal.constant-offsets_of-loop-index-preserved-goal
-constant-offsets_of-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let before = index-holds.1 in
-          let old = known.loop-index.own in
-          let last = known.field_offset.result in
-          let offset = offset_at known.args.shape.now known.args.variant in
-          (grind_qf,
-            record {
-              as_many = long_pushed old last known.push.ensures.value ∙ ap (◌+ 1) before.as_many;
-              each =
-                  each_pushed (λ index n. n ≡ offset index) old last known.push.ensures.value
-                    before.each (known.field_offset.ensures.value ∙ ap offset (sym before.as_many));
-            });
-    })
+pub data-impl-Data-push_operands-loop-item-init :
+    goal.data-impl-Data-push_operands-loop-item-init-goal
+data-impl-Data-push_operands-loop-item-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = search bounds;
+}
 
-pub constant-reversed-loop-index-preserved : goal.constant-reversed-loop-index-preserved-goal
-constant-reversed-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
+pub data-impl-Data-push_operands-loop-item-preserved :
+    goal.data-impl-Data-push_operands-loop-item-preserved-goal
+data-impl-Data-push_operands-loop-item-preserved known =
+    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
+    loops.counted_step item-loop item-steps (grind (usual, common_steps))
+
+pub data-impl-Data-push_operands-returns : goal.data-impl-Data-push_operands-returns-goal
+data-impl-Data-push_operands-returns known = grind (usual, common_steps)
+
+pub data-impl-Data-push_path-loop-item-init : goal.data-impl-Data-push_path-loop-item-init-goal
+data-impl-Data-push_path-loop-item-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = search bounds;
+}
+
+pub data-impl-Data-push_path-loop-item-preserved :
+    goal.data-impl-Data-push_path-loop-item-preserved-goal
+data-impl-Data-push_path-loop-item-preserved known =
+    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
+    loops.counted_step item-loop item-steps (grind (usual, common_steps))
+
+pub data-impl-Data-push_path-returns : goal.data-impl-Data-push_path-returns-goal
+data-impl-Data-push_path-returns known = grind (usual, common_steps)
+
+pub data-impl-Data-push_two-returns : goal.data-impl-Data-push_two-returns-goal
+data-impl-Data-push_two-returns known = grind (usual, common_steps)
+
+pub data-impl-Data-push_words-loop-item-init : goal.data-impl-Data-push_words-loop-item-init-goal
+data-impl-Data-push_words-loop-item-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = search bounds;
+}
+
+pub data-impl-Data-push_words-loop-item-preserved :
+    goal.data-impl-Data-push_words-loop-item-preserved-goal
+data-impl-Data-push_words-loop-item-preserved known =
+    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-holds = item-loop.holds in
+    let item-fits = loops.counted_fits item-loop item-same in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item-test = loops.counted_inside item-loop item-same item-steps in
+    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
+    let item-number = loops.counted_item item-loop item-same item-steps 0 in
+    loops.counted_step item-loop item-steps (grind (usual, common_steps))
+
+pub data-impl-Data-push_words-returns : goal.data-impl-Data-push_words-returns-goal
+data-impl-Data-push_words-returns known = grind (usual, common_steps)

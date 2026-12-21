@@ -1,99 +1,72 @@
--- expect: reject [NotStructural] tied_to_it
+-- expect: reject [NotStructural] through_a_function
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- also: [NotStructural] and_it
--- also: [NotStructural] or_it
--- also: [NotStructural] it_or
--- also: [NotStructural] its_cofibration
--- also: [NotStructural] in_a_helper
--- also: [NotStructural] held_in_the_first_branch
--- also: [NotStructural] held_in_the_second_branch
--- also: [NotStructural] one_end_alone
--- also: [NotStructural] the_other_way_round
--- also: [NotStructural] along_a_path
--- also: [NotStructural] grows
--- also: [NotStructural] never_read
--- also: [NotStructural] only_the_ends_tell
--- What docs/elaborator/matches/s11.md, 11.2a, leaves refused at a dimension or under a face: a face that constrains an outer dimension or cofibration, in any of its branches; a value that
--- is a part of the pattern in one branch alone, or in none; a blank that nothing forces.
+-- also: [NotStructural] another_head
+-- also: [NotStructural] a_head_through_a_function
+-- also: [NotStructural] an_outer_list
+-- also: [NotStructural] the_second_leaf
+-- also: [NotStructural] an_element
+-- also: [NotStructural] the_first_refusal_can_turn
+-- What docs/elaborator/matches/s11.md, 11.2a, 1a, leaves refused in a section over a type: each is read otherwise, or is admitted at once by another term, where `A` has one element
+-- or an outer function is the identity.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ : ℕ → ℕ → Type 0
-a ≡ b = (i : 𝕀) → ℕ [ i = 0 ↦ a | i = 1 ↦ b ]
+record ⊤ : Type 0 where
 
-data W : ℕ → Type 0 where
-  mk : (n : ℕ) → W n
+infixr 5 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
 
-data List : Type 0 where
-  nil : List
-  cons : ℕ → List → List
+data At {A : Type 0} : List A → Type 0 where
+  at : (l : List A) → At l
 
-mod _ (r : 𝕀) (φ : 𝔽) where
-  abbrev tied_to_it : {n : ℕ} → W n → ℕ
-  tied_to_it {n = zero} w = zero
-  tied_to_it {n = suc n} w = let p : (i : 𝕀) → [ i = r ] → ℕ = λ i. tied_to_it (mk n) in zero
+data Tree (A : Type 0) : Type 0 where
+  leaf : A → Tree A
+  node : Tree A → Tree A → Tree A
 
-  abbrev and_it : {n : ℕ} → W n → ℕ
-  and_it {n = zero} w = zero
-  and_it {n = suc n} w = let p : (i : 𝕀) → [ i = 0 ∧ r = 0 ] → ℕ = λ i. and_it (mk n) in zero
+data On {A : Type 0} : Tree A → Type 0 where
+  on : (t : Tree A) → On t
 
-  abbrev or_it : {n : ℕ} → W n → ℕ
-  or_it {n = zero} w = zero
-  or_it {n = suc n} w = let p : (i : 𝕀) → [ i = 0 ∨ r = 0 ] → ℕ = λ i. or_it (mk n) in zero
+data Seg : Type 0 where
+  pt : Seg
+  next : Seg → Seg
+  loop : (i : 𝕀) → Seg [ i = 0 ↦ pt | i = 1 ↦ pt ]
 
-  abbrev it_or : {n : ℕ} → W n → ℕ
-  it_or {n = zero} w = zero
-  it_or {n = suc n} w = let p : (i : 𝕀) → [ r = 0 ∨ i = 0 ] → ℕ = λ i. it_or (mk n) in zero
+mod _ (A : Type 0) (g : List A → List A) (h : A → A) (o : List A) where
+  abbrev through_a_function : {l : List A} → At l → ℕ
+  through_a_function {l = []} w = zero
+  through_a_function {l = x ∷ xs} w = suc (through_a_function (at (g xs)))
 
-  abbrev its_cofibration : {n : ℕ} → W n → ℕ
-  its_cofibration {n = zero} w = zero
-  its_cofibration {n = suc n} w = let p : (i : 𝕀) → [ φ ] → ℕ = λ i. its_cofibration (mk n) in zero
+  abbrev another_head : {l : List A} → At l → ℕ
+  another_head {l = []} w = zero
+  another_head {l = a ∷ []} w = zero
+  another_head {l = a ∷ b ∷ l} w = suc (another_head (at (a ∷ l)))
 
-abbrev in_a_helper : (r : 𝕀) (k : ℕ) → ℕ
-in_a_helper r k = go (mk k)
-  where
-    go : {n : ℕ} → W n → ℕ
-    go {n = zero} w = zero
-    go {n = suc n} w = hcom 0 0 zero [ r = 0 ↦ _. let u = go (mk n) in zero ]
+  abbrev a_head_through_a_function : {l : List A} → At l → ℕ
+  a_head_through_a_function {l = []} w = zero
+  a_head_through_a_function {l = a ∷ []} w = zero
+  a_head_through_a_function {l = a ∷ b ∷ l} w = suc (a_head_through_a_function (at (h b ∷ l)))
 
-abbrev held_in_the_first_branch : (r s : 𝕀) → [ r = 0 ∨ s = 1 ] → (k : ℕ) → ℕ
-held_in_the_first_branch r s k = go (mk k)
-  where
-    go : {n : ℕ} → W n → ℕ
-    go {n = zero} w = zero
-    go {n = suc n} w = let p : (i : 𝕀) → [ r = 0 ] → ℕ = λ i. go (mk n) in zero
+  abbrev an_outer_list : {acc : List A} → List A → At acc → ℕ
+  an_outer_list [] w = zero
+  an_outer_list {acc = acc} (x ∷ xs) w = suc (an_outer_list xs (at o))
 
-abbrev held_in_the_second_branch : (r s : 𝕀) → [ s = 1 ∨ r = 0 ] → (k : ℕ) → ℕ
-held_in_the_second_branch r s k = go (mk k)
-  where
-    go : {n : ℕ} → W n → ℕ
-    go {n = zero} w = zero
-    go {n = suc n} w = let p : (i : 𝕀) → [ r = 0 ] → ℕ = λ i. go (mk n) in zero
+  abbrev the_second_leaf : {t : Tree A} → On t → ℕ
+  the_second_leaf {t = leaf a} w = zero
+  the_second_leaf {t = node (leaf a) (leaf b)} w = suc (the_second_leaf (on (leaf b)))
+  the_second_leaf {t = node l r} w = zero
 
-abbrev one_end_alone : {n : ℕ} → W n → ((k : ℕ) → k ≡ suc k) → ℕ
-one_end_alone {n = zero} w p = zero
-one_end_alone {n = suc n} w p = let q : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → ℕ = λ i. one_end_alone (mk (p n i)) p in q 0
+  abbrev an_element : {a : A} → List A → At (a ∷ []) → ℕ
+  an_element [] w = zero
+  an_element (x ∷ xs) w = suc (an_element xs (at (x ∷ [])))
 
-abbrev the_other_way_round : {n : ℕ} → W n → ((k : ℕ) → k ≡ suc k) → ℕ
-the_other_way_round {n = zero} w p = zero
-the_other_way_round {n = suc n} w p = let q : (i : 𝕀) → [ i = 1 ∨ i = 0 ] → ℕ = λ i. the_other_way_round (mk (p n i)) p in q 0
-
-abbrev along_a_path : {n : ℕ} → W n → ((k : ℕ) → k ≡ suc k) → (i : 𝕀) → ℕ [ ]
-along_a_path {n = zero} w p = λ i. zero
-along_a_path {n = suc n} w p = λ i. along_a_path (mk (p n i)) p i
-
-abbrev grows : {n : ℕ} → W n → zero ≡ zero
-grows {n = zero} w = λ i. zero
-grows {n = suc n} w = λ i. grows (mk (suc (suc n))) i
-
-abbrev never_read : {n : ℕ} → W n → ℕ
-never_read {n = zero} w = zero
-never_read {n = suc n} w = hcom 0 0 zero [ 0 = 1 ↦ _. never_read (mk n) ]
-
-abbrev only_the_ends_tell : {n : ℕ} → n ≡ n
-only_the_ends_tell {n = zero} = λ i. zero
-only_the_ends_tell {n = suc n} = λ i. suc (only_the_ends_tell i)
+  abbrev the_first_refusal_can_turn : (l : List A) → Seg → At l → ℕ
+  the_first_refusal_can_turn [] s w = zero
+  the_first_refusal_can_turn (a ∷ t) pt w = zero
+  the_first_refusal_can_turn (a ∷ t) (loop i) w = zero
+  the_first_refusal_can_turn (a ∷ []) (next s) w = the_first_refusal_can_turn (a ∷ a ∷ []) s (at _)
+  the_first_refusal_can_turn (a ∷ b ∷ u) (next s) w = suc (the_first_refusal_can_turn _ s (at (b ∷ u)))

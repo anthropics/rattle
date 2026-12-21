@@ -1,64 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks that a scene is ordinary: it has no z-fighting, nor anything else that would leave its
-//! light infinite or ambiguous. Only the contract of `check` has to be read.
+//! Looks for two things that fight. They overlap, so wherever we cut, one side has them both.
 
-#![total]
+use crate::Flaw;
+use crate::ties::{Axis, fight};
+use optics::Thing;
 
-mod camera;
-mod search;
-mod ties;
+ghost { from Rattle.ordinary.specs.Flaws use IsSide, NoFights };
 
-use optics::{Point, Scene, Shape, Thing};
+/// Each cut halves one of three ranges of 16 bits.
+pub(crate) const DEPTH: u8 = 48;
 
-ghost { from Rattle.equation.specs.Ordinary use IsOrdinary };
-ghost { from Rattle.ordinary.specs.Flaws use IsFine };
-
-#[derive(Clone, Copy)]
-pub enum Flaw {
-    /// They share some surface, but differ in color, gloss or glow.
-    ZFighting(Shape, Shape),
-    /// Its color has a channel of 255.
-    TooWhite(Shape),
-    HoldsTheEye(Shape),
-    FlatBlock(Shape),
-    FlatView,
-    PointSun,
+pub(crate) fn by_halves(things: &[Thing], depth: u8) -> Result<(), Flaw>
+    ensures { result ≡ Ok tt → NoFights things.now }
+{
+    if depth == 0 || things.len() <= 12 {
+        return by_pairs(things);
+    }
+    let Some(cut) = choose(things) else {
+        return by_pairs(things)
+    };
+    by_halves(&side(things, cut, false), depth - 1)?;
+    by_halves(&side(things, cut, true), depth - 1)
 }
 
-/// It also refuses some ordinary scenes, such as those with hidden z-fighting or a flat block.
-/// Its time is quadratic in the number of blocks that overlap at one place.
-pub fn check<level l>(scene: &Scene) -> Result<(), Flaw>
-where
-    l >= 1,
-    logic l
-    ensures { result ≡ Ok tt → IsOrdinary scene.now }
+fn by_pairs(things: &[Thing]) -> Result<(), Flaw>
+    ensures { result ≡ Ok tt → NoFights things.now }
 {
-    if scene.sun.radius == 0 {
-        return Err(Flaw::PointSun);
-    }
-    if camera::is_flat(scene.camera) {
-        return Err(Flaw::FlatView);
-    }
-    for thing in &scene.things {
-        check_alone(*thing, scene.camera.eye)?;
-    }
-    search::by_halves(&scene.things, search::DEPTH)
-}
-
-fn check_alone(thing: Thing, eye: Point) -> Result<(), Flaw>
-    ensures { result ≡ Ok tt → IsFine eye thing }
-{
-    let Thing { shape, color, .. } = thing;
-    if color.red == 255 || color.green == 255 || color.blue == 255 {
-        return Err(Flaw::TooWhite(shape));
-    }
-    if !ties::overlap(shape, shape) {
-        return Err(Flaw::FlatBlock(shape));
-    }
-    if camera::is_inside(eye, shape) {
-        return Err(Flaw::HoldsTheEye(shape));
+    for a in things {
+        for b in things {
+            if fight(*a, *b) {
+                return Err(Flaw::ZFighting(a.shape, b.shape));
+            }
+        }
     }
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Cut {
+    axis: Axis,
+    at: i32,
+}
+
+fn side(things: &[Thing], cut: Cut, is_above: bool) -> Vec<Thing>
+    ensures { IsSide things.now cut is_above result }
+{
+    let mut kept = Vec::new();
+    for thing in things {
+        let (start, end) = cut.axis.span(thing.shape);
+        let reaches = if is_above {
+            cut.at < end
+        } else {
+            start < cut.at
+        };
+        if reaches {
+            kept.push(*thing);
+        }
+    }
+    kept
+}
+
+/// Midway between the two things that are furthest apart, unless they all overlap.
+fn choose(things: &[Thing]) -> Option<Cut> {
+    let (mut best, mut widest) = (None, 0);
+    for axis in [Axis::X, Axis::Y, Axis::Z] {
+        let (mut first_end, mut last_start) = (i32::MAX, i32::MIN);
+        for thing in things {
+            let (start, end) = axis.span(thing.shape);
+            first_end = first_end.min(end);
+            last_start = last_start.max(start);
+        }
+        let gap = last_start.saturating_sub(first_end);
+        if gap >= widest {
+            best = Some(Cut {
+                axis,
+                at: first_end.midpoint(last_start),
+            });
+            widest = gap;
+        }
+    }
+    best
 }

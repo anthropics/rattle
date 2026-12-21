@@ -1,16 +1,40 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-use Rattle.core.specs.Traits.Cmp as cmp
-from Rattle.earliest.types use Job
-from std.Bool use Bool
-from std.Option use Option, some
+//! A lawful order in a heap. `specs/Impls.antt` has that order, and `proofs/Impls.antt` its laws.
 
-abbrev pub impl-Ord-for-Job-cmp : Job → Job → cmp.Ordering
-impl-Ord-for-Job-cmp x y = cmp.nat_cmp y.due x.due
+use std::cmp::Ordering;
+use std::lang::rust::native::{BinaryHeap, Eq, Ord, PartialEq, PartialOrd};
 
-abbrev pub impl-PartialEq-for-Job-eq : Job → Job → Bool
-impl-PartialEq-for-Job-eq x y = cmp.is_eq (impl-Ord-for-Job-cmp x y)
+struct Job {
+    due: u32,
+    name: u8,
+}
 
-abbrev pub impl-PartialOrd-for-Job-partial_cmp : Job → Job → Option cmp.Ordering
-impl-PartialOrd-for-Job-partial_cmp x y = some (impl-Ord-for-Job-cmp x y)
+impl PartialEq for Job {
+    fn eq(&self, other: &Self) -> bool {
+        self.due == other.due
+    }
+}
+
+impl Eq for Job {}
+
+impl PartialOrd for Job {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Job {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.due.cmp(&self.due)
+    }
+}
+
+fn main() {
+    let mut jobs = BinaryHeap::new();
+    jobs.push(Job { due: 5, name: 1 });
+    jobs.push(Job { due: 2, name: 2 });
+    jobs.push(Job { due: 9, name: 3 });
+    assert!(jobs.pop().unwrap().name == 2);
+}

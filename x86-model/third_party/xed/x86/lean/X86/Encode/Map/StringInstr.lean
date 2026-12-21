@@ -20,9 +20,9 @@
 -- Modified by Anthropic, 2026-12-13
 module
 
-public import X86.Encode.GeneralField
+public import X86.Encode.SystemField
 
-/-! Forms of string instructions.
+/-! Forms of system instructions that user code may be allowed to run, and RSM.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,14 +30,36 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-def stringOp (sizes : List Operands) : StringOp → List Form
-  | .movs s n => op 0xA4 [] (dataSeg s :: times n :: sizes)
-  | .stos n => op 0xAA [] (times n :: sizes)
-  | .lods s n => op 0xAC [] (dataSeg s :: times n :: sizes)
-  | .cmps s r => op 0xA6 [] (dataSeg s :: rep r :: sizes)
-  | .scas r => op 0xAE [] (rep r :: sizes)
+def userMsr (p : MandatoryPrefix) (r : Gpr) : RegImm .b64 → List Form
+  | .imm index =>
+    vectorIf [.register, .digit 0, .only64] p 0x07F8 [vexOrApx [.userMsr] .w0]
+      [rmGpr r, narrowed 32 index]
+  | index =>
+    op 0x0F38F8 [.only64, .mandatory p, .register, .has .userMsr] [rmGpr r, regSource index] ++
+    map4 0x04F8 [.only64, .mandatory p, .w .w0, .register, .has .userMsr] [rmGpr r, regSource index]
 
-def stringForms (i : StringInstr) : List Form :=
-  stringOp [opSizeOrByte i.size, addressSize i.addressSize] i.op
+def systemForms : SystemInstr → List Form
+  | .cpuid => op 0x0FA2 [] []
+  | .rdtsc => op 0x0F31 [] []
+  | .rdtscp => op 0x0F01 [.modrm 0xF9, .has .rdtscp] []
+  | .rdpmc => op 0x0F33 [] []
+  | .rdpru => op 0x0F01 [.noRep, .modrm 0xFD, .has .rdpru] []
+  | .rdpkru => op 0x0F01 [.mandatory .np, .modrm 0xEE, .has .pku] []
+  | .wrpkru => op 0x0F01 [.mandatory .np, .modrm 0xEF, .has .pku] []
+  | .rdpid dst => op 0x0FC7 [.mandatory .pF3, .register, .digit 7, .has .rdpid] [rmGpr dst]
+  | .random .rdrand sz dst =>
+    op 0x0FC7 [.noRep, .register, .digit 6, .has .rdrand] [opSize sz, rmGpr dst]
+  | .random .rdseed sz dst =>
+    op 0x0FC7 [.noRep, .register, .digit 7, .has .rdseed] [opSize sz, rmGpr dst]
+  | .smsw dst => op 0x0F01 [.digit 4] [regMem16 dst]
+  | .sgdt sz dst => op 0x0F01 [.memory, .digit 0] [tableOpSize sz, mem dst]
+  | .sidt sz dst => op 0x0F01 [.memory, .digit 1] [tableOpSize sz, mem dst]
+  | .sldt dst => op 0x0F00 [.digit 0] [regMem16 dst]
+  | .str dst => op 0x0F00 [.digit 1] [regMem16 dst]
+  | .urdmsr dst index => userMsr .pF2 dst index
+  | .uwrmsr index src => userMsr .pF3 src index
+  | .ptwrite sz src =>
+    op 0x0FAE [.mandatory .pF3, .digit 4, .has .ptwrite] [opSize32or64 sz, rm src]
+  | .rsm => op 0x0FAA [] []
 
 end X86.Encode

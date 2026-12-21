@@ -1,345 +1,116 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Atomic operations and the fence.
+//! Operators on 128 bits that give the wrapped result and a flag.
 
-ghost { from Rattle.machine.types use Width };
-ghost { from Rattle.mid.specs.Meaning use operand };
-ghost { from Rattle.mid.types use Operand as Word };
-ghost { from Rattle.mir.specs.Meaning use binary_op_of, intrinsic_of, ty_of };
-ghost { from Rattle.to_mid.specs.Internal.Builtins.Acting use IsLaidOutBy, Performs };
-ghost { from Rattle.to_mid.specs.Internal.Builtins.Atomics use HasKind, HasWidth, is_retried };
-ghost { from Rattle.to_mid.specs.Internal.Builtins.Intrinsics use is_atomic, takes };
-ghost { from Rattle.to_mid.specs.Internal.Existing use CallsFor, Has, HasWords, IsSound, Makes };
-ghost { use Rattle.to_mid.specs.Internal.Slots };
-ghost { from Rattle.to_mid.specs.Internal.Slots use as_int, is_integral };
-ghost { from Rattle.to_mid.specs.Internal.Temporaries use Gives };
-ghost { from Rattle.to_mid.types use scalar-Scalar as Scalar };
-ghost { from RattleDenotation.Context use Context };
+ghost { from Prim.Native.Nat use suc };
+ghost { from Rattle.mir.specs.Meaning use operand_of, wide_op_of };
+ghost { from Rattle.to_mid.specs.Internal.Builtins.Intrinsics use IsLongOperand, SetsChecked };
+ghost {
+  from Rattle.to_mid.specs.Internal.Existing use
+    Has, HasLong, IsSet as IsSet_, Knows, Stays, named_by
+};
+ghost { from Rattle.to_mid.specs.Internal.Shaped use IsSized };
+ghost { from Rattle.to_mid.specs.Internal.Statements use LowersStatement };
+ghost { use Rattle.to_mid.specs.Internal.Words.Long as Halves };
 ghost { use RattleLanguage.Syntax as Mir };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::Declined;
-use crate::builder::{Builder, Word, number, test, word};
-use crate::call::words;
-use crate::intrinsic::{decline, nth};
-use crate::operator::{integer, overflow};
-use crate::place::address;
-use crate::scalar::{Int, Scalar, U8};
-use ids::{Atomic, Class};
-use layout::{Kind, Layouts};
-use machine::Width;
-use mid::{BinOp, Cond};
-use mir::{BinaryOp, Intrinsic, Mode, Ordering, Ty};
-use o3_graph::Target;
+use crate::builder::{Word, word};
+use crate::function::Lowering;
+use crate::operator::long::{Long, checked};
+use crate::place::{address, storage};
+use crate::scalar::Scalar;
+use crate::{Declined, value};
+use ids::Class;
+use mid::BinOp;
+use mir::{Local, Operand, WideOp};
 
-/// The answer may have any bits beyond the value's own.
-pub(crate) fn operate<level l>(
-    out: &mut Builder,
-    layouts: &Layouts,
-    intrinsic: &Intrinsic<'_>,
-    words: &[Word],
-) -> Word
-where
-    l >= 1,
-    logic l
-    requires exist { HasWords out.old words.now × IsSound out.old }
-    requires given { takes intrinsic.now (length words.now) ≡ true }
-    requires kind { is_atomic intrinsic.now ≡ true }
-    ensures value {
-        Performs out.old out.new
-          (λ it _. IsLaidOutBy layouts.now it.context)
-          (intrinsic_of intrinsic.now)
-          words.now result
-    }
-    ensures exists { CallsFor out.old out.new result }
+/// Whether it is signed, if it has 128 bits.
+pub(super) fn long_type(pass: &Lowering<'_>, operand: Operand) -> Option<bool>
+    requires { Knows pass.now (named_by operand) }
+    ensures { IfSome result (IsLongOperand pass.now operand) }
 {
-    match *intrinsic {
-        Intrinsic::AtomicLoad(_, ty) => {
-            let Some(w) = width(layouts, ty) else {
-                return decline(out, Declined::Operator);
-            };
-            load(out, w, words)
-        }
-        Intrinsic::AtomicStore(Ordering::AcquireRelease, ty) => {
-            let Some(w) = width(layouts, ty) else {
-                return decline(out, Declined::Operator);
-            };
-            release(out, w, words)
-        }
-        Intrinsic::AtomicStore(Ordering::SeqCst, ty) => {
-            let Some(w) = width(layouts, ty) else {
-                return decline(out, Declined::Operator);
-            };
-            swap(out, w, words)
-        }
-        Intrinsic::Swap(_, ty) => {
-            let Some(w) = width(layouts, ty) else {
-                return decline(out, Declined::Operator);
-            };
-            swap(out, w, words)
-        }
-        Intrinsic::CompareExchange(_, ty) => {
-            let Some(w) = width(layouts, ty) else {
-                return decline(out, Declined::Operator);
-            };
-            compare_exchange(out, w, words)
-        }
-        Intrinsic::Fetch(op, _, ty) => {
-            let Some(scalar) = kind(layouts, ty) else {
-                return decline(out, Declined::Operator);
-            };
-            fetch(out, op, scalar, nth(words, 0), nth(words, 1))
-        }
-        Intrinsic::Fence => fence(out),
-        _ => unreachable!(),
-    }
-}
-
-fn width(layouts: &Layouts, ty: Ty) -> Option<Width>
-    ensures {
-        (w : Width) (context : Context)
-        → result ≡ Some w
-        → IsLaidOutBy layouts.now context
-        → HasWidth (ty_of ty) w context
-    }
-{
-    match kind(layouts, ty) {
-        Some(Scalar::Int(int)) => Some(int.width),
-        Some(Scalar::Bool) => Some(Width::W8),
+    match pass.scalar(pass.type_of(operand)) {
+        Some(Scalar::Long(signed)) => Some(signed),
         _ => None,
     }
 }
 
-fn kind(layouts: &Layouts, ty: Ty) -> Option<Scalar>
-    ensures {
-        (scalar : Scalar) (context : Context)
-        → result ≡ Some scalar
-        → IsLaidOutBy layouts.now context
-        → HasKind (ty_of ty) scalar context
-    }
-{
-    let Some(shape) = layouts.shape(ty) else {
-        return None;
-    };
-    let Kind::Scalar(own) = layouts.kind(shape) else {
-        return None;
-    };
-    Scalar::of(own)
-}
-
-fn load<level l>(out: &mut Builder, w: Width, words: &[Word]) -> Word
-where
-    l >= 1,
-    logic l
-    requires { HasWords out.old words.now × IsSound out.old }
-    ensures value {
-        (order : Mir.Ordering) (ty : Mir.Ty)
-        → Performs out.old out.new
-            (λ it _. HasWidth ty w it.context)
-            (Mir.atomic_load order ty)
-            words.now result
-    }
-    ensures exists { CallsFor out.old out.new result }
-{
-    words::call_with_words(out, Target::Atomic(Atomic::LoadAt { w }), words)
-}
-
-fn release<level l>(out: &mut Builder, w: Width, words: &[Word]) -> Word
-where
-    l >= 1,
-    logic l
-    requires { HasWords out.old words.now × IsSound out.old }
-    ensures value {
-        (ty : Mir.Ty)
-        → Performs out.old out.new
-            (λ it _. HasWidth ty w it.context)
-            (Mir.atomic_store Mir.acquire_release ty)
-            words.now result
-    }
-    ensures exists { CallsFor out.old out.new result }
-{
-    words::call_for_effect(out, Target::ReleaseStore(w), words);
-    number(0)
-}
-
-fn swap<level l>(out: &mut Builder, w: Width, words: &[Word]) -> Word
-where
-    l >= 1,
-    logic l
-    requires { HasWords out.old words.now × IsSound out.old }
-    ensures swaps {
-        (order : Mir.Ordering) (ty : Mir.Ty)
-        → Performs out.old out.new
-            (λ it _. HasWidth ty w it.context)
-            (Mir.swap order ty)
-            words.now result
-    }
-    ensures stores {
-        (ty : Mir.Ty)
-        → Performs out.old out.new
-            (λ it _. HasWidth ty w it.context)
-            (Mir.atomic_store Mir.seq_cst ty)
-            words.now result
-    }
-    ensures exists { CallsFor out.old out.new result }
-{
-    words::call_with_words(out, Target::Atomic(Atomic::SwapAt { w }), words)
-}
-
-fn compare_exchange<level l>(out: &mut Builder, w: Width, words: &[Word]) -> Word
-where
-    l >= 1,
-    logic l
-    requires { HasWords out.old words.now × IsSound out.old }
-    ensures value {
-        (order : Mir.Ordering) (ty : Mir.Ty)
-        → Performs out.old out.new
-            (λ it _. HasWidth ty w it.context)
-            (Mir.compare_exchange order ty)
-            words.now result
-    }
-    ensures exists { CallsFor out.old out.new result }
-{
-    words::call_with_words(out, Target::Atomic(Atomic::CompareSwapAt { w }), words)
-}
-
-fn fence<level l>(out: &mut Builder) -> Word
-where
-    l >= 1,
-    logic l
-    requires { IsSound out.old }
-    ensures value {
-        (words : List Word) → Performs out.old out.new (λ _ _. Unit) Mir.fence words result
-    }
-    ensures exists { CallsFor out.old out.new result }
-{
-    let unused = out.allocate(8);
-    let pointer = address::pointer(out, unused);
-    let swap = Target::Atomic(Atomic::SwapAt { w: Width::W8 });
-    words::call_with_words(out, swap, &[pointer, number(0)])
-}
-
-fn fetch<level l>(
-    out: &mut Builder,
-    op: BinaryOp,
-    scalar: Scalar,
-    pointer: Word,
-    operand: Word,
-) -> Word
-where
-    l >= 1,
-    logic l
-    requires { Has out.old pointer × Has out.old operand × IsSound out.old }
-    ensures value {
-        (order : Mir.Ordering) (ty : Mir.Ty)
-        → Performs out.old out.new
-            (λ it _. HasKind ty scalar it.context)
-            (Mir.fetch (binary_op_of op) order ty)
-            [ pointer, operand ]
-            result
-    }
-    ensures exists { CallsFor out.old out.new result }
-{
-    if let Scalar::Long(_) | Scalar::Float(..) = scalar {
-        return decline(out, Declined::Operator);
-    }
-    let int = as_int(scalar);
-    let add = Target::Atomic(Atomic::AddAt { w: int.width });
-
-    match op {
-        BinaryOp::Add(Mode::Wrapping) => words::call_with_words(out, add, &[pointer, operand]),
-        BinaryOp::Sub(Mode::Wrapping) => {
-            let negated = overflow::wrapping(out, BinOp::Sub, int, number(0), operand);
-            words::call_with_words(out, add, &[pointer, negated])
-        }
-        _ => {
-            if !is_retried(op) {
-                return decline(out, Declined::Operator);
-            }
-            fetch_by_retrying(out, op, scalar, pointer, operand)
-        }
-    }
-}
-
-fn as_int(scalar: Scalar) -> Int
-    requires { is_integral scalar ≡ true }
-    ensures { result ≡ as_int scalar }
-{
-    match scalar {
-        Scalar::Int(int) => int,
-        Scalar::Bool => U8,
-        _ => unreachable!(),
-    }
-}
-
-fn is_retried(op: BinaryOp) -> bool
-    ensures { result ≡ is_retried op }
+fn operator(op: WideOp) -> Option<BinOp>
+    ensures { result ≡ Halves.flagged op }
 {
     match op {
-        BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor | BinaryOp::BitNand => true,
-        BinaryOp::Min(Mode::Strict) | BinaryOp::Max(Mode::Strict) => true,
-        _ => false,
+        WideOp::OverflowingAdd => Some(BinOp::Add),
+        WideOp::OverflowingSub => Some(BinOp::Sub),
+        WideOp::OverflowingMul => Some(BinOp::Mul),
+        _ => None,
     }
 }
 
-fn fetch_by_retrying<level l>(
-    out: &mut Builder,
-    op: BinaryOp,
-    scalar: Scalar,
-    pointer: Word,
-    operand: Word,
-) -> Word
+pub(super) fn overflowing<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    op: WideOp,
+    signed: bool,
+    left: Operand,
+    right: Operand,
+)
 where
     l >= 1,
     logic l
-    requires exist { Has out.old pointer × Has out.old operand × IsSound out.old }
-    requires given { is_integral scalar ≡ true }
-    ensures value {
-        (order : Mir.Ordering) (ty : Mir.Ty)
-        → is_retried op ≡ true
-        → Performs out.old out.new
-            (λ it _. HasKind ty scalar it.context)
-            (Mir.fetch (binary_op_of op) order ty)
-            [ pointer, operand ]
-            result
+    requires exist {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by left)
+        × IsSized pass.old left
+        × Knows pass.old (named_by right)
+        × IsSized pass.old right
     }
-    ensures exists { CallsFor out.old out.new result }
+    requires given { IsLongOperand pass.old left signed }
+    ensures value {
+        (ty : Mir.Ty)
+        → LowersStatement pass.old pass.new (
+            Mir.assign local
+              (Mir.intrinsic (Mir.wide (wide_op_of op) ty) [ operand_of left, operand_of right ]))
+    }
+    ensures exists { Stays pass.old pass.new }
 {
-    let w = as_int(scalar).width;
-    let loaded = words::call_with_words(out, Target::Atomic(Atomic::LoadAt { w }), &[pointer]);
-    let guess = out.fresh(Class::Int);
-    out.set(guess, loaded);
-    let retry = out.new_label();
-    out.bind(retry);
-
-    let old = out.truncate(w, word(guess));
-    let new = apply(out, op, scalar, old, operand);
-
-    let found = words::call_with_words(
-        out,
-        Target::Atomic(Atomic::CompareSwapAt { w }),
-        &[pointer, old, new],
-    );
-    let done = out.skip_unless(test(Cond::Ne, w, found, old));
-    out.set(guess, found);
-    out.jump(retry);
-    out.bind(done);
-    old
+    let Some(operator) = operator(op) else {
+        pass.out.decline(Declined::Long);
+        return;
+    };
+    let first = pass.long(left);
+    let second = pass.long(right);
+    let (wrapped, flag) = checked::overflowing(&mut pass.out, operator, signed, first, second);
+    set(pass, local, wrapped, flag);
 }
 
-fn apply(out: &mut Builder, op: BinaryOp, scalar: Scalar, old: Word, given: Word) -> Word
-    requires exist { Has out.old old × Has out.old given }
-    requires kind { is_integral scalar ≡ true }
-    ensures value {
-        is_retried op ≡ true
-        → Gives out.old out.new result
-            λ regs. Slots.operate scalar op (operand regs old) (operand regs given)
+/// The copies are in no register of the local's.
+fn set<level l>(pass: &mut Lowering<'_>, local: Local, wrapped: Long, flag: Word)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HasLong pass.old.out wrapped
+        × Has pass.old.out flag
+        × Knows pass.old (suc local)
     }
-    ensures exists { Makes out.old out.new result }
+    ensures value { SetsChecked pass.old pass.new local wrapped flag }
+    ensures exists { Stays pass.old pass.new }
 {
-    match scalar {
-        Scalar::Int(int) => integer::integer_binary(out, op, int, old, given),
-        Scalar::Bool => integer::bool_binary(out, op, old, given),
-        _ => unreachable!(),
+    let shape = pass.shape_of(Operand::Copy(local));
+    if !address::has_fields(pass.layouts, shape, 0, 2) {
+        pass.out.decline(Declined::IllTyped);
+        return;
     }
+
+    let low = word(pass.out.copy(Class::Int, wrapped.low));
+    let high = word(pass.out.copy(Class::Int, wrapped.high));
+    let bit = word(pass.out.copy(Class::Int, flag));
+    let number = value::from_words(&mut pass.out, &[low, high], 16);
+    let flags = value::from_words(&mut pass.out, &[bit, bit], 16);
+    let fields = [number.slice(0, 16), flags.slice(0, 1)];
+    storage::construct_from(pass, local, shape, 0, &fields);
 }

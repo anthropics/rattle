@@ -2,180 +2,138 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Graph {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
+mod Plan {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Lemmas.Calls use has_callee, is_instance_of
-from Rattle.mir_optimizer.specs.Lemmas.Tables use
-    all_at, all_new, all_popped, all_pushed, all_put, filled_length
-from Rattle.mir_optimizer.specs.Waves.Calls use HasFunction, IsResolved, StartBelow, StartsBelow
+from Rattle.mir_optimizer.specs.Lemmas.Tables use all_at, all_filled, filled_length
+from Rattle.mir_optimizer.types use heuristics-plan-Choice as Choice
+from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
 from RattleLemmas.Proofs.Rules use common_steps, elements
+from RattleLists.Elements use at_other, at_set
 from native.List use length
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Bool use false
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub heuristics-graph-impl-Graph-l-add-invariant_of-self :
-    goal.heuristics-graph-impl-Graph-l-add-invariant_of-self-goal
-heuristics-graph-impl-Graph-l-add-invariant_of-self known = record {
-  linked = grind (usual, common_steps);
-  defined = grind (usual, common_steps);
-  called = grind (usual, common_steps);
-  closed = grind (usual, common_steps);
-  resolved =
-      all_pushed (HasFunction known.args.self.old.terms) _ _ known.push-node.ensures.items
-        known.ranges.self-invariant.resolved known.requires.resolved;
-  added =
-      let updates =
-        (bridge.assigned known.args.self.old.found known.borrow-insert.new known.args.instance
-          (known.insert.ensures.value bridge.default_hasher).1).0 in
-      grind only
-        (updates, known.ranges.self-invariant.added, known.push-node.ensures, usual, common_steps);
-  accepting = grind (usual, common_steps);
-}
+pub heuristics-plan-ids_of-loop-index-preserved :
+    goal.heuristics-plan-ids_of-loop-index-preserved-goal
+heuristics-plan-ids_of-loop-index-preserved known =
+    loops.ranged_at (known.loop-index.index + 1) (grind usual)
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
 
-pub heuristics-graph-impl-Graph-l-add_edge-invariant_of-self :
-    goal.heuristics-graph-impl-Graph-l-add_edge-invariant_of-self-goal
-heuristics-graph-impl-Graph-l-add_edge-invariant_of-self known = grind (usual, common_steps)
-
-pub heuristics-graph-impl-Graph-l-add_exposed-loop-instance-init :
-    goal.heuristics-graph-impl-Graph-l-add_exposed-loop-instance-init-goal
-heuristics-graph-impl-Graph-l-add_exposed-loop-instance-init known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = grind_qf;
-}
-
-pub heuristics-graph-impl-Graph-l-add_exposed-add_edge-requires-clause-instance :
-    goal.heuristics-graph-impl-Graph-l-add_exposed-add_edge-requires-clause-instance-goal
-heuristics-graph-impl-Graph-l-add_exposed-add_edge-requires-clause-instance known =
-    let instance-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let instance-loop = known.loop-instance.invariant in
-    let instance-steps : known.loop-instance.instance-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let instance-item =
-      loops.counted_item instance-loop instance-same instance-steps known.in-Some.field-0.now in
-    grind usual
-
-pub heuristics-graph-impl-Graph-l-add_exposed-add_edge-requires-clause-resolved :
-    goal.heuristics-graph-impl-Graph-l-add_exposed-add_edge-requires-clause-resolved-goal
-heuristics-graph-impl-Graph-l-add_exposed-add_edge-requires-clause-resolved known =
-    let instance-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let instance-loop = known.loop-instance.invariant in
-    let instance-holds = rw instance-same at instance-loop.holds in
-    let instance-steps : known.loop-instance.instance-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let instance-test = loops.counted_inside instance-loop instance-same instance-steps in
-    let instance-item =
-      loops.counted_item instance-loop instance-same instance-steps known.in-Some.field-0.now in
-    subst (IsResolved known.loop-instance.self.terms) (sym instance-item)
-      (instance-holds.resolved instance-loop.index known.in-Some.field-0.now instance-test)
-
-pub heuristics-graph-impl-Graph-l-add_exposed-loop-instance-preserved :
-    goal.heuristics-graph-impl-Graph-l-add_exposed-loop-instance-preserved-goal
-heuristics-graph-impl-Graph-l-add_exposed-loop-instance-preserved known =
-    let instance-loop = known.loop-instance.invariant in
-    let instance-steps : known.loop-instance.instance-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step instance-loop instance-steps grind_qf
-
-pub heuristics-graph-impl-Graph-l-explore-own-preserved :
-    goal.heuristics-graph-impl-Graph-l-explore-own-preserved-goal
-heuristics-graph-impl-Graph-l-explore-own-preserved known =
-    let own-loop = known.own.invariant in
-    let own-steps : known.own.own-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step own-loop own-steps grind_qf
-
-pub heuristics-graph-impl-Graph-l-expose_plain-count_caller-requires :
-    goal.heuristics-graph-impl-Graph-l-expose_plain-count_caller-requires-goal
-heuristics-graph-impl-Graph-l-expose_plain-count_caller-requires known =
-    let has =
-      bridge.got known.borrow-note_unseen.new.found known.function-instance.result known.get.result
-        (known.get.ensures.value bridge.default_hasher) in
-    grind usual
-
-pub heuristics-graph-impl-Graph-l-find_or_add-returns-in-Some-clause-node :
-    goal.heuristics-graph-impl-Graph-l-find_or_add-returns-in-Some-clause-node-goal
-heuristics-graph-impl-Graph-l-find_or_add-returns-in-Some-clause-node known =
+pub heuristics-plan-impl-Plan-l-choose-invariant_of-self :
+    goal.heuristics-plan-impl-Plan-l-choose-invariant_of-self-goal
+heuristics-plan-impl-Plan-l-choose-invariant_of-self known =
     let restated-0 =
-      bridge.got known.args.self.old.found known.args.callee.term known.get.result
+      bridge.assigned known.args.self.old.chosen known.borrow-insert.new known.to_bits.result
+        (known.insert.ensures.value bridge.default_hasher).1 in
+    grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-count_loops_below-invariant_of-self :
+    goal.heuristics-plan-impl-Plan-l-count_loops_below-invariant_of-self-goal
+heuristics-plan-impl-Plan-l-count_loops_below-invariant_of-self known = grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-decide-count_loops_below-requires :
+    goal.heuristics-plan-impl-Plan-l-decide-count_loops_below-requires-goal
+heuristics-plan-impl-Plan-l-decide-count_loops_below-requires known = grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-decide-pass_loops_down-requires :
+    goal.heuristics-plan-impl-Plan-l-decide-pass_loops_down-requires-goal
+heuristics-plan-impl-Plan-l-decide-pass_loops_down-requires known = grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-decide-look_back-requires :
+    goal.heuristics-plan-impl-Plan-l-decide-look_back-requires-goal
+heuristics-plan-impl-Plan-l-decide-look_back-requires known = grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-decide-note_recursion-requires :
+    goal.heuristics-plan-impl-Plan-l-decide-note_recursion-requires-goal
+heuristics-plan-impl-Plan-l-decide-note_recursion-requires known = grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-decide-pick_wave-requires :
+    goal.heuristics-plan-impl-Plan-l-decide-pick_wave-requires-goal
+heuristics-plan-impl-Plan-l-decide-pick_wave-requires known = grind (usual, elements)
+
+pub heuristics-plan-impl-Plan-l-find-returns-clause-node :
+    goal.heuristics-plan-impl-Plan-l-find-returns-clause-node-goal
+heuristics-plan-impl-Plan-l-find-returns-clause-node known =
+    let restated-0 =
+      bridge.got known.args.self.now.chosen known.to_bits.result known.get.result
         (known.get.ensures.value bridge.default_hasher) in
     grind usual
 
-pub heuristics-graph-impl-Graph-l-find_or_add-add-requires-clause-resolved :
-    goal.heuristics-graph-impl-Graph-l-find_or_add-add-requires-clause-resolved-goal
-heuristics-graph-impl-Graph-l-find_or_add-add-requires-clause-resolved known =
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (is_instance_of λ context fits.
-            let (callee, has_term, has_id, _) = has_callee known.requires.resolved context fits in
-            (callee, has_term, has_id,
-              λ is_plain.
-                known.has_arguments-is_instance.ensures.value context fits callee has_term
-                  (grind_qf only is_plain)),
-          refl))
+pub heuristics-plan-impl-Plan-l-look_back-invariant_of-self :
+    goal.heuristics-plan-impl-Plan-l-look_back-invariant_of-self-goal
+heuristics-plan-impl-Plan-l-look_back-invariant_of-self known = grind (usual, elements)
 
-pub heuristics-graph-impl-Graph-l-node-returns-clause-resolved :
-    goal.heuristics-graph-impl-Graph-l-node-returns-clause-resolved-goal
-heuristics-graph-impl-Graph-l-node-returns-clause-resolved known =
-    all_at (HasFunction known.args.self.now.terms) _ _ known.item.ensures.value
-      known.ranges.self-invariant.resolved
+abbrev IsLeftOut : Choice → Type 0
+IsLeftOut it = it.is_chosen ≡ false
 
-pub heuristics-graph-impl-Graph-l-note_given-note_witnesses-requires :
-    goal.heuristics-graph-impl-Graph-l-note_given-note_witnesses-requires-goal
-heuristics-graph-impl-Graph-l-note_given-note_witnesses-requires known =
-    rw known.as_slice-own.ensures.value
-      (rw known.in-Some.is at known.handed_by.ensures.value _ known.requires)
-
-pub heuristics-graph-impl-Graph-l-postorder-loop-root-init :
-    goal.heuristics-graph-impl-Graph-l-postorder-loop-root-init-goal
-heuristics-graph-impl-Graph-l-postorder-loop-root-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = (filled_length _ _ known.filled-states.ensures.value ∙ known.len.ensures.value,
-      all_new (StartsBelow (length known.args.self.now.nodes)) known.new-order.ensures.value);
+pub heuristics-plan-impl-Plan-l-new-invariant_of-plan :
+    goal.heuristics-plan-impl-Plan-l-new-invariant_of-plan-goal
+heuristics-plan-impl-Plan-l-new-invariant_of-plan known = record {
+  decided = filled_length _ _ known.filled-choices.ensures.value ∙ known.len.ensures.value;
+  numbered = grind_qf;
+  named = grind_qf;
+  picked = grind_qf;
+  listed = λ node inside is_chosen.
+      let choices = known.filled-choices.result in
+      let none_yet = all_filled IsLeftOut _ _ known.filled-choices.ensures.value refl in
+      elim (get_elem?_cases choices node).1 [
+        | inl (it, _, found, _) ↦
+            absurd (cc only (is_chosen it found, all_at IsLeftOut choices node found none_yet))
+        | inr (past, _) ↦ absurd (omega only (inside, past))
+      ];
+  free = grind_qf;
 }
 
-put_back : (nodes : ℕ) (rest : List (ℕ × ℕ)) (node followed next : ℕ) {old new : List (ℕ × ℕ)}
-    → old ≡ rest ++ [ (node, followed) ]
-    → new ≡ rest ++ [ (node, next) ]
-    → StartBelow nodes old
-    → StartBelow nodes new
-put_back nodes rest node followed next popped pushed each =
-    let (others, own) = all_popped (StartsBelow nodes) rest (node, followed) popped each in
-    all_pushed (StartsBelow nodes) rest (node, next) pushed others own
+pub heuristics-plan-impl-Plan-l-pick_wave-invariant_of-self :
+    goal.heuristics-plan-impl-Plan-l-pick_wave-invariant_of-self-goal
+heuristics-plan-impl-Plan-l-pick_wave-invariant_of-self known = grind (usual, elements)
 
-pub heuristics-graph-impl-Graph-l-search-node-requires :
-    goal.heuristics-graph-impl-Graph-l-search-node-requires-goal
-heuristics-graph-impl-Graph-l-search-node-requires known =
-    grind only
-      (known.loop-stack.invariant, rw known.in-Some.is at known.pop.ensures.value, elements)
+pub heuristics-plan-impl-Plan-l-raise_loops_above-invariant_of-self :
+    goal.heuristics-plan-impl-Plan-l-raise_loops_above-invariant_of-self-goal
+heuristics-plan-impl-Plan-l-raise_loops_above-invariant_of-self known = grind (usual, elements)
 
-pub heuristics-graph-impl-Graph-l-search-loop-stack-preserved :
-    goal.heuristics-graph-impl-Graph-l-search-loop-stack-preserved-goal
-heuristics-graph-impl-Graph-l-search-loop-stack-preserved known = grind (usual, elements)
+pub heuristics-plan-impl-Plan-l-spend_fuel-priorities-init :
+    goal.heuristics-plan-impl-Plan-l-spend_fuel-priorities-init-goal
+heuristics-plan-impl-Plan-l-spend_fuel-priorities-init known =
+    (refl, filled_length _ _ known.filled-is_reached.ensures.value ∙ known.len.ensures.value)
 
-pub heuristics-graph-impl-Graph-l-search-loop-stack-preserved-2 :
-    goal.heuristics-graph-impl-Graph-l-search-loop-stack-preserved-2-goal
-heuristics-graph-impl-Graph-l-search-loop-stack-preserved-2 known = grind (usual, elements)
+pub heuristics-plan-impl-Plan-l-spend_fuel-node-requires :
+    goal.heuristics-plan-impl-Plan-l-spend_fuel-node-requires-goal
+heuristics-plan-impl-Plan-l-spend_fuel-node-requires known = grind (usual, elements)
 
-pub heuristics-graph-impl-Graph-l-set_node-invariant_of-self :
-    goal.heuristics-graph-impl-Graph-l-set_node-invariant_of-self-goal
-heuristics-graph-impl-Graph-l-set_node-invariant_of-self known = record {
-  linked = grind (usual, common_steps);
-  defined = grind (usual, common_steps);
-  called = grind (usual, common_steps);
-  closed = grind (usual, common_steps);
-  resolved =
-      all_put (HasFunction known.args.self.old.terms) _ _ _ known.put.ensures.value
-        known.ranges.self-invariant.resolved known.requires.resolved;
-  added = grind (usual, common_steps);
-  accepting = grind (usual, common_steps);
-}
+pub heuristics-plan-impl-Plan-l-withdraw-invariant_of-self :
+    goal.heuristics-plan-impl-Plan-l-withdraw-invariant_of-self-goal
+heuristics-plan-impl-Plan-l-withdraw-invariant_of-self known =
+    let old = known.args.self.old in
+    let updates =
+      bridge.assigned known.args.self.old.chosen known.borrow-remove.new known.to_bits.result
+        (known.remove.ensures.value bridge.default_hasher).1 in
+    record {
+      decided =
+          grind only (common_steps, known.put.ensures.value, known.ranges.self-invariant.decided);
+      numbered = known.ranges.self-invariant.numbered;
+      named = known.ranges.self-invariant.named;
+      picked = grind only (updates, known.ranges.self-invariant.picked);
+      listed = λ node inside is_chosen id found.
+          let is_still = rw known.put.ensures.value at is_chosen in
+          let left_out = record known.choice.result { is_chosen = false } in
+          let put = at_set old.choices known.args.id left_out known.requires.id in
+          let other : ¬ (node ≡ known.args.id) =
+            λ same. absurd (cc only ((rw same at is_still) left_out put)) in
+          let within : node < length old.choices =
+            grind only (common_steps, known.put.ensures.value, inside) in
+          let was =
+            known.ranges.self-invariant.listed node within
+              (λ it at. is_still it (at_other _ _ _ _ other ∙ at)) id found in
+          let own =
+            known.ranges.self-invariant.listed known.args.id known.requires.id known.requires.chosen
+              _ known.id.ensures.value in
+          grind only (updates.0 id, known.to_bits.ensures.value, other, was, own);
+      free = grind only (updates, known.ranges.self-invariant.free);
+    }

@@ -1,67 +1,51 @@
-error: this `match` has no arm for some values
- --> exhaustive.rt:9:40
+error: this is assigned while it is borrowed
+ --> guards.rt:8:23
   |
-9 | fn bad_all_addresses(n: usize) { match n { 0..=usize::MAX => {} } }
-  |                                        ^
+8 |         _ if { flag = false; false } => 2,
+  |                       ^^^^^
+note: the borrow is at guards.rt:6:11
+  |
+6 |     match &flag {
+  |           ^^^^^
 
-error: this `match` has no arm for some values
-  --> exhaustive.rt:14:55
+error: a guard or an index can't change what it applies to
+  --> guards.rt:15:16
    |
-14 | fn bad_through_pattern(it: &Result<u8, Void>) { match it { Ok(_) => {} } }
-   |                                                       ^^
+15 |         _ if { r = other; false } => 1,
+   |                ^^^^^^^^^
 
-error: this `match` has no arm for some values
-  --> exhaustive.rt:15:56
+error: this variable may not have been assigned
+  --> guards.rt:24:15
    |
-15 | fn bad_through_place(it: &(Result<u8, Void>,)) { match it.0 { Ok(_) => {} } }
-   |                                                        ^^^^
+24 |         () => n,
+   |               ^
 
-error: this pattern may not match
-  --> exhaustive.rt:16:48
+error: a guard could write this through a raw pointer between two tests, so match a copy
+  --> guards.rt:30:16
    |
-16 | fn bad_in_slice(it: &[Result<u8, Void>]) { let Ok(_) = it[0]; }
-   |                                                ^^^^^
+30 |         match *pair {
+   |                ^^^^
 
-error: this `match` doesn't cover `Three::Unnamed`
-  --> exhaustive.rt:21:50
+error: this value may have been moved
+  --> guards.rt:42:14
    |
-21 | fn bad_after_an_empty_variant(it: Three) { match it { Three::Named => {} } }
-   |                                                  ^^
-
-error: this `match` has no arm for some values
-  --> exhaustive.rt:22:38
+42 |         2 => take(value),
+   |              ^^^^^^^^^^^
+note: the move is at guards.rt:41:14
    |
-22 | fn bad_between_ranges(n: u8) { match n { 0..=4 | 4 | 6.. => {} } }
-   |                                      ^
+41 |         1 if take(value) => true,
+   |              ^^^^^^^^^^^
 
-error: this `match` has no arm for some values
-  --> exhaustive.rt:49:11
+error: a guard or an index can't change what it applies to
+  --> guards.rt:61:21
    |
-49 |     match hand {
-   |           ^^^^
+61 |         (2, _) if { pair.1 = 0; holds } => 3,
+   |                     ^^^^^^^^^^
 
-error: this `match` has no arm for some values
-  --> exhaustive.rt:69:11
+error: this place isn't mutable
+  --> guards.rt:78:46
    |
-69 |     match holder {
-   |           ^^^^^^
+78 |         ref mut it @ Some(_) if { look(&it); *it = None; false } => 1,
+   |                                              ^^^^^^^^^^
 
-error: this pattern may not match
-  --> exhaustive.rt:75:27
-   |
-75 | fn bad_unassigned() { let Some(_): Option<u8>; }
-   |                           ^^^^^^^
-
-error: this `match` has no arm for some values
-  --> exhaustive.rt:78:44
-   |
-78 | fn bad_before_surrogates(it: char) { match it { ..'\u{D7FF}' | '\u{E000}'.. => {} } }
-   |                                            ^^
-
-error: this `match` has no arm for some values
-  --> exhaustive.rt:79:43
-   |
-79 | fn bad_after_surrogates(it: char) { match it { ..='\u{D7FF}' | '\u{E001}'.. => {} } }
-   |                                           ^^
-
-found 11 errors
+found 7 errors

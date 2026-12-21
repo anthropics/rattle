@@ -1,72 +1,170 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Codes from their lengths (RFC 1951, 3.2.2), with their bits in the order in which they are written.
+//! Where blocks should end, by the symbols that occur before and after.
 
-use common::reversed_byte;
+use crate::tokens::{ALL, END, NEAR};
 
-/// How many codes have each length, or `None` where one is longer than 15.
-fn counted(lengths: &[u8]) -> Option<[u32; 16]>
-    requires { length lengths.now ≤ types.tokens-NEAR }
-    ensures { specs.IfSome result (specs.Counts lengths.now) }
-{
-    let mut counts = [0u32; 16];
-    let mut v = lengths.len();
-    'lengths: while v > 0 {
-        v -= 1;
-        let len = lengths[v] as usize;
-        if len > 15 {
-            return None;
-        }
-        counts[len] += 1;
-    }
-    counts[0] = 0;
-    Some(counts)
+/// The most marks.
+const MARKS: usize = 256;
+
+// What a header takes, for itself and for each symbol that occurs, in 256ths of a bit.
+const HEADER: u32 = 150 * 256;
+const SYMBOL: u32 = 870;
+
+/// Places among the tokens at which a block may end, the first at the start, and how often each symbol
+/// had been seen at each.
+#[derive(Drop)]
+pub(crate) struct Marks {
+    places: [usize; MARKS],
+    rows: Vec<[u32; ALL]>,
+    ghost some: { (1 ≤ length rows) × (length rows ≤ types.cuts-MARKS) },
 }
 
-/// The first code of each length, or `None` where the lengths are not those of a whole code.
-fn first_codes(lengths: &[u8]) -> Option<[u32; 16]>
-    requires { length lengths.now ≤ types.tokens-NEAR }
-    ensures { specs.IfSome result (specs.Firsts lengths.now) }
-{
-    let Some(counts) = counted(lengths) else {
-        return None
-    };
-    let mut firsts = [0u32; 16];
-    let mut len = 1;
-    'lengths: while len < 16 {
-        firsts[len] = (firsts[len - 1] + counts[len - 1]) * 2;
-        len += 1;
-    }
-    if firsts[15] + counts[15] != 32768 {
-        return None;
-    }
-    Some(firsts)
-}
-
+/// About the logarithm to base 2 of a number below 2^24, in 256ths.
 #[inline(always)]
-fn reversed(code: u32, len: usize) -> u16
-    requires { (len ≤ 15) × (code < 2 ^ len) }
-    ensures { specs.Says result len (specs.msb len code) }
-{
-    let code = code as usize;
-    ((reversed_byte(code % 256) * 256 + reversed_byte(code / 256)) >> (16 - len)) as u16
+pub fn log(x: u32) -> u32 {
+    let line = (((x & 0xff_ffff) as i32 as f32).to_bits() >> 15).wrapping_sub(127 << 8);
+    let part = line & 255;
+    line.wrapping_add(part.wrapping_mul(256 - part).wrapping_mul(88) >> 16)
 }
 
-/// Sets the code of each symbol, if the lengths are those of a whole code.
-pub(crate) fn assign(lengths: &[u8], codes: &mut [u16]) -> bool
-    requires { (length lengths.now ≤ types.tokens-NEAR) × (length lengths.now ≤ length codes.old) }
-    ensures { result ≡ true → specs.Assigns lengths.now codes.new }
+/// About what the symbols between two rows take under a code of their own, in 256ths of a bit.
+#[inline(always)]
+fn weigh(a: &[u32; ALL], b: &[u32; ALL], from: usize, to: usize) -> u32
+    requires { to ≤ types.tokens-ALL }
 {
-    let Some(mut next) = first_codes(lengths) else {
-        return false
-    };
-    let mut v = 0;
-    'symbols: while v < lengths.len() {
-        let len = lengths[v] as usize;
-        codes[v] = reversed(next[len], len);
-        next[len] += (len > 0) as u32;
-        v += 1;
+    let (mut k, mut all, mut top, mut less) = (from, 0u32, 0u32, 0u32);
+    'symbols: while k < to {
+        let count = b[k].wrapping_sub(a[k]);
+        all = all.wrapping_add(count);
+        top = if count > top { count } else { top };
+        let gain = count.wrapping_mul(log(count));
+        less = less.wrapping_add(if count == 0 {
+            0
+        } else {
+            gain.wrapping_sub(SYMBOL)
+        });
+        k += 1;
     }
-    true
+    if top > all / 2 {
+        // That symbol has a code of one bit, and the others share the rest.
+        let rest = all.wrapping_sub(top);
+        let both = rest
+            .wrapping_mul(log(rest))
+            .wrapping_add(top.wrapping_mul(log(top)));
+        return both.wrapping_add(all << 8).wrapping_sub(less);
+    }
+    all.wrapping_mul(log(all)).wrapping_sub(less)
+}
+
+impl Marks {
+    pub(crate) fn new() -> Marks {
+        Marks {
+            places: [0; MARKS],
+            rows: vec![[0; ALL]],
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize
+        ensures { (result ≡ length self.now.rows) × (1 ≤ result) × (result ≤ types.cuts-MARKS) }
+    {
+        self.rows.len()
+    }
+
+    pub(crate) fn place(&self, mark: usize) -> usize {
+        self.places[mark % MARKS]
+    }
+
+    /// Adds a mark, in place of the last if there are too many.
+    pub(crate) fn add(&mut self, place: usize, seen: &[u32; ALL]) {
+        self.rows.truncate(MARKS - 1);
+        self.places[self.rows.len()] = place;
+        self.rows.push(*seen);
+    }
+
+    /// Drops the marks before this one, and counts places from it on.
+    pub(crate) fn start_at(&mut self, first: usize)
+        requires { first < length self.old.rows }
+    {
+        let (start, mut mark) = (self.places[first], first);
+        'marks: while mark < self.rows.len() {
+            self.places[mark - first] = self.places[mark].wrapping_sub(start);
+            self.rows[mark - first] = self.rows[mark];
+            mark += 1;
+        }
+        self.rows.truncate(mark - first);
+    }
+
+    /// How often each symbol occurs in a block from a mark on.
+    pub(crate) fn since(&self, mark: usize, seen: &[u32; ALL]) -> [u32; ALL]
+        requires { mark < length self.now.rows }
+    {
+        let (before, mut counts, mut k) = (&self.rows[mark], [0u32; ALL], 0);
+        'symbols: while k < ALL {
+            counts[k] = seen[k].wrapping_sub(before[k]);
+            k += 1;
+        }
+        counts[END] = 1;
+        counts
+    }
+
+    pub(crate) fn between(&self, from: usize, to: usize) -> [u32; ALL]
+        requires { (from < length self.now.rows) × (to < length self.now.rows) }
+    {
+        self.since(from, &self.rows[to])
+    }
+
+    /// About what a block between two marks takes, less its extra bits.
+    fn price(&self, from: usize, to: usize) -> u32 {
+        let last = self.rows.len() - 1;
+        let (a, b) = (&self.rows[from.min(last)], &self.rows[to.min(last)]);
+        weigh(a, b, 0, NEAR)
+            .wrapping_add(weigh(a, b, NEAR, ALL))
+            .wrapping_add(HEADER)
+    }
+
+    /// For each mark at which a block starts, the mark at which it ends. Neighbors are joined while that
+    /// costs no bits, the best first.
+    pub(crate) fn plan(&self) -> [u8; MARKS] {
+        let last = self.rows.len() - 1;
+        let (mut next, mut alone, mut joint) = ([0u8; MARKS], [0u32; MARKS], [0u32; MARKS]);
+        let mut mark = 0;
+        'parts: while mark < last {
+            next[mark] = mark as u8 + 1;
+            if last > 1 {
+                alone[mark] = self.price(mark, mark + 1);
+                joint[mark] = self.price(mark, mark + 2);
+            }
+            mark += 1;
+        }
+        let mut left = last;
+        'joins: while left > 1 {
+            let (mut best, mut before_best, mut gain) = (last, last, 0);
+            let (mut before, mut at, mut turns) = (last, 0, left);
+            'pairs: while turns > 1 {
+                let after = next[at] as usize;
+                let more = alone[at] as i64 + alone[after] as i64 - joint[at] as i64;
+                if more >= gain {
+                    (best, before_best, gain) = (at, before, more);
+                }
+                (before, at) = (at, after);
+                turns -= 1;
+            }
+            if best == last {
+                break;
+            }
+            let end = next[next[best] as usize];
+            next[best] = end;
+            alone[best] = joint[best];
+            if (end as usize) < last {
+                joint[best] = self.price(best, next[end as usize] as usize);
+            }
+            if before_best < last {
+                joint[before_best] = self.price(before_best, end as usize);
+            }
+            left -= 1;
+        }
+        next
+    }
 }

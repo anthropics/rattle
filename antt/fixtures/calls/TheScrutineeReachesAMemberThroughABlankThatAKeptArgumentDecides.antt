@@ -1,9 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The match on `refl` made the second argument the first. Beneath `elim x [ … ]` the call has `x`, the `elim`'s variable, as its second argument, which the hypothesis keeps, and a blank as
--- its first, which the hypothesis takes. The comparison at the kept argument decides the blank. So `x` reaches the call's term, and is refused as where it is written there
--- (docs/elaborator/s4 §4.10).
+-- Beneath `elim x [ … ]` the call writes `x` only inside `mkd x zero`, an argument that the hypothesis keeps and that hands nothing over. But that argument's TYPE, `Dd x`, decides the blank at
+-- the first argument, which the hypothesis takes. So `x` reaches the call's term, and is refused (docs/elaborator/s4 §4.10).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -12,6 +11,14 @@ data L : Type 0 where
   lnil : L
   lcons : ℕ → L → L
 
-abbrev g : (n m : ℕ) → Id ℕ n m → L → ℕ
-g n m refl lnil = n
-g n m refl (lcons x xs) = elim x [ zero ↦ g _ x refl xs | suc j ↦ zero ]
+data Dd (m : ℕ) : Type 0 where
+  dd1 : ℕ → Dd m
+
+abbrev mkd : (c b : ℕ) → Dd c
+mkd c b = dd1 b
+
+abbrev w : (n m : ℕ) → Id ℕ n m → Dd n → L → ℕ
+w n m refl (dd1 zero) lnil = n
+w n m refl (dd1 (suc c)) lnil = n
+w n m refl (dd1 (suc c)) (lcons x xs) = zero
+w n m refl (dd1 zero) (lcons x xs) = elim x [ zero ↦ w _ _ refl (mkd x zero) xs | suc k ↦ zero ]

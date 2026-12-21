@@ -1,23 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The clauses of `char_at`, each as a lemma.
-from Prim.Native.Char use Char, len_utf8, nul
-from Prim.Native.Nat use compare as compare_ℕ, suc, zero, ℕ, ◌-◌
-from Prim.Native.String use String, [], char_at, past, ◌∷◌
+-- The clauses of `compare`, each as a lemma.
+from Prim.Native.Char use Char, code
+from Prim.Native.Nat use Ordering, compare as compare_ℕ
+from Prim.Native.String use String, [], compare, then, ◌∷◌
 
-abbrev pub nil : (i : ℕ) (j : 𝕀) → Char [ j = 0 ↦ char_at [] i | j = 1 ↦ nul ]
-unfolding char_at
-nil i = λ _. nul
+abbrev pub nil-nil : (i : 𝕀) → Ordering [ i = 0 ↦ compare [] [] | i = 1 ↦ Ordering.eq ]
+unfolding compare
+nil-nil = λ _. Ordering.eq
 
-abbrev pub cons-zero :
-    (c : Char) (s : String) (j : 𝕀) → Char [ j = 0 ↦ char_at (c ∷ s) zero | j = 1 ↦ c ]
-unfolding char_at
-cons-zero c s = λ _. c
+abbrev pub nil-cons :
+    (d : Char) (t : String) (i : 𝕀) → Ordering [ i = 0 ↦ compare [] (d ∷ t) | i = 1 ↦ Ordering.lt ]
+unfolding compare
+nil-cons d t = λ _. Ordering.lt
 
-abbrev pub cons-suc : (c : Char) (s : String) (i : ℕ) (j : 𝕀)
-    → Char [
-      | j = 0 ↦ char_at (c ∷ s) (suc i)
-      | j = 1 ↦ past (compare_ℕ (suc i) (len_utf8 c)) (char_at s (suc i - len_utf8 c))
+abbrev pub cons-nil :
+    (c : Char) (s : String) (i : 𝕀) → Ordering [ i = 0 ↦ compare (c ∷ s) [] | i = 1 ↦ Ordering.gt ]
+unfolding compare
+cons-nil c s = λ _. Ordering.gt
+
+abbrev pub cons-cons : (c d : Char) (s t : String) (i : 𝕀)
+    → Ordering [
+      | i = 0 ↦ compare (c ∷ s) (d ∷ t)
+      | i = 1 ↦ then (compare_ℕ (code c) (code d)) (compare s t)
     ]
-unfolding char_at
-cons-suc c s i = λ _. past (compare_ℕ (suc i) (len_utf8 c)) (char_at s (suc i - len_utf8 c))
+unfolding compare
+cons-cons c d s t = λ _. then (compare_ℕ (code c) (code d)) (compare s t)

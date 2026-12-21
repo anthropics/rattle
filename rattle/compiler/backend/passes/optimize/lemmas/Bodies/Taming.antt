@@ -1,170 +1,280 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A tame body has tame parts, stays tame at a greater depth, and grows by tame statements.
+-- Bodies whose terms are in the table stay so as the table grows, and as statements are written.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
-from Rattle.mir.specs.Bodies use Body as Packed, arms_with, body_of
-from Rattle.mir.specs.Types.BodyArm use Arm
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use all_then
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.mir.specs.Bodies use Body as Packed, body_of
+from Rattle.mir.specs.Meaning use operand_of, place_of, project, ty_of
+from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place as WrittenPlace
+from Rattle.mir.types use
+    rvalue-Operand as WrittenOperand, rvalue-Projection as Projection, ty-Ty as Written
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use
+    all_then, everywhere_append, everywhere_more, holds_of_branch, holds_of_numbered,
+    nothing_within, within_more
 from Rattle.mir_optimizer.specs.Lemmas.Bodies.Writing use next_text
-from Rattle.mir_optimizer.specs.Traversal.Taming use AreTame, IsTame, IsTameStatement
+from Rattle.mir_optimizer.specs.Lemmas.Tables use all_pushed
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
+    AreTyped, ArgumentIn, CalleeIn, HasArity, IntrinsicIn, IsTyped, OperandIn, PlaceIn, RvalueIn,
+    StatementIn, StepIn, TypeIn, VectorIn, WholeIn
 from Rattle.mir_optimizer.specs.Traversal.Walking use IsBranchOf, IsLeaf, cond_branch, switch_branch
 from Rattle.mir_optimizer.specs.Traversal.Writing use
-    after_writing, arm_bodies, first_body, keyed_bodies, new_branch, numbered_arms, other_bodies,
-    texts, with_bodies
+    after_writing, new_branch, numbered_arms, texts
 from Rattle.mir_optimizer.types use walk-Branch as Branch
-from RattleDenotation.Coroutine use append
-from RattleGenerated.Prelude use ⊤
 from RattleLanguage.Proofs.Options use All
 from RattleLanguage.Syntax use
-    Arms, Body, Operand, Statement, arm, block, exit, loop, otherwise, skip, switch, with_storage,
-    ◌⨾◌
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none as None, some as Some
-from std.Path use refl, ◌≡◌
+    Body, FunctionRef, GenericArg, Intrinsic, Local, Operand, Place, Rvalue, Statement, Ty,
+    VectorOp, skip, ◌⨾◌
+from RattleLemmas.Proofs.Quantifiers use All-head, All-tail
+from RattleMirOptimizer.Promote.Reads use vector_operands
+from native.List use get_or, length, length-map
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub leaf_deeper : (it : Statement) {old new : ℕ} → old ≤ new → IsLeaf old it → IsLeaf new it
-leaf_deeper (exit _) deeper h = omega only (deeper, h)
-leaf_deeper _ _ h = h
+mod _ {count larger : ℕ} (more : count ≤ larger) where
+  term_more : {term : ℕ} → term < count → term < larger
+  term_more h = omega only (h, more)
 
-pub leaf_is_tame : (it : Statement) (depth : ℕ) → IsLeaf depth it → IsTameStatement depth it
-leaf_is_tame (block _) _ never = absurd never
-leaf_is_tame (loop _) _ never = absurd never
-leaf_is_tame (with_storage _ _ _) _ never = absurd never
-leaf_is_tame (Statement.cond _ _ _) _ never = absurd never
-leaf_is_tame (switch _ _) _ never = absurd never
-leaf_is_tame _ _ h = h
+  pub type_more : (it : Ty) → TypeIn count it → TypeIn larger it
+  type_more (Ty.array element _) h = type_more element h
+  type_more (Ty.simd lane _) h = type_more lane h
+  type_more (Ty.maybe_uninit inner) h = type_more inner h
+  type_more (Ty.generic _) h = term_more h
+  type_more _ _ = tt
 
-mutual
-  pub tame_deeper : (body : Body) (old new : ℕ) → old ≤ new → IsTame old body → IsTame new body
-  tame_deeper skip _ _ _ _ = tt
-  tame_deeper (first ⨾ rest) old new deeper h =
-      (statement_deeper first old new deeper h.0, tame_deeper rest old new deeper h.1)
+  pub types_more : (all : List Written) → AreTyped count all → AreTyped larger all
+  types_more all each =
+      λ index other inside. type_more (ty_of (get_or all index other)) (each index other inside)
 
-  pub statement_deeper :
-      (it : Statement) (old new : ℕ) → old ≤ new → IsTameStatement old it → IsTameStatement new it
-  statement_deeper (block body) old new deeper h =
-      tame_deeper body (suc old) (suc new) (omega only deeper) h
-  statement_deeper (loop body) old new deeper h =
-      tame_deeper body (suc old) (suc new) (omega only deeper) h
-  statement_deeper (with_storage _ _ body) old new deeper h = tame_deeper body old new deeper h
-  statement_deeper (Statement.cond _ on_true on_false) old new deeper h =
-      (tame_deeper on_true old new deeper h.0, tame_deeper on_false old new deeper h.1)
-  statement_deeper (switch _ arms) old new deeper h = arms_deeper arms old new deeper h
-  statement_deeper (exit _) _ _ deeper h = omega only (deeper, h)
-  statement_deeper _ _ _ _ h = h
+  pub operand_more : (it : Operand) → OperandIn count it → OperandIn larger it
+  operand_more (Operand.copy _) _ = tt
+  operand_more (Operand.constant ty _) h = type_more ty h
 
-  arms_deeper : (arms : Arms) (old new : ℕ) → old ≤ new → AreTame old arms → AreTame new arms
-  arms_deeper (arm _ body rest) old new deeper h =
-      (tame_deeper body old new deeper h.0, arms_deeper rest old new deeper h.1)
-  arms_deeper (otherwise body) old new deeper h = tame_deeper body old new deeper h
+  pub operands_more : (all : List Operand) → All (OperandIn count) all → All (OperandIn larger) all
+  operands_more [] _ = tt
+  operands_more (first ∷ rest) h = (operand_more first h.0, operands_more rest h.1)
 
-mod _ (depth : ℕ) where
-  pub tame_append : (first second : Body)
-      → IsTame depth first
-      → IsTame depth second
-      → IsTame depth (append first second)
-  tame_append skip _ _ later = later
-  tame_append (_ ⨾ rest) second h later = (h.0, tame_append rest second h.1 later)
+  pub place_more : (it : Place) → PlaceIn count it → PlaceIn larger it
+  place_more (Place.deref pointer ty) h = (operand_more pointer h.0, type_more ty h.1)
+  place_more (Place.field_of place _ _) h = place_more place h
+  place_more (Place.element_of place index) h = (place_more place h.0, operand_more index h.1)
+  place_more (Place.further place by) h = (place_more place h.0, operand_more by h.1)
+  place_more (Place.unaligned place) h = place_more place h
 
-  pub tame_after : (written old : Body) {new : Body}
+  pub argument_more : (it : GenericArg) → ArgumentIn count it → ArgumentIn larger it
+  argument_more (GenericArg.known _) h = term_more h
+  argument_more (GenericArg.from_table table) h = operand_more table h
+  argument_more (GenericArg.table_part table _) h = operand_more table h
+
+  pub arguments_more :
+      (all : List GenericArg) → All (ArgumentIn count) all → All (ArgumentIn larger) all
+  arguments_more [] _ = tt
+  arguments_more (first ∷ rest) h = (argument_more first h.0, arguments_more rest h.1)
+
+  pub callee_more : (it : FunctionRef) → CalleeIn count it → CalleeIn larger it
+  callee_more (FunctionRef.function _ arguments) h = arguments_more arguments h
+  callee_more (FunctionRef.method witness _ _ arguments) h =
+      (argument_more witness h.0, arguments_more arguments h.1)
+  callee_more (FunctionRef.indirect pointer) h = operand_more pointer h
+  callee_more (FunctionRef.indirect_c pointer) h = operand_more pointer h
+
+  intrinsic_more : (it : Intrinsic) → IntrinsicIn count it → IntrinsicIn larger it
+  intrinsic_more (Intrinsic.wide _ ty) h = type_more ty h
+  intrinsic_more (Intrinsic.select ty) h = type_more ty h
+  intrinsic_more (Intrinsic.repeat ty) h = type_more ty h
+  intrinsic_more (Intrinsic.black_box ty) h = type_more ty h
+  intrinsic_more (Intrinsic.transmute from to) h = (type_more from h.0, type_more to h.1)
+  intrinsic_more (Intrinsic.atomic_load _ ty) h = type_more ty h
+  intrinsic_more (Intrinsic.atomic_store _ ty) h = type_more ty h
+  intrinsic_more (Intrinsic.swap _ ty) h = type_more ty h
+  intrinsic_more (Intrinsic.compare_exchange _ ty) h = type_more ty h
+  intrinsic_more (Intrinsic.fetch _ _ ty) h = type_more ty h
+  intrinsic_more _ _ = tt
+
+  pub rvalue_more : (it : Rvalue) → RvalueIn count it → RvalueIn larger it
+  rvalue_more (Rvalue.operand a) h = operand_more a h
+  rvalue_more (Rvalue.unary _ ty a) h = (type_more ty h.0, operand_more a h.1)
+  rvalue_more (Rvalue.binary _ ty a b) h =
+      (type_more ty h.0, operand_more a h.1, operand_more b h.2)
+  rvalue_more (Rvalue.mul_add _ ty a b c) h =
+      (type_more ty h.0, operand_more a h.1, operand_more b h.2, operand_more c h.3)
+  rvalue_more (Rvalue.cast from to a) h = (type_more from h.0, type_more to h.1, operand_more a h.2)
+  rvalue_more (Rvalue.truncating_cast from to a) h =
+      (type_more from h.0, type_more to h.1, operand_more a h.2)
+  rvalue_more (Rvalue.saturating_cast from to a) h =
+      (type_more from h.0, type_more to h.1, operand_more a h.2)
+  rvalue_more (Rvalue.bit_cast from to a) h =
+      (type_more from h.0, type_more to h.1, operand_more a h.2)
+  rvalue_more (Rvalue.rounding_cast _ from to a) h =
+      (type_more from h.0, type_more to h.1, operand_more a h.2)
+  rvalue_more (Rvalue.choose_bits _ a) h = operand_more a h
+  rvalue_more (Rvalue.construct ty _ fields) h = (type_more ty h.0, operands_more fields h.1)
+  rvalue_more (Rvalue.extract a _ _) h = operand_more a h
+  rvalue_more (Rvalue.variant_of a) h = operand_more a h
+  rvalue_more (Rvalue.load place) h = place_more place h
+  rvalue_more (Rvalue.address_of place) h = place_more place h
+  rvalue_more (Rvalue.variant_at place) h = place_more place h
+  rvalue_more (Rvalue.size_of ty) h = type_more ty h
+  rvalue_more (Rvalue.align_of ty) h = type_more ty h
+  rvalue_more (Rvalue.size_from it) h = argument_more it h
+  rvalue_more (Rvalue.align_from it) h = argument_more it h
+  rvalue_more (Rvalue.const_value _) h = term_more h
+  rvalue_more (Rvalue.is_same a b) h = (argument_more a h.0, argument_more b h.1)
+  rvalue_more (Rvalue.function_pointer it) h = callee_more it h
+  rvalue_more (Rvalue.table_pointer _) h = term_more h
+  rvalue_more (Rvalue.intrinsic it operands) h =
+      (intrinsic_more it h.0, operands_more operands h.1, h.2)
+  rvalue_more _ _ = tt
+
+  vector_more : (it : VectorOp) → VectorIn count it → VectorIn larger it
+  vector_more (VectorOp.each_lane lane) h = rvalue_more lane h
+  vector_more (VectorOp.all_ones_if test) h = rvalue_more test h
+  vector_more it h = operands_more (vector_operands it) h
+
+  pub statement_more : (it : Statement) → StatementIn count it → StatementIn larger it
+  statement_more (Statement.assign _ value) h = rvalue_more value h
+  statement_more (Statement.store place value) h = (place_more place h.0, operand_more value h.1)
+  statement_more (Statement.vector _ operation) h = vector_more operation h
+  statement_more (Statement.bulk _ _ operands) h = operands_more operands h
+  statement_more (Statement.call _ callee operands) h =
+      (callee_more callee h.0, operands_more operands h.1)
+  statement_more (Statement.with_storage _ ty _) h = type_more ty h
+  statement_more (Statement.cond test _ _) h = operand_more test h
+  statement_more (Statement.switch test _) h = operand_more test h
+  statement_more (Statement.return value) h = operand_more value h
+  statement_more _ _ = tt
+
+  pub whole_more : (it : Statement) → WholeIn count it → WholeIn larger it
+  whole_more it h = (statement_more it h.0, within_more statement_more it h.1)
+
+  pub typed_more : (body : Body) → IsTyped count body → IsTyped larger body
+  typed_more = everywhere_more statement_more
+
+mod _ (count : ℕ) where
+  steps_in : (place : Place) (steps : List Projection)
+      → PlaceIn count (project place steps)
+      → PlaceIn count place × All (StepIn count) steps
+  steps_in _ [] h = (h, tt)
+  steps_in place (Projection.Further by ∷ rest) h =
+      let it = steps_in (Place.further place (operand_of by)) rest h in (it.0.0, (it.0.1, it.1))
+  steps_in place (Projection.Element index ∷ rest) h =
+      let it = steps_in (Place.element_of place (operand_of index)) rest h in
+      (it.0.0, (it.0.1, it.1))
+  steps_in place (Projection.Field variant index ∷ rest) h =
+      let it = steps_in (Place.field_of place variant index) rest h in (it.0, (tt, it.1))
+  steps_in place (Projection.Unaligned ∷ rest) h =
+      let it = steps_in (Place.unaligned place) rest h in (it.0, (tt, it.1))
+
+  pub projected_in : (place : Place) (steps : List Projection)
+      → PlaceIn count place
+      → All (StepIn count) steps
+      → PlaceIn count (project place steps)
+  projected_in _ [] h _ = h
+  projected_in place (Projection.Further by ∷ rest) h later =
+      projected_in (Place.further place (operand_of by)) rest (h, later.0) later.1
+  projected_in place (Projection.Element index ∷ rest) h later =
+      projected_in (Place.element_of place (operand_of index)) rest (h, later.0) later.1
+  projected_in place (Projection.Field variant index ∷ rest) h later =
+      projected_in (Place.field_of place variant index) rest h later.1
+  projected_in place (Projection.Unaligned ∷ rest) h later =
+      projected_in (Place.unaligned place) rest h later.1
+
+  pub record PartsIn (it : WrittenPlace) : Type 0 where
+    pub pointer : OperandIn count (operand_of it.pointer)
+    pub ty : TypeIn count (ty_of it.ty)
+    pub steps : All (StepIn count) it.projections
+
+  pub parts_in : (it : WrittenPlace) → PlaceIn count (place_of it) → PartsIn it
+  parts_in it h =
+      let (first, steps) =
+        steps_in (Place.deref (operand_of it.pointer) (ty_of it.ty)) it.projections h in
+      record { pointer = first.0; ty = first.1; steps = steps }
+
+  pub place_in : (it : WrittenPlace) → PartsIn it → PlaceIn count (place_of it)
+  place_in it parts =
+      projected_in (Place.deref (operand_of it.pointer) (ty_of it.ty)) it.projections
+        (parts.pointer, parts.ty) parts.steps
+
+  pub typed_after : (written old : Body) {new : Body}
       → new ≡ after_writing written old
-      → IsTame depth written
-      → IsTame depth old
-      → IsTame depth new
-  tame_after written old same added before = rw same (tame_append old written before added)
+      → IsTyped count written
+      → IsTyped count old
+      → IsTyped count new
+  typed_after written old same added before =
+      rw same (everywhere_append (StatementIn count) old written before added)
 
-  pub tame_after_one : (it : Statement) (old : Body) {new : Body}
+  pub typed_after_one : (it : Statement) (old : Body) {new : Body}
       → new ≡ after_writing (it ⨾ skip) old
-      → IsTameStatement depth it
-      → IsTame depth old
-      → IsTame depth new
-  tame_after_one it old same h = tame_after (it ⨾ skip) old same (h, tt)
+      → WholeIn count it
+      → IsTyped count old
+      → IsTyped count new
+  typed_after_one it old same h = typed_after (it ⨾ skip) old same (h.0, h.1, tt)
 
-  each_is_tame : (arms : List Arm) (last : Packed)
-      → AreTame depth (arms_with body_of arms last)
-      → All (IsTame depth) (keyed_bodies arms [ body_of last ])
-  each_is_tame [] _ h = (h, tt)
-  each_is_tame (_ ∷ arms) last h = (h.0, each_is_tame arms last h.1)
+  pub typed_after_assignment : (target : Local) (value : Rvalue) (old : Body) {new : Body}
+      → new ≡ after_writing (Statement.assign target value ⨾ skip) old
+      → RvalueIn count value
+      → IsTyped count old
+      → IsTyped count new
+  typed_after_assignment target value old same h =
+      typed_after_one (Statement.assign target value) old same (h, tt)
 
-  pub tame_arms : {s : Statement} {it : Branch}
+  pub typed_after_leaf : (it : Statement) (old : Body) {new : Body}
+      → new ≡ after_writing (it ⨾ skip) old
+      → ((depth : ℕ) × IsLeaf depth it)
+      → StatementIn count it
+      → IsTyped count old
+      → IsTyped count new
+  typed_after_leaf it old same (depth, leaf) h =
+      typed_after_one it old same (h, nothing_within (StatementIn count) depth it leaf)
+
+  pub typed_arm_added : (done : List Packed) (last : Packed) {now : List Packed}
+      → now ≡ done ++ [ last ]
+      → IsTyped count (body_of last)
+      → All (IsTyped count) (texts done)
+      → All (IsTyped count) (texts now)
+  typed_arm_added done last closes h each =
+      all_then (IsTyped count) (texts done) (body_of last) (next_text done last closes refl) each h
+
+  pub types_pushed : (old : List Written) (ty : Written) {new : List Written}
+      → new ≡ old ++ [ ty ]
+      → TypeIn count (ty_of ty)
+      → AreTyped count old
+      → AreTyped count new
+  types_pushed old ty pushed h each =
+      all_pushed (λ it. TypeIn count (ty_of it)) old ty pushed each h
+
+  pub first_type : {all rest : List Written} {first : Written}
+      → all ≡ first ∷ rest
+      → AreTyped count all
+      → TypeIn count (ty_of first) × AreTyped count rest
+  first_type {rest} {first} is each =
+      let listed = rw is at each in
+      let is_in = λ (it : Written). TypeIn count (ty_of it) in
+      (All-head is_in first rest listed, All-tail is_in first rest listed)
+
+  pub test_in : {s : Statement} {it : Branch}
       → IsBranchOf s it
-      → IsTameStatement depth s
-      → All (IsTame depth) (arm_bodies it)
-  tame_arms (cond_branch _ _ _) h = (h.0, (h.1, tt))
-  tame_arms (switch_branch it last) h = each_is_tame it.keyed last h
+      → StatementIn count s
+      → OperandIn count (operand_of it.test)
+  test_in (cond_branch _ _ _) h = h
+  test_in (switch_branch _ _) h = h
 
-  first_is_tame : (arms : List Body) → All (IsTame depth) arms → IsTame depth (first_body arms)
-  first_is_tame [] _ = tt
-  first_is_tame (_ ∷ _) h = h.0
+  pub branch_is_typed : (test : Operand) (original : Branch) (arms : List Body)
+      → OperandIn count test
+      → All (IsTyped count) arms
+      → IsTyped count (new_branch test original arms)
+  branch_is_typed test original arms h =
+      holds_of_branch (StatementIn count) test original arms (λ _ _. h) λ _. h
 
-  others_are_tame :
-      (arms : List Body) → All (IsTame depth) arms → All (IsTame depth) (other_bodies arms)
-  others_are_tame [] _ = tt
-  others_are_tame (_ ∷ _) h = h.1
+  pub match_is_typed : (tag : Local) (arms : List Body) (last : Body)
+      → All (IsTyped count) arms
+      → IsTyped count last
+      → WholeIn count (Statement.switch (Operand.copy tag) (numbered_arms 0 arms last))
+  match_is_typed _ arms last each h = (tt, holds_of_numbered (StatementIn count) 0 arms last each h)
 
-  keyed_are_tame : (keyed : List Arm) (arms : List Body)
-      → All (IsTame depth) arms
-      → AreTame depth (with_bodies keyed arms)
-  keyed_are_tame [] arms h = first_is_tame arms h
-  keyed_are_tame (_ ∷ rest) arms h =
-      (first_is_tame arms h, keyed_are_tame rest (other_bodies arms) (others_are_tame arms h))
-
-  unless_dropped :
-      (is_dropped : Bool) (it : Body) → IsTame depth it → IsTame depth (cond is_dropped skip it)
-  unless_dropped true _ _ = tt
-  unless_dropped false _ h = h
-
-  pub branch_is_tame : (test : Operand) (original : Branch) (arms : List Body)
-      → All (IsTame depth) arms
-      → IsTame depth (new_branch test original arms)
-  branch_is_tame test record { on_true = Some _; .. } arms h =
-      unless_dropped _
-        (Statement.cond test (first_body arms) (first_body (other_bodies arms)) ⨾ skip)
-        ((first_is_tame arms h, first_is_tame _ (others_are_tame arms h)), tt)
-  branch_is_tame test record { on_true = None; keyed = keyed; .. } arms h =
-      unless_dropped _ (switch test (with_bodies keyed arms) ⨾ skip)
-        (keyed_are_tame keyed arms h, tt)
-
-  pub numbered_are_tame : (key : ℕ) (arms : List Body) (last : Body)
-      → All (IsTame depth) arms
-      → IsTame depth last
-      → AreTame depth (numbered_arms key arms last)
-  numbered_are_tame _ [] _ _ holds = holds
-  numbered_are_tame key (_ ∷ rest) last h holds =
-      (h.0, numbered_are_tame (suc key) rest last h.1 holds)
-
-pub tame_after_leaf : (it : Statement) (old : Body) {new : Body}
-    → new ≡ after_writing (it ⨾ skip) old
-    → (depth : ℕ) → IsLeaf depth it
-    → IsTame depth old
-    → IsTame depth new
-tame_after_leaf it old same depth h = tame_after_one depth it old same (leaf_is_tame it depth h)
-
--- What holds wherever the leaf may be holds inside more blocks.
-pub in_more_blocks : {P : ℕ → Type 0} (it : Statement) (depth : ℕ)
-    → IsLeaf depth it
-    → ((other : ℕ) → IsLeaf other it → P other)
-    → (more : ℕ) → ⊤
-    → ⊤ × P (depth + more)
-in_more_blocks it depth h each more _ = (tt, each (depth + more) (leaf_deeper it (omega only) h))
-
-pub tame_arm_added : (depth : ℕ) (arms : List Packed) (last : Packed) {all : List Packed}
-    → all ≡ arms ++ [ last ]
-    → IsTame depth (body_of last)
-    → All (IsTame depth) (texts arms)
-    → All (IsTame depth) (texts all)
-tame_arm_added depth arms last same h earlier =
-    all_then (IsTame depth) (texts arms) (body_of last) (next_text arms last same refl) earlier h
-
--- What was written between opening a body and closing it.
-pub tame_around : (depth : ℕ) (around : Body → Statement) (inner : Body) {start outer end : Body}
-    → outer ≡ start
-    → end ≡ after_writing (around inner ⨾ skip) outer
-    → IsTameStatement depth (around inner)
-    → IsTame depth start
-    → IsTame depth end
-tame_around depth around inner {outer} same closes h before =
-    tame_after_one depth (around inner) outer closes h (rw same before)
+pub same_arity : (it : Intrinsic) (old new : List WrittenOperand)
+    → length new ≡ length old
+    → HasArity it (length (map operand_of old))
+    → HasArity it (length (map operand_of new))
+same_arity it old new same =
+    subst (HasArity it) (length-map old operand_of ∙ sym same ∙ sym (length-map new operand_of))

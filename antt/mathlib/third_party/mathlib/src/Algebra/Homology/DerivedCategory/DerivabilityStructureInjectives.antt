@@ -1,926 +1,1430 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The injective derivability structure
+-- # An exact functor induces a functor on derived categories
 --
--- Let `C` be an abelian category with enough injectives.
--- In this file, we define a localizer morphism `CochainComplex.Plus.localizer_morphism`
--- (relative to quasi-isomorphisms) which is given by the (fully faithful) functor
--- `CochainComplex.Plus (InjectiveObject C) ⥤ CochainComplex.Plus C`, and we show
--- that it is a right derivability structure. (The proof proceeds by showing that
--- up to equivalences of categories, this functor is the inclusion of the full
--- subcategory of fibrant objects in the model category `CochainComplex.Plus C`.)
---
--- We also obtain a similar right derivability structure `HomotopyCategory.Plus.localizer_morphism`
--- for the functor `HomotopyCategory.Plus (InjectiveObject C) ⥤ HomotopyCategory.Plus C`, where
--- the target category is equipped with the class of quasi-isomorphisms while
--- the source category `HomotopyCategory.Plus (InjectiveObject C)` is equipped
--- with the class of isomorphisms (which is exactly the same as quasi-isomorphisms).
--- The consequence is that any functor from the category `HomotopyCategory.Plus C`
--- has a right derived functor, and we show that the unit natural transformation for
--- such a derived functor is an isomorphism on objects coming from
--- `HomotopyCategory.Plus (InjectiveObject C)`.
+-- In this file, we show that if `F : 𝒞₁ ⥤ 𝒞₂` is an exact functor between abelian categories, then
+-- there is an induced triangulated functor
+-- `Functor.map_derived_category F : DerivedCategory C₁ ⥤ DerivedCategory C₂`. We study some of the
+-- pseudofunctorial properties of this construction, but we do not define the pseudofunctor which
+-- sends an abelian category to its derived category.
 
 from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Arithmetic.NatCast use #◌
 from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
-from mathlib.Algebra.Group.Monoid use AddRightCancelMonoid-to_is_right_cancel_add
+from mathlib.Algebra.Group.Monoid use AddRightCancelMonoid-to_is_right_cancel_add, AddZero-to_zero
 from mathlib.Algebra.Group.Semigroup use
     AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
     AddSemigroup-to_add
-from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_neg_hom
-from mathlib.Algebra.Homology.CochainComplexPlus use
-    CochainComplex-Plus-has_finite_limits, CochainComplex-Plus-is_stable_under_retracts_quasi_iso
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 use mathlib.Algebra.Homology.DerivedCategory as Up
 from mathlib.Algebra.Homology.DerivedCategory.Basic use
-    DerivedCategory-category, DerivedCategory-coded, DerivedCategory-has_shift,
-    DerivedCategory-has_zero_object, DerivedCategory-is_iso_map_cochain_complex_int_q,
-    DerivedCategory-preadditive, DerivedCategory-pretriangulated, DerivedCategoryᶜ,
-    HasDerivedCategory
-from mathlib.Algebra.Homology.DerivedCategory.Plus use
-    DerivedCategory-Plus-ess_surj_plus_qh, DerivedCategory-Plus-is_localization_plus_qh_quasi_iso
-from mathlib.Algebra.Homology.Embedding.IsSupported use
-    HomologicalComplex-IsStrictlySupported-encodes
-from mathlib.Algebra.Homology.HomologicalComplex use HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomologicalComplexBiprod use HomologicalComplex-has_binary_biproduct
+    DerivedCategory, DerivedCategory-category, DerivedCategory-coded,
+    DerivedCategory-comm_shift_cochain_complex_int_q,
+    DerivedCategory-comm_shift_homological_complex,
+    DerivedCategory-comm_shift_homotopy_category_int_up_qh, DerivedCategory-ess_surj_arrow_homotopy,
+    DerivedCategory-has_shift, DerivedCategory-has_zero_object, DerivedCategory-is_localization_q,
+    DerivedCategory-is_localization_qh_quasi_iso,
+    DerivedCategory-is_triangulated_homotopy_category_int_up_qh, DerivedCategory-preadditive,
+    DerivedCategory-pretriangulated, DerivedCategoryᶜ, HasDerivedCategory
+use mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory
+from mathlib.Algebra.Homology.DerivedCategory.Linear use
+    DerivedCategory-linear, DerivedCategory-linear_homotopy_category_int_up_qh
+from mathlib.Algebra.Homology.HomologicalComplex use
+    CochainComplex, CochainComplexᶜ, HomologicalComplexᶜ
 from mathlib.Algebra.Homology.HomotopyCategory use
-    HomotopyCategory, HomotopyCategory-unwrap-cast, faithful_map_homotopy_category,
-    full_map_homotopy_category
-from mathlib.Algebra.Homology.HomotopyCategory.KInjective use CochainComplex-IsKInjective-mere
-from mathlib.Algebra.Homology.HomotopyCategory.Plus use
-    HomotopyCategory-Plus-ess_surj_plus_quotient, HomotopyCategory-Plus-full_plus_quotient,
-    HomotopyCategory-Plus-is_localization_plus_quotient,
-    HomotopyCategory-Plus-respects_iso_quasi_iso
-from mathlib.Algebra.Homology.HomotopyCofiber use HomologicalComplex-has_homotopy_cofiber
-from mathlib.Algebra.Homology.HomotopyFiber use HomologicalComplex-has_homotopy_fiber
-from mathlib.Algebra.Homology.ModelCategory.Injective use
-    CochainComplex-Plus-model_category_quillen-category_with_cofibrations,
-    CochainComplex-Plus-model_category_quillen-category_with_fibrations,
-    CochainComplex-Plus-model_category_quillen-category_with_weak_equivalences,
-    CochainComplex-Plus-model_category_quillen-has_two_out_of_three_property_weak_equivalences,
-    CochainComplex-Plus-model_category_quillen-model_category
-from mathlib.Algebra.Homology.QuasiIso use QuasiIso-encodes
-from mathlib.AlgebraicTopology.ModelCategory.Basic use
-    ModelCategory-is_weak_factorization_system_trivial_cofibrations
-from mathlib.AlgebraicTopology.ModelCategory.Bifibrant use
-    FibrantObject, FibrantObjectᶜ, fibrant_objects
-from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    Fibration-encodes, ObjectProperty-FullSubcategory-category_with_weak_equivalences,
-    respects_iso_full_subcategory, weak_equivalences
-from mathlib.AlgebraicTopology.ModelCategory.DerivabilityStructureFibrant use
-    FibrantObject-has_right_resolutions_arrow_arrow, FibrantObject-is_right_derivability_structure
-from mathlib.AlgebraicTopology.ModelCategory.Instances use respects_iso_weak_equivalences
-from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy use PrepathObject-RightHomotopy-coded
-use mathlib.Basic.Nonempty.Classical
+    HomotopyCategory-has_zero_object, HomotopyCategory-linear, linear_map_homotopy_category
+from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated use
+    HomotopyCategory-is_triangulated_int_up_map_homotopy_category, HomotopyCategory-pretriangulated
+from mathlib.Algebra.Homology.HomotopyCategory.Shift use
+    Functor-comm_shift_map_homological_complex_id_iso,
+    Functor-comm_shift_nat_trans_map_homological_complex, HomotopyCategory-comm_shift_quotient
+use mathlib.Algebra.Homology.HomotopyCategory.SingleFunctors.CochainComplex
+from mathlib.Algebra.Homology.Localization use
+    is_localization_homotopy_quotient_up_int, q_factors_through_homotopy_int_up
+use mathlib.Algebra.Homology.Localization.HomologicalComplexUpToQuasiIso
+from mathlib.Algebra.Ring.Defs use Ring
 from mathlib.CategoryTheory.Abelian.Basic use Abelian
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Functor.ReflectsIso.Basic use reflects_isomorphisms_of_full_and_faithful
-use mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    Opposite-has_binary_biproducts, has_binary_biproduct_opposite_op
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use has_limits_of_shape_discrete
-from mathlib.CategoryTheory.Localization.Construction use
-    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-from mathlib.CategoryTheory.Localization.LocalizerMorphism use
-    LocalizerMorphism, LocalizerMorphism-is_induced_id
-from mathlib.CategoryTheory.Localization.Predicate use
-    Functor-is_localization_id_isomorphisms, Functor-q_is_localization
-from mathlib.CategoryTheory.Localization.Resolution use LocalizerMorphism-RightResolution-coded
-use mathlib.CategoryTheory.MorphismProperty.Basic.NatTrans
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-full_subcategory_inclusion_additive
-from mathlib.CategoryTheory.Preadditive.Injective.Basic use
-    CategoryTheory-Injective-encodes, EnoughInjectives, is_injective
-from mathlib.CategoryTheory.Preadditive.Injective.InjectiveObject use
-    InjectiveObject-has_binary_biproducts, InjectiveObjectᶜ
-use mathlib.CategoryTheory.Preadditive.Injective.InjectiveObject.InjectiveObject
-from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits, PreservesFiniteLimits,
+    PreservesLimits-preserves_finite_limits, comp_preserves_finite_colimits,
+    comp_preserves_finite_limits
+from mathlib.CategoryTheory.Linear.Basic use Linear
+from mathlib.CategoryTheory.Localization.HasLocalization use
+    Localization'ᶜ, MorphismProperty-Localization'-category, MorphismProperty-Localization'-coded
+from mathlib.CategoryTheory.Localization.Predicate use CategoryTheory-Localization-Lifting-id
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use Functor-additive_id
+from mathlib.CategoryTheory.Shift.CommShift use
+    Functor-CommShift-id, NatTrans-CommShift-comp, NatTrans-CommShift-iso_refl_hom,
+    NatTrans-CommShift-left_unitor, NatTrans-CommShift-right_unitor
+from mathlib.CategoryTheory.Shift.Localization use NatTrans-CommShift-lift_nat_trans
 from mathlib.Instances.Parts.Commutative use
-    additive_categories, basics, categories, complete_lattices, complexes, integers, limits, rings
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El, Nonempty, PEmpty, ap, dec, enc, eqv, iff_by, in_all₄, in_eq, in_ex, in_exists,
-    in_refl, law, nonempty_elim, obtain, obtain₂, obtain₃, out_all, out_ex, recode, refl, subst,
-    sym, witness₂, ℤ, ⇓, ∃₂, ∃₃, 𝟙, ◌+◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_partial_order,
-    Equiv-equiv_like-coe, Finite-of_fintype, PEmpty-coded, le_refl
+    additive_categories, categories, complexes, encodings, integers, rings
+from mathlib.Prelude.Base use Coded, ap, ap₂, fun_ext, refl, sym, ℤ, ℤ_coded, ⇓, 𝟘, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ, Functor-is_equivalence_refl,
-    IsIso, IsIso-mere, ObjectProperty-faithful_ι, ObjectProperty-full_ι, as_iso, 𝟭, ◌$₁◌, ◌≅ᶠ◌,
-    ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌
-use std.Logic.Iff
+    Category, CategoryStruct-comp, CategoryStruct-id, Functor-map, cancel_Epi,
+    id_preserves_colimits_of_size, id_preserves_limits_of_size, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory use Injective
-
+pub mod CategoryTheory where
   pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use inverts
+    pub from mathlib.CategoryTheory.Localization.Linear.CategoryTheory.Localization use
+        Functor-Linear_iff
+    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        Lifting, Lifting-iso, lift_nat_trans, lift_nat_trans-app
+    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        lift_nat_iso
 
-pub mod CochainComplex where
-  pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex use Plus, Plusᶜ
-  pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex use
-      IsStrictlyGe, IsStrictlyGeᵖ
-  pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex use IsKInjective
-  unfoldable pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex use plus
-
-  pub mod IsKInjective where
-    pub from mathlib.Algebra.Homology.DerivedCategory.KInjective.CochainComplex.IsKInjective use
-        QuasiIso-iff
-    pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex.IsKInjective use
-        of_Injective
-
-  pub mod IsStrictlyGe where
-    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsStrictlyGe use
-        map_homological_complex-obj_iff
-
-  pub mod Plus where
-    pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex.Plus use ι
-    pub from mathlib.Algebra.Homology.Factorizations.Cm5a.CochainComplex.Plus use
-        model_category_quillen-exists_QuasiIso-Injective
-    pub from mathlib.Algebra.Homology.HomotopyCategory.Plus.CochainComplex.Plus use prepath_object
-    pub from mathlib.Algebra.Homology.ModelCategory.Injective.CochainComplex.Plus use
-        model_category_quillen-IsFibrant-iff
-    unfoldable pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex.Plus use
-        quasi_iso
-
-mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use up
-  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use embedding_up_int_ge
-
-pub mod DerivedCategory where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
-      Q, additive_shift_functor_int, is_iso_map_cochain_complex_int_q
-  pub from mathlib.Algebra.Homology.DerivedCategory.Plus.DerivedCategory.Plus use Q as Plus-Q
-  pub from mathlib.Algebra.Homology.DerivedCategory.TStructure.DerivedCategory use
-      Plus, exists_iso-Q-obj_of_IsGe
-
-  pub mod Plus where
-    pub from mathlib.Algebra.Homology.DerivedCategory.Plus.DerivedCategory.Plus use IsGe, Qh
-    pub from mathlib.Algebra.Homology.DerivedCategory.TStructure.DerivedCategory.Plus use ι
-
-    pub mod IsGe where
-      pub from mathlib.Algebra.Homology.DerivedCategory.Plus.DerivedCategory.Plus.IsGe use ι-obj_iff
-
-  pub mod TStructure where
-    pub from mathlib.Algebra.Homology.DerivedCategory.TStructure.DerivedCategory.TStructure use t
-
-mod FibrantObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Bifibrant.FibrantObject use ι
-  pub from mathlib.AlgebraicTopology.ModelCategory.DerivabilityStructureFibrant.FibrantObject use
-      has_right_resolutions_arrow_arrow, is_right_derivability_structure
-  unfoldable pub from mathlib.AlgebraicTopology.ModelCategory.FibrantObjectHomotopy.FibrantObject use
-      localizer_morphism
-
-mod Functor where
-  pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
-  pub from mathlib.Algebra.Homology.CochainComplexPlus.Functor use map_cochain_complex_plus
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Functor use map_homotopy_category
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Plus.Functor use map_homotopy_category_plus
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use
-      EssSurj, obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map
-  pub from mathlib.CategoryTheory.Functor.Derived.PointwiseRightDerived.Functor use
-      HasPointwiseRightDerivedFunctor
-  pub from mathlib.CategoryTheory.Functor.Derived.RightDerived.Functor use IsRightDerivedFunctor
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use preimage_iso
+pub mod Functor where
+  pub from mathlib.Algebra.Homology.Additive.Functor use
+      map_homological_complex, map_homological_complex_comp_iso, map_homological_complex_id_iso
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Functor use
+      map_homotopy_category, map_homotopy_category_factors
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.Functor use
+      comm_shift_map_cochain_complex, comm_shift_map_homological_complex_comp_iso,
+      comm_shift_map_homological_complex_id_iso, comm_shift_nat_trans_map_homological_complex,
+      map_cochain_complex_shift_iso
+  pub from mathlib.Algebra.Homology.Localization.Functor use
+      map_homological_complex_up_to_quasi_iso, map_homological_complex_up_to_quasi_iso_factors,
+      map_homological_complex_up_to_quasi_iso_factorsh,
+      map_homological_complex_up_to_quasi_iso_factorsh-hom-app,
+      map_homological_complex_up_to_quasi_iso_localizer_morphism
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor
   pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use
-      IsLocalization, q_is_localization
-  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
+      preserves_zero_morphisms_comp
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear, linear_comp
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, additive_comp
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift
+  pub from mathlib.CategoryTheory.Shift.Localization.Functor use comm_shift_of_localization
+  pub from mathlib.CategoryTheory.Triangulated.Functor.Functor use IsTriangulated
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      iso_whisker_left, iso_whisker_right, whisker_right
+  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.SingleFunctors.Functor use
+      map_cochain_complex_single_functor
 
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use comp, id
+
+  pub mod IsTriangulated where
+    pub from mathlib.CategoryTheory.Triangulated.Functor.Functor.IsTriangulated use
+        has_comp, of_precomp-iso
 
 mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex use
-      map_is_strictly_supported
-  pub from mathlib.Algebra.Homology.FullSubcategory.HomologicalComplex use
-      lift_functor_object_property, lift_object_property
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use hom_ext
-  pub from mathlib.Algebra.Homology.Homotopy.HomologicalComplex use homotopy_equivalences
-  pub from mathlib.Algebra.Homology.HomotopyCategory.HomologicalComplex use
-      IsIso-quotient-map_iff_homotopy_equivalences
-  pub from mathlib.Algebra.Homology.HomotopyFiber.HomologicalComplex use
-      path_object-homotopy₀₁, path_object-lift, path_object-lift-π₀, path_object-lift-π₁,
-      path_object-map_homological_complex_obj_iso,
-      path_object-map_homological_complex_obj_iso-inv-map-π₀,
-      path_object-map_homological_complex_obj_iso-inv-map-π₁
-  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use mem-quasi_iso_iff
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
-  unfoldable pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
+  pub from mathlib.Algebra.Homology.Additive.HomologicalComplex use
+      nat_trans_map_homological_complex-app-single-obj, single_map_homological_complex,
+      single_map_homological_complex-comp-hom-app, single_map_homological_complex-id-hom-app
+  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
+  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use single
 
-pub mod HomotopyCategory where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use
-      eq_of_Homotopy, homology_functor, homotopy_of_eq, quotient-obj_surjective
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Plus.HomotopyCategory use
-      Plus, Plusᶜ, plus, plus-quotient-obj_iff
-  pub from mathlib.Algebra.Homology.Localization.HomotopyCategory use
-      mem-quasi_iso_iff, quasi_iso, quotient-map-mem-quasi_iso_iff
-  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use quotient-cast
+mod HomotopyCategory where
+  pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use quotient
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.HomotopyCategory use
+      is_triangulated_int_up_map_homotopy_category
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.HomotopyCategory use
+      additive_int_up_shift_functor, comm_shift_homological_complex,
+      comm_shift_int_up_map_homotopy_category
+  pub from mathlib.Algebra.Homology.Localization.HomotopyCategory use quasi_iso
 
-  pub mod Plus where
-    pub from mathlib.Algebra.Homology.HomotopyCategory.Plus.HomotopyCategory.Plus use
-        is_localization_plus_comp_quotient_quasi_iso, is_localization_plus_quotient, quotient, ι
-    unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.Plus.HomotopyCategory.Plus use
-        quasi_iso
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use refl, symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use
+      hom-inv-id-app, hom-inv-id-app_assoc, inv-hom-id-app, inv-hom-id-app_assoc
 
-mod LocalizerMorphism where
-  pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Basic.LocalizerMorphism use
-      IsRightDerivabilityStructure
-  pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Derives.LocalizerMorphism use
-      Derives
-  pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism use
-      IsInduced, IsLocalizedEquivalence, arrow, id
-  pub from mathlib.CategoryTheory.Localization.Resolution.LocalizerMorphism use
-      HasRightResolutions, RightResolution
+pub mod NatTrans where
+  pub from mathlib.Algebra.Homology.Additive.NatTrans use map_homological_complex
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+  pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans use CommShift
+  pub from mathlib.CategoryTheory.Shift.Localization.NatTrans use comm_shift_iso_hom_of_localization
 
-  pub mod Derives where
-    pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Derives.LocalizerMorphism.Derives use
-        IsIso-of_IsRightDerivedFunctor, has_pointwise_right_derived_functor
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans.CommShift use
+        associator, comp, of_iso_inv, vertical_composition, whisker_left, whisker_right
+    pub from mathlib.CategoryTheory.Shift.Localization.NatTrans.CommShift use lift_nat_trans
 
-  pub mod HasRightResolutions where
-    pub from mathlib.CategoryTheory.Localization.Resolution.LocalizerMorphism.HasRightResolutions use
-        arrow_iff_of_equivalences, arrow_of_EssSurj_of_Full
+mod Root where
+  pub from mathlib.CategoryTheory.Linear.Basic use Linear
 
-  pub mod IsInduced where
-    pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism.IsInduced use
-        intro, mk
+  pub mod Functor where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+    pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
+    pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.Functor use
+        comm_shift_map_cochain_complex
 
-  pub mod IsLocalizedEquivalence where
-    pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism.IsLocalizedEquivalence use
-        of_IsLocalization_of_IsLocalization
+    pub mod CommShift where
+      pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use comp
 
-  pub mod IsRightDerivabilityStructure where
-    pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.OfLocalizedEquivalences.LocalizerMorphism.IsRightDerivabilityStructure use
-        iff_of_equivalences, of_IsLocalizedEquivalence
+pub mod Functor where
+  unfoldable abbrev pub map_derived_category-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ ⦃abα₁ : Abelian catα₁⦄
+      ⦃a : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} catα₁⦄ {α₂ : Type ℓ₄} ⦃cα₂ : Coded α₂⦄
+      ⦃catα₂ : Category {ℓ₄, ℓ₅} α₂⦄ ⦃abα₂ : Abelian catα₂⦄
+      ⦃b : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} catα₂⦄
+      (x : Localization'ᶜ (HomologicalComplex.quasi_iso catα₁ (ComplexShape.up ℤ)) ⦃locW = a⦄
+        ⥤ Localization'ᶜ (HomologicalComplex.quasi_iso catα₂ (ComplexShape.up ℤ)) ⦃locW = b⦄)
+      → DerivedCategoryᶜ catα₁ ⦃derC = a⦄ ⥤ DerivedCategoryᶜ catα₂ ⦃derC = b⦄
+  unfolding DerivedCategory
+  map_derived_category-cast x = x
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      ext, inverse_image_iff, isomorphisms
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty use
-      IsInvertedByᵖ
+  -- The functor `DerivedCategory C₁ ⥤ DerivedCategory C₂` induced
+  -- by an exact functor `F : 𝒞₁ ⥤ 𝒞₂` between abelian categories.
+  unfoldable pub map_derived_category {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄
+      ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+      ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+      (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+      ⦃pfcF : PreservesFiniteColimits F⦄
+      → DerivedCategoryᶜ {ℓ₁, ℓ₂, ℓ₃} 𝒞₁ ⥤ DerivedCategoryᶜ {ℓ₄, ℓ₅, ℓ₆} 𝒞₂
+  map_derived_category F =
+      map_derived_category-cast (map_homological_complex_up_to_quasi_iso F (ComplexShape.up ℤ))
 
-  pub mod IsInvertedBy where
-    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
-        isomorphisms, «unfold»
+  unfoldable abbrev pub map_derived_category_factors-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ ⦃abα₁ : Abelian catα₁⦄
+      ⦃a : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} catα₁⦄ {α₂ : Type ℓ₄} ⦃cα₂ : Coded α₂⦄
+      ⦃catα₂ : Category {ℓ₄, ℓ₅} α₂⦄ ⦃abα₂ : Abelian catα₂⦄
+      ⦃b : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} catα₂⦄ {c : catα₁ ⥤ catα₂} ⦃addc : Additive c⦄
+      ⦃pflc : PreservesFiniteLimits c⦄ ⦃pfcc : PreservesFiniteColimits c⦄
+      (x : HomologicalComplexUpToQuasiIso.Q catα₁ ⦃locCc = a⦄
+          ⋙ map_homological_complex_up_to_quasi_iso c (ComplexShape.up ℤ) ⦃locDc = b⦄ ⦃locCc = a⦄
+        ≅ᶠ map_homological_complex c (ComplexShape.up ℤ) ⋙ HomologicalComplexUpToQuasiIso.Q catα₂)
+      → DerivedCategory.Q catα₁ ⦃derC = a⦄ ⋙ map_derived_category ⦃derC₂ = b⦄ c
+        ≅ᶠ map_homological_complex c (ComplexShape.up ℤ) ⋙ DerivedCategory.Q catα₂
+  unfolding DerivedCategory DerivedCategory.Q map_derived_category
+  map_derived_category_factors-cast x = x
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄
+      ⦃abC₁ : Abelian 𝒞₁⦄ ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄}
+      ⦃cC₂ : Coded C₂⦄ ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄
+      ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄ (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄
+      ⦃pflF : PreservesFiniteLimits F⦄ ⦃pfcF : PreservesFiniteColimits F⦄ where
+    -- The functor `map_derived_category F` is induced
+    -- by `Functor.map_homological_complex F (ComplexShape.up ℤ)`.
+    unfoldable pub map_derived_category_factors :
+        DerivedCategory.Q {ℓ₁, ℓ₂, ℓ₃} 𝒞₁ ⋙ map_derived_category ⦃derC₂ = derC₂⦄ F
+        ≅ᶠ map_homological_complex F (ComplexShape.up ℤ) ⋙ DerivedCategory.Q 𝒞₂
+    map_derived_category_factors = map_derived_category_factors-cast ⦃a = derC₁⦄ {c = F} (
+        map_homological_complex_up_to_quasi_iso_factors F (ComplexShape.up ℤ) ⦃locDc = derC₂⦄
+          ⦃locCc = derC₁⦄)
 
-mod PrepathObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PrepathObject use map
+    pub map_derived_category_factors-hom_naturality :
+        {X Y : CochainComplex 𝒞₁ ℤ} (f : X ⟶⟨ CochainComplexᶜ 𝒞₁ ℤ ⟩ Y)
+        → map_derived_category F $₁ DerivedCategory.Q 𝒞₁ $₁ f
+            ≫ (⇓ map_derived_category_factors.hom).app Y
+          ≡ (⇓ map_derived_category_factors.hom).app X
+            ≫ DerivedCategory.Q 𝒞₂ $₁ map_homological_complex F (ComplexShape.up ℤ) $₁ f
+    map_derived_category_factors-hom_naturality f =
+        NatTrans.naturality (⇓ (map_derived_category_factors).hom) f
 
-  pub mod RightHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PrepathObject.RightHomotopy use
-        full_subcategory_equiv
+    pub map_derived_category_factors-hom_naturality_assoc :
+        {X Y : CochainComplex 𝒞₁ ℤ} (f : X ⟶⟨ CochainComplexᶜ 𝒞₁ ℤ ⟩ Y) {Z : DerivedCategory 𝒞₂}
+        (h : (DerivedCategory.Q 𝒞₂).obj ((map_homological_complex F (ComplexShape.up ℤ)).obj Y)
+          ⟶⟨ DerivedCategoryᶜ 𝒞₂ ⟩ Z)
+        → map_derived_category F $₁ DerivedCategory.Q 𝒞₁ $₁ f
+            ≫ (⇓ map_derived_category_factors.hom).app Y
+            ≫ h
+          ≡ (⇓ map_derived_category_factors.hom).app X
+            ≫ DerivedCategory.Q 𝒞₂ $₁ map_homological_complex F (ComplexShape.up ℤ) $₁ f
+            ≫ h
+    map_derived_category_factors-hom_naturality_assoc f h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' (map_derived_category_factors-hom_naturality f) h
+        ∙ Category.assoc _ _ h
 
-mod Triangulated where
-  pub mod TStructure where
-    pub from mathlib.CategoryTheory.Triangulated.TStructure.Basic.Triangulated.TStructure use plus
+pub mod CategoryTheory where
+  pub mod Functor where
+    instance abbrev pub lifting_map_derived_category {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄
+        {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂}
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Root.Functor.Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄
+        → let instance iderC₁ = derC₁ in
+          let instance iderC₂ = derC₂ in
+          Localization.Lifting
+            (DerivedCategory.Q 𝒞₁ ⦃derC = derC₁⦄)
+            (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+            (Root.Functor.map_homological_complex F (ComplexShape.up ℤ)
+              ⋙ DerivedCategory.Q 𝒞₂ ⦃derC = derC₂⦄)
+            (Up.ExactFunctor.Functor.map_derived_category F)
+    lifting_map_derived_category {derC₁} {derC₂} F = record {
+      iso = Up.ExactFunctor.Functor.map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F;
+    }
 
-mod TwoSquare where
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use GuitartExact
+  from Functor use lifting_map_derived_category as Functor-lifting_map_derived_category
 
-  pub mod GuitartExact where
-    pub from mathlib.CategoryTheory.GuitartExact.Quotient.TwoSquare.GuitartExact use
-        quotient_of_Nonempty-RightHomotopy
+pub from CategoryTheory.Functor use
+    lifting_map_derived_category as CategoryTheory-Functor-lifting_map_derived_category
 
-pub mod CochainComplex where
-  pub mod Plus where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      pub injective_x_homotopy_category_plus_ι :
-          (X : HomotopyCategory.Plus (InjectiveObjectᶜ 𝒞)) (n : ℤ)
-          → CategoryTheory.Injective 𝒞
-              ((⇓ ((Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞)).obj X).obj).as'.X n)
-      unfolding HomotopyCategory
-      injective_x_homotopy_category_plus_ι X n = InjectiveObject.injective_obj_ι C (X.obj.as'.X n)
+pub mod Functor where
+  unfoldable abbrev pub map_derived_category_factorsh-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ ⦃abα₁ : Abelian catα₁⦄
+      ⦃a : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} catα₁⦄ {α₂ : Type ℓ₄} ⦃cα₂ : Coded α₂⦄
+      ⦃catα₂ : Category {ℓ₄, ℓ₅} α₂⦄ ⦃abα₂ : Abelian catα₂⦄
+      ⦃b : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} catα₂⦄ {c : catα₁ ⥤ catα₂} ⦃addc : Additive c⦄
+      ⦃pflc : PreservesFiniteLimits c⦄ ⦃pfcc : PreservesFiniteColimits c⦄
+      (x : HomologicalComplexUpToQuasiIso.Qh catα₁ ⦃locCc = a⦄
+          ⋙ map_homological_complex_up_to_quasi_iso c (ComplexShape.up ℤ) ⦃locDc = b⦄ ⦃locCc = a⦄
+        ≅ᶠ map_homotopy_category c (ComplexShape.up ℤ) ⋙ HomologicalComplexUpToQuasiIso.Qh catα₂)
+      → DerivedCategory.Qh catα₁ ⦃derC = a⦄ ⋙ map_derived_category ⦃derC₂ = b⦄ c
+        ≅ᶠ map_homotopy_category c (ComplexShape.up ℤ) ⋙ DerivedCategory.Qh catα₂
+  unfolding DerivedCategory DerivedCategory.Qh map_derived_category
+  map_derived_category_factorsh-cast x = x
 
-      pub is_k_injective_obj_homological : (K : Plus (InjectiveObjectᶜ 𝒞))
-          → IsKInjective (
-              (Functor.map_homological_complex (InjectiveObject.ι 𝒞) (ComplexShape.up ℤ)).obj K.obj)
-      unfolding plus
-      is_k_injective_obj_homological K = obtain (out_ex K.property') λ n hn.
-          IsKInjective.of_Injective _ n
-            ⦃sgLd = HomologicalComplex.map_is_strictly_supported K.obj (InjectiveObject.ι 𝒞)
-              (ComplexShape.embedding_up_int_ge n) ⦃ssKe = dec hn⦄⦄
-            ⦃injL = λ n. InjectiveObject.injective_obj_is_injective C (K.obj.X n)⦄
+  mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄
+      ⦃abC₁ : Abelian 𝒞₁⦄ where
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ where
+      -- The functor `map_derived_category F` is induced
+      -- by `Functor.map_homotopy_category F (ComplexShape.up ℤ)`.
+      unfoldable pub map_derived_category_factorsh :
+          DerivedCategory.Qh {ℓ₁, ℓ₂, ℓ₃} 𝒞₁ ⋙ map_derived_category ⦃derC₂ = derC₂⦄ F
+          ≅ᶠ map_homotopy_category F (ComplexShape.up ℤ) ⋙ DerivedCategory.Qh 𝒞₂
+      map_derived_category_factorsh = map_derived_category_factorsh-cast ⦃a = derC₁⦄ {c = F} (
+          map_homological_complex_up_to_quasi_iso_factorsh F (ComplexShape.up ℤ) ⦃locDc = derC₂⦄
+            ⦃locCc = derC₁⦄)
 
-      pub exists_quasi_iso_injective :
-          ⦃eiC : EnoughInjectives 𝒞⦄ (K : Plus 𝒞) (n : ℤ) ⦃sgKn : IsStrictlyGe K.obj n⦄
-          → ∃₃
-              λ (L : Plus (InjectiveObjectᶜ 𝒞)) (_ : El (IsStrictlyGeᵖ L.obj n))
-                  (i : K
-                    ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩
-                      (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj L).
-                El
-                  (quasi_iso 𝒞 K ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj L) i)
-      unfolding quasi_iso plus HomologicalComplex.quasi_iso MorphismProperty.inverse_image
-      exists_quasi_iso_injective K n =
-          obtain (model_category_quillen-exists_QuasiIso-Injective K.obj n) λ L h.
-            obtain₃ h λ i w w' h.
-              let L_lift =
-                HomologicalComplex.lift_object_property (is_injective 𝒞) L (out_all w') in
-              let hL' =
-                (IsStrictlyGe.map_homological_complex-obj_iff L_lift (InjectiveObject.ι 𝒞) n).0 h in
-              let L' : Plus (FullSubcategoryᶜ 𝒞 (is_injective 𝒞)) = record {
-                obj = L_lift;
-                property' = in_ex n (enc hL');
-              } in
-              witness₂ L' (enc hL') (∣ (ObjectProperty.hom_mk i, w) ∣₁)
+      pub map_derived_category_factorsh-hom-app : (K : CochainComplex 𝒞₁ ℤ)
+          → (⇓ map_derived_category_factorsh.hom).app
+              ((HomotopyCategory.quotient 𝒞₁ (ComplexShape.up ℤ)).obj K)
+            ≡ map_derived_category F
+                $₁ (⇓ (DerivedCategory.quotient_comp_qh_iso {ℓ₁, ℓ₂, ℓ₃} 𝒞₁).hom).app K
+              ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app K
+              ≫ (⇓ (DerivedCategory.quotient_comp_qh_iso {ℓ₄, ℓ₅, ℓ₆} 𝒞₂).inv).app
+                  ((map_homological_complex F (ComplexShape.up ℤ)).obj K)
+              ≫ DerivedCategory.Qh 𝒞₂
+                $₁ (⇓ (map_homotopy_category_factors F (ComplexShape.up ℤ)).inv).app K
+      unfolding DerivedCategory DerivedCategory.Q DerivedCategory.Qh
+          DerivedCategory.quotient_comp_qh_iso map_derived_category map_derived_category_factors
+          map_derived_category_factorsh
+      map_derived_category_factorsh-hom-app K =
+          map_homological_complex_up_to_quasi_iso_factorsh-hom-app F K
 
-pub mod DerivedCategory where
-  pub mod Plus where
-    -- Let `K` be an object in the bounded below derived category of an abelian category `C`
-    -- with enough injectives. Assume that `K` is cohomologically `≥ n`. Then, `K`
-    -- admits an "injective resolution", in the sense that there exists a cochain
-    -- complex `L` consisting of injective object and lying in degrees `≥ n`, such that `K`
-    -- is isomorphic to the image of `L`.
-    pub exists_injective_Nonempty-iso {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ ⦃eiC : EnoughInjectives 𝒞⦄ (K : Plus 𝒞) (n : ℤ)
-        ⦃geKn : IsGe K n⦄
-        → ∃₂
-            λ (L : CochainComplex.Plus (InjectiveObjectᶜ 𝒞))
-                (_ : El (CochainComplex.IsStrictlyGeᵖ L.obj n)).
-              Nonempty (
-                (Plus-Q 𝒞).obj ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj L)
-                ≅⟨ FullSubcategoryᶜ
-                    (DerivedCategoryᶜ 𝒞)
-                    (Triangulated.TStructure.plus {ℓ ⊔ κ, μ} ⦃addC = _⦄ (TStructure.t 𝒞)) ⟩
-                  K)
-    unfolding CochainComplex.Plus.quasi_iso CochainComplex.plus HomologicalComplex.quasi_iso
-        MorphismProperty.inverse_image
-    exists_injective_Nonempty-iso ⦃𝒞⦄ K n ⦃geKn⦄ =
-        obtain₂ (exists_iso-Q-obj_of_IsGe K.obj n ⦃hX = (IsGe.ι-obj_iff K n).1 geKn⦄) λ L w h.
-          nonempty_elim h λ e.
-            obtain₃
-              (CochainComplex.Plus.exists_quasi_iso_injective
-                (record { obj = L; property' = in_ex n w }) n ⦃sgKn = dec w⦄)
-              λ (M : CochainComplex.Plus (FullSubcategoryᶜ 𝒞 (is_injective 𝒞))) v i hi.
-                let q = hi in
-                witness₂ M v (
-                  Nonempty.intro (
-                    Functor.preimage_iso (ι 𝒞) (
-                      Iso.symm (
-                        e
-                        ≪≫ as_iso (Q 𝒞 $₁ (⇓ i).hom)
-                            ⦃isof = is_iso_map_cochain_complex_int_q (⇓ i).hom ⦃qif = dec q⦄⦄))))
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄
+        {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂} where
+      instance abbrev pub lifting_homotopy_category :
+          (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+          ⦃pfcF : PreservesFiniteColimits F⦄
+          → let instance iderC₁ = derC₁ in
+            let instance iderC₂ = derC₂ in
+            CategoryTheory.Localization.Lifting
+              (DerivedCategory.Qh 𝒞₁ ⦃derC = derC₁⦄)
+              (HomotopyCategory.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+              (map_homotopy_category F (ComplexShape.up ℤ) ⋙ DerivedCategory.Qh 𝒞₂ ⦃derC = derC₂⦄)
+              (map_derived_category F)
+      lifting_homotopy_category F = record {
+        iso = map_derived_category_factorsh ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F;
+      }
 
-pub mod CochainComplex where
-  pub mod Plus where
-    -- The localizer morphism (relative to quasi-isomorphisms) that is
-    -- given by the "inclusion functor"
-    -- `CochainComplex.Plus (InjectiveObject C) ⥤ Plus C`.
-    abbrev pub localizer_morphism {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-        → let instance i𝒞 = 𝒞 in
-          LocalizerMorphism
-            (MorphismProperty.inverse_image
-              (quasi_iso 𝒞)
-              (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)))
-            (quasi_iso 𝒞)
-    localizer_morphism 𝒞 =
-        let instance i𝒞 = 𝒞 in
+      instance abbrev pub comm_shift_derived_category :
+          (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+          ⦃pfcF : PreservesFiniteColimits F⦄
+          → CommShift (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F) ℤ
+      comm_shift_derived_category F =
+          let instance iderC₁ = derC₁ in
+          let instance iderC₂ = derC₂ in
+          comm_shift_of_localization (DerivedCategory.Qh 𝒞₁)
+            (HomotopyCategory.quasi_iso 𝒞₁ (ComplexShape.up ℤ)) ℤ
+            (map_homotopy_category F (ComplexShape.up ℤ) ⋙ DerivedCategory.Qh 𝒞₂)
+            (map_derived_category F)
+            ⦃csFA = CommShift.comp (map_homotopy_category F (ComplexShape.up ℤ))
+              (DerivedCategory.Qh 𝒞₂)
+              ⦃csFA = HomotopyCategory.comm_shift_int_up_map_homotopy_category F⦄⦄
+
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂}
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ where
+      pub comm_shift_homotopy_category :
+          let instance iderC₂ = derC₂ in
+          NatTrans.CommShift
+            (map_derived_category_factorsh ⦃derC₂ = derC₂⦄ F).hom
+            ℤ
+            ⦃csF₁A = CommShift.comp (DerivedCategory.Qh {ℓ₁, ℓ₂, ℓ₃} 𝒞₁) (map_derived_category F)⦄
+            ⦃csF₂A = CommShift.comp
+              (map_homotopy_category F (ComplexShape.up ℤ))
+              (DerivedCategory.Qh 𝒞₂)
+              ⦃csFA = HomotopyCategory.comm_shift_int_up_map_homotopy_category F⦄⦄
+      comm_shift_homotopy_category =
+          let instance iderC₂ = derC₂ in
+          NatTrans.comm_shift_iso_hom_of_localization (DerivedCategory.Qh 𝒞₁)
+            (HomotopyCategory.quasi_iso 𝒞₁ (ComplexShape.up ℤ)) ℤ
+            (map_homotopy_category F (ComplexShape.up ℤ) ⋙ DerivedCategory.Qh 𝒞₂)
+            (map_derived_category F) ⦃csFA = _⦄
+
+      pub comm_shift_map_derived_category_factors :
+          let instance iderC₂ = derC₂ in
+          NatTrans.CommShift
+            (map_derived_category_factors ⦃derC₂ = derC₂⦄ F).hom
+            ℤ
+            ⦃csF₁A = CommShift.comp (DerivedCategory.Q {ℓ₁, ℓ₂, ℓ₃} 𝒞₁) (map_derived_category F)⦄
+            ⦃csF₂A = CommShift.comp
+              (map_homological_complex F (ComplexShape.up ℤ))
+              (DerivedCategory.Q 𝒞₂)
+              ⦃csFA = comm_shift_map_cochain_complex F⦄⦄
+      comm_shift_map_derived_category_factors =
+          let instance iderC₂ = derC₂ in
+          NatTrans.CommShift.vertical_composition {F₂₃ = DerivedCategory.Qh 𝒞₁}
+            (DerivedCategory.quotient_comp_qh_iso 𝒞₁).inv {G₂₃ = DerivedCategory.Qh 𝒞₂}
+            (DerivedCategory.quotient_comp_qh_iso 𝒞₂).hom {L₃ = map_derived_category F}
+            (map_homotopy_category_factors F (ComplexShape.up ℤ)).hom
+            (map_derived_category_factorsh F).hom (map_derived_category_factors F).hom ℤ
+            ⦃csαA = NatTrans.CommShift.of_iso_inv
+              (DerivedCategory.quotient_comp_qh_iso 𝒞₁ ⦃derC = derC₁⦄) ℤ ⦃csF₁A = _⦄⦄
+            ⦃csL₁A = comm_shift_map_cochain_complex F⦄
+            ⦃csL₂A = HomotopyCategory.comm_shift_int_up_map_homotopy_category F⦄
+            ⦃cse₁₂A = HomotopyCategory.comm_shift_homological_complex F⦄
+            ⦃cse₂₃A = comm_shift_homotopy_category⦄
+            (NatTrans.ext'
+              (fun_ext λ K. key K ∙ sym (idc _ _ _ _) ∙ unfold CategoryStruct-comp in refl))
+        where
+          idc :
+              {D : Type (ℓ₄ ⊔ ℓ₅)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄ ⊔ ℓ₅, ℓ₆} D⦄ {A B C E H : D}
+              (a : A ⟶⟨ 𝒟 ⟩ B) (b : B ⟶⟨ 𝒟 ⟩ C) (c : C ⟶⟨ 𝒟 ⟩ E) (d : E ⟶⟨ 𝒟 ⟩ H)
+              → a ≫ 𝟙⟨ 𝒟 ⟩ B ≫ b ≫ 𝟙⟨ 𝒟 ⟩ C ≫ c ≫ 𝟙⟨ 𝒟 ⟩ E ≫ d ≡ a ≫ b ≫ c ≫ d
+          idc ⦃𝒟⦄ {C} {E} a b c d =
+              rw (Category.id-comp (b ≫ 𝟙⟨ 𝒟 ⟩ C ≫ c ≫ 𝟙⟨ 𝒟 ⟩ E ≫ d),
+                  Category.id-comp (c ≫ 𝟙⟨ 𝒟 ⟩ E ≫ d), Category.id-comp d)
+                refl
+
+          gen :
+              {D : Type (ℓ₄ ⊔ ℓ₅)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄ ⊔ ℓ₅, ℓ₆} D⦄
+              {P₀ P₁ P₂ P₃ P₄ : D} (mu : P₀ ⟶⟨ 𝒟 ⟩ P₁) (mv : P₁ ⟶⟨ 𝒟 ⟩ P₀) (f : P₀ ⟶⟨ 𝒟 ⟩ P₂)
+              (c' : P₂ ⟶⟨ 𝒟 ⟩ P₃) (qb' : P₃ ⟶⟨ 𝒟 ⟩ P₄) (qb : P₄ ⟶⟨ 𝒟 ⟩ P₃) (c : P₃ ⟶⟨ 𝒟 ⟩ P₂)
+              (huv : mu ≫ mv ≡ 𝟙⟨ 𝒟 ⟩ P₀) (hq : qb' ≫ qb ≡ 𝟙⟨ 𝒟 ⟩ P₃) (hc : c' ≫ c ≡ 𝟙⟨ 𝒟 ⟩ P₂)
+              → mu ≫ (mv ≫ f ≫ c' ≫ qb') ≫ qb ≫ c ≡ f
+          gen mu mv f c' qb' qb c huv hq hc = simp Category.assoc (
+              rw (← Category.assoc mu mv, huv, Category.id-comp, ← Category.assoc qb' qb c, hq,
+                  Category.id-comp c, hc, Category.comp-id f)
+                refl)
+
+          key : (K : CochainComplex 𝒞₁ ℤ)
+              → (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app K
+                ≡ map_derived_category ⦃derC₂ = derC₂⦄ F
+                    $₁ (⇓ (DerivedCategory.quotient_comp_qh_iso 𝒞₁ ⦃derC = derC₁⦄).inv).app K
+                  ≫ (⇓ (map_derived_category_factorsh ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app
+                      ((HomotopyCategory.quotient 𝒞₁ (ComplexShape.up ℤ)).obj K)
+                  ≫ DerivedCategory.Qh 𝒞₂ ⦃derC = derC₂⦄
+                    $₁ (⇓ (map_homotopy_category_factors F (ComplexShape.up ℤ)).hom).app K
+                  ≫ (⇓ (DerivedCategory.quotient_comp_qh_iso 𝒞₂ ⦃derC = derC₂⦄).hom).app
+                      ((map_homological_complex F (ComplexShape.up ℤ)).obj K)
+          key K =
+              let M = map_derived_category ⦃derC₂ = derC₂⦄ F in
+              let e₁ = DerivedCategory.quotient_comp_qh_iso 𝒞₁ ⦃derC = derC₁⦄ in
+              let e₂ = DerivedCategory.quotient_comp_qh_iso 𝒞₂ ⦃derC = derC₂⦄ in
+              let e₃ = map_homotopy_category_factors F (ComplexShape.up ℤ) in
+              let Qh = DerivedCategory.Qh 𝒞₂ ⦃derC = derC₂⦄ in
+              let L = (map_homological_complex F (ComplexShape.up ℤ)).obj K in
+              sym (
+                ap (λ x. M $₁ (⇓ e₁.inv).app K ≫ x ≫ Qh $₁ (⇓ e₃.hom).app K ≫ (⇓ e₂.hom).app L)
+                  (map_derived_category_factorsh-hom-app ⦃derC₂ = derC₂⦄ F K)
+                ∙ gen _ _ _ _ _ _ _
+                    (sym (map-comp M _ _) ∙ ap (λ g. M $₁ g) (Iso.inv-hom-id-app e₁ K) ∙ map-id M _)
+                    (sym (map-comp Qh _ _)
+                      ∙ ap (λ g. Qh $₁ g) (Iso.inv-hom-id-app e₃ K)
+                      ∙ map-id Qh _)
+                    (Iso.inv-hom-id-app e₂ L))
+
+pub from Functor use
+    lifting_homotopy_category as Functor-lifting_homotopy_category,
+    comm_shift_derived_category as Functor-comm_shift_derived_category
+
+pub mod CategoryTheory where
+  pub mod Functor where
+    pub comm_shift_lifting_iso_map_derived_category {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄
+        ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂}
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Root.Functor.Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄
+        → let instance iderC₂ = derC₂ in
+          NatTrans.CommShift
+            (Localization.Lifting-iso
+              (DerivedCategory.Q 𝒞₁)
+              (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+              (Root.Functor.map_homological_complex F (ComplexShape.up ℤ)
+                ⋙ DerivedCategory.Q 𝒞₂ ⦃derC = derC₂⦄)
+              (Up.ExactFunctor.Functor.map_derived_category F)).hom
+            ℤ
+            ⦃csF₁A = Root.Functor.CommShift.comp
+              (DerivedCategory.Q {ℓ₁, ℓ₂, ℓ₃} 𝒞₁)
+              (Up.ExactFunctor.Functor.map_derived_category F)⦄
+            ⦃csF₂A = Root.Functor.CommShift.comp
+              (Root.Functor.map_homological_complex F (ComplexShape.up ℤ))
+              (DerivedCategory.Q 𝒞₂)
+              ⦃csFA = Root.Functor.comm_shift_map_cochain_complex F⦄⦄
+    comm_shift_lifting_iso_map_derived_category F =
+        Up.ExactFunctor.Functor.comm_shift_map_derived_category_factors F
+
+pub mod Functor where
+  instance pub is_triangulated_derived_category {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄
+      {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+      ⦃𝒞₂ : Category C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂}
+      (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+      ⦃pfcF : PreservesFiniteColimits F⦄
+      → IsTriangulated
+          (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F)
+          ⦃addC = DerivedCategory.additive_shift_functor_int⦄
+          ⦃addD = DerivedCategory.additive_shift_functor_int⦄
+  is_triangulated_derived_category {C₁} ⦃𝒞₁⦄ {derC₁} ⦃𝒞₂⦄ {derC₂} F =
+      let instance a = derC₁ in
+      let instance b = derC₂ in
+      let l = HomotopyCategory.additive_int_up_shift_functor C₁ in
+      let instance c = HomotopyCategory.comm_shift_int_up_map_homotopy_category F in
+      IsTriangulated.of_precomp-iso ⦃addC = l⦄ ⦃addD = _⦄ ⦃addE = _⦄ {F = DerivedCategory.Qh 𝒞₁}
+        (map_derived_category_factorsh F) ⦃csH = _⦄
+        ⦃triH = IsTriangulated.has_comp (map_homotopy_category F (ComplexShape.up ℤ))
+          (DerivedCategory.Qh 𝒞₂) ⦃addC = _⦄ ⦃addD = _⦄ ⦃addE = _⦄
+          ⦃triF = HomotopyCategory.is_triangulated_int_up_map_homotopy_category F⦄⦄
+        ⦃cse = comm_shift_homotopy_category F⦄
+
+  abbrev pub comm_shift_map_quasi_iso_localizer {ℓ κ μ ν} :
+      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ, κ} C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄ {C₂ : Type μ}
+      ⦃cC₂ : Coded C₂⦄ ⦃𝒞₂ : Category {μ, ν} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ (F : 𝒞₁ ⥤ 𝒞₂)
+      ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄ ⦃pfcF : PreservesFiniteColimits F⦄
+      → CommShift
+          (map_homological_complex_up_to_quasi_iso_localizer_morphism F (ComplexShape.up ℤ)).functor
+          ℤ
+  comm_shift_map_quasi_iso_localizer F = record (comm_shift_map_cochain_complex F) {
+    comm_shift_iso = map_cochain_complex_shift_iso F;
+  }
+
+  mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄
+      ⦃abC₁ : Abelian 𝒞₁⦄ where
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ (n : ℤ) where
+      -- `DerivedCategory.single_functor` commutes with `F` and `map_derived_category F`.
+      unfoldable pub map_derived_category_single_functor :
+          DerivedCategory.single_functor {ℓ₁, ℓ₂, ℓ₃} 𝒞₁ n ⋙ map_derived_category ⦃derC₂ = derC₂⦄ F
+          ≅ᶠ F ⋙ DerivedCategory.single_functor 𝒞₂ n
+      map_derived_category_single_functor =
+          iso_whisker_right (DerivedCategory.single_functor_iso_comp_q 𝒞₁ n)
+            (map_derived_category F)
+          ≪≫ associator (CochainComplex.single_functor 𝒞₁ n) (DerivedCategory.Q 𝒞₁)
+              (map_derived_category F)
+          ≪≫ iso_whisker_left (CochainComplex.single_functor 𝒞₁ n) (map_derived_category_factors F)
+          ≪≫ Iso.symm (
+              associator (CochainComplex.single_functor 𝒞₁ n)
+                (map_homological_complex F (ComplexShape.up ℤ)) (DerivedCategory.Q 𝒞₂))
+          ≪≫ iso_whisker_right
+              (HomologicalComplex.single_map_homological_complex F (ComplexShape.up ℤ) n)
+              (DerivedCategory.Q 𝒞₂)
+          ≪≫ associator F (HomologicalComplex.single 𝒞₂ (ComplexShape.up ℤ) n)
+              (DerivedCategory.Q 𝒞₂)
+          ≪≫ Iso.symm (iso_whisker_left F (DerivedCategory.single_functor_iso_comp_q 𝒞₂ n))
+
+      pub map_derived_category_single_functor-hom-app : (X : C₁)
+          → (⇓ map_derived_category_single_functor.hom).app X
+            ≡ map_derived_category F
+                $₁ (⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ₁, ℓ₂, ℓ₃} 𝒞₁ n).hom).app X
+              ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app
+                  ((CochainComplex.single_functor 𝒞₁ n).obj X)
+              ≫ DerivedCategory.Q 𝒞₂
+                $₁ (⇓
+                      (HomologicalComplex.single_map_homological_complex F
+                        (ComplexShape.up ℤ)
+                        n).hom).app
+                    X
+              ≫ (⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ₄, ℓ₅, ℓ₆} 𝒞₂ n).inv).app (F.obj X)
+      unfolding CategoryStruct-comp map_derived_category_single_functor
+      map_derived_category_single_functor-hom-app X = idc _ _ _ _
+        where
+          idc :
+              {D : Type (ℓ₄ ⊔ ℓ₅)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄ ⊔ ℓ₅, ℓ₆} D⦄ {A B C E H : D}
+              (a : A ⟶⟨ 𝒟 ⟩ B) (b : B ⟶⟨ 𝒟 ⟩ C) (c : C ⟶⟨ 𝒟 ⟩ E) (d : E ⟶⟨ 𝒟 ⟩ H)
+              → a ≫ 𝟙⟨ 𝒟 ⟩ B ≫ b ≫ 𝟙⟨ 𝒟 ⟩ C ≫ c ≫ 𝟙⟨ 𝒟 ⟩ E ≫ d ≡ a ≫ b ≫ c ≫ d
+          idc ⦃𝒟⦄ {C} {E} a b c d =
+              rw (Category.id-comp (b ≫ 𝟙⟨ 𝒟 ⟩ C ≫ c ≫ 𝟙⟨ 𝒟 ⟩ E ≫ d),
+                  Category.id-comp (c ≫ 𝟙⟨ 𝒟 ⟩ E ≫ d), Category.id-comp d)
+                refl
+
+      pub map_derived_category_single_functor-inv-app : (X : C₁)
+          → (⇓ map_derived_category_single_functor.inv).app X
+            ≡ (⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ₄, ℓ₅, ℓ₆} 𝒞₂ n).hom).app (F.obj X)
+              ≫ DerivedCategory.Q 𝒞₂
+                $₁ (⇓
+                      (HomologicalComplex.single_map_homological_complex F
+                        (ComplexShape.up ℤ)
+                        n).inv).app
+                    X
+              ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).inv).app
+                  ((CochainComplex.single_functor 𝒞₁ n).obj X)
+              ≫ map_derived_category F
+                $₁ (⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ₁, ℓ₂, ℓ₃} 𝒞₁ n).inv).app X
+      unfolding CategoryStruct-comp map_derived_category_single_functor
+      map_derived_category_single_functor-inv-app X = idc _ _ _ _
+        where
+          idc :
+              {D : Type (ℓ₄ ⊔ ℓ₅)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄ ⊔ ℓ₅, ℓ₆} D⦄ {A B C E H : D}
+              (a : A ⟶⟨ 𝒟 ⟩ B) (b : B ⟶⟨ 𝒟 ⟩ C) (c : C ⟶⟨ 𝒟 ⟩ E) (d : E ⟶⟨ 𝒟 ⟩ H)
+              → (((((a ≫ 𝟙⟨ 𝒟 ⟩ B) ≫ b) ≫ 𝟙⟨ 𝒟 ⟩ C) ≫ c) ≫ 𝟙⟨ 𝒟 ⟩ E) ≫ d ≡ a ≫ b ≫ c ≫ d
+          idc a b c d =
+              rw (Category.comp-id a, Category.comp-id (a ≫ b), Category.comp-id ((a ≫ b) ≫ c))
+                (Category.assoc (a ≫ b) c d ∙ Category.assoc a b (c ≫ d))
+
+    instance pub linear_derived_category {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+        {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂}
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ (R : Type ℓ₇) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+        ⦃linRC₁ : Root.Linear R 𝒞₁⦄ ⦃linRC₂ : Root.Linear R 𝒞₂⦄ ⦃linRF : Linear R F⦄
+        → Linear R (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F)
+    linear_derived_category {derC₁} ⦃𝒞₂⦄ {derC₂} F R =
+        let instance iderC₂ = derC₂ in
+        (CategoryTheory.Localization.Functor-Linear_iff (DerivedCategory.Qh 𝒞₁ ⦃derC = derC₁⦄)
+            (HomotopyCategory.quasi_iso 𝒞₁ (ComplexShape.up ℤ)) _
+            (map_homotopy_category F (ComplexShape.up ℤ) ⋙ DerivedCategory.Qh 𝒞₂) _).0
+          (linear_comp (map_homotopy_category F (ComplexShape.up ℤ))
+            ⦃linRF = linear_map_homotopy_category F (ComplexShape.up ℤ)⦄ (DerivedCategory.Qh 𝒞₂))
+
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ (X : C₁) where
+      pub map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app :
+          (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).inv).app
+              ((HomologicalComplex.single 𝒞₁ (ComplexShape.up ℤ) 𝟘).obj X)
+            ≫ (⇓ (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F 𝟘).hom).app
+                X
+          ≡ DerivedCategory.Q 𝒞₂ $₁ (⇓ (map_cochain_complex_single_functor F 𝟘).hom).app X
+      unfolding map_cochain_complex_single_functor
+      map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app =
+          g (map_derived_category_single_functor-hom-app F (# 0) X)
+            (ap (Functor-map (map_derived_category F))
+                (DerivedCategory.single_functor_iso_comp_q-hom-app C₁ (# 0) X)
+              ∙ map-id (map_derived_category F) _)
+            (DerivedCategory.single_functor_iso_comp_q-inv-app C₂ (# 0) (F.obj X))
+            (Iso.inv-hom-id-app_assoc (map_derived_category_factors F) _ _)
+        where
+          g :
+              {A B Z : DerivedCategory 𝒞₂ ⦃derC = derC₂⦄}
+              {fi : A ⟶⟨ DerivedCategory.category C₂ ⟩ B} {y : B ⟶⟨ DerivedCategory.category C₂ ⟩ Z}
+              {u : B ⟶⟨ DerivedCategory.category C₂ ⟩ B} {fh : B ⟶⟨ DerivedCategory.category C₂ ⟩ A}
+              {qm : A ⟶⟨ DerivedCategory.category C₂ ⟩ Z}
+              {si : Z ⟶⟨ DerivedCategory.category C₂ ⟩ Z}
+              → y ≡ u ≫ fh ≫ qm ≫ si
+              → u ≡ 𝟙⟨ DerivedCategory.category C₂ ⟩ B
+              → si ≡ 𝟙⟨ DerivedCategory.category C₂ ⟩ Z
+              → fi ≫ fh ≫ qm ≡ qm
+              → fi ≫ y ≡ qm
+          g {Z = Z} {fh = fh} {qm = qm} hy hu hs hc = rw (hy, hu, hs,
+              Category.id-comp (fh ≫ qm ≫ 𝟙⟨ DerivedCategory.category C₂ ⟩ Z), Category.comp-id qm,
+              hc)
+
+      pub map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app_assoc :
+          {Z : DerivedCategory 𝒞₂}
+          (h : (DerivedCategory.single_functor 𝒞₂ 𝟘).obj (F.obj X) ⟶⟨ DerivedCategoryᶜ 𝒞₂ ⟩ Z)
+          → (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).inv).app
+                ((HomologicalComplex.single 𝒞₁ (ComplexShape.up ℤ) 𝟘).obj X)
+              ≫ (⇓
+                    (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                      𝟘).hom).app
+                  X
+              ≫ h
+            ≡ DerivedCategory.Q 𝒞₂ $₁ (⇓ (map_cochain_complex_single_functor F 𝟘).hom).app X ≫ h
+      map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker'
+              map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app h
+
+      pub map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app :
+          (⇓ (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F 𝟘).inv).app X
+            ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app
+                ((HomologicalComplex.single 𝒞₁ (ComplexShape.up ℤ) 𝟘).obj X)
+          ≡ DerivedCategory.Q 𝒞₂ $₁ (⇓ (map_cochain_complex_single_functor F 𝟘).inv).app X
+      unfolding CategoryStruct-comp CategoryStruct-id DerivedCategory.single_functor_iso_comp_q
+          map_derived_category_single_functor map_cochain_complex_single_functor
+      map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app =
+          gen _ _ _ _ (map-id (map_derived_category F) _) (
+            Iso.inv-hom-id-app (map_derived_category_factors F)
+              ((HomologicalComplex.single 𝒞₁ (ComplexShape.up ℤ) (# 0)).obj X))
+        where
+          gen :
+              {D : Type (ℓ₄ ⊔ ℓ₅)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄ ⊔ ℓ₅, ℓ₆} D⦄ {A B Cc : D}
+              (a : A ⟶⟨ 𝒟 ⟩ B) (fi : B ⟶⟨ 𝒟 ⟩ Cc) (fh : Cc ⟶⟨ 𝒟 ⟩ B) (m : Cc ⟶⟨ 𝒟 ⟩ Cc)
+              → m ≡ 𝟙⟨ 𝒟 ⟩ Cc
+              → fi ≫ fh ≡ 𝟙⟨ 𝒟 ⟩ B
+              → ((((((𝟙⟨ 𝒟 ⟩ A ≫ 𝟙⟨ 𝒟 ⟩ A) ≫ a) ≫ 𝟙⟨ 𝒟 ⟩ B) ≫ fi) ≫ 𝟙⟨ 𝒟 ⟩ Cc) ≫ m) ≫ fh ≡ a
+          gen a fi fh m hm h2 =
+              simp (hm, Category.assoc, h2, Category.comp-id, Category.id-comp) refl
+
+      pub map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app_assoc :
+          {Z : DerivedCategory 𝒞₂}
+          (h : (DerivedCategory.Q 𝒞₂).obj (
+              (map_homological_complex F (ComplexShape.up ℤ)).obj
+                ((HomologicalComplex.single 𝒞₁ (ComplexShape.up ℤ) 𝟘).obj X))
+            ⟶⟨ DerivedCategoryᶜ 𝒞₂ ⟩ Z)
+          → (⇓ (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F 𝟘).inv).app X
+              ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app
+                  ((HomologicalComplex.single 𝒞₁ (ComplexShape.up ℤ) 𝟘).obj X)
+              ≫ h
+            ≡ DerivedCategory.Q 𝒞₂ $₁ (⇓ (map_cochain_complex_single_functor F 𝟘).inv).app X ≫ h
+      map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker'
+              map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app h
+
+  mod _ {ℓ} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ where
+    mod _ {κ μ} ⦃𝒞₁ : Category {ℓ, κ} C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄
+        {derC₁ : HasDerivedCategory {ℓ, κ, μ} 𝒞₁} where
+      instance abbrev pub lifting_map_derived_category_id :
+          let instance iderC₁ = derC₁ in
+          CategoryTheory.Localization.Lifting
+            (DerivedCategory.Q 𝒞₁ ⦃derC = derC₁⦄)
+            (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+            (DerivedCategory.Q 𝒞₁ ⦃derC = derC₁⦄)
+            (map_derived_category (𝟭 𝒞₁))
+      lifting_map_derived_category_id =
+          let instance iderC₁ = derC₁ in
+          record {
+            iso =
+                map_derived_category_factors (𝟭 𝒞₁)
+                ≪≫ iso_whisker_right (map_homological_complex_id_iso 𝒞₁ (ComplexShape.up ℤ))
+                    (DerivedCategory.Q 𝒞₁)
+                ≪≫ left_unitor (DerivedCategory.Q 𝒞₁);
+          }
+
+      instance pub comm_shift_lifting_iso_derived_category_id :
+          let instance iderC₁ = derC₁ in
+          NatTrans.CommShift lifting_map_derived_category_id.iso.hom ℤ
+            ⦃csF₁A = CommShift.comp (DerivedCategory.Q 𝒞₁) (map_derived_category (𝟭 𝒞₁))⦄
+      comm_shift_lifting_iso_derived_category_id =
+          let instance a = derC₁ in
+          let instance b = comm_shift_map_cochain_complex (𝟭 𝒞₁) in
+          let Q = DerivedCategory.Q 𝒞₁ in
+          let u = ComplexShape.up ℤ in
+          let s = (map_homological_complex_id_iso 𝒞₁ u).hom in
+          let W = whisker_right s Q in
+          let l = (left_unitor Q).hom in
+          NatTrans.CommShift.comp (map_derived_category_factors (𝟭 𝒞₁)).hom (W ≫ l) ℤ ⦃csF₁A = _⦄
+            ⦃csF₂A = CommShift.comp (map_homological_complex (𝟭 𝒞₁) u) Q ⦃csFA = b⦄⦄
+            ⦃csτA = comm_shift_map_derived_category_factors (𝟭 𝒞₁)⦄
+            ⦃csτ'A = NatTrans.CommShift.comp W l ℤ
+              ⦃csF₁A = CommShift.comp (map_homological_complex (𝟭 𝒞₁) u) Q ⦃csFA = b⦄⦄
+              ⦃csF₂A = CommShift.comp (𝟭 (HomologicalComplexᶜ 𝒞₁ u)) Q ⦃csFA = CommShift.id _⦄⦄
+              ⦃csτA = NatTrans.CommShift.whisker_right s Q ℤ ⦃csF₁A = b⦄ ⦃csF₂A = CommShift.id _⦄
+                ⦃csτA = comm_shift_map_homological_complex_id_iso⦄⦄⦄
+
+    -- The functor `DerivedCategory C₁ ⥤ DerivedCategory C₁` induced by the identity
+    -- functor of `C₁` identifies to the identity functor of the derived category.
+    unfoldable pub map_derived_category_id_iso {κ μ} :
+        (𝒞₁ : Category {ℓ, κ} C₁) ⦃abC₁ : Abelian 𝒞₁⦄ ⦃derC₁ : HasDerivedCategory {ℓ, κ, μ} 𝒞₁⦄
+        → let instance i𝒞₁ = 𝒞₁ in
+          map_derived_category ⦃derC₂ = derC₁⦄ (𝟭 𝒞₁) ≅ᶠ 𝟭 (DerivedCategoryᶜ 𝒞₁)
+    map_derived_category_id_iso 𝒞₁ =
+        let instance i𝒞₁ = 𝒞₁ in
+        CategoryTheory.Localization.lift_nat_iso (DerivedCategory.Q 𝒞₁)
+          (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ)) (DerivedCategory.Q 𝒞₁)
+          (DerivedCategory.Q 𝒞₁) (map_derived_category (𝟭 𝒞₁)) (𝟭 (DerivedCategoryᶜ 𝒞₁))
+          ⦃h₁ = lifting_map_derived_category_id⦄
+          (Iso.refl (HomologicalComplexᶜ 𝒞₁ (ComplexShape.up ℤ) ⥤ᶜ DerivedCategoryᶜ 𝒞₁)
+            (DerivedCategory.Q 𝒞₁))
+
+    instance pub comm_shift_map_derived_category_id_iso {κ μ} :
+        ⦃𝒞₁ : Category {ℓ, κ} C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄ {derC₁ : HasDerivedCategory {ℓ, κ, μ} 𝒞₁}
+        → NatTrans.CommShift (map_derived_category_id_iso 𝒞₁ ⦃derC₁ = derC₁⦄).hom ℤ
+    unfolding CategoryTheory.Localization.lift_nat_iso map_derived_category_id_iso
+    comm_shift_map_derived_category_id_iso ⦃𝒞₁⦄ {derC₁} =
+        let instance iderC₁ = derC₁ in
+        NatTrans.CommShift.lift_nat_trans (DerivedCategory.Q 𝒞₁)
+          (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ)) ℤ (DerivedCategory.Q 𝒞₁)
+          (DerivedCategory.Q 𝒞₁) (map_derived_category (𝟭 𝒞₁)) (𝟭 (DerivedCategory.category C₁))
+          ⦃lifL = _⦄
+          (Iso.refl (HomologicalComplexᶜ 𝒞₁ (ComplexShape.up ℤ) ⥤ᶜ DerivedCategory.category C₁)
+            (DerivedCategory.Q 𝒞₁)).hom
+
+    mod _ {κ μ} ⦃𝒞₁ : Category {ℓ, κ} C₁⦄ ⦃abC₁ : Abelian 𝒞₁⦄
+        ⦃derC₁ : HasDerivedCategory {ℓ, κ, μ} 𝒞₁⦄ where
+      pub map_derived_category_id_iso-hom-app : (X : CochainComplex 𝒞₁ ℤ)
+          → (⇓ (map_derived_category_id_iso {κ, μ} 𝒞₁).hom).app ((DerivedCategory.Q 𝒞₁).obj X)
+            ≡ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₁⦄ (𝟭 𝒞₁)).hom).app X
+              ≫ DerivedCategory.Q 𝒞₁
+                $₁ (⇓ (map_homological_complex_id_iso 𝒞₁ (ComplexShape.up ℤ)).hom).app X
+      unfolding CategoryStruct-comp CategoryStruct-id CategoryTheory.Localization.lift_nat_iso
+          map_derived_category_id_iso
+      map_derived_category_id_iso-hom-app X =
+          CategoryTheory.Localization.lift_nat_trans-app (DerivedCategory.Q 𝒞₁)
+            (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ)) (DerivedCategory.Q 𝒞₁)
+            (DerivedCategory.Q 𝒞₁) (map_derived_category (𝟭 𝒞₁)) (𝟭 (DerivedCategory.category C₁))
+            ⦃lifL = lifting_map_derived_category_id⦄
+            (Iso.refl (HomologicalComplexᶜ 𝒞₁ (ComplexShape.up ℤ) ⥤ᶜ DerivedCategory.category C₁)
+              (DerivedCategory.Q 𝒞₁)).hom
+            X
+          ∙ h _ _
+        where
+          h :
+              {a b c : DerivedCategory 𝒞₁ ⦃derC = derC₁⦄} (f : a ⟶⟨ DerivedCategory.category C₁ ⟩ b)
+              (g : b ⟶⟨ DerivedCategory.category C₁ ⟩ c)
+              → (f ≫ (g ≫ 𝟙⟨ DerivedCategory.category C₁ ⟩ c))
+                  ≫ (𝟙⟨ DerivedCategory.category C₁ ⟩ c ≫ 𝟙⟨ DerivedCategory.category C₁ ⟩ c)
+                ≡ f ≫ g
+          h f g =
+              ap (CategoryStruct-comp (f ≫ (g ≫ 𝟙⟨ DerivedCategory.category C₁ ⟩ _)))
+                (Category.comp-id _)
+              ∙ Category.comp-id _
+              ∙ ap (CategoryStruct-comp f) (Category.comp-id g)
+
+      pub map_derived_category_id_iso-hom-app_assoc :
+          (X : CochainComplex 𝒞₁ ℤ) {Z : DerivedCategory 𝒞₁}
+          (h : (DerivedCategory.Q 𝒞₁).obj X ⟶⟨ DerivedCategoryᶜ 𝒞₁ ⟩ Z)
+          → (⇓ (map_derived_category_id_iso {κ, μ} 𝒞₁).hom).app ((DerivedCategory.Q 𝒞₁).obj X) ≫ h
+            ≡ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₁⦄ (𝟭 𝒞₁)).hom).app X
+              ≫ DerivedCategory.Q 𝒞₁
+                $₁ (⇓ (map_homological_complex_id_iso 𝒞₁ (ComplexShape.up ℤ)).hom).app X
+              ≫ h
+      map_derived_category_id_iso-hom-app_assoc X h =
+          Reassoc.eq-whisker' (map_derived_category_id_iso-hom-app X) h ∙ Category.assoc _ _ h
+
+      pub map_derived_category_id_iso-hom-app-single_functor-obj : (X : C₁)
+          → (⇓ (map_derived_category_id_iso {κ, μ} 𝒞₁).hom).app
+              ((DerivedCategory.single_functor 𝒞₁ 𝟘).obj X)
+            ≡ (⇓
+                  (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₁⦄
+                    (𝟭 𝒞₁)
+                    𝟘).hom).app
+                X
+      map_derived_category_id_iso-hom-app-single_functor-obj X =
+          map_derived_category_id_iso-hom-app _
+          ∙ sym (
+              map_derived_category_single_functor-hom-app (𝟭 𝒞₁) (# 0) X
+              ∙ k {G = map_derived_category (𝟭 𝒞₁)}
+                  (DerivedCategory.single_functor_iso_comp_q-hom-app C₁ (# 0) X)
+                  (ap (◌$₁◌ (DerivedCategory.Q 𝒞₁))
+                    (HomologicalComplex.single_map_homological_complex-id-hom-app _ (# 0) X))
+                  (DerivedCategory.single_functor_iso_comp_q-inv-app C₁ (# 0) X))
+        where
+          k :
+              {D : Type (ℓ ⊔ κ)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ ⊔ κ, μ} D⦄ {A B E : D} {G : 𝒟 ⥤ 𝒟}
+              {a : A ⟶⟨ 𝒟 ⟩ A} {f : G.obj A ⟶⟨ 𝒟 ⟩ B} {g g' : B ⟶⟨ 𝒟 ⟩ E} {c : E ⟶⟨ 𝒟 ⟩ E}
+              → a ≡ 𝟙⟨ 𝒟 ⟩ A
+              → g ≡ g'
+              → c ≡ 𝟙⟨ 𝒟 ⟩ E
+              → G $₁ a ≫ f ≫ g ≫ c ≡ f ≫ g'
+          k ha hg hc = rw (ha, hg, hc, map-id, Category.id-comp, Category.comp-id) refl
+
+      pub map_derived_category_id_iso-inv-app-single_functor-obj : (X : C₁)
+          → (⇓ (map_derived_category_id_iso {κ, μ} 𝒞₁).inv).app
+              ((DerivedCategory.single_functor 𝒞₁ 𝟘).obj X)
+            ≡ (⇓
+                  (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₁⦄
+                    (𝟭 𝒞₁)
+                    𝟘).inv).app
+                X
+      map_derived_category_id_iso-inv-app-single_functor-obj X =
+          let instance iX =
+            NatIso.hom_app_is_iso (map_derived_category_id_iso 𝒞₁ ⦃derC₁ = derC₁⦄)
+              ((DerivedCategory.single_functor 𝒞₁ (# 0)).obj X) in
+          (cancel_Epi (
+              (⇓ (map_derived_category_id_iso 𝒞₁ ⦃derC₁ = derC₁⦄).hom).app
+                ((DerivedCategory.single_functor 𝒞₁ (# 0)).obj X))).0
+            (rw (Iso.hom-inv-id-app, map_derived_category_id_iso-hom-app-single_functor-obj)
+              (simp Iso.hom-inv-id-app))
+
+  mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄
+      ⦃abC₁ : Abelian 𝒞₁⦄ where
+    instance abbrev pub lifting_map_derived_category_comp {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+        {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        {C₃ : Type ℓ₇} ⦃cC₃ : Coded C₃⦄ ⦃𝒞₃ : Category C₃⦄ ⦃abC₃ : Abelian 𝒞₃⦄
+        {derC₃ : HasDerivedCategory {ℓ₇, ℓ₈, ℓ₉} 𝒞₃} (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄
+        ⦃pflF : PreservesFiniteLimits F⦄ ⦃pfcF : PreservesFiniteColimits F⦄ (G : 𝒞₂ ⥤ 𝒞₃)
+        ⦃addG : Additive G⦄ ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄
+        → let instance iderC₃ = derC₃ in
+          CategoryTheory.Localization.Lifting
+            (DerivedCategory.Q 𝒞₁ ⦃derC = derC₁⦄)
+            (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+            (map_homological_complex F (ComplexShape.up ℤ)
+              ⋙ map_homological_complex G (ComplexShape.up ℤ)
+              ⋙ DerivedCategory.Q 𝒞₃ ⦃derC = derC₃⦄)
+            (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F ⋙ map_derived_category G)
+    lifting_map_derived_category_comp {derC₁} ⦃𝒞₂⦄ ⦃derC₂⦄ {derC₃} F G =
+        let instance iderC₃ = derC₃ in
         record {
-          functor = Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞);
-          map' =
-              unfold law in
-              le_refl (
-                MorphismProperty.inverse_image (quasi_iso 𝒞)
-                  (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)));
+          iso =
+              Iso.symm (
+                associator (DerivedCategory.Q 𝒞₁ ⦃derC = derC₁⦄)
+                  (map_derived_category ⦃derC₁ = derC₁⦄ F) (map_derived_category G))
+              ≪≫ iso_whisker_right (map_derived_category_factors ⦃derC₁ = derC₁⦄ F)
+                  (map_derived_category G)
+              ≪≫ associator (map_homological_complex F (ComplexShape.up ℤ)) (DerivedCategory.Q 𝒞₂)
+                  (map_derived_category G)
+              ≪≫ iso_whisker_left (map_homological_complex F (ComplexShape.up ℤ))
+                  (map_derived_category_factors G);
         }
 
-    pub localizer_morphism-functor {ℓ κ} :
-        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        → (localizer_morphism 𝒞).functor ≡ Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)
-    localizer_morphism-functor C = refl
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄}
+        ⦃cC₂ : Coded C₂⦄ ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄
+        ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄ {C₃ : Type ℓ₇} ⦃cC₃ : Coded C₃⦄
+        ⦃𝒞₃ : Category {ℓ₇, ℓ₈} C₃⦄ ⦃abC₃ : Abelian 𝒞₃⦄ where
+      pub comm_shift_lifting_iso_derived_category_comp {ℓ₉} :
+          {derC₃ : HasDerivedCategory {ℓ₇, ℓ₈, ℓ₉} 𝒞₃} (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄
+          ⦃pflF : PreservesFiniteLimits F⦄ ⦃pfcF : PreservesFiniteColimits F⦄ (G : 𝒞₂ ⥤ 𝒞₃)
+          ⦃addG : Additive G⦄ ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄
+          → let instance iderC₃ = derC₃ in
+            NatTrans.CommShift
+              (CategoryTheory.Localization.Lifting-iso
+                (DerivedCategory.Q 𝒞₁)
+                (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+                (map_homological_complex F (ComplexShape.up ℤ)
+                  ⋙ map_homological_complex G (ComplexShape.up ℤ)
+                  ⋙ DerivedCategory.Q 𝒞₃ ⦃derC = derC₃⦄)
+                (map_derived_category F ⋙ map_derived_category G)).hom
+              ℤ
+              ⦃csF₁A = CommShift.comp
+                (DerivedCategory.Q {ℓ₁, ℓ₂, ℓ₃} 𝒞₁)
+                (map_derived_category F ⋙ map_derived_category G)
+                ⦃csGA = CommShift.comp
+                  (map_derived_category ⦃derC₂ = derC₂⦄ F)
+                  (map_derived_category G)⦄⦄
+              ⦃csF₂A = CommShift.comp
+                (map_homological_complex F (ComplexShape.up ℤ))
+                (map_homological_complex G (ComplexShape.up ℤ) ⋙ DerivedCategory.Q 𝒞₃)
+                ⦃csFA = comm_shift_map_cochain_complex F⦄
+                ⦃csGA = CommShift.comp
+                  (map_homological_complex G (ComplexShape.up ℤ))
+                  (DerivedCategory.Q 𝒞₃)
+                  ⦃csFA = comm_shift_map_cochain_complex G⦄⦄⦄
+      comm_shift_lifting_iso_derived_category_comp {derC₃} F G =
+          let instance i = derC₃ in
+          let a = DerivedCategory.Q 𝒞₁ in
+          let b = DerivedCategory.Q 𝒞₂ in
+          let M = map_derived_category F in
+          let N = map_derived_category G in
+          let H = map_homological_complex F (ComplexShape.up ℤ) in
+          let instance j = comm_shift_map_cochain_complex F in
+          let instance e = CommShift.comp a M {A = ℤ} in
+          let instance f = CommShift.comp H b {A = ℤ} in
+          let instance g = CommShift.comp b N {A = ℤ} in
+          let p = CommShift.comp (a ⋙ M) N {A = ℤ} in
+          let r = CommShift.comp (H ⋙ b) N {A = ℤ} in
+          NatTrans.CommShift.comp _ _ ℤ ⦃csF₁A = _⦄ ⦃csF₂A = p⦄ ⦃csF₃A = _⦄
+            ⦃csτA = NatTrans.CommShift.of_iso_inv (associator a M N) ℤ ⦃csF₁A = p⦄ ⦃csF₂A = _⦄
+              ⦃cseA = NatTrans.CommShift.associator {F₁ = a} M N ℤ⦄⦄
+            ⦃csτ'A = NatTrans.CommShift.comp _ _ ℤ ⦃csF₁A = p⦄ ⦃csF₂A = r⦄ ⦃csF₃A = _⦄
+              ⦃csτA = NatTrans.CommShift.whisker_right (map_derived_category_factors F).hom N ℤ
+                ⦃csτA = comm_shift_map_derived_category_factors F⦄⦄
+              ⦃csτ'A = NatTrans.CommShift.comp _ _ ℤ ⦃csF₁A = r⦄
+                ⦃csF₂A = CommShift.comp H (b ⋙ N) {A = ℤ}⦄ ⦃csF₃A = _⦄
+                ⦃csτA = NatTrans.CommShift.associator {F₁ = H} b N ℤ⦄
+                ⦃csτ'A = NatTrans.CommShift.whisker_left {F₁ = H} _ _
+                  (map_derived_category_factors G).hom ℤ ⦃csG'A = _⦄
+                  ⦃csτ''A = comm_shift_map_derived_category_factors G⦄⦄⦄⦄
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      instance pub is_induced_quasi_iso : LocalizerMorphism.IsInduced (localizer_morphism 𝒞)
-      is_induced_quasi_iso = LocalizerMorphism.IsInduced.mk in_refl
+      -- If `F` and `G` are exact functors between abelian categories, the composition
+      -- of the induced functors on the derived category identifies to the functor
+      -- induced by `F ⋙ G`.
+      unfoldable pub map_derived_category_comp_iso {ℓ₉} :
+          ⦃derC₃ : HasDerivedCategory {ℓ₇, ℓ₈, ℓ₉} 𝒞₃⦄ (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄
+          ⦃pflF : PreservesFiniteLimits F⦄ ⦃pfcF : PreservesFiniteColimits F⦄ (G : 𝒞₂ ⥤ 𝒞₃)
+          ⦃addG : Additive G⦄ ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄
+          → map_derived_category ⦃derC₁ = derC₁⦄ F
+              ⋙ map_derived_category ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G
+            ≅ᶠ map_derived_category
+                (F ⋙ G)
+                ⦃addF = additive_comp F G⦄
+                ⦃pflF = comp_preserves_finite_limits F G⦄
+                ⦃pfcF = comp_preserves_finite_colimits F G⦄
+      map_derived_category_comp_iso ⦃derC₃⦄ F G =
+          let instance a = comp_preserves_finite_limits F G in
+          let instance b = comp_preserves_finite_colimits F G in
+          let instance c = additive_comp F G in
+          let instance d = preserves_zero_morphisms_comp F G in
+          let u = ComplexShape.up ℤ in
+          let Q = DerivedCategory.Q 𝒞₃ in
+          let M = map_homological_complex F u in
+          let N = map_homological_complex G u in
+          CategoryTheory.Localization.lift_nat_iso (DerivedCategory.Q 𝒞₁)
+            (HomologicalComplex.quasi_iso 𝒞₁ u) (M ⋙ N ⋙ Q) (map_homological_complex (F ⋙ G) u ⋙ Q)
+            _ _ ⦃h₁ = lifting_map_derived_category_comp F G⦄
+            (Iso.symm (associator M N Q)
+              ≪≫ iso_whisker_right (map_homological_complex_comp_iso {G = G} (Iso.refl _ (F ⋙ G)) u)
+                  Q)
 
-      pub injective_obj_is :
-          (K : Plus (InjectiveObjectᶜ 𝒞)) (n : ℤ) → CategoryTheory.Injective 𝒞 (K.obj.X n).obj
-      injective_obj_is K n = dec (ObjectProperty.FullSubcategory.property (K.obj.X n))
+    pub comm_shift_map_derived_category_comp_iso {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+        {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        {C₃ : Type ℓ₇} ⦃cC₃ : Coded C₃⦄ ⦃𝒞₃ : Category C₃⦄ ⦃abC₃ : Abelian 𝒞₃⦄
+        {derC₃ : HasDerivedCategory {ℓ₇, ℓ₈, ℓ₉} 𝒞₃} (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄
+        ⦃pflF : PreservesFiniteLimits F⦄ ⦃pfcF : PreservesFiniteColimits F⦄ (G : 𝒞₂ ⥤ 𝒞₃)
+        ⦃addG : Additive G⦄ ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄
+        → let instance iderC₁ = derC₁ in
+          let instance iderC₃ = derC₃ in
+          NatTrans.CommShift
+            (map_derived_category_comp_iso F G).hom
+            ℤ
+            ⦃csF₁A = CommShift.comp
+              (map_derived_category {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
+              (map_derived_category {ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉} G)⦄
+    unfolding CategoryTheory.Localization.lift_nat_iso map_derived_category_comp_iso
+    comm_shift_map_derived_category_comp_iso {derC₁} ⦃𝒞₃⦄ {derC₃} F G =
+        let instance a = derC₁ in
+        let instance b = derC₃ in
+        let instance c = comp_preserves_finite_limits F G in
+        let instance d = comp_preserves_finite_colimits F G in
+        let instance e = additive_comp F G in
+        let up = ComplexShape.up ℤ in
+        let HF = map_homological_complex F up in
+        let HG = map_homological_complex G up in
+        let Q = DerivedCategory.Q 𝒞₃ in
+        let sF = comm_shift_map_cochain_complex F in
+        let sG = comm_shift_map_cochain_complex G in
+        let sH = comm_shift_map_cochain_complex (F ⋙ G) in
+        let sFG = CommShift.comp HF HG ⦃csFA = sF⦄ ⦃csGA = sG⦄ in
+        let src = CommShift.comp HF (HG ⋙ Q) ⦃csFA = sF⦄ ⦃csGA = CommShift.comp HG Q ⦃csFA = sG⦄⦄ in
+        let mid = CommShift.comp (HF ⋙ HG) Q ⦃csFA = sFG⦄ in
+        let tgt = CommShift.comp _ Q ⦃csFA = sH⦄ in
+        NatTrans.CommShift.lift_nat_trans _ _ ℤ _ _ ⦃csF₁A = src⦄ ⦃csF₂A = tgt⦄ _ _ ⦃csF₁'A = _⦄
+          ⦃csLW = comm_shift_lifting_iso_derived_category_comp F G⦄
+          ⦃csLW' = CategoryTheory.Functor.comm_shift_lifting_iso_map_derived_category (F ⋙ G)⦄ _
+          ⦃csτA = NatTrans.CommShift.comp _ _ ℤ ⦃csF₁A = src⦄ ⦃csF₂A = mid⦄ ⦃csF₃A = tgt⦄
+            ⦃csτA = NatTrans.CommShift.of_iso_inv (associator HF HG Q) ℤ ⦃csF₁A = mid⦄ ⦃csF₂A = src⦄
+              ⦃cseA = NatTrans.CommShift.associator HG Q ℤ ⦃csF₁A = sF⦄ ⦃csGA = sG⦄⦄⦄
+            ⦃csτ'A = NatTrans.CommShift.whisker_right _ Q ℤ ⦃csF₁A = sFG⦄ ⦃csF₂A = sH⦄
+              ⦃csτA = comm_shift_map_homological_complex_comp_iso {F = F} {G = G} {H = F ⋙ G} _⦄⦄⦄
 
-      pub injective_x_int_obj_plus_fibrant_objects :
-          (K : FibrantObject (CochainComplex.Plusᶜ 𝒞)) (n : ℤ)
-          → CategoryTheory.Injective 𝒞 (K.obj.obj.X n)
-      unfolding fibrant_objects
-      injective_x_int_obj_plus_fibrant_objects K n =
-          (model_category_quillen-IsFibrant-iff K.obj).0 (recode K.property') n
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄}
+        ⦃cC₂ : Coded C₂⦄ ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄
+        ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄ {C₃ : Type ℓ₇} ⦃cC₃ : Coded C₃⦄
+        ⦃𝒞₃ : Category {ℓ₇, ℓ₈} C₃⦄ ⦃abC₃ : Abelian 𝒞₃⦄ ⦃derC₃ : HasDerivedCategory {ℓ₇, ℓ₈, ℓ₉} 𝒞₃⦄
+        (F : 𝒞₁ ⥤ 𝒞₂) ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ (G : 𝒞₂ ⥤ 𝒞₃) ⦃addG : Additive G⦄
+        ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄ where
+      pub map_derived_category_comp_iso-hom-app-Q-obj : (X : CochainComplex 𝒞₁ ℤ)
+          → let instance i = comp_preserves_finite_limits F G in
+            let instance j = comp_preserves_finite_colimits F G in
+            let instance k = additive_comp F G in
+            (⇓
+                (map_derived_category_comp_iso ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ ⦃derC₃ = derC₃⦄ F
+                  G).hom).app
+              ((DerivedCategory.Q 𝒞₁).obj X)
+            ≡ map_derived_category G
+                $₁ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app X
+              ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G).hom).app
+                  ((map_homological_complex F (ComplexShape.up ℤ)).obj X)
+              ≫ DerivedCategory.Q 𝒞₃
+                $₁ (⇓
+                      (map_homological_complex_comp_iso {G = G}
+                        (Iso.refl (𝒞₁ ⥤ᶜ 𝒞₃) (F ⋙ G))
+                        (ComplexShape.up ℤ)).hom).app
+                    X
+              ≫ (⇓ (map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₃⦄ (F ⋙ G)).inv).app X
+      unfolding CategoryStruct-comp CategoryTheory.Localization.lift_nat_iso
+          map_derived_category_comp_iso
+      map_derived_category_comp_iso-hom-app-Q-obj X =
+          let instance a = comp_preserves_finite_limits F G in
+          let instance b = comp_preserves_finite_colimits F G in
+          let instance c =
+            lifting_map_derived_category_comp {derC₁ = derC₁} ⦃derC₂ = derC₂⦄ {derC₃ = derC₃} F G in
+          let instance d = additive_comp F G in
+          let instance e = preserves_zero_morphisms_comp F G in
+          let u = ComplexShape.up ℤ in
+          let Q = DerivedCategory.Q 𝒞₃ ⦃derC = derC₃⦄ in
+          CategoryTheory.Localization.lift_nat_trans-app (DerivedCategory.Q 𝒞₁ ⦃derC = derC₁⦄)
+            (HomologicalComplex.quasi_iso 𝒞₁ u) _ _
+            (map_derived_category F ⋙ map_derived_category G) (map_derived_category (F ⋙ G))
+            (Iso.symm (associator (map_homological_complex F u) (map_homological_complex G u) Q)
+              ≪≫ iso_whisker_right
+                  (map_homological_complex_comp_iso {F = F} {G = G} (Iso.refl (𝒞₁ ⥤ᶜ 𝒞₃) (F ⋙ G)) u)
+                  Q).hom
+            X
+          ∙ h _ _ _ _
+        where
+          h :
+              {O : Type (ℓ₇ ⊔ ℓ₈)} ⦃cO : Coded O⦄ ⦃𝒪 : Category {ℓ₇ ⊔ ℓ₈, ℓ₉} O⦄ {A B C D E : O}
+              (p : A ⟶⟨ 𝒪 ⟩ B) (q : B ⟶⟨ 𝒪 ⟩ C) (r : C ⟶⟨ 𝒪 ⟩ D) (s : D ⟶⟨ 𝒪 ⟩ E)
+              → (𝟙⟨ 𝒪 ⟩ A ≫ p ≫ 𝟙⟨ 𝒪 ⟩ B ≫ q) ≫ (𝟙⟨ 𝒪 ⟩ C ≫ r) ≫ s ≡ p ≫ q ≫ r ≫ s
+          h p q r s = simp (Category.id-comp, Category.assoc)
 
-    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      pub fibrant_object_equivalence-map-fibrant_objects : (K : Plus (InjectiveObjectᶜ 𝒞))
-          → El (
-              fibrant_objects
-                (CochainComplex.Plusᶜ 𝒞)
-                ⦃terC = has_limits_of_shape_discrete (Plus 𝒞) (PEmpty {0})⦄
-                ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj K))
-      unfolding fibrant_objects
-      fibrant_object_equivalence-map-fibrant_objects K = enc (
-          (model_category_quillen-IsFibrant-iff
-              ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj K)).1
-            (injective_obj_is K))
+      pub map_derived_category_comp_iso-hom-app-comp-map_derived_category_single_functor-hom-app :
+          (X : C₁) (n : ℤ)
+          → let instance i = comp_preserves_finite_limits F G in
+            let instance j = comp_preserves_finite_colimits F G in
+            let instance k = additive_comp F G in
+            (⇓
+                  (map_derived_category_comp_iso ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ ⦃derC₃ = derC₃⦄ F
+                    G).hom).app
+                ((DerivedCategory.single_functor 𝒞₁ n).obj X)
+              ≫ (⇓
+                    (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₃⦄
+                      (F ⋙ G)
+                      n).hom).app
+                  X
+            ≡ map_derived_category G
+                $₁ (⇓
+                      (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                        n).hom).app
+                    X
+              ≫ (⇓
+                    (map_derived_category_single_functor ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G
+                      n).hom).app
+                  (F.obj X)
+      map_derived_category_comp_iso-hom-app-comp-map_derived_category_single_functor-hom-app X n =
+          let instance i = comp_preserves_finite_limits F G in
+          let instance j = comp_preserves_finite_colimits F G in
+          let instance k = additive_comp F G in
+          let a = derC₁ in
+          let b = derC₂ in
+          let c = derC₃ in
+          let Y = (CochainComplex.single_functor 𝒞₁ n).obj X in
+          let S = ComplexShape.up ℤ in
+          let Q = DerivedCategory.Q 𝒞₃ ⦃derC = c⦄ in
+          let M = map_derived_category ⦃derC₁ = b⦄ ⦃derC₂ = c⦄ G in
+          H (map_derived_category_single_functor-hom-app ⦃derC₂ = c⦄ (F ⋙ G) n X)
+            (NatTrans.naturality_assoc
+              (⇓ (map_derived_category_comp_iso ⦃derC₁ = a⦄ ⦃derC₂ = b⦄ ⦃derC₃ = c⦄ F G).hom)
+              ((⇓ (DerivedCategory.single_functor_iso_comp_q 𝒞₁ ⦃derC = a⦄ n).hom).app X) _)
+            (Up.ExactFunctor.Functor.map_derived_category_comp_iso-hom-app-Q-obj ⦃derC₁ = a⦄
+              ⦃derC₂ = b⦄ ⦃derC₃ = c⦄ F G Y)
+            (Iso.inv-hom-id-app_assoc (map_derived_category_factors ⦃derC₁ = a⦄ ⦃derC₂ = c⦄ (F ⋙ G))
+              Y _)
+            (sym (map-comp Q _ _)
+              ∙ ap (Q $₁◌) (
+                  ap₂ ◌≫◌ refl
+                    (HomologicalComplex.single_map_homological_complex-comp-hom-app F G S n X)
+                  ∙ Iso.hom-inv-id-app_assoc
+                      (map_homological_complex_comp_iso {F = F} {G = G} (Iso.refl _ (F ⋙ G)) S) Y _)
+              ∙ map-comp Q _ _)
+            (ap (M $₁◌) (map_derived_category_single_functor-hom-app ⦃derC₂ = b⦄ F n X)
+              ∙ map-comp M _ _
+              ∙ ap₂ ◌≫◌ refl (map-comp M _ _ ∙ ap₂ ◌≫◌ refl (map-comp M _ _)))
+            (map_derived_category_single_functor-hom-app ⦃derC₂ = c⦄ G n (F.obj X))
+            (sym (map-comp M _ _)
+              ∙ ap (M $₁◌) (
+                  Iso.inv-hom-id-app (DerivedCategory.single_functor_iso_comp_q 𝒞₂ ⦃derC = b⦄ n)
+                    (F.obj X))
+              ∙ map-id M _)
+            (NatTrans.naturality_assoc
+              (⇓ (map_derived_category_factors ⦃derC₁ = b⦄ ⦃derC₂ = c⦄ G).hom)
+              ((⇓ (HomologicalComplex.single_map_homological_complex F S n).hom).app X) _)
+        where
+          H :
+              {O : Type (ℓ₇ ⊔ ℓ₈)} ⦃cO : Coded O⦄ ⦃𝒪 : Category {ℓ₇ ⊔ ℓ₈, ℓ₉} O⦄
+              {P A B I C J D E K L M N : O} {k : P ⟶⟨ 𝒪 ⟩ K} {e : K ⟶⟨ 𝒪 ⟩ E} {f : E ⟶⟨ 𝒪 ⟩ N}
+              {g : D ⟶⟨ 𝒪 ⟩ M} {s : M ⟶⟨ 𝒪 ⟩ N} {l : K ⟶⟨ 𝒪 ⟩ N} {z : P ⟶⟨ 𝒪 ⟩ A} {q : A ⟶⟨ 𝒪 ⟩ E}
+              {a : A ⟶⟨ 𝒪 ⟩ B} {b : B ⟶⟨ 𝒪 ⟩ C} {c : C ⟶⟨ 𝒪 ⟩ D} {d : D ⟶⟨ 𝒪 ⟩ E} {u : C ⟶⟨ 𝒪 ⟩ J}
+              {v : J ⟶⟨ 𝒪 ⟩ M} {x : P ⟶⟨ 𝒪 ⟩ L} {p : L ⟶⟨ 𝒪 ⟩ N} {y : B ⟶⟨ 𝒪 ⟩ I} {t : I ⟶⟨ 𝒪 ⟩ L}
+              {r : L ⟶⟨ 𝒪 ⟩ I} {w : I ⟶⟨ 𝒪 ⟩ N}
+              → l ≡ e ≫ f
+              → z ≫ q ≫ f ≡ k ≫ e ≫ f
+              → q ≡ a ≫ b ≫ c ≫ d
+              → d ≫ f ≡ g ≫ s
+              → c ≫ g ≡ u ≫ v
+              → x ≡ z ≫ a ≫ y ≫ t
+              → p ≡ r ≫ w
+              → t ≫ r ≡ 𝟙⟨ 𝒪 ⟩ I
+              → y ≫ w ≡ b ≫ u ≫ v ≫ s
+              → k ≫ l ≡ x ≫ p
+          H {s = s} {w = w} a b c d e f g h i =
+              rw (a, ← b, c, f, g)
+                (simp (Category.assoc, d,
+                    sym (Category.assoc _ _ s) ∙ ap (◌≫ s) e ∙ Category.assoc _ _ s,
+                    sym (Category.assoc _ _ w) ∙ ap (◌≫ w) h ∙ Category.id-comp w, i)
+                  refl)
 
-      pub fibrant_object_equivalence-lift-mem-plus : (X : FibrantObject (CochainComplex.Plusᶜ 𝒞))
-          → El (
-              plus (InjectiveObjectᶜ 𝒞) (
-                (HomologicalComplex.lift_functor_object_property
-                    (is_injective 𝒞)
-                    (FibrantObject.ι (CochainComplex.Plusᶜ 𝒞) ⋙ ι 𝒞)
-                    λ K n. enc (injective_x_int_obj_plus_fibrant_objects K n)).obj
-                  X))
-      unfolding plus
-      fibrant_object_equivalence-lift-mem-plus X = obtain (out_ex X.obj.property') λ n h. in_ex n (
-          enc (
-            (IsStrictlyGe.map_homological_complex-obj_iff
-                ((HomologicalComplex.lift_functor_object_property (is_injective 𝒞)
-                    (FibrantObject.ι
-                        (FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞))
-                      ⋙ ι 𝒞)
-                    λ K n. enc (injective_x_int_obj_plus_fibrant_objects K n)).obj
-                  (record {
-                    obj = record { obj = X.obj.obj; property' = in_ex n h };
-                    property' = X.property';
-                  }))
-                (InjectiveObject.ι 𝒞) n).0
-              (dec h)))
+      pub map_derived_category_comp_iso-hom-app-comp-map_derived_category_single_functor-hom-app_assoc :
+          (X : C₁) (n : ℤ) {Z : DerivedCategory 𝒞₃}
+          (h : (DerivedCategory.single_functor 𝒞₃ n).obj (G.obj (F.obj X))
+            ⟶⟨ DerivedCategoryᶜ 𝒞₃ ⟩ Z)
+          → let instance i = comp_preserves_finite_limits F G in
+            let instance j = comp_preserves_finite_colimits F G in
+            let instance k = additive_comp F G in
+            (⇓
+                  (map_derived_category_comp_iso ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ ⦃derC₃ = derC₃⦄ F
+                    G).hom).app
+                ((DerivedCategory.single_functor 𝒞₁ n).obj X)
+              ≫ (⇓
+                    (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₃⦄
+                      (F ⋙ G)
+                      n).hom).app
+                  X
+              ≫ h
+            ≡ map_derived_category G
+                $₁ (⇓
+                      (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                        n).hom).app
+                    X
+              ≫ (⇓
+                    (map_derived_category_single_functor ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G
+                      n).hom).app
+                  (F.obj X)
+              ≫ h
+      map_derived_category_comp_iso-hom-app-comp-map_derived_category_single_functor-hom-app_assoc X
+            n h =
+          simp Category.assoc at (
+            Reassoc.eq-whisker'
+              (map_derived_category_comp_iso-hom-app-comp-map_derived_category_single_functor-hom-app
+                X n)
+              h)
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ where
-      -- The equivalence between `CochainComplex.Plus (InjectiveObject C)`
-      -- and the category of fibrant object in `CochainComplex.Plus C` for the
-      -- Quillen model category structure.
-      unfoldable pub fibrant_object_equivalence :
-          CochainComplex.Plusᶜ (InjectiveObjectᶜ 𝒞) ≌ FibrantObjectᶜ (CochainComplex.Plusᶜ 𝒞)
-      fibrant_object_equivalence =
-          let instance i𝒞 = 𝒞 in
-          record {
-            functor =
-                ObjectProperty.lift _ (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞))
-                  (fibrant_object_equivalence-map-fibrant_objects C);
-            inverse =
-                ObjectProperty.lift _
-                  (HomologicalComplex.lift_functor_object_property (is_injective 𝒞)
-                    (FibrantObject.ι _ ⦃terC = has_limits_of_shape_discrete (Plus 𝒞) PEmpty⦄ ⋙ ι 𝒞)
-                    λ K n. enc (injective_x_int_obj_plus_fibrant_objects K n))
-                  (fibrant_object_equivalence-lift-mem-plus C);
-            unit_iso = Iso.refl _ _;
-            counit_iso = Iso.refl _ _;
-            functor_unit_iso_comp' =
-                unfold CategoryStruct-comp CategoryStruct-id HomologicalComplex.comp
-                  HomologicalComplex.id in
-                λ X. in_eq (
-                  ObjectProperty.hom_ext _ (
-                    ObjectProperty.hom_ext _
-                      (HomologicalComplex.hom_ext _ _ λ _. Category.comp-id _)));
-          }
+      pub map_derived_category_single_functor-inv-app-comp-map_derived_category_comp_iso-inv-app :
+          (X : C₁)
+          → let instance i = comp_preserves_finite_limits F G in
+            let instance j = comp_preserves_finite_colimits F G in
+            let instance k = additive_comp F G in
+            (⇓
+                  (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₃⦄
+                    (F ⋙ G)
+                    𝟘).inv).app
+                X
+              ≫ (⇓
+                    (map_derived_category_comp_iso ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ ⦃derC₃ = derC₃⦄ F
+                      G).inv).app
+                  ((DerivedCategory.single_functor 𝒞₁ 𝟘).obj X)
+            ≡ (⇓ (map_derived_category_single_functor ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G 𝟘).inv).app
+                (F.obj X)
+              ≫ map_derived_category G
+                $₁ (⇓
+                      (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                        𝟘).inv).app
+                    X
+      map_derived_category_single_functor-inv-app-comp-map_derived_category_comp_iso-inv-app X =
+          let instance ipflG = comp_preserves_finite_limits F G in
+          let instance ipfcG = comp_preserves_finite_colimits F G in
+          let instance iaddG = additive_comp F G in
+          let α = map_derived_category_single_functor ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G (# 0) in
+          let β = map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F (# 0) in
+          let M = map_derived_category ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G in
+          let instance iX = NatIso.hom_app_is_iso α (F.obj X) in
+          let instance iX' = NatIso.hom_app_is_iso β X in
+          let instance iM = map_is_iso M ((⇓ β.hom).app X) in
+          (cancel_Epi ((⇓ α.hom).app (F.obj X))).0 (
+            (cancel_Epi (M $₁ (⇓ β.hom).app X)).0 (
+              simp
+                (← Up.ExactFunctor.Functor.map_derived_category_comp_iso-hom-app-comp-map_derived_category_single_functor-hom-app_assoc,
+                  Iso.hom-inv-id-app_assoc (
+                    map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₃⦄ (F ⋙ G)
+                      (# 0)),
+                  Iso.hom-inv-id-app (
+                    map_derived_category_comp_iso ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ ⦃derC₃ = derC₃⦄ F
+                      G),
+                  Iso.hom-inv-id-app_assoc α, ← map-comp M, Iso.hom-inv-id-app β, map-id M)
+                refl))
 
-      -- The localizer morphism (relative to quasi-isomorphisms) that is
-      -- given by the equivalence of categories
-      -- `CochainComplex.Plus (InjectiveObject C) ≌ FibrantObject (Plus C)`.
-      abbrev pub fibrant_object_localizer_morphism :
-          let instance i𝒞 = 𝒞 in
-          LocalizerMorphism
-            (MorphismProperty.inverse_image
-              (quasi_iso 𝒞)
-              (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)))
-            (weak_equivalences (FibrantObjectᶜ (CochainComplex.Plusᶜ 𝒞)))
-      fibrant_object_localizer_morphism = record {
-        functor = (fibrant_object_equivalence).functor;
-        map' =
-            unfold MorphismProperty.inverse_image
-              Up.DerivabilityStructureInjectives.CochainComplex.Plus.fibrant_object_equivalence
-              weak_equivalences in
-            le_refl _;
-      }
+      pub map_derived_category_single_functor-inv-app-comp-map_derived_category_comp_iso-inv-app_assoc :
+          (X : C₁) {Z : DerivedCategory 𝒞₃}
+          (h : (map_derived_category G).obj
+              ((map_derived_category F).obj ((DerivedCategory.single_functor 𝒞₁ 𝟘).obj X))
+            ⟶⟨ DerivedCategoryᶜ 𝒞₃ ⟩ Z)
+          → let instance i = comp_preserves_finite_limits F G in
+            let instance j = comp_preserves_finite_colimits F G in
+            let instance k = additive_comp F G in
+            (⇓
+                  (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₃⦄
+                    (F ⋙ G)
+                    𝟘).inv).app
+                X
+              ≫ (⇓
+                    (map_derived_category_comp_iso ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ ⦃derC₃ = derC₃⦄ F
+                      G).inv).app
+                  ((DerivedCategory.single_functor 𝒞₁ 𝟘).obj X)
+              ≫ h
+            ≡ (⇓ (map_derived_category_single_functor ⦃derC₁ = derC₂⦄ ⦃derC₂ = derC₃⦄ G 𝟘).inv).app
+                (F.obj X)
+              ≫ map_derived_category G
+                $₁ (⇓
+                      (map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                        𝟘).inv).app
+                    X
+              ≫ h
+      map_derived_category_single_functor-inv-app-comp-map_derived_category_comp_iso-inv-app_assoc X
+            h =
+          simp Category.assoc at (
+            Reassoc.eq-whisker'
+              (map_derived_category_single_functor-inv-app-comp-map_derived_category_comp_iso-inv-app
+                X)
+              h)
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      instance pub is_induced_injective_object :
-          LocalizerMorphism.IsInduced (fibrant_object_localizer_morphism 𝒞)
-      unfolding fibrant_object_equivalence MorphismProperty.inverse_image weak_equivalences
-      is_induced_injective_object = LocalizerMorphism.IsInduced.intro refl
+pub from Functor use
+    is_triangulated_derived_category as Functor-is_triangulated_derived_category,
+    linear_derived_category as Functor-linear_derived_category,
+    lifting_map_derived_category_id as Functor-lifting_map_derived_category_id,
+    comm_shift_lifting_iso_derived_category_id as Functor-comm_shift_lifting_iso_derived_category_id,
+    comm_shift_map_derived_category_id_iso as Functor-comm_shift_map_derived_category_id_iso,
+    lifting_map_derived_category_comp as Functor-lifting_map_derived_category_comp
 
-      instance pub is_right_derivability_structure : ⦃eiC : EnoughInjectives 𝒞⦄
-          → LocalizerMorphism.IsRightDerivabilityStructure (localizer_morphism 𝒞)
-      unfolding fibrant_object_equivalence FibrantObject.localizer_morphism weak_equivalences
-      is_right_derivability_structure =
-          (LocalizerMorphism.IsRightDerivabilityStructure.iff_of_equivalences
-              {L = fibrant_object_localizer_morphism 𝒞} {R = LocalizerMorphism.id _}
-              ⦃equL = Equivalence.is_equivalence_functor (fibrant_object_equivalence 𝒞)⦄
-              (Iso.refl _ _)).1
-            FibrantObject.is_right_derivability_structure
+pub mod NatTrans where
+  mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄
+      ⦃abC₁ : Abelian 𝒞₁⦄ where
+    -- A natural transformation between exact functors between abelian categories
+    -- induces a natural transformation between the corresponding induced functors
+    -- on the derived categories.
+    unfoldable pub map_derived_category {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        {F : 𝒞₁ ⥤ 𝒞₂} ⦃addF : Functor.Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ {G : 𝒞₁ ⥤ 𝒞₂} ⦃addG : Functor.Additive G⦄
+        ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄ (τ : F ⟹ G)
+        → Functor.map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+          ⟹ Functor.map_derived_category G
+    map_derived_category ⦃𝒞₂⦄ {F} {G} τ =
+        CategoryTheory.Localization.lift_nat_trans (DerivedCategory.Q 𝒞₁)
+          (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+          (Functor.map_homological_complex F (ComplexShape.up ℤ) ⋙ DerivedCategory.Q 𝒞₂)
+          (Functor.map_homological_complex G (ComplexShape.up ℤ) ⋙ DerivedCategory.Q 𝒞₂)
+          (Functor.map_derived_category F) (Functor.map_derived_category G)
+          (Functor.whisker_right (map_homological_complex τ (ComplexShape.up ℤ))
+            (DerivedCategory.Q 𝒞₂))
 
-      instance pub has_right_resolutions_arrow_injective : ⦃eiC : EnoughInjectives 𝒞⦄
-          → LocalizerMorphism.HasRightResolutions (LocalizerMorphism.arrow (localizer_morphism 𝒞))
-      unfolding fibrant_object_equivalence FibrantObject.localizer_morphism weak_equivalences
-      has_right_resolutions_arrow_injective =
-          (LocalizerMorphism.HasRightResolutions.arrow_iff_of_equivalences
-              {L = fibrant_object_localizer_morphism 𝒞} {R = LocalizerMorphism.id _}
-              {B = FibrantObject.localizer_morphism _}
-              ⦃equL = Equivalence.is_equivalence_functor (fibrant_object_equivalence 𝒞)⦄
-              (Iso.refl _ _)).1
-            FibrantObject.has_right_resolutions_arrow_arrow
+    instance pub comm_shift_derived_category {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁} {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ {derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂}
+        {F : 𝒞₁ ⥤ 𝒞₂} ⦃addF : Functor.Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ {G : 𝒞₁ ⥤ 𝒞₂} ⦃addG : Functor.Additive G⦄
+        ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄ (τ : F ⟹ G)
+        → CommShift (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ τ) ℤ
+    unfolding map_derived_category
+    comm_shift_derived_category {derC₁} ⦃𝒞₂⦄ {derC₂} {F} {G} τ =
+        let instance a = derC₁ in
+        let instance b = derC₂ in
+        let instance c = Functor.comm_shift_map_cochain_complex F in
+        let instance d = Functor.comm_shift_map_cochain_complex G in
+        let u = ComplexShape.up ℤ in
+        let Q = DerivedCategory.Q 𝒞₂ in
+        CommShift.lift_nat_trans (DerivedCategory.Q 𝒞₁) (HomologicalComplex.quasi_iso 𝒞₁ u) ℤ
+          (Functor.map_homological_complex F u ⋙ Q) (Functor.map_homological_complex G u ⋙ Q)
+          ⦃csF₁A = Functor.CommShift.comp (Functor.map_homological_complex F u) Q⦄
+          ⦃csF₂A = Functor.CommShift.comp (Functor.map_homological_complex G u) Q⦄
+          (Functor.map_derived_category F) (Functor.map_derived_category G)
+          ⦃csLW = CategoryTheory.Functor.comm_shift_lifting_iso_map_derived_category F⦄
+          ⦃csLW' = CategoryTheory.Functor.comm_shift_lifting_iso_map_derived_category G⦄
+          (Functor.whisker_right (map_homological_complex τ u) Q)
+          ⦃csτA = CommShift.whisker_right (map_homological_complex τ u) Q ℤ
+            ⦃csτA = Functor.comm_shift_nat_trans_map_homological_complex τ⦄⦄
 
-  from Plus use
-      is_induced_quasi_iso as Plus-is_induced_quasi_iso,
-      is_induced_injective_object as Plus-is_induced_injective_object,
-      is_right_derivability_structure as Plus-is_right_derivability_structure,
-      has_right_resolutions_arrow_injective as Plus-has_right_resolutions_arrow_injective
+    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃derC₁ : HasDerivedCategory {ℓ₁, ℓ₂, ℓ₃} 𝒞₁⦄ {C₂ : Type ℓ₄} ⦃cC₂ : Coded C₂⦄
+        ⦃𝒞₂ : Category {ℓ₄, ℓ₅} C₂⦄ ⦃abC₂ : Abelian 𝒞₂⦄ ⦃derC₂ : HasDerivedCategory {ℓ₄, ℓ₅, ℓ₆} 𝒞₂⦄
+        {F : 𝒞₁ ⥤ 𝒞₂} ⦃addF : Functor.Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ {G : 𝒞₁ ⥤ 𝒞₂} ⦃addG : Functor.Additive G⦄
+        ⦃pflG : PreservesFiniteLimits G⦄ ⦃pfcG : PreservesFiniteColimits G⦄ (τ : F ⟹ G) where
+      pub map_derived_category-app-Q-obj : (X : CochainComplex 𝒞₁ ℤ)
+          → (⇓ (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ τ)).app
+              ((DerivedCategory.Q 𝒞₁).obj X)
+            ≡ (⇓ (Functor.map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app X
+              ≫ DerivedCategory.Q 𝒞₂ $₁ (⇓ (map_homological_complex τ (ComplexShape.up ℤ))).app X
+              ≫ (⇓ (Functor.map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ G).inv).app
+                  X
+      unfolding map_derived_category
+      map_derived_category-app-Q-obj X =
+          CategoryTheory.Localization.lift_nat_trans-app (DerivedCategory.Q 𝒞₁)
+            (HomologicalComplex.quasi_iso 𝒞₁ (ComplexShape.up ℤ))
+            {E = DerivedCategory 𝒞₂ ⦃derC = derC₂⦄}
+            (Functor.map_homological_complex F (ComplexShape.up ℤ) ⋙ DerivedCategory.Q 𝒞₂)
+            (Functor.map_homological_complex G (ComplexShape.up ℤ) ⋙ DerivedCategory.Q 𝒞₂)
+            (Functor.map_derived_category F) (Functor.map_derived_category G)
+            (Functor.whisker_right (map_homological_complex τ (ComplexShape.up ℤ))
+              (DerivedCategory.Q 𝒞₂))
+            X
 
-pub from CochainComplex.Plus use
-    is_induced_quasi_iso as CochainComplex-Plus-is_induced_quasi_iso,
-    is_induced_injective_object as CochainComplex-Plus-is_induced_injective_object,
-    is_right_derivability_structure as CochainComplex-Plus-is_right_derivability_structure,
-    has_right_resolutions_arrow_injective as CochainComplex-Plus-has_right_resolutions_arrow_injective
+      pub map_derived_category-app-Q-obj_assoc :
+          (X : CochainComplex 𝒞₁ ℤ) {Z : DerivedCategory 𝒞₂}
+          (h : (Functor.map_derived_category G).obj ((DerivedCategory.Q 𝒞₁).obj X)
+            ⟶⟨ DerivedCategoryᶜ 𝒞₂ ⟩ Z)
+          → (⇓ (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ τ)).app
+                ((DerivedCategory.Q 𝒞₁).obj X)
+              ≫ h
+            ≡ (⇓ (Functor.map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F).hom).app X
+              ≫ DerivedCategory.Q 𝒞₂ $₁ (⇓ (map_homological_complex τ (ComplexShape.up ℤ))).app X
+              ≫ (⇓ (Functor.map_derived_category_factors ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ G).inv).app
+                  X
+              ≫ h
+      map_derived_category-app-Q-obj_assoc X h =
+          Reassoc.eq-whisker' (map_derived_category-app-Q-obj X) h
+          ∙ Category.assoc _ _ h
+          ∙ ap (◌≫◌ _) (Category.assoc _ _ h)
 
-pub mod HomotopyCategory where
-  pub mod Plus where
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      -- The localizer morphism that is given by the "inclusion functor"
-      -- `HomotopyCategory.Plus (InjectiveObject C) ⥤ Plus C`.
-      -- The target category is equipped with the class of quasi-isomorphisms while
-      -- the source category `HomotopyCategory.Plus (InjectiveObject C)` is equipped
-      -- with the class of isomorphisms (which is exactly the same as quasi-isomorphisms).
-      abbrev pub localizer_morphism {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-          → LocalizerMorphism
-              (MorphismProperty.isomorphisms (HomotopyCategory.Plusᶜ (InjectiveObjectᶜ 𝒞)))
-              (quasi_iso 𝒞)
-      localizer_morphism 𝒞 =
-          let instance i𝒞 = 𝒞 in
-          record {
-            functor = Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞);
-            map' =
-                unfold quasi_iso MorphismProperty.inverse_image ◌≤ᵖ◌ in
-                let instance i𝒞 = 𝒞 in
-                in_all₄ λ _ _ f hf. (mem-quasi_iso_iff _).1 λ n.
-                  Functor.map_is_iso (homology_functor 𝒞 (ComplexShape.up ℤ) n)
-                    (ι 𝒞 $₁ Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞) $₁ f)
-                    ⦃isof = Functor.map_is_iso (ι 𝒞)
-                      (Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞) $₁ f)
-                      ⦃isof = Functor.map_is_iso
-                        (Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞)) f
-                        ⦃isof = dec hf⦄⦄⦄;
-          }
+      pub map_derived_category-app-single_functor-obj : (X : C₁) (n : ℤ)
+          → (⇓ (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ τ)).app
+              ((DerivedCategory.single_functor 𝒞₁ n).obj X)
+            ≡ (⇓
+                  (Functor.map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                    n).hom).app
+                X
+              ≫ DerivedCategory.single_functor 𝒞₂ n $₁ (⇓ τ).app X
+              ≫ (⇓
+                    (Functor.map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ G
+                      n).inv).app
+                  X
+      map_derived_category-app-single_functor-obj X n =
+          let Q = DerivedCategory.Q _ in
+          let MF = Functor.map_derived_category F in
+          let MG = Functor.map_derived_category G in
+          map_derived_category-app-Q-obj ((HomologicalComplex.single _ _ n).obj X)
+          ∙ g (Functor.map_derived_category_single_functor-hom-app F n X)
+              (Functor.map_derived_category_single_functor-inv-app G n X)
+              (ap (Q $₁◌)
+                  (HomologicalComplex.nat_trans_map_homological_complex-app-single-obj τ _ n X)
+                ∙ Functor.map-comp Q _ _)
+              (Functor.map-comp Q _ _)
+              (ap (MF $₁◌) (DerivedCategory.single_functor_iso_comp_q-hom-app C₁ n X)
+                ∙ Functor.map-id MF _)
+              (DerivedCategory.single_functor_iso_comp_q-inv-app C₂ n _)
+              (DerivedCategory.single_functor_iso_comp_q-hom-app C₂ n _)
+              (ap (MG $₁◌) (DerivedCategory.single_functor_iso_comp_q-inv-app C₁ n X)
+                ∙ Functor.map-id MG _)
+        where
+          g :
+              {D : Type (ℓ₄ ⊔ ℓ₅)} ⦃c : Coded D⦄ ⦃i : Category {ℓ₄ ⊔ ℓ₅, ℓ₆} D⦄ {A B C E H K : D}
+              {f : A ⟶⟨ i ⟩ C} {t : C ⟶⟨ i ⟩ E} {r : E ⟶⟨ i ⟩ K} {m : A ⟶⟨ i ⟩ A} {a : A ⟶⟨ i ⟩ B}
+              {b : B ⟶⟨ i ⟩ C} {j : C ⟶⟨ i ⟩ C} {k : E ⟶⟨ i ⟩ E} {v : E ⟶⟨ i ⟩ H} {d : H ⟶⟨ i ⟩ K}
+              {p : K ⟶⟨ i ⟩ K} {q : B ⟶⟨ i ⟩ H} {u : C ⟶⟨ i ⟩ H}
+              → f ≡ m ≫ a ≫ b ≫ j
+              → r ≡ k ≫ v ≫ d ≫ p
+              → q ≡ b ≫ u
+              → u ≡ t ≫ v
+              → m ≡ 𝟙⟨ i ⟩ A
+              → j ≡ 𝟙⟨ i ⟩ C
+              → k ≡ 𝟙⟨ i ⟩ E
+              → p ≡ 𝟙⟨ i ⟩ K
+              → a ≫ q ≫ d ≡ f ≫ t ≫ r
+          g h e o s w x y z =
+              simp (h, e, o, s, w, x, y, z, Category.id-comp, Category.comp-id, Category.assoc)
 
-      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-        pub IsIso-quotient-map_iff :
-            {K L : CochainComplex.Plus (InjectiveObjectᶜ 𝒞)}
-            (f : K ⟶⟨ CochainComplex.Plusᶜ (InjectiveObjectᶜ 𝒞) ⟩ L)
-            → IsIso (quotient (InjectiveObjectᶜ 𝒞) $₁ f)
-              ↔ El (
-                  CochainComplex.Plus.quasi_iso 𝒞
-                    ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj K)
-                    ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj L)
-                    (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞) $₁ f))
-        unfolding CochainComplex.Plus.quasi_iso HomologicalComplex.quasi_iso quotient-cast
-            MorphismProperty.inverse_image
-        IsIso-quotient-map_iff {K} {L} f =
-            let instance iK = CochainComplex.Plus.is_k_injective_obj_homological K in
-            let instance iL = CochainComplex.Plus.is_k_injective_obj_homological L in
-            let instance a = full_map_homotopy_category (ComplexShape.up ℤ) (InjectiveObject.ι 𝒞) in
-            let instance b =
-              faithful_map_homotopy_category (ComplexShape.up ℤ) (InjectiveObject.ι 𝒞) in
-            Iff.trans
-              (Iff.symm (IsIso.iff_of_reflects_iso _ (ι (FullSubcategoryᶜ 𝒞 (is_injective 𝒞)))))
-              (Iff.trans
-                (Iff.symm (
-                  IsIso.iff_of_reflects_iso _
-                    (Functor.map_homotopy_category (InjectiveObject.ι 𝒞) (ComplexShape.up ℤ))
-                    ⦃riF = reflects_isomorphisms_of_full_and_faithful _ ⦃fullF = a⦄ ⦃faiF = b⦄⦄))
-                (Iff.trans (HomologicalComplex.IsIso-quotient-map_iff_homotopy_equivalences _) (
-                  Iff.trans (Iff.symm (CochainComplex.IsKInjective.QuasiIso-iff _)) (iff_by refl))))
+      pub map_derived_category-app-single_functor-obj_assoc :
+          (X : C₁) (n : ℤ) {Z : DerivedCategory 𝒞₂}
+          (h : (Functor.map_derived_category G).obj ((DerivedCategory.single_functor 𝒞₁ n).obj X)
+            ⟶⟨ DerivedCategoryᶜ 𝒞₂ ⟩ Z)
+          → (⇓ (map_derived_category ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ τ)).app
+                ((DerivedCategory.single_functor 𝒞₁ n).obj X)
+              ≫ h
+            ≡ (⇓
+                  (Functor.map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ F
+                    n).hom).app
+                X
+              ≫ DerivedCategory.single_functor 𝒞₂ n $₁ (⇓ τ).app X
+              ≫ (⇓
+                    (Functor.map_derived_category_single_functor ⦃derC₁ = derC₁⦄ ⦃derC₂ = derC₂⦄ G
+                      n).inv).app
+                  X
+              ≫ h
+      map_derived_category-app-single_functor-obj_assoc X n h =
+          simp Category.assoc at
+            (Reassoc.eq-whisker' (map_derived_category-app-single_functor-obj X n) h)
 
-        pub inverse_image-quasi_iso-map_cochain_complex_plus-injective_object_ι :
-            MorphismProperty.inverse_image
-              (CochainComplex.Plus.quasi_iso 𝒞)
-              (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞))
-            ≡ MorphismProperty.inverse_image
-                (HomologicalComplex.homotopy_equivalences (InjectiveObjectᶜ 𝒞) (ComplexShape.up ℤ))
-                (CochainComplex.Plus.ι (InjectiveObjectᶜ 𝒞))
-        unfolding CochainComplex.Plus.quasi_iso quotient-cast MorphismProperty.inverse_image
-        inverse_image-quasi_iso-map_cochain_complex_plus-injective_object_ι =
-            let instance fu =
-              full_map_homotopy_category (ComplexShape.up ℤ) (InjectiveObject.ι 𝒞) in
-            let instance fa =
-              faithful_map_homotopy_category (ComplexShape.up ℤ) (InjectiveObject.ι 𝒞) in
-            MorphismProperty.ext _ _ λ K L f. Iff.trans (HomologicalComplex.mem-quasi_iso_iff _) (
-              Iff.trans
-                (CochainComplex.IsKInjective.QuasiIso-iff
-                  ⦃kiK = CochainComplex.Plus.is_k_injective_obj_homological K⦄
-                  ⦃kiL = CochainComplex.Plus.is_k_injective_obj_homological L⦄ _)
-                (Iff.trans
-                  (Iff.symm (HomologicalComplex.IsIso-quotient-map_iff_homotopy_equivalences _))
-                  (Iff.trans
-                    (IsIso.iff_of_reflects_iso _
-                      (Functor.map_homotopy_category (InjectiveObject.ι 𝒞) (ComplexShape.up ℤ))
-                      ⦃riF = reflects_isomorphisms_of_full_and_faithful _ ⦃fullF = fu⦄ ⦃faiF = fa⦄⦄)
-                    (HomologicalComplex.IsIso-quotient-map_iff_homotopy_equivalences _))))
-
-        instance pub is_localization_plus_injective :
-            Functor.IsLocalization (quotient (InjectiveObjectᶜ 𝒞)) (
-              MorphismProperty.inverse_image
-                (CochainComplex.Plus.quasi_iso 𝒞)
-                (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)))
-        is_localization_plus_injective =
-            subst (Functor.IsLocalization (quotient (FullSubcategoryᶜ 𝒞 (is_injective 𝒞))))
-              (sym inverse_image-quasi_iso-map_cochain_complex_plus-injective_object_ι)
-              (is_localization_plus_quotient _)
-
-      -- The following private definitions are used to deduce that
-      -- `localizer_morphism` is a right derivability structure
-      -- from the fact that `CochainComplex.Plus.localizer_morphism` is.
-      --
-      -- The strategy is to observe that the following commutative square
-      -- of localizer morphisms gives a Guitart exact square:
-      -- ```
-      --                CochainComplex.Plus.localizer_morphism C
-      -- C⁺(Inj C) ----------------------------------------> C⁺(C)
-      --      |                                                |
-      --  L C |                                                | R C
-      --      v                                                v
-      -- K⁺(Inj C) ----------------------------------------> K⁺(C)
-      --                localizer_morphism C
-      -- ```
-      -- That the square is Guitart exact will follow from the lemma
-      -- `TwoSquare.GuitartExact.quotient_of_Nonempty-RightHomotopy`
-      -- from the file `mathlib.CategoryTheory.GuitartExact.Quotient`.
-
-      -- The left localizer morphism in the Guitart exact square `iso`.
-      abbrev pub is_right_derivability_structure-L {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-          → let instance i𝒞 = 𝒞 in
-            LocalizerMorphism
-              (MorphismProperty.inverse_image
-                (CochainComplex.Plus.quasi_iso 𝒞)
-                (Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)))
-              (MorphismProperty.isomorphisms (HomotopyCategory.Plusᶜ (InjectiveObjectᶜ 𝒞)))
-      is_right_derivability_structure-L 𝒞 = record {
-        functor = quotient (FullSubcategoryᶜ 𝒞 (is_injective 𝒞));
-        map' =
-            unfold MorphismProperty.inverse_image ◌≤ᵖ◌ in
-            let instance i𝒞 = 𝒞 in in_all₄ λ _ _ f hf. enc ((IsIso-quotient-map_iff f).1 hf);
-      }
-
-      instance pub is_right_derivability_structure-is_induced {κ} :
-          ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-          → LocalizerMorphism.IsInduced (is_right_derivability_structure-L 𝒞)
-      unfolding MorphismProperty.inverse_image
-      is_right_derivability_structure-is_induced =
-          LocalizerMorphism.IsInduced.intro
-            (MorphismProperty.ext _ _ λ _ _ f. iff_by (eqv (IsIso-quotient-map_iff f)))
-
-      -- The right localizer morphism in the Guitart exact square `iso`.
-      abbrev pub is_right_derivability_structure-R {κ} : (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-          → LocalizerMorphism (CochainComplex.Plus.quasi_iso 𝒞) (quasi_iso 𝒞)
-      is_right_derivability_structure-R 𝒞 = record {
-        functor = quotient 𝒞;
-        map' =
-            unfold CochainComplex.Plus.quasi_iso HomologicalComplex.quasi_iso quasi_iso
-              MorphismProperty.inverse_image ◌≤ᵖ◌ in
-            let instance i𝒞 = 𝒞 in
-            in_all₄ λ _ _ x x'.
-              (MorphismProperty.inverse_image_iff
-                  (MorphismProperty.inverse_image (HomotopyCategory.quasi_iso 𝒞 (ComplexShape.up ℤ))
-                    (ι 𝒞))
-                  (quotient 𝒞) x).1
-                ((MorphismProperty.inverse_image_iff
-                    (HomotopyCategory.quasi_iso 𝒞 (ComplexShape.up ℤ)) (ι 𝒞) (quotient 𝒞 $₁ x)).1
-                  ((quotient-map-mem-quasi_iso_iff (⇓ x).hom).1
-                    ((HomologicalComplex.mem-quasi_iso_iff (⇓ x).hom).1 (dec x'))));
-      }
-
-      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-        instance pub is_right_derivability_structure-is_induced_r :
-            LocalizerMorphism.IsInduced (is_right_derivability_structure-R 𝒞)
-        unfolding CochainComplex.Plus.quasi_iso quasi_iso MorphismProperty.inverse_image
-        is_right_derivability_structure-is_induced_r = LocalizerMorphism.IsInduced.mk (in_eq (
-              MorphismProperty.ext _ _
-                λ _ _ f. quotient-map-mem-quasi_iso_iff (CochainComplex.Plus.ι 𝒞 $₁ f)))
-
-        instance pub is_right_derivability_structure-is_localized_equivalence_l :
-            LocalizerMorphism.IsLocalizedEquivalence (is_right_derivability_structure-L 𝒞)
-        is_right_derivability_structure-is_localized_equivalence_l =
-            LocalizerMorphism.IsLocalizedEquivalence.of_IsLocalization_of_IsLocalization
-              (is_right_derivability_structure-L 𝒞) (𝟭 _)
-
-        instance pub is_right_derivability_structure-is_localized_equivalence_r :
-            LocalizerMorphism.IsLocalizedEquivalence (is_right_derivability_structure-R 𝒞)
-        is_right_derivability_structure-is_localized_equivalence_r =
-            LocalizerMorphism.IsLocalizedEquivalence.of_IsLocalization_of_IsLocalization
-              (is_right_derivability_structure-R 𝒞) (MorphismProperty.Q (quasi_iso 𝒞))
-              ⦃locΦL₂ = is_localization_plus_comp_quotient_quasi_iso _ _
-                ⦃locLA = Functor.q_is_localization _⦄⦄
-
-    unfoldable abbrev pub is_right_derivability_structure-iso-cast {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃abα : Abelian catα⦄
-        (x : (CochainComplex.Plus.localizer_morphism catα).functor
-            ⋙ (is_right_derivability_structure-R catα).functor
-          ≅ᶠ (CochainComplex.Plus.localizer_morphism catα).functor
-            ⋙ (is_right_derivability_structure-R catα).functor)
-        → (CochainComplex.Plus.localizer_morphism catα).functor
-            ⋙ (is_right_derivability_structure-R catα).functor
-          ≅ᶠ (is_right_derivability_structure-L catα).functor ⋙ (localizer_morphism catα).functor
-    unfolding HomotopyCategory
-    is_right_derivability_structure-iso-cast x = x
-
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      -- The "commutative" square of functors involving the underlying functors
-      -- of the localizer morphisms `CochainComplex.Plus.localizer_morphism C`
-      -- and `localizer_morphism C`.
-      unfoldable pub is_right_derivability_structure-iso {κ} :
-          (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-          → (CochainComplex.Plus.localizer_morphism 𝒞).functor
-              ⋙ (is_right_derivability_structure-R 𝒞).functor
-            ≅ᶠ (is_right_derivability_structure-L 𝒞).functor ⋙ (localizer_morphism 𝒞).functor
-      is_right_derivability_structure-iso 𝒞 =
-          is_right_derivability_structure-iso-cast ⦃catα = 𝒞⦄ (Iso.refl _ _)
-
-      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-        instance pub is_right_derivability_structure-guitart_exact_iso :
-            TwoSquare.GuitartExact {R = (is_right_derivability_structure-R 𝒞).functor}
-              {B = (localizer_morphism 𝒞).functor}
-              (is_right_derivability_structure-iso 𝒞).hom
-        is_right_derivability_structure-guitart_exact_iso =
-            TwoSquare.GuitartExact.quotient_of_Nonempty-RightHomotopy
-              (Iso.symm (is_right_derivability_structure-iso 𝒞))
-              λ X Y₀ f₀ f₁ hf. ∣ (CochainComplex.Plus.prepath_object Y₀,
-                (ObjectProperty.hom_ext _ (
-                  eq_of_Homotopy _ _
-                    (HomologicalComplex.path_object-homotopy₀₁ Y₀.obj λ n. in_ex (n + 𝟙) in_refl)),
-                Nonempty.intro (
-                  ⟦ Equiv.symm (
-                      PrepathObject.RightHomotopy.full_subcategory_equiv
-                        (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ))
-                        {Q = PrepathObject.map (CochainComplex.Plus.prepath_object Y₀)
-                          (CochainComplex.Plus.localizer_morphism 𝒞).functor}
-                        {f = f₀} {g = f₁}) ⟧
-                    (record {
-                      h =
-                          HomologicalComplex.path_object-lift (⇓ f₀).hom (⇓ f₁).hom
-                            (homotopy_of_eq _ _ (in_eq (Functor.congr_map (ι 𝒞) hf)))
-                          ≫ (HomologicalComplex.path_object-map_homological_complex_obj_iso Y₀.obj
-                              (InjectiveObject.ι 𝒞) λ n. in_ex (n + 𝟙) in_refl).inv;
-                      h₀' = in_eq (
-                          Category.assoc _ _ _
-                          ∙ ap (◌≫◌ _) (
-                              HomologicalComplex.path_object-map_homological_complex_obj_iso-inv-map-π₀
-                                Y₀.obj (InjectiveObject.ι 𝒞) λ n. in_exists (∣ (n + 𝟙, in_refl) ∣₁))
-                          ∙ HomologicalComplex.path_object-lift-π₀ _ _ _);
-                      h₁' = in_eq (
-                          Category.assoc _ _ _
-                          ∙ ap (◌≫◌ _) (
-                              HomologicalComplex.path_object-map_homological_complex_obj_iso-inv-map-π₁
-                                Y₀.obj (InjectiveObject.ι 𝒞) λ n. in_exists (∣ (n + 𝟙, in_refl) ∣₁))
-                          ∙ HomologicalComplex.path_object-lift-π₁ _ _ _);
-                    })))) ∣₁
-
-        instance pub is_right_derivability_structure : ⦃eiC : EnoughInjectives 𝒞⦄
-            → LocalizerMorphism.IsRightDerivabilityStructure (localizer_morphism 𝒞)
-        is_right_derivability_structure =
-            LocalizerMorphism.IsRightDerivabilityStructure.of_IsLocalizedEquivalence
-              {T = CochainComplex.Plus.localizer_morphism 𝒞}
-              {L = is_right_derivability_structure-L 𝒞} {R = is_right_derivability_structure-R 𝒞}
-              (is_right_derivability_structure-iso 𝒞)
-
-        instance pub has_right_resolutions_arrow_injective : ⦃eiC : EnoughInjectives 𝒞⦄
-            → LocalizerMorphism.HasRightResolutions (LocalizerMorphism.arrow (localizer_morphism 𝒞))
-        has_right_resolutions_arrow_injective =
-            LocalizerMorphism.HasRightResolutions.arrow_of_EssSurj_of_Full
-              {T = CochainComplex.Plus.localizer_morphism 𝒞}
-              {L = is_right_derivability_structure-L 𝒞} {R = is_right_derivability_structure-R 𝒞}
-              {B = localizer_morphism 𝒞} (is_right_derivability_structure-iso 𝒞)
-
-        instance pub ess_surj_injective_object {μ} :
-            ⦃eiC : EnoughInjectives 𝒞⦄ {derC : HasDerivedCategory {ℓ, κ, μ} 𝒞}
-            → Functor.EssSurj (
-                Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞)
-                ⋙ DerivedCategory.Plus.Qh 𝒞 ⦃derC = derC⦄)
-        unfolding Functor.ess_image MorphismProperty.IsInvertedByᵖ
-        ess_surj_injective_object {derC} =
-            let instance iderC = derC in
-            Functor.EssSurj.mk λ K.
-              let Q = DerivedCategory.Plus.Qh {ℓ, κ, μ} 𝒞 in
-              let Y = Functor.obj_preimage Q K in
-              let r =
-                Classical.arbitrary (LocalizerMorphism.RightResolution (localizer_morphism 𝒞) Y)
-                  ⦃h = (is_right_derivability_structure).has_right_resolutions.out ⬝ Y⦄ in
-              in_ex r.X₁ (
-                Nonempty.intro (
-                  Iso.symm (
-                    as_iso (Q $₁ r.w)
-                      ⦃isof = MorphismProperty.IsInvertedBy.unfold {F = DerivedCategory.Plus.Qh 𝒞}
-                        (CategoryTheory.Localization.inverts Q (quasi_iso 𝒞)) Y _ r.w r.hw'⦄)
-                  ≪≫ Functor.obj_obj_preimage_iso Q K))
-
-      mod _ {κ μ ν} {H : Type κ} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃abC : Abelian 𝒞⦄
-          ⦃ℋ : Category {κ, ν} H⦄ where
-        pub localizer_morphism-Derives :
-            (F : HomotopyCategory.Plusᶜ 𝒞 ⥤ ℋ) → LocalizerMorphism.Derives (localizer_morphism 𝒞) F
-        localizer_morphism-Derives F = MorphismProperty.IsInvertedBy.isomorphisms _
-
-        -- Any functor from the bounded below homotopy category has a right derived functor
-        -- with respect to quasi-isomorphisms.
-        instance pub has_pointwise_right_derived_functor :
-            ⦃eiC : EnoughInjectives 𝒞⦄ (F : HomotopyCategory.Plusᶜ 𝒞 ⥤ ℋ)
-            → Functor.HasPointwiseRightDerivedFunctor F (quasi_iso 𝒞)
-        has_pointwise_right_derived_functor F =
-            LocalizerMorphism.Derives.has_pointwise_right_derived_functor {Φ = localizer_morphism 𝒞}
-              (localizer_morphism-Derives F)
-
-    pub is_iso_app {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
-        ⦃abC : Abelian 𝒞⦄ ⦃ℋ : Category {ℓ₂, ℓ₄} H⦄ ⦃eiC : EnoughInjectives 𝒞⦄
-        (F : HomotopyCategory.Plusᶜ 𝒞 ⥤ ℋ) ⦃derC : HasDerivedCategory {ℓ₁, ℓ₃, ℓ₅} 𝒞⦄
-        (F' : FullSubcategoryᶜ
-            (DerivedCategoryᶜ 𝒞)
-            (Triangulated.TStructure.plus {ℓ₁ ⊔ ℓ₃, ℓ₅} ⦃addC = _⦄ (DerivedCategory.TStructure.t 𝒞))
-          ⥤ ℋ)
-        (α : F ⟹ DerivedCategory.Plus.Qh 𝒞 ⋙ F')
-        ⦃rdfF' : Functor.IsRightDerivedFunctor F' α (quasi_iso 𝒞)⦄ (K : Plus 𝒞)
-        ⦃injK : (n : ℤ) → CategoryTheory.Injective 𝒞 ((⇓ K.obj).as'.X n)⦄
-        → IsIso ((⇓ α).app K)
-    unfolding CochainComplex.Plus.fibrant_object_equivalence Functor.ess_image HomotopyCategory
-        fibrant_objects
-    is_iso_app ⦃𝒞⦄ F F' α ⦃rdfF'⦄ K ⦃injK⦄ =
-        let m = Functor.map_homotopy_category_plus (InjectiveObject.ι 𝒞) in
-        let e : El (Functor.ess_image m K) = obtain (quotient-obj_surjective K.obj) λ K' h.
-          let x : (hX : El (plus 𝒞 K.obj))
-              → ((n : ℤ) → CategoryTheory.Injective 𝒞 (K.obj.as'.X n))
-              → El (Functor.ess_image m (record { obj = K.obj; property' = hX })) =
-            rw (← h) λ hX i.
-              let o = (quotient (FullSubcategoryᶜ 𝒞 (is_injective 𝒞))).obj (
-                (CochainComplex.Plus.fibrant_object_equivalence 𝒞).inverse.obj
-                  let X' : CochainComplex.Plus 𝒞 = record {
-                    obj = K';
-                    property' = (plus-quotient-obj_iff K').0 hX;
-                  } in
-                    record {
-                      obj = X';
-                      property' =
-                          enc ((CochainComplex.Plus.model_category_quillen-IsFibrant-iff X').1 i);
-                    }) in
-              in_ex o (Nonempty.intro (Iso.refl _ (m.obj o))) in
-          x K.property' injK in
-        obtain (out_ex e) λ Y h. nonempty_elim h λ e. (NatTrans.IsIso-app_iff_of_iso α e).0 (
-          LocalizerMorphism.Derives.IsIso-of_IsRightDerivedFunctor {Φ = localizer_morphism 𝒞}
-            (localizer_morphism-Derives F) α Y ⦃rdfRF = rdfF'⦄)
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      pub injective_x_quotient :
-          (K : CochainComplex.Plus 𝒞) (n : ℤ) ⦃injKn : CategoryTheory.Injective 𝒞 (K.obj.X n)⦄
-          → CategoryTheory.Injective 𝒞 ((⇓ ((quotient 𝒞).obj K).obj).as'.X n)
-      unfolding HomotopyCategory
-      injective_x_quotient K n = assumption
-
-      pub injective_x_quotient_injective_object :
-          (K : CochainComplex.Plus (InjectiveObjectᶜ 𝒞)) (n : ℤ)
-          → CategoryTheory.Injective 𝒞 (
-              (⇓
-                  ((quotient 𝒞).obj
-                    ((Functor.map_cochain_complex_plus (InjectiveObject.ι 𝒞)).obj K)).obj).as'.X
-                n)
-      unfolding HomotopyCategory
-      injective_x_quotient_injective_object K n =
-          dec (ObjectProperty.FullSubcategory.property (K.obj.X n))
-
-  from Plus use
-      is_localization_plus_injective as Plus-is_localization_plus_injective,
-      is_right_derivability_structure-is_induced as Plus-is_right_derivability_structure-is_induced,
-      is_right_derivability_structure-is_induced_r as Plus-is_right_derivability_structure-is_induced_r,
-      is_right_derivability_structure-is_localized_equivalence_l as Plus-is_right_derivability_structure-is_localized_equivalence_l,
-      is_right_derivability_structure-is_localized_equivalence_r as Plus-is_right_derivability_structure-is_localized_equivalence_r,
-      is_right_derivability_structure-guitart_exact_iso as Plus-is_right_derivability_structure-guitart_exact_iso,
-      is_right_derivability_structure as Plus-is_right_derivability_structure,
-      has_right_resolutions_arrow_injective as Plus-has_right_resolutions_arrow_injective,
-      ess_surj_injective_object as Plus-ess_surj_injective_object,
-      has_pointwise_right_derived_functor as Plus-has_pointwise_right_derived_functor
-
-pub from HomotopyCategory.Plus use
-    is_localization_plus_injective as HomotopyCategory-Plus-is_localization_plus_injective,
-    is_right_derivability_structure-is_induced as HomotopyCategory-Plus-is_right_derivability_structure-is_induced,
-    is_right_derivability_structure-is_induced_r as HomotopyCategory-Plus-is_right_derivability_structure-is_induced_r,
-    is_right_derivability_structure-is_localized_equivalence_l as HomotopyCategory-Plus-is_right_derivability_structure-is_localized_equivalence_l,
-    is_right_derivability_structure-is_localized_equivalence_r as HomotopyCategory-Plus-is_right_derivability_structure-is_localized_equivalence_r,
-    is_right_derivability_structure-guitart_exact_iso as HomotopyCategory-Plus-is_right_derivability_structure-guitart_exact_iso,
-    is_right_derivability_structure as HomotopyCategory-Plus-is_right_derivability_structure,
-    has_right_resolutions_arrow_injective as HomotopyCategory-Plus-has_right_resolutions_arrow_injective,
-    ess_surj_injective_object as HomotopyCategory-Plus-ess_surj_injective_object,
-    has_pointwise_right_derived_functor as HomotopyCategory-Plus-has_pointwise_right_derived_functor
+pub from NatTrans use comm_shift_derived_category as NatTrans-comm_shift_derived_category
 
 -- ── rulesets
-pub ruleset unmarked = (HomotopyCategory.Plus.injective_x_quotient,
-    HomotopyCategory.Plus.injective_x_quotient_injective_object,
-    CochainComplex.Plus.injective_obj_is,
-    CochainComplex.Plus.injective_x_int_obj_plus_fibrant_objects,
-    CochainComplex.Plus.is_k_injective_obj_homological, HomotopyCategory.Plus.is_iso_app,
-    CochainComplex.Plus.injective_x_homotopy_category_plus_ι)
+pub ruleset unmarked = (Functor.comm_shift_homotopy_category,
+    Functor.comm_shift_map_derived_category_factors,
+    CategoryTheory.Functor.comm_shift_lifting_iso_map_derived_category,
+    Functor.comm_shift_map_quasi_iso_localizer,
+    Functor.comm_shift_lifting_iso_derived_category_comp,
+    Functor.comm_shift_map_derived_category_comp_iso)
+
+pub ruleset simps =
+    (Functor.map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app,
+      Functor.map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app,
+      Functor.map_derived_category_single_functor-inv-app-map_derived_category_factors-hom-app_assoc,
+      Functor.map_derived_category_factors-inv-app-map_derived_category_single_functor-hom-app_assoc)

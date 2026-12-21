@@ -1,17 +1,21 @@
--- expect: reject [RewriteNoOccurrence] inside
+-- expect: reject [TypeMismatch] wrong
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A numeral of the `nat` extension is one position:
--- 5 is `suc (suc 3)`, but the 3 in it is not searched for. With a unary ℕ, whose numerals are written out, it is found
--- (accept/RewritingInsideANumeralTwin.antt).
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+-- Each `rw` passes the recursion by, so what is refused is the last term. Right ones: accept/RwPassesByACallThatNamesOtherFields.antt.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌%◌
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+record R : Type 0 where
+  a : ℕ
+  b : ℕ
+  q : ℕ
 
-abbrev rfl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-rfl {a = a} = λ _. a
+record K : Type 0 where
+  u : R
 
-abbrev inside : (f : ℕ → ℕ) (k : ℕ) (p : k ≡ 3) → f 5 ≡ f (suc (suc k))
-inside f k p = rw (← p) rfl
+steps : ℕ → ℕ → ℕ
+steps zero x = x
+steps (suc n) x = elim (x % 2) [ zero ↦ steps n (x + 1) | suc _ ↦ steps n (x + 3) ]
+
+wrong : (k : K) (V : ℕ → ℕ → ℕ → Type 0) → Path ℕ k.u.a 0 → Path ℕ k.u.b 0 → V 0 1 (steps 32 k.u.q) → V k.u.a k.u.b (steps 32 k.u.q)
+unfolding steps
+wrong k V a b h = rw a (rw b h)

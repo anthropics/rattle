@@ -1,263 +1,276 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the bounds of a row come to, for each operation.
-from Prim.Native.Nat use bit_or, bit_xor, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+-- A select of two differences gives the distance.
+from Prim.Native.Nat use bit_or, min, suc, ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.machine.specs.Sizes use size, width
 from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use operand
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.specs.Tags.BinOp use the_tag as BinOp_tag
-from Rattle.mid.types use BinOp, Operand
-from Rattle.support.specs.Support use width_of
-from Rattle.vector.specs.Turns.Bounds use BinMost, OnesOver
-from RattleIntegers.Integer use floor_div
-from RattleLemmas.Proofs.Bits.Masks use bit_and-lt-two-pow
-from RattleLemmas.Proofs.Bits.Packing use deposit-lt, extract-lt
-from RattleLemmas.Proofs.Integers use extent-floor_div
+from Rattle.mid.specs.Meaning use effect, operand, test
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond, Func, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.simplify_theory.specs.Uses use All, inputs, of_test
+from Rattle.vector.specs.Lanes.Clamps use Always, Fills
+from Rattle.vector.specs.Lanes.Distance use Between, Differs, Distant, PicksAtMost, apart, picked
+from Rattle.vector.specs.Lemmas.Planning.RowBounds use row_gives, told
+from Rattle.vector.specs.Lemmas.Source.Viewing use Row-as
+from Rattle.vector.specs.Turns.Bounds use Known, Most, OnesOver, RowMost, Small
+from Rattle.vector.specs.View use Alike, len_of, loop_of, row_at, row_of
+from Rattle.vector.types use bounds-Bounds as Bounds, turn-Turn as Turn
+from Rattle.vector_theory.specs.Turns use Files, Loop, Upto, gives
+from Rattle.wide_run.specs.Run use Mem
 from RattleLemmas.Proofs.Numbers use le-two-pow-sub-one_iff
-from RattleLemmas.Proofs.Widths use Fits-of_ℤ, FitsSigned-le, FitsSigned-to_ℤ
-from RattleLemmas.Widths use bits, to_ℤ, w64
+from RattleLemmas.Proofs.Tests use Passes-leb, Passes-ltb, le_of_Passes-leb, lt_of_Passes-ltb
+from RattleLemmas.Widths use bits, w64
 from RattleLemmas.Words use truncate
-from native.Bits use
-    bit_and-le_left, bit_and-le_right, bit_or-add-bit_and, bit_or-lt-two-pow, bit_xor-lt-two-pow,
-    two-pow-lt-two-pow, two-pow-pos
-from native.List use get_or
-from native.Nat use
-    div-le_self, div-lt_iff_lt-mul, le-div_iff_mul-le, lt_of_le_of_lt, mod-eq_of_lt, mod-le, mod-lt,
-    mul-div-le, mul-le-mul, mul-le-mul_left, mul-le-mul_right, mul-lt-mul_of_pos_right, mul_comm,
-    one-mul
-from std.List use [], ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from native.Bits use bit_and-le_left, bit_and-le_right, bit_or-add-bit_and, two-pow-pos
+from native.Bool use leb, ltb
+from native.Decide use dec_lt
+from std.Bool use Bool, cond, false, true
+from std.List use []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub decoded : ℕ → BinOp
-decoded n =
-    get_or [ BinOp.Add, BinOp.Sub, BinOp.Mul, BinOp.MulHigh, BinOp.And, BinOp.Or, BinOp.Xor,
-        BinOp.Shl, BinOp.Shr, BinOp.Sar, BinOp.Rol, BinOp.Deposit, BinOp.Extract,
-        BinOp.MulHighSigned ]
-      n BinOp.Add
+pub differs : (f : Func) (t : Turn) (u : ℕ) (s : Size) (d : Reg) (a x y : Operand)
+    → u < len_of f t
+    → row_at f t u ≡ Inst.Bin BinOp.Sub s d x y
+    → Alike f t (Operand.Reg d) a
+    → Differs f t a x y
+unfolding effect
+differs f t u s d a x y l is alike = (s,
+    λ area m₀ F j v low upto.
+      sym (alike area m₀ F j v low upto)
+      ∙ sym (
+          told d.id d.id _ _
+            (upto.rows u _ omega (Row-as f t u (Inst.Bin BinOp.Sub s d x y) l is))))
 
-tag_back : (op : BinOp) → decoded (BinOp_tag op) ≡ op
-tag_back BinOp.Add = refl
-tag_back BinOp.Sub = refl
-tag_back BinOp.Mul = refl
-tag_back BinOp.MulHigh = refl
-tag_back BinOp.And = refl
-tag_back BinOp.Or = refl
-tag_back BinOp.Xor = refl
-tag_back BinOp.Shl = refl
-tag_back BinOp.Shr = refl
-tag_back BinOp.Sar = refl
-tag_back BinOp.Rol = refl
-tag_back BinOp.Deposit = refl
-tag_back BinOp.Extract = refl
-tag_back BinOp.MulHighSigned = refl
+-- a number that fits is read whole at each width
+read_by_size :
+    (s : Size) (x : ℕ) → truncate w64 x ≤ 2 ^ 32 - 1 → truncate (size s) x ≡ truncate w64 x
+read_by_size Size.S32 x l = omega
+read_by_size Size.S64 x l = refl
 
--- a match on the operation's tag says which it is
-pub key_op : (op : BinOp) (n : ℕ) → BinOp_tag op ≡ n → op ≡ decoded n
-key_op op n e = sym (tag_back op) ∙ ap decoded e
+pub read_by_width : (w : Width) (x : ℕ)
+    → truncate w64 x ≤ 2 ^ bits (width w) - 1
+    → truncate (width w) x ≡ truncate w64 x
+read_by_width Width.W8 x l = omega
+read_by_width Width.W16 x l = omega
+read_by_width Width.W32 x l = omega
+read_by_width Width.W64 x l = refl
 
-pub size_low : (s : Size) (x : ℕ) → truncate (size s) x ≤ truncate w64 x
-size_low Size.S32 x = omega
-size_low Size.S64 x = omega
-
-pub width_low : (w : Width) (x : ℕ) → truncate (width w) x ≤ truncate w64 x
-width_low Width.W8 x = omega
-width_low Width.W16 x = omega
-width_low Width.W32 x = omega
-width_low Width.W64 x = omega
-
-pub word_room : (s : Size) → 2 ^ bits (size s) - 1 ≤ 2 ^ 64 - 1
-word_room Size.S32 = omega
-word_room Size.S64 = omega
-
-pub width-size : (s : Size) → width (width_of s) ≡ size s
-width-size Size.S32 = refl
-width-size Size.S64 = refl
-
-high_part : (a b p : ℕ) → 0 < p → a < p → b < p → a * b / p < p
-high_part a b p positive x y =
-    let first : a * b ≤ a * p = mul-le-mul_left a omega in
-    let second : a * p < p * p = mul-lt-mul_of_pos_right x positive in
-    (div-lt_iff_lt-mul positive).1 omega
-
--- each operation stays in its width
-bin_full : (op : BinOp) (s : Size) (x y : ℕ)
-    → x < 2 ^ bits (size s)
-    → y < 2 ^ bits (size s)
-    → bin op (size s) x y ≤ 2 ^ bits (size s) - 1
+less : (s : Size) (x y : ℕ) → y ≤ x → x ≤ 2 ^ 32 - 1 → bin BinOp.Sub (size s) x y ≡ apart x y
 unfolding bin
-bin_full BinOp.Add s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (mod-lt (x + y) (two-pow-pos (bits (size s))))
-bin_full BinOp.Sub s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1
-      (mod-lt (x + 2 ^ bits (size s) - y) (two-pow-pos (bits (size s))))
-bin_full BinOp.Mul s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (mod-lt (x * y) (two-pow-pos (bits (size s))))
-bin_full BinOp.MulHigh s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1
-      (high_part x y (2 ^ bits (size s)) (two-pow-pos (bits (size s))) a b)
-bin_full BinOp.And s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (bit_and-lt-two-pow (bits (size s)) x y a b)
-bin_full BinOp.Or s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (bit_or-lt-two-pow (bits (size s)) x y a b)
-bin_full BinOp.Xor s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (bit_xor-lt-two-pow (bits (size s)) x y a b)
-bin_full BinOp.Shl s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1
-      (mod-lt (x * 2 ^ (y % bits (size s))) (two-pow-pos (bits (size s))))
-bin_full BinOp.Shr s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1
-      (lt_of_le_of_lt (div-le_self x (2 ^ (y % bits (size s)))) a)
-bin_full BinOp.Sar s x y a b =
-    let w = size s in
-    let fit = FitsSigned-to_ℤ w x in
-    (le-two-pow-sub-one_iff (bits w)).1
-      (Fits-of_ℤ w (floor_div (to_ℤ w x) (2 ^ (y % bits w)))
-        (FitsSigned-le (extent-floor_div (to_ℤ w x) (2 ^ (y % bits w))) fit)).fits
-bin_full BinOp.Rol s x y a b =
-    let w = size s in
-    (le-two-pow-sub-one_iff (bits w)).1
-      (mod-lt (x * 2 ^ (y % bits w) + x / 2 ^ (bits w - y % bits w)) (two-pow-pos (bits w)))
-bin_full BinOp.Deposit s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (deposit-lt (bits (size s)) x y)
-bin_full BinOp.Extract s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (extract-lt (bits (size s)) x y)
-bin_full BinOp.MulHighSigned s x y a b =
-    (le-two-pow-sub-one_iff (bits (size s))).1 (mod-lt _ (two-pow-pos (bits (size s))))
+less Size.S32 x y l few = omega
+less Size.S64 x y l few = omega
 
-pub all_most :
-    (op : BinOp) (s : Size) (a b : ℕ) (rhs : Operand) → BinMost op s a b rhs (2 ^ bits (size s) - 1)
-all_most op s a b rhs x ρ p q =
-    let positive = two-pow-pos (bits (size s)) in
-    bin_full op s (truncate (size s) x) (truncate (size s) (operand ρ rhs)) (mod-lt x positive)
-      (mod-lt (operand ρ rhs) positive)
+-- p is x less y where x is no less than y, and q is y less x where y is no less than x
+either : (c : Bool) (p q x y : ℕ)
+    → (y ≤ x → p ≡ apart x y)
+    → (x ≤ y → q ≡ apart y x)
+    → (c ≡ true → y ≤ x)
+    → (c ≡ false → x ≤ y)
+    → cond c p q ≡ apart x y
+either true p q x y first second p₁ p₂ = first (p₁ refl)
+either false p q x y first second p₁ p₂ = omega (second (p₂ refl))
 
-pub both_most : (op : BinOp) (s : Size) (a b m n : ℕ) (rhs : Operand)
-    → BinMost op s a b rhs m
-    → BinMost op s a b rhs n
-    → BinMost op s a b rhs (min m n)
-both_most op s a b m n rhs one two x ρ p q =
-    let first = one x ρ p q in let second = two x ρ p q in omega
+ltb_says : (x y : ℕ) → (ltb x y ≡ true → x ≤ y) × (ltb x y ≡ false → y ≤ x)
+ltb_says x y = (λ e. omega (lt_of_Passes-ltb x y (rw e tt)),
+    λ e. elim (dec_lt x y) [ yes l ↦ absurd (rw e at (Passes-ltb x y l)) | no l ↦ omega ])
 
-pub add_most :
-    (s : Size) (a b : ℕ) (rhs : Operand) → BinMost BinOp.Add s a b rhs (min (a + b) (2 ^ 64 - 1))
-unfolding bin
-add_most s a b rhs x ρ p q =
-    let w = size s in
-    let y = operand ρ rhs in
-    let first = size_low s x in
-    let second = size_low s y in
-    let sum = mod-le (truncate w x + truncate w y) (2 ^ bits w) in
-    let room = word_room s in
-    let small =
-      (le-two-pow-sub-one_iff (bits w)).1
-        (mod-lt (truncate w x + truncate w y) (two-pow-pos (bits w))) in
-    omega
+leb_says : (x y : ℕ) → (leb x y ≡ true → x ≤ y) × (leb x y ≡ false → y ≤ x)
+leb_says x y = (λ e. le_of_Passes-leb x y (rw e tt),
+    λ e. elim (dec_lt y x) [ yes l ↦ omega | no l ↦ absurd (rw e at (Passes-leb x y omega)) ])
 
-pub mul_most :
-    (s : Size) (a b : ℕ) (rhs : Operand) → BinMost BinOp.Mul s a b rhs (min (a * b) (2 ^ 64 - 1))
-unfolding bin
-mul_most s a b rhs x ρ p q =
-    let w = size s in
-    let y = operand ρ rhs in
-    let first : truncate w x ≤ a = omega (size_low s x) in
-    let second : truncate w y ≤ b = omega (size_low s y) in
-    let product = mod-le (truncate w x * truncate w y) (2 ^ bits w) in
-    let up : truncate w x * truncate w y ≤ a * b = mul-le-mul first second in
-    let room = word_room s in
-    let small =
-      (le-two-pow-sub-one_iff (bits w)).1
-        (mod-lt (truncate w x * truncate w y) (two-pow-pos (bits w))) in
-    omega
+-- what the outcome of the test says of the order, with g the greater where it holds
+abbrev Orders : Cond → Width → ℕ → ℕ → ℕ → ℕ → Type 0
+Orders o w x y g l =
+    (compare o (width w) x y ≡ true → l ≤ g) × (compare o (width w) x y ≡ false → g ≤ l)
 
-pub and_most : (s : Size) (a b : ℕ) (rhs : Operand) → BinMost BinOp.And s a b rhs (min a b)
-unfolding bin
-and_most s a b rhs x ρ p q =
-    let w = size s in
-    let y = operand ρ rhs in
-    let first = size_low s x in
-    let second = size_low s y in
-    let left = bit_and-le_left (truncate w x) (truncate w y) in
-    let right = bit_and-le_right (truncate w x) (truncate w y) in omega
+below : (o : Cond) (w : Width) (x y : ℕ) → (o ≡ Cond.Ult) ⊎ (o ≡ Cond.Ule) → Orders o w x y y x
+unfolding compare
+below o w x y (inl e) = rw e (ltb_says x y)
+below o w x y (inr e) = rw e (leb_says x y)
 
--- what is over the two numbers' bits is over each
-ones_over : (a b x y r : ℕ) (f : ℕ → ℕ → ℕ)
-    → OnesOver (bit_or a b) r
-    → x ≤ a
-    → y ≤ b
-    → ((k : ℕ) → x < 2 ^ k → y < 2 ^ k → f x y < 2 ^ k)
-    → f x y ≤ r
-ones_over a b x y r f (k, is, over) p q lt =
-    let sum = bit_or-add-bit_and a b in
-    let left = bit_and-le_left a b in
-    let right = bit_and-le_right a b in rw is ((le-two-pow-sub-one_iff k).1 (lt k omega omega))
+above : (o : Cond) (w : Width) (x y : ℕ) → (o ≡ Cond.Ugt) ⊎ (o ≡ Cond.Uge) → Orders o w x y x y
+unfolding compare
+above o w x y (inl e) = rw e (ltb_says y x)
+above o w x y (inr e) = rw e (leb_says y x)
 
-pub or_most :
-    (s : Size) (a b r : ℕ) (rhs : Operand) → OnesOver (bit_or a b) r → BinMost BinOp.Or s a b rhs r
-unfolding bin
-or_most s a b r rhs ones x ρ p q =
-    let y = operand ρ rhs in
-    ones_over a b (truncate (size s) x) (truncate (size s) y) r bit_or ones (omega (size_low s x))
-      (omega (size_low s y)) λ k. bit_or-lt-two-pow k _ _
+mod _ (f : Func) (t : Turn) (o : Cond) (w : Width) (x y p₁ p₂ : Operand) where
+  abbrev Found : Type 0
+  Found = Between f t (Test.Int o w x y) p₁ p₂ (Option.some record { x = x; y = y })
 
-pub xor_most :
-    (s : Size) (a b r : ℕ) (rhs : Operand) → OnesOver (bit_or a b) r → BinMost BinOp.Xor s a b rhs r
-unfolding bin
-xor_most s a b r rhs ones x ρ p q =
-    let y = operand ρ rhs in
-    ones_over a b (truncate (size s) x) (truncate (size s) y) r bit_xor ones (omega (size_low s x))
-      (omega (size_low s y)) λ k. bit_xor-lt-two-pow k _ _
+  pub between_above :
+      (o ≡ Cond.Ugt) ⊎ (o ≡ Cond.Uge) → Differs f t p₁ x y → Differs f t p₂ y x → Found
+  between_above kind (s, first) (s', second) = (o, w, refl,
+      λ area m₀ F j v low upto fx fy.
+        let X = operand (F (suc j)) x in
+        let Y = operand (F (suc j)) y in
+        let says = above o w (truncate w64 X) (truncate w64 Y) kind in
+        rw (read_by_width w X fx.1, read_by_width w Y fy.1)
+          (either _ _ _ (truncate w64 X) (truncate w64 Y)
+            (λ l.
+              first area m₀ F j v low upto
+              ∙ ap₂ (bin BinOp.Sub (size s)) (read_by_size s X fx.0) (read_by_size s Y fy.0)
+              ∙ less s _ _ l fx.0)
+            (λ l.
+              second area m₀ F j v low upto
+              ∙ ap₂ (bin BinOp.Sub (size s')) (read_by_size s' Y fy.0) (read_by_size s' X fx.0)
+              ∙ less s' _ _ l fy.0)
+            says.0 says.1))
 
-count_is : (s : Size) (c : ℕ) → c < 32 → truncate (size s) c % bits (size s) ≡ c
-count_is Size.S32 c few = omega
-count_is Size.S64 c few = omega
+  pub between_below :
+      (o ≡ Cond.Ult) ⊎ (o ≡ Cond.Ule) → Differs f t p₁ y x → Differs f t p₂ x y → Found
+  between_below kind (s, first) (s', second) = (o, w, refl,
+      λ area m₀ F j v low upto fx fy.
+        let X = operand (F (suc j)) x in
+        let Y = operand (F (suc j)) y in
+        let says = below o w (truncate w64 X) (truncate w64 Y) kind in
+        let turned : apart (truncate w64 Y) (truncate w64 X)
+            ≡ apart (truncate w64 X) (truncate w64 Y) =
+          omega in
+        rw (read_by_width w X fx.1, read_by_width w Y fy.1)
+          (either _ _ _ (truncate w64 Y) (truncate w64 X)
+              (λ l.
+                first area m₀ F j v low upto
+                ∙ ap₂ (bin BinOp.Sub (size s)) (read_by_size s Y fy.0) (read_by_size s X fx.0)
+                ∙ less s _ _ l fy.0)
+              (λ l.
+                second area m₀ F j v low upto
+                ∙ ap₂ (bin BinOp.Sub (size s')) (read_by_size s' X fx.0) (read_by_size s' Y fy.0)
+                ∙ less s' _ _ l fx.0)
+              says.0 says.1
+            ∙ turned))
 
-pub div_grows : (a b k : ℕ) → 0 < k → a ≤ b → a / k ≤ b / k
-div_grows a b k positive low =
-    let under = mul-div-le a k in (le-div_iff_mul-le positive).1 (rw (mul_comm (a / k) k) omega)
+abbrev width_in : Test → Width
+width_in (Test.Int o w p q) = w
+width_in (Test.Float o g p q) = Width.W8
 
-pub Shr-most : (s : Size) (a b c : ℕ)
-    → c < 32
-    → BinMost BinOp.Shr s a b (Operand.Imm c) (min a (2 ^ bits (size s) - 1) / 2 ^ c)
-unfolding bin
-Shr-most s a b c few x ρ p q =
-    let w = size s in
-    let first = size_low s x in
-    let small = (le-two-pow-sub-one_iff (bits w)).1 (mod-lt x (two-pow-pos (bits w))) in
-    rw (count_is s c few)
-      (div_grows (truncate w x) (min a (2 ^ bits w - 1)) (2 ^ c) (two-pow-pos c) omega)
+-- a whole turn has run each of its rows
+pub rows_ran : (l : Loop) (area : ℕ) (m₀ : Mem) (F : Files) (j u : ℕ)
+    → Upto l area m₀ F (suc j) 0
+    → Upto l area m₀ F j u
+rows_ran l area m₀ F j u up = record {
+  turns = λ i v x low. up.turns i v x omega;
+  rows = λ v x low. up.turns j v x omega;
+  kept = λ i r low. up.kept i r omega;
+}
 
-pub shl_most : (s : Size) (a b c : ℕ)
-    → c < 32
-    → BinMost BinOp.Shl s a b (Operand.Imm c) (min (a * 2 ^ c) (2 ^ 64 - 1))
-unfolding bin
-shl_most s a b c few x ρ p q =
-    let w = size s in
-    let first : truncate w x ≤ a = omega (size_low s x) in
-    let up : truncate w x * 2 ^ c ≤ a * 2 ^ c = mul-le-mul_right (2 ^ c) first in
-    let shifted = mod-le (truncate w x * 2 ^ c) (2 ^ bits w) in
-    let room = word_room s in
-    let small =
-      (le-two-pow-sub-one_iff (bits w)).1 (mod-lt (truncate w x * 2 ^ c) (two-pow-pos (bits w))) in
-    rw (count_is s c few) omega
+under_or : (m n : ℕ) → (m ≤ bit_or m n) × (n ≤ bit_or m n)
+under_or m n = (omega (bit_or-add-bit_and m n, bit_and-le_right m n),
+    omega (bit_or-add-bit_and m n, bit_and-le_left m n))
 
--- a shift down is below a shift up
-pub Shr-under : (s : Size) (a b c : ℕ)
-    → c < 32
-    → BinMost BinOp.Shr s a b (Operand.Imm c) (min (a * 2 ^ c) (2 ^ 64 - 1))
-unfolding bin
-Shr-under s a b c few x ρ p q =
-    let w = size s in
-    let first : truncate w x ≤ a = omega (size_low s x) in
-    let down = div-le_self (truncate w x) (2 ^ c) in
-    let up : a * 1 ≤ a * 2 ^ c = mul-le-mul_left a (two-pow-pos c) in
-    let room = word_room s in
-    let small = all_most BinOp.Shr s a b (Operand.Imm c) x ρ p q in
-    let fit = rw (count_is s c few) at small in rw (count_is s c few) omega
+mod _ (b : Bounds) (f : Func) (t : Turn) (c : Test) (x y p₁ p₂ : Operand) (m n : ℕ)
+    (most_x : Most (loop_of f t) (Small b) x m) (most_y : Most (loop_of f t) (Small b) y n) where
+  abbrev two : Option Rattle.vector.types.bounds-distance-Two
+  two = Option.some record { x = x; y = y }
 
-pub shift_one : (c : ℕ) → c < 32 → 1 * 2 ^ c % 18446744073709551616 ≡ 2 ^ c
-shift_one c few =
-    let under : c < 64 = omega in
-    let small : 2 ^ c < 2 ^ 64 = two-pow-lt-two-pow _ _ under in
-    ap (λ (n : ℕ). n % 18446744073709551616) (one-mul (2 ^ c)) ∙ mod-eq_of_lt small
+  pub distant : (o : Cond) (w : Width) (p q : Operand)
+      → c ≡ Test.Int o w p q
+      → Between f t c p₁ p₂ two
+      → bit_or m n ≤ 2 ^ 32 - 1
+      → bit_or m n ≤ 2 ^ bits (width w) - 1
+      → Distant f t b c p₁ p₂ two
+  distant o w p q is (o', w', is', rule) few fit = (o', w', is',
+      λ area m₀ F j bytes up small.
+        let same : w ≡ w' = ap width_in (sym is ∙ is') in
+        let (left, right) = under_or m n in
+        let at_x = most_x area m₀ F j bytes up small in
+        let at_y = most_y area m₀ F j bytes up small in
+        let fit' : bit_or m n ≤ 2 ^ bits (width w') - 1 = rw same at fit in
+        rule area m₀ F j (len_of f t) omega (rows_ran _ area m₀ F j _ up) (omega, omega)
+          (omega, omega))
+
+  pub distance_most : Distant f t b c p₁ p₂ two → PicksAtMost f t b c p₁ p₂ (bit_or m n)
+  distance_most (o, w, is, rule) area m₀ F j bytes up small =
+      let (left, right) = under_or m n in
+      let at_x = most_x area m₀ F j bytes up small in
+      let at_y = most_y area m₀ F j bytes up small in rw (rule area m₀ F j bytes up small) omega
+
+picks :
+    (t : Bool) (x y n : ℕ) → truncate w64 x ≤ n → truncate w64 y ≤ n → truncate w64 (cond t x y) ≤ n
+picks true x y n p q = p
+picks false x y n p q = q
+
+pub either-Most : (b : Bounds) (f : Func) (t : Turn) (c : Test) (p₁ p₂ : Operand) (m n r : ℕ)
+    → Most (loop_of f t) (Small b) p₁ m
+    → Most (loop_of f t) (Small b) p₂ n
+    → OnesOver (bit_or m n) r
+    → PicksAtMost f t b c p₁ p₂ r
+either-Most b f t c p₁ p₂ m n r most most' (k, ones, over) area m₀ F j bytes up small =
+    let (left, right) = under_or m n in
+    let first = most area m₀ F j bytes up small in
+    let second = most' area m₀ F j bytes up small in
+    let ρ = F (suc j) in
+    rw ones (
+      picks (test ρ c) (operand ρ p₁) (operand ρ p₂) (2 ^ k - 1)
+        ((le-two-pow-sub-one_iff k).1 omega) ((le-two-pow-sub-one_iff k).1 omega))
+
+pub Select-row :
+    (b : Bounds) (f : Func) (t : Turn) (u : ℕ) (c : Test) (d : Reg) (p₁ p₂ : Operand) (r : ℕ)
+    → u < len_of f t
+    → row_of f t u ≡ gives d (Inst.Select c d p₁ p₂)
+    → PicksAtMost f t b c p₁ p₂ r
+    → RowMost b f t u r
+unfolding effect
+Select-row b f t u c d p₁ p₂ r l is most =
+    row_gives b f t u d (Inst.Select c d p₁ p₂) r l is refl λ area m₀ F j bytes up small says.
+      rw (sym (told d.id d.id (picked (F (suc j)) c p₁ p₂) _ says))
+        (most area m₀ F j bytes up small)
+
+pub Select-Known : (b : Bounds) (f : Func) (t : Turn) (c : Test) (d : Reg) (p q : Operand)
+    → All (Known b f t) (inputs (Inst.Select c d p q))
+    → All (Known b f t) (of_test c []) × Known b f t p × Known b f t q
+Select-Known b f t c d p q all = ((all.0, (all.1.0, tt)), all.1.1.0, all.1.1.1.0)
+
+pub sides-Known :
+    (b : Bounds) (f : Func) (t : Turn) (c : Test) (o : Cond) (w : Width) (x y : Operand)
+    → c ≡ Test.Int o w x y
+    → All (Known b f t) (of_test c [])
+    → Known b f t x × Known b f t y
+sides-Known b f t c o w x y is all =
+    let at = subst (λ (z : Test). All (Known b f t) (of_test z [])) is all in (at.0, at.1.0)
+
+-- what a select gives, by what the operation on lanes says of it
+mod _ (b : Bounds) (f : Func) (t : Turn) (c : Test) (p q : Operand) where
+  pub max_most : PicksAtMost f t b c p q (2 ^ 64 - 1)
+  max_most = λ area m₀ F j bytes up small. omega
+
+  pub least_most : (m n : ℕ)
+      → PicksAtMost f t b c p q m
+      → PicksAtMost f t b c p q n
+      → PicksAtMost f t b c p q (min m n)
+  least_most m n first second = λ area m₀ F j bytes up small.
+      let at_m = first area m₀ F j bytes up small in
+      let at_n = second area m₀ F j bytes up small in omega
+
+  pub pair_most : (x y : Operand) (w : Width) (m n : ℕ)
+      → Always f t (λ ρ. Fills w (operand ρ x) → Fills w (operand ρ y) → Fills w (picked ρ c p q))
+      → Most (loop_of f t) (Small b) x m
+      → Most (loop_of f t) (Small b) y n
+      → bit_or m n ≤ 2 ^ bits (width w) - 1
+      → PicksAtMost f t b c p q (2 ^ bits (width w) - 1)
+  pair_most x y w m n tight most_x most_y fit = λ area m₀ F j bytes up small.
+      let (left, right) = under_or m n in
+      let at_x = most_x area m₀ F j bytes up small in
+      let at_y = most_y area m₀ F j bytes up small in
+      let some = two-pow-pos (bits (width w)) in
+      let got = tight area m₀ F j (len_of f t) omega (rows_ran _ area m₀ F j _ up) omega omega in
+      omega
+
+  pub magnitude_most : (w : Width) (m n : ℕ)
+      → Always f t (λ ρ.
+        truncate w64 (operand ρ p) ≤ 2 ^ bits (width w)
+        → Fills w (operand ρ q)
+        → Fills w (picked ρ c p q))
+      → Most (loop_of f t) (Small b) p m
+      → Most (loop_of f t) (Small b) q n
+      → bit_or (m - 1) n ≤ 2 ^ bits (width w) - 1
+      → PicksAtMost f t b c p q (2 ^ bits (width w) - 1)
+  magnitude_most w m n tight most_p most_q fit = λ area m₀ F j bytes up small.
+      let (left, right) = under_or (m - 1) n in
+      let at_p = most_p area m₀ F j bytes up small in
+      let at_q = most_q area m₀ F j bytes up small in
+      let some = two-pow-pos (bits (width w)) in
+      let got = tight area m₀ F j (len_of f t) omega (rows_ran _ area m₀ F j _ up) omega omega in
+      omega

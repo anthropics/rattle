@@ -1,8 +1,8 @@
 -- expect: reject [ExpectedFunction] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- λ [φ]. t introduces [φ] → K and nothing else. Here the domain is A, an ordinary type, whose λ binds a term.
--- A λ of another binder sort than the domain's is ExpectedFunction, as in TermBinderAtTheInterval.
+-- "An introduction checked against a type of another former is named after the introduction":
+-- "a λ `ExpectedFunction`" (docs/kernel/interface.md). Type 1 is no function type at all.
 
-bad : (A : Type 0) → A → Type 0
-bad = λ A. λ [0 = 0]. A
+bad : Type 1
+bad = λ [0 = 0]. Type 0

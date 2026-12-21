@@ -1,687 +1,475 @@
--- Copyright (c) 2025 Joseph Myers. All rights reserved.
+-- Copyright (c) 2024 Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joseph Myers
+-- Authors: Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Betweenness for lists of points.
+-- # Birkhoff's theorem
 --
--- This file defines notions of lists of points in an affine space being in order on a line.
+-- ## Main statements
 --
--- ## Main definitions
+-- * `exists_eq-sum-Perm_of_mem-doubly_stochastic`: If `M` is a doubly stochastic matrix, then it is
+--   a convex combination of permutation matrices.
+-- * `doubly_stochastic-eq-convex_hull-perm_matrix`: The set of doubly stochastic matrices is the
+--   convex hull of the permutation matrices.
+-- * `extreme_points-doubly_stochastic`: The set of extreme points of the doubly stochastic matrices
+--   is the set of permutation matrices.
 --
--- * `List.Wbtw R V l`: The points in list `l` are weakly in order on a line.
--- * `List.Sbtw R V l`: The points in list `l` are strictly in order on a line.
+-- ## Tags
+--
+-- Doubly stochastic, Birkhoff's theorem, Birkhoff-von Neumann theorem
 
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor, AddTorsor
-from mathlib.Analysis.Convex.Between use
-    Sbtw, Sbtwᵖ, Wbtw, Wbtwᵖ, affine_segment, not-Sbtw_self, not-Sbtw_self_left, not-Sbtw_self_right
-use mathlib.Analysis.Convex.Between.Sbtw
-use mathlib.Analysis.Convex.Between.Wbtw
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Order.Module.Defs use IsStrictOrderedRing-to_is_strict_ordered_module
+from mathlib.Analysis.CStarAlgebra.Matrix use Matrix-l2_op_normed_ring, Matrix-l2_op_normed_space
+from mathlib.Analysis.Convex.Combination use mem-convex_hull_of_exists_Fintype
+from mathlib.Analysis.Convex.DoublyStochasticMatrix use
+    doubly_stochastic, exists_mem-doubly_stochastic-eq-smul_iff, le-one_of_mem-doubly_stochastic,
+    nonneg_of_mem-doubly_stochastic, perm_matrix-mem-doubly_stochastic,
+    sum_col_of_mem-doubly_stochastic, sum_row_of_mem-doubly_stochastic
+from mathlib.Analysis.Convex.Extreme use extreme_points-convex_hull-subset
+from mathlib.Analysis.Convex.Hull use convex_hull, convex_hull-min
+from mathlib.Analysis.Convex.Segment use
+    image-open_segment, open_segment, open_segment-eq-Ioo', open_segment_same
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.Nonempty.Nonempty
-from mathlib.Instances.Parts.Ring use algebras, basics, fields, lattices, lists, ordered_rings
-from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like, ◌≃ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃᵉ
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Basic.PEquiv use PEquiv-fun_like-coe
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Data.Option.Instances use Option-decidable_mem, Option-has_membership
+use mathlib.Core.Data.Option.Instances.Option
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Data.Zero.One
+use mathlib.Data.Fintype.Card.Finite
+from mathlib.Data.Fintype.Perm use Equiv-fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Matrix.Mul use Matrix-semiring
+use mathlib.Data.Matrix.PEquiv.PEquiv
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap
+from mathlib.LinearAlgebra.Matrix.Defs use
+    Matrix, Matrix-add_comm_group, Matrix-add_group, Matrix-coded, Matrix-has_module,
+    Matrix-mul_action, Matrix-unwrap-cast
+from mathlib.Order.Closure use ClosureOperator-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddZero-to_add,
-    AddZero-to_zero, DivisionRing-to_ring, Field, Field-to_comm_ring, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_zero_le_one_class, Module, Nat-has_le, Ring, Ring-to_add_comm_group,
-    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-le-add,
-    is_domain_of_semifield, mul-le-mul_of_nonneg_left, sub_nonneg_of_le, zero-le-one
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommSemiring-to_semiring,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_division_ring,
+    Field-to_semifield, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class,
+    LinearOrderedSemiField-to_densely_ordered, Module-to_distrib_mul_action,
+    Module-to_mul_action_with_zero, Monoid-to_mul_action, MulActionWithZero-to_smul_with_zero,
+    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, Nat-has_le, Nat-has_lt, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Ring-to_semiring, SMulZeroClass-to_smul, Semifield, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    Submonoid-coded, Submonoid-set_like, Submonoid-set_like-coe,
+    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-smul, add_nonneg, distrib_of_semiring,
+    is_domain_of_semifield, ite-smul, le_of_mul-le-mul_right, mul-one, mul-zero,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, nsmul-eq-mul, one-ne-zero, one-smul,
+    smul-eq-mul, sub-add_cancel, sub-zero, sub_nonneg, sub_self, zero-le-one, zero-smul, ℕ↑, ∑∈, ∑◌
+from mathlib.Prelude.Analysis use
+    NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedRing-to_non_unital_normed_ring,
+    NormedSpace-to_module, Real-field, Real-has_le, Real-has_one, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-normed_field, Real-partial_order, Real-preorder, Real-rc_like,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, by_em, dec, enc, encoded, eq-false, eq-true, fun_ext, iff_by, in_and,
-    in_not, is_true, logic, logicᵖ, obtain, obtain₂, obtain₃, or_elim, or_inl, or_inr, out_eq,
-    out_false, out_not, refl, subst, sym, via, witness₂, witness₃, Ω, ∃, ∃₂, ∃₃, ∥∥₁_map, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El, El-coded, El-encodes, El-mere, ap, ap₂, by_em, dec, enc, in_and, in_ex, in_refl,
+    nonempty_elim, obtain, or_elim, out_eq, out_ex, refl, subst, suppose_not, sym, Π_coded,
+    Π_encodes, Σ_coded, Ω, Ω_coded, ℚ_coded, →_encodes, ⇓, ∃, ∃ᵖ, ∥∥₁_mere, ≡_encodes, ≡_mere,
+    ⊥_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    EquivLike-to_fun_like, False-is_empty, Injective, LinearOrder, List-Pairwise-mere, Nat-preorder,
-    Nontrivial, PartialOrder, SemilatticeInf-to_partial_order, Set, and-true, and_assocᵖ, and_self,
-    and_self_leftᵖ, exists_ne, exists_pair-ne, forall_eq-or_impᵖ, forall_eqᵖ, implies_true,
-    le_of_lt, le_refl, lt_iff_le-and-ne, ne_of_lt, or-false
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-pub mod AffineEquiv where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use injective
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use to_affine_map
-pub mod Injective where
-  pub from mathlib.Analysis.Convex.Between.Injective use Wbtw-map_iff
-  pub from mathlib.Core.Data.Function.Injective use ne, «unfold»
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, Decidable, DecidableEq, DistribLattice-to_lattice,
+    Equiv-coded, Equiv-equiv_like-coe, Finite-of_fintype, Finset, Finset-decidable_mem,
+    Finset-set_like, Fintype, Fintype-decidable_eq_equiv_fintype, Lattice-to_semilattice_inf,
+    Lattice-to_semilattice_sup, Le-le-refl, LinearOrder, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
+    Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership,
+    SetLike-has_membership, distrib_lattice_of_linear_order, eq-or-lt_of_le, ge_antisymm, ite,
+    ite-eq_left, ite-eq_right, le-inf_iff, le_of_lt, le_trans, lt_of_le_of_ne', lt_self_iff_false,
+    ne_of_gt, set_of, smul_of_mul, subset_antisymm, sup-le_iff, if◌then◌else◌, ♯◌
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
+mod Convex where
+  pub from mathlib.Analysis.Convex.DoublyStochasticMatrix.Convex use doubly_stochastic
+mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Jensen.ConvexOn use exists_ge_of_mem-convex_hull
+  pub from mathlib.Analysis.Normed.Module.Convex.ConvexOn use univ-norm
 
-pub mod List where
-  pub from mathlib.Base.Std.Types.List use cons
-  pub from mathlib.Core.Data.List.Basic.List use
-      Pairwise, map-cons, map-nil, pairwise_cons, pairwise_consᵖ
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      get_last-mem, length-eq-one_iff, map-map, mem-cons, mem-consᵖ, mem-map, not-mem-nil,
-      not-mem-nilᵖ
-  pub from mathlib.Core.Prelude.List use length, map
-  pub from mathlib.Data.List.Sort.List use SortedLe, SortedLt
-  pub from mathlib.Data.List.Triplewise.List use Triplewise, triplewise_cons, triplewise_consᵖ
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Nodupᵖ, get_last, head
-  unfoldable pub from mathlib.Data.List.Triplewise.List use Triplewiseᵖ
+mod Equiv where
+  pub from mathlib.Basic.PEquiv.Equiv use to_pequiv_apply
+  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, of_bijective, of_bijective_apply
+  unfoldable pub from mathlib.Basic.PEquiv.Equiv use to_pequiv
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
 
-  pub mod Pairwise where
-    pub from mathlib.Batteries.Data.List.Lemmas.List.Pairwise use cons-cons
-    pub from mathlib.Core.Data.List.Basic.List.Pairwise use nil
-    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use
-        and_iff, iff_forall_sublist, imp, map, of_cons, of_map
-    pub from mathlib.Data.List.Sort.List.Pairwise use sorted_le, sorted_lt
+  pub mod Perm where
+    pub from mathlib.LinearAlgebra.Matrix.Permutation.Equiv.Perm use perm_matrix
 
-  pub mod SortedLe where
-    pub from mathlib.Data.List.Sort.List.SortedLe use
-        get_elem-le-get_elem_of_le, iff_Pairwise, pairwise
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-const, sum-subset, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-sub_distrib
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
+      single-le-sum, sum-le-sum, sum-le-sum_of_subset_of_nonneg, sum_nonneg
+  pub from mathlib.Combinatorics.Hall.Basic.Finset use
+      all_card-le-bi_union-card_iff_exists_Injective
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Card.Finset use card-lt-card
+  pub from mathlib.Data.Finset.Defs.Finset use ssubset_iff_of_subset
+  pub from mathlib.Data.Finset.Filter.Finset use
+      filter, filter-subset, mem-filter, monotone_filter_right
+  pub from mathlib.Data.Finset.Max.Finset use exists_min-image
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, subset-bi_union_of_mem
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, subset-univ, univ
 
-  pub mod SortedLt where
-    pub from mathlib.Data.List.Sort.List.SortedLt use iff_Pairwise, nodup, pairwise, sorted_le
+pub mod Matrix where
+  pub from mathlib.Data.Matrix.Basic.Matrix use sum_apply
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, ext_iff, smul_apply, sub_apply, unwrap
+  pub from mathlib.LinearAlgebra.Matrix.Permutation.Matrix use perm_matrix-l2-op_norm-le
+  unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use entry_linear_map
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of
 
-  pub mod Sublist where
-    pub from mathlib.Core.Data.List.Sublist.List.Sublist use length-le
-
-  pub mod Triplewise where
-    pub from mathlib.Data.List.Triplewise.List.Triplewise use
-        iff_get_elem, imp, map, nil, of_map, pair, singleton, triple
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+mod Nat where
+  pub from mathlib.Core.Wf.Nat use strong_rec_on
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
 
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+  pub from mathlib.Data.Set.Basic.Set use subset-univ
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  unfoldable pub from mathlib.Analysis.Convex.Extreme.Set use extreme_points
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
 
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-zero-add, mul-zero
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Ioo
 
-mod Root where
-  pub from mathlib.Analysis.Convex.Between use Wbtwᵖ, Wbtw, Sbtw, Sbtwᵖ
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-  pub mod Sbtw where
-    pub from mathlib.Analysis.Convex.Between.Sbtw use fold, «unfold», left_ne_right
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄
+    ⦃dn : DecidableEq n⦄ where
+  -- If M is a positive scalar multiple of a doubly stochastic matrix, then there is a permutation
+  -- matrix whose support is contained in the support of M.
+  exists_perm-eq-zero_implies_eq-zero :
+      ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ {M : Matrix n n R}
+      {s : R} (hs : 𝟘 < s) (hM : ∃ λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × M ≡ s • M')
+      → ∃ λ (σ : Equiv.Perm n). (i j : n) → ⇓ M i j ≡ 𝟘 → ⇓ (Equiv.Perm.perm_matrix R σ) i j ≡ 𝟘
+  exists_perm-eq-zero_implies_eq-zero {M} {s} hs hM =
+      obtain ((Finset.all_card-le-bi_union-card_iff_exists_Injective f).0 hf) λ g hg.
+        ∣ (Equiv.of_bijective g (Finite.Injective-iff_Bijective.0 hg.0),
+          λ i j hij.
+            rw (PEquiv.to_matrix_apply, Equiv.to_pequiv_apply, Equiv.of_bijective_apply)
+              (ite-eq_right
+                (λ e.
+                  dec {P = ⇓ M i (g i) ≢ 𝟘} ((Finset.mem-filter ⦃dp = _⦄).0 (hg.1 i)).1
+                    (ap (λ k. ⇓ M i k) (Option.some_inj.0 (Option.mem_def.0 (dec e))) ∙ hij))
+                {t = (One.to_of_nat1 {α = R}).of_nat})) ∣₁
+    where
+      f : n → Finset n
+      f i = Finset.filter (λ j. ⇓ M i j ≢ᵖ 𝟘) ⦃dp = λ a. Classical.prop_decidable _⦄ Finset.univ
 
-  pub mod Wbtw where
-    pub from mathlib.Analysis.Convex.Between.Wbtw use self_iffᵖ, map, of_le_of_le
+      hf : (A : Finset n) → ♯ A ≤ ♯ Finset.bi_union A f
+      hf A =
+          let h = (exists_mem-doubly_stochastic-eq-smul_iff (le_of_lt hs)).0 hM in
+          let B = Finset.bi_union A f in
+          let h1 : ∑∈ A (λ i. ∑∈ (f i) λ j. ⇓ M i j) ≡ ℕ↑ (♯ A) * s =
+            Finset.sum_congr refl (λ i _.
+              Finset.sum-subset (Finset.filter-subset _ ⦃dp = _⦄ Finset.univ) (λ x _ hx.
+                suppose_not λ ne. hx ((Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ x, enc ne)))
+              ∙ h.1.0 i)
+            ∙ Finset.sum-const s
+            ∙ nsmul-eq-mul _ _ in
+          let h2 : ∑ (λ i. ∑∈ B λ j. ⇓ M i j) ≡ ℕ↑ (♯ B) * s =
+            Finset.sum_comm
+            ∙ Finset.sum_congr refl (λ j _. h.1.1 j)
+            ∙ Finset.sum-const s
+            ∙ nsmul-eq-mul _ _ in
+          (Nat.cast-le {α = R}).0 (
+            le_of_mul-le-mul_right
+              (rw (← h1, ← h2)
+                (le_trans
+                  (Finset.sum-le-sum λ i hi.
+                    Finset.sum-le-sum_of_subset_of_nonneg (Finset.subset-bi_union_of_mem f hi)
+                      λ j _ _. h.0 i j)
+                  (Finset.sum-le-sum_of_subset_of_nonneg (Finset.subset-univ A)
+                    λ i _ _. Finset.sum_nonneg λ j _. h.0 i j)))
+              hs)
 
-pub mod List where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃atVP : AddTorsor V P⦄ (l : List P) where
-    unfoldable pub Wbtwᵖ : Ω
-    Wbtwᵖ = Triplewiseᵖ (Root.Wbtwᵖ R V) l
+  mod _ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ where
+    -- If M is a scalar multiple of a doubly stochastic matrix, then it is a conical combination of
+    -- permutation matrices. This is most useful when M is a doubly stochastic matrix, in which case
+    -- the combination is convex.
+    --
+    -- This particular formulation is chosen to make the inductive step easier: we no longer need to
+    -- rescale each time a permutation matrix is subtracted.
+    doubly_stochastic-sum-perm_aux :
+        (M : Matrix n n R) (s : R) (hs : 𝟘 ≤ s)
+        (hM : ∃ λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × M ≡ s • M')
+        → ∃ λ (w : Equiv.Perm n → R).
+          ((σ : Equiv.Perm n) → 𝟘 ≤ w σ)
+          × ∑ (λ (σ : Equiv.Perm n). w σ • Equiv.Perm.perm_matrix R σ) ≡ M
+    doubly_stochastic-sum-perm_aux M s hs hM =
+        or_elim (IsEmpty.or-Nonempty n)
+          (λ he. ∣ (λ _. 𝟙, (λ _. zero-le-one, Matrix.ext λ i j. elim (he.false' i) [ ])) ∣₁)
+          λ hne.
+            let supp : Matrix n n R → Finset (n × n) = λ A.
+              Finset.filter (λ p. ⇓ A p.0 p.1 ≢ᵖ 𝟘) ⦃dp = λ a. Classical.prop_decidable _⦄
+                Finset.univ in
+            Nat.strong_rec_on
+              {motive = λ d.
+                (A : Matrix n n R) (t : R)
+                → 𝟘 ≤ t
+                → (∃ λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × A ≡ t • M')
+                → ♯ (supp A) ≡ d
+                → ∃ λ (w : Equiv.Perm n → R).
+                  ((σ : Equiv.Perm n) → 𝟘 ≤ w σ)
+                  × ∑ (λ (σ : Equiv.Perm n). w σ • Equiv.Perm.perm_matrix R σ) ≡ A}
+              (♯ (supp M))
+              (λ d ih A t ht hA hd.
+                or_elim (eq-or-lt_of_le ht)
+                  (λ h0. obtain hA λ M' hM'. ∣ (λ _. 𝟘, (λ _. Std.le_refl 𝟘,
+                    Finset.sum_congr refl (λ σ _. zero-smul R _)
+                      ∙ Finset.sum-const-zero
+                      ∙ sym (hM'.1 ∙ rw (← h0) (zero-smul R M')))) ∣₁)
+                  λ ht'. obtain (exists_perm-eq-zero_implies_eq-zero ht' hA) λ σ hσ.
+                    obtain
+                      (Finset.exists_min-image Finset.univ (λ i. ⇓ A i (⟦ σ ⟧ i))
+                        (Finset.univ-Nonempty ⦃neα = hne⦄))
+                      λ i hi.
+                        let c : R = ⇓ A i (⟦ σ ⟧ i) in
+                        let P : Matrix n n R = Equiv.Perm.perm_matrix R σ in
+                        let N : Matrix n n R = A - c • P in
+                        let hA2 = (exists_mem-doubly_stochastic-eq-smul_iff ht).0 hA in
+                        let hP = perm_matrix-mem-doubly_stochastic {R = R} {σ = σ} in
+                        let c1 : c • 𝟙 {α = R} ≡ c = smul-eq-mul c 𝟙 ∙ mul-one c in
+                        let c0 : c • 𝟘 {α = R} ≡ 𝟘 = smul-eq-mul c 𝟘 ∙ mul-zero c in
+                        let pdiag : (i' : n) → ⇓ P i' (⟦ σ ⟧ i') ≡ 𝟙 = λ i'.
+                          PEquiv.to_matrix_apply (Equiv.to_pequiv σ) i' _
+                          ∙ ite-eq_left {h = _} (Option.mem_def.1 (Equiv.to_pequiv_apply σ i'))
+                              {e = 𝟘} in
+                        let poff : (i' j : n) → ⟦ σ ⟧ i' ≢ j → ⇓ P i' j ≡ 𝟘 = λ i' j ne.
+                          PEquiv.to_matrix_apply (Equiv.to_pequiv σ) i' j
+                          ∙ ite-eq_right {h = _}
+                              (λ e. ne (Option.some_inj.0
+                                  (sym (Equiv.to_pequiv_apply σ i') ∙ Option.mem_def.0 (dec e))))
+                              {t = 𝟙} in
+                        let hc : 𝟘 < c = lt_of_le_of_ne' (hA2.0 i (⟦ σ ⟧ i)) λ h.
+                          one-ne-zero ⦃h = NeZero.char_zero_one⦄
+                            (sym (pdiag i) ∙ hσ i (⟦ σ ⟧ i) h) in
+                        let dg : (i' : n) → c • ⇓ P i' (⟦ σ ⟧ i') ≡ c =
+                          λ i'. ap (c •◌) (pdiag i') ∙ c1 in
+                        let Napp : (i' j : n) → ⇓ N i' j ≡ ⇓ A i' j - c • ⇓ P i' j =
+                          λ i' j. rw (Matrix.sub_apply, Matrix.smul_apply) refl in
+                        let ht2 : 𝟘 ≤ t - c = sub_nonneg.1 (
+                          rw (← hA2.1.0 i) (
+                            Finset.single-le-sum (λ j _. hA2.0 i j) (Finset.mem-univ (⟦ σ ⟧ i)))) in
+                        let hN : ∃
+                            λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × N ≡ (t - c) • M' =
+                          (exists_mem-doubly_stochastic-eq-smul_iff ht2).1
+                            (λ i' j. rw (Napp i' j) (
+                                by_em (⟦ σ ⟧ i' ≡ j)
+                                  (λ e.
+                                    rw (← e, dg i') (sub_nonneg.1 (hi.1 i' (Finset.mem-univ i'))))
+                                  λ ne. rw (poff i' j ne, c0, sub-zero) (hA2.0 i' j)),
+                              (λ i'.
+                                Finset.sum_congr refl (λ j _. Napp i' j)
+                                ∙ Finset.sum-sub_distrib _ _
+                                ∙ ap₂ (◌-◌) (hA2.1.0 i') (
+                                    sym (Finset.smul-sum {M = R} {N = R})
+                                    ∙ ap (c •◌) (sum_row_of_mem-doubly_stochastic hP i')
+                                    ∙ c1),
+                              λ j.
+                                Finset.sum_congr refl (λ i' _. Napp i' j)
+                                ∙ Finset.sum-sub_distrib _ _
+                                ∙ ap₂ (◌-◌) (hA2.1.1 j) (
+                                    sym (Finset.smul-sum {M = R} {N = R})
+                                    ∙ ap (c •◌) (sum_col_of_mem-doubly_stochastic hP j)
+                                    ∙ c1))) in
+                        let sub =
+                          Finset.monotone_filter_right Finset.univ {p = λ x. ⇓ N x.0 x.1 ≢ᵖ 𝟘}
+                            {q = λ x. ⇓ A x.0 x.1 ≢ᵖ 𝟘} ⦃dp = λ a. Classical.prop_decidable _⦄
+                            ⦃dq = λ a. Classical.prop_decidable _⦄
+                            λ p _ hp.
+                              let k : ⇓ A p.0 p.1 ≢ 𝟘 = λ h0.
+                                dec {P = ⇓ N p.0 p.1 ≢ 𝟘} hp
+                                  (rw (Napp p.0 p.1, h0, hσ p.0 p.1 h0, c0, sub_self) refl) in
+                              enc k in
+                        let strict = (Finset.ssubset_iff_of_subset sub).1 (
+                          ∣ ((i, ⟦ σ ⟧ i),
+                            ((Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ _, enc (ne_of_gt hc)),
+                            λ hm.
+                              dec {P = ⇓ N i (⟦ σ ⟧ i) ≢ 𝟘} ((Finset.mem-filter ⦃dp = _⦄).0 hm).1
+                                (rw (Napp i _, dg i, sub_self) refl))) ∣₁) in
+                        obtain
+                          (ih (♯ (supp N)) (rw (← hd) (Finset.card-lt-card strict)) N (t - c) ht2 hN
+                            refl)
+                          λ w hw.
+                            let ITE : ∑ (λ (σ' : Equiv.Perm n).
+                              (if σ' ≡ᵖ σ then c else 𝟘) • Equiv.Perm.perm_matrix R σ')
+                                ≡ c • P =
+                              Finset.sum_congr refl (λ σ' _.
+                                ite-smul (σ' ≡ᵖ σ) (Equiv.Perm.perm_matrix R σ') c 𝟘
+                                ∙ ap (λ x. if σ' ≡ᵖ σ then c • Equiv.Perm.perm_matrix R σ' else x)
+                                    (zero-smul R _))
+                              ∙ Finset.sum-ite-eq' Finset.univ σ
+                                  (λ σ'. c • Equiv.Perm.perm_matrix R σ')
+                              ∙ ite-eq_left {h = _} (Finset.mem-univ σ) {e = 𝟘} in
+                            ∣ (λ σ'. w σ' + (if σ' ≡ᵖ σ then c else 𝟘),
+                              (λ σ'. add_nonneg (hw.0 σ') (
+                                by_em (σ' ≡ σ)
+                                  (λ e. rw (ite-eq_left {h = _} (enc e) {e = 𝟘}) (le_of_lt hc))
+                                  λ ne.
+                                    rw (ite-eq_right {h = _} (λ e. ne (dec e)) {t = c} {e = 𝟘})
+                                      (Std.le_refl 𝟘)),
+                              Finset.sum_congr refl
+                                  (λ σ' _. add-smul {R = R} {M = Matrix n n R} _ _ _)
+                                ∙ Finset.sum-add_distrib
+                                ∙ ap₂ (◌+◌) hw.1 ITE
+                                ∙ sub-add_cancel A (c • P))) ∣₁)
+              M s hs hM refl
 
-    -- The points in a list are weakly in that order on a line.
-    abbrev pub Wbtw : Type 0
-    Wbtw = El Wbtwᵖ
-
-    unfoldable pub Sbtwᵖ : Ω
-    Sbtwᵖ = encoded (Wbtw × Pairwise ◌≢ᵖ◌ l)
-
-    -- The points in a list are strictly in that order on a line.
-    abbrev pub Sbtw : Type 0
-    Sbtw = El Sbtwᵖ
-
-  pub mod Wbtw where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ {l : List P} where
-      pub fold : (h : Triplewise (Root.Wbtwᵖ R V) l) → Wbtw R V l
-      unfolding Wbtwᵖ
-      fold h = h
-
-      pub «unfold» : (h : Wbtw R V l) → Triplewise (Root.Wbtwᵖ R V) l
-      unfolding Wbtwᵖ
-      «unfold» h = h
-
-    pub cons {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ {p : P} {l : List P}
-        → Wbtw R V (p ∷ l) ↔ Pairwise (Root.Wbtwᵖ R V p) l × Wbtw R V l
-    unfolding Wbtwᵖ
-    cons = simp (triplewise_cons, logic) tt
-
-    pub nil {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ (P : Type μ) ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄
-        → Wbtw R V {P = P} []
-    unfolding Wbtwᵖ
-    nil R P = Triplewise.nil
-
-  pub mod Sbtw where
-    pub nil {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ (P : Type μ) ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄
-        → Sbtw R V {P = P} []
-    unfolding Sbtwᵖ
-    nil R P = in_and (Wbtw.nil R P) Pairwise.nil.out
-
-  pub mod Wbtw where
-    pub singleton {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ (p₁ : P)
-        → Wbtw R V (p₁ ∷ [])
-    unfolding Wbtwᵖ
-    singleton R {V} p₁ = Triplewise.singleton p₁ (Root.Wbtwᵖ R V)
-
-  pub mod Sbtw where
-    pub singleton {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ (p₁ : P)
-        → Sbtw R V (p₁ ∷ [])
-    unfolding Sbtwᵖ
-    singleton R p₁ =
-        in_and (Wbtw.singleton R p₁)
-          (pairwise_cons.1 (λ a' m. absurd (not-mem-nil m), Pairwise.nil)).out
-
-  pub mod Wbtw where
-    pub pair {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ (p₁ p₂ : P)
-        → Wbtw R V (p₁ ∷ p₂ ∷ [])
-    unfolding Wbtwᵖ
-    pair R {V} p₁ p₂ = Triplewise.pair p₁ p₂ (Root.Wbtwᵖ R V)
-
-  pub mod Sbtw where
-    pub pair {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ {p₁ p₂ : P}
-        → Sbtw R V (p₁ ∷ p₂ ∷ []) ↔ p₁ ≢ p₂
-    unfolding Sbtwᵖ
-    pair R {p₁} {p₂} =
-        (λ h.
-            let pw : Pairwise ◌≢ᵖ◌ [ p₁, p₂ ] = record { out = h ⬝₁ } in
-            dec ((pairwise_cons.0 pw).0 p₂ (mem-cons.1 (or_inl refl))),
-          λ n.
-            in_and (Wbtw.pair R p₁ p₂)
-              (pairwise_cons.1
-                (λ a' m.
-                    or_elim (mem-cons.0 m) (λ e. let z : p₁ ≢ a' = rw e n in enc z)
-                      λ m2. absurd (not-mem-nil m2),
-                  pairwise_cons.1 (λ a' m. absurd (not-mem-nil m), Pairwise.nil))).out)
-
-  pub mod Wbtw where
-    pub triple {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ {p₁ p₂ p₃ : P}
-        → Wbtw R V (p₁ ∷ p₂ ∷ p₃ ∷ []) ↔ Root.Wbtw R V p₁ p₂ p₃
-    unfolding Wbtwᵖ
-    triple = Triplewise.triple
-
-  pub mod Sbtw where
-    pub triple {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ ⦃orR : IsOrderedRing R⦄ {p₁ p₂ p₃ : P}
-        → Sbtw R V (p₁ ∷ p₂ ∷ p₃ ∷ []) ↔ Root.Sbtw R V p₁ p₂ p₃
-    unfolding Sbtwᵖ
-    triple {p₁} {p₂} {p₃} =
-        (λ h.
-            let pw : Pairwise ◌≢ᵖ◌ [ p₁, p₂, p₃ ] = record { out = h ⬝₁ } in
-            let c = pairwise_cons.0 pw in
-            let d = pairwise_cons.0 c.1 in
-            let h12 : p₁ ≢ p₂ = dec (c.0 p₂ (mem-cons.1 (or_inl refl))) in
-            let h23 : p₂ ≢ p₃ = dec (d.0 p₃ (mem-cons.1 (or_inl refl))) in
-            Root.Sbtw.fold (Wbtw.triple.0 (h ⬝₀), (Ne.symm h12, h23)),
-          λ h.
-            let (w', (a, b)) = Root.Sbtw.unfold h in
-            in_and (Wbtw.triple.1 w')
-              (pairwise_cons.1
-                (λ x m.
-                    or_elim (mem-cons.0 m) (λ e. let z : p₁ ≢ x = rw e (Ne.symm a) in enc z)
-                      λ m1.
-                        or_elim (mem-cons.0 m1)
-                          (λ e. let z : p₁ ≢ x = rw e (Root.Sbtw.left_ne_right h) in enc z)
-                          λ m2. absurd (not-mem-nil m2),
-                  pairwise_cons.1
-                    (λ x m.
-                        or_elim (mem-cons.0 m) (λ e. let z : p₂ ≢ x = rw e b in enc z)
-                          λ m2. absurd (not-mem-nil m2),
-                      pairwise_cons.1 (λ x m. absurd (not-mem-nil m), Pairwise.nil)))).out)
-
-  pub mod Wbtw where
-    pub four {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ {p₁ p₂ p₃ p₄ : P}
-        → Wbtw R V (p₁ ∷ p₂ ∷ p₃ ∷ p₄ ∷ [])
-          ↔ Root.Wbtw R V p₁ p₂ p₃
-            × (Root.Wbtw R V p₁ p₂ p₄ × (Root.Wbtw R V p₁ p₃ p₄ × Root.Wbtw R V p₂ p₃ p₄))
-    unfolding Wbtwᵖ
-    four {R} {V} {P} {p₁} {p₂} {p₃} {p₄} =
-        let n = λ (q : P). is_true (Pairwise.nil {R = Root.Wbtwᵖ R V q}) in
-        iff_by (
-          simp (triplewise_consᵖ, pairwise_consᵖ, mem-consᵖ, not-mem-nilᵖ, forall_eq-or_impᵖ,
-            forall_eqᵖ, IsEmpty.forall_iffᵖ, n p₁, n p₂, n p₃, n p₄, and_assocᵖ,
-            eq-true Triplewise.nil, logicᵖ))
-
-  pub mod Sbtw where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
-      pub four : ⦃orR : IsOrderedRing R⦄ {p₁ p₂ p₃ p₄ : P}
-          → Sbtw R V (p₁ ∷ p₂ ∷ p₃ ∷ p₄ ∷ [])
-            ↔ Root.Sbtw R V p₁ p₂ p₃
-              × (Root.Sbtw R V p₁ p₂ p₄ × (Root.Sbtw R V p₁ p₃ p₄ × Root.Sbtw R V p₂ p₃ p₄))
-      unfolding mathlib.Analysis.Convex.Between.Sbtwᵖ Sbtwᵖ Wbtwᵖ
-      four {p₁} {p₂} {p₃} {p₄} =
-          let n =
-            λ (q : P). is_true (Pairwise.nil {R = mathlib.Analysis.Convex.Between.Wbtwᵖ R V q}) in
-          simp (triplewise_consᵖ, pairwise_consᵖ {α = P}, mem-consᵖ {α = P}, not-mem-nilᵖ {α = P},
-              or-false, forall_eq-or_impᵖ {α = P}, forall_eqᵖ {α = P} {a' = p₄},
-              IsEmpty.forall_iffᵖ {α = El mathlib.Base.Logic.⊥ᵖ}, implies_true, n p₁, and_self,
-              and-true, n p₂, n p₃, n p₄, eq-true Triplewise.nil,
-              is_true (Pairwise.nil {α = P} {R = ◌≢ᵖ◌}))
-            (λ a. dec (
-                simp (eq-true (a ⬝₀ ⬝₀ ⬝₀ ⬝₀), eq-false (out_not (a ⬝₁ ⬝₁ ⬝₀ ⬝₀)),
-                    eq-true (a ⬝₀ ⬝₀ ⬝₀ ⬝₁), eq-false (out_not (a ⬝₁ ⬝₁ ⬝₀ ⬝₁)),
-                    eq-true (a ⬝₀ ⬝₀ ⬝₁), eq-false (out_not (a ⬝₁ ⬝₁ ⬝₁)), eq-true (a ⬝₀ ⬝₁),
-                    and_self_leftᵖ, logicᵖ)
-                  (in_and (in_not λ e. out_false (simp logicᵖ at (rw (← out_eq e) at (a ⬝₁ ⬝₀ ⬝₀))))
-                    (in_and
-                      (in_not λ e.
-                        via (rw (← out_eq e) at (a ⬝₀ ⬝₀ ⬝₀ ⬝₀))
-                          (simp (Root.Wbtw.self_iffᵖ _, eq-false (out_not (a ⬝₁ ⬝₁ ⬝₀ ⬝₀)))))
-                      (in_not
-                        λ e. out_false (simp logicᵖ at (rw (← out_eq e) at (a ⬝₁ ⬝₁ ⬝₀ ⬝₀))))))),
-              λ (s, (t, (u, w))).
-                simp (eq-true (s ⬝₀), eq-true (t ⬝₀), and_self, eq-true (u ⬝₀), eq-true (w ⬝₀),
-                    eq-false (out_not (s ⬝₁ ⬝₁)), eq-false (out_not (t ⬝₁ ⬝₁)),
-                    eq-false (out_not (u ⬝₁ ⬝₁)), logicᵖ)
-                  (in_and (in_not λ e. out_false (simp logicᵖ at (rw (← out_eq e) at (t ⬝₁ ⬝₀)))) (
-                    in_and
-                      (in_not λ e. via (rw (← out_eq e) at (s ⬝₀)) (
-                        simp (Root.Wbtw.self_iffᵖ _,
-                          eq-false (out_not (rw (← out_eq e) at (s ⬝₁ ⬝₁))))))
-                      (in_not λ e. via (rw (← out_eq e) at (t ⬝₀)) (
-                        simp (Root.Wbtw.self_iffᵖ _,
-                          eq-false (out_not (rw (← out_eq e) at (t ⬝₁ ⬝₁)))))))))
-
-      pub «unfold» : {l : List P} (h : Sbtw R V l) → Wbtw R V l × Pairwise ◌≢ᵖ◌ l
-      unfolding Sbtwᵖ
-      «unfold» h = dec h
-
-      pub wbtw : {l : List P} (h : Sbtw R V l) → Wbtw R V l
-      wbtw h = («unfold» h).0
-
-      pub Pairwise-ne : {l : List P} (h : Sbtw R V l) → Pairwise ◌≢ᵖ◌ l
-      Pairwise-ne h = («unfold» h).1
-
-      pub iff_Triplewise-and-ne-pair : ⦃orR : IsOrderedRing R⦄ {l : List P}
-          → Sbtw R V l ↔ Triplewise (Root.Sbtwᵖ R V) l × ((a : P) → l ≢ a ∷ a ∷ [])
-      unfolding Sbtwᵖ Wbtwᵖ
-      iff_Triplewise-and-ne-pair {l} =
-          (λ s.
-              let w : Triplewise (mathlib.Analysis.Convex.Between.Wbtwᵖ R V) l = s ⬝₀ in
-              let d : Pairwise ◌≢ᵖ◌ l = record { out = s ⬝₁ } in
-              (T l w d, λ a e. X (Pairwise.cons-cons.0 (subst (Pairwise ◌≢ᵖ◌) e d)).0 refl),
-            λ (t, n).
-              in_and (Triplewise.imp (λ a b c. mathlib.Analysis.Convex.Between.Sbtw.wbtw) t)
-                (D l t n).out)
-        where
-          X : {x y : P} → El (◌≢ᵖ◌ x y) → x ≢ y
-          X h = dec h
-
-          Q : {a : P} (k : List P)
-              → Pairwise (mathlib.Analysis.Convex.Between.Wbtwᵖ R V a) k
-              → Pairwise ◌≢ᵖ◌ (a ∷ k)
-              → Pairwise (mathlib.Analysis.Convex.Between.Sbtwᵖ R V a) k
-          Q [] w d = Pairwise.nil
-          Q (b ∷ k) w d =
-              let (c, s) = Pairwise.cons-cons.0 d in
-              let p = pairwise_cons.0 w in
-              pairwise_cons.1
-                (λ x h.
-                    mathlib.Analysis.Convex.Between.Sbtw.fold
-                      (p.0 x h, (Ne.symm (X c), X ((pairwise_cons.0 s.1).0 x h))),
-                  Q k p.1 s.0)
-
-          T : (k : List P)
-              → Triplewise (mathlib.Analysis.Convex.Between.Wbtwᵖ R V) k
-              → Pairwise ◌≢ᵖ◌ k
-              → Triplewise (Root.Sbtwᵖ R V) k
-          T [] w d = Triplewise.nil
-          T (a ∷ k) w d =
-              let p = triplewise_cons.0 w in
-              triplewise_cons.1 (Q k p.0 d, T k p.1 (Pairwise.of_cons d))
-
-          G : {a y : P} (k : List P)
-              → a ≡ y
-              → Pairwise (Root.Sbtwᵖ R V a) (y ∷ k)
-              → a ∷ y ∷ k ≢ y ∷ y ∷ []
-              → ⊥
-          G {y} [] e t n = n (ap (λ z. [ z, y ]) e)
-          G {y} (z ∷ k) e t n =
-              not-Sbtw_self_left R y z
-                (subst (λ w. Root.Sbtw R V w y z) e (Pairwise.cons-cons.0 t).0)
-
-          H : {a b : P} (k : List P)
-              → b ∈ k
-              → Pairwise (Root.Sbtwᵖ R V a) k
-              → ((x : P) → a ∷ k ≢ x ∷ x ∷ [])
-              → a ≡ b
-              → ⊥
-          H [] h t n e = not-mem-nil h
-          H {b} (y ∷ k) h t n e =
-              or_elim (mem-cons.0 h) (λ f. G k (e ∙ f) t (n y))
-                λ q.
-                  not-Sbtw_self R b y
-                    (subst (λ z. Root.Sbtw R V z y b) e ((pairwise_cons.0 t).0 b q))
-
-          D : (k : List P)
-              → Triplewise (Root.Sbtwᵖ R V) k
-              → ((x : P) → k ≢ x ∷ x ∷ [])
-              → Pairwise ◌≢ᵖ◌ k
-          D [] t n = Pairwise.nil
-          D (a ∷ k) t n =
-              let p = triplewise_cons.0 t in
-              pairwise_cons.1 (λ b h. let f : a ≢ b = H k h p.0 n in enc f,
-                D k p.1 λ x e.
-                  not-Sbtw_self_right R a x
-                    (Pairwise.cons-cons.0 (subst (Pairwise (Root.Sbtwᵖ R V a)) e p.0)).0)
-
-      pub cons : ⦃orR : IsOrderedRing R⦄ {p : P} {l : List P}
-          → Sbtw R V (p ∷ l) ↔ Pairwise (Root.Sbtwᵖ R V p) l × (Sbtw R V l × l ≢ p ∷ [])
-      cons {p} =
-          (λ h.
-              let (t, n) = iff_Triplewise-and-ne-pair.0 h in
-              let (pw, t') = triplewise_cons.0 t in
-              (pw,
-                (iff_Triplewise-and-ne-pair.1 (t',
-                  λ a e.
-                    not-Sbtw_self_right R p a
-                      ((pairwise_cons.0 (rw e at pw)).0 a (mem-cons.1 (or_inl refl)))),
-                λ e. n p (ap (List.cons p) e))),
-            λ (pw, (s, ne)).
-              iff_Triplewise-and-ne-pair.1
-                (triplewise_cons.1 (pw, (iff_Triplewise-and-ne-pair.0 s).0),
-                  λ a e. ne (ap tl e ∙ ap (λ x. [ x ]) (sym (ap hd e)))))
-        where
-          hd : List P → P
-          hd [] = p
-          hd (x ∷ y) = x
-
-          tl : List P → List P
-          tl [] = []
-          tl (y ∷ x) = x
-
-  pub mod Wbtw where
-    pub map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃} ⦃cV' : Coded V'⦄
-        {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄ ⦃rR : Ring R⦄
-        ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
-        ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄ ⦃atV'P' : AddTorsor V' P'⦄ {l : List P}
-        (h : Wbtw R V l) (f : P →ᵃ⟨ R ， V ， V' ⟩ P')
-        → Wbtw R V' (List.map ⟦ f ⟧ᵃ l)
-    unfolding Wbtwᵖ
-    map h f = search (Triplewise.map, Root.Wbtw.map)
-
-pub mod Injective where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃}
-      ⦃cV' : Coded V'⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄ ⦃rR : Ring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄ ⦃atV'P' : AddTorsor V' P'⦄ {l : List P}
-      {f : P →ᵃ⟨ R ， V ， V' ⟩ P'} (hf : Injective ⟦ f ⟧ᵃ) where
-    pub List-Wbtw-map_iff : List.Wbtw R V' (List.map ⟦ f ⟧ᵃ l) ↔ List.Wbtw R V l
-    unfolding List.Wbtwᵖ
-    List-Wbtw-map_iff =
-        (List.Triplewise.of_map λ a b c. (Wbtw-map_iff hf).0, λ h. List.Wbtw.map h f)
-
-    pub List-Sbtw-map_iff : List.Sbtw R V' (List.map ⟦ f ⟧ᵃ l) ↔ List.Sbtw R V l
-    unfolding List.Sbtwᵖ
-    List-Sbtw-map_iff =
-        (λ h.
-            let u = List.Sbtw.unfold h in
-            in_and ((List-Wbtw-map_iff).0 u.0)
-              (List.Pairwise.of_map ⟦ f ⟧ᵃ
-                (λ a b n.
-                  let m : ⟦ f ⟧ᵃ a ≢ ⟦ f ⟧ᵃ b = dec n in
-                  let k : a ≢ b = λ e. m (ap ⟦ f ⟧ᵃ e) in enc k)
-                u.1).out,
-          λ h.
-            let u = List.Sbtw.unfold h in
-            in_and ((List-Wbtw-map_iff).1 u.0)
-              (List.Pairwise.map ⟦ f ⟧ᵃ
-                (λ a b n.
-                  let m : a ≢ b = dec n in
-                  let k : ⟦ f ⟧ᵃ a ≢ ⟦ f ⟧ᵃ b = λ e. m (Injective.unfold hf a b e) in enc k)
-                u.1).out)
-
-pub mod AffineEquiv where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V' : Type ℓ₃}
-      ⦃cV' : Coded V'⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P' : Type ℓ₅} ⦃cP' : Coded P'⦄ ⦃rR : Ring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gV' : AddCommGroup V'⦄ ⦃modRV' : Module R V'⦄ ⦃atV'P' : AddTorsor V' P'⦄ {l : List P}
-      (f : P ≃ᵃ⟨ R ， V ， V' ⟩ P') where
-    pub List-Wbtw-map_iff : List.Wbtw R V' (List.map ⟦ f ⟧ᵃᵉ l) ↔ List.Wbtw R V l
-    unfolding to_affine_map DFunLike.coe
-    List-Wbtw-map_iff = Injective.List-Wbtw-map_iff {f = to_affine_map f} (injective f)
-
-    pub List-Sbtw-map_iff : List.Sbtw R V' (List.map ⟦ f ⟧ᵃᵉ l) ↔ List.Sbtw R V l
-    unfolding to_affine_map DFunLike.coe
-    List-Sbtw-map_iff = Injective.List-Sbtw-map_iff {f = to_affine_map f} (injective f)
-
-pub mod List where
-  pub mod SortedLe where
-    pub wbtw {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
-        ⦃sorR : IsStrictOrderedRing R⦄ {l : List R} (h : SortedLe l)
-        → Wbtw R R l
-    unfolding Wbtwᵖ Triplewiseᵖ
-    wbtw h = Triplewise.iff_get_elem.1 λ i j k hij hjk hk.
-        Root.Wbtw.of_le_of_le (get_elem-le-get_elem_of_le h (le_of_lt hij))
-          (get_elem-le-get_elem_of_le h (le_of_lt hjk))
-
-  pub mod Sbtw where
-    pub fold {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃atVP : AddTorsor V P⦄ {l : List P} (h : Wbtw R V l × Pairwise ◌≢ᵖ◌ l)
-        → Sbtw R V l
-    unfolding Sbtwᵖ
-    fold h = enc h
-
-  pub mod SortedLt where
-    pub sbtw {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
-        ⦃sorR : IsStrictOrderedRing R⦄ {l : List R} (h : SortedLt l)
-        → Sbtw R R l
-    unfolding Nodupᵖ
-    sbtw h = Sbtw.fold (SortedLe.wbtw (sorted_le h), record { out = nodup h })
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃atVP : AddTorsor V P⦄ where
-    pub exists_map-eq_of_sorted_nonempty_iff_Wbtw : {l : List P} (hl : l ≢ [])
-        → ∃ (λ (l' : List R).
-          SortedLe l' × map ⟦ AffineMap.line_map {V1 = V} (head l hl) (get_last l hl) ⟧ᵃ l' ≡ l)
-          ↔ Wbtw R V l
-    unfolding get_last head
-    exists_map-eq_of_sorted_nonempty_iff_Wbtw {l} hl =
-        (λ h. obtain h λ l' (hs, e). subst (Wbtw R V) e (Wbtw.map (SortedLe.wbtw hs) _),
-          main_w l hl)
-      where
-        lst : P → List P → P
-        lst a [] = a
-        lst a (b ∷ t) = lst b t
-
-        last_eq : (a : P) (t : List P) (hl : a ∷ t ≢ []) → lst a t ≡ get_last (a ∷ t) hl
-        last_eq a [] hl = refl
-        last_eq a (b ∷ t) hl = last_eq b t _
-
-        lst_mem : (c : P) (t : List P) → lst c t ∈ c ∷ t
-        lst_mem c [] = mem-cons.1 (or_inl refl)
-        lst_mem c (d ∷ t) = mem-cons.1 (or_inr (lst_mem d t))
-
-        hw : (a b L : P)
-            → El (mathlib.Analysis.Convex.Between.Wbtwᵖ R V a b L)
-            → ∃ λ (r : R). (𝟘 ≤ r × r ≤ 𝟙) × ⟦ AffineMap.line_map {V1 = V} a L ⟧ᵃ r ≡ b
-        hw a b L w =
-            dec
-              unfold mathlib.Analysis.Convex.Between.Wbtwᵖ Set Set.Icc Set.image affine_segment
-                  ◌∈ᵖ◌ in
-                w
-
-        np : (r : R) (s : List R)
-            → 𝟘 ≤ r × r ≤ 𝟙
-            → ((x : R) → x ∈ s → 𝟘 ≤ x)
-            → (x : R) → x ∈ map (λ y. r + (𝟙 - r) * y) s
-            → 𝟘 ≤ x
-        np r s hr h0 x m = obtain (mem-map.0 m) λ y (hy, e).
-            rw (← e)
-              let k : 𝟘 + (𝟙 - r) * 𝟘 ≤ r + (𝟙 - r) * y =
-                  add-le-add hr.0 (mul-le-mul_of_nonneg_left (h0 y hy) (sub_nonneg_of_le hr.1)) in
-                simp (Tactic.Ring.mul-zero (𝟙 - r), Tactic.Ring.add-pf-zero-add {R = R} 𝟘) at k
-
-        pos1 : (x : R) → x ∈ (𝟙 {α = R} ∷ []) → 𝟘 ≤ x
-        pos1 x hx = or_elim (mem-cons.0 hx) (λ e. rw e zero-le-one) λ m. absurd (not-mem-nil m)
-
-        z : (x : R) (s : List R) → (x ∈ s → 𝟘 ≤ x) → x ∈ 𝟘 ∷ s → 𝟘 ≤ x
-        z x s k hx = or_elim (mem-cons.0 hx) (λ e. rw e (le_refl 𝟘)) k
-
-        rid : (r x : R) → r + (𝟙 - r) * x ≡ 𝟙 - (𝟙 - x) * (𝟙 - r)
-        rid r x = by_ring (reify terms) tt
-
-        go_w : (a : P) (t : List P)
-            → Wbtw R V (a ∷ t)
-            → ∃ λ (l' : List R).
-              ((x : R) → x ∈ l' → 𝟘 ≤ x)
-              × SortedLe l'
-              × map ⟦ AffineMap.line_map {V1 = V} a (lst a t) ⟧ᵃ l' ≡ a ∷ t
-        go_w a [] h = ∣ ([ 𝟘 ], (λ x. z x [] λ m. absurd (not-mem-nil m),
-            SortedLe.iff_Pairwise.1
-              (pairwise_cons.1 (λ a' m. absurd (not-mem-nil m), Pairwise.nil)),
-            rw (map-cons, map-nil, AffineMap.line_map_apply_zero))) ∣₁
-        go_w a [ b ] h = ∣ ([ 𝟘, 𝟙 ], (λ x. z x _ (pos1 x),
-            SortedLe.iff_Pairwise.1 (
-              pairwise_cons.1
-                (pos1, pairwise_cons.1 (λ a' m. absurd (not-mem-nil m), Pairwise.nil))),
-            rw (map-cons, map-cons, map-nil, AffineMap.line_map_apply_zero,
-              AffineMap.line_map_apply_one))) ∣₁
-        go_w a (b ∷ (c ∷ t)) h = obtain (go_w b (c ∷ t) (Wbtw.cons.0 h).1) λ l'' p.
+    -- If M is a doubly stochastic matrix, then it is a convex combination of permutation matrices.
+    -- Note `doubly_stochastic-eq-convex_hull-perm_matrix` shows `doubly_stochastic R n` is exactly
+    -- the convex hull of the permutation matrices, and this lemma is instead most useful for
+    -- accessing the coefficients of each permutation matrices directly.
+    pub exists_eq-sum-Perm_of_mem-doubly_stochastic :
+        {M : Matrix n n R} (hM : M ∈ doubly_stochastic R n)
+        → ∃ λ (w : Equiv.Perm n → R).
+          ((σ : Equiv.Perm n) → 𝟘 ≤ w σ)
+          × (∑ w ≡ 𝟙 × ∑ (λ (σ : Equiv.Perm n). w σ • Equiv.Perm.perm_matrix R σ) ≡ M)
+    exists_eq-sum-Perm_of_mem-doubly_stochastic {M} hM =
+        or_elim (IsEmpty.or-Nonempty n)
+          (λ he. ∣ (λ σ. if σ ≡ᵖ Equiv.refl n then 𝟙 else 𝟘,
+            (λ σ.
+              by_em (σ ≡ Equiv.refl n) (λ h. rw (ite-eq_left (enc h)) zero-le-one)
+                λ h. rw (ite-eq_right λ e. h (dec e)) (Std.le_refl 𝟘),
+            (rw (Finset.sum-ite-eq' Finset.univ (Equiv.refl n) λ _. 𝟙,
+                ite-eq_left (Finset.mem-univ (Equiv.refl n)))
+              refl,
+            Matrix.ext λ i j. absurd (he.false' i)))) ∣₁)
+          λ hne.
             obtain
-              (hw a b (lst c t) ((pairwise_cons.0 (Wbtw.cons.0 h).0).0 (lst c t) (lst_mem c t)))
-              λ r q. ∣ (𝟘 ∷ map (λ y. r + (𝟙 - r) * y) l'', (λ x. z x _ (np r l'' q.0 p.0 x),
-                SortedLe.iff_Pairwise.1 (
-                  pairwise_cons.1 (np r l'' q.0 p.0,
-                    Pairwise.map (λ y. r + (𝟙 - r) * y)
-                      (λ x y hxy.
-                        add-le-add (le_refl r)
-                          (mul-le-mul_of_nonneg_left hxy (sub_nonneg_of_le q.0.1)))
-                      (SortedLe.pairwise p.1))),
-                rw (map-cons, AffineMap.line_map_apply_zero, map-map)
-                  (ap (λ m. a ∷ m)
-                    (ap (λ g. map g l'')
-                        (fun_ext λ x.
-                          ap (λ y. ⟦ AffineMap.line_map {V1 = V} a (lst c t) ⟧ᵃ y) (rid r x)
-                          ∙ sym (AffineMap.line_map-line_map_left a (lst c t) r x)
-                          ∙ ap (λ u. ⟦ AffineMap.line_map {V1 = V} u (lst c t) ⟧ᵃ x) q.1)
-                      ∙ p.2)))) ∣₁
+              (doubly_stochastic-sum-perm_aux M 𝟙 zero-le-one (∣ (M, (hM, sym (one-smul R M))) ∣₁))
+              λ w hw. nonempty_elim hne λ i. ∣ (w, (hw.0,
+                (Finset.sum_congr refl (λ σ _.
+                    sym (smul-eq-mul (w σ) 𝟙 ∙ mul-one (w σ))
+                    ∙ ap (λ x. w σ • x)
+                        (sym (sum_row_of_mem-doubly_stochastic perm_matrix-mem-doubly_stochastic i))
+                    ∙ Finset.smul-sum {M = R})
+                  ∙ Finset.sum_comm
+                  ∙ simp (Matrix.sum_apply, Matrix.smul_apply) at
+                      (rw (← hw.1) at (sum_row_of_mem-doubly_stochastic hM i)),
+                hw.1))) ∣₁
 
-        main_w : (l : List P) (hl : l ≢ [])
-            → Wbtw R V l
-            → ∃ λ (l' : List R).
-              SortedLe l' × map ⟦ AffineMap.line_map {V1 = V} (head l hl) (get_last l hl) ⟧ᵃ l' ≡ l
-        main_w [] hl h = absurd (hl refl)
-        main_w (a ∷ t) hl h = ∥∥₁_map (go_w a t h) λ (l', p). (l', (p.1, rw (← last_eq a t hl) p.2))
+    -- **Birkhoff's theorem** The set of doubly stochastic matrices is the convex hull of the
+    -- permutation matrices. Note `exists_eq-sum-Perm_of_mem-doubly_stochastic` gives a convex
+    -- weighting of each permutation matrix directly. To show `doubly_stochastic R n` is convex, use
+    -- `Convex.doubly_stochastic`.
+    pub doubly_stochastic-eq-convex_hull-perm_matrix :
+        ⟦ doubly_stochastic R n ⟧
+        ≡ ⟦ convex_hull R {E = Matrix n n R} ⟧
+            (set_of λ x. ∃ᵖ λ (σ : Equiv.Perm n). Equiv.Perm.perm_matrix R σ ≡ᵖ x)
+    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    doubly_stochastic-eq-convex_hull-perm_matrix =
+        ge_antisymm
+          (convex_hull-min
+            (dec (
+              Set.Subset.fold λ x hx.
+                obtain (out_ex hx)
+                  λ σ e. rw (← out_eq e) (SetLike.mem-coe.1 perm_matrix-mem-doubly_stochastic)))
+            Convex.doubly_stochastic)
+          (dec (
+            Set.Subset.fold λ M hM.
+              obtain (exists_eq-sum-Perm_of_mem-doubly_stochastic (SetLike.mem-coe.0 hM))
+                λ w (hw1, (hw2, hw3)).
+                  mem-convex_hull_of_exists_Fintype w (λ σ. Equiv.Perm.perm_matrix R σ) hw1 hw2
+                    (λ σ. in_ex σ in_refl) hw3))
 
-    pub exists_map-eq_of_sorted_iff_Wbtw : {l : List P}
-        → ∃₃ (λ (p₁ p₂ : P) (l' : List R).
-          SortedLe l' × map ⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ l' ≡ l)
-          ↔ Wbtw R V l
-    exists_map-eq_of_sorted_iff_Wbtw {l} =
-        (λ x. obtain₃ x λ p₁ p₂ _ (hl's, hl'l).
-            rw (← hl'l) (Wbtw.map (SortedLe.wbtw hl's) (AffineMap.line_map p₁ p₂)),
-          λ h.
-            by_em (l ≡ [])
-              (λ hl.
-                witness₃ (Nonempty.some atVP.nonempty) (Nonempty.some atVP.nonempty) []
-                  (simp (SortedLe.iff_Pairwise, Pairwise.nil, hl, logic) tt))
-              λ hl.
-                witness₂ (head l hl) (get_last l hl)
-                  ((exists_map-eq_of_sorted_nonempty_iff_Wbtw hl).1 h))
-
-    pub exists_map-eq_of_sorted_nonempty_iff_Sbtw : {l : List P} (hl : l ≢ [])
-        → ∃ (λ (l' : List R).
-          SortedLt l'
-          × (map ⟦ AffineMap.line_map {V1 = V} (head l hl) (get_last l hl) ⟧ᵃ l' ≡ l
-              × (length l ≡ 1 ∨₁ head l hl ≢ get_last l hl)))
-          ↔ Sbtw R V l
-    unfolding get_last head
-    exists_map-eq_of_sorted_nonempty_iff_Sbtw {l} hl =
-        (λ ex. obtain ex λ l' (hs, (hm, hla)).
-            let lt : Pairwise ◌<ᵖ◌ l' = SortedLt.pairwise hs in
-            Sbtw.fold
-              ((exists_map-eq_of_sorted_nonempty_iff_Wbtw hl).0
-                  (∣ (l', (Pairwise.sorted_le (Pairwise.imp (λ a b. le_of_lt) lt), hm)) ∣₁),
-                or_elim hla
-                  (λ e. Pairwise.iff_forall_sublist.1 λ a b s.
-                    let h2 : length [ a, b ] ≤ 1 = rw e at (Sublist.length-le s) in
-                    absurd (omega nat_arith))
-                  λ n. rw (← hm) (
-                    Pairwise.map _
-                      (λ a b h.
-                        enc (Injective.ne (AffineMap.line_map-Injective R {V1 = V} n) (ne_of_lt h)))
-                      lt)),
-          λ h.
-            let (hw, hp) = Sbtw.unfold h in
-            obtain ((exists_map-eq_of_sorted_nonempty_iff_Wbtw hl).1 hw) λ l' (hs, hm).
-              let ne : Pairwise ◌≢ᵖ◌ l' = Pairwise.of_map _ (inj _) (rw (← hm) at hp) in
-              ∣ (l',
-                (Pairwise.sorted_lt (
-                  Pairwise.imp (λ a b c. lt_iff_le-and-ne.1 (c ⬝₀, dec (c ⬝₁)))
-                    (Pairwise.and_iff.1 (SortedLe.pairwise hs, ne))),
-                (hm, lst l hl hp))) ∣₁)
+    -- The set of extreme points of the doubly stochastic matrices is the set of permutation
+    -- matrices.
+    pub extreme_points-doubly_stochastic :
+        Set.extreme_points R ⟦ doubly_stochastic R n ⟧
+        ≡ set_of λ x. ∃ᵖ λ (σ : Equiv.Perm n). Equiv.Perm.perm_matrix R σ ≡ᵖ x
+    unfolding DFunLike.coe Equiv.refl Equiv.to_pequiv LinearMap.to_affine_map Matrix
+        Matrix.entry_linear_map Matrix.of PEquiv.to_matrix Set Set.Ioo Set.Subsetᵖ
+        Set.extreme_points Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+    extreme_points-doubly_stochastic =
+        subset_antisymm
+          (rw doubly_stochastic-eq-convex_hull-perm_matrix extreme_points-convex_hull-subset)
+          (Set.Subset.fold λ x hx. obtain (out_ex hx) λ σ e.
+            subst (λ y. y ∈ Set.extreme_points R ⟦ doubly_stochastic R n ⟧) (out_eq e)
+              (in_and (perm_matrix-mem-doubly_stochastic {σ = σ}) (enc (key σ))))
       where
-        inj : (F : R → P) (a b : R) → El (F a ≢ᵖ F b) → El (a ≢ᵖ b)
-        inj F a b c = let n : a ≢ b = λ e. dec {P = F a ≢ F b} c (ap F e) in enc n
+        bad : (c : Ω) (d : Decidable c)
+            → 𝟘 < ite {α = R} c ⦃h = d⦄ 𝟙 𝟘
+            → ite {α = R} c ⦃h = d⦄ 𝟙 𝟘 < 𝟙
+            → ⊥
+        bad c d a b =
+            by_em (El c) (λ hc. (lt_self_iff_false 𝟙).0 (rw (ite-eq_left {h = d} hc) at b))
+              λ hc. (lt_self_iff_false 𝟘).0 (rw (ite-eq_right {h = d} hc) at a)
 
-        lst :
-            (m : List P) (hm : m ≢ []) → Pairwise ◌≢ᵖ◌ m → length m ≡ 1 ∨₁ head m hm ≢ get_last m hm
-        lst [] hm _ = absurd (hm refl)
-        lst [ a ] _ _ = or_inl refl
-        lst (a ∷ b ∷ t) hm p =
-            or_inr (dec ((pairwise_cons.0 p).0 (get_last (a ∷ b ∷ t) hm) (get_last-mem _)))
+        key : (σ : Equiv.Perm n) (x₁ : Matrix n n R)
+            → x₁ ∈ ⟦ doubly_stochastic R n ⟧
+            → (x₂ : Matrix n n R) → x₂ ∈ ⟦ doubly_stochastic R n ⟧
+            → Equiv.Perm.perm_matrix R σ ∈ open_segment R x₁ x₂
+            → x₁ ≡ Equiv.Perm.perm_matrix R σ
+        key σ x₁ a x₂ b s =
+            let P = Equiv.Perm.perm_matrix R σ in
+            let ex : x₁ ≡ x₂ = Matrix.ext_iff.0 λ i j. suppose_not λ h.
+              let p = Matrix.unwrap P i j in
+              let m = Set.mem-Ioo.0 (
+                Set.Subset.unfold
+                  (Set.Ioo.subset-Ioo
+                    ((le-inf_iff {α = R}).1 (nonneg_of_mem-doubly_stochastic a {j = j},
+                      nonneg_of_mem-doubly_stochastic b {j = j}))
+                    ((sup-le_iff {α = R}).1 (le-one_of_mem-doubly_stochastic a {i = i} {j = j},
+                      le-one_of_mem-doubly_stochastic b {i = i} {j = j})))
+                  p
+                  (subst (λ T. p ∈ T)
+                    (image-open_segment R
+                        (LinearMap.to_affine_map (Matrix.entry_linear_map R R i j)) x₁ x₂
+                      ∙ open_segment-eq-Ioo' h)
+                    (in_ex P (in_and s in_refl)))) in
+              bad _ _ m.0 m.1 in
+            ex
+            ∙ sym (Set.mem-singleton_iff.0
+                (subst (λ T. P ∈ T) (ap (λ t. open_segment R t x₂) ex ∙ open_segment_same R x₂) s))
 
-    pub exists_map-eq_of_sorted_iff_Sbtw : ⦃ntP : Nontrivial P⦄ {l : List P}
-        → ∃₂ (λ (p₁ p₂ : P).
-          p₁ ≢ p₂
-          × ∃ λ (l' : List R). SortedLt l' × map ⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ l' ≡ l)
-          ↔ Sbtw R V l
-    exists_map-eq_of_sorted_iff_Sbtw {l} =
-        (λ x. obtain₂ x λ _ _ (ne, r). obtain r λ _ (s, e).
-            rw (← e) (
-              (Injective.List-Sbtw-map_iff (AffineMap.line_map-Injective R ne)).1
-                (SortedLt.sbtw s)),
-          λ h.
-            by_em (l ≡ [])
-              (λ hl. obtain₂ (exists_pair-ne P) λ a b ne.
-                witness₂ a b
-                  (ne, ∣ ([], (SortedLt.iff_Pairwise.1 Pairwise.nil, rw (hl, map-nil))) ∣₁))
-              λ hl.
-                by_em (length l ≡ 1)
-                  (λ hlen. obtain (length-eq-one_iff.0 hlen) λ a e. obtain (exists_ne a) λ b ne.
-                    witness₂ a b (Ne.symm ne,
-                      ∣ ([ 𝟘 ],
-                        (SortedLt.iff_Pairwise.1
-                          (pairwise_cons.1 (λ _ m. absurd (not-mem-nil m), Pairwise.nil)),
-                        rw (e, map-cons, map-nil, AffineMap.line_map_apply_zero a b))) ∣₁))
-                  λ hlen. witness₂ (head l hl) (get_last l hl) (
-                    obtain ((exists_map-eq_of_sorted_nonempty_iff_Sbtw hl).1 h) λ l' (s, (e, o)).
-                      (or_elim o (λ x. absurd (hlen x)) λ x. x, ∣ (l', (s, e)) ∣₁)))
-
--- ── rulesets
-pub ruleset simps = (List.Wbtw.nil, List.Sbtw.nil, List.Wbtw.pair, List.Wbtw.triple,
-    List.Sbtw.triple, List.Wbtw.singleton, List.Sbtw.pair, List.Sbtw.singleton)
+pub mod Matrix where
+  pub l2-op_norm-le-one_of_mem-doubly_stochastic {ℓ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n ℝ}
+      (hM : M ∈ doubly_stochastic ℝ n)
+      → ‖ M ‖ ≤ 𝟙
+  unfolding Set ◌∈ᵖ◌
+  l2-op_norm-le-one_of_mem-doubly_stochastic {n} hM =
+      obtain (exists_eq-sum-Perm_of_mem-doubly_stochastic hM) λ w (hw1, (hw2, hw3)).
+        obtain
+          (ConvexOn.exists_ge_of_mem-convex_hull
+            {t = set_of λ x. ∃ᵖ λ (σ : Equiv.Perm n). Equiv.Perm.perm_matrix ℝ σ ≡ᵖ x}
+            ConvexOn.univ-norm (Set.subset-univ _)
+            (mem-convex_hull_of_exists_Fintype w (λ σ. Equiv.Perm.perm_matrix ℝ σ) hw1 hw2
+              (λ σ. in_ex σ in_refl) hw3))
+          λ y (hy, hσ).
+            obtain (out_ex hy)
+              λ σ e. le_trans hσ (subst (λ m. ‖ m ‖ ≤ 𝟙) (out_eq e) (perm_matrix-l2-op_norm-le σ))

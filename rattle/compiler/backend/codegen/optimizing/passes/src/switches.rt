@@ -1,121 +1,103 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Turns a switch that only picks numbers into loads from the function's constant pool.
+//! The memory that the passes work in. Every table is an array of a fixed size.
 
-ghost { from Rattle.columns.specs.Columning use PlanLong, RowsLong };
-ghost { from Rattle.mid.specs.Graph use graph };
-ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.o3_passes.specs.Internal use Extends, LoadsFrom };
+use crate::counts::Trained;
+use crate::pass::Pass;
+use refusal::Outcome;
+use simplify::skipped::Skipped;
+use wide_x64_low::FIRST_VIRTUAL;
 
-use crate::tables::first;
-use columns::search::{self, Rows};
-use columns::{Plan, look_up_all};
-use ids::Run;
-use machine::Width;
-use mid::{Block, Func, Otherwise, Term};
-use simplify::edit::replace_with;
-
-/// Finding a column in the pool takes linear time. A column that would pass this is left out.
-const MOST_WORDS: usize = 4096;
-
-/// Gives the pool with the new columns. A switch that has changed leaves new blocks.
-pub fn look_up<level l>(function: &mut Func, spare: &mut Func, pool: Vec<u64>) -> Vec<u64>
-where
-    l >= 1,
-    logic l
-    requires { Sized function.old × Sized spare.old }
-    ensures sized { Sized function.new × Sized spare.new }
-    ensures extends { Extends pool result }
-    ensures loads { LoadsFrom result (graph function.old) (graph function.new) }
-{
-    let words = propose(function, &pool);
-    if words.is_empty() || words.len() > MOST_WORDS || !mid_func::shape::fits(function) {
-        return pool;
-    }
-
-    replace_with(spare, function);
-    look_up_all(spare, &words);
-    if spare.nblocks <= function.nblocks {
-        return pool;
-    }
-    replace_with(function, spare);
-    words
+/// Each part starts as zeroed pages of its own, few of which are ever touched. Together they span
+/// gigabytes of addresses, and no type may take 2 GiB.
+#[derive(Drop)]
+pub struct Tables {
+    pub function: &'static mut mid::Func,
+    pub signatures: &'static mut ids::Signatures,
+    pub equations: &'static mut equation_func::Tables,
+    pub middle: Middle,
+    pub back: Back,
 }
 
-fn propose(function: &Func, pool: &[u64]) -> Vec<u64>
-    requires { Sized function.now }
-    ensures { Extends pool.now result }
-{
-    let mut words = pool.to_vec();
-    for block in first(&function.blocks, function.nblocks) {
-        add_switch(&mut words, function, *block);
+impl Tables {
+    /// What `simplify` left out of the latest function.
+    pub fn skipped(&self) -> Skipped {
+        self.middle.skipped
     }
-    words
-}
 
-fn add_switch(words: &mut Vec<u64>, function: &Func, block: Block)
-    requires { Sized function.now }
-    ensures { Extends words.old words.new }
-{
-    let Term::Switch {
-        cases,
-        otherwise,
-        ..
-    } = block.term
-    else {
-        return;
-    };
-    if let Some(plan) = search::plan(function, block, cases) {
-        add_columns(words, function, &plan, cases, otherwise);
+    /// The pass that refused the latest function, if it was then compiled with less of `simplify`.
+    pub fn refused_simplified(&self) -> Option<Pass> {
+        self.middle.refused_simplified
     }
-}
 
-fn add_columns(words: &mut Vec<u64>, function: &Func, plan: &Plan, cases: Run, otherwise: Otherwise)
-    requires { Sized function.now × PlanLong plan.now }
-    ensures { Extends words.old words.new }
-{
-    for column in 0..plan.ncolumns {
-        add_new_rows(
-            words,
-            &search::rows_of(function, plan, column, cases, otherwise),
-        );
+    /// Whether leaving the vectors out was enough for it.
+    pub fn is_scalar(&self) -> bool {
+        self.middle.is_scalar
     }
-}
 
-/// Adds the rows, unless they lie there already or have no room.
-fn add_new_rows(words: &mut Vec<u64>, rows: &Rows)
-    requires { RowsLong rows.now }
-    ensures { Extends words.old words.new }
-{
-    let room = MOST_WORDS - search::words_for(rows);
-    if words.len() <= room && search::find(words, rows).is_none() {
-        add_rows(words, rows);
+    pub fn refused_pairs(&self) -> bool {
+        self.back.refused_pairs
     }
-}
 
-fn add_rows(words: &mut Vec<u64>, rows: &Rows)
-    requires { RowsLong rows.now }
-    ensures { Extends words.old words.new }
-{
-    let bits: u32 = match rows.w {
-        Width::W8 => 8,
-        Width::W16 => 16,
-        Width::W32 => 32,
-        Width::W64 => 64,
-    };
+    pub fn refused_tails(&self) -> bool {
+        self.back.tails.was_refused
+    }
 
-    let (mut word, mut filled) = (0u64, 0u32);
-    for row in first(&rows.bits, rows.len) {
-        // No case reads a row that has no number.
-        word |= row.unwrap_or(0) << filled;
-        filled = (filled + bits) % 64;
-        if filled == 0 {
-            words.push(word);
-            word = 0;
+    /// How many of the latest function's values have a place in its frame.
+    pub fn spilled(&self) -> u32 {
+        let function = &self.back.allocated;
+        let words = function.nregs.saturating_sub(FIRST_VIRTUAL);
+        words.saturating_add(function.nxmms.saturating_sub(FIRST_VIRTUAL))
+    }
+
+    /// How the pass that refused the latest function ended.
+    pub fn refused_by(&self, pass: Pass) -> Outcome {
+        match pass {
+            Pass::Lower | Pass::Simplify | Pass::Expand => self.middle.last,
+            Pass::Select | Pass::Allocate | Pass::CheckAllocation => self.back.last,
         }
     }
-    if filled > 0 {
-        words.push(word);
-    }
+}
+
+#[derive(Drop)]
+pub struct Middle {
+    /// It ends up holding the optimized function.
+    pub spare: &'static mut mid::Func,
+    pub saved: &'static mut simplify::Saved,
+    pub simplify: &'static mut simplify::Scratch,
+    pub skipped: Skipped,
+    pub refused_simplified: Option<Pass>,
+    pub is_scalar: bool,
+    /// How the last pass that may refuse ended.
+    pub last: Outcome,
+}
+
+#[derive(Drop)]
+pub struct Back {
+    pub selected: &'static mut wide_x64_low::Func,
+    pub spare: &'static mut wide_x64_low::Func,
+    pub allocated: &'static mut wide_x64_low::Func,
+
+    pub select: &'static mut x64_select::Scratch,
+    pub double: &'static mut x64_double::Tables,
+    pub allocator: &'static mut register_alloc::Scratch,
+    pub apart: &'static mut x64_layout::apart::Scratch,
+    pub base: &'static mut x64_layout::base::Scratch,
+    pub tails: &'static mut tails::Scratch<x64::Cond>,
+    pub shorter: &'static mut x64_select::shorter::Scratch,
+    /// Of the function in hand.
+    pub trained: Trained,
+    /// How the last pass that ran ended.
+    pub last: Outcome,
+    /// The check refused the latest function's pairs of vectors.
+    pub refused_pairs: bool,
+}
+
+/// A table's rows that are in use.
+pub(crate) fn first<T>(table: &[T], count: usize) -> &[T]
+    requires { count ≤ length table.now }
+    ensures { result.now ≡ take count table.now }
+{
+    &table[..count]
 }

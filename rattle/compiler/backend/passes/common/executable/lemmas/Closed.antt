@@ -1,76 +1,91 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A program with some functions changed is closed, as the backend needs.
+-- A pass that needs no more of the platform leaves every host suitable.
 
-from Rattle.codegen.specs.Closed use HasFunction, HasHeadOf, IsClosed, generics_of
-from Rattle.inlined.specs.Inlined use NamesExist
-from RattleDenotation.Program use Program
-from RattleGuarantees.Index use entry
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Function, FunctionId, Generics, Term
-from RattleMirOptimizer.Inlined use Functions, with_functions
-from RattleTables.Table use IsIn, Item, function_item
+from Prim.Native.Nat use ℕ
+from Rattle.linux.specs.Executable use IsCallFor, IsExecutableOf, IsHost
+use Rattle.linux.specs.Internal.Executable as Backend
+use Rattle.linux.specs.Internal.Settings as OwnSettings
+from Rattle.linux.specs.Lemmas.Instances use is_executable_of_old
+from Rattle.linux.specs.Settings use launched
+from RattleBehavior.Behavior use IsSafe, Source
+from RattleBehavior.Proofs.Locals use HasNoMoreLocals
+from RattleDenotation.Operations use
+    Builtin, on_world, plain, remap_pages, spawn, system_call, wait, wake
+use RattleInstances.Behavior as Own
+from RattleInstances.Declaring use plain_source
+use RattleInstances.Proofs.ToMir
+from RattleLanguage.MemoryOp use map_pages, unmap_pages
+from RattleMirOptimizer.Proofs.Declaring use MayStandIn
+from RattleMirOptimizer.Proofs.Needs use NeedsNoMore, calls_platform
+from X86User.Abi.Elf use File
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Execve.Loaded use Launch
+from X86User.Linux.Host use Host
+from X86User.Machine.Interface use U64
+from std.Bool use true
 from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some, some-injective
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {source : Program} {functions : Functions} (changed : List FunctionId)
-    (others : (id : FunctionId) → IsIn id changed ⊎ (functions id ≡ source.functions id))
-    (still_defined : (id : FunctionId)
-      → IsIn id changed
-      → HasFunction source id
-      → HasFunction (with_functions source functions) id)
-    (names : (id : FunctionId) (f : Function)
-      → IsIn id changed
-      → functions id ≡ some f
-      → NamesExist (with_functions source functions) f)
-    (closed : IsClosed source) where
-  same_head :
-      (term : Term) → HasHeadOf source term → HasHeadOf (with_functions source functions) term
-  same_head (Term.named_term _ _) p = p
-  same_head _ p = p
+has_call : (operation : Builtin) (call : Sysno) (args : List U64)
+    → IsCallFor operation call args
+    → calls_platform operation ≡ true
+has_call (on_world (plain (map_pages _))) _ _ _ = refl
+has_call (on_world (plain (unmap_pages _ _))) _ _ _ = refl
+has_call (on_world (remap_pages _ _ _)) _ _ _ = refl
+has_call (on_world (wait _ _ _)) _ _ _ = refl
+has_call (on_world (wake _ _)) _ _ _ = refl
+has_call (spawn _ _) _ _ _ = refl
+has_call (system_call _ _) _ _ _ = refl
+has_call _ _ _ never = absurd never
 
-  still_there :
-      (id : FunctionId) → HasFunction source id → HasFunction (with_functions source functions) id
-  still_there id p = elim (others id) [
-    | inl listed ↦ still_defined id listed p
-    | inr same ↦ ap is_some same ∙ p
-  ]
+pub still_hosts : (new old : Source) {host : Host} {launch : Launch}
+    → new.config.uses_avx512 ≡ old.config.uses_avx512
+    → NeedsNoMore new old
+    → IsSafe old
+    → IsHost old host launch
+    → IsHost new host launch
+still_hosts _ _ same needs safe it = record {
+  evidence = it.evidence;
+  is_modeled = it.is_modeled;
+  has_features = it.has_features;
+  enables_avx = it.enables_avx;
+  has_avx512 = λ uses. it.has_avx512 (sym same ∙ uses);
+  lets_sigpipe_in = it.lets_sigpipe_in;
+  is_loose = it.is_loose;
+  is_unfiltered = λ call args needed. it.is_unfiltered call args (elim needed [
+    | inl always ↦ inl always
+    | inr (operation, reached, is_for) ↦
+        inr (operation, needs safe operation (has_call operation call args is_for) reached, is_for)
+  ]);
+  lists_clock = λ vdso operands has_vdso reached.
+      it.lists_clock vdso operands has_vdso
+        (needs safe (system_call "clock_gettime" operands) refl reached);
+}
 
-  names_exist : (id : FunctionId) (f : Function)
-      → functions id ≡ some f
-      → NamesExist (with_functions source functions) f
-  names_exist id f p = elim (others id) [
-    | inl listed ↦ names id f listed p
-    | inr same ↦
-        let was = sym same ∙ p in
-        (λ term q. same_head term (
-            closed.terms (function_item id) f.generics term
-              (λ i. bind (was i) λ own. some own.generics) q),
-          λ callee arguments q. still_there callee (closed.bodies id callee f arguments was q))
-  ]
-
-  has_heads : (item : Item) (generics : Generics) (term : Term)
-      → generics_of (with_functions source functions) item ≡ some generics
-      → IsIn term generics.terms
-      → HasHeadOf (with_functions source functions) term
-  has_heads (function_item id) generics term p q =
-      let (f, found, same) = bind_found (functions id) (λ (own : Function). some own.generics) p in
-      (names_exist id f found).0 term (
-        subst (λ (g : Generics). IsIn term g.terms) (sym (some-injective f.generics generics same))
-          q)
-  has_heads item generics term p q = same_head term (closed.terms item generics term p q)
-
-  pub stays_closed : IsClosed (with_functions source functions)
-  stays_closed = record {
-    terms = has_heads;
-    methods = λ id own entry p q. still_there entry.0 (closed.methods id own entry p q);
-    bodies = λ caller id f arguments p. (names_exist caller f p).1 id arguments;
-    static_terms = λ item term p q. same_head term (closed.static_terms item term p q);
-    static_functions =
-        λ item entry p q. still_there entry.0 (closed.static_functions item entry p q);
-    static_values = closed.static_values;
-  }
+-- So an executable of a program that declares instances is one of the source.
+pub is_of_the_source : (new : Own.Source) (old : Source) (file : File)
+    → new.config.uses_avx512 ≡ old.config.uses_avx512
+    → ((launch : Launch) (size : ℕ)
+        → MayStandIn
+            (OwnSettings.launched launch size new)
+            (plain_source (launched launch size old)))
+    → HasNoMoreLocals new.program.declarations old.program.declarations
+    → Backend.IsExecutableOf new file
+    → IsExecutableOf old file
+is_of_the_source new old file same when_launched =
+    is_executable_of_old new old file λ launch size given.
+      let it = when_launched launch size in
+      let source = launched launch size old in
+      let safe = ToMir.was_safe source given in
+      record {
+        is_safe = it.is_safe safe;
+        same_processor = same;
+        needs_no_more = λ operation call args is_for reached.
+            ToMir.may_reach source
+              (it.needs safe operation (has_call operation call args is_for) reached);
+        allows_no_more = λ may_hang behavior allowed.
+            ToMir.allows source (it.allows safe may_hang behavior allowed);
+      }

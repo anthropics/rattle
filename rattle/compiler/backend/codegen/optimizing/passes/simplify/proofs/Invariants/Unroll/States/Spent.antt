@@ -2,20 +2,43 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Spent {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Triangles {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Climbing use AreIn, work
 
-abbrev pub unroll-states-spent-is_written_in : goal.unroll-states-spent-is_written_in-given {0}
-unroll-states-spent-is_written_in = record {
-  loop-i = λ now. Unit;
-  loop-i-measure = λ now. now.end - now.i;
+abbrev pub unroll-triangles-bounds_inner : goal.unroll-triangles-bounds_inner-given {0}
+unroll-triangles-bounds_inner = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
 
-abbrev pub unroll-states-spent-kept_past : goal.unroll-states-spent-kept_past-given {0}
-unroll-states-spent-kept_past = record {
-  loop-ways = λ now. AreIn now.g.now now.ways.joins;
-  loop-ways-measure = λ now. work now.ways.joins now.ways.left;
+abbrev pub unroll-triangles-comes_from : goal.unroll-triangles-comes_from-given {0}
+unroll-triangles-comes_from = record {
+  loop-nth_turn = λ now.
+      loops.Ranged now.nth_turn-initial
+        (λ at. now.nth_turn-initial ≤ now.nth_turn-end → at ≤ now.nth_turn-end) now.nth_turn
+        λ nth_turn-at. Unit;
+}
+
+abbrev pub unroll-triangles-cost_of_turn : goal.unroll-triangles-cost_of_turn-given {0}
+unroll-triangles-cost_of_turn = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-triangles-starts : goal.unroll-triangles-starts-given {0}
+unroll-triangles-starts = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-triangles-turns : goal.unroll-triangles-turns-given {0}
+unroll-triangles-turns = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }

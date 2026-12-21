@@ -1,268 +1,309 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Types name witnesses, and witnesses name types, to any depth. So the functions that read them
-//! are the steps of one machine, which keeps what is unfinished on the heap.
+//! What a task keeps while another runs, by the kind of value that it waits for.
 
-mod frames;
+ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use Awaits, Leads, after };
+ghost {
+  from Rattle.borrowck.types use regions-terms-Value as Value, regions-terms-frames-Frame as Frame
+};
 
-ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use Leads, Wants, outcome };
-ghost { from Rattle.borrowck.specs.Internal.Terms.Outcomes use IsMet };
-ghost { from Rattle.borrowck.types use regions-terms-Value as Value };
-
-use crate::context::{Home, Scope};
-use crate::families::Clauses;
-use crate::families::applying::{Application, Naming, WhereClauses};
+use crate::context::Scope;
+use crate::families::applying::{Application, Applied, Named, Naming, WhereClauses};
+use crate::families::bindings::{BoundFamily, after_bound_family};
+use crate::families::{Clauses, Families};
 use crate::ids::{ArgumentId, EvidenceId, key};
-use crate::origins::Holder;
 use crate::range::IdRange;
-use crate::regions::compounds::read_regions;
+use crate::regions::compounds::Compound;
 use crate::regions::shapes::Shape;
-use crate::regions::shapes::finding::{Part, find_shape};
+use crate::regions::shapes::finding::{Opaque, Part, after_opaque, compound_shape};
+use crate::regions::terms::{Next, Value};
 use crate::regions::{Instance, Regions, Relations};
 use crate::signature::Requiring;
 use crate::witnesses::Evidence;
-use crate::witnesses::bounds::{Bounding, OwnBound, read_bound};
-use crate::witnesses::evidence::{read_part, read_witness, read_written};
-use crate::witnesses::general::read_witness_at;
-use crate::witnesses::instances::{Split, Use};
-use crate::witnesses::meeting::{Wanted, meet_fixed};
-use crate::witnesses::promises::read_next;
-use crate::witnesses::values::read_value;
-pub use frames::{Frame, OnBound, OnDone, OnEvidence, OnInstance, OnRegions, OnShape};
-use stack::{Machine, Step};
-use types::{Head, Lifetime, Ty};
+use crate::witnesses::bounds::{Bounding, Opened, OwnBound};
+use crate::witnesses::built_in::{Conditions, OnParts, Pointer, Rule};
+use crate::witnesses::evidence::{
+    Assumed, after_header, after_impl_arguments, after_impl_bounds, after_part_bound, read_part,
+    remember,
+};
+use crate::witnesses::general::{General, after_taken};
+use crate::witnesses::instances::{Filling, Splitting};
+use crate::witnesses::meeting::{
+    Meeting, Wanted, after_fixed_type, after_fixed_witness, meet_fixed,
+};
+use crate::witnesses::promises::Reading;
+use crate::witnesses::stored::Start;
+use crate::witnesses::values::{after_value, read_value};
+use base::ItemId;
+use types::{Outlives, Ty};
 
-/// A type or a witness in an item's table, at one use of the item.
+/// Each step copies one, so keep it small.
 #[derive(Clone, Copy)]
-pub struct Term<'a> {
-    pub home: Home<'a>,
-    pub ty: Ty,
-    pub instance: Instance,
+pub enum Frame<'a> {
+    Regions(OnRegions<'a>),
+    Shape(OnShape),
+    Evidence(OnEvidence<'a>),
+    Bound(OnBound<'a>),
+    Instance(OnInstance<'a>),
+    Done(OnDone<'a>),
 }
 
-#[derive(Clone, Copy)]
-pub enum Task<'a> {
-    Regions(Term<'a>),
-    PartRegions(Part),
-    Shape(Ty),
-    Evidence(Term<'a>),
-    /// The same, for a bound whose `Self` has these regions.
-    EvidenceFor(Term<'a>, Regions),
-    /// The same, at these lifetimes of its `for<..>`, if there are any.
-    EvidenceAt(Term<'a>, &'a [Lifetime]),
-    /// For a witness that isn't a parameter. It neither looks up nor keeps the evidence.
-    WrittenEvidence(Term<'a>, Regions),
-    PartEvidence(EvidenceId, u32),
-    /// The regions of a witness's associated type.
-    Value(EvidenceId, u32),
-    FamilyEvidence(Naming<'a>),
-    Apply(Application<'a>),
-    /// Reads the witness, and then meets the bound with it.
-    Show(Term<'a>, Wanted),
-    Meet(EvidenceId, Wanted),
-    MeetFixed(EvidenceId, ArgumentId),
-    Bound(Term<'a>, Holder),
-    /// Goes on from the argument at which `start_bound` stopped.
-    RestOfBound(Bounding<'a>),
-    OwnBound(OwnBound),
-    FillIn(Use<'a>),
-    Split(Split),
-    RequireOutlives(Requiring<'a>),
-    WhereClauses(WhereClauses<'a>),
-    /// Reads the promises that are queued, and then goes back to this mode.
-    Promises(Clauses),
-}
-
-#[derive(Clone, Copy)]
-pub enum Value {
-    Regions(Regions),
-    Shape(Shape),
-    Evidence(EvidenceId),
-    Bound(Evidence, IdRange<key::Origin>),
-    Instance(Instance),
-    Nothing,
-}
-
-pub type Next<'a> = Step<Task<'a>, Frame<'a>, Value>;
-
-/// The fast paths leave these to the machine, so that their rules are in one place.
-#[inline(always)]
-pub fn is_for_machine(head: Head) -> bool {
-    match head {
-        Head::Part(_) => true,
-        Head::Bound { binds, .. } => binds > 0,
-        _ => false,
-    }
-}
-
-impl Relations {
-    /// Few tasks go deep, so the two outermost levels run without the machine, which is faster.
-    #[inline(always)]
-    pub fn run<'a>(&mut self, scope: &'a Scope<'a>, task: Task<'a>) -> Value
-        requires { Wants scope.now self.old.tables task }
-        ensures { IsMet (outcome self.old.tables task) self.new.tables result }
-    {
-        let mut step = task.start(self, scope);
-        'steps: loop {
-            step = match &step {
-                Step::Done(value) => return *value,
-                Step::Tail(last) => return self.run_inner(scope, last),
-                Step::Call(inner, frame) => {
-                    let value = self.run_inner(scope, inner);
-                    frame.resume(self, scope, &value)
-                }
-            };
-        }
-    }
-
-    #[inline(never)]
-    fn run_inner<'a>(&mut self, scope: &'a Scope<'a>, task: &Task<'a>) -> Value
-        requires { Wants scope.now self.old.tables task.now }
-        ensures { IsMet (outcome self.old.tables task.now) self.new.tables result }
-    {
-        let mut step = task.start(self, scope);
-        'steps: loop {
-            step = match step {
-                Step::Done(value) => return value,
-                Step::Tail(last) => return self.run_deep(scope, last),
-                Step::Call(inner, frame) => {
-                    let value = self.run_deep(scope, inner);
-                    frame.resume(self, scope, &value)
-                }
-            };
-        }
-    }
-
-    #[inline(never)]
-    fn run_deep<'a>(&mut self, scope: &'a Scope<'a>, task: Task<'a>) -> Value
-        requires { Wants scope.now self.old.tables task }
-        ensures { IsMet (outcome self.old.tables task) self.new.tables result }
-    {
-        let mut reader = Reader {
-            relations: self,
-            scope,
-        };
-        stack::run(&mut reader, task)
-    }
-}
-
-#[derive(Drop)]
-struct Reader<'r, 'a> {
-    relations: &'r mut Relations,
-    scope: &'a Scope<'a>,
-}
-
-impl<'a> Machine<Task<'a>> for Reader<'_, 'a> {
-    ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use of_reader };
-
-    type Frame = Frame<'a>;
-
-    type Value = Value;
-
-    ghost contract = { of_reader };
-
+impl<'a> Frame<'a> {
     #[inline]
-    fn start(&mut self, task: Task<'a>) -> Next<'a> {
-        task.start(self.relations, self.scope)
-    }
-
-    #[inline]
-    fn resume(&mut self, frame: Frame<'a>, value: Value) -> Next<'a> {
-        frame.resume(self.relations, self.scope, &value)
-    }
-}
-
-impl<'a> Task<'a> {
-    #[inline(always)]
-    fn start(&self, relations: &mut Relations, scope: &Scope<'a>) -> Next<'a>
-        requires { Wants scope.now relations.old.tables self.now }
+    pub fn resume(&self, relations: &mut Relations, scope: &Scope<'a>, value: &Value) -> Next<'a>
+        requires { Awaits scope.now relations.old.tables self.now value.now }
         ensures {
-            Leads scope.now (outcome relations.old.tables self.now) relations.new.tables result
+            Leads scope.now
+              (after relations.old.tables self.now value.now)
+              relations.new.tables result
+        }
+    {
+        match self {
+            Frame::Regions(it) => it.resume(relations, scope, value.regions()),
+            Frame::Shape(it) => it.resume(relations, scope, value.shape()),
+            Frame::Evidence(it) => it.resume(relations, scope, value.evidence()),
+            Frame::Bound(it) => {
+                let (bound, binder) = value.bound();
+                it.resume(relations, scope, bound, binder)
+            }
+            Frame::Instance(it) => it.resume(relations, scope, value.instance()),
+            Frame::Done(it) => it.resume(relations, scope),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum OnRegions<'a> {
+    Part(Compound<'a>),
+    Opaque(Ty, Clauses),
+    Assumed(Assumed),
+    BoundArgument(Bounding<'a>),
+    Argument(Filling<'a>),
+    Longer(Requiring<'a>, Outlives),
+    LongerInClause(WhereClauses<'a>, &'a Outlives),
+    FamilyValue(Families, Applied<'a>),
+    BindingArgument(BoundFamily<'a>),
+    Subject(Rule<'a>),
+    Conditioned(Conditions<'a>),
+    Pointer(Rule<'a>),
+    Output(Pointer<'a>),
+    Input(Pointer<'a>),
+    Value(EvidenceId, Clauses),
+    Fixed(Regions),
+}
+
+impl<'a> OnRegions<'a> {
+    #[inline]
+    fn resume(&self, relations: &mut Relations, scope: &Scope<'a>, regions: Regions) -> Next<'a>
+        requires {
+            Awaits scope.now relations.old.tables (Frame.Regions self.now) (Value.Regions regions)
+        }
+        ensures {
+            Leads scope.now
+              (after relations.old.tables (Frame.Regions self.now) (Value.Regions regions))
+              relations.new.tables result
         }
     {
         match *self {
-            Task::Regions(term) => read_regions(relations, scope, term),
-            Task::PartRegions(part) => part.find(relations, scope),
-            Task::Shape(ty) => find_shape(relations, scope, ty),
-            Task::Evidence(witness) => read_witness(relations, scope, witness, IdRange::empty()),
-            Task::EvidenceFor(witness, subject) => read_witness(relations, scope, witness, subject),
-            Task::EvidenceAt(witness, taken) => read_witness_at(relations, scope, witness, taken),
-            Task::WrittenEvidence(witness, subject) => read_written(
-                relations, scope, witness, subject,
+            OnRegions::Part(it) => it.after_part(relations, scope, regions),
+            OnRegions::Opaque(ty, outer) => after_opaque(relations, scope, ty, outer, regions),
+            OnRegions::Assumed(it) => it.after_regions(relations, scope, regions),
+            OnRegions::BoundArgument(it) => it.after_type(relations, scope, regions),
+            OnRegions::Argument(it) => it.after_type(relations, scope, regions),
+            OnRegions::Longer(it, bound) => it.after_longer(relations, scope, bound, regions),
+            OnRegions::LongerInClause(it, bound) => it.after_longer(
+                relations, scope, *bound, regions,
             ),
-            Task::PartEvidence(whole, index) => read_part(relations, scope, whole, index),
-            Task::Value(witness, index) => read_value(relations, scope, witness, index),
-            Task::FamilyEvidence(naming) => naming.start(relations, scope),
-            Task::Apply(application) => application.start(relations, scope),
-            Task::Show(witness, wanted) => wanted.show(relations, scope, witness),
-            Task::Meet(shown, wanted) => wanted.meet(relations, scope, shown),
-            Task::MeetFixed(shown, wanted) => meet_fixed(relations, scope, shown, wanted),
-            Task::Bound(bound, holder) => read_bound(relations, scope, bound, holder),
-            Task::RestOfBound(rest) => rest.read_argument(relations, scope),
-            Task::OwnBound(bound) => bound.start(relations, scope),
-            Task::FillIn(it) => it.fill_in(relations, scope),
-            Task::Split(split) => split.start(relations, scope),
-            Task::RequireOutlives(bounds) => bounds.require_rest(relations, scope),
-            Task::WhereClauses(clauses) => clauses.read_rest(relations, scope),
-            Task::Promises(outer) => read_next(relations, scope, outer),
+            OnRegions::FamilyValue(outer, it) => it.after_value(relations, scope, outer, regions),
+            OnRegions::BindingArgument(it) => it.after_argument(relations, scope, regions),
+            OnRegions::Subject(it) => it.after_subject(relations, scope, regions),
+            OnRegions::Conditioned(it) => it.after_argument(relations, scope, regions),
+            OnRegions::Pointer(it) => it.after_pointer(relations, scope, regions),
+            OnRegions::Output(it) => it.after_output(relations, scope, regions),
+            OnRegions::Input(it) => it.after_input(relations, scope, regions),
+            OnRegions::Value(id, outer) => after_value(relations, scope, id, outer, regions),
+            OnRegions::Fixed(wanted) => after_fixed_type(relations, scope, regions, wanted),
         }
     }
 }
 
-impl Value {
-    #[inline]
-    pub fn regions(&self) -> Regions
-        requires { (it : _) × (self.now ≡ Value.Regions it) }
-        ensures { self.now ≡ Value.Regions result }
-    {
-        let Value::Regions(it) = *self else {
-            unreachable!()
-        };
-        it
-    }
+#[derive(Clone, Copy)]
+pub enum OnShape {
+    Part(Ty, usize),
+    FamilyArgument(Opaque),
+    Skipped(Part),
+    Split(Splitting),
+    OwnBound(OwnBound),
+}
 
+impl OnShape {
     #[inline]
-    pub fn shape(&self) -> Shape
-        requires { (it : _) × (self.now ≡ Value.Shape it) }
-        ensures { self.now ≡ Value.Shape result }
+    fn resume<'a>(&self, relations: &mut Relations, scope: &Scope<'a>, shape: Shape) -> Next<'a>
+        requires {
+            Awaits scope.now relations.old.tables (Frame.Shape self.now) (Value.Shape shape)
+        }
+        ensures {
+            Leads scope.now
+              (after relations.old.tables (Frame.Shape self.now) (Value.Shape shape))
+              relations.new.tables result
+        }
     {
-        let Value::Shape(it) = *self else {
-            unreachable!()
-        };
-        it
+        match *self {
+            OnShape::Part(ty, next) => compound_shape(relations, scope, ty, next),
+            OnShape::FamilyArgument(it) => it.applied_shape(relations, scope),
+            OnShape::Skipped(it) => it.find(relations, scope),
+            OnShape::Split(it) => it.split_rest(relations, scope),
+            OnShape::OwnBound(it) => it.after_shape(relations, scope, shape),
+        }
     }
+}
 
+#[derive(Clone, Copy)]
+pub enum OnEvidence<'a> {
+    Projected(u32),
+    Own(Ty, Start, Regions),
+    Whole(u32),
+    Taken(Regions),
+    General(General),
+    Shown(Wanted),
+    FixedWitness(EvidenceId),
+    Supertrait(ArgumentId),
+    BoundFamily(Regions),
+    BoundArgument(Bounding<'a>),
+    Argument(Filling<'a>),
+    Outer(Naming<'a>),
+    OfPart(OnParts<'a>),
+    Promising(Reading),
+}
+
+impl<'a> OnEvidence<'a> {
     #[inline]
-    pub fn evidence(&self) -> EvidenceId
-        requires { (it : _) × (self.now ≡ Value.Evidence it) }
-        ensures { self.now ≡ Value.Evidence result }
+    fn resume(&self, relations: &mut Relations, scope: &Scope<'a>, id: EvidenceId) -> Next<'a>
+        requires {
+            Awaits scope.now relations.old.tables (Frame.Evidence self.now) (Value.Evidence id)
+        }
+        ensures {
+            Leads scope.now
+              (after relations.old.tables (Frame.Evidence self.now) (Value.Evidence id))
+              relations.new.tables result
+        }
     {
-        let Value::Evidence(it) = *self else {
-            unreachable!()
-        };
-        it
+        match *self {
+            OnEvidence::Projected(index) => read_value(relations, scope, id, index),
+            OnEvidence::Own(witness, first, subject) => remember(
+                relations, scope, witness, first, id, subject,
+            ),
+            OnEvidence::Whole(index) => read_part(relations, scope, id, index),
+            OnEvidence::Taken(lifetimes) => after_taken(relations, scope, id, lifetimes),
+            OnEvidence::General(it) => it.after_witness(relations, scope, id),
+            OnEvidence::Shown(it) => it.after_shown(relations, scope, id),
+            OnEvidence::FixedWitness(other) => after_fixed_witness(relations, scope, id, other),
+            OnEvidence::Supertrait(inner) => meet_fixed(relations, scope, id, inner),
+            OnEvidence::BoundFamily(value) => after_bound_family(relations, scope, id, value),
+            OnEvidence::BoundArgument(it) => it.after_witness(relations, scope, id),
+            OnEvidence::Argument(it) => it.after_witness(relations, scope, id),
+            OnEvidence::Outer(it) => it.after_outer(relations, scope, id),
+            OnEvidence::OfPart(it) => it.after_part(relations, scope, id),
+            OnEvidence::Promising(it) => it.after_part(relations, scope, id),
+        }
     }
+}
 
+#[derive(Clone, Copy)]
+pub enum OnBound<'a> {
+    Assumed(Assumed),
+    Header(ItemId, Instance),
+    OfPart(EvidenceId, u32),
+    Asked(Filling<'a>),
+    Forwarded(Filling<'a>),
+}
+
+impl<'a> OnBound<'a> {
     #[inline]
-    pub fn instance(&self) -> Instance
-        requires { (it : _) × (self.now ≡ Value.Instance it) }
-        ensures { self.now ≡ Value.Instance result }
+    fn resume(
+        &self,
+        relations: &mut Relations,
+        scope: &Scope<'a>,
+        bound: Evidence,
+        binder: IdRange<key::Origin>,
+    ) -> Next<'a>
+        requires {
+            Awaits scope.now relations.old.tables (types.regions-terms-frames-Frame.Bound self.now) (types.regions-terms-Value.Bound bound binder)
+        }
+        ensures {
+            Leads scope.now
+              (after relations.old.tables (types.regions-terms-frames-Frame.Bound self.now) (types.regions-terms-Value.Bound bound binder))
+              relations.new.tables result
+        }
     {
-        let Value::Instance(it) = *self else {
-            unreachable!()
-        };
-        it
+        match *self {
+            OnBound::Assumed(it) => it.after_bound(relations, scope, bound, binder),
+            OnBound::Header(id, instance) => after_header(relations, scope, id, instance, bound),
+            OnBound::OfPart(whole, index) => after_part_bound(
+                relations, scope, whole, index, bound,
+            ),
+            OnBound::Asked(it) => it.after_asked(relations, scope, bound, binder),
+            OnBound::Forwarded(it) => it.show(relations, scope, bound, None),
+        }
     }
+}
 
+#[derive(Clone, Copy)]
+pub enum OnInstance<'a> {
+    /// Also whether a checked impl names it.
+    Impl(ItemId, bool),
+    Family(Named<'a>),
+    OwnBound(Opened<'a>),
+}
+
+impl<'a> OnInstance<'a> {
     #[inline]
-    pub fn bound(&self) -> (Evidence, IdRange<key::Origin>)
-        requires { (it : _) × (binder : _) × (self.now ≡ types.regions-terms-Value.Bound it binder) }
-        ensures { self.now ≡ types.regions-terms-Value.Bound result.0 result.1 }
+    fn resume(&self, relations: &mut Relations, scope: &Scope<'a>, instance: Instance) -> Next<'a>
+        requires {
+            Awaits scope.now relations.old.tables
+              (Frame.Instance self.now)
+              (Value.Instance instance)
+        }
+        ensures {
+            Leads scope.now
+              (after relations.old.tables (Frame.Instance self.now) (Value.Instance instance))
+              relations.new.tables result
+        }
     {
-        let Value::Bound(it, binder) = *self else {
-            unreachable!()
-        };
-        (it, binder)
+        match *self {
+            OnInstance::Impl(id, is_checked) => after_impl_arguments(
+                relations, scope, id, instance, is_checked,
+            ),
+            OnInstance::Family(it) => it.after_arguments(relations, scope, instance),
+            OnInstance::OwnBound(it) => it.after_split(relations, scope, instance),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum OnDone<'a> {
+    ImplBounds(ItemId, Instance),
+    Clauses(Application<'a>),
+    Fixed(Meeting),
+    Promised(Reading),
+}
+
+impl<'a> OnDone<'a> {
+    #[inline]
+    fn resume(&self, relations: &mut Relations, scope: &Scope<'a>) -> Next<'a>
+        requires { Awaits scope.now relations.old.tables (Frame.Done self.now) Value.Nothing }
+        ensures {
+            Leads scope.now
+              (after relations.old.tables (Frame.Done self.now) Value.Nothing)
+              relations.new.tables result
+        }
+    {
+        match *self {
+            OnDone::ImplBounds(id, instance) => after_impl_bounds(relations, scope, id, instance),
+            OnDone::Clauses(it) => it.start(relations, scope),
+            OnDone::Fixed(it) => it.meet_rest(relations, scope),
+            OnDone::Promised(it) => it.read_rest(relations, scope),
+        }
     }
 }

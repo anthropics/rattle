@@ -1,328 +1,266 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- MIR's state at each time of a timeline, and the steps that it takes in between.
+-- MIR's history never gets shorter.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from RattleBehavior.Behavior use
-    HangingCalls, Shows, Snapshot, Status, has_aborted, is_running, running
-from RattleBehavior.Budget use Usage, usage_after
-from RattleDenotation.Denotation use goes_on
-from RattleDenotation.Platform use Event
-from RattleFunction.Processor use Processor
-from RattleInstances.Behavior use Source, StartsIn
-from RattleInstances.Fairness use missed_writes, mover
-from RattleInstances.Machine use Step, pauses
-from RattleLanguage.Options use any
-from RattleLanguage.Syntax use user_abort
-from RattleMachine.Fairness use in_calls, is_runnable
-from RattleMachine.History use Message
-from RattleMachine.Machine use State
-from RattleMachine.Proofs.Progress use progress
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.String use String
+from RattleDenotation.Operations use
+    AtomicOp, Request, atomic, await_reply, fence, find_thread_local, on_world, plain, remap_pages,
+    wait, wake
+from RattleDenotation.Platform use Buffer, SystemCall
+from RattleFunction.Operations use at_builtin
+from RattleInstances.Machine use
+    Step, StepBy, calls_platform, cleans_up, moves, pauses, performs, schedules, spawn_fails,
+    spawns, wakes_up
+from RattleInstances.Program use Program
+from RattleLanguage.Bytes use from_list, overwrite, range, read_number
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.MemoryOp use MemoryOp, load, map_pages, store, unmap_pages
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use acquire_release, seq_cst
+from RattleLanguage.Target use Target, signed_word
+from RattleLanguage.Value use Pointer, Value, byte, fits, no_provenance, uninit
+from RattleMachine.History use
+    Access, History, Message, View, insert_message, join, learn, message_at_age, messages_at,
+    record_access, sees_conflicts
+from RattleMachine.Machine use State, halted, running, stopped
 from RattleMachine.Thread use Thread
-from RattleMemory.Memory use ThreadId
-from RattleThreads.Buffers use assigned
-from RattleThreads.Machine use Host, Label, Process, advancing
-from RattleThreads.Proofs.Endless.Dues use
-    HasDues, by_assigned, next_dues, no_dues, not_yet_due, old_or_last, paused_dues
-from RattleThreads.Proofs.Endless.Flatten use Route
-from RattleThreads.Proofs.Endless.Growth use HasHistory
-from RattleThreads.Proofs.Endless.Retries use HasRetries, next_retries, paused_retries, some_retries
-from RattleThreads.Proofs.Endless.Timeline use Advances, Move, Timeline, is_marked, summary_of
-from RattleThreads.Proofs.Foresight use
-    Foresight, Retags, Tag, Tags, adds_tag, drops_tag, keeps_tags
-from RattleThreads.Proofs.Forward use
-    Forward, IsRecent, Stretch, history_length, no_stretch, starts_with
-from RattleThreads.Proofs.Past use HasPast, no_past, past_after
-from RattleThreads.Runs use is_advance_of
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, false, false≢true, true, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleMachine.World use
+    RequestChoice, World, access_at, before_seq_cst, fill_buffers, may_write, needs_a_number,
+    perform, perform_atomic, perform_plain, plain_access, reads, send_buffers, skips_nothing_fenced,
+    start_call, written
+from RattleMemory.Memory use MemoryChoice, ThreadId, load_bytes, store_bytes
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMemory.Result use
+    Result, assume, assumed, done, impossible, require, required, undefined, ◌>>=◌
+from RattleMemory.ThreadLocals use own_copy
+from native.Bool use eqb, leb
+from native.List use drop, get_or, length, length-append, set
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use subst, ◌≡◌
 
-abbrev pub is_move_of : ThreadId → Option (ThreadId × Thread) → Bool
-is_move_of id (some it) = eqb id it.0
-is_move_of _ none = false
+mod _ (n : ℕ) where
+  abbrev IsLong : History → Type 0
+  IsLong history = n ≤ length history.accesses
 
-past_after_stretch :
-    {source : Source} {MayMiss : Message → Type 0} {first last : State} {used at_end : Usage}
-    {movers : List ThreadId}
-    → Stretch source MayMiss first used movers last at_end
-    → HasPast source first used
-    → HasPast source last at_end
-past_after_stretch no_stretch past = past
-past_after_stretch (starts_with step _ rest) past = past_after_stretch rest (past_after step past)
+  abbrev pub HasHistory : State → Type 0
+  HasHistory (running _ world) = n ≤ length world.history.accesses
+  HasHistory (halted _ _) = Unit
 
-mod _ (source : Source) where
-  pub record MirEdge (MayMiss : Message → Type 0) (before : State × Usage)
-      (who : Option (ThreadId × Thread)) (after : State × Usage) : Type 0 where
-    pub step : Step source.program before.0 after.0
-    pub is_mover : mover step ≡ who
-    pub is_used : usage_after source.config (mover step) before.1 ≡ after.1
-    pub misses :
-        (i : ℕ) (write : Message) → get_elem? (missed_writes step) i ≡ some write → MayMiss write
+  abbrev Keeps : {A : Type 0} → A × World → Type 0
+  Keeps result = IsLong result.1.history
 
-  pub mir_pause :
-      (MayMiss : Message → Type 0) (here : State × Usage) → MirEdge MayMiss here none here
-  mir_pause _ here = record {
-    step = pauses here.0;
-    is_mover = refl;
-    is_used = refl;
-    misses = λ _ write found. absurd (none-ne-some write found);
-  }
+record Ensures {A : Type 0} (result : Result A) (P : A → Type 0) : Type 0 where
+  holds : IfDone result P
 
-  same_movers :
-      (id : ThreadId) (who : Option (ThreadId × Thread)) (movers : List ThreadId) (later : Bool)
-      → any (eqb id) movers ≡ later
-      → any (eqb id) (elim who as (λ _. List ThreadId) [ some it ↦ it.0 ∷ movers | none ↦ movers ])
-        ≡ is_move_of id who || later
-  same_movers id (some it) _ _ same = ap (λ rest. eqb id it.0 || rest) same
-  same_movers _ none _ _ same = same
+chain : {A B : Type 0} {P : A → Type 0} {Q : B → Type 0} {first : Result A} (next : A → Result B)
+    → Ensures first P
+    → ((a : A) → P a → Ensures (next a) Q)
+    → Ensures (first >>= next) Q
+chain {first = done a} _ so_far rest = rest a so_far.holds
+chain {first = undefined} _ _ _ = record { holds = tt }
+chain {first = impossible} _ _ _ = record { holds = tt }
 
-  mod _ (Recent MayMiss : Message → Type 0)
-      (weaken : (write : Message) → Recent write → MayMiss write) where
-    stretch_route : {first last : State} {used at_end : Usage} {movers : List ThreadId}
-        → Stretch source Recent first used movers last at_end
-        → (marks : List (Option (ThreadId × Thread))) × Route
-            (MirEdge MayMiss)
-            (first, used)
-            marks
-            (last, at_end)
-          × ((id : ThreadId) → any (eqb id) movers ≡ any (is_move_of id) marks)
-    stretch_route no_stretch = ([], refl, λ _. refl)
-    stretch_route {used} (starts_with {next} {movers} step recent rest) =
-        let (marks, route, same) = stretch_route rest in
-        let who = mover step in
-        (who ∷ marks, ((next, usage_after source.config who used),
-            record {
-              step = step;
-              is_mover = refl;
-              is_used = refl;
-              misses = λ i write found. weaken write (recent i write found);
-            },
-            route),
-          λ id. same_movers id who movers (any (is_move_of id) marks) (same id))
+past : {A B : Type 0} {Q : B → Type 0} (first : Result A) (next : A → Result B)
+    → ((a : A) → Ensures (next a) Q)
+    → Ensures (first >>= next) Q
+past (done a) _ rest = rest a
+past undefined _ _ = record { holds = tt }
+past impossible _ _ = record { holds = tt }
 
--- Each store that is due from `limit` on was made after MIR's first `n` accesses.
-abbrev pub AreFresh : (n limit : ℕ) → Tags → Type 0
-AreFresh n limit tags =
-    (id : ThreadId) (i : ℕ) (tag : Tag)
-    → get_elem? (tags id) i ≡ some tag
-    → n ≤ tag.stamp ⊎ tag.due < limit
+either_way :
+    {A B : Type 0} {P : B → Type 0} (found : Option A) (if_none : Result B) (if_some : A → Result B)
+    → Ensures if_none P
+    → ((a : A) → Ensures (if_some a) P)
+    → Ensures (elim found as (λ _. Result B) [ none ↦ if_none | some a ↦ if_some a ]) P
+either_way none _ _ holds _ = holds
+either_way (some a) _ _ _ holds = holds a
 
-stay_fresh : {old : Tags} {id : ThreadId} {stamp before after : ℕ} {new : Tags} (n limit : ℕ)
-    → Retags old id stamp before after new
-    → n ≤ stamp
-    → AreFresh n limit old
-    → AreFresh n limit new
-stay_fresh _ _ (keeps_tags _) _ fresh = fresh
-stay_fresh {old} {id} {stamp} n limit (adds_tag _ due _) is_late fresh =
-    let last : Tag = record { due = due; stamp = stamp } in
-    by_assigned
-      (λ _ (own : List Tag).
-        (i : ℕ) (tag : Tag) → get_elem? own i ≡ some tag → n ≤ tag.stamp ⊎ tag.due < limit)
-      old id (old id ++ [ last ])
-      (λ i tag found. elim (old_or_last (old id) last i tag found) [
-        | inl earlier ↦ fresh id i tag earlier
-        | inr (_, same) ↦ inl (subst (λ (it : Tag). n ≤ it.stamp) same is_late)
-      ])
-      λ other _. fresh other
-stay_fresh {old} {id} n limit (drops_tag _ _ rest is_own _) _ fresh =
-    by_assigned
-      (λ _ (own : List Tag).
-        (i : ℕ) (tag : Tag) → get_elem? own i ≡ some tag → n ≤ tag.stamp ⊎ tag.due < limit)
-      old id rest
-      (λ i tag found.
-        fresh id (suc i) tag (ap (λ (it : List Tag). get_elem? it (suc i)) is_own ∙ found))
-      λ other _. fresh other
+if_done : {A : Type 0} (P : A → Type 0) (result : Result A) (a : A)
+    → result ≡ done a
+    → Ensures result P
+    → P a
+if_done P _ _ same so_far = subst (λ it. IfDone it P) same so_far.holds
 
-abbrev IsRunning : Status → Type 0
-IsRunning running = Unit
-IsRunning _ = ⊥
+mod _ (n : ℕ) (target : Target) (me : ThreadId) where
+  record_grows : (new : Access) (history : History)
+      → IsLong n history
+      → Ensures (record_access me new history) (IsLong n)
+  record_grows new history long =
+      past (require (sees_conflicts (history.views me) new 0 history.accesses)) _
+        λ a. record { holds = omega (length-append history.accesses [ new ]) }
 
-running_history : {state : State} {status : Status} {trace : List Event} (n : ℕ)
-    → Shows state status trace
-    → IsRunning status
-    → HasHistory n state
-    → n ≤ history_length state
-running_history _ is_running _ long = long
-running_history _ (has_aborted {kind = user_abort}) never _ = absurd never
-running_history _ _ never _ = absurd never
-
-only_actor_advances :
-    {processor : Processor} (now : Process processor) (id other : ThreadId) (label : Label)
-    → Advances now id label
-    → ¬ (other ≡ id)
-    → ¬ (is_advance_of other label ≡ true)
-only_actor_advances _ id other (advancing own) facts differs does =
-    differs (grind only (facts.0, does))
-only_actor_advances _ _ _ _ _ _ never = false≢true never
-
-mod _ {processor : Processor} {host : Host processor} {source : Source} {first : Process processor}
-    (forward : Forward host source first) (line : Timeline host) where
-  pub record Ghost (time : ℕ) : Type 0 where
-    pub foresight : Foresight
-    pub bound : ℕ
-    pub state : State
-    pub used : Usage
-    pub measures : ThreadId → forward.Measure
-    pub related : forward.Related (line.state time) foresight state used measures
-    pub past : HasPast source state used
-    pub dues : HasDues host line time bound foresight.tags
-    pub retries : HasRetries host line time foresight.will_retry
-
-  abbrev pub MayMissAt : (time : ℕ) → Ghost time → Message → Type 0
-  MayMissAt time now write =
-      (n limit : ℕ) → limit ≤ time → AreFresh n limit now.foresight.tags → n ≤ write.access
-
-  abbrev pub Rested : List (Option (ThreadId × Thread)) → (after : State) → ThreadId → Type 0
-  Rested marks after id =
-      (any (is_move_of id) marks ≡ true)
-      ⊎ ((may_hang : HangingCalls) → is_runnable (in_calls may_hang) after id ≡ false)
-
-  abbrev pub GetsOn :
-      Option Label
-      → List (Option (ThreadId × Thread))
-      → (after : State) → ThreadId
-      → (old new : forward.Measure) → Type 0
-  GetsOn mark marks after id old new =
-      Rested marks after id
-      ⊎ forward.Less new old
-      ⊎ ((new ≡ old) × ¬ (is_marked (is_advance_of id) mark ≡ true))
-
-  pub record Link (time : ℕ) (now : Ghost time) (mark : Option Label) : Type 0 where
-    pub next : Ghost (suc time)
-    pub marks : List (Option (ThreadId × Thread))
-    pub route :
-        Route
-          (MirEdge source (MayMissAt time now))
-          (now.state, now.used)
-          marks
-          (next.state, next.used)
-    pub gets_on :
-        (id : ThreadId) → GetsOn mark marks next.state id (now.measures id) (next.measures id)
-    pub stays_fresh : (n limit : ℕ)
-        → HasHistory n now.state
-        → AreFresh n limit now.foresight.tags
-        → AreFresh n limit next.foresight.tags
-
-  link_of : (time : ℕ) (now : Ghost time) (mark : Option Label)
-      → line.mark time ≡ mark
-      → Move host (line.state time) mark (line.state (suc time))
-      → Link time now mark
-  link_of time now none is_pause same = record {
-    next = record {
-      foresight = now.foresight;
-      bound = now.bound;
-      state = now.state;
-      used = now.used;
-      measures = now.measures;
-      related =
-          subst (λ it. forward.Related it now.foresight now.state now.used now.measures) same
-            now.related;
-      past = now.past;
-      dues = paused_dues host line time now.bound now.foresight.tags now.dues is_pause same;
-      retries = paused_retries host line time now.foresight.will_retry now.retries same;
-    };
-    marks = [];
-    route = refl;
-    gets_on = λ _. inr (inr (refl, false≢true));
-    stays_fresh = λ _ _ _ fresh. fresh;
-  }
-  link_of time now (some label) is_step (id, goes_on, step) =
-      let here = line.state time in
-      let facts = summary_of host here id step in
-      let (bound, tags, retags, dues) =
-        next_dues host line time now.bound now.foresight.tags now.dues id label
-          (history_length now.state) is_step facts in
-      let (will_retry, predicted, kept) =
-        next_retries host line time now.foresight.will_retry now.retries in
-      let new : Foresight = record { tags = tags; will_retry = will_retry } in
-      let (last, at_end, movers, measure, stretch, related, progress) =
-        forward.follows here (line.state (suc time)) now.foresight new now.state now.used
-          now.measures id label now.related goes_on step
-          (record { retags = retags; retries = kept }) in
-      let may_miss : (write : Message)
-          → IsRecent now.foresight.tags write
-          → MayMissAt time now write =
-        λ write recent n limit is_past fresh.
-          let (other, i, tag, found, is_newer) = recent in
-          elim (fresh other i tag found) [
-            | inl is_late ↦ omega
-            | inr is_early ↦ omega (
-                not_yet_due host line time now.bound now.foresight.tags now.dues label is_step other
-                  i tag found)
-          ] in
-      let (marks, route, same) =
-        stretch_route source (IsRecent now.foresight.tags) (MayMissAt time now) may_miss stretch in
-      let seen : Snapshot = record { status = running; trace = here.trace; ledger = here.ledger } in
-      let shown =
-        forward.looks_alike here now.foresight now.state now.used now.measures now.related seen
-          (record {
-            status = goes_on;
-            trace = refl;
-            asked = λ resource. omega;
-            refused_maps = λ _. omega;
-            refused_threads = omega;
-          }) in
-      record {
-        next = record {
-          foresight = new;
-          bound = bound;
-          state = last;
-          used = at_end;
-          measures = assigned now.measures id measure;
-          related = related;
-          past = past_after_stretch stretch now.past;
-          dues = dues;
-          retries = predicted;
-        };
-        marks = marks;
-        route = route;
-        gets_on =
-            by_assigned (λ other. GetsOn (some label) marks last other (now.measures other))
-              now.measures id measure
-              (elim progress [
-                | inl has_moved ↦ inl (inl (sym (same id) ∙ has_moved))
-                | inr (inl rests) ↦ inl (inr rests)
-                | inr (inr (inl less)) ↦ inr (inl less)
-                | inr (inr (inr (equal, idle))) ↦
-                    inr (inr (equal, λ does. false≢true (sym idle ∙ does)))
+  plain_grows : (o : MemoryOp) (choice : MemoryChoice o) (world : World)
+      → IsLong n world.history
+      → Ensures (perform_plain target me o choice world) (Keeps n)
+  plain_grows o choice world long =
+      past _ _ λ result. chain _ (maybe (plain_access o result.0)) λ after it. record { holds = it }
+    where
+      maybe : (found : Option Access)
+          → Ensures
+              (elim found as (λ _. Result History) [
+                | some new ↦ record_access me new world.history
+                | none ↦ done world.history
               ])
-              λ other differs.
-                inr (inr (refl, only_actor_advances here id other label facts.advances differs));
-        stays_fresh = λ n limit long. stay_fresh n limit retags (running_history n shown.0 tt long);
-      }
+              (IsLong n)
+      maybe (some new) = record_grows new world.history long
+      maybe none = record { holds = long }
 
-  pub link : (time : ℕ) (now : Ghost time) → Link time now (line.mark time)
-  link time now = link_of time now (line.mark time) refl (line.move time)
+  acquiring : (acquires : Bool) (view : View) (history : History)
+      → IsLong n history
+      → IsLong n (cond acquires (learn me view history) history)
+  acquiring true _ _ long = long
+  acquiring false _ _ long = long
 
-  mod _ (starts : line.state 0 ≡ first) where
-    pub first_ghost : (it : Ghost 0) × StartsIn source it.state × ((λ _. 0) ≡ it.used)
-    first_ghost =
-        let (will_retry, predicted) = some_retries host line 0 in
-        let (state, measures, is_start, related) = forward.at_start will_retry in
-        let foresight : Foresight = record { tags = λ _. []; will_retry = will_retry } in
-        let used : Usage = λ _. 0 in
-        (record {
-          foresight = foresight;
-          bound = 0;
-          state = state;
-          used = used;
-          measures = measures;
-          related =
-              subst (λ it. forward.Related it foresight state used measures) (sym starts) related;
-          past = no_past is_start;
-          dues = no_dues host line λ id.
-              ap (λ (it : Process processor). it.memory.buffers id) starts
-              ∙ forward.starts_drained id;
-          retries = predicted;
-        },
-          is_start, refl)
+  atomic_grows : (o : AtomicOp) (pointer : Pointer) (size age : ℕ) (world : World)
+      → IsLong n world.history
+      → Ensures (perform_atomic target me o pointer size age world) (Keeps n)
+  atomic_grows o pointer size age world long =
+      past (load_bytes world.memory pointer size size) _ λ current.
+        past (required (access_at pointer size false true)) _ λ as_read.
+          let messages = messages_at as_read.location current world.history in
+          past (message_at_age (world.history.views me) age messages) _ λ found.
+            past
+              (require (
+                not (needs_a_number o) || is_some (read_number target.endianness size found.bytes)))
+              _
+              λ checked.
+                let acquired = cond (reads o) (learn me found.view world.history) world.history in
+                let still = acquiring (reads o) found.view world.history long in
+                past
+                  (cond (may_write o) (store_bytes world.memory pointer size size current)
+                    (done world.memory))
+                  _
+                  λ a.
+                    either_way (written target.endianness o size found.bytes) _ _
+                      (chain _ (record_grows as_read acquired still)
+                        λ after it. record { holds = it })
+                      λ bytes. past (insert_message found age messages) _ λ a.
+                        chain _ (record_grows (record as_read { writes = true }) acquired still)
+                          λ after it.
+                            let new : Message = record {
+                              access = length world.history.accesses;
+                              bytes = overwrite (range 0 size) bytes λ _. uninit;
+                              view = after.views me;
+                              is_update = reads o;
+                            } in
+                            past (insert_message new age messages) _ λ inserted.
+                              past
+                                (store_bytes world.memory pointer size size
+                                  (cond (eqb age 0) bytes current))
+                                _ λ memory. record { holds = it }
 
-    abbrev pub ghost_at : (time : ℕ) → Ghost time
-    ghost_at zero = first_ghost.0
-    ghost_at (suc time) = (link time (ghost_at time)).next
+  send_grows : (junk : ℕ → ℕ) (buffers : List Buffer) (world : World)
+      → IsLong n world.history
+      → Ensures (send_buffers target me junk buffers world) (Keeps n)
+  send_grows _ [] _ long = record { holds = long }
+  send_grows junk (buffer ∷ rest) world long =
+      chain _ (plain_grows (load buffer.start buffer.size 1) tt world long) λ loaded still.
+        chain _ (send_grows junk rest loaded.1 still) λ after it. record { holds = it }
+
+  abbrev IsLongIn : World → Type 0
+  IsLongIn world = IsLong n world.history
+
+  fill_grows : (buffers : List Buffer) (received : List (List ℕ)) (world : World)
+      → IsLongIn world
+      → Ensures (fill_buffers target me buffers received world) IsLongIn
+  fill_grows [] received world long =
+      past (assume (eqb (length received) 0)) _ λ a. record { holds = long }
+  fill_grows (buffer ∷ rest) received world long =
+      let new = map (λ it. byte it no_provenance) (get_or received 0 []) in
+      past (assume (leb (length new) buffer.size && all is_byte new)) _ λ a.
+        past (load_bytes world.memory buffer.start buffer.size 1) _ λ old.
+          chain _
+            (plain_grows
+              (store buffer.start buffer.size 1
+                (overwrite (range 0 (length new)) (from_list new) old))
+              tt world long)
+            λ stored still. fill_grows rest (drop 1 received) stored.1 still
+
+  perform_grows : (request : Request) (choice : RequestChoice request) (world : World)
+      → IsLong n world.history
+      → Ensures (perform target me request choice world) (Keeps n)
+  perform_grows (plain o) choice world long = plain_grows o choice world long
+  perform_grows (atomic acquire_release o pointer size) age world long =
+      chain _ (atomic_grows o pointer size age world long) λ after it. record { holds = it }
+  perform_grows (atomic seq_cst o pointer size) age world long = past _ _ λ a.
+      chain _ (atomic_grows o pointer size age (before_seq_cst target me o world) long)
+        λ after it. record { holds = it }
+  perform_grows (remap_pages _ _ _) none _ long = record { holds = long }
+  perform_grows (remap_pages pointer size new_size) (some address) world long =
+      chain _ (plain_grows (load pointer size 1) tt world long) λ loaded once.
+        chain _ (plain_grows (unmap_pages pointer size) tt loaded.1 once) λ freed twice.
+          chain _ (plain_grows (map_pages new_size) (some address) freed.1 twice) λ mapped thrice.
+            past (assumed mapped.0) _ λ moved.
+              chain _ (plain_grows (store moved new_size 1 loaded.0) tt mapped.1 thrice)
+                λ _ it. record { holds = it }
+  perform_grows (find_thread_local id size align) address world long =
+      past (own_copy target me id size align address world.memory) _ λ a. record { holds = long }
+  perform_grows fence _ _ long = record { holds = long }
+  perform_grows (wait pointer expected has_timeout) age world long =
+      past (assume (skips_nothing_fenced world pointer 4 age)) _ λ a.
+        past (load_bytes world.memory pointer 4 4) _ λ current.
+          past (required (access_at pointer 4 false true)) _ λ new.
+            let view = join (world.history.views me) (world.history.woken pointer.address) in
+            past (message_at_age view age (messages_at new.location current world.history)) _
+              λ found. past (required (read_number target.endianness 4 found.bytes)) _ λ held.
+                chain _ (record_grows new world.history long) λ after it. record { holds = it }
+  perform_grows (wake _ _) _ _ long = record { holds = long }
+  perform_grows (await_reply it) (received, result) world long =
+      chain _ (fill_grows it.filled received world long) λ _ still.
+        past
+          (assume (
+            fits (signed_word target) result
+            && it.row.allows world.trace
+                (record { request = it.request; received = received; result = result })))
+          _ λ _. record { holds = still }
+
+  call_grows :
+      (found : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ)
+      (world : World)
+      → IsLongIn world
+      → Ensures (start_call target me found name operands junk world) (Keeps n)
+  call_grows found _ operands junk world long = past (required found) _ λ row.
+      let first = row.header operands in
+      chain _ (plain_grows (load first.start first.size 1) tt world long) λ header held.
+        let list = row.list header.0 operands in
+        chain _ (plain_grows (load list.start list.size 1) tt header.1 held) λ loaded kept.
+          past (required (row.footprint header.0 loaded.0 operands)) _ λ footprint.
+            chain _ (send_grows junk footprint.sent loaded.1 kept)
+              λ sent still. past (require (row.accepts sent.0)) _ λ _. record { holds = still }
+
+mod _ (n : ℕ) {program : Program} where
+  own_step_grows :
+      {threads : List Thread} {world : World} {me : ThreadId} {thread : Thread} {after : State}
+      → StepBy program threads world me thread after
+      → IsLong n world.history
+      → HasHistory n after
+  own_step_grows (moves _) long = long
+  own_step_grows {world} {me} (performs request _ _ choice _ _ is_done) long =
+      if_done (Keeps n) _ _ is_done
+        (perform_grows n program.declarations.target me request choice world long)
+  own_step_grows {threads} {world} {me}
+        (calls_platform name operands next callers junk it later is_done) long =
+      elim it.row.exits
+        as (λ stops. HasHistory n (
+          cond stops (halted stopped later.trace) (
+            running (set threads me (at_builtin (on_world (await_reply it)) next callers))
+              later))) [
+                | true ↦ tt
+                | false ↦ if_done (Keeps n) _ _ is_done (
+                    call_grows n program.declarations.target me (program.system_calls name) name
+                      operands junk world long)
+              ]
+  own_step_grows (cleans_up _ _ _ _) long = long
+  own_step_grows (spawns _ _ _) long = long
+  own_step_grows (spawn_fails _ _ _) long = long
+  own_step_grows _ _ = tt
+
+  pub step_grows :
+      {before after : State} → Step program before after → HasHistory n before → HasHistory n after
+  step_grows (schedules _ _ _ _ _ _ step) long = own_step_grows step long
+  step_grows (wakes_up _ _ _ _) long = long
+  step_grows (pauses _) long = long

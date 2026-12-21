@@ -1,53 +1,30 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- AnArgumentReadAtTheHypothesissTypeNamesTheBlankThatItsOwnTypeIsStuckOn at a place that the hypothesis keeps: the pattern there is `vv`, and the call
--- writes `vv {n = zzd}`.
-data ZZ0 : Type 0 where
-  zz0c : ZZ0
-  zz1c : ZZ0
-
-zzdd : ZZ0 → ZZ0
-zzdd x = x
-
+-- The match on `refl` solves `m` as `n`, and the recursion on the list varies `n`: the hypothesis has the CALL's `n` at `m`. In `g` both wait for a
+-- blank.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev pz : ℕ → ℕ
-pz zero = zero
-pz (suc n) = zero
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data T5 : ℕ → Type 0 where
-  e0 : {b : ℕ} → T5 b
-  e1 : {b : ℕ} → T5 b → T5 b
+dd : ℕ → ℕ
+dd n = n
 
-data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
-  zzjr : ZZJ a a
+abbrev idw : ℕ → ℕ → ℕ
+idw zero x = x
+idw (suc b) x = x
 
-abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
-zzsame b x r p = r
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
 
-data Wp : Type 0 where
-  wp : (n c : ℕ) → Wp
+abbrev f : (n m : ℕ) → Id ℕ n m → List → ℕ
+f n m refl nil = n
+f n m refl (cons x xs) = f x x refl xs
 
-abbrev fn : Wp → ℕ
-fn (wp n c) = n
-
-data Vx : ℕ → Type 0 where
-  vv : {n : ℕ} → Vx n
-  v2 : {n : ℕ} → Vx n
-
-abbrev T : ℕ → Type 0
-T zero = Vx zero
-T (suc n) = Vx (suc n)
-
-abbrev f : (w : Wp) → (d : ℕ) → T d → T5 (pz (fn w)) → ℕ
-f (wp n c) zero vv e0 = zero
-f (wp n c) zero v2 e0 = zero
-f (wp n c) (suc d) y e0 = zero
-f (wp zero c) zero vv (e1 p) = zero
-f (wp zero c) zero v2 (e1 p) = zero
-f (wp n c) (suc d) y (e1 p) = zero
-f (wp (suc k) c) zero v2 (e1 p) = zero
-f (wp (suc k) c) zero vv (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in zzsame zzd (suc zero) (suc (f (wp (suc k) c) zzd (vv {n = zzd}) p)) zzjr
+abbrev g : (n m : ℕ) → Id ℕ n m → List → ℕ
+g n m refl nil = n
+g n m refl (cons x xs) = let z0 : ℕ = unfold dd in zero in let c : ℕ = _ in let r : ℕ = g (idw c x) (idw c x) refl xs in let e : Eq ℕ c zero = rfl in r

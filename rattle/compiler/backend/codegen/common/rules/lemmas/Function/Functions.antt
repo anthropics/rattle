@@ -1,164 +1,149 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From a function's start to its first code.
+-- A local gets the loan of its spot if it has no value yet, or if its value is there.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.o3_interface.specs.Boundary use HasOpened, IsAtEntry, entry_words
-from Rattle.o3_interface.specs.Frame use IsPlaced, Scene, frame_at, processor_of, top
-from Rattle.o3_interface.specs.Lowered use IsFrom, beside, mir_of
-from Rattle.o3_interface.specs.Names use AreOrderly, stack_words
-from Rattle.o3_rules.specs.Lemmas.Function.Entry use HasBegun, has_begun, may_open
-from Rattle.o3_rules.specs.Lemmas.Machine.Entering use
-    IsTyped, after_prologue, has_faulted, past_prologue, typed_or_faults
-pub from Rattle.o3_rules.specs.Lemmas.Reading.Function use whole_body
-from Rattle.o3_tracking.specs.Activation use Activation, Goes
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.o3_tracking.specs.Tracks use Tracked, Tracks, no_points
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.wide_run.specs.Run use Bytes, Fun
-from Rattle.x64_refinement.specs.Convention use CountsAgree, after_arguments, none_taken
-from Rattle.x64_refinement.specs.Lemmas.Activation use EndsCall, StartsCall
-from Rattle.x64_refinement.specs.Lemmas.Calls.Uncallable use counts_agree
-from Rattle.x64_refinement.specs.Linking use signature_in
-from RattleDenotation.Context use Context
-from RattleDenotation.Denotation use can_start, context_of, prologue
-from RattleFunction.Function use CallSite, routine_of
-from RattleFunction.Operations use resumed
-use RattleFunction.Simulation
-from RattleLanguage.Syntax use Function
-from RattleMachine.Thread use Computation
-from RattleTrees.Node use fault
-from RattleTrees.Tree use node
-from native.List use get_elem?
-from std.Bool use false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use stack_ends_low
+from Rattle.o3_tracking.specs.Activation use Stands, setting
+from Rattle.o3_tracking.specs.Homes use Home, IsInMemory, is_for_open, pointed, shared, spot_of
+from Rattle.o3_tracking.specs.Known use
+    IsSettled, IsUnmirrored, Known, Run, Scope, Shows, base, lending, size_of, this
+from Rattle.o3_tracking.specs.Shared.Loans use Loan, Loans
+from Rattle.o3_tracking.specs.Shared.Open use own_loan
+from Rattle.wide_run.specs.Run use Bytes
+from RattleFunction.Agreement use IsWellFormed
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Options use is_some
+from RattleLanguage.Value use Value, uninit
+from RattleTables.Table use IsIn
+from std.Bool use true
+from std.Logic use inl
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ (scene : Scene) (f : Function) (mid : Fun) (site : CallSite)
-    (start : Simulation.State (processor_of scene))
-    (starts : StartsCall scene.host site start) where
-  abbrev pub Typed : Type 0
-  Typed = IsTyped scene.host.setting.program.declarations f site
+abbrev pub start_in : Option ℕ → ℕ
+start_in (some start) = start
+start_in none = 0
 
-  abbrev pub outer_top : ℕ
-  outer_top =
-      (processor_of scene).frame_top scene.host.setting (routine_of site) site.arguments start.cpu
+abbrev pub image_if : Option Value → Mir.Bytes → Mir.Bytes
+image_if (some _) image = image
+image_if none _ = λ _. uninit
 
-  abbrev pub call_at : (area : ℕ)
-      → IsAtEntry (frame_at scene start.cpu area)
-      → IsPlaced (frame_at scene start.cpu area)
-      → top (frame_at scene start.cpu area) ≤ outer_top
-      → Activation
-  call_at area at_entry placed below = record {
-    scene = scene;
-    function = f;
-    mid = mid;
-    site = site;
-    start = start;
-    starts = starts;
-    frame = frame_at scene start.cpu area;
-    is_at_entry = at_entry;
-    is_placed = placed;
-    is_below = below;
-  }
+-- A local that points to its value keeps its address.
+abbrev pub lent_start : Home → (old : ℕ) → ℕ
+lent_start (pointed _ _) old = old
+lent_start home _ = start_in (spot_of home)
 
-  -- MIR still waits at its reserves, so the code may build the function's tables.
-  abbrev pub BeginsWith : (Known : Type 0) → (Known → Computation) → Type 1
-  BeginsWith Known tree =
-      (area : ℕ) (at_entry : IsAtEntry (frame_at scene start.cpu area))
-      (placed : IsPlaced (frame_at scene start.cpu area))
-      (below : top (frame_at scene start.cpu area) ≤ outer_top) (known : Known) (bytes : Bytes)
-      → let call = call_at area at_entry placed below in
-        HasBegun call refl bytes
-        → start.thread ≡ resumed (prologue f (tree known)) site.callers
-        → Goes call (no_points mid) false false (mir_of scene start)
-            (IsFrom (mid.enter area (entry_words call.frame)) bytes)
+abbrev pub relent : Run → Known → Loans → Known
+relent it last loans = record last {
+  images = λ local. image_if (last.locals local) (last.images local);
+  loans = loans;
+  lent_at = λ local. lent_start (it.plan.home local) (last.lent_at local);
+}
 
-  abbrev pub Begins : Type 1
-  Begins = BeginsWith Typed λ typed. whole_body typed.context f (get_elem? site.arguments)
+mod _ (it : Run) (known : Known) (loans : Loans) where
+  abbrev pub AreOfSpots : Type 0
+  AreOfSpots =
+      (loan : Loan)
+      → IsIn loan loans
+      → (loan ≡ own_loan loan.local) × (address : ℕ) × (it.plan.home loan.local ≡ shared address)
 
-  abbrev pub Suits : Type 0
-  Suits =
-      stack_words scene.names.parameters
-      ≡ (after_arguments
-          (signature_in scene.host.linking scene.host.setting (routine_of site)
-            site.arguments).parameters
-          none_taken).stack
+  mod _ (are_spots : AreOfSpots) {now : MirState} where
+    pub settled_granting : {scope : Scope} {any_bytes : Bytes}
+        → ((pointer : ℕ)
+            → is_some (scope.owned pointer) ≡ true
+            → (it.plan.cedes pointer ≡ none) × IsUnmirrored it pointer)
+        → IsWellFormed (setting it.call) now.memory any_bytes
+        → IsSettled it scope known now
+        → IsSettled it (lending scope loans) (relent it known loans) now
+    settled_granting none_ceded valid settled = record {
+      is_placed = settled.is_placed;
+      is_laid_out = settled.is_laid_out;
+      are_in_frame = settled.are_in_frame;
+      has_frames = settled.has_frames;
+      has_call = settled.has_call;
+      has_depth = settled.has_depth;
+      homes_are_taken = settled.homes_are_taken;
+      spots_are_taken = settled.spots_are_taken;
+      spots_are_hidden = settled.spots_are_hidden;
+      slots_are_taken = settled.slots_are_taken;
+      slots_are_apart = settled.slots_are_apart;
+      result_is_own = settled.result_is_own;
+      values = λ local value found.
+          let old = settled.values local value found in
+          record {
+            ty = old.ty;
+            exists = old.exists;
+            is_typed = old.is_typed;
+            has_image = rw found old.has_image;
+          };
+      spares = λ local pointer is_it.
+          let old = settled.spares local pointer is_it in
+          record {
+            is_owned = old.is_owned;
+            is_unset = old.is_unset;
+            mirrors = λ is_owned. absurd ((none_ceded pointer is_owned).1 local is_it);
+          };
+      has_table = settled.has_table;
+      given_is_laid_out = settled.given_is_laid_out;
+      has_loans = refl;
+      lent = λ loan listed.
+          let (is_own, address, is_at) = are_spots loan listed in
+          let is_open = it.is_plan.knows_open loan.local ∙ ap is_for_open is_at in
+          record {
+            is_open = is_open;
+            is_word = rw is_at (
+                omega only (settled.spots_are_taken loan.local address (ap spot_of is_at),
+                  settled.has_depth, it.call.is_placed.is_inside, it.call.is_at_entry.is_on_stack,
+                  stack_ends_low it valid));
+            lies =
+                rw
+                  (ap (λ (own : Loan). own.source) is_own, ap (λ (own : Loan). own.is_whole) is_own)
+                  (address, rw is_at refl, is_open, rw is_at omega, rw is_at omega,
+                    λ at is_spot. settled.spots_are_hidden loan.local at is_spot (
+                      inl λ pointer _ cedes is_owned.
+                        absurd (cc only (cedes, (none_ceded pointer is_owned).0))));
+          };
+    }
 
-  -- For a function with no wrapper. A call faults, or `Known` holds of it.
-  pub unwrapped_is_tracked : (Known : Type 0) (tree : Known → Computation)
-      → scene.host.setting.program.functions site.callee.id ≡ some f
-      → site.way ≡ 0
-      → scene.entry ≡ scene.linked.address (Symbol.Function site.callee.id)
-      → AreOrderly scene.names
-      → Known ⊎ (after_prologue scene.host.setting.program.declarations f site ≡ node fault)
-      → ((known : Known)
-          → after_prologue scene.host.setting.program.declarations f site ≡ tree known)
-      → (Known → CountsAgree scene.host.setting.program site.callee)
-      → (Known → Suits)
-      → BeginsWith Known tree
-      → Tracked scene mid start (EndsCall scene.host f site start)
-  unwrapped_is_tracked Known _ has_function is_direct has_entry are_orderly cases runs counts suits
-        begins =
-      let declarations = scene.host.setting.program.declarations in
-      let entered : start.thread ≡ resumed (prologue f (after_prologue declarations f site))
-            site.callers =
-        starts.has_entered ∙ rw has_function refl in
-      record {
-        are_orderly = are_orderly;
-        Opens = λ now. (start ≡ now) × Known × IsAtEntry (frame_at scene start.cpu 0);
-        opens = Simulation.assumes λ valid. elim cases [
-          | inl typed ↦
-              let opening =
-                may_open scene f site start starts valid has_function is_direct has_entry
-                  (suits typed) in
-              Simulation.arrives ((refl, typed, opening.is_at_entry), opening)
-          | inr faults ↦
-              past_prologue start f (node fault) site.callers
-                (entered ∙ ap (λ tree. resumed (prologue f tree) site.callers) faults)
-                λ _ _. has_faulted site.callers refl
-        ];
-        begins = λ now area cpu (same, typed, first).
-            subst
-              (λ (s : Simulation.State (processor_of scene)).
-                HasOpened (frame_at scene s.cpu area) cpu
-                → Simulation.IsValid (processor_of scene) scene.host.setting
-                    (beside scene (mir_of scene s) cpu 0)
-                → Tracks (frame_at scene s.cpu area) mid (EndsCall scene.host f site start)
-                    (no_points mid) false false (mir_of scene s)
-                    (IsFrom (mid.enter area (entry_words (frame_at scene s.cpu area))) cpu.bytes))
-              same
-              λ opened valid.
-                let at_entry : IsAtEntry (frame_at scene start.cpu area) = record {
-                  is_at = first.is_at;
-                  is_called = first.is_called;
-                  is_on_stack = first.is_on_stack;
-                } in
-                let same_top : outer_top ≡ top (frame_at scene start.cpu area) =
-                  rw (suits typed) refl in
-                let below : top (frame_at scene start.cpu area) ≤ outer_top = omega only same_top in
-                begins area at_entry opened.is_placed below typed cpu.bytes
-                  (has_begun (call_at area at_entry opened.is_placed below) refl cpu opened valid
-                    same_top (counts typed))
-                  (entered ∙ ap (λ tree. resumed (prologue f tree) site.callers) (runs typed));
-      }
-
-  pub direct_is_tracked :
-      scene.host.setting.program.functions site.callee.id ≡ some f
-      → site.way ≡ 0
-      → scene.entry ≡ scene.linked.address (Symbol.Function site.callee.id)
-      → AreOrderly scene.names
-      → ((context : Context)
-          → context_of scene.host.setting.program.declarations f site.callee.generic_args
-            ≡ some context
-          → can_start context f ≡ true)
-      → (Typed → Suits)
-      → Begins
-      → Tracked scene mid start (EndsCall scene.host f site start)
-  direct_is_tracked has_function is_direct has_entry are_orderly can =
-      unwrapped_is_tracked Typed _ has_function is_direct has_entry are_orderly
-        (typed_or_faults scene.host.setting.program.declarations f site can) (λ typed. typed.runs)
-        λ typed.
-          counts_agree scene.host.setting.program site.callee f has_function typed.has_context
+    pub shows_granting : (regs : Regs) (bytes : Bytes)
+        → ((loan : Loan) (value : Value)
+            → IsIn loan loans
+            → known.locals loan.local ≡ some value
+            → IsInMemory
+                (Stands (this it) now)
+                (base it)
+                it.pin regs bytes
+                (start_in (spot_of (it.plan.home loan.local)))
+                (size_of it loan.local)
+                (known.images loan.local))
+        → Shows it known now regs bytes
+        → Shows it (relent it known loans) now regs bytes
+    shows_granting regs bytes are_there (agrees, has) = (agrees,
+        record {
+          values = λ local value found. rw found (has.values local value found);
+          pins = has.pins;
+          keeps = has.keeps;
+          lent = λ loan listed.
+              let (_, _, is_at) = are_spots loan listed in
+              record {
+                points = λ _ _ _ _ never. absurd (cc only (never, is_at));
+                has_image = rw is_at (rw is_at at (has_image loan listed _ refl));
+              };
+        })
+      where
+        has_image : (loan : Loan)
+            → IsIn loan loans
+            → (found : Option Value) → known.locals loan.local ≡ found
+            → IsInMemory
+                (Stands (this it) now)
+                (base it)
+                it.pin regs bytes
+                (start_in (spot_of (it.plan.home loan.local)))
+                (size_of it loan.local)
+                (image_if found (known.images loan.local))
+        has_image loan listed (some value) found = are_there loan value listed found
+        has_image _ _ none _ = λ _ _. tt

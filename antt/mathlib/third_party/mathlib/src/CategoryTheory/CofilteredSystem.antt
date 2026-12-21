@@ -1,807 +1,459 @@
--- Copyright (c) 2022 Kyle Miller, Adam Topaz, Rémi Bottinelli, Junyan Xu. All rights reserved.
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kyle Miller, Adam Topaz, Rémi Bottinelli, Junyan Xu
+-- Authors: Kim Morrison, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cofiltered systems
+-- # Commutative squares
 --
--- This file deals with properties of cofiltered (and inverse) systems.
+-- This file provides an API for commutative squares in categories.
+-- If `top`, `left`, `right` and `bottom` are four morphisms which are the edges
+-- of a square, CommSq top left right bottom is the predicate that this
+-- square is commutative.
 --
--- ## Main definitions
---
--- Given a functor `F : 𝒥 ⥤ Type κ`:
---
--- * For `j : J`, `Functor.eventual_range F j` is the intersection of all ranges of morphisms
---   `F $₁ f` where `f` has codomain `j`.
--- * `Functor.IsMittagLeffler F` states that the functor `F` satisfies the Mittag-Leffler
---   condition: the ranges of morphisms `F $₁ f` (with `f` having codomain `j`) stabilize.
--- * If `J` is cofiltered `Functor.to_eventual_ranges F` is the subfunctor of `F` obtained by
---   restriction to `Functor.eventual_range F`.
--- * `Functor.to_preimages F` restricts a functor to preimages of a given set in some `F.obj i`. If
---   `J` is cofiltered, then it is Mittag-Leffler if `F` is, see
---   `Functor.IsMittagLeffler.to_preimages`.
---
--- ## Main statements
---
--- * `Nonempty.sections_of_Finite_cofiltered_system` shows that if `J` is cofiltered and each
---   `F.obj j` is nonempty and finite, `Functor.sections F` is nonempty.
--- * `Nonempty.sections_of_Finite-InverseSystem` is a specialization of the above to `J` being a
---   directed set (and `F : 𝒥 ᵒᵖᶜ ⥤ Type κ`).
--- * `Functor.IsMittagLeffler.of_exists_Finite-range` shows that if `J` is cofiltered and for all
---   `j`, there exists some `i` and `f : i ⟶ j` such that the range of `F $₁ f` is finite, then `F`
---   is Mittag-Leffler.
--- * `Functor.Surjective-to_eventual_ranges` shows that if `F` is Mittag-Leffler, then
---   `Functor.to_eventual_ranges F` has all morphisms `F $₁ f` surjective.
---
--- ## References
---
--- * [Stacks: Mittag-Leffler systems](https://stacks.math.columbia.edu/tag/0594)
---
--- ## Tags
---
--- Mittag-Leffler, surjective, eventual range, inverse system,
+-- The structure `CommSq` is extended in
+-- `mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs`
+-- as `IsPullback` and `IsPushout` in order to define pullback and pushout squares.
 
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Classical
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-to_quiver, Epi, Mono,
+    cancel_Epi, cancel_Mono, ◌≫◌, ◌⟶⟨◌⟩◌
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-from mathlib.CategoryTheory.Category.ULift use AsSmall, AsSmall-coded, AsSmall-small_category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.Filtered.Basic use
-    AsSmall-is_cofiltered, IsCofiltered-to_is_cofiltered_or_empty, IsCofilteredOrEmpty,
-    is_cofiltered_or_empty_op_of_is_filtered_or_empty, is_filtered_or_empty_of_directed_le
-use mathlib.CategoryTheory.Filtered.Basic.IsCofiltered
-use mathlib.CategoryTheory.Filtered.Basic.IsCofilteredOrEmpty
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.ULift
-from mathlib.Instances.Parts.Category use
-    basics, categories, complete_lattices, finsets, naturals, readings, sets, type_categories
+from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrowᶜ
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.Functor.Basic use ◌$₁◌, ◌⥤◌
+from mathlib.CategoryTheory.Iso use ◌≅⟨◌⟩◌
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Opposites use Category-opposite, op-comp, unop-comp, ◌ᵒᵖᶜ
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subsingleton
+from mathlib.Instances.Parts.Base use basics, class_codes
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Directed use IsDirectedOrder
-use mathlib.Order.Directed.DirectedOn
-use mathlib.Order.WellFounded.Function
-use mathlib.Order.WellFounded.WellFounded
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, U, ap, code_of, dec, enc, fun_ext, in_all, in_all₃, in_and, in_eq, in_ex,
-    in_refl, nonempty_elim, obtain, obtain₂, obtain₃, or_elim, out_eq, out_ex, refl, subst, subst⁻¹,
-    sym, witness₂, Π_coded, Π_coded', Π_congr, Ω, ℕ, ↔_mpr, ⇑, ∀ᵖ, ∃, ∃₂, ∃₂ᵖ, ∥∥₁_congr, -◌, ↥◌,
-    ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Bijectiveᵖ, ConditionallyCompletePartialOrderSup-to_partial_order, Finite,
-    Finset-well_founded_lt, Injective, MapsTo, MapsToᵖ, Nat-well_founded_lt, Preorder, Set,
-    Set-Elem-nonempty, Subtype-finite, Surjective, and_iff_right, eq_of_le_of_not-lt, exists₂_congr,
-    ge_of_eq, is_empty_elim, le_antisymm, le_refl, le_trans, set_of, subset_antisymm,
-    subset_antisymm_iff, ⋂◌, ◌''◌, ◌ᵒᵖ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
-from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Functor-map, SmallCategory, types-comp,
-    types-comp_apply, types-id, types-id_apply, ulift_functor, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌,
-    ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Compactness.Compact use Finite-compact_space
-from mathlib.Topology.Separation.Hausdorff use DiscreteTopology-to_t2_space
+    Coded, El, Enc, Mere, Nonempty, ap, by_fields, by_prf, dec, in_all, in_eq, in_refl, mere, refl,
+    subst, sym, Ω, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded, Subsingleton, ◌ᵒᵖ
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 from std.Equiv use ◌≃◌
 use std.Logic.Iff
-mod AsSmall where
-  pub from mathlib.CategoryTheory.Category.ULift.AsSmall use down, small_category
-  pub from mathlib.CategoryTheory.Filtered.Basic.AsSmall use is_cofiltered
-mod Directed where
-  pub from mathlib.Order.Directed.Directed use DirectedOn-range
-mod DiscreteTopology where
-  pub from mathlib.Topology.Order.Defs.DiscreteTopology use mk
-  pub from mathlib.Topology.Separation.Hausdorff.DiscreteTopology use to_t2_space
-mod Finite where
-  pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
-  pub from mathlib.Topology.Compactness.Compact.Finite use compact_space
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use coe-ssubsetᵖ, well_founded_lt
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card, card-le_of_Surjective
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use Bijective-iff_Surjective-and-card, of_finite
 pub mod Functor where
-  pub from mathlib.CategoryTheory.Filtered.Basic.Functor use ranges-Directed
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Functor use sections
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use «elim»
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subset
-  pub from mathlib.Data.Set.Operations.MapsTo use fold
-  pub from mathlib.Data.Set.Restrict.MapsTo use val-restrict_apply
-  unfoldable pub from mathlib.Data.Set.Operations.MapsTo use restrict
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-le-sub_iff_left
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-pub mod Nonempty where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+  pub from mathlib.Basic.Nonempty.Nonempty use congr, some
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use nonempty-coe-sort
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Image.Set use range-comp-subset-range, range-id
-  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      i_inter₂-subset, mem-i_inter₂, subset-i_inter₂, subset-i_inter₂_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+-- The proposition that a square
+-- ```
+--   W ---f---> X
+--   |          |
+--   g          h
+--   |          |
+--   v          v
+--   Y ---i---> Z
+--
+-- ```
+-- is a commuting square.
+pub record CommSq {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} (f : W ⟶⟨ 𝒞 ⟩ X)
+    (g : W ⟶⟨ 𝒞 ⟩ Y) (h : X ⟶⟨ 𝒞 ⟩ Z) (i : Y ⟶⟨ 𝒞 ⟩ Z) : Type 0 where
+  -- The square commutes.
+  pub w' : f ≫ h ≐ g ≫ i
 
-  pub mod Elem where
-    pub from mathlib.Data.Set.Image.Set.Elem use nonempty
+abbrev pub CommSqᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y)
+    (h : X ⟶⟨ 𝒞 ⟩ Z) (i : Y ⟶⟨ 𝒞 ⟩ Z)
+    → Ω
+CommSqᵖ f g h i = ⟪ CommSq f g h i ⟫
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, subset
+pub mod CommSq where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y}
+      {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z} where
+    instance abbrev pub encodes : Enc (CommSq f g h i)
+    encodes = by_prf λ x _ _. x
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Lattice.Bounded.Set.Nonempty use i_inter
+    pub mk : (w : f ≫ h ≐ g ≫ i) → CommSq f g h i
+    mk w = record { w' = w }
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub intro :
+        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
+        (w : f ≫ h ≡ g ≫ i)
+        → CommSq f g h i
+    intro w = mk (in_eq w)
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iffᵖ
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Data.Fintype.EquivFin.Subtype use finite
-  pub from mathlib.Data.Subtype.Subtype use coe_inj
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+    pub w :
+        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
+        (h' : CommSq f g h i)
+        → f ≫ h ≡ g ≫ i
+    w h' = dec h'.w'
 
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
-  pub from mathlib.Data.Set.Image.Surjective use range-eq
-  pub from mathlib.Logic.Function.Basic.Surjective use Injective-comp_right
+    pub w_assoc-comp_w :
+        {W X Y Z₁ : C} {f : X ⟶⟨ 𝒞 ⟩ W} {g : Y ⟶⟨ 𝒞 ⟩ W} {h₁ : Z₁ ⟶⟨ 𝒞 ⟩ X} {i : Z₁ ⟶⟨ 𝒞 ⟩ Y}
+        (h : CommSq i h₁ g f) {Z₂ : C} (h₂ : Z₂ ⟶⟨ 𝒞 ⟩ Z₁)
+        → (h₂ ≫ h₁) ≫ f ≡ (h₂ ≫ i) ≫ g
+    w_assoc-comp_w h h₂ = grind (w, Category.assoc)
 
-mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded, discrete
-  pub from mathlib.Topology.Category.TopCat.Limits.Konig.TopCat use
-      Nonempty-limit_cone_of_compact_t2_cofiltered_system
+    pub w_assoc :
+        {W X Y Z₁ : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h₁ : X ⟶⟨ 𝒞 ⟩ Z₁} {i : Y ⟶⟨ 𝒞 ⟩ Z₁}
+        (h : CommSq f g h₁ i) {Z₂ : C} (h₂ : Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+        → f ≫ h₁ ≫ h₂ ≡ g ≫ i ≫ h₂
+    w_assoc {f} {g} {h₁} {i} h h₂ =
+        sym (Category.assoc f h₁ h₂) ∙ Reassoc.eq-whisker' (dec h.w') h₂ ∙ Category.assoc g i h₂
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
+    pub flip :
+        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
+        (p : CommSq f g h i)
+        → CommSq g f i h
+    flip p = grind w
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Hom use ext
+    pub of_Arrow : {f g : Arrow 𝒞} (h : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g)
+        → CommSq (Arrow.hom f) (Arrow.Hom.left h) (Arrow.Hom.right h) (Arrow.hom g)
+    of_Arrow h = grind Arrow.Hom.w
 
-pub mod Nonempty where
-  -- This bootstraps `Nonempty.sections_of_Finite-InverseSystem`. In this version,
-  -- the `F` functor is between categories of the same universe, and it is an easy
-  -- corollary to `TopCat.Nonempty-limit_cone_of_compact_t2_cofiltered_system`.
-  pub sections_of_Finite-cofiltered_system-init {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-      (F : 𝒥 ⥤ ⌜ U {ℓ} ⌝) ⦃hf : (j : J) → Finite (F.obj j).carrier⦄
-      ⦃hne : (j : J) → Nonempty (F.obj j).carrier⦄
-      → Set.Nonempty (Functor.sections F)
-  unfolding Functor.sections Set.Nonemptyᵖ ◌∈ᵖ◌
-  sections_of_Finite-cofiltered_system-init F ⦃hf⦄ ⦃hne⦄ =
-      nonempty_elim
-        (TopCat.Nonempty-limit_cone_of_compact_t2_cofiltered_system {ℓ, ℓ} (F ⋙ TopCat.discrete)
-          ⦃neF = unfold TopCat-carrier in hne⦄
-          ⦃cptF = λ j. Finite.compact_space ⦃finX = unfold TopCat-carrier in hf j⦄⦄
-          ⦃t2F = λ j.
-            DiscreteTopology.to_t2_space
-              ⦃dtX = unfold Set TopCat-carrier in
-                DiscreteTopology.mk ⦃cα = TopCat.carrier-coded {s = (F ⋙ TopCat.discrete).obj j}⦄
-                  ⦃t = TopCat-str ((F ⋙ TopCat.discrete).obj j)⦄ in_refl⦄⦄)
-        unfold TopCat-carrier in
-          λ (u, hu).
-            in_ex u unfold Set.Unwrapᵖ in in_all₂ λ j j'. unfold DFunLike.coe in hu ⬝ j ⬝ j'
+    -- The commutative square in the opposite category associated to a commutative square.
+    pub op :
+        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
+        (p : CommSq f g h i)
+        → CommSq (i ᵒᵖ₁) (h ᵒᵖ₁) (g ᵒᵖ₁) (f ᵒᵖ₁)
+    unfolding CategoryStruct-comp
+    op p = mk (in_eq (ap Quiver.Hom-op (sym (dec p.w'))))
 
-  -- The cofiltered limit of nonempty finite types is nonempty.
-  --
-  -- See `Nonempty.sections_of_Finite-InverseSystem` for a specialization to inverse limits.
-  pub sections_of_Finite_cofiltered_system {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-      (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃finF : (j : J) → Finite (F.obj j).carrier⦄
-      ⦃neF : (j : J) → Nonempty (F.obj j).carrier⦄
-      → Set.Nonempty (Functor.sections F)
-  unfolding Functor.sections Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub Set.Nonemptyᵖ ◌∈ᵖ◌
-  sections_of_Finite_cofiltered_system {J} ⦃cJ⦄ ⦃𝒥⦄ F =
-      let G = AsSmall.down {ℓ, κ, μ ⊔ κ} 𝒥 ⋙ F ⋙ ulift_functor in
-      or_elim (IsEmpty.or-Nonempty J)
-        (λ e.
-          in_ex (λ a. is_empty_elim ⦃empα = e⦄ {p = λ x. (F.obj a).carrier} a)
-            unfold Set in
-              in_all λ a.
-                is_empty_elim ⦃empα = e⦄
-                  {p = λ x. El (
-                    ∀ᵖ λ y. ∀ᵖ λ z.
-                      ◌≡ᵖ◌
-                        (⟦◌⟧ (◌$₁◌ {X = a} F z)
-                          (is_empty_elim ⦃empα = e⦄ {p = λ x'. (F.obj a).carrier} a))
-                        (is_empty_elim ⦃empα = e⦄ {p = λ x'. (F.obj y).carrier} y))}
-                  a)
-        λ n.
-          let instance c =
-            AsSmall.is_cofiltered {ℓ, κ, μ ⊔ κ} J ⦃cofC = IsCofiltered.mk ⦃nonempty = n⦄⦄ in
-          obtain
-            (out_ex (
-              sections_of_Finite-cofiltered_system-init G
-                ⦃hf = λ i.
-                  unfold AsSmall in
-                  let instance ci = (F.obj i.lower).coded in
-                  Finite.of_equiv ⦃cβ = ULift.coded⦄ (F.obj i.lower).carrier
-                    (Equiv.symm ⦃cα = ULift.coded⦄ (Equiv.ulift {μ, ℓ ⊔ κ}))⦄
-                ⦃hne = λ i.
-                  unfold AsSmall in
-                  let instance ci = (F.obj i.lower).coded in
-                  intro (ULift.up (Classical.arbitrary (F.obj i.lower).carrier))⦄))
-            λ u hu.
-              unfold AsSmall DFunLike.coe Set in
-              in_ex (λ j. (u (ULift.up j)).lower)
-                (in_all₃ λ j j' f.
-                  let g : ◌⟶⟨◌⟩◌ (ULift.up j) (AsSmall.small_category {ℓ, κ, κ ⊔ μ}) (ULift.up j') =
-                    record { out = ULift.up f } in
-                  in_eq (
-                    ap (λ y. y.lower)
-                      (out_eq ⦃c = (G.obj (ULift.up j')).coded⦄
-                        (hu ⬝ ULift.up j ⬝ ULift.up j' ⬝ g))))
+    -- The commutative square associated to a commutative square in the opposite category.
+    pub unop :
+        {W X Y Z : C ᵒᵖ} {f : W ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X} {g : W ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {h : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z}
+        {i : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z} (p : CommSq f g h i)
+        → CommSq (i ᵘⁿᵒᵖ₁) (h ᵘⁿᵒᵖ₁) (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁)
+    unop p = mk (in_eq (sym unop-comp ∙ ap Quiver.Hom-unop (sym (dec p.w')) ∙ unop-comp))
 
-  -- The inverse limit of nonempty finite types is nonempty.
-  --
-  -- See `sections_of_Finite_cofiltered_system` for a generalization to cofiltered limits.
-  -- That version applies in almost all cases, and the only difference is that this version
-  -- allows `J` to be empty.
-  --
-  -- This may be regarded as a generalization of Kőnig's lemma.
-  -- To specialize: given a locally finite connected graph, take `J ᵒᵖ` to be `ℕ` and
-  -- `F j` to be length-`j` paths that start from an arbitrary fixed vertex.
-  -- Elements of `Functor.sections F` can be read off as infinite rays in the graph.
-  pub sections_of_Finite-InverseSystem {ℓ κ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : Preorder J⦄ ⦃doJ : IsDirectedOrder J⦄
-      (F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃finF : (j : J ᵒᵖ) → Finite (F.obj j).carrier⦄
-      ⦃neF : (j : J ᵒᵖ) → Nonempty (F.obj j).carrier⦄
-      → Set.Nonempty (Functor.sections F)
-  sections_of_Finite-InverseSystem F = sections_of_Finite_cofiltered_system _
+    pub vert_inv :
+        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {i : Y ⟶⟨ 𝒞 ⟩ Z} {g : W ≅⟨ 𝒞 ⟩ Y} {h : X ≅⟨ 𝒞 ⟩ Z}
+        (p : CommSq f g.hom h.hom i)
+        → CommSq i g.inv h.inv f
+    vert_inv {f} {g} {h} p = mk (in_eq (
+          (Iso.comp-inv-eq h).1
+            (rw (Category.assoc g.inv f h.hom) ((Iso.eq-inv-comp g).1 (sym (dec p.w'))))))
+
+    pub horiz_inv :
+        {W X Y Z : C} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {f : W ≅⟨ 𝒞 ⟩ X} {i : Y ≅⟨ 𝒞 ⟩ Z}
+        (p : CommSq f.hom g h i.hom)
+        → CommSq f.inv h g i.inv
+    horiz_inv p = search (vert_inv, flip)
+
+    -- The horizontal composition of two commutative squares as below is a commutative square.
+    -- ```
+    --   W ---f---> X ---f'--> X'
+    --   |          |          |
+    --   g          h          h'
+    --   |          |          |
+    --   v          v          v
+    --   Y ---i---> Z ---i'--> Z'
+    --
+    -- ```
+    pub horiz_comp :
+        {W X X' Y Z Z' : C} {f : W ⟶⟨ 𝒞 ⟩ X} {f' : X ⟶⟨ 𝒞 ⟩ X'} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z}
+        {h' : X' ⟶⟨ 𝒞 ⟩ Z'} {i : Y ⟶⟨ 𝒞 ⟩ Z} {i' : Z ⟶⟨ 𝒞 ⟩ Z'} (hsq₁ : CommSq f g h i)
+        (hsq₂ : CommSq f' h h' i')
+        → CommSq (f ≫ f') g h' (i ≫ i')
+    horiz_comp {f} {f'} {g} {h} {h'} {i} {i'} hsq₁ hsq₂ = intro (
+        Category.assoc f f' h'
+        ∙ ap (λ x. f ≫ x) (w hsq₂)
+        ∙ sym (Category.assoc f h i')
+        ∙ ap (λ x. x ≫ i') (w hsq₁)
+        ∙ Category.assoc g i i')
+
+    -- The vertical composition of two commutative squares as below is a commutative square.
+    -- ```
+    --   W ---f---> X
+    --   |          |
+    --   g          h
+    --   |          |
+    --   v          v
+    --   Y ---i---> Z
+    --   |          |
+    --   g'         h'
+    --   |          |
+    --   v          v
+    --   Y'---i'--> Z'
+    --
+    -- ```
+    pub vert_comp :
+        {W X Y Y' Z Z' : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {g' : Y ⟶⟨ 𝒞 ⟩ Y'} {h : X ⟶⟨ 𝒞 ⟩ Z}
+        {h' : Z ⟶⟨ 𝒞 ⟩ Z'} {i : Y ⟶⟨ 𝒞 ⟩ Z} {i' : Y' ⟶⟨ 𝒞 ⟩ Z'} (hsq₁ : CommSq f g h i)
+        (hsq₂ : CommSq i g' h' i')
+        → CommSq f (g ≫ g') (h ≫ h') i'
+    vert_comp hsq₁ hsq₂ = flip (horiz_comp (flip hsq₁) (flip hsq₂))
+
+    pub eq_of_Mono :
+        {W X Y : C} {f g : W ⟶⟨ 𝒞 ⟩ X} {i : X ⟶⟨ 𝒞 ⟩ Y} ⦃monoi : Mono i⦄ (sq : CommSq f g i i)
+        → f ≡ g
+    eq_of_Mono sq = grind (w, cancel_Mono)
+
+    pub eq_of_Epi :
+        {W X Y : C} {f : W ⟶⟨ 𝒞 ⟩ X} {h i : X ⟶⟨ 𝒞 ⟩ Y} ⦃epif : Epi f⦄ (sq : CommSq f f h i) → h ≡ i
+    eq_of_Epi sq = grind (w, cancel_Epi)
+
+pub from CommSq use encodes as CommSq-encodes
 
 pub mod Functor where
-  -- The eventual range of the functor `F : 𝒥 ⥤ Type μ` at index `j : J` is the intersection
-  -- of the ranges of all maps `F $₁ f` with `i : J` and `f : i ⟶ j`.
-  unfoldable pub eventual_range {ℓ κ μ} :
-      {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) (j : J) → Set (F.obj j).carrier
-  eventual_range {J} ⦃𝒥⦄ F j = ⋂ λ (i : J). ⋂ λ (f : i ⟶⟨ 𝒥 ⟩ j). Set.range ⟦ F $₁ f ⟧
+  pub map-CommSq {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y}
+      {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z} (s : CommSq f g h i)
+      → CommSq (F $₁ f) (F $₁ g) (F $₁ h) (F $₁ i)
+  map-CommSq F {f} {g} {h} {i} s =
+      CommSq.mk (in_eq (sym (map-comp F f h) ∙ ap (λ x. F $₁ x) (dec s.w') ∙ map-comp F g i))
 
-  pub mem-eventual_range_iff {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {j : J}
-      {x : (F.obj j).carrier}
-      → x ∈ eventual_range F j ↔ ((i : J) (f : i ⟶⟨ 𝒥 ⟩ j) → x ∈ Set.range ⟦ F $₁ f ⟧)
-  unfolding eventual_range
-  mem-eventual_range_iff F {j} = Set.mem-i_inter₂ ⦃cγ = (F.obj j).coded⦄
+pub mod CommSq where
+  pub map {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y}
+      {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z} (s : CommSq f g h i)
+      → CommSq (F $₁ f) (F $₁ g) (F $₁ h) (F $₁ i)
+  map F s = search Functor.map-CommSq
 
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) where
-    unfoldable pub IsMittagLefflerᵖ : Ω
-    IsMittagLefflerᵖ = code_of (
-        (j : J)
-        → ∃₂ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j).
-          (k : J) (g : k ⟶⟨ 𝒥 ⟩ j) → Set.range ⟦ F $₁ f ⟧ ⊆ Set.range ⟦ F $₁ g ⟧)
+  -- Now we consider a square:
+  -- ```
+  --   A ---f---> X
+  --   |          |
+  --   i          p
+  --   |          |
+  --   v          v
+  --   B ---g---> Y
+  -- ```
+  --
+  -- The datum of a lift in a commutative square, i.e. an up-right-diagonal
+  -- morphism which makes both triangles commute.
+  pub record LiftStruct {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X}
+      {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g) : Type κ where
+    -- The lift.
+    pub l : B ⟶⟨ 𝒞 ⟩ X
+    -- The upper left triangle commutes.
+    pub fac_left' : i ≫ l ≐ f
+    -- The lower right triangle commutes.
+    pub fac_right' : l ≫ p ≐ g
 
-    -- The functor `F : 𝒥 ⥤ Type μ` satisfies the Mittag-Leffler condition if for all `j : J`, there
-    -- exists some `i : J` and `f : i ⟶ j` such that for all `k : J` and `g : k ⟶ j`, the range of
-    -- `F $₁ f` is contained in that of `F $₁ g`; in other words (see
-    -- `Functor.IsMittagLeffler.iff_eventual_range`), the eventual range at `j` is attained by some
-    -- `f : i ⟶ j`.
-    abbrev pub IsMittagLeffler : Type 0
-    IsMittagLeffler = El IsMittagLefflerᵖ
+  pub mod LiftStruct where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B}
+        {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} {sq : CommSq f i p g} where
+      instance abbrev pub coded : Coded (LiftStruct sq)
+      coded =
+          by_fields (_ × (_ × _)) (λ s. (s.l, (s.fac_left', s.fac_right')))
+            (λ t. record { l = t.0; fac_left' = t.1.0; fac_right' = t.1.1 }) λ _. Id.refl
 
-  pub eventual_range-eq-range-precomp {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i j k : J}
-      (f : i ⟶⟨ 𝒥 ⟩ j) (g : j ⟶⟨ 𝒥 ⟩ k) (h : eventual_range F k ≡ Set.range ⟦ F $₁ g ⟧)
-      → eventual_range F k ≡ Set.range ⟦ F $₁ (f ≫ g) ⟧
-  unfolding eventual_range
-  eventual_range-eq-range-precomp F {i} {j} {k} f g h =
-      let instance cj = (F.obj j).coded in
-      let instance ck = (F.obj k).coded in
-      let instance ci = (F.obj i).coded in
-      subset_antisymm (Set.i_inter₂-subset i (f ≫ g)) (
-        rw (h, map-comp F f g, types-comp (F $₁ f) (F $₁ g))
-          (Set.range-comp-subset-range ⟦ F $₁ f ⟧ ⟦ F $₁ g ⟧))
+      abbrev pub mk :
+          (l : B ⟶⟨ 𝒞 ⟩ X) (fac_left : i ≫ l ≐ f) (fac_right : l ≫ p ≐ g) → LiftStruct sq
+      mk l fac_left fac_right = record { l = l; fac_left' = fac_left; fac_right' = fac_right }
 
-  pub mod IsMittagLeffler where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-      pub «unfold» {μ} : {F : 𝒥 ⥤ ⌜ U {μ} ⌝} (h : IsMittagLeffler F) (j : J)
-          → ∃₂ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j).
-            (k : J) (g : k ⟶⟨ 𝒥 ⟩ j) → Set.range ⟦ F $₁ f ⟧ ⊆ Set.range ⟦ F $₁ g ⟧
-      unfolding IsMittagLefflerᵖ
-      «unfold» h = dec h
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X}
+        {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} {sq : CommSq f i p g} where
+      pub fac_left : (s : LiftStruct sq) → i ≫ s.l ≡ f
+      fac_left s = dec s.fac_left'
 
-      pub iff_eventual_range {μ} : (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-          → IsMittagLeffler F
-            ↔ ((j : J) → ∃₂ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j). eventual_range F j ≡ Set.range ⟦ F $₁ f ⟧)
-      unfolding IsMittagLefflerᵖ eventual_range
-      iff_eventual_range F =
-          Iff.trans (dec, enc)
-            (Π_congr λ j.
-              let instance c = (F.obj j).coded in
-              exists₂_congr λ i f.
-                (λ h. le_antisymm (Set.i_inter₂-subset i f) (Set.subset-i_inter₂ h),
-                  λ h. rw (← h) Set.i_inter₂-subset))
+      pub fac_right : (s : LiftStruct sq) → s.l ≫ p ≡ g
+      fac_right s = dec s.fac_right'
 
-      pub subset-image-eventual_range {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i j : J} (h : IsMittagLeffler F) (f : j ⟶⟨ 𝒥 ⟩ i)
-          → eventual_range F i ⊆ ⟦ F $₁ f ⟧ '' eventual_range F j
-      unfolding Set Set.image Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-      subset-image-eventual_range F {i} {j} h f =
-          let instance c = (F.obj i).coded in
-          obtain₂ ((iff_eventual_range F).0 h j) λ k g e. rw e (
-            Set.Subset.fold λ x hx.
-              obtain (out_ex ((mem-eventual_range_iff F).0 hx k (g ≫ f))) λ y p. rw (← out_eq p) (
-                in_ex (⟦ F $₁ g ⟧ y) (
-                  in_and (in_ex y in_refl) (
-                    rw (map-comp F g f,
-                        CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                          ⦃conCFC = TypeCat.Fun.concrete_category⦄)
-                      in_refl))))
+      pub ext : {x y : LiftStruct sq} (l : x.l ≡ y.l) → x ≡ y
+      ext {x} {y} l =
+          subst
+            (λ m.
+              (a : El (i ≫ m ≡ᵖ f)) (b : El (m ≫ p ≡ᵖ g))
+              → x ≡ record { l = m; fac_left' = a; fac_right' = b })
+            l (λ a b. refl) y.fac_left' y.fac_right'
 
-      pub fold {μ} :
-          {F : 𝒥 ⥤ ⌜ U {μ} ⌝}
-          (h : (j : J)
-            → ∃₂ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j).
-              (k : J) (g : k ⟶⟨ 𝒥 ⟩ j) → Set.range ⟦ F $₁ f ⟧ ⊆ Set.range ⟦ F $₁ g ⟧)
-          → IsMittagLeffler F
-      unfolding IsMittagLefflerᵖ
-      fold h = enc h
+      pub ext_iff : {x y : LiftStruct sq} → x ≡ y ↔ x.l ≡ y.l
+      ext_iff = (ap λ z. z.l, ext)
 
-      pub of_Surjective {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) (h : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → Surjective ⟦ F $₁ f ⟧)
-          → IsMittagLeffler F
-      of_Surjective F h = fold λ j.
-          let instance cj = (F.obj j).coded in
-          witness₂ j (𝟙⟨ 𝒥 ⟩ j) λ k g.
-            rw (map-id F j, types-id (F.obj j).carrier, Set.range-id,
-                Surjective.range-eq ⦃cι = (F.obj k).coded⦄ (h k j g))
-              (le_refl Set.univ)
-
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i : J}
-      (s : Set (F.obj i).carrier) where
-    pub to_preimages-maps_to : {X Y : J} (g : X ⟶⟨ 𝒥 ⟩ Y) (x : (F.obj X).carrier)
-        → x ∈ ⋂ (λ (f : X ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s)
-        → ⟦ F $₁ g ⟧ x ∈ ⋂ λ (f : Y ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s
-    unfolding Set ◌∈ᵖ◌
-    to_preimages-maps_to {X} {Y} g =
-        let instance cY = (F.obj Y).coded in
-        let instance cX = (F.obj X).coded in
-        λ x h. Set.mem-i_inter.1 λ f.
-          unfold CategoryStruct-comp DFunLike.coe in
-          rw (out_eq (F.map_comp' X Y i g f)) at (Set.mem-i_inter.0 h (g ≫ f))
-
-    -- The subfunctor of `F` obtained by restricting to the preimages of a set
-    -- `s : Set (F.obj i).carrier`.
-    abbrev pub to_preimages : 𝒥 ⥤ ⌜ U {μ} ⌝
-    to_preimages = record {
-      obj =
-          λ j. let instance cj = (F.obj j).coded in ⟨ ↥ ⋂ (λ (f : j ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s) ⟩;
-      map = λ X.
-          let instance cX = (F.obj X).coded in
-          λ Y.
-            let instance cY = (F.obj Y).coded in
-            λ g.
-              ↾ MapsTo.restrict ⟦ F $₁ g ⟧ (⋂ λ (f : X ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s)
-                (⋂ λ (f : Y ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s)
-                (MapsTo.fold λ x hx. Set.mem-i_inter.1 λ f.
-                  (Set.mem-preimage ⦃cβ = (F.obj i).coded⦄).1 (
-                    rw (out_eq (F.map_comp' X Y i g f), types-comp_apply) at
-                      ((Set.mem-preimage ⦃cβ = (F.obj i).coded⦄).0
-                        (Set.mem-i_inter.0 hx (g ≫ f)))));
-      map_id' =
-          unfold CategoryStruct-id DFunLike.coe MapsTo.restrict Subtype.map in
-          λ X.
-            let instance code₁ = (F.obj X).coded in
-            in_eq (
-              ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                (TypeCat.Fun.ext
-                  (fun_ext λ x. Subtype.ext (ap (λ h. ⟦ h ⟧ x.0) (out_eq (F.map_id' X))))));
-      map_comp' =
-          unfold CategoryStruct-comp DFunLike.coe MapsTo.restrict Subtype.map in
-          λ X Y Z f g.
-            let instance code₂ = (F.obj Z).coded in
-            let instance code₁ = (F.obj X).coded in
-            in_eq (
-              ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                (TypeCat.Fun.ext (
-                  fun_ext
-                    λ x. Subtype.ext (ap (λ h. ⟦ h ⟧ x.0) (out_eq (F.map_comp' X Y Z f g))))));
-    }
-
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i : J}
-      (s : Set (F.obj i).carrier) where
-    pub to_preimages-obj : (j : J)
-        → let instance cj = (F.obj j).coded in
-          (to_preimages F s).obj j ≡ ⟨ ↥ ⋂ (λ (f : j ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s) ⟩
-    to_preimages-obj j = refl
-
-    pub to_preimages-map : {X Y : J} (g : X ⟶⟨ 𝒥 ⟩ Y)
-        → let instance cX = (F.obj X).coded in
-          let instance cY = (F.obj Y).coded in
-          to_preimages F s $₁ g
-          ≡ ↾ (
-              MapsTo.restrict
-                ⟦ F $₁ g ⟧
-                (⋂ λ (f : X ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s)
-                (⋂ λ (f : Y ⟶⟨ 𝒥 ⟩ i). ⟦ F $₁ f ⟧ ⁻¹' s)
-                unfold MapsToᵖ in enc (to_preimages-maps_to F s g))
-    to_preimages-map g = refl
-
-  pub to_preimages_finite {ℓ κ μ} :
-      {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i : J} (s : Set (F.obj i).carrier)
-      ⦃finF : (j : J) → Finite (F.obj j).carrier⦄ (j : J)
-      → Finite ((to_preimages F s).obj j).carrier
-  to_preimages_finite F s j = Subtype.finite ⦃cα = (F.obj j).coded⦄
-
-  pub eventual_range-MapsTo {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-      ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ {i j : J} (f : j ⟶⟨ 𝒥 ⟩ i)
-      → MapsTo ⟦ F $₁ f ⟧ (eventual_range F j) (eventual_range F i)
-  unfolding Set Set.range ◌∈ᵖ◌
-  eventual_range-MapsTo F {i} {j} f =
-      let instance cj = (F.obj j).coded in
-      let instance ci = (F.obj i).coded in
-      MapsTo.fold λ x hx. (mem-eventual_range_iff F).1 λ _ f'.
-        obtain₃ (IsCofiltered.cospan f f') λ l g g' he.
-          obtain (out_ex ((mem-eventual_range_iff F).0 hx l g)) λ y h.
-            rw (← out_eq h,
-                ← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄,
-                ← map-comp F g f, he, map-comp F g' f')
-              (in_ex (⟦ F $₁ g' ⟧ y) unfold CategoryStruct-comp DFunLike.coe in in_refl)
-
-  pub mod IsMittagLeffler where
-    pub eq-image-eventual_range {ℓ κ μ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-        ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ {i j : J} (h : IsMittagLeffler F) (f : j ⟶⟨ 𝒥 ⟩ i)
-        → eventual_range F i ≡ ⟦ F $₁ f ⟧ '' eventual_range F j
-    eq-image-eventual_range F {i} {j} h f =
-        let instance ci = (F.obj i).coded in
-        le_antisymm (subset-image-eventual_range F h f)
-          ((MapsTo.iff_image-subset ⦃cα = (F.obj j).coded⦄).0 (eventual_range-MapsTo F f))
-
-  pub eventual_range-eq_iff {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-      ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ {i j : J} {f : i ⟶⟨ 𝒥 ⟩ j}
-      → eventual_range F j ≡ Set.range ⟦ F $₁ f ⟧
-        ↔ ((k : J) (g : k ⟶⟨ 𝒥 ⟩ i) → Set.range ⟦ F $₁ f ⟧ ⊆ Set.range ⟦ F $₁ (g ≫ f) ⟧)
-  unfolding eventual_range
-  eventual_range-eq_iff F {i} {j} {f} =
-      let instance cj = (F.obj j).coded in
-      Iff.trans subset_antisymm_iff (
-        Iff.trans (and_iff_right (Set.i_inter₂-subset i f)) (
-          Iff.trans Set.subset-i_inter₂_iff (λ h k g. h k (g ≫ f),
-            λ h j'.
-              let instance cj' = (F.obj j').coded in
-              λ f'. obtain₃ (IsCofiltered.cospan f f') λ k.
-                let instance ck = (F.obj k).coded in
-                λ g g' he. le_trans (h k g) (
-                  rw (he, map-comp F g' f', types-comp (F $₁ g') (F $₁ f'))
-                    (Set.range-comp-subset-range _ _)))))
-
-  pub mod IsMittagLeffler where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-      pub iff_subset-range-comp {μ} : (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-          → IsMittagLeffler F ↔ (
-              (j : J)
-              → ∃₂ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j).
-                (k : J) (g : k ⟶⟨ 𝒥 ⟩ i) → Set.range ⟦ F $₁ f ⟧ ⊆ Set.range ⟦ F $₁ (g ≫ f) ⟧)
-      iff_subset-range-comp F =
-          simp iff_eventual_range (simp (eventual_range-eq_iff, ∥∥₁_congr) Iff.rfl)
-
-      pub to_preimages {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i : J} (s : Set (F.obj i).carrier) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-          (h : IsMittagLeffler F)
-          → IsMittagLeffler (Functor.to_preimages F s)
-      unfolding DFunLike.coe MapsTo.restrict Set Set.image Set.range Subtype.map ◌∈ᵖ◌
-      to_preimages F {i} s h = (iff_subset-range-comp _).1 λ j.
-          obtain (IsCofilteredOrEmpty.cone-objs i j) λ j₁ p. obtain p λ g₁ q. obtain q λ f₁ _.
-            obtain₂ ((iff_eventual_range F).0 h j₁) λ j₂ f₂ h₂. ∣ (j₂,
-              ∣ (f₂ ≫ f₁,
-                λ j₃ f₃.
-                  unfold Set.Subsetᵖ ◌≤ᵖ◌ in
-                  in_all₂ λ z hz. obtain (out_ex hz) λ x e.
-                    obtain
-                      (out_ex (
-                        Set.Subset.unfold ⦃cα = (F.obj j₁).coded⦄
-                          (subset-image-eventual_range F h (f₃ ≫ f₂)) (⟦ F $₁ f₂ ⟧ x.0)
-                          (rw h₂ (in_ex x.0 in_refl))))
-                      λ y hy.
-                        let k = out_eq ⦃c = (F.obj j₁).coded⦄ (hy ⬝₁) in
-                        in_ex (y,
-                            (Set.mem-i_inter ⦃cα = (F.obj j₃).coded⦄).1 λ g₂.
-                              obtain₂ (IsCofilteredOrEmpty.cone_maps g₂ ((f₃ ≫ f₂) ≫ g₁))
-                                λ j₄ f₄ h₄.
-                                  obtain (out_ex ((mem-eventual_range_iff F).0 (hy ⬝₀) j₄ f₄))
-                                    λ y' ey.
-                                      let r = out_eq ⦃c = (F.obj j₃).coded⦄ ey in
-                                      subst (λ w. w ∈ s)
-                                        (sym (
-                                          ap ⟦ F $₁ g₂ ⟧ (sym r)
-                                          ∙ sym (ca f₄ g₂ y')
-                                          ∙ ap (λ m. ⟦ F $₁ m ⟧ y') h₄
-                                          ∙ ca f₄ _ y'
-                                          ∙ ca (f₃ ≫ f₂) g₁ _
-                                          ∙ ap ⟦ F $₁ g₁ ⟧ (ap ⟦ F $₁ (f₃ ≫ f₂) ⟧ r ∙ k)
-                                          ∙ sym (ca f₂ g₁ x.0)))
-                                        ((Set.mem-i_inter ⦃cα = (F.obj j₂).coded⦄).0 x.1 (f₂ ≫ g₁)))
-                          (in_eq (
-                            Subtype.ext ⦃cα = (F.obj j).coded⦄ (
-                              ap (λ m. ⟦ F $₁ m ⟧ y) (sym (Category.assoc f₃ f₂ f₁))
-                              ∙ ca (f₃ ≫ f₂) f₁ y
-                              ∙ ap ⟦ F $₁ f₁ ⟧ k
-                              ∙ sym (ca f₂ f₁ x.0))
-                            ∙ out_eq ⦃c = ((Functor.to_preimages F s).obj j).coded⦄ e))) ∣₁) ∣₁
-        where
-          ca : {a b c : J} (u : a ⟶⟨ 𝒥 ⟩ b) (v : b ⟶⟨ 𝒥 ⟩ c) (w : (F.obj a).carrier)
-              → ⟦ F $₁ (u ≫ v) ⟧ w ≡ ⟦ F $₁ v ⟧ (⟦ F $₁ u ⟧ w)
-          ca u v w =
-              ap (λ m. ⟦ m ⟧ w) (map-comp F u v)
-              ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄ (F $₁ u) (F $₁ v) w
-
-      pub of_exists_Finite-range {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-          (h : (j : J) → ∃₂ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j). Set.Finite (Set.range ⟦ F $₁ f ⟧))
-          → IsMittagLeffler F
-      unfolding Set Set.Nonemptyᵖ Set.range ◌∈ᵖ◌
-      of_exists_Finite-range F h = fold λ j.
-          let instance cj = (F.obj j).coded in
-          obtain (h j) λ i h. obtain h λ hi hf.
-            obtain
-              (WellFounded.has_min Finset.well_founded_lt
-                (set_of λ s. ∃₂ᵖ λ (i : J) (f : i ⟶⟨ 𝒥 ⟩ j). ⟦ s ⟧ ≡ᵖ Set.range ⟦ F $₁ f ⟧)
-                (in_ex _ (in_ex i (in_ex hi (in_eq (Set.Finite.coe-to_finset hf))))))
-              λ m (left, hmin).
-                obtain₂ {P = λ _ f. ⟦ m ⟧ ≡ Set.range ⟦ F $₁ f ⟧} (dec left) λ i f hm.
-                  witness₂ i f λ k g.
-                    DirectedOn.is_bot_of_is_min (Directed.DirectedOn-range (ranges-Directed F j))
-                      (in_ex (i, f) in_refl)
-                      (λ _ a. obtain (out_ex a) λ (k', g') h. rw (← out_eq h) λ hl. ge_of_eq (
-                        eq_of_le_of_not-lt hl
-                          let fin_range =
-                              Set.Finite.subset (Finset.Finite-to_set m)
-                                (subst⁻¹ (Set.range ⟦ F $₁ g' ⟧ ⊆◌) hm hl) in
-                            let this =
-                              hmin _ (
-                                in_ex k' (in_ex g' (in_eq (Set.Finite.coe-to_finset fin_range)))) in
-                            rw (← Finset.coe-ssubsetᵖ, Set.Finite.coe-to_finset fin_range, hm) at
-                              this))
-                      _ (in_ex (k, g) in_refl)
-
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-    mod _ {μ} (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ where
-      -- The subfunctor of `F` obtained by restricting to the eventual range at each index.
-      abbrev pub to_eventual_ranges : 𝒥 ⥤ ⌜ U {μ} ⌝
-      to_eventual_ranges = record {
-        obj = λ j. let instance cj = (F.obj j).coded in ⟨ ↥ eventual_range F j ⟩;
-        map = λ X.
-            let instance cX = (F.obj X).coded in
-            λ Y.
-              let instance cY = (F.obj Y).coded in
-              λ f.
-                ↾ MapsTo.restrict ⟦ F $₁ f ⟧ (eventual_range F X) (eventual_range F Y)
-                  (eventual_range-MapsTo F f);
-        map_id' =
-            unfold CategoryStruct-id in
-            λ X.
-              let instance cX = (F.obj X).coded in
-              in_eq (
-                ap ⇑ (
-                  TypeCat.Hom.ext (TypeCat.Fun.ext (
-                    fun_ext λ a. Subtype.ext (
-                      MapsTo.val-restrict_apply _ a
-                      ∙ ap (λ h. ⟦ h ⟧ a.0) (map-id F X)
-                      ∙ types-id_apply _ a.0)))));
-        map_comp' =
-            unfold CategoryStruct-comp in
-            λ X Y Z f g.
-              let instance cX = (F.obj X).coded in
-              let instance cY = (F.obj Y).coded in
-              let instance cZ = (F.obj Z).coded in
-              in_eq (
-                ap ⇑ (
-                  TypeCat.Hom.ext (TypeCat.Fun.ext (
-                    fun_ext λ a. Subtype.ext (
-                      MapsTo.val-restrict_apply _ a
-                      ∙ ap (λ h. ⟦ h ⟧ a.0) (map-comp F f g)
-                      ∙ types-comp_apply _ _ a.0
-                      ∙ sym (
-                          MapsTo.val-restrict_apply _ _
-                          ∙ ap ⟦ F $₁ g ⟧ (MapsTo.val-restrict_apply _ a)))))));
+      -- A `LiftStruct` for a commutative square gives a `LiftStruct` for the
+      -- corresponding square in the opposite category.
+      unfoldable pub op : (l : LiftStruct sq) → LiftStruct (CommSq.op sq)
+      op l = record {
+        l = l.l ᵒᵖ₁;
+        fac_left' = rw (← op-comp, fac_right) in_refl;
+        fac_right' = rw (← op-comp, fac_left) in_refl;
       }
 
-      pub to_eventual_ranges-map : {X Y : J} (f : X ⟶⟨ 𝒥 ⟩ Y)
-          → let instance cX = (F.obj X).coded in
-            let instance cY = (F.obj Y).coded in
-            to_eventual_ranges $₁ f
-            ≡ ↾ (
-                MapsTo.restrict
-                  ⟦ F $₁ f ⟧
-                  (eventual_range F X)
-                  (eventual_range F Y)
-                  (eventual_range-MapsTo F f))
-      to_eventual_ranges-map f = refl
+      pub op-l : (l : LiftStruct sq) → (op l).l ≡ l.l ᵒᵖ₁
+      unfolding op
+      op-l l = refl
 
-      pub to_eventual_ranges-obj : (j : J)
-          → let instance cj = (F.obj j).coded in
-            to_eventual_ranges.obj j ≡ ⟨ ↥ (eventual_range F j) ⟩
-      to_eventual_ranges-obj j = refl
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C ᵒᵖ}
+        {f : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X} {i : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B} {p : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {g : B ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}
+        {sq : CommSq f i p g} (l : LiftStruct sq) where
+      -- A `LiftStruct` for a commutative square in the opposite category
+      -- gives a `LiftStruct` for the corresponding square in the original category.
+      unfoldable pub unop : LiftStruct (CommSq.unop sq)
+      unop = record {
+        l = l.l ᵘⁿᵒᵖ₁;
+        fac_left' = rw (← unop-comp, fac_right l) in_refl;
+        fac_right' = rw (← unop-comp, fac_left l) in_refl;
+      }
 
-    instance pub to_eventual_ranges_finite {μ} :
-        (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-        ⦃finF : (j : J) → Finite (F.obj j).carrier⦄ (j : J)
-        → Finite ((to_eventual_ranges F).obj j).carrier
-    to_eventual_ranges_finite F j = Subtype.finite ⦃cα = (F.obj j).coded⦄
+      pub unop-l : unop.l ≡ l.l ᵘⁿᵒᵖ₁
+      unfolding unop
+      unop-l = refl
 
-    mod _ {μ} (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ where
-      -- The sections of the functor `F : 𝒥 ⥤ Type μ` are in bijection with the sections of
-      -- `to_eventual_ranges F`.
-      unfoldable pub to_eventual_ranges_sections_equiv :
-          ↥ (sections (to_eventual_ranges F)) ≃ ↥ (sections F)
-      unfolding DFunLike.coe eventual_range sections MapsTo.restrict Set Set.range Subtype.map ◌∈ᵖ◌
-      to_eventual_ranges_sections_equiv =
-          Equiv.mk
-            ⦃cα = Subtype.coded ⦃cα = Π_coded ⦃b = λ j. ((to_eventual_ranges F).obj j).coded⦄⦄⦄
-            ⦃cβ = Subtype.coded ⦃cα = Π_coded ⦃b = λ j. (F.obj j).coded⦄⦄⦄
-            (λ s. (λ j. (s.0 j).0,
-              in_all₃ λ j j'.
-                let instance cj' = (F.obj j').coded in
-                λ f. in_eq (
-                  (Subtype.coe_inj {a = ⟦ to_eventual_ranges F $₁ f ⟧ (s.0 j)} {b = s.0 j'}).1
-                    (dec (s.1 ⬝ j ⬝ j' ⬝ f)))))
-            (λ s.
-              (λ x. (s.0 x,
-                  ↔_mpr (Set.mem-i_inter₂ ⦃cγ = (F.obj x).coded⦄)
-                    λ x' f. in_ex (s.0 x') (s.1 ⬝ x' ⬝ x ⬝ f)),
-                in_all₃ λ j j'.
-                  let instance cj' = (F.obj j').coded in
-                  λ f. in_eq (Subtype.ext (dec (s.1 ⬝ j ⬝ j' ⬝ f)))))
-            (in_all λ s. in_eq refl) (in_all λ s. in_eq refl)
+    -- Equivalences of `LiftStruct` for a square and the corresponding square
+    -- in the opposite category.
+    unfoldable pub op_equiv {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X}
+        {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g)
+        → LiftStruct sq ≃ LiftStruct (CommSq.op sq)
+    unfolding op unop
+    op_equiv sq = Equiv.mk op unop (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-      -- If `F` satisfies the Mittag-Leffler condition, its restriction to eventual ranges is a
-      -- surjective functor.
-      pub Surjective-to_eventual_ranges : (h : IsMittagLeffler F) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
-          → Surjective ⟦ to_eventual_ranges F $₁ f ⟧
-      unfolding MapsTo.restrict Set Set.image Subtype.map ◌∈ᵖ◌ ◌≤ᵖ◌
-      Surjective-to_eventual_ranges h {i} {j} f =
-          let instance ci = ((to_eventual_ranges F).obj i).coded in
-          let instance c = (F.obj j).coded in
-          Surjective.fold λ (x, hx).
-            obtain {P = λ y. y ∈ eventual_range F i × ⟦ F $₁ f ⟧ y ≡ x}
-              (dec (Set.Subset.unfold (IsMittagLeffler.subset-image-eventual_range F h f) x hx))
-              λ y (hy, e). ∣ ((y, hy), Subtype.ext unfold DFunLike.coe in e) ∣₁
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y}
+          (sq : CommSq f i p g) where
+        pub op_equiv_apply : (l : LiftStruct sq) → ⟦ op_equiv sq ⟧ l ≡ op l
+        unfolding op op_equiv DFunLike.coe
+        op_equiv_apply l = refl
 
-      -- If `F` is nonempty at each index and Mittag-Leffler, then so is
-      -- `to_eventual_ranges F`.
-      pub to_eventual_ranges-Nonempty :
-          (h : IsMittagLeffler F) ⦃neF : (j : J) → Nonempty (F.obj j).carrier⦄ (j : J)
-          → Nonempty ((to_eventual_ranges F).obj j).carrier
-      to_eventual_ranges-Nonempty h j =
-          obtain₂ ((IsMittagLeffler.iff_eventual_range F).0 h j) λ i f h.
-            rw h (Set.Elem.nonempty ⦃cα = (F.obj j).coded⦄ ⦃cι = (F.obj i).coded⦄ ⟦ F $₁ f ⟧)
+        pub op_equiv_symm_apply :
+            (l : LiftStruct (CommSq.op sq)) → ⟦ Equiv.symm (op_equiv sq) ⟧ l ≡ unop l
+        unfolding op_equiv unop DFunLike.coe
+        op_equiv_symm_apply l = refl
 
-      -- If `F` has all arrows surjective, then it "factors through a poset".
-      pub thin_diagram_of_Surjective :
-          (Fsur : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → Surjective ⟦ F $₁ f ⟧) {i j : J} (f g : i ⟶⟨ 𝒥 ⟩ j)
-          → F $₁ f ≡ F $₁ g
-      thin_diagram_of_Surjective Fsur {i} {j} f g =
-          obtain₂ (IsCofilteredOrEmpty.cone_maps f g) λ k φ hφ.
-            let instance c₀ = (F.obj k).coded in
-            let instance c₁ = (F.obj i).coded in
-            let instance c₂ = (F.obj j).coded in
-            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category⦄
-              ((DFunLike.coe-fn-eq).0 (
-                Injective.unfold (Surjective.Injective-comp_right (Fsur k i φ)) ⟦ F $₁ f ⟧
-                  ⟦ F $₁ g ⟧
-                  (sym (types-comp _ _)
-                    ∙ ap (λ m. ⟦ m ⟧)
-                        (sym (map-comp F φ f) ∙ ap (Functor-map F) hφ ∙ map-comp F φ g)
-                    ∙ types-comp _ _)))
+      mod _ {A B X Y : C ᵒᵖ} {f : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X} {i : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B} {p : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}
+          {g : B ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} (sq : CommSq f i p g) where
+        -- Equivalences of `LiftStruct` for a square in the opposite category and
+        -- the corresponding square in the original category.
+        unfoldable pub unop_equiv : LiftStruct sq ≃ LiftStruct (CommSq.unop sq)
+        unfolding op unop
+        unop_equiv = Equiv.mk unop op (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-    pub to_preimages-Nonempty_of_Surjective {μ} :
-        (F : 𝒥 ⥤ ⌜ U {μ} ⌝) {i : J} (s : Set (F.obj i).carrier) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-        ⦃hFn : (j : J) → Nonempty (F.obj j).carrier⦄
-        (Fsur : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → Surjective ⟦ F $₁ f ⟧) (hs : Set.Nonempty s) (j : J)
-        → Nonempty ((to_preimages F s).obj j).carrier
-    unfolding Set.Nonemptyᵖ
-    to_preimages-Nonempty_of_Surjective F {i} s ⦃hFn⦄ Fsur hs j =
-        let instance cj = (F.obj j).coded in
-        let instance ci = (F.obj i).coded in
-        simp (Set.nonempty-coe-sort, Set.Nonempty.i_inter, Set.mem-preimage, ∥∥₁_congr)
-          (or_elim (IsEmpty.or-Nonempty (j ⟶⟨ 𝒥 ⟩ i))
-            (λ h. ∣ (Nonempty.some (hFn j), IsEmpty.elim h) ∣₁)
-            λ h. nonempty_elim h λ ji. obtain (out_ex hs) λ y ys.
-              obtain (Surjective.unfold (Fsur j i ji) y) λ x h.
-                let ys' = rw (← h) at ys in
-                ∣ (x, λ _. rw (thin_diagram_of_Surjective _ Fsur _ ji) ys') ∣₁)
+        pub unop_equiv_apply : (l : LiftStruct sq) → ⟦ unop_equiv ⟧ l ≡ unop l
+        unfolding unop unop_equiv DFunLike.coe
+        unop_equiv_apply l = refl
 
-    pub eval_section_Injective_of_eventually_Injective {μ} :
-        (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ {j : J}
-        (Finj : (i : J) (f : i ⟶⟨ 𝒥 ⟩ j) → Injective ⟦ F $₁ f ⟧) (i : J) (f : i ⟶⟨ 𝒥 ⟩ j)
-        → Injective λ (s : ↥ (sections F)). s.0 j
-    eval_section_Injective_of_eventually_Injective F {j} Finj i f =
-        let instance code₃ : (x : J) → Coded (F.obj x).carrier = λ x. (F.obj x).coded in
-        Injective.fold λ s₀ s₁ h. Subtype.ext (
-          fun_ext λ k. out_eq (
-            obtain₃ (IsCofilteredOrEmpty.cone-objs i k) λ m mi mk _. in_eq (
-              sym (sp s₀ mk)
-              ∙ ap ⟦ F $₁ mk ⟧ (
-                  Injective.unfold (Finj m (mi ≫ f)) _ _
-                    (sp s₀ (mi ≫ f) ∙ h ∙ sym (sp s₁ (mi ≫ f))))
-              ∙ sp s₁ mk)))
-      where
-        sp : (s : ↥ sections F) {a b : J} (g : a ⟶⟨ 𝒥 ⟩ b) → ⟦ F $₁ g ⟧ (s.0 a) ≡ s.0 b
-        sp s {a} {b} g =
-            let instance code₁ = (F.obj b).coded in
-            unfold sections Set ◌∈ᵖ◌ in out_eq (s.1 ⬝ a ⬝ b ⬝ g)
+        pub unop_equiv_symm_apply :
+            (l : LiftStruct (CommSq.unop sq)) → ⟦ Equiv.symm unop_equiv ⟧ l ≡ op l
+        unfolding op unop_equiv DFunLike.coe
+        unop_equiv_symm_apply l = refl
 
-    mod _ {μ} (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄
-        ⦃neF : (j : J) → Nonempty (F.obj j).carrier⦄ ⦃finF : (j : J) → Finite (F.obj j).carrier⦄
-        (Fsur : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → Surjective ⟦ F $₁ f ⟧) where
-      pub eval_section_Surjective_of_Surjective : (i : J) → Surjective λ (s : ↥ (sections F)). s.0 i
-      unfolding sections MapsTo.restrict Set Set.Nonemptyᵖ Set.singleton Subtype.map ◌∈ᵖ◌
-      eval_section_Surjective_of_Surjective i =
-          let instance ci = (F.obj i).coded in
-          let instance cF = Π_coded' J (λ j. (F.obj j).carrier) cJ λ j. (F.obj j).coded in
-          Surjective.fold λ x.
-            obtain
-              (out_ex (
-                Nonempty.sections_of_Finite_cofiltered_system (to_preimages F ｛ x ｝ˢ)
-                  ⦃finF = to_preimages_finite F ｛ x ｝ˢ⦄
-                  ⦃neF = to_preimages-Nonempty_of_Surjective F ｛ x ｝ˢ Fsur
-                    (Set.singleton-Nonempty x)⦄))
-              λ sec h. ∣ ((λ j. (sec j).0,
-                  in_all₃ λ j j' jk.
-                    unfold DFunLike.coe in
-                    simp (Subtype.ext_iffᵖ ⦃cα = (F.obj j').coded⦄) at (h ⬝ j ⬝ j' ⬝ jk)),
-                let k : ⟦ F $₁ 𝟙⟨ 𝒥 ⟩ i ⟧ (sec i).0 ∈ ｛ x ｝ˢ =
-                    Set.mem-i_inter.0 (sec i).1 (𝟙⟨ 𝒥 ⟩ i) in
-                  dec unfold CategoryStruct-id DFunLike.coe in rw (map-id F i) at k) ∣₁
+  from LiftStruct use coded as LiftStruct-coded
 
-      pub eventually_Injective : ⦃neJ : Nonempty J⦄ ⦃finF' : Finite (↥ (sections F))⦄
-          → ∃ λ (j : J). (i : J) (f : i ⟶⟨ 𝒥 ⟩ j) → Injective ⟦ F $₁ f ⟧
-      unfolding Bijectiveᵖ
-      eventually_Injective ⦃finF'⦄ =
-          let instance cF = Π_coded' J (λ j. (F.obj j).carrier) cJ λ j. (F.obj j).coded in
-          let instance iS = Fintype.of_finite (↥ sections F) ⦃finα = finF'⦄ in
-          let c : J → ℕ = λ j.
-            let instance cj = (F.obj j).coded in
-            let instance ij = Fintype.of_finite (F.obj j).carrier in
-            Fintype.card (F.obj j).carrier in
-          let card_le : (j : J) → c j ≤ Fintype.card (↥ sections F) = λ j.
-            let instance cj = (F.obj j).coded in
-            let instance ij = Fintype.of_finite (F.obj j).carrier in
-            Fintype.card-le_of_Surjective (λ s. s.0 j) (eval_section_Surjective_of_Surjective j) in
-          let g : J → ℕ = λ j. Fintype.card (↥ sections F) - c j in
-          let j₀ : J = Function.argmin g in
-          ∣ (j₀,
-            λ i f.
-              let instance ci = (F.obj i).coded in
-              let instance ii = Fintype.of_finite (F.obj i).carrier in
-              let instance cm = (F.obj j₀).coded in
-              let instance im = Fintype.of_finite (F.obj j₀).carrier in
-              (Fintype.Bijective-iff_Surjective-and-card ⟦ F $₁ f ⟧).1
-                (Fsur i j₀ f,
-                  le_antisymm ((Nat.sub-le-sub_iff_left (card_le i)).0 (Function.argmin-le g i))
-                    (Fintype.card-le_of_Surjective ⟦ F $₁ f ⟧ (Fsur i j₀ f))) ⬝₀) ∣₁
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} where
+    instance pub subsingleton_lift_struct_of_mono :
+        {f : X ⟶⟨ 𝒞 ⟩ A} {i : B ⟶⟨ 𝒞 ⟩ A} {p : Y ⟶⟨ 𝒞 ⟩ X} {g : Y ⟶⟨ 𝒞 ⟩ B} (sq : CommSq g p i f)
+        ⦃monoi : Mono i⦄
+        → Subsingleton (LiftStruct sq)
+    subsingleton_lift_struct_of_mono {i} sq = Subsingleton.intro λ l₁ l₂. in_eq (LiftStruct.ext
+          ((cancel_Mono i).0 (LiftStruct.fac_right l₁ ∙ sym (LiftStruct.fac_right l₂))))
 
-pub from Functor use to_eventual_ranges_finite as Functor-to_eventual_ranges_finite
+    instance pub subsingleton_lift_struct_of_epi :
+        {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g)
+        ⦃epii : Epi i⦄
+        → Subsingleton (LiftStruct sq)
+    subsingleton_lift_struct_of_epi {i} sq = Subsingleton.intro λ l₁ l₂. in_eq (LiftStruct.ext
+          ((cancel_Epi i).0 (LiftStruct.fac_left l₁ ∙ sym (LiftStruct.fac_left l₂))))
+
+  -- The assertion that a square has a `LiftStruct`.
+  pub record HasLift {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X}
+      {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g) : Type 0 where
+    -- Square has a `LiftStruct`.
+    pub exists_lift' : Nonempty (LiftStruct sq)
+
+  abbrev pub HasLiftᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B}
+      {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g)
+      → Ω
+  HasLiftᵖ sq = ⟪ HasLift sq ⟫
+
+  pub mod HasLift where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B}
+        {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} {sq : CommSq f i p g} where
+      instance abbrev pub encodes : Enc (HasLift sq)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (HasLift sq)
+      mere = Root.mere λ x _ _. x
+
+      pub mk : (exists_lift : Nonempty (LiftStruct sq)) → HasLift sq
+      mk exists_lift = record { exists_lift' = exists_lift }
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X}
+        {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} where
+      pub exists_lift : {sq : CommSq f i p g} ⦃liftsq : HasLift sq⦄ → Nonempty (LiftStruct sq)
+      exists_lift ⦃liftsq⦄ = dec liftsq.exists_lift'
+
+      pub mk' : {sq : CommSq f i p g} (l : LiftStruct sq) → HasLift sq
+      mk' l = search Nonempty.intro
+
+      pub iff : (sq : CommSq f i p g) → HasLift sq ↔ Nonempty (LiftStruct sq)
+      iff sq = (λ h. h.exists_lift', λ h. record { exists_lift' = h })
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub iff_op :
+          {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y}
+          (sq : CommSq f i p g)
+          → HasLift sq ↔ HasLift (op sq)
+      iff_op sq = Iff.trans (iff sq) (
+          Iff.trans
+            (Nonempty.congr (LiftStruct.op_equiv sq).0 (Equiv.inv_fun (LiftStruct.op_equiv sq)))
+            (Iff.symm (iff (op sq))))
+
+      pub iff_unop :
+          {A B X Y : C ᵒᵖ} {f : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X} {i : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B} {p : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}
+          {g : B ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} (sq : CommSq f i p g)
+          → HasLift sq ↔ HasLift (unop sq)
+      iff_unop sq = Iff.trans (iff sq) (
+          Iff.trans
+            (Nonempty.congr (LiftStruct.unop_equiv sq).0 (Equiv.inv_fun (LiftStruct.unop_equiv sq)))
+            (Iff.symm (iff (unop sq))))
+
+  from HasLift use encodes as HasLift-encodes, mere as HasLift-mere
+
+  -- A choice of a diagonal morphism that is part of a `LiftStruct` when
+  -- the square has a lift.
+  unfoldable pub lift {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B}
+      {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g) ⦃hsq : HasLift sq⦄
+      → B ⟶⟨ 𝒞 ⟩ X
+  lift sq ⦃hsq⦄ = (Nonempty.some hsq.exists_lift').l
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} where
+    mod _ {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g)
+        ⦃hsq : HasLift sq⦄ where
+      pub fac_left : i ≫ lift sq ≡ f
+      unfolding lift
+      fac_left = simp LiftStruct.fac_left
+
+      pub fac_left_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → i ≫ lift sq ≫ h ≡ f ≫ h
+      fac_left_assoc h = sym (Category.assoc i (lift sq) h) ∙ Reassoc.eq-whisker' fac_left h
+
+    mod _ {f : X ⟶⟨ 𝒞 ⟩ A} {i : B ⟶⟨ 𝒞 ⟩ A} {p : Y ⟶⟨ 𝒞 ⟩ X} {g : Y ⟶⟨ 𝒞 ⟩ B} (sq : CommSq g p i f)
+        ⦃hsq : HasLift sq⦄ where
+      pub fac_right : lift sq ≫ i ≡ f
+      unfolding lift
+      fac_right = dec (Nonempty.some hsq.exists_lift').fac_right'
+
+      pub fac_left_assoc-comp-lift-comp : {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ X) → (h ≫ lift sq) ≫ i ≡ h ≫ f
+      fac_left_assoc-comp-lift-comp h = Category.assoc h (lift sq) i ∙ ap (λ x. h ≫ x) fac_right
+
+    pub fac_right_assoc-comp-comp-lift :
+        {f : A ⟶⟨ 𝒞 ⟩ X} {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g)
+        ⦃hsq : HasLift sq⦄ {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ A)
+        → (h ≫ i) ≫ lift sq ≡ h ≫ f
+    fac_right_assoc-comp-comp-lift {i} sq h =
+        Category.assoc h i (lift sq) ∙ ap (λ x. h ≫ x) (fac_left sq)
+
+    pub fac_right_assoc :
+        {f : X ⟶⟨ 𝒞 ⟩ A} {i : B ⟶⟨ 𝒞 ⟩ A} {p : Y ⟶⟨ 𝒞 ⟩ X} {g : Y ⟶⟨ 𝒞 ⟩ B} (sq : CommSq g p i f)
+        ⦃hsq : HasLift sq⦄ {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z)
+        → lift sq ≫ i ≫ h ≡ f ≫ h
+    fac_right_assoc {i} sq h =
+        sym (Category.assoc (lift sq) i h) ∙ Reassoc.eq-whisker' (fac_right sq) h
+
+pub from CommSq.LiftStruct use coded as CommSq-LiftStruct-coded
+pub from CommSq use
+    subsingleton_lift_struct_of_mono as CommSq-subsingleton_lift_struct_of_mono,
+    subsingleton_lift_struct_of_epi as CommSq-subsingleton_lift_struct_of_epi
+pub from CommSq.HasLift use encodes as CommSq-HasLift-encodes, mere as CommSq-HasLift-mere
 
 -- ── rulesets
-pub ruleset unmarked = (Functor.to_preimages_finite)
+pub ruleset simps = (CommSq.mk, CommSq.LiftStruct.op-l, CommSq.fac_left, CommSq.fac_left_assoc,
+    CommSq.fac_right, CommSq.LiftStruct.unop-l, CommSq.fac_right_assoc,
+    CommSq.LiftStruct.op_equiv_apply, CommSq.LiftStruct.unop_equiv_apply,
+    CommSq.LiftStruct.op_equiv_symm_apply, CommSq.LiftStruct.unop_equiv_symm_apply)

@@ -1,16 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macros.rs:14:1
+   |
+14 | marks!();
+   | ^^^^^^^^^
 
-// A macro can't write into this file what the file itself can't have.
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macros.rs:16:1
+   |
+16 | picks!(dialect(Rattle));
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! marks {
-    () => { #[cfg_attr(all(), partial)] fn f() {} };
-}
-
-macro_rules! picks {
-    ($attribute:meta) => { mod inner { #![$attribute] } };
-}
-
-marks!();
-
-picks!(dialect(Rattle));
+found 2 errors

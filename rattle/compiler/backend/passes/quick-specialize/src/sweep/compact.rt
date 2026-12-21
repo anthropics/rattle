@@ -1,288 +1,598 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Copies what is kept to the store, under new numbers.
+//! Chooses what to keep, going backward.
 
 ghost {
-  from Rattle.specializer.specs.Internal.Compacting use
-    Adding, AreRanks, CanCompact, CanMove, Copies, Copying, Decides, HasSwitch, IsMoved, IsRanked,
-    MeasuresRow, MovesList, MovesTarget, SameTables, anew, ends_unused
+  from Rattle.specializer.specs.Internal.Sweeping use
+    AreListedBelow, CanChoose, CanMark, CanStay, CanVisit, Chooses, Covers, HasVariable, IsBelow,
+    IsHidden, IsLastArm, IsMarked, IsPure, Keeps, Moves, NeedsAll, NeedsOne, Passes, ReadsBelow,
+    ReadsMore, SameSizes, SetsBelow, UsesMore, Visits, if_flag
 };
-ghost { from Rattle.specializer.specs.Internal.Sweeping use AreListedBelow };
-ghost { from Rattle.specializer.specs.Internal.Tables use has_flag, op_of };
-ghost { from Rattle.specializer.types use code-Op as Kind };
-ghost { from Rattle.specializer_passes.specs.Nested use names_variable };
-ghost { from native.List use get_or };
+ghost { from Rattle.specializer.types use code-Instruction as Instruction, code-Op as Op };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from native.List use get_elem? as slice_get, get_or };
 
-use crate::code::{
-    CLOSES, CONSTANT, Code, Instruction, NO_CODE, Op, READS_A, READS_B, READS_LIST, Store, Value,
-};
-use crate::sweep::mark::Plan;
-use crate::table::{Span, Table};
+use crate::code::{CONSTANT, Instruction, Op, PURE, READS_A, READS_B, READS_LIST, Value};
+use crate::table::{NONE, Span, Table};
+use limits::EXACT_MARKING_ROUNDS;
 
 #[derive(Drop)]
-pub struct Numbers {
-    /// How many instructions are kept before each position so far.
-    pub instructions: Table<u32>,
-    pub variables: Table<u32>,
+pub struct Plan {
+    pub is_used: Table<bool>,
+    /// For each variable.
+    pub is_read: Table<bool>,
+    /// Where an exit from a block or a loop ends up, and the end of a switch. For storage, `NONE`
+    /// means that a store was dropped.
+    pub leads: Table<u32>,
+    /// The outermost loop in which a `Set` of each variable was last dropped.
+    dropped_in: Table<u32>,
+    /// For a switch, `is_needed` at its end.
+    outer: Table<bool>,
 }
 
-/// What is measured on the way.
 #[derive(Clone, Copy)]
-struct Measures {
-    free: u32,
-    has_loop: bool,
-    has_returned: bool,
-    returns_early: bool,
+pub struct Scan {
+    /// The target that control gets to from here without doing anything.
+    next: u32,
+    /// Something is kept between here and the end of the innermost switch.
+    is_needed: bool,
+    loop_start: u32,
+    loop_end: u32,
+    is_stale: bool,
+    lacks_store: bool,
+    /// How often it has gone through this loop again.
+    repeats: u32,
+}
+
+impl Plan {
+    #[never_panics]
+    pub fn new() -> Self {
+        Plan {
+            is_used: Table::new(),
+            is_read: Table::new(),
+            leads: Table::new(),
+            dropped_in: Table::new(),
+            outer: Table::new(),
+        }
+    }
 }
 
 #[never_panics]
-pub fn compact(
-    source: &Table<Instruction>,
-    plan: &Plan,
-    numbers: &mut Numbers,
-    store: &mut Store<'_>,
-) -> Code
-    requires rows { length source.now ≤ length plan.now.is_used }
-    requires can { CanCompact source.now plan.now numbers.old.variables store.old }
-    ensures copies { Copies source.now plan.now numbers.old.variables store.old store.new result }
-    ensures adds { Adding source.now store.old store.new }
-    ensures start { result.instructions.start ≡ length store.old.instructions }
-    ensures end {
-        result.instructions.start + result.instructions.len ≡ length store.new.instructions
-    }
-    ensures others { SameTables store.old store.new }
-    ensures lists { length store.new.lists ≡ length store.old.lists }
-    ensures short { length store.new.instructions < 2 ^ 32 }
+pub fn choose(
+    code: &Table<Instruction>,
+    lists: &Table<u32>,
+    parameters: u32,
+    variables: u32,
+    plan: &mut Plan,
+)
+    requires { CanChoose code.now lists.now parameters variables }
+    ensures chooses { Chooses code.now lists.now parameters variables plan.new }
+    ensures rows { Covers plan.new (length code.now) }
+    ensures variables { variables ≤ length plan.new.is_read }
 {
-    let start = store.instructions.len();
-    let mut measures = Measures {
-        free: 0,
-        has_loop: false,
-        has_returned: false,
-        returns_early: false,
+    let len = code.len();
+    plan.is_used.reset(len, false);
+    plan.is_used.reset(parameters, true);
+    plan.is_read.reset(variables, false);
+    plan.leads.reset(len, 0);
+    plan.dropped_in.reset(variables, NONE);
+    plan.outer.grow(len, false);
+
+    let (mut is_open, mut passes) = (true, 0u32);
+    while is_open {
+        use_all_storage(
+            code,
+            plan,
+            if passes == EXACT_MARKING_ROUNDS {
+                len
+            } else {
+                0
+            },
+        );
+        passes = passes.saturating_add(1);
+        is_open = mark(code, lists, plan);
+    }
+}
+
+/// Then no more stores are dropped.
+#[never_panics]
+fn use_all_storage(code: &Table<Instruction>, plan: &mut Plan, end: u32)
+    requires { (end ≤ length code.now) × (end ≤ length plan.old.is_used) }
+    ensures uses { UsesMore code.now plan.old plan.new }
+    ensures sizes { SameSizes plan.old plan.new }
+{
+    for here in 0..end {
+        if let Op::Storage = code.item(here).op {
+            plan.is_used.put(here, true);
+        }
+    }
+}
+
+/// It goes through an outermost loop again if it finds that it dropped a `Set` too soon, and says
+/// whether that happened to a `Store`.
+#[never_panics]
+fn mark(code: &Table<Instruction>, lists: &Table<u32>, plan: &mut Plan) -> bool
+    requires rows { Covers plan.old (length code.now) }
+    requires can { CanMark code.now lists.now plan.old }
+    ensures passes { Passes code.now lists.now plan.old plan.new result }
+    ensures sizes { SameSizes plan.old plan.new }
+{
+    let mut position = code.len();
+    let mut scan = Scan {
+        next: NONE,
+        is_needed: false,
+        loop_start: NONE,
+        loop_end: 0,
+        is_stale: false,
+        lacks_store: false,
+        repeats: 0,
     };
-    let first = copy_unmoved(source, plan, numbers, store, &mut measures);
-
-    let mut count = first;
-    for here in first..source.len() {
-        numbers.instructions.push(count);
-        let it = source.item(here);
-        if !is_kept(it, source, &plan.is_used, here) {
-            continue;
-        }
-        if it.has(READS_LIST) {
-            move_list(it.list(), &numbers.instructions, &mut store.lists);
-        }
-        store.instructions.push(moved(it, &plan.leads, numbers));
-        measures = measure(measures, it, plan.is_used.item(here));
-        count += 1;
+    while position > 0 {
+        position = visit(code, lists, plan, &mut scan, position - 1);
     }
-    let len = store.instructions.len() - start;
-    Code {
-        instructions: Span { start, len },
-        size: count - measures.free,
-        has_loop: measures.has_loop,
-        returns_early: measures.returns_early,
-        ..NO_CODE
-    }
+    scan.lacks_store
 }
 
-/// Up to the first row that goes or gets another target, each number is the position itself. Gives
-/// how many rows that is.
+/// Returns the position after the next one to visit.
 #[inline(always)]
 #[never_panics]
-fn copy_unmoved(
-    source: &Table<Instruction>,
-    plan: &Plan,
-    numbers: &mut Numbers,
-    store: &mut Store<'_>,
-    measures: &mut Measures,
+fn visit(
+    code: &Table<Instruction>,
+    lists: &Table<u32>,
+    plan: &mut Plan,
+    scan: &mut Scan,
+    here: u32,
 ) -> u32
-    requires rows { length source.now ≤ length plan.now.is_used }
-    requires can { CanCompact source.now plan.now numbers.old.variables store.old }
-    requires free { measures.old.free ≡ 0 }
-    ensures copies {
-        SameTables store.old store.new
-        × Copying source.now plan.now numbers.old.variables store.old store.new result result
-            measures.new numbers.new.instructions
-        × (numbers.new.variables ≡ numbers.old.variables)
-        × (length store.new.lists ≡ length store.old.lists)
-        × Adding source.now store.old store.new
-        × (length store.old.instructions ≤ length store.new.instructions)
-        × (measures.new.free ≤ result)
+    requires rows { Covers plan.old (length code.now) }
+    requires inside { (here < length code.now) × (scan.old.loop_end < length code.now) }
+    requires can {
+        (it : Instruction) → slice_get code.now here ≡ Some it → CanVisit lists.now it plan.old here
     }
-    ensures inside { result ≤ length source.now }
+    requires sets { SetsBelow code.now (length plan.old.is_read) }
+    ensures visits { Visits code.now lists.now plan.old scan.old here plan.new scan.new result }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures inside { (result ≤ length code.now) × (scan.new.loop_end < length code.now) }
 {
-    numbers.instructions.clear();
-    for here in 0..source.len() {
-        let it = source.item(here);
-        if !is_kept(it, source, &plan.is_used, here) {
-            return here;
+    let it = code.item(here);
+    if it.has(PURE) {
+        if plan.is_used.item(here) {
+            visit_value(it, lists, plan, scan, here);
         }
-        if !keeps_target(it, &plan.leads, &numbers.variables) {
-            return here;
-        }
-        numbers.instructions.push(here);
-        store.instructions.push(it);
-        *measures = measure(*measures, it, plan.is_used.item(here));
-    }
-    source.len()
-}
-
-#[inline(always)]
-#[never_panics]
-fn keeps_target(it: Instruction, leads: &Table<u32>, variables: &Table<u32>) -> bool
-    requires variable { names_variable (op_of it.op) ≡ true → it.c < length variables.now }
-    requires target { it.op ≡ Kind.Exit → it.c < length leads.now }
-    ensures variable {
-        result ≡ true → names_variable (op_of it.op) ≡ true → get_or variables.now it.c 0 ≡ it.c
-    }
-    ensures target { result ≡ true → it.op ≡ Kind.Exit → get_or leads.now it.c 0 ≡ it.c }
-{
-    match it.op {
-        Op::Get => variables.item(it.c) == it.c,
-        Op::Set => variables.item(it.c) == it.c,
-        Op::Exit => leads.item(it.c) == it.c,
-        _ => true,
-    }
-}
-
-/// Storage stays, an end goes as its start does, and so does a fault at the end of a switch.
-#[inline(always)]
-#[never_panics]
-fn is_kept(it: Instruction, source: &Table<Instruction>, is_used: &Table<bool>, here: u32) -> bool
-    requires row { here < length is_used.now }
-    requires start { has_flag it 16 ≡ true → it.c < length is_used.now }
-    requires next { (here < length source.now) × HasSwitch source.now is_used.now (here + 1) }
-    ensures { Decides source.now is_used.now it here result }
-{
-    if it.has(CLOSES) {
-        return match it.op {
-            Op::EndStorage => true,
-            _ => is_used.item(it.c),
-        };
+        return here;
     }
     match it.op {
-        Op::Storage => true,
-        Op::Unreachable => {
-            is_used.item(here) & !ends_dropped(source, is_used, source.after(here, 1))
-        }
-        _ => is_used.item(here),
-    }
-}
-
-/// The last row has none after it.
-#[never_panics]
-fn ends_dropped(source: &Table<Instruction>, is_used: &Table<bool>, position: u32) -> bool
-    requires { HasSwitch source.now is_used.now position }
-    ensures { result ≡ ends_unused source.now is_used.now position }
-{
-    if position >= source.len() {
-        return false;
-    }
-    let it = source.item(position);
-    match it.op {
-        Op::EndSwitch => !is_used.item(it.c),
-        _ => false,
-    }
-}
-
-#[inline(always)]
-#[never_panics]
-fn measure(mut measures: Measures, it: Instruction, is_used: bool) -> Measures
-    requires { measures.free + 1 < 2 ^ 32 }
-    ensures tracks { MeasuresRow measures it result }
-    ensures free { result.free ≤ measures.free + 1 }
-{
-    let follows = measures.has_returned;
-    match it.op {
+        Op::Set => visit_set(it, lists, plan, scan, here),
+        Op::Store => visit_store(it, code, lists, plan, scan, here),
+        Op::Storage => visit_storage(plan, scan, here),
         Op::EndStorage => {}
-        _ => measures.returns_early |= follows,
+        Op::Block => leave_block(plan, scan, here),
+        Op::EndBlock => enter_block(it, plan, scan, here),
+        Op::Loop => return visit_loop(it, code, lists, plan, scan, here),
+        Op::EndLoop => enter_loop(it, plan, scan, here),
+        Op::Exit => visit_exit(it, plan, scan, here),
+        Op::Switch => visit_switch(it, lists, plan, scan, here),
+        Op::Case => scan.next = plan.leads.item(it.c),
+        Op::EndSwitch => enter_switch(it, plan, scan, here),
+        Op::Unreachable => visit_fault(it, code, lists, plan, scan, here),
+        _ => keep_step(it, lists, plan, scan, here),
     }
-    match it.op {
-        Op::Get | Op::Set | Op::Field => measures.free += 1,
-        Op::Storage => measures.free += !is_used as u32,
-        Op::Return => measures.has_returned = true,
-        Op::Loop => measures.has_loop = true,
-        _ => measures.free += it.has(CLOSES) as u32,
-    }
-    measures
+    here
 }
 
 #[inline(always)]
 #[never_panics]
-fn moved(it: Instruction, leads: &Table<u32>, numbers: &Numbers) -> Instruction
-    requires { CanMove it leads.now numbers.now }
-    ensures { IsMoved it leads.now numbers.now result }
+fn keep_step(it: Instruction, lists: &Table<u32>, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires rows { Covers plan.old (here + 1) }
+    requires reads { ReadsBelow here lists.now it }
+    ensures moves {
+        CanStay it plan.old scan.old here
+        → Moves lists.now it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
 {
-    let earlier = &numbers.instructions;
-    let c = moved_target(it, leads, numbers);
-    let a = moved_operand(it, READS_A, it.a, earlier);
-    let b = moved_operand(it, READS_B, it.b, earlier);
-    Instruction { a, b, c, ..it }
+    keep_row(it, lists, &mut plan.is_used, here);
+    scan.next = NONE;
+    scan.is_needed = true;
 }
 
 #[inline(always)]
 #[never_panics]
-fn moved_target(it: Instruction, leads: &Table<u32>, numbers: &Numbers) -> u32
-    requires { CanMove it leads.now numbers.now }
-    ensures { MovesTarget it leads.now numbers.now result }
+fn visit_set(it: Instruction, lists: &Table<u32>, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires rows { Covers plan.old (here + 1) }
+    requires reads { ReadsBelow here lists.now it }
+    requires variable { HasVariable plan.old it.c }
+    ensures moves {
+        it.op ≡ Op.Set → Moves lists.now it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
 {
-    if it.has(CLOSES) {
-        return numbers.instructions.item(it.c);
-    }
-    match it.op {
-        Op::Get => numbers.variables.item(it.c),
-        Op::Set => numbers.variables.item(it.c),
-        Op::Exit => numbers.instructions.item(leads.item(it.c)),
-        _ => it.c,
-    }
-}
-
-#[inline(always)]
-#[never_panics]
-fn moved_operand(it: Instruction, flag: u8, value: Value, earlier: &Table<u32>) -> Value
-    requires { has_flag it flag ≡ true → IsRanked earlier.now value }
-    ensures {
-        (test : ℕ → Bool)
-        → AreRanks test earlier.now
-        → result ≡ cond (has_flag it flag) (anew test value) value
-    }
-{
-    if it.has(flag) {
-        renumbered(value, earlier)
+    if plan.is_read.item(it.c) {
+        keep_step(it, lists, plan, scan, here);
     } else {
-        value
+        plan.dropped_in.put(it.c, scan.loop_start);
     }
 }
 
 #[inline(always)]
 #[never_panics]
-fn renumbered(value: Value, earlier: &Table<u32>) -> Value
-    requires { IsRanked earlier.now value }
-    ensures { (test : ℕ → Bool) → AreRanks test earlier.now → result ≡ anew test value }
+fn visit_store(
+    it: Instruction,
+    code: &Table<Instruction>,
+    lists: &Table<u32>,
+    plan: &mut Plan,
+    scan: &mut Scan,
+    here: u32,
+)
+    requires rows { Covers plan.old (length code.now) × (here < length code.now) }
+    requires reads { ReadsBelow here lists.now it }
+    requires place { IsBelow here it.a }
+    ensures moves {
+        it.op ≡ Op.Store
+        → slice_get code.now here ≡ Some it
+        → Visits code.now lists.now plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
 {
-    if value < CONSTANT {
-        earlier.item(value)
+    if is_hidden(code, &plan.is_used, it.a) {
+        plan.leads.put(it.a, NONE);
     } else {
-        value
+        keep_step(it, lists, plan, scan, here);
     }
 }
 
-/// Nothing else refers to a new instruction's list, so that changes in place.
 #[inline]
 #[never_panics]
-fn move_list(list: Span, earlier: &Table<u32>, lists: &mut Table<u32>)
-    requires { AreListedBelow (length earlier.now) lists.old list.start list.len }
-    ensures moves { MovesList list earlier.now lists.old lists.new }
-    ensures below {
-        (index : ℕ) → index < list.start → get_or lists.new index 0 ≡ get_or lists.old index 0
+fn enter_block(it: Instruction, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires { Covers plan.old (it.c + 1) }
+    ensures moves {
+        (lists : List ℕ)
+        → it.op ≡ Op.EndBlock
+        → Moves lists it plan.old scan.old here plan.new scan.new here
     }
-    ensures size { length lists.new ≡ length lists.old }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    if scan.next == NONE {
+        scan.next = it.c;
+    }
+    plan.leads.put(it.c, scan.next);
+}
+
+#[inline]
+#[never_panics]
+fn leave_block(plan: &Plan, scan: &mut Scan, here: u32)
+    requires { Covers plan.now (here + 1) }
+    ensures moves {
+        (lists : List ℕ) (it : Instruction)
+        → it.op ≡ Op.Block
+        → Moves lists it plan.now scan.old here plan.now scan.new here
+    }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    scan.is_needed |= plan.is_used.item(here);
+    if scan.next == here {
+        scan.next = NONE;
+    }
+}
+
+#[inline]
+#[never_panics]
+fn enter_switch(it: Instruction, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires { Covers plan.old (it.c + 1) }
+    ensures moves {
+        (lists : List ℕ)
+        → it.op ≡ Op.EndSwitch
+        → Moves lists it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    plan.leads.put(it.c, scan.next);
+    plan.outer.put(it.c, scan.is_needed);
+    scan.is_needed = false;
+}
+
+#[inline]
+#[never_panics]
+fn visit_switch(it: Instruction, lists: &Table<u32>, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires rows { Covers plan.old (here + 1) }
+    requires reads { ReadsBelow here lists.now it }
+    ensures moves {
+        it.op ≡ Op.Switch → Moves lists.now it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    let is_used = plan.is_used.item(here);
+    if scan.is_needed | is_used | (it.b < 2) {
+        keep_step(it, lists, plan, scan, here);
+    } else {
+        scan.is_needed = plan.outer.item(here);
+    }
+}
+
+/// A last arm that only faults doesn't keep its switch.
+#[inline]
+#[never_panics]
+fn visit_fault(
+    it: Instruction,
+    code: &Table<Instruction>,
+    lists: &Table<u32>,
+    plan: &mut Plan,
+    scan: &mut Scan,
+    here: u32,
+)
+    requires rows { Covers plan.old (length code.now) × (here < length code.now) }
+    requires reads { ReadsBelow here lists.now it }
+    ensures moves {
+        it.op ≡ Op.Unreachable
+        → slice_get code.now here ≡ Some it
+        → Visits code.now lists.now plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    if is_last_arm(code, here) {
+        plan.is_used.put(here, true);
+        scan.next = NONE;
+    } else {
+        keep_step(it, lists, plan, scan, here);
+    }
+}
+
+#[inline(always)]
+#[never_panics]
+fn visit_value(it: Instruction, lists: &Table<u32>, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires rows { Covers plan.old (here + 1) }
+    requires can { CanVisit lists.now it plan.old here }
+    ensures moves {
+        IsPure it
+        → IsMarked plan.old here
+        → Moves lists.now it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    match it.op {
+        Op::Get => keep_get(it, lists, plan, scan, here),
+        _ => keep_step(it, lists, plan, scan, here),
+    }
+}
+
+#[inline(always)]
+#[never_panics]
+fn keep_get(it: Instruction, lists: &Table<u32>, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires rows { Covers plan.old (here + 1) }
+    requires reads { ReadsBelow here lists.now it }
+    requires variable { HasVariable plan.old it.c }
+    ensures moves {
+        it.op ≡ Op.Get → Moves lists.now it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    let is_read = plan.is_read.item(it.c);
+    let dropped_in = plan.dropped_in.item(it.c);
+    scan.is_stale |= !is_read & (dropped_in == scan.loop_start);
+    plan.is_read.put(it.c, true);
+    keep_row(it, lists, &mut plan.is_used, here);
+    scan.next = NONE;
+    scan.is_needed = true;
+}
+
+/// It stays, and its mark says whether anything else uses it.
+#[inline]
+#[never_panics]
+fn visit_storage(plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires { Covers plan.old (here + 1) }
+    ensures moves {
+        (lists : List ℕ) (it : Instruction)
+        → it.op ≡ Op.Storage
+        → Moves lists it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    let (is_used, leads) = (plan.is_used.item(here), plan.leads.item(here));
+    if is_used & (leads == NONE) {
+        scan.lacks_store = true;
+        plan.leads.put(here, 0);
+    }
+    scan.next = NONE;
+    scan.is_needed = true;
+}
+
+#[inline]
+#[never_panics]
+fn enter_loop(it: Instruction, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires { Covers plan.old (it.c + 1) }
+    ensures moves {
+        (lists : List ℕ)
+        → it.op ≡ Op.EndLoop
+        → Moves lists it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { (scan.new.loop_end ≡ scan.old.loop_end) ⊎ (scan.new.loop_end ≡ here) }
+{
+    if scan.loop_start == NONE {
+        scan.loop_start = it.c;
+        scan.loop_end = here;
+        scan.is_stale = false;
+    }
+    plan.leads.put(it.c, it.c);
+    scan.next = it.c;
+    scan.is_needed = true;
+}
+
+#[inline]
+#[never_panics]
+fn visit_loop(
+    it: Instruction,
+    code: &Table<Instruction>,
+    lists: &Table<u32>,
+    plan: &mut Plan,
+    scan: &mut Scan,
+    here: u32,
+) -> u32
+    requires rows { Covers plan.old (here + 1) }
+    requires reads { ReadsBelow here lists.now it }
+    requires end {
+        (scan.old.loop_end < length plan.old.is_used) × (scan.old.loop_end < length code.now)
+    }
+    requires sets { SetsBelow code.now (length plan.old.is_read) }
+    ensures moves {
+        it.op ≡ Op.Loop → Moves lists.now it plan.old scan.old here plan.new scan.new result
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+    ensures next { (result ≡ here) ⊎ (result ≤ scan.old.loop_end + 1) }
+{
+    if scan.loop_start != here {
+        keep_step(it, lists, plan, scan, here);
+        return here;
+    }
+    scan.loop_start = NONE;
+    scan.is_needed = true;
+    if scan.is_stale {
+        scan.repeats = scan.repeats.saturating_add(1);
+        let last = if scan.repeats < EXACT_MARKING_ROUNDS {
+            0
+        } else {
+            scan.loop_end
+        };
+        read_all_set(code, &mut plan.is_read, here, last);
+        return plan.is_used.after(scan.loop_end, 1);
+    }
+    keep_row(it, lists, &mut plan.is_used, here);
+    scan.next = NONE;
+    scan.repeats = 0;
+    here
+}
+
+/// Then the loop keeps each `Set`, so the next time through it is the last.
+#[never_panics]
+fn read_all_set(code: &Table<Instruction>, is_read: &mut Table<bool>, start: u32, end: u32)
+    requires rows { end ≤ length code.now }
+    requires sets { SetsBelow code.now (length is_read.old) }
+    ensures more { ReadsMore is_read.old is_read.new }
+    ensures size { length is_read.new ≡ length is_read.old }
+{
+    for here in start..end {
+        let it = code.item(here);
+        if let Op::Set = it.op {
+            is_read.put(it.c, true);
+        }
+    }
+}
+
+#[inline]
+#[never_panics]
+fn visit_exit(it: Instruction, plan: &mut Plan, scan: &mut Scan, here: u32)
+    requires rows { Covers plan.old (here + 1) }
+    requires target { (it.c < here) × (get_or plan.old.leads it.c 0 < here) }
+    ensures moves {
+        (lists : List ℕ)
+        → it.op ≡ Op.Exit
+        → Moves lists it plan.old scan.old here plan.new scan.new here
+    }
+    ensures sizes { SameSizes plan.old plan.new }
+    ensures end { scan.new.loop_end ≡ scan.old.loop_end }
+{
+    let target = plan.leads.item(it.c);
+    if target == scan.next {
+        plan.is_used.put(here, false);
+        return;
+    }
+    plan.is_used.put(here, true);
+    plan.is_used.put(target, true);
+    scan.next = target;
+    scan.is_needed = true;
+}
+
+#[inline(always)]
+#[never_panics]
+fn keep_row(it: Instruction, lists: &Table<u32>, is_used: &mut Table<bool>, here: u32)
+    requires row { here < length is_used.old }
+    requires reads { ReadsBelow here lists.now it }
+    ensures keeps { Keeps lists.now it here is_used.old is_used.new }
+    ensures size { length is_used.new ≡ length is_used.old }
+{
+    is_used.put(here, true);
+    need(is_used, operand(it, READS_A, it.a));
+    need(is_used, operand(it, READS_B, it.b));
+    if it.has(READS_LIST) {
+        need_all(is_used, lists, it.list());
+    }
+}
+
+#[inline(always)]
+#[total]
+fn operand(it: Instruction, flag: u8, value: Value) -> Value
+    ensures { result ≡ if_flag it flag value }
+{
+    if it.has(flag) { value } else { NONE }
+}
+
+#[inline(always)]
+#[never_panics]
+fn need(is_used: &mut Table<bool>, value: Value)
+    requires { IsBelow (length is_used.old) value }
+    ensures needs { NeedsOne value is_used.old is_used.new }
+    ensures size { length is_used.new ≡ length is_used.old }
+{
+    if value < CONSTANT {
+        is_used.put(value, true);
+    }
+}
+
+#[inline]
+#[never_panics]
+fn need_all(is_used: &mut Table<bool>, lists: &Table<u32>, list: Span)
+    requires { AreListedBelow (length is_used.old) lists.now list.start list.len }
+    ensures needs { NeedsAll lists.now list is_used.old is_used.new }
+    ensures size { length is_used.new ≡ length is_used.old }
 {
     for index in list.start..list.start + list.len {
-        let value = renumbered(lists.item(index), earlier);
-        lists.put(index, value);
+        need(is_used, lists.item(index));
+    }
+}
+
+/// Whether the value is storage that nothing uses.
+#[inline]
+#[never_panics]
+fn is_hidden(code: &Table<Instruction>, is_used: &Table<bool>, value: Value) -> bool
+    requires rows { length code.now ≤ length is_used.now }
+    requires value { IsBelow (length code.now) value }
+    ensures hidden { IsTrue result → IsHidden code.now is_used.now value }
+    ensures inside { IsTrue result → value < length code.now }
+{
+    if value >= CONSTANT || is_used.item(value) {
+        return false;
+    }
+    matches!(code.item(value).op, Op::Storage)
+}
+
+/// Whether the instruction is all of a switch's last arm, and there are others.
+#[never_panics]
+fn is_last_arm(code: &Table<Instruction>, here: u32) -> bool
+    requires { here < length code.now }
+    ensures { IsTrue result → IsLastArm code.now here }
+{
+    if here < 2 {
+        return false;
+    }
+    // A function may end with it.
+    let Some(next) = code.find(code.after(here, 1)) else {
+        return false;
+    };
+    let (before, case) = (code.item(here - 2), code.item(here - 1));
+    match (before.op, case.op, next.op) {
+        (Op::Switch, _, _) => false,
+        (_, Op::Case, Op::EndSwitch) => true,
+        _ => false,
     }
 }

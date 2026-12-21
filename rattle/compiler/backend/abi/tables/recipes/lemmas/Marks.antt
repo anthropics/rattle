@@ -1,218 +1,395 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Marking reaches all that the roots need.
+-- A graph's values are what MIR says that its terms are.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.recipes.specs.Cells use AreClosed, Each, IfNode, IsSet
-from Rattle.recipes.specs.Graphs use Call
-from Rattle.recipes.specs.Lemmas.Order use nodes_among
-from Rattle.recipes.specs.Loops use Reaches, Repeats, again, goes_on, never, stays
-from Rattle.recipes.specs.Order use LookBack, uses_of
-from Rattle.recipes.specs.Plans use IsMarked, Marks, MaySpread
-from Rattle.recipes.types use graph-Value as Value
-from RattleLists.Cases use same_found, same_or_not
-from RattleLists.Elements use at_other, at_set, is_below, is_item, same_or_set
-from RattleLists.Members use in_at, in_back, in_front, in_front_or_last, last_is_in
-from RattleTables.Table use IsIn
-from native.List use drop, get_elem?, get_or, length, length-set
-from std.Bool use Bool, true
+from Prim.Native.Nat use ℕ
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use ty-Format as Format, ty-IntTy as IntTy, ty-Ty as mir_ty-Ty
+from Rattle.recipes.specs.Graphs use
+    Call, Evaluates, Formula, Values, added, built, call_on, next_node, value_for, with_risky,
+    with_term
+from Rattle.recipes.specs.Lemmas.Lists use
+    all_of_both, each_pair, last_pair, second_at, traversed_pairs
+from Rattle.recipes.specs.Lemmas.Plans use LacksOne
+from Rattle.recipes.specs.Lemmas.Results use
+    AreResults, GiveValues, Gives, IsAllowed, IsResult, Keeps, Results, World, computed, computes,
+    is_argument, is_node, is_plain_table, is_scalar_table, keeps_all, lacks_input, lifted,
+    one_more_result, takes_argument
+from Rattle.recipes.specs.Loops use Pairs, no_pairs, one_more
+from Rattle.recipes.types use
+    form-Shape as Shape, graph-Operation as Operation, graph-Value as Value
+from RattleLanguage.Options use all, bind, is_some, traverse
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use
+    Concrete, Environment, a_const, concrete_type, instance_of, lookup, maybe_uninit_of, no_args,
+    scalar
+from RattleLists.Cases use is_there, not_none, same_some
+from RattleLists.Members use in_at, in_front, in_front_or_last, last_is_in
+from RattleLists.Tests use among
+from RattleTables.Requests use FieldPath
+from RattleTables.Steps use Found, a_value
+from RattleTables.Table use IsIn, value_table
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some
-from std.Path use refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-mod _ {Holds : ℕ → Type 0} where
-  pub each_of_none : Each Holds []
-  each_of_none = record { node = λ _ never. absurd never }
+mod _ (world : World) where
+  abbrev pub AreTermsOf : Results → List Value → Environment → Type 0
+  AreTermsOf results = Pairs λ it value. Gives world results it (lifted value)
 
-  pub if_among :
-      {values : List Value} → Each Holds values → (it : Value) → IsIn it values → IfNode Holds it
-  if_among each (Value.Node index) is_in = each.node index is_in
-  if_among _ (Value.Scalar _) _ = tt
-  if_among _ (Value.Argument _) _ = tt
-  if_among _ (Value.Plain _) _ = tt
+  abbrev pub GiveAll : Results → List Value → Option (List Concrete) → Type 0
+  GiveAll results inputs (some values) = GiveValues world results inputs values
+  GiveAll results inputs none = LacksOne world results inputs
 
-  pub if_item : (values : List Value) (index : ℕ) (it : Value)
-      → index < length values × (it ≡ get_or values index it)
-      → Each Holds values
-      → IfNode Holds it
-  if_item values index it found each =
-      if_among each it (in_at values index (is_item values index it found.0 found.1))
+  pub give_all :
+      {A : Type 0} {results : Results} (meaning : A → Option Concrete) {inputs : List Value}
+      {items : List A}
+      → Pairs (λ item it. Gives world results it (lifted (meaning item))) items inputs
+      → GiveAll results inputs (traverse meaning items)
+  give_all _ no_pairs = no_pairs
+  give_all {results = results} meaning
+        (one_more {a = item} {b = it} {firsts = items} {seconds = inputs} first rest) =
+      by_cases (meaning item) (traverse meaning items) first (give_all meaning rest)
+    where
+      by_cases : (one : Option Concrete) (more : Option (List Concrete))
+          → Gives world results it (lifted one)
+          → GiveAll results inputs more
+          → GiveAll results (it ∷ inputs) (bind one λ a. bind more λ b. some (a ∷ b))
+      by_cases none _ lacks _ = (it, inl refl, lacks)
+      by_cases (some _) none _ (other, among, lacks) = (other, inr among, lacks)
+      by_cases (some _) (some _) gives give = one_more gives give
 
-  pub each_and_last : {values : List Value} {last : Value}
-      → Each Holds values
-      → IfNode Holds last
-      → Each Holds (values ++ [ last ])
-  each_and_last {values} {last} each holds = record {
-    node = λ index is_in. elim (in_front_or_last values last (Value.Node index) is_in) [
-      | inl early ↦ each.node index early
-      | inr same ↦ subst⁻¹ (IfNode Holds) same holds
-    ];
-  }
+  mod _ {results : Results} {environment : Environment} (graph : Values)
+      (terms : AreTermsOf results graph.terms environment) where
+    pub term_gives : (index : ℕ) (it : Value)
+        → get_elem? graph.terms index ≡ some it
+        → Gives world results it (lifted (lookup environment index))
+    term_gives index it found =
+        let (_, is_there, gives) = second_at terms index found in
+        subst⁻¹
+          (λ (own : Option (Option Concrete)).
+            Gives world results it (lifted (bind own λ value. value)))
+          is_there gives
 
-  pub first_and_each : {first : Value} {values : List Value}
-      → IfNode Holds first
-      → Each Holds values
-      → Each Holds (first ∷ values)
-  first_and_each holds each = record {
-    node = λ index is_in. elim is_in [
-      | inl same ↦ subst⁻¹ (IfNode Holds) same holds
-      | inr later ↦ each.node index later
-    ];
-  }
+    as_found : {own it : Value} {result : Option Found}
+        → some own ≡ some it
+        → Gives world results own result
+        → Gives world results it result
+    as_found {result = result} same =
+        subst (λ (value : Value). Gives world results value result) (same_some same)
 
-  pub each_later :
-      {first : Value} {values : List Value} → Each Holds (first ∷ values) → Each Holds values
-  each_later each = record { node = λ index is_in. each.node index (inr is_in) }
+    pub type_gives : (ty : mir_ty-Ty) (it : Value)
+        → value_for graph ty ≡ some it
+        → Gives world results it (lifted (concrete_type x86_64 environment (ty_of ty)))
+    type_gives (mir_ty-Ty.Term index) it found = term_gives index it found
+    type_gives mir_ty-Ty.Unit _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives mir_ty-Ty.Bool _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives mir_ty-Ty.RawPointer _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives mir_ty-Ty.NonNull _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives mir_ty-Ty.Usize _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives mir_ty-Ty.Isize _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.U8) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.U16) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.U32) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.U64) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.U128) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.I8) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.I16) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.I32) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.I64) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Int IntTy.I128) _ found = as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Float Format.Binary32) _ found =
+        as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.Float Format.Binary64) _ found =
+        as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.MaybeNan Format.Binary32) _ found =
+        as_found found (is_scalar_table (refl, refl))
+    type_gives (mir_ty-Ty.MaybeNan Format.Binary64) _ found =
+        as_found found (is_scalar_table (refl, refl))
 
-  pub each_in_front : (front back : List Value) → Each Holds (front ++ back) → Each Holds front
-  each_in_front front back each = record {
-    node = λ index is_in. each.node index (in_front front back _ is_in);
-  }
+  -- ## Nodes
 
-  pub each_in_back : (front back : List Value) → Each Holds (front ++ back) → Each Holds back
-  each_in_back front back each = record {
-    node = λ index is_in. each.node index (in_back front back _ is_in);
-  }
+  abbrev pub applied_to :
+      Operation → Option Concrete → Option (List Concrete) → FieldPath → Option Found
+  applied_to operation subject values path =
+      bind subject λ own. bind values λ all. computed world operation own all path
 
-  pub each_after_first : (values : List Value) → Each Holds values → Each Holds (drop 1 values)
-  each_after_first [] each = each
-  each_after_first (_ ∷ _) each = each_later each
+  abbrev pub MayApply : Operation → Option (List Concrete) → Type 0
+  MayApply operation values =
+      (all : List Concrete) → values ≡ some all → IsAllowed world operation all
 
-  mod _ {Then : ℕ → Type 0} (then : (index : ℕ) → Holds index → Then index) where
-    pub each_then : {values : List Value} → Each Holds values → Each Then values
-    each_then each = record { node = λ index is_in. then index (each.node index is_in) }
+  is_result :
+      {results : Results} (call : Call) (subject : Option Concrete)
+      (values : Option (List Concrete))
+      → Gives world results call.subject (lifted subject)
+      → GiveAll results call.inputs values
+      → MayApply call.operation values
+      → IsResult world results call (applied_to call.operation subject values call.path)
+  is_result call none _ lacks _ _ = lacks_input call.subject (inl refl) lacks
+  is_result _ (some _) none _ (it, among, lacks) _ = lacks_input it (inr among) lacks
+  is_result _ (some subject) (some values) gives give allowed =
+      computes subject values gives give (allowed values refl)
 
-    pub if_then : (it : Value) → IfNode Holds it → IfNode Then it
-    if_then (Value.Node index) holds = then index holds
-    if_then (Value.Scalar _) _ = tt
-    if_then (Value.Argument _) _ = tt
-    if_then (Value.Plain _) _ = tt
+  -- Only the nodes change, and the new ones fail only if this result does.
+  pub record Yields (old : Values) (before : Results) (new : Values × Value) (result : Option Found)
+      : Type 0 where
+    pub results : Results
+    pub solved : AreResults world new.0.nodes results
+    pub keeps : Keeps world before results
+    pub gives : Gives world results new.1 result
+    pub fails : IsIn none results → IsIn none before ⊎ (result ≡ none)
+    pub same :
+        (new.0.terms ≡ old.terms)
+        × (new.0.risky ≡ old.risky)
+        × (new.0.answers ≡ old.answers)
+        × (new.0.holder ≡ old.holder)
+        × (new.0.outer ≡ old.outer)
 
-pub are_inside : {marks : List Bool} {values : List Value} {count : ℕ}
-    → length marks ≤ count
-    → Each (IsSet marks) values
-    → Each (λ index. index < count) values
-are_inside {marks} enough =
-    each_then λ index is_set. omega only (enough, is_below marks index is_set)
-
--- No mark is lost.
-pub record Grow (old new : List Bool) : Type 0 where
-  pub size : length new ≡ length old
-  pub kept : (index : ℕ) → IsSet old index → IsSet new index
-
--- No mark from `low` on is new.
-record AddBelow (low : ℕ) (old new : List Bool) : Type 0 where
-  was : (index : ℕ) → low ≤ index → IsSet new index → IsSet old index
-
-grow_not : {marks : List Bool} → Grow marks marks
-grow_not = record { size = refl; kept = λ _ is_set. is_set }
-
-grow_twice : {a b c : List Bool} → Grow a b → Grow b c → Grow a c
-grow_twice first second = record {
-  size = second.size ∙ first.size;
-  kept = λ index is_set. second.kept index (first.kept index is_set);
-}
-
-pub grow_by_one : {old new : List Bool} {it : Value} → Marks old it new → Grow old new
-grow_by_one {old} (inl same) = subst⁻¹ (Grow old) same grow_not
-grow_by_one {old} (inr (index, _, sets)) = subst⁻¹ (Grow old) sets record {
-  size = length-set old index true;
-  kept = λ other is_set. elim (same_or_not other index) [
-    | inl same ↦ rw same (at_set old index true (rw (← same) (is_below old other is_set)))
-    | inr differs ↦ at_other old index other true differs ∙ is_set
-  ];
-}
-
-pub grow_by_all :
-    {old new : List Bool} {values : List Value} → Repeats Marks old values new → Grow old new
-grow_by_all never = grow_not
-grow_by_all (again _ earlier last) = grow_twice (grow_by_all earlier) (grow_by_one last)
-
-pub grow_by_spreading :
-    {nodes : List Call} {old new : List Bool} → Reaches (MaySpread nodes) old new → Grow old new
-grow_by_spreading stays = grow_not
-grow_by_spreading {old = old} (goes_on earlier (inl same)) =
-    subst⁻¹ (Grow old) same (grow_by_spreading earlier)
-grow_by_spreading (goes_on earlier (inr (_, _, _, _, subject, inputs))) =
-    grow_twice (grow_by_spreading earlier) (grow_twice (grow_by_one subject) (grow_by_all inputs))
-
-one_below : {low : ℕ} {old new : List Bool} {it : Value}
-    → Marks old it new
-    → IfNode (λ index. index < low) it
-    → AddBelow low old new
-one_below {low} {old} (inl same) _ =
-    subst⁻¹ (AddBelow low old) same record { was = λ _ _ is_set. is_set }
-one_below {low} {old} (inr (index, is_node, sets)) below =
-    let is_below : index < low = subst (IfNode λ own. own < low) is_node below in
-    subst⁻¹ (AddBelow low old) sets record {
-      was = λ other late is_set. elim (same_or_set old index other true is_set) [
-        | inl (same, _) ↦ absurd (omega only (same, late, is_below))
-        | inr (_, was) ↦ was
-      ];
+  mod _ {old : Values} {results : Results} (solved : AreResults world old.nodes results) where
+    pub yields_old : (it : Value) {result : Option Found}
+        → Gives world results it result
+        → Yields old results (old, it) result
+    yields_old _ gives = record {
+      results = results;
+      solved = solved;
+      keeps = λ _ _ before. before;
+      gives = gives;
+      fails = λ among. inl among;
+      same = (refl, refl, refl, refl, refl);
     }
 
-all_below : {low : ℕ} {old new : List Bool} {values : List Value}
-    → Repeats Marks old values new
-    → Each (λ index. index < low) values
-    → AddBelow low old new
-all_below never _ = record { was = λ _ _ is_set. is_set }
-all_below (again {items} item earlier last) below = record {
-  was = λ index late is_set.
-      (all_below earlier (each_in_front items [ item ] below)).was index late
-        ((one_below last (if_among below item (last_is_in items item))).was index late is_set);
-}
+    pub yields_new : (call : Call) {result : Option Found}
+        → IsResult world results call result
+        → Yields old results (added old call) result
+    yields_new _ {result} last = record {
+      results = results ++ [ result ];
+      solved = (one_more_result world solved last).0;
+      keeps = keeps_all world results [ result ];
+      gives = (one_more_result world solved last).1;
+      fails = λ among. elim (in_front_or_last results result none among) [
+        | inl early ↦ inl early
+        | inr same ↦ inr (sym same)
+      ];
+      same = (refl, refl, refl, refl, refl);
+    }
 
-mod _ {nodes : List Call} {old : List Bool} {index : ℕ}
-    (later : AreClosed nodes old (index + 1)) where
-  pub closed_past_unmarked : ¬ IsSet old index → AreClosed nodes old index
-  closed_past_unmarked unmarked = record {
-    each = λ other call late marked. elim (same_or_not other index) [
-      | inl same ↦ absurd (unmarked (subst (IsSet old) same marked.1))
-      | inr differs ↦ later.each other call (omega only (late, differs)) marked
+  yields_both :
+      {old : Values} {results : Results} {between new : Values × Value} {one two : Option Found}
+      (first : Yields old results between one)
+      → Yields between.0 first.results new two
+      → (one ≡ none → two ≡ none)
+      → Yields old results new two
+  yields_both first second also = record {
+    results = second.results;
+    solved = second.solved;
+    keeps = λ it result before. second.keeps it result (first.keeps it result before);
+    gives = second.gives;
+    fails = λ among. elim (second.fails among) [
+      | inl earlier ↦ elim (first.fails earlier) [
+        | inl early ↦ inl early
+        | inr lacks ↦ inr (also lacks)
+      ]
+      | inr lacks ↦ inr lacks
+    ];
+    same = (second.same.0 ∙ first.same.0, second.same.1 ∙ first.same.1,
+        second.same.2 ∙ first.same.2, second.same.3 ∙ first.same.3, second.same.4 ∙ first.same.4);
+  }
+
+  abbrev pub meaning_of :
+      Shape → Operation → Option Concrete → Option (List Concrete) → FieldPath → Option Found
+  meaning_of Shape.Subject _ subject _ _ = lifted subject
+  meaning_of Shape.Copied _ subject _ _ = lifted subject
+  meaning_of (Shape.Plain id) _ _ _ _ = some (a_value (instance_of id no_args))
+  meaning_of Shape.Node operation subject values path = applied_to operation subject values path
+  meaning_of (Shape.Counted count) operation subject _ _ =
+      applied_to operation subject (some [ a_const count ]) []
+
+  pub builds :
+      {old : Values} {results : Results} (shape : Shape) (call : Call) (subject : Option Concrete)
+      (values : Option (List Concrete))
+      → AreResults world old.nodes results
+      → Gives world results call.subject (lifted subject)
+      → GiveAll results call.inputs values
+      → ((all : List Concrete)
+          → (shape ≡ Shape.Node → values ≡ some all)
+          → IsAllowed world call.operation all)
+      → Yields old results
+          (built old shape call)
+          (meaning_of shape call.operation subject values call.path)
+  builds Shape.Subject call _ _ solved gives _ _ = yields_old solved call.subject gives
+  builds (Shape.Plain id) _ _ _ solved _ _ _ =
+      yields_old solved (Value.Plain id) (is_plain_table (refl, refl))
+  builds Shape.Node call subject values solved gives give allowed =
+      yields_new solved call
+        (is_result call subject values gives give λ all same. allowed all λ _. same)
+  builds {old} (Shape.Counted count) call subject _ solved gives _ allowed =
+      let first =
+        yields_new {old = old} solved (call_on (Operation.Const count) (Value.Scalar 0) [] [])
+          (computes (scalar Ty.unit) [] (is_scalar_table (refl, refl)) no_pairs tt) in
+      let last = call_on call.operation call.subject [ next_node old ] [] in
+      yields_both first
+        (yields_new first.solved last (
+          is_result last subject (some [ a_const count ]) (first.keeps call.subject _ gives)
+            (one_more first.gives no_pairs) λ all _. allowed all λ wrong. absurd (cc only wrong)))
+        λ wrong. absurd (not_none (sym wrong))
+  builds {old} Shape.Copied call none _ solved lacks _ _ =
+      let first =
+        yields_new {old = old} solved (call_on Operation.MaybeUninit call.subject [] [])
+          (lacks_input call.subject (inl refl) lacks) in
+      yields_both first
+        (yields_new first.solved (call_on (Operation.ArgumentOf 0) (next_node old) [] [])
+          (lacks_input (next_node old) (inl refl) first.gives))
+        λ _. refl
+  builds {old} Shape.Copied call (some subject) _ solved gives _ _ =
+      let first =
+        yields_new {old = old} solved (call_on Operation.MaybeUninit call.subject [] [])
+          (computes subject [] gives no_pairs tt) in
+      yields_both first
+        (yields_new first.solved (call_on (Operation.ArgumentOf 0) (next_node old) [] []) (
+          takes_argument (value_table (maybe_uninit_of subject)) (value_table subject) 0
+            (refl, refl) first.gives refl))
+        λ wrong. absurd (not_none (sym wrong))
+
+  -- ## Terms
+
+  pub record Knows (graph : Values) (environment : Environment) (results : Results) : Type 0 where
+    pub solved : AreResults world graph.nodes results
+    pub terms : AreTermsOf results graph.terms environment
+    pub fails : IsIn none results → all is_some environment ≡ false
+    pub is_sure : (all is_some environment ≡ true) ⊎ LacksOne world results graph.risky
+
+  pub lacks_term : {graph : Values} {environment : Environment} {results : Results} (it : Value)
+      → Knows graph environment results
+      → Gives world results it none
+      → all is_some environment ≡ false
+  lacks_term _ _ (is_argument (_, wrong)) = absurd (cc only wrong)
+  lacks_term _ _ (is_scalar_table (_, wrong)) = absurd (cc only wrong)
+  lacks_term _ _ (is_plain_table (_, wrong)) = absurd (cc only wrong)
+  lacks_term {results = results} _ knows (is_node {index} lacks) =
+      knows.fails (in_at results index lacks)
+
+  mod _ {old : Values} {results : Results} {new : Values × Value} {result : Option Found}
+      {environment : Environment} (knows : Knows old environment results)
+      (it : Yields old results new result) where
+    pub still_terms : AreTermsOf it.results new.0.terms environment
+    still_terms =
+        subst⁻¹ (λ (terms : List Value). AreTermsOf it.results terms environment) it.same.0
+          (each_pair (λ value _ before. it.keeps value _ before) knows.terms)
+
+    pub still_sure : (all is_some environment ≡ true) ⊎ LacksOne world it.results new.0.risky
+    still_sure = elim knows.is_sure [
+      | inl fine ↦ inl fine
+      | inr (root, among, lacks) ↦
+          inr (root, subst⁻¹ (IsIn root) it.same.1 among, it.keeps root _ lacks)
+    ]
+
+    pub still_knows :
+        (result ≡ none → all is_some environment ≡ false) → Knows new.0 environment it.results
+    still_knows fails = record {
+      solved = it.solved;
+      terms = still_terms;
+      fails = λ among. elim (it.fails among) [
+        | inl early ↦ knows.fails early
+        | inr lacks ↦ fails lacks
+      ];
+      is_sure = still_sure;
+    }
+
+  pub knows_term :
+      {old : Values} {results : Results} {new : Values × Value} {environment : Environment}
+      (may_fail : Bool) (value : Option Concrete) (knows : Knows old environment results)
+      (it : Yields old results new (lifted value))
+      → (may_fail ≡ false → lifted value ≡ none → all is_some environment ≡ false)
+      → Knows
+          (with_term (cond may_fail (with_risky new.0 new.1) new.0) new.1)
+          (environment ++ [ value ])
+          it.results
+  knows_term {new = new} {environment = environment} true (some own) knows it _ = record {
+    solved = it.solved;
+    terms = last_pair (still_terms knows it) it.gives;
+    fails = λ among. grind_qf only (all_of_both is_some environment [ some own ],
+        (still_knows knows it λ wrong. absurd (not_none (sym wrong))).fails among);
+    is_sure = elim (still_sure knows it) [
+      | inl fine ↦ inl (grind_qf only (fine, all_of_both is_some environment [ some own ]))
+      | inr (root, among, lacks) ↦ inr (root, in_front _ [ new.1 ] root among, lacks)
+    ];
+  }
+  knows_term {new = new} {environment = environment} false (some own) knows it _ = record {
+    solved = it.solved;
+    terms = last_pair (still_terms knows it) it.gives;
+    fails = λ among. grind_qf only (all_of_both is_some environment [ some own ],
+        (still_knows knows it λ wrong. absurd (not_none (sym wrong))).fails among);
+    is_sure = elim (still_sure knows it) [
+      | inl fine ↦ inl (grind_qf only (fine, all_of_both is_some environment [ some own ]))
+      | inr (root, among, lacks) ↦ inr (root, among, lacks)
+    ];
+  }
+  knows_term {new = new} {environment = environment} true none knows it _ = record {
+    solved = it.solved;
+    terms = last_pair (still_terms knows it) it.gives;
+    fails = λ _. grind_qf only (all_of_both is_some environment [ none ]);
+    is_sure = inr (new.1, last_is_in _ new.1, it.gives);
+  }
+  knows_term {new = new} {environment = environment} false none knows it fails = record {
+    solved = it.solved;
+    terms = last_pair (still_terms knows it) it.gives;
+    fails = λ _. grind_qf only (all_of_both is_some environment [ none ]);
+    is_sure = elim (still_sure knows it) [
+      | inl fine ↦ absurd (cc only (fine, fails refl refl))
+      | inr (root, among, lacks) ↦ inr (root, among, lacks)
     ];
   }
 
-  pub closed_past_marked : {between new : List Bool} {call : Call}
-      → LookBack nodes
-      → IsMarked nodes old index call
-      → Marks old call.subject between × IfNode (IsSet between) call.subject
-      → Repeats Marks between call.inputs new × Each (IsSet new) call.inputs
-      → AreClosed nodes new index
-  closed_past_marked {new = new} {call = call} ordered marked subject inputs =
-      let below = nodes_among (ordered.each index call marked.0) in
-      let first = one_below subject.0 (if_among below call.subject (inl refl)) in
-      let rest = all_below inputs.0 (each_later below) in
-      let grown = grow_twice (grow_by_one subject.0) (grow_by_all inputs.0) in
-      record {
-        each = λ other found late now. elim (same_or_not other index) [
-          | inl same ↦
-              subst (λ (it : Call). Each (IsSet new) (uses_of it))
-                (same_found marked.0 (rw same at now.0))
-                (first_and_each (if_then (grow_by_all inputs.0).kept call.subject subject.1)
-                  inputs.1)
-          | inr differs ↦ each_then grown.kept (
-              later.each other found (omega only (late, differs))
-                (now.0, first.was other late (rest.was other late now.1)))
-        ];
-      }
+  mod _ (environment : Environment) (it : Formula) where
+    abbrev pub subject_in : Option Concrete
+    subject_in = concrete_type x86_64 environment (ty_of it.subject)
 
-pub uses_below : {nodes : List Call} {index count : ℕ} (call : Call)
-    → LookBack nodes
-    → get_elem? nodes index ≡ some call
-    → index ≤ count
-    → Each (λ used. used < count) (uses_of call)
-uses_below {index = index} call ordered found enough =
-    each_then (λ _ below. omega only (below, enough)) (nodes_among (ordered.each index call found))
+    abbrev pub meaning_in : Option Found
+    meaning_in =
+        meaning_of it.shape it.operation subject_in (traverse (lookup environment) it.terms) it.path
 
-pub closed_from : {nodes : List Call} {marks : List Bool} {low other : ℕ}
-    → AreClosed nodes marks low
-    → low ≡ other
-    → AreClosed nodes marks other
-closed_from {nodes} {marks} closed same = subst (AreClosed nodes marks) same closed
+  abbrev pub IsTotal : Formula → Type 0
+  IsTotal it =
+      (subject : Concrete) (values : List Concrete)
+      → is_some (meaning_of it.shape it.operation (some subject) (some values) it.path) ≡ true
 
-pub closed_past_all : (nodes : List Call) (marks : List Bool) → AreClosed nodes marks (length marks)
-closed_past_all _ marks = record {
-  each = λ index _ late marked. absurd (omega only (late, is_below marks index marked.1));
-}
+  mod _ {old new : Values} {results : Results} {environment : Environment} {it : Formula}
+      {value : Value} (knows : Knows old environment results)
+      (does : Evaluates old it new value) where
+    has_subject : Gives world results does.subject (lifted (subject_in environment it))
+    has_subject = type_gives old knows.terms it.subject _ does.has_subject
+
+    has_inputs : GiveAll results does.inputs (traverse (lookup environment) it.terms)
+    has_inputs =
+        give_all (lookup environment)
+          (each_pair (term_gives old knows.terms) (traversed_pairs _ it.terms does.has_inputs))
+
+    pub evaluates :
+        ((all : List Concrete)
+          → (it.shape ≡ Shape.Node → traverse (lookup environment) it.terms ≡ some all)
+          → IsAllowed world it.operation all)
+        → Yields old results (new, value) (meaning_in environment it)
+    evaluates allowed =
+        subst⁻¹ (λ (own : Values × Value). Yields old results own (meaning_in environment it))
+          (λ i. (does.adds i, does.gives i))
+          (builds it.shape (call_on it.operation does.subject does.inputs it.path) _ _ knows.solved
+            has_subject has_inputs allowed)
+
+    pub lacks_earlier :
+        IsTotal it → meaning_in environment it ≡ none → all is_some environment ≡ false
+    lacks_earlier total = by_cases _ _ has_subject has_inputs
+      where
+        by_cases : (subject : Option Concrete) (values : Option (List Concrete))
+            → Gives world results does.subject (lifted subject)
+            → GiveAll results does.inputs values
+            → meaning_of it.shape it.operation subject values it.path ≡ none
+            → all is_some environment ≡ false
+        by_cases none _ lacks _ _ = lacks_term does.subject knows lacks
+        by_cases (some _) none _ (root, _, lacks) _ = lacks_term root knows lacks
+        by_cases (some subject) (some values) _ _ lacks =
+            absurd (cc only (ap is_some lacks, total subject values))

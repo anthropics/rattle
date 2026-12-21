@@ -1,73 +1,41 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- (`IS`'s index is a parameter, `data IS (n : ℕ)`:
--- matches §14.4 (b). The `il j k` of clause 28 is `let q : IS j = il k in q`. Where the words below tell how
--- such a match is compiled, they tell of an earlier compiler.)
--- As AShortChainIsWrittenOutInACompiledCase.antt, with six `dup`s in clause 28: a chain of inferred solutions that is long enough to be
--- shared (docs/elaborator/s5 §5.9). In the task a solution that stays folded is applied to its whole context, 32 entries here, so
--- the compiled case that names it was made a definition over all of them, the unused ones too, and so was every later case.
--- Uncut, they made the kernel meet its step limit. Now the links are cut to what they need, `j`, and then
--- each compiled case that names something cut is cut again.
+-- The first argument is matched as a tuple, and the induction hypothesis takes its second component. The call's is `pty m a y`, of type `F (sel m a)`, and the hypothesis wants `F (suc a)`.
+-- The two types are compared first, and while that waits for `m` a metavariable stands for the term wherever it is put: in the pattern's term that the argument is compared with, and in the
+-- hypothesis's arguments (matches §11.8). `e` decides `m`. With `suc zero` for it: reject/clauses/AComponentOfACallsTupleWaitsForItsTypeTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev k2ₓ {ℓ} : {A : Type ℓ} → ℕ → A → ℕ
-k2ₓ n a = n
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-
-data IS (n : ℕ) : Type 0 where
-  ib : IS n
-  il : (i : 𝕀) → IS n [ i = 0 ↦ ib | i = 1 ↦ ib ]
-
-abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
-Pair A B = (P : Type ℓ) → (A → B → P) → P
-
-abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
-dup a = λ P p. p a a
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
 data Vec (A : Type 0) : ℕ → Type 0 where
   nil : Vec A zero
   cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev qr3 : S¹ → S¹ → S¹ → (n : ℕ) → IS n → Fin n → ℕ
-qr3 base base base n ib fz = zero
-qr3 base base base n ib (fs z) = suc (qr3 base base base _ ib z)
-qr3 base base base n (il k) fz = zero
-qr3 base base base n (il k) (fs z) = suc (qr3 base base base _ (il k) z)
-qr3 (loop i0) base base n ib fz = zero
-qr3 (loop i0) base base n ib (fs z) = suc (qr3 (loop i0) base base _ ib z)
-qr3 (loop i0) base base n (il k) fz = zero
-qr3 (loop i0) base base n (il k) (fs z) = suc (qr3 (loop i0) base base _ (il k) z)
-qr3 base (loop i1) base n ib fz = zero
-qr3 base (loop i1) base n ib (fs z) = suc (qr3 base (loop i1) base _ ib z)
-qr3 base (loop i1) base n (il k) fz = zero
-qr3 base (loop i1) base n (il k) (fs z) = suc (qr3 base (loop i1) base _ (il k) z)
-qr3 (loop i0) (loop i1) base n ib fz = zero
-qr3 (loop i0) (loop i1) base n ib (fs z) = suc (qr3 (loop i0) (loop i1) base _ ib z)
-qr3 (loop i0) (loop i1) base n (il k) fz = zero
-qr3 (loop i0) (loop i1) base n (il k) (fs z) = suc (qr3 (loop i0) (loop i1) base _ (il k) z)
-qr3 base base (loop i2) n ib fz = zero
-qr3 base base (loop i2) n ib (fs z) = suc (qr3 base base (loop i2) _ ib z)
-qr3 base base (loop i2) n (il k) fz = zero
-qr3 base base (loop i2) n (il k) (fs z) = suc (qr3 base base (loop i2) _ (il k) z)
-qr3 (loop i0) base (loop i2) n ib fz = zero
-qr3 (loop i0) base (loop i2) n ib (fs z) = suc (qr3 (loop i0) base (loop i2) _ ib z)
-qr3 (loop i0) base (loop i2) n (il k) fz = zero
-qr3 (loop i0) base (loop i2) n (il k) (fs z) = suc (qr3 (loop i0) base (loop i2) _ (il k) z)
-qr3 base (loop i1) (loop i2) n ib fz = zero
-qr3 base (loop i1) (loop i2) n ib (fs z) = suc (qr3 base (loop i1) (loop i2) _ ib z)
-qr3 base (loop i1) (loop i2) n (il k) fz = zero
-qr3 base (loop i1) (loop i2) n (il k) (fs {n = j} z) = suc (k2ₓ (qr3 base (loop i1) (loop i2) _ (il k) z) (dup (dup (dup (dup (dup (dup (let q : IS j = il k in q))))))))
-qr3 (loop i0) (loop i1) (loop i2) n ib fz = zero
-qr3 (loop i0) (loop i1) (loop i2) n ib (fs z) = suc (qr3 (loop i0) (loop i1) (loop i2) _ ib z)
-qr3 (loop i0) (loop i1) (loop i2) n (il k) fz = zero
-qr3 (loop i0) (loop i1) (loop i2) n (il k) (fs z) = suc (qr3 (loop i0) (loop i1) (loop i2) _ (il k) z)
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
+
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
+
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
+
+abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
+pty zero a y = y
+pty (suc m) a y = λ k. k
+
+abbrev f : (p : (a : ℕ) × F a) → ℕ → Vec ℕ («use» p.0 p.1) → ℕ
+f (zero , g) k v = zero
+f (suc a , y) zero v = zero
+f (suc a , y) (suc k) v = let m : ℕ = _ in let r : ℕ = f (sel m a , pty m a y) k v in let e : Eq ℕ m zero = rfl in r

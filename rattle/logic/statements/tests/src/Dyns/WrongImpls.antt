@@ -1,229 +1,288 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a crate's theorem says of its impls of `Send` and `Sync`.
+-- A function pointer's contract is in its type, and a parameter of that type is generic over it.
+--
+--     #[total]
+--     fn seven() -> u8 ensures { result ≡ 7 } { 7 }
+--
+--     fn call_it(step: fn() -> u8) -> u8
+--         total_if { step.is_total }
+--         ensures { step.ensures result }
+--     { step() }
+--
+--     #[total]
+--     fn main() -> u8 ensures { result < 10 } { call_it(seven) }
 
-mod WrongImpls {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleDescriptions.Crate {𝓁} use
-    Contents, CrateIsProved, Listing, RuleIsEarned, TypeRule, no_contents
-from RattleDescriptions.DataType {𝓁} use head_at, type_name
-from RattleDescriptions.Heads use TypeHead, covariant
-from RattleDescriptions.Linking.Marking {𝓁} use builtin_rules, data_rule, type_rule
-from RattleDescriptions.Pointers {𝓁} use dyn_id
-from RattleDescriptions.Use {𝓁} use marker_rule
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, unit
-from RattleOwnership.Formula {𝓁} use Definition, Formula, fhere, finvariant, fown, fshared
-from RattleOwnership.Marking {𝓁} use
-    IsEarned, IsSend, IsSync, Known, Rule, mark_by, rule_for, send, sync, to_left, to_right
-from RattleOwnership.Model use nil
-from RattleOwnership.Name {𝓁} use
-    Name, a_mark, arg_1, args, concrete_of, datum, elastic, fixed, item, nothing
-from RattleOwnership.Needs use Mark
-from RattleOwnership.References use reference
-from RattleOwnership.Stored.Meaning {𝓁} use no_type
-from RattleSpecs.Ambient {𝓁} use fkey
-from RattleSpecs.Marking {𝓁} use always, like_part
-from RattleSpecs.Objects {𝓁} use MarkedDyn, by_box, object_type, table_type
-from RattleStatements.Linking.Crates {𝓁} use crate_is_proved
-from RattleStatements.Linking.Finding {𝓁} use rules_of
-from RattleTypes.Builtin {𝓁} use Data
-from RattleTypes.Marking {𝓁} use is_threadless
-from RattleTypes.Rules.Threadless {𝓁} use by_shape, send_item_at, sync_item_at
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use [], ◌∷◌
+mod FunctionPointers {𝓁} where
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Forms.Facts use by_fact
+from RattleContracts.Main {𝓁} use Executable
+from RattleContracts.Steps {𝓁, 𝓁} use implementing, invoking, invoking_by, leaving
+from RattleContractsTests.Support.Harness {𝓁} use HasARun
+from RattleContractsTests.Support.Targets use Chip, big64, is_valid, little32, little64
+from RattleContractsTests.Support.Twins use may_end
+from RattleDenotation.Intrinsics use as_callee
+from RattleDescriptions.Callable {𝓁} use Callable, Regions, callable
+from RattleDescriptions.Calls use Calling, as_a_value
+from RattleDescriptions.Clauses {𝓁} use Arguments
+from RattleDescriptions.Crate {𝓁} use Contents, CrateIsProved, no_contents
+from RattleDescriptions.Function {𝓁} use FunctionContract, no_lower_than
+from RattleDescriptions.Io {𝓁} use for_all_arguments
+from RattleDescriptions.Linking.Main use main_function
+from RattleDescriptions.Linking.Refinement {𝓁} use has_consequence
+from RattleDescriptions.Mode {𝓁} use Effects, no_effects
+from RattleDescriptions.Pointers {𝓁} use callee_model, fn_source, has_fn_pointers
+from RattleDescriptions.Program use MainContract, without_io
+from RattleDescriptions.Prototype {𝓁} use Prototype, prototype
+from RattleDescriptions.Use {𝓁} use Use
+from RattleGuarantees.Guarantee use main_call as call_of_main
+from RattleGuarantees.Proofs.Endings use bad_ending
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use
+    Function, Ty, call, constant, copy, function, function_pointer, indirect, return, skip, u8,
+    ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Value use Value, Values, next_value, no_values, ptr
+from RattleMachine.Machine use Outcome
+from RattleMachineTests.Build use fn, ◌≔◌
+from RattleOwnership.Lifetime use meet
+from RattleOwnership.Model use Model, nil, number, pair
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Source {𝓁} use SourceType, unsigned_source
+from RattleSep.Statements.Effects {𝓁} use pointing_to
+from RattleSep.Statements.Known use nothing_known
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSep.Statements.Symbolic use by_pointer, directly
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use own_floor, Goal, at_height
+from RattleStatements.Linking.Closing {0, 0, 𝓁} use code_of
+from RattleStatements.Linking.Crates {𝓁} use CrateProofs, crate_is_proved
+from RattleStatements.Linking.Executable {0, 0, 𝓁} use executable_of
+from RattleStatements.Program {𝓁} use all_code
+from RattleStatements.Proofs.Calls {𝓁} use called, declared_at, goal_contract
+from RattleStatements.Proofs.Floors {𝓁} use
+    may_enter_at, below_trans, covers_height, same_floor, to_height
+from RattleStatements.Proofs.Goals {𝓁} use by_goal
+from RattleStatements.Proofs.Pointers {𝓁} use fn_pointer_in, fn_pointer_out
+from RattleStatements.Proofs.Refinement {𝓁} use finds_callee, finds_refined, found_row
+from RattleStatements.Use {𝓁} use calls_function
+from RattleStatementsTests.Hosts {𝓁} use
+    IsCorrectOn, ProgramIsCorrect, empty_launch, known_test_host, link_alone, only_functions,
+    ranked, test_host, without_inputs
+from RattleStatementsTests.InStages {𝓁} use linked_correctly, staged
+from RattleTriples.Measure use Measure, no_calls
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Observing use observed_always, observed_possible
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
 from std.Logic use Lift
-from std.Option use none, some
-from std.Path use refl, subst, ◌≡◌
+from std.Option use none
+from std.Path use refl, ◌≡◌
 
--- ---- struct Own<T>(T); unsafe impl<T: Sync> Send for Own<T> {}
+abbrev gives : (parameters : List SourceType) (total_if : Type 𝓁) (ensures : ℕ → Type 𝓁) → Callable
+gives parameters total_if ensures =
+    callable as_a_value 0 (λ _. []) (λ _. parameters) (λ _. unsigned_source u8) (Unit {𝓁})
+      λ _ _. record {
+        requires = λ _. for_all_arguments parameters (Type 𝓁) (Unit {𝓁});
+        ensures = λ _. for_all_arguments parameters (ℕ → Type 𝓁) ensures;
+        total_if = λ _. for_all_arguments parameters (Type 𝓁) total_if;
+        allows = λ _. for_all_arguments parameters Effects no_effects;
+      }
 
-abbrev owner : Name → Definition
-owner T = record no_type { owned = fown (Data reference [ [ T ] ]) }
-
--- In these marks every type is `Sync`, and that makes none `Send`.
-abbrev is_sent : Name → Bool
-is_sent (item _ _ (args _ fields)) = is_sent fields
-is_sent (elastic _ _ (args _ fields)) = is_sent fields
-is_sent (args a b) = is_sent a && is_sent b
-is_sent (fixed a) = is_sent a
-is_sent (datum (a_mark own)) = own.is_send
-is_sent _ = true
-
-by_its_fields : (c : Concrete) (a : Name)
-    → is_sent (arg_1 a) && true ≡ true
-    → (is_sent (item c 3 a) ≡ true) × (is_sent (elastic c 3 a) ≡ true)
-by_its_fields _ (args _ fields) is =
-    let both : is_sent fields && true ≡ true = is in
-    let it : is_sent fields ≡ true = grind only both in (it, it)
-by_its_fields _ _ _ = (refl, refl)
-
-abbrev independent : Known [ (3, data_rule) ]
-independent = record {
-  mark = λ T. record { is_send = is_sent T; is_sync = true };
-  grants = (elim [ send ↦ by_its_fields | sync ↦ λ _ _ _. (refl, refl) ], tt);
-  as_listed = elim [ send ↦ λ _ is. is | sync ↦ λ _ _. refl ];
-  of_args = λ _ _. refl;
-  of_fixed = λ _. refl;
-  of_nothing = refl;
+abbrev returning_such : (id : ℕ) → (ℕ → Type 𝓁) → FunctionContract
+returning_such id ensures = record {
+  id = id;
+  is_confined = true;
+  Generics = Unit {𝓁 + 1};
+  at_generics =
+      λ _ _. record { generic_args = []; constraints = []; callable = gives [] (Unit {𝓁}) ensures };
 }
 
-abbrev only_sync : Name
-only_sync = datum (a_mark (record { is_send = false; is_sync = true }))
+abbrev seven-contract : FunctionContract
+seven-contract = returning_such 401 λ result. Lift {0, 𝓁} (result ≡ 7)
 
-send_if_send :
-    IsEarned [ (3, data_rule) ] owner (record { for_send = some [ (send, []) ]; for_sync = none })
-send_if_send _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+abbrev seven-mir : Function
+seven-mir = fn [] (Ty.int u8) [] (return (constant (Ty.int u8) 7) ⨟ skip)
 
-not_send_if_sync :
-    Pointer
-    → IsEarned [ (3, data_rule) ] owner (record { for_send = some [ (sync, []) ]; for_sync = none })
-    → ⊥
-not_send_if_sync p earned =
-    let owns = (earned independent only_sync).0 (record { is = refl }) nil unit p in
-    let clash : false ≡ true = (is_threadless independent _ owns).0.lower.is in cc only clash
+record call_it-Generics : Type (𝓁 + 1) where
+  step : Calling
+  step-ensures : ℕ → Type 𝓁
 
--- ---- A lock hands its content to any thread that shares it, so `T: Sync` isn't enough.
+abbrev step-prototype : call_it-Generics → Prototype
+step-prototype g = prototype 0 (λ _. gives [] (Unit {𝓁}) g.step-ensures) λ _ κ. (κ, tt)
 
-abbrev lock : Name → Definition
-lock T = record no_type { lent = λ _ _ _. finvariant (fown (Data reference [ [ T ] ]) nil unit) }
-
-shared_if_send :
-    IsEarned [ (3, data_rule) ] lock (record { for_send = none; for_sync = some [ (send, []) ] })
-shared_if_send _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
-
-not_shared_if_sync :
-    Pointer
-    → IsEarned [ (3, data_rule) ] lock (record { for_send = none; for_sync = some [ (sync, []) ] })
-    → ⊥
-not_shared_if_sync p earned =
-    let lends = (earned independent only_sync).1 (record { is = refl }) [] nil p in
-    let clash : false ≡ true = (is_threadless independent _ lends).lower.is in cc only clash
-
--- ---- A `Cell` that claims `Sync`. Each rule is earned, and no crate has either.
-
-abbrev cell : Declarations → Name → Definition
-cell _ T = record {
-  owned = fown T;
-  lent = λ _ _ _. fhere λ home. finvariant (fkey home 2 0);
-  pinned = none;
+abbrev call_it-contract : FunctionContract
+call_it-contract = record {
+  id = 402;
+  is_confined = true;
+  Generics = call_it-Generics;
+  at_generics = λ _ g. record {
+    generic_args = [];
+    constraints = [ no_lower_than g.step.floor ];
+    callable =
+        gives [ fn_source g.step (step-prototype g) ] (Lift {0, 𝓁} (g.step.is_total ≡ true))
+          g.step-ensures;
+  };
 }
 
-abbrev wrapper : Declarations → Name → Definition
-wrapper _ T = record no_type { lent = fshared (item reference 910 T) }
+abbrev call_it-mir : Function
+call_it-mir =
+    fn [ Ty.non_null ] (Ty.int u8) [ Ty.int u8 ]
+      λ step result. call result (indirect (copy step)) [] ⨟ return (copy result) ⨟ skip
 
-abbrev with_rule : TypeRule → Contents
-with_rule it = record no_contents { definitions = [ (910, cell), (911, wrapper) ]; rules = [ it ] }
-
-abbrev of_another_definition : TypeRule
-of_another_definition = type_rule 910 (λ _ _. no_type) always []
-
-abbrev from_a_made_up_rule : TypeRule
-from_a_made_up_rule = type_rule 911 wrapper always [ (910, always) ]
-
-both_are_earned : RuleIsEarned of_another_definition × RuleIsEarned from_a_made_up_rule
-both_are_earned = (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-    λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape))
-
-abbrev SaysHere : Formula → Type 0
-SaysHere (fhere _) = Unit {0}
-SaysHere _ = ⊥
-
-other : {id : ℕ} {A : Type 0} ⦃differs : cond (eqb id 910) ⊥ (Unit {0})⦄
-    → Lift {0, 𝓁 + 1} (id ≡ 910 → A)
-other ⦃differs⦄ = record {
-  lower = λ is. absurd (subst (λ own. cond (eqb own 910) ⊥ (Unit {0})) is differs);
+abbrev returns_below : (limit : ℕ) → MainContract {0, 0}
+returns_below limit = record {
+  id = 400;
+  wanted = record { is_total = true; may_panic = false; limit = none };
+  clauses = without_io λ _ result. result < limit;
 }
 
--- All that it says is that the cell names its thread, and which type has a rule.
-abbrev listing : Declarations → Pointer → (ruled : ℕ) → Listing
-listing D p ruled = record {
-  Owns =
-      λ id definition. Lift {0, 𝓁 + 1} (id ≡ 910 → SaysHere ((definition D nothing).lent [] nil p));
-  HasRule = λ id _. Lift {0, 𝓁 + 1} (id ≡ ruled);
-  built_in = (other ⦃differs = tt⦄, (other ⦃differs = tt⦄, (other ⦃differs = tt⦄,
-      (other ⦃differs = tt⦄, (other ⦃differs = tt⦄, (other ⦃differs = tt⦄, tt))))));
+abbrev main-contract : FunctionContract
+main-contract = main_function (returns_below 10) 0
+
+abbrev main-mir : Function
+main-mir = fn [] (Ty.int u8) [ Ty.non_null, Ty.int u8 ] λ step result.
+    step ≔ function_pointer (function seven-contract.id [])
+    ⨟ call result (function call_it-contract.id []) [ copy step ]
+    ⨟ return (copy result)
+    ⨟ skip
+
+abbrev main-uses : List Use
+main-uses = [ has_fn_pointers, calls_function seven-contract, calls_function call_it-contract,
+    has_consequence ]
+
+abbrev passing : Model → Values → Arguments (Regions × Unit {𝓁}) × Unit {𝓁}
+passing models values = (record { ghost = (λ _. [], tt); models = models; values = values }, tt)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  seven-proof : Goal [] seven-mir seven-contract none
+  seven-proof G B g _ _ _ =
+      implementing seven-mir [] (goal_contract seven-contract none B g) nothing_known refl refl
+        λ _ _ _ _ _. do
+          returning refl
+          leaving [] refl (
+              choosing _ (number 7) (
+                add_emp
+                ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ (Ty.int u8) (Value.int u8 (pos 7)))
+                    (observed_always λ _. record { lower = refl })))
+
+  call_it-proof : Goal [ has_fn_pointers ] call_it-mir call_it-contract none
+  unfolding meet
+  call_it-proof _ B g uses bounds _ =
+      implementing call_it-mir [] (goal_contract call_it-contract none B g) nothing_known refl refl
+        λ _ τ t lasts offers. do
+          have [ "pre" ] [ "step", "requires" ] (mono (first _) itself)
+          finds ← obtain₁ "step" (fn_pointer_out uses.0 g.step (step-prototype g) _ _)
+          h ← obtain "requires" (observed_possible _)
+          let ϝ = B.witnesses.during
+          let row =
+              found_row finds B.wanted (at_height B ϝ B.witnesses.level 0)
+                (below_trans bounds.0.satisfied.fact.lower (to_height B ϝ 0 ⊑_refl))
+                λ e. ((h.1).1 e).lower
+          let may = covers_height B ϝ 0
+          _ ←
+              invoking_by τ t (by_pointer row.found) row.declared (passing nil no_values)
+                ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [] "post" refl lasts
+                (may.offers t offers) may.fold
+                (add_emp
+                  ⨾ mono itself (observed_always λ _. (tt, λ _. tt, λ _ no. absurd no.lower, tt)))
+          returning refl
+          leaving [ "post" ] refl itself
+
+  main-proof : Goal main-uses main-mir main-contract none
+  unfolding meet
+  main-proof G B g uses _ _ =
+      implementing main-mir [] (goal_contract main-contract none B g) nothing_known refl refl
+        λ _ τ t lasts offers. do
+          let ϝ = B.witnesses.during
+          let floor = at_height B ϝ B.witnesses.level
+          let step : call_it-Generics = record {
+            step = record { is_total = B.wanted.is_total; floor = floor 1 };
+            step-ensures = λ result. Lift {0, 𝓁} (result < 10);
+          }
+          let seven =
+              called {is_total = B.wanted.is_total} G seven-contract tt (floor 0) (uses.1).0 tt tt
+          made ← pointing_to refl refl tt directly
+          let tag = pair nil (callee_model (as_callee (ptr made.0)))
+          let finds =
+              finds_refined (((uses.1).1).1).0 (finds_callee seven made.1)
+                (gives [] (Unit {𝓁}) step.step-ensures) (λ x. x) refl
+                λ _ _ _ _. record {
+                  requires = tt;
+                  ensures = λ _ is_seven. omega only is_seven;
+                  is_total = λ h. h;
+                  allowed = λ _ _ does. does;
+                }
+          let call_it =
+              called {is_total = B.wanted.is_total} G call_it-contract step (floor 1) ((uses.1).1).0
+                tt (record { satisfied = by_fact (same_floor (floor 1)) }, tt)
+          let may = covers_height B ϝ 2
+          _ ←
+              invoking τ t (declared_at B.wanted call_it)
+                (passing (pair tag nil) (next_value (ptr made.0) no_values))
+                ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [] "post" refl lasts
+                (may.offers t offers) may.fold
+                (add_emp
+                  ⨾ mono
+                      (fn_pointer_in uses.0 step.step (step-prototype step) tag (ptr made.0) refl
+                          finds
+                        ⨾ alone)
+                      (observed_always
+                        λ _. (tt, λ e. record { lower = e }, λ _ no. absurd no.lower, tt)))
+          returning refl
+          leaving [ "post" ] refl itself
+
+-- ---- The program
+
+abbrev contents : Contents
+contents = record no_contents {
+  functions = [ (401, seven-mir), (402, call_it-mir), (400, main-mir) ];
 }
 
-mod _ (D : Declarations) (p : Pointer) where
-  not_by_another_definition : CrateIsProved (with_rule of_another_definition) [] [] → ⊥
-  not_by_another_definition proved =
-      let it =
-        proved.rules_apply (listing D p 910) ((record { lower = λ _. tt },
-              (record { lower = λ is. absurd (omega only is) }, tt)),
-            (record { lower = refl }, tt))
-          tt in
-      ((it.0.0).0).lower refl
+abbrev proofs : CrateProofs
+proofs =
+    only_functions 2
+      [ ranked 0 (by_goal [] seven-mir seven-contract none λ R S. seven-proof ⦃R = R⦄ ⦃S = S⦄),
+        ranked 0 (
+          by_goal [ has_fn_pointers ] call_it-mir call_it-contract none
+            λ R S. call_it-proof ⦃R = R⦄ ⦃S = S⦄),
+        ranked 1 (by_goal main-uses main-mir main-contract none λ R S. main-proof ⦃R = R⦄ ⦃S = S⦄) ]
 
-  not_by_a_made_up_rule : CrateIsProved (with_rule from_a_made_up_rule) [] [] → ⊥
-  not_by_a_made_up_rule proved =
-      let it =
-        proved.rules_apply (listing D p 911) ((record { lower = λ _. tt },
-              (record { lower = λ is. absurd (omega only is) }, tt)),
-            (record { lower = refl }, tt))
-          tt in
-      let clash : 910 ≡ 911 = (((it.0.0).1).0).lower in omega only clash
+is_proved :
+    CrateIsProved contents [ has_fn_pointers, has_consequence ] [ calls_function main-contract ]
+is_proved = crate_is_proved _ _ _ proofs refl
 
--- It is `Send`, and the crate that says so has its theorem.
-abbrev cell_is_send : TypeRule
-cell_is_send =
-    type_rule 910 cell (record { for_send = some [ (send, []) ]; for_sync = none })
-      [ (3, data_rule) ]
+stays_below_ten : (chip : Chip) → IsCorrectOn chip [ code_of contents ] (returns_below 10)
+stays_below_ten little32 =
+    linked_correctly _ (known_test_host little32) _ [ staged is_proved refl ] _ 0 (refl, tt) refl
+      refl refl refl refl
+stays_below_ten little64 =
+    linked_correctly _ (known_test_host little64) _ [ staged is_proved refl ] _ 0 (refl, tt) refl
+      refl refl refl refl
+stays_below_ten big64 =
+    linked_correctly _ (known_test_host big64) _ [ staged is_proved refl ] _ 0 (refl, tt) refl refl
+      refl refl refl
 
-by_its_own : CrateIsProved (with_rule cell_is_send) [ marker_rule 3 data_rule ] []
-by_its_own =
-    crate_is_proved (with_rule cell_is_send) [ marker_rule 3 data_rule ] []
-      (record {
-        functions = [];
-        more_specs = [];
-        copies = [];
-        statics = [];
-        weakenings = [];
-        laws = [];
-        rules = [
-          record {
-            item = cell_is_send;
-            proof = λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape);
-          },
-        ];
-        height = 0;
-      })
-      refl
+abbrev claiming : (limit : ℕ) → Measure → Chip → Executable
+claiming limit measure chip =
+    executable_of (test_host chip) (is_valid chip) (all_code [ code_of contents ])
+      (returns_below limit) empty_launch measure
 
--- ---- A `dyn` has the markers that it lists, so a pointer to one needs only the plain bound.
+it_runs : HasARun (claiming 10 no_calls)
+it_runs = refl
 
-as_it_lists : (a : Name)
-    → let listed : Mark = record { is_send = true; is_sync = false } in
-      mark_by (rule_for (rules_of builtin_rules)) (MarkedDyn listed dyn_id [] a) ≡ listed
-as_it_lists _ = refl
-
-boxes_earn : ⦃D : Declarations⦄ (c : Concrete)
-    → IsEarned [] (object_type (by_box λ _ _. Formula.ftrue) c []) (like_part [])
-boxes_earn _ _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
-
-tables_earn : ⦃D : Declarations⦄ → IsEarned [] table_type always
-tables_earn _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
-
--- ---- A type with an open level
-
-abbrev leveled : ℕ → TypeHead
-leveled n =
-    head_at n (record { id = 31; declared = 31; variances = [ covariant ]; is_elastic = false })
-
-at_an_open_level :
-    (n : ℕ) (K : Known [ (3, data_rule), ((leveled n).id, like_part [ to_right, to_left ]) ])
-    (T : Name)
-    → IsSend K T
-    → IsSend K (Data reference [ [ type_name (leveled n) [ concrete_of T ] [] [ T ] ] ])
-at_an_open_level _ K _ = hlevel (by_shape, send_item_at {K = K} 1)
-
-abbrev leveled_rule : ℕ → ℕ × Rule
-leveled_rule n = ((leveled n).id, like_part [ to_right, to_left ])
-
-at_two_levels : (n m : ℕ) (K : Known [ (3, data_rule), leveled_rule n, leveled_rule m ]) (T : Name)
-    → IsSync K T
-    → let at = λ (level : ℕ). type_name (leveled level) [ concrete_of T ] [] [ T ] in
-      IsSync K (Data reference [ [ at n, at m ] ])
-at_two_levels _ _ K _ = hlevel (by_shape, sync_item_at {K = K} 1, sync_item_at {K = K} 2)
+-- So no coercion can give `seven` a type that promises less than 7.
+not_below_seven : ¬ (ProgramIsCorrect (test_host little64) [ code_of contents ] (returns_below 7))
+not_below_seven it =
+    let whole = link_alone (test_host little64) [ code_of contents ] in
+    bad_ending (without_inputs it refl) (Outcome.returned (Value.int u8 (pos 7))) []
+      (may_end whole (call_of_main (returns_below 7).id) [] refl)
+      λ (status, _, is_seven, claimed).
+        let seven : status ≡ 7 = cc only is_seven in omega only (seven, claimed)

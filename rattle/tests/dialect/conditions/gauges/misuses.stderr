@@ -1,43 +1,50 @@
-error: this `match` has no arm for some values
- --> misuses.rs:7:11
-  |
-7 |     match unit { Unit::Bar => {}, Unit::Pascal => {} }
-  |           ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this type has private fields, or may gain more
-  --> misuses.rs:11:9
-   |
-11 |     let Reading { level } = reading;
-   |         ^^^^^^^^^^^^^^^^^
+#![cfg_attr(not(feature = "std"), no_std)]
+#![forbid(unsafe_code)]
 
-error: this type has private fields, or may gain more
-  --> misuses.rs:14:26
-   |
-14 | fn builds() -> Reading { Reading { level: 1, ..Reading::default() } }
-   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+use alloc::boxed::Box;
+use core::fmt;
 
-error: this doesn't match how a struct or a variant is declared
-  --> misuses.rs:16:29
-   |
-16 | fn builds_unit() -> Fault { Fault::Stuck }
-   |                             ^^^^^^^^^^^^
+/// A dependent's features aren't this crate's.
+pub const IS_LOUD: bool = cfg!(feature = "loud");
 
-error: a field here is private
-  --> misuses.rs:18:30
-   |
-18 | fn builds_tuple() -> Fault { Fault::Leaking(1) }
-   |                              ^^^^^^^^^^^^^^^^^
+#[non_exhaustive]
+pub enum Unit {
+    Bar,
+    Pascal,
+}
 
-error: this doesn't match how a struct or a variant is declared
-  --> misuses.rs:20:56
-   |
-20 | fn passes_constructor() -> Option<Fault> { Some(1).map(Fault::Leaking) }
-   |                                                        ^^^^^^^^^^^^^^
+pub enum Fault {
+    #[non_exhaustive]
+    Stuck,
+    #[non_exhaustive]
+    Leaking(u8),
+}
 
-error: a field here is private
-  --> misuses.rs:22:58
-   |
-22 | fn matches_tuple(fault: Fault) -> bool { matches!(fault, Fault::Leaking(_)) }
-   |                                                          ^^^^^^^^^^^^^^^^^
+#[derive(Default)]
+#[non_exhaustive]
+#[repr(transparent)]
+pub struct Reading {
+    pub level: u16,
+}
 
-found 7 errors
+impl Reading {
+    #[must_use = "it is all that this does"]
+    #[track_caller]
+    pub fn to_string(&self) -> u16 {
+        self.level
+    }
+}
+
+impl fmt::Display for Reading {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        core::write!(f, "level {}", self.level)
+    }
+}
+
+#[doc(hidden)]
+pub fn level_in(boxed: Box<Reading>) -> u16 {
+    (*boxed).to_string()
+}

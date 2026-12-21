@@ -1,22 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsDenseInducing`.
+-- What the library has under `IsDiscrete`.
 
-pub from mathlib.Instances.Mere.Topology.IsDenseInducing use mere
-pub from mathlib.Topology.Algebra.IsUniformGroup.Basic.IsDenseInducing use extend-Z_bilin
-unfoldable pub from mathlib.Topology.Algebra.UniformRing.IsDenseInducing use extend_ring_hom
-pub from mathlib.Topology.Compactification.StoneCech.IsDenseInducing use pure
-pub from mathlib.Topology.DenseEmbedding use IsDenseInducing
-pub from mathlib.Topology.DenseEmbedding.IsDenseInducing use
-    Continuous-extend, ContinuousAt-extend, Dense-image, Inseparable-extend,
-    Tendsto-comap-nhds-nhds, Tendsto-extend, closure-image-mem-nhds, closure-range,
-    comap-nhds-NeBot, continuous, dense, encodes, extend-eq, extend-eq', extend-eq_at,
-    extend-eq_at', extend-eq_of_Tendsto, extend_unique, extend_unique_at,
-    interior-IsCompact-eq-empty, is_inducing, mk, mk', nhds-eq-comap, nhds_within-NeBot,
-    preconnected_space, prod_map, separable_space, to_is_inducing
-unfoldable pub from mathlib.Topology.DenseEmbedding.IsDenseInducing use extend
-pub from mathlib.Topology.Separation.CompletelyRegular.IsDenseInducing use stone_cech_unit
-pub from mathlib.Topology.UniformSpace.CompleteSeparated.IsDenseInducing use
-    Continuous-extend_of_Cauchy
-pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsDenseInducing use IsUniformInducing-extend
+pub from mathlib.Instances.Mere.Topology.IsDiscrete use mere
+pub from mathlib.NumberTheory.LSeries.ZetaZeros.IsDiscrete use riemann_zeta_zeros
+pub from mathlib.Topology.Algebra.Group.Pointwise.IsDiscrete use
+    exists_nhds-eq-one_of_image-mul_left-inter-Nonempty,
+    exists_nhds-eq-one_of_image-mul_right-inter-Nonempty,
+    exists_nhds-eq-zero_of_image-add_left-inter-Nonempty,
+    exists_nhds-eq-zero_of_image-add_right-inter-Nonempty
+pub from mathlib.Topology.Constructions use IsDiscrete
+pub from mathlib.Topology.Constructions.IsDiscrete use
+    encodes, iff_DiscreteTopology, mk, mono, to_subtype
+pub from mathlib.Topology.Covering.Basic.IsDiscrete use of_OpenPartialHomeomorph
+pub from mathlib.Topology.DiscreteSubset.IsDiscrete use
+    bi_union, bi_union-Finset, eq_of_Specializes, i_union, iff_forall_mem_exists_IsClosed,
+    iff_forall_mem_exists_IsOpen, iff_forall_subset_exists_IsOpen, iff_nhds_ne, iff_nhds_within,
+    image, image_of_IsOpenMap, image_of_IsOpenMap_of_IsOpen, is_locally_closed, nhds_within,
+    of_codiscrete_within, of_nhds_within, preimage, preimage', union, univ, univ_iff
+pub from mathlib.Topology.Irreducible.IsDiscrete use Subsingleton-of_IsPreirreducible

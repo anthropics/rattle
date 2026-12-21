@@ -1,54 +1,113 @@
--- Copyright (c) 2015 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl, Yuyang Zhao
 -- Modified by Anthropic, 2026-12-13
 --
--- # Multisets as ordered monoids
---
--- The `IsOrderedCancelAddMonoid` and `CanonicallyOrderedAdd` structures on `Multiset α`
+-- # Order of numerals in an `AddMonoidWithOne`.
 
+from mathlib.Algebra.Arithmetic.NatCast use #⟨◌⟩
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_comm_semigroup
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, add_comm
-from mathlib.Algebra.Order.Group.Multiset use
-    Multiset-add_cancel_comm_monoid, Multiset-add_left_mono, Multiset-add_left_reflect_le,
-    Multiset-exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd
-use mathlib.Algebra.Order.Monoid.Canonical.Defs.CanonicallyOrderedAdd
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add_left, le_of_add-le-add_left
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftMono-to_add_right_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
-use mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe.ExistsAddOfLe
-from mathlib.Base.Steps use in_all₂
-from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, dec, enc, in_all₃, Π_encodes, ∃_encodes, ≡_encodes
-pub mod Multiset where
-  pub from mathlib.Data.Multiset.AddSub.Multiset use le-add_left, le-add_right
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass, AddZeroClass-to_add_zero, add-zero, zero-add
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
+    add-le-add_left, add-le-add_right, add_nonneg, lt-add_of_lt_of_nonneg, lt-add_of_pos_left,
+    lt-add_of_pos_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddLeftMono, AddLeftStrictMono, AddRightMono, AddRightStrictMono
+from mathlib.Algebra.Order.ZeroLeOne use ZeroLeOneClass, zero-le-one, zero-lt-one
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+from mathlib.Data.Nat.Cast.Defs use
+    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, one-add-one-eq-two, three-add-one-eq-four, two-add-one-eq-three
+from mathlib.Instances.Parts.Order use orders
+from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder, lt_of_lt_of_le, ne_of_gt
+from mathlib.Prelude.Base use Coded, Le, One, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌≤◌
 
-pub mod Multiset where
-  instance pub is_ordered_cancel_add_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ → IsOrderedCancelAddMonoid (Multiset α)
-  is_ordered_cancel_add_monoid =
-      IsOrderedCancelAddMonoid.mk
-        ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk (λ _ _. add-le-add_left)
-          λ a b h c. rw (add_comm c a, add_comm c b) (add-le-add_left h c)⦄
-        (λ x _ _. le_of_add-le-add_left)
-        λ a b c h. le_of_add-le-add_left (rw (add_comm b a, add_comm c a) at h)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oneα : One α⦄ ⦃azα : AddZeroClass α⦄ ⦃oα : PartialOrder α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ where
+  pub lt-add-one : ⦃alsmα : AddLeftStrictMono α⦄ (a : α) → a < a + 𝟙
+  lt-add-one a = search (lt-add_of_pos_right, zero-lt-one)
 
-  instance pub canonically_ordered_add {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ → CanonicallyOrderedAdd (Multiset α)
-  canonically_ordered_add =
-      CanonicallyOrderedAdd.mk
-        ⦃to_exists_add_of_le = ExistsAddOfLe.mk (dec (in_all₃ λ a b h. enc (exists_add_of_le h)))⦄
-        (dec (in_all₂ le-add_left)) (dec (in_all₂ le-add_right))
+  pub lt-one-add : ⦃arsmα : AddRightStrictMono α⦄ (a : α) → a < 𝟙 + a
+  lt-one-add a = search (lt-add_of_pos_left, zero-lt-one)
 
-pub from Multiset use
-    is_ordered_cancel_add_monoid as Multiset-is_ordered_cancel_add_monoid,
-    canonically_ordered_add as Multiset-canonically_ordered_add
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ where
+  mod _ ⦃oα : Preorder α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃almα : AddLeftMono α⦄ where
+    pub zero-le-two : 𝟘 ≤ #⟨ α ⟩ 2
+    zero-le-two = rw (← one-add-one-eq-two) (add_nonneg zero-le-one zero-le-one)
+
+    pub zero-le-three : 𝟘 ≤ #⟨ α ⟩ 3
+    zero-le-three = rw (← two-add-one-eq-three) (add_nonneg zero-le-two zero-le-one)
+
+    pub zero-le-four : 𝟘 ≤ #⟨ α ⟩ 4
+    zero-le-four = rw (← three-add-one-eq-four) (add_nonneg zero-le-three zero-le-one)
+
+  mod _ ⦃leα : Le α⦄ ⦃zloα : ZeroLeOneClass α⦄ where
+    pub one-le-two : ⦃almα : AddLeftMono α⦄ → 𝟙 ≤ #⟨ α ⟩ 2
+    one-le-two =
+        rw (← one-add-one-eq-two) (rw (add-zero 𝟙) at (add-le-add_right {α = α} zero-le-one 𝟙))
+
+    pub one-le-two' : ⦃armα : AddRightMono α⦄ → 𝟙 ≤ #⟨ α ⟩ 2
+    one-le-two' = rw (zero-add 𝟙, one-add-one-eq-two) at (add-le-add_left {α = α} zero-le-one 𝟙)
+
+  mod _ ⦃oα : PartialOrder α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
+      ⦃almα : AddLeftMono α⦄ where
+    -- See `zero-lt-two'` for a version with the type explicit.
+    pub zero-lt-two : 𝟘 < #⟨ α ⟩ 2
+    zero-lt-two = lt_of_lt_of_le zero-lt-one one-le-two
+
+    -- See `zero-lt-three'` for a version with the type explicit.
+    pub zero-lt-three : 𝟘 < #⟨ α ⟩ 3
+    zero-lt-three = rw (← two-add-one-eq-three) (lt-add_of_lt_of_nonneg zero-lt-two zero-le-one)
+
+    -- See `zero-lt-four'` for a version with the type explicit.
+    pub zero-lt-four : 𝟘 < #⟨ α ⟩ 4
+    zero-lt-four = rw (← three-add-one-eq-four) (lt-add_of_lt_of_nonneg zero-lt-three zero-le-one)
+
+mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ ⦃oα : PartialOrder α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ ⦃almα : AddLeftMono α⦄ where
+  -- See `zero-lt-two` for a version with the type implicit.
+  pub zero-lt-two' : 𝟘 < #⟨ α ⟩ 2
+  zero-lt-two' = zero-lt-two
+
+  -- See `zero-lt-three` for a version with the type implicit.
+  pub zero-lt-three' : 𝟘 < #⟨ α ⟩ 3
+  zero-lt-three' = zero-lt-three
+
+  -- See `zero-lt-four` for a version with the type implicit.
+  pub zero-lt-four' : 𝟘 < #⟨ α ⟩ 4
+  zero-lt-four' = zero-lt-four
+
+pub mod ZeroLeOneClass {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄
+    ⦃oα : PartialOrder α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
+    ⦃almα : AddLeftMono α⦄ where
+  pub ne_zero-two : NeZero (#⟨ α ⟩ 2)
+  ne_zero-two = NeZero.mk (ne_of_gt zero-lt-two)
+
+  pub ne_zero-three : NeZero (#⟨ α ⟩ 3)
+  ne_zero-three = NeZero.mk (ne_of_gt zero-lt-three)
+
+  pub ne_zero-four : NeZero (#⟨ α ⟩ 4)
+  ne_zero-four = NeZero.mk (ne_of_gt zero-lt-four)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ ⦃oα : PartialOrder α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ where
+  pub one-lt-two : ⦃alsmα : AddLeftStrictMono α⦄ → 𝟙 < #⟨ α ⟩ 2
+  one-lt-two = rw (← one-add-one-eq-two) (lt-add-one 𝟙)
+
+  pub two-pos : ⦃almα : AddLeftMono α⦄ → 𝟘 < #⟨ α ⟩ 2
+  two-pos = zero-lt-two
+
+  pub three-pos : ⦃almα : AddLeftMono α⦄ → 𝟘 < #⟨ α ⟩ 3
+  three-pos = zero-lt-three
+
+  pub four-pos : ⦃almα : AddLeftMono α⦄ → 𝟘 < #⟨ α ⟩ 4
+  four-pos = zero-lt-four
+
+-- ── rulesets
+pub ruleset simps = (zero-lt-two, zero-lt-three, zero-lt-four)
+
+pub ruleset unmarked =
+    (ZeroLeOneClass.ne_zero-four, ZeroLeOneClass.ne_zero-three, ZeroLeOneClass.ne_zero-two)

@@ -2,31 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Program {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Scalars {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.folded.specs.Folded use IsPassedOver, statics_of
+from Rattle.folded.specs.Folded use statics_of
+from Rattle.folded.specs.Listed use AreAmong, IsAmong
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.static_loads.crate.given {𝓁} as goal
-from Rattle.static_loads.specs.Scalars use AreReplacedWith
-from RattleMirOptimizer.Operands use EachBy
-from native.List use take
-from std.Path use ◌≡◌
+from Rattle.static_loads.specs.Scalars use AreListed
+from RattleLanguage.Syntax use Static
+from RattleTables.Table use IsIn
+from std.List use List
 
-abbrev pub program-copy_declarations : goal.program-copy_declarations-given {0}
-program-copy_declarations = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. now.copies ≡ take it-index now.items.now;
-}
-
-abbrev pub program-fold_functions : goal.program-fold_functions-given {0}
-program-fold_functions = record {
+abbrev pub scalars-add_all : goal.scalars-add_all-given {0}
+scalars-add_all = record {
   loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-      AreReplacedWith now.statics.now (take named-index now.functions.now) now.folded;
+      (statics : List Static)
+      → AreAmong now.declarations.now statics
+      → AreListed now.found-initial.old statics
+      → AreListed now.found.old statics;
 }
 
-abbrev pub program-fold_with : goal.program-fold_with-given {0}
-program-fold_with = record {
-  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
-      EachBy (IsPassedOver (statics_of now.units.now)) (take unit-index now.units.now) now.folded;
+abbrev pub scalars-statics : goal.scalars-statics-given {0}
+scalars-statics = record {
+  loop-unit = λ now.
+      loops.Counted now.unit-iterator-initial now.unit-iterator
+        λ unit-index. AreListed now.found (statics_of now.units.now);
+}
+
+abbrev pub scalars-statics_among : goal.scalars-statics_among-given {0}
+scalars-statics_among = record {
+  loop-declaration = λ now.
+      loops.Counted now.declaration-iterator-initial now.declaration-iterator λ declaration-index.
+        (statics : List Static)
+        → ((it : _) → IsIn it now.declarations.now → IsAmong it.now statics)
+        → AreListed now.found statics;
 }

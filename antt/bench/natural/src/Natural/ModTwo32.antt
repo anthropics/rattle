@@ -1,45 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The natural numbers with n and n + 2 identified, and parity as a map out of them.
-from natural.Natural.Arith use isEven
-from std.Bool use Bool, false, not-not
-from std.Nat use suc, suc-add, zero, ℕ, ◌+◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- xs ++ rev xs reads the same backward; the proof is one composition over two list lemmas.
+from natural.Natural.List use ++-[], ++-assoc, List, downFrom, length, rev, rev-++, rev-rev, ◌++◌
+from std.Nat use ℕ
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-data Mod2 : Type 0 where
-  cls : ℕ → Mod2
-  step : (n : ℕ) → cls n ≡ cls (suc (suc n))
+palindrome {ℓ} : {A : Type ℓ} (xs : List A) → rev (xs ++ rev xs) ≡ xs ++ rev xs
+palindrome xs = λ i.
+    hcom 0 1 (rev-++ xs (rev xs) i)
+      [ i = 0 ↦ _. rev (xs ++ rev xs) | i = 1 ↦ j. rev-rev xs j ++ rev xs ]
 
-abbrev parity : Mod2 → Bool
-parity (cls n) = isEven n
-parity (step n i) = sym (not-not (isEven n)) i
+-- the filler: how far the right-hand end has got at time j
+palindrome-upto {ℓ} :
+    {A : Type ℓ} (xs : List A) (j : 𝕀) → rev (xs ++ rev xs) ≡ rev-rev xs j ++ rev xs
+palindrome-upto xs j = λ i.
+    hcom 0 j (rev-++ xs (rev xs) i)
+      [ i = 0 ↦ _. rev (xs ++ rev xs) | i = 1 ↦ k. rev-rev xs k ++ rev xs ]
 
-shift : Mod2 → Mod2
-shift (cls n) = cls (suc n)
-shift (step n i) = step (suc n) i
+abbrev xs : List ℕ
+xs = downFrom 32
 
--- 2n is in the class of 0
-down : (n : ℕ) → cls zero ≡ cls (n + n)
-down zero = refl
-down (suc n) = down n ∙ step (n + n) ∙ ap (λ k. cls (suc k)) (sym (suc-add n n))
+there : rev (xs ++ rev xs) ≡ xs ++ rev xs
+there = palindrome xs
 
-chain : cls 0 ≡ cls 64
-chain = down 32
+there-is-∙ : there ≡ rev-++ xs (rev xs) ∙ ap (λ l. l ++ rev xs) (rev-rev xs)
+unfolding ++-[] ++-assoc rev-++ rev-rev palindrome there
+there-is-∙ = refl
 
-chain-parity : ap parity chain ≡ refl
-unfolding chain down not-not
-chain-parity = refl
+there-refl : there ≡ refl
+unfolding ++-[] ++-assoc rev-++ rev-rev palindrome there
+there-refl = refl
 
-odd-chain : cls 1 ≡ cls 65
-unfolding shift
-odd-chain = ap shift chain
+start : palindrome-upto xs 0 ≡ rev-++ xs (rev xs)
+unfolding palindrome-upto
+start = refl
 
-odd-chain-parity : parity (odd-chain 1) ≡ false
-odd-chain-parity = refl
+lengths : ap length there ≡ refl
+unfolding ++-[] ++-assoc length rev-++ rev-rev palindrome there
+lengths = refl
 
-loop-at-zero : cls 0 ≡ cls 0
-loop-at-zero = chain ∙ sym chain
-
-loop-parity : ap parity loop-at-zero ≡ refl
-unfolding chain down loop-at-zero not-not
-loop-parity = refl
+-- reversing the palindrome's proof and composing: a loop at the list
+loop-at : xs ++ rev xs ≡ xs ++ rev xs
+loop-at = λ i. hcom 0 1 (there i) [ i = 0 ↦ j. there j | i = 1 ↦ _. xs ++ rev xs ]

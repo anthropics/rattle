@@ -1,506 +1,953 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Essential image of a functor
+-- # Essentially small categories.
 --
--- The essential image `Functor.ess_image` of a functor consists of the objects in the target
--- category which are isomorphic to an object in the image of the object function.
--- This, for instance, allows us to talk about objects belonging to a subcategory expressed as a
--- functor rather than a subtype, preserving the principle of equivalence. For example this lets us
--- define exponential ideals.
+-- A category given by `(C : Type ℓ) ⦃_ : Category {_, κ} C⦄` is `μ`-essentially small
+-- if there exists a `SmallModel C : Type μ` equipped with `SmallCategory (SmallModel C)` and an
+-- equivalence `𝒞 ≌ SmallModel C`.
 --
--- The essential image can also be seen as a subcategory of the target category, and witnesses that
--- a functor decomposes into an essentially surjective functor and a fully faithful functor.
+-- A category is `μ`-locally small if every hom type is `μ`-small.
+--
+-- The main theorem here is that a category is `μ`-essentially small iff
+-- the type `Skeleton C` is `μ`-small, and `C` is `μ`-locally small.
 
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Unique.Unique
+from mathlib.Basic.UnivLe use UnivLe, UnivLe-self, UnivLe-small, univ_le_of_max
 from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct-id, cancel_Epi, cancel_Mono, ◌ˢᵗ, ◌≫◌,
-    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-use mathlib.CategoryTheory.Category.Basic.Category
+    Category, Category-coded, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    SmallCategory, 𝟙ᶜ, ⌜◌⌝ₛ, ◌ˢᵗ, ◌ᵠ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+from mathlib.CategoryTheory.Category.ULift use AsSmall-coded, AsSmall-small_category
+use mathlib.CategoryTheory.Category.ULift.AsSmall
+from mathlib.CategoryTheory.Comma.Arrow use Arrow
+from mathlib.CategoryTheory.Comma.Basic use Comma-coded
+from mathlib.CategoryTheory.Discrete.Basic use
+    CategoryTheory-IsDiscrete-subsingleton, Discrete, Discrete-coded, discrete_category,
+    discrete_equiv
+from mathlib.CategoryTheory.Equivalence use Equivalence-coded, ◌≌◌
 from mathlib.CategoryTheory.Functor.Basic use Functor-coded, 𝟭, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌≅ᶠ◌
-from mathlib.CategoryTheory.Iso use IsIso-epi_of_iso, IsIso-mono_of_iso, Iso-coded, ◌≅⟨◌⟩◌
+from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌⥤ᶜ◌
+from mathlib.CategoryTheory.InducedCategory use
+    InducedCategory, InducedCategory-Hom-coded, InducedCategory-coded, induced_functor
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+from mathlib.CategoryTheory.Iso use ◌≅⟨◌⟩◌
 use mathlib.CategoryTheory.NatIso.NatIso
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
 from mathlib.CategoryTheory.ObjectProperty.FullSubcategory use
     FullSubcategoryᶜ, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
-    ObjectProperty-faithful_full_subcategory_lift, ObjectProperty-full_full_subcategory_lift
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory
-from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, Quiver-Hom-unwrap-cast
+    ObjectProperty-faithful_ι
+use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
+from mathlib.CategoryTheory.Opposites use Category-opposite, op_equiv, ◌ᵒᵖᶜ
+from mathlib.CategoryTheory.Skeletal use
+    Skeleton, Skeleton-category, Skeleton-coded, from_skeleton, skeleton_equivalence, to_skeleton,
+    to_skeleton-from_skeleton-obj
+use mathlib.CategoryTheory.Skeletal.Skeleton
+from mathlib.Combinatorics.Quiver.Basic use
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subsingleton
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
 from mathlib.Instances.Parts.Base use basics
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top, Prop-boolean_algebra
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Basic use small_pi, small_subsingleton
+from mathlib.Logic.Small.Defs use
+    Shrink, Shrink-coded, Small, Small-encodes, Small-mere, equiv_shrink, small_sigma
+use mathlib.Logic.Small.Defs.Shrink
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Nonemptyᵖ, ap, by_prf, fun_ext, in_all, in_and, in_eq, in_ex, in_exists,
-    in_refl, in_true, law, logicᵖ, obtain, of_true, out_and, out_eq, out_ex, propext, refl, subst,
-    sym, Ω, ⇓, ∃, ∃ᵖ, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use Pi-has_top, Set-has_membership, Surjective, Surjectiveᵖ, ⊤
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-mod Exists where
-  pub from mathlib.Base.Exact.Aliases.Exists use imp
-  pub from mathlib.Core.Classical.Exists use choose, choose_spec
+    Coded, El, Enc, Mere, Nonempty, Nonemptyᵖ, U, Wrap, ap, by_prf, dec, enc, eq_self, fun_ext,
+    fun_ext⁻, in_all₃, in_eq, in_ex, in_refl, mere, nonempty_elim, obtain, obtain₂, of_true, out_eq,
+    refl, witness₂, Ω, ⇑, ⇓, ∃ᵖ, ∃₂, ∃₂ᵖ, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like-coe, Opposite-coded, Quotient-coded, Set, Set-Elem-sort, Set-has_membership,
+    Sigma, Subsingleton-encodes, Unique, Unique-inhabited, default
+pub mod Arrow where
+  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use mk, mk-eq-mk_iff
+pub mod Category where
+  pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, comp-id, id-comp
+
+pub mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Discrete.Basic.CategoryTheory use IsDiscrete
+
+  pub mod IsDiscrete where
+    pub from mathlib.CategoryTheory.Discrete.Basic.CategoryTheory.IsDiscrete use eq_of_hom, mk
+
+pub mod Discrete where
+  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use equivalence
+
+mod Equivalence where
+  pub from mathlib.CategoryTheory.EqToHom.Equivalence use induced
+  pub from mathlib.CategoryTheory.Equivalence.Equivalence use
+      faithful_functor, faithful_inverse, induced_functor_of_equiv, is_equivalence_functor,
+      is_equivalence_inverse, symm, trans
+  pub from mathlib.CategoryTheory.Opposites.Equivalence use op
+  pub from mathlib.CategoryTheory.Skeletal.Equivalence use skeleton_equiv
 
 pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, map-Injective, map-preimage, preimage, preimage_iso
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.EqToHom.Functor use ext
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, map-Injective
+  pub from mathlib.CategoryTheory.Skeletal.Functor use map_skeleton-Injective
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+pub mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use refl
 
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      hom-inv-id, inv-hom-id, inv-hom-id-map, inv-hom-id-map_assoc, is_iso_hom, is_iso_inv, refl,
-      symm, trans
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
 mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
-      FullSubcategory, faithful_full_subcategory_lift, full_full_subcategory_lift,
-      iso_inv-hom-id-hom, iso_mk, lift, ι
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use map
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      iso_closure
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
-      lift_comp_ι_iso
+pub mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use IsThin
 
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
-        coded, comp-hom, id-hom, property
+mod Small where
+  pub from mathlib.Logic.Small.Basic.Small use of_Injective, of_Surjective
+  pub from mathlib.Logic.Small.Defs.Small use equiv-Small, intro, map, max
 
-  pub mod IsClosedUnderIsomorphisms where
-    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
-        mk
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Logic.Small.Defs use Shrink
 
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+-- A category is `EssentiallySmall {_, _, μ}` if there exists
+-- an equivalence to some `S : Type μ` with `SmallCategory S`.
+pub record EssentiallySmall {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    : Type 0 where
+  -- An essentially small category is equivalent to some small category.
+  pub equiv_small_category' :
+      El (∃₂ᵖ λ (S : U {μ}) (x : SmallCategory S.carrier). Nonemptyᵖ (◌≌◌ ⦃cD = S.coded⦄ 𝒞 x))
+
+abbrev pub EssentiallySmallᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
+EssentiallySmallᵖ 𝒞 = ⟪ EssentiallySmall {ℓ, κ, μ} 𝒞 ⟫
+
+pub mod EssentiallySmall where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} where
+    instance abbrev pub encodes {μ} : Enc (EssentiallySmall {ℓ, κ, μ} 𝒞)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {μ} : Mere (EssentiallySmall {ℓ, κ, μ} 𝒞)
+    mere = Root.mere λ x _ _. x
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub mk {μ} :
+        (equiv_small_category : El
+          (∃₂ᵖ λ (S : U {μ}) (x : SmallCategory S.carrier). Nonemptyᵖ (◌≌◌ ⦃cD = S.coded⦄ 𝒞 x)))
+        → EssentiallySmall {ℓ, κ, μ} 𝒞
+    mk equiv_small_category = record { equiv_small_category' = equiv_small_category }
+
+    pub equiv-SmallCategory {μ} : ⦃i : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+        → ∃₂ λ (S : U {μ}) (x : SmallCategory S.carrier). Nonempty (◌≌◌ ⦃cD = S.coded⦄ 𝒞 x)
+    equiv-SmallCategory ⦃i⦄ = dec i.equiv_small_category'
+
+    pub intro {μ} :
+        (equiv_small_category : ∃₂
+          λ (S : U {μ}) (x : SmallCategory S.carrier). Nonempty (◌≌◌ ⦃cD = S.coded⦄ 𝒞 x))
+        → EssentiallySmall {ℓ, κ, μ} 𝒞
+    intro equiv_small_category = mk (enc equiv_small_category)
+
+    -- Constructor for `EssentiallySmall C` from an explicit small category witness.
+    pub mk' {μ} :
+        {S : Type μ} ⦃cS : Coded S⦄ ⦃𝒮 : SmallCategory S⦄ (e : 𝒞 ≌ 𝒮) → EssentiallySmall {ℓ, κ, μ} 𝒞
+    mk' {S} e = mk (in_ex ⟨ S ⟩ (in_ex _ (Nonempty.intro e)))
+
+pub from EssentiallySmall use encodes as EssentiallySmall-encodes, mere as EssentiallySmall-mere
+
+-- An arbitrarily chosen small model for an essentially small category.
+unfoldable pub SmallModel {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+    → Type μ
+SmallModel 𝒞 =
+    (Classical.choose (enc (EssentiallySmall.equiv-SmallCategory {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄))).carrier
+
+pub mod SmallModel where
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
+      {esC : EssentiallySmall {ℓ, κ, μ} 𝒞} where
+    instance unfoldable abbrev pub coded : Coded (SmallModel 𝒞 ⦃esC = esC⦄)
+    unfolding SmallModel
+    coded = (Classical.choose (enc (EssentiallySmall.equiv-SmallCategory ⦃𝒞 = 𝒞⦄ ⦃i = esC⦄))).coded
+
+    unfoldable abbrev pub wrap :
+        (x : (Classical.choose (enc
+            (EssentiallySmall.equiv-SmallCategory ⦃𝒞 = 𝒞⦄ ⦃i = esC⦄))).carrier)
+        → SmallModel 𝒞 ⦃esC = esC⦄
+    unfolding SmallModel
+    wrap x = x
+
+  instance abbrev pub wrap-cast {ℓ κ μ} :
+      {C : Type ℓ} {cC : Coded C} {𝒞 : Category {ℓ, κ} C}
+      {esC : EssentiallySmall {ℓ, κ, μ} ⦃cC = cC⦄ 𝒞}
+      → Wrap (SmallModel ⦃cC = cC⦄ 𝒞 ⦃esC = esC⦄)
+  wrap-cast {cC} {𝒞} {esC} =
+      let instance ccC = cC in
+      record {
+        Inner =
+            (Classical.choose (enc
+                (EssentiallySmall.equiv-SmallCategory ⦃𝒞 = 𝒞⦄ ⦃i = esC⦄))).carrier;
+        fn = wrap;
+      }
+
+unfoldable pub from SmallModel use coded as SmallModel-coded
+pub from SmallModel use wrap-cast as SmallModel-wrap-cast
+
+pub mod Category where
+  abbrev pub via_choose {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃esα : EssentiallySmall {ℓ, κ, μ} catα⦄
+      (x : SmallCategory (SmallModel catα ⦃esC = esα⦄))
+      → Category {μ, μ}
+          (Classical.choose (enc (EssentiallySmall.equiv-SmallCategory ⦃i = esα⦄))).carrier
+  via_choose ⦃catα⦄ ⦃esα⦄ x = record {
+    to_category_struct =
+        let instance cesα =
+          (Classical.choose (enc (EssentiallySmall.equiv-SmallCategory ⦃i = esα⦄))).coded in
+        record {
+          to_quiver = record { Hom = λ a a'. (x ˢᵗ).to_quiver.Hom (⇑ a) (⇑ a') };
+          id = λ X. ⇑ (⇓ ((x ˢᵗ).id (⇑ X)));
+          comp = λ X Y Z a a'. ⇑ (⇓ ((x ˢᵗ).comp (⇑ X) (⇑ Y) (⇑ Z) (⇑ (⇓ a)) (⇑ (⇓ a'))));
+        };
+    id_comp' = unfold SmallModel in x.id_comp';
+    comp_id' = unfold SmallModel in x.comp_id';
+    assoc' = unfold SmallModel in x.assoc';
+  }
+
+pub small_category_small_model-exists_Equivalence {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+    → El (
+        ∃ᵖ λ (x : SmallCategory (SmallModel {ℓ, κ, μ} 𝒞)). Nonemptyᵖ (
+          ◌≌◌
+            ⦃cD = (Classical.choose (enc
+                (EssentiallySmall.equiv-SmallCategory {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄))).coded⦄
+            𝒞
+            (Category.via_choose x)))
+unfolding SmallModel
+small_category_small_model-exists_Equivalence C ⦃esC⦄ =
+    Classical.choose_spec (enc (EssentiallySmall.equiv-SmallCategory ⦃i = esC⦄))
+
+instance abbrev pub small_category_small_model {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+    → SmallCategory (SmallModel {ℓ, κ, μ} 𝒞)
+small_category_small_model C = Classical.choose (small_category_small_model-exists_Equivalence C)
+
+mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄ where
+  pub equiv_small_model-Nonempty-equiv :
+      Nonempty (𝒞 ≌ small_category_small_model {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄)
+  unfolding SmallModel
+  equiv_small_model-Nonempty-equiv =
+      let instance i𝒞 = 𝒞 in
+      Classical.choose_spec ⦃cα = _⦄ (
+        Classical.choose_spec (
+          enc
+            {P = ∃₂ λ (x : U {μ}).
+              let instance cx = x.coded in λ (x : SmallCategory x.carrier). Nonempty (𝒞 ≌ x)}
+            EssentiallySmall.equiv-SmallCategory))
+
+  -- The categorical equivalence between an essentially small category and its small model.
+  unfoldable pub equiv_small_model : 𝒞 ≌ small_category_small_model {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄
+  equiv_small_model = Nonempty.some equiv_small_model-Nonempty-equiv
+
+pub mod Opposite where
+  instance pub essentially_small {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+      → EssentiallySmall {ℓ, κ, μ} (𝒞 ᵒᵖᶜ)
+  essentially_small C ⦃𝒞⦄ = EssentiallySmall.mk' (Equivalence.op (equiv_small_model 𝒞))
+
+pub from Opposite use essentially_small as Opposite-essentially_small
+
+pub mod EssentiallySmall where
+  pub congr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (e : 𝒞 ≌ 𝒟)
+      → EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞 ↔ EssentiallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟
+  congr e =
+      (λ a.
+          let x = a in
+          obtain₂ (equiv-SmallCategory ⦃i = x⦄) λ S.
+            let instance cS = S.coded in
+            λ 𝒮 h.
+              nonempty_elim h λ f. mk' ⦃𝒮 = 𝒮⦄ (Equivalence.trans ⦃ℰ = 𝒮⦄ (Equivalence.symm e) f),
+        λ a.
+          let x = a in
+          obtain₂ (equiv-SmallCategory ⦃i = x⦄) λ S.
+            let instance cS = S.coded in
+            λ 𝒮 h. nonempty_elim h λ f. mk' ⦃𝒮 = 𝒮⦄ (Equivalence.trans ⦃ℰ = 𝒮⦄ e f))
+
+pub mod Discrete where
+  pub essentially_small_of_small {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄
+      → EssentiallySmall {ℓ, ℓ, κ} ⌜ Discrete α ⌝ₛ
+  essentially_small_of_small {α} =
+      EssentiallySmall.mk
+        (in_ex ⟨ Discrete (Shrink α) ⟩ (in_ex _ (Nonempty.intro (equivalence (equiv_shrink α)))))
+
+pub essentially_small_self {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → EssentiallySmall {ℓ, κ, ℓ ⊔ κ ⊔ μ} 𝒞
+essentially_small_self C ⦃𝒞⦄ = EssentiallySmall.mk' (AsSmall.equiv {ℓ, κ, μ} 𝒞)
+
+-- A category is `μ`-locally small if every hom set is `μ`-small.
+--
+-- See `ShrinkHoms C` for a category structure where every hom set has been replaced by a small
+-- model.
+pub record LocallySmall {ℓ κ μ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type ℓ where
+  -- A locally small category has small hom-types.
+  pub hom_small' : (X Y : C) → Small {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y)
+
+abbrev pub LocallySmallᵖ {ℓ κ μ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
+LocallySmallᵖ 𝒞 = ⟪ LocallySmall {ℓ, κ, μ} 𝒞 ⟫
+
+pub mod LocallySmall where
+  mod _ {ℓ κ} {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} where
+    instance abbrev pub encodes {μ} : Enc (LocallySmall {ℓ, κ, μ} 𝒞)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {μ} : Mere (LocallySmall {ℓ, κ, μ} 𝒞)
+    mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ κ μ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (hom_small : (X Y : C) → Small {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y))
+      → LocallySmall {ℓ, κ, μ} 𝒞
+  mk hom_small = record { hom_small' = hom_small }
+
+  pub hom-Small {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : LocallySmall {ℓ, κ, μ} 𝒞⦄ (X Y : C)
+      → Small {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y)
+  hom-Small ⦃i⦄ = i.hom_small'
+
+pub from LocallySmall use encodes as LocallySmall-encodes, mere as LocallySmall-mere
+
+pub mod Quiver where
+  instance pub Hom-small {ℓ κ μ} :
+      (C : Type ℓ) ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ (X Y : C)
+      → Small {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y)
+  Hom-small C ⦃lsC⦄ X Y = lsC.hom_small' X Y
+
+pub from Quiver use Hom-small as Quiver-Hom-small
+
+pub mod Opposite where
+  instance pub locally_small {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → LocallySmall {ℓ, κ, μ} (𝒞 ᵒᵖᶜ)
+  locally_small C ⦃𝒞⦄ = LocallySmall.mk λ X Y. Small.of_Injective (Equiv.injective (op_equiv 𝒞 X Y))
+
+pub from Opposite use locally_small as Opposite-locally_small
+
+pub mod LocallySmall where
+  pub of_Faithful {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄
+      ⦃faiF : Functor.Faithful F⦄
+      → LocallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞
+  of_Faithful ⦃𝒞⦄ F = mk (dec (
+        in_all₂ λ X Y.
+          let s : Small {ℓ₂, ℓ₅} (X ⟶⟨ 𝒞 ⟩ Y) = Small.of_Injective (Functor.map-Injective F) in
+          enc s))
+
+  pub congr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (e : 𝒞 ≌ 𝒟)
+      → LocallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞 ↔ LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟
+  congr e = (λ x. of_Faithful e.inverse ⦃lsD = x⦄ ⦃faiF = Equivalence.faithful_inverse e⦄,
+      λ x. of_Faithful e.functor ⦃lsD = x⦄ ⦃faiF = Equivalence.faithful_functor e⦄)
+
+pub mod SmallModel where
+  instance pub locally_small {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+      ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄
+      → LocallySmall {μ, μ, ν} ⌜ SmallModel 𝒞 ⌝ₛ
+  locally_small C ⦃𝒞⦄ ⦃lsC⦄ = (LocallySmall.congr (equiv_small_model 𝒞)).0 lsC
+
+pub from SmallModel use locally_small as SmallModel-locally_small
+
+instance pub locally_small_self {ℓ κ} :
+    (C : Type ℓ) ⦃𝒞 : Category {ℓ, κ} C⦄ → LocallySmall {ℓ, κ, κ} 𝒞
+locally_small_self C ⦃𝒞⦄ =
+    LocallySmall.mk λ X Y. Small.intro (∣ (⟨ X ⟶⟨ 𝒞 ⟩ Y ⟩, Nonempty.intro (Equiv.refl _)) ∣₁)
+
+instance pub locally_small_of_univ_le {ℓ κ μ} :
+    (C : Type ℓ) ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃h : UnivLe {κ, μ}⦄ → LocallySmall {ℓ, κ, μ} 𝒞
+locally_small_of_univ_le C ⦃𝒞⦄ =
+    LocallySmall.mk λ X Y. mathlib.Basic.UnivLe.UnivLe-small (X ⟶⟨ 𝒞 ⟩ Y)
+
+pub mod LocallySmall where
+  pub max {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → LocallySmall {ℓ, κ, κ ⊔ μ} 𝒞
+  max ⦃𝒞⦄ = mk λ X Y. Small.max {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y)
+
+pub locally_small_of_essentially_small {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃esC : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+    → LocallySmall {ℓ, κ, μ} 𝒞
+locally_small_of_essentially_small C ⦃𝒞⦄ =
+    (LocallySmall.congr (equiv_small_model 𝒞)).1 (locally_small_self _)
+
+-- We define a type synonym `ShrinkHoms C` for `C`. When we have `LocallySmall {ℓ, κ, μ} 𝒞`, we'll
+-- put a `Category {ℓ, μ}` structure on `ShrinkHoms C`.
+unfoldable pub ShrinkHoms {ℓ} : (C : Type ℓ) → Type ℓ
+ShrinkHoms C = C
+
+pub mod ShrinkHoms where
+  instance unfoldable abbrev pub coded {ℓ} : {C : Type ℓ} ⦃cC : Coded C⦄ → Coded (ShrinkHoms C)
+  unfolding ShrinkHoms
+  coded ⦃cC⦄ = cC
+
+  unfoldable abbrev pub wrap {ℓ} : {C : Type ℓ} (x : C) → ShrinkHoms C
+  unfolding ShrinkHoms
+  wrap x = x
+
+  -- The explicit translation from `C` to `ShrinkHoms C`.
+  abbrev pub to_shrink_homs {ℓ} : {C' : Type ℓ} (X : C') → ShrinkHoms C'
+  to_shrink_homs X = wrap X
+
+  unfoldable abbrev pub unwrap {ℓ} : {C : Type ℓ} (x : ShrinkHoms C) → C
+  unfolding ShrinkHoms
+  unwrap x = x
+
+  -- The explicit translation from `ShrinkHoms C` to `C`.
+  abbrev pub from_shrink_homs {ℓ} : {C' : Type ℓ} (X : ShrinkHoms C') → C'
+  from_shrink_homs X = unwrap X
+
+  mod _ {ℓ} {C' : Type ℓ} ⦃cC' : Coded C'⦄ where
+    pub to_from : (X : C') → from_shrink_homs (to_shrink_homs X) ≡ X
+    unfolding ShrinkHoms
+    to_from X = refl
+
+    pub from_to : (X : ShrinkHoms C') → to_shrink_homs (from_shrink_homs X) ≡ X
+    unfolding ShrinkHoms
+    from_to X = refl
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ where
+    abbrev pub category : Category {ℓ, μ} (ShrinkHoms C)
+    category = record {
+      to_category_struct = record {
+        to_quiver = record { Hom = λ X Y. ⟨ Shrink (H X Y) ⟩ };
+        id = λ X. ⇑ (⟦ equiv_shrink {κ, μ} (H X X) ⟧ (𝟙⟨ 𝒞 ⟩ (from_shrink_homs X)));
+        comp = λ X Y Z f g. ⇑ (
+            ⟦ equiv_shrink {κ, μ} (H X Z) ⟧ (
+              ⟦ Equiv.symm (equiv_shrink {κ, μ} (H X Y)) ⟧ (⇓ f)
+              ≫ ⟦ Equiv.symm (equiv_shrink {κ, μ} (H Y Z)) ⟧ (⇓ g)));
+      };
+      id_comp' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ X Y f.
+            in_eq (simp (Equiv.symm_apply_apply, Category.id-comp, Equiv.apply_symm_apply) refl);
+      comp_id' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ X Y f.
+            in_eq (simp (Equiv.symm_apply_apply, Category.comp-id, Equiv.apply_symm_apply) refl);
+      assoc' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ W X Y Z f g h. in_eq (simp (Equiv.symm_apply_apply, Category.assoc) refl);
+    }
+      where
+        H : ShrinkHoms C → ShrinkHoms C → Type κ
+        H X Y = from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Y
+
+    pub id_def : (X : ShrinkHoms C)
+        → ⇓ (𝟙⟨ category ⟩ X)
+          ≡ ⟦ equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs X) ⟧
+              (𝟙⟨ 𝒞 ⟩ (from_shrink_homs X))
+    unfolding CategoryStruct-id DFunLike.coe
+    id_def X = refl
+
+    pub comp_def :
+        {X Y Z : ShrinkHoms C} (f : Shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Y))
+        (g : Shrink {κ, μ} (from_shrink_homs Y ⟶⟨ 𝒞 ⟩ from_shrink_homs Z))
+        → ⇓ (⇑ {F = X ⟶⟨ category ⟩ Y} f ≫⟨ category ⟩ ⇑ {F = Y ⟶⟨ category ⟩ Z} g)
+          ≡ ⟦ equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Z) ⟧ (
+              ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Y)) ⟧ f
+              ≫ ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs Y ⟶⟨ 𝒞 ⟩ from_shrink_homs Z)) ⟧
+                  g)
+    unfolding CategoryStruct-comp DFunLike.coe
+    comp_def f g = refl
+
+  unfoldable abbrev pub functor-cast_to_hom {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃lsα : LocallySmall {ℓ, κ, μ} catα⦄
+      {a b : α} (x : Shrink {κ, μ} (a ⟶⟨ catα ⟩ b))
+      → to_shrink_homs a ⟶⟨ category α ⦃lsC = lsα⦄ ⟩ to_shrink_homs b
+  unfolding ShrinkHoms
+  functor-cast_to_hom x = ⇑ x
+
+  pub functor-map-comp {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → functor-cast_to_hom (⟦ equiv_shrink {κ, μ} (X ⟶⟨ 𝒞 ⟩ Z) ⟧ (f ≫ g))
+        ≐ functor-cast_to_hom (⟦ equiv_shrink {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y) ⟧ f)
+          ≫⟨ category C ⟩ functor-cast_to_hom (⟦ equiv_shrink {κ, μ} (Y ⟶⟨ 𝒞 ⟩ Z) ⟧ g)
+  functor-map-comp C _ _ _ _ _ =
+      unfold CategoryStruct-comp ShrinkHoms in in_eq (simp Equiv.symm_apply_apply)
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ where
+    pub functor-map-id :
+        let instance i𝒞 = 𝒞 in
+        (X : C)
+        → functor-cast_to_hom (⟦ equiv_shrink {κ, μ} (X ⟶⟨ 𝒞 ⟩ X) ⟧ (𝟙⟨ 𝒞 ⟩ X))
+          ≐ 𝟙⟨ category C ⟩ (to_shrink_homs X)
+    functor-map-id _ = unfold ShrinkHoms in unfold CategoryStruct-id in in_refl
+
+    -- Implementation of `ShrinkHoms.equivalence`.
+    abbrev pub functor : 𝒞 ⥤ category {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄
+    functor =
+        let instance i𝒞 = 𝒞 in
+        record {
+          obj = to_shrink_homs;
+          map = λ X Y f. functor-cast_to_hom (⟦ equiv_shrink {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y) ⟧ f);
+          map_id' = functor-map-id;
+          map_comp' = functor-map-comp C;
+        }
+
+  unfoldable abbrev pub functor-map-cast {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃lsα : LocallySmall {ℓ, κ, μ} catα⦄
+      {a b : α}
+      (x : (functor catα ⦃lsC = lsα⦄).obj a
+        ⟶⟨ category α ⦃lsC = lsα⦄ ⟩ (functor catα ⦃lsC = lsα⦄).obj b)
+      → Shrink {κ, μ} (a ⟶⟨ catα ⟩ b)
+  unfolding ShrinkHoms
+  functor-map-cast x = ⇓ x
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ where
+    pub functor-map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → functor-map-cast (functor 𝒞 $₁ f) ≡ ⟦ equiv_shrink {κ, μ} (X ⟶⟨ 𝒞 ⟩ Y) ⟧ f
+    functor-map f = unfold ShrinkHoms in refl
+
+    pub functor-obj : (X : C) → (functor {ℓ, κ, μ} 𝒞).obj X ≡ to_shrink_homs X
+    functor-obj X = refl
+
+    pub inverse-map-id : (X : ShrinkHoms C)
+        → ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs X)) ⟧
+            (⇓ (𝟙⟨ category C ⦃lsC = lsC⦄ ⟩ X))
+          ≐ 𝟙⟨ 𝒞 ⟩ (from_shrink_homs X)
+    unfolding CategoryStruct-id
+    inverse-map-id X = in_eq (Equiv.symm_apply_apply _ _)
+
+    pub inverse-map-comp :
+        (X Y Z : ShrinkHoms C) (f : X ⟶⟨ category C ⟩ Y) (g : Y ⟶⟨ category C ⦃𝒞 = 𝒞⦄ ⟩ Z)
+        → ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Z)) ⟧
+            (⇓ (f ≫⟨ category C ⦃𝒞 = 𝒞⦄ ⟩ g))
+          ≐ ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Y)) ⟧
+              (⇓ f)
+            ≫ ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs Y ⟶⟨ 𝒞 ⟩ from_shrink_homs Z)) ⟧
+                (⇓ g)
+    unfolding CategoryStruct-comp
+    inverse-map-comp X Y Z f g = in_eq (Equiv.symm_apply_apply _ _)
+
+  -- Implementation of `ShrinkHoms.equivalence`.
+  abbrev pub inverse {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → category {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄ ⥤ 𝒞
+  inverse {C} 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = from_shrink_homs;
+        map = λ X Y f.
+            ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Y)) ⟧
+              (⇓ f);
+        map_id' = inverse-map-id C;
+        map_comp' = inverse-map-comp C;
+      }
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ where
+    pub inverse-obj : (X : ShrinkHoms C) → (inverse {ℓ, κ, μ} 𝒞).obj X ≡ from_shrink_homs X
+    inverse-obj X = refl
+
+    pub inverse-map : {X Y : ShrinkHoms C} (f : X ⟶⟨ category C ⟩ Y)
+        → inverse 𝒞 $₁ f
+          ≡ ⟦ Equiv.symm (equiv_shrink {κ, μ} (from_shrink_homs X ⟶⟨ 𝒞 ⟩ from_shrink_homs Y)) ⟧
+              (⇓ f)
+    inverse-map f = refl
+
+unfoldable pub from ShrinkHoms use coded as ShrinkHoms-coded
+
+pub mod Iso where
+  unfoldable abbrev pub cast_shrink_homs_obj {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃lsα : LocallySmall {ℓ, κ, μ} catα⦄
+      {a : ShrinkHoms α}
+      (x : (ShrinkHoms.inverse catα ⦃lsC = lsα⦄ ⋙ ShrinkHoms.functor catα ⦃lsC = lsα⦄).obj a
+        ≅⟨ ShrinkHoms.category α ⦃lsC = lsα⦄ ⟩
+          (ShrinkHoms.inverse catα ⦃lsC = lsα⦄ ⋙ ShrinkHoms.functor catα ⦃lsC = lsα⦄).obj a)
+      → (ShrinkHoms.inverse catα ⦃lsC = lsα⦄ ⋙ ShrinkHoms.functor catα ⦃lsC = lsα⦄).obj a
+        ≅⟨ ShrinkHoms.category α ⦃lsC = lsα⦄ ⟩ (𝟭 (ShrinkHoms.category α ⦃lsC = lsα⦄)).obj a
+  unfolding ShrinkHoms
+  cast_shrink_homs_obj x = x
+
+pub mod ShrinkHoms where
+  pub equivalence-counit_iso_naturality {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → let instance i = category C ⦃𝒞 = 𝒞⦄ ⦃lsC = lsC⦄ in
+        (X Y : ShrinkHoms C) (f : X ⟶⟨ category C ⦃𝒞 = 𝒞⦄ ⦃lsC = lsC⦄ ⟩ Y)
+        → (inverse 𝒞 ⦃lsC = lsC⦄ ⋙ functor 𝒞 ⦃lsC = lsC⦄) $₁ f
+            ≫ (Iso.cast_shrink_homs_obj ⦃catα = 𝒞⦄ ⦃lsα = lsC⦄ {a = Y} (
+                Iso.refl
+                  (category C ⦃𝒞 = 𝒞⦄)
+                  ((inverse 𝒞 ⦃lsC = lsC⦄ ⋙ functor 𝒞 ⦃lsC = lsC⦄).obj Y))).hom
+          ≐ (Iso.cast_shrink_homs_obj ⦃catα = 𝒞⦄ ⦃lsα = lsC⦄ {a = X} (
+              Iso.refl
+                (category C ⦃𝒞 = 𝒞⦄)
+                ((inverse 𝒞 ⦃lsC = lsC⦄ ⋙ functor 𝒞 ⦃lsC = lsC⦄).obj X))).hom
+            ≫ 𝟭 (category C ⦃𝒞 = 𝒞⦄ ⦃lsC = lsC⦄) $₁ f
+  unfolding ShrinkHoms
+  equivalence-counit_iso_naturality C _ _ _ =
+      in_eq (simp (Equiv.apply_symm_apply, Category.comp-id, Category.id-comp))
+
+pub mod Iso where
+  unfoldable abbrev pub cast_shrink_homs {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃lsα : LocallySmall {ℓ, κ, μ} catα⦄
+      {a : α} (x : (𝟭 catα).obj a ≅⟨ catα ⟩ (𝟭 catα).obj a)
+      → (𝟭 catα).obj a
+        ≅⟨ catα ⟩ (ShrinkHoms.functor catα ⦃lsC = lsα⦄ ⋙ ShrinkHoms.inverse catα).obj a
+  unfolding ShrinkHoms
+  cast_shrink_homs x = x
+
+pub mod ShrinkHoms where
+  pub equivalence-naturality {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ (X Y : C)
+      (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → 𝟭 𝒞 $₁ f ≫ (Iso.cast_shrink_homs ⦃lsα = lsC⦄ (Iso.refl 𝒞 ((𝟭 𝒞).obj Y))).hom
+        ≐ (Iso.cast_shrink_homs ⦃lsα = lsC⦄ {a = X} (Iso.refl 𝒞 ((𝟭 𝒞).obj X))).hom
+          ≫ (functor 𝒞 ⦃lsC = lsC⦄ ⋙ inverse 𝒞) $₁ f
+  equivalence-naturality C _ _ _ =
+      unfold ShrinkHoms in
+      in_eq (of_true (simp (Category.comp-id, Equiv.symm_apply_apply, Category.id-comp, eq_self)))
+
+  -- The categorical equivalence between `C` and `ShrinkHoms C`, when `C` is locally small.
+  abbrev pub equivalence {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → 𝒞 ≌ category {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄
+  equivalence {C} 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      let instance ilsC = category {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄ in
+      record {
+        functor = functor 𝒞;
+        inverse = inverse 𝒞;
+        unit_iso =
+            NatIso.of_components (λ x. Iso.cast_shrink_homs {ℓ, κ, μ} (Iso.refl 𝒞 ((𝟭 𝒞).obj x)))
+              (equivalence-naturality C);
+        counit_iso =
+            NatIso.of_components
+              (λ x.
+                Iso.cast_shrink_homs_obj {a = x} (
+                  Iso.refl (category C ⦃𝒞 = 𝒞⦄)
+                    ((inverse {ℓ, κ, μ} 𝒞 ⋙ functor {ℓ, κ, μ} 𝒞).obj x)))
+              (equivalence-counit_iso_naturality {ℓ, κ, μ} C);
+        functor_unit_iso_comp' =
+            unfold CategoryStruct-comp CategoryStruct-id ShrinkHoms in
+            λ _. in_eq (simp (Equiv.symm_apply_apply, Category.comp-id));
+      }
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ where
+    pub equivalence-unit_iso :
+        (equivalence {ℓ, κ, μ} 𝒞).unit_iso
+        ≡ NatIso.of_components
+            (λ x. Iso.cast_shrink_homs {ℓ, κ, μ} (Iso.refl 𝒞 ((𝟭 𝒞).obj x)))
+            unfold ShrinkHoms in
+              λ _ _ _. in_eq (simp (Category.comp-id, Equiv.symm_apply_apply, Category.id-comp))
+    equivalence-unit_iso = refl
+
+    pub equivalence-functor : (equivalence {ℓ, κ, μ} 𝒞).functor ≡ functor 𝒞
+    equivalence-functor = refl
+
+    pub equivalence-counit_iso :
+        let instance i = category {ℓ, κ, μ} C in
+        (equivalence {ℓ, κ, μ} 𝒞).counit_iso
+        ≡ NatIso.of_components
+            (λ x.
+              Iso.cast_shrink_homs_obj
+                (Iso.refl (category C) ((inverse {ℓ, κ, μ} 𝒞 ⋙ functor {ℓ, κ, μ} 𝒞).obj x)))
+            (equivalence-counit_iso_naturality {ℓ, κ, μ} C)
+    equivalence-counit_iso = refl
+
+    pub equivalence-inverse : (equivalence {ℓ, κ, μ} 𝒞).inverse ≡ inverse 𝒞
+    equivalence-inverse = refl
+
+  instance pub is_equivalence_functor {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → Functor.IsEquivalence ⦃𝒟 = _⦄ (functor {ℓ, κ, μ} 𝒞)
+  is_equivalence_functor C ⦃𝒞⦄ = Equivalence.is_equivalence_functor ⦃𝒟 = _⦄ (equivalence 𝒞)
+
+  instance pub is_equivalence_inverse {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → Functor.IsEquivalence ⦃𝒞 = _⦄ (inverse {ℓ, κ, μ} 𝒞)
+  is_equivalence_inverse C ⦃𝒞⦄ = Equivalence.is_equivalence_inverse ⦃𝒟 = _⦄ (equivalence 𝒞)
+
+  mod _ {ℓ} {T : Type ℓ} ⦃cT : Coded T⦄ where
+    instance abbrev pub unique : ⦃uqT : Unique T⦄ → Unique (ShrinkHoms T)
+    unique ⦃uqT⦄ = record {
+      to_inhabited = record { default = to_shrink_homs default };
+      uniq' = unfold ShrinkHoms in λ x. in_eq (ap from_shrink_homs (Unique.uniq uqT x));
+    }
+
+    pub is_discrete {κ μ} : ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃disT : CategoryTheory.IsDiscrete 𝒯⦄
+        → let instance i = univ_le_of_max {κ, μ ⊔ κ} in
+          CategoryTheory.IsDiscrete {ℓ, μ ⊔ κ} (category T ⦃𝒞 = 𝒯⦄)
+    unfolding ShrinkHoms
+    is_discrete ⦃𝒯⦄ =
+        let instance j = univ_le_of_max {κ, μ ⊔ κ} in
+        CategoryTheory.IsDiscrete.mk ⦃𝒞 = _⦄
+          (λ X Y.
+            Subsingleton.intro λ a b.
+              in_eq (ap ⇑ (Shrink.ext (Subsingleton.elim (inverse 𝒯 $₁ a) (inverse 𝒯 $₁ b)))))
+          λ X Y f. in_eq (CategoryTheory.IsDiscrete.eq_of_hom (inverse 𝒯 $₁ f))
+
+pub from ShrinkHoms use
+    is_equivalence_functor as ShrinkHoms-is_equivalence_functor,
+    is_equivalence_inverse as ShrinkHoms-is_equivalence_inverse, unique as ShrinkHoms-unique
+
+pub mod CategoryTheory where
+  pub mod Shrink where
+    instance abbrev pub category {ℓ κ μ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃smallC : Small {ℓ, μ} C⦄
+        → Category {μ, κ} (Root.Shrink C)
+    category C ⦃𝒞⦄ ⦃smallC⦄ = record {
+      to_category_struct = record {
+        to_quiver = record {
+          Hom = λ a a'.
+              ⟨ InducedCategory.Hom' 𝒞 {F = ⟦ Equiv.symm (equiv_shrink C ⦃smallα = smallC⦄) ⟧} a
+                a' ⟩;
+        };
+        id = λ X. ⇑ (InducedCategory.Hom.mk
+              (𝟙⟨ 𝒞 ⟩ (⟦ Equiv.symm (equiv_shrink C ⦃smallα = smallC⦄) ⟧ X)));
+        comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
+      };
+      id_comp' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ _ _ f. in_eq (ap (λ k. ⇑ (InducedCategory.Hom.mk k)) (Category.id-comp (⇓ f).hom));
+      comp_id' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ _ _ f. in_eq (ap (λ k. ⇑ (InducedCategory.Hom.mk k)) (Category.comp-id (⇓ f).hom));
+      assoc' =
+          unfold CategoryStruct-comp in
+          λ _ _ _ _ f g h.
+            in_eq (
+              ap (λ k. ⇑ (InducedCategory.Hom.mk k))
+                (Category.assoc (⇓ f).hom (⇓ g).hom (⇓ h).hom));
+    }
+
+    -- The categorical equivalence between `C` and `Shrink C`, when `C` is small.
+    unfoldable pub equivalence {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃smallC : Small {ℓ, μ} C⦄
+        → 𝒞 ≌ category {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄
+    unfolding CategoryStruct-comp CategoryStruct-id
+    equivalence {C} 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        let instance iS = category {ℓ, κ, μ} C in
+        let instance iI =
+          InducedCategory.category ⦃𝒟 = 𝒞⦄ {F = ⟦ Equiv.symm (equiv_shrink {ℓ, μ} C) ⟧} in
+        let e =
+          Equivalence.symm ⦃𝒞 = _⦄ ⦃𝒟 = 𝒞⦄ (Equivalence.induced 𝒞 (Equiv.symm (equiv_shrink C))) in
+        record {
+          functor = record {
+            obj = λ X. (e.functor.obj X).out;
+            map = λ _ _ f. ⇑ (⇓ (e.functor $₁ f));
+            map_id' = λ X. in_eq λ i. ⇑ (⇓ (out_eq (e.functor.map_id' X) i));
+            map_comp' = λ X Y Z f g. in_eq λ i. ⇑ (⇓ (out_eq (e.functor.map_comp' X Y Z f g) i));
+          };
+          inverse = record {
+            obj = λ X. e.inverse.obj (InducedCategory.wrap X);
+            map = λ _ _ f. e.inverse $₁ ⇑ (⇓ f);
+            map_id' = λ _. in_refl;
+            map_comp' = λ _ _ _ _ _. in_refl;
+          };
+          unit_iso = record {
+            hom = ⇑ (record {
+              app = (⇓ e.unit_iso.hom).app;
+              naturality' = (⇓ e.unit_iso.hom).naturality';
+            });
+            inv = ⇑ (record {
+              app = (⇓ e.unit_iso.inv).app;
+              naturality' = (⇓ e.unit_iso.inv).naturality';
+            });
+            hom_inv_id' = in_eq (NatTrans.ext'
+                  (fun_ext λ X. ap (λ t. (⇓ t).app X) (out_eq e.unit_iso.hom_inv_id')));
+            inv_hom_id' = in_eq (NatTrans.ext'
+                  (fun_ext λ X. ap (λ t. (⇓ t).app X) (out_eq e.unit_iso.inv_hom_id')));
+          };
+          counit_iso = record {
+            hom = ⇑ (record {
+              app = λ X. ⇑ (⇓ ((⇓ e.counit_iso.hom).app (InducedCategory.wrap X)));
+              naturality' = in_all₃ λ X Y f. in_eq λ i. ⇑ (⇓ (
+                    NatTrans.naturality (⇓ e.counit_iso.hom) {X = InducedCategory.wrap X}
+                      {Y = InducedCategory.wrap Y} (⇑ (⇓ f)) i));
+            });
+            inv = ⇑ (record {
+              app = λ X. ⇑ (⇓ ((⇓ e.counit_iso.inv).app (InducedCategory.wrap X)));
+              naturality' = in_all₃ λ X Y f. in_eq λ i. ⇑ (⇓ (
+                    NatTrans.naturality (⇓ e.counit_iso.inv) {X = InducedCategory.wrap X}
+                      {Y = InducedCategory.wrap Y} (⇑ (⇓ f)) i));
+            });
+            hom_inv_id' = in_eq (NatTrans.ext' (
+                  fun_ext λ X i.
+                    ⇑ (⇓ ((⇓ (out_eq e.counit_iso.hom_inv_id' i)).app (InducedCategory.wrap X)))));
+            inv_hom_id' = in_eq (NatTrans.ext' (
+                  fun_ext λ X i.
+                    ⇑ (⇓ ((⇓ (out_eq e.counit_iso.inv_hom_id' i)).app (InducedCategory.wrap X)))));
+          };
+          functor_unit_iso_comp' = λ X. in_eq λ i. ⇑ (⇓ (out_eq (e.functor_unit_iso_comp' X) i));
+        }
+
+    instance pub locally_small {ℓ κ μ ν} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃smallC : Small {ℓ, μ} C⦄
+        ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄
+        → LocallySmall {μ, κ, ν} (category C)
+    locally_small C ⦃𝒞⦄ =
+        LocallySmall.of_Faithful (equivalence 𝒞).inverse
+          ⦃faiF = Equivalence.faithful_inverse (equivalence 𝒞)⦄
+
+  from Shrink use category as Shrink-category, locally_small as Shrink-locally_small
+
+pub from CategoryTheory.Shrink use
+    category as CategoryTheory-Shrink-category, locally_small as CategoryTheory-Shrink-locally_small
+
+pub mod EssentiallySmall where
+  -- A category is essentially small if and only if
+  -- the underlying type of its skeleton (i.e. the "set" of isomorphism classes) is small,
+  -- and it is locally small.
+  pub iff {ℓ κ μ} : (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      → EssentiallySmall {ℓ, κ, μ} 𝒞 ↔ Small {ℓ, μ} (Skeleton 𝒞) × LocallySmall {ℓ, κ, μ} 𝒞
+  iff C ⦃𝒞⦄ =
+      (λ h.
+          (obtain₂ (equiv-SmallCategory ⦃i = h⦄) λ S.
+              let instance cS = S.coded in
+              λ 𝒮 h. nonempty_elim h λ e. Small.intro (
+                ∣ (⟨◌⟩ (Skeleton 𝒮) ⦃c = Skeleton.coded⦄,
+                  Nonempty.intro (Equivalence.skeleton_equiv ⦃𝒟 = 𝒮⦄ e)) ∣₁),
+            locally_small_of_essentially_small C ⦃esC = h⦄),
+        λ (l, L).
+          let instance iL = ShrinkHoms.category C ⦃lsC = L⦄ in
+          obtain (Small.equiv-Small ⦃i = l⦄) λ S.
+            let instance cS = S.coded in
+            λ h. nonempty_elim h λ e.
+              let equiv = Equiv.symm (
+                Equiv.trans
+                  (Equiv.symm (Equivalence.skeleton_equiv (ShrinkHoms.equivalence 𝒞 ⦃lsC = L⦄)))
+                  e) in
+              let instance ce = InducedCategory.coded {F = ⟦ equiv ⟧} in
+              let instance ie = InducedCategory.category {μ, ℓ, μ} {F = ⟦ equiv ⟧} in
+              intro (
+                witness₂ ⟨ InducedCategory (Skeleton iL) ⟦ equiv ⟧ ⟩
+                  (InducedCategory.category {F = ⟦ equiv ⟧})
+                  (Nonempty.intro (
+                    Equivalence.trans (ShrinkHoms.equivalence 𝒞 ⦃lsC = L⦄) (
+                      Equivalence.trans (Equivalence.symm (skeleton_equivalence iL)) (
+                        Equivalence.symm (
+                          Functor.as_equivalence
+                            (induced_functor (Skeleton.category (ShrinkHoms C)) ⟦ equiv ⟧)
+                            ⦃equF = Equivalence.induced_functor_of_equiv equiv⦄)))))))
+
+instance pub essentially_small_of_small_of_locally_small {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃smallC : Small {ℓ, μ} C⦄
+    ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+    → EssentiallySmall {ℓ, κ, μ} 𝒞
+essentially_small_of_small_of_locally_small C ⦃𝒞⦄ ⦃lsC⦄ =
+    (EssentiallySmall.iff C).1
+      (Small.of_Surjective {f = to_skeleton 𝒞}
+          (Surjective.fold λ X. ∣ ((from_skeleton 𝒞).obj X, to_skeleton-from_skeleton-obj X) ∣₁),
+        lsC)
+
+instance pub small_skeleton_of_essentially_small {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃h : EssentiallySmall {ℓ, κ, μ} 𝒞⦄
+    → Small {ℓ, μ} (Skeleton 𝒞)
+small_skeleton_of_essentially_small C ⦃h⦄ = ((EssentiallySmall.iff C).0 h).0
+
+pub mod EssentiallySmall where
+  pub of_fully_Faithful {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃esD : EssentiallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄
+      ⦃fullF : Functor.Full F⦄ ⦃faiF : Functor.Faithful F⦄
+      → EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞
+  of_fully_Faithful {D} F = (iff _).1 (Small.of_Injective (Functor.map_skeleton-Injective F),
+      LocallySmall.of_Faithful F ⦃lsD = locally_small_of_essentially_small D⦄)
+
+instance pub locally_small_full_subcategory {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+    (P : ObjectProperty (𝒞 ˢᵗ))
+    → LocallySmall {ℓ, κ, μ} (FullSubcategoryᶜ 𝒞 P)
+locally_small_full_subcategory C ⦃𝒞⦄ P = LocallySmall.of_Faithful (ObjectProperty.ι 𝒞 P)
+
+instance pub essentially_small_full_subcategory_mem {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (s : Set C) ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+    ⦃smalls : Small {ℓ, μ} (↥ s)⦄
+    → EssentiallySmall {ℓ, κ, μ} (FullSubcategoryᶜ 𝒞 (◌∈ᵖ s))
+essentially_small_full_subcategory_mem C ⦃𝒞⦄ s =
+    essentially_small_of_small_of_locally_small (ObjectProperty.FullSubcategory 𝒞 (◌∈ᵖ s))
+      ⦃smallC = Small.of_Injective {β = ↥ s}
+        {f = λ x. (x.obj, ObjectProperty.FullSubcategory.property x)}
+        (Injective.fold λ a b e. ObjectProperty.FullSubcategory.ext (ap (λ z. z.0) e))⦄
+
+-- Any thin category is locally small.
+instance pub locally_small_of_thin {ℓ κ μ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃thinC : Quiver.IsThin (𝒞 ᵠ)⦄ → LocallySmall {ℓ, κ, μ} 𝒞
+locally_small_of_thin ⦃𝒞⦄ ⦃thinC⦄ =
+    LocallySmall.mk λ X Y. small_subsingleton (X ⟶⟨ 𝒞 ⟩ Y) ⦃ssα = dec (thinC.out ⬝ X ⬝ Y)⦄
+
+pub mod EssentiallySmall where
+  -- A thin category is essentially small if and only if the underlying type of its skeleton is
+  -- small.
+  pub iff_of_IsThin {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃thinC : Quiver.IsThin (𝒞 ᵠ)⦄
+      → EssentiallySmall {ℓ, κ, μ} 𝒞 ↔ Small {ℓ, μ} (Skeleton 𝒞)
+  iff_of_IsThin {C} = (λ h. ((iff C).0 h).0, λ s. (iff C).1 (s, locally_small_of_thin))
+
+pub mod Discrete where
+  instance pub small {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃smallC : Small {ℓ, κ} C⦄ → Small {ℓ, κ} (Discrete C)
+  small C = Small.map discrete_equiv
+
+pub from Discrete use small as Discrete-small
+
+pub mod Arrow where
+  instance pub small {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃smallC : Small {ℓ, μ} C⦄
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      → Small {ℓ ⊔ κ, μ} (Arrow 𝒞)
+  small C ⦃𝒞⦄ ⦃lsC⦄ =
+      Small.of_Injective
+        ⦃smallβ = small_sigma _
+          ⦃smallβ = λ s. small_sigma _ ⦃smallβ = Quiver.Hom-small C ⦃lsC = lsC⦄ s⦄⦄⦄
+        (Injective.fold λ a b. ap g)
+    where
+      φ : Arrow 𝒞 → Sigma λ s. Sigma λ t. s ⟶⟨ 𝒞 ⟩ t
+      φ a = record { fst = a.left; snd = record { fst = a.right; snd = a.hom } }
+
+      g : Sigma (λ s. Sigma λ t. s ⟶⟨ 𝒞 ⟩ t) → Arrow 𝒞
+      g p = record { left = p.fst; right = p.snd.fst; hom = p.snd.snd }
+
+pub from Arrow use small as Arrow-small
 
 pub mod Functor where
-  -- The essential image of a functor `F` consists of those objects in the target category which are
-  -- isomorphic to an object in the image of the function `F.obj`. In other words, this is the
-  -- closure under isomorphism of the function `F.obj`.
-  -- This is the "non-evil" way of describing the image of a functor.
-  unfoldable pub ess_image {ℓ κ μ ν} :
-      {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-      → ObjectProperty (𝒟 ˢᵗ)
-  ess_image {C} ⦃𝒟⦄ F Y = ∃ᵖ λ (X : C). Nonemptyᵖ (F.obj X ≅⟨ 𝒟 ⟩ Y)
+  instance pub small {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃smallC : Small {ℓ₁, ℓ₃} C⦄
+      ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞⦄ {D : Type ℓ₄} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄
+      ⦃smallD : Small {ℓ₄, ℓ₃} D⦄ ⦃lsD : LocallySmall {ℓ₄, ℓ₅, ℓ₃} 𝒟⦄
+      → Small {ℓ₁ ⊔ ℓ₄ ⊔ ℓ₂ ⊔ ℓ₅, ℓ₃} (𝒞 ⥤ 𝒟)
+  small C ⦃lsC⦄ {D} ⦃𝒟⦄ ⦃lsD⦄ =
+      Small.of_Injective
+        ⦃smallβ = small_pi (λ _. Arrow 𝒟) ⦃smallα = Arrow.small C ⦃lsC = lsC⦄⦄
+          ⦃smallβ = λ _. Arrow.small D ⦃lsC = lsD⦄⦄⦄
+        {f = λ F f. Arrow.mk (F $₁ f.hom)}
+        (Injective.fold λ F G h.
+          ext (λ X. ap (λ a. a.left) (fun_ext⁻ h (Arrow.mk (𝟙ᶜ X))))
+            λ X Y f.
+              obtain₂ ((Arrow.mk-eq-mk_iff (F $₁ f) (G $₁ f)).0 (fun_ext⁻ h (Arrow.mk f)))
+                λ hX hY p. p)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} where
-    -- Get the witnessing object that `Y` is in the subcategory given by `F`.
-    unfoldable pub ess_image-witness {μ ν} :
-        ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {Y : D} (h : El (ess_image F Y))
-        → C
-    unfolding ess_image
-    ess_image-witness h = Exists.choose h
+  instance pub locally_small {ℓ κ μ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃lsA : LocallySmall {ℓ, κ, μ} 𝒜⦄
+      (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄
+      → LocallySmall {ℓ ⊔ κ ⊔ μ, κ ⊔ μ, μ} (𝒞 ⥤ᶜ 𝒜)
+  locally_small C = LocallySmall.mk λ P Q. Small.of_Injective (Injective.fold λ a b. NatTrans.ext')
 
-    pub iso_closure-eq-ess_image {μ ν} :
-        ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → ObjectProperty.iso_closure 𝒟 (◌∈ᵖ Set.range F.obj) ≡ ess_image F
-    unfolding ess_image Nonemptyᵖ ObjectProperty.iso_closure Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
-    iso_closure-eq-ess_image {F} = fun_ext λ X.
-        propext
-          (λ h. obtain (out_ex h) λ Y h1. obtain (out_ex h1) λ hm h2. obtain (out_ex hm) λ Z e.
-              in_ex Z (
-                Nonempty.cases_on h2
-                  λ i. Nonempty.intro (subst (λ W. W ≅⟨ _ ⟩ X) (sym (out_eq e)) (Iso.symm i))),
-            λ h. obtain (out_ex h) λ Z n.
-              in_ex (F.obj Z)
-                (in_ex (in_ex Z in_refl) (Nonempty.cases_on n λ i. Nonempty.intro (Iso.symm i))))
-
-    -- Extract the isomorphism between `F.obj (ess_image-witness h)` and `Y` itself.
-    unfoldable pub ess_image-get_iso {μ ν} :
-        ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {Y : D} (h : El (ess_image F Y))
-        → F.obj (ess_image-witness h) ≅⟨ 𝒟 ⟩ Y
-    unfolding ess_image ess_image-witness
-    ess_image-get_iso h = Classical.choice (Exists.choose_spec h)
-
-    mod _ {μ ν} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ where
-      -- Being in the essential image is a "hygienic" property: it is preserved under isomorphism.
-      pub ess_image-of_iso :
-          {F : 𝒞 ⥤ 𝒟} {Y Y' : D} (h : Y ≅⟨ 𝒟 ⟩ Y') (hY : El (ess_image F Y)) → El (ess_image F Y')
-      unfolding ess_image
-      ess_image-of_iso h hY =
-          in_exists (Exists.imp (λ X. Nonempty.map λ e. Iso.trans e h) (out_ex hY))
-
-      instance pub is_closed_under_isomorphisms_ess_image :
-          {F : 𝒞 ⥤ 𝒟} → ObjectProperty.IsClosedUnderIsomorphisms 𝒟 (ess_image F)
-      is_closed_under_isomorphisms_ess_image =
-          ObjectProperty.IsClosedUnderIsomorphisms.mk λ X Y. ess_image-of_iso
-
-      -- If `Y` is in the essential image of `F` then it is in the essential image of `F'` as long
-      -- as `F ≅ F'`.
-      pub ess_image-of_nat_iso :
-          {F F' : 𝒞 ⥤ 𝒟} (h : F ≅ᶠ F') {Y : D} (hY : El (ess_image F Y)) → El (ess_image F' Y)
-      unfolding ess_image
-      ess_image-of_nat_iso h hY =
-          in_exists
-            (Exists.imp (λ X. Nonempty.map (Iso.trans (Iso.symm (Iso.app h X)))) (out_ex hY))
-
-      -- Isomorphic functors have equal essential images.
-      pub ess_image-eq_of_nat_iso : {F F' : 𝒞 ⥤ 𝒟} (h : F ≅ᶠ F') → ess_image F ≡ ess_image F'
-      ess_image-eq_of_nat_iso h =
-          fun_ext λ Y. propext (ess_image-of_nat_iso h, ess_image-of_nat_iso (Iso.symm h))
-
-      -- An object in the image is in the essential image.
-      pub obj-mem-ess_image : (F : 𝒟 ⥤ 𝒞) (Y : D) → El (ess_image F (F.obj Y))
-      unfolding ess_image
-      obj-mem-ess_image F Y = in_ex Y (Nonempty.intro (Iso.refl 𝒞 (F.obj Y)))
-
-  -- The essential image of a functor, interpreted as a full subcategory of the target category.
-  abbrev pub EssImageSubcategory {ℓ κ μ ν} :
-      {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Type κ
-  EssImageSubcategory ⦃𝒟⦄ F = ObjectProperty.FullSubcategory 𝒟 (ess_image F)
-
-  pub mod EssImageSubcategory where
-    abbrev pub coded {ℓ κ μ ν} :
-        {C : Type ℓ} {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟}
-        → Coded (EssImageSubcategory F)
-    coded = ObjectProperty.FullSubcategory.coded
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
-    pub ess_image_ext :
-        {X Y : EssImageSubcategory F} (f g : X ⟶⟨ FullSubcategoryᶜ 𝒟 (ess_image F) ⟩ Y)
-        (h : ObjectProperty.ι 𝒟 (ess_image F) $₁ f ≡ ObjectProperty.ι 𝒟 (ess_image F) $₁ g)
-        → f ≡ g
-    ess_image_ext f g h = grind map-Injective
-
-    -- Given a functor `F : 𝒞 ⥤ 𝒟`, we have an (essentially surjective) functor from `C` to the
-    -- essential image of `F`.
-    abbrev pub to_ess_image : 𝒞 ⥤ FullSubcategoryᶜ 𝒟 (ess_image F)
-    to_ess_image = ObjectProperty.lift (ess_image F) F (obj-mem-ess_image F)
-
-    pub to_ess_image-map-hom : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (⇓ (to_ess_image $₁ f)).hom ≡ F $₁ f
-    to_ess_image-map-hom f = refl
-
-    pub to_ess_image-obj-obj : (X : C) → (to_ess_image.obj X).obj ≡ F.obj X
-    to_ess_image-obj-obj X = refl
-
-    -- The functor `F` factorizes through its essential image, where the first functor is
-    -- essentially surjective and the second is fully faithful.
-    unfoldable pub to_ess_image_comp_ι : to_ess_image ⋙ ObjectProperty.ι 𝒟 (ess_image F) ≅ᶠ F
-    to_ess_image_comp_ι = ObjectProperty.lift_comp_ι_iso (ess_image F) F (obj-mem-ess_image F)
-
-    pub to_ess_image_comp_ι-inv-app : (X : C) → (⇓ to_ess_image_comp_ι.inv).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    unfolding CategoryStruct-id to_ess_image_comp_ι ObjectProperty.lift_comp_ι_iso
-    to_ess_image_comp_ι-inv-app X = refl
-
-    pub to_ess_image_comp_ι-hom-app : (X : C) → (⇓ to_ess_image_comp_ι.hom).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    unfolding CategoryStruct-id to_ess_image_comp_ι ObjectProperty.lift_comp_ι_iso
-    to_ess_image_comp_ι-hom-app X = refl
-
-  -- A functor `F : 𝒞 ⥤ 𝒟` is essentially surjective if every object of `D` is in the essential
-  -- image of `F`. In other words, for every `Y : D`, there is some `X : C` with `F.obj X ≅ Y`.
-  pub record EssSurj {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type κ where
-    -- All the objects of the target category are in the essential image.
-    pub mem_ess_image' : (Y : D) → El (ess_image F Y)
-
-  abbrev pub EssSurjᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
-  EssSurjᵖ F = ⟪ EssSurj F ⟫
-
-  pub mod EssSurj where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (EssSurj F)
-      encodes = by_prf λ x _ _. x
-
-      pub mk : (mem_ess_image : (Y : D) → El (ess_image F Y)) → EssSurj F
-      mk mem_ess_image = record { mem_ess_image' = mem_ess_image }
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ where
-      pub mem-ess_image : (F : 𝒞 ⥤ 𝒟) ⦃i : EssSurj F⦄ (Y : D) → El (ess_image F Y)
-      mem-ess_image F ⦃i⦄ Y = i.mem_ess_image' Y
-
-      instance pub to_ess_image : {F : 𝒞 ⥤ 𝒟} → EssSurj (Functor.to_ess_image F)
-      unfolding ess_image
-      to_ess_image {F} = mk λ Y.
-          in_ex (ess_image-witness {F = F} Y.property')
-            (Nonempty.intro (ObjectProperty.iso_mk (ess_image F) (ess_image-get_iso Y.property')))
-
-      pub of_surj : {F : 𝒞 ⥤ 𝒟} (h : Surjective F.obj) → EssSurj F
-      of_surj {F} h = mk λ Y.
-          obtain (Surjective.unfold h Y)
-            λ X e. subst (λ z. El (ess_image F z)) e (obj-mem-ess_image F X)
-
-  from EssSurj use encodes as EssSurj-encodes, to_ess_image as EssSurj-to_ess_image
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃esF : EssSurj F⦄ (Y : D) where
-    -- Given an essentially surjective functor, we can find a preimage for every object `Y` in the
-    -- codomain. Applying the functor to this preimage will yield an object isomorphic to `Y`, see
-    -- `Functor.obj_obj_preimage_iso`.
-    unfoldable pub obj_preimage : C
-    obj_preimage = ess_image-witness (esF.mem_ess_image' Y)
-
-    -- Applying an essentially surjective functor to a preimage of `Y` yields an object that is
-    -- isomorphic to `Y`.
-    unfoldable pub obj_obj_preimage_iso : F.obj obj_preimage ≅⟨ 𝒟 ⟩ Y
-    unfolding obj_preimage
-    obj_obj_preimage_iso = ess_image-get_iso (esF.mem_ess_image' Y)
-
-  pub mod Faithful where
-    -- The induced functor of a faithful functor is faithful.
-    instance pub to_ess_image {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃faiF : Faithful F⦄
-        → Faithful (Functor.to_ess_image F)
-    to_ess_image F =
-        ObjectProperty.faithful_full_subcategory_lift (ess_image F) F (obj-mem-ess_image F)
-
-  from Faithful use to_ess_image as Faithful-to_ess_image
-
-  pub mod Full where
-    -- The induced functor of a full functor is full.
-    instance pub to_ess_image {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃fullF : Full F⦄
-        → Full (Functor.to_ess_image F)
-    to_ess_image F = ObjectProperty.full_full_subcategory_lift (ess_image F) F (obj-mem-ess_image F)
-
-  from Full use to_ess_image as Full-to_ess_image
-
-  instance pub ess_surj_id {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ → EssSurj (𝟭 𝒞)
-  unfolding ess_image
-  ess_surj_id ⦃𝒞⦄ = EssSurj.mk λ Y. in_ex Y (Nonempty.intro (Iso.refl 𝒞 Y))
-
-  pub mod EssSurj where
-    pub of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃esF : EssSurj F⦄ (α : F ≅ᶠ G)
-        → EssSurj G
-    of_iso {F} α = mk λ Y. ess_image-of_nat_iso α (mem-ess_image F Y)
-
-  pub ess_surj_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-      (G : 𝒟 ⥤ ℰ) ⦃esF : EssSurj F⦄ ⦃esG : EssSurj G⦄
-      → EssSurj (F ⋙ G)
-  unfolding ess_image
-  ess_surj_comp F G = EssSurj.mk λ Z. in_ex (obj_preimage F (obj_preimage G Z)) (
-      Nonempty.intro (
-        Iso.trans (map_iso G (obj_obj_preimage_iso F (obj_preimage G Z)))
-          (obj_obj_preimage_iso G Z)))
-
-  pub mod EssSurj where
-    pub of_comp_fully_Faithful {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-        (G : 𝒟 ⥤ ℰ) ⦃esFG : EssSurj (F ⋙ G)⦄ ⦃faiG : Faithful G⦄ ⦃fullG : Full G⦄
-        → EssSurj F
-    unfolding ess_image
-    of_comp_fully_Faithful F G = mk λ X.
-        in_ex (obj_preimage (F ⋙ G) (G.obj X))
-          (Nonempty.intro (preimage_iso G (obj_obj_preimage_iso (F ⋙ G) (G.obj X))))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄
-      {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ ℰ} ⦃esF : EssSurj F⦄ where
-    -- Pre-composing by an essentially surjective functor doesn't change the essential image.
-    pub ess_image-comp_apply_of_EssSurj : {X : E} → El (ess_image (F ⋙ G) X) ↔ El (ess_image G X)
-    unfolding ess_image
-    ess_image-comp_apply_of_EssSurj = (λ h. obtain (out_ex h) λ Y. in_ex (F.obj Y),
-        λ h. obtain (out_ex h) λ Y e. obtain (out_ex (EssSurj.mem-ess_image F Y)) λ Z e'. in_ex Z (
-          Nonempty.cases_on e
-            λ i. Nonempty.cases_on e' λ j. Nonempty.intro (Iso.trans (map_iso G j) i)))
-
-    ess_image-comp_apply_of_EssSurjᵖ : {X : E} → ess_image (F ⋙ G) X ≡ ess_image G X
-    ess_image-comp_apply_of_EssSurjᵖ = propext ess_image-comp_apply_of_EssSurj
-
-    -- Pre-composing by an essentially surjective functor doesn't change the essential image.
-    pub ess_image-comp_of_EssSurj : ess_image (F ⋙ G) ≡ ess_image G
-    unfolding ess_image
-    ess_image-comp_of_EssSurj = of_true (simp (ess_image-comp_apply_of_EssSurjᵖ, logicᵖ))
-
-  -- Lift a functor `G : 𝒥 ⥤ 𝒟` to the essential image of a fully faithful functor `F : 𝒞 ⥤ 𝒟` to a
-  -- functor `G' : 𝒥 ⥤ 𝒞` such that `G' ⋙ F ≅ G`. See `Functor.ess_image-lift_functor_comp_iso`.
-  abbrev pub ess_image-lift_functor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {J : Type ℓ₁} {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄ ⦃𝒞 : Category {ℓ₂, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ (G : 𝒥 ⥤ 𝒟)
-      (F : 𝒞 ⥤ 𝒟) ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄ (hG : (j : J) → El (ess_image F (G.obj j)))
-      → 𝒥 ⥤ 𝒞
-  ess_image-lift_functor {D} ⦃𝒟⦄ G F hG = record {
-    obj = λ j. obj_preimage (to_ess_image F) (record { obj = G.obj j; property' = hG j });
-    map = λ i j f. preimage F (
-        (⇓
-          (obj_obj_preimage_iso (to_ess_image F)
-            (record { obj = G.obj i; property' = hG i })).hom).hom
-        ≫ G $₁ f
-        ≫ (⇓
-            (obj_obj_preimage_iso (to_ess_image F)
-              (record { obj = G.obj j; property' = hG j })).inv).hom);
-    map_id' =
-        unfold law in
-        λ x. in_eq (
-          Injective.unfold (map-Injective F) _ _ (
-            rw (map-preimage F, map-id F, out_eq (G.map_id' x), Category.id-comp)
-              (hi (
-                obj_obj_preimage_iso (to_ess_image F)
-                  (record { obj = G.obj x; property' = hG x })))));
-    map_comp' =
-        unfold law in
-        λ X Y Z f g. in_eq (
-          Injective.unfold (map-Injective F) _ _ (
-            rw (map-preimage F, map-comp F, map-preimage F, map-preimage F,
-                out_eq (G.map_comp' X Y Z f g))
-              (simp (Category.assoc, ih) refl)));
-  }
-    where
-      hi :
-          {X Y : ObjectProperty.FullSubcategory 𝒟 (ess_image F)}
-          (e : X ≅⟨ FullSubcategoryᶜ 𝒟 (ess_image F) ⟩ Y)
-          → (⇓ e.hom).hom ≫ (⇓ e.inv).hom ≡ 𝟙⟨ 𝒟 ⟩ X.obj
-      hi e =
-          sym (ObjectProperty.FullSubcategory.comp-hom _ _ _)
-          ∙ ap (λ k. (⇓ k).hom) (Iso.hom-inv-id e)
-          ∙ ObjectProperty.FullSubcategory.id-hom _ _
-
-      ih :
-          {X Y : ObjectProperty.FullSubcategory 𝒟 (ess_image F)}
-          (e : X ≅⟨ FullSubcategoryᶜ 𝒟 (ess_image F) ⟩ Y) {Z : D} (h : Y.obj ⟶⟨ 𝒟 ⟩ Z)
-          → (⇓ e.inv).hom ≫ (⇓ e.hom).hom ≫ h ≡ h
-      ih e h =
-          sym (Category.assoc _ _ _)
-          ∙ ap (◌≫ h) (
-              sym (ObjectProperty.FullSubcategory.comp-hom _ _ _)
-              ∙ ap (λ k. (⇓ k).hom) (Iso.inv-hom-id e)
-              ∙ ObjectProperty.FullSubcategory.id-hom _ _)
-          ∙ Category.id-comp h
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄ ⦃𝒞 : Category {ℓ₂, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄
-      (G : 𝒥 ⥤ 𝒟) (F : 𝒞 ⥤ 𝒟) ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄
-      (hG : (j : J) → El (ess_image F (G.obj j))) where
-    pub ess_image-lift_functor-obj : (j : J)
-        → (ess_image-lift_functor G F hG).obj j
-          ≡ obj_preimage (to_ess_image F) (FullSubcategory.mk (G.obj j) (hG j))
-    ess_image-lift_functor-obj j = refl
-
-    pub ess_image-lift_functor-map : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
-        → ess_image-lift_functor G F hG $₁ f
-          ≡ preimage F (
-              (⇓
-                (obj_obj_preimage_iso
-                  (to_ess_image F)
-                  (FullSubcategory.mk (G.obj i) (hG i))).hom).hom
-              ≫ G $₁ f
-              ≫ (⇓
-                  (obj_obj_preimage_iso
-                    (to_ess_image F)
-                    (FullSubcategory.mk (G.obj j) (hG j))).inv).hom)
-    ess_image-lift_functor-map f = refl
-
-    -- A functor `G : 𝒥 ⥤ 𝒟` to the essential image of a fully faithful functor `F : 𝒞 ⥤ 𝒟` does
-    -- factor through `ess_image-lift_functor G F hG`.
-    unfoldable pub ess_image-lift_functor_comp_iso : ess_image-lift_functor G F hG ⋙ F ≅ᶠ G
-    ess_image-lift_functor_comp_iso =
-        NatIso.of_components
-          (λ i.
-            map_iso (ObjectProperty.ι 𝒟 (ess_image F))
-              (obj_obj_preimage_iso (to_ess_image F) (record { obj = G.obj i; property' = hG i })))
-          λ _ _ _. in_eq (
-            simp
-              (map-preimage, Category.assoc, ObjectProperty.iso_inv-hom-id-hom, Category.comp-id))
-
-    pub ess_image-lift_functor_comp_iso-hom-app : (X : J)
-        → (⇓ ess_image-lift_functor_comp_iso.hom).app X
-          ≡ (⇓
-              (obj_obj_preimage_iso (to_ess_image F) (FullSubcategory.mk (G.obj X) (hG X))).hom).hom
-    unfolding ess_image-lift_functor_comp_iso
-    ess_image-lift_functor_comp_iso-hom-app X = refl
-
-    pub ess_image-lift_functor_comp_iso-inv-app : (X : J)
-        → (⇓ ess_image-lift_functor_comp_iso.inv).app X
-          ≡ (⇓
-              (obj_obj_preimage_iso (to_ess_image F) (FullSubcategory.mk (G.obj X) (hG X))).inv).hom
-    unfolding ess_image-lift_functor_comp_iso
-    ess_image-lift_functor_comp_iso-inv-app X = refl
-
-  pub ess_image-ι-comp {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (P : ObjectProperty (𝒞 ˢᵗ))
-      → ess_image (ObjectProperty.ι 𝒞 P ⋙ F) ≡ ObjectProperty.map P F
-  unfolding ess_image ObjectProperty.map
-  ess_image-ι-comp F P = fun_ext λ Y.
-      propext
-        (λ h.
-            obtain (out_ex h)
-              λ X e. in_ex X.obj (in_and (ObjectProperty.FullSubcategory.property X) e),
-          λ h.
-            obtain (out_ex h)
-              λ X q. in_ex (record { obj = X; property' = (out_and q).0 }) (out_and q).1)
-
-  pub mod Full where
-    pub of_comp-EssSurj {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄ (F : 𝒟 ⥤ ℰ)
-        (L : 𝒞 ⥤ 𝒟) ⦃esL : EssSurj L⦄
-        (h : (X₁ X₂ : C) (φ : F.obj (L.obj X₁) ⟶⟨ ℰ ⟩ F.obj (L.obj X₂))
-          → ∃ λ (f : L.obj X₁ ⟶⟨ 𝒟 ⟩ L.obj X₂). F $₁ f ≡ φ)
-        → Full F
-    unfolding Surjectiveᵖ
-    of_comp-EssSurj F L h = mk λ X₁ X₂. in_all λ ψ.
-        obtain
-          (h (obj_preimage L X₁) (obj_preimage L X₂)
-            (F $₁ (obj_obj_preimage_iso L X₁).hom ≫ ψ ≫ F $₁ (obj_obj_preimage_iso L X₂).inv))
-          λ f hf. in_ex ((obj_obj_preimage_iso L X₁).inv ≫ f ≫ (obj_obj_preimage_iso L X₂).hom) (
-            in_eq (
-              simp (map-comp, hf, Category.assoc, Iso.inv-hom-id-map_assoc, Iso.inv-hom-id-map,
-                  Category.comp-id)
-                refl))
-
-  pub mod Faithful where
-    pub of_comp-EssSurj {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄ (F : 𝒟 ⥤ ℰ)
-        (L : 𝒞 ⥤ 𝒟) ⦃esL : EssSurj L⦄
-        (h : (X₁ X₂ : C) (f g : L.obj X₁ ⟶⟨ 𝒟 ⟩ L.obj X₂) → F $₁ f ≡ F $₁ g → f ≡ g)
-        → Faithful F
-    of_comp-EssSurj F L h = mk λ X Y.
-        let instance a = Iso.is_iso_hom (obj_obj_preimage_iso L X) in
-        let instance b = Iso.is_iso_inv (obj_obj_preimage_iso L Y) in
-        Injective.fold λ f g hfg.
-          (cancel_Mono (obj_obj_preimage_iso L Y).inv).0
-            ((cancel_Epi (obj_obj_preimage_iso L X).hom).0 (h _ _ _ _ (simp (map-comp, hfg))))
-
-pub from Functor use
-    is_closed_under_isomorphisms_ess_image as Functor-is_closed_under_isomorphisms_ess_image,
-    ess_surj_id as Functor-ess_surj_id
-pub from Functor.EssSurj use
-    encodes as Functor-EssSurj-encodes, to_ess_image as Functor-EssSurj-to_ess_image
-pub from Functor.Faithful use to_ess_image as Functor-Faithful-to_ess_image
-pub from Functor.Full use to_ess_image as Functor-Full-to_ess_image
-
-pub mod ObjectProperty where
-  pub map-top {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-      → map ⊤ F ≡ Functor.ess_image F
-  unfolding Functor.ess_image map
-  map-top F = fun_ext λ Y. propext (λ h. obtain (out_ex h) λ X q. in_ex X (out_and q).1,
-      λ h. obtain (out_ex h) λ X e. in_ex X (in_and in_true e))
+pub from Functor use small as Functor-small, locally_small as Functor-locally_small
 
 -- ── rulesets
-pub ruleset simps = (Functor.ess_image-lift_functor_comp_iso-hom-app,
-    Functor.to_ess_image_comp_ι-inv-app, Functor.ess_image-comp_of_EssSurj,
-    Functor.to_ess_image_comp_ι-hom-app, Functor.ess_image-lift_functor_comp_iso-inv-app)
+pub ruleset unmarked =
+    (ShrinkHoms.category, ShrinkHoms.is_discrete, locally_small_of_essentially_small)
 
-pub ruleset unmarked = (Functor.ess_surj_comp)
+pub ruleset simps = (ShrinkHoms.functor-map, ShrinkHoms.id_def, ShrinkHoms.from_to,
+    ShrinkHoms.comp_def, ShrinkHoms.to_from)

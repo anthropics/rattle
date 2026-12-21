@@ -1,161 +1,230 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The main paths of `../trig.rt`, on four lanes. Unless all the angles are small, each takes both the
-//! path of a small angle and that of a large one.
+//! The functions of two vectors. Those of `f32` go as in `estimates`, and those of `f64` go one lane at a time.
 
-use super::four::{Reals, Words, reals, words};
-use crate::num::MaybeNan;
-use crate::num::elementary::common::WHOLE;
-use crate::num::elementary::tables::sine::mark;
-use crate::num::elementary::trig::{CLOSE, SMALL, TINY};
+use super::estimates::{angles, between, log, signed};
+use super::floats::Floats;
+use super::four::{Reals, Words};
+use super::next_zero;
+use super::pairs::Guess;
+use super::wide::{narrowed_if_moderate, spread};
+use crate::simd::mask::every_lane;
+use crate::simd::{LaneCount, Simd, SupportedLaneCount};
 
-ghost {
-  from Rattle.core.specs.Numbers.Elementary.Models.Four use
-    Computes, Each, Marks, Passes, lane, real, word
-};
+ghost { from Rattle.core.specs.Numbers.Elementary.Lanes use InBoth, InEachOfBoth };
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Four use Each, lane, real, word };
 ghost { from Rattle.core.specs.Numbers.Elementary.Models.Pairs use test_bit };
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Wide use IsFew };
 
-/// A huge angle is found later, so that small ones don't pay for that test.
-#[inline(always)]
-pub(super) fn any_angle(x: Reals) -> u64
-    ensures { Passes specs.four.any_angle x.lanes result }
-{
-    0b1111
+pub(crate) trait OfTwo<T> {
+    ghost gives: { T → T → T → Type 0 };
+
+    fn of_one(x: T, y: T) -> T
+        ensures { gives x y result };
+}
+
+pub(crate) trait EstimatedOfTwo: OfTwo<f32> {
+    /// The least first argument.
+    const LOW: f32;
+
+    fn estimate(x: Reals, y: Reals) -> Reals
+        ensures {
+            Each λ i.
+                specs.lane_model.ServesTwo LOW Self-OfTwo.gives (real x.lanes i) (real y.lanes i) (real result.lanes i)
+        };
 }
 
 #[inline(always)]
-pub(super) fn sin(x: Reals) -> (Reals, u64)
-    ensures { Computes specs.four.any_angle specs.trig_model.sin x.lanes result.0.lanes result.1 }
-{
-    let small = x
-        .abs()
-        .if_below(reals(MaybeNan::new(TINY)), x, small_sin(x));
-    unless_small(x, (x.to_bits() >> 63) << 6, small)
-}
-
-#[inline(always)]
-pub(super) fn cos(x: Reals) -> (Reals, u64)
-    ensures { Computes specs.four.any_angle specs.trig_model.cos x.lanes result.0.lanes result.1 }
-{
-    let small = x
-        .abs()
-        .if_below(reals(MaybeNan::new(TINY)), reals(1.0), small_cos(x));
-    unless_small(x, words(32), small)
-}
-
-#[inline(always)]
-fn small_sin(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.trig_model.small_sin (real x.lanes i) }
-{
-    let square = x * x;
-    let fourth = square * square;
-    let lower = square.linear(0.008333333333331772, -0.16666666666666666);
-    let upper = fourth.mul_add(
-        reals(-2.5019276577712733e-8),
-        square.linear(2.7557293671674703e-6, -0.00019841269831944177),
-    );
-    (square * x).mul_add(fourth.mul_add(upper, lower), x)
-}
-
-#[inline(always)]
-fn small_cos(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.trig_model.small_cos (real x.lanes i) }
-{
-    let square = x * x;
-    let fourth = square * square;
-    let lower = square.linear(0.041666666666654695, -0.49999999999999994);
-    let upper = fourth.mul_add(
-        reals(-2.7518477437507335e-7),
-        square.linear(2.48015603127515e-5, -0.0013888888880327474),
-    );
-    square.mul_add(fourth.mul_add(upper, lower), reals(1.0))
-}
-
-/// The sine of the angle's size plus `more` steps, or `small` where the angle is small.
-#[inline(always)]
-fn unless_small(x: Reals, more: Words, small: Reals) -> (Reals, u64)
+fn one_by_one<F: OfTwo<T>, T: Copy, const N: usize>(x: [T; N], y: [T; N]) -> [T; N]
     ensures {
-        Marks result.1 λ i.
-            real result.0.lanes i ≡ specs.four.unless_small (lane x.lanes i) (word more.lanes i) (real small.lanes i)
+        (or : T) (i : ℕ)
+        → i < N
+        → F-OfTwo.gives (specs.simd.get_or x i or) (specs.simd.get_or y i or) (specs.simd.get_or result i or)
     }
 {
-    let (size, limit) = (x.abs(), reals(MaybeNan::new(SMALL)));
-    let smalls = size.where_below(limit);
-    if smalls == 0b1111 {
-        return (small, smalls);
+    let (mut z, mut i) = (x, 0);
+    while i < N {
+        z[i] = F::of_one(x[i], y[i]);
+        i += 1;
     }
-
-    // A huge angle needs more of pi.
-    let moderate = size.where_below(reals(1e8));
-    if is_few(moderate) {
-        return (x, 0);
-    }
-
-    let shifted = size.linear(20.371832715762604, WHOLE);
-    let back = reals(WHOLE) - shifted;
-    let high = back.mul_add(reals(0.04908738521234052), size);
-
-    // So does one that is close to a quarter turn.
-    let steps = shifted.to_bits();
-    let usual = moderate & where_apart(smalls, steps, high);
-    if usual == 0 {
-        return (x, 0);
-    }
-
-    let large = sine(steps + more, high, back * reals(1.9135106236677394e-18));
-    (limit.if_at_most(size, large, small), usual)
+    z
 }
 
-/// A single lane is quicker alone.
 #[inline(always)]
-fn is_few(lanes: u64) -> bool {
-    lanes.count_ones() < 2
+pub(crate) fn of_narrow<F: EstimatedOfTwo, const N: usize>(
+    x: Simd<f32, N>,
+    y: Simd<f32, N>,
+) -> Simd<f32, N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures { InEachOfBoth F-OfTwo.gives x y result }
+{
+    if N == 4 || N == 8 {
+        return at_once::<F, N>(x, y);
+    }
+    if N <= 16 {
+        return Simd::from_array(in_eights::<F, N>(x.to_array(), y.to_array()));
+    }
+    Simd::from_array(many_eights::<F, N>(x.to_array(), y.to_array()))
 }
 
-/// The angles that are small, or far from their mark, or whose mark is no quarter turn, which is 32 steps.
 #[inline(always)]
-fn where_apart(smalls: u64, steps: Words, rest: Reals) -> u64
+pub(crate) fn of_wide<F: OfTwo<f64>, const N: usize>(
+    x: Simd<f64, N>,
+    y: Simd<f64, N>,
+) -> Simd<f64, N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures { InEachOfBoth F-OfTwo.gives x y result }
+{
+    Simd::from_array(one_by_one::<F, f64, N>(x.to_array(), y.to_array()))
+}
+
+/// A dev build keeps this as a call, as it does that for one vector.
+fn many_eights<F: EstimatedOfTwo, const N: usize>(x: [f32; N], y: [f32; N]) -> [f32; N]
+    ensures { InBoth N F-OfTwo.gives x y result }
+{
+    in_eights::<F, N>(x, y)
+}
+
+#[inline(always)]
+fn in_eights<F: EstimatedOfTwo, const N: usize>(x: [f32; N], y: [f32; N]) -> [f32; N]
+    ensures { InBoth N F-OfTwo.gives x y result }
+{
+    if N % 8 != 0 {
+        return one_by_one::<F, f32, N>(x, y);
+    }
+
+    let (mut z, mut i) = (x, 0);
+    while i < N {
+        let first = Simd::from_slice(x.as_slice().split_at(i).1);
+        let second = Simd::from_slice(y.as_slice().split_at(i).1);
+        at_once::<F, 8>(first, second).copy_to_slice(z.as_mut_slice().split_at_mut(i).1);
+        i += 8;
+    }
+    z
+}
+
+#[inline(always)]
+fn at_once<F: EstimatedOfTwo, const N: usize>(x: Simd<f32, N>, y: Simd<f32, N>) -> Simd<f32, N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { IsFew N }
+    ensures { InBoth N F-OfTwo.gives x y result }
+{
+    let (a, b) = (Floats { lanes: x }, Floats { lanes: y });
+    let usual = between(a, false, F::LOW, 1e38) & between(b, false, -1e38, 1e38);
+    if !usual.lanes.any() {
+        return Simd::from_array(apart::<F, N>(&x.to_array(), &y.to_array()));
+    }
+
+    let Guess { values, sure } = guess::<F, N>(a, b);
+    let sure = (sure & usual).lanes.to_bitmask();
+    if sure == every_lane::<N>() {
+        return values.lanes;
+    }
+    Simd::from_array(filled_in::<F, N>(
+        &x.to_array(),
+        &y.to_array(),
+        &values.lanes.to_array(),
+        sure,
+    ))
+}
+
+#[inline(always)]
+fn guess<F: EstimatedOfTwo, const N: usize>(x: Floats<N>, y: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { IsFew N }
     ensures {
-        Marks result λ i. specs.four.is_apart (test_bit smalls i) (word steps.lanes i) (real rest.lanes i) ≡ true
+        specs.lane_model.AreRightOfTwo N F-EstimatedOfTwo.LOW F-OfTwo.gives x.lanes y.lanes result.values.lanes
+            result.sure.lanes
     }
 {
-    let apart = reals(CLOSE).where_at_most(rest.abs()) | smalls;
-    if apart == 0b1111 {
-        return apart;
+    let (x, y) = (spread(x.to_bits()), spread(y.to_bits()));
+    let (bits, sure) = narrowed_if_moderate::<N>(on_bits::<F>(x.0, y.0), on_bits::<F>(x.1, y.1));
+    Guess {
+        values: Floats::from_bits(bits),
+        sure,
     }
-    apart | words(0).where_below(steps << 59)
 }
 
 #[inline(always)]
-fn sine(steps: Words, high: Reals, low: Reals) -> Reals
+fn on_bits<F: EstimatedOfTwo>(x: Words, y: Words) -> Words
     ensures {
         Each λ i.
-            real result.lanes i
-            ≡ specs.trig_model.rounded (specs.trig_model.sine (word steps.lanes i, (real high.lanes i, real low.lanes i)))
+            specs.lane_model.OnBitsOfTwo F-EstimatedOfTwo.LOW F-OfTwo.gives (word x.lanes i) (word y.lanes i)
+                (word result.lanes i)
     }
 {
-    let (a, b, c, d) = steps.parts();
-    let (a, b, c, d) = (mark(a), mark(b), mark(c), mark(d));
-    let sin_high = Reals::of(a.0.high, b.0.high, c.0.high, d.0.high);
-    let sin_low = Reals::of(a.0.low, b.0.low, c.0.low, d.0.low);
-    let cos_high = Reals::of(a.1.high, b.1.high, c.1.high, d.1.high);
-    let cos_low = Reals::of(a.1.low, b.1.low, c.1.low, d.1.low);
+    F::estimate(signed(x), signed(y)).to_bits()
+}
 
-    let r = high + low;
-    let (rough, square) = (high * high, r * r);
-    let even = square.mul_add(
-        rough.linear(-0.001388859117542567, 0.04166666665588282),
-        reals(-0.4999999999999989),
-    );
-    let odd = square.mul_add(
-        rough.linear(-0.0001984094056255432, 0.008333333332149286),
-        reals(-0.16666666666666655),
-    );
-    let (even, odd) = (square * even, (square * r).mul_add(odd, low));
+/// This and `filled_in` stay calls, as those for one vector do.
+#[inline(never)]
+fn apart<F: OfTwo<f32>, const N: usize>(x: &[f32; N], y: &[f32; N]) -> [f32; N]
+    ensures { InBoth N F-OfTwo.gives x.now y.now result }
+{
+    one_by_one::<F, f32, N>(*x, *y)
+}
 
-    let head = cos_high.mul_add(high, sin_high);
-    let lost = cos_high.mul_add(high, sin_high - head);
-    let lows = cos_low.mul_add(high, sin_low);
-    head + (cos_high.mul_add(odd, lost) + sin_high.mul_add(even, lows))
+#[inline(never)]
+fn filled_in<F: OfTwo<f32>, const N: usize>(
+    x: &[f32; N],
+    y: &[f32; N],
+    guess: &[f32; N],
+    sure: u64,
+) -> [f32; N]
+    requires few { N ≤ 8 }
+    requires right {
+        (i : ℕ) → i < N → test_bit sure i ≡ true → F-OfTwo.gives (lane x.now i) (lane y.now i) (lane guess.now i)
+    }
+    ensures { InBoth N F-OfTwo.gives x.now y.now result }
+{
+    let (mut z, mut i) = (*guess, next_zero(sure, 0));
+    while i < N {
+        z[i] = F::of_one(x[i], y[i]);
+        i = next_zero(sure, i + 1);
+    }
+    z
+}
+
+macro_rules! functions {
+    ($($Name:ident: $family:ident::$name:ident, $low:literal, $gives:path;)*) => {$(
+        pub(crate) struct $Name;
+
+        impl OfTwo<f32> for $Name {
+            ghost gives = { $gives specs.lanes.binary32 };
+
+            #[inline]
+            fn of_one(x: f32, y: f32) -> f32 {
+                x.$name(y)
+            }
+        }
+
+        impl OfTwo<f64> for $Name {
+            ghost gives = { $gives specs.lanes.binary64 };
+
+            #[inline]
+            fn of_one(x: f64, y: f64) -> f64 {
+                x.$name(y)
+            }
+        }
+
+        impl EstimatedOfTwo for $Name {
+            const LOW: f32 = $low;
+
+            #[inline(always)]
+            fn estimate(x: Reals, y: Reals) -> Reals {
+                $family::$name(x, y)
+            }
+        }
+    )*};
+}
+
+functions! {
+    Powf: log::powf, 1e-29, specs::Numbers::Elementary::Models::OneLane::powf;
+    Hypot: angles::hypot, -1e38, specs::Numbers::Elementary::Models::OneLane::hypot;
+    Atan2: angles::atan2, -1e38, specs::Numbers::Elementary::Models::OneLane::atan2;
 }

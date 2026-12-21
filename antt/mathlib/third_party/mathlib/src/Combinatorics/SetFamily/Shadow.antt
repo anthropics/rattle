@@ -1,502 +1,441 @@
--- Copyright (c) 2021 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Alena Gusakov, Yaël Dillies
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Shadows
+-- # Shattering families
 --
--- This file defines shadows of a set family. The shadow of a set family is the set family of sets
--- we get by removing any element from any set of the original family. If one pictures `Finset α` as
--- a big hypercube (each dimension being membership of a given element), then taking the shadow
--- corresponds to projecting each finset down once in all available directions.
+-- This file defines the shattering property and VC-dimension of set families.
 --
--- ## Main definitions
+-- ## Main declarations
 --
--- * `Finset.shadow`: The shadow of a set family. Everything we can get by removing a new element
---   from some set.
--- * `Finset.up_shadow`: The upper shadow of a set family. Everything we can get by adding an
---   element to some set.
---
--- ## Notation
---
--- We maintain the convention that a, b : α are elements of the ground type, s, t : Finset α are
--- finsets, and 𝒜, ℬ : Finset (Finset α) are finset families.
---
--- ## References
---
--- * https://github.com/b-mehta/maths-notes/blob/master/iii/mich/combinatorics.pdf
--- * http://discretemath.imp.fu-berlin.de/DMII-2015-16/kruskal.pdf
---
--- ## Tags
---
--- shadow, set family
+-- * `Finset.Shatters`: The shattering property.
+-- * `Finset.shatterer`: The set family of sets shattered by a set family.
+-- * `Finset.vc_dim`: The Vapnik-Chervonenkis dimension.
 
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-eq_iff_eq-add_of_le
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Base.Steps use in_all₂
+use mathlib.Combinatorics.SetFamily.Compression.Down.Down
+use mathlib.Core.Core.Quotient
+use mathlib.Core.Prelude.Bool
 from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
-from mathlib.Data.Finset.Sups use ◌ᶜˢ
-from mathlib.Instances.Parts.Data use
-    add_monoids, basics, boolean_algebras, cancel_orders, finsets, naturals, ordered_monoids
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
+from mathlib.Data.Finset.Powerset use Finset-decidable_forall_of_decidable_subsets
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.Powerset use Finset-fintype
+use mathlib.Data.Set.Defs.Set
+use mathlib.Data.Set.Function.InjOn
+use mathlib.Data.Set.Function.LeftInvOn
+from mathlib.Instances.Parts.Data use basics, finsets, lattices, naturals, readings
+use mathlib.Order.Defs.Unbundled.IsLowerSet
 use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, Nat-add_cancel_comm_monoid, add_comm, add_right_comm
+from mathlib.Prelude.Algebra use ∑∈
 from mathlib.Prelude.Base use
-    Coded, insert, obtain, obtain₂, refl, subst, suc, sym, witness₂, zero, ℕ, ∃, ∃_congr, ∅,
-    ∥∥₁_congr, ∥∥₁_map, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∪◌, ◌≡◌, ⟦◌⟧
+    Coded, El, ap, by_em, code_of, dec, enc, insert, obtain, or_elim, refl, subst, sym, Ω, ℕ, ∀ᵖ, ∃,
+    ∃ᵖ, ∅, ∥∥₁_map, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₁, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Disjoint, Finset, Finset-decidable_eq, Fintype, Monotone, Set, Set-has_membership,
-    and_congr_right, compl-Involutive, compl-compl, ge_of_eq, le_trans, ne_of_mem_of_not-mem,
-    not-not, ◌ᶜ, ◌⊆◌, ♯◌, ｛◌｝ᶠ
-from mathlib.Solve.Omega use nat_arith
+    Decidable, DecidableEq, DecidablePred, Disjoint, Finset, Finset-decidable_eq,
+    Finset-decidable_exists_and_finset_coe, Fintype, InvOnᵖ, IsLowerSet, Multiset,
+    Nat-distrib_lattice, Quotient, Set, Set-has_membership, cast_mk, decide, inf-le_of_left_le,
+    inf_congr_right, le_refl, le_trans, ◌⊆ᵖ◌, ◌⊆◌, ♯◌, ｛◌｝ᶠ
 use std.Logic.Iff
 
 pub mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use card-bi_union-le, sum_congr
+  pub from mathlib.Combinatorics.SetFamily.Compression.Down.Finset use
+      card-member_subfamily-add-card-non_member_subfamily, mem-member_subfamily,
+      mem-non_member_subfamily, member_family_induction_on, member_subfamily, non_member_subfamily
   pub from mathlib.Data.Finset.Basic.Finset use
-      Disjoint-sdiff, erase-sdiff_comm, erase-singleton, sdiff-insert
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use compl-erase, compl-insert, mem-compl
+      erase-insert, insert-erase, insert-erase-InvOn, insert-inter_distrib, inter-erase,
+      subset-insert_iff
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-inter
   pub from mathlib.Data.Finset.Card.Finset use
-      card-eq-succ, card-eq-zero, card-erase-add-one, card-erase_of_mem, card-insert_of_not_mem,
-      card-le-card, card-sdiff_of_subset, card_mono, eq_of_subset_of_card-le,
-      exists_subsuperset-card-eq
-  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use
-      Disjoint-empty_right, Disjoint-insert_left, Disjoint-insert_right
-  pub from mathlib.Data.Finset.Empty.Finset use empty-subset
-  pub from mathlib.Data.Finset.Erase.Finset use erase, subset-erase
-  pub from mathlib.Data.Finset.Grade.Finset use
-      CovBy-iff_card-sdiff-eq-one, CovBy-iff_exists_erase, CovBy-iff_exists_insert
-  pub from mathlib.Data.Finset.Image.Finset use image-singleton, mem-image
-  pub from mathlib.Data.Finset.Insert.Finset use insert-subset, insert-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use subset-union_left, union-eq_right
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use mem-sup, sup-singleton, sup_mono
-  pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use insert-union, union-empty, union-insert
-  pub from mathlib.Data.Finset.SDiff.Finset use
-      sdiff-empty, sdiff-sdiff-eq_self, sdiff-subset, union-sdiff_cancel_left,
-      union-sdiff_self_eq-union
-  pub from mathlib.Data.Finset.Sups.Finset use mem-compls
+      card-image_of_InjOn, card-le-card, card-union-add-card-inter, card-union_of_Disjoint,
+      card_mono
+  pub from mathlib.Data.Finset.Defs.Finset use
+      decidable_exists_and_finset_coe, ext, mem-coe, not_mem_mono, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, subset-empty
+  pub from mathlib.Data.Finset.Erase.Finset use erase, erase-eq_self
+  pub from mathlib.Data.Finset.Filter.Finset use mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, image-id', mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use
+      insert-eq_self, insert-subset, mem-insert_self, singleton-subset_iff
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
+      inter-eq_left, inter-eq_right, inter-subset_left, inter-subset_right, mem-inter, mem-union,
+      union-subset
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup, sup_mono
+  pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use
+      empty-inter, insert-inter_of_not_mem, inter-insert_of_not_mem
+  pub from mathlib.Data.Finset.Powerset.Finset use
+      card-powerset_card, decidable_forall_of_decidable_subsets, mem-powerset, powerset_card
+  pub from mathlib.Data.Finset.Union.Finset use mem-bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Data.Fintype.Powerset.Finset use mem-powerset_card-univ, powerset-univ
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, mem-Iic
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
   unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Fold.Finset use fold
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use image
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+  unfoldable pub from mathlib.Data.Finset.Powerset.Finset use powerset
+  unfoldable pub from mathlib.Data.Finset.Union.Finset use bi_union
 
   pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-empty, «unfold»
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl
-
-mod Involutive where
-  pub from mathlib.Logic.Function.Basic.Involutive use eq_iff
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Involutive use to_perm
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use antisymm, rfl
 
 mod List where
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter, union
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter, sublists
+  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use filter, foldr, is_perm
   unfoldable pub from mathlib.Data.List.Defs.List use dedup
 
 mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
   unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
+  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use add
+  unfoldable pub from mathlib.Data.Multiset.Bind.Multiset use bind, join
   unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
-  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndunion
-  unfoldable pub from mathlib.Data.Multiset.Fold.Multiset use fold
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use
+      attach, card, decidable_exists_multiset, decidable_forall_multiset, of_list, pmap
+  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
+  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinter
   unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.Powerset.Multiset use powerset, powerset_aux
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-sub_self
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
-
-pub mod Set where
-  pub from mathlib.Data.Finset.Slice.Set use Sized
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-
-  pub mod Sized where
-    pub from mathlib.Data.Finset.Slice.Set.Sized use fold, «unfold»
+  pub from mathlib.Algebra.Arithmetic.Nat use add-le-add
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
 
 pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- The shadow of a set family `𝒜` is all sets we can get by removing one element from any set in
-    -- `𝒜`, and the (`k` times) iterated shadow (`shadow ^⟨ k ⟩`) is all sets we can get by
-    -- removing `k` elements from any set in `𝒜`.
-    unfoldable pub shadow : (𝒜 : Finset (Finset α)) → Finset (Finset α)
-    shadow 𝒜 = sup 𝒜 λ s. image (erase s) s
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (𝒜 : Finset (Finset α))
+      (s : Finset α) where
+    unfoldable pub Shattersᵖ : Ω
+    Shattersᵖ = code_of ((t : Finset α) → t ⊆ s → ∃ λ (u : Finset α). u ∈ 𝒜 × s ∩ u ≡ t)
 
-    -- The shadow of the empty set is empty.
-    pub shadow-empty : shadow ∅ ≡ ∅
-    unfolding shadow empty fold sup List.foldr Multiset.fold Multiset.foldr Multiset.map
-        Multiset.zero
-    shadow-empty = refl
+    -- A set family `𝒜` shatters a set `s` if all subsets of `s` can be obtained as the intersection
+    -- of `s` and some element of the set family, and we denote this `Shatters 𝒜 s`. We also
+    -- say that `s` is *traced* by `𝒜`.
+    abbrev pub Shatters : Type 0
+    Shatters = El Shattersᵖ
 
-    pub shadow-singleton-empty : shadow ｛ ∅ ｝ᶠ ≡ ∅
-    unfolding shadow empty fold image sup List.dedup List.foldr List.pw_filter List.union
-        Multiset.cons Multiset.dedup Multiset.fold Multiset.foldr Multiset.map Multiset.ndunion
-        Multiset.to_finset Multiset.zero
-    shadow-singleton-empty = refl
-
-    pub shadow-singleton : (a : α) → shadow ｛ ｛ a ｝ᶠ ｝ᶠ ≡ ｛ ∅ ｝ᶠ
-    unfolding shadow
-    shadow-singleton a = rw (sup-singleton, image-singleton, erase-singleton)
-
-    -- The shadow is monotone.
-    pub shadow-Monotone : Monotone shadow
-    unfolding shadow
-    shadow-Monotone = Monotone.fold λ a b. sup_mono
-
-    pub shadow-Monotone-gcongr : {a b : Finset (Finset α)} → a ⊆ b → shadow a ⊆ shadow b
-    shadow-Monotone-gcongr {a} {b} h = Monotone.unfold shadow-Monotone a b h
-
-    pub shadow_mono : {𝒜 ℬ : Finset (Finset α)} (h𝒜ℬ : 𝒜 ⊆ ℬ) → shadow 𝒜 ⊆ shadow ℬ
-    shadow_mono {𝒜} {ℬ} h𝒜ℬ = Monotone.unfold shadow-Monotone 𝒜 ℬ h𝒜ℬ
-
-    -- `t` is in the shadow of `𝒜` iff there is a `s ∈ 𝒜` from which we can remove one element to
-    -- get `t`.
-    pub mem-shadow_iff : {𝒜 : Finset (Finset α)} {t : Finset α}
-        → t ∈ shadow 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × ∃ λ (a : α). a ∈ s × erase s a ≡ t
-    unfolding shadow
-    mem-shadow_iff = simp (mem-sup, mem-image, Iff.trunc) Iff.rfl
-
-    pub erase-mem-shadow : {𝒜 : Finset (Finset α)} {s : Finset α} {a : α} (hs : s ∈ 𝒜) (ha : a ∈ s)
-        → erase s a ∈ shadow 𝒜
-    erase-mem-shadow {s} {a} hs ha = mem-shadow_iff.1 (∣ (s, (hs, ∣ (a, (ha, refl)) ∣₁)) ∣₁)
-
-    -- `t ∈ shadow 𝒜` iff `t` is exactly one element less than something from `𝒜`.
-    --
-    -- See also `Finset.mem-shadow_iff_exists_mem-card-add-one`.
-    pub mem-shadow_iff_exists_sdiff : {𝒜 : Finset (Finset α)} {t : Finset α}
-        → t ∈ shadow 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (t ⊆ s × ♯ (s ∖ t) ≡ 1)
-    mem-shadow_iff_exists_sdiff =
-        simp (mem-shadow_iff, ← CovBy-iff_exists_erase, CovBy-iff_card-sdiff-eq-one, Iff.trunc)
-          Iff.rfl
-
-    -- `t` is in the shadow of `𝒜` iff we can add an element to it so that the resulting finset is
-    -- in `𝒜`.
-    pub mem-shadow_iff_insert-mem :
-        {𝒜 : Finset (Finset α)} {t : Finset α} → t ∈ shadow 𝒜 ↔ ∃ λ (a : α). a ∉ t × insert a t ∈ 𝒜
-    mem-shadow_iff_insert-mem {t} =
-        Iff.trans mem-shadow_iff_exists_sdiff
-          (λ h. obtain h λ s p.
-              obtain (CovBy-iff_exists_insert.0 (CovBy-iff_card-sdiff-eq-one.1 p.1))
-                λ a q. ∣ (a, (q.0, rw q.1 p.0)) ∣₁,
-            λ h. obtain h λ a q. ∣ (insert a t, (q.1,
-              CovBy-iff_card-sdiff-eq-one.0 (CovBy-iff_exists_insert.1
-                  (∣ (a, (q.0, refl)) ∣₁)))) ∣₁)
-
-  pub shadow-iterate-empty {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (k : ℕ) → (shadow {α = α} ^⟨ k ⟩) ∅ ≡ ∅
-  unfolding shadow empty fold sup List.foldr Multiset.fold Multiset.foldr Multiset.map Multiset.zero
-      Nat.iterate
-  shadow-iterate-empty zero = refl
-  shadow-iterate-empty (suc k) = shadow-iterate-empty k
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {𝒜 : Finset (Finset α)}
-      {t : Finset α} where
-    -- `s ∈ shadow 𝒜` iff `s` is exactly one element less than something from `𝒜`.
-    --
-    -- See also `mem-shadow_iff_exists_sdiff`.
-    pub mem-shadow_iff_exists_mem-card-add-one :
-        t ∈ shadow 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (t ⊆ s × ♯ s ≡ ♯ t + 1)
-    mem-shadow_iff_exists_mem-card-add-one = Iff.trans mem-shadow_iff_exists_sdiff (
-        ∃_congr λ t'. and_congr_right λ _. and_congr_right λ hst.
-          simp (card-sdiff_of_subset hst,
-              tsub-eq_iff_eq-add_of_le (Monotone.unfold card_mono t t' hst), add_comm 1 (♯ t))
-            Iff.rfl)
-
-    pub mem-shadow-iterate_iff_exists_card :
-        {k : ℕ} → t ∈ (shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (u : Finset α). ♯ u ≡ k × (Disjoint t u × t ∪ u ∈ 𝒜)
-    unfolding Nat.iterate
-    mem-shadow-iterate_iff_exists_card {k} = go k t
-      where
-        go : (k : ℕ) (t : Finset α)
-            → t ∈ (shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (u : Finset α). ♯ u ≡ k × (Disjoint t u × t ∪ u ∈ 𝒜)
-        go zero t =
-            (λ h. ∣ (∅, (card-eq-zero.1 refl, (Disjoint-empty_right t, rw (union-empty t) h))) ∣₁,
-              λ h.
-                obtain h
-                  λ u p. rw (union-empty t) at (subst (λ v. t ∪ v ∈ 𝒜) (card-eq-zero.0 p.0) p.1.1))
-        go (suc k) t = rw (Function.iterate-succ_apply' shadow k 𝒜) (
-            Iff.trans mem-shadow_iff_insert-mem
-              (λ h. obtain h λ a p. obtain ((go k (insert a t)).0 p.1) λ u q. ∣ (insert a u,
-                  (card-eq-succ.1 (witness₂ a u ((Disjoint-insert_left.0 q.1.0).0, (refl, q.0))),
-                  (Disjoint-insert_right.1 (p.0, (Disjoint-insert_left.0 q.1.0).1),
-                  rw (union-insert a t u, ← insert-union a t u) q.1.1))) ∣₁,
-                λ h. obtain h λ u p. obtain₂ (card-eq-succ.0 p.0) λ a v r.
-                  let d : (a ∉ t) × Disjoint t v =
-                    Disjoint-insert_right.0 (subst (Disjoint t) (sym r.1.0) p.1.0) in
-                  ∣ (a, (d.0,
-                    (go k (insert a t)).1 (
-                      ∣ (v, (r.1.1, (Disjoint-insert_left.1 (r.0, d.1),
-                        rw (insert-union a t v, ← union-insert a t v)
-                          (subst (λ w. t ∪ w ∈ 𝒜) (sym r.1.0) p.1.1)))) ∣₁))) ∣₁))
-
-    -- `t ∈ (shadow ^⟨ k ⟩) 𝒜` iff `t` is exactly `k` elements less than something from `𝒜`.
-    pub mem-shadow-iterate_iff_exists_sdiff :
-        {k : ℕ} → t ∈ (shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (t ⊆ s × ♯ (s ∖ t) ≡ k)
-    mem-shadow-iterate_iff_exists_sdiff =
-        Iff.trans mem-shadow-iterate_iff_exists_card
-          (λ h. ∥∥₁_map h λ (u', (e, (d, m))).
-              (t ∪ u', (m, (subset-union_left, rw (union-sdiff_cancel_left d) e))),
-            λ h. ∥∥₁_map h λ (s, (hs, (ts, e))). (s ∖ t, (e, (Disjoint-sdiff {t = s},
-              rw (union-sdiff_self_eq-union {t = s}, union-eq_right.1 ts) hs))))
-
-    -- `t ∈ (shadow ^⟨ k ⟩) 𝒜` iff `t` is exactly `k` elements less than something in `𝒜`.
-    --
-    -- See also `mem-shadow-iterate_iff_exists_sdiff`.
-    pub mem-shadow-iterate_iff_exists_mem-card-add :
-        {k : ℕ} → t ∈ (shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (t ⊆ s × ♯ s ≡ ♯ t + k)
-    mem-shadow-iterate_iff_exists_mem-card-add {k} = Iff.trans mem-shadow-iterate_iff_exists_sdiff (
-        ∃_congr λ t'. and_congr_right λ _. and_congr_right λ hst.
-          simp (card-sdiff_of_subset hst,
-              tsub-eq_iff_eq-add_of_le (Monotone.unfold card_mono t t' hst), add_comm k (♯ t))
-            Iff.rfl)
-
-pub mod Set where
-  pub mod Sized where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {𝒜 : Finset (Finset α)} where
-      -- The shadow of a family of `r`-sets is a family of `r - 1`-sets.
-      pub shadow : {r : ℕ} (h𝒜 : Sized r ⟦ 𝒜 ⟧) → Sized (r - 1) ⟦ Finset.shadow 𝒜 ⟧
-      unfolding Set Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      shadow h𝒜 = fold λ A h.
-          let h' : A ∈ Finset.shadow 𝒜 = h in
-          obtain (Finset.mem-shadow_iff.0 h') λ B (hB, e). obtain e λ i (hi, eq).
-            let hB' : B ∈ ⟦ 𝒜 ⟧ = hB in
-            rw (sym eq, Finset.card-erase_of_mem hi, Set.Sized.unfold h𝒜 B hB')
-
-      -- The `k`-th shadow of a family of `r`-sets is a family of `r - k`-sets.
-      pub shadow-iterate :
-          {k r : ℕ} (h𝒜 : Sized r ⟦ 𝒜 ⟧) → Sized (r - k) ⟦ (Finset.shadow ^⟨ k ⟩) 𝒜 ⟧
+  pub mod Shatters where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+      pub decidable_pred-reflects_decide : {𝒜 : Finset (Finset α)} (x t : Finset α)
+          → Bool.Reflects
+              (decide (∃ᵖ λ (a : Finset α). a ∈ᵖ ⟦ 𝒜 ⟧ ∧ᵖ x ∩ a ≡ᵖ t))
+              (∃ᵖ λ (u : Finset α). u ∈ᵖ 𝒜 ∧ᵖ x ∩ u ≡ᵖ t)
       unfolding ◌∈ᵖ◌
-      shadow-iterate {k} h𝒜 = fold λ x h.
-          let h' : x ∈ (Finset.shadow ^⟨ k ⟩) 𝒜 = h in
-          obtain (Finset.mem-shadow-iterate_iff_exists_sdiff.0 h') λ s (hs, (ts, e)).
-            let hs' : s ∈ ⟦ 𝒜 ⟧ = hs in
-            rw (sym e, Finset.card-sdiff_of_subset ts, ← Set.Sized.unfold h𝒜 s hs',
-              Nat.sub-sub_self (Finset.card-le-card ts))
+      decidable_pred-reflects_decide x t = decidable_exists_and_finset_coe.reflects_decide'
 
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {𝒜 : Finset (Finset α)} where
-    pub Sized-shadow_iff :
-        {r : ℕ} (h : ∅ {α = Finset α} ∉ 𝒜) → Set.Sized r ⟦ shadow 𝒜 ⟧ ↔ Set.Sized (r + 1) ⟦ 𝒜 ⟧
-    unfolding shadow Nat.sub Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    Sized-shadow_iff h =
-        (λ hA. Set.Sized.fold λ s hs.
-            let hs' : s ∈ 𝒜 = hs in
-            obtain (Nonempty.unfold (Nonempty.iff_ne-empty.1 (ne_of_mem_of_not-mem {s = 𝒜} hs' h)))
-              λ a ha.
-                let m : erase s a ∈ ⟦ shadow 𝒜 ⟧ = erase-mem-shadow hs' ha in
-                rw (← Set.Sized.unfold hA (erase s a) m, card-erase-add-one ha),
-          Set.Sized.shadow)
+      mod _ {𝒜 : Finset (Finset α)} where
+        instance abbrev pub decidable_pred : DecidablePred (Shattersᵖ 𝒜)
+        decidable_pred x = record {
+          decide = (D x).decide;
+          reflects_decide' = unfold Shattersᵖ in (D x).reflects_decide';
+        }
+          where
+            D : (x : Finset α)
+                → Decidable
+                    (∀ᵖ λ (t : Finset α). t ⊆ᵖ x →ᵖ ∃ᵖ λ (u : Finset α). u ∈ᵖ 𝒜 ∧ᵖ x ∩ u ≡ᵖ t)
+            D x =
+                decidable_forall_of_decidable_subsets
+                  ⦃dp = λ t _. record {
+                    decide = decide (∃ᵖ λ (a : Finset α). a ∈ᵖ ⟦ 𝒜 ⟧ ∧ᵖ x ∩ a ≡ᵖ t);
+                    reflects_decide' = decidable_pred-reflects_decide x t;
+                  }⦄
 
-    -- Being in the shadow of `𝒜` means we have a superset in `𝒜`.
-    pub exists_subset_of_mem-shadow :
-        {t : Finset α} (hs : t ∈ shadow 𝒜) → ∃ λ (s : Finset α). s ∈ 𝒜 × t ⊆ s
-    exists_subset_of_mem-shadow hs =
-        ∥∥₁_map (mem-shadow_iff_exists_mem-card-add-one.0 hs) λ (s, (h1, h2)). (s, (h1, h2.0))
+        pub «unfold» : {s : Finset α} (h : Shatters 𝒜 s) (t : Finset α)
+            → t ⊆ s
+            → ∃ λ (u : Finset α). u ∈ 𝒜 × s ∩ u ≡ t
+        unfolding Shattersᵖ
+        «unfold» h = dec h
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ where
-    -- The upper shadow of a set family `𝒜` is all sets we can get by adding one element to any set
-    -- in `𝒜`, and the (`k` times) iterated upper shadow (`up_shadow ^⟨ k ⟩`) is all sets we can
-    -- get by adding `k` elements from any set in `𝒜`.
-    unfoldable pub up_shadow : (𝒜 : Finset (Finset α)) → Finset (Finset α)
-    up_shadow 𝒜 = sup 𝒜 λ s. image (λ a. insert a s) (s ᶜ)
+        pub exists_inter-eq-singleton : {s : Finset α} {a : α} (hs : Shatters 𝒜 s) (ha : a ∈ s)
+            → ∃ λ (t : Finset α). t ∈ 𝒜 × s ∩ t ≡ ｛ a ｝ᶠ
+        exists_inter-eq-singleton {a} hs ha = «unfold» hs ｛ a ｝ᶠ (singleton-subset_iff.1 ha)
 
-    -- The upper shadow of the empty set is empty.
-    pub up_shadow-empty : up_shadow ∅ ≡ ∅
-    unfolding up_shadow empty fold sup List.foldr Multiset.fold Multiset.foldr Multiset.map
-        Multiset.zero
-    up_shadow-empty = refl
+        pub fold :
+            {s : Finset α} (h : (t : Finset α) → t ⊆ s → ∃ λ (u : Finset α). u ∈ 𝒜 × s ∩ u ≡ t)
+            → Shatters 𝒜 s
+        unfolding Shattersᵖ
+        fold h = enc h
 
-    -- The upper shadow is monotone.
-    pub up_shadow-Monotone : Monotone up_shadow
-    unfolding up_shadow
-    up_shadow-Monotone = Monotone.fold λ a b. sup_mono
+      mod _ {𝒜 : Finset (Finset α)} where
+        pub mono_left :
+            {ℬ : Finset (Finset α)} {s : Finset α} (h : 𝒜 ⊆ ℬ) (h𝒜 : Shatters 𝒜 s) → Shatters ℬ s
+        unfolding ◌≤ᵖ◌
+        mono_left h h𝒜 =
+            fold λ t ht. ∥∥₁_map («unfold» h𝒜 t ht) λ (u', (hu, e)). (u', (h ⬝ u' ⬝ hu, e))
 
-    pub up_shadow-Monotone-gcongr : {a b : Finset (Finset α)} → a ⊆ b → up_shadow a ⊆ up_shadow b
-    up_shadow-Monotone-gcongr {a} {b} h = Monotone.unfold up_shadow-Monotone a b h
+        pub mono_right : {s t : Finset α} (h : t ⊆ s) (hs : Shatters 𝒜 s) → Shatters 𝒜 t
+        mono_right h hs = fold λ u' hu. ∥∥₁_map («unfold» hs u' (le_trans hu h)) λ (v, (hv, e)).
+            (v, (hv, inf_congr_right {c = v} (rw e hu) (inf-le_of_left_le {b = v} h) ∙ e))
 
-    -- `t` is in the upper shadow of `𝒜` iff there is a `s ∈ 𝒜` to which we can add one element to
-    -- get `t`.
-    pub mem-up_shadow_iff : {𝒜 : Finset (Finset α)} {t : Finset α}
-        → t ∈ up_shadow 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × ∃ λ (a : α). a ∉ s × insert a s ≡ t
-    unfolding up_shadow
-    mem-up_shadow_iff = simp (Iff.trunc, mem-sup, mem-image, mem-compl) Iff.rfl
+        pub exists_superset : {s : Finset α} (h : Shatters 𝒜 s) → ∃ λ (t : Finset α). t ∈ 𝒜 × s ⊆ t
+        exists_superset {s} h =
+            ∥∥₁_map («unfold» h s Subset.rfl) λ (t, (ht, e)). (t, (ht, inter-eq_left.0 e))
 
-    pub insert-mem-up_shadow :
-        {𝒜 : Finset (Finset α)} {s : Finset α} {a : α} (hs : s ∈ 𝒜) (ha : a ∉ s)
-        → insert a s ∈ up_shadow 𝒜
-    insert-mem-up_shadow {s} {a} hs ha = mem-up_shadow_iff.1 (∣ (s, (hs, ∣ (a, (ha, refl)) ∣₁)) ∣₁)
+        pub of_forall_subset : {s : Finset α} (h : (t : Finset α) → t ⊆ s → t ∈ 𝒜) → Shatters 𝒜 s
+        of_forall_subset h = fold λ t ht. ∣ (t, (h t ht, inter-eq_right.1 ht)) ∣₁
 
-    -- `t` is in the upper shadow of `𝒜` iff `t` is exactly one element more than something from
-    -- `𝒜`.
-    --
-    -- See also `Finset.mem-up_shadow_iff_exists_mem-card-add-one`.
-    pub mem-up_shadow_iff_exists_sdiff : {𝒜 : Finset (Finset α)} {t : Finset α}
-        → t ∈ up_shadow 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (s ⊆ t × ♯ (t ∖ s) ≡ 1)
-    mem-up_shadow_iff_exists_sdiff =
-        Iff.trans mem-up_shadow_iff
-          (simp (Iff.trunc, Iff.symm CovBy-iff_exists_insert, CovBy-iff_card-sdiff-eq-one) Iff.rfl)
+        pub nonempty : {s : Finset α} (h : Shatters 𝒜 s) → Nonempty 𝒜
+        nonempty {s} h = Nonempty.fold (∥∥₁_map («unfold» h s Subset.rfl) λ (t, (ht, e)). (t, ht))
 
-    -- `t` is in the upper shadow of `𝒜` iff we can remove an element from it so that the resulting
-    -- finset is in `𝒜`.
-    pub mem-up_shadow_iff_erase-mem : {𝒜 : Finset (Finset α)} {t : Finset α}
-        → t ∈ up_shadow 𝒜 ↔ ∃ λ (a : α). a ∈ t × erase t a ∈ 𝒜
-    mem-up_shadow_iff_erase-mem {t} =
-        Iff.trans mem-up_shadow_iff_exists_sdiff
-          (λ h. obtain h λ s (hs, (hst, hc)).
-              obtain (CovBy-iff_exists_erase.0 (CovBy-iff_card-sdiff-eq-one.1 (hst, hc)))
-                λ a (ha, e). ∣ (a, (ha, rw e hs)) ∣₁,
-            λ h. obtain h λ a (ha, hs).
-              let p : erase t a ⊆ t × ♯ (t ∖ erase t a) ≡ 1 =
-                CovBy-iff_card-sdiff-eq-one.0 (CovBy-iff_exists_erase.1 (∣ (a, (ha, refl)) ∣₁)) in
-              ∣ (erase t a, (hs, (p.0, p.1))) ∣₁)
+        pub empty : Shatters 𝒜 ∅ ↔ Nonempty 𝒜
+        empty = (nonempty,
+            λ n. fold λ t ht.
+              ∥∥₁_map (Nonempty.unfold n)
+                λ (u', hu). (u', (hu, empty-inter u' ∙ sym (subset-empty.0 ht))))
 
-    -- `t` is in the upper shadow of `𝒜` iff `t` is exactly one element more than something from
-    -- `𝒜`.
-    --
-    -- See also `mem-up_shadow_iff_exists_sdiff`.
-    pub mem-up_shadow_iff_exists_mem-card-add-one : {𝒜 : Finset (Finset α)} {t : Finset α}
-        → t ∈ up_shadow 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (s ⊆ t × ♯ t ≡ ♯ s + 1)
-    mem-up_shadow_iff_exists_mem-card-add-one {t} =
-        (λ h. ∥∥₁_map (mem-up_shadow_iff_exists_sdiff.0 h) λ (s, (hs, (hst, e))).
-            (s, (hs, (hst, let e2 = rw (card-sdiff_of_subset hst) at e in omega nat_arith))),
-          λ h. mem-up_shadow_iff_exists_sdiff.1 (
-            ∥∥₁_map h λ (s, (hs, (hst, e))).
-              (s, (hs, (hst, rw (card-sdiff_of_subset hst) (omega nat_arith))))))
+        pub subset_iff :
+            {s t : Finset α} (h : Shatters 𝒜 s) → t ⊆ s ↔ ∃ λ (u : Finset α). u ∈ 𝒜 × s ∩ u ≡ t
+        subset_iff {t} h =
+            («unfold» h t, λ e. obtain e λ u p. rw (sym p.1) (inter-subset_left {s₂ = u}))
 
-  pub mem-up_shadow-iterate_iff_exists_card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {𝒜 : Finset (Finset α)}
-      {t : Finset α} {k : ℕ}
-      → t ∈ (up_shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (u : Finset α). ♯ u ≡ k × (u ⊆ t × t ∖ u ∈ 𝒜)
-  unfolding Nat.iterate
-  mem-up_shadow-iterate_iff_exists_card {𝒜 = 𝒜} {t = t} {k = zero} =
-      (λ h.
-          ∣ (∅, (card-eq-zero.1 refl, (empty-subset t, subst (λ x. x ∈ 𝒜) (sym sdiff-empty) h))) ∣₁,
-        λ h. obtain h λ u (hu, (hs, hd)).
-          subst (λ x. x ∈ 𝒜) sdiff-empty (subst (λ x. t ∖ x ∈ 𝒜) (card-eq-zero.0 hu) hd))
-  mem-up_shadow-iterate_iff_exists_card {𝒜} {t} {k = suc k} =
-      rw (Function.iterate-succ_apply' up_shadow k 𝒜) (
-        Iff.trans mem-up_shadow_iff_erase-mem
-          (λ h. obtain h λ a (hat, h').
-              obtain ((mem-up_shadow-iterate_iff_exists_card {𝒜 = 𝒜} {t = erase t a} {k = k}).0 h')
-                λ u (hu, (hs, hd)).
-                  let p = subset-erase.0 hs in
-                  ∣ (insert a u, (card-eq-succ.1 (witness₂ a u (p.1, (refl, hu))),
-                    (insert-subset hat p.0,
-                    subst (λ x. x ∈ 𝒜) (sym (sdiff-insert t u a ∙ sym (erase-sdiff_comm t u a)))
-                      hd))) ∣₁,
-            λ h. obtain h λ w (hc, (hw, hd)). obtain₂ (card-eq-succ.0 hc) λ a u (hau, (e, hu)).
-              let q = insert-subset_iff.0 (subst (λ x. x ⊆ t) (sym e) hw) in
-              ∣ (a, (q.0,
-                (mem-up_shadow-iterate_iff_exists_card {𝒜 = 𝒜} {t = erase t a} {k = k}).1 (
-                  ∣ (u, (hu, (subset-erase.1 (q.1, hau),
-                    subst (λ x. x ∈ 𝒜) (sdiff-insert t u a ∙ sym (erase-sdiff_comm t u a))
-                      (subst (λ x. t ∖ x ∈ 𝒜) (sym e) hd)))) ∣₁))) ∣₁))
+        pub iff : {s : Finset α} → Shatters 𝒜 s ↔ image (s ∩◌) 𝒜 ≡ powerset s
+        iff =
+            (λ h. ext λ t.
+                Iff.trans mem-image (Iff.trans (Iff.symm (subset_iff h)) (Iff.symm mem-powerset)),
+              λ h. fold λ t ht. mem-image.0 (rw h (mem-powerset.1 ht)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄
-      {𝒜 : Finset (Finset α)} {t : Finset α} {k : ℕ} where
-    -- `t` is in the upper shadow of `𝒜` iff `t` is exactly `k` elements more than something from
-    -- `𝒜`.
-    --
-    -- See also `Finset.mem-up_shadow_iff_exists_mem-card-add`.
-    pub mem-up_shadow-iterate_iff_exists_sdiff :
-        t ∈ (up_shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (s ⊆ t × ♯ (t ∖ s) ≡ k)
-    mem-up_shadow-iterate_iff_exists_sdiff =
-        Iff.trans mem-up_shadow-iterate_iff_exists_card
-          (λ a. obtain a λ u (left, right).
-              rw (← left)
-                let (hut, htu) = right in
-                  ∣ (t ∖ u, (htu, (sdiff-subset {t = u}, rw (sdiff-sdiff-eq_self hut)))) ∣₁,
-            λ a. obtain a λ s (hs, (hst, right')).
-              rw (← right')
-                (∣ (t ∖ s, (refl, (sdiff-subset {t = s}, rw (sdiff-sdiff-eq_self hst) hs))) ∣₁))
+  from Shatters use decidable_pred as Shatters-decidable_pred
 
-    -- `t ∈ (up_shadow ^⟨ k ⟩) 𝒜` iff `t` is exactly `k` elements more than something in `𝒜`.
-    --
-    -- See also `mem-up_shadow-iterate_iff_exists_sdiff`.
-    pub mem-up_shadow-iterate_iff_exists_mem-card-add :
-        t ∈ (up_shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (s : Finset α). s ∈ 𝒜 × (s ⊆ t × ♯ t ≡ ♯ s + k)
-    mem-up_shadow-iterate_iff_exists_mem-card-add =
-        Iff.trans mem-up_shadow-iterate_iff_exists_sdiff (
-          ∃_congr λ t'. and_congr_right λ _. and_congr_right λ hst.
-            simp (card-sdiff_of_subset hst,
-                tsub-eq_iff_eq-add_of_le (Monotone.unfold card_mono t' t hst), add_comm k (♯ t'))
-              Iff.rfl)
+  pub univ-Shatters {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {s : Finset α}
+      → Shatters univ s
+  univ-Shatters = Shatters.of_forall_subset λ t _. mem-univ t
 
-pub mod Set where
-  pub mod Sized where
-    -- The upper shadow of a family of `r`-sets is a family of `r + 1`-sets.
-    pub up_shadow {ℓ} :
+  pub mod Shatters where
+    pub univ {ℓ} :
         {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {𝒜 : Finset (Finset α)}
-        {r : ℕ} (h𝒜 : Sized r ⟦ 𝒜 ⟧)
-        → Sized (r + 1) ⟦ Finset.up_shadow 𝒜 ⟧
-    up_shadow h𝒜 = fold λ A h. obtain (Finset.mem-up_shadow_iff.0 (Finset.mem-coe.0 h)) λ B p.
-        obtain p.1 λ i q.
-          rw
-            (← q.1, Finset.card-insert_of_not_mem q.0, Set.Sized.unfold h𝒜 B (Finset.mem-coe.1 p.0))
+        → Shatters 𝒜 Finset.univ ↔ 𝒜 ≡ Finset.univ
+    univ = Iff.trans iff (simp (powerset-univ, univ-inter, image-id') Iff.rfl)
 
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ where
-    -- Being in the upper shadow of `𝒜` means we have a subset in `𝒜`.
-    pub exists_subset_of_mem-up_shadow :
-        {𝒜 : Finset (Finset α)} {s : Finset α} (hs : s ∈ up_shadow 𝒜)
-        → ∃ λ (t : Finset α). t ∈ 𝒜 × t ⊆ s
-    exists_subset_of_mem-up_shadow hs =
-        ∥∥₁_map (mem-up_shadow_iff_exists_mem-card-add-one.0 hs) λ (x, (a, (b, c))). (x, (a, b))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- The set family of sets that are shattered by `𝒜`.
+    unfoldable pub shatterer : (𝒜 : Finset (Finset α)) → Finset (Finset α)
+    shatterer 𝒜 = filter (λ s. Shattersᵖ 𝒜 s) (bi_union 𝒜 powerset)
 
-    -- `t ∈ (up_shadow ^⟨ k ⟩) 𝒜` iff `t` is exactly `k` elements more than something in `𝒜`.
-    pub mem-up_shadow_iff_exists_mem-card-add : {𝒜 : Finset (Finset α)} {s : Finset α} {k : ℕ}
-        → s ∈ (up_shadow ^⟨ k ⟩) 𝒜 ↔ ∃ λ (t : Finset α). t ∈ 𝒜 × (t ⊆ s × ♯ t + k ≡ ♯ s)
-    unfolding Nat.iterate
-    mem-up_shadow_iff_exists_mem-card-add {s = s'} {k = zero} =
-        (λ hs. ∣ (s', (hs, (Subset.refl s', refl))) ∣₁,
-          λ a.
-            obtain a λ _ (ht, (hst, hcard)). rw (← eq_of_subset_of_card-le hst (ge_of_eq hcard)) ht)
-    mem-up_shadow_iff_exists_mem-card-add {𝒜 = 𝒜'} {k = suc k'} =
-        Iff.trans (mem-up_shadow_iff_exists_mem-card-add {𝒜 = up_shadow 𝒜'} {k = k'})
-          (λ a. obtain a λ _ (ht, (hts, hcardst)).
-              obtain (mem-up_shadow_iff_exists_mem-card-add-one.0 ht) λ u (hu, (hut, hcardtu)).
-                ∣ (u, (hu, (le_trans hut hts,
-                  rw (← hcardst, hcardtu, add_right_comm (♯ u) 1 k')))) ∣₁,
-            λ a. obtain a λ t (ht, (hts, hcard)).
-              obtain
-                (exists_subsuperset-card-eq hts (Nat.le-add_right (♯ t) 1)
-                  (omega only (nat_arith, hcard)))
-                λ u (htu, (hus, hu)). ∣ (u,
-                  (mem-up_shadow_iff_exists_mem-card-add-one.1 (∣ (t, (ht, (htu, hu))) ∣₁), (hus,
-                  rw (hu, ← hcard, add_right_comm (♯ t) 1 k')))) ∣₁)
+    pub mem-shatterer : {𝒜 : Finset (Finset α)} {s : Finset α} → s ∈ shatterer 𝒜 ↔ Shatters 𝒜 s
+    unfolding shatterer
+    mem-shatterer = (λ h. (mem-filter.0 h).1,
+        λ h.
+          mem-filter.1
+            (mem-bi_union.1
+                (obtain (Shatters.exists_superset h) λ t p. ∣ (t, (p.0, mem-powerset.1 p.1)) ∣₁),
+              h))
 
-    pub shadow-compls : {𝒜 : Finset (Finset α)} → shadow (𝒜 ᶜˢ) ≡ (up_shadow 𝒜) ᶜˢ
-    unfolding DFunLike.coe Involutive.to_perm
-    shadow-compls = ext λ _.
-        simp (mem-shadow_iff, mem-compls, mem-up_shadow_iff, ∥∥₁_congr)
-          (Iff.trans
-            (Equiv.exists_congr_left (Involutive.to_perm (◌ᶜ {α = Finset α}) compl-Involutive))
-            (simp (compl-compl {α = Finset α} _, mem-compl, ← Involutive.eq_iff compl-Involutive,
-                compl-insert, ∥∥₁_congr)
-              Iff.rfl))
+    pub shatterer_mono : {𝒜 ℬ : Finset (Finset α)} (h : 𝒜 ⊆ ℬ) → shatterer 𝒜 ⊆ shatterer ℬ
+    unfolding ◌≤ᵖ◌
+    shatterer_mono h = in_all₂ λ x hx. mem-shatterer.1 (Shatters.mono_left h (mem-shatterer.0 hx))
 
-    pub up_shadow-compls : {𝒜 : Finset (Finset α)} → up_shadow (𝒜 ᶜˢ) ≡ (shadow 𝒜) ᶜˢ
-    unfolding DFunLike.coe Involutive.to_perm
-    up_shadow-compls = ext λ _.
-        simp (mem-up_shadow_iff, mem-compls, mem-shadow_iff, ∥∥₁_congr)
-          (Iff.trans
-            (Equiv.exists_congr_left (Involutive.to_perm (◌ᶜ {α = Finset α}) compl-Involutive))
-            (simp (compl-compl {α = Finset α} _, mem-compl, not-not,
-                ← Involutive.eq_iff compl-Involutive, compl-erase, ∥∥₁_congr)
-              Iff.rfl))
+    pub subset-shatterer : {𝒜 : Finset (Finset α)} (h : IsLowerSet ⟦ 𝒜 ⟧) → 𝒜 ⊆ shatterer 𝒜
+    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
+    subset-shatterer h = in_all₂ λ s hs.
+        mem-shatterer.1
+          (Shatters.fold λ t ht. ∣ (t, (IsLowerSet.unfold h s t ht hs, inter-eq_right.1 ht)) ∣₁)
+
+    pub IsLowerSet-shatterer : (𝒜 : Finset (Finset α)) → IsLowerSet ⟦ shatterer 𝒜 ⟧
+    unfolding ◌∈ᵖ◌
+    IsLowerSet-shatterer 𝒜 =
+        IsLowerSet.fold λ s t hts hs. mem-shatterer.1 (Shatters.mono_right hts (mem-shatterer.0 hs))
+
+    pub shatterer-eq : {𝒜 : Finset (Finset α)} → shatterer 𝒜 ≡ 𝒜 ↔ IsLowerSet ⟦ 𝒜 ⟧
+    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
+    shatterer-eq {𝒜} = (λ e. subst (λ X. IsLowerSet ⟦ X ⟧) e (IsLowerSet-shatterer 𝒜),
+        λ h.
+          Subset.antisymm
+            (in_all₂ λ s hs.
+              obtain (Shatters.exists_superset (mem-shatterer.0 hs))
+                λ t p. IsLowerSet.unfold h t s p.1 p.0)
+            (subset-shatterer h))
+
+    pub shatterer_idem : {𝒜 : Finset (Finset α)} → shatterer (shatterer 𝒜) ≡ shatterer 𝒜
+    shatterer_idem = shatterer-eq.1 (IsLowerSet-shatterer _)
+
+    pub shatters_shatterer :
+        {𝒜 : Finset (Finset α)} {s : Finset α} → Shatters (shatterer 𝒜) s ↔ Shatters 𝒜 s
+    shatters_shatterer = Iff.trans (Iff.symm mem-shatterer) (rw shatterer_idem mem-shatterer)
+
+    aux :
+        {𝒜 : Finset (Finset α)} {t : Finset α} {a : α} (h : (t : Finset α) → t ∈ 𝒜 → a ∉ t)
+        (ht : Shatters 𝒜 t)
+        → a ∉ t
+    aux h ht = obtain (Shatters.exists_superset ht) λ u' p. not_mem_mono p.1 (h u' p.0)
+
+    -- Pajor's variant of the **Sauer-Shelah lemma**.
+    pub card-le-card-shatterer : (𝒜 : Finset (Finset α)) → ♯ 𝒜 ≤ ♯ (shatterer 𝒜)
+    unfolding InvOnᵖ Multiset.of_list ◌∈ᵖ◌ ◌≤ᵖ◌
+    card-le-card-shatterer 𝒜 =
+        member_family_induction_on 𝒜
+          (unfold card empty Multiset.card Multiset.zero in Nat.zero-le _)
+          (unfold shatterer bi_union card empty filter powerset List.dedup List.filter List.foldr
+              List.is_perm List.pmap List.pw_filter List.sublists Multiset Multiset.add
+              Multiset.attach Multiset.bind Multiset.card Multiset.cons
+              Multiset.decidable_exists_multiset Multiset.decidable_forall_multiset Multiset.dedup
+              Multiset.filter Multiset.foldr Multiset.join Multiset.map Multiset.ndinter
+              Multiset.pmap Multiset.powerset Multiset.powerset_aux Multiset.sum Multiset.to_finset
+              Multiset.zero Quotient Quotient.rec_on-cast_motive
+              Quotient.rec_on_subsingleton₂-cast_fst Quotient.rec_on_subsingleton₂-cast_snd Set
+              Set.Subsetᵖ cast_mk in
+            le_refl {α = ℕ} 1)
+          step
+      where
+        step : (a : α) (𝒞 : Finset (Finset α))
+            → ♯ (non_member_subfamily a 𝒞) ≤ ♯ (shatterer (non_member_subfamily a 𝒞))
+            → ♯ (member_subfamily a 𝒞) ≤ ♯ (shatterer (member_subfamily a 𝒞))
+            → ♯ 𝒞 ≤ ♯ shatterer 𝒞
+        step a 𝒞 ih₀ ih₁ = rw (← card-member_subfamily-add-card-non_member_subfamily a 𝒞) (
+            le_trans {α = ℕ} (Nat.add-le-add ih₁ ih₀) (
+              rw (← card-union-add-card-inter, ← hB, ← card-union_of_Disjoint disj)
+                (Monotone.unfold card_mono _ _ (
+                  union-subset
+                    (union-subset
+                      (subset_iff.1 λ s hs.
+                        let hS = mem-shatterer.0 hs in
+                        mem-shatterer.1 (
+                          Shatters.fold λ t ht. obtain (Shatters.unfold hS t ht) λ c hc.
+                            ∣ (insert a c, ((mem-member_subfamily.0 hc.0).0,
+                              inter-insert_of_not_mem {s₂ = c} (λ ha.
+                                  obtain (Shatters.exists_inter-eq-singleton hS ha) λ d hd.
+                                    (mem-member_subfamily.0 hd.0).1 (
+                                      singleton-subset_iff.0
+                                        (rw hd.1 at (inter-subset_right {s₁ = s} {s₂ = d}))))
+                                ∙ hc.1)) ∣₁))
+                      (shatterer_mono (subset_iff.1 λ x hx. (mem-non_member_subfamily.0 hx).0)))
+                    (subset_iff.1 λ x hx. mem-shatterer.1 (
+                      obtain (mem-image.0 hx) λ s hs.
+                        let hi = mem-inter.0 hs.0 in
+                        rw (← hs.1) (
+                          Shatters.fold λ t ht.
+                            by_em (a ∈ t)
+                              (λ ha.
+                                obtain
+                                  (Shatters.unfold (mem-shatterer.0 hi.0) _
+                                    (subset-insert_iff.0 ht))
+                                  λ c hc. ∣ (insert a c, ((mem-member_subfamily.0 hc.0).0,
+                                    sym (insert-inter_distrib s c a)
+                                      ∙ ap (insert a) hc.1
+                                      ∙ insert-erase ha)) ∣₁)
+                              λ ha.
+                                obtain
+                                  (Shatters.unfold (mem-shatterer.0 hi.1) _
+                                    (subset-insert_iff.0 ht))
+                                  λ c hc.
+                                    let hn = mem-non_member_subfamily.0 hc.0 in
+                                    ∣ (c, (hn.0,
+                                      insert-inter_of_not_mem hn.1
+                                        ∙ hc.1
+                                        ∙ erase-eq_self.1 ha)) ∣₁)))))))
+          where
+            nm : (x : Finset α) → x ∈ shatterer (non_member_subfamily a 𝒞) → a ∉ x
+            nm x h = aux (λ t ht. (mem-non_member_subfamily.0 ht).1) (mem-shatterer.0 h)
+
+            hB :
+                ♯ (
+                  image
+                    (insert a)
+                    (shatterer (member_subfamily a 𝒞) ∩ shatterer (non_member_subfamily a 𝒞)))
+                ≡ ♯ (shatterer (member_subfamily a 𝒞) ∩ shatterer (non_member_subfamily a 𝒞))
+            hB = card-image_of_InjOn (
+                InjOn.mono
+                  (dec (
+                    Set.Subset.fold
+                      λ x hx. unfold Set in enc (nm x (mem-inter.0 (mem-coe.0 hx)).1)))
+                  (LeftInvOn.inj_on (insert-erase-InvOn ⬝₁)))
+
+            disj :
+                Disjoint (shatterer (member_subfamily a 𝒞) ∪ shatterer (non_member_subfamily a 𝒞)) (
+                  image
+                    (insert a)
+                    (shatterer (member_subfamily a 𝒞) ∩ shatterer (non_member_subfamily a 𝒞)))
+            disj = Disjoint-left.1 λ x hx hb. obtain (mem-image.0 hb) λ s hs.
+                let hax = rw hs.1 at (mem-insert_self a s) in
+                or_elim (mem-union.0 hx)
+                  (λ h. aux (λ t ht. (mem-member_subfamily.0 ht).1) (mem-shatterer.0 h) hax)
+                  λ h. nm x h hax
+
+  pub mod Shatters where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {𝒜 : Finset (Finset α)}
+        {s : Finset α} where
+      pub shatterer : Shatters 𝒜 s → Shatters (Finset.shatterer 𝒜) s
+      shatterer h = shatters_shatterer.1 h
+
+      pub of_compression : {a : α} (hs : Shatters (Down.compression a 𝒜) s) → Shatters 𝒜 s
+      of_compression {a} hs = fold λ t ht. obtain («unfold» hs t ht) λ u' hu.
+          let e = hu.1 in
+          or_elim (Down.mem-compression.0 hu.0) (λ h. ∣ (u', (h.0, e)) ∣₁)
+            λ h.
+              by_em (a ∈ s)
+                (λ ha. obtain («unfold» hs (insert a t) (insert-subset ha ht)) λ v hv.
+                  or_elim (Down.mem-compression.0 hv.0)
+                    (λ hv'. ∣ (erase v a, (hv'.1,
+                      rw (inter-erase, hv.1,
+                          erase-insert λ hat. h.0 (
+                            rw (insert-eq_self.1 (mem-inter.0 (subst (λ z. a ∈ z) (sym e) hat)).1)
+                              at h.1))
+                        refl)) ∣₁)
+                    λ hv'. absurd (hv'.0 (
+                        rw
+                          (insert-eq_self.1
+                            (mem-inter.0 (subst (λ z. a ∈ z) (sym hv.1) (mem-insert_self a t))).1)
+                          at hv'.1)))
+                λ ha. ∣ (insert a u', (h.1, rw (inter-insert_of_not_mem ha) e)) ∣₁
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub shatterer-compress-subset-shatterer :
+        (a : α) (𝒜 : Finset (Finset α)) → shatterer (Down.compression a 𝒜) ⊆ shatterer 𝒜
+    shatterer-compress-subset-shatterer a 𝒜 =
+        subset_iff.1 λ s hs. mem-shatterer.1 (Shatters.of_compression (mem-shatterer.0 hs))
+
+    -- ### Vapnik-Chervonenkis dimension
+
+    -- The Vapnik-Chervonenkis dimension of a set family is the maximal size of a set it shatters.
+    unfoldable pub vc_dim : (𝒜 : Finset (Finset α)) → ℕ
+    vc_dim 𝒜 = sup (shatterer 𝒜) ♯◌
+
+    pub vc_dim_mono : {𝒜 ℬ : Finset (Finset α)} (h𝒜ℬ : 𝒜 ⊆ ℬ) → vc_dim 𝒜 ≤ vc_dim ℬ
+    unfolding vc_dim
+    vc_dim_mono h𝒜ℬ = sup_mono (shatterer_mono h𝒜ℬ)
+
+  pub mod Shatters where
+    pub card-le-vc_dim {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {𝒜 : Finset (Finset α)} {s : Finset α}
+        (hs : Shatters 𝒜 s)
+        → ♯ s ≤ vc_dim 𝒜
+    unfolding vc_dim
+    card-le-vc_dim hs = le-sup (mem-shatterer.1 hs)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- Down-compressing decreases the VC-dimension.
+    pub vc_dim-compress-le :
+        (a : α) (𝒜 : Finset (Finset α)) → vc_dim (Down.compression a 𝒜) ≤ vc_dim 𝒜
+    unfolding vc_dim
+    vc_dim-compress-le a 𝒜 = sup_mono (shatterer-compress-subset-shatterer a 𝒜)
+
+    -- The **Sauer-Shelah lemma**.
+    pub card-shatterer-le-sum-vc_dim : ⦃ftα : Fintype α⦄ {𝒜 : Finset (Finset α)}
+        → ♯ (shatterer 𝒜) ≤ ∑∈ (Iic (vc_dim 𝒜)) λ k. Nat.choose (Fintype.card α) k
+    unfolding Fintype.card
+    card-shatterer-le-sum-vc_dim {𝒜} =
+        le_trans
+          (card-le-card (
+            subset_iff.1 λ s hs.
+              (mem-bi_union {s = Iic (vc_dim 𝒜)} {t = λ k. powerset_card k (univ {α = α})}).1 (
+                ∣ (♯ s, (mem-Iic.1 (Shatters.card-le-vc_dim (mem-shatterer.0 hs)),
+                  mem-powerset_card-univ.1 refl)) ∣₁)))
+          (rw (sum_congr refl λ k _. sym (card-powerset_card {α = α} k univ)) card-bi_union-le)
+
+pub from Finset.Shatters use decidable_pred as Finset-Shatters-decidable_pred
 
 -- ── rulesets
-pub ruleset simps = (Finset.shadow-singleton, Finset.shadow-compls, Finset.up_shadow-compls,
-    Finset.shadow-empty, Finset.shadow-iterate-empty, Finset.up_shadow-empty,
-    Finset.shadow-singleton-empty)
+pub ruleset simps = (Finset.Shatters.univ, Finset.Shatters.empty, Finset.mem-shatterer,
+    Finset.IsLowerSet-shatterer, Finset.shatterer-eq, Finset.shatterer_idem,
+    Finset.shatters_shatterer)
 
-pub ruleset gcongr =
-    (Finset.shadow_mono, Finset.up_shadow-Monotone-gcongr, Finset.shadow-Monotone-gcongr)
+pub ruleset gcongr = (Finset.shatterer_mono, Finset.vc_dim_mono)
 
-pub ruleset grw_rules =
-    (Finset.shadow_mono, Finset.up_shadow-Monotone-gcongr, Finset.shadow-Monotone-gcongr)
+pub ruleset grw_rules = (Finset.shatterer_mono, Finset.vc_dim_mono)

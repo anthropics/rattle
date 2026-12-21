@@ -1,132 +1,106 @@
--- Calls whose arguments choose their row, or may be null.
+-- What the theorems say of every state that the process can reach, and of its ending.
 
 from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from Rattle.linux.specs.Executable use name_in
-from Rattle.linux.specs.Observe use name_of, request_of
-from RattleDenotation.Platform use SystemRequest
-from RattleIntegers.Integer use pos
-from RattleLanguage.Options use bind, is_some, repeat
-from RattleLanguage.Syntax use u32, u64
-from RattleLanguage.Value use int, no_provenance, ptr, uninit
-from RattleLinux.Proofs use call_table
-from RattleLinux.SystemCalls use linux_calls
-from X86.Base.Bits use ofNat
-from X86User.Abi.Sysno use Sysno
-from X86User.Linux.Interface use Arg
-from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
+from Rattle.linux.specs.Claim use RunsWell
+from Rattle.linux.specs.Executable use Process, RunsAs, outside, snapshot
+from Rattle.linux.specs.Lemmas.Claim use is_unfinished, is_unkilled
+from RattleBehavior.Behavior use
+    Explains, HangingCalls, Shows, Snapshot, Source, StartsIn, Status, as_loaded, crashed,
+    deadlocked, has_exited
+from RattleBehavior.Proofs.Behavior use
+    IsRunning, Means, keeps_termination, never_crashes, never_halts, shows_means, steps_to
+from RattleBehavior.Proofs.Statics use same_run, same_steps, still_fair
+from RattleDenotation.Platform use Event, calls_in
+from RattleGuarantees.Guarantee use Claim
+from RattleMachine.Fairness use IsFair, Run, Terminates, in_calls
+from RattleMachine.Machine use MayDeadlock, State, Steps, trace_of
+from X86.Isa use x86Isa
+from X86User.Linux.Kernel use linux
+use X86User.Machine.Properties
+from X86User.Machine.Properties use Reachable, Run-Fair
+from X86User.Machine.UserConfig use UserConfig
+from std.HLevel use ⊥_prop
+from std.List use List
+from std.Logic use ∥∥₁_elim, ∥∥₁_map
+from std.Option use none
+from std.Path use refl, subst, ◌≡◌
 
-abbrev takes : (name : String) (arguments : List ℕ) → Bool
-takes name arguments = is_some (
-    bind (linux_calls name)
-      λ it. it.footprint (λ _. uninit) (λ _. uninit) (map (λ n. int u32 (pos n)) arguments))
+shows_whole_trace : {state : State} {status : Status} {shown : List Event}
+    → Shows state status shown
+    → IsRunning state
+    → shown ≡ calls_in (trace_of state)
+shows_whole_trace (has_exited _ _ _ _) never = absurd never
+shows_whole_trace _ _ = refl
 
--- 4 is F_SETFL and 8 is F_SETOWN, whose rows have the same shape.
-a_name_fixes_its_command :
-    map (takes "fcntl_setfd") [ [ 3, 2, 1 ], [ 3, 4, 1 ], [ 3, 8, 1 ], [ 3, 2 ] ]
-    ≡ [ true, false, false, false ]
-unfolding call_table
-a_name_fixes_its_command = refl
+mod _ {source : Source} {host : UserConfig} {may_hang : HangingCalls} {start : Process}
+    (proof : RunsAs source host may_hang start linux) where
+  abbrev pub MirCanShow : Process → Type 0
+  MirCanShow now =
+      (first last : State) × StartsIn source first
+      × Steps source.program first last
+      × Shows last (snapshot now).status (snapshot now).trace
 
-no_name_takes_every_command : takes "fcntl" [ 3, 2, 1 ] ≡ false
-no_name_takes_every_command = refl
+  mod _ (now : Process)
+      (is_reached : Reachable x86Isa host linux (outside may_hang) start now) where
+    -- Under any scheduler, fair or not.
+    pub is_explained : ∥ MirCanShow now ∥₁
+    is_explained = ∥∥₁_map (proof.is_explained now is_reached) λ (run, time, starts, explains).
+        (run.state 0, run.state time, starts, steps_to run time, explains.0)
 
-only_three_families :
-    map (λ family. takes "socket" [ family, 1, 0 ]) [ 1, 2, 10, 0, 16, 17 ]
-    ≡ [ true, true, true, false, false, false ]
-unfolding call_table
-only_three_families = refl
+    pub has_not_crashed : ¬ ((snapshot now).status ≡ crashed)
+    has_not_crashed same =
+        ∥∥₁_elim is_explained ⊥_prop
+          λ it. subst (λ status. Means status it.1) same (shows_means it.4)
 
--- 10 is SOCK_PACKET, 3 is SOCK_RAW and 256 is IPPROTO_SMC.
-only_plain_sockets :
-    map (takes "socket") [ [ 2, 0x8_0801, 6 ], [ 2, 10, 0 ], [ 2, 3, 6 ], [ 2, 1, 256 ] ]
-    ≡ [ true, false, false, false ]
-unfolding call_table
-only_plain_sockets = refl
+    pub is_not_deadlocked :
+        ¬ (MayDeadlock (as_loaded source.config source.program) source.main)
+        → ¬ ((snapshot now).status ≡ deadlocked)
+    is_not_deadlocked never same = ∥∥₁_elim is_explained ⊥_prop λ it. never (it.0, it.1, it.2,
+        same_steps source.program (as_loaded source.config source.program).statics it.3,
+        subst (λ status. Means status it.1) same (shows_means it.4))
 
-a_type_suits_its_protocol :
-    map (takes "socket") [ [ 1, 5, 0 ], [ 10, 2, 17 ], [ 2, 5, 0 ], [ 10, 2, 6 ], [ 2, 1, 17 ] ]
-    ≡ [ true, true, false, false, false ]
-unfolding call_table
-a_type_suits_its_protocol = refl
+  -- MIR need end only once its trace has met some condition, such as that the input has ended.
+  pub ends_if_mir_does : (Condition : List Event → Type 0)
+      → Terminates (as_loaded source.config source.program) source.main (λ it.
+        IsFair (in_calls may_hang) it
+        × (time : ℕ) × Condition (calls_in (trace_of (it.state time))))
+      → (run : Properties.Run x86Isa host linux (outside may_hang) start) → Run-Fair run
+      → (since : ℕ) → Condition (snapshot (run.state since)).trace
+      → ¬ ((time : ℕ) → (run.state time).status ≡ none)
+  ends_if_mir_does Condition mir_ends run is_fair since holds endless =
+      ∥∥₁_elim (proof.is_allowed run is_fair λ time. is_unkilled (run.state time) (endless time))
+        ⊥_prop
+        λ why.
+          let goes_on =
+            keeps_termination why
+              λ time. is_unfinished (run.state time) (endless time) (never_crashes why time) in
+          mir_ends
+            (same_run source.program (as_loaded source.config source.program).statics why.run)
+            why.starts
+            (still_fair source.program (as_loaded source.config source.program).statics _ why.run
+                why.is_fair,
+              why.clock since,
+              subst Condition (shows_whole_trace (why.explains since).0 (goes_on (why.clock since)))
+                holds)
+            (never_halts why.run goes_on)
 
-abbrev sleeps_on : (clock : ℕ) → Bool
-sleeps_on clock =
-    let pointer = λ (n : ℕ). ptr (record { address = n; provenance = no_provenance }) in
-    is_some (
-      bind (linux_calls "clock_nanosleep") λ it.
-        it.footprint (λ _. uninit) (λ _. uninit)
-          [ int u32 (pos clock), int u32 (pos 0), pointer 8, pointer 0 ])
+-- `MayShow`, with its parts named.
+pub record IsExplained (source : Source) (seen : Snapshot) : Type 0 where
+  pub run : Run source.program
+  pub starts : StartsIn source (run.state 0)
+  pub time : ℕ
+  pub explains : Explains source run time seen
 
--- A thread's CPU clock has a negative number.
-no_sleep_on_a_threads_clock : map sleeps_on [ 1, 0xffff_fff6 ] ≡ [ true, false ]
-unfolding call_table
-no_sleep_on_a_threads_clock = refl
-
-abbrev seen_as : Sysno → (arguments : List ℕ) → Option String
-seen_as call arguments = name_of call (map (λ n. Arg.value (ofNat 64 n)) arguments)
-
--- A request with no name is one that no run of MIR allows.
-other_commands_have_no_name :
-    map (seen_as Sysno.fcntl) [ [ 3, 2, 1 ], [ 3, 3 ], [ 3, 4, 1 ], [ 3, 8, 1 ] ]
-    ≡ [ some "fcntl_setfd", some "fcntl_getfl", none, none ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-other_commands_have_no_name = refl
-
--- ## Null pointers
-
-abbrev number : ℕ → Arg
-number n = Arg.value (ofNat 64 n)
-
-abbrev letters : List ℕ
-letters = repeat 31 97
-
-abbrev with_no_times : SystemRequest
-with_no_times =
-    request_of Sysno.utimensat [ number 3, Arg.input (map (ofNat 8) letters), number 0, number 0 ]
-
-abbrev swapped : SystemRequest
-swapped =
-    request_of Sysno.utimensat
-      [ number 3, number 0, Arg.input (map (ofNat 8) (letters ++ [ 0 ])), number 0 ]
-
--- The path has the size of the times, so only the arguments tell these apart.
-a_swap_shows :
-    (swapped.sent ≡ with_no_times.sent)
-    × (with_no_times.arguments ≡ [ 3, 0, 0 ])
-    × (swapped.arguments ≡ [ 3, 0, 1, 0 ])
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_swap_shows = (refl, refl, refl)
-
-abbrev limits : (new old : Arg) → SystemRequest
-limits new old = request_of Sysno.prlimit64 [ number 0, number 0, new, old ]
-
-a_new_limit_shows :
-    ((limits (number 0) (Arg.output 16)).sent ≡ [])
-    × ((limits (Arg.input (repeat 16 (ofNat 8 0))) (number 0)).sent ≡ [ repeat 16 0 ])
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_new_limit_shows = (refl, refl)
-
-abbrev with_times_at : (address : ℕ) → Option (List ℕ)
-with_times_at address =
-    let pointer = λ (n : ℕ). ptr (record { address = n; provenance = no_provenance }) in
-    bind (linux_calls "utimensat") λ call.
-      bind
-        (call.footprint (λ _. uninit) (λ _. uninit)
-          [ int u32 (pos 3), pointer 8, pointer address, int u32 (pos 0), int u64 (pos 32) ])
-        λ it. some it.arguments
-
-mir_shows_three : map with_times_at [ 0, 64 ] ≡ [ some [ 3, 0, 0 ], some [ 3, 1, 0 ] ]
-unfolding call_table
-mir_shows_three = refl
-
--- An address is null only if all of its register is.
-a_null_address_has_its_own_name :
-    map (λ address. name_in 45 (map (ofNat 64) [ 3, 8, 16, 0, address, 0 ])) [ 0, 8, 0x1_0000_0000 ]
-    ≡ [ some "recvfrom_no_address", some "recvfrom", some "recvfrom" ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_null_address_has_its_own_name = refl
+pub reached_is_explained :
+    {source : Source} {claim : Claim {0, 0}} {host : UserConfig} {may_hang : HangingCalls}
+    {start : Process}
+    → RunsWell source claim host may_hang start linux
+    → (now : Process) → Reachable x86Isa host linux (outside may_hang) start now
+    → ∥ IsExplained source (snapshot now) ∥₁
+reached_is_explained runs now reached =
+    ∥∥₁_map (runs.is_explained now reached) λ (run, time, starts, explains). record {
+      run = run;
+      starts = starts;
+      time = time;
+      explains = explains;
+    }

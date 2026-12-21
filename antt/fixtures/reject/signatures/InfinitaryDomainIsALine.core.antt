@@ -1,11 +1,9 @@
--- expect: reject [IllSorted] D
+-- expect: reject [InvalidSignature] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
--- (docs/kernel/cubical.md, "The judgmental layer").
--- The domain of an infinitary field is a type (docs/kernel/signatures.md R1).
--- Here the line `𝕀 → A` stands in that place.
--- Accepted with `Ext (i. A) []` instead: accept/signatures/InfinitaryDomainIsALineTwin.core.antt.
-data D (A : Type 0) : Type 0 where
+-- R6 / core.md "Levels of data types": an INFINITARY DOMAIN A : Type ℓ_A must fit the sort's
+-- universe too (ℓ_A ⊔ ℓ = ℓ) — a Type-0 tree branching over a Type-1 parameter is the large-
+-- branching W-type that must live one universe up.
+data D (A : Type 1) : Type 0 where
   leaf : D A
-  sup : ((𝕀 → A) → D A) → D A
+  node : (A → D A) → D A

@@ -1,277 +1,276 @@
+-- ===-- TargetLowering.cpp - Implement the TargetLowering class -----------===//
+--
+-- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+-- See https://llvm.org/LICENSE.txt for license information.
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--
+-- ===----------------------------------------------------------------------===//
 -- Modified by Anthropic, 2026-12-14
 
--- The tests by which `core` writes a saturating sum or difference of signed numbers: the wrapped
--- result, or the end of the range where its order disagrees with the sign of the second number.
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lemmas.Bits use is_false, is_true
-from Rattle.lanes_theory.specs.Lemmas.Signed.Wraps use
-    add_lane, differ, difference_down, difference_of, difference_up, msb_high, msb_low,
-    near_difference, near_sum, subtract_lane, sum_of, sum_small, sum_wrapped
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use Cond
-from RattleLemmas.Proofs.Tests use Passes-ltb, Passes-not-ltb
-from RattleLemmas.Proofs.Widths use to_ℤ-negsuc, to_ℤ-pos, two-pow-bits
-from RattleLemmas.Widths use Width as W, bits, sign_place, to_ℤ
-from RattleLemmas.Words use sign_bit
-from native.Bits use two-pow-pos
-from native.Bool use ltb
-from native.Decide use dec_lt
-from native.Nat use mod-mod
-from std.Bool use Bool, beq, cond, false, true, ◌&&◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- What the code for an operator with two results writes.
 
-agree : (p q a b : ℕ) → (p < q → a < b) → (a < b → p < q) → ltb p q ≡ ltb a b
-agree p q a b there back = elim (dec_lt a b) [
-  | yes l ↦ is_true (ltb p q) (Passes-ltb p q (back l)) ∙ sym (is_true (ltb a b) (Passes-ltb a b l))
-  | no l ↦
-      is_false (ltb p q)
-        (Passes-not-ltb p q (elim (dec_lt p q) [ yes m ↦ absurd (l (there m)) | no m ↦ omega ]))
-      ∙ sym (is_false (ltb a b) (Passes-not-ltb a b omega))
-]
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Calls use ForEach
+from Rattle.flat.specs.Internal.Data use
+    Goes, IsThere, KeepsLists, Lowers, NoVariable, Runs, word_at
+from Rattle.flat.specs.Internal.Invoking use HoldEach
+from Rattle.flat.specs.Internal.Operating use HoldsNumber, IsListed, datum
+from Rattle.flat.specs.Internal.Operating.Halves use sign_of
+from Rattle.flat.specs.Internal.Operating.Intrinsics use AreGiven, WritesIf
+from Rattle.flat.specs.Internal.Operating.Vectors use two_words
+from Rattle.flat.specs.Internal.Scalars use IsNew, IsWordOf, type_for
+from Rattle.flat.specs.Internal.Types use IsType, is_float, is_scalar
+from Rattle.flat.specs.Ready use IsFormOf
+from Rattle.flat.types use
+    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Data-Type,
+    scalars-steps-Step as Step
+from Rattle.flat_rules.specs.Reading.Known use Run
+from Rattle.flat_rules.specs.Reading.Moving use nothing
+from Rattle.layout.specs.Internal.Functions use answers_of
+from Rattle.layout.specs.Shape use at_field, offsets_in
+from Rattle.layout.specs.Soundness use field_type
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.layout.types use layouts-Kind as Kind
+from Rattle.limits.specs.TheConstants use MAX_FIXED_VALUE_BYTES
+from Rattle.mid.types use BinOp
+from Rattle.mir.specs.Meaning use wide_op_of
+from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
+from Rattle.mir.types use
+    operator-Intrinsic as Intrinsic-variants, operator-WideOp as WideOp, ty-Ty as Ty
+from Rattle.o3_tracking.specs.Homes use IsImage
+from Rattle.x64_backend.types use signature-Passing as Passing
+from Rattle.x64_refinement.specs.Convention use type_of
+from Rattle.x64_refinement.specs.Internal.Frame use a_bool
+from Rattle.x64_refinement.specs.Internal.Shapes use field_at, tag_bytes
+from Rattle.x64_refinement.specs.Internal.Value.Typing use IsWellTyped
+from Rattle.x64_refinement.specs.Internal.Value.Wide use long
+from RattleLanguage.Bytes use Bytes, digits
+from RattleLanguage.Operators use wide_values
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete, Declarations, scalar
+from RattleLanguage.Value use Value, Values, aggregate, no_provenance
+from native.Bool use eqb, leb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option as Maybe, none as None, some, some as Some
+from std.Path use ◌≡◌
 
-abbrev slt : W → ℕ → ℕ → Bool
-slt w a b = compare Cond.Slt w a b
+-- ## The programs
 
--- what is written as `2 ^ bits - suc n`
-high_z : (w : W) (a : ℕ)
-    → 2 ^ sign_place w ≤ a
-    → a < 2 ^ bits w
-    → to_ℤ w a ≡ to_ℤ w (2 ^ bits w - suc (2 ^ bits w - suc a))
-high_z w a l h = let double = two-pow-bits w in ap (to_ℤ w) omega
+abbrev pub narrow_sum : List Step
+narrow_sum = [ Step.Apply BinOp.Add 0 1, Step.Wrap 2, Step.Test 5 2 3 ]
 
-slt_low : (w : W) (a b : ℕ) → a < 2 ^ sign_place w → b < 2 ^ sign_place w → slt w a b ≡ ltb a b
-unfolding compare
-slt_low w a b p q = rw (to_ℤ-pos w a p, to_ℤ-pos w b q) refl
+abbrev pub narrow_difference : List Step
+narrow_difference = [ Step.Apply BinOp.Sub 0 1, Step.Wrap 2, Step.Test 5 2 3 ]
 
-slt_low_high : (w : W) (a b : ℕ)
-    → a < 2 ^ sign_place w
-    → 2 ^ sign_place w ≤ b
-    → b < 2 ^ bits w
-    → slt w a b ≡ false
-unfolding compare
-slt_low_high w a b p q r =
-    let double = two-pow-bits w in
-    rw (to_ℤ-pos w a p, high_z w b q r, to_ℤ-negsuc w (2 ^ bits w - suc b) omega) refl
+abbrev pub unsigned_sum : List Step
+unsigned_sum = [ Step.Apply BinOp.Add 0 1, Step.Test 2 2 0 ]
 
-slt_high_low : (w : W) (a b : ℕ)
-    → 2 ^ sign_place w ≤ a
-    → a < 2 ^ bits w
-    → b < 2 ^ sign_place w
-    → slt w a b ≡ true
-unfolding compare
-slt_high_low w a b p q r =
-    let double = two-pow-bits w in
-    rw (to_ℤ-pos w b r, high_z w a p q, to_ℤ-negsuc w (2 ^ bits w - suc a) omega) refl
+abbrev pub unsigned_difference : List Step
+unsigned_difference = [ Step.Apply BinOp.Sub 0 1, Step.Test 2 0 1 ]
 
-slt_high : (w : W) (a b : ℕ)
-    → 2 ^ sign_place w ≤ a
-    → a < 2 ^ bits w
-    → 2 ^ sign_place w ≤ b
-    → b < 2 ^ bits w
-    → slt w a b ≡ ltb a b
-unfolding compare
-slt_high w a b p q r s =
-    let double = two-pow-bits w in
-    rw (high_z w a p q, high_z w b r s, to_ℤ-negsuc w (2 ^ bits w - suc a) omega,
-        to_ℤ-negsuc w (2 ^ bits w - suc b) omega)
-      (agree _ _ a b (λ l. omega) λ l. omega)
+abbrev pub signed_sum : List Step
+signed_sum = [ Step.Apply BinOp.Add 0 1, Step.Test 12 2 0, Step.Number 0, Step.Test 12 1 4,
+    Step.Again 2, Step.Test 5 3 5 ]
 
-lt_true : (a b : ℕ) → a < b → ltb a b ≡ true
-lt_true a b l = is_true (ltb a b) (Passes-ltb a b l)
+abbrev pub signed_difference : List Step
+signed_difference = [ Step.Apply BinOp.Sub 0 1, Step.Test 12 0 2, Step.Number 0, Step.Test 12 1 4,
+    Step.Again 2, Step.Test 5 3 5 ]
 
-lt_false : (a b : ℕ) → b ≤ a → ltb a b ≡ false
-lt_false a b l = is_false (ltb a b) (Passes-not-ltb a b l)
+abbrev pub carrying_sum : List Step
+carrying_sum = [ Step.Apply BinOp.Add 0 1, Step.Test 2 3 0, Step.Apply BinOp.Add 3 2,
+    Step.Test 2 5 3, Step.Again 5, Step.Apply BinOp.Add 4 6 ]
 
--- what the sign of the second number says, where 0 is the bound
-negative_low : (w : W) (y : ℕ) → y < 2 ^ sign_place w → slt w y 0 ≡ false
-negative_low w y l =
-    let double = two-pow-bits w in
-    let some = two-pow-pos (sign_place w) in slt_low w y 0 l omega ∙ lt_false y 0 omega
+abbrev pub borrowing_difference : List Step
+borrowing_difference = [ Step.Apply BinOp.Sub 0 1, Step.Test 2 0 1, Step.Apply BinOp.Sub 3 2,
+    Step.Test 2 3 2, Step.Again 5, Step.Apply BinOp.Add 4 6 ]
 
-negative_high : (w : W) (y : ℕ) → 2 ^ sign_place w ≤ y → y < 2 ^ bits w → slt w y 0 ≡ true
-negative_high w y l h = let some = two-pow-pos (sign_place w) in slt_high_low w y 0 l h omega
+abbrev pub narrow_halves : List Step
+narrow_halves = [ Step.Apply BinOp.Mul 0 1, Step.Apply BinOp.Add 4 2, Step.Apply BinOp.Add 5 3,
+    Step.Bits, Step.Wrap 6, Step.Apply BinOp.Shr 6 7 ]
 
--- the same choice as by the signs of the sum and of x and y
-sum_cases : (u : Width) (x y : ℕ)
-    → x < 2 ^ bits (width u)
-    → y < 2 ^ bits (width u)
-    → cond
-        (beq (slt (width u) (sum_of (width u) x y) x) (slt (width u) y 0))
-        (sum_of (width u) x y)
-        (cond (slt (width u) y 0) (2 ^ sign_place (width u)) (2 ^ sign_place (width u) - 1))
-      ≡ cond
-          (differ (sign_bit (width u) x) (sign_bit (width u) (sum_of (width u) x y))
-            && differ (sign_bit (width u) y) (sign_bit (width u) (sum_of (width u) x y)))
-          (cond (sign_bit (width u) x) (2 ^ sign_place (width u)) (2 ^ sign_place (width u) - 1))
-          (sum_of (width u) x y)
-sum_cases u x y hx hy =
-    let w = width u in
-    let H = 2 ^ sign_place w in
-    let double = two-pow-bits w in
-    elim (dec_lt x H) [
-      | yes lx ↦ elim (dec_lt y H) [
-        | yes ly ↦
-            let e : sum_of w x y ≡ x + y = sum_small w x y omega in
-            elim (dec_lt (x + y) H) [
-              | yes ls ↦
-                  rw (e, slt_low w (x + y) x ls lx, lt_false (x + y) x omega, negative_low w y ly,
-                      msb_low w x lx, msb_low w y ly, msb_low w (x + y) ls)
-                    refl
-              | no ls ↦
-                  rw (e, slt_high_low w (x + y) x omega omega lx, negative_low w y ly,
-                      msb_low w x lx, msb_low w y ly, msb_high w (x + y) omega)
-                    refl
-            ]
-        | no ly ↦ elim (dec_lt (x + y) (2 ^ bits w)) [
-          | yes ls ↦
-              let e : sum_of w x y ≡ x + y = sum_small w x y ls in
-              rw (e, slt_high_low w (x + y) x omega ls lx, negative_high w y omega hy,
-                  msb_low w x lx, msb_high w y omega, msb_high w (x + y) omega)
-                refl
-          | no ls ↦
-              let e : sum_of w x y ≡ x + y - 2 ^ bits w = sum_wrapped w x y omega omega in
-              let small : x + y - 2 ^ bits w < H = omega in
-              rw (e, slt_low w (x + y - 2 ^ bits w) x small lx,
-                  lt_true (x + y - 2 ^ bits w) x omega, negative_high w y omega hy, msb_low w x lx,
-                  msb_high w y omega, msb_low w (x + y - 2 ^ bits w) small)
-                refl
-        ]
-      ]
-      | no lx ↦ elim (dec_lt y H) [
-        | yes ly ↦ elim (dec_lt (x + y) (2 ^ bits w)) [
-          | yes ls ↦
-              let e : sum_of w x y ≡ x + y = sum_small w x y ls in
-              rw (e, slt_high w (x + y) x omega ls omega hx, lt_false (x + y) x omega,
-                  negative_low w y ly, msb_high w x omega, msb_low w y ly, msb_high w (x + y) omega)
-                refl
-          | no ls ↦
-              let e : sum_of w x y ≡ x + y - 2 ^ bits w = sum_wrapped w x y omega omega in
-              let small : x + y - 2 ^ bits w < H = omega in
-              rw (e, slt_low_high w (x + y - 2 ^ bits w) x small omega hx, negative_low w y ly,
-                  msb_high w x omega, msb_low w y ly, msb_low w (x + y - 2 ^ bits w) small)
-                refl
-        ]
-        | no ly ↦
-            let e : sum_of w x y ≡ x + y - 2 ^ bits w = sum_wrapped w x y omega omega in
-            elim (dec_lt (x + y - 2 ^ bits w) H) [
-              | yes ls ↦
-                  rw (e, slt_low_high w (x + y - 2 ^ bits w) x ls omega hx,
-                      negative_high w y omega hy, msb_high w x omega, msb_high w y omega,
-                      msb_low w (x + y - 2 ^ bits w) ls)
-                    refl
-              | no ls ↦
-                  rw (e, slt_high w (x + y - 2 ^ bits w) x omega omega omega hx,
-                      lt_true (x + y - 2 ^ bits w) x omega, negative_high w y omega hy,
-                      msb_high w x omega, msb_high w y omega, msb_high w (x + y - 2 ^ bits w) omega)
-                    refl
-            ]
-      ]
-    ]
+abbrev pub whole_halves : List Step
+whole_halves = [ Step.Apply BinOp.MulHigh 0 1, Step.Apply BinOp.Mul 0 1, Step.Apply BinOp.Add 5 2,
+    Step.Test 2 6 2, Step.Apply BinOp.Add 6 3, Step.Test 2 8 3, Step.Apply BinOp.Add 4 7,
+    Step.Again 8, Step.Apply BinOp.Add 10 9 ]
 
--- the sum, by its place and by the places of x and y
-pub saturated_sum : (u : Width) (x y : ℕ)
-    → x < 2 ^ bits (width u)
-    → y < 2 ^ bits (width u)
-    → cond
-        (beq (slt (width u) (sum_of (width u) x y) x) (slt (width u) y 0))
-        (sum_of (width u) x y)
-        (cond (slt (width u) y 0) (2 ^ sign_place (width u)) (2 ^ sign_place (width u) - 1))
-      ≡ near_sum u x y
-saturated_sum u x y hx hy = sum_cases u x y hx hy ∙ add_lane u x y hx hy
+abbrev pub narrow_product : List Step
+narrow_product = [ Step.Apply BinOp.Mul 0 1, Step.Wrap 2, Step.Test 5 2 3 ]
 
--- the same choice as by the signs of the difference and of x and y
-difference_cases : (u : Width) (x y : ℕ)
-    → x < 2 ^ bits (width u)
-    → y < 2 ^ bits (width u)
-    → cond
-        (beq (slt (width u) x (difference_of (width u) x y)) (slt (width u) y 0))
-        (difference_of (width u) x y)
-        (cond (slt (width u) y 0) (2 ^ sign_place (width u) - 1) (2 ^ sign_place (width u)))
-      ≡ cond
-          (differ (sign_bit (width u) x) (sign_bit (width u) y)
-            && differ (sign_bit (width u) x) (sign_bit (width u) (difference_of (width u) x y)))
-          (cond (sign_bit (width u) x) (2 ^ sign_place (width u)) (2 ^ sign_place (width u) - 1))
-          (difference_of (width u) x y)
-difference_cases u x y hx hy =
-    let w = width u in
-    let H = 2 ^ sign_place w in
-    let double = two-pow-bits w in
-    elim (dec_lt x H) [
-      | yes lx ↦ elim (dec_lt y H) [
-        | yes ly ↦ elim (dec_lt x y) [
-          | yes l ↦
-              let e : difference_of w x y ≡ x + 2 ^ bits w - y = difference_up w x y l hy in
-              rw (e, slt_low_high w x (x + 2 ^ bits w - y) lx omega omega, negative_low w y ly,
-                  msb_low w x lx, msb_low w y ly)
-                refl
-          | no l ↦
-              let e : difference_of w x y ≡ x - y = difference_down w x y omega hx in
-              rw (e, slt_low w x (x - y) lx omega, lt_false x (x - y) omega, negative_low w y ly,
-                  msb_low w x lx, msb_low w y ly)
-                refl
-        ]
-        | no ly ↦
-            let e : difference_of w x y ≡ x + 2 ^ bits w - y = difference_up w x y omega hy in
-            elim (dec_lt (x + 2 ^ bits w - y) H) [
-              | yes ld ↦
-                  rw (e, slt_low w x (x + 2 ^ bits w - y) lx ld,
-                      lt_true x (x + 2 ^ bits w - y) omega, negative_high w y omega hy,
-                      msb_low w x lx, msb_high w y omega, msb_low w (x + 2 ^ bits w - y) ld)
-                    refl
-              | no ld ↦
-                  rw (e, slt_low_high w x (x + 2 ^ bits w - y) lx omega omega,
-                      negative_high w y omega hy, msb_low w x lx, msb_high w y omega,
-                      msb_high w (x + 2 ^ bits w - y) omega)
-                    refl
-            ]
-      ]
-      | no lx ↦ elim (dec_lt y H) [
-        | yes ly ↦
-            let e : difference_of w x y ≡ x - y = difference_down w x y omega hx in
-            elim (dec_lt (x - y) H) [
-              | yes ld ↦
-                  rw (e, slt_high_low w x (x - y) omega hx ld, negative_low w y ly,
-                      msb_high w x omega, msb_low w y ly, msb_low w (x - y) ld)
-                    refl
-              | no ld ↦
-                  rw (e, slt_high w x (x - y) omega hx omega omega, lt_false x (x - y) omega,
-                      negative_low w y ly, msb_high w x omega, msb_low w y ly,
-                      msb_high w (x - y) omega)
-                    refl
-            ]
-        | no ly ↦ elim (dec_lt x y) [
-          | yes l ↦
-              let e : difference_of w x y ≡ x + 2 ^ bits w - y = difference_up w x y l hy in
-              rw (e, slt_high w x (x + 2 ^ bits w - y) omega hx omega omega,
-                  lt_true x (x + 2 ^ bits w - y) omega, negative_high w y omega hy,
-                  msb_high w x omega, msb_high w y omega)
-                refl
-          | no l ↦
-              let e : difference_of w x y ≡ x - y = difference_down w x y omega hx in
-              rw (e, slt_high_low w x (x - y) omega hx omega, negative_high w y omega hy,
-                  msb_high w x omega, msb_high w y omega)
-                refl
-        ]
-      ]
-    ]
+abbrev pub unsigned_product : List Step
+unsigned_product =
+    [ Step.Apply BinOp.MulHigh 0 1, Step.Number 0, Step.Apply BinOp.Mul 0 1, Step.Test 5 2 3 ]
 
-pub sum_is : (w : W) (x y : ℕ) → (x + y) % 2 ^ bits w ≡ sum_of w x y
-unfolding bin
-sum_is w x y = sym (mod-mod (x + y) (2 ^ bits w))
+abbrev pub signed_product : List Step
+signed_product = [ Step.Apply BinOp.MulHighSigned 0 1, Step.Apply BinOp.Mul 0 1, Step.Number 63,
+    Step.Apply BinOp.Sar 3 4, Step.Again 3, Step.Test 5 2 5 ]
 
-pub difference_is :
-    (w : W) (x y : ℕ) → y < 2 ^ bits w → (x + 2 ^ bits w - y) % 2 ^ bits w ≡ difference_of w x y
-unfolding bin
-difference_is w x y l = sym (mod-mod (x + 2 ^ bits w - y) (2 ^ bits w))
+abbrev pub by_type : Form → (size : ℕ) (narrow unsigned signed : List Step) → Maybe (List Step)
+by_type Form.Unsigned size narrow unsigned _ = Some (cond (leb size 4) narrow unsigned)
+by_type Form.Signed size narrow _ signed = Some (cond (leb size 4) narrow signed)
+by_type _ _ _ _ _ = None
 
-pub saturated_difference : (u : Width) (x y : ℕ)
-    → x < 2 ^ bits (width u)
-    → y < 2 ^ bits (width u)
-    → cond
-        (beq (slt (width u) x (difference_of (width u) x y)) (slt (width u) y 0))
-        (difference_of (width u) x y)
-        (cond (slt (width u) y 0) (2 ^ sign_place (width u) - 1) (2 ^ sign_place (width u)))
-      ≡ near_difference u x y
-saturated_difference u x y hx hy = difference_cases u x y hx hy ∙ subtract_lane u x y hx hy
+abbrev pub if_unsigned : Form → List Step → Maybe (List Step)
+if_unsigned Form.Unsigned steps = Some steps
+if_unsigned _ _ = None
+
+abbrev pub with_carry : Data-Type → (count : ℕ) → List Step → Maybe (List Step)
+with_carry ty count steps = cond (eqb count 3 && eqb ty.size 8) (if_unsigned ty.form steps) None
+
+abbrev pub program_for : WideOp → Data-Type → (count : ℕ) → Maybe (List Step)
+program_for WideOp.OverflowingAdd ty count =
+    cond (eqb count 2) (by_type ty.form ty.size narrow_sum unsigned_sum signed_sum)
+      (with_carry ty count carrying_sum)
+program_for WideOp.OverflowingSub ty count =
+    cond (eqb count 2)
+      (by_type ty.form ty.size narrow_difference unsigned_difference signed_difference)
+      (with_carry ty count borrowing_difference)
+program_for WideOp.OverflowingMul ty count =
+    cond (eqb count 2) (by_type ty.form ty.size narrow_product unsigned_product signed_product) None
+program_for WideOp.WideningMul ty count =
+    cond (eqb count 4) (if_unsigned ty.form (cond (leb ty.size 4) narrow_halves whole_halves)) None
+program_for _ _ _ = None
+
+abbrev pub first_type : WideOp → Data-Type → Data-Type
+first_type WideOp.WideningMul ty = record { form = Form.Unsigned; size = ty.size }
+first_type WideOp.WideningCarrylessMul ty = record { form = Form.Unsigned; size = ty.size }
+first_type _ ty = ty
+
+abbrev pub second_type : WideOp → Data-Type → Data-Type
+second_type WideOp.WideningMul ty = ty
+second_type WideOp.WideningCarrylessMul ty = ty
+second_type _ _ = type_for a_bool
+
+-- ## On numbers
+
+abbrev pub AreWordsOf : List ℕ → List Value → Type 0
+AreWordsOf [] [] = Unit
+AreWordsOf (n ∷ rest) (value ∷ values) = IsWordOf n value × AreWordsOf rest values
+AreWordsOf _ _ = ⊥
+
+abbrev pub IsResult : Data-Type → ℕ → Value → Type 0
+IsResult ty n value = IsNew ty value × IsWordOf (n % 2 ^ 64) value
+
+-- ## The struct
+
+abbrev pub IsAt : Shape → (index offset : ℕ) → Type 0
+IsAt shape index offset =
+    (bytes : ℕ) × (at_field (offsets_in shape.parts) 0 index ≡ some bytes)
+    × (offset ≡ bytes % 2 ^ 32)
+
+abbrev pub IsPair : Shape → ℕ × ℕ → Type 0
+IsPair shape places = (shape.tag.size ≡ 0) × IsAt shape 0 places.0 × IsAt shape 1 places.1
+
+abbrev pub IsFirstSign : Layouts → ShapeId → (signed : Bool) → Type 0
+IsFirstSign layouts shape signed =
+    (field : ShapeId) × ((answers_of layouts).field shape 0 0 ≡ Some field)
+    × (ty : Ty) × ((answers_of layouts).kind field ≡ Kind.Scalar ty)
+    × (sign_of ty ≡ Some signed)
+
+mod _ (declarations : Declarations) (own : Concrete) where
+  -- If the type isn't too large.
+  abbrev pub LiesAt : (index offset : ℕ) → Type 0
+  LiesAt index offset =
+      (start : ℕ) (field : Concrete)
+      → field_at declarations own 0 index ≡ some (start, field)
+      → start ≤ MAX_FIXED_VALUE_BYTES
+      → offset ≡ start
+
+  abbrev pub HasPlaces : ℕ × ℕ → Type 0
+  HasPlaces places = ((tag_bytes declarations own).size ≡ 0) × LiesAt 0 places.0 × LiesAt 1 places.1
+
+  abbrev pub HasFirstSign : Maybe Bool → Type 0
+  HasFirstSign sign =
+      (signed : Bool)
+      → sign ≡ Some signed
+      → field_type declarations own 0 0 ≡ some (scalar (Mir.int (long signed)))
+
+abbrev pub IsOfSign : Maybe Bool → Value → Type 0
+IsOfSign sign value =
+    (signed : Bool) → sign ≡ Some signed → type_of value ≡ scalar (Mir.int (long signed))
+
+abbrev pub IsPlaced : ℕ × ℕ → (sign : Maybe Bool) → Run → Value → Type 0
+IsPlaced places sign it value =
+    (own : Concrete) (variant : ℕ) (fields : Values)
+    → value ≡ aggregate own variant fields
+    → IsWellTyped it.context.declarations value
+      × HasPlaces it.context.declarations own places
+      × HasFirstSign it.context.declarations own sign
+
+-- The value's bytes are those of the number.
+pub record IsHeld (it : Run) (ty : Data-Type) (n : ℕ) (value : Value) : Type 0 where
+  pub image : Bytes
+  pub is_image : IsImage it.context.declarations value image
+  pub form : IsFormOf it.context.declarations (type_of value) ty
+  pub bytes : (i : ℕ) → i < ty.size → image i ≡ digits n no_provenance i
+
+-- ## On code
+
+abbrev pub IsOfFirst : Lowerer → Data-Type → Type 0
+IsOfFirst l ty =
+    0 < length l.arguments
+    → (way : Passing) × (at : ℕ) × (get_elem? l.arguments 0 ≡ some (datum ty at, way))
+
+-- So many of the arguments are these words.
+abbrev pub AreTaken : List (Datum × Passing) → (words : List ℕ) (count : ℕ) → Type 0
+AreTaken arguments words count =
+    (length words ≡ count)
+    × ForEach arguments λ index own _.
+      index < count
+      → (get_elem? words index ≡ some own.at)
+        × (is_scalar own.ty.form ≡ true)
+        × (is_float own.ty.form ≡ false)
+
+pub record AreTwoLongs (l : Lowerer) (x y : ℕ × ℕ) : Type 0 where
+  pub first : Datum
+  pub second : Datum
+  pub count : length l.arguments ≡ 2
+  pub are_listed : IsListed l.arguments 0 first × IsListed l.arguments 1 second
+  pub are_long : (first.ty ≡ two_words) × (second.ty ≡ two_words)
+  pub words :
+      (x ≡ (word_at l first 0, word_at l first 1)) × (y ≡ (word_at l second 0, word_at l second 1))
+
+abbrev pub IsField : Lowerer → Datum → Type 0
+IsField l held = (IsThere l held × IsType held.ty) × ¬ (held.ty.form ≡ Form.Memory)
+
+mod _ (old new : Lowerer) where
+  pub record TakesWords (words : List ℕ) : Type 0 where
+    pub keeps : new ≡ record old { arguments = []; is_supported = new.is_supported }
+    pub was_supported : new.is_supported ≡ true → old.is_supported ≡ true
+    pub are_words : new.is_supported ≡ true → AreTaken old.arguments words (length old.arguments)
+
+  -- The first result has this sign, if one is given.
+  pub record HasTwo (operator : WideOp) (sign : Maybe Bool) (first second : Datum) : Type 1 where
+    pub lists : KeepsLists (record old { arguments = [] }) new
+    pub are_there : IsField new first × IsField new second
+    pub runs :
+        Runs
+          (record old { arguments = [] })
+          new NoVariable
+          λ it known now. (given : AreGiven it old) (fields : List Value)
+            → wide_values (wide_op_of operator) given.values ≡ some fields
+            → (one : Value) × (other : Value) × (fields ≡ [ one, other ])
+              × (IsOfSign sign one
+                  → (low : ℕ) × (last : ℕ) × (IsHeld it first.ty low one
+                      × IsHeld it second.ty last other)
+                    × Goes old new it known now nothing
+                        (HoldEach it now old given.address given.image)
+                        λ regs bytes.
+                          HoldsNumber it now new first low regs bytes
+                          × HoldsNumber it now new second last regs bytes)
+
+  abbrev pub FindsTwo : WideOp → (sign : Maybe Bool) (first second : Datum) → Type 1
+  FindsTwo operator sign first second = Lowers old new (
+      ForEach old.arguments (λ _ own _. IsType own.ty × IsThere old own)
+      → HasTwo operator sign first second)
+
+  abbrev pub WritesPair :
+      WideOp → Data-Type → (places : ℕ × ℕ) (sign : Maybe Bool) (result : Datum) → Type 1
+  WritesPair operator ty places sign result =
+      (pair : Ty)
+      → WritesIf old new (Intrinsic-variants.Wide operator pair)
+          (record { form = Form.Words; size = 0 }) result (old.fields ≡ []) (IsPlaced places sign)
+          ty

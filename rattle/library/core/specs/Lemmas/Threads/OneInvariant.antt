@@ -1,150 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two invariants that can't both hold are one.
-mod OneInvariant {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, truth₁, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, never
-from RattleAssertions.Quantifiers use exists
+-- What an `Atomic<T>` owns and lends, for a proof by hand.
+mod PlainSharing {𝓁} where
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use Means, look_at, owned_in, with_a_parameter
+from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use Wraps, borrow_inside
+from Rattle.core.specs.Threads.PlainAtomic {𝓁} use definition, no_cargo
+use Rattle.core.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Resources, emp, seen, ◌∗◌, ◌⊢◌
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
+from RattleDescriptions.Derived {𝓁} use arguments_of
+from RattleDescriptions.Use {𝓁} use Basics, Use, UseHolds, copy_impl
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use Declarations, scalar
+from RattleLanguage.Value use Pointer, Value
 from RattleMachine.History use View
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Builtin {𝓁} use Scalar
+from RattleOwnership.Formula {𝓁} use Definition
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Stored.Meaning {𝓁} use mean
-from RattleOwnership.Stored.Setting {𝓁} use
-    Setting, atomic_invariant, included, invariant, the_declarations, the_lifetimes, the_machine,
-    the_notes
-from RattleOwnership.Stored.World {𝓁} use borrow_world, invariant_slot, unseen_loan, world, ◌⇛◌
+from RattleOwnership.Meaning {𝓁} use mean, own, shared
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of, item
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleOwnership.Tokens use Token
-from RattleSep.Derived {𝓁} use acquire
-from RattleSep.Ghost {𝓁} use exclusive, slots_close, slots_open, slots_trade
-from RattleSep.Script {𝓁} use learn₁, refute, using_world
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc', first, give₁, itself, mono, second, ◌⨾◌
+from RattleOwnership.Word {𝓁} use fhistory, fword
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Markers {𝓁} use IsCopy, IsScalar, Preserves, by_listed, or_no_impl, unconditional
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, comm, forget, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, cases, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use whole_world
-from RattleTypes.Alive {𝓁} use alive_split
-from RattleTypes.Stored.Inclusion {𝓁} use extend
-from RattleTypes.Stored.Loans {𝓁} use unseen_open
-from RattleTypes.Stored.World {𝓁} use on_loans
-from native.Bool use eqb
-from native.Decide use ℕ_discrete
-from std.Bool use cond, false, true
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use Budget
+from RattleTypes.Rules.Words {𝓁} use
+    IsAtomic, share_word, word_ended, word_included, word_made, word_twice
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, sym, ◌≡◌
+from std.Path use refl, subst
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev Entry : Type (𝓁 + 1)
-  Entry = Formula × (View ⊎ (Lifetime × ℕ))
+abbrev pub Atomic : Name → Name
+Atomic = types.sync-atomic-plain-Atomic-name
 
-  two_slots : (i j : ℕ) (x y : Entry)
-      → ¬ (j ≡ i)
-      → world emp ∗ S.invariants.entry i x ∗ S.invariants.entry j y
-        ⊢ borrow_world ∗ invariant_slot i x ∗ invariant_slot j y
-  unfolding world
-  two_slots i j x y differ =
-      let others : ℕ → Entry → Assertion = λ k e. cond (eqb k i) emp (invariant_slot k e) in
-      let unless : (k : ℕ) (e : Entry) → ¬ (k ≡ i) → invariant_slot k e ≡ others k e =
-        λ k e h.
-          ap (λ b. cond b emp (invariant_slot k e)) (sym {a = eqb k i} {b = false} (grind only h)) in
-      let is_out : emp ≡ others i x =
-        ap (λ b. cond b emp (invariant_slot i x)) (sym {a = eqb i i} {b = true} grind) in
-      by do
-        from [ "world", "first", "second" ]
-        have [ "world" ] [ "borrows", "slots" ] itself
-        n ← obtain "slots" itself
-        have [ "slots", "first" ] [ "slots", "_", "first" ] (
-            slots_trade invariant_slot others n S.invariants i x λ k e h. along (λ it. it) (unless k e h))
-        have [ "slots" ] [ "slots" ]
-            (alone ⨾ mono itself (along (λ it. it) is_out) ⨾ slots_close S.invariants others _ n)
-        have [ "slots", "second" ] [ "_", "second" ]
-            (slots_open others n S.invariants j y ⨾ assoc' _ _ _)
-        have [ "second" ] [ "second" ] (along (λ it. it) (sym (unless j y differ)))
-        exact [ "borrows", "first", "second" ] itself
+abbrev pub meaning : ⦃D : Declarations⦄ → Name → Definition
+meaning a = definition (fixed_in a).self (parameter_in types.sync-atomic-plain-Atomic-head a 0)
 
-  forced : {α : Lifetime} (κ : Lifetime) (I : Formula) (τ : Token)
-      → τ.lifetime ⊑ α
-      → Update borrow_world (included α κ ∗ unseen_loan κ I ∗ alive τ) (exists λ U. mean I at U)
-  forced κ I τ lasts = by do
-    begin [ "included", "loan", "alive" ]
-    update [ "included", "alive" ] [ "alive" ] (extend κ τ lasts)
-    σ ← obtain "alive" itself
-    have [ "alive" ] [ "alive" ] (first _)
-    update [ "loan", "alive" ] [ "body" ] (on_loans (unseen_open σ.0 I σ.1))
-    U ← obtain "body" itself
-    finish [ "body" ] (second _ ⨾ choosing _ U itself)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄
+    (defines : Defines types.sync-atomic-plain-Atomic-head.id meaning) where
+  pub atomic_means : (T : Name)
+      → Means types.sync-atomic-plain-Atomic-head.id
+          (arguments_of (Atomic T))
+          (definition (concrete_of (Atomic T)) T)
+  atomic_means T = with_a_parameter types.sync-atomic-plain-Atomic-head.id definition T defines
 
-  pub one_invariant : {α β : Lifetime} (κ μ : Lifetime) (I J : Formula) (τ : Token)
-      → τ.lifetime ⊑ α
-      → τ.lifetime ⊑ β
-      → ((U V : View) → mean I at U ∗ mean J at V ⊢ never)
-      → Update whole_world
-          ((included α κ ∗ atomic_invariant κ I) ∗ (included β μ ∗ atomic_invariant μ J) ∗ alive τ)
-          (truth₁ (I ≡ J) ∗ alive τ)
-  unfolding atomic_invariant
-  one_invariant κ μ I J τ within within' clash = using_world (
-      by do
-        begin [ "world", "first", "second", "alive" ]
-        have [ "first" ] [ "included", "first" ] itself
-        have [ "second" ] [ "included'", "second" ] itself
-        t ← obtain "first" itself
-        u ← obtain "second" itself
-        elim (ℕ_discrete u.0 t.0) [
-          | yes same ↦ do
-              is ← learn₁ [ "first", "second" ] (
-                  mono itself (along (λ k. S.invariants.entry k (J, inr (μ, u.1))) same)
-                  ⨾ S.invariants.agree t.0 _ _)
-              finish [ "world", "alive" ]
-                  (mono itself (add_emp ⨾ mono (give₁ (ap (λ (e : Entry). e.0) is)) itself))
-          | no differ ↦ do
-              have [ "world" ] [ "world", "_", "token" ] itself
-              have [ "world", "first", "second" ] [ "world", "first", "second" ]
-                  (two_slots t.0 u.0 _ _ differ)
-              have [ "alive" ] [ "alive", "alive'" ] (alive_split τ)
-              cases "first" itself (do
-                cases "second" itself (do
-                  have [ "first" ] [ "first" ] (first _)
-                  have [ "second" ] [ "second" ] (first _)
-                  update [ "world", "included", "first", "alive" ] [ "world", "first" ]
-                      (basic (forced κ I _ within).it)
-                  update [ "world", "included'", "second", "alive'" ] [ "world", "second" ]
-                      (basic (forced μ J _ within').it)
-                  U ← obtain "first" itself
-                  V ← obtain "second" itself
-                  refute [ "first", "second" ] (clash U V))
-                refute [ "second", "token" ] (exclusive _ _ _ _ _))
-              refute [ "first", "token" ] (exclusive _ _ _ _ _)
-        ])
+  pub atomic_owned : (ty : Ty) (m : Model) (v : Value) → emp ⊢ own (Atomic (Scalar ty)) m v
+  atomic_owned ty m v =
+      give refl ⨾ owned_in (atomic_means (Scalar ty)) (concrete_of (Atomic (Scalar ty))) m v
 
-  -- The same for those that ghost steps open. E is what shows the clash.
-  pub one_ghost_invariant : (I J : Formula) (E : Assertion)
-      → Update borrow_world (mean I ∗ mean J ∗ E) never
-      → invariant I ∗ invariant J ∗ E ⇛ truth₁ (I ≡ J) ∗ E
-  unfolding invariant
-  one_ghost_invariant I J E clash = using_world (
-      by do
-        begin [ "world", "first", "second", "evidence" ]
-        t ← obtain "first" itself
-        u ← obtain "second" itself
-        have [ "first" ] [ "first", "seen" ] itself
-        have [ "second" ] [ "second", "seen'" ] itself
-        elim (ℕ_discrete u.0 t.0) [
-          | yes same ↦ do
-              is ← learn₁ [ "first", "second" ] (
-                  mono itself (along (λ k. S.invariants.entry k (J, inl u.1)) same)
-                  ⨾ S.invariants.agree t.0 _ _)
-              finish [ "world", "evidence" ]
-                  (mono itself (add_emp ⨾ mono (give₁ (ap (λ (e : Entry). e.0) is)) itself))
-          | no differ ↦ do
-              have [ "world", "first", "second" ] [ "world", "first", "second" ]
-                  (two_slots t.0 u.0 _ _ differ)
-              have [ "first", "seen" ] [ "first" ] (acquire t.1)
-              have [ "second", "seen'" ] [ "second" ] (acquire u.1)
-              update [ "world", "first", "second", "evidence" ] [ "world", "no" ] (basic clash.it)
-              refute [ "no" ] itself
-        ])
+  pub look_word :
+      {κ : Lifetime} {wrap unwrap : Value → Value} (ty : Ty) (τ : Token) (m : Model) (p : Pointer)
+      → IsAtomic (scalar ty)
+      → Wraps (concrete_of (Atomic (Scalar ty))) (scalar ty) wrap unwrap
+      → τ.lifetime ⊑ κ
+      → shared (Atomic (Scalar ty)) κ m p ∗ alive τ
+        ⇛ mean (fword κ (scalar ty) p no_cargo) ∗ alive τ
+  look_word {wrap} ty τ m p aligned wraps is_within =
+      let type = scalar ty in
+      let c = concrete_of (Atomic (Scalar ty)) in
+      look_at (atomic_means (Scalar ty)) c τ m p _ is_within λ b β below. record {
+        begins = λ r G σ lasts _.
+            borrow_inside (item c types.sync-atomic-plain-Atomic-head.id b) m (λ _. emp) View seen
+              (fhistory type p no_cargo) G β σ r p wraps (λ _. forget)
+              (λ v. give refl ⨾ owned_in below c m (wrap v))
+              (λ v.
+                mono itself alone
+                ⨾ word_made p v no_cargo aligned
+                ⨾ for_each λ start. choosing _ start (comm _ _))
+              (λ start.
+                word_ended type p no_cargo start
+                ⨾ for_each λ v. choosing _ v (mono itself forget))
+              lasts
+            ▸ by do
+              begin [ "borrow", "alive" ]
+              is_place ← obtain "borrow" itself
+              start ← obtain "borrow" itself
+              have [ "borrow" ] [ "borrow", "start" ] itself
+              update [ "borrow", "start", "alive" ] [ "word", "alive" ]
+                  (share_word G σ type p no_cargo start lasts)
+              finish [ "word", "alive" ] (mono (give is_place) itself);
+        begins_pinned = tt;
+        twice =
+            for_each
+              λ is_place. word_twice β type p no_cargo ⨾ mono (give is_place) (give is_place);
+        shortens =
+            comm _ _ ⨾ for_each_beside _ _ λ _. comm _ _ ⨾ word_included _ β type p no_cargo;
+      }
+
+-- ---- The bound of `into_inner`
+
+abbrev pub scalars_copy : Use
+scalars_copy = copy_impl 0 λ _. unconditional IsScalar
+
+pub scalar_is_copy : ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Basics) (B : Budget) (ty : Ty)
+    → UseHolds G B.callees scalars_copy
+    → IsCopy G.markers (Scalar ty)
+scalar_is_copy G _ ty it =
+    subst (λ o. Preserves (IsCopy G.markers) (or_no_impl o)) it.found
+      (λ _ covers parts. record {
+        steps = by_listed 0 λ i. (parts i).steps;
+        derives = (covers, λ i. (parts i).derives);
+      })
+      (Scalar ty) (record { lower = (refl, refl) }) λ i. absurd i

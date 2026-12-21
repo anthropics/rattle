@@ -1,97 +1,68 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Drop flags. Each case of a variable either knows a flag or ties it. A flag is also a `bool` variable,
--- so that goals know when a drop ran.
-mod Flags {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleChecker.Places {𝓁} use binding_of, is_bound, setting
-from RattleChecker.Rules.Damage {𝓁} use narrowed
-from RattleChecker.Steps {𝓁} use Case, State, Tie, Variable, a_tie, tied_case
-from RattleChecker.Tables {𝓁} use Tables, is_flag_of
-from RattleChecker.Tests use Test, for_every, is, ◌&◌
-from RattleLanguage.Options use is_some
-from RattleTyping.Loans {𝓁} use without_key
-from native.Bool use eqb, ltb
+-- When one state can stand for another, and a state that several can.
+mod Joins {𝓁} where
+from RattleChecker.Places {𝓁} use binding_of, is_bound, same_residents, with_each_case
+from RattleChecker.Rules {𝓁} use retype_all
+from RattleChecker.Rules.Cases {𝓁} use as_one_case, fits_a_case
+from RattleChecker.Rules.Keyed use Keyed, entries, in_each_list
+from RattleChecker.Steps {𝓁} use Binding, Case, State, Tie, Variable, state
+from RattleChecker.Tables {𝓁} use same_kind, same_region
+from RattleChecker.Tests use Test, for_every, is, passes, ◌&◌
+from RattleTyping.Loans {𝓁} use Loans, a_move, has, marks, moved_out
+from RattleTyping.Rules.Lending.Guards {𝓁} use same_guards
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
+from std.List use List, [], ◌++◌, ◌∷◌
 
-abbrev pub has_flag : List (ℕ × Bool) → ℕ × Bool → Bool
-has_flag [] _ = false
-has_flag (it ∷ rest) flag = (eqb it.0 flag.0 && cond it.1 flag.1 (not flag.1)) || has_flag rest flag
+abbrev pub binding_fits : (actual stated : Binding) → Test
+binding_fits a b =
+    same_kind a.kind b.kind
+    & is (cond a.is_in_memory b.is_in_memory (not b.is_in_memory))
+    & for_every (λ c. is (fits_a_case c b.cases)) a.cases
 
-abbrev pub without_flag : ℕ → List (ℕ × Bool) → List (ℕ × Bool)
-without_flag _ [] = []
-without_flag flag (it ∷ rest) =
-    cond (eqb it.0 flag) (without_flag flag rest) (it ∷ without_flag flag rest)
+abbrev pub weakens_to : (actual stated : State) → Test
+weakens_to s stated =
+    (same_region s.alive stated.alive
+      & is (same_guards s.guards stated.guards)
+      & same_residents s.residents stated.residents)
+    & for_every
+        (λ (y : Variable × Binding).
+          is (is_bound s.variables y.0) & binding_fits (binding_of s.variables y.0) y.1)
+        (entries stated.variables)
 
-abbrev pub tie_on : (flag : ℕ) → List Tie → Option Tie
-tie_on _ [] = none
-tie_on flag (t ∷ rest) = elim (eqb t.flag flag) [ true ↦ some t | false ↦ tie_on flag rest ]
+abbrev pub arrives_at : (actual stated : State) → Test
+arrives_at s stated =
+    let it = retype_all (entries stated.variables) s in it.test & weakens_to it.after stated
 
-abbrev pub without_tie : (flag : ℕ) → List Tie → List Tie
-without_tie _ [] = []
-without_tie flag (t ∷ rest) =
-    let later = without_tie flag rest in
-    cond (eqb t.flag flag) later (a_tie t.flag (without_key flag t.excluded) t.damage ∷ later)
+-- ---- Nothing is proved of the rest, since each way in is then tested against the result.
 
-abbrev pub with_flag : ℕ → Bool → Case → Case
-with_flag flag b c =
-    tied_case ((flag, b) ∷ without_flag flag c.flags) (without_tie flag c.ties) c.loans
+abbrev pub is_surely_full : List Case → Bool
+is_surely_full [] = false
+is_surely_full (c ∷ rest) =
+    let is_moved = λ (L : Loans). is (has a_move (marks L)) in
+    not (passes (is_moved c.loans & for_every (λ (t : Tie). is_moved t.damage) c.ties))
+    || is_surely_full rest
 
-abbrev pub with_clear : (flags : List ℕ) → Case → Case
-with_clear [] c = c
-with_clear (flag ∷ rest) c = with_flag flag false (with_clear rest c)
+-- If their lifetimes differ, the one that is full in some case or under some flag keeps its own.
+abbrev pub either_binding : Binding → Binding → Binding
+either_binding a b =
+    let chosen = cond (is_surely_full a.cases) a b in
+    let arriving = λ (it : Binding).
+      (cond (it.is_in_memory && not (passes (same_kind it.kind chosen.kind)))
+        (with_each_case (λ _. moved_out) it) it).cases in
+    record chosen { cases = as_one_case (arriving a ++ arriving b) }
 
-abbrev pub settled_by : Option Tie → Bool → Case → Case
-settled_by none _ c = c
-settled_by (some t) false c = with_flag t.flag false c
-settled_by (some t) true c =
-    with_flag t.flag true (with_clear t.excluded (record c { loans = narrowed c.loans t.damage }))
+abbrev pub also_in : (those : Keyed Binding) → List (Variable × Binding) → List (Variable × Binding)
+also_in _ [] = []
+also_in those (y ∷ rest) = elim (is_bound those y.0) [
+  | true ↦ (y.0, either_binding y.1 (binding_of those y.0)) ∷ also_in those rest
+  | false ↦ also_in those rest
+]
 
--- What is known once a flag is found to have this value.
-abbrev pub found_as : ℕ → Bool → Case → Case
-found_as flag b c = settled_by (tie_on flag c.ties) b c
-
-abbrev pub has_a_value : (flag : ℕ) → Case → Bool
-has_a_value flag c =
-    is_some (tie_on flag c.ties)
-    || (has_flag c.flags (flag, true) || has_flag c.flags (flag, false))
-
--- Each flag that the case says anything of.
-abbrev pub for_each_flag : (ℕ → Test) → Case → Test
-for_each_flag test c =
-    for_every (λ (it : ℕ × Bool). test it.0) c.flags
-    & for_every (λ (t : Tie). test t.flag & for_every test t.excluded) c.ties
-
-abbrev pub flag_set : (owner : Variable) (flag : ℕ) → Bool → State → State
-flag_set owner flag b s =
-    let it = binding_of s.variables owner in
-    setting owner (record it { cases = map (with_flag flag b) it.cases }) s
-
-abbrev pub cases_with : ℕ × Bool → List Case → List Case
-cases_with _ [] = []
-cases_with flag (c ∷ rest) =
-    cond (has_flag c.flags flag) (c ∷ cases_with flag rest) (cases_with flag rest)
-
-abbrev pub flag_tested : (owner : Variable) (flag : ℕ) → Bool → State → State
-flag_tested owner flag b s =
-    let it = binding_of s.variables owner in
-    setting owner (record it { cases = cases_with (flag, b) (map (found_as flag b) it.cases) }) s
-
-mod _ (P : Tables) (owner : Variable) (flag : ℕ) (s : State) where
-  abbrev pub is_its_flag : Test
-  is_its_flag =
-      is (is_bound s.variables owner) & is (ltb flag P.local_count) & is (is_flag_of P owner flag)
-
-  abbrev pub is_known_as : Bool → Test
-  is_known_as b =
-      is_its_flag
-      & for_every (λ (c : Case). is (has_flag c.flags (flag, b)))
-          (binding_of s.variables owner).cases
-
-  abbrev pub may_test_flag : Test
-  may_test_flag =
-      is_its_flag
-      & for_every (λ (c : Case). is (has_a_value flag c)) (binding_of s.variables owner).cases
+abbrev pub joined : List State → State
+joined [] = state [] []
+joined [ s ] = s
+joined (s ∷ rest) = record s {
+  variables = in_each_list (also_in (joined rest).variables) s.variables;
+}

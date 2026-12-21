@@ -1,599 +1,449 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where an estimate of a logarithm is clear, it rounds to 32 bits as any good result of 64 does.
+-- `reduce` takes a normal number apart, and near 1 it rounds nothing.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Basics use In, error, of_abs, to_abs
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Edges use odd_is
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Lifted use lifted
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Whole use absolute
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Reduce use minus_one
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Log.Arguments use
-    Estimates, atanh_close, ln_1p_close, of_cut, own, root_close
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Log.Marks use near_ln_2, out
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Log.Reduce use Cut, IsOut, narrow_cut
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Log.Series use
-    binary_sums, closes, natural_sums
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrowly use
-    either_sign, narrowed, narrows_alike, number, rounds_as
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use sized
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Basics use In, error, to_abs
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Lifted use exp2-power, lifted, power
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Scale use
+    power-pos, powers-mul, powers_mono, whole_sub
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Reduce use
+    center_size, far_size, minus_one
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Log.Marks use
+    ends, exponent_is, exponent_of, ln-mul, near_ln_2, out, row_is, shrunk
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use
+    fits_easily, fl-zero, held, sized
 from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Turns use Is
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Basics use
-    one_is, one_or_away, rat_size
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use
-    is_false, is_true, size_pos, size_val, val-negative, zero_exponent
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use
-    asinh-neg, asinh_tiny, atanh_tiny, exp-acosh, exp-asinh, root_above, root_below, root_near_one
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use
-    exp-ln, inv_ln_10_near, inv_ln_2_near
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use log_first
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use ln-one
-use Rattle.core.specs.Numbers.Elementary as It
-from Rattle.core.specs.Numbers.Elementary use Near64, Outcome, near, through_zero
-use Rattle.core.specs.Numbers.Elementary.Functions as Functions
-from Rattle.core.specs.Numbers.Elementary.Functions use
-    acosh, asinh, atanh, ln, ln_10, ln_10-pos, ln_2, ln_2-pos, log10, log2
-from Rattle.core.specs.Numbers.Elementary.Models.Exp use odd
-use Rattle.core.specs.Numbers.Elementary.Models.Narrow as Narrow
-from Rattle.core.specs.Numbers.Elementary.Models.Narrow use unclear
-use Rattle.core.specs.Numbers.Elementary.Models.NarrowLog as Model
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Basics use rat_size
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln, ln_2_near
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use log_moves
+from Rattle.core.specs.Numbers.Elementary.Functions use ln, ln_2
 from Rattle.core.specs.Numbers.Elementary.Models.NarrowLog use
-    Reduced, above_one, binary, huge, ln_of, natural, one, reduce_narrow, small, tiny
+    Reduced, exponent, mark, reduce, reduce_narrow, reduce_wide
 use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary32, binary64, fin, fits, inf, is_nan, nan
-from RattleFloats.Proofs.ErrorFree use Good, Good-neg, canonicalize_finite, mul_add_good, mul_good
-from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, rounded_made, val-zero
-from RattleFloats.Proofs.Held use abs_cases
-from RattleFloats.Proofs.Real use
-    abs_le, of_abs_le, rat-add, rat-mul, rat-sub, rat_mono, rat_nonneg, rat_reflects, ℝ_algebra
-from RattleFloats.Proofs.Results use Close, Close-of_Within, round_rat-of_Made
-from RattleFloats.Proofs.RoundRat use same_val
-from RattleFloats.Proofs.Rounds use Float-discrete
-from RattleFloats.Proofs.Sizes use rat-abs
-from RattleFloats.Rounds use RoundsWithin, bit, round_rat
-use RattleFloats.Solve.Rat as Rat
-from RattleFloats.Solve.Rat use atom, follows, ◌&◌, ◌✕◌
-from RattleFloats.Solve.Real use lin, multiple, of_≡, to_≡
+from RattleFloats.Ieee use Float, binary32, binary64, fits
+from RattleFloats.Proofs.ErrorFree use Good, add_good, canonicalize_finite, mul_add_good
+from RattleFloats.Proofs.Exact use step_pos
+from RattleFloats.Proofs.FloatOps use HasVal-of_HasValue
+from RattleFloats.Proofs.Fractions use nat-mul-//
+from RattleFloats.Proofs.Held use Held
+from RattleFloats.Proofs.Patterns use fields_of, of_bits_normal
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_nonneg, ℝ_algebra
+from RattleFloats.Proofs.Whole use of_int_exact
+from RattleFloats.Rounds use bit
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+use RattleFloats.Solve.Real as S
+from RattleFloats.Solve.Real use of_≡
+from RattleFloats.Support.Numbers use eqb, leb, pow_pos
 from RattleFloats.Tracking use tests
-from RattleFloats.Value use fl, grid_of, val
+from RattleFloats.Value use IsFinite, fl, least_normal, step, val
+from RattleIntegers.Integer use pos
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits, to_bits-lt
+from RattleSep.Proofs.Ieee.Exact use odd_sign
 from RattleSep.Proofs.Ieee.Fits use fits_widens
-from reals.Analysis.Sqrt use sqrt, sqrt_nonneg
+from reals.Analysis.Exp use exp_injective
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 use reals.Field.CompleteField as R
-from reals.Field.CompleteField use abs, neg, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.CompleteField use rat, ◌≤±◌
 from reals.Field.Size use ≤±-mul
-use reals.Rational.Dec as Dec
 from reals.Rational.Dec use T
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use
-    nat, ℚ, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌, ◌<◌ as ◌<ℚ◌, ◌≤◌ as ◌≤ℚ◌
-use reals.Rational.RatLaws as QL
-from reals.Rational.RatLaws use total, ℚ_algebra, ≤_antisymm
+from reals.Rational.Rat use abs, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat-add, nat-mul, nat_mono, total, ≤_antisymm
 use reals.Solver.Order as Ord
-from reals.Solver.Ring use rat-neg
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
-from std.HLevel use dec→stable
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Bool use false
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub DecidesAll : Outcome → Float → Type 0
-DecidesAll o y =
-    (is_nan y ≡ false)
-    × ((wide : Float)
-        → Near64 o wide
-        → Narrow.is_clear y ≡ true
-        → F.rounded binary32 y ≡ F.rounded binary32 wide)
+pub record Parts (y : Reduced) : Type 0 where
+  pub good : Good y.0 × Good y.1
+  pub moderate : In (val y.0) (nat (2 ^ 202))
+  pub size : ℚ
+  pub range : bit 53 ≤ size × size ≤ 10 // 2559
+  pub rest : In (val y.1) size
 
-undecided : (o : Outcome) → DecidesAll o unclear
-unfolding Narrow.is_clear
-undecided o = (refl, λ _ _ never. absurd (false≢true never))
-
-either : (o : Outcome) (b : Bool) (y z : Float)
-    → (T b → DecidesAll o y)
-    → (¬ T b → DecidesAll o z)
-    → DecidesAll o (cond b y z)
-either _ true _ _ first _ = first tt
-either _ false _ _ _ second = second λ t. t
-
-guarded :
-    (o : Outcome) (b : Bool) (y : Float) → (T b → DecidesAll o y) → DecidesAll o (cond b y unclear)
-guarded o b y first = either o b y unclear first λ _. undecided o
-
-of_close : (L : ℝ) (y : Float)
-    → Good y
-    → Close (7 // (2 ^ 39)) L (val y)
-    → rat (bit 60) ≤ abs L
-    → DecidesAll (near L) y
-of_close L y G close large =
-    let facts = of_abs_le _ _ close & rat_size (val y) & own L in
-    let size =
-      abs_le L (rat (Q.abs (val y)) + ½ * abs L) (lin facts (reify atom) unfold follows in tt)
-        (lin facts (reify atom) unfold follows in tt) in
-    (number y G,
-      λ wide meets.
-        narrows_alike L y _ G
-          (rat_reflects _ _ (lin (size & large) (reify atom) unfold follows in tt)) close
-          (narrowed L wide meets))
-
-estimated : (L : ℝ) (y : Float) → Estimates L y → DecidesAll (near L) y
-estimated L y it =
-    of_close L y it.0.0 (lin (it.1 & it.2) (reify atom) unfold follows in tt)
-      (lin it.2 (reify atom) unfold follows in tt)
-
--- The float y is about k times the estimate v.
-scaled : (L K : ℝ) (v k : ℚ) (y : Float)
-    → Close (55 // (2 ^ 42)) L v × rat (bit 54) ≤ abs L
-    → K - rat k ≤± rat (bit 52) × rat (1 // 4) ≤ K
-    → Good y
-    → In (val y -ℚ v *ℚ k) (bit 52 *ℚ Q.abs v +ℚ bit 200)
-    → DecidesAll (near (L * K)) y
-scaled L K v k y (close, large) (factor, least) G rounding =
-    let positive : 𝟘 ≤ K = lin least (reify atom) unfold follows in tt in
-    let near = of_abs_le _ _ close in
-    let size =
-      abs_le (rat v) (rat (nat 2) * abs L) (lin (near & own L) (reify atom) unfold follows in tt)
-        (lin (near & own L) (reify atom) unfold follows in tt) in
-    let facts =
-      positive ✕ near.0
-      & positive ✕ near.1
-      & least ✕ large
-      & least
-      & large
-      & size
-      & ≤±-mul _ _ _ _ factor (own (rat v))
-      & lifted _ _ _ (to_abs _ _ rounding)
-      & of_≡ (rat-mul v k)
-      & of_≡ (rat-add (bit 52 *ℚ Q.abs v) (bit 200))
-      & of_≡ (rat-mul (bit 52) (Q.abs v))
-      & of_≡ (rat-abs ℝ_algebra v)
-      & of_≡ (
-          Ord.abs-mul ℝ_algebra L K
-          ∙ ap (λ z. abs L * z) (Ord.abs_of_nonneg ℝ_algebra K positive)) in
-    of_close _ y G
-      (abs_le _ _ (lin facts (reify atom) unfold follows in tt)
-        (lin facts (reify atom) unfold follows in tt))
-      (lin facts (reify atom) unfold follows in tt)
-
-times : (L K : ℝ) (y factor : Float) (k : ℚ)
-    → Estimates L y
-    → Is factor k × In k Q.𝟙
-    → K - rat k ≤± rat (bit 52) × rat (1 // 4) ≤ K
-    → DecidesAll (near (L * K)) (Ops.◌*◌ y factor)
-times L K y factor k ((G, most), close, large) ((H, is), small) factors =
-    let v = sized (val y) in
-    let size : In (val y *ℚ k) (Q.abs (val y)) =
-      Rat.lin (v.0 ✕ small.0 & v.0 ✕ small.1 & v.1 ✕ small.0 & v.1 ✕ small.1) (reify atom)
-        unfold follows in tt in
-    let same = ap (λ z. val y *ℚ z) is in
-    let it =
-      mul_good y factor G H
-        (to_abs _ _ (Rat.lin (same & size & most) (reify atom) unfold follows in tt)) in
-    scaled L K (val y) k _ (close, large) factors it.0
-      (Rat.lin ((it.1 ∙ ap (fl binary64) same) & error _ _ size) (reify atom) unfold follows in tt)
+-- The logarithm L is that of the parts.
+pub record Cut (L : ℝ) (y : Reduced) : Type 0 where
+  pub parts : Parts y
+  pub large : R.◌≤◌ (rat parts.size) (R.◌*◌ (rat (102 // 100)) (R.abs L))
+  pub is :
+      R.◌-◌ L (R.◌+◌ (rat (val y.0 * near_ln_2)) (ln (𝟙 + val y.1)))
+      ≤± rat (bit 45 * parts.size + bit 51 * abs (val y.0))
 
 numbers :
-    Is small (bit 13)
-    × Is tiny (bit 28)
-    × Is huge (nat (2 ^ 128))
-    × Is above_one (8388609 // 8388608)
-    × Is (Ops.lit 0x3fe0000000000000) (1 // 2)
-    × Is (Ops.lit 0x3fdbcb7b1526e50e) (0x1bcb7b1526e50e // (2 ^ 54))
+    ((power 1198 ≡ 1 // 4) × (power 1199 ≡ 1 // 2) × (power 1200 ≡ 𝟙) × (power 1201 ≡ nat 2))
+    × ((step binary64 1021 ≡ bit 53)
+        × (step binary64 1022 ≡ bit 52)
+        × (step binary64 510 ≡ bit 564))
+    × Is (Ops.lit 0x405fc00000000000) (nat 127)
+    × Is (Ops.lit 0x408ff80000000000) (nat 1023)
 unfolding tests
-numbers = (((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt),
-    ((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt),
+numbers = ((≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt),
+    (≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt),
     ((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt))
 
--- ---- Logarithms
+-- The rest z is within 2 ^ -60 of m c - 1.
+logarithm : (m c t z : ℚ) (e : ℕ)
+    → 𝟙 ≤ m × 1 // 2 ≤ c
+    → In (𝟙 + z - m * c) (bit 60)
+    → R.◌+◌ (R.◌*◌ (rat t) ln_2) (ln c) ≤± rat (13 // (2 ^ 58))
+    → let k = nat e - nat 1200 in
+      R.◌-◌ (ln (m * power e)) (R.◌+◌ (rat ((k + t) * near_ln_2)) (ln (𝟙 + z)))
+      ≤± rat (15 // (2 ^ 58) + bit 55 * abs (k + t))
+logarithm m c t z e range near undoes =
+    let k = nat e - nat 1200 in
+    let half : 1 // 2 ≤ m * c = lin (range & range.0 ✕ range.1) (reify atom) unfold follows in tt in
+    let M : 𝟘 < m = lin range (reify atom) unfold follows in tt in
+    let moved =
+      log_moves (ln (𝟙 + z)) (ln (m * c)) (rat (bit 59))
+        (S.lin
+          (lifted _ _ _ (to_abs _ _ near)
+            & rat_mono _ _ half
+            & of_≡ (exp-ln (𝟙 + z) (lin (near & half) (reify atom) unfold follows in tt))
+            & of_≡ (exp-ln (m * c) (lin half (reify atom) unfold follows in tt)))
+          (reify atom) unfold follows in tt)
+        (S.lin tt (reify atom) unfold follows in tt) in
+    let scale = exp_injective _ _ (exp-ln _ (power-pos e) ∙ sym (exp2-power e)) in
+    let short : R.◌-◌ ln_2 (rat near_ln_2) ≤± rat (bit 55) =
+      S.lin ln_2_near (reify atom) unfold follows in tt in
+    S.lin
+      (moved
+        & undoes
+        & of_≡ scale
+        & ≤±-mul _ _ _ _ short (rat_size (k + t))
+        & of_≡ (ln-mul m c M (lin range (reify atom) unfold follows in tt))
+        & of_≡ (ln-mul m _ M (power-pos e))
+        & of_≡ (rat-mul (k + t) near_ln_2)
+        & S.multiple ln_2 (of_≡ (rat-add k t))
+        & of_≡ (rat-add (15 // (2 ^ 58)) (bit 55 * abs (k + t)))
+        & of_≡ (rat-mul (bit 55) (abs (k + t))))
+      (reify atom) unfold follows in tt
 
-of_zero : (L : ℝ) → L ≡ 𝟘 → DecidesAll (near L) (Ops.lit 0)
-unfolding RoundsWithin
-of_zero L none = (refl,
-    λ wide meets _. dec→stable (Float-discrete _ _) λ n. narrowed L wide meets λ (q, within, is).
-      let facts =
-        of_abs_le _ _ (Close-of_Within 52 L q within)
-        & of_≡ none
-        & abs_le L 𝟘 (lin (of_≡ none) (reify atom) unfold follows in tt)
-            (lin (of_≡ none) (reify atom) unfold follows in tt) in
-      let nothing =
-        ≤_antisymm Q.𝟘 q (rat_reflects _ _ (lin facts (reify atom) unfold follows in tt))
-          (rat_reflects _ _ (lin facts (reify atom) unfold follows in tt)) in
-      let rounds : Ops.lit 0 ≡ round_rat binary32 Q.𝟘 = unfold round_rat tests in refl in
-      n (rounds ∙ ap (round_rat binary32) nothing ∙ is))
+-- The mark j is the nearest to m.
+mod _ (m : ℚ) (f j : ℕ) (significand : m ≡ 𝟙 + nat f * bit 52) (short : N.◌<◌ f (2 ^ 52))
+    (nearest : j ≡ N.◌/◌ (N.◌+◌ f (2 ^ 44)) (2 ^ 45)) where
+  around : (𝟙 ≤ m × m ≤ nat 2) × In (m - (𝟙 + nat j * 1 // 128)) (1 // 256) × 𝟘 ≤ nat j
+  around =
+      let at = N.◌*◌ j (2 ^ 45) in
+      lin
+        (significand
+          & nat_mono 0 f omega
+          & nat_mono 0 j omega
+          & nat_mono f (2 ^ 52) (omega only short)
+          & nat-mul j (2 ^ 45)
+          & nat_mono at (N.◌+◌ f (2 ^ 44)) (omega only nearest)
+          & nat-add f (2 ^ 44)
+          & nat_mono f (N.◌+◌ at (2 ^ 44)) (omega only nearest)
+          & nat-add at (2 ^ 44))
+        (reify atom) unfold follows in tt
 
-of_positive : (f : ℚ → ℝ) (x : Float) → Good x → Q.𝟘 <ℚ val x → near (f (val x)) ≡ It.logarithm f x
-of_positive _ (nan _ _ _) G _ = absurd G.0
-of_positive _ (inf _) G _ = absurd G.0
-of_positive _ (fin s zero e) _ h =
-    absurd (Rat.lin (h & val-zero s e) (reify atom) unfold follows in tt)
-of_positive _ (fin false (suc _) _) _ _ = refl
-of_positive _ (fin true (suc m) e) _ h =
-    absurd (Rat.lin (h & val-negative (suc m) e & size_pos m e) (reify atom) unfold follows in tt)
-
-abbrev vast : ℕ → ℚ
-vast n = nat n *ℚ nat (2 ^ 150)
-
-abbrev IsHalfway : ℕ → Type 0
-IsHalfway n =
-    nat (2 ^ 49) ≤ℚ nat n × fl binary32 (vast n -ℚ Q.𝟙) +ℚ Q.𝟙 ≤ℚ fl binary32 (vast n +ℚ Q.𝟙)
-
-halfway : IsHalfway 2239986036375552 × IsHalfway 1552640005636096 × IsHalfway 674302986813440
-unfolding tests fl grid_of
-halfway = ((tt, tt), (tt, tt), (tt, tt))
-
-near_halfway : (n : ℕ) (y : Float)
-    → IsHalfway n
-    → Good y
-    → In (val y -ℚ vast n) (7 // (2 ^ 39) *ℚ vast n)
-    → (o : Outcome) → DecidesAll o y
-near_halfway n y (large, apart) G close o = (number y G,
-    λ _ _ clear.
-      let known = large & close & sized (val y) in
-      let below =
-        either_sign y (vast n -ℚ Q.𝟙) G (Rat.lin known (reify atom) unfold follows in tt)
-          (Rat.lin known (reify atom) unfold follows in tt) clear in
-      let above =
-        either_sign y (vast n +ℚ Q.𝟙) G (Rat.lin known (reify atom) unfold follows in tt)
-          (Rat.lin known (reify atom) unfold follows in tt) clear in
-      absurd (Rat.lin (apart & below.0 & above.0) (reify atom) unfold follows in tt))
-
-logarithm : (f : ℚ → ℝ) (estimate : Reduced → Float)
-    → (f Q.𝟙 ≡ 𝟘) × (Ops.lit 0 ≡ estimate (reduce_narrow 0x3f800000))
-    → ((y : Reduced) → IsOut y → (o : Outcome) → DecidesAll o (estimate y))
-    → ((q : ℚ) (y : Reduced) → Cut (ln q) y → DecidesAll (near (f q)) (estimate y))
-    → (x : Float) → T (fits binary32 x)
-    → DecidesAll (It.logarithm f x) (estimate (reduce_narrow (F.to_bits binary32 x)))
-logarithm f estimate at_one outside elsewhere x fit =
-    let at = λ (z : Float). estimate (reduce_narrow (F.to_bits binary32 z)) in
-    elim (narrow_cut x fit) [
-      | inl is_out ↦ outside _ is_out (It.logarithm f x)
-      | inr (G, positive, cut) ↦
-          subst (λ o. DecidesAll o (at x)) (of_positive f x G positive)
-            (elim (one_or_away x G) [
-              | inr apart ↦ elsewhere _ _ (cut apart)
-              | inl is ↦
-                  let same = same_val binary64 x one G.1 one_is.0.1 positive (is ∙ sym one_is.1) in
-                  subst (DecidesAll (near (f (val x)))) (at_one.1 ∙ ap at (sym same))
-                    (of_zero _ (ap f is ∙ at_one.0))
-            ])
-    ]
-
-natural_out : (y : Reduced)
-    → IsOut y
-    → Good (natural y) × In (val (natural y) -ℚ out *ℚ near_ln_2) (nat (2 ^ 152))
-natural_out y (parts, close) =
-    let (G, sums) = natural_sums y parts in
-    (G.0,
-      Rat.lin (sums & close & parts.range & parts.rest & to_abs _ _ parts.moderate) (reify atom)
-        unfold follows in tt)
-
-pub ln_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.ln x) (Model.ln x)
-unfolding Model.ln
-ln_decides =
-    logarithm ln natural
-      (ln-one, unfold natural reduce_narrow Model.reduce Model.mark Model.exponent in refl)
-      (λ y is_out.
-        let (G, close) = natural_out y is_out in
-        near_halfway 1552640005636096 _ halfway.1 G
-          (Rat.lin close (reify atom) unfold follows in tt))
-      λ q y cut. estimated _ _ (of_cut _ y cut)
-
-pub log2_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.log2 x) (Model.log2 x)
-unfolding Model.log2
-log2_decides =
-    let K = R.inv ln_2 (inr ln_2-pos) in
-    logarithm log2 binary (to_≡ (lin (multiple K (of_≡ ln-one)) (reify atom) unfold follows in tt),
-        unfold binary reduce_narrow Model.reduce Model.mark Model.exponent in refl)
-      (λ y (parts, close).
-        let (G, sums) = binary_sums y parts in
-        near_halfway 2239986036375552 _ halfway.0 G (
-          Rat.lin (sums & close & parts.range & parts.rest & to_abs _ _ parts.moderate) (reify atom)
-            unfold follows in tt))
-      λ q y cut.
-        let (G, sums) = binary_sums y cut.parts in
-        let v = val (binary y) *ℚ near_ln_2 in
-        scaled (ln q) K v ((2 ^ 53) // 0x162e42fefa39ef) _
-          (lin (closes _ y cut v sums & (of_cut _ y cut).2) (reify atom) unfold follows in tt)
-          (lin inv_ln_2_near (reify atom) unfold follows in tt) G
-          (Rat.lin (sized v) (reify atom) unfold follows in tt)
-
-pub log10_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.log10 x) (Model.log10 x)
-unfolding Model.log10 Model.ln
-log10_decides =
-    let K = R.inv ln_10 (inr ln_10-pos) in
-    let factor = Ops.lit 0x3fdbcb7b1526e50e in
-    logarithm log10 (λ y. Ops.◌*◌ (natural y) factor)
-      (to_≡ (lin (multiple K (of_≡ ln-one)) (reify atom) unfold follows in tt),
-        unfold natural reduce_narrow Model.reduce Model.mark Model.exponent in refl)
-      (λ y is_out.
-        let (G, close) = natural_out y is_out in
-        let known = close & Rat.multiple (val (natural y)) numbers.5.1 in
-        let (H, is) =
-          mul_good _ factor G numbers.5.0
-            (to_abs _ _ (Rat.lin known (reify atom) unfold follows in tt)) in
-        near_halfway 674302986813440 _ halfway.2 H (
-          Rat.lin
-            (known
-              & is
-              & error (val (natural y) *ℚ val factor) (nat (2 ^ 202))
-                  (Rat.lin known (reify atom) unfold follows in tt))
-            (reify atom) unfold follows in tt))
-      λ q y cut.
-        times (ln q) K _ factor (0x1bcb7b1526e50e // (2 ^ 54)) (of_cut _ y cut)
-          (numbers.5, Rat.lin tt (reify atom) unfold follows in tt)
-          (lin inv_ln_10_near (reify atom) unfold follows in tt)
-
--- ---- Functions that start with their argument
-
-itself : (L : ℝ) (x : Float)
-    → T (fits binary32 x)
-    → Good x
-    → ¬ (val x ≡ Q.𝟘)
-    → L - rat (val x) ≤± rat (bit 26) * rat (Q.abs (val x))
-    → DecidesAll (near L) x
-unfolding RoundsWithin
-itself L x fit G some close = (number x G,
-    λ wide meets _. dec→stable (Float-discrete _ _) λ n. narrowed L wide meets λ (q, within, is).
-      let v = val x in
-      let size =
-        abs_le L (rat (nat 2) * rat (Q.abs v))
-          (lin (close & rat_size v) (reify atom) unfold follows in tt)
-          (lin (close & rat_size v) (reify atom) unfold follows in tt) in
-      let facts =
-        of_abs_le _ _ (Close-of_Within 52 L q within)
-        & size
-        & close
-        & rat_size v
-        & of_≡ (rat-sub q v)
-        & of_≡ (rat-mul (bit 25) (Q.abs v)) in
-      let near =
-        abs_le (rat (q -ℚ v)) (rat (bit 25 *ℚ Q.abs v))
-          (lin facts (reify atom) unfold follows in tt)
-          (lin facts (reify atom) unfold follows in tt) in
-      let gap =
-        rat_reflects (Q.abs (q -ℚ v)) (bit 25 *ℚ Q.abs v)
-          (lin (near & of_≡ (rat-abs ℝ_algebra (q -ℚ v))) (reify atom) unfold follows in tt) in
-      n (
-        round_rat-of_Made binary32 _ _ (rounded_made binary32 x G.0) some
-        ∙ sym (rounds_as x fit G.0 some q (of_abs _ _ gap))
-        ∙ is))
-
-less :
-    {x y : Float} {a b : ℚ} → Is x a → Is y b → (T (F.lt x y) → a <ℚ b) × (¬ T (F.lt x y) → b ≤ℚ a)
-less {x} {y} X Y =
-    let it = lt_iff x y X.0.0 Y.0.0 in
-    (λ t. Rat.lin (it.0 t & X.1 & Y.1) (reify atom) unfold follows in tt,
-      λ n. elim (QL.≤_dec (val y) (val x)) [
-        | inl h ↦ Rat.lin (h & X.1 & Y.1) (reify atom) unfold follows in tt
-        | inr h ↦ absurd (n (it.1 h))
-      ])
-
--- Below the limit, the estimate is the argument.
-from_zero : (ends : Bool → Outcome) (f : ℚ → Outcome) (limit : Float) (l : ℚ) (rest : Float → Float)
-    → Is limit l × Q.𝟘 <ℚ l
-    → (let Out = λ (x : Float). unclear ≡ cond (F.lt (Ops.abs x) limit) x (rest x) in
-        ((s q : Bool) (p : ℕ) → Out (nan s q p)) × Out (inf false) × Out (inf true))
-    → ((q : ℚ)
-        → Q.abs q ≤ℚ l
-        → (L : ℝ) × (near L ≡ f q) × L - rat q ≤± rat (bit 26) * rat (Q.abs q))
-    → ((x : Float)
-        → T (fits binary32 x)
-        → Good x
-        → l ≤ℚ Q.abs (val x)
-        → DecidesAll (f (val x)) (rest x))
-    → (x : Float) → T (fits binary32 x)
-    → DecidesAll (through_zero ends f x) (cond (F.lt (Ops.abs x) limit) x (rest x))
-from_zero ends f limit l rest (is, positive) special below above = go
-  where
-    go : (x : Float)
-        → T (fits binary32 x)
-        → DecidesAll (through_zero ends f x) (cond (F.lt (Ops.abs x) limit) x (rest x))
-    go (nan s q p) _ = subst (DecidesAll It.a_nan) (special.0 s q p) (undecided It.a_nan)
-    go (inf false) _ = subst (DecidesAll (ends false)) special.1 (undecided (ends false))
-    go (inf true) _ = subst (DecidesAll (ends true)) special.2 (undecided (ends true))
-    go (fin s zero e) fit =
-        let x = fin s 0 e in
-        let G : Good x = (tt, fits_widens x fit) in
-        either (It.zero_of s) (F.lt (Ops.abs x) limit) x (rest x)
-          (λ _. (refl,
-            λ _ same _. ap (F.rounded binary32) (ap (fin s 0) (zero_exponent s e G.1) ∙ sym same)))
-          λ n. absurd (positive (
-              Rat.lin
-                ((less {x = Ops.abs x} {y = limit} (absolute x G) is).1 n
-                  & to_abs (val x) Q.𝟘 (Rat.lin (val-zero s e) (reify atom) unfold follows in tt))
-                (reify atom) unfold follows in tt))
-    go (fin s (suc m) e) fit =
-        let x = fin s (suc m) e in
-        let G : Good x = (tt, fits_widens x fit) in
-        let test = less {x = Ops.abs x} {y = limit} (absolute x G) is in
-        let some : ¬ (val x ≡ Q.𝟘) = λ h. size_pos m e (
-          Rat.lin
-            (size_val s (suc m) e
-              & to_abs (val x) Q.𝟘 (Rat.lin h (reify atom) unfold follows in tt))
-            (reify atom) unfold follows in tt) in
-        either (f (val x)) (F.lt (Ops.abs x) limit) x (rest x)
-          (λ t.
-            let (L, same, close) = below (val x) (total _ _ (test.0 t)) in
-            subst (λ o. DecidesAll o x) same (itself L x fit G some close))
-          λ n. above x fit G (test.1 n)
-
-pub before : (a b : ℚ) (pole : Float) (o : Outcome) → a <ℚ b → o ≡ It.up_to a b pole o
-before a b pole o h =
-    ap (λ c. cond c o (cond (Q.ltb b a) It.a_nan (It.exactly pole)))
-      (sym (ap not (is_false _ λ t. h (QL.leb→≤ b a t))))
-
-cube : (q : ℚ)
-    → Q.abs q ≤ℚ bit 13
-    → let e : ℝ = rat (Q.abs q) in (𝟘 ≤ e × e ≤ rat (bit 13)) × e * e * e ≤ rat (bit 26) * e
-cube q h =
-    let e = rat_nonneg _ (Ord.abs_nonneg ℚ_algebra q) in
-    let most = rat_mono _ _ h in
-    ((e, most), lin (e ✕ most & e ✕ e ✕ most) (reify atom) unfold follows in tt)
-
-pub ln_1p_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.ln_1p x) (Model.ln_1p x)
-unfolding Model.ln_1p
-ln_1p_decides =
-    let f = λ (q : ℚ). It.up_to (Q.neg Q.𝟙) q (inf true) (near (Functions.ln_1p q)) in
-    from_zero (λ s. cond s It.a_nan (It.exactly (inf false))) f tiny (bit 28)
-      (λ x. cond (F.lt Model.minus_one x && F.lt x huge) (ln_of (Ops.◌+◌ x one)) unclear)
-      (numbers.1, Rat.lin tt (reify atom) unfold follows in tt) (λ _ _ _. refl, refl, refl)
-      (λ q h.
-        let most = rat_mono _ _ h in
-        let it =
-          log_first _ _ _
-            (exp-ln (Q.𝟙 +ℚ q) (Rat.lin (h & sized q) (reify atom) unfold follows in tt)
-              ∙ rat-add Q.𝟙 q)
-            (rat_size q) (lin most (reify atom) unfold follows in tt) in
-        let e = rat_nonneg _ (Ord.abs_nonneg ℚ_algebra q) in
-        (Functions.ln_1p q,
-          before (Q.neg Q.𝟙) q (inf true) _
-            (Rat.lin (h & sized q) (reify atom) unfold follows in tt),
-          lin (it & e & e ✕ most) (reify atom) unfold follows in tt))
-      λ x fit G least. guarded (f (val x)) (F.lt Model.minus_one x && F.lt x huge) _ λ t.
-        let X : Is x (val x) = (G, refl) in
-        let range =
-          least
-          & (less {x = Model.minus_one} {y = x} minus_one X).0 (Dec.and_left _ (F.lt x huge) t)
-          & (less {x = x} {y = huge} X numbers.2).0 (Dec.and_right (F.lt Model.minus_one x) _ t) in
-        subst (λ o. DecidesAll o (ln_of (Ops.◌+◌ x one)))
-          (before (Q.neg Q.𝟙) (val x) (inf true) (near (Functions.ln_1p (val x)))
-            (Rat.lin range (reify atom) unfold follows in tt))
-          (estimated _ _ (ln_1p_close x fit G (Rat.lin range (reify atom) unfold follows in tt)))
-
-pub atanh_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.atanh x) (Model.atanh x)
-unfolding Model.atanh
-atanh_decides =
-    let f = λ (q : ℚ). It.up_to (Q.abs q) Q.𝟙 (inf (Q.ltb q Q.𝟘)) (near (atanh q)) in
-    let inside = λ (q : ℚ). before (Q.abs q) Q.𝟙 (inf (Q.ltb q Q.𝟘)) (near (atanh q)) in
-    let estimate = λ (x : Float).
-      Ops.◌*◌ (ln_of (Ops.◌/◌ (Ops.◌+◌ one x) (Ops.◌-◌ one x))) (Ops.lit 0x3fe0000000000000) in
-    from_zero (λ _. It.a_nan) f small (bit 13)
-      (λ x. cond (F.lt (Ops.abs x) one) (estimate x) unclear)
-      (numbers.0, Rat.lin tt (reify atom) unfold follows in tt) (λ _ _ _. refl, refl, refl)
-      (λ q h.
-        let it =
-          atanh_tiny q _ (Rat.lin (h & sized q) (reify atom) unfold follows in tt)
-            (Rat.lin (h & sized q) (reify atom) unfold follows in tt) (rat_size q)
-            (lin (cube q h) (reify atom) unfold follows in tt) in
-        (atanh q, inside q (Rat.lin h (reify atom) unfold follows in tt),
-          lin (it & cube q h) (reify atom) unfold follows in tt))
-      λ x fit G least. guarded (f (val x)) _ (estimate x) λ t.
-        let most = (less {x = Ops.abs x} {y = one} (absolute x G) one_is).0 t in
-        let L = ln (Q.𝟙 +ℚ val x) - ln (Q.𝟙 -ℚ val x) in
-        subst (λ o. DecidesAll o (estimate x))
-          (ap near {x = L * ½} {y = ½ * L} (to_≡ (lin tt (reify atom) unfold follows in tt))
-            ∙ inside _ most)
-          (times L ½ _ (Ops.lit 0x3fe0000000000000) (1 // 2) (atanh_close x fit G (least, most))
-            (numbers.4, Rat.lin tt (reify atom) unfold follows in tt)
-            (lin tt (reify atom) unfold follows in tt))
-
--- ---- The two with a root
-
-signed : (x y : Float)
-    → Good x
-    → Estimates (asinh (rat (Q.abs (val x)))) y
-    → DecidesAll (near (asinh (rat (val x)))) (odd x y)
-signed (nan _ _ _) _ G _ = absurd G.0
-signed (inf _) _ G _ = absurd G.0
-signed (fin false m e) y G it =
-    subst₂ (λ q z. DecidesAll (near (asinh (rat q))) z) (size_val false m e)
-      (sym (odd_is (fin false m e) y G.1)) (estimated _ y it)
-signed (fin true m e) y G ((Y, _), close, large) =
-    let q = val (fin true m e) in
-    let v = val (fin false m e) in
-    let L = asinh (rat (Q.abs q)) in
-    let turned : asinh (rat q) ≡ neg L =
-      ap asinh
-        (ap rat (val-negative m e ∙ ap Q.neg (sym (size_val true m e))) ∙ rat-neg ℝ_algebra _)
-      ∙ asinh-neg _ in
-    let (H, is) = Good-neg y Y in
-    let facts =
-      of_abs_le _ _ close
-      & large
-      & of_≡ turned
-      & of_≡ (ap abs turned ∙ Ord.abs-neg ℝ_algebra L)
-      & of_≡ (ap (rat {R = ℝ}) is ∙ rat-neg ℝ_algebra _) in
-    subst (DecidesAll (near (asinh (rat q))))
-      (sym (odd_is (fin true m e) y G.1 ∙ canonicalize_finite _ H.0))
-      (of_close _ _ H
-        (abs_le _ _ (lin facts (reify atom) unfold follows in tt)
-          (lin facts (reify atom) unfold follows in tt))
-        (lin facts (reify atom) unfold follows in tt))
-
-pub asinh_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.asinh x) (Model.asinh x)
-unfolding Model.asinh
-asinh_decides =
-    let estimate =
-      λ (x : Float). odd x (ln_of (Ops.◌+◌ (Ops.abs x) (Ops.sqrt (Ops.mul_add x x one)))) in
-    from_zero (λ s. It.exactly (inf s)) (It.of_real asinh) small (bit 13)
-      (λ x. cond (F.lt (Ops.abs x) huge) (estimate x) unclear)
-      (numbers.0, Rat.lin tt (reify atom) unfold follows in tt) (λ _ _ _. refl, refl, refl)
-      (λ q h. (asinh (rat q), refl,
-        lin
-          (asinh_tiny _ _ (rat_size q) (lin (cube q h) (reify atom) unfold follows in tt)
-            & cube q h)
-          (reify atom) unfold follows in tt))
-      λ x fit G least. guarded (near (asinh (rat (val x)))) _ (estimate x) λ t.
-        let a = Q.abs (val x) in
-        let size = absolute x G in
-        let most = total _ _ ((less {x = Ops.abs x} {y = huge} size numbers.2).0 t) in
-        let same : val x *ℚ val x +ℚ val one ≡ a *ℚ a +ℚ Q.𝟙 = elim (abs_cases (val x)) [
-          | inl h ↦
-              Rat.lin (Rat.multiple (a +ℚ val x) h.1 & one_is.1) (reify atom) unfold follows in tt
-          | inr h ↦
-              Rat.lin (Rat.multiple (a -ℚ val x) h.1 & one_is.1) (reify atom) unfold follows in tt
-        ] in
-        let known = same & size.1 & least & most & least ✕ most & Rat.square a in
-        let value = of_≡ (ap (rat {R = ℝ}) size.1) in
-        signed x _ G (
-          root_close _ _ _ _ (asinh (rat a))
-            (size.0
-              & mul_add_good x x one G G one_is.0
-                  (to_abs _ _ (Rat.lin known (reify atom) unfold follows in tt)))
-            (Rat.lin known (reify atom) unfold follows in tt) (sqrt_nonneg (rat a * rat a + 𝟙),
-              root_above (rat a) ∙ sym (ap rat same ∙ rat-add _ _ ∙ ap (λ z. z + 𝟙) (rat-mul a a)))
-            (to_≡ (lin (value & of_≡ (exp-asinh (rat a))) (reify atom) unfold follows in tt))
-            (lin (value & (root_near_one (rat a)).0 & rat_mono _ _ least) (reify atom)
-              unfold follows in tt))
-
-pub acosh_decides : (x : Float) → T (fits binary32 x) → DecidesAll (It.acosh x) (Model.acosh x)
-unfolding Model.acosh
-acosh_decides (nan _ _ _) _ = undecided It.a_nan
-acosh_decides (inf true) _ = undecided It.a_nan
-acosh_decides (inf false) _ = undecided (It.exactly (inf false))
-acosh_decides (fin s m e) fit =
-    let x = fin s m e in
-    let a = val x in
-    let G : Good x = (tt, fits_widens x fit) in
-    let estimate = ln_of (Ops.◌+◌ x (Ops.sqrt (Ops.mul_add x x Model.minus_one))) in
-    guarded (It.acosh x) (F.le above_one x && F.lt x huge) estimate λ t.
-      let least : 8388609 // 8388608 ≤ℚ a =
-        Rat.lin ((le_iff above_one x tt tt).0 (Dec.and_left _ (F.lt x huge) t) & numbers.3.1)
+  rounded_parts : (exponent : Float) (k : ℚ)
+      → Is exponent k
+      → In k (nat (2 ^ 201))
+      → let y = reduce exponent f j in
+        let c = shrunk (mark j).0 in
+        (Good y.0 × Good y.1)
+        × (val y.1 ≡ fl binary64 (m * c - 𝟙))
+        × (val y.0 ≡ fl binary64 (k + val (mark j).1))
+        × In (𝟙 + val y.1 - m * c) (bit 60)
+        × In (m * c - 𝟙) (c * 1 // 256 + bit 53)
+  unfolding reduce
+  rounded_parts exponent k K moderate =
+      let row = row_is j (omega only (short, nearest)) in
+      let c = shrunk (mark j).0 in
+      let t = val (mark j).1 in
+      let w = val (reduce exponent f j).0 in
+      let z = val (reduce exponent f j).1 in
+      let n = N.◌+◌ (2 ^ 52) f in
+      let spelled = of_bits_normal 510 n omega (omega only short) omega in
+      let bits : N.◌+◌ f 0x1ff0000000000000 ≡ N.◌+◌ (N.◌*◌ 510 (2 ^ 52)) n = omega in
+      let M : Is (Ops.from_bits (N.◌+◌ f 0x1ff0000000000000)) (m * bit 512) =
+        subst (λ y. Is y (m * bit 512))
+          (sym (ap Ops.from_bits bits ∙ canonicalize_finite _ spelled.0.0)) (spelled.0,
+            lin (spelled.1 & multiple (nat n) numbers.1.2 & nat-add (2 ^ 52) f & significand)
+              (reify atom) unfold follows in tt) in
+      let positive : 𝟘 ≤ c = lin row.range (reify atom) unfold follows in tt in
+      let reach : In (m * c - 𝟙) (c * 1 // 256 + bit 53) =
+        lin (row.inverts & positive ✕ around.1.0 & positive ✕ around.1.1) (reify atom)
+          unfold follows in tt in
+      let known = reach & row.range & around.2 & row.small & K.1 & moderate in
+      let product = multiple (val (mark j).0) M.1 & minus_one.1 in
+      let rest =
+        mul_add_good _ _ _ M.0 row.good.0 minus_one.0
+          (fits_easily _ (lin (known & product) (reify atom) unfold follows in tt)) in
+      let whole =
+        add_good _ _ K.0 row.good.1 (to_abs _ _ (lin known (reify atom) unfold follows in tt)) in
+      let Z : z ≡ fl binary64 (m * c - 𝟙) =
+        rest.1 ∙ ap (fl binary64) (lin product (reify atom) unfold follows in tt) in
+      let V : w ≡ fl binary64 (k + t) =
+        whole.1 ∙ ap (fl binary64) (lin K.1 (reify atom) unfold follows in tt) in
+      let near : In (𝟙 + z - m * c) (bit 60) =
+        lin (Z & error (m * c - 𝟙) (1 // 255) (lin known (reify atom) unfold follows in tt))
           (reify atom) unfold follows in tt in
-      let most = total _ _ (
-        (less {x = x} {y = huge} {a = a} (G, refl) numbers.2).0
-          (Dec.and_right (F.le above_one x) _ t)) in
-      let known = minus_one.1 & least & most & least ✕ most & least ✕ least in
-      let inside =
-        ap not (is_true _ (QL.≤→leb Q.𝟙 a (Rat.lin least (reify atom) unfold follows in tt))) in
-      let above : 𝟙 ≤ rat {R = ℝ} a = lin (rat_mono _ _ least) (reify atom) unfold follows in tt in
-      let root = sqrt (rat a * rat a - 𝟙) in
-      let squares =
-        of_≡ (root_below _ above)
-        & of_≡ (rat-add (a *ℚ a) (val Model.minus_one))
-        & of_≡ (rat-mul a a)
-        & of_≡ (ap rat minus_one.1 ∙ rat-sub _ _) in
-      let large =
-        Ord.≤_of_squares ℝ_algebra (rat (bit 13)) root (sqrt_nonneg _)
-          (lin (squares & rat_mono _ _ least & above ✕ above) (reify atom) unfold follows in tt) in
-      subst (λ c. DecidesAll (cond c It.a_nan (near (acosh (rat a)))) estimate) (sym inside)
-        (estimated _ _ (
-          root_close x _ _ root (acosh (rat a))
-            (G
-              & mul_add_good x x Model.minus_one G G minus_one.0
-                  (to_abs _ _ (Rat.lin known (reify atom) unfold follows in tt)))
-            (Rat.lin known (reify atom) unfold follows in tt)
-            (sqrt_nonneg _, to_≡ (lin squares (reify atom) unfold follows in tt))
-            (exp-acosh _ above) (lin (large & above) (reify atom) unfold follows in tt)))
+      ((whole.0, rest.0), Z, V, near, reach)
+
+  abbrev IsCenter : ℚ → ℕ → Type 0
+  IsCenter x e =
+      (nat e - nat 1200 + val (mark j).1 ≡ 𝟘) × (m * shrunk (mark j).0 ≡ x) × Held binary64 (x - 𝟙)
+
+  center_or_far : (x : ℚ) (e : ℕ)
+      → x ≡ m * power e
+      → IsCenter x e ⊎ R.◌≤◌ (rat (shrunk (mark j).0 * 1 // 260)) (R.abs (ln x))
+  center_or_far x e value =
+      let c = (row_is j (omega only (short, nearest))).range in
+      let p = total _ _ (power-pos e) in
+      let known = value & around & c & numbers.0 & p ✕ around.0.0 & p ✕ around.0.1 in
+      let X : 𝟘 < x = lin (known & power-pos e) (reify atom) unfold follows in tt in
+      let above = λ (h : 𝟙 + 1 // 256 ≤ x). far_size x X (shrunk (mark j).0 * 1 // 260) (
+        inl (
+          lin (h & total _ _ X ✕ c.1 & total _ _ X ✕ around.2) (reify atom)
+            unfold follows in tt)) in
+      let at = λ (n : ℕ) (is : e ≡ n). multiple m (ap power is) & ap nat is in
+      elim (cases (omega only (short, nearest))) [
+        | inl (inl h) ↦ inr (
+            far_size x X _ (
+              inr
+                (lin (known & powers_mono e 1198 (2 ^ 1200) h) (reify atom) unfold follows in tt)))
+        | inl (inr h) ↦ inr (above
+              (lin (known & powers_mono 1201 e (2 ^ 1200) h) (reify atom) unfold follows in tt))
+        | inr (inl (is, side)) ↦
+            let facts = value & around & c & at 1199 is & multiple m numbers.0.1 in
+            elim side [
+              | inl h ↦ inr (
+                  far_size x X _
+                    (inr (lin (facts & nat_mono j 127 h) (reify atom) unfold follows in tt)))
+              | inr h ↦
+                  let row =
+                    subst (λ i. (shrunk (mark i).0 ≡ 1 // 2) × (val (mark i).1 ≡ 𝟙)) (sym h)
+                      ends.1 in
+                  inl (lin (facts & row) (reify atom) unfold follows in tt,
+                    lin (facts & multiple m row.0) (reify atom) unfold follows in tt,
+                    held 1021 f (2 ^ 52) _ _ numbers.1.0
+                      (lin (facts & significand) (reify atom) unfold follows in tt)
+                      (lin facts (reify atom) unfold follows in tt))
+            ]
+        | inr (inr (is, side)) ↦
+            let facts = value & around & at 1200 is & multiple m numbers.0.2 in
+            elim side [
+              | inl h ↦ inr (above (lin (facts & nat_mono 1 j h) (reify atom) unfold follows in tt))
+              | inr h ↦
+                  let row =
+                    subst (λ i. (shrunk (mark i).0 ≡ 𝟙) × (val (mark i).1 ≡ 𝟘)) (sym h) ends.0 in
+                  inl (lin (facts & row) (reify atom) unfold follows in tt,
+                    lin (facts & multiple m row.0) (reify atom) unfold follows in tt,
+                    held 1022 f 0 _ _ numbers.1.1
+                      (lin (facts & significand) (reify atom) unfold follows in tt)
+                      (lin facts (reify atom) unfold follows in tt))
+            ]
+      ]
+    where
+      cases :
+          N.◌≤◌ j 128
+          → (N.◌≤◌ e 1198 ⊎ N.◌≤◌ 1201 e)
+            ⊎ (((e ≡ 1199) × (N.◌≤◌ j 127 ⊎ (j ≡ 128))) ⊎ ((e ≡ 1200) × (N.◌≤◌ 1 j ⊎ (j ≡ 0))))
+      cases few = grind_qf only few
+
+  cut : (x : ℚ) (e : ℕ) (exponent : Float)
+      → x ≡ m * power e
+      → Is exponent (nat e - nat 1200)
+      → N.◌≤◌ 100 e × N.◌≤◌ e 2300
+      → bit 53 ≤ abs (x - 𝟙)
+      → Cut (ln x) (reduce exponent f j)
+  cut x e exponent value K few apart =
+      let row = row_is j (omega only (short, nearest)) in
+      let c = shrunk (mark j).0 in
+      let t = val (mark j).1 in
+      let w = val (reduce exponent f j).0 in
+      let z = val (reduce exponent f j).1 in
+      let k = nat e - nat 1200 in
+      let (good, Z, V, near, reach) =
+        rounded_parts exponent k K
+          (lin (nat_mono _ _ few.0 & nat_mono _ _ few.1) (reify atom) unfold follows in tt) in
+      let known =
+        reach & row.range & around.2 & row.small & nat_mono _ _ few.0 & nat_mono _ _ few.1 in
+      let moderate : In w (nat (2 ^ 202)) =
+        lin (known & V & error (k + t) (nat 1200) (lin known (reify atom) unfold follows in tt))
+          (reify atom) unfold follows in tt in
+      elim (center_or_far x e value) [
+        | inl (none, same, exact) ↦
+            let is : z ≡ x - 𝟙 = Z ∙ ap (λ q. fl binary64 (q - 𝟙)) same ∙ exact in
+            let small =
+              to_abs z (10 // 2559) (lin (near & known) (reify atom) unfold follows in tt) in
+            let sum : x ≡ 𝟙 + z = lin is (reify atom) unfold follows in tt in
+            let nothing : w * near_ln_2 ≡ 𝟘 =
+              lin (V ∙ fl-zero _ none) (reify atom) unfold follows in tt in
+            record {
+              parts = record {
+                good = good;
+                moderate = moderate;
+                size = abs z;
+                range = (lin (apart & ap abs is) (reify atom) unfold follows in tt, small);
+                rest = sized z;
+              };
+              large =
+                  S.lin
+                    (center_size x z sum (lin small (reify atom) unfold follows in tt)
+                      & of_≡ (rat-mul (99 // 100) (abs z))
+                      & Ord.abs_nonneg ℝ_algebra (ln x))
+                    (reify atom) unfold follows in tt;
+              is =
+                  S.lin
+                    (of_≡ (ap ln sum)
+                      & of_≡ (ap (rat {R = ℝ}) nothing)
+                      & rat_nonneg (bit 45 * abs z + bit 51 * abs w)
+                          (lin (sized z & sized w) (reify atom) unfold follows in tt))
+                    (reify atom) unfold follows in tt;
+            }
+        | inr far ↦
+            let a = c * 10 // 2559 in
+            let rounded = V & error (k + t) _ (sized (k + t)) in
+            let sum =
+              to_abs (k + t) (abs w + bit 52 * abs (k + t) + bit 60)
+                (lin (rounded & sized w & sized (k + t)) (reify atom) unfold follows in tt) in
+            let before = 15 // (2 ^ 58) + bit 55 * abs (k + t) in
+            let after = bit 54 + bit 51 * abs w in
+            let gap = lifted (w * near_ln_2) ((k + t) * near_ln_2) (after - before) (
+              to_abs _ _
+                (lin (rounded & sum & row.range & sized w) (reify atom) unfold follows in tt)) in
+            let facts =
+              logarithm m c t z e (around.0.0, row.range.0) near row.undoes
+              & of_≡ (ap ln value)
+              & gap
+              & of_≡ (rat-sub after before) in
+            record {
+              parts = record {
+                good = good;
+                moderate = moderate;
+                size = a;
+                range = lin known (reify atom) unfold follows in tt;
+                rest = lin (near & known) (reify atom) unfold follows in tt;
+              };
+              large =
+                  S.lin
+                    (far
+                      & of_≡ (rat-mul c (1 // 260))
+                      & of_≡ (rat-mul c (10 // 2559))
+                      & Ord.abs_nonneg ℝ_algebra (ln x))
+                    (reify atom) unfold follows in tt;
+              is =
+                  S.lin
+                    (facts
+                      & rat_mono after (bit 45 * a + bit 51 * abs w)
+                          (lin row.range (reify atom) unfold follows in tt))
+                    (reify atom) unfold follows in tt;
+            }
+      ]
+
+pub wide_cut : (x : Float)
+    → Good x
+    → least_normal binary64 ≤ val x
+    → bit 53 ≤ abs (val x - 𝟙)
+    → Cut (ln (val x)) (reduce_wide (Ops.to_bits x))
+unfolding reduce_wide
+wide_cut x G normal apart =
+    let (k, n, (low, high, few, (value, bits))) = fields_of x G normal in
+    let b = Ops.to_bits x in
+    let field = N.◌%◌ (N.◌/◌ b (2 ^ 52)) (2 ^ 32) in
+    let f = N.◌%◌ b (2 ^ 52) in
+    let e = N.◌+◌ k 178 in
+    let whole = of_int_exact (pos field) omega in
+    let counts =
+      ap nat {x = e} {y = N.◌+◌ field 177} (omega only (low, high, few, bits))
+      & nat-add field 177 in
+    let digits =
+      ap nat {x = n} {y = N.◌+◌ (2 ^ 52) f} (omega only (low, high, bits)) & nat-add (2 ^ 52) f in
+    cut (nat n * bit 52) f _ (lin digits (reify atom) unfold follows in tt) omega refl (val x) e _
+      (lin (value & multiple (nat n) (powers-mul 52 k e 0 1074 1200 omega)) (reify atom)
+        unfold follows in tt)
+      (whole_sub _ _ e 1200 whole.0 numbers.3.0
+        (lin (whole.1 & numbers.3.1 & counts) (reify atom) unfold follows in tt) (omega only few)
+        omega)
+      (omega only few) apart
+
+narrow_value : (k n : ℕ)
+    → N.◌≤◌ (2 ^ 23) n × N.◌<◌ n (2 ^ 24) × N.◌≤◌ k 253
+    → let x = F.of_bits binary32 (N.◌+◌ (N.◌*◌ k (2 ^ 23)) n) in
+      IsFinite x × (val x ≡ nat n * step binary32 k)
+narrow_value k n (low, high, few) =
+    let b = N.◌+◌ (N.◌*◌ k (2 ^ 23)) n in
+    let sign : leb (2 ^ 31) b ≡ false = grind_qf in
+    let exponent : N.◌/◌ (N.◌%◌ b (2 ^ 31)) (2 ^ 23) ≡ suc k = omega in
+    let ordinary : eqb (suc k) 255 ≡ false = grind_qf in
+    let digits : N.◌+◌ (2 ^ 23) (N.◌%◌ b (2 ^ 23)) ≡ n = omega in
+    let is : F.of_bits binary32 b ≡ F.odd 24 false n k 149 =
+      rw (sign, exponent, ordinary, digits) refl in
+    let it = HasVal-of_HasValue _ _ _ _ (pow_pos 149) (odd_sign 24 false n k 149) in
+    (rw is it.0, ap val is ∙ it.1 ∙ sym (nat-mul-// n _ _))
+
+abbrev pub IsOut : Reduced → Type 0
+IsOut y = Parts y × In (val y.0 - out) (nat (2 ^ 150))
+
+narrow_out : (b : ℕ) → Is (exponent (N.◌/◌ b (2 ^ 23))) out → IsOut (reduce_narrow b)
+unfolding reduce_narrow
+narrow_out b K =
+    let f = N.◌*◌ (N.◌%◌ b (2 ^ 23)) (2 ^ 29) in
+    let j = N.◌/◌ (N.◌+◌ (N.◌%◌ b (2 ^ 23)) (2 ^ 15)) (2 ^ 16) in
+    let row = row_is j omega in
+    let (good, _, V, near, reach) =
+      rounded_parts _ f j refl omega omega _ out K (lin tt (reify atom) unfold follows in tt) in
+    let known =
+      V
+      & near
+      & reach
+      & row.range
+      & row.small
+      & nat_mono 0 j omega
+      & error (out + val (mark j).1) (nat (2 ^ 201))
+          (lin row.small (reify atom) unfold follows in tt) in
+    (record {
+      good = good;
+      moderate = lin known (reify atom) unfold follows in tt;
+      size = 10 // 2559;
+      range = lin tt (reify atom) unfold follows in tt;
+      rest = lin known (reify atom) unfold follows in tt;
+    },
+      lin known (reify atom) unfold follows in tt)
+
+pub narrow_cut : (x : Float)
+    → T (fits binary32 x)
+    → let y = reduce_narrow (F.to_bits binary32 x) in
+      IsOut y ⊎ (Good x × 𝟘 < val x × (bit 53 ≤ abs (val x - 𝟙) → Cut (ln (val x)) y))
+unfolding reduce_narrow
+narrow_cut x fit =
+    let b = F.to_bits binary32 x in
+    let field = N.◌/◌ b (2 ^ 23) in
+    let f = N.◌%◌ b (2 ^ 23) in
+    let few : N.◌<◌ b (2 ^ 32) = to_bits-lt binary32 x fit in
+    let K = exponent_is field (omega only few) in
+    elim (cases field) [
+      | inl is ↦ inl (narrow_out b (K.0, K.1 ∙ is))
+      | inr (range, is) ↦
+          let k = N.◌-◌ field 1 in
+          let n = N.◌+◌ (2 ^ 23) f in
+          let e = N.◌+◌ field 1073 in
+          let back =
+            ap (F.of_bits binary32) {x = N.◌+◌ (N.◌*◌ k (2 ^ 23)) n} {y = b} (omega only range)
+            ∙ of_bits-to_bits binary32 x fit in
+          let (is_finite, value) =
+            subst (λ y. IsFinite y × (val y ≡ nat n * step binary32 k)) back
+              (narrow_value k n (omega only range)) in
+          let unit = step_pos binary32 k in
+          inr ((is_finite, fits_widens x fit),
+            lin (value & unit & nat_mono 1 n omega ✕ total _ _ unit) (reify atom)
+              unfold follows in tt,
+            cut (nat n * bit 23) (N.◌*◌ f (2 ^ 29)) _
+              (lin (nat-add (2 ^ 23) f & nat-mul f (2 ^ 29)) (reify atom) unfold follows in tt)
+              omega omega (val x) e _
+              (lin (value & multiple (nat n) (powers-mul 23 k e 0 149 1200 (omega only range)))
+                (reify atom) unfold follows in tt)
+              (K.0, lin (K.1 & is & nat-add field 1073) (reify atom) unfold follows in tt)
+              (omega only range))
+    ]
+  where
+    cases : (top : ℕ)
+        → (exponent_of top ≡ out)
+          ⊎ ((N.◌<◌ 0 top × N.◌<◌ top 255) × (exponent_of top ≡ nat top - nat 127))
+    cases top = grind_qf

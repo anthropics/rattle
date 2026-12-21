@@ -1,56 +1,51 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Of two equal values, the lesser is the first, and the greater is the second.
+//! Raw pointers compare and hash by their addresses.
 
 use crate::cmp::Ordering;
+use crate::hash::{Hash, Hasher};
+use crate::ptr::NonNull;
 
-pub fn min_by<T: Drop, F>(first: T, second: T, compare: F) -> T
-where
-    F: FnOnce(&T, &T) -> Ordering + Unconditional,
-    ensures {
-        (order : specs.cmp.Ordering)
-        × F-FnOnce.post compare (record { now = first }, record { now = second }) order
-        × (result ≡ specs.results.lesser order first second)
-    }
-{
-    if compare(&first, &second).is_gt() { second } else { first }
+macro_rules! by_address {
+    ($($pointer:ty: $address:ident),*) => {$(
+        impl<T> PartialEq for $pointer {
+            ghost eq = { λ x y. specs.cmp.is_eq (specs.cmp.nat_cmp x.address y.address) };
+
+            #[inline]
+            fn eq(&self, other: &Self) -> bool {
+                (*self).$address().eq(&(*other).$address())
+            }
+        }
+
+        impl<T> Eq for $pointer {}
+
+        impl<T> PartialOrd for $pointer {
+            ghost partial_cmp = { λ x y. Some (specs.cmp.nat_cmp x.address y.address) };
+
+            #[inline]
+            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+                (*self).$address().partial_cmp(&(*other).$address())
+            }
+        }
+
+        impl<T> Ord for $pointer {
+            ghost cmp = { λ x y. specs.cmp.nat_cmp x.address y.address };
+
+            #[inline]
+            fn cmp(&self, other: &Self) -> Ordering {
+                (*self).$address().cmp(&(*other).$address())
+            }
+        }
+
+        impl<T> Hash for $pointer {
+            ghost hash = { λ x. specs.hash.unsigned 8 x.address };
+
+            fn hash<H: Hasher>(&self, state: &mut H) {
+                usize::hash(&(*self).$address(), state);
+            }
+        }
+    )*};
 }
 
-pub fn min_by_key<T: Drop, F, K: Ord + Drop>(first: T, second: T, mut key_of: F) -> T
-where
-    F: FnMut(&T) -> K + Unconditional + Drop,
-    ensures {
-        (first_key : K) × (second_key : K) × (between : F) × (after : F)
-        × F-FnMut.post key_of (record { now = second }) second_key between
-        × F-FnMut.post between (record { now = first }) first_key after
-        × (result ≡ cond (specs.cmp.is_lt (Some (K-Ord.cmp second_key first_key))) second first)
-    }
-{
-    if K::cmp(&key_of(&second), &key_of(&first)).is_lt() { second } else { first }
-}
-
-pub fn max_by<T: Drop, F>(first: T, second: T, compare: F) -> T
-where
-    F: FnOnce(&T, &T) -> Ordering + Unconditional,
-    ensures {
-        (order : specs.cmp.Ordering)
-        × F-FnOnce.post compare (record { now = first }, record { now = second }) order
-        × (result ≡ specs.results.greater order first second)
-    }
-{
-    if compare(&first, &second).is_gt() { first } else { second }
-}
-
-pub fn max_by_key<T: Drop, F, K: Ord + Drop>(first: T, second: T, mut key_of: F) -> T
-where
-    F: FnMut(&T) -> K + Unconditional + Drop,
-    ensures {
-        (first_key : K) × (second_key : K) × (between : F) × (after : F)
-        × F-FnMut.post key_of (record { now = second }) second_key between
-        × F-FnMut.post between (record { now = first }) first_key after
-        × (result ≡ cond (specs.cmp.is_lt (Some (K-Ord.cmp second_key first_key))) first second)
-    }
-{
-    if K::cmp(&key_of(&second), &key_of(&first)).is_lt() { first } else { second }
-}
+by_address!(*const T: addr, *mut T: addr, NonNull<T>: address);

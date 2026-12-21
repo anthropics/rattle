@@ -1,17 +1,16 @@
 -- expect: reject [TypeMismatch] h
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What not gave for true must not be given for false.
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
+-- What G gave for U {0} must not be given for U {1}. U {0} and U {1} are different types (rigid heads at different levels).
+data U {α} : Type 1 where
+  u : U
 
-not : Bool → Bool
-not = λ b. elim Bool {0} (λ _. Bool) false true b
+G : Type 1 → Type 1
+G = λ X. X → X
 
-h : (Q : Bool → Type 0) → ((b : Bool) → Q b) → Q false
+h : (Q : Type 1 → Type 0) → ((X : Type 1) → Q X) → Q (U {0} → U {0})
 h = λ Q qq.
-  let w1 : Q false = qq (not true) in
-  let w2 : Q false = qq (not true) in
-  let w3 : Q false = qq (not true) in
-  qq (not false)
+  let a : Q (U {0} → U {0}) = qq (G (U {0})) in
+  let b : Q (U {0} → U {0}) = qq (G (U {0})) in
+  let c : Q (U {0} → U {0}) = qq (G (U {0})) in
+  qq (G (U {1}))

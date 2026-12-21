@@ -1,11 +1,18 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-int descend(void);
+//! Endless recursion through C overflows its stack, and doesn't go on in a new one.
 
-// Its frame is large, so that it is C which passes the stack's limit.
-int descend_in_c(void) {
-    volatile char frame[20000];
-    frame[0] = 1;
-    return descend() + frame[0];
+unsafe extern "C" {
+    safe fn descend_in_c() -> i32;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn descend() -> i32 {
+    descend_in_c()
+}
+
+fn main() -> u8 {
+    descend();
+    0
 }

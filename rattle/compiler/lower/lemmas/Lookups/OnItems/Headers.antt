@@ -1,217 +1,365 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a typing header names has a term.
+-- From the steps of lowering an impl to what is said of it.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
-from Rattle.known.specs.Declaring use IsDescribed
-from Rattle.lower.specs.Internal.Declaring use
-    CanDeclare, CanDescribe, HasArgumentTerms, HaveArgumentTerms, IsOfItem
-from Rattle.lower.specs.Internal.Erasures.Erasable use
-    CanRead, GetsTerm, HasTermIn, HasVisitedAll, IsInFamily, IsInTrait, IsWhole, Matches
-from Rattle.lower.specs.Internal.Ready use KnowsTerm, KnowsType, world_by
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Admitted use bound_is_trait
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Keeping use visited_has_term
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Seen use each_is_part
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Shown use gets_term
-from Rattle.lower.specs.Lemmas.Lookups.OnItems.Parts use
-    arguments_have_terms, signature_has_values, value_has_term, whole_knows
-from Rattle.lower.specs.Lemmas.Lookups.OnItems.Traits use
-    family_is_whole, method_extends, method_is_in_trait
-from Rattle.lower.types use context-Context as Context, erasure-Erasure as Erasure
-from Rattle.types.specs.Checks.Declarable use NamesItsBounds
-from Rattle.types.specs.Checks.Kinds use IsParameter, IsPart, IsPlain, parameter_count, trait_in
-from Rattle.types.specs.Closure.Mentions use bound_of, parts_of, sort_of, witness_of
-from Rattle.types.specs.Families use IsFamily
-from Rattle.types.specs.Known use IsTrait
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Closure.Closed use All-found
-from Rattle.types.specs.Lemmas.Options use IsSomeAnd-value
-from Rattle.types.specs.Table use Has, HasAny, node_at
-from Rattle.types.specs.Types.Family use Family
+from Prim.Native.Nat use ℕ
+from Rattle.body.specs.Lemmas.Built use is_some_and
+from Rattle.lower.specs.Internal.Declaring use IsImplOf
+from Rattle.lower.specs.Internal.Erasures.Erasing use Fills, known_by
+from Rattle.lower.specs.Internal.Erasures.Following use Follows
+from Rattle.lower.specs.Internal.Ready use world_by
+from Rattle.lower.specs.Internal.Running use
+    AddsTerms, Fails, FillsParts, KeepsConstants, LacksPart, PicksMethods, Runs, written_among
+from Rattle.lower.specs.Items use Declares, LacksTerms, bounds_of
+from Rattle.lower.specs.Known use Known, as_trait, bind, trait_in
+from Rattle.lower.specs.Layout use family_parts, trait_parts
+from Rattle.lower.specs.Lemmas.Erasing.Acting use
+    fails_after, fails_early, runs_parameters, runs_pure, runs_then
+from Rattle.lower.specs.Lemmas.Erasing.Filling use explains_with_more
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Parts use same_trait
+from Rattle.lower.specs.Lemmas.Lookups.OnItems.Impls use
+    failed, ran_to_generics, ran_to_result, ran_to_terms
+from Rattle.lower.specs.Making use
+    Making, all_found, count_to, each, make, parameters, pure, reach, reach_terms, ◌>>=◌
+from Rattle.lower.specs.OfImpls use
+    DeclaresImpl, Filling, LowersImpl, RefusesImpl, Slots, fill, fill_hidden, fill_plain, fillings,
+    impl_for, keep, keeping, method_for, read_for, start, uses_for, written_arguments
+from Rattle.lower.types use
+    context-Context as Context, context-Error as Error, context-Lowered as Lowered,
+    erasure-Erasure as Erasure
+from Rattle.mir.specs.Items use impl_of, method_of
+from Rattle.mir.specs.Meaning use impl_constant_of
+from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from Rattle.mir.specs.Types.Items.ItemImpl use Impl as code-Impl
+from Rattle.mir.types use item-Declaration as Declaration-variants
+from Rattle.types.specs.Checks.Kinds use World, impl_shows
+from Rattle.types.specs.Closure.Mentions use parts_of
+from Rattle.types.specs.Families use arguments_of
+from Rattle.types.specs.Items use find
+from Rattle.types.specs.Naming use FindsMembers
 from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.types use
-    closed-Sort as Sort, head-Head as Head, item-Generics as Generics, item-ItemKind as ItemKind,
-    item-Part as Part, item-Trait as Trait, item-parameters-Parameter as Parameter,
-    item-signature-Signature as Signature, table-Ty as Ty
-from RattleLemmas.Options use IfSome, IsSomeAnd
-from RattleLemmas.Proofs.Quantifiers use
-    All-Contains, All-cons, All-drop, All-nil, All-take_of_AllWithin, All_weaken
-from RattleLemmas.Quantifiers use All, Contains
-from RattleLists.Cases use same_some
-from native.List use drop, get_elem?, get_elem?-eq-get_or, length, take
-from std.Bool use false
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, none as None, some as Some
+    item-Impl as Impl, item-ItemKind as ItemKind, item-Trait as Trait, table-Ty as Ty
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Lists use filter_map, flat_map
+from native.Bool use ltb
+from std.Bool use false, true
+from std.List use IsPrefix, List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none as None, some as Some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub is_no_trait :
-    (kind : ItemKind) → ((it : Trait) → kind ≢ ItemKind.Trait it) → sort_of kind ≢ Sort.Trait
-is_no_trait (ItemKind.Trait it) other _ = other it refl
-is_no_trait _ _ never = cc only never
+pub parts_are :
+    (trait : Header) (its : Trait) → as_trait trait ≡ Some its → parts_of trait.kind ≡ its.parts
+parts_are trait its is = by_kind trait.kind refl
+  where
+    by_kind : (kind : ItemKind) → trait.kind ≡ kind → parts_of trait.kind ≡ its.parts
+    by_kind (ItemKind.Trait found) same =
+        let equal : found ≡ its = cc only (rw same at is) in rw (same, equal)
+    by_kind _ same = absurd (cc only (rw same at is))
 
-mod _ (cx : Context) (table : Table) where
-  mod _ (generics : Generics) (can : CanRead cx table generics) (bound : Ty) where
-    shown_is_trait :
-        (shown : Option ℕ) → shown ≡ trait_in table bound → IfSome shown (IsTrait cx.items.now)
-    shown_is_trait (Some trait) same = (bound_is_trait cx table generics can bound _ same).0
-    shown_is_trait None _ = tt
+mod _ (known : Known) (global world : World) (item : Header) (it : Impl) (header : Ty)
+    (trait : Header) (its : Trait) where
+  pub record IsFor : Type 0 where
+    pub implements : it.implements ≡ Some header
+    pub found : bind (trait_in item.table header) global ≡ Some trait
+    pub kind : as_trait trait ≡ Some its
+    pub table : its.is_marker ≡ false
 
-    pub names_trait : IfSome (trait_in table bound) (IsTrait cx.items.now)
-    names_trait = shown_is_trait _ refl
+  abbrev written : List Ty
+  written = written_among known global item it header trait its.parts
 
-  get_terms : (generics : Generics) (it : Erasure)
-      → Matches table generics it
-      → (types : List Ty) → All (HasTermIn cx table generics) types
-      → All (GetsTerm cx table it) types
-  get_terms generics it matches = All_weaken _ _ (gets_term cx table generics it matches)
+  abbrev after_bounds : List Ty → Type 0
+  after_bounds uses =
+      uses_for known global world item it header 0 trait its ≡ bounds_of known item ++ uses
 
-  mod _ (it : Erasure) (is : IsOfItem cx table it) where
-    abbrev parts : Ty → List Ty
-    parts ty = (node_at table ty).children
+  parts_found : (old new : Erasure) (terms : List ℕ)
+      → FillsParts known global item it header trait its.parts old new terms
+      → (found : List Filling) × (all_found (fillings known global item it header trait 0 its.parts)
+          ≡ Some found)
+        × Runs known item (each found (fill known item)) written old new terms
+  parts_found old new terms =
+      is_some_and (all_found (fillings known global item it header trait 0 its.parts))
+        λ found. Runs known item (each found (fill known item)) written old new terms
 
-    pub knows_part : (whole ty : Ty) (index : ℕ)
-        → All (GetsTerm cx table it) (parts whole)
-        → All (Has table) (parts whole)
-        → get_elem? (parts whole) index ≡ Some ty
-        → Has table ty × KnowsTerm it ty
-    unfolding HasVisitedAll
-    knows_part whole ty index terms inside found =
-        let has = All-found (Has table) _ index ty inside found in
-        (has,
-          (visited_has_term cx table is.whole.0.0 ty
-            (All-found (GetsTerm cx table it) _ index ty terms found) (is.whole.1 ty has)).0)
+  mod _ (is : IsFor) where
+    pub is_incomplete :
+        impl_for known global world item it header 0 trait its ≡ None
+        → RefusesImpl known global world item it Error.IncompleteImpl
+    is_incomplete none = rw (is.implements, is.found, is.kind) (is.table, inl (refl, none))
 
-    mod _ (binding : Ty) (part : ℕ) (has : Has table binding)
-        (binds : (node_at table binding).head ≡ Head.Binding part) where
-      pub has_value : 0 < length (parts binding)
-      has_value = omega only (rw binds at (is.whole.0.0.can.scope.entries binding has).children)
+    pub lacks_terms : (error : Error)
+        → LacksTerms known item (uses_for known global world item it header 0 trait its) error
+        → RefusesImpl known global world item it error
+    lacks_terms _ lacks = rw (is.implements, is.found, is.kind) (is.table, inr lacks)
 
-      pub knows_value : (ty : Ty)
-          → All (Has table) (parts binding)
-          → get_elem? (parts binding) 0 ≡ Some ty
-          → Has table ty × KnowsTerm it ty
-      knows_value ty = knows_part binding ty 0 (
-          get_terms _ it is.whole.0.1 _ (
-            (rw is.its_table at (value_has_term cx is.item is.declares binding (Head.Binding part)))
-              has binds refl))
+    pub fails_in_bounds : (error : Error)
+        → LacksTerms known item (bounds_of known item) error
+        → RefusesImpl known global world item it error
+    fails_in_bounds error lacks = lacks_terms error (
+        explains_with_more known item.generics item.table (bounds_of known item)
+          (uses_for known global world item it header 0 trait its) error (_, refl) lacks)
 
-mod _ (cx : Context) (item : Header) (can : CanDeclare cx item) where
-  abbrev all : List Parameter
-  all = item.generics.parameters
+    mod _ (old : Erasure)
+        (starts : (spare : ℕ) → Follows known item (start known item spare) old) where
+      refused : (uses : List Ty) {error : Error}
+          → after_bounds uses
+          → Fails known item uses old error
+          → RefusesImpl known global world item it error
+      refused uses {error} are fails =
+          lacks_terms error (rw are (failed known item old starts fails))
 
-  abbrev NamesArguments : (bound : Ty) → Type 0
-  NamesArguments bound =
-      All (HasTermIn cx item.table item.generics) (node_at item.table bound).children
+      declared :
+          (action : (spare : ℕ) → Making Slots) (uses : List Ty) (new : Erasure)
+          (result : code-Impl) (before after : Lowered)
+          → after_bounds uses
+          → ((spare : ℕ)
+              → impl_for known global world item it header spare trait its
+                ≡ Some
+                    let (slots, made) = action spare (start known item spare) in
+                      record {
+                        trait = trait.path.id;
+                        generics = record { parameter_count = made.passed; terms = made.terms };
+                        parts = slots.0;
+                        constants = slots.1;
+                        methods = slots.2;
+                      })
+          → ((spare : ℕ)
+              → Runs known item (action spare) uses old new (result.parts,
+                  map impl_constant_of result.constants, map method_of result.methods))
+          → Fills known item.generics item.table (bounds_of known item) old
+          → FindsMembers world item trait
+          → result.trait_id ≡ trait.path.id
+          → result.generics.parameter_count ≡ new.parameter_count
+          → result.generics.terms ≡ new.terms
+          → Declares before after [ (item.path.id, Declaration-variants.Impl result) ]
+          → LowersImpl known global world item it before after
+      declared action uses new result _ _ are gives runs fills finds named count terms declares =
+          rw (is.implements, is.found, is.kind, is.table)
+            (record {
+              declared = result;
+              declares = declares;
+              is_erased = λ spare.
+                  let generics =
+                    ran_to_generics known item old starts (action spare) uses new _ (runs spare)
+                      spare result.generics count terms in
+                  let slots =
+                    ran_to_result known item old starts (action spare) uses new _ (runs spare)
+                      spare in
+                  gives spare
+                  ∙ ap Some λ i. record {
+                    trait = sym named i;
+                    generics = generics i;
+                    parts = (slots i).0;
+                    constants = (slots i).1;
+                    methods = (slots i).2;
+                  };
+              finds = finds;
+              has_terms =
+                  rw are (ran_to_terms known item old starts (action 0) uses new _ (runs 0) fills);
+            })
 
-  plain_names : (bound : Ty) (trait : ℕ)
-      → Has item.table bound
-      → trait_in item.table bound ≡ Some trait
-      → IsPlain (world_by cx) trait
-      → NamesArguments bound
-  plain_names bound trait has same plain =
-      let (_, found, (_, none)) = IsSomeAnd-value (world_by cx trait) _ plain in
-      arguments_have_terms cx item can bound trait has same (rw found none)
+      mod _ (is_family : ltb 0 trait.generics.inherited ≡ true) (outer : Ty) (own : List Ty)
+          (arguments : arguments_of trait item ≡ Some (outer ∷ own)) where
+        hidden_uses : after_bounds (own ++ ([ outer ] ++ written))
+        hidden_uses = rw (arguments, is_family)
 
-  early_names : (index : ℕ) (its : Parameter)
-      → index < parameter_count item - 1
-      → get_elem? all index ≡ Some its
-      → IsParameter (world_by cx) item.table item.generics its
-      → IfSome (bound_of its) NamesArguments
-  early_names index (Parameter.Witness bound) early found (has, bounded) =
-      let (trait, same, _) = IsSomeAnd-value (trait_in item.table bound) _ bounded in
-      plain_names bound trait has same (can.kinded.plain index trait early (rw found same))
-  early_names _ _ _ _ _ = tt
+        pub fails_in_own : {error : Error}
+            → Fails known item own old error
+            → RefusesImpl known global world item it error
+        fails_in_own fails = refused _ hidden_uses (fails_early known item _ (_, refl) fails)
 
-  mod _ (it : Erasure) (whole : IsWhole cx item.table item.generics it) where
-    abbrev HasTerms : Parameter → Type 0
-    HasTerms its = IfSome (bound_of its) (HasArgumentTerms cx item.table it)
+        mod _ (first : Erasure) (passed : List ℕ)
+            (adds : AddsTerms known item own old first [] passed) where
+          pub fails_at_outer : {error : Error}
+              → Fails known item [ outer ] first error
+              → RefusesImpl known global world item it error
+          fails_at_outer fails =
+              refused _ hidden_uses
+                (fails_after known item adds.runs (fails_early known item _ (written, refl) fails))
 
-    has_terms : (its : Parameter)
-        → IsParameter (world_by cx) item.table item.generics its
-        → IfSome (bound_of its) NamesArguments
-        → HasTerms its
-    has_terms (Parameter.Witness _) is names = (is.0, get_terms cx _ _ it whole.0.1 _ names)
-    has_terms _ _ _ = tt
+          mod _ (second : Erasure) (around : ℕ)
+              (reaches : Runs known item
+                (reach known item outer)
+                [ outer ]
+                first second around) where
+            pub lacks_hidden_part : (error : Error)
+                → LacksPart known global item it header trait its.parts second error
+                → RefusesImpl known global world item it error
+            lacks_hidden_part _ (inl (incomplete, none)) =
+                rw incomplete (is_incomplete (rw (is_family, none)))
+            lacks_hidden_part _ (inr fails) =
+                refused _ hidden_uses
+                  (fails_after known item adds.runs (fails_after known item reaches fails))
 
-    pub named_have_terms : (first : ℕ)
-        → NamesItsBounds (world_by cx) item
-        → HaveArgumentTerms cx item.table it (drop first all)
-    named_have_terms first names = All-drop HasTerms first all λ index other inside.
-        has_terms _ (can.kinded.scope.parameters index other inside) (names index other inside)
+            pub hidden_is_declared :
+                (new : Erasure) (parts : List ℕ) (result : code-Impl) (before after : Lowered)
+                → FillsParts known global item it header trait its.parts second new parts
+                → result.parts ≡ (passed ++ [ around ]) ++ parts
+                → result.constants ≡ []
+                → result.methods ≡ []
+                → Fills known item.generics item.table (bounds_of known item) old
+                → FindsMembers world item trait
+                → result.trait_id ≡ trait.path.id
+                → result.generics.parameter_count ≡ new.parameter_count
+                → result.generics.terms ≡ new.terms
+                → Declares before after [ (item.path.id, Declaration-variants.Impl result) ]
+                → LowersImpl known global world item it before after
+            hidden_is_declared new parts result before after filled are none no_methods fills finds
+                  named count terms declares =
+                let (found, are_found, runs) = parts_found second new parts filled in
+                let ends : (early : List ℕ) (at : ℕ) (later : List ℕ) → Making Slots =
+                  λ early at later. pure (family_parts early at later, [], []) in
+                let from_outer : (early : List ℕ) (at : ℕ) → Making Slots =
+                  λ early at. each found (fill known item) >>= ends early at in
+                let joined = flat_map λ (one : List ℕ). one in
+                declared
+                  (λ spare. fill_hidden known global world item it header spare found outer own)
+                  (own ++ ([ outer ] ++ written)) new result before after hidden_uses
+                  (λ _. rw (are_found, arguments, is_family))
+                  (λ _.
+                    rw (are, none, no_methods, adds.adds, append_assoc)
+                      (rw (append-nil, append-nil) at
+                        (runs_then known item
+                          (runs_then known item adds.runs (λ all. pure (joined all))
+                            (runs_pure known item (joined adds.found)))
+                          (λ early. reach known item outer >>= from_outer early)
+                          (runs_then known item reaches (from_outer (joined adds.found)) (
+                            runs_then known item runs (ends (joined adds.found) around) (
+                              runs_pure known item
+                                (family_parts (joined adds.found) around parts, [], [])))))))
+                  fills finds named count terms declares
 
-    -- All but a trait's own witness.
-    pub arguments_have_terms_inside : (first : ℕ)
-        → HaveArgumentTerms cx item.table it (drop first (take (parameter_count item - 1) all))
-    arguments_have_terms_inside first = All-drop HasTerms first _ (
-        All-take_of_AllWithin HasTerms all (parameter_count item - 1) λ index other _ early.
-          let inside : index < length all = omega only early in
-          let is = can.kinded.scope.parameters index other inside in
-          has_terms _ is
-            (early_names index _ early (get_elem?-eq-get_or all other {n = index} inside) is))
+      mod _ (is_plain : ltb 0 trait.generics.inherited ≡ false) where
+        abbrev arguments : List Ty
+        arguments = written_arguments item.table header
 
-    pub part_has_terms : (bound : Ty)
-        → Contains (parts_of item.kind) (Part.Witness bound)
-        → HasArgumentTerms cx item.table it bound
-    part_has_terms bound listed =
-        let world = world_by cx in
-        let (bounded, plain) =
-          All-Contains (IsPart world item) _ _ (each_is_part world item _ can.kinded.parts)
-            listed in
-        let has : Has item.table bound = omega only (
-          All-Contains (λ part. HasAny item.table (witness_of part)) _ _ can.kinded.types.parts
-            listed) in
-        let (trait, same, _) = IsSomeAnd-value (trait_in item.table bound) _ bounded in
-        (has, get_terms cx _ _ it whole.0.1 _ (plain_names bound trait has same (rw same at plain)))
+        abbrev read : List Ty
+        read = filter_map (read_for world item) its.constants
 
-    pub knows_signature : (its : Signature)
-        → item.kind ≡ ItemKind.Function its
-        → All (Has item.table) (node_at item.table its.ty).children
-        → All (KnowsType it) (node_at item.table its.ty).children
-    knows_signature its is inside index other early =
-        (whole_knows cx _ _ it _ whole (inside index other early)
-          (signature_has_values cx item can its is index other early)).1
+        plain_uses : after_bounds (written ++ (arguments ++ read))
+        plain_uses = rw is_plain
 
-    pub knows_constant : (ty : Ty) → item.kind ≡ ItemKind.Const ty → All (KnowsType it) [ ty ]
-    knows_constant ty is =
-        All-cons (KnowsType it) ty []
-          ((whole_knows cx _ _ it ty whole (omega only (rw is at can.kinded.types.ty))
-            (rw is at can.settled.ty)).1)
-          (All-nil (KnowsType it))
+        pub lacks_plain_part : (error : Error)
+            → LacksPart known global item it header trait its.parts old error
+            → RefusesImpl known global world item it error
+        lacks_plain_part _ (inl (incomplete, none)) =
+            rw incomplete (is_incomplete (rw (is_plain, none)))
+        lacks_plain_part _ (inr fails) =
+            refused _ plain_uses (fails_early known item _ (_, refl) fails)
 
-mod _ (cx : Context) (item : Header) (can : CanDescribe cx item) where
-  pub family_is_described : (family : Family)
-      → IsFamily (world_by cx) item.path.id family
-      → IsInFamily cx family × (sort_of family.item.now.kind ≡ Sort.Trait)
-  family_is_described family is =
-      let same =
-        same_some {a = family.item.now} {b = item} (sym is.at.known ∙ rw is.named can.is_there) in
-      family_is_whole cx _ family is (rw same can.declares)
+        mod _ (first : Erasure) (parts : List ℕ)
+            (filled : FillsParts known global item it header trait its.parts old first parts) where
+          pub fails_in_arguments : {error : Error}
+              → Fails known item arguments first error
+              → RefusesImpl known global world item it error
+          fails_in_arguments fails =
+              let (_, _, runs) = parts_found old first parts filled in
+              refused _ plain_uses
+                (fails_after known item runs (fails_early known item _ (read, refl) fails))
 
-  pub method_is_described : (it : Trait) (id : ℕ) (method : Header)
-      → IsDescribed (world_by cx) item
-      → item.kind ≡ ItemKind.Trait it
-      → item.generics.inherited ≡ 0
-      → it.is_marker ≡ false
-      → Contains it.methods id
-      → world_by cx id ≡ Some method
-      → CanDeclare cx method
-        × NamesItsBounds (world_by cx) method
-        × (sort_of method.kind ≡ Sort.Function)
-        × IsInTrait cx method (parameter_count item)
-  method_is_described it id method described kind plain has_table listed found =
-      let world = world_by cx in
-      let declares = rw found at (
-        All-Contains (λ own. IsSomeAnd (world own) (CanDeclare cx)) it.methods id
-          (rw kind at can.methods) listed) in
-      let names = rw found at (
-        All-Contains (λ own. IsSomeAnd (world own) (NamesItsBounds world)) it.methods id
-          (rw kind at described.methods) listed) in
-      let (index, inside, same) = listed in
-      let (sort, extends) =
-        method_extends cx item it can.declares kind can.is_there plain has_table index id method
-          (get_elem?-eq-get_or it.methods id {n = index} inside ∙ ap Some same) found in
-      (declares, names, sort,
-        method_is_in_trait cx item it can.declares kind can.is_there plain has_table method declares
-          extends)
+          mod _ (second : Erasure) (terms : List ℕ)
+              (reaches : Runs known item
+                (each arguments (reach known item))
+                arguments first second terms) where
+            pub fails_in_constants : {error : Error}
+                → Fails known item read second error
+                → RefusesImpl known global world item it error
+            fails_in_constants fails =
+                let (_, _, runs) = parts_found old first parts filled in
+                refused _ plain_uses
+                  (fails_after known item runs (fails_after known item reaches fails))
+
+            pub plain_is_declared :
+                (third new : Erasure) (itself : ℕ) (result : code-Impl) (before after : Lowered)
+                → let own = count_to third.parameter_count in
+                  KeepsConstants known world item its.constants second third result.constants
+                  → Runs known item (make (Mir.impl_term item.path.id own)) [] third new itself
+                  → PicksMethods global item it own (terms ++ [ itself ]) its.methods result.methods
+                  → result.parts ≡ trait_parts parts terms
+                  → Fills known item.generics item.table (bounds_of known item) old
+                  → FindsMembers world item trait
+                  → result.trait_id ≡ trait.path.id
+                  → result.generics.parameter_count ≡ new.parameter_count
+                  → result.generics.terms ≡ new.terms
+                  → Declares before after [ (item.path.id, Declaration-variants.Impl result) ]
+                  → LowersImpl known global world item it before after
+            plain_is_declared third new itself result before after keeps makes picks are fills finds
+                  named count all_terms declares =
+                let (found, are_found, runs) = parts_found old first parts filled in
+                let (constants, are_kept, kept) =
+                  is_some_and (all_found (map world its.constants))
+                    (λ those.
+                      Runs known item (each (map (keeping world item) those) (keep known item)) read
+                        second third (map impl_constant_of result.constants))
+                    keeps in
+                let (methods, are_listed, picked) =
+                  is_some_and (all_found (map global its.methods))
+                    (λ those.
+                      map method_of result.methods
+                      ≡ map
+                          (method_for item it (count_to third.parameter_count)
+                            (terms ++ [ itself ]))
+                          those)
+                    picks in
+                let ends : (early late : List ℕ)
+                    → List Mir.ImplConstant
+                    → (own : List ℕ) → ℕ
+                    → Making Slots =
+                  λ early late values own last. pure (trait_parts early late, values,
+                    map (method_for item it own (late ++ [ last ])) methods) in
+                let from_own : (early late : List ℕ)
+                    → List Mir.ImplConstant
+                    → List ℕ
+                    → Making Slots =
+                  λ early late values own.
+                    make (Mir.impl_term item.path.id own) >>= ends early late values own in
+                let from_values : (early late : List ℕ) → List Mir.ImplConstant → Making Slots =
+                  λ early late values. parameters >>= from_own early late values in
+                let from_terms : (early late : List ℕ) → Making Slots = λ early late.
+                  each (map (keeping world item) constants) (keep known item)
+                  >>= from_values early late in
+                let values = map impl_constant_of result.constants in
+                declared
+                  (λ spare.
+                    fill_plain known global world item it header spare found constants methods)
+                  (written ++ (arguments ++ read)) new result before after plain_uses
+                  (λ _. rw (is_plain, are_found, are_kept, are_listed))
+                  (λ _.
+                    rw (are, picked)
+                      (rw append-nil at (
+                        runs_then known item runs
+                          (λ early. each arguments (reach known item) >>= from_terms early)
+                          (runs_then known item reaches (from_terms parts) (
+                            runs_then known item kept (from_values parts terms) (
+                              runs_then known item (runs_parameters known item)
+                                (from_own parts terms values)
+                                (runs_then known item makes
+                                  (ends parts terms values (count_to third.parameter_count))
+                                  (runs_pure known item (trait_parts parts terms, values,
+                                    map
+                                      (method_for item it (count_to third.parameter_count)
+                                        (terms ++ [ itself ]))
+                                      methods)))))))))
+                  fills finds named count all_terms declares
+
+mod _ (cx : Context) (item : Header) (it : Impl) (header : Ty) (id : ℕ)
+    (is : IsImplOf cx item it header id) (trait : Header) where
+  pub finds_members : world_by cx id ≡ Some trait → FindsMembers (world_by cx) item trait
+  finds_members found =
+      let shows : impl_shows (world_by cx) item.path.id ≡ Some id =
+        rw (is.declares.listed, is.kind, is.implements) is.shows in
+      rw (shows, found) at is.declares.settled.members
+
+  pub is_for : (its : Trait)
+      → find cx.items.now id ≡ Some trait
+      → as_trait trait ≡ Some its
+      → its.is_marker ≡ false
+      → IsFor (known_by cx) (find cx.items.now) (world_by cx) item it header trait its
+  is_for _ found kind table = record {
+    implements = is.implements;
+    found = rw (same_trait item.table header, is.shows) found;
+    kind = kind;
+    table = table;
+  }

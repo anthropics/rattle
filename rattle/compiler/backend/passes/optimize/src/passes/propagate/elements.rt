@@ -1,527 +1,637 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Names an array's element at a known index, or its only one, as a field, which `promote` can follow.
+//! What is known of locals' values at one point in a body.
+//!
+//! A fact holds until a local that it mentions is assigned. Comparing times finds that out when the
+//! fact is used, so an assignment takes constant time.
 
 ghost { from Rattle.mir.specs.Meaning use operand_of, place_of, project, ty_of };
 ghost { from Rattle.mir.types use rvalue-Projection as Projection };
 ghost {
   from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use
-    AssignedIn, FactIn, FactsIn, IfFactsIn, Onward, ScratchIn, StateIn, ValueIn, ValuesIn
+    FactIn, FactsIn, IfFactsIn, ValueIn, ValuesIn
 };
-ghost { from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use PlaceIn, StepIn };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use PlaceIn };
 ghost {
-  from Rattle.mir_optimizer.specs.Propagating.Facts use Has, HasEach, HasNames, HasPlace, place_at
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Propagating.Knowledge use
-    AreAsFar, Computed, IsFurther, IsLater, IsSized, Justifies, MovesOn, Stands, room, seen
+  from Rattle.mir_optimizer.specs.Propagating.Facts use
+    AreOwn, AreTimes, AreUnnamed, Every, Has, HasEach, HasField, HasNames, HasPlace, History, IsAt,
+    IsFresh, IsLatest, IsRecorded, IsUnchanged, KnowsOf, Pushed, StepIsUnchanged, Tells,
+    assigned_at, claims, facts_of, forget, newest_first, place_at
 };
 ghost { from Rattle.mir_optimizer.specs.Promote.Reading use step_operands };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, StaysScoped, StepsName, below
-};
-ghost { from Rattle.mir_optimizer.specs.Steps.Picking use IsFirstOf, IsOnlyOf };
-ghost { from Rattle.mir_optimizer.specs.Terms use IsTypeBelow, KeepsItems, Learns, count_of };
-ghost { from RattleDenotation.Context use Context };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, below };
+ghost { from Rattle.mir_optimizer.specs.Terms use IsTypeBelow };
+ghost { from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsEvent use Event };
 ghost { from RattleLanguage.Proofs.Options use All };
-ghost { use RattleLanguage.Syntax };
+ghost { from RattleLanguage.Syntax use copy, field_of };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleMirOptimizer.Propagate use Composed, Facts, step_mode };
-ghost { from native.List use length };
-ghost { from std.List use map };
-ghost { from std.Path use ◌≡◌ };
+ghost {
+  from RattleMirOptimizer.Propagate use
+    IsBuilt, equals, has_field, has_lanes, has_numbers, has_variant, is_address, is_further,
+    is_scaled, points_to
+};
+ghost { from std.List use List as Items, map };
 
-use super::facts::{Fact, PlaceBuf};
-use super::places::{has_size, type_after};
-use super::rvalues::{Knowledge, Scratch, is_word, local_at};
-use crate::passes::pick::{cut, element as element_at};
-use crate::table::Table;
-use crate::terms::{Terms, array_length, length_of};
-use crate::writer::Writer;
-use mir::{Intrinsic, List, Local, Operand, Place, Projection, Rvalue, Ty};
+use super::unnamed::name_in_fact;
+use crate::passes::common::{extend, local_of};
+use crate::table::{Table, at, next_index};
+use mir::{List, Local, Operand, Place, Projection, Ty};
+use std::marker::Model;
 
-/// The specializer takes no field past this one.
-const MAX_NAMED_ELEMENT: u64 = 0xffff;
+/// An event's position.
+type Time = u32;
 
-impl Knowledge {
-    /// The set of the steps, among the first 64, that are at a known index inside an array. The
-    /// backends refuse a field past its end, which dead code may name.
-    pub(super) fn steps_inside(&self, place: &Place<'_>, terms: &mut Terms<'_>) -> u64
-        requires sized { IsSized self.now }
-        requires names { StepsName (below (room self.now)) place.now.projections }
-        requires typed { IsTypeBelow (count_of terms.old) place.now.ty }
-        ensures learns { Learns terms.old terms.new λ _. ⊤ }
-        ensures items { KeepsItems terms.old terms.new }
+/// The most fields that are written again at a store.
+const MOST_REBUILT: u32 = 64;
+
+/// What a local is equal to.
+#[derive(Drop)]
+pub enum Fact {
+    Unknown,
+    /// The pointer to a storage of this type. It is only a hint.
+    Storage(Ty),
+    Value(Operand),
+    AddressOf(PlaceBuf),
+    /// A variant, and its fields.
+    Construct(u32, Table<Operand>),
+    /// A pointer's address.
+    Addr(Local),
+    /// The size of this many values of the type, and whether the product may have wrapped.
+    Scaled(Operand, Ty, bool),
+    /// A pointer's address, plus the size of this many values of the type, and whether it may have
+    /// wrapped.
+    Further(Local, Operand, Ty, bool),
+    /// A vector's lanes.
+    Numbers(Table<u32>),
+    /// The same, as constants.
+    Lanes(Table<Operand>),
+}
+
+#[derive(Drop)]
+pub struct PlaceBuf {
+    pub pointer: Operand,
+    pub ty: Ty,
+    pub steps: Table<Projection>,
+}
+
+impl PlaceBuf {
+    pub fn new() -> Self
+        ensures { (count : ℕ) → PlaceIn count (place_at result) }
     {
-        if !self.has_known_index(place.projections.clone()) {
-            return 0;
+        PlaceBuf {
+            pointer: Operand::Copy(0),
+            ty: Ty::Unit,
+            steps: Table::new(),
         }
-        let (mut steps, mut reached) = (place.projections.clone(), place.ty);
-        let (mut inside, mut own) = (0, 1u64);
-        'steps: while let Some(step) = steps.next() {
-            if self.known_index(step) < array_length(terms, reached).unwrap_or(0) as u64 {
-                inside |= own;
-            }
-            let Some(next) = terms.project(reached, step) else {
-                return inside;
-            };
-            reached = next;
-            own = own.wrapping_shl(1);
-        }
-        inside
     }
 
-    /// Copies, stores and new aggregates take any constant, so that `promote` sees one that clears a
-    /// storage, and a backend one that needs no code.
-    pub(super) fn stored(&self, operand: Operand) -> Operand
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) operand }
-        ensures learns { Stands (seen self.now) (operand_of operand) (operand_of result) }
-        ensures names { Has (room self.now) result }
+    pub fn push(&mut self, step: Projection)
+        ensures place { place_at self.new ≡ project (place_at self.old) [ step ] }
+        ensures steps { self.new ≡ record self.old { steps = self.old.steps ++ [ step ] } }
+    {
+        self.steps.push(step);
+    }
+
+    /// Takes off the last step, and gives its index if it is to a field of the first variant.
+    pub fn pop_field(&mut self) -> Option<u32>
+        ensures place {
+            IfSome result λ index. place_at self.old ≡ field_of (place_at self.new) 0 index
+        }
+        ensures ty { self.new.ty ≡ self.old.ty }
+        ensures names { (count : ℕ) → HasPlace count self.old → HasPlace count self.new }
         ensures typed {
-            IfFactsIn self.now.facts λ count. ValueIn count operand → ValueIn count result
+            (count : ℕ) → PlaceIn count (place_at self.old) → PlaceIn count (place_at self.new)
         }
     {
-        match self.facts.equal(operand) {
-            Some(value) if matches!(value, Operand::Constant(..)) => value,
-            _ => self.value(operand),
+        let last = self.steps.pop()?;
+        first_variant_field(last)
+    }
+
+    pub fn as_place(&self) -> Place<'_>
+        ensures { place_of result ≡ place_at self.now }
+    {
+        Place {
+            pointer: self.pointer,
+            ty: self.ty,
+            projections: List::new(self.steps.as_slice()),
         }
     }
 
-    /// Leaves in `scratch` the place that a pointer points to once it has moved.
-    pub(super) fn moved(
-        &self,
-        further: (Local, Operand, Ty, bool),
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-    )
-        requires sized { IsSized self.now }
-        requires names { (further.0 < room self.now) × Has (room self.now) further.1 }
-        requires typed {
-            Onward terms.old λ count.
-              StateIn count self.now scratch.old
-              × ValueIn count further.1
-              × IsTypeBelow count further.2
+    pub fn set(&mut self, other: &PlaceBuf)
+        ensures { self.new ≡ other.now }
+    {
+        self.reset(other.pointer, other.ty);
+        extend(&mut self.steps, &other.steps, 0);
+    }
+
+    pub fn reset(&mut self, pointer: Operand, ty: Ty)
+        ensures { self.new ≡ record { pointer = pointer; ty = ty; steps = [] } }
+    {
+        self.pointer = pointer;
+        self.ty = ty;
+        self.steps.truncate(0);
+    }
+}
+
+fn first_variant_field(step: Projection) -> Option<u32>
+    ensures { IfSome result λ index. step ≡ Projection.Field 0 index }
+{
+    match step {
+        Projection::Field(variant, index) if variant == 0 => Some(index),
+        _ => None,
+    }
+}
+
+/// An assignment, or a test that has shown a local's value.
+#[derive(Drop)]
+pub struct Event {
+    local: Local,
+    is_assignment: bool,
+    fact: Fact,
+    /// The local's entries in `times` and `latest` before this.
+    previous: (Time, Option<Time>),
+    /// The same of `unnamed`.
+    was_unnamed: bool,
+}
+
+#[derive(Drop)]
+pub struct Facts {
+    /// Those on the way to this point.
+    events: Vec<Event>,
+    /// For each local, the time just after it was last assigned.
+    times: Table<Time>,
+    /// Each local's last event.
+    latest: Table<Option<Time>>,
+    /// True only of a local that no fact is about or mentions, so forgetting it changes nothing.
+    unnamed: Table<bool>,
+    /// Whether stores are all that read the local, which is only a hint.
+    only_stored: Table<bool>,
+    ghost invariant: {
+        AreTimes (newest_first events) times latest
+          × AreOwn (length times) (newest_first events)
+          × AreUnnamed (length times) (newest_first events) unnamed
+          × (length times ≤ length only_stored)
+    },
+}
+
+impl Model for Facts {
+    ghost Value = { History };
+
+    ghost Facts = {
+        λ events times latest unnamed only_stored. record { events = newest_first events; count = length times }
+    };
+}
+
+impl Facts {
+    pub fn new(local_count: u32, only_stored: Table<bool>) -> Self
+        requires { local_count ≤ length only_stored }
+        ensures { result ≡ record { events = []; count = local_count } }
+    {
+        Facts {
+            events: Vec::new(),
+            times: Table::filled(local_count, 0),
+            latest: Table::filled(local_count, None),
+            unnamed: Table::filled(local_count, true),
+            only_stored,
         }
+    }
+
+    /// An assignment's fact speaks of the values from before it.
+    #[inline]
+    pub fn push(&mut self, local: Local, is_assignment: bool, fact: Fact)
+        requires { (local < self.old.count) × HasNames self.old.count fact }
+        ensures events { Pushed self.old.events self.new.events local is_assignment fact }
+        ensures count { self.new.count ≡ self.old.count }
+    {
+        let now = next_index(self.events.len());
+        let previous = (self.times.item(local), self.latest.item(local));
+        let was_unnamed = self.unnamed.item(local);
+        self.times
+            .put(local, either(is_assignment, now + 1, previous.0));
+        self.latest.put(local, Some(now));
+        name_in_fact(&mut self.unnamed, &fact);
+        self.unnamed.put(local, forgets(is_assignment, &fact));
+        self.events.push(Event {
+            local,
+            is_assignment,
+            fact,
+            previous,
+            was_unnamed,
+        });
+    }
+
+    #[inline]
+    pub fn is_unnamed(&self, local: Local) -> bool
+        requires { local < self.now.count }
+        ensures {
+            IsTrue result → forget local (facts_of self.now.events) ≡ facts_of self.now.events
+        }
+    {
+        self.unnamed.item(local)
+    }
+
+    pub fn is_only_stored(&self, local: Local) -> bool
+        requires { local < self.now.count }
+    {
+        self.only_stored.item(local)
+    }
+
+    pub fn mark(&self) -> usize
+        ensures { result ≡ length self.now.events }
+    {
+        self.events.len()
+    }
+
+    /// Goes back to the facts that held at a mark.
+    pub fn restore(&mut self, mark: usize)
+        ensures events {
+            (later earlier : Items Event)
+            → self.old.events ≡ later ++ earlier
+            → length earlier ≡ mark
+            → self.new.events ≡ earlier
+        }
+        ensures count { self.new.count ≡ self.old.count }
+        ensures typed { IfFactsIn self.old λ count. FactsIn count self.new }
+    {
+        'events: while self.mark() > mark {
+            self.pop();
+        }
+    }
+
+    #[inline]
+    pub fn equal(&self, operand: Operand) -> Option<Operand>
+        requires { Has self.now.count operand }
         ensures learns {
-            Learns terms.old terms.new
-              λ c. MovesOn c (seen self.now) further (place_at scratch.new.place)
+            IfSome result
+              λ it. KnowsOf (facts_of self.now.events) (operand_of operand) (equals (operand_of it))
         }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasPlace (room self.now) scratch.new.place }
-        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
+        ensures names { IfSome result (Has self.now.count) }
+        ensures typed { IfFactsIn self.now λ count. IfSome result (ValueIn count) }
     {
-        if self.element_further(further, scratch, terms) {
-            return;
-        }
-        self.start(Operand::Copy(further.0), further.2, 1, scratch, terms);
-        scratch.place.push(Projection::Further(further.1));
-    }
-
-    /// Leaves in `scratch` the element that is a known distance past the one that the pointer
-    /// points to, or says that it knows none. A step that may wrap names none.
-    fn element_further(
-        &self,
-        further: (Local, Operand, Ty, bool),
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-    ) -> bool
-        requires sized { IsSized self.now }
-        requires names { further.0 < room self.now }
-        requires typed {
-            Onward terms.old
-              λ count. StateIn count self.now scratch.old × IsTypeBelow count further.2
-        }
-        ensures learns {
-            Learns terms.old terms.new
-              λ c. IsTrue result → MovesOn c (seen self.now) further (place_at scratch.new.place)
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { IsTrue result → HasPlace (room self.now) scratch.new.place }
-        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
-    {
-        if further.3 {
-            return false;
-        }
-        let Some(reached) = self.pointee_type(Operand::Copy(further.0), further.1, terms) else {
-            return false;
-        };
-        if self.moves_on(further, reached, scratch, terms) {
-            return true;
-        }
-        let Some(inner) = terms.element(reached) else {
-            return false;
-        };
-        if self.moves_on(further, inner, scratch, terms) {
-            return true;
-        }
-        let Some(innermost) = terms.element(inner) else {
-            return false;
-        };
-        self.moves_on(further, innermost, scratch, terms)
-    }
-
-    /// `None` too if the distance isn't known.
-    fn pointee_type(&self, pointer: Operand, count: Operand, terms: &mut Terms<'_>) -> Option<Ty>
-        requires sized { IsSized self.now }
-        requires names { Has (room self.now) pointer }
-        requires typed { FactsIn (count_of terms.old) self.now.facts }
-        ensures learns { Learns terms.old terms.new λ _. ⊤ }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures has { IfSome result (IsTypeBelow (count_of terms.new)) }
-    {
-        let Operand::Constant(..) = count else {
-            return None;
-        };
-        match self.facts.pointee(pointer) {
-            Some(base) => type_after(base.ty, List::new(base.steps.as_slice()), terms),
-            None => Some(terms.uncovered(self.facts.storage(pointer)?)),
-        }
-    }
-
-    fn moves_on(
-        &self,
-        further: (Local, Operand, Ty, bool),
-        element: Ty,
-        scratch: &mut Scratch,
-        terms: &mut Terms<'_>,
-    ) -> bool
-        requires sized { IsSized self.now }
-        requires exact { further.3 ≡ false }
-        requires names { further.0 < room self.now }
-        requires typed {
-            Onward terms.old λ count.
-              StateIn count self.now scratch.old
-              × IsTypeBelow count further.2
-              × IsTypeBelow count element
-        }
-        ensures learns {
-            Learns terms.old terms.new
-              λ c. IsTrue result → MovesOn c (seen self.now) further (place_at scratch.new.place)
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { IsTrue result → HasPlace (room self.now) scratch.new.place }
-        ensures typed { Onward terms.new λ count. ScratchIn count scratch.new }
-    {
-        let Some(more) = elements_in(further.1, further.2, element, terms) else {
-            return false;
-        };
-        self.start(Operand::Copy(further.0), element, 1, scratch, terms);
-        step_on(&mut scratch.place, element, more, terms)
-    }
-
-    pub(super) fn product(
-        &self,
-        count: Operand,
-        factor: Operand,
-        sized: (Ty, u64),
-        wraps: bool,
-        terms: &mut Terms<'_>,
-    ) -> Fact
-        requires names { Has (room self.now) count }
-        requires typed { IsTypeBelow (count_of terms.old) sized.0 }
-        ensures learns {
-            Learns terms.old terms.new λ c.
-              Justifies c
-                (seen self.now)
-                (Syntax.binary
-                  (Syntax.mul (step_mode wraps))
-                  Syntax.usize
-                  (operand_of count)
-                  (operand_of factor))
-                result
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures names { HasNames (room self.now) result }
-        ensures typed {
-            (limit : ℕ) → ValueIn limit count → IsTypeBelow limit sized.0 → FactIn limit result
-        }
-    {
-        if !is_word(factor, sized.1) {
-            return Fact::Unknown;
-        }
-        if has_size(sized.0, sized.1, terms) {
-            Fact::Scaled(count, sized.0, wraps)
-        } else {
-            Fact::Unknown
-        }
-    }
-
-    pub(super) fn as_further(&self, operands: &Table<Operand>) -> Option<(Local, Operand, Ty, bool)>
-        requires sized { IsSized self.now }
-        requires names { HasEach (room self.now) operands.now }
-        requires count { length operands.now ≡ 2 }
-        ensures learns { IfSome result (IsFurther (seen self.now) (map operand_of operands.now)) }
-        ensures names { IfSome result λ it. (it.0 < room self.now) × Has (room self.now) it.1 }
-        ensures typed {
-            IfFactsIn self.now.facts
-              λ count. IfSome result λ it. ValueIn count it.1 × IsTypeBelow count it.2
-        }
-    {
-        let pointer = local_at(operands, 0)?;
-        let further = self.facts.further(operands.item(1))?;
-        if !further.3 && self.may_wait(pointer, further.1) {
-            return None;
-        }
-        if further.0 == pointer {
-            Some(further)
+        let fact = self.get(operand)?;
+        if let Fact::Value(value) = fact {
+            Some(*value)
         } else {
             None
         }
     }
 
-    /// Once its loop's turns are written out, a pointer may turn out to point into an array. Only
-    /// the strict sum can then name the element.
-    fn may_wait(&self, pointer: Local, count: Operand) -> bool
-        requires sized { IsSized self.now }
-        requires names { pointer < room self.now }
+    #[inline]
+    pub fn pointee(&self, operand: Operand) -> Option<&PlaceBuf>
+        requires { Has self.now.count operand }
+        ensures learns {
+            IfSome result λ it.
+              KnowsOf (facts_of self.now.events) (operand_of operand) (points_to (place_at it.now))
+        }
+        ensures names { IfSome result λ it. HasPlace self.now.count it.now }
+        ensures typed {
+            IfFactsIn self.now λ count. IfSome result λ it. PlaceIn count (place_at it.now)
+        }
     {
-        let pointer = Operand::Copy(pointer);
-        matches!(count, Operand::Constant(..))
-            && self.facts.pointee(pointer).is_none()
-            && self.facts.storage(pointer).is_none()
+        let fact = self.get(operand)?;
+        if let Fact::AddressOf(place) = fact {
+            Some(place)
+        } else {
+            None
+        }
     }
 
-    fn has_known_index(&self, mut steps: List<'_, Projection>) -> bool
-        requires sized { IsSized self.now }
-        requires names { StepsName (below (room self.now)) steps }
+    #[inline]
+    pub fn storage(&self, operand: Operand) -> Option<Ty>
+        requires { Has self.now.count operand }
+        ensures { IfFactsIn self.now λ count. IfSome result (IsTypeBelow count) }
     {
-        'steps: while let Some(step) = steps.next() {
-            if self.known_index(step) < u64::MAX {
-                return true;
+        let fact = self.get(operand)?;
+        if let Fact::Storage(ty) = fact {
+            Some(*ty)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn variant(&self, operand: Operand) -> Option<u32>
+        requires { Has self.now.count operand }
+        ensures {
+            IfSome result
+              λ it. KnowsOf (facts_of self.now.events) (operand_of operand) (has_variant it)
+        }
+    {
+        let fact = self.get(operand)?;
+        if let Fact::Construct(variant, _) = fact {
+            Some(*variant)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn addressed(&self, operand: Operand) -> Option<Local>
+        requires { Has self.now.count operand }
+        ensures learns {
+            IfSome result
+              λ it. KnowsOf (facts_of self.now.events) (operand_of operand) (is_address (copy it))
+        }
+        ensures names { IfSome result (below self.now.count) }
+    {
+        let fact = self.get(operand)?;
+        if let Fact::Addr(pointer) = fact {
+            Some(*pointer)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn scaled(&self, operand: Operand) -> Option<(Operand, Ty, bool)>
+        requires { Has self.now.count operand }
+        ensures learns {
+            IfSome result λ it.
+              KnowsOf
+                (facts_of self.now.events)
+                (operand_of operand)
+                (is_scaled (operand_of it.0) (ty_of it.1) it.2)
+        }
+        ensures names { IfSome result λ it. Has self.now.count it.0 }
+        ensures typed {
+            IfFactsIn self.now
+              λ count. IfSome result λ it. ValueIn count it.0 × IsTypeBelow count it.1
+        }
+    {
+        let fact = self.get(operand)?;
+        if let Fact::Scaled(count, ty, wraps) = fact {
+            Some((*count, *ty, *wraps))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn further(&self, operand: Operand) -> Option<(Local, Operand, Ty, bool)>
+        requires { Has self.now.count operand }
+        ensures learns {
+            IfSome result λ it.
+              KnowsOf
+                (facts_of self.now.events)
+                (operand_of operand)
+                (is_further (copy it.0) (operand_of it.1) (ty_of it.2) it.3)
+        }
+        ensures names { IfSome result λ it. (it.0 < self.now.count) × Has self.now.count it.1 }
+        ensures typed {
+            IfFactsIn self.now
+              λ count. IfSome result λ it. ValueIn count it.1 × IsTypeBelow count it.2
+        }
+    {
+        let fact = self.get(operand)?;
+        if let Fact::Further(pointer, count, ty, wraps) = fact {
+            Some((*pointer, *count, *ty, *wraps))
+        } else {
+            None
+        }
+    }
+
+    pub fn numbers(&self, operand: Operand) -> Option<&Table<u32>>
+        requires { Has self.now.count operand }
+        ensures {
+            IfSome result
+              λ it. KnowsOf (facts_of self.now.events) (operand_of operand) (has_numbers it.now)
+        }
+    {
+        let fact = self.get(operand)?;
+        if let Fact::Numbers(numbers) = fact {
+            Some(numbers)
+        } else {
+            None
+        }
+    }
+
+    pub fn lanes(&self, operand: Operand) -> Option<&Table<Operand>>
+        requires { Has self.now.count operand }
+        ensures {
+            IfSome result λ it.
+              KnowsOf
+                (facts_of self.now.events)
+                (operand_of operand)
+                (has_lanes (map operand_of it.now))
+        }
+    {
+        let fact = self.get(operand)?;
+        if let Fact::Lanes(lanes) = fact {
+            Some(lanes)
+        } else {
+            None
+        }
+    }
+
+    /// Of a `Construct`, only the variant need still hold.
+    #[inline]
+    fn get(&self, operand: Operand) -> Option<&Fact>
+        requires { Has self.now.count operand }
+        ensures learns {
+            IfSome result λ fact. Tells (facts_of self.now.events) (operand_of operand) fact.now
+        }
+        ensures names { IfSome result λ fact. HasNames self.now.count fact.now }
+        ensures typed { IfFactsIn self.now λ count. IfSome result λ fact. FactIn count fact.now }
+    {
+        let time = self.find(operand)?;
+        let fact = self.fact_at(time, operand);
+        if self.is_fresh(fact, time) {
+            Some(fact)
+        } else {
+            None
+        }
+    }
+
+    pub fn field(&self, operand: Operand, variant: u32, index: u32) -> Option<Operand>
+        requires { Has self.now.count operand }
+        ensures learns {
+            IfSome result λ field.
+              KnowsOf
+                (facts_of self.now.events)
+                (operand_of operand)
+                (has_field variant index (operand_of field))
+        }
+        ensures names { IfSome result (Has self.now.count) }
+        ensures typed { IfFactsIn self.now λ count. IfSome result (ValueIn count) }
+    {
+        let time = self.find(operand)?;
+        let field = field_of(self.fact_at(time, operand), variant, index)?;
+        if self.is_unchanged(field, time) {
+            Some(field)
+        } else {
+            None
+        }
+    }
+
+    /// The variant and fields that the local was built of, if they are few and each still holds the same.
+    pub fn built(&self, local: Local) -> Option<(u32, List<'_, Operand>)>
+        requires { local < self.now.count }
+        ensures learns {
+            IfSome result λ it. IsBuilt (facts_of self.now.events) local it.0 (map operand_of it.1)
+        }
+        ensures names { IfSome result λ it. HasEach self.now.count it.1 }
+        ensures typed { IfFactsIn self.now λ count. IfSome result λ it. ValuesIn count it.1 }
+    {
+        let time = self.find(Operand::Copy(local))?;
+        let Fact::Construct(variant, fields) = self.fact_at(time, Operand::Copy(local)) else {
+            return None;
+        };
+        if fields.len() > MOST_REBUILT {
+            return None;
+        }
+        if self.are_unchanged(fields, time) {
+            Some((*variant, List::new(fields.as_slice())))
+        } else {
+            None
+        }
+    }
+
+    fn are_unchanged(&self, operands: &Table<Operand>, since: Time) -> bool
+        requires { HasEach self.now.count operands.now }
+        ensures { IsTrue result → Every (IsUnchanged self.now.events since) operands.now }
+    {
+        for index in 0..operands.len() {
+            if !self.is_unchanged(operands.item(index), since) {
+                return false;
             }
         }
-        false
+        true
     }
 
-    /// The greatest number stands for any other step.
-    fn known_index(&self, step: Projection) -> u64
-        requires sized { IsSized self.now }
-        requires names { All (IsAllowed (below (room self.now))) (step_operands step) }
+    fn pop(&mut self)
+        requires { 0 < length self.old.events }
+        ensures events { (last : Event) × (self.old.events ≡ last ∷ self.new.events) }
+        ensures count { self.new.count ≡ self.old.count }
     {
-        let Projection::Element(index) = step else {
-            return u64::MAX;
-        };
-        match self.value(index) {
-            Operand::Constant(Ty::Usize, known) => known,
-            _ => u64::MAX,
+        let event = self.events.pop().unwrap();
+        self.times.put(event.local, event.previous.0);
+        self.latest.put(event.local, event.previous.1);
+        self.unnamed.put(event.local, event.was_unnamed);
+    }
+
+    #[inline]
+    fn find(&self, operand: Operand) -> Option<Time>
+        requires { Has self.now.count operand }
+        ensures { IfSome result (IsLatest self.now.events (operand_of operand)) }
+    {
+        let local = local_of(operand)?;
+        self.latest.item(local)
+    }
+
+    #[inline]
+    fn fact_at(&self, time: Time, _operand: Operand) -> &Fact
+        requires { IsLatest self.now.events (operand_of _operand) time }
+        ensures learns { IsRecorded self.now.events (operand_of _operand) result.now time }
+        ensures names { HasNames self.now.count result.now }
+        ensures typed { IfFactsIn self.now λ count. FactIn count result.now }
+    {
+        &self.event(time).fact
+    }
+
+    #[inline]
+    fn event(&self, time: Time) -> &Event
+        requires { time < length self.now.events }
+        ensures learns { IsAt self.now.events time result.now }
+        ensures names { HasNames self.now.count result.now.fact }
+        ensures typed { IfFactsIn self.now λ count. FactIn count result.now.fact }
+    {
+        at(self.events.as_slice(), time as usize)
+    }
+
+    #[inline]
+    fn time_of(&self, local: Local) -> Time
+        requires { local < self.now.count }
+        ensures { assigned_at self.now.events local ≤ result }
+    {
+        self.times.item(local)
+    }
+
+    #[inline]
+    fn is_fresh(&self, fact: &Fact, since: Time) -> bool
+        requires { HasNames self.now.count fact.now }
+        ensures { IsTrue result → IsFresh self.now.events since fact.now }
+    {
+        match fact {
+            Fact::Unknown => false,
+            Fact::Storage(_) => true,
+            Fact::Value(value) => self.is_unchanged(*value, since),
+            Fact::AddressOf(place) => self.is_same_place(place, since),
+            Fact::Construct(..) | Fact::Numbers(_) | Fact::Lanes(_) => true,
+            Fact::Addr(pointer) => self.is_unchanged(Operand::Copy(*pointer), since),
+            Fact::Scaled(count, ..) => self.is_unchanged(*count, since),
+            Fact::Further(pointer, count, ..) => {
+                self.is_unchanged(Operand::Copy(*pointer), since) & self.is_unchanged(*count, since)
+            }
+        }
+    }
+
+    fn is_same_place(&self, place: &PlaceBuf, since: Time) -> bool
+        requires { HasPlace self.now.count place.now }
+        ensures {
+            IsTrue result
+            → IsUnchanged self.now.events since place.now.pointer
+              × Every (StepIsUnchanged self.now.events since) place.now.steps
+        }
+    {
+        for index in 0..place.steps.len() {
+            if !self.is_same_step(place.steps.item(index), since) {
+                return false;
+            }
+        }
+        self.is_unchanged(place.pointer, since)
+    }
+
+    fn is_same_step(&self, step: Projection, since: Time) -> bool
+        requires { All (IsAllowed (below self.now.count)) (step_operands step) }
+        ensures { IsTrue result → StepIsUnchanged self.now.events since step }
+    {
+        match step {
+            Projection::Element(index) => self.is_unchanged(index, since),
+            Projection::Further(count) => self.is_unchanged(count, since),
+            _ => true,
+        }
+    }
+
+    #[inline]
+    fn is_unchanged(&self, operand: Operand, since: Time) -> bool
+        requires { Has self.now.count operand }
+        ensures { IsTrue result → IsUnchanged self.now.events since operand }
+    {
+        match operand {
+            Operand::Copy(local) => self.time_of(local) <= since,
+            _ => true,
         }
     }
 }
 
-pub(super) fn repeat(
-    known: &Knowledge,
-    target: Local,
-    ty: Ty,
-    operands: List<'_, Operand>,
-    out: &mut Writer,
-) -> Fact
-    requires sized { IsSized known.now }
-    requires names { (target < room known.now) × HasEach (room known.now) operands }
-    ensures learns {
-        (terms : _)
-        → Computed
-            (seen known.now)
-            terms terms out.old out.new target
-            (Syntax.intrinsic (Syntax.Intrinsic.repeat (ty_of ty)) (map operand_of operands))
-            result
-    }
-    ensures names { HasNames (room known.now) result }
-    ensures scope { StaysScoped out.old out.new (room known.now) }
-    ensures typed {
-        IfFactsIn known.now.facts λ count.
-          IsTypeBelow count ty × ValuesIn count operands
-          → AssignedIn count result out.old out.new
-    }
+fn field_of(fact: &Fact, variant: u32, index: u32) -> Option<Operand>
+    ensures { IfSome result (HasField fact.now variant index) }
 {
-    let values = known.values(operands);
-    out.assign(
-        target,
-        Rvalue::Intrinsic(Intrinsic::Repeat(ty), List::new(values.as_slice())),
-    );
-    Fact::Unknown
-}
-
-pub(super) fn transmute(
-    known: &Knowledge,
-    target: Local,
-    from: Ty,
-    to: Ty,
-    operands: List<'_, Operand>,
-    out: &mut Writer,
-) -> Fact
-    requires sized { IsSized known.now }
-    requires names { (target < room known.now) × HasEach (room known.now) operands }
-    ensures learns {
-        (terms : _)
-        → Computed
-            (seen known.now)
-            terms terms out.old out.new target
-            (Syntax.intrinsic
-              (Syntax.Intrinsic.transmute (ty_of from) (ty_of to))
-              (map operand_of operands))
-            result
-    }
-    ensures names { HasNames (room known.now) result }
-    ensures scope { StaysScoped out.old out.new (room known.now) }
-    ensures typed {
-        IfFactsIn known.now.facts λ count.
-          (IsTypeBelow count from × IsTypeBelow count to) × ValuesIn count operands
-          → AssignedIn count result out.old out.new
-    }
-{
-    let values = known.values(operands);
-    out.assign(
-        target,
-        Rvalue::Intrinsic(Intrinsic::Transmute(from, to), List::new(values.as_slice())),
-    );
-    Fact::Unknown
-}
-
-/// An element at a known index is a field of the array.
-pub(super) fn element<level l>(index: Operand, is_inside: bool) -> Projection
-where
-    l >= 1,
-    logic l
-    ensures composed {
-        (c : Context) (facts : Facts) (p q : Syntax.Place)
-        → Composed c facts p q
-        → Composed c facts (Syntax.element_of p (operand_of index)) (project q [ result ])
-    }
-    ensures reads {
-        (P : Syntax.Operand → Type 0) → P (operand_of index) → All P (step_operands result)
-    }
-    ensures typed { (count : ℕ) → StepIn count (Projection.Element index) → StepIn count result }
-{
-    match as_field(index, is_inside) {
-        Some(field) => Projection::Field(0, field),
-        None => Projection::Element(index),
-    }
-}
-
-fn as_field(index: Operand, is_inside: bool) -> Option<u32>
-    ensures { IfSome result λ it. operand_of index ≡ Syntax.constant Syntax.usize it }
-{
-    match index {
-        Operand::Constant(Ty::Usize, known) if is_inside & (known <= MAX_NAMED_ELEMENT) => Some(
-            known as u32,
-        ),
-        _ => None,
-    }
-}
-
-/// An array of one element has no other index than 0.
-pub(super) fn name_only_element(place: &mut PlaceBuf, terms: &mut Terms<'_>)
-    requires { PlaceIn (count_of terms.old) (place_at place.old) }
-    ensures learns {
-        Learns terms.old terms.new λ c. (facts : Facts) (p : Syntax.Place)
-          → Composed c facts p (place_at place.old)
-          → Composed c facts p (place_at place.new)
-    }
-    ensures items { KeepsItems terms.old terms.new }
-    ensures names { (count : ℕ) → HasPlace count place.old → HasPlace count place.new }
-    ensures typed {
-        (count : ℕ) → PlaceIn count (place_at place.old) → PlaceIn count (place_at place.new)
-    }
-{
-    let Some(only) = only_element(&place.as_place(), terms) else {
-        return;
-    };
-    place.set(&only);
-}
-
-fn only_element(place: &Place<'_>, terms: &mut Terms<'_>) -> Option<PlaceBuf>
-    requires { PlaceIn (count_of terms.old) (place_of place.now) }
-    ensures cut { IfSome result (IsFirstOf place.now) }
-    ensures learns { Learns terms.old terms.new λ c. IfSome result (IsOnlyOf c place.now) }
-    ensures items { KeepsItems terms.old terms.new }
-{
-    if !has_index(place.projections.clone()) {
-        return None;
-    }
-    let cut = cut(place.projections.clone())?;
-    let array = type_after(place.ty, List::new(cut.before.as_slice()), terms)?;
-    if array_length(terms, array)? != 1 {
-        return None;
-    }
-    Some(element_at(place, &cut, 0))
-}
-
-fn has_index(mut steps: List<'_, Projection>) -> bool {
-    'steps: while let Some(step) = steps.next() {
-        if let Projection::Element(Operand::Copy(_)) = step {
-            return true;
-        }
-    }
-    false
-}
-
-/// How many elements take as many bytes as `count` steps.
-fn elements_in(count: Operand, step: Ty, element: Ty, terms: &mut Terms<'_>) -> Option<u64>
-    requires { IsTypeBelow (count_of terms.old) step × IsTypeBelow (count_of terms.old) element }
-    ensures learns { Learns terms.old terms.new λ c. IfSome result (AreAsFar c count step element) }
-    ensures items { KeepsItems terms.old terms.new }
-{
-    let Operand::Constant(Ty::Usize, steps) = count else {
+    let Fact::Construct(own, fields) = fact else {
         return None;
     };
-    let step_size = terms.size(step)?.bytes;
-    let size = terms.size(element)?.bytes;
-    let bytes = steps.checked_mul(step_size)?;
-    let more = bytes.checked_div(size).unwrap_or(0);
-    if more.checked_mul(size)? == bytes {
-        Some(more)
+    if *own == variant {
+        fields.try_get(index)
     } else {
         None
     }
 }
 
-/// Moves a place that ends at an element on by `more` elements, or says that it can't.
-fn step_on(place: &mut PlaceBuf, element: Ty, more: u64, terms: &mut Terms<'_>) -> bool
-    requires { IsTypeBelow (count_of terms.old) place.old.ty }
-    ensures learns {
-        Learns terms.old terms.new
-          λ c. IsTrue result → IsLater c element more (place_at place.old) (place_at place.new)
-    }
-    ensures items { KeepsItems terms.old terms.new }
-    ensures names { (count : ℕ) → HasPlace count place.old → HasPlace count place.new }
-    ensures typed {
-        (count : ℕ) → PlaceIn count (place_at place.old) → PlaceIn count (place_at place.new)
-    }
+#[inline]
+fn forgets(is_assignment: bool, fact: &Fact) -> bool
+    ensures { IsTrue result → (is_assignment ≡ true) × (claims fact.now ≡ []) }
 {
-    let Some(first) = place.pop_field() else {
-        return false;
-    };
-    let Some(index) = index_past(place, element, first, more, terms) else {
-        return false;
-    };
-    place.push(Projection::Field(0, index));
-    true
+    match fact {
+        Fact::Unknown | Fact::Storage(_) => is_assignment,
+        _ => false,
+    }
 }
 
-fn index_past(
-    place: &PlaceBuf,
-    element: Ty,
-    first: u32,
-    more: u64,
-    terms: &mut Terms<'_>,
-) -> Option<u32>
-    requires { IsTypeBelow (count_of terms.old) place.now.ty }
-    ensures learns {
-        Learns terms.old terms.new λ c. IfSome result λ index.
-          let whole = place_at place.now in
-          IsLater c element more (Syntax.field_of whole 0 first) (Syntax.field_of whole 0 index)
-    }
-    ensures items { KeepsItems terms.old terms.new }
+#[inline]
+fn either(condition: bool, first: Time, second: Time) -> Time
+    ensures { result ≡ cond condition first second }
 {
-    let array = type_after(place.ty, List::new(place.steps.as_slice()), terms)?;
-    let total = length_of(terms, array, element)?;
-    let index = more.checked_add(first as u64)?;
-    if (index < total as u64) & (index <= MAX_NAMED_ELEMENT) {
-        Some(index as u32)
-    } else {
-        None
-    }
+    if condition { first } else { second }
 }

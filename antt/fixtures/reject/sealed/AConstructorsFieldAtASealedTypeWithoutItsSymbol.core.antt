@@ -1,22 +1,19 @@
--- expect: reject [ExpectedDataType] outside
+-- expect: reject [ExpectedCofibration] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: with no symbol assumed the field's type T is neutral, and zero is no element of it.
--- twin: accept/sealed/ADeclarationsTelescopesUnderASymbol.core.antt; its `inside`; broken: the hypothesis Υ υT
+-- docs/kernel/sealed.md, "The symbol": after Υ stands the name of a declared symbol. δf is a definition, and has none.
+-- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: Υ stands before the definition that holds the body
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υT
+symbol υf
 
-δT : Type 0
-δT = ℕ
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-data Crate : Type 0 where
-  pack : T → Crate
-
-outside : Crate
-outside = pack zero
+claim : [Υ δf] → Path ℕ (f zero) (suc (suc zero))
+claim = λ [Υ δf]. ⟨_⟩ suc (suc zero)

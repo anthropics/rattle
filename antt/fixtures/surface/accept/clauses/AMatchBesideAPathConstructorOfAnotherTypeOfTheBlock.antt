@@ -1,58 +1,85 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A match on one type of a `mutual` data block where ANOTHER type of the block has a path constructor. The one eliminator of the block wants a method for that
--- constructor too. Nothing is computed at the other type: its motive is the constant `Unit`, and the method is a cube into `Unit`, `λ n h. ⟨i⟩ tt`, which meets its
--- faces because `Unit` has one value (matches §11, §13). Each of these guards against a refusal as not yet
--- supported where the other type has no function of its own in a `mutual` block of functions: by clauses (`f`), by a plain `elim` (`g`), and where the
--- matched type has a path constructor as well (`h`, `k`).
+-- A function that matches through index equations comes to its clause's right side in one layer of unfolding, as a plain match does. So a clause's own equation, and a
+-- lemma that is proved by the same cases, hold by `refl` without running `big`. crates/antt/tests/a_match_comes_to_its_clause_in_one_layer_cost.rs holds the steps.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-mutual
-  data N : Type 0 where
-    lf : ℕ → N
-    wr : C → N → N
+data Fin : ℕ → Type 0 where
+  fz : (n : ℕ) → Fin (suc n)
+  fs : (n : ℕ) → Fin n → Fin (suc n)
 
-  data C : Type 0 where
-    nil : C
-    lk : (n : N) (i : 𝕀) → C [ i = 0 ↦ nil | i = 1 ↦ nil ]
-    sq : (n : N) (c : C) (i j : 𝕀) → C [ i = 0 ↦ c | i = 1 ↦ c | j = 0 ↦ c | j = 1 ↦ c ]
+data Vec : ℕ → Type 0 where
+  vnil : Vec zero
+  vcons : (n : ℕ) → ℕ → Vec n → Vec (suc n)
 
-abbrev f : N → ℕ
-f (lf k) = k
-f (wr c n) = suc (f n)
+data Three : Type 0 where
+  three : ℕ → ℕ → ℕ → Three
 
-abbrev g : N → ℕ
-g x = elim x [ lf k ↦ k | wr c (n → h) ↦ suc h ]
+data AtThree : Three → Type 0 where
+  at : (a b c : ℕ) → AtThree (three a b c)
 
-f-computes : Id ℕ (f (wr (lk (lf zero) 0) (wr nil (lf (suc zero))))) (suc (suc (suc zero)))
-f-computes = refl
+data Below : Type 0 where
+  below : (n : ℕ) → Fin n → Below
 
-g-computes : Id ℕ (g (wr (lk (lf zero) 0) (wr nil (lf (suc zero))))) (suc (suc (suc zero)))
-g-computes = refl
+data AtBelow : Below → Type 0 where
+  at-below : (n : ℕ) → (i : Fin n) → AtBelow (below n i)
 
-mutual
-  data Q : Type 0 where
-    q0 : Q
-    qq : (x : P) (i : 𝕀) → Q [ i = 0 ↦ q0 | i = 1 ↦ q0 ]
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-  data P : Type 0 where
-    p0 : P
-    pq : Q → P → P
-    pp : (x : P) (i : 𝕀) → P [ i = 0 ↦ x | i = 1 ↦ pq q0 x ]
+abbrev count : ℕ → ℕ → ℕ
+count zero acc = acc
+count (suc n) acc = count n (suc acc)
 
-abbrev h : P → ℕ
-h p0 = zero
-h (pq y x) = h x
-h (pp x i) = h x
+abbrev big : ℕ
+big = count (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))) zero
 
-abbrev k : P → ℕ
-k x = elim x [ p0 ↦ zero | pq y (x → r) ↦ r | pp (x → r) i ↦ r ]
+abbrev on-refl : (x : ℕ) → Id ℕ zero x → ℕ
+on-refl _ refl = big
 
-h-computes : Id ℕ (h (pq (qq p0 0) (pp p0 1))) zero
-h-computes = refl
+abbrev on-fin : Fin (suc (suc zero)) → ℕ
+on-fin (fz _) = big
+on-fin (fs _ (fz _)) = big
+on-fin (fs _ (fs _ x)) = elim x [ ]
 
-k-computes : Id ℕ (k (pq (qq p0 0) (pp p0 1))) zero
-k-computes = refl
+abbrev on-vec : (n : ℕ) → Vec (suc n) → ℕ
+on-vec n (vcons _ x xs) = big
+
+abbrev on-three : AtThree (three zero zero zero) → ℕ
+on-three (at _ _ _) = big
+
+abbrev on-below : AtBelow (below (suc zero) (fz zero)) → ℕ
+on-below (at-below _ _) = big
+
+clause-refl : Id ℕ (on-refl zero refl) big
+clause-refl = refl
+
+clause-fin : Id ℕ (on-fin (fs (suc zero) (fz zero))) big
+clause-fin = refl
+
+clause-three : Id ℕ (on-three (at zero zero zero)) big
+clause-three = refl
+
+clause-below : Id ℕ (on-below (at-below (suc zero) (fz zero))) big
+clause-below = refl
+
+cases-refl : (x : ℕ) → (e : Id ℕ zero x) → Id ℕ (on-refl x e) big
+cases-refl _ refl = refl
+
+cases-fin : (i : Fin (suc (suc zero))) → Id ℕ (on-fin i) big
+cases-fin (fz _) = refl
+cases-fin (fs _ (fz _)) = refl
+cases-fin (fs _ (fs _ x)) = elim x [ ]
+
+cases-vec : (n : ℕ) → (v : Vec (suc n)) → Id ℕ (on-vec n v) big
+cases-vec n (vcons _ x xs) = refl
+
+cases-three : (i : AtThree (three zero zero zero)) → Id ℕ (on-three i) big
+cases-three (at _ _ _) = refl
+
+cases-below : (i : AtBelow (below (suc zero) (fz zero))) → Id ℕ (on-below i) big
+cases-below (at-below _ _) = refl

@@ -1,53 +1,127 @@
--- Copyright (c) 2017 Kim Morrison. All rights reserved.
+-- Copyright (c) 2018 Simon Hudon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Stephen Morgan, Kim Morrison, Johannes Hölzl, Reid Barton
+-- Authors: Simon Hudon
 -- Modified by Anthropic, 2026-12-13
 --
--- # Galois connections between preorders are adjunctions.
+-- # The Kleisli construction on the Type category
 --
--- * `GaloisConnection.adjunction` is the adjunction associated to a Galois connection.
+-- Define the Kleisli category for (control) monads.
+-- `mathlib.CategoryTheory.Monad.Kleisli` defines the general version for a monad on `C`, and
+-- demonstrates the equivalence between the two.
 
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-use mathlib.CategoryTheory.Category.Preorder.Le
-use mathlib.CategoryTheory.Category.Preorder.Monotone
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-use mathlib.CategoryTheory.Category.Preorder.Quiver
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-from mathlib.Prelude.Base use Coded, in_all, in_refl, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Preorder, Preorder-to_le
-from mathlib.Prelude.Category use CategoryStruct-comp, Quiver-Hom-coded, ⌜◌⌝ₛ, ◌⥤◌
-pub mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use hom_equiv, mk_of_hom_equiv
-pub mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use
-      Monotone-l, Monotone-u, fold, l-le, le-u
+use mathlib.Core.Control.Basic.Bind
+from mathlib.Core.Control.Lawful.Basic use LawfulMonad, bind-pure
+use mathlib.Core.Control.Lawful.Basic.LawfulMonad
+from mathlib.Core.Prelude use
+    Inhabited, Monad, Monad-to_bind, PUnit-coded, default, pure⟨◌⟩, ◌>>=⟨◌⟩◌
+from mathlib.Prelude.Base use
+    Coded, PUnit, U, U-coded, ap, fun_ext, in_eq, refl, Π_coded, ⇑, ⇓, ◌↔◌, ◌≡◌, ⟨◌⟩
+from mathlib.Prelude.Category use
+    Category, CategoryStruct, CategoryStruct-comp, CategoryStruct-id, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, 𝟙ᶜ, ◌≫◌, ◌⟶ˢ⟨◌⟩◌
 
-pub mod GaloisConnection where
-  -- A Galois connection between preorders induces an adjunction between the associated categories.
-  unfoldable pub adjunction {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃oX : Preorder X⦄ ⦃oY : Preorder Y⦄
-      {l : X → Y} {u : Y → X} (gc : GaloisConnection l u)
-      → Monotone.functor (Monotone-l gc) ⊣ Monotone.functor (Monotone-u gc)
-  unfolding CategoryStruct-comp
-  adjunction {X} {Y} gc =
-      let instance ioY = (Preorder.small_category Y).to_category_struct in
-      let instance ioX = (Preorder.small_category X).to_category_struct in
-      Adjunction.mk_of_hom_equiv (record {
-        hom_equiv = λ X Y.
-            Equiv.mk (λ f. hom_of_le (le-u gc (Quiver.Hom-le f)))
-              (λ f. hom_of_le (l-le gc (Quiver.Hom-le f))) (in_all λ _. in_refl)
-              (in_all λ _. in_refl);
-        hom_equiv_naturality_left_symm' = λ _ _ _ _ _. in_refl;
-        hom_equiv_naturality_right' = λ _ _ _ _ _. in_refl;
-      })
+-- The Kleisli category on the (type-)monad `m`. Note that the monad is not assumed to be lawful.
+unfoldable pub KleisliCat {ℓ κ} : (x : U {ℓ} → Type κ) → Type (ℓ + 1)
+KleisliCat x = U
 
-pub mod Adjunction where
-  -- An adjunction between preorder categories induces a Galois connection.
-  pub gc {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃oX : Preorder X⦄ ⦃oY : Preorder Y⦄
-      {L : ⌜ X ⌝ₛ ⥤ ⌜ Y ⌝ₛ} {R : ⌜ Y ⌝ₛ ⥤ ⌜ X ⌝ₛ} (adj : L ⊣ R)
-      → GaloisConnection L.obj R.obj
-  gc adj = GaloisConnection.fold λ x y. (λ h. Quiver.Hom-le (⟦ hom_equiv adj x y ⟧ (Le.le-hom h)),
-      λ h. Quiver.Hom-le (⟦ Equiv.symm (hom_equiv adj x y) ⟧ (Le.le-hom h)))
+pub mod KleisliCat where
+  instance unfoldable abbrev pub coded {ℓ κ} : {x : U {ℓ} → Type κ} → Coded (KleisliCat {ℓ, κ} x)
+  unfolding KleisliCat
+  coded = U-coded
+
+  unfoldable abbrev pub wrap {ℓ κ} :
+      {x : U {ℓ} → Type κ} (y : Type ℓ) ⦃cy : Coded y⦄ → KleisliCat {ℓ, κ} x
+  unfolding KleisliCat
+  wrap y = ⟨ y ⟩
+
+  -- Construct an object of the Kleisli category from a type.
+  abbrev pub mk {ℓ κ} : (m : U {ℓ} → Type κ) (α : Type ℓ) ⦃cα : Coded α⦄ → KleisliCat m
+  mk m α = wrap α
+
+  unfoldable abbrev pub Unwrap {ℓ κ} : {x : U {ℓ} → Type κ} (y : KleisliCat {ℓ, κ} x) → Type ℓ
+  unfolding KleisliCat
+  Unwrap y = y.carrier
+
+  pub mod Unwrap where
+    instance unfoldable abbrev pub coded {ℓ κ} :
+        {x : U {ℓ} → Type κ} {y : KleisliCat {ℓ, κ} x} → Coded (Unwrap y)
+    unfolding KleisliCat
+    coded {y} = y.coded
+
+  from Unwrap use coded as Unwrap-coded
+
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄ where
+    instance abbrev pub category_struct : CategoryStruct {ℓ + 1, ℓ ⊔ κ} (KleisliCat m)
+    category_struct = record {
+      to_quiver = record { Hom = λ α β. ⟨ (Unwrap α → m ⟨ Unwrap β ⟩) ⟩ };
+      id = λ _. ⇑ λ x. pure⟨ monadm.to_pure ⟩ x;
+      comp = λ _ _ Z f g. ⇑ (Bind.kleisli_right {m = m} (⇓ f) (⇓ g));
+    }
+
+    pub ext :
+        (α β : KleisliCat m) (f g : α ⟶ˢ⟨ category_struct ⟩ β) (h : (x : Unwrap α) → ⇓ f x ≡ ⇓ g x)
+        → f ≡ g
+    ext α β f g h i = ⇑ (fun_ext h i)
+
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄ where
+    pub ext_iff : {α β : KleisliCat m} {f g : α ⟶ˢ⟨ category_struct ⟩ β}
+        → f ≡ g ↔ ((x : Unwrap α) → ⇓ f x ≡ ⇓ g x)
+    ext_iff {α} {β} {f} {g} = (λ e x. ap (λ k. ⇓ k x) e, ext α β f g)
+
+    instance abbrev pub category : ⦃lmm : LawfulMonad m⦄ → Category {ℓ + 1, ℓ ⊔ κ} (KleisliCat m)
+    category = record {
+      to_category_struct = category_struct ⦃cm = cm⦄;
+      id_comp' =
+          unfold Bind.kleisli_right CategoryStruct-comp CategoryStruct-id KleisliCat in
+          λ X Y f. in_eq (ext ⦃cm = cm⦄ X Y _ f λ _. simp (LawfulMonad.pure-bind ⦃cm = cm⦄));
+      comp_id' =
+          unfold Bind.kleisli_right CategoryStruct-comp CategoryStruct-id KleisliCat in
+          λ X Y f.
+            in_eq (ext ⦃cm = cm⦄ X Y _ f λ x. simp (bind-pure ⦃cm = cm⦄ ⦃cα = Y.coded⦄ (f.out x)));
+      assoc' =
+          unfold Bind.kleisli_right CategoryStruct-comp KleisliCat in
+          λ W X Y Z _ _ _.
+            in_eq
+              (ext ⦃cm = cm⦄ W Z _ _ λ _. simp (LawfulMonad.bind_assoc ⦃cm = cm⦄ ⦃cα = X.coded⦄));
+    }
+
+    pub id_def : (α : KleisliCat m) → 𝟙ᶜ α ≡ ⇑ pure⟨ monadm.to_pure ⟩
+    unfolding CategoryStruct-id
+    id_def α = refl
+
+    pub comp_def :
+        (α β γ : KleisliCat m) (xs : α ⟶ˢ⟨ category_struct ⟩ β) (ys : β ⟶ˢ⟨ category_struct ⟩ γ)
+        (a : Unwrap α)
+        → ⇓ (xs ≫ ys) a ≡ ⇓ xs a >>=⟨ monadm.to_bind ⟩ ⇓ ys
+    unfolding Bind.kleisli_right CategoryStruct-comp
+    comp_def α β γ xs ys a = refl
+
+  instance abbrev pub inhabited {ℓ} : Inhabited (KleisliCat {ℓ, ℓ} λ a. a.carrier)
+  inhabited = record { default = wrap PUnit }
+
+unfoldable pub from KleisliCat use coded as KleisliCat-coded
+unfoldable pub from KleisliCat.Unwrap use coded as KleisliCat-Unwrap-coded
+pub from KleisliCat use
+    category_struct as KleisliCat-category_struct, category as KleisliCat-category,
+    inhabited as KleisliCat-inhabited
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  unfoldable abbrev pub inhabited_mk_id-cast :
+      (x : α) → KleisliCat.Unwrap (KleisliCat.mk (λ a. a.carrier) α)
+  unfolding KleisliCat
+  inhabited_mk_id-cast x = x
+
+  instance abbrev pub inhabited_mk_id :
+      ⦃inhα : Inhabited α⦄ → Inhabited (KleisliCat.Unwrap (KleisliCat.mk (λ a. a.carrier) α))
+  inhabited_mk_id = record { default = inhabited_mk_id-cast default }
+
+pub mod Monoid where
+  pub mod FoldlM where
+    unfoldable abbrev pub of_free_monoid_apply-cast_to_unwrap {ℓ} :
+        {α₁ : U {ℓ} → Type ℓ} {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ (x : α₁ ⟨ α₂ ⟩)
+        → α₁ ⟨ KleisliCat.Unwrap (KleisliCat.mk α₁ α₂) ⟩
+    unfolding KleisliCat
+    of_free_monoid_apply-cast_to_unwrap x = x
+
+-- ── rulesets
+pub ruleset simps = (KleisliCat.id_def)

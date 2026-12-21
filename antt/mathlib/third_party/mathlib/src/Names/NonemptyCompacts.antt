@@ -1,106 +1,92 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `NonemptyCompacts`.
+-- What the library has under `NonemptyInterval`.
 
-pub from mathlib.Topology.MetricSpace.Closeds.NonemptyCompacts use
-    Isometry-singleton, Isometry-to_closeds, Isometry-to_compacts, UniformContinuous-inf_dist,
-    dist-eq, emetric_space, lipschitz_inf_dist, lipschitz_inf_dist-const, lipschitz_prod,
-    lipschitz_sup, metric_space
-unfoldable pub from mathlib.Topology.MetricSpace.GromovHausdorff.NonemptyCompacts use to_gh_space
-unfoldable pub from mathlib.Topology.MetricSpace.Kuratowski.NonemptyCompacts use
-    kuratowski_embedding
-pub from mathlib.Topology.Sets.Compacts use NonemptyCompacts
-pub from mathlib.Topology.Sets.Compacts.NonemptyCompacts use
-    IsEmpty-iff, Nonempty-iff, Nontrivial-iff, Subsingleton-iff, carrier-eq-coe, coded, coe-map,
-    coe-mk, coe-prod, coe-singleton, coe-sup, coe-to_closeds, coe-to_compacts,
-    coe-to_compacts_order_embedding, coe-top, ext, ext_iff, has_max, has_singleton, has_sprod,
-    has_top, inhabited, is_compact, is_empty, map-Injective, map-Injective_iff, map-comp, map-id,
-    map-singleton, mem-singleton, mem-to_closeds, mem-to_compacts, mk, nonempty, nonempty',
-    nonempty_of_nonempty, nontrivial, order_top, partial_order, range-map, range-to_compacts,
-    semilattice_sup, set_like, singleton-Injective, singleton-le_iff, singleton-prod-singleton,
-    singleton_inj, subsingleton, to_closeds-Injective, to_closeds-prod, to_closeds-singleton,
-    to_closeds-to_compacts, to_compact_space, to_compacts-Injective, to_compacts-map,
-    to_compacts-prod, to_compacts-singleton, to_compacts-sup, to_nonempty, unique
-unfoldable pub from mathlib.Topology.Sets.Compacts.NonemptyCompacts use
-    map, to_closeds, to_compacts_order_embedding
-pub from mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts use
-    CompactSpace-iff, ConnectedSpace-iff, Continuous-coe, Continuous-prod, Continuous-singleton,
-    Continuous-to_compacts, Dense-set_of_pred-Finite, DiscreteTopology-iff,
-    IsClosed-inter-Nonempty_of_IsClosed, IsClosed-subsets_of_IsClosed, IsClosedEmbedding-singleton,
-    IsClosedEmbedding-to_compacts, IsCompact-bi_union-coe_of_IsCompact,
-    IsCompact-subsets_of_IsCompact, IsEmbedding-coe, IsEmbedding-singleton, IsEmbedding-to_compacts,
-    IsOpen-bi_union-coe_of_IsOpen, IsOpen-inter-Nonempty_of_IsOpen, IsOpen-set_of_pred-Disjoint-coe,
-    IsOpen-subsets_of_IsOpen, IsOpenEmbedding-to_compacts, IsPreconnected-Finite_subsets,
-    IsPreconnected-Icc, IsPreconnected-Iic, IsPreconnected-Ioc, IsPreconnected-subsets,
-    LocallyCompactSpace-iff, LocallyConnectedSpace-iff, NoncompactSpace-iff, PreconnectedSpace-iff,
-    RegularSpace-iff, SecondCountableTopology-iff, SeparableSpace-iff, T2Space-iff, T3Space-iff,
-    closure-Finite_subsets, compact_space, connected_space, continuous_sup, discrete_topology,
-    is_topological_basis, locally_compact_space, locally_connected_space, noncompact_space,
-    preconnected_space, regular_space, second_countable_topology, separable_space, t0_space,
-    t2_space, topology
-pub from mathlib.Topology.UniformSpace.Closeds.NonemptyCompacts use
-    CompleteSpace-iff, Continuous-to_closeds, DiscreteUniformity-iff, IsClosedEmbedding-to_closeds,
-    IsEmbedding-to_closeds, IsUniformEmbedding-coe, IsUniformEmbedding-singleton,
-    IsUniformEmbedding-to_closeds, IsUniformEmbedding-to_compacts,
-    TotallyBounded-subsets_of_TotallyBounded, UniformContinuous-coe, UniformContinuous-prod,
-    UniformContinuous-singleton, UniformContinuous-sup, UniformContinuous-to_closeds,
-    UniformContinuous-to_compacts, complete_space, discrete_uniformity, uniform_space,
-    uniformity_def
+pub from mathlib.Algebra.Order.Interval.Basic.NonemptyInterval use
+    add-eq-zero_iff, add_comm_monoid, coe-add-Interval, coe-div-Interval, coe-inv-Interval,
+    coe-mul-Interval, coe-neg-Interval, coe-nsmul-Interval, coe-one, coe-one-Interval,
+    coe-pow-Interval, coe-sub-Interval, coe-zero, coe-zero-Interval, comm_monoid, comm_semiring,
+    div-mem-div, division_comm_monoid, fst-add, fst-div, fst-inv, fst-mul, fst-nat_cast, fst-neg,
+    fst-nsmul, fst-one, fst-pow, fst-sub, fst-zero, has_add, has_div, has_inv, has_mul,
+    has_nat_cast, has_neg, has_nsmul, has_one, has_pow, has_sub, has_zero, inv-mem-inv, inv-pure,
+    length-add, length-neg, length-pure, length-sub, length-sum, length-zero, length_nonneg,
+    mul-eq-one_iff, neg-mem-neg, neg-pure, one-mem-one, pure-add-pure, pure-div-pure, pure-mul-pure,
+    pure-nat_cast, pure-nsmul, pure-one, pure-pow, pure-sub-pure, pure-zero, snd-add, snd-div,
+    snd-inv, snd-mul, snd-nat_cast, snd-neg, snd-nsmul, snd-one, snd-pow, snd-sub, snd-zero,
+    sub-mem-sub, subtraction_comm_monoid, to_prod-add, to_prod-mul, to_prod-nsmul, to_prod-one,
+    to_prod-pow, to_prod-zero, zero-mem-zero
+unfoldable pub from mathlib.Algebra.Order.Interval.Basic.NonemptyInterval use length
+pub from mathlib.Instances.Decidable.Data.NonemptyInterval use decidable_eq'
+pub from mathlib.Order.Interval.Basic use NonemptyInterval
+pub from mathlib.Order.Interval.Basic.NonemptyInterval use
+    coded, coe-Nonempty, coe-coe_hom, coe-dual, coe-eq-pure, coe-eq-pureᵖ, coe-pure,
+    coe-pure-Interval, coe-ssubset-coe, coe-subset-coe, coe-sup-Interval, coe-top, coe-top-Interval,
+    coe_def, decidable_eq, decidable_le, decidable_le', dual-map, dual-map₂, dual-pure, dual-top,
+    ext, ext_iff, fst-dual, fst-le-snd, fst-sup, has_max, has_membership, inhabited, is_empty, le,
+    le_def, map-fst, map-map, map-pure, map-snd, map₂-fst, map₂-pure, map₂-snd, mem-coe-Interval,
+    mem-mk, mem-pure, mem-pure_self, mem_def, mk, nonempty, nontrivial, order_top, partial_order,
+    preorder, pure-Injective, pure-fst, pure-snd, semilattice_sup, set_like, snd-dual, snd-sup,
+    subset-coe-map, subsingleton, to_dual_prod-Injective, to_dual_prod-StrictMono,
+    to_dual_prod_apply, to_dual_prod_hom_apply, to_dual_prod_mono, to_prod-Injective
+unfoldable pub from mathlib.Order.Interval.Basic.NonemptyInterval use
+    coe_hom, dual, map, map₂, pure, to_dual_prod, to_dual_prod_hom
+pub from mathlib.Order.Interval.Lex.NonemptyInterval use
+    decidable_le_lex, decidable_lt_lex, has_le_lex, has_lt_lex, linear_order_lex, partial_order_lex,
+    preorder_lex, to_lex-StrictMono, to_lex-le-to_lex, to_lex-lt-to_lex, to_lex_mono
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.Sets.Compacts.NonemptyCompacts.IsEmpty-iff,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.Nonempty-iff,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.Nontrivial-iff,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.Subsingleton-iff,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-map,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-mk,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-prod,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-singleton,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-sup,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-to_closeds,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-to_compacts,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-to_compacts_order_embedding,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.coe-top,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.map-Injective_iff,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.map-id,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.map-singleton,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.mem-singleton,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.mem-to_closeds,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.mem-to_compacts,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.range-to_compacts,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.singleton-le_iff,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.singleton-prod-singleton,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.singleton_inj,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.to_closeds-prod,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.to_closeds-singleton,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.to_closeds-to_compacts,
-    mathlib.Topology.Sets.Compacts.NonemptyCompacts.to_compacts-map,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.CompactSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.ConnectedSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.DiscreteTopology-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.LocallyCompactSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.LocallyConnectedSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.NoncompactSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.PreconnectedSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.RegularSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.SecondCountableTopology-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.SeparableSpace-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.T2Space-iff,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.T3Space-iff,
-    mathlib.Topology.UniformSpace.Closeds.NonemptyCompacts.CompleteSpace-iff,
-    mathlib.Topology.UniformSpace.Closeds.NonemptyCompacts.DiscreteUniformity-iff)
-
-pub ruleset fun_prop = (mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.Continuous-coe,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.Continuous-prod,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.Continuous-singleton,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.Continuous-to_compacts,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.IsClosedEmbedding-singleton,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.IsClosedEmbedding-to_compacts,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.IsEmbedding-coe,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.IsEmbedding-singleton,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.IsEmbedding-to_compacts,
-    mathlib.Topology.Sets.VietorisTopology.NonemptyCompacts.IsOpenEmbedding-to_compacts,
-    mathlib.Topology.UniformSpace.Closeds.NonemptyCompacts.Continuous-to_closeds,
-    mathlib.Topology.UniformSpace.Closeds.NonemptyCompacts.IsClosedEmbedding-to_closeds,
-    mathlib.Topology.UniformSpace.Closeds.NonemptyCompacts.IsEmbedding-to_closeds)
+pub ruleset simps = (mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-add-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-div-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-inv-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-mul-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-neg-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-one,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-pow-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-sub-Interval,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-zero,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.inv-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-add,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-neg,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-sub,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-sum,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-zero,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length_nonneg,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.neg-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-add-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-div-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-mul-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-nat_cast,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-nsmul,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-pow,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-sub-pure,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.to_prod-one,
+    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.to_prod-zero,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-coe_hom,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-dual,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-eq-pure,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-eq-pureᵖ,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-pure,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-pure-Interval,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-sup-Interval,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-top,
+    mathlib.Order.Interval.Basic.NonemptyInterval.coe-top-Interval,
+    mathlib.Order.Interval.Basic.NonemptyInterval.dual-map,
+    mathlib.Order.Interval.Basic.NonemptyInterval.dual-map₂,
+    mathlib.Order.Interval.Basic.NonemptyInterval.dual-pure,
+    mathlib.Order.Interval.Basic.NonemptyInterval.dual-top,
+    mathlib.Order.Interval.Basic.NonemptyInterval.fst-dual,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map-fst,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map-map,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map-pure,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map-snd,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map₂-fst,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map₂-pure,
+    mathlib.Order.Interval.Basic.NonemptyInterval.map₂-snd,
+    mathlib.Order.Interval.Basic.NonemptyInterval.mem-coe-Interval,
+    mathlib.Order.Interval.Basic.NonemptyInterval.mem-mk,
+    mathlib.Order.Interval.Basic.NonemptyInterval.mem-pure,
+    mathlib.Order.Interval.Basic.NonemptyInterval.snd-dual,
+    mathlib.Order.Interval.Basic.NonemptyInterval.to_dual_prod_apply,
+    mathlib.Order.Interval.Basic.NonemptyInterval.to_dual_prod_hom_apply)

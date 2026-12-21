@@ -8,7 +8,7 @@
 -- `f4w` is `f4` with a long type for `B`. That makes `B`'s solution not worth a definition, so that of the definitions `n`'s has the lowest number, and its
 -- type reaches `c`'s through `B`'s solution. An order made by one walk that follows a type's reference like a solution's comes to `c` from `n`, and admits
 -- `c`'s definition while it names one that is not there yet.
--- Here beside a `where`-bound function, which is admitted among the same definitions.
+-- Here in two members of a `mutual` block, whose terms are closed one after the other among the same blanks.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -43,16 +43,23 @@ f4 _ _ _ = one
 f4w : {B : K (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (zero)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))} {n : K B} → L3 B n → Tag n → Tag n → One
 f4w _ _ _ = one
 
-a : ℕ → One
-a w = f4 (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
-  where
-    g : ℕ → One
-    g zero = one
-    g (suc k) = g k
+mutual
+  a : ℕ → One
+  a zero = g zero
+    where
+      g : ℕ → One
+      g w = f4 (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
+  a (suc k) = b k
 
-b : One
-b = f4w (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
-  where
-    g : ℕ → One
-    g zero = one
-    g (suc k) = g k
+  b : ℕ → One
+  b zero = f4 (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
+  b (suc k) = a k
+
+mutual
+  c : ℕ → One
+  c zero = f4w (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
+  c (suc k) = d k
+
+  d : ℕ → One
+  d zero = f4w (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
+  d (suc k) = c k

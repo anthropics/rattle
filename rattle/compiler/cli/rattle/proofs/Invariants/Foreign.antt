@@ -2,17 +2,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Foreign {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Interpret {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.rattle.crate.given {𝓁} as goal
 
-abbrev pub foreign-check_ids : goal.foreign-check_ids-given {0}
-foreign-check_ids = record {
-  functions-2 = λ now.
-      loops.Counted now.functions-iterator-initial now.functions-iterator λ functions-2-index. Unit;
-  declarations-2 = λ now.
-      loops.Counted now.declarations-iterator-initial now.declarations-iterator
-        λ declarations-2-index. Unit;
-  names = λ now. loops.Counted now.names-iterator-initial now.names-iterator λ names-index. Unit;
+abbrev pub interpret-run : goal.interpret-run-given {0}
+interpret-run = record {
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
+  loop-each = λ now. loops.Counted now.each-iterator-initial now.each-iterator λ each-index. Unit;
+  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index. Unit;
+  loop-function = λ now.
+      loops.Counted now.function-iterator-initial now.function-iterator λ function-index. Unit;
+  loop-declaration = λ now.
+      loops.Counted now.declaration-iterator-initial now.declaration-iterator
+        λ declaration-index. Unit;
 }

@@ -1,66 +1,80 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Steps on the words of a group, and the counts of bits that they come to.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lemmas.Lookups.Counting use Counts
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Size, Width
+-- Stores of words that wait, and are then made one by one.
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.lower_theory.specs.Rules use Below, straight
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Line
 from Rattle.mid.specs.Meaning use Regs
-from Rattle.mid.specs.Ops use un
-from Rattle.mid.types use UnOp
-from Rattle.support.specs.Support use width_of
-from Rattle.vector.specs.Groups use Wrote, group_of, words_of
-from Rattle.vector.specs.Lanes.Counted use Words
-from Rattle.vector.specs.Lemmas.Emitting.Counts use counted
-from Rattle.vector.specs.Lemmas.Emitting.Writing use Wrote-then
-from Rattle.vector.specs.Lemmas.Planning.Bounded use width-size
-from Rattle.vector.specs.Lemmas.RowLines.Sliding use held_whole, size_top
-from Rattle.vector.types use groups-Emitter as Emitter, groups-Group as Group
-from Rattle.vector_theory.specs.Carries use Carries
-from Rattle.wide_run.specs.Run use Floats
-from RattleLemmas.Bits use count_ones
-from RattleLemmas.Proofs.Bits.Counting use count_ones-le
-from RattleLemmas.Widths use bits, w64
-from RattleLemmas.Words use truncate
-from std.Logic use inl, inr, ◌⊎◌
+from Rattle.mid.types use Addr, Inst, Operand
+from Rattle.vector.specs.Groups use Added, Fine, regs_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-none, held_on
+from Rattle.vector.specs.Lemmas.RowLines.Moments use lanes_on
+from Rattle.vector.specs.Lemmas.Source.Viewing use Row-as
+from Rattle.vector.specs.Parts use part_of
+from Rattle.vector.specs.Turns.Moment use
+    Awaits, Did, Gets, Moment, Placed, Scene, Set, scene_of, value_of
+from Rattle.vector.specs.View use len_of, row_at
+from Rattle.vector.types use
+    body-Body as Body, ranges-parts-Part as Part, ranges-parts-Waiting as Waiting
+from Rattle.vector_theory.specs.Turns use stores
+from Rattle.wide_run.specs.Run use Mem
+from std.List use List, []
+from std.Option use Option, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev Step : Type 1
-Step = Floats → ℕ → ℕ → Type 0
+abbrev pub Parts : (σ : Scene) → Moment σ → Waiting → ℕ → Regs → Type 0
+Parts σ μ x n ρ = (i : ℕ) (p : Part) → part_of x i ≡ Option.some p → Placed σ μ x i p n ρ
 
-pub Words-then : (e e₁ e₂ : Emitter) (a d₁ d₂ : Group) (R S T : Step)
-    → d₁.w ≡ a.w
-    → e₁.turns ≡ e.turns
-    → Wrote e e₁ (λ φ. Words (words_of e.turns a.w) (R φ) d₁ a)
-    → Wrote e₁ e₂ (λ φ. Words (words_of e₁.turns d₁.w) (S φ) d₂ d₁)
-    → ((φ : Floats) (x y z : ℕ) → R φ y x → S φ z y → T φ z x)
-    → Wrote e e₂ λ φ. Words (words_of e.turns a.w) (T φ) d₂ a
-Words-then e e₁ e₂ a d₁ d₂ R S T shape turns first second join =
-    Wrote-then e e₁ e₂ _ _ _ first second
-      λ f₁ f₂ φ ρ ρ₁ ρ₂ b₁ b₂ p q i l. join φ _ _ _ (p i l) (q i (rw (shape, turns) l))
+pub Awaits-on : (b b' : Body) (x : Waiting) (ls : List Line)
+    → scene_of b' ≡ scene_of b
+    → Added b.e b'.e ls
+    → Awaits b (Option.some x)
+    → Awaits b' (Option.some x)
+Awaits-on b b' x ls same added (long, first, parts) =
+    let rows = ap (λ (y : Scene). len_of y.f y.t) same in
+    (long, rw rows first,
+      λ i p at.
+        let (held, inside, shape) = parts i p at in
+        (held_on b.e b'.e ls added p.lanes held, rw rows inside, shape))
 
-few_ones : (w : Width) (x : ℕ)
-    → truncate (width w) (count_ones (truncate (width w) x)) ≡ count_ones (truncate (width w) x)
-few_ones Width.W8 x = omega (count_ones-le 8 (truncate (width Width.W8) x) omega)
-few_ones Width.W16 x = omega (count_ones-le 16 (truncate (width Width.W16) x) omega)
-few_ones Width.W32 x = omega (count_ones-le 32 (truncate (width Width.W32) x) omega)
-few_ones Width.W64 x = omega (count_ones-le 64 (truncate (width Width.W64) x) omega)
+pub Parts-on : (b : Body) (x : Waiting) (n : ℕ) (ρ ρ' : Regs) (σ : Scene) (μ : Moment σ)
+    → Set b
+    → Fine b.e
+    → Below (regs_of b.e) ρ ρ'
+    → σ ≡ scene_of b
+    → Awaits b (Option.some x)
+    → Parts σ μ x n ρ
+    → Parts σ μ x n ρ'
+Parts-on b x n ρ ρ' σ μ s fine below is a parts i p at =
+    let (first, last, same, along, to, v, listed, place, lanes) = parts i p at in
+    (first, last, same, along, to, v, listed, place,
+      lanes_on b s fine ρ ρ' below σ is p.lanes (value_of σ μ v) (a.2 i p at).0 lanes)
 
-pub counts_carried : (k : ℕ) (ρ ρ' : Regs) (d a : Group) (f : ℕ → ℕ)
-    → d.w ≡ a.w
-    → Words (words_of k a.w) (Counts a.w) d a ρ ρ'
-    → Carries k ρ (group_of a) f
-    → Carries k ρ' (group_of d) λ j. count_ones (truncate (width a.w) (f j))
-counts_carried k ρ ρ' d a f shape h c = rw shape λ q i small l.
-    h q (counted a.w k q omega) i small ∙ ap count_ones (c q i small l) ∙ sym (few_ones a.w _)
+-- the part's lanes are what its row stores
+pub part_gets :
+    (σ : Scene) (μ : Moment σ) (x : Waiting) (i n : ℕ) (p : Part) (w : Width) (addr : Addr)
+    (src : Operand) (ρ : Regs)
+    → p.row < len_of σ.f σ.t
+    → row_at σ.f σ.t p.row ≡ Inst.Store w addr src
+    → Placed σ μ x i p n ρ
+    → Gets σ μ p.row addr p.lanes ρ
+part_gets σ μ x i n p w addr src ρ inside is
+      (first, last, same, along, to, v, listed, place, lanes) =
+    let both : stores w addr src ≡ stores x.w to v =
+      some-injective _ _ (sym (Row-as σ.f σ.t p.row _ inside is) ∙ listed) in
+    let wide : w ≡ x.w = cc only both in
+    let value : src ≡ v = cc only both in (v, rw (same, ← wide, ← value) is, lanes)
 
-pub counts_whole : (w : Width) (s : Size) (x most : ℕ)
-    → truncate w64 x ≤ most
-    → (w ≡ width_of s)
-      ⊎ ((bits (width w) ≤ bits (width (width_of s))) × (most < 2 ^ bits (width w)))
-    → count_ones (truncate (width w) x) ≡ un UnOp.CountOnes (size s) (truncate (size s) x)
-unfolding un
-counts_whole w s x most small (inl same) = rw (same, width-size s) refl
-counts_whole w s x most small (inr (low, fits)) =
-    ap count_ones (held_whole w s x (rw (width-size s) at low) (size_top s) omega)
+-- no line is written
+pub Did-here :
+    (b b' : Body) (X : (σ : Scene) → Moment σ → Regs → Mem → Type 0)
+    (Y : (σ : Scene) → Moment σ → Mem → Regs → Mem → Type 0)
+    → Set b
+    → b'.e ≡ b.e
+    → ((σ : Scene) → σ ≡ scene_of b → (μ : Moment σ) (ρ : Regs) (m : Mem) → X σ μ ρ m → Y σ μ m ρ m)
+    → Did b b' X Y
+unfolding straight
+Did-here b b' X Y s same step = ([], rw same (Added-none b.e s.ready),
+    λ fine σ is μ ρ m h. (ρ, m, refl, λ r l. refl, step σ is μ ρ m h))

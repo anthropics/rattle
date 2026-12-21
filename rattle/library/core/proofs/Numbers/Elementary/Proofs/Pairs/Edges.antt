@@ -1,253 +1,260 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The results that need no arithmetic.
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Underflow use vanishes
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Pairs.Bracket use Settles, no_other
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Pairs.Exact use rat-neg
+-- Operations on 32 bits that round nothing, since their result is a short multiple of a step.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
 from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Pairs.Rounding use
-    Is, above, at_most, literal
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use size_pos, val-negative, zero_exponent
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_above, ln_2_bounds
-use Rattle.core.specs.Numbers.Elementary as Outcomes
-from Rattle.core.specs.Numbers.Elementary use Near32, Outcome
-from Rattle.core.specs.Numbers.Elementary.Functions use ln_2
-from Rattle.core.specs.Numbers.Elementary.Models.Floats use abs
-use Rattle.core.specs.Numbers.Elementary.Models.Pairs as It
+    HasSize, Is, Rounds, field, huge, in_range, least, literal, rat_size, restated, rounded_by,
+    worth
 from Rattle.core.specs.Numbers.Elementary.Models.Pairs use lit
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary32, canonicalize, fin, fits, inf, is_nan, nan
-from RattleFloats.Proofs.Compare use eq_iff
-from RattleFloats.Proofs.FloatOps use val-zero
-from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_reflects, ℝ_algebra
-from RattleFloats.Proofs.RoundRat use round_rat-neg, round_rat_near, round_rat_over
-from RattleFloats.Proofs.Rounds use Float-discrete, bounds_of_Within
-from RattleFloats.Rounds use RoundsWithin, bit, real, round_rat
+from RattleFloats.Ieee use Float, binary32
+from RattleFloats.Proofs.Exact use
+    Multiple, Multiple-add, Multiple-neg, Multiple_finer, fl-val, zero_or_step
+from RattleFloats.Proofs.ExactSteps use Multiple-mul
+from RattleFloats.Proofs.Fractions use nat-mul-//
+from RattleFloats.Proofs.Held use
+    Held-neg, Held-of_Multiple, Multiple-nat, Multiple_above, Multiple_of_larger, binade, half
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects
+from RattleFloats.Proofs.RoundRat use same_val
+from RattleFloats.Proofs.Rounding use fl_error_in_binade, reach
 use RattleFloats.Solve.Rat as Rat
-from RattleFloats.Solve.Real use atom, follows, lin, of_≡, ◌&◌, ◌✕◌
-from RattleFloats.Value use IsFinite, val
-from RattleIntegers.Integer use pos
-from RattleSep.Proofs.Ieee.Fits use fits_widens
-from reals.Analysis.Exp use exp, exp_nonneg
-from reals.Analysis.Trig use sin, sin-neg, sin_lower, sin_upper
+from RattleFloats.Solve.Real use atom, follows, lin, of_≡, to_≡, ◌&◌
+from RattleFloats.Support.Numbers use leb
+from RattleFloats.Value use fl, step, val
+from RattleSep.Proofs.Ieee.Bits use to_bits-of_bits
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use neg, rat, whole, 𝟘, ◌*◌, ◌≤◌
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.Size use whole-add, whole-mul, whole-suc, whole_mono
 from reals.Rational.Dec use T
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use computes, nat, ℚ, ◌//◌
-from reals.Rational.RatLaws use total, ℚ_algebra
-from reals.Solver.Order use abs_of_nonneg, neg-neg
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌||◌
-from std.HLevel use dec→stable
+from reals.Rational.Rat use nat, ℚ, ◌//◌
+from reals.Rational.RatLaws use total, ≤_antisymm, ≤_dec
+from std.Bool use false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- The outcome allows only this guess, but for a NaN's bits.
-abbrev pub IsAlike : Outcome → It.Guess → Type 0
-IsAlike outcome guess =
-    guess.1 ≡ true → (other : Float) → Near32 outcome other → guess.0 ≡ canonicalize other
+pub same_rat : {p q : ℚ} → rat {R = ℝ} p ≡ rat q → p ≡ q
+same_rat {p} {q} is =
+    ≤_antisymm p q (rat_reflects p q (lin (of_≡ is) (reify atom) unfold follows in tt))
+      (rat_reflects q p (lin (of_≡ is) (reify atom) unfold follows in tt))
 
-abbrev pub a_nan : Float
-a_nan = canonicalize (lit 0x7fc00000)
+pub rat-neg : (q : ℚ) → rat {R = ℝ} (Q.neg q) ≡ neg (rat q)
+rat-neg q =
+    let none : Q.◌+◌ (Q.neg q) q ≡ Q.𝟘 = Rat.lin tt (reify atom) unfold follows in tt in
+    to_≡ (lin (of_≡ (sym (rat-add _ _) ∙ ap rat none)) (reify atom) unfold follows in tt)
 
-any_nan : (x : Float) → is_nan x ≡ true → a_nan ≡ canonicalize x
-any_nan (nan _ _ _) _ = refl
-any_nan (inf _) never = absurd (false≢true never)
-any_nan (fin _ _ _) never = absurd (false≢true never)
+pub whole_reflects : (m n : ℕ) → whole {R = ℝ} m ≤ whole n + rat (3 // 4) → N.◌≤◌ m n
+whole_reflects m n below =
+    let order : N.◌≤◌ m n ⊎ N.◌≤◌ (suc n) m = omega in
+    elim order [
+      | inl it ↦ it
+      | inr more ↦ absurd (
+          lin (below & whole_mono ℝ _ _ more & of_≡ (whole-suc n)) (reify atom)
+            unfold follows in tt)
+    ]
 
-either : {yes no other : Float} (first second : Bool)
-    → (first ≡ true → yes ≡ other)
-    → (first ≡ false → second ≡ false → no ≡ other)
-    → (first || not second) ≡ true
-    → cond first yes no ≡ other
-either true _ it _ _ = it refl
-either false false _ it _ = it refl refl
-either false true _ _ never = absurd (false≢true never)
+-- ---- Multiples of 2 ^ (j - 149)
 
-itself : (x : Float) → T (fits binary32 x) → IsFinite x → Is x (real x)
-itself x fit finite = record { finite = finite; fit = fit; value = refl }
+pub record Steps (j : ℕ) (v : ℝ) : Type 1 where
+  exact : ℚ
+  value : rat exact ≡ v
+  many : Multiple binary32 j exact
 
--- ---- Exponentials
+pub Steps-add : {j : ℕ} {a b : ℝ} → Steps j a → Steps j b → Steps j (a + b)
+Steps-add {j} A B = record {
+  exact = _;
+  many = Multiple-add binary32 j _ _ A.many B.many;
+  value = rat-add _ _ ∙ to_≡ (lin (of_≡ A.value & of_≡ B.value) (reify atom) unfold follows in tt);
+}
 
-overflows : (x : ℝ) (other : Float)
-    → rat (895 // 10) ≤ x
-    → RoundsWithin binary32 52 (exp x) other
-    → inf false ≡ other
-unfolding RoundsWithin
-overflows x other far rounds =
-    let facts =
-      exp_above 129 x (lin far (reify atom) unfold follows in tt)
-      & of_≡ (abs_of_nonneg ℝ_algebra _ (exp_nonneg x)) in
-    dec→stable (Float-discrete (inf false) other) λ differ. rounds λ (q, within, rounded). differ (
-      sym (
-        round_rat_over binary32 (nat (2 ^ 128)) q (unfold computes in tt)
-          (rat_reflects _ _
-            (lin (facts & bounds_of_Within 52 _ q within) (reify atom) unfold follows in tt))
-          unfold round_rat computes in refl)
-      ∙ rounded)
+pub Steps-sub : {j : ℕ} {a b : ℝ} → Steps j a → Steps j b → Steps j (a - b)
+Steps-sub {j} A B = Steps-add A record {
+  exact = _;
+  many = Multiple-neg binary32 j _ B.many;
+  value = rat-neg _ ∙ ap neg B.value;
+}
 
-saturated : {low high : ℝ} (exponent : ℝ → ℝ) (least most x : Float)
-    → T (fits binary32 x)
-    → Is (canonicalize least) low
-    → Is (canonicalize most) high
-    → ((It.saturated (inf false) least most).0 ≡ inf false)
-      × ((It.saturated (inf true) least most).0 ≡ lit 0)
-      × ((It.saturated a_nan least most).0 ≡ a_nan)
-    → ((v : ℝ) → v ≤ low → exponent v ≤ neg (whole 105))
-    → ((v : ℝ) → ¬ (v ≤ high) → rat (895 // 10) ≤ exponent v)
-    → IsAlike
-        (Outcomes.growing (λ v. exp (exponent v)) x)
-        (It.saturated (canonicalize x) least most)
-saturated _ _ _ (nan _ _ _) _ _ _ ends _ _ _ other near = ends.2 ∙ any_nan other near
-saturated _ _ _ (inf false) _ _ _ ends _ _ _ _ near = ends.0 ∙ ap canonicalize (sym near)
-saturated _ _ _ (inf true) _ _ _ ends _ _ _ _ near = ends.1 ∙ ap canonicalize (sym near)
-saturated _ least most (fin s m e) fit Least Most _ small large sure other near =
-    let X = itself (fin s m e) fit tt in
-    either (F.le (fin s m e) (canonicalize least)) (F.le (fin s m e) (canonicalize most))
-      (λ is. ap canonicalize (vanishes _ other (small _ (at_most X Least is)) near))
-      (λ _ is. ap canonicalize (overflows _ other (large _ (above X Most is)) near)) sure
+pub finer : {j : ℕ} {v : ℝ} (i : ℕ) → N.◌≤◌ i j → Steps j v → Steps i v
+finer {j} i few it = record {
+  exact = it.exact;
+  value = it.value;
+  many = Multiple_finer binary32 i j _ few it.many;
+}
 
-pub exp_edges : (x : Float)
-    → T (fits binary32 x)
-    → IsAlike (Outcomes.exp x) (It.saturated (canonicalize x) (lit 0xc2d40000) (lit 0x42b40000))
-exp_edges x fit =
-    saturated (λ v. v) (lit 0xc2d40000) (lit 0x42b40000) x fit (literal 0xc2d40000 tt)
-      (literal 0x42b40000 tt) (refl, refl, refl)
-      (λ _ far. lin far (reify atom) unfold follows in tt)
-      λ _ far. lin far (reify atom) unfold follows in tt
+pub Steps-mul :
+    {i j k : ℕ} {a b : ℝ} → N.◌+◌ i j ≡ N.◌+◌ k 149 → Steps i a → Steps j b → Steps k (a * b)
+Steps-mul {i} {j} {k} {a} {b} sum A B = record {
+  exact = _;
+  many = Multiple-mul binary32 i j k _ _ sum A.many B.many;
+  value = rat-mul _ _ ∙ ap (λ v. v * rat B.exact) A.value ∙ ap (λ v. a * v) B.value;
+}
 
-pub exp2_edges : (x : Float)
-    → T (fits binary32 x)
-    → IsAlike (Outcomes.exp2 x) (It.saturated (canonicalize x) (lit 0xc3180000) (lit 0x43020000))
-exp2_edges x fit =
-    saturated (λ v. v * ln_2) (lit 0xc3180000) (lit 0x43020000) x fit (literal 0xc3180000 tt)
-      (literal 0x43020000 tt) (refl, refl, refl)
-      (λ v below.
-        let far : v ≤ neg (whole 152) = lin below (reify atom) unfold follows in tt in
-        lin (far ✕ ln_2_bounds.0 & far & ln_2_bounds) (reify atom) unfold follows in tt)
-      λ v beyond.
-        let far : whole 130 ≤ v = lin beyond (reify atom) unfold follows in tt in
-        lin (far ✕ ln_2_bounds.0 & far & ln_2_bounds) (reify atom) unfold follows in tt
+abbrev count : ℕ → ℚ → ℕ
+count j q = Q.whole_part (Q.◌*◌ q ((2 ^ 149) // (2 ^ j)))
 
--- ---- Logarithms
+abbrev cut : ℕ → ℚ → ℚ
+cut j q = Q.◌*◌ (Q.◌-◌ (nat (count j q)) (nat (count j (Q.neg q)))) (step binary32 j)
 
-pub logarithm_edges : (f : ℚ → ℝ) (x : Float)
-    → T (fits binary32 x)
-    → let y = canonicalize x in
-      let is_zero = F.eq y (lit 0) in
-      let is_infinite = F.eq y (inf false) in
-      IsAlike (Outcomes.logarithm f x) (cond is_infinite y (cond is_zero (inf true) a_nan),
-        (is_infinite || is_zero) || not (F.le (lit 0) y))
-unfolding fits
-logarithm_edges _ (nan _ _ _) _ _ other near = any_nan other near
-logarithm_edges _ (inf true) _ _ other near = any_nan other near
-logarithm_edges _ (inf false) _ _ _ near = ap canonicalize (sym near)
-logarithm_edges f (fin s m e) fit sure other near =
-    let x = fin s m e in
-    let none = val-zero false (pos 0) in
-    either (F.eq x (lit 0)) (F.le (lit 0) x)
-      (λ is. pole s m ((eq_iff x (lit 0) tt tt).0 (subst T (sym is) tt) ∙ none) near)
-      (λ _ is.
-        below s m
-          (λ h.
-            above (itself (lit 0) tt tt) (itself x fit tt) is
-              (rat_mono _ _ (Rat.lin (h & none) (reify atom) unfold follows in tt)))
-          near)
-      sure
-  where
-    pole : (t : Bool) (n : ℕ)
-        → val (fin t n e) ≡ Q.𝟘
-        → Near32 (Outcomes.logarithm f (fin t n e)) other
-        → inf true ≡ canonicalize other
-    pole _ zero _ is = ap canonicalize (sym is)
-    pole false (suc n) none _ =
-        absurd (Rat.lin (none & size_pos n e) (reify atom) unfold follows in tt)
-    pole true (suc n) none _ =
-        absurd
-          (Rat.lin (none & size_pos n e & val-negative (suc n) e) (reify atom) unfold follows in tt)
+pub Steps-rat : (j : ℕ) {q : ℚ} → Q.◌≤◌ q (cut j q) × Q.◌≤◌ (cut j q) q → Steps j (rat q)
+Steps-rat j {q} (below, above) = record {
+  exact = q;
+  value = refl;
+  many = (count j q, count j (Q.neg q), ≤_antisymm _ _ below above);
+}
 
-    below : (t : Bool) (n : ℕ)
-        → ¬ Q.◌≤◌ Q.𝟘 (val (fin t n e))
-        → Near32 (Outcomes.logarithm f (fin t n e)) other
-        → a_nan ≡ canonicalize other
-    below t zero negative _ =
-        absurd (negative (Rat.lin (val-zero t e) (reify atom) unfold follows in tt))
-    below false (suc n) negative _ =
-        absurd (negative (Rat.lin (size_pos n e) (reify atom) unfold follows in tt))
-    below true (suc _) _ is = any_nan other is
+pub Steps-whole : (n : ℕ) → Steps 149 (whole n)
+Steps-whole n = record {
+  exact = _;
+  many = Multiple-nat binary32 149 n;
+  value = ap rat (Rat.lin tt (reify atom) unfold follows in tt);
+}
 
--- ---- Angles
+pub steps_or_small : {x : Float} {v : ℝ} (j : ℕ)
+    → Is x v
+    → Steps j v ⊎ (v ≤± rat (Q.◌*◌ (half binary32) (step binary32 j)))
+steps_or_small {x} j is = elim (≤_dec (Q.◌*◌ (half binary32) (step binary32 j)) (Q.abs (val x))) [
+  | inl large ↦ inl record {
+    exact = val x;
+    value = is.value;
+    many = Multiple_above binary32 j _ (fl-val binary32 x is.fit is.finite) large;
+  }
+  | inr small ↦ inr (
+      lin ((rat_size _ is.value).most & rat_mono _ _ (total _ _ small)) (reify atom)
+        unfold follows in tt)
+]
 
-pub wave_edges : (x : Float)
-    → let y = canonicalize x in
-      let guess : It.Guess = (a_nan, F.eq (abs y) (inf false) || not (F.eq y y)) in
-      IsAlike (Outcomes.sin x) guess × IsAlike (Outcomes.cos x) guess
-wave_edges (nan _ _ _) = (λ _. any_nan, λ _. any_nan)
-wave_edges (inf _) = (λ _. any_nan, λ _. any_nan)
-wave_edges (fin s m e) =
-    let x = fin s m e in
-    let never = λ (is : not (F.eq x x) ≡ true). go (F.eq x x) ((eq_iff x x tt tt).1 refl) is in
-    (λ is. absurd (never is), λ is. absurd (never is))
-  where
-    go : (b : Bool) → T b → ¬ (not b ≡ true)
-    go true _ = false≢true
-    go false never = absurd never
+pub Steps-large : {x : Float} {v : ℝ} (j : ℕ)
+    → Is x v
+    → ¬ (v ≤± rat (Q.◌*◌ (half binary32) (step binary32 j)))
+    → Steps j v
+Steps-large j is large = elim (steps_or_small j is) [
+  | inl it ↦ it
+  | inr small ↦ absurd (large small)
+]
 
-Settles-neg : {y : ℝ} {r : Float} → Settles y r → Settles (neg y) (F.neg r)
-unfolding Settles
-Settles-neg settles q near =
-    let (rounds, some) = settles (Q.neg q) λ m size.
-      lin (near m (lin size (reify atom) unfold follows in tt) & of_≡ (rat-neg q)) (reify atom)
-        unfold follows in tt in
-    (ap (round_rat binary32) (sym (neg-neg ℚ_algebra q))
-        ∙ round_rat-neg binary32 _ some
-        ∙ ap F.neg rounds,
-      λ none. some (Rat.lin none (reify atom) unfold follows in tt))
+pub zero_or_large : {j : ℕ} {v : ℝ}
+    → Steps j v
+    → (v ≡ 𝟘) ⊎ ((size : ℝ) × HasSize v size × rat (step binary32 j) ≤ size)
+zero_or_large {j} it = elim (zero_or_step binary32 j _ it.many) [
+  | inl none ↦ inl (sym it.value ∙ ap rat none)
+  | inr large ↦ inr (_, rat_size _ it.value, rat_mono _ _ large)
+]
 
-own_sine : (x : Float)
-    → T (fits binary32 x)
-    → Q.◌<◌ Q.𝟘 (val x)
-    → real x ≤ rat (1 // (2 ^ 26))
-    → Settles (sin (real x)) x
-unfolding Settles
-own_sine x fit positive small q near =
-    let low : 𝟘 ≤ real x =
-      lin (rat_mono _ _ (total _ _ positive)) (reify atom) unfold follows in tt in
-    let facts = low & small & sin_lower _ low & sin_upper _ low & small ✕ low & small ✕ low ✕ low in
-    let close = facts & near (real x) (lin facts (reify atom) unfold follows in tt) in
-    let first : Q.◌≤◌ (Q.◌*◌ (val x) (Q.◌-◌ Q.𝟙 (bit 25))) q = rat_reflects _ _ (
-      lin (close & of_≡ (rat-mul (val x) (Q.◌-◌ Q.𝟙 (bit 25)))) (reify atom)
+pub is_zero : {j : ℕ} {v : ℝ} → Steps j v → (m : ℝ) → v ≤± m × ¬ (rat (step binary32 j) ≤ m) → v ≡ 𝟘
+is_zero it m (small, short) = elim (zero_or_large it) [
+  | inl none ↦ none
+  | inr (_, has, large) ↦
+      absurd (short (lin (large & least m has small) (reify atom) unfold follows in tt))
+]
+
+-- ---- Exact results
+
+mod _ {r : Float} {v : ℝ} (it : Rounds r v) where
+  held : {q : ℚ} → rat q ≡ v → fl binary32 q ≡ q → v ≤± huge → Is r v
+  held is same size =
+      let (finite, value) = in_range it size in
+      record {
+        finite = finite;
+        fit = it.fit;
+        value = ap rat (value ∙ ap (fl binary32) (same_rat (it.value ∙ sym is)) ∙ same) ∙ is;
+      }
+
+  pub exact : (j : ℕ) → Steps j v → v ≤± rat (reach binary32 j) × v ≤± huge → Is r v
+  exact j steps (short, size) =
+      held steps.value
+        (Held-of_Multiple binary32 j _ steps.many
+          (rat_reflects _ _ (least _ (rat_size _ steps.value) short)))
+        size
+
+  pub unchanged : {x : Float} {a : ℝ} → Is x a → (a ≡ v) ⊎ (neg a ≡ v) → v ≤± huge → Is r v
+  unchanged {x} is same = elim same [
+    | inl same ↦ held (is.value ∙ same) (fl-val binary32 x is.fit is.finite)
+    | inr same ↦
+        held (rat-neg _ ∙ ap neg is.value ∙ same)
+          (Held-neg binary32 _ (fl-val binary32 x is.fit is.finite))
+  ]
+
+  -- The result is made of two numbers, and is no larger than either.
+  pub canceled : {x y : Float} {a b m n : ℝ}
+      → Is x a × HasSize a m
+      → Is y b × HasSize b n
+      → ((j : ℕ) → Steps j a → Steps j b → Steps j v)
+      → v ≤± m × v ≤± n × v ≤± huge
+      → Is r v
+  canceled X Y made (first, second, size) =
+      let (j, inside) = binade binary32 it.exact in
+      let own = rat_size _ it.value in
+      let larger : (z : Float) (c k : ℝ) → Is z c × HasSize c k → v ≤± k → Steps j c =
+        λ z c k (is, has) small. record {
+          exact = val z;
+          value = is.value;
+          many = Multiple_of_larger binary32 j _ _ inside (fl-val binary32 z is.fit is.finite) (
+              rat_reflects _ _ (
+                lin (least k own small & least _ has (rat_size _ is.value).most) (reify atom)
+                  unfold follows in tt));
+        } in
+      exact j (made j (larger _ _ _ X first) (larger _ _ _ Y second))
+        (lin (own.most & rat_mono _ _ (total _ _ inside.0)) (reify atom) unfold follows in tt, size)
+
+-- ---- Bits
+
+-- The leading digit of n carries into the exponent's field.
+pub normal : (k n bits : ℕ)
+    → (bits ≡ N.◌+◌ (N.◌*◌ k (2 ^ 23)) n) × N.◌≤◌ (2 ^ 23) n × N.◌<◌ n (2 ^ 24) × N.◌≤◌ k 253
+    → Is (lit bits) (whole n * whole (2 ^ k) * rat (1 // (2 ^ 149)))
+normal k n bits (is, low, high, short) =
+    let sign : leb (2 ^ 31) bits ≡ false = grind_qf in
+    let exponent : N.◌-◌ (field bits) 1 ≡ k = omega in
+    let digits : N.◌+◌ (2 ^ 23) (bits % 2 ^ 23) ≡ n = omega in
+    let range : true ≡ (leb 1 (field bits) && leb (field bits) 254) = grind_qf in
+    let top = N.◌*◌ n (2 ^ k) in
+    let value : worth bits ≡ top // (2 ^ 149) = rw (sign, exponent, digits) refl in
+    restated _ (literal bits (subst T range tt)) (
+      ap rat
+        (value ∙ ap (λ (m : ℕ). m // (2 ^ 149)) {y = N.◌*◌ top 1} omega ∙ sym (nat-mul-// top 1 _))
+      ∙ rat-mul _ _
+      ∙ ap (λ v. v * rat (1 // (2 ^ 149))) (whole-mul n _))
+
+-- From 2 ^ 23 on, a result is the nearest whole number, which is also in its low bits.
+pub nearest_whole : {r : Float} {v : ℝ}
+    → Rounds r v
+    → v - whole 12582912 ≤± whole 3000000
+    → (n : ℕ) × Is r (whole n)
+      × (F.to_bits binary32 r ≡ N.◌+◌ 0x4a800000 n)
+      × (whole n - v ≤± rat (1 // 2))
+nearest_whole {r} it range =
+    let small =
+      rat_reflects _ (nat 16000000)
+        (least _ (rat_size _ it.value) (lin range (reify atom) unfold follows in tt)) in
+    let (a, is, close) = rounded_by it (1 // 2) (lin range (reify atom) unfold follows in tt) (
+      Rat.lin
+        (fl_error_in_binade binary32 149 it.exact (Rat.lin small (reify atom) unfold follows in tt))
+        (reify atom) unfold follows in tt) in
+    let steps = Steps-large 149 is (lin (range & close) (reify atom) unfold follows in tt) in
+    let (up, down, many) = steps.many in
+    let parts = of_≡ (
+      sym steps.value
+      ∙ ap rat {y = Q.◌-◌ (nat up) (nat down)} (Rat.lin many (reify atom) unfold follows in tt)
+      ∙ rat-sub _ _) in
+    let order =
+      whole_reflects down up (lin (parts & range & close) (reify atom) unfold follows in tt) in
+    let n = N.◌-◌ up down in
+    let same : a ≡ whole n = to_≡ (
+      lin (parts & of_≡ (ap (whole {R = ℝ}) {x = up} omega ∙ whole-add n down)) (reify atom)
         unfold follows in tt) in
-    (round_rat_near binary32 x fit positive q first (
-        rat_reflects _ _ (
-          lin (close & of_≡ (rat-mul (val x) (Q.◌+◌ Q.𝟙 (bit 25)))) (reify atom)
-            unfold follows in tt)),
-      λ none. Rat.lin (none & first & positive) (reify atom) unfold follows in tt)
-
-pub tiny_sine : (x other : Float)
-    → T (fits binary32 x)
-    → F.le (abs x) (lit 0x32800000) ≡ true
-    → Near32 (Outcomes.sin x) other
-    → canonicalize x ≡ other
-unfolding fits
-tiny_sine (nan _ _ _) _ _ never _ = absurd (false≢true never)
-tiny_sine (inf _) _ _ never _ = absurd (false≢true never)
-tiny_sine (fin s zero e) _ fit _ near =
-    ap (fin s 0) (zero_exponent s e (fits_widens (fin s 0 e) fit)) ∙ sym near
-tiny_sine (fin s (suc m) e) _ fit small near =
-    let size = fin false (suc m) e in
-    no_other
-      (signed s (
-        own_sine size fit (size_pos m e) (
-          lin (at_most (itself size fit tt) (literal 0x32800000 tt) small) (reify atom)
-            unfold follows in tt)))
-      near
-  where
-    signed : (t : Bool)
-        → Settles (sin (real (fin false (suc m) e))) (fin false (suc m) e)
-        → Settles (sin (real (fin t (suc m) e))) (fin t (suc m) e)
-    signed false it = it
-    signed true it =
-        subst (λ y. Settles y (fin true (suc m) e))
-          (sym (ap sin (ap rat (val-negative (suc m) e) ∙ rat-neg _) ∙ sin-neg _)) (Settles-neg it)
+    let facts = range & close & of_≡ same in
+    let low = whole_reflects (2 ^ 23) n (lin facts (reify atom) unfold follows in tt) in
+    let high = whole_reflects n 16000000 (lin facts (reify atom) unfold follows in tt) in
+    let bits = N.◌+◌ 0x4a800000 n in
+    let other = normal 149 n bits (omega only (low, high)) in
+    let spelled =
+      same_val binary32 r (lit bits) is.fit other.fit
+        (λ h. lin (facts & of_≡ is.value & rat_mono _ _ h) (reify atom) unfold follows in tt)
+        (same_rat (to_≡
+            (lin (facts & of_≡ is.value & of_≡ other.value) (reify atom) unfold follows in tt))) in
+    (n, restated _ is same,
+      ap (F.to_bits binary32) spelled ∙ to_bits-of_bits binary32 bits (omega only high),
+      lin facts (reify atom) unfold follows in tt)

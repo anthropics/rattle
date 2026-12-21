@@ -1,181 +1,701 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas for the steps of `gather` and `scatter` that hold either way.
+-- Each change of a plan keeps it right.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.mir.specs.Meaning use ty_of
 from Rattle.mir.types use ty-Ty as Written
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use after_assignment
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Taming use tame_after_one
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use typed_after_assignment, types_pushed
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Writing use writes_both
-from Rattle.mir_optimizer.specs.Lemmas.Promote.Emitting use declares_pushed, no_arms, part_pushed
-from Rattle.mir_optimizer.specs.Promote.Emitting use HasRoom
-from Rattle.mir_optimizer.specs.Promote.EmittingSteps use
-    MatchedSoFar, Moved, MovesPart, MovesVariant, Output, PartCode, VariantCode, with_match
-from Rattle.mir_optimizer.specs.Promote.Plans use Has, IfPartsIn, part_in, plan_of
-from Rattle.mir_optimizer.specs.Terms use IsTypeBelow
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use RvalueIn
-from Rattle.mir_optimizer.specs.Traversal.Scoping use RvalueNames, below
-from Rattle.mir_optimizer.specs.Traversal.Writing use Writes, text
-from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteEmitMover use Mover
+from Rattle.mir_optimizer.specs.Lemmas.Lists use at_end, in_range_at, still_at
+from Rattle.mir_optimizer.specs.Lemmas.Promote.Checking use as_field, below_next
+from Rattle.mir_optimizer.specs.Lemmas.Tables use all_filled
+from Rattle.mir_optimizer.specs.Promote.Growing use
+    Adds, AddsSince, AreFieldsOf, CanSplit, Chooses, IsDescribed, Narrows, SetsVariants, SetsView,
+    StaysRight, with_fields, with_variants
+from Rattle.mir_optimizer.specs.Promote.Plans use
+    ArePartsIn, AreSolid, Below, Has, HasFieldCount, HasLayout, IfPartsIn, IsBlank, IsPlanned,
+    IsRight, IsSplit, as_maybe, fields_in, is_relied_on, no_node, no_span, or_else, part_in,
+    plan_of, root_in, span_in
+from Rattle.mir_optimizer.specs.Terms use IsField, Known
 from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromotePlan use Plan as Table
+from Rattle.mir_optimizer.specs.Valid.Plan use IsValidPlan, of_Plan
 from Rattle.mir_optimizer.types use
-    passes-promote-emit-Match as Match, passes-promote-emit-Way as Way, writer-Writer as Writer
-from RattleDenotation.Coroutine use append
-from RattleLanguage.Syntax use Body, Local, Rvalue, assign, copy, skip, switch, ◌⨾◌
-from RattleMirOptimizer.Promote.Parts use NewLocals
-from RattlePlans.Plan use pieces
-from RattlePlans.Proofs.Emission use
-    counted_arms, gathered_enum, gathered_lower, gathered_struct, scattered_enum, scattered_lower,
-    scattered_struct
-from native.List use get_elem?, length
+    passes-promote-plan-Part as Node, passes-promote-plan-View as View, table-Span as Span
+from RattleDenotation.Context use Context
+from RattleLanguage.Options use repeat
+from RattleLemmas.Quantifiers use All
+from RattleLists.Cases use by_test
+from RattleLists.Elements use at_other, at_set
+from RattleMirOptimizer.Proofs.Promote.Assignments use compared
+from RattlePlans.Plan use
+    Extends, FieldIsRight, IsEnum, IsFresh, NeedsBytes, PartId, PartIsRight, Plan, Refines,
+    SplitIsRight, fresh_field, fresh_root, pieces
+from RattlePlans.Proofs.Growing use
+    can_still_start, field_is_laid, field_stays, part_stays, root_stays, variant_stays
+from native.List use get_elem?, length, length-append, length-set, set, take
+from std.Bool use Bool, false, true
 from std.List use List as Items, [], ◌++◌, ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none as None, none-ne-some, some, some as Some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub having : Mover → Output → Mover
-having it new = record it {
-  locals = record it.locals { old = new.0 };
-  out = record it.out { old = new.1 };
+mod _ {A : Type 0} (other : A) (items : Items A) (index : ℕ) (inside : index < length items) where
+  item_before : (last : A)
+      → or_else other (get_elem? (items ++ [ last ]) index) ≡ or_else other (get_elem? items index)
+  item_before last =
+      let found = in_range_at items index other inside in
+      ap (or_else other) (still_at items [ last ] index found ∙ sym found)
+
+  item_holds : (P : A → Type 0) → All P items → P (or_else other (get_elem? items index))
+  item_holds P each =
+      subst P (sym (ap (or_else other) (in_range_at items index other inside)))
+        (each index other inside)
+
+mod _ {A : Type 0} (other : A) (items : Items A) where
+  pub item_added : (last : A) {new : Items A}
+      → new ≡ items ++ [ last ]
+      → or_else other (get_elem? new (length items)) ≡ last
+  item_added last pushed = rw pushed (ap (or_else other) (at_end items last))
+
+  pub item_put : (index : ℕ) (item : A) {new : Items A}
+      → index < length items
+      → new ≡ set items index item
+      → or_else other (get_elem? new index) ≡ item
+  item_put index item inside put = rw put (ap (or_else other) (at_set items index item inside))
+
+front_is : {A : Type 0} (other : A) (front all : Items A)
+    → length front ≤ length all
+    → Below
+        (length front)
+        (λ index. or_else other (get_elem? all index) ≡ or_else other (get_elem? front index))
+    → take (length front) all ≡ front
+front_is _ [] _ _ _ = refl
+front_is _ (_ ∷ _) [] never _ = absurd (omega only never)
+front_is other (_ ∷ front) (_ ∷ all) more same =
+    λ i. same 0 omega i ∷ front_is other front all omega (λ index less. same (suc index) omega) i
+
+abbrev IsTrueOf : Table → Context → PartId → Type 0
+IsTrueOf plan c id =
+    PartIsRight (plan_of plan) c id
+    × ((part_in plan id).is_blank ≡ true → IsBlank c (part_in plan id).ty)
+
+extends_by : (old new : Table)
+    → length old.parts ≤ length new.parts
+    → Below (length old.parts) (λ id. part_in new id ≡ part_in old id)
+    → Extends (plan_of old) (plan_of new)
+extends_by _ _ more same = (more, λ id exists. rw (same id exists))
+
+part_is_kept : (old new : Table) ⦃valid-old : IsValidPlan old⦄ (c : Context) (id : PartId)
+    → Extends (plan_of old) (plan_of new)
+    → Below (length old.variants) (λ position. span_in new position ≡ span_in old position)
+    → Has old id
+    → part_in new id ≡ part_in old id
+    → IsRight old c
+    → IsTrueOf new c id
+part_is_kept old new c id extends spans exists same right =
+    let within : (part_in old id).variants.end ≤ length old.variants =
+      item_holds no_node old.parts id exists (λ part. part.variants.end ≤ length old.variants)
+        (of_Plan old).has_variants in
+    let fields = λ (variant : ℕ) (few : variant < (plan_of old).variants id).
+      ap (λ (it : Node). span_in new (it.variants.start + variant)) same
+      ∙ spans _ (omega only (few, within)) in
+    (part_stays (plan_of old) (plan_of new) extends c id exists
+        (ap (λ (it : Node). it.variants.end - it.variants.start) same,
+          λ variant few. (ap (λ (it : Span). it.start) (fields variant few),
+            ap (λ (it : Span). it.end - it.start) (fields variant few)))
+        (right.parts id exists),
+      subst (λ (it : Node). it.is_blank ≡ true → IsBlank c it.ty) (sym same)
+        (right.blanks id exists))
+
+right_by_parts : (old new : Table) (c : Context)
+    → Refines (plan_of old) (plan_of new) 0
+    → IsRight old c
+    → Below (length new.parts) (IsTrueOf new c)
+    → IsRight new c
+right_by_parts old new _ refines right each = record {
+  parts = λ id exists. (each id exists).0;
+  roots = λ pointer inside.
+      root_stays (plan_of old) (plan_of new) pointer refines.parts (refines.roots pointer)
+        (right.roots pointer (omega only (inside, refines.locals)));
+  blanks = λ id exists. (each id exists).1;
 }
 
-mod _ (plan : Table) where
-  pub moved_so : (way : Way) (old new : Output) (P Q : NewLocals → Body → Type 0)
-      → Moved plan way old new P
-      → ((frame : NewLocals) (code : Body) → P frame code → Q frame code)
-      → Moved plan way old new Q
-  moved_so _ _ _ _ _ it so = record {
-    emits =
-        let (code, written, (grown, shows)) = it.emits in
-        (code, written, (grown,
-          λ frame declares. let own = shows frame declares in (own.0, so frame code own.1)));
-    laid = it.laid;
-    scoped = it.scoped;
-    tame = it.tame;
-    types = it.types;
-    typed = it.typed;
-  }
+pub stays_right : {a b c : Known} {first second third : Table}
+    → StaysRight a b first second
+    → StaysRight b c second third
+    → StaysRight a c first third
+stays_right earlier later = λ k fits.
+    let (between, last) = later k fits in
+    let (before, next) = earlier k between in (before, λ right. last (next right))
 
-  pub moved_to :
-      {way : Way} {old new : Output} {P : NewLocals → Body → Type 0} {locals : Items Written}
-      {out : Writer}
-      → Moved plan way old new P
-      → locals ≡ new.0
-      → out ≡ new.1
-      → Moved plan way old (locals, out) P
-  moved_to it same_locals same_out = rw (same_locals, same_out) it
+pub empty_is_right : (plan : Table) (c : Context) (count : ℕ)
+    → plan.roots ≡ repeat count None
+    → plan.parts ≡ []
+    → IsRight plan c
+empty_is_right plan _ count roots parts = record {
+  parts = λ _ never. absurd (omega only (never, ap length parts));
+  roots = λ pointer inside id found.
+      let nothing : root_in plan pointer ≡ None =
+        item_holds None plan.roots pointer inside (λ root. root ≡ None)
+          (all_filled (λ root. root ≡ None) count None roots refl) in
+      absurd (none-ne-some id (rw nothing at found));
+  blanks = λ _ never. absurd (omega only (never, ap length parts));
+}
 
-  -- One assignment, and no new local.
-  pub assigned :
-      (target : Local) (value : Rvalue) (locals : Items Written) (old new : Writer)
-      (P : NewLocals → Body → Type 0)
-      → Writes old new (assign target value ⨾ skip)
-      → ((count : ℕ) → HasRoom plan count → RvalueNames (below count) value)
-      → ((count : ℕ) → RvalueIn count value)
-      → ((frame : NewLocals) → P frame (assign target value ⨾ skip))
-      → Moved plan (Way.Gather target) (locals, old) (locals, new) P
-  assigned target value _ old _ _ writes names typed code = record {
-    emits = (assign target value ⨾ skip, writes, (omega, λ frame declares. (declares, code frame)));
-    laid = λ it. it;
-    scoped = λ count room _ own.
-        after_assignment count target value (text old) writes (names count room) own;
-    tame = λ depth. tame_after_one depth _ _ writes tt;
-    types = λ _ _ it. it;
-    typed = λ count _ _. typed_after_assignment count target value (text old) writes (typed count);
-  }
+-- ---- Adding
 
-  -- A new local gets a part's value, and then the target is computed from it.
-  pub assigned_from :
-      (target own id : ℕ) (value : Rvalue) (old now : Output) (middle : Items Written)
-      (new : Writer) (P Q : NewLocals → Body → Type 0)
-      → Has plan id
-      → middle ≡ old.0 ++ [ (part_in plan id).ty ]
-      → own ≡ length old.0
-      → IfPartsIn plan (λ count. IsTypeBelow count (part_in plan id).ty)
-      → Moved plan (Way.Gather own) (middle, old.1) now P
-      → Writes now.1 new (assign target value ⨾ skip)
-      → ((count : ℕ) → own < count → RvalueNames (below count) value)
-      → ((count : ℕ) → RvalueIn count value)
-      → ((frame : NewLocals) (first : Body)
-          → get_elem? frame.types own ≡ some ((plan_of plan).type id)
-          → P frame first
-          → Q frame (append first (assign target value ⨾ skip)))
-      → Moved plan (Way.Gather target) old (now.0, new) Q
-  assigned_from target own id value old now _ _ _ _ exists pushed index has_terms moved writes names
-        typed code =
-      let ty = (part_in plan id).ty in
-      let (longer, declared) = declares_pushed old.0 ty pushed index in
-      let (first, written, (grown, shows)) = moved.emits in
-      let last = assign target value ⨾ skip in
+pub adds_nothing : (plan : Table) → Adds plan plan
+adds_nothing _ = record {
+  roots = refl;
+  more_parts = omega;
+  parts = λ _ _. refl;
+  more_variants = omega;
+  variants = λ _ _. refl;
+}
+
+pub adds_then : {a b c : Table} → Adds a b → Adds b c → Adds a c
+adds_then first second = record {
+  roots = second.roots ∙ first.roots;
+  more_parts = omega only (first.more_parts, second.more_parts);
+  parts =
+      λ id exists. second.parts id (omega only (exists, first.more_parts)) ∙ first.parts id exists;
+  more_variants = omega only (first.more_variants, second.more_variants);
+  variants = λ position inside.
+      second.variants position (omega only (inside, first.more_variants))
+      ∙ first.variants position inside;
+}
+
+pub adding_refines :
+    {old new : Table} → Adds old new → (first : PartId) → Refines (plan_of old) (plan_of new) first
+adding_refines {old} {new} adds _ = record {
+  locals = ap length adds.roots;
+  roots = λ pointer _ found.
+      ap (λ roots. as_maybe (λ (id : ℕ). id) (or_else None (get_elem? roots pointer)))
+        (sym adds.roots)
+      ∙ found;
+  parts = extends_by old new adds.more_parts adds.parts;
+  variants =
+      λ id _ exists. ap (λ (it : Node). it.variants.end - it.variants.start) (adds.parts id exists);
+}
+
+mod _ (old new : Table) (roots : new.roots ≡ old.roots) where
+  mod _ (part : Node) (parts : new.parts ≡ old.parts ++ [ part ])
+      (variants : new.variants ≡ old.variants) where
+    pub adds_part : Adds old new
+    adds_part = record {
+      roots = roots;
+      more_parts = omega only (ap length parts ∙ length-append old.parts [ part ]);
+      parts = λ id exists. rw parts (item_before no_node old.parts id exists part);
+      more_variants = omega only (ap length variants);
+      variants = λ _ _. rw variants;
+    }
+
+    pub right_with_part : ⦃valid-old : IsValidPlan old⦄
+        → part.variants.end ≡ 0
+        → (c : Context) → IsDescribed c part
+        → IsRight old c
+        → IsRight new c
+    right_with_part whole c typed right =
+        let refines = adding_refines adds_part 0 in
+        let count : length new.parts ≡ length old.parts + 1 =
+          ap length parts ∙ length-append old.parts [ part ] in
+        right_by_parts old new c refines right λ id exists. elim (compared (length old.parts) id) [
+          | inl last ↦ subst (IsTrueOf new c) last (
+              rw (item_added no_node old.parts part parts) ((typed.laid,
+                  λ never. absurd (omega only (never, whole)), typed.is_enum, typed.cover,
+                  typed.is_array),
+                typed.is_blank))
+          | inr other ↦
+              let earlier : id < length old.parts = grind_qf only (exists, other, count) in
+              part_is_kept old new c id refines.parts adds_part.variants earlier
+                (adds_part.parts id earlier) right
+        ]
+
+  mod _ (fields : Span) (parts : new.parts ≡ old.parts)
+      (variants : new.variants ≡ old.variants ++ [ fields ]) where
+    pub adds_variant : Adds old new
+    adds_variant = record {
+      roots = roots;
+      more_parts = omega only (ap length parts);
+      parts = λ _ _. rw parts;
+      more_variants = omega only (ap length variants ∙ length-append old.variants [ fields ]);
+      variants =
+          λ position inside. rw variants (item_before no_span old.variants position inside fields);
+    }
+
+    pub right_with_variant :
+        ⦃valid-old : IsValidPlan old⦄ (c : Context) → IsRight old c → IsRight new c
+    right_with_variant c right =
+        let refines = adding_refines adds_variant 0 in
+        right_by_parts old new c refines right λ id exists.
+          let earlier : id < length old.parts = omega only (exists, ap length parts) in
+          part_is_kept old new c id refines.parts adds_variant.variants earlier
+            (adds_variant.parts id earlier) right
+
+  mod _ (id start : ℕ) (exists : Has old id) (variants : new.variants ≡ old.variants)
+      (parts : new.parts ≡ set old.parts id (record (part_in old id) {
+        variants = record { start = start; end = length old.variants };
+      })) where
+    is_set :
+        part_in new id
+        ≡ record (part_in old id) { variants = record { start = start; end = length old.variants } }
+    is_set = item_put no_node old.parts id _ exists parts
+
+    is_other : (other : PartId) → (other ≡ id → ⊥) → part_in new other ≡ part_in old other
+    is_other other differs = rw parts (ap (or_else no_node) (at_other old.parts id other _ differs))
+
+    same_size : length new.parts ≡ length old.parts
+    same_size = ap length parts ∙ length-set old.parts id _
+
+    splitting_refines : (first : PartId) → first ≤ id → Refines (plan_of old) (plan_of new) first
+    splitting_refines _ early = record {
+      locals = ap length roots;
+      roots = λ pointer _ found.
+          ap (λ it. as_maybe (λ (id : ℕ). id) (or_else None (get_elem? it pointer))) (sym roots)
+          ∙ found;
+      parts = (omega only same_size,
+          λ other _. elim (compared id other) [
+            | inl same ↦ rw (← same, is_set)
+            | inr differs ↦ rw (is_other other (grind_qf only differs))
+          ]);
+      variants =
+          λ other before _. rw (is_other other λ same. absurd (omega only (same, before, early)));
+    }
+
+    right_with_variants : ⦃valid-old : IsValidPlan old⦄ (c : Context)
+        → (start < length old.variants → SplitIsRight (with_variants old start) c id)
+        → IsRight old c
+        → IsRight new c
+    right_with_variants c split right =
+        let refines = splitting_refines 0 omega in
+        let (laid, _, tagged, covered, listed) = right.parts id exists in
+        right_by_parts old new c refines right λ other inside. elim (compared id other) [
+          | inl same ↦
+              subst (IsTrueOf new c) same
+                (part_stays (with_variants old start) (plan_of new) refines.parts c id exists
+                    (rw is_set, λ _ _. rw (is_set, variants) (refl, refl)) (laid,
+                      λ some_variants. split (omega only some_variants), tagged, covered, listed),
+                  rw is_set (right.blanks id exists))
+          | inr differs ↦
+              part_is_kept old new c other refines.parts (λ _ _. rw variants)
+                (omega only (inside, same_size)) (is_other other (grind_qf only differs)) right
+        ]
+
+    pub sets_variants : ⦃valid-old : IsValidPlan old⦄ → SetsVariants old new id start
+    sets_variants = record { refines = splitting_refines id omega; right = right_with_variants }
+
+  mod _ (id : ℕ) (view : View) (exists : Has old id) (variants : new.variants ≡ old.variants)
+      (parts : new.parts ≡ set old.parts id (record (part_in old id) { view = view })) where
+    has_view : part_in new id ≡ record (part_in old id) { view = view }
+    has_view = item_put no_node old.parts id _ exists parts
+
+    keeps_view : (other : PartId) → (other ≡ id → ⊥) → part_in new other ≡ part_in old other
+    keeps_view other differs =
+        rw parts (ap (or_else no_node) (at_other old.parts id other _ differs))
+
+    as_many_parts : length new.parts ≡ length old.parts
+    as_many_parts = ap length parts ∙ length-set old.parts id _
+
+    viewing_refines : (first : PartId) → Refines (plan_of old) (plan_of new) first
+    viewing_refines _ = record {
+      locals = ap length roots;
+      roots = λ pointer _ found.
+          ap (λ it. as_maybe (λ (id : ℕ). id) (or_else None (get_elem? it pointer))) (sym roots)
+          ∙ found;
+      parts = (omega only as_many_parts,
+          λ other _. elim (compared id other) [
+            | inl same ↦ rw (← same, has_view)
+            | inr differs ↦ rw (keeps_view other (grind_qf only differs))
+          ]);
+      variants = λ other _ _. elim (compared id other) [
+        | inl same ↦ rw (← same, has_view)
+        | inr differs ↦ rw (keeps_view other (grind_qf only differs))
+      ];
+    }
+
+    split_with_view : ⦃valid-old : IsValidPlan old⦄ (c : Context) → IsSplit old c → IsSplit new c
+    split_with_view c (right, starts) =
+        let refines = viewing_refines 0 in
+        (right_by_parts old new c refines right λ other inside. elim (compared id other) [
+          | inl same ↦
+              subst (IsTrueOf new c) same
+                (part_stays (plan_of old) (plan_of new) refines.parts c id exists
+                    (rw has_view, λ _ _. rw (has_view, variants) (refl, refl))
+                    (right.parts id exists),
+                  rw has_view (right.blanks id exists))
+          | inr differs ↦
+              part_is_kept old new c other refines.parts (λ _ _. rw variants)
+                (omega only (inside, as_many_parts)) (keeps_view other (grind_qf only differs))
+                right
+        ],
+          λ other inside.
+            let earlier : other < length old.parts = omega only (inside, as_many_parts) in
+            can_still_start c other (viewing_refines (other + 1)) omega earlier
+              (starts other earlier))
+
+    pub sets_view : ⦃valid-old : IsValidPlan old⦄ → SetsView old new id view
+    sets_view = record {
+      roots = roots;
+      size = as_many_parts;
+      own = has_view;
+      others = keeps_view;
+      split = split_with_view;
+    }
+
+  mod _ (id : ℕ) (stays : Bool) (exists : Has old id) (variants : new.variants ≡ old.variants)
+      (parts : new.parts ≡ set old.parts id
+          (record (part_in old id) { stays = stays; holds = true })) where
+    is_marked : part_in new id ≡ record (part_in old id) { stays = stays; holds = true }
+    is_marked = item_put no_node old.parts id _ exists parts
+
+    not_marked : (other : PartId) → (other ≡ id → ⊥) → part_in new other ≡ part_in old other
+    not_marked other differs =
+        rw parts (ap (or_else no_node) (at_other old.parts id other _ differs))
+
+    marked_size : length new.parts ≡ length old.parts
+    marked_size = ap length parts ∙ length-set old.parts id _
+
+    -- What is right of a part says nothing of its marks.
+    abbrev unmarked : Plan
+    unmarked = record (plan_of new) { stays = (plan_of old).stays }
+
+    marking_extends : Extends (plan_of old) unmarked
+    marking_extends = (omega only marked_size,
+        λ other _. elim (compared id other) [
+          | inl same ↦ rw (← same, is_marked)
+          | inr differs ↦ rw (not_marked other (grind_qf only differs))
+        ])
+
+    marked : (c : Context) (other : PartId)
+        → PartIsRight unmarked c other
+        → PartIsRight (plan_of new) c other
+    marked _ _ (laid, split_up, tagged, covered, listed) = (laid,
+        λ some_variants.
+          let it = split_up some_variants in
+          record {
+            definition = it.definition;
+            is_defined = it.is_defined;
+            is_plain = it.is_plain;
+            count = it.count;
+            has_tag = it.has_tag;
+            each = it.each;
+          },
+        tagged, covered, listed)
+
+    pub right_with_mark : (c : Context) → IsRight old c → IsRight new c
+    right_with_mark c right = record {
+      parts = λ other inside.
+          let earlier : other < length old.parts = omega only (inside, marked_size) in
+          marked c other (
+            part_stays (plan_of old) unmarked marking_extends c other earlier
+              (elim (compared id other) [
+                | inl same ↦
+                    rw (← same) (rw is_marked, λ _ _. rw (is_marked, variants) (refl, refl))
+                | inr differs ↦
+                    let it = not_marked other (grind_qf only differs) in
+                    (rw it, λ _ _. rw (it, variants) (refl, refl))
+              ])
+              (right.parts other earlier));
+      roots = λ pointer inside.
+          root_stays (plan_of old) unmarked pointer marking_extends
+            (λ _ found.
+              ap (λ it. as_maybe (λ (id : ℕ). id) (or_else None (get_elem? it pointer))) (sym roots)
+              ∙ found)
+            (right.roots pointer (omega only (inside, ap length roots)));
+      blanks = λ other inside. elim (compared id other) [
+        | inl same ↦ rw (← same, is_marked) (right.blanks id exists)
+        | inr differs ↦
+            rw (not_marked other (grind_qf only differs))
+              (right.blanks other (omega only (inside, marked_size)))
+      ];
+    }
+
+-- ---- Roots
+
+mod _ (old new : Table) (pointer : ℕ) (inside : pointer < length old.roots)
+    (parts : new.parts ≡ old.parts) (variants : new.variants ≡ old.variants) where
+  same_parts : Extends (plan_of old) (plan_of new)
+  same_parts = extends_by old new (omega only (ap length parts)) λ _ _. rw parts
+
+  mod _ (root : Option ℕ) (roots : new.roots ≡ set old.roots pointer root) where
+    is_root : root_in new pointer ≡ root
+    is_root = item_put None old.roots pointer root inside roots
+
+    other_root : (other : ℕ) → (other ≡ pointer → ⊥) → root_in new other ≡ root_in old other
+    other_root other differs =
+        rw roots (ap (or_else None) (at_other old.roots pointer other root differs))
+
+  pub right_with_root : ⦃valid-old : IsValidPlan old⦄ (id : PartId)
+      → new.roots ≡ set old.roots pointer (Some id)
+      → Has old id
+      → ((part_in old id).parent ≡ id) × ((part_in old id).index ≡ pointer)
+      → (c : Context) → IsRight old c
+      → IsRight new c
+  right_with_root id roots exists placed c right =
+      let kept = λ (other : ℕ) (there : other < length new.parts).
+        part_is_kept old new c other same_parts (λ _ _. rw variants)
+          (omega only (there, ap length parts)) (rw parts) right in
       record {
-        emits = (append first last, writes_both (text old.1) first last written writes,
-            (omega only (index, longer, grown),
-            λ frame declares.
-              let (between, it) = shows frame declares in
-              let (earlier, has_type) = declared frame between in
-              (earlier, code frame first has_type it)));
-        laid = λ laid.
-            moved.laid (part_pushed plan old.0 id (part_in plan id) exists refl pushed laid);
-        scoped = λ count room enough allowed before.
-            let inside : own < count = omega only (enough, longer, grown) in
-            after_assignment count target value (text now.1) writes (names count inside) allowed
-              (moved.scoped count room enough inside before);
-        tame = λ depth before. tame_after_one depth _ _ writes tt (moved.tame depth before);
-        types = λ count parts all.
-            moved.types count parts
-              (types_pushed count old.0 ty pushed (has_terms count parts) all);
-        typed = λ count parts _ before.
-            typed_after_assignment count target value (text now.1) writes (typed count)
-              (moved.typed count parts tt before);
+        parts = λ other there. (kept other there).0;
+        roots = λ other there. elim (compared pointer other) [
+          | inl same ↦ λ found has.
+              let it : id ≡ found =
+                some-injective id found (rw (← same, is_root (Some id) roots) at has) in
+              rw (← it, ← same, parts) (exists, placed.0, placed.1)
+          | inr differs ↦
+              root_stays (plan_of old) (plan_of new) other same_parts
+                (λ _ has. rw (other_root (Some id) roots other (grind_qf only differs)) at has)
+                (right.roots other
+                  (omega only (there, ap length roots ∙ length-set old.roots pointer (Some id))))
+        ];
+        blanks = λ other there. (kept other there).1;
       }
 
-  pub variant_lower : (way : Way) (id variant floor lower : ℕ) (frame : NewLocals) (code : Body)
-      → lower ≤ floor
-      → VariantCode plan way id floor frame variant code
-      → VariantCode plan way id lower frame variant code
-  variant_lower (Way.Gather _) _ _ _ lower _ _ less it = gathered_lower lower it less
-  variant_lower (Way.Scatter _) _ _ _ lower _ _ less it = scattered_lower lower it less
-
-  struct_code : (way : Way) (id floor : ℕ) (frame : NewLocals) (code : Body)
-      → pieces (plan_of plan) id ≡ 1
-      → VariantCode plan way id floor frame 0 code
-      → PartCode plan way id floor frame code
-  struct_code (Way.Gather _) _ _ _ _ one it = gathered_struct one it
-  struct_code (Way.Scatter _) _ _ _ _ one it = scattered_struct one it
-
-  pub struct_moved : (way : Way) (id : ℕ) (old new : Output)
-      → pieces (plan_of plan) id ≡ 1
-      → MovesVariant plan way id 0 old new tt
-      → MovesPart plan way id old new tt
-  struct_moved way id old new one it =
-      moved_so way old new (λ frame. VariantCode plan way id (length old.0) frame 0)
-        (PartCode plan way id (length old.0)) it
-        λ frame code. struct_code way id (length old.0) frame code one
-
-  pub enum_code : (way : Way) (id floor : ℕ) (frame : NewLocals) (arms : Items Body) (last : Body)
-      → 1 < pieces (plan_of plan) id
-      → (plan_of plan).variants id ≤ length arms
-      → ((variant : ℕ) (code : Body)
-          → get_elem? arms variant ≡ some code
-          → VariantCode plan way id floor frame variant code)
-      → PartCode plan way id floor frame (
-          with_match plan way id
-            (switch (copy ((plan_of plan).locals + id)) (counted_arms 0 arms last) ⨾ skip))
-  enum_code (Way.Gather _) _ _ _ arms last several all each =
-      gathered_enum arms last several all each
-  enum_code (Way.Scatter _) _ _ _ arms last several all each =
-      scattered_enum arms last several all each
-
-  pub nothing_matched : (it : Match) (locals : Items Written)
-      → it.arms ≡ []
-      → it.next ≡ 0
-      → MatchedSoFar plan it locals locals
-  nothing_matched it locals empty first = record {
-    emits = rw (empty, first) (no_arms locals (VariantCode plan it.way it.id (length locals)));
-    laid = λ laid. laid;
-    scoped = λ _ _ _ _. rw empty tt;
-    tame = λ _. rw empty tt;
-    types = λ _ _ typed. typed;
-    typed = λ _ _ _. rw empty tt;
+  pub clearing_narrows : new.roots ≡ set old.roots pointer None → Narrows old new
+  clearing_narrows roots = record {
+    parts = parts;
+    variants = variants;
+    refines = λ _. record {
+      locals = ap length roots ∙ length-set old.roots pointer None;
+      roots = λ other id has. elim (compared pointer other) [
+        | inl same ↦ absurd (none-ne-some id (rw (← same, is_root None roots) at has))
+        | inr differs ↦ rw (other_root None roots other (grind_qf only differs)) at has
+      ];
+      parts = same_parts;
+      variants = λ _ _ _. rw parts;
+    };
   }
+
+mod _ {old later : Table} {parts variants : ℕ} (since : AddsSince old later parts variants) where
+  pub parts_back : take parts later.parts ≡ old.parts
+  parts_back = rw since.1 (front_is no_node old.parts later.parts since.0.more_parts since.0.parts)
+
+  pub variants_back : take variants later.variants ≡ old.variants
+  variants_back =
+      rw since.2
+        (front_is no_span old.variants later.variants since.0.more_variants since.0.variants)
+
+pub same_narrows : {old new : Table}
+    → new.roots ≡ old.roots
+    → new.parts ≡ old.parts
+    → new.variants ≡ old.variants
+    → Narrows old new
+same_narrows {old} {new} roots parts variants = record {
+  parts = parts;
+  variants = variants;
+  refines = adding_refines {old = old} {new = new} (record {
+    roots = roots;
+    more_parts = omega only (ap length parts);
+    parts = λ _ _. rw parts;
+    more_variants = omega only (ap length variants);
+    variants = λ _ _. rw variants;
+  });
+}
+
+pub right_if_narrowed : {old new : Table} ⦃valid-old : IsValidPlan old⦄
+    → Narrows old new
+    → (c : Context) → IsRight old c
+    → IsRight new c
+right_if_narrowed {old} {new} narrows c right =
+    right_by_parts old new c (narrows.refines 0) right λ id exists.
+      part_is_kept old new c id (narrows.refines 0).parts (λ _ _. rw narrows.variants)
+        (omega only (exists, ap length narrows.parts)) (rw narrows.parts) right
+
+pub planned_if_narrowed : {old new : Table} ⦃valid-old : IsValidPlan old⦄
+    → Narrows old new
+    → (c : Context) → IsPlanned old c
+    → IsPlanned new c
+planned_if_narrowed {old} narrows c (right, starts, solid) = (right_if_narrowed narrows c right,
+    λ id exists.
+      let earlier : id < length old.parts = omega only (exists, ap length narrows.parts) in
+      can_still_start c id (narrows.refines (id + 1)) omega earlier (starts id earlier),
+    rw narrows.parts solid)
+
+-- ---- Views
+
+pub chooses_nothing : (plan : Table) (marks : Items Bool) → Chooses plan plan marks 0
+chooses_nothing _ _ = record {
+  roots = refl;
+  size = refl;
+  types = λ _. refl;
+  typed = λ _ it. it;
+  split = λ _ it. it;
+  marked = λ _ never. absurd (omega only never);
+}
+
+pub chooses_next : {first old new : Table} {marks : Items Bool} (id : PartId) (view : View)
+    → Chooses first old marks id
+    → SetsView old new id view
+    → IfPartsIn old (λ count. ArePartsIn count new)
+    → (is_relied_on view ≡ true → get_elem? marks id ≡ Some true)
+    → Chooses first new marks (id + 1)
+chooses_next {new} {marks} id _ so_far sets typed marked = record {
+  roots = sets.roots ∙ so_far.roots;
+  size = sets.size ∙ so_far.size;
+  types = λ other. elim (compared other id) [
+    | inl same ↦ rw (same, sets.own) (so_far.types id)
+    | inr differs ↦ rw (sets.others other differs) (so_far.types other)
+  ];
+  typed = λ count parts. typed count (so_far.typed count parts);
+  split = λ c it. sets.split c (so_far.split c it);
+  marked =
+      below_next
+        (λ other. is_relied_on (part_in new other).view ≡ true → get_elem? marks other ≡ Some true)
+        id
+        (λ other early.
+          rw (sets.others other λ same. absurd (omega only (same, early)))
+            (so_far.marked other early))
+        (rw sets.own marked);
+}
+
+pub planned_if_chosen : {old new : Table} {marks : Items Bool} (c : Context)
+    → Chooses old new marks (length old.parts)
+    → AreSolid old c marks
+    → IsSplit old c
+    → IsPlanned new c
+planned_if_chosen c chooses solid split_up =
+    let (right, starts) = chooses.split c split_up in
+    (right, starts,
+      λ id exists relied_on.
+        rw (chooses.types id)
+          (solid id true (chooses.marked id (omega only (exists, chooses.size)) relied_on) refl))
+
+-- ---- Splitting
+
+mod _ (c : Context) (id variant : ℕ) where
+  pub field_has_layout : (plan : Table) (count index : ℕ) (field : Written)
+      → Has plan id
+      → IsRight plan c
+      → HasFieldCount c (part_in plan id).ty variant count
+      → index < count
+      → IsField c (part_in plan id).ty variant index field
+      → HasLayout c field
+  field_has_layout plan _ index field exists right (definition, is_defined, counted) few is_field =
+      field_is_laid c (ty_of (part_in plan id).ty) (ty_of field) definition variant index
+        (right.parts id exists).0 is_defined (omega only (few, counted))
+        (as_field c (part_in plan id).ty variant index field is_field)
+
+  pub one_more_field : {old new : Table} (fields : Span) (index : ℕ) (part : Node)
+      → Adds old new
+      → id < fields.start
+      → (length old.parts ≡ fields.start + index) × (length old.parts < length new.parts)
+      → part_in new (length old.parts) ≡ part
+      → (part.parent ≡ id) × (part.variant ≡ variant) × (part.index ≡ index)
+      → IsField c (part_in old id).ty variant index part.ty
+      → Below index (FieldIsRight (with_fields old fields) c id variant)
+      → Below (index + 1) (FieldIsRight (with_fields new fields) c id variant)
+  one_more_field {old} {new} fields index part adds early (next, more) added placed is_field each =
+      let exists : id < length old.parts = omega only (early, next) in
+      let own : part_in new (fields.start + index) ≡ part = ap (part_in new) (sym next) ∙ added in
+      below_next (FieldIsRight (with_fields new fields) c id variant) index
+        (λ other less.
+          field_stays (with_fields old fields) (with_fields new fields)
+            (adding_refines adds 0).parts c id exists variant other refl (each other less))
+        (rw (own, adds.parts id exists) (omega only early, omega only (next, more), placed.0,
+            placed.1, placed.2, as_field c (part_in old id).ty variant index part.ty is_field))
+
+  pub are_all_fields : {first old new : Table} (fields : Span) (count : ℕ)
+      → Adds first old
+      → Adds old new
+      → Has first id
+      → HasFieldCount c (part_in first id).ty variant count
+      → fields.end ≡ fields.start + count
+      → Below count (FieldIsRight (with_fields old fields) c id variant)
+      → AreFieldsOf new c id variant fields
+  are_all_fields {first} {old} {new} fields count earlier adds exists counted last each =
+      let (definition, is_defined, many) = counted in
+      variant_stays (with_fields old fields) (with_fields new fields) (adding_refines adds 0).parts
+        c id (omega only (exists, earlier.more_parts)) variant refl refl (definition,
+          rw (earlier.parts id exists) is_defined, omega only (last, many),
+          λ index few. each index (omega only (few, last)))
+
+mod _ (c : Context) (id start : ℕ) where
+  abbrev pub AreVariants : Table → (count : ℕ) → Type 0
+  AreVariants plan count =
+      Below count λ variant. AreFieldsOf plan c id variant (span_in plan (start + variant))
+
+  pub one_more_variant : {old new : Table} (variant : ℕ)
+      → Adds old new
+      → Has old id
+      → length old.variants ≡ start + variant
+      → AreFieldsOf new c id variant (span_in new (length old.variants))
+      → AreVariants old variant
+      → AreVariants new (variant + 1)
+  one_more_variant {old} {new} variant adds exists next last each =
+      below_next (λ it. AreFieldsOf new c id it (span_in new (start + it))) variant
+        (λ other less.
+          let fields = span_in old (start + other) in
+          subst (AreFieldsOf new c id other) (sym (adds.variants _ (omega only (less, next)))) (
+            variant_stays (with_fields old fields) (with_fields new fields)
+              (adding_refines adds 0).parts c id exists other refl refl (each other less)))
+        (subst (λ position. AreFieldsOf new c id variant (span_in new position)) next last)
+
+  pub are_all_variants : {old new : Table} (count : ℕ)
+      → Adds old new
+      → Has old id
+      → IsRight old c
+      → CanSplit c (part_in old id) count
+      → length new.variants ≡ start + count
+      → AreVariants new count
+      → SplitIsRight (with_variants new start) c id
+  are_all_variants count adds exists right can last each = record {
+    definition = can.definition;
+    is_defined = rw (adds.parts id exists) can.is_defined;
+    is_plain = can.is_plain;
+    count = omega only (last, can.counted);
+    has_tag = λ several.
+        rw (adds.parts id exists)
+          ((right.parts id exists).2 (can.has_tag (omega only (several, last))));
+    each = λ variant few. each variant (omega only (few, last));
+  }
+
+-- ---- Fresh parts
+
+mod _ (plan : Table) (id : PartId) where
+  pub parent_is_fresh :
+      (part_in plan id).parent < id
+      → IsFresh (plan_of plan) id
+      → ((plan_of plan).variants (part_in plan id).parent ≡ 1)
+        × IsFresh (plan_of plan) (part_in plan id).parent
+  parent_is_fresh less (fresh_root _ top _) = absurd (omega only (less, top))
+  parent_is_fresh _ (fresh_field _ _ one above) = (one, above)
+
+  mod _ (c : Context) (exists : Has plan id) (right : IsRight plan c) where
+    pub field_is_fresh : (index : ℕ)
+        → (plan_of plan).variants id ≡ 1
+        → index < (plan_of plan).fields id 0
+        → IsFresh (plan_of plan) id
+        → IsFresh (plan_of plan) ((plan_of plan).first_field id 0 + index)
+    field_is_fresh index one few fresh =
+        let first : 0 < (plan_of plan).variants id = omega only one in
+        let it = (((right.parts id exists).1 first).each 0 first).3 index few in
+        fresh_field _ (omega only (it.0, it.2)) (ap (plan_of plan).variants it.2 ∙ one)
+          (subst (IsFresh (plan_of plan)) (sym it.2) fresh)
+
+pub root_has_storage : (plan : Table) (id : PartId)
+    → id ≤ (part_in plan id).parent
+    → IsFresh (plan_of plan) id
+    → (plan_of plan).root (part_in plan id).index ≡ some id
+root_has_storage _ _ _ (fresh_root _ _ found) = found
+root_has_storage _ _ top (fresh_field _ less _ _) = absurd (omega only (top, less))
+
+pub can_start : (plan : Table) (c : Context) (id : PartId)
+    → Has plan id
+    → IsPlanned plan c
+    → pieces (plan_of plan) id ≡ 0
+    → IsFresh (plan_of plan) id
+    → (part_in plan id).stays ≡ false
+    → (part_in plan id).is_blank ≡ false
+    → NeedsBytes c (ty_of (part_in plan id).ty)
+can_start plan _ id exists (_, starts, solid) whole fresh moves filled =
+    by_test (part_in plan id).view.is_viewed (λ viewed. solid id exists (rw viewed))
+      λ split_up. starts id exists (rw split_up at whole) fresh filled moves
+
+pub root_is_fresh : (plan : Table) (c : Context) (pointer id : ℕ)
+    → pointer < length plan.roots
+    → IsRight plan c
+    → (plan_of plan).root pointer ≡ some id
+    → IsFresh (plan_of plan) id
+root_is_fresh plan _ pointer id inside right found =
+    let (_, parent, index) = right.roots pointer inside id found in
+    fresh_root id (omega only parent) (ap (plan_of plan).root index ∙ found)

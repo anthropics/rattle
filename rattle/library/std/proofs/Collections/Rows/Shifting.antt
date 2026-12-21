@@ -1,156 +1,170 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Opening and closing a place in a column.
+-- A row that only gives its entries away.
 from RattleGenerated.Prelude use ThisTarget
-mod Shifting {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_front, at_take
-from Rattle.core.specs.Unsafe.Slot use IsOutside
+mod Taking {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_elements
+from Rattle.core.specs.Sequences.Slice use HasAt
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.specs.Collections.Nodes.Rows use KeepsAfter, KeepsBefore
-from native.List use drop, get_elem?, length, lengths, take
-from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
-from std.Path use ◌∙◌, ◌≡◌
+from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use drop_at, is_nil, take_at, takes_all
+from Rattle.std.crate.proofs.Collections.Rows.Holding {𝓁} use
+    by_slot, count_is, entry_is, holds, in_rows
+from Rattle.std.specs.Collections.Nodes.Rows use Columns, IsFullTo, Restarts, entries_in, skipping
+from native.List use drop, lengths, take
+from std.Path use refl, ◌≡◌
 
-mod _ {A : Type 0} where
-  at_dropped : (list : List A) (start i : ℕ) → get_elem? (drop start list) i ≡ get_elem? list (start + i)
-  at_dropped [] _ _ = grind only
-  at_dropped (_ ∷ _) zero _ = grind only
-  at_dropped (_ ∷ rest) (suc start) i = grind only (at_dropped rest start i)
+abbrev AreAlike : {K V : Type 0} (one other : Columns K V) → Type 0
+AreAlike one other = (one.keys ≡ other.keys) × (one.values ≡ other.values)
 
-  pub in_window : (list : List A) (start count i : ℕ)
-      → i < count
-      → get_elem? (take count (drop start list)) i ≡ get_elem? list (start + i)
-  in_window list start count i inside = at_take _ count i inside ∙ at_dropped list start i
+mod _ {K V : Type 0} (old new : Columns K V) (count : ℕ) where
+  abbrev Moves : (from to : ℕ) → Type 0
+  Moves from to = Restarts old.keys new.keys from to × Restarts old.values new.values from to
 
-  -- A list has been put together again, around a new part.
-  pub spliced : (list : List A) (start : ℕ) (part back : List A) (i : ℕ)
-      → start ≤ length list
-      → let found = get_elem? (take start list ++ (part ++ back)) i in
-        (i < start → found ≡ get_elem? list i)
-        × (start ≤ i → i < start + length part → found ≡ get_elem? part (i - start))
-        × (start + length part ≤ i → found ≡ get_elem? back (i - start - length part))
-  spliced list start part back i fits =
-      let front = take start list in
-      let count : length front ≡ start = grind only (lengths, fits) in
-      (λ early. at_front front _ i omega ∙ at_take list start i early,
-        λ past inside. at_back front _ i (i - start) omega ∙ at_front part back _ omega,
-        λ past. at_back front _ i (i - start) omega ∙ at_back part back (i - start) _ omega)
+  starts_later : Moves 0 count → AreAlike new (skipping old count)
+  starts_later (keys, values) =
+      (same_elements new.keys (drop count old.keys) (λ i. grind only (by_slot, keys i)),
+        same_elements new.values (drop count old.values) (λ i. grind only (by_slot, values i)))
 
-  -- A list has been split in two, and both parts have changed.
-  rejoined : (old new front back : List A) (middle : ℕ)
-      → length front ≡ middle → new ≡ front ++ back
-      → (i : ℕ)
-      → (i < middle → (get_elem? new i ≡ get_elem? front i) × (get_elem? (take middle old) i ≡ get_elem? old i))
-        × (middle ≤ i
-          → (get_elem? new i ≡ get_elem? back (i - middle))
-            × (get_elem? (drop middle old) (i - middle) ≡ get_elem? old i))
-  rejoined old new front back middle size is i =
-      (λ early. (rw is (at_front front back i omega), at_take old middle i early),
-        λ past.
-          (rw is (at_back front back i (i - middle) omega), grind only (past, at_dropped old middle (i - middle))))
+  starts_earlier : Moves count 0 → AreAlike old (skipping new count)
+  starts_earlier (keys, values) =
+      (same_elements old.keys (drop count new.keys) (λ i. grind only (by_slot, keys (count + i))),
+        same_elements old.values (drop count new.values) (λ i. grind only (by_slot, values (count + i))))
 
-  -- The part takes the place of as many items.
-  overwritten : (old new part : List A) (start count i : ℕ)
-      → start + count ≤ length old → length part ≡ count
-      → new ≡ take start old ++ part ++ drop (start + count) old
-      → (IsOutside i start count → get_elem? new i ≡ get_elem? old i)
-        × (start ≤ i → i < start + count → get_elem? new i ≡ get_elem? part (i - start))
-  overwritten old new part start count i fits size is =
-      let back = drop (start + count) old in
-      let regrouped = is ∙ append_assoc (take start old) part back in
-      let (before, inside, after) = spliced old start part back i omega in
-      (grind only (regrouped, size, before, after, at_dropped old (start + count) (i - start - count)),
-        grind only (regrouped, size, inside))
+also_full : {K V : Type 0} {one other : Columns K V} {len count : ℕ}
+    → IsFullTo one len → AreAlike other one → count ≡ len → IsFullTo other count
+also_full full (keys, values) is = rw (keys, values, is) full
 
-  -- One item has been split off, and replaced.
-  around : (old new part : List A) (index : ℕ)
-      → index < length old → length part ≡ 1 → new ≡ take index old ++ (part ++ drop 1 (drop index old))
-      → KeepsBefore old new index × KeepsAfter old new index
-  around old new part index inside size is =
-      let back = drop 1 (drop index old) in
-      ((grind only (lengths, inside, size, is),
-          λ i early. grind only (is, (spliced old index part back i omega).0 early)),
-        λ i late. grind only (is, size, late, (spliced old index part back i omega).2,
-          at_dropped (drop index old) 1 (i - index - 1), at_dropped old index (i - index)))
+same_entries : {K V : Type 0} (one other : Columns K V) → AreAlike one other → (len : ℕ)
+    → entries_in one len ≡ entries_in other len
+unfolding entries_in
+same_entries _ _ (keys, values) _ = rw (keys, values) refl
 
--- ---- A chunk
+pub collections-btree_map-row-impl-Taking-K-V-take_all-invariant_of-result :
+    needs.collections-btree_map-row-impl-Taking-K-V-take_all-invariant_of-result-goal
+collections-btree_map-row-impl-Taking-K-V-take_all-invariant_of-result _ it =
+    let own = it.fields_of-self in
+    let moves = it.move_start.ensures in
+    let same = starts_later it.replace-block.result it.borrow-move_start.new _ (moves.keys, moves.values) in
+    record {
+      is_sized = grind;
+      is_current = grind;
+      is_full =
+          also_full {one = skipping own.block own.next} {other = it.borrow-move_start.new}
+            it.invariant_of-self.is_full (grind same) grind;
+    }
 
-pub collections-btree_map-shifting-take-returns-clause-gives :
-    needs.collections-btree_map-shifting-take-returns-clause-gives-goal
-collections-btree_map-shifting-take-returns-clause-gives g it i _ inside =
-    grind (in_window it.args.slots.old it.args.start g.N i)
+pub collections-btree_map-row-impl-Taking-K-V-take_all-returns :
+    needs.collections-btree_map-row-impl-Taking-K-V-take_all-returns-goal
+collections-btree_map-row-impl-Taking-K-V-take_all-returns _ it =
+    let moves = it.move_start.ensures in
+    let same = starts_later it.replace-block.result it.borrow-move_start.new _ (moves.keys, moves.values) in
+    let own = it.fields_of-self in
+    grind (same_entries it.borrow-move_start.new (skipping own.block own.next) (grind same) (own.end - own.next))
 
-pub collections-btree_map-shifting-take-returns-clause-keeps :
-    needs.collections-btree_map-shifting-take-returns-clause-keeps-goal
-collections-btree_map-shifting-take-returns-clause-keeps g it i =
-    (overwritten it.args.slots.old it.args.slots.new it.chunk_at_mut.result.new it.args.start g.N i it.requires grind
-      grind).0
+pub collections-btree_map-row-impl-Taking-K-V-take_all-returns-clause-empties :
+    needs.collections-btree_map-row-impl-Taking-K-V-take_all-returns-clause-empties-goal
+collections-btree_map-row-impl-Taking-K-V-take_all-returns-clause-empties _ it = is_nil it.args.self.new (grind in_rows)
 
-pub collections-btree_map-shifting-put-returns-clause-gains :
-    needs.collections-btree_map-shifting-put-returns-clause-gains-goal
-collections-btree_map-shifting-put-returns-clause-gains g it i =
-    let slots = it.args.slots in
-    grind (overwritten slots.old slots.new it.args.chunk it.args.start g.N i it.requires grind grind).1
+pub collections-btree_map-row-impl-Taking-K-V-2-new-invariant_of-result :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-new-invariant_of-result-goal
+collections-btree_map-row-impl-Taking-K-V-2-new-invariant_of-result _ it =
+    let own = it.fields_of-row in
+    let moves = it.move_start.ensures in
+    let same = starts_earlier it.replace-block.result it.borrow-move_start.new _ (moves.keys, moves.values) in
+    record {
+      is_sized = grind;
+      is_full =
+          also_full {one = own.block} {other = skipping it.borrow-move_start.new _} it.invariant_of-row.is_full
+            (grind same) grind;
+    }
 
-pub collections-btree_map-shifting-put-returns-clause-keeps :
-    needs.collections-btree_map-shifting-put-returns-clause-keeps-goal
-collections-btree_map-shifting-put-returns-clause-keeps g it i =
-    (overwritten it.args.slots.old it.args.slots.new it.args.chunk it.args.start g.N i it.requires grind grind).0
+pub collections-btree_map-row-impl-Taking-K-V-2-new-returns :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-new-returns-goal
+collections-btree_map-row-impl-Taking-K-V-2-new-returns _ it =
+    let moves = it.move_start.ensures in
+    let same = starts_earlier it.replace-block.result it.borrow-move_start.new _ (moves.keys, moves.values) in
+    let own = it.fields_of-row in
+    grind (same_entries own.block (skipping it.borrow-move_start.new own.start) (grind same) own.len)
 
--- ---- One large slot
+pub collections-btree_map-row-impl-Taking-K-V-2-is_empty-returns :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-is_empty-returns-goal
+collections-btree_map-row-impl-Taking-K-V-2-is_empty-returns _ it =
+    let own = it.fields_of-self in
+    grind (count_is (skipping own.block own.next) _ it.invariant_of-self.is_full)
 
-pub collections-btree_map-shifting-carry_across-returns-clause-gains :
-    needs.collections-btree_map-shifting-carry_across-returns-clause-gains-goal
-collections-btree_map-shifting-carry_across-returns-clause-gains _ it i past inside =
-    let args = it.args in
-    let parts = it.split_at_mut-2.result in
-    grind (lengths, spliced args.target.old args.to parts.0.new parts.1.new i omega,
-      in_window args.source.old args.from 1 (i - args.to) omega)
+pub collections-btree_map-row-impl-Taking-K-V-2-take_first-take-requires :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_first-take-requires-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_first-take-requires _ it =
+    grind (in_rows, by_slot, it.invariant_of-self.is_full.2 0)
 
-pub collections-btree_map-shifting-carry_across-returns-clause-source :
-    needs.collections-btree_map-shifting-carry_across-returns-clause-source-goal
-collections-btree_map-shifting-carry_across-returns-clause-source _ it =
-    around it.args.source.old it.args.source.new it.split_at_mut-4.result.0.new it.args.from it.requires.0
-      (grind lengths) grind
+pub collections-btree_map-row-impl-Taking-K-V-2-take_first-take-2-requires :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_first-take-2-requires-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_first-take-2-requires _ it =
+    grind (in_rows, by_slot, it.invariant_of-self.is_full.3 0)
 
-pub collections-btree_map-shifting-carry_across-returns-clause-target :
-    needs.collections-btree_map-shifting-carry_across-returns-clause-target-goal
-collections-btree_map-shifting-carry_across-returns-clause-target _ it =
-    around it.args.target.old it.args.target.new it.split_at_mut-2.result.0.new it.args.to it.requires.1
-      (grind lengths) grind
+pub collections-btree_map-row-impl-Taking-K-V-2-take_first-invariant_of-self :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_first-invariant_of-self-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_first-invariant_of-self _ it =
+    let (_, _, keys, values) = it.invariant_of-self.is_full in
+    record {
+      is_sized = grind in_rows;
+      is_full =
+          (grind in_rows, grind in_rows, λ i. grind (in_rows, by_slot, keys (i + 1)),
+            λ i. grind (in_rows, by_slot, values (i + 1)));
+    }
 
-pub collections-btree_map-shifting-carry-returns-then-is_up-clause-gains :
-    needs.collections-btree_map-shifting-carry-returns-then-is_up-clause-gains-goal
-collections-btree_map-shifting-carry-returns-then-is_up-clause-gains _ it i past inside =
-    let args = it.args in
-    let parts = it.split_at_mut-before.result in
-    let at = rejoined args.slots.old args.slots.new parts.0.new parts.1.new args.to (grind lengths) grind in
-    grind (at i, at args.from, it.carry_across.ensures.gains 0)
+pub collections-btree_map-row-impl-Taking-K-V-2-take_first-returns :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_first-returns-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_first-returns g it =
+    let own = it.fields_of-self in
+    let block = skipping own.block own.next in
+    let len = own.end - own.next in
+    let full = it.invariant_of-self.is_full in
+    let count = count_is block len full in
+    let rest =
+      holds (skipping it.borrow-slots_mut.new (own.next + 1)) (drop 1 it.args.self.old)
+        λ i inside. grind (by_slot, count, entry_is block len full (i + 1)) in
+    let entry : g.K.Value × g.V.Value = (it.take.result, it.take-2.result) in
+    let at : HasAt it.args.self.old 0 entry = grind (by_slot, count, entry_is block len full 0) in
+    grind (lengths, count, rest, drop_at it.args.self.old 0 entry at)
 
-pub collections-btree_map-shifting-carry-returns-then-is_up-clause-keeps :
-    needs.collections-btree_map-shifting-carry-returns-then-is_up-clause-keeps-goal
-collections-btree_map-shifting-carry-returns-then-is_up-clause-keeps _ it i not_to not_from =
-    let args = it.args in
-    let parts = it.split_at_mut-before.result in
-    let at = rejoined args.slots.old args.slots.new parts.0.new parts.1.new args.to (grind lengths) grind in
-    let moved = it.carry_across.ensures in
-    grind (at i, (moved.source.0).1 i, moved.source.1 i, moved.target.1 (i - args.to))
+pub collections-btree_map-row-impl-Taking-K-V-2-take_last-take-requires :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_last-take-requires-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_last-take-requires _ it =
+    let own = it.fields_of-self in
+    grind (in_rows, by_slot, it.invariant_of-self.is_full.2 (own.end - own.next - 1))
 
-pub collections-btree_map-shifting-carry-returns-clause-gains :
-    needs.collections-btree_map-shifting-carry-returns-clause-gains-goal
-collections-btree_map-shifting-carry-returns-clause-gains _ it i past inside =
-    let args = it.args in
-    let parts = it.split_at_mut-before-2.result in
-    let at = rejoined args.slots.old args.slots.new parts.0.new parts.1.new args.from (grind lengths) grind in
-    grind (at i, at args.from, it.carry_across-2.ensures.gains args.to)
+pub collections-btree_map-row-impl-Taking-K-V-2-take_last-take-2-requires :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_last-take-2-requires-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_last-take-2-requires _ it =
+    let own = it.fields_of-self in
+    grind (in_rows, by_slot, it.invariant_of-self.is_full.3 (own.end - own.next - 1))
 
-pub collections-btree_map-shifting-carry-returns-clause-keeps :
-    needs.collections-btree_map-shifting-carry-returns-clause-keeps-goal
-collections-btree_map-shifting-carry-returns-clause-keeps _ it i not_to not_from =
-    let args = it.args in
-    let parts = it.split_at_mut-before-2.result in
-    let at = rejoined args.slots.old args.slots.new parts.0.new parts.1.new args.from (grind lengths) grind in
-    let moved = it.carry_across-2.ensures in
-    grind (at i, (moved.target.0).1 i, moved.target.1 i, moved.source.1 (i - args.from))
+pub collections-btree_map-row-impl-Taking-K-V-2-take_last-invariant_of-self :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_last-invariant_of-self-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_last-invariant_of-self _ it =
+    let (_, _, keys, values) = it.invariant_of-self.is_full in
+    record {
+      is_sized = grind in_rows;
+      is_full =
+          (grind in_rows, grind in_rows, λ i. grind (in_rows, by_slot, keys i),
+            λ i. grind (in_rows, by_slot, values i));
+    }
+
+pub collections-btree_map-row-impl-Taking-K-V-2-take_last-returns :
+    needs.collections-btree_map-row-impl-Taking-K-V-2-take_last-returns-goal
+collections-btree_map-row-impl-Taking-K-V-2-take_last-returns g it =
+    let own = it.fields_of-self in
+    let block = skipping own.block own.next in
+    let len = own.end - own.next in
+    let full = it.invariant_of-self.is_full in
+    let count = count_is block len full in
+    let rest =
+      holds (skipping it.borrow-slots_mut.new own.next) (take (len - 1) it.args.self.old)
+        λ i inside. grind (by_slot, count, entry_is block len full i) in
+    let entry : g.K.Value × g.V.Value = (it.take.result, it.take-2.result) in
+    let at : HasAt it.args.self.old (len - 1) entry =
+      grind (by_slot, count, entry_is block len full (len - 1)) in
+    grind (lengths, count, rest, take_at it.args.self.old (len - 1) entry at, takes_all it.args.self.old len)

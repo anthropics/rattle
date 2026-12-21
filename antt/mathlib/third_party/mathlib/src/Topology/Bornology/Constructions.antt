@@ -1,361 +1,271 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bornology structure on products and subtypes
+-- # Locally bounded maps
 --
--- In this file we define `Bornology` and `BoundedSpace` instances on `α × β`, `(i : _) → X i`, and
--- `Subtype λ x. p x`. We also prove basic lemmas about `cobounded` and `Bornology.IsBounded`
--- on these types.
+-- This file defines locally bounded maps between bornologies.
+--
+-- We use the `DFunLike` design, so each type of morphisms has a companion class which is meant to
+-- be satisfied by itself and all stricter types.
+--
+-- ## Types of morphisms
+--
+-- * `LocallyBoundedMap`: Locally bounded maps. Maps which preserve boundedness.
+--
+-- ## Classes
+--
+-- * `LocallyBoundedMapClass`
 
-from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative, Multiplicative-coded
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Filter.Basic use Filter-complete_lattice
-from mathlib.Order.Filter.Cofinite use cofinite
-from mathlib.Order.Filter.Defs use Filter-coded, Filter-has_bot, Filter-partial_order
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Order.Filter.Defs use Filter-coded, Filter-partial_order
 use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, Subtype, by_em, false-∨, law, logic, or_elim, or_inl, or_inr, refl, subst, Π_congr, Ω,
-    ↔-false, ∃, ∅, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤◌
+    Coded, CoeFun, El-coded, Enc, Mere, ap, back, by_prf, codes, obtain, out_eq, refl, sym, Π_coded,
+    Σ_coded, Ω, ↔_mpr, ≡_mere, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order, OrderDual,
-    Set, Set-Elem-sort, Set-has_empty_collection, i_sup-le, le_trans, set_of, ◌''◌, ◌×ˢ◌, ◌ᵒᵈ
-from mathlib.Topology.Bornology.Basic use
-    Bornology, BoundedSpace, OrderDual-has_bornology, cobounded
-use std.Logic.Iff
-
+    FunLike, Inhabited, Injective, PartialOrder-to_preorder, Preorder-to_le, Set, Surjective,
+    ge_of_eq, id, le_of_eq, le_trans, ◌''◌, ◌∘◌, ⟦◌⟧⟨◌⟩
+from mathlib.Topology.Bornology.Basic use Bornology, cobounded
 pub mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use
-      IsBounded, cobounded-eq-bot, cobounded-eq-bot_iff, via_order_dual
-  pub from mathlib.Topology.MetricSpace.Pseudo.DefsCasts.Bornology use
-      via_additive, via_multiplicative
-  unfoldable pub from mathlib.Topology.Bornology.Basic.Bornology use IsBoundedᵖ, IsCoboundedᵖ
-
-  pub mod IsBounded where
-    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use all, def, empty, subset, univ
-
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded, comap-cobounded-le_iff
 mod Filter where
-  pub from mathlib.Order.Filter.Cofinite.Filter use comap-cofinite-le, coprod-cofinite
-  pub from mathlib.Order.Filter.Defs.Filter use comap, coprod
-  pub from mathlib.Order.Filter.Map.Filter use comap-bot, comap_mono, compl-mem-comap
-  pub from mathlib.Order.Filter.Pi.Filter use compl-mem-coprodᵢ, coprodᵢ-bot
-  pub from mathlib.Order.Filter.Prod.Filter use compl-mem-coprod, coprod-bot, coprod_mono
-  unfoldable pub from mathlib.Order.Filter.Pi.Filter use coprodᵢ
+  pub from mathlib.Order.Filter.Defs.Filter use comap
+  pub from mathlib.Order.Filter.Map.Filter use comap-comap, comap-id, comap_mono
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Basic use id
 
-pub mod Multiplicative where
-  unfoldable pub from mathlib.Algebra.Group.TypeTags.Basic.Multiplicative use coded
+-- The type of bounded maps from `α` to `β`, the maps which send a bounded set to a bounded set.
+pub record LocallyBoundedMap {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃borα : Bornology α⦄
+    ⦃borβ : Bornology β⦄ : Type (ℓ ⊔ κ) where
+  -- The function underlying a locally bounded map
+  pub to_fun : α → β
+  -- The pullback of the `cobounded` filter under the function is contained in the
+  -- cobounded filter. Equivalently, the function maps bounded sets to bounded sets.
+  pub comap_cobounded_le'' : Filter.comap to_fun (cobounded β) ≤ cobounded α
 
-pub mod OrderDual where
-  pub from mathlib.Topology.Bornology.Basic.OrderDual use has_bornology
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Image.Set use image-univ
-  pub from mathlib.Data.Set.Operations.Set use pi, range
-  pub from mathlib.Data.Set.Prod.Set use
-      empty-prod, eval-image-univ-pi, eval-image-univ-pi-subset, fst-image-prod,
-      fst-image-prod-subset, prod-empty, snd-image-prod, snd-image-prod-subset,
-      univ-pi-Nonempty_iff, univ-pi-eq-empty_iff
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, ne-empty
-    pub from mathlib.Data.Set.Prod.Set.Nonempty use fst, prod, snd
-
-pub mod Subtype where
-  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
-
-pub mod Prod where
+pub mod LocallyBoundedMap where
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄
       ⦃borβ : Bornology β⦄ where
-    pub bornology-le-cofinite : Filter.coprod (cobounded α) (cobounded β) ≤ cofinite
-    bornology-le-cofinite =
-        rw (← Filter.coprod-cofinite) (Filter.coprod_mono borα.le_cofinite' borβ.le_cofinite')
+    instance pub coded : Coded (LocallyBoundedMap α β)
+    coded = hlevel codes
 
-    instance abbrev pub bornology : Bornology (α × β)
-    bornology = record {
-      cobounded = Filter.coprod (cobounded α) (cobounded β);
-      le_cofinite' = bornology-le-cofinite;
+    pub comap-cobounded-le' :
+        (f : LocallyBoundedMap α β) → Filter.comap f.to_fun (cobounded β) ≤ cobounded α
+    comap-cobounded-le' f = f.comap_cobounded_le''
+
+pub from LocallyBoundedMap use coded as LocallyBoundedMap-coded
+
+-- `LocallyBoundedMapClass F α β` states that `F` is a type of bounded maps.
+pub record LocallyBoundedMapClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ)
+    ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄ ⦃flF : FunLike F α β⦄ : Type ℓ where
+  -- The pullback of the `cobounded` filter under the function is contained in the
+  -- cobounded filter. Equivalently, the function maps bounded sets to bounded sets.
+  pub comap_cobounded_le' : (f : F) → Filter.comap ⟦ f ⟧⟨ flF ⟩ (cobounded β) ≤ cobounded α
+
+abbrev pub LocallyBoundedMapClassᵖ {ℓ κ μ} :
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄
+    ⦃flF : FunLike F α β⦄
+    → Ω
+LocallyBoundedMapClassᵖ F α β = ⟪ LocallyBoundedMapClass F α β ⟫
+
+pub mod LocallyBoundedMapClass where
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄
+      ⦃flF : FunLike F α β⦄ where
+    instance abbrev pub encodes : Enc (LocallyBoundedMapClass F α β)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (LocallyBoundedMapClass F α β)
+    mere = Root.mere λ x _ _. x
+
+    pub mk : (comap_cobounded_le : (f : F) → Filter.comap ⟦ f ⟧⟨ flF ⟩ (cobounded β) ≤ cobounded α)
+        → LocallyBoundedMapClass F α β
+    mk comap_cobounded_le = record { comap_cobounded_le' = comap_cobounded_le }
+
+pub from LocallyBoundedMapClass use
+    encodes as LocallyBoundedMapClass-encodes, mere as LocallyBoundedMapClass-mere
+
+pub comap-cobounded-le {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+    ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄ ⦃a : FunLike F α β⦄ ⦃i : LocallyBoundedMapClass F α β⦄
+    (f : F)
+    → Filter.comap ⟦ f ⟧⟨ a ⟩ (cobounded β) ≤ cobounded α
+comap-cobounded-le ⦃i⦄ = i.comap_cobounded_le'
+
+pub mod Bornology where
+  pub mod IsBounded where
+    pub image {ℓ κ μ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        ⦃flF : FunLike F α β⦄ ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄
+        ⦃lbmF : LocallyBoundedMapClass F α β⦄ (f : F) {s : Set α} (hs : IsBounded s)
+        → IsBounded (⟦ f ⟧⟨ flF ⟩ '' s)
+    image f hs = grind (comap-cobounded-le, comap-cobounded-le_iff)
+
+pub mod LocallyBoundedMapClass where
+  -- Turn an element of a type `F` satisfying `LocallyBoundedMapClass F α β` into an actual
+  -- `LocallyBoundedMap`.
+  unfoldable pub to_locally_bounded_map {ℓ κ μ} :
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄ ⦃borα : Bornology α⦄
+      ⦃borβ : Bornology β⦄ ⦃lbmF : LocallyBoundedMapClass F α β⦄ (f : F)
+      → LocallyBoundedMap α β
+  to_locally_bounded_map ⦃flF⦄ ⦃lbmF⦄ f = record {
+    to_fun = ⟦ f ⟧⟨ flF ⟩;
+    comap_cobounded_le'' = lbmF.comap_cobounded_le' f;
+  }
+
+pub mod LocallyBoundedMap where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄
+      ⦃borβ : Bornology β⦄ where
+    pub fun_like-coe-Injective : Injective λ (f : LocallyBoundedMap α β). f.to_fun
+    fun_like-coe-Injective = Injective.fold λ f _ h i. record {
+      to_fun = h i;
+      comap_cobounded_le'' = rw (back h i) f.comap_cobounded_le'';
     }
 
-pub from Prod use bornology as Prod-bornology
+    instance abbrev pub fun_like : FunLike (LocallyBoundedMap α β) α β
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
 
-pub mod Pi where
-  instance abbrev pub bornology {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃borX : (i : ι) → Bornology (X i)⦄
-      → Bornology ((i : ι) → X i)
-  bornology {X} ⦃borX⦄ = record {
-    cobounded = Filter.coprodᵢ λ i. cobounded (X i);
-    le_cofinite' =
-        unfold Filter.coprodᵢ in
-        i_sup-le λ x.
-          le_trans
-            (Monotone.unfold Filter.comap_mono (cobounded (X x)) cofinite (borX x).le_cofinite')
-            (Filter.comap-cofinite-le (Function.eval x));
-  }
+    instance pub locally_bounded_map_class : LocallyBoundedMapClass (LocallyBoundedMap α β) α β
+    unfolding DFunLike.coe
+    locally_bounded_map_class = LocallyBoundedMapClass.mk λ f. f.comap_cobounded_le''
 
-pub from Pi use bornology as Pi-bornology
+    instance abbrev pub fun_like-coe : CoeFun (LocallyBoundedMap α β)
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
 
-pub mod Bornology where
-  -- Inverse image of a bornology.
-  abbrev pub induced {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borβ : Bornology β⦄ (f : α → β)
-      → Bornology α
-  induced {β} ⦃borβ⦄ f = record {
-    cobounded = Filter.comap f (cobounded β);
-    le_cofinite' =
-        unfold law in
-        le_trans
-          (Monotone.unfold (Filter.comap_mono {m = f}) (cobounded β) cofinite borβ.le_cofinite')
-          (Filter.comap-cofinite-le f);
-  }
+    pub ext : {f g : LocallyBoundedMap α β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
 
-pub mod Subtype where
-  instance abbrev pub bornology {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {p : α → Ω} → Bornology (Subtype p)
-  bornology = Bornology.induced λ a. a.0
+    pub ext_iff : {f g : LocallyBoundedMap α β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    ext_iff = (λ h a. ap (λ k. ⟦ k ⟧ a) h, ext)
 
-pub from Subtype use bornology as Subtype-bornology
+    -- Copy of a `LocallyBoundedMap` with a new `to_fun` equal to the old one.
+    unfoldable pub copy :
+        (f : LocallyBoundedMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → LocallyBoundedMap α β
+    copy f f' h = record {
+      to_fun = f';
+      comap_cobounded_le'' = unfold DFunLike.coe in rw (out_eq h) f.comap_cobounded_le'';
+    }
 
--- ### Bounded sets in `α × β`
+    pub coe-copy : (f : LocallyBoundedMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    unfolding DFunLike.coe copy
+    coe-copy f f' h = refl
 
-pub mod Bornology where
-  pub cobounded-prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄
-      ⦃borβ : Bornology β⦄
-      → cobounded (α × β) ≡ Filter.coprod (cobounded α) (cobounded β)
-  cobounded-prod = refl
+    pub copy-eq : (f : LocallyBoundedMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    unfolding DFunLike.coe copy
+    copy-eq f f' h = DFunLike.ext' (out_eq h)
 
-  pub mod IsBounded where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄
-        ⦃borβ : Bornology β⦄ where
-      pub image-fst-and-snd : {s : Set (α × β)}
-          → IsBounded ((λ a. a.0) '' s) × IsBounded ((λ a. a.1) '' s) ↔ IsBounded s
-      image-fst-and-snd =
-          Iff.trans (Iff.and def def) (Iff.trans (Iff.symm Filter.compl-mem-coprod) (Iff.symm def))
+    -- Construct a `LocallyBoundedMap` from the fact that the function maps bounded sets to bounded
+    -- sets.
+    unfoldable pub of_map_bounded :
+        (f : α → β) (h : (s : Set α) → Bornology.IsBounded s → Bornology.IsBounded (f '' s))
+        → LocallyBoundedMap α β
+    of_map_bounded f h = record {
+      to_fun = f;
+      comap_cobounded_le'' = ↔_mpr Bornology.comap-cobounded-le_iff h;
+    }
 
-      pub image-fst : {s : Set (α × β)} (hs : IsBounded s) → IsBounded ((λ a. a.0) '' s)
-      image-fst hs = grind image-fst-and-snd
+    pub coe-of_map_bounded :
+        (f : α → β) {h : (s : Set α) → Bornology.IsBounded s → Bornology.IsBounded (f '' s)}
+        → ⟦ of_map_bounded f h ⟧ ≡ f
+    unfolding DFunLike.coe of_map_bounded
+    coe-of_map_bounded f = refl
 
-      pub image-snd : {s : Set (α × β)} (hs : IsBounded s) → IsBounded ((λ a. a.1) '' s)
-      image-snd hs = grind image-fst-and-snd
+    pub of_map_bounded_apply :
+        (f : α → β) {h : (s : Set α) → Bornology.IsBounded s → Bornology.IsBounded (f '' s)} (a : α)
+        → ⟦ of_map_bounded f h ⟧ a ≡ f a
+    unfolding DFunLike.coe of_map_bounded
+    of_map_bounded_apply f a = refl
 
-      pub fst_of_prod :
-          {s : Set α} {t : Set β} (h : IsBounded (s ×ˢ t)) (ht : Set.Nonempty t) → IsBounded s
-      fst_of_prod h ht = grind (image-fst, Set.fst-image-prod)
+  -- `id` as a `LocallyBoundedMap`.
+  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ → LocallyBoundedMap α α
+  id α = record { to_fun = Root.id; comap_cobounded_le'' = le_of_eq Filter.comap-id }
 
-      pub snd_of_prod :
-          {s : Set α} {t : Set β} (h : IsBounded (s ×ˢ t)) (hs : Set.Nonempty s) → IsBounded t
-      snd_of_prod h hs = grind (image-snd, Set.snd-image-prod)
+  instance abbrev pub inhabited {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ → Inhabited (LocallyBoundedMap α α)
+  inhabited α = record { default = id α }
 
-      pub prod : {s : Set α} {t : Set β} (hs : IsBounded s) (ht : IsBounded t) → IsBounded (s ×ˢ t)
-      prod {s} {t} hs ht =
-          image-fst-and-snd.0
-            (subset hs (Set.fst-image-prod-subset s t), subset ht (Set.snd-image-prod-subset s t))
+  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ → ⟦ id α ⟧ ≡ Root.id
+  unfolding DFunLike.coe id
+  coe-id α = refl
 
-      pub prod_of_Nonempty : {s : Set α} {t : Set β} (hne : Set.Nonempty (s ×ˢ t))
-          → IsBounded (s ×ˢ t) ↔ IsBounded s × IsBounded t
-      prod_of_Nonempty hne =
-          (λ h. (fst_of_prod h (Set.Nonempty.snd hne), snd_of_prod h (Set.Nonempty.fst hne)),
-            λ h. prod h.0 h.1)
+  pub id_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+  unfolding DFunLike.coe id
+  id_apply a = refl
 
-  pub is_bounded-prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄
-      ⦃borβ : Bornology β⦄ {s : Set α} {t : Set β}
-      → IsBounded (s ×ˢ t) ↔ s ≡ ∅ ∨₁ t ≡ ∅ ∨₁ IsBounded s × IsBounded t
-  is_bounded-prod {s} {t} =
-      or_elim (Set.eq-empty-or-Nonempty s)
-        (λ h. rw h (simp (Set.empty-prod, IsBounded.empty, logic) tt))
-        λ hs.
-          or_elim (Set.eq-empty-or-Nonempty t)
-            (λ h. rw h (simp (Set.prod-empty, IsBounded.empty, logic) tt))
-            λ ht.
-              simp (IsBounded.prod_of_Nonempty (Set.Nonempty.prod hs ht),
-                  ↔-false (Set.Nonempty.ne-empty hs), ↔-false (Set.Nonempty.ne-empty ht), false-∨,
-                  logic)
-                tt
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄ ⦃borγ : Bornology γ⦄ (f : LocallyBoundedMap β γ)
+      (g : LocallyBoundedMap α β) where
+    -- Composition of `LocallyBoundedMap`s as a `LocallyBoundedMap`.
+    unfoldable pub comp : LocallyBoundedMap α γ
+    comp = record {
+      to_fun = ⟦ f ⟧ ∘ ⟦ g ⟧;
+      comap_cobounded_le'' =
+          unfold DFunLike.coe in
+          le_trans (ge_of_eq Filter.comap-comap) (
+            le_trans
+              (Monotone.unfold Filter.comap_mono (Filter.comap f.to_fun (cobounded γ)) (cobounded β)
+                f.comap_cobounded_le'')
+              g.comap_cobounded_le'');
+    }
 
-  pub mod IsBounded where
-    pub prod_self {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α}
-        → IsBounded (s ×ˢ s) ↔ IsBounded s
-    prod_self {s} =
-        (λ b.
-            or_elim (Set.eq-empty-or-Nonempty s) (λ e. rw e empty)
-              λ hs. ((prod_of_Nonempty (Set.Nonempty.prod hs hs)).0 b).0,
-          λ b.
-            or_elim (Set.eq-empty-or-Nonempty s) (λ e. rw (e, Set.prod-empty) empty)
-              λ hs. (prod_of_Nonempty (Set.Nonempty.prod hs hs)).1 (b, b))
+    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    unfolding DFunLike.coe comp
+    coe-comp = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃borX : (i : ι) → Bornology (X i)⦄ where
-    -- ### Bounded sets in `(i : _) → X i`
+    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+    unfolding DFunLike.coe comp
+    comp_apply a = refl
 
-    pub cobounded-pi : cobounded ((i : ι) → X i) ≡ Filter.coprodᵢ λ i. cobounded (X i)
-    cobounded-pi = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub comp_assoc {μ ν} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃borα : Bornology α⦄
+        ⦃borβ : Bornology β⦄ ⦃borγ : Bornology γ⦄ ⦃borδ : Bornology δ⦄ (f : LocallyBoundedMap γ δ)
+        (g : LocallyBoundedMap β γ) (h : LocallyBoundedMap α β)
+        → comp (comp f g) h ≡ comp f (comp g h)
+    unfolding DFunLike.coe comp
+    comp_assoc f g h = refl
 
-    pub forall_IsBounded-image-eval_iff :
-        {s : Set ((i : ι) → X i)} → ((i : ι) → IsBounded (Function.eval i '' s)) ↔ IsBounded s
-    forall_IsBounded-image-eval_iff =
-        Iff.trans (Π_congr λ i. IsBounded.def)
-          (Iff.trans (Iff.symm Filter.compl-mem-coprodᵢ) (Iff.symm IsBounded.def))
+    mod _ ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄ (f : LocallyBoundedMap α β) where
+      pub comp-id : comp f (id α) ≡ f
+      unfolding DFunLike.coe comp id
+      comp-id = refl
 
-  pub mod IsBounded where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-        ⦃borX : (i : ι) → Bornology (X i)⦄ where
-      pub image-eval :
-          {s : Set ((i : ι) → X i)} (hs : IsBounded s) (i : ι) → IsBounded (Function.eval i '' s)
-      image-eval hs i = forall_IsBounded-image-eval_iff.1 hs i
+      pub id-comp : comp (id β) f ≡ f
+      unfolding DFunLike.coe comp id
+      id-comp = refl
 
-      pub pi :
-          {S : (i : ι) → Set (X i)} (h : (i : ι) → IsBounded (S i)) → IsBounded (Set.pi Set.univ S)
-      pi h = grind (forall_IsBounded-image-eval_iff, subset, Set.eval-image-univ-pi-subset)
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄
+        ⦃borγ : Bornology γ⦄ where
+      pub cancel_right :
+          {g₁ g₂ : LocallyBoundedMap β γ} {f : LocallyBoundedMap α β} (hf : Surjective ⟦ f ⟧)
+          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
+      cancel_right {g₁} {g₂} {f} hf =
+          (λ h. ext λ b.
+              obtain (Surjective.unfold hf b)
+                λ a e. rw (← e) (sym (comp_apply g₁ f a) ∙ ap (λ k. ⟦ k ⟧ a) h ∙ comp_apply g₂ f a),
+            ap λ k. comp k f)
 
-    pub pi_of_Nonempty {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-        ⦃borX : (i : ι) → Bornology (X i)⦄ {S : (i : ι) → Set (X i)}
-        (hne : Set.Nonempty (Set.pi Set.univ S))
-        → IsBounded (Set.pi Set.univ S) ↔ ((i : ι) → IsBounded (S i))
-    pi_of_Nonempty hne =
-        (λ H i.
-            subst IsBounded (Set.eval-image-univ-pi hne) (forall_IsBounded-image-eval_iff.1 H i),
-          pi)
+      pub cancel_left :
+          {g : LocallyBoundedMap β γ} {f₁ f₂ : LocallyBoundedMap α β} (hg : Injective ⟦ g ⟧)
+          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
+      cancel_left {g} {f₁} {f₂} hg =
+          (λ h. ext λ a.
+              Injective.unfold hg _ _
+                (sym (comp_apply g f₁ a) ∙ ap (λ k. ⟦ k ⟧ a) h ∙ comp_apply g f₂ a),
+            ap (comp g))
 
-  pub is_bounded-pi {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃borX : (i : ι) → Bornology (X i)⦄ {S : (i : ι) → Set (X i)}
-      → IsBounded (Set.pi Set.univ S) ↔ ∃ (λ (i : ι). S i ≡ ∅) ∨₁ ((i : ι) → IsBounded (S i))
-  is_bounded-pi {ι} {S} =
-      (λ H. by_em (∃ λ (i : ι). S i ≡ ∅) or_inl λ n. or_inr (
-          (IsBounded.pi_of_Nonempty
-              (Set.univ-pi-Nonempty_iff.1 λ i. Set.Nonempty.iff_ne-empty.1 λ e. n (∣ (i, e) ∣₁))).0
-            H),
-        λ h. or_elim h (λ e. rw (Set.univ-pi-eq-empty_iff.1 e) IsBounded.empty) IsBounded.pi)
+pub from LocallyBoundedMap use
+    fun_like as LocallyBoundedMap-fun_like,
+    locally_bounded_map_class as LocallyBoundedMap-locally_bounded_map_class,
+    fun_like-coe as LocallyBoundedMap-fun_like-coe, inhabited as LocallyBoundedMap-inhabited
 
-  -- ### Bounded sets in `Subtype λ x. p x`
-
-  pub mod IsBounded where
-    pub induced {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borβ : Bornology β⦄ {f : α → β}
-        {s : Set α}
-        → IsBounded ⦃borα = Bornology.induced f⦄ s ↔ IsBounded (f '' s)
-    unfolding IsBoundedᵖ IsCoboundedᵖ
-    induced = Filter.compl-mem-comap
-
-    pub image-Subtype-val {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {p : α → Ω} {s : Set (Subtype p)}
-        → IsBounded ((λ a. a.0) '' s) ↔ IsBounded s
-    image-Subtype-val = simp induced Iff.rfl
-
--- ### Bounded spaces
-
-pub mod Prod where
-  instance pub bounded_space {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄
-      ⦃borβ : Bornology β⦄ ⦃bouα : BoundedSpace α⦄ ⦃bouβ : BoundedSpace β⦄
-      → BoundedSpace (α × β)
-  bounded_space {α} {β} = Bornology.cobounded-eq-bot_iff.0 (
-      rw (Bornology.cobounded-eq-bot α, Bornology.cobounded-eq-bot β, Filter.coprod-bot,
-          Filter.comap-bot)
-        refl)
-
-pub from Prod use bounded_space as Prod-bounded_space
-
-pub mod Pi where
-  instance pub bounded_space {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃borX : (i : ι) → Bornology (X i)⦄ ⦃bouX : (i : ι) → BoundedSpace (X i)⦄
-      → BoundedSpace ((i : ι) → X i)
-  bounded_space =
-      Bornology.cobounded-eq-bot_iff.0 (simp (Bornology.cobounded-eq-bot, Filter.coprodᵢ-bot) refl)
-
-pub from Pi use bounded_space as Pi-bounded_space
-
-pub mod BoundedSpace where
-  pub induced_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borβ : Bornology β⦄ {f : α → β}
-      → BoundedSpace α ⦃borα = Bornology.induced f⦄ ↔ Bornology.IsBounded (Set.range f)
-  induced_iff {f} =
-      Iff.trans (Iff.symm (Bornology.IsBounded.univ ⦃borα = Bornology.induced f⦄))
-        (rw Set.image-univ at (Bornology.IsBounded.induced {f = f} {s = Set.univ}))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-    pub Subtype_iff : {p : α → Ω} → BoundedSpace (Subtype p) ↔ Bornology.IsBounded (set_of p)
-    Subtype_iff {p} = rw Subtype.range-coe-Subtype at (induced_iff {f = λ (a : Subtype p). a.0})
-
-    pub val-Set_iff : {s : Set α} → BoundedSpace (↥ s) ↔ Bornology.IsBounded s
-    unfolding Set ◌∈ᵖ◌
-    val-Set_iff = Subtype_iff
-
-pub mod Bornology where
-  pub mod IsBounded where
-    pub BoundedSpace-Subtype {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {p : α → Ω}
-        → IsBounded (set_of p)
-        → BoundedSpace (Subtype p)
-    BoundedSpace-Subtype h = grind BoundedSpace.Subtype_iff
-
-    pub BoundedSpace-val {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α}
-        → IsBounded s
-        → BoundedSpace (↥ s)
-    BoundedSpace-val h = grind BoundedSpace.val-Set_iff
-
-pub mod Subtype where
-  instance pub bounded_space {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ {p : α → Ω}
-      → BoundedSpace (Subtype p)
-  bounded_space = search (Bornology.IsBounded.BoundedSpace-Subtype, Bornology.IsBounded.all)
-
-pub from Subtype use bounded_space as Subtype-bounded_space
-
--- ### `Additive`, `Multiplicative`
---
--- The bornology on those type synonyms is inherited without change.
-
-pub mod Additive where
-  instance abbrev pub bornology {ℓ} : {α : Type ℓ} ⦃borα : Bornology α⦄ → Bornology (Additive α)
-  bornology ⦃borα⦄ = Bornology.via_additive borα
-
-pub from Additive use bornology as Additive-bornology
-
-pub mod Multiplicative where
-  instance abbrev pub bornology {ℓ} :
-      {α : Type ℓ} ⦃borα : Bornology α⦄ → Bornology (Multiplicative α)
-  bornology ⦃borα⦄ = Bornology.via_multiplicative borα
-
-pub from Multiplicative use bornology as Multiplicative-bornology
-
-pub mod Additive where
-  instance pub bounded_space {ℓ} :
-      {α : Type ℓ} ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ → BoundedSpace (Additive α)
-  unfolding Additive
-  bounded_space ⦃bouα⦄ = bouα
-
-pub from Additive use bounded_space as Additive-bounded_space
-
-pub mod Multiplicative where
-  instance pub bounded_space {ℓ} :
-      {α : Type ℓ} ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ → BoundedSpace (Multiplicative α)
-  unfolding Multiplicative coded
-  bounded_space ⦃bouα⦄ = bouα
-
-pub from Multiplicative use bounded_space as Multiplicative-bounded_space
-
--- ### Order dual
---
--- The bornology on this type synonym is inherited without change.
-
-instance abbrev pub bornology_order_dual {ℓ} : {α : Type ℓ} ⦃borα : Bornology α⦄ → Bornology (α ᵒᵈ)
-bornology_order_dual {α} ⦃borα⦄ = record {
-  cobounded = cobounded (α ᵒᵈ) ⦃i = Bornology.via_order_dual borα⦄;
-  le_cofinite' = OrderDual.has_bornology.le_cofinite';
-}
-
-pub mod OrderDual where
-  instance pub bounded_space {ℓ} :
-      {α : Type ℓ} ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ → BoundedSpace (α ᵒᵈ)
-  unfolding OrderDual
-  bounded_space ⦃bouα⦄ = record { bounded_univ' = bouα.bounded_univ' }
-
-pub from OrderDual use bounded_space as OrderDual-bounded_space
+-- ── rulesets
+pub ruleset simps = (LocallyBoundedMap.comp-id, LocallyBoundedMap.cancel_right,
+    LocallyBoundedMap.id-comp, LocallyBoundedMap.comp_apply, LocallyBoundedMap.cancel_left,
+    LocallyBoundedMap.coe-copy, LocallyBoundedMap.coe-comp, LocallyBoundedMap.coe-of_map_bounded,
+    LocallyBoundedMap.coe-id, LocallyBoundedMap.comp_assoc, LocallyBoundedMap.id_apply,
+    LocallyBoundedMap.of_map_bounded_apply)

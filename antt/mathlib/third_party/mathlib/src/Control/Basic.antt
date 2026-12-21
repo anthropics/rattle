@@ -1,472 +1,486 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2018 Simon Hudon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Simon Hudon
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basic control operations
+-- # Functors with two arguments
 --
--- Extends the theory on functors, applicatives and monads.
+-- This file defines bifunctors.
+--
+-- A bifunctor is a function `F : Type ℓ → Type ℓ → Type ℓ` along with a bimap which turns `F α β`
+-- into `F α' β'` given two functions `α → α'` and `β → β'`. It further
+-- * respects the identity: `bimap id id ≡ id`
+-- * composes in the obvious way: `(bimap f' g') ∘ (bimap f g) ≡ bimap (f' ∘ f) (g' ∘ g)`
+--
+-- ## Main declarations
+--
+-- * `Bifunctor`: A class for the bare bimap of a bifunctor.
+-- * `LawfulBifunctor`: A class asserting this bimap respects the bifunctor laws.
 
-from mathlib.Control.Combinators use join_m
-from mathlib.Core.Control.Basic use
-    Alternative, Alternative-failure, Alternative-to_applicative, guard, or_else_of_alternative
-use mathlib.Core.Control.Basic.Bind
-from mathlib.Core.Control.Lawful.Basic use
-    LawfulApplicative, LawfulApplicative-to_lawful_functor, LawfulFunctor, LawfulMonad,
-    bind-map_left, bind-pure, pure-id-seq
-use mathlib.Core.Control.Lawful.Basic.LawfulApplicative
+from mathlib.Base.Steps use in_all₂
+use mathlib.Control as Up
+from mathlib.Control.Functor use Lean-Functor-Const-unwrap-cast, Lean-Functor-Const-wrap-cast
+from mathlib.Core.Control.Lawful.Basic use LawfulFunctor
 use mathlib.Core.Control.Lawful.Basic.LawfulFunctor
-use mathlib.Core.Control.Lawful.Basic.LawfulMonad
-from mathlib.Core.Core use flip
-use mathlib.Core.Prelude
-from mathlib.Core.Prelude use
-    Applicative, Applicative-to_functor, Applicative-to_seq, Applicative-to_seq_left,
-    Applicative-to_seq_right, Decidable, HOrElse-hor_else, Monad, Monad-to_applicative,
-    Monad-to_bind, Seq-seq, SeqLeft-seq_left, SeqRight-seq_right, hor_else_of_or_else, id, none-at,
-    pure, some-at, pure⟨◌⟩, ◌<$>◌, ◌<$>⟨◌⟩◌, ◌>>=⟨◌⟩◌, ◌∘◌, （◌，◌）
-use mathlib.Core.Prelude.Function
-use mathlib.Core.Prelude.Monad
-use mathlib.Core.Prelude.PUnit
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
-from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Bool, Coded, Enc, List, Mere, Option, PUnit, U, ap, by_prf, false, fun_ext, in_eq, in_refl,
-    out_eq, recode, refl, sym, true, Ω, ⊤ᵖ, ⊥ᵖ, ◌∙◌, ◌≐◌, ◌≡◌, ◌⊎◌, ⟨◌⟩, ⟪◌⟫
-from std.List use [], ◌∷◌
+    Coded, El-encodes, Enc, Mere, U, U-coded, ap, ap₂, by_prf, codes, dec, enc, fun_ext, fun_ext⁻,
+    in_eq, in_refl, out_eq, refl, sym, Π_coded, Π_encodes, Ω, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ◌⊎◌, ◌⬝◌, ⟨◌⟩,
+    ⟪◌⟫
+from mathlib.Prelude.Basic use flip, id, ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌
+pub mod Function where
+  unfoldable pub from mathlib.Logic.Function.Defs.Function use bicompl, bicompr
 
 mod Lean where
-  pub from mathlib.Core.Prelude.Lean use Functor-map_const
+  pub from mathlib.Core.Prelude.Lean use Functor
 
   pub mod Functor where
+    pub from mathlib.Control.Functor.Lean.Functor use map-comp-map, map-id
     pub from mathlib.Core.Control.Lawful.Basic.Lean.Functor use map-map
+    pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
+    unfoldable pub from mathlib.Control.Functor.Lean.Functor use Const
 
-pub mod List where
-  pub from mathlib.Core.Prelude.List use cons-at, nil-at
-
-mod Prod where
-  pub from mathlib.Base.Data.Prod use mk
+pub mod Prod where
+  pub from mathlib.Core.Core.Prod use map
 
 pub mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inr-at
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use map
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Basic use flip
 
--- A generalization of `List.zip_with` which combines list elements with an `Applicative`.
-unfoldable pub zip_with_m {ℓ κ} :
-    {F : U {ℓ} → Type κ} ⦃appF : Applicative F⦄ {α₁ α₂ φ : Type ℓ} ⦃cφ : Coded φ⦄
-    (f : α₁ → α₂ → F ⟨ φ ⟩) (x : List α₁) (y : List α₂)
-    → F ⟨ List φ ⟩
-zip_with_m ⦃appF⦄ {φ} f [] _ = pure⟨ appF.to_pure ⟩ (List.nil-at {α = φ})
-zip_with_m ⦃appF⦄ {φ} f (_ ∷ _) [] = pure⟨ appF.to_pure ⟩ (List.nil-at {α = φ})
-zip_with_m {F} ⦃appF⦄ {φ} f (head ∷ tail) (y' ∷ ys) =
-    Seq-seq {f = F} {α = List φ} {β = List φ}
-      (List.cons-at {α = φ} <$>⟨ appF.to_functor ⟩ f head y')
-      λ _. zip_with_m {F = F} {φ = φ} f tail ys
+-- Lawless bifunctor. This class only holds the data for the bimap.
+pub record Bifunctor {ℓ κ μ} (F : U {ℓ} → U {κ} → Type μ) : Type ((ℓ + 1) ⊔ (κ + 1) ⊔ μ) where
+  pub bimap : (α α' : U {ℓ}) (β β' : U {κ})
+      → (α.carrier → α'.carrier)
+      → (β.carrier → β'.carrier)
+      → F α β
+      → F α' β'
 
--- Like `zip_with_m` but evaluates the result as it traverses the lists using `SeqRight-seq_right`.
-unfoldable pub zip_with_m' {ℓ κ} :
-    {α β γ : Type ℓ} ⦃cγ : Coded γ⦄ {F : U {ℓ} → Type κ} ⦃appF : Applicative F⦄
-    (f : α → β → F ⟨ γ ⟩)
-    → List α
-    → List β
-    → F ⟨ PUnit ⟩
-zip_with_m' ⦃appF⦄ f [] _ = pure⟨ appF.to_pure ⟩ (PUnit.unit {ℓ})
-zip_with_m' ⦃appF⦄ f (_ ∷ _) [] = pure⟨ appF.to_pure ⟩ (PUnit.unit {ℓ})
-zip_with_m' {γ} {F} f (head ∷ tail) (y ∷ ys) =
-    SeqRight-seq_right {f = F} {α = γ} {β = PUnit {ℓ}} (f head y)
-      λ _. zip_with_m' {γ = γ} {F = F} f tail ys
+pub mod Bifunctor where
+  instance pub coded {ℓ κ μ} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      → Coded (Bifunctor {ℓ, κ, μ} F)
+  coded = hlevel codes
 
-pub pure-id'-seq {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄
-    ⦃appF : Applicative F⦄ ⦃laF : LawfulApplicative F⦄ (x : F ⟨ α ⟩)
-    → Seq-seq {f = F} (pure⟨ appF.to_pure ⟩ λ x. x) (λ _. x) ≡ x
-pure-id'-seq x = grind pure-id-seq
+pub from Bifunctor use coded as Bifunctor-coded
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄ where
-  mod _ {κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃appF : Applicative F⦄
-      ⦃laF : LawfulApplicative F⦄ where
-    pub seq-map_assoc : (x : F ⟨ (α → β) ⟩) (f : γ → α) (y : F ⟨ γ ⟩)
-        → Seq-seq {f = F} x (λ _. f <$>⟨ appF.to_functor ⟩ y)
-          ≡ Seq-seq {f = F} ((λ (x : α → β). x ∘ f) <$>⟨ appF.to_functor ⟩ x) λ _. y
-    seq-map_assoc x f y =
-        simp (← LawfulApplicative.pure-seq {f = F} f y, LawfulApplicative.seq_assoc {f = F} y,
-            LawfulApplicative.seq-pure, ← LawfulFunctor.comp-map)
-          refl
+abbrev pub bimap {ℓ κ μ} :
+    {F : U {ℓ} → U {κ} → Type μ} ⦃i : Bifunctor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type ℓ}
+    ⦃cα' : Coded α'⦄ {β : Type κ} ⦃cβ : Coded β⦄ {β' : Type κ} ⦃cβ' : Coded β'⦄
+    → (α → α')
+    → (β → β')
+    → F ⟨ α ⟩ ⟨ β ⟩
+    → F ⟨ α' ⟩ ⟨ β' ⟩
+bimap ⦃i⦄ {α} {α'} {β} {β'} f g a = i.bimap ⟨ α ⟩ ⟨ α' ⟩ ⟨ β ⟩ ⟨ β' ⟩ f g a
 
-    pub map-seq : (f : β → γ) (x : F ⟨ (α → β) ⟩) (y : F ⟨ α ⟩)
-        → f <$>⟨ appF.to_functor ⟩ Seq-seq {f = F} x (λ _. y)
-          ≡ Seq-seq {f = F} ((λ (x : α → β). f ∘ x) <$>⟨ appF.to_functor ⟩ x) λ _. y
-    map-seq f x y =
-        sym (LawfulApplicative.pure-seq {f = F} f (Seq-seq {f = F} x λ _. y))
-        ∙ LawfulApplicative.seq_assoc {f = F} y x (pure {f = F} ⦃i = Prelude.Applicative-to_pure⦄ f)
-        ∙ ap (λ z. Seq-seq {f = F} (Seq-seq {f = F} z λ _. x) λ _. y)
-            (LawfulApplicative.map-pure {f = F} Function.comp f)
-        ∙ ap (λ z. Seq-seq {f = F} z λ _. y)
-            (LawfulApplicative.pure-seq {f = F} (Function.comp f) x)
+-- Bifunctor. This class asserts that a lawless `Bifunctor` is lawful.
+pub record LawfulBifunctor {ℓ κ μ} (F : U {ℓ} → U {κ} → Type μ) ⦃bifF : Bifunctor {ℓ, κ, μ} F⦄
+    : Type ((ℓ + 1) ⊔ (κ + 1) ⊔ μ) where
+  pub id_bimap' : (α : U {ℓ}) (β : U {κ}) (x : F α β)
+      → bimap {F = F} ⦃cα = α.coded⦄ ⦃cα' = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cβ' = β.coded⦄ id id x ≐ x
+  pub bimap_bimap' : (α₀ : U {ℓ})
+      → let instance cα₀ = α₀.coded in
+        (α₁ : U {ℓ})
+        → let instance cα₁ = α₁.coded in
+          (α₂ : U {ℓ})
+          → let instance cα₂ = α₂.coded in
+            (β₀ : U {κ})
+            → let instance cβ₀ = β₀.coded in
+              (β₁ : U {κ})
+              → let instance cβ₁ = β₁.coded in
+                (β₂ : U {κ})
+                → let instance cβ₂ = β₂.coded in
+                  (f : α₀.carrier → α₁.carrier) (f' : α₁.carrier → α₂.carrier)
+                  (g : β₀.carrier → β₁.carrier) (g' : β₁.carrier → β₂.carrier) (x : F α₀ β₀)
+                  → bimap {F = F} f' g' (bimap {F = F} f g x) ≐ bimap {F = F} (f' ∘ f) (g' ∘ g) x
 
-  pub seq_bind-eq {κ} :
-      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄ ⦃lmm : LawfulMonad m⦄
-      (x : m ⟨ α ⟩) {g : β → m ⟨ γ ⟩} {f : α → β}
-      → ((f <$>⟨ monadm.to_functor ⟩ x) >>=⟨ monadm.to_bind ⟩ g) ≡ (x >>=⟨ monadm.to_bind ⟩ (g ∘ f))
-  seq_bind-eq {m} x {g} {f} = bind-map_left {m = m} f x g
+abbrev pub LawfulBifunctorᵖ {ℓ κ μ} :
+    (F : U {ℓ} → U {κ} → Type μ) ⦃bifF : Bifunctor {ℓ, κ, μ} F⦄ → Ω
+LawfulBifunctorᵖ F = ⟪ LawfulBifunctor F ⟫
 
-mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄
-    ⦃lmm : LawfulMonad m⦄ where
-  pub fish-pure {μ} : {α : Type μ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → m ⟨ β ⟩)
-      → Bind.kleisli_right {m = m} f (pure⟨ monadm.to_pure ⟩) ≡ f
-  unfolding Bind.kleisli_right
-  fish-pure f = fun_ext λ a. bind-pure {m = m} (f a)
-
-  pub fish_pipe : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → m ⟨ β ⟩)
-      → Bind.kleisli_right {m = m} pure⟨ monadm.to_pure ⟩ f ≡ f
-  unfolding Bind.kleisli_right
-  fish_pipe f = fun_ext λ a. LawfulMonad.pure-bind {m = m} a f
-
-  pub fish_assoc {μ} :
-      {α : Type μ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄
-      {φ : Type ℓ} ⦃cφ : Coded φ⦄ (f : α → m ⟨ β ⟩) (g : β → m ⟨ γ ⟩) (h : γ → m ⟨ φ ⟩)
-      → Bind.kleisli_right {m = m} (Bind.kleisli_right {m = m} f g) h
-        ≡ Bind.kleisli_right {m = m} f (Bind.kleisli_right {m = m} g h)
-  unfolding Bind.kleisli_right
-  fish_assoc f g h = fun_ext λ a. LawfulMonad.bind_assoc {m = m} (f a) g h
-
-pub mod List where
-  mod _ {ℓ κ μ} {α : Type ℓ} {β' : Type κ} ⦃cβ' : Coded β'⦄ {γ' : Type κ} ⦃cγ' : Coded γ'⦄
-      {m' : U {κ} → Type μ} ⦃monadm' : Monad m'⦄ where
-    -- Takes a value `β` and `List α` and accumulates pairs according to a monadic function `f`.
-    -- Accumulation occurs from the right (i.e., starting from the tail of the list).
-    unfoldable pub map_accum_rm : (f : α → β' → m' ⟨ β' × γ' ⟩) → β' → List α → m' ⟨ β' × List γ' ⟩
-    map_accum_rm f a' [] = pure⟨ monadm'.to_pure ⟩ （ a' ， nil-at {α = γ'} ）
-    map_accum_rm f a' (x ∷ xs) =
-        ◌>>=⟨◌⟩◌ {β = β' × List γ'} (map_accum_rm f a' xs) monadm'.to_bind λ (x' : β' × List γ').
-          ◌>>=⟨◌⟩◌ {β = β' × List γ'} (f x x'.0) monadm'.to_bind
-            λ (x : β' × γ'). pure⟨ monadm'.to_pure ⟩ （ x.0 ， x.1 ∷ x'.1 ）
-
-    -- Takes a value `β` and `List α` and accumulates pairs according to a monadic function `f`.
-    -- Accumulation occurs from the left (i.e., starting from the head of the list).
-    unfoldable pub map_accum_lm : (f : β' → α → m' ⟨ β' × γ' ⟩) → β' → List α → m' ⟨ β' × List γ' ⟩
-    map_accum_lm f a' [] = pure⟨ monadm'.to_pure ⟩ （ a' ， nil-at {α = γ'} ）
-    map_accum_lm f a' (x ∷ xs) =
-        ◌>>=⟨◌⟩◌ {β = β' × List γ'} (f a' x) monadm'.to_bind λ (x : β' × γ').
-          ◌>>=⟨◌⟩◌ {β = β' × List γ'} (map_accum_lm f x.0 xs) monadm'.to_bind
-            λ (x'' : β' × List γ'). pure⟨ monadm'.to_pure ⟩ （ x''.0 ， x.1 ∷ x''.1 ）
-
-mod _ {ℓ} {m : U {ℓ} → Type ℓ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄
-    ⦃lmm : LawfulMonad m⦄ {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub join_m-map-map : {β : Type ℓ} ⦃cβ : Coded β⦄ (f : α → β) (a : m ⟨ m ⟨ α ⟩ ⟩)
-      → join_m {m = m} (◌<$>◌ {m = m} f <$>⟨ monadm.to_functor ⟩ a)
-        ≡ f <$>⟨ monadm.to_functor ⟩ join_m {m = m} a
-  unfolding join_m
-  join_m-map-map f a =
-      simp (← LawfulMonad.bind-pure-comp, LawfulMonad.bind_assoc, LawfulMonad.pure-bind) refl
-
-  pub join_m-map-join_m : (a : m ⟨ m ⟨ m ⟨ α ⟩ ⟩ ⟩)
-      → join_m {m = m} (join_m {m = m} <$>⟨ monadm.to_functor ⟩ a)
-        ≡ join_m {m = m} (join_m {m = m} a)
-  unfolding join_m
-  join_m-map-join_m a =
-      simp (← LawfulMonad.bind-pure-comp, LawfulMonad.bind_assoc, LawfulMonad.pure-bind) refl
-
-  pub join_m-map-pure :
-      (a : m ⟨ α ⟩) → join_m {m = m} (pure⟨ monadm.to_pure ⟩ <$>⟨ monadm.to_functor ⟩ a) ≡ a
-  unfolding join_m
-  join_m-map-pure a =
-      simp (← LawfulMonad.bind-pure-comp, LawfulMonad.bind_assoc, LawfulMonad.pure-bind)
-        (bind-pure {m = m} a)
-
-  pub join_m-pure : (a : m ⟨ α ⟩) → join_m {m = m} (pure⟨ monadm.to_pure ⟩ a) ≡ a
-  unfolding join_m
-  join_m-pure a = simp LawfulMonad.pure-bind
-
-mod _ {ℓ} {F : U {0} → Type ℓ} ⦃altF : Alternative F⦄ {α : Type 0} ⦃cα : Coded α⦄
-    (x : F ⟨ α ⟩) where
-  -- Returns `pure true` if the computation succeeds and `pure false` otherwise.
-  unfoldable pub succeeds : F ⟨ Bool ⟩
-  succeeds =
-      let instance ialtF = or_else_of_alternative F Bool in
-      HOrElse-hor_else (Lean.Functor-map_const {f = F} true x) λ _. pure⟨◌⟩ altF.to_pure false
-
-  -- Attempts to perform the computation, but fails silently if it doesn't succeed.
-  unfoldable pub try_m : F ⟨ Unit ⟩
-  try_m =
-      let instance ialtF = or_else_of_alternative F (Unit) in
-      HOrElse-hor_else (Lean.Functor-map_const {f = F} (tt) x) λ _. pure⟨ altF.to_pure ⟩ (tt)
-
-  -- Attempts to perform the computation, and returns `none` if it doesn't succeed.
-  unfoldable pub try? : F ⟨ Option α ⟩
-  try? =
-      let instance icα = or_else_of_alternative F (Option α) in
-      HOrElse-hor_else (some-at <$>⟨ altF.to_functor ⟩ x)
-        λ _. pure⟨ altF.to_pure ⟩ (none-at {α = α})
-
-mod _ {ℓ} {F : U {0} → Type ℓ} ⦃cF : (a : U {0}) → Coded (F a)⦄ ⦃altF : Alternative F⦄ where
-  pub guard-true : {h : Decidable ⊤ᵖ} → guard {f = F} ⊤ᵖ ⦃dp = h⦄ ≡ pure⟨ altF.to_pure ⟩ tt
-  unfolding guard
-  guard-true = simp ite-eq_left_of_eq-true
-
-  pub guard-false : {h : Decidable ⊥ᵖ} → guard {f = F} ⊥ᵖ ⦃dp = h⦄ ≡ Alternative-failure {f = F}
-  unfolding guard
-  guard-false =
-      ite-eq_right_of_eq-false
-        (pure {f = F} ⦃i = Prelude.Applicative-to_pure⦄ mathlib.Core.Prelude.Unit.unit) _ refl
-
-pub mod Sum where
-  -- The monadic `bind` operation for `Sum`.
-  unfoldable pub bind {ℓ κ μ} : {e : Type ℓ} {α : Type κ} {β : Type μ} → e ⊎ α → (α → e ⊎ β) → e ⊎ β
-  bind a f = elim a [ inl x ↦ inl x | inr x ↦ f x ]
-
-  instance abbrev pub monad {ℓ κ} : {e : Type ℓ} → Monad {κ, κ ⊔ ℓ} λ a. e ⊎ a.carrier
-  monad =
-      Monad.of_defaults ⦃purem = record { pure = λ _. inr }⦄ ⦃bindm = record { bind = λ _ _. bind }⦄
-
-  instance pub lawful_functor {ℓ κ} : {e : Type ℓ} → LawfulFunctor {κ, κ ⊔ ℓ} λ a. e ⊎ a.carrier
-  unfolding bind
-  lawful_functor {e} =
-      LawfulFunctor.mk (λ α β. in_refl) (λ α x. in_eq (hb α x))
-        λ α β γ g k x. in_eq (hc α β γ g k x)
-    where
-      hb : (α : U {κ}) (x : e ⊎ α.carrier) → bind x (Function.comp inr-at id) ≡ x
-      hb α (inl a) = refl
-      hb α (inr b) = refl
-
-      hc :
-          (α β γ : U {κ}) (g : α.carrier → β.carrier) (k : β.carrier → γ.carrier)
-          (x : e ⊎ α.carrier)
-          → bind x (Function.comp inr-at (Function.comp k g))
-            ≡ bind (bind x (Function.comp inr-at g)) (Function.comp inr-at k)
-      hc α β γ g k (inl a) = refl
-      hc α β γ g k (inr b) = refl
-
-  instance pub lawful_monad {ℓ κ} :
-      {e : Type ℓ} ⦃ce : Coded e⦄ → LawfulMonad {κ, κ ⊔ ℓ} λ a. e ⊎ a.carrier
-  unfolding Function.const bind
-  lawful_monad {e} =
-      LawfulMonad.mk
-        ⦃to_lawful_applicative = LawfulApplicative.mk (λ α β x y. in_eq (sl x y))
-          (λ α β x y. in_eq (sr x y)) (λ α β g x. in_refl) (λ α β g x. in_refl) (λ α β g x. in_refl)
-          λ α β γ x g h. in_eq (sa x g h)⦄
-        (λ α β f x. in_refl) (λ α β f x. in_refl) (λ α β x f. in_refl)
-        λ α β γ x f g. in_eq (ba x f g)
-    where
-      sl : {A B : Type κ} (x : e ⊎ A) (y : e ⊎ B)
-          → bind x (λ a. bind y λ _. inr a)
-            ≡ bind (bind x (inr ∘ Function.const B)) λ p. bind y (inr ∘ p)
-      sl (inl a) y = refl
-      sl (inr a) y = refl
-
-      sr : {A B : Type κ} (x : e ⊎ A) (y : e ⊎ B)
-          → bind x (λ _. y) ≡ bind (bind x (inr ∘ Function.const A id)) λ p. bind y (inr ∘ p)
-      sr (inl a) y = refl
-      sr (inr a) (inl b) = refl
-      sr (inr a) (inr b) = refl
-
-      sa : {A B C : Type κ} (x : e ⊎ A) (g : e ⊎ (A → B)) (h : e ⊎ (B → C))
-          → bind h (λ p. bind (bind g λ q. bind x (inr ∘ q)) (inr ∘ p))
-            ≡ bind (bind (bind h (inr ∘ λ p q. p ∘ q)) λ p. bind g (inr ∘ p)) λ p. bind x (inr ∘ p)
-      sa x g (inl c) = refl
-      sa x (inl c) (inr p) = refl
-      sa (inl c) (inr q) (inr p) = refl
-      sa (inr a) (inr q) (inr p) = refl
-
-      ba : {A B C : Type κ} (x : e ⊎ A) (f : A → e ⊎ B) (g : B → e ⊎ C)
-          → bind (bind x f) g ≡ bind x λ a. bind (f a) g
-      ba (inl a) f g = refl
-      ba (inr b) f g = refl
-
-pub from Sum use
-    monad as Sum-monad, lawful_functor as Sum-lawful_functor, lawful_monad as Sum-lawful_monad
-
--- A `CommApplicative` functor `m` is a (lawful) applicative functor which behaves identically on
--- `α × β` and `β × α`, so computations can occur in either order.
-pub record CommApplicative {ℓ κ} (m : U {ℓ} → Type κ) ⦃appm : Applicative {ℓ, κ} m⦄
-    : Type ((ℓ + 1) ⊔ κ) where
-  pub to_lawful_applicative : LawfulApplicative {ℓ, κ} m
-  pub open to_lawful_applicative use *
-  -- Computations performed first on `a : α` and then on `b : β` are equal to those performed in
-  -- the reverse order.
-  pub commutative_prod' : (α : U {ℓ})
-      → let instance cα = α.coded in
-        (β : U {ℓ})
-        → let instance cβ = β.coded in
-          (a : m α) (b : m β)
-          → Seq-seq {f = m} {α = β.carrier} {β = α.carrier × β.carrier}
-              (（◌，◌） {α = α.carrier} {β = β.carrier} <$>⟨ appm.to_functor ⟩ a)
-              (λ _. b)
-            ≐ Seq-seq {f = m} {α = α.carrier} {β = α.carrier × β.carrier}
-                (◌<$>⟨◌⟩◌ {β = α.carrier → α.carrier × β.carrier}
-                  (λ (b : β.carrier) a. (a, b))
-                  appm.to_functor b)
-                λ _. a
-
-abbrev pub CommApplicativeᵖ {ℓ κ} : (m : U {ℓ} → Type κ) ⦃appm : Applicative {ℓ, κ} m⦄ → Ω
-CommApplicativeᵖ m = ⟪ CommApplicative m ⟫
-
-pub mod CommApplicative where
-  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃appm : Applicative m⦄ where
-    instance abbrev pub encodes : Enc (CommApplicative {ℓ, κ} m)
+pub mod LawfulBifunctor where
+  mod _ {ℓ κ μ} {F : U {ℓ} → U {κ} → Type μ} ⦃bifF : Bifunctor F⦄ where
+    instance abbrev pub encodes : Enc (LawfulBifunctor {ℓ, κ, μ} F)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (CommApplicative {ℓ, κ} m)
+    instance pub mere : Mere (LawfulBifunctor {ℓ, κ, μ} F)
     mere = Root.mere λ x _ _. x
 
     pub mk :
-        ⦃to_lawful_applicative : LawfulApplicative m⦄
-        (commutative_prod : (α : U {ℓ})
-          → let instance cα = α.coded in
-            (β : U {ℓ})
-            → let instance cβ = β.coded in
-              (a : m α) (b : m β)
-              → Seq-seq {f = m} (（◌，◌） <$>⟨ appm.to_functor ⟩ a) (λ _. b)
-                ≐ Seq-seq {f = m} ((λ (b : β.carrier) a. (a, b)) <$>⟨ appm.to_functor ⟩ b) λ _. a)
-        → CommApplicative m
-    mk ⦃to_lawful_applicative⦄ commutative_prod = record {
-      to_lawful_applicative = to_lawful_applicative;
-      commutative_prod' = commutative_prod;
-    }
+        (id_bimap : (α : U {ℓ}) (β : U {κ}) (x : F α β)
+          → bimap {F = F} ⦃cα = α.coded⦄ ⦃cα' = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cβ' = β.coded⦄ id id x ≐ x)
+        (bimap_bimap : (α₀ : U {ℓ})
+          → let instance cα₀ = α₀.coded in
+            (α₁ : U {ℓ})
+            → let instance cα₁ = α₁.coded in
+              (α₂ : U {ℓ})
+              → let instance cα₂ = α₂.coded in
+                (β₀ : U {κ})
+                → let instance cβ₀ = β₀.coded in
+                  (β₁ : U {κ})
+                  → let instance cβ₁ = β₁.coded in
+                    (β₂ : U {κ})
+                    → let instance cβ₂ = β₂.coded in
+                      (f : α₀.carrier → α₁.carrier) (f' : α₁.carrier → α₂.carrier)
+                      (g : β₀.carrier → β₁.carrier) (g' : β₁.carrier → β₂.carrier) (x : F α₀ β₀)
+                      → bimap {F = F} f' g' (bimap {F = F} f g x)
+                        ≐ bimap {F = F} (f' ∘ f) (g' ∘ g) x)
+        → LawfulBifunctor F
+    mk id_bimap bimap_bimap = record { id_bimap' = id_bimap; bimap_bimap' = bimap_bimap }
 
-pub from CommApplicative use encodes as CommApplicative-encodes, mere as CommApplicative-mere
+  pub intro {ℓ κ μ} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor {ℓ, κ, μ} F⦄
+      (id_bimap : (α : U {ℓ}) (β : U {κ}) (x : F α β)
+        → bimap {F = F} ⦃cα = α.coded⦄ ⦃cα' = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cβ' = β.coded⦄ id id x ≡ x)
+      (bimap_bimap : (α₀ : U {ℓ})
+        → let instance cα₀ = α₀.coded in
+          (α₁ : U {ℓ})
+          → let instance cα₁ = α₁.coded in
+            (α₂ : U {ℓ})
+            → let instance cα₂ = α₂.coded in
+              (β₀ : U {κ})
+              → let instance cβ₀ = β₀.coded in
+                (β₁ : U {κ})
+                → let instance cβ₁ = β₁.coded in
+                  (β₂ : U {κ})
+                  → let instance cβ₂ = β₂.coded in
+                    (f : α₀.carrier → α₁.carrier) (f' : α₁.carrier → α₂.carrier)
+                    (g : β₀.carrier → β₁.carrier) (g' : β₁.carrier → β₂.carrier) (x : F α₀ β₀)
+                    → bimap {F = F} f' g' (bimap {F = F} f g x) ≡ bimap {F = F} (f' ∘ f) (g' ∘ g) x)
+      → LawfulBifunctor {ℓ, κ, μ} F
+  intro id_bimap bimap_bimap = record {
+    id_bimap' = λ α β x. in_eq (id_bimap α β x);
+    bimap_bimap' =
+        λ α₀ α₁ α₂ β₀ β₁ β₂ f f' g g' x. in_eq (bimap_bimap α₀ α₁ α₂ β₀ β₁ β₂ f f' g g' x);
+  }
 
-instance pub CommApplicative-to_lawful_applicative {ℓ κ} :
-    {m : U {ℓ} → Type κ} ⦃appm : Applicative m⦄ ⦃i : CommApplicative m⦄ → LawfulApplicative m
-CommApplicative-to_lawful_applicative ⦃i⦄ = i.to_lawful_applicative
+pub from LawfulBifunctor use encodes as LawfulBifunctor-encodes, mere as LawfulBifunctor-mere
 
-pub mod CommApplicative where
-  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ where
-    mod _ ⦃appm : Applicative m⦄ where
-      pub of_defaults :
-          (map_const : (α β : U {ℓ})
-            → Lean.Functor-map_const {f = m} ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-              ≡ ◌<$>◌ {m = m} ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄ ∘ Function.const β.carrier)
-          (id_map : (α : U {ℓ}) (x : m α)
-            → let instance cα = α.coded in ◌<$>◌ {m = m} (id {α = α.carrier}) x ≡ x)
-          (seq_left_eq : (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (x : m α) (y : m β)
-              → SeqLeft-seq_left {f = m} {α = α.carrier} {β = β.carrier} x (λ _. y)
-                ≡ Seq-seq {f = m} {α = β.carrier} {β = α.carrier}
-                    (◌<$>◌ {m = m} (Function.const {α = α.carrier} β.carrier) x)
-                    λ _. y)
-          (seq_right_eq : (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (x : m α) (y : m β)
-              → SeqRight-seq_right {f = m} {α = α.carrier} {β = β.carrier} x (λ _. y)
-                ≡ Seq-seq {f = m} {α = β.carrier} {β = β.carrier}
-                    (◌<$>◌ {m = m} (Function.const α.carrier (id {α = β.carrier})) x)
-                    λ _. y)
-          (pure_seq : (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (g : α.carrier → β.carrier) (x : m α)
-              → Seq-seq {f = m} {α = α.carrier} {β = β.carrier} (pure⟨ appm.to_pure ⟩ g) (λ _. x)
-                ≡ ◌<$>◌ {m = m} g x)
-          (map_pure : (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (g : α.carrier → β.carrier) (x : α.carrier)
-              → ◌<$>◌ {m = m} g (pure⟨ appm.to_pure ⟩ x) ≡ pure⟨ appm.to_pure ⟩ (g x))
-          (seq_pure : (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (g : m ⟨ (α.carrier → β.carrier) ⟩) (x : α.carrier)
-              → Seq-seq {f = m} {α = α.carrier} {β = β.carrier} g (λ _. pure⟨ appm.to_pure ⟩ x)
-                ≡ ◌<$>◌ {m = m} (λ (h : α.carrier → β.carrier). h x) g)
-          (seq_assoc : (α β γ : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              let instance cγ = γ.coded in
-              (x : m α) (g : m ⟨ (α.carrier → β.carrier) ⟩) (h : m ⟨ (β.carrier → γ.carrier) ⟩)
-              → Seq-seq {f = m} {α = β.carrier} {β = γ.carrier} h
-                  (λ _. Seq-seq {f = m} {α = α.carrier} {β = β.carrier} g λ _. x)
-                ≡ Seq-seq {f = m} {α = α.carrier} {β = γ.carrier}
-                    (Seq-seq {f = m} {α = α.carrier → β.carrier} {β = α.carrier → γ.carrier}
-                      (◌<$>◌ {m = m} (◌∘◌ {α = α.carrier} {β = β.carrier} {δ = γ.carrier}) h)
-                      λ _. g)
-                    λ _. x)
-          (commutative_prod : (α β : U {ℓ})
-            → let instance cα = α.coded in
-              let instance cβ = β.coded in
-              (a : m α) (b : m β)
-              → Seq-seq {f = m} {α = β.carrier} {β = α.carrier × β.carrier}
-                  (◌<$>◌ {m = m} (（◌，◌） {α = α.carrier} {β = β.carrier}) a)
-                  (λ _. b)
-                ≡ Seq-seq {f = m} {α = α.carrier} {β = α.carrier × β.carrier}
-                    (◌<$>◌ {m = m} (λ (b : β.carrier) (a : α.carrier). （ a ， b ）) b)
-                    λ _. a)
-          → CommApplicative {ℓ, κ} m
-      of_defaults map_const id_map seq_left_eq seq_right_eq pure_seq map_pure seq_pure seq_assoc
-            commutative_prod =
-          record {
-            to_lawful_applicative = record {
-              to_lawful_functor = record {
-                map_const' = λ α β. in_eq (map_const α β);
-                id_map' = λ α x. in_eq (id_map α x);
-                comp_map' = λ α.
-                    let instance cα = α.coded in
-                    λ β.
-                      let instance cβ = β.coded in
-                      λ γ.
-                        let instance cγ = γ.coded in
-                        LawfulApplicative.comp-map m (λ α β g x. in_eq (pure_seq α β g x))
-                          (λ α β g x. in_eq (map_pure α β g x))
-                          (λ α β g x. in_eq (seq_pure α β g x))
-                          λ α β γ x g h. in_eq (seq_assoc α β γ x g h);
-              };
-              seq_left_eq' = λ α β x y. in_eq (seq_left_eq α β x y);
-              seq_right_eq' = λ α β x y. in_eq (seq_right_eq α β x y);
-              pure_seq' = λ α β g x. in_eq (pure_seq α β g x);
-              map_pure' = λ α β g x. in_eq (map_pure α β g x);
-              seq_pure' = λ α β g x. in_eq (seq_pure α β g x);
-              seq_assoc' = λ α β γ x g h. in_eq (seq_assoc α β γ x g h);
-            };
-            commutative_prod' = λ α β a b. in_eq (commutative_prod α β a b);
-          }
+mod _ {ℓ κ μ} {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+    ⦃bifF : Bifunctor F⦄ ⦃i : LawfulBifunctor F⦄ where
+  pub id-bimap : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (x : F ⟨ α ⟩ ⟨ β ⟩)
+      → bimap {F = F} id id x ≡ x
+  id-bimap {α} {β} x = out_eq (enc i.id_bimap' ⬝ ⟨ α ⟩ ⬝ ⟨ β ⟩ ⬝ x)
 
-      pub intro :
-          ⦃to_lawful_applicative : LawfulApplicative {ℓ, κ} m⦄
-          (commutative_prod : (α : U {ℓ})
-            → let instance cα = α.coded in
-              (β : U {ℓ})
-              → let instance cβ = β.coded in
-                (a : m α) (b : m β)
-                → Seq-seq {f = m} {α = β.carrier}
-                    (（◌，◌） {α = α.carrier} {β = β.carrier} <$>⟨ appm.to_functor ⟩ a)
-                    (λ _. b)
-                  ≡ Seq-seq {f = m} {α = α.carrier}
-                      ((λ (b : β.carrier) a. (a, b)) <$>⟨ appm.to_functor ⟩ b)
-                      λ _. a)
-          → CommApplicative {ℓ, κ} m
-      intro ⦃to_lawful_applicative⦄ commutative_prod = record {
-        to_lawful_applicative = to_lawful_applicative;
-        commutative_prod' = recode commutative_prod;
-      }
+  pub bimap-bimap :
+      {α₀ : Type ℓ} ⦃cα₀ : Coded α₀⦄ {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
+      {β₀ : Type κ} ⦃cβ₀ : Coded β₀⦄ {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type κ} ⦃cβ₂ : Coded β₂⦄
+      (f : α₀ → α₁) (f' : α₁ → α₂) (g : β₀ → β₁) (g' : β₁ → β₂) (x : F ⟨ α₀ ⟩ ⟨ β₀ ⟩)
+      → bimap {F = F} f' g' (bimap {F = F} f g x) ≡ bimap {F = F} (f' ∘ f) (g' ∘ g) x
+  bimap-bimap {α₀} {α₁} {α₂} {β₀} {β₁} {β₂} f f' g g' x =
+      out_eq (i.bimap_bimap' (⟨ α₀ ⟩) (⟨ α₁ ⟩) (⟨ α₂ ⟩) (⟨ β₀ ⟩) (⟨ β₁ ⟩) (⟨ β₂ ⟩) f f' g g' x)
 
-      pub commutative-prod :
-          ⦃i : CommApplicative m⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
-          (a : m ⟨ α ⟩) (b : m ⟨ β ⟩)
-          → Seq-seq {f = m} (（◌，◌） <$>⟨ appm.to_functor ⟩ a) (λ _. b)
-            ≡ Seq-seq {f = m} ((λ (b : β) a. (a, b)) <$>⟨ appm.to_functor ⟩ b) λ _. a
-      commutative-prod ⦃i⦄ {α} {β} a b = out_eq (i.commutative_prod' (⟨ α ⟩) (⟨ β ⟩) a b)
+  pub bimap-id-id : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      → bimap {F = F} (id {α = α}) (id {α = β}) ≡ id
+  bimap-id-id = simp id-bimap
 
-    pub commutative-map :
-        ⦃h : Applicative m⦄ ⦃cam : CommApplicative m⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ}
-        ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄ (a : m ⟨ α ⟩) (b : m ⟨ β ⟩) {f : α → β → γ}
-        → Seq-seq {f = m} (f <$>⟨ h.to_functor ⟩ a) (λ _. b)
-          ≡ Seq-seq {f = m} (flip f <$>⟨ h.to_functor ⟩ b) λ _. a
-    unfolding flip
-    commutative-map {α} {β} {γ} a b {f} =
-        sym (
-          map-seq {F = m} (λ (p : α × β). f p.0 p.1) _ b
-          ∙ ap (λ (z : m ⟨ (β → γ) ⟩). Seq-seq {f = m} z λ _. b)
-              (Lean.Functor.map-map {f = m} Prod.mk (λ x. (λ (p : α × β). f p.0 p.1) ∘ x) a))
-        ∙ ap (◌<$>◌ {m = m} λ (p : α × β). f p.0 p.1) (commutative-prod a b)
-        ∙ map-seq {F = m} (λ (p : α × β). f p.0 p.1) _ a
-        ∙ ap (λ (z : m ⟨ (α → γ) ⟩). Seq-seq {f = m} z λ _. a)
-            (Lean.Functor.map-map {f = m} (λ (y : β) x. (x, y))
-              (λ x. (λ (p : α × β). f p.0 p.1) ∘ x) b)
+  pub bimap-comp-bimap :
+      {α₀ : Type ℓ} ⦃cα₀ : Coded α₀⦄ {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
+      {β₀ : Type κ} ⦃cβ₀ : Coded β₀⦄ {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type κ} ⦃cβ₂ : Coded β₂⦄
+      (f : α₀ → α₁) (f' : α₁ → α₂) (g : β₀ → β₁) (g' : β₁ → β₂)
+      → bimap {F = F} f' g' ∘ bimap {F = F} f g ≡ bimap {F = F} (f' ∘ f) (g' ∘ g)
+  bimap-comp-bimap f f' g g' = simp bimap-bimap
+
+pub mod Bifunctor where
+  mod _ {ℓ κ μ} {F : U {ℓ} → U {κ} → Type μ} ⦃bifF : Bifunctor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Left map of a bifunctor.
+    abbrev pub fst : {α' : Type ℓ} ⦃cα' : Coded α'⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → α')
+        → F ⟨ α ⟩ ⟨ β ⟩
+        → F ⟨ α' ⟩ ⟨ β ⟩
+    fst f a = bimap {F = F} f id a
+
+    -- Right map of a bifunctor.
+    abbrev pub snd : {β : Type κ} ⦃cβ : Coded β⦄ {β' : Type κ} ⦃cβ' : Coded β'⦄ (f : β → β')
+        → F ⟨ α ⟩ ⟨ β ⟩
+        → F ⟨ α ⟩ ⟨ β' ⟩
+    snd f a = bimap {F = F} id f a
+
+  mod _ {ℓ κ μ} {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ ⦃lbF : LawfulBifunctor F⦄ where
+    mod _ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+      pub id-fst : (x : F ⟨ α ⟩ ⟨ β ⟩) → fst {F = F} id x ≡ x
+      id-fst x = simp id-bimap
+
+      pub fst-id : fst {F = F} {β = β} (id {α = α}) ≡ id
+      fst-id = simp id-fst
+
+      pub id-snd : (x : F ⟨ α ⟩ ⟨ β ⟩) → snd {F = F} id x ≡ x
+      id-snd x = simp id-bimap
+
+      pub snd-id : snd {F = F} {α = α} (id {α = β}) ≡ id
+      snd-id = simp id-snd
+
+    mod _ {α₀ : Type ℓ} ⦃cα₀ : Coded α₀⦄ {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ}
+        ⦃cα₂ : Coded α₂⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α₀ → α₁) (f' : α₁ → α₂) where
+      pub comp-fst :
+          (x : F ⟨ α₀ ⟩ ⟨ β ⟩) → fst {F = F} f' (fst {F = F} f x) ≡ fst {F = F} (f' ∘ f) x
+      comp-fst x = simp bimap-bimap
+
+      pub fst-comp-fst :
+          fst {F = F} {β = β} f' ∘ fst {F = F} {β = β} f ≡ fst {F = F} {β = β} (f' ∘ f)
+      fst-comp-fst = simp Up.Bifunctor.Bifunctor.comp-fst
+
+    mod _ {α₀ : Type ℓ} ⦃cα₀ : Coded α₀⦄ {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {β₀ : Type κ}
+        ⦃cβ₀ : Coded β₀⦄ {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ (f : α₀ → α₁) (f' : β₀ → β₁) where
+      pub fst-snd : (x : F ⟨ α₀ ⟩ ⟨ β₀ ⟩) → fst {F = F} f (snd {F = F} f' x) ≡ bimap {F = F} f f' x
+      fst-snd x = simp bimap-bimap
+
+      pub fst-comp-snd : fst {F = F} f ∘ snd {F = F} f' ≡ bimap {F = F} f f'
+      fst-comp-snd = simp Up.Bifunctor.Bifunctor.fst-snd
+
+      pub snd-fst : (x : F ⟨ α₀ ⟩ ⟨ β₀ ⟩) → snd {F = F} f' (fst {F = F} f x) ≡ bimap {F = F} f f' x
+      snd-fst x = simp bimap-bimap
+
+      pub snd-comp-fst : snd {F = F} f' ∘ fst {F = F} f ≡ bimap {F = F} f f'
+      snd-comp-fst = simp Up.Bifunctor.Bifunctor.snd-fst
+
+    mod _ {α : Type ℓ} ⦃cα : Coded α⦄ {β₀ : Type κ} ⦃cβ₀ : Coded β₀⦄ {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄
+        {β₂ : Type κ} ⦃cβ₂ : Coded β₂⦄ (g : β₀ → β₁) (g' : β₁ → β₂) where
+      pub comp-snd :
+          (x : F ⟨ α ⟩ ⟨ β₀ ⟩) → snd {F = F} g' (snd {F = F} g x) ≡ snd {F = F} (g' ∘ g) x
+      comp-snd x = simp bimap-bimap
+
+      pub snd-comp-snd :
+          snd {F = F} {α = α} g' ∘ snd {F = F} {α = α} g ≡ snd {F = F} {α = α} (g' ∘ g)
+      snd-comp-snd = simp Up.Bifunctor.Bifunctor.comp-snd
+
+pub mod Prod where
+  instance abbrev pub bifunctor {ℓ κ} : Bifunctor {ℓ, κ, ℓ ⊔ κ} λ a a'. a.carrier × a'.carrier
+  bifunctor = record { bimap = λ _ _ _ _. map }
+
+  instance pub lawful_bifunctor {ℓ κ} : LawfulBifunctor {ℓ, κ, ℓ ⊔ κ} λ a a'. a.carrier × a'.carrier
+  lawful_bifunctor = LawfulBifunctor.mk (λ _ _ _. in_refl) λ _ _ _ _ _ _ _ _ _ _ _. in_refl
+
+pub from Prod use bifunctor as Prod-bifunctor, lawful_bifunctor as Prod-lawful_bifunctor
+
+pub mod Bifunctor where
+  instance abbrev pub const {ℓ κ} :
+      Bifunctor {ℓ, κ, ℓ} λ a a'. Lean.Functor.Const a.carrier a'.carrier
+  const = record { bimap = λ _ _ _ _ f _ a. ⇑ (f (⇓ a)) }
+
+pub from Bifunctor use const as Bifunctor-const
+
+pub mod LawfulBifunctor where
+  instance pub const {ℓ κ} :
+      LawfulBifunctor {ℓ, κ, ℓ} λ a a'. Lean.Functor.Const a.carrier a'.carrier
+  unfolding Lean.Functor.Const
+  const = mk (λ _ _ _. in_refl) λ _ _ _ _ _ _ _ _ _ _ _. in_refl
+
+pub from LawfulBifunctor use const as LawfulBifunctor-const
+
+pub mod Bifunctor where
+  unfoldable abbrev pub flip-cast {ℓ κ μ} :
+      {α₁ : U {ℓ} → U {κ} → Type μ} ⦃cα₁ : (a : U {ℓ}) (a' : U {κ}) → Coded (α₁ a a')⦄ {α₂ : Type κ}
+      ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
+      (x : (Root.flip (λ a a'. ⟨ α₁ a a' ⟩) ⟨ α₂ ⟩ ⟨ α₃ ⟩).carrier)
+      → α₁ ⟨ α₃ ⟩ ⟨ α₂ ⟩
+  unfolding mathlib.Prelude.Basic.flip
+  flip-cast x = x
+
+  unfoldable abbrev pub flip-cast_carrier {ℓ κ μ} :
+      {α₁ : U {ℓ} → U {κ} → Type μ} ⦃cα₁ : (a : U {ℓ}) (a' : U {κ}) → Coded (α₁ a a')⦄ {α₂ : Type κ}
+      ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ (x : α₁ ⟨ α₃ ⟩ ⟨ α₂ ⟩)
+      → (Root.flip (λ a a'. ⟨ α₁ a a' ⟩) ⟨ α₂ ⟩ ⟨ α₃ ⟩).carrier
+  unfolding mathlib.Prelude.Basic.flip
+  flip-cast_carrier x = x
+
+  instance abbrev pub flip {ℓ κ μ} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄
+      → Bifunctor λ a a'. (Root.flip (λ a a₃. ⟨ F a a₃ ⟩) a a').carrier
+  flip {F} = record {
+    bimap = λ x α' x' β' f f' x''. flip-cast_carrier {α₁ = F} ⦃cα₂ = α'.coded⦄ ⦃cα₃ = β'.coded⦄ (
+        bimap {F = F} ⦃cα = x'.coded⦄ ⦃cα' = β'.coded⦄ ⦃cβ = x.coded⦄ ⦃cβ' = α'.coded⦄ f' f
+          (flip-cast {α₁ = F} ⦃cα₂ = x.coded⦄ ⦃cα₃ = x'.coded⦄ x''));
+  }
+
+pub from Bifunctor use flip as Bifunctor-flip
+
+pub mod LawfulBifunctor where
+  instance pub flip {ℓ κ μ} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ ⦃lbF : LawfulBifunctor F⦄
+      → LawfulBifunctor λ a a'. (Root.flip (λ a a₃. ⟨ F a a₃ ⟩) a a').carrier
+  unfolding mathlib.Prelude.Basic.flip Bifunctor.flip-cast Bifunctor.flip-cast_carrier
+  flip {F} ⦃bifF⦄ ⦃lbF⦄ =
+      intro ⦃bifF = Bifunctor.flip ⦃bifF = bifF⦄⦄
+        (λ α β _. simp (bimap-id-id {F = F} ⦃bifF = _⦄ ⦃i = lbF⦄ ⦃cα = β.coded⦄ ⦃cβ = α.coded⦄))
+        λ _ _ _ _ _ _ _ _ _ _ _. rw (bimap-bimap {F = F} ⦃bifF = _⦄ ⦃i = lbF⦄)
+
+pub from LawfulBifunctor use flip as LawfulBifunctor-flip
+
+pub mod Sum where
+  instance abbrev pub bifunctor {ℓ κ} : Bifunctor {ℓ, κ, ℓ ⊔ κ} λ a a'. a.carrier ⊎ a'.carrier
+  bifunctor = record { bimap = λ _ _ _ _. map }
+
+  instance pub lawful_bifunctor {ℓ κ} : LawfulBifunctor {ℓ, κ, ℓ ⊔ κ} λ a a'. a.carrier ⊎ a'.carrier
+  unfolding map
+  lawful_bifunctor =
+      LawfulBifunctor.mk (λ α β x. in_eq (h₁ x))
+        λ a b c d e k f₁ f₂ g₁ g₂ x. in_eq (h₂ f₁ f₂ g₁ g₂ x)
+    where
+      h₁ : {A : Type ℓ} {B : Type κ} (x : A ⊎ B) → map id id x ≡ x
+      h₁ (inl a) = refl
+      h₁ (inr b) = refl
+
+      h₂ :
+          {A B C : Type ℓ} {D E K : Type κ} (f₁ : A → B) (f₂ : B → C) (g₁ : D → E) (g₂ : E → K)
+          (x : A ⊎ D)
+          → map f₂ g₂ (map f₁ g₁ x) ≡ map (f₂ ∘ f₁) (g₂ ∘ g₁) x
+      h₂ f₁ f₂ g₁ g₂ (inl a) = refl
+      h₂ f₁ f₂ g₁ g₂ (inr b) = refl
+
+pub from Sum use bifunctor as Sum-bifunctor, lawful_bifunctor as Sum-lawful_bifunctor
+
+pub mod Bifunctor where
+  abbrev pub functor {ℓ κ μ} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃bifF : Bifunctor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      → Lean.Functor (F ⟨ α ⟩)
+  functor {F} {α} =
+      Lean.Functor.of_defaults λ α' β. snd {F = F} {α = α} ⦃cβ = α'.coded⦄ ⦃cβ' = β.coded⦄
+
+  pub lawful_functor {ℓ κ μ} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ ⦃lbF : LawfulBifunctor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      → LawfulFunctor (F ⟨ α ⟩) ⦃funf = functor {F = F}⦄
+  lawful_functor {F} =
+      LawfulFunctor.mk ⦃funf = _⦄ (dec (in_all₂ λ a b. in_refl))
+        (dec (in_all₂ λ a x. in_eq (fun_ext⁻ (bimap-id-id {F = F} ⦃cβ = _⦄) x)))
+        λ a b c.
+          let instance ca = a.coded in
+          let instance cb = b.coded in
+          let instance cc = c.coded in λ g h x. in_eq (sym (bimap-bimap {F = F} id id g h x))
+
+pub mod Function where
+  unfoldable abbrev pub bicompl-bifunctor-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α₁ : U {ℓ₁} → U {ℓ₂} → Type ℓ₃} ⦃cα₁ : (a : U {ℓ₁}) (a' : U {ℓ₂}) → Coded (α₁ a a')⦄
+      {α₂ : U {ℓ₄} → Type ℓ₁} ⦃cα₂ : (a : U {ℓ₄}) → Coded (α₂ a)⦄ {α₃ : U {ℓ₅} → Type ℓ₂}
+      ⦃cα₃ : (a : U {ℓ₅}) → Coded (α₃ a)⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅}
+      ⦃cα₅ : Coded α₅⦄ (x : α₁ ⟨ α₂ ⟨ α₄ ⟩ ⟩ ⟨ α₃ ⟨ α₅ ⟩ ⟩)
+      → (bicompl (λ a a'. ⟨ α₁ a a' ⟩) (λ a. ⟨ α₂ a ⟩) (λ a. ⟨ α₃ a ⟩) ⟨ α₄ ⟩ ⟨ α₅ ⟩).carrier
+  unfolding bicompl
+  bicompl-bifunctor-cast x = x
+
+  unfoldable abbrev pub bicompl-bifunctor-cast_from_bicompl {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α₁ : U {ℓ₁} → U {ℓ₂} → Type ℓ₃} ⦃cα₁ : (a : U {ℓ₁}) (a' : U {ℓ₂}) → Coded (α₁ a a')⦄
+      {α₂ : U {ℓ₄} → Type ℓ₁} ⦃cα₂ : (a : U {ℓ₄}) → Coded (α₂ a)⦄ {α₃ : U {ℓ₅} → Type ℓ₂}
+      ⦃cα₃ : (a : U {ℓ₅}) → Coded (α₃ a)⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅}
+      ⦃cα₅ : Coded α₅⦄
+      (x : (bicompl (λ a a'. ⟨ α₁ a a' ⟩) (λ a. ⟨ α₂ a ⟩) (λ a. ⟨ α₃ a ⟩) ⟨ α₄ ⟩ ⟨ α₅ ⟩).carrier)
+      → α₁ ⟨ α₂ ⟨ α₄ ⟩ ⟩ ⟨ α₃ ⟨ α₅ ⟩ ⟩
+  unfolding bicompl
+  bicompl-bifunctor-cast_from_bicompl x = x
+
+  instance abbrev pub bicompl-bifunctor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {F : U {ℓ₁} → U {ℓ₂} → Type ℓ₃} ⦃cF : (a : U {ℓ₁}) (a' : U {ℓ₂}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ (G : U {ℓ₄} → Type ℓ₁) ⦃cG : (a : U {ℓ₄}) → Coded (G a)⦄
+      (H : U {ℓ₅} → Type ℓ₂) ⦃cH : (a : U {ℓ₅}) → Coded (H a)⦄ ⦃funG : Lean.Functor G⦄
+      ⦃funH : Lean.Functor H⦄
+      → Bifunctor λ a a'. (bicompl (λ a a₃. ⟨ F a a₃ ⟩) (λ a. ⟨ G a ⟩) (λ a. ⟨ H a ⟩) a a').carrier
+  bicompl-bifunctor {F} G H = record {
+    bimap = λ x α' x' β' f f' x''.
+        bicompl-bifunctor-cast {α₁ = F} {α₂ = G} {α₃ = H} ⦃cα₄ = α'.coded⦄ ⦃cα₅ = β'.coded⦄ (
+          bimap {F = F} (◌<$>◌ {m = G} ⦃cα = x.coded⦄ ⦃cβ = α'.coded⦄ f)
+            (◌<$>◌ {m = H} ⦃cα = x'.coded⦄ ⦃cβ = β'.coded⦄ f')
+            (bicompl-bifunctor-cast_from_bicompl {α₁ = F} {α₂ = G} {α₃ = H} ⦃cα₄ = x.coded⦄
+              ⦃cα₅ = x'.coded⦄ x''));
+  }
+
+  instance pub bicompl-lawful_bifunctor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {F : U {ℓ₁} → U {ℓ₂} → Type ℓ₃} ⦃cF : (a : U {ℓ₁}) (a' : U {ℓ₂}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ (G : U {ℓ₄} → Type ℓ₁) ⦃cG : (a : U {ℓ₄}) → Coded (G a)⦄
+      (H : U {ℓ₅} → Type ℓ₂) ⦃cH : (a : U {ℓ₅}) → Coded (H a)⦄ ⦃funG : Lean.Functor G⦄
+      ⦃funH : Lean.Functor H⦄ ⦃lfG : LawfulFunctor G⦄ ⦃lfH : LawfulFunctor H⦄
+      ⦃lbF : LawfulBifunctor F⦄
+      → LawfulBifunctor
+          λ a a'. (bicompl (λ a a₃. ⟨ F a a₃ ⟩) (λ a. ⟨ G a ⟩) (λ a. ⟨ H a ⟩) a a').carrier
+  bicompl-lawful_bifunctor {F} ⦃bifF⦄ G H =
+      LawfulBifunctor.mk
+        (λ α β x.
+          let instance ca = α.coded in
+          let instance cb = β.coded in
+          in_eq
+            unfold bicompl in
+              ap₂ (λ p q. bimap ⦃i = bifF⦄ p q x) (Lean.Functor.map-id {F = G})
+                (Lean.Functor.map-id {F = H})
+              ∙ fun_ext⁻ (bimap-id-id ⦃bifF = bifF⦄) x)
+        λ a b c d e k f₁ f₂ g₁ g₂ x.
+          let instance ca = a.coded in
+          let instance cb = b.coded in
+          let instance cc = c.coded in
+          let instance cd = d.coded in
+          let instance ce = e.coded in
+          let instance ck = k.coded in
+          in_eq
+            unfold bicompl in
+              bimap-bimap ⦃bifF = bifF⦄ _ _ _ _ x
+              ∙ ap₂ (λ p q. bimap ⦃i = bifF⦄ p q x) (Lean.Functor.map-comp-map {F = G} f₁ f₂)
+                  (Lean.Functor.map-comp-map {F = H} g₁ g₂)
+
+  unfoldable abbrev pub bicompr-bifunctor-cast {ℓ κ μ ν} :
+      {α₁ : U {ℓ} → U {κ} → Type μ} ⦃cα₁ : (a : U {ℓ}) (a' : U {κ}) → Coded (α₁ a a')⦄
+      {α₂ : U {μ} → Type ν} ⦃cα₂ : (a : U {μ}) → Coded (α₂ a)⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
+      {α₄ : Type κ} ⦃cα₄ : Coded α₄⦄
+      (x : (bicompr (λ a. ⟨ α₂ a ⟩) (λ a a'. ⟨ α₁ a a' ⟩) ⟨ α₃ ⟩ ⟨ α₄ ⟩).carrier)
+      → α₂ ⟨ α₁ ⟨ α₃ ⟩ ⟨ α₄ ⟩ ⟩
+  unfolding bicompr
+  bicompr-bifunctor-cast x = x
+
+  unfoldable abbrev pub bicompr-bifunctor-cast_to_bicompr {ℓ κ μ ν} :
+      {α₁ : U {ℓ} → U {κ} → Type μ} ⦃cα₁ : (a : U {ℓ}) (a' : U {κ}) → Coded (α₁ a a')⦄
+      {α₂ : U {μ} → Type ν} ⦃cα₂ : (a : U {μ}) → Coded (α₂ a)⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
+      {α₄ : Type κ} ⦃cα₄ : Coded α₄⦄ (x : α₂ ⟨ α₁ ⟨ α₃ ⟩ ⟨ α₄ ⟩ ⟩)
+      → (bicompr (λ a. ⟨ α₂ a ⟩) (λ a a'. ⟨ α₁ a a' ⟩) ⟨ α₃ ⟩ ⟨ α₄ ⟩).carrier
+  unfolding bicompr
+  bicompr-bifunctor-cast_to_bicompr x = x
+
+  instance abbrev pub bicompr-bifunctor {ℓ κ μ ν} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ (G : U {μ} → Type ν) ⦃cG : (a : U {μ}) → Coded (G a)⦄
+      ⦃funG : Lean.Functor G⦄
+      → Bifunctor λ a a'. (bicompr (λ a. ⟨ G a ⟩) (λ a a₃. ⟨ F a a₃ ⟩) a a').carrier
+  bicompr-bifunctor {F} G ⦃funG⦄ = record {
+    bimap = λ x α' x' β' f f' x''.
+        bicompr-bifunctor-cast_to_bicompr {α₁ = F} {α₂ = G} ⦃cα₃ = α'.coded⦄ ⦃cα₄ = β'.coded⦄ (
+          bimap {F = F} ⦃cα = x.coded⦄ ⦃cα' = α'.coded⦄ ⦃cβ = x'.coded⦄ ⦃cβ' = β'.coded⦄ f f'
+          <$>⟨ funG ⟩
+            bicompr-bifunctor-cast {α₁ = F} {α₂ = G} ⦃cα₃ = x.coded⦄ ⦃cα₄ = x'.coded⦄ x'');
+  }
+
+  instance pub bicompr-lawful_bifunctor {ℓ κ μ ν} :
+      {F : U {ℓ} → U {κ} → Type μ} ⦃cF : (a : U {ℓ}) (a' : U {κ}) → Coded (F a a')⦄
+      ⦃bifF : Bifunctor F⦄ (G : U {μ} → Type ν) ⦃cG : (a : U {μ}) → Coded (G a)⦄
+      ⦃funG : Lean.Functor G⦄ ⦃lfG : LawfulFunctor G⦄ ⦃lbF : LawfulBifunctor F⦄
+      → LawfulBifunctor λ a a'. (bicompr (λ a. ⟨ G a ⟩) (λ a a₃. ⟨ F a a₃ ⟩) a a').carrier
+  bicompr-lawful_bifunctor {F} ⦃bifF⦄ G =
+      LawfulBifunctor.mk
+        (λ α β x.
+          let instance ca = α.coded in
+          let instance cb = β.coded in
+          in_eq
+            unfold bicompr in
+              ap (λ q. ◌<$>◌ {m = G} q x) (bimap-id-id ⦃bifF = bifF⦄)
+              ∙ LawfulFunctor.id-map {f = G} x)
+        λ a b c d e k f₁ f₂ g₁ g₂ x.
+          let instance ca = a.coded in
+          let instance cb = b.coded in
+          let instance cc = c.coded in
+          let instance cd = d.coded in
+          let instance ce = e.coded in
+          let instance ck = k.coded in
+          in_eq
+            unfold bicompr in
+              Lean.Functor.map-map {f = G} _ _ x
+              ∙ ap (λ q. ◌<$>◌ {m = G} q x) (fun_ext (bimap-bimap ⦃bifF = bifF⦄ f₁ f₂ g₁ g₂))
+
+pub from Function use
+    bicompl-bifunctor as Function-bicompl-bifunctor,
+    bicompl-lawful_bifunctor as Function-bicompl-lawful_bifunctor,
+    bicompr-bifunctor as Function-bicompr-bifunctor,
+    bicompr-lawful_bifunctor as Function-bicompr-lawful_bifunctor
 
 -- ── rulesets
-pub ruleset simps = (guard-false, pure-id'-seq, join_m-map-pure, guard-true, join_m-pure)
+pub ruleset unmarked = (Bifunctor.functor, Bifunctor.lawful_functor)

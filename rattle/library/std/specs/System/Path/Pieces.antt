@@ -1,38 +1,68 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- For the private parts of `Components`.
-from Prim.Native.Nat use ℕ, ◌<◌
+-- How many items the iterators over a path may have left.
+from Prim.Native.Nat use ◌+◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Traits.Iterator use Lifted
+from Rattle.core.specs.Traits.Iterator.Ending use Remaining
 from Rattle.std.specs.System.Path.Parts use
-    IsTight, Lacks, Text, has_lead, is_skipped, left, names, unskipped
-from native.List use drop, length
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Path use ◌≡◌
+    Ascends, Text, Walking, WalksBack, WalksOn, components, left
+from native.List use length, lengths
+from std.Bool use cond
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-abbrev pub left_in : (path : Text) (is_at_start : Bool) → List Text
-left_in path is_at_start = left (record { rest = path; is_at_start = is_at_start })
+pub not_longer : {x : Text} {xs : List Text} → ¬ (xs ≡ x ∷ xs)
+not_longer same = grind only (lengths, ap length same)
 
-abbrev pub Leads : (path : Text) (is_at_start : Bool) (byte : ℕ) → Type 0
-Leads path is_at_start byte = (is_at_start ≡ true) × (has_lead path ≡ true) × (path ≡ byte ∷ drop 1 path)
+pub not_longer_at_end : {x : Text} {xs : List Text} → ¬ (xs ≡ xs ++ [ x ])
+not_longer_at_end same = grind only (lengths, ap length same)
 
-abbrev pub IsFirst : (path piece after : Text) → Type 0
-IsFirst path piece after =
-    (names path ≡ unskipped [ piece ] ++ names after)
-    × Lacks 47 piece
-    × ((passed : Text) × (path ≡ passed ++ after))
-    × length after < length path
-    × (is_skipped piece ≡ false → has_lead path ≡ false)
+pub same_left : (one other : Walking) → one.is_at_start ≡ other.is_at_start → one.rest ≡ other.rest
+    → left one ≡ left other
+same_left _ _ start rest i = left (record { rest = rest i; is_at_start = start i })
 
-abbrev pub IsBare : (path : Text) (is_at_start : Bool) → Type 0
-IsBare path is_at_start = (path ≡ []) ⊎ ((is_at_start ≡ true) × (has_lead path ≡ true) × (length path ≡ 1))
+mod _ {C : Type 0} (has_text : C → Text → Type 0) where
+  -- A component takes a byte, but for one that ends the start.
+  abbrev pub walking_on {ℓ} : Remaining (Lifted {ℓ} (WalksOn has_text))
+  walking_on = record {
+    at_most = λ it. length it.rest + cond it.is_at_start 1 0;
+    shrinks = λ before x after step _.
+        let (started, (passed, splits), (_, _, shortens)) = step.lower in
+        elim passed as (λ it. before.rest ≡ it ++ after.rest → _) [
+          | [] ↦ λ same.
+              let differs : ¬ (before.is_at_start ≡ after.is_at_start) =
+                λ start. not_longer (sym (same_left before after start same) ∙ shortens) in
+              grind only (differs, started, ap length same)
+          | _ ∷ _ ↦ λ longer. grind auto
+        ] splits;
+  }
 
-abbrev pub IsLast : (path : Text) (is_at_start : Bool) (before piece : Text) → Type 0
-IsLast path is_at_start before piece =
-    (left_in path is_at_start ≡ left_in before is_at_start ++ unskipped [ piece ])
-    × Lacks 47 piece
-    × ((path ≡ before ++ 47 ∷ piece) ⊎ ((path ≡ before ++ piece) × IsBare before is_at_start))
-    × length before < length path
-    × (is_skipped piece ≡ false → IsTight path)
-    × (has_lead path ≡ false → has_lead before ≡ false)
+  abbrev pub walking_back {ℓ} : Remaining (Lifted {ℓ} (WalksBack has_text))
+  walking_back = record {
+    at_most = λ it. length it.rest;
+    shrinks = λ before x after step _.
+        let (started, (passed, splits), (_, _, shortens)) = step.lower in
+        elim passed as (λ it. before.rest ≡ after.rest ++ it → _) [
+          | [] ↦ λ same. absurd (
+              not_longer_at_end (sym (same_left before after (sym started) (same ∙ append-nil _)) ∙ shortens))
+          | _ ∷ _ ↦ λ longer. grind auto
+        ] splits;
+  }
+
+mod _ {P : Type 0} (text : P → Text) where
+  abbrev pub ascending {ℓ} : Remaining (Lifted {ℓ} (Ascends text))
+  ascending = record {
+    at_most = elim [ some path ↦ length path + 1 | none ↦ 0 ];
+    shrinks = λ before x. elim [
+      | some parent ↦ λ step _.
+          let (gives, (_, shortens, _, _, rest, splits)) = step.lower in
+          elim rest as (λ it. text x ≡ parent ++ it → _) [
+            | [] ↦ λ same. absurd (not_longer_at_end (sym (ap components (same ∙ append-nil _)) ∙ shortens))
+            | _ ∷ _ ↦ λ longer. grind auto
+          ] splits
+      | none ↦ λ step _. let gives = step.lower.0 in grind
+    ];
+  }

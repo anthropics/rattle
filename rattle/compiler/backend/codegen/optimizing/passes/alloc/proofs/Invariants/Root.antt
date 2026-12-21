@@ -2,42 +2,35 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+mod Shape {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.low_func.specs.Named use CallFits
 use Rattle.register_alloc.crate.given {𝓁} as goal
-from Rattle.register_alloc.specs.Input use Numbered
-from Rattle.register_alloc.specs.Ranges use Ranged, ScratchSized
-from Rattle.register_alloc.specs.TheConstants use
-    order-POINTS as POINTS, vregs-MAX_VREGS as MAX_VREGS
-from Rattle.wide_low.specs.Grown use Sized
-from native.List use length
+from Rattle.register_alloc.specs.Input use BlockFits, edges_to, indices
+from Rattle.wide_low.specs.Func use block_at
+from Rattle.wide_low.types use Inst
+from native.List use get_or
 from std.Path use ◌≡◌
 
-abbrev pub begin : (generics : _) → goal.begin-given {0} generics
-begin generics = record {
-  loop-point = λ now.
-      loops.Ranged now.point-initial (λ at. now.point-initial ≤ now.point-end → at ≤ now.point-end)
-        now.point
-        λ point-at.
-          (now.s.old.order ≡ now.s-initial.old.order)
-          × (now.s.old.vregs ≡ now.s-initial.old.vregs)
-          × (point-at ≤ now.points)
-          × (length now.s.old.reserved ≡ POINTS);
+abbrev pub shape-blocks_fit : (generics : _) → goal.shape-blocks_fit-given {0} generics
+shape-blocks_fit generics = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at.
+          (b-at ≤ now.f.now.nblocks)
+          × (now.end ≤ now.f.now.ninsts)
+          × (indices now.f.now b-at ≤ now.end + b-at)
+          × (now.edges ≡ edges_to now.f.now b-at)
+          × (now.edges ≤ b-at * 2 ^ 32)
+          × ((j : ℕ) → j < b-at → BlockFits now.f.now (block_at now.f.now j));
 }
 
-abbrev pub search : (generics : _) → goal.search-given {0} generics
-search generics = record {
-  loop-round = λ now.
-      loops.Ranged now.round-initial (λ at. now.round-initial ≤ now.round-end → at ≤ now.round-end)
-        now.round
-        λ round-at.
-          Sized now.out.old
-          × ScratchSized now.s.old
-          × Numbered now.f.now now.s.old.order
-          × Ranged now.s.old.vregs
-          × (round-at ≤ 12)
-          × (now.ends.gprs ≤ 32 + round-at * 2 ^ 26)
-          × (now.ends.xmms ≤ 32 + round-at * 2 ^ 26)
-          × (now.s.old.queue.len ≤ MAX_VREGS);
+abbrev pub shape-fits : (generics : _) → goal.shape-fits-given {0} generics
+shape-fits generics = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.f.now.ninsts)
+          × ((j : ℕ) → j < i-at → CallFits now.sigs.now (get_or now.f.now.insts j Inst.Nop));
 }

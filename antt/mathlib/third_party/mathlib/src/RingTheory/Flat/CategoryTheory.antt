@@ -1,252 +1,295 @@
--- Copyright (c) 2024 Jujian Zhang. All rights reserved.
+-- Copyright (c) 2025 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jujian Zhang
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Tensoring with a flat module is an exact functor
+-- # Flat modules in domains
 --
--- In this file we prove that tensoring with a flat module is an exact functor.
---
--- ## Main results
---
--- - `Module.Flat.iff_l_tensor_preserves_ShortComplex-Exact`: an `R`-module `M` is flat if and only
---   if for every exact sequence `A ⟶ B ⟶ C`, `M ⊗ A ⟶ M ⊗ B ⟶ M ⊗ C` is also exact.
---
--- - `Module.Flat.iff_r_tensor_preserves_ShortComplex-Exact`: an `R`-module `M` is flat if and only
---   if for every short exact sequence `A ⟶ B ⟶ C`, `A ⊗ M ⟶ B ⊗ M ⟶ C ⊗ M` is also exact.
+-- We show that the tensor product of two injective linear maps is injective if the sources are flat
+-- and the ring is an integral domain.
 
-from mathlib.Algebra.Category.ModuleCat.Abelian use ModuleCat-abelian
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
-    ModuleCat-is_add_comm_group, ModuleCat-is_module, ModuleCat-module_category,
-    ModuleCat-preadditive, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
-from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic use
-    ModuleCat-monoidal_category, ModuleCat-monoidal_preadditive
-from mathlib.Algebra.Category.ModuleCat.Monoidal.Closed use ModuleCat-monoidal_closed
-from mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric use
-    ModuleCat-MonoidalCategory-braided_category
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplex-coded
-from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-fun_like
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Ring-to_semiring
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Ring.Defs.NonAssocSemiring
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Abelian.Basic use Abelian-to_preadditive
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, PreservesFiniteColimits-encodes, PreservesFiniteLimits,
-    PreservesFiniteLimits-encodes
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesColimitsOfSize
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
-use mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory
-use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
-from mathlib.CategoryTheory.Monoidal.Closed.Basic use
-    MonoidalClosed-closed, preserves_colimits_tensor_left
-from mathlib.CategoryTheory.Monoidal.Preadditive use
-    MonoidalPreadditive-additive_functor_curried_tensor, tensoring_left_additive
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-from mathlib.CategoryTheory.Preadditive.FunctorCategory use functor_category_preadditive
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Core.Prelude.List
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.GroupTheory.OreLocalization.Basic use
+    OreLocalization-coded, OreLocalization-has_one, OreLocalization-has_smul,
+    OreLocalization-is_scalar_tower_base, OreLocalization-monoid
+from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.DirectSum.Finsupp use
+    finsupp_tensor_finsupp', finsupp_tensor_finsupp'_symm_single-eq-single-one-tmul
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul, Module-Free-self
+from mathlib.LinearAlgebra.LinearIndependent.Defs use
+    LinearIndepOn, LinearIndepOnᵖ, LinearIndependent, LinearIndependentᵖ
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-distrib_mul_action
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
+    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id, Algebra-to_module,
+    Algebra-to_smul, Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, Finsupp-add_comm_group, Finsupp-add_comm_monoid, IsDomain,
+    IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial, IsScalarTower-left, IsScalarTower-right,
+    IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class', LinearEquiv-coded,
+    LinearEquiv-equiv_like, LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid,
+    LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module, Module,
+    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_semigroup,
+    MonoidHomClass-to_one_hom_class, MulAction-to_semigroup_action, MulOneClass-to_mul_one,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_mul_zero_one_class,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
+    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_hom_class, RingHomCompTriple-ids, RingHomInvPair-ids,
+    SMulZeroClass-to_smul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    TensorProduct-add_comm_monoid, TensorProduct-add_monoid, TensorProduct-coded,
+    TensorProduct-has_module, TensorProduct-is_scalar_tower, TensorProduct-is_scalar_tower_left,
+    TensorProduct-left_distrib_mul_action, TensorProduct-left_module,
+    TensorProduct-smul_comm_class_left, algebra_map, distrib_of_semiring, map-one,
+    mul_zero_class_of_semiring, one-smul, smul_comm_class_self, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, dec, enc, in_and, in_eq, refl, Π_encodes, →_encodes, ◌↔◌, ◌⬝₀
-from mathlib.Prelude.Category use
-    CategoryStruct-comp, Functor-category, Functor-coded,
-    Preadditive-preadditive_has_zero_morphisms, ⌜◌⌝
-from mathlib.Solve.Omega use nat_arith
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, ap, ap₂, subst, sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded,
+    Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere,
+    ⊥_encodes, ⊥_mere, 𝟙, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like-coe, EquivLike-to_fun_like, Finsupp-coded, Injective, Set, Subtype-coded,
+    smul_of_mul, ◌×ˢ◌, ◌∘◌
+from mathlib.RingTheory.Flat.Basic use
+    Module-Flat-finsupp, Module-Flat-of_free, Module-Flat-tensor_product
+from mathlib.RingTheory.Flat.Localization use Localization-flat
+from mathlib.RingTheory.Localization.FractionRing use FractionRing, FractionRing-faithful_smul
+use mathlib.RingTheory.Localization.FractionRing.FractionRing
+from mathlib.RingTheory.OreLocalization.Basic use
+    OreLocalization-add_comm_group, OreLocalization-add_comm_monoid,
+    OreLocalization-distrib_mul_action_ore_localization
+from mathlib.RingTheory.OreLocalization.Ring use
+    OreLocalization-algebra, OreLocalization-comm_semiring, OreLocalization-division_ring,
+    OreLocalization-module_of_is_scalar_tower, OreLocalization-semiring
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
 
-mod Function where
-  pub mod Exact where
-    pub from mathlib.Algebra.Exact.Basic.Function.Exact use apply_apply_eq-zero
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use subtype_prod-Equiv-Prod
 
-mod Functor where
-  pub from mathlib.Algebra.Homology.ShortComplex.ExactFunctor.Functor use Exact-Tfae
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, preserves_zero_morphisms_obj_flip
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
-      preserves_zero_morphisms_of_additive
+  pub mod Set where
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use prod
+
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lhom_ext'
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
+      linear_combination, linear_combination-single
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
+
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp, fold, «unfold»
+  pub from mathlib.Logic.Function.Basic.Injective use of_comp
+
+pub mod LinearIndependent where
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use comp
 
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coded
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coe-comp, ext_ring
+  pub from mathlib.LinearAlgebra.TensorProduct.Associator.LinearMap use l_tensor-tensor
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use
+      l_tensor, l_tensor-comp, l_tensor-comp-r_tensor, l_tensor-tmul, r_tensor, r_tensor-tmul
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compl₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
 
-mod List where
-  pub mod Tfae where
-    pub from mathlib.Data.List.Tfae.List.Tfae use out
-
-pub mod Module where
+mod Module where
   pub from mathlib.RingTheory.Flat.Basic.Module use Flat
 
   pub mod Flat where
     pub from mathlib.RingTheory.Flat.Basic.Module.Flat use
-        iff_l_tensor-Exact, iff_r_tensor-Exact, l_tensor-Exact, r_tensor-Exact
+        l_tensor_preserves_Injective-LinearMap, r_tensor_preserves_Injective-LinearMap
+    pub from mathlib.RingTheory.Flat.Stability.Module.Flat use trans
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map, mk
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
+pub mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use
+      assoc, lid, lid_symm_apply
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map-tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
 
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.ShortComplex.ShortExact use
-        ModuleCat-Exact_iff_function_Exact
+pub mod TensorProduct where
+  -- Tensor product of injective maps over domains are injective under some flatness conditions.
+  -- Also see `TensorProduct.map-Injective_of_Flat-Flat` for different flatness conditions but
+  -- without the domain assumption.
+  pub map-Injective_of_Flat-Flat_of_IsDomain {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {N : Type ℓ₃} ⦃cN : Coded N⦄
+      ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅}
+      ⦃cQ : Coded Q⦄ ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄ ⦃gQ : AddCommGroup Q⦄
+      ⦃modRQ : Module R Q⦄ (f : P →ₗ⟨ R ⟩ M) (g : Q →ₗ⟨ R ⟩ N) ⦃H : Module.Flat R P⦄
+      ⦃flatRQ : Module.Flat R Q⦄ (hf : Injective ⟦ f ⟧) (hg : Injective ⟦ g ⟧)
+      → Injective ⟦ map f g ⟧
+  map-Injective_of_Flat-Flat_of_IsDomain {R} {M} {N} {P} {Q} f g hf hg =
+      let instance fK = FractionRing.field R in
+      core (FractionRing R) ⦃rK = fK.to_comm_ring⦄
+        (FaithfulSMul.algebra_map-Injective R (FractionRing R))
+    where
+      core :
+          (K : Type ℓ₁) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ ⦃aK : Algebra R K⦄ ⦃fl : Module.Flat R K⦄
+          ⦃flM : Module.Flat K (K ⊗⟨ R ⟩ M)⦄ (inj : Injective ⟦ algebra_map R K ⟧)
+          → Injective ⟦ map f g ⟧
+      core K inj = Injective.fold λ a b e.
+          Injective.unfold IT a b
+            (Injective.unfold IL (T1 a) (T1 b) (E a ∙ ap (tmul R 𝟙) e ∙ sym (E b)))
+        where
+          FKM : Module.Flat R (K ⊗⟨ R ⟩ M)
+          FKM = Module.Flat.trans R K (K ⊗⟨ R ⟩ M)
 
-pub mod Module where
-  pub mod Flat where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ (M : ModuleCat {ℓ, ℓ} R) where
-        pub l_tensor-ShortComplex-Exact-preserves_zero_morphisms :
-            Functor.PreservesZeroMorphisms (MonoidalCategory.tensor_left ⌜ ModuleCat {ℓ, ℓ} R ⌝ M)
-        l_tensor-ShortComplex-Exact-preserves_zero_morphisms =
-            Functor.preserves_zero_morphisms_of_additive
-              (MonoidalCategory.tensor_left ⌜ ModuleCat R ⌝ M) ⦃addF = tensoring_left_additive M⦄
+          H₆ : Injective ⟦ LinearMap.r_tensor (P ⊗⟨ R ⟩ Q) (Algebra.linear_map R K) ⟧
+          H₆ = Module.Flat.r_tensor_preserves_Injective-LinearMap (Algebra.linear_map R K) (
+              Injective.fold λ a b e.
+                Injective.unfold inj a b
+                  (sym (Algebra.linear_map_apply R K a) ∙ e ∙ Algebra.linear_map_apply R K b))
 
-        pub l_tensor-ShortComplex-Exact :
-            ⦃flatRM : Flat R (↥ᴹ M)⦄ (C : ShortComplex ⌜ ModuleCat R ⌝) (hC : ShortComplex.Exact C)
-            → ShortComplex.Exact (
-                ShortComplex.map C
-                  (MonoidalCategory.tensor_left ⌜ ModuleCat R ⌝ M)
-                  ⦃pzmF = l_tensor-ShortComplex-Exact-preserves_zero_morphisms⦄)
-        unfolding ModuleCat-carrier ModuleCat.carrier-coded
-        l_tensor-ShortComplex-Exact C hC =
-            (ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ _).1 (
-              l_tensor-Exact ⦃cR = cR⦄ _ ⦃cM = M.carrier.coded⦄ ⦃gM = M.is_add_comm_group⦄
-                ⦃modRM = M.is_module⦄ ⦃cN = C.X₁.carrier.coded⦄ ⦃cN' = C.X₂.carrier.coded⦄
-                ⦃cN'' = C.X₃.carrier.coded⦄ ⦃gN = C.X₁.is_add_comm_group⦄
-                ⦃gN' = C.X₂.is_add_comm_group⦄ ⦃gN'' = C.X₃.is_add_comm_group⦄
-                ⦃modRN = C.X₁.is_module⦄ ⦃modRN' = C.X₂.is_module⦄ ⦃modRN'' = C.X₃.is_module⦄
-                ((ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ C).0 hC))
+          LS : P ⊗⟨ R ⟩ Q → R ⊗⟨ R ⟩ (P ⊗⟨ R ⟩ Q)
+          LS y = DFunLike.coe (LinearEquiv.symm (lid R (P ⊗⟨ R ⟩ Q))) y
 
-        pub r_tensor-ShortComplex-Exact-preserves_zero_morphisms :
-            Functor.PreservesZeroMorphisms (MonoidalCategory.tensor_right ⌜ ModuleCat {ℓ, ℓ} R ⌝ M)
-        r_tensor-ShortComplex-Exact-preserves_zero_morphisms =
-            Functor.preserves_zero_morphisms_obj_flip
-              (MonoidalCategory.curried_tensor ⌜ ModuleCat R ⌝) M
+          RT : R ⊗⟨ R ⟩ (P ⊗⟨ R ⟩ Q) → K ⊗⟨ R ⟩ (P ⊗⟨ R ⟩ Q)
+          RT y = ⟦ LinearMap.r_tensor (P ⊗⟨ R ⟩ Q) (Algebra.linear_map R K) ⟧ y
 
-        pub r_tensor-ShortComplex-Exact :
-            ⦃flatRM : Flat R (↥ᴹ M)⦄ (C : ShortComplex ⌜ ModuleCat R ⌝) (hC : ShortComplex.Exact C)
-            → ShortComplex.Exact (
-                ShortComplex.map C
-                  (MonoidalCategory.tensor_right ⌜ ModuleCat R ⌝ M)
-                  ⦃pzmF = r_tensor-ShortComplex-Exact-preserves_zero_morphisms⦄)
-        unfolding ModuleCat-carrier ModuleCat.carrier-coded
-        r_tensor-ShortComplex-Exact C hC =
-            (ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ _).1 (
-              r_tensor-Exact ⦃cR = cR⦄ _ ⦃cM = M.carrier.coded⦄ ⦃gM = M.is_add_comm_group⦄
-                ⦃modRM = M.is_module⦄ ⦃cN = C.X₁.carrier.coded⦄ ⦃cN' = C.X₂.carrier.coded⦄
-                ⦃cN'' = C.X₃.carrier.coded⦄ ⦃gN = C.X₁.is_add_comm_group⦄
-                ⦃gN' = C.X₂.is_add_comm_group⦄ ⦃gN'' = C.X₃.is_add_comm_group⦄
-                ⦃modRN = C.X₁.is_module⦄ ⦃modRN' = C.X₂.is_module⦄ ⦃modRN'' = C.X₃.is_module⦄
-                ((ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ C).0 hC))
+          T1 : P ⊗⟨ R ⟩ Q → K ⊗⟨ R ⟩ (P ⊗⟨ R ⟩ Q)
+          T1 x = tmul R 𝟙 x
 
-        pub iff_l_tensor_preserves_ShortComplex-Exact : Flat R (↥ᴹ M) ↔ (
-            (C : ShortComplex ⌜ ModuleCat R ⌝)
-            → ShortComplex.Exact C
-            → ShortComplex.Exact (
-                ShortComplex.map C
-                  (MonoidalCategory.tensor_left ⌜ ModuleCat R ⌝ M)
-                  ⦃pzmF = l_tensor-ShortComplex-Exact-preserves_zero_morphisms⦄))
-        unfolding CategoryStruct-comp DFunLike.coe LinearMap.cast_to_module_cat_of ModuleCat-carrier
-        iff_l_tensor_preserves_ShortComplex-Exact = (λ h. l_tensor-ShortComplex-Exact ⦃flatRM = h⦄,
-            λ H.
-              (iff_l_tensor-Exact ⦃cR = cR⦄ ⦃cM = M.carrier.coded⦄ ⦃gM = M.is_add_comm_group⦄
-                  ⦃modRM = M.is_module⦄).1
-                λ N N' N'' a b c d e k f g h.
-                  (ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ _).0 (
-                    H
-                      (ShortComplex.mk ⦃𝒞 = ModuleCat.module_category R ⦃cR = cR⦄⦄ ⦃zmC = _⦄
-                        (ModuleCat.of_hom ⦃cR = cR⦄ ⦃cX = N.coded⦄ ⦃cY = N'.coded⦄ ⦃gX = a⦄
-                          ⦃modRX = d⦄ ⦃gY = b⦄ ⦃modRY = e⦄ f)
-                        (ModuleCat.of_hom ⦃cR = cR⦄ ⦃cX = N'.coded⦄ ⦃cY = N''.coded⦄ ⦃gX = b⦄
-                          ⦃modRX = e⦄ ⦃gY = c⦄ ⦃modRY = k⦄ g)
-                        (in_eq (
-                          ModuleCat.hom_ext ⦃cR = cR⦄ (
-                            DFunLike.ext
-                              ⦃cF = LinearMap.coded ⦃cM = N.coded⦄ ⦃cM₂ = N''.coded⦄ ⦃mM = _⦄
-                                ⦃mM₂ = _⦄ ⦃modRM = d⦄ ⦃modSM₂ = _⦄⦄
-                              ⦃cα = N.coded⦄ ⦃cβ = λ _. N''.coded⦄ _ _
-                              (Function.Exact.apply_apply_eq-zero ⦃cM = N.coded⦄ ⦃cN = N'.coded⦄
-                                ⦃cP = N''.coded⦄ ⦃zeroP = _⦄ h)))))
-                      ((ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ _).1
-                        h)))
+          ET : (x : P ⊗⟨ R ⟩ Q) → RT (LS x) ≡ T1 x
+          ET x =
+              ap RT (lid_symm_apply x)
+              ∙ LinearMap.r_tensor-tmul (P ⊗⟨ R ⟩ Q) (Algebra.linear_map R K) x 𝟙
+              ∙ ap (λ y. tmul R y x) (Algebra.linear_map_apply R K 𝟙 ∙ map-one (algebra_map R K))
 
-        pub iff_r_tensor_preserves_ShortComplex-Exact : Flat R (↥ᴹ M) ↔ (
-            (C : ShortComplex ⌜ ModuleCat R ⌝)
-            → ShortComplex.Exact C
-            → ShortComplex.Exact (
-                ShortComplex.map C
-                  (MonoidalCategory.tensor_right ⌜ ModuleCat R ⌝ M)
-                  ⦃pzmF = r_tensor-ShortComplex-Exact-preserves_zero_morphisms⦄))
-        unfolding CategoryStruct-comp DFunLike.coe LinearMap.cast_to_module_cat_of ModuleCat-carrier
-        iff_r_tensor_preserves_ShortComplex-Exact = (λ h. r_tensor-ShortComplex-Exact ⦃flatRM = h⦄,
-            λ H.
-              (iff_r_tensor-Exact ⦃cR = cR⦄ ⦃cM = M.carrier.coded⦄ ⦃gM = M.is_add_comm_group⦄
-                  ⦃modRM = M.is_module⦄).1
-                λ N N' N'' a b c d e k f g h.
-                  (ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ _).0 (
-                    H
-                      (ShortComplex.mk ⦃𝒞 = ModuleCat.module_category R ⦃cR = cR⦄⦄ ⦃zmC = _⦄
-                        (ModuleCat.of_hom ⦃cR = cR⦄ ⦃cX = N.coded⦄ ⦃cY = N'.coded⦄ ⦃gX = a⦄
-                          ⦃modRX = d⦄ ⦃gY = b⦄ ⦃modRY = e⦄ f)
-                        (ModuleCat.of_hom ⦃cR = cR⦄ ⦃cX = N'.coded⦄ ⦃cY = N''.coded⦄ ⦃gX = b⦄
-                          ⦃modRX = e⦄ ⦃gY = c⦄ ⦃modRY = k⦄ g)
-                        (in_eq (
-                          ModuleCat.hom_ext ⦃cR = cR⦄ (
-                            DFunLike.ext
-                              ⦃cF = LinearMap.coded ⦃cM = N.coded⦄ ⦃cM₂ = N''.coded⦄ ⦃mM = _⦄
-                                ⦃mM₂ = _⦄ ⦃modRM = d⦄ ⦃modSM₂ = _⦄⦄
-                              ⦃cα = N.coded⦄ ⦃cβ = λ _. N''.coded⦄ _ _
-                              (Function.Exact.apply_apply_eq-zero ⦃cM = N.coded⦄ ⦃cN = N'.coded⦄
-                                ⦃cP = N''.coded⦄ ⦃zeroP = _⦄ h)))))
-                      ((ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact ⦃cR = cR⦄ _).1
-                        h)))
+          IT : Injective T1
+          IT = Injective.fold λ a b e.
+              Injective.unfold (LinearEquiv.injective (LinearEquiv.symm (lid R (P ⊗⟨ R ⟩ Q)))) a b
+                (Injective.unfold H₆ (LS a) (LS b) (ET a ∙ e ∙ sym (ET b)))
 
-        pub iff_PreservesFiniteLimits-tensor_left :
-            Flat R (↥ᴹ M) ↔ PreservesFiniteLimits (MonoidalCategory.tensor_left ⌜ ModuleCat R ⌝ M)
-        unfolding Nat.sub
-        iff_PreservesFiniteLimits-tensor_left =
-            let t =
-              List.Tfae.out
-                (Functor.Exact-Tfae (MonoidalCategory.tensor_left _ M)
-                  ⦃addF = tensoring_left_additive M⦄)
-                2 4 refl refl (omega nat_arith) (omega nat_arith) in
-            let pf : PreservesFiniteColimits {ℓ + 1, ℓ, ℓ + 1, ℓ}
-                (MonoidalCategory.tensor_left _ M) =
-              PreservesColimitsOfSize.preserves_finite_colimits _
-                ⦃pcosF = preserves_colimits_tensor_left M⦄ in
-            (λ h. dec (t.0 (enc ((iff_l_tensor_preserves_ShortComplex-Exact).0 h)) ⬝₀),
-              λ p.
-                (iff_l_tensor_preserves_ShortComplex-Exact).1 (dec (t.1 (in_and (enc p) (enc pf)))))
+          IY : Injective ⟦ LinearMap.l_tensor K (LinearMap.r_tensor Q f) ⟧
+          IY =
+              Module.Flat.l_tensor_preserves_Injective-LinearMap (LinearMap.r_tensor Q f)
+                (Module.Flat.r_tensor_preserves_Injective-LinearMap f hf)
 
-      instance pub preserves_finite_limits_tensor_left :
-          (M : ModuleCat {ℓ, ℓ} R) ⦃flatRM : Flat R (↥ᴹ M)⦄
-          → PreservesFiniteLimits (MonoidalCategory.tensor_left ⌜ ModuleCat {ℓ, ℓ} R ⌝ M)
-      preserves_finite_limits_tensor_left M ⦃flatRM⦄ =
-          (iff_PreservesFiniteLimits-tensor_left M).0 flatRM
+          IX : Injective ⟦ LinearMap.l_tensor K (LinearMap.l_tensor M g) ⟧
+          IX =
+              let AN = LinearEquiv.symm (assoc R K M N) in
+              let CQ = assoc R K M Q in
+              let Y = LinearMap.l_tensor K (LinearMap.l_tensor M g) in
+              let h1 : Injective ⟦ AN.to_linear_map ∘ₗ (Y ∘ₗ CQ.to_linear_map) ⟧ =
+                subst (λ φ. Injective ⟦ φ ⟧) (LinearMap.l_tensor-tensor K {N = M} g)
+                  (Module.Flat.l_tensor_preserves_Injective-LinearMap ⦃flatRM = FKM⦄ g hg) in
+              let h2 : Injective ⟦ Y ∘ₗ CQ.to_linear_map ⟧ =
+                Injective.of_comp {f = ⟦ AN.to_linear_map ⟧} (
+                  subst Injective (LinearMap.coe-comp AN.to_linear_map (Y ∘ₗ CQ.to_linear_map))
+                    h1) in
+              (EquivLike.Injective-comp CQ ⟦ Y ⟧).0 (
+                subst (λ φ. Injective (⟦ Y ⟧ ∘ φ)) (LinearEquiv.coe-coe CQ)
+                  (subst Injective (LinearMap.coe-comp Y CQ.to_linear_map) h2))
 
-      pub iff_PreservesFiniteLimits-tensor_right : (M : ModuleCat {ℓ, ℓ} R)
-          → Flat R (↥ᴹ M)
-            ↔ PreservesFiniteLimits (MonoidalCategory.tensor_right ⌜ ModuleCat {ℓ, ℓ} R ⌝ M)
-      iff_PreservesFiniteLimits-tensor_right M =
-          (λ h.
-              PreservesFiniteLimits.of_nat_iso (BraidedCategory.tensor_left-Iso-tensor_right _ M)
-                ⦃pflF = preserves_finite_limits_tensor_left M ⦃flatRM = h⦄⦄,
-            λ p. (iff_PreservesFiniteLimits-tensor_left M).1 (
-              PreservesFiniteLimits.of_nat_iso
-                (Iso.symm (BraidedCategory.tensor_left-Iso-tensor_right _ M)) ⦃pflF = p⦄))
+          IL : Injective ⟦ LinearMap.l_tensor K (map f g) ⟧
+          IL =
+              subst (λ h. Injective ⟦ LinearMap.l_tensor K h ⟧)
+                (LinearMap.l_tensor-comp-r_tensor P f g)
+                (subst (λ h. Injective ⟦ h ⟧)
+                  (sym
+                    (LinearMap.l_tensor-comp K (LinearMap.l_tensor M g) (LinearMap.r_tensor Q f)))
+                  (subst Injective
+                    (sym (
+                      LinearMap.coe-comp (LinearMap.l_tensor K (LinearMap.l_tensor M g))
+                        (LinearMap.l_tensor K (LinearMap.r_tensor Q f))))
+                    (Injective.comp IX IY)))
 
-      instance pub preserves_finite_limits_tensor_right :
-          (M : ModuleCat {ℓ, ℓ} R) ⦃flatRM : Flat R (↥ᴹ M)⦄
-          → PreservesFiniteLimits (MonoidalCategory.tensor_right ⌜ ModuleCat {ℓ, ℓ} R ⌝ M)
-      preserves_finite_limits_tensor_right M =
-          PreservesFiniteLimits.of_nat_iso (BraidedCategory.tensor_left-Iso-tensor_right _ M)
+          E : (x : P ⊗⟨ R ⟩ Q)
+              → ⟦ LinearMap.l_tensor K (map f g) ⟧ (T1 x) ≡ tmul R 𝟙 (⟦ map f g ⟧ x)
+          E x = LinearMap.l_tensor-tmul K (map f g) 𝟙 x
 
-  from Flat use
-      preserves_finite_limits_tensor_left as Flat-preserves_finite_limits_tensor_left,
-      preserves_finite_limits_tensor_right as Flat-preserves_finite_limits_tensor_right
+pub mod LinearIndependent where
+  -- Tensor product of linearly independent families is linearly independent over domains.
+  -- This is true over non-domains if one of the modules is flat.
+  -- See `LinearIndependent.tmul_of_Flat_left`.
+  pub tmul_of_IsDomain {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {N : Type ℓ₃} ⦃cN : Coded N⦄
+      ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {κ : Type ℓ₅}
+      ⦃cκ : Coded κ⦄ {v : ι → M} {w : κ → N} (hv : LinearIndependent R v)
+      (hw : LinearIndependent R w)
+      → LinearIndependent R λ (i : ι × κ). v i.0 ⊗ₜ⟨ R ⟩ w i.1
+  unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient DFunLike.coe
+      Equiv.refl Finsupp.lsingle Finsupp.single_add_hom FreeAddMonoid.lift FreeAddMonoid.of
+      FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearIndependentᵖ
+      LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂'
+      LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+      Quotient.lift_on' Quotient.mk TensorProduct.lift TensorProduct.lift_add_hom
+      TensorProduct.lift_aux TensorProduct.map TensorProduct.mk TensorProduct.tmul
+  tmul_of_IsDomain {R} {M} {N} {ι} {κ} {v} {w} hv hw =
+      let instance irR =
+        (NonAssocSemiring.to_add_comm_monoid_with_one {α = R}).to_add_monoid_with_one in
+      let EQ : Finsupp.linear_combination R (λ (i : ι × κ). v i.0 ⊗ₜ⟨ R ⟩ w i.1)
+          ≡ TensorProduct.map (Finsupp.linear_combination R v) (Finsupp.linear_combination R w)
+            ∘ₗ (LinearEquiv.symm (finsupp_tensor_finsupp' R ι κ)).to_linear_map =
+        Finsupp.lhom_ext' λ (i : ι × κ). LinearMap.ext_ring (
+          Finsupp.linear_combination-single {M = M ⊗⟨ R ⟩ N} R {v = λ i. v i.0 ⊗ₜ⟨ R ⟩ w i.1} 𝟙 i
+          ∙ one-smul R (v i.0 ⊗ₜ⟨ R ⟩ w i.1)
+          ∙ sym (
+              ap
+                (λ y.
+                  ⟦ TensorProduct.map (Finsupp.linear_combination R v)
+                      (Finsupp.linear_combination R w) ⟧
+                    y)
+                (finsupp_tensor_finsupp'_symm_single-eq-single-one-tmul R ι κ i 𝟙)
+              ∙ TensorProduct.map-tmul (Finsupp.linear_combination R v)
+                  (Finsupp.linear_combination R w) (Finsupp.single i.0 𝟙) (Finsupp.single i.1 𝟙)
+              ∙ ap₂ (λ x y. x ⊗ₜ⟨ R ⟩ y)
+                  (Finsupp.linear_combination-single R {v = v} 𝟙 i.0 ∙ one-smul R (v i.0))
+                  (Finsupp.linear_combination-single R {v = w} 𝟙 i.1 ∙ one-smul R (w i.1)))) in
+      subst (λ h. Injective ⟦ h ⟧) (sym EQ)
+        (Injective.comp
+          (TensorProduct.map-Injective_of_Flat-Flat_of_IsDomain (Finsupp.linear_combination R v)
+            (Finsupp.linear_combination R w) hv hw)
+          (LinearEquiv.injective (LinearEquiv.symm (finsupp_tensor_finsupp' R ι κ))))
 
-pub from Module.Flat use
-    preserves_finite_limits_tensor_left as Module-Flat-preserves_finite_limits_tensor_left,
-    preserves_finite_limits_tensor_right as Module-Flat-preserves_finite_limits_tensor_right
+pub mod LinearIndepOn where
+  -- Tensor product of linearly independent families is linearly independent over domains.
+  -- This is true over non-domains if one of the modules is flat.
+  -- See `TensorProduct.LinearIndepOn-tmul_of_Flat_left`.
+  pub tmul_of_IsDomain {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {N : Type ℓ₃} ⦃cN : Coded N⦄
+      ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {κ : Type ℓ₅}
+      ⦃cκ : Coded κ⦄ {v : ι → M} {w : κ → N} {s : Set ι} {t : Set κ} (hv : LinearIndepOn R v s)
+      (hw : LinearIndepOn R w t)
+      → LinearIndepOn R (λ i. v i.0 ⊗ₜ⟨ R ⟩ w i.1) (s ×ˢ t)
+  unfolding DFunLike.coe Equiv.Set.prod Equiv.subtype_prod-Equiv-Prod LinearIndepOnᵖ
+  tmul_of_IsDomain {s} {t} hv hw =
+      LinearIndependent.comp (LinearIndependent.tmul_of_IsDomain hv hw) ⟦ Equiv.Set.prod s t ⟧
+        (Equiv.injective (Equiv.Set.prod s t))

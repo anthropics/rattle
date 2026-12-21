@@ -1,15 +1,42 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+=== lookupL
+3.8 root: [A : Type 0 , xs : List A , a₁ : Fin (length {A = A} xs) ⊢ A]
+11.3: node ind on xs (List A); serves calls (lookupL xs i); reach Σ = () named by: 
+split xs : List A ; Δ₂ = (a₁) [ind, Σ = ()]
+case lnil: [A : Type 0 , a₃ : Fin zero ⊢ A]
+  4.8: absurd clause 0: split a₃
+  split a₃ : Fin zero ; Δ₂ = ()
+  case fz: [A : Type 0 , n₁ : ℕ , q₁ : suc n₁ ≗ length {A = A} lnil ⊢ A]
+    in hand q₁ : suc n₁ ≗ zero at ℕ place [0]
+    Refute (conflict) suc ≠ zero; Ξ = ()
+  case fs: [A : Type 0 , n₂ : ℕ , f2₁ : Fin n₂ , q₂ : suc n₂ ≗ length {A = A} lnil ⊢ A]
+    in hand q₂ : suc n₂ ≗ zero at ℕ place [0]
+    Refute (conflict) suc ≠ zero; Ξ = ()
+case lcons: [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A , a₅ : Fin (suc (length xs₂)) ⊢ A]
+  split a₅ : Fin (suc (length xs₂)) ; Δ₂ = ()
+  case fz: [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A , n₃ : ℕ , q₃ : suc n₃ ≗ length {A = A} (lcons x₁ xs₂) ⊢ A]
+    in hand q₃ : suc n₃ ≗ suc (length xs₂) at ℕ place [0]
+    Heads suc; parts (q₄); Ξ = ()
+    in hand q₄ : n₃ ≗ length xs₂ at ℕ place [0,"suc.0"]
+    Field case 2: n₃ ≔ length xs₂ by J'; Ξ = () → [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A ⊢ A]
+    leaf of clause 1: [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A ⊢ A]
+  case fs: [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A , n₅ : ℕ , i₁ : Fin n₅ , q₆ : suc n₅ ≗ length {A = A} (lcons x₁ xs₂) ⊢ A]
+    in hand q₆ : suc n₅ ≗ suc (length xs₂) at ℕ place [0]
+    Heads suc; parts (q₇); Ξ = ()
+    in hand q₇ : n₅ ≗ length xs₂ at ℕ place [0,"suc.0"]
+    Field case 2: n₅ ≔ length xs₂ by J'; Ξ = (i₁) → [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A , i₃ : Fin (length xs₂) ⊢ A]
+    leaf of clause 2: [A : Type 0 , x₁ : A , xs₂ : List A , h₁ : (a₂ : Fin (length {A = A} xs₂)) → A , i₃ : Fin (length xs₂) ⊢ A]
+    11.8: lookupL xs i ↦ ind node on xs; part xs₂; Σ := (); Δ₂ := (i₃)
+WALK clause 1: Λ has 7 binders: A₁ †xs₃ †a₇ f1₁ f2₂ †a₈ †n₇
+WALK clause 2: Λ has 9 binders: A₂ †xs₄ †a₉ f1₂ f2₃ †a₁₀ †n₈ †f2₄ f2₅
 
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Code, cN, cP, El, eqN, andb
-from fx.src use eqC
-
--- the clauses, stated of the compiler's term
-abbrev cl-eqC-0 : (a₅ : El cN) (a₆ : El cN) → Id (Bool) (eqC cN a₅ a₆) (eqN a₅ a₆)
-cl-eqC-0 a₅ a₆ = refl
-abbrev cl-eqC-1 : (a₇ : Code) (b₁ : Code) (x₁ : El a₇) (y₁ : El b₁) (u₁ : El a₇) (v₁ : El b₁) → Id (Bool) (eqC (cP a₇ b₁) (x₁ , y₁) (u₁ , v₁)) (andb (eqC a₇ x₁ u₁) (eqC b₁ y₁ v₁))
-cl-eqC-1 a₇ b₁ x₁ y₁ u₁ v₁ = refl
-abbrev wl-eqC-0 : (c₂ : Code) (a₁₂ : El c₂) (a₁₃ : El c₂) (a₁₄ : El cN) (a₁₅ : El cN) → Id (Bool) (eqC cN a₁₄ a₁₅) (eqN a₁₄ a₁₅)
-wl-eqC-0 c₂ a₁₂ a₁₃ a₁₄ a₁₅ = refl
-abbrev wl-eqC-1 : (c₃ : Code) (a₁₆ : El c₃) (a₁₇ : El c₃) (f1₁ : Code) (f2₁ : Code) (a₁₈ : El (cP f1₁ f2₁)) (a₁₉ : El (cP f1₁ f2₁)) (c₄ : El f1₁) (c₅ : El f2₁) (a₂₀ : El (cP f1₁ f2₁)) (c₆ : El f1₁) (c₇ : El f2₁) → Id (Bool) (eqC (cP f1₁ f2₁) (c₄ , c₅) (c₆ , c₇)) (andb (eqC f1₁ c₄ c₆) (eqC f2₁ c₅ c₇))
-wl-eqC-1 c₃ a₁₆ a₁₇ f1₁ f2₁ a₁₈ a₁₉ c₄ c₅ a₂₀ c₆ c₇ = refl
+=== fromList
+3.8 root: [A : Type 0 , xs : List A ⊢ Vec A (length {A = A} xs)]
+11.3: node ind on xs (List A); serves calls (fromList xs); reach Σ = () named by: 
+split xs : List A ; Δ₂ = () [ind, Σ = ()]
+case lnil: [A : Type 0 ⊢ Vec A zero]
+  leaf of clause 0: [A : Type 0 ⊢ Vec A zero]
+case lcons: [A : Type 0 , x₂ : A , xs₆ : List A , h₂ : Vec A (length {A = A} xs₆) ⊢ Vec A (suc (length xs₆))]
+  leaf of clause 1: [A : Type 0 , x₂ : A , xs₆ : List A , h₂ : Vec A (length {A = A} xs₆) ⊢ Vec A (suc (length xs₆))]
+  11.8: fromList xs ↦ ind node on xs; part xs₆; Σ := (); Δ₂ := ()
+WALK clause 0: Λ has 2 binders: A₃ †xs₇
+WALK clause 1: Λ has 4 binders: A₄ †xs₈ f1₃ f2₆

@@ -1,634 +1,630 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What the basic readers return.
+-- Prefixes and opcodes, written and read.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits, Byte}
 use X86.Base.Prelude.{compareNat}
-use X86.Base.Size.{Size, Size16To32, Size16Up, eqSize16Up}
-use X86.Base.Size.Size.{b8}
-use X86.Base.Size.Size16Up.{b16, b32, b64}
-use X86.Config.Choice.{Choice}
-use X86.Config.Config
-use X86.Config.Feature.{Feature, apxNciNddNf}
-use X86.Config.Quirk
-use X86.Config.Quirk.{Quirk}
-use X86.Decode.DecodeM
-use X86.Decode.DecodeM.{DecodeM, DecodeState, ModrmAddress, PrefixField, usualSeg}
-use X86.Decode.Field as DecField
-use X86.Decode.Head as DecHead
-use X86.Decode.Head.{Dialect, Head}
-use X86.Decode.Line.{When}
+use X86.Config.Config.{CpuModel-has}
+use X86.Config.Feature
+use X86.Decode.Head
+use X86.Decode.Head.{
+  Dialect, Dialect-apx, Dialect-is64Bit, Head, MandatoryPrefix, MandatoryPrefix-ofBits,
+  MandatoryPrefix-rep, eqMandatoryPrefix, inverted, maxLength, vectorMaps,
+}
 use X86.Decode.Parser
-use X86.Decode.Parser.{Parser}
-use X86.Encode.Address as EncAddress
-use X86.Encode.Address.{RmBytes}
-use X86.Encode.Field as EncField
-use X86.Encode.GeneralField.{wide}
-use X86.Encode.Operands
-use X86.Encode.Operands.{Need, RegField}
-use X86.Encode.Operands.RmField.{mem, vsib}
-use X86.Encode.Prefixes
+use X86.Encode.Prefixes.{
+  addressPrefixes, bit3, bit4, byte, byteIf, escape, escapeValid, evexEscape, flag, headBytes,
+  headValid, legacyEscape, legacyPrefixes, noEvexFields, notRxb, ppBits, segPrefix, vexEscape,
+  vvvvByte, wrxb,
+}
 use X86.Init.{
-  Bool, List, Nat, Option, [], addNat, divNat, eqBits, eqBool, eqNat, eqOption, false, inl, modNat,
-  mulNat, none, refl, some, subNat, true, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌==◌,
-  ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌,
+  Bool, List, Nat, Option, [], addNat, divNat, eqBits, eqNat, false, inl, inr, modNat, mulNat, none,
+  refl, some, subNat, suc, true, zero, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌,
+  ◌/◌, ◌<◌, ◌==◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌,
 }
-use X86.Proofs.Basics.{and_left, and_right, beq_false_of_ne, by_cases, by_option, eq_of_beq}
-use X86.Proofs.Encode.Address.{
-  Within, Written, addressParser, addressSizeOf, address_complete, length_toBytes, monad,
-  number_ofNumber, originOf, run, run_addressSize, run_change, run_mayReject, run_parse, run_state,
-  short_of_b16, signed_complete, unsigned_complete, vsib_complete,
-}
-use X86.Proofs.Encode.Feed.{Parser-feed, bits, none_ne, some_inj}
-use X86.Proofs.Encode.GetsParts.{
-  Gives-bytes, Gives-maskBits, Gives-ndBit, Gives-needing, Gives-size, OnRegister, Rounds,
-  VvvvOk-index, VvvvOk-read, joined, slots, the,
-}
-use X86.Proofs.Encode.Head.{Tidy}
-use X86.Proofs.Encode.Select.{lengthOf, test}
-use X86.Proofs.Encode.Slots.{Slot, immSlots, sizeSlots}
-use X86.Proofs.Encode.Yields.{
-  At, At-read, Gives, RmOk, Seen, Spot, Spot-hasModrm, Spot-sawImm, Spot-sawModrm, Spot-sawRm,
-  VvvvOk, Yields, Yields-At-take, Yields-Early, Yields-Early-open, Yields-bind, Yields-consume,
-  Yields-dialect, Yields-head, Yields-invalid, Yields-ite, Yields-long, Yields-map, Yields-modrm,
-  Yields-mono, Yields-narrow, Yields-none, Yields-of, Yields-pure, Yields-require, both, eqStage,
-  lasting, rmBytes,
-}
-use X86.Proofs.Encode.Yields.Stage.{address, bare, modrm}
+use X86.Proofs.Basics.{by_cases, by_option, eq_of_beq}
+use X86.Proofs.Encode.Feed.{Parser-feed, bit_eq, bits, field_byte, inverted_eq, none_ne}
 use X86.State.Mode
-use X86.State.Mxcsr.{RoundMode}
-use X86.State.Regs.{Gpr, Gpr-number, Gpr-ofNumber, Seg, eqGpr}
+use X86.State.Regs.{Seg, eqSeg}
 use X86.Std.BitVec
 use X86.Std.List
 use X86.Std.Option
-use X86.Syntax.Operand.{AddrOrigin, Address, Reg, Rounding, Writemask, eqEncoding}
-use X86.Syntax.Operand.HighByte.{ah, bh, ch, dh}
-use X86.Syntax.Operand.Reg.{high, low}
-use std.Path.{ap, subst, sym, ◌∙◌}
+use X86.Syntax.Operand.{Encoding, Rep, eqEncoding, eqRep}
+use std.List.{append_assoc}
+use std.Path.{ap, sym, ◌∙◌}
 
-pub Yields-amd :
-    {w : Seen} {p : Spot} {Q : Bool → Spot → Type 0}
-    (k : Q (Quirk.CpuModel-hasQuirk w.d.cpu Quirk.amdEncodings) p)
-    → Yields w DecodeM.amd p Q
-unfolding DecodeM.amd
-Yields-amd k = Yields-map _ (Yields-dialect k)
+-- What holds of every head that is read or written.
+pub record Tidy (h : Head) : Type 0 where
+  pub r : (h.r % 8 ≡ 0) × (h.r < 32)
+  pub x : (h.x ≡ 0) ⊎ (h.x ≡ 8)
+  pub b : (h.b % 8 ≡ 0) × (h.b < 32)
+  pub x4 : (h.x4 ≡ 0) ⊎ (h.x4 ≡ 16)
+  pub vvvv : h.vvvv < 16
+  pub v4 : (h.v4 ≡ 0) ⊎ (h.v4 ≡ 16)
+  pub map : h.map < 8
+  pub rex2 : h.rex2 ≡ true → (h.rex ≡ true) × (h.encoding ≡ Encoding.legacy)
+  pub legacy :
+      h.encoding ≡ Encoding.legacy
+      → (h.pp ≡ MandatoryPrefix.np)
+        × ((h.map < 4)
+            × ((h.rex ≡ false → (h.w ≡ false) × ((h.r ≡ 0) × ((h.x ≡ 0) × (h.b ≡ 0))))
+                × (h.rex2 ≡ false → (h.r < 16) × ((h.b < 16) × (h.x4 ≡ 0)))))
+  pub vex : h.encoding ≡ Encoding.vex → h.map ≢ 4
+  pub map4 :
+      h.map ≡ 4
+      → (h.rex ≡ true)
+        × ((h.prefix66 ≡ (h.pp == MandatoryPrefix.p66)) × (h.rep ≡ MandatoryPrefix-rep h.pp))
+  pub vector :
+      h.encoding ≢ Encoding.legacy
+      → h.map ≢ 4
+      → (h.rex ≡ false) × ((h.prefix66 ≡ false) × (h.rep ≡ Rep.none))
 
-pub Yields-has :
-    {w : Seen} {p : Spot} (f : Feature) {Q : Bool → Spot → Type 0}
-    (k : Q (Config.CpuModel-has w.d.cpu f) p)
-    → Yields w (DecodeM.has f) p Q
-unfolding DecodeM.has
-Yields-has f k = Yields-map _ (Yields-dialect k)
+-- The byte is read as an opcode.
+unfoldable pub startsOpcode : (not64 : Bool) (e : Encoding) (map c : Nat) → Bool
+startsOpcode not64 e map c =
+    if e != Encoding.legacy then map != 0
+    else if map == 0
+    then (! List.contains
+        [ 0xF0, 0xF2, 0xF3, 0x66, 0x67, 0x64, 0x65, 0x26, 0x2E, 0x36, 0x3E, 0xC4, 0xC5, 0x62, 0x0F ]
+        c)
+      && (not64 || c / 16 != 4 && c != 0xD5)
+    else map != 1 || c != 0x38 && c != 0x3A
 
-pub Yields-mayReject : {w : Seen} {p : Spot} (d : Choice) {Q : Unit → Spot → Type 0}
-    → Yields w (DecodeM.mayReject d) p Q
-Yields-mayReject d = Yields-none λ s bs. run_mayReject s bs d
+abbrev pub afterByte : (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (c : Byte)
+    → Option Head
+    → Option (Head × List Byte)
+afterByte d h n bs c (some h') = Parser-feed (Head.parse d n h') bs
+afterByte d h n bs c none = Parser-feed (Head.opcodeFrom d h c) bs
 
-pub Yields-mayRejectUnless :
-    {w : Seen} {p : Spot} (d : Choice) {b : Bool} {Q : Unit → Spot → Type 0} (k : b ≡ true → Q tt p)
-    → Yields w (DecodeM.mayRejectUnless d b) p Q
-unfolding DecodeM.mayRejectUnless
-Yields-mayRejectUnless d k = Yields-ite (λ e. Yields-pure tt (k e)) λ _. Yields-mayReject d
+pub parse_cons : (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (c : Byte)
+    → Parser-feed (Head.parse d (suc n) h) (c ∷ bs) ≡ afterByte d h n bs c (Head.withPrefix d h c)
+unfolding Head.parse Parser-feed Parser.bind Parser.byte
+parse_cons d h n bs c = by_option (Head.withPrefix d h c) (λ e. rw e) λ a e. rw e
 
-pub Yields-reservedIf :
-    {w : Seen} {p : Spot} (d : Choice) (b : Bool) {Q : Unit → Spot → Type 0} (k : Q tt p)
-    → Yields w (DecodeM.reservedIf d b) p Q
-unfolding DecodeM.reservedIf monad
-Yields-reservedIf _ true k = Yields-none λ _ _. refl
-Yields-reservedIf _ false k = Yields-pure tt k
+pub parse_more : (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (x : Head × List Byte)
+    → Parser-feed (Head.parse d n h) bs ≡ some x
+    → Parser-feed (Head.parse d (suc n) h) bs ≡ some x
+unfolding Head.parse Parser-feed Parser.bind Parser.byte
+parse_more d h zero bs x e = none_ne e
+parse_more d h (suc n) [] x e = none_ne e
+parse_more d h (suc n) (c ∷ bs) x e =
+    by_option (Head.withPrefix d h c) (λ w. rw w (rw w at e))
+      λ h' w. rw w (parse_more d h' n bs x (rw w at e))
 
-pub Yields-amdMayIgnore :
-    {w : Seen} {p : Spot} (d : Choice) (f : PrefixField) {Q : Unit → Spot → Type 0}
-    → Yields w (DecodeM.amdMayIgnore d f) p Q
-unfolding DecodeM.amdMayIgnore
-Yields-amdMayIgnore d f =
-    Yields-bind _
-      (Yields-amd (Yields-bind _ (Yields-require λ _. Yields-bind _ (Yields-mayReject d))))
+pub parse_byteIf :
+    (d : Dialect) (h h' : Head) (n : Nat) (bs : List Byte) (x : Head × List Byte) (b : Bool)
+    (c : Byte)
+    → (b ≡ true → Head.withPrefix d h c ≡ some h')
+    → (b ≡ false → h' ≡ h)
+    → Parser-feed (Head.parse d n h') bs ≡ some x
+    → Parser-feed (Head.parse d (suc n) h) (byteIf b c ++ bs) ≡ some x
+unfolding byteIf
+parse_byteIf d h h' n bs x false c on off e = parse_more d h n bs x (rw (← off refl) e)
+parse_byteIf d h h' n bs x true c on off e =
+    parse_cons d h n bs c ∙ (ap (afterByte d h n bs c) (on refl) ∙ e)
 
-pub Yields-orInvalid :
-    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {o : Option α}
-    (a : (a1 : α) → o ≡ some a1 → Q a1 p)
-    → Yields w (DecodeM.orInvalid o) p Q
-unfolding DecodeM.orInvalid
-Yields-orInvalid {o = none} _ = Yields-invalid
-Yields-orInvalid {o = some val} a = Yields-pure val (a val refl)
+unfoldable pub prefixesOf : (h : Head) → Head
+prefixesOf h = record Head.empty { seg = h.seg; prefix3E = h.prefix3E; prefix67 = h.prefix67 }
 
--- Reading ModRM may leave the spot as it was.
-pub Yields-peek :
-    {w : Seen} {p : Spot} {Q : Byte → Spot → Type 0} (n : p.stage ≢ bare) (k : Q w.m p)
-    → Yields w DecodeM.modrm p Q
-unfolding Spot-sawModrm Spot-hasModrm
-Yields-peek {p} {Q} n k = record {
-  out = λ _ _ _ _ _ t e.
-      let (a, u) = At-read t n e in
-      (p,
-        (record {
-          dialect = u.dialect;
-          head = u.head;
-          tuple = u.tuple;
-          fresh = λ c. u.fresh grind_qf;
-          modrm = inl (grind_qf u.modrm);
-          room = u.room;
-        },
-        rw a k));
-}
+prefixes : Unit {0}
+unfolding bits prefixesOf Head.empty Head.withPrefix Head.withRex
+prefixes = tt
 
-pub Yields-hasEmbeddedRounding :
-    {w : Seen} {p : Spot} {Q : Bool → Spot → Type 0} (n : w.h.evexB ≡ true → p.stage ≢ bare)
-    (k : Q (w.h.evexB && Bits.field w.m 6 2 == 3) p)
-    → Yields w DecodeM.hasEmbeddedRounding p Q
-unfolding DecodeM.hasEmbeddedRounding DecodeM.isRegister
-Yields-hasEmbeddedRounding n k = Yields-bind _ (
-    Yields-head λ _.
-      Yields-ite (λ b. Yields-map _ (Yields-peek (n b) (rw b at k)))
-        λ b. Yields-pure false (rw b at k))
+pub with3E : (d : Dialect)
+    → Head.withPrefix d Head.empty (0x3E # 8)
+      ≡ some (record Head.empty {
+        seg = if d.allSegments || ! Dialect-is64Bit d then some Seg.ds else none;
+        prefix3E = true;
+      })
+unfolding prefixes
+with3E d = grind_qf
 
-pub Yields-lengthCode :
-    {w : Seen} {p : Spot} {Q : Nat → Spot → Type 0} (n : w.h.evexB ≡ true → p.stage ≢ bare)
-    (k : Q (lengthOf w.h w.m) p)
-    → Yields w DecodeM.lengthCode p Q
-unfolding DecodeM.lengthCode lengthOf
-Yields-lengthCode {w} n k = Yields-bind _ (
-    Yields-hasEmbeddedRounding n (
-      Yields-ite {b = w.h.evexB && Bits.field w.m 6 2 == 3} (λ e. Yields-pure 2 (rw e at k))
-        λ e. Yields-map _ (Yields-head λ _. rw e at k)))
+pub withSeg : (d : Dialect) (s : Seg)
+    → s ≢ Seg.ds
+    → ((Dialect-is64Bit d && ! d.allSegments) ≡ true → (s ≡ Seg.fs) ⊎ (s ≡ Seg.gs))
+    → Head.withPrefix d Head.empty (segPrefix s) ≡ some (record Head.empty { seg = some s })
+unfolding prefixes segPrefix
+withSeg d s ds v = grind_qf
 
-pub Yields-embedded :
-    {w : Seen} {p : Spot} (meaning : RoundMode → Rounding) {Q : Rounding → Spot → Type 0}
-    (n : p.stage ≢ bare) (yes' : Rounds w → (x : RoundMode) → Q (meaning x) p)
-    (no' : Q Rounding.mxcsr p)
-    → Yields w (DecField.embedded meaning) p Q
-unfolding DecField.embedded
-Yields-embedded {w} meaning n yes' no' = Yields-bind _ (
-    Yields-hasEmbeddedRounding (λ _. n)
-      (Yields-ite {b = w.h.evexB && Bits.field w.m 6 2 == 3}
-        (λ e. Yields-bind _ (Yields-consume _ (Yields-map _ (Yields-head λ _. yes' grind_qf _))))
-        λ _. Yields-pure _ no'))
+pub parse_address : (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (x : Head × List Byte)
+    → headValid d h ≡ true
+    → (h.prefix3E ≡ true
+        → h.seg ≡ (if d.allSegments || ! Dialect-is64Bit d then some Seg.ds else none))
+    → (h.prefix3E ≡ false → h.seg ≢ some Seg.ds)
+    → Parser-feed (Head.parse d n (prefixesOf h)) bs ≡ some x
+    → Parser-feed (Head.parse d (suc (suc n)) Head.empty) (addressPrefixes h ++ bs) ≡ some x
+unfolding prefixes addressPrefixes byteIf
+parse_address d h n bs x v on off e = rw append_assoc (
+    go h.prefix3E h.seg refl refl
+      (parse_byteIf d _ (prefixesOf h) n bs x h.prefix67 (0x67 # 8) grind_qf (λ p. rw p) e))
+  where
+    go : (p : Bool) (s : Option Seg)
+        → h.prefix3E ≡ p
+        → h.seg ≡ s
+        → Parser-feed
+            (Head.parse d (suc n) (record Head.empty { seg = s; prefix3E = p }))
+            (byteIf h.prefix67 (0x67 # 8) ++ bs)
+          ≡ some x
+        → Parser-feed (Head.parse d (suc (suc n)) Head.empty) (
+            (if p then [ 0x3E # 8 ] else List.ofOption (Option.map segPrefix s))
+            ++ (byteIf h.prefix67 (0x67 # 8) ++ bs))
+          ≡ some x
+    go true s a b =
+        parse_byteIf d _ _ (suc n) _ x true (0x3E # 8) (λ _. with3E d ∙ rw (← on a, b))
+          λ no. absurd cc
+    go false none a b = parse_more d _ (suc n) _ x
+    go false (some s) a b =
+        parse_byteIf d _ _ (suc n) _ x true (segPrefix s)
+          (λ _. withSeg d s (λ q. off a cc) unfold headValid in grind_qf) λ no. absurd cc
 
-pub Yields-operand64 :
-    {w : Seen} {p : Spot} {Q : Bool → Spot → Type 0}
-    (k : Q (DecHead.Dialect-is64Bit w.d && w.h.w) p)
-    → Yields w DecodeM.operand64 p Q
-unfolding DecodeM.operand64
-Yields-operand64 k = Yields-bind _ (Yields-long (Yields-map _ (Yields-head λ _. k)))
+pub slice_byte : (n lo len : Nat) (x : Bits len)
+    → n % 256 / 2 ^ lo % 2 ^ len ≡ Bits.toNat x
+    → Bits.slice (byte n) lo len ≡ x
+unfolding Bits.field
+slice_byte n lo len x e = BitVec.ext _ _ (field_byte n lo len ∙ e)
 
-pub Yields-opSize :
-    {w : Seen} {p : Spot} {Q : Size16Up → Spot → Type 0}
-    (a : Gives w sizeSlots (EncField.opSize b16) 0 → Q b16 p)
-    (b : Gives w sizeSlots (EncField.opSize b32) 0 → Q b32 p)
-    (c : DecHead.Dialect-is64Bit w.d ≡ true → w.h.w ≡ true → Q b64 p)
-    → Yields w DecodeM.opSize p Q
-unfolding DecodeM.opSize EncField.opSize
-Yields-opSize {w} a b c = Yields-bind _ (
-    Yields-dialect (
-      Yields-bind _ (
-        Yields-head λ _. Yields-map _ (
-          Yields-operand64 (
-            by_cases (DecHead.Dialect-is64Bit w.d && w.h.w)
-              (λ e. rw e (c (and_left _ _ e) (and_right _ _ e)))
-              λ e.
-                by_cases ((Mode.codeSize w.d.mode == b16) != w.h.prefix66)
-                  (λ n. rw (e, n) (a (Gives-size Size16To32.b16 grind_qf)))
-                  λ n. rw (e, n) (b (Gives-size Size16To32.b32 grind_qf)))))))
+pub pp_byte : (n : Nat) (p : MandatoryPrefix)
+    → n % 4 ≡ ppBits p
+    → MandatoryPrefix-ofBits (Bits.slice (byte n) 0 2) ≡ p
+unfolding bits MandatoryPrefix-ofBits ppBits
+pp_byte n p e = ap MandatoryPrefix-ofBits (slice_byte n 0 2 (ppBits p # 2) omega) ∙ grind_qf
 
-pub Yields-addressSize :
-    {w : Seen} {p : Spot} {Q : Size16Up → Spot → Type 0} (k : Q (addressSizeOf w.d w.h.prefix67) p)
-    → Yields w DecodeM.addressSize p Q
-Yields-addressSize k =
-    Yields-of _ run_addressSize λ s _ t. (t, rw (t.dialect, ap (λ h. h.prefix67) t.head) k)
+pub ll_byte :
+    (n : Nat) (l : Bits 2) → n / 4 % 2 ≡ Bits.toNat l → Bits.zext 2 (Bits.slice (byte n) 2 1) ≡ l
+unfolding bits
+ll_byte n l e = BitVec.ext _ _ omega
 
-pub Yields-segFor :
-    {w : Seen} {p : Spot} (base : Option Gpr) {Q : Seg → Spot → Type 0}
-    (k : Q (Option.getD w.h.seg (usualSeg base)) p)
-    → Yields w (DecodeM.segFor base) p Q
-unfolding DecodeM.segFor
-Yields-segFor base k = Yields-map _ (Yields-head λ _. k)
+pub bit_byte : (n i : Nat) (b : Bool) → n % 256 / 2 ^ i % 2 ≡ flag b → Bits.bit (byte n) i ≡ b
+unfolding flag byte BitVec.toNat BitVec.ofNat
+bit_byte n i true e = bit_eq (byte n) i ∙ ap (◌== 1) e
+bit_byte n i false e = bit_eq (byte n) i ∙ ap (◌== 1) e
 
-pub Yields-regNumber :
-    {w : Seen} {p : Spot} {Q : Nat → Spot → Type 0} (n : p.stage ≢ bare)
-    (k : (x : Nat) → Within x w.h.r → Q x p)
-    → Yields w DecField.regNumber p Q
-unfolding DecField.regNumber
-Yields-regNumber {w} n k =
-    Yields-bind _
-      (Yields-peek n (Yields-map _ (Yields-head λ _. k _ (joined w.m 3 w.h.r w.parsed.tidy.r))))
+pub flag_lt : (b : Bool) → flag b < 2
+unfolding flag
+flag_lt true = omega
+flag_lt false = omega
 
-pub Yields-rmNumber :
-    {w : Seen} {p : Spot} {Q : Nat → Spot → Type 0} (n : p.stage ≢ bare)
-    (k : Q (Bits.field w.m 0 3 + w.h.b) (Spot-sawModrm p))
-    → Yields w DecField.rmNumber p Q
-unfolding DecField.rmNumber
-Yields-rmNumber n k = Yields-bind _ (Yields-modrm n (Yields-map _ (Yields-head λ _. k)))
+pub pp_lt : (p : MandatoryPrefix) → ppBits p < 4
+unfolding ppBits
+pp_lt p = grind_qf
 
-pub Yields-opcodeNumber :
-    {w : Seen} {p : Spot} {Q : Nat → Spot → Type 0} (k : Q (Bits.field w.h.opcode 0 3 + w.h.b) p)
-    → Yields w DecField.opcodeNumber p Q
-unfolding DecField.opcodeNumber
-Yields-opcodeNumber k = Yields-bind _ (Yields-head λ _. Yields-map _ (Yields-head λ _. k))
+pub inverted_byte : (n lo len : Nat) → inverted (byte n) lo len ≡ (255 - n % 256) / 2 ^ lo % 2 ^ len
+unfolding bits
+inverted_byte n lo len = inverted_eq (byte n) lo len
 
-pub Yields-vvvvNumber :
-    {w : Seen} {p : Spot} {Q : Nat → Spot → Type 0}
-    (k : (n : Nat) → n < 32 → VvvvOk w (RegField.vec n) → Q n p)
-    → Yields w DecField.vvvvNumber p Q
-unfolding DecField.vvvvNumber DecField.reachable
-Yields-vvvvNumber {w} k = Yields-bind _ (
-    Yields-consume _ (
-      Yields-bind _ (
-        Yields-consume _ (
-          Yields-bind _ (
-            Yields-head λ _. Yields-bind _ (
-              Yields-head
-                λ _. Yields-map _ (Yields-long (k _ (VvvvOk-read w).0 (VvvvOk-read w).1))))))))
+pub hasVex_of_64 : (d : Dialect) → Dialect-is64Bit d ≡ true → Mode.hasVex d.mode ≡ true
+unfolding Dialect-is64Bit Mode.is64Bit Mode.hasVex
+hasVex_of_64 d e = grind_qf
 
-pub Yields-registerOnly :
-    {w : Seen} {p : Spot} {m : DecodeM Nat} {Q : Nat → Spot → Type 0} (n : p.stage ≢ bare)
-    (k : OnRegister w → Yields w m p Q)
-    → Yields w (DecField.registerOnly m) p Q
-unfolding DecField.registerOnly DecodeM.isRegister
-Yields-registerOnly n k =
-    Yields-bind _
-      (Yields-map _ (Yields-peek n (Yields-bind _ (Yields-require λ e. k (eq_of_beq _ _ e)))))
+pub long_of_apx : (d : Dialect) → Dialect-apx d ≡ true → Dialect-is64Bit d ≡ true
+unfolding Dialect-apx
+long_of_apx d e = grind_qf
 
-pub Yields-gpr :
-    {w : Seen} {p : Spot} {m : DecodeM Nat} {Q : Gpr → Spot → Type 0}
-    (x : Yields w m p λ n q.
-      n < 32
-      × ((g : Gpr)
-          → Gpr-number g ≡ n
-          → Operands.RegField-fits w.d w.h (EncField.gpr g) ≡ true
-          → Q g q))
-    → Yields w (DecField.gpr m) p Q
-unfolding Operands.RegField-fits DecField.gpr EncField.gpr
-Yields-gpr x = Yields-bind _ (
-    Yields-mono x λ n _ (lt, k). Yields-bind _ (
-      Yields-dialect (
-        Yields-bind _ (
-          Yields-require
-            λ e. Yields-pure _ (k _ (number_ofNumber n lt) (rw (number_ofNumber n lt) e))))))
+pub Head-ext' : (h h' : Head)
+    → (h.lock ≡ h'.lock)
+      × ((h.prefix66 ≡ h'.prefix66)
+          × ((h.prefix67 ≡ h'.prefix67)
+              × ((h.prefix3E ≡ h'.prefix3E)
+                  × ((h.rep ≡ h'.rep)
+                      × ((h.seg ≡ h'.seg)
+                          × ((h.encoding ≡ h'.encoding)
+                              × ((h.rex ≡ h'.rex)
+                                  × ((h.rex2 ≡ h'.rex2)
+                                      × ((h.w ≡ h'.w)
+                                          × ((h.r ≡ h'.r)
+                                              × ((h.x ≡ h'.x)
+                                                  × ((h.b ≡ h'.b)
+                                                      × ((h.x4 ≡ h'.x4)
+                                                          × ((h.vvvv ≡ h'.vvvv)
+                                                            × ((h.v4 ≡ h'.v4)
+                                                            × ((h.pp ≡ h'.pp)
+                                                            × ((h.ll ≡ h'.ll)
+                                                            × ((h.aaa ≡ h'.aaa)
+                                                            × ((h.z ≡ h'.z)
+                                                            × ((h.evexB ≡ h'.evexB)
+                                                            × ((h.nd ≡ h'.nd)
+                                                            × ((h.map ≡ h'.map)
+                                                            × ((h.opcode ≡ h'.opcode)
+                                                            × (h.modrm
+                                                            ≡ h'.modrm))))))))))))))))))))))))
+    → h ≡ h'
+Head-ext' h h' e = grind_qf
 
-pub Yields-byteRegs : (d : Dialect) (h : Head) (n : Nat) (a : n < 32)
-    → Operands.RegField-number (
-          EncField.register {sz = b8} (
-            Option.getD
-              (Option.map high
-                (if h.rex then none else List.lookup n [ (4, ah), (5, ch), (6, dh), (7, bh) ]))
-              (low (Gpr-ofNumber n))))
-        ≡ n
-      × Operands.RegField-fits d h (
-          EncField.register {sz = b8} (
-            Option.getD
-              (Option.map high
-                (if h.rex then none else List.lookup n [ (4, ah), (5, ch), (6, dh), (7, bh) ]))
-              (low (Gpr-ofNumber n))))
-        ≡ true
-unfolding EncField.register EncField.highNumber Operands.RegField-number Operands.RegField-fits
-Yields-byteRegs d h n a = grind_qf (number_ofNumber n a)
+parsing : Unit {0}
+unfolding BitVec.toNat BitVec.ofNat Parser-feed Parser.bind Parser.byte Parser.require prefixesOf
+    Head.empty Head.opcodeFrom Head.withPayload
+parsing = tt
 
-pub Yields-register :
-    {sz : Size} {w : Seen} {p : Spot} {m : DecodeM Nat} {Q : Reg sz → Spot → Type 0}
-    (x : Yields w m p λ n q.
-      n < 32
-      × ((g : Reg sz)
-          → Operands.RegField-number (EncField.register {sz = sz} g) ≡ n
-          → Operands.RegField-fits w.d w.h (EncField.register {sz = sz} g) ≡ true
-          → Q g q))
-    → Yields w (DecField.register sz m) p Q
-unfolding DecField.register EncField.register EncField.gpr Operands.RegField-number
-Yields-register {sz = b8} {w} x = Yields-bind _ (
-    Yields-mono x λ n _ (lt, k).
-      Yields-bind _
-        (Yields-head λ _. let y = Yields-byteRegs w.d w.h n lt in Yields-pure _ (k _ y.0 y.1)))
-Yields-register {sz = _} x =
-    Yields-map low (Yields-gpr (Yields-mono x λ _ _ (lt, k). (lt, λ g. k (low g))))
+-- These bytes are prefixes in no mode.
+parse_last : (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (c : Nat)
+    → List.contains [ 0xC4, 0xC5, 0x62, 0xD5, 0x0F ] c ≡ true
+    → Parser-feed (Head.parse d (suc n) h) (c # 8 ∷ bs)
+      ≡ Parser-feed (Head.opcodeFrom d h (c # 8)) bs
+unfolding bits Head.withPrefix
+parse_last d h n bs c e =
+    let none_eq : Head.withPrefix d h (c # 8) ≡ none = grind_qf in
+    parse_cons d h n bs (c # 8) ∙ ap (afterByte d h n bs (c # 8)) none_eq
 
-pub Yields-belowEight :
-    {w : Seen} {p : Spot} {m : DecodeM Nat} {Q : Bits 3 → Spot → Type 0}
-    (x : Yields w m p λ n. Q (Bits.ofNat 3 n))
-    → Yields w (DecField.belowEight m) p Q
-unfolding DecField.belowEight
-Yields-belowEight x = Yields-bind _ (
-    Yields-mono x λ _ _ k. Yields-bind _ (
-      Yields-head λ _. Yields-bind _ (
-        Yields-amd (
-          Yields-bind _
-            (Yields-require λ _. Yields-bind _ (Yields-mayRejectUnless _ λ _. Yields-pure _ k))))))
+abbrev isVector : (d : Dialect) (p : Byte) → Bool
+isVector d p = Dialect-is64Bit d || (Mode.hasVex d.mode && Bits.field p 6 2 == 3)
 
-pub Yields-maskOrTileReg :
-    {w : Seen} {p : Spot} {Q : Bits 3 → Spot → Type 0} (n : p.stage ≢ bare)
-    (k : (x : Bits 3) → Q x p)
-    → Yields w DecField.maskOrTileReg p Q
-unfolding DecField.maskOrTileReg
-Yields-maskOrTileReg n k = Yields-bind _ (
-    Yields-regNumber n λ _ _. Yields-bind _ (
-      Yields-dialect (
-        Yields-bind _ (
-          Yields-belowEight
-            (Yields-pure _ (Yields-bind _ (Yields-mayRejectUnless _ λ _. Yields-pure _ (k _))))))))
+vvvv_reads : (h : Head) (top middle : Nat)
+    → h.vvvv < 16
+    → top < 2
+    → middle < 2
+    → let q = vvvvByte h top middle in
+      (inverted q 7 1 + top ≡ 1)
+      × (inverted q 3 4 ≡ h.vvvv)
+      × (inverted q 2 1 + middle ≡ 1)
+      × (h.vvvv < 8 → Bits.field q 6 2 ≡ 2 * top + 1)
+      × (Bits.bit q 2 ≡ (middle == 1))
+      × (MandatoryPrefix-ofBits (Bits.slice q 0 2) ≡ h.pp)
+      × (top ≡ flag h.w → Bits.bit q 7 ≡ h.w)
+      × (middle ≡ Bits.toNat h.ll → Bits.zext 2 (Bits.slice q 2 1) ≡ h.ll)
+unfolding bits vvvvByte
+vvvv_reads h top middle v lt lm =
+    let pp = pp_lt h.pp in
+    (omega, omega, omega, λ low. omega, grind_qf, pp_byte _ _ omega, λ is. bit_byte _ 7 _ omega,
+      λ is. ll_byte _ _ omega)
 
-mask : {w : Seen} (x : Option Writemask)
-    → (Bits.toNat w.h.aaa ≡ 0 → x ≡ none)
-    → Gives w [ Slot.mask ] (EncField.mergeMask x) 0
-unfolding EncField.mergeMask BitVec.toNat BitVec.ofNat
-mask none k = Gives-maskBits λ e _. e refl
-mask (some _) k = Gives-maskBits λ _ c. none_ne (sym (k (ap Bits.toNat c)))
+valid_parts : (d : Dialect) (h : Head)
+    → headValid d h ≡ true
+    → (escapeValid d h ≡ true) × (Dialect-is64Bit d ≡ false → (h.r + h.x + h.b ≡ 0) × (h.vvvv < 8))
+unfolding headValid
+valid_parts d h v = grind_qf
 
-pub Yields-maskField :
-    {w : Seen} {p : Spot} {Q : Option Writemask → Spot → Type 0}
-    (k : (x : Option Writemask) → Gives w [ Slot.mask ] (EncField.mergeMask x) 0 → Q x p)
-    → Yields w DecField.maskField p Q
-unfolding DecField.maskField
-Yields-maskField k =
-    Yields-bind _ (Yields-consume _ (Yields-map _ (Yields-head λ _. k _ (mask _ λ c. rw c))))
+abbrev NoEvex : Head → Type 0
+NoEvex h = (h.v4 ≡ 0) × (h.aaa ≡ 0 # 3) × (h.z ≡ false) × (h.evexB ≡ false) × (h.nd ≡ false)
 
-pub Yields-apxBit :
-    {w : Seen} {p : Spot} (g : PrefixField) {on : Bool} {Q : Bool → Spot → Type 0}
-    (yes' : on ≡ true → Config.CpuModel-has w.d.cpu apxNciNddNf ≡ true → Q true p) (no' : Q false p)
-    → Yields w (DecField.apxBit g on) p Q
-unfolding DecField.apxBit
-Yields-apxBit g yes' no' =
-    Yields-ite
-      (λ e. Yields-bind _ (
-        Yields-has _ (
-          Yields-bind _
-            (Yields-require λ a. Yields-bind _ (Yields-consume g (Yields-pure true (yes' e a)))))))
-      λ _. Yields-pure false no'
+noEvex : (h : Head) → noEvexFields h ≡ true → NoEvex h
+unfolding noEvexFields
+noEvex h e = grind_qf (BitVec.ext h.aaa (0 # 3))
 
-pub Yields-nd :
-    {w : Seen} {p : Spot} {Q : Bool → Spot → Type 0}
-    (yes' : Gives w [ Slot.nd ] EncField.nd 0 → Q true p) (no' : Q false p)
-    → Yields w DecField.nd p Q
-unfolding EncField.nd DecField.nd EncField.needing Operands.merge Operands.blank slots lasting test
-Yields-nd yes' no' = Yields-bind _ (
-    Yields-head λ _.
-      Yields-apxBit _
-        (λ e a.
-          yes' (Gives-needing (Need.holds (When.has apxNciNddNf)) (Gives-ndBit e) (refl, a) refl))
-        no')
+module _ (d : Dialect) (h : Head) (t : Tidy h) (v : headValid d h ≡ true)
+    (e : h.encoding ≡ Encoding.vex) (m : h.map ≢ 0) where
+  vex_facts :
+      NoEvex h
+      × (Mode.hasVex d.mode ≡ true)
+      × (Bits.toNat h.ll < 2)
+      × ((h.r < 16) × (h.b < 16) × (h.x4 ≡ 0))
+      × (List.contains vectorMaps h.map ≡ true)
+      × ((h.lock ≡ false)
+          × (h.rex2 ≡ false)
+          × (h.rex ≡ false)
+          × (h.prefix66 ≡ false)
+          × (h.rep ≡ Rep.none))
+  unfolding escapeValid vectorMaps
+  vex_facts = grind_qf ((valid_parts d h v).0, noEvex h)
 
-pub Yields-nf :
-    {w : Seen} {p : Spot} {Q : Bool → Spot → Type 0}
-    (yes' : Gives w [ Slot.mask ] EncField.nf 0 → Q true p) (no' : Q false p)
-    → Yields w DecField.nf p Q
-unfolding EncField.nf DecField.nf EncField.needing Operands.merge Operands.blank slots lasting test
-Yields-nf {w} yes' no' = Yields-bind _ (
-    Yields-head λ _.
-      Yields-apxBit _
-        (λ e a. yes' (
-          Gives-needing (Need.holds (When.has apxNciNddNf))
-            (Gives-maskBits {x = some (4 # 3)} λ n c. n (sym (eq_of_beq w.h.aaa _ e) ∙ c)) (refl, a)
-            refl))
-        no')
+  vex3_reads :
+      let p = byte (notRxb h + h.map) in
+      (Bits.field p 0 5 ≡ h.map)
+      × (8 * inverted p 7 1 ≡ h.r)
+      × (8 * inverted p 6 1 ≡ h.x)
+      × (8 * inverted p 5 1 ≡ h.b)
+      × (h.r + h.x ≡ 0 → Bits.field p 6 2 ≡ 3)
+  unfolding bits notRxb bit3
+  vex3_reads = grind_qf vex_facts.3
 
-constant : {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} (m : Parser α)
-    → ((bs : List Byte) (x : α × List Byte)
-        → Parser-feed m bs ≡ some x
-        → (n : Nat) × (List.length bs ≡ n + List.length x.1) × Q x.0 (Spot-sawImm p n))
-    → Yields w (DecodeM.parse m) p Q
-constant {α} {w} {p} {Q} m k = record {
-  out = λ s bs a s' bs' t e.
-      by_option (Parser-feed m bs) (λ c. none_ne (sym (rw c at (run_parse s bs m)) ∙ e))
-        λ x c.
-          let (n, l, y) = k bs x c in
-          (_,
-            subst {A = (α × DecodeState) × List Byte}
-              (λ z.
-                At w.d w.h w.m w.v.tuple (Spot-sawImm p n) z.0.1 z.1 × Q z.0.0 (Spot-sawImm p n))
-              (some_inj (sym (rw c at (run_parse s bs m)) ∙ e)) (Yields-At-take n t l, y));
-}
+pub parse_vex : (d : Dialect) (h : Head) (bs : List Byte)
+    → Tidy h
+    → headValid d h ≡ true
+    → h.encoding ≡ Encoding.vex
+    → h.map ≢ 0
+    → h.modrm ≡ none
+    → Parser-feed (Head.parse d 1 (prefixesOf h)) (vexEscape h ++ h.opcode ∷ bs) ≡ some (h, bs)
+unfolding parsing vexEscape Head.vector Head.vexOrEvex Head.vex2 Head.vex3 bit3
+parse_vex d h bs t v e m m' =
+    let k = vex_facts d h t v e m in
+    let short = (valid_parts d h v).1 in
+    by_cases (h.map == 1 && ! h.w && h.x == 0 && h.b == 0)
+      (λ c.
+        let q = vvvv_reads h (1 - bit3 h.r) _ t.vvvv omega k.2 in
+        let ok : isVector d (vvvvByte h (1 - bit3 h.r) (Bits.toNat h.ll)) ≡ true = grind_qf in
+        simp (vexEscape, c) (parse_last d _ 0 _ 0xC5 refl ∙ rw ok grind_qf))
+      λ c.
+        let p = vex3_reads d h t v e m in
+        let q = vvvv_reads h (flag h.w) _ t.vvvv (flag_lt h.w) k.2 in
+        let ok : isVector d (byte (notRxb h + h.map)) ≡ true = grind_qf in
+        simp (vexEscape, c) (parse_last d _ 0 _ 0xC4 refl ∙ rw (ok, p.0, k.4) grind_qf)
 
-pub Yields-unsigned :
-    {w : Seen} {p : Spot} (n : Nat) {Q : Bits 64 → Spot → Type 0}
-    (k : (v : Bits 64) → Bits.zext 64 (Bits.zext n v) ≡ v → Q v (Spot-sawImm p (n / 8)))
-    → Yields w (DecodeM.parse (Parser.unsigned n)) p Q
-Yields-unsigned n k =
-    constant _ λ bs x e.
-      let (a, l) = unsigned_complete bs n x e in (n / 8, rw (length_toBytes n) at l, k _ a)
+pub evex_first : (a : Nat)
+    → a < 2
+    → (b : Nat) → b < 2
+    → (c : Nat) → c < 2
+    → (e : Nat) → e < 2
+    → (f : Nat) → f < 2
+    → (m : Nat) → m < 8
+    → let p = byte (128 * (1 - a) + 64 * (1 - b) + 32 * (1 - c) + 16 * (1 - e) + 8 * f + m) in
+      (inverted p 7 1 ≡ a)
+      × ((inverted p 6 1 ≡ b)
+          × ((inverted p 5 1 ≡ c) × ((inverted p 4 1 ≡ e) × (Bits.field p 3 1 ≡ f))))
+unfolding bits
+evex_first a la b lb c lc e le f lf m lm = omega
 
-pub Yields-signed :
-    {w : Seen} {p : Spot} (n bits : Nat) {Q : Bits 64 → Spot → Type 0} (le : bits ≤ n)
-    (le' : n ≤ 64)
-    (k : (v : Bits 64) (j : Nat)
-      → Gives w immSlots (EncField.signed bits (Bits.zext n v)) j
-      → Q v (Spot-sawImm p j))
-    → Yields w (DecodeM.parse (Parser.signed bits)) p Q
-unfolding EncField.signed
-Yields-signed n bits le le' k = constant _ λ bs x e.
-    let (xs, (a, l)) = signed_complete bs n bits x le le' e in
-    (_, l, k x.0 (List.length xs) (rw a (Gives-bytes omega)))
+abbrev evexP : Head → Byte
+evexP h = byte (notRxb h + 16 * (1 - bit4 h.r) + 8 * bit4 h.b + h.map)
 
-pub Yields-imm8 :
-    {w : Seen} {p : Spot} {Q : Bits 8 → Spot → Type 0} (k : (b : Bits 8) → Q b (Spot-sawImm p 1))
-    → Yields w DecField.imm8 p Q
-unfolding DecField.imm8 DecField.unsigned
-Yields-imm8 k = Yields-map _ (Yields-unsigned 8 λ _ _. k _)
+abbrev evexZ : Head → Byte
+evexZ h = byte (
+    128 * flag h.z
+    + 32 * Bits.toNat h.ll
+    + 16 * flag (h.evexB || h.nd)
+    + 8 * (1 - bit4 h.v4)
+    + Bits.toNat h.aaa)
 
-pub Yields-controlByte :
-    {w : Seen} {p : Spot} (d : Choice) (n : Nat) {Q : Byte → Spot → Type 0}
-    (k : (b : Byte) → Q b (Spot-sawImm p 1))
-    → Yields w (DecField.controlByte d n) p Q
-unfolding DecField.controlByte
-Yields-controlByte d n k =
-    Yields-bind _ (Yields-imm8 λ x. Yields-bind _ (Yields-reservedIf d _ (Yields-pure x (k x))))
+module _ (h : Head) (t : Tidy h) where
+  evexP_reads :
+      let p = evexP h in
+      (Bits.field p 0 3 ≡ h.map)
+      × (8 * inverted p 7 1 + 16 * inverted p 4 1 ≡ h.r)
+      × (8 * inverted p 6 1 ≡ h.x)
+      × (8 * inverted p 5 1 + 16 * Bits.field p 3 1 ≡ h.b)
+      × (h.r + h.x ≡ 0 → Bits.field p 6 2 ≡ 3)
+      × (h.b < 16 → Bits.field p 0 4 ≡ h.map)
+  unfolding bits notRxb bit3 bit4
+  evexP_reads = grind_qf
 
-abbrev pub Seen-size : (w : Seen) → Size16Up
-Seen-size w = addressSizeOf w.d w.h.prefix67
+  evexZ_reads :
+      let z = evexZ h in
+      (Bits.bit z 7 ≡ h.z)
+      × (Bits.bit z 4 ≡ (h.evexB || h.nd))
+      × (Bits.slice z 5 2 ≡ h.ll)
+      × (Bits.slice z 0 3 ≡ h.aaa)
+      × (16 * inverted z 3 1 ≡ h.v4)
+  unfolding bits bit4
+  evexZ_reads =
+      let a = flag_lt h.z in
+      let b = flag_lt (h.evexB || h.nd) in
+      let c = BitVec.toNat_lt h.ll in
+      let d = BitVec.toNat_lt h.aaa in
+      (bit_byte _ 7 _ omega, bit_byte _ 4 _ omega, slice_byte _ 5 2 _ omega,
+        slice_byte _ 0 3 _ omega, grind_qf)
 
-abbrev pub Seen-state : (w : Seen) (a : List PrefixField) → DecodeState
-Seen-state w a = record {
-  dialect = w.d;
-  head = record w.h { modrm = some w.m };
-  tuple = w.v.tuple;
-  address = none;
-  unused = a;
-}
+pub parse_evex : (d : Dialect) (h : Head) (bs : List Byte)
+    → Tidy h
+    → headValid d h ≡ true
+    → h.encoding ≡ Encoding.evex
+    → h.map ≢ 0
+    → h.modrm ≡ none
+    → Parser-feed (Head.parse d 1 (prefixesOf h)) (evexEscape h ++ h.opcode ∷ bs) ≡ some (h, bs)
+unfolding parsing evexEscape escapeValid vectorMaps Head.vector Head.vexOrEvex Head.evex
+    Head.asLegacy bit4
+parse_evex d h bs t v e m m' =
+    let (valid, short) = valid_parts d h v in
+    let p = evexP_reads h t in
+    let q = vvvv_reads h (flag h.w) (1 - bit4 h.x4) t.vvvv (flag_lt h.w) omega in
+    let z = evexZ_reads h t in
+    let ok : isVector d (evexP h) ≡ true = grind_qf in
+    let maps : (Dialect-apx d
+          || (CpuModel-has d.cpu Feature.avx512f
+              && List.contains vectorMaps (Bits.field (evexP h) 0 4)))
+        ≡ true =
+      grind_qf in
+    let low : (Dialect-apx d || Bits.bit (vvvvByte h (flag h.w) (1 - bit4 h.x4)) 2) ≡ true =
+      grind_qf in
+    parse_last d _ 0 _ 0x62 refl
+    ∙ rw (ok, maps, low, p.0, p.2, q.1, q.5, q.6 refl, z.0, z.1, z.2, z.3, z.4)
+        (by_cases (h.map == 4) (λ is. rw is grind_qf) λ is. rw is grind_qf)
 
-pub Seen-tidy : (w : Seen) (u : List PrefixField) → Tidy (Seen-state w u).head
-Seen-tidy w _ = assumption w.parsed.tidy
+unfoldable pub legacyOf : (h : Head) → Head
+legacyOf h = record (prefixesOf h) { lock = h.lock; prefix66 = h.prefix66; rep = h.rep }
 
--- The address was read from `n` bytes.
-abbrev pub Found : (w : Seen) (A : ModrmAddress) (n : Nat) → Type 0
-Found w A n =
-    ¬ (OnRegister w)
-    × ((u : List PrefixField) × ((s : DecodeState) × ((bs : List Byte) × ((rest : List Byte) × (run
-                    (addressParser (Seen-size w)) (Seen-state w u) bs
-                  ≡ some ((A, s), rest)
-                × n ≡ List.length bs - List.length rest)))))
+pub parse_legacyPrefixes :
+    (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (x : Head × List Byte)
+    → Parser-feed (Head.parse d n (legacyOf h)) bs ≡ some x
+    → Parser-feed (Head.parse d (suc (suc (suc (suc n)))) (prefixesOf h)) (legacyPrefixes h ++ bs)
+      ≡ some x
+unfolding prefixes legacyOf legacyPrefixes
+parse_legacyPrefixes d h n bs x e =
+    let first = record (prefixesOf h) { lock = h.lock } in
+    let sized = record (legacyOf h) { rep = Rep.none } in
+    let repeated = record (legacyOf h) { rep = if h.rep == Rep.rep then Rep.rep else Rep.none } in
+    simp append_assoc (
+      parse_byteIf d _ first _ _ x _ _ grind_qf grind_qf (
+        parse_byteIf d _ sized _ _ x _ _ grind_qf grind_qf (
+          parse_byteIf d _ repeated _ _ x _ _ grind_qf grind_qf
+            (parse_byteIf d _ (legacyOf h) _ _ x _ _ grind_qf grind_qf e))))
 
-pub Written-short :
-    {o : Option RmBytes} (bs rest : List Byte) {e : Type 0} {a b : Nat}
-    (x : Written o bs rest e a b)
-    → (rb : RmBytes) × (o ≡ some rb × List.length rb.rest ≤ List.length bs - List.length rest)
-Written-short bs rest (rb, (e, (l, _))) = (rb, (e, omega))
+pub notPrefix : (d : Dialect) (h : Head) (c : Byte)
+    → startsOpcode (! Dialect-is64Bit d) Encoding.legacy 0 (Bits.toNat c) ≡ true
+    → (Head.withPrefix d h c ≡ none)
+      × (Head.opcodeFrom d h c ≡ Parser.pure (record h { opcode = c }))
+unfolding bits startsOpcode Head.withPrefix Head.opcodeFrom
+notPrefix d h c s = (grind_qf (BitVec.toNat_lt c), grind_qf (long_of_apx d))
 
-pub Written-exact :
-    {o : Option RmBytes} (bs rest : List Byte) {e : Type 0} {a b : Nat}
-    (x : Written o bs rest e a b) (k : e)
-    → (rb : RmBytes) × (o ≡ some rb
-        × (List.length rb.rest ≤ List.length bs - List.length rest × (rb.modBits ≡ a × rb.rm ≡ b)))
-Written-exact bs rest (rb, (e, (l, y))) k = (rb, (e, (omega, y k)))
+pub parse_escape : (d : Dialect) (h : Head) (bs : List Byte)
+    → h.map < 4
+    → startsOpcode (! Dialect-is64Bit d) Encoding.legacy h.map (Bits.toNat h.opcode) ≡ true
+    → Parser-feed (Head.parse d 1 (record h { map = 0; opcode = 0 # 8 })) (
+        List.getD [ [], [ 0x0F # 8 ], [ 0x0F # 8, 0x38 # 8 ] ] h.map [ 0x0F # 8, 0x3A # 8 ]
+        ++ h.opcode ∷ bs)
+      ≡ some (h, bs)
+unfolding parsing Head.escape startsOpcode
+parse_escape d h bs m s = go h.map m s
+  where
+    go : (k : Nat)
+        → k < 4
+        → startsOpcode (! Dialect-is64Bit d) Encoding.legacy k (Bits.toNat h.opcode) ≡ true
+        → Parser-feed (Head.parse d 1 (record h { map = 0; opcode = 0 # 8 })) (
+            List.getD [ [], [ 0x0F # 8 ], [ 0x0F # 8, 0x38 # 8 ] ] k [ 0x0F # 8, 0x3A # 8 ]
+            ++ h.opcode ∷ bs)
+          ≡ some (record h { map = k }, bs)
+    go zero _ o =
+        let start = record h { map = 0; opcode = 0 # 8 } in
+        let (a, b) = notPrefix d start h.opcode o in
+        parse_cons d start 0 bs h.opcode
+        ∙ (ap (afterByte d start 0 bs h.opcode) a ∙ ap (λ p. Parser-feed p bs) b)
+    go (suc zero) _ o = parse_last d _ 0 _ 0x0F refl ∙ grind_qf
+    go (suc (suc (suc (suc k)))) lt _ = absurd omega
+    go _ _ _ = parse_last d _ 0 _ 0x0F refl
 
-pub Found-mem :
-    {w : Seen} {A : ModrmAddress} {n : Nat} {sib : Bool} (f : Found w A n)
-    (k : sib ≡ true → Bits.field w.m 0 3 ≡ 4)
-    → EncAddress.baseOf (originOf w.h.x4 A) ≡ A.base
-      × RmOk w false (Seen-size w) (mem (originOf w.h.x4 A) A.disp sib) n
-unfolding rmBytes Operands.RmField-register Operands.RegField-fits Operands.RmField-vectorIndex
-    Operands.RmField-isRegister
-Found-mem {w} {A} {sib} (r, (u, (s, (bs, (rest, (e, l)))))) k =
-    let (_, (a, (b, (c, x)))) =
-      address_complete _ bs w.m s rest A refl r w.scale _ (Seen-tidy w u)
-        (λ c. Yields-narrow w (short_of_b16 _ _ c)) e sib in
-    (a,
-      rw l (record {
-        fits = refl;
-        base = b;
-        index = c;
-        vector = λ _. none_ne;
-        short = Written-short bs rest (x _ (record { scale = refl; form = omega; sib = k }));
-        kind = λ _ _. beq_false_of_ne _ _ r;
-        exact = λ _ _.
-            Written-exact bs rest
-              (x _ (record { scale = refl; form = omega; sib = both k (eq_of_beq _ _) }))
-              (refl, grind_qf);
-      }))
+pub rex2_byte : (m : Nat)
+    → m < 2
+    → (a : Nat) → a < 2
+    → (b : Nat) → b < 2
+    → (c : Nat) → c < 2
+    → (w : Bool) (e : Nat) → e < 2
+    → (f : Nat) → f < 2
+    → (g : Nat) → g < 2
+    → let p = byte (128 * m + 64 * a + 32 * b + 16 * c + (8 * flag w + 4 * e + 2 * f + g)) in
+      (Bits.field p 7 1 ≡ m)
+      × ((Bits.field p 6 1 ≡ a)
+          × ((Bits.field p 5 1 ≡ b)
+              × ((Bits.field p 4 1 ≡ c)
+                  × ((Bits.field p 2 1 ≡ e)
+                      × ((Bits.field p 1 1 ≡ f) × ((Bits.field p 0 1 ≡ g) × (Bits.bit p 3 ≡ w)))))))
+unfolding bits flag
+rex2_byte m lm a la b lb c lc w e le f lf g lg = grind_qf
 
-pub Found-vsib :
-    {w : Seen} {A : ModrmAddress} {n : Nat} (f : Found w A n) (wide : Seen-size w ≢ b16)
-    (k : Bits.field w.m 0 3 ≡ 4)
-    → RmOk w false
-        (Seen-size w)
-        (vsib A.base (Bits.toNat (Bits.ofNat 5 (Option.getD A.index 0 + w.h.v4))) A.scale A.disp)
-        n
-unfolding rmBytes Operands.RmField-register Operands.RegField-fits Operands.RmField-vectorIndex
-    Operands.RmField-isRegister Operands.RmField-indexNumber Prefixes.bit3 Prefixes.bit4
-    BitVec.toNat BitVec.ofNat
-Found-vsib {w} {A} (r, (u, (s, (bs, (rest, (e, l)))))) wide k =
-    let (_, (a, (b, (c, x)))) =
-      vsib_complete _ bs w.m s rest A refl r w.scale _ (Seen-tidy w u) wide k e A.scale
-        (Bits.toNat (Bits.ofNat 5 (Option.getD A.index 0 + w.h.v4))) in
-    let t = w.parsed.tidy in
-    rw l (record {
-      fits = refl;
-      base = a;
-      index = omega (b, c, t.x, t.x4, t.v4);
-      vector = the (VvvvOk w) (VvvvOk-index w _ b);
-      short = Written-short bs rest (x _ (record { scale = refl; form = omega; sib = λ _. k }));
-      kind = λ _ _. beq_false_of_ne _ _ r;
-      exact = λ _ _.
-          Written-exact bs rest (x _ (record { scale = refl; form = omega; sib = λ _. k })) refl;
-    })
+module _ (d : Dialect) (h : Head) (t : Tidy h) (v : headValid d h ≡ true)
+    (e : h.encoding ≡ Encoding.legacy) (m : h.modrm ≡ none) where
+  legacy_facts :
+      NoEvex h
+      × (h.vvvv ≡ 0)
+      × (h.ll ≡ 0 # 2)
+      × (h.rex ≡ true → Dialect-is64Bit d ≡ true)
+      × (h.rex2 ≡ true → (Dialect-apx d ≡ true) × (h.map < 2) × (Head.allowsRex2 h ≡ true))
+  unfolding escapeValid
+  legacy_facts = grind_qf ((valid_parts d h v).0, noEvex h, BitVec.ext h.ll (0 # 2))
 
-pub Yields-parseAddress :
-    {w : Seen} {n : Nat} {Q : ModrmAddress → Spot → Type 0} (r : ¬ (OnRegister w))
-    (k : (A : ModrmAddress) (j : Nat) → Found w A j → Q A (record { stage = modrm; spent = n + j }))
-    → Yields w (addressParser (Seen-size w)) (record { stage = modrm; spent = n }) Q
-unfolding Spot-hasModrm
-Yields-parseAddress {w} {n} r k = record {
-  out = λ z bs A s rest t e'.
-      let u = z.unused in
-      let m : z.head.modrm ≡ some w.m = grind_qf t.modrm in
-      let h : z.head ≡ (record w.h { modrm = some w.m }) =
-        t.head ∙ λ i. record w.h { modrm = m i } in
-      let same : z ≡ Seen-state w u = λ i. record z {
-        dialect = t.dialect i;
-        head = h i;
-        tuple = t.tuple i;
-        address = t.fresh (λ c. cc) i;
-      } in
-      let e = subst (λ y. run (addressParser (Seen-size w)) y bs ≡ some ((A, s), rest)) same e' in
-      let (q, (_, (_, (_, x)))) =
-        address_complete _ bs w.m s rest A refl r w.scale _ (Seen-tidy w u)
-          (λ c. Yields-narrow w (short_of_b16 _ _ c)) e false in
-      let le =
-        (x (record { dispUnit = _; least = 0; sib = false })
-          (record { scale = refl; form = omega; sib = λ c. cc })).1.1.0 in
-      (record { stage = modrm; spent = n + (List.length bs - List.length rest) },
-        (rw q (record {
-          dialect = refl;
-          head = refl;
-          tuple = refl;
-          fresh = λ _. refl;
-          modrm = inl refl;
-          room = omega (le, rw m at t.room);
-        }),
-        k A _ (r, (u, (s, (bs, (rest, (e, refl))))))));
-}
+  rex2_same :
+      h.rex2 ≡ true
+      → let p = byte (128 * h.map + 64 * bit4 h.r + 32 * bit4 h.x4 + 16 * bit4 h.b + wrxb h) in
+        let low = Head.withRex (legacyOf h) p in
+        record low {
+          rex = true;
+          rex2 = true;
+          map = Bits.field p 7 1;
+          r = low.r + 16 * Bits.field p 6 1;
+          x4 = 16 * Bits.field p 5 1;
+          b = low.b + 16 * Bits.field p 4 1;
+          opcode = h.opcode;
+        }
+        ≡ h
+  unfolding legacyOf prefixesOf Head.empty Head.withRex wrxb bit3 bit4
+  rex2_same c =
+      let lt : (n : Nat) → n % 2 < 2 = λ n. omega in
+      let k =
+        rex2_byte h.map (legacy_facts.4 c).1 _ (lt (h.r / 16)) _ (lt (h.x4 / 16)) _ (lt (h.b / 16))
+          h.w _ (lt (h.r / 8)) _ (lt (h.x / 8)) _ (lt (h.b / 8)) in
+      grind_qf legacy_facts
 
-pub Yields-keepAddress :
-    {w : Seen} (A : ModrmAddress) {n : Nat} {Q : Unit → Spot → Type 0}
-    (k : Q tt (record { stage = address; spent = n }))
-    → Yields w
-        (DecodeM.change λ d. record d { address = some A })
-        (record { stage = modrm; spent = n })
-        Q
-unfolding Spot-hasModrm
-Yields-keepAddress {w} A {n} {Q} k = record {
-  out = λ s bs a s' bs' t e.
-      let q : Spot = record { stage = address; spent = n } in
-      (q,
-        (subst {A = (Unit × DecodeState) × List Byte} (λ z. At w.d w.h w.m w.v.tuple q z.0.1 z.1)
-          (some_inj (sym (run_change s bs _) ∙ e))
-          (record {
-            dialect = t.dialect;
-            head = t.head;
-            tuple = t.tuple;
-            fresh = λ c. absurd (c refl);
-            modrm = inl (grind_qf t.modrm);
-            room = t.room;
-          }),
-        k));
-}
+  rex_same :
+      h.rex2 ≡ false
+      → h.rex ≡ true
+      → Head.withPrefix d (legacyOf h) (byte (0x40 + wrxb h))
+        ≡ some (record h { map = 0; opcode = 0 # 8 })
+  unfolding prefixes legacyOf wrxb bit3 flag
+  rex_same c rex =
+      let four : Bits.field (byte (0x40 + wrxb h)) 4 4 ≡ 4 = omega (flag_lt h.w) in
+      rw (four, legacy_facts.3 rex) (grind_qf legacy_facts)
 
-pub Yields-fresh :
-    {w : Seen} {p : Spot} {Q : DecodeState → Spot → Type 0} (c : p.stage ≢ address)
-    (k : (s : DecodeState) → s.address ≡ none → Q s p)
-    → Yields w DecodeM.state p Q
-Yields-fresh c k = Yields-of (λ s. (s, s)) run_state λ s _ t. (t, k s (t.fresh c))
+  plain_same : h.rex2 ≡ false → h.rex ≡ false → record h { map = 0; opcode = 0 # 8 } ≡ legacyOf h
+  unfolding legacyOf prefixesOf Head.empty
+  plain_same c rex = grind_qf legacy_facts
 
-pub Yields-modrmAddress :
-    {w : Seen} {p : Spot} {Q : ModrmAddress → Spot → Type 0} (f : Yields-Early p)
-    (k : (A : ModrmAddress) (n : Nat) → Found w A n → Q A (Spot-sawRm p n))
-    → Yields w DecodeM.modrmAddress p Q
-unfolding DecodeM.modrmAddress DecodeM.isRegister addressParser Spot-sawModrm Spot-sawRm
-Yields-modrmAddress {p} f k =
-    let c : p.stage == address ≡ false = grind_qf in
-    Yields-bind _ (
-      Yields-fresh grind_qf λ s e. rw e (
-        Yields-bind _ (
-          Yields-map _ (
-            Yields-modrm (Yields-Early-open p f) (
-              rw c (
-                Yields-bind _ (
-                  Yields-require λ r. Yields-bind _ (
-                    Yields-consume _ (
-                      Yields-bind _ (
-                        Yields-addressSize (
-                          Yields-bind _ (
-                            Yields-parseAddress grind_qf λ A j x.
-                              Yields-bind _
-                                (Yields-keepAddress A (Yields-pure A (k A j x)))))))))))))))
+pub parse_legacy : (d : Dialect) (h : Head) (bs : List Byte)
+    → Tidy h
+    → headValid d h ≡ true
+    → h.encoding ≡ Encoding.legacy
+    → startsOpcode (! Dialect-is64Bit d) Encoding.legacy h.map (Bits.toNat h.opcode) ≡ true
+    → h.modrm ≡ none
+    → Parser-feed (Head.parse d 2 (legacyOf h)) (legacyEscape h ++ h.opcode ∷ bs) ≡ some (h, bs)
+unfolding parsing legacyEscape legacyOf Head.rex2From
+parse_legacy d h bs t v e o m' =
+    by_cases h.rex2
+      (λ c.
+        let k = (legacy_facts d h t v e m').4 c in
+        simp (legacyEscape, c)
+          (parse_last d _ 1 _ 0xD5 refl ∙ rw (k.0, rex2_same d h t v e m' c, k.2)))
+      λ c.
+        simp (legacyEscape, c, append_assoc)
+          (parse_byteIf d _ _ 1 _ _ h.rex _ (rex_same d h t v e m' c) (plain_same d h t v e m' c)
+            (parse_escape d h bs (t.legacy e).1.0 o))
 
-pub Yields-mem :
-    {w : Seen} {p : Spot} {Q : Address → Spot → Type 0} (f : Yields-Early p)
-    (k : (x : AddrOrigin) (d : Bits 64) (n : Nat)
-      → ((sib : Bool)
-          → (sib ≡ true → Bits.field w.m 0 3 ≡ 4)
-          → RmOk w false (Seen-size w) (mem x d sib) n)
-      → Q
-          (record {
-            seg = Option.getD w.h.seg (usualSeg (EncAddress.baseOf x));
-            origin = x;
-            disp = d;
-            addressSize = Seen-size w;
-          })
-          (Spot-sawRm p n))
-    → Yields w DecodeM.mem p Q
-unfolding DecodeM.mem originOf
-Yields-mem {w} f k = Yields-bind _ (
-    Yields-modrmAddress f λ A n x. Yields-bind _ (
-      Yields-head λ _. Yields-bind _ (
-        Yields-segFor A.base (
-          Yields-map _ (
-            Yields-addressSize (
-              rw (Found-mem {w = w} {sib = false} x λ c. cc).0 at
-                (k _ _ n λ _ c. (Found-mem x c).1)))))))
+pub parse_le : (d : Dialect) (h : Head) (n : Nat) (bs : List Byte) (x : Head × List Byte) (m : Nat)
+    → n ≤ m
+    → Parser-feed (Head.parse d n h) bs ≡ some x
+    → Parser-feed (Head.parse d m h) bs ≡ some x
+parse_le d h n bs x zero le e = let is : n ≡ 0 = omega in rw is at e
+parse_le d h n bs x (suc m) le e =
+    by_cases (n == suc m) (λ is. rw (eq_of_beq n (suc m) is) at e)
+      λ is. parse_more d h m bs x (parse_le d h n bs x m grind_qf e)
+
+pub parse_headBytes : (d : Dialect) (h : Head) (bs : List Byte)
+    → Tidy h
+    → headValid d h ≡ true
+    → startsOpcode (! Dialect-is64Bit d) h.encoding h.map (Bits.toNat h.opcode) ≡ true
+    → (h.prefix3E ≡ true
+        → h.seg ≡ (if d.allSegments || ! Dialect-is64Bit d then some Seg.ds else none))
+    → (h.prefix3E ≡ false → h.seg ≢ some Seg.ds)
+    → h.modrm ≡ none
+    → Parser-feed (Head.parse d maxLength Head.empty) (headBytes h ++ bs) ≡ some (h, bs)
+unfolding maxLength headBytes escape startsOpcode
+parse_headBytes d h bs t v o on off m =
+    simp append_assoc (parse_address d h 13 _ _ v on off (go h.encoding refl))
+  where
+    go : (k : Encoding)
+        → h.encoding ≡ k
+        → Parser-feed (Head.parse d 13 (prefixesOf h)) (escape h ++ h.opcode ∷ bs) ≡ some (h, bs)
+    go Encoding.legacy e =
+        simp (escape, e, append_assoc)
+          (parse_legacyPrefixes d h 9 _ _
+            (parse_le d _ 2 _ _ 9 omega (parse_legacy d h bs t v e (rw e at o) m)))
+    go Encoding.vex e =
+        simp (escape, e) (parse_le d _ 1 _ _ 13 omega (parse_vex d h bs t v e grind_qf m))
+    go Encoding.evex e =
+        simp (escape, e) (parse_le d _ 1 _ _ 13 omega (parse_evex d h bs t v e grind_qf m))
+
+pub parse_vectorByte : (d : Dialect) (h : Head) (bs : List Byte) (c m : Byte)
+    → Dialect-is64Bit d ≡ false
+    → (c ≡ 0xC4 # 8) ⊎ ((c ≡ 0xC5 # 8) ⊎ (c ≡ 0x62 # 8))
+    → Bits.field m 6 2 ≢ 3
+    → Parser-feed (Head.parse d 1 h) (c ∷ m ∷ bs)
+      ≡ some (record h { opcode = c; modrm = some m }, bs)
+unfolding parsing Head.vector
+parse_vectorByte d h bs c m short o f =
+    let no : isVector d m ≡ false = grind_qf in
+    let memory : (Bits.field m 6 2 == 3) ≡ false = grind_qf in
+    elim o [
+      | inl e ↦ rw e (parse_last d h 0 _ 0xC4 refl ∙ rw (no, memory))
+      | inr (inl e) ↦ rw e (parse_last d h 0 _ 0xC5 refl ∙ rw (no, memory))
+      | inr (inr e) ↦ rw e (parse_last d h 0 _ 0x62 refl ∙ rw (no, memory))
+    ]
+
+-- LES, LDS and BOUND: the head includes the ModRM byte.
+pub parse_les : (d : Dialect) (h : Head) (bs : List Byte) (m : Byte)
+    → Tidy h
+    → headValid d h ≡ true
+    → Dialect-is64Bit d ≡ false
+    → h.encoding ≡ Encoding.legacy
+    → h.map ≡ 0
+    → (h.opcode ≡ 0xC4 # 8) ⊎ ((h.opcode ≡ 0xC5 # 8) ⊎ (h.opcode ≡ 0x62 # 8))
+    → (h.prefix3E ≡ true
+        → h.seg ≡ (if d.allSegments || ! Dialect-is64Bit d then some Seg.ds else none))
+    → (h.prefix3E ≡ false → h.seg ≢ some Seg.ds)
+    → Bits.field m 6 2 ≢ 3
+    → Parser-feed (Head.parse d maxLength Head.empty) (headBytes h ++ m ∷ bs)
+      ≡ some (record h { modrm = some m }, bs)
+unfolding maxLength headBytes escape legacyEscape byteIf headValid escapeValid noEvexFields
+    Head.allowsRex2 Head.opcodeKey legacyOf prefixesOf
+parse_les d h bs m t v short e map o on off f =
+    let g = record h { modrm = none } in
+    let t' : Tidy g = assumption t in
+    let v' : headValid d g ≡ true = v in
+    let k = legacy_facts d g t' v' e refl in
+    let rex : h.rex ≡ false = grind_qf k.3 in
+    let rex2 : h.rex2 ≡ false = grind_qf t.rex2 in
+    let same : record (legacyOf h) { opcode = h.opcode; modrm = some m }
+        ≡ record h { map = 0; modrm = some m } =
+      ap (λ (j : Head). record j { opcode = h.opcode; modrm = some m })
+        (sym (plain_same d g t' v' e refl rex2 rex)) in
+    simp append_assoc (
+      parse_address d h 13 _ _ v on off (
+        simp (escape, e, legacyEscape, rex2, rex, map, append_assoc)
+          (parse_legacyPrefixes d h 9 _ _ (
+            parse_le d _ 1 _ _ 9 omega (
+              parse_vectorByte d (legacyOf h) bs h.opcode m short o f
+              ∙ (λ i. some (same i, bs))
+              ∙ rw (e, rex, rex2))))))

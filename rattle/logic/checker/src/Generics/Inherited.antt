@@ -1,104 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A known impl's method that is its trait's default body. Its contract names the default, and MIR
--- finds that in the impl's table.
-mod Inherited {𝓁} where
-from Prim.Native.Nat use ℕ, ◌-◌
+-- An impl's hidden lifetime may be the meet of several, so a callee may ask that a meet outlive one
+-- of its lifetimes. The checker tests each part.
+mod Meets {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Contracts {𝓁} use CalleeMeaning
-from RattleChecker.Meaning.Pointers {𝓁} use
-    IsCallableDuring, Named, as_called, looked_up, only_during
-from RattleDenotation.Expressions use method_of
-from RattleDescriptions.Callable {𝓁} use Regions
-from RattleDescriptions.Calls use Calling
-from RattleLanguage.Types use a_const
-from RattleLanguage.Value use Callee
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Lifetime use Lifetime
+from RattleChecker.Meaning {𝓁} use BoundsHold, lifetime_for
+from RattleChecker.Tables {𝓁} use CalleeInfo
+from RattleDescriptions.Callable {𝓁} use AllOutlive, Regions
+from RattleDescriptions.Calls use Floor
+from RattleDescriptions.Function {𝓁} use Constraint, lasts_the_call
+from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Known use known_method, known_part
-from RattleSep.Statements.Symbolic use CallTarget, Resolves, by_impl, directly
-from RattleStatements.Proofs.Refinement {𝓁} use Finds
-from RattleTyping.Givens {𝓁} use Givens, known_items
-from native.List use drop, get_or, length
-from std.Option use none, some
-from std.Path use subst, sym, ◌≡◌
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleTypes.Lifetime use ⊑_append
+from RattleTyping.Givens {𝓁} use Givens, Shown, floor_at
+from RattleTyping.Relaxed {𝓁} use
+    IsForTheCall, during_in, floor_is, met_inside, relaxed_as, relaxed_lasts, unrelaxed
+from native.Bool use eqb, eqb-eq-true_iff
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
 
--- The method has `own` generic arguments of its own, and the witness comes just before those.
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (G : Givens) (trait index own : ℕ) where
-  abbrev pub in_table : CallTarget → CallTarget
-  in_table (CallTarget.a_function f) =
-      let first = length f.generic_args - own in
-      CallTarget.a_method (get_or f.generic_args (first - 1) (a_const 0)) trait index
-        (drop first f.generic_args)
-  in_table other = other
+-- Each is a position, and a lifetime that outlives the one there.
+abbrev pub Outliving : Type 0
+Outliving = List (ℕ × Lifetime)
 
-  -- `refl` proves it.
-  abbrev pub IsInTable : CallTarget → Type 0
-  IsInTable (CallTarget.a_function f) =
-      let first = length f.generic_args - own in
-      method_of (known_part (known_items G)) (get_or f.generic_args (first - 1) (a_const 0)) trait
-        index (drop first f.generic_args)
-      ≡ some f
-  IsInTable _ = ⊥
+abbrev pub unmerged : Regions → List (ℕ × ℕ) → Outliving
+unmerged _ [] = []
+unmerged κ (it ∷ rest) = (it.0, lifetime_for κ it.1) ∷ unmerged κ rest
 
-  pub resolves_in_table : (target : CallTarget) (f : Callee)
-      → Resolves (known_items G) target f
-      → IsInTable target
-      → Resolves (known_items G) (in_table target) f
-  resolves_in_table _ _ directly found = by_impl found
-  resolves_in_table _ _ (by_impl _) never = absurd never
-  resolves_in_table _ _ (Resolves.by_witness _) never = absurd never
-  resolves_in_table _ _ (Resolves.by_part _ _) never = absurd never
-  resolves_in_table _ _ (Resolves.by_pointer _) never = absurd never
-  resolves_in_table _ _ (Resolves.by_c_pointer _) never = absurd never
+-- Makes one bound of that at an index and the next, if they are on the same position.
+abbrev pub merged_at : (index : ℕ) → Outliving → Outliving
+merged_at _ [] = []
+merged_at zero [ it ] = [ it ]
+merged_at zero (it ∷ next ∷ rest) =
+    cond (eqb it.0 next.0) ((it.0, it.1 ++ next.1) ∷ rest) (it ∷ next ∷ rest)
+merged_at (suc index) (it ∷ rest) = it ∷ merged_at index rest
 
-  -- The first equation is `refl` too.
-  abbrev pub callee_in_table : (it : CalleeMeaning G)
-      → none ≡ it.pointer_use
-      → ((κ : Regions) → IsInTable (it.target κ))
-      → CalleeMeaning G
-  callee_in_table it is_a_call found = record {
-    callable = it.callable;
-    ghost = it.ghost;
-    positions = it.positions;
-    target = λ κ. in_table (it.target κ);
-    Smaller = it.Smaller;
-    witness_bounds = it.witness_bounds;
-    fixed = it.fixed;
-    dangling = it.dangling;
-    pointer_use = none;
-    pointer_rule = λ _ e. absurd (cc only e);
-    reach = λ κ α lasts outlive _.
-        let direct = it.reach κ α lasts outlive is_a_call in
-        record {
-          callee = direct.callee;
-          resolves = resolves_in_table (it.target κ) direct.callee direct.resolves (found κ);
-          height = direct.height;
-          HasTriple = direct.HasTriple;
-          IsTotal = direct.IsTotal;
-          declared = direct.declared;
-          suffices = direct.suffices;
-        };
-  }
+abbrev pub merged : List ℕ → Outliving → Outliving
+merged [] all = all
+merged (index ∷ rest) all = merged rest (merged_at index all)
 
-  abbrev pub named_in_table : Named → Named
-  named_in_table it = (in_table it.0, it.1)
+abbrev pub as_pairs : Regions → Outliving → List (Lifetime × Lifetime)
+as_pairs _ [] = []
+as_pairs κ (it ∷ rest) = (lifetime_for κ it.0, it.1) ∷ as_pairs κ rest
 
-  same_lookup :
-      (target : CallTarget) → IsInTable target → looked_up (in_table target) ≡ looked_up target
-  same_lookup (CallTarget.a_function f) found =
-      let first = length f.generic_args - own in
-      known_method (known_items G) (get_or f.generic_args (first - 1) (a_const 0)) trait index
-        (drop first f.generic_args) f found
-  same_lookup _ never = absurd never
+-- A callee's bounds, as its contract has them.
+abbrev pub stated_bounds : Regions → CalleeInfo → List (Lifetime × Lifetime)
+stated_bounds κ listed = as_pairs κ (merged listed.merges (unmerged κ listed.bounds))
 
-  pub pointee_in_table : (how : Calling) (β : Lifetime) (it : Named)
-      → IsInTable it.0
-      → IsCallableDuring how β it
-      → IsCallableDuring how β (named_in_table it)
-  pointee_in_table how β it found callable = (callable.0,
-      subst (λ lookup. Finds lookup (only_during how β) (as_called how callable.0 it.1))
-        (sym (same_lookup it.0 found)) callable.1)
+pub within_both : {κ : Lifetime} (α β : Lifetime) → κ ⊑ α → κ ⊑ β → κ ⊑ (α ++ β)
+within_both α β = ⊑_append {α = α} {β = β}
+
+unmerged_hold : (κ : Regions) (all : List (ℕ × ℕ))
+    → BoundsHold (lifetime_for κ) all
+    → AllOutlive (as_pairs κ (unmerged κ all))
+unmerged_hold _ [] _ = tt
+unmerged_hold κ (_ ∷ rest) hold = (hold.0, unmerged_hold κ rest hold.1)
+
+one_merge_holds : (κ : Regions) (index : ℕ) (all : Outliving)
+    → AllOutlive (as_pairs κ all)
+    → AllOutlive (as_pairs κ (merged_at index all))
+one_merge_holds _ _ [] hold = hold
+one_merge_holds _ zero [ _ ] hold = hold
+one_merge_holds κ zero (it ∷ next ∷ rest) hold =
+    let after =
+      λ (b : Bool). cond {A = Outliving} b ((it.0, it.1 ++ next.1) ∷ rest) (it ∷ next ∷ rest) in
+    (elim (eqb it.0 next.0) as (λ b. eqb it.0 next.0 ≡ b → AllOutlive (as_pairs κ (after b))) [
+      | true ↦ λ e.
+          let same = sym ((eqb-eq-true_iff it.0 next.0).0 e) in
+          let second = subst (λ at. lifetime_for κ at ⊑ next.1) same (hold.1).0 in
+          (within_both it.1 next.1 hold.0 second, (hold.1).1)
+      | false ↦ λ _. hold
+    ])
+      refl
+one_merge_holds κ (suc index) (_ ∷ rest) hold = (hold.0, one_merge_holds κ index rest hold.1)
+
+merges_hold : (κ : Regions) (merges : List ℕ) (all : Outliving)
+    → AllOutlive (as_pairs κ all)
+    → AllOutlive (as_pairs κ (merged merges all))
+merges_hold _ [] _ hold = hold
+merges_hold κ (index ∷ rest) all hold =
+    merges_hold κ rest (merged_at index all) (one_merge_holds κ index all hold)
+
+pub merged_bounds_hold : (κ : Regions) (merges : List ℕ) (bounds : List (ℕ × ℕ))
+    → AllOutlive (as_pairs κ (unmerged κ bounds))
+    → AllOutlive (as_pairs κ (merged merges (unmerged κ bounds)))
+merged_bounds_hold κ merges bounds = merges_hold κ merges (unmerged κ bounds)
+
+pub stated_bounds_hold : (κ : Regions) (listed : CalleeInfo)
+    → BoundsHold (lifetime_for κ) listed.bounds
+    → AllOutlive (stated_bounds κ listed)
+stated_bounds_hold κ listed hold =
+    merges_hold κ listed.merges (unmerged κ listed.bounds) (unmerged_hold κ listed.bounds hold)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {G : Givens} {α : Lifetime} where
+  pub shown_to_last : (c : Constraint) (κ : Lifetime)
+      → Shown G α [ relaxed_as c (lasts_the_call κ) ]
+      → during_in c (meet α G.budget.witnesses.during) ⊑ κ
+  shown_to_last c κ shown =
+      let is_total = G.budget.wanted.is_total in
+      let floor = floor_at G α shown.height in
+      subst (λ (inner : Floor). inner.during ⊑ κ) (floor_is c floor)
+        (met_inside G.basics is_total c (lasts_the_call κ) floor shown.met.0).satisfied.fact.lower
+
+  -- Here and below, the equations are `refl`.
+  abbrev pub both_last : {c : Constraint} (β κ : Lifetime)
+      → lasts_the_call (β ++ κ) ≡ unrelaxed c
+      → Shown G α [ relaxed_as c (lasts_the_call β) ]
+      → Shown G α [ relaxed_as c (lasts_the_call κ) ]
+      → Shown G α [ c ]
+  both_last {c} β κ e first second =
+      relaxed_lasts e (within_both β κ (shown_to_last c β first) (shown_to_last c κ second))

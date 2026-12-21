@@ -1,98 +1,114 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A panic aborts, so nothing here catches one. These items let code that expects unwinding compile,
-//! and it behaves as it would with unwinding turned off.
+//! What runs before a panic ends the program.
 
-mod hook;
-mod location;
-
-pub use hook::{PanicHookInfo, set_hook, take_hook};
-pub use location::Location;
-pub(crate) use hook::report;
 use core::any::Any;
-use core::ops::{Deref, DerefMut};
+use core::marker::Unconditional;
+use core::mem;
 use crate::boxed::Box;
-use crate::fmt::{self, Debug, Formatter};
-use crate::string::String;
+use crate::fmt::{self, Display, Formatter};
+use crate::io::STANDARD_ERROR;
+use crate::io::shared_stream::write_directly;
+use crate::panic::Location;
+use crate::sync::Mutex;
 
-/// Every type has it, since nothing sees a value after a panic.
-pub trait UnwindSafe {}
+type Hook = Box<dyn Fn(&PanicHookInfo<'_>) + Unconditional + Drop + Send + Sync>;
 
-impl<T> UnwindSafe for T {}
+/// `None` is the default hook.
+static HOOK: Mutex<Option<Hook>> = Mutex::new(None);
 
-/// The same, for what a reference points to.
-pub trait RefUnwindSafe {}
+#[partial]
+#[unconfined]
+pub fn set_hook(hook: Hook) {
+    // The old hook's drop may panic, and so needs the lock.
+    let old = HOOK.lock().replace(hook);
+    drop(old);
+}
 
-impl<T> RefUnwindSafe for T {}
-
-#[derive(Default, Drop)]
-pub struct AssertUnwindSafe<T>(pub T);
-
-impl<T> Deref for AssertUnwindSafe<T> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. target ≡ it.field-0 };
-
-    fn deref(&self) -> &T {
-        &self.0
+/// It puts the default hook back.
+#[partial]
+#[unconfined]
+pub fn take_hook() -> Hook {
+    let hook = HOOK.lock().take();
+    match hook {
+        Some(hook) => hook,
+        None => Box::new(print),
     }
 }
 
-impl<T> DerefMut for AssertUnwindSafe<T> {
-    ghost deref_mut_gives = { λ it target. target ≡ it.field-0 };
+/// It takes the hook out, so a panic inside the hook is only printed.
+#[partial]
+#[unconfined]
+#[inline(never)]
+pub(crate) fn report(
+    payload: &(dyn Any + Drop + Send),
+    text: Option<&str>,
+    location: Location<'_>,
+) {
+    let info = PanicHookInfo {
+        payload,
+        text,
+        location,
+    };
+    let hook = HOOK.lock().take();
+    match hook {
+        Some(hook) => {
+            hook(&info);
 
-    ghost writes_back = { λ _ value after. after ≡ record { field-0 = value } };
-
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.0
+            // A panic runs no destructor.
+            mem::forget(hook);
+        }
+        None => print(&info),
     }
 }
 
-impl<T: Debug> Debug for AssertUnwindSafe<T> {
+#[partial]
+#[unconfined]
+fn print(info: &PanicHookInfo<'_>) {
+    let text = crate::format!("{info}\n");
+    let mut bytes = text.as_bytes();
+    write_directly(STANDARD_ERROR, &mut bytes);
+}
+
+#[derive(Drop)]
+pub struct PanicHookInfo<'a> {
+    payload: &'a (dyn Any + Drop + Send),
+    /// The caller finds this, so that a program that only uses the macros links no downcast.
+    text: Option<&'a str>,
+    location: Location<'a>,
+}
+
+impl<'a> PanicHookInfo<'a> {
+    /// It is a `String` for each macro that panics.
+    pub fn payload(&self) -> &'a (dyn Any + Drop + Send) {
+        self.payload
+    }
+
+    pub fn payload_as_str(&self) -> Option<&'a str> {
+        self.text
+    }
+
+    /// A call in a crate that isn't unconfined has none.
+    pub fn location(&self) -> Option<&Location<'a>> {
+        if self.location.is_known() {
+            Some(&self.location)
+        } else {
+            None
+        }
+    }
+}
+
+impl Display for PanicHookInfo<'_> {
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("AssertUnwindSafe").field(&self.0).finish()
+        if self.location.is_known() {
+            f.write_str("panicked at ")?;
+            f.write_str(self.location.as_str())?;
+            f.write_str(":\n")?;
+        } else {
+            f.write_str("panicked: ")?;
+        }
+        f.write_str(self.payload_as_str().unwrap_or("Box<dyn Any>"))
     }
-}
-
-impl<R, F: FnOnce() -> R> FnOnce<()> for AssertUnwindSafe<F> {
-    type Output = R;
-
-    ghost pre = { λ it. F-FnOnce.pre it.field-0 };
-
-    ghost post = { λ it. F-FnOnce.post it.field-0 };
-
-    fn call_once(self, _: ()) -> R {
-        (self.0)()
-    }
-}
-
-/// It returns only if `f` does.
-pub fn catch_unwind<F: FnOnce() -> R + UnwindSafe, R>(f: F) -> Result<R, Box<dyn Any + Drop + Send>>
-    requires { F-FnOnce.pre f tt }
-    ensures { (value : R) × (result ≡ Ok value) × F-FnOnce.post f tt value }
-{
-    Ok(f())
-}
-
-/// Ends the program, without the hook or a message.
-#[partial]
-#[unconfined]
-pub fn resume_unwind(_payload: Box<dyn Any + Drop + Send>) -> !
-    ensures { ⊥ }
-{
-    crate::rt::end_in_panic()
-}
-
-#[partial]
-#[unconfined]
-#[track_caller]
-pub fn panic_any<M: Any + Drop + Send>(message: M) -> !
-    ensures { ⊥ }
-{
-    let payload: &(dyn Any + Drop + Send) = &message;
-    let text = payload.downcast_ref::<String>().map(|text| text.as_str());
-    report(payload, text, Location::caller());
-    crate::rt::end_in_panic()
 }

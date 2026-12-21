@@ -2,27 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Convention {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Copies {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Values
+pub mod Used
+pub mod Spelling
+pub mod Present
+pub mod Listed
+from Prim.Native.Nat use ◌-◌
 use Rattle.codegen.crate.given {𝓁} as goal
-from Rattle.codegen.specs.Internal.Index use AreRecorded, bytes_for
+from Rattle.codegen.specs.Internal.Copies use HasCopy, IsPresent, IsWithoutThunk
+from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach
 use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length, take
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
 
-abbrev pub convention-record_callees : goal.convention-record_callees-given {0}
-convention-record_callees = record {
-  loop-callee = λ now. loops.Counted now.callee-iterator-initial now.callee-iterator λ callee-index.
-      record {
-        recorded : AreRecorded now.conventions.old now.signatures;
-        counted : callee-index ≤ length now.conventions.old;
-      };
+abbrev pub copies-define_each : goal.copies-define_each-given {0}
+copies-define_each = record {
+  loop-copy = λ now. loops.Counted now.copy-iterator-initial now.copy-iterator λ copy-index.
+      Adds now.args.out.old now.out.old
+        (HasEach (HasCopy (IsPresent now.sides.now) now.copies.now) now.ids);
 }
 
-abbrev pub convention-to_bytes : goal.convention-to_bytes-given {0}
-convention-to_bytes = record {
-  loop-passing = λ now.
-      loops.Counted now.passing-iterator-initial now.passing-iterator
-        λ passing-index. now.bytes ≡ bytes_for (now.args.first ∷ take passing-index now.rest.now);
+abbrev pub copies-without_thunk : goal.copies-without_thunk-given {0}
+copies-without_thunk = record {
+  loop-it = λ now.
+      loops.Yielded now.it-iterator-initial now.it-iterator
+        λ it-yielded. IsWithoutThunk now.main it-yielded now.kept;
 }

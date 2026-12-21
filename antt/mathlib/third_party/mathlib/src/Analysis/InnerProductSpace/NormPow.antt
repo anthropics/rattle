@@ -1,458 +1,578 @@
--- Copyright (c) 2024 Floris van Doorn. All rights reserved.
+-- Copyright (c) 2020 Heather Macbeth. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn, Heather Macbeth
+-- Authors: Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties about the powers of the norm
+-- # Inner product space derived from a norm
 --
--- In this file we prove that `λ x. ‖ x ‖ ^ p` is continuously differentiable for
--- an inner product space and for a real number `p > 𝟙`.
+-- This file defines an `InnerProductSpace` instance from a norm that respects the parallelogram
+-- identity. The parallelogram identity is a way to express the inner product of `x` and `y` in
+-- terms of the norms of `x`, `y`, `x + y`, `x - y`.
+--
+-- ## Main results
+--
+-- - `InnerProductSpace.of_norm`: a normed space whose norm respects the parallelogram identity,
+--   can be seen as an inner product space.
+--
+-- ## Implementation notes
+--
+-- We define `inner'`
+--
+-- ⟪x, y⟫ = (1 / 4) (‖x + y‖² - ‖x - y‖² + i ‖ix + y‖² - i ‖ix - y‖²)
+--
+-- and use the parallelogram identity
+--
+-- ‖x + y‖² + ‖x - y‖² = 2 (‖x‖² + ‖y‖²)
+--
+-- to prove it is an inner product, i.e., that it is conjugate-symmetric
+-- (`InnerProductSpaceable.inner'-conj_symm`) and linear in the first argument.
+-- `InnerProductSpaceable.add_left` is proved by judicious application of the parallelogram identity
+-- followed by tedious arithmetic. Compatibility with scalar multiplication is proved step by step,
+-- first noting that ⟪λ x, y⟫ = λ ⟪x, y⟫ for λ ∈ ℕ, λ = -1, hence λ ∈ ℤ and λ ∈ ℚ by arithmetic.
+-- Then by continuity and the fact that ℚ is dense in ℝ, the same is true for ℝ. The case of ℂ then
+-- follows by applying the result for ℝ and more arithmetic.
+--
+-- ## References
+--
+-- - [Jordan, P. and von Neumann, J., *On inner products in linear, metric spaces*][Jordan1935]
+-- - https://math.stackexchange.com/questions/21792/norms-induced-by-inner-products-and-the-parallelogram-law
+-- - https://math.dartmouth.edu/archive/m113w10/public_html/jordan-vneumann-thm.pdf
+--
+-- ## Tags
+--
+-- inner product space, Hilbert space, norm
 
+from mathlib.Algebra.Arithmetic.Rat use ℚ
 use mathlib.Algebra.CharZero.Defs.OfNat
-use mathlib.Algebra.Field.Defs.DivisionSemiring
-from mathlib.Algebra.Group.IsApply use zero_apply
-use mathlib.Algebra.Group.Semigroup.CommSemigroup
-use mathlib.Algebra.Module.NatInt.Nat
-from mathlib.Analysis.Asymptotics.Basic use is_big_o-norm_left
-from mathlib.Analysis.Asymptotics.Defs use ◌=O⟨◌⟩◌, ◌=o⟨◌⟩◌
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
-use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, HasFDerivAt, HasStrictFDerivAt, fderiv
-from mathlib.Analysis.InnerProductSpace.LinearMap use inner_sl, inner_sl_apply_norm
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+use mathlib.Algebra.Ring.CharZero.CharZero
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.Rat use Rat-semiring
+from mathlib.Analysis.Convex.Uniform use UniformConvexSpace, UniformConvexSpace-mere
+use mathlib.Analysis.InnerProductSpace as Up
+from mathlib.Analysis.InnerProductSpace.Convex use InnerProductSpace-to_uniform_convex_space
+from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
 from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Analysis.Normed.Operator.Basic use
-    ContinuousLinearMap-has_op_norm, ContinuousLinearMap-to_normed_space,
-    ContinuousLinearMap-to_seminormed_add_comm_group
 from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow, NnReal-has_pow
+use mathlib.Analysis.RcLike.Basic.RcLike
 from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Cast.Defs use map-rat_cast
+from mathlib.Data.Rat.Init use NnRat-coded
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
 from mathlib.Instances.Parts.Analysis use
-    basics, cancel_orders, class_codes, extended_naturals, naturals, nonneg_reals, orders,
-    real_numbers, with_ends
-use mathlib.Order.TypeTags.WithTop
+    basics, fields, inner_product_spaces, linear_maps, modules, monoid_homs, real_field
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoid-to_nsmul, AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_nat_cast,
-    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    Algebra-to_smul_comm_class, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_pos_mul_mono,
-    Module-to_distrib_mul_action, Monoid-to_npow, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
-    NSMul-to_smul, Nat-comm_semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHomCompTriple-ids,
-    RingHomSurjective-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semigroup-to_mul, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    add-sub_cancel, add_right_reflect_le_of_add_left_reflect_le, distrib_of_semiring,
-    div-mul_cancel₀, is_reduced_of_no_zero_divisors, is_right_cancel_add_of_add_right_reflect_le,
-    map-zero, mul-le-mul_of_nonneg_left, mul-one, mul-sub, mul-zero, mul_assoc, mul_comm,
-    mul_right_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul,
-    one-ne-zero, pow-eq-zero_iff, smul-smul, smul-zero, sub-pos_of_lt, sub-zero, sub_nonneg,
-    zero-le-one, zero-lt-one, ℕ↑, #◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddMonoid-to_add, AddMonoid-to_zero, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
+    Algebra-to_module, DivisionRing-to_div_inv_monoid, DivisionRing-to_rat_cast,
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field-to_comm_ring,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, InvOneClass-to_inv, Monoid-to_semigroup,
+    MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-has_add, Nat-ne_zero_succ,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, Pi-smul', Ring-to_add_comm_group,
+    Semifield-to_comm_semiring, SemigroupAction-to_smul,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_sub_neg_monoid, add-smul, add_comm, algebra_map, conj,
+    inv-mul_cancel_left₀, inv-mul_cancel₀, map-add, map-of_nat, map-sub, map-zero, mul-one,
+    mul_assoc, neg-add', neg-one-smul, neg-sub, nsmul-eq-mul, one-mul, one-smul, smul-smul,
+    sub-eq-neg-add, sub_self, two-ne-zero, two-nsmul, zero-mul, ℕ↑, #◌, #⟨◌⟩, ◌→+*◌
 from mathlib.Prelude.Analysis use
-    ContinuousENorm-to_enorm, DenselyNormedField-to_nontrivially_normed_field,
-    DenselyNormedField-to_normed_field, ESeminormedAddMonoid-to_continuous_enorm,
-    EnnReal-comm_semiring, EnnReal-has_le, InnerProductSpace, InnerProductSpace-to_normed_space,
+    DenselyNormedField-to_normed_field, InnerProductSpace,
     NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_norm_mul_class,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedSpace,
-    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
-    RcLike-to_densely_normed_field, RcLike-to_star_ring, Real-add_comm_group, Real-comm_semiring,
-    Real-densely_normed_field, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-normed_add_comm_group, Real-normed_field, RingHomIsometric-ids,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
-    SeminormedAddGroup-to_nnnorm, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_norm, SeminormedRing-to_pseudo_metric_space, enorm, inner, innerₛₗ,
-    is_normable_space, nnnorm, norm, norm-eq-zero, norm-mul, norm-norm, norm-zero, norm_nonneg,
-    polynormable_space_of_is_normable_space, ℝ, ℝ≥0, ‖◌‖, ‖◌‖₊, ‖◌‖ₑ, ↑ℝ≥0∞◌, ↑ℝ◌
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAddCommGroup-to_norm, NormedAlgebra-to_algebra, NormedDivisionRing-to_normed_ring,
+    NormedField-to_field, NormedField-to_metric_space, NormedField-to_norm, NormedSpace, RcLike,
+    RcLike-I, RcLike-im, RcLike-re, RcLike-to_star_ring, Real-field, Real-has_nat_cast,
+    Real-rc_like, SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm, inner, norm, norm-neg,
+    norm-sub_rev, norm-zero, normed_algebra_rat, parallelogram_law_with_norm-mul, ℝ, ℝ↑, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, fun_ext, in_all, le_of_le_of_eq, or_inl, or_inr, subst, suc, sym, zero,
-    ℕ, ℕ#, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order,
-    distrib_lattice_of_linear_order, le_of_eq, le_of_lt, le_trans, lt_trans, ne_of_gt
+    Coded, El, Enc, Mere, Nonempty, ap, ap₂, by_em, by_prf, code_of, dec, enc, fun_ext, funext_iff,
+    in_eq, nonempty_elim, out_eq, recode, refl, sym, Π_reads, Ω, ≡_reads, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Nat-at_least_two_hadd, has_hsmul
 from mathlib.Prelude.Topology use
-    ContinuousAt, ContinuousAtᵖ, ContinuousLinearMap-add_comm_monoid,
-    ContinuousLinearMap-add_monoid, ContinuousLinearMap-add_monoid_hom_class,
-    ContinuousLinearMap-coded, ContinuousLinearMap-distrib_smul, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul,
-    ContinuousLinearMap-mul_action, ContinuousLinearMap-zero, EMetricSpace-metrizable_space,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_add, IsTopologicalSemiring-to_continuous_mul,
-    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
-    SeparatelyContinuousMul-to_continuous_smul, Tendsto,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌
+    Continuous, Prod-topological_space, continuous-add, continuous-const-mul, continuous-mul,
+    separately_continuous_mul_of_continuous_mul
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Module use by_module
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Module.ModuleTopology use
-    IsModuleTopology-to_continuous_smul, IsTopologicalSemiring-to_is_module_topology
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-continuous_smul, ContinuousLinearMap-topological_space
-use mathlib.Topology.Continuous.Continuous
-pub mod ContDiff where
-  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use differentiable, one_iff_fderiv
-mod ContinuousAt where
-  pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousAt use norm
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.ContinuousAt use rpow-const
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use const-mul
-  pub from mathlib.Topology.Algebra.MulAction.ContinuousAt use fun-smul
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp', id, id', tendsto
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use op_norm-comp-le
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      continuous, is_zero_apply
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-pub mod Differentiable where
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.Differentiable use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
-mod EnnReal where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use coe-rpow_of_nonneg
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-le-coe
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
-pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use differentiable_at, fderiv
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasFDerivAt use of_IsLittleO
-mod HasStrictFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
-  pub from mathlib.Analysis.InnerProductSpace.Calculus.HasStrictFDerivAt use norm-sq
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.HasStrictFDerivAt use rpow-const
-mod IsBigO where
-  pub from mathlib.Analysis.Asymptotics.Basic.IsBigO use refl
-  pub from mathlib.Analysis.Asymptotics.Ring.IsBigO use mul-IsLittleO
-mod IsLittleO where
-  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use trans_IsBigO
-  pub from mathlib.Analysis.Asymptotics.Lemmas.IsLittleO use const_iff
-mod LinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous_of_exists_bound
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂'ₛₗ
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-mod NnReal where
-  pub from mathlib.Basic.NnReal.Defs.NnReal use one-le-coe
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.NnReal use rpow
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
-mod Real where
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.Real use ContinuousAt-rpow-const
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      norm-rpow_of_nonneg, rpow-add-one', rpow-nat_cast-mul, rpow-one-add', rpow_nonneg, zero-rpow
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use zero_iff_norm-Tendsto-zero
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Topology.DenseEmbedding.DenseRange
+mod AddMonoidHom where
+  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Rat.AddMonoidHom use to_rat_linear_map
+pub mod Continuous where
+  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
+  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use smul
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const
+pub mod InnerProductSpace where
+  pub from mathlib.Analysis.InnerProductSpace.Convex.InnerProductSpace use to_uniform_convex_space
+pub mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Rat where
+  pub from mathlib.Algebra.Field.Defs.Rat use smul_def
+  pub from mathlib.Topology.Instances.Rat.Rat use IsDenseEmbedding-coe_real
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod HasFDerivAt where
-  pub norm-rpow {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ (x : E)
-      {p : ℝ} (hp : 𝟙 < p)
-      → HasFDerivAt (λ x. ‖ x ‖ ^ p) ((p * ‖ x ‖ ^ (p - # 2)) • ⟦ inner_sl ℝ {E = E} ⟧ x) x
-  norm-rpow {E} x {p} hp =
-      by_em (x ≡ 𝟘)
-        (λ hx.
-          subst
-            (λ (z : E).
-              HasFDerivAt (λ (y : E). ‖ y ‖ ^ p)
-                ((p * ‖ z ‖ ^ (p - # 2)) • ⟦ inner_sl ℝ {E = E} ⟧ z) z)
-            (sym hx)
-            (subst (λ (w : E →L⟨ ℝ ⟩ ℝ). HasFDerivAt (λ (y : E). ‖ y ‖ ^ p) w 𝟘)
+-- Predicate for the parallelogram identity to hold in a normed group. This is a scalar-less version
+-- of `InnerProductSpace`.
+pub record InnerProductSpaceable {ℓ} (E : Type ℓ) ⦃gE : NormedAddCommGroup E⦄ : Type ℓ where
+  pub parallelogram_identity' : (x y : E)
+      → ‖ x + y ‖ * ‖ x + y ‖ + ‖ x - y ‖ * ‖ x - y ‖ ≐ # 2 * (‖ x ‖ * ‖ x ‖ + ‖ y ‖ * ‖ y ‖)
+
+abbrev pub InnerProductSpaceableᵖ {ℓ} : (E : Type ℓ) ⦃gE : NormedAddCommGroup E⦄ → Ω
+InnerProductSpaceableᵖ E = ⟪ InnerProductSpaceable E ⟫
+
+pub mod InnerProductSpaceable where
+  mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ where
+    instance abbrev pub encodes : Enc (InnerProductSpaceable E)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (InnerProductSpaceable E)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (parallelogram_identity : (x y : E)
+          → ‖ x + y ‖ * ‖ x + y ‖ + ‖ x - y ‖ * ‖ x - y ‖ ≐ # 2 * (‖ x ‖ * ‖ x ‖ + ‖ y ‖ * ‖ y ‖))
+        → InnerProductSpaceable E
+    mk parallelogram_identity = record { parallelogram_identity' = parallelogram_identity }
+
+  pub intro {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      (parallelogram_identity : (x y : E)
+        → ‖ x + y ‖ * ‖ x + y ‖ + ‖ x - y ‖ * ‖ x - y ‖ ≡ # 2 * (‖ x ‖ * ‖ x ‖ + ‖ y ‖ * ‖ y ‖))
+      → InnerProductSpaceable E
+  intro parallelogram_identity = record {
+    parallelogram_identity' = λ x y. in_eq (parallelogram_identity x y);
+  }
+
+  pub parallelogram_identity {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃i : InnerProductSpaceable E⦄
+      (x y : E)
+      → ‖ x + y ‖ * ‖ x + y ‖ + ‖ x - y ‖ * ‖ x - y ‖ ≡ # 2 * (‖ x ‖ * ‖ x ‖ + ‖ y ‖ * ‖ y ‖)
+  parallelogram_identity ⦃i⦄ x y = out_eq (i.parallelogram_identity' x y)
+
+pub from InnerProductSpaceable use
+    encodes as InnerProductSpaceable-encodes, mere as InnerProductSpaceable-mere
+
+pub mod InnerProductSpace where
+  pub to_inner_product_spaceable {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+      → InnerProductSpaceable E
+  to_inner_product_spaceable 𝕜 =
+      InnerProductSpaceable.mk λ x y. in_eq (parallelogram_law_with_norm-mul 𝕜 x y)
+
+  instance pub to_inner_product_spaceable_of_real {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      → InnerProductSpaceable E
+  to_inner_product_spaceable_of_real =
+      InnerProductSpaceable.mk λ x y. in_eq (parallelogram_law_with_norm-mul ℝ x y)
+
+pub from InnerProductSpace use
+    to_inner_product_spaceable_of_real as InnerProductSpace-to_inner_product_spaceable_of_real
+
+-- Auxiliary definition of the inner product derived from the norm.
+unfoldable pub inner' {ℓ κ} :
+    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type κ} ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (x y : E)
+    → 𝕜
+inner' 𝕜 x y =
+    (# 4) ⁻¹
+    * (⟦ algebra_map ℝ 𝕜 ⟧ ‖ x + y ‖ * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ x + y ‖
+        - ⟦ algebra_map ℝ 𝕜 ⟧ ‖ x - y ‖ * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ x - y ‖
+        + RcLike-I
+          * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ RcLike-I {K = 𝕜} • x + y ‖
+          * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ RcLike-I {K = 𝕜} • x + y ‖
+        - RcLike-I
+          * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ RcLike-I {K = 𝕜} • x - y ‖
+          * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ RcLike-I {K = 𝕜} • x - y ‖)
+
+pub mod InnerProductSpaceable where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ (E : Type κ) ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ (r : 𝕜) where
+    unfoldable pub InnerProp'ᵖ : Ω
+    InnerProp'ᵖ = code_of ((x y : E) → inner' 𝕜 (r • x) y ≡ ⟦ conj 𝕜 ⟧ r * inner' 𝕜 x y)
+
+    -- Auxiliary definition for the `InnerProductSpaceable.add_left` property.
+    abbrev pub InnerProp' : Type 0
+    InnerProp' = El InnerProp'ᵖ
+
+pub mod Continuous where
+  pub inner' {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f g : ℝ → E} (hf : Continuous f)
+      (hg : Continuous g)
+      → Continuous λ (x : ℝ). Up.OfNorm.inner' 𝕜 (f x) (g x)
+  unfolding Up.OfNorm.inner'
+  inner' {𝕜} {E} hf hg =
+      let i = Continuous.fun-const-smul hf (RcLike-I {K = 𝕜}) in
+      let a = K (B hf hg) in
+      let b = K (Continuous.fun-sub hf hg) in
+      let c = K (B i hg) in
+      let d = K (Continuous.fun-sub i hg) in
+      C ((# 4) ⁻¹) (
+        Continuous.fun-sub (A (Continuous.fun-sub (M a a) (M b b)) (M (C RcLike-I c) c))
+          (M (C RcLike-I d) d))
+    where
+      K : {a : ℝ → E} → Continuous a → Continuous λ x. ⟦ algebra_map ℝ 𝕜 ⟧ ‖ a x ‖
+      K p = Continuous.comp' RcLike.Continuous-of_real (Continuous.norm p)
+
+      M : {a b : ℝ → 𝕜} → Continuous a → Continuous b → Continuous λ x. a x * b x
+      M p q = Continuous.comp' continuous-mul (Continuous.prod_mk p q)
+
+      C : {a : ℝ → 𝕜} (m : 𝕜) → Continuous a → Continuous λ x. m * a x
+      C m p = Continuous.comp' (continuous-const-mul m) p
+
+      A : {a b : ℝ → 𝕜} → Continuous a → Continuous b → Continuous λ x. a x + b x
+      A p q = Continuous.comp' continuous-add (Continuous.prod_mk p q)
+
+      B : {a b : ℝ → E} → Continuous a → Continuous b → Continuous λ x. a x + b x
+      B p q = Continuous.comp' continuous-add (Continuous.prod_mk p q)
+
+pub mod InnerProductSpaceable where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    pub inner'-norm-sq : (x : E) → ‖ x ‖ ^ₙ 2 ≡ RcLike.re· (inner' 𝕜 x x)
+    unfolding inner'
+    inner'-norm-sq x = N ‖ x ‖ ∙ sym (r _ ∙ ap ((# 4) ⁻¹ *◌) (e _ _ _ _ ∙ K))
+      where
+        h : ‖ x + x ‖ ≡ ℕ↑ 2 * ‖ x ‖
+        h = ap ‖◌‖ (sym (two-nsmul x)) ∙ RcLike.norm-nsmul 𝕜 2 x ∙ nsmul-eq-mul 2 ‖ x ‖
+
+        z : ‖ x - x ‖ ≡ 𝟘
+        z = ap ‖◌‖ (sub_self x) ∙ norm-zero {E = E}
+
+        h4 : # 4 ≢ 𝟘 {α = ℝ}
+        h4 = OfNat.of_nat-ne-zero 4
+
+        a : (t : ℝ) → ℕ↑ 2 * t * (ℕ↑ 2 * t) - 𝟘 * 𝟘 + 𝟘 - 𝟘 ≡ # 4 * t ^ₙ 2
+        a t = by_ring (reify terms) tt
+
+        N : (t : ℝ) → t ^ₙ 2 ≡ (# 4) ⁻¹ * (ℕ↑ 2 * t * (ℕ↑ 2 * t) - 𝟘 * 𝟘 + 𝟘 - 𝟘)
+        N t = sym (ap ((# 4) ⁻¹ *◌) (a t) ∙ inv-mul_cancel_left₀ h4 (t ^ₙ 2))
+
+        g1 : (t : ℝ) → t * t - 𝟘 * 𝟘 ≡ t * t
+        g1 t = by_ring (reify terms) tt
+
+        g2 : (t c d : ℝ) → (𝟘 * t - c * 𝟘) * t - d * 𝟘 ≡ 𝟘
+        g2 t c d = by_ring (reify terms) tt
+
+        g3 : (a b c : ℝ) → a * b - 𝟘 * c ≡ a * b
+        g3 a b c = by_ring (reify terms) tt
+
+        r : (w : 𝕜) → RcLike.re· ((# 4) ⁻¹ * w) ≡ (# 4) ⁻¹ * RcLike.re· w
+        r w =
+            ap (λ (z : 𝕜). RcLike.re· (z * w))
               (sym (
-                ap (λ (w : E →L⟨ ℝ ⟩ ℝ). (p * ‖ 𝟘 {α = E} ‖ ^ (p - # 2)) • w)
-                  (map-zero {M = E} (inner_sl ℝ {E = E}))
-                ∙ smul-zero (p * ‖ 𝟘 {α = E} ‖ ^ (p - # 2))))
-              (of_IsLittleO (
-                subst (λ (f : E → ℝ). f =o⟨ 𝓝 (𝟘 {α = E}) ⟩ (◌- 𝟘)) (sym fq)
-                  (IsLittleO.trans_IsBigO L B)))))
-        λ hx.
-          let v : E →L⟨ ℝ ⟩ ℝ = ⟦ inner_sl ℝ {E = E} ⟧ x in
-          let c : ℝ = p / # 2 * (‖ x ‖ ^ₙ 2) ^ (p / # 2 - 𝟙) in
-          HasStrictFDerivAt.has_fderiv_at (
-            subst (λ (w : E →L⟨ ℝ ⟩ ℝ). HasStrictFDerivAt (λ (y : E). ‖ y ‖ ^ p) w x)
-              (ap (λ (w : E →L⟨ ℝ ⟩ ℝ). c • w) (sym (Nat.cast-smul-eq-nsmul ℝ 2 v))
-                ∙ smul-smul c (ℕ↑ 2) v
-                ∙ ap (λ (a : ℝ). a • v) sce)
-              (subst (λ (f : E → ℝ). HasStrictFDerivAt f (c • ℕ# 2 • v) x) fe
-                (HasStrictFDerivAt.rpow-const (HasStrictFDerivAt.norm-sq x) (or_inl (hne hx)))))
-    where
-      pne : p ≢ 𝟘
-      pne = ne_of_gt (lt_trans (zero-lt-one ⦃h = NeZero.one⦄) hp)
+                map-inv₀ {G₀ = ℝ} (algebra_map ℝ 𝕜) (# 4)
+                ∙ ap (λ (z : 𝕜). z ⁻¹) (map-of_nat {R = ℝ} (algebra_map ℝ 𝕜) 4)))
+            ∙ RcLike.mul-re (ℝ↑ ((# 4) ⁻¹)) w
+            ∙ ap₂ (λ (a b : ℝ). a - b)
+                (ap (λ (a : ℝ). a * RcLike.re· w) (RcLike.of_real-re {K = 𝕜} ((# 4) ⁻¹)))
+                (ap (λ (a : ℝ). a * RcLike.im· w) (RcLike.of_real-im {K = 𝕜} ((# 4) ⁻¹)))
+            ∙ g3 ((# 4) ⁻¹) (RcLike.re· w) (RcLike.im· w)
 
-      h2p : 𝟘 < p - 𝟙
-      h2p = sub-pos_of_lt hp
+        s : (t : ℝ) → RcLike.re· (ℝ↑ {K = 𝕜} t * ℝ↑ t) ≡ t * t
+        s t =
+            RcLike.mul-re (ℝ↑ {K = 𝕜} t) (ℝ↑ t)
+            ∙ ap₂ (λ (a b : ℝ). a - b)
+                (ap₂ (λ (a b : ℝ). a * b) (RcLike.of_real-re {K = 𝕜} t)
+                  (RcLike.of_real-re {K = 𝕜} t))
+                (ap₂ (λ (a b : ℝ). a * b) (RcLike.of_real-im {K = 𝕜} t)
+                  (RcLike.of_real-im {K = 𝕜} t))
+            ∙ g1 t
 
-      e1 : 𝟙 + (p - 𝟙) ≡ p
-      e1 = add-sub_cancel 𝟙 p
+        i : (t : ℝ) → RcLike.re· (RcLike-I {K = 𝕜} * ℝ↑ t * ℝ↑ t) ≡ 𝟘
+        i t =
+            RcLike.mul-re (RcLike-I {K = 𝕜} * ℝ↑ t) (ℝ↑ t)
+            ∙ ap₂ (λ (a b : ℝ). a - b)
+                (ap₂ (λ (a b : ℝ). a * b)
+                  (RcLike.mul-re (RcLike-I {K = 𝕜}) (ℝ↑ t)
+                    ∙ ap₂ (λ (a b : ℝ). a - b)
+                        (ap₂ (λ (a b : ℝ). a * b) (RcLike.I-re {K = 𝕜})
+                          (RcLike.of_real-re {K = 𝕜} t))
+                        (ap (λ (b : ℝ). RcLike.im· (RcLike-I {K = 𝕜}) * b)
+                          (RcLike.of_real-im {K = 𝕜} t)))
+                  (RcLike.of_real-re {K = 𝕜} t))
+                (ap (λ (b : ℝ). RcLike.im· (RcLike-I {K = 𝕜} * ℝ↑ t) * b)
+                  (RcLike.of_real-im {K = 𝕜} t))
+            ∙ g2 t (RcLike.im· (RcLike-I {K = 𝕜})) (RcLike.im· (RcLike-I {K = 𝕜} * ℝ↑ t))
 
-      h1p : 𝟙 + (p - 𝟙) ≢ 𝟘
-      h1p e = pne (sym e1 ∙ e)
+        e : (p q u v : 𝕜)
+            → RcLike.re· (p - q + u - v) ≡ RcLike.re· p - RcLike.re· q + RcLike.re· u - RcLike.re· v
+        e p q u v =
+            map-sub (RcLike-re {K = 𝕜}) (p - q + u) v
+            ∙ ap (λ (y : ℝ). y - RcLike.re· v)
+                (map-add (RcLike-re {K = 𝕜}) (p - q) u
+                  ∙ ap (λ (y : ℝ). y + RcLike.re· u) (map-sub (RcLike-re {K = 𝕜}) p q))
 
-      fq :
-          ◌≡◌ {A = E → ℝ}
-            (λ y. ‖ y ‖ ^ p - ‖ 𝟘 {α = E} ‖ ^ p - ⟦ 𝟘 {α = E →L⟨ ℝ ⟩ ℝ} ⟧ (y - 𝟘))
-            λ y. ‖ y ‖ * ‖ y ‖ ^ (p - 𝟙)
-      fq = fun_ext λ y.
-          ap (λ (a : ℝ). ‖ y ‖ ^ p - a - ⟦ 𝟘 {α = E →L⟨ ℝ ⟩ ℝ} ⟧ (y - 𝟘))
-            (ap (λ (b : ℝ). b ^ p) (norm-zero {E = E}) ∙ Real.zero-rpow pne)
-          ∙ ap (λ (c : ℝ). ‖ y ‖ ^ p - 𝟘 - c)
-              (zero_apply {F = E →L⟨ ℝ ⟩ ℝ} ⦃i = ContinuousLinearMap.is_zero_apply⦄ (y - 𝟘))
-          ∙ sub-zero _
-          ∙ sub-zero _
-          ∙ ap (λ (q : ℝ). ‖ y ‖ ^ q) (sym e1)
-          ∙ Real.rpow-one-add' (norm_nonneg y) h1p
+        K :
+            RcLike.re· (ℝ↑ {K = 𝕜} ‖ x + x ‖ * ℝ↑ ‖ x + x ‖)
+              - RcLike.re· (ℝ↑ {K = 𝕜} ‖ x - x ‖ * ℝ↑ ‖ x - x ‖)
+              + RcLike.re· (
+                  RcLike-I {K = 𝕜}
+                  * ℝ↑ ‖ RcLike-I {K = 𝕜} • x + x ‖
+                  * ℝ↑ ‖ RcLike-I {K = 𝕜} • x + x ‖)
+              - RcLike.re· (
+                  RcLike-I {K = 𝕜}
+                  * ℝ↑ ‖ RcLike-I {K = 𝕜} • x - x ‖
+                  * ℝ↑ ‖ RcLike-I {K = 𝕜} • x - x ‖)
+            ≡ ℕ↑ 2 * ‖ x ‖ * (ℕ↑ 2 * ‖ x ‖) - 𝟘 * 𝟘 + 𝟘 - 𝟘
+        K =
+            ap₂ (λ (a b : ℝ). a - b)
+              (ap₂ (λ (a b : ℝ). a + b)
+                (ap₂ (λ (a b : ℝ). a - b) (s ‖ x + x ‖ ∙ ap₂ (λ (a b : ℝ). a * b) h h)
+                  (s ‖ x - x ‖ ∙ ap₂ (λ (a b : ℝ). a * b) z z))
+                (i _))
+              (i _)
 
-      t : Tendsto (λ (y : E). ‖ y ‖ ^ (p - 𝟙)) (𝓝 (𝟘 {α = E})) (𝓝 𝟘)
-      t =
-          let c : ContinuousAt (λ (y : E). ‖ y ‖ ^ (p - 𝟙)) (𝟘 {α = E}) =
-            ContinuousAt.rpow-const (ContinuousAt.norm ContinuousAt.id) (or_inr (le_of_lt h2p)) in
-          subst (λ (r : ℝ). Tendsto (λ (y : E). ‖ y ‖ ^ (p - 𝟙)) (𝓝 (𝟘 {α = E})) (𝓝 r))
-            (ap (λ (b : ℝ). b ^ (p - 𝟙)) (norm-zero {E = E}) ∙ Real.zero-rpow (ne_of_gt h2p))
-            (ContinuousAt.tendsto c)
+    pub inner'-conj_symm : (x y : E) → ⟦ conj 𝕜 ⟧ (inner' 𝕜 y x) ≡ inner' 𝕜 x y
+    unfolding inner'
+    inner'-conj_symm x y =
+        simp (map-inv₀ (conj 𝕜), RingHom.map-mul (conj 𝕜), RingHom.map-sub (conj 𝕜),
+            RingHom.map-add (conj 𝕜), RcLike.conj-of_nat 4, RcLike.conj-of_real, RcLike.conj-I,
+            add_comm y x, norm-sub_rev y x)
+          (ring_step _ _ _ _ _ _ _ _ (key h₂) (key h₁))
+      where
+        ring_step : (f P Q i a b C D : 𝕜)
+            → i * a * a ≡ D
+            → i * b * b ≡ C
+            → f * (P - Q + - i * a * a - - i * b * b) ≡ f * (P - Q + C - D)
+        ring_step f P Q i a b C D hD hC = rw (← hD, ← hC) (by_ring (reify terms) tt)
 
-      L : (λ (y : E). ‖ y ‖ * ‖ y ‖ ^ (p - 𝟙)) =o⟨ 𝓝 (𝟘 {α = E}) ⟩ λ (y : E). ‖ y ‖ * 𝟙
-      L =
-          IsBigO.mul-IsLittleO (IsBigO.refl _ _)
-            ((IsLittleO.const_iff (one-ne-zero ⦃h = NeZero.one⦄)).1 t)
+        -- both sides vanish when I = 0
+        key : {v w : E}
+            → (RcLike-I {K = 𝕜} ≢ 𝟘 → ‖ v ‖ ≡ ‖ w ‖)
+            → RcLike-I * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ v ‖ * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ v ‖
+              ≡ RcLike-I * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ w ‖ * ⟦ algebra_map ℝ 𝕜 ⟧ ‖ w ‖
+        key h = by_em (RcLike-I {K = 𝕜} ≡ 𝟘) (λ e. rw e (simp (zero-mul {M₀ = 𝕜}))) λ n. rw (h n)
 
-      fb : ◌≡◌ {A = E → ℝ} (λ y. ‖ y ‖ * 𝟙) λ y. ‖ y - 𝟘 ‖
-      fb = fun_ext λ y. mul-one (‖ y ‖) ∙ ap (λ (z : E). ‖ z ‖) (sym (sub-zero y))
+        I_smul : RcLike-I {K = 𝕜} ≢ 𝟘 → (w : E) → ‖ RcLike-I {K = 𝕜} • w ‖ ≡ ‖ w ‖
+        I_smul n w = norm-smul {α = 𝕜} _ w ∙ ap (◌* ‖ w ‖) (RcLike.norm-I_of_ne-zero n) ∙ one-mul _
 
-      B : (λ (y : E). ‖ y ‖ * 𝟙) =O⟨ 𝓝 (𝟘 {α = E}) ⟩ (◌- 𝟘)
-      B =
-          subst (λ (f : E → ℝ). f =O⟨ 𝓝 (𝟘 {α = E}) ⟩ (◌- 𝟘)) (sym fb)
-            (is_big_o-norm_left.1 (IsBigO.refl _ _))
+        M1 : (c : 𝕜) → c * c ≡ - 𝟙 → (u v : E) → c • v - u ≡ c • (c • u + v)
+        M1 c hc u v =
+            let a : c • v - u ≡ ◌•◌ {M = 𝕜} (- 𝟙) u + c • v = by_module 𝕜 (reify vectors) tt in
+            let b : (c * c) • u + c • v ≡ c • (c • u + v) = by_module 𝕜 (reify vectors) tt in
+            a ∙ ap (λ (k : 𝕜). ◌•◌ k u + c • v) (sym hc) ∙ b
 
-      two0 : ◌≡◌ {A = ℝ} (ℕ↑ 2) 𝟘 → ⊥
-      two0 = OfNat.of_nat-ne-zero 2
+        h₁ : RcLike-I {K = 𝕜} ≢ 𝟘 → ‖ RcLike-I {K = 𝕜} • y - x ‖ ≡ ‖ RcLike-I {K = 𝕜} • x + y ‖
+        h₁ n = ap (λ (w : E). ‖ w ‖) (M1 _ (RcLike.I-mul-I_of_nonzero n) x y) ∙ I_smul n _
 
-      T2 : ℕ → Type 0
-      T2 zero = ⊥
-      T2 (suc n) = Unit {0}
+        h₂ : RcLike-I {K = 𝕜} ≢ 𝟘 → ‖ RcLike-I {K = 𝕜} • y + x ‖ ≡ ‖ RcLike-I {K = 𝕜} • x - y ‖
+        h₂ n = sym (ap (λ (w : E). ‖ w ‖) (M1 _ (RcLike.I-mul-I_of_nonzero n) y x) ∙ I_smul n _)
 
-      tn : ◌≡◌ {A = ℕ} 2 0 → ⊥
-      tn e = subst T2 e tt
+    pub add_left : ⦃ipsE : InnerProductSpaceable E⦄ (x y z : E)
+        → inner' 𝕜 (x + y) z ≡ inner' 𝕜 x z + inner' 𝕜 y z
+    unfolding inner'
+    add_left x y z =
+        let i = RcLike-I {K = 𝕜} in
+        let e : i • (x + y) ≡ i • x + i • y = by_module 𝕜 (reify vectors) tt in
+        F (Ae (G x y _ z refl)) (Ae (G (i • x) (i • y) _ z e))
+      where
+        L : {A B C P Q R S T U W Z : ℝ}
+            → A + B ≡ # 2 * (P + Q)
+            → A + C ≡ # 2 * (R + S)
+            → B + W ≡ # 2 * (T + Z)
+            → W + C ≡ # 2 * (U + Z)
+            → P - R ≡ S - Q + (T - U)
+        L {P} {Q} {R} {S} {T} {U} k1 k2 k3 k4 =
+            let d : # 2 * (P - R) ≡ # 2 * (S - Q + (T - U)) =
+              ring_using (in_ring ℝ ⨾ k1 ⨾ k2 ⨾ k3 ⨾ k4) (reify terms) found tt in
+            let t : #⟨ ℝ ⟩ 2 ≢ 𝟘 = two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄ in
+            let f : (V : ℝ) → (# 2) ⁻¹ * (# 2 * V) ≡ V =
+              λ V. sym (mul_assoc _ _ V) ∙ ap (◌* V) (inv-mul_cancel₀ t) ∙ one-mul V in
+            sym (f _) ∙ ap ((# 2) ⁻¹ *◌) d ∙ f _
 
-      hne : x ≢ 𝟘 → ‖ x ‖ ^ₙ 2 ≢ 𝟘
-      hne hx h = hx (norm-eq-zero.0 ((pow-eq-zero_iff tn).0 h))
+        G : (u w t v : E)
+            → t ≡ u + w
+            → ‖ t + v ‖ * ‖ t + v ‖ - ‖ t - v ‖ * ‖ t - v ‖
+              ≡ ‖ u + v ‖ * ‖ u + v ‖
+                - ‖ u - v ‖ * ‖ u - v ‖
+                + (‖ w + v ‖ * ‖ w + v ‖ - ‖ w - v ‖ * ‖ w - v ‖)
+        G u w t v e =
+            rw e
+              let a1 : u + w + v + (u - v) ≡ u + u + w = by_abel (reify vectors) tt in
+                let a2 : u + w + v - (u - v) ≡ w + v + v = by_abel (reify vectors) tt in
+                let a3 : u + w - v + (u + v) ≡ u + u + w = by_abel (reify vectors) tt in
+                let a4 : u + w - v - (u + v) ≡ w - v - v = by_abel (reify vectors) tt in
+                let a5 : w + v - v ≡ w = by_abel (reify vectors) tt in
+                let a6 : w - v + v ≡ w = by_abel (reify vectors) tt in
+                L (rw (a1, a2) at (parallelogram_identity (u + w + v) (u - v)))
+                  (rw (a3, a4) at (parallelogram_identity (u + w - v) (u + v)))
+                  (rw a5 at (parallelogram_identity (w + v) v))
+                  (rw a6 at (parallelogram_identity (w - v) v))
 
-      dm : p / # 2 * ℕ↑ 2 ≡ p
-      dm = div-mul_cancel₀ ⦃gG₀ = DivisionSemiring.to_group_with_zero⦄ p two0
+        Ae : {f : ℝ →+* 𝕜} {a b c d g h : ℝ}
+            → a * a - b * b ≡ c * c - d * d + (g * g - h * h)
+            → ⟦ f ⟧ a * ⟦ f ⟧ a - ⟦ f ⟧ b * ⟦ f ⟧ b
+              ≡ ⟦ f ⟧ c * ⟦ f ⟧ c - ⟦ f ⟧ d * ⟦ f ⟧ d + (⟦ f ⟧ g * ⟦ f ⟧ g - ⟦ f ⟧ h * ⟦ f ⟧ h)
+        Ae {f} k = simp (RingHom.map-sub f, RingHom.map-mul f, RingHom.map-add f) at (ap ⟦ f ⟧ k)
 
-      c2 : ℕ↑ 2 * (p / # 2) ≡ p
-      c2 = mul_comm ⦃cmG = CommSemigroup.to_comm_magma⦄ _ _ ∙ dm
+        F : {i q a b c d g h a' b' c' d' g' h' : 𝕜}
+            → a * a - b * b ≡ c * c - d * d + (g * g - h * h)
+            → a' * a' - b' * b' ≡ c' * c' - d' * d' + (g' * g' - h' * h')
+            → q * (a * a - b * b + i * a' * a' - i * b' * b')
+              ≡ q * (c * c - d * d + i * c' * c' - i * d' * d')
+                + q * (g * g - h * h + i * g' * g' - i * h' * h')
+        F {i} {q} {a} {b} {a'} {b'} k l =
+            let r : q * (a * a - b * b + i * a' * a' - i * b' * b')
+                ≡ q * (a * a - b * b + i * (a' * a' - b' * b')) =
+              by_ring (reify terms) tt in
+            r ∙ rw (k, l) (by_ring (reify terms) tt)
 
-      e2 : ℕ↑ 2 * (p / # 2 - 𝟙) ≡ p - # 2
-      e2 = mul-sub _ _ _ ∙ ap₂ (λ (a b : ℝ). a - b) c2 (mul-one _)
+    pub mod InnerProp' where
+      pub fold : {r : 𝕜} (h : (x y : E) → inner' 𝕜 (r • x) y ≡ ⟦ conj 𝕜 ⟧ r * inner' 𝕜 x y)
+          → InnerProp' E r
+      unfolding InnerProp'ᵖ
+      fold h = enc h
 
-      sc : p / # 2 * ‖ x ‖ ^ (p - # 2) * ℕ↑ 2 ≡ p * ‖ x ‖ ^ (p - # 2)
-      sc = mul_right_comm _ _ _ ∙ ap (λ (a : ℝ). a * ‖ x ‖ ^ (p - # 2)) dm
+    Rat-prop : ⦃ipsE : InnerProductSpaceable E⦄ (r : ℚ) → InnerProp' E (ℚ↑ {R = 𝕜} r)
+    unfolding AddMonoidHom.mk' AddMonoidHom.to_rat_linear_map DFunLike.coe
+    Rat-prop r = InnerProp'.fold λ x y.
+        let s = λ (c : 𝕜). inner' 𝕜 (c • x) y in
+        let p : (a b : 𝕜) → s (a + b) ≡ s a + s b =
+          λ a b. rw (add-smul a b x) (add_left (a • x) (b • x) y) in
+        let h =
+          map-smul {X = 𝕜}
+            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id ℚ}⦄
+            (AddMonoidHom.to_rat_linear_map (AddMonoidHom.mk' s (recode p))) r 𝟙 in
+        ap s (sym (Rat.smul_def r 𝟙 ∙ mul-one (ℚ↑ r)))
+        ∙ h
+        ∙ Rat.smul_def r _
+        ∙ ap (λ (v : E). ℚ↑ r * inner' 𝕜 v y) (one-smul 𝕜 x)
+        ∙ ap (λ (z : 𝕜). z * inner' 𝕜 x y) (sym (map-rat_cast {α = 𝕜} (conj 𝕜) r))
 
-      fe : ◌≡◌ {A = E → ℝ} (λ y. (‖ y ‖ ^ₙ 2) ^ (p / # 2)) λ y. ‖ y ‖ ^ p
-      fe = fun_ext λ y.
-          sym (Real.rpow-nat_cast-mul (norm_nonneg y) 2 (p / # 2)) ∙ ap (λ (q : ℝ). ‖ y ‖ ^ q) c2
+    pub mod InnerProp' where
+      pub «unfold» :
+          {r : 𝕜} (h : InnerProp' E r) (x y : E) → inner' 𝕜 (r • x) y ≡ ⟦ conj 𝕜 ⟧ r * inner' 𝕜 x y
+      unfolding InnerProp'ᵖ
+      «unfold» h = dec h
 
-      sce : p / # 2 * (‖ x ‖ ^ₙ 2) ^ (p / # 2 - 𝟙) * ℕ↑ 2 ≡ p * ‖ x ‖ ^ (p - # 2)
-      sce =
-          ap (λ (a : ℝ). p / # 2 * a * ℕ↑ 2)
-            (sym (Real.rpow-nat_cast-mul (norm_nonneg x) 2 (p / # 2 - 𝟙))
-              ∙ ap (λ (q : ℝ). ‖ x ‖ ^ q) e2)
-          ∙ sc
+    Real-prop : ⦃ipsE : InnerProductSpaceable E⦄ (r : ℝ) → InnerProp' E (ℝ↑ {K = 𝕜} r)
+    Real-prop r = InnerProp'.fold λ x y.
+        funext_iff.0
+          (DenseRange.equalizer Rat.IsDenseEmbedding-coe_real.dense'
+            (Continuous.inner'
+              (Continuous.smul (RcLike.Continuous-of_real {K = 𝕜}) Continuous.const)
+              Continuous.const)
+            (Continuous.mul (Continuous.comp RcLike.Continuous-conj RcLike.Continuous-of_real)
+              Continuous.const)
+            (fun_ext λ X. simp (RcLike.of_real-rat_cast, InnerProp'.unfold (Rat-prop X) x y)))
+          r
 
-pub differentiable-norm-rpow {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {p : ℝ}
-    (hp : 𝟙 < p)
-    → Differentiable ℝ λ (x : E). ‖ x ‖ ^ p
-differentiable-norm-rpow hp =
-    Differentiable.fold λ x. HasFDerivAt.differentiable_at (HasFDerivAt.norm-rpow x hp)
+    I_prop : ⦃ipsE : InnerProductSpaceable E⦄ → InnerProp' E (RcLike-I {K = 𝕜})
+    unfolding inner'
+    I_prop =
+        by_em (RcLike-I {K = 𝕜} ≡ 𝟘)
+          (λ hI. rw hI (rw (map-zero {M = ℝ} {N = 𝕜} (algebra_map ℝ 𝕜)) at (Real-prop 𝟘)))
+          λ hI. InnerProp'.fold λ x y.
+            let hI' = RcLike.I-mul-I_of_nonzero hI in
+            rw (RcLike.conj-I {K = 𝕜}, smul-smul (RcLike-I {K = 𝕜}) RcLike-I x, hI',
+                neg-one-smul 𝕜 x, ← neg-add' x y, norm-neg (x + y), ← sub-eq-neg-add y x,
+                ← norm-neg (y - x), neg-sub y x)
+              (field_simp (in_field 𝕜 ⨾ hI') (reify terms) found tt)
 
-pub mod HasDerivAt (x : ℝ) {p : ℝ} (hp : 𝟙 < p) where
-  pub norm-rpow : HasDerivAt (λ x. ‖ x ‖ ^ p) (p * ‖ x ‖ ^ (p - # 2) * x) x
-  unfolding DFunLike.coe LinearMap.mk_continuous_of_exists_bound
-      LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ inner_sl
-      innerₛₗ inner norm
-  norm-rpow = grind only (one-mul x, HasFDerivAt.has_deriv_at (HasFDerivAt.norm-rpow x hp))
+    pub inner_prop : ⦃ipsE : InnerProductSpaceable E⦄ (r : 𝕜) → InnerProp' E r
+    inner_prop r = InnerProp'.fold λ x y.
+        ap (λ (s : 𝕜). inner' 𝕜 (◌•◌ s x) y) (sym (RcLike.re-add-im r))
+        ∙ ap (λ (v : E). inner' 𝕜 v y) (add-smul {R = 𝕜} _ _ x)
+        ∙ add_left _ _ y
+        ∙ ap₂ ◌+◌ (P (⟦ RcLike-re {K = 𝕜} ⟧ r) x y) (
+            ap (λ (v : E). inner' 𝕜 v y) (sym (smul-smul {M = 𝕜} _ _ x))
+            ∙ P (⟦ RcLike-im {K = 𝕜} ⟧ r) _ y
+            ∙ ap (⟦ conj 𝕜 ⟧ (ℝ↑ (⟦ RcLike-im {K = 𝕜} ⟧ r)) *◌) (InnerProp'.unfold I_prop x y))
+        ∙ L _ _ _ _
+        ∙ ap (λ (z : 𝕜). z * inner' 𝕜 x y) (sym C)
+      where
+        P : (a : ℝ) (v w : E) → inner' 𝕜 (◌•◌ {M = 𝕜} (ℝ↑ a) v) w ≡ ⟦ conj 𝕜 ⟧ (ℝ↑ a) * inner' 𝕜 v w
+        P a v w = InnerProp'.unfold (Real-prop a) v w
 
-  pub abs-rpow : HasDerivAt (λ x. ∣ x ∣ ^ p) (p * ∣ x ∣ ^ (p - # 2) * x) x
-  unfolding norm
-  abs-rpow = norm-rpow
+        L : (A B c X : 𝕜) → A * X + B * (c * X) ≡ (A + B * c) * X
+        L A B c X = by_ring (reify terms) tt
 
-pub fderiv-norm-rpow {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ (x : E)
-    {p : ℝ} (hp : 𝟙 < p)
-    → fderiv ℝ (λ x. ‖ x ‖ ^ p) x ≡ (p * ‖ x ‖ ^ (p - # 2)) • ⟦ inner_sl ℝ {E = E} ⟧ x
-fderiv-norm-rpow x hp = HasFDerivAt.fderiv (HasFDerivAt.norm-rpow x hp)
+        C :
+            ⟦ conj 𝕜 ⟧ r
+            ≡ ⟦ conj 𝕜 ⟧ (ℝ↑ (⟦ RcLike-re {K = 𝕜} ⟧ r))
+              + ⟦ conj 𝕜 ⟧ (ℝ↑ (⟦ RcLike-im {K = 𝕜} ⟧ r)) * ⟦ conj 𝕜 ⟧ RcLike-I
+        C =
+            ap (λ (s : 𝕜). ⟦ conj 𝕜 ⟧ s) (sym (RcLike.re-add-im r))
+            ∙ RingHom.map-add (conj 𝕜) _ _
+            ∙ ap (⟦ conj 𝕜 ⟧ (ℝ↑ (⟦ RcLike-re {K = 𝕜} ⟧ r)) +◌) (RingHom.map-mul (conj 𝕜) _ _)
 
-pub mod Differentiable where
-  pub fderiv-norm-rpow {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : F → E}
-      (hf : Differentiable ℝ f) {x : F} {p : ℝ} (hp : 𝟙 < p)
-      → fderiv ℝ (λ x. ‖ f x ‖ ^ p) x
-        ≡ (p * ‖ f x ‖ ^ (p - # 2)) • ⟦ inner_sl ℝ {E = E} ⟧ (f x) ∘L fderiv ℝ f x
-  unfolding ContinuousLinearMap.comp DFunLike.coe
-  fderiv-norm-rpow {f} hf {x} hp = HasFDerivAt.fderiv (
-      HasFDerivAt.comp x (HasFDerivAt.norm-rpow (f x) hp)
-        (DifferentiableAt.has_fderiv_at (Differentiable.unfold hf x)))
+pub mod InnerProductSpace where
+  -- **Fréchet–von Neumann–Jordan Theorem**. A normed space `E` whose norm satisfies the
+  -- parallelogram identity can be given a compatible inner product.
+  abbrev pub of_norm {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      (h : (x y : E)
+        → ‖ x + y ‖ * ‖ x + y ‖ + ‖ x - y ‖ * ‖ x - y ‖ ≐ # 2 * (‖ x ‖ * ‖ x ‖ + ‖ y ‖ * ‖ y ‖))
+      → InnerProductSpace 𝕜 E
+  of_norm 𝕜 {E} ⦃n𝕜E⦄ h = record {
+    to_normed_space = n𝕜E;
+    to_inner = record { inner = inner' 𝕜 };
+    norm_sq_eq_re_inner' =
+        unfold inner norm in recode (InnerProductSpaceable.inner'-norm-sq {𝕜 = 𝕜} {E = E});
+    conj_inner_symm' =
+        unfold inner in recode (InnerProductSpaceable.inner'-conj_symm {𝕜 = 𝕜} {E = E});
+    add_left' =
+        unfold inner in
+        let instance ih = InnerProductSpaceable.mk h in
+        recode (InnerProductSpaceable.add_left {𝕜 = 𝕜} {E = E});
+    smul_left' =
+        unfold inner in
+        let instance ih = InnerProductSpaceable.mk h in
+        λ x x' x''.
+          in_eq
+            (InnerProductSpaceable.InnerProp'.unfold (InnerProductSpaceable.inner_prop x'') x x');
+  }
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃ipE : InnerProductSpace ℝ E⦄ where
-  pub norm-fderiv-norm-rpow-le {κ} :
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : F → E}
-      (hf : Differentiable ℝ f) {x : F} {p : ℝ} (hp : 𝟙 < p)
-      → ‖ fderiv ℝ (λ x. ‖ f x ‖ ^ p) x ‖ ≤ p * ‖ f x ‖ ^ (p - 𝟙) * ‖ fderiv ℝ f x ‖
-  norm-fderiv-norm-rpow-le {f} hf {x} {p} hp =
-      let h0 : 𝟘 ≤ p = le_of_lt (lt_trans (zero-lt-one ⦃h = NeZero.one⦄) hp) in
-      let h2 : p - # 2 + 𝟙 ≡ p - 𝟙 = by_ring (reify terms) tt in
-      let ne : p - # 2 + 𝟙 ≢ 𝟘 = λ e. ne_of_gt (sub-pos_of_lt hp) (sym h2 ∙ e) in
-      let hr : 𝟘 ≤ ‖ f x ‖ ^ (p - # 2) = Real.rpow_nonneg (norm_nonneg (f x)) _ in
-      let hpr : 𝟘 ≤ p * ‖ f x ‖ ^ (p - # 2) =
-        subst (λ z. z ≤ p * ‖ f x ‖ ^ (p - # 2)) (mul-zero p) (mul-le-mul_of_nonneg_left hr h0) in
-      let hp' : ‖ p ‖ ≡ p = Real.norm_of_nonneg h0 in
-      let hn : ‖ (‖ f x ‖ ^ (p - # 2)) ‖ ≡ ‖ f x ‖ ^ (p - # 2) =
-        Real.norm-rpow_of_nonneg (norm_nonneg (f x)) ∙ ap (◌^ (p - # 2)) (norm-norm (f x)) in
-      let e : ‖ fderiv ℝ (λ x. (‖ f x ‖) ^ p) x ‖
-          ≡ p * ‖ f x ‖ ^ (p - # 2) * ‖ ⟦ inner_sl ℝ {E = E} ⟧ (f x) ∘L fderiv ℝ f x ‖ =
-        ap (λ g. ‖ g ‖) (Differentiable.fderiv-norm-rpow hf hp)
-        ∙ norm-smul (p * ‖ f x ‖ ^ (p - # 2)) (⟦ inner_sl ℝ {E = E} ⟧ (f x) ∘L fderiv ℝ f x)
-        ∙ ap (◌* ‖ ⟦ inner_sl ℝ {E = E} ⟧ (f x) ∘L fderiv ℝ f x ‖)
-            (norm-mul p (‖ f x ‖ ^ (p - # 2)) ∙ ap₂ ◌*◌ hp' hn) in
-      subst (λ z. z ≤ p * ‖ f x ‖ ^ (p - 𝟙) * ‖ fderiv ℝ f x ‖) (sym e)
-        (le_of_le_of_eq
-          (mul-le-mul_of_nonneg_left
-            (ContinuousLinearMap.op_norm-comp-le (⟦ inner_sl ℝ {E = E} ⟧ (f x)) (fderiv ℝ f x)) hpr)
-          (ap (λ z. p * ‖ f x ‖ ^ (p - # 2) * (z * ‖ fderiv ℝ f x ‖)) (inner_sl_apply_norm ℝ (f x))
-            ∙ sym (mul_assoc (p * ‖ f x ‖ ^ (p - # 2)) (‖ f x ‖) (‖ fderiv ℝ f x ‖))
-            ∙ ap (◌* ‖ fderiv ℝ f x ‖) (
-                mul_assoc p (‖ f x ‖ ^ (p - # 2)) (‖ f x ‖)
-                ∙ ap (λ y. p * y)
-                    (sym (Real.rpow-add-one' (norm_nonneg (f x)) ne) ∙ ap (λ y. ‖ f x ‖ ^ y) h2))))
+pub mod Nonempty where
+  -- **Fréchet–von Neumann–Jordan Theorem**. A normed space `E` whose norm satisfies the
+  -- parallelogram identity can be given a compatible inner product.
+  pub inner_product_space {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃ipsE : InnerProductSpaceable E⦄
+      → Nonempty (InnerProductSpace 𝕜 E)
+  unfolding inner norm
+  inner_product_space 𝕜 E ⦃n𝕜E⦄ = intro (record {
+    to_normed_space = n𝕜E;
+    to_inner = record { inner = inner' 𝕜 };
+    norm_sq_eq_re_inner' = λ x. in_eq (InnerProductSpaceable.inner'-norm-sq x);
+    conj_inner_symm' = λ x y. in_eq (InnerProductSpaceable.inner'-conj_symm x y);
+    add_left' = λ x y z. in_eq (InnerProductSpaceable.add_left x y z);
+    smul_left' = λ x y r.
+        in_eq (InnerProductSpaceable.InnerProp'.unfold (InnerProductSpaceable.inner_prop r) x y);
+  })
 
-  pub norm-fderiv-norm-id-rpow :
-      (x : E) {p : ℝ} (hp : 𝟙 < p) → ‖ fderiv ℝ (λ x. ‖ x ‖ ^ p) x ‖ ≡ p * ‖ x ‖ ^ (p - 𝟙)
-  norm-fderiv-norm-id-rpow x {p} hp =
-      let h2 : p - # 2 + 𝟙 ≡ p - 𝟙 = by_ring (reify terms) tt in
-      let k : 𝟙 - p + (p - 𝟙) ≡ 𝟘 = by_ring (reify terms) tt in
-      let ne : p - # 2 + 𝟙 ≢ 𝟘 = λ e.
-        Linarith.lt_irrefl
-          (rw k at (Linarith.lt_of_lt_of_eq (Linarith.sub-neg_of_lt hp) (sym h2 ∙ e))) in
-      ap (λ g. ‖ g ‖) (fderiv-norm-rpow x hp)
-      ∙ norm-smul (p * ‖ x ‖ ^ (p - # 2)) (⟦ inner_sl ℝ {E = E} ⟧ x)
-      ∙ ap₂ ◌*◌
-          (norm-mul p (‖ x ‖ ^ (p - # 2))
-            ∙ ap₂ ◌*◌ (Real.norm_of_nonneg (le_trans zero-le-one (le_of_lt hp)))
-                (Real.norm-rpow_of_nonneg (norm_nonneg x) ∙ ap (◌^ (p - # 2)) (norm-norm x)))
-          (inner_sl_apply_norm ℝ x)
-      ∙ mul_assoc p (‖ x ‖ ^ (p - # 2)) (‖ x ‖)
-      ∙ ap (λ y. p * y) (sym (Real.rpow-add-one' (norm_nonneg x) ne) ∙ ap (λ y. ‖ x ‖ ^ y) h2)
+pub mod InnerProductSpaceable where
+  instance pub to_uniform_convex_space {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipsE : InnerProductSpaceable E⦄
+      ⦃nE : NormedSpace ℝ E⦄
+      → UniformConvexSpace E
+  to_uniform_convex_space {E} =
+      nonempty_elim (Nonempty.inner_product_space ℝ E)
+        λ i. InnerProductSpace.to_uniform_convex_space ⦃ipF = i⦄
 
-  pub nnnorm-fderiv-norm-rpow-le {κ} :
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : F → E}
-      (hf : Differentiable ℝ f) {x : F} {p : ℝ≥0} (hp : 𝟙 < p)
-      → ‖ fderiv ℝ (λ x. ‖ f x ‖ ^ ↑ℝ p) x ‖₊ ≤ p * ‖ f x ‖₊ ^ (↑ℝ p - 𝟙) * ‖ fderiv ℝ f x ‖₊
-  unfolding NnReal.mk NnReal.rpow NnReal.to_real ◌<ᵖ◌ ◌≤ᵖ◌ nnnorm norm
-  nnnorm-fderiv-norm-rpow-le hf hp = norm-fderiv-norm-rpow-le hf hp
-
-  pub enorm-fderiv-norm-rpow-le {κ} :
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : F → E}
-      (hf : Differentiable ℝ f) {x : F} {p : ℝ≥0} (hp : 𝟙 < p)
-      → ‖ fderiv ℝ (λ x. ‖ f x ‖ ^ ↑ℝ p) x ‖ₑ ≤ ↑ℝ≥0∞ p * ‖ f x ‖ₑ ^ (↑ℝ p - 𝟙) * ‖ fderiv ℝ f x ‖ₑ
-  unfolding EnnReal.of_nn_real WithTop.some enorm nnnorm norm
-  enorm-fderiv-norm-rpow-le hf hp =
-      grind only (EnnReal.coe-rpow_of_nonneg _ (sub_nonneg.1 (NnReal.one-le-coe.1 (le_of_lt hp))),
-        EnnReal.coe-le-coe, nnnorm-fderiv-norm-rpow-le hf hp)
-
-  pub cont_diff-norm-rpow : {p : ℝ} (hp : 𝟙 < p) → ContDiff ℝ 𝟙 λ (x : E). ‖ x ‖ ^ p
-  unfolding ContinuousAtᵖ ◌≤ᵖ◌
-  cont_diff-norm-rpow {p} hp =
-      let F = fderiv ℝ λ (y : E). ‖ y ‖ ^ p in
-      let s = sub-pos_of_lt hp in
-      let hc : Tendsto (λ (y : E). p * ‖ y ‖ ^ (p - 𝟙)) (𝓝 𝟘) (𝓝 (p * ‖ 𝟘 {α = E} ‖ ^ (p - 𝟙))) =
-        k (p - 𝟙) 𝟘 (or_inr (le_of_lt s)) in
-      ContDiff.one_iff_fderiv.1
-        (Differentiable.fold λ x. HasFDerivAt.differentiable_at (HasFDerivAt.norm-rpow x hp),
-          Continuous.iff_ContinuousAt.1 λ x.
-            by_em (x ≡ 𝟘)
-              (λ hx. subst (ContinuousAt F) (sym hx) (
-                subst (λ w. Tendsto F (𝓝 𝟘) (𝓝 w))
-                  (sym (
-                    fderiv-norm-rpow 𝟘 hp
-                    ∙ ap (λ v. (p * ‖ 𝟘 {α = E} ‖ ^ (p - # 2)) • v) (map-zero (inner_sl ℝ))
-                    ∙ smul-zero (p * ‖ 𝟘 {α = E} ‖ ^ (p - # 2))))
-                  (Tendsto.zero_iff_norm-Tendsto-zero.1 (
-                    Tendsto.of_Tendsto_of_Tendsto_of_le_of_le Tendsto.const-nhds
-                      (rw (norm-zero {E = E}, Real.zero-rpow (ne_of_gt s), mul-zero p) at hc)
-                      (in_all λ y. norm_nonneg (F y))
-                      (in_all λ y. le_of_eq (norm-fderiv-norm-id-rpow y hp))))))
-              λ hx.
-                subst (λ g. ContinuousAt g x) (sym (fun_ext λ (y : E). fderiv-norm-rpow y hp))
-                  (ContinuousAt.fun-smul (k (p - # 2) x (or_inl λ e. hx (norm-eq-zero.0 e)))
-                    (Continuous.continuous_at (ContinuousLinearMap.continuous (inner_sl ℝ)))))
-    where
-      k : (q : ℝ) (x : E) → ‖ x ‖ ≢ 𝟘 ∨₁ 𝟘 ≤ q → ContinuousAt (λ (y : E). p * ‖ y ‖ ^ q) x
-      k q x h =
-          ContinuousAt.const-mul
-            (ContinuousAt.comp' (Real.ContinuousAt-rpow-const _ q h)
-              (ContinuousAt.norm (ContinuousAt.id' x)))
-            p
-
-pub mod ContDiff where
-  pub norm-rpow {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : F → E}
-      (hf : ContDiff ℝ 𝟙 f) {p : ℝ} (hp : 𝟙 < p)
-      → ContDiff ℝ 𝟙 λ (x : F). ‖ f x ‖ ^ p
-  norm-rpow hf hp = comp (cont_diff-norm-rpow hp) hf
-
-pub mod Differentiable where
-  pub norm-rpow {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : F → E}
-      (hf : Differentiable ℝ f) {p : ℝ} (hp : 𝟙 < p)
-      → Differentiable ℝ λ (x : F). ‖ f x ‖ ^ p
-  norm-rpow hf hp =
-      comp
-        (ContDiff.differentiable (cont_diff-norm-rpow hp) (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-        hf
+pub from InnerProductSpaceable use
+    to_uniform_convex_space as InnerProductSpaceable-to_uniform_convex_space

@@ -1,41 +1,53 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""Rules for the crates of //compiler/cli/bootstrap. Each also declares NAME.safe, which proves the crate safe."""
+"""Keeps the logic's trusted definitions apart from its lemmas."""
 
-load("//bazel:rules.bzl", "rattle_binary", "rattle_library")
+load(":antt.bzl", "AnttLibraryInfo")
 
-# One crate's proof can take most of 32 GiB. Asking for this many cores makes it run alone on such a machine.
-_THREADS = 12
+# A file with each item on one line, less the lines that are just a comment. A library may declare its own Proofs/.
+_CODE = """code() {
+    sed -E -e '/-}/!s/^ *--.*//' -e '/^ *$/d' -e '/^pub mod Proofs$/d' "$1" | sed -e :a -e '$!N' -e 's/\\n[[:blank:]}]/ /' -e ta -e P -e D
+}
+name='(^|[^[:alnum:]_])Proofs'"""
 
-def _safe(dep):
-    label = Label(dep)
-    return label.same_package_label(label.name + ".safe") if dep.startswith("//compiler/") else dep
+def _trusted_test_impl(ctx):
+    info = ctx.attr.library[AnttLibraryInfo]
+    lines = ["#!/bin/sh", "status=0", _CODE]
+    for entry in info.layout.to_list():
+        folder = entry.split("=")[0]
+        is_below = any([(folder + "/").startswith(it + "/") for it in ctx.attr.below])
+        if folder.endswith("/tests") or not (is_below or folder in ctx.attr.folders):
+            lines.append("echo '%s is below a trusted library'; status=1" % folder)
 
-def _with_ghosts(name):
-    """If the proof needs ghost code, this copies the source with that added, and returns the attributes for it."""
-    patches = native.glob(["ghost.patch"], allow_empty = True)
-    if not patches:
-        return {}
+    sources = [
+        it
+        for it in info.sources.to_list()
+        if it.short_path.split("/src/")[0] in ctx.attr.folders and "/src/Proofs" not in it.short_path
+    ]
+    for it in sources:
+        is_listed = it.short_path in ctx.attr.with_proofs
+        lines.append("code {path} | grep -qE \"$name\" {test} {{ echo '{path} {wrong}'; status=1; }}".format(
+            path = it.short_path,
+            test = "||" if is_listed else "&&",
+            wrong = "no longer imports Proofs/" if is_listed else "imports Proofs/",
+        ))
+        lines.append("code {path} | grep -E 'pub[[:blank:]]+(use|from)[[:blank:]]' | grep -E \"$name\" && {{ echo '{path} exports Proofs/'; status=1; }}".format(
+            path = it.short_path,
+        ))
 
-    srcs = native.glob(["src/**"])
-    copies = ["safe/" + file for file in srcs]
-    native.genrule(
-        name = name + "_source",
-        srcs = srcs + patches,
-        outs = copies,
-        cmd = "cp -RL %s/src $(RULEDIR)/safe && patch -s -p1 -d $(RULEDIR)/safe < $(location %s)" % (native.package_name(), patches[0]),
-        tags = ["manual"],
-    )
-    return {"root": "safe/src/lib.rt", "srcs": copies}
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(script, "\n".join(lines + ["exit $status", ""]), is_executable = True)
+    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(sources))]
 
-def _with_proof(rule, name, deps = [], **kwargs):
-    rule(name = name, proved = False, deps = deps, **kwargs)
-    kwargs |= _with_ghosts(name + ".safe")
-    rule(name = name + ".safe", tags = ["manual"], threads = _THREADS, deps = [_safe(dep) for dep in deps], **kwargs)
-
-def provable_library(name, **kwargs):
-    _with_proof(rattle_library, name, **kwargs)
-
-def provable_binary(name, **kwargs):
-    _with_proof(rattle_binary, name, **kwargs)
+trusted_test = rule(
+    doc = "Fails if a trusted library depends on a library of lemmas, or if one of its files imports Proofs/.",
+    implementation = _trusted_test_impl,
+    test = True,
+    attrs = {
+        "below": attr.string_list(doc = "The other folders that they may depend on."),
+        "folders": attr.string_list(doc = "The trusted libraries."),
+        "library": attr.label(doc = "The last of them.", providers = [AnttLibraryInfo]),
+        "with_proofs": attr.string_list(doc = "The files that do import Proofs/."),
+    },
+)

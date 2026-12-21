@@ -2,98 +2,84 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.check_reshape.specs.Paths use lines
+mod Search {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
 use Rattle.columns.crate.given {𝓁} as goal
-from Rattle.columns.specs.Columning use ArmGives, Loading, LookedUp, first_columns, no_column, pairs
-from Rattle.columns_theory.specs.Columned use Gives
+from Rattle.columns.specs.Columning use PlanLong, RowsLong
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Edges use no_case
-from Rattle.mid.specs.Graph use graph, otherwise as otherwise_of
-from Rattle.mid.specs.Grown use block_row
-from Rattle.mid.specs.Meaning use target as target_of
-from Rattle.mid.specs.TheConstants use INSTS
-from Rattle.simplify.specs.Kept use Good
-from native.List use drop, get_or
-from std.Option use some
-from std.Path use ◌≡◌
 
-abbrev pub fits : goal.fits-given {0}
-fits = record {
+abbrev pub search-find : goal.search-find-given {0}
+search-find = record {
+  loop-first = λ now. now.first ≤ 8193;
+  loop-first-measure = λ now. now.len + 1 - now.first;
+}
+
+abbrev pub search-is_arm : goal.search-is_arm-given {0}
+search-is_arm = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (j : ℕ)
-          → j < k-at
-          → ((get_or now.p.now.columns j no_column).dst.id < now.f.now.nregs)
-            × ((get_or now.p.now.columns j no_column).start < 65536);
+        λ k-at. Unit;
 }
 
-abbrev pub gives : goal.gives-given {0}
-gives = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial
-        (λ at.
-          now.row-initial ≤ (
-            (block_row now.args.f.now now.args.arm.id).insts.first
-            + (block_row now.args.f.now now.args.arm.id).insts.len)
-          → at ≤ (
-              (block_row now.args.f.now now.args.arm.id).insts.first
-              + (block_row now.args.f.now now.args.arm.id).insts.len))
-        now.row
-        λ row-at.
-          (now.nth ≤ now.p.now.ncolumns)
-          × Gives now.numbers.now now.k (first_columns now.p.now now.nth)
-              (lines now.f.now now.block.insts.first row-at);
-}
-
-abbrev pub holds : goal.holds-given {0}
-holds = record {
+abbrev pub search-join_of : goal.search-join_of-given {0}
+search-join_of = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (j : ℕ)
-          → j < k-at
-          → (now.p.now.lo ≤ (get_or now.f.now.cases (now.cases.first + j) no_case).key)
-            × ((get_or now.f.now.cases (now.cases.first + j) no_case).key
-                < now.p.now.lo + now.p.now.rows);
-  loop-k-2 = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-2-at.
-          (j a : ℕ)
-          → j < k-2-at
-          → target_of (pairs now.f.now now.cases) (otherwise_of now.f.now now.otherwise)
-              (now.p.now.lo + j)
-            ≡ some a
-          → ArmGives now.f.now now.numbers.now now.p.now j a;
+        λ k-at. Unit;
 }
 
-abbrev pub look_up_all : goal.look_up_all-given {0}
-look_up_all = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          Good now.f.old
-          × LookedUp now.numbers.now (graph now.f-initial.old) (graph now.f.old)
-          × (now.f-initial.old.nblocks ≤ now.f.old.nblocks);
-}
-
-abbrev pub target : goal.target-given {0}
-target = record {
+abbrev pub search-lies_at : goal.search-lies_at-given {0}
+search-lies_at = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          target_of (pairs now.f.now now.cases) (otherwise_of now.f.now now.otherwise) now.key
-          ≡ target_of (drop k-at (pairs now.f.now now.cases)) (otherwise_of now.f.now now.otherwise)
-              now.key;
+        λ k-at. Unit;
 }
 
-abbrev pub write : goal.write-given {0}
-write = record {
+abbrev pub search-most_in : goal.search-most_in-given {0}
+search-most_in = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Loading now.f-initial.old now.f.old now.image now.row now.p.now k-at
-          × (now.f-initial.old.ninsts + 4 < INSTS);
+        λ k-at. Unit;
+}
+
+abbrev pub search-nth_given : goal.search-nth_given-given {0}
+search-nth_given = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. now.seen ≤ k-at;
+}
+
+abbrev pub search-placed : goal.search-placed-given {0}
+search-placed = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. PlanLong now.p;
+}
+
+abbrev pub search-plan : goal.search-plan-given {0}
+search-plan = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit {0};
+  loop-p = λ now. PlanLong now.p;
+  loop-p-measure = λ now. 4 - now.p.ncolumns;
+}
+
+abbrev pub search-row_bytes : goal.search-row_bytes-given {0}
+search-row_bytes = record {
+  loop-nth = λ now.
+      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
+        λ nth-at. Unit;
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub search-rows_of : goal.search-rows_of-given {0}
+search-rows_of = record {
+  loop-left = λ now. RowsLong now.rows;
+  loop-left-measure = λ now. now.left;
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. RowsLong now.rows;
 }

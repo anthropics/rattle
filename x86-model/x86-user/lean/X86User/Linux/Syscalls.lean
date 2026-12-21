@@ -2,177 +2,262 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.External.Special
-public import X86User.Linux.Fork
-public import X86User.Linux.Membarrier
-public import X86User.Linux.Mm.Madvise
-public import X86User.Linux.Mm.Mlock
-public import X86User.Linux.Mm.Mprotect
-public import X86User.Linux.Mm.Mremap
-public import X86User.Linux.Mm.Msync
-public import X86User.Linux.Mm.Remapping
-public import X86User.Linux.Prctl
-public import X86User.Linux.Rlimit
-public import X86User.Linux.Seccomp
-public import X86User.Linux.Signal.Calls
-public import X86User.Linux.Wait
+public import X86User.Linux.Signal.Fault
 
-/-! The list of system calls. -/
+/-! The functions of the vDSO, the library that Linux maps into a process. Each counts as a stay in
+the kernel, from its first instruction to its return. -/
 
 @[expose] public section
 namespace X86.User.Linux
+open Insn
 
-def answer (call : Sysno) (result : U64) : M U64 := do
-  notify (.answered call result)
-  pure result
+/-- The upper half of the result is lost. -/
+def asInt (c : M U64) : M U64 := do
+  let result ← toWord c
+  pure ((← anyBits 32) ++ result.slice 0 32)
 
-variable (A : Allocator) (scope : Scope)
+def returnWritten (pages : List Nat) : M Unit := forM (returnFreed fun _ => true) pages
 
-/-- The calls that change no register but RAX. `world` passes the call on by its row in
-`External/Rows`, and `without` first clears an argument that Linux ignores. -/
-def doSyscall (i : Nat) (u : UserRegs) (call : Sysno) : M U64 :=
-  let args := syscallArgs u
-  let cause : SyscallArgs := ⟨call, args⟩
-  let arg := fun k => args.getD k 0#64
-  let int := fun k => (arg k).field 0 32
-  let low := fun k => Param.int.truncate (arg k)
-  let world := external i call args
-  let without := fun k (unused : Bool) => external i call (if unused then args.set k 0#64 else args)
-  let toProcess := findingChild i (low 0) world
-  let named := PageRange.of (arg 0) (arg 1)
-  let forks := fun flags => cloneLike A cause i flags
-    (clone scope i u ⟨flags ||| Bits.ofNat 64 SIGCHLD, 0#64, 0#64, 0#64, 0#64, 0#64, 0#64⟩)
+/-- A failure comes from a system call, which does not return in a dying process. -/
+def returning (i : Nat) (taken : List Nat) (c : M U64) : M U64 :=
+  onFail (ensuring c (returnWritten taken)) fun _ => void (unlessGroupExit i)
+
+/-! ## Random bytes -/
+
+/-- The size of a seed, the state that `getrandom` keeps in memory of the process. -/
+def seedBytes : Nat := 144
+
+/-- A call for random bytes, which has the size of a seed in R8. -/
+def drawsRandom (u : UserRegs) (call : Sysno) : Bool :=
+  call == .getrandom && (u.gpr.get .r8).toNat == seedBytes
+
+/-- All ones in R8 asks for the size of a seed, and the rights and flags with which to map it. -/
+def describeSeed (u : UserRegs) : M U64 := do
+  let r := u.gpr.get
+  let told := [Bits.ofNat 64 seedBytes, readWrite, MAP_DROPPABLE ||| MAP_ANONYMOUS]
+  demand (r .rdi == 0#64 && r .rsi == 0#64 && (r .rdx).field 0 32 == 0 && ~~~r .r8 == 0#64)
+  returnZero (copyOut (r .rcx) (told.flatMap (·.toBytes.take 4) ++ Bits.toBytes 0#416))
+
+/-- The place of a seed that lies within a droppable page. -/
+def State.seed (x : State) (a : Nat) : Option Nat :=
+  let holds := fun (m : UserPage) =>
+    m.state == .droppable && m.writable && a % pageBytes + seedBytes ≤ᵇ pageBytes
+  ((x.pages.get (a / pageBytes)).filter holds).map (·.frame * pageBytes + a % pageBytes)
+
+/-- The seed overlaps no other and serves one thread at a time. -/
+def withSeed (u : UserRegs) (c : M U64) : M U64 := do
+  let a := u.gpr.get .rcx
+  let place ← orUnmodelled ((← get).seed a.toNat)
+  let mark := fun user (x : State) =>
+    { x with seeds := (place, user) :: x.seeds.filter (·.1 != place) }
+  demand ((← getModifyState (mark (some a.toNat))).seeds.all fun s =>
+    if s.1 == place then s.2.isNone else PageRange.disjoint ⟨s.1, seedBytes⟩ ⟨place, seedBytes⟩)
+  ensuring c (modifyState (mark none))
+
+/-- More may be written than the result says. -/
+def drawRandom (a size flags : U64) : M U64 := do
+  let room ← Param.marshal [a, size] a ⟨a, size.toNat, .write⟩ (.outReceived 1)
+  let args := [room, .value size, .value (Param.int.truncate flags)]
+  let row := Signature.lockless .getrandom (.cutWith [EINTR] (.sameOrPages 1)) []
+  let reply ← fillingFreed (← getMm) (outputs args) (row.filled args) do
+    pinOutputs args
+    askUninterruptibly .getrandom (row.result.allows [a, size]) args
+  ofWord reply.result
+
+/-- Drawing uses XMM0 to XMM9. -/
+def loseVectors (u : UserRegs) (call : Sysno) : M UserRegs := do
+  if drawsRandom u call then
+    let lost ← anyBits 1280
+    let low := fun (v : VReg) => (u.vec.get v).splice 0 (lost.slice (128 * v.toNat) 128)
+    pure { u with vec := .ofFn fun v => if v.toNat <ᵇ 10 then low v else u.vec.get v }
+  else pure u
+
+/-! ## Calls -/
+
+/-- The buffers that a function fills. Null is no buffer, but for `clock_gettime`. -/
+def vdsoBuffers (u : UserRegs) (call : Sysno) : Option (List Buffer) :=
+  let given := fun (sizes : List (Gpr × Nat)) =>
+    some ((sizes.map fun x => Buffer.mk (u.gpr.get x.1) x.2 .write).filter (·.start != 0#64))
   match call with
-  -- Memory
-  | .mmap =>
-    let fixed := if has (arg 3) MAP_FIXED then named else nowhere
-    remapping i (fun _ => fixed)
-      (populating (arg 1) (mmap A cause (arg 0) (arg 1) (arg 2) (arg 3) (arg 4) (arg 5)))
-  | .mprotect => changingSpace (returnZero (mprotect A cause (arg 0) (arg 1) (arg 2)))
-  | .mseal => changingSpace (returnZero (mseal A cause (arg 0) (arg 1) (arg 2)))
-  | .munmap => do
-    endBeforeUnmapping i named
-    remapping i (fun _ => named) (returnZero (munmap A cause (arg 0) (arg 1)))
-  | .shmat => remapping i (fun _ => nowhere) (shmat A cause i (low 0) (arg 1) (low 2))
-  | .shmdt => remapping i (fun _ => nowhere) (returnZero (shmdt A cause i (arg 0)))
-  | .brk =>
-    let to := (arg 0).toNat
-    remapping i
-      (fun x => if to <ᵇ x.startBrk || x.stackInWay (.between x.brk to) then nowhere
-        else .between (min to x.brk) (max to x.brk))
-      (brk A cause (arg 0))
-  | .mremap =>
-    let fixed := if has (arg 3) MREMAP_FIXED then .of (arg 4) (arg 2) else nowhere
-    remapping i (fun _ => if arg 3 == 0#64 && (arg 1).ult (arg 2) then nowhere else named) do
-      inDoubt i fun _ => fixed
-      populating (arg 2) (mremap A cause i (arg 0) (arg 1) (arg 2) (arg 3) (arg 4))
-  | .mincore => returnZero (mincore A cause (arg 0) (arg 1) (arg 2))
-  | .madvise => changingSpace (returnZero (madvise A cause i (arg 0) (arg 1) (arg 2)))
-  | .mlock => changingSpace (returnZero (mlock A cause (arg 0) (arg 1) (onFault := false)))
-  | .mlock2 => changingSpace do
-    failIf (MLOCK_ONFAULT <ᵇ int 2) EINVAL
-    returnZero (mlock A cause (arg 0) (arg 1) (int 2 == MLOCK_ONFAULT))
-  | .munlock => changingSpace (returnZero (munlock A cause (arg 0) (arg 1)))
-  | .mlockall => returnZero (mlockall A cause (low 0))
-  | .munlockall => returnZero munlockall
-  | .mbind =>
-    changingSpace (returnZero (mbind A cause (arg 0) (arg 1) (arg 3) ((Extent.nodes 4).bytes args)))
-  | .set_mempolicy_home_node => changingSpace (returnZero (setHomeNode A cause (arg 0) (arg 1)))
-  | .getrlimit => getRlimit (arg 0) (arg 1) world
-  | .setrlimit => changingSpace (setRlimit (arg 0) (arg 1) 0#64 world)
-  | .prlimit64 => changingSpace (prlimit i (low 0) (arg 1) (arg 2) (arg 3))
-  -- Threads and processes
-  | .clone =>
-    cloneLike A cause i (low 0) (clone scope i u
-      { flags := low 0, stack := arg 1, parentTid := arg 2, childTid := arg 3, tls := arg 4
-        pidfd := arg 2, cgroup := 0#64 })
-  | .clone3 => clone3 A scope cause i u (arg 0) (arg 1)
-  | .fork => forks 0#64
-  | .vfork => forks (CLONE_VM ||| CLONE_VFORK)
-  | .exit => exitThread i (.exited ((arg 0).slice 0 8))
-  | .exit_group => exitGroup i (.exited ((arg 0).slice 0 8))
-  | .wait4 => waitFor i false [arg 1, arg 3] world
-  | .waitid => waitid i (arg 2) (arg 4) (without 1 (int 0 == P_ALL))
-  | .pidfd_open => toProcess
-  | .getpid => do answer call (← get).pid
-  | .gettid => do answer call ((← get).task i).tid
-  | .set_tid_address => setTidAddress i (arg 0)
-  | .set_robust_list => returnZero (setRobustList i (arg 0) (arg 1))
-  | .get_robust_list => returnZero (getRobustList i (arg 0) (arg 1) (arg 2))
-  | .futex => futex i (arg 0) (arg 1) (arg 2) (arg 3) (arg 4) (arg 5)
-  | .futex_waitv => futexWaitv i (arg 0) (int 1) (int 2) (arg 3) (int 4)
-  | .rseq => returnZero (rseq i (arg 0) (arg 1) (arg 2) (arg 3))
-  | .membarrier => membarrier (int 0) (int 1)
-  | .sched_yield => answer call 0#64
-  -- Signals
-  | .rt_sigaction => returnZero (sigaction (int 0) (arg 1) (arg 2) (arg 3))
-  | .rt_sigprocmask => returnZero (sigprocmask A i (int 0) (arg 1) (arg 2) (arg 3))
-  | .rt_sigpending => returnZero (sigpending i (arg 0) (arg 1))
-  | .rt_sigtimedwait => do sigtimedwait i (arg 1) (arg 2) (← readSigset (arg 0) (arg 3))
-  | .rt_sigsuspend => do withTemporaryMask i (← readSigset (arg 0) (arg 1)) (pause i)
-  | .rt_sigqueueinfo => sigqueue i (low 0) (low 0) (shared := true) (int 1) (arg 2) toProcess
-  | .rt_tgsigqueueinfo => sigqueue i (low 0) (low 1) (shared := false) (int 2) (arg 3) world
-  | .pidfd_send_signal => pidfdSendSignal (arg 2) world
-  | .sigaltstack => returnZero (sigaltstack i (u.gpr.get .rsp) (arg 0) (arg 1))
-  | .kill => kill i (low 0) (int 1) toProcess
-  | .tkill => tkill i (·.hasTid (low 0)) (low 0) (low 0) (int 1) world
-  | .tgkill => tkill i (·.pid == low 0) (low 0) (low 1) (int 2) world
-  | .pause => pause i
-  -- Waits for descriptors, some under another signal mask
-  | .select => withTimeLeft i (arg 4) (select i call (low 0) (arg 4) args)
-  | .pselect6 => withTimeLeft i (arg 4) fun mark =>
-    pselect i (arg 4) (arg 5) (select i call (low 0) (arg 4) args mark)
-  | .ppoll => withTimeLeft i (arg 2) fun mark =>
-    withMaskAt i (arg 2) (arg 3) (arg 4) (external i call (args.set 3 mark))
-  | .epoll_pwait => withMaskAt i 0#64 (arg 4) (arg 5) (external i call (args.set 4 0#64))
-  | .epoll_pwait2 => withMaskAt i (arg 3) (arg 4) (arg 5) (external i call (args.set 4 0#64))
-  -- The outside world
-  | .prctl => changingSpace (prctl i (int 0) (arg 1) (arg 2) (arg 3) world)
-  | .seccomp => seccomp i (int 0) (low 1) (arg 2)
-  | .ioctl => ioctl i (arg 0) (arg 1) (arg 2) args world
-  | .msync =>
-    narrowed (·.msyncFits (arg 0) (arg 1) (low 2))
-      (without 1 ((PageRange.rounded (arg 0) (arg 1)).count == 0))
-  | .getppid => narrowed State.isParentId world
-  | .setsid => narrowed (fun x result => isErrno result || result == x.pid) world
-  | .unshare => unshareFds (has (arg 0) CLONE_FILES) (unshare (arg 0) world)
-  | .process_vm_writev => do
-    let x ← get
-    demand (low 0 == x.pid || !x.pidKnown (low 0))
-    external i call (args ++ [Bits.ofBool 64 (low 0 == x.pid)])
-  | .setns => setns i (arg 0) (low 1)
-  | .mount => mount (arg 4) world
-  | .close_range => do
-    modifyState (expose i)
-    unshareFds (has (arg 2) (Bits.ofNat 64 CLOSE_RANGE_UNSHARE)) world
-  | .sched_setattr => setSchedAttr i (arg 1) args
-  | .pkey_alloc => onlyFailing world
-  | .capset => capset (arg 0) world
-  | .nanosleep => nanosleep i world
-  | .clock_nanosleep => nanosleep i (without 3 (has (arg 1) TIMER_ABSTIME))
-  | .open_ | .mq_open => without 2 (!has (arg 1) WILL_CREATE)
-  | .openat => without 3 (!has (arg 2) WILL_CREATE)
-  | .preadv2 | .pwritev2 => without 4 true
-  | .accept4 => without 2 (arg 1 == 0#64)
-  | .sendto => without 5 (arg 4 == 0#64)
-  | .name_to_handle_at => nameToHandle i (arg 2) args
-  | .lsm_get_self_attr => lsmGetSelfAttr i (arg 2) args
-  | .timer_create => timerCreate i (arg 1) args
-  | .mq_notify => mqNotify i (arg 0) (arg 1)
-  | .semctl => if int 2 == GETALL || int 2 == SETALL then allSemaphores i (arg 0) args else world
-  | .statmount | .listmount => askMounts i call (arg 0) args
-  | .getxattrat | .setxattrat => xattrAt i call (arg 4) (arg 5) args
-  | .msgsnd => external i call (args.set 4 (arg 1 + 8#64))
-  | .msgrcv => external i call (args.set 5 (arg 1 + 8#64))
-  | .socket | .socketpair =>
-    if Signature.socketFamilies.contains (int 0) then world else onlyFailing world
-  | .setsockopt =>
-    if int 1 == SOL_SOCKET && int 2 == SO_ATTACH_FILTER then attachFilter i (arg 3) args else world
-  | .recvfrom => recvfrom args world
-  | .recvmsg => recvmsg i (arg 0) (arg 1) (arg 2)
-  | .recvmmsg => recvmmsg i (arg 0) (arg 1) (int 2) (arg 3) (arg 4)
-  | .sendmsg => sendmsg i (arg 0) (arg 1) (arg 2)
-  | .sendmmsg => sendmmsg i (arg 0) (arg 1) (int 2) (arg 3)
-  | _ => world
+  | .gettimeofday => given [(.rdi, 16), (.rsi, 8)]
+  | .time => given [(.rdi, 8)]
+  | .clock_gettime => some [⟨u.gpr.get .rsi, 16, .write⟩]
+  | .clock_getres => given [(.rsi, 16)]
+  | .getcpu => given [(.rdi, 4), (.rsi, 4)]
+  | .getrandom =>
+    given [if drawsRandom u call then (.rdi, (u.gpr.get .rsi).toNat) else (.rcx, 64)]
+  | _ => none
+
+def vdsoBody (i : Nat) (u : UserRegs) (call : Sysno) (taken : List Nat) : M U64 :=
+  let r := u.gpr.get
+  let ask := returning i taken (external i call [r .rdi, r .rsi])
+  match call with
+  | .time | .getcpu => ask
+  | .getrandom =>
+    if drawsRandom u call then
+      returning i taken (withSeed u (drawRandom (r .rdi) (r .rsi) (r .rdx)))
+    else describeSeed u
+  | _ => asInt ask
+
+def clobberRegs (u : UserRegs) : List Gpr → M UserRegs
+  | [] => pure u
+  | g :: rest => do clobberRegs { u with gpr := u.gpr.set g (← anyBits 64) } rest
+
+def apxGprs : List Gpr := (List.range 16).map extendedGpr
+
+def anyFlags : M Flags := do return { Flags.ofBits (← anyBits 64) with df := false }
+
+/-- The arithmetic flags and the registers that a callee need not keep are lost. This is user code,
+so it returns even in a dying process. -/
+def vdsoReturn (i : Nat) (u : UserRegs) (rip result : U64) : M UserRegs := do
+  let gpr := (u.gpr.set .rsp (u.gpr.get .rsp + 8#64)).set .rax result
+  let v ← clobberRegs { u with rip := rip, gpr := gpr, flags := (← anyFlags) }
+    ([.rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11] ++ apxGprs)
+  returnLive i v (← get)
+
+/-- The parts that lie in other pages. -/
+def outsidePages (pages : List Nat) (buffers : List Buffer) : List Buffer :=
+  if pages.isEmpty then buffers
+  else (buffers.flatMap splitByPage).filter fun r => !pages.contains (pageOf r.start)
+
+/-- What a stopped function needs to go on: its registers `v`, its buffers outside the pages that it
+`spared`, and its stack within the `room` below that of its caller `u`. The first words are `room`,
+the number of those pages, and the pages. -/
+def vdsoSnapshot (u v : UserRegs) (room : Nat) (spared : List Nat) (x : State) : M (List Byte) := do
+  let top := (u.gpr.get .rsp).toNat + 8
+  let low := max ((v.gpr.get .rsp).toNat - redZone.toNat) (top - 8 - room)
+  let steady := { v with systemFlags.rf := false }
+  let buffers := outsidePages spared (((x.vdsoEntries.lookup u.rip).bind (vdsoBuffers u)).getD [])
+  let bytes ← mapM pinReadBuffer (⟨Bits.ofNat 64 low, top - low, .write⟩ :: buffers)
+  let words := (room :: spared.length :: spared).map (Bits.ofNat 64) ++ sigcontextWords steady
+    ++ apxGprs.map v.gpr.get
+  pure (words.flatMap Bits.toBytes ++ bytes.flatten)
+
+def calleeSaved : List Gpr := [.rbx, .rbp, .r12, .r13, .r14, .r15]
+
+/-- If the stack is aligned, each value that the caller `u` gets back is in a register of `v` or in
+a word of the stack `used` so far, or else none has moved. -/
+def keepCalleeSaved (u v : UserRegs) (used : List Byte) : UserRegs :=
+  let words := (List.range (used.length / 8)).map fun k => u64At used (used.length % 8 + 8 * k)
+  let found := fun g => (sigcontextGprs.map v.gpr.get ++ words).contains (u.gpr.get g)
+  if (u.gpr.get .rsp).field 0 3 != 0 || calleeSaved.all found then v
+  else { v with gpr := calleeSaved.foldl (fun t g => t.set g (u.gpr.get g)) v.gpr }
+
+/-- A signal finds the thread anywhere in the pages of the vDSO, with the buffers half written and
+almost anything in the general registers but RSP. The trace shows that the call has begun. At an
+entry point it has not, and the signal finds the registers of the caller. -/
+def interruptVdso (u : UserRegs) (call : Sysno) (buffers : List Buffer) (room : Nat)
+    (spared : List Nat) (x : State) (signal : UserRegs → M UserRegs) : M UserRegs := do
+  let depth ← choose (.upTo x.boot.vdsoStack)
+  let sp := u.gpr.get .rsp - Bits.ofNat 64 depth
+  let rip := x.vdso.address + Bits.ofNat 64 (← choose (.upTo (x.vdso.count * pageBytes - 1)))
+  let inside := { u with rip := rip, gpr := u.gpr.set .rsp sp, flags := (← anyFlags) }
+  if (x.vdsoEntries.lookup rip).isSome then signal u
+  else
+    notify (.vdsoInterrupted call)
+    when (drawsRandom u call) (void (withSeed u (pure 0#64)))
+    forM (fun b => copyOutAny b.start b.size) (outsidePages spared buffers)
+    let any ← clobberRegs inside (sigcontextGprs.dropLast ++ apxGprs)
+    let used := min depth room
+    let v := keepCalleeSaved u any (← pinRead (u.gpr.get .rsp - Bits.ofNat 64 used) used)
+    let bytes ← vdsoSnapshot u v room spared x
+    modifyState fun y => { y with interruptedVdso := insertSaved ⟨sp, bytes, u⟩ y.interruptedVdso }
+    signal v
+
+/-- A function that has kept to `room` bytes above a freed page may now write that page, from `low`
+up. The result is the new room. -/
+def growVdsoStack (low : U64) (room most : Nat) : M Nat := do
+  if room == most then pure room
+  else if ← chance .partialWrite then
+    reuseFreed (pageOf low)
+    copyOutAny low (most - room)
+    pure most
+  else pure room
+
+/-- Borrow some of these pages, which then count as written. The result is the others. -/
+def takeFreed (pages : List Nat) : (left : Nat) → M (List Nat)
+  | .zero => pure pages
+  | .succ left => do
+    let page := pages.getD (← choose (.index (pages.length - 1))) 0
+    forM borrowFreed (pages.filter (· == page))
+    takeFreed (pages.filter (· != page)) left
+
+def spareFreed (pages : List Nat) : M (List Nat) := do
+  if pages.isEmpty then pure [] else takeFreed pages (← choose (.upTo pages.length))
+
+/-- The freed pages under buffers that can be filled to their end. -/
+def MmState.freedToFill (x : MmState) (buffers : List Buffer) : List Nat :=
+  (buffers.filter (·.size ≤ᵇ MAX_RW_COUNT)).flatMap x.freedUnder
+
+/-- A function other than `time` and `getcpu` may make the call that it stands for, which filters
+must pass whatever its arguments. A clock up to `CLOCK_AUX_LAST` is passed on as it is. -/
+def demandUnfiltered (call : Sysno) (first : U64) (t : KernelTask) : M Unit := do
+  let any ← mapM (fun _ => anyBits 64) (List.range 6)
+  let clock := [Sysno.clock_gettime, .clock_getres].contains call && first.toNat ≤ᵇ CLOCK_AUX_LAST
+  let args := if clock then first :: any.drop 1 else any
+  demand ([Sysno.time, .getcpu].contains call || (t.seccomp call.number args).isNone)
+
+/-- The buffers avoid the function's stack and the `rseq` area. Both are private, and apart. -/
+def MmState.vdsoApart (x : MmState) (stack : Buffer) (area : U64) (buffers : List Buffer) : Bool :=
+  let avoid := fun (start : U64) (size : Nat) =>
+    !x.sharedAt start.toNat size && buffers.all (disjointFrom start size)
+  avoid stack.start stack.size && avoid area rseqAreaBytes && disjointFrom area rseqAreaBytes stack
+
+/-- Freed pages may lie under the stack or else, but for `describeSeed`, under buffers. In a dying
+process, a function returns only if it writes the latter. A signal does not stop it every time.
+One that asks for time and zone may use more stack between the two. If the lower page of its stack
+refuses, and goes on doing so, it keeps to the upper one or faults. It may reach new stack late. -/
+def enterVdso (i : Nat) (caller : UserRegs) (x : State) : M UserRegs := do
+  let call ← orUnmodelled (x.vdsoEntries.lookup caller.rip)
+  let u ← loseVectors caller call
+  let buffers ← orUnmodelled (vdsoBuffers u call)
+  let stack : Buffer :=
+    ⟨u.gpr.get .rsp - Bits.ofNat 64 x.boot.vdsoStack, x.boot.vdsoStack + 8, .write⟩
+  let area := (x.task i).rseq
+  demand (x.vdsoApart stack area buffers && !(u.flags.df || u.systemFlags.tf || u.systemFlags.ac))
+  let pages := x.freedToFill buffers
+  let freed := x.lazyFree (pageOf stack.start) && pages.isEmpty
+    && !(call == .gettimeofday && buffers.length == 2)
+  let refused := x.mustFault .write stack.start && !x.unreached stack
+  let above := if freed || refused then (u.gpr.get .rsp).field 0 12 else x.boot.vdsoStack
+  let most := if refused then above else x.boot.vdsoStack
+  let start := u.gpr.get .rsp - Bits.ofNat 64 above
+  let rip := u64At (← request (.pinRead ⟨start, above + 8, .write⟩)) above
+  demand (x.isUserAddress rip)
+  forM (fun b => pin b.start b.size) (outsidePages pages buffers)
+  when (area != 0#64) (pinRseqArea i area (x.task i).rseqLen)
+  let spared ← spareFreed pages
+  let taken := pages.filter (!spared.contains ·)
+  store start (← choose (.bytes above))
+  let room ← growVdsoStack stack.start above most
+  let y ← get
+  demand (!refused || y.mustFault .write stack.start)
+  demandUnfiltered call (u.gpr.get .rdi) (y.task i)
+  if (← boundedChance i call .insideVdso) && y.signalPending i then
+    returnWritten taken
+    interruptVdso u call buffers room spared y (deliverSignal i)
+  else if refused && (← chance .partialWrite) then
+    let la := stack.start + Bits.ofNat 64 (← choose (.upTo (x.boot.vdsoStack - above - 1)))
+    returnWritten taken
+    interruptVdso u call buffers room spared y (signalPageFault i · la .write y.mm)
+  else
+    let result ← toWord (vdsoBody i u call taken)
+    when (!spared.isEmpty) (void (unlessGroupExit i))
+    void (growVdsoStack stack.start room most)
+    when (x.unreached stack) do store start (← choose (.bytes above))
+    when refused do demand ((← get).mustFault .write stack.start)
+    vdsoReturn i u rip result
+
+/-- The thread must enter a function or go on with a stopped one, which counts as calling it again,
+once. -/
+def runVdso (i : Nat) (v : UserRegs) (x : State) : M UserRegs := do
+  if (x.vdsoEntries.lookup v.rip).isSome then enterVdso i v x
+  else
+    let s ← orUnmodelled (x.interruptedVdso.find? (·.address == v.gpr.get .rsp))
+    let word := fun k => (u64At s.bytes (8 * k)).toNat
+    demand ((← vdsoSnapshot s.regs v (word 0) ((List.range' 2 (word 1)).map word) x) == s.bytes)
+    modifyState fun y =>
+      { y with interruptedVdso := y.interruptedVdso.filter (·.address != s.address) }
+    enterVdso i { v with rip := s.regs.rip, gpr := s.regs.gpr } x
 
 end X86.User.Linux

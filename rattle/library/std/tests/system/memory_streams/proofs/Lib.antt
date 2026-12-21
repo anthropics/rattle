@@ -1,38 +1,88 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.memory_streams.crate.needs {𝓁} as needs
-from Rattle.std.specs.Lemmas.InMemory use
-    adds_line, buffered_line, buffered_until, buffered_written, slice_copied, slice_taken,
-    through_within, unwrapped
-from Rattle.std.specs.Lemmas.Streams use bytes
-from std.Logic use inl, inr
-pub from Rattle.std.specs.Lemmas.Streams use bytes as default_tactic
+//! What a call that loops does to a slice or a vector takes one lemma.
 
-pub copied-returns : needs.copied-returns-goal
-copied-returns it = grind (slice_copied _ _ _ it.copy.ensures.value)
+use std::io::{self, BufRead, BufReader, BufWriter, Cursor, IoSlice, IoSliceMut, Read, Write};
 
-pub buffered-returns : needs.buffered-returns-goal
-buffered-returns it =
-    grind (bytes, buffered_until 10 _ _ _ _ _ it.read_until.ensures.value, through_within 10 it.args.bytes.now)
+#[partial]
+pub fn copied(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ bytes.now }
+{
+    let (mut from, mut to) = (bytes, Vec::new());
+    let _ = io::copy(&mut from, &mut to);
+    to
+}
 
-pub written-returns : needs.written-returns-goal
-written-returns it = elim it.match-into_inner.branch [
-  | inl ok ↦
-      grind (bytes, buffered_written _ _ _ _ it.write_all.ensures.value,
-        unwrapped _ _ (rw ok.in-Ok.is at it.into_inner.ensures.value))
-  | inr failed ↦ grind (bytes, failed.to_vec.ensures.value, failed.value-2-is)
-]
+#[partial]
+pub fn read_all(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ bytes.now }
+{
+    let (mut from, mut to) = (Cursor::new(bytes), Vec::new());
+    let _ = from.read_to_end(&mut to);
+    to
+}
 
-pub line-returns : needs.line-returns-goal
-line-returns it = grind (bytes, adds_line _ _ _ _ _ it.read_line.ensures.value, through_within 10 it.args.text.now)
+#[partial]
+pub fn buffered(bytes: &[u8]) -> usize
+    ensures { result ≤ length bytes.now }
+{
+    let (mut from, mut line) = (BufReader::new(bytes), Vec::new());
+    let _ = from.read_until(10, &mut line);
+    line.len()
+}
 
-pub buffered_line-returns : needs.buffered_line-returns-goal
-buffered_line-returns it =
-    grind (bytes, adds_line _ _ _ _ _ (buffered_line _ _ _ _ _ it.read_line.ensures.value),
-      through_within 10 it.args.text.now)
+#[partial]
+pub fn written(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ bytes.now }
+{
+    let mut to = BufWriter::new(Vec::new());
+    let _ = to.write_all(bytes);
+    match to.into_inner() {
+        Ok(inner) => inner,
+        Err(_) => bytes.to_vec(),
+    }
+}
 
-pub taken-returns : needs.taken-returns-goal
-taken-returns it = grind (slice_taken _ _ _ _ _ it.read_to_end.ensures.value)
+#[partial]
+pub fn line(text: &str) -> usize
+    ensures { result ≤ length text.now }
+{
+    let (mut from, mut line) = (text.as_bytes(), String::new());
+    let _ = from.read_line(&mut line);
+    line.len()
+}
+
+#[partial]
+pub fn buffered_line(text: &str) -> usize
+    ensures { result ≤ length text.now }
+{
+    let (mut from, mut line) = (BufReader::new(text.as_bytes()), String::new());
+    let _ = from.read_line(&mut line);
+    line.len()
+}
+
+#[partial]
+pub fn taken(bytes: &[u8]) -> Vec<u8>
+    ensures { result ≡ take 4 bytes.now }
+{
+    let mut to = Vec::new();
+    let _ = bytes.take(4).read_to_end(&mut to);
+    to
+}
+
+#[total]
+pub fn advanced(bytes: &[u8]) -> Vec<u8>
+    requires { 2 ≤ length bytes.now }
+    ensures { result ≡ drop 2 bytes.now }
+{
+    let mut item = IoSlice::new(bytes);
+    item.advance(2);
+    item.to_vec()
+}
+
+#[total]
+pub fn through_lists(mut from: &[u8], room: &mut [u8], to: &mut Vec<u8>) {
+    let _ = from.read_vectored(&mut [IoSliceMut::new(room)]);
+    let _ = to.write_vectored(&[IoSlice::new(room), IoSlice::new(from)]);
+}

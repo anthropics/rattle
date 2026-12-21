@@ -1,46 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the pass that finds the arms keeps while a body is visited.
+-- The handles that the walk over a body keeps for later.
 
-from Prim.Native.Nat use ◌+◌, ◌≤◌
-from Rattle.body.specs.Ranges use CanEnter, HasPoint, Leads, StatementIn, targets_added
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.body.specs.Ranges use points_of
 from Rattle.body.specs.Types.Function use Function
-from Rattle.derivation.specs.Handles.Names use AreArms, HasArm, StayArms
-from Rattle.derivation.specs.Handles.Reader use body_in
-from Rattle.derivation.specs.Types.NamesArmsRest use Rest
-from Rattle.derivation.specs.Types.NamesArmsWaiting use Waiting
-from Rattle.derivation.types use names-arms-Arm as Arm, names-arms-Arms as Arms
-from Rattle.stack.specs.Machine use Contract
-from native.List use length
-from std.Path use ◌≡◌
+from Rattle.derivation.specs.Handles.Sizes use Covers, IsOf, Needs, PathCount
+from Rattle.derivation.specs.Handles.Steps use AreSteps
+from Rattle.derivation.specs.Types.ChooserJoinsArrival use Arrival
+from Rattle.derivation.specs.Types.ChooserJoinsInsertion use Insertion
+from Rattle.derivation.specs.Types.Derivation use Derivation
+from RattleLemmas.Proofs.Rules use props
+from RattleLemmas.Quantifiers use All
+from std.List use List
 
-abbrev pub body_around : Rest → Function
-body_around rest = body_in rest.source.now
+abbrev pub HasContext : Derivation → Needs → Type 0
+HasContext out context = Covers out.paths context × (context.lifetimes ≤ out.lifetimes)
 
-pub record CanVisit (now : Arms) (rest : Rest) : Type 0 where
-  pub arms : AreArms (body_around rest) now
-  pub leads : Leads (body_around rest) (length now.targets) rest.point.field-0 rest.end.field-0
-  pub arm : HasArm (body_around rest) rest.arm
-  pub before_macro : HasArm (body_around rest) rest.before_macro
+abbrev pub HasArrival : Derivation → (point_count step_count change_count : ℕ) → Arrival → Type 0
+HasArrival out point_count step_count change_count edge =
+    (edge.step < step_count)
+    × (edge.last_change < change_count)
+    × HasContext out edge.context
+    × (edge.point.field-0 < point_count)
 
--- `old` is from the start of the body around the statement.
-pub record Waits (it : Waiting) (old : Arms) (task : Rest) (now : Arms) (inner : Rest)
-    : Type 0 where
-  pub is_in_task : it.rest.source.now ≡ task.source.now
-  pub is_around : inner.source.now ≡ it.rest.source.now
-  pub targets : length now.targets ≡ length old.targets + targets_added it.statement.now
-  pub point : HasPoint (body_around it.rest) it.rest.point
-  pub has : StatementIn (body_around it.rest) it.statement.now
-  pub enters : CanEnter (body_around it.rest) (length old.targets) it.statement.now
-  pub leads : Leads (body_around it.rest) (length old.targets) it.next.field-0 it.rest.end.field-0
-  pub arm : HasArm (body_around it.rest) it.rest.arm
-  pub before_macro : HasArm (body_around it.rest) it.rest.before_macro
-  pub index : it.index ≤ 4294967295
+-- What a derivation's steps name is in this body.
+abbrev pub IsAbout : Function → Derivation → Type 0
+IsAbout body it = IsOf body it.paths × AreSteps (points_of body) it.paths it.steps
 
-abbrev pub visiting : Contract {0} Arms Rest Waiting Arm
-visiting = record {
-  Pre = CanVisit;
-  Post = λ old rest new arm. StayArms (body_around rest) old new × HasArm (body_around rest) arm;
-  Awaits = Waits;
-}
+abbrev pub HasInsertion : ℕ → Insertion → Type 0
+HasInsertion step_count insertion = insertion.before < step_count
+
+mod _ (points : ℕ) (paths : PathCount) where
+  abbrev pub AreLate : List Insertion → Type 0
+  AreLate = All λ (it : Insertion). AreSteps points paths it.late

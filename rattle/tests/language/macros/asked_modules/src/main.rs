@@ -1,23 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Macros that put a module's name or its `#[path]` in place.
+declare!(below);
 
-macro_rules! declare { ($($name:ident),*) => { $(mod $name;)* }; }
-macro_rules! first { ({ $($kept:item)* } else { $($dropped:item)* }) => { $($kept)* }; }
+pub const ONE: u8 = 1;
 
-declare!(one);
-
-first! {
-    {
-        #[path = "here.rs"]
-        mod system;
-    } else {
-        #[path = "elsewhere.rs"]
-        mod system;
-    }
-}
-
-fn main() {
-    assert!(one::ONE + one::two() == system::THREE);
+pub fn two() -> u8 {
+    below::TWO
 }

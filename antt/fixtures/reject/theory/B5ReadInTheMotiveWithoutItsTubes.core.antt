@@ -1,18 +1,15 @@
--- expect: reject [TypeMismatch] claim
--- theory: B5ᴰ
--- twin: accept/theory/B5ReadInTheMotiveFromAGenericStart.core.antt; broken: the reading's tubes are left out
+-- expect: reject [InvalidSignature] D
+-- theory: B5, S7
+-- twin: accept/theory/B5ACompositionAtTheSortAtItsOwnParameter.core.antt; broken: the parameter is written the (Type 0) A, which is equal to A and is not the variable
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, 19.2, clause B5: a composite in a face is read as com in the motive, tube by tube.
--- The claim's method has for its face the coercion of the cap's reading alone. That is an element of the right
--- type, but it is not the com of the clause, so the method is not of the type that the eliminator asks for.
+-- docs/kernel/theory-data.md, row B5 with S7: a face is in the grammar by its shape. "Its own p̄"
+-- are the declaration's parameter variables themselves, in order.
 
-data T : Type 0 where
-  b : T
-  l : (i : 𝕀) → T [i = 0 ↦ b | i = 1 ↦ b]
-  s : (i j k : 𝕀) → T [i = 0 ↦ hcom j k T [k = 0 ↦ z. l z] (l j)]
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-claim : (P : T → Type 0) (mb : P b) (ml : PathP (i. P (l i)) mb mb)
-  (ms : Ext (i j k. P (s i j k))
-    [i = 0 ↦ coe j k (w. P (hcom j w T [k = 0 ↦ z. l z] (l j))) (ml @ j)]) (x : T) → P x
-claim = λ P mb ml ms x. elim T {0} P mb ml ms x
+data D (A : Type 0) : ℕ → Type 0 where
+  c : D A zero
+  p : (x : D A zero) → (i : 𝕀) → D A zero [i = 0 ↦ hcom 0 1 (D (the (Type 0) A) zero) [] x]

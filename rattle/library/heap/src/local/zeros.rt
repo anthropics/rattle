@@ -1,67 +1,50 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Blocks of zeros. One from a new page's end needs no writing, so its memory stays untouched.
+//! Memory from the host.
 
-use super::finding::reuse;
-use super::{Local, add_page};
-use crate::page::{self, Page};
-use crate::run;
-use crate::size;
-use core::alloc::write_zeros;
 use core::operations;
 
-/// Where it gives null, the usual way may still find room.
-pub unsafe fn allocate(local: *mut Local, size: usize, align: usize) -> *mut u8
-    ghost h: { specs.Local }
-    requires { specs.IsAlignment align × size + align ≤ specs.max_size }
-    requires* { specs.fact (local ≡ specs.local_at h) }
-    requires* { specs.ready h }
-    ensures* { specs.ready h }
-    ensures* { specs.unless_failed result (specs.newly_zeroed result size align) }
+/// It starts as zeros. This is null if the host refuses.
+pub fn fresh(size: usize) -> *mut u8
+    ensures* { specs.unless_failed result (specs.new_mapping result size) }
 {
-    if !size::is_natural(align) {
-        return 0 as *mut u8;
-    }
-    unsafe {
-        let bin = size::bin_of(size);
-        let first = (*local).pages[bin] as *mut Page;
-        if operations::addr(first) != 0 {
-            page::collect(first);
-            let new = page::cut_zeros(first);
-            if operations::addr(new) != 0 {
-                return new;
-            }
-        }
-        run::end(&raw mut (*local).run);
-        let is_first = operations::addr(first) == 0;
-        let block = reuse(local, bin, is_first);
-        if operations::addr(block) != 0 {
-            return cleared(block as *mut u8, size);
-        }
+    unsafe { operations::map_pages(size) }
+}
 
-        let page = add_page(local, bin, is_first);
-        if operations::addr(page) == 0 {
-            return page as *mut u8;
+pub unsafe fn release(start: *mut u8, size: usize)
+    requires* { specs.mapping start size }
+{
+    unsafe { operations::unmap_pages(start, size) }
+}
+
+/// For mappings of one size, with one spare that is kept for the next request.
+/// A host that refuses may give back what it kept, so this asks twice.
+pub unsafe fn map(spare: *mut *mut u8, size: usize) -> *mut u8
+    requires* { specs.spare spare size }
+    ensures* { specs.unless_failed result (specs.mapping result size) }
+{
+    unsafe {
+        let kept = operations::swap(spare, 0 as *mut u8);
+        if operations::addr(kept) != 0 {
+            return kept;
         }
-        let new = page::cut_zeros(page);
-        if operations::addr(new) != 0 {
-            return new;
+        let first = fresh(size);
+        if operations::addr(first) != 0 {
+            return first;
         }
-        page::extend(page);
-        cleared(page::pop(page) as *mut u8, size)
+        fresh(size)
     }
 }
 
-pub unsafe fn cleared(block: *mut u8, size: usize) -> *mut u8
-    ghost align: { ℕ }
-    requires* { specs.unless_failed block (specs.newly_leased block size align) }
-    ensures* { specs.unless_failed result (specs.newly_zeroed result size align) }
+pub unsafe fn unmap(spare: *mut *mut u8, start: *mut u8, size: usize)
+    requires* { specs.spare spare size }
+    requires* { specs.mapping start size }
 {
     unsafe {
-        if operations::addr(block) != 0 {
-            write_zeros(block, size);
+        let older = operations::swap(spare, start);
+        if operations::addr(older) != 0 {
+            release(older, size);
         }
     }
-    block
 }

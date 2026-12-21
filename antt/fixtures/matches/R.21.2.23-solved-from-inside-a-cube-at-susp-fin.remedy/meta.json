@@ -1,10 +1,9 @@
-{
- "functions": [
-  "fz2"
- ],
- "verdict": "admitted",
- "row": "21.2.23",
- "derivation": "Split z first, n ≔ zero, binding the Susp again; then the split of s.",
- "term_by": "none",
- "remedy_of": "R.21.2.23-solved-from-inside-a-cube-at-susp-fin"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, Fin, Susp, north, south, merid, Z0, z0
+
+abbrev pub fz2 : (n : ℕ) → Z0 n → Susp (Fin n) → ℕ
+fz2 n z0 north = zero
+fz2 n z0 south = zero
+fz2 n z0 (merid a i) = zero

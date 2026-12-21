@@ -1,35 +1,58 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rational numbers: fractions up to having the same value, so that equal numbers are equal.
--- The type is sealed: `mk`, `sound`, `ind`, `lift` and `lift-mk` are the quotient's rules.
--- To unfold an operation that looks at fractions, such as `◌+◌`, is to unfold the type too.
--- Each number has one fraction in lowest terms, whose parts are `num` and `den`; `fraction n d` is n / d, and `of_int` takes ℤ into ℚ.
--- Closed terms compute under `unfolding computes` (`Examples`), but not to lowest terms: put `reduce` into the step of a long computation.
--- `refl` does not prove 2 + 3 ≡ 5, since the two fractions hold different proofs of `den-pos`: write `sound refl`.
--- `refl` does prove `reduce x ≡ reduce y`, and what `num`, `den`, `floor` and the tests give.
--- `field_computes` opens less: the operations of the ordered field, and nothing of ℤ.
-pub mod Dec
-mod Defs
-pub mod Examples
-mod FieldLaws
-mod Floor
-pub mod Frac
-mod LowestTerms
-mod Num
-mod Order
-mod Universal
-unfoldable pub from Defs use computes as field_computes
-unfoldable pub from Defs use *
-unfoldable pub from FieldLaws use *
-unfoldable pub from Floor use *
-unfoldable pub from LowestTerms use *
-unfoldable pub from Num use *
-unfoldable pub from Order use *
-unfoldable pub from Universal use *
+-- What it means to pass one of `native.Bool`'s tests, as a type that computes.
+from Prim.Native.Nat use Ordering, suc, suc-le-suc, zero, zero-le, ℕ, ◌<◌, ◌≤◌
+use Prim.Native.Nat.compare
+unfoldable pub from native.Bool use eqb, is_eq, is_le, leb, ltb
+from native.Nat use le_of_suc-le-suc, not-suc-le-zero
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.Path use ap, refl, subst, subst⁻¹, ◌≡◌
 
--- to unfold this is to unfold every operation of ℚ and of ℤ
-unfoldable pub computes : Unit {0}
-unfolding field_computes native.Int.computes floor lowest num fraction <_dec ℚ_discrete fraction_ind
-    ℚ-Iso-Reduced IsUnit-of_int extend extend_hom
-computes = tt
+-- the test passes: `tt` proves it where it computes
+abbrev pub T : Bool → Type 0
+T true = Unit
+T false = ⊥
+
+pub T-prop : (b : Bool) → IsProp (T b)
+T-prop true x y = refl
+T-prop false x y = elim x [ ]
+
+pub T-not : (b : Bool) → T (not b) → ¬ T b
+T-not true p q = p
+T-not false p q = q
+
+pub and_left : (a b : Bool) → T (a && b) → T a
+and_left true b t = tt
+and_left false b t = t
+
+pub and_right : (a b : Bool) → T (a && b) → T b
+and_right true b t = t
+and_right false b t = absurd t
+
+pub leb→le : (m n : ℕ) → T (leb m n) → m ≤ n
+leb→le zero n t = zero-le
+leb→le (suc m) zero t = absurd (subst (λ (o : Ordering). T (is_le o)) (compare.suc-zero m) t)
+leb→le (suc m) (suc n) t =
+    suc-le-suc (leb→le m n (subst (λ (o : Ordering). T (is_le o)) (compare.suc-suc m n) t))
+
+pub ltb→lt : (m n : ℕ) → T (ltb m n) → m < n
+ltb→lt m n t = leb→le (suc m) n t
+
+pub le→leb : (m n : ℕ) → m ≤ n → T (leb m n)
+le→leb zero zero h = tt
+le→leb zero (suc n) h = subst⁻¹ (λ (o : Ordering). T (is_le o)) (compare.zero-suc n) tt
+le→leb (suc m) zero h = absurd (not-suc-le-zero h)
+le→leb (suc m) (suc n) h =
+    subst⁻¹ (λ (o : Ordering). T (is_le o)) (compare.suc-suc m n) (le→leb m n (le_of_suc-le-suc h))
+
+pub eqb→eq : (m n : ℕ) → T (eqb m n) → m ≡ n
+eqb→eq zero zero t = refl
+eqb→eq zero (suc n) t = absurd (subst (λ (o : Ordering). T (is_eq o)) (compare.zero-suc n) t)
+eqb→eq (suc m) zero t = absurd (subst (λ (o : Ordering). T (is_eq o)) (compare.suc-zero m) t)
+eqb→eq (suc m) (suc n) t =
+    ap suc (eqb→eq m n (subst (λ (o : Ordering). T (is_eq o)) (compare.suc-suc m n) t))
+
+pub eqb_refl : (n : ℕ) → T (eqb n n)
+eqb_refl zero = tt
+eqb_refl (suc n) = subst⁻¹ (λ (o : Ordering). T (is_eq o)) (compare.suc-suc n n) (eqb_refl n)

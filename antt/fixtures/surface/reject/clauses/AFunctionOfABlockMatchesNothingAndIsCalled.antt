@@ -2,17 +2,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- message: it has none to recurse on: no clause of it matches an argument on a constructor
--- message: declare `f` before the block
+-- message: declare `f` after the block
 -- code: match-mutual-function-has-no-argument-to-recurse-on f
--- `f` matches nothing and calls nothing of the block, and `g` calls it: it goes before the block (matches §11.9.2, 3). `f n`, in `g`, is blameless.
--- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `f-b`; broken: `f-b` stands in the block
+-- Every function of a `mutual` block recurses on one of its arguments (matches §11.9.2). `f` writes names alone, and takes `y` apart in its body: it bars the block, and is told so,
+-- at its own name. No call is at fault: `g n` is as structural as a call can be.
+-- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `f-k`; broken: `f-k` stands in the block
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
+data ⊥ : Type 0 where
+
 abbrev mutual
-  f : ℕ → ℕ
-  f x = x
+  f : ℕ → ⊥ → ℕ
+  f n y = elim y [ ]
   g : ℕ → ℕ
   g zero    = zero
-  g (suc n) = f n
+  g (suc n) = g n

@@ -2,47 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Negative {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Opaque {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    headers-negative-are_general_lifetimes-given, headers-negative-are_general_types-given,
-    headers-negative-heads_of-given, headers-negative-is_declared-given,
-    headers-negative-is_unconditional-given
-from Rattle.types.specs.Ranges use Grows
+    headers-opaque-markers-given, headers-opaque-opaque_impls-given
+from Rattle.resolve.specs.Terms use HaveTheirTraits
 
-abbrev pub headers-negative-are_general_lifetimes : headers-negative-are_general_lifetimes-given {0}
-headers-negative-are_general_lifetimes = record {
+abbrev pub headers-opaque-markers : headers-opaque-markers-given {0}
+headers-opaque-markers = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
 
-abbrev pub headers-negative-are_general_types : headers-negative-are_general_types-given {0}
-headers-negative-are_general_types = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub headers-negative-heads_of : headers-negative-heads_of-given {0}
-headers-negative-heads_of = record {
-  loop-term = λ now. loops.Counted now.term-iterator-initial now.term-iterator λ term-index. Unit;
-}
-
-abbrev pub headers-negative-is_declared : headers-negative-is_declared-given {0}
-headers-negative-is_declared = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator
-        λ parameter-index. Grows now.types-initial.old.table now.types.old.table;
-  loop-written = λ now.
-      loops.Counted now.written-iterator-initial now.written-iterator
-        λ written-index. Grows now.types-initial.old.table now.types.old.table;
-}
-
-abbrev pub headers-negative-is_unconditional : headers-negative-is_unconditional-given {0}
-headers-negative-is_unconditional = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator
-        λ parameter-index. Grows now.types-initial.table now.types.table;
+abbrev pub headers-opaque-opaque_impls : headers-opaque-opaque_impls-given {0}
+headers-opaque-opaque_impls = record {
+  loop-marker = λ now.
+      loops.Counted now.marker-iterator-initial now.marker-iterator
+        λ marker-index. HaveTheirTraits now.definitions.now.items now.all;
+  loop-part = λ now.
+      loops.Counted now.part-iterator-initial now.part-iterator
+        λ part-index. HaveTheirTraits now.definitions.now.items now.all;
 }

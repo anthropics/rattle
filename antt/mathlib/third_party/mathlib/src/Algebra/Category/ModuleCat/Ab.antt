@@ -1,242 +1,427 @@
--- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2020 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # AB axioms in module categories
+-- # The category of left R-modules is abelian.
 --
--- This file proves that the category of modules over a ring satisfies Grothendieck's axioms AB5,
--- AB4, and AB4\*. Further, it proves that `R` is a separator in the category of modules over `R`,
--- and concludes that this category is Grothendieck abelian.
+-- Additionally, two linear maps are exact in the categorical sense iff
+-- `LinearMap.range f ≡ LinearMap.ker g`.
 
-from mathlib.Algebra.Category.Grp.Ab use
-    Ab-ab5_of_size, Ab-has_filtered_colimits_of_size, Discrete-has_exact_limits_of_shape
 from mathlib.Algebra.Category.Grp.Basic use AddCommGrpCat-category, AddCommGrpCat-coded
-from mathlib.Algebra.Category.Grp.Colimits use
-    AddCommGrpCat-has_colimits_of_shape, AddCommGrpCat-has_colimits_of_size
-from mathlib.Algebra.Category.Grp.Limits use AddCommGrpCat-has_limits_of_shape
-from mathlib.Algebra.Category.ModuleCat.Abelian use ModuleCat-abelian
 from mathlib.Algebra.Category.ModuleCat.Basic use
     ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
     ModuleCat-has_forget_to_add_comm_group, ModuleCat-is_add_comm_group, ModuleCat-is_module,
-    ModuleCat-module_category, ModuleCat-preadditive, ModuleCat-reflects_isomorphisms_add_comm, ↥ᴹ◌
-from mathlib.Algebra.Category.ModuleCat.Colimits use
-    ModuleCat-forget₂_preserves_colimits_of_shape, ModuleCat-has_colimits_of_shape,
-    ModuleCat-has_colimits_of_size, ModuleCat-has_finite_colimits
+    ModuleCat-module_category, ModuleCat-preadditive, ModuleCat-reflects_isomorphisms_add_comm,
+    ModuleCat-reflects_isomorphisms_forget, ↟◌, ↥ᴹ◌
 from mathlib.Algebra.Category.ModuleCat.Limits use
-    ModuleCat-forget₂_add_comm_group_preserves_limits, ModuleCat-has_limits'
-from mathlib.Algebra.Group.Action.Defs use one-smul
-use mathlib.Algebra.Group.Defs.AddCommGroup
-from mathlib.Algebra.Group.Monoid use AddCommMonoid
-from mathlib.Algebra.Group.Shrink use Shrink-add_comm_group, Shrink-has_one, equiv_shrink_symm_one
-from mathlib.Algebra.Module.Defs use Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-to_linear_map
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.Shrink use Shrink-has_module
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
-from mathlib.Algebra.Ring.Defs use
-    Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Shrink use Shrink-ring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-use mathlib.CategoryTheory.Abelian.Basic.Abelian
-from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic use
-    Ab4, Ab4Star, Ab5, Ab5OfSize-of_shape
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Ab4
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Ab4StarOfSize
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Ab5OfSize
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.HasExactColimitsOfShape
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.HasExactLimitsOfShape
-from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic use IsGrothendieckAbelian
-use mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic.IsGrothendieckAbelian
+    ModuleCat-forget_preserves_limits_of_size,
+    ModuleCat-forget₂_add_comm_group_preserves_limits_of_size, ModuleCat-has_limits
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Module.Equiv.Defs use ◌≪≫ₗ◌
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Submodule.Defs use Submodule-add_comm_group
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids, RingHomSurjective-ids
+from mathlib.Algebra.Ring.Defs use Ring, Ring-to_semiring, Semiring-to_non_assoc_semiring
+from mathlib.Basic.UnivLe use UnivLe-self, univ_le_of_max
+from mathlib.CategoryTheory.Abelian.Basic use Abelian
 from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
-from mathlib.CategoryTheory.EssentiallySmall use Discrete-small, locally_small_of_univ_le
-from mathlib.CategoryTheory.Generator.Basic use HasSeparator, IsSeparator, IsSeparatorᵖ
-use mathlib.CategoryTheory.Generator.Basic.HasSeparator
-from mathlib.CategoryTheory.Limits.Filtered use
-    has_filtered_colimits_of_size_of_has_colimits_of_size
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesColimits-preserves_finite_colimits, PreservesLimits-preserves_finite_limits,
-    reflects_finite_colimits_of_reflects_isomorphisms,
-    reflects_finite_limits_of_reflects_isomorphisms
-from mathlib.CategoryTheory.Limits.Shapes.Countable use
-    has_countable_limits_of_has_limits, has_finite_limits_of_has_countable_limits
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproducts, HasCoproducts-encodes, HasProducts, HasProducts-encodes,
-    has_products_of_shape_of_has_products
-from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small
-from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, dec, enc, in_all, in_ex, out_eq, refl, subst, ×_encodes, ×_mere,
-    Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ⇓, ∀ᵖ, ∃_encodes,
-    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟙, ◌→ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsLimits
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    WalkingParallelPair-fin_category, has_finite_limits_of_has_limits,
+    has_limits_of_shape_of_has_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    has_finite_products_of_has_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use KernelFork, has_kernels_of_has_equalizers
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.IsCokernel
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.IsKernel
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork
+from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use NormalEpi, NormalMono
+use mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic.IsNormalEpiCategory
+use mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic.IsNormalMonoCategory
+from mathlib.Core.Core use Quotient
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.Ring use basics, submodules
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-has_quotient
+use mathlib.Logic.Equiv.Basic.Equiv
+use mathlib.Logic.Equiv.Set.Set
+from mathlib.Prelude.Base use Coded, in_eq, in_refl, law, refl, sym, ⇓, 𝟘, ↥◌, ◌∙◌, ◌≐◌
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, Discrete, Discrete-coded, HasColimitsOfShape-encodes, HasLimitsOfShape,
-    HasLimitsOfShape-encodes, Preadditive-preadditive_has_zero_morphisms,
-    PreservesLimitsOfSize-preserves_limits_of_shape, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    discrete_category, has_limits_of_shape_of_has_limits_of_size, ⌜◌⌝, ⌜◌⌝ₛ, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌
+    CategoryStruct-comp, Epi, HasLimitsOfSize, HasZeroMorphisms-zero, IsColimit, IsLimit, Mono,
+    Preadditive-preadditive_has_zero_morphisms, ReflectsLimits, ReflectsLimitsOfSize, types, ◌≅⟨◌⟩◌,
+    ◌≫◌, ◌⟶⟨◌⟩◌
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv use to_module_iso
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_eq, of_injective, of_left_inverse, of_top
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp, ext
-  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton, to_span_singleton_apply
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use comp-ker-subtype, ker
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  pub from mathlib.LinearAlgebra.Quotient.Basic.LinearMap use range-mk_q-comp
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use quot_ker_equiv_range
 
 pub mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.AbelianCasts.ModuleCat use
+      normal_epi-cast, normal_epi-cast_is_colimit_cocone, normal_mono-cast_to_of_source
   pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      has_forget_to_add_comm_group, hom_ext, module_category, of
-  pub from mathlib.Algebra.Category.ModuleCat.Colimits.ModuleCat use
-      has_colimits_of_shape, preserves_colimits_of_size_add_comm
+      Hom, carrier-coded, coded, forget, has_forget_to_add_comm_group, hom-comp, hom-of_hom,
+      hom-zero, hom_ext, module_category, of, preadditive
+  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use
+      ker-eq-bot_of_Mono, range-eq-top_of_Epi
+  pub from mathlib.Algebra.Category.ModuleCat.Kernels.ModuleCat use
+      HasCokernels-ModuleCat, cokernel_cocone, cokernel_is_colimit, kernel_cone, kernel_is_limit
+  pub from mathlib.Algebra.Category.ModuleCat.Limits.ModuleCat use
+      forget_preserves_limits_of_size, has_limits_of_size
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.AbelianCasts.ModuleCat use
+      normal_epi-cast_cokernel_cofork, normal_epi-cast_cokernel_pt_iso, normal_epi-cast_to_of_target
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Kernels.ModuleCat use cokernel_cocone-cast
 
   pub mod Hom where
+    pub from mathlib.Algebra.Category.ModuleCat.AbelianCasts.ModuleCat.Hom use via_hom_ker_source
     pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+    unfoldable pub from mathlib.Algebra.Category.ModuleCat.AbelianCasts.ModuleCat.Hom use
+        cast_ker_source
 
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use singleton, singleton_iff
-  unfoldable pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty use IsSeparatingᵖ
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Shrink where
-  pub from mathlib.Algebra.Group.Shrink.Shrink use has_one
-  pub from mathlib.Algebra.Module.Shrink.Shrink use linear_equiv, linear_equiv_apply
+mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unwrap-cast
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.KernelsCasts.Quiver use
+      Hom-cast_ker_subtype
+
+mod Quot where
+  unfoldable pub from mathlib.Data.Quot.Quot use map
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Quot use congr
+
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Quotient use congr
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use range-subtype
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use
+      lift_q, quot_equiv_of_eq_bot
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, quot_equiv_of_eq
+
+  pub mod Quotient where
+    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
 pub mod ModuleCat where
-  instance pub ab5 {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Ab5 ⌜ ModuleCat {ℓ, ℓ} R ⌝
-  ab5 R = Ab5OfSize.mk λ J.
-      let instance cJ = J.coded in
-      λ x x'.
-        HasExactColimitsOfShape.domain_of_Functor J.carrier ⦃𝒥 = x⦄
-          ⦃ecosJD = Ab5OfSize-of_shape J.carrier ⦃𝒥 = x⦄ ⦃filJ = x'⦄⦄
+  unfoldable abbrev pub normal_mono-cast_mk_q_source {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : ModuleCat {ℓ, κ} α}
+      {c : a ⟶⟨ module_category α ⟩ b}
+      (x : of α (↥ᴹ b) ⟶⟨ module_category α ⟩ of α (↥ᴹ b ⧸ LinearMap.range (Hom.hom (⇓ c))))
+      → b ⟶⟨ module_category α ⟩ of α (↥ᴹ b ⧸ LinearMap.range (Hom.hom (⇓ c)))
+  unfolding ModuleCat-carrier
+  normal_mono-cast_mk_q_source x = x
+
+  pub normal_mono-w {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M N : ModuleCat {ℓ, κ} R}
+      (f : M ⟶⟨ module_category R ⟩ N)
+      → f ≫ normal_mono-cast_mk_q_source (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f))))) ≐ 𝟘
+  unfolding CategoryStruct-comp
+  normal_mono-w f = in_eq (
+      hom_ext
+        let e = LinearMap.range-mk_q-comp (Hom.hom (⇓ f)) in
+          unfold ModuleCat-carrier normal_mono-cast_mk_q_source in e)
+
+  pub mod Hom where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : ModuleCat {ℓ, κ} α}
+        {c : a ⟶⟨ module_category α ⟩ b} where
+      unfoldable abbrev pub cast_range_quotient :
+          (x : ↥ᴹ (of α (↥ᴹ b)) →ₗ⟨ α ⟩ ↥ᴹ (of α (↥ᴹ b ⧸ LinearMap.range (hom (⇓ c)))))
+          → ↥ᴹ b →ₗ⟨ α ⟩ ↥ᴹ (of α (↥ᴹ b ⧸ LinearMap.range (hom (⇓ c))))
+      unfolding ModuleCat-carrier
+      cast_range_quotient x = x
+
+      abbrev pub via_hom_range_quotient :
+          (x : ((module_category {ℓ, κ} α).Hom
+            (of α (↥ᴹ b))
+            (of α (↥ᴹ b ⧸ LinearMap.range (hom (⇓ c))))).carrier)
+          → Hom b (of α (↥ᴹ b ⧸ LinearMap.range (hom (⇓ c))))
+      via_hom_range_quotient x = record { hom' = cast_range_quotient x.hom' }
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : ModuleCat {ℓ, κ} α}
+      {c : a ⟶⟨ module_category α ⟩ b} where
+    unfoldable abbrev pub normal_mono-cast_kernel_fork :
+        (x : KernelFork (normal_mono-cast_mk_q_source
+            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c)))))))
+        → KernelFork (normal_mono-cast_mk_q_source
+            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c))))))
+    unfolding ModuleCat-carrier
+    normal_mono-cast_kernel_fork x = x
+
+    unfoldable abbrev pub normal_mono-cast_kernel_pt_iso :
+        (x : of α (↥ᴹ a)
+          ≅⟨ module_category α ⟩
+            of α (
+              ↥ (
+                LinearMap.ker (Hom.hom (Hom.via_hom_range_quotient (⇓
+                  (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c)))))))))))
+        → of α (↥ᴹ a)
+          ≅⟨ module_category α ⟩
+            (normal_mono-cast_kernel_fork (kernel_cone (normal_mono-cast_mk_q_source
+                (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c)))))))).pt
+    unfolding ModuleCat-carrier
+    normal_mono-cast_kernel_pt_iso x = x
+
+    unfoldable abbrev pub normal_mono-cast_is_limit_cone :
+        (x : IsLimit (kernel_cone (normal_mono-cast_mk_q_source
+            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c))))))))
+        → IsLimit (normal_mono-cast_kernel_fork (kernel_cone (normal_mono-cast_mk_q_source
+            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c))))))))
+    unfolding ModuleCat-carrier
+    normal_mono-cast_is_limit_cone x = x
+
+    pub normal_mono-cast_is_limit_of_iota-comp-eq-zero : ⦃monoc : Mono c⦄
+        → normal_mono-cast_to_of_source c
+            ≫ normal_mono-cast_mk_q_source (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c)))))
+          ≐ 𝟘
+    normal_mono-cast_is_limit_of_iota-comp-eq-zero =
+        let h = LinearMap.range-mk_q-comp (Hom.hom (⇓ c)) in
+        in_eq (hom_ext (
+          rw
+            (hom-comp (normal_mono-cast_to_of_source c)
+                (normal_mono-cast_mk_q_source (↟ Submodule.mk_q (LinearMap.range (Hom.hom (⇓ c))))),
+              hom-zero {M = of α (↥ᴹ a)} {N = of α (↥ᴹ b ⧸ LinearMap.range (Hom.hom (⇓ c)))})
+            unfold LinearMap.cast_to_module_cat_of in rw (hom-of_hom ⦃cR = cα⦄) h))
+
+    unfoldable abbrev pub normal_mono-cast_is_limit_of_iota :
+        ⦃monoc : Mono c⦄
+        (x : IsLimit (
+          KernelFork.of_ι
+            (normal_mono-cast_to_of_source c)
+            normal_mono-cast_is_limit_of_iota-comp-eq-zero))
+        → IsLimit (KernelFork.of_ι c (normal_mono-w c))
+    unfolding ModuleCat-carrier
+    normal_mono-cast_is_limit_of_iota x = x
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M N : ModuleCat {ℓ, κ} R}
+      (f : M ⟶⟨ module_category R ⟩ N) where
+    pub normal_mono-range-eq-ker :
+        LinearMap.range (Hom.hom (⇓ f))
+        ≐ LinearMap.ker (Hom.hom (Hom.via_hom_range_quotient (⇓
+            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f))))))))
+    unfolding ModuleCat-carrier
+    normal_mono-range-eq-ker = in_eq (sym (
+          Submodule.ker-mk_q ⦃cR = cR⦄ ⦃cM = carrier-coded {s = N}⦄
+            ⦃gM = ModuleCat-is_add_comm_group N⦄ ⦃modRM = ModuleCat-is_module N⦄ _))
+
+    pub normal_mono-iso-hom-comp-iota : (hf : Mono f)
+        → (normal_mono-cast_kernel_pt_iso (LinearEquiv.to_module_iso (
+                LinearEquiv.symm (
+                  Submodule.quot_equiv_of_eq_bot
+                    (LinearMap.ker (Hom.hom (⇓ f)))
+                    (in_eq (ker-eq-bot_of_Mono f ⦃monof = hf⦄)))
+                ≪≫ₗ (LinearMap.quot_ker_equiv_range (Hom.hom (⇓ f))
+                    ≪≫ₗ LinearEquiv.of_eq
+                        (LinearMap.range (Hom.hom (⇓ f)))
+                        (LinearMap.ker (Hom.hom (Hom.via_hom_range_quotient (⇓
+                            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f)))))))))
+                        normal_mono-range-eq-ker)))).hom
+            ≫ Fork.ι (normal_mono-cast_kernel_fork (kernel_cone (normal_mono-cast_mk_q_source
+                (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f))))))))
+          ≐ normal_mono-cast_to_of_source f
+    unfolding CategoryStruct-comp LinearEquiv.to_module_iso
+    normal_mono-iso-hom-comp-iota hf = in_eq (hom_ext (
+          LinearMap.ext λ x.
+            unfold Equiv.subtype_equiv Equiv.subtype_equiv_prop LinearEquiv.of_eq
+              LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_linear_map
+              LinearEquiv.trans LinearMap.cast_to_module_cat_of LinearMap.cod_restrict
+              LinearMap.quot_ker_equiv_range LinearMap.to_add_monoid_hom Hom.cast_range_quotient
+              ModuleCat-carrier Quiver.Hom-cast_ker_subtype Quotient Quotient.lift_on' Quotient.mk
+              QuotientAddGroup.lift Set.equiv_of_eq Submodule.Quotient.mk Submodule.lift_q
+              Submodule.mk_q Submodule.quot_equiv_of_eq_bot Submodule.subtype in
+            refl))
+
+    -- In the category of modules, every monomorphism is normal.
+    abbrev pub normal_mono : (hf : Mono f) → NormalMono f
+    normal_mono hf = record {
+      Z = of R (↥ᴹ N ⧸ LinearMap.range (Hom.hom (⇓ f)));
+      g =
+          normal_mono-cast_mk_q_source {c = f}
+            (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f)))));
+      w' = normal_mono-w f;
+      is_limit = normal_mono-cast_is_limit_of_iota ⦃monoc = hf⦄ (
+          IsKernel.iso_kernel
+            (normal_mono-cast_mk_q_source {c = f}
+              (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f))))))
+            (normal_mono-cast_to_of_source f)
+            (normal_mono-cast_is_limit_cone {c = f} (
+              kernel_is_limit (
+                normal_mono-cast_mk_q_source {c = f}
+                  (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f))))))))
+            (normal_mono-cast_kernel_pt_iso {c = f} (
+              LinearEquiv.to_module_iso (
+                LinearEquiv.symm (
+                  Submodule.quot_equiv_of_eq_bot (LinearMap.ker (Hom.hom (⇓ f)))
+                    (in_eq (ker-eq-bot_of_Mono f ⦃monof = hf⦄)))
+                ≪≫ₗ (LinearMap.quot_ker_equiv_range (Hom.hom (⇓ f))
+                    ≪≫ₗ LinearEquiv.of_eq (LinearMap.range (Hom.hom (⇓ f)))
+                        (LinearMap.ker (Hom.hom (
+                            Hom.via_hom_range_quotient {c = f}
+                              (⇓ (↟ (Submodule.mk_q (LinearMap.range (Hom.hom (⇓ f)))))))))
+                        normal_mono-range-eq-ker))))
+            (normal_mono-iso-hom-comp-iota hf));
+    }
+
+    pub normal_epi-w :
+        Quiver.Hom-cast_ker_subtype (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f))))) ≫ f ≐ 𝟘
+    unfolding CategoryStruct-comp ModuleCat-carrier
+    normal_epi-w = in_eq (
+        hom_ext ⦃cR = cR⦄ (
+          LinearMap.comp-ker-subtype ⦃cR = cR⦄ ⦃cR₂ = cR⦄ ⦃cM = carrier-coded {s = M}⦄
+            ⦃cM₂ = carrier-coded {s = N}⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄
+            (Hom.hom ⦃cR = cR⦄ (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded ⦃cR = cR⦄⦄⦄ f))))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : ModuleCat {ℓ, κ} α}
+      {c : a ⟶⟨ module_category α ⟩ b} ⦃epic : Epi c⦄ where
+    pub normal_epi-cast_is_colimit_of_pi-comp-eq-zero :
+        normal_epi-cast (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ c)))))
+          ≫ normal_epi-cast_to_of_target c
+        ≐ 𝟘
+    normal_epi-cast_is_colimit_of_pi-comp-eq-zero = in_eq (hom_ext (
+          hom-comp _ _
+          ∙ (unfold LinearMap.cast_to_module_cat_of in
+              LinearMap.comp-ker-subtype ⦃cR = cα⦄ ⦃cR₂ = cα⦄ ⦃cM = _⦄ ⦃cM₂ = _⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄
+                ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄ (Hom.hom ⦃cR = cα⦄ c.out))
+          ∙ sym hom-zero))
+
+    unfoldable abbrev pub normal_epi-cast_is_colimit_of_pi :
+        (x : IsColimit (
+          CokernelCofork.of_π
+            (normal_epi-cast_to_of_target c)
+            normal_epi-cast_is_colimit_of_pi-comp-eq-zero))
+        → IsColimit (CokernelCofork.of_π c (normal_epi-w c))
+    unfolding ModuleCat-carrier
+    normal_epi-cast_is_colimit_of_pi x = x
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M N : ModuleCat {ℓ, κ} R}
+      (f : M ⟶⟨ module_category R ⟩ N) where
+    pub normal_epi-range-eq-ker :
+        LinearMap.range (Hom.hom (Hom.via_hom_ker_source (⇓
+          (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f))))))))
+        ≐ LinearMap.ker (Hom.hom (⇓ f))
+    unfolding ModuleCat-carrier
+    normal_epi-range-eq-ker = in_eq (
+        Submodule.range-subtype ⦃cR = cR⦄ ⦃cM = carrier-coded {s = M}⦄ ⦃mM = _⦄
+          ⦃modRM = ModuleCat-is_module M⦄ _)
+
+    pub normal_epi-iso-hom-comp-pi : (hf : Epi f)
+        → Cofork.π (normal_epi-cast_cokernel_cofork (cokernel_cocone (Quiver.Hom-cast_ker_subtype
+            (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f))))))))
+            ≫ (normal_epi-cast_cokernel_pt_iso (LinearEquiv.to_module_iso (
+                  Submodule.quot_equiv_of_eq
+                    (LinearMap.range (Hom.hom (Hom.via_hom_ker_source (⇓
+                        (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f)))))))))
+                    (LinearMap.ker (Hom.hom (⇓ f)))
+                    normal_epi-range-eq-ker
+                  ≪≫ₗ LinearMap.quot_ker_equiv_range (Hom.hom (⇓ f))
+                  ≪≫ₗ LinearEquiv.of_top
+                      (LinearMap.range (Hom.hom (⇓ f)))
+                      (in_eq (range-eq-top_of_Epi f ⦃epif = hf⦄))))).hom
+          ≐ normal_epi-cast_to_of_target f
+    unfolding CategoryStruct-comp LinearEquiv.of_eq LinearEquiv.of_injective
+        LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.to_module_iso LinearEquiv.trans
+        LinearMap.cast_to_module_cat_of LinearMap.cod_restrict LinearMap.quot_ker_equiv_range
+        LinearMap.to_add_monoid_hom ModuleCat-carrier Hom.cast_ker_source cokernel_cocone-cast
+        normal_epi-cast_cokernel_cofork normal_epi-cast_cokernel_pt_iso normal_epi-cast_to_of_target
+        Quiver.Hom-cast_ker_subtype Quot.congr Quot.map Quotient Quotient.congr Quotient.lift_on'
+        Quotient.mk QuotientAddGroup.lift Set.equiv_of_eq Submodule.Quotient.mk Submodule.lift_q
+        Submodule.mk_q Submodule.quot_equiv_of_eq Submodule.subtype
+    normal_epi-iso-hom-comp-pi hf = in_refl
+
+    -- In the category of modules, every epimorphism is normal.
+    abbrev pub normal_epi : (hf : Epi f) → NormalEpi f
+    normal_epi hf = record {
+      W = of R (↥ (LinearMap.ker (Hom.hom (⇓ f))));
+      g =
+          Quiver.Hom-cast_ker_subtype {c = f}
+            (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f)))));
+      w' = normal_epi-w f;
+      is_colimit = normal_epi-cast_is_colimit_of_pi ⦃epic = hf⦄ (
+          IsCokernel.cokernel_iso
+            (normal_epi-cast {c = f} (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f))))))
+            (normal_epi-cast_to_of_target f)
+            (normal_epi-cast_is_colimit_cocone {c = f} (
+              cokernel_is_colimit (
+                Quiver.Hom-cast_ker_subtype {c = f}
+                  (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f))))))))
+            (normal_epi-cast_cokernel_pt_iso {c = f} (
+              LinearEquiv.to_module_iso (
+                Submodule.quot_equiv_of_eq
+                  (LinearMap.range (Hom.hom (
+                      Hom.via_hom_ker_source {c = f}
+                        (⇓ (↟ (Submodule.subtype (LinearMap.ker (Hom.hom (⇓ f)))))))))
+                  (LinearMap.ker (Hom.hom (⇓ f))) normal_epi-range-eq-ker
+                ≪≫ₗ LinearMap.quot_ker_equiv_range (Hom.hom (⇓ f))
+                ≪≫ₗ LinearEquiv.of_top (LinearMap.range (Hom.hom (⇓ f)))
+                    (in_eq (range-eq-top_of_Epi f ⦃epif = hf⦄)))))
+            (normal_epi-iso-hom-comp-pi hf));
+    }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+    -- The category of R-modules is abelian.
+    instance abbrev pub abelian {κ} : Abelian (module_category {ℓ, κ} R)
+    abelian = record {
+      to_preadditive = preadditive;
+      to_is_normal_mono_category =
+          unfold law in IsNormalMonoCategory.mk λ _ _ f hf. Nonempty.intro (normal_mono f hf);
+      to_is_normal_epi_category =
+          unfold law in IsNormalEpiCategory.mk λ _ _ f hf. Nonempty.intro (normal_epi f hf);
+      has_finite_products = has_finite_products_of_has_finite_limits (ModuleCat R);
+      has_kernels = has_kernels_of_has_equalizers (ModuleCat R);
+      has_cokernels = HasCokernels-ModuleCat;
+    }
+
+    pub has_limits_of_size_max {κ μ} :
+        HasLimitsOfSize {ℓ ⊔ (κ + 1) ⊔ (μ + 1), κ ⊔ μ, κ, κ} (module_category R)
+    has_limits_of_size_max = search (has_limits_of_size, univ_le_of_max)
+
+    pub forget_reflects_limits_of_size {κ μ} :
+        ReflectsLimitsOfSize {ℓ ⊔ (κ + 1) ⊔ (μ + 1), κ ⊔ μ, (κ + 1) ⊔ (μ + 1), κ ⊔ μ, κ, κ}
+          (forget R)
+    forget_reflects_limits_of_size =
+        ReflectsLimits.of_ReflectsIsomorphisms ⦃losC = has_limits_of_size_max {κ, μ}⦄
+          ⦃plosG = forget_preserves_limits_of_size ⦃h = univ_le_of_max⦄⦄
+
+    pub forget₂_reflects_limits_of_size {κ μ} :
+        ReflectsLimitsOfSize {ℓ ⊔ (κ + 1) ⊔ (μ + 1), κ ⊔ μ, (κ + 1) ⊔ (μ + 1), κ ⊔ μ, κ, κ}
           forget₂⟨ has_forget_to_add_comm_group R ⟩
-          ⦃rflF = reflects_finite_limits_of_reflects_isomorphisms
-            forget₂⟨ has_forget_to_add_comm_group R ⟩⦄
+    forget₂_reflects_limits_of_size =
+        let instance irR = has_limits_of_size_max {κ, μ} in
+        let instance i = univ_le_of_max {κ, κ ⊔ μ} in ReflectsLimits.of_ReflectsIsomorphisms
 
-  pub ab4-has_coproducts {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → HasCoproducts {ℓ + 1, ℓ, ℓ} ⌜ ModuleCat {ℓ, ℓ} R ⌝
-  ab4-has_coproducts R = dec (
-      in_all λ J.
-        let instance cJ = J.coded in
-        enc (has_colimits_of_shape {ℓ, ℓ, ℓ, ℓ} R (Discrete J.carrier)))
+    instance pub forget_reflects_limits {κ} : ReflectsLimits (forget {ℓ, κ} R)
+    forget_reflects_limits = search forget_reflects_limits_of_size
 
-  instance pub ab4 {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Ab4 ⌜ ModuleCat R ⌝ ⦃copC = ab4-has_coproducts R⦄
-  ab4 R = Ab4.of_Ab5 (ModuleCat R) ⦃fbC = Abelian.has_finite_biproducts⦄
-
-  pub ab4_star-has_products {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → HasProducts {ℓ + 1, ℓ, ℓ} ⌜ ModuleCat {ℓ, ℓ} R ⌝
-  ab4_star-has_products R = dec (
-      in_all λ J.
-        let instance cJ = J.coded in
-        enc (
-          has_products_of_shape_of_has_products ⦃𝒞 = module_category {ℓ, ℓ} R⦄
-            ⦃proC = dec (
-              in_all λ J.
-                let instance cJ' = J.coded in
-                enc {P = HasLimitsOfShape ⌜ Discrete J.carrier ⌝ₛ ⌜ ModuleCat {ℓ, ℓ} R ⌝}
-                  has_limits_of_shape_of_has_limits_of_size)⦄
-            J.carrier))
-
-  instance pub ab4_star {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      → Ab4Star ⌜ ModuleCat R ⌝ ⦃proC = ab4_star-has_products R⦄
-  ab4_star R =
-      let instance irR = preserves_colimits_of_size_add_comm {ℓ, ℓ, ℓ, ℓ} R in
-      Ab4StarOfSize.mk ⦃proC = _⦄ λ J.
-        let instance cJ = J.coded in
-        HasExactLimitsOfShape.domain_of_Functor (Discrete J.carrier)
-          forget₂⟨ has_forget_to_add_comm_group R ⟩
-
-  pub is_separator {ℓ κ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃smallR : Small {ℓ, κ} R⦄
-      → IsSeparator (module_category R) (of R (Shrink {ℓ, κ} R))
-  unfolding IsSeparatorᵖ ObjectProperty.IsSeparatingᵖ
-  is_separator R = enc go
-    where
-      e1 : ↥ᴹ◌ (of R (Shrink {ℓ, κ} R))
-      e1 =
-          let o : Shrink {ℓ, κ} R =
-            𝟙
-              ⦃i = Shrink.has_one
-                ⦃oneα = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one
-                  ⦃i = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_add_monoid_with_one⦄⦄⦄ in
-          unfold ModuleCat-carrier in o
-
-      H : (X : ModuleCat R) (x : ↥ᴹ X) → of R (Shrink {ℓ, κ} R) ⟶⟨ module_category R ⟩ X
-      H X x =
-          let instance mX : AddCommMonoid (↥ᴹ X) =
-            mathlib.Algebra.Group.Monoid.AddCancelCommMonoid-to_add_comm_monoid
-              ⦃i = AddCommGroup.to_add_cancel_comm_monoid⦄ in
-          record {
-            out = record {
-              hom' =
-                  let l : Shrink {ℓ, κ} R →ₗ⟨ R ⟩ ↥ᴹ X =
-                    LinearMap.comp (LinearMap.to_span_singleton R (↥ᴹ X) x) (
-                      LinearEquiv-to_linear_map ⦃rhipσσ' = RingHomInvPair.ids⦄
-                        ⦃rhipσ'σ = RingHomInvPair.ids⦄ (Shrink.linear_equiv R R)) in
-                  unfold ModuleCat-carrier in l;
-            };
-          }
-
-      Hval : (X : ModuleCat R) (x : ↥ᴹ X) → ⟦ Hom.hom (⇓ (H X x)) ⟧ e1 ≡ x
-      Hval X x =
-          let instance mX : AddCommMonoid (↥ᴹ X) =
-            mathlib.Algebra.Group.Monoid.AddCancelCommMonoid-to_add_comm_monoid
-              ⦃i = AddCommGroup.to_add_cancel_comm_monoid⦄ in
-          let one =
-            mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one
-              ⦃i = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_add_monoid_with_one⦄ in
-          let o : Shrink {ℓ, κ} R = 𝟙 ⦃i = Shrink.has_one ⦃oneα = one⦄⦄ in
-          let E : Shrink {ℓ, κ} R →ₗ⟨ R ⟩ R =
-            LinearEquiv-to_linear_map ⦃rhipσσ' = RingHomInvPair.ids⦄ ⦃rhipσ'σ = RingHomInvPair.ids⦄
-              (Shrink.linear_equiv R R) in
-          let q : ⟦ E ⟧ o ≡ 𝟙 ⦃i = one⦄ =
-            unfold DFunLike.coe in
-            Shrink.linear_equiv_apply R R o ∙ equiv_shrink_symm_one ⦃oneα = one⦄ in
-          let p : ⟦ LinearMap.to_span_singleton R (↥ᴹ X) x ⟧ (⟦ E ⟧ o) ≡ x =
-            rw (q, LinearMap.to_span_singleton_apply R (↥ᴹ X) x)
-              (one-smul R
-                ⦃actMα = mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction-to_mul_action
-                  ⦃mA = _⦄
-                  ⦃i = mathlib.Algebra.Module.Defs.Module-to_distrib_mul_action
-                    ⦃i = ModuleCat-is_module X⦄⦄⦄
-                x) in
-          unfold DFunLike.coe ModuleCat-carrier in p
-
-      go : (X Y : ModuleCat R) (f g : X ⟶⟨ module_category R ⟩ Y)
-          → El (
-              let instance i = (module_category R) ˢᵗ in
-              ∀ᵖ λ G.
-                ObjectProperty.singleton i (of R (Shrink {ℓ, κ} R)) G
-                →ᵖ ∀ᵖ λ (h : G ⟶⟨ module_category R ⟩ X). h ≫ f ≡ᵖ h ≫ g)
-          → f ≡ g
-      go X Y f g hh = hom_ext (
-          LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ λ x.
-            subst (λ z. ⟦ Hom.hom (⇓ f) ⟧ z ≡ ⟦ Hom.hom (⇓ g) ⟧ z) (Hval X x)
-              unfold CategoryStruct-comp DFunLike.coe in
-                ap (λ k. ⟦ Hom.hom (⇓ k) ⟧ e1)
-                  (out_eq (
-                    hh
-                    ⬝ of R (Shrink R)
-                    ⬝ (ObjectProperty.singleton_iff ⦃catC = _⦄ _ _).1 refl
-                    ⬝ H X x)))
-
-  instance pub has_separator {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃smallR : Small {ℓ, κ} R⦄
-      → HasSeparator (module_category {ℓ, κ} R)
-  has_separator R = HasSeparator.mk (in_ex (of R (Shrink R)) (is_separator R))
-
-  instance pub is_grothendieck_abelian {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      → IsGrothendieckAbelian {ℓ + 1, ℓ, ℓ} ⌜ ModuleCat R ⌝
-  is_grothendieck_abelian R =
-      IsGrothendieckAbelian.mk (locally_small_of_univ_le (ModuleCat R))
-        has_filtered_colimits_of_size_of_has_colimits_of_size (ab5 R) (has_separator R)
+    instance pub forget₂_reflects_limits {κ} :
+        ReflectsLimits forget₂⟨ has_forget_to_add_comm_group {ℓ, κ} R ⟩
+    forget₂_reflects_limits = search forget₂_reflects_limits_of_size
 
 pub from ModuleCat use
-    ab5 as ModuleCat-ab5, ab4 as ModuleCat-ab4, ab4_star as ModuleCat-ab4_star,
-    has_separator as ModuleCat-has_separator,
-    is_grothendieck_abelian as ModuleCat-is_grothendieck_abelian
+    abelian as ModuleCat-abelian, forget_reflects_limits as ModuleCat-forget_reflects_limits,
+    forget₂_reflects_limits as ModuleCat-forget₂_reflects_limits
+
+-- ── rulesets
+pub ruleset unmarked = (ModuleCat.has_limits_of_size_max, ModuleCat.forget_reflects_limits_of_size,
+    ModuleCat.forget₂_reflects_limits_of_size)

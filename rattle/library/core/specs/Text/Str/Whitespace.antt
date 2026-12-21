@@ -1,65 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The words of a text, which runs of characters that pass a test keep apart.
-
-from Prim.Native.Nat use bit_and, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Text.Char use is_ascii_whitespace, is_whitespace
+-- UTF-16, as section 3.9 of the Unicode standard defines it.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌%◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.core.specs.Text.Char use is_within
 from Rattle.core.specs.Traits.Iterator use Steps
-from Rattle.core.specs.Text.Str.Pattern use EndIs, Strips, TrimsEnd, TrimsStart, drop_last
-from Rattle.core.specs.Text.Bytes use from_digits
-from Rattle.core.specs.Text.Utf8 use IsFirst, IsLast
-from RattleOwnership.References use RefValue
+from Rattle.core.specs.Text.Spelling use Spelling, Spells
+from Rattle.core.specs.Text.Utf8 use IsFirst, Takes
+from RattleGenerated.Prelude use Err, Ok, Result
 from native.Bool use ltb
-from native.List use drop, get_or, length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌
-from std.Option use none, some
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- An iterator's value is the text that it has left, which starts or ends right at the latest word.
-mod _ (is_space : ℕ → Bool) where
-  abbrev pub YieldsFirstWord : Steps {0} (List ℕ) (RefValue (List ℕ))
-  YieldsFirstWord before (some word) after =
-      0 < length word.now
-      × TrimsStart is_space before (word.now ++ after)
-      × TrimsStart (λ c. not (is_space c)) (word.now ++ after) after
-  YieldsFirstWord before none after = TrimsStart is_space before [] × (after ≡ [])
+abbrev pub encode : ℕ → List ℕ
+encode c = cond (ltb c 0x1_0000) [ c ] [ 0xd800 + (c - 0x1_0000) / 0x400, 0xdc00 + (c - 0x1_0000) % 0x400 ]
 
-  abbrev pub YieldsLastWord : Steps {0} (List ℕ) (RefValue (List ℕ))
-  YieldsLastWord before (some word) after =
-      0 < length word.now
-      × TrimsEnd is_space before (after ++ word.now)
-      × TrimsEnd (λ c. not (is_space c)) (after ++ word.now) after
-  YieldsLastWord before none after = TrimsEnd is_space before [] × (after ≡ [])
+-- The source is a text's bytes.
+abbrev pub Encodes : Steps {0} (Spelling (List ℕ) ℕ) ℕ
+Encodes = Spells (Takes IsFirst) λ c units. units ≡ encode c
 
--- ---- For the private parts
+-- ---- Decoding. An error has the surrogate that lacks its partner.
 
-abbrev pub is_space : (only_ascii : Bool) → ℕ → Bool
-is_space true = is_ascii_whitespace
-is_space false = is_whitespace
+abbrev pub is_high : ℕ → Bool
+is_high = is_within 0xd800 0xdbff
 
-abbrev pub is_in_word : (only_ascii : Bool) → ℕ → Bool
-is_in_word only_ascii c = not (is_space only_ascii c)
+abbrev pub is_low : ℕ → Bool
+is_low = is_within 0xdc00 0xdfff
 
-abbrev pub StripsWordStart : (only_ascii : Bool) (whole rest : List ℕ) → Type 0
-StripsWordStart only_ascii = Strips (EndIs IsFirst λ c. is_in_word only_ascii c ≡ true) drop
+abbrev pub alone : ℕ → Result ℕ ℕ
+alone unit = cond (is_within 0xd800 0xdfff unit) (Err unit) (Ok unit)
 
-abbrev pub StripsWordEnd : (only_ascii : Bool) (whole rest : List ℕ) → Type 0
-StripsWordEnd only_ascii = Strips (EndIs IsLast λ c. is_in_word only_ascii c ≡ true) drop_last
+abbrev pub joined : (high low : ℕ) → ℕ
+joined high low = 0x1_0000 + (high - 0xd800) * 0x400 + (low - 0xdc00)
 
--- No whitespace starts with such a byte.
-abbrev pub is_plain : (only_ascii : Bool) (byte : ℕ) → Bool
-is_plain only_ascii byte =
-    ltb 0x20 byte && (only_ascii || ltb (bit_and byte 0xdf) 0xc1 || ltb 0xc3 (bit_and byte 0xdf))
+abbrev pub decode : List ℕ → List (Result ℕ ℕ)
+decode [] = []
+decode (only ∷ []) = [ alone only ]
+decode (first ∷ second ∷ rest) =
+    cond (is_high first && is_low second) (Ok (joined first second) ∷ decode rest)
+      (alone first ∷ decode (second ∷ rest))
 
-abbrev pub ArePlain : (only_ascii : Bool) (bytes : List ℕ) (start end : ℕ) → Type 0
-ArePlain only_ascii bytes start end =
-    (i : ℕ) → start ≤ i → i < end → is_plain only_ascii (get_or bytes i 0) ≡ true
+pub record Decoding (S : Type 0) : Type 0 where
+  pub unread : Option ℕ
+  pub source : S
 
-abbrev pub IsStop : (only_ascii : Bool) (bytes : List ℕ) (position : ℕ) → Type 0
-IsStop only_ascii bytes position = is_plain only_ascii (get_or bytes position 0) ≡ false
+mod _ {ℓ} {S : Type 0} (steps : Steps {ℓ} S ℕ) where
+  abbrev pub IsNext : Decoding S → Option ℕ → (rest : S) → Type ℓ
+  IsNext before unit rest =
+      ((first : ℕ) × (before.unread ≡ some first) × (unit ≡ some first) × (rest ≡ before.source))
+      ⊎ ((before.unread ≡ none) × steps before.source unit rest)
 
-unfoldable pub stop_flags : (only_ascii : Bool) (bytes : List ℕ) (at : ℕ) → ℕ
-stop_flags only_ascii bytes at =
-    from_digits (λ k. cond (not (is_plain only_ascii (get_or bytes (at + k) 0))) 128 0) 0 8
+  -- What follows a high surrogate stays unread, unless it is a low one.
+  abbrev pub Pairs : (high : ℕ) (second : Option ℕ) → Result ℕ ℕ → (unread : Option ℕ) → Type 0
+  Pairs high (some second) it unread =
+      ((is_low second ≡ true) × (it ≡ Ok (joined high second)) × (unread ≡ none))
+      ⊎ ((is_low second ≡ false) × (it ≡ Err high) × (unread ≡ some second))
+  Pairs high none it unread = (it ≡ Err high) × (unread ≡ none)
+
+  abbrev pub Decodes : Steps {ℓ} (Decoding S) (Result ℕ ℕ)
+  Decodes before (some it) after =
+      (first : ℕ) × (rest : S) × IsNext before (some first) rest
+      × (((is_high first ≡ false) × (it ≡ alone first) × (after.unread ≡ none) × (after.source ≡ rest))
+        ⊎ ((is_high first ≡ true)
+          × (second : Option ℕ) × steps rest second after.source × Pairs first second it after.unread))
+  Decodes before none after = IsNext before none after.source × (after.unread ≡ none)

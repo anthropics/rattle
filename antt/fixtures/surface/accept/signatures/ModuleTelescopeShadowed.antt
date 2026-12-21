@@ -1,45 +1,47 @@
 -- expect: accept
+-- nf: three
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `mod _ (Γ)` telescope is scoped ONCE, at the block's header, against the names visible there
--- (docs/elaborator/s3-scope-and-resolution.md (5); s4 §4.12 "As built"): a declaration inside the
--- block spelled like what the telescope used — here the block's own `IsContr`, covering Prim's,
--- which typed the parameter `c` — is what that NAME means from there on, and changes nothing about
--- the telescope: `c` keeps the type `Prim.IsContr A` the header gave it, for the declarations
--- before and after the shadowing one and for the members of a `mutual` block, while the NAME,
--- in a later signature, a constructor type or an inner block's telescope (read at ITS header),
--- is by then the block's own. (By
--- rule, the telescope has to write `Prim.IsContr`.)
+-- A `mutual` block of data declarations is ONE kernel signature with a sort per declaration
+-- (docs/elaborator/s4 §4.9, §4.12; docs/surface-syntax.md §1.1's Even/Odd verbatim): every
+-- constructor may take recursive fields into any sort of the block, the constructors are numbered
+-- through the signature, the declarations share one parameter telescope and one universe and
+-- keep their own indices. A parametrized pair (Tree/Forest) and a use of each follow; then a pair
+-- whose shared telescope leaves a level to inference (`d : D A`), compared position by position
+-- on the parameters' ZONKED types (unzonked, the second declaration's `D {?ℓ} A` was "different").
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
+  suc  : ℕ → ℕ
 
-mod _ (A : Type 0) (c : Prim.IsContr A) where
-  abbrev before : A
-  before = c.0
+mutual                             -- one block = one kernel signature with two sorts, one eliminator family
+  data Even : ℕ → Type 0 where
+    ezero : Even zero
+    esuc  : {n : ℕ} → Odd n → Even (suc n)
+  data Odd : ℕ → Type 0 where
+    osuc  : {n : ℕ} → Even n → Odd (suc n)
 
-  -- the block's own IsContr: the name means this one below; the parameter c is untouched
-  abbrev IsContr : ℕ → Type 0
-  IsContr zero = ℕ
-  IsContr (suc n) = A
+abbrev three : Odd (suc (suc (suc zero)))
+three = osuc (esuc (osuc ezero))
 
-  abbrev after : A
-  after = c.0
+mutual
+  data Tree (A : Type 0) : Type 0 where
+    node : A → Forest A → Tree A
+  data Forest (A : Type 0) : Type 0 where
+    fnil  : Forest A
+    fcons : Tree A → Forest A → Forest A
 
-  abbrev atOne : IsContr (suc zero)
-  atOne = c.0
+abbrev grove : Forest ℕ
+grove = fcons (node zero fnil) (fcons (node (suc zero) (fcons (node zero fnil) fnil)) fnil)
 
-  mutual
-    data T : Type 0 where
-      leaf : IsContr (suc zero) → T
-      node : F → T
-    data F : Type 0 where
-      nil : F
-      cons : T → F → F
+data D {ℓ} (A : Type ℓ) : Type ℓ where
+  mk : A → D A
 
-  abbrev ofCenter : T
-  ofCenter = leaf c.0
+mutual
+  data P {ℓ} (A : Type ℓ) (d : D A) : Type ℓ where
+    pp : Q A d → P A d
+    p0 : P A d
+  data Q {ℓ} (A : Type ℓ) (d : D A) : Type ℓ where
+    qq : P A d → Q A d
 
-  mod _ (d : IsContr (suc zero)) where
-    abbrev inner : A
-    inner = d
+abbrev aP : P ℕ (mk zero)
+aP = pp (qq p0)

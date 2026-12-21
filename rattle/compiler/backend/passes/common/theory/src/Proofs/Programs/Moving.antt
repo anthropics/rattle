@@ -1,112 +1,59 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The threads still match after one of them has moved on both sides.
+-- If an awake thread of the target is about to call the platform, so is the source's.
 
 from Prim.Native.Nat use ℕ
-from RattleBehavior.Budget use RuntimeConfig, Usage, usage_after
+from RattleBehavior.Behavior use next_operation
+from RattleBehavior.Budget use Usage
+from RattleDenotation.Operations use Builtin, reserve
 from RattleInstances.Program use Program
-from RattleMachine.Machine use is_asleep
-from RattleMachine.Thread use Thread
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleMachine.Machine use State, is_asleep, running
+from RattleMachine.Thread use Thread, at_node
 from RattleMachine.World use World
-from RattleMirOptimizer.Proofs.Declaring use Change, ProgramSetting, after_change
+from RattleMirOptimizer.Proofs.Declaring use ProgramSetting
 from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
-from RattleMirOptimizer.Proofs.Lists use found_in_set, set_keeps_length
-from RattleMirOptimizer.Proofs.Programs.Asking use Resembles
+from RattleMirOptimizer.Proofs.Lists use found_below
+from RattleMirOptimizer.Proofs.Needs use IsNext, calls_platform, next_thread
 from RattleMirOptimizer.Proofs.Programs.Basics use IsAsleep
-from RattleMirOptimizer.Proofs.Programs.Leading use Rests
-from RattleMirOptimizer.Proofs.Programs.Quiet use other_entry, own_entry
-from RattleMirOptimizer.Proofs.Programs.States use Matched, with_secrets
-from RattleMirOptimizer.Proofs.Programs.Threads use Settled, Tracks
-from native.List use get_elem?, set
-from std.Bool use Bool, false, false≢true, true
+from RattleMirOptimizer.Proofs.Programs.States use Similar, both_running
+from RattleMirOptimizer.Proofs.Programs.Threads use Aligned
+from RattleTrees.Node use op
+from std.Bool use false, false≢true, true
 from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-mod _ (setting : ProgramSetting) (Excused : Type 0) (change : Change) (config : RuntimeConfig)
-    {ut us : Usage} {ts ss : List Thread} (w : World) (secrets : ℕ → Secrets)
-    (matched : Matched setting Excused
-      (after_change setting.source change)
-      secrets
-      (IsAsleep w)
-      (is_asleep w)
-      ts ss ut us)
-    (me : ℕ) (s : Thread) (found : get_elem? ss me ≡ some s) (awake : is_asleep w me ≡ false) where
-  abbrev target : Program
-  target = after_change setting.source change
+mod _ (setting : ProgramSetting) (Excused : Type 0) (target : Program) where
+  same_operation : (all : Secrets) (t s : Thread) (operation : Builtin)
+      → Aligned setting Excused target all t s
+      → calls_platform operation ≡ true
+      → next_operation t ≡ some operation
+      → next_operation s ≡ some operation
+  same_operation _ (at_node (op (inl (reserve room)) _) _) _ operation _ calls is =
+      absurd (false≢true (ap calls_platform (some-injective (reserve room) operation is) ∙ calls))
+  same_operation _ (at_node (op (inl _) _) _) _ _ (_, _, same, _, _) _ is =
+      ap next_operation (sym same) ∙ is
+  same_operation _ _ _ operation _ _ never = absurd (none-ne-some operation never)
 
-  abbrev pub FallsAsleep : (now : ℕ → Bool) (t' s' : Thread) → Type 0
-  FallsAsleep now t' s' =
-      (id : ℕ) → now id ≡ true → ((id ≡ me) × Rests Excused t' s') ⊎ (is_asleep w id ≡ true)
-
-  pub matched_after : (all : Secrets) (now : ℕ → Bool) (t own t' s' : Thread)
-      → FallsAsleep now t' s'
-      → own ≡ s
-      → Resembles config t s
-      → Settled setting Excused target all t' s' ⊎ Tracks setting Excused all t' s'
-      → Matched setting Excused target
-          (with_secrets secrets me all)
-          (λ _. Unit)
-          now
-          (set ts me t')
-          (set ss me s')
-          (usage_after config (some (me, t)) ut)
-          (usage_after config (some (me, own)) us)
-  matched_after all _ t own t' s' falls is alike tracks =
-      let it = subst (Resembles config t) (sym is) alike in
-      record {
-        same_count =
-            set_keeps_length ts me t' ∙ matched.same_count ∙ sym (set_keeps_length ss me s');
-        paired = λ id a b p q. elim (found_in_set ts me id t' a p) [
-          | inl (same, x) ↦ elim (found_in_set ss me id s' b q) [
-            | inl (_, y) ↦
-                let z = own_entry id me all (secrets id) same in
-                elim tracks [
-                  | inl settled ↦
-                      inl (coe 0 1 (i. Settled setting Excused target (z i) (x i) (y i)) settled)
-                  | inr behind ↦
-                      inr (tt, coe 0 1 (i. Tracks setting Excused (z i) (x i) (y i)) behind)
-                ]
-            | inr never ↦ absurd (never.0 same)
-          ]
-          | inr (differs, x) ↦ elim (found_in_set ss me id s' b q) [
-            | inl never ↦ absurd (differs never.0)
-            | inr (_, y) ↦
-                let z = other_entry id me all (secrets id) differs in
-                elim (matched.paired id a b x y) [
-                  | inl settled ↦
-                      inl (coe 0 1 (i. Settled setting Excused target (z i) a b) settled)
-                  | inr behind ↦ inr (tt, coe 0 1 (i. Tracks setting Excused (z i) a b) behind.1)
-                ]
-          ]
-        ];
-        rested = λ id a b p q sleeps. elim (found_in_set ts me id t' a p) [
-          | inl (same, x) ↦ elim (found_in_set ss me id s' b q) [
-            | inl (_, y) ↦ elim (falls id sleeps) [
-              | inl (_, rests) ↦ inr (coe 0 1 (i. Rests Excused (x i) (y i)) rests, tt)
-              | inr before ↦ absurd (false≢true (sym awake ∙ ap (is_asleep w) (sym same) ∙ before))
-            ]
-            | inr never ↦ absurd (never.0 same)
-          ]
-          | inr (differs, x) ↦ elim (found_in_set ss me id s' b q) [
-            | inl never ↦ absurd (differs never.0)
-            | inr (_, y) ↦ elim (falls id sleeps) [
-              | inl (same, _) ↦ absurd (differs same)
-              | inr before ↦ elim (matched.rested id a b x y before) [
-                | inl settled ↦ inl (
-                    coe 0 1
-                      (i.
-                        Settled setting Excused target
-                          (other_entry id me all (secrets id) differs i) a b)
-                      settled)
-                | inr rests ↦ inr rests
-              ]
-            ]
-          ]
-        ];
-        uses_less = record {
-          asked = λ resource. omega only (matched.uses_less.asked resource, it.asked resource);
-        };
-      }
+  pub is_next_too :
+      {e : ℕ → ℕ} {ut us : Usage} {threads : List Thread} {w : World} {b : State} (id : ℕ)
+      (operation : Builtin)
+      → Similar setting Excused target IsAsleep e ut us (running threads w) b
+      → is_asleep w id ≡ false
+      → calls_platform operation ≡ true
+      → IsNext (running threads w) id operation
+      → IsNext b id operation
+  is_next_too id operation (both_running ts ss _ _ _ _ secrets matched _ _) awake calls is_next =
+      let (t, has_t, is) = next_thread _ operation is_next in
+      let (s, has_s) =
+        found_below ss id (omega only (index_in_bounds ts id t has_t, matched.same_count)) in
+      elim (matched.paired id t s has_t has_s) [
+        | inl it ↦
+            ap (λ found. bind found next_operation) has_s
+            ∙ same_operation (secrets id) t s operation it.aligned calls is
+        | inr never ↦ absurd (false≢true (sym awake ∙ never.0))
+      ]

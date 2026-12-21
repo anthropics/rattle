@@ -1,75 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Functions on an `Option`, and what a contract says of one.
+-- What one thread sees: its registers, its flags and memory.
 
-from RattleLanguage.Options use bind, is_some
-from std.Bool use Bool, false, not, true
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from RattleLanguage.Options use only_if, ◌>>=◌
+from RattleLemmas.Memory use
+    Permission, allowed, can_read, can_write, load_bytes, store_bytes, update
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-mod _ {A : Type 0} where
-  abbrev pub is_none : Option A → Bool
-  is_none it = not (is_some it)
+-- What differs from one instruction set to another.
+pub record Architecture : Type 1 where
+  pub Flags : Type 0
+  -- A memory operand, and the address that it names given the general registers.
+  pub Address : Type 0
+  pub address : (ℕ → ℕ) → Address → ℕ
+  -- The stack pointer's number, and how many bytes a call pushes.
+  pub sp : ℕ
+  pub pushed : ℕ
 
-  abbrev pub and_then : {B : Type 0} → (A → Option B) → Option A → Option B
-  and_then next it = bind it next
+-- The state without the program counter. Each bank of registers is a function of their numbers.
+pub record Core (I : Architecture) : Type 0 where
+  -- The general-purpose registers.
+  pub gpr : ℕ → ℕ
+  -- A vector register's low 128 bits, and the bits above those.
+  pub vec : ℕ → ℕ
+  pub high : ℕ → ℕ
+  -- The registers that select lanes.
+  pub mask : ℕ → ℕ
+  pub flags : I.Flags
+  -- Each byte of memory, and its permission.
+  pub mem : ℕ → ℕ
+  pub perm : ℕ → Permission
 
-  abbrev pub or_else : Option A → Option A → Option A
-  or_else (some a) _ = some a
-  or_else none other = other
+pub record State (I : Architecture) : Type 0 where
+  pub core : Core I
+  pub pc : ℕ
 
-  abbrev pub option_to_list : Option A → List A
-  option_to_list (some a) = [ a ]
-  option_to_list none = []
+mod _ {I : Architecture} where
+  abbrev pub at : (pc : ℕ) → Core I → State I
+  at pc core = record { core = core; pc = pc }
 
-  abbrev pub option_eq : (A → A → Bool) → Option A → Option A → Bool
-  option_eq equal (some a) (some b) = equal a b
-  option_eq _ none none = true
-  option_eq _ _ _ = false
+  -- Registers and bytes are in range. The sizes of `high` and `mask` depend on the processor, so an
+  -- instruction must truncate what it reads from those.
+  abbrev pub IsWellFormed : Core I → Type 0
+  IsWellFormed core =
+      ((register : ℕ) → core.gpr register < 2 ^ 64)
+      × ((register : ℕ) → core.vec register < 2 ^ 128)
+      × ((address : ℕ) → core.mem address < 256)
 
-abbrev pub map_or {ℓ} : {A : Type 0} {B : Type ℓ} → (A → B) → Option A → (default : B) → B
-map_or f (some a) _ = f a
-map_or _ none default = default
+  -- What every instruction preserves.
+  abbrev pub Kept : (before after : Core I) → Type 0
+  Kept before after = (after.perm ≡ before.perm) × IsWellFormed after
 
--- ## Whether there is a value
+  -- ## Registers
 
-abbrev pub IsSome : {A : Type 0} → Option A → Type 0
-IsSome it = is_some it ≡ true
+  abbrev pub set_gpr : Core I → (register value : ℕ) → Core I
+  set_gpr core register value = record core { gpr = update core.gpr register value }
 
-abbrev pub IsNone : {A : Type 0} → Option A → Type 0
-IsNone it = is_some it ≡ false
+  -- Writing the low 128 bits clears the rest.
+  abbrev pub set_vec : Core I → (register value : ℕ) → Core I
+  set_vec core register value = record core {
+    vec = update core.vec register value;
+    high = update core.high register 0;
+  }
 
-abbrev pub IsSomeAnd : {A : Type 0} → Option A → (A → Type 0) → Type 0
-IsSomeAnd (some a) Fact = Fact a
-IsSomeAnd none _ = ⊥
+  abbrev pub set_whole : Core I → (register value : ℕ) → Core I
+  set_whole core register value = record core {
+    vec = update core.vec register (value % 2 ^ 128);
+    high = update core.high register (value / 2 ^ 128);
+  }
 
--- ## A fact for each case
+  abbrev pub set_high : Core I → (ℕ → ℕ) → Core I
+  set_high core high = record core { high = high }
 
--- `If` passes the value to the fact and `On` doesn't.
--- Unlike `IsSomeAnd`, both hold in the other case.
-mod _ {ℓ} {A : Type 0} where
-  abbrev pub MatchOption : Option A → (Absent : Type ℓ) (Present : A → Type ℓ) → Type ℓ
-  MatchOption none Absent _ = Absent
-  MatchOption (some a) _ Present = Present a
+  abbrev pub set_mask : Core I → (register value : ℕ) → Core I
+  set_mask core register value = record core { mask = update core.mask register value }
 
-  abbrev pub IfSome : Option A → (A → Type ℓ) → Type ℓ
-  IfSome it Fact = MatchOption it (Unit {ℓ}) Fact
+  abbrev pub set_flags : Core I → I.Flags → Core I
+  set_flags core flags = record core { flags = flags }
 
-  abbrev pub OnSome : Option A → Type ℓ → Type ℓ
-  OnSome it Fact = IfSome it λ _. Fact
+  -- The low `size` bytes of a vector register.
+  abbrev pub get_whole : Core I → (register size : ℕ) → ℕ
+  get_whole core register size = (core.vec register + 2 ^ 128 * core.high register) % 256 ^ size
 
-  abbrev pub OnNone : Option A → Type ℓ → Type ℓ
-  OnNone it Fact = MatchOption it Fact λ _. Unit {ℓ}
+  -- ## Memory, where `none` is a fault
 
-  -- This says what `IfSome` does, but can be applied without splitting the option.
-  abbrev pub ForSome : Option A → (A → Type ℓ) → Type ℓ
-  ForSome it Fact = (a : A) → it ≡ some a → Fact a
+  abbrev pub set_mem : Core I → (ℕ → ℕ) → Core I
+  set_mem core memory = record core { mem = memory }
 
--- ## Comparing two steps that may fail
+  abbrev pub load : Core I → (size address : ℕ) → Option ℕ
+  load core size address =
+      only_if (allowed can_read core.perm size address) (load_bytes core.mem size address)
 
--- If the first succeeds, so does the second, with a related result.
-abbrev pub Simulated : {A B : Type 0} → (A → B → Type 0) → Option A → Option B → Type 0
-Simulated _ none _ = Unit {0}
-Simulated Related (some a) other = IsSomeAnd other (Related a)
+  abbrev pub store : Core I → (size address value : ℕ) → Option (Core I)
+  store core size address value =
+      only_if (allowed can_write core.perm size address)
+        (set_mem core (store_bytes core.mem size address value))
+
+  -- These move lanes of `size` bytes, the lowest first. A lane with no address is skipped, and
+  -- reads as zero.
+  unfoldable pub load_lanes : Core I → (size : ℕ) → List (Option ℕ) → Option ℕ
+  load_lanes _ _ [] = some 0
+  load_lanes core size (none ∷ rest) =
+      load_lanes core size rest >>= λ above. some (256 ^ size * above)
+  load_lanes core size (some address ∷ rest) = load core size address >>= λ lane.
+      load_lanes core size rest >>= λ above. some (lane + 256 ^ size * above)
+
+  unfoldable pub store_lanes : Core I → (size : ℕ) → List (Option ℕ) → (value : ℕ) → Option (Core I)
+  store_lanes core _ [] _ = some core
+  store_lanes core size (none ∷ rest) value = store_lanes core size rest (value / 256 ^ size)
+  store_lanes core size (some address ∷ rest) value =
+      store core size address value >>= λ next. store_lanes next size rest (value / 256 ^ size)

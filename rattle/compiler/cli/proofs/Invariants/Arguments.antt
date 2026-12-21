@@ -2,9 +2,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Arguments {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Disk {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.cli.crate.given {𝓁} as goal
 
-abbrev pub arguments-impl-Arguments-a-parse : goal.arguments-impl-Arguments-a-parse-given {0}
-arguments-impl-Arguments-a-parse = record { loop-words = λ now. Unit }
+abbrev pub disk-write_executable : goal.disk-write_executable-given
+disk-write_executable = record { File-ghosts = record { allows = λ _ _. Unit } }

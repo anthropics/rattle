@@ -1,97 +1,82 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Small facts on the floats that a format holds.
-
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit
-from RattleFloats.Ieee use Float, binary64, down, fin, fits, le, lt, up
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.FloatOps use abs_val, le_iff, lt_iff
-from RattleFloats.Proofs.Patterns use Good_in_range
-from RattleFloats.Solve.Rat use atom, follows, lin
-from RattleFloats.Value use largest, val
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleSep.Proofs.Ieee.Fits use down_pos, up_pos
-from RattleTriples.Tests use T
+-- Polynomials by their coefficients, the lowest first.
+from reals.Field.CompleteField use OrderedField, abs, operations, rat, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌
+from reals.Field.FieldLaws use rat-add, rat-mul, ≤_refl
+from reals.Field.RatField use rat-abs, rat-sub, ℚ_field
+from reals.Field.Size use ≤±-abs, ≤±-add, ≤±-mul, ≤±_self
+from reals.Field.Solve use algebra, alike, fold-rat, over, reify, ring
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use abs, computes, nat, neg, ℚ, 𝟘, ◌*◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use //-mul, leb→≤, nat_reflects, ≤→leb
-from std.Bool use Bool, false, true
-from std.Path use ap, refl, subst, sym, ◌≡◌
+from reals.Rational.Rat use ℚ
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub is_true : (b : Bool) → T b → b ≡ true
-is_true true _ = refl
-is_true false never = absurd never
+abbrev pub horner_ℚ : List ℚ → ℚ → ℚ
+horner_ℚ [] x = Q.𝟘
+horner_ℚ (c ∷ cs) x = Q.◌+◌ c (Q.◌*◌ x (horner_ℚ cs x))
 
-pub is_false : (b : Bool) → ¬ T b → b ≡ false
-is_false true never = absurd (never tt)
-is_false false _ = refl
+abbrev pub sizes : List ℚ → List ℚ
+sizes [] = []
+sizes (c ∷ cs) = Q.abs c ∷ sizes cs
 
-pub zero_exponent : (s : Bool) (e : ℤ) → T (fits binary64 (fin s 0 e)) → e ≡ pos 0
-unfolding fits
-zero_exponent s (pos zero) _ = refl
-zero_exponent s (pos (suc k)) h =
-    absurd (go (2 ^ k) (native.Nat.pow-suc 2 k) (RattleSep.Proofs.Ieee.Numbers.eqb→eq _ _ h))
-  where
-    go : (a : ℕ) → 2 ^ suc k ≡ N.◌*◌ a 2 → N.◌*◌ (2 ^ suc k) 1 ≡ 1 → ⊥
-    go a p q = omega
-zero_exponent s (negsuc k) h =
-    absurd (go (2 ^ k) (native.Nat.pow-suc 2 k) (RattleSep.Proofs.Ieee.Numbers.eqb→eq _ _ h))
-  where
-    go : (a : ℕ) → 2 ^ suc k ≡ N.◌*◌ a 2 → N.◌*◌ 1 (2 ^ suc k) ≡ 1 → ⊥
-    go a p q = omega
+-- the differences of the coefficients
+abbrev pub differences : List ℚ → List ℚ → List ℚ
+differences [] [] = []
+differences [] (d ∷ ds) = Q.◌-◌ Q.𝟘 d ∷ differences [] ds
+differences (c ∷ cs) [] = Q.◌-◌ c Q.𝟘 ∷ differences cs []
+differences (c ∷ cs) (d ∷ ds) = Q.◌-◌ c d ∷ differences cs ds
 
-pub size_fits : (s : Bool) (m : ℕ) (e : ℤ) → T (fits binary64 (fin s m e)) → Good (fin false m e)
-unfolding fits
-size_fits s zero e h = (tt, h)
-size_fits s (suc m) e h = (tt, h)
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  abbrev pub horner : List ℚ → R → R
+  horner [] x = 𝟘
+  horner (c ∷ cs) x = rat c + x * horner cs x
 
-pub size_val : (s : Bool) (m : ℕ) (e : ℤ) → abs (val (fin s m e)) ≡ val (fin false m e)
-size_val s m e = sym (abs_val (fin s m e) tt).1
+  pub rat-horner : (cs : List ℚ) (q : ℚ) → rat {R = R} (horner_ℚ cs q) ≡ horner cs (rat q)
+  rat-horner [] q = refl
+  rat-horner (c ∷ cs) q =
+      rat-add _ _ ∙ ap (λ w. rat c + w) (rat-mul _ _ ∙ ap (λ w. rat q * w) (rat-horner cs q))
 
-pub size_pos : (m : ℕ) (e : ℤ) → 𝟘 < val (fin false (suc m) e)
-unfolding val
-size_pos m e h =
-    let whole = //-mul (N.◌*◌ (suc m) (up e)) (down e) (down_pos e) in
-    let none : nat (N.◌*◌ (suc m) (up e)) ≤ nat 0 =
-      subst (λ z. z ≤ nat 0) whole (go _ _ h (reals.Rational.RatLaws.//_nonneg (down e) 1)) in
-    let small = nat_reflects _ _ none in
-    let large = native.Nat.mul-le-mul {n₁ = 1} {m₁ = 1} {n₂ = suc m} {m₂ = up e} omega (up_pos e) in
-    omega
-  where
-    go : (a b : ℚ) → a ≤ 𝟘 → 𝟘 ≤ b → a * b ≤ 𝟘
-    go a b h k = lin (RattleFloats.Solve.Rat.◌✕◌ h k) (reify atom) unfold follows in tt
+  rat_size : (c : ℚ) → rat {R = R} c ≤± rat (Q.abs c)
+  rat_size c =
+      let same : rat {R = R} (Q.abs c) ≡ abs (rat c) = unfold operations ℚ_field in rat-abs R c in
+      subst (λ w. rat {R = R} c ≤± w) (sym same) (≤±-abs (rat {R = R} c))
 
-pub val-negative : (m : ℕ) (e : ℤ) → val (fin true m e) ≡ neg (val (fin false m e))
-unfolding val
-val-negative m e = refl
+  rat_difference : (c d : ℚ) → rat {R = R} (Q.◌-◌ c d) ≡ rat c - rat d
+  unfolding operations ℚ_field
+  rat_difference = rat-sub R
 
-pub sign_is : (s : Bool) (m : ℕ) (e : ℤ) → Q.ltb (val (fin s (suc m) e)) 𝟘 ≡ s
-sign_is false m e =
-    ap std.Bool.not (is_true _ (≤→leb _ _ (reals.Rational.RatLaws.total _ _ (size_pos m e))))
-sign_is true m e = ap std.Bool.not (
-    is_false _ λ t. go _ (size_pos m e) (subst (λ z. 𝟘 ≤ z) (val-negative (suc m) e) (leb→≤ _ _ t)))
-  where
-    go : (a : ℚ) → 𝟘 < a → ¬ (𝟘 ≤ neg a)
-    go a h k = h (lin k (reify atom) unfold follows in tt)
+  pub horner_size : (cs : List ℚ) (x m : R) → x ≤± m → horner cs x ≤± horner (sizes cs) m
+  horner_size [] x m h = ≤±_self 𝟘 (≤_refl 𝟘)
+  horner_size (c ∷ cs) x m h = ≤±-add _ _ _ _ (rat_size c) (≤±-mul _ _ _ _ h (horner_size cs x m h))
 
-most_is : val (lit 0x7fefffffffffffff) ≡ largest binary64
-most_is =
-    reals.Rational.RatLaws.≤_antisymm _ _ (unfold val computes in tt) unfold val computes in tt
+  pub horner-differences :
+      (cs ds : List ℚ) (x : R) → horner (differences cs ds) x ≡ horner cs x - horner ds x
+  horner-differences [] [] x = none x
+    where
+      none : (x : R) → 𝟘 {R = R} ≡ 𝟘 - 𝟘
+      none = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
+  horner-differences [] (d ∷ ds) x =
+      rw (rat_difference Q.𝟘 d, horner-differences [] ds x) (right (rat d) x (horner ds x))
+    where
+      right : (d x q : R) → 𝟘 - d + x * (𝟘 - q) ≡ 𝟘 - (d + x * q)
+      right = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
+  horner-differences (c ∷ cs) [] x =
+      rw (rat_difference c Q.𝟘, horner-differences cs [] x) (left (rat c) x (horner cs x))
+    where
+      left : (c x p : R) → c - 𝟘 + x * (p - 𝟘) ≡ c + x * p - 𝟘
+      left = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
+  horner-differences (c ∷ cs) (d ∷ ds) x =
+      rw (rat_difference c d, horner-differences cs ds x)
+        (both (rat c) (rat d) x (horner cs x) (horner ds x))
+    where
+      both : (c d x p q : R) → c - d + x * (p - q) ≡ c + x * p - (d + x * q)
+      both = over (algebra R) 5 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
 
-pub at_most_largest : (x : Float) → Good x → le x (lit 0x7fefffffffffffff) ≡ true
-at_most_largest x g =
-    is_true _ ((le_iff x _ g.0 tt).1 (subst (λ z. val x ≤ z) (sym most_is) (Good_in_range x g).1))
-
-pub not_above_largest : (x : Float) → Good x → lt (lit 0x7fefffffffffffff) x ≡ false
-not_above_largest x g =
-    is_false _
-      λ t. (lt_iff _ x tt g.0).0 t (subst (λ z. val x ≤ z) (sym most_is) (Good_in_range x g).1)
-
-pub zero_val : val (lit 0) ≡ 𝟘
-zero_val = RattleFloats.Proofs.FloatOps.val-zero false (pos 0)
-
-pub above_zero : (x : Float) → Good x → 𝟘 < val x → lt (lit 0) x ≡ true
-above_zero x g h = is_true _ ((lt_iff _ x tt g.0).1 (subst (λ z. z < val x) (sym zero_val) h))
+  -- what a change of the coefficients does
+  pub horner_near : (cs ds : List ℚ) (x m : R)
+      → x ≤± m
+      → horner cs x - horner ds x ≤± horner (sizes (differences cs ds)) m
+  horner_near cs ds x m h =
+      subst (λ w. w ≤± horner (sizes (differences cs ds)) m) (horner-differences cs ds x)
+        (horner_size _ x m h)

@@ -3,247 +3,286 @@
 -- Authors: Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Darts in graphs
+-- # Degree-sum formula and handshaking lemma
 --
--- A `SimpleGraph.Dart` or half-edge or bond in a graph is an ordered pair of adjacent vertices,
--- regarded as an oriented edge. This file defines darts and proves some of their basic properties.
+-- The degree-sum formula is that the sum of the degrees of the vertices in
+-- a finite graph is equal to twice the number of edges.  The handshaking lemma,
+-- a corollary, is that the number of odd-degree vertices is even.
+--
+-- ## Main definitions
+--
+-- - `SimpleGraph.sum-degrees-eq_twice_card-edges` is the degree-sum formula.
+-- - `SimpleGraph.Even-card-Odd-degree-vertices` is the handshaking lemma.
+-- - `SimpleGraph.Odd-card-Odd-degree-vertices-ne` is that the number of odd-degree
+--   vertices different from a given odd-degree vertex is odd.
+-- - `SimpleGraph.exists_ne-Odd-degree_of_exists_Odd-degree` is that the existence of an
+--   odd-degree vertex implies the existence of another one.
+--
+-- ## Implementation notes
+--
+-- We give a combinatorial proof by using the facts that (1) the map from
+-- darts to vertices is such that each fiber has cardinality the degree
+-- of the corresponding vertex and that (2) the map from darts to edges is 2-to-1.
+--
+-- ## Tags
+--
+-- simple graphs, sums, degree-sum formula, handshaking lemma
 
+from mathlib.Algebra.Group.Even use Even
+use mathlib.Algebra.Group.Even.Even
+from mathlib.Algebra.Ring.Parity use Nat-decidable_pred_odd, Odd, Oddᵖ
+use mathlib.Algebra.Ring.Parity.Odd
+from mathlib.Base.Codes use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Core.Subtype
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Combinatorics.SimpleGraph as Up
+from mathlib.Combinatorics.SimpleGraph.Basic use
+    SimpleGraph, SimpleGraph-fintype_edge_set, SimpleGraph-neighbor_set-mem_decidable
+from mathlib.Combinatorics.SimpleGraph.Dart use
+    SimpleGraph-Dart-coded, SimpleGraph-Dart-decidable_eq, SimpleGraph-Dart-fintype
+from mathlib.Combinatorics.SimpleGraph.Finite use SimpleGraph-decidable_pred_mem_set_support
 use mathlib.Core.Data.Function.Function
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Prod.Prod
-use mathlib.Core.Prelude.Decidable
-use mathlib.Data.Fintype.OfMap.Fintype
-from mathlib.Data.Fintype.Sigma use Sigma-fintype
-from mathlib.Data.Sym.Sym2 use Sym2, s⟨◌，◌⟩
+use mathlib.Core.Prelude.And
+from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
+from mathlib.Data.Finset.Sym use Sym2-fintype
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
+use mathlib.Data.Fintype.Sets.Set
+use mathlib.Data.Set.Basic.SetCoe
+from mathlib.Data.Sym.Sym2 use Sym2, Sym2-decidable_eq
 use mathlib.Data.Sym.Sym2.Sym2
-from mathlib.Instances.Parts.Ring use basics, complete_lattices, graphs, sets
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Involutive
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+use mathlib.Data.ZMod.Basic.ZMod
+from mathlib.Data.ZMod.Defs use ZMod-coded, ZMod-comm_ring, ZMod-decidable_eq
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
 use mathlib.Order.Hom.Basic.OrderEmbedding
 use mathlib.Order.RelIso.Basic.RelEmbedding
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-add_monoid_with_one, Nat-comm_semiring,
+    Nat-has_add, Nat-has_lt, Nat-has_mul, Nat-has_sub, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one,
+    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, distrib_of_semiring, left_eq-add,
+    mul-one, mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, nsmul-eq-mul,
+    zero-mul, ℕ↑, ∑∈, #◌, ∑◌
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, ap₂, by_fields, dec, enc, fun_ext, in_all, in_eq, in_refl, obtain₂,
-    out_false, refl, subst, Ω, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+    Coded, El-coded, El-encodes, El-mere, Quot-coded, U-coded, ap, dec, enc, iff_by, in_all, in_and,
+    in_eq, logic, obtain, obtain₂, out_eq, refl, subst, suc, sym, witness₂, zero, ×_encodes,
+    Π_encodes, Σ_coded, ℕ, →_encodes, ↔_mpr, ∃, ∥∥₁_mere, ≡_encodes, ⊥_encodes, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≢ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Decidable, DecidableEq, DecidableRel, Fintype, Injective, Involutive, Nontrivial,
-    Prod-decidable_eq, Set, Sigma, Subtype-fintype, dite, exists_pair-ne, ne_of_apply_ne, ⊤, ◌∘◌,
-    （◌，◌）
+    And-decidable, DecidableEq, DecidableRel, Finset-set_like, Finset-set_like-coe, Fintype,
+    Not-decidable, Set, Set-Elem-sort, Set-has_membership, SetLike-has_membership, Subtype-fintype,
+    classical_eq, ♯◌, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
+from mathlib.Solve.Omega use nat_arith
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-use std.Logic.Or
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      card-eq-sum-card_fiberwise, sum-add-sum-compl, sum-const, sum-const_nat, sum-eq-zero,
+      sum-filter-ne-zero, sum_congr
+  pub from mathlib.Data.Finset.Basic.Finset use filter-ne'
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use mem-compl
+  pub from mathlib.Data.Finset.Card.Finset use
+      card-erase_of_mem, card-image_of_Injective, card-insert_of_not_mem, card-pos, card-singleton,
+      card_bij'
+  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe
+  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-filter, filter_congr, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, mem-singleton
+  pub from mathlib.Data.Fintype.Card.Finset use card-univ
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-filter-univ, mem-univ, univ
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
+
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use univ
+  pub from mathlib.Data.Set.Operations.MapsTo use fold
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use ind
+
 pub mod SimpleGraph where
   pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      Adj-ne, Adj-symm, edge_set, irrefl, mem-neighbor_set
+      edge_set, fintype_edge_set, support
+  pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph use
+      Dart, dart_of_neighbor_set-Injective
+  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
+      card-neighbor_set-eq-degree, degree, degree-eq-zero_iff_not_mem-support, edge_finset,
+      mem-edge_finset
   unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
       edge_set_embedding, neighbor_set
-
-pub mod SimpleGraph where
-  -- A `Dart` is an oriented edge, implemented as an ordered pair of adjacent vertices.
-  -- This terminology comes from combinatorial maps, and they are also known as "half-edges"
-  -- or "bonds."
-  pub record Dart {ℓ} {V : Type ℓ} (G : SimpleGraph V) : Type ℓ where
-    pub to_prod : V × V
-    pub adj' : SimpleGraph-Adj G to_prod.0 to_prod.1
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph use dart_of_neighbor_set
 
   pub mod Dart where
-    instance abbrev pub coded {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} → Coded (Dart G)
-    coded =
-        by_fields (_ × _) (λ s. (s.to_prod, s.adj')) (λ t. record { to_prod = t.0; adj' = t.1 })
-          λ _. Id.refl
+    pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use
+        adj, edge-eq_iff, edge-mem, symm, symm_ne
+    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use edge
 
-    abbrev pub mk {ℓ} :
-        {V : Type ℓ} {G : SimpleGraph V} (to_prod : V × V)
-        (adj : SimpleGraph-Adj G to_prod.0 to_prod.1)
-        → Dart G
-    mk to_prod adj = record { to_prod = to_prod; adj' = adj }
-
+pub mod SimpleGraph where
+  pub mod Dart where
     mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-      pub adj : {G : SimpleGraph V} (s : Dart G) → SimpleGraph-Adj G s.to_prod.0 s.to_prod.1
-      adj s = s.adj'
+      mod _ (G : SimpleGraph V) ⦃ftV : Fintype V⦄ where
+        mod _ ⦃dV : DecidableEq V⦄ ⦃dG : DecidableRel G.Adj⦄ (v : V) where
+          pub fst_fiber :
+              Finset.filter (λ d. d.to_prod.0 ≡ᵖ v) Finset.univ
+              ≡ Finset.image (dart_of_neighbor_set G v) Finset.univ
+          unfolding Set dart_of_neighbor_set neighbor_set ◌∈ᵖ◌
+          fst_fiber = Finset.ext λ d.
+              simp (Finset.mem-filter, Finset.mem-univ, Finset.mem-image, SetCoe.exists, logic)
+                (λ a. rw (← out_eq a) (witness₂ d.to_prod.1 d.adj' refl),
+                  λ a. obtain₂ a λ _ _ h. in_eq (d.to_prod.0 ≡⟨ (λ i. (sym h i).to_prod.0) ⟩ v ∎))
 
-      unfoldable pub decidable_eq-dec_eq :
-          ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} (x y : Dart G) → Decidable (x ≡ᵖ y)
-      decidable_eq-dec_eq {G} x y =
-          dite (x.to_prod ≡ᵖ y.to_prod)
-            (λ h.
-              Eq.ndrec
-                {motive = λ b.
-                  (b' : SimpleGraph-Adj G b.0 b.1)
-                  → Decidable (mk {G = G} x.to_prod x.adj' ≡ᵖ record { to_prod = b; adj' = b' })}
-                (λ _. Decidable.is_true in_refl) h y.adj')
-            λ h. Decidable.is_false λ n.
-              let to_prod_eq : x.to_prod ≡ y.to_prod = λ i.
-                (dec
-                  {P = mk {G = G} x.to_prod x.adj' ≡ record { to_prod = y.to_prod; adj' = y.adj' }}
-                  n i).to_prod in
-              out_false (h ⬝ in_eq to_prod_eq)
+          pub fst_fiber_card-eq-degree :
+              ♯ (Finset.filter (λ (d : Dart G). d.to_prod.0 ≡ᵖ v) Finset.univ) ≡ degree G v
+          fst_fiber_card-eq-degree = rw (fst_fiber,
+              Finset.card-image_of_Injective Finset.univ (dart_of_neighbor_set-Injective G v),
+              Finset.card-univ, card-neighbor_set-eq-degree)
 
-      instance abbrev pub decidable_eq :
-          ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} → DecidableEq (Dart G)
-      decidable_eq = decidable_eq-dec_eq
+        pub card-eq-sum-degrees :
+            ⦃dG : DecidableRel G.Adj⦄ → Fintype.card (Dart G) ≡ ∑ λ (v : V). degree G v
+        card-eq-sum-degrees =
+            let instance dV = Classical.dec_eq V in
+            rw (← Finset.card-univ) (
+              Finset.card-eq-sum-card_fiberwise
+                (rw (Finset.coe-univ, Finset.coe-univ) (MapsTo.univ _ _))
+              ∙ Finset.sum_congr refl λ v _. fst_fiber_card-eq-degree v)
 
-      mod _ {G : SimpleGraph V} where
-        pub ext_iff : (d₁ d₂ : Dart G) → d₁ ≡ d₂ ↔ d₁.to_prod ≡ d₂.to_prod
-        ext_iff d₁ d₂ = (ap λ d. d.to_prod,
-            λ h.
-              subst (λ p. (a : SimpleGraph-Adj G p.0 p.1) → d₁ ≡ record { to_prod = p; adj' = a }) h
-                (λ a. refl) d₂.adj')
+      pub edge_fiber :
+          ⦃ftV : Fintype V⦄ ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} ⦃dG : DecidableRel G.Adj⦄
+          (d : Dart G)
+          → Finset.filter (λ d'. edge d' ≡ᵖ edge d) Finset.univ ≡ ｛ d ， symm d ｝ᶠ
+      edge_fiber d = Finset.ext λ d'. Iff.trans Finset.mem-filter (
+          Iff.trans (λ p. (edge-eq_iff d' d).0 (out_eq p.1),
+              λ q. (Finset.mem-univ d', in_eq ((edge-eq_iff d' d).1 q)))
+            (Iff.symm (Iff.trans Finset.mem-insert (Iff.or Iff.rfl Finset.mem-singleton))))
 
-        pub ext : (d₁ d₂ : Dart G) (h : d₁.to_prod ≡ d₂.to_prod) → d₁ ≡ d₂
-        ext d₁ d₂ h = (ext_iff d₁ d₂).1 h
+      mod _ (G : SimpleGraph V) ⦃ftV : Fintype V⦄ where
+        pub edge_fiber_card :
+            ⦃dV : DecidableEq V⦄ ⦃dG : DecidableRel G.Adj⦄ (e : Sym2 V) (h : e ∈ edge_set G)
+            → ♯ (Finset.filter (λ (d : Dart G). edge d ≡ᵖ e) Finset.univ) ≡ 2
+        unfolding DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff
+            RelEmbedding.of_map_rel_iff Set edge edge_set_embedding Sym2.from_rel Sym2.lift ◌∈ᵖ◌
+        edge_fiber_card e h = out_eq (
+            Quot.ind
+              {β = λ e.
+                e ∈ᵖ edge_set G →ᵖ (♯ Finset.filter (λ (d : Dart G). edge d ≡ᵖ e) Finset.univ) ≡ᵖ 2}
+              (λ a. in_all λ h.
+                let d : Dart G = record { to_prod = a; adj' = h } in
+                let c : ♯ ｛ d ， symm d ｝ᶠ ≡ 2 =
+                  rw
+                    (Finset.card-insert_of_not_mem
+                        (simp Finset.mem-singleton (Ne.symm (symm_ne d))),
+                      Finset.card-singleton) in
+                in_eq (ap (λ s. ♯ s) (edge_fiber d) ∙ c))
+              e
+            ⬝ h)
 
-        pub fst-ne-snd : (d : Dart G) → d.to_prod.0 ≢ d.to_prod.1
-        fst-ne-snd d h = irrefl G (subst (λ x. SimpleGraph-Adj G x d.to_prod.1) h d.adj')
+        pub card-eq_twice_card-edges :
+            ⦃dG : DecidableRel G.Adj⦄ → Fintype.card (Dart G) ≡ 2 * ♯ (edge_finset G)
+        card-eq_twice_card-edges =
+            let l = fintype_edge_set G in
+            let instance q = classical_eq {α = V} in
+            rw (← Finset.card-univ {α = Dart G},
+              Finset.card-eq-sum-card_fiberwise {f = edge} (
+                MapsTo.fold
+                  λ d _. ↔_mpr Finset.mem-coe (↔_mpr (mem-edge_finset ⦃ftG = l⦄) (edge-mem d))),
+              ← mul_comm {G = ℕ} (♯ edge_finset G) 2,
+              Finset.sum-const_nat λ e h. edge_fiber_card e ((mem-edge_finset).0 h))
 
-        pub snd-ne-fst : (d : Dart G) → d.to_prod.1 ≢ d.to_prod.0
-        snd-ne-fst d h = irrefl G (subst (SimpleGraph-Adj G d.to_prod.0) h d.adj')
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃ftV : Fintype V⦄ where
+    -- The degree-sum formula.  This is also known as the handshaking lemma, which might
+    -- more specifically refer to `SimpleGraph.Even-card-Odd-degree-vertices`.
+    pub sum-degrees-eq_twice_card-edges :
+        ⦃dG : DecidableRel G.Adj⦄ → ∑ (λ (v : V). degree G v) ≡ 2 * ♯ (edge_finset G)
+    sum-degrees-eq_twice_card-edges =
+        sym (Dart.card-eq-sum-degrees G) ∙ Dart.card-eq_twice_card-edges G
 
-        pub to_prod-Injective : Injective λ (a : Dart G). a.to_prod
-        to_prod-Injective = Injective.fold ext
+    pub two-mul-card-edge_finset : ⦃dG : DecidableRel G.Adj⦄
+        → 2 * ♯ (edge_finset G) ≡ ♯ (Finset.filter (λ (x : V × V). G.Adj x.0 x.1) Finset.univ)
+    two-mul-card-edge_finset =
+        rw (← Dart.card-eq_twice_card-edges G, ← Finset.card-univ)
+          (Finset.card_bij' (λ d _. d.to_prod)
+            (λ xy hxy. record { to_prod = xy; adj' = dec (Finset.mem-filter.0 hxy).1 })
+            (λ a ha. Finset.mem-filter.1 (Finset.mem-univ _, enc (Dart.adj a)))
+            (λ a ha. Finset.mem-univ _) (λ a ha. refl) λ a ha. refl)
 
-      instance abbrev pub fintype :
-          ⦃ftV : Fintype V⦄ {G : SimpleGraph V} ⦃dG : DecidableRel G.Adj⦄ → Fintype (Dart G)
-      fintype {G} = Fintype.of_equiv (Sigma λ (v : V). ↥ neighbor_set G v) (
-          Equiv.mk
-            (λ s. record { to_prod = (s.fst, s.snd.0); adj' = (mem-neighbor_set _ _ _).0 s.snd.1 })
-            (λ d. Sigma.mk d.to_prod.0 (d.to_prod.1, (mem-neighbor_set _ _ _).1 d.adj'))
-            (in_all λ _. in_refl) (in_all λ _. in_refl))
+    -- The degree-sum formula only counting over the vertices that form edges.
+    --
+    -- See `sum-degrees-eq_twice_card-edges` for the general version.
+    pub sum-degrees-support-eq_twice_card-edges : ⦃dG : DecidableRel G.Adj⦄
+        → ∑∈ (Set.to_finset (support G)) (λ v. degree G v) ≡ 2 * ♯ (edge_finset G)
+    sum-degrees-support-eq_twice_card-edges =
+        let instance iV = classical_eq {α = V} in
+        rw (← Up.DegreeSum.SimpleGraph.sum-degrees-eq_twice_card-edges,
+            ← Finset.sum-add-sum-compl (Set.to_finset (support G)))
+          ((left_eq-add).1 (
+            Finset.sum-eq-zero λ v hv.
+              (degree-eq-zero_iff_not_mem-support G v).1
+                λ m. Finset.mem-compl.0 hv (Set.mem-to_finset.1 m)))
 
-    -- The edge associated to the dart.
-    unfoldable pub edge {ℓ} : {V : Type ℓ} {G : SimpleGraph V} (d : Dart G) → Sym2 V
-    edge d = s⟨ d.to_prod.0 ， d.to_prod.1 ⟩
+    -- The handshaking lemma.  See also `sum-degrees-eq_twice_card-edges`.
+    pub Even-card-Odd-degree-vertices : ⦃dG : DecidableRel G.Adj⦄
+        → Even (♯ (Finset.filter (λ (v : V). Oddᵖ (degree G v)) Finset.univ))
+    Even-card-Odd-degree-vertices =
+        let c = ♯ (edge_finset G) in
+        ZMod.nat_cast-eq-zero_iff_Even.0 (
+          sym (mul-one _)
+          ∙ sym (nsmul-eq-mul _ _)
+          ∙ sym (Finset.sum-const 𝟙)
+          ∙ Finset.sum_congr
+              (Finset.filter_congr λ (v : V) _. iff_by (sym ZMod.nat_cast-ne-zero_iff_Oddᵖ))
+              (λ v hv. sym (ZMod.nat_cast-eq-one_iff_Odd.1 (ZMod.nat_cast-ne-zero_iff_Odd.0 (dec
+                  ((Finset.mem-filter-univ v).0 hv)))))
+          ∙ Finset.sum-filter-ne-zero _
+          ∙ sym (Nat.cast-sum _ λ v. degree G v)
+          ∙ ap ℕ↑ sum-degrees-eq_twice_card-edges
+          ∙ Nat.cast-mul 2 c
+          ∙ ap (◌* ℕ↑ c) (ZMod.nat_cast_self 2)
+          ∙ zero-mul _)
 
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-      pub edge-mk : {p : V × V} (h : SimpleGraph-Adj G p.0 p.1)
-          → edge {G = G} (SimpleGraph.Dart.mk p h) ≡ s⟨ p.0 ， p.1 ⟩
-      unfolding edge
-      edge-mk h = refl
+    pub Odd-card-Odd-degree-vertices-ne :
+        ⦃dV : DecidableEq V⦄ ⦃dG : DecidableRel G.Adj⦄ (v : V) (h : Odd (degree G v))
+        → Odd (♯ (Finset.filter (λ (w : V). w ≢ᵖ v ∧ᵖ Oddᵖ (degree G w)) Finset.univ))
+    Odd-card-Odd-degree-vertices-ne v h = obtain (Even.unfold Even-card-Odd-degree-vertices) λ k hg.
+        let m : v ∈ Finset.filter (λ w. Oddᵖ (degree G w)) Finset.univ =
+          (Finset.mem-filter-univ v).1 h in
+        let hk : 0 < k + k = rw (← hg) (Finset.card-pos.1 (Finset.Nonempty.fold (∣ (v, m) ∣₁))) in
+        rw
+          (Finset.filter_congr ⦃dp = λ _. And.decidable⦄ ⦃dq = λ _. And.decidable⦄
+              λ _ _. (λ a. in_and (a ⬝₁) (a ⬝₀), λ a. in_and (a ⬝₁) (a ⬝₀)),
+            ← Finset.filter-filter (λ w. Oddᵖ (degree G w)) (◌≢ᵖ v) Finset.univ,
+            Finset.filter-ne' (Finset.filter (λ w. Oddᵖ (degree G w)) Finset.univ) v,
+            Finset.card-erase_of_mem m, hg)
+          (Odd.fold (∣ (k - 1, ar k hk) ∣₁))
+      where
+        ar : (n : ℕ) → 0 < n + n → n + n - 1 ≡ # 2 * (n - 1) + 𝟙
+        ar zero p = omega (nat_arith, p)
+        ar (suc n) _ = omega nat_arith
 
-      pub edge-mem : (d : Dart G) → edge d ∈ edge_set G
-      unfolding DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff
-          RelEmbedding.of_map_rel_iff Set edge edge_set_embedding Sym2.from_rel Sym2.lift ◌∈ᵖ◌
-      edge-mem d = d.adj'
-
-      -- The dart with reversed orientation from a given dart.
-      unfoldable pub symm : (d : Dart G) → Dart G
-      symm d = record { to_prod = Prod.swap d.to_prod; adj' = Adj-symm {G = G} d.adj' }
-
-      pub symm_to_prod : (d : Dart G) → (symm d).to_prod ≡ Prod.swap d.to_prod
-      unfolding symm
-      symm_to_prod d = refl
-
-      pub symm_mk : {p : V × V} (h : SimpleGraph-Adj G p.0 p.1)
-          → symm (SimpleGraph.Dart.mk p h) ≡ SimpleGraph.Dart.mk (Prod.swap p) (Adj-symm {G = G} h)
-      unfolding symm
-      symm_mk h = refl
-
-      pub edge_symm : (d : Dart G) → edge (symm d) ≡ edge d
-      unfolding edge symm
-      edge_symm d = Sym2.eq-swap
-
-      pub edge-comp_symm : edge ∘ symm ≡ edge
-      edge-comp_symm = fun_ext edge_symm
-
-      pub symm_symm : (d : Dart G) → symm (symm d) ≡ d
-      unfolding symm
-      symm_symm d = ext _ _ (Prod.swap-swap d.to_prod)
-
-      pub symm_Involutive : Involutive symm
-      symm_Involutive = Involutive.fold symm_symm
-
-      pub symm_ne : (d : Dart G) → symm d ≢ d
-      unfolding symm
-      symm_ne d = ne_of_apply_ne (λ e. e.to_prod.1) (Adj-ne {G = G} d.adj')
-
-      pub edge-eq_iff : (d₁ d₂ : Dart G) → edge d₁ ≡ edge d₂ ↔ d₁ ≡ d₂ ∨₁ d₁ ≡ symm d₂
-      unfolding edge symm
-      edge-eq_iff d₁ d₂ = (λ h. Or.imp (ext d₂) (ext (symm d₂)) (Sym2.Rel.iff'.0 (Sym2.eq.0 h)),
-          λ h. Sym2.eq.1 (Sym2.Rel.iff'.1 (Or.imp (ap λ d. d.to_prod) (ap λ d. d.to_prod) h)))
-        where
-          ext : (d : Dart G) → d₁.to_prod ≡ d.to_prod → d₁ ≡ d
-          ext d e =
-              subst (λ p. (h : SimpleGraph-Adj G p.0 p.1) → d₁ ≡ record { to_prod = p; adj' = h }) e
-                (λ h. refl) d.adj'
-
-      pub edge-eq-mk'_iff :
-          {d : Dart G} {u v : V} → edge d ≡ s⟨ u ， v ⟩ ↔ d.to_prod ≡ (u, v) ∨₁ d.to_prod ≡ (v, u)
-      unfolding edge
-      edge-eq-mk'_iff = Iff.trans Sym2.eq Sym2.Rel.iff'
-
-      pub edge-eq-mk'_iff' : {d : Dart G} {u v : V}
-          → edge d ≡ s⟨ u ， v ⟩
-            ↔ d.to_prod.0 ≡ u × d.to_prod.1 ≡ v ∨₁ d.to_prod.0 ≡ v × d.to_prod.1 ≡ u
-      edge-eq-mk'_iff' = Iff.trans edge-eq-mk'_iff (
-          Iff.or (λ e. (ap (λ p. p.0) e, ap (λ p. p.1) e), λ h. ap₂ （◌，◌） h.0 h.1)
-            (λ e. (ap (λ p. p.0) e, ap (λ p. p.1) e), λ h. ap₂ （◌，◌） h.0 h.1))
-
-  from Dart use coded as Dart-coded, decidable_eq as Dart-decidable_eq, fintype as Dart-fintype
-
-  mod _ {ℓ} {V : Type ℓ} (G : SimpleGraph V) (d d' : Dart G) where
-    unfoldable pub DartAdjᵖ : Ω
-    DartAdjᵖ = d.to_prod.1 ≡ᵖ d'.to_prod.0
-
-    -- Two darts are said to be adjacent if they could be consecutive
-    -- darts in a walk -- that is, the first dart's second vertex is equal to
-    -- the second dart's first vertex.
-    abbrev pub DartAdj : Type 0
-    DartAdj = El DartAdjᵖ
-
-  pub mod DartAdj where
-    pub fold {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {d d' : Dart G}
-        (h : d.to_prod.1 ≡ d'.to_prod.0)
-        → DartAdj G d d'
-    unfolding DartAdjᵖ
-    fold h = in_eq h
-
-    pub «unfold» {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {d d' : Dart G} (h : DartAdj G d d')
-        → d.to_prod.1 ≡ d'.to_prod.0
-    unfolding DartAdjᵖ
-    «unfold» h = dec h
-
-  -- For a given vertex `v`, this is the bijective map from the neighbor set at `v` to the darts `d`
-  -- with `d.to_prod.0 ≡ v`.
-  unfoldable pub dart_of_neighbor_set {ℓ} :
-      {V : Type ℓ} (G : SimpleGraph V) (v : V) (w : ↥ (neighbor_set G v)) → Dart G
-  dart_of_neighbor_set G v w = record {
-    to_prod = (v, w.0);
-    adj' = unfold Set neighbor_set ◌∈ᵖ◌ in w.1;
-  }
-
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) (v : V) where
-    pub dart_of_neighbor_set-to_prod :
-        (w : ↥ (neighbor_set G v)) → (dart_of_neighbor_set G v w).to_prod ≡ (v, w.0)
-    unfolding dart_of_neighbor_set
-    dart_of_neighbor_set-to_prod w = refl
-
-    pub dart_of_neighbor_set-Injective : Injective (dart_of_neighbor_set G v)
-    unfolding dart_of_neighbor_set
-    dart_of_neighbor_set-Injective = Injective.fold λ a b h. Subtype.ext (ap (λ d. d.to_prod.1) h)
-
-  instance pub nonempty_dart_top {ℓ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃ntV : Nontrivial V⦄ → Nonempty (Dart {V = V} ⊤)
-  nonempty_dart_top {V} =
-      obtain₂ (exists_pair-ne V) λ v w h. Nonempty.intro (record { to_prod = (v, w); adj' = enc h })
-
-pub from SimpleGraph.Dart use
-    coded as SimpleGraph-Dart-coded, decidable_eq as SimpleGraph-Dart-decidable_eq,
-    fintype as SimpleGraph-Dart-fintype
-pub from SimpleGraph use nonempty_dart_top as SimpleGraph-nonempty_dart_top
-
--- ── rulesets
-pub ruleset simps = (SimpleGraph.Dart.adj, SimpleGraph.Dart.symm_symm,
-    SimpleGraph.Dart.symm_Involutive, SimpleGraph.Dart.snd-ne-fst, SimpleGraph.Dart.edge_symm,
-    SimpleGraph.Dart.edge-comp_symm, SimpleGraph.Dart.edge-mem,
-    SimpleGraph.dart_of_neighbor_set-to_prod, SimpleGraph.Dart.edge-mk,
-    SimpleGraph.Dart.symm_to_prod, SimpleGraph.Dart.fst-ne-snd, SimpleGraph.Dart.symm_mk)
+    pub exists_ne-Odd-degree_of_exists_Odd-degree :
+        ⦃dG : DecidableRel G.Adj⦄ (v : V) (h : Odd (degree G v))
+        → ∃ λ (w : V). w ≢ v × Odd (degree G w)
+    exists_ne-Odd-degree_of_exists_Odd-degree v h =
+        obtain (Odd.unfold (Odd-card-Odd-degree-vertices-ne ⦃dV = Classical.dec_eq V⦄ v h)) λ k hg.
+          obtain
+            (Finset.Nonempty.unfold (Finset.card-pos.0
+                (subst (λ n. 0 < n) (sym hg) (Nat.succ-pos (# 2 * k)))))
+            λ w hw. ∣ (w, dec ((Finset.mem-filter-univ ⦃dp = _⦄ w).0 hw)) ∣₁

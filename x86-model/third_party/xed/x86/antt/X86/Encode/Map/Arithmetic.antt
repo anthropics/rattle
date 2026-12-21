@@ -19,171 +19,88 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of arithmetic, logic and comparison.
+-- Forms of bit tests, scans, counts and fields, SETcc and CRC32.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Base.Bits.{Bits}
-use X86.Base.Size.{Size, Size16Up, Size16Up-bits, Size16Up-size, eqSize}
 use X86.Config.Feature
-use X86.Config.Feature.{bmi2}
-use X86.Decode.Head.{MandatoryPrefix}
-use X86.Decode.Head.MandatoryPrefix.{p66, pF2, pF3}
-use X86.Decode.Line.{WBit, vexOrApx}
-use X86.Decode.Line.When.{digit, has, mandatory, not64}
+use X86.Config.Feature.{Feature, apxNciNddNf, bmi1, bmi2, lzcnt, sse42}
+use X86.Decode.Head.MandatoryPrefix.{np, pF2, pF3}
+use X86.Decode.Line.{vexOrApx}
+use X86.Decode.Line.WBit.{wig}
+use X86.Decode.Line.When.{digit, has, mandatory, noRep}
 use X86.Encode.Field.{
-  byteImm, flagEffect, fullImm, gprDest, imm, imm8, nd, ndd, nddOperands, opSize, opSize32or64,
-  opSizeOrByte, opcodeReg, reg, regGpr, regSource, rm, rmOperands, rmSource, rmwDest, rmwOperands,
-  signedImm8, sources, unlocked, vvvvGpr,
+  cond, flagEffect, nd, opSize, opSize32or64, opSizeOrByte, regGpr, regSource, rm, rmGpr, rmwDest,
+  vvvvGpr,
 }
-use X86.Encode.Form.{Form, map4, onlyIf, op, promoted, vector}
-use X86.Encode.GeneralField.{dfv, wide}
+use X86.Encode.Form.{Form, map4, op, promoted, vector, vectorIf}
+use X86.Encode.GeneralField.{bitIndex}
 use X86.Encode.Operands.{Operands}
-use X86.Init.{List, Nat, [], addNat, mulNat, ◌*◌, ◌++◌, ◌+◌, ◌==◌, ◌∷◌}
-use X86.State.Regs.{Gpr, eqGpr}
-use X86.Syntax.General.{AdxOp, AluOp, Arithmetic, CarryOp, FlagEffect}
-use X86.Syntax.General.Adjusted.{difference, sum}
-use X86.Syntax.General.AluOp.{add, and, or, sub, xor}
-use X86.Syntax.General.Arithmetic.{
-  aad, aam, adx, alu, asciiAdjust, ccmp, cmp, ctest, decimalAdjust, div, imul, imulImm, imulzu, mul,
-  mulx, not, test, unary, withCarry,
+use X86.Init.{List, Nat, [], ◌++◌, ◌∷◌}
+use X86.Syntax.General.{BitOps, BlsOp, FlagEffect}
+use X86.Syntax.General.BitOps.{
+  andn, bextr, bitModify, bls, bt, bzhi, countZeros, crc32, pdep, pext, popcnt, scan, setcc,
+  setzucc,
 }
-use X86.Syntax.General.FlagEffect.{set}
-use X86.Syntax.General.Sign.{signed, unsigned}
-use X86.Syntax.General.UnaryOp.{dec, inc, neg}
-use X86.Syntax.Operand.{Reg, RegImm, RegMem, RegMemImm, RmwDest, TwoOperands}
-use X86.Syntax.Operand.Ndd.{inPlace}
+use X86.Syntax.General.BlsOp.{blsi, blsmsk, blsr}
+use X86.Syntax.General.BtOp.{btc, btr, bts}
+use X86.Syntax.General.FlagEffect.{keep, set}
+use X86.Syntax.Operand.Half.{high, low}
 
--- The place of an operation among ADD, OR, ADC, SBB, AND, SUB, XOR and CMP.
-unfoldable pub aluPlace : AluOp → Nat
-aluPlace add = 0
-aluPlace or = 1
-aluPlace and = 4
-aluPlace sub = 5
-aluPlace xor = 6
+-- `code` is the legacy opcode and `moved` the promoted one.
+unfoldable pub count : (code moved : Nat) (f : Feature) (x : List Operands) → FlagEffect → List Form
+count code moved f x set =
+    op code [ mandatory pF3, has f ] x ++ promoted moved [ has f ] (x ++ [ flagEffect set ])
+count code moved f x keep = promoted moved [ has f ] (x ++ [ flagEffect keep ])
 
-unfoldable pub carryPlace : CarryOp → Nat
-carryPlace CarryOp.adc = 2
-carryPlace CarryOp.sbb = 3
+unfoldable pub blsPlace : BlsOp → Nat
+blsPlace blsr = 1
+blsPlace blsmsk = 2
+blsPlace blsi = 3
 
-unfoldable pub withRax : (code : Nat) (sz : Size) → TwoOperands sz → List Form
-withRax code sz (TwoOperands.reg (Reg.low r) (RegMemImm.imm v)) =
-    onlyIf (r == Gpr.rax) (op code [] [ opSizeOrByte sz, imm sz v ])
-withRax code _ _ = []
-
-unfoldable pub toReg : (forms : List Operands → List Form) (sz : Size) → TwoOperands sz → List Form
-toReg forms sz (TwoOperands.reg left right) = forms [ opSizeOrByte sz, reg left, rmSource right ]
-toReg forms sz (TwoOperands.mem _ _) = []
-
--- `toRm` writes `x`, given how to write its right operand.
-unfoldable pub twoOperand :
-    (n : Nat) (sz : Size) (x : TwoOperands sz) (toRm : (RegImm sz → Operands) → Operands)
-    → List Form
-twoOperand n sz x toRm =
-    op (8 * n) [] [ opSizeOrByte sz, toRm regSource ]
-    ++ toReg (op (8 * n + 2) []) sz x
-    ++ wide (λ s. op 0x83 [ digit n ] [ opSize s, toRm byteImm ]) sz
-    ++ withRax (8 * n + 4) sz x
-    ++ op 0x80 [ digit n ] [ opSizeOrByte sz, toRm fullImm ]
-    ++ onlyIf (sz == Size.b8) (op 0x82 [ digit n, not64 ] [ toRm fullImm ])
-
-unfoldable pub promotedTwoOperand :
-    (n : Nat) (sz : Size) (x : TwoOperands sz) (rest : List Operands) → List Form
-promotedTwoOperand n sz x rest =
-    promoted (0x0400 + 8 * n) [] (opSizeOrByte sz ∷ rmOperands regSource x ∷ rest)
-    ++ toReg (λ parts. promoted (0x0402 + 8 * n) [] (parts ++ rest)) sz x
-    ++ wide (λ s. promoted 0x0483 [ digit n ] (opSize s ∷ rmOperands byteImm x ∷ rest)) sz
-    ++ promoted 0x0480 [ digit n ] (opSizeOrByte sz ∷ rmOperands fullImm x ∷ rest)
-
-unfoldable pub adxPrefix : AdxOp → MandatoryPrefix
-adxPrefix AdxOp.adcx = p66
-adxPrefix AdxOp.adox = pF3
-
-unfoldable pub countReg : (code : Nat) (sz : Size) → RmwDest sz → List Form
-countReg code sz (RmwDest.reg r) = wide (λ s. op code [ not64 ] [ opSize s, opcodeReg r ]) sz
-countReg code sz (RmwDest.mem _ _) = []
-
-unfoldable pub testRax : (sz : Size) → RegMem sz → RegImm sz → List Form
-testRax sz (RegMem.reg r) (RegImm.imm v) = withRax 0xA8 sz (TwoOperands.reg r (RegMemImm.imm v))
-testRax _ _ _ = []
-
-unfoldable pub legacyArithmetic : Arithmetic → List Form
-legacyArithmetic (alu o sz (inPlace x) set) =
-    twoOperand (aluPlace o) sz (unlocked x) λ y. rmwOperands y x
-legacyArithmetic (withCarry o sz (inPlace x)) =
-    twoOperand (carryPlace o) sz (unlocked x) λ y. rmwOperands y x
-legacyArithmetic (adx o sz (inPlace dst) src) =
-    op 0x0F38F6 [ mandatory (adxPrefix o), has Feature.adx ] [ opSize32or64 sz, regGpr dst, rm src ]
-legacyArithmetic (unary inc sz (inPlace dst) set) =
-    countReg 0x40 sz dst ++ op 0xFE [ digit 0 ] [ opSizeOrByte sz, rmwDest dst ]
-legacyArithmetic (unary dec sz (inPlace dst) set) =
-    countReg 0x48 sz dst ++ op 0xFE [ digit 1 ] [ opSizeOrByte sz, rmwDest dst ]
-legacyArithmetic (unary neg sz (inPlace dst) set) =
-    op 0xF6 [ digit 3 ] [ opSizeOrByte sz, rmwDest dst ]
-legacyArithmetic (not sz (inPlace dst)) = op 0xF6 [ digit 2 ] [ opSizeOrByte sz, rmwDest dst ]
-legacyArithmetic (cmp sz x) = twoOperand 7 sz x λ y. rmOperands y x
-legacyArithmetic (test sz left right) =
-    op 0x84 [] [ opSizeOrByte sz, rm left, regSource right ]
-    ++ testRax sz left right
-    ++ op 0xF6 [ digit 0 ] [ opSizeOrByte sz, rm left, fullImm right ]
-legacyArithmetic (mul unsigned sz src set) = op 0xF6 [ digit 4 ] [ opSizeOrByte sz, rm src ]
-legacyArithmetic (mul signed sz src set) = op 0xF6 [ digit 5 ] [ opSizeOrByte sz, rm src ]  -- IMUL
-legacyArithmetic (imul sz (inPlace dst) src set) = op 0x0FAF [] [ opSize sz, regGpr dst, rm src ]
-legacyArithmetic (imulImm sz dst src factor set) =
-    op 0x6B [] [ opSize sz, regGpr dst, rm src, signedImm8 (Size16Up-size sz) factor ]
-    ++ op 0x69 [] [ opSize sz, regGpr dst, rm src, imm (Size16Up-size sz) factor ]
-legacyArithmetic (mulx sz high low src) =
-    vector pF2 0x0F38F6 [ vexOrApx [ bmi2 ] WBit.wig ]
-      [ opSize32or64 sz, regGpr high, vvvvGpr low, rm src ]
-legacyArithmetic (div unsigned sz src set) = op 0xF6 [ digit 6 ] [ opSizeOrByte sz, rm src ]
-legacyArithmetic (div signed sz src set) = op 0xF6 [ digit 7 ] [ opSizeOrByte sz, rm src ]  -- IDIV
-legacyArithmetic (asciiAdjust sum) = op 0x37 [ not64 ] []  -- AAA
-legacyArithmetic (asciiAdjust difference) = op 0x3F [ not64 ] []  -- AAS
-legacyArithmetic (decimalAdjust sum) = op 0x27 [ not64 ] []  -- DAA
-legacyArithmetic (decimalAdjust difference) = op 0x2F [ not64 ] []  -- DAS
-legacyArithmetic (aam base) = op 0xD4 [ not64 ] [ imm8 base ]
-legacyArithmetic (aad base) = op 0xD5 [ not64 ] [ imm8 base ]
-legacyArithmetic _ = []
-
-unfoldable pub multiplyBy :
-    (sz : Size16Up) (x : List Operands) (factor : Bits (Size16Up-bits sz)) (e : FlagEffect)
-    → List Form
-multiplyBy sz x factor e =
-    promoted 0x046B [] (opSize sz ∷ x ++ [ signedImm8 (Size16Up-size sz) factor, flagEffect e ])
-    ++ promoted 0x0469 [] (opSize sz ∷ x ++ [ imm (Size16Up-size sz) factor, flagEffect e ])
-
-unfoldable pub promotedArithmetic : Arithmetic → List Form
-promotedArithmetic (alu o sz x e) =
-    promotedTwoOperand (aluPlace o) sz (sources x) [ nddOperands x, flagEffect e ]
-promotedArithmetic (withCarry o sz x) =
-    promotedTwoOperand (carryPlace o) sz (sources x) [ nddOperands x ]
-promotedArithmetic (adx o sz dst src) =
-    map4 0x0466 [ mandatory (adxPrefix o), has Feature.adx ]
-      [ opSize32or64 sz, gprDest dst, rm src ]
-promotedArithmetic (unary inc sz x e) =
-    promoted 0x04FE [ digit 0 ] [ opSizeOrByte sz, ndd rmwDest x, flagEffect e ]
-promotedArithmetic (unary dec sz x e) =
-    promoted 0x04FE [ digit 1 ] [ opSizeOrByte sz, ndd rmwDest x, flagEffect e ]
-promotedArithmetic (unary neg sz x e) =
-    promoted 0x04F6 [ digit 3 ] [ opSizeOrByte sz, ndd rmwDest x, flagEffect e ]
-promotedArithmetic (not sz x) = promoted 0x04F6 [ digit 2 ] [ opSizeOrByte sz, ndd rmwDest x ]
-promotedArithmetic (ccmp g sz x) = promotedTwoOperand 7 sz x [ dfv g ]
-promotedArithmetic (ctest g sz left right) =
-    promoted 0x0484 [] [ opSizeOrByte sz, rm left, regSource right, dfv g ]
-    ++ promoted 0x04F6 [ digit 0 ] [ opSizeOrByte sz, rm left, fullImm right, dfv g ]
-promotedArithmetic (mul unsigned sz src e) =
-    promoted 0x04F6 [ digit 4 ] [ opSizeOrByte sz, rm src, flagEffect e ]
-promotedArithmetic (mul signed sz src e) =
-    promoted 0x04F6 [ digit 5 ] [ opSizeOrByte sz, rm src, flagEffect e ]
-promotedArithmetic (imul sz dst src e) =
-    promoted 0x04AF [] [ opSize sz, gprDest dst, rm src, flagEffect e ]
-promotedArithmetic (imulImm sz dst src factor e) = multiplyBy sz [ regGpr dst, rm src ] factor e
-promotedArithmetic (imulzu dst src factor e) =
-    multiplyBy Size16Up.b16 [ nd, regGpr dst, rm src ] factor e
-promotedArithmetic (div unsigned sz src e) =
-    promoted 0x04F6 [ digit 6 ] [ opSizeOrByte sz, rm src, flagEffect e ]
-promotedArithmetic (div signed sz src e) =
-    promoted 0x04F6 [ digit 7 ] [ opSizeOrByte sz, rm src, flagEffect e ]
-promotedArithmetic _ = []
-
-unfoldable pub arithmeticForms : (i : Arithmetic) → List Form
-arithmeticForms i = legacyArithmetic i ++ promotedArithmetic i
+unfoldable pub bitOpsForms : BitOps → List Form
+bitOpsForms (bt sz base offset) =
+    op 0x0FA3 [] [ opSize sz, rm base, regSource offset ]
+    ++ op 0x0FBA [ digit 4 ] [ opSize sz, rm base, bitIndex offset ]
+bitOpsForms (bitModify bts sz base offset) =
+    op 0x0FAB [] [ opSize sz, rmwDest base, regSource offset ]
+    ++ op 0x0FBA [ digit 5 ] [ opSize sz, rmwDest base, bitIndex offset ]
+bitOpsForms (bitModify btr sz base offset) =
+    op 0x0FB3 [] [ opSize sz, rmwDest base, regSource offset ]
+    ++ op 0x0FBA [ digit 6 ] [ opSize sz, rmwDest base, bitIndex offset ]
+bitOpsForms (bitModify btc sz base offset) =
+    op 0x0FBA [ digit 7 ] [ opSize sz, rmwDest base, bitIndex offset ]
+    ++ op 0x0FBB [] [ opSize sz, rmwDest base, regSource offset ]
+bitOpsForms (scan low sz dst src) = op 0x0FBC [] [ opSize sz, regGpr dst, rm src ]  -- BSF
+bitOpsForms (scan high sz dst src) = op 0x0FBD [] [ opSize sz, regGpr dst, rm src ]  -- BSR
+bitOpsForms (countZeros low sz dst src e) =  -- TZCNT
+    count 0x0FBC 0x04F4 bmi1 [ opSize sz, regGpr dst, rm src ] e
+bitOpsForms (countZeros high sz dst src e) =  -- LZCNT
+    count 0x0FBD 0x04F5 lzcnt [ opSize sz, regGpr dst, rm src ] e
+bitOpsForms (popcnt sz dst src e) =
+    count 0x0FB8 0x0488 Feature.popcnt [ opSize sz, regGpr dst, rm src ] e
+bitOpsForms (bls o sz dst src e) =
+    vectorIf [ digit (blsPlace o) ] np 0x0F38F3 [ vexOrApx [ bmi1 ] wig ]
+      [ opSize32or64 sz, vvvvGpr dst, rm src, flagEffect e ]
+bitOpsForms (andn sz dst left right e) =
+    vector np 0x0F38F2 [ vexOrApx [ bmi1 ] wig ]
+      [ opSize32or64 sz, regGpr dst, vvvvGpr left, rm right, flagEffect e ]
+bitOpsForms (bextr sz dst src control e) =
+    vector np 0x0F38F7 [ vexOrApx [ bmi1 ] wig ]
+      [ opSize32or64 sz, regGpr dst, rm src, vvvvGpr control, flagEffect e ]
+bitOpsForms (bzhi sz dst src index e) =
+    vector np 0x0F38F5 [ vexOrApx [ bmi2 ] wig ]
+      [ opSize32or64 sz, regGpr dst, rm src, vvvvGpr index, flagEffect e ]
+bitOpsForms (pdep sz dst src mask) =
+    vector pF2 0x0F38F5 [ vexOrApx [ bmi2 ] wig ]
+      [ opSize32or64 sz, regGpr dst, vvvvGpr src, rm mask ]
+bitOpsForms (pext sz dst src mask) =
+    vector pF3 0x0F38F5 [ vexOrApx [ bmi2 ] wig ]
+      [ opSize32or64 sz, regGpr dst, vvvvGpr src, rm mask ]
+bitOpsForms (setcc c dst) =
+    op 0x0F90 [] [ cond c, rm dst ]
+    ++ map4 0x0440 [ mandatory pF2, has apxNciNddNf ] [ cond c, rm dst ]
+bitOpsForms (setzucc c dst) =
+    map4 0x0440 [ mandatory pF2, has apxNciNddNf ] [ nd, cond c, rmGpr dst ]
+bitOpsForms (crc32 sz dst src) =
+    let parts : List Operands = [ opSizeOrByte sz, regGpr dst, rm src ] in
+    op 0x0F38F0 [ mandatory pF2, has sse42 ] parts ++ map4 0x04F0 [ noRep, has sse42 ] parts

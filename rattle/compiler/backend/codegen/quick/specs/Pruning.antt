@@ -1,177 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `prune.rt` and `dead_ends.rt` mark and drop.
+-- What `compile_code` asks of a specializer, and ensures.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Deciding use Betters
-from Rattle.flat.specs.Passes.Pruning use IsDeadEnd, Opposes, is_idle, may_go
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use
-    builder-Builder as Builder, improve-dead_ends-DeadEnds as DeadEnds,
-    improve-prune-Pruner as Pruner
-from Rattle.flat_ir.specs.Program use is_jump_to, is_label, kind_at, nothing, op_at
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_stages.specs.Building use falls_through
-from RattleTables.Table use IsIn
-from native.Bool use ltb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
+from Rattle.flat.specs.TheConstants use
+    data-LARGEST_SPLIT as LARGEST_SPLIT, data-LARGEST_VECTOR as LARGEST_VECTOR
+from Rattle.flat.types use data-Form as Form, data-Type as Words-Type
+use Rattle.flat_ir.specs.Program as Flat
+from Rattle.flat_stages.specs.Stages use IsCodeFor, ReadsCode
+from Rattle.limits.specs.TheConstants use MAX_FIXED_VALUE_BYTES
+use Rattle.object.specs.Code as Object
+from Rattle.specializer.specs.Internal.Ready use IsReady
+from Rattle.specializer.specs.Internal.View use
+    Keeps, OwesCalls, OwesNoOther, code_of, reading_of, store_of
+from Rattle.specializer.specs.Types.Specializer use Specializer
+from Rattle.specializer.types use code-Code as Code
+from Rattle.x64_refinement.specs.Convention use type_size
+from RattleDenotation.Program use Program
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use Function
+from RattleLanguage.Types use Concrete, Declarations, array_of, scalar, simd_of
+from RattleSpecializer.Meaning use IsCodeOf
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub is_marked : List Bool → (index : ℕ) → Bool
-is_marked marks index = get_or marks index false
+-- A vector, or an array that may be read as one.
+abbrev pub has_lanes : Concrete → Bool
+has_lanes (simd_of _ _) = true
+has_lanes (array_of _ count) = leb 16 count
+has_lanes _ = false
 
-abbrev pub IsEntered : (aimed : List Bool) → Op → Bool → Type 0
-IsEntered aimed op is =
-    (op.kind ≡ Kind.Label → is ≡ is_marked aimed op.c) × (op.kind ≡ Kind.Loop → is ≡ true)
+-- `wide` says whether the function works on vectors.
+abbrev pub form_of : (wide : Bool) → Concrete → (size : ℕ) → Form
+form_of _ (scalar Mir.bool) _ = Form.Bool
+form_of _ (scalar (Mir.int Mir.i8)) _ = Form.Signed
+form_of _ (scalar (Mir.int Mir.i16)) _ = Form.Signed
+form_of _ (scalar (Mir.int Mir.i32)) _ = Form.Signed
+form_of _ (scalar (Mir.int Mir.i64)) _ = Form.Signed
+form_of _ (scalar (Mir.int Mir.u128)) _ = Form.Words
+form_of _ (scalar (Mir.int Mir.i128)) _ = Form.Words
+form_of _ (scalar (Mir.float _)) _ = Form.Float
+form_of _ (scalar (Mir.maybe_nan _)) _ = Form.Float
+form_of _ (scalar Mir.unit) _ = Form.Words
+form_of _ (scalar _) _ = Form.Unsigned
+form_of wide own size =
+    cond (leb size LARGEST_SPLIT || wide && eqb size LARGEST_VECTOR && has_lanes own) Form.Words
+      Form.Memory
 
-abbrev pub HasAimed : (old new : List Bool) → Op → (is_dropped : Bool) → Type 0
-HasAimed old new op is_dropped =
-    (length new ≡ length old)
-    × ((label : ℕ) → is_marked old label ≡ true → is_marked new label ≡ true)
-    × (is_dropped ≡ false → is_jump_to op.c op ≡ true → is_marked new op.c ≡ true)
+-- How values of this type are kept.
+pub record IsFormOf (declarations : Declarations) (own : Concrete) (it : Words-Type) : Type 0 where
+  pub size : it.size ≡ type_size declarations own
+  pub is_small : it.size ≤ MAX_FIXED_VALUE_BYTES
+  pub wide : Bool
+  pub form : it.form ≡ form_of wide own it.size
+  pub fits : (it.form ≡ Form.Words) ⊎ (it.form ≡ Form.Memory) ⊎ (it.size ≤ 8)
 
-abbrev pub IsPassed : (tests : List ℕ) → Op → (falls : Bool) (passed taken : ℕ) → Type 0
-IsPassed tests op falls passed taken =
-    (op.kind ≡ Kind.Label → taken ≡ cond falls 0 (get_or tests op.c 0))
-    × (op.kind ≡ Kind.Loop → taken ≡ 0)
-    × ((taken ≡ 0) ⊎ (taken ≡ passed) ⊎ (falls ≡ false) × (taken ≡ get_or tests op.c 0))
+pub record IsKept (old new : Specializer) : Type 1 where
+  pub each : (program : Program)
+      → IsReady old program
+      → IsReady new program × Keeps old new × OwesNoOther old new
 
-abbrev pub HasTested :
-    (old new : List ℕ) (aimed : List Bool) → Op → (position : ℕ) (is_dropped : Bool) → Type 0
-HasTested old new aimed op position is_dropped =
-    (length new ≡ length old)
-    × ((label : ℕ)
-        → (is_dropped ≡ true) ⊎ (is_jump_to label op ≡ false)
-        → get_or new label 0 ≡ get_or old label 0)
-    × (is_dropped ≡ false
-        → is_jump_to op.c op ≡ true
-        → (get_or new op.c 0 ≡ 0)
-          ⊎ (get_or new op.c 0 ≡ position)
-            × (op.kind ≡ Kind.Branch)
-            × (is_marked aimed op.c ≡ false))
+mod _ (old new : Specializer) (code : Code) where
+  abbrev pub ForEachMeaning : (Holds : Declarations → Function → Type 1) → Type 1
+  ForEachMeaning Holds =
+      (program : Program) (f : Function)
+      → IsReady old program
+      → IsCodeOf (store_of old) (reading_of old) (code_of code) program.declarations f
+      → Holds program.declarations f
 
-abbrev pub MayDrop : Builder → (position : ℕ) (is_reached : Bool) (taken : ℕ) → Type 0
-MayDrop b position is_reached taken =
-    (may_go (kind_at (program_of b) position) ≡ true)
-    × ((is_reached ≡ false)
-        ⊎ IsDeadEnd (program_of b) position
-        ⊎ (0 < taken) × Opposes (program_of b) taken position)
+  abbrev pub OwesEachCall : Type 1
+  OwesEachCall =
+      (program : Program) (f : Function)
+      → IsReady old program
+      → IsCodeOf (store_of old) (reading_of old) (code_of code) program.declarations f
+      → OwesCalls new (code_of code)
 
-abbrev pub listed_if : Bool → List ℕ → (position : ℕ) → List ℕ
-listed_if is listed position = cond is (listed ++ [ position ]) listed
+  pub record IsReadIn (program : Flat.Program) (IsShaped : Type 0) : Type 1 where
+    pub owes_calls : OwesEachCall
+    pub reads : ForEachMeaning λ declarations f. IsShaped × ReadsCode declarations f program
 
--- What only the proof keeps of each position.
-pub record Marks : Type 0 where
-  pub are_aimed : List Bool
-  pub are_reached : List Bool
-  pub are_dropped : List Bool
-  pub tests : List ℕ
-  pub takens : List ℕ
-
-mod _ (b : Builder) (it : Marks) (falls : Bool) (passed : ℕ) where
-  -- The position after those that are marked is reached if the run falls into it.
-  abbrev pub is_reached : (position : ℕ) → Bool
-  is_reached position = get_or it.are_reached position falls
-
-  abbrev pub taken : (position : ℕ) → ℕ
-  taken position = get_or it.takens position passed
-
-  abbrev pub JumpsFrom : (position label : ℕ) → Type 0
-  JumpsFrom position label =
-      (is_marked it.are_dropped position ≡ false)
-      × (is_jump_to label (op_at (program_of b) position) ≡ true)
-
-  pub record AreRight (count : ℕ) : Type 0 where
-    pub labels : length it.are_aimed ≡ length b.targets
-    pub sizes : (length it.are_reached ≡ count) × (length it.are_dropped ≡ count)
-    pub starts : is_reached 0 ≡ true
-    pub goes_on : (position : ℕ)
-        → position < count
-        → is_reached position ≡ true
-        → falls_through (op_at (program_of b) position) ≡ true
-        → is_reached (suc position) ≡ true
-    pub aims : (position label : ℕ)
-        → position < count
-        → JumpsFrom position label
-        → is_marked it.are_aimed label ≡ true
-    pub lands : (position to label : ℕ)
-        → (position < to) × (to < count)
-        → JumpsFrom position label
-        → is_label label (op_at (program_of b) to) ≡ true
-        → is_reached to ≡ true
-    pub loops : (position : ℕ)
-        → position < count
-        → kind_at (program_of b) position ≡ Kind.Loop
-        → is_reached position ≡ true
-    pub why : (position : ℕ)
-        → position < count
-        → is_marked it.are_dropped position ≡ true
-        → MayDrop b position (is_reached position) (taken position)
-    pub more_sizes : (length it.tests ≡ length b.targets) × (length it.takens ≡ count)
-    pub are_early : (passed ≤ count) × ((label : ℕ) → get_or it.tests label 0 ≤ count)
-    pub none_at_first : taken 0 ≡ 0
-    pub stays : (position : ℕ)
-        → position < count
-        → is_reached position ≡ true
-        → falls_through (op_at (program_of b) position) ≡ true
-        → 0 < taken (suc position)
-        → (taken (suc position) ≡ taken position)
-          × (is_idle (kind_at (program_of b) position) ≡ true)
-    pub are_tests : (position label : ℕ)
-        → position < count
-        → JumpsFrom position label
-        → 0 < get_or it.tests label 0
-        → (get_or it.tests label 0 ≡ position) × (kind_at (program_of b) position ≡ Kind.Branch)
-    pub arrives : (position to label : ℕ)
-        → (position < to) × (to < count)
-        → JumpsFrom position label
-        → is_label label (op_at (program_of b) to) ≡ true
-        → 0 < taken to
-        → (taken to ≡ position) × (kind_at (program_of b) position ≡ Kind.Branch)
-    pub none_at_loops : (position : ℕ)
-        → position < count
-        → kind_at (program_of b) position ≡ Kind.Loop
-        → taken position ≡ 0
-
-pub record HasMarked (b : Builder) (it : Pruner) (falls : Bool) (passed count : ℕ) : Type 0 where
-  pub marks : Marks
-  pub aimed : marks.are_aimed ≡ it.are_aimed
-  pub tested : marks.tests ≡ it.tests
-  pub are_right : AreRight b marks falls passed count
-  pub are_listed :
-      (position : ℕ) → is_marked marks.are_dropped position ≡ true → IsIn position it.dropped
-  pub are_marked :
-      (position : ℕ) → IsIn position it.dropped → is_marked marks.are_dropped position ≡ true
-
-pub record HasDroppedListed (old new : Builder) (listed : List ℕ) : Type 0 where
-  pub rest : new ≡ record old { ops = new.ops }
-  pub size : length new.ops ≡ length old.ops
-  pub gone : (position : ℕ) → IsIn position listed → op_at (program_of new) position ≡ nothing
-  pub kept : (position : ℕ)
-      → ¬ IsIn position listed
-      → op_at (program_of new) position ≡ op_at (program_of old) position
-
-pub record HasDropped (old new : Builder) (marks : List Bool) (count : ℕ) : Type 0 where
-  pub rest : new ≡ record old { ops = new.ops }
-  pub size : length new.ops ≡ length old.ops
-  pub ops : (position : ℕ)
-      → op_at (program_of new) position
-        ≡ cond
-            (ltb position count && is_marked marks position)
-            nothing
-            (op_at (program_of old) position)
-
-abbrev pub AreInside : Builder → DeadEnds → Type 0
-AreInside b it =
-    (length it.places ≡ length b.targets)
-    × ((position : ℕ) → IsIn position it.branches → position < length b.ops)
-
-abbrev pub OnlyDrops : (old new : Builder) → Type 1
-OnlyDrops old new =
-    Betters old new
-    × (new.variables ≡ old.variables)
-    × ((new.targets ≡ old.targets) × (length new.ops ≡ length old.ops))
+  pub record IsCodeIn (bytes : Object.Code) : Type 1 where
+    pub owes_calls : OwesEachCall
+    pub is_right : ForEachMeaning λ declarations f. IsCodeFor declarations f bytes

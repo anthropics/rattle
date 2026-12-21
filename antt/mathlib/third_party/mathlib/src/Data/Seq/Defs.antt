@@ -1,1159 +1,690 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2017 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Possibly infinite lists
+-- # Parallel computation
 --
--- This file provides `Stream'.Seq α`, a type representing possibly infinite lists (referred here as
--- sequences). It is encoded as an infinite stream of options such that if `f n ≡ none`, then
--- `f m ≡ none` for all `m ≥ n`.
---
--- ## Main definitions
---
--- * `Seq α`: The type of possibly infinite lists (sequences) encoded as streams of options. It is
---   encoded as `Stream' (Option α)` such that if `f n ≡ none`, then `f m ≡ none` for all `m ≥ n`.
---   It has two "constructors": `nil` and `cons`, and a destructor `Stream'.Seq.destruct`.
--- * `Stream'.Seq1 α`: The type of nonempty sequences
--- * `Stream'.Seq.get?`: Extract the nth element of a sequence (if it exists).
--- * `Stream'.Seq.corec`: Corecursion principle for `Seq α` as a coinductive type.
--- * `Stream'.Seq.Terminates`: Predicate for when a sequence is finite.
---
--- One can convert between sequences and other types: `List`, `Stream'`, `MlList` using
--- corresponding functions defined in this file.
---
--- There are also a number of operations and predicates on sequences mirroring those on lists:
--- `Stream'.Seq.map`, `Stream'.Seq.zip`, `Stream'.Seq.zip_with`, `Stream'.Seq.unzip`,
--- `Stream'.Seq.fold`, `Stream'.Seq.update`, `Stream'.Seq.drop`, `Stream'.Seq.split_at`,
--- `Stream'.Seq.append`, `Stream'.Seq.join`, `Stream'.Seq.enum`, `Stream'.Seq.Pairwise`, as well as
--- a cases principle `Stream'.Seq.rec_on` which allows one to reason about sequences by cases (`nil`
--- and `cons`).
---
--- ## Main statements
---
--- * `Stream'.Seq.eq_of_bisim`: Bisimulation principle for sequences.
+-- Parallel computation of a computable sequence of computations by a diagonal enumeration. (This
+-- operation is nondeterministic in the sense that it does not honor sequence equivalence
+-- (irrelevance of computation time).)
 
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Base.Codes use ℕ_coded
 from mathlib.Base.Steps use in_all₂
-from mathlib.Batteries.Data.MlList.Basic use MlList, MlList-coded
-use mathlib.Batteries.Data.MlList.Basic.MlList
-from mathlib.Core.Control.Id use Id', Id-monad
-use mathlib.Core.Core.Eq
-use mathlib.Core.Data.Bool.Bool
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Option.Basic use Option-functor
-from mathlib.Core.Data.Option.Instances use Option-has_membership
-from mathlib.Core.GetElem use ◌⟬◌⟭?
-use mathlib.Core.PropLemmas.And
-from mathlib.Data.ENat.Defs use ENat-has_nat_cast, ENat-has_top, ℕ∞
-from mathlib.Data.Seq.Computation use Computation
-use mathlib.Data.Seq.Computation.Computation
-from mathlib.Data.Stream.Defs use Stream', Stream'-has_membership
-from mathlib.Instances.Parts.Base use basics, readings
-use mathlib.Logic.Function.Basic.Function
+use mathlib.Core.Prelude.And
+from mathlib.Data.Seq.Computation use
+    Computation, Computation-Terminates-mere, Computation-coded, Computation-has_membership,
+    Computation-ret_terminates, Computation-think_terminates
+from mathlib.Data.Seq.Defs use Stream'-Seq-coded
+from mathlib.Data.Stream.Defs use Stream'-has_membership
+from mathlib.Data.WSeq.Basic use
+    Stream'-WSeq-coded, Stream'-WSeq-membership, Stream'-WSeq-unwrap-cast, Stream'-WSeq-wrap-cast
 from mathlib.Prelude.Base use
-    Coded, El, List, Membership, Mere, Option, Subtype, U, Unwrap, Wrap, ap, ap₂, by_em, code_of,
-    dec, enc, enc_iff, eq-false, eq_self, eqv, fun_ext, fun_ext⁻, iff_by, in_all, in_and, in_eq,
-    in_ex, in_exists, in_left, in_refl, in_right, logic, no_confusion_of_nat, none, obtain, obtain₂,
-    obtain₃, of_eq-true, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, out_iff, out_not,
-    out_or, prf, refl, some, subst, suc, sym, true, unbox, zero, Ω, ℕ, ↔_mp, ↔_mpr, ∃, ∃ᵖ, ∃₂ᵖ, ∃₃,
-    ∥∥₁_map, ⊤ᵖ, ⊥ᵖ, ◌+◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Bool-decidable_eq, Decidable, Inhabited, Injective, Nat-decidable_eq, decidable_of_iff', dite,
-    diteᶜ, id, true-and, ⊤, ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌, （◌，◌）
+    Coded, El, El-coded, El-encodes, El-mere, H, List, Option, ap, dec, enc, fun_ext, in_all₃,
+    in_and, in_eq, in_ex, in_refl, none, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, refl,
+    some, subst, suc, sym, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Σ_coded, Ω, ℕ, ↔_mp, ⇑, ⇓,
+    ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_mere, ⊥_mere, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+from mathlib.Prelude.Basic use List-coded, List-has_membership, Option-coded, （◌，◌）
 from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-use std.Logic.Or
-mod False where
-  pub from mathlib.Base.Exact.Aliases.False use elim⁰
+
+pub mod Computation where
+  pub from mathlib.Data.Seq.Computation.Computation use
+      Equiv, Equivᵖ, Promises, Terminates, corec, corec-eq, destruct-eq-pure, destruct-eq-think,
+      destruct-map, destruct-think, empty, eq-empty_of_not-Terminates, eq_of_bisim,
+      exists_of_mem-map, get, get-eq_of_mem, map, map-comp, map-id, mem_of_Promises, mem_rec_on,
+      ret-mem, ret_terminates, terminates_rec_on, think, think-mem, think_terminates
+  unfoldable pub from mathlib.Data.Seq.Computation.Computation use
+      BisimOᵖ, IsBisimulationᵖ, destruct, lmap, pure, rmap
+
+  pub mod Equiv where
+    pub from mathlib.Data.Seq.Computation.Computation.Equiv use fold, «unfold»
+
+  pub mod Promises where
+    pub from mathlib.Data.Seq.Computation.Computation.Promises use congr, fold, «unfold»
+
+  pub mod Terminates where
+    pub from mathlib.Data.Seq.Computation.Computation.Terminates use map_iff, mk, of_mem
+
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use reverse
-  pub from mathlib.Core.Data.List.Lemmas.List use ext_get_elem?
-  pub from mathlib.Core.GetElem.List use get_elem?-eq-none_iff
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use cases_aux_on
-  pub from mathlib.Algebra.Arithmetic.NatBitwise use HasNotBit
-  pub from mathlib.Algebra.Arithmetic.NatPrelude.Le use «unfold» as Le-unfold
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le-succ, le-succ_of_le, ne_of_beq-eq-false, zero-le
-  pub from mathlib.Data.Nat.Find.Nat use find
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use
-      HasNotBitᵖ, bitwise, bitwise-unary, land
-  unfoldable pub from mathlib.Base.Nat.Nat use shift_right
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod Option where
-  pub from mathlib.Core.Data.Option.Basic.Option use functor, get, is_none, is_some
-  pub from mathlib.Core.Data.Option.Instances.Option use some_inj
-  pub from mathlib.Core.Data.Option.Lemmas.Option use
-      map-eq-map, map-eq-none_iff, ne-none_iff_exists', ne-none_iff_is_some, some-ne-none
-  pub from mathlib.Core.Prelude.Option use map
-  pub from mathlib.Data.Option.NAry.Option use map₂, map₂-eq-none_iff
-  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
-mod Prod where
-  pub from mathlib.Base.Data.Prod use coded
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons, mem-cons_self, not-mem-nil
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
 
-pub mod Stream' where
-  pub from mathlib.Data.Stream.Defs.Stream' use nats
-  pub from mathlib.Data.Stream.Init.Stream' use
-      coinduction, corec'-eq, eq-or-mem_of_mem-cons, eq_of_bisim, eta, mem-cons, mem-cons_of_mem,
-      mem_iff_exists_get-eq, tail-cons
-  unfoldable pub from mathlib.Data.Stream.Defs.Stream' use
-      Anyᵖ, cons, const, corec, corec', get, iterate, map, tail
+mod Stream' where
+  pub from mathlib.Data.Seq.Defs.Stream' use Seq1
+  pub from mathlib.Data.Stream.Init.Stream' use mem_iff_exists_get-eq
+  unfoldable pub from mathlib.Data.Seq.Defs.Stream' use Seq
+  unfoldable pub from mathlib.Data.Stream.Defs.Stream' use const, get
+  unfoldable pub from mathlib.Data.WSeq.Basic.Stream' use WSeq
 
-  pub mod IsBisimulation where
-    pub from mathlib.Data.Stream.Init.Stream'.IsBisimulation use fold
+  pub mod Seq where
+    pub from mathlib.Data.Seq.Defs.Stream'.Seq use
+        get?-nil, get?-tail, get?-zero-eq-none, mem-cons, mem-cons_of_mem, tail
+    unfoldable pub from mathlib.Data.Seq.Defs.Stream'.Seq use Memᵖ, destruct, get?, nil
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Core.Prelude.Subtype use cases_on, coded
-  pub from mathlib.Data.Subtype.Subtype use prop
+  pub mod WSeq where
+    pub from mathlib.Data.WSeq.Basic.Stream'.WSeq use
+        exists_get?_of_mem, exists_of_mem-map, head, head-some_of_get?-some, map, map-comp,
+        map-cons, map-id, map-nil, map-think, rec_on, seq-destruct-cons, seq-destruct-think, unwrap,
+        wrap
+    pub from mathlib.Data.WSeq.Relation.Stream'.WSeq use
+        LiftRel, exists_of_LiftRel_left, exists_of_LiftRel_right
+    unfoldable pub from mathlib.Data.WSeq.Basic.Stream'.WSeq use Memᵖ, cons, nil, think
 
 mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
 
-pub mod Stream' where
-  mod _ {ℓ} {α : Type ℓ} (s : Stream' (Option α)) where
-    unfoldable pub IsSeqᵖ : Ω
-    IsSeqᵖ = code_of ((n : ℕ) → s n ≐ none → s (n + 1) ≡ none)
-
-    -- A stream `s : Stream' (Option α)` is a sequence if `Stream'.get s n ≡ none` implies
-    -- `Stream'.get s (n + 1) ≡ none`.
-    abbrev pub IsSeq : Type 0
-    IsSeq = El IsSeqᵖ
-
-  -- `Seq α` is the type of possibly infinite lists (referred here as sequences).
-  -- It is encoded as an infinite stream of options such that if `f n ≡ none`, then
-  -- `f m ≡ none` for all `m ≥ n`.
-  unfoldable pub Seq {ℓ} : (α : Type ℓ) → Type ℓ
-  Seq α = Subtype λ (f : Stream' (Option α)). IsSeqᵖ f
-
-  pub mod Seq where
-    instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Seq α)
-    unfolding Seq
-    coded = Subtype.coded
-
-  from Seq use coded as Seq-coded
-
-  -- `Seq1 α` is the type of nonempty sequences.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub Seq1 {ℓ} : (α : Type ℓ) → Type ℓ
-  Seq1 α = α × Seq α
-
-  pub mod Seq1 where
-    abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Seq1 α)
-    coded {α} = Prod.coded α (Seq α)
-
-  pub mod Seq where
-    -- Get the nth element of a sequence (if it exists)
-    unfoldable pub get? {ℓ} : {α : Type ℓ} → Seq α → ℕ → Option α
-    unfolding Seq
-    get? a n = a.0 n
-
-    unfoldable abbrev pub unwrap {ℓ} :
-        {α : Type ℓ} (x : Seq α) → Subtype λ (f : Stream' (Option α)). IsSeqᵖ f
-    unfolding Seq
-    unwrap x = x
-
-    pub val-eq-get {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : Seq α) (n : ℕ) → (unwrap s).0 n ≡ get? s n
-    unfolding get?
-    val-eq-get s n = refl
-
-    unfoldable abbrev pub wrap {ℓ} :
-        {α : Type ℓ} (x : Subtype λ (f : Stream' (Option α)). IsSeqᵖ f) → Seq α
-    unfolding Seq
-    wrap x = x
-
-    pub get?-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : Stream' (Option α)) (hf : IsSeq f)
-        → get? (wrap (f, hf)) ≡ f
-    unfolding get?
-    get?-mk f hf = refl
-
-  pub mod IsSeq where
-    pub «unfold» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s : Stream' (Option α)} (h : IsSeq s) (n : ℕ)
-        → s n ≡ none
-        → s (n + 1) ≡ none
-    unfolding IsSeqᵖ
-    «unfold» h = dec h
-
-  pub mod Seq where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub le_stable : (s : Seq α) {m n : ℕ} (h : m ≤ n) → get? s m ≡ none → get? s n ≡ none
-      unfolding IsSeqᵖ get? ◌≤ᵖ◌
-      le_stable s {m} {n} h h' =
-          out_eq (Nat.Le-unfold m n h (λ k. get? s k ≡ᵖ none) (in_eq h') λ k p. s.1 ⬝ k ⬝ p)
-
-      -- If `get? s n ≡ some aₙ` for some value `aₙ`, then there is also some value `aₘ`
-      -- such that `get? s m ≡ some aₘ` for `m ≤ n`.
-      pub ge_stable :
-          (s : Seq α) {aₙ : α} {n m : ℕ} (m_le_n : m ≤ n) (s_nth_eq_some : get? s n ≡ some aₙ)
-          → ∃ λ (aₘ : α). get? s m ≡ some aₘ
-      ge_stable s m_le_n s_nth_eq_some = Option.ne-none_iff_exists'.0 λ e. out_false (
-          no_confusion_of_nat (λ o. elim o [ none ↦ 0 | some _ ↦ 1 ])
-            (sym s_nth_eq_some ∙ le_stable s m_le_n e))
-
-      pub ext : {s t : Seq α} (h : (n : ℕ) → get? s n ≡ get? t n) → s ≡ t
-      unfolding Seq get?
-      ext h = Subtype.ext (fun_ext h)
-
-      pub ext_iff : {s t : Seq α} → s ≡ t ↔ ((n : ℕ) → get? s n ≡ get? t n)
-      ext_iff = (λ e n. ap (λ z. get? z n) e, ext)
-
-    -- ### Constructors
-
-    -- The empty sequence
-    unfoldable pub nil {ℓ} : {α : Type ℓ} → Seq α
-    unfolding Seq
-    nil = (const none, unfold IsSeqᵖ const in in_all₂ λ _ _. in_refl)
-
-    instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (Seq α)
-    inhabited = record { default = nil }
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- Prepend an element to a sequence
-      unfoldable pub cons : α → (s : Seq α) → Seq α
-      unfolding Option.ctor_idx IsSeqᵖ Seq Stream'.cons
-      cons a s = (Stream'.cons (some a) s.0,
-          in_all λ n.
-            Nat.cases_aux_on
-              {motive = λ x.
-                El (
-                  Stream'.cons (some a) s.0 x ≡ᵖ none →ᵖ Stream'.cons (some a) s.0 (x + 1) ≡ᵖ none)}
-              n
-              (in_all λ h. False.elim⁰ (out_false (no_confusion_of_nat Option.ctor_idx (out_eq h))))
-              λ n. in_all ((s.1 ⬝ n) ⬝◌))
-
-      pub val-cons :
-          (s : Seq α) (x : α) → (unwrap (cons x s)).0 ≡ Stream'.cons (some x) (unwrap s).0
-      unfolding cons Stream'.cons
-      val-cons s x = refl
-
-      pub get?-nil : (n : ℕ) → get? (nil {α = α}) n ≡ none
-      unfolding get? nil const
-      get?-nil n = refl
-
-      pub get?-zero-eq-none : {s : Seq α} → get? s 0 ≡ none ↔ s ≡ nil
-      unfolding get? nil const
-      get?-zero-eq-none {s} = (λ h. ext λ n. le_stable s (Nat.zero-le n) h, λ h. rw h)
-
-      pub get?-cons-zero : (a : α) (s : Seq α) → get? (cons a s) 0 ≡ some a
-      unfolding cons get?
-      get?-cons-zero a s = refl
-
-      pub get?-cons-succ : (a : α) (s : Seq α) (n : ℕ) → get? (cons a s) (n + 1) ≡ get? s n
-      unfolding cons get?
-      get?-cons-succ a s n = refl
-
-      pub cons-ne-nil : {x : α} {s : Seq α} → cons x s ≢ nil
-      unfolding cons get? nil const
-      cons-ne-nil h = out_false (no_confusion_of_nat code (ap (λ t. get? t 0) h))
-        where
-          code : Option α → ℕ
-          code none = 0
-          code (some _) = 1
-
-      pub nil-ne-cons : {x : α} {s : Seq α} → nil ≢ cons x s
-      nil-ne-cons = search (Ne.symm, cons-ne-nil)
-
-      pub cons-Injective2 : Function.Injective2 cons
-      unfolding cons get?
-      cons-Injective2 = Function.Injective2.fold λ x y s t h.
-          (Option.some_inj.0 (sym (get?-cons-zero x s) ∙ ap (λ q. get? q 0) h ∙ get?-cons-zero y t),
-            ext λ n. ap (λ q. get? q (suc n)) h)
-
-      pub cons_left_Injective : (s : Seq α) → Injective λ (x : α). cons x s
-      cons_left_Injective s = grind (cons-Injective2, Function.Injective2.left)
-
-      pub cons_right_Injective : (x : α) → Injective (cons x)
-      cons_right_Injective x = grind (cons-Injective2, Function.Injective2.right)
-
-      pub cons-eq-cons : {x x' : α} {s s' : Seq α} → cons x s ≡ cons x' s' ↔ x ≡ x' × s ≡ s'
-      unfolding Function.Injective2ᵖ
-      cons-eq-cons {x} {x'} {s} {s'} =
-          (λ h. dec (cons-Injective2 ⬝ x ⬝ x' ⬝ s ⬝ s' ⬝ in_eq h), λ (p, q). ap₂ cons p q)
-
-    mod _ {ℓ} {α : Type ℓ} (s : Seq α) where
-      -- ### Destructors
-
-      -- Get the first element of a sequence
-      unfoldable pub head : Option α
-      head = get? s 0
-
-      -- Get the tail of a sequence (or `nil` if the sequence is `nil`)
-      unfoldable pub tail : Seq α
-      unfolding IsSeqᵖ Seq get Stream'.tail
-      tail = (Stream'.tail s.0, in_all₂ λ n n'. s.1 ⬝ (n + 1) ⬝ n')
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (s : Seq α) where
-      -- Destructor for a sequence, resulting in either `none` (for `nil`) or
-      -- `some (a, s)` (for `cons a s`).
-      unfoldable pub destruct : Option (Seq1 α)
-      destruct = ◌<$>⟨◌⟩◌ (λ (a' : α). (a', tail s)) Option.functor (get? s 0)
-
-      pub head-eq-destruct : head s ≡ (λ (a : α × Seq α). a.0) <$>⟨ Option.functor ⟩ destruct
-      unfolding destruct head
-      head-eq-destruct =
-          elim (get? s 0)
-            as (λ o.
-              o ≡ ◌<$>◌ {m = λ α. Option α.carrier} (λ (a : α × Seq α). a.0)
-                (◌<$>◌ {m = λ α. Option α.carrier} (λ a'. (a', tail s)) o)) [
-                  | none ↦ refl
-                  | some x ↦ refl
-                ]
-
-      pub get?-tail : (n : ℕ) → get? (tail s) n ≡ get? s (n + 1)
-      unfolding get? tail
-      get?-tail n = refl
-
-    pub destruct-nil {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → destruct (nil {α = α}) ≡ none
-    unfolding destruct get? nil const
-    destruct-nil = refl
-
-  from Seq use inhabited as Seq-inhabited
-
-  pub mod IsSeq where
-    pub fold {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Stream' (Option α)}
-        (h : (n : ℕ) → s n ≡ none → s (n + 1) ≡ none)
-        → IsSeq s
-    unfolding IsSeqᵖ
-    fold h = enc h
-
-  pub mod Seq where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub destruct-cons : (a : α) (s : Seq α) → destruct (cons a s) ≡ some (a, s)
-      unfolding cons destruct get? tail
-      destruct-cons a s = refl
-
-      pub destruct-eq-none : {s : Seq α} → destruct s ≡ none → s ≡ nil
-      unfolding destruct
-      destruct-eq-none {s} h = get?-zero-eq-none.0 (
-          elim (get? s 0)
-              as (λ o. Option.map {β = Seq1 α} (λ a'. (a', tail s)) o ≡ none → o ≡ none) [
-                | none ↦ λ _. refl
-                | some x ↦ λ e. absurd (out_false
-                      (no_confusion_of_nat (λ o. elim o [ none ↦ 0 | some _ ↦ 1 ]) e))
-              ]
-            (rw Option.map-eq-map at h))
-
-      pub destruct-eq-cons :
-          {s : Seq α} {a : α} {s' : Seq α} → destruct s ≡ some (a, s') → s ≡ cons a s'
-      unfolding cons destruct get? tail
-      destruct-eq-cons {s} {a} {s'} h =
-          (elim (get? s 0)
-              as (λ x.
-                get? s 0 ≡ x
-                → ◌<$>⟨◌⟩◌ {β = Seq1 α} (λ (a' : α). (a', tail s)) Option.functor x ≡ some (a, s')
-                → s ≡ cons a s') [
-                  | none ↦ λ _ h. cc only h
-                  | some a' ↦ λ f0 h.
-                      let (f, al) = s in
-                      let val_eq : (a', tail (f, al)) ≡ （ a ， s' ） = cc only h in
-                      let h1 : a' ≡ a = λ i. (val_eq i).0 in
-                      let h2 : tail (f, al) ≡ s' = λ i. (val_eq i).1 in
-                      rw (← h2) (Subtype.ext (rw (← rw h1 at f0) (sym (eta f))))
-                ])
-            refl h
-
-      pub head-nil : head (nil {α = α}) ≡ none
-      unfolding get? head nil const
-      head-nil = refl
-
-      pub head-cons : (a : α) (s : Seq α) → head (cons a s) ≡ some a
-      unfolding head
-      head-cons a s = get?-cons-zero a s
-
-      pub tail-nil : tail (nil {α = α}) ≡ nil
-      unfolding nil tail const
-      tail-nil = refl
-
-      pub tail-cons : (a : α) (s : Seq α) → tail (cons a s) ≡ s
-      unfolding cons tail
-      tail-cons a s = refl
-
-      pub head-eq-some : {s : Seq α} {x : α} (h : head s ≡ some x) → s ≡ cons x (tail s)
-      unfolding cons get? head tail
-      head-eq-some {s} {x} h = ext go
-        where
-          go : (n : ℕ) → get? s n ≡ get? (cons x (tail s)) n
-          go zero = h
-          go (suc n) = refl
-
-      pub head-eq-none : {s : Seq α} (h : head s ≡ none) → s ≡ nil
-      unfolding head nil
-      head-eq-none h = grind get?-zero-eq-none
-
-      pub head-eq-none_iff : {s : Seq α} → head s ≡ none ↔ s ≡ nil
-      unfolding get? head nil const
-      head-eq-none_iff = (head-eq-none, λ h. rw h refl)
-
-      -- ### Recursion and corecursion principles
-
-      -- Recursion principle for sequences, compare with the recursion principle for lists.
-      unfoldable pub rec_on {κ} :
-          {motive : Seq α → Type κ} ⦃c_motive : (a : Seq α) → Coded (motive a)⦄ (s : Seq α)
-          (nil' : motive nil) (cons' : (x : α) (s : Seq α) → motive (cons x s))
-          → motive s
-      rec_on {motive} s nil' cons' =
-          (elim (destruct s) as (λ x. destruct s ≐ x → motive s) [
-            | none ↦ λ H.
-                Eq.mpr (in_eq (ap (λ (x : Seq α). ⟨ motive x ⟩) (destruct-eq-none (out_eq H)))) nil'
-            | some v ↦ λ H.
-                Eq.mpr (in_eq (ap (λ (x : Seq α). ⟨ motive x ⟩) (destruct-eq-cons (out_eq H))))
-                  (cons' v.0 v.1)
-          ])
-            in_refl
-
-    -- Functorial action of the functor `Option (α × _)`
-    unfoldable pub omap {ℓ κ μ} :
-        {α : Type ℓ} {β : Type κ} {γ : Type μ} (f : β → γ) → Option (α × β) → Option (α × γ)
-    omap f o = elim o [ none ↦ none | some val ↦ some (val.0, f val.1) ]
-
-    -- Corecursor over pairs of `Option` values
-    unfoldable pub corec-f {ℓ κ} :
-        {α : Type ℓ} {β : Type κ} (f : β → Option (α × β)) → Option β → Option α × Option β
-    corec-f f o = elim o [
-      | none ↦ (none, none)
-      | some b ↦ elim (f b) [ none ↦ (none, none) | some val ↦ (some val.0, some val.1) ]
-    ]
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub corec-IsSeq : (f : β → Option (α × β)) (b : β) → IsSeq (corec' (corec-f f) (some b))
-      unfolding corec-f Stream'.corec corec' get iterate Stream'.map
-      corec-IsSeq f b = IsSeq.fold λ n. go (iterate ((λ a. a.1) ∘ corec-f f) (some b) n)
-        where
-          go2 : (r : Option (α × β))
-              → (elim r as (λ _. Option α × Option β) [
-                | none ↦ (none, none)
-                | some val ↦ (some val.0, some val.1)
-              ]).0
-                ≡ none
-              → (corec-f f
-                  (elim r as (λ _. Option α × Option β) [
-                    | none ↦ (none, none)
-                    | some val ↦ (some val.0, some val.1)
-                  ]).1).0
-                ≡ none
-          go2 none h = refl
-          go2 (some v) h = absurd (Option.some-ne-none v.0 h)
-
-          go : (o : Option β) → (corec-f f o).0 ≡ none → (corec-f f (corec-f f o).1).0 ≡ none
-          go none h = refl
-          go (some x) h = go2 (f x) h
-
-      -- Corecursor for `Seq α` as a coinductive type. Iterates `f` to produce new elements
-      -- of the sequence until `none` is obtained.
-      unfoldable pub corec : (f : β → Option (α × β)) (b : β) → Seq α
-      unfolding Seq
-      corec f b = (corec' (corec-f f) (some b), corec-IsSeq f b)
-
-      pub corec-eq : (f : β → Option (α × β)) (b : β) → destruct (corec f b) ≡ omap (corec f) (f b)
-      unfolding corec-f corec destruct get? omap tail Stream'.corec corec' get iterate Stream'.map
-      corec-eq f b = go (f b) refl
-        where
-          go : (o : Option (α × β)) → f b ≡ o → destruct (corec f b) ≡ omap (corec f) (f b)
-          go none e = rw e
-          go (some pr) e =
-              let t : corec' (corec-f f) (corec-f f (some b)).1 ≡ corec' (corec-f f) (some pr.1) =
-                rw e in
-              let q : tail (corec f b) ≡ corec f pr.1 =
-                Subtype.ext
-                  (ap Stream'.tail (corec'-eq (corec-f f) (some b)) ∙ Stream'.tail-cons _ _ ∙ t) in
-              rw (e, q)
-
-      pub corec-nil : (f : β → Option (α × β)) (b : β) (h : f b ≡ none) → corec f b ≡ nil
-      unfolding omap
-      corec-nil f b h = destruct-eq-none (rw (corec-eq, h) refl)
-
-      pub corec-cons : {f : β → Option (α × β)} {b : β} {x : α} {s : β} (h : f b ≡ some (x, s))
-          → corec f b ≡ cons x (corec f s)
-      unfolding omap
-      corec-cons {f} {b} h = destruct-eq-cons (rw (corec-eq f b, h) refl)
-
-    -- ### Bisimulation
-
-    pub mod BisimO where
-      pub cases_none-has_not_bit_some {ℓ κ} :
-          {α : Type ℓ} (val : α) → Nat.HasNotBit 1 (Option.ctor_idx (some val))
-      unfolding Nat.HasNotBitᵖ Nat.bitwise Nat.bitwise-unary Nat.land Nat.shift_right
-          Option.ctor_idx
-      cases_none-has_not_bit_some val =
-          enc (Nat.ne_of_beq-eq-false {n = Nat.land 1 (Nat.shift_right 1 1)} {m = 1} refl)
-
-      abbrev pub cases_none {ℓ κ} :
-          {α : Type ℓ} {motive : Option α → Type κ} (t : Option α) (none' : motive none)
-          (else' : Nat.HasNotBit 1 (Option.ctor_idx t) → motive t)
-          → motive t
-      cases_none {motive} t none' =
-          elim t as (λ t. (Nat.HasNotBit 1 (Option.ctor_idx t) → motive t) → motive t) [
-            | none ↦ λ _. none'
-            | some val ↦ λ else'. else' (cases_none-has_not_bit_some {ℓ, κ} val)
-          ]
-
-      pub cases_some-has_not_bit_none {ℓ κ} :
-          {α : Type ℓ} → Nat.HasNotBit 2 (Option.ctor_idx {α = α} none)
-      unfolding Nat.HasNotBitᵖ Nat.bitwise Nat.bitwise-unary Nat.land Nat.shift_right
-          Option.ctor_idx
-      cases_some-has_not_bit_none =
-          enc (Nat.ne_of_beq-eq-false {n = Nat.land 1 (Nat.shift_right 2 0)} {m = 1} refl)
-
-      abbrev pub cases_some {ℓ κ} :
-          {α : Type ℓ} {motive : Option α → Type κ} (t : Option α)
-          (some' : (val : α) → motive (some val))
-          (else' : Nat.HasNotBit 2 (Option.ctor_idx t) → motive t)
-          → motive t
-      cases_some {motive} t some' =
-          elim t as (λ t. (Nat.HasNotBit 2 (Option.ctor_idx t) → motive t) → motive t) [
-            | none ↦ λ else'. else' (cases_some-has_not_bit_none {ℓ, κ})
-            | some val ↦ λ _. some' val
-          ]
-
-      abbrev pub cases_pair {ℓ κ} :
-          {α : Type ℓ} (motive : Option (Seq1 α) → Option (Seq1 α) → Type κ) (x y : Option (Seq1 α))
-          (h₁ : Unit {0} → motive none none)
-          (h₂ : (a : α) (s : Seq α) (a' : α) (s' : Seq α) → motive (some (a, s)) (some (a', s')))
-          (h₃ : (x x'' : Option (Seq1 α)) → motive x x'')
-          → motive x y
-      cases_pair motive x y h₁ h₂ h₃ = elim x as (λ x. motive x y) [
-        | none ↦ cases_none {motive = motive none} y (h₁ tt) λ _. h₃ none y
-        | some val ↦
-            cases_some {motive = motive (some (val.0, val.1))} y
-              (λ val'. h₂ val.0 val.1 val'.0 val'.1) λ _. h₃ (some (val.0, val.1)) y
-      ]
-
-    mod _ {ℓ} {α : Type ℓ} (R : Seq α → Seq α → Ω) where
-      unfoldable pub BisimOᵖ : Option (Seq1 α) → Option (Seq1 α) → Ω
-      BisimOᵖ o a =
-          BisimO.cases_pair (λ _ _. Ω) o a (λ _. ⊤ᵖ) (λ a s a' s'. a ≡ᵖ a' ∧ᵖ R s s') λ _ _. ⊥ᵖ
-
-      -- Bisimilarity relation over `Option` of `Seq1 α`
-      abbrev pub BisimO : Option (Seq1 α) → Option (Seq1 α) → Type 0
-      BisimO o a = El (BisimOᵖ o a)
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      unfoldable pub IsBisimulationᵖ : (R : Seq α → Seq α → Ω) → Ω
-      IsBisimulationᵖ R =
-          code_of ((s₁ s₂ : Seq α) → El (R s₁ s₂) → BisimO R (destruct s₁) (destruct s₂))
-
-      -- a relation is bisimilar if it meets the `BisimO` test
-      abbrev pub IsBisimulation : (R : Seq α → Seq α → Ω) → Type 0
-      IsBisimulation R = El (IsBisimulationᵖ R)
-
-      pub mod IsBisimulation where
-        pub «unfold» : {R : Seq α → Seq α → Ω} (h : IsBisimulation R) (s₁ s₂ : Seq α)
-            → El (R s₁ s₂)
-            → BisimO R (destruct s₁) (destruct s₂)
-        unfolding IsBisimulationᵖ
-        «unfold» h = dec h
-
-      -- If two streams are bisimilar, then they are equal. There are also versions
-      -- `Stream'.Seq.eq_of_bisim'` and `Stream'.Seq.eq_of_bisim_strong` that do not mention
-      -- `IsBisimulation` and look more like induction principles.
-      pub eq_of_bisim :
-          (R : Seq α → Seq α → Ω) (bisim : IsBisimulation R) {s₁ s₂ : Seq α} (r : El (R s₁ s₂))
-          → s₁ ≡ s₂
-      unfolding BisimOᵖ cons get? head nil tail const
-      eq_of_bisim R bisim {s₁} {s₂} r = Subtype.ext (
-          Stream'.eq_of_bisim (λ x y. ∃₂ᵖ λ s s'. s.0 ≡ᵖ x ∧ᵖ s'.0 ≡ᵖ y ∧ᵖ R s s')
-            (Stream'.IsBisimulation.fold λ t₁ t₂ e.
-              obtain₂ {P = λ s s'. s.0 ≡ t₁ × (s'.0 ≡ t₂ × El (R s s'))} (dec e)
-                λ s s' (p, (p', q)). rw (← p) (
-                  rw (← p')
-                    let c : head s ≡ head s' × El (R (tail s) (tail s')) =
-                        dec (k s s' ⬝ q ⬝ IsBisimulation.unfold bisim s s' q) in
-                      And.imp id
-                        (λ r. in_ex (tail s) (in_ex (tail s') (in_and in_refl (in_and in_refl r))))
-                        c))
-            (in_ex s₁ (in_ex s₂ (in_and in_refl (in_and in_refl r)))))
-        where
-          M : Seq α → Seq α → Ω
-          M s s' =
-              R s s'
-              →ᵖ BisimOᵖ R (destruct s) (destruct s')
-              →ᵖ head s ≡ᵖ head s' ∧ᵖ R (tail s) (tail s')
-
-          k : (s s' : Seq α) → El (M s s')
-          k s s' =
-              rec_on {motive = λ s. El (M s s')} s
-                (rec_on {motive = λ t. El (M nil t)} s' (in_all₂ λ r _. in_and in_refl r)
-                  λ _ _. in_all₂ λ _ h. absurd (out_false (rw (destruct-nil, destruct-cons) at h)))
-                λ x t.
-                  rec_on {motive = λ t'. El (M (cons x t) t')} s'
-                    (in_all₂ λ _ h. absurd (out_false (rw (destruct-nil, destruct-cons) at h)))
-                    λ y t'. in_all₂ λ _ h.
-                      let h' = rw (destruct-cons, destruct-cons) at h in
-                      in_and (in_eq (ap some (out_eq (h' ⬝₀)))) (h' ⬝₁)
-
-      pub mod IsBisimulation where
-        pub fold :
-            {R : Seq α → Seq α → Ω}
-            (h : (s₁ s₂ : Seq α) → El (R s₁ s₂) → BisimO R (destruct s₁) (destruct s₂))
-            → IsBisimulation R
-        unfolding IsBisimulationᵖ
-        fold h = enc h
-
-      -- Coinductive principle for equality on sequences.
-      -- This is a version of `eq_of_bisim` that looks more like an induction principle.
-      pub eq_of_bisim' {κ} :
-          {s₁ s₂ : Seq α} (motive : Seq α → Seq α → Type κ)
-          ⦃m_motive : (a a' : Seq α) → Mere (motive a a')⦄ (base : motive s₁ s₂)
-          (step : (s₁ s₂ : Seq α)
-            → motive s₁ s₂
-            → s₁ ≡ nil × s₂ ≡ nil
-              ∨₁ ∃₃
-                  λ (x : α) (s₁' s₂' : Seq α). s₁ ≡ cons x s₁' × (s₂ ≡ cons x s₂' × motive s₁' s₂'))
-          → s₁ ≡ s₂
-      unfolding BisimOᵖ destruct get? nil const
-      eq_of_bisim' motive base step =
-          eq_of_bisim (λ a a'. ⟪ motive a a' ⟫)
-            (IsBisimulation.fold λ s₁ s₂ h.
-              or_elim (step s₁ s₂ (unbox h))
-                (λ (h_nil₁, h_nil₂). of_eq-true (simp (h_nil₁, h_nil₂)))
-                λ h. obtain₃ h λ _ _ _ (h₁, (h₂, right')).
-                  simp (h₁, destruct-cons, h₂, eq_self, true-and) (prf right'))
-            (prf base)
-
-      -- Coinductive principle for equality on sequences.
-      -- This is a version of `eq_of_bisim'` that requires proving only `s₁ ≡ s₂`
-      -- instead of `s₁ ≡ nil × s₂ ≡ nil` in `step`.
-      pub eq_of_bisim_strong {κ} :
-          {s₁ s₂ : Seq α} (motive : Seq α → Seq α → Type κ)
-          ⦃m_motive : (a a' : Seq α) → Mere (motive a a')⦄ (base : motive s₁ s₂)
-          (step : (s₁ s₂ : Seq α)
-            → motive s₁ s₂
-            → s₁ ≡ s₂
-              ∨₁ ∃₃
-                  λ (x : α) (s₁' s₂' : Seq α). s₁ ≡ cons x s₁' × (s₂ ≡ cons x s₂' × motive s₁' s₂'))
-          → s₁ ≡ s₂
-      eq_of_bisim_strong motive base step =
-          eq_of_bisim' (λ a c. (a ≡ c) ∨₁ motive a c) (or_inr base) step'
-        where
-          H : Seq α → Ω
-          H a = (a ≡ᵖ nil) ∨ᵖ ∃ᵖ λ x. ∃ᵖ λ s. a ≡ᵖ cons x s
-
-          g0 : (a : Seq α) → El (H a)
-          g0 a =
-              rec_on {motive = λ a'. El (H a')} a (in_left in_refl)
-                λ x s. in_right (in_ex x (in_ex s in_refl))
-
-          g : (a : Seq α)
-              → (a ≡ nil × a ≡ nil)
-                ∨₁ ∃₃ λ x a' c'. a ≡ cons x a' × (a ≡ cons x c' × (a' ≡ c' ∨₁ motive a' c'))
-          g a =
-              or_elim (out_or (g0 a)) (λ e. or_inl (out_eq e, out_eq e))
-                λ ex. or_inr (
-                  ∥∥₁_map (out_ex ex) λ (x, e1). (x,
-                    ∥∥₁_map (out_ex e1)
-                      λ (s, e2). (s, ∣ (s, (out_eq e2, (out_eq e2, or_inl refl))) ∣₁)))
-
-          g' : (a c : Seq α)
-              → a ≡ c
-              → (a ≡ nil × c ≡ nil)
-                ∨₁ ∃₃ λ x a' c'. a ≡ cons x a' × (c ≡ cons x c' × (a' ≡ c' ∨₁ motive a' c'))
-          g' a c e =
-              subst
-                (λ d.
-                  (a ≡ nil × d ≡ nil)
-                  ∨₁ ∃₃ λ x a' c'. a ≡ cons x a' × (d ≡ cons x c' × (a' ≡ c' ∨₁ motive a' c')))
-                e (g a)
-
-          step' : (a c : Seq α)
-              → (a ≡ c) ∨₁ motive a c
-              → (a ≡ nil × c ≡ nil)
-                ∨₁ ∃₃ λ x a' c'. a ≡ cons x a' × (c ≡ cons x c' × (a' ≡ c' ∨₁ motive a' c'))
-          step' a c h = or_elim h (g' a c) λ m. or_elim (step a c m) (g' a c) λ ex. or_inr (
-              ∥∥₁_map ex λ (x, e1). (x,
-                ∥∥₁_map e1
-                  λ (a', e2). (a', ∥∥₁_map e2 λ (c', t). (c', (t.0, (t.1.0, or_inr t.1.1))))))
-
-      pub coinduction : {s₁ s₂ : Seq α}
-          → head s₁ ≡ head s₂
-          → ((β : U {ℓ}) (fr : Seq α → β.carrier) → fr s₁ ≡ fr s₂ → fr (tail s₁) ≡ fr (tail s₂))
-          → s₁ ≡ s₂
-      unfolding get? head tail
-      coinduction h₁ h₂ = Subtype.ext (Stream'.coinduction h₁ λ β fr. h₂ β λ s. fr s.0)
-
-    pub coinduction2 {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (s : Seq α) (f g : Seq α → Seq β)
-        (H : (s : Seq α)
-          → BisimO
-              (λ s1 s2. ∃ᵖ λ (s : Seq α). s1 ≡ᵖ f s ∧ᵖ s2 ≡ᵖ g s)
-              (destruct (f s))
-              (destruct (g s)))
-        → f s ≡ g s
-    coinduction2 {β} s f g H =
-        let R : Seq β → Seq β → Ω = λ s1 s2. ∃ᵖ λ s. s1 ≡ᵖ f s ∧ᵖ s2 ≡ᵖ g s in
-        eq_of_bisim R
-          (IsBisimulation.fold λ s1 s2 r.
-            let e : ∃ λ t. s1 ≡ f t × s2 ≡ g t = dec r in obtain e λ t ht. rw (ht.0, ht.1) (H t))
-          (in_ex s (in_and in_refl in_refl))
-
-    mod _ {ℓ} {α : Type ℓ} (s : Seq α) (n : ℕ) where
-      -- ### Termination
-
-      unfoldable pub TerminatedAtᵖ : Ω
-      TerminatedAtᵖ = get? s n ≡ᵖ none
-
-      -- A sequence has terminated at position `n` if the value at position `n` equals `none`.
-      abbrev pub TerminatedAt : Type 0
-      TerminatedAt = El TerminatedAtᵖ
-
-    pub mod TerminatedAt where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Seq α} {n : ℕ} where
-        pub fold : (h : get? s n ≡ none) → TerminatedAt s n
-        unfolding TerminatedAtᵖ
-        fold h = in_eq h
-
-        pub «unfold» : (h : TerminatedAt s n) → get? s n ≡ none
-        unfolding TerminatedAtᵖ
-        «unfold» h = dec h
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub terminated_at_decidable-iff_is_none :
-          (s : Seq α) (n : ℕ) → TerminatedAt s n ↔ Option.is_none (get? s n) ≐ true
-      unfolding TerminatedAtᵖ
-      terminated_at_decidable-iff_is_none s n = out_iff (enc_iff (
-            (elim (get? s n)
-                as (λ t. get? s n ≡ t → get? s n ≡ none ↔ Option.is_none (get? s n) ≡ true) [
-                  | none ↦ λ h. rw h (simp logic tt)
-                  | some val ↦ λ h. rw h (
-                      iff_by (
-                        simp (eq-false {p = some val ≡ᵖ none} λ h. cc only (out_eq h),
-                          Bool.false-eq-true)))
-                ])
-              refl))
-
-      -- It is decidable whether a sequence terminates at a given position.
-      instance abbrev pub terminated_at_decidable :
-          (s : Seq α) (n : ℕ) → Decidable (TerminatedAtᵖ s n)
-      terminated_at_decidable s n =
-          decidable_of_iff' (Option.is_none (get? s n) ≡ᵖ true)
-            (terminated_at_decidable-iff_is_none s n)
-
-    mod _ {ℓ} {α : Type ℓ} (s : Seq α) where
-      unfoldable pub Terminatesᵖ : Ω
-      Terminatesᵖ = code_of (∃ λ (n : ℕ). TerminatedAt s n)
-
-      -- A sequence terminates if there is some position `n` at which it has terminated.
-      abbrev pub Terminates : Type 0
-      Terminates = El Terminatesᵖ
-
-    pub mod Terminates where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Seq α} where
-        pub fold : (h : ∃ λ (n : ℕ). TerminatedAt s n) → Terminates s
-        unfolding Terminatesᵖ
-        fold h = in_exists h
-
-        pub «unfold» : (h : Terminates s) → ∃ λ (n : ℕ). TerminatedAt s n
-        unfolding Terminatesᵖ
-        «unfold» h = out_ex h
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (s : Seq α) where
-      -- The length of a terminating sequence.
-      unfoldable pub length : (h : Terminates s) → ℕ
-      unfolding Terminatesᵖ
-      length h = Nat.find h
-
-      -- The `ℕ∞`-valued length of a sequence. For non-terminating sequences, it is `⊤`.
-      unfoldable pub length' : ℕ∞
-      length' = diteᶜ (Terminatesᵖ s) (λ h. ℕ↑ (length h)) λ _. ⊤
-
-      -- If a sequence terminated at position `n`, it also terminated at `m ≥ n`.
-      pub terminated_stable : {m n : ℕ} → m ≤ n → TerminatedAt s m → TerminatedAt s n
-      unfolding TerminatedAtᵖ ◌≡ᵖ◌
-      terminated_stable h₁ h₂ = in_eq (le_stable s h₁ (out_eq h₂))
-
-    pub not-Terminates_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s : Seq α}
-        → ¬ Terminates s ↔ ((n : ℕ) → Option.is_some (get? s n) ≡ true)
-    unfolding TerminatedAtᵖ Terminatesᵖ
-    not-Terminates_iff = (λ nt n. Option.ne-none_iff_is_some.0 λ e. nt (in_ex n (in_eq e)),
-        λ hs t. obtain (out_ex t) λ n hn. Option.ne-none_iff_is_some.1 (hs n) (out_eq hn))
-
-    pub mod TerminatedAt where
-      pub nil {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} → TerminatedAt (Stream'.Seq.nil {α = α}) n
-      unfolding TerminatedAtᵖ get? Stream'.Seq.nil const
-      nil = in_refl
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {x : α} {s : Seq α} where
-      pub cons-not-TerminatedAt-zero : ¬ TerminatedAt (cons x s) 0
-      unfolding TerminatedAtᵖ cons get?
-      cons-not-TerminatedAt-zero h =
-          out_false (no_confusion_of_nat (λ o. elim o [ none ↦ 0 | some _ ↦ 1 ]) (out_eq h))
-
-      pub cons-TerminatedAt-succ_iff : {n : ℕ} → TerminatedAt (cons x s) (n + 1) ↔ TerminatedAt s n
-      unfolding TerminatedAtᵖ cons get?
-      cons-TerminatedAt-succ_iff = Iff.rfl
-
-    pub mod Terminates where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-        pub nil : Terminates (Stream'.Seq.nil {α = α})
-        unfolding TerminatedAtᵖ get? Stream'.Seq.nil const
-        nil = fold (∣ (0, in_refl) ∣₁)
-
-        pub cons_iff : {x : α} {s : Seq α} → Terminates (cons x s) ↔ Terminates s
-        cons_iff =
-            (λ h. fold (
-                obtain («unfold» h) λ n hn.
-                  ∣ (n, cons-TerminatedAt-succ_iff.0 (terminated_stable _ (Nat.le-succ n) hn)) ∣₁),
-              λ h. fold (obtain («unfold» h) λ n hn. ∣ (n + 1, cons-TerminatedAt-succ_iff.1 hn) ∣₁))
-
-    pub mod TerminatedAt where
-      pub zero_iff {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {s : Seq α} → TerminatedAt s 0 ↔ s ≡ Stream'.Seq.nil
-      unfolding TerminatedAtᵖ get? Stream'.Seq.nil const
-      zero_iff {s} = (λ h. ext λ n. le_stable s (Nat.zero-le n) (out_eq h), λ e. rw e in_refl)
-
-    mod _ {ℓ} {α : Type ℓ} (s : Seq α) where
-      -- ### Membership
-
-      unfoldable pub Memᵖ : α → Ω
-      unfolding Seq
-      Memᵖ a = some a ∈ᵖ s.0
-
-      -- member definition for `Seq`
-      abbrev pub Mem : α → Type 0
-      Mem a = El (Memᵖ a)
-
-    pub mod Mem where
-      mod _ {ℓ} {α : Type ℓ} {s : Seq α} {a : α} where
-        pub fold : (h : some a ∈ (unwrap s).0) → Mem s a
-        unfolding Memᵖ Seq
-        fold h = h
-
-        pub «unfold» : (h : Mem s a) → some a ∈ (unwrap s).0
-        unfolding Memᵖ Seq
-        «unfold» h = h
-
-    instance abbrev pub has_membership {ℓ} : {α : Type ℓ} → Membership α (Seq α)
-    has_membership = record { mem = Memᵖ }
-
-    abbrev pub to_ml_list-cases {ℓ κ} :
-        {α : Type ℓ} (motive : Option (Seq1 α) → Type κ) (x : Option (Seq1 α))
-        (h₁ : Unit {0} → motive none) (h₂ : (a : α) (s' : Seq α) → motive (some (a, s')))
-        → motive x
-    to_ml_list-cases motive x h₁ h₂ = elim x as motive [ none ↦ h₁ tt | some val ↦ h₂ val.0 val.1 ]
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub get?-mem : {s : Seq α} {n : ℕ} {x : α} (h : get? s n ≡ some x) → x ∈ s
-      unfolding Memᵖ get? Anyᵖ get ∃ᵖ ◌∈ᵖ◌
-      get?-mem {n} h = in_ex n (in_eq (sym h))
-
-      pub mem_iff_exists_get? : {s : Seq α} {x : α} → x ∈ s ↔ ∃ λ (i : ℕ). some x ≡ get? s i
-      unfolding Memᵖ get? Anyᵖ get ◌∈ᵖ◌
-      mem_iff_exists_get? {s} {x} =
-          (λ h. let m : some x ∈ s.0 = h in ∥∥₁_map (mem_iff_exists_get-eq.0 m) λ (n, e). (n, e),
-            λ h. obtain h λ i e. get?-mem {s = s} (sym e))
-
-      pub not_mem-nil : (a : α) → a ∉ nil {α = α}
-      unfolding get? nil const
-      not_mem-nil a m =
-          obtain (mem_iff_exists_get?.0 m)
-            λ n e. out_false (no_confusion_of_nat (λ o. elim o [ none ↦ 0 | some _ ↦ 1 ]) e)
-
-      pub mem-cons : (a : α) (s : Seq α) → a ∈ cons a s
-      unfolding Seq Memᵖ cons Anyᵖ Stream'.cons ◌∈ᵖ◌
-      mem-cons a s = Stream'.mem-cons (some a) s.0
-
-      pub mem-cons_of_mem : (y : α) {a : α} {s : Seq α} → a ∈ s → a ∈ cons y s
-      unfolding Seq Memᵖ cons ◌∈ᵖ◌
-      mem-cons_of_mem y h = Stream'.mem-cons_of_mem (some y) h
-
-      pub eq-or-mem_of_mem-cons : {a b : α} {s : Seq α} → a ∈ cons b s → a ≡ b ∨₁ a ∈ s
-      unfolding Memᵖ cons Anyᵖ Stream'.cons ◌∈ᵖ◌
-      eq-or-mem_of_mem-cons {a} {b} {s} h =
-          let m : some a ∈ Stream'.cons (some b) s.0 = h in
-          Or.imp (ap λ o. elim o [ none ↦ a | some y ↦ y ]) (λ k. k)
-            (Stream'.eq-or-mem_of_mem-cons m)
-
-      pub mem-cons_iff : {a b : α} {s : Seq α} → a ∈ cons b s ↔ a ≡ b ∨₁ a ∈ s
-      mem-cons_iff {b} {s} =
-          (eq-or-mem_of_mem-cons, λ h. or_elim h (λ e. rw e (mem-cons b s)) (mem-cons_of_mem b))
-
-      pub mem-cons_iffᵖ : {a b : α} {s : Seq α} → a ∈ᵖ cons b s ≡ a ≡ᵖ b ∨ᵖ a ∈ᵖ s
-      mem-cons_iffᵖ {a} {b} {s} = eqv (mem-cons_iff {a = a} {b = b} {s = s})
-
-      pub mem_rec_on {κ} :
-          {C : Seq α → Type κ} ⦃mC : (a : Seq α) → Mere (C a)⦄ {a : α} {s : Seq α} (M : a ∈ s)
-          (h1 : (b : α) (s' : Seq α) → a ≡ b ∨₁ C s' → C (cons b s'))
-          → C s
-      unfolding Memᵖ cons destruct get? nil Anyᵖ const get ◌∈ᵖ◌
-      mem_rec_on {C} {a} {s} M h1 = obtain (out_ex M) λ k e.
-          (elim k as (λ k. (s : Seq α) → some a ≡ s.0 k → C s) [
-            | zero ↦ λ s e.
-                let TH = destruct-eq-cons {s = s} {s' = tail s} (rw (← e)) in
-                rw TH (h1 a (tail s) (or_inl refl))
-            | suc (k → IH) ↦ λ s e. unbox (
-                rec_on {motive = λ s. El (some a ≡ᵖ s.0 (k + 1) →ᵖ ⟪ C s ⟫)} s
-                  (in_all λ e. cc only (out_eq e))
-                  (λ b s'. in_all λ e. prf (h1 b s' (or_inr (IH s' (dec e)))))
-                ⬝ in_eq e)
-          ])
-            s (dec e)
-
-      -- ### Converting from/to other types
-
-      -- Embed a list as a sequence
-      unfoldable pub of_list : (l : List α) → Seq α
-      unfolding Seq
-      of_list l = (λ x. l ⟬ x ⟭?,
-          IsSeq.fold λ n h.
-            ↔_mpr List.get_elem?-eq-none_iff
-              (Nat.le-succ_of_le {m = n} (↔_mp List.get_elem?-eq-none_iff h)))
-
-      pub of_list-nil : of_list [] ≡ nil
-      unfolding nil of_list const
-      of_list-nil = refl
-
-      pub of_list-get? : (l : List α) (n : ℕ) → get? (of_list l) n ≡ l ⟬ n ⟭?
-      unfolding get? of_list
-      of_list-get? l n = refl
-
-      pub of_list-cons : (a : α) (l : List α) → of_list (a ∷ l) ≡ cons a (of_list l)
-      unfolding cons of_list
-      of_list-cons a l = ext g
-        where
-          g : (n : ℕ) → get? (of_list (a ∷ l)) n ≡ get? (cons a (of_list l)) n
-          g zero = refl
-          g (suc n) = refl
-
-      pub of_list-Injective : Injective of_list
-      unfolding of_list
-      of_list-Injective =
-          Injective.fold λ l₁ l₂ h. List.ext_get_elem? (fun_ext⁻ (Subtype.ext_iff.0 h))
-
-      -- Embed an infinite stream as a sequence
-      unfoldable pub of_stream : (s : Stream' α) → Seq α
-      unfolding Seq
-      of_stream s = (Stream'.map some s, unfold Stream'.map in IsSeq.fold λ _ h. cc only h)
-
-      -- Embed a `MlList α` as a sequence.
-      unfoldable pub of_ml_list : MlList (λ a. Id' a.carrier) ⦃cm = λ a. a.coded⦄ α → Seq α
-      of_ml_list a =
-          corec ⦃cβ = MlList.coded ⦃cm = λ a. a.coded⦄⦄
-            (λ l. elim (MlList.uncons ⦃cm = _⦄ l) [ none ↦ none | some v ↦ some v ]) a
-
-      -- Take the first `n` elements of the sequence (producing a list)
-      unfoldable pub take : ℕ → Seq α → List α
-      take zero _ = []
-      take (suc n') s = elim (destruct s) [ none ↦ [] | some val ↦ val.0 ∷ take n' val.1 ]
-
-      -- Convert a sequence which is known to terminate into a list
-      unfoldable pub to_list : (s : Seq α) (h : Terminates s) → List α
-      to_list s h = take (length s h) s
-
-      -- Convert a sequence which is known not to terminate into a stream
-      unfoldable pub to_stream : (s : Seq α) (h : ¬ Terminates s) → Stream' α
-      to_stream s h n = Option.get (get? s n) (in_eq (not-Terminates_iff.0 h n))
-
-      -- Convert a sequence into either a list or a stream depending on whether
-      -- it is finite or infinite. (Without decidability of the infiniteness predicate,
-      -- this is not constructively possible.)
-      unfoldable pub to_list_or_stream :
-          (s : Seq α) ⦃ds : Decidable (Terminatesᵖ s)⦄ → List α ⊎ Stream' α
-      to_list_or_stream s =
-          dite (Terminatesᵖ s) (λ h. Sum.inl (to_list s h)) λ h. Sum.inr (to_stream s (out_not h))
-
-      -- Convert a sequence into a list, embedded in a computation to allow for
-      -- the possibility of infinite sequences (in which case the computation
-      -- never returns anything).
-      unfoldable pub to_list' : (s : Seq α) → Computation (List α)
-      to_list' s =
-          Computation.corec
-            (λ (x : List α × Seq α). elim (destruct x.1) as (λ _. List α ⊎ List α × Seq α) [
-              | none ↦ Sum.inl (List.reverse x.0)
-              | some val ↦ Sum.inr (val.0 ∷ x.0, val.1)
-            ])
-            ([], s)
-
-      -- ### Operations on sequences
-
-      -- Append two sequences. If `s₁` is infinite, then `s₁ ++ s₂ ≡ s₁`,
-      -- otherwise it puts `s₂` at the location of the `nil` in `s₁`.
-      unfoldable pub append : (s₁ s₂ : Seq α) → Seq α
-      append s₁ s₂ =
-          corec
-            (λ (x : Seq α × Seq α). elim (destruct x.0) as (λ _. Option (α × (Seq α × Seq α))) [
-              | none ↦ omap (λ s₂. (nil, s₂)) (destruct x.1)
-              | some val ↦ some (val.0, (val.1, x.1))
-            ])
-            (s₁, s₂)
-
-    instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (Seq α)
-    unwrap-cast {α} = record { Inner = Subtype λ (f : Stream' (Option α)). IsSeqᵖ f; fn = unwrap }
-
-    instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (Seq α)
-    wrap-cast {α} = record { Inner = Subtype λ (f : Stream' (Option α)). IsSeqᵖ f; fn = wrap }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) where
-      pub map-map-IsSeq :
-          (val : Stream' (Option α)) (property : IsSeq val) → IsSeq (Stream'.map (Option.map f) val)
-      unfolding get Stream'.map
-      map-map-IsSeq val property = IsSeq.fold λ n.
-          (elim (val n)
-              as (λ x. val n ≡ x → Option.map f x ≡ none → Option.map f (val (n + 1)) ≡ none) [
-                | none ↦ λ e a. rw (IsSeq.unfold property n e) a
-                | some _ ↦ λ _ a. cc only a
+pub mod Computation where
+  unfoldable pub parallel-aux2 {ℓ} : {α : Type ℓ} → List (Computation α) → α ⊎ List (Computation α)
+  parallel-aux2 {α} l =
+      List.foldr
+        (λ c o. elim o as (λ _. α ⊎ List (Computation α)) [
+          | Sum.inl a ↦ Sum.inl a
+          | Sum.inr ls ↦ rmap (◌∷ ls) (destruct c)
+        ])
+        (Sum.inr []) l
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    unfoldable pub parallel-aux1 :
+        List (Computation α) × Stream'.WSeq (Computation α)
+        → α ⊎ List (Computation α) × Stream'.WSeq (Computation α)
+    parallel-aux1 a =
+        rmap
+          (λ l'.
+            elim (Stream'.Seq.destruct (⇓ a.1))
+              as (λ _. List (Computation α) × Stream'.WSeq (Computation α)) [
+                | none ↦ (l', ⇑ Stream'.Seq.nil)
+                | some val ↦ elim val.0 [ none ↦ (l', ⇑ val.1) | some c ↦ (c ∷ l', ⇑ val.1) ]
               ])
-            refl
+          (parallel-aux2 a.0)
 
-      -- Map a function over a sequence.
-      unfoldable pub map : Seq α → Seq β
-      unfolding Seq
-      map a =
-          Subtype.cases_on {motive = λ _. Seq β} a
-            λ val property. (Stream'.map (Option.map f) val, map-map-IsSeq val property)
+    -- Parallel computation of an infinite stream of computations,
+    -- taking the first result
+    unfoldable pub parallel : (S : Stream'.WSeq (Computation α)) → Computation α
+    parallel S = corec parallel-aux1 ([], S)
 
-    -- Flatten a sequence of sequences. (It is required that the
-    -- sequences be nonempty to ensure productivity; in the case
-    -- of an infinite sequence of `nil`, the first element is never
-    -- generated.)
-    unfoldable pub join {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Seq (Seq1 α) → Seq α
-    join {α} a =
-        corec
-          (λ S. elim (destruct S) as (λ _. Option (α × Seq (Seq1 α))) [
-            | none ↦ none
-            | some val ↦ some (val.0.0,
-                elim (destruct val.0.1) as (λ _. Seq (Seq1 α)) [
-                  | none ↦ val.1
-                  | some s' ↦ cons s' val.1
-                ])
-          ])
-          a
-
-    -- Remove the first `n` elements from the sequence.
-    unfoldable pub drop {ℓ} : {α : Type ℓ} (s : Seq α) → ℕ → Seq α
-    drop s zero = s
-    drop s (suc n') = tail (drop s n')
-
-    -- Split a sequence at `n`, producing a finite initial segment
-    -- and an infinite tail.
-    unfoldable pub split_at {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → ℕ → Seq α → List α × Seq α
-    split_at zero s = ([], s)
-    split_at (suc n') s = elim (destruct s) [
-      | none ↦ ([], nil)
-      | some val ↦ (val.0 ∷ (split_at n' val.1).0, (split_at n' val.1).1)
-    ]
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      -- Combine two sequences with a function
-      unfoldable pub zip_with {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β → γ) (s₁ : Seq α) (s₂ : Seq β) → Seq γ
-      unfolding Seq
-      zip_with f s₁ s₂ = (λ n. Option.map₂ f (get? s₁ n) (get? s₂ n),
-          unfold get? in
-            IsSeq.fold λ x hn. Option.map₂-eq-none_iff.1 (
-              mathlib.Core.SimpLemmas.Or.imp (IsSeq.unfold s₁.1 x) (IsSeq.unfold s₂.1 x)
-                (Option.map₂-eq-none_iff.0 hn)))
-
-      -- Pair two sequences into a sequence of pairs
-      unfoldable pub zip : Seq α → Seq β → Seq (α × β)
-      zip a b = zip_with （◌，◌） a b
-
-      -- Separate a sequence of pairs into two sequences
-      unfoldable pub unzip : (s : Seq (α × β)) → Seq α × Seq β
-      unzip s = (map (λ a. a.0) s, map (λ a. a.1) s)
-
-    -- The sequence of natural numbers some 0, some 1, ...
-    unfoldable pub nats : Seq ℕ
-    nats = of_stream Stream'.nats
-
+  pub mod Terminates where
     mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- Enumerate a sequence by tagging each element with its index.
-      unfoldable pub enum : (s : Seq α) → Seq (ℕ × α)
-      enum s = zip nats s
-
-      -- Folds a sequence using `f`, producing a sequence of intermediate values, i.e. init, f init
-      -- (head of s), f (f init (head of s)) (head of the tail of s), ….
-      unfoldable pub fold {κ} :
-          {β : Type κ} ⦃cβ : Coded β⦄ (s : Seq α) (init : β) (f : β → α → β) → Seq β
-      fold {β} s init f =
-          let f' : β × Seq α → Option (β × (β × Seq α)) = λ x.
-            elim (destruct x.1) as (λ _. Option (β × (β × Seq α))) [
-              | none ↦ none
-              | some val ↦ some (f x.0 val.0, (f x.0 val.0, val.1))
-            ] in
-          cons init (corec f' (init, s))
-
-      -- Applies `f` to the `n`th element of the sequence, if it exists, replacing that element
-      -- with the result.
-      unfoldable pub update : (s : Seq α) (n : ℕ) (f : α → α) → Seq α
-      unfolding Function.update IsSeqᵖ get?
-      update s n f = (Function.update s.0 n (Option.map f (s.0 n)), in_all λ i. enc (step i))
+      parallel-aux :
+          {l : List (Computation α)} {S : Stream'.WSeq (Computation α)} {c : Computation α}
+          → c ∈ l
+          → Terminates c
+          → Terminates (corec parallel-aux1 （ l ， S ）)
+      unfolding parallel-aux1 parallel-aux2 destruct pure rmap List.foldr Stream'.const
+      parallel-aux {l} {S} {c} h₁ h₂ = mk (
+          terminates_rec_on c ⦃ters = h₂⦄
+            (λ a. in_all₃ λ l S m. (sp _ (lem1 l S) λ l' e. absurd (GP a l m l' e)).term')
+            (λ s IH. in_all₃ λ l S m.
+              (sp _ (lem1 l S) λ l' h.
+                rw (destruct-eq-think (corec-eq parallel-aux1 （ l ， S ） ∙ rinr (rinr h))) (
+                  think_terminates _
+                    ⦃ters = M3 s (λ l S m. mk (IH ⬝ l ⬝ S ⬝ m)) l' (Stream'.Seq.destruct (⇓ S))
+                      (H1 s l m l' h)⦄)).term')
+          ⬝ l
+          ⬝ S
+          ⬝ h₁)
         where
-          this : (i : ℕ) → Function.update s.0 n (Option.map f (s.0 n)) i ≡ none ↔ s.0 i ≡ none
-          this i =
-              by_em (i ≡ n)
-                (λ hi.
-                  rw (hi, Function.update_self {α = ℕ} {β = λ x. Option α}) Option.map-eq-none_iff)
-                λ hi. rw (Function.update_of_ne hi) Iff.rfl
+          SD : {A B : Type ℓ} → A ⊎ B → Type 0
+          SD (Sum.inl _) = Unit
+          SD (Sum.inr _) = ⊥
 
-          step : (i : ℕ)
-              → Function.update s.0 n (Option.map f (s.0 n)) i ≡ none
-              → Function.update s.0 n (Option.map f (s.0 n)) (i + 1) ≡ none
-          step i h =
-              (this (i + 1)).1
-                (dec {P = s.0 i ≡ none → s.0 (i + 1) ≡ none} (Subtype.prop s ⬝ i) ((this i).0 h))
+          nlr : {A B : Type ℓ} {a : A} {b : B} → Path (A ⊎ B) (Sum.inl a) (Sum.inr b) → ⊥
+          nlr e = subst SD e tt
 
-      -- Sets the value of sequence `s` at index `n` to `a`. If the `n`th element does not exist
-      -- (`s` terminates earlier), the sequence is left unchanged.
-      unfoldable pub set : (s : Seq α) (n : ℕ) → α → Seq α
-      set s n a = update s n λ _. a
+          gr : {A B : Type ℓ} → B → A ⊎ B → B
+          gr b0 (Sum.inl _) = b0
+          gr b0 (Sum.inr b) = b
 
-    mod _ {ℓ} {α : Type ℓ} (R : α → α → Ω) (s : Seq α) where
-      unfoldable pub Pairwiseᵖ : Ω
-      Pairwiseᵖ =
-          code_of ((i j : ℕ) → i < j → (x : α) → x ∈ get? s i → (y : α) → y ∈ get? s j → El (R x y))
+          injr : {A B : Type ℓ} {a b : B} → Path (A ⊎ B) (Sum.inr a) (Sum.inr b) → a ≡ b
+          injr {a = a} e = ap (gr a) e
 
-      -- `Pairwise R s` means that all the elements with earlier indices are
-      -- `R`-related to all the elements with later indices.
-      -- ```
-      -- Pairwise R [1, 2, 3] ↔ R 1 2 ∧ R 1 3 ∧ R 2 3
-      -- ```
-      -- For example if `R ≡ ◌≢ᵖ◌` then it asserts `s` has no duplicates,
-      -- and if `R ≡ ◌<ᵖ◌` then it asserts that `s` is (strictly) sorted.
-      abbrev pub Pairwise : Type 0
-      Pairwise = El Pairwiseᵖ
+          rinl : {A B C : Type ℓ} {f : B → C} {x : A ⊎ B} {a : A}
+              → x ≡ Sum.inl a
+              → rmap f x ≡ Sum.inl a
+          rinl e = rw e
 
-    pub mod Pairwise where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : α → α → Ω} {s : Seq α} where
-        pub fold :
-            (h : (i j : ℕ) → i < j → (x : α) → x ∈ get? s i → (y : α) → y ∈ get? s j → El (R x y))
-            → Pairwise R s
-        unfolding Pairwiseᵖ
-        fold h = enc h
+          rinr : {A B C : Type ℓ} {f : B → C} {x : A ⊎ B} {b : B}
+              → x ≡ Sum.inr b
+              → rmap f x ≡ Sum.inr (f b)
+          rinr e = rw e
 
-        pub «unfold» : (h : Pairwise R s) (i j : ℕ)
-            → i < j
-            → (x : α) → x ∈ get? s i
-            → (y : α) → y ∈ get? s j
-            → El (R x y)
-        unfolding Pairwiseᵖ
-        «unfold» h = dec h
+          sp : {T : Type 0} (x : α ⊎ List (Computation α))
+              → ((b : α) → x ≡ Sum.inl b → T)
+              → ((l' : List (Computation α)) → x ≡ Sum.inr l' → T)
+              → T
+          sp (Sum.inl b) f g = f b refl
+          sp (Sum.inr l') f g = g l' refl
 
-  from Seq use
-      terminated_at_decidable as Seq-terminated_at_decidable, has_membership as Seq-has_membership,
-      unwrap-cast as Seq-unwrap-cast, wrap-cast as Seq-wrap-cast
+          lem1 : (l : List (Computation α)) (S : Stream'.WSeq (Computation α)) (a : α)
+              → parallel-aux2 l ≡ Sum.inl a
+              → Terminates (corec parallel-aux1 （ l ， S ）)
+          lem1 l S a e =
+              rw (destruct-eq-pure (corec-eq parallel-aux1 （ l ， S ） ∙ rinl (rinl e)))
+                (ret_terminates a)
 
-unfoldable pub from Stream'.Seq use coded as Stream'-Seq-coded
-pub from Stream'.Seq use
-    inhabited as Stream'-Seq-inhabited,
-    terminated_at_decidable as Stream'-Seq-terminated_at_decidable,
-    has_membership as Stream'-Seq-has_membership, unwrap-cast as Stream'-Seq-unwrap-cast,
-    wrap-cast as Stream'-Seq-wrap-cast
+          GQ : (a : α) (d : Computation α) (l : List (Computation α))
+              → pure a ∈ (d ∷ l)
+              → (pure a ∈ l → (ls : List (Computation α)) → parallel-aux2 l ≡ Sum.inr ls → ⊥)
+              → (x : α ⊎ List (Computation α)) → parallel-aux2 l ≡ x
+              → (l' : List (Computation α))
+              → (elim x as (λ _. α ⊎ List (Computation α)) [
+                | Sum.inl b ↦ Sum.inl b
+                | Sum.inr ls ↦ rmap (◌∷ ls) (destruct d)
+              ])
+                ≡ Sum.inr l'
+              → ⊥
+          GQ a d l m r (Sum.inl b) h l' e = nlr e
+          GQ a d l m r (Sum.inr ls) h l' e =
+              or_elim (List.mem-cons.0 m) (λ q. nlr (ap (λ z. rmap (◌∷ ls) (destruct z)) q ∙ e))
+                λ q. r q ls h
 
--- ── rulesets
-pub ruleset simps = (Stream'.Seq.mem-cons_iff, Stream'.Seq.mem-cons_iffᵖ,
-    Stream'.Seq.get?-zero-eq-none, Stream'.Seq.corec-eq, Stream'.Seq.get?-tail,
-    Stream'.Seq.get?-cons-zero, Stream'.Seq.head-nil, Stream'.Seq.cons-ne-nil, Stream'.Seq.get?-mk,
-    Stream'.Seq.head-eq-none_iff, Stream'.Seq.tail-cons, Stream'.Seq.get?-cons-succ,
-    Stream'.Seq.Terminates.nil, Stream'.Seq.nil-ne-cons, Stream'.Seq.destruct-cons,
-    Stream'.Seq.cons-TerminatedAt-succ_iff, Stream'.Seq.Terminates.cons_iff,
-    Stream'.Seq.not_mem-nil, Stream'.Seq.cons-not-TerminatedAt-zero, Stream'.Seq.destruct-nil,
-    Stream'.Seq.head-cons, Stream'.Seq.cons-eq-cons, Stream'.Seq.of_list-get?, Stream'.Seq.tail-nil,
-    Stream'.Seq.get?-nil, Stream'.Seq.of_list-nil, Stream'.Seq.val-eq-get, Stream'.Seq.of_list-cons,
-    Stream'.Seq.val-cons)
+          GP : (a : α) (l : List (Computation α))
+              → pure a ∈ l
+              → (l' : List (Computation α)) → parallel-aux2 l ≡ Sum.inr l'
+              → ⊥
+          GP a [] m l' e = List.not-mem-nil m
+          GP a (d ∷ l) m l' e = GQ a d l m (GP a l) (parallel-aux2 l) refl l' e
+
+          H1b : (s : Computation α) (ls l' : List (Computation α)) (y : α ⊎ Computation α)
+              → El (s ∈ᵖ ls)
+              → rmap (◌∷ ls) y ≡ Sum.inr l'
+              → El (s ∈ᵖ l')
+          H1b s ls l' (Sum.inl b) i e = absurd (nlr e)
+          H1b s ls l' (Sum.inr d') i e =
+              subst (λ z. El (s ∈ᵖ z)) (injr e) (List.mem-cons.1 (or_inr i))
+
+          H1x : (s d : Computation α) (l : List (Computation α))
+              → think s ∈ (d ∷ l)
+              → (think s ∈ l
+                  → (ls : List (Computation α)) → parallel-aux2 l ≡ Sum.inr ls
+                  → El (s ∈ᵖ ls))
+              → (x : α ⊎ List (Computation α)) → parallel-aux2 l ≡ x
+              → (l' : List (Computation α))
+              → (elim x as (λ _. α ⊎ List (Computation α)) [
+                | Sum.inl b ↦ Sum.inl b
+                | Sum.inr ls ↦ rmap (◌∷ ls) (destruct d)
+              ])
+                ≡ Sum.inr l'
+              → El (s ∈ᵖ l')
+          H1x s d l m r (Sum.inl b) h l' e = absurd (nlr e)
+          H1x s d l m r (Sum.inr ls) h l' e =
+              or_elim (List.mem-cons.0 m)
+                (λ q.
+                  subst (λ z. El (s ∈ᵖ z))
+                    (injr
+                      (sym (rinr (destruct-think s)) ∙ ap (λ z. rmap (◌∷ ls) (destruct z)) q ∙ e))
+                    (List.mem-cons.1 (or_inl refl)))
+                λ q. H1b s ls l' (destruct d) (r q ls h) e
+
+          H1 : (s : Computation α) (l : List (Computation α))
+              → think s ∈ l
+              → (l' : List (Computation α)) → parallel-aux2 l ≡ Sum.inr l'
+              → El (s ∈ᵖ l')
+          H1 s [] m l' e = absurd (List.not-mem-nil m)
+          H1 s (d ∷ l) m l' e = H1x s d l m (H1 s l) (parallel-aux2 l) refl l' e
+
+          M4 : (s : Computation α)
+              → ((l : List (Computation α)) (S : Stream'.WSeq (Computation α))
+                  → El (s ∈ᵖ l)
+                  → Terminates (corec parallel-aux1 （ l ， S ）))
+              → (l' : List (Computation α)) (v : Option (Computation α))
+                (Tl : Stream'.Seq (Option (Computation α)))
+              → El (s ∈ᵖ l')
+              → Terminates (
+                  corec parallel-aux1
+                    (elim v as (λ _. List (Computation α) × Stream'.WSeq (Computation α)) [
+                      | none ↦ （ l' ， ⇑ Tl ）
+                      | some d ↦ （ d ∷ l' ， ⇑ Tl ）
+                    ]))
+          M4 s IH l' none Tl m = IH l' (⇑ Tl) m
+          M4 s IH l' (some d) Tl m = IH (d ∷ l') (⇑ Tl) (List.mem-cons.1 (or_inr m))
+
+          M3 : (s : Computation α)
+              → ((l : List (Computation α)) (S : Stream'.WSeq (Computation α))
+                  → El (s ∈ᵖ l)
+                  → Terminates (corec parallel-aux1 （ l ， S ）))
+              → (l' : List (Computation α)) (y : Option (Stream'.Seq1 (Option (Computation α))))
+              → El (s ∈ᵖ l')
+              → Terminates (
+                  corec parallel-aux1
+                    (elim y as (λ _. List (Computation α) × Stream'.WSeq (Computation α)) [
+                      | none ↦ （ l' ， ⇑ Stream'.Seq.nil ）
+                      | some val ↦ elim val.0 [
+                        | none ↦ （ l' ， ⇑ val.1 ）
+                        | some d ↦ （ d ∷ l' ， ⇑ val.1 ）
+                      ]
+                    ]))
+          M3 s IH l' none m = IH l' (⇑ Stream'.Seq.nil) m
+          M3 s IH l' (some val) m = M4 s IH l' val.0 val.1 m
+
+      pub parallel :
+          {S : Stream'.WSeq (Computation α)} {c : Computation α} (h : c ∈ S) ⦃T : Terminates c⦄
+          → Terminates (Computation.parallel S)
+      unfolding Computation.parallel parallel-aux1 rmap Stream'.Seq.destruct
+      parallel {S} {c} h ⦃T⦄ = obtain GE λ n hn. X n [] S c _ refl (or_inr hn) T
+        where
+          GE : ∃ λ (n : ℕ). some (some c) ≡ Stream'.Seq.get? (Stream'.WSeq.unwrap S) n
+          GE =
+              unfold Stream'.Seq Stream'.Seq.get? Stream'.get in
+              let k : some (some c) ∈ (Stream'.WSeq.unwrap S).0 =
+                unfold Stream'.Seq.Memᵖ Stream'.WSeq.Memᵖ ◌∈ᵖ◌ in h in
+              ∥∥₁_map (Stream'.mem_iff_exists_get-eq.0 k) λ (n, hn). (n, hn)
+
+          TH : (x y : Computation α) → destruct x ≡ Sum.inr y → Terminates y → Terminates x
+          TH x y d t = rw (destruct-eq-think d) (think_terminates y ⦃ters = t⦄)
+
+          Y :
+              (n : ℕ) (l : List (Computation α)) (S' : Stream'.WSeq (Computation α))
+              (l' : List (Computation α))
+              → parallel-aux2 l ≡ Sum.inr l'
+              → ((l'' : List (Computation α))
+                  → Terminates (
+                      corec parallel-aux1
+                        (l'', Stream'.WSeq.wrap (Stream'.Seq.tail (Stream'.WSeq.unwrap S')))))
+              → (c' : Computation α)
+              → some (some c') ≡ Stream'.Seq.get? (Stream'.WSeq.unwrap S') (suc n)
+              → (x : Option (Option (Computation α)))
+              → Stream'.Seq.get? (Stream'.WSeq.unwrap S') 0 ≡ x
+              → Terminates (corec parallel-aux1 (l, S'))
+          Y n l S' l' e TT c' a none z = absurd (
+              subst (λ y. elim y as (λ _. Type 0) [ none ↦ ⊥ | some _ ↦ Unit ])
+                (rw (Stream'.Seq.get?-zero-eq-none.0 z, Stream'.Seq.get?-nil) at a) tt)
+          Y n l S' l' e TT c' a (some none) z = TH _ _ (corec-eq _ _ ∙ rw (e, z) refl) (TT l')
+          Y n l S' l' e TT c' a (some (some d)) z =
+              TH _ _ (corec-eq _ _ ∙ rw (e, z) refl) (TT (d ∷ l'))
+
+          X :
+              (n : ℕ) (l : List (Computation α)) (S' : Stream'.WSeq (Computation α))
+              (c' : Computation α) (r : α ⊎ List (Computation α))
+              → parallel-aux2 l ≡ r
+              → (c' ∈ l ∨₁ some (some c') ≡ Stream'.Seq.get? (Stream'.WSeq.unwrap S') n)
+              → Terminates c'
+              → Terminates (corec parallel-aux1 (l, S'))
+          X n l S' c' (Sum.inl b) e o T' =
+              rw (destruct-eq-pure {a = b} (corec-eq _ _ ∙ rw e refl)) (ret_terminates b)
+          X zero l S' c' (Sum.inr l') e o T' =
+              or_elim o (λ a. parallel-aux a T')
+                λ a.
+                  TH _
+                    (corec parallel-aux1
+                      (c' ∷ l', Stream'.WSeq.wrap (Stream'.Seq.tail (Stream'.WSeq.unwrap S'))))
+                    (corec-eq _ _ ∙ rw (e, ← a) refl)
+                    (parallel-aux (List.mem-cons.1 (or_inl refl)) T')
+          X (suc n) l S' c' (Sum.inr l') e o T' =
+              or_elim o (λ a. parallel-aux a T')
+                λ a.
+                  Y n l S' l' e
+                    (λ l''.
+                      X n l'' (Stream'.WSeq.wrap (Stream'.Seq.tail (Stream'.WSeq.unwrap S'))) c' _
+                        refl (or_inr unfold Stream'.WSeq in rw Stream'.Seq.get?-tail a) T')
+                    c' a _ refl
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub exists_of_mem-parallel : {S : Stream'.WSeq (Computation α)} {a : α} (h : a ∈ parallel S)
+        → ∃ λ (c : Computation α). c ∈ S × a ∈ c
+    unfolding parallel parallel-aux1 parallel-aux2 rmap List.foldr
+    exists_of_mem-parallel {S} {a} h =
+        obtain
+          (dec {P = Res [] S} (
+            mem_rec_on h (in_all₂ λ l T. enc (base_t l T)) (λ s ih. in_all₂ λ l T.
+              Stream'.WSeq.rec_on {motive = λ T. El (Qb l T (think s))} T
+                (enc (
+                  ind_g s ih l Stream'.WSeq.nil (λ l'. (l', Stream'.WSeq.nil)) (λ _ _ m. m) (lem1 l)
+                    unfold Stream'.Seq.destruct Stream'.Seq.get? Stream'.Seq.nil Stream'.WSeq.nil
+                        Stream'.const in
+                      refl))
+                (λ c T'. enc (
+                  ind_g s ih l (Stream'.WSeq.cons c T') (λ l'. (c ∷ l', T'))
+                    (λ _ _ m.
+                      or_elim m
+                        (λ hl.
+                          or_elim (List.mem-cons.0 hl)
+                            (λ de. or_inr (
+                              rw de
+                                unfold Stream'.WSeq.Memᵖ Stream'.WSeq.cons ◌∈ᵖ◌ in
+                                  Stream'.Seq.mem-cons (some c) (Stream'.WSeq.unwrap T')))
+                            or_inl)
+                        λ dT.
+                          or_inr
+                            unfold Stream'.WSeq.Memᵖ Stream'.WSeq.cons ◌∈ᵖ◌ in
+                              Stream'.Seq.mem-cons_of_mem (some c) dT)
+                    (lem1 l)
+                    (rw (Stream'.WSeq.seq-destruct-cons c T') unfold Stream'.WSeq in refl)))
+                λ T'. enc (
+                  ind_g s ih l (Stream'.WSeq.think T') (λ l'. (l', T'))
+                    (λ _ _ m. or_elim m or_inl λ dT.
+                      or_inr
+                        unfold Stream'.WSeq.Memᵖ Stream'.WSeq.think ◌∈ᵖ◌ in
+                          Stream'.Seq.mem-cons_of_mem none dT)
+                    (lem1 l) (rw (Stream'.WSeq.seq-destruct-think T') unfold Stream'.WSeq in refl)))
+            ⬝ []
+            ⬝ S
+            ⬝ in_refl))
+          λ c hc. or_elim hc.0 (λ m. elim (List.not-mem-nil m) [ ]) λ m. ∣ (c, (m, hc.1)) ∣₁
+      where
+        Res : List (Computation α) → Stream'.WSeq (Computation α) → Type ℓ
+        Res l T = ∃ λ (c : Computation α). (c ∈ l ∨₁ c ∈ T) × a ∈ c
+
+        -- where the members of the state that aux1 moves to come from
+        Moves :
+            (List (Computation α) → List (Computation α) × Stream'.WSeq (Computation α))
+            → Stream'.WSeq (Computation α)
+            → Type ℓ
+        Moves hT T =
+            (l' : List (Computation α)) (d : Computation α)
+            → d ∈ (hT l').0 ∨₁ d ∈ (hT l').1
+            → d ∈ l' ∨₁ d ∈ T
+
+        F : List (Computation α) → α ⊎ List (Computation α) → Type ℓ
+        F l (Sum.inl b) = ∃ λ (c : Computation α). c ∈ l × b ∈ c
+        F l (Sum.inr l') =
+            (a' : α)
+            → (∃ λ (c : Computation α). c ∈ l' × a' ∈ c)
+            → ∃ λ (c : Computation α). c ∈ l × a' ∈ c
+
+        lstep2 : (c : Computation α) (l ls : List (Computation α))
+            → F l (Sum.inr ls)
+            → (o' : α ⊎ Computation α) → destruct c ≡ o'
+            → F (c ∷ l) (rmap (◌∷ ls) o')
+        lstep2 c l ls ih (Sum.inl b) e =
+            ∣ (c, (List.mem-cons_self, rw (destruct-eq-pure e) (ret-mem b))) ∣₁
+        lstep2 c l ls ih (Sum.inr c') e = λ a' hh. obtain hh λ d hd.
+            or_elim (List.mem-cons.0 hd.0)
+              (λ de. ∣ (c, (List.mem-cons_self,
+                rw (destruct-eq-think e) (think-mem (rw de at hd.1)))) ∣₁)
+              λ dl.
+                obtain (ih a' (∣ (d, (dl, hd.1)) ∣₁))
+                  λ d' hd'. ∣ (d', (List.mem-cons.1 (or_inr hd'.0), hd'.1)) ∣₁
+
+        lstep : (c : Computation α) (l : List (Computation α)) (o : α ⊎ List (Computation α))
+            → F l o
+            → F (c ∷ l) (elim o as (λ _. α ⊎ List (Computation α)) [
+              | Sum.inl b ↦ Sum.inl b
+              | Sum.inr ls ↦ rmap (◌∷ ls) (destruct c)
+            ])
+        lstep c l (Sum.inl b) ih =
+            obtain ih λ c' hc. ∣ (c', (List.mem-cons.1 (or_inr hc.0), hc.1)) ∣₁
+        lstep c l (Sum.inr ls) ih = lstep2 c l ls ih (destruct c) refl
+
+        lem1 : (l : List (Computation α)) → F l (parallel-aux2 l)
+        lem1 [] = λ _ hh. hh
+        lem1 (c ∷ l) = lstep c l (parallel-aux2 l) (lem1 l)
+
+        Qb : List (Computation α) → Stream'.WSeq (Computation α) → Computation α → Ω
+        Qb l T s =
+            (corec parallel-aux1 (l, T) ≡ᵖ s)
+            →ᵖ ∃ᵖ λ (c : Computation α). ((c ∈ᵖ l) ∨ᵖ (c ∈ᵖ T)) ∧ᵖ (a ∈ᵖ c)
+
+        Q : Computation α → Ω
+        Q s = ∀ᵖ λ (l : List (Computation α)). ∀ᵖ λ (T : Stream'.WSeq (Computation α)). Qb l T s
+
+        base_g :
+            {hT : List (Computation α) → List (Computation α) × Stream'.WSeq (Computation α)}
+            (l : List (Computation α)) (T : Stream'.WSeq (Computation α))
+            (o : α ⊎ List (Computation α))
+            → F l o
+            → rmap (corec parallel-aux1) (rmap hT o) ≡ Sum.inl a
+            → Res l T
+        base_g l T (Sum.inl a') fo e = obtain fo λ c hc. ∣ (c, (or_inl hc.0,
+            subst (λ x. x ∈ c) (ap (λ x. elim x as (λ _. α) [ Sum.inl y ↦ y | Sum.inr _ ↦ a' ]) e)
+              hc.1)) ∣₁
+        base_g l T (Sum.inr l') fo e = cc
+
+        base_t : (l : List (Computation α)) (T : Stream'.WSeq (Computation α))
+            → El (corec parallel-aux1 (l, T) ≡ᵖ pure a)
+            → Res l T
+        base_t l T e = base_g l T (parallel-aux2 l) (lem1 l) (
+            sym (corec-eq parallel-aux1 (l, T))
+            ∙ ap destruct (out_eq e)
+            ∙ unfold destruct pure Stream'.const in refl)
+
+        ind_g : (s : Computation α)
+            → El (Q s)
+            → (l : List (Computation α)) (T : Stream'.WSeq (Computation α))
+              (hT : List (Computation α) → List (Computation α) × Stream'.WSeq (Computation α))
+            → Moves hT T
+            → {o : α ⊎ List (Computation α)} → F l o
+            → parallel-aux1 (l, T) ≡ rmap hT o
+            → El (corec parallel-aux1 (l, T) ≡ᵖ think s)
+            → Res l T
+        ind_g s ih l T hT mem {o = Sum.inl a'} fo a1 e =
+            cc (corec-eq parallel-aux1 (l, T), out_eq e, destruct-think s, a1)
+        ind_g s ih l T hT mem {o = Sum.inr l'} fo a1 e =
+            obtain
+              (dec {P = Res (hT l').0 (hT l').1} (
+                ih
+                ⬝ (hT l').0
+                ⬝ (hT l').1
+                ⬝ in_eq (
+                    ap (λ x. elim x as (λ _. Computation α) [ Sum.inl _ ↦ s | Sum.inr y ↦ y ])
+                      (ap (rmap (corec parallel-aux1)) (sym a1)
+                        ∙ sym (corec-eq parallel-aux1 (l, T))
+                        ∙ ap destruct (out_eq e)
+                        ∙ destruct-think s))))
+              λ d hd.
+                or_elim (mem l' d hd.0)
+                  (λ dl. obtain (fo a (∣ (d, (dl, hd.1)) ∣₁)) λ c hc. ∣ (c, (or_inl hc.0, hc.1)) ∣₁)
+                  λ dT. ∣ (d, (or_inr dT, hd.1)) ∣₁
+
+    pub map-parallel {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (S : Stream'.WSeq (Computation α))
+        → map f (parallel S) ≡ parallel (Stream'.WSeq.map (map f) S)
+    unfolding parallel BisimOᵖ IsBisimulationᵖ lmap rmap
+    map-parallel {β} f S =
+        eq_of_bisim R
+          (in_all₃ λ c1 c2 r.
+            obtain (out_ex r)
+              λ l r1. obtain (out_ex r1) λ T r2. rw (out_eq (r2 ⬝₀), out_eq (r2 ⬝₁)) (step l T))
+          (in_ex [] (in_ex S (in_and in_refl in_refl)))
+      where
+        R : Computation β → Computation β → Ω
+        R c1 c2 = ∃ᵖ λ l. ∃ᵖ λ T.
+            (c1 ≡ᵖ map f (corec parallel-aux1 (l, T)))
+            ∧ᵖ (c2 ≡ᵖ corec parallel-aux1 (List.map (map f) l, Stream'.WSeq.map (map f) T))
+
+        P : List (Computation α) → Stream'.WSeq (Computation α) → Ω
+        P l T =
+            BisimOᵖ R (destruct (map f (corec parallel-aux1 (l, T))))
+              (destruct (corec parallel-aux1 (List.map (map f) l, Stream'.WSeq.map (map f) T)))
+
+        go2 : (ls : List (Computation α)) (d : α ⊎ Computation α)
+            → rmap (◌∷ List.map (map f) ls) (lmap f (rmap (map f) d))
+              ≡ lmap f (rmap (List.map (map f)) (rmap (◌∷ ls) d))
+        go2 ls (Sum.inl x) = refl
+        go2 ls (Sum.inr d) = refl
+
+        go : (c : Computation α) (o : α ⊎ List (Computation α))
+            → elim (lmap f (rmap (List.map (map f)) o)) as (λ _. β ⊎ List (Computation β)) [
+              | Sum.inl x ↦ Sum.inl x
+              | Sum.inr ls ↦ rmap (◌∷ ls) (destruct (map f c))
+            ]
+              ≡ lmap f (
+                  rmap (List.map (map f)) (elim o as (λ _. α ⊎ List (Computation α)) [
+                    | Sum.inl x ↦ Sum.inl x
+                    | Sum.inr ls ↦ rmap (◌∷ ls) (destruct c)
+                  ]))
+        go c (Sum.inl x) = refl
+        go c (Sum.inr ls) =
+            ap (rmap (◌∷ List.map (map f) ls)) (destruct-map f c) ∙ go2 ls (destruct c)
+
+        lemc : (c : Computation α) (l : List (Computation α))
+            → parallel-aux2 (List.map (map f) l)
+              ≡ lmap f (rmap (List.map (map f)) (parallel-aux2 l))
+            → parallel-aux2 (List.map (map f) (c ∷ l))
+              ≡ lmap f (rmap (List.map (map f)) (parallel-aux2 (c ∷ l)))
+        lemc c l ih =
+            unfold parallel-aux2 List.foldr in
+            ap
+              (λ o. elim o as (λ _. β ⊎ List (Computation β)) [
+                | Sum.inl x ↦ Sum.inl x
+                | Sum.inr ls ↦ rmap (◌∷ ls) (destruct (map f c))
+              ])
+              ih
+            ∙ go c (parallel-aux2 l)
+
+        lem : (l : List (Computation α))
+            → parallel-aux2 (List.map (map f) l)
+              ≡ lmap f (rmap (List.map (map f)) (parallel-aux2 l))
+        lem [] = unfold parallel-aux2 List.foldr in refl
+        lem (c ∷ l) = lemc c l (lem l)
+
+        gen :
+            (o : α ⊎ List (Computation α))
+            (hA : List (Computation α) → List (Computation α) × Stream'.WSeq (Computation α))
+            (hB : List (Computation β) → List (Computation β) × Stream'.WSeq (Computation β))
+            → ((l' : List (Computation α))
+                → El (
+                    R
+                      (map f (corec parallel-aux1 (hA l')))
+                      (corec parallel-aux1 (hB (List.map (map f) l')))))
+            → El (
+                BisimOᵖ R
+                  (lmap f (rmap (map f) (rmap (corec parallel-aux1) (rmap hA o))))
+                  (rmap (corec parallel-aux1) (rmap hB (lmap f (rmap (List.map (map f)) o)))))
+        gen (Sum.inl x) hA hB hk = in_refl
+        gen (Sum.inr l') hA hB hk = hk l'
+
+        step_g :
+            (l : List (Computation α)) (T : Stream'.WSeq (Computation α))
+            (hA : List (Computation α) → List (Computation α) × Stream'.WSeq (Computation α))
+            (hB : List (Computation β) → List (Computation β) × Stream'.WSeq (Computation β))
+            → parallel-aux1 (l, T) ≡ rmap hA (parallel-aux2 l)
+            → parallel-aux1 (List.map (map f) l, Stream'.WSeq.map (map f) T)
+              ≡ rmap hB (parallel-aux2 (List.map (map f) l))
+            → ((l' : List (Computation α))
+                → El (
+                    R
+                      (map f (corec parallel-aux1 (hA l')))
+                      (corec parallel-aux1 (hB (List.map (map f) l')))))
+            → El (P l T)
+        step_g l T hA hB eA eB hk =
+            rw (destruct-map f, corec-eq (parallel-aux1 {α = α}), corec-eq (parallel-aux1 {α = β}),
+                eA, eB, lem)
+              (gen (parallel-aux2 l) hA hB hk)
+
+        step : (l : List (Computation α)) (T : Stream'.WSeq (Computation α)) → El (P l T)
+        step l T =
+            Stream'.WSeq.rec_on {motive = λ T. El (P l T)} T
+              (step_g l Stream'.WSeq.nil (λ l'. (l', Stream'.WSeq.nil))
+                (λ l'. (l', Stream'.WSeq.nil))
+                (unfold parallel-aux1 Stream'.Seq Stream'.Seq.destruct Stream'.Seq.get?
+                    Stream'.Seq.nil Stream'.WSeq Stream'.WSeq.nil Stream'.const in
+                  refl)
+                (rw (Stream'.WSeq.map-nil (map f))
+                  unfold parallel-aux1 Stream'.Seq Stream'.Seq.destruct Stream'.Seq.get?
+                      Stream'.Seq.nil Stream'.WSeq Stream'.WSeq.nil Stream'.const in
+                    refl)
+                λ l'. in_ex l' (
+                  in_ex Stream'.WSeq.nil
+                    (in_and in_refl (in_eq (rw (Stream'.WSeq.map-nil (map f)) refl)))))
+              (λ c T.
+                step_g l (Stream'.WSeq.cons c T) (λ l'. (c ∷ l', T))
+                  (λ l'. (map f c ∷ l', Stream'.WSeq.map (map f) T))
+                  (unfold parallel-aux1 in
+                    rw (Stream'.WSeq.seq-destruct-cons c T) unfold Stream'.WSeq in refl)
+                  (rw (Stream'.WSeq.map-cons (map f) c T)
+                    unfold parallel-aux1 in
+                      rw (Stream'.WSeq.seq-destruct-cons (map f c) (Stream'.WSeq.map (map f) T))
+                        unfold Stream'.WSeq in refl)
+                  λ l'. in_ex (c ∷ l') (in_ex T (in_and in_refl in_refl)))
+              λ T.
+                step_g l (Stream'.WSeq.think T) (λ l'. (l', T))
+                  (λ l'. (l', Stream'.WSeq.map (map f) T))
+                  (unfold parallel-aux1 in
+                    rw (Stream'.WSeq.seq-destruct-think T) unfold Stream'.WSeq in refl)
+                  (rw (Stream'.WSeq.map-think (map f) T)
+                    unfold parallel-aux1 in
+                      rw (Stream'.WSeq.seq-destruct-think (Stream'.WSeq.map (map f) T))
+                        unfold Stream'.WSeq in refl)
+                  λ l'. in_ex l' (in_ex T (in_and in_refl in_refl))
+
+    pub parallel-empty :
+        (S : Stream'.WSeq (Computation α)) (h : Promises (Stream'.WSeq.head S) none)
+        → parallel S ≡ empty α
+    parallel-empty S h = eq-empty_of_not-Terminates λ t.
+        obtain (dec {P = ∃ λ (a : α). a ∈ parallel S} t.term') λ a m.
+          obtain (exists_of_mem-parallel m) λ c p.
+            obtain (Stream'.WSeq.exists_get?_of_mem p.0) λ n nm.
+              obtain (Stream'.WSeq.head-some_of_get?-some nm) λ c' h'.
+                subst (λ o. elim o [ none ↦ Unit | some _ ↦ ⊥ ]) (Promises.unfold h (some c') h') tt
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {S : Stream'.WSeq (Computation α)} where
+    -- Induction principle for parallel computations.
+    -- The reason this isn't trivial from `exists_of_mem-parallel` is because it
+    -- eliminates to `Type`.
+    unfoldable pub parallel_rec {κ} :
+        (C : α → Type κ) (H : (s : Computation α) → s ∈ S → (a : α) → a ∈ s → C a) {a : α}
+        (h : a ∈ parallel S)
+        → C a
+    parallel_rec C H {a} h =
+        let p = ap parallel (
+          sym (Stream'.WSeq.map-id S)
+          ∙ ap (λ g. Stream'.WSeq.map g S)
+              (fun_ext
+                λ c. sym (map-id c) ∙ map-comp (λ a. (a, c)) (λ (q : α × Computation α). q.0) c)
+          ∙ Stream'.WSeq.map-comp _ (map λ (q : α × Computation α). q.0) S) in
+        let instance ih : Terminates
+            (parallel {α = α × Computation α} (Stream'.WSeq.map (λ c. map (λ a. (a, c)) c) S)) =
+          ↔_mp (Terminates.map_iff (λ c. c.0) _)
+            (Terminates.mk (in_ex a (rw (out_eq (rw (← map-parallel) at (in_eq p))) at h))) in
+        let T : Stream'.WSeq (Computation (α × Computation α)) =
+          Stream'.WSeq.map (λ c. map (λ a. (a, c)) c) S in
+        And.cases_on {motive = λ _. C a}
+          (let h2 = rw (out_eq (rw (← map-parallel) at (in_eq p))) at h in
+            obtain (exists_of_mem-map h2) λ d (dT, cd).
+              let e2 : d ≡ ((get (parallel T)).0, (get (parallel T)).1) =
+                sym (get-eq_of_mem _ dT) ∙ out_eq in_refl in
+              obtain (exists_of_mem-parallel (rw e2 at dT)) λ _ (dT', ad).
+                obtain (Stream'.WSeq.exists_of_mem-map dT') λ c' (cs, e').
+                  obtain (exists_of_mem-map (rw (← e') at ad)) λ b (bc, e'').
+                    let i1 : b ≡ a = (λ i. (e'' i).0) ∙ sym (ap (λ p'. p'.0) e2) ∙ cd in
+                    let i2 : c' ≡ (get (parallel T)).1 = λ i. (e'' i).1 in
+                    (rw (i1, i2) at bc, rw i2 at cs))
+          λ ac cs. H (get (parallel T)).1 cs a ac
+
+    mod _ {a : α} (H : (s : Computation α) → s ∈ S → Promises s a) where
+      pub parallel-Promises : Promises (parallel S) a
+      parallel-Promises =
+          Promises.fold
+            λ a' ma'. obtain (exists_of_mem-parallel ma') λ c p. Promises.unfold (H c p.0) a' p.1
+
+      pub mem-parallel : {c : Computation α} (cs : c ∈ S) (ac : a ∈ c) → a ∈ parallel S
+      mem-parallel cs ac =
+          mem_of_Promises _ ⦃h = Terminates.parallel cs ⦃T = Terminates.of_mem ac⦄⦄
+            parallel-Promises
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {S T : Stream'.WSeq (Computation α)} {a : α} where
+    pub parallel_congr_lem : (H : Stream'.WSeq.LiftRel Equivᵖ S T)
+        → ((s : Computation α) → s ∈ S → Promises s a)
+          ↔ ((t : Computation α) → t ∈ T → Promises t a)
+    parallel_congr_lem H =
+        (λ h1 t tT.
+            obtain (Stream'.WSeq.exists_of_LiftRel_right H tT)
+              λ s p. (Promises.congr p.1 a).0 (h1 s p.0),
+          λ h2 s sS.
+            obtain (Stream'.WSeq.exists_of_LiftRel_left H sS)
+              λ t p. (Promises.congr p.1 a).1 (h2 t p.0))
+
+    pub parallel_congr_left :
+        (h1 : (s : Computation α) → s ∈ S → Promises s a) (H : Stream'.WSeq.LiftRel Equivᵖ S T)
+        → Equiv (parallel S) (parallel T)
+    parallel_congr_left h1 H = Equiv.fold λ a'.
+        (λ h. obtain (exists_of_mem-parallel h) λ s p.
+            obtain (Stream'.WSeq.exists_of_LiftRel_left H p.0) λ t q.
+              let aa : a ≡ a' = Promises.unfold (parallel-Promises h1) a' h in
+              subst (λ x. x ∈ parallel T) aa
+                (mem-parallel ((parallel_congr_lem H).0 h1) q.0
+                  (subst (λ x. x ∈ t) (sym aa) ((Equiv.unfold q.1 a').0 p.1))),
+          λ h. obtain (exists_of_mem-parallel h) λ s p.
+            obtain (Stream'.WSeq.exists_of_LiftRel_right H p.0) λ t q.
+              let aa : a ≡ a' =
+                Promises.unfold (parallel-Promises ((parallel_congr_lem H).0 h1)) a' h in
+              subst (λ x. x ∈ parallel S) aa
+                (mem-parallel h1 q.0 (subst (λ x. x ∈ t) (sym aa) ((Equiv.unfold q.1 a').1 p.1))))
+
+    pub parallel_congr_right :
+        (h2 : (t : Computation α) → t ∈ T → Promises t a) (H : Stream'.WSeq.LiftRel Equivᵖ S T)
+        → Equiv (parallel S) (parallel T)
+    parallel_congr_right h2 H = parallel_congr_left ((parallel_congr_lem H).1 h2) H

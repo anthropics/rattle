@@ -1,20 +1,45 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-mod Guarantee
-from Prim.Native.Nat use ℕ
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
-use Rattle.round_trip.crate.needs {𝓁} as needs
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+//! `round_trip TEXT` compresses the text at each level, and decompresses it again.
+//! Its verdict claims only that it ends, with status 0. It may abort when memory runs out.
 
-same : (bytes : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) bytes bytes ≡ true
-same [] = refl
-same (_ ∷ rest) = grind_qf (same rest)
+#![total]
 
-pub comes_back-returns : needs.comes_back-returns-goal
-comes_back-returns known = grind_qf (same known.args.«data».now)
+use zip::{compress, compress_bound, decompress};
+
+fn round_trip(data: &[u8], level: u8) -> Option<Vec<u8>>
+    ensures { result ≡ Some data.now }
+{
+    let mut stream = Vec::zeroed(compress_bound(data.len()));
+    let len = compress(data, level, &mut stream);
+    let mut back = Vec::zeroed(data.len());
+    let len = decompress(&stream[..len], &mut back).ok()?;
+    back.truncate(len);
+    Some(back)
+}
+
+fn comes_back(data: &[u8], level: u8) -> bool
+    ensures { result ≡ true }
+{
+    match round_trip(data, level) {
+        Some(back) => back.as_slice() == data,
+        None => false,
+    }
+}
+
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    let mut arguments = std::env::args();
+    let _path = arguments.next_bytes();
+    let data = arguments.next_bytes().unwrap_or(b"");
+    let mut level = 0;
+    while level <= 10 {
+        if !comes_back(data, level) {
+            return 1;
+        }
+        level += 1;
+    }
+    0
+}

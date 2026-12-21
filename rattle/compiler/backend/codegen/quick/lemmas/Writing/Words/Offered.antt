@@ -1,141 +1,204 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Words that an instruction finds, and its sizes and constants as numbers.
+-- Bytes moved up, cleared and joined.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Writing.Calculated use IsHeld, IsWord
-from Rattle.flat.specs.Internal.Writing.Effects use
-    CanMove, CanRead, IsMoved, Reaches, Spares, Symbols, Writes, operand_for, word_at
-from Rattle.flat.specs.Internal.Writing.Forms use IsOperand, IsSize, IsSmall, imm_of, rm_of, signed
-from Rattle.flat.specs.Internal.Writing.Moving use Offers, holder, offered
-from Rattle.flat.specs.Lemmas.Writing.Lines.Performing use Finds, IsWordOperand, finds_word
-from Rattle.flat.specs.Lemmas.Writing.Lines.Running use
-    IsApart, reaches_then, register_fits, spares_less, spent_is_scratch, still_readable, word_kept,
-    writes_then
-from Rattle.flat.specs.Lemmas.Writing.Lines.Sides use offered_is_operand, word_is_moved
-from Rattle.flat.types use emit-Place as Place, encode-Encoder as Encoder
-from Rattle.flat_machine.specs.Lines use Line
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.x64.specs.Places use imm_val, imm_width, rm
-from Rattle.x64.specs.State use Core
-from RattleLemmas.Processor use IsWellFormed
-from RattleLemmas.Proofs.Memory use load_bytes-lt
-from RattleLemmas.Widths use Width, bits, of_ℤ, w32, w64
-from RattleLemmas.Words use low_part
-from std.List use List, [], ◌++◌, ◌∷◌
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Writing.Calculated use IsCleared
+from Rattle.flat.specs.Lemmas.Folds.Numbers use fewer_bytes, in_bits, more_bytes
+from Rattle.flat.specs.Lemmas.Writing.Words.Bytes use Joins
+from Rattle.flat.specs.Lemmas.Writing.Words.Digits use
+    digit_above, digit_below, digit_down, digit_under, digit_up, or_left, or_right
+from Rattle.flat_ir.specs.Words use digit
+from Rattle.flat_rules.specs.Lemmas.Words use no_digit_beyond
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp
+from Rattle.x64_refinement.specs.Lemmas.Places.Digits use same_digits
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLemmas.Widths use w64
+from native.Bits use mul-two-pow-bit_or
+from native.Bool use ltb
+from native.Nat use div-le_self, mod-eq_of_lt
+from std.Bool use Bool, false
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Both : (First Second : List Line → Type 0) → List Line → Type 0
-Both First Second lines =
-    (first : List Line) × (second : List Line) × (lines ≡ first ++ second)
-    × First first
-    × Second second
+same_word : (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → ((i : ℕ) → i < 8 → digit a i ≡ digit b i) → a ≡ b
+same_word a b one other each = sym (mod-eq_of_lt one) ∙ same_digits 8 a b each ∙ mod-eq_of_lt other
 
-pub writes_both : {old middle new : Encoder} {First Second : List Line → Type 0}
-    → Writes old middle First
-    → Writes middle new Second
-    → Writes old new (Both First Second)
-writes_both one other = writes_then one other λ first second a b. (first, second, refl, a, b)
+-- ## Shifts by whole bytes
 
-pub by_size : (P : ℕ → Type 0) → P 4 → P 8 → (width : ℕ) → IsSize width → P width
-by_size P four _ _ (inl same) = subst P (sym same) four
-by_size P _ eight _ (inr same) = subst P (sym same) eight
+mod _ (a count bytes : ℕ) (is_count : count % 64 ≡ 8 * bytes) where
+  unfolding bin
 
-pub signed_word : (word : ℕ) → IsSmall word → of_ℤ w64 (signed word) ≡ word % 2 ^ 64
-signed_word word small = grind_qf only small
+  same_count : count % 64 % 64 ≡ 8 * bytes
+  same_count = omega only is_count
 
-pub signed_half : (word : ℕ) → of_ℤ w32 (signed word) ≡ word % 2 ^ 32
-signed_half word = grind_qf only
+  pub bytes_up : bin BinOp.Shl w64 a (count % 64) ≡ a * 256 ^ bytes % 2 ^ 64
+  bytes_up = rw (same_count, in_bits bytes)
 
-pub constant_is : (width word own : ℕ)
-    → (width ≡ 1) ⊎ IsSize width
-    → IsSmall word × (word % 256 ^ min width 8 ≡ own % 256 ^ min width 8)
-    → low_part (imm_width (imm_of width word)) (imm_val (imm_of width word)) ≡ own % 256 ^ width
-constant_is _ word own (inl one) (_, same) = rw one (omega only (rw one at same))
-constant_is _ word own (inr (inl four)) (_, same) = rw four (omega only (rw four at same))
-constant_is _ word own (inr (inr eight)) (small, same) =
-    rw (eight, signed_word word small) (omega only (rw eight at same))
+  pub bytes_down : bin BinOp.Shr w64 a (count % 64) ≡ a / 256 ^ bytes
+  bytes_down = rw (same_count, in_bits bytes)
 
-pub held_is_word : (place : Place) → IsHeld place → IsWord place
-held_is_word (Place.Register _) held = grind_qf only held
-held_is_word _ _ = tt
+  pub bytes_round :
+      a < 2 ^ 64
+      → (i : ℕ) → i < 8
+      → digit (bin BinOp.Rol w64 a (count % 64)) i ≡ digit a ((i + 8 - bytes) % 8)
+  bytes_round fits i inside =
+      let rest : 64 - 8 * bytes ≡ 8 * (8 - bytes) = omega only in
+      let left : 8 - 8 * (8 - bytes) / 8 ≤ bytes = omega only in
+      let top = a / 256 ^ (8 - bytes) in
+      let small : top < 256 ^ bytes =
+        rw (in_bits (8 - bytes))
+          (more_bytes _ _ bytes left (fewer_bytes a 8 (8 * (8 - bytes)) fits)) in
+      let joined : bin BinOp.Rol w64 a (count % 64) ≡ bit_or (a * 256 ^ bytes) top % 2 ^ 64 =
+        rw (same_count, rest, ← in_bits (8 - bytes), in_bits bytes)
+          (ap (λ n. n % 2 ^ 64)
+            (sym (mul-two-pow-bit_or (8 * bytes) a top (rw (in_bits bytes) at small)))) in
+      ap (λ n. digit n i) joined
+      ∙ digit_below _ 8 i inside
+      ∙ by_test (ltb i bytes)
+          (λ early.
+            or_right _ top i (digit_under a bytes i (grind_qf only early))
+            ∙ digit_down a (8 - bytes) i
+            ∙ ap (digit a) (grind_qf only (early, is_count)))
+          λ late.
+            or_left _ top i (no_digit_beyond bytes top i small (grind_qf only late))
+            ∙ digit_up a bytes i (grind_qf only late)
+            ∙ ap (digit a) (grind_qf only (late, inside))
 
-pub held_is_apart : (place : Place) (other : ℕ)
-    → IsHeld place
-    → (other ≡ 0) ⊎ (other ≡ 11) ⊎ (¬ (other ≡ 4) × ¬ (place ≡ Place.Register other))
-    → IsApart [ other ] place
-held_is_apart (Place.Register own) other held either = (grind_qf only held,
-    λ is. elim either [
-      | inr (inr (_, elsewhere)) ↦ elsewhere (ap Place.Register (omega only is))
-      | inl zero ↦ grind_qf only (held, is, zero)
-      | inr (inl eleven) ↦ grind_qf only (held, is, eleven)
-    ])
-held_is_apart (Place.Constant _) _ _ _ = tt
-held_is_apart _ _ _ either = λ is. omega only (is, either)
+-- ## Low bytes, moved up
 
-mod _ (scratch : ℕ) (is_word : scratch < 16) where
-  pub is_moved : (from : Place) → IsMoved scratch from
-  is_moved = word_is_moved scratch is_word
+abbrev pub raised : (n width up : ℕ) → ℕ
+raised n width up = n % 256 ^ width * 256 ^ up % 2 ^ 64
 
-  pub can_move : (from : Place) → IsWord from → CanMove scratch from
-  can_move (Place.Register own) word = (omega, omega, grind_qf)
-  can_move _ _ = omega
+mod _ (n width up i : ℕ) (inside : i < 8) where
+  raised_under : i < up → digit (raised n width up) i ≡ 0
+  raised_under early = digit_below _ 8 i inside ∙ digit_under _ up i early
 
-  pub holder_is_word : (from : Place) → IsWord from → holder from scratch < 16
-  holder_is_word (Place.Register _) word = word
-  holder_is_word _ _ = is_word
+  raised_inside : up ≤ i → i < up + width → digit (raised n width up) i ≡ digit n (i - up)
+  raised_inside late early =
+      digit_below _ 8 i inside
+      ∙ digit_up _ up i late
+      ∙ digit_below n width (i - up) (omega only (late, early))
 
-  is_found : (from : Place) → IsWord from → IsWordOperand (offered from scratch)
-  is_found (Place.Slot _) _ = tt
-  is_found (Place.Register _) word = word
-  is_found _ _ = is_word
+  raised_above : up + width ≤ i → digit (raised n width up) i ≡ 0
+  raised_above late =
+      digit_below _ 8 i inside
+      ∙ digit_up _ up i (omega only late)
+      ∙ digit_above n width (i - up) (omega only late)
 
-  pub is_operand : (from : Place) → IsOperand (operand_for (offered from scratch))
-  is_operand from = offered_is_operand from scratch
+pub raised_off : (n width up : ℕ) → 8 ≤ width + up → raised n 8 up ≡ raised n width up
+raised_off n width up over = same_word _ _ (omega only) (omega only) λ i inside.
+    by_test (ltb i up)
+      (λ early.
+        raised_under n 8 up i inside (grind_qf only early)
+        ∙ sym (raised_under n width up i inside (grind_qf only early)))
+      λ late.
+        raised_inside n 8 up i inside (grind_qf only late) (omega only inside)
+        ∙ sym (raised_inside n width up i inside (grind_qf only late) (omega only (inside, over)))
 
-  pub has_no_index : (from : Place) → (operand_for (offered from scratch)).index ≡ 4
-  has_no_index (Place.Slot _) = omega
-  has_no_index _ = omega
+pub raised_back : (n width up : ℕ)
+    → width + up < 8
+    → raised n 8 (8 - width) % 256 ^ 8 / 256 ^ (8 - width - up) ≡ raised n width up
+raised_back n width up under =
+    let high = raised n 8 (8 - width) in
+    let down = 8 - width - up in
+    same_word _ _ (omega only (div-le_self (high % 256 ^ 8) (256 ^ down))) (omega only) λ i inside.
+      digit_down _ down i
+      ∙ by_test (ltb i (up + width))
+          (λ within.
+            let early : down + i < 8 = grind_qf only (within, under) in
+            digit_below high 8 _ early
+            ∙ by_test (ltb i up)
+                (λ low.
+                  raised_under n 8 (8 - width) _ early (grind_qf only (low, under))
+                  ∙ sym (raised_under n width up i inside (grind_qf only low)))
+                λ late.
+                  raised_inside n 8 (8 - width) _ early (grind_qf only (late, under))
+                    (omega only early)
+                  ∙ ap (digit n) (grind_qf only (late, under))
+                  ∙ sym (
+                      raised_inside n width up i inside (grind_qf only late)
+                        (grind_qf only within)))
+          λ beyond.
+            digit_above high 8 _ (grind_qf only (beyond, under))
+            ∙ sym (raised_above n width up i inside (grind_qf only beyond))
 
-  offer_fits : (core : Core) (from : Place)
-      → IsWellFormed core
-      → word_at core (offered from scratch) < 2 ^ 64
-  offer_fits core (Place.Slot _) fits = load_bytes-lt core.mem fits.2 8 _
-  offer_fits core (Place.Register own) fits = register_fits core own fits
-  offer_fits core _ fits = register_fits core scratch fits
+-- ## The bytes around a part
 
-  pub record Offered (from : Place) (old new : Core) : Type 0 where
-    pub spares : Spares [ scratch ] old new
-    pub fits : word_at old from < 2 ^ 64
-    pub finds : (w : Width)
-        → bits w < 65
-        → Finds new w (rm w (rm_of (operand_for (offered from scratch)))) (word_at old from)
-    pub finds_later : (w : Width) (other : ℕ) (later : Core)
-        → bits w < 65
-        → Spares [ other ] new later
-        → IsApart [ other ] (offered from scratch) × ¬ (other ≡ 4)
-        → Finds later w (rm w (rm_of (operand_for (offered from scratch)))) (word_at old from)
+pub cleared_above :
+    (x start width : ℕ) → start ≤ 8 → IsCleared start width false x (raised x start 0)
+cleared_above x start width short = record {
+  below = λ i early.
+      raised_inside x start 0 i (omega only (early, short)) (omega only) (omega only early)
+      ∙ ap (digit x) (omega only);
+  inside = λ i late _.
+      by_test (ltb i 8)
+        (λ inside. raised_above x start 0 i (grind_qf only inside) (omega only late))
+        λ beyond. digit_above _ 8 i (grind_qf only beyond);
+  above = λ _ never. absurd (cc only never);
+}
 
-  pub after_offer :
-      {place : Symbols} {core : Core} {first rest : List Line} {Then : Core → Type 0} (from : Place)
-      → Offers from scratch first
-      → IsWord from
-      → ((symbol : Symbol) → place symbol < 2 ^ 47) × IsWellFormed core × CanRead core from
-      → ((middle : Core) → Offered from core middle → Reaches place rest middle Then)
-      → Reaches place (first ++ rest) core Then
-  after_offer {place} {core} from offers word (are_low, fits, reads) onward =
-      reaches_then (offers place core are_low fits reads) λ middle (spares, still, same).
-        let is_same = same (is_moved from) in
-        onward middle record {
-          spares = spares_less [ scratch ] spares (spent_is_scratch from scratch);
-          fits = subst (λ n. n < 2 ^ 64) is_same (offer_fits middle from spares.0.fits);
-          finds = λ w small.
-              subst (Finds middle w _) is_same
-                (finds_word middle w _ small spares.0.fits (is_found from word) still);
-          finds_later = λ w _ later small more (apart, other).
-              subst (Finds later w _) (word_kept more _ apart ∙ is_same) (
-                finds_word later w _ small more.0.fits (is_found from word)
-                  (still_readable more.0 (λ is. omega only (is, other)) _ still));
-        }
+pub cleared_by_turns : (start width x first second n : ℕ) (keeps : Bool)
+    → (start + width ≤ 8) × (first < 2 ^ 64)
+    → ((i : ℕ) → i < 8 → digit first i ≡ digit x ((i + 8 - (8 - start) % 8) % 8))
+    → second ≡ first / 256 ^ width
+    → ((i : ℕ) → i < 8 → digit n i ≡ digit second ((i + 8 - (start + width) % 8) % 8))
+    → IsCleared start width keeps x n
+cleared_by_turns start width x first second n _ (short, fits) turned shifted back =
+    let from = λ (i : ℕ). width + (i + 8 - (start + width) % 8) % 8 in
+    let moved : (i : ℕ) → i < 8 → digit n i ≡ digit first (from i) =
+      λ i inside. back i inside ∙ rw shifted (digit_down first width _) in
+    record {
+      below = λ i early.
+          moved i (omega only (early, short))
+          ∙ turned (from i) (omega only (early, short))
+          ∙ ap (digit x) (omega only (early, short));
+      inside = λ i late early.
+          moved i (omega only (early, short))
+          ∙ no_digit_beyond 8 first (from i) fits (omega only (late, early, short));
+      above = λ i _ late inside.
+          moved i inside
+          ∙ turned (from i) (omega only (late, inside))
+          ∙ ap (digit x) (omega only (late, inside));
+    }
+
+pub cleared_already :
+    (x start width : ℕ) (keeps : Bool) → x < 256 ^ start → IsCleared start width keeps x x
+cleared_already x start _ _ small = record {
+  below = λ _ _. refl;
+  inside = λ i late _. no_digit_beyond start x i small late;
+  above = λ _ _ _ _. refl;
+}
+
+-- So many bytes of the part are moved up.
+abbrev pub IsEnough : (taken width : ℕ) (keeps : Bool) (part : ℕ) → Type 0
+IsEnough taken width keeps part =
+    (taken ≡ width) ⊎ ((taken ≡ 8) × ((keeps ≡ false) ⊎ (part < 256 ^ width)))
+
+pub joined : (x start width y taken rest : ℕ) (keeps : Bool)
+    → start + width ≤ 8
+    → IsEnough taken width keeps y
+    → IsCleared start width keeps x rest
+    → Joins x start width y keeps (bit_or (raised y taken start) rest)
+joined x start width y taken rest keeps short enough cleared = record {
+  below = λ i early.
+      or_right _ rest i (raised_under y taken start i (omega only (early, short)) early)
+      ∙ cleared.below i early;
+  inside = λ i late early.
+      or_left _ rest i (cleared.inside i late early)
+      ∙ raised_inside y taken start i (omega only (early, short)) late (elim enough [
+        | inl same ↦ omega only (same, early)
+        | inr all ↦ omega only (all.0, early, short)
+      ]);
+  above = λ i does late inside.
+      or_right _ rest i (elim enough [
+        | inl same ↦ raised_above y taken start i inside (omega only (same, late))
+        | inr (_, inl never) ↦ absurd (cc only (does, never))
+        | inr (all, inr small) ↦
+            raised_inside y taken start i inside (omega only late) (omega only (all, inside))
+            ∙ no_digit_beyond width y (i - start) small (omega only late)
+      ])
+      ∙ cleared.above i does late inside;
+}

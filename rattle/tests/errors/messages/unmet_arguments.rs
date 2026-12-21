@@ -1,14 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a supertrait, or the bound of an associated type, needs an impl of `Takes<u8>`
+  --> unmet_arguments.rs:12:1
+   |
+12 | impl Narrow for u16 {}
+   | ^
 
-trait Takes<A> {}
+error: a supertrait, or the bound of an associated type, needs an impl of `Takes<&Self>`
+  --> unmet_arguments.rs:14:1
+   |
+14 | impl<T> Lends<T> for u16 {}
+   | ^
 
-trait Narrow: Takes<u8> {}
-
-trait Lends<T>: for<'a> Takes<&'a Self> + Sized {}
-
-impl Takes<u32> for u16 {}
-
-impl Narrow for u16 {}
-
-impl<T> Lends<T> for u16 {}
+found 2 errors

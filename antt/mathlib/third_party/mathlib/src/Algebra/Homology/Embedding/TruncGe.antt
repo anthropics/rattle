@@ -3,1034 +3,587 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The canonical truncation
+-- # The homology of a canonical truncation
 --
--- Given an embedding `e : Embedding c c'` of complex shapes which
--- satisfies `ComplexShape.Embedding.IsTruncGe e` and `K : HomologicalComplex C c'`,
--- we define `HomologicalComplex.trunc_ge' K e : HomologicalComplex C c`
--- and `HomologicalComplex.trunc_ge K e : HomologicalComplex C c'` which are the canonical
--- truncations of `K` relative to `e`.
+-- Given an embedding of complex shapes `e : Embedding c c'`,
+-- we relate the homology of `K : HomologicalComplex C c'` and of
+-- `HomologicalComplex.trunc_ge K e : HomologicalComplex C c'`.
 --
--- For example, if `e` is the embedding `ComplexShape.embedding_up_int_ge p` of `ComplexShape.up ℕ`
--- in `ComplexShape.up ℤ` which sends `n : ℕ` to `p + n` and `K : CochainComplex C ℤ`,
--- then `HomologicalComplex.trunc_ge' K e : CochainComplex C ℕ` is the following complex:
---
--- Q ⟶ K.X (p + 1) ⟶ K.X (p + 2) ⟶ K.X (p + 3) ⟶ ...
---
--- where in degree `0`, the object `Q` identifies to the cokernel
--- of `K.X (p - 𝟙) ⟶ K.X p` (this is `HomologicalComplex.opcycles K p`). Then, the
--- cochain complex `HomologicalComplex.trunc_ge K e` is indexed by `ℤ`, and has the
--- following shape:
---
--- ... ⟶ 0 ⟶ 0 ⟶ 0 ⟶ Q ⟶ K.X (p + 1) ⟶ K.X (p + 2) ⟶ K.X (p + 3) ⟶ ...
---
--- where `Q` is in degree `p`.
---
--- We also construct the canonical epimorphism
--- `HomologicalComplex.π_trunc_ge K e : K ⟶ HomologicalComplex.trunc_ge K e`.
+-- The main result is that `HomologicalComplex.π_trunc_ge K e : K ⟶ HomologicalComplex.trunc_ge K e`
+-- induces a quasi-isomorphism in degree `e.f i` for all `i`. (Note that the complex
+-- `HomologicalComplex.trunc_ge K e` is exact in degrees that are not in the image of `e.f`.)
 
 from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
-use mathlib.Algebra.Homology.Embedding as Up
 from mathlib.Algebra.Homology.Embedding.Basic use ComplexShape-Embedding-IsTruncGe-to_is_rel_iff
-from mathlib.Algebra.Homology.Embedding.Extend use HomologicalComplex-is_strictly_supported_extend
+from mathlib.Algebra.Homology.Embedding.IsSupported use
+    HomologicalComplex-IsSupported-encodes, HomologicalComplex-is_supported
+from mathlib.Algebra.Homology.Embedding.TruncGe use
+    HomologicalComplex-epi_f_restriction_to_trunc_ge',
+    HomologicalComplex-is_strictly_supported_trunc_ge
 from mathlib.Algebra.Homology.HomologicalComplex use
-    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
+    HomologicalComplex, HomologicalComplex-coded, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.QuasiIso use
+    ExactAt-iff_of_QuasiIsoAt, QuasiIso, QuasiIso-encodes, QuasiIsoAt, QuasiIsoAt-mere, QuasiIsoᵖ
+use mathlib.Algebra.Homology.QuasiIso.QuasiIsoAt
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex-coded
 from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
     HomologicalComplex-HasHomology-encodes
 from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology, ShortComplex-HasHomology-encodes
+    ShortComplex-HasHomology-encodes, ShortComplex-has_right_homology_of_has_homology
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom_refl, eq_to_hom_trans_assoc, eq_to_iso, eq_to_iso_refl
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
 use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero-mere
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, parallel_pair-ext, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
 from mathlib.Instances.Parts.Category use basics, categories
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, ap, ap₂, by_em, dec, enc, in_all, in_and, in_eq, in_ex, in_not, in_refl,
-    law, obtain, out_eq, out_not, recode, refl, subst, sym, ⇑, ⇓, ∃, 𝟘, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    classical, dite-eq_left, dite-eq_right, diteᶜ, ite-eq_left, ite-eq_right, not_exists,
-    ifᶜ◌then◌else◌
+    Coded, El, ap, by_em, dec, eqv, in_eq, in_refl, obtain, out_eq, out_not, recode, refl, subst,
+    sym, ∃, 𝟘, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+from mathlib.Prelude.Basic use diteᶜ, not_exists
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, Epi, Epi-mere, HasZeroMorphisms, HasZeroMorphisms-zero, IsIso,
-    IsIso-comp_is_iso, IsIso-mere, as_iso, cancel_Epi, comp-zero, epi_comp, zero-comp, 𝟙ᶜ, 𝟭, ◌$₁◌,
-    ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Category, CategoryStruct-comp, Epi-mere, HasZeroMorphisms, HasZeroMorphisms-zero, IsLimit,
+    as_iso, cancel_Epi, comp-zero, zero-comp, 𝟙ᶜ, ◌$₁◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+use std.Logic.Iff
 
-pub mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use prev
+mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use next, next-eq_self, prev
   pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use Embedding
 
   pub mod Embedding where
-    pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape.Embedding use IsTruncGe
+    pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape.Embedding use IsTruncGe, Rel-iff
     pub from mathlib.Algebra.Homology.Embedding.Boundary.ComplexShape.Embedding use
-        BoundaryGe, BoundaryGeᵖ, not-BoundaryGe-next
-    pub from mathlib.Algebra.Homology.Embedding.Extend.ComplexShape.Embedding use
-        extend_functor, extend_functor-map
+        BoundaryGe, next-f, not-BoundaryGe-next, not-BoundaryGe-next', prev-f_of_not-BoundaryGe
     pub from mathlib.Algebra.Homology.Embedding.HomEquiv.ComplexShape.Embedding use
-        Epi-lift_extend-f_iff, HasLift, IsIso-lift_extend-f_iff, hom_restrict-comp-extend_map,
-        hom_restrict-lift_extend, hom_restrict-precomp, lift_extend
-    pub from mathlib.Algebra.Homology.Embedding.Restriction.ComplexShape.Embedding use
-        restriction_functor
-    unfoldable pub from mathlib.Algebra.Homology.Embedding.HomEquiv.ComplexShape.Embedding use
-        HasLiftᵖ, hom_equiv
-
-    pub mod BoundaryGe where
-      pub from mathlib.Algebra.Homology.Embedding.Boundary.ComplexShape.Embedding.BoundaryGe use
-          «unfold»
+        Epi-lift_extend-f_iff, IsIso-lift_extend-f_iff, lift_extend_f
 
 mod Eq where
   pub from mathlib.Base.Primitives.Eq use rec⁰
 
 pub mod HomologicalComplex where
   pub from mathlib.Algebra.Homology.Embedding.Extend.HomologicalComplex use
-      IsZero-extend-X, extend, extend_map-comp, extend_map-id, extend_x_iso,
-      is_strictly_supported_extend
+      IsZero-extend-X, extend_x_iso
+  pub from mathlib.Algebra.Homology.Embedding.ExtendHomology.HomologicalComplex use
+      extend-has_homology', extend-right_homology_data, extend-right_homology_data-g'
   pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex use
-      IsStrictlySupported, IsZero-X_of_IsStrictlySupported
+      IsSupported, IsSupportedOutside, IsSupportedᵖ
   pub from mathlib.Algebra.Homology.Embedding.Restriction.HomologicalComplex use
-      restriction, restriction-d
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      Epi-of_Epi-f, comp-f, d-comp-d_assoc, hom_ext, id-f, shape
+      restriction, restriction_x_iso
+  pub from mathlib.Algebra.Homology.Embedding.RestrictionHomology.HomologicalComplex use
+      restriction-has_homology
+  pub from mathlib.Algebra.Homology.Embedding.TruncGe.HomologicalComplex use
+      IsIso-restriction_to_trunc_ge', epi_f_restriction_to_trunc_ge', restriction_to_trunc_ge',
+      restriction_to_trunc_ge'-HasLift, restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv,
+      restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv, trunc_ge, trunc_ge',
+      trunc_ge'-d-eq-from_opcycles, trunc_ge'_x_iso, trunc_ge'_x_iso_opcycles, trunc_ge_map,
+      π_trunc_ge_naturality
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use shape
   pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      HasHomology, IsIso-p_opcycles, d-p_opcycles_assoc, epi_p_opcycles, from_opcycles,
-      from_opcycles-d_assoc, opcycles, opcycles_map, opcycles_map-comp, opcycles_map-id,
-      p-from_opcycles_assoc, p-opcycles_map_assoc, p_opcycles, sc
-  unfoldable pub from mathlib.Algebra.Homology.Embedding.Restriction.HomologicalComplex use
-      restriction_map, restriction_x_iso
+      Acyclic, ExactAt, HasHomology, IsIso-homology_ι, d-p_opcycles_assoc, epi_p_opcycles,
+      from_opcycles, homology_is_kernel, homology_ι-comp-from_opcycles,
+      homology_ι-comp-from_opcycles_assoc, iso_sc', p-from_opcycles_assoc, sc, sc',
+      short_complex_functor, short_complex_functor'
+  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.Acyclic use
+      «unfold» as Acyclic-unfold
+  unfoldable pub from mathlib.Algebra.Homology.Embedding.TruncGe.HomologicalComplex use π_trunc_ge
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+      Acyclicᵖ, homology_ι, p_opcycles
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use
-        IsIso-of_components, comm_assoc
+  pub mod Acyclic where
+    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.Acyclic use
+        fold
 
-  pub mod IsStrictlySupported where
-    pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex.IsStrictlySupported use
-        mk, of_iso
+  pub mod ExactAt where
+    pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex.ExactAt use
+        of_IsSupported
 
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero use iff_id-eq-zero
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use epi, eq_of_src, of_iso
+  pub mod IsSupported where
+    pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex.IsSupported use mk
+
+  pub mod IsSupportedOutside where
+    pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex.IsSupportedOutside use
+        mk
+
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use HasHomology, HomologyData
+  pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use RightHomologyMapData
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use homology_ι
+
+  pub mod HasHomology where
+    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HasHomology use
+        mk', of_Epi_of_IsIso_of_Mono, of_iso
+
+  pub mod HomologyData where
+    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HomologyData use
+        of_is_limit_kernel_fork
+
+  pub mod QuasiIso where
+    pub from mathlib.Algebra.Homology.ShortComplex.QuasiIso.ShortComplex.QuasiIso use
+        of_Epi_of_IsIso_of_Mono
+
+  pub mod RightHomologyData where
+    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.RightHomologyData use
+        canonical
+    pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex.RightHomologyData use
+        g', p-g'
+
+  pub mod RightHomologyMapData where
+    pub from mathlib.Algebra.Homology.ShortComplex.QuasiIso.ShortComplex.RightHomologyMapData use
+        QuasiIso-iff
 
 pub mod HomologicalComplex where
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} {ι' : Type κ} ⦃cι' : Coded ι'⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι} {c' : ComplexShape ι'}
-      (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
-      ⦃homK : (i' : ι') → HasHomology K i'⦄ where
-    -- The `X` field of `HomologicalComplex.trunc_ge'`.
-    unfoldable pub trunc_ge'-X : (i : ι) → C
-    trunc_ge'-X i =
-        ifᶜ ComplexShape.Embedding.BoundaryGeᵖ e i then opcycles K (e.f i) else K.X (e.f i)
-
-    -- The isomorphism `trunc_ge'-X K e i ≅ opcycles K (e.f i)`
-    -- when `ComplexShape.Embedding.BoundaryGe e i` holds.
-    unfoldable pub trunc_ge'-x_iso_opcycles : {i : ι} (hi : ComplexShape.Embedding.BoundaryGe e i)
-        → trunc_ge'-X i ≅⟨ 𝒞 ⟩ opcycles K (e.f i)
-    unfolding trunc_ge'-X
-    trunc_ge'-x_iso_opcycles hi = eq_to_iso 𝒞 (in_eq (ite-eq_left {h = classical} hi))
-
-    -- The isomorphism `trunc_ge'-X K e i ≅ K.X (e.f i)` when
-    -- `ComplexShape.Embedding.BoundaryGe e i` does not hold.
-    unfoldable pub trunc_ge'-x_iso :
-        {i : ι} (hi : ¬ ComplexShape.Embedding.BoundaryGe e i) → trunc_ge'-X i ≅⟨ 𝒞 ⟩ K.X (e.f i)
-    unfolding trunc_ge'-X
-    trunc_ge'-x_iso hi = eq_to_iso 𝒞 (in_eq (ite-eq_right {h = classical} hi))
-
   mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {C : Type μ}
       ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι}
       {c' : ComplexShape ι'} where
     mod _ (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
         ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ where
-      -- The `d` field of `HomologicalComplex.trunc_ge'`.
-      unfoldable pub trunc_ge'-d : (i j : ι) → trunc_ge'-X K e i ⟶⟨ 𝒞 ⟩ trunc_ge'-X K e j
-      trunc_ge'-d i j =
-          diteᶜ (c.Rel i j)
-            (λ hij.
-              diteᶜ (ComplexShape.Embedding.BoundaryGeᵖ e i)
-                (λ hi.
-                  (trunc_ge'-x_iso_opcycles K e hi).hom
-                  ≫ from_opcycles K (e.f i) (e.f j)
-                  ≫ (trunc_ge'-x_iso K e (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv)
-                λ hi.
-                  (trunc_ge'-x_iso K e (out_not hi)).hom
-                  ≫ K.d (e.f i) (e.f j)
-                  ≫ (trunc_ge'-x_iso K e (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv)
-            λ _. 𝟘
+      pub trunc_ge'-HasHomology-sc'_of_not-mem-boundary :
+          (i j k : ι) (hi : ComplexShape.prev c j ≡ i) (hk : ComplexShape.next c j ≡ k)
+          (hj : ¬ ComplexShape.Embedding.BoundaryGe e j)
+          → ShortComplex.HasHomology (sc' (trunc_ge' K e) i j k)
+      trunc_ge'-HasHomology-sc'_of_not-mem-boundary i j k hi hk hj =
+          let φ = short_complex_functor' 𝒞 c i j k $₁ restriction_to_trunc_ge' K e in
+          let a = epi_f_restriction_to_trunc_ge' K e i in
+          let b = IsIso-restriction_to_trunc_ge' K e j hj in
+          let d =
+            IsIso-restriction_to_trunc_ge' K e k
+              (ComplexShape.Embedding.not-BoundaryGe-next' e hj hk) in
+          ShortComplex.HasHomology.of_Epi_of_IsIso_of_Mono φ
+            ⦃homS₁ = ShortComplex.HasHomology.of_iso
+              (iso_sc' (restriction K e) i j k (in_eq hi) (in_eq hk))
+              ⦃homS₁ = dec
+                (restriction-has_homology K e i j k hi hk refl refl refl
+                  (ComplexShape.Embedding.prev-f_of_not-BoundaryGe e hi hj)
+                  (ComplexShape.Embedding.next-f e hk)).out⦄⦄
+            ⦃epiφ = a⦄ ⦃isoφ = b⦄
+            ⦃monoφ = (strong_mono_of_is_regular_mono _
+              ⦃rmf = is_regular_mono_of_is_split_mono _
+                ⦃smf = IsSplitMono.of_iso _ ⦃isof = d⦄⦄⦄).mono⦄
 
-      pub trunc_ge'-d-comp-d : (i j k : ι) → trunc_ge'-d i j ≫ trunc_ge'-d j k ≡ 𝟘
-      unfolding trunc_ge'-d
-      trunc_ge'-d-comp-d i j k =
-          by_em (El (c.Rel i j))
-            (λ hij.
-              by_em (El (c.Rel j k))
-                (λ hjk.
-                  rw (dite-eq_left hij, dite-eq_left hjk,
-                      dite-eq_right (ComplexShape.Embedding.not-BoundaryGe-next e hij))
-                    (by_em (ComplexShape.Embedding.BoundaryGe e i)
-                      (λ h.
-                        rw
-                          (dite-eq_left {c = ComplexShape.Embedding.BoundaryGeᵖ e i} {h = classical}
-                            h)
-                          (simp (Category.assoc, h1, from_opcycles-d_assoc, zero-comp, comp-zero)))
-                      λ h.
-                        rw
-                          (dite-eq_right {c = ComplexShape.Embedding.BoundaryGeᵖ e i}
-                            {h = classical} h)
-                          (simp (Category.assoc, h1, d-comp-d_assoc, zero-comp, comp-zero))))
-                λ hjk.
-                  rw (dite-eq_right {c = c.Rel j k} {h = classical} hjk {e = λ x. 𝟘}, comp-zero))
-            λ hij. rw (dite-eq_right {c = c.Rel i j} {h = classical} hij {e = λ x. 𝟘}, zero-comp)
-        where
-          h1 :
-              {l : ι} (p q : ¬ ComplexShape.Embedding.BoundaryGe e l) {Z : C}
-              (g : K.X (e.f l) ⟶⟨ 𝒞 ⟩ Z)
-              → (trunc_ge'-x_iso K e p).inv ≫ (trunc_ge'-x_iso K e q).hom ≫ g ≡ g
-          h1 p q g = Iso.inv-hom-id_assoc (trunc_ge'-x_iso K e p) g
+      pub trunc_ge'-HasHomology-of_not-mem-boundary :
+          (j : ι) (hj : ¬ ComplexShape.Embedding.BoundaryGe e j) → HasHomology (trunc_ge' K e) j
+      trunc_ge'-HasHomology-of_not-mem-boundary j hj =
+          let h =
+            trunc_ge'-HasHomology-sc'_of_not-mem-boundary (ComplexShape.prev c j) j
+              (ComplexShape.next c j) refl refl hj in
+          recode h
 
-      pub trunc_ge'-d-comp-d_assoc : (i j k : ι) {Z : C} (h : trunc_ge'-X K e k ⟶⟨ 𝒞 ⟩ Z)
-          → trunc_ge'-d i j ≫ trunc_ge'-d j k ≫ h ≡ 𝟘 ≫ h
-      trunc_ge'-d-comp-d_assoc i j k h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (trunc_ge'-d-comp-d i j k) h
+      -- `HomologicalComplex.restriction_to_trunc_ge' K e` is a quasi-isomorphism in degrees that
+      -- are not at the boundary.
+      pub trunc_ge'-QuasiIsoAt-restriction_to_trunc_ge' :
+          (j : ι) (hj : ¬ ComplexShape.Embedding.BoundaryGe e j)
+          ⦃homKe : HasHomology (restriction K e) j⦄ ⦃homKe' : HasHomology (trunc_ge' K e) j⦄
+          → QuasiIsoAt (restriction_to_trunc_ge' K e) j
+      trunc_ge'-QuasiIsoAt-restriction_to_trunc_ge' j hj =
+          (QuasiIsoAt.iff _ _).1
+            let φ = short_complex_functor 𝒞 c j $₁ restriction_to_trunc_ge' K e in
+              let a = epi_f_restriction_to_trunc_ge' K e (ComplexShape.prev c j) in
+              let b = IsIso-restriction_to_trunc_ge' K e j hj in
+              let d =
+                IsIso-restriction_to_trunc_ge' K e (ComplexShape.next c j)
+                  (ComplexShape.Embedding.not-BoundaryGe-next' e hj refl) in
+              ShortComplex.QuasiIso.of_Epi_of_IsIso_of_Mono ⦃homS₁ = _⦄ ⦃homS₂ = _⦄ φ ⦃epiφ = a⦄
+                ⦃isoφ = b⦄
+                ⦃monoφ = (strong_mono_of_is_regular_mono _
+                  ⦃rmf = is_regular_mono_of_is_split_mono _
+                    ⦃smf = IsSplitMono.of_iso _ ⦃isof = d⦄⦄⦄).mono⦄
 
-      -- The canonical truncation of a homological complex relative to an embedding
-      -- of complex shapes `e` which satisfies `ComplexShape.Embedding.IsTruncGe e`.
-      abbrev pub trunc_ge' : HomologicalComplex 𝒞 c
-      trunc_ge' = record {
-        X = trunc_ge'-X K e;
-        d = trunc_ge'-d;
-        shape' =
-            unfold Up.TruncGe.HomologicalComplex.trunc_ge'-d in
-            λ _ _ h. in_eq (dite-eq_right {h = classical} h);
-        d_comp_d'' =
-            unfold law in λ _ _ _ _ _. in_eq (rw Up.TruncGe.HomologicalComplex.trunc_ge'-d-comp-d);
-      }
+      pub trunc_ge'-homology_ι-trunc_ge'_x_iso_opcycles-inv-d :
+          (j k : ι) {j' : ι'} (hj' : e.f j ≐ j') (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → (homology_ι K j' ≫ (trunc_ge'_x_iso_opcycles K e hj' hj).inv) ≫ (trunc_ge' K e).d j k
+            ≡ 𝟘
+      trunc_ge'-homology_ι-trunc_ge'_x_iso_opcycles-inv-d j k hj' hj =
+          by_em (ComplexShape-Rel c j k)
+            (λ hjk. rw (trunc_ge'-d-eq-from_opcycles K e hjk hj' in_refl hj, Category.assoc,
+              Iso.inv-hom-id_assoc, homology_ι-comp-from_opcycles_assoc, zero-comp))
+            λ n. rw (shape (trunc_ge' K e) j k n, comp-zero)
 
-      -- The isomorphism `(trunc_ge' K e).X i ≅ K.X i'` when `e.f i ≡ i'`
-      -- and `ComplexShape.Embedding.BoundaryGe e i` does not hold.
-      unfoldable pub trunc_ge'_x_iso :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ¬ ComplexShape.Embedding.BoundaryGe e i)
-          → trunc_ge'.X i ≅⟨ 𝒞 ⟩ K.X i'
-      trunc_ge'_x_iso hi' hi = trunc_ge'-x_iso K e hi ≪≫ eq_to_iso 𝒞 (in_eq (ap K.X (out_eq hi')))
+      -- Auxiliary definition for `HomologicalComplex.trunc_ge'-homology_data`.
+      unfoldable pub trunc_ge'-is_limit_kernel_fork :
+          (j k : ι) (hk : ComplexShape.next c j ≐ k) {j' : ι'} (hj' : e.f j ≐ j')
+          (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → IsLimit (
+              KernelFork.of_ι
+                (homology_ι K j' ≫ (trunc_ge'_x_iso_opcycles K e hj' hj).inv)
+                (in_eq (trunc_ge'-homology_ι-trunc_ge'_x_iso_opcycles-inv-d j k hj' hj)))
+      unfolding CategoryStruct-comp parallel_pair-ext
+      trunc_ge'-is_limit_kernel_fork j k hk {j'} hj' hj =
+          let d_jk = (trunc_ge' K e).d j k in
+          let iso_op = trunc_ge'_x_iso_opcycles K e hj' hj in
+          let h₁ = in_eq (rw (← out_eq hj') (ComplexShape.Embedding.next-f e (out_eq hk))) in
+          diteᶜ (c.Rel j k)
+            (λ hjk.
+              let e' =
+                parallel_pair-ext iso_op
+                  (trunc_ge'_x_iso K e in_refl (ComplexShape.Embedding.not-BoundaryGe-next e hjk))
+                  (let h : e.f k ≡ e.f k = refl in
+                    let h' = ComplexShape.Embedding.not-BoundaryGe-next e hjk in
+                    in_eq (
+                      (simp (trunc_ge'-d-eq-from_opcycles K e hjk hj' (in_eq refl) hj) refl)
+                      ∙ (Category.assoc (trunc_ge'_x_iso_opcycles K e hj' hj).hom
+                            (from_opcycles K j' (e.f k) ≫ (trunc_ge'_x_iso K e (in_eq h) h').inv)
+                            (trunc_ge'_x_iso K e (in_eq h) h').hom
+                          ∙ rw (Category.assoc, Iso.inv-hom-id, Category.comp-id))))
+                  (in_eq (simp (zero-comp, comp-zero))) in
+              (IsLimit.postcompose_hom_equiv e' (
+                  KernelFork.of_ι (homology_ι K j' ≫ iso_op.inv) (
+                    in_eq
+                      (trunc_ge'-homology_ι-trunc_ge'_x_iso_opcycles-inv-d j k (dec hj') hj)))).0
+                (IsLimit.of_iso_limit (homology_is_kernel K j' (e.f k) h₁) (
+                  Fork.ext
+                    (Iso.refl 𝒞
+                      (KernelFork.of_ι (homology_ι K j')
+                        (in_eq (homology_ι-comp-from_opcycles K j' (e.f k)))).pt)
+                    (in_eq (
+                      grind only
+                        (Category.assoc, Iso.inv-hom-id, Category.comp-id, Category.id-comp))))))
+            λ hjk.
+              IsLimit.of_iso_limit
+                (KernelFork.IsLimit.of_id d_jk (in_eq (shape (trunc_ge' K e) j k (out_not hjk))))
+                let h₂ = IsIso-homology_ι K j' (e.f k) (out_eq h₁) (
+                    shape K j' (e.f k) λ r.
+                      out_not hjk
+                        ((ComplexShape.Embedding.Rel-iff e j k).0 (rw (← out_eq hj') at r))) in
+                  Fork.ext (iso_op ≪≫ Iso.symm (as_iso (homology_ι K j') ⦃isof = h₂⦄)) (
+                    in_eq (
+                      rw
+                        (KernelFork.ι-of_ι ((trunc_ge' K e).d j k)
+                            (homology_ι K j' ≫ (trunc_ge'_x_iso_opcycles K e hj' hj).inv)
+                            (in_eq (
+                              trunc_ge'-homology_ι-trunc_ge'_x_iso_opcycles-inv-d j k (dec hj')
+                                hj)),
+                          KernelFork.ι-of_ι ((trunc_ge' K e).d j k) (𝟙⟨ 𝒞 ⟩ ((trunc_ge' K e).X j))
+                            (in_eq (rw (shape (trunc_ge' K e) j k (out_not hjk), comp-zero))),
+                          Category.assoc, IsIso.inv-hom-id_assoc, Iso.hom-inv-id)))
 
-      -- The isomorphism `(trunc_ge' K e).X i ≅ opcycles K i'`
-      -- when `e.f i ≡ i'` and `ComplexShape.Embedding.BoundaryGe e i` holds.
-      unfoldable pub trunc_ge'_x_iso_opcycles :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ComplexShape.Embedding.BoundaryGe e i)
-          → trunc_ge'.X i ≅⟨ 𝒞 ⟩ opcycles K i'
-      trunc_ge'_x_iso_opcycles hi' hi =
-          trunc_ge'-x_iso_opcycles K e hi
-          ≪≫ eq_to_iso 𝒞 (in_eq (ap (λ (x : ι'). opcycles K x) (out_eq hi')))
+      -- When `j` is at the boundary of the embedding `e` of complex shapes,
+      -- this is a homology data for `HomologicalComplex.trunc_ge' K e` in degree `j`: the homology
+      -- is given by `HomologicalComplex.homology K j'` where `e.f j ≡ j'`.
+      abbrev pub trunc_ge'-homology_data :
+          (i j k : ι) (hk : ComplexShape.next c j ≐ k) {j' : ι'} (hj' : e.f j ≐ j')
+          (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → ShortComplex.HomologyData (sc' (trunc_ge' K e) i j k)
+      trunc_ge'-homology_data i j k hk {j'} hj' hj =
+          ShortComplex.HomologyData.of_is_limit_kernel_fork (sc' (trunc_ge' K e) i j k)
+            (in_eq (
+              shape (trunc_ge' K e) i j λ hij. ComplexShape.Embedding.not-BoundaryGe-next e hij hj))
+            (KernelFork.of_ι (homology_ι K j' ≫ (trunc_ge'_x_iso_opcycles K e hj' hj).inv)
+              (in_eq (trunc_ge'-homology_ι-trunc_ge'_x_iso_opcycles-inv-d j k hj' hj)))
+            (trunc_ge'-is_limit_kernel_fork j k hk hj' hj)
 
-      pub trunc_ge'-d-eq :
-          {i j : ι} (hij : ComplexShape-Rel c i j) {i' j' : ι'} (hi' : e.f i ≐ i')
-          (hj' : e.f j ≐ j') (hi : ¬ ComplexShape.Embedding.BoundaryGe e i)
-          → trunc_ge'.d i j
-            ≡ (trunc_ge'_x_iso hi' hi).hom
-              ≫ K.d i' j'
-              ≫ (trunc_ge'_x_iso hj' (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv
-      unfolding trunc_ge'-d trunc_ge'_x_iso
-      trunc_ge'-d-eq {i} {j} hij {j'} hi' hj' hi =
-          subst
-            (λ x.
-              (p : e.f i ≡ x)
-              → (trunc_ge').d i j
-                ≡ (trunc_ge'_x_iso (in_eq p) hi).hom
-                  ≫ K.d x j'
-                  ≫ (trunc_ge'_x_iso hj' (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv)
-            (out_eq hi')
-            (λ p.
-              subst
-                (λ y.
-                  (q : e.f j ≡ y)
-                  → (trunc_ge').d i j
-                    ≡ (trunc_ge'_x_iso (in_eq p) hi).hom
-                      ≫ K.d (e.f i) y
-                      ≫ (trunc_ge'_x_iso (in_eq q)
-                          (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv)
-                (out_eq hj')
-                (λ q.
-                  rw (dite-eq_left hij, dite-eq_right hi)
-                    (sym (
-                      ap₂ (λ u v. u.hom ≫ K.d (e.f i) (e.f j) ≫ v.inv) (ix i hi p)
-                        (ix j (ComplexShape.Embedding.not-BoundaryGe-next e hij) q))))
-                (out_eq hj'))
-            (out_eq hi')
-        where
-          ix : (k : ι) (h : ¬ ComplexShape.Embedding.BoundaryGe e k) (p : e.f k ≡ e.f k)
-              → trunc_ge'_x_iso (in_eq p) h ≡ trunc_ge'-x_iso K e h
-          ix k h p =
-              ap (trunc_ge'-x_iso K e h ≪≫◌) (eq_to_iso_refl (in_eq (ap K.X p)))
-              ∙ Iso.trans_refl (trunc_ge'-x_iso K e h)
+      -- Computation of `ShortComplex.RightHomologyData.g'` for the `right` field of
+      -- `trunc_ge'-homology_data K e i j k hk hj' hj`.
+      pub trunc_ge'-homology_data_right_g' :
+          (i j k : ι) (hk : ComplexShape.next c j ≐ k) {j' : ι'} (hj' : e.f j ≐ j')
+          (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → ShortComplex.RightHomologyData.g' (trunc_ge'-homology_data i j k hk hj' hj).right
+            ≡ (trunc_ge' K e).d j k
+      trunc_ge'-homology_data_right_g' i j k hk hj' hj = refl
 
-      pub trunc_ge'-d-eq-from_opcycles :
-          {i j : ι} (hij : ComplexShape-Rel c i j) {i' j' : ι'} (hi' : e.f i ≐ i')
-          (hj' : e.f j ≐ j') (hi : ComplexShape.Embedding.BoundaryGe e i)
-          → trunc_ge'.d i j
-            ≡ (trunc_ge'_x_iso_opcycles hi' hi).hom
-              ≫ from_opcycles K i' j'
-              ≫ (trunc_ge'_x_iso hj' (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv
-      unfolding trunc_ge'-d trunc_ge'_x_iso trunc_ge'_x_iso_opcycles eq_to_iso
-      trunc_ge'-d-eq-from_opcycles {i} {j} hij {j'} hi' hj' hi =
-          subst
-            (λ x.
-              (p : e.f i ≡ x)
-              → (trunc_ge').d i j
-                ≡ (trunc_ge'_x_iso_opcycles (in_eq p) hi).hom
-                  ≫ from_opcycles K x j'
-                  ≫ (trunc_ge'_x_iso hj' (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv)
-            (out_eq hi')
-            (λ p.
-              subst
-                (λ y.
-                  (q : e.f j ≡ y)
-                  → (trunc_ge').d i j
-                    ≡ (trunc_ge'_x_iso_opcycles (in_eq p) hi).hom
-                      ≫ from_opcycles K (e.f i) y
-                      ≫ (trunc_ge'_x_iso (in_eq q)
-                          (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv)
-                (out_eq hj') (base p) (out_eq hj'))
-            (out_eq hi')
-        where
-          base : (p : e.f i ≡ e.f i) (q : e.f j ≡ e.f j)
-              → (trunc_ge').d i j
-                ≡ (trunc_ge'_x_iso_opcycles (in_eq p) hi).hom
-                  ≫ from_opcycles K (e.f i) (e.f j)
-                  ≫ (trunc_ge'_x_iso
-                      (in_eq q)
-                      (ComplexShape.Embedding.not-BoundaryGe-next e hij)).inv
-          base p q =
-              rw (dite-eq_left hij, dite-eq_left hi)
-                (simp (eq_to_hom_refl, Category.comp-id, Category.id-comp) refl)
+    instance pub trunc_ge'-trunc_ge'_has_homology :
+        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
+        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ (i : ι)
+        → HasHomology (trunc_ge' K e) i
+    trunc_ge'-trunc_ge'_has_homology K e i =
+        by_em (ComplexShape.Embedding.BoundaryGe e i)
+          (λ hi. recode (ShortComplex.HasHomology.mk' (
+              trunc_ge'-homology_data K e (ComplexShape.prev c i) i (ComplexShape.next c i) in_refl
+                in_refl hi)))
+          (trunc_ge'-HasHomology-of_not-mem-boundary K e i)
+
+    instance pub trunc_ge-has_homology :
+        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
+        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ (i' : ι')
+        → HasHomology (trunc_ge K e) i'
+    trunc_ge-has_homology K e i' = extend-has_homology' _ e i'
 
     mod _ (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
         ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ where
-      -- The canonical truncation of a homological complex relative to an embedding
-      -- of complex shapes `e` which satisfies `ComplexShape.Embedding.IsTruncGe e`.
-      abbrev pub trunc_ge : HomologicalComplex 𝒞 c'
-      trunc_ge = extend (trunc_ge' K e) e
+      -- The right homology data which allows to show that `HomologicalComplex.π_trunc_ge K e`
+      -- induces an isomorphism in homology in degrees `j'` such that `e.f j ≡ j'` for some `j`.
+      unfoldable pub trunc_ge-right_homology_map_data :
+          {i j k : ι} {j' : ι'} (hj' : e.f j ≐ j') (hi : ComplexShape.prev c j ≐ i)
+          (hk : ComplexShape.next c j ≐ k) (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → ShortComplex.RightHomologyMapData
+              (short_complex_functor 𝒞 c' j' $₁ π_trunc_ge K e)
+              (ShortComplex.RightHomologyData.canonical (sc K j') ⦃homS = dec (homK j').out⦄)
+              (extend-right_homology_data
+                (trunc_ge' K e)
+                e hj' hi in_refl hk in_refl
+                (trunc_ge'-homology_data K e i j k hk hj' hj).right)
+      unfolding homology_ι ShortComplex.homology_ι
+      trunc_ge-right_homology_map_data {i} {j} {k} {j'} hj' hi hk hj = record {
+        φq = (trunc_ge'_x_iso_opcycles K e hj' hj).inv;
+        φh =
+            𝟙⟨ 𝒞 ⟩
+              (ShortComplex.RightHomologyData.canonical (sc K j') ⦃homS = dec (homK j').out⦄).H;
+        commp' =
+            unfold p_opcycles π_trunc_ge in
+            let h = out_eq hj' in
+            let T = trunc_ge' K e in
+            let q : (extend_x_iso T e (in_eq (out_eq hj'))).inv ≫ (extend_x_iso T e hj').hom ≡ _ =
+              Iso.inv-hom-id (extend_x_iso T e hj') in
+            in_eq (
+              simp
+                (ComplexShape.Embedding.lift_extend_f _ _ (restriction_to_trunc_ge'-HasLift K e)
+                    (in_eq h),
+                  restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv K e (in_eq h) hj,
+                  Category.assoc, Iso.inv-hom-id_assoc, Category.comp-id)
+                (rw (q, Category.comp-id) refl));
+        commg'' =
+            unfold p_opcycles π_trunc_ge in
+            let h' : e.f k ≡ ComplexShape.next c' j' =
+              rw (← out_eq hj') (sym (ComplexShape.Embedding.next-f e (out_eq hk))) in
+            in_eq
+              let n = ComplexShape.next c' j' in
+                let T = trunc_ge' K e in
+                let A = trunc_ge'_x_iso_opcycles K e hj' hj in
+                let F = from_opcycles K j' n in
+                let P = p_opcycles K j' in
+                let E = epi_p_opcycles K j' in
+                let t = p-from_opcycles_assoc K j' n (𝟙ᶜ _) in
+                let G : ShortComplex.RightHomologyData.g'
+                      (ShortComplex.RightHomologyData.canonical (sc K j') ⦃homS = _⦄)
+                    ≡ F =
+                  (cancel_Epi P ⦃epif = E⦄).0 (
+                    ShortComplex.RightHomologyData.p-g'
+                      (ShortComplex.RightHomologyData.canonical (sc K j') ⦃homS = _⦄)
+                    ∙ sym (simp Category.comp-id at t)) in
+                let Ri = restriction_x_iso K e (in_eq h') in
+                let X = (extend_x_iso T e (in_eq h')).inv in
+                let g =
+                  extend-right_homology_data-g' T e hj' hi in_refl hk in_refl
+                    (trunc_ge'-homology_data K e i j k hk hj' hj).right (in_eq h')
+                  ∙ ap (◌≫ X) (trunc_ge'-homology_data_right_g' K e i j k hk hj' hj) in
+                let l = ap (F ≫◌) (
+                  ComplexShape.Embedding.lift_extend_f e (restriction_to_trunc_ge' K e)
+                    (restriction_to_trunc_ge'-HasLift K e) (in_eq h')) in
+                by_em (El (c.Rel j k))
+                  (λ hjk.
+                    ap (A.inv ≫◌) (
+                      g
+                      ∙ ap (◌≫ X) (trunc_ge'-d-eq-from_opcycles K e hjk hj' (in_eq h') hj)
+                      ∙ Category.assoc _ _ _)
+                    ∙ Iso.inv-hom-id_assoc A _
+                    ∙ Category.assoc _ _ _
+                    ∙ sym (
+                        ap
+                          (◌≫ (
+                            (mathlib.Algebra.Homology.Embedding.HomEquiv.ComplexShape.Embedding.lift_extend
+                                e (restriction_to_trunc_ge' K e)
+                                (restriction_to_trunc_ge'-HasLift K e)).out.f
+                              (ComplexShape.next c' j')))
+                          G
+                        ∙ l
+                        ∙ ap (F ≫◌) (
+                            ap (Ri.inv ≫◌) (
+                              ap (◌≫ X) (
+                                restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv K e (in_eq h')
+                                  (ComplexShape.Embedding.not-BoundaryGe-next e hjk))
+                              ∙ Category.assoc _ _ _)
+                            ∙ Iso.inv-hom-id_assoc Ri _)))
+                  λ hjk.
+                    ap (A.inv ≫◌) (g ∙ ap (◌≫ X) (shape T j k hjk) ∙ zero-comp)
+                    ∙ comp-zero
+                    ∙ sym (
+                        ap
+                          (◌≫ (
+                            (mathlib.Algebra.Homology.Embedding.HomEquiv.ComplexShape.Embedding.lift_extend
+                                e (restriction_to_trunc_ge' K e)
+                                (restriction_to_trunc_ge'-HasLift K e)).out.f
+                              (ComplexShape.next c' j')))
+                          G
+                        ∙ l
+                        ∙ ap (F ≫◌) (
+                            ap (Ri.inv ≫◌) (
+                              ap (◌≫ X) (
+                                restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv K e
+                                  (in_eq h')
+                                  (subst (ComplexShape.Embedding.BoundaryGe e)
+                                    (sym (
+                                        ComplexShape.next-eq_self c j
+                                          λ r. hjk (rw (out_eq hk) at r))
+                                      ∙ out_eq hk)
+                                    hj))
+                              ∙ Category.assoc _ _ _)
+                            ∙ Iso.inv-hom-id_assoc Ri _
+                            ∙ Category.assoc _ _ _)
+                        ∙ (cancel_Epi P ⦃epif = E⦄).0 (
+                            p-from_opcycles_assoc K j' n _
+                            ∙ d-p_opcycles_assoc K j' n _
+                            ∙ zero-comp
+                            ∙ sym comp-zero));
+        commι' =
+            let P =
+              λ (j' : ι') (hj' : e.f j ≐ j') (i : ι) (hi : ComplexShape.prev c j ≐ i) (k : ι)
+                  (hk : ComplexShape.next c j ≐ k).
+                let s =
+                  ShortComplex.RightHomologyData.canonical (sc K j') ⦃homS = dec (homK j').out⦄ in
+                𝟙⟨ 𝒞 ⟩ s.H
+                  ≫ (extend-right_homology_data (trunc_ge' K e) e hj' hi in_refl hk in_refl
+                      (trunc_ge'-homology_data K e i j k hk hj' hj).right).ι
+                ≡ᵖ s.ι ≫ (trunc_ge'_x_iso_opcycles K e hj' hj).inv in
+            let r = in_refl in
+            Eq.rec⁰ {a = e.f j} {motive = λ j' hj'. P j' hj' i hi k hk}
+              (Eq.rec⁰ {a = ComplexShape.prev c j} {motive = λ i hi. P (e.f j) r i hi k hk}
+                (Eq.rec⁰ {a = ComplexShape.next c j}
+                  {motive = P (e.f j) r (ComplexShape.prev c j) in_refl}
+                  (in_eq (Category.id-comp _)) {b = k} (dec hk))
+                {b = i} (dec hi))
+              {b = j'} (dec hj');
+      }
 
-      -- The isomorphism `(trunc_ge K e).X i' ≅ K.X i'` when `e.f i ≡ i'`
-      -- and `ComplexShape.Embedding.BoundaryGe e i` does not hold.
-      unfoldable pub trunc_gex_iso :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ¬ ComplexShape.Embedding.BoundaryGe e i)
-          → trunc_ge.X i' ≅⟨ 𝒞 ⟩ K.X i'
-      trunc_gex_iso hi' hi = extend_x_iso (trunc_ge' K e) e hi' ≪≫ trunc_ge'_x_iso K e hi' hi
+      pub trunc_ge-right_homology_map_data-φ_h :
+          {i j k : ι} {j' : ι'} (hj' : e.f j ≐ j') (hi : ComplexShape.prev c j ≐ i)
+          (hk : ComplexShape.next c j ≐ k) (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → let instance l = dec {P = ShortComplex.HasHomology (sc K j')} (homK j').out in
+            (trunc_ge-right_homology_map_data hj' hi hk hj).φh
+            ≡ 𝟙⟨ 𝒞 ⟩ (ShortComplex.RightHomologyData.canonical (sc K j')).H
+      unfolding trunc_ge-right_homology_map_data
+      trunc_ge-right_homology_map_data-φ_h hj' hi hk hj = refl
 
-      -- The isomorphism `(trunc_ge K e).X i' ≅ opcycles K i'`
-      -- when `e.f i ≡ i'` and `ComplexShape.Embedding.BoundaryGe e i` holds.
-      unfoldable pub trunc_gex_iso_opcycles :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ComplexShape.Embedding.BoundaryGe e i)
-          → trunc_ge.X i' ≅⟨ 𝒞 ⟩ opcycles K i'
-      trunc_gex_iso_opcycles hi' hi =
-          extend_x_iso (trunc_ge' K e) e hi' ≪≫ trunc_ge'_x_iso_opcycles K e hi' hi
+      pub trunc_ge-right_homology_map_data-φ_q :
+          {i j k : ι} {j' : ι'} (hj' : e.f j ≐ j') (hi : ComplexShape.prev c j ≐ i)
+          (hk : ComplexShape.next c j ≐ k) (hj : ComplexShape.Embedding.BoundaryGe e j)
+          → (trunc_ge-right_homology_map_data hj' hi hk hj).φq
+            ≡ (trunc_ge'_x_iso_opcycles K e hj' hj).inv
+      unfolding trunc_ge-right_homology_map_data
+      trunc_ge-right_homology_map_data-φ_q hj' hi hk hj = refl
 
-    mod _ {K L : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (e : ComplexShape.Embedding c c') ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄
-        ⦃homK : (i' : ι') → HasHomology K i'⦄ ⦃homL : (i' : ι') → HasHomology L i'⦄ where
-      -- The morphism `trunc_ge' K e ⟶ trunc_ge' L e` induced by
-      -- a morphism `K ⟶ L`.
-      unfoldable pub trunc_ge'_map : trunc_ge' K e ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ trunc_ge' L e
-      trunc_ge'_map = ⇑ (record {
-        f = λ i.
-            diteᶜ (ComplexShape.Embedding.BoundaryGeᵖ e i)
-              (λ hi.
-                (trunc_ge'_x_iso_opcycles K e {i' = e.f i} in_refl hi).hom
-                ≫ opcycles_map φ (e.f i)
-                ≫ (trunc_ge'_x_iso_opcycles L e {i' = e.f i} in_refl hi).inv)
-              λ hi.
-                (trunc_ge'_x_iso K e {i = i} {i' = e.f i} in_refl (out_not hi)).hom
-                ≫ (⇓ φ).f (e.f i)
-                ≫ (trunc_ge'_x_iso L e {i = i} {i' = e.f i} in_refl (out_not hi)).inv;
-        comm'' = λ i j hij.
-            let n = ComplexShape.Embedding.not-BoundaryGe-next e hij in
-            let inv_l = (trunc_ge'_x_iso L e (in_refl {a = e.f j}) (out_not (in_not n))).inv in
-            let inv_k = (trunc_ge'_x_iso K e (in_refl {a = e.f j}) (out_not (in_not n))).inv in
-            rw (dite-eq_right {c = ComplexShape.Embedding.BoundaryGeᵖ e j} {h = classical} n) (
-              by_em (ComplexShape.Embedding.BoundaryGe e i)
-                (λ hi.
-                  let d₁ : (trunc_ge' L e).d i j
-                      ≡ (trunc_ge'_x_iso_opcycles L e (in_refl {a = e.f i}) hi).hom
-                        ≫ from_opcycles L (e.f i) (e.f j)
-                        ≫ inv_l =
-                    trunc_ge'-d-eq-from_opcycles L e hij in_refl in_refl hi in
-                  let d₀ : (trunc_ge' K e).d i j
-                      ≡ (trunc_ge'_x_iso_opcycles K e (in_refl {a = e.f i}) hi).hom
-                        ≫ from_opcycles K (e.f i) (e.f j)
-                        ≫ inv_k =
-                    trunc_ge'-d-eq-from_opcycles K e hij in_refl in_refl hi in
-                  rw (dite-eq_left {c = ComplexShape.Embedding.BoundaryGeᵖ e i} {h = classical} hi)
-                    (in_eq (
-                      rw (d₁, d₀)
-                        (simp (Category.assoc, Iso.inv-hom-id_assoc, Iso.cancel_iso-hom_left,
-                          ← cancel_Epi (p_opcycles K (e.f i)) ⦃epif = epi_p_opcycles K (e.f i)⦄
-                            {g = opcycles_map φ (e.f i) ≫ from_opcycles L (e.f i) (e.f j) ≫ inv_l}
-                            {h = from_opcycles K (e.f i) (e.f j) ≫ (⇓ φ).f (e.f j) ≫ inv_l},
-                          p-opcycles_map_assoc, p-from_opcycles_assoc, Hom.comm_assoc)))))
-                λ hi.
-                  let f₁ : (trunc_ge' L e).d i j
-                      ≡ (trunc_ge'_x_iso L e (in_refl {a = e.f i}) (out_not (in_not hi))).hom
-                        ≫ L.d (e.f i) (e.f j)
-                        ≫ inv_l =
-                    trunc_ge'-d-eq L e hij in_refl in_refl hi in
-                  let f₀ : (trunc_ge' K e).d i j
-                      ≡ (trunc_ge'_x_iso K e (in_refl {a = e.f i}) (out_not (in_not hi))).hom
-                        ≫ K.d (e.f i) (e.f j)
-                        ≫ inv_k =
-                    trunc_ge'-d-eq K e hij in_refl in_refl hi in
-                  rw (dite-eq_right {c = ComplexShape.Embedding.BoundaryGeᵖ e i} {h = classical} hi)
-                    (in_eq
-                      (rw (f₁, f₀) (simp (Category.assoc, Iso.inv-hom-id_assoc, Hom.comm_assoc)))));
-      })
+      pub QuasiIsoAt-π_trunc_ge :
+          {j : ι} {j' : ι'} (hj' : e.f j ≡ j') → QuasiIsoAt (π_trunc_ge K e) j'
+      unfolding trunc_ge-right_homology_map_data π_trunc_ge
+      QuasiIsoAt-π_trunc_ge {j} {j'} hj' = (QuasiIsoAt.iff _ _).1 (
+          by_em (ComplexShape.Embedding.BoundaryGe e j)
+            (λ hj.
+              (ShortComplex.RightHomologyMapData.QuasiIso-iff ⦃homS₁ = dec (homK j').out⦄
+                  ⦃homS₂ = dec (trunc_ge-has_homology K e j').out⦄
+                  (trunc_ge-right_homology_map_data (in_eq hj') in_refl in_refl hj)).1
+                (IsIso.id _))
+            λ hj.
+              let H = restriction_to_trunc_ge'-HasLift K e in
+              let t : ComplexShape.next c' j' ≡ e.f (ComplexShape.next c j) =
+                rw (← hj') (ComplexShape.Embedding.next-f e refl) in
+              ShortComplex.QuasiIso.of_Epi_of_IsIso_of_Mono ⦃homS₁ = dec (homK j').out⦄
+                ⦃homS₂ = dec (trunc_ge-has_homology K e j').out⦄
+                (short_complex_functor _ c' j' $₁ π_trunc_ge K e)
+                ⦃epiφ = by_em (∃ λ i. e.f i ≡ ComplexShape.prev c' j')
+                  (λ hi. obtain hi λ i hi.
+                    (ComplexShape.Embedding.Epi-lift_extend-f_iff e _ H hi).1
+                      (epi_f_restriction_to_trunc_ge' K e i))
+                  λ hi. IsZero.epi (IsZero-extend-X (trunc_ge' K e) e _ (simp not_exists at hi)) _⦄
+                ⦃isoφ = (ComplexShape.Embedding.IsIso-lift_extend-f_iff e _ H hj').1
+                  (IsIso-restriction_to_trunc_ge' K e j hj)⦄
+                ⦃monoφ = (strong_mono_of_is_regular_mono _
+                  ⦃rmf = is_regular_mono_of_is_split_mono _
+                    ⦃smf = IsSplitMono.of_iso _
+                      ⦃isof = (ComplexShape.Embedding.IsIso-lift_extend-f_iff e _ H (sym t)).1 (
+                        IsIso-restriction_to_trunc_ge' K e _
+                          (ComplexShape.Embedding.not-BoundaryGe-next' e hj refl))⦄⦄⦄).mono⦄)
 
-      pub trunc_ge'_map-f-eq-opcycles_map :
-          {i : ι} (hi : ComplexShape.Embedding.BoundaryGe e i) {i' : ι'} (h : e.f i ≐ i')
-          → (⇓ trunc_ge'_map).f i
-            ≡ (trunc_ge'_x_iso_opcycles K e h hi).hom
-              ≫ opcycles_map φ i'
-              ≫ (trunc_ge'_x_iso_opcycles L e h hi).inv
-      unfolding trunc_ge'_map
-      trunc_ge'_map-f-eq-opcycles_map {i} hi {i'} h = dec (
-          Eq.rec⁰
-            {motive = λ i' h.
-              (⇓ trunc_ge'_map).f i
-              ≡ᵖ (trunc_ge'_x_iso_opcycles K e h hi).hom
-                ≫ opcycles_map φ i'
-                ≫ (trunc_ge'_x_iso_opcycles L e h hi).inv}
-            (in_eq (dite-eq_left {h = classical} hi)) (out_eq h))
+      pub quasi_iso_at_π_trunc_ge : (i : ι) → QuasiIsoAt (π_trunc_ge K e) (e.f i)
+      quasi_iso_at_π_trunc_ge i = QuasiIsoAt-π_trunc_ge refl
 
-      pub trunc_ge'_map-f-eq :
-          {i : ι} (hi : ¬ ComplexShape.Embedding.BoundaryGe e i) {i' : ι'} (h : e.f i ≐ i')
-          → (⇓ trunc_ge'_map).f i
-            ≡ (trunc_ge'_x_iso K e h hi).hom ≫ (⇓ φ).f i' ≫ (trunc_ge'_x_iso L e h hi).inv
-      unfolding trunc_ge'_map
-      trunc_ge'_map-f-eq {i} hi {i'} h = dec (
-          Eq.rec⁰
-            {motive = λ i' h.
-              (⇓ trunc_ge'_map).f i
-              ≡ᵖ (trunc_ge'_x_iso K e h hi).hom ≫ (⇓ φ).f i' ≫ (trunc_ge'_x_iso L e h hi).inv}
-            (in_eq (dite-eq_right {h = classical} hi)) (out_eq h))
+      pub QuasiIso-π_trunc_ge_iff_IsSupported : QuasiIso (π_trunc_ge K e) ↔ IsSupported K e
+      QuasiIso-π_trunc_ge_iff_IsSupported =
+          (λ h. IsSupported.mk λ i' hi'.
+              (ExactAt-iff_of_QuasiIsoAt (π_trunc_ge K e) i' ⦃qiafi = h.quasi_iso_at i'⦄).1
+                (ExactAt.of_IsSupported (trunc_ge K e) e i' hi'),
+            λ s. record {
+              quasi_iso_at = λ i'.
+                  by_em (∃ λ i. e.f i ≡ i')
+                    (λ g. obtain g λ i hi.
+                      subst (λ x. QuasiIsoAt (π_trunc_ge K e) x) hi (quasi_iso_at_π_trunc_ge i))
+                    λ n.
+                      let nn : (i : ι) → e.f i ≢ i' = λ i hi. n (∣ (i, hi) ∣₁) in
+                      (QuasiIsoAt.iff_ExactAt (π_trunc_ge K e) i'
+                          (ExactAt.of_IsSupported K e ⦃supKe = s⦄ i' nn)).1
+                        (ExactAt.of_IsSupported (trunc_ge K e) e i' nn);
+            })
 
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {C : Type μ}
-      ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι}
-      {c' : ComplexShape ι'} where
-    pub trunc_ge'_map-id :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        → trunc_ge'_map (𝟙⟨ HomologicalComplexᶜ 𝒞 c' ⟩ K) e
-          ≡ 𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ (trunc_ge' K e)
-    trunc_ge'_map-id K e = hom_ext _ _ λ i.
-        by_em (ComplexShape.Embedding.BoundaryGe e i)
-          (λ hi. rw (trunc_ge'_map-f-eq-opcycles_map (𝟙ᶜ K) e hi in_refl, opcycles_map-id,
-            Category.id-comp, Iso.hom-inv-id, id-f))
-          λ hi.
-            rw
-              (trunc_ge'_map-f-eq (𝟙ᶜ K) e hi in_refl, id-f, id-f, Category.id-comp, Iso.hom-inv-id)
+      pub QuasiIso-π_trunc_ge_iff_IsSupportedᵖ : QuasiIsoᵖ (π_trunc_ge K e) ≡ IsSupportedᵖ K e
+      QuasiIso-π_trunc_ge_iff_IsSupportedᵖ = eqv QuasiIso-π_trunc_ge_iff_IsSupported
 
-    pub trunc_ge'_map-comp :
-        {K L M : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (φ' : L ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ M) (e : ComplexShape.Embedding c c')
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        ⦃homL : (i' : ι') → HasHomology L i'⦄ ⦃homM : (i' : ι') → HasHomology M i'⦄
-        → trunc_ge'_map (φ ≫ φ') e ≡ trunc_ge'_map φ e ≫ trunc_ge'_map φ' e
-    trunc_ge'_map-comp φ φ' e = hom_ext _ _ λ i.
-        by_em (ComplexShape.Embedding.BoundaryGe e i)
-          (λ hi. simp (trunc_ge'_map-f-eq-opcycles_map _ e hi in_refl, opcycles_map-comp,
-            Category.assoc, comp-f, Iso.inv-hom-id_assoc))
-          λ hi.
-            simp (trunc_ge'_map-f-eq _ e hi in_refl, comp-f, Category.assoc, Iso.inv-hom-id_assoc)
+  pub mod Acyclic where
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {C : Type μ}
+        ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      pub trunc_ge_iff_IsSupportedOutside :
+          {c : ComplexShape ι} {c' : ComplexShape ι'} (K : HomologicalComplex 𝒞 c')
+          (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
+          ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
+          → Acyclic (HomologicalComplex.trunc_ge K e) ↔ IsSupportedOutside K e
+      trunc_ge_iff_IsSupportedOutside K e =
+          (λ h. IsSupportedOutside.mk λ i.
+              (ExactAt-iff_of_QuasiIsoAt (π_trunc_ge K e) (e.f i)
+                  ⦃qiafi = quasi_iso_at_π_trunc_ge K e i⦄).1
+                (Acyclic-unfold h (e.f i)),
+            λ s. fold λ i'.
+              by_em (∃ λ i. e.f i ≡ i')
+                (λ h. obtain h λ i hi. subst (ExactAt (HomologicalComplex.trunc_ge K e)) hi (
+                  (ExactAt-iff_of_QuasiIsoAt (π_trunc_ge K e) (e.f i)
+                      ⦃qiafi = quasi_iso_at_π_trunc_ge K e i⦄).0
+                    (s.exact_at' i)))
+                λ n.
+                  ExactAt.of_IsSupported (HomologicalComplex.trunc_ge K e) e i'
+                    λ i hi. n (∣ (i, hi) ∣₁))
 
-    pub trunc_ge'_map-comp_assoc :
-        {K L M : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (φ' : L ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ M) (e : ComplexShape.Embedding c c')
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        ⦃homL : (i' : ι') → HasHomology L i'⦄ ⦃homM : (i' : ι') → HasHomology M i'⦄
-        {Z : HomologicalComplex 𝒞 c} (h : trunc_ge' M e ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ Z)
-        → trunc_ge'_map (φ ≫ φ') e ≫ h ≡ trunc_ge'_map φ e ≫ trunc_ge'_map φ' e ≫ h
-    trunc_ge'_map-comp_assoc φ φ' e h =
-        Reassoc.eq-whisker' (trunc_ge'_map-comp φ φ' e) h ∙ Category.assoc _ _ h
+      pub trunc_ge :
+          ⦃zoC : HasZeroObject 𝒞⦄ {c : ComplexShape ι} {c' : ComplexShape ι'}
+          {K : HomologicalComplex 𝒞 c'} ⦃homK : (i' : ι') → HasHomology K i'⦄ (hK : Acyclic K)
+          (e : ComplexShape.Embedding c c') ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄
+          → Acyclic (HomologicalComplex.trunc_ge K e)
+      unfolding Acyclicᵖ
+      trunc_ge {K} hK e =
+          (trunc_ge_iff_IsSupportedOutside K e).1 (IsSupportedOutside.mk λ i. hK ⬝ e.f i)
 
-    -- The morphism `trunc_ge K e ⟶ trunc_ge L e` induced by a
-    -- morphism `K ⟶ L`.
-    unfoldable pub trunc_ge_map :
-        {K L : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        ⦃homL : (i' : ι') → HasHomology L i'⦄
-        → trunc_ge K e ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ trunc_ge L e
-    trunc_ge_map φ e = ComplexShape.Embedding.extend_functor e 𝒞 $₁ trunc_ge'_map φ e
-
-    pub trunc_ge_map-id :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        → trunc_ge_map (𝟙⟨ HomologicalComplexᶜ 𝒞 c' ⟩ K) e
-          ≡ 𝟙⟨ HomologicalComplexᶜ 𝒞 c' ⟩ (trunc_ge K e)
-    unfolding trunc_ge_map
-    trunc_ge_map-id K e =
-        rw (trunc_ge'_map-id K e, ComplexShape.Embedding.extend_functor-map, extend_map-id)
-
-    mod _ {K L M : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (φ' : L ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ M) (e : ComplexShape.Embedding c c')
-        ⦃zoC : HasZeroObject 𝒞⦄ ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄
-        ⦃homK : (i' : ι') → HasHomology K i'⦄ ⦃homL : (i' : ι') → HasHomology L i'⦄
-        ⦃homM : (i' : ι') → HasHomology M i'⦄ where
-      pub trunc_ge_map-comp : trunc_ge_map (φ ≫ φ') e ≡ trunc_ge_map φ e ≫ trunc_ge_map φ' e
-      unfolding trunc_ge_map
-      trunc_ge_map-comp = rw (trunc_ge'_map-comp φ φ' e, ComplexShape.Embedding.extend_functor-map,
-          ComplexShape.Embedding.extend_functor-map, ComplexShape.Embedding.extend_functor-map,
-          extend_map-comp)
-
-      pub trunc_ge_map-comp_assoc :
-          {Z : HomologicalComplex 𝒞 c'} (h : trunc_ge M e ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ Z)
-          → trunc_ge_map (φ ≫ φ') e ≫ h ≡ trunc_ge_map φ e ≫ trunc_ge_map φ' e ≫ h
-      trunc_ge_map-comp_assoc h = Reassoc.eq-whisker' trunc_ge_map-comp h ∙ Category.assoc _ _ h
-
-    mod _ (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ where
-      -- Auxiliary definition for `HomologicalComplex.restriction_to_trunc_ge'`.
-      unfoldable pub restriction_to_trunc_ge'-f :
-          (i : ι) → (restriction K e).X i ⟶⟨ 𝒞 ⟩ (trunc_ge' K e).X i
-      restriction_to_trunc_ge'-f i =
-          diteᶜ (ComplexShape.Embedding.BoundaryGeᵖ e i)
-            (λ hi. p_opcycles K (e.f i) ≫ (trunc_ge'_x_iso_opcycles K e in_refl hi).inv)
-            λ hi. (trunc_ge'_x_iso K e in_refl (out_not hi)).inv
-
-      pub restriction_to_trunc_ge'-f-eq-iso-hom-p_opcycles-iso-inv :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ComplexShape.Embedding.BoundaryGe e i)
-          → restriction_to_trunc_ge'-f i
-            ≡ (restriction_x_iso K e hi').hom
-              ≫ p_opcycles K i'
-              ≫ (trunc_ge'_x_iso_opcycles K e hi' hi).inv
-      unfolding restriction_to_trunc_ge'-f restriction_x_iso
-      restriction_to_trunc_ge'-f-eq-iso-hom-p_opcycles-iso-inv {i} {i'} hi' hi =
-          rw (dite-eq_left hi) (
-            dec (
-              Eq.rec⁰
-                {motive = λ i' hi'.
-                  p_opcycles K (e.f i) ≫ (trunc_ge'_x_iso_opcycles K e in_refl hi).inv
-                  ≡ᵖ (restriction_x_iso K e hi').hom
-                    ≫ p_opcycles K i'
-                    ≫ (trunc_ge'_x_iso_opcycles K e hi' hi).inv}
-                (in_eq (sym (
-                    ap (◌≫ (p_opcycles K (e.f i) ≫ (trunc_ge'_x_iso_opcycles K e in_refl hi).inv))
-                      (ap (λ z. z.hom) (eq_to_iso_refl in_refl))
-                    ∙ Category.id-comp _)))
-                (out_eq hi')))
-
-      pub restriction_to_trunc_ge'-f-eq-iso-hom-iso-inv :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ¬ ComplexShape.Embedding.BoundaryGe e i)
-          → restriction_to_trunc_ge'-f i
-            ≡ (restriction_x_iso K e hi').hom ≫ (trunc_ge'_x_iso K e hi' hi).inv
-      unfolding restriction_to_trunc_ge'-f restriction_x_iso eq_to_iso
-      restriction_to_trunc_ge'-f-eq-iso-hom-iso-inv hi' hi = rw (dite-eq_right hi) (
-          dec (
-            Eq.rec⁰
-              {motive = λ _ hi'.
-                (trunc_ge'_x_iso K e in_refl hi).inv
-                ≡ᵖ (restriction_x_iso K e hi').hom ≫ (trunc_ge'_x_iso K e hi' hi).inv}
-              (in_eq (grind only (eq_to_hom_refl, Category.id-comp, El-prop))) (out_eq hi')))
-
-      pub restriction_to_trunc_ge'-comm : (i j : ι)
-          → restriction_to_trunc_ge'-f i ≫ (trunc_ge' K e).d i j
-            ≡ (restriction K e).d i j ≫ restriction_to_trunc_ge'-f j
-      unfolding CategoryStruct-comp trunc_ge'-x_iso trunc_ge'_x_iso restriction_x_iso eq_to_hom
-          eq_to_iso
-      restriction_to_trunc_ge'-comm i j =
-          by_em (El (c.Rel i j))
-            (λ hij.
-              by_em (ComplexShape.Embedding.BoundaryGe e i)
-                (λ hi.
-                  rw (restriction_to_trunc_ge'-f-eq-iso-hom-p_opcycles-iso-inv in_refl hi,
-                      restriction_to_trunc_ge'-f-eq-iso-hom-iso-inv in_refl
-                        (ComplexShape.Embedding.not-BoundaryGe-next e hij),
-                      trunc_ge'-d-eq-from_opcycles K e hij in_refl in_refl hi)
-                    (simp (restriction-d, eh, Category.id-comp, Category.assoc,
-                        Iso.inv-hom-id_assoc, p-from_opcycles_assoc)
-                      refl))
-                λ hi.
-                  rw (restriction_to_trunc_ge'-f-eq-iso-hom-iso-inv in_refl hi,
-                      restriction_to_trunc_ge'-f-eq-iso-hom-iso-inv in_refl
-                        (ComplexShape.Embedding.not-BoundaryGe-next e hij),
-                      trunc_ge'-d-eq K e hij in_refl in_refl hi)
-                    (simp (restriction-d {ι = ι} {ι' = ι'} {C = C} {c = c} {c' = c'}, eh,
-                        Category.id-comp, Category.assoc)
-                      (Iso.inv-hom-id_assoc (trunc_ge'-x_iso K e hi) _)))
-            λ n. rw (shape (trunc_ge' K e) i j n, shape (restriction K e) i j n,
-              comp-zero {C = C} {X = (restriction K e).X i} {Y = (trunc_ge' K e).X i}
-                {f = restriction_to_trunc_ge'-f i} {Z = (trunc_ge' K e).X j},
-              zero-comp {C = C} {X = (trunc_ge' K e).X j} {Y = (restriction K e).X j}
-                {f = restriction_to_trunc_ge'-f j} {Z = (restriction K e).X i})
-        where
-          eh : (X : C) (q : X ≐ X) → eq_to_hom (𝒞 ˢᵗ) q ≡ 𝟙ᶜ X
-          eh X q = eq_to_hom_refl X q
-
-          ih : {X Y Z : C} (q : X ≐ Y) (h : Y ⟶⟨ 𝒞 ⟩ Z)
-              → eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (out_eq q))) ≫ eq_to_hom (𝒞 ˢᵗ) q ≫ h ≡ h
-          ih q h =
-              eq_to_hom_trans_assoc (in_eq (sym (out_eq q))) q h ∙ rw (eh, Category.id-comp) refl
-
-      pub restriction_to_trunc_ge'-comm_assoc : (i j : ι) {Z : C} (h : (trunc_ge' K e).X j ⟶⟨ 𝒞 ⟩ Z)
-          → restriction_to_trunc_ge'-f i ≫ (trunc_ge' K e).d i j ≫ h
-            ≡ (restriction K e).d i j ≫ restriction_to_trunc_ge'-f j ≫ h
-      restriction_to_trunc_ge'-comm_assoc i j h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (restriction_to_trunc_ge'-comm i j) h
-          ∙ Category.assoc _ _ h
-
-      -- The canonical morphism
-      -- `HomologicalComplex.restriction K e ⟶ trunc_ge' K e`.
-      unfoldable pub restriction_to_trunc_ge' :
-          restriction K e ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ trunc_ge' K e
-      restriction_to_trunc_ge' = ⇑ (record {
-        f = restriction_to_trunc_ge'-f;
-        comm'' = λ i j _. in_eq (restriction_to_trunc_ge'-comm i j);
-      })
-
-      pub restriction_to_trunc_ge'-HasLift :
-          ComplexShape.Embedding.HasLift e {K = K} restriction_to_trunc_ge'
-      unfolding ComplexShape.Embedding.HasLiftᵖ restriction_to_trunc_ge' restriction_x_iso
-      restriction_to_trunc_ge'-HasLift = in_all λ j. in_all λ hj. in_all λ x. in_all λ _.
-          rw
-            (Up.TruncGe.HomologicalComplex.restriction_to_trunc_ge'-f-eq-iso-hom-p_opcycles-iso-inv
-              _ e in_refl hj)
-            (in_eq (
-              ap (K.d x (e.f j) ≫◌) (
-                ap
-                  (◌≫ (
-                    p_opcycles K (e.f j)
-                    ≫ (trunc_ge'_x_iso_opcycles K e
-                        (mathlib.Base.Exact.Explicit.≡ᵖ_intro ι' (e.f j) (e.f j) refl) hj).inv))
-                  (ap (λ z. z.hom) (eq_to_iso_refl in_refl))
-                ∙ Category.id-comp _)
-              ∙ d-p_opcycles_assoc K x (e.f j) _
-              ∙ zero-comp))
-
-      pub restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ComplexShape.Embedding.BoundaryGe e i)
-          → (⇓ restriction_to_trunc_ge').f i
-            ≡ (restriction_x_iso K e hi').hom
-              ≫ p_opcycles K i'
-              ≫ (trunc_ge'_x_iso_opcycles K e hi' hi).inv
-      unfolding restriction_to_trunc_ge'
-      restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv hi' hi =
-          restriction_to_trunc_ge'-f-eq-iso-hom-p_opcycles-iso-inv hi' hi
-
-      pub restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv :
-          {i : ι} {i' : ι'} (hi' : e.f i ≐ i') (hi : ¬ ComplexShape.Embedding.BoundaryGe e i)
-          → (⇓ restriction_to_trunc_ge').f i
-            ≡ (restriction_x_iso K e hi').hom ≫ (trunc_ge'_x_iso K e hi' hi).inv
-      unfolding restriction_to_trunc_ge'
-      restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv hi' hi =
-          restriction_to_trunc_ge'-f-eq-iso-hom-iso-inv hi' hi
-
-      -- The component in degree i of `restriction_to_trunc_ge'` is an isomorphism
-      -- when `¬ ComplexShape.Embedding.BoundaryGe e i`.
-      pub IsIso-restriction_to_trunc_ge' : (i : ι) (hi : ¬ ComplexShape.Embedding.BoundaryGe e i)
-          → IsIso ((⇓ restriction_to_trunc_ge').f i)
-      IsIso-restriction_to_trunc_ge' i hi =
-          rw (restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv in_refl hi) (
-            IsIso.comp_is_iso ⦃isof = Iso.is_iso_hom (restriction_x_iso K e in_refl)⦄
-              ⦃isoh = Iso.is_iso_inv (trunc_ge'_x_iso K e in_refl hi)⦄)
-
-    mod _ {K L : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (e : ComplexShape.Embedding c c') ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄
-        ⦃homK : (i' : ι') → HasHomology K i'⦄ ⦃homL : (i' : ι') → HasHomology L i'⦄ where
-      pub restriction_to_trunc_ge'_naturality :
-          restriction_to_trunc_ge' K e ≫ trunc_ge'_map φ e
-          ≡ restriction_map φ e ≫ restriction_to_trunc_ge' L e
-      unfolding restriction_map
-      restriction_to_trunc_ge'_naturality = hom_ext _ _ λ i.
-          by_em (ComplexShape.Embedding.BoundaryGe e i)
-            (λ hi.
-              rw
-                (comp-f _ _ i
-                    ∙ ap₂ ◌≫◌
-                        (restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv K e in_refl hi)
-                        (trunc_ge'_map-f-eq-opcycles_map φ e hi in_refl),
-                  comp-f (restriction_map φ e) _ i
-                    ∙ ap₂ ◌≫◌ refl
-                        (restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv L e in_refl hi))
-                (simp (rx K i, rx L i, Category.id-comp, Category.assoc, Iso.inv-hom-id_assoc,
-                    p-opcycles_map_assoc)
-                  refl))
-            λ hi.
-              rw
-                (comp-f _ _ i
-                    ∙ ap₂ ◌≫◌ (restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv K e in_refl hi)
-                        (trunc_ge'_map-f-eq φ e hi in_refl),
-                  comp-f (restriction_map φ e) _ i
-                    ∙ ap₂ ◌≫◌ refl (restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv L e in_refl hi))
-                (simp (rx K i, rx L i, Category.id-comp, Iso.inv-hom-id_assoc) refl)
-        where
-          rx : (X : HomologicalComplex 𝒞 c') (j : ι) {h : e.f j ≐ e.f j}
-              → (restriction_x_iso X e h).hom ≡ 𝟙⟨ 𝒞 ⟩ (X.X (e.f j))
-          rx X j = unfold restriction_x_iso eq_to_iso in eq_to_hom_refl _ in_refl
-
-          rh : {Y : C} (h : Y ≐ Y) → eq_to_hom (𝒞 ˢᵗ) h ≡ 𝟙⟨ 𝒞 ⟩ Y
-          rh {Y} h = eq_to_hom_refl Y h
-
-      pub restriction_to_trunc_ge'_naturality_assoc :
-          {Z : HomologicalComplex 𝒞 c} (h : trunc_ge' L e ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ Z)
-          → restriction_to_trunc_ge' K e ≫ trunc_ge'_map φ e ≫ h
-            ≡ restriction_map φ e ≫ restriction_to_trunc_ge' L e ≫ h
-      restriction_to_trunc_ge'_naturality_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' restriction_to_trunc_ge'_naturality h
-          ∙ Category.assoc _ _ h
-
-    instance pub epi_f_restriction_to_trunc_ge' :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ (i : ι)
-        → Epi ((⇓ (restriction_to_trunc_ge' K e)).f i)
-    epi_f_restriction_to_trunc_ge' K e i =
-        let h : e.f i ≡ e.f i = refl in
-        by_em (ComplexShape.Embedding.BoundaryGe e i)
-          (λ hi.
-            let instance a = epi_p_opcycles K (e.f i) in
-            let instance b = Iso.is_iso_hom (restriction_x_iso K e (in_eq h)) in
-            let instance c = Iso.is_iso_inv (trunc_ge'_x_iso_opcycles K e (in_eq h) hi) in
-            rw (restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv _ e in_refl hi)
-              (epi_comp _ _))
-          λ hi.
-            epi_of_effective_epi _
-              ⦃eef = effective_epi_of_is_iso _ ⦃isof = IsIso-restriction_to_trunc_ge' K e i hi⦄⦄
-
-    instance pub is_iso_f_restriction_to_trunc_ge' :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        ⦃ssKe : IsStrictlySupported K e⦄ (i : ι)
-        → IsIso ((⇓ (restriction_to_trunc_ge' K e)).f i)
-    is_iso_f_restriction_to_trunc_ge' K e i =
-        let h : e.f i ≡ e.f i = refl in
-        let instance ih = Iso.is_iso_hom (restriction_x_iso K e (in_eq h)) in
-        by_em (ComplexShape.Embedding.BoundaryGe e i)
-          (λ hi.
-            let (h₁, h₂) = ComplexShape.Embedding.BoundaryGe.unfold hi in
-            let instance p = IsIso-p_opcycles K (ComplexShape.prev c' (e.f i)) (e.f i) refl (
-              IsZero.eq_of_src
-                (IsZero-X_of_IsStrictlySupported K e (ComplexShape.prev c' (e.f i))
-                  λ j hj. h₂ j (rw hj h₁))
-                _ _) in
-            let instance q = Iso.is_iso_inv (trunc_ge'_x_iso_opcycles K e (in_eq h) hi) in
-            rw (restriction_to_trunc_ge'_f_eq_iso_hom_p_opcycles_iso_inv _ e in_refl hi)
-              IsIso.comp_is_iso)
-          λ hi.
-            rw (restriction_to_trunc_ge'_f_eq_iso_hom_iso_inv _ e in_refl hi)
-              (IsIso.comp_is_iso ⦃isoh = Iso.is_iso_inv (trunc_ge'_x_iso K e (in_eq h) hi)⦄)
-
-    -- The canonical morphism `K ⟶ trunc_ge K e` when `e` is an embedding of
-    -- complex shapes which satisfy `ComplexShape.Embedding.IsTruncGe e`.
-    unfoldable pub π_trunc_ge :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        → K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ trunc_ge K e
-    π_trunc_ge K e =
-        ComplexShape.Embedding.lift_extend e (restriction_to_trunc_ge' K e)
-          (restriction_to_trunc_ge'-HasLift K e)
-
-    instance pub epi_f_π_trunc_ge :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄ (i' : ι')
-        → Epi ((⇓ (π_trunc_ge K e)).f i')
-    unfolding π_trunc_ge
-    epi_f_π_trunc_ge K e i' =
-        by_em (∃ λ i. e.f i ≡ i')
-          (λ h. obtain h λ i hi.
-            (ComplexShape.Embedding.Epi-lift_extend-f_iff e (restriction_to_trunc_ge' K e)
-                (restriction_to_trunc_ge'-HasLift K e) hi).1
-              (epi_f_restriction_to_trunc_ge' K e i))
-          λ n. IsZero.epi (IsZero-extend-X (trunc_ge' K e) e i' λ i hi. n (∣ (i, hi) ∣₁)) _
-
-    instance pub epi_π_trunc_ge :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        → Epi (π_trunc_ge K e)
-    epi_π_trunc_ge K e = search (epi_f_π_trunc_ge, Epi-of_Epi-f)
-
-    instance pub is_strictly_supported_trunc_ge :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        → IsStrictlySupported (trunc_ge K e) e
-    is_strictly_supported_trunc_ge K e = is_strictly_supported_extend (trunc_ge' K e) e
-
-    mod _ {K L : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
-        (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        ⦃homL : (i' : ι') → HasHomology L i'⦄ where
-      pub π_trunc_ge_naturality : π_trunc_ge K e ≫ trunc_ge_map φ e ≡ φ ≫ π_trunc_ge L e
-      unfolding ComplexShape.Embedding.hom_equiv trunc_ge_map π_trunc_ge
-      π_trunc_ge_naturality =
-          Injective.unfold (Equiv.injective (ComplexShape.Embedding.hom_equiv e K (trunc_ge' L e)))
-            _ _
-            (Subtype.ext (
-              simp Equiv.coe-fn-mk (
-                rw
-                  (ComplexShape.Embedding.hom_restrict-comp-extend_map e
-                      (ComplexShape.Embedding.lift_extend e (restriction_to_trunc_ge' K e)
-                        (restriction_to_trunc_ge'-HasLift K e))
-                      (trunc_ge'_map φ e),
-                    ComplexShape.Embedding.hom_restrict-lift_extend _,
-                    ComplexShape.Embedding.hom_restrict-precomp e φ (
-                      ComplexShape.Embedding.lift_extend e (restriction_to_trunc_ge' L e)
-                        (restriction_to_trunc_ge'-HasLift L e)),
-                    ComplexShape.Embedding.hom_restrict-lift_extend _,
-                    restriction_to_trunc_ge'_naturality))))
-
-      pub π_trunc_ge_naturality_assoc :
-          {Z : HomologicalComplex 𝒞 c'} (h : trunc_ge L e ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ Z)
-          → π_trunc_ge K e ≫ trunc_ge_map φ e ≫ h ≡ φ ≫ π_trunc_ge L e ≫ h
-      π_trunc_ge_naturality_assoc h =
-          rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' π_trunc_ge_naturality h)
-
-  instance pub is_strictly_supported_trunc_ge' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {ι' : Type ℓ₂} ⦃cι' : Coded ι'⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι}
-      {c' : ComplexShape ι'} (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c')
-      ⦃zoC : HasZeroObject 𝒞⦄ {ι'' : Type ℓ₅} ⦃cι'' : Coded ι''⦄
+  pub QuasiIso-trunc_ge_map_iff {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι} {c' : ComplexShape ι'}
+      {K L : HomologicalComplex 𝒞 c'} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ L)
+      (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
       ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-      {c'' : ComplexShape ι''} (e' : ComplexShape.Embedding c'' c')
-      ⦃ssKe' : IsStrictlySupported K e'⦄
-      → IsStrictlySupported (trunc_ge K e) e'
-  is_strictly_supported_trunc_ge' K e e' = IsStrictlySupported.mk λ i' hi'.
-      by_em (∃ λ i. e.f i ≡ i')
-        (λ h. obtain h λ i hi.
-          let z = IsZero-X_of_IsStrictlySupported K e' i' hi' in
-          let s = extend_x_iso (trunc_ge' K e) e (in_eq hi) in
-          by_em (ComplexShape.Embedding.BoundaryGe e i)
-            (λ b.
-              let instance ii = epi_p_opcycles K i' in
-              let u = s ≪≫ trunc_ge'_x_iso_opcycles K e (in_eq hi) b in
-              let instance j = Iso.is_iso_inv u in
-              (IsZero.iff_id-eq-zero _).1
-                ((cancel_Epi u.inv).0 ((cancel_Epi (p_opcycles K i')).0 (IsZero.eq_of_src z _ _))))
-            λ b. IsZero.of_iso z (s ≪≫ trunc_ge'_x_iso K e (in_eq hi) b))
-        λ n. IsZero-X_of_IsStrictlySupported (trunc_ge K e) e i' (simp not_exists at n)
-
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {C : Type μ}
-      ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι}
-      {c' : ComplexShape ι'} where
-    instance pub is_iso_π_trunc_ge :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        ⦃ssKe : IsStrictlySupported K e⦄
-        → IsIso (π_trunc_ge K e)
-    unfolding π_trunc_ge
-    is_iso_π_trunc_ge K e =
-        Hom.IsIso-of_components (π_trunc_ge K e)
-          ⦃isof = λ i'.
-            by_em (∃ λ i. e.f i ≡ i')
-              (λ hn. obtain hn λ i hi.
-                (ComplexShape.Embedding.IsIso-lift_extend-f_iff _ _
-                    (restriction_to_trunc_ge'-HasLift K e) hi).1
-                  (is_iso_f_restriction_to_trunc_ge' K e i))
-              λ hn.
-                let w = simp not_exists at hn in
-                IsIso.mk (
-                  in_ex 𝟘 (
-                    in_and (in_eq (IsZero.eq_of_src (IsZero-X_of_IsStrictlySupported K e i' w) _ _))
-                      (in_eq (
-                        IsZero.eq_of_src (IsZero-X_of_IsStrictlySupported (trunc_ge K e) e i' w) _
-                          _))))⦄
-
-    pub IsIso-π_trunc_ge_iff :
-        (K : HomologicalComplex 𝒞 c') (e : ComplexShape.Embedding c c') ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃tge : ComplexShape.Embedding.IsTruncGe e⦄ ⦃homK : (i' : ι') → HasHomology K i'⦄
-        → IsIso (π_trunc_ge K e) ↔ IsStrictlySupported K e
-    IsIso-π_trunc_ge_iff K e =
-        (λ h. IsStrictlySupported.of_iso (Iso.symm (as_iso (π_trunc_ge K e) ⦃isof = h⦄)) e,
-          λ h. is_iso_π_trunc_ge K e ⦃ssKe = h⦄)
+      ⦃homL : (i' : ι') → HasHomology L i'⦄
+      → QuasiIso (trunc_ge_map φ e) ↔ ((i : ι) (i' : ι') → e.f i ≡ i' → QuasiIsoAt φ i')
+  QuasiIso-trunc_ge_map_iff {ι} {K} {L} φ e =
+      (λ h i i' hi. subst (λ x. QuasiIsoAt φ x) hi ((t i).0 (h.quasi_iso_at (e.f i))),
+        λ h. record {
+          quasi_iso_at = λ i'.
+              by_em (∃ λ i. e.f i ≡ i')
+                (λ g. obtain g λ i hi.
+                  subst (λ x. QuasiIsoAt (trunc_ge_map φ e) x) hi ((t i).1 (h i (e.f i) refl)))
+                λ n.
+                  let nn : (i : ι) → e.f i ≢ i' = λ i hi. n (∣ (i, hi) ∣₁) in
+                  (QuasiIsoAt.iff_ExactAt (trunc_ge_map φ e) i'
+                      (ExactAt.of_IsSupported (trunc_ge K e) e i' nn)).1
+                    (ExactAt.of_IsSupported (trunc_ge L e) e i' nn);
+        })
+    where
+      t : (i : ι) → QuasiIsoAt (trunc_ge_map φ e) (e.f i) ↔ QuasiIsoAt φ (e.f i)
+      t i =
+          Iff.trans
+            (Iff.symm (
+              QuasiIsoAt.iff_comp_left (π_trunc_ge K e) (trunc_ge_map φ e) (e.f i)
+                ⦃hφ = quasi_iso_at_π_trunc_ge K e i⦄))
+            (rw (π_trunc_ge_naturality φ e) (
+              QuasiIsoAt.iff_comp_right φ (π_trunc_ge L e) (e.f i)
+                ⦃hφ' = quasi_iso_at_π_trunc_ge L e i⦄))
 
 pub from HomologicalComplex use
-    epi_f_restriction_to_trunc_ge' as HomologicalComplex-epi_f_restriction_to_trunc_ge',
-    is_iso_f_restriction_to_trunc_ge' as HomologicalComplex-is_iso_f_restriction_to_trunc_ge',
-    epi_f_π_trunc_ge as HomologicalComplex-epi_f_π_trunc_ge,
-    epi_π_trunc_ge as HomologicalComplex-epi_π_trunc_ge,
-    is_strictly_supported_trunc_ge as HomologicalComplex-is_strictly_supported_trunc_ge,
-    is_strictly_supported_trunc_ge' as HomologicalComplex-is_strictly_supported_trunc_ge',
-    is_iso_π_trunc_ge as HomologicalComplex-is_iso_π_trunc_ge
-
-pub mod ComplexShape where
-  pub mod Embedding where
-    pub trunc_ge_functor-map-id-has_homology {κ μ ν} :
-        {ι' : Type κ} ⦃cι' : Coded ι'⦄ {c' : ComplexShape ι'} {C : Type μ} ⦃cC : Coded C⦄
-        ⦃𝒞 : Category {μ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-        (X : HomologicalComplex 𝒞 c') (i' : ι')
-        → HomologicalComplex.HasHomology X i'
-    trunc_ge_functor-map-id-has_homology ⦃catC⦄ X i' =
-        recode (catC.has_homology (HomologicalComplex.sc X i'))
-
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {c : ComplexShape ι}
-        {c' : ComplexShape ι'} (e : Embedding c c') where
-      -- Given an embedding `e : Embedding c c'` of complex shapes which satisfy
-      -- `ComplexShape.Embedding.IsTruncGe e`, this is the (canonical) truncation functor
-      -- `HomologicalComplex C c' ⥤ HomologicalComplex C c`.
-      abbrev pub trunc_ge'_functor {μ ν} :
-          {C : Type μ} ⦃cC : Coded C⦄ ⦃tge : IsTruncGe e⦄ (𝒞 : Category {μ, ν} C)
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          → HomologicalComplexᶜ 𝒞 c' ⥤ HomologicalComplexᶜ 𝒞 c
-      trunc_ge'_functor 𝒞 ⦃catC⦄ =
-          let instance i𝒞 = 𝒞 in
-          record {
-            obj = λ K.
-                HomologicalComplex.trunc_ge' K e
-                  ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc K i'))⦄;
-            map = λ X Y φ.
-                HomologicalComplex.trunc_ge'_map φ e
-                  ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc X i'))⦄
-                  ⦃homL = λ i'. recode (catC.has_homology (HomologicalComplex.sc Y i'))⦄;
-            map_id' = unfold law in λ _. in_eq (rw HomologicalComplex.trunc_ge'_map-id);
-            map_comp' =
-                unfold law in
-                λ X Y Z f g. in_eq (rw (
-                    HomologicalComplex.trunc_ge'_map-comp f g e
-                      ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc X i'))⦄
-                      ⦃homL = λ i'. recode (catC.has_homology (HomologicalComplex.sc Y i'))⦄
-                      ⦃homM = λ i'. recode (catC.has_homology (HomologicalComplex.sc Z i'))⦄));
-          }
-
-      pub trunc_ge'_functor-obj {μ ν} :
-          ⦃tge : IsTruncGe e⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ (K : HomologicalComplex 𝒞 c')
-          → (trunc_ge'_functor 𝒞).obj K
-            ≡ HomologicalComplex.trunc_ge' K e ⦃homK = trunc_ge_functor-map-id-has_homology K⦄
-      trunc_ge'_functor-obj C K = refl
-
-      pub trunc_ge'_functor-map {μ ν} :
-          ⦃tge : IsTruncGe e⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ {X Y : HomologicalComplex 𝒞 c'}
-          (φ : X ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ Y)
-          → let instance iY = trunc_ge_functor-map-id-has_homology Y in
-            let instance iX = trunc_ge_functor-map-id-has_homology X in
-            trunc_ge'_functor 𝒞 $₁ φ ≡ HomologicalComplex.trunc_ge'_map φ e
-      trunc_ge'_functor-map C φ = refl
-
-      -- The natural transformation
-      -- `HomologicalComplex.restriction K e ⟶ HomologicalComplex.trunc_ge' K e` for all `K`.
-      unfoldable pub restriction_to_trunc_ge'_nat_trans {μ ν} :
-          {C : Type μ} ⦃cC : Coded C⦄ ⦃tge : IsTruncGe e⦄ (𝒞 : Category {μ, ν} C)
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          → restriction_functor e 𝒞 ⟹ trunc_ge'_functor 𝒞
-      restriction_to_trunc_ge'_nat_trans 𝒞 ⦃catC⦄ =
-          let instance i𝒞 = 𝒞 in
-          ⇑ (record {
-            app = λ K.
-                HomologicalComplex.restriction_to_trunc_ge' K e
-                  ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc K i'))⦄;
-            naturality' =
-                enc
-                  {P = (X Y : HomologicalComplex 𝒞 c') (f : X ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ Y)
-                    → restriction_functor e 𝒞 $₁ f
-                        ≫ HomologicalComplex.restriction_to_trunc_ge' Y e
-                            ⦃homK = trunc_ge_functor-map-id-has_homology Y⦄
-                      ≐ HomologicalComplex.restriction_to_trunc_ge' X e
-                          ⦃homK = trunc_ge_functor-map-id-has_homology X⦄
-                        ≫ trunc_ge'_functor 𝒞 $₁ f}
-                  λ X Y f. in_eq (sym (
-                      HomologicalComplex.restriction_to_trunc_ge'_naturality f e
-                        ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc X i'))⦄
-                        ⦃homL = λ i'. recode (catC.has_homology (HomologicalComplex.sc Y i'))⦄));
-          })
-
-      pub restriction_to_trunc_ge'_nat_trans-app {μ ν} :
-          ⦃tge : IsTruncGe e⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄ (K : HomologicalComplex 𝒞 c')
-          → let instance iK = trunc_ge_functor-map-id-has_homology K in
-            (⇓ (restriction_to_trunc_ge'_nat_trans 𝒞)).app K
-            ≡ HomologicalComplex.restriction_to_trunc_ge' K e
-      unfolding restriction_to_trunc_ge'_nat_trans
-      restriction_to_trunc_ge'_nat_trans-app C K = refl
-
-      -- Given an embedding `e : Embedding c c'` of complex shapes which satisfy
-      -- `ComplexShape.Embedding.IsTruncGe e`, this is the (canonical) truncation functor
-      -- `HomologicalComplex C c' ⥤ HomologicalComplex C c'`.
-      abbrev pub trunc_ge_functor {μ ν} :
-          {C : Type μ} ⦃cC : Coded C⦄ ⦃tge : IsTruncGe e⦄ (𝒞 : Category {μ, ν} C)
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          → HomologicalComplexᶜ 𝒞 c' ⥤ HomologicalComplexᶜ 𝒞 c'
-      trunc_ge_functor 𝒞 ⦃catC⦄ =
-          let instance i𝒞 = 𝒞 in
-          record {
-            obj = λ K.
-                HomologicalComplex.trunc_ge K e
-                  ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc K i'))⦄;
-            map = λ X Y φ.
-                HomologicalComplex.trunc_ge_map φ e
-                  ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc X i'))⦄
-                  ⦃homL = λ i'. recode (catC.has_homology (HomologicalComplex.sc Y i'))⦄;
-            map_id' = unfold law in λ _. in_eq (rw HomologicalComplex.trunc_ge_map-id);
-            map_comp' =
-                unfold law in
-                λ X Y Z f g. in_eq (
-                  HomologicalComplex.trunc_ge_map-comp f g e
-                    ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc X i'))⦄
-                    ⦃homL = λ i'. recode (catC.has_homology (HomologicalComplex.sc Y i'))⦄
-                    ⦃homM = λ i'. recode (catC.has_homology (HomologicalComplex.sc Z i'))⦄);
-          }
-
-      pub trunc_ge_functor-map {μ ν} :
-          ⦃tge : IsTruncGe e⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          {X Y : HomologicalComplex 𝒞 c'} (φ : X ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ Y)
-          → let instance iY = trunc_ge_functor-map-id-has_homology Y in
-            let instance iX = trunc_ge_functor-map-id-has_homology X in
-            trunc_ge_functor 𝒞 $₁ φ ≡ HomologicalComplex.trunc_ge_map φ e
-      trunc_ge_functor-map C φ = refl
-
-      pub trunc_ge_functor-obj {μ ν} :
-          ⦃tge : IsTruncGe e⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          (K : HomologicalComplex 𝒞 c')
-          → (trunc_ge_functor 𝒞).obj K
-            ≡ HomologicalComplex.trunc_ge K e ⦃homK = trunc_ge_functor-map-id-has_homology K⦄
-      trunc_ge_functor-obj C K = refl
-
-      -- The natural transformation
-      -- `HomologicalComplex.π_trunc_ge K e : K ⟶ HomologicalComplex.trunc_ge K e` for all `K`.
-      unfoldable pub π_trunc_ge_nat_trans {μ ν} :
-          {C : Type μ} ⦃cC : Coded C⦄ ⦃tge : IsTruncGe e⦄ (𝒞 : Category {μ, ν} C)
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          → 𝟭 (HomologicalComplexᶜ 𝒞 c') ⟹ trunc_ge_functor 𝒞
-      π_trunc_ge_nat_trans 𝒞 ⦃catC⦄ =
-          let instance i𝒞 = 𝒞 in
-          ⇑ (record {
-            app = λ K.
-                HomologicalComplex.π_trunc_ge K e
-                  ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc K i'))⦄;
-            naturality' =
-                enc
-                  {P = (X Y : HomologicalComplex 𝒞 c') (f : X ⟶⟨ HomologicalComplexᶜ 𝒞 c' ⟩ Y)
-                    → 𝟭 (HomologicalComplexᶜ 𝒞 c') $₁ f
-                        ≫ HomologicalComplex.π_trunc_ge Y e
-                            ⦃homK = trunc_ge_functor-map-id-has_homology Y⦄
-                      ≐ HomologicalComplex.π_trunc_ge X e
-                          ⦃homK = trunc_ge_functor-map-id-has_homology X⦄
-                        ≫ trunc_ge_functor 𝒞 $₁ f}
-                  λ X Y f. in_eq (sym (
-                      HomologicalComplex.π_trunc_ge_naturality f e
-                        ⦃homK = λ i'. recode (catC.has_homology (HomologicalComplex.sc X i'))⦄
-                        ⦃homL = λ i'. recode (catC.has_homology (HomologicalComplex.sc Y i'))⦄));
-          })
-
-      pub π_trunc_ge_nat_trans-app {μ ν} :
-          ⦃tge : IsTruncGe e⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
-          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
-          (K : HomologicalComplex 𝒞 c')
-          → let instance iK = trunc_ge_functor-map-id-has_homology K in
-            (⇓ (π_trunc_ge_nat_trans 𝒞)).app K ≡ HomologicalComplex.π_trunc_ge K e
-      unfolding π_trunc_ge_nat_trans
-      π_trunc_ge_nat_trans-app C K = refl
+    trunc_ge'-trunc_ge'_has_homology as HomologicalComplex-trunc_ge'-trunc_ge'_has_homology,
+    trunc_ge-has_homology as HomologicalComplex-trunc_ge-has_homology
 
 -- ── rulesets
-pub ruleset simps = (HomologicalComplex.trunc_ge'-d-comp-d, HomologicalComplex.trunc_ge'_map-id,
-    HomologicalComplex.trunc_ge_map-id, HomologicalComplex.trunc_ge'_map-comp,
-    HomologicalComplex.trunc_ge_map-comp, HomologicalComplex.restriction_to_trunc_ge'-comm,
-    HomologicalComplex.restriction_to_trunc_ge'_naturality,
-    HomologicalComplex.π_trunc_ge_naturality, HomologicalComplex.trunc_ge'-d-comp-d_assoc,
-    HomologicalComplex.π_trunc_ge_naturality_assoc,
-    ComplexShape.Embedding.restriction_to_trunc_ge'_nat_trans-app,
-    HomologicalComplex.restriction_to_trunc_ge'-comm_assoc,
-    ComplexShape.Embedding.π_trunc_ge_nat_trans-app,
-    HomologicalComplex.restriction_to_trunc_ge'_naturality_assoc)
+pub ruleset simps = (HomologicalComplex.trunc_ge'-homology_data_right_g',
+    HomologicalComplex.trunc_ge-right_homology_map_data-φ_h,
+    HomologicalComplex.trunc_ge-right_homology_map_data-φ_q)
+
+pub ruleset unmarked = (HomologicalComplex.quasi_iso_at_π_trunc_ge)

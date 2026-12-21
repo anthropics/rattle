@@ -1,26 +1,11 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each impl is of another crate's trait and type, and names one type that nothing exports.
+//! An impl shows with any type of its crate that its header names.
 
 use declares::{Counts, Wrapped};
 
-mod hidden {
-    pub struct Unit;
-    pub struct Inner;
-}
-
-pub struct Inner;
-pub struct Unit;
-
-impl Counts<hidden::Unit> for Wrapped<Inner> {
-    fn count(&self) -> u32 {
-        5
-    }
-}
-
-impl Counts<Unit> for Wrapped<Option<hidden::Inner>> {
-    fn count(&self) -> u32 {
-        6
-    }
+fn main() {
+    assert!(Wrapped(implements::Inner).count() == 5);
+    assert!(Counts::<implements::Unit>::count(&Wrapped(None)) == 6);
 }

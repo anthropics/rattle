@@ -1,1011 +1,1107 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! The door as a caller meets it: frames written by hand (docs/kernel/wire.md), and what is answered.
-
-use antt_judge::{Door, Kernel};
-
-enum T {
-    Var(u64),
-    Type(u64),
-    Def(u64),
-    Data(u64),
-    Con(u64, u64, Vec<T>),
-    Elim(u64),
-    Record(u64),
-    /// a numeral below 256
-    Lit(u8),
-    /// the field of the one name
-    Proj(Box<T>),
-    /// the record type with no fields
-    Unit,
-    Top,
-    Symbol(u64),
-    Star,
-    /// `[φ]`, `λ[φ]. t` and `A [φ ↦ u]`
-    Proof(Box<T>),
-    Under(Box<T>, Box<T>),
-    Sub(Box<[T; 3]>),
-    Pi(Box<T>, Box<T>),
-    Lam(Box<T>),
-    App(Box<T>, Box<T>),
-    /// the type of a definition, past so many binders
-    Stated(u64, u64),
-}
-use T::*;
-
-fn pi(a: T, b: T) -> T {
-    Pi(a.into(), b.into())
-}
-
-fn lam(b: T) -> T {
-    Lam(b.into())
-}
-
-fn app(f: T, args: impl IntoIterator<Item = T>) -> T {
-    args.into_iter().fold(f, |f, a| App(f.into(), a.into()))
-}
-
-fn put(out: &mut Vec<u8>, numbers: &[u64]) {
-    for mut n in numbers.iter().copied() {
-        while n >= 128 {
-            out.push(n as u8 | 128);
-            n >>= 7;
-        }
-        out.push(n as u8);
-    }
-}
-
-#[derive(Debug, PartialEq)]
-enum Answer {
-    Yes,
-    Differ,
-    No(String),
-    Limit(u8),
-    NoFrame,
-}
-
-const STACK: u8 = 1;
-const STEPS: u8 = 2;
-const BODY: u8 = 4;
-const NAT: u64 = 7;
-
-/// A door, with what it has been told: one name, and the levels below `levels`.
-struct Caller {
-    door: Door,
-    named: bool,
-    levels: u64,
-    steps: u64,
-    /// bytes of stack
-    room: usize,
-    /// of the last yes or difference: table × 4 + kind, and id
-    reads: Vec<(u8, u8)>,
-}
-
-impl Caller {
-    fn at(kernel: &Kernel) -> Caller {
-        let door = kernel.connect();
-        Caller {
-            door,
-            named: false,
-            levels: 0,
-            steps: u64::MAX,
-            room: 1 << 20,
-            reads: Vec::new(),
-        }
-    }
-
-    fn name(&mut self, out: &mut Vec<u8>) {
-        out.extend(if self.named { &b"\0"[..] } else { b"\0\x01x" });
-        self.named = true;
-    }
-
-    fn level(&mut self, out: &mut Vec<u8>, n: u64) {
-        assert!(n <= self.levels, "the levels come in order");
-        put(out, &[n]);
-        if n == self.levels {
-            put(out, &[n, 0]);
-            self.levels += 1;
-        }
-    }
-
-    /// Writes the term, and gives the number of its node.
-    fn node(&mut self, out: &mut Vec<u8>, count: &mut u64, t: &T) -> u64 {
-        let kids: Vec<&T> = match t {
-            Con(_, _, fields) => fields.iter().collect(),
-            Pi(a, b) | App(a, b) | Under(a, b) => vec![a, b],
-            Lam(b) | Proof(b) | Proj(b) => vec![b],
-            Sub(parts) => parts.iter().collect(),
-            _ => vec![],
-        };
-        let kids = Vec::from_iter(kids.into_iter().map(|kid| self.node(out, count, kid)));
-        match *t {
-            Var(x) => put(out, &[0, x]),
-            Def(d) => put(out, &[1, d, 0]),
-            Data(d) => put(out, &[11, d, 0, 0]),
-            Con(d, c, _) => put(out, &[12, d, c, kids.len() as u64]),
-            App(..) => put(out, &[7]),
-            Record(r) => put(out, &[15, r, 0]),
-            Lit(n) => out.extend(
-                [
-                    &b"\x30\x03nat"[..],
-                    &[u8::from(n > 0), n][..1 + usize::from(n > 0)],
-                ]
-                .concat(),
-            ),
-            Proj(_) => put(out, &[10]),
-            Unit => put(out, &[8, 0]),
-            Top => put(out, &[23]),
-            Symbol(p) => put(out, &[49, p]),
-            Star => put(out, &[26]),
-            Proof(_) => put(out, &[25]),
-            Under(..) => put(out, &[30]),
-            Sub(_) => put(out, &[35]),
-            Stated(d, past) => put(out, &[53, d, past]),
-            Type(n) => {
-                put(out, &[4]);
-                self.level(out, n);
-            }
-            Elim(d) => {
-                put(out, &[13, d, 0, 1]);
-                self.level(out, 0);
-            }
-            Pi(..) | Lam(_) => {
-                put(out, &[if kids.len() == 2 { 5 } else { 6 }]);
-                self.name(out);
-            }
-        }
-        put(out, &Vec::from_iter(kids.iter().map(|kid| *count - kid)));
-        if let Proj(_) = t {
-            self.name(out);
-        }
-        *count += 1;
-        *count - 1
-    }
-
-    /// A part: `head`, the nodes of `terms`, `middle`, and the terms' numbers.
-    fn part(&mut self, head: &[u64], terms: &[&T], middle: &[u64]) -> Answer {
-        let (mut nodes, mut count, mut frame) = (Vec::new(), 0, Vec::new());
-        let roots = Vec::from_iter(terms.iter().map(|t| self.node(&mut nodes, &mut count, t)));
-        put(&mut frame, &[self.steps, 1 << 30]);
-        put(&mut frame, head);
-        put(&mut frame, &[count]);
-        frame.extend(nodes);
-        put(&mut frame, middle);
-        put(&mut frame, &roots);
-        self.send(&frame)
-    }
-
-    fn send(&mut self, frame: &[u8]) -> Answer {
-        let mut answer = Vec::new();
-        let floor = (&raw const answer) as usize - self.room;
-        if !self.door.exchange(frame, floor, &mut answer) {
-            return Answer::NoFrame;
-        }
-        // (past the class and the cost's four numbers; the ids are small)
-        let mut ends = (1..answer.len()).filter(|&k| answer[k] < 128);
-        let reads = &answer[ends.nth(3).map_or(answer.len(), |k| k + 1)..];
-        self.reads = reads
-            .as_chunks()
-            .0
-            .iter()
-            .map(|&[what, id]| (what, id))
-            .collect();
-        match answer[..] {
-            [0, ..] => Answer::Yes,
-            [1, ..] => Answer::Differ,
-            [2, n, ref rest @ ..] => Answer::No(String::from_utf8_lossy(&rest[..n.into()]).into()),
-            [3, limit, ..] => Answer::Limit(limit),
-            _ => panic!("no answer: {answer:?}"),
-        }
-    }
-
-    fn define(&mut self, id: u64, ty: &T, body: &T) -> Answer {
-        self.part(&[1, id], &[ty, body], &[0, id, 0])
-    }
-
-    fn promise(&mut self, id: u64, ty: &T) -> Answer {
-        self.part(&[1, id], &[ty], &[0, id, 4])
-    }
-
-    fn add(&mut self, [tag, id, kind]: [u64; 3], ty: T) -> Answer {
-        self.part(&[tag, id], &[&ty], &[0, id, kind])
-    }
-
-    fn give(&mut self, id: u64, body: &T) -> Answer {
-        self.part(&[4, id], &[body], &[])
-    }
-
-    fn equal(&mut self, a: &T, b: &T) -> Answer {
-        self.part(&[5], &[a, b, &Data(NAT)], &[0, 0, 2])
-    }
-
-    /// data ℕ where zero : ℕ; suc : ℕ → ℕ
-    fn naturals(&mut self) -> Answer {
-        let one_sort = [0, 0, 0, 0, 1, 0];
-        let zero = [0, 0, 0, 0, 0];
-        let suc = [1, 1, 1, b'n'.into(), 0, 0, 0, 0, 0, 0, 0];
-        self.part(&[2, NAT], &[], &[&one_sort[..], &[2], &zero, &suc].concat())
-    }
-}
-
-fn nat(n: usize) -> T {
-    (0..n).fold(Con(NAT, 0, vec![]), |t, _| Con(NAT, 1, vec![t]))
-}
-
-/// λ n. elim ℕ (λ _. ℕ) zero (λ _ h. suc (suc h)) n
-fn double() -> T {
-    let step = lam(lam(Con(NAT, 1, vec![Con(NAT, 1, vec![Var(0)])])));
-    lam(app(Elim(NAT), [lam(Data(NAT)), nat(0), step, Var(0)]))
-}
-
-fn with_naturals() -> (Kernel, Caller) {
-    let kernel = Kernel::open();
-    let mut caller = Caller::at(&kernel);
-    assert_eq!(caller.naturals(), Answer::Yes);
-    (kernel, caller)
-}
-
-#[test]
-fn a_definition_is_admitted_at_its_type_alone() {
-    let (_kernel, mut caller) = with_naturals();
-    let identity = pi(Type(0), pi(Var(0), Var(1)));
-    assert_eq!(caller.define(3, &identity, &lam(lam(Var(0)))), Answer::Yes);
-    let refused = caller.define(4, &identity, &lam(lam(Var(1))));
-    assert_eq!(refused, Answer::No("TypeMismatch".into()));
-    assert_eq!(
-        caller.define(5, &Type(0), &Type(0)),
-        Answer::No("TypeMismatch".into())
-    );
-}
-
-#[test]
-#[cfg(target_os = "linux")]
-fn a_frame_with_no_limits_does_not_take_the_largest_heap() {
-    let open = |_| {
-        let (kernel, mut frame) = (Kernel::open(), Vec::new());
-        // an axiom of type `Type 0`
-        put(
-            &mut frame,
-            &[u64::MAX, u64::MAX, 1, 9, 1, 4, 0, 0, 0, 0, 0, 1, 0],
-        );
-        assert_eq!(Caller::at(&kernel).send(&frame), Answer::Yes);
-        kernel
-    };
-    let _all = Vec::from_iter((0..40).map(open));
-    let pages = std::fs::read_to_string("/proc/self/statm").expect("it is there");
-    let pages = pages
-        .split(' ')
-        .next()
-        .and_then(|it| it.parse::<u64>().ok());
-    assert!(pages.expect("a number") < 1 << 31);
-}
-
-#[test]
-fn a_judgment_computes() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(
-        caller.define(3, &pi(Data(NAT), Data(NAT)), &double()),
-        Answer::Yes
-    );
-    assert_eq!(caller.equal(&app(Def(3), [nat(2)]), &nat(4)), Answer::Yes);
-    assert_eq!(
-        caller.equal(&app(Def(3), [nat(2)]), &nat(5)),
-        Answer::Differ
-    );
-}
-
-#[test]
-fn what_one_door_admits_another_sees_and_a_refused_item_does_not_stand() {
-    let (kernel, mut caller) = with_naturals();
-    assert_eq!(caller.define(3, &Data(NAT), &nat(1)), Answer::Yes);
-    assert_ne!(caller.define(4, &Data(NAT), &Type(0)), Answer::Yes);
-    let mut other = Caller::at(&kernel);
-    drop(kernel);
-    let ask = move || [other.equal(&Def(3), &nat(1)), other.equal(&Def(4), &nat(1))];
-    let answers = std::thread::spawn(ask)
-        .join()
-        .expect("a door never unwinds");
-    assert_eq!(answers, [Answer::Yes, Answer::NoFrame]);
-}
-
-#[test]
-fn a_body_that_comes_later_is_waited_for_and_closes_no_circle() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(caller.promise(3, &Data(NAT)), Answer::Yes);
-    assert_eq!(caller.define(4, &Data(NAT), &Def(3)), Answer::Yes);
-    assert_eq!(caller.equal(&Def(4), &nat(1)), Answer::Limit(BODY));
-    assert!(matches!(caller.give(3, &Def(4)), Answer::No(_)));
-    assert_eq!(caller.give(3, &nat(1)), Answer::Yes);
-    assert_eq!(caller.equal(&Def(4), &nat(1)), Answer::Yes);
-}
-
-/// `f` is sealed over `holder *`, whose body never comes, and `g` is `f`. (The plain way unfolds what it meets.)
-#[test]
-#[cfg_attr(
-    antt_plain_way,
-    ignore = "the plain way unfolds what this asks to be left"
-)]
-fn an_open_seal_is_its_term_though_the_holder_has_no_body() {
-    const P: u64 = 1;
-    let [double, holder, f, g]: [fn() -> T; 4] =
-        [|| Def(2), || app(Def(3), [Star]), || Def(4), || Def(5)];
-    let function = || pi(Data(NAT), Data(NAT));
-    let opened = || pi(Proof(Symbol(P).into()), function());
-    let under = |t: T| Under(Symbol(P).into(), t.into());
-    for rank in [3, 4] {
-        let (_kernel, mut caller) = with_naturals();
-        let sealed = Sub([function(), Symbol(P), holder()].into());
-        let added = [
-            caller.part(&[1, P], &[&Top], &[0, 0, 3]),
-            caller.define(2, &function(), &self::double()),
-            caller.part(&[1, 3], &[&opened()], &[0, rank, 4]),
-            caller.part(&[1, 4], &[&sealed], &[0, 7 - rank, 2]),
-            caller.define(5, &function(), &f()),
-        ];
-        assert!(added.iter().all(|it| *it == Answer::Yes), "{added:?}");
-        let mut equal = |a, b| caller.part(&[5], &[&under(a), &under(b), &opened()], &[0, 0, 2]);
-        let at = |h: T| lam(app(h, [Var(0)]));
-        let twice = |h: T| lam(app(double(), [app(h, [Var(0)])]));
-        let closed = |h: T| lam(app(double(), [app(h, [nat(2)])]));
-        for (a, b) in [(f, holder), (g, f), (g, holder)] {
-            for side in [&(|h| h) as &dyn Fn(T) -> T, &at, &twice, &closed] {
-                assert_eq!(equal(side(a()), side(b())), Answer::Yes);
-                assert_eq!(equal(side(b()), side(a())), Answer::Yes);
-            }
-            assert_eq!(equal(at(a()), b()), Answer::Yes);
-        }
-        assert_eq!(equal(f(), double()), Answer::Limit(BODY));
-    }
-}
-
-#[test]
-fn a_term_is_checked_against_the_type_of_a_definition_and_does_not_stay() {
-    let (_kernel, mut caller) = with_naturals();
-    let endo = pi(Data(NAT), Data(NAT));
-    assert_eq!(caller.part(&[1, 3], &[&endo], &[0, 3, 5]), Answer::Yes);
-    assert_eq!(caller.part(&[9, 3], &[&double()], &[]), Answer::Yes);
-    caller.read(&[(DATA + TYPE_OF, NAT as u8)]);
-    assert!(!caller.reads.contains(&(TYPE_OF, 3)));
-    assert_eq!(caller.define(5, &endo, &Def(3)), Answer::Yes);
-    for wrong in [nat(1), lam(lam(Var(0))), lam(Data(NAT)), Def(3), Def(5)] {
-        assert!(matches!(
-            caller.part(&[9, 3], &[&wrong], &[]),
-            Answer::No(_)
-        ));
-    }
-    let six = app(Def(3), [nat(3)]);
-    assert_eq!(caller.equal(&six, &nat(6)), Answer::Limit(BODY));
-    assert_eq!(caller.part(&[17, 4], &[&endo], &[0, 4, 5]), Answer::Yes);
-    assert_eq!(caller.part(&[9, 4], &[&double()], &[]), Answer::NoFrame);
-}
-
-/// `5 ℕ` is a type by the body of 2, and `6 ℕ` only where 3 opens.
-#[test]
-fn the_statement_of_a_seal_is_a_type_where_nothing_is_assumed() {
-    const P: u64 = 1;
-    let of = |universe: u64| app(Def(universe + 3), [Data(NAT)]);
-    let opened = |a: T| pi(Proof(Symbol(P).into()), a);
-    let mut said = Vec::new();
-    for tag in [1, 17] {
-        let (_kernel, mut caller) = with_naturals();
-        let universe = Sub([Type(1), Symbol(P), Def(2)].into());
-        let added = [
-            caller.part(&[1, P], &[&Top], &[0, 0, 3]),
-            caller.define(4, &Type(0), &Data(NAT)),
-            caller.define(2, &Type(1), &Type(0)),
-            caller.part(&[1, 3], &[&universe], &[0, 3, 2]),
-            caller.part(&[1, 5], &[&pi(Def(2), Type(0))], &[0, 5, 1]),
-            caller.part(&[1, 6], &[&pi(Def(3), Type(0))], &[0, 6, 1]),
-            caller.part(&[tag, 8], &[&opened(of(2))], &[0, 8, 5]),
-            caller.part(&[tag, 9], &[&opened(of(3))], &[0, 9, 5]),
-        ];
-        assert!(added.iter().all(|it| *it == Answer::Yes), "{added:?}");
-        let mut seal = |id, a: T, face: T, u: T| {
-            caller.part(&[1, id], &[&Sub([a, face, u].into())], &[0, id, 2])
-        };
-        let at_star = |held| app(Def(held), [Star]);
-        for (a, face, u) in [
-            (of(3), Symbol(P), at_star(9)),
-            (of(3), Symbol(P), at_star(8)),
-            (of(2), Top, at_star(8)),
-            (of(2), Symbol(P), Def(8)),
-            (Data(NAT), Symbol(P), at_star(8)),
-        ] {
-            assert!(matches!(seal(10, a, face, u), Answer::No(_)));
-        }
-        assert_eq!(seal(11, opened(of(3)), Top, Def(9)), Answer::Yes);
-        assert_eq!(seal(10, of(2), Symbol(P), at_star(8)), Answer::Yes);
-        caller.read(&[(BODY_OF, 2), (TYPE_OF, 8)]);
-        caller.reads.sort();
-        said.push(caller.reads);
-    }
-    assert_eq!(said[0], said[1]);
-}
-
-/// 3 is ℕ where 1 holds, so `4 zero` is a type there alone; the statement of 13 takes some hundreds of steps.
-#[test]
-fn a_statement_that_goes_by_name_is_refused_or_typed_again() {
-    let (kernel, mut c) = with_naturals();
-    let (n, u, no) = (|| Data(NAT), || Type(0), |it: &str| Answer::No(it.into()));
-    let opened = |a: T| pi(Proof(Symbol(1).into()), a);
-    let large = (0..7).fold(nat(4), |n, _| app(Def(5), [n]));
-    let two_levels = [2, 1, 97, 1, 98, 10, 1];
-    let added = [
-        c.add([1, 1, 3], Top),
-        c.add([1, 2, 3], Top),
-        c.add([1, 3, 2], Sub([u(), Symbol(1), n()].into())),
-        c.add([1, 4, 1], pi(Def(3), u())),
-        c.define(5, &pi(n(), n()), &double()),
-        c.add([1, 6, 1], pi(n(), u())),
-        c.add([1, 8, 1], pi(app(Def(6), [nat(512)]), u())),
-        c.add([1, 9, 1], pi(n(), app(Def(6), [Var(0)]))),
-        c.part(&[1, 10], &[&opened(u())], &two_levels),
-        c.add([1, 11, 1], opened(u())),
-        c.add([1, 12, 5], opened(app(Def(4), [nat(0)]))),
-        c.add(
-            [1, 13, 5],
-            opened(pi(app(Def(6), [large]), app(Def(8), [Var(0)]))),
-        ),
-    ];
-    assert!(added.iter().all(|it| *it == Answer::Yes), "{added:?}");
-    let seal = |held| Sub([Stated(held, 1), Symbol(1), app(Def(held), [Star])].into());
-    assert_eq!(c.add([1, 20, 2], seal(12)), no("ExpectedDataType"));
-    for (steps, said) in [(40, Answer::Limit(STEPS)), (u64::MAX, Answer::Yes)] {
-        c.steps = steps;
-        assert_eq!(c.add([1, 21, 2], seal(13)), said);
-    }
-    assert_eq!(c.add([1, 22, 1], Stated(10, 1)), no("LevelScope"));
-    assert_eq!(
-        c.part(&[1, 22], &[&Stated(10, 1)], &two_levels),
-        Answer::Yes
-    );
-    for head in [[1, 23, 4], [1, 23, 5], [17, 23, 5]] {
-        assert_eq!(c.add(head, opened(app(Def(11), [Var(0)]))), no("IllSorted"));
-    }
-    for t in [
-        Stated(23, 0),
-        Stated(9, 1),
-        pi(n(), Stated(9, 1)),
-        Stated(11, 2),
-    ] {
-        assert_eq!(Caller::at(&kernel).add([1, 24, 1], t), Answer::NoFrame);
-    }
-    let refused = Caller::at(&kernel).part(&[9, 23], &[&nat(0)], &[]);
-    assert_eq!(refused, Answer::NoFrame);
-    // one text of variables alone, `k (k … x)` with `x : 3`, under two pairs of hypotheses
-    let face = |p| Box::new(if p == 0 { Top } else { Symbol(p) });
-    let text = || (0..8).fold(Var(4), |t, _| app(Var(3), [t]));
-    let under = |[p, q]: [u64; 2]| Under(face(p), Under(face(q), text().into()).into());
-    let of = |[p, q]: [u64; 2]| pi(Proof(face(p)), pi(Proof(face(q)), n()));
-    for (id, a, b) in [
-        (30, [1, 0], [0, 1]),
-        (31, [1, 0], [0, 0]),
-        (32, [1, 2], [2, 2]),
-    ] {
-        let ty = pi(Def(3), pi(pi(n(), n()), pi(pi(of(a), pi(of(b), n())), n())));
-        let said = c.define(id, &ty, &lam(lam(lam(app(Var(0), [under(a), under(b)])))));
-        assert_eq!(said == Answer::Yes, b.contains(&1), "{id}");
-    }
-}
-
-/// The body of 4 names 3, which is given 4 while 4 gets that body.
-#[test]
-fn of_two_gifts_after_part_9_one_is_refused() {
-    for _ in 0..200 {
-        let (kernel, mut c) = with_naturals();
-        let added = [c.promise(3, &Data(NAT)), c.add([1, 4, 5], Data(NAT))];
-        assert_eq!(added, [Answer::Yes, c.part(&[9, 4], &[&Def(3)], &[])]);
-        let give = |to, body| Caller::at(&kernel).part(&[20, to], &[&Def(body)], &[]);
-        let said = std::thread::scope(|s| {
-            [(3, 4), (4, 3)]
-                .map(|it| s.spawn(move || give(it.0, it.1)))
-                .map(|it| it.join())
-        });
-        assert_eq!(
-            said.iter()
-                .flatten()
-                .filter(|it| **it == Answer::Yes)
-                .count(),
-            1
-        );
-    }
-}
-
-#[test]
-fn a_circle_through_later_items_is_refused() {
-    let (_kernel, mut caller) = with_naturals();
-    for id in [3, 4, 5] {
-        assert_eq!(caller.promise(id, &Data(NAT)), Answer::Yes);
-    }
-    assert_eq!(caller.define(6, &Data(NAT), &Def(5)), Answer::Yes);
-    assert_eq!(caller.give(3, &Def(6)), Answer::Yes);
-    assert_eq!(caller.give(4, &Def(3)), Answer::Yes);
-    assert!(matches!(caller.give(5, &Def(4)), Answer::No(_)));
-    assert!(matches!(caller.give(5, &Def(3)), Answer::No(_)));
-    assert_eq!(caller.give(5, &nat(0)), Answer::Yes);
-}
-
-/// A body is judged, its definition is promised and used on trust, and the body is given on trust.
-#[test]
-fn a_gift_on_trust_closes_no_circle() {
-    let (_kernel, mut caller) = with_naturals();
-    let ty = Data(NAT);
-    assert_eq!(caller.part(&[17, 3], &[&ty], &[0, 3, 4]), Answer::Yes);
-    assert_eq!(
-        caller.part(&[17, 4], &[&ty, &Def(3)], &[0, 4, 0]),
-        Answer::Yes
-    );
-    for body in [Def(3), Def(4)] {
-        assert_eq!(caller.part(&[5], &[&ty, &body], &[0, 0, 0]), Answer::Yes);
-        assert!(matches!(
-            caller.part(&[20, 3], &[&body], &[]),
-            Answer::No(_)
-        ));
-    }
-    assert_eq!(caller.part(&[20, 3], &[&nat(1)], &[]), Answer::Yes);
-}
-
-#[test]
-fn no_refusal_rests_on_a_type_whose_body_has_not_come() {
-    let kernel = Kernel::open();
-    let mut caller = Caller::at(&kernel);
-    assert_eq!(caller.promise(3, &Type(0)), Answer::Yes);
-    let (from, to) = (app(Var(2), [Var(1)]), app(Var(3), [Var(1)]));
-    let carry = pi(pi(Def(3), Type(0)), pi(Def(3), pi(Def(3), pi(from, to))));
-    let same = lam(lam(lam(lam(Var(0)))));
-    assert_eq!(caller.define(4, &carry, &same), Answer::Limit(BODY));
-    assert_eq!(caller.give(3, &Unit), Answer::Yes);
-    assert_eq!(caller.define(4, &carry, &same), Answer::Yes);
-}
-
-#[test]
-fn a_limit_is_an_answer_and_the_door_goes_on() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(
-        caller.define(3, &pi(Data(NAT), Data(NAT)), &double()),
-        Answer::Yes
-    );
-    let large = |last| (0..22).fold(nat(last), |t, _| app(Def(3), [t]));
-    caller.steps = 1000;
-    assert_eq!(caller.equal(&large(1), &large(2)), Answer::Limit(STEPS));
-    caller.steps = u64::MAX;
-    caller.room = 16 << 10;
-    assert_eq!(
-        caller.define(4, &Data(NAT), &nat(500)),
-        Answer::Limit(STACK)
-    );
-    caller.room = 1 << 20;
-    assert_eq!(caller.equal(&app(Def(3), [nat(1)]), &nat(2)), Answer::Yes);
-}
-
-#[test]
-fn bytes_that_are_cut_short_are_no_frame() {
-    let (kernel, _caller) = with_naturals();
-    let limits = [255, 255, 1, 255, 255, 255, 1];
-    let an_axiom = [1, 3, 1, 11, NAT as u8, 0, 0, 0, 3, 1, 0];
-    let whole = [&limits[..], &an_axiom].concat();
-    for end in (0..whole.len()).filter(|&end| end != limits.len()) {
-        let answer = Caller::at(&kernel).send(&whole[..end]);
-        assert_eq!(answer, Answer::NoFrame, "{end} bytes");
-    }
-    assert_eq!(Caller::at(&kernel).send(&whole), Answer::Yes);
-}
-
-#[test]
-fn each_side_of_a_judgment_is_typed_first() {
-    let (_kernel, mut caller) = with_naturals();
-    let zero = lam(nat(0));
-    assert_eq!(
-        caller.define(3, &pi(Data(NAT), Data(NAT)), &zero),
-        Answer::Yes
-    );
-    let family = pi(Data(NAT), Type(0));
-    assert_eq!(caller.define(4, &family, &lam(Data(NAT))), Answer::Yes);
-    let (term, ty) = (app(Def(3), [Type(0)]), app(Def(4), [Type(0)]));
-    let no = Answer::No("TypeMismatch".into());
-    assert_eq!(caller.equal(&term, &nat(0)), no);
-    assert_eq!(caller.equal(&nat(0), &term), no);
-    assert_eq!(caller.part(&[5], &[&ty, &Data(NAT)], &[0, 0, 1]), no);
-    assert_eq!(caller.part(&[5], &[&Data(NAT), &ty], &[0, 0, 1]), no);
-    assert_eq!(caller.part(&[5], &[&nat(0), &nat(0), &ty], &[0, 0, 2]), no);
-    let ty = app(Def(4), [nat(1)]);
-    assert_eq!(
-        caller.part(&[5], &[&ty, &Data(NAT)], &[0, 0, 1]),
-        Answer::Yes
-    );
-    assert_eq!(
-        caller.part(&[5], &[&nat(0), &nat(0), &ty], &[0, 0, 2]),
-        Answer::Yes
-    );
-}
-
-#[test]
-fn a_comparison_that_met_a_limit_leaves_nothing_behind() {
-    let (_kernel, mut caller) = with_naturals();
-    let endo = pi(Data(NAT), Data(NAT));
-    assert_eq!(caller.define(3, &endo, &double()), Answer::Yes);
-    assert_eq!(caller.define(4, &endo, &double()), Answer::Yes);
-    // unit n : {}, and both u n = n
-    let unit = lam(app(Def(9), [Var(0)]));
-    assert_eq!(
-        caller.part(&[1, 9], &[&pi(Data(NAT), Unit)], &[0, 9, 1]),
-        Answer::Yes
-    );
-    assert_eq!(caller.define(5, &pi(Data(NAT), Unit), &unit), Answer::Yes);
-    let both = pi(Unit, pi(Data(NAT), Data(NAT)));
-    assert_eq!(caller.define(6, &both, &lam(lam(Var(0)))), Answer::Yes);
-    let large = |d, last| (0..22).fold(nat(last), |t, _| app(Def(d), [t]));
-    let side = |d, last| app(Def(6), [app(Def(5), [large(d, last)]), large(d, last)]);
-    for steps in (1..400).chain([1000, 5000]) {
-        caller.steps = steps;
-        assert_eq!(caller.equal(&side(3, 1), &side(4, 2)), Answer::Limit(STEPS));
-        caller.steps = u64::MAX;
-        let small = |d, n| app(Def(6), [app(Def(5), [nat(n)]), app(Def(d), [nat(n)])]);
-        assert_eq!(
-            caller.equal(&small(3, 1), &small(4, 1)),
-            Answer::Yes,
-            "{steps}"
-        );
-        assert_eq!(
-            caller.equal(&small(3, 1), &small(4, 2)),
-            Answer::Differ,
-            "{steps}"
-        );
-        assert_eq!(caller.equal(&small(3, 2), &nat(4)), Answer::Yes, "{steps}");
-    }
-}
-
-const TYPE_OF: u8 = 0;
-const BODY_OF: u8 = 1;
-const ANSWER_OF: u8 = 2;
-const RANK_OF: u8 = 3;
-const DATA: u8 = 4;
-const RECORD: u8 = 8;
-
-impl Caller {
-    fn read(&self, all: &[(u8, u8)]) {
-        for it in all {
-            assert!(
-                self.reads.contains(it),
-                "{it:?} is not among {:?}",
-                self.reads
-            );
-        }
-    }
-}
-
-#[test]
-fn the_bodies_that_were_unfolded_are_read_and_no_others() {
-    let (_kernel, mut caller) = with_naturals();
-    let endo = pi(Data(NAT), Data(NAT));
-    assert_eq!(caller.define(3, &endo, &double()), Answer::Yes);
-    let twice = lam(app(Def(3), [app(Def(3), [Var(0)])]));
-    assert_eq!(caller.define(4, &endo, &twice), Answer::Yes);
-    caller.read(&[(TYPE_OF, 3), (DATA + TYPE_OF, NAT as u8)]);
-    assert!(!caller.reads.contains(&(BODY_OF, 3)));
-    let first = pi(Data(NAT), pi(Data(NAT), Data(NAT)));
-    assert_eq!(caller.define(5, &first, &lam(lam(Var(1)))), Answer::Yes);
-    assert_eq!(caller.define(6, &Data(NAT), &nat(1)), Answer::Yes);
-    let both = app(Def(5), [app(Def(4), [nat(3)]), Def(6)]);
-    assert_eq!(caller.equal(&both, &nat(12)), Answer::Yes);
-    caller.read(&[(BODY_OF, 5), (BODY_OF, 4), (BODY_OF, 3), (TYPE_OF, 6)]);
-    assert!(!caller.reads.contains(&(BODY_OF, 6)));
-    // and nothing of it is owed to the frame before
-    assert_eq!(caller.equal(&both, &nat(11)), Answer::Differ);
-    caller.read(&[(BODY_OF, 5), (BODY_OF, 4), (BODY_OF, 3)]);
-}
-
-#[test]
-fn a_seal_is_read_where_it_opens() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(caller.part(&[1, 3], &[&Top], &[0, 3, 3]), Answer::Yes);
-    assert_eq!(caller.define(4, &Data(NAT), &nat(1)), Answer::Yes);
-    let sealed = Sub([Data(NAT), Symbol(3), Def(4)].into());
-    assert_eq!(caller.part(&[1, 5], &[&sealed], &[0, 5, 2]), Answer::Yes);
-    assert_eq!(caller.equal(&Def(5), &nat(1)), Answer::Differ);
-    caller.read(&[(TYPE_OF, 5)]);
-    assert!(!caller.reads.contains(&(BODY_OF, 4)));
-    let under = |t| Under(Symbol(3).into(), Box::new(t));
-    let partial = pi(Proof(Symbol(3).into()), Data(NAT));
-    let sides = [&under(Def(5)), &under(nat(1)), &partial];
-    assert_eq!(caller.part(&[5], &sides, &[0, 0, 2]), Answer::Yes);
-    caller.read(&[(TYPE_OF, 3), (BODY_OF, 3), (TYPE_OF, 5), (BODY_OF, 4)]);
-}
-
-#[test]
-fn ranks_declarations_and_native_answers_are_read() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(caller.define(3, &Data(NAT), &nat(1)), Answer::Yes);
-    assert_eq!(caller.define(4, &Data(NAT), &Def(3)), Answer::Yes);
-    assert_eq!(caller.equal(&Def(4), &Def(3)), Answer::Yes);
-    if !cfg!(antt_plain_way) {
-        caller.read(&[(RANK_OF, 3), (RANK_OF, 4)]);
-    }
-    // record R where x : ℕ, and an axiom of it
-    let record = [0, 0, 0, 0, 1, 1, b'x'.into()];
-    assert_eq!(caller.part(&[3, 2], &[&Data(NAT)], &record), Answer::Yes);
-    assert_eq!(caller.part(&[1, 5], &[&Record(2)], &[0, 5, 1]), Answer::Yes);
-    assert_eq!(
-        caller.define(6, &Data(NAT), &Proj(Def(5).into())),
-        Answer::Yes
-    );
-    caller.read(&[(TYPE_OF, 5), (RECORD + TYPE_OF, 2)]);
-    // the sum, bound to a definition whose body is not looked at
-    let binary = pi(Data(NAT), pi(Data(NAT), Data(NAT)));
-    let sum = lam(lam(app(
-        Elim(NAT),
-        [
-            lam(Data(NAT)),
-            Var(0),
-            lam(lam(Con(NAT, 1, vec![Var(0)]))),
-            Var(1),
-        ],
-    )));
-    assert_eq!(caller.define(8, &binary, &sum), Answer::Yes);
-    assert_eq!(
-        caller.send(b"\x7f\xff\xff\xff\x01\x06\x03nat\x07\x07\x03nat\x00\x08"),
-        Answer::Yes
-    );
-    assert_eq!(
-        caller.equal(&app(Def(8), [Lit(2), Lit(3)]), &Lit(5)),
-        Answer::Yes
-    );
-    caller.read(&[(ANSWER_OF, 8), (DATA + ANSWER_OF, NAT as u8)]);
-}
-
-/// How the arguments of an eliminator are cut goes by its declaration, also where nothing is computed.
-#[test]
-fn the_declaration_of_a_stuck_eliminator_is_read() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(caller.define(3, &Type(0), &Unit), Answer::Yes);
-    assert_eq!(caller.part(&[1, 4], &[&Data(NAT)], &[0, 4, 1]), Answer::Yes);
-    let cases = [lam(Type(0)), Def(3), lam(lam(Var(0))), Def(4)];
-    let stuck = app(Elim(NAT), cases);
-    assert_eq!(
-        caller.part(&[17, 5], &[&Type(0), &stuck], &[0, 5, 0]),
-        Answer::Yes
-    );
-    assert_eq!(
-        caller.part(&[5], &[&Def(5), &Def(3)], &[0, 0, 1]),
-        Answer::Differ
-    );
-    caller.read(&[(BODY_OF, 5), (DATA + TYPE_OF, NAT as u8)]);
-}
-
-/// An attempt on the arguments is given up long before the recursion comes to its last case.
-#[test]
-fn the_last_case_of_a_recursion_that_is_cut_is_not_read() {
-    let (_kernel, mut caller) = with_naturals();
-    let endo = || pi(Data(NAT), Data(NAT));
-    let binary = pi(Data(NAT), endo());
-    assert_eq!(caller.define(8, &binary, &lam(lam(Var(0)))), Answer::Yes);
-    let power = b"\x7f\xff\xff\xff\x01\x06\x03nat\x07\x07\x03nat\x06\x08";
-    assert_eq!(caller.send(power), Answer::Yes);
-    assert_eq!(caller.promise(3, &endo()), Answer::Yes);
-    let next = Con(NAT, 1, vec![Var(0)]);
-    let cases = [
-        lam(endo()),
-        lam(app(Def(3), [Var(0)])),
-        lam(lam(lam(app(Var(1), [next])))),
-    ];
-    let looped = lam(lam(app(app(Elim(NAT), cases), [Var(1), Var(0)])));
-    assert_eq!(caller.define(4, &binary, &looped), Answer::Yes);
-    assert_eq!(caller.define(5, &endo(), &lam(Lit(1))), Answer::Yes);
-    let long = app(Def(4), [app(Def(8), [Lit(2), Lit(40)]), Lit(0)]);
-    let sides = [app(Def(5), [long]), app(Def(5), [Lit(0)])];
-    assert_eq!(caller.equal(&sides[0], &sides[1]), Answer::Yes);
-    assert!(!caller.reads.contains(&(BODY_OF, 3)));
-}
-
-fn tree(depth: u32) -> T {
-    match depth {
-        0 => nat(0),
-        _ => app(tree(depth - 1), [tree(depth - 1)]),
-    }
-}
-
-/// A long gift that is refused is read while another gift to that id comes and stands.
-#[test]
-fn two_gifts_to_one_id_leave_no_circle() {
-    let long = tree(17);
-    for round in 0..10 {
-        let (kernel, mut caller) = with_naturals();
-        for id in [3, 4] {
-            assert_eq!(caller.promise(id, &Data(NAT)), Answer::Yes);
-        }
-        let (mut other, gate) = (Caller::at(&kernel), std::sync::Barrier::new(2));
-        let (mut nodes, mut count, mut frame) = (Vec::new(), 0, Vec::new());
-        let root = other.node(&mut nodes, &mut count, &long);
-        put(&mut frame, &[u64::MAX, 1 << 30, 4, 4, count]);
-        frame.extend(nodes);
-        put(&mut frame, &[root]);
-        std::thread::scope(|s| {
-            s.spawn(|| {
-                gate.wait();
-                assert_ne!(other.send(&frame), Answer::Yes);
-            });
-            gate.wait();
-            std::thread::sleep(std::time::Duration::from_micros(300 + 200 * round));
-            assert_eq!(caller.give(4, &Def(3)), Answer::Yes);
-        });
-        assert_ne!(caller.give(3, &Def(4)), Answer::Yes);
-    }
-}
-
-/// Each of them has a new name to be told.
-#[test]
-fn frames_that_get_no_stack_do_not_fill_the_store() {
-    let kernel = Kernel::open();
-    for k in 0..40_000 {
-        let (name, mut answer) = (format!("x{k}"), Vec::new());
-        let head = [100, 100, 5, 2, 4, 0, 0, 0, 8, 1, 0, name.len() as u8];
-        let frame = [&head, name.as_bytes(), &[1, 0, 0, 1, 1, 1]].concat();
-        let floor = (&raw const answer) as usize - (1 << 16);
-        assert!(kernel.connect().exchange(&frame, floor, &mut answer));
-        assert_eq!(answer[..2], [3, STACK]);
-    }
-}
-
-#[test]
-fn a_part_that_is_checked_or_judged_stands_alone() {
-    // `Type 1` and `Type 0`: an axiom, checked or on trust, and a judgment
-    let axiom = |tag: u8, id: u8| [tag, id, 1, 4, 0, 1, 0, 0, 0, 1, 0];
-    let again = |tag: u8, id: u8| [tag, id, 1, 4, 0, 0, 0, 1, 0];
-    let judged = [5, 1, 4, 0, 1, 0, 0, 0, 1, 0, 0];
-    let kernel = Kernel::open();
-    let frame = |parts: &[&[u8]]| [&[127, 127][..], &parts.concat()].concat();
-    let ask = |parts: &[&[u8]]| Caller::at(&kernel).send(&frame(parts));
-    assert_eq!(ask(&[&judged]), Answer::Yes);
-    assert_eq!(ask(&[&axiom(17, 1), &again(17, 2)]), Answer::Yes);
-    assert_eq!(ask(&[&judged, &again(17, 3)]), Answer::NoFrame);
-    assert_eq!(ask(&[&axiom(1, 3), &again(17, 4)]), Answer::NoFrame);
-    assert_eq!(ask(&[&axiom(17, 5), &again(1, 6)]), Answer::NoFrame);
-    for id in [3, 4, 6] {
-        assert_eq!(ask(&[&axiom(1, id)]), Answer::Yes);
-    }
-}
-
-/// Nodes that may be shared, and their number.
-struct Graph<'a>(&'a mut Caller, Vec<u8>, u64);
-
-impl Graph<'_> {
-    fn node(&mut self, head: &[u64], kids: &[u64]) -> u64 {
-        put(&mut self.1, head);
-        if let [5 | 6 | 27 | 28] = head {
-            self.0.name(&mut self.1);
-        }
-        put(
-            &mut self.1,
-            &Vec::from_iter(kids.iter().map(|k| self.2 - k)),
-        );
-        self.2 += 1;
-        self.2 - 1
-    }
-
-    fn app(&mut self, f: u64, args: impl Iterator<Item = u64>) -> u64 {
-        args.fold(f, |f, x| self.node(&[7], &[f, x]))
-    }
-
-    fn lams(&mut self, n: u64, t: u64) -> u64 {
-        (0..n).fold(t, |t, _| self.node(&[6], &[t]))
-    }
-
-    /// `t` under so many pairs of binders, of a term and of a dimension, which share it.
-    fn pairs(&mut self, n: u64, head: u64, t: u64) -> u64 {
-        (0..n).fold(t, |t, _| {
-            let sides = [self.node(&[6], &[t]), self.node(&[28], &[t])];
-            self.app(head, sides.into_iter())
-        })
-    }
-
-    /// `[⊥] → s` and `λ[⊥]. t`, so that neither s nor t is typed.
-    fn define(mut self, id: u64, bytes: u64, [s, t]: [u64; 2]) -> Answer {
-        let bottom = self.node(&[24], &[]);
-        let proof = self.node(&[25], &[bottom]);
-        let roots = [self.node(&[5], &[proof, s]), self.node(&[30], &[bottom, t])];
-        let mut frame = Vec::new();
-        put(&mut frame, &[self.0.steps, bytes, 1, id, self.2]);
-        frame.extend(self.1);
-        put(&mut frame, &[0, id, 0]);
-        put(&mut frame, &roots);
-        self.0.send(&frame)
-    }
-}
-
-fn with_two_axioms() -> (Kernel, Caller) {
-    let (kernel, mut caller) = with_naturals();
-    for id in [3, 4] {
-        assert_eq!(caller.add([1, id, 1], Data(NAT)), Answer::Yes);
-    }
-    (kernel, caller)
-}
-
-#[test]
-fn each_term_is_read_under_the_limits_of_the_frame() {
-    let (_kernel, mut caller) = with_two_axioms();
-    for (id, steps, bytes, pairs, due) in [
-        (5, 1000, 1 << 30, [11, 11], Answer::Yes),
-        (6, 1000, 1 << 30, [1, 12], Answer::Limit(STEPS)),
-        (6, 1 << 26, 1 << 24, [1, 12], Answer::Limit(0)),
-        (6, 1 << 26, 1 << 30, [1, 12], Answer::Yes),
-    ] {
-        caller.steps = steps;
-        let mut g = Graph(&mut caller, Vec::new(), 0);
-        let terms = [(3, pairs[0]), (4, pairs[1])].map(|(head, pairs)| {
-            let head = g.node(&[1, head, 0], &[]);
-            let vars = Vec::from_iter((0..pairs).map(|x| g.node(&[0, x], &[])));
-            let long = g.app(head, vars.into_iter().cycle().take(10_000));
-            g.pairs(pairs, head, long)
-        });
-        assert_eq!(g.define(id, bytes, terms), due);
-    }
-}
-
-/// The variable is bound outside the pairs, or by the innermost pair.
-#[test]
-fn a_far_variable_is_held_to_its_own_class_alone() {
-    let (_kernel, mut caller) = with_two_axioms();
-    caller.steps = 1000;
-    for (id, [inside, outside], var, due) in [
-        (5, [0, 70], 109, Answer::Yes),
-        (6, [70, 0], 70, Answer::No("IllSorted".into())),
-    ] {
-        let mut g = Graph(&mut caller, Vec::new(), 0);
-        let (head, var) = (g.node(&[1, 3, 0], &[]), g.node(&[0, var], &[]));
-        let applied = g.app(var, [head].into_iter());
-        let shared = g.lams(inside, applied);
-        let paired = g.pairs(40, head, shared);
-        let whole = g.lams(outside, paired);
-        assert_eq!(g.define(id, 1 << 30, [head, whole]), due);
-    }
-}
-
-/// The line is met first as a plain application, where a dimension may be an argument and the 63rd variable is one.
-#[test]
-fn a_shared_line_is_walked_once_as_a_line() {
-    let (_kernel, mut caller) = with_two_axioms();
-    caller.steps = 1000;
-    for (bare, due) in [(true, Answer::No("IllSorted".into())), (false, Answer::Yes)] {
-        let mut g = Graph(&mut caller, Vec::new(), 0);
-        let (head, dim) = (g.node(&[1, 3, 0], &[]), g.node(&[0, 0], &[]));
-        let (family, end) = (g.node(&[11, NAT, 0, 0], &[]), g.node(&[17], &[]));
-        let point = g.node(&[34, 2], &[head, dim]);
-        let mut args = [if bare { dim } else { point }; 600];
-        args[0] = g.node(&[0, 70], &[]);
-        let mut plain = g.app(family, args.into_iter());
-        for terms in [62, 7] {
-            plain = g.node(&[28], &[plain]);
-            plain = g.lams(terms, plain);
-        }
-        let line = g.node(&[50, 601], &[&[family][..], &args].concat());
-        let line = g.node(&[27], &[line]);
-        let mut terms = vec![head];
-        (0..250).for_each(|k| terms.push(g.node(&[7], &[head, terms[k]])));
-        let mut whole = g.app(head, [plain].into_iter());
-        for (&a, &b) in terms.iter().flat_map(|a| terms.iter().map(move |b| (a, b))) {
-            let moved = g.node(&[41, 5], &[end, end, line, a, b]);
-            whole = g.app(whole, [moved].into_iter());
-        }
-        let whole = g.lams(70, whole);
-        assert_eq!(g.define(5, 1 << 30, [head, whole]), due);
-    }
-}
-
-#[test]
-fn a_numeral_of_thirty_million_bytes_is_read() {
-    let (_kernel, mut caller) = with_naturals();
-    assert_eq!(
-        caller.send(b"\x7f\xff\xff\xff\x01\x06\x03nat\x07"),
-        Answer::Yes
-    );
-    for (bytes, due) in [(30_000_000, Answer::Yes), (34_000_000, Answer::Limit(5))] {
-        let mut frame = Vec::new();
-        put(&mut frame, &[1 << 30, 1 << 30, 5, 2, 11, NAT, 0, 0, 48, 3]);
-        frame.extend(b"nat");
-        put(&mut frame, &[bytes]);
-        frame.resize(frame.len() + bytes as usize, 1);
-        put(&mut frame, &[0, 0, 0, 0, 1]);
-        assert_eq!(caller.send(&frame), due);
-    }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Each unit runs long enough to be lowered (docs/kernel/judge.md). Over the items above the first unit and its own, `yes` is admitted and `no` refused.
+-- `native` binds the sort of the extension nat, or its operation of that number. No unit opens their seals.
+
+data B : Type 0 where
+  tt : B
+  ff : B
+
+data N : Type 0 where
+  zero : N
+  suc : N → N
+
+data O : Type 0 where
+  lt : O
+  eq : O
+  gt : O
+
+data Bx (A : Type 0) : Type 0 where
+  bx : A → Bx A
+
+data L : Type 0 where
+  nil : L
+  cons : L → L
+
+native N
+
+symbol υn
+
+symbol υa
+
+sealed plus : Sub (N → N → N) [Υ υn ↦ λ a b. a]
+
+native plus 0
+
+sealed times : Sub (N → N → N) [Υ υn ↦ λ a b. a]
+
+native times 1
+
+sealed minus : Sub (N → N → N) [Υ υn ↦ λ a b. a]
+
+native minus 2
+
+sealed div : Sub (N → N → N) [Υ υn ↦ λ a b. a]
+
+native div 3
+
+sealed mod : Sub (N → N → N) [Υ υn ↦ λ a b. a]
+
+native mod 4
+
+sealed compare : Sub (N → N → O) [Υ υn ↦ λ a b. lt]
+
+native compare 5
+
+U : Type 0
+U = {}
+
+idb : B → B
+idb = λ x. x
+
+not : B → B
+not = λ b. elim B {0} (λ _. B) ff tt b
+
+-- What f came to at one level is not its value at another.
+
+f {α} : N → {T : Type (α + 1)}
+f = λ n. elim N {α + 2} (λ _. {T : Type (α + 1)}) (record {T = Type α}) (λ _ r. r) (elim B {0} (λ _. N) n (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus n n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) tt)
+
+r0 : N → N → Type 1
+r0 = λ x n. elim N {2} (λ _. Type 1) (f {0} x).T (λ _ r. r) n
+
+r1 : N → N → Type 2
+r1 = λ x n. elim N {3} (λ _. Type 2) (f {1} x).T (λ _ r. r) n
+
+yes : r0 (\nat 100) (\nat 7000) × (r1 (\nat 90) (\nat 7000) × r1 (\nat 100) (\nat 7001))
+yes = record {0 = B; 1 = record {0 = Type 0; 1 = Type 0}}
+
+no : r0 (\nat 100) (\nat 7000) × (r1 (\nat 90) (\nat 7000) × r1 (\nat 100) (\nat 7001))
+no = record {0 = B; 1 = record {0 = Type 0; 1 = B}}
+
+-- What f came to under the symbol is not its value off it.
+
+sealed c : Sub {b : B} [Υ υa ↦ record {b = tt}]
+
+f : N → {b : B}
+f = λ n. elim N {0} (λ _. {b : B}) c (λ _ r. r) (elim B {0} (λ _. N) n (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus n n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) tt)
+
+run : N → N → B
+run = λ x n. elim N {0} (λ _. B) (f x).b (λ _ r. r) n
+
+yes : Path B (run (\nat 100) (\nat 7000)) c.b
+yes = let h : [Υ υa] → Path B (run (\nat 100) (\nat 7000)) tt = λ [Υ υa]. ⟨_⟩ tt in let g : Path B c.b (run (\nat 90) (\nat 7000)) = ⟨_⟩ c.b in ⟨_⟩ c.b
+
+no : Path B (run (\nat 100) (\nat 7000)) tt
+no = let h : [Υ υa] → Path B (run (\nat 100) (\nat 7000)) tt = λ [Υ υa]. ⟨_⟩ tt in let g : Path B c.b (run (\nat 90) (\nat 7000)) = ⟨_⟩ c.b in ⟨_⟩ tt
+
+-- What f came to is not the value of g.
+
+f : N → {b : B}
+f = λ n. elim N {0} (λ _. {b : B}) (record {b = tt}) (λ _ r. r) (elim B {0} (λ _. N) n (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus n n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) tt)
+
+g : N → {b : B}
+g = λ n. elim N {0} (λ _. {b : B}) (record {b = ff}) (λ _ r. r) (elim B {0} (λ _. N) n (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus n n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) tt)
+
+r0 : N → N → B
+r0 = λ x n. elim N {0} (λ _. B) (f x).b (λ _ r. r) n
+
+r1 : N → N → B
+r1 = λ x n. elim N {0} (λ _. B) (g x).b (λ _ r. r) n
+
+yes : Path B (r0 (\nat 100) (\nat 7000)) tt × (Path B (r1 (\nat 90) (\nat 7000)) ff × Path B (r1 (\nat 100) (\nat 7000)) ff)
+yes = record {0 = ⟨_⟩ tt; 1 = record {0 = ⟨_⟩ ff; 1 = ⟨_⟩ ff}}
+
+no : Path B (r0 (\nat 100) (\nat 7000)) tt × (Path B (r1 (\nat 90) (\nat 7000)) ff × Path B (r1 (\nat 100) (\nat 7000)) tt)
+no = record {0 = ⟨_⟩ tt; 1 = record {0 = ⟨_⟩ ff; 1 = ⟨_⟩ tt}}
+
+-- A closure that names a sealed constant changes under the symbol, also where code holds it as a constant.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+axiom k : B → B → B
+
+mk : B → Bx (B → B)
+mk = λ a. bx (λ y. elim B {0} (λ _. B) c a a)
+
+run : (x : B) → N → Bx (B → B)
+run = λ x n. elim N {0} (λ _. Bx (B → B)) (elim B {0} (λ _. Bx (B → B)) (mk tt) (mk ff) x) (λ _ r. r) n
+
+yes : [Υ υa] → U
+yes = let v : Bx (B → B) = run tt (\nat 7000) in let p : Path (Bx (B → B)) v (bx (λ y. c)) = ⟨_⟩ bx (λ y. c) in let h : [Υ υa] → Path B (elim Bx {0} (B → B) (λ _. B) (λ g. g ff) v) tt = λ [Υ υa]. ⟨_⟩ tt in λ [Υ υa]. record {}
+
+no : [Υ υa] → U
+no = let v : Bx (B → B) = run tt (\nat 7000) in let p : Path (Bx (B → B)) v (bx (λ y. c)) = ⟨_⟩ bx (λ y. c) in let h : [Υ υa] → Path B (elim Bx {0} (B → B) (λ _. B) (λ g. g ff) v) ff = λ [Υ υa]. ⟨_⟩ ff in λ [Υ υa]. record {}
+
+-- The same of a closure over a slot.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+run : (x : B) → N → Bx (B → B)
+run = λ x n. elim N {0} (λ _. Bx (B → B)) (bx (λ y. elim B {0} (λ _. B) c x x)) (λ _ r. r) n
+
+yes : [Υ υa] → U
+yes = let v : Bx (B → B) = run tt (\nat 7000) in let p : Path (Bx (B → B)) v (bx (λ y. c)) = ⟨_⟩ bx (λ y. c) in let h : [Υ υa] → Path B (elim Bx {0} (B → B) (λ _. B) (λ g. g ff) v) tt = λ [Υ υa]. ⟨_⟩ tt in λ [Υ υa]. record {}
+
+no : [Υ υa] → U
+no = let v : Bx (B → B) = run tt (\nat 7000) in let p : Path (Bx (B → B)) v (bx (λ y. c)) = ⟨_⟩ bx (λ y. c) in let h : [Υ υa] → Path B (elim Bx {0} (B → B) (λ _. B) (λ g. g ff) v) ff = λ [Υ υa]. ⟨_⟩ ff in λ [Υ υa]. record {}
+
+-- The same of an argument that waits.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+run : (g : B → B) → N → Bx B
+run = λ g n. elim N {0} (λ _. Bx B) (bx (g c)) (λ _ r. r) n
+
+yes : [Υ υa] → U
+yes = let v : Bx B = run (λ z. z) (\nat 7000) in let p : Path U (elim Bx {0} B (λ _. U) (λ _. record {}) v) (record {}) = ⟨_⟩ record {} in let o : Path B (elim Bx {0} B (λ _. B) (λ _. tt) v) tt = ⟨_⟩ tt in let h : [Υ υa] → Path (Bx B) v (bx tt) = λ [Υ υa]. ⟨_⟩ bx tt in λ [Υ υa]. record {}
+
+no : [Υ υa] → U
+no = let v : Bx B = run (λ z. z) (\nat 7000) in let p : Path U (elim Bx {0} B (λ _. U) (λ _. record {}) v) (record {}) = ⟨_⟩ record {} in let o : Path B (elim Bx {0} B (λ _. B) (λ _. tt) v) tt = ⟨_⟩ tt in let h : [Υ υa] → Path (Bx B) v (bx ff) = λ [Υ υa]. ⟨_⟩ bx ff in λ [Υ υa]. record {}
+
+-- One text reads the field b of two record types, where it has two places.
+
+many : (A : Type 0) → (A → B) → (N → A) → N → B
+many = λ A g r n. elim N {0} (λ _. B) (g (r n)) (λ m h. elim B {0} (λ _. B) h h (g (r m))) n
+
+mk : N → B
+mk = λ n. elim N {0} (λ _. B) tt (λ _ _. tt) n
+
+yes : Path B (many {a : N; b : B} (λ r. r.b) (λ n. record {a = n; b = mk n}) (\nat 5000)) tt × Path B (many {b : B; a : B} (λ r. r.b) (λ n. record {b = ff; a = mk n}) (\nat 10)) ff
+yes = record {0 = ⟨_⟩ tt; 1 = ⟨_⟩ ff}
+
+no : Path B (many {a : N; b : B} (λ r. r.b) (λ n. record {a = n; b = mk n}) (\nat 5000)) tt × Path B (many {b : B; a : B} (λ r. r.b) (λ n. record {b = ff; a = mk n}) (\nat 10)) tt
+no = record {0 = ⟨_⟩ tt; 1 = ⟨_⟩ tt}
+
+-- The place of a field may be past 255.
+
+R : Type 0
+R = {g0 : B; g1 : B; g2 : B; g3 : B; g4 : B; g5 : B; g6 : B; g7 : B; g8 : B; g9 : B; g10 : B; g11 : B; g12 : B; g13 : B; g14 : B; g15 : B; g16 : B; g17 : B; g18 : B; g19 : B; g20 : B; g21 : B; g22 : B; g23 : B; g24 : B; g25 : B; g26 : B; g27 : B; g28 : B; g29 : B; g30 : B; g31 : B; g32 : B; g33 : B; g34 : B; g35 : B; g36 : B; g37 : B; g38 : B; g39 : B; g40 : B; g41 : B; g42 : B; g43 : B; g44 : B; g45 : B; g46 : B; g47 : B; g48 : B; g49 : B; g50 : B; g51 : B; g52 : B; g53 : B; g54 : B; g55 : B; g56 : B; g57 : B; g58 : B; g59 : B; g60 : B; g61 : B; g62 : B; g63 : B; g64 : B; g65 : B; g66 : B; g67 : B; g68 : B; g69 : B; g70 : B; g71 : B; g72 : B; g73 : B; g74 : B; g75 : B; g76 : B; g77 : B; g78 : B; g79 : B; g80 : B; g81 : B; g82 : B; g83 : B; g84 : B; g85 : B; g86 : B; g87 : B; g88 : B; g89 : B; g90 : B; g91 : B; g92 : B; g93 : B; g94 : B; g95 : B; g96 : B; g97 : B; g98 : B; g99 : B; g100 : B; g101 : B; g102 : B; g103 : B; g104 : B; g105 : B; g106 : B; g107 : B; g108 : B; g109 : B; g110 : B; g111 : B; g112 : B; g113 : B; g114 : B; g115 : B; g116 : B; g117 : B; g118 : B; g119 : B; g120 : B; g121 : B; g122 : B; g123 : B; g124 : B; g125 : B; g126 : B; g127 : B; g128 : B; g129 : B; g130 : B; g131 : B; g132 : B; g133 : B; g134 : B; g135 : B; g136 : B; g137 : B; g138 : B; g139 : B; g140 : B; g141 : B; g142 : B; g143 : B; g144 : B; g145 : B; g146 : B; g147 : B; g148 : B; g149 : B; g150 : B; g151 : B; g152 : B; g153 : B; g154 : B; g155 : B; g156 : B; g157 : B; g158 : B; g159 : B; g160 : B; g161 : B; g162 : B; g163 : B; g164 : B; g165 : B; g166 : B; g167 : B; g168 : B; g169 : B; g170 : B; g171 : B; g172 : B; g173 : B; g174 : B; g175 : B; g176 : B; g177 : B; g178 : B; g179 : B; g180 : B; g181 : B; g182 : B; g183 : B; g184 : B; g185 : B; g186 : B; g187 : B; g188 : B; g189 : B; g190 : B; g191 : B; g192 : B; g193 : B; g194 : B; g195 : B; g196 : B; g197 : B; g198 : B; g199 : B; g200 : B; g201 : B; g202 : B; g203 : B; g204 : B; g205 : B; g206 : B; g207 : B; g208 : B; g209 : B; g210 : B; g211 : B; g212 : B; g213 : B; g214 : B; g215 : B; g216 : B; g217 : B; g218 : B; g219 : B; g220 : B; g221 : B; g222 : B; g223 : B; g224 : B; g225 : B; g226 : B; g227 : B; g228 : B; g229 : B; g230 : B; g231 : B; g232 : B; g233 : B; g234 : B; g235 : B; g236 : B; g237 : B; g238 : B; g239 : B; g240 : B; g241 : B; g242 : B; g243 : B; g244 : B; g245 : B; g246 : B; g247 : B; g248 : B; g249 : B; g250 : B; g251 : B; g252 : B; g253 : B; g254 : B; g255 : B; g256 : B; g257 : B; g258 : B; g259 : B; last : B}
+
+get : R → N → B
+get = λ r n. elim N {0} (λ _. B) r.last (λ _ _. r.last) (elim B {0} (λ _. N) n (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus n n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) n) tt)
+
+run : R → N → N → N → B
+run = λ x s u n. elim N {0} (λ _. B) (elim B {0} (λ _. B) (get x u) (get x u) (get x s)) (λ _ r. r) n
+
+yes : Path B (run (record {g0 = tt; g1 = tt; g2 = tt; g3 = tt; g4 = tt; g5 = tt; g6 = tt; g7 = tt; g8 = tt; g9 = tt; g10 = tt; g11 = tt; g12 = tt; g13 = tt; g14 = tt; g15 = tt; g16 = tt; g17 = tt; g18 = tt; g19 = tt; g20 = tt; g21 = tt; g22 = tt; g23 = tt; g24 = tt; g25 = tt; g26 = tt; g27 = tt; g28 = tt; g29 = tt; g30 = tt; g31 = tt; g32 = tt; g33 = tt; g34 = tt; g35 = tt; g36 = tt; g37 = tt; g38 = tt; g39 = tt; g40 = tt; g41 = tt; g42 = tt; g43 = tt; g44 = tt; g45 = tt; g46 = tt; g47 = tt; g48 = tt; g49 = tt; g50 = tt; g51 = tt; g52 = tt; g53 = tt; g54 = tt; g55 = tt; g56 = tt; g57 = tt; g58 = tt; g59 = tt; g60 = tt; g61 = tt; g62 = tt; g63 = tt; g64 = tt; g65 = tt; g66 = tt; g67 = tt; g68 = tt; g69 = tt; g70 = tt; g71 = tt; g72 = tt; g73 = tt; g74 = tt; g75 = tt; g76 = tt; g77 = tt; g78 = tt; g79 = tt; g80 = tt; g81 = tt; g82 = tt; g83 = tt; g84 = tt; g85 = tt; g86 = tt; g87 = tt; g88 = tt; g89 = tt; g90 = tt; g91 = tt; g92 = tt; g93 = tt; g94 = tt; g95 = tt; g96 = tt; g97 = tt; g98 = tt; g99 = tt; g100 = tt; g101 = tt; g102 = tt; g103 = tt; g104 = tt; g105 = tt; g106 = tt; g107 = tt; g108 = tt; g109 = tt; g110 = tt; g111 = tt; g112 = tt; g113 = tt; g114 = tt; g115 = tt; g116 = tt; g117 = tt; g118 = tt; g119 = tt; g120 = tt; g121 = tt; g122 = tt; g123 = tt; g124 = tt; g125 = tt; g126 = tt; g127 = tt; g128 = tt; g129 = tt; g130 = tt; g131 = tt; g132 = tt; g133 = tt; g134 = tt; g135 = tt; g136 = tt; g137 = tt; g138 = tt; g139 = tt; g140 = tt; g141 = tt; g142 = tt; g143 = tt; g144 = tt; g145 = tt; g146 = tt; g147 = tt; g148 = tt; g149 = tt; g150 = tt; g151 = tt; g152 = tt; g153 = tt; g154 = tt; g155 = tt; g156 = tt; g157 = tt; g158 = tt; g159 = tt; g160 = tt; g161 = tt; g162 = tt; g163 = tt; g164 = tt; g165 = tt; g166 = tt; g167 = tt; g168 = tt; g169 = tt; g170 = tt; g171 = tt; g172 = tt; g173 = tt; g174 = tt; g175 = tt; g176 = tt; g177 = tt; g178 = tt; g179 = tt; g180 = tt; g181 = tt; g182 = tt; g183 = tt; g184 = tt; g185 = tt; g186 = tt; g187 = tt; g188 = tt; g189 = tt; g190 = tt; g191 = tt; g192 = tt; g193 = tt; g194 = tt; g195 = tt; g196 = tt; g197 = tt; g198 = tt; g199 = tt; g200 = tt; g201 = tt; g202 = tt; g203 = tt; g204 = tt; g205 = tt; g206 = tt; g207 = tt; g208 = tt; g209 = tt; g210 = tt; g211 = tt; g212 = tt; g213 = tt; g214 = tt; g215 = tt; g216 = tt; g217 = tt; g218 = tt; g219 = tt; g220 = tt; g221 = tt; g222 = tt; g223 = tt; g224 = tt; g225 = tt; g226 = tt; g227 = tt; g228 = tt; g229 = tt; g230 = tt; g231 = tt; g232 = tt; g233 = tt; g234 = tt; g235 = tt; g236 = tt; g237 = tt; g238 = tt; g239 = tt; g240 = tt; g241 = tt; g242 = tt; g243 = tt; g244 = tt; g245 = tt; g246 = tt; g247 = tt; g248 = tt; g249 = tt; g250 = tt; g251 = tt; g252 = tt; g253 = tt; g254 = tt; g255 = tt; g256 = tt; g257 = tt; g258 = tt; g259 = tt; last = ff}) (\nat 1) (\nat 2) (\nat 7000)) ff
+yes = ⟨_⟩ ff
+
+no : Path B (run (record {g0 = tt; g1 = tt; g2 = tt; g3 = tt; g4 = tt; g5 = tt; g6 = tt; g7 = tt; g8 = tt; g9 = tt; g10 = tt; g11 = tt; g12 = tt; g13 = tt; g14 = tt; g15 = tt; g16 = tt; g17 = tt; g18 = tt; g19 = tt; g20 = tt; g21 = tt; g22 = tt; g23 = tt; g24 = tt; g25 = tt; g26 = tt; g27 = tt; g28 = tt; g29 = tt; g30 = tt; g31 = tt; g32 = tt; g33 = tt; g34 = tt; g35 = tt; g36 = tt; g37 = tt; g38 = tt; g39 = tt; g40 = tt; g41 = tt; g42 = tt; g43 = tt; g44 = tt; g45 = tt; g46 = tt; g47 = tt; g48 = tt; g49 = tt; g50 = tt; g51 = tt; g52 = tt; g53 = tt; g54 = tt; g55 = tt; g56 = tt; g57 = tt; g58 = tt; g59 = tt; g60 = tt; g61 = tt; g62 = tt; g63 = tt; g64 = tt; g65 = tt; g66 = tt; g67 = tt; g68 = tt; g69 = tt; g70 = tt; g71 = tt; g72 = tt; g73 = tt; g74 = tt; g75 = tt; g76 = tt; g77 = tt; g78 = tt; g79 = tt; g80 = tt; g81 = tt; g82 = tt; g83 = tt; g84 = tt; g85 = tt; g86 = tt; g87 = tt; g88 = tt; g89 = tt; g90 = tt; g91 = tt; g92 = tt; g93 = tt; g94 = tt; g95 = tt; g96 = tt; g97 = tt; g98 = tt; g99 = tt; g100 = tt; g101 = tt; g102 = tt; g103 = tt; g104 = tt; g105 = tt; g106 = tt; g107 = tt; g108 = tt; g109 = tt; g110 = tt; g111 = tt; g112 = tt; g113 = tt; g114 = tt; g115 = tt; g116 = tt; g117 = tt; g118 = tt; g119 = tt; g120 = tt; g121 = tt; g122 = tt; g123 = tt; g124 = tt; g125 = tt; g126 = tt; g127 = tt; g128 = tt; g129 = tt; g130 = tt; g131 = tt; g132 = tt; g133 = tt; g134 = tt; g135 = tt; g136 = tt; g137 = tt; g138 = tt; g139 = tt; g140 = tt; g141 = tt; g142 = tt; g143 = tt; g144 = tt; g145 = tt; g146 = tt; g147 = tt; g148 = tt; g149 = tt; g150 = tt; g151 = tt; g152 = tt; g153 = tt; g154 = tt; g155 = tt; g156 = tt; g157 = tt; g158 = tt; g159 = tt; g160 = tt; g161 = tt; g162 = tt; g163 = tt; g164 = tt; g165 = tt; g166 = tt; g167 = tt; g168 = tt; g169 = tt; g170 = tt; g171 = tt; g172 = tt; g173 = tt; g174 = tt; g175 = tt; g176 = tt; g177 = tt; g178 = tt; g179 = tt; g180 = tt; g181 = tt; g182 = tt; g183 = tt; g184 = tt; g185 = tt; g186 = tt; g187 = tt; g188 = tt; g189 = tt; g190 = tt; g191 = tt; g192 = tt; g193 = tt; g194 = tt; g195 = tt; g196 = tt; g197 = tt; g198 = tt; g199 = tt; g200 = tt; g201 = tt; g202 = tt; g203 = tt; g204 = tt; g205 = tt; g206 = tt; g207 = tt; g208 = tt; g209 = tt; g210 = tt; g211 = tt; g212 = tt; g213 = tt; g214 = tt; g215 = tt; g216 = tt; g217 = tt; g218 = tt; g219 = tt; g220 = tt; g221 = tt; g222 = tt; g223 = tt; g224 = tt; g225 = tt; g226 = tt; g227 = tt; g228 = tt; g229 = tt; g230 = tt; g231 = tt; g232 = tt; g233 = tt; g234 = tt; g235 = tt; g236 = tt; g237 = tt; g238 = tt; g239 = tt; g240 = tt; g241 = tt; g242 = tt; g243 = tt; g244 = tt; g245 = tt; g246 = tt; g247 = tt; g248 = tt; g249 = tt; g250 = tt; g251 = tt; g252 = tt; g253 = tt; g254 = tt; g255 = tt; g256 = tt; g257 = tt; g258 = tt; g259 = tt; last = ff}) (\nat 1) (\nat 2) (\nat 7000)) tt
+no = ⟨_⟩ tt
+
+-- A hypothesis at a variable is the eliminator of its field's sort.
+
+data X | Y : Type 0 where
+  x0 : X
+  y0 : Y
+  ys : Y → Y
+
+run : (y : Y) → N → L
+run = λ y n. elim N {0} (λ _. L) (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) (ys (ys y)) nil) (λ _ r. r) n
+
+yes : (y : Y) → Path L (run y (\nat 7000)) (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y nil))))
+yes = λ y. ⟨_⟩ run y (\nat 7000)
+
+no : (y : Y) → Path L (run y (\nat 7000)) (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (elim Y {0} (λ _. L → L) (λ _. L → L) (λ a. a) (λ a. cons a) (λ _ r a. r (r a)) y (cons nil)))))
+no = λ y. ⟨_⟩ run y (\nat 7000)
+
+-- The same where the field is of the other sort.
+
+data X | Y : Type 0 where
+  x0 : X
+  xs : Y → X
+  ys : X → Y
+
+run : (y : X) → N → L
+run = λ y n. elim N {0} (λ _. L) (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) (xs (ys y)) nil) (λ _ r. r) n
+
+yes : (y : X) → Path L (run y (\nat 7000)) (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y nil))))
+yes = λ y. ⟨_⟩ run y (\nat 7000)
+
+no : (y : X) → Path L (run y (\nat 7000)) (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (elim X {0} (λ _. L → L) (λ _. L → L) (λ a. cons a) (λ _ r a. r (r a)) (λ _ r a. r (r a)) y (cons nil)))))
+no = λ y. ⟨_⟩ run y (\nat 7000)
+
+-- The same at indices.
+
+data Vc : B → Type 0 where
+  v0 : (b : B) → Vc b
+  vs : (b : B) → Vc (not b) → Vc b
+
+run : (y : Vc (not (not tt))) → N → L
+run = λ y n. elim N {0} (λ _. L) (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt (vs tt (vs (not tt) y)) nil) (λ _ r. r) n
+
+yes : (y : Vc (not (not tt))) → Path L (run y (\nat 7000)) (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y nil))))
+yes = λ y. ⟨_⟩ run y (\nat 7000)
+
+no : (y : Vc (not (not tt))) → Path L (run y (\nat 7000)) (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (elim Vc {0} (λ _ _. L → L) (λ _ a. cons a) (λ _ _ r a. r (r a)) tt y (cons nil)))))
+no = λ y. ⟨_⟩ run y (\nat 7000)
+
+-- Each hypothesis belongs to its own field.
+
+data T : Type 0 where
+  l : B → T
+  w : (B → T) → (B → T) → T
+
+e : T → B
+e = λ t. elim T {0} (λ _. B) (λ b. b) (λ _ h _ k. elim B {0} (λ _. B) (k tt) (k ff) (h tt)) t
+
+run : (x : T) → N → B
+run = λ x n. elim N {0} (λ _. B) (e x) (λ _ r. r) n
+
+yes : Path B (run (w (λ _. l tt) (λ b. l (not b))) (\nat 7000)) ff
+yes = ⟨_⟩ ff
+
+no : Path B (run (w (λ _. l tt) (λ b. l (not b))) (\nat 7000)) tt
+no = ⟨_⟩ tt
+
+-- A hypothesis at a variable keeps the indices of its field.
+
+data Vc : N → Type 0 where
+  v0 : Vc (\nat 0)
+  vs : (n : N) → Vc n → Vc (suc n)
+
+e : (n : N) → Vc n → Bx N
+e = λ n v. elim Vc {0} (λ _ _. Bx N) (bx (\nat 0)) (λ m _ h. bx (elim Bx {0} N (λ _. N) (λ z. z) h)) n v
+
+run : (m : N) → Vc (suc m) → N → Bx N
+run = λ m x n. elim N {0} (λ _. Bx N) (e (suc m) x) (λ _ r. r) n
+
+yes : (m : N) (y : Vc m) → Path (Bx N) (run m (vs m y) (\nat 7000)) (bx (elim Bx {0} N (λ _. N) (λ z. z) (e m y)))
+yes = λ m y. ⟨_⟩ run m (vs m y) (\nat 7000)
+
+no : (m : N) (y : Vc m) → Path (Bx N) (run m (vs m y) (\nat 7000)) (bx (elim Bx {0} N (λ _. N) (λ z. z) (bx (\nat 0))))
+no = λ m y. ⟨_⟩ run m (vs m y) (\nat 7000)
+
+-- A method uses its hypothesis under 70 further binders.
+
+e : L → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B
+e = λ l. elim L {0} (λ _. B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B) (λ a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 a31 a32 a33 a34 a35 a36 a37 a38 a39 a40 a41 a42 a43 a44 a45 a46 a47 a48 a49 a50 a51 a52 a53 a54 a55 a56 a57 a58 a59 a60 a61 a62 a63 a64 a65 a66 a67 a68 a69. a0) (λ _ h a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 a31 a32 a33 a34 a35 a36 a37 a38 a39 a40 a41 a42 a43 a44 a45 a46 a47 a48 a49 a50 a51 a52 a53 a54 a55 a56 a57 a58 a59 a60 a61 a62 a63 a64 a65 a66 a67 a68 a69. not (h a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 a31 a32 a33 a34 a35 a36 a37 a38 a39 a40 a41 a42 a43 a44 a45 a46 a47 a48 a49 a50 a51 a52 a53 a54 a55 a56 a57 a58 a59 a60 a61 a62 a63 a64 a65 a66 a67 a68 a69)) l
+
+run : (x : L) (y : B) → N → B
+run = λ x y n. elim N {0} (λ _. B) (e x y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y y) (λ _ r. r) n
+
+yes : Path B (run (cons nil) tt (\nat 7000)) ff
+yes = ⟨_⟩ ff
+
+no : Path B (run (cons nil) tt (\nat 7000)) tt
+no = ⟨_⟩ tt
+
+-- A let is handed on before it is the result.
+
+run : (B → B) → (Bx B → B) → B → N → B
+run = λ g k x n. elim N {0} (λ _. B) (let y : B = g (g x) in elim B {0} (λ _. B) y ff (k (bx y))) (λ _ r. r) n
+
+yes : Path B (run (λ a. not (not a)) (λ _. tt) tt (\nat 7000)) tt
+yes = ⟨_⟩ tt
+
+no : Path B (run (λ a. not (not a)) (λ _. tt) tt (\nat 7000)) ff
+no = ⟨_⟩ ff
+
+-- A closed composite is computed where a call forces it first.
+
+f : B → B → B
+f = λ a. elim B {0} (λ _. B → B) not idb a
+
+run : B → N → B
+run = λ x n. elim N {0} (λ _. B) (f (hcom 0 1 B [] tt) x) (λ _ r. r) n
+
+yes : Path B (run tt (\nat 7000)) ff
+yes = ⟨_⟩ ff
+
+no : Path B (run tt (\nat 7000)) tt
+no = ⟨_⟩ tt
+
+-- Arguments past the indices keep their order.
+
+data Z : B → B → Type 0 where
+  z0 : (b c : B) → Z b c
+  z1 : (b c : B) → Z b c → Z b c
+
+run : (e : (b c : B) → Z b c → N → N → N → N → N) (z : Z tt ff) (x : N) → N → N
+run = λ e z x n. elim N {0} (λ _. N) (e tt ff z x (\nat 2) (\nat 3) (\nat 4)) (λ _ r. r) n
+
+yes : Path N (run (elim Z {0} (λ _ _ _. N → N → N → N → N) (λ b c p q r s. plus (times (\nat 10) (plus (times (\nat 10) (plus (times (\nat 10) p) q)) r)) s) (λ _ _ _ h. h)) (z0 tt ff) (\nat 1) (\nat 7000)) (\nat 1234)
+yes = ⟨_⟩ \nat 1234
+
+no : Path N (run (elim Z {0} (λ _ _ _. N → N → N → N → N) (λ b c p q r s. plus (times (\nat 10) (plus (times (\nat 10) (plus (times (\nat 10) p) q)) r)) s) (λ _ _ _ h. h)) (z0 tt ff) (\nat 1) (\nat 7000)) (\nat 3434)
+no = ⟨_⟩ \nat 3434
+
+-- Cases that are short of their scrutinee are a function.
+
+data Z : B → B → Type 0 where
+  z0 : (b c : B) → Z b c
+  z1 : (b c : B) → Z b c → Z b c
+
+run : (e : (b c : B) → Z b c → B) (x : B) → N → Bx (Z tt ff → B)
+run = λ e x n. elim N {0} (λ _. Bx (Z tt ff → B)) (elim B {0} (λ _. Bx (Z tt ff → B)) (the ((Z tt ff → B) → Bx (Z tt ff → B)) (λ g. bx g) (e tt ff)) (bx (λ _. x)) x) (λ _ r. r) n
+
+yes : Path B (elim Bx {0} (Z tt ff → B) (λ _. B) (λ g. g (z1 tt ff (z0 tt ff))) (run (elim Z {0} (λ _ _ _. B) (λ b c. c) (λ _ _ _ r. not r)) tt (\nat 7000))) tt
+yes = ⟨_⟩ tt
+
+no : Path B (elim Bx {0} (Z tt ff → B) (λ _. B) (λ g. g (z1 tt ff (z0 tt ff))) (run (elim Z {0} (λ _ _ _. B) (λ b c. c) (λ _ _ _ r. not r)) tt (\nat 7000))) ff
+no = ⟨_⟩ ff
+
+-- The same as a result that is applied further.
+
+data Z : B → B → Type 0 where
+  z0 : (b c : B) → Z b c
+  z1 : (b c : B) → Z b c → Z b c
+
+run : (e : (b c : B) → Z b c → B) (x : B) → N → (Z tt ff → B)
+run = λ e x n. elim N {0} (λ _. (Z tt ff → B)) (e tt ff) (λ _ r. r) n
+
+yes : Path B (run (elim Z {0} (λ _ _ _. B) (λ b c. c) (λ _ _ _ r. not r)) tt (\nat 7000) (z1 tt ff (z0 tt ff))) tt
+yes = ⟨_⟩ tt
+
+no : Path B (run (elim Z {0} (λ _ _ _. B) (λ b c. c) (λ _ _ _ r. not r)) tt (\nat 7000) (z1 tt ff (z0 tt ff))) ff
+no = ⟨_⟩ ff
+
+-- A comparison at a variable is stuck.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (elim O {0} (λ _. N) (\nat 1) (\nat 2) (\nat 3) (compare x (\nat 5))) (λ _ r. r) n
+
+yes : (x : N) → Path N (run x (\nat 7000)) (elim O {0} (λ _. N) (\nat 1) (\nat 2) (\nat 3) (compare x (\nat 5)))
+yes = λ x. ⟨_⟩ elim O {0} (λ _. N) (\nat 1) (\nat 2) (\nat 3) (compare x (\nat 5))
+
+no : (x : N) → Path N (run x (\nat 7000)) ((\nat 1))
+no = λ x. ⟨_⟩ (\nat 1)
+
+-- A method that gives an operation keeps its arguments in order.
+
+m : {o : N → N → N} → N → N → N
+m = λ e. e.o
+
+run : (d : {o : N → N → N}) (x : N) → N → Bx N
+run = λ d x n. elim N {0} (λ _. Bx N) (elim B {0} (λ _. Bx N) (bx (m d x (\nat 2))) (bx x) (elim N {0} (λ _. B) tt (λ _ _. tt) (m d x x))) (λ _ r. r) n
+
+yes : Path (Bx N) (run (record {o = minus}) (\nat 9) (\nat 7000)) (bx (\nat 7))
+yes = ⟨_⟩ bx (\nat 7)
+
+no : Path (Bx N) (run (record {o = minus}) (\nat 9) (\nat 7000)) (bx (\nat 0))
+no = ⟨_⟩ bx (\nat 0)
+
+-- A call that gives an axiom at some arguments keeps them.
+
+sealed ax : Sub (B → N → N → N) [Υ υa ↦ λ _ a _. a]
+
+m : B → N → N → N
+m = λ e. ax e
+
+run : (x : N) → N → Bx N
+run = λ x n. elim N {0} (λ _. Bx N) (bx (m tt x x)) (λ _ r. r) n
+
+yes : (x : N) → Path N (m tt x x) (ax tt x x) × Path (Bx N) (run x (\nat 7000)) (bx (ax tt x x))
+yes = λ x. record {0 = ⟨_⟩ ax tt x x; 1 = ⟨_⟩ bx (ax tt x x)}
+
+no : (x : N) → Path N (m tt x x) (ax tt x x) × Path (Bx N) (run x (\nat 7000)) (bx (ax ff x x))
+no = λ x. record {0 = ⟨_⟩ ax tt x x; 1 = ⟨_⟩ bx (ax ff x x)}
+
+-- A call that gives a field of an axiom is no operation.
+
+sealed ar : Sub {o : N → N → N} [Υ υa ↦ record {o = λ a _. a}]
+
+m : B → N → N → N
+m = λ e. ar.o
+
+run : (x : N) (y : N) → N → Bx N
+run = λ x y n. elim N {0} (λ _. Bx N) (bx (m tt x y)) (λ _ r. r) n
+
+yes : (x y : N) → Path N (m tt x x) (ar.o x x) × Path (Bx N) (run x y (\nat 7000)) (bx (ar.o x y))
+yes = λ x y. record {0 = ⟨_⟩ ar.o x x; 1 = ⟨_⟩ bx (ar.o x y)}
+
+no : (x y : N) → Path N (m tt x x) (ar.o x x) × Path (Bx N) (run x y (\nat 7000)) (bx (ar.o y x))
+no = λ x y. record {0 = ⟨_⟩ ar.o x x; 1 = ⟨_⟩ bx (ar.o y x)}
+
+-- The quotient of a long numeral is forced where it is added.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (plus (div x (\nat 1180591620717411303424)) (\nat 1)) (λ _ r. r) n
+
+yes : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766888)
+yes = ⟨_⟩ \nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766888
+
+no : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766889)
+no = ⟨_⟩ \nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766889
+
+-- The same where a let names it.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (let q : N = div x (\nat 1180591620717411303424) in plus (mod q (\nat 8)) q) (λ _ r. r) n
+
+yes : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766894)
+yes = ⟨_⟩ \nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766894
+
+no : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766895)
+no = ⟨_⟩ \nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766895
+
+-- Its remainder by what is no power of two.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (mod (div x (\nat 1000000000)) (\nat 1000)) (λ _ r. r) n
+
+yes : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 272)
+yes = ⟨_⟩ \nat 272
+
+no : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 273)
+no = ⟨_⟩ \nat 273
+
+-- Long numerals are compared by value.
+
+c : N → N → N
+c = λ a b. elim O {0} (λ _. N) (\nat 1) (\nat 2) (\nat 3) (compare a (elim B {0} (λ _. N) b (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus b b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) tt))
+
+run : (x : N) (y : N) (s : N) → N → N
+run = λ x y s n. elim N {0} (λ _. N) (plus (times (\nat 0) (plus (c s (\nat 9)) (plus (c (\nat 9) s) (c s s)))) (c x y)) (λ _ r. r) n
+
+yes : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616250) (\nat 4) (\nat 7000)) (\nat 1)
+yes = ⟨_⟩ \nat 1
+
+no : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616250) (\nat 4) (\nat 7000)) (\nat 2)
+no = ⟨_⟩ \nat 2
+
+-- A function that a long run returns unfolds a sealed constant once its symbol holds, also where all that it captures is closed.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+mk : B → B → Bx (B → B)
+mk = λ a z. bx (λ y. elim B {0} (λ _. B) c a a)
+
+run : (x : B) → N → Bx (B → B)
+run = λ x n. elim N {0} (λ _. Bx (B → B)) (mk tt x) (λ _ r. r) n
+
+yes : [Υ υa] → U
+yes = let v : Bx (B → B) = run tt (\nat 7000) in let p : Path (Bx (B → B)) v (bx (λ y. c)) = ⟨_⟩ bx (λ y. c) in let h : [Υ υa] → Path B (elim Bx {0} (B → B) (λ _. B) (λ g. g ff) v) tt = λ [Υ υa]. ⟨_⟩ tt in λ [Υ υa]. record {}
+
+no : [Υ υa] → U
+no = let v : Bx (B → B) = run tt (\nat 7000) in let p : Path (Bx (B → B)) v (bx (λ y. c)) = ⟨_⟩ bx (λ y. c) in let h : [Υ υa] → Path B (elim Bx {0} (B → B) (λ _. B) (λ g. g ff) v) ff = λ [Υ υa]. ⟨_⟩ ff in λ [Υ υa]. record {}
+
+-- A let-bound partial application is the same function at each of its uses.
+
+run : (g : B → B → B) (x : B) → N → B
+run = λ g x n. elim N {0} (λ _. B) (let h : B → B = g x in elim B {0} (λ _. B) (h ff) (h ff) (h tt)) (λ _ r. r) n
+
+yes : Path B (run (λ a b. b) tt (\nat 7000)) ff
+yes = ⟨_⟩ ff
+
+no : Path B (run (λ a b. b) tt (\nat 7000)) tt
+no = ⟨_⟩ tt
+
+-- A quotient of a long numeral is a numeral wherever it is used, after its remainder was taken.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (let q : N = div x (\nat 1180591620717411303424) in elim N {0} (λ _. N) q (λ _ _. q) (mod q (\nat 8))) (λ _ r. r) n
+
+yes : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766887)
+yes = ⟨_⟩ \nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766887
+
+no : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 7000)) (\nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766888)
+no = ⟨_⟩ \nat 5872747697500778398629444563429379617057098550429505680851756705388596632513996678424523273205024547103285638242738669654750366253761567756896611436065722661423425482388486547885743289700326389249220184807165558289739036653439871442641714876731153960617817501294406757884974413439001893204283948182463441453494262320650399581792088766888
+
+-- compare orders long numerals by value, after short ones were compared at the same place.
+
+c : N → N → N
+c = λ a b. elim O {0} (λ _. N) (\nat 1) (\nat 2) (\nat 3) (compare a (elim B {0} (λ _. N) (b) (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus (plus b b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) b) tt))
+
+run : (x : N) (y : N) (s : N) → N → N
+run = λ x y s n. elim N {0} (λ _. N) (plus (times (\nat 0) (plus (c s (\nat 9)) (plus (c (\nat 9) s) (c s s)))) (c x y)) (λ _ r. r) n
+
+yes : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616250) (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 4) (\nat 7000)) (\nat 3)
+yes = ⟨_⟩ \nat 3
+
+no : Path N (run (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616250) (\nat 6933316722256889501243270035054617317131441484599852861651231094188457364439209085813870473832966342440273813299012232529049465491543916699306806935208247918877367933262578721403897336340838931303460230987697607627566243927526286929418528390774721282385474016031964189152148875755594499691276787846019565102537919126221646506678418775883216359004272415616249) (\nat 4) (\nat 7000)) (\nat 1)
+no = ⟨_⟩ \nat 1
+
+-- A method with fewer λs than fields and hypotheses is given its hypothesis.
+
+stepf : N → N
+stepf = λ r. plus r (\nat 1)
+
+run : (x : L) → N → N
+run = λ x n. elim N {0} (λ _. N) (elim L {0} (λ _. N) (\nat 0) (λ _. stepf) x) (λ _ r. r) n
+
+yes : Path N (run (cons (cons nil)) (\nat 7000)) (\nat 2)
+yes = ⟨_⟩ \nat 2
+
+no : Path N (run (cons (cons nil)) (\nat 7000)) (\nat 1)
+no = ⟨_⟩ \nat 1
+
+-- A closed partial application takes further arguments after those that it has.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (the ((N → N) → N) (λ g. g x) (minus (\nat 9))) (λ _ r. r) n
+
+yes : Path N (run (\nat 2) (\nat 7000)) (\nat 7)
+yes = ⟨_⟩ \nat 7
+
+no : Path N (run (\nat 2) (\nat 7000)) (\nat 0)
+no = ⟨_⟩ \nat 0
+
+-- A closed function is run under the symbols that hold.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+mkf : B → B → B
+mkf = λ a. elim B {0} (λ _. B → B) (λ y. elim B {0} (λ _. B) c y y) (λ _. c) a
+
+run : (x : B) → N → B
+run = λ x n. elim N {0} (λ _. B) (mkf tt x) (λ _ r. r) n
+
+yes : [Υ υa] → Path B (run tt (\nat 7000)) tt
+yes = λ [Υ υa]. ⟨_⟩ tt
+
+no : [Υ υa] → Path B (run tt (\nat 7000)) ff
+no = λ [Υ υa]. ⟨_⟩ ff
+
+-- A hypothesis that is stuck on a variable is the eliminator of the field's sort.
+
+data X | Y : Type 0 where
+  x0 : X
+  xs : Y → X
+  ys : X → Y
+
+run : (x : X) → N → B
+run = λ x n. elim N {0} (λ _. B) (elim X {0} (λ _. B) (λ _. B) tt (λ _ r. r) (λ _ r. r) x) (λ _ r. r) n
+
+yes : (y : Y) → Path B (run (xs (ys (xs y))) (\nat 7000)) (elim Y {0} (λ _. B) (λ _. B) tt (λ _ r. r) (λ _ r. r) y)
+yes = λ y. ⟨_⟩ elim Y {0} (λ _. B) (λ _. B) tt (λ _ r. r) (λ _ r. r) y
+
+no : (y : Y) → Path B (run (xs (ys (xs y))) (\nat 7000)) (tt)
+no = λ y. ⟨_⟩ tt
+
+-- The eliminator of ℕ at suc of a call gives the method that call's value.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (elim N {0} (λ _. N) (\nat 9) (λ m _. m) x) (λ _ r. r) n
+
+i : N → N
+i = λ a. a
+
+yes : Path N (run (suc (i (\nat 4))) (\nat 7000)) (\nat 4)
+yes = ⟨_⟩ \nat 4
+
+no : Path N (run (suc (i (\nat 4))) (\nat 7000)) (\nat 5)
+no = ⟨_⟩ \nat 5
+
+-- The same of the eliminator at suc of a call, many times at one place.
+
+p : N → N → N
+p = λ x n. elim N {0} (λ _. N) (\nat 9) (λ m _. m) x
+
+i : N → N
+i = λ a. a
+
+many : N → N
+many = λ n. elim N {0} (λ _. N) (\nat 0) (λ m r. plus r (p (suc (i m)) m)) n
+
+yes : Path N (many (\nat 3000)) (\nat 4498500)
+yes = ⟨_⟩ \nat 4498500
+
+no : Path N (many (\nat 3000)) (\nat 4501500)
+no = ⟨_⟩ \nat 4501500
+
+-- A stuck elimination keeps its further arguments in their order.
+
+axiom k : B → B → B
+
+run : (x : B) (a : B) (b : B) → N → B
+run = λ x a b n. elim N {0} (λ _. B) (elim B {0} (λ _. B → B → B) (λ u v. u) (λ u v. v) x a b) (λ _ r. r) n
+
+yes : (x a b : B) → Path B (run x a b (\nat 7000)) (elim B {0} (λ _. B → B → B) (λ u v. u) (λ u v. v) x a b)
+yes = λ x a b. ⟨_⟩ elim B {0} (λ _. B → B → B) (λ u v. u) (λ u v. v) x a b
+
+no : (x a b : B) → Path B (run x a b (\nat 7000)) (elim B {0} (λ _. B → B → B) (λ u v. u) (λ u v. v) x b a)
+no = λ x a b. ⟨_⟩ elim B {0} (λ _. B → B → B) (λ u v. u) (λ u v. v) x b a
+
+-- Each recursive field has its own hypothesis.
+
+data T : Type 0 where
+  l : B → T
+  c : T → T → T
+
+run : (x : T) → N → B
+run = λ x n. elim N {0} (λ _. B) (elim T {0} (λ _. B) (λ b. b) (λ _ h _ k. k) x) (λ _ r. r) n
+
+yes : Path B (run (c (l tt) (l ff)) (\nat 7000)) ff
+yes = ⟨_⟩ ff
+
+no : Path B (run (c (l tt) (l ff)) (\nat 7000)) tt
+no = ⟨_⟩ tt
+
+-- A reference in a polymorphic body is read at the caller's levels.
+
+u {γ} : B → Type (γ + 1)
+u = λ b. elim B {γ + 2} (λ _. Type (γ + 1)) (Type γ) (Type γ) b
+
+run {α} : B → N → Type (α + 1)
+run = λ x n. elim N {α + 2} (λ _. Type (α + 1)) (u {α} x) (λ _ r. r) n
+
+yes {β} : run {1} tt (\nat 7000)
+yes = Type 0
+
+no {β} : run {1} tt (\nat 7000)
+no = B
+
+-- A λ that is passed on keeps its levels.
+
+ap {γ} : (B → Type (γ + 1)) → N → Type (γ + 1)
+ap = λ g n. elim N {γ + 2} (λ _. Type (γ + 1)) (g tt) (λ _ r. r) n
+
+run {α} : B → N → Type (α + 1)
+run = λ x n. elim N {α + 2} (λ _. Type (α + 1)) (ap {α} (λ y. elim B {α + 2} (λ _. Type (α + 1)) (Type α) (Type α) x) (\nat 3)) (λ _ r. r) n
+
+yes {β} : run {1} tt (\nat 7000)
+yes = Type 0
+
+no {β} : run {1} tt (\nat 7000)
+no = B
+
+-- A λ that is passed on keeps the symbols that hold.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+ap : (B → B) → N → B
+ap = λ g n. elim N {0} (λ _. B) (g tt) (λ _ r. r) n
+
+run : (x : B) → N → B
+run = λ x n. elim N {0} (λ _. B) (ap (λ y. elim B {0} (λ _. B) c x x) (\nat 3)) (λ _ r. r) n
+
+yes : [Υ υa] → Path B (run tt (\nat 7000)) tt
+yes = λ [Υ υa]. ⟨_⟩ tt
+
+no : [Υ υa] → Path B (run tt (\nat 7000)) ff
+no = λ [Υ υa]. ⟨_⟩ ff
+
+-- A coe in a polymorphic body is read at its levels.
+
+data Bx2 {γ} (A : Type γ) : Type γ where
+  bx2 : A → Bx2 A
+
+run {α} : B → N → Type (α + 1)
+run = λ x n. elim N {α + 2} (λ _. Type (α + 1)) (elim Bx2 {α + 2 α + 2} (Type (α + 1)) (λ _. Type (α + 1)) (λ z. z) (elim B {α + 2} (λ _. Bx2 {α + 2} (Type (α + 1))) (bx2 (coe 0 1 (_. Type (α + 1)) (elim B {α + 2} (λ _. Type (α + 1)) (Type α) (Type α) x))) (bx2 (Type α)) x)) (λ _ r. r) n
+
+yes {β} : run {1} tt (\nat 7000)
+yes = Type 0
+
+no {β} : run {1} tt (\nat 7000)
+no = B
+
+-- An hcom is computed under the symbols that hold.
+
+sealed c : Sub B [Υ υa ↦ tt]
+
+run : (x : B) → N → B
+run = λ x n. elim N {0} (λ _. B) (hcom 0 1 B [] (elim B {0} (λ _. B) c x x)) (λ _ r. r) n
+
+yes : [Υ υa] → Path B (run tt (\nat 7000)) tt
+yes = λ [Υ υa]. ⟨_⟩ tt
+
+no : [Υ υa] → Path B (run tt (\nat 7000)) ff
+no = λ [Υ υa]. ⟨_⟩ ff
+
+-- A call that is put into a constructor keeps its levels.
+
+data Bx2 {γ} (A : Type γ) : Type γ where
+  bx2 : A → Bx2 A
+
+u {γ} : B → Type (γ + 1)
+u = λ b. elim B {γ + 2} (λ _. Type (γ + 1)) (Type γ) (Type γ) b
+
+open {γ} : Bx2 {γ + 2} (Type (γ + 1)) → N → Type (γ + 1)
+open = λ w n. elim N {γ + 2} (λ _. Type (γ + 1)) (elim Bx2 {γ + 2 γ + 2} (Type (γ + 1)) (λ _. Type (γ + 1)) (λ z. z) w) (λ _ r. r) n
+
+run {α} : B → N → Type (α + 1)
+run = λ x n. elim N {α + 2} (λ _. Type (α + 1)) (open {α} (bx2 (u {α} x)) (\nat 3)) (λ _ r. r) n
+
+yes {β} : run {1} tt (\nat 7000)
+yes = Type 0
+
+no {β} : run {1} tt (\nat 7000)
+no = B
+
+-- A call with more arguments than its body binds is read at its levels.
+
+D : Type 0
+D = {f : B → B}
+
+dT : D
+dT = record {f = λ _. tt}
+
+rc {α} : D → {f : B → Type (α + 1)}
+rc = λ d. record {f = λ _. Type α}
+
+mk {α} : D → B → Type (α + 1)
+mk = λ d. (rc {α} d).f
+
+t0 : B → Type 1
+t0 = λ x. mk {0} dT x
+
+t1 : B → Type 2
+t1 = λ x. mk {1} dT x
+
+yes : t0 tt × t1 tt
+yes = record {0 = B; 1 = Type 0}
+
+no : t0 tt × t1 tt
+no = record {0 = B; 1 = B}
+
+-- A function takes the arguments past its λs in their order.
+
+d : N → N → N → N
+d = λ c a b. minus a b
+
+many : (N → N → N → N) → N → N
+many = λ g n. elim N {0} (λ _. N) (\nat 0) (λ m r. plus r (g m m (\nat 1))) n
+
+yes : Path N (many (λ c. d c) (\nat 3000)) (\nat 4495501)
+yes = ⟨_⟩ \nat 4495501
+
+no : Path N (many (λ c. d c) (\nat 3000)) (\nat 1)
+no = ⟨_⟩ \nat 1
+
+-- A hypothesis that is applied inside an argument is the eliminator at its own field.
+
+len : L → N
+len = λ l. elim L {0} (λ _. N) (\nat 0) (λ _ r. plus r (\nat 1)) l
+
+data T : Type 0 where
+  l : T
+  c : T → T → T
+
+run : T → N → N
+run = λ x n. elim N {0} (λ _. N) (len (elim T {0} (λ _. L → L) (λ a. cons a) (λ _ h _ k a. h (k a)) x nil)) (λ _ r. r) n
+
+yes : Path N (run (c (c l l) l) (\nat 7000)) (\nat 3)
+yes = ⟨_⟩ \nat 3
+
+no : Path N (run (c (c l l) l) (\nat 7000)) (\nat 4)
+no = ⟨_⟩ \nat 4
+
+-- A seal under more than four symbols opens by its own face, not by another's.
+
+symbol p0
+
+symbol p1
+
+symbol p2
+
+symbol p3
+
+symbol p4
+
+symbol p5
+
+symbol p6
+
+symbol p7
+
+sealed c : Sub B [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ↦ tt]
+
+sealed d : Sub B [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p7 ↦ tt]
+
+yes : [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6] → Path B c tt × Path B d d
+yes = λ [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6]. record {0 = ⟨_⟩ tt; 1 = ⟨_⟩ d}
+
+no : [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6] → Path B c tt × Path B d tt
+no = λ [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6]. record {0 = ⟨_⟩ tt; 1 = ⟨_⟩ tt}
+
+-- It is shut again where one of them does not hold.
+
+symbol p0
+
+symbol p1
+
+symbol p2
+
+symbol p3
+
+symbol p4
+
+symbol p5
+
+symbol p6
+
+symbol p7
+
+sealed c : Sub B [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ↦ tt]
+
+yes : U
+yes = let h : [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6] → Path B c tt = λ [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6]. ⟨_⟩ tt in let g : [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p6] → Path B c c = λ [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p6]. ⟨_⟩ c in record {}
+
+no : U
+no = let h : [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6] → Path B c tt = λ [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p5 ∧ Υ p6]. ⟨_⟩ tt in let g : [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p6] → Path B c tt = λ [Υ p0 ∧ Υ p1 ∧ Υ p2 ∧ Υ p3 ∧ Υ p4 ∧ Υ p6]. ⟨_⟩ tt in record {}
+
+-- Code finds a variable among 200 that a function captures.
+
+many : (N → N) → N → N
+many = λ f n. elim N {0} (λ _. N) (\nat 0) (λ m r. plus r (f m)) n
+
+k : N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N
+k = λ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 x36 x37 x38 x39 x40 x41 x42 x43 x44 x45 x46 x47 x48 x49 x50 x51 x52 x53 x54 x55 x56 x57 x58 x59 x60 x61 x62 x63 x64 x65 x66 x67 x68 x69 x70 x71 x72 x73 x74 x75 x76 x77 x78 x79 x80 x81 x82 x83 x84 x85 x86 x87 x88 x89 x90 x91 x92 x93 x94 x95 x96 x97 x98 x99 x100 x101 x102 x103 x104 x105 x106 x107 x108 x109 x110 x111 x112 x113 x114 x115 x116 x117 x118 x119 x120 x121 x122 x123 x124 x125 x126 x127 x128 x129 x130 x131 x132 x133 x134 x135 x136 x137 x138 x139 x140 x141 x142 x143 x144 x145 x146 x147 x148 x149 x150 x151 x152 x153 x154 x155 x156 x157 x158 x159 x160 x161 x162 x163 x164 x165 x166 x167 x168 x169 x170 x171 x172 x173 x174 x175 x176 x177 x178 x179 x180 x181 x182 x183 x184 x185 x186 x187 x188 x189 x190 x191 x192 x193 x194 x195 x196 x197 x198 x199. many (λ m. elim N {0} (λ _. N) (plus (plus (plus (plus (plus (plus (plus (x0) (plus (x1) (x2))) (plus (x3) (plus (x4) (x5)))) (plus (plus (x6) (plus (x7) (x8))) (plus (x9) (plus (x10) (x11))))) (plus (plus (plus (x12) (plus (x13) (x14))) (plus (x15) (plus (x16) (x17)))) (plus (plus (x18) (plus (x19) (x20))) (plus (plus (x21) (x22)) (plus (x23) (x24)))))) (plus (plus (plus (plus (x25) (plus (x26) (x27))) (plus (x28) (plus (x29) (x30)))) (plus (plus (x31) (plus (x32) (x33))) (plus (x34) (plus (x35) (x36))))) (plus (plus (plus (x37) (plus (x38) (x39))) (plus (x40) (plus (x41) (x42)))) (plus (plus (x43) (plus (x44) (x45))) (plus (plus (x46) (x47)) (plus (x48) (x49))))))) (plus (plus (plus (plus (plus (x50) (plus (x51) (x52))) (plus (x53) (plus (x54) (x55)))) (plus (plus (x56) (plus (x57) (x58))) (plus (x59) (plus (x60) (x61))))) (plus (plus (plus (x62) (plus (x63) (x64))) (plus (x65) (plus (x66) (x67)))) (plus (plus (x68) (plus (x69) (x70))) (plus (plus (x71) (x72)) (plus (x73) (x74)))))) (plus (plus (plus (plus (x75) (plus (x76) (x77))) (plus (x78) (plus (x79) (x80)))) (plus (plus (x81) (plus (x82) (x83))) (plus (x84) (plus (x85) (x86))))) (plus (plus (plus (x87) (plus (x88) (x89))) (plus (x90) (plus (x91) (x92)))) (plus (plus (x93) (plus (x94) (x95))) (plus (plus (x96) (x97)) (plus (x98) (x99)))))))) (plus (plus (plus (plus (plus (plus (x100) (plus (x101) (x102))) (plus (x103) (plus (x104) (x105)))) (plus (plus (x106) (plus (x107) (x108))) (plus (x109) (plus (x110) (x111))))) (plus (plus (plus (x112) (plus (x113) (x114))) (plus (x115) (plus (x116) (x117)))) (plus (plus (x118) (plus (x119) (x120))) (plus (plus (x121) (x122)) (plus (x123) (x124)))))) (plus (plus (plus (plus (x125) (plus (x126) (x127))) (plus (x128) (plus (x129) (x130)))) (plus (plus (x131) (plus (x132) (x133))) (plus (x134) (plus (x135) (x136))))) (plus (plus (plus (x137) (plus (x138) (x139))) (plus (x140) (plus (x141) (x142)))) (plus (plus (x143) (plus (x144) (x145))) (plus (plus (x146) (x147)) (plus (x148) (x149))))))) (plus (plus (plus (plus (plus (x150) (plus (x151) (x152))) (plus (x153) (plus (x154) (x155)))) (plus (plus (x156) (plus (x157) (x158))) (plus (x159) (plus (x160) (x161))))) (plus (plus (plus (x162) (plus (x163) (x164))) (plus (x165) (plus (x166) (x167)))) (plus (plus (x168) (plus (x169) (x170))) (plus (plus (x171) (x172)) (plus (x173) (x174)))))) (plus (plus (plus (plus (x175) (plus (x176) (x177))) (plus (x178) (plus (x179) (x180)))) (plus (plus (x181) (plus (x182) (x183))) (plus (x184) (plus (x185) (x186))))) (plus (plus (plus (x187) (plus (x188) (x189))) (plus (x190) (plus (x191) (x192)))) (plus (plus (x193) (plus (x194) (x195))) (plus (plus (x196) (x197)) (plus (x198) (x199))))))))) (λ _ _. x70) m) (\nat 3000)
+
+yes : Path N (k (\nat 0) (\nat 1) (\nat 2) (\nat 3) (\nat 4) (\nat 5) (\nat 6) (\nat 7) (\nat 8) (\nat 9) (\nat 10) (\nat 11) (\nat 12) (\nat 13) (\nat 14) (\nat 15) (\nat 16) (\nat 17) (\nat 18) (\nat 19) (\nat 20) (\nat 21) (\nat 22) (\nat 23) (\nat 24) (\nat 25) (\nat 26) (\nat 27) (\nat 28) (\nat 29) (\nat 30) (\nat 31) (\nat 32) (\nat 33) (\nat 34) (\nat 35) (\nat 36) (\nat 37) (\nat 38) (\nat 39) (\nat 40) (\nat 41) (\nat 42) (\nat 43) (\nat 44) (\nat 45) (\nat 46) (\nat 47) (\nat 48) (\nat 49) (\nat 50) (\nat 51) (\nat 52) (\nat 53) (\nat 54) (\nat 55) (\nat 56) (\nat 57) (\nat 58) (\nat 59) (\nat 60) (\nat 61) (\nat 62) (\nat 63) (\nat 64) (\nat 65) (\nat 66) (\nat 67) (\nat 68) (\nat 69) (\nat 70) (\nat 71) (\nat 72) (\nat 73) (\nat 74) (\nat 75) (\nat 76) (\nat 77) (\nat 78) (\nat 79) (\nat 80) (\nat 81) (\nat 82) (\nat 83) (\nat 84) (\nat 85) (\nat 86) (\nat 87) (\nat 88) (\nat 89) (\nat 90) (\nat 91) (\nat 92) (\nat 93) (\nat 94) (\nat 95) (\nat 96) (\nat 97) (\nat 98) (\nat 99) (\nat 100) (\nat 101) (\nat 102) (\nat 103) (\nat 104) (\nat 105) (\nat 106) (\nat 107) (\nat 108) (\nat 109) (\nat 110) (\nat 111) (\nat 112) (\nat 113) (\nat 114) (\nat 115) (\nat 116) (\nat 117) (\nat 118) (\nat 119) (\nat 120) (\nat 121) (\nat 122) (\nat 123) (\nat 124) (\nat 125) (\nat 126) (\nat 127) (\nat 128) (\nat 129) (\nat 130) (\nat 131) (\nat 132) (\nat 133) (\nat 134) (\nat 135) (\nat 136) (\nat 137) (\nat 138) (\nat 139) (\nat 140) (\nat 141) (\nat 142) (\nat 143) (\nat 144) (\nat 145) (\nat 146) (\nat 147) (\nat 148) (\nat 149) (\nat 150) (\nat 151) (\nat 152) (\nat 153) (\nat 154) (\nat 155) (\nat 156) (\nat 157) (\nat 158) (\nat 159) (\nat 160) (\nat 161) (\nat 162) (\nat 163) (\nat 164) (\nat 165) (\nat 166) (\nat 167) (\nat 168) (\nat 169) (\nat 170) (\nat 171) (\nat 172) (\nat 173) (\nat 174) (\nat 175) (\nat 176) (\nat 177) (\nat 178) (\nat 179) (\nat 180) (\nat 181) (\nat 182) (\nat 183) (\nat 184) (\nat 185) (\nat 186) (\nat 187) (\nat 188) (\nat 189) (\nat 190) (\nat 191) (\nat 192) (\nat 193) (\nat 194) (\nat 195) (\nat 196) (\nat 197) (\nat 198) (\nat 199)) (\nat 229830)
+yes = ⟨_⟩ \nat 229830
+
+no : Path N (k (\nat 0) (\nat 1) (\nat 2) (\nat 3) (\nat 4) (\nat 5) (\nat 6) (\nat 7) (\nat 8) (\nat 9) (\nat 10) (\nat 11) (\nat 12) (\nat 13) (\nat 14) (\nat 15) (\nat 16) (\nat 17) (\nat 18) (\nat 19) (\nat 20) (\nat 21) (\nat 22) (\nat 23) (\nat 24) (\nat 25) (\nat 26) (\nat 27) (\nat 28) (\nat 29) (\nat 30) (\nat 31) (\nat 32) (\nat 33) (\nat 34) (\nat 35) (\nat 36) (\nat 37) (\nat 38) (\nat 39) (\nat 40) (\nat 41) (\nat 42) (\nat 43) (\nat 44) (\nat 45) (\nat 46) (\nat 47) (\nat 48) (\nat 49) (\nat 50) (\nat 51) (\nat 52) (\nat 53) (\nat 54) (\nat 55) (\nat 56) (\nat 57) (\nat 58) (\nat 59) (\nat 60) (\nat 61) (\nat 62) (\nat 63) (\nat 64) (\nat 65) (\nat 66) (\nat 67) (\nat 68) (\nat 69) (\nat 70) (\nat 71) (\nat 72) (\nat 73) (\nat 74) (\nat 75) (\nat 76) (\nat 77) (\nat 78) (\nat 79) (\nat 80) (\nat 81) (\nat 82) (\nat 83) (\nat 84) (\nat 85) (\nat 86) (\nat 87) (\nat 88) (\nat 89) (\nat 90) (\nat 91) (\nat 92) (\nat 93) (\nat 94) (\nat 95) (\nat 96) (\nat 97) (\nat 98) (\nat 99) (\nat 100) (\nat 101) (\nat 102) (\nat 103) (\nat 104) (\nat 105) (\nat 106) (\nat 107) (\nat 108) (\nat 109) (\nat 110) (\nat 111) (\nat 112) (\nat 113) (\nat 114) (\nat 115) (\nat 116) (\nat 117) (\nat 118) (\nat 119) (\nat 120) (\nat 121) (\nat 122) (\nat 123) (\nat 124) (\nat 125) (\nat 126) (\nat 127) (\nat 128) (\nat 129) (\nat 130) (\nat 131) (\nat 132) (\nat 133) (\nat 134) (\nat 135) (\nat 136) (\nat 137) (\nat 138) (\nat 139) (\nat 140) (\nat 141) (\nat 142) (\nat 143) (\nat 144) (\nat 145) (\nat 146) (\nat 147) (\nat 148) (\nat 149) (\nat 150) (\nat 151) (\nat 152) (\nat 153) (\nat 154) (\nat 155) (\nat 156) (\nat 157) (\nat 158) (\nat 159) (\nat 160) (\nat 161) (\nat 162) (\nat 163) (\nat 164) (\nat 165) (\nat 166) (\nat 167) (\nat 168) (\nat 169) (\nat 170) (\nat 171) (\nat 172) (\nat 173) (\nat 174) (\nat 175) (\nat 176) (\nat 177) (\nat 178) (\nat 179) (\nat 180) (\nat 181) (\nat 182) (\nat 183) (\nat 184) (\nat 185) (\nat 186) (\nat 187) (\nat 188) (\nat 189) (\nat 190) (\nat 191) (\nat 192) (\nat 193) (\nat 194) (\nat 195) (\nat 196) (\nat 197) (\nat 198) (\nat 199)) (\nat 229831)
+no = ⟨_⟩ \nat 229831
+
+-- What a call came to under the symbol opens no seal outside it.
+
+data Pr : Type 0 where
+  mk : B → B → Pr
+
+d0 : B
+d0 = tt
+
+sealed se : Sub B [Υ υa ↦ d0]
+
+g : B
+g = se
+
+yes : (P : Pr → Type 0) → let F : B → B → Pr = elim L {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x tt) (mk x ff) x) (mk x x) y) (λ _ h y x. h y x) (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ([Υ υa] → P (mk tt tt) → P (F tt g)) → B) → (Q : B → Type 0) → Q (K (λ [Υ υa]. λ v. v)) → P (F tt tt) → P (mk tt tt)
+yes = λ P K Q u w. w
+
+no : (P : Pr → Type 0) → let F : B → B → Pr = elim L {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x tt) (mk x ff) x) (mk x x) y) (λ _ h y x. h y x) (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ([Υ υa] → P (mk tt tt) → P (F tt g)) → B) → (Q : B → Type 0) → Q (K (λ [Υ υa]. λ v. v)) → P (F tt tt) → P (mk g tt)
+no = λ P K Q u w. w
+
+-- What a call came to at one variable is not its value at another of that depth.
+
+data Pr : Type 0 where
+  mk : B → B → Pr
+
+d0 : B
+d0 = tt
+
+g : Ext (i. B) [] → B
+g = λ l. l @ 0
+
+yes : (P : Pr → Type 0) → (w : B) → let F : B → B → Pr = elim L {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x tt) (mk x ff) x) (mk d0 w) y) (λ _ h y x. h y x) (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ((x : Path B tt tt) → P (mk tt tt) → P (F tt (g (⟨i⟩ x @ i)))) → B) → (Q : B → Type 0) → Q (K (λ x v. v)) → (x : Path B tt tt) → P (F tt tt) → P (mk (g (⟨i⟩ x @ i)) tt)
+yes = λ P w K Q u x v. v
+
+no : (P : Pr → Type 0) → (w : B) → let F : B → B → Pr = elim L {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x tt) (mk x ff) x) (mk d0 w) y) (λ _ h y x. h y x) (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ((x : Path B tt tt) → P (mk tt tt) → P (F tt (g (⟨i⟩ x @ i)))) → B) → (Q : B → Type 0) → Q (K (λ x v. v)) → (x : Path B ff ff) → P (F tt tt) → P (mk (g (⟨i⟩ x @ i)) tt)
+no = λ P w K Q u x v. v
+
+-- An argument that has come to data before the call gives way in the frame as in the key.
+
+data Pr : Type 0 where
+  mk : B → B → Pr
+
+d0 : B
+d0 = tt
+
+sealed se : Sub B [Υ υa ↦ d0]
+
+g : B
+g = se
+
+yes : (P : Pr → Type 0) → let F : B → B → Pr = elim L {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (mk x tt) (mk x x) y) (λ _ h y x. elim B {0} (λ _. Pr) (h y x) (h y x) x) (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : (P (mk ff tt) → P (F tt ff)) → ([Υ υa] → P (mk tt tt) → P (F tt g)) → B) → (Q : B → Type 0) → Q (K (λ v. v) (λ [Υ υa]. λ v. v)) → P (F tt tt) → P (mk tt tt)
+yes = λ P K Q u w. w
+
+no : (P : Pr → Type 0) → let F : B → B → Pr = elim L {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (mk x tt) (mk x x) y) (λ _ h y x. elim B {0} (λ _. Pr) (h y x) (h y x) x) (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons (cons nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : (P (mk ff tt) → P (F tt ff)) → ([Υ υa] → P (mk tt tt) → P (F tt g)) → B) → (Q : B → Type 0) → Q (K (λ v. v) (λ [Υ υa]. λ v. v)) → P (F tt tt) → P (mk g tt)
+no = λ P K Q u w. w
+
+-- A head form that names a variable is not carried over a face to a call that names it no more.
+
+data Pr : Type 0 where
+  mk : B → B → Pr
+
+g : Ext (i. B) [] → B
+g = λ l. l @ 0
+
+F : Path B tt tt → B → Pr
+F = λ a w. mk (a @ 0) tt
+
+yes : (P : Pr → Type 0) → (w : B) → (x : Path B tt tt) → P (F (⟨_⟩ tt) w) → P (mk (g (⟨j⟩ x @ j)) tt)
+yes = λ P w. let junk : (z : B) → (y : Path B tt tt) → (p : Path (Path B (g (⟨j⟩ y @ j)) tt) (⟨_⟩ tt) (⟨_⟩ tt)) → (i : 𝕀) → B = λ z y p (i : 𝕀). let v : Pr = F (p @ i) w in let e : P v → P (mk tt tt) = λ c. c in let h : [i = 0] → P v → P v = λ [i = 0]. λ c. c in tt in λ x c. c
+
+no : (P : Pr → Type 0) → (w : B) → (x : Path B ff ff) → P (F (⟨_⟩ tt) w) → P (mk (g (⟨j⟩ x @ j)) tt)
+no = λ P w. let junk : (z : B) → (y : Path B tt tt) → (p : Path (Path B (g (⟨j⟩ y @ j)) tt) (⟨_⟩ tt) (⟨_⟩ tt)) → (i : 𝕀) → B = λ z y p (i : 𝕀). let v : Pr = F (p @ i) w in let e : P v → P (mk tt tt) = λ c. c in let h : [i = 0] → P v → P v = λ [i = 0]. λ c. c in tt in λ x c. c
+
+-- Functions that are equal at one type are not taken for equal at another.
+
+data Pr (A : Type 0) : Type 0 where
+  mk : Bx A → B → Pr A
+
+data Eq (A : Type 0) (a : A) : (b : A) → Type 0 where
+  refl : Eq A a a
+
+d0 : B
+d0 = tt
+
+U3 : Type 0
+U3 = U → U → U
+
+B3 : Type 0
+B3 = B → B → B
+
+g : Bx U3
+g = bx (λ a b. a)
+
+ev : N → B
+ev = λ n. elim N {0} (λ _. B) tt (λ _ h. h) n
+
+T : (A : Type 0) → Bx A → Pr A → Type 0
+T = λ A y p. elim Pr {1} A (λ _. Type 0) (λ x _. Eq (Bx A) y x) p
+
+yes : Eq (Bx B3) (bx (λ a b. b)) (bx (λ a b. b))
+yes = let w : Eq B tt (ev (\nat 16384)) = refl in let F : (Pr U3 → Pr U3) → Bx U3 → Pr U3 = λ k x. k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (mk x d0)))))))))))))))))))))))))))))))))))))))) in let k : Pr U3 → Pr U3 = λ r. r in let F2 : (Pr B3 → Pr B3) → Bx B3 → Pr B3 = λ k x. k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (mk x d0)))))))))))))))))))))))))))))))))))))))) in let k2 : Pr B3 → Pr B3 = λ r. r in let e0 : Eq (Bx U3) (bx (λ a b. record {})) g = refl in let p0 : T U3 (bx (λ a b. b)) (F k (bx (λ a b. record {}))) = refl in let p1 : T U3 (bx (λ a b. b)) (F k (bx (λ a b. b))) = refl in let e1 : T U3 (bx (λ a b. b)) (F k g) = refl in the (T B3 (bx (λ a b. b)) (F2 k2 (bx (λ a b. b)))) refl
+
+no : Eq (Bx B3) (bx (λ a b. b)) (bx (λ a b. a))
+no = let w : Eq B tt (ev (\nat 16384)) = refl in let F : (Pr U3 → Pr U3) → Bx U3 → Pr U3 = λ k x. k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (mk x d0)))))))))))))))))))))))))))))))))))))))) in let k : Pr U3 → Pr U3 = λ r. r in let F2 : (Pr B3 → Pr B3) → Bx B3 → Pr B3 = λ k x. k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (k (mk x d0)))))))))))))))))))))))))))))))))))))))) in let k2 : Pr B3 → Pr B3 = λ r. r in let e0 : Eq (Bx U3) (bx (λ a b. record {})) g = refl in let p0 : T U3 (bx (λ a b. b)) (F k (bx (λ a b. record {}))) = refl in let p1 : T U3 (bx (λ a b. b)) (F k (bx (λ a b. b))) = refl in let e1 : T U3 (bx (λ a b. b)) (F k g) = refl in the (T B3 (bx (λ a b. b)) (F2 k2 (bx (λ a b. a)))) refl
+
+-- A hypothesis that code makes has the sort of its field: the first of two, where the second is stuck.
+
+data T | F : Type 0 where
+  leaf : T
+  wrap : T → T
+  two : T → T → T
+  node : F → T
+  end : F
+  again : F → F
+  pair : F → F → F
+  item : T → F → F
+
+Q : B → Type 0
+Q = λ e. Path B e e
+
+X : B → Type 0
+X = λ e. {p : Q e; w : B}
+
+cnt : N → N
+cnt = λ n. elim N {0} (λ _. N) (\nat 0) (λ _ r. plus r (\nat 2)) n
+
+agains : N → F → F
+agains = λ n x. elim N {0} (λ _. F) x (λ _ r. again r) n
+
+fF : F → X ff → X ff
+fF = λ s. elim F {0} (λ _. X tt → X tt) (λ _. X ff → X ff) (λ acc. acc) (λ a ha acc. ha acc) (λ a ha b hb acc. ha (hb acc)) (λ a ha acc. acc) (λ acc. the (X ff) (record {p = acc.p; w = acc.p @ 0})) (λ a ha acc. ha acc) (λ a ha b hb acc. ha (hb acc)) (λ a ha b hb acc. acc) s
+
+yes : (z : F) → (af : X ff) → Path B (fF (pair end z) af).w ff
+yes = λ z af. let wm : Path N (cnt (\nat 4000)) (\nat 8000) = ⟨_⟩ \nat 8000 in let u1 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 1) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u2 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 2) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u3 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 3) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u4 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 4) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in ⟨_⟩ ff
+
+no : (z : F) → (af : X ff) → Path B (fF (pair end z) af).w tt
+no = λ z af. let wm : Path N (cnt (\nat 4000)) (\nat 8000) = ⟨_⟩ \nat 8000 in let u1 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 1) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u2 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 2) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u3 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 3) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u4 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 4) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in ⟨_⟩ tt
+
+-- The same: the second of two is stuck.
+
+data T | F : Type 0 where
+  leaf : T
+  wrap : T → T
+  two : T → T → T
+  node : F → T
+  end : F
+  again : F → F
+  pair : F → F → F
+  item : T → F → F
+
+Q : B → Type 0
+Q = λ e. Path B e e
+
+X : B → Type 0
+X = λ e. {p : Q e; w : B}
+
+cnt : N → N
+cnt = λ n. elim N {0} (λ _. N) (\nat 0) (λ _ r. plus r (\nat 2)) n
+
+agains : N → F → F
+agains = λ n x. elim N {0} (λ _. F) x (λ _ r. again r) n
+
+fF : F → X ff → X ff
+fF = λ s. elim F {0} (λ _. X tt → X tt) (λ _. X ff → X ff) (λ acc. acc) (λ a ha acc. ha acc) (λ a ha b hb acc. ha (hb acc)) (λ a ha acc. acc) (λ acc. the (X ff) (record {p = acc.p; w = acc.p @ 0})) (λ a ha acc. ha acc) (λ a ha b hb acc. ha (hb acc)) (λ a ha b hb acc. acc) s
+
+yes : (z : F) → (af : X ff) → Path B (fF (pair (again end) z) af).w ff
+yes = λ z af. let wm : Path N (cnt (\nat 4000)) (\nat 8000) = ⟨_⟩ \nat 8000 in let u1 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 1) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u2 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 2) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u3 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 3) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u4 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 4) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in ⟨_⟩ ff
+
+no : (z : F) → (af : X ff) → Path B (fF (pair (again end) z) af).w tt
+no = λ z af. let wm : Path N (cnt (\nat 4000)) (\nat 8000) = ⟨_⟩ \nat 8000 in let u1 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 1) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u2 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 2) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u3 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 3) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u4 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 4) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in ⟨_⟩ tt
+
+-- A hypothesis that code unrolls has the sort of its field.
+
+data T | F : Type 0 where
+  leaf : T
+  wrap : T → T
+  two : T → T → T
+  node : F → T
+  end : F
+  again : F → F
+  pair : F → F → F
+  item : T → F → F
+
+Q : B → Type 0
+Q = λ e. Path B e e
+
+X : B → Type 0
+X = λ e. {p : Q e; w : B}
+
+cnt : N → N
+cnt = λ n. elim N {0} (λ _. N) (\nat 0) (λ _ r. plus r (\nat 2)) n
+
+agains : N → F → F
+agains = λ n x. elim N {0} (λ _. F) x (λ _ r. again r) n
+
+fF : F → X ff → X ff
+fF = λ s. elim F {0} (λ _. X tt → X tt) (λ _. X ff → X ff) (λ acc. acc) (λ a ha acc. ha acc) (λ a ha b hb acc. ha (hb acc)) (λ a ha acc. acc) (λ acc. the (X ff) (record {p = acc.p; w = acc.p @ 0})) (λ a ha acc. ha acc) (λ a ha b hb acc. ha (hb acc)) (λ a ha b hb acc. acc) s
+
+yes : (z : F) → (af : X ff) → Path B (fF (agains (\nat 30) (pair (again end) z)) af).w ff
+yes = λ z af. let wm : Path N (cnt (\nat 4000)) (\nat 8000) = ⟨_⟩ \nat 8000 in let u1 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 1) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u2 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 2) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u3 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 3) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u4 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 4) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in ⟨_⟩ ff
+
+no : (z : F) → (af : X ff) → Path B (fF (agains (\nat 30) (pair (again end) z)) af).w tt
+no = λ z af. let wm : Path N (cnt (\nat 4000)) (\nat 8000) = ⟨_⟩ \nat 8000 in let u1 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 1) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u2 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 2) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u3 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 3) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in let u4 : elim B {1} (λ _. Type 0) {} {} (fF (pair (agains (\nat 4) end) (again end)) (the (X ff) (record {p = ⟨_⟩ ff; w = tt}))).w → {} = λ x. x in ⟨_⟩ tt
+
+-- What was dropped above a goal that holds by its type is not remembered as equal.
+
+data LB : Type 0 where
+  nl : LB
+  cn : B → LB → LB
+
+K : B → B → B
+K = λ a b. a
+
+tA : N → Type 0 → Type 0
+tA = λ n x. elim N {1} (λ _. Type 0) x (λ _ r. r) n
+
+mkL : N → B → LB
+mkL = λ n b. elim N {0} (λ _. LB) (cn b nl) (λ _ r. cn tt r) n
+
+mkM : N → B → LB
+mkM = λ n b. elim N {0} (λ _. LB) (cn b nl) (λ _ r. cn (K tt b) r) n
+
+axiom sL : LB → B
+
+DL : LB → B
+DL = λ l. sL l
+
+axiom dn : (n : N) → B → tA n {}
+
+axiom seen : (n : N) → tA n {} → B → B
+
+yes : (x y : B) (P : B → Type 0) → P (let a : B = DL (mkL (\nat 20000) x) in seen (\nat 12000) (dn (\nat 12000) a) tt) → P (let a : B = DL (mkM (\nat 20000) y) in seen (\nat 12000) (dn (\nat 12000) a) tt)
+yes = λ x y P z. z
+
+no : (x y : B) (P : B → Type 0) → P (let a : B = DL (mkL (\nat 20000) x) in seen (\nat 12000) (dn (\nat 12000) a) a) → P (let a : B = DL (mkM (\nat 20000) y) in seen (\nat 12000) (dn (\nat 12000) a) a)
+no = λ x y P z. z
+
+-- A field at hand is the field of that label.
+
+mk : B → B → {c : B; u : B; v : B}
+mk = λ a b. record {c = tt; u = a; v = b}
+
+axiom h : B → B → B
+
+yes : (x y : B) (P : B → Type 0) → P (h (mk x y).c (mk x y).u) → P (h tt x)
+yes = λ x y P z. z
+
+no : (x y : B) (P : B → Type 0) → P (h (mk x y).c (mk x y).v) → P (h tt x)
+no = λ x y P z. z
+
+-- The remainder of a quotient of a quotient of a long numeral.
+
+run : (x : N) → N → N
+run = λ x n. elim N {0} (λ _. N) (mod (div (div x (\nat 8)) (\nat 8)) (\nat 1024)) (λ _ r. r) n
+
+yes : Path N (run (\nat 9657802140591758043812442031522928437371194636776843099838260055342219733688083412928987321682880332396927287242805644548901834234972280564072880735127568242460394336247761481999342991210220561304479523441956128812808859393388776484808811910915541232693035534590226711458043242074211993816993921587180335757972232760635320184916654001) (\nat 7000)) (\nat 734)
+yes = ⟨_⟩ \nat 734
+
+no : Path N (run (\nat 9657802140591758043812442031522928437371194636776843099838260055342219733688083412928987321682880332396927287242805644548901834234972280564072880735127568242460394336247761481999342991210220561304479523441956128812808859393388776484808811910915541232693035534590226711458043242074211993816993921587180335757972232760635320184916654001) (\nat 7000)) (\nat 735)
+no = ⟨_⟩ \nat 735

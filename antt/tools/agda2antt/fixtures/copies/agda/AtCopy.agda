@@ -1,20 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Applied at an argument that is itself a copy.
-module AtCopy where
+-- Applied at a λ: the original's parameter stands applied in a constructor's type.
+module AtLambda where
 
 open import Base
-import Param
-private module N = Param ℕ
-private module L = Param N.List
+open import ParamF (λ X → X)
 
-nested : L.List
-nested = (zero N.∷ N.[]) L.∷ L.[]
+w : Wrap
+w = wrap (suc zero)
 
-lengths : L.List → N.List
-lengths L.[]       = N.[]
-lengths (x L.∷ xs) = N.length x N.∷ lengths xs
-
-lengths-nested : N.length (lengths nested) ≡ suc zero
-lengths-nested = refl
+unwrap-w : unwrap w ≡ suc zero
+unwrap-w = refl

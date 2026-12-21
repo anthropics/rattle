@@ -1,16 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type that contains itself has to do so at its own levels
+ --> rings.rt:8:1
+  |
+8 | struct Swaps<level m, level n>(Option<Box<Swaps<n, m>>>);
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-struct Same<level m>(Option<Box<Other<m>>>);
+error: a type that contains itself has to do so at its own levels
+  --> rings.rt:10:1
+   |
+10 | struct Through<level m>(Option<Box<Plain>>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-struct Other<level n>(Same<n>);
-
-struct Swaps<level m, level n>(Option<Box<Swaps<n, m>>>);
-
-struct Through<level m>(Option<Box<Plain>>);
-
-struct Plain(Through<1>);
-
-fn main() -> u8 {
-    0
-}
+found 2 errors

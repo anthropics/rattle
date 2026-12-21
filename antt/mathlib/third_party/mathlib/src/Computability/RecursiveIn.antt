@@ -1,576 +1,823 @@
--- Copyright (c) 2025 Tanner Duve. All rights reserved.
+-- Copyright (c) 2019 Minchao Wu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Tanner Duve, Elan Roth
+-- Authors: Minchao Wu, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Oracle computability
+-- # Strong reducibility and degrees.
 --
--- This file defines oracle computability using partial recursive functions.
---
--- ## Main definitions
---
--- * `Nat.RecursiveIn O f`: A partial function `f : ℕ →∙ ℕ` is partial recursive given access to
---   oracles in the set `O`.
--- * `RecursiveIn O f`: Lifts `Nat.RecursiveIn` to partial functions between `Primcodable` types.
--- * `ComputableIn O f`: A total function `f : α → σ` is computable given access to oracles in `O`.
---
--- ## Main results
---
--- * `Nat.Partrec.recursive_in`: Every partial recursive function is recursive in any oracle set.
--- * `Partrec.iff_forall_RecursiveIn-singleton`: A function is partial recursive iff it is recursive
---   in every singleton oracle set.
--- * `RecursiveIn.empty_iff`: Being recursive in the empty set is equivalent to being
---   partial recursive.
--- * `RecursiveIn.mono`: Monotonicity of `RecursiveIn` with respect to oracle sets.
---
--- ## Implementation notes
---
--- The type of partial functions recursive in a set of oracles `O` is the smallest type containing
--- the constant zero, the successor, left and right projections, each oracle `g ∈ O`,
--- and is closed under pairing, composition, primitive recursion, and μ-recursion.
+-- This file defines the notions of computable many-one reduction and one-one
+-- reduction between sets, and shows that the corresponding degrees form a
+-- semilattice.
 --
 -- ## References
 --
--- * [Piergiorgio Odifreddi,
---   *Classical Recursion Theory: The Theory of Functions and Sets of Natural
---   Numbers*][odifreddi1989]
+-- * [Robert Soare, *Recursively enumerable sets and degrees*][soare1987]
 --
 -- ## Tags
 --
--- Computability, Oracle, Turing Degrees, Reducibility, Equivalence Relation
+-- computability, reducibility, reduction
 
-from mathlib.Computability.Partrec use Computable, Partrec, Partrecᵖ
+use mathlib.Basic.Denumerable.Denumerable
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Computability as Up
+from mathlib.Computability.Partrec use Computable, Computableᵖ
 from mathlib.Computability.Primrec.Basic use
-    Primcodable, Primcodable-of_denumerable, Primcodable-prod, Primcodable-sum,
-    Primcodable-to_encodable, Primrec, Primrec₂, Primrec₂ᵖ
-use mathlib.Core.Core.Sum
-from mathlib.Data.PFun use ◌→∙◌
-use mathlib.Data.PFun.PFun
-from mathlib.Data.Part use Part, Part-coded, Part-has_membership, Part-has_zero, Part-monad
-use mathlib.Data.Part.Part
-from mathlib.Instances.Parts.Data use coded_types, sets
-from mathlib.Logic.Encodable.Basic use Encodable-decode, Encodable-encode
-from mathlib.Prelude.Algebra use MulZeroClass-to_zero, Nat-mul_zero_class
+    Primcodable, Primcodable-bool, Primcodable-of_denumerable, Primcodable-prod, Primcodable-sum,
+    Primcodable-to_encodable, Primcodable-ulower
+from mathlib.Computability.Re use ComputablePred
+from mathlib.Control.Basic use Sum-monad
+use mathlib.Core.Core.Setoid
+use mathlib.Core.Core.Std
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Option
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Order use basics, orders, readings
+from mathlib.Logic.Encodable.Basic use Encodable-decode, Encodable-encode, ULower-coded
+use mathlib.Logic.Encodable.Basic.Encodable
+use mathlib.Order.Defs.PartialOrder.PartialOrder
+use mathlib.Order.Defs.Unbundled.IsTrans
 from mathlib.Prelude.Base use
-    Coded, El, El-mere, Mere, fun_ext, prf, refl, some, subst, suc, sym, unbox, Ω, ℕ, ∅, 𝟘, ◌↔◌,
-    ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟪◌⟫
+    Add, Coded, El, Le, Mere, code_of, dec, enc, enc_iff, eq-true, fun_ext, iff_by, in_all, in_and,
+    in_eq, law, logic, obtain, out_and, out_iff, propext, recode, refl, Ω, ℕ, ↔_trans, ⇑, ⇓, ∀ᵖ, ∃,
+    ∃ᵖ_elim, ∃ᵖ_intro, ∅, ◌+◌, ◌↔ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⟺◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Applicative-to_seq, Denumerable-nat, Monad-to_applicative, Nat-decidable_eq, Seq-seq, Set,
-    decide, id, ◌<$>⟨◌⟩◌, ◌>>=⟨◌⟩◌, ◌⊆◌, ｛◌｝ˢ
+    Denumerable, Denumerable-nat, Equiv-equiv_like-coe, Inhabited, Injective, Injectiveᵖ, IsTrans,
+    Nat-inhabited, PartialOrder, Quotient, Quotient-coded, SemilatticeSup, Set, Set-Unwrap-cast,
+    Set-has_empty_collection, Set-wrap-cast, default, id, inhabited_of_monad, set_of, true-and, ◌∘◌
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
 pub mod Computable where
-  pub from mathlib.Computability.Partrec.Computable use partrec
+  pub from mathlib.Computability.Partrec.Computable use
+      Option-get_d, comp, const, decode, encode, id, of_nat, snd, sum_cases_on, sum_inl, sum_inr,
+      to₂
+pub mod ComputablePred where
+  pub from mathlib.Computability.Re.ComputablePred use Computable-iff
+pub mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, injective, symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
-pub mod Nat where
-  pub from mathlib.Base.Data.Nat use rec
-  pub from mathlib.Computability.Partrec.Nat use Partrec, rfind
-  pub from mathlib.Computability.Partrec.Nat.Partrec use
-      comp as Partrec-comp, left as Partrec-left, pair as Partrec-pair, prec as Partrec-prec,
-      rfind as Partrec-rfind, right as Partrec-right, succ as Partrec-succ
-  pub from mathlib.Computability.Primrec.Basic.Nat use Primrec
-  pub from mathlib.Data.Nat.Pairing.Nat use pair, unpair
+pub mod Lean where
+  pub from mathlib.Core.Core.Lean use Equivalence
 
-  pub mod Partrec where
-    pub from mathlib.Computability.Partrec.Nat.Partrec use of_Primrec, rec, zero
+  pub mod Equivalence where
+    pub from mathlib.Core.Core.Lean.Equivalence use mk
 
-pub mod Partrec where
-  pub from mathlib.Computability.Partrec.Partrec use const', nat_iff, none, some
-
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use bind, ind
-  pub from mathlib.Base.Prop.Prf use map
-  pub from mathlib.Base.Mere.Prf use «open»
-
-pub mod Primrec where
+mod Primrec where
   pub from mathlib.Computability.Partrec.Primrec use to_comp
-  pub from mathlib.Computability.Primrec.Basic.Primrec use
-      const, fst, id, snd, succ, sum_inl, sum_inr, unpair
+  pub from mathlib.Computability.Primrec.Basic.Primrec use ULower-down, ULower-up
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use forall_mem-empty
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use coded
+  pub from mathlib.Data.Quot.Quotient use eq'', induction_on', mk''
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at, inr-at
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-inj_iff, inr-inj_iff
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+
+pub mod ULower where
+  pub from mathlib.Logic.Encodable.Basic.ULower use equiv
+  unfoldable pub from mathlib.Logic.Encodable.Basic.ULower use down, up
 
 mod Root where
-  pub from mathlib.Prelude.Base use subst
-  pub from mathlib.Prelude.Basic use id
+  pub from mathlib.Computability.Partrec use Computable
 
-pub mod Nat where
-  pub mod RecursiveIn where
-    abbrev pub cases_pair {ℓ} :
-        (motive : ℕ × ℕ → Type ℓ) (x : ℕ × ℕ) (h₁ : (a n : ℕ) → motive (a, n)) → motive x
-    cases_pair motive x h₁ = h₁ x.0 x.1
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
+  unfoldable pub ManyOneReducibleᵖ : Ω
+  ManyOneReducibleᵖ = code_of (∃ λ (f : α → β). Computable f × ((a : α) → p a ⟺ q (f a)))
 
-    pub data RecursiveInᴰ (O : Set (ℕ →∙ ℕ)) : (ℕ →∙ ℕ) → Type 0 where
-      zeroᴰ : RecursiveInᴰ O λ _. 𝟘
-      succᴰ : RecursiveInᴰ O (PFun.lift suc)
-      leftᴰ : RecursiveInᴰ O λ n. Part.of_option (some (Nat.unpair n).0)
-      rightᴰ : RecursiveInᴰ O λ n. Part.of_option (some (Nat.unpair n).1)
-      oracleᴰ : (g : ℕ →∙ ℕ) → g ∈ O → RecursiveInᴰ O g
-      pairᴰ : (f h : ℕ →∙ ℕ)
-          → RecursiveInᴰ O f
-          → RecursiveInᴰ O h
-          → RecursiveInᴰ O λ n.
-            Seq-seq {f = λ β. Part β.carrier} {α = ℕ} {β = ℕ}
-              (Nat.pair <$>⟨ (Part.monad {0}).to_functor ⟩ f n)
-              λ _. h n
-      compᴰ : (f h : ℕ →∙ ℕ)
-          → RecursiveInᴰ O f
-          → RecursiveInᴰ O h
-          → RecursiveInᴰ O λ n. ◌>>=⟨◌⟩◌ {β = ℕ} (h n) (Part.monad {0}).to_bind f
-      precᴰ : (f h : ℕ →∙ ℕ)
-          → RecursiveInᴰ O f
-          → RecursiveInᴰ O h
-          → RecursiveInᴰ O λ p.
-            Nat.RecursiveIn.cases_pair
-              (λ _. Part ℕ)
-              (Nat.unpair p)
-              λ a. Nat.rec {motive = λ _. Part ℕ} (f a) λ y IH.
-                ◌>>=⟨◌⟩◌ {β = ℕ} IH
-                  (Part.monad {0}).to_bind
-                  λ (i : ℕ). h (Nat.pair a (Nat.pair y i))
-      rfindᴰ : (f : ℕ →∙ ℕ)
-          → RecursiveInᴰ O f
-          → RecursiveInᴰ O λ a.
-            Nat.rfind
-              λ n. (λ (m : ℕ). decide (m ≡ᵖ 0)) <$>⟨ (Part.monad {0}).to_functor ⟩ f (Nat.pair a n)
+  -- `p` is many-one reducible to `q` if there is a computable function translating questions about
+  -- `p` to questions about `q`.
+  abbrev pub ManyOneReducible : Type 0
+  ManyOneReducible = El ManyOneReducibleᵖ
 
-  pub from RecursiveIn use RecursiveInᴰ
+pub mod ManyOneReducible where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
+      pub fold :
+          {p : α → Ω} {q : β → Ω}
+          (h : ∃ λ (f : α → β). Computable f × ((a : α) → El (p a) ↔ El (q (f a))))
+          → ManyOneReducible p q
+      unfolding ManyOneReducibleᵖ
+      fold {p} {q} h =
+          ∃ᵖ_intro (α → β) (λ f. Computableᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
+            (λ f. Computable f × ((a : α) → El (p a) ↔ El (q (f a))))
+            (λ _ x. in_and x.0 (in_all λ a. enc_iff (x.1 a))) h
 
-  unfoldable pub RecursiveInᵖ : (O : Set (ℕ →∙ ℕ)) → (ℕ →∙ ℕ) → Ω
-  RecursiveInᵖ O a = ⟪ RecursiveInᴰ O a ⟫
+      pub mk : {f : α → β} (q : β → Ω) (h : Computable f) → ManyOneReducible (λ (a : α). q (f a)) q
+      mk {f} q h = fold (∣ (f, (h, λ _. Iff.rfl)) ∣₁)
 
-  -- The type of partial functions recursive in a set of oracles `O` is the smallest type containing
-  -- the constant zero, the successor, left and right projections, each oracle `g ∈ O`,
-  -- and is closed under pairing, composition, primitive recursion, and μ-recursion.
-  abbrev pub RecursiveIn : (O : Set (ℕ →∙ ℕ)) → (ℕ →∙ ℕ) → Type 0
-  RecursiveIn O a = El (RecursiveInᵖ O a)
+    pub refl : ⦃priα : Primcodable α⦄ (p : α → Ω) → ManyOneReducible p p
+    refl p = fold (∣ (id, (Computable.id, λ _. Iff.rfl)) ∣₁)
 
-  pub mod RecursiveIn where
-    mod _ {O : Set (ℕ →∙ ℕ)} {a : ℕ →∙ ℕ} where
-      pub close : RecursiveInᴰ O a → RecursiveIn O a
-      unfolding RecursiveInᵖ
-      close = prf
+    pub «unfold» {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω}
+        {q : β → Ω} (h : ManyOneReducible p q)
+        → ∃ λ (f : α → β). Computable f × ((a : α) → El (p a) ↔ El (q (f a)))
+    unfolding ManyOneReducibleᵖ
+    «unfold» {β} {p} {q} h =
+        ∃ᵖ_elim (α → β) (λ f. Computableᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
+          (λ f. Computable f × ((a : α) → El (p a) ↔ El (q (f a))))
+          (λ _ x. (x ⬝₀, λ a. out_iff (x ⬝₁ ⬝ a))) h
 
-      pub «open» {κ} :
-          {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → RecursiveIn O a → (RecursiveInᴰ O a → Goal) → Goal
-      unfolding RecursiveInᵖ
-      «open» = Prf.open
+  pub trans {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
+      {r : γ → Ω}
+      → ManyOneReducible p q
+      → ManyOneReducible q r
+      → ManyOneReducible p r
+  trans h₁ h₂ = obtain («unfold» h₁) λ f hf. obtain («unfold» h₂) λ g hg.
+      fold (∣ (λ a. g (f a), (Computable.comp hg.0 hf.0, λ a. Iff.trans (hf.1 a) (hg.1 (f a)))) ∣₁)
 
-    pub zero : {O : Set (ℕ →∙ ℕ)} → RecursiveIn O λ _. 𝟘
-    unfolding RecursiveInᵖ
-    zero = prf zeroᴰ
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
+  instance pub std_refl_many_one_reducible : Std.Refl {α = α → Ω} ManyOneReducibleᵖ
+  std_refl_many_one_reducible = Std.Refl.mk ManyOneReducible.refl
 
-    pub succ : {O : Set (ℕ →∙ ℕ)} → RecursiveIn O (PFun.lift suc)
-    unfolding RecursiveInᵖ
-    succ = prf succᴰ
+  instance pub is_trans_many_one_reducible : IsTrans (α → Ω) ManyOneReducibleᵖ
+  is_trans_many_one_reducible = IsTrans.mk λ _ _ _. ManyOneReducible.trans
 
-    pub left : {O : Set (ℕ →∙ ℕ)} → RecursiveIn O λ n. Part.of_option (some (unpair n).0)
-    unfolding RecursiveInᵖ
-    left = prf leftᴰ
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
+  unfoldable pub OneOneReducibleᵖ : Ω
+  OneOneReducibleᵖ =
+      code_of (∃ λ (f : α → β). Computable f × (Injective f × ((a : α) → p a ⟺ q (f a))))
 
-    pub right : {O : Set (ℕ →∙ ℕ)} → RecursiveIn O λ n. Part.of_option (some (unpair n).1)
-    unfolding RecursiveInᵖ
-    right = prf rightᴰ
+  -- `p` is one-one reducible to `q` if there is an injective computable function translating
+  -- questions about `p` to questions about `q`.
+  abbrev pub OneOneReducible : Type 0
+  OneOneReducible = El OneOneReducibleᵖ
 
-    pub oracle : {O : Set (ℕ →∙ ℕ)} (g : ℕ →∙ ℕ) → g ∈ O → RecursiveIn O g
-    unfolding RecursiveInᵖ
-    oracle g h = prf (oracleᴰ g h)
+pub mod OneOneReducible where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
+      pub fold :
+          {p : α → Ω} {q : β → Ω}
+          (h : ∃ λ (f : α → β). Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a)))))
+          → OneOneReducible p q
+      unfolding OneOneReducibleᵖ
+      fold {p} {q} h =
+          ∃ᵖ_intro (α → β) (λ f. Computableᵖ f ∧ᵖ Injectiveᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
+            (λ f. Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a)))))
+            (λ _ x. in_and x.0 (in_and x.1.0 (in_all λ a. enc_iff (x.1.1 a)))) h
 
-    mod _ {O : Set (ℕ →∙ ℕ)} {f h : ℕ →∙ ℕ} (hf : RecursiveIn O f) (hh : RecursiveIn O h) where
-      pub pair : RecursiveIn O λ n.
-          Seq-seq {f = λ a. Part a.carrier} (Nat.pair <$>⟨ Part.monad.to_functor ⟩ f n) λ _. h n
-      unfolding RecursiveInᵖ
-      pair = Prf.bind (λ hf'. Prf.map (pairᴰ f h hf') hh) hf
+      pub mk : {f : α → β} (q : β → Ω) (h : Computable f) (i : Injective f)
+          → OneOneReducible (λ (a : α). q (f a)) q
+      mk {f} q h i = fold (∣ (f, (h, (i, λ a. Iff.rfl))) ∣₁)
 
-      pub comp : RecursiveIn O λ n. h n >>=⟨ Part.monad.to_bind ⟩ f
-      unfolding RecursiveInᵖ
-      comp = Prf.bind (λ hf'. Prf.map (compᴰ f h hf') hh) hf
+    pub refl : ⦃priα : Primcodable α⦄ (p : α → Ω) → OneOneReducible p p
+    refl p = fold (∣ (id, (Computable.id, (Injective.id, λ a. Iff.rfl))) ∣₁)
 
-      pub prec : RecursiveIn O λ p.
-          cases_pair
-            (λ _. Part ℕ)
-            (unpair p)
-            λ a.
-              Nat.rec
-                (f a)
-                λ y IH. IH >>=⟨ Part.monad.to_bind ⟩ λ (i : ℕ). h (Nat.pair a (Nat.pair y i))
-      unfolding RecursiveInᵖ
-      prec = Prf.bind (λ hf'. Prf.map (precᴰ f h hf') hh) hf
+    pub «unfold» {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω}
+        {q : β → Ω} (h : OneOneReducible p q)
+        → ∃ λ (f : α → β). Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a))))
+    unfolding OneOneReducibleᵖ
+    «unfold» {β} {p} {q} h =
+        ∃ᵖ_elim (α → β) (λ f. Computableᵖ f ∧ᵖ Injectiveᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
+          (λ f. Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a)))))
+          (λ _ x. (x ⬝₀, (x ⬝₁ ⬝₀, λ a. out_iff (x ⬝₁ ⬝₁ ⬝ a)))) h
 
-    pub rfind : {O : Set (ℕ →∙ ℕ)} {f : ℕ →∙ ℕ} (hf : RecursiveIn O f)
-        → RecursiveIn O λ a.
-          Nat.rfind λ n. (λ (m : ℕ). decide (m ≡ᵖ 0)) <$>⟨ Part.monad.to_functor ⟩ f (Nat.pair a n)
-    unfolding RecursiveInᵖ
-    rfind {f} hf = Prf.map (rfindᴰ f) hf
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub trans {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
+        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω}
+        → OneOneReducible p q
+        → OneOneReducible q r
+        → OneOneReducible p r
+    trans h₁ h₂ = obtain («unfold» h₁) λ f hf. obtain («unfold» h₂) λ g hg. fold (
+        ∣ (g ∘ f, (Computable.comp hg.0 hf.0, (Injective.comp hg.1.0 hf.1.0,
+          λ a. Iff.trans (hf.1.1 a) (hg.1.1 (f a))))) ∣₁)
 
-    pub rec {ℓ} :
-        {O : Set (ℕ →∙ ℕ)} {motive : (a : ℕ →∙ ℕ) → RecursiveIn O a → Type ℓ}
-        ⦃m_motive : (a : ℕ →∙ ℕ) (t : RecursiveIn O a) → Mere (motive a t)⦄
-        (zero' : motive (λ _. 𝟘) zero) (succ : motive (PFun.lift suc) RecursiveIn.succ)
-        (left : motive (λ n. Part.of_option (some (unpair n).0)) RecursiveIn.left)
-        (right : motive (λ n. Part.of_option (some (unpair n).1)) RecursiveIn.right)
-        (oracle : (g : ℕ →∙ ℕ) (a : g ∈ O) → motive g (RecursiveIn.oracle g a))
-        (pair : (f h : ℕ →∙ ℕ) (hf : RecursiveIn O f) (hh : RecursiveIn O h)
-          → motive f hf
-          → motive h hh
-          → motive
-              (λ n.
-                Seq-seq {f = λ β. Part β.carrier}
-                  (Nat.pair <$>⟨ Part.monad.to_functor ⟩ f n)
-                  λ _. h n)
-              (RecursiveIn.pair hf hh))
-        (comp : (f h : ℕ →∙ ℕ) (hf : RecursiveIn O f) (hh : RecursiveIn O h)
-          → motive f hf
-          → motive h hh
-          → motive (λ n. h n >>=⟨ Part.monad.to_bind ⟩ f) (RecursiveIn.comp hf hh))
-        (prec : (f h : ℕ →∙ ℕ) (hf : RecursiveIn O f) (hh : RecursiveIn O h)
-          → motive f hf
-          → motive h hh
-          → motive
-              (λ p.
-                RecursiveIn.cases_pair
-                  (λ _. Part ℕ)
-                  (unpair p)
-                  λ a.
-                    Nat.rec
-                      (f a)
-                      λ y IH. IH >>=⟨ Part.monad.to_bind ⟩ λ (i : ℕ). h (Nat.pair a (Nat.pair y i)))
-              (RecursiveIn.prec hf hh))
-        (rfind : (f : ℕ →∙ ℕ) (hf : RecursiveIn O f)
-          → motive f hf
-          → motive
-              (λ a.
-                Nat.rfind
-                  λ n. (λ (m : ℕ). decide (m ≡ᵖ 0)) <$>⟨ Part.monad.to_functor ⟩ f (Nat.pair a n))
-              (RecursiveIn.rfind hf))
-        {a : ℕ →∙ ℕ} (t : RecursiveIn O a)
-        → motive a t
-    unfolding RecursiveInᵖ
-    rec {O} {motive} zero' succ left right oracle pair comp prec rfind {a} t = unbox (
-        Prf.ind
-          (λ (t : RecursiveInᴰ O a). elim t as (λ a t. El ⟪ motive a (prf t) ⟫) [
-            | zeroᴰ ↦ prf zero'
-            | succᴰ ↦ prf succ
-            | leftᴰ ↦ prf left
-            | rightᴰ ↦ prf right
-            | oracleᴰ g a ↦ prf (oracle g a)
-            | pairᴰ f h (hf → hf_ih) (hh → hh_ih) ↦
-                prf (pair f h (prf hf) (prf hh) (unbox hf_ih) (unbox hh_ih))
-            | compᴰ f h (hf → hf_ih) (hh → hh_ih) ↦
-                prf (comp f h (prf hf) (prf hh) (unbox hf_ih) (unbox hh_ih))
-            | precᴰ f h (hf → hf_ih) (hh → hh_ih) ↦
-                prf (prec f h (prf hf) (prf hh) (unbox hf_ih) (unbox hh_ih))
-            | rfindᴰ f (hf → hf_ih) ↦ prf (rfind f (prf hf) (unbox hf_ih))
-          ])
-          t)
+    mod _ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
+      pub to_many_one : {p : α → Ω} {q : β → Ω} → OneOneReducible p q → ManyOneReducible p q
+      to_many_one h = obtain («unfold» h) λ f hf. ManyOneReducible.fold (∣ (f, (hf.0, hf.1.1)) ∣₁)
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-    ⦃priσ : Primcodable σ⦄ (O : Set (ℕ →∙ ℕ)) (f : α →∙ σ) where
-  unfoldable pub RecursiveInᵖ : Ω
-  RecursiveInᵖ = Nat.RecursiveInᵖ O λ n.
-      Part.bind (Part.of_option (Encodable-decode n)) λ (a : α). Part.map Encodable-encode (f a)
+      pub of_equiv : {e : α ≃ β} (q : β → Ω) (h : Computable ⟦ e ⟧) → OneOneReducible (q ∘ ⟦ e ⟧) q
+      of_equiv {e} q h = mk q h (Equiv.injective e)
 
-  -- A partial function `f : α →∙ σ` between `Primcodable` types is recursive in a set of oracles
-  -- `O` if its encoding as a function `ℕ →∙ ℕ` is `Nat.RecursiveIn O`.
-  abbrev pub RecursiveIn : Type 0
-  RecursiveIn = El RecursiveInᵖ
+      pub of_equiv_symm :
+          {e : α ≃ β} (q : β → Ω) (h : Computable ⟦ Equiv.symm e ⟧) → OneOneReducible q (q ∘ ⟦ e ⟧)
+      of_equiv_symm {e} q h = fold (
+          ∣ (⟦ Equiv.symm e ⟧, (h, (Equiv.injective (Equiv.symm e),
+            λ a. rw (Equiv.apply_symm_apply e a) Iff.rfl))) ∣₁)
 
-pub mod RecursiveIn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {O : Set (ℕ →∙ ℕ)} {f : α →∙ σ} where
-    pub fold :
-        (h : Nat.RecursiveIn O λ n.
-          Part.bind
-            (Part.of_option (Encodable-decode n))
-            λ (a : α). Part.map Encodable-encode (f a))
-        → RecursiveIn O f
-    unfolding RecursiveInᵖ
-    fold h = h
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
+  instance pub std_refl_one_one_reducible : Std.Refl {α = α → Ω} OneOneReducibleᵖ
+  std_refl_one_one_reducible = Std.Refl.mk OneOneReducible.refl
 
-    pub «unfold» : (h : RecursiveIn O f)
-        → Nat.RecursiveIn O λ n.
-          Part.bind (Part.of_option (Encodable-decode n)) λ (a : α). Part.map Encodable-encode (f a)
-    unfolding RecursiveInᵖ
-    «unfold» h = h
+  instance pub is_trans_one_one_reducible : IsTrans (α → Ω) OneOneReducibleᵖ
+  is_trans_one_one_reducible = IsTrans.mk λ a b c. OneOneReducible.trans
 
-  pub iff_nat : {f : ℕ →∙ ℕ} {O : Set (ℕ →∙ ℕ)} → RecursiveIn O f ↔ Nat.RecursiveIn O f
-  unfolding Part.of_option RecursiveInᵖ
-  iff_nat {f} {O} =
-      let e : (λ (n : ℕ).
-        Part.bind (Part.of_option (Encodable-decode n)) λ (a : ℕ). Part.map Encodable-encode (f a))
-          ≡ f =
-        fun_ext λ n.
-          Part.bind-some n (λ a. Part.map Encodable-encode (f a))
-          ∙ Part.map-id' (λ x. refl) (f n) in
-      (Root.subst (Nat.RecursiveIn O) e, Root.subst (Nat.RecursiveIn O) (sym e))
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
+  unfoldable pub ManyOneEquivᵖ : Ω
+  ManyOneEquivᵖ = code_of (ManyOneReducible p q × ManyOneReducible q p)
 
-mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-    ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ (O : Set (ℕ →∙ ℕ))
-    (f : α → β →∙ σ) where
-  unfoldable pub RecursiveIn₂ᵖ : Ω
-  RecursiveIn₂ᵖ = RecursiveInᵖ {α = α × β} O λ p. f p.0 p.1
+  -- `p` and `q` are many-one equivalent if each one is many-one reducible to the other.
+  abbrev pub ManyOneEquiv : Type 0
+  ManyOneEquiv = El ManyOneEquivᵖ
 
-  -- A binary partial function is recursive in `O` if the curried form is.
-  abbrev pub RecursiveIn₂ : Type 0
-  RecursiveIn₂ = El RecursiveIn₂ᵖ
+pub mod ComputablePred where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
+    pub computable_of_ManyOneReducible :
+        (h₁ : ManyOneReducible p q) (h₂ : ComputablePred q) → ComputablePred p
+    computable_of_ManyOneReducible h₁ h₂ = obtain (ManyOneReducible.unfold h₁) λ f hf.
+        obtain (Computable-iff.0 h₂) λ g hg. Computable-iff.1 (
+          ∣ (λ a. g (f a), (Computable.comp hg.0 hf.0,
+            fun_ext λ a. propext (Iff.trans (hf.1 a) (rw hg.1 Iff.rfl)))) ∣₁)
 
-pub mod RecursiveIn₂ where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {O : Set (ℕ →∙ ℕ)}
-      {f : α → β →∙ σ} where
-    pub fold : (h : RecursiveIn {α = α × β} O λ p. f p.0 p.1) → RecursiveIn₂ O f
-    unfolding RecursiveIn₂ᵖ
-    fold h = h
+    pub computable_of_OneOneReducible :
+        (h : OneOneReducible p q) → ComputablePred q → ComputablePred p
+    computable_of_OneOneReducible h h' =
+        computable_of_ManyOneReducible (OneOneReducible.to_many_one h) h'
 
-    pub «unfold» : (h : RecursiveIn₂ O f) → RecursiveIn {α = α × β} O λ p. f p.0 p.1
-    unfolding RecursiveIn₂ᵖ
-    «unfold» h = h
+pub mod ManyOneEquiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
+    pub fold : (h : ManyOneReducible p q × ManyOneReducible q p) → ManyOneEquiv p q
+    unfolding ManyOneEquivᵖ
+    fold h = enc h
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-    ⦃priσ : Primcodable σ⦄ (O : Set (ℕ →∙ ℕ)) (f : α → σ) where
-  unfoldable pub ComputableInᵖ : Ω
-  ComputableInᵖ = RecursiveInᵖ O λ a. Part.some (f a)
+    pub «unfold» : (h : ManyOneEquiv p q) → ManyOneReducible p q × ManyOneReducible q p
+    unfolding ManyOneEquivᵖ
+    «unfold» h = out_and h
 
-  -- A total function is computable in `O` if its constant lift is recursive in `O`.
-  abbrev pub ComputableIn : Type 0
-  ComputableIn = El ComputableInᵖ
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
+  unfoldable pub OneOneEquivᵖ : Ω
+  OneOneEquivᵖ = code_of (OneOneReducible p q × OneOneReducible q p)
 
-pub mod ComputableIn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {O : Set (ℕ →∙ ℕ)} {f : α → σ} where
-    pub fold : (h : RecursiveIn O λ a. Part.some (f a)) → ComputableIn O f
-    unfolding ComputableInᵖ
-    fold h = h
+  -- `p` and `q` are one-one equivalent if each one is one-one reducible to the other.
+  abbrev pub OneOneEquiv : Type 0
+  OneOneEquiv = El OneOneEquivᵖ
 
-    pub «unfold» : (h : ComputableIn O f) → RecursiveIn O λ a. Part.some (f a)
-    unfolding ComputableInᵖ
-    «unfold» h = h
+pub mod OneOneEquiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
+    pub fold : (h : OneOneReducible p q × OneOneReducible q p) → OneOneEquiv p q
+    unfolding OneOneEquivᵖ
+    fold h = enc h
 
-mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-    ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ (O : Set (ℕ →∙ ℕ))
-    (f : α → β → σ) where
-  unfoldable pub ComputableIn₂ᵖ : Ω
-  ComputableIn₂ᵖ = ComputableInᵖ O λ (p : α × β). f p.0 p.1
+    pub «unfold» : (h : OneOneEquiv p q) → OneOneReducible p q × OneOneReducible q p
+    unfolding OneOneEquivᵖ
+    «unfold» h = out_and h
 
-  -- A binary total function is computable in `O`.
-  abbrev pub ComputableIn₂ : Type 0
-  ComputableIn₂ = El ComputableIn₂ᵖ
+pub mod ManyOneEquiv where
+  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ (p : α → Ω) → ManyOneEquiv p p
+  refl p = fold (ManyOneReducible.refl p, ManyOneReducible.refl p)
 
-pub mod ComputableIn₂ where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {O : Set (ℕ →∙ ℕ)}
-      {f : α → β → σ} where
-    pub fold : (h : ComputableIn O λ (p : α × β). f p.0 p.1) → ComputableIn₂ O f
-    unfolding ComputableIn₂ᵖ
-    fold h = h
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub symm : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω}
+        → ManyOneEquiv p q
+        → ManyOneEquiv q p
+    symm h = let (a, b) = «unfold» h in fold (b, a)
 
-    pub «unfold» : (h : ComputableIn₂ O f) → ComputableIn O λ (p : α × β). f p.0 p.1
-    unfolding ComputableIn₂ᵖ
-    «unfold» h = h
+    pub trans {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
+        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω}
+        → ManyOneEquiv p q
+        → ManyOneEquiv q r
+        → ManyOneEquiv p r
+    trans h₁ h₂ =
+        let (a, b) = «unfold» h₁ in
+        let (c, d) = «unfold» h₂ in fold (ManyOneReducible.trans a c, ManyOneReducible.trans d b)
 
-pub mod Nat where
-  pub mod RecursiveIn where
-    pub of_eq : {f g : ℕ →∙ ℕ} {O : Set (ℕ →∙ ℕ)} (hf : RecursiveIn O f) (H : (n : ℕ) → f n ≡ g n)
-        → RecursiveIn O g
-    of_eq {O} hf H = Root.subst (RecursiveIn O) (fun_ext H) hf
+pub mod Lean where
+  pub mod Equivalence where
+    pub of_ManyOneEquiv {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Equivalence {α = α → Ω} ManyOneEquivᵖ
+    of_ManyOneEquiv = mk ManyOneEquiv.refl (λ x y. ManyOneEquiv.symm) λ x y z. ManyOneEquiv.trans
 
-    pub of_eq-tot :
-        {f : ℕ →∙ ℕ} {g : ℕ → ℕ} {O : Set (ℕ →∙ ℕ)} (hf : RecursiveIn O f) (H : (n : ℕ) → g n ∈ f n)
-        → RecursiveIn O (PFun.lift g)
-    unfolding PFun.lift
-    of_eq-tot hf H = of_eq hf λ n. Part.eq-some_iff.1 (H n)
+pub mod OneOneEquiv where
+  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ (p : α → Ω) → OneOneEquiv p p
+  refl p = fold (OneOneReducible.refl p, OneOneReducible.refl p)
 
-    -- If every element of `O` is `RecursiveIn O'`, then any function which is
-    -- `RecursiveIn O` is also `RecursiveIn O'`.
-    pub subst :
-        {O O' : Set (ℕ →∙ ℕ)} {f : ℕ →∙ ℕ} (hf : RecursiveIn O f)
-        (hO : (g : ℕ →∙ ℕ) → g ∈ O → RecursiveIn O' g)
-        → RecursiveIn O' f
-    subst {O'} hf hO =
-        rec {motive = λ f _. RecursiveIn O' f} zero succ left right hO (λ _ _ _ _. pair)
-          (λ _ _ _ _. comp) (λ _ _ _ _. prec) (λ _ _. rfind) hf
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub symm : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω}
+        → OneOneEquiv p q
+        → OneOneEquiv q p
+    symm h = let (a, b) = «unfold» h in fold (b, a)
 
-    -- If every function in `O` is partial recursive,
-    -- then a function which is `RecursiveIn O` is also partial recursive.
-    pub Partrec-of_oracle :
-        {f : ℕ →∙ ℕ} {O : Set (ℕ →∙ ℕ)} (hO : (g : ℕ →∙ ℕ) → g ∈ O → Partrec g)
-        (hf : RecursiveIn O f)
-        → Partrec f
-    unfolding PFun.lift PFun.pure Part.of_option
-    Partrec-of_oracle hO hf =
-        rec {motive = λ f _. Partrec f} Partrec.zero Partrec-succ Partrec-left Partrec-right hO
-          (λ _ _ _ _. Partrec-pair) (λ _ _ _ _. Partrec-comp) (λ _ _ _ _. Partrec-prec)
-          (λ _ _. Partrec-rfind) hf
+    pub trans {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
+        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω}
+        → OneOneEquiv p q
+        → OneOneEquiv q r
+        → OneOneEquiv p r
+    trans h₁ h₂ =
+        let (a, b) = «unfold» h₁ in
+        let (c, d) = «unfold» h₂ in fold (OneOneReducible.trans a c, OneOneReducible.trans d b)
 
-  pub mod Partrec where
-    -- If a function is partial recursive, then it is recursive in every partial function.
-    pub recursive_in : {f : ℕ →∙ ℕ} {O : Set (ℕ →∙ ℕ)} (pF : Partrec f) → RecursiveIn O f
-    unfolding PFun.lift PFun.pure Part.of_option
-    recursive_in {O} pF =
-        rec {motive = λ f _. RecursiveIn O f} RecursiveIn.zero RecursiveIn.succ RecursiveIn.left
-          RecursiveIn.right (λ _ _ _ _. RecursiveIn.pair) (λ _ _ _ _. RecursiveIn.comp)
-          (λ _ _ _ _. RecursiveIn.prec) (λ _ _. RecursiveIn.rfind) pF
+pub mod Lean where
+  pub mod Equivalence where
+    pub of_OneOneEquiv {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Equivalence {α = α → Ω} OneOneEquivᵖ
+    of_OneOneEquiv = mk OneOneEquiv.refl (λ x y. OneOneEquiv.symm) λ x y z. OneOneEquiv.trans
 
-pub mod Partrec where
-  -- If a partial function is partial recursive, then it is `RecursiveIn` any oracle set.
-  pub recursive_in {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {f : α →∙ σ} {O : Set (ℕ →∙ ℕ)} (hf : Partrec f)
-      → RecursiveIn O f
-  unfolding Partrecᵖ RecursiveInᵖ
-  recursive_in hf = Nat.Partrec.recursive_in hf
+pub mod OneOneEquiv where
+  pub to_many_one {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω}
+      → OneOneEquiv p q
+      → ManyOneEquiv p q
+  to_many_one h =
+      let (a, b) = «unfold» h in
+      ManyOneEquiv.fold (OneOneReducible.to_many_one a, OneOneReducible.to_many_one b)
 
-pub mod Nat where
-  pub mod Primrec where
-    pub recursive_in : {O : Set (ℕ →∙ ℕ)} {f : ℕ → ℕ} (hf : Primrec f)
-        → RecursiveIn O λ n. Part.of_option (some (f n))
-    unfolding PFun.lift Part.of_option
-    recursive_in hf = Partrec.recursive_in (Partrec.of_Primrec hf)
+pub mod Equiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+      ⦃priβ : Primcodable β⦄ (e : α ≃ β) where
+    unfoldable pub Computableᵖ : Ω
+    Computableᵖ = code_of (Root.Computable ⟦ e ⟧ × Root.Computable ⟦ symm e ⟧)
+
+    -- a computable bijection
+    abbrev pub Computable : Type 0
+    Computable = El Computableᵖ
+
+  pub mod Computable where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
+        ⦃priβ : Primcodable β⦄ {e : α ≃ β} where
+      pub fold : (h : Root.Computable ⟦ e ⟧ × Root.Computable ⟦ Equiv.symm e ⟧) → Computable e
+      unfolding Computableᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : Computable e) → Root.Computable ⟦ e ⟧ × Root.Computable ⟦ Equiv.symm e ⟧
+      unfolding Computableᵖ
+      «unfold» h = out_and h
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+      pub symm : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {e : α ≃ β}
+          → Computable e
+          → Computable (Equiv.symm e)
+      unfolding DFunLike.coe
+      symm h = let (a, b) = «unfold» h in fold (b, a)
+
+      pub trans {μ} :
+          {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
+          ⦃priγ : Primcodable γ⦄ {e₁ : α ≃ β} {e₂ : β ≃ γ}
+          → Computable e₁
+          → Computable e₂
+          → Computable (Equiv.trans e₁ e₂)
+      unfolding DFunLike.coe Equiv.trans
+      trans h₁ h₂ =
+          let (l₁, r₁) = «unfold» h₁ in
+          let (l₂, r₂) = «unfold» h₂ in
+          fold (mathlib.Computability.Partrec.Computable.comp l₂ l₁,
+            mathlib.Computability.Partrec.Computable.comp r₁ r₂)
 
 pub mod Computable where
-  pub computable_in {ℓ κ} :
+  pub eqv {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃denα : Denumerable α⦄ → Equiv.Computable (Denumerable.eqv α)
+  unfolding DFunLike.coe Denumerable.eqv
+  eqv α = Equiv.Computable.fold (encode, of_nat α)
+
+  pub equiv₂ {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃denα : Denumerable α⦄
+      ⦃denβ : Denumerable β⦄
+      → Equiv.Computable (Denumerable.equiv₂ α β)
+  unfolding Denumerable.equiv₂
+  equiv₂ α β = Equiv.Computable.trans (eqv α) (Equiv.Computable.symm (eqv β))
+
+pub mod OneOneEquiv where
+  pub of_equiv {ℓ κ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {f : α → β} {O : Set (ℕ →∙ ℕ)} (hf : Computable f)
-      → ComputableIn O f
-  unfolding ComputableInᵖ PFun.lift
-  computable_in hf = Partrec.recursive_in (partrec hf)
+      ⦃priβ : Primcodable β⦄ {e : α ≃ β} (h : Equiv.Computable e) {p : β → Ω}
+      → OneOneEquiv (p ∘ ⟦ e ⟧) p
+  of_equiv h {p} = fold (OneOneReducible.of_equiv p (Equiv.Computable.unfold h).0,
+      OneOneReducible.of_equiv_symm p (Equiv.Computable.unfold h).1)
 
-pub mod Primrec where
-  pub computable_in {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {f : α → σ} {O : Set (ℕ →∙ ℕ)} (hf : Primrec f)
-      → ComputableIn O f
-  computable_in hf = Computable.computable_in (to_comp hf)
+pub mod ManyOneEquiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub of_equiv :
+        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {e : α ≃ β} (h : Equiv.Computable e)
+        {p : β → Ω}
+        → ManyOneEquiv (p ∘ ⟦ e ⟧) p
+    of_equiv h = OneOneEquiv.to_many_one (OneOneEquiv.of_equiv h)
 
-pub mod Primrec₂ where
-  pub computable_in₂ {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-      {O : Set (ℕ →∙ ℕ)} (hf : Primrec₂ f)
-      → ComputableIn₂ O f
-  unfolding ComputableIn₂ᵖ Primrec₂ᵖ
-  computable_in₂ hf = Primrec.computable_in hf
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
+        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω} where
+      pub le_congr_left : (h : ManyOneEquiv p q) → ManyOneReducible p r ↔ ManyOneReducible q r
+      le_congr_left h =
+          let (a, b) = «unfold» h in (ManyOneReducible.trans b, ManyOneReducible.trans a)
 
-pub mod ComputableIn where
-  pub recursive_in {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {f : α → σ} {O : Set (ℕ →∙ ℕ)} (hf : ComputableIn O f)
-      → RecursiveIn O λ a. Part.some (f a)
-  unfolding ComputableInᵖ
-  recursive_in hf = hf
+      pub le_congr_right : (h : ManyOneEquiv q r) → ManyOneReducible p q ↔ ManyOneReducible p r
+      le_congr_right h =
+          let (a, b) = «unfold» h in
+          (λ x. ManyOneReducible.trans x a, λ x. ManyOneReducible.trans x b)
 
-pub mod ComputableIn₂ where
-  pub recursive_in₂ {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priσ : Primcodable σ⦄ {f : α → β → σ}
-      {O : Set (ℕ →∙ ℕ)} (hf : ComputableIn₂ O f)
-      → RecursiveIn₂ O λ (a : α). PFun.lift (f a)
-  unfolding ComputableInᵖ ComputableIn₂ᵖ PFun.lift RecursiveIn₂ᵖ
-  recursive_in₂ hf = hf
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
+      {r : γ → Ω} where
+    pub congr_left : (h : ManyOneEquiv p q) → ManyOneEquiv p r ↔ ManyOneEquiv q r
+    congr_left h =
+        (λ x. let (a, b) = «unfold» x in fold ((le_congr_left h).0 a, (le_congr_right h).0 b),
+          λ x. let (a, b) = «unfold» x in fold ((le_congr_left h).1 a, (le_congr_right h).1 b))
 
-pub mod RecursiveIn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {O : Set (ℕ →∙ ℕ)} {f : α →∙ σ} where
-    pub of_eq : {g : α →∙ σ} (hf : RecursiveIn O f) (H : (x : α) → f x ≡ g x) → RecursiveIn O g
-    of_eq hf H = Root.subst (RecursiveIn O) (fun_ext H) hf
+    pub congr_right : (h : ManyOneEquiv q r) → ManyOneEquiv p q ↔ ManyOneEquiv p r
+    congr_right h =
+        (λ e. let k = «unfold» e in fold ((le_congr_right h).0 k.0, (le_congr_left h).0 k.1),
+          λ e. let k = «unfold» e in fold ((le_congr_right h).1 k.0, (le_congr_left h).1 k.1))
 
-    pub of_eq-tot :
-        {g : α → σ} (hf : RecursiveIn O f) (H : (n : α) → g n ∈ f n) → RecursiveIn O (PFun.lift g)
-    unfolding PFun.lift
-    of_eq-tot hf H = of_eq hf λ n. Part.eq-some_iff.1 (H n)
+pub mod OneOneEquiv where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
+      {r : γ → Ω} where
+    pub le_congr_left : (h : OneOneEquiv p q) → OneOneReducible p r ↔ OneOneReducible q r
+    le_congr_left h = let (a, b) = «unfold» h in (OneOneReducible.trans b, OneOneReducible.trans a)
 
-  pub oracle : {O : Set (ℕ →∙ ℕ)} (g : ℕ →∙ ℕ) → g ∈ O → RecursiveIn O g
-  oracle g h = iff_nat.1 (Nat.RecursiveIn.oracle g h)
+    pub le_congr_right : (h : OneOneEquiv q r) → OneOneReducible p q ↔ OneOneReducible p r
+    le_congr_right h =
+        let (a, b) = «unfold» h in (λ x. OneOneReducible.trans x a, λ x. OneOneReducible.trans x b)
 
-  pub some {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {O : Set (ℕ →∙ ℕ)}
-      → RecursiveIn O (Part.some {α = α})
-  some = Partrec.recursive_in Partrec.some
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
+      {r : γ → Ω} where
+    pub congr_left : (h : OneOneEquiv p q) → OneOneEquiv p r ↔ OneOneEquiv q r
+    congr_left h =
+        (λ e. let k = «unfold» e in fold ((le_congr_left h).0 k.0, (le_congr_right h).0 k.1),
+          λ e. let k = «unfold» e in fold ((le_congr_left h).1 k.0, (le_congr_right h).1 k.1))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ where
-    pub none : {O : Set (ℕ →∙ ℕ)} → RecursiveIn {α = α} {σ = σ} O λ _. Part.none
-    none = Partrec.recursive_in Partrec.none
+    pub congr_right : (h : OneOneEquiv q r) → OneOneEquiv p q ↔ OneOneEquiv p r
+    congr_right h =
+        (λ e. let k = «unfold» e in fold ((le_congr_right h).0 k.0, (le_congr_left h).0 k.1),
+          λ e. let k = «unfold» e in fold ((le_congr_right h).1 k.0, (le_congr_left h).1 k.1))
 
-    -- If every element of `O` is `RecursiveIn O'`, then any function which is
-    -- `RecursiveIn O` is also `RecursiveIn O'`.
-    pub subst :
-        {O O' : Set (ℕ →∙ ℕ)} {f : α →∙ σ} (hf : RecursiveIn O f)
-        (hO : (g : ℕ →∙ ℕ) → g ∈ O → RecursiveIn O' g)
-        → RecursiveIn O' f
-    unfolding RecursiveInᵖ
-    subst hf hO = Nat.RecursiveIn.subst hf λ g hg. iff_nat.0 (hO g hg)
+pub mod ULower where
+  pub down-Computable {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Equiv.Computable (equiv α)
+  unfolding down up
+  down-Computable =
+      Equiv.Computable.fold (Primrec.to_comp Primrec.ULower-down, Primrec.to_comp Primrec.ULower-up)
 
-    -- Monotonicity of `RecursiveIn` with respect to oracle sets.
-    pub mono : {f : α →∙ σ} {O₁ O₂ : Set (ℕ →∙ ℕ)} (hsub : O₁ ⊆ O₂) (hf : RecursiveIn O₁ f)
-        → RecursiveIn O₂ f
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    mono hsub hf = subst hf λ g hg. oracle g (Set.Subset.unfold hsub g hg)
+pub mod ManyOneEquiv where
+  pub up {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω}
+      → ManyOneEquiv (p ∘ ULower.up) p
+  unfolding ULower.up
+  up = of_equiv (Equiv.Computable.symm ULower.down-Computable)
 
-    -- If every function in `O` is partial recursive,
-    -- then a function which is `RecursiveIn O` is also partial recursive.
-    pub Partrec-of_oracle :
-        {f : α →∙ σ} {O : Set (ℕ →∙ ℕ)} (hO : (g : ℕ →∙ ℕ) → g ∈ O → Partrec g)
-        (hf : RecursiveIn O f)
-        → Partrec f
-    unfolding Partrecᵖ RecursiveInᵖ
-    Partrec-of_oracle hO hf =
-        Nat.RecursiveIn.Partrec-of_oracle (λ g hg. Partrec.nat_iff.0 (hO g hg)) hf
-
-    -- If a function is recursive in a constant partial function, then it is partial recursive.
-    pub Partrec-of_const : {f : α →∙ σ} {s : Part ℕ} (hf : RecursiveIn ｛ (λ _. s) ｝ˢ f) → Partrec f
-    Partrec-of_const {s} hf =
-        Partrec-of_oracle (λ g hg. rw (Set.mem-singleton_iff.0 hg) (Partrec.const' s)) hf
-
-    pub empty_iff : {f : α →∙ σ} → RecursiveIn ∅ f ↔ Partrec f
-    empty_iff = (Partrec-of_oracle (Set.forall_mem-empty.1 tt), Partrec.recursive_in)
-
-pub mod Partrec where
-  -- A partial function `f` is partial recursive if and only if it is recursive in
-  -- every partial function `g`.
-  pub iff_forall_RecursiveIn-singleton {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄
-      ⦃priσ : Primcodable σ⦄ {f : α →∙ σ}
-      → Partrec f ↔ ((g : ℕ →∙ ℕ) → RecursiveIn ｛ g ｝ˢ f)
-  iff_forall_RecursiveIn-singleton =
-      (λ hf _. recursive_in hf, λ hf. RecursiveIn.Partrec-of_const (hf λ _. Part.none))
-
-pub mod ComputableIn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub const {κ} :
-        {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃priα : Primcodable α⦄ ⦃priσ : Primcodable σ⦄ {O : Set (ℕ →∙ ℕ)}
-        (s : σ)
-        → ComputableIn O λ (_ : α). s
-    const s = Primrec.computable_in (Primrec.const s)
-
-    pub id : ⦃priα : Primcodable α⦄ {O : Set (ℕ →∙ ℕ)} → ComputableIn O (Root.id {α = α})
-    id = Primrec.computable_in Primrec.id
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        {O : Set (ℕ →∙ ℕ)} where
-      pub fst : ComputableIn O λ (a : α × β). a.0
-      fst = Primrec.computable_in Primrec.fst
-
-      pub snd : ComputableIn O λ (a : α × β). a.1
-      snd = Primrec.computable_in Primrec.snd
-
-  pub unpair : {O : Set (ℕ →∙ ℕ)} → ComputableIn O Nat.unpair
-  unpair = Primrec.computable_in Primrec.unpair
-
-  pub succ : {O : Set (ℕ →∙ ℕ)} → ComputableIn O suc
-  succ = Primrec.computable_in Primrec.succ
-
+pub mod OneOneReducible where
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {O : Set (ℕ →∙ ℕ)} where
-    pub sum_inl : ComputableIn O (Sum.inl-at {α = α} {β = β})
-    sum_inl = Primrec.computable_in Primrec.sum_inl
+      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
+    pub disjoin_left : OneOneReducible p (Sum.elim p q)
+    unfolding Sum.elim
+    disjoin_left = fold (
+        ∣ (Sum.inl-at, (Computable.sum_inl, (Injective.fold λ a b. Sum.inl-inj_iff.0,
+          λ a. Iff.rfl))) ∣₁)
 
-    pub sum_inr : ComputableIn O (Sum.inr-at {α = α} {β = β})
-    sum_inr = Primrec.computable_in Primrec.sum_inr
+    pub disjoin_right : OneOneReducible q (Sum.elim p q)
+    unfolding Sum.elim
+    disjoin_right = fold (
+        ∣ (Sum.inr-at, (Computable.sum_inr, (Injective.fold λ a b. Sum.inr-inj_iff.0,
+          λ a. Iff.rfl))) ∣₁)
+
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+    ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
+    {r : γ → Ω} where
+  pub disjoin_ManyOneReducible :
+      ManyOneReducible p r → ManyOneReducible q r → ManyOneReducible (Sum.elim p q) r
+  unfolding Sum.elim
+  disjoin_ManyOneReducible h₁ h₂ = obtain (ManyOneReducible.unfold h₁) λ f hf.
+      obtain (ManyOneReducible.unfold h₂) λ g hg. ManyOneReducible.fold (
+        ∣ (λ x. elim x [ Sum.inl a ↦ f a | Sum.inr b ↦ g b ],
+          (Computable.sum_cases_on Computable.id
+            (Computable.to₂ (Computable.comp hf.0 Computable.snd))
+            (Computable.to₂ (Computable.comp hg.0 Computable.snd)),
+          λ x.
+            elim x
+              as (λ z.
+                El (Sum.elim p q z) ↔ El (r (elim z [ Sum.inl a ↦ f a | Sum.inr b ↦ g b ]))) [
+                  | Sum.inl a ↦ hf.1 a
+                  | Sum.inr b ↦ hg.1 b
+                ])) ∣₁)
+
+  pub disjoin_le : ManyOneReducible (Sum.elim p q) r ↔ ManyOneReducible p r × ManyOneReducible q r
+  disjoin_le =
+      (λ h. (ManyOneReducible.trans (OneOneReducible.to_many_one OneOneReducible.disjoin_left) h,
+          ManyOneReducible.trans (OneOneReducible.to_many_one OneOneReducible.disjoin_right) h),
+        λ h. disjoin_ManyOneReducible h.0 h.1)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
+  -- Computable and injective mapping of predicates to sets of natural numbers.
+  unfoldable pub to_nat : (p : Set α) → Set ℕ
+  unfolding Set
+  to_nat p = set_of λ n. p (Option.get_d (Encodable-decode n) default)
+
+  pub to_nat-ManyOneReducible : {p : Set α} → ManyOneReducible (⇓ (to_nat p)) (⇓ p)
+  unfolding to_nat
+  to_nat-ManyOneReducible = ManyOneReducible.fold (
+      ∣ (λ n. Option.get_d (Encodable-decode n) default,
+        (Computable.Option-get_d Computable.decode (Computable.const default), λ n. Iff.rfl)) ∣₁)
+
+pub mod ManyOneReducible where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
+    pub to_nat : {p : Set α} → ManyOneReducible (⇓ p) (⇓ (Up.Reduce.to_nat p))
+    unfolding Set.Unwrapᵖ Up.Reduce.to_nat
+    to_nat =
+        ManyOneReducible.fold
+          (∣ (Encodable-encode, (Computable.encode, λ a. rw (Encodable.encodek a) Iff.rfl)) ∣₁)
+
+  pub to_nat-to_nat {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
+      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ {p : Set α} {q : Set β}
+      → ManyOneReducible (⇓ (Up.Reduce.to_nat p)) (⇓ (Up.Reduce.to_nat q))
+        ↔ ManyOneReducible (⇓ p) (⇓ q)
+  to_nat-to_nat = (λ h. trans to_nat (trans h to_nat-ManyOneReducible),
+      λ h. trans to_nat-ManyOneReducible (trans h to_nat))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
+  pub to_nat-ManyOneEquiv : {p : Set α} → ManyOneEquiv (⇓ (to_nat p)) (⇓ p)
+  to_nat-ManyOneEquiv = ManyOneEquiv.fold (to_nat-ManyOneReducible, ManyOneReducible.to_nat)
+
+pub mod ManyOneEquiv where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
+    pub to_nat {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ (p : Set α)
+        (q : Set β)
+        → ManyOneEquiv (⇓ (Up.Reduce.to_nat p)) (⇓ (Up.Reduce.to_nat q)) ↔ ManyOneEquiv (⇓ p) (⇓ q)
+    to_nat p q =
+        (λ h.
+            let r = ManyOneEquiv.unfold h in
+            ManyOneEquiv.fold
+              (ManyOneReducible.to_nat-to_nat.0 r.0, ManyOneReducible.to_nat-to_nat.0 r.1),
+          λ h.
+            let r = ManyOneEquiv.unfold h in
+            ManyOneEquiv.fold
+              (ManyOneReducible.to_nat-to_nat.1 r.0, ManyOneReducible.to_nat-to_nat.1 r.1))
+
+-- A many-one degree is an equivalence class of sets up to many-one equivalence.
+unfoldable pub ManyOneDegree : Type 0
+unfolding Set
+ManyOneDegree =
+    Quotient {α = Set ℕ} (record { r = ManyOneEquivᵖ; iseqv' = Lean.Equivalence.of_ManyOneEquiv })
+
+pub mod ManyOneDegree where
+  instance unfoldable abbrev pub coded : Coded ManyOneDegree
+  unfolding ManyOneDegree
+  coded = Quotient.coded
+
+  -- The many-one degree of a set on a primcodable type.
+  unfoldable pub of {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ (p : α → Ω)
+      → ManyOneDegree
+  unfolding ManyOneDegree
+  of p = Quotient.mk'' (to_nat p)
+
+  pub ind_on {ℓ} :
+      {C : ManyOneDegree → Type ℓ} ⦃mC : (a : ManyOneDegree) → Mere (C a)⦄ (d : ManyOneDegree)
+      (h : (p : Set ℕ) → C (of (⇓ p)))
+      → C d
+  unfolding of to_nat
+  ind_on {C} d h = Quotient.induction_on' {p = C} d h
+
+  pub unwrap-iseqv : Lean.Equivalence λ (a a' : Set ℕ). ManyOneEquivᵖ (⇓ a) (⇓ a')
+  unfolding Set
+  unwrap-iseqv = Lean.Equivalence.of_ManyOneEquiv
+
+  unfoldable abbrev pub unwrap :
+      (x : ManyOneDegree) → Quotient (Setoid.mk (λ a a'. ManyOneEquivᵖ (⇓ a) (⇓ a')) unwrap-iseqv)
+  unfolding ManyOneDegree
+  unwrap x = x
+
+  pub lift_on-respects {ℓ} :
+      {φ : Type ℓ} (f : Set ℕ → φ) (h : (p q : ℕ → Ω) → ManyOneEquiv p q → f (⇑ p) ≐ f (⇑ q))
+      (a b : Set ℕ)
+      → ManyOneEquiv (⇓ a) (⇓ b)
+      → f a ≐ f b
+  unfolding Set
+  lift_on-respects f h = h
+
+  pub lift_on₂-respects-snd {ℓ} :
+      {φ : Type ℓ} (f : Set ℕ → Set ℕ → φ)
+      (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
+        → ManyOneEquiv p₁ p₂
+        → ManyOneEquiv q₁ q₂
+        → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
+      (p : Set ℕ) (x x' : ℕ → Ω)
+      → ManyOneEquiv x x'
+      → f p (⇑ x) ≐ f p (⇑ x')
+  unfolding Set
+  lift_on₂-respects-snd f h p x x' = h p p x x' (ManyOneEquiv.refl p)
+
+  mod _ {ℓ} {φ : Type ℓ} ⦃cφ : Coded φ⦄ where
+    -- Lifts a function on sets of natural numbers to many-one degrees.
+    abbrev pub lift_on :
+        (d : ManyOneDegree) (f : Set ℕ → φ)
+        (h : (p q : ℕ → Ω) → ManyOneEquiv p q → f (⇑ p) ≐ f (⇑ q))
+        → φ
+    lift_on d f h = Quotient.lift_on' ⦃s₁ = _⦄ (unwrap d) f (lift_on-respects f h)
+
+    pub lift_on-eq :
+        (p : Set ℕ) (f : Set ℕ → φ) (h : (p q : ℕ → Ω) → ManyOneEquiv p q → f (⇑ p) ≐ f (⇑ q))
+        → lift_on (of (⇓ p)) f h ≡ f p
+    unfolding of Quotient.lift_on' Quotient.mk to_nat
+    lift_on-eq p f h = refl
+
+    pub lift_on₂-respects-fst :
+        (d₂ : ManyOneDegree) (f : Set ℕ → Set ℕ → φ)
+        (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
+          → ManyOneEquiv p₁ p₂
+          → ManyOneEquiv q₁ q₂
+          → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
+        (p q : ℕ → Ω)
+        → ManyOneEquiv p q
+        → lift_on d₂ (f (⇑ p)) (λ x x'. h p p x x' (ManyOneEquiv.refl p))
+          ≐ lift_on d₂ (f (⇑ q)) λ x x'. h q q x x' (ManyOneEquiv.refl q)
+    unfolding of Quotient.lift_on' Quotient.mk
+    lift_on₂-respects-fst d₂ f h p₁ p₂ hp = in_eq (
+        ind_on
+          {C = λ d₂.
+            lift_on d₂ (f p₁) (λ x x'. h p₁ p₁ x x' (ManyOneEquiv.refl p₁))
+            ≡ lift_on d₂ (f p₂) λ x x'. h p₂ p₂ x x' (ManyOneEquiv.refl p₂)}
+          d₂ λ p. dec (h p₁ p₂ (to_nat p) (to_nat p) hp (ManyOneEquiv.refl (to_nat p))))
+
+    -- Lifts a binary function on sets of natural numbers to many-one degrees.
+    abbrev pub lift_on₂ :
+        (d₁ d₂ : ManyOneDegree) (f : Set ℕ → Set ℕ → φ)
+        (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
+          → ManyOneEquiv p₁ p₂
+          → ManyOneEquiv q₁ q₂
+          → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
+        → φ
+    lift_on₂ d₁ d₂ f h =
+        lift_on d₁ (λ p. lift_on d₂ (f p) (lift_on₂-respects-snd f h p))
+          (lift_on₂-respects-fst d₂ f h)
+
+    pub lift_on₂-eq :
+        (p q : Set ℕ) (f : Set ℕ → Set ℕ → φ)
+        (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
+          → ManyOneEquiv p₁ p₂
+          → ManyOneEquiv q₁ q₂
+          → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
+        → lift_on₂ (of (⇓ p)) (of (⇓ q)) f h ≡ f p q
+    unfolding of Quotient.lift_on' Quotient.mk to_nat
+    lift_on₂-eq p q f h = refl
+
+unfoldable pub from ManyOneDegree use coded as ManyOneDegree-coded
+
+pub mod ManyOneEquiv where
+  pub to_natᵖ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
+      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ (p : Set α) (q : Set β)
+      → ManyOneEquivᵖ (⇓ (Up.Reduce.to_nat p)) (⇓ (Up.Reduce.to_nat q)) ≡ ManyOneEquivᵖ (⇓ p) (⇓ q)
+  to_natᵖ p q = propext (to_nat p q)
+
+pub mod ManyOneDegree where
+  pub of_eq_of {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
+      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ {p : α → Ω} {q : β → Ω}
+      → of p ≡ of q ↔ ManyOneEquiv p q
+  unfolding ManyOneDegree of
+  of_eq_of {α} {p} {q} =
+      let instance i = Setoid.mk ManyOneEquivᵖ (Lean.Equivalence.of_ManyOneEquiv {α = ℕ}) in
+      ↔_trans Quotient.eq'' (iff_by (rw (ManyOneEquiv.to_natᵖ p q)))
+
+  instance abbrev pub inhabited : Inhabited ManyOneDegree
+  inhabited = record { default = of (⇓ (∅ {α = Set ℕ})) }
+
+  pub has_le-le_wd : (p₁ p₂ q₁ q₂ : ℕ → Ω)
+      → ManyOneEquiv p₁ p₂
+      → ManyOneEquiv q₁ q₂
+      → ManyOneReducibleᵖ (⇓ (⇑ {F = Set ℕ} p₁)) (⇓ (⇑ {F = Set ℕ} q₁))
+        ≐ ManyOneReducibleᵖ (⇓ (⇑ {F = Set ℕ} p₂)) (⇓ (⇑ {F = Set ℕ} q₂))
+  unfolding Set
+  has_le-le_wd _ _ x _ hp hq =
+      in_eq (propext (Iff.trans (ManyOneEquiv.le_congr_left hp) (ManyOneEquiv.le_congr_right hq)))
+
+  -- For many-one degrees `d₁` and `d₂`, `d₁ ≤ d₂` if the sets in `d₁` are many-one reducible to the
+  -- sets in `d₂`.
+  instance abbrev pub has_le : Le ManyOneDegree
+  has_le = record {
+    le = λ d₁ d₂. lift_on₂ d₁ d₂ (λ x₁ x₂. ManyOneReducibleᵖ (⇓ x₁) (⇓ x₂)) has_le-le_wd;
+  }
+
+  pub of_le_of {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
+      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ {p : α → Ω} {q : β → Ω}
+      → of p ≤ of q ↔ ManyOneReducible p q
+  unfolding of Quotient.lift_on' Quotient.mk ◌≤ᵖ◌
+  of_le_of = ManyOneReducible.to_nat-to_nat
+
+  pub le_refl : (d : ManyOneDegree) → d ≤ d
+  le_refl d = ind_on {C = λ d. El (d ≤ᵖ d)} d λ p. of_le_of.1 (ManyOneReducible.refl _)
+
+  le_antisymm : {d₁ d₂ : ManyOneDegree} → d₁ ≤ d₂ → d₂ ≤ d₁ → d₁ ≡ d₂
+  unfolding ManyOneEquivᵖ Set
+  le_antisymm {d₁} {d₂} h₁ h₂ =
+      ind_on {C = λ d₁. d₁ ≤ d₂ → d₂ ≤ d₁ → d₁ ≡ d₂} d₁
+        (λ p. ind_on {C = λ d₂. of p ≤ d₂ → d₂ ≤ of p → of p ≡ d₂} d₂ λ _ hp hq.
+          simp (of_eq_of, eq-true (simp of_le_of at hp), eq-true (simp of_le_of at hq), true-and,
+              logic)
+            tt)
+        h₁ h₂
+
+  pub le_trans : {d₁ d₂ d₃ : ManyOneDegree} → d₁ ≤ d₂ → d₂ ≤ d₃ → d₁ ≤ d₃
+  unfolding of Quotient.lift_on' Quotient.mk ◌≤ᵖ◌
+  le_trans {d₁} {d₂} {d₃} h₁ h₂ =
+      ind_on {C = λ d₁. d₁ ≤ d₂ → d₂ ≤ d₃ → d₁ ≤ d₃} d₁
+        (λ p. ind_on {C = λ d₂. of p ≤ d₂ → d₂ ≤ d₃ → of p ≤ d₃} d₂ λ p'.
+          ind_on {C = λ d₃. of p ≤ of p' → of p' ≤ d₃ → of p ≤ d₃} d₃ λ _. ManyOneReducible.trans)
+        h₁ h₂
+
+  pub partial_order-le_antisymm : (x y : ManyOneDegree) → x ≤ y → y ≤ x → x ≡ y
+  partial_order-le_antisymm x y h₁ h₂ = le_antisymm h₁ h₂
+
+  instance abbrev pub partial_order : PartialOrder ManyOneDegree
+  partial_order =
+      PartialOrder.of_defaults (λ d. le_refl d) (λ x y z h₁ h₂. le_trans h₁ h₂)
+        λ x x'. recode (partial_order-le_antisymm x x')
+
+  pub has_add-add_wd :
+      let instance i = inhabited_of_monad {α = ℕ} {m = λ α. ℕ ⊎ α.carrier} in
+      (p₁ p₂ q₁ q₂ : ℕ → Ω)
+      → ManyOneEquiv p₁ p₂
+      → ManyOneEquiv q₁ q₂
+      → of (Sum.elim (⇓ (⇑ {F = Set ℕ} p₁)) (⇓ (⇑ {F = Set ℕ} q₁)))
+        ≐ of (Sum.elim (⇓ (⇑ {F = Set ℕ} p₂)) (⇓ (⇑ {F = Set ℕ} q₂)))
+  unfolding ManyOneEquivᵖ Set
+  has_add-add_wd =
+      let instance i = inhabited_of_monad {α = ℕ} {m = λ α. ℕ ⊎ α.carrier} in
+      λ a b c d a'.
+        let (hl₁, hr₁) = out_and a' in
+        λ a''.
+          let (hl₂, hr₂) = out_and a'' in
+          in_eq (
+            (of_eq_of).1 (
+              in_and
+                (disjoin_ManyOneReducible
+                  (ManyOneReducible.trans hl₁
+                    (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
+                  (ManyOneReducible.trans hl₂
+                    (OneOneReducible.to_many_one OneOneReducible.disjoin_right)))
+                (disjoin_ManyOneReducible
+                  (ManyOneReducible.trans hr₁
+                    (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
+                  (ManyOneReducible.trans hr₂
+                    (OneOneReducible.to_many_one OneOneReducible.disjoin_right)))))
+
+  -- The join of two degrees, induced by the disjoint union of two underlying sets.
+  instance abbrev pub has_add : Add ManyOneDegree
+  has_add = record {
+    add = λ d₁ d₂.
+        lift_on₂ d₁ d₂
+          (λ a b. of ⦃inhα = inhabited_of_monad {m = λ α. ℕ ⊎ α.carrier}⦄ (Sum.elim (⇓ a) (⇓ b)))
+          has_add-add_wd;
+  }
+
+  pub add_of {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
+      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ (p : Set α) (q : Set β)
+      → of ⦃inhα = inhabited_of_monad {m = λ a. α ⊎ a.carrier}⦄ (Sum.elim (⇓ p) (⇓ q))
+        ≡ of (⇓ p) + of (⇓ q)
+  unfolding of Quotient.lift_on' Quotient.mk
+  add_of p q = (of_eq_of ⦃inhα = _⦄ ⦃inhβ = _⦄).1 (
+      ManyOneEquiv.fold
+        (disjoin_ManyOneReducible
+            (ManyOneReducible.trans ManyOneReducible.to_nat
+              (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
+            (ManyOneReducible.trans ManyOneReducible.to_nat
+              (OneOneReducible.to_many_one OneOneReducible.disjoin_right)),
+          disjoin_ManyOneReducible
+            (ManyOneReducible.trans to_nat-ManyOneReducible
+              (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
+            (ManyOneReducible.trans to_nat-ManyOneReducible
+              (OneOneReducible.to_many_one OneOneReducible.disjoin_right))))
+
+  pub add-le : {d₁ d₂ d₃ : ManyOneDegree} → d₁ + d₂ ≤ d₃ ↔ d₁ ≤ d₃ × d₂ ≤ d₃
+  unfolding Set
+  add-le {d₁} {d₂} {d₃} = ind_on {C = λ d₁. d₁ + d₂ ≤ d₃ ↔ d₁ ≤ d₃ × d₂ ≤ d₃} d₁ λ p.
+      ind_on {C = λ d₂. of p + d₂ ≤ d₃ ↔ of p ≤ d₃ × d₂ ≤ d₃} d₂ λ p'.
+        ind_on {C = λ d₃. of p + of p' ≤ d₃ ↔ of p ≤ d₃ × of p' ≤ d₃} d₃
+          λ _. simp (← add_of, of_le_of) disjoin_le
+
+  pub le-add_left : (d₁ d₂ : ManyOneDegree) → d₁ ≤ d₁ + d₂
+  le-add_left d₁ d₂ = (add-le.0 (le_refl _)).0
+
+  pub le-add_right : (d₁ d₂ : ManyOneDegree) → d₂ ≤ d₁ + d₂
+  le-add_right d₁ d₂ = (add-le.0 (le_refl _)).1
+
+  instance abbrev pub semilattice_sup : SemilatticeSup ManyOneDegree
+  semilattice_sup = record {
+    to_partial_order = partial_order;
+    sup = ◌+◌;
+    le_sup_left' = le-add_left;
+    le_sup_right' = le-add_right;
+    sup_le' = unfold law in λ _ _ _ h₁ h₂. add-le.1 (h₁, h₂);
+  }
+
+pub from ManyOneDegree use
+    inhabited as ManyOneDegree-inhabited, has_le as ManyOneDegree-has_le,
+    partial_order as ManyOneDegree-partial_order, has_add as ManyOneDegree-has_add,
+    semilattice_sup as ManyOneDegree-semilattice_sup
 
 -- ── rulesets
-pub ruleset simps = (RecursiveIn.empty_iff)
-
-pub ruleset gcongr = (RecursiveIn.mono)
+pub ruleset simps = (ManyOneReducible.to_nat, to_nat-ManyOneReducible,
+    ManyOneReducible.to_nat-to_nat, ManyOneDegree.of_le_of, ManyOneEquiv.to_nat,
+    ManyOneEquiv.to_natᵖ, ManyOneDegree.of_eq_of, ManyOneDegree.add_of, ManyOneDegree.add-le,
+    to_nat-ManyOneEquiv, ManyOneDegree.le-add_right, ULower.down-Computable,
+    ManyOneDegree.le-add_left, ManyOneDegree.lift_on-eq, ManyOneDegree.lift_on₂-eq)

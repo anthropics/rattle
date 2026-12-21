@@ -1,7 +1,11 @@
-error: a source file can't hold this character
- --> erased_control.rt:4:30
-  |
-4 | #[allow(dead_code, reason = " ")]
-  |                              ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+trait spec {}
+
+// Here it takes `spec {}` for a clause, and the next block for the body.
+fn main() {
+    #[cfg(test)]
+    fn helper<T>() where T: Copy + spec {}
+    { unreachable!(); }
+}

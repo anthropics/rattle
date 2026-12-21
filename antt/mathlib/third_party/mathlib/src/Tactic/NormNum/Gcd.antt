@@ -1,137 +1,169 @@
--- Copyright (c) 2021 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2022 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Kyle Miller, Eric Wieser
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: NormNum, GCD
+-- # Lemmas that translated proofs rest on: NormNum, Ineq
 
 from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_dvd as Int-has_dvd, has_mul as Int-has_mul,
-    has_nat_cast as Int-has_nat_cast, ↑ℤ◌
+    dec_le as Int-dec_le, has_le as Int-has_le, has_mul as Int-has_mul
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_mul as Nat-has_mul
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
-from mathlib.Algebra.Group.Int.Defs use Int-semigroup
-from mathlib.Algebra.Group.Monoid use mul-one, one-mul
-from mathlib.Algebra.Group.Nat.Defs use Nat-mul_one_class
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.GroupWithZero.Invertible use inv_of-eq-inv
-use mathlib.Algebra.GroupWithZero.Invertible.Invertible
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt, has_mul as Nat-has_mul
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Group.Invertible.Defs use mul-inv_of_cancel_right', ⅟◌
+from mathlib.Algebra.Group.Semigroup use Commuteᵖ, SemiconjByᵖ, mul_assoc
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, SemigroupWithZero-to_semigroup
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_left,
+    mul-lt-mul_of_pos_right
+from mathlib.Algebra.Order.Invertible use inv_of_nonneg, pos-inv_of_of_Invertible-cast
+from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_is_ordered_ring,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono
 from mathlib.Algebra.Ring.Defs use
-    Distrib-left_distrib_class, Distrib-to_mul, Ring-to_add_group_with_one, Ring-to_semiring,
-    distrib_of_semiring, mul_zero_one_class_of_semiring
-use mathlib.Algebra.Ring.Defs.NonAssocSemiring
-use mathlib.Algebra.Ring.Defs.Semiring
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-add
-from mathlib.Algebra.Ring.Int.Defs use Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-from mathlib.Algebra.Ring.Rat use Rat-char_zero
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Core.Prelude use Nat-has_mod
+    Distrib-to_mul, NonAssocRing-to_add_comm_group_with_one,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalSemiring-to_semigroup_with_zero, Ring,
+    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    Semiring-to_non_unital_semiring, distrib_of_semiring, mul_zero_class_of_semiring
+from mathlib.Core.Prelude use Nat-dec_lt, decide, of_decide-eq-true
 from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
-from mathlib.Data.Rat.Defs use Rat-nontrivial
+    AddCommGroupWithOne-to_add_group_with_one, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Data.Nat.Basic use Nat-preorder
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one
+from mathlib.Order.Defs.Lattice use
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, not-le_of_gt,
+    not-lt_of_ge
+from mathlib.Order.Lattice use distrib_lattice_of_linear_order
+from mathlib.Order.Monotone.Defs use Monotoneᵖ
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    El-encodes, El-mere, U-coded, ap, dec, enc, sym, Π_encodes, ℕ, ℤ, ℤ_coded, -◌, ◌%◌, ◌*◌, ◌+◌,
-    ◌∙◌, ◌∣◌, ◌≡◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.Tactic.NormNum.Result use NormNum-IsNat-encodes
+    Coded, El, El-encodes, El-mere, dec, false, out_eq, true, ℕ, ℤ, ℤ_coded, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use has_neg
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use comm_ring
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Core.Data.Int.Gcd.Int use
-      dvd-coe-gcd, gcd, gcd-dvd_left, gcd-dvd_right, gcd-nat_cast-nat_cast
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast_mono
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Base.Int.Int use mul, of_nat
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use Commute-cast
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use one-ne-zero, pos_iff_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use one_right as Coprime-one_right
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-one, mod-one
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_antisymm, dvd_of_mod-eq-zero
-  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd_comm
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_ble-eq-true
+  pub from mathlib.Base.Nat.Nat use ble
   pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Data.Nat.Cast.Commute.Nat use Commute-cast
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt, mono_cast
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
 
 pub mod NormNum where
-  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNat, IsRat
+  pub from mathlib.Tactic.NormNum.Basic.NormNum use ble-eq-false
+  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNat, IsNnRat, IsRat
 
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use intro
+  pub mod IsNnRat where
+    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNnRat use rec
 
   pub mod IsRat where
     pub from mathlib.Tactic.NormNum.Result.NormNum.IsRat use rec
 
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat use den-mk', num-mk'
-  pub from mathlib.Base.Rat.Rat use den
-  pub from mathlib.Data.Rat.Lemmas.Rat use inv-nat_cast-den_of_pos, inv-nat_cast-num_of_pos, mul-den
-
 pub mod NormNum where
-  Int-gcd_helper' :
-      {d : ℕ} {x y : ℤ} (a b : ℤ) (h₁ : ↑ℤ d ∣ x) (h₂ : ↑ℤ d ∣ y) (h₃ : x * a + y * b ≡ ↑ℤ d)
-      → Int.gcd x y ≡ d
-  Int-gcd_helper' {x} {y} a b h₁ h₂ h₃ =
-      Nat.dvd_antisymm
-        (Int.nat_cast-dvd-nat_cast.0 (
-          rw (← h₃) (
-            dvd-add (Dvd.dvd-mul_right (Int.gcd-dvd_left x y) a)
-              (Dvd.dvd-mul_right (Int.gcd-dvd_right x y) b))))
-        (Int.nat_cast-dvd-nat_cast.0 (Int.dvd-coe-gcd h₁ h₂))
+  pub mod IsNat where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄
+        ⦃orα : IsOrderedRing α⦄ where
+      pub le-true : {a b : α} {a' b' : ℕ} → IsNat a a' → IsNat b b' → Nat.ble a' b' ≡ true → a ≤ b
+      unfolding Monotoneᵖ
+      le-true {a'} {b'} h₁ h₂ h₃ =
+          rw (out_eq h₁.out', out_eq h₂.out') (Nat.mono_cast ⬝ a' ⬝ b' ⬝ Nat.le_of_ble-eq-true h₃)
 
-  Nat-gcd_helper_2 :
-      (d x y a b : ℕ) (hu : x % d ≡ 0) (hv : y % d ≡ 0) (h : x * a ≡ y * b + d) → Nat.gcd x y ≡ d
-  Nat-gcd_helper_2 d x y a b hu hv h =
-      let instance i = Int.comm_ring in
-      let h' : ℕ↑ {R = ℤ} x * ℕ↑ a ≡ ℕ↑ y * ℕ↑ b + ℕ↑ d =
-        sym (Nat.cast-mul {α = ℤ} ⦃sα = Semiring.to_non_assoc_semiring⦄ x a)
-        ∙ ap ℕ↑ h
-        ∙ Nat.cast-add {R = ℤ}
-            ⦃mR = mathlib.Data.Nat.Cast.Defs.AddCommMonoidWithOne-to_add_monoid_with_one
-              ⦃i = NonAssocSemiring.to_add_comm_monoid_with_one
-                ⦃i = Semiring.to_non_assoc_semiring⦄⦄⦄
-            (y * b) d
-        ∙ ap (◌+ ℕ↑ d) (Nat.cast-mul {α = ℤ} ⦃sα = Semiring.to_non_assoc_semiring⦄ y b) in
-      rw (← Int.gcd-nat_cast-nat_cast) (
-        Int-gcd_helper' (ℕ↑ a) (-◌ ⦃i = Int.has_neg⦄ (ℕ↑ b))
-          (Int.nat_cast-dvd-nat_cast.1 (Nat.dvd_of_mod-eq-zero hu))
-          (Int.nat_cast-dvd-nat_cast.1 (Nat.dvd_of_mod-eq-zero hv))
-          (ring_using (in_ring ℤ ⨾ h') (reify terms) found tt))
+      pub lt-false :
+          {a b : α} {a' b' : ℕ} (ha : IsNat a a') (hb : IsNat b b') (h : Nat.ble b' a' ≡ true)
+          → ¬ a < b
+      lt-false ha hb h = search (le-true, not-lt_of_ge)
 
-  Nat-gcd_helper_1 :
-      (d x y a b : ℕ) (hu : x % d ≡ 0) (hv : y % d ≡ 0) (h : y * b ≡ x * a + d) → Nat.gcd x y ≡ d
-  Nat-gcd_helper_1 d x y a b hu hv h = grind (nat_arith, Nat-gcd_helper_2, Nat.gcd_comm)
+  pub mod IsNnRat where
+    pub lt-true {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : LinearOrder α⦄
+        ⦃sorα : IsStrictOrderedRing α⦄ {a b : α} {na nb da db : ℕ}
+        → IsNnRat a na da
+        → IsNnRat b nb db
+        → decide (na * db <ᵖ nb * da) ≡ true
+        → a < b
+    unfolding Commuteᵖ SemiconjByᵖ
+    lt-true {α} {a} {b} {na} {nb} {da} {db} h₁ h₂ h₃ = dec (
+        rec {motive = λ _. El (a <ᵖ b)}
+          (λ i e.
+            rec {motive = λ _. El (a <ᵖ b)}
+              (λ j f.
+                rw (e, f)
+                  let instance I = i in
+                    let instance J = j in
+                    let s : α = ⅟ (ℕ↑ db) in
+                    let c = Nat.Commute-cast s in
+                    rw (out_eq (c nb)) at (
+                      simp (Nat.cast-mul {α = α} _, mul-inv_of_cancel_right' _ _ {invb = j},
+                          mul-inv_of_cancel_right' _ _ {invb = i})
+                        at
+                        (rw (← mul_assoc s, out_eq (c (na * db))) at
+                          (mul-lt-mul_of_pos_left
+                            (mul-lt-mul_of_pos_right
+                              ((Nat.cast-lt {α = α} {m = na * db} {n = nb * da}).1
+                                (of_decide-eq-true h₃))
+                              (pos-inv_of_of_Invertible-cast da ⦃invn = i⦄))
+                            (pos-inv_of_of_Invertible-cast db ⦃invn = j⦄)))))
+              h₂)
+          h₁)
 
-  pub Nat-gcd_helper_1' : (x y a b : ℕ) (h : y * b ≡ x * a + 1) → Nat.gcd x y ≡ 1
-  Nat-gcd_helper_1' x y a b h = search (Nat-gcd_helper_1, Nat.mod-one)
+  pub mod IsRat where
+    pub le-true {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄
+        ⦃sorα : IsStrictOrderedRing α⦄ {a b : α} {na nb : ℤ} {da db : ℕ}
+        → IsRat a na da
+        → IsRat b nb db
+        → decide (Int.mul na (Int.of_nat db) ≤ᵖ Int.mul nb (Int.of_nat da)) ≡ true
+        → a ≤ b
+    unfolding Commuteᵖ SemiconjByᵖ
+    le-true {α} {a} {b} {na} {nb} {da} {db} h₁ h₂ h₃ = dec (
+        rec {motive = λ _. El (a ≤ᵖ b)}
+          (λ i e.
+            rec {motive = λ _. El (a ≤ᵖ b)}
+              (λ j f.
+                rw (e, f)
+                  let instance I = i in
+                    let instance J = j in
+                    let s : α = ⅟ (ℕ↑ db) in
+                    let c = Int.Commute-cast s in
+                    rw (out_eq (c nb)) at (
+                      simp (Int.cast-mul {α = α} _, Int.cast-nat_cast {R = α} _,
+                          mul-inv_of_cancel_right' _ _ {invb = j},
+                          mul-inv_of_cancel_right' _ _ {invb = i})
+                        at
+                        (rw (← mul_assoc s, out_eq (c (Int.mul na (Int.of_nat db)))) at
+                          (mul-le-mul_of_nonneg_left
+                            (mul-le-mul_of_nonneg_right
+                              (Monotone.unfold (Int.cast_mono {R = α}) (Int.mul na (Int.of_nat db))
+                                (Int.mul nb (Int.of_nat da)) (of_decide-eq-true h₃))
+                              ((inv_of_nonneg ⦃inva = i⦄).1 (Nat.cast_nonneg {α = α} da)))
+                            ((inv_of_nonneg ⦃inva = j⦄).1 (Nat.cast_nonneg {α = α} db))))))
+              h₂)
+          h₁)
 
   pub mod IsNat where
-    pub rat_den : {q : ℚ} {n : ℤ} {n' d : ℕ}
-        → IsRat q n d
-        → Int.nat_abs n ≡ n'
-        → Nat.gcd n' d ≡ 1
-        → IsNat (Rat.den q) d
-    rat_den {q} {n} {d} h₁ h₂ h₃ = dec (
-        IsRat.rec
-          (λ hi eq.
-            let this =
-              Nat.pos_iff_ne-zero.1
-                λ e. Invertible.ne-zero (ℕ↑ d) ⦃inva = hi⦄ (Nat.cast-eq-zero.1 e) in
-            enc {P = IsNat (Rat.den q) d} (
-              intro (
-                rw (eq, Rat.mul-den, inv_of-eq-inv (ℕ↑ d) ⦃inva = hi⦄,
-                  Rat.inv-nat_cast-den_of_pos this, Rat.inv-nat_cast-num_of_pos this,
-                  Rat.den-mk' n 1 Nat.one-ne-zero (Nat.Coprime-one_right (Int.nat_abs n)),
-                  Rat.num-mk' n 1 Nat.one-ne-zero (Nat.Coprime-one_right (Int.nat_abs n)),
-                  one-mul d, mul-one n, h₂, h₃, Nat.div-one))))
-          h₁)
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄
+        ⦃orα : IsOrderedRing α⦄ ⦃czα : CharZero α⦄ where
+      -- ### (In)equalities
+
+      pub lt-true : {a b : α} {a' b' : ℕ} → IsNat a a' → IsNat b b' → Nat.ble b' a' ≡ false → a < b
+      lt-true h₁ h₂ h₃ = rw (out_eq h₁.out', out_eq h₂.out') (Nat.cast-lt.1 (ble-eq-false.0 h₃))
+
+      pub le-false :
+          {a b : α} {a' b' : ℕ} (ha : IsNat a a') (hb : IsNat b b') (h : Nat.ble a' b' ≡ false)
+          → ¬ a ≤ b
+      le-false ha hb h = search (lt-true, not-le_of_gt)

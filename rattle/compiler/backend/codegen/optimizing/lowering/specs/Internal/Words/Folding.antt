@@ -1,55 +1,83 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Folds by operators for which the order of the lanes doesn't matter.
+-- The types that fit in one or two registers, and the operators on them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌
-from Rattle.lanes_theory.specs.Lane use lane, per
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use BinOp, Cond, LaneOp
-from Rattle.mir.types use operator-BinaryOp as BinaryOp
-from Rattle.o3_tracking.specs.Operations use bytes_in
-from Rattle.o3_words.types use Int
-from Rattle.to_mid.specs.Internal.Words.Shuffling use in_turn
-from Rattle.to_mid.specs.Internal.Words.Vectors use Bits
-from Rattle.to_mid.specs.Internal.Words.Ways use direct, on_lane
-from Rattle.to_mid.types use
-    operator-long-Long as Long, scalar-Scalar as Scalar, vector-Lanes as Lanes
-from std.Bool use Bool, false, true
-from std.Option use some as Some
-from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.layout.specs.Internal.Functions use answers_of
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.types use layouts-Kind as ShapeKind-Kind
+from Rattle.machine.specs.Sizes use size
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.to_mid.specs.Internal.Values use is_pointer_type
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use width
+from native.Bool use eqb, leb
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
+from std.Option use Option as prelude-Option, none as None, some as Some
 
-abbrev pub regroups : LaneOp → Bool
-regroups (LaneOp.Each BinOp.Add) = true
-regroups (LaneOp.Each BinOp.Mul) = true
-regroups (LaneOp.Each BinOp.And) = true
-regroups (LaneOp.Each BinOp.Or) = true
-regroups (LaneOp.Each BinOp.Xor) = true
-regroups (LaneOp.Choose Cond.Ult) = true
-regroups (LaneOp.Choose Cond.Ugt) = true
-regroups (LaneOp.Choose Cond.Slt) = true
-regroups (LaneOp.Choose Cond.Sgt) = true
-regroups _ = false
+-- A Boolean, or an integer of up to 64 bits.
+abbrev pub covers_type : Mir.Ty → Bool
+covers_type Mir.bool = true
+covers_type Mir.usize = true
+covers_type Mir.isize = true
+covers_type (Mir.int ty) = leb (width ty) 64
+covers_type _ = false
 
-abbrev pub FoldsBy : BinaryOp → Scalar → (start : Width) → Lanes → LaneOp → Type 0
-FoldsBy operator kind start lanes by =
-    (int : Int) × (kind ≡ Scalar.Int int)
-    × ((direct operator int ≡ Some by) × (regroups by ≡ true))
-    × ((lanes.width ≡ int.width) × (start ≡ lanes.width))
-    × ((lanes.count * bytes_in lanes.width % 16 ≡ 0) × (0 < lanes.count))
+abbrev pub covers_word : Mir.Ty → Bool
+covers_word ty = covers_type ty || is_pointer_type ty
 
-abbrev pub up_to : (ℕ → ℕ → ℕ) → (last : ℕ) → Bits → ℕ
-up_to _ zero bits = bits 0
-up_to f (suc last) bits = f (up_to f last bits) (bits (suc last))
+abbrev pub is_unit_type : Mir.Ty → Bool
+is_unit_type Mir.unit = true
+is_unit_type _ = false
 
-mod _ (by : LaneOp) (w : Width) where
-  -- Of at least one lane.
-  abbrev pub total : (count : ℕ) → Bits → ℕ
-  total count = up_to (on_lane by w) (count - 1)
+abbrev pub covers_local : Mir.Ty → Bool
+covers_local ty = covers_word ty || is_unit_type ty
 
-  abbrev pub HoldsTotal : Regs → Long → (count : ℕ) → Bits → Type 0
-  HoldsTotal regs pair count bits =
-      total (per w + per w)
-        (in_turn (lane w (operand regs pair.low)) (lane w (operand regs pair.high)) (per w))
-      ≡ total count bits
+abbrev pub covers_unary : Mir.UnaryOp → Bool
+covers_unary Mir.neg = true
+covers_unary Mir.not = true
+covers_unary (Mir.abs _) = true
+covers_unary Mir.leading_zeros = true
+covers_unary Mir.trailing_zeros = true
+covers_unary Mir.count_ones = true
+covers_unary Mir.swap_bytes = true
+covers_unary Mir.reverse_bits = true
+covers_unary _ = false
+
+abbrev pub covers_binary : Mir.BinaryOp → Bool
+covers_binary Mir.carryless_mul = false
+covers_binary Mir.copy_sign = false
+covers_binary (Mir.minimum _) = false
+covers_binary (Mir.maximum _) = false
+covers_binary _ = true
+
+-- One or two loads reach exactly this many bytes.
+abbrev pub is_pair_size : ℕ → Bool
+is_pair_size size =
+    leb size 2 || eqb size 4 || leb 8 size && leb size 10 || eqb size 12 || eqb size 16
+
+abbrev pub is_scalar_kind : ShapeKind-Kind → Bool
+is_scalar_kind (ShapeKind-Kind.Scalar _) = true
+is_scalar_kind _ = false
+
+abbrev pub is_number_kind : ShapeKind-Kind → Bool
+is_number_kind (ShapeKind-Kind.Scalar Ty.Unit) = false
+is_number_kind (ShapeKind-Kind.Scalar (Ty.Term _)) = false
+is_number_kind kind = is_scalar_kind kind
+
+mod _ (layouts : Layouts) where
+  abbrev pub is_pair_shape : prelude-Option ShapeId → Bool
+  is_pair_shape (Some shape) =
+      not (is_scalar_kind ((answers_of layouts).kind shape))
+      && is_pair_size ((answers_of layouts).layout shape).size
+  is_pair_shape None = false
+
+  -- An aggregate that fits in a pair of words.
+  abbrev pub is_pair : Mir.Ty → Bool
+  is_pair (Mir.generic index) = is_pair_shape ((answers_of layouts).shape (Ty.Term index))
+  is_pair _ = false
+
+  abbrev pub covers_slot : Mir.Ty → Bool
+  covers_slot ty = covers_local ty || is_pair ty

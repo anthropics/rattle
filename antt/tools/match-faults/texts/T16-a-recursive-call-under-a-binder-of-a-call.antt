@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- T5 with the recursive call under a λ of the tactic's text, so that the call is made in place and its term names a hypothesis.
--- FAULTS: m3
+-- D1 in the place of T16's call.
+-- FAULTS: m4
 -- WATCH: f
 -- TRUE: ok
 
@@ -12,9 +12,10 @@ same i = ℕ
 abbrev at : (ℕ → ℕ) → ℕ
 at g = g zero
 
-abbrev f : T → ℕ
-f lf = zero
-f (nd l r) = rw same (at (λ x. suc (f l)))
+abbrev f : ℕ → ℕ
+f zero = zero
+f (suc zero) = zero
+f (suc (suc n)) = rw same (at (λ x. suc (f n)))
 
-ok : Id ℕ (f (nd (nd lf lf) lf)) n2
+ok : Id ℕ (f n4) n2
 ok = refl

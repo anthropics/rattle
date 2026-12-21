@@ -1,126 +1,210 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Clocks, marks, and looks at a type.
+//! A call in the pattern, held against the calls through which the place unfolds.
 
-use super::Costly;
+use super::Way;
+use super::fit::{At, Fit, Mark};
+use crate::calls::Made;
 use crate::tc::Tc;
-use antt_refiner::{has_one_element_at_sight, is_a_statement_at_sight, may_hold_data};
-use antt_values::{Cx, Held, Map, Val};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use antt_values::{Cx, DefId, Machine, Tag, Val, View};
+use std::mem::replace;
+use std::rc::Rc;
 
-/// The steps for which a costly means is available in one attempt.
-const PAID: u64 = 1_000_000;
-/// The steps of a look at a type.
-const A_LOOK: u64 = 1_000;
+/// The steps in which a place has to compute, for a fit at what has fired.
+const TO_COMPUTE: u64 = 100_000;
 
-/// What this file keeps for a call.
-#[derive(Default)]
-pub(super) struct Kept {
-    /// of each costly means, the count of steps at its first use
-    clocks: [Option<u64>; 3],
-    /// what looks have shown, by question, type, the symbols that hold and [`Tc::moves_in`]
-    seen: Map<(Sight, Val, Held, u32), bool>,
+/// The calls of a whole way, in the order of their names.
+fn by_name(tc: &mut Tc, way: &Way) -> Vec<(u32, usize, usize)> {
+    let each = |j| (way.name(tc, j), j);
+    let mut all = Vec::from_iter((0..way.calls.len()).map(each).map(|((d, n), j)| (d, n, j)));
+    all.sort_unstable();
+    tc.m.holds_beside(size_of_val(&all[..]));
+    all
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Sight {
-    Statement,
-    OneElement,
-    Data,
-}
-
-impl Tc<'_, '_> {
-    /// Starts the clock of the means at its first use; false, with `cut_short` raised, once it has run out.
-    pub fn is_still_paid(&mut self, it: Costly) -> bool {
-        let now = self.steps();
-        let began = *self.matcher.marks.clocks[it as usize].get_or_insert(now);
-        let paid = now.saturating_sub(began) <= PAID;
-        self.matcher.cut_short.update(|was| was || !paid);
-        paid
-    }
-
-    /// Resets all three clocks.
-    pub fn counts_anew(&mut self) {
-        self.matcher.marks.clocks = [None; 3];
-    }
-
-    /// `cut_short`, `other_roads.wanted` and `spared_less`, in this order; and `met_a_bound`.
-    pub fn marks(&self) -> ([bool; 3], bool) {
-        let it = &self.matcher;
-        let cells = [&it.cut_short, &it.other_roads.wanted, &it.spared_less];
-        (cells.map(|it| it.get()), self.met_a_bound)
-    }
-
-    /// Sets those four.
-    pub fn put_back(&mut self, (had, cut): ([bool; 3], bool)) {
-        let it = &self.matcher;
-        it.cut_short.set(had[0]);
-        it.other_roads.wanted.set(had[1]);
-        it.spared_less.set(had[2]);
-        self.met_a_bound = cut;
-    }
-
-    /// Runs work that serves a message: those four are afterward as before.
-    pub fn for_words<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
-        let had = self.marks();
-        let done = catch_unwind(AssertUnwindSafe(|| work(self)));
-        self.put_back(had);
-        done.unwrap_or_else(|it| resume_unwind(it))
-    }
-
-    /// Runs work that serves a note, as [`Tc::for_words`] around `Tc::a_later_step`, under `asks_nothing_new`. Its steps are given back
-    /// (`Tc::gives_back`) and do not count on the clocks.
-    pub fn for_a_note<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let (began, clocks) = (self.steps(), self.matcher.marks.clocks);
-        let asked = std::mem::replace(&mut self.asks_nothing_new, true);
-        let work = || self.for_words(|tc| tc.a_later_step(steps, work));
-        let done = catch_unwind(AssertUnwindSafe(work));
-        let took = self.steps() - began;
-        self.asks_nothing_new = asked;
-        self.matcher.marks.clocks = clocks.map(|it| Some(it? + took));
-        let done = done.unwrap_or_else(|it| resume_unwind(it));
-        self.gives_back(took);
-        done
-    }
-
-    /// What a look shows of the type, or else, if it breaks off, what is taken for granted.
-    fn at_sight(
-        &mut self,
-        what: Sight,
-        (cx, ty): (Cx, Val),
-        look: impl FnOnce(&mut Self) -> bool,
-    ) -> bool {
-        let key = (what, ty, cx.held(), self.moves_in(ty));
-        if let Some(&known) = self.matcher.marks.seen.get(&key) {
-            return known;
+/// The first call of the place, from number `j` on, that has this definition, and this number of frames if one is given. The place is unfolded no further.
+fn like(
+    tc: &mut Tc,
+    (d, n): (u32, Option<usize>),
+    t: Val,
+    mut j: usize,
+) -> Option<(Rc<Way>, usize)> {
+    let is = |it: (u32, usize)| it.0 == d && n.is_none_or(|n| n == it.1);
+    loop {
+        let its = tc.way(t, j + 1);
+        if its.end.is_some() {
+            let by_name = its.by_name.get_or_init(|| by_name(tc, &its));
+            let from = by_name.partition_point(|&it| it < (d, n.unwrap_or(0), j));
+            let &(d, n, j) = by_name.get(from)?;
+            return is((d, n)).then_some((its, j));
         }
-        let seen = self.a_look(A_LOOK, look).unwrap_or(what == Sight::Data);
-        self.m.holds_beside(size_of_val(&(key, seen)));
-        self.matcher.marks.seen.insert(key, seen);
-        seen
+        if is(its.name(tc, j)) {
+            return Some((its, j));
+        }
+        j += 1;
+    }
+}
+
+/// Of a whole way that is much longer than the place's: the calls, in order, whose definitions the place passes through too or that are local.
+/// At the others there is nothing to do, and a walk over them would be paid by no step.
+fn shared(tc: &mut Tc, ours: &Way, t: Val) -> Option<Vec<usize>> {
+    let its = tc.way(t, 0);
+    let few = its.calls.len() + tc.locals.len();
+    (ours.end.is_some() && its.end.is_some() && ours.calls.len() > 4 * few).then_some(())?;
+    let by_name = ours.by_name.get_or_init(|| by_name(tc, ours));
+    let mut defs = Vec::from_iter(its.calls.iter().map(|it| tc.m.aux(it.0)));
+    defs.extend(tc.locals.iter().map(|it| it.0));
+    defs.sort_unstable();
+    defs.dedup();
+    let from = |d| by_name.partition_point(|it| it.0 < d);
+    let named = defs.iter().flat_map(|&d| &by_name[from(d)..from(d + 1)]);
+    let mut all = Vec::from_iter(named.map(|it| it.2));
+    all.sort_unstable();
+    Some(all)
+}
+
+impl Fit<'_> {
+    /// The pattern has a folded call at its head. Pairs of calls rank by the pattern's stage, then by the place's, and head forms come last.
+    /// By normal forms no pair is read. Where a clause has fired, the fit is set aside for a late match from the next stage.
+    pub fn calls(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Val, Val), at: At) -> bool {
+        if self.vars.sides {
+            return self.as_written(tc, cx, p, t);
+        }
+        let (mut k, mut ahead, fired) = (0, None, self.fired);
+        let ours = loop {
+            let ours = tc.way(p, k + 1);
+            // (the first unfolding of a match is mostly the last, and costs less than a look at the results)
+            let by_results = k > 0 && replace(&mut self.has_unfolded, true);
+            if k >= ours.calls.len() {
+                break ours;
+            }
+            let (mark, mut j, mut known) = (self.mark(), 0, None);
+            let whole = |tc: &mut Tc, v, way: &Way, k| if k == 0 { v } else { tc.whole_at(way, k) };
+            let mut stage = |tc: &mut Tc| *known.get_or_insert_with(|| whole(tc, p, &ours, k));
+            let (is_a_stage, (d, n)) = (self.is_a_stage(tc, ours.calls[k].0), ours.name(tc, k));
+            if by_results
+                && is_a_stage
+                && like(tc, (d, None), t, 0).is_some()
+                && let Some(fit) = self.results_fit(tc, cx, p, t)
+                && let stage = fit.then(|| stage(tc))
+                && stage.is_none_or(|it| self.is_plainly_closed(tc, it))
+            {
+                return fit;
+            }
+            while is_a_stage && let Some((its, next)) = like(tc, (d, Some(n)), t, j) {
+                let both = (!self.b.by_normal_forms).then(|| (stage(tc), whole(tc, t, &its, next)));
+                if both.is_some_and(|both| self.pair(tc, cx, both)) {
+                    let has_fired = !self.b.in_a_type && self.has_fired(tc, mark);
+                    if !fired.is_some_and(|it| has_fired && it.asked() && computes(tc, t)) {
+                        return true;
+                    }
+                    self.back_to(mark);
+                    let (next, late) = (stage(tc), replace(&mut self.b.late, true));
+                    let next = tc.unfolding(next);
+                    let yes = self.fit(tc, cx, (next, t), at);
+                    self.b.late = late;
+                    return yes;
+                }
+                if self.is_over(tc) {
+                    return false;
+                }
+                if both.is_none() && its.end.is_some() {
+                    break;
+                }
+                j = next + 1;
+            }
+            if is_a_stage {
+                self.followed = t;
+            }
+            k += 1;
+            if k == 2 && is_a_stage {
+                ahead = shared(tc, &ours, t);
+            }
+            if let Some(ahead) = &ahead {
+                let next = ahead.get(ahead.partition_point(|&it| it < k));
+                k = next.copied().unwrap_or(ours.calls.len());
+            }
+        };
+        let end = ours.end.expect("the end of a way");
+        let around = self.came_by.replace(ours);
+        let yes = self.fit(tc, cx, (end, t), at);
+        self.came_by = around;
+        yes
     }
 
-    /// `antt_refiner::is_a_statement_at_sight`; false if the look breaks off.
-    pub fn is_a_statement(&mut self, cx: Cx, ty: Val) -> bool {
-        self.at_sight(Sight::Statement, (cx, ty), |tc| {
-            is_a_statement_at_sight(tc.m, cx, ty)
-        })
+    /// Of the declaration's own definitions only `where` functions are stages, unless the caller has them unfolded.
+    fn is_a_stage(&mut self, tc: &mut Tc, call: Val) -> bool {
+        let d = DefId(tc.m.aux(call));
+        if !tc.locals.contains(&d) {
+            return true;
+        }
+        let is = tc.made(d) == Made::Where;
+        self.b.opens_wheres.1 |= is;
+        is && !self.b.opens_wheres.0
     }
 
-    /// `antt_refiner::has_one_element_at_sight`; false if the look breaks off.
-    pub(super) fn has_one_element(&mut self, cx: Cx, ty: Val) -> bool {
-        self.at_sight(Sight::OneElement, (cx, ty), |tc| {
-            has_one_element_at_sight(tc.m, cx, ty)
-        })
+    /// Between two sides a call fits the same call alone.
+    pub fn as_written(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> bool {
+        let named = |tc: &mut Tc, v| match tc.spine(v).map(|it| tc.m.view(it.head))? {
+            View::Call(d, ..) | View::Rigid(d, ..) => Some(d),
+            _ => None,
+        };
+        let its = tc.called(t).or_else(|| named(tc, t));
+        named(tc, p) == its && self.arguments(tc, cx, p, t)
     }
 
-    /// Whether the call's goal may carry data: a path by `antt_refiner::may_hold_data`, any other goal if it is no statement; true if the look breaks off.
-    pub fn gives_a_value(&mut self) -> bool {
-        let (cx, goal) = (self.cx, self.goal);
-        self.at_sight(Sight::Data, (cx, goal), |tc| match tc.ends(goal) {
-            Some(_) => may_hold_data(tc.m, cx, goal),
-            None => !is_a_statement_at_sight(tc.m, cx, goal),
-        })
+    /// The levels and frames of two calls of one definition.
+    fn arguments(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> bool {
+        let (Some(p), Some(t)) = (tc.spine(p), tc.spine(t)) else {
+            return false;
+        };
+        p.frames.len() == t.frames.len()
+            && self.levels(tc, p.head, t.head)
+            && self.frames(tc, cx, (&p, 0), (&t, 0))
     }
+
+    /// The same. If they do not fit, their notes are taken back, and so is a miss.
+    fn pair(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Val, Val)) -> bool {
+        let (mark, missed) = (self.mark(), self.b.missed.projected);
+        let yes = self.arguments(tc, cx, p, t);
+        if !yes {
+            self.b.missed.projected = missed;
+            self.back_to(mark);
+        }
+        yes
+    }
+
+    /// One of the notes since the mark is a constructor with fields.
+    fn has_fired(&mut self, tc: &mut Tc, mark: Mark) -> bool {
+        (mark.terms..self.b.terms.len()).any(|k| tc.has_fields(self.b.terms[k].1))
+    }
+
+    /// If both compute to results without parts, at a type without η, whether these fit. That decides: the stages that are left are paired only for their notes.
+    fn results_fit(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> Option<bool> {
+        let its = tc.m.force(t);
+        self.has_no_parts(tc, its).then_some(())?;
+        let ours = tc.m.force(p);
+        self.has_no_parts(tc, ours).then_some(())?;
+        (!its.stuck() || tc.has_no_eta(its)).then_some(())?;
+        Some(self.fit(tc, cx, (ours, its), At::Unknown))
+    }
+
+    /// A literal, a bare constructor, or a variable or field of one.
+    fn has_no_parts(&self, tc: &mut Tc, v: Val) -> bool {
+        let mut head = v;
+        while let View::Proj(..) = tc.m.view(head) {
+            head = tc.m.below(head);
+        }
+        let sought = |key| self.vars.of(key).is_some();
+        match head.tag() {
+            Tag::Var => !tc.key_of(head).is_some_and(sought),
+            tag => tag == Tag::Con0 || Machine::is_literal(v),
+        }
+    }
+}
+
+/// Within the steps that a fit at what has fired may take.
+fn computes(tc: &mut Tc, t: Val) -> bool {
+    tc.within(TO_COMPUTE, |tc| tc.m.force(t)).is_some()
 }

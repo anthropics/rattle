@@ -1,176 +1,163 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What lowering gives for a body that may open a `dyn`.
+-- The order of a body's terms. MIR has only those that it has to name, in order of first use.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.body.specs.Erasure use is_marker_parameter, parameters_before
-from Rattle.body.specs.Lowering use cursor_local, plain, table_local
-from Rattle.body.specs.Opening use Opening, enclose
-from Rattle.body.specs.Storage use within
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.body.specs.Storage use Stored, stored, within
 use Rattle.body.specs.Types
 from Rattle.body.specs.Types.Function use Function
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
 from Rattle.body.types use
-    function-Node as Node, statement-Callee as Callee, statement-Statement as Statement
-from Rattle.limits.specs.TheConstants use MAX_BUILT_IN_PARTS
-from Rattle.lower.specs.BuiltIn use bundle_id
-from Rattle.lower.specs.Known use Known, bind, find_item, trait_in
-from Rattle.lower.specs.Lang use lang_of
-from Rattle.lower.specs.Lowers use RefusesFunction, defined, lowering, lowering_with, typed
-from Rattle.lower.specs.Order use function_uses, reached_from
-from Rattle.lower.specs.Refusals use IsAcceptable
-from Rattle.lower.specs.Terms use children, head
-from Rattle.lower.types use context-Error as Error, context-Lowered as Lowered
-from Rattle.mir.specs.Meaning use option_of
-from Rattle.types.specs.Items use find
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Types.Items use Items
-from Rattle.types.types use head-Head as Head, lang-LangItem as LangItem, table-Ty as Ty
-use RattleLanguage.Options as options
-from RattleLanguage.Options use any, traverse
-use RattleLanguage.Syntax as Mir
-from RattleLemmas.Lists use filter_map
-from RattleLemmas.Quantifiers use Any
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length, take
-from std.Bool use Bool, cond, false
+    function-Node as Node, handle-CalleeId as CalleeId, place-Entry as Entry,
+    statement-Callee as Callee, statement-Rvalue as Rvalue, statement-Statement as Statement
+from Rattle.lower.specs.Known use Known, trait_in
+from Rattle.lower.specs.Terms use
+    Listing, child, children, head, is_marker, is_marker_trait, parameter_at
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.types use
+    head-Head as Head, item-Generics as Generics, item-parameters-Parameter as Parameter,
+    lang-LangItem as LangItem, table-Ty as Ty
+from RattleLanguage.Options use any, is_some, without
+from RattleLemmas.Lists use filter_map, flat_map
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true, ◌||◌
 from std.List use List, [], foldl, map, ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌, ◌⊎◌
-use std.Option as spec
-from std.Option use Option, none, none as None, some, some as Some
-from std.Path use ◌≡◌
+from std.Option use none as None, some as Some
 
--- How many generic parameters the item has, if its body has more.
-abbrev pub own_parameters : Items → (local : List Header) (id : ℕ) → Function → Option ℕ
-own_parameters items local id f = bind (find_item (find items) local id) λ item.
-    let count = length item.generics.parameters in
-    cond (ltb count (length f.generics.parameters)) (Some count) None
+abbrev pub has : List Ty → Ty → Bool
+has types ty = any (λ (it : Ty). eqb it.index ty.index) types
 
-abbrev pub opens : Known → (function : ℕ) → Bool
-opens known id =
-    any (λ item. elim (known.lang item) [ Some it ↦ eqb it id | None ↦ false ])
-      [ LangItem.OpenRef, LangItem.OpenMut, LangItem.OpenBox ]
+abbrev pub is_bare_pointer : Known → (id : ℕ) → Bool
+is_bare_pointer known id = any (eqb id) (filter_map known.lang [ LangItem.NonNull, LangItem.Table ])
 
-abbrev pub as_pair : List Ty → Option (Ty × Ty)
-as_pair [ first, second ] = Some (first, second)
-as_pair _ = None
+-- MIR can write such a type with no term.
+abbrev pub is_scalar : Table → Ty → Bool
+is_scalar table ty = elim (head table ty) [
+  | Head.Scalar _ ↦ true
+  | Head.Reference _ ↦ true
+  | Head.Pointer _ ↦ true
+  | _ ↦ false
+]
 
--- A trait, and the term of a witness for it.
-abbrev pub Witness : Type 0
-Witness = ℕ × Mir.TermIndex
+-- What the types of values use.
+abbrev pub values_use : Table → List Ty → List Ty
+values_use table = without (is_scalar table)
 
-mod _ (drop : ℕ) where
-  -- The order of a bundle's parts.
-  abbrev pub drop_first : {A : Type 0} (trait_of : A → ℕ) → List A → List A
-  drop_first trait_of =
-      foldl (λ done it. cond (eqb (trait_of it) drop) (it ∷ done) (done ++ [ it ])) []
+mod _ (known : Known) (generics : Generics) (table : Table) where
+  -- The entries whose terms come before this one's. A built-in impl takes its type's own arguments.
+  unfoldable pub reads : Ty → List Ty
+  reads ty = cond (is_marker known generics table ty) [] (elim (head table ty) [
+    | Head.Parameter _ ↦ []
+    | Head.Scalar _ ↦ []
+    | Head.Reference _ ↦ []
+    | Head.Pointer _ ↦ []
+    | Head.Function _ _ ↦ []
+    | Head.Dyn ↦ []
+    | Head.Bound _ _ _ ↦ []
+    | Head.Binding _ ↦ []
+    | Head.Named id ↦ cond (is_bare_pointer known id) [] (children table ty)
+    | Head.BuiltIn _ ↦ children table ty ++ children table (child table ty 0)
+    | _ ↦ children table ty
+  ])
 
-  abbrev pub bundle : (hidden : Mir.TermIndex) → List Witness → Opening
-  bundle hidden witnesses = record {
-    trait = bundle_id (length witnesses + 1);
-    ty = hidden;
-    whole = none;
-    parts = map (λ it. it.1) (drop_first (λ it. it.0) witnesses);
-  }
-
-  -- A `dyn` of one trait other than `Drop` points to that trait's table.
-  abbrev pub opening_with : (hidden : Mir.TermIndex) → List Witness → Opening
-  opening_with hidden [ (trait, witness) ] =
-      cond (eqb trait drop) (bundle hidden [ (trait, witness) ])
-        (record { trait = trait; ty = hidden; whole = some witness; parts = [] })
-  opening_with hidden witnesses = bundle hidden witnesses
-
-mod _ (known : Known) (f : Function) where
-  -- How many of MIR's parameters the first `count` of the body's are.
-  abbrev pub terms_before : (count : ℕ) → ℕ
-  terms_before = parameters_before (lang_of known f.table) (typed known f).table
-
-  -- A marker has none.
-  abbrev pub parameter_term : (index : ℕ) → Option Mir.TermIndex
-  parameter_term index =
-      bind (get_elem? (typed known f).table.parameters index)
-        λ it. cond (is_marker_parameter it) None (Some (terms_before index))
-
-  -- The bounds' witnesses are the parameters from `first` on.
-  abbrev pub witnesses_from : (first : ℕ) (bounds : List Ty) → List Witness
-  witnesses_from _ [] = []
-  witnesses_from first (bound ∷ rest) =
-      let later = witnesses_from (first + 1) rest in
-      elim (bind (trait_in f.table bound)
-        λ trait. bind (parameter_term first) λ it. Some (trait, it)) [
-          | Some witness ↦ witness ∷ later
-          | None ↦ later
-        ]
-
-  -- The generic arguments of a call that opens a `dyn`: the hidden type, and the `dyn`.
-  abbrev pub opened_at : Node → Option (Ty × Ty)
-  opened_at node = elim node.statement [
-    | Statement.Call _ callee _ ↦ elim (get_elem? f.tables.callees callee.field-0) [
-      | Some (Callee.Function id arguments) ↦
-          cond (opens known id) (as_pair (within f.tables.types arguments.terms)) None
-      | _ ↦ None
-    ]
-    | _ ↦ None
+  abbrev pub visit_within : (fuel : ℕ) (seen : List Ty) → Ty → List Ty
+  visit_within zero seen _ = seen
+  visit_within (suc fuel) seen ty = elim (has seen ty) [
+    | true ↦ seen
+    | false ↦ foldl (λ so_far it. visit_within fuel so_far it) seen (reads ty) ++ [ ty ]
   ]
 
-  abbrev pub opened : List (Ty × Ty)
-  opened = filter_map opened_at (take f.body.field-0.end f.tables.nodes)
+  -- Adds what is new of an entry, with what it reads first.
+  unfoldable pub visit : (seen : List Ty) → Ty → List Ty
+  visit seen ty = visit_within (suc ty.index) seen ty
 
-  -- The hidden type is a parameter, and its witnesses follow it.
-  abbrev pub hidden_by : Ty × Ty → Option (Mir.TermIndex × List Witness)
-  hidden_by (hidden, object) = elim (head f.table hidden) [
-    | Head.Parameter index ↦
-        bind (parameter_term index)
-          λ ty. Some (ty, witnesses_from (index + 1) (children f.table object))
-    | _ ↦ None
+  abbrev pub reached_from : List Ty → List Ty
+  reached_from = foldl visit []
+
+  abbrev pub is_parameter : Ty → Bool
+  is_parameter ty = is_some (parameter_at known generics table ty)
+
+  abbrev pub terms_among : List Ty → List Ty
+  terms_among = without λ ty. is_parameter ty || is_marker known generics table ty
+
+abbrev pub entries_below : ℕ → List Ty
+entries_below zero = []
+entries_below (suc index) = entries_below index ++ [ record { index = index } ]
+
+mod _ (it : Stored) where
+  abbrev pub uses_of : Callee → List Ty
+  uses_of (Callee.Function _ arguments) = within it.types arguments.terms
+  uses_of (Callee.DynMethod _ _ _ arguments) = within it.types arguments.terms
+  uses_of (Callee.Method witness _ _ arguments) = witness ∷ within it.types arguments.terms
+  uses_of (Callee.Indirect _) = []
+
+  abbrev pub callee_uses : CalleeId → List Ty
+  callee_uses id = elim (get_elem? it.callees id.field-0) [
+    | Some callee ↦ uses_of callee
+    | None ↦ []
   ]
 
-  abbrev pub opening_for : Ty × Ty → spec.Option Opening
-  opening_for call =
-      options.bind (option_of (hidden_by call))
-        λ (hidden, witnesses). some (opening_with (lang_of known f.table).drop hidden witnesses)
+  abbrev pub rvalue_uses : Rvalue → List Ty
+  rvalue_uses (Rvalue.ConstValue ty) = [ ty ]
+  rvalue_uses (Rvalue.ToSlice _ count) = [ count ]
+  rvalue_uses (Rvalue.ToTable witness _) = [ witness ]
+  rvalue_uses (Rvalue.ToPointer callee) = callee_uses callee
+  rvalue_uses _ = []
 
-  -- The first `own` generic parameters are the function's.
-  unfoldable pub enclosing : (own : ℕ) (generic : Mir.Function) → spec.Option Mir.Function
-  enclosing own generic =
-      let lang = lang_of known f.table in
-      let body = typed known f in
-      options.bind (traverse opening_for opened) λ openings.
-        enclose (opens known) openings (cursor_local lang body plain) (table_local lang body plain)
-          generic (terms_before own)
+  -- Without those of its places, and of the statements inside it.
+  abbrev pub statement_uses : Statement → List Ty
+  statement_uses (Statement.Assign _ value) = rvalue_uses value
+  statement_uses (Statement.Call _ callee _) = callee_uses callee
+  statement_uses (Statement.Replace _ _ witness) = [ witness ]
+  statement_uses (Statement.Drop _ witness) = [ witness ]
+  statement_uses (Statement.Await its _) = [ its.witness ]
+  statement_uses _ = []
 
-  abbrev pub HasManyParts : Ty × Ty → Type 0
-  HasManyParts call = elim (hidden_by call) [
-    | Some (_, witnesses) ↦ MAX_BUILT_IN_PARTS < length witnesses + 1
-    | None ↦ ⊥
-  ]
+abbrev pub function_uses : Function → List Ty
+function_uses f =
+    let it = stored f.tables in
+    values_use f.table (f.result ∷ map (λ (place : Entry). place.ty) it.places)
+    ++ flat_map (λ (node : Node). statement_uses it node.statement) it.nodes
 
-  -- Why a `dyn` that the body opens may have no table.
-  abbrev pub LacksTable : Error → Type 0
-  LacksTable (Error.MissingLangItem LangItem.Drop) =
-      (known.lang LangItem.Drop ≡ None) × (opened ≢ [])
-  LacksTable Error.TooManyParts = Any HasManyParts opened
-  LacksTable _ = ⊥
+abbrev pub past_bindings_within : Table → (fuel : ℕ) → Ty → Ty
+past_bindings_within _ zero ty = ty
+past_bindings_within table (suc fuel) ty = elim (head table ty) [
+  | Head.Binding _ ↦
+      cond (eqb (length (children table ty)) 1) (past_bindings_within table fuel (child table ty 0))
+        ty
+  | _ ↦ ty
+]
 
-  abbrev pub IsMisplaced : (own : ℕ) → Error → Type 0
-  IsMisplaced own error =
-      (error ≡ Error.MisplacedOpening)
-      × (generic : Mir.Function) × (lowering known f ≡ some generic)
-      × (enclosing own generic ≡ none)
+-- An argument of a bound, or the type that a binding gives.
+abbrev pub past_bindings : Table → Ty → Ty
+past_bindings table ty = past_bindings_within table (suc ty.index) ty
 
-  abbrev pub RefusesToOpen : (own : ℕ) → Error → Type 0
-  RefusesToOpen own error =
-      RefusesFunction known f error ⊎ (LacksTable error ⊎ IsMisplaced own error)
+-- `uses` lists the types that need terms.
+abbrev pub listing_of :
+    Known → Generics → Table → (uses : List Ty) (spare : List Types.Term) → Listing
+listing_of known generics table uses spare =
+    let used = terms_among known generics table (reached_from known generics table uses) in
+    record {
+      used = used;
+      spare = spare;
+      unused =
+          without (λ ty. is_parameter known generics table ty || has used ty)
+            (entries_below (length table.entries));
+    }
 
--- As `LowersFunction` has it for `generic`, but what is defined encloses its openings.
-pub record LowersWithOpenings (known : Known) (id : ℕ) (f : Function) (own : ℕ) (old new : Lowered)
-    : Type 0 where
-  pub generic : Mir.Function
-  pub is_lowering : lowering known f ≡ some generic
-  pub names_its_terms : (spare : Types.Term) → lowering_with known f [ spare ] ≡ some generic
-  pub function : Mir.Function
-  pub is_enclosed : enclosing known f own generic ≡ some function
-  pub defines : defined new ≡ defined old ++ [ (id, function) ]
-  pub declares : new.declarations ≡ old.declarations
-  pub is_acceptable : IsAcceptable known f (reached_from known f.generics f.table (function_uses f))
-  pub has_tables : (error : Error) → LacksTable known f error → ⊥
+-- The frame is a declaration, whose first terms are those of its bounds.
+abbrev pub bounds_among : Known → Table → List Parameter → List Ty
+bounds_among known table = flat_map λ (parameter : Parameter). elim parameter [
+  | Parameter.Witness bound ↦
+      cond (is_marker_trait known (trait_in table bound)) []
+        (map (past_bindings table) (children table bound))
+  | _ ↦ []
+]
+
+abbrev pub coroutine_uses : Known → Coroutine → List Ty
+coroutine_uses known c =
+    bounds_among known c.function.table c.function.generics.parameters
+    ++ function_uses c.function
+    ++ c.frame ∷ c.poll ∷ values_use c.function.table (map (λ slot. slot.0) c.shared)

@@ -1,88 +1,96 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where an open local's value is built.
+//! Values of an open type that turns out to be a scalar, or small.
 
-ghost { from Prim.Native.Nat use suc };
-ghost { from Rattle.o3_tracking.specs.Shared.Open use FindsRoom, room_loan };
-ghost { from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by };
 ghost {
-  from Rattle.to_mid.specs.Internal.Existing use
-    HasAddress, HoldsFrame, IsSet as IsSet_, Knows, Stays
+  from Rattle.to_mid.specs.Internal.Existing use Grows, Has, HasAddress, HasWords, IsSound, Makes
 };
-ghost { from Rattle.to_mid.specs.Internal.Shared.Copies use Defining };
-ghost { from Rattle.to_mid.specs.Internal.Shared.Lending use source_of };
-ghost { from Rattle.to_mid.specs.Internal.Shared.Routing use IsOpenLocal, MayBorrow, MayStay };
-ghost { from Rattle.to_mid.specs.Internal.Shared.Steps use Addresses };
+ghost {
+  from Rattle.to_mid.specs.Internal.Shared.Tables.Scalars use
+    LoadsIfSet, StoresIfSet, StoresWords, TellsScalar, TellsSmall
+};
+ghost { from Rattle.to_mid.specs.Internal.Temporaries use count, is_earlier };
 
-use super::{Shared, copy, frame};
-use crate::builder::word;
-use crate::function::Lowering;
-use crate::loans::{Loan, Source};
+use crate::builder::{Builder, Word, is_true, number, test, word};
+use crate::generic;
 use crate::place::address;
-use mid::Addr;
-use mir::Local;
+use ids::Class;
+use machine::Width;
+use mid::{Addr, BinOp, Cond};
+use tables::{FLAGS, SCALAR, SIZE};
 
-/// The place, and whose bytes those are. If the local borrows, it is the result's place.
-pub(super) fn room_for<level l>(
-    pass: &mut Lowering<'_>,
-    shared: &mut Shared,
-    local: Local,
-) -> (Addr, Source)
-where
-    l >= 1,
-    logic l
-    requires exist { IsSet_ pass.old × HoldsFrame pass.old shared.old × Knows pass.old (suc local) }
-    requires open { IsOpenLocal pass.old shared.old local × MayBorrow pass.old shared.old local }
-    ensures value {
-        Addresses pass.old pass.new shared.old shared.new result.0 λ it _ from to.
-          it.plan.is_open local ≡ true
-          → FindsRoom it (taken_by pass.old.out) from to local (source_of result.1) result.0
-    }
-    ensures exists {
-        Stays pass.old pass.new × HoldsFrame pass.new shared.new × HasAddress pass.new.out result.0
-    }
-    ensures suits { MayStay shared.old local result.1 }
+/// Whether the table's type is a scalar that takes a word. An empty one has no room.
+pub(super) fn is_scalar(out: &mut Builder, table: Word) -> Word
+    requires { Has out.old table }
+    ensures tells { TellsScalar out.old out.new table result }
+    ensures is_there { is_earlier (count out.new) result ≡ true }
+    ensures exists { Makes out.old out.new result }
 {
-    match pass.result_address {
-        Some(result) if shared.is_borrowing && shared.may_be_result(local) => {
-            (address::at(&mut pass.out, word(result)), Source::Caller)
-        }
-        _ => (frame::buffer(pass, shared, local), Source::Buffer(local)),
-    }
+    let flags = generic::load_bits(out, Width::W8, table, FLAGS);
+    let bit = out.whole(BinOp::And, flags, number(SCALAR as u64));
+    let has_flag = out.flag(test(Cond::Ne, Width::W64, bit, number(0)));
+    let size = out.load_word(table, SIZE);
+    let last = out.whole(BinOp::Sub, size, number(1));
+    let fits = out.flag(test(Cond::Ult, Width::W64, last, number(8)));
+    out.whole(BinOp::And, has_flag, fits)
 }
 
-/// The value has been built there.
-pub(super) fn leave_room<level l>(
-    pass: &mut Lowering<'_>,
-    shared: &Shared,
-    local: Local,
-    room: Addr,
-    within: Source,
-)
-where
-    l >= 1,
-    logic l
-    requires exist {
-        IsSet_ pass.old
-        × HoldsFrame pass.old shared.now
-        × HasAddress pass.old.out room
-        × Knows pass.old (suc local)
-    }
-    requires suits { MayStay shared.now local within }
-    ensures value {
-        Defining pass.old pass.new shared.now shared.now (room_loan local (source_of within)) room
-    }
-    ensures exists { Stays pass.old pass.new }
+/// The size of the table's type if it fits seven words, and else 0.
+pub(super) fn small_size(out: &mut Builder, table: Word) -> Word
+    requires { Has out.old table }
+    ensures tells { TellsSmall out.old out.new table result }
+    ensures is_there { is_earlier (count out.new) result ≡ true }
+    ensures exists { Makes out.old out.new result }
 {
-    if within.is_same(Source::Buffer(local)) {
-        return copy::end_definition(pass, shared, local, room);
-    }
+    let size = out.load_word(table, SIZE);
+    let fits = test(Cond::Ult, Width::W64, size, number(57));
+    out.select(Class::Int, fits, size, number(0))
+}
 
-    let loan = Loan {
-        local,
-        source: within,
-        is_whole: true,
-    };
-    copy::point(pass, loan, room);
+/// The word at `start` if the flag is set, and otherwise its address.
+pub(super) fn word_or_address(out: &mut Builder, flag: Word, start: Addr) -> Word
+    requires { Has out.old flag × HasAddress out.old start × IsSound out.old }
+    ensures loads { LoadsIfSet out.old out.new flag start result }
+    ensures is_there { is_earlier (count out.new) result ≡ true }
+    ensures exists { Makes out.old out.new result }
+{
+    let pointer = address::pointer(out, start);
+    let passed = out.copy(Class::Int, pointer);
+
+    let done = out.skip_unless(is_true(flag));
+    let value = out.load(Class::Int, Width::W64, start);
+    out.set(passed, value);
+    out.bind(done);
+    word(passed)
+}
+
+pub(super) fn store_if(out: &mut Builder, flag: Word, room: Addr, value: Word)
+    requires { Has out.old flag × HasAddress out.old room × Has out.old value × IsSound out.old }
+    ensures value { StoresIfSet out.old out.new flag room value }
+    ensures exists { Grows out.old out.new }
+{
+    let done = out.skip_unless(is_true(flag));
+    out.store(Width::W64, room, value);
+    out.bind(done);
+}
+
+/// Stores the words that have bytes below `size`.
+pub(super) fn store_words(out: &mut Builder, size: Word, room: Addr, words: &[Word])
+    requires {
+        Has out.old size
+        × HasAddress out.old room
+        × HasWords out.old words.now
+        × IsSound out.old
+        × (length words.now ≡ 7)
+    }
+    ensures value { StoresWords out.old out.new size room words.now 7 }
+    ensures exists { Grows out.old out.new }
+{
+    for index in 0..7 {
+        let offset = 8 * index as u64;
+        let has_word = out.flag(test(Cond::Ugt, Width::W64, size, number(offset)));
+        let place = address::advance(out, room, offset);
+        store_if(out, has_word, place, words[index]);
+    }
 }

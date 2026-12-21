@@ -3,17 +3,12 @@
 
 -- Lemmas that a definition of this library is built from. They aren't trusted.
 
-mod Observed {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
+from RattleAssertions.Assertion use Resources, emp, ◌⊢◌
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Observations {𝓁} use Notes, observed₀
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from std.List use []
+from RattleOwnership.Observations use Notes
+from RattleOwnership.Observations.Observing use observed
+from RattleSpecs.Proofs.Observed use observed₀_always
 
-mod _ ⦃R : Resources⦄ ⦃N : Notes⦄ where
-  -- `Observing.antt` has these for facts of any level up to the logic's.
-
-  pub observed₀_always : {P : Ends → Type 𝓁} → ((π : Ends) → P π) → emp ⊢ observed₀ P
-  unfolding observed₀
-  observed₀_always h = choosing _ ([], tt, λ π _. h π) itself
+mod _ {κ (𝓁 ≥ κ)} ⦃R : Resources {𝓁}⦄ ⦃N : Notes {𝓁}⦄ where
+  pub observed_always : {P : Ends → Type κ} → ((π : Ends) → P π) → emp ⊢ (observed {κ, 𝓁}) P
+  observed_always h = observed₀_always λ π. record { lower = h π }

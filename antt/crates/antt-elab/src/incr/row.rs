@@ -1,452 +1,576 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A table row as another group's elaboration sees it ([`Row`]) and as the cache hashes it ([`rhash`]).
-//! The macro below writes both from ONE list of fields, so that elaboration cannot read a field that the
-//! hash leaves out: a saved result that depended on one would not go stale.
+//! AN INTERFACE: the parts ([`crate::carried`]) of all that a module and those below it show, in one file. `src/a/b.iantt` of a library `L` stands for the module `L.a.b`, if that has no file;
+//! and a project file mounts the interface of a library as it mounts a folder.
 //!
-//! WHAT THIS DOES NOT PREVENT. A method of `Writer` that writes less than its field holds. Code that
-//! orders the ids in a row: they are numbers of this run, and the hash leaves them out.
-//! [`Blocks::shared_with`] compares a block's file, which the hash leaves out: [`rhash`] says why that
-//! does no harm.
+//! It is a lower step's output, kept as an [`Archive`]. What it stands for is not at hand, and comes as parts. The part of a module that has a file is not looked at.
+//!
+//! A HOST that runs the steps itself can hand on interfaces of the modules that its plug-ins make. Every step that hands something on sets [`crate::session::Own::interface`] and [`Taken::Unlinked`], lists the
+//! outputs of lower steps in `cache_below`, and keeps its [`record`] apart from its output. A check that hands nothing on gets all the records ([`Taken::LinkedBy`]), and only its verdict counts. An output that is a folder is not taken by an entry, nor by [`crate::session::check_with`].
+//! Such a linked check refuses an accepted axiom that is not built in if anything that its library can reach is not at hand.
 
-use crate::ast::{GlobalId, ImplicitBinder};
-use crate::elab::{BlockId, Global, KernelRef, ModulePrefix, Table, determined};
-use crate::scope::GlobalKind;
-use antt_terms::Globals;
-use antt_text::hash::{Digest, Sha256};
-use std::cell::RefCell;
-use std::sync::Arc;
+use crate::plugin::Plugins;
+use crate::project::{Project, Source};
+use crate::session::{Archive, Below, FileBelow, Lent};
+pub use antt_formats::archive::listed;
+use antt_formats::archive::{AGAIN, places, summed};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
+use std::os::unix::fs::FileExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-const HELD: &str = "what a row stands for is there when the row is hashed";
-
-/// `listed`: the fields of [`Global`] that a [`Row`] has, each with its type there and how it is made from
-/// the table's. The method of [`Writer`] that has the field's name writes it into the hash; they are
-/// hashed in this order. `left_out`: every other field of `Global`. A field of `Global` in neither list
-/// does not compile.
-macro_rules! row {
-    (
-        listed { $( $(#[$doc:meta])* $field:ident: $ty:ty = |$x:ident| $make:expr; )* }
-        left_out { $( $out:ident; )* }
-    ) => {
-        /// What the elaboration of another group may learn from a table row: the fields that the row's
-        /// hash covers, under the names that they have in [`Global`].
-        /// ```
-        /// fn hashed(row: antt_elab::incr::row::Row<'_>) -> usize {
-        ///     row.telescope.len()
-        /// }
-        /// ```
-        /// ```compile_fail,E0609
-        /// fn where_it_was_declared(row: antt_elab::incr::row::Row<'_>) {
-        ///     let _ = row.site;
-        /// }
-        /// ```
-        /// ```compile_fail,E0609
-        /// fn its_modules_prefix(row: antt_elab::incr::row::Row<'_>) {
-        ///     let _ = row.home;
-        /// }
-        /// ```
-        /// ```compile_fail,E0616
-        /// fn a_blocks_file(row: antt_elab::incr::row::Row<'_>) {
-        ///     let _ = row.module.0[0].0.file;
-        /// }
-        /// ```
-        #[derive(Clone, Copy)]
-        pub struct Row<'a> {
-            $( $(#[$doc])* pub $field: $ty, )*
-        }
-
-        impl<'a> Row<'a> {
-            pub(crate) fn of(row: &'a Global) -> Row<'a> {
-                // If rustc stops here and says that the pattern requires `..`, it does not: a field of
-                // `Global` is in neither list of `row!` below. Put it in one.
-                let Global { $( $field, )* $( $out: _, )* } = row;
-                Row { $( $field: { let $x = $field; $make }, )* }
-            }
-
-            fn walk(&self, w: &Writer<'_>) {
-                $( w.$field(self.$field); )*
-            }
-        }
-    };
+/// An interface as an [`Archive`]. Its sum is believed: each part has checksums of its own, to which it is held as it is read.
+#[derive(Debug)]
+pub struct Interface {
+    /// the module that it stands for
+    pub(crate) root: String,
+    lies: Lies,
+    /// by module: where its part lies
+    parts: BTreeMap<String, std::ops::Range<usize>>,
+    /// the file's last bytes: [`sum`] of the others
+    sum: [u8; 32],
 }
 
-row! {
-    listed {
-        name: &'a String = |x| x;
-        kind: GlobalKind = |x| *x;
-        /// what the kernel admitted for it, or `Unadmitted`
-        kernel: KernelRef = |x| *x;
-        level_names: &'a Vec<String> = |x| x;
-        level_bounds: &'a antt_text::copy::LevelBounds = |x| x;
-        /// the leading Π-binders of the declared type, in order, `Some` for an implicit one
-        telescope: &'a Arc<[Option<ImplicitBinder>]> = |x| x;
-        /// per position of `telescope`: how an implicit one is determined
-        determined: &'a Vec<Option<determined::How>> = |x| x;
-        /// the `module _` blocks it was declared in
-        module: Blocks<'a> = |x| {
-            let ModulePrefix { blocks } = x;
-            Blocks(blocks)
+#[derive(Debug)]
+enum Lies {
+    InMemory(Lent),
+    /// a part is read when it is asked for; with the file's length and time when it was last seen to be whole
+    In(std::fs::File, Mutex<(u64, std::time::SystemTime)>),
+}
+
+fn length_and_time(file: &std::fs::File) -> std::io::Result<(u64, std::time::SystemTime)> {
+    let it = file.metadata()?;
+    Ok((it.len(), it.modified()?))
+}
+
+/// The file for `parts` ([`crate::session::HandedBack::parts`]).
+pub fn written(root: &str, parts: &[(String, Vec<u8>)]) -> Vec<u8> {
+    antt_formats::archive::written(&crate::artifact::kernel_id(), root, parts)
+}
+
+impl Interface {
+    /// For a host that has the file in memory, or mapped; it must not change while a check runs. Nothing of it is copied, and a check reads of it what it needs. (A part of another build of antt is refused when it is asked for.)
+    pub fn lent(all: Arc<dyn AsRef<[u8]> + Send + Sync>) -> Result<Interface, String> {
+        let length = (*all).as_ref().len();
+        Ok(Interface::of(Lent::new(all, 0..length).expect("it has them"))?.0)
+    }
+
+    /// With the build that wrote it.
+    fn of(all: Lent) -> Result<(Interface, String), String> {
+        let (by, root, parts, sum) = places(std::io::Cursor::new(&*all), all.len(), true)?;
+        let lies = Lies::InMemory(all);
+        let it = Interface {
+            root,
+            lies,
+            parts,
+            sum,
         };
-        /// for a `ruleset`: its members in the order written; empty in every other row
-        set: &'a crate::elab::Members = |x| x;
-        /// for a definition: marked `unfoldable` where it is declared
-        unfoldable: bool = |x| *x;
-        /// [`crate::elab::Global::private`]
-        private: bool = |x| *x;
-        /// [`crate::elab::Global::axiom`]
-        axiom: bool = |x| *x;
-        /// [`crate::elab::Global::pattern`]
-        pattern: bool = |x| *x;
-        /// [`crate::elab::Global::instance`]
-        instance: bool = |x| *x;
-        /// [`crate::elab::Global::lends`]
-        lends: &'a Vec<crate::elab::Listed> = |x| x;
-    }
-    left_out {
-        // an edit above the declaration moves its span: with the span in the hash, each such edit would
-        // look like a change of the row
-        site;
-        // read only to make the stable name of a row that stands for nothing in the kernel, by which a read
-        // finds it (`incr::row_name`)
-        home;
-    }
-}
-
-/// The `module _` blocks that a name was declared in. The field is private: [`Blocks::shared_with`] is
-/// the only question. (A block's file is no secret for that: asking with one made-up `mine` after
-/// another finds it.)
-#[derive(Clone, Copy)]
-pub struct Blocks<'a>(&'a [(BlockId, u32, u32)]);
-
-impl<'a> Blocks<'a> {
-    /// For the core, which asks of a block's file what [`Blocks::shared_with`] asks.
-    pub(crate) fn for_the_core(self) -> Vec<antt_tree::rows::Block> {
-        crate::trees::rows::blocks(self.0)
+        Ok((it, by))
     }
 
-    /// How many parameters they have together.
-    pub fn parameters(self) -> u32 {
-        self.0.iter().map(|b| b.2).sum()
-    }
-
-    /// Whether the name takes what `passes` gives: its first blocks have that many level parameters.
-    pub fn take(self, passes: &crate::ast::Passes) -> bool {
-        ModulePrefix::first_takes(self.0, passes)
-    }
-
-    /// How many levels a line gives to the module, or the named block, in which the name was declared.
-    pub fn levels_of_its_module(self) -> u32 {
-        antt_tree::rows::Block::to_the_last_named(&self.for_the_core()).0
-    }
-
-    /// [`antt_tree::rows::Block::lines_may_give`]
-    pub(crate) fn lines_may_give(self) -> impl Iterator<Item = (u32, u32)> + 'a {
-        ModulePrefix::lines_may_give(self.0)
-    }
-
-    /// `mine`: the blocks that the declaration being elaborated stands in. If the name was declared under
-    /// some of them: how many leading level parameters and context entries a use of it is applied to
-    /// silently (spec §4.12 "a reference from inside the block to a sibling"). `None` if they share
-    /// none: the name is met from outside its blocks and has its full type.
-    pub fn shared_with(self, mine: &ModulePrefix) -> Option<(u32, u32)> {
-        // the blocks both stand in: the common prefix (a name of an inner block met, after the
-        // block closed, from the outer one is applied to the outer one's variables and takes
-        // the inner one's parameters as arguments)
-        let shared = (self.0.iter().zip(&*mine.blocks))
-            .take_while(|(a, b)| a.0 == b.0)
-            .count();
-        if shared == 0 {
-            return None;
+    /// `whole`: it is read now, and held to its sum.
+    pub(crate) fn read(file: &Path, whole: bool) -> Result<Interface, String> {
+        // (a pipe would never end)
+        if file.metadata().is_ok_and(|it| !it.is_file()) {
+            return Err("it is no file".into());
         }
-        let (levels, params) = self.0[..shared]
-            .iter()
-            .fold((0, 0), |(l, p), b| (l + b.1, p + b.2));
-        Some((levels, params))
+        let (it, by) = match whole {
+            true => {
+                let all = Lent::from(std::fs::read(file).map_err(|e| e.to_string())?);
+                let it = Interface::of(all.clone())?;
+                summed(&all).map(|()| it)?
+            }
+            false => {
+                let open = std::fs::File::open(file).map_err(|e| e.to_string())?;
+                let then = length_and_time(&open).map_err(|e| e.to_string())?;
+                let (by, root, parts, sum) = places(&open, then.0 as usize, true)?;
+                let lies = Lies::In(open, then.into());
+                let it = Interface {
+                    root,
+                    lies,
+                    parts,
+                    sum,
+                };
+                (it, by)
+            }
+        };
+        match by == crate::artifact::kernel_id() {
+            true => Ok(it),
+            false => Err(format!("another build of antt wrote it: {AGAIN}")),
+        }
+    }
+
+    /// Fills `to` from the byte `at` on. `Err` if the file has been written over since it was opened.
+    fn read_at(&self, to: &mut [u8], at: usize) -> std::io::Result<()> {
+        let (file, then) = match &self.lies {
+            Lies::InMemory(all) => return (&all[at..]).read_exact(to),
+            Lies::In(file, then) => (file, then),
+        };
+        let anew = || Err(std::io::Error::other("the interface was written anew"));
+        loop {
+            let (mut sum, was) = ([0; 32], *then.lock().expect("no panic"));
+            file.read_exact_at(to, at as u64)?;
+            file.read_exact_at(&mut sum, was.0 - 32)?;
+            let now = length_and_time(file)?;
+            if sum != self.sum || now == was {
+                return if sum == self.sum { Ok(()) } else { anew() };
+            }
+            // (it may have the same bytes at another time)
+            let mut then = then.lock().expect("no panic");
+            if *then != now {
+                let mut all = vec![0; was.0 as usize];
+                file.read_exact_at(&mut all, 0)?;
+                let same = all.ends_with(&self.sum) && summed(&all).is_ok();
+                if !same || (now.0, length_and_time(file)?) != (was.0, now) {
+                    return anew();
+                }
+                *then = now;
+            }
+        }
+    }
+
+    /// The libraries of whose modules it holds parts.
+    pub fn libraries(&self) -> BTreeSet<&str> {
+        (self.parts.keys().map(|it| antt_text::show::first_name(it))).collect()
     }
 }
 
-/// The bytes that [`rhash`] hashes, while they are gathered. One method for each field of [`Row`], named
-/// as the field is, writes that field.
-struct Writer<'t> {
-    table: &'t Table,
-    globals: &'t Globals,
-    buf: RefCell<Vec<u8>>,
-}
-
-impl Row<'_> {
-    /// The sealed constant or the symbol by which a line that names it opens something.
-    pub(crate) fn opens_by(&self) -> Option<antt_terms::syntax::DefId> {
-        match (self.kind, self.kernel) {
-            (_, KernelRef::Sealed(d)) | (GlobalKind::Bundle, KernelRef::Def(d)) => Some(d),
+impl Archive for Interface {
+    fn open(&self, file: FileBelow<'_>) -> std::io::Result<(u64, Box<dyn std::io::Read + '_>)> {
+        match file {
+            FileBelow::Part(module) => {
+                let at = self.parts.get(module).ok_or(std::io::ErrorKind::NotFound)?;
+                Ok((at.len() as u64, Box::new(Stretch(self, at.clone()))))
+            }
+            FileBelow::Sum => Ok((32, Box::new(&self.sum[..]))),
+            _ => Err(std::io::ErrorKind::NotFound.into()),
+        }
+    }
+    fn open_from(
+        &self,
+        file: FileBelow<'_>,
+        from: u64,
+    ) -> std::io::Result<Box<dyn std::io::Read + '_>> {
+        let at = match file {
+            FileBelow::Part(module) => self.parts.get(module),
             _ => None,
+        };
+        let at = at.ok_or(std::io::ErrorKind::NotFound)?;
+        let from = (at.start.saturating_add(from as usize)).min(at.end);
+        Ok(Box::new(Stretch(self, from..at.end)))
+    }
+    fn begins_anywhere(&self) -> bool {
+        true
+    }
+    fn lend(&self, module: &str) -> Option<Lent> {
+        let at = self.parts.get(module)?;
+        if let Lies::InMemory(all) = &self.lies {
+            return Some(all.stretch(at.clone()));
         }
+        // (a larger one is read as it is needed)
+        (at.len() < 1 << 16).then_some(())?;
+        let mut bytes = vec![0; at.len()];
+        self.read_at(&mut bytes, at.start).ok()?;
+        Some(bytes.into())
+    }
+    fn parts(&self) -> Vec<String> {
+        self.parts.keys().cloned().collect()
+    }
+    fn has_rests(&self) -> bool {
+        false
     }
 }
 
-impl Writer<'_> {
-    fn s(&self, x: &str) {
-        let mut b = self.buf.borrow_mut();
-        b.extend_from_slice(&(x.len() as u64).to_le_bytes());
-        b.extend_from_slice(x.as_bytes());
-    }
+/// Some of its bytes, read by their places: several threads share the file.
+struct Stretch<'i>(&'i Interface, std::ops::Range<usize>);
 
-    fn name(&self, name: &str) {
-        self.s(name);
-    }
-
-    /// The sort or record that it belongs to goes in by NAME: ids are per-run.
-    fn kind(&self, kind: GlobalKind) {
-        match &kind {
-            GlobalKind::Def => self.s("def"),
-            GlobalKind::Sort => self.s("sort"),
-            GlobalKind::Con { sort } => {
-                self.s("con");
-                self.s(&self.table.get(*sort).name);
-            }
-            GlobalKind::Record => self.s("record"),
-            GlobalKind::Field {
-                record,
-                index,
-                fixity,
-                public,
-                opened,
-            } => {
-                self.s("field");
-                self.s(&self.table.get(*record).name);
-                self.s(&index.to_string());
-                self.s(&format!("{fixity:?}"));
-                self.s(if *public { "pub" } else { "private" });
-                if let Some(public) = opened {
-                    self.s(if *public { "pub open" } else { "open" });
-                }
-            }
-            GlobalKind::Lifted => self.s("lifted"),
-            GlobalKind::Set => self.s("set"),
-            GlobalKind::Bundle => self.s("bundle"),
-            // (what a call is read by; what stands for the tactic's code is hashed with the row's kernel half)
-            GlobalKind::Tactic(shapes, besides) => {
-                self.s("tactic");
-                self.s(&format!("{shapes:?}"));
-                self.s(&format!("{besides:?}"));
-            }
-        }
-    }
-
-    fn kernel(&self, kernel: KernelRef) {
-        // the kernel identity: admitted or not, and the interface hash of what was admitted (its
-        // type; a declaration's whole derived content) — ids are per-run and stay out
-        match kernel {
-            KernelRef::Def(d) | KernelRef::Sealed(d) | KernelRef::Field(d) => {
-                // (a sealed constant's mention elaborates to a different term from a plain definition's, so the two must
-                // hash apart)
-                self.s(match kernel {
-                    KernelRef::Sealed(_) => "ksealed",
-                    _ => "kdef",
-                });
-                let iface_hash = self.table.hashes(self.globals).iface_hash(d);
-                self.s(&format!("{:?}", iface_hash.expect(HELD)));
-            }
-            KernelRef::Sort(antt_terms::syntax::SortRef { data, sort }) => {
-                self.s("ksort");
-                self.s(&sort.to_string());
-                let hash = self.table.hashes(self.globals).data_hash(data);
-                self.s(&format!("{:?}", hash.expect(HELD)));
-                for c in &self.globals.data(data).expect(HELD).cons {
-                    self.s(&c.name);
-                }
-                if let Some(crate::elab::derived::SortDerived {
-                    // (where in `Table::derived` this entry was found: the declaration's id is per-run,
-                    // the sort's number is written above)
-                    sort: _,
-                    ap,
-                    tails,
-                    no_confusion,
-                    diag,
-                    no_confusion_fn,
-                    below_ty,
-                    below,
-                    rec,
-                    belows,
-                    is_set,
-                    discrete,
-                    level_names,
-                    kappa,
-                }) = self.table.derived_for_sort((data.0, sort))
-                {
-                    let name = |d| self.globals.def(d).expect(HELD).name.to_string();
-                    for (c, d) in ap {
-                        self.s(&format!("ap {c} {}", name(*d)));
-                    }
-                    for (c, hs) in tails {
-                        for (p, d) in hs {
-                            self.s(&format!("tail {c} {p} {}", name(*d)));
-                        }
-                    }
-                    for (tag, d) in [
-                        ("noConfusion", no_confusion),
-                        ("diag", diag),
-                        ("noConfusionFn", no_confusion_fn),
-                        ("Below", below_ty),
-                        ("below", below),
-                        ("recBelow", rec),
-                        ("belows", belows),
-                        ("set_by_fields", is_set),
-                        ("discrete_by_fields", discrete),
-                    ] {
-                        self.s(&format!("{tag} {}", d.map(name).unwrap_or_default()));
-                    }
-                    self.s(&format!("levels {level_names:?} {kappa}"));
-                }
-            }
-            KernelRef::Con(antt_terms::syntax::ConRef { data, con }) => {
-                self.s("kcon");
-                let hash = self.table.hashes(self.globals).data_hash(data);
-                self.s(&format!("{con} {:?}", hash.expect(HELD)));
-            }
-            KernelRef::Record(r) => {
-                self.s("krecord");
-                let hash = self.table.hashes(self.globals).record_hash(r);
-                self.s(&format!("{:?}", hash.expect(HELD)));
-                for i in 0..self.globals.record(r).expect(HELD).fields.len() as u32 {
-                    let row = self.table.field((r, i)).expect(HELD);
-                    self.s(&format!("field {i} {}", self.table.get(*row).name));
-                }
-            }
-            KernelRef::Set => self.s("kset"),
-            // (the number counts this run's tactics and stays out; what stands for the code goes in)
-            KernelRef::Tactic(number) => {
-                self.s("ktactic");
-                self.s(self.table.tactic_identity(number));
-            }
-            KernelRef::Unadmitted => self.s("unadmitted"),
-            KernelRef::Waiting(_) => unreachable!(
-                "the hash of a row that waits is the one that its module's checked file states, kept from the row's entering on"
-            ),
-        }
-    }
-
-    fn level_names(&self, level_names: &[String]) {
-        for l in level_names {
-            self.s(l);
-        }
-    }
-
-    fn level_bounds(&self, bounds: &antt_text::copy::LevelBounds) {
-        for (p, least) in bounds.iter() {
-            self.s(&format!("{} at least {:?}", p.0, least.summands()));
-        }
-    }
-
-    fn telescope(&self, telescope: &[Option<ImplicitBinder>]) {
-        self.s(&format!("{telescope:?}"));
-    }
-
-    fn determined(&self, determined: &Vec<Option<determined::How>>) {
-        self.s(&format!("{determined:?}"));
-    }
-
-    fn module(&self, Blocks(blocks): Blocks<'_>) {
-        for (block, l, p) in blocks {
-            let crate::elab::BlockId {
-                // (per-run. `Blocks::shared_with` does compare it: `rhash`'s doc says why the number is enough)
-                file: _,
-                module: crate::scope::ModuleId(number),
-            } = block;
-            self.s(&format!("block {number} {l} {p}"));
-        }
-    }
-
-    fn unfoldable(&self, unfoldable: bool) {
-        self.s(if unfoldable { "unfoldable" } else { "" });
-    }
-
-    fn private(&self, private: bool) {
-        self.s(if private { "private" } else { "" });
-    }
-
-    fn pattern(&self, pattern: bool) {
-        self.s(if pattern { "pattern" } else { "" });
-    }
-
-    fn instance(&self, instance: bool) {
-        self.s(if instance { "instance" } else { "" });
-    }
-
-    fn lends(&self, names: &[crate::elab::Listed]) {
-        for crate::elab::Listed { name, way, fixity } in names {
-            self.s(&format!("{name} {} {fixity:?}", way.join(".")));
-        }
-    }
-
-    fn axiom(&self, axiom: bool) {
-        self.s(if axiom { "axiom" } else { "" });
-    }
-
-    /// Each member by its direction, its stable name and its own interface hash: its signature, never its proof; a
-    /// nested set's hash covers that set's members in turn. So a reader's `Scope` read of the set goes stale when the
-    /// list, a direction, a member's signature or a nested set changes. (A member's
-    /// group has ended or its module is loaded, so its hash may be asked.
-    /// [`Table::rhash`] has worked it out before it came here: sets nest as deep as a text likes, so this does not recurse.)
-    fn set(&self, set: &[crate::elab::SetEntry]) {
-        for e in set {
-            self.s(if e.back { "back" } else { "forth" });
-            if !e.passes.is_empty() {
-                self.s(&self.table.passes_said(self.globals, &e.passes));
-                // (where a line stands says where its arguments mean something)
-                for line in e.passes.rows().map(crate::ast::GlobalId) {
-                    let line = self.table.whether_it_waits_or_not(line);
-                    self.module(Blocks(&line.module.blocks));
-                }
-            }
-            self.s(&self.table.stable_name(self.globals, e.member));
-            self.s(&format!("{:?}", self.table.rhash_worked_out(e.member)));
-        }
+impl std::io::Read for Stretch<'_> {
+    fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+        let most = to.len().min(self.1.len());
+        self.0.read_at(&mut to[..most], self.1.start)?;
+        self.1.start += most;
+        Ok(most)
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    /// How many times [`rhash`] has been worked out on this thread (a test's, to see that
-    /// [`crate::elab::Table::rhash`]'s memo is what is asked).
-    pub(crate) static RHASHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+/// The files `X.iantt` in and below `src`, the source root of `library`; each with the module that its place names.
+fn standing_in(src: &Path, library: &str) -> Vec<(String, PathBuf)> {
+    let (mut folders, mut found) = (vec![(library.to_string(), src.to_path_buf())], Vec::new());
+    while let Some((module, folder)) = folders.pop() {
+        for it in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let name = it.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let child = name.strip_suffix(".iantt");
+            let plain = child.unwrap_or(name);
+            if plain.contains('.') || crate::project::check_module_name(plain).is_err() {
+                continue;
+            }
+            let below = (format!("{module}.{plain}"), it.path());
+            match child {
+                Some(_) => found.push(below),
+                None if it.file_type().is_ok_and(|it| it.is_dir()) => folders.push(below),
+                None => {}
+            }
+        }
+    }
+    found
 }
 
-/// The INTERFACE-RECORD hash of a global (`rhash`): everything
-/// the elaborator can learn about it short of the kernel's own terms — name, kind (with the
-/// sort/record it belongs to by NAME), whether the kernel admitted it and under which kernel
-/// interface hash, level names, implicit skeleton, determinedness, the module blocks it stands
-/// in, and for a sort its constructors' names and derived-definition table, for a record its field globals — and NOT
-/// its site (a span in the hash would make every byte-length change above it look like an
-/// interface change). A reader whose `Scope` read of this global recorded another value must
-/// re-elaborate. A block goes in by its number alone, because files are numbered afresh in every
-/// run. The number is enough: every block is of the file that declares the row, whose module begins
-/// the row's stable name.
-/// The encoding is only required to be injective within ONE kernel
-/// build (the build id is in every key), so it may use `Debug` forms of small enums.
-///
-/// Ask [`Table::rhash`], which keeps the answer. For the row of a `ruleset` there is no other way: it works the members'
-/// hashes out first, and this function only looks them up.
-pub fn rhash(table: &Table, globals: &Globals, g: GlobalId) -> Digest {
-    rhash_of(table, globals, (g, table.get(g)))
+/// The interfaces that `project` mounts, and those that stand in its libraries' trees if `how` looks for them, with the modules that are then not at hand. `None`: it has none.
+/// `writes`: the roots of which the check writes an interface. `is_named`: whether the `mod` lines that can be read lead to a module.
+pub(crate) fn of(
+    (project, looked): (&Project, &crate::project::Looked),
+    (how, writes): (&Taken, &[&String]),
+    is_named: &mut dyn FnMut(&str) -> bool,
+) -> Result<Option<Plugins>, String> {
+    let has_a_file = |name: &str| looked.a_file_of(name, project) == Some(true);
+    let (mut files, mut absent) = (BTreeMap::new(), BTreeSet::new());
+    for library in &project.libraries {
+        if let Source::Interface { file } = &library.source {
+            files.insert(file.clone(), None);
+            absent.insert(library.name.clone());
+        }
+        let src = library
+            .src()
+            .filter(|_| !matches!(how, Taken::No | Taken::Mounted));
+        for (module, file) in src.map_or(Vec::new(), |src| standing_in(src, &library.name)) {
+            // (Once a folder's interface replaces its texts, the checks above read this file. The file of another module may be mounted.)
+            let below =
+                |root: &&String| root.contains('.') && module.starts_with(&format!("{root}."));
+            let its_own = || Interface::read(&file, false).map_or(true, |it| it.root == module);
+            if !has_a_file(&module) && is_named(&module) {
+                files.insert(file, Some(module));
+            } else if writes.iter().any(below) && its_own() {
+                let file = file.display();
+                return Err(format!(
+                    "{file} is left over: its module has a text, or no `mod` line leads to it. Delete it"
+                ));
+            }
+        }
+    }
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let mut below = Vec::new();
+    for (file, module) in files {
+        let bad = |why| format!("{}: {why}", file.display());
+        // (an editor outlives the file, and a link goes by the sums)
+        let whole = matches!(how, Taken::Mounted) || how.is_linked();
+        let it = Interface::read(&file, whole).map_err(bad)?;
+        if module.is_some_and(|module| module != it.root) {
+            let root = &it.root;
+            return Err(bad(format!(
+                "it is the interface of {root}: put it where that module's file would be"
+            )));
+        }
+        // (of each part in a library of files, the highest module on the way down to it that has no file)
+        for name in it.parts.keys() {
+            let first = antt_text::show::first_name(name);
+            let Some(library) = project.library(first) else {
+                return Err(bad(format!(
+                    "it shows something of library `{first}`: mount that library or its interface"
+                )));
+            };
+            if project.libraries[library].src().is_some() {
+                let above = name.match_indices('.').map(|(dot, _)| &name[..dot]);
+                let mut down = above.chain([&**name]).skip(1);
+                absent.extend(down.find(|it| !has_a_file(it)).map(str::to_string));
+            }
+        }
+        below.push(Below {
+            dir: file,
+            modules: Default::default(),
+            under: Vec::new(),
+            archive: Some(Arc::new(it)),
+        });
+    }
+    Ok(Some(Plugins::none_over(below, absent)))
 }
 
-/// The same, were `row` the row of `g`.
-pub(crate) fn rhash_of(table: &Table, globals: &Globals, (g, row): (GlobalId, &Global)) -> Digest {
-    #[cfg(test)]
-    RHASHES.set(RHASHES.get() + 1);
-    let w = Writer {
-        table,
-        globals,
-        buf: RefCell::new(Vec::with_capacity(512)),
+/// On what terms a check takes interfaces. What it proves over them holds of every state of the sources that has them all, and there may be no such state.
+#[derive(Clone, Debug, Default)]
+pub enum Taken {
+    /// none is looked for, and a project that mounts one is refused
+    #[default]
+    No,
+    /// for an editor: none is looked for, and what is mounted is taken as it is
+    Mounted,
+    /// As they are. The outputs of steps that a host lists are taken so only by a check that writes an interface.
+    Unlinked,
+    /// if the records in this folder ([`record`]) show them to be of one build
+    Linked(PathBuf),
+    /// if these records do
+    LinkedBy(Vec<Vec<u8>>),
+}
+
+impl Taken {
+    pub(crate) fn is_linked(&self) -> bool {
+        matches!(self, Taken::Linked(_) | Taken::LinkedBy(_))
+    }
+}
+
+/// What a session that reads or writes interfaces tells of them.
+#[derive(Debug, Default)]
+pub struct Met {
+    /// those that it read, each with its [`sum`]
+    pub files: Vec<(PathBuf, String)>,
+    /// [`Taken::Linked`], [`Taken::LinkedBy`]
+    pub linked: bool,
+    /// of a session that wrote one and refused nothing: the modules under its root that it checked itself, and the named blocks in them at whose bodies a hash has ended
+    pub(crate) checked: std::sync::OnceLock<BTreeSet<String>>,
+    /// and the `mod` lines that it read in those modules, and those on which its parts rest
+    pub(crate) lines: std::sync::OnceLock<Lines>,
+    /// and the texts that it read, if `lists_texts`
+    pub(crate) texts: std::sync::OnceLock<Texts>,
+    /// it is a session for a whole project of files and interface files ([`crate::session::check_project`])
+    pub(crate) lists_texts: bool,
+    /// The libraries that the axioms of a linked session over a host's steps can reach.
+    /// In these it takes no checked file of a lower step that was made over parts or reaches a part here, because nothing holds such a file to what its names meant.
+    pub(crate) by_texts: Vec<Reached>,
+}
+
+/// By module: one hash of its text, the libraries at which its paths may begin and, for a library's root, the mounts in its tree.
+pub(crate) type Texts = BTreeMap<String, String>;
+
+/// Libraries, by name. `None`: any.
+pub(crate) type Reached = Option<BTreeSet<String>>;
+
+pub(crate) fn is_reached(module: &str, all: &Reached) -> bool {
+    (all.as_ref()).is_none_or(|all| all.contains(antt_text::show::first_name(module)))
+}
+
+/// An axiom is accepted by its name, so its statement must be the one that the texts give.
+pub(crate) struct Witness<'w> {
+    /// accepted axioms whose statements may rest on a part, each with the libraries that the texts of its library can reach
+    pub axioms: Vec<(String, Reached)>,
+    /// the entry of [`Texts`] for a module at hand. `None`: it is not at hand.
+    pub here: &'w mut dyn FnMut(&str) -> Option<String>,
+}
+
+/// `mod` lines, by the child's whole name: whether it is `pub`, and the library that is mounted there.
+pub(crate) type Lines = BTreeMap<String, (bool, Option<String>)>;
+
+/// The last 32 bytes, in hexadecimal.
+fn last_of(sum: &[u8]) -> String {
+    let last = &sum[sum.len().saturating_sub(32)..];
+    last.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// What the step that wrote `file` read and checked. It moves when they do, so it is an input of the link alone. `file`: what [`written`] gave, or the [`FileBelow::Sum`] of a step whose output is
+/// no such file. `root` must be unique. The record of a step that refused something links with nothing.
+pub fn record(root: &str, file: &[u8], met: &Met) -> Vec<u8> {
+    let read = BTreeSet::from_iter(met.files.iter().map(|it| &it.1));
+    let (wrote, checked, lines) = (last_of(file), met.checked.get(), met.lines.get());
+    let mut it = serde_json::json!({"root": root, "wrote": wrote, "read": read, "checked": checked, "lines": lines});
+    if let Some(texts) = met.texts.get() {
+        it["texts"] = serde_json::json!(texts);
+    }
+    it.to_string().into_bytes()
+}
+
+pub(crate) fn sums<'b>(
+    below: impl Iterator<Item = &'b Below>,
+) -> Result<Vec<(PathBuf, String)>, String> {
+    let sum = |it: &Below| match it.bytes(FileBelow::Sum) {
+        Ok(sum) if sum.len() >= 32 => Ok((it.dir.clone(), last_of(&sum))),
+        _ => Err(format!(
+            "{} states no sum of 32 bytes or more, by which a step's record could name it: run that step again, or have its archive give one",
+            it.dir.display()
+        )),
     };
-    w.s("antt rhash 1");
-    Row::of(row).walk(&w);
-    // (for an admitted type, `Writer::kernel` has written these names)
-    if row.kernel == KernelRef::Unadmitted
-        && matches!(row.kind, GlobalKind::Sort | GlobalKind::Record)
-    {
-        table.members_of(g).for_each(|member| w.s(&member.name));
+    below.map(sum).collect()
+}
+
+/// Whether the file `at` ends in that sum.
+pub(crate) fn still_has(at: &Path, sum: &str) -> bool {
+    let last = |file: std::fs::File| {
+        let (mut it, length) = ([0; 32], file.metadata()?.len());
+        (file.read_exact_at(&mut it, length.saturating_sub(32))).map(|()| it)
+    };
+    at.is_file() && (std::fs::File::open(at).and_then(last)).is_ok_and(|it| last_of(&it) == sum)
+}
+
+impl Met {
+    /// Whether all that was read in `below` is of the outputs that [`taken`] was asked about. A folder is read by and by, and its step may run meanwhile.
+    pub(crate) fn have_stayed(&self, below: &crate::session::Lower) -> bool {
+        below.folders_have_stayed(false)
+            && sums(below.steps().map(|it| it.0)).is_ok_and(|now| now == self.files)
     }
-    Sha256::digest(&w.buf.borrow())
+}
+
+/// The interfaces `below`, if they may be taken. `differs`: whether what is at hand has another line for a child that comes as a part, or of a step whose file is read (the flag); `None`: it does not say.
+pub(crate) fn taken<'b>(
+    how: &Taken,
+    below: impl Iterator<Item = &'b Below>,
+    differs: (Differs<'_>, Witness<'_>),
+) -> Result<Met, String> {
+    let files = sums(below)?;
+    match (how, files.first()) {
+        (Taken::No, Some((file, _))) => {
+            return Err(format!(
+                "{} is an interface: give `--interfaces` to take it on trust, or `--recheck-links` with the folder of all steps' records",
+                file.display()
+            ));
+        }
+        (Taken::Linked(folder), _) => {
+            let bad = |at: &Path, why: std::io::Error| format!("{}: {why}", at.display());
+            let read = |it: std::io::Result<std::fs::DirEntry>| {
+                let at = it.map_err(|e| bad(folder, e))?.path();
+                let bytes = std::fs::read(&at).map_err(|e| bad(&at, e))?;
+                Ok((at.display().to_string(), bytes))
+            };
+            let all = std::fs::read_dir(folder).map_err(|e| bad(folder, e))?;
+            let among = format!("in {}", folder.display());
+            linked((&among, &mut all.map(read)), &files, differs)?
+        }
+        (Taken::LinkedBy(all), _) => {
+            let named = |(n, it): (usize, &Vec<u8>)| Ok((format!("record {n}"), it.clone()));
+            let all = &mut all.iter().enumerate().map(named);
+            linked(("that were given", all), &files, differs)?
+        }
+        _ => {}
+    }
+    let linked = how.is_linked();
+    Ok(Met {
+        files,
+        linked,
+        ..Met::default()
+    })
+}
+
+type Record = (String, Vec<u8>);
+type Differs<'d> = &'d mut dyn FnMut(&str, &(bool, Option<String>), bool) -> Option<bool>;
+
+/// THE LINK. One step wrote for each root, and one checked each module or named block; each interface that was read was written by one of them; no step lies below itself; and those on which the check rests have read one tree of modules. Then every body that a file
+/// leaves out under a hash of its type alone is one step's, and putting the bodies in, from the lowest step up, gives one state of which all that was proved holds.
+/// And under an axiom ([`Witness`]) that state is of one set of texts: those at hand, or else those that the steps which check them have read.
+/// `among`: where the records are, in words; then each with its name.
+fn linked(
+    (among, records): (&str, &mut dyn Iterator<Item = Result<Record, String>>),
+    read: &[(PathBuf, String)],
+    (differs, witness): (Differs<'_>, Witness<'_>),
+) -> Result<(), String> {
+    type Names = BTreeSet<String>;
+    let mixed = |why: String| Err(format!("the records {among} do not show one build: {why}"));
+    let (mut steps, mut by) = (
+        BTreeMap::<String, Names>::new(),
+        BTreeMap::<_, Names>::new(),
+    );
+    let (mut modules, mut trees, mut texts) = (BTreeMap::new(), Vec::new(), BTreeMap::new());
+    for it in records {
+        let (at, bytes) = it?;
+        let mut it: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        let fields = ["root", "wrote", "read", "checked", "lines"].map(|key| it[key].clone());
+        let (root, wrote, its, checked, lines): (String, String, Names, Names, Lines) =
+            serde_json::from_value(fields.into())
+                .map_err(|_| format!("{at}: it is no record of a step that was accepted"))?;
+        if steps.insert(root.clone(), its).is_some() {
+            return mixed(format!("there are two records for {root}"));
+        }
+        if let Some(module) = checked.iter().find(|it| modules.contains_key(*it)) {
+            return mixed(format!("two steps checked {module}"));
+        }
+        let listed = serde_json::from_value::<Texts>(it["texts"].take());
+        texts.insert(root.clone(), listed.ok());
+        modules.extend(checked.into_iter().map(|it| (it, trees.len())));
+        trees.push((root.clone(), lines));
+        by.entry(wrote).or_default().insert(root);
+    }
+    if let Some((file, _)) = read.iter().find(|it| !by.contains_key(&it.1)) {
+        return mixed(format!("no step wrote {}", file.display()));
+    }
+    let unwritten = |its: &Names| its.iter().any(|it| !by.contains_key(it));
+    if let Some((root, _)) = steps.iter().find(|it| unwritten(it.1)) {
+        return mixed(format!("{root} read an interface that no step wrote"));
+    }
+    // (Only the steps below this check count. Its own texts and mounts decide first. Else the step that checked a module states all its lines.)
+    let with_those_below = |mut todo: Vec<_>| {
+        let mut all = BTreeSet::new();
+        while let Some(root) = todo.pop() {
+            if all.insert(root) {
+                todo.extend(steps[root].iter().flat_map(|sum| &by[sum]));
+            }
+        }
+        all
+    };
+    let below = with_those_below(read.iter().flat_map(|it| &by[&it.1]).collect());
+    let no = |axiom, why| mixed(format!("the axiom {axiom} is allowed by name, but {why}"));
+    let mut beneath = BTreeMap::new();
+    for (axiom, reached) in &witness.axioms {
+        let had = |its: &Texts| its.keys().any(|it| is_reached(it, reached));
+        let had = (below.iter().copied()).filter(|root| texts[*root].as_ref().is_none_or(had));
+        for root in with_those_below(had.collect()) {
+            let Some(its) = &texts[root] else {
+                let why = format!(
+                    "the record of {root} does not list the texts that it read. Run that step again with `antt interface`"
+                );
+                return no(axiom, why);
+            };
+            beneath.extend(its.keys().map(|module| (module, axiom)));
+        }
+    }
+    let mut now = |module: &String| match (witness.here)(module) {
+        Some(here) => Some((None, here)),
+        None => {
+            let owner = &trees[*modules.get(module)?].0;
+            Some((Some(&**owner), texts[owner].as_ref()?.get(module)?.clone()))
+        }
+    };
+    let beneath = BTreeMap::from_iter(beneath.into_iter().map(|it| (it.0, (it.1, now(it.0)))));
+    for (root, its) in &texts {
+        for (module, hash) in its.iter().flatten() {
+            let why = match beneath.get(module) {
+                // (any step's record can show that the owner's record is old)
+                Some((_, Some((by, now))))
+                    if now != hash && (by.is_some() || below.contains(root)) =>
+                {
+                    format!(
+                        "{root} and {} did not read the same text or mounts for {module}. Run the older step again, and each step that read its file, or delete their files and records",
+                        by.unwrap_or("this check")
+                    )
+                }
+                Some((_, None)) => format!(
+                    "{root} read a text of {module} that nothing here can confirm. Mount the folder of that module, or add the record of the step that checks it"
+                ),
+                _ => continue,
+            };
+            return no(beneath[module].0, why);
+        }
+    }
+    modules.retain(|_, at| below.contains(&trees[*at].0));
+    let mut met = BTreeMap::new();
+    for (at, (root, lines)) in trees.iter().enumerate() {
+        let is_read = read.iter().any(|it| by[&it.1].contains(root));
+        for (child, line) in lines.iter().filter(|_| below.contains(root)) {
+            let owner = child.rsplit_once('.').and_then(|it| modules.get(it.0));
+            let (other, its) = &trees[*owner.unwrap_or(met.entry(child).or_insert(at))];
+            let other = match differs(child, line, is_read) {
+                Some(true) => "this check",
+                None if its.get(child) != Some(line) => other,
+                _ => continue,
+            };
+            return mixed(format!(
+                "{root} and {other} did not read the same mount or `mod` line for {child}. Run the older step and those that read its file again, or delete their files and records"
+            ));
+        }
+    }
+    while let Some(first) = steps.keys().next().cloned() {
+        // (where several steps wrote the same, one of them is enough)
+        let to_come = |sum: &String| by[sum].iter().all(|root| steps.contains_key(root));
+        let waits = |its: &Names| its.iter().any(to_come);
+        let lowest = steps
+            .iter()
+            .filter(|it| !waits(it.1))
+            .map(|it| it.0.clone());
+        let lowest = Names::from_iter(lowest);
+        if lowest.is_empty() {
+            return mixed(format!(
+                "{first} lies below itself, or over a step that does"
+            ));
+        }
+        steps.retain(|root, _| !lowest.contains(root));
+    }
+    Ok(())
 }

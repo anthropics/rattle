@@ -3,11 +3,9 @@
 
 //= valid
 
-trait B {}
-trait C: B {}
 trait A {
-    type X: C;
+    type I;
+    type F: Fn(Self::I) -> u8;
 }
-fn g<T: B>() {}
-fn h<T: A>() { g::<T::X>(); }
+fn h<T: A<I = bool>>(f: &T::F) -> u8 { (*f)(true) }
 fn main() -> u8 { 0 }

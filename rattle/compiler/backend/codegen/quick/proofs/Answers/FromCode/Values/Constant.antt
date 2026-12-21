@@ -2,97 +2,76 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Constant {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌^◌
+mod LaidOut {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Code.Handle use tables_in
-from Rattle.flat.specs.Internal.Code.Reading use both
-from Rattle.flat.specs.Lemmas.Existing.Entries use goes_on_to
-from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Keeping use keeps_then
-from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Naming use scalar_is_named
-from Rattle.flat.specs.Lemmas.Readers.Code.Values use reads_constant
-from Rattle.flat.specs.Lemmas.Tables.Numbering use got
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Naming use is_term
+from Rattle.flat.specs.Lemmas.Readers.Code.Straight use kept_by_showing, kept_by_staying, kept_twice
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from RattleLemmas.Proofs.Rules use bounds
-from RattleLists.Members use in_at
+from Rattle.specializer.specs.Internal.Ready use own_program
+from Rattle.specializer.specs.Lemmas.Sessions.Serving use is_itself, serving
+from Rattle.specializer.specs.Session use lender_of
+from RattleLemmas.Proofs.Options use IfSome_weaken
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
 
-pub from_code-values-constant-ty-own-requires-clause-exist :
-    goal.from_code-values-constant-ty-own-requires-clause-exist-goal
-from_code-values-constant-ty-own-requires-clause-exist known = grind_qf
+pub from_code-values-laid_out-laid_out-requires :
+    goal.from_code-values-laid_out-laid_out-requires-goal
+from_code-values-laid_out-laid_out-requires known = rw known.show.ensures.same.1 (
+    is_term known.args.s.old known.args.term known.show.ensures.serves
+      known.ranges.s-invariant.is_latest (known.requires, omega only known.if-term-lt20.is))
 
-pub from_code-values-constant-ty-own-requires-clause-inside :
-    goal.from_code-values-constant-ty-own-requires-clause-inside-goal
-from_code-values-constant-ty-own-requires-clause-inside known = grind_qf
-
-pub from_code-values-constant-ty-own-requires-clause-named :
-    goal.from_code-values-constant-ty-own-requires-clause-named-goal
-from_code-values-constant-ty-own-requires-clause-named known =
-    let constants = (tables_in known.args.s.old).constants in
-    let found = got constants _ (rw known.store.ensures.value at known.item-it.ensures.value) in
-    scalar_is_named known.args.r.old known.args.s.old _
-      (known.requires.inside.0.0.0.scalars known.item-it.result (in_at constants _ found))
-
-pub from_code-values-constant-number-requires-clause-exist :
-    goal.from_code-values-constant-number-requires-clause-exist-goal
-from_code-values-constant-number-requires-clause-exist known = grind_qf
-
-pub from_code-values-constant-number-requires-clause-inside :
-    goal.from_code-values-constant-number-requires-clause-inside-goal
-from_code-values-constant-number-requires-clause-inside known = search bounds
-
-pub from_code-values-constant-number-requires-clause-named :
-    goal.from_code-values-constant-number-requires-clause-named-goal
-from_code-values-constant-number-requires-clause-named known =
-    let (tables, code) = known.ty-own.ensures.same.0.1 in
-    let constants = (tables_in known.args.s.old).constants in
-    let found = got constants _ (rw known.store.ensures.value at known.item-it.ensures.value) in
-    rw (tables, code)
-      (scalar_is_named known.args.r.old known.args.s.old _
-        (known.requires.inside.0.0.0.scalars known.item-it.result (in_at constants _ found)))
-
-pub from_code-values-constant-returns-clause-meaning :
-    goal.from_code-values-constant-returns-clause-meaning-goal
-from_code-values-constant-returns-clause-meaning known = elim known.if-is_supported.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
+pub from_code-values-laid_out-returns-clause-meaning :
+    goal.from_code-values-laid_out-returns-clause-meaning-goal
+from_code-values-laid_out-returns-clause-meaning known = elim known.if-term-lt20.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦ bridge.but (way.value-is 0) (
       simp way.value-is
-        (λ large.
-            reads_constant (both known.args.r.old known.args.s.old)
-              (both known.borrow-ty.new known.borrow-ty-2.new) _ _ _ _ large
-              (λ _.
-                got (tables_in known.args.s.old).constants (known.args.operand - 2 ^ 31)
-                  (rw known.store.ensures.value at known.item-it.ensures.value))
-              (rw way.number.ensures.ty known.ty-own.ensures.meaning) way.number.ensures.meaning
-              (omega only known.item-it.range-bits),
+        (record {
+          is_kept =
+              kept_twice {second = way.borrow-show.new} (kept_by_showing way.show.ensures.same)
+                (kept_by_staying way.laid_out.ensures.same way.laid_out.ensures.stays);
+          shape = λ program ready.
+              IfSome_weaken way.laid_out.result (is_itself way.laid_out.result) λ _ is.
+                (rw is at way.laid_out.ensures.shape) program (rw way.show.ensures.same.1 ready);
+        },
           refl))
-  | inr way ↦ grind_qf
 ]
 
-pub from_code-values-constant-returns-clause-exists :
-    goal.from_code-values-constant-returns-clause-exists-goal
-from_code-values-constant-returns-clause-exists known = elim known.if-is_supported.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
+pub from_code-values-laid_out-returns-clause-current :
+    goal.from_code-values-laid_out-returns-clause-current-goal
+from_code-values-laid_out-returns-clause-current known = elim known.if-term-lt20.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦ bridge.but (way.value-is 0) (
       simp way.value-is
-        ((goes_on_to known.args.r.old known.borrow-ty.new known.args.r.new
-              known.ty-own.ensures.exists.1 way.number.ensures.exists,
-            λ form is_set.
-              absurd (is_set (way.number.ensures.unset (rw way.number.ensures.ty at form)))),
+        (IfSome_weaken way.laid_out.result (is_itself way.laid_out.result) λ _ is.
+            ((rw is at way.laid_out.ensures.shape)
+              (own_program (lender_of known.args.s.old.session.old))
+              (rw way.show.ensures.same.1
+                (serving ⦃valid-lender = way.show.ensures.lends⦄
+                  way.show.ensures.serves).holds)).2.1,
           refl))
-  | inr way ↦
-      rw (way.end-r, way.value-is)
-        (grind_qf only (known.requires.exist, known.requires.inside, known.ty-own.ensures.exists,
-          way.if-is_supported.is, way.at.ensures.value))
 ]
 
-pub from_code-values-constant-returns-clause-same :
-    goal.from_code-values-constant-returns-clause-same-goal
-from_code-values-constant-returns-clause-same known = elim known.if-is_supported.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
+pub from_code-values-placed-offset-requires : goal.from_code-values-placed-offset-requires-goal
+from_code-values-placed-offset-requires known = rw known.show.ensures.same.1 (
+    is_term known.args.s.old known.args.term known.show.ensures.serves
+      known.ranges.s-invariant.is_latest (known.requires, omega only known.if-term-lt20.is))
+
+pub from_code-values-placed-returns-clause-meaning :
+    goal.from_code-values-placed-returns-clause-meaning-goal
+from_code-values-placed-returns-clause-meaning known = elim known.if-term-lt20.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦ bridge.but (way.value-is 0) (
       simp way.value-is
-        (keeps_then known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
-            known.ty-own.ensures.same known.args.r.new known.args.s.new way.number.ensures.same,
+        (record {
+          is_kept =
+              kept_twice {second = way.borrow-show.new} (kept_by_showing way.show.ensures.same)
+                (kept_by_staying way.offset.ensures.same way.offset.ensures.stays);
+          offset = λ program ready.
+              IfSome_weaken way.offset.result (is_itself way.offset.result) λ _ is.
+                (rw is at way.offset.ensures.offset) program (rw way.show.ensures.same.1 ready);
+        },
           refl))
-  | inr way ↦ rw (way.end-r, way.end-s) known.ty-own.ensures.same
 ]

@@ -2,205 +2,339 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86Demo.ProofInfra.Proofs.Holds
-public import X86Demo.ProofInfra.Proofs.Insn
-public import X86Demo.ProofInfra.Proofs.Linear
+public import X86.Proofs.Encode.RoundTrip
+public import X86Demo.Compiler
+public import X86Demo.Proofs.Instructions
+public import X86Demo.ProofInfra.Proofs.Adequate
+public import X86Demo.ProofInfra.Proofs.Program
+public import X86Demo.ProofInfra.Proofs.Trace
 
-/-! Rules for the instructions that `X86Demo.ProofInfra.Proofs.Insn` lacks. -/
+/-! A program logic for the compiler's code, with one rule for each instruction. -/
 
 @[expose] public section
-namespace X86.User.WpEnv
-open Insn
-variable {s : WpEnv} {a : IntRegs} {x : InstrState} {r : Regs} {g src : Gpr}
+namespace X86.Demo
+open User Linux WpEnv
 
-/-! ## Registers -/
+/-- What is fixed during a run. -/
+structure Setting where
+  config : UserConfig
+  scope : Scope
+  footprint : Footprint
+  file : List Byte
+  small : 9 * file.length + 2 ^ 22 < 0x555555554000
+  text : List Byte
 
-/-- The instruction sets `g` to `value` of the registers, and may change the flags. -/
-def Sets (i : Instr) (g : Gpr) (value : Table Gpr U64 → U64) : Prop :=
-  ∀ (s : WpEnv) a x Q,
-    (∀ f, Q { a.set g (value a.gpr) with flags := f } x.mem) → s.Computes i a x Q
+variable (X : Setting)
 
-theorem Runs.undefine {u n operands flags Q} (k : ∀ f, Q () { r with flags := f } x) :
-    s.Runs (Sem.undefine u (n := n) operands flags) r x Q := by
-  refine .bind ⟨trivial, fun free _ => ?_⟩
-  cases free
-  · refine .bind (.done rfl (.bind (.done rfl ?_)))
-    generalize Flags.ofBits _ = own
-    induction flags generalizing r with
-    | nil => exact k _
-    | cons _ _ ih => exact ih (r := { r with flags := _ }) k
-  · show s.Runs (Sem.forM _ flags) r x Q
-    induction flags generalizing r with
-    | nil => exact k _
-    | cons _ _ ih => exact ⟨trivial, fun _ _ => ih (r := { r with flags := _ }) k⟩
+/-! ## Runs that end -/
 
-theorem Sets.movImm {v} : Sets (.move (.mov .b64 (.reg (.low g) (.imm v)))) g fun _ => v := by
-  rintro _ _ _ _ k r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+def goal (text : List Byte) : TraceSpec interface := ⟨fun _ => True, Prints text, False⟩
 
-theorem Sets.mov : Sets (movReg g src) g (·.get src) :=
-  fun _ _ _ _ k => .movReg (k _)
+/-- One instruction leads to `Q`, or ends the process well. -/
+def Step (a : IntRegs) (v : View interface State)
+    (Q : IntRegs → View interface State → Prop) : Prop :=
+  ∀ σ (p : Program σ) x, (∀ b w, Q b w → p.After x b w) →
+    p.Steps (fun _ _ _ => true) X.config X.footprint (.reliableOutput 1#64)
+      (goal X.text) 0 x a v
 
-theorem Sets.neg :
-    Sets (.arithmetic (.unary .neg .b64 (.inPlace (.reg (.low g))) .set)) g (-·.get g) := by
-  rintro _ _ _ _ k r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+/-- A tree of steps, each branch of which ends. -/
+inductive Plan : IntRegs → View interface State → Type
+  | step {a v} (Q) (now : Step X a v Q) (next : ∀ b w, Q b w → Plan b w) : Plan a v
 
-theorem Sets.not : Sets (.arithmetic (.not .b64 (.inPlace (.reg (.low g))))) g (~~~·.get g) := by
-  rintro _ _ _ _ k r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+def Halts (a : IntRegs) (v : View interface State) : Prop := Nonempty (Plan X a v)
 
-theorem Sets.alu (op) : Sets (alu op .b64 g src) g fun t => op.apply (t.get g) (t.get src) := by
-  rintro _ _ _ _ k r _ rfl
+def plans : Program (Σ a v, Plan X a v) where
+  scope := X.scope
+  At x a v := x.1 = a ∧ x.2.1 = v
+  Next | ⟨_, _, .step _ _ next⟩, y => ∃ b w q, y = ⟨b, w, next b w q⟩
+
+variable {X} {a : IntRegs} {v : View interface State}
+
+theorem Step.halts (now : Step X a v (Halts X)) : Halts X a v :=
+  ⟨.step _ now fun _ _ => Classical.choice⟩
+
+theorem Plan.ends (p : Plan X a v) : ((plans X).plan 0).Ends ⟨a, v, p⟩ := by
+  induction p with
+  | step _ _ _ ih => exact .step fun _ ⟨_, _, _, e⟩ => e ▸ ih ..
+
+theorem Halts.total {u} {s : UserMachine interface State} (halts : Halts X (intRegs u) v)
+    (valid : X.footprint.Valid) (alone : Alone X.footprint ⟨s, (), []⟩ 0 v)
+    (ready : s.threads.get 0 = .ready u) (plain : Plain u) (idle : v.kernel.Plain 0) :
+    Total x86Isa X.config X.scope.linux (.reliableOutput 1#64) ⟨s, (), []⟩ fun _ =>
+      (goal X.text).post := by
+  have ⟨p⟩ := halts
+  refine (adequate _ _ _ _ (isaWithin fun _ _ _ => true) X.config _ (plans X).scope.linux
+    (.reliableOutput 1#64) (goal X.text) ((plans X).plan 0) _ 0 ⟨_, _, p⟩ u v
+    (Program.follows valid (.of_still (fun _ _ _ _ => id) fun _ _ => rfl) ?_) alone ready
+    ⟨plain, idle, rfl, rfl⟩ trivial ⟨0, _, rfl, .start⟩).2.2 id p.ends
+  rintro ⟨_, _, _, now, next⟩ _ _ ⟨rfl, rfl⟩
+  exact now _ _ _ fun b w q => ⟨⟨b, w, next b w q⟩, ⟨_, _, _, rfl⟩, rfl, rfl⟩
+
+/-! ## Code, registers, stack and output -/
+
+abbrev Traces := List (Event interface) → Prop
+
+def Wrote (bytes : List Byte) : Traces := fun trace =>
+  trace.all (isTransfer writeCalls 1#64) = true ∧ output 1#64 trace = bytes
+
+variable (X) in
+/-- The file and the stack are in memory, and the trace is one of `out`. -/
+structure Holds (stack : List U64) (out : Traces) (v : View interface State) : Prop where
+  apart : v.kernel.space.Apart
+  code : PointsTo v.kernel.space X.footprint v.mem .execute base X.file
+  slots : ∃ free : List Byte, free.length + 8 * stack.length = 8 * X.file.length ∧
+    ∀ kind ∈ [.read, .write], PointsTo v.kernel.space X.footprint v.mem kind
+      (stackTop - 8 * X.file.length) (free ++ stack.flatMap Bits.toBytes)
+  trace : out v.trace
+
+/-- The address of code at the end of the file. -/
+def Setting.address (X : Setting) (code : Code) : U64 :=
+  .ofNat 64 (base + X.file.length - (assemble code).length)
+
+def pointer (stack : List U64) : U64 := .ofNat 64 (stackTop - 8 * stack.length)
+
+def encodes (i : Instr) : Bool := (encodePortably (Encode.baseline .long64 []) i).isSome
+
+/-- The code ends the file, and each of its instructions has an encoding. -/
+def Setting.EndsWith (X : Setting) (code : Code) : Prop :=
+  assemble code <:+ X.file ∧ code.all encodes = true
+
+variable (X) in
+/-- Running from `code`, the rest of the file, meets the goal. -/
+def Ends (code : Code) (g : Table Gpr U64) (stack : List U64) (out : Traces) : Prop :=
+  X.EndsWith code → ∀ flags v, Holds X stack out v → Halts X ⟨g, X.address code, flags⟩ v
+
+variable {body rest : Code} {g : Table Gpr U64} {stack : List U64} {out : Traces}
+  {flags : Flags} {i : Instr} {r src : Gpr} {w : U64}
+
+theorem assemble_append : assemble (body ++ rest) = assemble body ++ assemble rest :=
+  List.flatMap_append
+
+theorem Setting.EndsWith.after (here : X.EndsWith (body ++ rest)) : X.EndsWith rest :=
+  ⟨(List.suffix_append ..).trans (assemble_append ▸ here.1),
+    (Bool.and_eq_true_iff.1 (List.all_append ▸ here.2)).2⟩
+
+theorem Setting.EndsWith.tail (here : X.EndsWith (i :: rest)) : X.EndsWith rest :=
+  after (body := [i]) here
+
+theorem Holds.fetches (m : Holds X stack out v) (here : X.EndsWith (i :: rest)) : ∃ bytes,
+    Fetches (fun _ _ _ => true) X.config X.footprint ⟨g, X.address (i :: rest), flags⟩ v
+      bytes i (X.address rest) := by
+  have ⟨bytes, encoded⟩ := Option.isSome_iff_exists.1 (Bool.and_eq_true_iff.1 here.2).1
+  have decodes cpu : Decodes cpu bytes i :=
+    fun _ => encodePortablyDecodes _ _ _ _ (Encode.extends_baseline rfl) encoded
+  have first : assemble (i :: rest) = bytes ++ assemble rest := by simp [assemble, encoded]
+  have ⟨before, split⟩ := first ▸ here.1
+  have length := congrArg List.length split
+  simp only [List.length_append] at length
+  have := X.small
+  have part : (X.file.drop before.length).take bytes.length = bytes := by simp [← split]
+  rw [Setting.address, Setting.address, first, List.length_append, show base + X.file.length -
+    (assemble rest).length = base + before.length + bytes.length by omega]
+  exact ⟨_, .inCode m.code _ _ (congrArg (Bits.ofNat 64) (by omega)) (by omega)
+    (by unfold base; omega) (part.symm ▸ decodes) fun _ _ _ => rfl⟩
+
+theorem Holds.compute (m : Holds X stack out v) (here : X.EndsWith (i :: rest))
+    (computes : ∀ onFault env saved,
+      let s : WpEnv := ⟨X.config, v.kernel.space, X.footprint, onFault, env⟩
+      Plain saved.user → s.Restarts ⟨saved, v.mem, false⟩ →
+      s.Computes i ⟨g, X.address rest, flags⟩ ⟨saved, v.mem, false⟩ fun b m =>
+        Halts X b { v with mem := m }) :
+    Halts X ⟨g, X.address (i :: rest), flags⟩ v :=
+  Step.halts fun _ _ _ after => .compute (m.fetches here).choose_spec
+    fun _ _ _ saved _ restarts r o now => (computes _ _ _ saved.user restarts r o now).mono
+      fun _ _ _ ⟨saved, b, same, halts⟩ => ⟨saved, b, same, after _ _ halts⟩
+
+theorem toNat_pointer : (pointer stack).toNat = stackTop - 8 * stack.length :=
+  Nat.mod_eq_of_lt (by unfold stackTop ELF_ET_DYN_BASE; omega)
+
+theorem pointer_cons (room : stack.length < X.file.length) :
+    (pointer (w :: stack)).toNat % 8 = 0 ∧ (pointer (w :: stack)).toNat < 2 ^ 47 ∧
+      pointer stack = pointer (w :: stack) + 8#64 := by
+  have := X.small
+  simp [← BitVec.toNat_inj, toNat_pointer, stackTop, ELF_ET_DYN_BASE]
+  omega
+
+theorem Holds.room (m : Holds X (w :: stack) out v) : stack.length < X.file.length := by
+  have ⟨_, size, _⟩ := m.slots
+  rw [List.length_cons] at size
+  omega
+
+theorem Holds.top (m : Holds X (w :: stack) out v) :
+    PointsTo v.kernel.space X.footprint v.mem .read (pointer (w :: stack)).toNat w.toBytes := by
+  have ⟨free, size, held⟩ := m.slots
+  have := X.small
+  have top := (held .read (.head _)).drop free.length
+  rw [List.drop_left, List.flatMap_cons] at top
+  rw [toNat_pointer, show stackTop - 8 * (w :: stack).length =
+    stackTop - 8 * X.file.length + free.length by unfold stackTop ELF_ET_DYN_BASE; omega]
+  exact top.left
+
+theorem Holds.pop (m : Holds X (w :: stack) out v) : Holds X stack out v :=
+  have ⟨free, size, held⟩ := m.slots
+  { m with slots := ⟨free ++ w.toBytes, by simp_all [length_toBytes]; omega, by simpa using held⟩ }
+
+theorem Holds.push (m : Holds X stack out v) (room : stack.length < X.file.length) :
+    let sp := (pointer (w :: stack)).toNat
+    ∃ old, old.length = 8 ∧ PointsTo v.kernel.space X.footprint v.mem .write sp old ∧
+      Holds X (w :: stack) out { v with mem := v.kernel.space.store v.mem sp w.toBytes } := by
+  have ⟨free, size, held⟩ := m.slots
+  have := X.small
+  obtain ⟨lower, old, rfl, eight⟩ : ∃ lower old, free = lower ++ old ∧ old.length = 8 :=
+    ⟨_, _, (List.take_append_drop (free.length - 8) free).symm, by simp; omega⟩
+  rw [List.length_append] at size
+  rw [List.append_assoc] at held
+  have upper kind use := List.drop_left ▸ (held kind use).drop lower.length
+  have space := upper .write (.tail _ (.head _))
+  rw [toNat_pointer, show stackTop - 8 * (w :: stack).length =
+    stackTop - 8 * X.file.length + lower.length by simp [stackTop, ELF_ET_DYN_BASE]; omega]
+  refine ⟨old, eight, space.left, m.apart,
+    m.code.store_outside m.apart (.inl (by unfold base stackTop ELF_ET_DYN_BASE; omega)),
+    ⟨lower, by simp; omega, fun kind use => ?_⟩, m.trace⟩
+  have stored := (upper kind use).store (bytes := w.toBytes) space m.apart
+    (by simp [length_toBytes, eight])
+  rw [length_toBytes, List.drop_left' eight] at stored
+  exact ((held kind use).left.store_outside m.apart (.inl (Nat.le_refl _))).append stored
+
+/-! ## The rules -/
+
+namespace Ends
+
+theorem sets {value} (sets : Sets i r value) (k : Ends X rest (g.set r (value g)) stack out) :
+    Ends X (i :: rest) g stack out :=
+  fun here _ v m => m.compute here fun _ _ _ _ _ => sets _ _ _ _ fun f => k here.tail f v m
+
+theorem movImm (k : Ends X rest (g.set r w) stack out) : Ends X (movImm r w :: rest) g stack out :=
+  sets .movImm k
+
+theorem mov (k : Ends X rest (g.set r (g.get src)) stack out) :
+    Ends X (mov r src :: rest) g stack out :=
+  sets .mov k
+
+theorem alu {op} (k : Ends X rest (g.set r (op.apply (g.get r) (g.get src))) stack out) :
+    Ends X (alu op r src :: rest) g stack out :=
+  sets (.alu op) k
+
+theorem unary {op : UnOp}
+    (k : Ends X rest (g.set r (op.eval (.ofBitVec (g.get r))).toBitVec) stack out) :
+    Ends X (op.instr r :: rest) g stack out := by
   cases op
-  case add | sub => exact ⟨rfl, _, rfl, k _⟩
-  all_goals
-    refine ⟨trivial, fun free _ => ?_⟩
-    cases free
-    · exact ⟨rfl, _, rfl, k _⟩
-    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _⟩⟩
+  · exact sets .neg k
+  · exact sets .not k
 
-theorem low_product (a b : U64) : Bits.slice (Sign.product .signed a b) 0 64 = a * b := by
-  simp only [Bits.slice, Sign.product, Sign.extend, Bits.sext, Bits.zext, BitVec.ushiftRight_zero]
-  rw [BitVec.setWidth_mul _ _ (by omega)]
-  congr 1 <;> (ext i hi; simp [BitVec.getLsbD_signExtend, hi]; omega)
+theorem binary {op : BinOp} (k : Ends X rest
+      (g.set r (op.eval (.ofBitVec (g.get r)) (.ofBitVec (g.get src))).toBitVec) stack out) :
+    Ends X (op.instr r src :: rest) g stack out := by
+  cases op
+  case mul => exact sets .imul k
+  all_goals exact alu k
 
-theorem Sets.imul : Sets (.arithmetic (.imul .b64 (.inPlace g) (.reg (.low src)) .set)) g
-    fun t => t.get g * t.get src := by
-  rintro _ _ _ _ k r _ rfl
-  refine .bind (.done rfl ?_)
-  refine .bind (.done rfl (.bind (.done rfl (.bind (.bind (.bind (.done rfl
-    (.undefine fun _ => ?_))))))))
-  simp only [← low_product] at k
-  exact ⟨rfl, _, rfl, k _⟩
+theorem divTen {n} (small : n < 2 ^ 64) (rax : g.get .rax = .ofNat 64 n)
+    (rdx : g.get .rdx = 0#64) (rcx : g.get .rcx = 10#64)
+    (k : Ends X rest ((g.set .rax (.ofNat 64 (n / 10))).set .rdx (.ofNat 64 (n % 10))) stack out) :
+    Ends X (div .rcx :: rest) g stack out :=
+  fun here _ v m => m.compute here fun _ _ _ _ _ =>
+    .divTen small rax rdx rcx fun f => k here.tail f v m
 
-theorem Computes.divTen {n Q} (small : n < 2 ^ 64) (rax : a.gpr.get .rax = .ofNat 64 n)
-    (rdx : a.gpr.get .rdx = 0#64) (rcx : a.gpr.get .rcx = 10#64)
-    (k : ∀ f, Q { (a.set .rax (.ofNat 64 (n / 10))).set .rdx (.ofNat 64 (n % 10)) with flags := f }
-      x.mem) :
-    s.Computes (.arithmetic (.div .unsigned .b64 (.reg (.low .rcx)) .set)) a x Q := by
-  rintro r _ rfl
-  refine .bind (.done rfl ?_)
-  have wide : Bits.zext 129 (r.gpr.get .rdx ++ r.gpr.get .rax) = BitVec.ofNat 129 n := by
-    rw [show r.gpr.get .rdx = _ from rdx, show r.gpr.get .rax = _ from rax]
-    refine BitVec.eq_of_toNat_eq ?_
-    rw [Bits.zext, BitVec.toNat_setWidth, BitVec.toNat_append]
-    simp
+theorem push (value : g.get r = w) (rsp : g.get .rsp = pointer stack)
+    (room : stack.length < X.file.length)
+    (k : Ends X rest (g.set .rsp (pointer (w :: stack))) (w :: stack) out) :
+    Ends X (push r :: rest) g stack out := by
+  intro here _ v m
+  subst value
+  have ⟨old, eight, held, pushed⟩ := m.push (w := g.get r) room
+  have ⟨aligned, low, up⟩ := pointer_cons (w := g.get r) room
+  exact m.compute here fun _ _ _ plain restarts =>
+    .push plain restarts aligned low (rsp.trans up) held eight (k here.tail _ _ pushed)
+
+theorem pop (rsp : g.get .rsp = pointer (w :: stack))
+    (k : Ends X rest ((g.set .rsp (pointer stack)).set r w) stack out) :
+    Ends X (pop r :: rest) g (w :: stack) out := by
+  intro here _ v m
+  have ⟨aligned, low, up⟩ := pointer_cons (w := w) m.room
+  exact m.compute here fun _ _ _ plain restarts =>
+    .pop plain restarts aligned low rsp m.top ((up ▸ k :) here.tail _ _ m.pop)
+
+/-- Test a register and jump to `target`. -/
+theorem branch {cond offset target} {taken : Bool}
+    (tests : ∀ f : Flags, f.zf = (g.get r == 0#64) → f.sf = (g.get r).msb → cond.holds f = taken)
+    (there : X.EndsWith target) (jumps : X.address target = X.address rest + offset)
+    (yes : taken = true → Ends X target g stack out)
+    (no : taken = false → Ends X rest g stack out) :
+    Ends X (test r :: jumpIf cond offset :: rest) g stack out := by
+  refine fun here _ v m => m.compute here fun _ _ _ _ _ =>
+    .testSelf fun f zf sf _ => m.compute here.tail fun _ _ _ _ _ => ?_
+  have := X.small
+  exact .jcc (jumps ▸ by simp [Setting.address, base]; omega)
+    (fun e => jumps ▸ yes (tests f zf sf ▸ e) there f v m)
+    fun e => no (tests f zf sf ▸ e) here.tail.tail f v m
+
+theorem address_add (here : X.EndsWith (body ++ rest)) :
+    X.address rest = X.address (body ++ rest) + codeSize body := by
+  have := here.1.length_le
+  rw [Setting.address, Setting.address, codeSize, Bits.ofNat, ← BitVec.ofNat_add]
+  rw [assemble_append, List.length_append] at this ⊢
+  exact congrArg _ (by omega)
+
+theorem ifNegative (yes : (g.get r).msb = true → Ends X (body ++ rest) g stack out)
+    (no : (g.get r).msb = false → Ends X rest g stack out) :
+    Ends X (ifNegative r body ++ rest) g stack out :=
+  fun here => branch (taken := !(g.get r).msb) (fun _ _ sf => congrArg not sf)
+    here.tail.tail.after (address_add here.tail.tail) (by simpa using no) (by simpa using yes) here
+
+theorem repeatUntilZero
+    (short : codeSize (repeatUntilZero r body) = codeSize (body ++ [test r]) + 2)
+    (k : ∀ tail, (∀ g stack out,
+        (g.get r ≠ 0#64 → Ends X (repeatUntilZero r body ++ rest) g stack out) →
+        (g.get r = 0#64 → Ends X rest g stack out) → Ends X tail g stack out) →
+      Ends X (body ++ tail) g stack out) :
+    Ends X (repeatUntilZero r body ++ rest) g stack out := by
+  intro here
+  have back := address_add here
+  have split : Demo.repeatUntilZero r body ++ rest = body ++ test r :: jumpIf _ _ :: rest :=
+    (List.append_assoc ..).trans (List.append_assoc ..)
+  rw [split]
+  refine k _ (fun g _ _ yes no => branch (taken := g.get r != 0#64)
+    (fun _ zf _ => congrArg not zf) here ?_ (by simpa using yes) (by simpa using no)) (split ▸ here)
+  rw [back, short, ← BitVec.sub_eq_add_neg, BitVec.add_sub_cancel]
+
+theorem write {bytes} (rax : g.get .rax = 1#64) (rdi : g.get .rdi = 1#64)
+    (rsi : g.get .rsi = pointer (w :: stack)) (rdx : g.get .rdx = 1#64)
+    (taken : ∀ g', g'.get .rsp = g.get .rsp → (g'.get .rax - g'.get .rdx).msb = false →
+      Ends X rest g' (w :: stack) (Wrote (bytes ++ [w.zext 8]))) :
+    Ends X (syscall :: rest) g (w :: stack) (Wrote bytes) := by
+  refine fun here _ v m => Step.halts fun _ _ _ next => ?_
+  have ⟨writes, output⟩ := m.trace
+  refine .write (fd := 1#64) (bytes := [w.zext 8]) (m.fetches here).choose_spec
+    ⟨rax, congrArg Param.int.truncate rdi, rsi, rdx, ?_⟩ rfl (m.top.take 1) rfl
+    ⟨trivial, fun _ _ => ⟨rfl, .inr rfl⟩,
+      fun _ _ _ => ⟨⟨1#64, [], none⟩, ⟨rfl, .inr (Nat.le_refl _)⟩, (), fun _ => ⟨rfl, rfl⟩⟩, ?_⟩
+  · rw [toNat_pointer]
+    unfold stackTop ELF_ET_DYN_BASE taskSize pageBytes
     omega
-  have ten : Bits.zext 129 (r.gpr.get .rcx) = 10#129 := congrArg _ rcx
-  have quotient : Bits.zext 64 (.ofNat 129 n / 10#129) = .ofNat 64 (n / 10) :=
-    BitVec.eq_of_toNat_eq (by simp [Bits.zext]; omega)
-  have remainder : Bits.zext 64 (.ofNat 129 n % 10#129) = .ofNat 64 (n % 10) :=
-    BitVec.eq_of_toNat_eq (by simp [Bits.zext]; omega)
-  have fits : Sign.overflows .unsigned 64 (.ofNat 129 n / 10#129) = false :=
-    bne_eq_false_iff_eq.2 (BitVec.eq_of_toNat_eq (by simp [Sign.extend, Bits.zext]; omega))
-  rw [← quotient, ← remainder, ← wide, ← ten] at k
-  rw [← wide, ← ten] at fits
-  have ok := Bool.or_eq_false_iff.2 ⟨congrArg (·.toNat == 0) rcx, fits⟩
-  exact .bind (.done rfl (.bind (.done rfl (.bind (.done rfl (.bind (.done (when_false ok)
-    (.bind (.done rfl (.bind (.done rfl (.undefine fun _ => ⟨rfl, _, rfl, k _⟩))))))))))))
+  intro reply sent ⟨_, _, _, allowed⟩
+  let after := v.answered 0 _ reply
+  have wrote : Wrote (bytes ++ _) after.trace := ⟨(all_note ..).trans
+    (Bool.and_eq_true_iff.2 ⟨(all_note ..).trans (writes.symm ▸ rfl), rfl⟩),
+    output_answered.trans (congr (congrArg _ output) taken_write)⟩
+  have ⟨moved, quiet⟩ := allowed rfl
+  have one : reply.result = 1#64 := by
+    have most := sent.most
+    simp_all [movedNothing, ← BitVec.toNat_inj, Bits.toNat]
+    omega
+  refine ⟨trivial, fun _ raised => (nomatch quiet.symm.trans raised),
+    fun _ ⟨g', _, _⟩ back => next _ _ ?_⟩
+  cases back.rip
+  have less : g'.get .rax - g'.get .rdx = reply.result - 1#64 :=
+    congr (congrArg _ back.rax) (back.kept rdx rfl)
+  exact taken g' (back.kept rfl rfl) (by rw [less, one]; rfl) here.tail _ _
+    { m with trace := (one ▸ wrote :) }
 
-/-! ## The stack -/
+theorem exit {status} (good : ∀ trace, out trace →
+      (goal X.text).post trace (.exited (status.slice 0 8))) :
+    Ends X (exit status ++ rest) g stack out :=
+  movImm (movImm fun here _ _ m => Step.halts fun _ _ _ _ =>
+    .exit (m.fetches here).choose_spec rfl (good _ m.trace))
 
-theorem length_toBytes (v : U64) : v.toBytes.length = 8 := rfl
-
-theorem ofBytes_toBytes (v : U64) : Bits.ofBytes 64 v.toBytes = v :=
-  Contents.read_write_place (Table.const 0#8) (loc := List.range 8) rfl List.nodup_range v
-
-/-- Eight aligned bytes are in one page, and are accessed at once. -/
-theorem Runs.slot {la : U64} {kind bytes Q} (o : Ordinary s.config r) (plain : Plain x.saved.user)
-    (restarts : s.Restarts x) (held : PointsTo s.space s.footprint x.mem kind la.toNat bytes)
-    (size : bytes.length = 8) (aligned : la.toNat % 8 = 0) (low : la.toNat < 2 ^ 47)
-    (k : ∀ loc, loc = s.space.loc kind la.toNat bytes.length → loc.length = 8 →
-      (∀ cpu, Physical.tears cpu .ordinary (loc.headD 0) loc.length = .ret false) → Q loc r x) :
-    s.Runs (Sem.locate .ss la 8 kind) r x Q := by
-  have span : Span la 8 := ⟨by omega, by omega⟩
-  have ⟨a, (found : s.space.lookup kind la.toNat = some a), _⟩ := held.at (k := 0) (by omega)
-  refine .bind (.done (o.linearAligned (.flat rfl span) span) ?_)
-  refine .bind (.done (o.programAccess _) ?_)
-  rw [Physical.locate, show min 8 (pageBytes - la.toNat % pageBytes) = 8 by unfold pageBytes; omega,
-    if_pos (by rfl), Physical.locateLines, if_pos (leb_iff.2 (by unfold lineBytes; omega))]
-  obtain ⟨m, mapped, rfl⟩ := Option.map_eq_some_iff.1 found
-  refine .lift (.bind (.translate plain low found restarts (k _ ?_ rfl fun cpu => ?_)))
-  · have next j (within : j < 8) : s.space.lookup kind (la.toNat + j) =
-        some (m.frame * pageBytes + la.toNat % pageBytes + j) := by
-      have page : (la.toNat + j) / pageBytes = la.toNat / pageBytes := by unfold pageBytes; omega
-      rw [AddressSpace.lookup, page, mapped, Option.map_some]
-      exact congrArg some (by unfold pageBytes PAddr; omega)
-    simp [size, AddressSpace.loc, List.range'_succ, Nat.add_assoc, next, found]
-  · have whole : Physical.within 8 (m.frame * pageBytes + la.toNat % pageBytes) 8 = true :=
-      leb_iff.2 (by unfold pageBytes; omega)
-    simp [Physical.tears, Physical.tearing, List.range'_succ, whole]
-    rfl
-
-theorem permits_loc {space : AddressSpace} {kind la size} :
-    space.Permits kind (space.loc kind la size) :=
-  fun _ inside => (AddressSpace.mem_loc inside).elim fun _ found => ⟨_, found.2⟩
-
-theorem stackOffset {env d} (o : Ordinary s.config r) :
-    Sem.stackOffset d env r = .ret (r.gpr.get .rsp + d, r) := by
-  refine bind_done rfl ?_
-  rw [show Sem.stackBits r = 64 by simp [Sem.stackBits, o.long]]
-  simp [pure, Bits.zext, Bits.slice]
-
-theorem moveStack {env d} (o : Ordinary s.config r) : Sem.moveStack d env r =
-    .ret ((), { r with gpr := r.gpr.set .rsp (r.gpr.get .rsp + d) }) := by
-  refine bind_done rfl (bind_done rfl ?_)
-  rw [show Sem.stackBits r = 64 by simp [Sem.stackBits, o.long]]
-  simp [Bits.splice, Bits.zext, Bits.slice, ← BitVec.xor_assoc]
-  rfl
-
-variable {sp v : U64} (plain : Plain x.saved.user) (restarts : s.Restarts x)
-  (aligned : sp.toNat % 8 = 0) (low : sp.toNat < 2 ^ 47)
-include plain restarts aligned low
-
-theorem Runs.storeSlot {old Q} (o : Ordinary s.config r)
-    (held : PointsTo s.space s.footprint x.mem .write sp.toNat old) (size : old.length = 8)
-    (k : Q () r { x with mem := s.space.store x.mem sp.toNat v.toBytes }) :
-    s.Runs (Sem.locate .ss sp 8 .write) r x fun loc r y => s.Runs (Sem.store loc v) r y Q := by
-  refine .slot o plain restarts held size aligned low fun loc here eight whole => ?_
-  refine .bind (.done rfl (.lift ?_))
-  have zip : loc.place v = loc.zip v.toBytes := by
-    apply List.ext_getElem <;> simp [Loc.place, Bits.toBytes, eight]
-  have places : (loc.place v).loc = _ := (loc.place_loc v).trans here
-  rw [AddressSpace.store, length_toBytes, ← size, ← here, ← zip] at k
-  rw [Physical.store, Physical.split, whole]
-  exact ⟨(places ▸ permits_loc :), (places ▸ held.writes :), k⟩
-
-theorem Runs.loadSlot {Q} (o : Ordinary s.config r)
-    (held : PointsTo s.space s.footprint x.mem .read sp.toNat v.toBytes) (k : Q v r x) :
-    s.Runs (Sem.locate .ss sp 8 .read) r x fun loc r y => s.Runs (Sem.load 64 loc) r y Q := by
-  refine .slot o plain restarts held rfl aligned low fun loc here eight whole => ?_
-  refine .bind (.done rfl (.lift ?_))
-  rw [Physical.load, Physical.split, whole]
-  refine ⟨trivial, .inl ⟨here ▸ permits_loc, fun seen same => ?_⟩⟩
-  have value : v = 0#64 ||| Bits.zext 64 (seen.read (8 * loc.length) loc) <<< 0 := by
-    rw [Contents.read, eight, here, held.seen same, ofBytes_toBytes]
-    simp [Bits.zext]
-  rwa [value] at k
-
-theorem Computes.push {old Q} (rsp : a.gpr.get .rsp = sp + 8#64)
-    (held : PointsTo s.space s.footprint x.mem .write sp.toNat old) (size : old.length = 8)
-    (k : Q (a.set .rsp sp) (s.space.store x.mem sp.toNat (a.gpr.get g).toBytes)) :
-    s.Computes (.stack (.push .b64 (.reg (.low g)))) a x Q := by
-  rintro r o rfl
-  refine .bind (.done rfl ?_)
-  obtain rfl : r.gpr.get .rsp + -8#64 = sp := by
-    rw [show r.gpr.get .rsp = _ from rsp, ← BitVec.sub_eq_add_neg, BitVec.add_sub_cancel]
-  refine .bind (.done rfl (.bind (.bind (.done (stackOffset o) ?_))))
-  refine .mono (.storeSlot plain restarts aligned low o held size ?_) fun _ _ _ => .bind
-  exact .done (moveStack o) ⟨rfl, _, rfl, k⟩
-
-theorem Computes.pop {Q} (rsp : a.gpr.get .rsp = sp)
-    (held : PointsTo s.space s.footprint x.mem .read sp.toNat v.toBytes)
-    (k : Q ((a.set .rsp (sp + 8#64)).set g v) x.mem) :
-    s.Computes (.stack (.pop .b64 (.reg (.low g)))) a x Q := by
-  rintro r o rfl
-  refine .bind (.done rfl ?_)
-  subst rsp
-  refine .bind (.bind (.done (stackOffset o) (.bind ?_)))
-  rw [BitVec.add_zero]
-  refine .mono (.loadSlot plain restarts aligned low o held ?_) fun _ _ _ => .bind
-  exact .bind (.done (moveStack o) ⟨rfl, _, rfl, k⟩)
-
-end X86.User.WpEnv
+end Ends
+end X86.Demo

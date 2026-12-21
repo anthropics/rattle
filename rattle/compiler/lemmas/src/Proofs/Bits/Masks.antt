@@ -1,100 +1,121 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The bitwise operations on fields and masks.
+-- Masks that are numerals, in forms that `grind` can match. A numeral matches `suc m`, and the
+-- premises about it then compute.
 
-from Prim.Native.Nat use bit_and, bit_or, bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Bits use ActsByParts
-from RattleLemmas.Proofs.Numbers use
-    mul-add-div_of_lt, mul-add-mod_of_lt, mul-two-pow-mod, two-pow-add-sub
+from Prim.Native.Nat use bit_and, bit_or, log2, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLemmas.Bits use IsExactPower, alignment
+from RattleLemmas.Proofs.Bits.Masks use bit_and_complement
+from RattleLemmas.Proofs.Numbers use one-mul-two-pow-mod
 from native.Bits use
-    bit_and-bit_not-add, bit_and-bit_or_distrib_right, bit_and-bit_or_self,
-    bit_and-bit_xor_distrib_right, bit_and-div-two-pow, bit_and-le_left, bit_and-le_right,
-    bit_and-mod-two-pow, bit_and-two-pow, bit_and-two-pow-sub-one, bit_and-zero, bit_and_comm,
-    bit_or-div-two-pow, bit_or-mod-two-pow, bit_or-zero, bit_or_comm, bit_xor-div-two-pow,
-    bit_xor-mod-two-pow, bit_xor-zero, mul-two-pow-bit_or, test_bit-two-pow, two-pow-pos
-from native.Nat use add-zero, div-add-mod', mod-eq_of_lt, mod-lt
-from std.Logic use ◌≢◌
+    bit_and-eq-zero, bit_and-two-pow-sub-one, bit_and-zero, bit_and_assoc, bit_and_comm,
+    bit_and_self, bit_or-eq-add, bit_or_comm, lowest_bit, mul-two-pow-bit_or, two-pow-lt-two-pow,
+    two-pow-pos
+from native.Nat use mod-eq_of_lt, sub-zero, sub_self
 from std.Path use ◌∙◌, ◌≡◌
 
-pub bit_and-lt : (n mask bound : ℕ) → mask < bound → bit_and n mask < bound
-bit_and-lt n mask _ small = omega only (small, bit_and-le_right n mask)
+-- ## Keeping the low or the high bits
 
--- This has the premises of `bit_or-lt-two-pow`, so that a proof can take either.
-pub bit_and-lt-two-pow : (k a b : ℕ) → a < 2 ^ k → b < 2 ^ k → bit_and a b < 2 ^ k
-bit_and-lt-two-pow _ a b small _ = omega only (small, bit_and-le_left a b)
+pub bit_and_low_numeral : (n m : ℕ) → IsExactPower (suc m + 1) → bit_and n (suc m) ≡ n % (suc m + 1)
+bit_and_low_numeral n m power =
+    let mask : 2 ^ log2 (suc m + 1) - 1 ≡ suc m = omega in
+    cc only (mask, power, bit_and-two-pow-sub-one (log2 (suc m + 1)) n)
 
--- ## Splitting at a place
+pub low_numeral-bit_and : (m n : ℕ) → IsExactPower (suc m + 1) → bit_and (suc m) n ≡ n % (suc m + 1)
+low_numeral-bit_and m n power = bit_and_comm (suc m) n ∙ bit_and_low_numeral n m power
 
-acts_by_parts : (operate : ℕ → ℕ → ℕ)
-    → ((k a b : ℕ) → operate a b / 2 ^ k ≡ operate (a / 2 ^ k) (b / 2 ^ k))
-    → ((k a b : ℕ) → operate a b % 2 ^ k ≡ operate (a % 2 ^ k) (b % 2 ^ k))
-    → ActsByParts operate
-acts_by_parts operate above below k high high' low low' small small' =
-    let a = high * 2 ^ k + low in
-    let b = high' * 2 ^ k + low' in
-    cc only (div-add-mod' (operate a b) (2 ^ k), above k a b, below k a b,
-      mul-add-div_of_lt high small, mul-add-div_of_lt high' small', mul-add-mod_of_lt high small,
-      mul-add-mod_of_lt high' small')
+pub high_numeral-bit_and : (m n : ℕ)
+    → IsExactPower (suc m + alignment (suc m))
+    → n < suc m + alignment (suc m)
+    → bit_and (suc m) n + n % alignment (suc m) ≡ n
+high_numeral-bit_and m n power fits =
+    let place = log2 (lowest_bit (suc m)) in
+    let width = log2 (suc m + 2 ^ place) in
+    let low = 2 ^ place - 1 in
+    let mask : 2 ^ width - 1 - low ≡ suc m = omega (two-pow-pos place) in
+    let parts = bit_and_complement width low n omega omega in
+    cc only (mask, parts, bit_and_comm low n, bit_and-two-pow-sub-one place n)
 
-pub bit_and_parts : ActsByParts bit_and
-bit_and_parts = acts_by_parts bit_and bit_and-div-two-pow bit_and-mod-two-pow
+pub bit_and_high_numeral : (n m : ℕ)
+    → IsExactPower (suc m + alignment (suc m))
+    → n < suc m + alignment (suc m)
+    → bit_and n (suc m) + n % alignment (suc m) ≡ n
+bit_and_high_numeral n m power fits =
+    rw (bit_and_comm n (suc m)) (high_numeral-bit_and m n power fits)
 
-pub bit_or_parts : ActsByParts bit_or
-bit_or_parts = acts_by_parts bit_or bit_or-div-two-pow bit_or-mod-two-pow
+-- ## Joining fields
 
-pub bit_xor_parts : ActsByParts bit_xor
-bit_xor_parts = acts_by_parts bit_xor bit_xor-div-two-pow bit_xor-mod-two-pow
+pub numeral-bit_or : (m low : ℕ)
+    → suc m % alignment (suc m) ≡ 0
+    → low < alignment (suc m)
+    → bit_or (suc m) low ≡ suc m + low
+numeral-bit_or m low aligned small =
+    bit_or-eq-add (suc m) low (bit_and-eq-zero _ (suc m) low aligned small)
 
--- ## Reading and joining fields
+pub bit_or_numeral : (low m : ℕ)
+    → suc m % alignment (suc m) ≡ 0
+    → low < alignment (suc m)
+    → bit_or low (suc m) ≡ suc m + low
+bit_or_numeral low m aligned small = bit_or_comm low (suc m) ∙ numeral-bit_or m low aligned small
 
-pub bit_and_low-lt : (n k : ℕ) → bit_and n (2 ^ k - 1) < 2 ^ k
-bit_and_low-lt n k = omega (bit_and-le_right n (2 ^ k - 1), two-pow-pos k)
+pub scaled-bit_or : (high scale limit low : ℕ)
+    → IsExactPower scale
+    → low < scale
+    → high * scale < limit
+    → bit_or (high * scale % limit) low ≡ high * scale + low
+scaled-bit_or high scale _ low power small fits =
+    cc only (power, mod-eq_of_lt fits, mul-two-pow-bit_or (log2 scale) high low omega)
 
-pub bit_and_field : (n j k : ℕ) → bit_and n (2 ^ (j + k) - 2 ^ k) ≡ n / 2 ^ k % 2 ^ j * 2 ^ k
-bit_and_field n j k =
-    let positive = two-pow-pos k in
-    let parts =
-      bit_and_parts k (n / 2 ^ k) (2 ^ j - 1) (n % 2 ^ k) 0 (mod-lt n positive) positive in
-    rw (two-pow-add-sub j k)
-      (simp (div-add-mod' n (2 ^ k), bit_and-zero, add-zero, bit_and-two-pow-sub-one j) at parts)
+pub bit_or_scaled : (low high scale limit : ℕ)
+    → IsExactPower scale
+    → low < scale
+    → high * scale < limit
+    → bit_or low (high * scale % limit) ≡ high * scale + low
+bit_or_scaled low high scale limit power small fits =
+    bit_or_comm low _ ∙ scaled-bit_or high scale limit low power small fits
 
-pub bit_or_shifted : (k high low : ℕ) → low < 2 ^ k → bit_or low (high * 2 ^ k) ≡ high * 2 ^ k + low
-bit_or_shifted k high low small = bit_or_comm low _ ∙ mul-two-pow-bit_or k high low small
+pub one_shifted :
+    (k m : ℕ) → IsExactPower (suc m) → k < log2 (suc m) → (1 * 2 ^ k % suc m ≡ 2 ^ k) × (0 < 2 ^ k)
+one_shifted k _ power inside = (cc only (power, one-mul-two-pow-mod k _ inside), two-pow-pos k)
 
-pub bit_or_shifted_within : (high low size k width : ℕ)
-    → high < 2 ^ size
-    → low < 2 ^ k
-    → size + k ≤ width
-    → bit_or (high * 2 ^ k % 2 ^ width) low ≡ high * 2 ^ k + low
-bit_or_shifted_within high low size k width fits small room =
-    rw (mul-two-pow-mod size k width fits room) (mul-two-pow-bit_or k high low small)
+-- ## Testing a mask after clearing bits. `full` has every bit of its width.
 
--- ## Testing a mask after changing bits
+cleared : (n full gone mask : ℕ)
+    → IsExactPower (full + 1)
+    → gone ≤ full
+    → mask ≤ full
+    → bit_and (bit_and n (full - gone)) mask ≡ bit_and n (mask - bit_and gone mask)
+cleared n full gone mask power gone_fits mask_fits =
+    let width = log2 (full + 1) in
+    let is_full : 2 ^ width - 1 ≡ full = omega in
+    let parts = rw is_full at (bit_and_complement width gone mask omega omega) in
+    let kept : bit_and (full - gone) mask ≡ mask - bit_and gone mask = omega only parts in
+    rw (bit_and_assoc n (full - gone) mask, kept)
 
-pub bit_and-bit_or_same : (mask n : ℕ) → bit_and (bit_or n mask) mask ≡ mask
-bit_and-bit_or_same mask n =
-    rw (bit_or_comm n mask) (bit_and_comm (bit_or mask n) mask ∙ bit_and-bit_or_self mask n)
+pub bit_and_cleared_same : (n full gone mask : ℕ)
+    → IsExactPower (full + 1)
+    → gone ≤ full
+    → mask ≡ gone
+    → bit_and (bit_and n (full - gone)) mask ≡ 0
+bit_and_cleared_same n full gone mask power fits same =
+    rw (cleared n full gone mask power fits omega, same, bit_and_self, sub_self, bit_and-zero)
 
-pub bit_and-bit_or_disjoint : (mask n changed : ℕ)
-    → bit_and changed mask ≡ 0
-    → bit_and (bit_or n changed) mask ≡ bit_and n mask
-bit_and-bit_or_disjoint _ _ _ disjoint = rw (bit_and-bit_or_distrib_right, disjoint, bit_or-zero)
+pub bit_and_cleared_disjoint : (n full gone mask : ℕ)
+    → IsExactPower (full + 1)
+    → gone ≤ full
+    → mask ≤ full
+    → bit_and gone mask ≡ 0
+    → bit_and (bit_and n (full - gone)) mask ≡ bit_and n mask
+bit_and_cleared_disjoint n full gone mask power gone_fits mask_fits disjoint =
+    rw (cleared n full gone mask power gone_fits mask_fits, disjoint, sub-zero)
 
-pub bit_and-bit_xor_disjoint : (mask n changed : ℕ)
-    → bit_and changed mask ≡ 0
-    → bit_and (bit_xor n changed) mask ≡ bit_and n mask
-bit_and-bit_xor_disjoint _ _ _ disjoint = rw (bit_and-bit_xor_distrib_right, disjoint, bit_xor-zero)
-
-pub two-pow_disjoint : (i j : ℕ) → i ≢ j → bit_and (2 ^ i) (2 ^ j) ≡ 0
-two-pow_disjoint i j apart = grind_qf (bit_and-two-pow j (2 ^ i), test_bit-two-pow i j)
-
-pub bit_and_complement : (width mask n : ℕ)
-    → mask < 2 ^ width
-    → n < 2 ^ width
-    → bit_and (2 ^ width - 1 - mask) n + bit_and mask n ≡ n
-bit_and_complement width mask n mask_fits fits =
-    rw (bit_and_comm mask n, bit_and_comm (2 ^ width - 1 - mask) n)
-      (rw (mod-eq_of_lt mask_fits, mod-eq_of_lt fits,
-          mod-eq_of_lt (bit_and-lt-two-pow width n mask fits mask_fits))
-        at (bit_and-bit_not-add width n mask))
+pub bit_and_cleared-two-pow : (n full gone place : ℕ)
+    → IsExactPower (full + 1)
+    → gone ≤ full
+    → place < log2 (full + 1)
+    → bit_and gone (2 ^ place) ≡ 0
+    → bit_and (bit_and n (full - gone)) (2 ^ place) ≡ bit_and n (2 ^ place)
+bit_and_cleared-two-pow n full gone place power fits inside =
+    bit_and_cleared_disjoint n full gone (2 ^ place) power fits
+      (omega (two-pow-lt-two-pow place _ inside))

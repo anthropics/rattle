@@ -1,436 +1,247 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The statements that work on eight lanes at a time.
+-- The code for one word of eight lanes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use ForEach, Placement
-from Rattle.assembler.specs.Machine use Core, bit, set_register
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Instructions use R8, Rax
-from Rattle.x64_refinement.specs.Internal.Codegen use LoadScalar, is_scalar
-from Rattle.x64_refinement.specs.Internal.Frame use
-    Repr, an_int, is_long, local_repr, local_ty, scalar_repr, spare_of
+from Prim.Native.Nat use bit_xor, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Machine use Core, bit, effective, load, wrap
+from Rattle.x64_refinement.specs.Instructions use Address, R8, Rax, Rbp, Rcx, Rsi
 from Rattle.x64_refinement.specs.Internal.Intrinsic.Eights use
-    AddTopBits, Bitmask, ByEights, Compare, HasWords, Splat, is_byte, is_int, is_test, word_in
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use lane_repr
+    AddTopBits, Average, CompareWords, Differs, Flip, IsLess, Oppose, Test, TopBits, is_opposite,
+    low_bits, lower_bits
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, DescribedIn, Heap, along, assuming, at_address, go, the_context,
-    the_declarations
-from Rattle.x64_refinement.specs.Lemmas.Changes use Performs
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Eights.Bits use Has, has_repeated
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Eights.Frame use
-    has_byte_lanes, has_vector, is_word, run_each_word, still_a_word, wrote_nothing
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Eights.Lanes use
-    all_ones_found, answers, bitmask_is_small, compared_ints, drops_one, held_byte, holds_all_ones,
-    run_pure, tests, typed_int
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Eights.Words use
-    answer, run_add_top_bits, run_compare_words
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use
-    Seen, lane_is_held, lane_is_typed, lanes_seen, plain_read, seen_lane, seen_vector
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Sha256.Statements use Carrying, planning
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Shapes use vector_of
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Totals use is_on, none_left
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use
-    VectorType, lane_value_size, vector_type
-from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    CanHold, Kept, Ready, Scope, kept, local_place, typed_repr
-from Rattle.x64_refinement.specs.Lemmas.Operands use finishing, run_load_scalar, run_store_scalar
-from Rattle.x64_refinement.specs.Lemmas.Reprs use HasRepr
-from Rattle.x64_refinement.specs.Lemmas.Values use
-    cond_found, holds_moves, holds_of_represents, word_bytes-zero
-from RattleDenotation.Context use Action, concrete, gives, has_type
-from RattleDenotation.Denotation use Flow, normally
-from RattleDenotation.Expressions use Locals, read, update
-from RattleDenotation.Vectors use
-    Plan, as_all_ones, as_vector, bitmask, build, in_lane, just, lane_of, plan_for
-from RattleFunction.Agreement use IsWellFormed
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Operators use binary_value
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
+    Activation, Aim, At, CanRead, Heap, assuming, at_address, go
+from Rattle.x64_refinement.specs.Lemmas.Copies use by_when
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Eights.Bits use
+    Has, are_bytes, from_lower, from_ones, gathers, has_averages, has_differences, has_low_bits,
+    has_lower_bits, has_ones, has_same, has_spread, has_top_bits, has_xor, rank
+from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
+from RattleIntegers.Integer use ℤ
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use BinaryOp, IntTy, Local, Operand, Ty, VectorOp, constant, copy, u64
-from RattleLanguage.Value use
-    Value, aggregate, bool, fits, from_bits, int, to_bits, to_values, width
-from RattleLists.Cases use same_some
-from RattleLists.Elements use at_below
-from RattleLists.Traversals use long_traversed, traversed_at
+from RattleLanguage.Syntax use BinaryOp
 from RattleMachine.Thread use Computation
-from RattleTrees.Node use ret
-from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
-from native.Bits use two-pow-le-two-pow
-from native.Bool use leb
-from native.List use drop, get_elem?, length, length-drop
-from std.Bool use Bool, cond, true, ◌||◌
-from std.List use List
-from std.Option use Option, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, not, true
+from std.Path use ap₂, refl, ◌∙◌, ◌≡◌
 
-given : (a b : Value) → gives a ≡ some (ret b) → a ≡ b
-given _ _ same = cc only same
+abbrev pub in_frame : ℤ → Address
+in_frame offset = record { base = Rbp; offset = offset }
 
-mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (from to : ℕ) (target : Local) (locals : Locals) (h : Heap) (s : Core)
-    (rest : Flow → Computation) (ready : Ready scope scope.bottom locals h.shared (kept s))
-    (well_formed : IsWellFormed this.host.setting h.shared.memory s.bytes) (words : ℕ)
-    (goes_on : (value : Value) (t : Core)
-      → Ready scope scope.bottom (update locals target value) h.shared (kept t)
-      → At aim (rest (normally (update locals target value))) h to t) where
-  abbrev byte : Local → (lane : ℕ) → ℕ
-  byte local lane = s.bytes ((local_place scope local).start + lane)
+-- A byte's place in the order of its type.
+abbrev pub place_of : (signed : Bool) (byte : ℕ) → ℕ
+place_of true byte = rank byte
+place_of false byte = byte
 
-  -- A lane of an operand, which is an integer.
-  lane_byte : {local : Local} (it : Seen this locals local) (lane : ℕ) (ty : IntTy) (n : ℤ)
-      → HasWords this.plan local words
-      → get_elem? (lanes_seen it) lane ≡ some (int ty n)
-      → (fits ty n ≡ true) × (width ty ≡ 8) × (byte local lane ≡ to_bits ty n)
-  lane_byte {local} it lane ty n has is_there =
-      let start = (local_place scope local).start in
-      let is_one = (has_byte_lanes scope has it.type).0 in
-      let here : start + lane ≡ start + lane * it.type.layout.size + 0 = rw is_one (omega only) in
-      let (does_fit, is_eight, same) =
-        held_byte this h.shared ty n _
-          (lane_value_size it.type _ (lane_is_typed ready.frame it lane _ is_there) ∙ is_one)
-          (lane_is_held ready.frame it lane _ is_there) (well_formed.has_bytes _) in
-      (does_fit, is_eight, ap s.bytes here ∙ same)
+-- What the top bit says.
+abbrev tested : BinaryOp → (signed : Bool) (x y : ℕ) → Bool
+tested Mir.lt signed x y = ltb (place_of signed x) (place_of signed y)
+tested Mir.ge signed x y = ltb (place_of signed x) (place_of signed y)
+tested Mir.gt signed x y = ltb (place_of signed y) (place_of signed x)
+tested Mir.le signed x y = ltb (place_of signed y) (place_of signed x)
+tested _ _ x y = not (eqb x y)
 
-  -- ## Making a vector
+abbrev pub answer : BinaryOp → (signed : Bool) (x y : ℕ) → Bool
+answer operator signed x y =
+    cond (is_opposite operator) (not (tested operator signed x y)) (tested operator signed x y)
 
-  mod _ (has : HasWords this.plan target words)
-      (action : (lane_type : Ty) (count lane : ℕ) → Option Action) where
-    abbrev Makes : (it : VectorType this target) (values : List Value) → Type 0
-    Makes it values =
-        let whole = aggregate (vector_of it.lane it.count) 0 (to_values values) in
-        length values ≡ it.count
-        → ((lane : ℕ) (value : Value)
-            → get_elem? values lane ≡ some value
-            → action it.lane it.count lane ≡ some (ret value))
-        → CanHold this target whole
-        → At aim (rest (normally (update locals target whole))) h from s
+flips : (b : Bool) → bit_xor (bit b) 1 ≡ bit (not b)
+flips true = refl
+flips false = refl
 
-    making : (ty : Ty) (plan : Plan)
-        → local_ty this.plan target ≡ ty
-        → build (the_context this) locals ty 0 action ≡ some plan
-        → ((lane_type : Ty) (count lane : ℕ) (it : Action)
-            → action lane_type count lane ≡ some it
-            → (value : Value) × (it ≡ ret value))
-        → ((it : VectorType this target) (values : List Value) → Makes it values)
-        → At aim (Carrying this locals target rest plan) h from s
-    making _ _ is_type is_plan are_pure makes =
-        let it = vector_type this scope.places target has.is_vector in
-        let is_whole = ap (concrete (the_context this)) (sym is_type) ∙ it.is_whole in
-        rw (← (same_some (rw is_whole at is_plan))) (
-          along (bind_assoc _ _ rest) (
-            run_pure it.count (action it.lane it.count) _ (are_pure it.lane it.count)
-              λ values is_count each.
-                finishing locals target _ rest (makes it values is_count each)))
+is_a_bit : (b : Bool) → bit b ≤ 1
+is_a_bit true = omega only
+is_a_bit false = omega only
 
-  read_as_is : (source : Operand) (count lane start end : ℕ) (value : Value)
-      → LoadScalar this.plan Rax source at start end
-      → read (the_context this) (λ local. bind (locals local) (lane_of count lane)) source
-        ≡ some value
-      → read (the_context this) locals source ≡ some value
-  read_as_is (constant _ _) _ _ _ _ _ _ is_read = is_read
-  read_as_is (copy local) count lane _ _ value loads is_read =
-      plain_read ready.frame (copy local) count lane value
-        (ap (λ repr. is_scalar repr || is_long this.plan.shapes (local_repr this.plan local))
-          loads.fact.0)
-        is_read
+is_place : (signed : Bool) (byte : ℕ) → byte < 256 → place_of signed byte < 256
+is_place true _ _ = omega only
+is_place false _ is_byte = is_byte
 
-  splats : (source : Operand) (ty : Ty) (plan : Plan)
-      → HasWords this.plan target words
-      → Splat this.plan target words source at from to
-      → local_ty this.plan target ≡ ty
-      → plan_for (the_context this) locals ty 0 (Mir.each_lane (Mir.operand source)) ≡ some plan
-      → At aim (Carrying this locals target rest plan) h from s
-  splats source ty plan has code is_type is_plan =
-      let in_each = λ (count lane : ℕ).
-        read (the_context this) (λ local. bind (locals local) (lane_of count lane)) source in
-      making has (λ _. in_lane (the_context this) locals ty 0 (Mir.operand source)) ty plan is_type
-        is_plan
-        (λ _ count lane _ found.
-          let (value, _, gives) = bind_found (in_each count lane) _ found in (value, cc only gives))
-        λ it values is_count each can_hold.
-          let is_read : (lane : ℕ) (value : Value)
-              → get_elem? values lane ≡ some value
-              → read (the_context this) locals source ≡ some value =
-            λ lane value is_there.
-              let (own, found, gives) =
-                bind_found (in_each it.count lane) _ (each lane value is_there) in
-              read_as_is source it.count lane _ _ value code.first (found ∙ cc only gives) in
-          let (first, is_first) =
-            at_below values 0 (omega only (is_count, it.is_laid_out.has_lanes)) in
-          let tree = rest (normally (update locals target _)) in
-          run_load_scalar at _ ready Rax source first code.first (is_read 0 first is_first)
-            λ word represents.
-              let low = word % 256 in
-              go code.rest.first tt tt refl (
-                go code.rest.rest.first tt tt refl (
-                  go code.rest.rest.rest.first tt tt refl (
-                    run_each_word at aim tree h scope locals s ready well_formed words target has
-                      (λ _. low) (λ register. Has (register Rax) λ _. low) _ words _ to _
-                      code.rest.rest.rest.rest (omega only)
-                      (wrote_nothing at aim tree h scope locals s ready well_formed words target has
-                          _ _ refl,
-                        has_repeated low (omega only))
-                      (λ _ _ _ t _ nothing (_, keeps) next.
-                        at_address nothing (next t (refl, keeps) keeps))
-                      λ t (wrote, _). assuming λ still_formed _. goes_on _ t (
-                        has_vector at aim tree h scope locals s ready well_formed words target has _
-                          it values t can_hold wrote still_formed
-                          λ lane value is_there (_, has_size).
-                            let same : first ≡ value =
-                              same_some
-                                (sym (is_read 0 first is_first) ∙ is_read lane value is_there) in
-                            holds_moves _
-                              (rw same at (
-                                holds_of_represents (the_declarations this)
-                                  this.host.is_linked.is_for_x86 (DescribedIn this h.shared.tables)
-                                  h.shared.memory word first represents))
-                              λ i is_byte.
-                                let is_zero : 0 ≡ i = omega only (is_byte, has_size) in
-                                sym (word_bytes-zero word) ∙ ap (word_bytes word) is_zero))))
+top_if_less : (x y : ℕ) → (x < 256) × (y < 256) → (255 - x + y) / 2 / 128 ≡ bit (ltb x y)
+top_if_less _ _ are_small = grind_qf only are_small
 
-  mod _ (operator : BinaryOp) (ty : IntTy) (signed : Bool) (left right : Local)
-      (has_left : HasWords this.plan left words) (has_right : HasWords this.plan right words)
-      (kinds : (is_test operator ≡ true) × (is_byte ty signed ≡ true)) where
-    abbrev test : Mir.Rvalue
-    test = Mir.binary operator (Ty.int ty) (copy left) (copy right)
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation}
+    {h : Heap} where
+  -- The word at this offset from `rbp` has these bytes.
+  pub record IsWord (offset : ℤ) (s : Core) (bytes : ℕ → ℕ) : Type 0 where
+    pub can_read : CanRead this h (effective (in_frame offset) s) 8
+    pub has : Has (load 8 (effective (in_frame offset) s) s.bytes) bytes
 
-    tested_lane : (destination : Ty) (count lane : ℕ) (holds : Bool)
-        → in_lane (the_context this) locals destination 0 test count lane ≡ some (ret (bool holds))
-        → answer operator signed (byte left lane) (byte right lane) ≡ holds
-    tested_lane _ count lane holds found =
-        let lane_in = λ (local : Local). bind (locals local) (lane_of count lane) in
-        let (a, is_a, later) = bind_found (bind (lane_in left) _) _ found in
-        let (own, is_left, passes) = bind_found (lane_in left) _ is_a in
-        let (is_typed, same) =
-          only_if_found (has_type (the_context this) own (Ty.int ty)) own passes in
-        let (b, is_right, last) = bind_found (lane_in right) _ later in
-        let (result, applies, gives) = bind_found (binary_value operator a b) _ last in
-        let (n, is_n) =
-          typed_int (the_context this) operator ty a b result (rw same at is_typed) kinds.0
-            applies in
-        let (m, is_m, compares) =
-          compared_ints operator ty signed n b result kinds (rw is_n at applies) in
-        let is_result : result ≡ bool holds =
-          given result (bool holds) (rw (tests operator kinds.0).1 at gives) in
-        let (x, has_x, _) =
-          seen_lane ready.frame left count lane _ has_left.is_vector
-            (is_left ∙ ap some (same ∙ is_n)) in
-        let (y, has_y, _) =
-          seen_lane ready.frame right count lane _ has_right.is_vector (is_right ∙ ap some is_m) in
-        let (n_fits, _, is_x) = lane_byte x lane ty n has_left has_x in
-        let (m_fits, _, is_y) = lane_byte y lane ty m has_right has_y in
-        rw (is_x, is_y)
-          (answers operator ty signed n m holds kinds (n_fits, m_fits)
-            (compares ∙ ap some is_result))
+  -- The top bits of `rax` have these values.
+  abbrev Answers : (ℕ → Bool) → (to : ℕ) → Core → Type 0
+  Answers holds to s =
+      (t : Core) (tops : ℕ → ℕ)
+      → kept t ≡ kept s
+      → Has (t.register Rax) tops
+      → ((i : ℕ) → i < 8 → tops i / 128 ≡ bit (holds i))
+      → At aim tree h to t
 
-    compares : (destination : Ty) (plan : Plan)
-        → HasWords this.plan target words
-        → Compare this.plan target words operator signed left right at from to
-        → local_ty this.plan target ≡ destination
-        → plan_for (the_context this) locals destination 0 (Mir.all_ones_if test) ≡ some plan
-        → At aim (Carrying this locals target rest plan) h from s
-    compares destination plan has code is_type is_plan =
-        let tests_lane = in_lane (the_context this) locals destination 0 test in
-        let result =
-          λ (lane : ℕ). bit (answer operator signed (byte left lane) (byte right lane)) * 255 in
-        making has (λ lane_type count lane. bind (tests_lane count lane) (as_all_ones lane_type))
-          destination plan is_type is_plan
-          (λ lane_type count lane it found.
-            let (action, _, is_it) = bind_found (tests_lane count lane) _ found in
-            let (_, _, _, is_value) = all_ones_found lane_type action it is_it in (_, is_value))
-          λ it values _ each can_hold.
-            let tree = rest (normally (update locals target _)) in
-            let a_word = λ (local : Local) (own : HasWords this.plan local words).
-              still_a_word at aim tree h scope locals s ready well_formed words target has result
-                own in
-            run_each_word at aim tree h scope locals s ready well_formed words target has result
-              (λ _. Unit) _ words from to s code (omega only)
-              (wrote_nothing at aim tree h scope locals s ready well_formed words target has _ s
-                  refl,
-                tt)
-              (λ index begin end t is_inside step (wrote, _) next.
-                run_compare_words at operator signed _ _ begin end t _ _ step
-                  (a_word left has_left index t is_inside wrote)
-                  (a_word right has_right index t is_inside wrote)
-                  λ u keeps spread. next u (keeps, tt) spread)
-              λ t (wrote, _). assuming λ still_formed _. goes_on _ t (
-                has_vector at aim tree h scope locals s ready well_formed words target has _ it
-                  values t can_hold wrote still_formed
-                  λ lane value is_there (_, has_size).
-                    let (action, is_action, is_it) =
-                      bind_found (tests_lane it.count lane) _ (each lane value is_there) in
-                    let (own, holds, is_bool, is_value) = all_ones_found it.lane action _ is_it in
-                    let same : value ≡ int own (from_bits own (cond holds (2 ^ width own - 1) 0)) =
-                      cc only is_value in
-                    rw (tested_lane destination it.count lane holds (is_action ∙ ap some is_bool),
-                        same)
-                      (holds_all_ones this h.shared own holds (rw same at has_size)))
+  run_flip : (signed : Bool) (from to : ℕ) (s : Core) (xs ys : ℕ → ℕ)
+      → Flip signed at from to
+      → Has (s.register Rax) xs × Has (s.register Rcx) ys × (s.register Rsi ≡ lower_bits)
+      → ((t : Core)
+          → (kept t ≡ kept s) × (t.register Rsi ≡ lower_bits)
+          → Has (t.register Rax) (λ i. 255 - place_of signed (xs i))
+          → Has (t.register Rcx) (λ i. place_of signed (ys i))
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_flip false _ _ _ _ _ code (first, second, is_lower) rest = go code tt tt refl (
+      rest _ (refl, is_lower)
+        (has_same _ (has_xor first has_ones) λ i inside. from_ones _ (are_bytes first i inside))
+        second)
+  run_flip true _ _ s _ ys code (first, second, is_lower) rest =
+      let lower : Has (s.register Rsi) (λ _. 127) = rw is_lower has_lower_bits in
+      let taken =
+        has_same (λ i. 255 - rank (ys i)) (has_xor second lower)
+          λ i inside. from_lower _ (are_bytes second i inside) in
+      go code.first tt tt refl (
+        go code.rest.first tt tt refl (
+          go code.rest.rest tt tt refl (
+            rest _ (refl, is_lower)
+              (has_same _ (has_xor first lower) λ i inside. from_lower _ (are_bytes first i inside))
+              (has_same _ (has_xor taken has_ones)
+                λ i inside. from_ones _ (omega only) ∙ omega only))))
 
-  -- ## Masks as numbers
+  run_average : (from to : ℕ) (s : Core) (xs ys : ℕ → ℕ)
+      → Average at from to
+      → Has (s.register Rax) xs × Has (s.register Rcx) ys × (s.register Rsi ≡ lower_bits)
+      → ((t : Core)
+          → kept t ≡ kept s
+          → Has (t.register Rax) (λ i. (xs i + ys i) / 2)
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_average _ _ _ _ _ code (first, second, is_lower) rest = assuming λ _ words.
+      go code.first tt tt refl (
+        go code.rest.first tt tt refl (
+          go code.rest.rest.first tt tt refl (
+            go code.rest.rest.rest.first tt tt refl (
+              go code.rest.rest.rest.rest.first tt tt refl (
+                go code.rest.rest.rest.rest.rest tt tt refl
+                  (rest _ refl (rw is_lower (has_averages first second (words.register Rcx)))))))))
 
-  mod _ {source : Local} (it : Seen this locals source) (has : HasWords this.plan source words)
-      (has_ints : is_int (lane_repr this.plan source) ≡ true) (active : List Bool)
-      (are_on : traverse is_on (lanes_seen it) ≡ some active) (is_short : length active ≤ 64) where
-    has_count : length active ≡ 8 * words
-    has_count =
-        long_traversed is_on (lanes_seen it) are_on
-        ∙ it.held.is_counted
-        ∙ (has_byte_lanes scope has it.type).1
-
-    top_of_lane : (lane : ℕ) (holds : Bool)
-        → lane < 8 * words
-        → get_elem? active lane ≡ some holds
-        → byte source lane / 128 ≡ bit holds
-    top_of_lane lane holds is_inside is_listed =
-        let (value, is_there) =
-          at_below (lanes_seen it) lane
-            (omega only (is_inside, it.held.is_counted, (has_byte_lanes scope has it.type).1)) in
-        by_value value _ has_ints
-          (typed_repr this (spare_of this.plan source) value
-            (it.held.are_typed lane value is_there))
-          is_there
-          (sym (rw is_there at (traversed_at is_on (lanes_seen it) lane are_on)) ∙ is_listed)
-      where
-        by_value : (value : Value) (repr : Repr)
-            → is_int repr ≡ true
-            → HasRepr this repr value
-            → get_elem? (lanes_seen it) lane ≡ some value
-            → is_on value ≡ some holds
-            → byte source lane / 128 ≡ bit holds
-        by_value (int ty n) _ _ _ is_there is_it =
-            let (_, is_eight, same) = lane_byte it lane ty n has is_there in
-            let is_top : leb (2 ^ (width ty - 1)) (to_bits ty n) ≡ holds = same_some is_it in
-            grind_qf only (rw (← same, is_eight) at is_top,
-              well_formed.has_bytes ((local_place scope source).start + lane))
-        by_value (bool _) (scalar_repr (an_int _)) _ never _ _ = absurd (cc only never)
-        by_value (bool _) (scalar_repr _) never _ _ _ = absurd (cc only never)
-        by_value (bool _) _ never _ _ _ = absurd (cc only never)
-        by_value _ _ _ _ _ never = absurd (cc only never)
-
-    from_lane : (lane : ℕ)
-        → lane < 8 * words
-        → bitmask (drop lane active) ≡ byte source lane / 128 + 2 * bitmask (drop (lane + 1) active)
-    from_lane lane is_inside =
-        drops_one active (λ it. byte source it / 128) lane (omega only (is_inside, has_count))
-          λ holds. top_of_lane lane holds is_inside
-
-    is_small : (lane : ℕ) → bitmask (drop lane active) < 2 ^ 64
-    is_small lane = omega only (bitmask_is_small (drop lane active),
-        two-pow-le-two-pow (length (drop lane active)) 64
-          (omega only (length-drop lane active, is_short)))
-
-    adds_words : (tree : Computation) (done begin end : ℕ) (t : Core)
-        → ForEach done
-            (λ earlier. AddTopBits (word_in this.plan source (words - 1 - earlier)))
-            at begin end
-        → done ≤ words
-        → (kept t ≡ kept s) × (t.register R8 ≡ 0)
-        → ((u : Core)
-            → kept u ≡ kept s
-            → u.register R8 ≡ bitmask (drop (8 * (words - done)) active)
-            → At aim tree h end u)
-        → At aim tree h begin t
-    adds_words _ zero _ _ t code _ (keeps, is_zero) next =
-        let all : 8 * (words - 0) ≡ length active = omega only has_count in
-        at_address code (next t keeps (rw (all, none_left active) is_zero))
-    adds_words tree (suc last) begin end t code is_counted state next =
-        let index = words - 1 - last in
-        let is_inside : index < words = omega only is_counted in
-        let lane = 8 * index in
-        let step =
-          λ (i : ℕ) (is_within : i < 8). from_lane (lane + i) (omega only (is_within, is_inside)) in
-        let joins = λ (i : ℕ).
-          ap (λ n. bitmask (drop n active)) {x = lane + i + 1} {y = lane + (i + 1)} (omega only) in
-        adds_words tree last begin code.middle t code.first (omega only is_counted) state
-          λ u keeps is_total.
-            run_add_top_bits at _ _ end u _ code.rest
-              (is_word at aim tree h scope locals s ready well_formed words has index u is_inside
-                (ap (λ (k : Kept). k.rbp) keeps ∙ ready.has_rbp)
-                λ i _.
-                  ap (λ (k : Kept). k.bytes ((local_place scope source).start + lane + i)) keeps)
-              λ v still is_sum.
-                let earlier : u.register R8 ≡ bitmask (drop (lane + 8) active) =
-                  is_total
-                  ∙ ap (λ n. bitmask (drop n active)) {x = 8 * (words - last)} {y = lane + 8}
-                      (omega only is_counted) in
-                let now : bitmask (drop (lane + 0) active)
-                    ≡ bitmask (drop (8 * (words - suc last)) active) =
-                  ap (λ n. bitmask (drop n active)) {x = lane + 0} {y = 8 * (words - suc last)}
-                    (omega only is_counted) in
-                next v (still ∙ keeps) (
-                  omega only (is_sum, earlier, now, is_small (lane + 0), step 0 (omega only),
-                    joins 0, step 1 (omega only), joins 1, step 2 (omega only), joins 2,
-                    step 3 (omega only), joins 3, step 4 (omega only), joins 4, step 5 (omega only),
-                    joins 5, step 6 (omega only), joins 6, step 7 (omega only), joins 7))
-
-    gathers_bits :
-        Bitmask this.plan target words source at from to
-        → CanHold this target (int u64 (pos (bitmask active)))
-        → At aim (rest (normally (update locals target (int u64 (pos (bitmask active)))))) h from s
-    gathers_bits code can_hold = go code.first tt tt refl (
-        adds_words _ words _ _ _ code.rest.first (omega only) (refl, refl)
-          λ u keeps is_total.
-            let none : 8 * (words - words) ≡ 0 = omega only in
-            let is_all : u.register R8 ≡ bitmask active = rw none at is_total in
-            let fits_word : bitmask active < 2 ^ 64 = is_small 0 in
+  mod _ (left right : ℤ) (from to : ℕ) (s : Core) (xs ys : ℕ → ℕ) (first : IsWord left s xs)
+      (second : IsWord right s ys) where
+    run_differs :
+        Differs (in_frame left) (in_frame right) at from to
+        → Answers (λ i. not (eqb (xs i) (ys i))) to s
+        → At aim tree h from s
+    run_differs code rest =
+        let (tops, has_tops, say) = has_differences first.has second.has in
+        let later = code.rest.rest.rest in
+        go code.first tt first.can_read refl (
+          go code.rest.first tt second.can_read refl (
             go code.rest.rest.first tt tt refl (
-              run_store_scalar at to {s = set_register Rax (u.register R8) u} (rw keeps ready)
-                target _ code.rest.rest.rest can_hold
-                (grind_qf only fits_word, omega only (is_all, fits_word), tt)
-                λ _ is_ready. goes_on _ _ is_ready))
+              go later.first tt tt refl (
+                go later.rest.first tt tt refl (
+                  go later.rest.rest.first tt tt refl
+                    (go later.rest.rest.rest tt tt refl (rest _ tops refl has_tops say)))))))
 
-pub eights_perform :
-    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (from to : ℕ) (target : Local) (operation : VectorOp)
-    → ByEights this.plan target operation at from to
-    → Performs aim scope from to (Mir.vector target operation)
-eights_perform at {this} aim scope from to target (Mir.each_lane (Mir.operand source)) (words, code)
-      locals h s rest _ ready afterwards =
-    planning this locals target rest
-      (λ ty nans. plan_for (the_context this) locals ty nans (Mir.each_lane (Mir.operand source)))
-      λ ty plan is_type is_plan. assuming λ well_formed _.
-        splats at aim scope from to target locals h s rest ready well_formed words
-          (λ _. afterwards _ h) source ty plan code.fact code.code is_type is_plan
-eights_perform at {this} aim scope from to target
-      (Mir.all_ones_if (Mir.binary operator (Ty.int ty) (copy left) (copy right)))
-      (words, signed, code) locals h s rest _ ready afterwards =
-    let test = Mir.binary operator (Ty.int ty) (copy left) (copy right) in
-    planning this locals target rest
-      (λ own nans. plan_for (the_context this) locals own nans (Mir.all_ones_if test))
-      λ own plan is_type is_plan. assuming λ well_formed _.
-        compares at aim scope from to target locals h s rest ready well_formed words
-          (λ _. afterwards _ h) operator ty signed left right code.fact.1 code.fact.2
-          (code.fact.3, code.fact.4) own plan code.fact.0 code.code is_type is_plan
-eights_perform at {this} aim scope from to target (Mir.to_bitmask (copy source)) (words, code)
-      locals h s rest _ ready afterwards =
-    planning this locals target rest
-      (λ ty nans. plan_for (the_context this) locals ty nans (Mir.to_bitmask (copy source)))
-      λ _ plan _ is_plan. assuming λ well_formed _.
-        let (active, is_active, last) =
-          bind_found (bind (bind (locals source) as_vector) λ it. traverse is_on it.values) _
-            is_plan in
-        let (vector, is_vector, are_on) = bind_found (bind (locals source) as_vector) _ is_active in
-        let (is_short, is_just) = cond_found (leb (length active) 64) _ last in
-        let (it, are_lanes, _) =
-          seen_vector ready.frame source vector code.fact.0.is_vector is_vector in
-        let has_plan : just (int u64 (pos (bitmask active))) ≡ some plan = is_just in
-        rw (← (same_some has_plan)) (
-          along (bind_assoc _ _ rest ∙ pure-bind _ _) (
-            finishing locals target _ rest (
-              gathers_bits at aim scope from to target locals h s rest ready well_formed words
-                (λ _. afterwards _ h) it code.fact.0 code.fact.1 active (rw are_lanes at are_on)
-                (grind_qf only is_short) code.code)))
-eights_perform _ _ _ _ _ _ (Mir.each_lane _) never _ _ _ _ _ _ _ = absurd never
-eights_perform _ _ _ _ _ _ (Mir.all_ones_if (Mir.binary _ (Ty.int _) (copy _) _)) never _ _ _ _ _ _
-      _ =
-    absurd never
-eights_perform _ _ _ _ _ _ (Mir.all_ones_if (Mir.binary _ (Ty.int _) _ _)) never _ _ _ _ _ _ _ =
-    absurd never
-eights_perform _ _ _ _ _ _ (Mir.all_ones_if (Mir.binary _ _ _ _)) never _ _ _ _ _ _ _ = absurd never
-eights_perform _ _ _ _ _ _ (Mir.all_ones_if _) never _ _ _ _ _ _ _ = absurd never
-eights_perform _ _ _ _ _ _ (Mir.to_bitmask _) never _ _ _ _ _ _ _ = absurd never
-eights_perform _ _ _ _ _ _ _ never _ _ _ _ _ _ _ = absurd never
+    run_is_less : (signed : Bool)
+        → IsLess signed (in_frame left) (in_frame right) at from to
+        → Answers (λ i. ltb (place_of signed (xs i)) (place_of signed (ys i))) to s
+        → At aim tree h from s
+    run_is_less signed code rest = go code.first tt first.can_read refl (
+        go code.rest.first tt second.can_read refl (
+          go code.rest.rest.first tt tt refl (
+            run_flip signed _ _ _ xs ys code.rest.rest.rest.first (first.has, second.has, refl)
+              λ t (keeps, is_lower) taken ranked.
+                run_average _ to t _ _ code.rest.rest.rest.rest (taken, ranked, is_lower)
+                  λ u still has. rest u _ (still ∙ keeps) has λ i inside.
+                    top_if_less _ _ (is_place signed (xs i) (are_bytes first.has i inside),
+                      are_bytes ranked i inside))))
+
+  run_top_bits : (from to : ℕ) (s : Core) (bytes : ℕ → ℕ)
+      → TopBits at from to
+      → Has (s.register Rax) bytes
+      → ((t : Core)
+          → (kept t ≡ kept s) × (t.register R8 ≡ s.register R8) × (t.register Rcx ≡ low_bits)
+          → Has (t.register Rax) (λ i. bytes i / 128)
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_top_bits _ _ _ _ code has rest = go code.first tt tt refl (
+      go code.rest.first tt tt refl
+        (go code.rest.rest tt tt refl (rest _ (refl, refl, refl) (has_top_bits has))))
+
+  mod _ (signed : Bool) (left right : ℤ) (from to : ℕ) (s : Core) (xs ys : ℕ → ℕ)
+      (first : IsWord left s xs) (second : IsWord right s ys) where
+    run_test : (operator : BinaryOp)
+        → Test operator signed (in_frame left) (in_frame right) at from to
+        → Answers (λ i. tested operator signed (xs i) (ys i)) to s
+        → At aim tree h from s
+    run_test Mir.eq = run_differs left right from to s xs ys first second
+    run_test Mir.ne = run_differs left right from to s xs ys first second
+    run_test Mir.lt = run_is_less left right from to s xs ys first second signed
+    run_test Mir.ge = run_is_less left right from to s xs ys first second signed
+    run_test Mir.gt = run_is_less right left from to s ys xs second first signed
+    run_test Mir.le = run_is_less right left from to s ys xs second first signed
+    run_test _ = λ never _. absurd never
+
+  run_oppose : (operator : BinaryOp) (from to : ℕ) (s : Core) (holds : ℕ → Bool)
+      → Oppose operator at from to
+      → Has (s.register Rax) (λ i. bit (holds i)) × (s.register Rcx ≡ low_bits)
+      → ((t : Core)
+          → kept t ≡ kept s
+          → Has (t.register Rax) (λ i. bit (cond (is_opposite operator) (not (holds i)) (holds i)))
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_oppose operator from to s holds code (has, is_low) rest =
+      by_when (is_opposite operator) _ at from to code
+        (λ stays ends. at_address ends (rest s refl (rw stays has)))
+        λ turns step.
+          let low : Has (s.register Rcx) (λ _. 1) = rw is_low has_low_bits in
+          go step tt tt refl
+            (rest _ refl (rw turns (has_same _ (has_xor has low) λ i _. flips (holds i))))
+
+  pub run_compare_words :
+      (operator : BinaryOp) (signed : Bool) (left right : ℤ) (from to : ℕ) (s : Core)
+      (xs ys : ℕ → ℕ)
+      → CompareWords operator signed (in_frame left) (in_frame right) at from to
+      → IsWord left s xs
+      → IsWord right s ys
+      → ((t : Core)
+          → kept t ≡ kept s
+          → Has (t.register Rax) (λ i. bit (answer operator signed (xs i) (ys i)) * 255)
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_compare_words operator signed left right from _ s xs ys code first second rest =
+      run_test signed left right from _ s xs ys first second operator code.first
+        λ t tops keeps has say.
+          run_top_bits _ _ t tops code.rest.first has λ u (still, _, is_low) bits.
+            run_oppose operator _ _ u (λ i. tested operator signed (xs i) (ys i))
+              code.rest.rest.first (has_same _ bits say, is_low)
+              λ v yet answers. assuming λ _ words. go code.rest.rest.rest tt tt refl (
+                rest _ (yet ∙ still ∙ keeps)
+                  (has_spread answers (words.register Rax) λ _ _. is_a_bit _))
+
+  pub run_add_top_bits : (offset : ℤ) (from to : ℕ) (s : Core) (bytes : ℕ → ℕ)
+      → AddTopBits (in_frame offset) at from to
+      → IsWord offset s bytes
+      → ((t : Core)
+          → kept t ≡ kept s
+          → t.register R8
+            ≡ wrap (
+                wrap (s.register R8 * 2 ^ 8)
+                + (bytes 0 / 128
+                    + 2 * (bytes 1 / 128)
+                    + 4 * (bytes 2 / 128)
+                    + 8 * (bytes 3 / 128)
+                    + 16 * (bytes 4 / 128)
+                    + 32 * (bytes 5 / 128)
+                    + 64 * (bytes 6 / 128)
+                    + 128 * (bytes 7 / 128))
+                + 0)
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_add_top_bits _ _ _ s bytes code word rest = go code.first tt word.can_read refl (
+      run_top_bits _ _ _ bytes code.rest.first word.has λ t (keeps, same, _) bits.
+        assuming λ _ words.
+          let later = code.rest.rest in
+          go later.first tt tt refl (
+            go later.rest.first tt tt refl (
+              go later.rest.rest.first tt tt refl (
+                go later.rest.rest.rest.first tt tt refl (
+                  go later.rest.rest.rest.rest tt tt refl (
+                    rest _ keeps (
+                      ap₂ (λ total more. wrap (wrap (total * 2 ^ 8) + more + 0)) same
+                        (gathers bits (words.register Rax)
+                          λ i inside. omega only (are_bytes word.has i inside)))))))))

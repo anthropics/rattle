@@ -1,87 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- The instruction cycle of guests and their hosts, and what a guest does at each entry point.
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
-use X86.Cycle.{Instr-runWithTrapsAs, InstrSet, cycleWith}
-use X86.Delivery.Delivery
-use X86.Init.{Option, [], eqBits, none, some, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌∷◌}
+-- An intercepted instruction raises some of its faults and then exits. The vendors differ on
+-- which. SDM 3C 28.1.1, APM 2 15.9.
+use X86.Base.Bits
+use X86.Base.Bits.{Bits}
+use X86.Init.{
+  Bool, List, Nat, Option, addNat, divNat, eqNat, false, modNat, mulNat, none, subBits, true, ◌%◌,
+  ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌,
+}
+use X86.Insn.General.PortInstr.{Port-bytes, Port-numbered}
 use X86.Insn.Instr
-use X86.Insn.StepTrap.{Instr-switchedTask}
-use X86.Machine.Accept.{Accepted}
-use X86.Machine.Processor.{EntryPoint}
-use X86.Machine.Processor.EntryPoint.{accepted, exception, instruction}
 use X86.Machine.Prog.{Exit, Prog}
-use X86.Sem.Breakpoint.{setDue}
-use X86.Sem.ControlFlow.{checkEndbranch}
-use X86.Sem.Sem
-use X86.Sem.Sem.{
-  Sem, cpu, lift, maybe, modifyRegs, persist, regs, run, startRegs, when, ◌>>=◌, ◌>>◌,
-}
-use X86.State.Debug.{Dr7-ofBits, PendingBreakpoint}
-use X86.State.Mode.{Regs-mutesBreakpoints}
-use X86.State.Regs.{Regs}
-use X86.State.Regs.Seg.{ds, es, fs, gs}
-use X86.State.Virt
+use X86.Machine.Prog.Prog.{ask, exit, ret}
+use X86.Machine.Request.{Port, Req}
+use X86.Machine.Request.PlatformReq.{clock, readMsr}
+use X86.Machine.Request.Req.{any, choice, platform, readApic}
+use X86.Sem.Sem.{Sem, detach, lift, pure, scratch, ◌>>=◌}
+use X86.State.Regs
+use X86.Std.List
+use X86.Std.Option
+use X86.Syntax.General.{PortInstr, Times}
+use X86.Syntax.General.PortInstr.{inPort, ins, outPort, outs}
 use X86.Syntax.Instr.{Instr}
-use X86.Virt.Supervise.{
-  Virt-arrive, Virt-boundary, Virt-byGuest, Virt-delivering, Virt-started, Virt-supervised,
-}
-use X86.Virt.Svm.Branch.{Virt-followingBranches}
-use X86.Virt.Svm.GuestInsn.{SvmGuest-run, Virt-onSvmHost}
-use X86.Virt.Svm.Insn.{SvmOp-exec}
-use X86.Virt.Svm.Swap.{Vmcb-afterReturn}
-use X86.Virt.Vmx.GuestInsn.{VmxGuest-run}
-use X86.Virt.Vmx.Insn.{VmxOp-exec}
-use X86.Virt.Vmx.Root.{VmxRoot-dispatch}
 
--- While GIF is clear, no breakpoint is enabled until the instruction starts to run. Under a
--- hypervisor the flag may be a virtual one, which does not do that.
-unfoldable pub Virt-muteBreakpoints : Sem Unit
-Virt-muteBreakpoints = do
-  let mute : Sem Unit = do
-    persist (setDue PendingBreakpoint.no)
-    modifyRegs λ r. record r { debug.dr7 = Dr7-ofBits (0 # 64) }
-  when (Regs-mutesBreakpoints (← regs))
-      do if CpuModel-has (← cpu) Feature.hypervisor then maybe mute else mute
+-- Requests that only look at the processor's settings.
+unfoldable pub Req-isCheck : Req → Bool
+Req-isCheck (any _) = true
+Req-isCheck (choice _) = true
+Req-isCheck (platform (readMsr _)) = true
+Req-isCheck readApic = true
+Req-isCheck _ = false
 
-unfoldable pub Virt-onHost : (i : Instr) → Sem Unit
-Virt-onHost i = elim i as (λ _. Sem Unit) [
-  | Instr.vmx op ↦ VmxOp-exec op
-  | Instr.svm op ↦ SvmOp-exec op
-  | _ ↦ do if Virt.isBare (← regs).virt then Virt-onSvmHost i else VmxRoot-dispatch i
+-- The faults that a program raises before its first request outside `passes`. A stuck program has
+-- reached its effect.
+unfoldable pub Prog-faultsWhile : {α : Type 0} (passes : Req → Bool) → Prog α → Prog Unit
+Prog-faultsWhile passes (exit (Exit.raise e)) = exit (Exit.raise e)
+Prog-faultsWhile passes (ret _) = ret tt
+Prog-faultsWhile passes (exit _) = ret tt
+Prog-faultsWhile passes (ask q k) = elim (passes q) [
+  | true ↦ ask q λ a. Prog-faultsWhile passes (k a)
+  | false ↦ ret tt
 ]
 
--- The meaning of an instruction where the processor does not run plainly.
-unfoldable pub Virt-run : (i : Instr) → Sem Unit
-Virt-run i = do
-  start ← startRegs
-  when (Regs-mutesBreakpoints start) (modifyRegs λ r. record r { debug = start.debug })
-  when (! Instr.isBranchTarget (← regs) i) checkEndbranch
-  Virt-followingBranches i
-      (Virt-byGuest (λ x. VmxGuest-run x i) (λ x. SvmGuest-run x i) (Virt-onHost i))
-  when (start.efer.svme && start.cpl != (← regs).cpl && ! Instr-switchedTask start (← regs) i)
-      (Sem.forM Vmcb-afterReturn [ es, ds, fs, gs ])
+-- The same program, with each reading of the clock changed by `f`.
+unfoldable pub Prog-mapClock : {α : Type 0} (f : Nat → Nat) → Prog α → Prog α
+Prog-mapClock f (ask (platform clock) k) = ask (platform clock) λ time. Prog-mapClock f (k (f time))
+Prog-mapClock f (ask q k) = ask q λ a. Prog-mapClock f (k a)
+Prog-mapClock f t = t
 
--- A cycle that fetches again leaves no trace.
-unfoldable pub Virt-runFetched : (start : Regs) → Option Instr → Sem Unit
-Virt-runFetched start none = lift (Prog.exit Exit.resume)
-Virt-runFetched start (some i) = Instr-runWithTrapsAs start i (Virt-run i)
+-- Run `m` with the time-stamp counter seen through `f`.
+unfoldable pub Virt-withTsc : (f : Bits 64 → Bits 64) (m : Sem Unit) → Sem Unit
+Virt-withTsc f m =
+    λ c r. Prog-mapClock (λ time. Bits.toNat (f (Regs.timeStamp r time) - r.tscAdjust)) (m c r)
 
-unfoldable pub Virt-cycleWithin : (subset : InstrSet) → Sem Unit
-Virt-cycleWithin subset = do Virt-muteBreakpoints; cycleWith Virt-runFetched subset
+unfoldable pub Virt-faultsOf : (passes : Req → Bool) (m : Sem Unit) → Sem Unit
+Virt-faultsOf passes m = do lift (Prog-faultsWhile passes (← detach (scratch m)))
 
--- Run `m` with the current registers as its initial ones.
-unfoldable pub Virt-afresh : (m : Sem Unit) → Sem Unit
-Virt-afresh m = do result ← lift (Sem.run m (← cpu) (← regs)); modifyRegs λ _. result
+-- The faults of an instruction that has no memory operand.
+unfoldable pub Virt-checksOf : (i : Instr) → Sem Unit
+Virt-checksOf i = Virt-faultsOf Req-isCheck (Instr.dispatch i)
 
--- A guest does what `run` says, under supervision. A diverted event goes to `arrive` instead.
-unfoldable pub Virt-asGuest : (run : EntryPoint → Sem Unit) → EntryPoint → Sem Unit
-Virt-asGuest run instruction =
-    Virt-started none (Virt-boundary none (Virt-afresh (run instruction)))
-Virt-asGuest run (exception e) = Virt-supervised none (Virt-delivering (run (exception e)))
-Virt-asGuest run (accepted (Accepted.diverted x) stopped) =
-    Virt-started stopped do Delivery.afterHiddenExit; Virt-arrive stopped x
-Virt-asGuest run (accepted e stopped) =
-    Virt-started stopped (Virt-delivering (run (accepted e stopped)))
+pub record Virt-PortUse : Type 0 where
+  pub port : Port
+  pub input : Bool
+  pub string : Bool
+  pub repeated : Bool
+  pub immediate : Bool
+
+unfoldable pub Virt-Times-repeats : Times → Bool
+Virt-Times-repeats Times.once = false
+Virt-Times-repeats Times.counted = true
+
+unfoldable pub Virt-portUse : PortInstr → Sem Virt-PortUse
+Virt-portUse (inPort size n) = do
+  pure (record {
+    port = record { number = (← Port-numbered n); width = size };
+    input = true;
+    string = false;
+    repeated = false;
+    immediate = Option.isSome n;
+  })
+Virt-portUse (outPort size n) = do
+  pure (record {
+    port = record { number = (← Port-numbered n); width = size };
+    input = false;
+    string = false;
+    repeated = false;
+    immediate = Option.isSome n;
+  })
+Virt-portUse (ins size _ times) = do
+  pure (record {
+    port = record { number = (← Port-numbered none); width = size };
+    input = true;
+    string = true;
+    repeated = Virt-Times-repeats times;
+    immediate = false;
+  })
+Virt-portUse (outs size _ _ times) = do
+  pure (record {
+    port = record { number = (← Port-numbered none); width = size };
+    input = false;
+    string = true;
+    repeated = Virt-Times-repeats times;
+    immediate = false;
+  })
+
+unfoldable pub Virt-PortUse-numbers : (u : Virt-PortUse) → List Nat
+Virt-PortUse-numbers u = List.range' (Bits.toNat u.port.number) (Port-bytes u.port)
+
+-- The position of an MSR among ranges of 2000H numbers.
+unfoldable pub Virt-msrPlace : (ranges : List Nat) (index : Bits 32) → Option Nat
+Virt-msrPlace ranges index =
+    Option.map (λ x. 0x2000 * x.1 + Bits.toNat index % 0x2000)
+      (List.find? (λ x. x.0 / 0x2000 == Bits.toNat index / 0x2000) (List.zipIdx ranges))

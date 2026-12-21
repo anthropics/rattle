@@ -1,24 +1,45 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `Option` as a slice of at most one element.
+//! Unwrapping, for a caller that proves which variant it has.
 
-use crate::slice;
+use crate::hint::unreachable_unchecked;
 
 impl<T> Option<T> {
-    pub fn as_slice(&self) -> &[T]
-        ensures { elim self.now [ Some it ↦ result.now ≡ [ it ] | None ↦ result.now ≡ [] ] }
+    #[inline]
+    pub const unsafe fn unwrap_unchecked(self) -> T
+        requires { self ≢ None }
+        ensures { self ≡ Some result }
     {
         match self {
-            Some(it) => slice::from_ref(it),
-            None => slice::empty(),
+            Some(value) => value,
+            None => unsafe { unreachable_unchecked() },
         }
     }
+}
 
-    pub fn as_mut_slice(&mut self) -> &mut [T] {
+impl<T, E> Result<T, E> {
+    #[inline]
+    pub unsafe fn unwrap_unchecked(self) -> T
+        requires { (error : E) → self ≢ Err error }
+        ensures { self ≡ Ok result }
+    {
         match self {
-            Some(it) => slice::from_mut(it),
-            None => slice::empty_mut(),
+            Ok(value) => value,
+            Err(_) => unsafe { unreachable_unchecked() },
+        }
+    }
+}
+
+impl<T: Drop, E> Result<T, E> {
+    #[inline]
+    pub unsafe fn unwrap_err_unchecked(self) -> E
+        requires { (value : T) → self ≢ Ok value }
+        ensures { self ≡ Err result }
+    {
+        match self {
+            Ok(_) => unsafe { unreachable_unchecked() },
+            Err(error) => error,
         }
     }
 }

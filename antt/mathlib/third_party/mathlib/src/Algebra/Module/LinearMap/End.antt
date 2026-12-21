@@ -1,826 +1,995 @@
--- Copyright (c) 2024 Johan Commelin. All rights reserved.
+-- Copyright (c) 2026 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro, Anne Baanen,
---   Frédéric Dupuis, Heather Macbeth
+-- Authors: Patrick Massot, Anatole Dedecker, Yongxi Lin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Endomorphisms of a module
+-- # `LinearMap.HasFiniteRange` predicate on linear maps, and the associated equivalence relation
 --
--- In this file we define the type of linear endomorphisms of a module over a ring (`Module.End`).
--- We set up the basic theory,
--- including the action of `Module.End` on the module we are considering endomorphisms of.
+-- In this file, we define:
 --
--- ## Main results
---
--- * `Module.End.semiring` and `Module.End.ring`: the (semi)ring of endomorphisms formed by
---   taking the additive structure above with composition as multiplication.
+-- * `LinearMap.HasFiniteRange`: a predicate expressing that a linear map has finitely generated
+--   range.
+-- * `LinearMap.HasNoetherianRange`: a predicate expressing that a linear map has noetherian range,
+--   i.e, all submodules of the range are finitely generated. This should be thought of as the
+--   "better behaved" version of `LinearMap.HasFiniteRange`: for example,
+--   `LinearMap.HasNoetherianRange` is always stable by addition, whereas `LinearMap.HasFiniteRange`
+--   might not be. The two notions agree over noetherian rings (hence, in particular, over fields).
+-- * `LinearMap.finite_range`: the submodule of `E →ₗ⟨ K ⟩ F` consisting of linear maps with
+--   *noetherian* ranges. We allow ourself this slightly abusive name because the more natural
+--   definition (the submodule of linear maps with finitely generated ranges) only makes sense over
+--   a noetherian ring, in which case the two notions agree.
+-- * `LinearMap.FiniteRangeSetoid.setoid`: the setoid on `E →ₗ⟨ K ⟩ F` associated to
+--   `LinearMap.finite_range`. This identifies linear maps which differ by a linear map with
+--   noetherian range. Equivalently, two linear maps are equivalent for this relation if and only if
+--   they agree on a subspace `A` of the domain such that `E ⧸ A` is noetherian. As with
+--   `LinearMap.finite_range`, we allow ourself a slightly abusive name because the more natural
+--   definition in terms of `LinearMap.HasFiniteRange` is only well behaved over a noetherian ring,
+--   in which case the two notions agree. This is an instance.
+-- * `LinearMap.IsQuasiInverse`: two linear maps `u` and `v` are **quasi-inverses** if we have
+--   `u ∘ₗ v ≈ id` and `v ∘ₗ u ≈ id` modulo linear maps with noetherian ranges.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_of_nat as Nat-has_of_nat
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, Monoid-to_mul_action, SMulCommClass, mul-smul, one-smul, smul-smul, smul_assoc,
-    smul_comm, smul_comm_class_of_is_scalar_tower
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-use mathlib.Algebra.Group.Action.Faithful.FaithfulSMul
-from mathlib.Algebra.Group.Action.Opposite use
-    SMulCommClass-opposite_mid, Semigroup-opposite_smul_comm_class
-from mathlib.Algebra.Group.Basic use hom-coe-pow
-use mathlib.Algebra.Group.Center.Set
+from mathlib.Algebra.Group.Basic use sub-zero
 from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, ZSMul-to_smul, nat_cast-zsmul, neg_succ-zsmul
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class, MonoidHom-fun_like-coe, map-add,
-    map-zero, ◌→*◌, ◌→+◌
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.OneHom
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, sub-eq-add-neg
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add,
-    AddZero-to_zero, CommMonoid-to_monoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class,
-    Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, mul-one,
-    one-mul, one-pow, pow-add, pow-succ, pow-succ', pow-zero
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.Monoid
-from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddSemigroup-to_add, Commute, Commuteᵖ, SemiconjByᵖ, Semigroup-to_mul
-use mathlib.Algebra.Group.Semigroup.Commute
-from mathlib.Algebra.Group.Units.Defs use IsUnit
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddGroup-int_smul_comm_class, AddMonoid-nat_smul_comm_class, DistribMulAction, DistribSMul,
-    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
-from mathlib.Algebra.Module.Defs use Module, add-smul
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    CommMonoid-to_monoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
-    LinearMap-add_hom_class, LinearMap-add_monoid, LinearMap-add_monoid_hom_class, LinearMap-coded,
-    LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_add, LinearMap-has_module,
-    LinearMap-has_smul, LinearMap-has_zero, LinearMap-semilinear_map_class,
-    SemilinearMapClass-distrib_mul_action_semi_hom_class,
-    SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∘ₛₗ◌, ◌∘ₛₗ⟨◌⟩◌, ⟦◌⟧₂
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
-from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module, AddCommMonoid-to_nat_module
-from mathlib.Algebra.Module.Opposite use Semiring-to_opposite_module
-from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
-from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomCompTriple-right_ids
+    LinearMap-add_comm_group, LinearMap-has_neg, LinearMap-has_sub, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, IsDomain, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Equiv use RingEquiv-equiv_like-coe, ◌≃+*◌
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Ring.Int.Defs use Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-semiring
-from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
-from mathlib.Base.Steps use in_all₂
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, Ring, Semiring, Semiring-to_add_comm_monoid
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Nontrivial.Defs use Nontrivial, Nontrivial-mere, exists_ne
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Core.Data.Function use Injective, Surjective
-from mathlib.Core.Prelude use id, ◌∘◌
-from mathlib.Data.Nat.Init use AtLeastTwo
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Algebra use basics, modules, rings
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Defs use Bijective
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.HasEquiv
+use mathlib.Data.Quot.Quotient
+use mathlib.Data.Set.Defs.Set
+use mathlib.GroupTheory.GroupAction.Defs.AddAction
+from mathlib.Instances.Parts.Ring use encodings, linear_maps, modules, orders, rings, submodules
+from mathlib.LinearAlgebra.Quotient.Defs use Submodule-has_quotient
+use mathlib.Order.Defs.Unbundled.IsTrans
+use mathlib.Order.Disjoint.IsCompl
 from mathlib.Prelude.Base use
-    #', Coded, El, Mul, One, SMul, ap, by_em, enc, fun_ext, in_all, in_eq, in_refl, law, obtain,
-    or_elim, or_inl, or_inr, recode, refl, subst, suc, sym, zero, ℕ, ℤ, ↔_mp, ∀₂ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌,
-    ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from std.Logic use ◌≢◌
-use std.Logic.Or
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, id
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
+    Coded, El, El-coded, El-reads, ap, code_of, dec, enc, eq-true, iff_by, in_and, of_true, out_and,
+    refl, subst, sym, ×_reads, Σ_coded, Ω, 𝟘, -◌, ↥◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_bounded_order, EqOn, HasEquiv-Equivˢ⁰-encodes, IsCompl,
+    IsEquiv-to_is_preorder, IsPreorder-to_is_trans, Quotient-is_equiv_equiv, Set,
+    Set-has_membership, Setoid, has_equiv_of_setoid, implies_congr_ctx, implies_true, le-bot_iff,
+    le_refl, set_of, ◌≈ᵖ◌, ◌≈◌
+from mathlib.RingTheory.Finiteness.Defs use Module-Finite-encodes
+from mathlib.RingTheory.Noetherian.Basic use
+    is_noetherian_map, is_noetherian_of_is_noetherian_ring_of_finite, is_noetherian_range,
+    is_noetherian_sup
+from mathlib.RingTheory.Noetherian.Defs use
+    IsNoetherian, IsNoetherian-encodes, IsNoetherianRing, IsNoetherianᵖ
+use mathlib.Tactic.GCongr.Core.GCongr
+use std.Logic.Iff
+mod IsNoetherian where
+  pub from mathlib.RingTheory.Noetherian.Basic.IsNoetherian use of_surjective
+  pub from mathlib.RingTheory.Noetherian.Defs.IsNoetherian use of_le, submodule
+pub mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use self_trans_symm, symm, symm_trans_self
+  pub from mathlib.RingTheory.Noetherian.Basic.LinearEquiv use IsNoetherian-iff
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
 pub mod LinearMap where
-  pub from mathlib.Algebra.Module.Equiv.Opposite.LinearMap use ext_ring-op
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      CompatibleSMul, add-comp, add_apply, add_comm_group, add_comm_monoid, add_monoid, coded,
-      coe-comp, comp-add, comp-id, comp-smul, comp-zero, comp_apply, comp_assoc, ext, ext_ring, id,
-      id-comp, map-add, map-smul_of_tower, map-zero, semilinear_map_class, smul-comp, smul_apply,
-      zero-comp, zero_apply
-pub mod Module where
-  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero, sub-add_cancel, succ-pred-eq_of_pos
-  pub from mathlib.Base.Nat.Nat use pred
-pub mod RingEquiv where
-  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use symm
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use comp, id
-  pub from mathlib.Logic.Function.Basic.Surjective use of_comp
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp-sub, id
+  pub from mathlib.Algebra.Module.Submodule.EqLocus.LinearMap use
+      eq_locus, eq_locus-eq-ker-sub, le-eq_locus
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
+      map-le-range, range, range-add-le, range-comp, range-id, range-neg, range-zero
+  pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use quot_ker_equiv_range
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul, mk₂, mk₂', mk₂'ₛₗ
 
-mod Root where
-  pub from mathlib.Algebra.Group.Units.Defs use IsUnit
-  pub from mathlib.Algebra.Group.Hom.Defs use map-add
+mod Module where
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-  pub mod IsUnit where
-    pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use of_Fg
 
-pub mod Module where
-  -- Linear endomorphisms of a module, with associated ring structure
-  -- `Module.End.semiring` and algebra structure `Module.End.algebra`.
-  abbrev pub End {ℓ κ} :
-      (R : Type ℓ) (M : Type κ) ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      → Type κ
-  End R M = M →ₗ⟨ R ⟩ M
+mod Setoid where
+  pub from mathlib.Core.Core.Setoid use refl, symm, trans
+  pub from mathlib.Order.Setoid.Basic.Setoid use comm
 
-  pub mod End where
-    abbrev pub coded {ℓ κ} :
-        {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modRM : Module R M⦄
-        → Coded (End R M)
-    coded = LinearMap.coded
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
+  pub from mathlib.LinearAlgebra.Projection.Submodule use
+      projection-eq-id-sub-projection, projection_onto, projection_onto-comp-subtype,
+      range-projection
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use map_q, range-map_q, range-mk_q
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, quotient_rel, quotient_rel_def
+  pub from mathlib.RingTheory.Finiteness.Cofinite.Submodule use CoFg, range-Fg_iff_ker-CoFgᵖ
+  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg, Fgᵖ
+  unfoldable pub from mathlib.LinearAlgebra.Projection.Submodule use projection
 
-    -- ## Monoid structure of endomorphisms
+  pub mod CoFg where
+    pub from mathlib.RingTheory.Finiteness.Cofinite.Submodule.CoFg use of_le
 
-    instance abbrev pub has_one {ℓ κ} :
-        {R : Type ℓ} {M : Type κ} ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        → One (End R M)
-    has_one = record { one = LinearMap.id }
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Basic.Submodule.Fg use bot, map, range
 
-    instance abbrev pub has_mul {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modRM : Module R M⦄
-        → Mul (End R M)
-    has_mul = record { mul = ◌∘ₗ◌ }
+pub mod LinearMap where
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+      ⦃cV₂ : Coded V₂⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+      ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ (f : V →ₗ⟨ K ⟩ V₂) where
+    unfoldable pub HasNoetherianRangeᵖ : Ω
+    HasNoetherianRangeᵖ = IsNoetherianᵖ K (↥ (range f))
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-      pub one-eq-id : 𝟙 {α = End R M} ≡ LinearMap.id
-      one-eq-id = refl
+    -- A linear map **has Noetherian range** if its range is a Noetherian module.
+    abbrev pub HasNoetherianRange : Type 0
+    HasNoetherianRange = El HasNoetherianRangeᵖ
 
-      pub mul-eq-comp : (f g : End R M) → f * g ≡ f ∘ₗ g
-      mul-eq-comp f g = refl
+    unfoldable pub HasFiniteRangeᵖ : Ω
+    HasFiniteRangeᵖ = Submodule.Fgᵖ (range f)
 
-      pub one_apply : (x : M) → ⟦ 𝟙 {α = End R M} ⟧ x ≡ x
-      unfolding DFunLike.coe
-      one_apply x = refl
+    -- A linear map **has finite range** if its range is finitely generated.
+    abbrev pub HasFiniteRange : Type 0
+    HasFiniteRange = El HasFiniteRangeᵖ
 
-      pub mul_apply : (f g : End R M) (x : M) → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ (⟦ g ⟧ x)
-      unfolding DFunLike.coe
-      mul_apply f g x = refl
+  pub mod HasFiniteRange where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+        ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂} where
+      pub fold : (h : Submodule.Fg (range f)) → HasFiniteRange f
+      unfolding HasFiniteRangeᵖ
+      fold h = h
 
-      pub coe-one : ⟦ 𝟙 {α = End R M} ⟧ ≡ id
-      unfolding DFunLike.coe
-      coe-one = refl
+      pub «unfold» : (h : HasFiniteRange f) → Submodule.Fg (range f)
+      unfolding HasFiniteRangeᵖ
+      «unfold» h = h
 
-      pub coe-mul : (f g : End R M) → ⟦ f * g ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-      unfolding DFunLike.coe
-      coe-mul f g = refl
+  pub mod HasNoetherianRange where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+        ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂} where
+      pub fold : (h : IsNoetherian K (↥ (range f))) → HasNoetherianRange f
+      unfolding HasNoetherianRangeᵖ
+      fold h = enc h
 
-      instance pub nontrivial : ⦃ntM : Nontrivial M⦄ → Nontrivial (End R M)
-      unfolding DFunLike.coe
-      nontrivial = obtain (exists_ne 𝟘) λ m ne. Nontrivial.of_ne 𝟙 𝟘 λ p. ne (ap (λ f. ⟦ f ⟧ m) p)
+      pub «unfold» : (h : HasNoetherianRange f) → IsNoetherian K (↥ (range f))
+      unfolding HasNoetherianRangeᵖ
+      «unfold» h = dec h
 
-      pub monoid-mul_assoc : (x x' x'' : End R M) → x * x' * x'' ≐ x * (x' * x'')
-      unfolding DFunLike.coe
-      monoid-mul_assoc _ _ _ = in_refl
+    pub iff_range {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange f ↔ IsNoetherian K (↥ (range f))
+    unfolding HasNoetherianRangeᵖ
+    iff_range = (dec, enc)
 
-      pub monoid-one-mul : (f : M →ₗ⟨ R ⟩ M) → LinearMap.id ∘ₗ f ≐ f
-      monoid-one-mul =
-          recode (LinearMap.id-comp ⦃module_M₂ = modRM⦄ ⦃module_M₃ = modRM⦄ {σ₂₃ = RingHom.id R})
+  pub mod HasFiniteRange where
+    pub iff_range {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasFiniteRange f ↔ Submodule.Fg (range f)
+    unfolding HasFiniteRangeᵖ
+    iff_range = Iff.rfl
 
-      pub monoid-mul-one : (f : M →ₗ⟨ R ⟩ M) → f ∘ₗ LinearMap.id ≐ f
-      monoid-mul-one = recode {P = (f : M →ₗ⟨ R ⟩ M) → f ∘ₗ LinearMap.id ≡ f} LinearMap.comp-id
+  pub mod HasNoetherianRange where
+    pub IsNoetherian-range {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange f
+        → IsNoetherian K (↥ (range f))
+    IsNoetherian-range h = iff_range.0 h
 
-      instance abbrev pub monoid : Monoid (End R M)
-      monoid = Monoid.of_defaults monoid-mul_assoc monoid-one-mul monoid-mul-one
+  pub mod HasFiniteRange where
+    pub Fg-range {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasFiniteRange f
+        → Submodule.Fg (range f)
+    unfolding HasFiniteRangeᵖ
+    Fg-range h = search iff_range
 
-      instance abbrev pub semiring : Semiring (End R M)
-      semiring = record {
-        to_add_comm_monoid = record {
-          to_add_monoid = LinearMap.add_monoid;
-          add_comm' = (LinearMap.add_comm_monoid {M = M} {M₂ = M} {σ₁₂ = RingHom.id R}).add_comm';
-        };
-        to_monoid = monoid;
-        zero_mul' =
-            unfold law in
-            recode {P = (f : M →ₗ⟨ R ⟩ M) → 𝟘 {α = M →ₗ⟨ R ⟩ M} ∘ₗ f ≡ 𝟘} LinearMap.zero-comp;
-        mul_zero' =
-            unfold law in
-            recode {P = (g : M →ₗ⟨ R ⟩ M) → g ∘ₗ 𝟘 {α = M →ₗ⟨ R ⟩ M} ≡ 𝟘} LinearMap.comp-zero;
-        left_distrib' = unfold law in λ x x' x''. in_eq (LinearMap.comp-add x' x'' x);
-        right_distrib' = unfold law in λ x x' x''. in_eq (LinearMap.add-comp x'' x' x);
-        to_nat_cast = record { nat_cast = ◌• 𝟙 };
-        nat_cast_zero' = unfold law in in_eq (zero-smul ℕ 𝟙);
-        nat_cast_succ' = unfold law in λ n. in_eq (AddMonoid.nsmul-succ n 𝟙);
-      }
+  pub mod HasNoetherianRange where
+    pub has_finite_range {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {u : V →ₗ⟨ K ⟩ V₂} (h : HasNoetherianRange u)
+        → HasFiniteRange u
+    has_finite_range {u} h =
+        HasFiniteRange.iff_range.1
+          (IsNoetherian.submodule.0 (IsNoetherian-range h) (range u) (le_refl _))
 
-      -- See also `Module.End.nat_cast_def`.
-      pub nat_cast_apply : (n : ℕ) (m : M) → ⟦ ℕ↑ {R = End R M} n ⟧ m ≡ n • m
-      unfolding DFunLike.coe
-      nat_cast_apply n m = refl
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+        ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ where
+      pub zero : HasNoetherianRange (𝟘 {α = V →ₗ⟨ K ⟩ V₂})
+      zero = HasNoetherianRange.iff_range.1 (
+          IsNoetherian.submodule.1 λ s hs. rw (le-bot_iff.0 (rw range-zero at hs)) Submodule.Fg.bot)
 
-      pub of_nat_apply :
-          (n : ℕ) ⦃altn : AtLeastTwo n⦄ (m : M) → ⟦ ℕ↑ {R = End R M} n ⟧ m ≡ #' {α = ℕ} n • m
-      unfolding DFunLike.coe
-      of_nat_apply n m = refl
+  pub mod HasFiniteRange where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+        ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ where
+      pub zero : HasFiniteRange (𝟘 {α = V →ₗ⟨ K ⟩ V₂})
+      zero = search (HasNoetherianRange.zero, HasNoetherianRange.has_finite_range)
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      mod _ {κ} {N₁ : Type κ} ⦃cN₁ : Coded N₁⦄ ⦃sR : Semiring R⦄ ⦃gN₁ : AddCommGroup N₁⦄
-          ⦃modRN₁ : Module R N₁⦄ where
-        instance abbrev pub ring : Ring (End R N₁)
-        ring = record {
-          to_semiring = semiring;
-          to_neg = (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).to_neg;
-          to_sub = (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).to_sub;
-          to_zsmul = (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).to_zsmul;
-          sub_eq_add_neg' =
-              (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).sub_eq_add_neg';
-          zsmul_zero'' =
-              (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).zsmul_zero'';
-          zsmul_succ'' =
-              (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).zsmul_succ'';
-          zsmul_neg'' =
-              (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).zsmul_neg'';
-          neg_add_cancel' =
-              (LinearMap.add_comm_group {M = N₁} {N₂ = N₁} {σ₁₂ = RingHom.id R}).neg_add_cancel';
-          to_int_cast = record { int_cast = ◌• 𝟙 };
-          int_cast_of_nat' = unfold law in recode (nat_cast-zsmul {G = End R N₁} 𝟙);
-          int_cast_neg_succ' = unfold law in recode (neg_succ-zsmul {G = End R N₁} 𝟙);
-        }
+  pub mod HasNoetherianRange where
+    pub comp_left {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+        ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃mV₃ : AddCommMonoid V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} (h : HasNoetherianRange u) (v : V₂ →ₗ⟨ K ⟩ V₃)
+        → HasNoetherianRange (v ∘ₗ u)
+    unfolding HasNoetherianRangeᵖ
+    comp_left {K} {u} h v =
+        subst (λ S. El (IsNoetherianᵖ K (↥ S))) (sym (range-comp u v))
+          (enc (is_noetherian_map {s = range u} v ⦃noeRM = dec h⦄))
 
-        -- See also `Module.End.int_cast_def`.
-        pub int_cast_apply : (z : ℤ) (m : N₁) → ⟦ ℤ↑ {R = End R N₁} z ⟧ m ≡ z • m
-        unfolding DFunLike.coe
-        int_cast_apply z m = refl
+  pub mod HasFiniteRange where
+    pub comp_left {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄
+        ⦃mV₂ : AddCommMonoid V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃mV₃ : AddCommMonoid V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} (h : HasFiniteRange u) (v : V₂ →ₗ⟨ K ⟩ V₃)
+        → HasFiniteRange (v ∘ₗ u)
+    comp_left h v = iff_range.1 (rw range-comp (Submodule.Fg.map v (iff_range.0 h)))
 
-      mod _ {κ μ} {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mS : Monoid S⦄ ⦃actSM : DistribMulAction S M⦄
-          ⦃scR : SMulCommClass R S M⦄ where
-        instance pub is_scalar_tower : IsScalarTower S (End R M) (End R M)
-        is_scalar_tower = IsScalarTower.mk λ s f g. in_eq (LinearMap.smul-comp s f g)
+  pub mod HasNoetherianRange where
+    pub of_IsNoetherian_dom {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃noeKV : IsNoetherian K V⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange f
+    of_IsNoetherian_dom {f} = iff_range.1 (is_noetherian_range f)
 
-        instance pub smul_comm_class :
-            ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ → SMulCommClass S (End R M) (End R M)
-        smul_comm_class = SMulCommClass.mk λ s f g. in_eq (sym (LinearMap.comp-smul f s g))
+  pub mod HasFiniteRange where
+    pub of_Finite_dom {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃finKV : Module.Finite K V⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasFiniteRange f
+    of_Finite_dom {f} = iff_range.1 (Submodule.Fg.range f)
 
-        instance pub smul_comm_class' :
-            ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ → SMulCommClass (End R M) S (End R M)
-        smul_comm_class' = SMulCommClass.symm _ _ _
+  pub mod HasNoetherianRange where
+    pub of_IsNoetherian_rng {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃noeKV₂ : IsNoetherian K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange f
+    of_IsNoetherian_rng ⦃noeKV₂⦄ =
+        iff_range.1 (IsNoetherian.submodule.1 λ s _. dec (noeKV₂.noetherian' s))
 
-      mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-          ⦃modRM : Module R M⦄ where
-        pub coe-pow : (f : End R M) (n : ℕ) → ⟦ f ^ n ⟧ ≡ ⟦ f ⟧ ^⟨ n ⟩
-        unfolding DFunLike.coe
-        coe-pow f n = hom-coe-pow (λ g. ⟦ g ⟧) refl (λ a b. refl) f n
+  pub mod HasFiniteRange where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ where
+      pub of_IsNoetherian_rng :
+          ⦃sK : Semiring K⦄ ⦃mV : AddCommMonoid V⦄ ⦃modKV : Module K V⦄ ⦃mV₂ : AddCommMonoid V₂⦄
+          ⦃modKV₂ : Module K V₂⦄ ⦃noeKV₂ : IsNoetherian K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+          → HasFiniteRange f
+      of_IsNoetherian_rng =
+          search (HasNoetherianRange.of_IsNoetherian_rng, HasNoetherianRange.has_finite_range)
 
-        pub pow_apply : (f : End R M) (n : ℕ) (m : M) → ⟦ f ^ n ⟧ m ≡ (⟦ f ⟧ ^⟨ n ⟩) m
-        pow_apply f n m = simp coe-pow
+      pub has_noetherian_range :
+          ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+          ⦃modKV₂ : Module K V₂⦄ ⦃nrK : IsNoetherianRing K⦄ {u : V →ₗ⟨ K ⟩ V₂}
+          (h : HasFiniteRange u)
+          → HasNoetherianRange u
+      unfolding HasNoetherianRangeᵖ
+      has_noetherian_range {u} h = enc (
+          is_noetherian_of_is_noetherian_ring_of_finite K (↥ (range u))
+            ⦃finRM = Module.Finite.of_Fg (Fg-range h)⦄)
 
-        pub pow-map-zero_of_le :
-            {f : End R M} {m : M} {k l : ℕ} (hk : k ≤ l) (hm : ⟦ f ^ k ⟧ m ≡ 𝟘) → ⟦ f ^ l ⟧ m ≡ 𝟘
-        pow-map-zero_of_le {f} hk hm =
-            rw (← Nat.sub-add_cancel hk, pow-add f, mul_apply, hm, map-zero)
+  pub mod HasNoetherianRange where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ where
+      pub iff_HasFiniteRange :
+          ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+          ⦃modKV₂ : Module K V₂⦄ ⦃nrK : IsNoetherianRing K⦄ {u : V →ₗ⟨ K ⟩ V₂}
+          → HasNoetherianRange u ↔ HasFiniteRange u
+      iff_HasFiniteRange = search (HasFiniteRange.has_noetherian_range, has_finite_range)
 
-      pub commute_pow_left_of_commute {κ μ ν} :
-          {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄
-          ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃sR₂ : Semiring R₂⦄
-          ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂} {f : M →ₛₗ⟨ σ₁₂ ⟩ M₂}
-          {g : End R M} {g₂ : End R₂ M₂} (h : g₂ ∘ₛₗ⟨ σ₁₂ ⟩ f ≡ f ∘ₛₗ g) (k : ℕ)
-          → (g₂ ^ k) ∘ₛₗ⟨ σ₁₂ ⟩ f ≡ f ∘ₛₗ (g ^ k)
-      unfolding DFunLike.coe
-      commute_pow_left_of_commute {R₂} {σ₁₂} {f} {g} {g₂} h k = go k
-        where
-          go : (n : ℕ) → ◌∘ₛₗ◌ {σ₁₃ = σ₁₂} (g₂ ^ n) f ≡ (f ∘ₛₗ (g ^ n))
-          go zero =
-              rw (pow-zero g₂, pow-zero g)
-                (LinearMap.ext
-                  λ x. one_apply {R = R₂} (⟦ f ⟧ x) ∙ ap (λ y. ⟦ f ⟧ y) (sym (one_apply {R = R} x)))
-          go (suc n) =
-              simp (pow-succ' g₂ n, pow-succ' g n, mul-eq-comp g₂ (g₂ ^ n), mul-eq-comp g (g ^ n))
-                (LinearMap.comp_assoc {σ₁₃ = σ₁₂} {σ₂₄ = RingHom.id R₂} f (g₂ ^ n) g₂
-                  ∙ ap (λ q. g₂ ∘ₛₗ q) (go n)
-                  ∙ sym (LinearMap.comp_assoc {σ₁₃ = σ₁₂} {σ₂₄ = σ₁₂} (g ^ n) f g₂)
-                  ∙ ap (λ q. q ∘ₛₗ (g ^ n)) h
-                  ∙ LinearMap.comp_assoc {σ₁₃ = RingHom.id R} {σ₂₄ = σ₁₂} (g ^ n) g f)
+      pub comp_right {ν} :
+          {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+          ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+          ⦃modKV₃ : Module K V₃⦄ {v : V₂ →ₗ⟨ K ⟩ V₃} (h : HasNoetherianRange v) (u : V →ₗ⟨ K ⟩ V₂)
+          → HasNoetherianRange (v ∘ₗ u)
+      unfolding HasNoetherianRangeᵖ
+      comp_right {v} h u =
+          let s : IsNoetherian K (↥ (Submodule.map v (range u))) =
+            IsNoetherian.of_le ⦃ht = dec h⦄ map-le-range in
+          let t : IsNoetherian K (↥ (range (v ∘ₗ u))) =
+            subst (λ r. IsNoetherian K (↥ r)) (sym (range-comp u v)) s in
+          enc t
 
-      mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-          ⦃modRM : Module R M⦄ where
-        pub id-pow : (n : ℕ) → LinearMap.id {R = R} {M = M} ^ n ≡ LinearMap.id
-        id-pow n = one-pow _
+  pub mod HasFiniteRange where
+    pub comp_right {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ ⦃nrK : IsNoetherianRing K⦄ {v : V₂ →ₗ⟨ K ⟩ V₃} (h : HasFiniteRange v)
+        (u : V →ₗ⟨ K ⟩ V₂)
+        → HasFiniteRange (v ∘ₗ u)
+    comp_right h u =
+        search
+          (HasNoetherianRange.comp_right, has_noetherian_range, HasNoetherianRange.has_finite_range)
 
-        pub iterate-succ : {f' : End R M} (n : ℕ) → f' ^ (n + 1) ≡ (f' ^ n) ∘ₗ f'
-        iterate-succ n = rw (pow-succ {M = End R M}, mul-eq-comp)
+  pub mod HasNoetherianRange where
+    pub neg {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂} (hf : HasNoetherianRange f)
+        → HasNoetherianRange (- f)
+    unfolding HasNoetherianRangeᵖ
+    neg {K} {f} hf = subst (λ r. El (IsNoetherianᵖ K (↥ r))) (sym (range-neg f)) hf
 
-        pub iterate-succ' : {f' : End R M} (n : ℕ) → f' ^ (n + 1) ≡ f' ∘ₗ f' ^ n
-        iterate-succ' {f'} n = rw (pow-succ' f' n, mul-eq-comp f' _)
+  pub mod HasFiniteRange where
+    pub neg {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂} (hf : HasFiniteRange f)
+        → HasFiniteRange (- f)
+    unfolding HasFiniteRangeᵖ
+    neg {f} hf = rw (range-neg f) hf
 
-    pub mod IsUnit where
-      mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f : End R M} (h : Root.IsUnit f)
-          (x : M) where
-        pub apply_inv_apply_of_IsUnit : ⟦ f ⟧ (⟦ (Root.IsUnit.unit h).inv ⟧ x) ≡ x
-        unfolding DFunLike.coe
-        apply_inv_apply_of_IsUnit =
-            ap (λ g. ⟦ g ⟧ x) (mathlib.Algebra.Group.Units.Defs.IsUnit.mul-val-inv h)
+  pub mod HasNoetherianRange where
+    pub add {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f g : V →ₗ⟨ K ⟩ V₂} (hf : HasNoetherianRange f)
+        (hg : HasNoetherianRange g)
+        → HasNoetherianRange (f + g)
+    unfolding HasNoetherianRangeᵖ
+    add {K} {f} {g} hf hg =
+        let r : IsNoetherian K (↥ (range (f + g))) =
+          IsNoetherian.of_le ⦃ht = is_noetherian_sup _ _ ⦃noeRN = dec hf⦄ ⦃noeRN' = dec hg⦄⦄
+            (range-add-le f g) in
+        enc r
 
-        pub inv_apply_apply_of_IsUnit : ⟦ (Root.IsUnit.unit h).inv ⟧ (⟦ f ⟧ x) ≡ x
-        unfolding DFunLike.coe
-        inv_apply_apply_of_IsUnit =
-            ap (λ g. ⟦ g ⟧ x) (mathlib.Algebra.Group.Units.Defs.IsUnit.val-inv-mul h)
+  pub mod HasFiniteRange where
+    pub add {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃nrK : IsNoetherianRing K⦄ {f g : V →ₗ⟨ K ⟩ V₂}
+        (hf : HasFiniteRange f) (hg : HasFiniteRange g)
+        → HasFiniteRange (f + g)
+    add hf hg =
+        search (HasNoetherianRange.add, has_noetherian_range, HasNoetherianRange.has_finite_range)
 
-    pub iterate-Surjective {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f' : End R M} (h : Surjective ⟦ f' ⟧) (n : ℕ)
-        → Surjective ⟦ f' ^ n ⟧
-    unfolding DFunLike.coe
-    iterate-Surjective {f'} h zero = rw (pow-zero f', coe-one) Surjective.id
-    iterate-Surjective h (suc n) = rw (iterate-succ n) (Surjective.comp (iterate-Surjective h n) h)
+  pub mod HasNoetherianRange where
+    pub sub {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f g : V →ₗ⟨ K ⟩ V₂} (hf : HasNoetherianRange f)
+        (hg : HasNoetherianRange g)
+        → HasNoetherianRange (f - g)
+    sub {K} {V} {V₂} hf hg = search (add, neg, sub-eq-add-neg {G = V →ₗ⟨ K ⟩ V₂})
 
-    pub iterate-Injective {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f' : End R M} (h : Injective ⟦ f' ⟧) (n : ℕ)
-        → Injective ⟦ f' ^ n ⟧
-    iterate-Injective {f'} h zero =
-        subst Injective (fun_ext λ x. sym (ap (λ g. ⟦ g ⟧ x) (pow-zero f') ∙ one_apply x))
-          Injective.id
-    iterate-Injective {f'} h (suc n) = rw (iterate-succ n) (
-        subst Injective (fun_ext λ x. sym (LinearMap.comp_apply (f' ^ n) f' x))
-          (Injective.comp (iterate-Injective h n) h))
+  pub mod HasFiniteRange where
+    pub sub {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃nrK : IsNoetherianRing K⦄ {f g : V →ₗ⟨ K ⟩ V₂}
+        (hf : HasFiniteRange f) (hg : HasFiniteRange g)
+        → HasFiniteRange (f - g)
+    sub {K} {V} {V₂} hf hg = search (add, neg, sub-eq-add-neg {G = V →ₗ⟨ K ⟩ V₂})
 
-    pub iterate-Bijective {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f' : End R M} (h : Bijective ⟦ f' ⟧) (n : ℕ)
-        → Bijective ⟦ f' ^ n ⟧
-    unfolding DFunLike.coe
-    iterate-Bijective {f'} h zero = rw (pow-zero f', coe-one) Bijective.id
-    iterate-Bijective h (suc n) = rw (iterate-succ n) (Bijective.comp (iterate-Bijective h n) h)
+  pub mod HasNoetherianRange where
+    pub iff_quotient-ker {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange f ↔ IsNoetherian K (V ⧸ ker f)
+    unfolding HasNoetherianRangeᵖ
+    iff_quotient-ker {f} =
+        Iff.trans (dec, enc) (Iff.symm (LinearEquiv.IsNoetherian-iff (quot_ker_equiv_range f)))
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-      pub Injective-of_iterate-Injective :
-          {f' : End R M} {n : ℕ} (hn : n ≢ 0) (h : Injective ⟦ f' ^ n ⟧) → Injective ⟦ f' ⟧
-      Injective-of_iterate-Injective {f'} {n} hn h = Injective.of_comp {f = ⟦ f' ^ Nat.pred n ⟧} (
-          rw
-            (← Nat.succ-pred-eq_of_pos (Nat.pos_iff_ne-zero.1 hn), iterate-succ, LinearMap.coe-comp)
-            at h)
+  pub ker-CoFg_iff_HasFiniteRange {ℓ κ μ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+      ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+      ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+      → Submodule.CoFg (ker f) ↔ HasFiniteRange f
+  unfolding HasFiniteRangeᵖ ker
+  ker-CoFg_iff_HasFiniteRange = iff_by (simp Submodule.range-Fg_iff_ker-CoFgᵖ)
 
-      pub Surjective-of_iterate-Surjective :
-          {f' : End R M} {n : ℕ} (hn : n ≢ 0) (h : Surjective ⟦ f' ^ n ⟧) → Surjective ⟦ f' ⟧
-      Surjective-of_iterate-Surjective hn h = Surjective.of_comp (
-          rw
-            (← Nat.succ-pred-eq_of_pos (Nat.pos_iff_ne-zero.1 hn), pow-succ' {M = End R M}, coe-mul)
-            at h)
+  pub mod HasNoetherianRange where
+    pub quotient-ker {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange f
+        → IsNoetherian K (V ⧸ ker f)
+    quotient-ker h = iff_quotient-ker.0 h
 
-      -- Scalar multiplication on the left, as a linear map.
-      unfoldable pub smul_left : (α : R) (hα : α ∈ Set.center R) → End R M
-      smul_left α hα = record {
-        to_add_hom = record { to_fun = α •◌; map_add'' = recode (smul-add {A = M} α) };
-        map_smul'' = enc {P = (β : R) (x : M) → α • β • x ≐ ⟦ RingHom.id R ⟧ β • α • x} λ β _.
-            in_eq (
-              simp (smul-smul {M = R} {α = M}, Commute.eq ((↔_mp Set.mem-center_iff hα).comm' β),
-                RingHom.id_apply));
-      }
+  pub mod HasFiniteRange where
+    pub CoFg-ker {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : Ring K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂}
+        → HasFiniteRange f
+        → Submodule.CoFg (ker f)
+    CoFg-ker h = ker-CoFg_iff_HasFiniteRange.1 h
 
-      pub smul_left_apply : (α : R) (hα : α ∈ Set.center R) (x : M) → ⟦ smul_left α hα ⟧ x ≡ α • x
-      unfolding DFunLike.coe smul_left
-      smul_left_apply α hα x = refl
+  pub mod HasNoetherianRange where
+    pub smul {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂} (hf : HasNoetherianRange f) (c : K)
+        → HasNoetherianRange (c • f)
+    unfolding DFunLike.coe lsmul mk₂ mk₂' mk₂'ₛₗ
+    smul {K} {V₂} hf c = comp_left hf (⟦ lsmul K V₂ ⟧ c)
 
-    pub smul_left-eq {ℓ κ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ {R : Type κ} ⦃cR : Coded R⦄
-        ⦃sR : CommSemiring R⦄ ⦃modRM : Module R M⦄ (α : R) (hα : α ∈ Set.center R)
-        → smul_left {M = M} α hα ≡ α • LinearMap.id
-    unfolding DFunLike.coe smul_left
-    smul_left-eq α hα = refl
+  pub mod HasFiniteRange where
+    pub smul {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {f : V →ₗ⟨ K ⟩ V₂} (hf : HasFiniteRange f) (c : K)
+        → HasFiniteRange (c • f)
+    unfolding DFunLike.coe lsmul mk₂ mk₂' mk₂'ₛₗ
+    smul {K} {V₂} hf c = comp_left hf (⟦ lsmul K V₂ ⟧ c)
 
-    -- ## Action by a module endomorphism.
-
-    pub apply_module-smul-add {ℓ κ} :
-        {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modRM : Module R M⦄ (f : End R M) (x y : M)
-        → ⟦ f ⟧ (x + y) ≐ ⟦ f ⟧ x + ⟦ f ⟧ y
-    apply_module-smul-add {R} {M} = recode (map-add {M = M} {N = M} {F = End R M})
-
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-      pub apply_module-add-smul : (f g : M →ₗ⟨ R ⟩ M) (x : M) → ⟦ f + g ⟧ x ≐ ⟦ f ⟧ x + ⟦ g ⟧ x
-      apply_module-add-smul =
-          recode (LinearMap.add_apply ⦃modR₁M = modRM⦄ ⦃modR₂M₂ = modRM⦄ {σ₁₂ = RingHom.id R})
-
-      pub apply_module-mul-smul : (x y : End R M) (b : M) → ⟦ x * y ⟧ b ≐ ⟦ x ⟧ (⟦ y ⟧ b)
-      unfolding DFunLike.coe
-      apply_module-mul-smul _ _ _ = in_refl
-
-      pub apply_module-one-smul : (b : M) → ⟦ 𝟙 {α = End R M} ⟧ b ≐ b
-      unfolding DFunLike.coe
-      apply_module-one-smul _ = in_refl
-
-      -- The tautological action by `End R M` (aka `M →ₗ⟨ R ⟩ M`) on `M`.
-      --
-      -- This generalizes `Function.End.apply_mul_action`.
-      instance abbrev pub apply_module : Module (End R M) M
-      apply_module = record {
-        to_distrib_mul_action = record {
-          to_mul_action = record {
-            to_semigroup_action = record {
-              to_smul = record { smul = λ x₁. ⟦ x₁ ⟧ };
-              mul_smul' = apply_module-mul-smul;
-            };
-            one_smul' = apply_module-one-smul;
-          };
-          smul_zero' =
-              unfold DFunLike.coe in
-              recode (
-                map-zero
-                  ⦃zhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = M} {M₃ = M}
-                    (End R M) {σ = RingHom.id R}).to_zero_hom_class⦄);
-          smul_add' = apply_module-smul-add;
-        };
-        add_smul' = apply_module-add-smul;
-        zero_smul' =
-            unfold DFunLike.coe in
-            recode (LinearMap.zero_apply {M = M} {M₂ = M} {σ₁₂ = RingHom.id R});
-      }
-
-      pub smul_def : (f : End R M) (a : M) → f • a ≡ ⟦ f ⟧ a
-      smul_def f a = refl
-
-      -- `apply_module` is faithful.
-      instance pub apply_faithful_smul : FaithfulSMul (End R M) M
-      apply_faithful_smul = FaithfulSMul.intro λ m₁ m₂. LinearMap.ext
-
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-      instance pub apply_smul_comm_class :
-          ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄ ⦃stS : IsScalarTower S R M⦄
-          → SMulCommClass S (End R M) M
-      apply_smul_comm_class =
-          SMulCommClass.mk λ s e m. in_eq (sym (LinearMap.map-smul_of_tower e s m))
-
-      instance pub apply_smul_comm_class' :
-          ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄ ⦃stS : IsScalarTower S R M⦄
-          → SMulCommClass (End R M) S M
-      apply_smul_comm_class' = SMulCommClass.symm _ _ _
-
-      instance pub apply_is_scalar_tower :
-          ⦃mS : Monoid S⦄ ⦃actSM : DistribMulAction S M⦄ ⦃scR : SMulCommClass R S M⦄
-          → IsScalarTower S (End R M) M
-      unfolding DFunLike.coe
-      apply_is_scalar_tower = IsScalarTower.mk λ s e m. in_refl
-
-  from End use
-      has_one as End-has_one, has_mul as End-has_mul, nontrivial as End-nontrivial,
-      monoid as End-monoid, semiring as End-semiring, ring as End-ring,
-      is_scalar_tower as End-is_scalar_tower, smul_comm_class as End-smul_comm_class,
-      smul_comm_class' as End-smul_comm_class', apply_module as End-apply_module,
-      apply_faithful_smul as End-apply_faithful_smul,
-      apply_smul_comm_class as End-apply_smul_comm_class,
-      apply_smul_comm_class' as End-apply_smul_comm_class',
-      apply_is_scalar_tower as End-apply_is_scalar_tower
-
-pub from Module.End use
-    has_one as Module-End-has_one, has_mul as Module-End-has_mul,
-    nontrivial as Module-End-nontrivial, monoid as Module-End-monoid,
-    semiring as Module-End-semiring, ring as Module-End-ring,
-    is_scalar_tower as Module-End-is_scalar_tower, smul_comm_class as Module-End-smul_comm_class,
-    smul_comm_class' as Module-End-smul_comm_class', apply_module as Module-End-apply_module,
-    apply_faithful_smul as Module-End-apply_faithful_smul,
-    apply_smul_comm_class as Module-End-apply_smul_comm_class,
-    apply_smul_comm_class' as Module-End-apply_smul_comm_class',
-    apply_is_scalar_tower as Module-End-apply_is_scalar_tower
-
-pub mod DistribSMul where
-  mod _ {ℓ κ μ} (R : Type ℓ) {S : Type κ} (M : Type μ) ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modRM : Module R M⦄ ⦃dsmSM : DistribSMul S M⦄ ⦃scS : SMulCommClass S R M⦄ (s : S) where
-    -- ## Actions as module endomorphisms
-
-    pub to_linear_map-map_smul : El (∀₂ᵖ λ (m : R) (x : M). s • m • x ≡ᵖ ⟦ RingHom.id R ⟧ m • s • x)
-    unfolding DFunLike.coe
-    to_linear_map-map_smul = in_all λ x. in_all (scS.smul_comm' s x)
-
-    -- Each element of the monoid defines a linear map.
-    --
-    -- This is a stronger version of `DistribSMul.to_add_monoid_hom`.
-    unfoldable pub to_linear_map : M →ₗ⟨ R ⟩ M
-    to_linear_map = record {
-      to_add_hom = record { to_fun = s •◌; map_add'' = dsmSM.smul_add' s };
-      map_smul'' = to_linear_map-map_smul;
-    }
-
-  pub to_linear_map_apply {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃dsmSM : DistribSMul S M⦄
-      ⦃scS : SMulCommClass S R M⦄ (s : S) (a : M)
-      → ⟦ to_linear_map R M s ⟧ a ≡ s • a
-  unfolding DFunLike.coe to_linear_map
-  to_linear_map_apply R M s a = refl
-
-pub mod DistribMulAction {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
-    (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-    ⦃mS : Monoid S⦄ ⦃actSM : DistribMulAction S M⦄ ⦃scS : SMulCommClass S R M⦄ where
-  -- Each element of the monoid defines a module endomorphism.
-  --
-  -- This is a stronger version of `DistribMulAction.to_add_monoid_end`.
-  unfoldable pub to_module_end : S →* Module.End R M
-  to_module_end = record {
-    to_one_hom = record {
-      to_fun = DistribSMul.to_linear_map R M;
-      map_one'' =
-          unfold DFunLike.coe DistribSMul.to_linear_map in in_eq (LinearMap.ext (one-smul S));
+  -- `finite_range` is the submodule of `V →ₗ⟨ K ⟩ W` consisting of linear maps satisfying
+  -- `HasNoetherianRange`. We allow ourself this slightly abusive name because the set of
+  -- linear maps satisfying `HasFiniteRange` is only a submodule over a noetherian ring,
+  -- in which case the two notions agree.
+  unfoldable pub finite_range {ℓ κ μ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (V : Type κ) ⦃cV : Coded V⦄ (V₂ : Type μ) ⦃cV₂ : Coded V₂⦄
+      ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+      ⦃modKV₂ : Module K V₂⦄
+      → Submodule K (V →ₗ⟨ K ⟩ V₂)
+  finite_range K V V₂ = record {
+    to_add_submonoid = record {
+      to_add_subsemigroup = record {
+        carrier = set_of λ u. HasNoetherianRangeᵖ u;
+        add_mem'' = unfold Set ◌∈ᵖ◌ in λ _ _. HasNoetherianRange.add;
+      };
+      zero_mem'' = unfold Set ◌∈ᵖ◌ in HasNoetherianRange.zero;
     };
-    map_mul'' =
-        unfold DFunLike.coe DistribSMul.to_linear_map in
-        λ x x'. in_eq (LinearMap.ext (mul-smul x x'));
+    smul_mem'' =
+        unfold Set ◌∈ᵖ◌ in
+        enc
+          {P = (c : K) (hu : V →ₗ⟨ K ⟩ V₂)
+            → hu ∈ set_of (λ (u : V →ₗ⟨ K ⟩ V₂). HasNoetherianRangeᵖ u)
+            → c • hu ∈ set_of λ (u : V →ₗ⟨ K ⟩ V₂). HasNoetherianRangeᵖ u}
+          λ c hu. of_true (
+            grind only
+              (implies_congr_ctx (refl {a = HasNoetherianRangeᵖ hu})
+                  λ a. eq-true (HasNoetherianRange.smul a c),
+                implies_true));
   }
 
-  pub to_module_end_apply : (s : S) → ⟦ to_module_end ⟧ s ≡ DistribSMul.to_linear_map R M s
-  unfolding DFunLike.coe to_module_end DistribSMul.to_linear_map
-  to_module_end_apply s = refl
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+      ⦃cV₂ : Coded V₂⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+      ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ where
+    pub mem-finite_range_iff_HasNoetherianRange :
+        {f : V →ₗ⟨ K ⟩ V₂} → f ∈ finite_range K V V₂ ↔ HasNoetherianRange f
+    unfolding HasNoetherianRangeᵖ finite_range Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    mem-finite_range_iff_HasNoetherianRange = Iff.rfl
 
-pub mod Module where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃sS : Semiring S⦄
-      ⦃modSM : Module S M⦄ ⦃scS : SMulCommClass S R M⦄ where
-    -- Each element of the semiring defines a module endomorphism.
-    --
-    -- This is a stronger version of `DistribMulAction.to_module_end`.
-    unfoldable pub to_module_end : S →+* End R M
-    to_module_end = record {
-      to_monoid_hom = record {
-        to_one_hom = record {
-          to_fun = DistribSMul.to_linear_map R M;
-          map_one'' =
-              unfold DistribMulAction.to_module_end in
-              in_eq (OneHom.map-one' (DistribMulAction.to_module_end R M).to_one_hom);
-        };
-        map_mul'' =
-            unfold DistribMulAction.to_module_end in
-            recode (MonoidHom.map-mul' (DistribMulAction.to_module_end R {S = S} M));
-      };
-      map_zero'' =
-          unfold DFunLike.coe DistribMulAction.to_module_end DistribSMul.to_linear_map in
-          in_eq (LinearMap.ext (zero-smul S));
-      map_add'' =
-          unfold DFunLike.coe DistribMulAction.to_module_end DistribSMul.to_linear_map in
-          λ x x'. in_eq (LinearMap.ext (add-smul x x'));
-    }
+    pub mem-finite_range_iff_HasFiniteRange :
+        ⦃nrK : IsNoetherianRing K⦄ {f : V →ₗ⟨ K ⟩ V₂} → f ∈ finite_range K V V₂ ↔ HasFiniteRange f
+    mem-finite_range_iff_HasFiniteRange =
+        Iff.trans mem-finite_range_iff_HasNoetherianRange HasNoetherianRange.iff_HasFiniteRange
 
-    pub to_module_end_apply : (s : S) → ⟦ to_module_end ⟧ s ≡ DistribSMul.to_linear_map R M s
-    unfolding DFunLike.coe DistribSMul.to_linear_map to_module_end
-    to_module_end_apply s = refl
+  pub mod FiniteRangeSetoid where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ where
+      -- This is the equivalence relation on linear maps such that `u ≈ v` precisely when `u - v` is
+      -- a linear map with noetherian range. We allow ourself this slightly abusive name because the
+      -- more natural definition (`u - v` has finitely generated range) only yields a well-behaved
+      -- relation (more precisely, an additive congruence relation compatible with composition on
+      -- both sides) over a noetherian ring, in which case the two notions agree.
+      --
+      -- This setoid is declared as an instance.
+      -- This instance is in no set of instances: bring it in by name.
+      instance abbrev pub setoid : Setoid (V →ₗ⟨ K ⟩ V₂)
+      setoid = Submodule.quotient_rel (finite_range K V V₂)
 
-pub mod RingEquiv where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    -- The canonical (semi)ring isomorphism from `R ᵐᵒᵖ` to `Module.End R R` induced by the right
-    -- multiplication.
-    unfoldable pub module_end_self : R ᵐᵒᵖ ≃+* Module.End R R
-    unfolding DFunLike.coe DistribSMul.to_linear_map Module.to_module_end MulOpposite
-    module_end_self = record {
-      to_equiv =
-          Equiv.mk (DistribSMul.to_linear_map R R) (λ f. MulOpposite.op (⟦ f ⟧ 𝟙))
-            (enc (mul-one {M = R ᵐᵒᵖ}))
-            (in_all λ x. in_eq (LinearMap.ext_ring (one-mul (⟦ x ⟧ 𝟙))));
-      map_mul'' = recode (MonoidHom.map-mul' (Module.to_module_end R {S = R ᵐᵒᵖ} R).to_monoid_hom);
-      map_add'' = recode (RingHom.map-add' (Module.to_module_end R {S = R ᵐᵒᵖ} R));
-    }
+      pub equiv_iff_HasNoetherianRange : {u v : V →ₗ⟨ K ⟩ V₂} → u ≈ v ↔ HasNoetherianRange (u - v)
+      equiv_iff_HasNoetherianRange =
+          Iff.trans (λ h. h.out, λ h. record { out = h })
+            (Iff.trans (Submodule.quotient_rel_def _) mem-finite_range_iff_HasNoetherianRange)
 
-    pub module_end_self_apply :
-        (s : R ᵐᵒᵖ) → ⟦ module_end_self ⟧ s ≡ DistribSMul.to_linear_map R R s
-    unfolding DFunLike.coe DistribSMul.to_linear_map module_end_self
-    module_end_self_apply s = refl
+      pub equiv_iff_HasFiniteRange :
+          ⦃nrK : IsNoetherianRing K⦄ {u v : V →ₗ⟨ K ⟩ V₂} → u ≈ v ↔ HasFiniteRange (u - v)
+      equiv_iff_HasFiniteRange =
+          Iff.trans equiv_iff_HasNoetherianRange HasNoetherianRange.iff_HasFiniteRange
 
-    pub module_end_self_symm_apply :
-        (f : Module.End R R) → ⟦ symm module_end_self ⟧ f ≡ MulOpposite.op (⟦ f ⟧ 𝟙)
-    unfolding DFunLike.coe MulEquiv.symm module_end_self symm
-    module_end_self_symm_apply f = refl
+      pub equiv-zero_iff_HasNoetherianRange : {u : V →ₗ⟨ K ⟩ V₂} → u ≈ 𝟘 ↔ HasNoetherianRange u
+      equiv-zero_iff_HasNoetherianRange {u} =
+          rw (sub-zero u) at (equiv_iff_HasNoetherianRange {u = u} {v = 𝟘})
 
-    -- The canonical (semi)ring isomorphism from `R` to `Module.End (R ᵐᵒᵖ) R` induced by the left
-    -- multiplication.
-    unfoldable pub module_end_self_op : R ≃+* Module.End (R ᵐᵒᵖ) R
-    unfolding DFunLike.coe DistribSMul.to_linear_map Module.to_module_end
-    module_end_self_op = record {
-      to_equiv =
-          Equiv.mk (DistribSMul.to_linear_map (R ᵐᵒᵖ) R) (λ f. ⟦ f ⟧ 𝟙) (enc (mul-one {M = R}))
-            (in_all λ x. in_eq (LinearMap.ext_ring-op (mul-one (⟦ x ⟧ 𝟙))));
-      map_mul'' =
-          recode (MonoidHom.map-mul' (Module.to_module_end (R ᵐᵒᵖ) {S = R} R).to_monoid_hom);
-      map_add'' =
-          recode
-            {P = (x y : R)
-              → (Module.to_module_end (R ᵐᵒᵖ) R).to_fun (x + y)
-                ≡ (Module.to_module_end (R ᵐᵒᵖ) R).to_fun x
-                  + (Module.to_module_end (R ᵐᵒᵖ) R).to_fun y}
-            (RingHom.map-add' (Module.to_module_end (R ᵐᵒᵖ) R));
-    }
+  from FiniteRangeSetoid use setoid as FiniteRangeSetoid-setoid
 
-    pub module_end_self_op_symm_apply :
-        (f : Module.End (R ᵐᵒᵖ) R) → ⟦ symm module_end_self_op ⟧ f ≡ ⟦ f ⟧ 𝟙
-    unfolding DFunLike.coe MulEquiv.symm module_end_self_op symm
-    module_end_self_op_symm_apply f = refl
+  pub mod HasNoetherianRange where
+    pub equiv-zero {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ {u : V →ₗ⟨ K ⟩ V₂}
+        → HasNoetherianRange u
+        → u ≈ 𝟘
+    equiv-zero h = FiniteRangeSetoid.equiv-zero_iff_HasNoetherianRange.1 h
 
-    pub module_end_self_op_apply :
-        (s : R) → ⟦ module_end_self_op ⟧ s ≡ DistribSMul.to_linear_map (R ᵐᵒᵖ) R s
-    unfolding DFunLike.coe DistribSMul.to_linear_map module_end_self_op
-    module_end_self_op_apply s = refl
+  pub mod FiniteRangeSetoid where
+    pub equiv-zero_iff_HasFiniteRange {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃nrK : IsNoetherianRing K⦄ {u : V →ₗ⟨ K ⟩ V₂}
+        → u ≈ 𝟘 ↔ HasFiniteRange u
+    equiv-zero_iff_HasFiniteRange {u} =
+        rw (sub-zero u) at (equiv_iff_HasFiniteRange {u = u} {v = 𝟘})
 
-pub mod Module where
-  pub mod End where
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {N₁ : Type κ} ⦃cN₁ : Coded N₁⦄ ⦃sR : Semiring R⦄ where
-      pub nat_cast_def : (n : ℕ) ⦃mN₁ : AddCommMonoid N₁⦄ ⦃modRN₁ : Module R N₁⦄
-          → ℕ↑ n ≡ ⟦ to_module_end R {S = ℕ} N₁ ⟧ n
-      unfolding DFunLike.coe DistribSMul.to_linear_map to_module_end
-      nat_cast_def n = refl
+  pub mod HasFiniteRange where
+    pub equiv-zero {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+        ⦃modKV₂ : Module K V₂⦄ ⦃nrK : IsNoetherianRing K⦄ {u : V →ₗ⟨ K ⟩ V₂}
+        → HasFiniteRange u
+        → u ≈ 𝟘
+    equiv-zero h = FiniteRangeSetoid.equiv-zero_iff_HasFiniteRange.1 h
 
-      pub int_cast_def : (z : ℤ) ⦃gN₁ : AddCommGroup N₁⦄ ⦃modRN₁ : Module R N₁⦄
-          → ℤ↑ z ≡ ⟦ to_module_end R {S = ℤ} N₁ ⟧ z
-      unfolding DFunLike.coe DistribSMul.to_linear_map to_module_end
-      int_cast_def z = refl
+  pub mod FiniteRangeSetoid where
+    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ where
+      mod _ {μ} {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄
+          ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ where
+        pub equiv_iff_IsNoetherian-quotient-eq_locus :
+            {u v : V →ₗ⟨ K ⟩ V₂} → u ≈ v ↔ IsNoetherian K (V ⧸ eq_locus u v)
+        equiv_iff_IsNoetherian-quotient-eq_locus {u} {v} =
+            subst (λ s. u ≈ v ↔ IsNoetherian K (V ⧸ s)) (sym (eq_locus-eq-ker-sub u v))
+              (Iff.trans equiv_iff_HasNoetherianRange HasNoetherianRange.iff_quotient-ker)
+
+        pub equiv_iff_eq_locus-CoFg :
+            ⦃nrK : IsNoetherianRing K⦄ {u v : V →ₗ⟨ K ⟩ V₂} → u ≈ v ↔ Submodule.CoFg (eq_locus u v)
+        equiv_iff_eq_locus-CoFg {u} {v} =
+            subst (λ s. u ≈ v ↔ Submodule.CoFg s) (sym (eq_locus-eq-ker-sub u v))
+              (Iff.trans equiv_iff_HasFiniteRange (Iff.symm ker-CoFg_iff_HasFiniteRange))
+
+        pub equiv_of_EqOn_of_IsNoetherian :
+            {u v : V →ₗ⟨ K ⟩ V₂} (A : Submodule K V) ⦃noeKV : IsNoetherian K (V ⧸ A)⦄
+            (eq_on_a : EqOn ⟦ u ⟧ ⟦ v ⟧ ⟦ A ⟧)
+            → u ≈ v
+        unfolding DFunLike.coe Set SetLike.coe ◌∈ᵖ◌
+        equiv_of_EqOn_of_IsNoetherian A eq_on_a =
+            let h = le-eq_locus.1 eq_on_a in
+            equiv_iff_IsNoetherian-quotient-eq_locus.1 (
+              IsNoetherian.of_surjective (Submodule.map_q A _ id h) (
+                Submodule.range-map_q A _ _ h
+                ∙ ap (Submodule.map (Submodule.mk_q _)) range-id
+                ∙ Submodule.map-top _
+                ∙ Submodule.range-mk_q _))
+
+        pub equiv_of_EqOn-CoFg :
+            ⦃nrK : IsNoetherianRing K⦄ {u v : V →ₗ⟨ K ⟩ V₂} {A : Submodule K V}
+            (A_coFG : Submodule.CoFg A) (eq_on_a : EqOn ⟦ u ⟧ ⟦ v ⟧ ⟦ A ⟧)
+            → u ≈ v
+        equiv_of_EqOn-CoFg A_coFG eq_on_a =
+            equiv_iff_eq_locus-CoFg.1 (Submodule.CoFg.of_le (le-eq_locus.1 eq_on_a) A_coFG)
+
+      mod _ {μ ν} {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄
+          ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+          ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ where
+        pub equiv-comp_right :
+            {u : V →ₗ⟨ K ⟩ V₂} {v v' : V₂ →ₗ⟨ K ⟩ V₃} (h' : v ≈ v') → v ∘ₗ u ≈ v' ∘ₗ u
+        unfolding DFunLike.coe
+        equiv-comp_right {u} h' =
+            equiv_iff_HasNoetherianRange.1
+              (HasNoetherianRange.comp_right (equiv_iff_HasNoetherianRange.0 h') u)
+
+        pub equiv-comp_left :
+            {u v : V →ₗ⟨ K ⟩ V₂} {u' : V₂ →ₗ⟨ K ⟩ V₃} (h : u ≈ v) → u' ∘ₗ u ≈ u' ∘ₗ v
+        equiv-comp_left {u} {v} {u'} h = equiv_iff_HasNoetherianRange.1 (
+            rw (← comp-sub v u u')
+              (HasNoetherianRange.comp_left (equiv_iff_HasNoetherianRange.0 h) u'))
+
+        pub equiv-comp : {u v : V →ₗ⟨ K ⟩ V₂} {u' v' : V₂ →ₗ⟨ K ⟩ V₃} (h : u ≈ v) (h' : u' ≈ v')
+            → u' ∘ₗ u ≈ v' ∘ₗ v
+        equiv-comp {u} {v} {u'} h h' = dec (
+            GCongr.rel_imp_rel {α = V →ₗ⟨ K ⟩ V₃}
+              ⦃transαr = IsPreorder-to_is_trans
+                ⦃i = IsEquiv-to_is_preorder ⦃i = Quotient.is_equiv_equiv⦄⦄⦄
+              (enc (Setoid.refl (u' ∘ₗ u))) (enc (equiv-comp_right {u = v} h'))
+              (enc (equiv-comp_left {u' = u'} h)))
+
+      mod _ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {S T : Submodule K V} where
+        pub projection-equiv-zero_iff_IsNoetherian :
+            (hST : IsCompl S T) → Submodule.projection S T hST ≈ 𝟘 ↔ IsNoetherian K (↥ S)
+        projection-equiv-zero_iff_IsNoetherian hST = Iff.trans equiv-zero_iff_HasNoetherianRange (
+            subst (λ s. HasNoetherianRange (Submodule.projection S T hST) ↔ IsNoetherian K (↥ s))
+              (Submodule.range-projection hST) HasNoetherianRange.iff_range)
+
+        pub projection-equiv-zero :
+            ⦃noeKV : IsNoetherian K (↥ S)⦄ (hST : IsCompl S T) → Submodule.projection S T hST ≈ 𝟘
+        projection-equiv-zero ⦃noeKV⦄ hST = (projection-equiv-zero_iff_IsNoetherian hST).1 noeKV
+
+        pub projection-equiv-id_iff_IsNoetherian :
+            (hST : IsCompl S T) → Submodule.projection S T hST ≈ id ↔ IsNoetherian K (↥ T)
+        projection-equiv-id_iff_IsNoetherian hST = Iff.trans Setoid.comm (
+            Iff.trans equiv_iff_HasNoetherianRange (
+              subst (λ f. HasNoetherianRange f ↔ IsNoetherian K (↥ T))
+                (Submodule.projection-eq-id-sub-projection hST)
+                (subst
+                  (λ s.
+                    HasNoetherianRange (Submodule.projection T S (IsCompl.symm hST))
+                    ↔ IsNoetherian K (↥ s))
+                  (Submodule.range-projection (IsCompl.symm hST)) HasNoetherianRange.iff_range)))
+
+        pub projection-equiv-id :
+            ⦃noeKV : IsNoetherian K (↥ T)⦄ (hST : IsCompl S T) → Submodule.projection S T hST ≈ id
+        projection-equiv-id ⦃noeKV⦄ hST = (projection-equiv-id_iff_IsNoetherian hST).1 noeKV
+
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
+    mod _ {κ μ} {V : Type κ} {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ (u : V →ₗ⟨ K ⟩ V₂)
+        (v : V₂ →ₗ⟨ K ⟩ V) where
+      unfoldable pub IsLeftQuasiInverseᵖ : Ω
+      IsLeftQuasiInverseᵖ = u ∘ₗ v ≈ᵖ id
+
+      -- `u` is a **left quasi-inverse** to `v` if `u ∘ₗ v ≈ id` modulo
+      -- linear maps with noetherian ranges. Recall that if the scalar ring is noetherian
+      -- (e.g a field), then "noetherian range" can be replaced by "finitely generated range".
+      abbrev pub IsLeftQuasiInverse : Type 0
+      IsLeftQuasiInverse = El IsLeftQuasiInverseᵖ
+
+    mod _ {κ μ} {V₂ : Type κ} {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ (u : V₃ →ₗ⟨ K ⟩ V₂) (v : V₂ →ₗ⟨ K ⟩ V₃) where
+      unfoldable pub IsRightQuasiInverseᵖ : Ω
+      IsRightQuasiInverseᵖ = v ∘ₗ u ≈ᵖ id
+
+      -- `u` is a **right quasi-inverse** to `v` if `v ∘ₗ u ≈ id` modulo
+      -- linear maps with noetherian ranges. Recall that if the scalar ring is noetherian
+      -- (e.g a field), then "noetherian range" can be replaced by "finitely generated range".
+      abbrev pub IsRightQuasiInverse : Type 0
+      IsRightQuasiInverse = El IsRightQuasiInverseᵖ
+
+    mod _ {κ μ} {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ (u : V₃ →ₗ⟨ K ⟩ V₂) (v : V₂ →ₗ⟨ K ⟩ V₃) where
+      unfoldable pub IsQuasiInverseᵖ : Ω
+      IsQuasiInverseᵖ = code_of (IsLeftQuasiInverse u v × IsRightQuasiInverse u v)
+
+      -- `u` is a **quasi-inverse** to `v` if `u ∘ₗ v ≈ id` and `v ∘ₗ u ≈ id` modulo
+      -- linear maps with noetherian ranges. Recall that if the scalar ring is noetherian
+      -- (e.g a field), then "noetherian range" can be replaced by "finitely generated range".
+      abbrev pub IsQuasiInverse : Type 0
+      IsQuasiInverse = El IsQuasiInverseᵖ
+
+  pub mod IsLeftQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ}
+        ⦃cV₂ : Coded V₂⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V} where
+      pub fold : (h : u ∘ₗ v ≈ id) → IsLeftQuasiInverse u v
+      unfolding IsLeftQuasiInverseᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : IsLeftQuasiInverse u v) → u ∘ₗ v ≈ id
+      unfolding IsLeftQuasiInverseᵖ
+      «unfold» h = dec h
+
+  pub mod IsRightQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+        ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} where
+      pub fold : (h : v ∘ₗ u ≈ id) → IsRightQuasiInverse u v
+      unfolding IsRightQuasiInverseᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : IsRightQuasiInverse u v) → v ∘ₗ u ≈ id
+      unfolding IsRightQuasiInverseᵖ
+      «unfold» h = dec h
+
+  pub mod IsQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+        ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} where
+      pub fold : (h : IsLeftQuasiInverse u v × IsRightQuasiInverse u v) → IsQuasiInverse u v
+      unfolding IsQuasiInverseᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : IsQuasiInverse u v) → IsLeftQuasiInverse u v × IsRightQuasiInverse u v
+      unfolding IsQuasiInverseᵖ
+      «unfold» h = out_and h
+
+  pub mod IsLeftQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+        ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} where
+      pub iff_IsRightQuasiInverse-swap : IsLeftQuasiInverse u v ↔ IsRightQuasiInverse v u
+      unfolding IsLeftQuasiInverseᵖ IsRightQuasiInverseᵖ
+      iff_IsRightQuasiInverse-swap = Iff.rfl
+
+      pub is_right_quasi_inverse : IsLeftQuasiInverse u v → IsRightQuasiInverse v u
+      unfolding IsLeftQuasiInverseᵖ IsRightQuasiInverseᵖ
+      is_right_quasi_inverse h = search iff_IsRightQuasiInverse-swap
+
+  pub mod IsRightQuasiInverse where
+    pub is_left_quasi_inverse {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄
+        ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃}
+        → IsRightQuasiInverse v u
+        → IsLeftQuasiInverse u v
+    unfolding IsLeftQuasiInverseᵖ IsRightQuasiInverseᵖ
+    is_left_quasi_inverse h = search IsLeftQuasiInverse.iff_IsRightQuasiInverse-swap
+
+  pub mod IsLeftQuasiInverse where
+    pub equiv {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄
+        ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} (h : IsLeftQuasiInverse u v)
+        → u ∘ₗ v ≈ id
+    unfolding IsLeftQuasiInverseᵖ
+    equiv h = search
+
+  pub mod IsRightQuasiInverse where
+    pub equiv {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄
+        ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} (h : IsRightQuasiInverse u v)
+        → v ∘ₗ u ≈ id
+    unfolding IsRightQuasiInverseᵖ
+    equiv h = search
+
+pub from LinearMap.FiniteRangeSetoid use setoid as LinearMap-FiniteRangeSetoid-setoid
+
+pub mod LinearEquiv where
+  pub is_quasi_inverse {ℓ κ μ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+      ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄
+      ⦃modKV₂ : Module K V₂⦄ (e : V ≃ₗ⟨ K ⟩ V₂)
+      → LinearMap.IsQuasiInverse (symm e).to_linear_map e.to_linear_map
+  unfolding refl trans LinearMap.IsLeftQuasiInverseᵖ LinearMap.IsRightQuasiInverseᵖ
+  is_quasi_inverse e =
+      LinearMap.IsQuasiInverse.fold
+        (enc
+            (subst (λ f. f.to_linear_map ≈ LinearMap.id) (sym (self_trans_symm e)) (Setoid.refl _)),
+          enc
+            (subst (λ f. f.to_linear_map ≈ LinearMap.id) (sym (symm_trans_self e)) (Setoid.refl _)))
 
 pub mod LinearMap where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₁ : Type ν} ⦃cM₁ : Coded M₁⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM : Module R M⦄ ⦃modRM₁ : Module R M₁⦄ ⦃sS : Semiring S⦄
-      ⦃modRS : Module R S⦄ ⦃modSM : Module S M⦄ ⦃stR : IsScalarTower R S M⦄ where
-    -- When `f` is an `R`-linear map taking values in `S`, then `λ b. f b • x` is an `R`-linear
-    -- map.
-    unfoldable pub smul_right : (f : M₁ →ₗ⟨ R ⟩ S) (x : M) → M₁ →ₗ⟨ R ⟩ M
-    smul_right f x = record {
-      to_add_hom = record {
-        to_fun = λ b. ⟦ f ⟧ b • x;
-        map_add'' = λ _ _. rw (map-add, add-smul {R = S} {M = M}) in_refl;
-      };
-      map_smul'' =
-          unfold DFunLike.coe in
-          in_all₂ λ b y.
-            rw (RingHom.id_apply b,
-                map-smul
-                  ⦃mahF = (semilinear_map_class {M = M₁} {M₃ = S}
-                    {σ = RingHom.id R}).to_mul_action_semi_hom_class⦄
-                  f b y,
-                smul_assoc)
-              in_refl;
-    }
+  pub mod IsQuasiInverse where
+    pub symm {ℓ κ μ} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄
+        ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V₃ →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} (h : IsQuasiInverse u v)
+        → IsQuasiInverse v u
+    unfolding IsLeftQuasiInverseᵖ IsQuasiInverseᵖ IsRightQuasiInverseᵖ
+    symm h = in_and (out_and h).1 (out_and h).0
 
-    pub coe-smul_right : (f : M₁ →ₗ⟨ R ⟩ S) (x : M) → ⟦ smul_right f x ⟧ ≡ λ c. ⟦ f ⟧ c • x
-    unfolding DFunLike.coe smul_right
-    coe-smul_right f x = refl
+  pub mod IsLeftQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+        ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u u' : V₃ →ₗ⟨ K ⟩ V₂}
+        {v v' : V₂ →ₗ⟨ K ⟩ V₃} where
+      pub congr :
+          (h : IsLeftQuasiInverse u v) (hu : u' ≈ u) (hv : v' ≈ v) → IsLeftQuasiInverse u' v'
+      unfolding IsLeftQuasiInverseᵖ
+      congr h hu hv =
+          (Setoid.trans
+            (Setoid.trans (FiniteRangeSetoid.equiv-comp_right hu)
+              (FiniteRangeSetoid.equiv-comp_left hv))
+            (equiv h)).out
 
-    pub smul_right_apply : (f : M₁ →ₗ⟨ R ⟩ S) (x : M) (c : M₁) → ⟦ smul_right f x ⟧ c ≡ ⟦ f ⟧ c • x
-    unfolding DFunLike.coe smul_right
-    smul_right_apply f x c = refl
+      pub congr-gcongr :
+          (hu : u' ≈ u) (hv : v' ≈ v) (h : IsLeftQuasiInverse u v) → IsLeftQuasiInverse u' v'
+      congr-gcongr hu hv h = congr h hu hv
 
-    pub smul_right-zero : (f : M₁ →ₗ⟨ R ⟩ S) → smul_right f 𝟘 ≡ 𝟘
-    unfolding DFunLike.coe smul_right
-    smul_right-zero f = ext λ x. smul-zero (⟦ f ⟧ x)
+  pub mod IsRightQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+        ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u u' : V₃ →ₗ⟨ K ⟩ V₂}
+        {v v' : V₂ →ₗ⟨ K ⟩ V₃} where
+      pub congr :
+          (h : IsRightQuasiInverse u v) (hu : u' ≈ u) (hv : v' ≈ v) → IsRightQuasiInverse u' v'
+      congr h hu hv = search (IsLeftQuasiInverse.is_right_quasi_inverse, is_left_quasi_inverse,
+          IsLeftQuasiInverse.congr)
 
-    pub zero-smul_right : (x : M) → smul_right 𝟘 x ≡ 𝟘
-    unfolding DFunLike.coe smul_right
-    zero-smul_right x = search (ext, zero-smul)
+      pub congr-gcongr :
+          (hu : u' ≈ u) (hv : v' ≈ v) (h : IsRightQuasiInverse u v) → IsRightQuasiInverse u' v'
+      congr-gcongr hu hv h = congr h hu hv
 
-    pub smul_right_apply_eq-zero_iff :
-        ⦃domS : IsDomain S⦄ ⦃tfSM : Module.IsTorsionFree S M⦄ {f : M₁ →ₗ⟨ R ⟩ S} {x : M}
-        → smul_right f x ≡ 𝟘 ↔ f ≡ 𝟘 ∨₁ x ≡ 𝟘
-    unfolding DFunLike.coe smul_right
-    smul_right_apply_eq-zero_iff {x} =
-        (λ h. by_em (x ≡ 𝟘) or_inr λ nx. or_inl (
-            (DFunLike.ext_iff {β = λ _. S}).1 λ m.
-              or_elim (smul-eq-zero.0 ((DFunLike.ext_iff {α = M₁}).0 h m)) (λ a. a)
-                λ e. absurd (nx e)),
-          λ h. DFunLike.ext_iff.1 λ m.
-            smul-eq-zero.1
-              (Or.imp (λ hf. (DFunLike.ext_iff {α = M₁} {β = λ _. S}).0 hf m) (λ hx. hx) h))
+  pub mod IsQuasiInverse where
+    mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+        ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u u' : V₃ →ₗ⟨ K ⟩ V₂}
+        {v v' : V₂ →ₗ⟨ K ⟩ V₃} where
+      pub congr : (h : IsQuasiInverse u v) (hu : u' ≈ u) (hv : v' ≈ v) → IsQuasiInverse u' v'
+      congr h hu hv = fold (IsLeftQuasiInverse.congr («unfold» h).0 hu hv,
+          IsRightQuasiInverse.congr («unfold» h).1 hu hv)
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modSM₂ : Module S M₂⦄ ⦃scR : SMulCommClass R S M₂⦄ where
-    -- Applying a linear map at `v : M`, seen as `S`-linear map from `M →ₗ⟨ R ⟩ M₂` to `M₂`.
-    --
-    -- See `LinearMap.applyₗ` for a version where `S ≡ R`.
-    unfoldable pub applyₗ' : M →+ (M →ₗ⟨ R ⟩ M₂) →ₗ⟨ S ⟩ M₂
-    applyₗ' = record {
-      to_zero_hom = record {
-        to_fun = λ v. record {
-          to_add_hom = record { to_fun = λ f. ⟦ f ⟧ v; map_add'' = λ f g. in_eq (add_apply f g v) };
-          map_smul'' = unfold DFunLike.coe in in_all₂ λ x f. in_eq (smul_apply x f v);
-        };
-        map_zero'' = unfold DFunLike.coe in in_eq (ext map-zero);
-      };
-      map_add'' = unfold DFunLike.coe in λ x y. in_eq (ext λ f. map-add f x y);
-    }
+      pub congr-gcongr : (hu : u' ≈ u) (hv : v' ≈ v) (h : IsQuasiInverse u v) → IsQuasiInverse u' v'
+      congr-gcongr hu hv h = congr h hu hv
 
-    pub applyₗ'_apply_apply : (v : M) (f : M →ₗ⟨ R ⟩ M₂) → ⟦ ⟦ applyₗ' ⟧ v ⟧ f ≡ ⟦ f ⟧ v
-    unfolding DFunLike.coe applyₗ'
-    applyₗ'_apply_apply v f = refl
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ}
+      ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+      ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u u' : V₃ →ₗ⟨ K ⟩ V₂} {v v' : V₂ →ₗ⟨ K ⟩ V₃}
+      (hu : u' ≈ u) (hv : v' ≈ v) where
+    pub is_left_quasi_inverse_congr : IsLeftQuasiInverse u v ↔ IsLeftQuasiInverse u' v'
+    is_left_quasi_inverse_congr = search (Setoid.symm, IsLeftQuasiInverse.congr)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ (S : Type ℓ₂) ⦃cS : Coded S⦄ {M : Type ℓ₃}
-      ⦃cM : Coded M⦄ {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modSM₁ : Module S M₁⦄ ⦃modSM₂ : Module S M₂⦄ ⦃scR : SMulCommClass R S M₁⦄
-      ⦃scR' : SMulCommClass R S M₂⦄ ⦃csmM₁ : CompatibleSMul M₁ M₂ S R⦄ (f : M₁ →ₗ⟨ R ⟩ M₂) where
-    -- Composition by `f : M₂ → M₃` is a linear map from the space of linear maps `M → M₂`
-    -- to the space of linear maps `M → M₃`.
-    unfoldable pub comp_right : (M →ₗ⟨ R ⟩ M₁) →ₗ⟨ S ⟩ M →ₗ⟨ R ⟩ M₂
-    comp_right = record {
-      to_add_hom = record {
-        to_fun = f ∘ₗ◌;
-        map_add'' =
-            unfold DFunLike.coe in
-            λ x x'. in_eq (ext λ x''. Root.map-add f (⟦ x ⟧ x'') (⟦ x' ⟧ x''));
-      };
-      map_smul'' =
-          unfold DFunLike.coe in
-          enc {P = (x : S) (x' : M →ₗ⟨ R ⟩ M₁) → f ∘ₗ (x • x') ≐ ⟦ RingHom.id S ⟧ x • f ∘ₗ x'}
-            λ x x'. in_eq (ext λ x''. map-smul_of_tower f x (⟦ x' ⟧ x''));
-    }
+    pub is_right_quasi_inverse_congr : IsRightQuasiInverse u v ↔ IsRightQuasiInverse u' v'
+    is_right_quasi_inverse_congr = search (Setoid.symm, IsRightQuasiInverse.congr)
 
-    pub comp_right_apply : (g : M →ₗ⟨ R ⟩ M₁) → ⟦ comp_right ⟧ g ≡ f ∘ₗ g
-    unfolding DFunLike.coe comp_right
-    comp_right_apply g = refl
+    pub is_quasi_inverse_congr : IsQuasiInverse u v ↔ IsQuasiInverse u' v'
+    is_quasi_inverse_congr = (λ h. IsQuasiInverse.congr h hu hv,
+        λ h. IsQuasiInverse.congr h (Setoid.symm hu) (Setoid.symm hv))
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-      ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄ where
-    -- Applying a linear map at `v : M`, seen as a linear map from `M →ₗ⟨ R ⟩ M₂` to `M₂`.
-    -- See also `applyₗ'` for a version that works with two different semirings.
-    --
-    -- This is the `LinearMap` version of `AddMonoidHom.eval`.
-    unfoldable pub applyₗ : M →ₗ⟨ R ⟩ (M →ₗ⟨ R ⟩ M₂) →ₗ⟨ R ⟩ M₂
-    applyₗ = record {
-      to_add_hom = record {
-        to_fun = λ v. record {
-          to_add_hom = record { to_fun = λ f. ⟦ f ⟧ v; map_add'' = λ f g. in_eq (add_apply f g v) };
-          map_smul'' = in_all₂ λ m f. in_eq (rw RingHom.id_apply (smul_apply m f v));
-        };
-        map_add'' = unfold DFunLike.coe in λ x y. in_eq (ext λ f. map-add f x y);
-      };
-      map_smul'' =
-          unfold DFunLike.coe in
-          in_all₂ λ m x. in_eq (
-            ext λ f.
-              map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f
-                m x);
-    }
+  pub mod IsQuasiInverse where
+    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
+      pub equiv_of_left {κ μ} :
+          {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄
+          ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+          ⦃modKV₃ : Module K V₃⦄ {u u' : V₃ →ₗ⟨ K ⟩ V₂} {v v' : V₂ →ₗ⟨ K ⟩ V₃}
+          (h : IsQuasiInverse u v) (h' : IsQuasiInverse u' v') (hu : u ≈ u')
+          → v ≈ v'
+      unfolding DFunLike.coe
+      equiv_of_left {v} {v'} h h' hu =
+          Setoid.trans
+            (Setoid.trans
+              (FiniteRangeSetoid.equiv-comp_left {u' = v}
+                (Setoid.symm (IsLeftQuasiInverse.equiv («unfold» h').0)))
+              (FiniteRangeSetoid.equiv-comp_left {u' = v}
+                (FiniteRangeSetoid.equiv-comp_right {u = v'} (Setoid.symm hu))))
+            (FiniteRangeSetoid.equiv-comp_right {u = v'} (IsRightQuasiInverse.equiv («unfold» h).1))
 
-    pub applyₗ_apply_apply : (v : M) (f : M →ₗ⟨ R ⟩ M₂) → ⟦ applyₗ ⟧₂ v f ≡ ⟦ f ⟧ v
-    unfolding DFunLike.coe applyₗ
-    applyₗ_apply_apply v f = refl
+      pub equiv_of_right {κ μ} :
+          {V₂ : Type κ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type μ} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄
+          ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+          ⦃modKV₃ : Module K V₃⦄ {u u' : V₃ →ₗ⟨ K ⟩ V₂} {v v' : V₂ →ₗ⟨ K ⟩ V₃}
+          (h : IsQuasiInverse u v) (h' : IsQuasiInverse u' v') (hv : v ≈ v')
+          → u ≈ u'
+      equiv_of_right h h' hv = search (equiv_of_left, symm)
 
-    -- The family of linear maps `M₂ → M` parameterized by `f ∈ M₂ → R`, `x ∈ M`, is linear in `f`,
-    -- `x`.
-    --
-    -- This is also known as a rank-one operator.
-    -- See `ContinuousLinearMap.smul_right_l` for the continuous version of this, and see
-    -- `InnerProductSpace.rank_one` for the rank-one operator on Hilbert spaces.
-    unfoldable pub smul_rightₗ : (M₂ →ₗ⟨ R ⟩ R) →ₗ⟨ R ⟩ M →ₗ⟨ R ⟩ M₂ →ₗ⟨ R ⟩ M
-    unfolding DFunLike.coe smul_right
-    smul_rightₗ = record {
-      to_add_hom = record {
-        to_fun = λ f. record {
-          to_add_hom = record {
-            to_fun = smul_right f;
-            map_add'' = λ m m'. in_eq (ext λ x. smul-add (⟦ f ⟧ x) m m');
-          };
-          map_smul'' = in_all₂ λ c m. in_eq (ext λ x. smul_comm (⟦ f ⟧ x) c m);
-        };
-        map_add'' = λ f f'. in_eq (ext λ x. ext λ y. add-smul (⟦ f ⟧ y) (⟦ f' ⟧ y) x);
-      };
-      map_smul'' = in_all₂ λ c f. in_eq (ext λ x. ext λ y. mul-smul c (⟦ f ⟧ y) x);
-    }
+  pub mod IsLeftQuasiInverse where
+    -- Left quasi-inverses compose in the opposite order.
+    pub comp {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} {u' : V₂ →ₗ⟨ K ⟩ V}
+        {v' : V₃ →ₗ⟨ K ⟩ V₂} (hu : IsLeftQuasiInverse u' u) (hv : IsLeftQuasiInverse v' v)
+        → IsLeftQuasiInverse (u' ∘ₗ v') (v ∘ₗ u)
+    unfolding DFunLike.coe IsLeftQuasiInverseᵖ
+    comp {u} {u'} {v'} hu hv =
+        (Setoid.trans
+          (FiniteRangeSetoid.equiv-comp_left {u' = u'}
+            (FiniteRangeSetoid.equiv-comp_right {u = u} (equiv {u = v'} hv)))
+          (equiv {u = u'} hu)).out
 
-    pub smul_rightₗ_apply : (f : M₂ →ₗ⟨ R ⟩ R) (x : M) → ⟦ smul_rightₗ ⟧₂ f x ≡ smul_right f x
-    unfolding DFunLike.coe smul_right smul_rightₗ
-    smul_rightₗ_apply f x = refl
+  pub mod IsRightQuasiInverse where
+    -- Right quasi-inverses compose in the opposite order.
+    pub comp {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} {u' : V₂ →ₗ⟨ K ⟩ V}
+        {v' : V₃ →ₗ⟨ K ⟩ V₂} (hu : IsRightQuasiInverse u' u) (hv : IsRightQuasiInverse v' v)
+        → IsRightQuasiInverse (u' ∘ₗ v') (v ∘ₗ u)
+    comp hu hv =
+        search (IsLeftQuasiInverse.is_right_quasi_inverse, IsLeftQuasiInverse.comp,
+          is_left_quasi_inverse)
 
-    pub smul_rightₗ_apply_apply :
-        (f : M₂ →ₗ⟨ R ⟩ R) (x : M) (y : M₂) → ⟦ ⟦ smul_rightₗ ⟧ f ⟧₂ x y ≡ ⟦ f ⟧ y • x
-    unfolding DFunLike.coe smul_right smul_rightₗ
-    smul_rightₗ_apply_apply f x y = refl
+  pub mod IsQuasiInverse where
+    -- Quasi-inverses compose in the opposite order.
+    pub comp {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} {u' : V₂ →ₗ⟨ K ⟩ V}
+        {v' : V₃ →ₗ⟨ K ⟩ V₂} (hu : IsQuasiInverse u' u) (hv : IsQuasiInverse v' v)
+        → IsQuasiInverse (u' ∘ₗ v') (v ∘ₗ u)
+    comp hu hv = fold (IsLeftQuasiInverse.comp («unfold» hu).0 («unfold» hv).0,
+        IsRightQuasiInverse.comp («unfold» hu).1 («unfold» hv).1)
 
-pub mod Module where
-  pub mod End where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : End R M) where
-      pub Commute-id_left : Commute LinearMap.id f
-      unfolding Commuteᵖ DFunLike.coe SemiconjByᵖ
-      Commute-id_left = in_eq (LinearMap.ext λ x. refl)
+  pub mod IsLeftQuasiInverse where
+    -- If `u'` is a right quasi-inverse of `u` and `w` is a left quasi-inverse of `v ∘ₗ u`,
+    -- then `u ∘ₗ w` is a left quasi-inverse of `v`.
+    pub of_comp_left {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} {u' : V₂ →ₗ⟨ K ⟩ V}
+        {w : V₃ →ₗ⟨ K ⟩ V} (hu : IsRightQuasiInverse u' u) (hw : IsLeftQuasiInverse w (v ∘ₗ u))
+        → IsLeftQuasiInverse (u ∘ₗ w) v
+    unfolding DFunLike.coe IsLeftQuasiInverseᵖ
+    of_comp_left {K} {V₂} {V₃} {u} {v} {u'} {w} hu hw =
+        let instance i = Quotient.is_equiv_equiv {α = V₂ →ₗ⟨ K ⟩ V₂} in
+        IsTrans.trans {r = ◌≈ᵖ◌} (((u ∘ₗ w) ∘ₗ v) ∘ₗ id) (u ∘ₗ id ∘ₗ u') id
+          (IsTrans.trans {r = ◌≈ᵖ◌} (((u ∘ₗ w) ∘ₗ v) ∘ₗ id) (u ∘ₗ (w ∘ₗ v ∘ₗ u) ∘ₗ u')
+            (u ∘ₗ id ∘ₗ u')
+            (FiniteRangeSetoid.equiv-comp_left {u' = (u ∘ₗ w) ∘ₗ v}
+              (Setoid.symm (IsRightQuasiInverse.equiv hu))).out
+            (FiniteRangeSetoid.equiv-comp_left {u' = u}
+              (FiniteRangeSetoid.equiv-comp_right {u = u'} (equiv {u = w} hw))).out)
+          (IsRightQuasiInverse.equiv hu).out
 
-      pub Commute-id_right : Commute f LinearMap.id
-      unfolding Commuteᵖ DFunLike.coe SemiconjByᵖ
-      Commute-id_right = in_eq (LinearMap.ext λ x. refl)
+  pub mod IsQuasiInverse where
+    -- If `u'` is a quasi-inverse of `u` and `w` is a quasi-inverse of `v ∘ₗ u`, then
+    -- `u ∘ₗ w` is a quasi-inverse of `v`.
+    pub of_comp_left {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} {u' : V₂ →ₗ⟨ K ⟩ V}
+        {w : V₃ →ₗ⟨ K ⟩ V} (hu : IsQuasiInverse u' u) (hw : IsQuasiInverse w (v ∘ₗ u))
+        → IsQuasiInverse (u ∘ₗ w) v
+    unfolding DFunLike.coe IsRightQuasiInverseᵖ
+    of_comp_left {u} {u'} hu hw =
+        fold (IsLeftQuasiInverse.of_comp_left {u = u} {u' = u'} («unfold» hu).1 («unfold» hw).0,
+          («unfold» hw).1)
+
+  pub mod IsRightQuasiInverse where
+    -- If `v'` is a left quasi-inverse of `v` and `w` is a right quasi-inverse of `v ∘ₗ u`,
+    -- then `w ∘ₗ v` is a right quasi-inverse of `u`.
+    pub of_comp_right {ℓ κ μ ν} :
+        {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
+        ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃} {v' : V₃ →ₗ⟨ K ⟩ V₂}
+        {w : V₃ →ₗ⟨ K ⟩ V} (hv : IsLeftQuasiInverse v' v) (hw : IsRightQuasiInverse w (v ∘ₗ u))
+        → IsRightQuasiInverse (w ∘ₗ v) u
+    unfolding DFunLike.coe IsRightQuasiInverseᵖ
+    of_comp_right {u} {v} {v'} {w} hv hw =
+        IsTrans.trans {r = ◌≈ᵖ◌} _ (v' ∘ₗ id ∘ₗ v) _
+          (IsTrans.trans {r = ◌≈ᵖ◌} (id ∘ₗ u ∘ₗ w ∘ₗ v) (v' ∘ₗ ((v ∘ₗ u) ∘ₗ w) ∘ₗ v) _
+            (FiniteRangeSetoid.equiv-comp_right {u = u ∘ₗ w ∘ₗ v}
+              (Setoid.symm (IsLeftQuasiInverse.equiv hv))).out
+            (FiniteRangeSetoid.equiv-comp_left {u' = v'}
+              (FiniteRangeSetoid.equiv-comp_right {u = v} (equiv {u = w} {v = v ∘ₗ u} hw))).out)
+          (IsLeftQuasiInverse.equiv hv).out
+
+  pub mod IsQuasiInverse where
+    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ where
+      -- If `v'` is a quasi-inverse of `v` and `w` is a quasi-inverse of `v ∘ₗ u`, then
+      -- `w ∘ₗ v` is a quasi-inverse of `u`.
+      pub of_comp_right {μ ν} :
+          {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ν} ⦃cV₃ : Coded V₃⦄ ⦃rK : CommRing K⦄
+          ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modKV₂ : Module K V₂⦄
+          ⦃gV₃ : AddCommGroup V₃⦄ ⦃modKV₃ : Module K V₃⦄ {u : V →ₗ⟨ K ⟩ V₂} {v : V₂ →ₗ⟨ K ⟩ V₃}
+          {v' : V₃ →ₗ⟨ K ⟩ V₂} {w : V₃ →ₗ⟨ K ⟩ V} (hv : IsQuasiInverse v' v)
+          (hw : IsQuasiInverse w (v ∘ₗ u))
+          → IsQuasiInverse (w ∘ₗ v) u
+      unfolding DFunLike.coe IsLeftQuasiInverseᵖ
+      of_comp_right {v} {v'} hv hw = fold ((«unfold» hw).0,
+          IsRightQuasiInverse.of_comp_right {v = v} {v' = v'} («unfold» hv).0 («unfold» hw).1)
+
+      mod _ ⦃rK : CommRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {S T : Submodule K V} where
+        pub subtype-projection_onto_iff : (hST : IsCompl S T)
+            → IsQuasiInverse (Submodule.subtype S) (Submodule.projection_onto S T hST)
+              ↔ IsNoetherian K (↥ T)
+        unfolding AddAction.orbit_rel IsLeftQuasiInverseᵖ IsRightQuasiInverseᵖ Submodule.projection
+        subtype-projection_onto_iff hST =
+            (λ h.
+                (FiniteRangeSetoid.projection-equiv-id_iff_IsNoetherian hST).0 (dec («unfold» h).0),
+              λ n.
+                fold
+                  (((FiniteRangeSetoid.projection-equiv-id_iff_IsNoetherian hST).1 n).out, r.out))
+          where
+            r : HasEquiv.Equivˢ⁰ (Submodule.projection_onto S T hST ∘ₗ Submodule.subtype S) id
+            r =
+                subst (λ f. HasEquiv.Equivˢ⁰ f id)
+                  (sym (Submodule.projection_onto-comp-subtype hST)) (Setoid.refl id)
+
+        pub subtype-projection_onto : ⦃noeKV : IsNoetherian K (↥ T)⦄ (hST : IsCompl S T)
+            → IsQuasiInverse (Submodule.subtype S) (Submodule.projection_onto S T hST)
+        subtype-projection_onto ⦃noeKV⦄ hST = (subtype-projection_onto_iff hST).1 noeKV
 
 -- ── rulesets
-pub ruleset simps = (Module.End.of_nat_apply, RingEquiv.module_end_self_apply,
-    Module.End.smul_left_apply, LinearMap.applyₗ'_apply_apply, Module.End.int_cast_apply,
-    RingEquiv.module_end_self_op_symm_apply, LinearMap.smul_right_apply_eq-zero_iff,
-    LinearMap.smul_right-zero, LinearMap.comp_right_apply, Module.End.smul_left-eq,
-    DistribSMul.to_linear_map_apply, RingEquiv.module_end_self_op_apply, Module.End.nat_cast_apply,
-    Module.to_module_end_apply, LinearMap.applyₗ_apply_apply, Module.End.mul_apply,
-    Module.End.one_apply, DistribMulAction.to_module_end_apply, LinearMap.smul_rightₗ_apply,
-    LinearMap.coe-smul_right, Module.End.id-pow, RingEquiv.module_end_self_symm_apply,
-    LinearMap.zero-smul_right)
+pub ruleset simps = (LinearMap.HasNoetherianRange.add, LinearMap.HasNoetherianRange.zero,
+    LinearMap.HasNoetherianRange.smul, LinearMap.HasNoetherianRange.neg,
+    LinearMap.HasNoetherianRange.sub, LinearMap.HasFiniteRange.zero, LinearMap.HasFiniteRange.add,
+    LinearMap.HasFiniteRange.neg, LinearMap.HasFiniteRange.sub,
+    LinearMap.HasNoetherianRange.of_IsNoetherian_rng, LinearMap.ker-CoFg_iff_HasFiniteRange,
+    LinearMap.HasNoetherianRange.of_IsNoetherian_dom, LinearMap.HasFiniteRange.of_IsNoetherian_rng,
+    LinearMap.HasFiniteRange.of_Finite_dom, LinearMap.HasFiniteRange.smul)
+
+pub ruleset gcongr = (LinearMap.FiniteRangeSetoid.equiv-comp_right,
+    LinearMap.FiniteRangeSetoid.equiv-comp_left, LinearMap.is_left_quasi_inverse_congr,
+    LinearMap.IsLeftQuasiInverse.congr-gcongr, LinearMap.IsRightQuasiInverse.congr-gcongr,
+    LinearMap.IsQuasiInverse.congr-gcongr)

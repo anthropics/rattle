@@ -2,380 +2,247 @@
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Paul Reichert
 -- Modified by Anthropic, 2026-12-13
---
--- This module provides utilities for the creation of order-related class instances.
 
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use Std-LawfulEqCmp-encodes, Std-OrientedCmp-encodes
 from mathlib.Base.Data use Bool-coded
-from mathlib.Core.Classical use classical, not-not
-from mathlib.Core.Core use imp_not_selfᵖ
-from mathlib.Core.Prelude use
-    BEq, DecidableLe, Or-decidable, Trans, Trans-trans, if◌then◌else◌, ◌==◌
-from mathlib.Core.PropLemmas use not-orᵖ
-use mathlib.Core.PropLemmas.Decidable
-from mathlib.Core.SimpLemmas use iff_and_self
+from mathlib.Core.Data.Ord.Basic use Ord, Ord-compare, Ordering-coded, Ordering-decidable_eq
+from mathlib.Core.Prelude use BEq, Decidable, DecidableLe, DecidableLt, decide, dite, ◌==◌
+use mathlib.Core.Prelude.Decidable
+from mathlib.Core.PropLemmas use decide-eq-true_iff
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Le, Lt, Max, Min, SameCode-refl, dec, dec_iff, decode,
-    enc_iff, in_eq, in_or, or_elim, out_not, recode, true, via, via_iff, ×_encodes, Π_encodes, Ω,
-    ∨_encodes, ≡_encodes, ⊥_encodes, ¬ᵖ◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
-use std.Logic.Or
+    Bool, Coded, El, El-coded, El-encodes, Falseᵖ, Le, Lt, Ordering, Trueᵖ, ap, dec, enc, eqv,
+    false, iff_by, in_eq, in_refl, in_true, out_eq, out_false, refl, subst, sym, true, via,
+    Π_encodes, Ω, →_encodes, ≡_encodes, ⊥_encodes, ◌<ᵖ◌, ◌<ᵖ⟬◌⟭◌, ◌<⟬◌⟭◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ◌≤⟬◌⟭◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Bool where
+  pub from mathlib.Base.Data.Bool use rec
+  pub from mathlib.Core.Data.Bool.Bool use false-eq-true
+mod Ordering where
+  pub from mathlib.Base.Std.Types.Ordering use eq, gt, lt
+  pub from mathlib.Core.Data.Ord.Basic.Ordering use eq-eq_iff_is_le-and-is_ge, is_ge-eq-false
+  unfoldable pub from mathlib.Core.Data.Ord.Basic.Ordering use is_ge, is_le
 
 pub mod Std where
-  pub from mathlib.Core.Core.Std use Antisymm, Asymm, Refl, Total, Trichotomous
-  pub from mathlib.Core.Data.Order.Classes.Std use
-      IsLinearOrder, IsLinearPreorder, IsPartialOrder, IsPreorder, LawfulOrderBEq, LawfulOrderInf,
-      LawfulOrderLt, LawfulOrderMax, LawfulOrderMin, LawfulOrderSup, MaxEqOr, MinEqOr
-  pub from mathlib.Core.Data.Order.Classes.Std.IsLinearPreorder use
-      le_total as IsLinearPreorder-le_total
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std use LawfulEqOrd
+  pub from mathlib.Core.Data.Order.Classes.Std use LawfulOrderBEq, LawfulOrderLt
+  pub from mathlib.Core.Data.Order.ClassesExtra.Std use LawfulOrderOrd
+  pub from mathlib.Core.Data.Order.Ord.Std use OrientedOrd
 
-  pub mod Antisymm where
-    pub from mathlib.Core.Core.Std.Antisymm use antisymm
-
-  pub mod Asymm where
-    pub from mathlib.Core.Core.Std.Asymm use asymm
-
-  pub mod IsLinearOrder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearOrder use mk
-
-  pub mod IsLinearPreorder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearPreorder use intro
-
-  pub mod IsPartialOrder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsPartialOrder use mk
-
-  pub mod IsPreorder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsPreorder use mk
+  pub mod LawfulEqCmp where
+    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.LawfulEqCmp use compare-eq_iff_eq
 
   pub mod LawfulOrderBEq where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderBEq use mk
-
-  pub mod LawfulOrderInf where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderInf use mk
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderBEq use beq_iff_le-and-ge, mk
 
   pub mod LawfulOrderLt where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLt use mk
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLt use lt_iff, mk
 
-  pub mod LawfulOrderSup where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderSup use mk
+  pub mod LawfulOrderOrd where
+    pub from mathlib.Core.Data.Order.ClassesExtra.Std.LawfulOrderOrd use
+        is_ge-compare, is_le-compare, is_le-compare-eq-falseᵖ, is_le-compareᵖ
 
-  pub mod MaxEqOr where
-    pub from mathlib.Core.Data.Order.Classes.Std.MaxEqOr use intro, mk
-
-  pub mod MinEqOr where
-    pub from mathlib.Core.Data.Order.Classes.Std.MinEqOr use intro, mk
-
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
-
-  pub mod Total where
-    pub from mathlib.Core.Core.Std.Total use total
-
-  pub mod Trichotomous where
-    pub from mathlib.Core.Core.Std.Trichotomous use trichotomous
-
-mod Root where
-  pub mod Or where
-    pub from mathlib.Core.Core.Or use symm
-    pub from mathlib.Core.Prelude.Or use decidable
-
-pub mod Min where
-  -- Creates a `Min α` instance from `Le α` and `DecidableLe α` so that `min a b` is either `a` or
-  -- `b`, preferring `a` over `b` when in doubt.
-  --
-  -- Has a `Std.LawfulOrderLeftLeaningMin α` instance.
-  abbrev pub left_leaning_of_le {ℓ} : (α : Type ℓ) ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ → Min α
-  left_leaning_of_le α = record { min = λ a b. if a ≤ᵖ b then a else b }
-
-pub mod Max where
-  -- Creates a `Max α` instance from `Le α` and `DecidableLe α` so that `max a b` is either `a` or
-  -- `b`, preferring `a` over `b` when in doubt.
-  --
-  -- Has a `Std.LawfulOrderLeftLeaningMax α` instance.
-  abbrev pub left_leaning_of_le {ℓ} : (α : Type ℓ) ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ → Max α
-  left_leaning_of_le α = record { max = λ a b. if b ≤ᵖ a then a else b }
-
-pub mod Std where
-  instance pub has_refl {ℓ} : {α : Type ℓ} {r : α → α → Ω} ⦃totalr : Total r⦄ → Refl r
-  has_refl {r} ⦃totalr⦄ =
-      Refl.mk
-        λ a. let h : El (r a a) ∨₁ El (r a a) = dec (totalr.total' a a) in or_elim h (λ h. h) λ h. h
-
-  pub mod IsPreorder where
-    -- If an `Le α` instance is reflexive and transitive, then it represents a preorder.
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (le_refl : Refl λ (x₁ x₂ : α). x₁ ≤ᵖ x₂)
-        (le_trans : Trans (λ (x₁ x₂ : α). x₁ ≤ x₂) (λ (x₁ x₂ : α). x₁ ≤ x₂) ◌≤◌)
-        → IsPreorder α
-    of_le le_refl le_trans = mk (λ a. le_refl.refl' a) λ a b c h k. le_trans.trans a b c h k
-
-  pub mod IsLinearPreorder where
-    -- If an `Le α` instance is transitive and total, then it represents a linear preorder.
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄
-        (le_trans : Trans (λ (x₁ x₂ : α). x₁ ≤ x₂) (λ (x₁ x₂ : α). x₁ ≤ x₂) ◌≤◌)
-        (le_total : Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂)
-        → IsLinearPreorder α
-    of_le le_trans le_total =
-        intro ⦃to_is_preorder = IsPreorder.of_le (has_refl ⦃totalr = le_total⦄) le_trans⦄
-          λ a b. Or.imp (λ h. h) (λ h. h) (Total.total ⦃i = le_total⦄ a b)
-
-  pub mod IsPartialOrder where
-    -- If an `Le α` is reflexive, antisymmetric and transitive, then it represents a partial order.
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (le_refl : Refl λ (x₁ x₂ : α). x₁ ≤ᵖ x₂)
-        (le_antisymm : Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂)
-        (le_trans : Trans (λ (x₁ x₂ : α). x₁ ≤ x₂) (λ (x₁ x₂ : α). x₁ ≤ x₂) ◌≤◌)
-        → IsPartialOrder α
-    of_le le_refl le_antisymm le_trans =
-        let h = IsPreorder.of_le le_refl le_trans in
-        record { to_is_preorder = h; le_antisymm' = recode (Antisymm.antisymm ⦃i = le_antisymm⦄) }
-
-  pub mod IsLinearOrder where
-    -- If an `Le α` instance is antisymmetric, transitive and total, then it represents a linear
-    -- order.
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (le_antisymm : Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂)
-        (le_trans : Trans (λ (x₁ x₂ : α). x₁ ≤ x₂) (λ (x₁ x₂ : α). x₁ ≤ x₂) ◌≤◌)
-        (le_total : Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂)
-        → IsLinearOrder α
-    of_le {α} le_antisymm le_trans le_total =
-        mk
-          ⦃to_is_partial_order = IsPartialOrder.mk ⦃to_is_preorder = lp.to_is_preorder⦄
-            le_antisymm.antisymm'⦄
-          lp.le_total'
-      where
-        lp : IsLinearPreorder α
-        lp = IsLinearPreorder.of_le le_trans le_total
-
-  pub mod LawfulOrderLt where
-    -- This lemma derives a `Std.LawfulOrderLt α` instance from a property involving an `Le α`
-    -- instance.
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ ⦃leα : Le α⦄
-        (lt_iff : (a b : α) → a < b ↔ a ≤ b × ¬ b ≤ a)
-        → LawfulOrderLt α
-    of_le lt_iff = mk lt_iff
-
-  pub mod LawfulOrderBEq where
-    -- This lemma derives a `Std.LawfulOrderBEq α` instance from a property involving an `Le α`
-    -- instance.
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃leα : Le α⦄
-        (beq_iff : (a b : α) → a == b ≡ true ↔ a ≤ b × b ≤ a)
-        → LawfulOrderBEq α
-    of_le beq_iff = mk λ a b. dec_iff (enc_iff (beq_iff a b))
-
-  pub mod LawfulOrderInf where
-    -- This lemma characterizes in terms of `Le α` when a `Min α` instance "behaves like an infimum
-    -- operator".
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃leα : Le α⦄
-        (le_min_iff : (a b c : α) → a ≤ b ⊓ c ↔ a ≤ b × a ≤ c)
-        → LawfulOrderInf α
-    of_le le_min_iff = mk le_min_iff
-
-  pub mod LawfulOrderMin where
-    -- Returns a `Std.LawfulOrderMin α` instance given certain properties.
-    --
-    -- This lemma derives a `Std.LawfulOrderMin α` instance from two properties involving `Le α` and
-    -- `Min α` instances.
-    --
-    -- The produced instance entails `Std.LawfulOrderInf α` and `Std.MinEqOr α`.
-    pub of_le-min_iff {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃leα : Le α⦄
-        (le_min_iff : (a b c : α) → a ≤ b ⊓ c ↔ a ≤ b × a ≤ c)
-        (min_eq_or : (a b : α) → a ⊓ b ≡ a ∨₁ a ⊓ b ≡ b)
-        → LawfulOrderMin α
-    of_le-min_iff le_min_iff min_eq_or = record {
-      to_min_eq_or = MinEqOr.intro min_eq_or;
-      to_lawful_order_inf = LawfulOrderInf.of_le le_min_iff;
-    }
-
-    -- Returns a `Std.LawfulOrderMin α` instance given that `max a b` returns either `a` or `b` and
-    -- that it is less than or equal to both of them. The `≤` relation needs to be transitive.
-    --
-    -- The produced instance entails `Std.LawfulOrderInf α` and `Std.MinEqOr α`.
-    pub of_min-le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃leα : Le α⦄
-        ⦃i : Trans (λ (x₁ x₂ : α). x₁ ≤ x₂) (λ (x₁ x₂ : α). x₁ ≤ x₂) ◌≤◌⦄
-        (min_le_left : (a b : α) → a ⊓ b ≤ a) (min_le_right : (a b : α) → a ⊓ b ≤ b)
-        (min_eq_or : (a b : α) → a ⊓ b ≡ a ∨₁ a ⊓ b ≡ b)
-        → LawfulOrderMin α
-    of_min-le ⦃i⦄ min_le_left min_le_right min_eq_or =
-        of_le-min_iff
-          (λ a b c.
-            (λ h.
-                (Trans-trans ⦃i = i⦄ h (min_le_left b c), Trans-trans ⦃i = i⦄ h (min_le_right b c)),
-              λ h. or_elim (min_eq_or b c) (λ h'. rw h' h.0) λ h'. rw h' h.1))
-          min_eq_or
-
-  pub mod LawfulOrderSup where
-    -- This lemma characterizes in terms of `Le α` when a `Max α` instance "behaves like a supremum
-    -- operator".
-    pub of_le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃leα : Le α⦄
-        (max_le_iff : (a b c : α) → a ⊔ b ≤ c ↔ a ≤ c × b ≤ c)
-        → LawfulOrderSup α
-    of_le max_le_iff = mk max_le_iff
-
-  pub mod LawfulOrderMax where
-    -- Returns a `Std.LawfulOrderMax α` instance given certain properties.
-    --
-    -- This lemma derives a `Std.LawfulOrderMax α` instance from two properties involving `Le α` and
-    -- `Max α` instances.
-    --
-    -- The produced instance entails `Std.LawfulOrderSup α` and `Std.MaxEqOr α`.
-    pub of_max-le_iff {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃leα : Le α⦄
-        (max_le_iff : (a b c : α) → a ⊔ b ≤ c ↔ a ≤ c × b ≤ c)
-        (max_eq_or : (a b : α) → a ⊔ b ≡ a ∨₁ a ⊔ b ≡ b)
-        → LawfulOrderMax α
-    of_max-le_iff max_le_iff max_eq_or = record {
-      to_max_eq_or = MaxEqOr.intro max_eq_or;
-      to_lawful_order_sup = LawfulOrderSup.mk max_le_iff;
-    }
-
-    -- Returns a `Std.LawfulOrderMax α` instance given that `max a b` returns either `a` or `b` and
-    -- that it is larger than or equal to both of them. The `≤` relation needs to be transitive.
-    --
-    -- The produced instance entails `Std.LawfulOrderSup α` and `Std.MaxEqOr α`.
-    pub of_le-max {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃leα : Le α⦄
-        ⦃i : Trans (λ (x₁ x₂ : α). x₁ ≤ x₂) (λ (x₁ x₂ : α). x₁ ≤ x₂) ◌≤◌⦄
-        (left_le_max : (a b : α) → a ≤ a ⊔ b) (right_le_max : (a b : α) → b ≤ a ⊔ b)
-        (max_eq_or : (a b : α) → a ⊔ b ≡ a ∨₁ a ⊔ b ≡ b)
-        → LawfulOrderMax α
-    of_le-max ⦃i⦄ left_le_max right_le_max max_eq_or =
-        of_max-le_iff
-          (λ a b c.
-            (λ h.
-                (Trans-trans ⦃i = i⦄ (left_le_max a b) h, Trans-trans ⦃i = i⦄ (right_le_max a b) h),
-              λ h. or_elim (max_eq_or a b) (λ h'. rw h' h.0) λ h'. rw h' h.1))
-          max_eq_or
-
-pub from Std use has_refl as Std-has_refl
+  pub mod OrientedCmp where
+    pub from mathlib.Core.Data.Order.Ord.Std.OrientedCmp use is_ge-eq-is_le
 
 pub mod Le where
-  -- Creates a *total* `Le α` instance from an `Lt α` instance.
+  -- Creates an `Le α` instance from an `Ord α` instance.
   --
-  -- This only makes sense for asymmetric `Lt α` instances (see `Std.Asymm`).
-  abbrev pub of_lt {ℓ} : (α : Type ℓ) ⦃ltα : Lt α⦄ → Le α
-  of_lt α = record { le = λ a b. ¬ᵖ b <ᵖ a }
+  -- `Std.OrientedOrd α` must be satisfied so that the resulting `Le α` instance faithfully
+  -- represents the `Ord α` instance.
+  abbrev pub of_ord {ℓ} : (α : Type ℓ) ⦃ordα : Ord α⦄ → Le α
+  of_ord α = record { le = λ a b. Ordering.is_le (Ord-compare a b) ≡ᵖ true }
+
+pub mod DecidableLe where
+  abbrev pub of_ord-cases_bool {ℓ} :
+      (motive : Bool → Type ℓ) (x : Bool) (h₁ : x ≐ true → motive true)
+      (h₂ : x ≐ false → motive false)
+      → motive x
+  of_ord-cases_bool motive x h₁ h₂ =
+      elim x as (λ x'. x ≐ x' → motive x') [ false ↦ h₂ | true ↦ h₁ ] in_refl
+
+  -- Creates a `DecidableLe α` instance using a well-behaved `Ord α` instance.
+  abbrev pub of_ord {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃ordα : Ord α⦄ ⦃looα : Std.LawfulOrderOrd α⦄
+      → DecidableLe α
+  of_ord α ⦃leα⦄ a b =
+      of_ord-cases_bool (λ _. Decidable (a ≤ᵖ⟬ leα ⟭ b)) (Ordering.is_le (Ord-compare a b))
+        (λ h. Decidable.is_true (via h (simp (Std.LawfulOrderOrd.is_le-compareᵖ ⦃leα = leα⦄ a b))))
+        λ h.
+          Decidable.is_false
+            (via h (simp (Std.LawfulOrderOrd.is_le-compare-eq-falseᵖ ⦃leα = leα⦄ {a = a})))
+
+pub mod Lt where
+  -- Creates an `Lt α` instance from an `Ord α` instance.
+  --
+  -- `Std.OrientedOrd α` must be satisfied so that the resulting `Lt α` instance faithfully
+  -- represents the `Ord α` instance.
+  -- This instance is in no set of instances: bring it in by name.
+  instance abbrev pub of_ord {ℓ} : (α : Type ℓ) ⦃ordα : Ord α⦄ → Lt α
+  of_ord α = record { lt = λ a b. Ord-compare a b ≡ᵖ Ordering.lt }
+
+pub from Lt use of_ord as Lt-of_ord
 
 pub mod Std where
-  pub mod LawfulOrderLt where
-    -- The `Le α` instance obtained from an asymmetric `Lt α` instance is compatible with said
-    -- `Lt α` instance.
-    instance pub of_lt {ℓ} : {α : Type ℓ} ⦃ltα : Lt α⦄ ⦃i : Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        → LawfulOrderLt α ⦃leα = Le.of_lt α⦄
-    unfolding ◌≤ᵖ◌
-    of_lt {α} ⦃i⦄ = mk ⦃leα = Le.of_lt α⦄ λ a b. simp (not-not, iff_and_self, decode) (i.asymm' a b)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ where
+    mod _ ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ {a b : α} where
+      pub is_le-compare : Ordering.is_le (Ord-compare a b) ≡ true ↔ a ≤ b
+      is_le-compare = LawfulOrderOrd.is_le-compare _ _
 
-  from LawfulOrderLt use of_lt as LawfulOrderLt-of_lt
+      pub is_ge-compare : Ordering.is_ge (Ord-compare a b) ≡ true ↔ b ≤ a
+      is_ge-compare = LawfulOrderOrd.is_ge-compare _ _
 
-  pub mod IsLinearPreorder where
-    -- If an `Lt α` instance is asymmetric and its negation is transitive, then `Le.of_lt α`
-    -- represents a linear preorder.
-    pub of_lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ (lt_asymm : Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂)
-        (not_lt_trans : Trans
-          (λ (x₁ x₂ : α). El (¬ᵖ x₁ <ᵖ x₂))
-          (λ (x₁ x₂ : α). El (¬ᵖ x₁ <ᵖ x₂))
-          λ x₁ x₂. El (¬ᵖ x₁ <ᵖ x₂))
-        → IsLinearPreorder α ⦃leα = Le.of_lt α⦄
-    unfolding ◌≤ᵖ◌
-    of_lt lt_asymm not_lt_trans = record {
-      to_is_preorder = record {
-        le_refl' = λ a. via (Asymm.asymm ⦃i = lt_asymm⦄ a a) (simp imp_not_selfᵖ);
-        le_trans' = λ a b c hab hbc. Trans-trans ⦃i = not_lt_trans⦄ hbc hab;
-      };
-      le_total' = λ a b. in_or (Root.Or.symm (
-            via (Asymm.asymm ⦃i = lt_asymm⦄ a b)
-              (simp (Decidable.imp_iff_not-orᵖ {b = ¬ᵖ b <ᵖ a} ⦃da = classical⦄))));
-    }
+    mod _ ⦃ltα : Lt α⦄ ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃lolα : LawfulOrderLt α ⦃ltα = ltα⦄⦄
+        {a b : α} where
+      pub compare-eq-lt : Ord-compare a b ≡ Ordering.lt ↔ a <⟬ ltα ⟭ b
+      unfolding Ordering.is_ge Ordering.is_le
+      compare-eq-lt =
+          Iff.trans
+            (h (Ord-compare a b) (LawfulOrderOrd.is_le-compare ⦃leα = leα⦄ a b)
+              (LawfulOrderOrd.is_ge-compare ⦃leα = leα⦄ a b))
+            (Iff.symm (LawfulOrderLt.lt_iff ⦃ltα = _⦄ ⦃leα = leα⦄ a b))
+        where
+          ft : false ≡ true → ⊥
+          ft e = out_false (subst El Bool.false-eq-true (enc e))
 
-  pub mod IsLinearOrder where
-    -- If an `Lt α` instance is asymmetric and its negation is transitive and antisymmetric, then
-    -- `Le.of_lt α` represents a linear order.
-    pub of_lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ (lt_asymm : Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂)
-        (not_lt_trans : Trans
-          (λ (x₁ x₂ : α). El (¬ᵖ x₁ <ᵖ x₂))
-          (λ (x₁ x₂ : α). El (¬ᵖ x₁ <ᵖ x₂))
-          λ x₁ x₂. El (¬ᵖ x₁ <ᵖ x₂))
-        (lt_trichotomous : Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂)
-        → IsLinearOrder α ⦃leα = Le.of_lt α⦄
-    unfolding ◌≤ᵖ◌
-    of_lt {α} lt_asymm not_lt_trans lt_trichotomous =
-        let instance iltα = Le.of_lt α in
-        record {
-          to_is_partial_order = record {
-            to_is_preorder = (IsLinearPreorder.of_lt lt_asymm not_lt_trans).to_is_preorder;
-            le_antisymm' = λ a b hab hba.
-                in_eq
-                  (Trichotomous.trichotomous ⦃i = lt_trichotomous⦄ a b (out_not hba) (out_not hab));
-          };
-          le_total' =
-              recode (IsLinearPreorder-le_total ⦃i = IsLinearPreorder.of_lt lt_asymm not_lt_trans⦄);
-        }
+          h : (o : Ordering)
+              → (Ordering.is_le o ≡ true ↔ ◌≤◌ ⦃i = leα⦄ a b)
+              → (Ordering.is_ge o ≡ true ↔ ◌≤◌ ⦃i = leα⦄ b a)
+              → o ≡ Ordering.lt ↔ (◌≤◌ ⦃i = leα⦄ a b × ¬ ◌≤◌ ⦃i = leα⦄ b a)
+          h Ordering.lt l g = (λ _. (l.0 refl, λ x. ft (g.1 x)), λ _. refl)
+          h Ordering.eq l g =
+              (λ e. absurd (ft (sym (ap Ordering.is_ge e))), λ p. absurd (p.1 (g.0 refl)))
+          h Ordering.gt l g = (λ e. absurd (ft (ap Ordering.is_le e)), λ p. absurd (ft (l.1 p.0)))
 
-  pub mod LawfulOrderInf where
-    -- This lemma characterizes in terms of `Lt α` when a `Min α` instance
-    -- "behaves like an infimum operator" with respect to `Le.of_lt α`.
-    pub of_lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃ltα : Lt α⦄
-        (min_lt_iff : (a b c : α) → b ⊓ c < a ↔ b < a ∨₁ c < a)
-        → LawfulOrderInf α ⦃leα = Le.of_lt α⦄
-    unfolding ◌≤ᵖ◌
-    of_lt {α} min_lt_iff =
-        let instance iltα = Le.of_lt α in
-        mk λ a b c. via_iff (min_lt_iff a b c) (
-          simp (← not-orᵖ,
-            Decidable.not_iff_notᵖ ⦃da = classical⦄
-              ⦃db = Root.Or.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄))
+      pub compare-eq-gt : Ord-compare a b ≡ Ordering.gt ↔ b <⟬ ltα ⟭ a
+      unfolding Ordering.is_ge Ordering.is_le
+      compare-eq-gt =
+          Iff.trans
+            (h (Ord-compare a b) (LawfulOrderOrd.is_le-compare ⦃leα = leα⦄ a b)
+              (LawfulOrderOrd.is_ge-compare ⦃leα = leα⦄ a b))
+            (Iff.symm (LawfulOrderLt.lt_iff ⦃ltα = _⦄ ⦃leα = leα⦄ b a))
+        where
+          ft : false ≡ true → ⊥
+          ft e = out_false (subst El Bool.false-eq-true (enc e))
 
-  pub mod LawfulOrderMin where
-    -- Derives a `Std.LawfulOrderMin α` instance for `Le.of_lt` from two properties involving
-    -- `Lt α` and `Min α` instances.
-    --
-    -- The produced instance entails `Std.LawfulOrderInf α` and `Std.MinEqOr α`.
-    pub of_lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ ⦃ltα : Lt α⦄
-        (min_lt_iff : (a b c : α) → b ⊓ c < a ↔ b < a ∨₁ c < a)
-        (min_eq_or : (a b : α) → a ⊓ b ≡ a ∨₁ a ⊓ b ≡ b)
-        → LawfulOrderMin α ⦃leα = Le.of_lt α⦄
-    of_lt {α} min_lt_iff min_eq_or =
-        let h : MinEqOr α = MinEqOr.mk (recode min_eq_or) in
-        let h' = LawfulOrderInf.of_lt min_lt_iff in
-        record { to_min_eq_or = h; to_lawful_order_inf = h' }
+          h : (o : Ordering)
+              → (Ordering.is_le o ≡ true ↔ ◌≤◌ ⦃i = leα⦄ a b)
+              → (Ordering.is_ge o ≡ true ↔ ◌≤◌ ⦃i = leα⦄ b a)
+              → o ≡ Ordering.gt ↔ (◌≤◌ ⦃i = leα⦄ b a × ¬ ◌≤◌ ⦃i = leα⦄ a b)
+          h Ordering.lt l g = (λ e. absurd (ft (ap Ordering.is_ge e)), λ p. absurd (ft (g.1 p.0)))
+          h Ordering.eq l g =
+              (λ e. absurd (ft (sym (ap Ordering.is_le e))), λ p. absurd (p.1 (l.0 refl)))
+          h Ordering.gt l g = (λ _. (g.0 refl, λ x. ft (l.1 x)), λ _. refl)
 
-  pub mod LawfulOrderSup where
-    -- This lemma characterizes in terms of `Lt α` when a `Max α` instance
-    -- "behaves like an supremum operator" with respect to `Le.of_lt α`.
-    pub of_lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃ltα : Lt α⦄
-        (lt_max_iff : (a b c : α) → c < a ⊔ b ↔ c < a ∨₁ c < b)
-        → LawfulOrderSup α ⦃leα = Le.of_lt α⦄
-    unfolding ◌≤ᵖ◌
-    of_lt {α} lt_max_iff =
-        let instance iltα = Le.of_lt α in
-        mk λ a b c. via_iff (lt_max_iff a b c) (
-          simp (← not-orᵖ,
-            Decidable.not_iff_notᵖ ⦃da = classical⦄
-              ⦃db = Root.Or.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄))
+    mod _ ⦃beα : BEq α⦄ ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃lobeα : LawfulOrderBEq α⦄
+        {a b : α} where
+      pub compare-eq-eq : Ord-compare a b ≡ Ordering.eq ↔ a == b ≡ true
+      unfolding Ordering.is_ge Ordering.is_le
+      compare-eq-eq =
+          Iff.trans
+            (h (Ord-compare a b) (LawfulOrderOrd.is_le-compare ⦃leα = _⦄ a b)
+              (LawfulOrderOrd.is_ge-compare ⦃leα = _⦄ a b))
+            (Iff.symm (LawfulOrderBEq.beq_iff_le-and-ge ⦃leα = _⦄ a b))
+        where
+          ff : false ≡ true → ⊥
+          ff e = out_false (subst (λ x. El (Bool.rec {motive = λ _. Ω} Trueᵖ Falseᵖ x)) e in_true)
 
-  pub mod LawfulOrderMax where
-    -- Derives a `Std.LawfulOrderMax α` instance for `Le.of_lt` from two properties involving `Lt α`
-    -- and `Max α` instances.
-    --
-    -- The produced instance entails `Std.LawfulOrderSup α` and `Std.MaxEqOr α`.
-    pub of_lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃ltα : Lt α⦄
-        (lt_max_iff : (a b c : α) → c < a ⊔ b ↔ c < a ∨₁ c < b)
-        (max_eq_or : (a b : α) → a ⊔ b ≡ a ∨₁ a ⊔ b ≡ b)
-        → LawfulOrderMax α ⦃leα = Le.of_lt α⦄
-    of_lt {α} lt_max_iff max_eq_or =
-        let h : MaxEqOr α = MaxEqOr.mk (recode max_eq_or) in
-        let h' = LawfulOrderSup.of_lt lt_max_iff in
-        record { to_max_eq_or = h; to_lawful_order_sup = h' }
+          h : (o : Ordering)
+              → Ordering.is_le o ≡ true ↔ ◌≤◌ ⦃i = leα⦄ a b
+              → Ordering.is_ge o ≡ true ↔ ◌≤◌ ⦃i = leα⦄ b a
+              → o ≡ Ordering.eq ↔ ◌≤◌ ⦃i = leα⦄ a b × ◌≤◌ ⦃i = leα⦄ b a
+          h Ordering.lt p q =
+              (λ e. absurd (ff (ap Ordering.is_ge e)), λ (x, y). absurd (ff (q.1 y)))
+          h Ordering.eq p q = (λ _. (p.0 refl, q.0 refl), λ _. refl)
+          h Ordering.gt p q =
+              (λ e. absurd (ff (ap Ordering.is_le e)), λ (x, y). absurd (ff (p.1 x)))
 
-pub from Std.LawfulOrderLt use of_lt as Std-LawfulOrderLt-of_lt
+      pub compare-ne-eq : Ord-compare a b ≢ Ordering.eq ↔ a == b ≢ true
+      compare-ne-eq = Iff.not compare-eq-eq
+
+    pub compare-ne-eq_iff_ne :
+        ⦃leoα : LawfulEqOrd α⦄ {a b : α} → Ord-compare a b ≢ Ordering.eq ↔ a ≢ b
+    compare-ne-eq_iff_ne ⦃leoα⦄ =
+        Iff.not (LawfulEqCmp.compare-eq_iff_eq {cmp = Ord-compare} ⦃h = dec leoα.out⦄)
+
+    pub compare-eq-ltᵖ :
+        ⦃ltα : Lt α⦄ ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃lolα : LawfulOrderLt α ⦃ltα = ltα⦄⦄
+        {a b : α}
+        → Ord-compare a b ≡ᵖ Ordering.lt ≡ a <ᵖ⟬ ltα ⟭ b
+    compare-eq-ltᵖ ⦃ltα⦄ {a} {b} = eqv (compare-eq-lt ⦃ltα = ltα⦄ {a = a} {b = b})
+
+pub mod DecidableLt {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃ltα : Lt α⦄ ⦃ordα : Ord α⦄
+    ⦃looα : Std.LawfulOrderOrd α⦄ ⦃lolα : Std.LawfulOrderLt α ⦃ltα = ltα⦄⦄ where
+  pub of_ord-not-lt : (a b : α) (h : Ord-compare a b ≢ Ordering.lt) → ¬ a <⟬ ltα ⟭ b
+  of_ord-not-lt a b h = via h (simp (Std.compare-eq-ltᵖ ⦃ltα = ltα⦄ ⦃leα = leα⦄))
+
+  -- Creates a `DecidableLt α` instance using a well-behaved `Ord α` instance.
+  abbrev pub of_ord : DecidableLt α ⦃ltα = ltα⦄
+  of_ord a b =
+      dite (Ord-compare a b ≡ᵖ Ordering.lt)
+        (λ h. Decidable.is_true (via h (simp (Std.compare-eq-ltᵖ ⦃ltα = ltα⦄ ⦃leα = leα⦄ {a = a}))))
+        λ h. Decidable.is_false (of_ord-not-lt a b (dec h))
+
+pub mod BEq where
+  -- Creates a `BEq α` instance from an `Ord α` instance.
+  -- This instance is in no set of instances: bring it in by name.
+  instance abbrev pub of_ord {ℓ} : (α : Type ℓ) ⦃ordα : Ord α⦄ → BEq α
+  of_ord α = record { beq = λ a b. decide (Ord-compare a b ≡ᵖ Ordering.eq) }
+
+pub from BEq use of_ord as BEq-of_ord
+
+pub mod Std where
+  -- The `Le α` instance obtained from an `Ord α` instance is compatible with said `Ord α` instance
+  -- if `compare` is oriented, i.e., compare a b = lt ↔ compare b a = gt.
+  instance pub lawful_order_ord_of_ord {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃ooα : OrientedOrd α⦄
+      → LawfulOrderOrd α ⦃leα = Le.of_ord α⦄
+  unfolding ◌≤ᵖ◌
+  lawful_order_ord_of_ord α ⦃ooα⦄ = record {
+    is_le_compare' = λ _ _. Iff.rfl;
+    is_ge_compare' =
+        λ a b. iff_by (rw (OrientedCmp.is_ge-eq-is_le {cmp = Ord-compare} ⦃h = dec ooα.out⦄));
+  }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃leα : Le α⦄ where
+    pub is_le-compareᵖ : ⦃looα : LawfulOrderOrd α⦄ {a b : α}
+        → Ordering.is_le (Ord-compare a b) ≡ᵖ true ≡ a ≤ᵖ⟬ leα ⟭ b
+    is_le-compareᵖ {a} {b} = eqv (is_le-compare {a = a} {b = b})
+
+    pub is_ge-compareᵖ : ⦃looα : LawfulOrderOrd α⦄ {a b : α}
+        → Ordering.is_ge (Ord-compare a b) ≡ᵖ true ≡ b ≤ᵖ⟬ leα ⟭ a
+    is_ge-compareᵖ {a} {b} = eqv (is_ge-compare {a = a} {b = b})
+
+    -- The `Lt α` instance obtained from an `Ord α` instance is compatible with the `Le α` instance
+    -- instance if `Ord α` is compatible with it.
+    instance pub lawful_order_lt_of_ord : ⦃looα : LawfulOrderOrd α⦄ → LawfulOrderLt α
+    unfolding Ordering.is_le ◌<ᵖ◌
+    lawful_order_lt_of_ord = LawfulOrderLt.mk ⦃leα = _⦄ λ a b.
+        (λ h.
+            let e = out_eq h in
+            ((is_le-compare ⦃leα = _⦄).0 (rw e refl),
+              λ q.
+                subst (λ z. elim z [ true ↦ Unit | false ↦ ⊥ ])
+                  (sym ((is_ge-compare ⦃leα = _⦄).1 q) ∙ Ordering.is_ge-eq-false.1 e) tt),
+          λ p. in_eq (Ordering.is_ge-eq-false.0 (nt _ λ t. p.1 ((is_ge-compare ⦃leα = _⦄).0 t))))
+      where
+        nt : (c : Bool) → ¬ (c ≡ true) → c ≡ false
+        nt true n = absurd (n refl)
+        nt false n = refl
+
+    -- The `BEq α` instance obtained from an `Ord α` instance is compatible with the `Le α` instance
+    -- instance if `Ord α` is compatible with it.
+    instance pub lawful_order_beq_of_ord : ⦃looα : LawfulOrderOrd α⦄ → LawfulOrderBEq α
+    lawful_order_beq_of_ord = LawfulOrderBEq.mk λ a b.
+        (λ h.
+            let q =
+              Ordering.eq-eq_iff_is_le-and-is_ge.0 (out_eq (decide-eq-true_iff.0 (out_eq h))) in
+            (is_le-compare.0 q.0, is_ge-compare.0 q.1),
+          λ p. in_eq (decide-eq-true_iff.1 (in_eq
+              (Ordering.eq-eq_iff_is_le-and-is_ge.1 (is_le-compare.1 p.0, is_ge-compare.1 p.1)))))
+
+pub from Std use
+    lawful_order_ord_of_ord as Std-lawful_order_ord_of_ord,
+    lawful_order_lt_of_ord as Std-lawful_order_lt_of_ord,
+    lawful_order_beq_of_ord as Std-lawful_order_beq_of_ord

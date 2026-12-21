@@ -1,48 +1,71 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- A contract sees a set as its test of membership.
+//! Eight Booleans, as a comparison gives them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+use crate::Set;
+use core::marker::Model;
+use core::ops::{BitAnd, Not};
+use core::simd::prelude::*;
 
-abbrev pub Set : Type 0
-Set = ℕ → Bool
+ghost { from Rattle.core.specs.Numbers.Simd use bools };
+ghost { from Rattle.lanes.specs.Lanes use Any, Lanes, flags_of };
+ghost { from native.Bool use ltb };
 
-abbrev pub IsEmpty : Set → Type 0
-IsEmpty set = (k : ℕ) → set k ≡ false
+#[derive(Clone, Copy)]
+pub struct Flags {
+    pub(crate) mask: mask32x8,
+    ghost has_eight: { length (bools mask) ≡ 8 },
+}
 
-abbrev pub Has : Set → ℕ → Type 0
-Has set k = (k < 32) × (set k ≡ true)
+impl Model for Flags {
+    ghost Value = { Lanes Bool };
+    ghost Flags = { λ mask. flags_of (bools mask) };
+}
 
-abbrev pub without : Set → ℕ → Set
-without set k = λ j. cond (eqb j k) false (set j)
+impl Flags {
+    #[inline(always)]
+    pub fn all(flag: bool) -> Flags
+        ensures { result ≡ λ _. flag }
+    {
+        Flags {
+            mask: mask32x8::splat(flag),
+        }
+    }
 
-abbrev pub Yields : Set → Option ℕ → (rest : Set) → Type 0
-Yields set none _ = IsEmpty set
-Yields set (some k) rest = Has set k × (rest ≡ without set k)
+    #[inline(always)]
+    pub fn any(self) -> bool
+        ensures { cond result (Any self) ((i : ℕ) → self i ≡ false) }
+    {
+        self.mask.any()
+    }
 
--- ---- A loop ends if each turn takes a member away.
+    #[inline(always)]
+    pub fn lanes(self) -> Set
+        ensures { result ≡ λ i. ltb i 8 && self i }
+    {
+        Set(self.mask.to_bitmask() as u32)
+    }
+}
 
-unfoldable pub absent : Set → (end : ℕ) → ℕ
-absent set zero = 0
-absent set (suc k) = cond (set k) 0 1 + absent set k
+impl Not for Flags {
+    type Output = Flags;
+    ghost gives = { λ a result. result ≡ λ i. not (a i) };
 
-abbrev pub size : Set → ℕ
-size set = 32 - absent set 32
+    #[inline(always)]
+    fn not(self) -> Flags {
+        Flags { mask: !self.mask }
+    }
+}
 
-mod _ (set rest : Set) (k : ℕ) (fewer : (j : ℕ) → rest j ≡ true → set j ≡ true)
-    (taken : Has set k × (rest k ≡ false)) where
-  counted : (n : ℕ)
-      → (absent set n ≤ absent rest n)
-        × (absent rest n ≤ n)
-        × (k < n → absent set n < absent rest n)
-  unfolding absent
-  counted zero = grind_qf
-  counted (suc n) = grind_qf (counted n, fewer n)
+impl BitAnd for Flags {
+    type Output = Flags;
+    ghost gives = { λ a b result. result ≡ λ i. a i && b i };
 
-  pub size-shrinks : size rest < size set
-  size-shrinks = grind_qf (counted 32)
+    #[inline(always)]
+    fn bitand(self, other: Flags) -> Flags {
+        Flags {
+            mask: self.mask & other.mask,
+        }
+    }
+}

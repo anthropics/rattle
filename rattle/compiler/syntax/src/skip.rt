@@ -1,59 +1,174 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Skips 32 bytes at a time, for the two scans that read a whole file.
+//! Tokens.
 
-ghost { from Rattle.syntax.specs.Internal.Skips use Skips, stops_at };
-ghost { from RattleLemmas.Lists use prefix_length as prefix_len };
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenKind {
+    Identifier,
+    /// A lifetime or a label.
+    Lifetime,
+    Number,
+    /// A string or a character, perhaps after a prefix.
+    Quoted,
+    /// A keyword that the language doesn't use yet.
+    Reserved,
+    /// A byte that starts no token, or a run of characters outside ASCII.
+    Unknown,
+    /// The end of the text.
+    End,
 
-use std::simd::prelude::*;
+    // Keywords
+    Underscore,
+    SelfType,
+    As,
+    Async,
+    Await,
+    Break,
+    Const,
+    Continue,
+    Crate,
+    Do,
+    Dyn,
+    Else,
+    Ensures,
+    Enum,
+    Extern,
+    False,
+    Final,
+    Fn,
+    For,
+    Ghost,
+    If,
+    Impl,
+    In,
+    Let,
+    Loop,
+    Match,
+    Mod,
+    Move,
+    Mut,
+    Pub,
+    Ref,
+    Requires,
+    Return,
+    SelfValue,
+    Static,
+    Struct,
+    Super,
+    Trait,
+    True,
+    TypeKeyword,
+    Unsafe,
+    Use,
+    Where,
+    While,
 
-/// The bytes that a scan has to look at.
-#[derive(Clone, Copy)]
-pub(crate) enum Stop {
-    /// A brace, a quote, a slash or a hash.
-    Delimiter,
-    /// Anything but a line feed or printable ASCII.
-    Unusual,
+    // Punctuation
+    ShlEq,
+    ShrEq,
+    DotDotEq,
+    Shl,
+    Shr,
+    Le,
+    Ge,
+    EqEq,
+    Ne,
+    AndAnd,
+    OrOr,
+    ColonColon,
+    Arrow,
+    FatArrow,
+    DotDot,
+    SlashStar,
+    PlusEq,
+    MinusEq,
+    StarEq,
+    SlashEq,
+    PercentEq,
+    AndEq,
+    OrEq,
+    CaretEq,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    And,
+    Or,
+    Caret,
+    Lt,
+    Gt,
+    Eq,
+    Bang,
+    OpenParen,
+    CloseParen,
+    OpenBracket,
+    CloseBracket,
+    OpenBrace,
+    CloseBrace,
+    Comma,
+    Colon,
+    Semicolon,
+    Dot,
+    Question,
+    Pound,
+    At,
+
+    /// The `{` of a `$b:block`, which can start nothing but a block. No text is read as this kind, or as
+    /// one of those below.
+    OpenBlock,
+    /// The brackets around other things that a macro's variable stands for.
+    OpenBlockLike,
+    OpenExpression,
+    OpenPath,
+    OpenPattern,
+    OpenType,
+    CloseFragment,
 }
 
-/// Skips to the next stop. In the text's last 32 bytes it may end before that.
-#[inline(always)]
-pub(crate) fn toward(stop: Stop, text: &[u8], start: usize) -> usize
-    requires { start < length text.now }
-    ensures { Skips stop text.now start result }
-{
-    let mut end = start;
-    while text.len() - end > 32 {
-        let len = run_len(stop, text, end);
-        if len < 32 {
-            return end + len;
-        }
-        end += 32;
-    }
-    end
-}
+impl TokenKind {
+    ghost { from Rattle.syntax.specs.Input use closes, opens };
 
-/// How many of the 32 bytes at `start` come before a stop.
-#[inline(always)]
-fn run_len(stop: Stop, text: &[u8], start: usize) -> usize
-    requires { start + 32 ≤ length text.now }
-    ensures {
-        result ≡ prefix_len (λ byte. not (stops_at stop byte)) (take 32 (drop start text.now))
+    /// Whether it is a keyword only in a `.rt` file.
+    pub fn is_contract_word(self) -> bool {
+        matches!(
+            self,
+            TokenKind::Ensures | TokenKind::Ghost | TokenKind::Requires
+        )
     }
-{
-    let bytes = u8x32::from_slice(&text[start..]);
-    let stops = match stop {
-        Stop::Delimiter => {
-            let braces = bytes.simd_eq(u8x32::splat(b'{')) | bytes.simd_eq(u8x32::splat(b'}'));
-            let quotes = bytes.simd_eq(u8x32::splat(b'"')) | bytes.simd_eq(u8x32::splat(b'\''));
-            let others = bytes.simd_eq(u8x32::splat(b'/')) | bytes.simd_eq(u8x32::splat(b'#'));
-            braces | quotes | others
-        }
-        Stop::Unusual => {
-            let controls = bytes.simd_lt(u8x32::splat(b' ')) & bytes.simd_ne(u8x32::splat(b'\n'));
-            controls | u8x32::splat(b'~').simd_lt(bytes)
-        }
-    };
-    stops.first_set().unwrap_or(32)
+
+    /// Whether a token of this kind and spelling is a name in a `.rs` file, and not in a `.rt` file.
+    pub fn is_name_in_rs(self, spelling: &str) -> bool {
+        self.is_contract_word() || (self == TokenKind::Reserved && spelling == "gen")
+    }
+
+    pub(crate) fn opens(self) -> bool
+        ensures { result ≡ opens self }
+    {
+        matches!(
+            self,
+            TokenKind::OpenParen
+                | TokenKind::OpenBracket
+                | TokenKind::OpenBrace
+                | TokenKind::OpenBlock
+                | TokenKind::OpenBlockLike
+                | TokenKind::OpenExpression
+                | TokenKind::OpenPath
+                | TokenKind::OpenPattern
+                | TokenKind::OpenType
+        )
+    }
+
+    pub(crate) fn closes(self) -> bool
+        ensures { result ≡ closes self }
+    {
+        matches!(
+            self,
+            TokenKind::CloseParen
+                | TokenKind::CloseBracket
+                | TokenKind::CloseBrace
+                | TokenKind::CloseFragment
+        )
+    }
 }

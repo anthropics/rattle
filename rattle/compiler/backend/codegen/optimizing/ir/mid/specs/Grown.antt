@@ -1,238 +1,138 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function of Mid as its builder leaves it: what the clauses of the builder say of the tables.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use Case, Class
-from Rattle.mid.specs.TheConstants use BLOCKS, INSTS, LISTS, REGS
-from Rattle.mid.types use Block-Type as Block, Func, Inst, Operand, Reg-Type as Reg, Term
-from native.List use get_elem?, get_or, length, set
-from std.Bool use false
-from std.List use List
-from std.Logic use ◌⊎◌
-from std.Path use ◌≡◌
+-- Mid's operations on the lanes of a word.
+from Prim.Native.Nat use bit_and, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.mid.specs.Floats use arith, to_int
+from Rattle.mid.specs.Ops use bin, compare, compare_floats
+from Rattle.mid.types use FloatCond, LaneOp, VectorOp
+from Rattle.wide_run.specs.Run use Floats
+from RattleIeee.Float use Format, binary32, binary64
+from RattleLanguage.Options use pair_up
+from RattleLemmas.Floats use convert, from_int
+from RattleLemmas.Lanes use
+    distance_sums, interleave_low, join_lanes, lanes, lanewise, map_lanes, ones_if, pack, pair_sums,
+    product_sums, saturate_signed, saturate_unsigned, sign_mask
+from RattleLemmas.Lists use pick
+from RattleLemmas.Widths use Width, bits, bytes, w128, w16, w32, w64, w8, width_of
+from RattleLemmas.Words use
+    replace_low, rotate_left_within, shift_left, shift_right, shift_right_signed, sign_bit,
+    sign_extend, truncate, twice, wrapping_add, wrapping_sub
+from native.Bool use eqb, ltb
+from native.List use get_or
+from std.Bool use cond, ◌&&◌
+from std.List use [], map, ◌++◌, ◌∷◌
 
--- The tables have their size, and the counts are within them.
-pub record Sized (f : Func) : Type 0 where
-  pub blocks : length f.blocks ≡ BLOCKS
-  pub insts : length f.insts ≡ INSTS
-  pub operands : length f.operands ≡ LISTS
-  pub results : length f.results ≡ LISTS
-  pub cases : length f.cases ≡ LISTS
-  pub classes : length f.classes ≡ REGS
-  pub nblocks : f.nblocks ≤ BLOCKS
-  pub ninsts : f.ninsts ≤ INSTS
-  pub noperands : f.noperands ≤ LISTS
-  pub nresults : f.nresults ≤ LISTS
-  pub ncases : f.ncases ≤ LISTS
-  pub nregs : f.nregs ≤ REGS
+-- the floats of that width
+abbrev pub format_of : Width → Format
+format_of w8 = binary32
+format_of w16 = binary32
+format_of w32 = binary32
+format_of w64 = binary64
+format_of w128 = binary64
 
--- A push leaves the blocks, and the lists that their ends name only grow, whether or not the table
--- had room.
-abbrev pub RowsStay : Func → Func → Type 0
-RowsStay f f' =
-    (f'.blocks ≡ f.blocks)
-    × (f'.nblocks ≡ f.nblocks)
-    × (f.ncases ≤ f'.ncases)
-    × (f.noperands ≤ f'.noperands)
+-- a count, or the width where it is more
+abbrev pub capped : Width → ℕ → ℕ
+capped w y = cond (ltb y (bits w)) y (bits w)
 
--- A new register, whether or not the table had room: what the next step may name.
-abbrev pub Reached : Func → Func → Reg → Type 0
-Reached f f' r = Sized f' × (r.id < f'.nregs) × (f.nregs ≤ f'.nregs) × (f'.area ≡ f.area)
-
--- ---- each step of the builder, where the table has room
-abbrev pub push_row : Func → Inst → Func
-push_row f i = record {
-  blocks = f.blocks;
-  nblocks = f.nblocks;
-  insts = set f.insts f.ninsts i;
-  ninsts = f.ninsts + 1;
-  operands = f.operands;
-  noperands = f.noperands;
-  results = f.results;
-  nresults = f.nresults;
-  cases = f.cases;
-  ncases = f.ncases;
-  classes = f.classes;
-  nregs = f.nregs;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
-
-abbrev pub fresh_row : Func → Class → Func
-fresh_row f c = record {
-  blocks = f.blocks;
-  nblocks = f.nblocks;
-  insts = f.insts;
-  ninsts = f.ninsts;
-  operands = f.operands;
-  noperands = f.noperands;
-  results = f.results;
-  nresults = f.nresults;
-  cases = f.cases;
-  ncases = f.ncases;
-  classes = set f.classes f.nregs c;
-  nregs = f.nregs + 1;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
-
-abbrev pub operand_row : Func → Operand → Func
-operand_row f a = record {
-  blocks = f.blocks;
-  nblocks = f.nblocks;
-  insts = f.insts;
-  ninsts = f.ninsts;
-  operands = set f.operands f.noperands a;
-  noperands = f.noperands + 1;
-  results = f.results;
-  nresults = f.nresults;
-  cases = f.cases;
-  ncases = f.ncases;
-  classes = f.classes;
-  nregs = f.nregs;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
-
-abbrev pub result_row : Func → Reg → Func
-result_row f r = record {
-  blocks = f.blocks;
-  nblocks = f.nblocks;
-  insts = f.insts;
-  ninsts = f.ninsts;
-  operands = f.operands;
-  noperands = f.noperands;
-  results = set f.results f.nresults r;
-  nresults = f.nresults + 1;
-  cases = f.cases;
-  ncases = f.ncases;
-  classes = f.classes;
-  nregs = f.nregs;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
-
--- ---- the blocks
-abbrev pub empty_block : Block
-empty_block = record { insts = record { first = 0; len = 0 }; term = Term.Stuck }
-
--- what a read past the end of the table gives, in the proofs that Rattle makes
-abbrev pub no_block : Block
-no_block = record { insts = record { first = 0; len = 0 }; term = Term.Jump (record { id = 0 }) }
-
-abbrev pub block_row : Func → ℕ → Block
-block_row f l = get_or f.blocks l no_block
-
-abbrev pub with_blocks : Func → List Block → ℕ → Func
-with_blocks f bs n = record {
-  blocks = bs;
-  nblocks = n;
-  insts = f.insts;
-  ninsts = f.ninsts;
-  operands = f.operands;
-  noperands = f.noperands;
-  results = f.results;
-  nresults = f.nresults;
-  cases = f.cases;
-  ncases = f.ncases;
-  classes = f.classes;
-  nregs = f.nregs;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
-
--- build::label
-abbrev pub labeled : Func → Func
-labeled f = with_blocks f (set f.blocks f.nblocks empty_block) (f.nblocks + 1)
-
--- build::start
-abbrev pub opened : Func → ℕ → Func
-opened f l =
-    with_blocks f
-      (set f.blocks l (record {
-        insts = record { first = f.ninsts; len = (block_row f l).insts.len };
-        term = (block_row f l).term;
-      }))
-      f.nblocks
-
--- the block starts within the rows
-abbrev pub IsOpen : Func → ℕ → Type 0
-IsOpen f l = (block_row f l).insts.first ≤ f.ninsts
-
-abbrev pub AreOpen : Func → Type 0
-AreOpen f = (l : ℕ) → l < f.nblocks → IsOpen f l
-
--- the block is open, unless a table had no room
-abbrev pub HasBegun : Func → ℕ → Type 0
-HasBegun f l = f.full ≡ false → IsOpen f l
-
--- the same blocks and no fewer rows, whether or not a table had room
-abbrev pub RowsGrew : Func → Func → Type 0
-RowsGrew f f' = (f'.blocks ≡ f.blocks) × (f.ninsts ≤ f'.ninsts)
-
--- build::end
-abbrev pub closed : Func → ℕ → Term → Func
-closed f l t =
-    with_blocks f
-      (set f.blocks l (record {
-        insts = record {
-          first = (block_row f l).insts.first;
-          len = f.ninsts - (block_row f l).insts.first;
-        };
-        term = t;
-      }))
-      f.nblocks
-
--- what build::label leaves, whether or not the table had room
-abbrev pub Labels : Func → Func → Type 0
-Labels f f' = (f' ≡ labeled f) ⊎ RowsStay f f'
-
--- what build::end leaves, whether or not it could close the block
-abbrev pub Ended : Func → Func → ℕ → Term → Type 0
-Ended f f' l t =
-    (f'.nblocks ≡ f.nblocks)
-    × (f'.ncases ≡ f.ncases)
-    × ((f'.blocks ≡ f.blocks) ⊎ (f'.blocks ≡ (closed f l t).blocks))
-
--- what build::clear leaves
-abbrev pub Cleared : Func → Type 0
-Cleared f =
-    (f.nblocks ≡ 0)
-    × (f.ninsts ≡ 0)
-    × (f.noperands ≡ 0)
-    × (f.nresults ≡ 0)
-    × (f.ncases ≡ 0)
-    × (f.nregs ≡ 0)
-    × (f.full ≡ false)
-    × Sized f
-    × (f.area ≡ 0)
-
--- the rows of cases stay, whether or not the table had room
-abbrev pub CasesStay : Func → Func → Type 0
-CasesStay f f' =
-    (f.ncases ≤ f'.ncases) × ((i : ℕ) → i < f.ncases → get_elem? f'.cases i ≡ get_elem? f.cases i)
-
-abbrev pub case_row : Func → Case → Func
-case_row f c = record {
-  blocks = f.blocks;
-  nblocks = f.nblocks;
-  insts = f.insts;
-  ninsts = f.ninsts;
-  operands = f.operands;
-  noperands = f.noperands;
-  results = f.results;
-  nresults = f.nresults;
-  cases = set f.cases f.ncases c;
-  ncases = f.ncases + 1;
-  classes = f.classes;
-  nregs = f.nregs;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
+-- Each takes two words.
+unfoldable pub on_lanes : Floats → LaneOp → Width → ℕ → ℕ → ℕ
+on_lanes φ (LaneOp.Each op) w a b = lanewise 8 w (bin op w) a b
+on_lanes φ (LaneOp.Test c) w a b = lanewise 8 w (λ x y. ones_if w (compare c w x y)) a b
+on_lanes φ (LaneOp.Float op) w a b =
+    lanewise 8 (width_of (format_of w)) (arith φ op (format_of w)) a b
+on_lanes φ (LaneOp.FloatTest c) w a b =
+    lanewise 8 (width_of (format_of w))
+      (λ x y. ones_if (width_of (format_of w)) (compare_floats c (format_of w) x y)) a b
+on_lanes φ (LaneOp.Vector VectorOp.AndNot) w a b = bit_and (2 ^ 64 - 1 - a) b
+on_lanes φ (LaneOp.Vector VectorOp.Shl) w a b = map_lanes 8 w (λ x. shift_left w x b) a
+on_lanes φ (LaneOp.Vector VectorOp.Shr) w a b = map_lanes 8 w (λ x. shift_right w x b) a
+on_lanes φ (LaneOp.Vector VectorOp.Sar) w a b = map_lanes 8 w (λ x. shift_right_signed w x b) a
+on_lanes φ (LaneOp.Vector VectorOp.ZipLow) w a b = interleave_low 8 w a b
+on_lanes φ (LaneOp.Vector VectorOp.ZipHigh) w a b = interleave_low 8 w (a / 2 ^ 32) (b / 2 ^ 32)
+on_lanes φ (LaneOp.Vector VectorOp.Pack) w a b = pack 8 w (saturate_unsigned w) a b
+on_lanes φ (LaneOp.Vector VectorOp.PackSigned) w a b = pack 8 w (saturate_signed w) a b
+on_lanes φ (LaneOp.Vector VectorOp.Narrow) w a b = pack 8 w (λ x. x) a b
+on_lanes φ (LaneOp.Vector VectorOp.MulWide) w a b = truncate w32 a * truncate w32 b
+on_lanes φ (LaneOp.Vector VectorOp.MulAdd) w a b = product_sums 8 a b
+on_lanes φ (LaneOp.Vector VectorOp.SumAbs) w a b = distance_sums 8 a b
+on_lanes φ (LaneOp.Vector VectorOp.Tops) w a b =
+    sign_mask 8 w a + 2 ^ (8 / bytes w) * sign_mask 8 w b
+on_lanes φ (LaneOp.Vector VectorOp.IntToFloat) w a b = map_lanes 8 w32 (from_int binary32 w32) b
+on_lanes φ (LaneOp.Vector VectorOp.ShlBy) w a b =
+    lanewise 8 w (λ x y. shift_left w x (capped w y)) a b
+on_lanes φ (LaneOp.Vector VectorOp.ShrBy) w a b =
+    lanewise 8 w (λ x y. shift_right w x (capped w y)) a b
+on_lanes φ (LaneOp.Vector VectorOp.SarBy) w a b =
+    lanewise 8 w (λ x y. shift_right_signed w x (capped w y)) a b
+on_lanes φ (LaneOp.Vector VectorOp.AddClamped) w a b =
+    lanewise 8 w (λ x y. min (x + y) (2 ^ bits w - 1)) a b
+on_lanes φ (LaneOp.Vector VectorOp.SubClamped) w a b = lanewise 8 w (λ x y. x - y) a b
+on_lanes φ (LaneOp.Vector VectorOp.AddClampedSigned) w a b =
+    lanewise 8 w
+      (λ x y.
+        saturate_signed w
+          (wrapping_add (twice w) (sign_extend w (twice w) x) (sign_extend w (twice w) y)))
+      a b
+on_lanes φ (LaneOp.Vector VectorOp.SubClampedSigned) w a b =
+    lanewise 8 w
+      (λ x y.
+        saturate_signed w
+          (wrapping_sub (twice w) (sign_extend w (twice w) x) (sign_extend w (twice w) y)))
+      a b
+on_lanes φ (LaneOp.Vector VectorOp.ExtendLow) w a b =
+    join_lanes (twice w) (map (sign_extend w (twice w)) (lanes 4 w b))
+on_lanes φ (LaneOp.Vector VectorOp.ExtendHigh) w a b =
+    join_lanes (twice w) (map (sign_extend w (twice w)) (lanes 4 w (b / 2 ^ 32)))
+on_lanes φ (LaneOp.Vector VectorOp.MulHighSigned) w a b =
+    lanewise 8 w (λ x y. sign_extend w (twice w) x * sign_extend w (twice w) y / 2 ^ bits w) a b
+on_lanes φ (LaneOp.Vector VectorOp.Magnitude) w a b =
+    map_lanes 8 w (λ x. cond (sign_bit w x) (2 ^ bits w - x) x) b
+on_lanes φ (LaneOp.Vector VectorOp.FloatToInt) w a b =
+    map_lanes 8 (width_of (format_of w)) (to_int φ (format_of w) (width_of (format_of w))) b
+on_lanes φ (LaneOp.Vector VectorOp.Quotient) w a b =
+    lanewise 8 w (λ x y. cond (eqb y 0) 0 (x / y)) a b
+on_lanes φ (LaneOp.Vector VectorOp.WidenFloatLow) w a b =
+    truncate w64 (convert binary64 (truncate w32 b))
+on_lanes φ (LaneOp.Vector VectorOp.WidenFloatHigh) w a b =
+    truncate w64 (convert binary64 (truncate w32 (b / 2 ^ 32)))
+on_lanes φ (LaneOp.Vector VectorOp.NarrowFloats) w a b =
+    join_lanes w32 [ convert binary32 a, convert binary32 b ]
+on_lanes φ (LaneOp.Vector VectorOp.IntToDoubleLow) w a b =
+    truncate w64 (from_int binary64 w32 (truncate w32 b))
+on_lanes φ (LaneOp.Vector VectorOp.IntToDoubleHigh) w a b =
+    truncate w64 (from_int binary64 w32 (truncate w32 (b / 2 ^ 32)))
+on_lanes φ (LaneOp.Vector VectorOp.DoublesToInts) w a b =
+    join_lanes w32 [ to_int φ binary64 w32 a, to_int φ binary64 w32 b ]
+on_lanes φ (LaneOp.Vector VectorOp.Rol) w a b = map_lanes 8 w (λ x. rotate_left_within w x b) a
+on_lanes φ (LaneOp.Vector VectorOp.MulAddBytes) w a b = join_lanes w16 (
+    map (saturate_signed w16) (
+      map (truncate w32)
+        (pair_sums (pair_up (λ x y. x * sign_extend w8 w32 y) (lanes 8 w8 a) (lanes 8 w8 b)))))
+on_lanes φ (LaneOp.Vector VectorOp.MulLongLow) w a b = join_lanes (twice w) (
+    pair_up (λ x y. sign_extend w (twice w) x * sign_extend w (twice w) y) (lanes 4 w a)
+      (lanes 4 w b))
+on_lanes φ (LaneOp.Vector VectorOp.MulLongHigh) w a b = join_lanes (twice w) (
+    pair_up (λ x y. sign_extend w (twice w) x * sign_extend w (twice w) y) (lanes 4 w (a / 2 ^ 32))
+      (lanes 4 w (b / 2 ^ 32)))
+on_lanes φ (LaneOp.Vector VectorOp.SpreadLow) w a b = map_lanes 8 w (λ _. b) 0
+on_lanes φ (LaneOp.Vector VectorOp.SpreadHigh) w a b = map_lanes 8 w (λ _. b) 0
+on_lanes φ (LaneOp.Pick low high) w a b =
+    join_lanes w32 (pick 0 (lanes 8 w32 a ++ lanes 8 w32 b) [ low, high ])
+on_lanes φ (LaneOp.ShiftAnd left n) w a b =
+    bit_and (map_lanes 8 w (λ x. cond left (shift_left w x n) (shift_right w x n)) a) b
+on_lanes φ (LaneOp.Choose c) w a b = lanewise 8 w (λ x y. cond (compare c w x y) x y) a b
+on_lanes φ (LaneOp.Lookup high) w a b =
+    map_lanes 8 w8
+      (λ i.
+        let n = cond (ltb i 128) (i % 16) i in
+        cond (eqb (n / 8) (cond high 1 0)) (get_or (lanes 8 w8 a) (n % 8) 0) 0)
+      b
+on_lanes φ (LaneOp.Slide n) w a b = (a + 2 ^ 64 * b) / 256 ^ n % 2 ^ 64
+on_lanes φ (LaneOp.FloatChoose greater) w a b =
+    lanewise 8 (width_of (format_of w))
+      (λ x y.
+        cond (compare_floats FloatCond.Lt (format_of w) (cond greater y x) (cond greater x y)) x y)
+      a b
+on_lanes φ (LaneOp.Lowest op) w a b =
+    replace_low w32 a (arith φ op binary32 (truncate w32 a) (truncate w32 b))

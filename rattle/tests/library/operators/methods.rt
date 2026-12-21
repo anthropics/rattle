@@ -1,79 +1,80 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! Methods of numbers, `bool` and `char`, at the ends of their ranges.
-
-#![dialect(Rust)]
-
-macro_rules! integer {
-    ($name:ident: $T:ident) => {
-        fn $name(a: $T, b: $T) {
-            println!("{:?} {:?} {:?}", a.overflowing_add(b), a.overflowing_sub(b), a.overflowing_mul(b));
-            println!("{} {} {} {:?}", a.abs_diff(b), a.div_euclid(b), a.rem_euclid(b), a.checked_neg());
-            println!("{:?} {:?} {:?}", b.checked_pow(0), b.checked_pow(7), b.checked_pow(127));
-            if a > 0 {
-                println!("{} {} {}", a.isqrt(), a.ilog2(), a.ilog10());
-            }
-        }
-    };
-}
-
-integer!(of_u8: u8);
-integer!(of_i8: i8);
-integer!(of_usize: usize);
-integer!(of_u128: u128);
-integer!(of_i128: i128);
-
-fn integers() {
-    of_u8(255, 2);
-    of_u8(0, 3);
-    of_i8(-128, -2);
-    of_i8(-128, 3);
-    of_i8(100, -7);
-    of_usize(usize::MAX, 10);
-    of_u128(u128::MAX, 2);
-    of_i128(i128::MIN + 1, -2);
-    println!("{} {} {}", 3u128.pow(80), (-3i128).pow(79), i128::MIN.abs_diff(i128::MAX));
-    println!("{} {} {}", 200u8.div_ceil(7), 65u16.next_power_of_two(), (-5i128).abs());
-    println!("{:?} {} {}", i16::MIN.checked_abs(), 0i32.is_positive(), (-1i64).is_negative());
-}
-
-fn bytes() {
-    println!("{:?} {:?}", 0x0102_0304u32.to_be_bytes(), (-2i16).to_le_bytes());
-    println!("{:x} {:x}", 0x0102_0304_0506_0708u64.swap_bytes(), 0x12u8.swap_bytes());
-    println!("{} {} {}", u16::from_be_bytes([1, 2]), i32::from_be_bytes([255, 0, 0, 1]), i64::BITS);
-}
-
-fn in_radix(text: &str) {
-    println!("{:?} {:?}", u8::from_str_radix(text, 16), i8::from_str_radix(text, 16));
-}
-
-fn float(value: f64) {
-    let short = value as f32;
-    println!("{} {} {} {}", value.is_finite(), value.is_infinite(), value.is_sign_negative(), short.is_sign_positive());
-    println!("{:?} {:?} {:?} {:?}", value.signum(), value.fract(), value.recip(), 2f64.copysign(value));
-    println!("{:?} {:?} {:?} {:?}", value.to_degrees(), value.to_radians(), short.to_degrees(), short.to_radians());
-    println!("{:?} {:?}", value.total_cmp(&0.0), short.total_cmp(&-1.0));
-    println!("{:?} {:?}", short.clamp(-1.0, 1.0), short.powi(2));
-}
-
-fn character(mut it: char) {
-    println!("{} {} {} {}", it.is_ascii_hexdigit(), it.is_ascii_graphic(), it.is_control(), it.eq_ignore_ascii_case(&'F'));
-    it.make_ascii_uppercase();
-    println!("{}", u32::from(it));
-}
-
-fn main() {
-    integers();
-    bytes();
-    for text in ["", "-", "+7f", "80", "-80", "-81", "100", "1g", "+-1", "100g"] {
-        in_radix(text);
-    }
-    for value in [-0.0, 0.0, -2.75, 90.5, f64::NEG_INFINITY] {
-        float(value);
-    }
-    for it in ['f', 'G', ' ', '\u{85}', 'é'] {
-        character(it);
-    }
-    println!("{:?} {:?} {}", true.then(|| 1), false.then(|| 1), std::f64::consts::TAU);
-}
+(1, true) (253, false) (254, true)
+253 127 1 None
+Some(1) Some(128) None
+15 7 2
+(3, false) (253, true) (0, false)
+3 0 0 Some(0)
+Some(1) None None
+(126, true) (-126, false) (0, true)
+126 64 0 None
+Some(1) Some(-128) None
+(-125, false) (125, true) (-128, true)
+131 -43 1 None
+Some(1) None None
+(93, false) (107, false) (68, true)
+107 -14 2 Some(-100)
+Some(1) None None
+10 6 2
+(9, true) (18446744073709551605, false) (18446744073709551606, true)
+18446744073709551605 1844674407370955161 5 None
+Some(1) Some(10000000) None
+4294967295 63 19
+(1, true) (340282366920938463463374607431768211453, false) (340282366920938463463374607431768211454, true)
+340282366920938463463374607431768211453 170141183460469231731687303715884105727 1 None
+Some(1) Some(128) Some(170141183460469231731687303715884105728)
+18446744073709551615 127 38
+(170141183460469231731687303715884105727, true) (-170141183460469231731687303715884105725, false) (-2, true)
+170141183460469231731687303715884105725 85070591730234615865843651857942052864 1 Some(170141183460469231731687303715884105727)
+Some(1) Some(-128) Some(-170141183460469231731687303715884105728)
+147808829414345923316083210206383297601 -49269609804781974438694403402127765867 340282366920938463463374607431768211455
+29 128 5
+None false true
+[1, 2, 3, 4] [254, 255]
+807060504030201 12
+258 -16777215 64
+Err(ParseIntError { kind: Empty }) Err(ParseIntError { kind: Empty })
+Err(ParseIntError { kind: InvalidDigit }) Err(ParseIntError { kind: InvalidDigit })
+Ok(127) Ok(127)
+Ok(128) Err(ParseIntError { kind: PosOverflow })
+Err(ParseIntError { kind: InvalidDigit }) Ok(-128)
+Err(ParseIntError { kind: InvalidDigit }) Err(ParseIntError { kind: NegOverflow })
+Err(ParseIntError { kind: PosOverflow }) Err(ParseIntError { kind: PosOverflow })
+Err(ParseIntError { kind: InvalidDigit }) Err(ParseIntError { kind: InvalidDigit })
+Err(ParseIntError { kind: InvalidDigit }) Err(ParseIntError { kind: InvalidDigit })
+Err(ParseIntError { kind: PosOverflow }) Err(ParseIntError { kind: PosOverflow })
+true false true false
+-1.0 0.0 -inf -2.0
+-0.0 -0.0 -0.0 -0.0
+Less Greater
+-0.0 0.0
+true false false true
+1.0 0.0 inf 2.0
+0.0 0.0 0.0 0.0
+Equal Greater
+0.0 0.0
+true false true false
+-1.0 -0.75 -0.36363636363636365 -2.0
+-157.56339366097637 -0.04799655442984406 -157.5634 -0.047996555
+Less Less
+-1.0 7.5625
+true false false true
+1.0 0.5 0.011049723756906077 2.0
+5185.26804593395 1.5795229730548683 5185.268 1.579523
+Greater Greater
+1.0 8190.25
+false true true false
+-1.0 NaN -0.0 -2.0
+-inf -inf -inf -inf
+Less Less
+-1.0 inf
+true true false true
+70
+false true false false
+71
+false false false false
+32
+false false true false
+133
+false false false false
+233
+Some(1) None 6.283185307179586

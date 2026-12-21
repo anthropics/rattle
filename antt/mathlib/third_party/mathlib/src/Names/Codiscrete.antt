@@ -1,27 +1,43 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Codiscrete`.
+-- What the library has under `Codisjoint`.
 
-pub from mathlib.AlgebraicTopology.SimplicialSet.NerveCodiscrete.Codiscrete use
-    decidable_eq_obj_opposite, equiv_fun_apply, equiv_fun_symm_apply_map,
-    equiv_fun_symm_apply_obj_as
-unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.NerveCodiscrete.Codiscrete use equiv_fun
-pub from mathlib.CategoryTheory.CodiscreteCategory use Codiscrete
-pub from mathlib.CategoryTheory.CodiscreteCategory.Codiscrete use
-    adj-counit-app, adj-unit-app, category, coded, decidable_eq, eq-id, eq-iso-hom, eq-iso-inv, ext,
-    ext_iff, functor, functor_to_cat, left_triangle_components, mk, mk_as, nat_iso_functor-hom-app,
-    nat_iso_functor-inv-app, right_triangle_components, unique_hom, unique_hom_default, unique_iso,
-    unique_iso_default
-unfoldable pub from mathlib.CategoryTheory.CodiscreteCategory.Codiscrete use
-    adj, counit_app, equiv_functor_to_codiscrete, functor_of_fun, inv_functor, iso, nat_iso,
-    nat_iso_functor, nat_trans, opposite_equivalence, unit_app
+pub from mathlib.Data.Set.Image.Codisjoint use preimage
+pub from mathlib.Order.BooleanAlgebra.Basic.Codisjoint use
+    himp_self_left, himp_self_right, iff_compl-le_left, iff_compl-le_right
+pub from mathlib.Order.CompleteBooleanAlgebra.Codisjoint use i_inf_iff, i_inf₂_iff, s_inf_iff
+pub from mathlib.Order.CompleteLattice.Lemmas.Codisjoint use
+    of_s_inf-Codisjoint, of_s_inf-Codisjoint_of_le_of_le, s_inf_left, s_inf_right
+pub from mathlib.Order.Disjoint use Codisjoint
+pub from mathlib.Order.Disjoint.Codisjoint use
+    Subtype_iff, assoc, bot, comm, dual, eq-top, eq-top_of_ge, eq-top_of_le, eq-top_of_self, eq_iff,
+    fold, iff, iff_le-sup, inf_left, inf_right, le_of_Disjoint, left_comm, left_le_of_le-inf_left,
+    left_le_of_le-inf_right, mono, mono_left, mono_right, ne, ne-bot_of_ne-top, ne_iff,
+    of_Codisjoint-sup_of_le, of_Codisjoint-sup_of_le', of_Subsingleton, of_dual_iff, out,
+    right_comm, self, sup-lt_right_of_left_ne-bot, sup_left, sup_left', sup_right, sup_right', symm,
+    to_dual_iff, top-le, top_left, top_right, «unfold»
+pub from mathlib.Order.Heyting.Basic.Codisjoint use
+    himp-eq_left, himp-eq_right, himp-inf_cancel_left, himp-inf_cancel_right, himp-le_of_right_le,
+    hnot-hnot_left_iff, hnot-hnot_right_iff, hnot-le_left, hnot-le_right, hnot_left, hnot_right
+pub from mathlib.Order.Hom.Basic.Codisjoint use map-OrderIso, map-OrderIso_iff, of_OrderEmbedding
+pub from mathlib.Order.Hom.BoundedLattice.Codisjoint use map
+pub from mathlib.Order.ModularLattice.Codisjoint use
+    Codisjoint-inf_left_of_Codisjoint-inf_right, Codisjoint-inf_right_of_Codisjoint-inf_left,
+    IsCompl-inf_left_of_IsCompl-inf_right, IsCompl-inf_right_of_IsCompl-inf_left, exists_IsCompl,
+    inf_right_of_Codisjoint-inf_right
+pub from mathlib.Order.SymmDiff.Codisjoint use
+    bihimp-eq-inf, bihimp-inf-bihimp-le_left, bihimp-inf-bihimp-le_right, bihimp-sup, bihimp_left,
+    bihimp_right
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.AlgebraicTopology.SimplicialSet.NerveCodiscrete.Codiscrete.equiv_fun_apply,
-      mathlib.AlgebraicTopology.SimplicialSet.NerveCodiscrete.Codiscrete.equiv_fun_symm_apply_map,
-      mathlib.AlgebraicTopology.SimplicialSet.NerveCodiscrete.Codiscrete.equiv_fun_symm_apply_obj_as,
-      mathlib.CategoryTheory.CodiscreteCategory.Codiscrete.nat_iso_functor-hom-app,
-      mathlib.CategoryTheory.CodiscreteCategory.Codiscrete.nat_iso_functor-inv-app,
-      mathlib.CategoryTheory.CodiscreteCategory.Codiscrete.unique_hom_default)
+pub ruleset simps = (mathlib.Order.Disjoint.Codisjoint.Subtype_iff,
+    mathlib.Order.Disjoint.Codisjoint.bot, mathlib.Order.Disjoint.Codisjoint.of_Subsingleton,
+    mathlib.Order.Disjoint.Codisjoint.of_dual_iff, mathlib.Order.Disjoint.Codisjoint.self,
+    mathlib.Order.Disjoint.Codisjoint.to_dual_iff, mathlib.Order.Disjoint.Codisjoint.top_left,
+    mathlib.Order.Disjoint.Codisjoint.top_right,
+    mathlib.Order.Heyting.Basic.Codisjoint.hnot-hnot_left_iff,
+    mathlib.Order.Heyting.Basic.Codisjoint.hnot-hnot_right_iff,
+    mathlib.Order.Hom.Basic.Codisjoint.map-OrderIso_iff)
+
+pub ruleset gcongr = (mathlib.Order.Disjoint.Codisjoint.mono)

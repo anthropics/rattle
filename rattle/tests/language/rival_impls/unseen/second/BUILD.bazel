@@ -1,12 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! Passes on the names of `first`, so that its users reach that crate only through this one.
 
-rattle_library(
-    name = "second",
-    deps = [
-        "//library/std",
-        "//tests/language/rival_impls/unseen/first",
-    ],
-)
+pub use first::{Firing, Kiln, SetBy, Stains, Tray};

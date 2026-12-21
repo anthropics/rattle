@@ -1,885 +1,558 @@
--- Copyright (c) 2026 Moritz Doll. All rights reserved.
+-- Copyright (c) 2025 Gaëtan Serré. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Moritz Doll
+-- Authors: Gaëtan Serré, Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Generalized hypergeometric function
+-- # Sigmoid function
 --
--- In this file we define the generalized hypergeometric function as well as the Gaussian
--- hypergeometric function.
+-- In this file we define the sigmoid function x : ℝ ↦ (1 + exp (-x))⁻¹ and prove some of
+-- its analytic properties.
 --
--- The hypergeometric function is a function with parameters `a : Fin p → ℂ` and `b : Fin q → ℂ`.
+-- We then show that the sigmoid function can be seen as an order embedding from `ℝ` to I = [0, 1]
+-- and that this embedding is both a topological embedding and a measurable embedding. We also prove
+-- that the composition of this embedding with the measurable embedding from a standard Borel space
+-- `α` to `ℝ` is a measurable embedding from `α` to `I`.
 --
--- Note that in this file, we use the *regularized* version of the hypergeometric function, that is
--- the coefficients are divides by ∏_i Γ(b i), giving in the case of the Gaussian hypergeometric
--- function the series representation ∑ₙ (((a)ⁿ (b)ⁿ) / (Γ(c + n) n!)) zⁿ, where (a)ⁿ denotes the
--- rising Pochhammer symbol.
+-- ## Main definitions and results
 --
--- This definition is valid for all values of `c`, whereas the usual hypergeometric function has a
--- pole for c = -k and `k : ℕ`. To our knowledge the regularized hypergeometric function only
--- appears in the literature only for the Gaussian case, it is implicit in the definition of the
--- Bessel function (p = 0 and q = 1). To recover the usual hypergeometric function, simply multiply
--- by ∏_i Γ(b i).
+-- ### Sigmoid as a function from `ℝ` to `ℝ`
+-- * `Real.sigmoid` : the sigmoid function from `ℝ` to `ℝ`.
+-- * `Real.sigmoid-StrictMono` : the sigmoid function is strictly monotone.
+-- * `continuous-sigmoid` : the sigmoid function is continuous.
+-- * `Real.Tendsto-sigmoid-at_top` : the sigmoid function tends to `𝟙` at +∞.
+-- * `Real.Tendsto-sigmoid-at_bot` : the sigmoid function tends to `𝟘` at -∞.
+-- * `Real.HasDerivAt-sigmoid` : the derivative of the sigmoid function.
+-- * `analytic_at-sigmoid` : the sigmoid function is analytic at every point.
 --
--- ## Definitions
--- For the general case we have
--- * `Complex.regularized_hg_fun_coeff`: the coefficients
--- * `Complex.regularized_hg_fun_series`: the formal multilinear series
--- * `Complex.regularized_hg_fun`: the function
+-- ### Sigmoid as a function from `ℝ` to `I`
+-- * `unit_interval-sigmoid` : the sigmoid function from `ℝ` to `I`.
+-- * `unit_interval-sigmoid-StrictMono` : the sigmoid function is strictly monotone.
+-- * `unit_interval-Continuous-sigmoid` : the sigmoid function is continuous.
+-- * `unit_interval-Tendsto-sigmoid-at_top` : the sigmoid function tends to 1 at +∞.
+-- * `unit_interval-Tendsto-sigmoid-at_bot` : the sigmoid function tends to 0 at -∞.
 --
--- For the Gaussian case (`p ≡ 2` and `q ≡ 1`), we define
--- * `Complex.regularized_gauss_hg_fun_series`: the formal multilinear series
--- * `Complex.regularized_gauss_hg_fun`: the function
+-- ### Sigmoid as an `OrderEmbedding` from `ℝ` to `I`
+-- * `OrderEmbedding.sigmoid` : the sigmoid function as an `OrderEmbedding` from `ℝ` to `I`.
+-- * `IsEmbedding.sigmoid` : the sigmoid function from `ℝ` to `I` is a topological
+--   embedding.
+-- * `MeasurableEmbedding.sigmoid` : the sigmoid function from `ℝ` to `I` is a
+--   measurable embedding.
+-- * `MeasurableEmbedding.sigmoid-comp-embedding_real` : the composition of the
+--   sigmoid function from `ℝ` to `I` with the measurable embedding from a standard Borel
+--   space `α` to `ℝ` is a measurable embedding from `α` to `I`.
 --
--- ## Results
---
--- Convergence:
--- * `Complex.radius-regularized_hg_fun_series-eq-top_of_finite`: in the case that the series
---   reduces to a polynomial, the radius of convergence is infinite.
--- * `Complex.radius-regularized_hg_fun_series-eq-top`: if `p < q + 1`, then the series has infinite
---   convergence radius.
--- * `Complex.radius-regularized_hg_fun_series-eq-one`: if `p ≡ q + 1`, then the series has
---   convergence radius `1`.
--- * `Complex.radius-regularized_gauss_hg_fun_series-eq-one`: the Gaussian hypergeometric series has
---   convergence radius `1`.
+-- ## Tags
+-- sigmoid, embedding, measurable embedding, topological embedding
 
-from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-from mathlib.Algebra.Group.IsApply use smul_apply
-use mathlib.Algebra.Group.Monoid.CommMonoid
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Semigroup.CommSemigroup
-use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
-from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
-use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
-from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticOnNhd
-use mathlib.Analysis.Analytic.Basic.AnalyticOnNhd
-from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
-use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
-from mathlib.Analysis.Normed.Field.Lemmas use
-    NormedDivisionRing-to_is_topological_division_ring, Rat-normed_field
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Analysis.SpecialFunctions.OrdinaryHypergeometric use
-    ordinary_hypergeometric, ordinary_hypergeometric_series
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Group.Defs use neg-lt-neg
+from mathlib.Algebra.Order.Interval.Set.Instances use Set-Icc-has_one, Set-Icc-has_zero
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
+from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticOn, AnalyticOnNhd, AnalyticWithinAt
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, DifferentiableAt
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_comm_semiring, Grind-CommRing-to_ring, Grind-CommSemiring-to_semiring,
-    Grind-Semiring-nat_cast, Grind-Semiring-to_add, Grind-Semiring-to_mul
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complex_numbers, extended_real_line, fields, finsets, lattices,
-    linear_ordered_monoids, multisets, naturals, ordered_rings, rationals, real_line
-use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Order.Lattice.Nat use Nat-lattice
-from mathlib.Order.Max use no_top_order_of_no_max_order
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.ENat.Basic use ENat-has_one, ENat-preorder
+from mathlib.Data.ENat.Defs use ENat-coded
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Data.Set.Defs use Set-uses_set_notation_for_order
+use mathlib.Data.Set.Function.MapsTo
+from mathlib.Instances.Parts.Measure use
+    basics, cancel_orders, class_codes, complete_lattices, fields, inner_product_spaces,
+    measurable_spaces, modules, ordered_rings, real_numbers, sets, subtypes, with_ends
+use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
+from mathlib.MeasureTheory.Constructions.Polish.Basic use StandardBorelSpace
+from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal use embedding_real
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEmbedding
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_icc
+use mathlib.Order.Interval.Set.OrdConnected.OrdConnected
+use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_module,
-    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
-    CommRing-to_comm_monoid, CommRing-to_ring, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_semiring,
-    Field-to_comm_ring, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_nontrivial, Int-comm_ring,
-    Int-has_add, Int-has_nat_cast, Int-has_neg, Int-has_sub, InvOneClass-to_inv, InvOneClass-to_one,
-    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring, NegZeroClass-to_neg,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, add-zero, add_assoc, add_comm, add_left_comm,
-    div-eq-inv-mul, div-eq-mul-inv, div-eq-zero_iff, div-mul-div_comm, div_self,
-    eq-neg_of_add-eq-zero_left, inv-div, inv-mul_cancel₀, inv-pow, is_domain_of_semifield, mul-div,
-    mul-div-mul_left, mul-div_cancel_left₀, mul-eq-zero, mul-eq-zero_of_right, mul-inv,
-    mul-inv_cancel₀, mul-ne-zero, mul-one, mul_assoc, mul_comm, neg-add_cancel, one-div, one-mul,
-    one-ne-zero, one-pow, ordered_ring_of_is_strict_ordered_ring, pow-add, pow-ne-zero, pow-succ,
-    pow-zero, smul-eq-mul, sub-eq-add-neg, sub-zero, zero-add, zero-le, zero-pow, zpow-add',
-    zpow-nat_cast, zpow-neg, zpow-of_nat, ℕ↑, ℤ#, #◌, ↑ℤ◌, ⌈◌⌉₊
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add, AddZero-to_add,
+    AddZero-to_zero, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field-to_comm_ring,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_nontrivial, Int-has_nat_cast, Int-has_neg,
+    InvOneClass-to_inv, InvOneClass-to_one, IsStrictOrderedRing-to_char_zero,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SubNegMonoid-to_add_monoid, add-lt-add_right, add-neg_cancel, add-pos', add-sub_cancel,
+    add-zero, inv-StrictAnti₀, inv-inv, inv-lt-one_of_one-lt₀, inv-one, inv-pos_of_pos,
+    is_cancel_mul_zero, is_left_cancel_add_of_add_left_reflect_le,
+    is_right_cancel_add_of_add_right_reflect_le, neg-neg, neg-zero, one-add-one-eq-two,
+    one-lt-inv_iff₀, one-ne-zero, sub-pos, zero-lt-one, #◌
 from mathlib.Prelude.Analysis use
-    Complex, Complex-re, DenselyNormedField-to_nontrivially_normed_field,
-    InnerProductSpace-to_normed_space, NnReal-semifield,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField-to_normed_field, NormMulClass-to_no_zero_divisors,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id, NormedAlgebra-to_algebra,
-    NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_seminormed_ring, NormedSpace-to_module,
-    PolynormableSpace-continuous_smul, RcLike-inner_product_space, RcLike-to_normed_algebra,
-    Real-add_comm_group, Real-div_inv_monoid, Real-field,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_norm, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, edist-zero_right, is_normable_space, norm-one, norm-zero,
-    normed_algebra_rat, of_real-norm, polynormable_space_of_is_normable_space, ℂ, ℝ, ∞, 𝟙ℂ, ‖◌‖
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAlgebra-to_normed_space, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedRing-to_seminormed_ring, NormedSpace, Real-add_comm_group, Real-densely_normed_field,
+    Real-field, Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Fin, ap, ap₂, by_em, dec, enc, fun_ext, in_all, in_eq, insert, obtain, or_elim, or_inl, or_inr,
-    out_eq, refl, subst, suc, suppose_not, sym, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌,
-    ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ｛◌｝
+    Coded, ap, dec, fun_ext, in_and, in_eq, in_ex, obtain, out_ex, refl, subst, sym, 𝟘, 𝟙, -◌, ↥◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    Fin-fintype, Finite-of_fintype, LinearOrder-to_partial_order, Multiset, Multiset-has_insert,
-    Set, is_preorder, lawful_order_lt', le-top, le_refl, nonempty_of_inhabited
+    ChainCompletePartialOrder-to_partial_order, Injective, LinearOrder-to_partial_order, Monotone,
+    Nat-decidable_eq, Not-decidable, SemilatticeInf-to_partial_order, Set, StrictMono, le-top,
+    le_of_lt, ne_of_gt, subset_antisymm, ⊤, ◌↪o◌, ◌∘◌
+from mathlib.Prelude.Measure use MeasurableSpace, Subtype-opens_measurable_space
 from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, EventuallyEqᵖ,
-    Eventuallyᵖ, IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
-    IsTopologicalRing-to_is_topological_semiring, MetricSpace-to_emetric_space,
-    PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_uniform_space,
-    SMulCommClass-continuous_const_smul, Tendsto, UniformSpace-to_topological_space,
-    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeakPseudoEMetricSpace-to_edist, at_top, eball,
-    separately_continuous_add_of_continuous_add, separately_continuous_mul_of_continuous_mul, ∀ᶠ, 𝓝◌
-from mathlib.RingTheory.Polynomial.Pochhammer use
-    asc_pochhammer, asc_pochhammer-eval-eq-zero_iff, asc_pochhammer-succ_right
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
+    Continuous, IsEmbedding, Subtype-order_closed_topology, Subtype-topological_space, Tendsto,
+    at_bot, at_top, order_topology_of_ord_connected, 𝓝◌
 from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.FieldSimp use in_field, in_field'
 from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Order use by_numbers, over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable
-from mathlib.Topology.Algebra.InfiniteSum.Ring use tsum-mul_left
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
-    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-has_smul,
-    ContinuousMultilinearMap-has_zero, ContinuousMultilinearMap-is_smul_apply
-use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
-from mathlib.Topology.Instances.Rat use NnRat-continuous_smul
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-from std.Logic use ◌≢◌
-pub mod Complex where
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm-div
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.Complex use exp-eq-exp-ℂ
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use
-      gamma, gamma-Nat-eq-factorial, gamma-add-one
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Beta.Complex use
-      gamma-add-Nat-div-gamma-eq, gamma-eq-zero_iff
-  pub from mathlib.Basic.Complex.Basic.Complex use add-re, nat_cast-re, neg-re
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-one
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use coe-inv, div_inv_one_monoid-inv-one
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-lt-one
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ne-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use and, mono
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const, sum-eq-zero
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-const-one
-  pub from mathlib.Data.Finset.Card.Finset use card
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod FormalMultilinearSeries where
-  pub from mathlib.Analysis.Analytic.ChangeOrigin.FormalMultilinearSeries use analytic_on_nhd
-  pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use
-      const-smul-sum_apply, radius, radius-eq-top_of_Eventually-eq-zero, summable
-  pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use
-      coeff-of_scalars, of_scalars, of_scalars-eq-zero, of_scalars-radius-eq-inv_of_Tendsto,
-      of_scalars-radius-eq-top_of_Tendsto, of_scalars_sum-zero
-  pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
-      apply_eq-prod-smul-coeff, ext
-  unfoldable pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use sum
-  unfoldable pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use of_scalars_sum
-  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
-      coeff
+use mathlib.Tactic.Positivity.Core.Positivity
+from mathlib.Topology.UnitInterval use
+    unit_interval, unit_interval-coe-lt-one, unit_interval-coe-pos, unit_interval-symm
+use std.Logic.Iff
+pub mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use analytic_within_at
+  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use comp, comp-AnalyticWithinAt
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const, fun-add, fun-inv, fun-neg
+  pub from mathlib.Analysis.Analytic.Linear.AnalyticAt use id
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.AnalyticAt use rexp'
+pub mod AnalyticOn where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.AnalyticOn use cont_diff
+pub mod AnalyticOnNhd where
+  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use analytic_on, fold, «unfold»
+  pub from mathlib.Analysis.Analytic.Composition.AnalyticOnNhd use comp-AnalyticOn
+pub mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use Differentiable-one, of_le
+pub mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
+  pub from mathlib.Topology.Continuous.Continuous use comp
+pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use continuous
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.Differentiable use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use «unfold»
+pub mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, neg'
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use exp
+pub mod IsEmbedding where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsEmbedding use measurable_embedding
+pub mod MeasurableEmbedding where
+  pub from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal.MeasurableEmbedding use
+      embedding_real
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use comp
 
-mod Grind where
-  pub from mathlib.Core.Grind.Norm.Grind use Nat-lt-eq
+mod NormNum where
+  pub mod IsNat where
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
 
-  pub mod OrderedRing where
-    pub from mathlib.Core.Grind.Ordered.Ring.Grind.OrderedRing use nat_cast_nonneg
+pub mod OrderEmbedding where
+  pub from mathlib.Topology.Order.Basic.OrderEmbedding use IsEmbedding-of_OrdConnected
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderEmbedding use of_map_le_iff, of_strict_mono
 
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cast
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-one, cast-sub
-  pub from mathlib.Data.Int.Cast.Field.Int use cast-neg-nat_cast
-
-mod List where
-  pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use prod-replicate
-  pub from mathlib.Data.List.OfFn.List use of_fn-const
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-
-mod Metric where
-  pub from mathlib.Topology.EMetricSpace.Defs.Metric use eball-subset-eball, mem-eball
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use eball-top
-
-mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use prod-map-mul
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
-      prod-cons, prod-replicate, prod-singleton
-  pub from mathlib.Algebra.BigOperators.Ring.Multiset.Multiset use prod-eq-zero, prod-eq-zero_iff
-  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map-const', map_congr, mem-map
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use mem-cons, mem-singleton, pair_comm
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast-ne-zero
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero, factorial-succ
+pub mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use
+      exp, exp-StrictMono, exp-add, exp-pos, exp-zero
+  pub from mathlib.Analysis.SpecialFunctions.Exp.Real use
+      Tendsto-exp-comp-at_top, Tendsto-exp-comp-nhds-zero
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo
+
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Ioo
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+  pub mod Subtype where
+    pub from mathlib.Data.Set.Operations.Set.Subtype use range-coind
+
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use injective, le_iff_le, lt_iff_lt
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone, «unfold»
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use property
+  unfoldable pub from mathlib.Data.Subtype.Subtype use coind
 
 mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use
-      const-div-at_top-nhds-zero_nat, inv-at_top-nhds-zero_nat, one-div-at_top-nhds-zero_nat
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr, congr'
-  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use div
-  pub from mathlib.Topology.Algebra.Monoid.Tendsto use Multiset-prod, pow
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add-const, const-add, mul
+  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
+  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use inv₀
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-add
+  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-Tendsto-at_top
+  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.LeftRightNhds.Tendsto use add-at_top
 
-pub mod Complex where
-  -- The coefficients of the regularized hypergeometric series.
-  unfoldable pub regularized_hg_fun_coeff : Multiset ℂ → (b : Multiset ℂ) (n : ℕ) → ℂ
-  regularized_hg_fun_coeff s b n =
-      Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) s)
-      / (ℕ↑ (n !) * Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b))
+mod Root where
+  pub from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal use embedding_real
 
-  pub regularized_hg_fun_coeff-eq-zero_iff : {a b : Multiset ℂ} {n : ℕ}
-      → regularized_hg_fun_coeff a b n ≡ 𝟘
-        ↔ ∃ (λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). k < n × j ≡ - ℕ↑ k)
-          ∨₁ ∃ λ (j : ℂ). j ∈ b × ∃ λ (m : ℕ). j + ℕ↑ n ≡ - ℕ↑ m
-  unfolding regularized_hg_fun_coeff
-  regularized_hg_fun_coeff-eq-zero_iff {a} {b} {n} =
-      (λ e.
-          or_elim (div-eq-zero_iff.0 e) (λ hP. or_inl (pa hP))
-            λ hd.
-              or_elim (mul-eq-zero.0 hd)
-                (λ hf. absurd (Nat.factorial-ne-zero n (Nat.cast-eq-zero.0 hf)))
-                λ hG. or_inr (gb hG),
-        λ o.
-          or_elim o (λ hA. div-eq-zero_iff.1 (or_inl (pa' hA)))
-            λ hB. div-eq-zero_iff.1 (or_inr (mul-eq-zero.1 (or_inr (gb' hB)))))
+pub mod Real where
+  -- The sigmoid function from `ℝ` to `ℝ`.
+  unfoldable pub sigmoid : (x : ℝ) → ℝ
+  sigmoid x = (𝟙 + exp (- x)) ⁻¹
+
+  pub sigmoid_def : (x : ℝ) → sigmoid x ≡ (𝟙 + exp (- x)) ⁻¹
+  unfolding sigmoid
+  sigmoid_def x = refl
+
+  pub sigmoid-zero : sigmoid 𝟘 ≡ (# 2) ⁻¹
+  unfolding sigmoid
+  sigmoid-zero = rw (neg-zero, exp-zero, one-add-one-eq-two)
+
+  pub sigmoid-pos : (x : ℝ) → 𝟘 < sigmoid x
+  unfolding sigmoid
+  sigmoid-pos x = inv-pos_of_pos (
+      add-pos'
+        (Positivity.pos_of_IsNat ⦃orA = mathlib.Basic.Real.Basic.Real.is_ordered_ring⦄
+          (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl)
+        (exp-pos (- x)))
+
+  pub sigmoid_nonneg : (x : ℝ) → 𝟘 ≤ sigmoid x
+  sigmoid_nonneg x = le_of_lt (sigmoid-pos x)
+
+  pub sigmoid-lt-one : (x : ℝ) → sigmoid x < 𝟙
+  unfolding sigmoid
+  sigmoid-lt-one x =
+      inv-lt-one_of_one-lt₀ (linarith (over_field ℝ ⨾ exp-pos (- x)) (reify terms) found tt)
+
+  pub sigmoid-le-one : (x : ℝ) → sigmoid x ≤ 𝟙
+  sigmoid-le-one x = le_of_lt (sigmoid-lt-one x)
+
+  pub sigmoid-StrictMono : StrictMono sigmoid
+  unfolding sigmoid
+  sigmoid-StrictMono = StrictMono.fold λ a b hab.
+      inv-StrictAnti₀ (add-pos' (by_numbers (over_field ℝ) (reify terms) tt) (exp-pos (- b))) (
+        add-lt-add_right
+          ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
+            ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
+              ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
+          (StrictMono.unfold exp-StrictMono (- b) (- a) (neg-lt-neg hab)) 𝟙)
+
+  mod _ {a b : ℝ} where
+    pub sigmoid-StrictMono-gcongr : a < b → sigmoid a < sigmoid b
+    sigmoid-StrictMono-gcongr h = StrictMono.unfold sigmoid-StrictMono a b h
+
+    pub sigmoid-le_iff : sigmoid a ≤ sigmoid b ↔ a ≤ b
+    sigmoid-le_iff = StrictMono.le_iff_le sigmoid-StrictMono
+
+    pub sigmoid-le : a ≤ b → sigmoid a ≤ sigmoid b
+    sigmoid-le h = sigmoid-le_iff.1 h
+
+    pub sigmoid-lt_iff : sigmoid a < sigmoid b ↔ a < b
+    sigmoid-lt_iff = StrictMono.lt_iff_lt sigmoid-StrictMono
+
+    pub sigmoid-lt : a < b → sigmoid a < sigmoid b
+    sigmoid-lt h = sigmoid-lt_iff.1 h
+
+  pub sigmoid-Monotone : Monotone sigmoid
+  sigmoid-Monotone = StrictMono.monotone sigmoid-StrictMono
+
+  pub sigmoid-Injective : Injective sigmoid
+  sigmoid-Injective = StrictMono.injective sigmoid-StrictMono
+
+  pub sigmoid_inj : {a b : ℝ} → sigmoid a ≡ sigmoid b ↔ a ≡ b
+  sigmoid_inj = Injective.eq_iff sigmoid-Injective
+
+  pub sigmoid-neg : (x : ℝ) → sigmoid (- x) ≡ 𝟙 - sigmoid x
+  sigmoid-neg x =
+      rw (sigmoid_def, sigmoid_def, neg-neg)
+        (field_simp (in_field ℝ ⨾ (ne x) ⨾ (ne (- x)) ⨾ e) (reify terms) found tt)
     where
-      pa :
-          Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) a) ≡ 𝟘
-          → ∃ λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). k < n × j ≡ - ℕ↑ k
-      pa hP = obtain (Multiset.mem-map.0 (Multiset.prod-eq-zero_iff.0 hP)) λ x (hx, ex).
-          obtain ((asc_pochhammer-eval-eq-zero_iff n x).0 ex)
-            λ k (hk, ek). ∣ (x, (hx, ∣ (k, (hk, rw ek (by_ring (reify terms) tt))) ∣₁)) ∣₁
+      ne : (y : ℝ) → 𝟙 + exp y ≢ 𝟘
+      ne y = ne_of_gt (linarith (over_field ℝ ⨾ exp-pos y) (reify terms) found tt)
 
-      gb :
-          Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b) ≡ 𝟘
-          → ∃ λ (j : ℂ). j ∈ b × ∃ λ (m : ℕ). j + ℕ↑ n ≡ - ℕ↑ m
-      gb hG =
-          obtain (Multiset.mem-map.0 (Multiset.prod-eq-zero_iff.0 hG))
-            λ x (hx, ex). ∣ (x, (hx, (gamma-eq-zero_iff _).0 ex)) ∣₁
+      e : exp x * exp (- x) ≡ 𝟙
+      e = rw (← exp-add, add-neg_cancel, exp-zero)
 
-      pa' :
-          ∃ (λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). k < n × j ≡ - ℕ↑ k)
-          → Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) a) ≡ 𝟘
-      pa' hA = obtain hA λ j (hj, hk). obtain hk λ k (hkn, e). Multiset.prod-eq-zero (
-          Multiset.mem-map.1 (
-            ∣ (j, (hj,
-              (asc_pochhammer-eval-eq-zero_iff n j).1
-                (∣ (k, (hkn, rw e (by_ring (reify terms) tt))) ∣₁))) ∣₁))
-
-      gb' :
-          ∃ (λ (j : ℂ). j ∈ b × ∃ λ (m : ℕ). j + ℕ↑ n ≡ - ℕ↑ m)
-          → Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b) ≡ 𝟘
-      gb' hB = obtain hB λ j (hj, hm).
-          Multiset.prod-eq-zero (Multiset.mem-map.1 (∣ (j, (hj, (gamma-eq-zero_iff _).1 hm)) ∣₁))
-
-  mod _ (a b : Multiset ℂ) (n m : ℕ) where
-    pub regularized_hg_fun_coeff-eq-zero_right :
-        (hb : - ℕ↑ {R = ℂ} n - ℕ↑ m ∈ b) → regularized_hg_fun_coeff a b n ≡ 𝟘
-    regularized_hg_fun_coeff-eq-zero_right hb = regularized_hg_fun_coeff-eq-zero_iff.1 (or_inr
-          (∣ (- ℕ↑ n - ℕ↑ m, (hb, ∣ (m, e (ℕ↑ n) (ℕ↑ m)) ∣₁)) ∣₁))
-      where
-        e : (x y : ℂ) → - x - y + x ≡ - y
-        e x y =
-            grind (sub-eq-add-neg, add_comm, add_assoc, neg-add_cancel, add-zero, zero-add,
-              add_left_comm)
-
-    pub regularized_hg_fun_coeff-eq-zero_left :
-        (ha : - ℕ↑ {R = ℂ} m ∈ a) (hm : m < n) → regularized_hg_fun_coeff a b n ≡ 𝟘
-    regularized_hg_fun_coeff-eq-zero_left ha hm =
-        regularized_hg_fun_coeff-eq-zero_iff.1 (or_inl (∣ (- ℕ↑ m, (ha, ∣ (m, (hm, refl)) ∣₁)) ∣₁))
-
-  -- Recursion formula for the coefficients of the hypergeometric series.
-  --
-  -- This is mainly used to calculate the convergence radius.
-  pub regularized_hg_fun_coeff-add-one :
-      {a b : Multiset ℂ} {n : ℕ} (hb : (k : ℂ) → k ∈ b → k ≢ - ℕ↑ n)
-      → regularized_hg_fun_coeff a b (n + 1)
-        ≡ regularized_hg_fun_coeff a b n
-          * (Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
-              / (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙)))
-  unfolding regularized_hg_fun_coeff
-  regularized_hg_fun_coeff-add-one {a} {b} {n} hb =
-      ap₂ (λ p q. p / q)
-        (ap Multiset.prod (
-            Multiset.map_congr refl λ x _.
-              ap (Polynomial.eval x) (asc_pochhammer-succ_right ℂ n)
-              ∙ Polynomial.eval-mul
-              ∙ ap (Polynomial.eval x (asc_pochhammer ℂ n) *◌)
-                  (Polynomial.eval-add ∙ ap₂ ◌+◌ Polynomial.eval-X Polynomial.eval-nat_cast))
-          ∙ Multiset.prod-map-mul)
-        (ap₂ ◌*◌
-          (ap Nat.cast (Nat.factorial-succ n) ∙ Nat.cast-mul (n + 1) (n !) ∙ ap (◌* ℕ↑ (n !)) c)
-          (ap Multiset.prod (
-              Multiset.map_congr refl λ x hx.
-                ap (λ y. gamma (x + y)) c
-                ∙ ap gamma (sym (add_assoc x (ℕ↑ n) 𝟙))
-                ∙ gamma-add-one (x + ℕ↑ n) (λ e. hb x hx (eq-neg_of_add-eq-zero_left e))
-                ∙ mul_comm ⦃cmG = CommSemigroup.to_comm_magma ⦃i = CommMonoid.to_comm_semigroup⦄⦄
-                    (x + ℕ↑ n) (gamma (x + ℕ↑ n)))
-            ∙ Multiset.prod-map-mul))
-      ∙ ap
-          (λ y.
-            Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) a)
-            * Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
-            / y)
-          r
-      ∙ sym (div-mul-div_comm _ _ _ _)
+  pub sigmoid-mul-rexp-neg : (x : ℝ) → sigmoid x * exp (- x) ≡ sigmoid (- x)
+  sigmoid-mul-rexp-neg x =
+      rw (sigmoid_def, sigmoid_def, neg-neg)
+        (field_simp (in_field ℝ ⨾ (ne x) ⨾ (ne (- x)) ⨾ e) (reify terms) found tt)
     where
-      c : ℕ↑ {R = ℂ} (n + 1) ≡ ℕ↑ n + 𝟙
-      c = Nat.cast-add n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one
+      ne : (y : ℝ) → 𝟙 + exp y ≢ 𝟘
+      ne y = ne_of_gt (linarith (over_field ℝ ⨾ exp-pos y) (reify terms) found tt)
 
-      r :
-          (ℕ↑ n + 𝟙)
-            * ℕ↑ (n !)
-            * (Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b)
-                * Multiset.prod (Multiset.map (◌+ ℕ↑ n) b))
-          ≡ ℕ↑ (n !)
-            * Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b)
-            * (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙))
-      r = by_ring (reify terms) tt
+      e : exp x * exp (- x) ≡ 𝟙
+      e = rw (← exp-add, add-neg_cancel, exp-zero)
 
-  -- Recursion formula for the coefficients of the hypergeometric series.
-  --
-  -- This is mainly used to calculate the convergence radius.
-  pub regularized_hg_fun_coeff-add-one-div_self :
-      {a b : Multiset ℂ} {n : ℕ} (h : regularized_hg_fun_coeff a b n ≢ 𝟘)
-      → regularized_hg_fun_coeff a b (n + 1) / regularized_hg_fun_coeff a b n
-        ≡ Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
-          / (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙))
-  regularized_hg_fun_coeff-add-one-div_self {a} {b} {n} h =
-      by_em ((k : ℂ) → k ∈ b → k ≢ - ℕ↑ n)
-        (λ hb.
-          rw (regularized_hg_fun_coeff-add-one hb)
-            (mul-div_cancel_left₀ ⦃mdcM₀ = GroupWithZero.to_mul_div_cancel_class⦄ _ h))
-        λ nb. absurd (
-          nb λ k hk e.
-            h (
-              regularized_hg_fun_coeff-eq-zero_right a b n 0
-                (rw (Nat.cast-zero, sub-zero, ← e) hk)))
+  pub range-sigmoid : Set.range sigmoid ≡ Set.Ioo 𝟘 𝟙
+  unfolding sigmoid Set Set.Ioo Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+  range-sigmoid =
+      subset_antisymm
+        (dec (
+          Set.Subset.fold λ a a'. obtain (out_ex a') λ x h.
+            subst (λ (a : ℝ). a ∈ Set.Ioo (𝟘 {α = ℝ}) 𝟙) {x = sigmoid x} {y = a} (dec h)
+              (dec (in_and (sigmoid-pos x) (sigmoid-lt-one x)))))
+        (dec (
+          Set.Subset.fold λ x hx.
+            let hx' : 𝟘 < x ⁻¹ - 𝟙 =
+              (sub-pos
+                  ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
+                    ⦃rcaN = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
+                      ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄).1
+                (one-lt-inv_iff₀.1 (dec hx)) in
+            dec (
+              in_ex (- log (x ⁻¹ - 𝟙)) (
+                in_eq (
+                  simp (neg-neg {G = ℝ} _, exp-log hx', add-sub_cancel {G = ℝ} _,
+                    inv-inv {G = ℝ} _))))))
 
-  pub regularized_hg_fun_coeff-zero-neg-Nat-add-one : (n i : ℕ)
-      → regularized_hg_fun_coeff 𝟘 ｛ - ℕ↑ n + 𝟙ℂ ｝ (i + n)
-        ≡ regularized_hg_fun_coeff 𝟘 ｛ ℕ↑ n + 𝟙ℂ ｝ i
-  unfolding regularized_hg_fun_coeff List.foldr Multiset.cons Multiset.foldr Multiset.map
-      Multiset.prod Multiset.zero
-  regularized_hg_fun_coeff-zero-neg-Nat-add-one n i =
-      let e1 : - ℕ↑ {R = ℂ} n + 𝟙 + ℕ↑ (i + n) ≡ ℕ↑ i + 𝟙 =
-        rw (Nat.cast-add i n) (by_ring (reify terms) tt) in
-      let e2 : ℕ↑ {R = ℂ} n + 𝟙 + ℕ↑ i ≡ ℕ↑ (i + n) + 𝟙 =
-        rw (Nat.cast-add i n) (by_ring (reify terms) tt) in
-      rw (e1, e2, gamma-Nat-eq-factorial i, gamma-Nat-eq-factorial (i + n))
-        (by_field (reify terms) tt)
-
-  Multiset-prod-eq-pow-mul-Multiset-prod : {n : ℕ} (a : Multiset ℂ) (hn : n ≢ 0)
-      → Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
-        ≡ ℕ↑ n ^ Multiset.card a * Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
-  Multiset-prod-eq-pow-mul-Multiset-prod {n} a hn =
-      rw
-        (Multiset.map_congr {g = λ j. ℕ↑ n * (j / ℕ↑ n + 𝟙)} refl
-            λ x _. field_simp (in_field ℂ ⨾ ne) (reify terms) found tt,
-          Multiset.prod-map-mul, Multiset.map-const', Multiset.prod-replicate)
+  pub Tendsto-sigmoid-at_top : Tendsto sigmoid at_top (𝓝 𝟙)
+  unfolding sigmoid
+  Tendsto-sigmoid-at_top =
+      subst (λ y. Tendsto (λ x. (𝟙 + exp (- x)) ⁻¹) at_top (𝓝 y))
+        (ap (λ y. y ⁻¹) (add-zero 𝟙) ∙ inv-one) h3
     where
-      ne : ℕ↑ {R = ℂ} n ≢ 𝟘
-      ne = Nat.cast-ne-zero.1 hn
+      h1 : Tendsto (λ x. exp (- x)) at_top (𝓝 𝟘)
+      h1 = Tendsto-exp-comp-nhds-zero.1 Tendsto.neg-at_top-at_bot
 
-  Multiset-prod-div-Multiset-prod-mul : {n : ℕ} (a b : Multiset ℂ) (hn : n ≢ 0)
-      → Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
-          / (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙))
-        ≡ ℕ↑ n ^ (↑ℤ (Multiset.card a) - ↑ℤ (Multiset.card b) - 𝟙)
-          * Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
-          / (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) b) * (𝟙 + (ℕ↑ n) ⁻¹))
-  Multiset-prod-div-Multiset-prod-mul {n} a b hn =
-      rw (Multiset-prod-eq-pow-mul-Multiset-prod a hn, Multiset-prod-eq-pow-mul-Multiset-prod b hn,
-          key)
-        (aux _ _ _ _ _ nz (pow-ne-zero _ nz))
+      h2 : Tendsto (λ x. 𝟙 + exp (- x)) at_top (𝓝 (𝟙 + 𝟘))
+      h2 = Tendsto.const-add 𝟙 h1
+
+      nz : 𝟙 + 𝟘 {α = ℝ} ≢ 𝟘
+      nz = rw (add-zero 𝟙) (one-ne-zero ⦃h = NeZero.one⦄)
+
+      h3 : Tendsto (λ x. (𝟙 + exp (- x)) ⁻¹) at_top (𝓝 ((𝟙 + 𝟘) ⁻¹))
+      h3 = Tendsto.inv₀ h2 nz
+
+  pub Tendsto-sigmoid-at_bot : Tendsto sigmoid at_bot (𝓝 𝟘)
+  unfolding sigmoid
+  Tendsto-sigmoid-at_bot =
+      Tendsto.inv-Tendsto-at_top (
+        Tendsto.add-at_top Tendsto.const-nhds (Tendsto-exp-comp-at_top.1 Tendsto.neg-at_bot-at_top))
+
+  pub HasDerivAt-sigmoid : (x : ℝ) → HasDerivAt sigmoid (sigmoid x * (𝟙 - sigmoid x)) x
+  unfolding sigmoid
+  HasDerivAt-sigmoid x =
+      subst (λ d. HasDerivAt sigmoid d x) (sym (g (exp (- x)) (𝟙 + exp (- x)) refl n))
+        (HasDerivAt.inv (HasDerivAt.const-add 𝟙 (HasDerivAt.exp (HasDerivAt.neg' x))) n)
     where
-      nz : ℕ↑ {R = ℂ} n ≢ 𝟘
-      nz = Nat.cast-ne-zero.1 hn
+      n : 𝟙 + exp (- x) ≢ 𝟘
+      n = ne_of_gt (add-pos' (zero-lt-one ⦃h = NeZero.one⦄) (exp-pos (- x)))
 
-      e :
-          ℕ↑ (Multiset.card a)
-          ≡ ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1 + ℕ↑ (Multiset.card b + 1)
-      e = omega (nat_arith, int_arith)
+      g : (a b : ℝ) → b ≡ 𝟙 + a → b ≢ 𝟘 → b ⁻¹ * (𝟙 - b ⁻¹) ≡ - (a * - 𝟙) / b ^ₙ 2
+      g a b e h = field_simp (in_field' ℝ ⨾ h ⨾ e) (reify terms) found tt
 
-      key :
-          ℕ↑ {R = ℂ} n ^ Multiset.card a
-          ≡ ℕ↑ n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1)
-            * (ℕ↑ n ^ Multiset.card b * ℕ↑ n)
-      key =
-          sym (zpow-nat_cast _ _)
-          ∙ ap (λ m. ℕ↑ n ^ m) e
-          ∙ zpow-add' (or_inl nz)
-          ∙ ap (λ y. ℕ↑ n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1) * y)
-              (zpow-nat_cast _ _ ∙ pow-succ _ _)
+  pub deriv-sigmoid : deriv sigmoid ≡ λ x. sigmoid x * (𝟙 - sigmoid x)
+  deriv-sigmoid = fun_ext λ x. HasDerivAt.deriv (HasDerivAt-sigmoid x)
 
-      aux : (z X N P Q : ℂ)
-          → N ≢ 𝟘
-          → X ≢ 𝟘
-          → z * (X * N) * P / (X * Q * (N + 𝟙)) ≡ z * P / (Q * (𝟙 + N ⁻¹))
-      aux z X N P Q nN nX =
-          let k : N * N ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ nN in
-          let r : N * (𝟙 + N ⁻¹) ≡ N + N * N ⁻¹ = by_ring (reify terms) tt in
-          let h1 : N * (𝟙 + N ⁻¹) ≡ N + 𝟙 = r ∙ ap (λ y. N + y) k in
-          let num : z * (X * N) * P ≡ X * N * (z * P) = by_ring (reify terms) tt in
-          let den : X * Q * (N * (𝟙 + N ⁻¹)) ≡ X * N * (Q * (𝟙 + N ⁻¹)) =
-            by_ring (reify terms) tt in
-          rw (← h1, num, den) (mul-div-mul_left (z * P) (Q * (𝟙 + N ⁻¹)) (mul-ne-zero nX nN))
+pub analytic_at-sigmoid : {x : ℝ} → AnalyticAt ℝ Real.sigmoid x
+unfolding Real.sigmoid
+analytic_at-sigmoid =
+    AnalyticAt.fun-inv
+      (AnalyticAt.fun-add AnalyticAt.const (AnalyticAt.rexp' (AnalyticAt.fun-neg AnalyticAt.id)))
+      (ne_of_gt (
+        add-pos'
+          (Positivity.pos_of_IsNat ⦃orA = mathlib.Basic.Real.Basic.Real.is_ordered_ring⦄
+            (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl)
+          (Real.exp-pos _)))
 
-  -- The regularized hypergeometric series.
-  unfoldable pub regularized_hg_fun_series :
-      Multiset ℂ → (b : Multiset ℂ) → FormalMultilinearSeries ℂ ℂ ℂ
-  regularized_hg_fun_series s b =
-      FormalMultilinearSeries.of_scalars ℂ (regularized_hg_fun_coeff s b)
+pub mod AnalyticAt where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {f : E → ℝ} {x : E} (fa : AnalyticAt ℝ f x) where
+    pub sigmoid : AnalyticAt ℝ (Real.sigmoid ∘ f) x
+    sigmoid = comp analytic_at-sigmoid fa
 
-  pub regularized_hg_fun_series-coeff : {a b : Multiset ℂ}
-      → FormalMultilinearSeries.coeff (regularized_hg_fun_series a b) ≡ regularized_hg_fun_coeff a b
-  unfolding regularized_hg_fun_series
-  regularized_hg_fun_series-coeff = fun_ext λ n. FormalMultilinearSeries.coeff-of_scalars
+    pub sigmoid' : AnalyticAt ℝ (λ z. Real.sigmoid (f z)) x
+    sigmoid' = sigmoid
 
-  pub regularized_hg_fun_series-eq-zero : {a b : Multiset ℂ} {n : ℕ}
-      → regularized_hg_fun_series a b n ≡ 𝟘 ↔ regularized_hg_fun_coeff a b n ≡ 𝟘
-  unfolding regularized_hg_fun_series
-  regularized_hg_fun_series-eq-zero {n} = FormalMultilinearSeries.of_scalars-eq-zero ℂ n
+pub analytic_on_nhd-sigmoid : AnalyticOnNhd ℝ Real.sigmoid Set.univ
+analytic_on_nhd-sigmoid = AnalyticOnNhd.fold λ _ _. analytic_at-sigmoid
 
-  -- The regularized hypergeometric function.
-  unfoldable pub regularized_hg_fun : Multiset ℂ → (b : Multiset ℂ) (z : ℂ) → ℂ
-  regularized_hg_fun s b z = FormalMultilinearSeries.sum (regularized_hg_fun_series s b) z
+pub mod AnalyticOnNhd where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
+      {s : Set E} (fs : AnalyticOnNhd ℝ f s)
+      → AnalyticOnNhd ℝ (Real.sigmoid ∘ f) s
+  sigmoid fs = fold λ z n. AnalyticAt.comp analytic_at-sigmoid (AnalyticOnNhd.unfold fs z n)
 
-  pub regularized_hg_fun-zero :
-      {a b : Multiset ℂ} → regularized_hg_fun a b 𝟘 ≡ regularized_hg_fun_coeff a b 0
-  unfolding regularized_hg_fun regularized_hg_fun_series FormalMultilinearSeries.of_scalars_sum
-  regularized_hg_fun-zero {a} {b} =
-      FormalMultilinearSeries.of_scalars_sum-zero (regularized_hg_fun_coeff a b) ∙ mul-one _
+pub analytic_on-sigmoid : AnalyticOn ℝ Real.sigmoid Set.univ
+analytic_on-sigmoid = AnalyticOnNhd.analytic_on analytic_on_nhd-sigmoid
 
-  -- If there exists `j` and `k : ℕ`, such that `a j ≡ - k`, then the hypergeometric series is
-  -- finite and has convergence radius `∞`.
-  pub radius-regularized_hg_fun_series-eq-top_of_finite :
-      {a b : Multiset ℂ} {n : ℕ} {j : ℂ} (ha : j ∈ a) (hj : j ≡ - ℕ↑ n)
-      → FormalMultilinearSeries.radius (regularized_hg_fun_series a b) ≡ ∞
-  radius-regularized_hg_fun_series-eq-top_of_finite {b} {n} {j} ha hj =
-      FormalMultilinearSeries.radius-eq-top_of_Eventually-eq-zero _ (
-        Eventually.at_top.1 (
-          ∣ (n + 1,
-            λ m hm.
-              let lt : n < m = omega nat_arith in
-              enc (
-                (regularized_hg_fun_series-eq-zero {b = b}).1 (
-                  regularized_hg_fun_coeff-eq-zero_iff.1 (or_inl
-                    (∣ (j, (ha, ∣ (n, (lt, hj)) ∣₁)) ∣₁))))) ∣₁))
+pub mod AnalyticOn where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
+      {s : Set E} (fs : AnalyticOn ℝ f s)
+      → AnalyticOn ℝ (Real.sigmoid ∘ f) s
+  sigmoid fs = AnalyticOnNhd.comp-AnalyticOn analytic_on_nhd-sigmoid fs (MapsTo.univ _ _)
 
-  -- If for all `j` and `k : ℕ`, `a j ≢ - k`, then the coefficients of the hypergeometric series
-  -- are eventually non-vanishing.
-  pub Eventually-at_top-regularized_hg_fun_coeff-ne-zero :
-      {a : Multiset ℂ} (b : Multiset ℂ) (h : (j : ℂ) → j ∈ a → (k : ℕ) → j ≢ - ℕ↑ k)
-      → ∀ᶠ at_top λ (n : ℕ). regularized_hg_fun_coeff a b n ≢ᵖ 𝟘
-  Eventually-at_top-regularized_hg_fun_coeff-ne-zero {a} b h = (Eventually.at_top).1 (
-      ∣ (Finset.sup (Multiset.to_finset b) (λ x. ⌈ - Complex-re x ⌉₊) + 1,
-        λ n hn. enc (go n hn)) ∣₁)
-    where
-      go : (n : ℕ)
-          → Finset.sup (Multiset.to_finset b) (λ x. ⌈ - Complex-re x ⌉₊) + 1 ≤ n
-          → regularized_hg_fun_coeff a b n ≡ 𝟘
-          → ⊥
-      go n hn h' =
-          or_elim ((regularized_hg_fun_coeff-eq-zero_iff).0 h')
-            (λ e. obtain e λ j p. obtain p.1 λ k q. h j p.0 k q.1)
-            λ e. obtain e λ j p. obtain p.1 λ m q.
-              linarith
-                (over_field ℝ
-                  ⨾ (rw (add-re, neg-re, nat_cast-re, nat_cast-re) at (ap Complex-re q))
-                  ⨾ (Nat.le-ceil (- Complex-re j))
-                  ⨾ ((Nat.cast-le {α = ℝ}).1 (
-                      Finset.le-sup {f = λ x. ⌈ - Complex-re x ⌉₊}
-                        ((Multiset.mem-to_finset).1 p.0)))
-                  ⨾ ((Nat.cast-lt {α = ℝ}
-                        {m = Finset.sup (Multiset.to_finset b) λ x. ⌈ - Complex-re x ⌉₊} {n = n}).1
-                      (rw
-                        (Grind.Nat-lt-eq
-                          (Finset.sup (Multiset.to_finset b) λ x. ⌈ - Complex-re x ⌉₊) n)
-                        hn))
-                  ⨾ (Grind.OrderedRing.nat_cast_nonneg {R = ℝ} {a = m}))
-                (reify terms) found tt
+pub analytic_within_at-sigmoid : {x : ℝ} {s : Set ℝ} → AnalyticWithinAt ℝ Real.sigmoid s x
+analytic_within_at-sigmoid = AnalyticAt.analytic_within_at analytic_at-sigmoid
 
-  Tendsto-Multiset-prod-div-add-one : (a : Multiset ℂ)
-      → Tendsto (λ (n : ℕ). Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)) at_top (𝓝 𝟙)
-  Tendsto-Multiset-prod-div-add-one a =
-      rw (Multiset.map-const' a 𝟙, Multiset.prod-replicate, one-pow {M = ℂ}) at
-        (Tendsto.Multiset-prod a λ i hi.
-          Tendsto.congr (λ n. refl)
-            (subst (λ y. Tendsto (λ (n : ℕ). i / ℕ↑ n + 𝟙) at_top (𝓝 y)) (zero-add 𝟙)
-              (Tendsto.add-const 𝟙 (Tendsto.const-div-at_top-nhds-zero_nat i))))
+pub mod AnalyticWithinAt where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
+      {s : Set E} {x : E} (fa : AnalyticWithinAt ℝ f s x)
+      → AnalyticWithinAt ℝ (Real.sigmoid ∘ f) s x
+  sigmoid fa = AnalyticAt.comp-AnalyticWithinAt analytic_at-sigmoid fa
 
-  Tendsto-Multiset-prod-div-Multiset-prod-mul : (a b : Multiset ℂ)
-      → Tendsto
-          (λ (n : ℕ).
-            Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
-            / (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) b) * (𝟙 + (ℕ↑ n) ⁻¹)))
-          at_top
-          (𝓝 𝟙)
-  Tendsto-Multiset-prod-div-Multiset-prod-mul a b =
-      Tendsto.congr (λ n. refl)
-        (rw (add-zero {M = ℂ} 𝟙, mul-one {M = ℂ} 𝟙,
-            div_self {G₀ = ℂ} (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-          at
-          (Tendsto.div (Tendsto-Multiset-prod-div-add-one a)
-            (Tendsto.mul (Tendsto-Multiset-prod-div-add-one b)
-              (Tendsto.const-add 𝟙 (Tendsto.inv-at_top-nhds-zero_nat {𝕜 = ℂ})))
-            (rw (add-zero {M = ℂ} 𝟙, mul-one {M = ℂ} 𝟙) (one-ne-zero ⦃h = NeZero.char_zero_one⦄))))
+pub cont_diff-sigmoid : ContDiff ℝ ⊤ Real.sigmoid
+cont_diff-sigmoid = AnalyticOn.cont_diff analytic_on-sigmoid
 
-  -- If `Multiset.card a ≤ Multiset.card b`, then the hypergeometric series has infinite convergence
-  -- radius.
-  pub radius-regularized_hg_fun_series-eq-top :
-      {a b : Multiset ℂ} (h : Multiset.card a ≤ Multiset.card b)
-      → FormalMultilinearSeries.radius (regularized_hg_fun_series a b) ≡ ∞
-  unfolding regularized_hg_fun_series EventuallyEqᵖ Eventuallyᵖ
-  radius-regularized_hg_fun_series-eq-top {a} {b} h =
-      by_em (∃ λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). j ≡ - ℕ↑ k)
-        (λ x. obtain x λ j p. obtain p.1 λ k. radius-regularized_hg_fun_series-eq-top_of_finite p.0)
-        λ nx. FormalMultilinearSeries.of_scalars-radius-eq-top_of_Tendsto ℂ _ (hc nx) (
-          Tendsto.congr'
-            (Eventually.mono (Eventually.and (hc nx) (Eventually.ne-at_top 0)) λ n hn. in_eq (
-              ap (λ w. ‖ w ‖)
-                (mul-div _ _ _
-                  ∙ sym (Multiset-prod-div-Multiset-prod-mul a b (dec (hn ⬝₁)))
-                  ∙ sym (regularized_hg_fun_coeff-add-one-div_self (dec (hn ⬝₀))))
-              ∙ norm-div _ _))
-            (rw (mul-one {M = ℂ} 𝟘, norm-zero {E = ℂ}) at
-              (Tendsto.norm (Tendsto.mul h₁ (Tendsto-Multiset-prod-div-Multiset-prod-mul a b)))))
-    where
-      hc :
-          ¬ (∃ λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). j ≡ - ℕ↑ k)
-          → ∀ᶠ at_top λ (n : ℕ). regularized_hg_fun_coeff a b n ≢ᵖ 𝟘
-      hc nx =
-          Eventually-at_top-regularized_hg_fun_coeff-ne-zero b
-            λ j hj k e. nx (∣ (j, (hj, ∣ (k, e) ∣₁)) ∣₁)
+pub mod ContDiff where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
+      (hf : ContDiff ℝ ⊤ f)
+      → ContDiff ℝ ⊤ (Real.sigmoid ∘ f)
+  sigmoid hf = comp cont_diff-sigmoid hf
 
-      ex :
-          - ℕ↑ (Multiset.card b + 1 - Multiset.card a)
-          ≡ ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1
-      ex = omega (nat_arith, int_arith, h)
+pub differentiable-sigmoid : Differentiable ℝ Real.sigmoid
+differentiable-sigmoid = ContDiff.Differentiable-one (ContDiff.of_le cont_diff-sigmoid le-top)
 
-      pe : (n : ℕ)
-          → (𝟙 / ℕ↑ {R = ℂ} n) ^ (Multiset.card b + 1 - Multiset.card a)
-            ≡ ℕ↑ n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1)
-      pe n =
-          rw (one-div {G = ℂ}, inv-pow {α = ℂ}, ← zpow-nat_cast {G = ℂ}, ← zpow-neg {α = ℂ})
-            (ap (λ m. ℕ↑ n ^ m) ex)
+pub mod Differentiable where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
+      (hf : Differentiable ℝ f)
+      → Differentiable ℝ (Real.sigmoid ∘ f)
+  sigmoid hf = comp differentiable-sigmoid hf
 
-      hz : Multiset.card b + 1 - Multiset.card a ≢ 0
-      hz = omega (nat_arith, h)
+pub differentiable_at-sigmoid : {x : ℝ} → DifferentiableAt ℝ Real.sigmoid x
+differentiable_at-sigmoid {x} = Differentiable.unfold differentiable-sigmoid x
 
-      h₁ :
-          Tendsto
-            (λ (n : ℕ). ℕ↑ {R = ℂ} n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1))
-            at_top
-            (𝓝 𝟘)
-      h₁ = Tendsto.congr pe (
-          rw (zero-pow {M₀ = ℂ} hz) at (
-            Tendsto.pow (Tendsto.one-div-at_top-nhds-zero_nat {𝕜 = ℂ})
-              (Multiset.card b + 1 - Multiset.card a)))
+pub mod DifferentiableAt where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
+      {x : E} (hf : DifferentiableAt ℝ f x)
+      → DifferentiableAt ℝ (Real.sigmoid ∘ f) x
+  sigmoid {x} hf = comp x differentiable_at-sigmoid hf
 
-  pub radius-regularized_hg_fun_series-zero-eq-top :
-      {b : Multiset ℂ} → FormalMultilinearSeries.radius (regularized_hg_fun_series 𝟘 b) ≡ ∞
-  unfolding Multiset.card Multiset.of_list Multiset.zero
-  radius-regularized_hg_fun_series-zero-eq-top = radius-regularized_hg_fun_series-eq-top zero-le
+pub continuous-sigmoid : Continuous Real.sigmoid
+continuous-sigmoid = Differentiable.continuous differentiable-sigmoid
 
-  mod _ {a b : Multiset ℂ} (h : Multiset.card a ≤ Multiset.card b) where
-    pub AnalyticOnNhd-regularized_hg_fun_of_card-le :
-        AnalyticOnNhd ℂ (regularized_hg_fun a b) Set.univ
-    unfolding regularized_hg_fun
-    AnalyticOnNhd-regularized_hg_fun_of_card-le =
-        subst (AnalyticOnNhd ℂ (regularized_hg_fun a b))
-          (ap (eball 𝟘) (radius-regularized_hg_fun_series-eq-top h) ∙ Metric.eball-top 𝟘)
-          FormalMultilinearSeries.analytic_on_nhd
+pub mod Continuous where
+  pub sigmoid {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ {f : E → ℝ} (hf : Continuous f)
+      → Continuous (Real.sigmoid ∘ f)
+  sigmoid hf = comp continuous-sigmoid hf
 
-    pub AnalyticAt-regularized_hg_fun_of_card-le : (z : ℂ) → AnalyticAt ℂ (regularized_hg_fun a b) z
-    AnalyticAt-regularized_hg_fun_of_card-le z =
-        AnalyticOnNhd.unfold AnalyticOnNhd-regularized_hg_fun_of_card-le z (Set.mem-univ z)
+unit_interval-sigmoid-mem : (a : ℝ) → Real.sigmoid a ∈ unit_interval
+unfolding Set Set.Icc ◌∈ᵖ◌
+unit_interval-sigmoid-mem x = in_and (Real.sigmoid_nonneg x) (Real.sigmoid-le-one x)
 
-  pub AnalyticOnNhd-regularized_hg_fun-zero :
-      {b : Multiset ℂ} → AnalyticOnNhd ℂ (regularized_hg_fun 𝟘 b) Set.univ
-  unfolding Multiset.card Multiset.of_list Multiset.zero
-  AnalyticOnNhd-regularized_hg_fun-zero = AnalyticOnNhd-regularized_hg_fun_of_card-le zero-le
+-- The sigmoid function from `ℝ` to `I`.
+unfoldable pub unit_interval-sigmoid : ℝ → ↥ unit_interval
+unfolding Set Set.Icc ◌∈ᵖ◌
+unit_interval-sigmoid x =
+    Subtype.coind Real.sigmoid (λ x. in_and (Real.sigmoid_nonneg x) (Real.sigmoid-le-one x)) x
 
-  pub AnalyticAt-regularized_hg_fun-zero :
-      {b : Multiset ℂ} (z : ℂ) → AnalyticAt ℂ (regularized_hg_fun 𝟘 b) z
-  unfolding Multiset.card Multiset.of_list Multiset.zero
-  AnalyticAt-regularized_hg_fun-zero z = AnalyticAt-regularized_hg_fun_of_card-le zero-le z
+pub unit_interval-sigmoid-pos : (x : ℝ) → 𝟘 < unit_interval-sigmoid x
+unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
+unit_interval-sigmoid-pos x = Real.sigmoid-pos x
 
-  mod _ {a b : Multiset ℂ} (h : Multiset.card a ≡ Multiset.card b + 1) where
-    -- If `Multiset.card a ≡ Multiset.card b + 1`, then the hypergeometric series has convergence
-    -- radius `1`, unless it is a polynomial.
-    pub radius-regularized_hg_fun_series-eq-one : (h' : (j : ℂ) → j ∈ a → (k : ℕ) → j ≢ - ℕ↑ k)
-        → FormalMultilinearSeries.radius (regularized_hg_fun_series a b) ≡ 𝟙
-    unfolding regularized_hg_fun_series EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-    radius-regularized_hg_fun_series-eq-one h' =
-        FormalMultilinearSeries.of_scalars-radius-eq-inv_of_Tendsto ℂ (regularized_hg_fun_coeff a b)
-          (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
-          (rw NnReal.coe-one (
-            Tendsto.congr'
-              (Filter.mp_mem {f = mathlib.Order.Filter.AtTopBot.Defs.at_top}
-                (Eventually-at_top-regularized_hg_fun_coeff-ne-zero b h')
-                (Filter.mp_mem {f = mathlib.Order.Filter.AtTopBot.Defs.at_top}
-                  (Eventually.ne-at_top 0)
-                  (Filter.univ-mem' {f = mathlib.Order.Filter.AtTopBot.Defs.at_top}
-                    λ n. in_all λ h1. in_all λ h2. enc (step n (dec h2) (dec h1)))))
-              (rw (norm-one {α = ℂ}) at
-                (Tendsto.norm (Tendsto-Multiset-prod-div-Multiset-prod-mul a b)))))
-        ∙ EnnReal.coe-inv (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
-        ∙ ap ◌⁻¹ EnnReal.coe-one
-        ∙ out_eq EnnReal.div_inv_one_monoid-inv-one
-      where
-        ex : ↑ℤ Multiset.card a - ↑ℤ Multiset.card b - # 1 ≡ ℤ# 0
-        ex = rw h (omega (nat_arith, int_arith))
+pub unit_interval-sigmoid-lt-one : (x : ℝ) → unit_interval-sigmoid x < 𝟙
+unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
+unit_interval-sigmoid-lt-one x = Real.sigmoid-lt-one x
 
-        step : (n : ℕ)
-            → regularized_hg_fun_coeff a b n ≢ 𝟘
-            → n ≢ 0
-            → ‖ Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
-                / (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) b) * (𝟙 + ℕ↑ n ⁻¹)) ‖
-              ≡ ‖ regularized_hg_fun_coeff a b (suc n) ‖ / ‖ regularized_hg_fun_coeff a b n ‖
-        step n hc hn = rw (← norm-div, regularized_hg_fun_coeff-add-one-div_self hc,
-            Multiset-prod-div-Multiset-prod-mul a b hn, ex, zpow-of_nat (ℕ↑ {R = ℂ} n) 0,
-            pow-zero (ℕ↑ {R = ℂ} n), one-mul (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)))
+pub unit_interval-sigmoid-StrictMono : StrictMono unit_interval-sigmoid
+unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
+unit_interval-sigmoid-StrictMono = StrictMono.fold (StrictMono.unfold Real.sigmoid-StrictMono)
 
-    -- If `Multiset.card a ≡ Multiset.card b + 1`, then the hypergeometric series has convergence
-    -- radius greater or equal to `1`.
-    pub radius-regularized_hg_fun_series-ge-one :
-        𝟙 ≤ FormalMultilinearSeries.radius (regularized_hg_fun_series a b)
-    radius-regularized_hg_fun_series-ge-one =
-        by_em ((j : ℂ) → j ∈ a → (k : ℕ) → j ≢ - ℕ↑ k)
-          (λ h'. rw (radius-regularized_hg_fun_series-eq-one h') (le_refl 𝟙))
-          λ n. suppose_not λ ng.
-            n λ j hj k e. ng (rw (radius-regularized_hg_fun_series-eq-top_of_finite hj e) le-top)
+mod _ {a b : ℝ} where
+  pub unit_interval-sigmoid-StrictMono-gcongr :
+      a < b → unit_interval-sigmoid a < unit_interval-sigmoid b
+  unit_interval-sigmoid-StrictMono-gcongr h =
+      StrictMono.unfold unit_interval-sigmoid-StrictMono a b h
 
-    pub AnalyticOnNhd-regularized_hg_fun_of_card-eq-add-one :
-        AnalyticOnNhd ℂ (regularized_hg_fun a b) (eball 𝟘 𝟙)
-    unfolding regularized_hg_fun
-    AnalyticOnNhd-regularized_hg_fun_of_card-eq-add-one =
-        AnalyticOnNhd.mono FormalMultilinearSeries.analytic_on_nhd
-          (Metric.eball-subset-eball radius-regularized_hg_fun_series-ge-one)
+  pub unit_interval-sigmoid-le_iff : unit_interval-sigmoid a ≤ unit_interval-sigmoid b ↔ a ≤ b
+  unfolding Subtype.coind unit_interval-sigmoid ◌≤ᵖ◌
+  unit_interval-sigmoid-le_iff = Real.sigmoid-le_iff
 
-    pub AnalyticAt-regularized_hg_fun_of_card-eq-add-one :
-        {z : ℂ} (hz : ‖ z ‖ < 𝟙) → AnalyticAt ℂ (regularized_hg_fun a b) z
-    AnalyticAt-regularized_hg_fun_of_card-eq-add-one {z} hz =
-        AnalyticOnNhd.unfold AnalyticOnNhd-regularized_hg_fun_of_card-eq-add-one z (
-          Metric.mem-eball.1
-            (rw (edist-zero_right z, ← of_real-norm z) (EnnReal.of_real-lt-one.1 hz)))
+  pub unit_interval-sigmoid-le : a ≤ b → unit_interval-sigmoid a ≤ unit_interval-sigmoid b
+  unit_interval-sigmoid-le h = unit_interval-sigmoid-le_iff.1 h
 
-  pub regularized_hg_fun-zero-singleton-neg-Nat-add-one : (n : ℕ) (z : ℂ)
-      → regularized_hg_fun 𝟘 ｛ - ℕ↑ n + 𝟙ℂ ｝ z ≡ z ^ n * regularized_hg_fun 𝟘 ｛ ℕ↑ n + 𝟙ℂ ｝ z
-  unfolding regularized_hg_fun Fintype.card FormalMultilinearSeries.sum
-  regularized_hg_fun-zero-singleton-neg-Nat-add-one n z =
-      sym (Summable.sum-add-tsum-Nat-add n (sm ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝))
-      ∙ ap₂ ◌+◌ (Finset.sum-eq-zero zr) refl
-      ∙ zero-add _
-      ∙ ap (λ f. ∑' f) tl
-      ∙ tsum-mul_left
-    where
-      cd : (i : ℕ) → Finset.card (Finset.univ {α = Fin i}) ≡ i
-      cd i = Fintype.card-Fin i
+  pub unit_interval-sigmoid-lt_iff : unit_interval-sigmoid a < unit_interval-sigmoid b ↔ a < b
+  unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
+  unit_interval-sigmoid-lt_iff = Real.sigmoid-lt_iff
 
-      ev : (c : Multiset ℂ) (i : ℕ)
-          → ⟦ regularized_hg_fun_series 𝟘 c i ⟧ (λ _. z) ≡ z ^ i * regularized_hg_fun_coeff 𝟘 c i
-      ev c i =
-          FormalMultilinearSeries.apply_eq-prod-smul-coeff {p = regularized_hg_fun_series 𝟘 c}
-          ∙ rw (regularized_hg_fun_series-coeff {a = 𝟘} {b = c}, Finset.prod-const, cd i) refl
+  pub unit_interval-sigmoid-lt : a < b → unit_interval-sigmoid a < unit_interval-sigmoid b
+  unit_interval-sigmoid-lt h = unit_interval-sigmoid-lt_iff.1 h
 
-      sm : (c : Multiset ℂ) → Summableᵘ λ (i : ℕ). ⟦ regularized_hg_fun_series 𝟘 c i ⟧ λ _. z
-      sm c = FormalMultilinearSeries.summable (regularized_hg_fun_series 𝟘 c) (
-          rw (radius-regularized_hg_fun_series-zero-eq-top {b = c}, Metric.eball-top)
-            (Set.mem-univ z))
+pub unit_interval-sigmoid-Monotone : Monotone unit_interval-sigmoid
+unit_interval-sigmoid-Monotone = StrictMono.monotone unit_interval-sigmoid-StrictMono
 
-      cast : (i : ℕ) → i < n → - ℕ↑ {R = ℂ} i - ℕ↑ (n - i - 1) ≡ - ℕ↑ n + 𝟙
-      cast i hi =
-          let q : - ℕ↑ i - ℕ↑ (n - i - 1) ≡ - ℕ↑ n + # 1 = omega (nat_arith, int_arith) in
-          rw (← Int.cast-neg-nat_cast {R = ℂ} i, ← Int.cast-neg-nat_cast {R = ℂ} n,
-              ← Int.cast-nat_cast {R = ℂ} (n - i - 1), ← Int.cast-one {R = ℂ},
-              ← Int.cast-sub {R = ℂ}, ← Int.cast-add {R = ℂ})
-            (ap Int.cast q)
+pub unit_interval-sigmoid-Injective : Injective unit_interval-sigmoid
+unit_interval-sigmoid-Injective = StrictMono.injective unit_interval-sigmoid-StrictMono
 
-      zr : (i : ℕ)
-          → i ∈ Finset.range n
-          → ⟦ regularized_hg_fun_series 𝟘 ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ i ⟧ (λ _. z) ≡ 𝟘
-      zr i hi =
-          ev ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ i
-          ∙ mul-eq-zero_of_right _ (
-              regularized_hg_fun_coeff-eq-zero_right 𝟘 ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ i (n - i - 1)
-                (Multiset.mem-singleton.1 (cast i (Finset.mem-range.0 hi))))
+pub unit_interval-sigmoid_inj :
+    {a b : ℝ} → unit_interval-sigmoid a ≡ unit_interval-sigmoid b ↔ a ≡ b
+unit_interval-sigmoid_inj = Injective.eq_iff unit_interval-sigmoid-Injective
 
-      tl :
-          ◌≡◌ {A = ℕ → ℂ}
-            (λ i. ⟦ regularized_hg_fun_series 𝟘 ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ (i + n) ⟧ λ _. z)
-            λ i. z ^ n * ⟦ regularized_hg_fun_series 𝟘 ｛ ℕ↑ {R = ℂ} n + 𝟙 ｝ i ⟧ λ _. z
-      tl = fun_ext λ i.
-          ev ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ (i + n)
-          ∙ rw (regularized_hg_fun_coeff-zero-neg-Nat-add-one n i, ev ｛ ℕ↑ {R = ℂ} n + 𝟙 ｝ i)
-              (rw (pow-add z i n,
-                  mul_comm ⦃cmG = CommSemigroup.to_comm_magma ⦃i = CommMonoid.to_comm_semigroup⦄⦄
-                    (z ^ i) (z ^ n))
-                (mul_assoc ⦃sgG = Monoid.to_semigroup⦄ (z ^ n) (z ^ i) _))
+pub unit_interval-Continuous-sigmoid : Continuous unit_interval-sigmoid
+unfolding Subtype.coind unit_interval-sigmoid
+unit_interval-Continuous-sigmoid =
+    Continuous.Subtype-mk continuous-sigmoid λ x. (unit_interval-sigmoid x).1
 
-  -- The regularized hypergeometric series with a = b = 0 is exponential series.
-  pub regularized_hg_fun_series-zero-zero :
-      regularized_hg_fun_series 𝟘 𝟘 ≡ NormedSpace.exp_series ℂ ℂ
-  unfolding regularized_hg_fun_coeff ContinuousMultilinearMap.mk_pi_algebra_fin DFunLike.coe
-      List.foldr MultilinearMap.mk' MultilinearMap.mk_pi_algebra_fin Multiset.foldr Multiset.map
-      Multiset.of_list Multiset.prod Multiset.zero NormedSpace.exp_series
-  regularized_hg_fun_series-zero-zero = FormalMultilinearSeries.ext λ n.
-      let f = ℕ↑ {R = ℂ} (n !) in
-      let l : ⟦ regularized_hg_fun_series 𝟘 𝟘 n ⟧ (λ _. 𝟙) ≡ f ⁻¹ =
-        FormalMultilinearSeries.apply_eq-prod-smul-coeff {p = regularized_hg_fun_series 𝟘 𝟘} {n = n}
-          {y = λ _. 𝟙}
-        ∙ ap (λ t. t • FormalMultilinearSeries.coeff (regularized_hg_fun_series 𝟘 𝟘) n)
-            (Finset.prod-const-one {ι = Fin n} {M = ℂ} {s = Finset.univ})
-        ∙ simp (regularized_hg_fun_series-coeff {a = 𝟘} {b = 𝟘}, mul-one f, one-div f,
-            one-mul (f ⁻¹), mul-one (f ⁻¹)) in
-      let r : ⟦ NormedSpace.exp_series ℂ ℂ n ⟧ (λ _. 𝟙) ≡ f ⁻¹ =
-        simp (List.of_fn-const n (𝟙 {α = ℂ}), List.prod-replicate {M = ℂ} n 𝟙, one-pow {M = ℂ} n,
-          mul-one (f ⁻¹)) in
-      ContinuousMultilinearMap.ext_ring (l ∙ sym r)
+pub unit_interval-sigmoid-neg :
+    (x : ℝ) → unit_interval-sigmoid (- x) ≡ unit_interval-symm (unit_interval-sigmoid x)
+unfolding Subtype.coind unit_interval-sigmoid unit_interval-symm
+unit_interval-sigmoid-neg x = Subtype.ext (Real.sigmoid-neg x)
 
-  -- The regularized hypergeometric function ₀F₀ is the complex exponential.
-  pub regularized_hg_fun-zero-zero : regularized_hg_fun 𝟘 𝟘 ≡ exp
-  unfolding regularized_hg_fun
-  regularized_hg_fun-zero-zero =
-      rw (exp-eq-exp-ℂ, NormedSpace.exp-eq-exp_series-sum ℂ)
-        (fun_ext λ z. ap (λ p. FormalMultilinearSeries.sum p z) regularized_hg_fun_series-zero-zero)
+pub unit_interval-range-sigmoid : Set.range unit_interval-sigmoid ≡ Set.Ioo 𝟘 𝟙
+unit_interval-range-sigmoid =
+    let e : unit_interval-sigmoid ≡ Subtype.coind Real.sigmoid unit_interval-sigmoid-mem =
+      unfold unit_interval-sigmoid in refl in
+    rw (e, Set.Subtype.range-coind Real.sigmoid unit_interval-sigmoid-mem, Real.range-sigmoid)
+      (Set.ext λ x.
+        simp (Set.mem-preimage, Set.mem-Ioo, unit_interval-coe-pos, unit_interval-coe-lt-one)
+          Iff.rfl)
 
-  -- The regularized Gaussian hypergeometric series.
-  unfoldable pub regularized_gauss_hg_fun_series : ℂ → (b c : ℂ) → FormalMultilinearSeries ℂ ℂ ℂ
-  regularized_gauss_hg_fun_series x b c = regularized_hg_fun_series (insert x ｛ b ｝) ｛ c ｝
+pub unit_interval-Tendsto-sigmoid-at_top : Tendsto unit_interval-sigmoid at_top (𝓝 𝟙)
+unfolding Subtype.coind unit_interval-sigmoid
+unit_interval-Tendsto-sigmoid-at_top = Tendsto.Subtype-rng.1 Real.Tendsto-sigmoid-at_top
 
-  -- The regularized Gaussian hypergeometric function.
-  unfoldable pub regularized_gauss_hg_fun : ℂ → (b c z : ℂ) → ℂ
-  regularized_gauss_hg_fun x b c z =
-      FormalMultilinearSeries.sum (regularized_gauss_hg_fun_series x b c) z
+pub unit_interval-Tendsto-sigmoid-at_bot : Tendsto unit_interval-sigmoid at_bot (𝓝 𝟘)
+unfolding Subtype.coind unit_interval-sigmoid
+unit_interval-Tendsto-sigmoid-at_bot = Tendsto.Subtype-rng.1 Real.Tendsto-sigmoid-at_bot
 
-  pub regularized_gauss_hg_fun_series_symm :
-      (a b c : ℂ) → regularized_gauss_hg_fun_series a b c ≡ regularized_gauss_hg_fun_series b a c
-  unfolding regularized_gauss_hg_fun_series
-  regularized_gauss_hg_fun_series_symm a b c = rw (Multiset.pair_comm a b)
+pub mod OrderEmbedding where
+  -- The Sigmoid function as an `OrderEmbedding` from `ℝ` to `I`.
+  unfoldable pub sigmoid : ℝ ↪o ↥ unit_interval
+  sigmoid = of_strict_mono unit_interval-sigmoid unit_interval-sigmoid-StrictMono
 
-  pub regularized_gauss_hg_fun_symm :
-      (a b c : ℂ) → regularized_gauss_hg_fun a b c ≡ regularized_gauss_hg_fun b a c
-  unfolding regularized_gauss_hg_fun
-  regularized_gauss_hg_fun_symm a b c = rw (regularized_gauss_hg_fun_series_symm a b c)
+pub mod IsEmbedding where
+  pub sigmoid : IsEmbedding unit_interval-sigmoid
+  unfolding DFunLike.coe OrderEmbedding.sigmoid OrderEmbedding.of_map_le_iff
+      OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff Set Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  sigmoid = OrderEmbedding.IsEmbedding-of_OrdConnected OrderEmbedding.sigmoid (
+      OrdConnected.of_Ioo λ a _ b _ _.
+        rw unit_interval-range-sigmoid
+          (Set.Ioo.subset-Ioo (Subtype.property a ⬝₀) (Subtype.property b ⬝₁)))
 
-  pub coeff-regularized_gauss_hg_fun_series : {n : ℕ} {a b c : ℂ}
-      → FormalMultilinearSeries.coeff (regularized_gauss_hg_fun_series a b c) n
-        ≡ Polynomial.eval a (asc_pochhammer ℂ n)
-          * Polynomial.eval b (asc_pochhammer ℂ n)
-          / (ℕ↑ (n !) * gamma (c + ℕ↑ n))
-  unfolding regularized_gauss_hg_fun_series regularized_hg_fun_coeff Multiset.cons Multiset.map
-      Multiset.zero
-  coeff-regularized_gauss_hg_fun_series {n} {a} {b} {c} =
-      let e : ℂ → ℂ = λ x. Polynomial.eval x (asc_pochhammer ℂ n) in
-      simp (regularized_hg_fun_series-coeff, Multiset.prod-cons (e a) ｛ e b ｝,
-        Multiset.prod-singleton (e b), Multiset.prod-singleton (gamma (c + ℕ↑ n)))
+pub mod MeasurableEmbedding where
+  pub sigmoid : MeasurableEmbedding unit_interval-sigmoid
+  sigmoid =
+      IsEmbedding.measurable_embedding IsEmbedding.sigmoid
+        (rw unit_interval-range-sigmoid MeasurableSet.ioo)
 
-  pub gamma-inv-mul-ordinary_hypergeometric_series-eq :
-      {a b c : ℂ} (hc : (k : ℕ) → c ≢ - ℕ↑ k) {n : ℕ}
-      → (gamma c) ⁻¹ * FormalMultilinearSeries.coeff (ordinary_hypergeometric_series ℂ a b c) n
-        ≡ FormalMultilinearSeries.coeff (regularized_gauss_hg_fun_series a b c) n
-  unfolding ordinary_hypergeometric_series
-  gamma-inv-mul-ordinary_hypergeometric_series-eq {a} {b} {c} hc {n} =
-      let P = asc_pochhammer ℂ n in
-      let G = gamma c in
-      let H = gamma (c + ℕ↑ n) in
-      let F = ℕ↑ (n !) in
-      ap (G ⁻¹ *◌) FormalMultilinearSeries.coeff-of_scalars
-      ∙ ring_using
-          (in_ring ℂ
-            ⨾ inv-mul_cancel₀ g
-            ⨾ (ap ◌⁻¹ (sym (gamma-add-Nat-div-gamma-eq c hc)) ∙ inv-div H G ∙ div-eq-mul-inv G H)
-            ⨾ div-eq-mul-inv (Polynomial.eval a P * Polynomial.eval b P) (F * H)
-            ⨾ mul-inv F H)
-          (reify terms) found tt
-      ∙ sym coeff-regularized_gauss_hg_fun_series
-    where
-      g : gamma c ≢ 𝟘
-      g e = obtain ((gamma-eq-zero_iff c).0 e) hc
-
-  pub ordinary_hypergeometric-div-gamma-eq : {a b c z : ℂ} (hc : (k : ℕ) → c ≢ - ℕ↑ k)
-      → ordinary_hypergeometric a b c z / gamma c ≡ regularized_gauss_hg_fun a b c z
-  unfolding regularized_gauss_hg_fun FormalMultilinearSeries.coeff ordinary_hypergeometric
-  ordinary_hypergeometric-div-gamma-eq {z} hc =
-      div-eq-inv-mul _ _
-      ∙ sym (smul-eq-mul _ _)
-      ∙ FormalMultilinearSeries.const-smul-sum_apply {𝕜' = ℂ} _ _ _
-      ∙ ap (λ p. FormalMultilinearSeries.sum p z)
-          (FormalMultilinearSeries.ext λ n. ContinuousMultilinearMap.ext_ring (
-            smul_apply {M = Complex} _ _ _
-            ∙ smul-eq-mul _ _
-            ∙ gamma-inv-mul-ordinary_hypergeometric_series-eq hc))
-
-  pub radius-regularized_gauss_hg_fun_series-eq-top_of_left : (b c : ℂ) (k : ℕ)
-      → FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series (- ℕ↑ k) b c) ≡ ∞
-  unfolding regularized_gauss_hg_fun_series
-  radius-regularized_gauss_hg_fun_series-eq-top_of_left b c k =
-      radius-regularized_hg_fun_series-eq-top_of_finite (Multiset.mem-cons.1 (or_inl refl)) refl
-
-  pub radius-regularized_gauss_hg_fun_series-eq-top_of_right : (a c : ℂ) (k : ℕ)
-      → FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series a (- ℕ↑ k) c) ≡ ∞
-  unfolding regularized_gauss_hg_fun_series
-  radius-regularized_gauss_hg_fun_series-eq-top_of_right a c k =
-      radius-regularized_hg_fun_series-eq-top_of_finite
-        (Multiset.mem-cons.1 (or_inr (Multiset.mem-singleton.1 refl))) refl
-
-  pub radius-regularized_gauss_hg_fun_series-eq-one :
-      {a b : ℂ} (c : ℂ) (h : (k : ℕ) → a ≢ - ℕ↑ k × b ≢ - ℕ↑ k)
-      → FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series a b c) ≡ 𝟙
-  unfolding regularized_gauss_hg_fun_series Multiset.card Multiset.cons Multiset.zero
-  radius-regularized_gauss_hg_fun_series-eq-one c h =
-      radius-regularized_hg_fun_series-eq-one refl λ j hj k.
-        or_elim (Multiset.mem-cons.0 hj) (λ e. rw e (h k).0)
-          λ m. rw (Multiset.mem-singleton.0 m) (h k).1
-
-  pub radius-regularized_gauss_hg_fun_series-ge-one :
-      (a b c : ℂ) → 𝟙 ≤ FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series a b c)
-  unfolding regularized_gauss_hg_fun_series Multiset.card Multiset.cons Multiset.zero
-  radius-regularized_gauss_hg_fun_series-ge-one a b c = radius-regularized_hg_fun_series-ge-one refl
+  pub sigmoid-comp-embedding_real {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃sbα : StandardBorelSpace α⦄
+      → MeasurableEmbedding (unit_interval-sigmoid ∘ Root.embedding_real α)
+  sigmoid-comp-embedding_real α = comp sigmoid (embedding_real α)
 
 -- ── rulesets
-pub ruleset simps = (Complex.regularized_hg_fun_coeff-zero-neg-Nat-add-one,
-    Complex.regularized_hg_fun-zero, Complex.regularized_hg_fun_series-eq-zero,
-    Complex.radius-regularized_gauss_hg_fun_series-eq-top_of_left,
-    Complex.regularized_hg_fun_series-coeff, Complex.radius-regularized_hg_fun_series-zero-eq-top,
-    Complex.regularized_hg_fun_series-zero-zero, Complex.regularized_hg_fun-zero-zero,
-    Complex.radius-regularized_gauss_hg_fun_series-eq-top_of_right)
+pub ruleset fun_prop = (analytic_at-sigmoid, cont_diff-sigmoid, differentiable-sigmoid,
+    differentiable_at-sigmoid, Differentiable.sigmoid, continuous-sigmoid, Continuous.sigmoid,
+    ContDiff.sigmoid, DifferentiableAt.sigmoid, unit_interval-Continuous-sigmoid,
+    AnalyticAt.sigmoid, AnalyticAt.sigmoid')
 
-pub ruleset fun_prop =
-    (Complex.AnalyticAt-regularized_hg_fun-zero, Complex.AnalyticOnNhd-regularized_hg_fun-zero)
+pub ruleset gcongr = (Real.sigmoid-le, unit_interval-sigmoid-lt, Real.sigmoid-lt,
+    unit_interval-sigmoid-le, Real.sigmoid-StrictMono-gcongr,
+    unit_interval-sigmoid-StrictMono-gcongr)
+
+pub ruleset simps = (unit_interval-sigmoid_inj, Real.sigmoid_inj, Real.sigmoid-zero)

@@ -1,208 +1,277 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Equations that follow from equations in a commutative ring.
--- `combination e (reify atoms) tt` proves a ≡ b from e : l ≡ r, if a + r and b + l are one polynomial.
--- `ideal (given R & h & k) (reify atoms) found tt` looks for the factors of the listed equations.
-from Prim.Native.Nat use Ordering, suc, zero, ℕ
-from solver.Algebra use Field, Holds, IsEq, Ring, semifield
-from solver.Facts use Facts, Found, Passes, of_Passes
-use solver.Groebner
-from solver.Groebner use Combination
+-- The inverse of a polynomial: over numbers that have inverses, and over whole numbers in a field or semifield of any characteristic.
+from Prim.Native.Nat use suc, zero, ℕ, ◌/◌
+from solver.Algebra use Cast, Field, Holds, Numbers, Semifield, semifield
+from solver.Exponent use by_order_ind, exp
+use solver.FieldLaws
 use solver.Laws
+use solver.Numbers.N
 use solver.Numbers.Q
 use solver.Numbers.Z
 from solver.Numbers.Z use Z, neg_suc, pos
 use solver.Poly
-from solver.Poly use Poly, by_order, nil, unit
-from solver.Ring use Alike, Expr, Read, Setting, norm, ring, run, sub, value-norm
+from solver.Poly use Base, Mono, Poly, by_order, factor, nil, recip, sum, term, unit
 use solver.RingLaws
 use solver.SemifieldLaws
-use solver.Settings
 use solver.Value
-from solver.Value use value
-from std.Bool use Bool, cond, false, not, true
+from solver.Value use base, mono, value
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌≢◌
-from std.Path use ap, ap₂, refl, sym, transport, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
--- A ring with its numbers. The good ones may be canceled; `pair` serves the search alone.
-pub record Ideals {ℓ} (R : Type ℓ) : Type (ℓ ⊔ 1) where
-  pub T : Setting R
-  pub add-neg : (x : R) → T.S.◌+◌ x (T.neg x) ≡ T.S.𝟘
-  pub pair : T.C → T.C → T.C × T.C
-  pub good : T.C → Bool
-  pub cancel : (k : T.C) → Holds (good k) → (x : R) → T.S.◌*◌ (T.φ.cast k) x ≡ T.S.𝟘 → x ≡ T.S.𝟘
+-- an inverse of which nothing is known
+abbrev pub opaque : {C : Type 0} → Numbers C → Poly C → Poly C
+opaque K p = Poly.of_base K (recip (sum p)) [] 0
 
-abbrev pub pair_of_integers : Z → Z → Z × Z
-pair_of_integers c d =
-    let g = Q.gcd (suc (Z.abs d)) (Z.abs c) (Z.abs d) in
-    let a = Z.div_nat d g in let b = Z.div_nat c g in cond (Z.is_pos d) (a, b) (Z.neg a, Z.neg b)
+-- `number c` is 1 / c
+mod _ {C : Type 0} (K : Numbers C) (number : C → Base C) where
+  abbrev pub flip : Base C → Base C
+  flip (sum nil) = sum nil
+  flip (sum (term c unit nil)) = number c
+  flip (recip b) = b
+  flip b = recip b
 
-abbrev pub is_one : Z → Bool
-is_one (pos zero) = false
-is_one (pos (suc zero)) = true
-is_one (pos (suc (suc n))) = false
-is_one (neg_suc n) = false
+  abbrev pub flip_mono : Mono C → Poly C
+  flip_mono unit = Poly.constant K K.one
+  flip_mono (factor (recip (sum p)) e k m) = Poly.mul K (Poly.poly_to K p e k) (flip_mono m)
+  flip_mono (factor b e k m) = Poly.times K K.one (factor (flip b) e k unit) (flip_mono m)
 
-pub cancel_one {ℓ} : {R : Type ℓ} (A : Ring R) (k : Z)
-    → Holds (is_one k)
-    → (x : R) → A.semiring.◌*◌ (Z.cast A k) x ≡ A.semiring.𝟘
-    → x ≡ A.semiring.𝟘
-cancel_one A (pos zero) t x h = absurd t
-cancel_one A (pos (suc zero)) t x h =
-    sym (ap (λ w. A.semiring.◌*◌ w x) (Laws.nat-one A.semiring) ∙ Laws.one-mul A.semiring x) ∙ h
-cancel_one A (pos (suc (suc n))) t x h = absurd t
-cancel_one A (neg_suc n) t x h = absurd t
+-- A sum is inverted with its first number taken out, so that 1 / (2 x + 2) and 1 / 2 * (1 / (x + 1)) agree.
+abbrev pub inverse : {C : Type 0} → Numbers C → (C → C) → Poly C → Poly C
+inverse K inv nil = nil
+inverse K inv (term c m nil) =
+    Poly.times K (inv c) unit (flip_mono K (λ d. sum (term (inv d) unit nil)) m)
+inverse K inv (term c m (term d n q)) =
+    let p = term c m (term d n q) in
+    cond (K.is_zero c) (opaque K p)
+      (Poly.times K (inv c) unit (opaque K (Poly.times K (inv c) unit p)))
 
-abbrev pub of_ring {ℓ} : {R : Type ℓ} → Ring R → Ideals R
-of_ring A = record {
-  T = Settings.of_ring A;
-  add-neg = A.add-neg;
-  pair = pair_of_integers;
-  good = is_one;
-  cancel = cancel_one A;
-}
+-- ---- over whole numbers
+mod _ {C : Type 0} (K : Numbers C) where
+  -- 1 / n
+  abbrev pub under : ℕ → Mono C
+  under (suc zero) = unit
+  under n = factor (recip (sum (term (K.of_nat n) unit nil))) [] 0 unit
 
-mod _ {ℓ} {R : Type ℓ} (A : Ring R)
-    (h : (n : ℕ) (x : R)
-      → A.semiring.◌*◌ (A.semiring.nat (suc n)) x ≡ A.semiring.𝟘
-      → x ≡ A.semiring.𝟘) where
-  pub cancel_pos : (k : Z)
-      → Holds (Z.is_pos k)
-      → (x : R) → A.semiring.◌*◌ (Z.cast A k) x ≡ A.semiring.𝟘
-      → x ≡ A.semiring.𝟘
-  cancel_pos (pos zero) t = absurd t
-  cancel_pos (pos (suc n)) t = h n
-  cancel_pos (neg_suc n) t = absurd t
+  abbrev pub under_all : List ℕ → Mono C
+  under_all [] = unit
+  under_all (p ∷ l) = Poly.mul_mono K (under p) (under_all l)
 
-  -- of a ring in which numerals can be canceled
-  abbrev pub of_torsion_free : Ideals R
-  of_torsion_free = record {
-    T = Settings.of_ring A;
-    add-neg = A.add-neg;
-    pair = pair_of_integers;
-    good = Z.is_pos;
-    cancel = cancel_pos;
-  }
+  -- 1 / p, as 1 / k times 1 / r if p is k times r; `over k` is 1 / k
+  abbrev pub split : (C → Poly C) → C → Poly C → Poly C → Poly C
+  split over k r p =
+      by_order (Poly.order_poly K (Poly.times K k unit r) p) (opaque K p)
+        (Poly.mul K (over k) (opaque K r)) (opaque K p)
 
-mod _ {ℓ} {R : Type ℓ} (F : Field R)
-    (char_zero : (n : ℕ) → F.ring.semiring.nat (suc n) ≢ F.ring.semiring.𝟘) where
-  pub cancel_nonzero : (k : Q.Q)
-      → Holds (not (Q.is_zero k))
-      → (x : R) → F.ring.semiring.◌*◌ (Q.cast F k) x ≡ F.ring.semiring.𝟘
-      → x ≡ F.ring.semiring.𝟘
-  cancel_nonzero k t x h =
-      SemifieldLaws.mul_left_cancel (semifield F) _
-        (Q.cast-ne-zero F char_zero k (not_both (Q.is_zero k) t))
-        (h ∙ sym (F.ring.semiring.mul-zero _))
-    where
-      not_both : (b : Bool) → Holds (not b) → ¬ Holds b
-      not_both true t u = t
-      not_both false t u = u
+abbrev pub reciprocal : Z → Poly Z
+reciprocal (pos n) = term Z.one (under_all Z.numbers (N.factors n)) nil
+reciprocal (neg_suc n) = term Z.minus_one (under_all Z.numbers (N.factors (suc n))) nil
 
-  abbrev pub of_field : Ideals R
-  of_field = record {
-    T = Settings.of_field F char_zero;
-    add-neg = F.ring.add-neg;
-    pair = λ c d. (Q.one, Q.mul c (Q.inv d));
-    good = λ k. not (Q.is_zero k);
-    cancel = cancel_nonzero;
-  }
+abbrev pub turned : Z → Base Z
+turned (neg_suc zero) = sum (term Z.minus_one unit nil)
+turned c = recip (sum (term c unit nil))
 
-pub data Equations : Type 0 where
-  none : Equations
-  more : Equations → Expr → Expr → Equations
+abbrev pub content : Poly Z → ℕ → ℕ
+content nil g = g
+content (term c m p) g = content p (Q.gcd g (Z.abs c) g)
 
-pub given {ℓ} : (R : Type ℓ) ⦃I : Ideals R⦄ → Facts I (Unit {ℓ})
-given R = record { out = tt }
+-- s / g times the polynomial
+abbrev pub scaled : Z → ℕ → Poly Z → Poly Z
+scaled s g nil = nil
+scaled s g (term c m p) = term (Z.mul s (Z.div_nat c g)) m (scaled s g p)
 
-mod _ {ℓ} {R : Type ℓ} (I : Ideals R) where
-  infixl 65 ◌+◌
+-- A sum is inverted with its sign and the common divisor of its numbers taken out.
+abbrev pub integer_inverse : Poly Z → Poly Z
+integer_inverse nil = nil
+integer_inverse (term c m nil) = Poly.mul Z.numbers (reciprocal c) (flip_mono Z.numbers turned m)
+integer_inverse (term c m (term d n q)) =
+    let p = term c m (term d n q) in
+    let s = cond (Z.is_nonneg c) Z.one Z.minus_one in
+    let g = content p 0 in split Z.numbers reciprocal (Z.mul s (pos g)) (scaled s g p) p
+
+abbrev pub natural_reciprocal : ℕ → Poly ℕ
+natural_reciprocal n = term 1 (under_all N.numbers (N.factors n)) nil
+
+abbrev pub natural_content : Poly ℕ → ℕ → ℕ
+natural_content nil g = g
+natural_content (term c m p) g = natural_content p (Q.gcd g c g)
+
+abbrev pub divided : ℕ → Poly ℕ → Poly ℕ
+divided g nil = nil
+divided g (term c m p) = term (c / g) m (divided g p)
+
+abbrev pub natural_inverse : Poly ℕ → Poly ℕ
+natural_inverse nil = nil
+natural_inverse (term c m nil) =
+    Poly.mul N.numbers (natural_reciprocal c)
+      (flip_mono N.numbers (λ d. recip (sum (term d unit nil))) m)
+natural_inverse (term c m (term d n q)) =
+    let p = term c m (term d n q) in
+    let g = natural_content p 0 in split N.numbers natural_reciprocal g (divided g p) p
+
+unless {ℓ} :
+    {A : Type 0} (P : A → Type ℓ) (b : Bool) {x y : A} → P x → (¬ Holds b → P y) → P (cond b x y)
+unless P true h k = h
+unless P false h k = k λ t. t
+
+mod _ {ℓ} {R : Type ℓ} {C : Type 0} (D : Semifield R) {K : Numbers C} (φ : Cast D.semiring K)
+    (ρ : List R) (σ : List ℕ) where
   infixl 70 ◌*◌
-  open I use T
-  open T.S use 𝟘, ◌+◌, ◌*◌, add-zero, add_assoc, add_comm, mul-one, mul-zero
+  infixr 75 ◌^◌
+  open D use
+      recip-zero, recip-mul, recip-recip,
+      semiring.{𝟘, ◌*◌, ◌^◌, nat, add-zero, mul-one, mul_assoc, recip as inv}
+  from Laws D.semiring use nat-mul, nat-one, one-mul, pow-one
+  from SemifieldLaws D use recip-mul_cancel, recip-one, recip-pow
 
-  abbrev A : Ring R
-  A = record { semiring = T.S; neg = T.neg; ◌-◌ = T.sub; add-neg = I.add-neg; sub-eq = T.sub-eq }
+  powers : {x y : R} → x ≡ inv y → (e k : ℕ) → (x ^ e) ^ k ≡ inv ((y ^ e) ^ k)
+  powers {y} h e k =
+      ap (λ w. (w ^ e) ^ k) h ∙ ap (◌^ k) (sym (recip-pow y e)) ∙ sym (recip-pow (y ^ e) k)
 
-  pub of_sums : {a b l r : R} → l ≡ r → a + r ≡ b + l → a ≡ b
-  of_sums {a} {b} {l} {r} e h = RingLaws.add_right_cancel A r (h ∙ ap (λ w. b + w) e)
+  mono-under : (n : ℕ) → mono φ ρ σ (under K n) ≡ inv (nat n)
+  mono-under (suc zero) = sym (ap inv nat-one ∙ recip-one)
+  mono-under n = mul-one _ ∙ pow-one _ ∙ pow-one _ ∙ ap inv (add-zero _ ∙ mul-one _ ∙ φ.cast-nat n)
 
-  abbrev pub say : List R → List ℕ → Equations → Type ℓ
-  say ρ σ none = Unit {ℓ}
-  say ρ σ (more c a b) = say ρ σ c × (run T ρ σ a ≡ run T ρ σ b)
+  mono-all : (l : List ℕ) → mono φ ρ σ (under_all K l) ≡ inv (nat (Poly.product N.numbers l))
+  mono-all [] = mono-under 1
+  mono-all (p ∷ l) =
+      Value.mono-mul φ ρ σ (under K p) (under_all K l)
+      ∙ ap₂ ◌*◌ (mono-under p) (mono-all l)
+      ∙ sym (ap inv (nat-mul p _) ∙ recip-mul _ _)
 
-  abbrev pub facts : Equations → List (Poly T.C)
-  facts none = []
-  facts (more c a b) = norm T (sub a b) ∷ facts c
+  mono-factors : (n : ℕ) → mono φ ρ σ (under_all K (N.factors n)) ≡ inv (nat n)
+  mono-factors n = mono-all (N.factors n) ∙ ap (λ k. inv (nat k)) (N.product-factors n)
 
-  abbrev pub total : List (Poly T.C) → List (Poly T.C) → Poly T.C
-  total [] fs = nil
-  total (c ∷ cs) [] = nil
-  total (c ∷ cs) (f ∷ fs) = Poly.add T.K (Poly.mul T.K c f) (total cs fs)
+  value-split : (over : C → Poly C)
+      → ((c : C) → value φ ρ σ (over c) ≡ inv (φ.cast c))
+      → (k : C) (r p : Poly C) → value φ ρ σ (split K over k r p) ≡ inv (value φ ρ σ p)
+  value-split over is-over k r p =
+      let whole = Value.value-atom φ ρ σ (recip (sum p)) in
+      by_order_ind (λ x. value φ ρ σ x ≡ inv (value φ ρ σ p))
+        (Poly.order_poly K (Poly.times K k unit r) p) whole
+        (λ t.
+          Value.value-mul φ ρ σ (over k) (opaque K r)
+          ∙ ap₂ ◌*◌ (is-over k) (Value.value-atom φ ρ σ (recip (sum r)))
+          ∙ sym (recip-mul _ _)
+          ∙ ap inv (
+              sym (Value.value-times φ ρ σ k unit r ∙ ap (◌* value φ ρ σ r) (mul-one _))
+              ∙ Value.of_order_poly φ ρ σ (Poly.times K k unit r) p t))
+        whole
 
-  abbrev pub checks : Poly T.C → List (Poly T.C) → Combination T.C → Bool
-  checks goal fs c =
-      by_order (Poly.order_poly T.K (Poly.times T.K c.k unit goal) (total c.factors fs)) false
-        (I.good c.k) false
+  mod _ (number : C → Base C) (is-number : (c : C) → base φ ρ σ (number c) ≡ inv (φ.cast c)) where
+    base-flip : (b : Base C) → base φ ρ σ (flip K number b) ≡ inv (base φ ρ σ b)
+    base-flip (sum nil) = sym recip-zero
+    base-flip (sum (term c unit nil)) = is-number c ∙ ap inv (sym (add-zero _ ∙ mul-one _))
+    base-flip (recip b) = sym (recip-recip _)
+    base-flip b = refl
 
-  mod _ (ρ : List R) (σ : List ℕ) where
-    value-total :
-        (cs : List (Poly T.C)) (f : Equations) → say ρ σ f → value T.φ ρ σ (total cs (facts f)) ≡ 𝟘
-    value-total [] f h = refl
-    value-total (c ∷ cs) none h = refl
-    value-total (c ∷ cs) (more f a b) (h, e) =
-        let gap : value T.φ ρ σ (norm T (sub a b)) ≡ 𝟘 =
-          value-norm T ρ σ (sub a b) ∙ ap (λ w. T.sub w (run T ρ σ b)) e ∙ RingLaws.sub_self A _ in
-        Value.value-add T.φ ρ σ (Poly.mul T.K c (norm T (sub a b))) (total cs (facts f))
-        ∙ ap₂ ◌+◌
-            (Value.value-mul T.φ ρ σ c (norm T (sub a b))
-              ∙ ap (λ w. value T.φ ρ σ c * w) gap
-              ∙ mul-zero _)
-            (value-total cs f h)
-        ∙ add-zero _
+    value-flip : (m : Mono C) → value φ ρ σ (flip_mono K number m) ≡ inv (mono φ ρ σ m)
+    value-flip unit = Value.value-constant φ ρ σ K.one ∙ φ.cast-one ∙ sym recip-one
+    value-flip (factor (recip (sum p)) e k m) =
+        Value.value-mul φ ρ σ (Poly.poly_to K p e k) (flip_mono K number m)
+        ∙ ap₂ ◌*◌ (Value.poly-to φ ρ σ p e k ∙ powers (sym (recip-recip _)) (exp σ e) (suc k))
+            (value-flip m)
+        ∙ sym (recip-mul _ _)
+    value-flip (factor b e k m) =
+        Value.value-times φ ρ σ K.one (factor (flip K number b) e k unit) (flip_mono K number m)
+        ∙ ap₂ ◌*◌
+            (ap₂ ◌*◌ φ.cast-one (mul-one _ ∙ powers (base-flip b) (exp σ e) (suc k)) ∙ one-mul _)
+            (value-flip m)
+        ∙ sym (recip-mul _ _)
 
-    pub of_checks : (a b : Expr) (f : Equations) (c : Combination T.C)
-        → say ρ σ f
-        → Holds (checks (norm T (sub a b)) (facts f) c)
-        → run T ρ σ a ≡ run T ρ σ b
-    of_checks a b f c h t =
-        let p = Poly.times T.K c.k unit (norm T (sub a b)) in
-        let (same, good) = both (Poly.order_poly T.K p (total c.factors (facts f))) t in
-        RingLaws.eq_of_sub-eq-zero A (
-          I.cancel c.k good _ (
-            sym (
-              Value.value-times T.φ ρ σ c.k unit (norm T (sub a b))
-              ∙ ap₂ ◌*◌ (mul-one _) (value-norm T ρ σ (sub a b)))
-            ∙ Value.of_order_poly T.φ ρ σ p (total c.factors (facts f)) same
-            ∙ value-total c.factors f h))
-      where
-        both : (o : Ordering)
-            → Holds (by_order o false (I.good c.k) false)
-            → IsEq o × Holds (I.good c.k)
-        both Ordering.lt t = absurd t
-        both Ordering.eq t = (tt, t)
-        both Ordering.gt t = absurd t
+  mod _ (f : C → C) (cast-inv : (c : C) → φ.cast (f c) ≡ inv (φ.cast c))
+      (cast-ne-zero : (c : C) → ¬ Holds (K.is_zero c) → φ.cast c ≢ 𝟘) where
+    over : (c : C) (p : Poly C)
+        → value φ ρ σ (Poly.times K (f c) unit p) ≡ inv (φ.cast c) * value φ ρ σ p
+    over c p = Value.value-times φ ρ σ (f c) unit p ∙ ap (◌* value φ ρ σ p) (mul-one _ ∙ cast-inv c)
 
-  -- what `reify` finds for the facts and the goal
-  abbrev pub ReadAll : Type ℓ → R → R → Type (ℓ + 1)
-  ReadAll F s t =
-      (ρ : List R) × (σ : List ℕ) × (f : Equations) × (a : Expr) × (b : Expr) × (say ρ σ f ≡ F)
-      × (run T ρ σ a ≡ s)
-      × (run T ρ σ b ≡ t)
+    pub value-inverse : (p : Poly C) → value φ ρ σ (inverse K f p) ≡ inv (value φ ρ σ p)
+    value-inverse nil = sym recip-zero
+    value-inverse (term c m nil) =
+        let number = λ (d : C). sum (term (f d) unit nil) in
+        over c (flip_mono K number m)
+        ∙ ap (inv (φ.cast c) *◌) (value-flip number (λ d. add-zero _ ∙ mul-one _ ∙ cast-inv d) m)
+        ∙ sym (recip-mul _ _)
+        ∙ ap inv (sym (add-zero _))
+    value-inverse (term c m (term d n q)) =
+        let p = term c m (term d n q) in
+        let v = value φ ρ σ p in
+        unless (λ r. value φ ρ σ r ≡ inv v) (K.is_zero c) (Value.value-atom φ ρ σ (recip (sum p)))
+          λ h.
+            over c (opaque K (Poly.times K (f c) unit p))
+            ∙ ap (inv (φ.cast c) *◌) (
+                Value.value-atom φ ρ σ (recip (sum (Poly.times K (f c) unit p)))
+                ∙ ap inv (over c p)
+                ∙ recip-mul _ _
+                ∙ ap (◌* inv v) (recip-recip _))
+            ∙ sym (mul_assoc _ _ _)
+            ∙ ap (◌* inv v) (recip-mul_cancel _ (cast-ne-zero c h))
+            ∙ one-mul _
 
-pub combination {ℓ} : {R : Type ℓ} ⦃I : Ideals R⦄ {a b l r : R}
-    → l ≡ r
-    → (q : Read I.T (I.T.S.◌+◌ a r) (I.T.S.◌+◌ b l)) → Alike I.T (norm I.T q.2) (norm I.T q.3)
-    → a ≡ b
-combination ⦃I⦄ e q h = of_sums I e (ring ⦃T = I.T⦄ q h)
+mod _ {ℓ} {R : Type ℓ} (F : Field R) (one-ne-zero : F.ring.semiring.𝟙 ≢ F.ring.semiring.𝟘)
+    (ρ : List R) (σ : List ℕ) where
+  infixl 70 ◌*◌
+  open F use recip-zero, recip-mul, ring.{neg, semiring.{◌*◌, add-zero, mul-one, recip as inv}}
+  from FieldLaws F use recip-neg, recip-one
+  from Laws F.ring.semiring use nat-one, one-mul
+  from RingLaws F.ring use neg-one-mul
 
-pub ideal {ℓ} : {R : Type ℓ} {I : Ideals R} {F : Type ℓ} {s t : R}
-    → Facts I F
-    → (q : ReadAll I F s t)
-      (c : Found (Groebner.search I.T.K I.T.minus I.pair (norm I.T (sub q.3 q.4)) (facts I q.2)))
-    → Passes (checks I (norm I.T (sub q.3 q.4)) (facts I q.2) c.value)
-    → s ≡ t
-ideal {I} h (ρ, σ, f, a, b, e, u, w) c t =
-    sym u ∙ of_checks I ρ σ a b f c.value (transport (sym e) h.out) (of_Passes _ t) ∙ w
+  abbrev φ : Cast F.ring.semiring Z.numbers
+  φ = Z.casts F.ring
+
+  value-reciprocal : (c : Z) → value φ ρ σ (reciprocal c) ≡ inv (φ.cast c)
+  value-reciprocal (pos n) =
+      add-zero _ ∙ ap₂ ◌*◌ nat-one (mono-factors (semifield F) φ ρ σ n) ∙ one-mul _
+  value-reciprocal (neg_suc n) =
+      add-zero _
+      ∙ ap₂ ◌*◌ (Z.cast-minus_one F.ring) (mono-factors (semifield F) φ ρ σ (suc n))
+      ∙ neg-one-mul _
+      ∙ sym (recip-neg one-ne-zero _)
+
+  base-turned : (c : Z) → base φ ρ σ (turned c) ≡ inv (φ.cast c)
+  base-turned (neg_suc zero) =
+      add-zero _
+      ∙ mul-one _
+      ∙ sym (recip-neg one-ne-zero _ ∙ ap neg (ap inv nat-one ∙ recip-one ∙ sym nat-one))
+  base-turned c = ap inv (add-zero _ ∙ mul-one _)
+
+  pub value-integer_inverse : (p : Poly Z) → value φ ρ σ (integer_inverse p) ≡ inv (value φ ρ σ p)
+  value-integer_inverse nil = sym recip-zero
+  value-integer_inverse (term c m nil) =
+      Value.value-mul φ ρ σ (reciprocal c) (flip_mono Z.numbers turned m)
+      ∙ ap₂ ◌*◌ (value-reciprocal c) (value-flip (semifield F) φ ρ σ turned base-turned m)
+      ∙ sym (recip-mul _ _)
+      ∙ ap inv (sym (add-zero _))
+  value-integer_inverse (term c m (term d n q)) =
+      let p = term c m (term d n q) in
+      let s = cond (Z.is_nonneg c) Z.one Z.minus_one in
+      value-split (semifield F) φ ρ σ reciprocal value-reciprocal (Z.mul s (pos (content p 0)))
+        (scaled s (content p 0) p) p
+
+mod _ {ℓ} {R : Type ℓ} (D : Semifield R) (ρ : List R) (σ : List ℕ) where
+  infixl 70 ◌*◌
+  open D use recip-zero, recip-mul, semiring.{◌*◌, nat, add-zero, mul-one, recip as inv}
+  from Laws D.semiring use nat-one, one-mul
+
+  abbrev ψ : Cast D.semiring N.numbers
+  ψ = N.casts D.semiring
+
+  value-natural_reciprocal : (n : ℕ) → value ψ ρ σ (natural_reciprocal n) ≡ inv (nat n)
+  value-natural_reciprocal n = add-zero _ ∙ ap₂ ◌*◌ nat-one (mono-factors D ψ ρ σ n) ∙ one-mul _
+
+  pub value-natural_inverse : (p : Poly ℕ) → value ψ ρ σ (natural_inverse p) ≡ inv (value ψ ρ σ p)
+  value-natural_inverse nil = sym recip-zero
+  value-natural_inverse (term c m nil) =
+      let number = λ (d : ℕ). recip (sum (term d unit nil)) in
+      Value.value-mul ψ ρ σ (natural_reciprocal c) (flip_mono N.numbers number m)
+      ∙ ap₂ ◌*◌ (value-natural_reciprocal c)
+          (value-flip D ψ ρ σ number (λ d. ap inv (add-zero _ ∙ mul-one _)) m)
+      ∙ sym (recip-mul _ _)
+      ∙ ap inv (sym (add-zero _))
+  value-natural_inverse (term c m (term d n q)) =
+      let p = term c m (term d n q) in
+      value-split D ψ ρ σ natural_reciprocal value-natural_reciprocal (natural_content p 0)
+        (divided (natural_content p 0) p) p

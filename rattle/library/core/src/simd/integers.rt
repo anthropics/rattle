@@ -1,370 +1,193 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Vectors of integers. `specs/Numbers/Simd.antt` says what each operation does in one lane.
+//! What vectors of integers and of floats both have. `specs/Numbers/Simd.antt` says what each operation does in one lane.
 
 use crate::intrinsics;
-use crate::ops::{Add, BitAnd, BitOr, BitXor, Mul, Neg, Not, Shl, Shr, Sub};
-use crate::simd::cmp::{SimdOrd, SimdPartialOrd};
-use crate::simd::num::{SimdInt, SimdUint};
-use crate::simd::{LaneCount, Mask, Simd, SupportedLaneCount};
+use crate::simd::cmp::{SimdPartialEq, SimdPartialOrd};
+use crate::simd::{LaneCount, Lanes, Mask, Select, Simd, SupportedLaneCount, shuffles};
 
-macro_rules! integers {
-    ($($T:ident $lane:path;)*) => {$(
-        impl<const N: usize> SimdOrd for Simd<$T, N>
+macro_rules! select {
+    ($T:ident: $($M:ident)*) => {$(
+        impl<const N: usize> Select<Simd<$T, N>> for Mask<$M, N>
         where
             LaneCount<N>: SupportedLaneCount,
         {
-            ghost lesser = { specs.simd.zip_with ( $lane ).min };
-            ghost greater = { specs.simd.zip_with ( $lane ).max };
+            ghost gives = { λ mask a b result. result ≡ specs.simd.select_lanes (specs.simd.bools mask) a b };
 
             #[inline]
-            fn simd_min(self, other: Self) -> Self {
-                intrinsics::simd_min(self, other)
+            fn select(self, true_values: Simd<$T, N>, false_values: Simd<$T, N>) -> Simd<$T, N> {
+                intrinsics::simd_select(self.lanes, true_values, false_values)
+            }
+        }
+    )*};
+}
+
+macro_rules! arrays {
+    ($($T:ident: $($count:literal)*;)*) => {$(
+        // These are total by the trait's specs. A method that has a spec can't also have the crate's `#![total]`.
+        impl<const N: usize> Lanes<N> for $T
+        where
+            LaneCount<N>: SupportedLaneCount,
+        {
+            #[inline]
+            #[partial]
+            fn splat(value: $T) -> Simd<$T, N> {
+                intrinsics::simd_splat(value)
             }
 
             #[inline]
-            fn simd_max(self, other: Self) -> Self {
-                intrinsics::simd_max(self, other)
+            #[partial]
+            fn from_array(array: [$T; N]) -> Simd<$T, N> {
+                intrinsics::simd_from_array(array)
             }
 
             #[inline]
-            fn simd_clamp(self, low: Self, high: Self) -> Self
-                panics_only_if { 64 < N ⊎ (specs.simd.any (specs.simd.zip_with ( $lane ).lt high low) ≡ true) }
-            {
-                if low.simd_gt(high).any() {
-                    abort();
+            #[partial]
+            fn to_array(vector: Simd<$T, N>) -> [$T; N] {
+                intrinsics::simd_to_array(vector)
+            }
+
+            #[inline]
+            #[partial]
+            fn reverse_lanes(vector: Simd<$T, N>) -> Option<Simd<$T, N>> {
+                match N {
+                    $($count => Some(shuffles::reversed::<$T, N, $count>(vector)),)*
+                    _ => None,
                 }
-                intrinsics::simd_min(intrinsics::simd_max(self, low), high)
             }
-        }
-
-        impl<const N: usize> Add for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).add a b };
 
             #[inline]
-            fn add(self, other: Self) -> Self {
-                intrinsics::simd_wrapping_add(self, other)
+            #[partial]
+            fn rotate_lanes(vector: Simd<$T, N>, by: usize, is_left: bool) -> Option<Simd<$T, N>> {
+                if by >= N {
+                    return None;
+                }
+                match N {
+                    $($count => Some(shuffles::rotated::<$T, N, $count>(vector, by, is_left)),)*
+                    _ => None,
+                }
             }
-        }
-
-        impl<const N: usize> Sub for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).sub a b };
 
             #[inline]
-            fn sub(self, other: Self) -> Self {
-                intrinsics::simd_wrapping_sub(self, other)
+            #[partial]
+            fn interleave_lanes(
+                first: Simd<$T, N>,
+                second: Simd<$T, N>,
+            ) -> Option<(Simd<$T, N>, Simd<$T, N>)> {
+                match N {
+                    $($count => Some(shuffles::woven::<$T, N, $count>(first, second)),)*
+                    _ => None,
+                }
             }
-        }
-
-        impl<const N: usize> Mul for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).mul a b };
 
             #[inline]
-            fn mul(self, other: Self) -> Self {
-                intrinsics::simd_wrapping_mul(self, other)
-            }
-        }
-
-        impl<const N: usize> BitAnd for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).and a b };
-
-            #[inline]
-            fn bitand(self, other: Self) -> Self {
-                intrinsics::simd_and(self, other)
-            }
-        }
-
-        impl<const N: usize> BitOr for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).or a b };
-
-            #[inline]
-            fn bitor(self, other: Self) -> Self {
-                intrinsics::simd_or(self, other)
-            }
-        }
-
-        impl<const N: usize> BitXor for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).xor a b };
-
-            #[inline]
-            fn bitxor(self, other: Self) -> Self {
-                intrinsics::simd_xor(self, other)
-            }
-        }
-
-        impl<const N: usize> Shl for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).shl a b };
-
-            #[inline]
-            fn shl(self, other: Self) -> Self {
-                intrinsics::simd_shl(self, other)
-            }
-        }
-
-        impl<const N: usize> Shr for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ a b result. result ≡ specs.simd.zip_with ( $lane ).shr a b };
-
-            #[inline]
-            fn shr(self, other: Self) -> Self {
-                intrinsics::simd_shr(self, other)
-            }
-        }
-
-        impl<const N: usize> Not for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Output = Self;
-
-            ghost gives = { λ vector result. result ≡ specs.simd.map ( $lane ).not vector };
-
-            #[inline]
-            fn not(self) -> Self {
-                intrinsics::simd_not(self)
+            #[partial]
+            fn deinterleave_lanes(
+                first: Simd<$T, N>,
+                second: Simd<$T, N>,
+            ) -> Option<(Simd<$T, N>, Simd<$T, N>)> {
+                match N {
+                    $($count => Some(shuffles::alternate::<$T, N, $count>(first, second)),)*
+                    _ => None,
+                }
             }
         }
     )*};
 }
 
-integers! {
-    u8 specs::Numbers::Simd::u8;
-    u16 specs::Numbers::Simd::u16;
-    u32 specs::Numbers::Simd::u32;
-    u64 specs::Numbers::Simd::u64;
-    i8 specs::Numbers::Simd::i8;
-    i16 specs::Numbers::Simd::i16;
-    i32 specs::Numbers::Simd::i32;
-    i64 specs::Numbers::Simd::i64;
+// With the counts that have shuffles.
+arrays! {
+    u8: 16 32;
+    u16: 8 16;
+    u32: 4 8;
+    u64: 2 4;
+    usize: 2;
+    i8: 16 32;
+    i16: 8 16;
+    i32: 4 8;
+    i64: 2 4;
+    f32: 4 8;
+    f64: 2 4;
 }
 
-macro_rules! unsigned {
-    ($($T:ident $lane:path;)*) => {$(
-        impl<const N: usize> SimdUint for Simd<$T, N>
+macro_rules! lanes {
+    ($($T:ident $M:ident $lane:path;)*) => {$(
+        impl<const N: usize> SimdPartialEq for Simd<$T, N>
         where
             LaneCount<N>: SupportedLaneCount,
         {
-            type Scalar = $T;
+            type Mask = Mask<$M, N>;
 
-            ghost lane = { $lane };
-            ghost lanes = { λ vector. vector };
-
-            #[inline]
-            fn wrapping_neg(self) -> Self {
-                intrinsics::simd_wrapping_sub(intrinsics::simd_splat(0), self)
-            }
-
-            #[inline]
-            fn abs_diff(self, other: Self) -> Self {
-                intrinsics::simd_wrapping_sub(intrinsics::simd_max(self, other), intrinsics::simd_min(self, other))
-            }
-
-            #[inline]
-            fn saturating_add(self, other: Self) -> Self {
-                intrinsics::simd_saturating_add(self, other)
-            }
-
-            #[inline]
-            fn saturating_sub(self, other: Self) -> Self {
-                intrinsics::simd_saturating_sub(self, other)
-            }
-
-            #[inline]
-            fn reduce_sum(self) -> $T {
-                intrinsics::simd_fold_wrapping_add(0, self)
-            }
-
-            #[inline]
-            fn reduce_product(self) -> $T {
-                intrinsics::simd_fold_wrapping_mul(1, self)
-            }
-
-            #[inline]
-            fn reduce_min(self) -> $T {
-                intrinsics::simd_fold_min($T::MAX, self)
-            }
-
-            #[inline]
-            fn reduce_max(self) -> $T {
-                intrinsics::simd_fold_max($T::MIN, self)
-            }
-
-            #[inline]
-            fn reduce_and(self) -> $T {
-                intrinsics::simd_fold_and(!0, self)
-            }
-
-            #[inline]
-            fn reduce_or(self) -> $T {
-                intrinsics::simd_fold_or(0, self)
-            }
-
-            #[inline]
-            fn reduce_xor(self) -> $T {
-                intrinsics::simd_fold_xor(0, self)
-            }
-        }
-    )*};
-}
-
-unsigned! {
-    u8 specs::Numbers::Simd::u8;
-    u16 specs::Numbers::Simd::u16;
-    u32 specs::Numbers::Simd::u32;
-    u64 specs::Numbers::Simd::u64;
-}
-
-macro_rules! signed {
-    ($($T:ident $lane:path;)*) => {$(
-        impl<const N: usize> SimdInt for Simd<$T, N>
-        where
-            LaneCount<N>: SupportedLaneCount,
-        {
-            type Scalar = $T;
-            type Mask = Mask<$T, N>;
-
-            ghost lane = { $lane };
-            ghost lanes = { λ vector. vector };
             ghost bools = { specs.simd.bools };
+            ghost equal = { specs.simd.zip_with ( $lane ).eq };
 
             #[inline]
-            fn abs(self) -> Self {
-                intrinsics::simd_wrapping_abs(self)
+            fn simd_eq(self, other: Self) -> Mask<$M, N> {
+                Mask { lanes: intrinsics::simd_eq(self, other) }
             }
 
             #[inline]
-            fn saturating_neg(self) -> Self {
-                intrinsics::simd_saturating_sub(intrinsics::simd_splat(0), self)
-            }
-
-            #[inline]
-            fn is_positive(self) -> Mask<$T, N> {
-                Mask { lanes: intrinsics::simd_lt(intrinsics::simd_splat(0), self) }
-            }
-
-            #[inline]
-            fn is_negative(self) -> Mask<$T, N> {
-                Mask { lanes: intrinsics::simd_gt(intrinsics::simd_splat(0), self) }
-            }
-
-            #[inline]
-            fn saturating_add(self, other: Self) -> Self {
-                intrinsics::simd_saturating_add(self, other)
-            }
-
-            #[inline]
-            fn saturating_sub(self, other: Self) -> Self {
-                intrinsics::simd_saturating_sub(self, other)
-            }
-
-            #[inline]
-            fn reduce_sum(self) -> $T {
-                intrinsics::simd_fold_wrapping_add(0, self)
-            }
-
-            #[inline]
-            fn reduce_product(self) -> $T {
-                intrinsics::simd_fold_wrapping_mul(1, self)
-            }
-
-            #[inline]
-            fn reduce_min(self) -> $T {
-                intrinsics::simd_fold_min($T::MAX, self)
-            }
-
-            #[inline]
-            fn reduce_max(self) -> $T {
-                intrinsics::simd_fold_max($T::MIN, self)
-            }
-
-            #[inline]
-            fn reduce_and(self) -> $T {
-                intrinsics::simd_fold_and(!0, self)
-            }
-
-            #[inline]
-            fn reduce_or(self) -> $T {
-                intrinsics::simd_fold_or(0, self)
-            }
-
-            #[inline]
-            fn reduce_xor(self) -> $T {
-                intrinsics::simd_fold_xor(0, self)
+            fn simd_ne(self, other: Self) -> Mask<$M, N> {
+                Mask { lanes: intrinsics::simd_ne(self, other) }
             }
         }
 
-        impl<const N: usize> Neg for Simd<$T, N>
+        impl<const N: usize> SimdPartialOrd for Simd<$T, N>
         where
             LaneCount<N>: SupportedLaneCount,
         {
-            type Output = Self;
-
-            ghost gives = { λ vector result. result ≡ specs.simd.map (( $lane ).sub (pos 0)) vector };
+            ghost less = { specs.simd.zip_with ( $lane ).lt };
+            ghost at_most = { specs.simd.zip_with ( $lane ).le };
 
             #[inline]
-            fn neg(self) -> Self {
-                intrinsics::simd_wrapping_sub(intrinsics::simd_splat(0), self)
+            fn simd_lt(self, other: Self) -> Mask<$M, N> {
+                Mask { lanes: intrinsics::simd_lt(self, other) }
+            }
+
+            #[inline]
+            fn simd_le(self, other: Self) -> Mask<$M, N> {
+                Mask { lanes: intrinsics::simd_le(self, other) }
+            }
+
+            #[inline]
+            fn simd_gt(self, other: Self) -> Mask<$M, N> {
+                Mask { lanes: intrinsics::simd_gt(self, other) }
+            }
+
+            #[inline]
+            fn simd_ge(self, other: Self) -> Mask<$M, N> {
+                Mask { lanes: intrinsics::simd_ge(self, other) }
             }
         }
+
+        impl<const N: usize> PartialEq for Simd<$T, N>
+        where
+            LaneCount<N>: SupportedLaneCount,
+        {
+            ghost eq = { specs.cmp.list_eq ( $lane ).eq };
+
+            #[inline]
+            fn eq(&self, other: &Self) -> bool
+                panics_only_if { 64 < N }
+            {
+                self.simd_eq(*other).all()
+            }
+        }
+
+        select!($T: i8 i16 i32 i64);
     )*};
 }
 
-signed! {
-    i8 specs::Numbers::Simd::i8;
-    i16 specs::Numbers::Simd::i16;
-    i32 specs::Numbers::Simd::i32;
-    i64 specs::Numbers::Simd::i64;
-}
-
-impl<const N: usize> Simd<u8, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
-    /// The lane at each index, or 0 if that is past the end.
-    #[inline]
-    pub fn swizzle_dyn(self, indices: Self) -> Self
-        ensures { result ≡ specs.simd.map (λ index. specs.simd.get_or self index 0) indices }
-    {
-        intrinsics::simd_swizzle(self, indices)
-    }
+lanes! {
+    u8 i8 specs::Numbers::Simd::u8;
+    u16 i16 specs::Numbers::Simd::u16;
+    u32 i32 specs::Numbers::Simd::u32;
+    u64 i64 specs::Numbers::Simd::u64;
+    i8 i8 specs::Numbers::Simd::i8;
+    i16 i16 specs::Numbers::Simd::i16;
+    i32 i32 specs::Numbers::Simd::i32;
+    i64 i64 specs::Numbers::Simd::i64;
+    f32 i32 specs::Numbers::Simd::f32;
+    f64 i64 specs::Numbers::Simd::f64;
 }

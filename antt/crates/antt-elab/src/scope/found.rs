@@ -1,600 +1,664 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The scope checker's findings as data (`crate::matter::scope`; docs/elaborator/messages-as-data.md): how an error is made of a finding, and the makers of a finding's data.
+//! The glob, `use a.b.*` (docs/packaging.md §1.1): every name that the file may see of a module below its own.
 //!
-//! EACH MAKER TAKES THE THING that it makes a datum of: a module's table, a row, a word of a line, an item. None takes a sentence. This is the one file of the scope checker that calls
-//! the raw makers (`matter::tests::the_makers_of_a_datum_are_called_in_six_files`).
+//! A glob makes the rows that a list of leaves would make, one for each row of the other module's table. What sets it apart is that it yields. A spelling that
+//! the file names itself, by a declaration, a leaf that names it or a `mod` line, is not taken from a glob, whichever of the two is written first. So the globs
+//! of a header are kept aside while its lines are read ([`Scoper::use_decl`]) and are read when the header has ended ([`Scoper::read_the_globs`]).
 
 use super::*;
-use crate::matter::scope::{self as home, Finding};
-use crate::matter::{NamedItem, NamedModule};
 
-impl ScopeError {
-    /// The error of `finding`, found at `span`: its words are the finding's. It takes the home's own type, so that the error's kind and the finding's agree whoever calls. (The other
-    /// three kinds get a maker each with their first finding.)
-    pub fn of(span: Span, finding: Finding) -> ScopeError {
-        ScopeError {
-            span,
-            message: crate::message::Message::of(finding),
-            kind: ScopeErrorKind::Scope,
+/// A glob of the header, as [`Scoper::use_decl`] keeps it.
+pub(super) struct Glob {
+    /// the longest beginning of its path that the loader made available, and where that stands
+    pub(super) module: String,
+    pub(super) module_at: Span,
+    /// what stands between that module and the `.*`: names of rows that denote modules
+    pub(super) rest: Option<String>,
+    /// where the leaf's own part stands: a refusal of what the glob brings is reported there
+    pub(super) at: Span,
+    /// its line is marked `pub`, `unfoldable`
+    pub(super) public: bool,
+    pub(super) unfoldable: bool,
+    /// by which a message states its path
+    pub(super) mounts: antt_text::show::Mounts,
+}
+
+impl Glob {
+    /// The path before the `.*`, for the words of a message: the module, and what stands behind it.
+    fn spelled(&self) -> String {
+        match &self.rest {
+            Some(rest) => format!("{}.{rest}", self.module),
+            None => self.module.clone(),
         }
     }
 
-    /// [`ScopeError::of`] in a change that converts a place: `old` is the expression that made the message before ([`crate::elab::error::ElabError::of_checked`], which looks).
-    pub(crate) fn of_checked(
-        span: Span,
-        finding: Finding,
-        old: impl FnOnce() -> crate::message::Message,
-    ) -> ScopeError {
-        ScopeError {
-            span,
-            message: crate::elab::error::ElabError::of_checked(span, finding, old).message,
-            kind: ScopeErrorKind::Scope,
-        }
+    /// That path as a message states it.
+    fn path(&self) -> String {
+        crate::names::shown(&self.mounts.written(&self.spelled())).into_owned()
     }
 }
 
-/// A part of an operator's name. (A free function, and known as `crate::scope::name_part`, so that another file which finds something of an operator can call it.)
-pub(crate) fn name_part(part: &str) -> crate::matter::NamePart {
-    crate::matter::NamePart::of(part)
+/// What a glob that was read to its end has brought into the file, for an editor: the resolution table has a row for each name that is written, and a glob
+/// writes none.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct GlobRead {
+    /// where the glob's leaf stands: the occurrence of its own row of the resolution table
+    pub at: Span,
+    /// in the order in which it brought them
+    pub brought: Vec<Brought>,
+    /// the rows that it did not bring, since a leaf of the file names the very thing under that spelling: its marks have joined the leaf's, on the one row that
+    /// the two lines make. (What else covers a glob's row is in neither list)
+    pub joined: Vec<Brought>,
 }
 
-/// Puts `note` after `message`, and notes it as data ([`crate::matter::Added::NotedByTheScopeChecker`]).
-pub(super) fn noting(message: &mut crate::message::Message, note: home::Note) {
-    let added = crate::matter::Added::NotedByTheScopeChecker { note };
-    message.adding(|| Some(added.clone()), |message| added.apply(message));
+/// A row of another module's table that a glob or the header has brought, or whose like in this file a glob has joined. Its `site`, `kind` and `item` are those of the row that
+/// the resolution table has for a leaf which names the same thing ([`Resolution`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Brought {
+    pub spelling: String,
+    pub site: Site,
+    pub kind: ResKind,
+    pub item: Option<GlobalId>,
+    /// what the glob gives this file's row of the right to unfold ([`Import::unfold`]): its own part, whatever another line gives. A module's row has no such mark
+    pub unfold: bool,
 }
 
-/// `name` as a text writes it, escaped where it must be: how a finding states every name of the language.
-fn written(name: &str) -> String {
-    crate::names::shown(name).into_owned()
+impl Brought {
+    fn new(spelling: &str, to: impl Into<LeadsTo>, kind: ResKind, unfold: bool) -> Brought {
+        let LeadsTo { site, item } = to.into();
+        Brought {
+            spelling: spelling.to_string(),
+            site,
+            kind,
+            item,
+            unfold,
+        }
+    }
+
+    /// A row that denotes a module, which leads to the module's file as a whole.
+    fn module(row: &ModuleRow) -> Brought {
+        let top = Site {
+            file: row.table.file,
+            span: Span::new(0, 0),
+        };
+        Brought::new(row.spelling.characters(), top, ResKind::Module, false)
+    }
 }
 
-/// An operator, by the name that the table of operators keeps for it (`fixity::Operators::name`), by its spelling alone. The operator parser does not ask what the name denotes where it
-/// refuses: it knows an operator by its number in the table.
-pub(crate) fn operator_named(kept: &str) -> NamedItem {
-    let behind = (kept.strip_prefix("package.")).map(crate::names::written_behind_package);
-    NamedItem::made(None, None, behind.unwrap_or_else(|| written(kept)), false)
+/// The spellings that a file names itself, which no glob brings ([`Scoper::named_here`]). An item and a module may share a spelling,
+/// so a leaf that names the one does not cover the other.
+struct Named {
+    /// what the file declares, and the items that its leaves bring, by their spellings
+    items: TextSet<String>,
+    /// the file's child modules, which cover an item of their characters too
+    children: TextSet<Unmarked<'static>>,
+    /// what covers a module: what the file declares, its child modules, and the modules that its leaves bring
+    modules: TextSet<Unmarked<'static>>,
+    /// the modules that the file's leaves bring, by their whole names. A module has one name in a file: the one that a leaf gives it
+    brought: TextSet<String>,
 }
 
-/// [`operator_named`] with no escape added: one sentence of the operator parser's prints the name so.
-pub(crate) fn operator_as_kept(kept: &str) -> NamedItem {
-    NamedItem::made(None, None, kept.to_string(), false)
+/// For each spelling that a glob has brought, the path of the first glob that brought it: for the refusal of a second that brings something else.
+#[derive(Default)]
+struct CameBy {
+    items: TextMap<String, String>,
+    modules: TextMap<String, String>,
 }
 
-/// A finding with no data, named by one byte, which goes where a sentence went: `self.err(span, Plain::…)`, `self.is_no_pattern(span, Plain::…)`. The finding is made out of line. For a
-/// place that hands its message on, to `is_no_pattern` or into a [`ScopeError`] that it builds by hand, where [`Scoper::finds_cold`], which makes the whole refusal, does not fit.
-#[derive(Clone, Copy)]
-pub(super) enum Plain {
-    ConstructorExpectedAtTheHead,
-    NameBeingDeclaredInAPattern,
-    BoundVariableInAPattern,
-    ItemInAPattern,
-    ModuleBlockDeclaresNothing,
-    UnfoldingLineOfAMember,
-    UnfoldingLineOutOfPlace,
-    SecondUnfoldingLine,
-    NumeralInAPattern,
-    QuotedTextInAPattern,
-    RestInARecordsValue,
-    ListOfATacticInSquareBrackets,
-    NestedActionInAPattern,
-    NestedActionWhereTheArrowIsAName,
-    NestedActionCannotBeLifted,
-    NestedActionWithNoDoBlock,
-    GoesOnBehindADoBlock,
-    NotAPattern,
-    PatternExpected,
-    ImplicitPatternOfAnotherForm,
-    InstanceArgumentWithNoValue,
-    HypothesisPatternOfAnotherForm,
-    HypothesisPatternInATuple,
-    ComponentOfATuplePatternIsNoPattern,
-    PatternOfALambdaOrALetOfAnotherForm,
+/// The module that `row` denotes, with the levels at which it takes it.
+fn view_of(row: &ModuleRow) -> String {
+    format!(
+        "{} {}",
+        row.table.module,
+        row.table.taken_at.text(&|row| row.to_string())
+    )
 }
 
-impl From<Plain> for crate::message::Message {
-    #[inline(never)]
-    fn from(which: Plain) -> Self {
-        let finding = match which {
-            Plain::ConstructorExpectedAtTheHead => Finding::ConstructorExpectedAtTheHead,
-            Plain::NameBeingDeclaredInAPattern => Finding::NameBeingDeclaredInAPattern,
-            Plain::BoundVariableInAPattern => Finding::BoundVariableInAPattern,
-            Plain::ItemInAPattern => Finding::ItemInAPattern,
-            Plain::ModuleBlockDeclaresNothing => Finding::ModuleBlockDeclaresNothing,
-            Plain::UnfoldingLineOfAMember => Finding::UnfoldingLineOfAMember,
-            Plain::UnfoldingLineOutOfPlace => Finding::UnfoldingLineOutOfPlace,
-            Plain::SecondUnfoldingLine => Finding::SecondUnfoldingLine,
-            Plain::NumeralInAPattern => Finding::NumeralInAPattern,
-            Plain::QuotedTextInAPattern => Finding::QuotedTextInAPattern,
-            Plain::RestInARecordsValue => Finding::RestInARecordsValue,
-            Plain::ListOfATacticInSquareBrackets => Finding::ListOfATacticInSquareBrackets,
-            Plain::NestedActionInAPattern => Finding::NestedActionInAPattern,
-            Plain::NestedActionWhereTheArrowIsAName => Finding::NestedActionWhereTheArrowIsAName,
-            Plain::NestedActionCannotBeLifted => Finding::NestedActionCannotBeLifted,
-            Plain::NestedActionWithNoDoBlock => Finding::NestedActionWithNoDoBlock,
-            Plain::GoesOnBehindADoBlock => Finding::GoesOnBehindADoBlock,
-            Plain::NotAPattern => Finding::NotAPattern,
-            Plain::PatternExpected => Finding::PatternExpected,
-            Plain::ImplicitPatternOfAnotherForm => Finding::ImplicitPatternOfAnotherForm,
-            Plain::InstanceArgumentWithNoValue => Finding::InstanceArgumentWithNoValue,
-            Plain::HypothesisPatternOfAnotherForm => Finding::HypothesisPatternOfAnotherForm,
-            Plain::HypothesisPatternInATuple => Finding::HypothesisPatternInATuple,
-            Plain::ComponentOfATuplePatternIsNoPattern => {
-                Finding::ComponentOfATuplePatternIsNoPattern
+impl<'a, 't> Scoper<'a, 't> {
+    /// A name that a refused leaf asks for, and no other leaf brings, is not to be read as the module that a glob has brought under it. The row stays, since the loader reads it off the header.
+    fn shut_what_refused_leaves_ask_for(&mut self) {
+        let brought = self.globs_read.iter().flat_map(|glob| &glob.brought);
+        let modules = brought.filter(|row| row.kind == ResKind::Module);
+        let modules = TextSet::from_iter(modules.map(|row| &*row.spelling));
+        let header = self.frames.lines_mut(HEADER);
+        for (_, asked, _) in &self.refused_leaves {
+            let name = Unmarked::of(asked);
+            if modules.contains(name.characters()) && !header.imports.asked().any(|it| it == asked)
+            {
+                header.qualifiers.remove(&name);
+                header.through_rows.retain(|it| it.0 != name);
             }
-            Plain::PatternOfALambdaOrALetOfAnotherForm => {
-                Finding::PatternOfALambdaOrALetOfAnotherForm
-            }
-        };
-        ScopeError::of(Span::default(), finding).message
-    }
-}
-
-impl Scoper<'_, '_> {
-    /// [`Self::err`] of a finding.
-    pub(super) fn finds<T>(&self, span: Span, finding: Finding) -> SResult<T> {
-        Err(ScopeError::of(span, finding))
-    }
-
-    /// [`Self::finds`] in the change that converts the place. `old`: [`ScopeError::of_checked`].
-    pub(super) fn found<T>(
-        &self,
-        span: Span,
-        finding: Finding,
-        old: impl FnOnce() -> crate::message::Message,
-    ) -> SResult<T> {
-        Err(ScopeError::of_checked(span, finding, old))
-    }
-
-    /// [`Self::finds`] with the finding made OUT OF LINE. A finding is built by value, at the size of the largest variant, and so are its words' temporaries: inlined, they would lie in
-    /// the frame of the function that refuses. Many functions of the scope checker recurse as deep as the text nests, and how deep a text may nest hangs on their frames
-    /// (docs/elaborator/messages-as-data.md, section 6).
-    #[cold]
-    #[inline(never)]
-    pub(super) fn finds_cold<T>(
-        &self,
-        span: Span,
-        finding: impl FnOnce(&Self) -> Finding,
-    ) -> SResult<T> {
-        self.finds(span, finding(self))
-    }
-
-    /// [`Self::finds_cold`] in the change that converts the place. `old`: [`ScopeError::of_checked`].
-    #[expect(
-        dead_code,
-        reason = "kept for the next refusal that moves from words to data, where it compares the old words with the new"
-    )]
-    #[cold]
-    #[inline(never)]
-    pub(super) fn found_cold<T>(
-        &self,
-        span: Span,
-        finding: impl FnOnce(&Self) -> Finding,
-        old: impl FnOnce(&Self) -> crate::message::Message,
-    ) -> SResult<T> {
-        self.found(span, finding(self), || old(self))
-    }
-
-    /// The name that the author wrote at the token `tok`, by its spelling alone: a binder's, a label's, that of something which is being declared, or one that stands where another kind of
-    /// thing is read. What it names, if anything, is not looked at.
-    pub(super) fn named_at(&self, tok: TokIx) -> NamedItem {
-        match self.toks.kind(tok) {
-            crate::token::TokKind::Name => Self::name_spelling(self.text(tok)),
-            _ => Self::label_spelling(self.text(tok)),
         }
     }
 
-    /// A record's label ([`crate::names::label`]).
-    pub(super) fn label_spelling(label: &str) -> NamedItem {
-        Self::as_it_is_kept(&crate::names::label(label))
-    }
-
-    /// The name in scope that is spelled as `part`, a part of an operator's name, and that was found to be `visible`: the item, where it is one.
-    pub(super) fn name_that_a_part_hides(&self, part: &str, visible: &Visible) -> NamedItem {
-        match visible {
-            Visible::Global(g) => self.item(*g, written(part)),
-            // (a constructor that shares its spelling with no other is held so too)
-            Visible::Cons(one) if one.len() == 1 => self.item(one[0], written(part)),
-            _ => Self::name_spelling(part),
+    /// The header has ended: its globs are read, in written order. `decls` are the file's declarations. The order decides nothing. What the file names covers what
+    /// any glob brings, two globs that bring one thing make one row, and two that bring different things under one spelling are refused.
+    pub(super) fn read_the_globs(&mut self, decls: &[DeclId]) -> SResult<()> {
+        if self.globs.is_empty() {
+            return Ok(());
         }
-    }
-
-    /// The spelling `name` of one name, no path, which a sentence states and which is not looked up.
-    pub(super) fn name_spelling(name: &str) -> NamedItem {
-        NamedItem::made(None, None, written(name), false)
-    }
-
-    /// A name of the prelude or a symbol of the syntax, with no escape.
-    pub(super) fn word_of_antts(word: &str) -> NamedItem {
-        NamedItem::made(None, None, word.to_string(), false)
-    }
-
-    /// The name by which a call names its tactic, bare or by a path, as antt keeps it. (With no escape: a path may begin with the keyword `package`, which the writer of names would
-    /// take for a segment and escape. So a tactic that is brought in as `«in»` is still shown as `in`.)
-    pub(super) fn tactic_as_called(written: &str) -> NamedItem {
-        NamedItem::made(None, None, written.to_string(), false)
-    }
-
-    /// A fixity as data, if there is one.
-    pub(super) fn fixity_declared(fixity: Option<Fixity>) -> Option<home::Fixity> {
-        fixity.map(|Fixity { assoc, level }| home::Fixity {
-            assoc: match assoc {
-                cst::Assoc::Non => home::Assoc::Non,
-                cst::Assoc::Left => home::Assoc::Left,
-                cst::Assoc::Right => home::Assoc::Right,
-            },
-            level,
-        })
-    }
-
-    /// A string that a host gave where a name was wanted: kept exactly as given, with no escape added, because the string itself is what is wrong.
-    pub(super) fn as_the_host_gave_it(given: &str) -> NamedItem {
-        NamedItem::made(None, None, given.to_string(), false)
-    }
-
-    /// A name or a key as the caller holds it, with nothing added: the sentence prints it so.
-    pub(super) fn as_it_is_kept(name: &str) -> NamedItem {
-        NamedItem::made(None, None, name.to_string(), false)
-    }
-
-    /// A word of a tactic's own syntax, such as an option's `depth`. It is no name of the language: a call writes it bare, and it is spelled as it is.
-    pub(super) fn word_of_a_tactic(word: &str) -> NamedItem {
-        NamedItem::made(None, None, word.to_string(), false)
-    }
-
-    /// The module that declares `g`, by its whole name, where this check knows it: as [`Self::notes_the_home_of`] finds it, by what the session says of the item's file
-    /// ([`Self::with_homes`]), or else by a module at hand that is that file. NOT KNOWN of an item that a module passes on from another which is not at hand, in the check of a term that a
-    /// host hands over: `Entry::term` says of no file which module it is. (To say it there would also move what [`Self::field_refused`] and the list of what names led to go by.)
-    pub(super) fn home_of(&self, g: GlobalId) -> Option<&str> {
-        let file = self.globals.file_of(g);
-        if file == self.file {
-            // (Rows are added in order, and what `GlobalTable::rewind` takes out again was added within one module. So the item is the module's that was begun last at or before its row.)
-            let begun = (self.modules_begun.iter().rev()).find(|(from, _)| *from <= g.0);
-            return begun
-                .map(|(_, module)| module.as_str())
-                .or(self.module_name.as_deref());
-        }
-        if file == crate::session::PRIM_FILE {
-            return Some(crate::session::PRIM_MODULE_NAME);
-        }
-        self.module_of_the_file(file)
-    }
-
-    /// The item `g`, which the sentence spells `spelled`. Its whole name is its module's name and then its own ([`crate::session::Checked::kernel_name`]): the name by which the kernel
-    /// holds it, or would if it held such a thing (of a `ruleset` and a tactic it never hears). It has one where this check knows the module.
-    pub(super) fn item(&self, g: GlobalId, spelled: String) -> NamedItem {
-        let (home, row) = (self.home_of(g), self.globals.get(g));
-        let whole = home.map(|home| match row.kind {
-            // (a field's row has the field's name alone; the kernel holds its projection function behind the record's name)
-            GlobalKind::Field { record, .. } => {
-                format!("{home}.{}.{}", self.globals.get(record).name, row.name)
-            }
-            _ => format!("{home}.{}", row.name),
-        });
-        NamedItem::made(whole.as_deref(), home, spelled, false)
-    }
-
-    /// The item `g`, which the sentence spells by its own name, with no module before it.
-    pub(super) fn item_by_its_own_name(&self, g: GlobalId) -> NamedItem {
-        self.item(g, written(self.globals.get(g).name))
-    }
-
-    /// [`OwnerBehind`] as data.
-    pub(super) fn owner(&self, of: &OwnerBehind<'_>) -> home::Owner {
-        home::Owner {
-            kind: of.kind.clone(),
-            item: self.item(of.item, of.written.to_string()),
-        }
-    }
-
-    /// The name `step`, which a line writes and a table was asked for, and to which the table's rows `rows` answer. Where one row does, the name is that item's. Where none does, or
-    /// several constructors share the spelling, it is a spelling alone.
-    pub(super) fn named_by(&self, step: &str, rows: &[&Import]) -> NamedItem {
-        match rows {
-            [one] => self.item(one.global, written(step)),
-            _ => NamedItem::made(None, None, written(step), false),
-        }
-    }
-
-    /// A name of the text, dotted or not, as antt prints such a name ([`Dotted`]), by its spelling alone: it was found to name nothing, or what it names is not what the sentence is about.
-    pub(super) fn dotted_name(name: Dotted<'_>) -> NamedItem {
-        NamedItem::made(None, None, name.to_string(), false)
-    }
-
-    /// A word of an import line that names nothing yet: the name that something gets here, or a path that is still to be walked.
-    pub(super) fn word(word: &ImportWord<'_>) -> NamedItem {
-        NamedItem::made(None, None, written(word.text), false)
-    }
-
-    /// What stands where a name of syntax is to stand. With the shape of one, `⟦◌⟧` or `quote {◌}`, it is no name of the language: it has no escaped form, and is spelled as its plug-in or
-    /// the line gives it. So is whatever else holds white space or a bracket, as a host's leaf may give: it has no written form, and the writer of names would take
-    /// its braces for a set of names. The rest is stated as a name is.
-    pub(super) fn name_of_syntax(name: &str) -> NamedItem {
-        let no_name = |c: char| {
-            c.is_whitespace() || matches!(c, '(' | ')' | '{' | '}' | '⦃' | '⦄' | '[' | ']')
-        };
-        let spelled = match crate::plugin::shape(name).is_some() || name.contains(no_name) {
-            true => name.to_string(),
-            false => written(name),
-        };
-        NamedItem::made(None, None, spelled, false)
-    }
-
-    /// The module whose table is `table`, spelled by its whole name.
-    pub(super) fn module_had(&self, table: &ModuleExports) -> NamedModule {
-        self.module_spelled(table, &table.module)
-    }
-
-    /// The module `name`, a whole name, of which no table need be at hand.
-    pub(super) fn module_by_its_name(&self, name: &str) -> NamedModule {
-        self.module_named_so(name, name)
-    }
-
-    /// [`Self::module_spelled`] of the module `name`, of which no table need be at hand.
-    pub(super) fn module_named_so(&self, name: &str, as_it_says: &str) -> NamedModule {
-        NamedModule(NamedItem::made(
-            Some(name),
-            None,
-            written(&self.mounts.written(as_it_says)),
-            false,
-        ))
-    }
-
-    /// The module whose table is `table`, which the sentence spells `as_it_says`: the last name of its path, or the path as a line names it.
-    pub(super) fn module_spelled(&self, table: &ModuleExports, as_it_says: &str) -> NamedModule {
-        self.module_named_so(&table.module, as_it_says)
-    }
-
-    /// The module whose table is `table`, which the sentence spells by `text`: a path that is already as a text writes it, its escapes in place, perhaps behind `package.`.
-    pub(super) fn module_in_text(table: &ModuleExports, text: String) -> NamedModule {
-        NamedModule(NamedItem::made(Some(&table.module), None, text, false))
-    }
-
-    /// A line brings the module whose table is `table` in under `under`. (How the line writes the module is not in hand where this is asked: most callers of
-    /// [`Self::qualifier_is_new`] give it the module's whole name.)
-    pub(super) fn module_brought(
-        &self,
-        under: &ImportWord<'_>,
-        table: &ModuleExports,
-    ) -> Box<home::ModuleBrought> {
-        Box::new(home::ModuleBrought {
-            module: self.module_had(table),
-            under: Self::word(under),
-        })
-    }
-
-    /// How far the item `it` of the line `i` is read: the line takes it from the module whose table is `taken_from`, and the walk down its path has come to `stood_in`, which was
-    /// asked for `name`.
-    pub(super) fn leaf_read(
-        &self,
-        i: &ImportWords<'_>,
-        it: &ImportItem<'_>,
-        taken_from: &ModuleExports,
-        stood_in: &ModuleExports,
-        name: NamedItem,
-    ) -> Box<home::Leaf> {
-        // (behind the word `syntax` stand names of syntax)
-        let word = |word: &ImportWord<'_>| match it.syntax {
-            true => Self::name_of_syntax(word.text),
-            false => Self::word(word),
-        };
-        Box::new(home::Leaf {
-            taken_from: self.module_spelled(taken_from, i.module.name.characters()),
-            path: word(&it.name),
-            renamed: it.rename.as_ref().map(word),
-            public: i.public,
-            unfoldable: i.unfoldable,
-            syntax: it.syntax,
-            to_bring: i.form.map(|form| match form {
-                LeafForm::Module => home::ToBring::AModule,
-                LeafForm::Item => home::ToBring::AnItem,
-            }),
-            came: match i.written {
-                Some(_) => home::Came::Written,
-                None => home::Came::AsData,
-            },
-            module_at: i.module.at,
-            stood_in: self.module_had(stood_in),
-            name,
-        })
-    }
-
-    /// The line `i`, whose one leaf `it` stands in no list, as a text writes it with what the leaf brings in a list. It bears the marks of the line that was written, or it would
-    /// pass on less. `rooted`: [`Leaf::written`]. `table`: the module in whose table the path ended. `name`: what of the path is left there. With `member` that is a member of the item
-    /// which the path names before it, and the list has both, `N.s`, so that what stands before the list is a module's path.
-    pub(super) fn with_what_it_brings_in_braces(
-        &self,
-        i: &ImportWords<'_>,
-        it: &ImportItem<'_>,
-        rooted: &str,
-        table: &ModuleExports,
-        (name, member): (&str, bool),
-    ) -> Box<crate::message::Import> {
-        let whole = format!("{}.{}", i.module.name, it.name.text);
-        let before = (whole.strip_suffix(name))
-            .and_then(|before| before.strip_suffix('.'))
-            .expect("the path ends in the name");
-        let (path, brought) = match member {
-            false => (before, name.to_string()),
-            true => {
-                let (path, item) = before.rsplit_once('.').expect("a module and an item");
-                (path, format!("{item}.{name}"))
-            }
-        };
-        let line =
-            crate::message::Import::of(&table.module, &brought).marked(i.public, i.unfoldable);
-        let line = match it.rename {
-            Some(new) => line.name_as(new.text),
-            None => line,
-        };
-        Box::new(self.by_a_leafs_path(line, path, rooted))
-    }
-
-    /// The line that brings the module `module` itself, for a leaf of the line `i` that stands in braces and whose path `whole` ends at that module: the path with no braces, with the
-    /// line's `pub` and the leaf's new name `rename`. (An `unfoldable` has been refused by then.) `rooted`: [`Leaf::written`].
-    pub(super) fn on_a_line_of_its_own(
-        &self,
-        i: &ImportWords<'_>,
-        whole: &str,
-        rename: Option<&str>,
-        rooted: &str,
-        module: &str,
-    ) -> Box<crate::message::Import> {
-        let line = crate::message::Import::module(module).marked(i.public, false);
-        // (With no new name the line brings the module under the last name of its path, which is another than the module's own where a row passes the module on under one.)
-        let under = rename.unwrap_or_else(|| whole.rsplit('.').next().unwrap_or(whole));
-        let line = line.module_as(under);
-        Box::new(self.by_a_leafs_path(line, whole, rooted))
-    }
-
-    /// The `use` line for the item `name` of `module`; the rest as for [`Self::on_a_line_of_its_own`].
-    pub(super) fn its_namesake(
-        &self,
-        i: &ImportWords<'_>,
-        (whole, name): (&str, &str),
-        rename: Option<&str>,
-        rooted: &str,
-        module: &str,
-    ) -> Box<crate::message::Import> {
-        let mut line = crate::message::Import::of(module, name).marked(i.public, i.unfoldable);
-        line.name_as = rename.map(str::to_string);
-        Box::new(self.by_a_leafs_path(line, whole, rooted))
-    }
-
-    /// `line`, naming its module by `path`, which is a leaf's path or the beginning of one. It begins at a library, also where the leaf goes through a name of the file's own scope,
-    /// so it is not the author's text, and is spelled as any line that antt advises, unless the author wrote `package.` ([`Self::behind_the_authors_package`]). `rooted`:
-    /// [`Leaf::written`].
-    fn by_a_leafs_path(
-        &self,
-        line: crate::message::Import,
-        path: &str,
-        rooted: &str,
-    ) -> crate::message::Import {
-        match rooted.is_empty() {
-            true => self.spelled_for_now(line.by_the_path(path)),
-            false => self.behind_the_authors_package(line, path),
-        }
-    }
-
-    /// The remark for a refused `use` path whose first name `first` a glob brings: `glob` is that glob's path from a library's name on, without its `.*`, and `table` is the module's table that
-    /// it brings `first` from.
-    pub(super) fn brought_by_a_glob_alone(
-        &self,
-        glob: &str,
-        table: &ModuleExports,
-        first: &str,
-    ) -> Box<home::BroughtByAGlobAlone> {
-        let begin = self.on_a_line(&format!("{}.{}", table.module, Unmarked::of(first)));
-        Box::new(home::BroughtByAGlobAlone {
-            glob: NamedItem::made(None, None, written(glob), false),
-            first: NamedItem::made(None, None, written(first), false),
-            begin: NamedItem::made(None, None, begin, false),
-        })
-    }
-
-    /// `line`, spelled for the text as far as that is known now, as [`Self::on_a_line`] spells a path. [`Self::file`] spells it again when all of the text has been read.
-    fn spelled_for_now(&self, mut line: crate::message::Import) -> crate::message::Import {
-        if self.mentioned.is_some() {
-            self.own_scope().spell(&mut line);
-        }
-        line
-    }
-
-    /// `line`, naming its module by `path` behind the `package.` that the author wrote. In a file that is kept as the author's text, whatever the file covers. For a leaf that comes
-    /// with a host's term the line says it as data ([`crate::message::Import::behind_package`]), and nothing spells such a line again.
-    fn behind_the_authors_package(
-        &self,
-        line: crate::message::Import,
-        path: &str,
-    ) -> crate::message::Import {
-        match self.mentioned {
-            Some(_) => line.by_the_path_as_written(&crate::names::written_behind_package(path)),
-            None => crate::message::Import {
-                behind_package: true,
-                ..line.by_the_path(path)
-            },
-        }
-    }
-
-    /// What is known of `missing`, which the module `module` does not export, if that is `Prim`; `None` of any other module. If it is `Axiom` (in a term that a front end hands over,
-    /// where only a line opens that module), or a name that the built-in `Prim.Axiom` exports (`Lem`): the import that brings it, or the name under which
-    /// the module is brought in already. Otherwise the reminder that `Prim` is the built-in prelude and never a library's file, so that a name which it lacks is not a user's module being
-    /// shadowed. `axiom_alias`: the name under which the file brings the built-in axiom module in, if a line does, be it the module's own last name.
-    pub(super) fn of_prim(
-        &self,
-        axiom_alias: Option<&str>,
-        module: &str,
-        missing: &str,
-    ) -> Option<home::PrimHint> {
-        if module != crate::session::PRIM_MODULE_NAME {
-            return None;
-        }
-        let axiom = crate::session::AXIOM_MODULE_NAME;
-        if missing == "Axiom" {
-            return Some(match axiom_alias {
-                Some(alias) => home::PrimHint::AxiomIsBroughtInAs {
-                    alias: NamedItem::made(None, None, written(alias), false),
-                },
-                None => home::PrimHint::AxiomIsNotOpen {
-                    add: crate::message::Import::module(axiom),
-                },
+        let named = self.named_here(decls);
+        let mut came_by = CameBy::default();
+        for glob in std::mem::take(&mut self.globs) {
+            self.globs_read.push(GlobRead {
+                at: glob.at,
+                brought: Vec::new(),
+                joined: Vec::new(),
             });
+            // (an editor is told nothing of a glob that is refused, nor of those behind it, which are not read)
+            self.read_a_glob(&glob, &named, &mut came_by)
+                .inspect_err(|_| _ = self.globs_read.pop())?;
         }
-        if missing == "Native" {
-            return Some(home::PrimHint::NoSuchExtension);
-        }
-        // (a built-in module's table)
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the build's own table: it goes with the build, which every cached file states"
-        )]
-        let the_axiom_modules = (self.available.get(axiom))
-            .and_then(|e| e.as_ref().ok())
-            .map_or(Vec::new(), |e| e.named(missing));
-        Some(match the_axiom_modules.is_empty() {
-            false => home::PrimHint::BelongsToTheAxiomModule {
-                name: self.named_by(missing, &the_axiom_modules),
-                add: crate::message::Import::of(axiom, missing),
-            },
-            true => home::PrimHint::PrimIsThePrelude,
-        })
+        self.shut_what_refused_leaves_ask_for();
+        Ok(())
     }
 
-    /// The import `i` clashes with an earlier one ([`Imports::clash`]).
-    pub(super) fn clash_found(
-        &self,
-        i: &Import,
-        (earlier, clash): &(GlobalId, Clash),
-    ) -> Box<home::Clash> {
-        // a constructor by a qualifier of this file's, or else after the module that a line of this file took it from,
-        // as that line writes the module
-        let origin = |g: GlobalId| {
-            let spelled = (self.frames.qualifiers().into_iter())
-                .chain(self.taken_from.in_words())
-                .find_map(|(q, e)| {
-                    let all = self.asked.all_of(e).names_for(self.globals.file_of(g));
-                    let export = all.into_iter().find(|export| export.global == g)?;
-                    Some(format!("{}.{}", written(q), written(&export.spelling)))
-                })
-                .unwrap_or_else(|| written(self.globals.get(g).name));
-            self.item(g, spelled)
+    /// What each glob of the header that was read to its end has brought, in written order; the list is empty afterward.
+    pub fn globs_read(&mut self) -> Vec<GlobRead> {
+        std::mem::take(&mut self.globs_read)
+    }
+
+    /// For an editor, each as a text writes it: the names that the header and the prelude bring, the names that stand for modules, and the names in each
+    /// such module's table, as `M.x`.
+    pub(crate) fn names_of_the_header(&self) -> Vec<Brought> {
+        use crate::names::shown;
+        let item = |name: &str, g| {
+            let (site, kind) = (
+                self.globals.for_the_editor(g),
+                self.res_kind_for_the_editor(g),
+            );
+            Brought::new(name, site, kind, false)
         };
-        let declared = Self::fixity_declared;
-        Box::new(home::Clash {
-            was: origin(*earlier),
-            is: origin(i.global),
-            under: NamedItem::made(None, None, written(&i.spelling), false),
-            why: match clash {
-                Clash::OneType(sort) => home::WhyTheyClash::OneType {
-                    data_type: self.item(*sort, written(self.globals.get(*sort).name)),
-                },
-                Clash::Fixity(f) => home::WhyTheyClash::Fixities {
-                    was: declared(*f),
-                    is: declared(i.fixity),
-                },
-            },
-        })
+        let module = |name: &str, table: &ModuleExports| {
+            let (file, span) = (table.file, Span::new(0, 0));
+            Brought::new(name, Site { file, span }, ResKind::Module, false)
+        };
+        let holds = |at, name| (self.frames.means(name)).is_some_and(|it| it.own || it.at == at);
+        let lines = Vec::from_iter(self.frames.outward()).into_iter().rev();
+        let names = lines.flat_map(|(at, f)| {
+            let names = f.lines.imports.spellings().filter(move |it| holds(at, it));
+            names.map(move |name| (name, f.lines.imports.denotes(name)))
+        });
+        let items = (names.filter(|it| !self.the_host_refuses(it.0))).flat_map(|(name, meant)| {
+            let meant = match meant {
+                Some(Visible::Global(g)) => std::slice::from_ref(g),
+                Some(Visible::Cons(all) | Visible::Ambiguous(all)) => all,
+                _ => &[],
+            };
+            meant.iter().map(move |g| item(&shown(name), *g))
+        });
+        let mut all = Vec::from_iter(items);
+        self.asked.for_what_only_a_refusal_tells(|| {
+            for (name, table) in self.frames.qualifiers() {
+                let (name, rows) = (shown(name), self.asked.all_of(table));
+                let behind = |last: &str| format!("{name}.{}", shown(last));
+                all.push(module(&name, table));
+                all.extend((rows.names().iter()).map(|i| item(&behind(&i.spelling), i.global)));
+                let modules = rows.modules().iter();
+                all.extend(modules.map(|m| module(&behind(m.spelling.characters()), &m.table)));
+            }
+        });
+        all
+    }
+
+    /// The glob that is being read brings `row`.
+    fn has_brought(&mut self, row: Brought) {
+        let glob = self.globs_read.last_mut().expect("a glob is being read");
+        glob.brought.push(row);
+    }
+
+    /// The marks of the glob that is being read have joined those of this file's row for `row`, which a leaf made.
+    fn has_joined(&mut self, row: Brought) {
+        let glob = self.globs_read.last_mut().expect("a glob is being read");
+        glob.joined.push(row);
+    }
+
+    /// What the file names itself, now that every other line of the header has been read: what it declares, further down too, its child modules, and what its
+    /// leaves name. Not what an `open` line brings, which is no name of the module and hides a glob's name as it hides a leaf's. (A child covers an item as well: the loader takes the longest beginning of a path that
+    /// is a module, so no path from outside would reach the item's row.)
+    fn named_here(&self, decls: &[DeclId]) -> Named {
+        let mut declared = self.declared_anywhere(decls);
+        let line = self.whole.module_line().and_then(|it| match it {
+            cst::Decl::Module { body, .. } => Some(&body.items[..]),
+            _ => None,
+        });
+        let late = self.opened_by(line.unwrap_or(decls)).into_sorted();
+        let public = |it: &(_, layers::Takes)| matches!(it.1, layers::Takes::Line(true, _));
+        declared.extend(late.filter(|it| it.1.iter().any(public)).map(|it| it.0));
+        let children: TextSet<Unmarked<'static>> = (self.declared_children().map(|c| c.kept()))
+            .chain(self.given_children.iter().cloned())
+            .collect();
+        let items = (declared.iter().map(|name| name.to_string()))
+            .chain(self.header().used.iter().map(|row| row.spelling.clone()))
+            .chain(self.refused_leaves.iter().map(|leaf| leaf.1.clone()))
+            .collect();
+        // (a declaration covers a module of its name: [`takes_the_name`])
+        let blocks = self.frames[FILE].blocks.sorted().map(|it| *it.0);
+        let modules = (declared.iter().copied().chain(blocks))
+            .map(|name| Unmarked::of(name).kept())
+            .chain(children.sorted().cloned())
+            .chain(
+                self.header()
+                    .used_modules
+                    .iter()
+                    .map(|row| row.spelling.clone()),
+            )
+            .collect();
+        let brought = self.header().used_modules.iter().map(view_of).collect();
+        Named {
+            items,
+            children,
+            modules,
+            brought,
+        }
+    }
+
+    /// One glob: its module is found and held to stand below the file's own, and each row of its table makes a row here unless `named` has the spelling.
+    fn read_a_glob(&mut self, glob: &Glob, named: &Named, came_by: &mut CameBy) -> SResult<()> {
+        // (a glob stands in a module that has a child, of which no leaf is called unused: [`Self::unused_leaves`])
+        self.leaves.push(HeaderLeaf {
+            at: glob.at,
+            name: String::new(),
+            module: String::new(),
+            items: Vec::new(),
+            brought: None,
+            counts: true,
+            unfolds: false,
+            through: None,
+        });
+        // the module that the path begins with is had, or not, as for a leaf that takes nothing from it
+        self.import_line(&ImportWords {
+            module: ModuleWord::of(ImportWord::given(&glob.module, glob.module_at)),
+            settled: 0,
+            qualifier: None,
+            using: Vec::new(),
+            public: glob.public,
+            unfoldable: glob.unfoldable,
+            form: None,
+            written: None,
+            applied: Vec::new(),
+        })?;
+        let table = self.table_of_a_glob(&glob.module, glob.rest.as_deref(), Some(glob.at));
+        let table = table
+            .or_else(|why| self.err(glob.at, format!("the glob of `{}`: {why}", glob.path())))?;
+        let here = self.module_name.as_deref();
+        if !here.is_some_and(|here| {
+            table.module != here && ModuleExports::seen_whole_from(here, &table.module)
+        }) {
+            let not_below = match here {
+                Some(here) => format!(
+                    "`{}` does not stand below `{}`",
+                    crate::names::written(&self.mounts.written(&table.module)),
+                    crate::names::written(&self.mounts.written(here))
+                ),
+                None => "this text is no module, so none stands below it".to_string(),
+            };
+            return self.err(
+                glob.at,
+                crate::m![
+                    format!(
+                        "the glob of `{path}` is refused: `*` brings every name of a module below the file's own, and {not_below}. Name what is wanted, `from {line} use …`, or bring the module in, `",
+                        path = glob.path(),
+                        line = self.on_a_line(&glob.spelled()),
+                    ),
+                    crate::message::Import::module(&table.module).by_the_path(&glob.spelled()),
+                    "`"
+                ],
+            );
+        }
+        // (for an editor the leaf's whole token, `a.b.*`, is the module's)
+        let top = Site {
+            file: table.file,
+            span: Span::new(0, 0),
+        };
+        self.record(glob.at, top, ResKind::Module);
+        // (from here on all that this view of the table says counts: the file's checked file is held to the whole of it)
+        let rows = self.asked.globs(&table);
+        let (names, modules) = (rows.names(), rows.modules_of_a_glob());
+        let names = names.chunk_by(|a, b| a.spelling == b.spelling);
+        for same in names.filter(|same| !is_made(&same[0])) {
+            let spelling = &same[0].spelling;
+            _ = self.some_given_child(|child| takes_the_name(spelling, child));
+            // (a child covers an item of its name: [`takes_the_name`])
+            match named.items.contains(spelling) || named.children.contains(&Unmarked::of(spelling))
+            {
+                true => self.joins_the_named_item(glob, &table, same),
+                false => self.brings_an_item(glob, &table, same, &mut came_by.items)?,
+            }
+        }
+        for row in modules {
+            // (the loader goes by headers, which do not show that a leaf brings a block)
+            let leaf = |it: &ModuleRow| it.spelling == row.spelling && it.table.block_in > 0;
+            let covered = named.modules.contains(&row.spelling) && row.table.block_in == 0;
+            if covered && self.header().used_modules.iter().any(leaf) {
+                let name = crate::names::shown(row.spelling.characters());
+                return self.err(glob.at, format!("this glob brings the module `{name}`, and a line brings a block under that name: bring the block in `as` another name"));
+            }
+            let row = &ModuleRow {
+                table: self.taken_at(Arc::clone(&row.table), table.takes_the_module_at(row)),
+                ..row.clone()
+            };
+            _ = self.some_given_child(|child| *child == row.spelling);
+            match named.modules.contains(&row.spelling) {
+                true => {
+                    if self.joins_the_module(glob, row) {
+                        self.has_joined(Brought::module(row));
+                    }
+                }
+                false if named.brought.contains(&view_of(row)) => {}
+                false => self.brings_a_module(glob, row, &mut came_by.modules)?,
+            }
+        }
+        // (Syntax is not passed on, as by a leaf, and is left out in silence: a refusal would close every glob of a plug-in's module.)
+        Ok(())
+    }
+
+    /// The table that a glob goes through: that of the module `module`, which the loader made available, or of the module that `rest` leads to from there, through
+    /// rows that denote modules. `at`: where the glob stands, if this is the reading of it, which leads into those modules ([`Asked::led_into`]). `Err`: why
+    /// there is no such table, in words that go on from the glob's text.
+    fn table_of_a_glob(
+        &self,
+        module: &str,
+        rest: Option<&str>,
+        at: Option<Span>,
+    ) -> Result<Arc<ModuleExports>, String> {
+        let Some(Ok(table)) = self.available.get(Unmarked::of(module).characters()) else {
+            return Err(format!(
+                "module `{}` cannot be had",
+                crate::names::written(&self.mounts.written(module))
+            ));
+        };
+        let mut table = Arc::clone(table);
+        for name in rest.into_iter().flat_map(|rest| rest.split('.')) {
+            let Some(row) = self.asked.module_named(&table, &Unmarked::of(name)) else {
+                let shown = crate::names::shown(&name);
+                let what = match !self.asked.has_a_row(&table, name) {
+                    true => format!("has no `{shown}` that can be named from here"),
+                    false => format!("has `{shown}`, which is no module"),
+                };
+                // (the module's name as a text writes it)
+                return Err(format!(
+                    "`*` brings the names of a module, and module `{}` {what}{}",
+                    crate::names::written(&self.mounts.written(&table.module)),
+                    self.asked.if_hidden(&table, name)
+                ));
+            };
+            if let Some(at) = at {
+                self.asked.led_into(&row.table.module, at);
+            }
+            table = self.behind_the_row(&table, row, self.as_this_file_sees(&row.table));
+        }
+        match table.wants_its_terms() {
+            true => Err("this module has parameters, and the arguments on this path don't reach it: list the names on a line that applies it".into()),
+            false => Ok(table),
+        }
+    }
+
+    /// What the glob passes on of the right to unfold the row `row` of `table`. A leaf marked `unfoldable` is refused if its row has no such right to
+    /// pass on. A glob passes the right on where a row has it: one type in the module would else refuse the line.
+    fn unfolds_through(&self, glob: &Glob, table: &ModuleExports, row: &Import) -> bool {
+        glob.unfoldable && self.asked.unfolds_outside(table, row)
+    }
+
+    /// The rows `same` of `table`, all of one spelling, which the file names itself: they are not brought. But where a leaf names the very thing, the two
+    /// lines make one row with the marks of both, as two leaves do, and the file may unfold the item if either line's row lets it.
+    fn joins_the_named_item(&mut self, glob: &Glob, table: &ModuleExports, same: &[Import]) {
+        for row in same {
+            let unfold = self.unfolds_through(glob, table, row);
+            let passes = self.levels_passed(table, row);
+            let mine = |r: &&mut Import| {
+                r.global == row.global && r.spelling == row.spelling && r.passes == passes
+            };
+            let mut joined = false;
+            for mine in self.frames.lines_mut(HEADER).used.iter_mut().filter(mine) {
+                mine.public |= glob.public;
+                mine.unfold |= unfold;
+                if row.unfold {
+                    self.may_unfold.insert(row.global);
+                }
+                joined = true;
+            }
+            if joined {
+                self.has_joined(self.row_for_the_editor(row, unfold));
+            }
+        }
+    }
+
+    /// What an editor is told of `row`, a row of another module's table, where the glob gives this file's row for the same thing `unfold`. Asking leaves no mark
+    /// on what the cache holds the file to.
+    fn row_for_the_editor(&self, row: &Import, unfold: bool) -> Brought {
+        let (site, kind) = (
+            self.globals.for_the_editor(row.global),
+            self.res_kind_for_the_editor(row.global),
+        );
+        Brought::new(&row.spelling, site, kind, unfold)
+    }
+
+    /// The rows `same` of `table`, all of one spelling, which the file does not name itself: each makes a row here, as a leaf's would ([`Self::import_item`]).
+    fn brings_an_item(
+        &mut self,
+        glob: &Glob,
+        table: &ModuleExports,
+        same: &[Import],
+        came_by: &mut TextMap<String, String>,
+    ) -> SResult<()> {
+        let spelling = same[0].spelling.as_str();
+        self.covers_no_library(glob, spelling)?;
+        for row in same {
+            // (one that wants the module's arguments cannot be named so)
+            let passes = self.levels_passed(table, row);
+            if !passes.all_given() {
+                continue;
+            }
+            let unfold = self.unfolds_through(glob, table, row);
+            self.notes_the_home_of(row.global, glob.at);
+            self.has_brought(self.row_for_the_editor(row, unfold));
+            if row.unfold {
+                self.may_unfold.insert(row.global);
+            }
+            // one thing by two globs is one row, with the marks of both
+            if (self.header().imports.held_against(spelling)).any(|m| m.global == row.global)
+                && self.header().imports.passes(spelling, row.global) == passes
+            {
+                let mine = |r: &&mut Import| r.global == row.global && r.spelling == spelling;
+                for mine in self.frames.lines_mut(HEADER).used.iter_mut().filter(mine) {
+                    mine.public |= glob.public;
+                    mine.unfold |= unfold;
+                }
+                continue;
+            }
+            let joining = Import {
+                spelling: spelling.to_string(),
+                global: row.global,
+                fixity: row.fixity,
+                public: glob.public,
+                unfold,
+                passes,
+                own: false,
+            };
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the ids are of rows of tables that this glob, or one before it, has gone through"
+            )]
+            let said = self.globals.looks().as_its_table_says();
+            let data_type_of = |g: GlobalId| said.data_type_of(g);
+            // (Nothing but an earlier glob has brought this spelling. Only constructors share one, and only where the order of the lines decides
+            // nothing between them: [`Imports::clash`].)
+            let both_constructors = |m: &layers::Member| {
+                data_type_of(m.global).is_some() && data_type_of(row.global).is_some()
+            };
+            if !self
+                .header()
+                .imports
+                .held_against(spelling)
+                .all(both_constructors)
+                || self
+                    .header()
+                    .imports
+                    .clash(&joining, &data_type_of)
+                    .is_some()
+            {
+                let name = crate::names::shown(&spelling);
+                let first = came_by
+                    .get(spelling)
+                    .cloned()
+                    .unwrap_or_else(|| glob.path());
+                return self.err(
+                    glob.at,
+                    crate::m![
+                        format!(
+                            "`{name}` comes by two globs and means two things: the glob of `{first}` brings one and that of `{}` another. Name the one that is meant, which covers both: `",
+                            glob.path()
+                        ),
+                        crate::message::Import::of(&table.module, spelling)
+                            .by_the_path(&glob.spelled()),
+                        "`"
+                    ],
+                );
+            }
+            (self.frames.sorts).extend(data_type_of(row.global).map(|it| (row.global, it)));
+            let header = self.frames.lines_mut(HEADER);
+            header.used.push(joining.clone());
+            (header.imports).enter(joining, Came::Asked, &data_type_of, &mut self.ops);
+        }
+        came_by
+            .entry(spelling.to_string())
+            .or_insert_with(|| glob.path());
+        self.settle_what_is_shared(spelling, glob.at, HEADER);
+        Ok(())
+    }
+
+    /// The row `row`, which denotes a module, under a spelling that this file has for a module already. Where that is the same module by a `use` line, the
+    /// two lines make one row, `pub` if either is. Returns whether it is so.
+    fn joins_the_module(&mut self, glob: &Glob, row: &ModuleRow) -> bool {
+        let mine = |r: &&mut ModuleRow| r.spelling == row.spelling && view_of(r) == view_of(row);
+        let mut joined = false;
+        for mine in (self.frames.lines_mut(HEADER).used_modules.iter_mut()).filter(mine) {
+            mine.public |= glob.public;
+            joined = true;
+        }
+        joined
+    }
+
+    /// The row `row` of `table`, which denotes a module, under a spelling that the file does not name itself: it makes a row here, as a leaf that ends at it would.
+    fn brings_a_module(
+        &mut self,
+        glob: &Glob,
+        row: &ModuleRow,
+        came_by: &mut TextMap<String, String>,
+    ) -> SResult<()> {
+        let (spelling, module) = (row.spelling.characters(), row.table.module.as_str());
+        // (as a text writes it: a module may be brought under a reserved word, `«in»`)
+        let shown = crate::names::shown(spelling);
+        self.covers_no_library(glob, spelling)?;
+        self.asked.led_into(module, glob.at);
+        if let Some(first) = came_by.get(spelling) {
+            if self
+                .header()
+                .qualifiers
+                .get(&row.spelling)
+                .is_some_and(|t| t.module == module && t.taken_at == row.table.taken_at)
+            {
+                // (where the name meant the module before any glob was read, no glob has made a row)
+                if self.joins_the_module(glob, row) {
+                    self.has_brought(Brought::module(row));
+                }
+                return Ok(());
+            }
+            return self.err(
+                glob.at,
+                format!(
+                    "`{shown}` comes by two globs and means two modules: the glob of `{first}` brings one and that of `{path}` brings `{module}`. Name the one that is meant, which covers both: `use {line}.{shown}`",
+                    path = glob.path(),
+                    module = crate::names::written(module),
+                    line = self.on_a_line(&glob.spelled()),
+                ),
+            );
+        }
+        // (the loader goes by the header's text, which does not show this name: it is told what a path that goes down from it stands for)
+        let as_written = format!("{}.{spelling}", glob.spelled());
+        (self.frames.lines_mut(HEADER).through_rows).push((row.spelling.clone(), as_written));
+        let word = ModuleWord {
+            name: row.spelling.clone(),
+            at: glob.at,
+        };
+        let new = self
+            .qualifier_is_new(&word, module, &row.table)
+            .map_err(|mut refusal| {
+                let path = glob.path();
+                let whose = format!(
+                    "the glob of `{path}` brings the module `{}` as `{shown}`: ",
+                    crate::names::shown(&self.mounts.written(module))
+                );
+                refusal.message.prepend(whose);
+                refusal.message.append(format!(
+                    ". A line that names the module covers what the globs bring: `use {}.{shown}`",
+                    self.on_a_line(&glob.spelled())
+                ));
+                refusal
+            })?;
+        if new {
+            let (name, table) = (&row.spelling, &row.table);
+            self.enter_a_module((name, glob.at), table, Arc::clone(table), glob.public);
+            self.has_brought(Brought::module(row));
+        }
+        came_by.insert(spelling.to_string(), glob.path());
+        Ok(())
+    }
+
+    /// `Err` if `spelling`, which `glob` would bring, is the first name of a `use` line of this header that was read among the libraries. What a glob brings is in the module's scope,
+    /// and so nearer than a library. But which modules a file needs is read off its header with nothing checked, and the header does not show what a glob brings.
+    /// So a declaration of that spelling is told ([`Self::check_fresh`]).
+    fn covers_no_library(&self, glob: &Glob, spelling: &str) -> SResult<()> {
+        if !self.read_as_libraries.contains(&Unmarked::of(spelling)) {
+            return Ok(());
+        }
+        self.err(
+            glob.at,
+            format!(
+                "the glob of `{path}` brings `{name}`, which is the first name of a `use` line of this file, where it means the library `{name}`. What a glob brings is nearer than a library, so it would cover that one: begin that line's path with `package.{name}`",
+                path = glob.path(),
+                name = crate::names::shown(&spelling)
+            ),
+        )
+    }
+
+    /// For the refusal of a `use` path whose first name `first` is nothing that such a path begins with: if a glob of this header brings that name, how the path is
+    /// to begin instead. Which modules a file needs is read off its header with nothing checked, and the header does not show what a glob brings.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn begins_with_what_a_glob_brings(
+        &self,
+        first: &str,
+    ) -> Option<Box<crate::matter::scope::BroughtByAGlobAlone>> {
+        let brought_by = |leaf: &cst::UseLeaf| {
+            let mut whole = self.path_from_a_library_on(leaf).0;
+            whole.truncate(whole.len() - ".*".len());
+            let leaf = Leaf {
+                whole: &whole,
+                within: whole.len(),
+                settled: 0,
+                syntax: false,
+                alias: None,
+                at: self.span(leaf.path),
+                public: false,
+                unfoldable: false,
+                form: Some(LeafForm::Module),
+                applied: Vec::new(),
+                written: None,
+            };
+            let line = self.words_of_a_leaf(&leaf, |_| leaf.at).ok()?;
+            let rest = line.using.first().map(|item| item.name.text);
+            let table = (self.table_of_a_glob(line.module.name.characters(), rest, None)).ok()?;
+            let plain = Unmarked::of(first);
+            let brings = self.asked.has_a_row(&table, first)
+                || self.asked.module_named(&table, &plain).is_some();
+            brings.then(|| self.brought_by_a_glob_alone(&whole, &table, first))
+        };
+        let leaves = self.cst.uses();
+        let mut globs = leaves.iter().filter(|leaf| leaf.glob(self.src, self.toks));
+        (self.asked).for_what_only_a_refusal_tells(|| globs.find_map(brought_by))
     }
 }

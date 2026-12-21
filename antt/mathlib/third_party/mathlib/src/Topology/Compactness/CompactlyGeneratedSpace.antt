@@ -1,653 +1,844 @@
--- Copyright (c) 2024 Etienne Marion. All rights reserved.
+-- Copyright (c) 2026 Michał Świętek. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson, Etienne Marion
+-- Authors: Michał Świętek, Yongxi Lin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Compactly generated topological spaces
+-- # Countably compact sets
 --
--- This file defines compactly generated topological spaces. A compactly generated space is a space
--- `X` whose topology is coinduced by continuous maps from compact Hausdorff spaces to `X`. In such
--- a space, a set `s` is closed (resp. open) if and only if for all compact Hausdorff space `K` and
--- `f : K → X` continuous, `f ⁻¹' s` is closed (resp. open) in `K`.
---
--- We provide two definitions. `UCompactlyGeneratedSpace {_, ℓ} X` corresponds to the notion where
--- the compact Hausdorff spaces are taken in an arbitrary universe `ℓ`. It is intended for
--- categorical purposes.
---
--- `CompactlyGeneratedSpace X` corresponds to the case where compact Hausdorff spaces are taken in
--- the same universe as `X`, and is intended for topological purposes.
---
--- We prove basic properties and instances, and prove that a `SequentialSpace` is compactly
--- generated, as well as a Hausdorff `WeaklyLocallyCompactSpace`.
+-- A set `A` in a topological space is **countably compact** if every countably generated proper
+-- filter contained in `A` has a cluster point in `A`. Equivalently, every sequence in `A` has a
+-- cluster point in `A`, and every countable open cover of `A` admits a finite subcover.
 --
 -- ## Main definitions
 --
--- * `UCompactlyGeneratedSpace {_, ℓ} X`: the topology of `X` is coinduced by continuous maps coming
---   from compact Hausdorff spaces in universe `ℓ`.
--- * `CompactlyGeneratedSpace X`: the topology of `X` is coinduced by continuous maps coming from
---   compact Hausdorff spaces in the same universe as `X`.
+-- * `IsCountablyCompact A`: `A` is countably compact (every countably generated proper filter
+--   contained in `A` has a cluster point in `A`).
+-- * `CountablyCompactSpace E`: the whole space `E` is countably compact.
+--
+-- ## Main results
+--
+-- * `IsCountablyCompact.elim_Directed_cover`: for every countable open directed cover of a
+--   countably compact set, some single element of the cover contains the set.
+-- * `IsCountablyCompact.elim_finite_subcover`: a countably compact set has a finite subcover for
+--   any countable open cover.
+-- * `IsCountablyCompact.iff_countable_OpenCover`: countable compactness is equivalent to the
+--   finite subcover property for countable covers.
+-- * `IsCompact.is_countably_compact`: compact sets are countably compact.
+-- * `IsSeqCompact.is_countably_compact`: sequentially compact sets are countably compact.
+-- * `IsCountablyCompact.is_seq_compact`: in a first-countable space, countable compactness implies
+--   sequential compactness.
+-- * `IsCountablyCompact.exists_AccPt_of_Infinite`: every infinite subset of a countably compact
+--   set has an accumulation point in the set.
+-- * `IsCountablyCompact.iff_Infinite-subset_has_AccPt`: in a T₁ space, countable compactness is
+--   equivalent to the Bolzano–Weierstrass property (every infinite subset has an accumulation
+--   point).
+-- * `IsLindelof.is_compact`: a countably compact Lindelöf set is compact.
+-- * `IsCountablyCompact.image`: the continuous image of a countably compact set is countably
+--   compact.
 --
 -- ## References
 --
--- * <https://en.wikipedia.org/wiki/Compactly_generated_space>
--- * <https://ncatlab.org/nlab/files/StricklandCGHWSpaces.pdf>
---
--- ## Tags
---
--- compactly generated space
+-- * [Engelking, *General Topology*][engelking1989]
 
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-from mathlib.Base.Std.Lifts use ULift
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.IsEmpty.Basic use not-Nonempty_iff
+use mathlib.Basic.Nonempty.Nonempty
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Finset.Basic use Finset-is_directed_subset
 from mathlib.Instances.Parts.Topology use
-    coded_types, continuous_maps, naturals, product_spaces, sets
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-use mathlib.Order.Filter.Cofinite.Nat
-use mathlib.Order.Filter.Tendsto.Tendsto
-from mathlib.Prelude.Algebra use IsStrictOrderedRing-to_is_ordered_ring
+    add_monoids, basics, cancel_orders, complete_lattices, filters, finsets, naturals, sets,
+    topological_spaces
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Logic.Equiv.List use Finset-countable
+from mathlib.Order.Directed use Directed, SemilatticeSup-is_directed_order
+use mathlib.Order.Directed.Directed
+from mathlib.Order.Filter.AtTopBot.CountablyGenerated use at_top-is_countably_generated
+from mathlib.Order.Filter.Cofinite use Filter-cofinite_ne_bot
+from mathlib.Order.Filter.CountablyGenerated use
+    Filter-IsCountablyGenerated-encodes, Filter-comap-is_countably_generated,
+    Filter-i_inf-is_countably_generated, Filter-inf-is_countably_generated,
+    Filter-is_countably_generated_principal, Filter-map-is_countably_generated
+use mathlib.Order.Filter.Defs.NeBot
+from mathlib.Order.Filter.Map use Filter-map_ne_bot
+from mathlib.Order.Lattice.Nat use Nat-lattice
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddLeftMono-to_add_left_reflect_lt, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, Nat-add_cancel_comm_monoid, Nat-has_max,
+    add_right_reflect_le_of_add_left_reflect_le, is_right_cancel_add_of_add_right_reflect_le
 from mathlib.Prelude.Base use
-    Coded, El-mere, Enc, Mere, U, by_prf, obtain, refl, subst, sym, Ω, ℕ, ↥₁◌, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∩◌,
-    ◌≡◌, ◌≤◌, ◌⊎◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    Coded, El, El-prop, Enc, Mere, Nonempty, Subtype, by_em, by_prf, dec, enc, eqv, fun_ext, iff_by,
+    in_all, in_and, in_ex, in_left, in_refl, in_right, max, obtain, obtain₂, out_eq, out_false,
+    recode, refl, subst, suppose_not, Π_encodes, Ω, ℕ, →_encodes, ∀ᵖ, ∃, ∃_imp, ∃ᵖ, ∅, ∥∥₁_map, ¬ᵖ◌,
+    ↥◌, ◌+◌, ◌>◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
+    ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    PartialOrder-to_preorder, Preorder-to_le, Quotient, Quotient-coded,
-    SemilatticeSup-to_partial_order, Set, Setoid, Sigma, bot-le, id, le-inf, le_antisymm, le_trans,
-    nonempty_of_inhabited, ◌⁻¹'◌, ◌∘◌
+    ConditionallyCompletePartialOrderSup-to_partial_order, Countable, Embedding-fun_like-coe,
+    False-is_empty, Finite, Finset, Finset-inhabited_finset, LinearOrder-to_max, Nat-infinite, Set,
+    StrictMono, classical_eq, exists_orᵖ, exists_propᵖ, ge_iff_le, i_inf-le, i_inf-le_of_le, i_sup,
+    id, inf-le_left, inf-le_right, le-inf, le-max_left, le-max_right, le_rfl, le_trans,
+    nonempty_of_inhabited, not_forall, or-and_rightᵖ, set_of, ⋃∈, ⋃₀◌, ⋃◌, ◌''◌, ◌ᶜ, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌,
+    ⨅◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, DiscreteTopology, EMetricSpace-to_pseudo_emetric_space,
-    Filter-at_top_ne_bot, Filter-coded, Filter-complete_lattice, IsClosed, IsCompact, IsOpen,
-    MetricSpace-to_emetric_space, Nat-discrete_topology, Nat-topological_space,
-    PseudoEMetricSpace-pseudo_metrizable_space, PseudoMetrizableSpace-regular_space, T2Space,
-    Tendsto, TopologicalSpace, TopologicalSpace-coded, TopologicalSpace-complete_lattice,
-    ULift-t2_space, WeaklyLocallyCompactSpace, at_top, continuous-Subtype-val,
-    exists_IsCompact-mem-nhds, ◌→ᶜ◌, 𝓝◌
-use mathlib.Topology.AlexandrovDiscrete.AlexandrovDiscrete
-from mathlib.Topology.Category.CompHaus.Basic use CompHaus
-use mathlib.Topology.Category.CompHaus.Basic.CompHaus
-from mathlib.Topology.Category.CompHausLike.Basic use CompHausLike-coded
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Compactification.OnePoint.Basic use
-    OnePoint, OnePoint-coded, OnePoint-compact_space, OnePoint-normal_space, OnePoint-t1_space,
-    OnePoint-topological_space
-use mathlib.Topology.Compactification.OnePoint.Basic.OnePoint
-from mathlib.Topology.Compactness.Compact use ULift-compact_space
-from mathlib.Topology.Compactness.CompactlyCoherentSpace use CompactlyCoherentSpace
-use mathlib.Topology.Compactness.CompactlyCoherentSpace.CompactlyCoherentSpace
-from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
-use mathlib.Topology.Defs.Basic.IsClosedMap
-from mathlib.Topology.Defs.Sequences use SequentialSpace
-use mathlib.Topology.Defs.Sequences.IsSeqClosed
-use mathlib.Topology.Defs.Sequences.SequentialSpace
-from mathlib.Topology.Instances.Discrete use OrderTopology-of_linear_locally_finite
-from mathlib.Topology.Instances.Nat use Nat-metric_space
-from mathlib.Topology.Order.T5 use OrderTopology-t5_space
-from mathlib.Topology.Separation.Regular use
-    T25Space-t2_space, T3Space-t25_space, T4Space-t3_space, T5Space-to_t1_space,
-    r1_space_of_regular_space, t4_space_of_t1_space_of_normal_space
-pub mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use
-      quotient-mk', sigma_iff, sigma_mk, ulift_down, ulift_up
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use inl, inr
-  pub from mathlib.Topology.Continuous.Continuous use comp, iff_IsClosed, tendsto
-  pub from mathlib.Topology.Order.Defs.Continuous use
-      coinduced_dom, coinduced_rng, id_iff_le, iff_coinduced-le, le_dom
-mod DiscreteTopology where
-  pub from mathlib.Topology.AlexandrovDiscrete.DiscreteTopology use to_alexandrov_discrete
-  pub from mathlib.Topology.Order.Defs.DiscreteTopology use eq-bot
+    AccPt, ClusterPt, ClusterPtᵖ, CompactSpace, Continuous, ContinuousAtᵖ, Eventuallyᵖ, Filter,
+    Filter-coded, Filter-complete_lattice, FirstCountableTopology, IsClosed, IsCompact, IsEmbedding,
+    IsInducing, IsOpen, IsOpenᵖ, MapClusterPt, MapClusterPtᵖ, NeBot, NeBotᵖ,
+    Subtype-topological_space, T1Space, Tendsto, Tendstoᵖ, TopologicalSpace, at_top, closure,
+    closure_minimal, closure_mono, mem-closure_iff, pure-le-nhds, subset-closure, ∀ᶠ, 𝓝◌, 𝓟◌
+from mathlib.Solve.Omega use nat_arith
+use mathlib.Topology.Basic.IsOpen
+use mathlib.Topology.ClusterPt.ClusterPt
+use mathlib.Topology.ClusterPt.MapClusterPt
+from mathlib.Topology.Compactness.Lindelof use HereditarilyLindelofSpace, IsLindelof, LindelofSpace
+use mathlib.Topology.Compactness.Lindelof.HereditarilyLindelofSpace
+use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.Defs.Filter.CompactSpace
+from mathlib.Topology.Defs.Sequences use IsSeqCompact, SeqCompactSpace, SequentialSpace
+use mathlib.Topology.Defs.Sequences.SeqCompactSpace
+from mathlib.Topology.Sequences use Subtype-frechet_urysohn_space
+use std.Logic.Iff
+mod AccPt where
+  pub from mathlib.Topology.ClusterPt.AccPt use iff_ClusterPt
+  pub from mathlib.Topology.Perfect.AccPt use nhds-inter
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use frequently, of_forall
+  pub from mathlib.Order.Filter.Cofinite.Eventually use cofinite
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use inf-principal, le-principal_iff
-  pub from mathlib.Topology.Compactness.Compact.Filter use cocompact-eq-cofinite
-  pub from mathlib.Topology.Separation.Basic.Filter use coclosed_compact-eq-cocompact
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use inter
-  pub from mathlib.Topology.ClusterPt.IsClosed use iff_forall_Filter
-  pub from mathlib.Topology.Constructions.IsClosed use
-      IsClosedMap-Subtype-val, preimage-val, sigma_iff
-  pub from mathlib.Topology.Constructions.SumProd.IsClosed use sum_iff
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
-  pub from mathlib.Topology.Order.Defs.IsClosed use coinduced
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use iff_CompactSpace, range
-  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
-mod IsOpen where
-  pub from mathlib.Topology.Constructions.IsOpen use sigma_iff
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Order.Defs.IsOpen use coinduced
-mod Option where
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter_comm, mem_of_mem-inter_left
-  pub from mathlib.Data.Set.Image.Set use preimage-inter-range
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-pub mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk
-  pub from mathlib.Data.Sigma.Basic.Sigma use forall
-  pub from mathlib.Topology.Constructions.Sigma use topological_space
-mod Subtype where
-  pub from mathlib.Data.Set.Image.Subtype use image-preimage-coe, preimage-coe-inter_self
-  pub from mathlib.Topology.Separation.Hausdorff.Subtype use t2_space
-pub mod Sum where
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-pub mod TopologicalSpace where
-  pub from mathlib.Topology.Defs.Induced.TopologicalSpace use coinduced
-mod ULift where
-  pub from mathlib.Topology.Compactness.Compact.ULift use compact_space
-  pub from mathlib.Topology.Constructions.ULift use topological_space
-  pub from mathlib.Topology.Separation.Hausdorff.ULift use t2_space
+  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Filter use exists_seq-Tendsto
+  pub from mathlib.Order.Filter.Basic.Filter use
+      empty-mem_iff_bot, i_inf-NeBot_of_Directed', le-principal_iff, principal_mono
+  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
+      IsCountablyGenerated, IsCountablyGeneratedᵖ, comap-is_countably_generated,
+      i_inf-is_countably_generated, inf-is_countably_generated, map-is_countably_generated
+  pub from mathlib.Order.Filter.Defs.Filter use comap, map, principal
+  pub from mathlib.Order.Filter.Map.Filter use
+      comap-inf-principal-NeBot_of_image-mem, map-principal, map_mono, map_ne_bot,
+      principal-singleton
+pub mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use not_mem-emptyᵖ
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-imageᵖ
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insertᵖ
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set, existsᵖ
+mod Frequently where
+  pub from mathlib.Order.Filter.Basic.Frequently use mp
+  pub from mathlib.Order.Filter.Cofinite.Frequently use cofinite_iff_Infinite
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+pub mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-subset_iff
+  pub from mathlib.Topology.ClusterPt.IsClosed use iff_ClusterPt
+  pub from mathlib.Topology.Sequences.IsClosed use i_union-closure-singleton_of_not-Tendsto
+pub mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      exists_MapClusterPt_of_Frequently, of_finite_subcover, univ
+  pub from mathlib.Topology.Defs.Filter.IsCompact use «unfold»
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsEmbedding use to_is_inducing
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use is_inducing
+pub mod IsInducing where
+  pub from mathlib.Topology.Maps.Basic.IsInducing use MapClusterPt-iff, Tendsto-nhds_iff, continuous
+pub mod IsLindelof where
+  pub from mathlib.Topology.Compactness.Lindelof.IsLindelof use indexed_countable_subcover
+pub mod IsSeqCompact where
+  pub from mathlib.Topology.Defs.Sequences.IsSeqCompact use fold, «unfold», univ
+  pub from mathlib.Topology.Sequences.IsSeqCompact use subseq_of_Frequently_in
+mod Nat where
+  pub from mathlib.Order.Filter.Cofinite.Nat use cofinite-eq-at_top
+  pub from mathlib.Order.Monotone.Basic.Nat use exists_StrictMono_subsequence
+
+pub mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite
+  pub from mathlib.Data.Set.Basic.Set use
+      inter-subset_right, mem-inter_iff, mem-unionᵖ, subset-union_left, subset-union_right,
+      subset-univ, union-subset-union
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Image.Set use forall_mem-range, image-subset_iff, image-univ, image_mono
+  pub from mathlib.Data.Set.Insert.Set use inter-singleton-Nonempty, mem-singleton
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      bi_union-eq-i_union, bi_union-subset-bi_union_left, i_union_of_empty, s_union-eq-bi_union
+  pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-image
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      bi_union-and', i_union-empty, i_union-i_union-eq-or_left, i_union-i_union-eq_right,
+      i_union_exists, mem-i_union_of_mem, mem-i_union₂
+  pub from mathlib.Data.Set.Lattice.Order.Set use i_union-ge-eq-i_union-Nat-add
+  pub from mathlib.Data.Set.Operations.Set use
+      has_compl, mem-image, mem-image_of_mem, mem-of_pred-eq, mem-range, mem-sdiff, mem-univ, range
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      compl-subset-compl, sdiff-Nonempty, sdiff-subset, sdiff-subset-sdiff_right
+  pub from mathlib.Order.CompleteLattice.Finset.Set use i_union-eq-i_union-Finset
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, mem-Ici
+  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-i_unionᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, diff, image, singleton
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union, s_union
+
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use to_subtype
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+        image, inter_of_left, mem-to_finset, mem-to_finsetᵖ, preimage, singleton, subset, to_finset,
+        union
+    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
+    pub from mathlib.Order.Filter.Cofinite.Set.Finite use compl-mem-cofinite
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
+
+  pub mod Ici where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use subset-Ici
+
+  pub mod Infinite where
+    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold
+    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use
+        inter_of_Finite-sdiff, mono, nat_embedding, of_image
+    pub from mathlib.Topology.DiscreteSubset.Set.Infinite use of_AccPt
+
+  pub mod Nonempty where
+    pub from mathlib.Order.Filter.Basic.Set.Nonempty use principal-NeBot
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod StrictMono where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.StrictMono use add-const
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.StrictMono use Tendsto-at_top
+  pub from mathlib.Order.Monotone.Defs.StrictMono use comp, id
+
+pub mod Subtype where
+  pub from mathlib.Data.Set.Image.Subtype use coe-preimage_self, range-coe
+  pub from mathlib.Data.Subtype.Subtype use forall', val-Injective
+
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comap, comp, inf, mono_right, ne_bot, principal
+  pub from mathlib.Topology.ClusterPt.Tendsto use map_cluster_pt
+  pub from mathlib.Topology.Neighborhoods.Tendsto use at_top-nhds
+
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
-pub mod TopologicalSpace where
-  -- The compactly generated topology on a topological space `X`. This is the finest topology
-  -- which makes all maps from compact Hausdorff spaces to `X`, which are continuous for the
-  -- original topology, continuous.
-  --
-  -- Note: the universe parameter `κ` of this definition gives the size of the compact Hausdorff
-  -- spaces mapping to `X`.
-  abbrev pub compactly_generated {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → TopologicalSpace X
-  compactly_generated X =
-      let f : Sigma (λ (i : Sigma λ (S : CompHaus {κ}). ↥₁ S.to_top →ᶜ X). ↥₁ i.fst.to_top) → X =
-        λ x. ⟦ x.fst.snd ⟧ x.snd in
-      coinduced f Sigma.topological_space
+mod _ {ℓ} {E : Type ℓ} ⦃tE : TopologicalSpace E⦄ (A : Set E) where
+  unfoldable pub IsCountablyCompactᵖ : Ω
+  IsCountablyCompactᵖ = ∀ᵖ λ (f : Filter E).
+      NeBotᵖ f
+      →ᵖ Filter.IsCountablyGeneratedᵖ f
+      →ᵖ f ≤ᵖ 𝓟 A
+      →ᵖ ∃ᵖ λ (a : E). a ∈ᵖ A ∧ᵖ ClusterPtᵖ a f
 
-pub mod Continuous where
-  pub from_compactly_generated {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃t : TopologicalSpace Y⦄ (f : X → Y)
-      (h : (S : CompHaus {μ}) (g : ↥₁ S.to_top →ᶜ X) → Continuous (f ∘ ⟦ g ⟧))
-      → Continuous ⦃tX = TopologicalSpace.compactly_generated {ℓ, μ} X⦄ f
-  from_compactly_generated f h = coinduced_dom.1 (sigma_iff.1 λ i. h i.fst i.snd)
+  -- A set `A` is countably compact if every countably generated proper filter `f` with
+  -- `f ≤ 𝓟 A` has a cluster point in `A`.
+  abbrev pub IsCountablyCompact : Type 0
+  IsCountablyCompact = El IsCountablyCompactᵖ
 
--- A topological space `X` is compactly generated if its topology is finer than (and thus equal to)
--- the compactly generated topology, i.e. it is coinduced by the continuous maps from compact
--- Hausdorff spaces to `X`.
---
--- This version includes a universe parameter `κ`. It is intended for categorical purposes. See
--- `CompactlyGeneratedSpace` for the version without this parameter, intended for topological
--- purposes.
-pub record UCompactlyGeneratedSpace {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄
-    : Type 0 where
-  -- The topology of `X` is finer than the compactly generated topology.
-  pub le_compactly_generated' : t ≤ TopologicalSpace.compactly_generated {ℓ, κ} X
+-- A topological space is countably compact if every countably generated proper filter has a
+-- cluster point.
+pub record CountablyCompactSpace {ℓ} (E : Type ℓ) ⦃tE : TopologicalSpace E⦄ : Type 0 where
+  pub is_countably_compact_univ' : IsCountablyCompact {E = E} Set.univ
 
-abbrev pub UCompactlyGeneratedSpaceᵖ {ℓ κ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ → Ω
-UCompactlyGeneratedSpaceᵖ X = ⟪ UCompactlyGeneratedSpace {ℓ, κ} X ⟫
+abbrev pub CountablyCompactSpaceᵖ {ℓ} : (E : Type ℓ) ⦃tE : TopologicalSpace E⦄ → Ω
+CountablyCompactSpaceᵖ E = ⟪ CountablyCompactSpace E ⟫
 
-pub mod UCompactlyGeneratedSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ where
-    instance abbrev pub encodes {κ} : Enc (UCompactlyGeneratedSpace {ℓ, κ} X)
+pub mod CountablyCompactSpace where
+  mod _ {ℓ} {E : Type ℓ} ⦃tE : TopologicalSpace E⦄ where
+    instance abbrev pub encodes : Enc (CountablyCompactSpace E)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere {κ} : Mere (UCompactlyGeneratedSpace {ℓ, κ} X)
+    instance pub mere : Mere (CountablyCompactSpace E)
     mere = Root.mere λ x _ _. x
 
-    pub mk {κ} : (le_compactly_generated : t ≤ TopologicalSpace.compactly_generated {ℓ, κ} X)
-        → UCompactlyGeneratedSpace {ℓ, κ} X
-    mk le_compactly_generated = record { le_compactly_generated' = le_compactly_generated }
+    pub mk :
+        (is_countably_compact_univ : IsCountablyCompact {E = E} Set.univ) → CountablyCompactSpace E
+    mk is_countably_compact_univ = record { is_countably_compact_univ' = is_countably_compact_univ }
 
-    pub le-compactly_generated {κ} :
-        ⦃i : UCompactlyGeneratedSpace {ℓ, κ} X⦄ → t ≤ TopologicalSpace.compactly_generated {ℓ, κ} X
-    le-compactly_generated ⦃i⦄ = i.le_compactly_generated'
+  pub IsCountablyCompact-univ {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃i : CountablyCompactSpace E⦄
+      → IsCountablyCompact {E = E} Set.univ
+  IsCountablyCompact-univ ⦃i⦄ = dec i.is_countably_compact_univ'
 
-pub from UCompactlyGeneratedSpace use
-    encodes as UCompactlyGeneratedSpace-encodes, mere as UCompactlyGeneratedSpace-mere
+pub from CountablyCompactSpace use
+    encodes as CountablyCompactSpace-encodes, mere as CountablyCompactSpace-mere
 
-pub eq-compactly_generated {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ ⦃ucgX : UCompactlyGeneratedSpace {ℓ, κ} X⦄
-    → t ≡ TopologicalSpace.compactly_generated {ℓ, κ} X
-unfolding DFunLike.coe
-eq-compactly_generated ⦃ucgX⦄ = le_antisymm ucgX.le_compactly_generated' (
-    simp (← Continuous.iff_coinduced-le, Continuous.sigma_iff, Sigma.forall)
-      λ _ f. f.continuous_to_fun')
+pub mod IsCountablyCompact where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ where
+    pub fold :
+        {A : Set E}
+        (h : (f : Filter E)
+          → NeBot f
+          → Filter.IsCountablyGenerated f
+          → f ≤ 𝓟 A
+          → ∃ λ (a : E). a ∈ A × ClusterPt a f)
+        → IsCountablyCompact A
+    unfolding IsCountablyCompactᵖ
+    fold h = enc h
 
-instance pub u_compactly_generated_space_discrete {ℓ κ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ ⦃dtX : DiscreteTopology X⦄
-    → UCompactlyGeneratedSpace {ℓ, κ} X
-u_compactly_generated_space_discrete X =
-    UCompactlyGeneratedSpace.mk
-      (subst (λ s. s ≤ TopologicalSpace.compactly_generated X) (sym DiscreteTopology.eq-bot) bot-le)
+    -- The empty set is countably compact.
+    pub empty : IsCountablyCompact {E = E} ∅
+    empty = fold λ _ x _ hle.
+        absurd (NeBot.ne' ⦃i = x⦄ (Filter.empty-mem_iff_bot.0 (Filter.le-principal_iff.0 hle)))
 
-pub mod UCompactlyGeneratedSpace where
-  -- Let `f : X → Y`. Suppose that to prove that `f` is continuous, it suffices to show that for
-  -- every compact Hausdorff space `K` and every continuous map `g : K → X`, `f ∘ g` is continuous.
-  -- Then `X` is compactly generated.
-  pub of_Continuous_maps {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄
-      (h : (Y : U {ℓ}) (tY : TopologicalSpace Y.carrier)
-        → let instance tY' = tY in
-          (f : X → Y.carrier)
-          → ((S : CompHaus {κ}) (g : ↥₁ S.to_top →ᶜ X) → Continuous (f ∘ ⟦ g ⟧))
-          → Continuous f)
-      → UCompactlyGeneratedSpace {ℓ, κ} X
-  of_Continuous_maps {X} h = mk (Continuous.id_iff_le.0 (
-        h ⟨ X ⟩ (TopologicalSpace.compactly_generated X) id λ S g.
-          (Continuous.sigma_iff ⦃tX = TopologicalSpace.compactly_generated X⦄).0
-            Continuous.coinduced_rng (Sigma.mk S g)))
+    -- A singleton set is countably compact.
+    pub singleton : {x : E} → IsCountablyCompact ｛ x ｝ˢ
+    unfolding Set Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    singleton {x} = fold λ f n _ h. ∣ (x, (in_refl,
+        ClusterPt.of_le-nhds
+          (le_trans {a = f} {b = 𝓟 ｛ x ｝ˢ} {c = 𝓝 x} h
+            (rw Filter.principal-singleton (pure-le-nhds ⬝ x)))
+          ⦃nef = n⦄)) ∣₁
 
-pub mod Continuous where
-  -- If `X` is compactly generated, to prove that `f : X → Y` is continuous it is enough to show
-  -- that for every compact Hausdorff space `K` and every continuous map `g : K → X`,
-  -- `f ∘ g` is continuous.
-  pub from_UCompactlyGeneratedSpace {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃ucgX : UCompactlyGeneratedSpace {ℓ, μ} X⦄ (f : X → Y)
-      (h : (S : CompHaus {μ}) (g : ↥₁ S.to_top →ᶜ X) → Continuous (f ∘ ⟦ g ⟧))
-      → Continuous f
-  from_UCompactlyGeneratedSpace f h =
-      le_dom UCompactlyGeneratedSpace.le-compactly_generated (from_compactly_generated f h)
+    pub «unfold» : {A : Set E} (h : IsCountablyCompact A) (f : Filter E)
+        → NeBot f
+        → Filter.IsCountablyGenerated f
+        → f ≤ 𝓟 A
+        → ∃ λ (a : E). a ∈ A × ClusterPt a f
+    unfolding IsCountablyCompactᵖ
+    «unfold» h = dec h
 
-pub mod UCompactlyGeneratedSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    -- A topological space `X` is compactly generated if a set `s` is closed when `f ⁻¹' s` is
-    -- closed for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub of_IsClosed {κ} :
-        (h : (s : Set X)
-          → ((S : CompHaus {κ}) (f : ↥₁ S.to_top →ᶜ X) → IsClosed (⟦ f ⟧ ⁻¹' s))
-          → IsClosed s)
-        → UCompactlyGeneratedSpace {ℓ, κ} X
-    unfolding Set ◌∈ᵖ◌
-    of_IsClosed h = of_Continuous_maps λ Y t.
-        let instance c = Y.coded in
-        let instance i = t in
-        λ f k. Continuous.iff_IsClosed.1 λ s l. h _ λ S g. IsClosed.preimage (k S g) l
+    -- A closed subset of a countably compact set is countably compact.
+    pub of_IsClosed-subset :
+        {A B : Set E} (hA : IsCountablyCompact A) (hB : IsClosed B) (hBA : B ⊆ A)
+        → IsCountablyCompact B
+    of_IsClosed-subset hA hB hBA = fold λ x x' x'' hle.
+        obtain («unfold» hA x x' x'' (le_trans hle (Filter.principal_mono.1 hBA)))
+          λ a (_, hac). ∣ (a, (IsClosed.iff_ClusterPt.0 hB a (ClusterPt.mono hac hle), hac)) ∣₁
 
-    -- A topological space `X` is compactly generated if a set `s` is open when `f ⁻¹' s` is
-    -- open for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub of_IsOpen {κ} :
-        (h : (s : Set X)
-          → ((S : CompHaus {κ}) (f : ↥₁ S.to_top →ᶜ X) → IsOpen (⟦ f ⟧ ⁻¹' s))
-          → IsOpen s)
-        → UCompactlyGeneratedSpace {ℓ, κ} X
-    unfolding Set ◌∈ᵖ◌
-    of_IsOpen h =
-        of_Continuous_maps
-          λ Y t f k. record { is_open_preimage' = λ s o. h _ λ S g. (k S g).is_open_preimage' s o }
+pub mod IsClosed where
+  -- A closed subset of a countably compact space is countably compact.
+  pub is_countably_compact {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃ccE : CountablyCompactSpace E⦄
+      {A : Set E} (hA : IsClosed A)
+      → IsCountablyCompact A
+  is_countably_compact {A} hA =
+      IsCountablyCompact.of_IsClosed-subset CountablyCompactSpace.IsCountablyCompact-univ hA
+        (Set.subset-univ A)
 
-    -- In a compactly generated space `X`, a set `s` is closed when `f ⁻¹' s` is
-    -- closed for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub is_closed {κ} :
-        ⦃ucgX : UCompactlyGeneratedSpace {ℓ, κ} X⦄ {s : Set X}
-        (hs : (S : CompHaus {κ}) (f : ↥₁ S.to_top →ᶜ X) → IsClosed (⟦ f ⟧ ⁻¹' s))
-        → IsClosed s
-    unfolding Set ◌∈ᵖ◌
-    is_closed ⦃ucgX⦄ hs =
-        rw (eq-compactly_generated ⦃ucgX = ucgX⦄)
-          (simp (IsClosed.coinduced, IsClosed.sigma_iff) λ x. hs x.fst x.snd)
+pub mod IsCountablyCompact where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E} where
+    -- A set is countably compact if and only if every sequence eventually in it has a cluster point
+    -- in it.
+    pub iff_seq_ClusterPt : IsCountablyCompact A ↔ (
+        (x : ℕ → E)
+        → ∀ᶠ at_top (λ (n : ℕ). x n ∈ᵖ A)
+        → ∃ λ (a : E). a ∈ A × MapClusterPt a at_top x)
+    unfolding MapClusterPtᵖ Tendstoᵖ
+    iff_seq_ClusterPt =
+        (λ h x hx.
+            «unfold» h (Filter.map x at_top) Filter.map_ne_bot
+              (Filter.map-is_countably_generated at_top x) (dec (Tendsto.principal.1 hx)),
+          λ hA. fold λ f n c h. obtain (Filter.exists_seq-Tendsto f ⦃cgf = c⦄ ⦃nef = n⦄) λ x hx.
+            ∥∥₁_map (hA x (Tendsto.principal.0 (Tendsto.mono_right hx h)))
+              λ (a, (ha, k)). (a, (ha, ClusterPt.mono (MapClusterPt.cluster_pt k) (dec hx))))
 
-    -- In a compactly generated space `X`, a set `s` is open when `f ⁻¹' s` is
-    -- open for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub is_open {κ} :
-        ⦃ucgX : UCompactlyGeneratedSpace {ℓ, κ} X⦄ {s : Set X}
-        (hs : (S : CompHaus {κ}) (f : ↥₁ S.to_top →ᶜ X) → IsOpen (⟦ f ⟧ ⁻¹' s))
-        → IsOpen s
-    unfolding Set ◌∈ᵖ◌
-    is_open ⦃ucgX⦄ hs =
-        rw (eq-compactly_generated ⦃ucgX = ucgX⦄)
-          (simp (IsOpen.coinduced, IsOpen.sigma_iff) λ x. hs x.fst x.snd)
+    pub of_seq_ClusterPt :
+        ((x : ℕ → E)
+          → ∀ᶠ at_top (λ (n : ℕ). x n ∈ᵖ A)
+          → ∃ λ (a : E). a ∈ A × MapClusterPt a at_top x)
+        → IsCountablyCompact A
+    of_seq_ClusterPt h = iff_seq_ClusterPt.1 h
 
-  -- If the topology of `Y` is coinduced by a continuous function whose domain is compactly
-  -- generated, then so is `Y`.
-  pub of_coinduced {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃ucgX : UCompactlyGeneratedSpace {ℓ, μ} X⦄ {f : X → Y}
-      (hf : Continuous f) (ht : tY ≡ TopologicalSpace.coinduced f tX)
-      → UCompactlyGeneratedSpace {κ, μ} Y
-  unfolding DFunLike.coe Set ◌∈ᵖ◌
-  of_coinduced {f} hf ht = of_IsClosed λ s h. rw ht (
-      IsClosed.coinduced.1 (
-        is_closed λ S g. h S (record {
-          to_fun = f ∘ g.to_fun;
-          continuous_to_fun' = Continuous.comp hf g.continuous_to_fun';
-        })))
+    pub seq_ClusterPt :
+        IsCountablyCompact A
+        → (x : ℕ → E) → ∀ᶠ at_top (λ (n : ℕ). x n ∈ᵖ A)
+        → ∃ λ (a : E). a ∈ A × MapClusterPt a at_top x
+    seq_ClusterPt h₁ x h₂ = iff_seq_ClusterPt.0 h₁ x h₂
 
-pub mod Quotient where
-  -- The quotient of a compactly generated space is compactly generated.
-  instance pub u_compactly_generated_space {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {S : Setoid X}
-      ⦃ucgX : UCompactlyGeneratedSpace {ℓ, κ} X⦄
-      → UCompactlyGeneratedSpace {ℓ, κ} (Quotient S)
-  u_compactly_generated_space {S} =
-      UCompactlyGeneratedSpace.of_coinduced (Continuous.quotient-mk' ⦃s = S⦄) refl
+  -- For every countable open directed cover of a countably compact set, there exists a single
+  -- element of the cover which itself includes the set.
+  pub elim_Directed_cover {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {A : Set E} (hA : IsCountablyCompact A)
+      (U : ι → Set E) (hUo : (i : ι) → IsOpen (U i)) (hAU : A ⊆ ⋃ U) (hdU : Directed ◌⊆ᵖ◌ U)
+      → ∃ λ (i : ι). A ⊆ U i
+  unfolding Set Set.diff ◌∈ᵖ◌ ◌≤ᵖ◌
+  elim_Directed_cover {E} ⦃neι⦄ {A} hA U hUo hAU hdU = suppose_not λ h.
+      obtain
+        («unfold» hA (⨅ λ i. 𝓟 (A ∖ U i))
+          (Filter.i_inf-NeBot_of_Directed'
+            (Directed.fold λ i j.
+              ∃_imp
+                (λ x (hi, hj). (Filter.principal_mono.1 (Set.sdiff-subset-sdiff_right hi),
+                  Filter.principal_mono.1 (Set.sdiff-subset-sdiff_right hj)))
+                (Directed.unfold hdU i j))
+            λ i. Set.Nonempty.principal-NeBot (Set.sdiff-Nonempty.1 λ s. h (∣ (i, s) ∣₁)))
+          (Filter.i_inf-is_countably_generated _)
+          (i_inf-le_of_le {a = 𝓟 A} (Nonempty.some neι) (Filter.principal_mono.1 Set.sdiff-subset)))
+        λ a (ha, hac). obtain (Set.mem-i_union.0 (Set.Subset.unfold hAU a ha)) λ k hk. out_false (
+          Set.Subset.unfold
+            (closure_minimal (Set.Subset.fold λ _. ◌⬝₁) (IsOpen.IsClosed-compl (hUo k))) a
+            (ClusterPt.mem-closure
+              (ClusterPt.mono hac (i_inf-le {α = mathlib.Order.Filter.Defs.Filter E} _ k)))
+          ⬝ hk)
 
-pub from Quotient use u_compactly_generated_space as Quotient-u_compactly_generated_space
+  -- A countably compact set has a finite subcover for any countable open cover.
+  pub elim_finite_subcover {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E}
+      (hA : IsCountablyCompact A) ⦃cntι : Countable ι⦄ {U : ι → Set E}
+      (hUo : (i : ι) → IsOpen (U i)) (hAU : A ⊆ ⋃ U)
+      → ∃ λ (t : Finset ι). A ⊆ ⋃∈ t U
+  unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  elim_finite_subcover hA {U} hUo hAU =
+      elim_Directed_cover hA (λ t. ⋃∈ t U) (λ x. IsOpen.bi_union λ i _. hUo i)
+        (rw (← Set.i_union-eq-i_union-Finset) hAU)
+        (Directed.of_IsDirected-le λ x x'. Set.bi_union-subset-bi_union_left)
 
-pub mod Sum where
-  -- The sum of two compactly generated spaces is compactly generated.
-  pub u_compactly_generated_space {ℓ κ μ ν} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃ucgX : UCompactlyGeneratedSpace {ℓ, μ} X⦄
-      ⦃ucgY : UCompactlyGeneratedSpace {κ, ν} Y⦄
-      → UCompactlyGeneratedSpace {ℓ ⊔ κ, μ ⊔ ν} (X ⊎ Y)
-  unfolding DFunLike.coe ◌∈ᵖ◌
-  u_compactly_generated_space {X} {Y} ⦃tX⦄ ⦃tY⦄ =
-      UCompactlyGeneratedSpace.of_IsClosed {X = X ⊎ Y} λ s h.
-        IsClosed.sum_iff.1
-          (UCompactlyGeneratedSpace.is_closed {ℓ, μ} λ S x.
-              let instance a = CompHaus.compact_space_carrier_to_top_true {μ} {X = S} in
-              let instance b = CompHaus.t2_space_carrier_to_top_true {μ} {X = S} in
-              let g : ULift {ν, μ} (↥₁ S.to_top) →ᶜ (X ⊎ Y) = record {
-                to_fun = inl-at ∘ x.to_fun ∘ λ a. a.lower;
-                continuous_to_fun' =
-                    Continuous.comp Continuous.inl
-                      (Continuous.comp x.continuous_to_fun' (Continuous.ulift_down {μ, ν}));
-              } in
-              let c = h (CompHaus.of (ULift {ν, μ} (↥₁ S.to_top))) unfold Set TopCat-carrier in g in
-              let r =
-                IsClosed.preimage
-                  ⦃tY = ULift.topological_space {μ, ν} {X = ↥₁ S.to_top} ⦃t = TopCat-str S.to_top⦄⦄
-                  (Continuous.ulift_up {μ, ν} {X = ↥₁ S.to_top} ⦃tX = TopCat-str S.to_top⦄)
-                  {t = g.to_fun ⁻¹' s} unfold Set TopCat-carrier in c in
-              unfold Set TopCat-carrier in r,
-            UCompactlyGeneratedSpace.is_closed {κ, ν} {X = Y} λ S x.
-              let instance a = CompHaus.compact_space_carrier_to_top_true {ν} {X = S} in
-              let instance b = CompHaus.t2_space_carrier_to_top_true {ν} {X = S} in
-              let g : ULift {μ, ν} (↥₁ S.to_top) →ᶜ (X ⊎ Y) = record {
-                to_fun = inr-at ∘ x.to_fun ∘ λ a. a.lower;
-                continuous_to_fun' =
-                    Continuous.comp Continuous.inr
-                      (Continuous.comp x.continuous_to_fun' (Continuous.ulift_down {ν, μ}));
-              } in
-              let c = h (CompHaus.of (ULift {μ, ν} (↥₁ S.to_top))) unfold Set TopCat-carrier in g in
-              let r =
-                IsClosed.preimage
-                  ⦃tY = ULift.topological_space {ν, μ} {X = ↥₁ S.to_top} ⦃t = TopCat-str S.to_top⦄⦄
-                  (Continuous.ulift_up {ν, μ} {X = ↥₁ S.to_top} ⦃tX = TopCat-str S.to_top⦄)
-                  {t = g.to_fun ⁻¹' s} unfold Set TopCat-carrier in c in
-              unfold Set TopCat-carrier in r)
+  -- A set is countably compact if and only if every countable open cover has a finite subcover.
+  pub iff_countable_OpenCover {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E}
+      → IsCountablyCompact A
+        ↔ ((U : ℕ → Set E) → ((i : ℕ) → IsOpen (U i)) → A ⊆ ⋃ U → ∃ λ (t : Finset ℕ). A ⊆ ⋃∈ t U)
+  unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  iff_countable_OpenCover = (λ hA _. elim_finite_subcover hA,
+      λ h. of_seq_ClusterPt λ x hx. suppose_not λ h'.
+        obtain
+          (h (λ n. closure (x '' Set.Ici n) ᶜ) (λ n. IsClosed.closure.is_open_compl')
+            (dec (
+              Set.Subset.fold λ a haA. Set.mem-i_union.1 (recode (
+                  simp (MapClusterPt.at_top_iff_forall_mem-closure, not_forall) at
+                    let a' : ¬ MapClusterPt a at_top x = λ c. h' (∣ (a, (haA, c)) ∣₁) in a')))))
+          λ t ht. obtain (Eventually.at_top.0 hx) λ N hN.
+            let m = max N (Finset.sup t id) in
+            obtain₂
+              (Set.mem-i_union₂.0
+                (Set.Subset.unfold ht (x m) (dec (hN m (le-max_left N (Finset.sup t id))))))
+              λ j hjt hjV. out_false (
+                Set.Subset.unfold
+                  (Set.compl-subset-compl.1 (closure_mono (Set.image_mono (Set.Ici.subset-Ici.1 (
+                      le_trans {α = ℕ} (Finset.le-sup {f = id} {b = j} (dec hjt))
+                        (le-max_right N (Finset.sup t id)))))))
+                  (x m) hjV
+                ⬝ Set.Subset.unfold subset-closure (x m)
+                    (dec (in_ex m (in_and (Set.mem-Ici.1 (le_rfl {α = ℕ})) in_refl)))))
 
-pub mod Sigma where
-  -- The sigma type associated to a family of compactly generated spaces is compactly generated.
-  instance pub u_compactly_generated_space {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
-      ⦃ucgX : (i : ι) → UCompactlyGeneratedSpace {κ, μ} (X i)⦄
-      → UCompactlyGeneratedSpace {ℓ ⊔ κ, μ} (Sigma X)
-  unfolding DFunLike.coe Set ◌∈ᵖ◌
-  u_compactly_generated_space ⦃tX⦄ = UCompactlyGeneratedSpace.of_IsClosed λ _ h.
-      IsClosed.sigma_iff.1 λ i. UCompactlyGeneratedSpace.is_closed {κ, μ} λ S x. h S (record {
-        to_fun = mk i ∘ x.to_fun;
-        continuous_to_fun' =
-            Continuous.comp (Continuous.sigma_mk ⦃tσ = tX⦄ {i = i}) x.continuous_to_fun';
-      })
+  -- A countably compact set has a finite subcover for any countable open cover indexed by a
+  -- subset.
+  pub elim_Finite_subcover_image {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E}
+      (hA : IsCountablyCompact A) {b : Set ι} (hb : Set.Countable b) {U : ι → Set E}
+      (hUo : (i : ι) → i ∈ b → IsOpen (U i)) (hAU : A ⊆ ⋃∈ b U)
+      → ∃ λ (t : Set ι). t ⊆ b × (Set.Finite t × A ⊆ ⋃∈ t U)
+  unfolding ◌∈ᵖ◌
+  elim_Finite_subcover_image hA hb hUo hAU =
+      let hb' = Set.Countable.to_subtype hb in
+      obtain
+        (elim_finite_subcover hA ⦃cntι = hb'⦄ (simp Subtype.forall' at hUo)
+          (rw Set.bi_union-eq-i_union at hAU))
+        λ d hd. ∣ ((λ a. a.0) '' ⟦ d ⟧,
+          (simp (Set.image-subset_iff, Subtype.coe-preimage_self) (Set.subset-univ ⟦ d ⟧),
+          (Set.Finite.image (λ a. a.0) (Finset.Finite-to_set d), rw Set.bi_union-image hd))) ∣₁
 
-pub from Sigma use u_compactly_generated_space as Sigma-u_compactly_generated_space
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E} where
+    iff_countable_OpenCoverᵖ :
+        IsCountablyCompactᵖ A
+        ≡ ∀ᵖ λ (U : ℕ → Set E).
+          ∀ᵖ (λ (i : ℕ). IsOpenᵖ (U i)) →ᵖ A ⊆ᵖ ⋃ U →ᵖ ∃ᵖ λ (t : Finset ℕ). A ⊆ᵖ ⋃∈ t U
+    iff_countable_OpenCoverᵖ =
+        eqv ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄ (iff_countable_OpenCover {A = A})
 
--- A sequential space is compactly generated.
---
--- The proof is taken from <https://ncatlab.org/nlab/files/StricklandCGHWSpaces.pdf>,
--- Proposition 1.6.
-instance pub u_compactly_generated_space_sequential {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃seqX : SequentialSpace X⦄
-    → UCompactlyGeneratedSpace {ℓ, κ} X
-unfolding DFunLike.coe OnePoint.continuous_map_mk OnePoint.continuous_map_mk_discrete
-    OnePoint.continuous_map_mk_nat OnePoint.elim OnePoint.infty OnePoint.some Option.elim ◌∈ᵖ◌
-u_compactly_generated_space_sequential {X} =
-    let instance w =
-      weakly_locally_compact_space_of_locally_compact {X = ℕ}
-        ⦃lcX = AlexandrovDiscrete.to_locally_compact_space
-          ⦃adα = DiscreteTopology.to_alexandrov_discrete⦄⦄ in
-    let instance i = t4_space_of_t1_space_of_normal_space {X = OnePoint ℕ} in
-    let instance t2 : T2Space (ULift {κ, 0} (OnePoint ℕ)) = ULift.t2_space in
-    let S = CompHaus.of (ULift {κ, 0} (OnePoint ℕ)) ⦃t2X = t2⦄ in
-    UCompactlyGeneratedSpace.of_IsClosed λ s h. SequentialSpace.IsClosed-of_seq s (
-      IsSeqClosed.fold λ v p k q.
-        let g = OnePoint.continuous_map_mk_nat v p q in
-        let f = (M g).to_fun in
-        (Set.mem-preimage {f = f}).0 (
-          IsClosed.mem_of_Tendsto {b = at_top {α = ℕ}} (unfold Set TopCat-carrier in h S (M g))
-            (Tendsto.comp (Continuous.tendsto (Continuous.ulift_up {0, κ}) OnePoint.infty) T)
-            (Eventually.at_top.1 (∣ (0, λ b _. (Set.mem-preimage {f = f}).1 (k b)) ∣₁))))
+    -- Variant of `iff_countable_OpenCover` with `Set ℕ` instead of `Finset ℕ`.
+    pub iff_countable_OpenCover' : IsCountablyCompact A ↔ (
+        (U : ℕ → Set E)
+        → ((i : ℕ) → IsOpen (U i))
+        → A ⊆ ⋃ U
+        → ∃ λ (t : Set ℕ). Set.Finite t × A ⊆ ⋃∈ t U)
+    iff_countable_OpenCover' = iff_by ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄ (
+        simp (iff_countable_OpenCoverᵖ, Finset.existsᵖ,
+          λ (s : Set ℕ) (hs : Set.Finite s) (a : ℕ). Set.Finite.mem-to_finsetᵖ {a = a} hs,
+          exists_propᵖ))
+
+pub mod IsCompact where
+  -- A compact set is countably compact.
+  pub is_countably_compact {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E} (hA : IsCompact A)
+      → IsCountablyCompact A
+  is_countably_compact hA = IsCountablyCompact.fold λ f hf _. IsCompact.unfold hA f hf
+
+-- A compact space is countably compact.
+instance pub compact_space_countably_compact_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃cptX : CompactSpace X⦄
+    → CountablyCompactSpace X
+compact_space_countably_compact_space =
+    CountablyCompactSpace.mk (IsCompact.is_countably_compact IsCompact.univ)
+
+pub mod IsSeqCompact where
+  -- A sequentially compact set is countably compact.
+  pub is_countably_compact {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E} (hA : IsSeqCompact A)
+      → IsCountablyCompact A
+  is_countably_compact hA = IsCountablyCompact.of_seq_ClusterPt λ x hx.
+      obtain (subseq_of_Frequently_in hA (Eventually.frequently hx)) λ a p. obtain p.1 λ φ q. ∣ (a,
+        (p.0, MapClusterPt.of_comp (StrictMono.Tendsto-at_top q.0) (Tendsto.map_cluster_pt q.1))) ∣₁
+
+pub mod IsCountablyCompact where
+  -- The continuous image of a countably compact set is countably compact.
+  pub image {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ {A : Set E} (hA : IsCountablyCompact A) {f : E → F}
+      (hf : Continuous f)
+      → IsCountablyCompact (f '' A)
+  unfolding ClusterPtᵖ ContinuousAtᵖ
+  image {A} hA {f} hf = fold λ l hl hc hle.
+      obtain
+        («unfold» hA (Filter.comap f l ⊓ 𝓟 A)
+          (Filter.comap-inf-principal-NeBot_of_image-mem hl (Filter.le-principal_iff.0 hle))
+          (Filter.inf-is_countably_generated (Filter.comap f l) (𝓟 A)
+            ⦃cgf = Filter.comap-is_countably_generated l ⦃cgl = hc⦄ f⦄)
+          inf-le_right)
+        λ x (hxA, hx). ∣ (f x, (Set.mem-image_of_mem f hxA,
+          enc (
+            Tendsto.ne_bot (Tendsto.inf (Continuous.continuous_at hf) Tendsto.comap)
+              ⦃hx = ClusterPt.ne_bot (ClusterPt.mono hx inf-le_left)⦄))) ∣₁
+
+pub mod IsInducing where
+  -- If `f : X → Y` is an inducing map, the image `f '' s` of a set `s` is countably compact if and
+  -- only if `s` is countably compact.
+  pub IsCountablyCompact-iff {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ {A : Set E} {f : E → F} (hf : IsInducing f)
+      → IsCountablyCompact A ↔ IsCountablyCompact (f '' A)
+  unfolding MapClusterPtᵖ
+  IsCountablyCompact-iff {A} {f} hf = (λ s. IsCountablyCompact.image s (continuous hf),
+      λ s. IsCountablyCompact.fold λ G g c le.
+        obtain
+          (IsCountablyCompact.unfold s (Filter.map f G) (Filter.map_ne_bot ⦃hf = g⦄)
+            (Filter.map-is_countably_generated G ⦃cgl = c⦄ f)
+            (rw (← Filter.map-principal) (Monotone.unfold Filter.map_mono _ _ le)))
+          λ w (l, hx).
+            obtain ((Set.mem-image f A w).0 l)
+              λ x (i, r). ∣ (x, (i, (MapClusterPt-iff hf).0 (rw (← r) at hx))) ∣₁)
+
+pub mod IsEmbedding where
+  -- If `f : X → Y` is an embedding, the image `f '' s` of a set `s` is countably compact if and
+  -- only if `s` is countably compact.
+  pub IsCountablyCompact-iff {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ {A : Set E} {f : E → F} (hf : IsEmbedding f)
+      → IsCountablyCompact A ↔ IsCountablyCompact (f '' A)
+  IsCountablyCompact-iff hf = IsInducing.IsCountablyCompact-iff (is_inducing hf)
+
+pub mod Subtype where
+  pub IsCountablyCompact-iff {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {p : E → Ω} {A : Set (Subtype p)}
+      → IsCountablyCompact A ↔ IsCountablyCompact ((λ a. a.0) '' A)
+  IsCountablyCompact-iff = IsEmbedding.IsCountablyCompact-iff IsEmbedding.subtype_val
+
+pub mod IsCountablyCompact where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ where
+    pub iff_IsCountablyCompact-univ :
+        {A : Set E} → IsCountablyCompact A ↔ IsCountablyCompact {E = ↥ A} Set.univ
+    iff_IsCountablyCompact-univ {A} = Iff.symm (
+        rw (Set.image-univ, Subtype.range-coe) at
+          (Subtype.IsCountablyCompact-iff {E = E} {p = λ x. x ∈ᵖ A} {A = Set.univ}))
+
+    pub univ_iff : IsCountablyCompact {E = E} Set.univ ↔ CountablyCompactSpace E
+    univ_iff = (CountablyCompactSpace.mk, λ h. h.is_countably_compact_univ')
+
+  pub iff_CountablyCompactSpace {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E}
+      → IsCountablyCompact A ↔ CountablyCompactSpace (↥ A)
+  iff_CountablyCompactSpace = Iff.trans iff_IsCountablyCompact-univ univ_iff
+
+-- If a sequential space is countably compact, then it is sequentially compact. We follow the proof
+-- in [kremsater1972sequential].
+instance pub seq_compact_space_of_sequential {ℓ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃seqE : SequentialSpace E⦄
+    ⦃ccE : CountablyCompactSpace E⦄
+    → SeqCompactSpace E
+unfolding ◌≤ᵖ◌
+seq_compact_space_of_sequential {E} = record {
+  is_seq_compact_univ' = IsSeqCompact.fold λ x _. suppose_not λ hn.
+      let h : (l : E) (φ : ℕ → ℕ) → StrictMono φ → ¬ Tendsto (x ∘ φ) at_top (𝓝 l) =
+        λ l φ p t. hn (∣ (l, (Set.mem-univ l, ∣ (φ, (p, t)) ∣₁)) ∣₁) in
+      obtain
+        (IsCountablyCompact.iff_seq_ClusterPt.0
+          (IsClosed.is_countably_compact (IsClosed.i_union-closure-singleton_of_not-Tendsto h)) x
+          (Eventually.of_forall λ n.
+            Set.mem-i_union_of_mem n
+              (Set.Subset.unfold subset-closure (x n) (Set.mem-singleton (x n)))))
+        λ a ha.
+          let K : ∃ λ (k : ℕ). (n : ℕ) → n > k → ¬ a ∈ closure ｛ x n ｝ˢ = suppose_not λ c.
+            obtain
+              (Nat.exists_StrictMono_subsequence
+                λ N. suppose_not λ w. c (∣ (N, λ n q r. w (∣ (n, (q, r)) ∣₁)) ∣₁))
+              λ φ p. h a φ p.0 (
+                Tendsto.at_top-nhds.1 λ U u o. ∣ (0,
+                  λ m _. Set.inter-singleton-Nonempty.0 (mem-closure_iff.0 (p.1 m) U o u)) ∣₁) in
+          obtain K λ k hk.
+            obtain
+              (Set.mem-i_union.0 (
+                Set.Subset.unfold
+                  ((IsClosed.closure-subset_iff (
+                      IsClosed.i_union-closure-singleton_of_not-Tendsto λ l φ p.
+                        h l _ (StrictMono.comp (StrictMono.add-const StrictMono.id (k + 1)) p))).1
+                    (I x k))
+                  a (MapClusterPt.at_top_iff_forall_mem-closure.0 ha.1 (k + 1))))
+              λ i. hk (i + (k + 1)) (omega nat_arith);
+}
   where
-    M : (g : OnePoint ℕ →ᶜ X) → ULift {κ, 0} (OnePoint ℕ) →ᶜ X
-    M g = record {
-      to_fun = λ a. g.to_fun a.lower;
-      continuous_to_fun' = Continuous.comp g.continuous_to_fun' (Continuous.ulift_down {0, κ});
-    }
+    M : (x : ℕ → E) (s : Set ℕ) (y : E) → y ∈ x '' s → ∃ λ (m : ℕ). m ∈ s × x m ≡ y
+    M x s y hy = unfold Set Set.image ◌∈ᵖ◌ in dec hy
 
-    T : Tendsto (OnePoint.some {X = ℕ}) at_top (𝓝 OnePoint.infty)
-    T =
-        rw (← Nat.cofinite-eq-at_top, ← Filter.cocompact-eq-cofinite,
-            ← Filter.coclosed_compact-eq-cocompact)
-          OnePoint.Tendsto-coe-infty
+    I : (x : ℕ → E) (k : ℕ) → x '' Set.Ici (k + 1) ⊆ ⋃ λ (i : ℕ). closure ｛ x (i + (k + 1)) ｝ˢ
+    I x k = Set.Subset.fold λ y hy. obtain (M x _ y hy) λ m hm.
+        subst (λ S. y ∈ S) (Set.i_union-ge-eq-i_union-Nat-add (λ n. closure ｛ x n ｝ˢ) (k + 1))
+          (Set.mem-i_union_of_mem m (
+            Set.mem-i_union_of_mem ((ge_iff_le {α = ℕ}).1 (Set.mem-Ici.0 hm.0)) (
+              subst (λ z. z ∈ closure ｛ x m ｝ˢ) hm.1
+                (Set.Subset.unfold subset-closure (x m) (Set.mem-singleton (x m))))))
 
-mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-  abbrev pub CompactlyGeneratedSpaceᵖ : Ω
-  CompactlyGeneratedSpaceᵖ = UCompactlyGeneratedSpaceᵖ {ℓ, ℓ} X
+pub mod IsInducing where
+  -- If `f : X → Y` is an inducing map, the image `f '' s` of a set `s` is sequentially compact
+  -- if and only if `s` is sequentially compact.
+  pub IsSeqCompact-iff {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ {A : Set E} {f : E → F} (hf : IsInducing f)
+      → IsSeqCompact A ↔ IsSeqCompact (f '' A)
+  unfolding Set Set.image ◌∈ᵖ◌
+  IsSeqCompact-iff {f} hf =
+      (λ hA. IsSeqCompact.fold λ x hx.
+          obtain
+            (IsSeqCompact.unfold hA (λ n. Classical.choose (hx n))
+              λ n. dec (Classical.choose_spec (hx n) ⬝₀))
+            λ a (ha, r). obtain r λ φ hφ. ∣ (f a, (Set.mem-image_of_mem f ha,
+              ∣ (φ, (hφ.0,
+                subst (λ g. Tendsto g at_top (𝓝 (f a)))
+                  (fun_ext λ n. out_eq (Classical.choose_spec (hx (φ n)) ⬝₁))
+                  (Tendsto.comp (Continuous.tendsto (continuous hf) a) hφ.1))) ∣₁)) ∣₁,
+        λ hA. IsSeqCompact.fold λ x hx.
+          obtain (IsSeqCompact.unfold hA (λ n. f (x n)) λ n. Set.mem-image_of_mem f (hx n))
+            λ _ (hfa, r). obtain r λ φ hφ.
+              let ha = Classical.choose_spec hfa in
+              ∣ (Classical.choose hfa, (dec (ha ⬝₀),
+                ∣ (φ, (hφ.0,
+                  (Tendsto-nhds_iff hf).1 (grind only (out_eq (ha ⬝₁), hφ.1, El-prop)))) ∣₁)) ∣₁)
 
-  -- A topological space `X` is compactly generated if its topology is finer than (and thus equal
-  -- to) the compactly generated topology, i.e. it is coinduced by the continuous maps from compact
-  -- Hausdorff spaces to `X`.
-  --
-  -- In this version, intended for topological purposes, the compact spaces are taken in the same
-  -- universe as `X`. See `UCompactlyGeneratedSpace` for a version with an additional universe
-  -- parameter, intended for categorical purposes.
-  abbrev pub CompactlyGeneratedSpace : Type 0
-  CompactlyGeneratedSpace = UCompactlyGeneratedSpace {ℓ, ℓ} X
+pub mod Subtype where
+  pub IsSeqCompact-iff {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {p : E → Ω} {A : Set (Subtype p)}
+      → IsSeqCompact A ↔ IsSeqCompact ((λ a. a.0) '' A)
+  IsSeqCompact-iff =
+      IsInducing.IsSeqCompact-iff (IsEmbedding.to_is_inducing IsEmbedding.subtype_val)
 
-pub mod Continuous where
-  -- If `X` is compactly generated, to prove that `f : X → Y` is continuous it is enough to show
-  -- that for every compact Hausdorff space `K` and every continuous map `g : K → X`,
-  -- `f ∘ g` is continuous.
-  pub from_CompactlyGeneratedSpace {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃cgX : CompactlyGeneratedSpace X⦄ (f : X → Y)
-      (h : (K : U {ℓ}) (i : TopologicalSpace K.carrier)
-        → let instance i' = i in
-          CompactSpace K.carrier
-          → T2Space K.carrier ⦃cX = K.coded⦄
-          → (g : K.carrier → X) → Continuous g
-          → Continuous (f ∘ g))
-      → Continuous f
-  unfolding DFunLike.coe
-  from_CompactlyGeneratedSpace f h = from_UCompactlyGeneratedSpace f λ S g.
-      unfold TopCat-carrier in
-      h S.to_top.carrier (TopCat-str S.to_top) (CompHaus.compact_space_carrier_to_top_true {X = S})
-        (CompHaus.t2_space_carrier_to_top_true {X = S}) g.to_fun g.continuous_to_fun'
+pub mod IsSeqCompact where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ where
+    pub iff_IsSeqCompact-univ : {A : Set E} → IsSeqCompact A ↔ IsSeqCompact {X = ↥ A} Set.univ
+    iff_IsSeqCompact-univ {A} = Iff.symm (
+        rw (Set.image-univ, Subtype.range-coe) at
+          (Subtype.IsSeqCompact-iff {E = E} {p = λ x. x ∈ᵖ A} {A = Set.univ}))
 
-pub mod CompactlyGeneratedSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    -- Let `f : X → Y`. Suppose that to prove that `f` is continuous, it suffices to show that for
-    -- every compact Hausdorff space `K` and every continuous map `g : K → X`, `f ∘ g` is
-    -- continuous. Then `X` is compactly generated.
-    pub of_Continuous_maps :
-        (h : (Y : U {ℓ}) (i : TopologicalSpace Y.carrier)
-          → let instance i' = i in
-            (f : X → Y.carrier)
-            → ((K : U {ℓ}) (i : TopologicalSpace K.carrier)
-                → let instance j = i in
-                  CompactSpace K.carrier
-                  → T2Space K.carrier ⦃cX = K.coded⦄
-                  → (g : K.carrier → X) → Continuous g
-                  → Continuous (f ∘ g))
-            → Continuous f)
-        → CompactlyGeneratedSpace X
-    unfolding DFunLike.coe Set TopCat-carrier
-    of_Continuous_maps h =
-        UCompactlyGeneratedSpace.of_Continuous_maps ⦃cX = cX⦄ ⦃t = tX⦄ λ Y tY f h'.
-          h Y tY f λ K i c t g hg.
-            h' (CompHaus.of K.carrier ⦃cX = K.coded⦄ ⦃tX = i⦄ ⦃cptX = c⦄ ⦃t2X = t⦄)
-              (record { to_fun = g; continuous_to_fun' = hg })
+    pub univ_iff : IsSeqCompact {X = E} Set.univ ↔ SeqCompactSpace E
+    univ_iff = (SeqCompactSpace.mk, λ h. h.is_seq_compact_univ')
 
-    -- A topological space `X` is compactly generated if a set `s` is closed when `f ⁻¹' s` is
-    -- closed for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub of_IsClosed :
-        (h : (s : Set X)
-          → ((K : U {ℓ}) (i : TopologicalSpace K.carrier)
-              → let instance i' = i in
-                CompactSpace K.carrier
-                → T2Space K.carrier ⦃cX = K.coded⦄
-                → (f : K.carrier → X) → Continuous f
-                → IsClosed (f ⁻¹' s))
-          → IsClosed s)
-        → CompactlyGeneratedSpace X
-    unfolding DFunLike.coe Set TopCat-carrier
-    of_IsClosed h = UCompactlyGeneratedSpace.of_IsClosed ⦃cX = cX⦄ ⦃tX = tX⦄ λ s h'.
-        h s λ K i c t f hf.
-          h' (CompHaus.of K.carrier ⦃cX = K.coded⦄ ⦃tX = i⦄ ⦃cptX = c⦄ ⦃t2X = t⦄)
-            (record { to_fun = f; continuous_to_fun' = hf })
+  pub iff_SeqCompactSpace {ℓ} : {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E}
+      → IsSeqCompact A ↔ SeqCompactSpace (↥ A)
+  iff_SeqCompactSpace = Iff.trans iff_IsSeqCompact-univ univ_iff
 
-    -- In a compactly generated space `X`, a set `s` is closed when `f ⁻¹' s` is
-    -- closed for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub is_closed' :
-        ⦃cgX : CompactlyGeneratedSpace X⦄ {s : Set X}
-        (hs : (K : U {ℓ}) (i : TopologicalSpace K.carrier)
-          → let instance i' = i in
-            CompactSpace K.carrier
-            → T2Space K.carrier ⦃cX = K.coded⦄
-            → (f : K.carrier → X) → Continuous f
-            → IsClosed (f ⁻¹' s))
-        → IsClosed s
-    unfolding DFunLike.coe
-    is_closed' hs = UCompactlyGeneratedSpace.is_closed λ S f.
-        unfold TopCat-carrier in
-        hs S.to_top.carrier (TopCat-str S.to_top)
-          (CompHaus.compact_space_carrier_to_top_true {X = S})
-          (CompHaus.t2_space_carrier_to_top_true {X = S}) f.to_fun f.continuous_to_fun'
+-- A sequentially compact space is countably compact.
+pub seq_compact_space_countably_compact_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SeqCompactSpace X⦄
+    → CountablyCompactSpace X
+seq_compact_space_countably_compact_space =
+    CountablyCompactSpace.mk (IsSeqCompact.is_countably_compact IsSeqCompact.univ)
 
-    -- In a compactly generated space `X`, a set `s` is closed when `s ∩ K` is
-    -- closed for every compact set `K`.
-    pub is_closed :
-        ⦃cgX : CompactlyGeneratedSpace X⦄ {s : Set X}
-        (hs : (K : Set X) → IsCompact K → IsClosed (s ∩ K))
-        → IsClosed s
-    is_closed hs = is_closed' λ K i c t f hf. rw (← Set.preimage-inter-range ⦃cα = K.coded⦄) (
-        IsClosed.preimage ⦃cX = K.coded⦄ ⦃tX = _⦄ hf
-          (hs _ (IsCompact.range ⦃cX = K.coded⦄ ⦃tX = _⦄ ⦃cptX = c⦄ hf)))
+pub mod IsCountablyCompact where
+  -- In a first-countable space, a countably compact set is sequentially compact.
+  pub is_seq_compact {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃fctE : FirstCountableTopology E⦄
+      {A : Set E} (hA : IsCountablyCompact A)
+      → IsSeqCompact A
+  is_seq_compact hA =
+      IsSeqCompact.iff_SeqCompactSpace.1
+        (seq_compact_space_of_sequential ⦃ccE = iff_CountablyCompactSpace.0 hA⦄)
 
-    -- A topological space `X` is compactly generated if a set `s` is open when `f ⁻¹' s` is
-    -- open for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub of_IsOpen :
-        (h : (s : Set X)
-          → ((K : U {ℓ}) (i : TopologicalSpace K.carrier)
-              → let instance i' = i in
-                CompactSpace K.carrier
-                → T2Space K.carrier ⦃cX = K.coded⦄
-                → (f : K.carrier → X) → Continuous f
-                → IsOpen (f ⁻¹' s))
-          → IsOpen s)
-        → CompactlyGeneratedSpace X
-    unfolding DFunLike.coe Set TopCat-carrier
-    of_IsOpen h = UCompactlyGeneratedSpace.of_IsOpen ⦃cX = cX⦄ ⦃tX = tX⦄ λ s h'. h s λ K i c t f hf.
-        h' (CompHaus.of K.carrier ⦃cX = K.coded⦄ ⦃tX = i⦄ ⦃cptX = c⦄ ⦃t2X = t⦄)
-          (record { to_fun = f; continuous_to_fun' = hf })
+-- A first-countable countably compact space is sequentially compact.
+instance pub countably_compact_space_seq_compact_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃fctX : FirstCountableTopology X⦄
+    ⦃ccX : CountablyCompactSpace X⦄
+    → SeqCompactSpace X
+countably_compact_space_seq_compact_space =
+    SeqCompactSpace.mk
+      (IsCountablyCompact.is_seq_compact CountablyCompactSpace.IsCountablyCompact-univ)
 
-    -- In a compactly generated space `X`, a set `s` is open when `f ⁻¹' s` is
-    -- open for every continuous map `f : K → X`, where `K` is compact Hausdorff.
-    pub is_open' :
-        ⦃cgX : CompactlyGeneratedSpace X⦄ {s : Set X}
-        (hs : (K : U {ℓ}) (i : TopologicalSpace K.carrier)
-          → let instance i' = i in
-            CompactSpace K.carrier
-            → T2Space K.carrier ⦃cX = K.coded⦄
-            → (f : K.carrier → X) → Continuous f
-            → IsOpen (f ⁻¹' s))
-        → IsOpen s
-    is_open' hs = UCompactlyGeneratedSpace.is_open λ S x.
-        hs ⟨ ↥₁ S.to_top ⟩ _ (CompHaus.compact_space_carrier_to_top_true {X = S})
-          (CompHaus.t2_space_carrier_to_top_true {X = S}) ⟦ x ⟧ (ContinuousMap.continuous x)
+pub mod IsCountablyCompact where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ where
+    -- In a first-countable space, a set is countably compact iff it is sequentially compact.
+    pub iff_IsSeqCompact :
+        ⦃fctE : FirstCountableTopology E⦄ {A : Set E} → IsCountablyCompact A ↔ IsSeqCompact A
+    iff_IsSeqCompact = (is_seq_compact, IsSeqCompact.is_countably_compact)
 
-    -- In a compactly generated space `X`, a set `s` is open when `s ∩ K` is open for every compact
-    -- set `K`.
-    pub is_open :
-        ⦃cgX : CompactlyGeneratedSpace X⦄ {s : Set X}
-        (hs : (K : Set X) → IsCompact K → IsOpen (s ∩ K))
-        → IsOpen s
-    is_open hs = is_open' λ K i c t f hf. rw (← Set.preimage-inter-range ⦃cα = K.coded⦄) (
-        IsOpen.preimage ⦃cX = K.coded⦄ ⦃tX = _⦄ hf
-          (hs _ (IsCompact.range ⦃cX = K.coded⦄ ⦃tX = _⦄ ⦃cptX = c⦄ hf)))
+    -- Every infinite subset of a countably compact set has an accumulation point in the set.
+    pub exists_AccPt_of_Infinite :
+        {A B : Set E} (hA : IsCountablyCompact A) (hBA : B ⊆ A) (hB : Set.Infinite B)
+        → ∃ λ (a : E). a ∈ A × AccPt a (𝓟 B)
+    unfolding Eventuallyᵖ MapClusterPtᵖ Set.Unwrapᵖ Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_AccPt_of_Infinite {B} hA hBA hB =
+        let e = Set.Infinite.nat_embedding B hB in
+        let x : ℕ → E = λ n. (⟦ e ⟧ n).0 in
+        obtain
+          (seq_ClusterPt hA x
+            (Eventually.of_forall {f = at_top} λ n. Set.Subset.unfold hBA (x n) (⟦ e ⟧ n).1))
+          λ a (haA, hac). ∣ (a, (haA,
+            AccPt.iff_ClusterPt.1 (
+              ClusterPt.mono hac (
+                le-inf {c = Filter.map (λ n. (⟦◌⟧ (Set.Infinite.nat_embedding B hB) n).0) at_top}
+                  {a = Filter.principal (Set.has_compl.compl
+                      (mathlib.Data.Set.Defs.Set.has_singleton.singleton a))}
+                  {b = 𝓟◌ B}
+                  (Tendsto.principal.1 (
+                    rw (← Nat.cofinite-eq-at_top) (
+                      Set.Finite.compl-mem-cofinite (
+                        Set.Finite.preimage
+                          (Injective.inj_on
+                            (Injective.comp Subtype.val-Injective (Embedding.injective e)))
+                          (Set.Finite.singleton a)))))
+                  (Tendsto.principal.1 (Eventually.of_forall {f = at_top} λ n. (⟦ e ⟧ n).1)))))) ∣₁
 
-    -- If the topology of `Y` is coinduced by a continuous function whose domain is compactly
-    -- generated, then so is `Y`.
-    pub of_coinduced :
-        {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃cgX : CompactlyGeneratedSpace X⦄
-        {f : X → Y} (hf : Continuous f) (ht : tY ≡ TopologicalSpace.coinduced f tX)
-        → CompactlyGeneratedSpace Y
-    of_coinduced hf ht = UCompactlyGeneratedSpace.of_coinduced hf ht
+    -- In a T₁ space, a set is countably compact if and only if every infinite subset has an
+    -- accumulation point in the set.
+    pub iff_Infinite-subset_has_AccPt : ⦃t1E : T1Space E⦄ {A : Set E}
+        → IsCountablyCompact A
+          ↔ ((B : Set E) → B ⊆ A → Set.Infinite B → ∃ λ (a : E). a ∈ A × AccPt a (𝓟 B))
+    unfolding ◌≤ᵖ◌
+    iff_Infinite-subset_has_AccPt {A} = (λ hA B. exists_AccPt_of_Infinite hA,
+        λ h. of_seq_ClusterPt λ x hx.
+          let hx = rw (← Nat.cofinite-eq-at_top) at hx in
+          rw (← Nat.cofinite-eq-at_top) (
+            by_em (Set.Finite (Set.range x))
+              (λ hf.
+                ∥∥₁_map
+                  (IsCompact.exists_MapClusterPt_of_Frequently
+                    (Set.Finite.is_compact (Set.Finite.inter_of_left hf A))
+                    (Frequently.mp (Eventually.frequently hx) (
+                      Eventually.of_forall λ n.
+                        in_all λ hn.
+                          (Set.mem-inter_iff _ _ _).1 (Set.mem-range.1 (∣ (n, refl) ∣₁), hn))))
+                  λ (a, p). (a, (((Set.mem-inter_iff _ _ _).0 p.0).1, p.1)))
+              λ hf.
+                ∥∥₁_map
+                  (h (Set.range x ∩ A) Set.inter-subset_right (
+                    Set.Infinite.inter_of_Finite-sdiff (Set.Infinite.fold hf) (
+                      Set.Finite.subset (Set.Finite.image x (Eventually.cofinite.0 hx)) (
+                        img x (λ y. ¬ᵖ (y ∈ᵖ A)) _
+                          λ y hy. let r = (Set.mem-sdiff y).0 hy in (r.0, enc r.1)))))
+                  λ (a, q). (a, (q.0,
+                    MapClusterPt.iff_Frequently.1 λ s hs. Frequently.cofinite_iff_Infinite.1 (
+                      Set.Infinite.of_image x (
+                        Set.Infinite.mono
+                          (img x (λ y. y ∈ᵖ s) (s ∩ (Set.range x ∩ A))
+                            λ y hy.
+                              let r = (Set.mem-inter_iff y _ _).0 hy in
+                              (((Set.mem-inter_iff y _ _).0 r.1).0, r.0))
+                          (Set.Infinite.of_AccPt (AccPt.nhds-inter q.1 hs))))))))
+      where
+        img : (x : ℕ → E) (q : E → Ω) (T : Set E)
+            → ((y : E) → y ∈ T → y ∈ Set.range x × El (q y))
+            → T ⊆ x '' set_of λ n. q (x n)
+        img x q T f = dec (
+            Set.Subset.fold λ y hy.
+              let r = f y hy in
+              (Set.mem-image _ _ y).1
+                (∥∥₁_map (Set.mem-range.0 r.0) λ (n, e). (n, (rw (Set.mem-of_pred-eq, e) r.1, e))))
 
-pub mod Sigma where
-  -- The sigma type associated to a family of compactly generated spaces is compactly generated.
-  instance pub compactly_generated_space {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃cgX : (i : ι) → CompactlyGeneratedSpace (X i)⦄
-      → CompactlyGeneratedSpace (Sigma X)
-  unfolding Set ◌∈ᵖ◌
-  compactly_generated_space {X} = CompactlyGeneratedSpace.of_IsClosed λ s h.
-      IsClosed.sigma_iff.1 λ j. CompactlyGeneratedSpace.is_closed' λ K.
-        let instance cK = K.coded in
-        λ ti.
-          let instance i₁ = ti in
-          λ c t2 f hf.
-            let instance i₂ = c in
-            let instance i₃ = t2 in
-            IsClosed.preimage (Continuous.ulift_up {κ, ℓ}) (
-              h ⟨ ULift {ℓ, κ} K.carrier ⟩ (ULift.topological_space {κ, ℓ})
-                (ULift.compact_space {κ, ℓ}) (ULift.t2_space {κ, ℓ})
-                (mk {β = X} j ∘ f ∘ λ a. a.lower)
-                (Continuous.comp Continuous.sigma_mk
-                  (Continuous.comp hf (Continuous.ulift_down {κ, ℓ}))))
+pub mod IsLindelof where
+  -- A countably compact Lindelöf set is compact.
+  pub is_compact {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {A : Set E} (hA : IsCountablyCompact A)
+      (hl : IsLindelof A)
+      → IsCompact A
+  is_compact {A} hA hl = IsCompact.of_finite_subcover λ ι.
+      let instance cι = ι.coded in
+      λ U hUo hAU.
+        by_em (Nonempty ι.carrier)
+          (λ h. obtain (indexed_countable_subcover ⦃neι = h⦄ hl U hUo hAU) λ f hf.
+            obtain ((IsCountablyCompact.iff_countable_OpenCover).0 hA (U ∘ f) (λ n. hUo (f n)) hf)
+              λ t ht. ∣ (Finset.image ⦃dβ = classical_eq⦄ f t,
+                simp (Finset.mem-imageᵖ, Set.i_union_exists, Set.bi_union-and',
+                    Set.i_union-i_union-eq_right)
+                  ht) ∣₁)
+          λ h.
+            let instance k = simp not-Nonempty_iff at h in
+            ∣ (∅,
+              simp (Finset.not_mem-emptyᵖ, Set.i_union_of_empty)
+                (simp Set.i_union_of_empty at hAU)) ∣₁
 
-pub from Sigma use compactly_generated_space as Sigma-compactly_generated_space
+pub mod LindelofSpace where
+  -- A countably compact Lindelöf space is compact.
+  pub compact_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃linX : LindelofSpace X⦄
+      ⦃h : CountablyCompactSpace X⦄
+      → CompactSpace X
+  compact_space ⦃linX⦄ ⦃h⦄ =
+      CompactSpace.mk (IsLindelof.is_compact h.is_countably_compact_univ' linX.is_lindelof_univ')
 
-pub mod CompactlyGeneratedSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t2X : T2Space X⦄ where
-    pub IsClosed-iff_of_t2 : ⦃cgX : CompactlyGeneratedSpace X⦄ (s : Set X)
-        → IsClosed s ↔ ((K : Set X) → IsCompact K → IsClosed (s ∩ K))
-    IsClosed-iff_of_t2 s = (λ hs K hK. IsClosed.inter hs (IsCompact.is_closed hK), is_closed)
+pub mod IsCountablyCompact where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ where
+    -- In a Hereditarily Lindelöf space, a countably compact set is compact.
+    pub is_compact :
+        ⦃hlE : HereditarilyLindelofSpace E⦄ {A : Set E} (hA : IsCountablyCompact A) → IsCompact A
+    is_compact {A} hA = IsLindelof.is_compact hA (HereditarilyLindelofSpace.is_lindelof A)
 
-    -- Let `s ⊆ X`. Suppose that `X` is Hausdorff, and that to prove that `s` is closed,
-    -- it suffices to show that for every compact set `K ⊆ X`, `s ∩ K` is closed.
-    -- Then `X` is compactly generated.
-    pub of_IsClosed_of_t2 :
-        (h : (s : Set X) → ((K : Set X) → IsCompact K → IsClosed (s ∩ K)) → IsClosed s)
-        → CompactlyGeneratedSpace X
-    of_IsClosed_of_t2 h = of_IsClosed λ s hs. h s λ K hK.
-        rw (Set.inter_comm s K, ← Subtype.image-preimage-coe K s)
-          (IsClosedMap.unfold (IsClosed.IsClosedMap-Subtype-val (IsCompact.is_closed hK)) _ (
-            hs ⟨ ↥ K ⟩ _ (IsCompact.iff_CompactSpace.0 hK) Subtype.t2_space (λ a. a.0)
-              continuous-Subtype-val))
+    -- The union of two countably compact sets is countably compact.
+    pub union : {A B : Set E} (hA : IsCountablyCompact A) (hB : IsCountablyCompact B)
+        → IsCountablyCompact (A ∪ B)
+    union hA hB = iff_countable_OpenCover'.1 λ U hUo hAU.
+        obtain (iff_countable_OpenCover'.0 hA U hUo (le_trans Set.subset-union_left hAU))
+          λ t₁ (ht₁, h₁).
+            obtain (iff_countable_OpenCover'.0 hB U hUo (le_trans Set.subset-union_right hAU))
+              λ t₂ (ht₂, h₂).
+                let h = Set.ext {b = ⋃∈ (t₁ ∪ t₂) U} λ x. iff_by (
+                  simp (Set.mem-unionᵖ, Set.mem-i_unionᵖ, exists_propᵖ, or-and_rightᵖ, exists_orᵖ)
+                    refl) in
+                ∣ (t₁ ∪ t₂, (Set.Finite.union ht₁ ht₂, rw (← h) (Set.union-subset-union h₁ h₂))) ∣₁
 
-    -- Let `s ⊆ X`. Suppose that `X` is Hausdorff, and that to prove that `s` is open,
-    -- it suffices to show that for every compact set `K ⊆ X`, `s ∩ K` is open in `K`.
-    -- Then `X` is compactly generated.
-    pub of_IsOpen_of_t2 :
-        (h : (s : Set X)
-          → ((K : Set X) → IsCompact K → IsOpen ((λ (s : ↥ K). s.0) ⁻¹' s))
-          → IsOpen s)
-        → CompactlyGeneratedSpace X
-    of_IsOpen_of_t2 h = of_IsOpen λ s hs. h s λ K hK.
-        hs ⟨ ↥ K ⟩ _ (IsCompact.iff_CompactSpace.0 hK) Subtype.t2_space (λ a. a.0)
-          continuous-Subtype-val
+pub mod Finset where
+  -- A finite union of countably compact sets is countably compact.
+  pub IsCountablyCompact-bi_union {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄
+      (s : Finset ι) {f : ι → Set E} (hf : (i : ι) → i ∈ s → IsCountablyCompact (f i))
+      → IsCountablyCompact (⋃∈ s f)
+  IsCountablyCompact-bi_union s {f} hf =
+      induction_on
+        {motive = λ s.
+          El (∀ᵖ (λ i. i ∈ᵖ s →ᵖ IsCountablyCompactᵖ (f i)) →ᵖ IsCountablyCompactᵖ (⋃∈ s f))}
+        ⦃dα = classical_eq⦄ s
+        (in_all λ _.
+          simp (not_mem-emptyᵖ, Set.i_union_of_empty, Set.i_union-empty) IsCountablyCompact.empty)
+        (λ a s _ ih.
+          simp (mem-insertᵖ, Set.i_union-i_union-eq-or_left)
+            (in_all λ h.
+              IsCountablyCompact.union (h ⬝ a ⬝ in_left in_refl)
+                (ih ⬝ in_all₂ λ i k. h ⬝ i ⬝ in_right k)))
+      ⬝ enc hf
 
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-  -- A Hausdorff and weakly locally compact space is compactly generated.
-  instance pub compactly_generated_space_of_weakly_locally_compact :
-      ⦃t2X : T2Space X⦄ ⦃wlcX : WeaklyLocallyCompactSpace X⦄ → CompactlyGeneratedSpace X
-  compactly_generated_space_of_weakly_locally_compact =
-      CompactlyGeneratedSpace.of_IsClosed_of_t2 λ s h. IsClosed.iff_forall_Filter.1 λ x F hF h2 h3.
-        obtain (exists_IsCompact-mem-nhds x) λ K p. Set.mem_of_mem-inter_left (
-          IsClosed.iff_forall_Filter.0 (h K p.0) x F hF
-            (rw (← Filter.inf-principal) (le-inf h2 (le_trans h3 (Filter.le-principal_iff.1 p.1))))
-            h3)
+pub mod Set where
+  pub mod Finite where
+    -- A finite union of countably compact sets is countably compact.
+    pub IsCountablyCompact-bi_union {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄
+        {s : Set ι} {f : ι → Set E} (hs : Finite s)
+        (hf : (i : ι) → i ∈ s → IsCountablyCompact (f i))
+        → IsCountablyCompact (⋃∈ s f)
+    IsCountablyCompact-bi_union {s} {f} hs hf =
+        let h1 : ⋃∈ s f ≡ ⋃∈ (to_finset hs) f = simp mem-to_finsetᵖ in
+        rw h1
+          (Finset.IsCountablyCompact-bi_union (to_finset hs) λ i hi. hf i ((mem-to_finset hs).0 hi))
 
-  -- Every compactly generated space is a compactly coherent space.
-  pub to_compactly_coherent_space : ⦃cgX : CompactlyGeneratedSpace X⦄ → CompactlyCoherentSpace X
-  to_compactly_coherent_space =
-      CompactlyCoherentSpace.of_IsOpen_forall_CompactSpace
-        λ s h. CompactlyGeneratedSpace.is_open' λ K i c t. h K i c
+    -- A finite union of countably compact sets is countably compact.
+    pub IsCountablyCompact-s_union {ℓ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {S : Set (Set E)} (hf : Finite S)
+        (hc : (s : Set E) → s ∈ S → IsCountablyCompact s)
+        → IsCountablyCompact (⋃₀ S)
+    IsCountablyCompact-s_union hf hc = rw s_union-eq-bi_union (IsCountablyCompact-bi_union hf hc)
 
-  -- A compactly coherent space that is Hausdorff is compactly generated.
-  instance pub of_compactly_coherent_space_of_t2 :
-      ⦃t2X : T2Space X⦄ ⦃ccX : CompactlyCoherentSpace X⦄ → CompactlyGeneratedSpace X
-  of_compactly_coherent_space_of_t2 = CompactlyGeneratedSpace.of_IsClosed_of_t2 λ s hs.
-      (CompactlyCoherentSpace.IsClosed-iff s).1
-        λ K hK. rw (← Subtype.preimage-coe-inter_self K s) (IsClosed.preimage-val (hs K hK))
+pub mod IsCountablyCompact where
+  -- A finite union of countably compact sets is countably compact.
+  pub i_union {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      ⦃finι : Finite ι⦄ {f : ι → Set E} (h : (i : ι) → IsCountablyCompact (f i))
+      → IsCountablyCompact (⋃ f)
+  unfolding Set.i_union Set.s_union i_sup
+  i_union {f} h =
+      Set.Finite.IsCountablyCompact-s_union (Set.Finite.range f) (Set.forall_mem-range.1 h)
 
 -- ── rulesets
-pub ruleset unmarked = (Sum.u_compactly_generated_space, to_compactly_coherent_space)
+pub ruleset unmarked = (seq_compact_space_countably_compact_space)

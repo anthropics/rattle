@@ -1,147 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Triples for single instructions and for operands.
-
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-use Rattle.exprc.crate.proofs.Machine.Rules
-from Rattle.exprc.crate.proofs.Machine.Rules use Chains, Runs, chain, later, triple
+-- The tasks for an expression's parts do the task for the whole.
+from Prim.Native.Nat use ◌+◌, ◌^◌
+from Rattle.exprc.crate.proofs.Evaluate.Rules use loads, then_apply, then_combine
 use Rattle.exprc.specs.Assembler as x86
-from Rattle.exprc.specs.Assembler use AluOp, Encodes, Gpr
-from Rattle.exprc.specs.Machine use
-    Code, Computes, Process, SetsRax, Setting, State, U64, pointer, rax, rcx, slot
-from X86.Arith.Scalar use AluOp-apply
-use X86.Base.Table
-from X86.Init use ~~~◌
-from X86.State.Control use Flags
-from X86.State.Regs use eqGpr
-use X86.Std.BitVec
-from native.List use length, length-append
-from std.List use List, append_assoc, ◌++◌, ◌∷◌
+from Rattle.exprc.specs.Assembler use Encodes, Gpr, Instr
+from Rattle.exprc.specs.Evaluate use Does, DoesAll, Task, turns
+from Rattle.exprc.specs.Machine use Code, SetsRax, rax, rcx
+from Rattle.exprc.specs.Twins use BinOp-eval, UnOp-eval
+from Rattle.exprc.types use
+    Bin, Const, Emit, Un, Visit, expr-BinOp as BinOp, expr-Expr as Expr, expr-UnOp as UnOp
+from RattleIntegers.Integer use modulo, ℤ
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev Sets : (result : State → U64) (before after : State) → Type 0
-Sets result before after =
-    (rax after ≡ result before) × (after.stack ≡ before.stack) × (after.trace ≡ before.trace)
+pub turns-append : (first rest : List Task) → turns (first ++ rest) ≡ turns first + turns rest
+turns-append [] _ = omega
+turns-append (Visit _ ∷ first) rest = omega (turns-append first rest)
+turns-append (Emit _ ∷ first) rest = omega (turns-append first rest)
 
-mod _ (code : Code) (depth : ℕ) (result : State → U64) where
-  from : SetsRax code depth result → Chains (λ _. Unit {0}) code depth (Sets result)
-  from = chain _ code depth (Sets result)
+pub one_more : (tasks : List Task) (task : Task) (code later : Code)
+    → Does code task
+    → DoesAll later tasks
+    → DoesAll (code ++ later) (tasks ++ [ task ])
+one_more [] task code later does none = ([], code, ap (code ++◌) none ∙ append-nil code, refl, does)
+one_more (_ ∷ tasks) task code later does (first, last, is, sooner, final) = (code ++ first, last,
+    ap (code ++◌) is ∙ sym (append_assoc code first last),
+    one_more tasks task code first does sooner, final)
 
-  to : Chains (λ _. Unit {0}) code depth (Sets result) → SetsRax code depth result
-  to = triple _ code depth (Sets result)
+pub replace : (tasks parts : List Task) (whole : Task)
+    → ((code : Code) → DoesAll code parts → Does code whole)
+    → (code : Code) → DoesAll code (tasks ++ parts)
+    → DoesAll code (tasks ++ [ whole ])
+replace [] _ _ enough code does = ([], code, refl, refl, enough code does)
+replace (_ ∷ tasks) parts whole enough _ (first, last, is, sooner, final) =
+    (first, last, is, replace tasks parts whole enough first sooner, final)
 
-mod _ where
-  unfolding Table.get Table.set
+pub for_const : (n : ℤ) (code : Code)
+    → DoesAll code [ Emit (x86.mov_imm Gpr.rax (modulo n (2 ^ 64))) ]
+    → Does code (Visit (Const n))
+for_const n code (_, load, is, none, encodes) =
+    subst (λ it. Does it (Visit (Const n))) (sym (is ∙ ap (◌++ load) none)) (loads load _ encodes)
 
-  sets_rax : (code : Code) (depth : ℕ) (result : State → U64)
-      → ((p : Setting) (Goal : Process → Type 0) (rest : Code) (s : State) (f : Flags)
-          → ((f' : Flags)
-              → Runs p Goal rest (Table.set s.registers Gpr.rax (result s)) f' s.stack s.trace)
-          → Runs p Goal (code ++ rest) s.registers f s.stack s.trace)
-      → SetsRax code depth result
-  sets_rax code depth result rule = to code depth result λ p Goal rest s _ _ k here f.
-      rule p Goal rest s f (
-        k (record s { registers = Table.set s.registers Gpr.rax (result s); at_top = s.at_top })
-          (refl, refl, refl) (later p code rest here))
+pub for_un : (op : UnOp) (e : Expr) (instr : Instr)
+    → ((code : Code) → Encodes code instr → SetsRax code 0 λ s. UnOp-eval op (rax s))
+    → (code : Code) → DoesAll code [ Emit instr, Visit e ]
+    → Does code (Visit (Un op e))
+for_un op e instr means code (_, apply, is₁, (_, operand, is₂, none, evaluates), encodes) =
+    let parts : code ≡ operand ++ apply = rw (is₁, is₂, none) in
+    subst (λ it. Does it (Visit (Un op e))) (sym parts)
+      (then_apply operand apply _ (UnOp-eval op) evaluates (means apply encodes))
 
-  pub loads :
-      (code : Code) (bits : ℕ) → Encodes code (x86.mov_imm Gpr.rax bits) → Computes code (slot bits)
-  loads code bits is = sets_rax code (length code) _ λ _ _ _ _ _. Rules.mov_imm _ _ is
-
-  pub negates :
-      (code : Code) → Encodes code (x86.neg Gpr.rax) → SetsRax code 0 λ s. BitVec.neg (rax s)
-  negates code is = sets_rax code 0 _ λ _ _ _ _ _. Rules.neg _ is
-
-  pub inverts : (code : Code) → Encodes code (x86.not Gpr.rax) → SetsRax code 0 λ s. ~~~ rax s
-  inverts code is = sets_rax code 0 _ λ _ _ _ _ _. Rules.not _ is
-
-  pub combines : (op : AluOp) (code : Code)
-      → Encodes code (x86.alu op Gpr.rax Gpr.rcx)
-      → SetsRax code 0 λ s. AluOp-apply (rax s) (rcx s) op
-  combines op code is = sets_rax code 0 _ λ _ _ _ _ _. Rules.alu _ _ _ is
-
-  pub multiplies : (code : Code)
-      → Encodes code (x86.imul Gpr.rax Gpr.rcx)
-      → SetsRax code 0 λ s. BitVec.mul (rax s) (rcx s)
-  multiplies code is = sets_rax code 0 _ λ _ _ _ _ _. Rules.imul _ _ is
-
-  saves : (code : Code)
-      → Encodes code (x86.push Gpr.rax)
-      → Chains
-          (λ _. Unit {0})
-          code 1
-          λ before after. (after.stack ≡ rax before ∷ before.stack) × (after.trace ≡ before.trace)
-  saves code is p Goal rest s _ room k here f = Rules.push _ is s.at_top omega (
-      k
-        (record s {
-          registers = Table.set s.registers Gpr.rsp (pointer (rax s ∷ s.stack));
-          stack = rax s ∷ s.stack;
-          at_top = refl;
-        })
-        (refl, refl) (later p code rest here) f)
-
-  restores : (code : Code) (top : U64) (below : List U64)
-      → Encodes code (x86.pop Gpr.rcx)
-      → Chains
-          (λ before. before.stack ≡ top ∷ below)
-          code 0
-          λ before after.
-            (rax after ≡ rax before)
-            × (rcx after ≡ top)
-            × (after.stack ≡ below)
-            × (after.trace ≡ before.trace)
-  restores code top below is p Goal rest s held _ k here f =
-      subst (λ stack. Runs p Goal (code ++ rest) s.registers f stack s.trace) (sym held)
-        (Rules.pop _ top is (s.at_top ∙ ap pointer held) (
-          k
-            (record s {
-              registers = Table.set (Table.set s.registers Gpr.rsp (pointer below)) Gpr.rcx top;
-              stack = below;
-              at_top = refl;
-            })
-            (refl, refl, refl, refl) (later p code rest here) f))
-
--- ---- Operands
-
-pub then_apply : (operand apply : Code) (x : U64) (op : U64 → U64)
-    → Computes operand x
-    → SetsRax apply 0 (λ s. op (rax s))
-    → Computes (operand ++ apply) (op x)
-then_apply operand apply x op first second =
-    to (operand ++ apply) (length (operand ++ apply)) (λ _. op x)
-      λ p Goal rest s _ room k. rw append_assoc (
-        from operand _ (λ _. x) first p Goal (apply ++ rest) s tt
-          (omega (length-append operand apply))
-          λ s₁ (got, kept, quiet).
-            from apply 0 (λ s. op (rax s)) second p Goal rest s₁ tt (omega (ap length kept))
-              λ s₂ (got', kept', quiet'). k s₂ (got' ∙ ap op got, kept' ∙ kept, quiet' ∙ quiet))
-
-pub then_combine : (right push left pop apply : Code) (x y : U64) (op : U64 → U64 → U64)
-    → Computes right y
-    → Encodes push (x86.push Gpr.rax)
-    → Computes left x
-    → Encodes pop (x86.pop Gpr.rcx)
-    → SetsRax apply 0 (λ s. op (rax s) (rcx s))
-    → Computes (right ++ push ++ left ++ pop ++ apply) (op x y)
-then_combine right push left pop apply x y op second pushes first pops applies =
-    let code = right ++ push ++ left ++ pop ++ apply in
-    to code (length code) (λ _. op x y)
-      λ p Goal rest s _ all k.
-        let room : length s.stack + length left + length right + 1 ≤ length p.file =
-          omega only (simp length-append at all, pushes.size) in
-        simp append_assoc (
-          from right _ (λ _. y) second p Goal _ s tt omega
-            λ s₁ (got₁, kept₁, quiet₁).
-              saves push pushes p Goal _ s₁ tt (omega (ap length kept₁)) λ s₂ (kept₂, quiet₂).
-                let held : s₂.stack ≡ y ∷ s.stack = kept₂ ∙ λ i. got₁ i ∷ kept₁ i in
-                from left _ (λ _. x) first p Goal _ s₂ tt (omega (ap length held))
-                  λ s₃ (got₃, kept₃, quiet₃).
-                    restores pop y s.stack pops p Goal _ s₃ (kept₃ ∙ held)
-                      (omega (ap length (kept₃ ∙ held)))
-                      λ s₄ (got₄, other, kept₄, quiet₄).
-                        from apply 0 (λ s. op (rax s) (rcx s)) applies p Goal rest s₄ tt
-                          (omega (ap length kept₄))
-                          λ s₅ (got₅, kept₅, quiet₅).
-                            k s₅ (got₅ ∙ λ i. op ((got₄ ∙ got₃) i) (other i), kept₅ ∙ kept₄,
-                              quiet₅ ∙ quiet₄ ∙ quiet₃ ∙ quiet₂ ∙ quiet₁))
+pub for_bin : (op : BinOp) (left right : Expr) (instr : Instr)
+    → ((code : Code) → Encodes code instr → SetsRax code 0 λ s. BinOp-eval op (rax s) (rcx s))
+    → (code : Code)
+    → DoesAll code
+        [ Emit instr, Emit (x86.pop Gpr.rcx), Visit left, Emit (x86.push Gpr.rax), Visit right ]
+    → Does code (Visit (Bin op left right))
+for_bin op left right instr means code (_, apply, is₁,
+        (_, pop, is₂, (_, l, is₃, (_, push, is₄, (_, r, is₅, none, second), pushes), first), pops),
+        encodes) =
+    let parts : code ≡ r ++ push ++ l ++ pop ++ apply = rw (is₁, is₂, is₃, is₄, is₅, none) in
+    subst (λ it. Does it (Visit (Bin op left right))) (sym parts)
+      (then_combine r push l pop apply _ _ (BinOp-eval op) second pushes first pops
+        (means apply encodes))

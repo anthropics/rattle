@@ -1,20 +1,17 @@
-calculator-whole: true
-calculator-apart: true
-ledger-whole: true
-ledger-apart: true
-pipeline-whole: true
-pipeline-apart: true
-routes-whole: true
-routes-apart: true
-returns-0-whole: true
-returns-1-whole: true
-returns-2-whole: true
-returns-3-whole: true
-returns-4-whole: true
-returns-5-whole: true
-returns-6-whole: true
-returns-7-whole: true
-blank-whole: true
-blank-apart: true
-blank-separate: true
-blank falls back: true
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_binary")
+
+# Not proved, so run it only in a sandbox.
+# `runs` has each executable's input, and what it has to print and return.
+rattle_binary(
+    name = "library_runs",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/build/tests/executables/corpus:program_corpus",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

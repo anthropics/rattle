@@ -1,25 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A sketch of accept/clauses/ARecursiveCallsTypeIsSeenThroughWhileAKeptColumnWaits: the blank `m` is a hole, and `.0` is taken of the call.
+-- A sketch: a kept tuple after a kept proof is projected while the blank `b`, a hole, is open.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data Eq : ℕ → ℕ → Type 0 where
+  rfl : (k : ℕ) → Eq k k
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
 
-data W (n : ℕ) : Type 0 where
-  wc : W n
+-- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
+abbrev idw : ℕ → ℕ → ℕ
+idw zero x = x
+idw (suc b) x = x
 
-abbrev R : (n : ℕ) → W n → Type 0
-R n wc = ℕ × ℕ
+abbrev T : (k l : ℕ) → Eq k l → Type 0
+T k l (rfl _) = ℕ × ℕ
 
-abbrev f : (n : ℕ) → (w : W n) → R n w → ℕ → R n w
-f zero w d k = d
-f (suc a) w d zero = d
-f (suc a) w d (suc k) = let m : ℕ = ? in let r : ℕ = (f (sel m a) wc (suc zero, zero) k).0 in d
+abbrev f : (n : ℕ) → (y : ℕ) → (p : Eq (suc y) n) → T (suc y) n p → ℕ → ℕ
+f n y (rfl _) (u, v) zero = y
+f n y (rfl _) (u, v) (suc m) = let b : ℕ = ? in let w : ℕ × ℕ = (u, v) in let r : ℕ = f n (idw b y) (rfl _) w m in r

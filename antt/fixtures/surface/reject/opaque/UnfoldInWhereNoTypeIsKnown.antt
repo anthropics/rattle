@@ -1,8 +1,7 @@
--- expect: reject [CannotInfer] x
--- message: no type is known for this `unfold … in`
+-- expect: reject [BoundaryMismatch] wrong
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15: the form is checked, never inferred.
+-- docs/elaborator/s4 §4.15: the boundary that is carried to the form is compared with what follows `in`, where `◌+◌` unfolds.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,5 +21,5 @@ suc m + n = suc (m + n)
 data D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
-x : ℕ
-x = let y = unfold ◌+◌ in zero in y
+wrong : suc zero ≡ zero
+wrong = λ i. unfold ◌+◌ in (zero + suc zero)

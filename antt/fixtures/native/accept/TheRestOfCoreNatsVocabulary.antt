@@ -1,48 +1,35 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The `nat` extension's module has the numbers, operations and types of `std.Nat`.
--- `min` and `max` are native: the extension
--- answers at numerals, and the three clauses of each are lemmas for anything else. `pred` peels one layer.
-use Prim.Native.Nat.max
-use Prim.Native.Nat.min
-from Prim.Native.Nat use ℕ, zero, suc, one, two, three, pred, min, max, ◌*◌, ◌<◌, ◌∣◌, Fin, zero-le, suc-le-suc
+-- Where the result type names the matched value, or the match is an `elim`
+-- expression that is not in tail position, an index equation between two equal numerals is still taken apart a layer at a time, and
+-- at a large numeral the step limit stops it. The refusal names two ways round. Both state no equation, and cost the same at every
+-- numeral. These are they, at 10^12.
+from Prim.Native.Nat use ℕ, zero, suc
 
-abbrev names : Id ℕ (suc three) 4
-names = refl
+data T : ℕ → Type 0 where
+  c : T 1000000000000
+  d : {n : ℕ} → T n → T (suc n)
 
-abbrev smaller : Id ℕ (min 123456789012345678901234567890 98765432109876543210) 98765432109876543210
-smaller = refl
+-- an `elim` expression with its motive written: the eliminator itself. The fields come at their constructors' own indices (`y : T n` for
+-- an `n` of which nothing is known), and every constructor has its case
+abbrev written : T 1000000000000 → ℕ
+written x = suc (elim x as (λ k t. ℕ) [ c ↦ 1 | d y ↦ 2 ])
 
-abbrev larger : Id ℕ (max 123456789012345678901234567890 98765432109876543210) 123456789012345678901234567890
-larger = refl
+abbrev written-c : Id ℕ (written c) 2
+written-c = refl
 
-abbrev before : Id ℕ (pred 123456789012345678901234567890) 123456789012345678901234567889
-before = refl
+-- a match at a variable index, in a helper that takes the index as an argument of its own. Its result type may name the value
+abbrev P : {n : ℕ} → T n → Type 0
+P c = ℕ
+P (d y) = ℕ
 
-abbrev before-zero : Id ℕ (pred 0) 0
-before-zero = refl
+abbrev helper : {n : ℕ} → (x : T n) → P x
+helper c = 1
+helper (d y) = 2
 
--- the clauses, at variables
-abbrev min-zero : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min zero m | i = 1 ↦ zero ]
-min-zero m = min.zero m
+abbrev wanted : (x : T 1000000000000) → P x
+wanted x = helper x
 
-abbrev max-zero : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ max zero m | i = 1 ↦ m ]
-max-zero m = max.zero m
-
-abbrev min-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min (suc n) (suc m) | i = 1 ↦ suc (min n m) ]
-min-suc n m = min.suc-suc n m
-
-abbrev max-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ max (suc n) (suc m) | i = 1 ↦ suc (max n m) ]
-max-suc n m = max.suc-suc n m
-
--- a numeral beside a variable: the lemma meets the numeral as the constructor term that it abbreviates
-abbrev min-two : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min 2 (suc (suc m)) | i = 1 ↦ suc (min 1 (suc m)) ]
-min-two m = min.suc-suc 1 (suc m)
-
--- divisibility and the numbers below a bound
-abbrev three-divides : 3 ∣ 369369369369369369369
-three-divides = ∣ (123123123123123123123, λ i. 369369369369369369369) ∣₁
-
-abbrev below : Fin 2
-below = (1, suc-le-suc (suc-le-suc zero-le))
+abbrev wanted-c : Id ℕ (wanted c) 1
+wanted-c = refl

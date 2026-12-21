@@ -1,8 +1,6 @@
--- expect: reject [Parse]
+-- expect: reject [UnboundName] p
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A tab stands after the colon of the first line. White space is the space and the newline, in
--- the core format as in the surface language.
-
-A :	Type 1
-A = Type 0
+-- source: docs/listing.md ("Names"): the hidden dimension of a path type's endpoints answers to no name
+p : (A : Type 0) → Type 0
+p = λ A. Path A "" ""

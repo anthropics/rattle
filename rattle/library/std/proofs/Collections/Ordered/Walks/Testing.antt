@@ -1,378 +1,333 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Testing a map's entries in turn, and removing the one that passes.
-from RattleGenerated.Prelude use ThisTarget
-mod Testing {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Auto use auto
+-- Where a node is in its map, as a way down finds it.
+mod Under {𝓁} where
+from Prim.Native.Nat use bit_or, min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Sequences.Slice use HasAt, between
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use both_parts, drop_at, is_nil
-from Rattle.std.crate.proofs.Collections.Ordered.Raw {𝓁} use rising, same_name, same_place
+from Rattle.std.crate.proofs.Collections.Ordered.Counts {𝓁} use child_of, full_child, opened
+from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use not_past
+from Rattle.std.crate.proofs.Collections.Ordered.Parts {𝓁} use in_leaf
+from Rattle.std.crate.proofs.Collections.Ordered.Places.Digits {𝓁} use at_top, one_lower, with_lower
+from Rattle.std.crate.proofs.Collections.Ordered.Places.Naming {𝓁} use
+    ends_here, from_start, one_down
+from Rattle.std.crate.proofs.Collections.Ordered.Raw {𝓁} use first_place, rising, root_place
+from Rattle.std.crate.proofs.Collections.Ordered.Walks.Gaps {𝓁} use
+    child_at, child_occurs, in_a_leaf, index_above, index_below, index_fits, is_child, leaf_place,
+    next_offset, offset, one_more_unit, own_occurs, place_first, place_fits, place_last, ranked_in,
+    stepped, totals_before, whole_length
 from Rattle.std.crate.proofs.Collections.Ordered.Walks.Runs {𝓁} use
-    between_none, between_parts, in_three, is_between, takes_front
-from Rattle.std.specs.Collections.BTree use put
-from Rattle.std.specs.Collections.Entries use TakesAt
-from Rattle.std.specs.Collections.Extracting use Fails, Finds, TakesFrom, Tester
-from Rattle.std.specs.Collections.Nodes.Edges use LendsRun, map_of
-from Rattle.std.specs.Collections.RawTree use RawMap, Tested, Tests, place
-from RattleOwnership.References use MutValue, RefValue
-from native.List use drop, length, length-append, lengths, set, take, take-take
-from std.Bool use Bool, false, true
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
+    also_occurs, between_in, between_none, first_within, has_at, occurs_in, one_between
+from Rattle.std.specs.Collections.Nodes use Node, node, shape_of, with_digit
+from Rattle.std.specs.Collections.Nodes.Balance use IsBalanced, IsTree
+from Rattle.std.specs.Collections.Nodes.Edges use IsLeafOf, IsUnder, StartsIn
+from Rattle.std.specs.Collections.Nodes.Gaps use Occurs, index_in, place_in
+from Rattle.std.specs.Collections.Nodes.Places use Reaches, before
+from Rattle.std.specs.Collections.RawTree use IsAt, RawMap, place, within
+from native.Bits use two-pow-pos, zero-bit_or
+from native.Bool use ltb
+from native.List use length
+from native.Nat use add-mul
+from std.Bool use cond
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  same_parts : (front back one other : List A)
-      → front ++ back ≡ one ++ other
-      → length front ≡ length one
-      → (front ≡ one) × (back ≡ other)
-  same_parts front back one other same count =
-      grind only (same, takes_front front back _ refl, takes_front one other _ count)
+pub at_root : {K V : Type 0} (map : RawMap K V) (root : Node K V) (len : ℕ) {digits shift : ℕ}
+    → map ≡ record { entries = root.all; len = len; rank = root.rank; shape = shape_of root }
+    → IsTree (shape_of root)
+    → digits ≡ 0
+    → shift ≡ 57
+    → IsUnder map root digits shift × (place map digits ≡ 0)
+at_root {K} {V} map root len is (height, low, narrow, balanced, _) empty top =
+    let first = first_place map in
+    let under : IsUnder map root 0 57 = record {
+      height = height;
+      spare = 9 - height;
+      fits = (omega only low, omega, omega);
+      aligned = λ low _. grind only (zero-bit_or low);
+      narrow = narrow;
+      balanced = balanced;
+      occurs = ([], [], grind only (is, append-nil root.all), sym first);
+      reaches = rw (first, ap (λ (it : RawMap K V). it.shape) is) (from_start (shape_of root) height low refl refl);
+      places = λ low _. grind only (first, root_place map root len is low);
+      ranks = λ _ _. grind only (first, is);
+    } in
+    rw (empty, top) (under, first)
 
-  put_before : (first : Option A) (front back : List A) → put first (front ++ back) ≡ put first front ++ back
-  put_before none _ _ = refl
-  put_before (some _) _ _ = refl
+mod _ {K V : Type 0} {map : RawMap K V} {tree : Node K V} {digits shift : ℕ}
+    (under : IsUnder map tree digits shift) where
+  pub at_last : (gap : ℕ) → gap + 1 ≡ digits + 64 * 2 ^ shift → place map gap ≡ place map digits + length tree.all
+  at_last gap is =
+      let any = two-pow-pos shift in
+      let sum : digits + (gap - digits) ≡ gap = omega only (is, any) in
+      grind only (sum, under.places (gap - digits) (omega only (is, any)),
+        place_last tree shift (gap - digits) (omega only is))
 
-  in_range : {all : List A} (before part later : List A) (from to : ℕ)
-      → all ≡ before ++ (part ++ later)
-      → length before ≡ from
-      → from + length part ≤ to
-      → let rest = between all (from + length part) to in
-        (before ≡ take from all) × (between all from to ≡ part ++ rest) × (later ≡ rest ++ drop to all)
-  in_range {all} before part later from to is starts fits =
-      let past = from + length part in
-      let cut = is_between before part later from past (sym starts) refl in
-      (grind only (is, takes_front before (part ++ later) from (sym starts)),
-        grind only (is, cut, between_parts all from past to omega fits),
-        (same_parts (take past all) later (take past all) _
-          (grind only (is, cut, both_parts all past, in_three all past to fits)) refl).1)
+  -- The gap may be outside the tree.
+  pub clamped : (gap : ℕ)
+      → place_in (shape_of tree) shift (gap - digits) ≡ min (place map gap - place map digits) (length tree.all)
+  clamped gap =
+      let final = digits + 64 * 2 ^ shift - 1 in
+      let is : final + 1 ≡ digits + 64 * 2 ^ shift = omega only (two-pow-pos shift) in
+      let sum : digits ≤ gap → digits + (gap - digits) ≡ gap = λ order. omega only order in
+      grind only (is, sum, under.places (gap - digits), place_first (shape_of tree) shift, at_last final is,
+        place_last tree shift (gap - digits), place_fits tree shift (gap - digits), rising map gap digits,
+        rising map final gap)
 
-  set_parts : (list : List A) (i : ℕ) (old new : A)
-      → HasAt list i old
-      → (list ≡ take i list ++ old ∷ drop (suc i) list) × (set list i new ≡ take i list ++ new ∷ drop (suc i) list)
-        × (length (take i list) ≡ i)
-  set_parts [] _ _ _ at = absurd (grind only at)
-  set_parts (_ ∷ _) zero _ _ at = grind only at
-  set_parts (_ ∷ rest) (suc i) old new at = grind only (set_parts rest i old new at)
+mod _ {K V : Type 0} {map : RawMap K V} {tree : Node K V} {digits shift : ℕ}
+    (under : IsUnder map tree digits shift) (entries : List (K × V)) (children : List (Node K V))
+    (is : tree ≡ node entries children) where
+  pub is_inner : 0 < length children → 6 ≤ shift × (length children ≡ length entries + 1)
+  is_inner any = by_height under.height under.fits.0 under.balanced
+    where
+      by_height : (height : ℕ) → 6 * height ≤ shift → IsBalanced height (shape_of tree)
+          → 6 ≤ shift × (length children ≡ length entries + 1)
+      by_height zero _ leaf = absurd (grind only (any, leaf.0, opened tree entries children is))
+      by_height (suc _) room inner = (omega only room, grind only (inner.0.0, opened tree entries children is))
 
-takes_middle : {K V : Type 0} (front back : List (K × V)) (entry : K × V) {old new : List (K × V)} {index : ℕ}
-    (taken : K × V)
-    → TakesAt old new index taken
-    → (old ≡ front ++ entry ∷ back) × (index ≡ length front)
-    → (taken ≡ entry) × (new ≡ front ++ back)
-takes_middle front back entry {old = old} {index = index} taken takes (was, count) =
-    grind only (was, takes.1, takes_front front (entry ∷ back) index count, drop_at old index taken takes.0)
+  pub has_room : length entries ≤ 63 × (0 < length children → 6 ≤ shift)
+  has_room = (omega only (under.narrow, (opened tree entries children is).0), λ any. (is_inner any).0)
 
-mod _ {Test K V : Type 0} (gives : Tester {𝓁} Test K V) where
-  fails_more : (test last after : Test) (failed kept more others : List (K × V))
-      → Fails gives test failed kept last
-      → Fails gives last more others after
-      → Fails gives test (failed ++ more) (kept ++ others) after
-  fails_more _ _ _ [] _ _ _ empty fails = rw (empty.lower.0, ← empty.lower.1) fails
-  fails_more _ last after (_ ∷ rest) _ more others (value, next, later, first, earlier, is) fails =
-      (value, next, later ++ others, first, fails_more next last after rest later more others earlier fails,
-        ap (λ it. it ++ others) is)
+  pub digit_is : (i : ℕ) → i ≤ length entries
+      → i < 64 × i * 2 ^ shift + 2 ^ shift ≤ 64 * 2 ^ shift × (with_digit digits shift i ≡ digits + i * 2 ^ shift)
+  digit_is i inside =
+      let small : i < 64 = omega only (inside, has_room.0) in
+      let fits = one_more_unit (2 ^ shift) i 64 small in
+      (small, fits, under.aligned (i * 2 ^ shift) (omega only (fits, two-pow-pos shift)))
 
-  as_many : (test after : Test) (failed kept : List (K × V))
-      → Fails gives test failed kept after
-      → length failed ≡ length kept
-  as_many _ _ [] _ empty = sym (ap length empty.lower.0)
-  as_many _ after (_ ∷ rest) _ (_, next, later, _, others, is) = grind only (is, as_many next after rest later others)
+  in_child : (i low : ℕ) → i ≤ length entries → low < 2 ^ shift
+      → place map (digits + (i * 2 ^ shift + low))
+        ≡ place map digits + offset i children + place_in (shape_of (child_at i children)) (shift - 6) low
+  in_child i low inside small =
+      let gap = i * 2 ^ shift + low in
+      let index : i ≡ index_in (length entries) shift gap =
+        omega only ((index_above (length entries) shift gap i).1 inside omega,
+          (index_below (length entries) shift gap i).1 (omega only small)) in
+      let rest : gap - i * 2 ^ shift ≡ low = omega only in
+      omega only (under.places gap (omega only (small, (digit_is i inside).1)),
+        stepped entries children is shift gap i has_room index,
+        ap (place_in (shape_of (child_at i children)) (shift - 6)) rest)
 
-  finds_later : (test last after : Test) (failed kept more others : List (K × V)) (passed : Option (K × V))
-      → Fails gives test failed kept last
-      → Finds gives last more others passed [] after
-      → Finds gives test (failed ++ more) (kept ++ others) passed [] after
-  finds_later test last after failed kept more others none fails finds =
-      (fails_more test last after failed kept more others fails finds.0, refl)
-  finds_later test last _ failed kept _ others (some _) fails (also, was, latest, parts, more, passes) =
-      (failed ++ also, was, latest, grind only (parts, append_assoc),
-        fails_more test last latest failed kept also others fails more, passes)
+  pub at_digit : (i : ℕ) → i ≤ length entries
+      → place map (with_digit digits shift i) ≡ place map digits + offset i children
+  at_digit i inside =
+      let sum : with_digit digits shift i ≡ digits + (i * 2 ^ shift + 0) = omega only (digit_is i inside).2 in
+      omega only (ap (place map) sum, in_child i 0 inside (two-pow-pos shift),
+        place_first (shape_of (child_at i children)) (shift - 6))
 
-  finds_among : (test after : Test) (tested kept rest : List (K × V)) (passed : Option (K × V))
-      → Finds gives test tested kept passed [] after
-      → (length tested ≡ length kept + length (put passed []))
-        × ((passed ≡ none → rest ≡ []) → Finds gives test (tested ++ rest) kept passed rest after)
-  finds_among test after tested kept _ none (fails, _) =
-      (omega only (as_many test after tested kept fails), λ empty. rw (empty refl, append-nil tested) (fails, refl))
-  finds_among test _ _ kept _ (some _) (failed, was, last, parts, fails, passes) =
-      (grind only (parts, lengths, as_many test last failed kept fails),
-        λ _. (failed, was, last, grind only (parts, append_assoc), fails, passes))
+  pub names_own : (i : ℕ) → i < length entries
+      → IsAt map (with_digit digits shift (i + 1)) (place map digits + (offset (i + 1) children - 1))
+  names_own i inside =
+      let made = opened tree entries children is in
+      ends_here {levels = under.height + under.spare} (i + 1) under.fits.1 (omega only (inside, has_room.0))
+        under.reaches _ omega (omega only (inside, made.0))
+        (grind only (made, totals_before children (i + 1)))
 
-  tests_none : (list : List (K × V)) (start : ℕ) (test : Test)
-      → start ≤ length list
-      → Tests gives list list start start test none test
-  tests_none list start _ inside =
-      let counted : length (take start list) ≡ start = grind only (inside, lengths) in
-      let whole : list ≡ take start list ++ drop start list = grind only (both_parts list start) in
-      (take start list, drop start list,
-        record {
-          before = take start list; tested = []; kept = []; parts = (whole, sym (append-nil _), counted);
-          finds = (record { lower = (refl, refl) }, refl);
+  ranks_child : (i low : ℕ) → i ≤ length entries → low < 2 ^ shift
+      → let child = child_at i children in
+        min (map.rank (digits + (i * 2 ^ shift + low))) (length map.entries)
+        ≡ place map digits + offset i children + min (child.rank (low * 2 ^ (57 - shift) * 64)) (length child.all)
+  ranks_child i low inside small =
+      grind only (is, inside, at_top shift i low under.fits.1 small,
+        under.ranks (i * 2 ^ shift + low) (omega only (small, (digit_is i inside).1)),
+        ranked_in entries children i (low * 2 ^ (57 - shift) * 64))
+
+  -- It takes what `to_child` ensures.
+  pub goes_under : (i next lower : ℕ)
+      → i ≤ length entries × 0 < length children
+      → (shift ≤ 57 → i < 64 → next ≡ with_digit digits shift i)
+      → lower + 6 ≡ shift
+      → IsUnder map (child_at i children) next lower
+        × (place map next ≡ place map digits + offset i children)
+        × (next ≡ digits + i * 2 ^ shift) × (64 * 2 ^ lower ≡ 2 ^ shift)
+  goes_under i next lower (inside, any) longer down =
+      let (room, top, fits) = under.fits in
+      let (small, within, sum) = digit_is i inside in
+      let (child, has) = has_at children i (omega only (inside, (is_inner any).1)) in
+      let (height, above, full) = full_child under.height tree entries children i child is under.balanced has in
+      let same = is_child children i child has in
+      let made = opened tree entries children is in
+      let digit = longer top small in
+      let unit : 64 * 2 ^ lower ≡ 2 ^ shift = omega only (one_lower shift lower 0 top down).0 in
+      let placed = ap (place map) digit ∙ at_digit i inside in
+      let gap : (low : ℕ) → next + low ≡ digits + (i * 2 ^ shift + low) = λ _. omega only (digit, sum) in
+      let less : shift - 6 ≡ lower = omega only down in
+      let earlier : place map next ≡ place map digits + before i (shape_of tree) + i =
+        grind only (placed, made, totals_before children i) in
+      let reaches : Reaches map.shape (shape_of child) (suc (height + under.spare)) next lower (place map next) =
+        rw (earlier, digit) (
+          one_down under.height height under.spare i above top (omega only small) under.reaches (shape_of child) lower
+            (omega only (inside, made.0)) (child_of tree entries children i child is has) down) in
+      (record {
+          height = height;
+          spare = under.spare;
+          fits = (omega only (room, above, down), omega only (top, down), omega only (fits, within, sum, digit, unit));
+          aligned = λ low below.
+              ap (λ (it : ℕ). bit_or it low) digit
+              ∙ with_lower digits shift i low (omega only (below, unit))
+              ∙ under.aligned _ (omega only (below, unit, within))
+              ∙ sym (gap low);
+          narrow = rw same full.1;
+          balanced = rw same full.2;
+          occurs =
+              also_occurs {part = (child_at i children).all}
+                (occurs_in under.occurs (child_occurs entries children is i inside)) refl placed refl;
+          reaches = rw same reaches;
+          places = λ low below. grind only (gap low, placed, less, in_child i low inside (omega only (below, unit)));
+          ranks = λ low below.
+              grind only (gap low, placed, (one_lower shift lower low top down).1,
+                ranks_child i low inside (omega only (below, unit)));
         },
-        whole, counted)
+        placed, digit ∙ sum, unit)
 
-  tested_on : {old middle front later : List (K × V)} {start index again : ℕ} {test last after : Test}
-      {passed : Option (K × V)}
-      → Tests gives old middle start index test none last
-      → Tested gives middle front later again last passed after
-      → again ≡ index
-      → Tested gives old front later start test passed after
-  tested_on {later = later} {passed = passed} (done, rest, first, is, count) next same =
-      let meets =
-        same_parts done rest next.before (next.tested ++ later) (sym is ∙ next.parts.0)
-          (omega only (count, same, next.parts.2)) in
+  pub goes_to : (i next lower : ℕ) (child : Node K V)
+      → HasAt children i child
+      → (shift ≤ 57 → i < 64 → next ≡ with_digit digits shift i)
+      → lower + 6 ≡ shift
+      → IsUnder map child next lower
+        × (place map next ≡ place map digits + offset i children)
+        × (next ≡ digits + i * 2 ^ shift) × (64 * 2 ^ lower ≡ 2 ^ shift)
+  goes_to i next lower child has longer down =
+      let fits : i < length children = grind only (not_past children i child has) in
+      let any : 0 < length children = omega only fits in
+      rw (is_child children i child has) at
+        (goes_under i next lower (omega only (fits, (is_inner any).1), any) longer down)
+
+  pub is_past : (gap : ℕ) → 0 < length children × length children ≤ (gap - digits) / 2 ^ shift
+      → place map digits + length tree.all ≤ place map gap
+  unfolding index_in
+  is_past gap (any, past) =
+      let count = length entries in
+      let (room, forks) = is_inner any in
+      let (below, placed, sum, unit) = goes_under count _ (shift - 6) (omega, any) (λ _ _. refl) (omega only room) in
+      let final = digits + count * 2 ^ shift + 2 ^ shift - 1 in
+      let reached = (index_above (count + 1) shift (gap - digits) (count + 1)).0 (grind only (past, forks)) in
+      grind only (is, placed, whole_length entries children,
+        at_last below final (omega only (sum, unit, two-pow-pos shift)),
+        (rising map final gap (omega only (reached, add-mul count 1 (2 ^ shift), two-pow-pos shift))).0)
+
+  -- ---- Its entries, as a run of the map's
+
+  pub is_leaf : length children ≡ 0
+      → Occurs map.entries (place map digits) entries
+        × (length tree.all ≡ length entries)
+        × ((gap : ℕ)
+          → index_in (length entries) shift (gap - digits) ≡ min (place map gap - place map digits) (length entries))
+  is_leaf leaf =
+      let all : tree.all ≡ entries = grind only (is, in_leaf entries children leaf) in
+      (also_occurs {part = tree.all} under.occurs refl refl (sym all), ap length all,
+        λ gap. grind only (all, clamped under gap, leaf_place entries children is leaf shift (gap - digits) has_room.0))
+
+  pub around_own : (i gap : ℕ)
+      → i < length entries × 0 < length children
+      → gap + 1 ≡ with_digit digits shift (i + 1)
+      → let at = place map digits + offset (i + 1) children in (place map gap + 1 ≡ at) × (place map (gap + 1) ≡ at)
+  around_own i gap (inside, any) next =
+      let (below, placed, sum, unit) =
+        goes_under i _ (shift - 6) (omega only inside, any) (λ _ _. refl) (omega only (is_inner any).0) in
+      let ends = at_last below gap (
+        omega only (next, sum, unit, add-mul i 1 (2 ^ shift), (digit_is (i + 1) (omega only inside)).2)) in
+      (omega only (placed, ends, next_offset children i (i + 1) refl),
+        ap (place map) next ∙ at_digit (i + 1) (omega only inside))
+
+  pub own_within : (i : ℕ) → i < length entries → (from to : ℕ)
+      → from + 1 ≡ place map digits + offset (i + 1) children
+      → to ≡ place map digits + offset (i + 1) children
+      → between map.entries from to ≡ between entries i (i + 1)
+  own_within i inside from to starts ends =
+      let (entry, has) = has_at entries i inside in
+      let next = next_offset children i (i + 1) refl in
+      between_in {part = [ entry ]}
+        (occurs_in {run = [ entry ]} under.occurs (own_occurs entries children is i entry has)) 0 1 from to omega
+        (omega only (starts, next)) (omega only (ends, next))
+      ∙ sym (one_between entries i (i + 1) entry has refl)
+
+-- A gap in a leaf has as many entries before it by either count.
+pub leaf_gap : {K V : Type 0} {map : RawMap K V} {leaf : List (K × V)} {digits shift : ℕ}
+    → IsLeafOf map leaf digits shift
+    → (i : ℕ) → i ≤ length leaf
+    → let gap = with_digit digits shift i in
+      (place map gap ≡ place map digits + i) × (min (map.rank gap) (length map.entries) ≡ place map digits + i)
+leaf_gap {K} {V} {leaf = leaf} under i inside =
+    grind only (at_digit under leaf [] refl i inside, digit_is under leaf [] refl i inside, in_a_leaf {K = K} {V = V} i,
+      ranks_child under leaf [] refl i 0 inside (two-pow-pos _))
+
+-- ---- The way to a range's first run
+
+pub starts_at_root : {K V : Type 0} (map : RawMap K V) (root : Node K V) (len : ℕ) {digits shift start end : ℕ}
+    → map ≡ record { entries = root.all; len = len; rank = root.rank; shape = shape_of root }
+    → IsTree (shape_of root)
+    → digits ≡ 0
+    → shift ≡ 57
+    → start < end
+    → StartsIn map root digits shift start end end
+starts_at_root map root len {end = end} is tree empty top order =
+    let (under, first) = at_root map root len is tree empty top in
+    record {
+      under = under;
+      inside = (omega only empty, order);
+      stops = grind only (is, first, rising map end end omega);
+    }
+
+-- The node is a leaf, or else the range starts after its tree.
+pub stops_here : {K V : Type 0} {map : RawMap K V} {tree : Node K V} {digits shift start end until digit : ℕ}
+    → StartsIn map tree digits shift start end until
+    → (entries : List (K × V)) (children : List (Node K V))
+    → tree ≡ node entries children
+    → digit ≡ (start - digits) / 2 ^ shift
+    → (from to : ℕ)
+    → to ≡ index_in (length entries) shift (end - digits)
+    → start < end × length children ≤ digit × (from ≡ min digit (length entries))
+    → within map start end ≡ between entries from to ++ within map until end
+unfolding index_in
+stops_here {map = map} {start = start} {end = end} {until = until} way entries children is own from to ends sums =
+    by_count (length children) refl
+  where
+    by_count : (count : ℕ) → length children ≡ count
+        → within map start end ≡ between entries from to ++ within map until end
+    by_count zero leaf =
+        let (occurs, count, index) = is_leaf way.under entries children is leaf in
+        first_within {part = entries} occurs _ _ _ _ _ (
+          grind only (own, ends, sums, count, index start, index end, way.stops, way.inside,
+            rising map _ _ way.inside.0, rising map start end, rising map start until))
+    by_count (suc _) inner =
+        grind only (own, ends, sums, inner, is_inner way.under entries children is,
+          is_past way.under entries children is start, way.stops, way.inside, rising map start until,
+          rising map start end, between_none entries from to,
+          between_none map.entries (place map start) (place map end),
+          between_none map.entries (place map until) (place map end))
+
+mod _ {K V : Type 0} {map : RawMap K V} {tree : Node K V} {digits shift start end until : ℕ}
+    (way : StartsIn map tree digits shift start end until) (entries : List (K × V))
+    (children : List (Node K V)) (is : tree ≡ node entries children) (i next lower final later : ℕ)
+    (any : 0 < length children) (index : i ≡ index_in (length entries) shift (start - digits))
+    (longer : shift ≤ 57 → i < 64 → next ≡ with_digit digits shift i) (down : lower + 6 ≡ shift)
+    (ends : final + 1 ≡ next + 64 * 2 ^ lower)
+    (chosen : later ≡ cond (ltb i (length entries)) final until) where
+  inside : i ≤ length entries
+  inside = omega only (index, index_fits (length entries) shift (start - digits))
+
+  pub starts_below : later ≢ start → StartsIn map (child_at i children) next lower start end later
+  starts_below differs =
+      let (under, placed, sum, unit) =
+        goes_under way.under entries children is i next lower (inside, any) longer down in
+      let low = (index_above (length entries) shift (start - digits) i).0 (omega only index) in
+      let high = (index_below (length entries) shift (start - digits) i).0 (omega only index) in
       record {
-        before = first.before;
-        tested = first.tested ++ next.tested;
-        kept = first.kept ++ next.kept;
-        parts = grind only (meets, first.parts, next.parts.1, append_assoc);
-        finds = finds_later _ _ _ first.tested first.kept next.tested next.kept passed first.finds.0 next.finds;
+        under = under;
+        inside = (omega only (sum, low, way.inside.0), grind only (chosen, differs, ends, sum, unit, high, way.inside));
+        stops =
+            grind only (chosen, inside, placed, way.stops, at_last under final ends, is, whole_length entries children);
       }
 
-  mod _ {old middle : List (K × V)} {start index : ℕ} {test last : Test}
-      (tests : Tests gives old middle start index test none last) (entry : RefValue K × MutValue V)
-      (after : Test) (has : HasAt middle index (entry.0.now, entry.1.old)) where
-    abbrev changed : K × V
-    changed = (entry.0.now, entry.1.new)
-
-    one_fails : gives last entry false after
-      → Tests gives old (set middle index changed) start (index + 1) test none after
-    one_fails answer =
-        let (was, is, counted) = set_parts middle index _ changed has in
-        (take index middle ++ [ changed ], drop (suc index) middle,
-          tested_on {middle = middle} {index = index} {last = last} tests
-            (record {
-              before = take index middle; tested = [ (entry.0.now, entry.1.old) ]; kept = [ changed ];
-              parts = (was, refl, counted);
-              finds = ((entry.1.new, after, [], answer, record { lower = (refl, refl) }, refl), refl);
-            })
-            refl,
-          grind only (is, append_assoc), grind only (counted, length-append))
-
-    one_passes : gives last entry true after
-        → Tests gives old (set middle index changed) start index test (some changed) after
-    one_passes answer =
-        let (was, is, counted) = set_parts middle index _ changed has in
-        (take index middle, drop (suc index) middle,
-          tested_on {middle = middle} {index = index} {last = last} tests
-            (record {
-              before = take index middle; tested = [ (entry.0.now, entry.1.old) ]; kept = [];
-              parts = (was, sym (append-nil _), counted);
-              finds = ([], entry.1.old, last, refl, record { lower = (refl, refl) }, answer);
-            })
-            refl,
-          is, counted)
-
-  as_taken : {old front later : List (K × V)} {test after : Test} {passed : Option (K × V)} (start end : ℕ)
-      → Tested gives old front later (min start end) test passed after
-      → length front + length (put passed []) ≤ end × end ≤ length old × (passed ≡ none → length front ≡ end)
-      → TakesFrom gives old (front ++ later) start end (length front - min start end) test passed after
-  as_taken {old} {later = later} {test = test} {after = after} {passed = passed} start end it sums =
-      let past = min start end + length it.tested in
-      let rest = between old past end in
-      let (count, finds) = finds_among test after it.tested it.kept rest passed it.finds in
-      let counted = ap length it.parts.1 ∙ length-append it.before it.kept in
-      let fits : past ≤ end = omega only (sums.0, count, counted, it.parts.2) in
-      let (before, inside, others) = in_range it.before it.tested later _ end it.parts.0 it.parts.2 fits in
-      let same : (between old start end ≡ between old (min start end) end)
-          × (take start (take end old) ≡ take (min start end) old) =
-        grind only (between_none old start end, between_none old end end, take-take start end old) in
-      (it.kept, rest,
-        rw (same.0, inside) (finds λ fails. is_nil rest
-          (grind only (fails, sums, count, counted, it.parts.2, lengths))),
-        grind only (same.1, before, others, it.parts.1, append_assoc), omega only (counted, it.parts.2))
-
-  -- The tests of a run are those of its map.
-  in_map : {old new : RawMap K V} {row : MutValue (List (K × V))} {start end digits shift from to until : ℕ}
-      {is_leaf : Bool} {front later : List (K × V)} {test after : Test} {passed : Option (K × V)}
-      → LendsRun old new row start end digits shift is_leaf from to until
-      → Tested gives row.old front later from test passed after
-      → length front + length (put passed []) ≤ to
-      → (earlier : List (K × V)) × (others : List (K × V))
-        × Tested gives old.entries earlier others (place old start) test passed after
-        × (length earlier + from ≡ place old start + length front)
-        × ((left : Option (K × V))
-          → row.new ≡ front ++ put left later
-          → (is_leaf ≡ false → length row.new ≡ length row.old)
-          → new.entries ≡ earlier ++ put left others)
-  in_map {row = row} {from = from} {to = to} {later = later} {test = test} {after = after} {passed = passed}
-    run it inside =
-      let rest = between row.old (from + length it.tested) to in
-      let counted = ap length it.parts.1 ∙ length-append it.before it.kept in
-      let fits : from + length it.tested ≤ to =
-        omega only (inside, counted, it.parts.2, (finds_among test after it.tested it.kept rest passed it.finds).0) in
-      let (before, tested, others) = in_range it.before it.tested later from to it.parts.0 it.parts.2 fits in
-      (run.before ++ it.kept, rest ++ run.after,
-        record {
-          before = run.before; tested = it.tested; kept = it.kept; finds = it.finds;
-          parts = (grind only (run.was.0, tested, append_assoc), refl, run.was.1);
-        },
-        grind only (counted, it.parts.2, run.was.1, length-append),
-        λ left is same.
-          let parts : row.new ≡ take from row.old ++ ((it.kept ++ put left rest) ++ drop to row.old) =
-            grind only (is, it.parts.1, before, others, put_before left rest (drop to row.old), append_assoc) in
-          run.is _ parts (λ inner. grind only (same inner, ap length parts, run.fits, lengths))
-          ∙ grind only (put_before left rest run.after, append_assoc))
-
--- ---- In one row
-
-pub collections-btree_map-extracting-first_passing-loop-index-init :
-    needs.collections-btree_map-extracting-first_passing-loop-index-init-goal
-collections-btree_map-extracting-first_passing-loop-index-init g it =
-    (omega, it.requires.0, refl, tests_none g.F-FnMut.post _ _ _ grind)
-
-pub collections-btree_map-extracting-first_passing-loop-index-preserved :
-    needs.collections-btree_map-extracting-first_passing-loop-index-preserved-goal
-collections-btree_map-extracting-first_passing-loop-index-preserved g it =
-    let entry = it.at_mut-key in
-    (grind, grind, grind auto,
-      rw (entry.ensures.writes_back, it.index.is) (
-        one_fails g.F-FnMut.post {middle = it.loop-index.row} {index = it.loop-index.index} it.loop-index.invariant.3
-          entry.result _ entry.ensures.value (rw it.if-test.is at it.test.ensures.value)))
-
-pub collections-btree_map-extracting-first_passing-returns-then-test-clause-passes :
-    needs.collections-btree_map-extracting-first_passing-returns-then-test-clause-passes-goal
-collections-btree_map-extracting-first_passing-returns-then-test-clause-passes g it index is =
-    let entry = it.at_mut-key in
-    let same : index ≡ it.loop-index.index = grind only is in
-    (grind, grind, (entry.result.0.now, entry.result.1.new),
-      rw (same, it.end-test, it.end-row, entry.ensures.writes_back) (
-        one_passes g.F-FnMut.post {middle = it.loop-index.row} {index = it.loop-index.index} it.loop-index.invariant.3
-          entry.result _ entry.ensures.value (rw it.if-test.is at it.test.ensures.value)))
-
-pub collections-btree_map-extracting-first_passing-returns-clause-fails :
-    needs.collections-btree_map-extracting-first_passing-returns-clause-fails-goal
-collections-btree_map-extracting-first_passing-returns-clause-fails _ it _ =
-    let same : it.args.to ≡ it.loop-index.index = grind in
-    rw (it.end-test, it.end-row, same) it.loop-index.invariant.3
-
--- ---- In a map
-
-pub collections-btree_map-extracting-impl-RawMap-K-V-remove_next-loop-start-init :
-    needs.collections-btree_map-extracting-impl-RawMap-K-V-remove_next-loop-start-init-goal
-collections-btree_map-extracting-impl-RawMap-K-V-remove_next-loop-start-init g it =
-    let map = it.args.self.old in
-    let end = it.args.rest.old.end.field-0 in
-    let same : it.fields_of-self.root.all ≡ map.entries = grind in
-    (grind, grind, rw same (tests_none g.F-FnMut.post map.entries _ _ (omega only (rising map end end omega).1)))
-
-pub collections-btree_map-extracting-impl-RawMap-K-V-remove_next-loop-start-preserved :
-    needs.collections-btree_map-extracting-impl-RawMap-K-V-remove_next-loop-start-preserved-goal
-collections-btree_map-extracting-impl-RawMap-K-V-remove_next-loop-start-preserved g it =
-    let (shape, count, tests) = it.loop-start.invariant in
-    let run = it.first_run_mut-row.ensures.run in
-    let says = it.first_passing-index.ensures in
-    let same = same_place it.args.self.old (map_of it.loop-start.self-root) shape count in
-    let order = rising it.args.self.old it.loop-start.start.field-0 it.args.rest.old.end.field-0 grind in
-    let (_, _, tested, is, stops) = says.fails it.in-None.is in
-    let (front, later, whole, counted, leaves) = in_map g.F-FnMut.post run tested (omega only stops) in
-    (run.same_shape grind ∙ shape, grind,
-      (front, later, tested_on g.F-FnMut.post tests whole (grind only (same, order)),
-        leaves none (it.end-row ∙ is) grind, grind only (same, counted, stops, run.stops)))
-
-pub collections-btree_map-extracting-impl-RawMap-K-V-remove_next-remove_at-allowed :
-    needs.collections-btree_map-extracting-impl-RawMap-K-V-remove_next-remove_at-allowed-goal
-collections-btree_map-extracting-impl-RawMap-K-V-remove_next-remove_at-allowed _ it bounds cause =
-    let run = it.first_run_mut-row.ensures.run in
-    let (low, high, _, _) = it.first_passing-index.ensures.passes _ it.in-Some.is in
-    let names =
-      same_name (map_of it.loop-start.self-root) (map_of it.borrow-first_run_mut.new) (run.same_shape grind) _ _ _
-        (it.after.ensures.value run.fits.2 (grind run.fits)) (run.names _ low high) in
-    elim cause [ inl unnamed ↦ absurd (unnamed _ names) | inr panics ↦ bounds panics ]
-
-pub collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-then-count-least :
-    needs.collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-then-count-least-goal
-collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-then-count-least g it =
-    let map = it.args.self.old in
-    let gaps = it.args.rest.old in
-    let (shape, count, tests) = it.loop-start.invariant in
-    let run = it.first_run_mut-row.ensures.run in
-    let same = same_place map (map_of it.loop-start.self-root) shape count in
-    let order = rising map it.loop-start.start.field-0 gaps.end.field-0 grind in
-    let (low, high, entry, (before, after, tested, is, stops)) =
-      it.first_passing-index.ensures.passes _ it.in-Some.is in
-    let (front, later, whole, counted, leaves) = in_map g.F-FnMut.post run tested (omega only (stops, high)) in
-    let all = tested_on g.F-FnMut.post tests whole (grind only (same, order)) in
-    let inside : length front < place map gaps.end.field-0 = grind only (same, counted, stops, high, run.stops) in
-    let takes =
-      as_taken g.F-FnMut.post (place map gaps.start.field-0) (place map gaps.end.field-0) all
-        (grind only (order, inside)) in
-    let kept : it.first_run_mut-row.result.0.new ≡ it.borrow-first_passing-2.new =
-      elim it.after-if-not-is_leaf-2.branch [ inl way ↦ way.end-row | inr way ↦ way.end-row ] in
-    let names =
-      same_name (map_of it.loop-start.self-root) (map_of it.borrow-first_run_mut.new) (run.same_shape grind) _ _ _
-        (it.after.ensures.value run.fits.2 (grind run.fits)) (run.names _ low high) in
-    let (taken, left) =
-      takes_middle front later entry it.remove_at.result (it.remove_at.ensures.takes _ names)
-        (leaves (some entry) (kept ∙ is) (λ _. ap length kept ∙ it.first_passing-index.ensures.keeps),
-          omega only (counted, stops, low)) in
-    rw (it.end-self, it.end-rest, it.end-test, taken) (record {
-      failures = length front - min (place map gaps.start.field-0) (place map gaps.end.field-0);
-      takes = rw left takes;
-      counts = it.remove_at.ensures.counts;
-      ends = λ fails. absurd (grind only fails);
-      goes_on = λ less. absurd (omega only less);
-    })
-
-pub collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns :
-    needs.collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-goal
-collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns g it =
-    let map = it.args.self.old in
-    let gaps = it.args.rest.old in
-    let (shape, count, tests) = it.loop-start.invariant in
-    let run = it.first_run_mut-row.ensures.run in
-    let same = same_place map (map_of it.loop-start.self-root) shape count in
-    let order = rising map it.loop-start.start.field-0 gaps.end.field-0 grind in
-    let (low, high, entry, (before, after, tested, is, stops)) =
-      it.first_passing-index.ensures.passes _ it.in-Some.is in
-    let (front, later, whole, counted, leaves) = in_map g.F-FnMut.post run tested (omega only (stops, high)) in
-    let all = tested_on g.F-FnMut.post tests whole (grind only (same, order)) in
-    let inside : length front < place map gaps.end.field-0 = grind only (same, counted, stops, high, run.stops) in
-    let takes =
-      as_taken g.F-FnMut.post (place map gaps.start.field-0) (place map gaps.end.field-0) all
-        (grind only (order, inside)) in
-    let (taken, left) =
-      takes_middle before after entry it.remove.result
-        (it.remove.ensures.value, grind only it.remove.ensures.rest) (is, sym stops) in
-    let shorter = leaves none left (λ inner. absurd (grind only (inner, it.if-not-is_leaf.is))) in
-    let (at, cut, moves) = run.in_leaf it.if-not-is_leaf.is in
-    let moved = moves grind in
-    let to = it.first_run_mut-row.result.1.to in
-    rw (it.end-self, it.end-rest, it.end-test, taken) (record {
-      failures = length front - min (place map gaps.start.field-0) (place map gaps.end.field-0);
-      takes = rw shorter takes;
-      counts = grind;
-      ends = λ fails. absurd (grind only fails);
-      goes_on = λ _.
-          (same_place (map_of it.borrow-first_run_mut.new) _ refl refl _
-            ∙ grind only (run.fits, inside, ap length all.parts.1, all.parts.2, length-append, counted, stops, high,
-                at it.in-Some.field-0, it.after-start.ensures.value run.fits.2 (grind run.fits),
-                moved it.after-start.result.field-0),
-            elim it.if-to-count.branch [
-              | inl way ↦ grind (run.fits, same, at (to - 1), moved way.after-end.result.field-0)
-              | inr way ↦ grind (run.fits, same, moved gaps.end.field-0)
-            ]);
-    })
-
-pub collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-2 :
-    needs.collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-2-goal
-collections-btree_map-extracting-impl-RawMap-K-V-remove_next-returns-2 g it =
-    let map = it.args.self.old in
-    let gaps = it.args.rest.old in
-    let (shape, count, (front, _, tested, is, stops)) = it.loop-start.invariant in
-    let order = rising map gaps.end.field-0 it.loop-start.start.field-0 it.loop-start-test.is in
-    rw (it.end-self, it.end-rest, it.end-test) (record {
-      failures = length front - min (place map gaps.start.field-0) (place map gaps.end.field-0);
-      takes =
-          rw is (
-            as_taken g.F-FnMut.post (place map gaps.start.field-0) (place map gaps.end.field-0) tested
-              (grind only (stops, order)));
-      counts = grind;
-      ends = λ _. (refl, same_place map _ shape count _);
-      goes_on = λ less. absurd (omega only less);
-    })
+  pub starts_at_own : later ≡ start
+      → let at = place map digits + offset (i + 1) children in
+        i < length entries × (place map start + 1 ≡ at) × (place map (start + 1) ≡ at)
+  starts_at_own same =
+      let (_, _, sum, unit) = goes_under way.under entries children is i next lower (inside, any) longer down in
+      let own : i < length entries × (final ≡ start) = grind only (chosen, same, way.inside) in
+      let (before, after) = around_own way.under entries children is i start (own.0, any) (
+        omega only (own.1, ends, sum, unit, add-mul i 1 (2 ^ shift),
+          (digit_is way.under entries children is (i + 1) (omega only own.0)).2)) in
+      (own.0, before, after)

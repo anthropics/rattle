@@ -1,22 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prelude use ℕ, zero, suc, S¹, base, loop, T², pt, p, q, surf, DT, e0, e1, W
-from src use g2
-
-cl-1 : Id ℕ (g2 base base e0) zero
-cl-1 = refl
-cl-2 : Id ℕ (g2 base base e1) (suc zero)
-cl-2 = refl
-cl-3 : (j : 𝕀) → Id ℕ (g2 base (loop j) e0) zero
-cl-3 j = refl
-cl-4 : (j : 𝕀) → Id ℕ (g2 base (loop j) e1) (suc zero)
-cl-4 j = refl
-cl-5 : (i : 𝕀) → Id ℕ (g2 (loop i) base e0) zero
-cl-5 i = refl
-cl-6 : (i : 𝕀) → Id ℕ (g2 (loop i) base e1) (suc zero)
-cl-6 i = refl
-cl-7 : (i : 𝕀) (j : 𝕀) → Id ℕ (g2 (loop i) (loop j) e0) zero
-cl-7 i j = refl
-cl-8 : (i : 𝕀) (j : 𝕀) → Id ℕ (g2 (loop i) (loop j) e1) (suc zero)
-cl-8 i j = refl
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  true false : Bool
+pub data Susp (A : Type 0) : Type 0 where
+  north south : Susp A
+  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
+pub data ⊥ : Type 0 where

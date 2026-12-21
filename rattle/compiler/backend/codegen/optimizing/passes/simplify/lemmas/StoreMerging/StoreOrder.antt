@@ -1,326 +1,269 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the table holds as merge takes the blocks in order: the rows of each block, none of them in
--- two blocks.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+-- One merge of two stores keeps the function, graph by graph: a walk, a fused store, a swept line
+-- and a dropped Nop.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
 from Rattle.bits_theory.specs.Lemmas.Loops use either
-from Rattle.ids.types use Class, Run
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Grown use block_row, fresh_row
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Func, Inst, Operand
-from Rattle.mid_flow.types use dom-Dom as Dom
-from Rattle.simplify.specs.Bounds.Marks use row_at
-from Rattle.simplify.specs.Checks.Forming use Tree, nth
-from Rattle.simplify.specs.Kept use Good, SsaBy
-from Rattle.simplify.specs.Lemmas.Editing.Copying use Kept-same, Kept-then
-from Rattle.simplify.specs.Lemmas.Editing.Trees use Listed-nth, Listed-small
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreCases use Frame-fresh, merge_keeps, row-row
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreWalk use upper
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Lines use run_fits
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Marking use Listed-of, in_order
-from Rattle.simplify.specs.Lemmas.Walking.Edges.ScopedMove use Scoped-moved
-from Rattle.simplify.specs.Merging use
-    Apart, Merging, Noted, OneMerge, Placed, RowIn, RowOf, Took, Writers, is_taken, twice_of,
-    writer_of
-from Rattle.simplify.specs.View use order_of, parent_of, phi_of
-from Rattle.simplify.types use
-    analyses-Analyses as Analyses, cleanup-stores-Tables as Tables, link-Link as Link,
-    ssa-roles-Roles as Roles
-from Rattle.simplify_theory.specs.Lemmas.Sweeping use Frame-same
-from Rattle.walk_theory.specs.Lemmas.Whole use Scoped-of
-from Rattle.walk_theory.specs.Walked use ◌∈◌
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
-from RattleLemmas.Proofs.Tests use ltb_of_lt, not-ltb_of_le
-from native.Bool use ltb
-from native.List use get_or, get_or-set_same, length, set
-from std.Bool use Bool, cond, false, not, true, true≢false
-from std.Logic use ⊎_elim
-from std.Option use Option, none
+from Rattle.mid.specs.Graph use Code, End, Graph, Line
+from Rattle.mid.specs.Tags.Inst use the_tag
+from Rattle.mid.types use Addr, Operand
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreWalk use stored
+from Rattle.simplify.specs.Lemmas.StoreMerging.Tracing use inst_of
+from Rattle.simplify.specs.Lemmas.Walking.Blocks.Spread use Spread, sp_end, sp_same
+from Rattle.simplify.specs.Lemmas.Walking.Edges.ScopedRows use NoMove, ReadsAt, Rows
+from Rattle.simplify_theory.specs.Uses use of_addr
+from Rattle.walk_theory.specs.Defined use Scoped
+from Rattle.walk_theory.specs.Formed use LineAt, Names, Starts, WrittenAt, line, param, skeleton
+from Rattle.walk_theory.specs.Walked use Above, writes, ◌∈◌
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, length, length-append
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+use std.List.Memᴰ
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Option use Option, none, some, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- the first i blocks of the order are in the table
-pub record Marked (f : Func) (d : Dom) (t : Tables) (i : ℕ) : Type 0 where
-  pub writers : Writers f t
-  pub placed : (r row : ℕ)
-      → r < f.nregs
-      → writer_of t r ≡ Link.Row row
-      → (j : ℕ) × (j < i) × RowOf f (nth d j) row
-  pub taken : (j x : ℕ) → j < i → RowOf f (nth d j) x → is_taken t x ≡ true
-  pub apart :
-      (j k x : ℕ) → j < i → k < i → RowOf f (nth d j) x → RowOf f (nth d k) x → nth d j ≡ nth d k
+-- a list with two lines changed
+pub one_at : (pre post : List Line) (x x' z : Line) (i : ℕ)
+    → get_elem? (pre ++ (x' ∷ post)) i ≡ some z
+    → (get_elem? (pre ++ (x ∷ post)) i ≡ some z) ⊎ ((i ≡ length pre) × (z ≡ x'))
+one_at [] post x x' z zero e = inr (refl, sym (some-injective x' z e))
+one_at [] post x x' z (suc i) e = inl e
+one_at (l ∷ ls) post x x' z zero e = inl e
+one_at (l ∷ ls) post x x' z (suc i) e =
+    ⊎_elim (λ u. inl u) (λ v. inr (rw v.0 omega, v.1)) (one_at ls post x x' z i e)
 
-abbrev row_in : Link → ℕ
-row_in Link.End = 0
-row_in (Link.Row r) = 1
-
-End-row : (row : ℕ) → Link.End ≡ Link.Row row → ⊥
-End-row row e = omega (ap row_in e)
-
-pub Marked-start : (f : Func) (d : Dom) (t : Tables)
-    → ((r : ℕ) → r < f.nregs → writer_of t r ≡ Link.End)
-    → Marked f d t 0
-Marked-start f d t clear = record {
-  writers = λ r row near e. absurd (End-row row (sym (clear r near) ∙ e));
-  placed = λ r row near e. absurd (End-row row (sym (clear r near) ∙ e));
-  taken = λ j x l w. absurd omega;
-  apart = λ j k x l₁ l₂ w₁ w₂. absurd omega;
-}
-
--- a block more
-pub Marked-step : (f : Func) (d : Dom) (t t₁ t₂ : Tables) (i : ℕ)
-    → Marked f d t i
-    → Took t t₁ (block_row f (nth d i)).insts true
-    → Noted t₁ t₂ (block_row f (nth d i)).insts
-    → t₂.taken ≡ t₁.taken
-    → Writers f t₂
-    → Marked f d t₂ (i + 1)
-Marked-step f d t t₁ t₂ i m took noted same writers =
-    let to₂ : (x : ℕ) → is_taken t₁ x ≡ true → is_taken t₂ x ≡ true = λ x e. rw same e in
-    let now₂ : (x : ℕ) → RowOf f (nth d i) x → is_taken t₂ x ≡ true =
-      λ x w. to₂ x (took.2 refl x w.0 w.1).1 in
-    let free : (j x : ℕ) → j < i → RowOf f (nth d j) x → RowOf f (nth d i) x → ⊥ =
-      λ j x l w₁ w₂. true≢false (sym (m.taken j x l w₁) ∙ (took.2 refl x w₂.0 w₂.1).0) in
-    record {
-      writers = writers;
-      placed = λ r row near e.
-          ⊎_elim
-            (λ u.
-              let old : writer_of t r ≡ Link.Row row = rw took.1 at u in
-              let (j, l, w) = m.placed r row near old in (j, omega, w))
-            (λ u. (i, omega, u)) (noted r row e);
-      taken = λ j x l w.
-          either (is_taken t₂ x ≡ true) j i (λ l₂. to₂ x (took.0 x (m.taken j x l₂ w)))
-            λ l₂. let e : j ≡ i = omega in now₂ x (rw e at w);
-      apart = λ j k x l₁ l₂ w₁ w₂.
-          either (nth d j ≡ nth d k) j i
-            (λ u.
-              either (nth d j ≡ nth d k) k i (λ v. m.apart j k x u v w₁ w₂)
-                λ v. let e : k ≡ i = omega in absurd (free j x u w₁ (rw e at w₂)))
-            λ u.
-              either (nth d j ≡ nth d k) k i
-                (λ v. let e : j ≡ i = omega in absurd (free k x v w₂ (rw e at w₁)))
-                λ v. let e₁ : j ≡ i = omega in let e₂ : k ≡ i = omega in rw (e₁, e₂) refl;
-    }
-
--- all the blocks: what the merges ask of the tables
-mod _ (f : Func) (roles : Roles) (good : Good f) (a : Analyses)
-    (tree : Tree a.dom a.graph.norder f.nblocks) (t : Tables)
-    (m : Marked f a.dom t a.graph.norder) where
-  pub Placed-of : Placed f a t
-  Placed-of r row near e =
-      let (j, l, w) = m.placed r row near e in
-      let listed = Listed-nth a.dom a.graph.norder f.nblocks tree j l in
-      (nth a.dom j, Listed-small a.dom a.graph.norder f.nblocks tree _ listed,
-        in_order f roles good a.dom a.graph.norder tree _ listed, w)
-
-  pub Apart-of : Apart f a
-  Apart-of b c row m₁ m₂ w₁ w₂ =
-      let l₁ = Listed-of f roles a.dom a.graph.norder tree b m₁ in
-      let l₂ = Listed-of f roles a.dom a.graph.norder tree c m₂ in
-      sym l₁.1 ∙ m.apart _ _ row l₁.0 l₂.0 (rw l₁.1 w₁) (rw l₂.1 w₂) ∙ l₂.1
-
--- the merges start from the function itself, with a join that is none above its registers
-abbrev cleaned : Func → Roles → ℕ → Option (ℕ × ℕ)
-cleaned f roles r = cond (ltb r f.nregs) (phi_of roles r) none
-
-pub Merging-start : (f : Func) (a : Analyses) (roles : Roles) (t : Tables)
-    → Good f
-    → SsaBy f a roles
-    → Marked f a.dom t a.graph.norder
-    → Merging f f a t
-Merging-start f a roles t good ssa m =
-    let tree = ssa.1.tree in
-    let low : (r : ℕ) → r < f.nregs → cleaned f roles r ≡ phi_of roles r =
-      λ r l. rw (ltb_of_lt r f.nregs l) refl in
-    let high : (r : ℕ) → f.nregs ≤ r → cleaned f roles r ≡ none =
-      λ r h. rw (not-ltb_of_le r f.nregs h) refl in
-    record {
-      kept = Kept-same f good;
-      same_blocks = refl;
-      same_nblocks = refl;
-      same_cases = refl;
-      join = cleaned f roles;
-      clean = high;
-      scoped =
-          Scoped-moved f good (phi_of roles) (cleaned f roles) (order_of a) (parent_of a)
-            (Scoped-of ssa.0) low high;
-      writers = m.writers;
-      placed = Placed-of f roles good a tree t m;
-      apart = Apart-of f roles good a tree t m;
-    }
-
--- a store at a row only widens, so a row has few merges
-abbrev rank : Width → ℕ
-rank Width.W8 = 3
-rank Width.W16 = 2
-rank Width.W32 = 1
-rank Width.W64 = 0
-
-abbrev pub room : Inst → ℕ
-room Inst.Nop = 0
-room (Inst.Move v1 v2) = 0
-room (Inst.Bin v1 v2 v3 v4 v5) = 0
-room (Inst.Div v1 v2 v3 v4 v5) = 0
-room (Inst.Un v1 v2 v3 v4) = 0
-room (Inst.Zext v1 v2 v3) = 0
-room (Inst.Sext v1 v2 v3 v4) = 0
-room (Inst.AssumeFits v1 v2 v3) = 0
-room (Inst.AssumeIs v2 v3 v1) = 0
-room (Inst.Set v1 v2) = 0
-room (Inst.Select v1 v2 v3 v4) = 0
-room (Inst.Lea v1 v2) = 0
-room (Inst.Load v1 v2 v3) = 0
-room (Inst.Store v1 v2 v3) = rank v1
-room (Inst.Copy v1 v2 v3 v4) = 0
-room (Inst.Bulk v1 v2 v3 v4) = 0
-room (Inst.FloatBin v1 v2 v3 v4 v5) = 0
-room (Inst.Three v1 v3 v4 v5 v2) = 0
-room (Inst.Block v1 hi v3 v4 v5 v2) = 0
-room (Inst.Lanes v1 v2 v3 v4 v5) = 0
-room (Inst.Address v3 v2) = 0
-room (Inst.FloatNeg v1 v2 v3) = 0
-room (Inst.IntToFloat v1 v2 v3 v4) = 0
-room (Inst.FloatToInt v1 v2 v3 v4) = 0
-room (Inst.FloatToFloat v1 v2 v3) = 0
-room (Inst.Call v1 v2 v3) = 0
-room (Inst.Havoc v1) = 0
-
-wider_less : (w : Width) → ¬ (w ≡ Width.W64) → rank (twice_of w) < rank w
-wider_less Width.W8 o = omega
-wider_less Width.W16 o = omega
-wider_less Width.W32 o = omega
-wider_less Width.W64 o = absurd (o refl)
-
-pub narrower : (f g : Func) (t t' : Tables) (first row : ℕ)
-    → Good f
-    → row < f.ninsts
-    → OneMerge f g t t' first row true
-    → room (row_at g row) < room (row_at f row)
-narrower f g t t' first row good near one =
-    let (last, w, ad, ad₂, s, s₂, word, shift, low, pr, rep, good', writers', moved) = one.1 refl in
-    let long : row < length f.insts = omega (good.0.ninsts, good.0.insts) in
+pub two_at : (pre mid post : List Line) (x x' y y' z : Line) (i : ℕ)
+    → get_elem? (pre ++ (x' ∷ (mid ++ (y' ∷ post)))) i ≡ some z
+    → (get_elem? (pre ++ (x ∷ (mid ++ (y ∷ post)))) i ≡ some z)
+      ⊎ (((i ≡ length pre) × (z ≡ x')) ⊎ ((i ≡ length pre + 1 + length mid) × (z ≡ y')))
+two_at pre mid post x x' y y' z i e =
     ⊎_elim
       (λ u.
-        let (z, e) = u in
-        rw (e,
-            row-row f f (Frame-same f) refl last row Inst.Nop (Inst.Store (twice_of w) ad word)
-              pr.apart long,
-            pr.high)
-          (wider_less w pr.narrow))
-      (λ u.
-        let (z, e) = u in
-        rw (e,
-            row-row f (fresh_row f Class.Int) (Frame-fresh f Class.Int) refl last row
-              (upper f.nregs word shift)
-              (Inst.Store (twice_of w) ad (Operand.Reg (record { id = f.nregs }))) pr.apart long,
-            pr.high)
-          (wider_less w pr.narrow))
-      rep
+        ⊎_elim (λ v. inl (rw (append_assoc pre (x ∷ mid) (y ∷ post)) at v))
+          (λ v. inr (inr (omega (v.0, length-append pre (x ∷ mid)), v.1)))
+          (one_at (pre ++ (x ∷ mid)) post y y' z i (rw (append_assoc pre (x ∷ mid) (y' ∷ post)) u)))
+      (λ v. inr (inl v)) (one_at pre (mid ++ (y' ∷ post)) x x' z i e)
 
--- the writers clear, one by one
-pub cleared : (t : Tables) (r : ℕ)
-    → length t.writer ≡ REGS
-    → r < REGS
-    → ((x : ℕ) → x < r → writer_of t x ≡ Link.End)
-    → (x : ℕ) → x < r + 1
-    → get_or (set t.writer r Link.End) x Link.End ≡ Link.End
-cleared t r len low clear x l =
-    either (get_or (set t.writer r Link.End) x Link.End ≡ Link.End) x r
-      (λ u. get_or-set_other t.writer r x Link.End Link.End omega ∙ clear x u)
-      λ u. let e : x ≡ r = omega in rw e (get_or-set_same t.writer r Link.End Link.End omega)
+-- the same lines before a spread
+pub sp_after :
+    {d : ℕ} {hs ls : List Line} (xs : List Line) → Spread d hs ls → Spread d (xs ++ hs) (xs ++ ls)
+sp_after [] s = s
+sp_after (x ∷ xs) s = sp_same x (sp_after xs s)
 
--- the blocks of the order
-pub nth_near : (f : Func) (a : Analyses)
-    → Tree a.dom a.graph.norder f.nblocks
-    → (i : ℕ) → i < a.graph.norder
-    → nth a.dom i < f.nblocks
-nth_near f a tree i l =
-    Listed-small a.dom a.graph.norder f.nblocks tree _
-      (Listed-nth a.dom a.graph.norder f.nblocks tree i l)
+pub sp_stay : {d : ℕ} (ls : List Line) → Spread d ls ls
+sp_stay [] = sp_end
+sp_stay (x ∷ xs) = sp_same x (sp_stay xs)
 
-pub nth_in : (f : Func) (roles : Roles) (good : Good f) (a : Analyses)
-    → Tree a.dom a.graph.norder f.nblocks
-    → (i : ℕ) → i < a.graph.norder
-    → nth a.dom i ∈ order_of a
-nth_in f roles good a tree i l =
-    in_order f roles good a.dom a.graph.norder tree _
-      (Listed-nth a.dom a.graph.norder f.nblocks tree i l)
+pub at_length :
+    (xs : List Line) (y : Line) (ys : List Line) → get_elem? (xs ++ (y ∷ ys)) (length xs) ≡ some y
+at_length [] y ys = refl
+at_length (x ∷ xs) y ys = at_length xs y ys
 
--- the block in hand fits the rows
-pub run_end : (f : Func) (a : Analyses) (roles : Roles)
-    → Good f
-    → Tree a.dom a.graph.norder f.nblocks
-    → (insts : Run) (i : ℕ) → i < a.graph.norder
-    → insts ≡ (block_row f (nth a.dom i)).insts
-    → insts.first + insts.len ≤ f.ninsts
-run_end f a roles good tree insts i l is_run =
-    let fits = run_fits f roles good (nth a.dom i) (nth_near f a tree i l) in
-    let on_first : insts.first ≡ (block_row f (nth a.dom i)).insts.first =
-      ap (λ (r : Run). r.first) is_run in
-    let on_len : insts.len ≡ (block_row f (nth a.dom i)).insts.len =
-      ap (λ (r : Run). r.len) is_run in
-    omega (fits, on_first, on_len)
+-- what a store of another operand reads
+addr_or : (a : Addr) (s S o : Operand) → o ∈ of_addr a (S ∷ []) → (o ∈ of_addr a [ s ]) ⊎ (o ≡ S)
+addr_or a s S o m = elim (Memᴰ.cases_cons m) [
+  | inl e ↦ inl (Memᴰ.head e)
+  | inr m₂ ↦ elim (Memᴰ.cases_cons m₂) [
+    | inl e ↦ inl (Memᴰ.tail (Memᴰ.head e))
+    | inr m₃ ↦ elim (Memᴰ.cases_cons m₃) [ inl e ↦ inr e | inr m₄ ↦ absurd (Memᴰ.not-nil m₄) ]
+  ]
+]
 
-pub took_true : (r : Bool) → not r ≡ false → r ≡ true
-took_true true e = refl
-took_true false e = absurd (true≢false e)
+pub at_pre : (xs ys : List Line) (i : ℕ) → i < length xs → get_elem? (xs ++ ys) i ≡ get_elem? xs i
+at_pre [] ys i h = absurd omega
+at_pre (x ∷ xs) ys zero h = refl
+at_pre (x ∷ xs) ys (suc i) h = at_pre xs ys i omega
 
--- the merges of a block start from where they stand, and add up
-pub restart : (f₀ f : Func) (a : Analyses) (t : Tables) → Merging f₀ f a t → Merging f f a t
-restart f₀ f a t m = record {
-  kept = Kept-same f m.kept.good;
-  same_blocks = refl;
-  same_nblocks = refl;
-  same_cases = refl;
-  join = m.join;
-  clean = m.clean;
-  scoped = m.scoped;
-  writers = m.writers;
-  placed = m.placed;
-  apart = m.apart;
-}
+pub at_after : (xs ys : List Line) (i : ℕ) → get_elem? (xs ++ ys) (length xs + i) ≡ get_elem? ys i
+at_after [] ys i = let e : 0 + i ≡ i = omega in rw e refl
+at_after (x ∷ xs) ys i =
+    let e : length (x ∷ xs) + i ≡ suc (length xs + i) = omega in rw e (at_after xs ys i)
 
-pub Merging-then : (f₀ f f' : Func) (a : Analyses) (t t' : Tables)
-    → Merging f₀ f a t
-    → Merging f f' a t'
-    → Merging f₀ f' a t'
-Merging-then f₀ f f' a t t' m n = record {
-  kept = Kept-then m.kept n.kept;
-  same_blocks = n.same_blocks ∙ m.same_blocks;
-  same_nblocks = n.same_nblocks ∙ m.same_nblocks;
-  same_cases = n.same_cases ∙ m.same_cases;
-  join = n.join;
-  clean = n.clean;
-  scoped = n.scoped;
-  writers = n.writers;
-  placed = n.placed;
-  apart = n.apart;
-}
+pub second_at : (pre : List Line) (x : Line) (mid : List Line) (y : Line) (post : List Line)
+    → get_elem? (pre ++ (x ∷ (mid ++ (y ∷ post)))) (length pre + 1 + length mid) ≡ some y
+second_at pre x mid y post =
+    let e : length pre + 1 + length mid ≡ length pre + (1 + length mid) = omega in
+    let e₂ : 1 + length mid ≡ suc (length mid) = omega in
+    rw (e, at_after pre (x ∷ (mid ++ (y ∷ post))) (1 + length mid), e₂) (at_length mid y post)
 
--- a row of the block in hand, after a merge
-pub merged_on :
-    (f₀ f f' : Func) (a : Analyses) (t t' : Tables) (roles : Roles) (insts : Run) (i row : ℕ)
-    → i < a.graph.norder
-    → insts ≡ (block_row f (nth a.dom i)).insts
-    → insts.first ≤ row
-    → row < insts.first + insts.len
-    → Merging f₀ f a t
-    → Tree a.dom a.graph.norder f.nblocks
-    → OneMerge f f' t t' insts.first row true
-    → (i < a.graph.norder)
-      × (insts ≡ (block_row f' (nth a.dom i)).insts)
-      × (insts.first ≤ row)
-      × (row < insts.first + insts.len)
-      × Merging f₀ f' a t'
-      × Tree a.dom a.graph.norder f'.nblocks
-merged_on f₀ f f' a t t' roles insts i row l is_run low high m tree one =
-    let b = nth a.dom i in
-    let rowin : RowIn f a insts.first row = (b, nth_near f a tree i l,
-      nth_in f roles m.kept.good a tree i l, ap (λ (r : Run). r.first) is_run, (rw (← is_run) low,
-      rw (← is_run) high)) in
-    let m₀ = restart f₀ f a t m in
-    let m' = merge_keeps roles f f f' a t t' insts.first row m₀ rowin one in
-    (l, is_run ∙ rw m'.same_blocks refl, low, high, Merging-then f₀ f f' a t t' m m',
-      rw m'.same_nblocks tree)
+-- a row of the source that writes, and its row in the walked lines
+mod _ (pre xs mid post : List Line) (A B A' U B' : Line) where
+  abbrev src : List Line
+  src = pre ++ (A ∷ (mid ++ (B ∷ post)))
+
+  abbrev walk : List Line
+  walk = pre ++ (xs ++ (A' ∷ (U ∷ (mid ++ (B' ∷ post)))))
+
+  pub up_first : (i r : ℕ) (y : Line)
+      → i < length pre
+      → get_elem? src i ≡ some y
+      → r ∈ writes y
+      → (i₂ : ℕ) × (i₂ < length pre) × (get_elem? walk i₂ ≡ some y)
+  up_first i r y low e m = (i, low, at_pre pre _ i low ∙ sym (at_pre pre _ i low) ∙ e)
+
+  pub up_second :
+      writes A ≡ []
+      → (i r : ℕ) (y : Line) → i < length pre + 1 + length mid
+      → get_elem? src i ≡ some y
+      → r ∈ writes y
+      → (i₂ : ℕ) × (i₂ < length pre + (length xs + (1 + (1 + length mid))))
+        × (get_elem? walk i₂ ≡ some y)
+  up_second quiet i r y low e m =
+      either
+        ((i₂ : ℕ) × (i₂ < length pre + (length xs + (1 + (1 + length mid))))
+          × (get_elem? walk i₂ ≡ some y))
+        i (length pre) (λ l. (i, omega, at_pre pre _ i l ∙ sym (at_pre pre _ i l) ∙ e))
+        λ l.
+          either
+            ((i₂ : ℕ) × (i₂ < length pre + (length xs + (1 + (1 + length mid))))
+              × (get_elem? walk i₂ ≡ some y))
+            (length pre) i
+            (λ l₂.
+              let k = i - length pre - 1 in
+              let is_i : i ≡ length pre + suc k = omega in
+              let in_mid : k < length mid = omega in
+              let e₁ : get_elem? (mid ++ (B ∷ post)) k ≡ some y =
+                rw (is_i, at_after pre (A ∷ (mid ++ (B ∷ post))) (suc k)) at e in
+              let e₂ : get_elem? (mid ++ (B' ∷ post)) k ≡ some y =
+                at_pre mid _ k in_mid ∙ sym (at_pre mid _ k in_mid) ∙ e₁ in
+              let is_i₂ : length pre + (length xs + suc (suc k))
+                  ≡ length pre + (length xs + suc (suc k)) =
+                refl in
+              (length pre + (length xs + suc (suc k)), omega,
+                at_after pre _ (length xs + suc (suc k)) ∙ at_after xs _ (suc (suc k)) ∙ e₂))
+            λ l₂.
+              let same : i ≡ length pre = omega in
+              let is_y : A ≡ y =
+                some-injective A y (sym (at_length pre A (mid ++ (B ∷ post))) ∙ rw same at e) in
+              absurd (Memᴰ.not-nil (rw (← is_y, quiet) at m))
+
+pub store_no_move : (w : Width) (a : Addr) (o : Operand) → NoMove (stored w a o)
+store_no_move w a o d s z = omega (ap the_tag (ap inst_of z))
+
+mod _ (G H : Graph) (j : ℕ → Option (ℕ × ℕ)) (O : List ℕ) (P : ℕ → Option ℕ) (F : Scoped G j O P)
+    (β d₁ : ℕ) (pre mid post : List Line) (e : End) (w w' : Width) (ad ad₂ : Addr)
+    (s s₂ S : Operand) (lf : Line)
+    (at_G : get_elem? G.blocks β
+      ≡ some (pre ++ (stored w ad s ∷ (mid ++ (stored w ad₂ s₂ ∷ post))), e))
+    (at_H : get_elem? H.blocks β ≡ some (pre ++ (lf ∷ (mid ++ (stored w' ad S ∷ post))), e))
+    (inside : β ∈ O) (same_params : H.params ≡ G.params)
+    (to_H : (b : ℕ) (c : Code)
+      → b ∈ O
+      → ¬ (b ≡ β)
+      → get_elem? G.blocks b ≡ some c
+      → get_elem? H.blocks b ≡ some c)
+    (to_G : (b : ℕ) (c : Code)
+      → b ∈ O
+      → ¬ (b ≡ β)
+      → get_elem? H.blocks b ≡ some c
+      → get_elem? G.blocks b ≡ some c)
+    (lf_move : NoMove lf) where
+  abbrev source : List Line
+  source = pre ++ (stored w ad s ∷ (mid ++ (stored w ad₂ s₂ ∷ post)))
+
+  abbrev final : List Line
+  final = pre ++ (lf ∷ (mid ++ (stored w' ad S ∷ post)))
+
+  abbrev p₁ : ℕ
+  p₁ = length pre
+
+  abbrev p₂ : ℕ
+  p₂ = length pre + 1 + length mid
+
+  news₀ : (b i : ℕ) (y : Line)
+      → b ∈ O
+      → LineAt H b i y
+      → LineAt G b i y
+        ⊎ (((b ≡ β) × (i ≡ p₁) × (y ≡ lf)) ⊎ ((b ≡ β) × (i ≡ p₂) × (y ≡ stored w' ad S)))
+  news₀ b i y m row =
+      let (c, at, e₀) = row in
+      elim (ℕ_discrete b β) [
+        | yes same ↦
+            let is_c : c ≡ (final, e) = some-injective c (final, e) (sym at ∙ rw same at_H) in
+            ⊎_elim (λ u. inl ((source, e), rw same at_G, u))
+              (⊎_elim (λ v. inr (inl (same, v.0, v.1))) λ v. inr (inr (same, v.0, v.1)))
+              (two_at pre mid post (stored w ad s) lf (stored w ad₂ s₂) (stored w' ad S) y i
+                (rw is_c at e₀))
+        | no other ↦ inl (c, to_G b c m other at, e₀)
+      ]
+
+  pub olds₀ :
+      (b i : ℕ) (x : Line) → b ∈ O → LineAt G b i x → LineAt H b i x ⊎ ((writes x ≡ []) × NoMove x)
+  olds₀ b i x m row =
+      let (c, at, e₀) = row in
+      elim (ℕ_discrete b β) [
+        | yes same ↦
+            let is_c : c ≡ (source, e) = some-injective c (source, e) (sym at ∙ rw same at_G) in
+            ⊎_elim (λ u. inl ((final, e), rw same at_H, u))
+              (⊎_elim (λ v. inr (rw v.1 refl, rw v.1 (store_no_move w ad s)))
+                λ v. inr (rw v.1 refl, rw v.1 (store_no_move w ad₂ s₂)))
+              (two_at pre mid post lf (stored w ad s) (stored w' ad S) (stored w ad₂ s₂) x i
+                (rw is_c at e₀))
+        | no other ↦ inl (c, to_H b c m other at, e₀)
+      ]
+
+  coded₀ : (b : ℕ) (c' : Code)
+      → b ∈ O
+      → get_elem? H.blocks b ≡ some c'
+      → (c : Code) × (get_elem? G.blocks b ≡ some c) × (c'.1 ≡ c.1)
+  coded₀ b c' m at = elim (ℕ_discrete b β) [
+    | yes same ↦
+        let is_c : c' ≡ (final, e) = some-injective c' (final, e) (sym at ∙ rw same at_H) in
+        ((source, e), rw same at_G, rw is_c refl)
+    | no other ↦ (c', to_G b c' m other at, refl)
+  ]
+
+  -- what G wrote H writes
+  pub written_in_H : (r a : ℕ) (q : Option ℕ) → WrittenAt G j O r a q → WrittenAt H j O r a q
+  written_in_H r a q (param m) = param (rw same_params m)
+  written_in_H r a q (line {b} {i} {x} m row w₀) =
+      ⊎_elim (λ g. line m g w₀) (λ v. absurd (Memᴰ.not-nil (rw v.0 at w₀))) (olds₀ b i x m row)
+
+  line_A : LineAt G β p₁ (stored w ad s)
+  line_A = ((source, e), at_G, at_length pre (stored w ad s) (mid ++ (stored w ad₂ s₂ ∷ post)))
+
+  no_start_A : ¬ Starts G j β (stored w ad s)
+  no_start_A st = let (d, s₀, z, is_r, has) = st.1 in store_no_move w ad s d (Operand.Reg s₀) z
+
+  -- what the merged store reads: the first store's address, and the operand that stands for the
+  -- word
+  pub reads₂ :
+      ((r : ℕ)
+        → Names S r
+        → (j r ≡ none)
+          × ((a : ℕ) × (q : Option ℕ) × WrittenAt H j O r a q
+              × Above (skeleton P) a β
+              × (a ≡ β → (k : ℕ) → q ≡ some k → k < p₂)))
+      → ReadsAt H j O P β p₂ (stored w' ad S)
+  reads₂ s_reads r o m names =
+      ⊎_elim
+        (λ k.
+          let (jr, (a, q, w₀, above, low)) =
+            F.reads β p₁ r (stored w ad s) o inside line_A no_start_A k names in
+          (jr, (a, q, written_in_H r a q w₀, above, λ z k₂ e₂. let l = low z k₂ e₂ in omega)))
+        (λ z. s_reads r (rw (← z) names)) (addr_or ad s S o m)
+
+  -- H stands as G did
+  pub rows_of_lem : (d₁_only : (r : ℕ) → r ∈ writes lf → r ≡ d₁)
+      → j d₁ ≡ none
+      → ((a : ℕ) (q : Option ℕ) → WrittenAt G j O d₁ a q → ⊥)
+      → ReadsAt H j O P β p₁ lf
+      → ReadsAt H j O P β p₂ (stored w' ad S)
+      → Rows G H j O P β p₁ p₂ d₁ lf (stored w' ad S)
+  rows_of_lem only free fresh r₁ r₂ = record {
+    params = same_params;
+    coded = coded₀;
+    news = news₀;
+    olds = olds₀;
+    move₁ = lf_move;
+    move₂ = store_no_move w' ad S;
+    only₁ = only;
+    none₂ = refl;
+    free₁ = free;
+    fresh₁ = fresh;
+    reads₁ = r₁;
+    reads₂ = r₂;
+  }

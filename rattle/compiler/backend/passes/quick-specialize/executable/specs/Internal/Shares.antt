@@ -1,165 +1,220 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a build of some crates ensures of the functions that it changed. It can't see the rest.
+-- What the link checks of the shares and of the unchanged items, against the proved crates.
 
-from Prim.Native.Nat use ℕ
-from Rattle.codegen.specs.Closed use body_names
-from Rattle.codegen.specs.Internal.Definitions use IsPartOf
-from Rattle.codegen.specs.Internal.Index use Every, IsDeclaredBy
-from Rattle.codegen.specs.Internal.Scopes use mentions_in
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.codegen.specs.Closed use HasHeadOf
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Files use Origin
+from Rattle.codegen.specs.Internal.Code use IsOtherThan, Known
+from Rattle.codegen.specs.Internal.Copies use AlwaysEvaluate, startup_id
+from Rattle.codegen.specs.Internal.Index use
+    AreDistinct, Every, HasOwnId, IsDeclaredBy, IsKnownTo, ReturnsStatus, declarations_of,
+    declared_id, functions_of
+from Rattle.codegen.specs.Internal.Pointed use pointed_in
+from Rattle.codegen.specs.Internal.Scopes use Mention, mentions_of
+from Rattle.codegen.specs.Internal.Sides use HasSame, heads_in, led_to_by
+from Rattle.codegen.specs.Program use code_of, program_of
 from Rattle.codegen.types use unit-Named as Named
-from Rattle.folded.specs.Listed use AreAmong
-from Rattle.mir.specs.Items use function_of
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Items use function_of, impl_of, static_of, thread_local_of, type_definition_of
 from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.specs.Types.Items.ItemFunction use Function as Written-Function
-from Rattle.object.specs.Object use Definition
-from Rattle.specializer_passes.specs.Uses use ShowsUses
-use Rattle.table_linking.specs.Objects as Tables
-from Rattle.x64_linking.specs.Objects use Choices, DefinesDescriptor, HoldsFunction
+from Rattle.mir.types use item-Declaration as Kinds
+from Rattle.recipes.types use data-Reference as Reference
+from Rattle.specialized.specs.Internal.Shares use Body, Entry, Share, Suits, Version, origin_for
 from RattleDenotation.Program use Program
+from RattleInstances.Program use Instances, IsAmong
 from RattleLanguage.Limits use CompilationConfig
-from RattleLanguage.Syntax use Function, FunctionId, FunctionRef, GenericArg
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations
+from RattleLanguage.Options use any, is_some
+from RattleLanguage.Syntax use FunctionId
 from RattleLanguage.Value use Callee
-from RattleMirOptimizer.Copying use Instances
-from RattleMirOptimizer.Inlined use plain_callee
-from RattleMirOptimizer.Sleeping use sleeps_apart
-from RattlePruning.Names use in_function
-from RattleSpecializer.Meaning use described
-from RattleSpecializer.Specialized use AreInstances, IsVersion
-from RattleTables.Requests use Needs
-from RattleTables.Table use IsIn, function_item
-from std.Bool use Bool, false, true
-from std.List use List, []
+from RattleLemmas.Options use IfSome
+from RattlePruning.Names use in_function, in_impl, in_static, in_thread_local, in_type_definition
+from RattleTables.Table use IsIn, gather
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use Option, Option as Maybe, none as None, some, some as Some
+from std.Option use none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub Body : Type 0
-Body = Named Written-Function
+abbrev pub versions_of : List Share → List Version
+versions_of = gather λ (it : Share). it.versions
 
-abbrev pub Entry : Type 0
-Entry = FunctionId × Written-Function
+abbrev pub shown_in : List Version → List Body
+shown_in = map λ (it : Version). it.shown
 
-abbrev pub Declared : Type 0
-Declared = List (Named Declaration)
+abbrev pub is_changed : List Version → FunctionId → Bool
+is_changed versions id = any (λ (it : Version). eqb it.shown.id id) versions
 
--- A changed function.
-pub record Version : Type 0 where
-  -- Its MIR, or only a summary if it was compiled directly.
-  pub shown : Body
-  pub description : Maybe Written-Function  -- of the callee that an instance stands for
-  pub origin : FunctionId
-  pub is_direct : Bool
-  pub has_thunk : Bool  -- and a descriptor, if it was compiled directly
+-- An instance only has a thunk if it is declared. Its description stands in for its MIR.
+abbrev pub copy_in : Version → List Body
+copy_in it = elim it.description [
+  | Some description ↦ cond it.has_thunk [ record it.shown { item = description } ] []
+  | None ↦ []
+]
 
-pub record Share : Type 0 where
-  -- What was read.
-  pub sources : List Entry
-  pub limits : CompilationConfig
-  pub declarations : Declared
-  pub versions : List Version
-  -- The instances that the versions may call, each with its description.
-  pub called : List Entry
+abbrev pub copies_in : List Version → List Body
+copies_in = gather copy_in
 
-abbrev pub origin_for : Declarations → (id : ℕ) → Maybe Written-Function → Option Callee
-origin_for declarations _ (Some description) = described declarations (function_of description)
-origin_for _ id None = some (plain_callee id)
+-- What a copy's recipe leads to.
+abbrev pub needed_by : Body → List ℕ
+needed_by it = it.id ∷ pointed_in (body_of it.item.body) ++ heads_in it.item.generics
 
-pub record HasOrigin (declarations : Declarations) (id : ℕ) (description : Maybe Written-Function)
-    (generic : ℕ) : Type 0 where
-  pub callee : Callee
-  pub is_origin : origin_for declarations id description ≡ some callee
-  pub has_id : callee.id ≡ generic
+-- It can't abort before it has its frame, so its thunk may make descriptors.
+pub record IsPlain (main : Written-Function) : Type 0 where
+  pub returns : ReturnsStatus main
+  pub values : AlwaysEvaluate (function_of main).generics
 
--- The function names no more than is shown.
-pub record IsBoundBy (shown f : Function) : Type 0 where
-  pub names : (name : ℕ) → IsIn name (in_function f) → IsIn name (in_function shown)
+abbrev pub in_declaration : Declaration → List ℕ
+in_declaration (Kinds.«Type» it) = in_type_definition (type_definition_of it)
+in_declaration (Kinds.Impl it) = in_impl (impl_of it)
+in_declaration (Kinds.Static it) = in_static (static_of it)
+in_declaration (Kinds.ThreadLocal it) = in_thread_local (thread_local_of it)
 
-abbrev pub PointsNowhere : Function → Type 0
-PointsNowhere f =
-    (id : FunctionId) (arguments : List GenericArg)
-    → ¬ IsIn (FunctionRef.function id arguments) (body_names f.body)
+abbrev pub always_stays : Declaration → Bool
+always_stays (Kinds.«Type» _) = false
+always_stays (Kinds.Impl _) = false
+always_stays _ = true
 
--- The code is there, and reads no slot.
-pub record HasCodeFor (program : Program) (whole : List Definition) (id : FunctionId) (f : Function)
-    (has_thunk : Bool) : Type 1 where
-  pub needs : Needs
-  pub needs_fit : needs.generics ≡ f.generics
-  pub holds : (choices : Choices)
-      → choices.tables.needs (function_item id) ≡ some needs
-      → (choices.tables.has_thunk id ≡ true → has_thunk ≡ true)
-      → HoldsFunction program choices whole id
-  pub recipe :
-      has_thunk ≡ true
-      → (tables : Tables.Choices) → tables.needs (function_item id) ≡ some needs
-      → tables.has_globals (function_item id) ≡ false
-      → (tables.has_thunk id ≡ true) × (tables.has_descriptor id ≡ true)
-      → Tables.HoldsRecipe program tables whole (function_item id)
-  pub descriptor : has_thunk ≡ true → DefinesDescriptor whole id
+mod _ (limits : CompilationConfig) (crates : List Crate) (main : FunctionId)
+    (shares : List Share) (origins : List Origin) (known : Known) (keeps is_whole : ℕ → Bool) where  -- whether a function has its thunk, or a type or an impl its recipe
+  abbrev pub source : Program
+  source = program_of limits (map code_of crates)
 
-pub record HasHeader (shown f : Function) : Type 0 where
-  pub generics : f.generics ≡ shown.generics
-  pub parameters : f.parameters ≡ shown.parameters
-  pub result : f.result ≡ shown.result
-  pub is_closed : f.generics.parameter_count ≡ 0
+  abbrev pub AreKept : List ℕ → Type 0
+  AreKept = Every λ id. keeps id ≡ true
 
-pub record IsDirect (declarations : Declarations) (definitions : List Definition) (it : Version)
-    (f : Function) : Type 1 where
-  pub header : HasHeader (function_of it.shown.item) f
-  pub points_nowhere : PointsNowhere f
-  pub has_no_scope : mentions_in false f.body ≡ []
-  pub uses : ShowsUses (function_of it.shown.item) f
-  pub has_code : (program : Program) (whole : List Definition)
-      → program.declarations ≡ declarations
-      → program.functions it.shown.id ≡ some f
-      → IsPartOf definitions whole
-      → HasCodeFor program whole it.shown.id f it.has_thunk
+  abbrev pub AreWhole : List ℕ → Type 0
+  AreWhole = Every λ id. is_whole id ≡ true
 
-abbrev pub IsDefinedBy : Program → Entry → Type 0
-IsDefinedBy program it = program.functions it.0 ≡ some (function_of it.1)
+  abbrev pub IsUndeclared : ℕ → Type 0
+  IsUndeclared id = Every (λ (it : Named Declaration). ¬ (it.id ≡ id)) (declarations_of crates)
 
-abbrev pub HasCalled : Declarations → List Entry → Instances → Type 0
-HasCalled declarations called instances =
-    Every (λ (it : Entry). instances it.0 ≡ described declarations (function_of it.1)) called
+  abbrev pub Exists : FunctionId → Type 0
+  Exists id = (is_some (source.functions id) ≡ true) ⊎ (is_changed (versions_of shares) id ≡ true)
 
-pub record Suits (limits : CompilationConfig) (sources : List Entry) (declarations : Declared)
-    (source : Program) : Type 0 where
-  pub is_for_x86 : source.declarations.target ≡ x86_64
-  pub has_limits : source.declarations.limits ≡ limits
-  pub has_sources : Every (IsDefinedBy source) sources
-  pub has_declarations : Every (IsDeclaredBy source.declarations) declarations
-  pub has_statics : AreAmong declarations source.statics
+  pub record IsUnused (id : ℕ) : Type 0 where
+    pub by_functions : source.functions id ≡ none
+    pub by_versions : is_changed (versions_of shares) id ≡ false
+    pub by_declarations : IsUndeclared id
 
-mod _ (source : Program) (called : List Entry) where
-  -- `f` is the new function, which may have no written form.
-  pub record Stands (shown : Body) (description : Maybe Written-Function) (origin : FunctionId)
-      (f : Function) : Type 1 where
-    pub from : HasOrigin source.declarations shown.id description origin
-    pub is_version : (instances : Instances)
-        → AreInstances source instances
-        → HasCalled source.declarations called instances
-        → IsVersion source instances from.callee f
-    pub sleeps_apart : sleeps_apart f ≡ true
-    pub is_bound : IsBoundBy (function_of shown.item) f
+  pub record IsOwned (instance : Entry) : Type 0 where
+    pub own : Version
+    pub is_listed : IsIn own (versions_of shares)
+    pub has_id : own.shown.id ≡ instance.0
+    pub is_described : own.description ≡ Some instance.1
 
-  pub record IsVersionItem (definitions : List Definition) (it : Version) : Type 1 where
-    pub f : Function
-    pub stands : Stands it.shown it.description it.origin f
-    -- Otherwise the link looks for its code among that of the unchanged functions.
-    pub code :
-        ((it.is_direct ≡ true) × IsDirect source.declarations definitions it f)
-        ⊎ ((it.is_direct ≡ false) × (f ≡ function_of it.shown.item))
+  -- A table may lead to any copy that is kept, in place of the callee that it describes.
+  pub record IsDeclarable (callee : Callee) (id : FunctionId) : Type 0 where
+    pub own : Version
+    pub is_listed : IsIn own (versions_of shares)
+    pub has_id : own.shown.id ≡ id
+    pub is_copy : ¬ (own.description ≡ None)
+    pub describes : origin_for source.declarations id own.description ≡ some callee
+    pub is_kept : keeps id ≡ true
 
--- It holds for any program that has what was read, so a stale share is refused.
-pub record IsShare (share : Share) (definitions : List Definition) : Type 1 where
-  pub within : (source : Program)
-      → Suits share.limits share.sources share.declarations source
-      → Every (IsVersionItem source share.called definitions) share.versions
+  abbrev pub CanDeclare : Instances → Type 0
+  CanDeclare declared =
+      (callee : Callee) (id : FunctionId) → IsAmong id (declared callee) → IsDeclarable callee id
 
-pub record HasShare (whole : List Definition) (share : Share) : Type 1 where
-  pub definitions : List Definition
-  pub is_share : IsShare share definitions
-  pub are_linked : IsPartOf definitions whole
+  pub record FitsShare (it : Share) : Type 0 where
+    pub suits : Suits it.limits it.sources it.declarations source
+    pub called : Every IsOwned it.called
+
+  pub record FitsOrigin (it : Origin) : Type 0 where
+    pub is_listed : IsIn it origins
+    pub declarations : Every (IsDeclaredBy source.declarations) it.declarations
+    pub conventions : Every (IsKnownTo known) it.conventions
+    pub omitted : Every (λ id. is_whole id ≡ false) it.omitted
+
+  abbrev pub IsLinkedWhole : ℕ → Type 0
+  IsLinkedWhole id = (keeps id ≡ true) × (is_whole id ≡ true)
+
+  abbrev pub IsMet : Reference → Type 0
+  IsMet (Reference.Named id) = (is_some (source.declarations.types id) ≡ true) × IsLinkedWhole id
+  IsMet (Reference.Impl id) = (is_some (source.declarations.impls id) ≡ true) × IsLinkedWhole id
+  IsMet (Reference.Function id) = Exists id × IsLinkedWhole id
+  IsMet _ = ⊥
+
+  -- The ids after a function's own are left to its scopes.
+  pub record HasScopes (id : ℕ) (all : List Mention) : Type 0 where
+    pub have_room : (index : ℕ) → index < length all → IsUnused (id + 1 + index)
+    pub are_met : (it : Reference) → IsIn (Some it) all → IsMet it
+
+  -- Some piece has the code of this MIR.
+  pub record IsCompiled (it : Body) : Type 0 where
+    pub origin : Origin
+    pub fits : FitsOrigin origin
+    pub compiled : HasSame origin.unit.functions it
+    pub has_code : Every (IsOtherThan it.id) origin.uncompiled
+    pub scopes : HasScopes it.id (mentions_of it.item)
+    pub points : AreWhole (pointed_in (body_of it.item.body))
+    pub lists : IsIn it.id origin.with_tables → AreWhole (heads_in it.item.generics)
+
+  pub record IsKept (it : Body) : Type 0 where
+    pub is_undeclared : IsUndeclared it.id
+    pub names : AreKept (in_function (function_of it.item))
+
+  pub record IsPacked (it : Body) : Type 0 where
+    pub code : IsCompiled it
+    pub heads : Every (HasHeadOf source) (function_of it.item).generics.terms
+    pub pointed : Every Exists (pointed_in (body_of it.item.body))
+
+  pub record IsLinked (it : Version) : Type 0 where
+    pub kept : IsKept it.shown
+    pub if_direct : it.is_direct ≡ true → is_whole it.shown.id ≡ true → it.has_thunk ≡ true
+    pub if_packed : it.is_direct ≡ false → IsPacked it.shown
+
+  pub record FitsVersion (it : Version) : Type 0 where
+    pub has_origin : is_some (source.functions it.origin) ≡ true
+    pub is_new : IfSome it.description λ _. source.functions it.shown.id ≡ none
+    pub if_kept : keeps it.shown.id ≡ true → IsLinked it
+
+  -- All is there that the descriptor of the described callee is made from.
+  pub record IsCopy (it : Body) : Type 0 where
+    pub are_kept : AreKept (needed_by it)
+    pub heads : Every (HasHeadOf source) (function_of it.item).generics.terms
+    pub pointed : Every Exists (pointed_in (body_of it.item.body))
+    pub leads : AreWhole (needed_by it)
+    pub is_new : IsUnused (startup_id it.id)
+
+  pub record HasPlainMain : Type 0 where
+    pub exists : Exists main
+    pub if_changed :
+        Every (λ (it : Version). it.shown.id ≡ main → IsPlain it.shown.item) (versions_of shares)
+    pub if_unchanged :
+        is_changed (versions_of shares) main ≡ false
+        → Every (λ (it : Body). it.id ≡ main → IsPlain it.item) (functions_of crates)
+
+  pub record HasDeclared (it : Named Declaration) : Type 0 where
+    pub origin : Origin
+    pub fits : FitsOrigin origin
+    pub compiled : HasSame origin.unit.declarations it
+    pub names : AreKept (in_declaration it.item)
+    pub leads : AreWhole (led_to_by it.id (is_whole it.id) it.item)
+
+  pub record Fit : Type 0 where
+    pub each_share : Every FitsShare shares
+    pub each_version : Every FitsVersion (versions_of shares)
+    pub each_copy : Every IsCopy (copies_in (versions_of shares))
+    pub starts_copies : ¬ (copies_in (versions_of shares) ≡ []) → HasPlainMain
+    pub versions_differ : AreDistinct (λ (it : Version). it.shown.id) (versions_of shares)
+    pub declarations_differ : AreDistinct declared_id (declarations_of crates)
+    pub own_ids :
+        Every (λ (it : Named Declaration). HasOwnId it.id it.item) (declarations_of crates)
+    pub keeps_main : keeps main ≡ true
+    pub main_suits :
+        Every (λ (it : Body). it.id ≡ main → ReturnsStatus it.item) (functions_of crates)
+    pub functions : (it : Body)
+        → IsIn it (functions_of crates)
+        → keeps it.id ≡ true
+        → is_changed (versions_of shares) it.id ≡ false
+        → IsKept it × IsCompiled it
+    pub declarations : (it : Named Declaration)
+        → IsIn it (declarations_of crates)
+        → (keeps it.id ≡ true) ⊎ (always_stays it.item ≡ true)
+        → HasDeclared it

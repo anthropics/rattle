@@ -1,1816 +1,1294 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a module's HEADER and its `open` lines learn of other modules is held by the module's checked file (docs/packaging.md §4.3a).
-//! The incremental oracle makes every edit of its kinds in one fixture library. These are cases that were
-//! made up one by one, most of them for a thing that such a line ALONE looks at, or that a report prints and no text writes: a name that no
-//! declaration uses, a record's field, a fixity, a row that denotes a module, a qualifier spelled as a library is named.
+//! A library with HOLES is served from the cache under `--allow-holes`: a module
+//! all of whose declarations are admitted or stand in by their signatures gets a checked artifact
+//! that states its holes, a holed declaration gets a record, and the modules above cache too.
+//! What a warm run prints and reports is what a run from source does. A run WITHOUT the flag
+//! uses nothing of it and leaves the files alone. No assumption comes in unreported.
 //!
-//! How a case is run, and what must be the same: `common/edited.rs`.
-//!
-//! Eighteen of the cases failed when they were written. In twelve the cache said yes to a text that a check from
-//! scratch refuses; in one of those it accepted a theorem whose statement, as the text read after the edit, its proof did not prove.
-//! In the other six nothing is refused, and a kept file's bytes had gone stale (in four of them, the words of a note).
-//!
-//! A case named "a witness for K: …" is there to fail if reads of kind K (`antt_elab::incr::ReadKind`) stopped being written down while
-//! every other kind still was. The tree has no switch for that: a scratch build outside it drops one kind at a time, and
-//! `ANTT_HEADER_CASES` picks the cases.
-//!
-//! The last test is of the other side, which the cases cannot see: that a row which nobody uses costs nobody anything.
+//! A check of a DIRECTORY under the flag goes by the records of what was judged: from the second run on a module that reaches nothing that has changed stands, unopened, and its
+//! file is not looked at. So the tests here that check the directory more than once run on both roads ([`Rig::on`]): with the records; and behind them, where every module is visited and its
+//! file is judged and loaded, which is what those tests were written for. (`cli_with_holes.rs` holds what the command says where modules stand.)
 
 mod common;
 
-use common::edited::{Case, Under, all_tell_the_same};
-use common::lib_summary;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
-/// The natural numbers, which most of the cases' modules begin with.
-const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+/// `Base` has a hole; `Mid`, without one, rests on it; `Top` has two holes and an admitted lemma.
+const BASE: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev pub plus : ℕ → ℕ → ℕ\nplus zero m = m\nplus (suc n) m = suc (plus n m)\n\nabbrev pub plus-zero : (n : ℕ) → Id ℕ (plus n zero) n\nplus-zero n = ?\n";
+const MID: &str = "from t.Base use ℕ, zero, plus, plus-zero\n\nabbrev pub twice : (n : ℕ) → Id ℕ (plus (plus n zero) zero) (plus n zero)\ntwice n = plus-zero (plus n zero)\n";
+const TOP: &str = "from t.Base use ℕ, zero, suc, plus\nfrom t.Mid use twice\n\nabbrev pub one : ℕ\none = suc zero\n\nabbrev pub first : (n : ℕ) → Id ℕ (plus zero n) n\nfirst n = ?\n\nabbrev pub second : (n : ℕ) → Id ℕ (plus one n) (suc n)\nsecond n = ?here\n";
 
-/// [`NAT`] and a record with two fields.
-const REC: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\npub record R : Type 0 where\n  pub f : ℕ\n  pub g : ℕ\n";
-
-/// A declaration that uses nothing but `ℕ` and `zero`.
-const N: &str = "\nabbrev pub n : ℕ\nn = zero\n";
-
-/// [`NAT`] and a record whose body declares a fixity for a field.
-const RECOP: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\npub record R : Type 0 where\n  infixl 6 ◌⊕◌\n  pub ◌⊕◌ : ℕ → ℕ → ℕ\n  pub g : ℕ\n";
-
-/// [`NAT`] and an operator with its fixity.
-const OPS: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\n◌+◌ n m = n\n";
-
-/// [`NAT`], `◌+◌`, and a record with a field that is an operator.
-const ROP: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\n◌+◌ n m = n\n\npub record R : Type 0 where\n  infixl 7 ◌⊕◌\n  pub ◌⊕◌ : ℕ → ℕ\n  pub g : ℕ\n";
-
-/// Writes the field infix beside `◌+◌`: how it is read goes by the two fixities.
-const USES: &str = "\nabbrev pub k : R → ℕ\nk r = r ⊕ zero + zero\n";
-
-/// As [`ROP`], with a `◌+◌` that gives its second argument.
-const ROP2: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\n◌+◌ n m = m\n\npub record R : Type 0 where\n  infixl 7 ◌⊕◌\n  pub ◌⊕◌ : ℕ → ℕ\n  pub g : ℕ\n";
-
-/// A statement that holds by computation while `⊕` binds tighter than `+`, and not otherwise.
-const THM: &str =
-    "\nabbrev pub thm : (r : R) → Id ℕ (r ⊕ zero + suc zero) (suc zero)\nthm r = refl\n";
-
-/// A data type and a definition of it, for a report to print.
-const TAGS: &str = "pub data Tag : Type 0 where\n  tag : Tag\n  more : Tag → Tag → Tag\n\nabbrev pub t0 : Tag\nt0 = tag\n";
-
-/// The one module of the second library.
-const YS: &str = "pub data Y : Type 0 where\n  y0 : Y\n  y1 : Y\n";
-
-/// A module that says nothing of interest.
-const US: &str = "pub data U : Type 0 where\n  u : U\n";
-
-/// A header whose qualifier is spelled as the second library is named. The note on `k` prints `t0`, behind the qualifier or whole.
-const HD: &str = "use t.M as dep\nuse t.Mid\n\nabbrev pub k : dep.Tag\nk = search (dep.t0)\n";
-
-/// Passes two rows of `M` on.
-const AB: &str = "pub from t.M use Tag, t0\n\npub data U : Type 0 where\n  u : U\n";
-
-/// Two data types of one declaration.
-const MUT: &str = "mutual\n  pub data T : Type 0 where\n    t0 : T\n  pub data F : Type 0 where\n    f0 : F\n    f1 : F\n";
-
-/// The natural numbers under other names, a record of one field, and a name for the record.
-const REC1: &str = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub record R : Type 0 where\n  pub a : N\n\nabbrev pub R' : Type 0\nR' = R\n";
-
-/// Makes a value of the record of [`REC1`], which it names by the other name alone.
-const MAKES: &str = "\nabbrev pub mk : N → R'\nmk n = record { a = n }\n";
-
-/// Two definitions that say the same, in one order and in the other.
-const FQ: &str = "abbrev pub f : N → N\nf n = n\n\nabbrev pub q : N → N\nq n = n\n";
-const QF: &str = "abbrev pub q : N → N\nq n = n\n\nabbrev pub f : N → N\nf n = n\n";
-
-/// A data type of three constructors, a name for it, and a law whose statement holds the constructor `z`.
-const LAWS: &str = "pub data N : Type 0 where\n  z : N\n  s : N → N\n  o : N\n\nabbrev pub T : Type 0\nT = N\n\nabbrev pub naught : T\nnaught = z\n\ninfix 4 ◌≡◌\nabbrev pub ◌≡◌ : T → T → Type 0\na ≡ b = (i : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev pub Law : (T → T → T) → Type 0\nLaw g = (n : T) → g n z ≡ n\n";
-
-/// The last line of [`LAWS`].
-const LAW: &str = "Law g = (n : T) → g n z ≡ n\n";
-
-/// A second data type with a constructor `z`.
-const Z2: &str = "\npub data U : Type 0 where\n  z : U\n";
-
-/// What the noted module's header brings of [`LAWS`]: neither `N` nor `z`.
-const LAWS_USED: &str = "T, naught, ◌≡◌, Law";
-
-/// `h` is admitted with a note, "`rw` took the first instance … `g a t.M.z`", whose spellings of the variable `a` and the constructor `z` go by
-/// what surrounds `h`. The note is kept in the module's checked file.
-const NOTED: &str = "\nabbrev pub h : (g : T → T → T) (e : Law g) (P : T → T → Type 0) (a b : T)\n    → P a (g b naught) → P (g a naught) (g b naught)\nh g e P a b x = rw e x\n";
-
-/// [`NOTED`] with `a` and `b` implicit, so that the clause does not write them.
-const NOTED_IMPLICIT: &str = "\nabbrev pub h : (g : T → T → T) (e : Law g) (P : T → T → Type 0) {a b : T}\n    → P a (g b naught) → P (g a naught) (g b naught)\nh g e P x = rw e x\n";
-
-/// [`NOTED`] with `dep` for the variable `a`: the second library's name.
-const NOTED_DEP: &str = "\nabbrev pub h : (g : T → T → T) (e : Law g) (P : T → T → Type 0) (dep b : T)\n    → P dep (g b naught) → P (g dep naught) (g b naught)\nh g e P dep b x = rw e x\n";
-
-/// [`NOTED`] with `a` and `b` written by another declaration alone: the clause has `_` for them, so in the note `a` is a name that antt makes
-/// up from the hint.
-const NOTED_HINTED: &str = "\nabbrev pub Sg : (T → T → T) → Type 1\nSg g = (e : Law g) (P : T → T → Type 0) (a b : T) → P a (g b naught) → P (g a naught) (g b naught)\n\n\
-                            abbrev pub h : (g : T → T → T) → Sg g\nh g e P _ _ x = rw e x\n";
-
-/// A module with one private item.
-const SHUT: &str = "x : Type 1\nx = Type 0\n";
-
-/// A shorthand `Al`, a public shorthand for a type that names it, and a definition with an implicit argument that nothing written tells.
-const SHORT: &str = "pub data Tag : Type 0 where\n  tag : Tag\n\npub data Wrap (A : Type 0) : Type 0 where\n  w : Wrap A\n\n\
-                     abbrev pub Al : Type 0\nAl = Tag\n\nabbrev pub W : Type 0\nW = Wrap Al\n\n\
-                     abbrev pub mk : {A : Type 0} → Wrap A\nmk = w\n";
-
-/// Names neither `Al` nor `Tag`. The note on `k` prints the proof, `mk` at `Al`: by its name, or, if `Al` is private, as what it stands for.
-const SH: &str = "from t.M use W, mk\n\nabbrev pub k : W\nk = search (mk)\n";
-
-/// Two operators that are constructors, with their fixities; a type that holds a tree of them, written prefix, so that it says the same
-/// whatever the fixities; and a value whose implicit argument a search solves to that tree.
-const TREE: &str = "infixl 6 ◌+◌\ninfixl 7 ◌*◌\npub data E : Type 0 where\n  x : E\n  ◌+◌ : E → E → E\n  ◌*◌ : E → E → E\n\n\
-                    pub data Wrap (e : E) : Type 0 where\n  w : Wrap e\n\nabbrev pub W : Type 0\nW = Wrap (◌+◌ x (◌*◌ x x))\n\n\
-                    abbrev pub mk : {e : E} → Wrap e\nmk = w\n";
-
-/// Writes neither operator. The note on `k` shows what the search found, with the implicit argument: `mk {e = x + x * x}`, or with
-/// parentheses around the product if `◌*◌` does not bind tighter.
-const FINDS_A_TREE: &str = "\nabbrev pub k : W\nk = search (mk)\n";
-
-/// A record with a binary field, a value of it that does not unfold, and an `open` line that names the field as an operator, with a fixity line
-/// for the name. `W` holds a tree of the field, written by projections, so that it says the same whatever the fixity.
-const OPENS: &str = "data E : Type 0 where\n  x : E\n\nrecord R : Type 0 where\n  mul : E → E → E\n\nv : R\nv = record { mul = λ p q. p }\n\n\
-                     infixl 7 ◌⊛◌\nopen v use mul as ◌⊛◌\n\ndata Wrap (e : E) : Type 0 where\n  w : Wrap e\n\n\
-                     abbrev W : Type 0\nW = Wrap (v.mul (v.mul x x) x)\n\nabbrev mk : {e : E} → Wrap e\nmk = w\n";
-
-/// Three data types, for a type that binds a variable.
-const WRAP: &str = "pub data Tag : Type 0 where\n  tag : Tag\n\npub data D : Tag → Type 0 where\n  d : (t : Tag) → D t\n\npub data Wrap (A : Type 0) : Type 0 where\n  w : Wrap A\n\n";
-
-/// A type whose body binds `x`, and a value whose implicit argument a search solves to it.
-const BINDS: &str = "abbrev pub W : Type 0\nW = Wrap ((x : Tag) → D x)\n\nabbrev pub mk : {A : Type 0} → Wrap A\nmk = w\n";
-
-/// The note on `k` shows what the search found, with the implicit argument: `mk {A = (x : t.M.Tag) → t.M.D x}`.
-const FINDS: &str = "\nabbrev pub k : W\nk = search (mk)\n";
-
-/// A type, a public shorthand for a type that names it, and a definition with an implicit argument that nothing written tells.
-const OUT_OF_REACH: &str = "pub data Tag : Type 0 where\n  tag : Tag\n\npub data Wrap (A : Type 0) : Type 0 where\n  w : Wrap A\n\n\
-                            abbrev pub W : Type 0\nW = Wrap Tag\n\nabbrev pub mk : {A : Type 0} → Wrap A\nmk = w\n";
-
-/// Names no `Tag`. The note on `k` prints the proof, `mk` at `Tag`.
-const SH_THROUGH: &str = "from t.M use W, mk\n\nabbrev pub k : W\nk = search (mk)\n";
-
-/// [`NAT`] and two definitions: a child of the module `F`.
-const KID: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev pub one : ℕ\none = suc zero\n\nunfoldable pub two : ℕ\ntwo = suc one\n";
-
-/// `F` passes on all that its child `B` has.
-const GLOB: &str = "mod B\npub from t.F.B use *\n";
-
-/// Names `one` through `F`.
-const THROUGH_F: &str = "use t.F\n\nabbrev pub k : F.ℕ\nk = F.one\n";
-
-/// A module with a level that its names do not show.
-const LEVELED: &str = "mod M {ℓ} where\n\npub data U : Type 0 where\n  u : U\n\npub T : Type 0\nT = U\n\npub v : T\nunfolding T\nv = u\n";
-const AT_ONE: &str = "\npub k : t.M.T {1}\nk = v\n";
-
-/// A module over a type, and what takes it at `U`.
-const OVER_A_TYPE: &str =
-    "mod M (A : Type 0) where\n\npub S : Type 0\nS = A\n\npub s : A → S\nunfolding S\ns a = a\n";
-const TYPES: &str = "pub data U : Type 0 where\n  u : U\n\npub data V : Type 0 where\n  v : V\n";
-const AT_U: &str = "\npub k : t.T.U → t.M.S (t.T.U → t.T.U)\nk x = s (λ y. x)\n";
-
-/// Two records, and a module that passes each on under the name that it gives a module too: `A` for `M`, `B` for `Em`.
-const BESIDE: &str = "pub record A : Type 1 where\n  pub f : Type 0\n\npub record B : Type 1 where\n  pub f : Type 0\n";
-const PAIRS: &str = "pub use t.M as A\npub use t.Em as B\npub from t.Ty use A\npub from t.Ty use B\n\nabbrev pub y : Type 1\ny = Type 0\n";
-const PRINTS_NOTHING: &str = "use t.F\n\nabbrev pub k : Type 1\nk = F.y\n";
-
-/// A family by cases, and a text whose blank only a second run solves. The first run's words show the cases.
-const BY_CASES: &str = "pub data R : Type 0 where\n  any : R\n  one : R\n\nabbrev pub In : R → Type 0\nIn any = R\nIn one = R → R\n\npub mk : (r : R) → (R → In r) → R\nmk r h = r\n";
-const LEAVES_A_BLANK: &str =
-    "from t.M use R, In, mk\n\npub k : (a : R) → (R → In a) → R\nk a h = mk _ h\n";
-
-/// Likewise, but the first run meets its share of steps under `ff`'s deep cases, and its words show `any`.
-const DEEP_CASES: &str = "pub data U : Type 0 where\n  uz : U\n  us : U → U\npub data Bool : Type 0 where\n  true false : Bool\npub data List : Type 0 where\n  nil : List\n  cons : U → List → List\npub data R : Type 0 where\n  any : R\n  one : R\npub data W : Type 0 where\n  w : R → W\npub data Tag (a : U) : Type 0 where\n  tag : Tag a\npub data Two (a : W) (b : Bool) : Type 0 where\n  two : Two a b\nabbrev pub d : W\nd = w any\nabbrev pub length : List → U\nlength nil = uz\nlength (cons x xs) = us (length xs)\nabbrev pub not : Bool → Bool\nnot true = false\nnot false = true\nabbrev pub even : U → Bool\neven uz = true\neven (us n) = not (even n)\nabbrev pub dbl : U → U\ndbl uz = uz\ndbl (us n) = us (us (dbl n))\nabbrev pub big : U\nbig = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (us uz)))))))))))))))))\npub same : (l : List) → Tag (length l) → U\nsame l t = uz\nabbrev pub ff : List → Bool\nff nil = true\nff (cons x nil) = even big\nff (cons x (cons y l)) = false\npub tagf : {r : R} → (l : List) → Two (w r) (ff l) → U\ntagf l k = uz\n";
-const MEETS_A_SHARE: &str = "from t.M use U, List, Tag, Two, d, length, same, ff, tagf\n\npub k : (xs : List) → Tag (length xs) → Two d (ff xs) → U\nk xs tl tf =\n  let l0 : List = _ in\n  let u : U = same _ tl in\n  let uf : U = tagf l0 tf in\n  let e : Id List l0 xs = refl in\n  u\n";
-
-/// `F` passes on a module that is given a term. The note on `k` prints variables alone, one of them spelled like the qualifier.
-const APPLIED: &[(&str, &[&str])] = &[
-    ("T", &[TYPES]),
-    (
-        "M",
-        &["mod M (X : Type 0) where\n\npub S : Type 0\nS = X\n"],
-    ),
-    ("Ty", &[BESIDE]),
-    ("F", &["pub use t.M t.T.U as A\npub from t.Ty use A\n"]),
-    (
-        "H",
-        &[
-            "use t.F as a\n\nabbrev pub k : (B : Type 0) (g : B → B → B) (z : B) (e : (n : B) → Path B (g n z) n) (P : B → B → Type 0) {a b : B}\n",
-            "    → P a (g b z) → P (g a z) (g b z)\nk B g z e P x = rw e x\n",
-        ],
-    ),
-];
-
-const CASES: &[Case] = &[
-    Case {
-        name: "a name that a line with terms brings becomes an instance",
-        files: &[
-            (
-                "T",
-                &[TYPES, "\npub record C : Type 0 where\n  pub it : U\n"],
-            ),
-            (
-                "M",
-                &[
-                    "from t.T use C, u\nmod M (A : Type 0) where\n\ninstance pub a : C\na = record { it = u }\n\npub b : C\nb = a\n",
-                ],
-            ),
-            (
-                "H",
-                &[
-                    "from t.T use C, U\nfrom t.M U use a, b\n\npub k : ⦃c : C⦄ → U\nk ⦃c⦄ = c.it\n\npub n : U\nn = k\n",
-                ],
-            ),
-        ],
-        edit: ("M", &["pub b : C"], &["instance pub b : C"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the line of a set's member leaves its block",
-        files: &[
-            ("M", &[OVER_A_TYPE]),
-            ("T", &[TYPES]),
-            (
-                "Mid",
-                &[
-                    "use t.M\n\nmod _ (B : Type 0) where\n  from M t.T.V use s\n  pub ruleset r = s\n\n  i : B → B\n  i x = x\n",
-                ],
-            ),
-            (
-                "Far",
-                &["pub k : t.T.U → t.M.S t.T.U\nk x = search t.Mid.r\n"],
-            ),
-        ],
-        edit: (
-            "Mid",
-            &["mod _ (B : Type 0) where\n  from M t.T.V use s\n"],
-            &["mod _ where\n\nfrom M t.T.V use s\n\nmod _ (B : Type 0) where\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "an argument of a line comes to be refused",
-        files: &[
-            ("M", &[OVER_A_TYPE]),
-            ("T", &[TYPES, "\nabbrev pub X : Type 0\nX = U\n"]),
-            ("Mid", &["pub from t.M t.T.X use s\n"]),
-            ("Far", &["pub k : t.T.U → t.M.S t.T.U\nk = t.Mid.s\n"]),
-        ],
-        edit: ("T", &["X = U"], &["X = u"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name is passed on at another term",
-        files: &[
-            ("M", &[OVER_A_TYPE]),
-            ("T", &[TYPES]),
-            (
-                "Mid",
-                &["mod Mid (B : Type 0) where\npub from t.M (B → B) use s\n"],
-            ),
-            ("Far", &["from t.Mid t.T.U use s\n", AT_U]),
-        ],
-        edit: ("Mid", &["(B → B)"], &["(B → t.T.V)"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a module that is given a term gains a parameter",
-        files: &[
-            ("M", &[OVER_A_TYPE]),
-            ("T", &[TYPES]),
-            ("H", &["from t.M (t.T.U → t.T.U) use s\n", AT_U]),
-        ],
-        edit: ("M", &["(A : Type 0)"], &["(A B : Type 0)"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a line among declarations gives another term",
-        files: &[
-            ("M", &[OVER_A_TYPE]),
-            ("T", &[TYPES]),
-            (
-                "H",
-                &[
-                    "infix 1 ◌!\n◌! : Type 0 → Type 0\nA ! = A\n\nfrom t.M (t.T.U → t.T.U) use s\n",
-                    AT_U,
-                ],
-            ),
-        ],
-        edit: ("H", &["t.M (t.T.U → t.T.U)"], &["t.M (t.T.V → t.T.U)"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a module that is applied gains a level",
-        files: &[("M", &[LEVELED]), ("H", &["use t.M {0} as O\n"])],
-        edit: ("M", &["mod M {ℓ} where"], &["mod M {ℓ κ} where"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same behind a module that passes its names on",
-        files: &[
-            ("M", &[LEVELED]),
-            ("Mid", &["mod Mid {a} where\npub from t.M {a} use v\n"]),
-            ("Far", &["from t.Mid {1} use v\n", AT_ONE]),
-        ],
-        edit: ("M", &["mod M {ℓ} where"], &["mod M {ℓ κ} where"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name is passed on at another level",
-        files: &[
-            ("M", &[LEVELED]),
-            ("Mid", &["mod Mid {a} where\npub from t.M {a} use v\n"]),
-            ("Far", &["from t.Mid {1} use v\n", AT_ONE]),
-        ],
-        edit: ("Mid", &["t.M {a}"], &["t.M {a + 1}"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a module is passed on at another level",
-        files: &[
-            ("M", &[LEVELED]),
-            ("Mid", &["mod Mid {a} where\npub use t.M {a} as O\n"]),
-            ("Far", &["from t.Mid {1} use O.v\n", AT_ONE]),
-        ],
-        edit: ("Mid", &["t.M {a}"], &["t.M {a + 1}"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a set's member comes at another level",
-        files: &[
-            ("M", &[LEVELED]),
-            ("Mid", &["from t.M {1} use v\n\npub ruleset s = v\n"]),
-            (
-                "Far",
-                &["from t.Mid use s\n\npub k : t.M.T {1}\nk = search s\n"],
-            ),
-        ],
-        edit: ("Mid", &["{1}"], &["{2}"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a file takes a module at another level",
-        files: &[("M", &[LEVELED]), ("H", &["from t.M {1} use v\n", AT_ONE])],
-        edit: ("H", &["t.M {1}"], &["t.M {2}"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "control no edit that matters",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: ("M", &["  pub g : ℕ\n"], &["  pub g : ℕ\n\n-- a comment\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a field named by the header alone is removed",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: ("M", &["  pub f : ℕ\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same brought as another name",
-        files: &[
-            ("M", &[REC]),
-            ("H", &["from t.M use ℕ, zero, R.f as h\n", N]),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the field loses pub",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: ("M", &["  pub f : ℕ\n"], &["  f : ℕ\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "pub use of a member and a reader of that",
-        files: &[
-            ("M", &[REC]),
-            ("Mid", &["pub from t.M use ℕ, zero, R.f\n", N]),
-            (
-                "Far",
-                &["from t.Mid use ℕ, zero, f\n\nabbrev pub k : ℕ\nk = zero\n"],
-            ),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the record itself is removed",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: (
-            "M",
-            &["pub record R : Type 0 where\n  pub f : ℕ\n  pub g : ℕ\n"],
-            &[],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name named by the header alone is removed",
-        files: &[
-            ("M", &[NAT, "abbrev pub a : ℕ\na = zero\n"]),
-            ("H", &["from t.M use ℕ, zero, a\n", N]),
-        ],
-        edit: ("M", &["abbrev pub a : ℕ\na = zero\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "it loses pub",
-        files: &[
-            ("M", &[NAT, "abbrev pub a : ℕ\na = zero\n"]),
-            ("H", &["from t.M use ℕ, zero, a\n", N]),
-        ],
-        edit: ("M", &["abbrev pub a"], &["abbrev a"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a module row named by the header alone loses pub",
-        files: &[
-            ("M", &[NAT]),
-            ("Mid", &["pub use t.M as MM\npub from t.M use ℕ, zero\n", N]),
-            (
-                "H",
-                &["from t.Mid use ℕ, zero\nuse t.Mid.MM\n\nabbrev pub k : ℕ\nk = zero\n"],
-            ),
-        ],
-        edit: ("Mid", &["pub use t.M as MM"], &["use t.M as MM"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "an operator brought and never used changes its fixity",
-        files: &[
-            (
-                "M",
-                &[NAT, "infixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\nn + m = n\n"],
-            ),
-            ("H", &["from t.M use ℕ, zero, ◌+◌\n", N]),
-        ],
-        edit: ("M", &["infixl 6 ◌+◌"], &["infixr 7 ◌+◌"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "two operators brought and one gains a part of the other",
-        files: &[
-            (
-                "M",
-                &[
-                    NAT,
-                    "infixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\nn + m = n\n\ninfixl 6 ◌*◌\nabbrev pub ◌*◌ : ℕ → ℕ → ℕ\nn * m = n\n",
-                ],
-            ),
-            (
-                "H",
-                &["from t.M use ℕ, zero, ◌+◌, ◌*◌\n\nabbrev pub k : ℕ\nk = zero + zero * zero\n"],
-            ),
-        ],
-        edit: ("M", &["infixl 6 ◌*◌"], &["infixl 5 ◌*◌"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a constructor named by the header alone is removed",
-        files: &[
-            (
-                "M",
-                &[NAT, "pub data C : Type 0 where\n  red : C\n  blue : C\n"],
-            ),
-            ("H", &["from t.M use ℕ, zero, red\n", N]),
-        ],
-        edit: ("M", &["  red : C\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name brought twice comes to clash",
-        files: &[
-            ("M", &[NAT, "abbrev pub a : ℕ\na = zero\n"]),
-            (
-                "K",
-                &["from t.M use ℕ, zero\n\nabbrev pub b : ℕ\nb = zero\n"],
-            ),
-            ("H", &["from t.M use ℕ, zero, a\nfrom t.K use b as c\n", N]),
-        ],
-        edit: (
-            "K",
-            &["abbrev pub b : ℕ\nb = zero\n"],
-            &["abbrev pub b : ℕ\nb = zero\n\nabbrev pub a : ℕ\na = zero\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "unfoldable passed on and the mark goes",
-        files: &[
-            ("M", &[NAT, "unfoldable pub a : ℕ\na = zero\n"]),
-            (
-                "H",
-                &["unfoldable from t.M use a\nfrom t.M use ℕ, zero\n", N],
-            ),
-        ],
-        edit: ("M", &["unfoldable pub a"], &["pub a"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the fixity of a field brought by the header alone",
-        files: &[
-            ("M", &[RECOP]),
-            ("H", &["from t.M use ℕ, zero, R.◌⊕◌\n", N]),
-        ],
-        edit: ("M", &["  infixl 6 ◌⊕◌\n"], &["  infixr 7 ◌⊕◌\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a pub rulesets member of another module loses pub",
-        files: &[
-            (
-                "M",
-                &[
-                    NAT,
-                    "abbrev pub Path : (A : Type 0) → A → A → Type 0\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\npub lem : Path ℕ zero zero\nlem = λ i. zero\n",
-                ],
-            ),
-            ("Mid", &["pub from t.M use ℕ, zero, lem\n", N]),
-            (
-                "H",
-                &["from t.Mid use ℕ, zero, lem\n\npub ruleset S = lem\n"],
-            ),
-        ],
-        edit: (
-            "Mid",
-            &["pub from t.M use ℕ, zero, lem"],
-            &["pub from t.M use ℕ, zero\nfrom t.M use lem"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the infix line of a brought operator goes and a reader writes it infix",
-        files: &[
-            ("M", &[OPS]),
-            (
-                "H",
-                &["from t.M use ℕ, zero, ◌+◌\n\nabbrev pub k : ℕ\nk = zero + zero\n"],
-            ),
-        ],
-        edit: ("M", &["infixl 6 ◌+◌\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same and the reader brings it and never writes it",
-        files: &[("M", &[OPS]), ("H", &["from t.M use ℕ, zero, ◌+◌\n", N])],
-        edit: ("M", &["infixl 6 ◌+◌\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same through a pub use",
-        files: &[
-            ("M", &[OPS]),
-            ("Mid", &["pub from t.M use ℕ, zero, ◌+◌\n", N]),
-            (
-                "H",
-                &["from t.Mid use ℕ, zero, ◌+◌\n\nabbrev pub k : ℕ\nk = zero + zero\n"],
-            ),
-        ],
-        edit: ("M", &["infixl 6 ◌+◌\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "an open at the top of a file and a field goes",
-        files: &[
-            (
-                "M",
-                &[
-                    REC,
-                    "\nabbrev pub r : R\nr = record { f = zero; g = zero }\n",
-                ],
-            ),
-            ("H", &["from t.M use ℕ, zero, R, r\n\nopen r use f\n", N]),
-        ],
-        edit: (
-            "M",
-            &["  pub f : ℕ\n  pub g : ℕ\n\nabbrev pub r : R\nr = record { f = zero; g = zero }\n"],
-            &["  pub g : ℕ\n\nabbrev pub r : R\nr = record { g = zero }\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same and two fields change names",
-        files: &[
-            (
-                "M",
-                &[
-                    REC,
-                    "\nabbrev pub r : R\nr = record { f = zero; g = suc zero }\n",
-                ],
-            ),
-            ("H", &["from t.M use ℕ, zero, R, r\n\nopen r use f\n", N]),
-        ],
-        edit: (
-            "M",
-            &["  pub f : ℕ\n  pub g : ℕ\n"],
-            &["  pub g : ℕ\n  pub f : ℕ\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a field named by the header alone changes its type",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: ("M", &["  pub f : ℕ\n"], &["  pub f : ℕ → ℕ\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a fields fixity changes and its reader writes it infix",
-        files: &[
-            ("M", &[ROP]),
-            ("H", &["from t.M use ℕ, zero, ◌+◌, R, R.◌⊕◌\n", USES]),
-        ],
-        edit: ("M", &["  infixl 7 ◌⊕◌\n"], &["  infix 6 ◌⊕◌\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same through a pub use of the member",
-        files: &[
-            ("M", &[ROP]),
-            ("Mid", &["pub from t.M use ℕ, zero, ◌+◌, R, R.◌⊕◌\n", N]),
-            ("H", &["from t.Mid use ℕ, zero, ◌+◌, R, ◌⊕◌\n", USES]),
-        ],
-        edit: ("M", &["  infixl 7 ◌⊕◌\n"], &["  infix 6 ◌⊕◌\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the record gains a field and the header names another",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: ("M", &["  pub g : ℕ\n"], &["  pub g : ℕ\n  pub h : ℕ\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the record becomes a data type of that name",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: (
-            "M",
-            &["pub record R : Type 0 where\n  pub f : ℕ\n  pub g : ℕ\n"],
-            &["pub data R : Type 0 where\n  f : R\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the record gains a parameter",
-        files: &[("M", &[REC]), ("H", &["from t.M use ℕ, zero, R.f\n", N])],
-        edit: (
-            "M",
-            &["pub record R : Type 0 where"],
-            &["pub record R (A : Type 0) : Type 0 where"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the record is passed on so the member is of a module not imported",
-        files: &[
-            ("M", &[REC]),
-            ("Mid", &["pub from t.M use ℕ, zero, R\n", N]),
-            (
-                "H",
-                &["from t.Mid use ℕ, zero, R.f\n\nabbrev pub k : ℕ\nk = zero\n"],
-            ),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same through a row that denotes a module",
-        files: &[
-            ("M", &[REC]),
-            ("Mid", &["pub use t.M as MM\nfrom t.M use ℕ, zero\n", N]),
-            ("H", &["from t.Mid use MM.ℕ, MM.zero, MM.R.f\n", N]),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a private use of a field and a module below writes it infix",
-        files: &[
-            ("M", &[ROP]),
-            ("H", &["mod Sub\nfrom t.M use ℕ, zero, ◌+◌, R, R.◌⊕◌\n", N]),
-            ("H/Sub", &["from t.H use ℕ, zero, ◌+◌, R, ◌⊕◌\n", USES]),
-        ],
-        edit: ("M", &["  infixl 7 ◌⊕◌\n"], &["  infix 6 ◌⊕◌\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a statement that the text no longer makes true",
-        files: &[
-            ("M", &[ROP2]),
-            (
-                "Mid",
-                &["pub from t.M use ℕ, zero, suc, ◌+◌, R, R.◌⊕◌\n", N],
-            ),
-            ("H", &["from t.Mid use ℕ, zero, suc, ◌+◌, R, ◌⊕◌\n", THM]),
-        ],
-        edit: ("M", &["  infixl 7 ◌⊕◌\n"], &["  infixl 5 ◌⊕◌\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for ModuleNamed: a qualifier spelled like a library that comes to be reached pub",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[TAGS]),
-            ("Mid", &[US]),
-            ("H", &[HD]),
-        ],
-        edit: (
-            "Mid",
-            &["pub data U"],
-            &["pub from dep.K use y0\n\npub data U"],
-        ),
-        two_libraries: true,
-    },
-    Case {
-        name: "the same not pub",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[TAGS]),
-            ("Mid", &[US]),
-            ("H", &[HD]),
-        ],
-        edit: ("Mid", &["pub data U"], &["from dep.K use y0\n\npub data U"]),
-        two_libraries: true,
-    },
-    Case {
-        name: "turned round the library is no longer reached pub",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[TAGS]),
-            ("Mid", &["pub from dep.K use y0\n\n", US]),
-            ("H", &[HD]),
-        ],
-        edit: ("Mid", &["pub from dep.K use y0\n\n"], &[]),
-        two_libraries: true,
-    },
-    Case {
-        name: "turned round not pub",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[TAGS]),
-            ("Mid", &["from dep.K use y0\n\n", US]),
-            ("H", &[HD]),
-        ],
-        edit: ("Mid", &["from dep.K use y0\n\n"], &[]),
-        two_libraries: true,
-    },
-    Case {
-        name: "the librarys one module loses its last item",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[TAGS]),
-            (
-                "H",
-                &[
-                    "use t.M as dep\nuse package.dep.K\n\nabbrev pub k : dep.Tag\nk = search (dep.t0)\n",
-                ],
-            ),
-        ],
-        edit: ("@dep/K", &[YS], &["-- nothing left\n"]),
-        two_libraries: true,
-    },
-    Case {
-        name: "two qualifiers and the first loses the row",
-        files: &[
-            ("M", &[TAGS]),
-            ("A", &[AB]),
-            ("B", &[AB]),
-            (
-                "H",
-                &[
-                    "from t.M use Tag\nuse t.A as P\nuse t.B as Q\n\nabbrev pub k : Tag\nk = search (Q.t0)\n",
-                ],
-            ),
-        ],
-        edit: (
-            "A",
-            &["pub from t.M use Tag, t0"],
-            &["pub from t.M use Tag"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a module row of the fields name comes",
-        files: &[
-            ("M", &[REC]),
-            ("X", &[NAT]),
-            ("H", &["from t.M use ℕ, zero, R.f\n", N]),
-        ],
-        edit: (
-            "M",
-            &["pub data ℕ : Type 0 where"],
-            &["pub use t.X as f\n\npub data ℕ : Type 0 where"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "an empty view and a binder of the qualifiers name",
-        files: &[
-            ("M", &["data U : Type 0 where\n  u : U\n"]),
-            ("K", &["pub data W : Type 0 where\n  w : W\n"]),
-            (
-                "H",
-                &["use t.M as Q\nfrom t.K use W\n\nabbrev pub k : (Q : W) → W\nk Q = Q\n"],
-            ),
-        ],
-        edit: ("M", &["data U"], &["pub data U"]),
-        two_libraries: false,
-    },
-    // (What is learned by GOING THROUGH a table. The reader stands below `K.M` and `K`. It names `lem` by `K.M`'s private row, and the set may be
-    // `pub` because `K`'s table lists `lem` as `pub`: a row that the reader never asked for by name.)
-    Case {
-        name: "a pub rulesets member is pub by another table than the one that names it",
-        files: &[
-            (
-                "K",
-                &[
-                    "pub mod M\n\n",
-                    NAT,
-                    "abbrev pub Path : (A : Type 0) → A → A → Type 0\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\npub lem : Path ℕ zero zero\nlem = λ i. zero\n",
-                ],
-            ),
-            ("K/M", &["pub mod Sub\nfrom t.K use ℕ, zero, lem\n", N]),
-            (
-                "K/M/Sub",
-                &["from t.K.M use lem\nfrom t.K use ℕ\n\npub ruleset S = lem\n"],
-            ),
-        ],
-        edit: ("K", &["pub lem :"], &["lem :"]),
-        two_libraries: false,
-    },
-    // (A header looks at a constructor's OWN type: two `use` items may share a spelling only if they are constructors of different types. A
-    // constructor's stable name has the first type of its declaration alone.)
-    Case {
-        name: "a constructor moves to the other type of its mutual block and two use items share a spelling",
-        files: &[
-            ("M", &[MUT]),
-            (
-                "H",
-                &["from t.M use t0 as c, f0 as c\n\npub data U : Type 0 where\n  u : U\n"],
-            ),
-        ],
-        edit: (
-            "M",
-            &[MUT],
-            &[
-                "mutual\n  pub data T : Type 0 where\n    t0 : T\n    f0 : T\n  pub data F : Type 0 where\n    f1 : F\n",
-            ],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same passed on and the two change types",
-        files: &[
-            ("M", &[MUT]),
-            (
-                "H",
-                &["pub from t.M use t0 as c, f0 as c\n\npub data U : Type 0 where\n  u : U\n"],
-            ),
-            ("G", &["from t.H use U\n\nabbrev pub g : Type 0\ng = U\n"]),
-        ],
-        edit: (
-            "M",
-            &[MUT],
-            &[
-                "mutual\n  pub data T : Type 0 where\n    f0 : T\n  pub data F : Type 0 where\n    t0 : F\n    f1 : F\n",
-            ],
-        ),
-        two_libraries: false,
-    },
-    // (the controls of the two before: a declaration uses the shared name)
-    Case {
-        name: "the same and a declaration uses the shared name",
-        files: &[
-            ("M", &[MUT]),
-            (
-                "H",
-                &["from t.M use T, F, t0 as c, f0 as c\n\nabbrev pub k : F\nk = c\n"],
-            ),
-        ],
-        edit: (
-            "M",
-            &[MUT],
-            &[
-                "mutual\n  pub data T : Type 0 where\n    t0 : T\n    f0 : T\n  pub data F : Type 0 where\n    f1 : F\n",
-            ],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same and a declaration uses it at the type that stays",
-        files: &[
-            ("M", &[MUT]),
-            (
-                "H",
-                &["from t.M use T, F, t0 as c, f0 as c\n\nabbrev pub k : T\nk = c\n"],
-            ),
-        ],
-        edit: (
-            "M",
-            &[MUT],
-            &[
-                "mutual\n  pub data T : Type 0 where\n    t0 : T\n    f0 : T\n  pub data F : Type 0 where\n    f1 : F\n",
-            ],
-        ),
-        two_libraries: false,
-    },
-    // (An `open` line looks at a field's `pub` mark, whether or not a declaration then uses the field.)
-    Case {
-        name: "an open line brings a field that nobody uses and it loses pub",
-        files: &[
-            (
-                "M",
-                &[
-                    REC,
-                    "\nabbrev pub r : R\nr = record { f = zero; g = zero }\n",
-                ],
-            ),
-            (
-                "H",
-                &["from t.M use ℕ, zero, R, r\n\nopen r use f, g\n\nabbrev pub x : ℕ\nx = g\n"],
-            ),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &["  f : ℕ\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same and no field is used",
-        files: &[
-            (
-                "M",
-                &[
-                    REC,
-                    "\nabbrev pub r : R\nr = record { f = zero; g = zero }\n",
-                ],
-            ),
-            ("H", &["from t.M use ℕ, zero, R, r\n\nopen r use f\n", N]),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &["  f : ℕ\n"]),
-        two_libraries: false,
-    },
-    // (the control of the two before)
-    Case {
-        name: "the control the field that loses pub is used",
-        files: &[
-            (
-                "M",
-                &[
-                    REC,
-                    "\nabbrev pub r : R\nr = record { f = zero; g = zero }\n",
-                ],
-            ),
-            (
-                "H",
-                &["from t.M use ℕ, zero, R, r\n\nopen r use f, g\n\nabbrev pub x : ℕ\nx = f\n"],
-            ),
-        ],
-        edit: ("M", &["  pub f : ℕ\n"], &["  f : ℕ\n"]),
-        two_libraries: false,
-    },
-    // (`mk` names the record by another name, so the only read of the record's declaration is the kernel's: `Iface`)
-    Case {
-        name: "a witness for Iface: a record gains a field and a value of it is made by another name in the same module",
-        files: &[
-            ("M", &[REC1, MAKES]),
-            ("H", &["from t.M use N\n\nabbrev pub k : Type 0\nk = N\n"]),
-        ],
-        edit: ("M", &["  pub a : N\n"], &["  pub a : N\n  pub b : N\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Iface: the same and the value is made in another module",
-        files: &[("M", &[REC1]), ("H", &["from t.M use N, R'\n", MAKES])],
-        edit: ("M", &["  pub a : N\n"], &["  pub a : N\n  pub b : N\n"]),
-        two_libraries: false,
-    },
-    // (the steps that solve the implicit `m` go by which of the two is unfolded first)
-    Case {
-        name: "a witness for Standing: two definitions that a reader compared change places",
-        files: &[
-            (
-                "M",
-                &["pub data N : Type 0 where\n  z : N\n  s : N → N\n\n", FQ],
-            ),
-            (
-                "H",
-                &[
-                    "from t.M use N, z, f, q\n\nabbrev pub pick : {m : N} → Id N (f m) (q z) → N\npick p = z\n\nabbrev pub uses : N\nuses = pick refl\n",
-                ],
-            ),
-        ],
-        edit: ("M", &[FQ], &[QF]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for ConShared: a second data type comes with a constructor of the name that a note prints",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: ("M", &[LAW], &[LAW, Z2]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for ConShared: the same through a module that passes the names on",
-        files: &[
-            ("M", &[LAWS]),
-            ("Mid", &["pub from t.M use ", LAWS_USED, "\n"]),
-            ("H", &["from t.Mid use ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: ("M", &[LAW], &[LAW, Z2]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for ConShared: the same and the header brings the type",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use N, ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: ("M", &[LAW], &[LAW, Z2]),
-        two_libraries: false,
-    },
-    // (A variable keeps off an item's name unless it is the one that text can write by that name, so the clause must not write the
-    // variable. In a checked file such a read of the module's own names is left out, so the file that is edited is the noted one's own.)
-    Case {
-        name: "a witness for NameTaken: an item comes of the name of a variable that a note shows and the clause does not write",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED_IMPLICIT]),
-        ],
-        edit: (
-            "H",
-            &["\n\nabbrev pub h :"],
-            &["\n\nabbrev pub a : T\na = naught\n\nabbrev pub h :"],
-        ),
-        two_libraries: false,
-    },
-    // The names of bound variables. A content hash leaves them out, and what is kept holds them: a note's words, and the
-    // terms that a checked file stores. All four differed by a checked file's bytes until the cache's hashes covered the names.
-    Case {
-        name: "a bound variable is renamed in another module's body, and a kept note shows it",
-        files: &[
-            ("M", &[WRAP, BINDS]),
-            ("H", &["from t.M use W, mk\n", FINDS]),
-        ],
-        edit: ("M", &["(x : Tag) → D x"], &["(y : Tag) → D y"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the same in one file: a group's record",
-        files: &[("M", &[WRAP, BINDS, FINDS])],
-        edit: ("M", &["(x : Tag) → D x"], &["(y : Tag) → D y"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a λ's variable is renamed in another module's body",
-        files: &[
-            (
-                "M",
-                &[
-                    WRAP,
-                    "pub data Box (F : Tag → Type 0) : Type 0 where\n  b : Box F\n\nabbrev pub W : Type 0\nW = Box (λ x. D x)\n\nabbrev pub mk : {F : Tag → Type 0} → Box F\nmk = b\n",
-                ],
-            ),
-            ("H", &["from t.M use W, mk\n", FINDS]),
-        ],
-        edit: ("M", &["λ x. D x"], &["λ y. D y"]),
-        two_libraries: false,
-    },
-    // (no note moves here: the name goes into the implicit argument of `box`, in the term that `H`'s file stores)
-    Case {
-        name: "a bound variable is renamed in another module's signature, and a stored term holds it",
-        files: &[
-            (
-                "M",
-                &[
-                    WRAP,
-                    "abbrev pub box : {A : Type 0} → A → Wrap A\nbox a = w\n\npub keep : (x : Tag) → D x\nkeep x = d x\n",
-                ],
-            ),
-            (
-                "H",
-                &[
-                    "from t.M use Tag, D, Wrap, box, keep\n\nabbrev pub k : Wrap ((t : Tag) → D t)\nk = search (box keep)\n",
-                ],
-            ),
-        ],
-        edit: (
-            "M",
-            &["pub keep : (x : Tag) → D x\n"],
-            &["pub keep : (y : Tag) → D y\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a library comes into reach through an import and a note shows a variable of its name",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED_DEP]),
-        ],
-        edit: ("M", &["pub data N"], &["from dep.K use Y\n\npub data N"]),
-        two_libraries: true,
-    },
-    Case {
-        name: "turned round the library goes out of reach",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &["from dep.K use Y\n\n", LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED_DEP]),
-        ],
-        edit: ("M", &["from dep.K use Y\n\n"], &[]),
-        two_libraries: true,
-    },
-    Case {
-        name: "the library comes two modules down",
-        files: &[
-            ("@dep/Lib", &["pub mod K\n"]),
-            ("@dep/K", &[YS]),
-            ("M", &[LAWS]),
-            ("Mid", &["pub from t.M use ", LAWS_USED, "\n"]),
-            ("H", &["from t.Mid use ", LAWS_USED, "\n", NOTED_DEP]),
-        ],
-        edit: ("M", &["pub data N"], &["from dep.K use Y\n\npub data N"]),
-        two_libraries: true,
-    },
-    // (Only a declaration's saved record holds a read of this kind, so the file that is edited is the noted one's own: its header,
-    // with no line moved.)
-    Case {
-        name: "a witness for Brought: the file's own header comes to bring the constructor that a note prints",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: ("H", &["Law\n"], &["Law, z\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Brought: turned round the header brings it no longer",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, ", z\n", NOTED]),
-        ],
-        edit: ("H", &["Law, z\n"], &["Law\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Brought: a qualifier comes for the constructor's module",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: ("H", &["Law\n\n"], &["Law\nuse t.M as Q\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Brought: turned round the qualifier goes",
-        files: &[
-            ("M", &[LAWS]),
-            ("H", &["from t.M use ", LAWS_USED, "\nuse t.M as Q", NOTED]),
-        ],
-        edit: ("H", &["Law\nuse t.M as Q\n"], &["Law\n\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for HeaderBrings: the file's own header comes to bring a qualifier spelled like a made-up name that a note shows",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            ("H", &["from t.M use ", LAWS_USED, "\n", NOTED_HINTED]),
-        ],
-        edit: ("H", &["Law\n\n"], &["Law\nuse t.Em as a\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for HeaderBrings: turned round the qualifier goes",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            (
-                "H",
-                &["from t.M use ", LAWS_USED, "\nuse t.Em as a", NOTED_HINTED],
-            ),
-        ],
-        edit: ("H", &["Law\nuse t.Em as a\n"], &["Law\n\n"]),
-        two_libraries: false,
-    },
-    // (Which spellings a header brings goes by its text alone, but for a glob. At first it went by the rows behind the qualifier,
-    // and these two failed: the note in `H`'s checked file kept the old name.)
-    Case {
-        name: "the module behind a qualifier that is spelled like a made-up name gets its first public row",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            (
-                "H",
-                &["from t.M use ", LAWS_USED, "\nuse t.Em as a", NOTED_HINTED],
-            ),
-        ],
-        edit: ("Em", &["x : Type 1"], &["pub x : Type 1"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "turned round it loses its only public row",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &["pub ", SHUT]),
-            (
-                "H",
-                &["from t.M use ", LAWS_USED, "\nuse t.Em as a", NOTED_HINTED],
-            ),
-        ],
-        edit: ("Em", &["pub x : Type 1"], &["x : Type 1"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Brought: an operator that a note prints, and that the header brings, comes to bind looser",
-        files: &[
-            ("M", &[TREE]),
-            ("H", &["from t.M use E, x, ◌+◌, ◌*◌, W, mk\n", FINDS_A_TREE]),
-        ],
-        edit: ("M", &["infixl 7 ◌*◌"], &["infixl 5 ◌*◌"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Brought: such an operator comes to associate to the other side",
-        files: &[
-            ("M", &[TREE]),
-            ("H", &["from t.M use E, x, ◌+◌, ◌*◌, W, mk\n", FINDS_A_TREE]),
-        ],
-        edit: ("M", &["infixl 7 ◌*◌"], &["infixr 6 ◌*◌"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for Brought: the file's own operator, which a note prints and its declaration does not write, comes to bind looser",
-        files: &[("H", &[TREE, FINDS_A_TREE])],
-        edit: ("H", &["infixl 7 ◌*◌"], &["infixl 5 ◌*◌"]),
-        two_libraries: false,
-    },
-    // (No read holds this one: the names that `open` lines above a declaration bring are in its record's key, each with its fixity. Its `k` is that of
-    // `FINDS_A_TREE` without `pub`, since all that it names is private.)
-    Case {
-        name: "an opened operator, which a note prints and its declaration does not write, comes to associate to the other side",
-        files: &[("H", &[OPENS, "\nabbrev k : W\nk = search (mk)\n"])],
-        edit: ("H", &["infixl 7 ◌⊛◌"], &["infixr 7 ◌⊛◌"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a shorthand that a note prints and no text names loses pub",
-        files: &[("M", &[SHORT]), ("H", &[SH])],
-        edit: (
-            "M",
-            &["abbrev pub Al : Type 0\n"],
-            &["abbrev Al : Type 0\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a data type that a note prints and no text names loses pub, and is printed as a mark",
-        // (The `abbrev pub` over the type stands in a module below `M`. In `M` itself it would be refused once the type is private: that rule leaves the
-        // module below as a gap. When that is closed, this case wants another road or goes.)
-        files: &[
-            (
-                "M",
-                &[
-                    "pub mod Kid\n\npub data Tag : Type 0 where\n  tag : Tag\n\npub data Wrap (A : Type 0) : Type 0 where\n  w : Wrap A\n",
-                ],
-            ),
-            (
-                "M/Kid",
-                &[
-                    "from t.M use Tag, Wrap, w\n\nabbrev pub W : Type 0\nW = Wrap Tag\n\nabbrev pub mk : {A : Type 0} → Wrap A\nmk = w\n",
-                ],
-            ),
-            (
-                "H",
-                &["from t.M.Kid use W, mk\n\nabbrev pub k : W\nk = search (mk)\n"],
-            ),
-        ],
-        edit: (
-            "M",
-            &["pub data Tag : Type 0 where\n"],
-            &["data Tag : Type 0 where\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "what such a private shorthand stands for changes",
-        files: &[
-            (
-                "M",
-                &[
-                    "pub data Tag : Type 0 where\n  tag : Tag\n\npub data Gat : Type 0 where\n  gat : Gat\n\n\
-                     pub data Wrap (A : Type 0) : Type 0 where\n  w : Wrap A\n\nabbrev Al : Type 0\nAl = Tag\n\n\
-                     abbrev pub W : Type 0\nW = Wrap Al\n\nabbrev pub mk : {A : Type 0} → Wrap A\nmk = w\n",
-                ],
-            ),
-            ("H", &[SH]),
-        ],
-        edit: ("M", &["Al = Tag\n"], &["Al = Gat\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a binder in what a private shorthand stands for gets another name",
-        files: &[
-            (
-                "M",
-                &[
-                    "pub data Tag : Type 0 where\n  tag : Tag\n\npub data D : Tag → Type 0 where\n  d : (t : Tag) → D t\n\n\
-                     pub data Wrap (A : Type 0) : Type 0 where\n  w : Wrap A\n\nabbrev Al : Type 0\nAl = (x : Tag) → D x\n\n\
-                     abbrev pub W : Type 0\nW = Wrap Al\n\nabbrev pub mk : {A : Type 0} → Wrap A\nmk = w\n",
-                ],
-            ),
-            ("H", &[SH]),
-        ],
-        edit: (
-            "M",
-            &["Al = (x : Tag) → D x\n"],
-            &["Al = (y : Tag) → D y\n"],
-        ),
-        two_libraries: false,
-    },
-    // (No path leads from `H` to `M.Kid`. The note on `k` prints `Tag`: in a mark, or through the row by which `M` passes it on under another name. No read of `H`'s asks
-    // `M`'s table for a spelling that may come: its checked file is held to the answer itself.)
-    Case {
-        name: "an item out of reach comes to be passed on under an as name",
-        files: &[
-            ("M", &["mod Kid\npub from t.M.Kid use W, mk\n"]),
-            ("M/Kid", &[OUT_OF_REACH]),
-            ("H", &[SH_THROUGH]),
-        ],
-        edit: (
-            "M",
-            &["pub from t.M.Kid use W, mk\n"],
-            &["pub from t.M.Kid use W, mk, Tag as T2\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "turned round the as name goes",
-        files: &[
-            ("M", &["mod Kid\npub from t.M.Kid use W, mk, Tag as T2\n"]),
-            ("M/Kid", &[OUT_OF_REACH]),
-            ("H", &[SH_THROUGH]),
-        ],
-        edit: (
-            "M",
-            &["pub from t.M.Kid use W, mk, Tag as T2\n"],
-            &["pub from t.M.Kid use W, mk\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "the as name becomes another",
-        files: &[
-            ("M", &["mod Kid\npub from t.M.Kid use W, mk, Tag as T2\n"]),
-            ("M/Kid", &[OUT_OF_REACH]),
-            ("H", &[SH_THROUGH]),
-        ],
-        edit: ("M", &["Tag as T2\n"], &["Tag as T3\n"]),
-        two_libraries: false,
-    },
-    // A glob, `from a.b use *`. What it brings is not in the header's text: the checked file of the module that has it is held to the whole of what
-    // it may see of the child's table, and that module's readers to the rows that they asked it for.
-    Case {
-        name: "a glob: the child gains a pub name",
-        files: &[("F", &[GLOB]), ("F/B", &[KID]), ("R", &[THROUGH_F])],
-        edit: (
-            "F/B",
-            &["abbrev pub one : ℕ"],
-            &["abbrev pub nil : ℕ\nnil = zero\n\nabbrev pub one : ℕ"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: the child gains a private name",
-        files: &[("F", &[GLOB]), ("F/B", &[KID]), ("R", &[THROUGH_F])],
-        edit: (
-            "F/B",
-            &["abbrev pub one : ℕ"],
-            &["abbrev nil : ℕ\nnil = zero\n\nabbrev pub one : ℕ"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: the child loses the pub name that a reader names",
-        files: &[("F", &[GLOB]), ("F/B", &[KID]), ("R", &[THROUGH_F])],
-        edit: (
-            "F/B",
-            &["abbrev pub one : ℕ\none = suc zero\n\nunfoldable pub two : ℕ\ntwo = suc one\n"],
-            &[],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: that name is renamed",
-        files: &[("F", &[GLOB]), ("F/B", &[KID]), ("R", &[THROUGH_F])],
-        edit: (
-            "F/B",
-            &["abbrev pub one : ℕ\none = suc zero\n\nunfoldable pub two : ℕ\ntwo = suc one\n"],
-            &["abbrev pub uno : ℕ\nuno = suc zero\n\nunfoldable pub two : ℕ\ntwo = suc uno\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: that name gets another type",
-        files: &[
-            ("F", &[GLOB]),
-            ("F/B", &[NAT, "abbrev pub one : ℕ\none = suc zero\n"]),
-            ("R", &[THROUGH_F]),
-        ],
-        edit: (
-            "F/B",
-            &["abbrev pub one : ℕ\none = suc zero\n"],
-            &["abbrev pub one : ℕ → ℕ\none n = suc n\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: that name becomes private",
-        files: &[("F", &[GLOB]), ("F/B", &[KID]), ("R", &[THROUGH_F])],
-        edit: ("F/B", &["abbrev pub one : ℕ"], &["abbrev one : ℕ"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: a pub name that no reader names becomes private",
-        files: &[
-            ("F", &[GLOB]),
-            ("F/B", &[KID]),
-            ("R", &["from t.F use ℕ, zero\n", N]),
-        ],
-        edit: ("F/B", &["unfoldable pub two : ℕ"], &["unfoldable two : ℕ"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: the child gains a name that the parent's own text found in the prelude",
-        files: &[
-            (
-                "F",
-                &["mod B\nfrom t.F.B use *\n\nabbrev pub thm : Id ℕ zero zero\nthm = refl\n"],
-            ),
-            ("F/B", &[KID]),
-        ],
-        edit: (
-            "F/B",
-            &["abbrev pub one : ℕ"],
-            &["pub data Id : Type 0 where\n  it : Id\n\nabbrev pub one : ℕ"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: turned round that name goes",
-        files: &[
-            (
-                "F",
-                &["mod B\nfrom t.F.B use *\n\nabbrev pub thm : Id\nthm = it\n"],
-            ),
-            ("F/B", &["pub data Id : Type 0 where\n  it : Id\n\n", KID]),
-        ],
-        edit: ("F/B", &["pub data Id : Type 0 where\n  it : Id\n\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: the child gains a name that a second glob brings too",
-        files: &[
-            (
-                "F",
-                &["mod B\nmod C\npub from t.F.B use *\npub from t.F.C use *\n"],
-            ),
-            ("F/B", &[KID]),
-            (
-                "F/C",
-                &["from t.F.B use ℕ, zero\n\nabbrev pub three : ℕ\nthree = zero\n"],
-            ),
-            ("R", &[THROUGH_F]),
-        ],
-        edit: (
-            "F/C",
-            &["abbrev pub three : ℕ\nthree = zero\n"],
-            &["abbrev pub one : ℕ\none = zero\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: a leaf that covered a name of the glob's goes",
-        files: &[
-            ("M", &[KID]),
-            (
-                "F",
-                &["mod B\npub from t.M use one\npub from t.F.B use *\n"],
-            ),
-            (
-                "F/B",
-                &["pub data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev pub one : ℕ\none = zero\n"],
-            ),
-            (
-                "R",
-                &["use t.F\nuse t.M\n\nabbrev pub k : M.ℕ\nk = F.one\n"],
-            ),
-        ],
-        edit: ("F", &["pub from t.M use one\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: a declaration of the parent comes to cover a name that a reader names",
-        files: &[("F", &[GLOB]), ("F/B", &[KID]), ("R", &[THROUGH_F])],
-        edit: (
-            "F",
-            &["pub from t.F.B use *\n"],
-            &["pub from t.F.B use *\n\nabbrev pub one : ℕ → ℕ\none n = n\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: an operator of the child's comes to associate otherwise",
-        files: &[
-            ("F", &[GLOB]),
-            ("F/B", &[OPS]),
-            (
-                "R",
-                &["from t.F use ℕ, zero, ◌+◌\n\nabbrev pub k : ℕ\nk = zero + zero + zero\n"],
-            ),
-        ],
-        edit: ("F/B", &["infixl 6 ◌+◌"], &["infix 6 ◌+◌"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: a definition that a reader unfolds through an unfoldable glob loses its mark",
-        files: &[
-            ("F", &["mod B\nunfoldable pub from t.F.B use *\n"]),
-            ("F/B", &[KID]),
-            (
-                "R",
-                &["use t.F\n\npub thm : Id F.ℕ F.two (F.suc F.one)\nunfolding F.two\nthm = refl\n"],
-            ),
-        ],
-        edit: ("F/B", &["unfoldable pub two : ℕ"], &["pub two : ℕ"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: the child comes to pass a module on",
-        files: &[
-            ("M", &[US]),
-            ("F", &[GLOB]),
-            ("F/B", &["use t.M\n\n", KID]),
-            ("R", &[THROUGH_F]),
-        ],
-        edit: ("F/B", &["use t.M\n"], &["pub use t.M\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a glob: the module that shares its name with a record that a glob brings gains a name that a field covers",
-        files: &[
-            ("R", &[REC]),
-            ("F", &["mod B\nuse t.R\nfrom t.F.B use *\n"]),
-            ("F/B", &["pub from t.R use R\n"]),
-        ],
-        edit: (
-            "R",
-            &["  pub g : ℕ\n"],
-            &["  pub g : ℕ\n\nabbrev pub f : Type 1\nf = Type 0\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for HeaderBrings: a glob comes to bring a name spelled like a made-up name that a note shows",
-        files: &[
-            ("H", &["mod B\nfrom t.H.B use *\n", NOTED_HINTED]),
-            ("H/B", &[LAWS]),
-        ],
-        edit: ("H/B", &[LAW], &[LAW, "\nabbrev pub a : T\na = z\n"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a witness for HeaderBrings: turned round the glob brings it no more",
-        files: &[
-            ("H", &["mod B\nfrom t.H.B use *\n", NOTED_HINTED]),
-            ("H/B", &[LAWS, "\nabbrev pub a : T\na = z\n"]),
-        ],
-        edit: ("H/B", &["\nabbrev pub a : T\na = z\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name for a module and a record: the module's row loses pub under a reader that prints nothing",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            ("Ty", &[BESIDE]),
-            ("F", &[PAIRS]),
-            ("H", &[PRINTS_NOTHING]),
-        ],
-        edit: ("F", &["pub use t.M as A"], &["use t.M as A"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name for a module and a record: such a pair comes",
-        files: &[
-            ("U", &[US]),
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            ("Ty", &[BESIDE]),
-            ("F", &[PAIRS]),
-            ("H", &[PRINTS_NOTHING]),
-        ],
-        edit: (
-            "F",
-            &["pub use t.M as A"],
-            &["pub use t.M as A\npub from t.M use N\npub use t.U as N"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name for a module and a record: the record's row loses pub",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            ("Ty", &[BESIDE]),
-            ("F", &[PAIRS]),
-            ("H", &[PRINTS_NOTHING]),
-        ],
-        edit: ("F", &["pub from t.Ty use A"], &["from t.Ty use A"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name for a module and a record: the record gains a field spelled like what a note prints behind the name",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            ("Ty", &[BESIDE]),
-            ("F", &[PAIRS]),
-            ("H", &["use t.F\nfrom t.M use ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: (
-            "Ty",
-            &["A : Type 1 where\n"],
-            &["A : Type 1 where\n  pub z : Type 0\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a name for a module and a record: the module gets its first public row under a reader that prints",
-        files: &[
-            ("M", &[LAWS]),
-            ("Em", &[SHUT]),
-            ("Ty", &[BESIDE]),
-            ("F", &[PAIRS]),
-            ("H", &["use t.F\nfrom t.M use ", LAWS_USED, "\n", NOTED]),
-        ],
-        edit: ("Em", &["x : Type 1"], &["pub x : Type 1"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a path that passes a term behind a qualifier: its row goes",
-        files: APPLIED,
-        edit: ("F", &["pub use t.M t.T.U as A\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a path that passes a term behind a qualifier: its item loses pub",
-        files: APPLIED,
-        edit: ("M", &["pub S"], &["S"]),
-        two_libraries: false,
-    },
-    Case {
-        name: "a path that passes a term behind a qualifier: a field comes to cover it",
-        files: APPLIED,
-        edit: (
-            "Ty",
-            &["A : Type 1 where\n"],
-            &["A : Type 1 where\n  pub S : Type 0\n"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a first run's words show a constructor that comes to share its name",
-        files: &[("M", &[BY_CASES]), ("H", &[LEAVES_A_BLANK])],
-        edit: (
-            "M",
-            &["pub mk"],
-            &["pub data U : Type 0 where\n  any : U\n\npub mk"],
-        ),
-        two_libraries: false,
-    },
-    Case {
-        name: "a first run's words show a constructor that shares its name no more",
-        files: &[
-            ("M", &[BY_CASES, "\ndata U : Type 0 where\n  any : U\n"]),
-            ("H", &[LEAVES_A_BLANK]),
-        ],
-        edit: ("M", &["\ndata U : Type 0 where\n  any : U\n"], &[]),
-        two_libraries: false,
-    },
-    Case {
-        name: "the words at a first run's limit show a constructor that comes to share its name",
-        files: &[("M", &[DEEP_CASES]), ("H", &[MEETS_A_SHARE])],
-        edit: (
-            "M",
-            &["pub tagf"],
-            &["pub data V : Type 0 where\n  any : V\npub tagf"],
-        ),
-        two_libraries: false,
-    },
-];
-
-#[test]
-fn a_check_over_the_cache_tells_what_a_check_from_scratch_tells() {
-    // (`ANTT_HEADER_CASES=words` runs only the cases whose names hold those words)
-    all_tell_the_same(
-        "header-alone",
-        "ANTT_HEADER_CASES",
-        CASES.iter().map(|case| (case, &Under::PLAIN)),
-    );
+fn fresh(tag: &str) -> PathBuf {
+    option_env!("CARGO_TARGET_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(format!("antt-holes-cached-{tag}-{}", common::unique()))
 }
 
-/// How many modules of the incremental oracle's fixture library are read again after `edit` of its module `Names`: those that a check
-/// over the cache does not take from it.
-fn read_again_after(tag: &str, edit: fn(&str) -> String) -> usize {
-    fn copy(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).expect("a folder");
-        for entry in std::fs::read_dir(from)
-            .expect("a folder of the fixture")
-            .flatten()
-        {
-            match entry.path().is_dir() {
-                true => copy(&entry.path(), &to.join(entry.file_name())),
-                false => {
-                    _ = std::fs::copy(entry.path(), to.join(entry.file_name())).expect("a copy")
+struct Rig {
+    project: PathBuf,
+    cache: PathBuf,
+    /// the records of what was judged are removed before each run
+    behind_the_records: bool,
+}
+
+impl Rig {
+    fn new(tag: &str) -> Rig {
+        Rig::on(tag, false)
+    }
+
+    /// `behind_the_records`: both records of what was judged are removed from the cache directory before each run, so that every module is visited.
+    fn on(tag: &str, behind_the_records: bool) -> Rig {
+        let rig = Rig {
+            project: fresh(&format!("{tag}-project")),
+            cache: fresh(&format!("{tag}-cache")),
+            behind_the_records,
+        };
+        std::fs::create_dir_all(rig.project.join("src")).expect("mkdir");
+        common::write(rig.project.join("antt-project.json"), r#"{"name":"t"}"#).expect("written");
+        for (name, text) in [("Base", BASE), ("Mid", MID), ("Top", TOP)] {
+            rig.write(name, text);
+        }
+        rig
+    }
+
+    fn write(&self, module: &str, text: &str) {
+        common::write(self.project.join(format!("src/{module}.antt")), text).expect("written");
+    }
+
+    fn forget_the_records(&self) {
+        for record in ["judged", "judged-with-holes"] {
+            let _ = std::fs::remove_file(self.cache.join(record));
+        }
+    }
+
+    fn antt(&self, args: &[&str]) -> Output {
+        if self.behind_the_records {
+            self.forget_the_records();
+        }
+        Command::new(common::antt_program())
+            .current_dir(&self.project)
+            .env("ANTT_CACHE_DIR", &self.cache)
+            .env_remove("ANTT_CACHE_DEBUG")
+            .args(args)
+            .output()
+            .expect("antt runs")
+    }
+
+    /// Every file of the cache directory with its bytes; `artifacts`: the checked artifacts at the modules' first places only.
+    fn files(&self, artifacts: bool) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut todo = vec![self.cache.clone()];
+        let mut out = Vec::new();
+        while let Some(d) = todo.pop() {
+            for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    todo.push(p);
+                } else if !artifacts
+                    // (not a record pack, nor a record of what was judged, which a check of a directory makes)
+                    || (d == self.cache && p.to_string_lossy().ends_with(".oantt"))
+                {
+                    out.push((p.clone(), std::fs::read(&p).expect("read")));
                 }
             }
         }
+        out.sort();
+        out
     }
-    let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!("antt-test-names-rows-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface/libraries/incr");
-    copy(&fixture, &dir.join("incr"));
-    let run = || {
+
+    fn artifact_of(&self, module: &str) -> PathBuf {
+        (self.files(true).into_iter().map(|(p, _)| p))
+            .find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy() == format!("t.{module}.oantt"))
+            })
+            .unwrap_or_else(|| panic!("no artifact of {module}"))
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.project);
+        let _ = std::fs::remove_dir_all(&self.cache);
+    }
+}
+
+fn text(out: &Output) -> (String, String) {
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// stderr without the summary lines, which say how each module came in.
+fn sans_summaries(err: &str) -> String {
+    (err.lines()
+        .filter(|l| !l.contains("declaration(s) admitted")))
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
+/// A report as data, without what says how things came in or how long they took.
+fn report(out: &Output) -> serde_json::Value {
+    fn strip(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(o) => {
+                for k in [
+                    "origin",
+                    "elaborated_this_run",
+                    "reused",
+                    "reused_declarations",
+                    "kernel_checked",
+                    "counters",
+                    "elaboration_from_cache",
+                    "on_trust",
+                    "on_trust_elsewhere",
+                    "clean",
+                    // (no record holds it)
+                    "block_parameters",
+                ] {
+                    o.remove(k);
+                }
+                o.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut v = serde_json::from_slice(&out.stdout).expect("one JSON document");
+    strip(&mut v);
+    v
+}
+
+/// Where two reports differ: the paths, each with both values.
+fn differences(a: &serde_json::Value, b: &serde_json::Value) -> Vec<String> {
+    fn walk(a: &serde_json::Value, b: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+        use serde_json::Value::{Array, Object};
+        match (a, b) {
+            (Object(x), Object(y)) => {
+                for k in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                    let null = serde_json::Value::Null;
+                    let (p, q) = (x.get(k).unwrap_or(&null), y.get(k).unwrap_or(&null));
+                    walk(p, q, &format!("{at}.{k}"), out);
+                }
+            }
+            (Array(x), Array(y)) if x.len() == y.len() => {
+                for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                    walk(p, q, &format!("{at}[{i}]"), out);
+                }
+            }
+            _ if a == b => {}
+            _ => out.push(format!("{at}: {a} / {b}")),
+        }
+    }
+    let mut out = Vec::new();
+    walk(a, b, "", &mut out);
+    out
+}
+
+/// The artifact at `path` with each header line put through `change` and its head and digest lines made again,
+/// as whoever can write the cache directory can.
+fn with_header_lines(path: &Path, change: &dyn Fn(&str) -> String) {
+    let bytes = std::fs::read(path).expect("the artifact");
+    let (mut out, mut pos) = (Vec::new(), 0);
+    while bytes[pos..].starts_with(b"--@ ") {
+        let end = pos
+            + bytes[pos..]
+                .iter()
+                .position(|&b| b == b'\n')
+                .expect("a line")
+            + 1;
+        let line = std::str::from_utf8(&bytes[pos..end]).expect("text");
+        if line.starts_with("--@ body ") {
+            break;
+        }
+        pos = end;
+        out.extend(change(line).into_bytes());
+    }
+    out.extend_from_slice(&bytes[pos..]);
+    let out = antt_elab::artifact::resealed(&out).expect("a body line");
+    common::write(path, out).expect("written");
+}
+
+#[test]
+fn a_tree_of_holes_is_served_from_the_cache_and_says_what_a_run_from_source_says() {
+    for behind_the_records in [false, true] {
+        served(Rig::on("served", behind_the_records));
+    }
+}
+
+/// The test above, on one of the two roads.
+fn served(rig: Rig) {
+    let flags = |cmd: &'static str, rest: &[&'static str]| -> Vec<&'static str> {
+        [&[cmd, "--allow-holes"][..], rest].concat()
+    };
+    // the directory: cold, then every module loaded, the same counts
+    let cold = text(&rig.antt(&flags("check", &["."]))).1;
+    let out = rig.antt(&flags("check", &["."]));
+    let warm = text(&out).1;
+    assert_eq!(out.status.code(), Some(0), "{warm}");
+    // (four modules: the three and the root)
+    let counts = "4 module(s) (2 with holes";
+    let totals = "4 declaration(s) admitted, 3 with holes admitted by their signatures (--allow-holes), 0 not";
+    assert!(cold.contains(counts) && cold.contains(totals), "{cold}");
+    assert!(
+        warm.contains("4 module(s) (2 with holes; 4 unchanged, loaded from the cache")
+            && warm.contains(totals),
+        "{warm}"
+    );
+    // (loaded or elaborated, the goals are counted and not shown, and the library's line says how to see them)
+    let pointer = "; to see the goals: `--goals`, or `antt check --allow-holes` on a module's file";
+    assert!(
+        cold.contains(pointer) && warm.contains(pointer),
+        "{cold}{warm}"
+    );
+    // the file: its imports loaded, and its own groups installed, holes and all, once their goals have been worked out
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    let first = text(&rig.antt(&flags("check", &["src/Top.antt"]))).1;
+    assert!(first.contains(", 1 of 3 declaration group(s)"), "{first}");
+    let out = rig.antt(&flags("check", &["src/Top.antt"]));
+    let (stdout, stderr) = text(&out);
+    assert_eq!(out.status.code(), from_source.status.code(), "{stderr}");
+    assert_eq!(stdout, text(&from_source).0);
+    assert!(
+        stdout.contains("?here") || stdout.contains("second/?0"),
+        "{stdout}"
+    );
+    assert_eq!(
+        sans_summaries(&stderr),
+        sans_summaries(&text(&from_source).1)
+    );
+    assert!(
+        stderr.contains(": 2 of 2 imported module(s)")
+            && !stderr.contains("not cacheable")
+            && stderr.contains(", 3 of 3 declaration group(s) of this file"),
+        "{stderr}"
+    );
+    // the report: the same data, the same assumptions by name
+    let from_source = rig.antt(&["report", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    let out = rig.antt(&flags("report", &["src/Top.antt"]));
+    assert_eq!(differences(&report(&out), &report(&from_source)), [""; 0]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["verdict"], "accepted:with-holes");
+    assert_eq!(
+        v["trust"]["assumed"],
+        serde_json::json!(["t.Base.plus-zero", "t.Top.first", "t.Top.second"])
+    );
+    assert_eq!(v["trust"]["clean"], false);
+}
+
+/// A hole two modules down is named by what rests on it, from source and from the cache alike, and
+/// not by what does not.
+#[test]
+fn a_hole_two_modules_down_is_named_from_the_cache_too() {
+    let rig = Rig::new("removes");
+    rig.write(
+        "Top",
+        "from t.Base use ℕ, zero, plus\nfrom t.Mid use twice\n\nabbrev pub at-zero : Id ℕ (plus (plus zero zero) zero) (plus zero zero)\nat-zero = twice zero\n\nabbrev pub clean : ℕ\nclean = plus zero zero\n",
+    );
+    // from source; into an empty cache; out of it
+    for (cache, reused) in [(&["--no-cache"][..], false), (&[], false), (&[], true)] {
+        let out = rig.antt(&[&["report", "--allow-holes"], cache, &["src/Top.antt"]].concat());
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let rests_on = |k: usize| v["declarations"][k]["depends_on_holes"].clone();
+        assert_eq!(v["declarations"][0]["status"], "admitted", "{cache:?}");
+        assert_eq!(v["declarations"][0]["reused"], reused, "{cache:?}");
+        assert_eq!(
+            rests_on(0),
+            serde_json::json!(["t.Base.plus-zero"]),
+            "{cache:?}"
+        );
+        assert_eq!(rests_on(1), serde_json::json!([]), "{cache:?}");
+    }
+}
+
+/// What the record lists as resting on a hole in `P` is of `P`'s items alone. `A` brings `P` before its child. So one process begins `P`, finds the path, and meanwhile checks the
+/// child, whose names begin with `P`'s.
+#[test]
+fn the_record_does_not_list_a_childs_hole_for_its_parent() {
+    let rig = Rig::new("child");
+    std::fs::create_dir_all(rig.project.join("src/P")).expect("mkdir");
+    let v = "abbrev pub v : Type 1\nv = ";
+    rig.write("P/C", &format!("{v}Type 0\n\npub h : Type 1\nh = ?\n"));
+    rig.write("P", &format!("pub mod C\n\n{v}t.P.C.v\n"));
+    rig.write("A", &format!("from t.P use v as p\n\n{v}p\n"));
+    rig.antt(&["check", "--allow-holes", "-j", "1", "."]);
+    let record = std::fs::read(rig.cache.join("judged-with-holes")).expect("written");
+    let listed = record.windows(9).filter(|it| it == b"t.P.C.h\":").count();
+    assert_eq!(listed, 1);
+}
+
+/// A cached module that rests on a hole is loaded, so that it can be told so; one that cannot rest on it is left unopened. A module may have TWO TURNS: `K` is
+/// edited, and now names by a path a module that has not had its turn, so it waits for that one. What of `K` rests on the hole is asked after each of its turns, and not after the
+/// first alone, when nothing of it was in the kernel: else `T`, whose file stands, would be left, and a host would read "no holes" of `up`. So would `U`, which rests on the hole
+/// through a data type of `K`.
+#[test]
+fn what_stands_above_a_module_that_waited_for_another_is_still_loaded_for_the_hole_beneath() {
+    // (It is of the road behind the records: where nothing is edited the modules would else stand, and none would be loaded or left.)
+    let rig = Rig::on("waits", true);
+    for gone in ["Base", "Mid", "Top"] {
+        std::fs::remove_file(rig.project.join(format!("src/{gone}.antt"))).expect("removed");
+    }
+    let k = "from t.A use N\nfrom t.H use h\n\npub k : N\nk = h\n\npub data D : Type 0 where\n  mk : Id N h h → D\n";
+    for (name, text) in [
+        (
+            "Lib",
+            "pub mod A\npub mod H\npub mod K\npub mod T\npub mod U\npub mod C\npub mod Z\n",
+        ),
+        ("A", "pub data N : Type 0 where\n  z : N\n  s : N → N\n"),
+        (
+            "H",
+            "from t.A use N, z\n\npub h : N\nh = ?\n\npub idle : N\nidle = z\n",
+        ),
+        ("K", k),
+        (
+            "T",
+            "from t.A use N\nfrom t.K use k\n\npub up : N\nup = k\n",
+        ),
+        ("U", "from t.K use D\n\npub u : D → D\nu d = d\n"),
+        (
+            "C",
+            "from t.A use N\nfrom t.H use idle\n\npub c : N\nc = idle\n",
+        ),
+        ("Z", "from t.A use N, z\n\npub q : N\nq = z\n"),
+    ] {
+        rig.write(name, text);
+    }
+    let said_of_the_cache = || {
+        rig.forget_the_records();
         let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache"))
-            .env_remove("ANTT_CACHE_DEBUG")
-            .arg("check")
-            .arg(dir.join("incr"))
+            .current_dir(&rig.project)
+            .env("ANTT_CACHE_DIR", &rig.cache)
+            .env("ANTT_CACHE_DEBUG", "1")
+            .args(["check", "--allow-holes", "-j", "1", "."])
+            .output()
+            .expect("antt runs");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let of = |said: &str, module: &str| -> Vec<String> {
+        let begins = format!("antt: cache: t.{module}: ");
+        (said.lines().filter(|line| line.starts_with(&begins)))
+            .map(|line| line[begins.len()..].to_string())
+            .collect()
+    };
+    let loaded = |said: &str, module: &str| {
+        (of(said, module).iter()).any(|line| line.starts_with("loaded ("))
+    };
+    said_of_the_cache();
+    // (nothing edited: what rests on the hole is loaded, what cannot is left)
+    let warm = said_of_the_cache();
+    assert!(
+        loaded(&warm, "K") && loaded(&warm, "T") && loaded(&warm, "U"),
+        "{warm}"
+    );
+    assert!(!loaded(&warm, "C") && !loaded(&warm, "Z"), "{warm}");
+    rig.write("K", &format!("{k}\npub k2 : N\nk2 = t.Z.q\n"));
+    let edited = said_of_the_cache();
+    let elaborated = (of(&edited, "K").iter()).any(|line| line.starts_with("elaborating"));
+    assert!(elaborated, "PREMISE: {edited}");
+    assert!(loaded(&edited, "T") && loaded(&edited, "U"), "{edited}");
+    assert!(!loaded(&edited, "C"), "{edited}");
+}
+
+/// `ANTT_CACHE_DEBUG` says at the end of a check how the session's terms came in (docs/packaging.md): how many modules were loaded whole and how many opened by need, and HOW MANY
+/// ITEMS entered on each road, with the nodes that they took. The line's counts are held to the lines that the same run prints of each module.
+/// - Under `--allow-holes`, nothing edited, the records of what was judged removed: `Base` states a hole, and `Mid` and `Top` rest on one or state one: all three are loaded whole.
+/// - With no hole, and `Top` edited: the two others are opened by need, and not all of `Base` enters.
+/// - With a chain of modules edited and `-j 2`: it is printed once.
+#[test]
+fn the_cache_says_how_the_sessions_terms_came_in() {
+    let rig = Rig::new("roads");
+    common::write(
+        rig.project.join("src/Lib.antt"),
+        "pub mod Base\npub mod Mid\npub mod Side\npub mod Top\n",
+    )
+    .expect("written");
+    rig.write(
+        "Side",
+        "from t.Base use ℕ, zero\n\npub side : ℕ\nside = zero\n",
+    );
+    let numbers = |line: &str| -> Vec<usize> {
+        (line.split(|c: char| !c.is_ascii_digit()))
+            .filter(|word| !word.is_empty())
+            .map(|word| word.parse().expect("a number"))
+            .collect()
+    };
+    // the line's twelve numbers and what follows them; and the same counts made of the run's lines on each module: loaded whole (modules, items), opened by need (modules,
+    // items at the openings, items that the files hold)
+    let all_told = |flags: &[&str]| -> (Vec<usize>, String, [usize; 5]) {
+        let out = Command::new(common::antt_program())
+            .current_dir(&rig.project)
+            .env("ANTT_CACHE_DIR", &rig.cache)
+            .env("ANTT_CACHE_DEBUG", "1")
+            .args([&["check"], flags, &["."]].concat())
             .output()
             .expect("antt runs");
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
-        assert_eq!(out.status.code(), Some(0), "{tag}: {said}");
-        lib_summary(&said, "incr")
+        let lines: Vec<&str> = (said.lines())
+            .filter_map(|line| line.strip_prefix("antt: cache: all told: "))
+            .collect();
+        assert_eq!(lines.len(), 1, "{said}");
+        let at = lines[0].find("; arena: ").expect("the arena") + "; arena: ".len();
+        let end = lines[0][at..].find(" nodes").expect("its nodes") + at + " nodes".len();
+        let (counts, rest) = lines[0].split_at(end);
+        let mut by_module = [0; 5];
+        for line in said.lines().filter(|line| line.contains(": loaded (")) {
+            let of = numbers(&line[line.find(": loaded (").expect("found")..]);
+            match line.ends_with("kernel items, admitted on trust)") {
+                true => (by_module[0], by_module[1]) = (by_module[0] + 1, by_module[1] + of[0]),
+                false => {
+                    by_module[2] += 1;
+                    by_module[3] += of[0];
+                    by_module[4] += of[1];
+                }
+            }
+        }
+        (numbers(counts), rest.to_string(), by_module)
     };
-    assert_eq!(run().loaded, 0, "{tag}: the cache was not empty");
-    let names = dir.join("incr/src/Names.antt");
-    let before = std::fs::read_to_string(&names).expect("Names.antt");
-    let after = edit(&before);
-    assert_ne!(before, after, "{tag}: the edit changed nothing");
-    std::fs::write(&names, after).expect("Names.antt");
-    let warm = run();
-    let _ = std::fs::remove_dir_all(&dir);
-    warm.modules - warm.loaded
+    all_told(&["--allow-holes", "-j", "1"]);
+    rig.forget_the_records();
+    let (told, rest, by_module) = all_told(&["--allow-holes", "-j", "1"]);
+    assert_eq!(told.len(), 12, "{told:?}");
+    assert_eq!((told[0], told[1]), (by_module[0], by_module[1]), "{told:?}");
+    assert_eq!(told[0], 3, "{told:?}");
+    assert!(
+        told[1] > 0 && told[2] > 0 && told[2] <= told[11],
+        "{told:?}"
+    );
+    assert_eq!(rest, "");
+    // no hole any more
+    rig.write(
+        "Base",
+        "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\npub plus : ℕ → ℕ → ℕ\nplus zero m = m\nplus (suc n) m = suc (plus n m)\n\npub idle : ℕ\nidle = plus zero zero\n",
+    );
+    rig.write(
+        "Mid",
+        "from t.Base use ℕ, zero\n\npub mid : ℕ\nmid = zero\n",
+    );
+    let top = "from t.Base use ℕ, zero, suc\nfrom t.Mid use mid\n\npub one : ℕ\none = suc mid\n";
+    rig.write("Top", top);
+    all_told(&["-j", "1"]);
+    rig.write("Top", &format!("{top}\npub two : ℕ\ntwo = suc one\n"));
+    let (told, rest, by_module) = all_told(&["-j", "1"]);
+    let [
+        whole,
+        _,
+        _,
+        by_need,
+        held,
+        entered,
+        at_openings,
+        nodes,
+        nodes_at_openings,
+        _bodies_left,
+        _bodies_given,
+        arena,
+    ] = told[..]
+    else {
+        panic!("ten numbers: {told:?}")
+    };
+    assert_eq!((whole, by_need), (0, 2), "{told:?}");
+    assert_eq!(
+        (by_need, at_openings),
+        (by_module[2], by_module[3]),
+        "{told:?}"
+    );
+    assert!(
+        held > 0 && at_openings > 0 && entered >= at_openings,
+        "{told:?}"
+    );
+    // (`plus` and `idle` stay out)
+    assert!(entered < by_module[4], "{told:?} {by_module:?}");
+    assert!(
+        nodes_at_openings > 0 && nodes >= nodes_at_openings && nodes < arena,
+        "{told:?}"
+    );
+    assert_eq!(rest, "");
+    // `Mid` is made first, for which `Base` is opened by need; then `Side` and `Top`, neither above the other, with two jobs: so a copy is made after something was opened
+    rig.write(
+        "Side",
+        "from t.Base use ℕ, suc\nfrom t.Mid use mid\n\npub side : ℕ\nside = suc mid\n",
+    );
+    all_told(&["-j", "1"]);
+    rig.write(
+        "Mid",
+        "from t.Base use ℕ, zero, suc\n\npub mid : ℕ\nmid = suc zero\n",
+    );
+    rig.write(
+        "Side",
+        "from t.Base use ℕ, suc\nfrom t.Mid use mid\n\npub side : ℕ\nside = suc (suc mid)\n",
+    );
+    rig.write(
+        "Top",
+        &format!("{top}\npub three : ℕ\nthree = suc (suc one)\n"),
+    );
+    // (without their files: so small an edit would get no copies)
+    for module in ["Side", "Top"] {
+        std::fs::remove_file(rig.cache.join(format!("t.{module}.oantt"))).expect("removed");
+    }
+    let (told, rest, by_module) = all_told(&["-j", "2"]);
+    assert_eq!(rest, "");
+    // (it goes on by need: `idle` still stays out)
+    assert_eq!(told[3], 1, "{told:?}");
+    assert!(told[5] >= told[6] && told[6] > 0, "{told:?}");
+    assert!(by_module[4] > told[5], "{told:?} {by_module:?}");
 }
 
-/// A row that comes, goes or changes, and that no text names and no report prints, costs its module's readers nothing: the edited module
-/// alone is read again (the fixture's README, "Names: a `pub` definition ..."). The incremental oracle cannot see this:
-/// a module read again for nothing tells the truth too. The last edit is the control: a row that readers do bring in.
+/// One hole filled: that declaration is elaborated, the file's other hole is installed with its goal.
 #[test]
-fn a_row_that_nobody_uses_has_its_own_module_alone_read_again() {
-    type Edit = fn(&str) -> String;
-    let unused: [(&str, Edit); 5] = [
-        ("a-definition-comes", |t| {
-            format!("{t}\nabbrev pub extra : ℕ\nextra = one\n")
-        }),
-        ("an-operator-comes", |t| {
-            format!("{t}\ninfixl 6 ◌⊞◌\nabbrev pub ◌⊞◌ : ℕ → ℕ → ℕ\nn ⊞ m = n\n")
-        }),
-        ("spare-goes", |t| {
-            t.replace("abbrev pub spare : ℕ\nspare = one\n\n", "")
-        }),
-        ("spare-is-private", |t| {
-            t.replace("abbrev pub spare", "abbrev spare")
-        }),
-        ("a-name-is-passed-on", |t| {
-            t.replace(
-                "-- (text to add) pub from incr.Base use two",
-                "pub from incr.Base use two",
-            )
-        }),
+fn filling_one_hole_elaborates_that_declaration_alone() {
+    let rig = Rig::new("filled");
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    assert_eq!(rig.antt(&flags).status.code(), Some(0));
+    rig.write("Top", &TOP.replace("first n = ?", "first n = refl"));
+    let out = rig.antt(&flags);
+    let (stdout, stderr) = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    assert!(
+        stderr.contains("2 declaration(s) admitted, 0 rejected, 1 with holes")
+            && stderr.contains(", 2 of 3 declaration group(s) of this file"),
+        "{stderr}"
+    );
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(stdout, text(&from_source).0);
+}
+
+/// A check of the folder only counts goals, and leaves nothing that a check of the file shows in their place.
+#[test]
+fn a_files_goals_are_whole_after_a_check_of_the_folder() {
+    let rig = Rig::new("counted");
+    assert_eq!(
+        rig.antt(&["check", "--allow-holes", "."]).status.code(),
+        Some(0)
+    );
+    let file = std::fs::read(rig.artifact_of("Top")).expect("written");
+    assert!(String::from_utf8_lossy(&file).contains("\"counted\":true"));
+    let after = rig.antt(&["check", "--allow-holes", "src/Top.antt"]);
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(text(&after).0, text(&from_source).0);
+}
+
+/// The constant of the `unfold … in` is read by `cc`, and is not admitted beside a hole or a refusal.
+#[test]
+fn a_sketch_that_reads_the_constant_of_an_unfold_in_is_cached() {
+    let rig = Rig::new("unfold-in");
+    let with = |shut: &str| {
+        format!(
+            "from t.Base use ℕ, zero, suc\n\nshut : Type 0\nshut = {shut}\n\np : ℕ × ℕ\n\
+             p = let x : ℕ = unfold shut in (let y : shut = zero in y) in let q : Path ℕ x x = cc in (zero, ?)\n"
+        )
+    };
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    rig.write("Top", &with("ℕ"));
+    assert_eq!(rig.antt(&flags).status.code(), Some(0));
+    let (_, again) = text(&rig.antt(&flags));
+    assert!(again.contains(", 2 of 2 declaration group(s)"), "{again}");
+    rig.write("Top", &with("ℕ × ℕ"));
+    assert_eq!(rig.antt(&flags).status.code(), Some(1));
+    let refused = "(let u : Path ℕ zero (suc zero) = cc in zero)";
+    rig.write("Top", &with("ℕ").replace('?', refused));
+    let [first, again] = [(); 2].map(|()| text(&rig.antt(&["check", "src/Top.antt"])));
+    assert_eq!(first.0, again.0);
+    let kept = again.1.contains(", 2 of 2 declaration group(s)");
+    assert!(kept && again.1.contains("1 rejected"), "{}", again.1);
+}
+
+/// A goal shows its type's normal form, which goes through bodies the declaration's elaboration never
+/// opened. They are reads of its record all the same: when such a body changes, the goal is
+/// computed again.
+#[test]
+fn a_goals_normal_form_follows_a_body_it_went_through() {
+    let rig = Rig::new("normal");
+    let base = |two: &str| format!("{BASE}\nabbrev pub two : ℕ\ntwo = {two}\n");
+    rig.write("Base", &base("suc (suc zero)"));
+    rig.write(
+        "Top",
+        "from t.Base use ℕ, two\n\nabbrev pub same : Id ℕ two two\nsame = ?h\n",
+    );
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    let first = text(&rig.antt(&flags)).0;
+    let two = "ℕ 2 2";
+    assert!(first.contains(two), "{first}");
+    assert_eq!(text(&rig.antt(&flags)).0, first);
+    rig.write("Base", &base("suc zero"));
+    let after = text(&rig.antt(&flags)).0;
+    assert!(!after.contains(two), "{after}");
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(after, text(&from_source).0);
+}
+
+/// How a goal spells a constructor depends on which other data types have one of that name. That
+/// is a read of its record too: a second `suc` declared in the import changes the goal's text.
+#[test]
+fn a_goals_text_follows_how_a_constructor_is_spelled() {
+    let rig = Rig::new("spelled");
+    let base = |more: &str| {
+        format!("{BASE}\nabbrev pub T : Type 0\nT = (n : ℕ) → Id ℕ n (suc n) → Id ℕ n n\n{more}")
+    };
+    rig.write("Base", &base(""));
+    rig.write(
+        "Top",
+        "from t.Base use T\n\nabbrev pub lem : T\nlem = λ n p. ?\n",
+    );
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    let first = text(&rig.antt(&flags)).0;
+    assert_eq!(text(&rig.antt(&flags)).0, first);
+    rig.write("Base", &base("\npub data M : Type 0 where\n  suc : M\n"));
+    let after = text(&rig.antt(&flags)).0;
+    assert_ne!(after, first);
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(after, text(&from_source).0);
+}
+
+/// A goal writes a type of paths as `Path`, and as `Prim.Path` where the bare word means something else. The header brings a library's own `Path`, which
+/// reads as the prelude's. A declaration of that name comes above the goal: it is refused, since the header has the name, and to a reader it hides the
+/// word all the same, so the goal has the longer word. Then the declaration goes. While it stands the header gives no way to write the word for one item.
+/// That is a read of the goal's record, so the record made beside the declaration is not taken for the mended text.
+#[test]
+fn a_goals_word_for_a_type_of_paths_follows_a_refused_declaration_of_that_name() {
+    let rig = Rig::new("path");
+    rig.write(
+        "Base",
+        "abbrev pub Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n",
+    );
+    let top = |more: &str| {
+        format!(
+            "from t.Base use Path\n\ndata T : Type 0 where\n  l : T\n\nabbrev Eq : T → T → Type 0\nEq a b = Path T a b\n\n\
+             {more}g : (a b : T) → Eq a b\ng a b = ?\n"
+        )
+    };
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    let from_source = ["check", "--allow-holes", "--no-cache", "src/Top.antt"];
+    rig.write("Top", &top(""));
+    let first = text(&rig.antt(&flags)).0;
+    assert!(first.contains("(unfolded: Path T a b)"), "{first}");
+    rig.write("Top", &top("pub Path : Type 1\nPath = Type 0\n\n"));
+    let beside = text(&rig.antt(&flags)).0;
+    assert!(beside.contains("(unfolded: Prim.Path T a b)"), "{beside}");
+    assert_eq!(beside, text(&rig.antt(&from_source)).0);
+    rig.write("Top", &top(""));
+    let after = rig.antt(&flags);
+    assert_eq!(text(&after).0, first);
+    assert_eq!(text(&after).0, text(&rig.antt(&from_source)).0);
+    let reports = |more: &[&str]| {
+        let all = [
+            &["report", "--allow-holes"][..],
+            more,
+            &["src/Top.antt"][..],
+        ]
+        .concat();
+        report(&rig.antt(&all))
+    };
+    let differ = differences(&reports(&[]), &reports(&["--no-cache"]));
+    assert!(differ.is_empty(), "{differ:#?}");
+}
+
+/// Three more things that take the bare word `Path` from the header's item, and give it back when they go, with no line of the goal's declaration
+/// touched and nothing above it declared. Each row: the header, what stands below the goal before, and the same two after. The text goes there and back
+/// twice over one cache, and after each step a run over the cache says what a run from source says.
+/// - `open`: a line below the goal brings a field `Path`. The text is accepted: such a line may hide what a `use` line brings.
+/// - `below`: a declaration of the name below the goal, refused, with an `open` line between, at which the groups above are admitted before the
+///   declaration is looked at.
+/// - `qualifier`: the header's line turns from `from t.Base use Path` into `use t.Base as Path`.
+#[test]
+fn a_goals_word_for_a_type_of_paths_follows_whatever_takes_the_word_from_the_header() {
+    const ITEM: &str = "from t.Base use Path\nfrom t.Mid use R, r\n";
+    const OTHER: &str = "open r use Z as Zed\n\n";
+    let rows = [
+        ("open", ITEM, "", ITEM, "open r use Path\n"),
+        (
+            "below",
+            ITEM,
+            OTHER,
+            ITEM,
+            "open r use Z as Zed\n\npub Path : Type 1\nPath = Type 0\n",
+        ),
+        (
+            "qualifier",
+            ITEM,
+            "",
+            "use t.Base as Path\nfrom t.Mid use R, r\n",
+            "",
+        ),
     ];
-    for (tag, edit) in unused {
-        assert_eq!(read_again_after(tag, edit), 1, "{tag}");
+    for (name, header, below, other_header, other_below) in rows {
+        let rig = Rig::new(&format!("path-{name}"));
+        rig.write(
+            "Base",
+            "abbrev pub Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n",
+        );
+        rig.write(
+            "Mid",
+            "pub record R : Type 2 where\n  pub Path : Type 1\n  pub Z : Type 1\n\nabbrev pub r : R\nr = record { Path = Type 0 ; Z = Type 0 }\n",
+        );
+        let top = |header: &str, below: &str| {
+            format!(
+                "{header}\ndata T : Type 0 where\n  l : T\n\nabbrev Eq : T → T → Type 0\nEq a b = (i : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ b ]\n\n\
+                 g : (a b : T) → Eq a b\ng a b = ?\n\n{below}"
+            )
+        };
+        let (plain, taken) = (top(header, below), top(other_header, other_below));
+        for (step, (text_now, word)) in [
+            (&plain, "(unfolded: Path T a b)"),
+            (&taken, "(unfolded: Prim.Path T a b)"),
+            (&plain, "(unfolded: Path T a b)"),
+            (&taken, "(unfolded: Prim.Path T a b)"),
+            (&plain, "(unfolded: Path T a b)"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            rig.write("Top", text_now);
+            let cached = text(&rig.antt(&["check", "--allow-holes", "src/Top.antt"])).0;
+            let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+            assert!(
+                text(&from_source).0.contains(word),
+                "{name}, step {step}: {}",
+                text(&from_source).0
+            );
+            assert_eq!(cached, text(&from_source).0, "{name}, step {step}");
+        }
     }
-    // A row that denotes a MODULE costs more, though no text goes through it: behind it an item could be written, `Names.T.x`. So a module whose
-    // header has a qualifier for this one, and whose report prints an item, is read again: NamesPrinted.
-    let a_module_row = read_again_after("a-module-row-comes", |t| {
-        t.replace("\nuse incr.Twins as T\n", "\npub use incr.Twins as T\n")
+}
+
+/// A call that has fired on one argument and waits on another is shown as it stands written, with the argument that has been used up. How a constructor
+/// in that argument is spelled is a read of the goal's record too, though the normal form's term no longer holds it.
+#[test]
+fn a_goals_text_follows_how_a_constructor_in_a_written_call_is_spelled() {
+    let rig = Rig::new("written-call");
+    let base = |more: &str| {
+        format!(
+            "{BASE}\npub data O : Type 0 where\n  none : O\n  some : ℕ → O\n\nabbrev pub pick : O → ℕ → ℕ\npick none zero = zero\npick none (suc m) = m\npick (some k) zero = k\npick (some k) (suc m) = m\n\nabbrev pub wrap : ℕ → ℕ → ℕ\nwrap k m = pick (some k) m\n{more}"
+        )
+    };
+    rig.write("Base", &base(""));
+    rig.write(
+        "Top",
+        "from t.Base use ℕ, wrap\n\nabbrev pub lem : (k m : ℕ) → Id ℕ (wrap k m) m\nlem k m = ?\n",
+    );
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    let first = text(&rig.antt(&flags)).0;
+    assert!(first.contains("pick (some k) m"), "{first}");
+    assert_eq!(text(&rig.antt(&flags)).0, first);
+    rig.write("Base", &base("\npub data M : Type 0 where\n  some : M\n"));
+    let after = text(&rig.antt(&flags)).0;
+    assert_ne!(after, first);
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(after, text(&from_source).0);
+}
+
+/// The call that a fired clause leaves in a nested match is read off the eliminator's closure, by a term of the function's body. The function stands in
+/// an imported module, whose terms are made from its text in the first run and read from the cache in the second: the goal reads alike.
+#[test]
+fn a_call_that_is_read_off_a_closure_reads_alike_from_the_cache() {
+    let rig = Rig::new("closure");
+    rig.write(
+        "Base",
+        &format!(
+            "{BASE}\npub data Z : Type 0 where\n  pos : ℕ → Z\n  neg : ℕ → Z\n\nabbrev pub add : Z → ℕ → ℕ\nadd (pos zero) m = m\nadd (pos (suc n)) m = suc (add (pos n) m)\nadd (neg n) m = m\n\nabbrev pub twice : Z → ℕ → ℕ\ntwice (pos zero) m = m\ntwice (pos (suc n)) m = suc (suc (twice (pos n) m))\ntwice (neg n) m = m\n"
+        ),
+    );
+    rig.write(
+        "Top",
+        "from t.Base use ℕ, suc, pos, add, twice\n\nabbrev pub lem : (n m : ℕ) → Id ℕ (add (pos (suc n)) m) m\nlem n m = ?\n\nabbrev pub lem2 : (n m : ℕ) → Id ℕ (twice (pos (suc n)) m) m\nlem2 n m = ?\n",
+    );
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    let first = text(&rig.antt(&flags)).0;
+    assert!(first.contains("suc (add (pos n) m)"), "{first}");
+    // (a second function whose motives read as the first one's do)
+    assert!(first.contains("suc (suc (twice (pos n) m))"), "{first}");
+    assert_eq!(text(&rig.antt(&flags)).0, first);
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(first, text(&from_source).0);
+}
+
+/// A goal shows a closed number in digits while its type is shaped like the natural numbers. That shape is a read of
+/// the goal's record too, though `Top` names neither `ℕ` nor a constructor of it: when `ℕ` gains a constructor, the goal
+/// is made again and writes the constructors out.
+#[test]
+fn a_goals_number_goes_by_the_shape_of_its_declaration() {
+    let rig = Rig::new("shape");
+    let base = |third: &str| {
+        format!(
+            "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n{third}\n\
+             abbrev pub Same : Type 0\nSame = Id ℕ (suc (suc zero)) (suc (suc zero))\n"
+        )
+    };
+    rig.write("Base", &base(""));
+    rig.write(
+        "Top",
+        "from t.Base use Same\n\nabbrev pub same : Same\nsame = ?h\n",
+    );
+    let flags = ["check", "--allow-holes", "src/Top.antt"];
+    let first = text(&rig.antt(&flags)).0;
+    assert!(first.contains("ℕ 2 2"), "{first}");
+    assert_eq!(text(&rig.antt(&flags)).0, first);
+    rig.write("Base", &base("  other : ℕ\n"));
+    let after = text(&rig.antt(&flags)).0;
+    assert!(!after.contains("ℕ 2 2") && after.contains("suc"), "{after}");
+    let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(after, text(&from_source).0);
+}
+
+/// A `mutual` block with a hole in one member is cached whole (every member stands in by its
+/// signature), and a loaded module's notes and holes come in file order, as an elaborated one's do.
+#[test]
+fn a_mutual_block_with_a_hole_is_cached_and_a_loaded_modules_reports_are_in_file_order() {
+    for behind_the_records in [false, true] {
+        order(Rig::on("order", behind_the_records));
+    }
+}
+
+/// The test above, on one of the two roads.
+fn order(rig: Rig) {
+    rig.write(
+        "Base",
+        &format!(
+            "{BASE}\nmutual\n  data Tree : Type 0 where\n    node : Forest → Tree\n  data Forest : Type 0 where\n    nil : Forest\n    cons : Tree → Forest → Forest\n\nabbrev mutual\n  size : Tree → ℕ\n  size (node f) = suc (sizes f)\n\n  sizes : Forest → ℕ\n  sizes nil = zero\n  sizes (cons t f) = ?\n\ndata B : Type 0 where\n  t : B\n  f : B\n\nabbrev idle : Type 1\nidle = Type 0\n\nB-isSet : IsSet B\nunfolding idle\nB-isSet = hlevel\n\nabbrev last : ℕ\nlast = ?\n"
+        ),
+    );
+    for target in [".", "src/Top.antt"] {
+        let flags = ["--allow-holes", target];
+        let cold = rig.antt(&[&["check"][..], &flags].concat());
+        assert_eq!(cold.status.code(), Some(0), "{:?}", text(&cold));
+        let warm = rig.antt(&[&["check"][..], &flags].concat());
+        let from_source = rig.antt(&[&["check", "--no-cache"][..], &flags].concat());
+        assert_eq!(text(&warm).0, text(&from_source).0, "{target}");
+        assert_eq!(
+            sans_summaries(&text(&warm).1),
+            sans_summaries(&text(&from_source).1),
+            "{target}"
+        );
+        assert!(
+            !text(&warm).1.contains("not cacheable"),
+            "{}",
+            text(&warm).1
+        );
+    }
+    let warm = text(&rig.antt(&["check", "--allow-holes", "."])).1;
+    assert!(
+        warm.contains("4 unchanged, loaded from the cache"),
+        "{warm}"
+    );
+    let out = rig.antt(&["report", "--allow-holes", "src/Top.antt"]);
+    let from_source = rig.antt(&["report", "--allow-holes", "--no-cache", "src/Top.antt"]);
+    assert_eq!(differences(&report(&out), &report(&from_source)), [""; 0]);
+}
+
+/// A DEPENDENCY library's module with a hole, loaded into the dependent's session, where its names
+/// are spelled with the library's: the directory check, the file check and the report say what
+/// they say from source, the notes of its admitted declarations included.
+#[test]
+fn a_dependency_librarys_holed_module_is_loaded_and_reported_as_from_source() {
+    for behind_the_records in [false, true] {
+        dependency(Rig::on("dependency", behind_the_records));
+    }
+}
+
+/// The test above, on one of the two roads.
+fn dependency(rig: Rig) {
+    common::lay_project(
+        &rig.project,
+        r#"{"name":"app","src":"app","mounts":{"t":"src"}}"#,
+    );
+    rig.write(
+        "Base",
+        &format!(
+            "data B : Type 0 where\n  t : B\n  f : B\n\nabbrev idle : Type 1\nidle = Type 0\n\nB-isSet : IsSet B\nunfolding idle\nB-isSet = hlevel\n\n{BASE}"
+        ),
+    );
+    std::fs::create_dir_all(rig.project.join("app")).expect("mkdir");
+    common::write(
+        rig.project.join("app/App.antt"),
+        "from t.Base use ℕ, zero, plus, plus-zero\n\nabbrev pub uses : Id ℕ (plus zero zero) zero\nuses = plus-zero zero\n",
+    )
+    .expect("written");
+    for (cmd, target) in [
+        ("check", "."),
+        ("check", "app/App.antt"),
+        ("report", "app/App.antt"),
+    ] {
+        let cold = rig.antt(&[cmd, "--allow-holes", target]);
+        assert_eq!(cold.status.code(), Some(0), "{:?}", text(&cold));
+        let warm = rig.antt(&[cmd, "--allow-holes", target]);
+        let from_source = rig.antt(&[cmd, "--allow-holes", "--no-cache", target]);
+        if cmd == "report" {
+            assert_eq!(differences(&report(&warm), &report(&from_source)), [""; 0]);
+            let v: serde_json::Value = serde_json::from_slice(&warm.stdout).unwrap();
+            assert_eq!(
+                v["trust"]["assumed"],
+                serde_json::json!(["t.Base.plus-zero"])
+            );
+            assert_eq!(
+                v["declarations"][0]["depends_on_holes"],
+                serde_json::json!(["t.Base.plus-zero"])
+            );
+        } else {
+            let told = match target {
+                "." => text(&warm).0.contains("note: `idle` is an `abbrev`"),
+                _ => text(&warm).1.contains("note: 1 note(s) or warning(s) in 1"),
+            };
+            assert!(told, "{target}: {:?}", text(&warm));
+            assert_eq!(text(&warm).0, text(&from_source).0, "{target}");
+            assert_eq!(
+                sans_summaries(&text(&warm).1),
+                sans_summaries(&text(&from_source).1),
+                "{target}"
+            );
+        }
+    }
+}
+
+/// A run without `--allow-holes` takes nothing from a file with holes or from one above it, says what
+/// a run from source says, and leaves every checked artifact as it was; the next run under the
+/// flag is as warm as before.
+#[test]
+fn a_run_without_the_flag_uses_nothing_holed_and_leaves_the_files_alone() {
+    for behind_the_records in [false, true] {
+        unflagged(Rig::on("unflagged", behind_the_records));
+    }
+}
+
+/// The test above, on one of the two roads.
+fn unflagged(rig: Rig) {
+    assert_eq!(
+        rig.antt(&["check", "--allow-holes", "."]).status.code(),
+        Some(0)
+    );
+    let before = rig.files(true);
+    assert_eq!(before.len(), 4, "{before:?}");
+    for args in [&["check", "."][..], &["check", "src/Top.antt"]] {
+        let out = rig.antt(args);
+        let from_source =
+            rig.antt(&[&[args[0], "--no-cache"][..], &args[args.len() - 1..]].concat());
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert_eq!(text(&out).0, text(&from_source).0, "{args:?}");
+        assert_eq!(
+            sans_summaries(&text(&out).1),
+            sans_summaries(&text(&from_source).1),
+            "{args:?}"
+        );
+        // (In the first run none of the three is loaded whole; groups without holes may come from their records. The
+        // root is loaded: it has no hole and imports nothing, since a `mod` line loads nothing. Its own line and
+        // the summary's count say so. The second run takes `Mid` from the file that the first has made.)
+        let err = text(&out).1;
+        let mut loaded = err.lines().filter(|l| l.contains("loaded from the cache"));
+        assert!(
+            loaded.all(|l| l.starts_with("./src/Lib.antt: ")
+                || l.contains("; 1 unchanged, loaded from the cache"))
+                && err.contains(" 1 of 2 imported module(s)") == (args[1] != ".")
+                && !err.contains(" 2 of 2 imported module(s)"),
+            "{args:?}: {err}"
+        );
+        assert!(
+            rig.files(true) == before,
+            "{args:?} changed a checked artifact"
+        );
+    }
+    let v: serde_json::Value =
+        serde_json::from_slice(&rig.antt(&["report", "src/Top.antt"]).stdout).unwrap();
+    assert_eq!(v["trust"]["assumed"], serde_json::json!([]));
+    // not even its list of imports: forged, it changes nothing for such a run, and stays
+    let top = rig.artifact_of("Top");
+    with_header_lines(&top, &|line| {
+        if line.starts_with("--@ imports-written ") {
+            "--@ imports-written Nowhere\n".to_string()
+        } else {
+            line.to_string()
+        }
     });
-    assert_eq!(a_module_row, 2);
-    let used = read_again_after("kept-is-abstract", |t| {
-        t.replace("abbrev pub kept : ℕ", "pub kept : ℕ")
-    });
-    assert!(used > 1, "{used}");
+    let forged = std::fs::read(&top).unwrap();
+    let out = rig.antt(&["check", "."]);
+    let from_source = rig.antt(&["check", "--no-cache", "."]);
+    assert_eq!(text(&out).0, text(&from_source).0);
+    assert_eq!(
+        sans_summaries(&text(&out).1),
+        sans_summaries(&text(&from_source).1)
+    );
+    assert!(std::fs::read(&top).unwrap() == forged);
+    common::write(&top, &before.iter().find(|(p, _)| *p == top).unwrap().1).unwrap();
+    let warm = text(&rig.antt(&["check", "--allow-holes", "."])).1;
+    assert!(
+        warm.contains("4 unchanged, loaded from the cache"),
+        "{warm}"
+    );
+}
+
+/// A holes line emptied, with the digest made again, brings no assumption into the kernel unreported: the reader
+/// refuses an item with no body that its file does not report, under the flag and without it. `Top` needs that item
+/// here, so the verdict and the named assumptions are those of a run from source.
+#[test]
+fn a_forged_holes_line_brings_no_assumption_in_unreported() {
+    for (flag, code, assumed) in [
+        (
+            &["--allow-holes"][..],
+            0,
+            serde_json::json!(["t.Base.plus-zero", "t.Top.first", "t.Top.second"]),
+        ),
+        (&[][..], 1, serde_json::json!([])),
+    ] {
+        let rig = Rig::new("forged");
+        let rests = "abbrev pub rests : Id ℕ (plus (plus one zero) zero) (plus one zero)\nrests = twice one\n";
+        rig.write("Top", &format!("{TOP}\n{rests}"));
+        assert_eq!(
+            rig.antt(&["check", "--allow-holes", "."]).status.code(),
+            Some(0)
+        );
+        with_header_lines(&rig.artifact_of("Base"), &|line| {
+            if line.starts_with("--@ holes ") {
+                "--@ holes []\n".to_string()
+            } else {
+                line.to_string()
+            }
+        });
+        let out = rig.antt(&[&["report"][..], flag, &["src/Top.antt"]].concat());
+        let from_source =
+            rig.antt(&[&["report", "--no-cache"][..], flag, &["src/Top.antt"]].concat());
+        assert_eq!(out.status.code(), Some(code), "{flag:?}");
+        assert_eq!(
+            differences(&report(&out), &report(&from_source)),
+            [""; 0],
+            "{flag:?}"
+        );
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(v["trust"]["assumed"], assumed, "{flag:?}");
+    }
+}
+
+#[test]
+fn a_reused_goal_keeps_a_record_whose_fields_are_not_listed() {
+    let rig = Rig::new("unlisted-fields");
+    let text = "record Df (A : Type 0) : Type 0 where\n  value : A\n\nget : (A : Type 0) ⦃d : Df A⦄ → A\nget A ⦃d⦄ = ?\n";
+    rig.write("Get", text);
+    let run = || {
+        let out = rig.antt(&["report", "--allow-holes", "src/Get.antt"]);
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a report");
+        doc["declarations"][1].clone()
+    };
+    let (cold, warm) = (run(), run());
+    assert_eq!([&cold["reused"], &warm["reused"]], [false, true], "{warm}");
+    assert_eq!(cold["goals"][0]["records"][0]["variable"], "d", "{cold}");
+    assert_eq!(cold["goals"], warm["goals"]);
+}
+
+/// `x`'s term waits for a hole, so a metavariable stands for it, and the goal further on shows that.
+const WAITS: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev idf : {A : Type 0} → A → A\nidf x = x\n\nabbrev pub p : ℕ\np = let x : ℕ = idf {A = ?} (suc zero) in ?\n";
+
+/// A declaration that is installed from the cache shows the `?N` that it showed, so it must still say
+/// what that stands for, and where what it waits for is (s7 §7.2, a note of the kind `waiting-term` and
+/// one of the kind `waited-for`). The other tests of those notes run without the cache,
+/// and would not see one that a record dropped.
+#[test]
+fn a_reused_declaration_still_says_what_its_metavariable_stands_for() {
+    let rig = Rig::new("waiting-term");
+    rig.write("Waits", WAITS);
+    let run = || {
+        let out = rig.antt(&["report", "--allow-holes", "src/Waits.antt"]);
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a report");
+        let p = (doc["declarations"].as_array().expect("declarations").iter())
+            .find(|d| d["name"] == "p")
+            .expect("p")
+            .clone();
+        let notes: Vec<serde_json::Value> = (p["notes"].as_array().expect("notes").iter())
+            .filter(|n| n["kind"] == "waiting-term" || n["kind"] == "waited-for")
+            .cloned()
+            .collect();
+        (p, notes)
+    };
+    let ((cold, said), (warm, said_again)) = (run(), run());
+    assert_eq!(cold["reused"], false, "{cold}");
+    assert_eq!(warm["reused"], true, "{warm}");
+    assert_eq!(said.len(), 2, "{cold}");
+    let words = said[0]["message"].as_str().expect("a message");
+    let (n, rest) = words
+        .split_once(" stands for ")
+        .expect("the note's first words");
+    assert!(
+        rest.starts_with(
+            &format!("`idf {{A = ?}} (suc zero)`, which waits: fill the hole (another note on {n} marks the place). Until then ")
+        ),
+        "{words}"
+    );
+    // which hole: the second note stands at it
+    assert_eq!(said[1]["message"], format!("{n} waits for this hole."));
+    assert_eq!(said[1]["span"]["start"], serde_json::json!([9, 26]));
+    assert!(
+        warm["goals"].to_string().contains(n),
+        "the goals no longer show {n}: {warm}"
+    );
+    assert_eq!(said, said_again);
+    // Two lines are put in above. The notes' spans move with the declaration; their WORDS count no
+    // line and no column, so they are as true as they were, installed or not.
+    rig.write("Waits", &format!("-- a line\n-- and another\n{WAITS}"));
+    let (moved, said_below) = run();
+    assert_eq!(said_below.len(), 2, "{moved}");
+    let line = |n: &serde_json::Value| n["span"]["start"][0].as_u64().expect("a line");
+    for (below, above) in said_below.iter().zip(&said) {
+        assert_eq!(below["message"], above["message"]);
+        assert_eq!(line(below), line(above) + 2);
+    }
+    // (else this would not be trying what it is for: words that a record carried to another place)
+    assert_eq!(moved["reused"], true, "{moved}");
+}
+
+/// A module that is only IMPORTED has its goals counted, not shown. So the notes that explain nothing
+/// but what its goals show are left out too, in the text and in the report
+/// (`DeclReport::notes_without_goals`): cold, and from the cache.
+#[test]
+fn an_imported_module_s_notes_on_what_its_goals_show_are_left_out_with_the_goals() {
+    let rig = Rig::new("waiting-term-imported");
+    rig.write("Waits", WAITS);
+    rig.write(
+        "Above",
+        "from t.Waits use ℕ, p\n\nabbrev pub q : ℕ\nq = p\n",
+    );
+    for run in ["cold", "warm"] {
+        let (out, err) = text(&rig.antt(&["check", "--allow-holes", "src/Above.antt"]));
+        assert!(
+            [&out, &err]
+                .iter()
+                .all(|said| !said.contains(" stands for ") && !said.contains(" waits for ")),
+            "{run}: {out}{err}"
+        );
+        let doc = rig.antt(&["report", "--allow-holes", "src/Above.antt"]);
+        let doc: serde_json::Value = serde_json::from_slice(&doc.stdout).expect("a report");
+        let p = (doc["modules"].as_array().expect("modules").iter())
+            .find(|m| m["name"] == "t.Waits")
+            .and_then(|m| m["declaration_reports"].as_array())
+            .and_then(|ds| ds.iter().find(|d| d["name"] == "p"))
+            .unwrap_or_else(|| panic!("{run}: no report of `p`: {doc}"));
+        assert_eq!(p["goal_count"], 2, "{run}: {p}");
+        assert_eq!(p["notes"], serde_json::json!([]), "{run}: {p}");
+    }
+    // (last, so that the first round above finds nothing in the cache) the module's own check has them
+    let own = text(&rig.antt(&["check", "--allow-holes", "src/Waits.antt"]));
+    assert!(
+        own.0.contains(" stands for `idf {A = ?} (suc zero)`"),
+        "{own:?}"
+    );
+}
+
+/// So is the note on a goal's implicit binders: it speaks of "this goal". The module's own check has it, cold and from the cache.
+#[test]
+fn an_imported_module_s_note_on_a_goals_implicit_binders_is_left_out_with_the_goal() {
+    let rig = Rig::new("implicit-binders-imported");
+    rig.write(
+        "Sketch",
+        "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\npub data P : ℕ → Type 0 where\n  p : (n : ℕ) → P n\n\nabbrev pub g : (n : ℕ) → {m : ℕ} → P m → ℕ\ng = ?\n",
+    );
+    rig.write(
+        "Above",
+        "from t.Sketch use ℕ, zero, g\n\nabbrev pub q : ℕ\nq = zero\n",
+    );
+    let words = "is the signature's implicit argument";
+    for run in ["cold", "warm"] {
+        let checked = rig.antt(&["check", "--allow-holes", "src/Above.antt"]);
+        let (out, err) = text(&checked);
+        // (the import is read: a run that refused the `use` line would not print the words either)
+        assert_eq!(checked.status.code(), Some(0), "{run}: {out}{err}");
+        assert!(
+            !out.contains(words) && !err.contains(words),
+            "{run}: {out}{err}"
+        );
+    }
+    for run in ["first", "again"] {
+        let (out, err) = text(&rig.antt(&["check", "--allow-holes", "src/Sketch.antt"]));
+        assert!(
+            out.contains(words) || err.contains(words),
+            "{run}: {out}{err}"
+        );
+    }
+}
+
+/// A sketch whose recursion is on its second argument, with a call that passes something else, `id (g k)`, at the first, is recorded like any other:
+/// the second run takes every group from the cache, and says what the first said.
+#[test]
+fn a_sketch_that_recurses_on_its_second_argument_is_served_from_the_cache() {
+    let rig = Rig::new("sides");
+    rig.write(
+        "Sides",
+        "data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+abbrev id : {A : Type 0} → A → A
+id a = a
+
+abbrev h : ℕ → ℕ
+h zero = zero
+h (suc n) = n
+
+abbrev g : ℕ → ℕ
+g n = h n
+
+abbrev x : ℕ → ℕ → ℕ
+x zero zero = zero
+x zero (suc k) = x (id (g k)) k
+x (suc m) zero = ?xp
+x (suc m) (suc k) = x m k
+",
+    );
+    let run = || text(&rig.antt(&["check", "--allow-holes", "src/Sides.antt"]));
+    let (cold, warm) = (run(), run());
+    for (out, err) in [&cold, &warm] {
+        assert!(out.contains("goal ?xp in `x`"), "{out}{err}");
+        assert!(
+            !out.contains("NotStructural")
+                && !err.contains("bug in antt")
+                && !out.contains("internal"),
+            "{out}{err}"
+        );
+    }
+    assert!(
+        warm.1.contains("5 of 5 declaration group(s) of this file"),
+        "{}",
+        warm.1
+    );
+    assert_eq!(
+        (&cold.0, sans_summaries(&cold.1)),
+        (&warm.0, sans_summaries(&warm.1))
+    );
+}
+
+/// A goal writes a type of paths by an operator only while the file can write that. The text goes there and back over one cache: the header brings the
+/// operator or not, an `open` line below the goal takes its name, the library gives it another body.
+#[test]
+fn a_goals_operator_for_a_type_of_paths_follows_the_header_and_the_library() {
+    const PATH: &str = "(i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]";
+    let rig = Rig::new("operator");
+    let base = |body: &str| {
+        format!(
+            "infix 4 ◌≡◌\nabbrev pub ◌≡◌ {{ℓ}} : {{A : Type ℓ}} → A → A → Type ℓ\n◌≡◌ {{A = A}} a b = {body}\n\n\
+             pub data T : Type 0 where\n  l : T\n\nabbrev pub Eq : T → T → Type 0\nEq a b = a ≡ b\n\n\
+             pub record R : Type 1 where\n  pub ◌≡◌ : T → T → Type 0\n\nabbrev pub r : R\nr = record {{ ◌≡◌ = λ a b. T }}\n"
+        )
+    };
+    let top = |more: &str, below: &str| {
+        format!("from t.Base use T, Eq, r{more}\n\ng : (a b : T) → Eq a b\ng a b = ?\n\n{below}")
+    };
+    let turned = PATH
+        .replace("↦ a", "↦ x")
+        .replace("↦ b", "↦ a")
+        .replace("↦ x", "↦ b");
+    let by_it = (PATH, top(", ◌≡◌", ""), "(unfolded: a ≡ b)");
+    for other in [
+        (PATH, top("", ""), "(unfolded: Path T a b)"),
+        (
+            PATH,
+            top(", ◌≡◌", "open r use ◌≡◌\n"),
+            "(unfolded: Path T a b)",
+        ),
+        (&*turned, top(", ◌≡◌", ""), "(unfolded: Path T b a)"),
+    ] {
+        for (body, text_now, word) in [&by_it, &other, &by_it] {
+            rig.write("Base", &base(body));
+            rig.write("Top", text_now);
+            let cached = text(&rig.antt(&["check", "--allow-holes", "src/Top.antt"])).0;
+            let from_source = rig.antt(&["check", "--allow-holes", "--no-cache", "src/Top.antt"]);
+            assert!(cached.contains(word), "{cached}");
+            assert_eq!(cached, text(&from_source).0);
+        }
+    }
 }

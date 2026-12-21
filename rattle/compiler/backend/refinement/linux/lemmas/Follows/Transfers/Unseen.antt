@@ -1,433 +1,281 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Changes to the kernel's state that no scene depends on.
+-- The requests that the model's kernel makes as it passes a call to the world.
 
-from Prim.Native.Nat use ℕ
-from Rattle.linux.specs.Executable use Subscription
-from Rattle.linux.specs.Lemmas.Follows.Follows use Becomes, Folds, Stay, Wp
-from Rattle.linux.specs.Lemmas.Follows.Group use
-    Feels, IsGroup, KeepsHeld, Mood, all_let_through, calm, cornered, has_mask, heard_out, hurried,
-    listing, looked, masked, spawning, trapped, warned
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Windows use opens_alike
-from Rattle.linux.specs.Lemmas.Follows.Rules use asks_weaken
-from Rattle.linux.specs.Lemmas.Follows.Scene use Knows, Local, Moves, Scene, Setup, plain_with
-from Rattle.linux.specs.Lemmas.Follows.Signals.Held use same_masks_hold
-from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use
-    same_or_not, updated, updated_lets_through, updated_other, updated_own
-from Rattle.linux.specs.Lemmas.Follows.Signals.Steps use
-    KeepsIdentity, seating_group, updated_is_group, updated_is_listed
-from Rattle.linux.specs.Lemmas.Follows.Space use layout_of
-from Rattle.linux.specs.Lemmas.Follows.Table use KeepsTable, then_keeping
-from Rattle.linux.specs.Observe use LinuxEvent
-from RattleLanguage.Options use is_some
-from X86.Init use if◌then◌else◌
-from X86.Proofs.Basics use by_option
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.linux.specs.Lemmas.Follows.Scene use Setup
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use sent_args
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Unseen use IsSturdy
+from RattleX86Words.Proofs.Words use word_arithmetic as words
+from X86.Base.Bits use Byte
+from X86.Base.Prelude use compareNat
+from X86.Init use eqNat, if◌then◌else◌
+from X86.Proofs.Basics use and_left, by_cases, by_option
 use X86.Std.Option
 from X86User.Abi.Sysno use Sysno
-from X86User.Linux.Attr use Attrs
+from X86User.Linux.Choose use choose
 from X86User.Linux.Descriptors use atRequest, onReply, orRefusal
-from X86User.Linux.External.AttrUses use AttrUse, AttrUse-apply, applyAll, setAttr, usingAttrs
-from X86User.Linux.External.FdPromises use keepingPromises
-from X86User.Linux.External.Marshal use Marshalled, Signature-onFiles, attrsAround, keepingRule
-from X86User.Linux.External.Replies use Answered
-from X86User.Linux.External.SignalRecords use readingSignals, setReading
+from X86User.Linux.External.Marshal use
+    Locking-drains, Marshalled, Signature-ask, askInterrupted, askOr, askUninterruptibly,
+    drainFirst, drainThenSend, lastReply, replyWhenKilled, scatter, sendAndReceive, unmarshal,
+    wellFormedReply
 from X86User.Linux.External.Signature use Signature
-from X86User.Linux.Interface use Request, SyscallReply
-from X86User.Linux.Monad use M
-from X86User.Linux.Return use setRestart
-from X86User.Linux.State use KernelTask, ProcessState, Restart, State, updateTask
+from X86User.Linux.Interface use
+    Chance, KernelChoice, Notice, Request, Request-Reply, SyscallReply, interface
+from X86User.Linux.Monad use
+    M, anyBits, askEvenIfDying, askWorld, awaitReply, chance, drain, forM, havoc, modifyState,
+    notify, storeEach, void, when
+from X86User.Linux.State use State, eqFdState
+from X86User.Machine.AddressSpace use Buffer
 from X86User.Machine.Interface use U64
-from X86User.Machine.KernelOps use admitIf, request
+from X86User.Machine.KernelOps use admitIf, get, getModifyState, request, store
 use X86User.Machine.KernelProg
-from X86User.Machine.KernelProg use KernelReq, ask
+from X86User.Machine.KernelProg use KernelReq, KernelReq-Ans, ask, ret
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub like : (old new : State) → State
-like old new = record old {
-  fds = new.fds;
-  ending = new.ending;
-  wokenFor = new.wokenFor;
-  readings = new.readings;
-  family = new.family;
-}
+abbrev pub own_request : Sysno → List Marshalled → (is_cut : Bool) → Request
+own_request call args = Request.syscall call (sent_args args)
 
-abbrev pub task_like : (old new : KernelTask) → KernelTask
-task_like old new = record old { attrs = new.attrs; restartBlock = new.restartBlock }
+pub data IsSilent : KernelReq interface State → Type 0 where
+  chooses : {choice : KernelChoice} → IsSilent (KernelReq.choose choice)
+  modifies : {f : State → State} → IsSilent (KernelReq.getModify f)
+  stores : {start : U64} {bytes : List Byte} → IsSilent (KernelReq.store start bytes)
+  drains : IsSilent KernelReq.drain
+  notifies : IsSilent (KernelReq.notify (Notice.ending none))
+  is_abandoned :
+      {admit : Request-Reply Request.abandon → State → Option State} {is_over : State → Bool}
+      → IsSilent (KernelReq.receive Request.abandon admit is_over)
 
-mod _ (old new : State) where
-  still_feels : {world : Subscription} (slot : ℕ) (mood : Mood)
-      → Feels world slot mood old.current
-      → Feels world slot mood (like old new).current
-  unfolding Feels
-  still_feels _ calm h = h
-  still_feels _ _ h = h
+pub passes_silent : (f : State → State) {it : KernelReq interface State}
+    → IsSilent it
+    → (next : KernelReq-Ans it → M SyscallReply)
+    → ask it (λ answer. atRequest f (next answer)) ≡ atRequest f (ask it next)
+unfolding atRequest
+passes_silent _ chooses _ = refl
+passes_silent _ _ _ = refl
 
-  still_group :
-      {world : Subscription} → IsGroup world old.current → IsGroup world (like old new).current
-  still_group it = record {
-    is_usual = it.is_usual;
-    are_default = it.are_default;
-    is_killable = it.is_killable;
-    was_sent = it.was_sent;
-    orders_once = it.orders_once;
-    is_single = it.is_single;
-    pipe_can_change = it.pipe_can_change;
-    has_no_handler = it.has_no_handler;
-    is_not_replaced = it.is_not_replaced;
-    listed = it.listed;
-    blocks_pipe = it.blocks_pipe;
-    masks = it.masks;
-    only_known = it.only_known;
-    has_targets = it.has_targets;
-  }
+pub serves_silent : (f : SyscallReply → State → Option State) {it : KernelReq interface State}
+    → IsSilent it
+    → (next : KernelReq-Ans it → M SyscallReply)
+    → ask it (λ answer. KernelProg.interpret (onReply f) (next answer))
+      ≡ KernelProg.interpret (onReply f) (ask it next)
+unfolding KernelProg.interpret onReply request KernelProg.bind
+serves_silent _ chooses _ = refl
+serves_silent _ _ _ = refl
 
-mod _ (slot : ℕ) (f : KernelTask → KernelTask) (old : ProcessState) (who : ℕ) where
-  abbrev noted : List KernelTask
-  noted = updated slot (λ it. task_like it (f it)) old.tasks
+pub sends_as_is : (program : M SyscallReply) → atRequest (λ kernel. kernel) program ≡ program
+unfolding atRequest
+sends_as_is (ask (KernelReq.send _ _) _) = refl
+sends_as_is (ask it next) = λ i. ask it λ answer. sends_as_is (next answer) i
+sends_as_is _ = refl
 
-  entry_is_like : (it : KernelTask)
-      → listing old.tasks who ≡ some it
-      → (new : KernelTask) × (listing noted who ≡ some (task_like it new))
-  entry_is_like it found =
-      let g = λ (own : KernelTask). task_like own (f own) in
-      elim (same_or_not who slot) [
-        | inl same ↦ (f it,
-            ap (listing noted) same
-              ∙ updated_own slot g (λ _. refl) old.tasks
-              ∙ ap (Option.map g) (ap (listing old.tasks) (sym same) ∙ found))
-        | inr differ ↦ (it, updated_other slot g (λ _. refl) who differ old.tasks ∙ found)
-      ]
+-- The first request to the world is the call. A later one only cuts it short, or abandons it.
+pub data Turn : Type 0 where
+  mute : Turn
+  unsent : Turn
+  resending : Turn
 
-  feels_alike : {world : Subscription} (mood : Mood)
-      → Feels world who mood old
-      → Feels world who mood (record old { tasks = noted })
-  unfolding Feels
-  feels_alike calm h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4)
-  feels_alike warned h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4)
-  feels_alike hurried h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4)
-  feels_alike spawning (may, is_calm) =
-      (may, λ alive. let h = is_calm alive in (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4))
-  feels_alike (has_mask _) h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4)
-  feels_alike (masked _) h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4)
-  feels_alike heard_out h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4)
-  feels_alike looked h = (_, (entry_is_like h.0 h.1).1, h.2, h.3)
-  feels_alike cornered h = (_, (entry_is_like h.0 h.1).1, h.2, h.3)
-  feels_alike (trapped _) h = (_, (entry_is_like h.0 h.1).1, h.2, h.3, h.4, h.5)
-  feels_alike _ h = h
+mod _ (call : Sysno) (allowed : U64 → Bool) (args : List Marshalled) where
+  abbrev pub AdmitsWellFormed : (SyscallReply → State → Option State) → Type 0
+  AdmitsWellFormed admit =
+      (reply : SyscallReply) (old new : State)
+      → admit reply old ≡ some new
+      → wellFormedReply allowed args reply ≡ true
 
-mod _ (setup : Setup) (slot : ℕ) where
-  -- A step to the first state could as well lead to the second.
-  pub record IsUnseen (old new : State) : Type 0 where
-    pub moves : {now : Scene setup} (later : Scene setup)
-        → Moves slot now (record later { kernel = old })
-        → Moves slot now (record later { kernel = new })
-    pub knows : {local : Local setup} (later : Scene setup)
-        → Knows slot local (record later { kernel = old })
-        → Knows slot local (record later { kernel = new })
-    pub same_pages : new.pages ≡ old.pages
+  did_fit : (fits : SyscallReply → Bool) (reply : SyscallReply) (old new : State)
+      → admitIf fits reply old ≡ some new
+      → fits reply ≡ true
+  unfolding admitIf
+  did_fit fits reply _ new same =
+      by_cases (fits reply) (λ it. it) λ never. absurd (none-ne-some new (rw never at same))
 
-  mod _ (old new : State) (tasks : List KernelTask)
-      (feels : (world : Subscription) (who : ℕ) (mood : Mood)
-        → Feels world who mood old.current
-        → Feels world who mood (record old.current { tasks = tasks })) where
-    abbrev listed : State
-    listed = record old { tasks = tasks }
+  abbrev pub MaySend : Turn → Request → Type 0
+  MaySend mute _ = ⊥
+  MaySend unsent it = (is_cut : Bool) × (own_request call args is_cut ≡ it)
+  MaySend resending it = (own_request call args true ≡ it) ⊎ (Request.abandon ≡ it)
 
-    still_knows : (who : ℕ) (local : Local setup) (later : Scene setup)
-        → Knows who local (record later { kernel = old })
-        → Knows who local (record later { kernel = like listed new })
-    still_knows who local _ it = record {
-      seat = it.seat;
-      task = it.task;
-      mood = still_feels listed new who local.mood (feels _ who local.mood it.mood);
-      reserved = it.reserved;
-      drained = it.drained;
-      seen = it.seen;
-    }
+  pub data IsUsual {A : Type 0} : (turn : Turn) → M A → Type 0 where
+    returns : {turn : Turn} {value : A} → IsUsual turn (ret value)
+    works : {turn : Turn} {it : KernelReq interface State} {next : KernelReq-Ans it → M A}
+        → IsSilent it
+        → ((answer : KernelReq-Ans it) → IsUsual turn (next answer))
+        → IsUsual turn (ask it next)
+    hears :
+        {turn : Turn} {is_cut : Bool} {admit : SyscallReply → State → Option State}
+        {is_over : State → Bool} {next : Option SyscallReply → M A}
+        → AdmitsWellFormed admit
+        → ((found : Option SyscallReply) → IsUsual turn (next found))
+        → IsUsual turn (ask (KernelReq.receive (own_request call args is_cut) admit is_over) next)
+    sends : {turn : Turn} {it : Request} {next : Unit {0} → M A}
+        → MaySend turn it
+        → IsUsual resending (next tt)
+        → IsUsual turn (ask (KernelReq.send it λ kernel. kernel) next)
 
-    with_tasks :
-        ((world : Subscription)
-          → IsGroup world old.current
-          → IsGroup world listed.current × KeepsHeld old.tasks tasks)
-        → ((who : ℕ) → is_some (listing old.tasks who) ≡ true → is_some (listing tasks who) ≡ true)
-        → ((number : ℕ) (args : List U64)
-            → all_let_through old.tasks number args ≡ true
-            → all_let_through tasks number args ≡ true)
-        → IsUnseen old (like listed new)
-    with_tasks is_group stay_listed same_filter = record {
-      moves = λ later it.
-          let scene = it.is_scene in
-          record {
-            labels = it.labels;
-            steps = it.steps;
-            is_scene = record {
-              plain = plain_with old tasks scene.plain same_filter;
-              group = still_group listed new (is_group _ scene.group).0;
-              layout = scene.layout;
-              movable = scene.movable;
-              leaving = scene.leaving;
-              queue = scene.queue;
-              seating =
-                  seating_group scene.seating (like listed new).current refl (λ alive. alive)
-                    (λ _ who _ _ _. stay_listed who) scene.seating.has_cause;
-              is_running = scene.is_running;
-              set_up = scene.set_up;
-              ordinary = scene.ordinary;
-              trace = scene.trace;
-              ledger = scene.ledger;
-            };
-            keeps_memory = it.keeps_memory;
-            keeps_stable = it.keeps_stable;
-            keeps_ending = it.keeps_ending;
-            keeps_held = λ signo held. (is_group _ scene.group).1 signo (it.keeps_held signo held);
-            keeps_others = λ other theirs differ knows.
-                still_knows other theirs later (it.keeps_others other theirs differ knows);
-          };
-      knows = λ {local}. still_knows slot local;
-      same_pages = refl;
-    }
+  pub hears_as_is : {turn : Turn} {program : M SyscallReply}
+      → IsUsual turn program
+      → KernelProg.interpret (onReply λ _ kernel. some kernel) program ≡ program
+  unfolding KernelProg.interpret onReply orRefusal request KernelProg.bind
+  hears_as_is returns = refl
+  hears_as_is (works {it} {next} is_silent rest) =
+      sym (serves_silent (λ _ kernel. some kernel) is_silent next) ∙ λ i.
+      ask it λ answer. hears_as_is (rest answer) i
+  hears_as_is (hears {is_cut} {admit} {is_over} _ rest) =
+      let as_is : (found : Option State) → Option.bind found (λ kernel. some kernel) ≡ found =
+        elim [ none ↦ refl | some _ ↦ refl ] in
+      λ i.
+        ask
+          (KernelReq.receive (own_request call args is_cut)
+            (λ reply kernel. as_is (admit reply kernel) i) is_over)
+          λ found. hears_as_is (rest found) i
+  hears_as_is (sends {it} _ rest) =
+      λ i. ask (KernelReq.send it λ kernel. kernel) λ _. hears_as_is rest i
 
-  pub is_unseen : (old new : State) → like old new ≡ new → IsUnseen old new
-  is_unseen old new same = subst (IsUnseen old) same (
-      with_tasks old new old.tasks (λ _ _ _ it. it) (λ _ it. (it, λ _ held. held)) (λ _ it. it)
-        λ _ _ it. it)
+  still_usual : (f : SyscallReply → State → Option State) {turn : Turn} {program : M SyscallReply}
+      → IsUsual turn program
+      → IsUsual turn (KernelProg.interpret (onReply f) program)
+  unfolding KernelProg.interpret onReply request KernelProg.bind
+  still_usual _ returns = returns
+  still_usual f (works {next} is_silent rest) =
+      subst (IsUsual _) (serves_silent f is_silent next)
+        (works is_silent λ answer. still_usual f (rest answer))
+  still_usual f (hears {admit} admits rest) =
+      hears
+        (λ reply old new same.
+          by_option (admit reply old) (λ barred. absurd (none-ne-some new (rw barred at same)))
+            (admits reply old))
+        λ found. still_usual f (rest found)
+  still_usual f (sends it rest) = sends it (still_usual f rest)
 
-  pub itself : (kernel : State) → IsUnseen kernel kernel
-  itself _ = record { moves = λ _ it. it; knows = λ _ it. it; same_pages = refl }
+  pub usual_is_sturdy : (setup : Setup) (slot : ℕ) → IsSturdy setup slot (IsUsual unsent)
+  usual_is_sturdy _ _ = record { at_reply = λ f _ _. still_usual f }
 
-  -- The table of descriptors stays too.
-  pub record IsHarmless (old new : State) : Type 0 where
-    pub unseen : IsUnseen old new
-    pub table : KeepsTable old.current new.current
+  in_turn : {A B : Type 0} {turn : Turn} {first : M A} {rest : A → M B}
+      → IsUsual mute first
+      → ((it : A) → IsUsual turn (rest it))
+      → IsUsual turn (KernelProg.bind first rest)
+  unfolding KernelProg.bind
+  in_turn returns each = each _
+  in_turn (works it next) each = works it λ answer. in_turn (next answer) each
+  in_turn (hears it next) each = hears it λ found. in_turn (next found) each
+  in_turn (sends never _) _ = absurd never
 
-  pub data AtMostHarmless (old : State) : Option State → Type 0 where
-    barred : AtMostHarmless old none
-    harmless : {new : State} → IsHarmless old new → AtMostHarmless old (some new)
+  once_sent : {A B : Type 0} {first : M A} {rest : A → M B}
+      → IsUsual resending first
+      → ((it : A) → IsUsual resending (rest it))
+      → IsUsual resending (KernelProg.bind first rest)
+  unfolding KernelProg.bind
+  once_sent returns each = each _
+  once_sent (works it next) each = works it λ answer. once_sent (next answer) each
+  once_sent (hears it next) each = hears it λ found. once_sent (next found) each
+  once_sent (sends it next) each = sends it (once_sent next each)
 
-mod _ {setup : Setup} {slot : ℕ} where
-  pub alike : {old new : State}
-      → like old new ≡ new
-      → KeepsTable old.current new.current
-      → IsHarmless setup slot old new
-  alike {old} {new} same keeps = record {
-    unseen = is_unseen setup slot old new same;
-    table = keeps;
-  }
+  for_each : {A : Type 0} (f : A → M (Unit {0}))
+      → ((it : A) → IsUsual mute (f it))
+      → (items : List A) → IsUsual mute (forM f items)
+  unfolding forM
+  for_each _ _ [] = returns
+  for_each f each (first ∷ rest) = in_turn (each first) λ _. for_each f each rest
 
-  pub no_harm : {old : State} → IsHarmless setup slot old old
-  no_harm = alike refl refl
+  mod _ {turn : Turn} where
+    either : {A : Type 0} (test : Bool) {yes no : M A}
+        → IsUsual turn yes
+        → IsUsual turn no
+        → IsUsual turn (if test then yes else no)
+    either true it _ = it
+    either false _ it = it
 
-  and_next : {old middle new : State}
-      → IsHarmless setup slot old middle
-      → IsHarmless setup slot middle new
-      → IsHarmless setup slot old new
-  and_next first second = record {
-    unseen = record {
-      moves = λ later it. second.unseen.moves later (first.unseen.moves later it);
-      knows = λ later it. second.unseen.knows later (first.unseen.knows later it);
-      same_pages = second.unseen.same_pages ∙ first.unseen.same_pages;
-    };
-    table = first.table ∙ second.table;
-  }
+    perhaps :
+        (test : Bool) {body : M (Unit {0})} → IsUsual turn body → IsUsual turn (when test body)
+    unfolding when
+    perhaps test it = either test it returns
 
-  in_own_entry : (f : KernelTask → KernelTask) (old : State)
-      → IsHarmless setup slot old (updateTask slot (λ it. task_like it (f it)) old)
-  unfolding updateTask
-  in_own_entry f old =
-      let keeps : KeepsIdentity (λ it. task_like it (f it)) = λ _. (refl, refl, λ it. it, refl) in
-      record {
-        unseen =
-            with_tasks setup slot old old _
-              (λ world who. feels_alike slot f old.current who {world = world})
-              (λ _ it.
-                let holds = same_masks_hold slot (λ own. task_like own (f own)) it λ _ _. refl in
-                (updated_is_group slot _ keeps it holds λ _ mask. mask, holds))
-              (updated_is_listed slot _ keeps old.tasks)
-              (updated_lets_through slot _ (λ _. refl) old.tasks);
-        table = refl;
-      }
+    mod _ where
+      unfolding request get getModifyState modifyState store choose chance anyBits notify drain
+          admitIf scatter havoc storeEach KernelProg.bind
 
-  pub forgets_restart :
-      (restart : Restart) (old : State) → IsHarmless setup slot old (setRestart slot restart old)
-  unfolding setRestart
-  forgets_restart restart = in_own_entry λ it. record it { restartBlock = restart }
+      looks : IsUsual turn get × ((f : State → State) → IsUsual turn (getModifyState f))
+      looks = (works modifies λ _. returns, λ _. works modifies λ _. returns)
 
-  pub ignores :
-      {stay : Stay setup} {now : Scene setup} {old new : State} {events : List LinuxEvent}
-      {local : Local setup}
-      → IsHarmless setup slot old new
-      → Becomes slot stay now old events local
-      → Becomes slot stay now new events local
-  ignores {now} {old} {new} {events} change it =
-      let later = record now { events = events; process = it.process; reserved = it.reserved } in
-      record {
-        process = it.process;
-        reserved = it.reserved;
-        moves = change.unseen.moves later it.moves;
-        knows = change.unseen.knows later it.knows;
-        same_count = it.same_count;
-        table = then_keeping it.table change.table;
-        opens =
-            opens_alike setup.loading (layout_of now.kernel) (layout_of old) (layout_of new)
-              change.unseen.same_pages it.opens;
-        keeps_window = it.keeps_window;
-        guards = it.guards;
-      }
+      changes : (f : State → State) → IsUsual turn (modifyState f)
+      changes _ = works modifies λ _. returns
 
-  -- ## Effects of a reply
+      picks : (what : Chance) → IsUsual turn (chance what)
+      picks _ = works chooses λ _. returns
 
-  mod _ {old : State} where
-    was_harmless :
-        {new : State} → AtMostHarmless setup slot old (some new) → IsHarmless setup slot old new
-    was_harmless (harmless it) = it
+      tells : IsUsual turn (notify (Notice.ending none))
+      tells = works notifies λ _. returns
 
-    pub if_fits : {A : Type 0} (fits : A → Bool) (it : A) {new : State}
-        → IsHarmless setup slot old new
-        → AtMostHarmless setup slot old (admitIf fits it new)
-    unfolding admitIf
-    if_fits fits it {new} change =
-        elim (fits it)
-          as (λ test. AtMostHarmless setup slot old (if test then some new else none)) [
-            | true ↦ harmless change
-            | false ↦ barred
-          ]
+      waits : IsUsual turn drain
+      waits = works drains λ _. returns
 
-    or_refused : (f : SyscallReply → State → Option State) (reply : SyscallReply)
-        → AtMostHarmless setup slot old (f reply old)
-        → AtMostHarmless setup slot old (orRefusal f reply old)
-    unfolding orRefusal
-    or_refused f reply it =
-        by_option (f reply old) (λ fails. rw fails (if_fits _ reply no_harm))
-          λ _ works. rw works (rw works at it)
+      scatters : (buffers : List Buffer) (bytes : List Byte) → IsUsual turn (scatter bytes buffers)
+      scatters [] _ = returns
+      scatters (_ ∷ rest) _ = works stores λ _. scatters rest _
 
-    on_attrs : (f : KernelTask → Attrs)
-        → IsHarmless setup slot old (updateTask slot (λ it. record it { attrs = f it }) old)
-    on_attrs f = in_own_entry (λ it. record it { attrs = f it }) old
+      havocs : (size : ℕ) (start : U64) → IsUsual turn (havoc start size)
+      havocs zero _ = returns
+      havocs (suc size) start = works chooses λ _. works stores λ _. havocs size start
 
-    applies : (it : AttrUse) → AtMostHarmless setup slot old (AttrUse-apply slot old it)
-    unfolding AttrUse-apply setAttr
-    applies (AttrUse.gets _ _) = if_fits _ _ (on_attrs _)
-    applies (AttrUse.sets _ _) = harmless (on_attrs _)
+      may_hear : (is_cut : Bool) (fits : SyscallReply → Bool)
+          → ((reply : SyscallReply) → fits reply ≡ true → wellFormedReply allowed args reply ≡ true)
+          → IsUsual turn (awaitReply (own_request call args is_cut) fits λ _. true)
+      may_hear _ fits each =
+          hears (λ reply old new same. each reply (did_fit fits reply old new same)) λ _. returns
 
-  applies_all : {old : State} (uses : List AttrUse) (middle : State)
-      → IsHarmless setup slot old middle
-      → AtMostHarmless setup slot old (applyAll slot uses middle)
-  unfolding applyAll
-  applies_all [] _ so_far = harmless so_far
-  applies_all (first ∷ rest) middle so_far =
-      by_option (AttrUse-apply slot middle first) (λ fails. rw fails barred)
-        λ next works. rw works (
-          applies_all rest next
-            (and_next so_far (was_harmless (rw works at (applies {old = middle} first)))))
+  copies : {turn : Turn} (otherwise : M SyscallReply)
+      → IsUsual turn otherwise
+      → (found : Option SyscallReply) → IsUsual turn (unmarshal args otherwise found)
+  unfolding unmarshal
+  copies _ it none = it
+  copies _ _ (some _) = in_turn (for_each _ (λ _. scatters _ _) _) λ _. returns
 
-  mod _ {A : Type 0} (f : SyscallReply → State → Option State)
-      (each : (reply : SyscallReply) (old : State)
-        → AtMostHarmless setup slot old (f reply old)) where
-    mod _ (Returns : A → Stay setup → Type 0) (Fails : ℕ → Stay setup → Type 0) where
-      on_reply : (program : M A) (stay : Stay setup)
-          → Folds slot Returns Fails program stay
-          → Folds slot Returns Fails (KernelProg.interpret (onReply f) program) stay
-      unfolding KernelProg.interpret onReply request KernelProg.bind
-      on_reply (ask (KernelReq.receive (Request.syscall _ _ _) admit _) next) _ h = (h.0,
-          λ now sees.
-            let it = h.1 now sees in
-            (it.0, λ over. let r = it.1 over in (r.0, r.1, on_reply (next none) _ r.2),
-              λ found after admitted may.
-                by_option (admit found now.kernel)
-                  (λ refused. absurd (none-ne-some after (rw refused at admitted)))
-                  λ middle first.
-                    let r = it.2 found middle first may in
-                    let change = was_harmless (
-                      subst (AtMostHarmless setup slot middle) (rw first at admitted)
-                        (or_refused f found (each found middle))) in
-                    (r.0, ignores change r.1, on_reply (next (some found)) _ r.2)))
-      on_reply (ask asked next) stay h =
-          asks_weaken slot stay asked (λ it. Folds slot Returns Fails (next it))
-            (λ it. Folds slot Returns Fails (KernelProg.interpret (onReply f) (next it)))
-            (λ it. on_reply (next it)) h
-      on_reply _ _ h = h
+  asks_or : {turn : Turn} (is_cut : Bool) (is_over : State → Bool) (otherwise : M SyscallReply)
+      → MaySend turn (own_request call args is_cut)
+      → IsUsual resending otherwise
+      → IsUsual turn (askOr call allowed args is_cut is_over otherwise)
+  unfolding request askWorld admitIf KernelProg.bind
+  asks_or _ _ otherwise may it =
+      sends may (hears (did_fit (wellFormedReply allowed args)) (copies otherwise it))
 
-    pub wp_on_reply :
-        {Returns : A → Stay setup → Type 0} {Fails : ℕ → Stay setup → Type 0} {program : M A}
-        {stay : Stay setup}
-        → Wp slot Returns Fails program stay
-        → Wp slot Returns Fails (KernelProg.interpret (onReply f) program) stay
-    wp_on_reply {Returns} {Fails} {program} {stay} h = record {
-      holds = on_reply Returns Fails program stay h.holds;
-    }
+  gives_up : IsUsual resending (askEvenIfDying Request.abandon)
+  unfolding request void askWorld KernelProg.bind
+  gives_up = sends (inr refl) (works is_abandoned λ _. returns)
 
-  mod _ (Returns : SyscallReply → Stay setup → Type 0) (Fails : ℕ → Stay setup → Type 0) where
-    at_request : (f : State → State)
-        → ((old : State) → IsHarmless setup slot old (f old))
-        → (program : M SyscallReply) (stay : Stay setup) → Folds slot Returns Fails program stay
-        → Folds slot Returns Fails (atRequest f program) stay
-    unfolding atRequest
-    at_request _ each (ask (KernelReq.send _ _) _) _ h =
-        λ now sees. let r = h now sees in (r.0, ignores (each _) r.1, r.2)
-    at_request f each (ask asked next) stay h =
-        asks_weaken slot stay asked (λ it. Folds slot Returns Fails (next it))
-          (λ it. Folds slot Returns Fails (atRequest f (next it)))
-          (λ it. at_request f each (next it)) h
-    at_request _ _ _ _ h = h
+  killed : IsUsual resending (replyWhenKilled args)
+  unfolding replyWhenKilled
+  killed = in_turn looks.0 λ _.
+      once_sent (perhaps _ gives_up) λ _.
+        in_turn (picks _) λ _. in_turn (perhaps _ (for_each _ (λ _. havocs _ _) _)) λ _. returns
 
-pub may_read_signals :
-    {setup : Setup} (slot : ℕ) (Returns : SyscallReply → Stay setup → Type 0)
-    (Fails : ℕ → Stay setup → Type 0) (number : ℕ) (first : State) (room : Option ℕ)
-    (call : M SyscallReply) (stay : Stay setup)
-    → Folds slot Returns Fails call stay
-    → Folds slot Returns Fails (readingSignals slot number first room call) stay
-unfolding readingSignals setReading
-may_read_signals slot Returns Fails _ _ _ call stay h =
-    at_request {slot = slot} Returns Fails _ (λ _. alike refl refl) _ stay
-      (on_reply {slot = slot} _ (λ _ _. if_fits _ _ (alike refl refl)) Returns Fails call stay h)
+  interrupted : {turn : Turn} (slot : ℕ)
+      → MaySend turn (own_request call args true)
+      → IsUsual turn (askInterrupted slot call allowed args)
+  unfolding askInterrupted lastReply
+  interrupted _ may = in_turn (changes _) λ _. asks_or _ _ _ may (
+      in_turn tells λ _.
+        in_turn (may_hear _ _ λ _ it. it)
+          (copies _ (in_turn (picks _) λ _. in_turn (perhaps _ (changes _)) λ _. killed)))
 
--- ## Checks around a call
+  mod _ (slot : ℕ) (row : Signature) where
+    exchanges : IsUsual unsent (sendAndReceive slot (record row { call = call }) allowed args)
+    unfolding sendAndReceive askUninterruptibly
+    exchanges = either _ (asks_or _ _ _ (_, refl) killed) (
+        in_turn (looks.1 _) λ _.
+          either _ (interrupted slot (true, refl))
+            (asks_or _ _ _ (_, refl) (interrupted slot (inl refl))))
 
-pub follows_no_file :
-    (row : Signature) (slot : ℕ) (first : State) (words : List U64) (args : List Marshalled)
-    → first.lowestFds ≡ false
-    → (call : M SyscallReply) → Signature-onFiles row slot first words args call ≡ call
-unfolding Signature-onFiles
-follows_no_file _ _ _ _ _ is_loose _ = rw is_loose
-
--- It still holds if a reply gains an effect that `AtMostHarmless` allows.
-pub record IsSturdy (setup : Setup) (slot : ℕ) (Holds : M SyscallReply → Type 0) : Type 0 where
-  pub at_reply : (f : SyscallReply → State → Option State) (call : M SyscallReply)
-      → ((reply : SyscallReply) (old : State) → AtMostHarmless setup slot old (f reply old))
-      → Holds call
-      → Holds (KernelProg.interpret (onReply f) call)
-
-pub wp_is_sturdy :
-    {setup : Setup} (slot : ℕ) (Returns : SyscallReply → Stay setup → Type 0)
-    (Fails : ℕ → Stay setup → Type 0) (stay : Stay setup)
-    → IsSturdy setup slot λ call. Wp slot Returns Fails call stay
-wp_is_sturdy _ _ _ _ = record { at_reply = λ f _ each. wp_on_reply f each }
-
-mod _ {setup : Setup} {slot : ℕ} {Holds : M SyscallReply → Type 0}
-    (sturdy : IsSturdy setup slot Holds) (first : State) (call : M SyscallReply)
-    (h : Holds call) where
-  or_else :
-      (test : Bool) (other : M SyscallReply) → Holds other → Holds (if test then call else other)
-  or_else true _ _ = h
-  or_else false _ it = it
-
-  pub with_promises :
-      (promises : State → List (SyscallReply → Bool)) → Holds (keepingPromises first promises call)
-  unfolding keepingPromises
-  with_promises _ = or_else _ _ (sturdy.at_reply _ call (λ _ _. if_fits _ _ no_harm) h)
-
-  mod _ (words : List U64) (args : List Marshalled) where
-    pub with_rule :
-        (rule : Option (Answered → Bool)) → Holds (keepingRule first words args call rule)
-    unfolding keepingRule
-    with_rule none = h
-    with_rule (some _) = sturdy.at_reply _ call (λ _ _. if_fits _ _ no_harm) h
-
-    pub with_attrs : (number : Sysno) → Holds (attrsAround slot first number words args call)
-    unfolding attrsAround usingAttrs
-    with_attrs _ = or_else _ _ (sturdy.at_reply _ call (λ _ _. applies_all _ _ no_harm) h)
+    pub asking_is_usual : (words : List U64)
+        → IsUsual unsent (Signature-ask (record row { call = call }) slot words allowed args)
+    unfolding Signature-ask drainThenSend drainFirst
+    asking_is_usual words =
+        by_cases (Locking-drains words row.locks)
+          (λ at_last. rw at_last (
+            in_turn looks.0 λ _. either _ exchanges (
+              in_turn (may_hear _ _ λ reply. and_left (wellFormedReply allowed args reply) _)
+                (copies _ (in_turn waits λ _. exchanges)))))
+          λ at_once. rw at_once exchanges

@@ -1,29 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Any tool's `skip` is erased.
+load("//tests:defs.bzl", "program_test")
 
-#![formatter::skip::macros(pair)]
-
-macro_rules! pair {
-    () => { #[formatter::skip] const PAIR: [u8; 2] = [1,   2]; };
-}
-pair!();
-
-#[formatter::skip::attributes(derive)]
-#[derive(Clone)]
-struct Point {
-    #[formatter::skip]
-    x: u8,
-}
-
-#[cfg_attr(all(), formatter::skip)]
-fn main() {
-    #[formatter::skip]
-    let point = Point { x: PAIR[1] }.clone();
-    match point.x {
-        #[formatter::skip]
-        2 => {}
-        _ => unreachable!(),
-    }
-}
+program_test(
+    name = "sorted_by_table",
+    deps = ["//library/std"],
+)

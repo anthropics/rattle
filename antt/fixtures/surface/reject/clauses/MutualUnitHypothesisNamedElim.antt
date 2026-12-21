@@ -1,18 +1,13 @@
--- expect: reject [NotStructural] u
+-- expect: reject [NotExactSplit] pred
+-- message: at argument 1 clause 1 has a constructor and clause 2 has a tuple or a record's pattern
+-- code: match-not-exact-split pred
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Outside a `mutual` function block a field of a SIBLING sort carries no induction hypothesis: the hypothesis of a
--- field of another sort of the signature is at the constant Unit motive and cannot be named.
+-- No type is matched both by a constructor and by a tuple pattern (matches §4.5).
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
+  suc : ℕ → ℕ
 
-mutual
-  data Even : ℕ → Type 0 where
-    ezero : Even zero
-    esuc  : {n : ℕ} → Odd n → Even (suc n)
-  data Odd : ℕ → Type 0 where
-    osuc  : {n : ℕ} → Even n → Odd (suc n)
-
-abbrev u : {n : ℕ} → Odd n → ℕ
-u o = elim o [ osuc (e → hh) ↦ zero ]
+abbrev pred : ℕ → ℕ
+pred zero = zero
+pred (m , n) = n

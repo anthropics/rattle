@@ -2,29 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod SetPlan {𝓁} ⦃this_target : ThisTarget⦄ where
+mod TakeOpen {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
 from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.specializer.specs.Lemmas.Lists use each_set
+from Rattle.specializer.specs.Lemmas.Lists use each_popped
 from Rattle.specializer.specs.Lemmas.Sessions.Holding use adds_nothing, stays
-from native.List use set
-from std.Path use ◌∙◌
 
-pub finish-set_plan-invariant_of-g : goal.finish-set_plan-invariant_of-g-goal
-finish-set_plan-invariant_of-g known = record {
-  planned = known.set.ensures.count ∙ known.ranges.g-invariant.planned;
+pub finish-take_open-returns-then-len-position-clause-adjusts :
+    goal.finish-take_open-returns-then-len-position-clause-adjusts-goal
+finish-take_open-returns-then-len-position-clause-adjusts known =
+    rw (ended_at known.args.g known.end-g) λ _ _. stays _ λ _ _. adds_nothing _
+
+pub finish-take_open-invariant_of-g : goal.finish-take_open-invariant_of-g-goal
+finish-take_open-invariant_of-g known = record {
+  planned = grind_qf;
   has_targets = grind_qf;
   targeted = grind_qf;
   joined = grind_qf;
   visited = grind_qf;
   queued = grind_qf;
-  opened = grind_qf;
+  opened =
+      (each_popped _ _ known.ranges.g-invariant.opened _ known.pop.result
+        known.pop.ensures.value).1;
   buying = grind_qf;
   has_bought = grind_qf;
-  spanned =
-      rw known.set.ensures.items
-        (each_set _ _ known.ranges.g-invariant.spanned _ _ known.requires.1);
+  spanned = grind_qf;
   has_names = grind_qf;
   has_owners = grind_qf;
   has_links = grind_qf;
@@ -32,6 +35,12 @@ finish-set_plan-invariant_of-g known = record {
   surveyed = grind_qf;
 }
 
-pub finish-set_plan-returns-clause-adjusts : goal.finish-set_plan-returns-clause-adjusts-goal
-finish-set_plan-returns-clause-adjusts known =
+pub finish-take_open-returns-clause-adjusts : goal.finish-take_open-returns-clause-adjusts-goal
+finish-take_open-returns-clause-adjusts known =
     rw (ended_at known.args.g known.end-g) λ _ _. stays _ λ _ _. adds_nothing _
+
+pub finish-take_open-returns-clause-is_record : goal.finish-take_open-returns-clause-is_record-goal
+finish-take_open-returns-clause-is_record known =
+    rw (ended_at known.args.g known.end-g) (
+      (each_popped _ _ known.ranges.g-invariant.opened _ known.pop.result
+        known.pop.ensures.value).0)

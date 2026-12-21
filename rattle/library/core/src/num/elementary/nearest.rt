@@ -1,180 +1,175 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Functions that give the nearest float, where their namesakes may miss it by one. Four in `refined` promise a
-//! little less.
-//!
-//! Within its range, an estimate in floats decides all but about one case in 4,000, or one in 650 for `exp_nearest`.
-//! For the rest, `search` compares the value with the points halfway between floats. The arcsine and the arccosine
-//! try the quicker bounds of `sines` first. `angle`, `refined` and `roots` have searches of their own.
+//! The nearest angle of a point.
 
-pub(super) mod angle;
-mod arc;
-mod curve;
-mod estimate;
-mod limbs;
-mod marks;
-pub(super) mod refined;
-pub(super) mod roots;
-mod rough;
-mod search;
-mod series;
-mod sines;
-mod unwind;
+use super::estimate::{self, TIGHT};
+use super::marks::{HALF_TURN, INFINITE, QUARTER_TURN, SHORT, SIGN, TINY, digits_and_twos};
+use super::series::Series;
+use super::{arc, unwind};
+use crate::intrinsics::{choose_bits, max, min};
+use crate::num::elementary::double::from_bits;
+use crate::num::elementary::narrow::narrow;
 
-use self::curve::Curve;
-use self::estimate::{LOOSE, TIGHT};
-use super::common::is_normal;
-use super::log;
-use crate::intrinsics::choose_bits;
-use crate::num::MaybeNan;
+/// The marks of 2^-70 and 2^70.
+const SHORTEST: u64 = 0x7720_0000_0000_0000;
+const LONGEST: u64 = 0x88a0_0000_0000_0000;
 
-/// 2^-54 and 2^-28, the values of `Curve::bend`.
-const TINY: f64 = 5.551115123125783e-17;
-const SMALL: f64 = 3.725290298461914e-9;
+/// Marks this far apart differ by a factor of 2, and of 2^90.
+const TWICE: u64 = 0x0020_0000_0000_0000;
+const FLATTEST: u64 = 0x0b40_0000_0000_0000;
 
-const BELOW_ONE: f64 = 0.9999999999999999;
-
-/// Returns the nearest float, if this estimate is enough to tell.
-macro_rules! return_if_clear {
-    ($estimate:expr, $margin:expr) => {
-        let sum = $estimate;
-        if estimate::is_clear(sum, $margin) {
-            return choose_bits(sum.high);
-        }
-    };
+#[inline]
+pub(super) fn atan2(y: f64, x: f64) -> f64
+    ensures { specs.elementary.Nearest64 (specs.elementary.atan2 y x) result }
+{
+    let (up, along) = (y.to_bits(), x.to_bits());
+    let (rise, run) = (up % SIGN * 2, along % SIGN * 2);
+    if min(rise, run) == 0 || max(rise, run) >= INFINITE {
+        return y.atan2(x);
+    }
+    let size = upper_angle(rise, run, along >= SIGN);
+    if up >= SIGN { -size } else { size }
 }
 
-/// The same for two bounds, each already rounded.
-macro_rules! return_if_alike {
-    ($bounds:expr) => {
-        let (first, second) = $bounds;
-        if first == second {
-            return choose_bits(first);
-        }
-    };
+#[inline(never)]
+pub(in crate::num::elementary) fn narrow_atan2(y: f64, x: f64) -> f32
+    ensures { specs.elementary.Nearest32 (specs.elementary.atan2 y x) result }
+{
+    let (up, along) = (y.to_bits(), x.to_bits());
+    let (rise, run) = (up % SIGN * 2, along % SIGN * 2);
+    if min(rise, run) == 0 || max(rise, run) >= INFINITE {
+        return narrow(y.atan2(x));
+    }
+    let size = narrow_angle(rise, run, along >= SIGN);
+    if up >= SIGN { -size } else { size }
 }
 
-impl f64 {
-    /// The float nearest to `e^self`, which `exp` may miss by one.
-    ///
-    /// In each `_nearest` method but the two roots, a value very near halfway between two floats takes far longer: up
-    /// to tens of microseconds as a rule, and about a millisecond at the worst that we know.
-    pub fn exp_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.exp self) result }
+/// The nearest `f64` may be a tie between two of `f32`, so it first takes a step toward the angle.
+#[inline(always)]
+fn narrow_angle(rise: u64, run: u64, is_left: bool) -> f32
+    requires positive { specs.marks.IsPositive rise × specs.marks.IsPositive run }
+    requires even { (rise % 2 ≡ 0) × (run % 2 ≡ 0) }
+    ensures { specs.points.IsNearest32 rise run is_left result }
+{
+    let mark = any_angle(rise, run, is_left).to_bits() % SIGN * 2;
+    if mark % SHORT != 0 {
+        return narrow(f64::from_bits(mark / 2));
+    }
+    if mark == 0 || is_past(rise, run, is_left, mark) {
+        return narrow(f64::from_bits(mark / 2 + 1));
+    }
+    narrow(f64::from_bits(mark / 2 - 1))
+}
+
+/// The point is given by the marks of its sides.
+#[inline(always)]
+fn upper_angle(rise: u64, run: u64, is_left: bool) -> f64
+    requires positive { specs.marks.IsPositive rise × specs.marks.IsPositive run }
+    requires even { (rise % 2 ≡ 0) × (run % 2 ≡ 0) }
+    ensures { specs.points.IsNearest rise run is_left result }
+{
+    if let Some(angle) = estimated(rise, run, is_left) {
+        return angle;
+    }
+    any_angle(rise, run, is_left)
+}
+
+#[inline(never)]
+fn any_angle(rise: u64, run: u64, is_left: bool) -> f64
+    requires positive { specs.marks.IsPositive rise × specs.marks.IsPositive run }
+    requires even { (rise % 2 ≡ 0) × (run % 2 ≡ 0) }
+    ensures { specs.points.IsNearest rise run is_left result }
+{
+    // Both sides are scaled, until the shorter is the shortest that the estimate takes.
+    let start = min(rise, run) / TWICE * TWICE;
+    let (up, along) = (rise - start, run - start);
+    if up >= FLATTEST {
+        return f64::from_bits(QUARTER_TURN / 2);
+    }
+    if along >= FLATTEST && is_left {
+        return f64::from_bits(HALF_TURN / 2);
+    }
+    if start > 0
+        && along < FLATTEST
+        && let Some(angle) = estimated(up + SHORTEST, along + SHORTEST, is_left)
     {
-        if self.abs() < 690.0 {
-            return_if_clear!(estimate::exp(MaybeNan::new(self)), LOOSE);
+        return angle;
+    }
+    f64::from_bits(search(rise, run, is_left))
+}
+
+#[inline(always)]
+fn estimated(rise: u64, run: u64, is_left: bool) -> Option<f64>
+    requires positive { specs.marks.IsPositive rise × specs.marks.IsPositive run }
+    requires even { (rise % 2 ≡ 0) × (run % 2 ≡ 0) }
+    ensures { (angle : _) → result ≡ Some angle → specs.points.IsNearest rise run is_left angle }
+{
+    if is_moderate(rise, run) {
+        let sum = arc::atan2(from_bits(rise / 2), from_bits(run / 2), is_left);
+        if estimate::is_clear(sum, TIGHT) {
+            return Some(choose_bits(sum.high));
         }
-        search::exp(self)
     }
+    None
+}
 
-    /// The float nearest to the logarithm.
-    pub fn ln_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.ln self) result }
-    {
-        let bits = self.to_bits();
-        if is_normal(bits) {
-            return_if_clear!(log::evaluate_wide(log::reduce(bits, 1023.0)), TIGHT);
-        }
-        search::ln(self)
-    }
+#[inline(always)]
+fn is_moderate(rise: u64, run: u64) -> bool
+    ensures { result ≡ true → specs.points.IsModerate rise run }
+{
+    min(rise, run) >= SHORTEST && max(rise, run) <= LONGEST && run <= rise + FLATTEST
+}
 
-    /// The float nearest to `e^self - 1`.
-    pub fn exp_m1_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.exp_m1 self) result }
-    {
-        if self.abs() > TINY && self > -40.0 && self < 690.0 {
-            return_if_clear!(estimate::exp_m1(MaybeNan::new(self)), TIGHT);
-        }
-        search::through_zero(Curve::ExpM1, false, self, self.exp_m1())
+#[inline(never)]
+fn search(rise: u64, run: u64, is_left: bool) -> u64
+    requires { specs.marks.IsPositive rise × specs.marks.IsPositive run }
+    ensures { specs.marks.IsBetween (specs.points.angle rise run is_left) result }
+{
+    let mut bits = min(guess(rise, run, is_left).to_bits(), INFINITE / 2);
+    while bits < INFINITE / 2 && is_past(rise, run, is_left, bits * 2 + 1) {
+        bits += 1;
     }
+    while bits > 0 && !is_past(rise, run, is_left, bits * 2 - 1) {
+        bits -= 1;
+    }
+    bits
+}
 
-    /// The float nearest to `ln(1 + self)`.
-    pub fn ln_1p_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.ln_1p self) result }
-    {
-        if self.abs() > 1e-10 && self > -BELOW_ONE && self < 1e300 {
-            return_if_clear!(estimate::ln_1p(MaybeNan::new(self)), TIGHT);
-        }
-        if self.abs() > TINY && self.abs() < 1e-10 {
-            return_if_clear!(estimate::small_ln_1p(MaybeNan::new(self)), TIGHT);
-        }
-        search::through_zero(Curve::ExpM1, true, self, self.ln_1p())
+/// A poor guess only costs time. A very flat angle is all but its slope.
+#[inline(always)]
+fn guess(rise: u64, run: u64, is_left: bool) -> f64 {
+    if !is_left && run.saturating_sub(rise) >= FLATTEST {
+        return choose_bits(from_bits(rise / 2) / from_bits(run / 2));
     }
+    let along = if is_left { run / 2 + SIGN } else { run / 2 };
+    f64::from_bits(rise / 2).atan2(f64::from_bits(along))
+}
 
-    /// The float nearest to the hyperbolic tangent.
-    pub fn tanh_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.tanh self) result }
-    {
-        if self.abs() > SMALL && self.abs() < 20.0 {
-            return_if_clear!(estimate::tanh(MaybeNan::new(self)), TIGHT);
-        }
-        search::through_zero(Curve::Tanh, false, self, self.tanh())
+fn is_past(rise: u64, run: u64, is_left: bool, mark: u64) -> bool
+    requires { specs.marks.IsPositive rise × specs.marks.IsPositive run × (0 < mark) }
+    ensures { specs.marks.Exceeds result (specs.points.angle rise run is_left) mark }
+{
+    if mark >= HALF_TURN {
+        return false;
     }
+    if mark < TINY {
+        return is_left | is_steeper(rise, run, mark);
+    }
+    if is_left {
+        return unwind::exceeds(mark, (Series::Sin, run), (Series::NegCos, rise));
+    }
+    unwind::exceeds(mark, (Series::Cos, rise), (Series::Sin, run))
+}
 
-    /// The float nearest to the inverse of the hyperbolic tangent.
-    pub fn atanh_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.atanh self) result }
-    {
-        if self.abs() > SMALL && self.abs() < BELOW_ONE {
-            return_if_clear!(estimate::atanh(MaybeNan::new(self)), TIGHT);
-        }
-        search::through_zero(Curve::Tanh, true, self, self.atanh())
+/// Whether the slope is above a tiny mark. No slope lies between such a mark and its tangent.
+fn is_steeper(rise: u64, run: u64, mark: u64) -> bool
+    ensures { result ≡ specs.points.is_steeper rise run mark }
+{
+    let ((y, y_twos), (x, x_twos)) = (digits_and_twos(rise), digits_and_twos(run));
+    let (tie, twos) = digits_and_twos(mark);
+    if y_twos + 1075 < twos + x_twos {
+        return false;
     }
-
-    /// The float nearest to the arcsine.
-    pub fn asin_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.asin self) result }
-    {
-        return_if_alike!(sines::asin(self));
-        if self.abs() > SMALL && self.abs() < BELOW_ONE {
-            return_if_clear!(arc::asin(MaybeNan::new(self)), TIGHT);
-        }
-        search::through_zero(Curve::Sin, true, self, self.asin())
-    }
-
-    /// The float nearest to the arccosine.
-    pub fn acos_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.acos self) result }
-    {
-        return_if_alike!(sines::acos(self));
-        if self.abs() > 1e-19 && self.abs() < BELOW_ONE {
-            return_if_clear!(arc::acos(MaybeNan::new(self)), TIGHT);
-        }
-        search::acos(self)
-    }
-
-    /// The float nearest to the arctangent.
-    pub fn atan_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.atan self) result }
-    {
-        if self.abs() > SMALL && self.abs() < 1e19 {
-            return_if_clear!(arc::atan(MaybeNan::new(self)), TIGHT);
-        }
-        search::through_zero(Curve::Tan, true, self, self.atan())
-    }
-
-    /// The float nearest to the angle of the point `(other, self)`.
-    ///
-    /// It often takes microseconds if a side is subnormal.
-    pub fn atan2_nearest(self, other: f64) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.atan2 self other) result }
-    {
-        angle::atan2(self, other)
-    }
-
-    /// The float nearest to the cube root.
-    pub fn cbrt_nearest(self) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.cbrt self) result }
-    {
-        roots::cbrt(self)
-    }
-
-    /// The float nearest to `sqrt(self^2 + other^2)`, or the even one at a tie.
-    pub fn hypot_nearest(self, other: f64) -> f64
-        ensures { specs.elementary.Nearest64 (specs.elementary.hypot self other) result }
-    {
-        roots::hypot(self, other)
-    }
+    tie as u128 * x as u128 >> min(y_twos + 1075 - (twos + x_twos), 127) < y as u128
 }

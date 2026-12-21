@@ -2,54 +2,53 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Values {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-from Rattle.mir.specs.Meaning use operand_of, place_of, project
-from Rattle.mir.types use rvalue-Operand as Operand
+mod Finish {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Guards
+pub mod Cycles
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Decoding use
-    Extended, GivesList, IsListRead, IsPlaceType, IsPointed, ReadsWholePlace, SameCounts, Step
-from Rattle.specializer.specs.Internal.Terms.Table use graph_of
-from Rattle.specializer_rules.specs.Decoded use ReadsList
-use RattleLanguage.Syntax as Mir
-from native.Bool use ltb
+from Rattle.specializer.specs.Internal.Codes use AreKnown
+from Rattle.specializer.specs.Internal.Graph use Goes
+from Rattle.specializer.specs.Internal.Results use Adjusts
+from Rattle.specializer.specs.Lending use LendsMore
 from native.List use length
-from std.Bool use ◌||◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
-abbrev pub decode-values-read_list : goal.decode-values-read_list-given {1}
-decode-values-read_list = record {
-  loop-operands = λ now. record {
-    done : List Operand;
-    split : now.args.operands ≡ done ++ now.operands;
-    is_reachable : now.b.old.is_reachable ≡ now.args.b.old.is_reachable;
-    size : length now.b.old.store.lists ≡ length now.args.b.old.store.lists + length done;
-    whole : GivesList now.args.b.old now.b.old;
-    targets : now.d.old.targets ≡ now.args.d.old.targets;
-    counts : SameCounts now.args.b.old now.b.old now.args.d.old now.d.old;
-    step :
-        Step Unit
-          (IsListRead now.args.b.old now.b.old now.d.old (length now.args.b.old.store.lists)
-            (length done))
-          now.args.b.old now.b.old now.args.d.old now.d.old
-          λ scene source _ old new.
-            ReadsList scene source old new (map operand_of done) (length now.args.b.old.store.lists)
-              (length done);
-  };
+abbrev pub finish-close : goal.finish-close-given {1}
+finish-close = record {
+  loop-visit =
+      λ now. (now.g.old.records ≡ now.args.g.old.records) × Adjusts now.args.g.old now.g.old;
 }
 
-abbrev pub decode-values-read_place : goal.decode-values-read_place-given {1}
-decode-values-read_place = record {
-  loop-projections = λ now.
-      (done : Mir.Place) × (place_of now.place.now ≡ project done now.projections)
-      × (now.b.old.is_reachable ≡ now.args.b.old.is_reachable)
-      × (Extended [] now.args.b.old now.b.old [ now.address ]
-          × (now.d.old.targets ≡ now.args.d.old.targets)
-          × IsPlaceType now.b.old now.d.old now.ty
-          × SameCounts now.args.b.old now.b.old now.args.d.old now.d.old)
-      × let folds = now.last_folds || ltb 0 (length now.projections) in
-        Step Unit (IsPointed now.b.old now.d.old folds (now.address, now.ty)) now.args.b.old
-          now.b.old now.args.d.old now.d.old
-          (ReadsWholePlace done folds (now.address, now.ty) (graph_of now.b.old.terms));
+abbrev pub finish-finish_small : goal.finish-finish_small-given {1}
+finish-finish_small = record {
+  loop-s = λ now.
+      (length now.args.s.old.graph.records ≤ length now.s.old.graph.records)
+      × LendsMore now.args.lender.old now.lender.old
+      × Goes now.lender.old now.args.s.old now.s.old λ _. Unit;
+}
+
+abbrev pub finish-finish_visits : goal.finish-finish_visits-given {1}
+finish-finish_visits = record {
+  loop-s = λ now.
+      (length now.args.s.old.graph.records ≤ length now.s.old.graph.records)
+      × LendsMore now.args.lender.old now.lender.old
+      × Goes now.lender.old now.args.s.old now.s.old λ _. Unit;
+}
+
+abbrev pub finish-has_inlined_callee : goal.finish-has_inlined_callee-given {0}
+finish-has_inlined_callee = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub finish-recall_all : goal.finish-recall_all-given {0}
+finish-recall_all = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          AreKnown now.lists.now now.listed now.evaluated.now now.values now.known.old index-at;
 }

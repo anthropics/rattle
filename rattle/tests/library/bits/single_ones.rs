@@ -1,124 +1,79 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! Where an integer's first and last set bits are, and how many bits it needs.
-
-use std::fmt::LowerHex;
-
-const FIRST: Option<u32> = 0x0c40_u16.lowest_one();
-const LAST: Option<u32> = (-77_i64).highest_one();
-const FIRST_ALONE: i32 = (-0x0003_8000_i32).isolate_lowest_one();
-const LAST_ALONE: u128 = 0x0000_0041_0000_0000_0000_0000_0000_0009_u128.isolate_highest_one();
-const WIDTH: u32 = 300_usize.bit_width();
-
-/// A line for each value: the two positions, and then the value with only that bit left.
-fn ones<T: Copy + LowerHex + 'static>(
-    name: &str,
-    values: [T; 6],
-    positions: [fn(T) -> Option<u32>; 2],
-    alone: [fn(T) -> T; 2],
-) {
-    for value in values {
-        let [first, last] = positions.map(|find| find(value));
-        let [low, high] = alone.map(|keep| keep(value));
-        println!("{name} {value:x}: {first:?} {last:?} {low:x} {high:x}");
-    }
-}
-
-fn main() {
-    ones(
-        "u8",
-        [0, 1, 1 << (u8::BITS - 1), 0b0011_0100, 0b1001_1000, u8::MAX],
-        [u8::lowest_one, u8::highest_one],
-        [u8::isolate_lowest_one, u8::isolate_highest_one],
-    );
-    ones(
-        "u16",
-        [0, 1, 1 << (u16::BITS - 1), 0x0a60, 0x8230, u16::MAX],
-        [u16::lowest_one, u16::highest_one],
-        [u16::isolate_lowest_one, u16::isolate_highest_one],
-    );
-    ones(
-        "u32",
-        [0, 1, 1 << (u32::BITS - 1), 0x0005_3c00, 0x9000_1400, u32::MAX],
-        [u32::lowest_one, u32::highest_one],
-        [u32::isolate_lowest_one, u32::isolate_highest_one],
-    );
-    ones(
-        "u64",
-        [0, 1, 1 << (u64::BITS - 1), 0x0000_0731_c000_0000, 0xc000_0000_0b00_0000, u64::MAX],
-        [u64::lowest_one, u64::highest_one],
-        [u64::isolate_lowest_one, u64::isolate_highest_one],
-    );
-    ones(
-        "u128",
-        [
-            0,
-            1,
-            1 << (u128::BITS - 1),
-            0x0000_0000_0000_0290_5000_0000_0000_0000,
-            0x8000_0003_0000_0000_0000_0006_0000_0000,
-            u128::MAX,
-        ],
-        [u128::lowest_one, u128::highest_one],
-        [u128::isolate_lowest_one, u128::isolate_highest_one],
-    );
-    ones(
-        "usize",
-        [0, 1, 1 << (usize::BITS - 1), 0x0000_0000_6e10_0000, 0xa000_0450_0000_0000, usize::MAX],
-        [usize::lowest_one, usize::highest_one],
-        [usize::isolate_lowest_one, usize::isolate_highest_one],
-    );
-    ones(
-        "i8",
-        [0, 1, i8::MIN, 0b0101_1000, -0b0110_1100, -1],
-        [i8::lowest_one, i8::highest_one],
-        [i8::isolate_lowest_one, i8::isolate_highest_one],
-    );
-    ones(
-        "i16",
-        [0, 1, i16::MIN, 0x1b80, -0x2940, -1],
-        [i16::lowest_one, i16::highest_one],
-        [i16::isolate_lowest_one, i16::isolate_highest_one],
-    );
-    ones(
-        "i32",
-        [0, 1, i32::MIN, 0x02f0_8000, -0x0011_6000, -1],
-        [i32::lowest_one, i32::highest_one],
-        [i32::isolate_lowest_one, i32::isolate_highest_one],
-    );
-    ones(
-        "i64",
-        [0, 1, i64::MIN, 0x0062_0000_0a00_0000, -0x0000_3d00_0000_0000, -1],
-        [i64::lowest_one, i64::highest_one],
-        [i64::isolate_lowest_one, i64::isolate_highest_one],
-    );
-    ones(
-        "i128",
-        [
-            0,
-            1,
-            i128::MIN,
-            0x0000_1500_0000_0000_0000_0000_0880_0000,
-            -0x0000_0000_0000_0000_7a00_0000_0000_0000,
-            -1,
-        ],
-        [i128::lowest_one, i128::highest_one],
-        [i128::isolate_lowest_one, i128::isolate_highest_one],
-    );
-    ones(
-        "isize",
-        [0, 1, isize::MIN, 0x0000_19c0_0000_0000, -0x0000_0000_0004_e000, -1],
-        [isize::lowest_one, isize::highest_one],
-        [isize::isolate_lowest_one, isize::isolate_highest_one],
-    );
-
-    println!("u8 {:?}", [0, 1, 3, 4, u8::MAX >> 1, !(u8::MAX >> 1), u8::MAX].map(u8::bit_width));
-    println!("u16 {:?}", [0, 1, 63, 64, u16::MAX >> 1, !(u16::MAX >> 1), u16::MAX].map(u16::bit_width));
-    println!("u32 {:?}", [0, 1, 15, 16, u32::MAX >> 1, !(u32::MAX >> 1), u32::MAX].map(u32::bit_width));
-    println!("u64 {:?}", [0, 1, 127, 128, u64::MAX >> 1, !(u64::MAX >> 1), u64::MAX].map(u64::bit_width));
-    println!("u128 {:?}", [0, 1, 31, 32, u128::MAX >> 1, !(u128::MAX >> 1), u128::MAX].map(u128::bit_width));
-    println!("usize {:?}", [0, 1, 7, 8, usize::MAX >> 1, !(usize::MAX >> 1), usize::MAX].map(usize::bit_width));
-
-    println!("{FIRST:?} {LAST:?} {FIRST_ALONE} {LAST_ALONE:x} {WIDTH}");
-}
+u8 0: None None 0 0
+u8 1: Some(0) Some(0) 1 1
+u8 80: Some(7) Some(7) 80 80
+u8 34: Some(2) Some(5) 4 20
+u8 98: Some(3) Some(7) 8 80
+u8 ff: Some(0) Some(7) 1 80
+u16 0: None None 0 0
+u16 1: Some(0) Some(0) 1 1
+u16 8000: Some(15) Some(15) 8000 8000
+u16 a60: Some(5) Some(11) 20 800
+u16 8230: Some(4) Some(15) 10 8000
+u16 ffff: Some(0) Some(15) 1 8000
+u32 0: None None 0 0
+u32 1: Some(0) Some(0) 1 1
+u32 80000000: Some(31) Some(31) 80000000 80000000
+u32 53c00: Some(10) Some(18) 400 40000
+u32 90001400: Some(10) Some(31) 400 80000000
+u32 ffffffff: Some(0) Some(31) 1 80000000
+u64 0: None None 0 0
+u64 1: Some(0) Some(0) 1 1
+u64 8000000000000000: Some(63) Some(63) 8000000000000000 8000000000000000
+u64 731c0000000: Some(30) Some(42) 40000000 40000000000
+u64 c00000000b000000: Some(24) Some(63) 1000000 8000000000000000
+u64 ffffffffffffffff: Some(0) Some(63) 1 8000000000000000
+u128 0: None None 0 0
+u128 1: Some(0) Some(0) 1 1
+u128 80000000000000000000000000000000: Some(127) Some(127) 80000000000000000000000000000000 80000000000000000000000000000000
+u128 2905000000000000000: Some(60) Some(73) 1000000000000000 2000000000000000000
+u128 80000003000000000000000600000000: Some(33) Some(127) 200000000 80000000000000000000000000000000
+u128 ffffffffffffffffffffffffffffffff: Some(0) Some(127) 1 80000000000000000000000000000000
+usize 0: None None 0 0
+usize 1: Some(0) Some(0) 1 1
+usize 8000000000000000: Some(63) Some(63) 8000000000000000 8000000000000000
+usize 6e100000: Some(20) Some(30) 100000 40000000
+usize a000045000000000: Some(36) Some(63) 1000000000 8000000000000000
+usize ffffffffffffffff: Some(0) Some(63) 1 8000000000000000
+i8 0: None None 0 0
+i8 1: Some(0) Some(0) 1 1
+i8 80: Some(7) Some(7) 80 80
+i8 58: Some(3) Some(6) 8 40
+i8 94: Some(2) Some(7) 4 80
+i8 ff: Some(0) Some(7) 1 80
+i16 0: None None 0 0
+i16 1: Some(0) Some(0) 1 1
+i16 8000: Some(15) Some(15) 8000 8000
+i16 1b80: Some(7) Some(12) 80 1000
+i16 d6c0: Some(6) Some(15) 40 8000
+i16 ffff: Some(0) Some(15) 1 8000
+i32 0: None None 0 0
+i32 1: Some(0) Some(0) 1 1
+i32 80000000: Some(31) Some(31) 80000000 80000000
+i32 2f08000: Some(15) Some(25) 8000 2000000
+i32 ffeea000: Some(13) Some(31) 2000 80000000
+i32 ffffffff: Some(0) Some(31) 1 80000000
+i64 0: None None 0 0
+i64 1: Some(0) Some(0) 1 1
+i64 8000000000000000: Some(63) Some(63) 8000000000000000 8000000000000000
+i64 6200000a000000: Some(25) Some(54) 2000000 40000000000000
+i64 ffffc30000000000: Some(40) Some(63) 10000000000 8000000000000000
+i64 ffffffffffffffff: Some(0) Some(63) 1 8000000000000000
+i128 0: None None 0 0
+i128 1: Some(0) Some(0) 1 1
+i128 80000000000000000000000000000000: Some(127) Some(127) 80000000000000000000000000000000 80000000000000000000000000000000
+i128 1500000000000000000008800000: Some(23) Some(108) 800000 1000000000000000000000000000
+i128 ffffffffffffffff8600000000000000: Some(57) Some(127) 200000000000000 80000000000000000000000000000000
+i128 ffffffffffffffffffffffffffffffff: Some(0) Some(127) 1 80000000000000000000000000000000
+isize 0: None None 0 0
+isize 1: Some(0) Some(0) 1 1
+isize 8000000000000000: Some(63) Some(63) 8000000000000000 8000000000000000
+isize 19c000000000: Some(38) Some(44) 4000000000 100000000000
+isize fffffffffffb2000: Some(13) Some(63) 2000 8000000000000000
+isize ffffffffffffffff: Some(0) Some(63) 1 8000000000000000
+u8 [0, 1, 2, 3, 7, 8, 8]
+u16 [0, 1, 6, 7, 15, 16, 16]
+u32 [0, 1, 4, 5, 31, 32, 32]
+u64 [0, 1, 7, 8, 63, 64, 64]
+u128 [0, 1, 5, 6, 127, 128, 128]
+usize [0, 1, 3, 4, 63, 64, 64]
+Some(6) Some(63) 32768 40000000000000000000000000 9

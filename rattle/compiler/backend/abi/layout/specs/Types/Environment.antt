@@ -1,9 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.layout.types use concrete-Concrete as Concrete, error-Error as Error
-from RattleGenerated.Prelude use Result
+from Rattle.layout.types use concrete-Node as Node
 from std.List use List
 
-abbrev pub Environment : Type 0
-Environment = List (Result Concrete Error)
+abbrev pub Interner : Type 0
+Interner = List Node

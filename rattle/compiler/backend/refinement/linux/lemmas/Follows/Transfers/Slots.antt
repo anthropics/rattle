@@ -1,519 +1,595 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each of the model's operations on its table of descriptors does for one number.
+-- The calls whose row isn't their first, and those for which Linux reads a number first.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Table use
-    AreBacked, IsBacked, Jobs, closers_in, closers_of, has_mark, how_many, is_closing, is_live,
-    is_replacing, job_of, jobs_in, marks_in, own_in, reuses_in, weigh, work_of
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Reuses use
-    closers_left, filter_weighs, is_its_length, is_spared, mentions, never_mentioned, others_in,
-    own_closes, settles, with_more, with_reuse, without
-from RattleLanguage.Options use any
-from X86.Base.Prelude use compareNat, ◌<ᵇ◌, ◌≤ᵇ◌
-use X86.Base.Table
-from X86.Init use eqNat, max, ◌!=◌, ◌==◌
-from X86.Proofs.Basics use by_cases, by_option
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌^◌
+from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, asked_for, entering
+from Rattle.linux.specs.Lemmas.Follows.Follows use Stay, Wp
+from Rattle.linux.specs.Lemmas.Follows.Futex.Faults use wp_fail_if_faults
+from Rattle.linux.specs.Lemmas.Follows.Ids use gives_process_id, gives_thread_id
+from Rattle.linux.specs.Lemmas.Follows.Rules use
+    own_task, unchanged, wp_bind, wp_if, wp_pure, wp_request, wp_same
+from Rattle.linux.specs.Lemmas.Follows.Scene use Setup, allocator_of
+from Rattle.linux.specs.Lemmas.Follows.Signals.Block use blocks_signals, sending_set
+from Rattle.linux.specs.Lemmas.Follows.Signals.Masked use ServesAndReturns, then_returns
+from Rattle.linux.specs.Lemmas.Follows.Table use clear
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use model_row
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Choice use is_low_half, low_half, takes_a_row
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use
+    AreWithin, buffer_for, guards_sent, is_null_word, null_is_zero
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Passing use
+    guard_of, is_special, is_zero_word, six_words, with_time_left, word_in
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Perform use performs, pinned_is_low, splits_result
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Phases use Caller
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Read use is_a_word
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Rows use
+    Serves, ServesWith, call_for, does_start, has_usable_limit, have_room, in_model, is_covered,
+    is_picked, is_usual, listed_for, performs_row, serves_row, takes_one, was_allowed, with_room,
+    words_for
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use truncated
+from Rattle.linux.specs.Lemmas.Operands use
+    find_transfer, for_rows, is_lendable, itself, may_ask, operands_of, same_member, sent_by,
+    transfer_with
+from Rattle.linux.specs.Lemmas.Services use register
+from Rattle.x86_processor.specs.Instruction use Registers
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Options use all, find, is_some
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLemmas.Proofs.Tests use false_of_not
+from RattleLinux.Proofs use Row, call_of, open_, rows
+from RattleLinux.SystemCalls use first_word
+from RattleLinux.Translation use has_form, size_of_room
+from RattleLists.Cases use both_true, both_true as and_right, by_test
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use seen_by
+from RattleThreads.Kernel use Transfer, bytes_in, finds_transfer, in_ranges, sent_from, transfers
+from RattleThreads.Machine use entered, in_kernel
+from RattleX86Words.Proofs.Words use word_arithmetic
+use X86.Base.Bits
+from X86.Base.Bits use ofNat, toNat
+from X86.Init use eqBits, ◌==◌, ◌∈◌
+from X86.State.Regs use UserRegs, rax
+from X86.State.Translation use AccessKind
+use X86.Std.BitVec
 use X86.Std.List
-use X86.Std.Option
-from X86User.Linux.Descriptors use
-    FdCall-closes, FdCall-excuse, FdCall-installsEarly, FdCall-lost, FdState-unless, FdTable-begin,
-    FdTable-call, FdTable-changeAll, FdTable-close, FdTable-closers, FdTable-doubt, FdTable-finish,
-    FdTable-forget, FdTable-give, FdTable-giveAll, FdTable-install, FdTable-mayBeClosed,
-    FdTable-overtake, FdTable-replace, FdTable-touch, FdWork-fillsAny, FdWork-firstSeen,
-    FdWork-mayInstall, passesOver
-from X86User.Linux.State use FdCall, FdState, FdTable, FdWork, eqFdState
-from native.Bool use eqb
-from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, none, none-ne-some, some, some-injective
+use X86User.Abi.Sysno
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.External.Marshal use
+    Marshalled, Result-allows, Signature-invoke, Signature-words, State-argMustFault, argNat,
+    external, marshalArg
+from X86User.Linux.External.Signature use FdUse, Locking, Param, Param-truncate, Result, Signature
+use X86User.Linux.External.Special as Linux
+from X86User.Linux.Monad use M, demand, pinRead, pinReadU32, returnZero, syscallArgs
+from X86User.Linux.Signal.Calls use pselect, sigprocmask
+from X86User.Linux.State use Scope-alone, State
+from X86User.Linux.Syscalls use doSyscall
+from X86User.Machine.AddressSpace use Buffer
+from X86User.Machine.Interface use U64
+use X86User.Machine.KernelProg
+from X86User.Machine.KernelProg use KernelReq
+from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
+from native.Bool use eqb, leb
+from native.List use get_elem?, get_or
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from std.List use List, [], drop, map, ◌∷◌
+use std.Option
+from std.Option use Option, none, some, some-injective
 from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
--- ## Changes to the calls under way
+data Special : Type 0 where
+  splice tee gettimeofday select pselect6 statmount listmount name_to_handle_at lsm_get_self_attr
+        capset getpid gettid getxattr lgetxattr fgetxattr listxattr llistxattr flistxattr
+        listxattrat rt_sigprocmask :
+      Special
 
-abbrev core_of : FdCall → ℕ × FdWork × Table.Table ℕ ℕ
-core_of it = (it.thread, it.work, it.overtaken)
+abbrev number_of : Special → ℕ
+number_of splice = 275
+number_of tee = 276
+number_of gettimeofday = 96
+number_of select = 23
+number_of pselect6 = 270
+number_of statmount = 457
+number_of listmount = 458
+number_of name_to_handle_at = 303
+number_of lsm_get_self_attr = 459
+number_of capset = 126
+number_of getxattr = 191
+number_of lgetxattr = 192
+number_of fgetxattr = 193
+number_of listxattr = 194
+number_of llistxattr = 195
+number_of flistxattr = 196
+number_of listxattrat = 465
+number_of getpid = 39
+number_of gettid = 186
+number_of rt_sigprocmask = 14
 
-abbrev Resembles : (old new : FdCall) → Type 0
-Resembles old new = core_of new ≡ core_of old
+abbrev row_for : Special → Row
+row_for it = Option.get_or (find (λ (row : Row). eqb row.number (number_of it)) rows) open_
 
-pub record AreAlike (old new : List FdCall) : Type 0 where
-  pub same_jobs : jobs_in new ≡ jobs_in old
-  pub same_marks :
-      (slot number depth : ℕ) → marks_in new slot number depth ≡ marks_in old slot number depth
+abbrev special_of : Row → Option Special
+special_of row = find (λ it. eqb row.number (number_of it)) [ splice, tee, gettimeofday, select,
+    pselect6, statmount, listmount, name_to_handle_at, lsm_get_self_attr, capset, getpid, gettid,
+    getxattr, lgetxattr, fgetxattr, listxattr, llistxattr, flistxattr, listxattrat, rt_sigprocmask ]
 
-also_alike : {first own : FdCall} {old new : List FdCall}
-    → Resembles first own
-    → AreAlike old new
-    → AreAlike (first ∷ old) (own ∷ new)
-also_alike same rest = record {
-  same_jobs = λ i. ((same i).0, (same i).1) ∷ rest.same_jobs i;
-  same_marks = λ slot number depth i.
-      (same i).0 == slot && has_mark (same i).1 (Table.get (same i).2 number) depth
-      || rest.same_marks slot number depth i;
-}
+-- ## The model's other rows
 
-keeps_jobs : (f : FdCall → FdCall)
-    → ((it : FdCall) → job_of (f it) ≡ job_of it)
-    → (calls : List FdCall) → jobs_in (List.map f calls) ≡ jobs_in calls
-keeps_jobs _ _ [] = refl
-keeps_jobs f each (first ∷ rest) = λ i. each first i ∷ keeps_jobs f each rest i
+-- The model's row for a question about mounts.
+abbrev mounts_row : Special → Signature
+mounts_row it =
+    let with_answer = λ (call : Sysno) (result : Result) (answer : Param).
+      model_row call result [ Param.inSized 4, answer, Param.long, Param.int, Param.long ]
+        Locking.always [] FdUse.keeps in
+    elim it [
+      | statmount ↦ with_answer Sysno.statmount Result.zero (Param.outPartialSized 2)
+      | _ ↦ with_answer Sysno.listmount Result.wide (Param.outCounted 2 8)
+    ]
 
-are_alike : (f : FdCall → FdCall)
-    → ((it : FdCall) → Resembles it (f it))
-    → (calls : List FdCall) → AreAlike calls (List.map f calls)
-are_alike _ _ [] = record { same_jobs = refl; same_marks = λ _ _ _. refl }
-are_alike f each (first ∷ rest) = also_alike (each first) (are_alike f each rest)
+abbrev faults_in : State → Signature → List U64 → Bool
+faults_in kernel row given = List.any (List.zip row.params given) (State-argMustFault kernel given)
 
-doubts : (table : FdTable) (other it : FdCall) → Resembles it (FdTable-doubt table other it)
-unfolding FdTable-doubt
-doubts _ record { work = FdWork.closes _ _; .. } record { work = FdWork.copies; .. } = refl
-doubts _ other record { work = FdWork.copies; .. } =
-    by_cases (FdCall-installsEarly other) (λ it. rw it) λ it. rw it
-doubts _ _ _ = refl
+abbrev StepsAlike : Special → Type 0
+StepsAlike it =
+    (slot : ℕ) (kernel : State) (a b c d : U64) (allowed : U64 → Bool)
+    → let given = [ a, b, c, d, ofNat 64 128 ] in
+      Signature-invoke (mounts_row it) slot kernel given allowed (marshalArg given)
+      ≡ Signature-invoke (with_room (mounts_row it)) slot kernel given allowed (marshalArg given)
 
-may_install : (state : FdState) (work : FdWork)
-    → FdWork-mayInstall state work ≡ (is_replacing work || not (state == FdState.live))
-unfolding FdWork-mayInstall
-may_install _ FdWork.returns = refl
-may_install _ _ = refl
+-- The model's row acts as MIR's does, if the size is 128.
+record AsksOfMounts (it : Special) : Type 0 where
+  is_listed : listed_for (row_for it) ≡ [ mounts_row it ]
+  is_in_model : in_model (row_for it) ≡ [ with_room (mounts_row it) ]
+  same_faults : (kernel : State) (a b c d : U64)
+      → let given = [ a, b, c, d, ofNat 64 128 ] in
+        faults_in kernel (mounts_row it) given ≡ faults_in kernel (with_room (mounts_row it)) given
+  same_steps : StepsAlike it
 
-fills_any : (work : FdWork) → FdWork-fillsAny work ≡ not (is_replacing work)
-unfolding FdWork-fillsAny
-fills_any FdWork.returns = refl
-fills_any _ = refl
+same_after : {first other : M (List Marshalled)} {f g : List Marshalled → M U64}
+    → (first ≡ other)
+      × (f [] ≡ g [])
+      × ((arg : Marshalled) (args : List Marshalled) → f (arg ∷ args) ≡ g (arg ∷ args))
+    → KernelProg.bind first f ≡ KernelProg.bind other g
+same_after {f} {g} (same, if_none, if_some) =
+    let each : (args : List Marshalled) → f args ≡ g args = elim [
+      | [] ↦ if_none
+      | arg ∷ args ↦ if_some arg args
+    ] in
+    λ i. KernelProg.bind (same i) λ args. each args i
 
-pub jobs_if_overtaken : (first count : ℕ) (gone : ℕ → Bool) (old : FdTable)
-    → jobs_in (FdTable-overtake first count gone old).calls ≡ jobs_in old.calls
-unfolding FdTable-overtake
-jobs_if_overtaken _ _ _ old =
-    keeps_jobs _ (λ call. by_cases (FdCall-installsEarly call) (λ it. rw it) λ it. rw it) old.calls
+step_alike : StepsAlike statmount × StepsAlike listmount
+unfolding Signature-invoke
+step_alike =
+    (λ _ _ _ _ _ _ _.
+        same_after
+          unfold x86_user-specs-Proofs-Unfold-all word_arithmetic in (refl, refl, λ _ _. refl),
+      λ _ _ _ _ _ _ _.
+        same_after
+          unfold x86_user-specs-Proofs-Unfold-all word_arithmetic in (refl, refl, λ _ _. refl))
 
-abbrev pub excused : (own times : ℕ) → FdTable → FdTable
-excused own times old = record old { calls = List.map (FdCall-excuse own times) old.calls }
-
-abbrev is_excused : (own times : ℕ) → FdCall → Bool
-is_excused own times it = FdWork-fillsAny it.work && times ≤ᵇ Table.get it.overtaken own
-
-jobs_if_excused :
-    (own times : ℕ) (old : FdTable) → jobs_in (excused own times old).calls ≡ jobs_in old.calls
-unfolding FdCall-excuse
-jobs_if_excused own times old =
-    keeps_jobs _ (λ call. by_cases (is_excused own times call) (λ it. rw it) λ it. rw it) old.calls
-
-mod _ (slot number depth : ℕ) where
-  new_marks : (f : FdCall → FdCall) (earlier : ℕ) (is_gone : Bool) (test : FdWork → Bool)
-      → ((it : FdCall)
-          → marks_in [ f it ] slot number depth ≡ true
-          → marks_in [ it ] slot number earlier || is_gone && (it.thread == slot && test it.work)
-            ≡ true)
-      → (calls : List FdCall) → marks_in (List.map f calls) slot number depth ≡ true
-      → marks_in calls slot number earlier || is_gone && any test (own_in slot (jobs_in calls))
-        ≡ true
-  new_marks _ _ _ _ _ [] never = absurd (false≢true never)
-  new_marks f earlier is_gone test each (first ∷ rest) marked =
-      let later = new_marks f earlier is_gone test each rest in
-      by_cases (first.thread == slot) (λ it. rw it (grind_qf only (it, marked, later, each first)))
-        λ it. rw it (grind_qf only (it, marked, later, each first))
-
-  mod _ (first count : ℕ) (gone : ℕ → Bool) (old : FdTable) where
-    unfolding FdTable-overtake Table.get Table.cover
-
-    pub overtakes :
-        marks_in (FdTable-overtake first count gone old).calls slot number depth ≡ true
-        → marks_in old.calls slot number depth
-            || ((is_closing number (FdWork.closes first count) && gone number)
-                && (eqb depth 0 || not (is_live number old)))
-              && any (λ work. is_replacing work || not (eqb depth 0)) (work_of slot old)
-          ≡ true
-    overtakes =
-        new_marks _ depth
-          ((is_closing number (FdWork.closes first count) && gone number)
-            && (eqb depth 0 || not (is_live number old)))
-          (λ work. is_replacing work || not (eqb depth 0))
-          (λ call.
-            by_cases (FdCall-installsEarly call)
-              (λ early.
-                rw early (grind_qf only (may_install (Table.get old.slots number) call.work)))
-              λ late. rw late (grind_qf only tt))
-          old.calls
-
-    pub overtakes_once : (earlier : ℕ)
-        → 0 < earlier × (depth ≡ suc earlier)
-        → marks_in (FdTable-overtake first count gone old).calls slot number depth ≡ true
-        → marks_in old.calls slot number earlier || false ≡ true
-    overtakes_once earlier is_next =
-        new_marks _ earlier false (λ _. false)
-          (λ call.
-            by_cases (FdCall-installsEarly call) (λ early. rw early (grind_qf only is_next))
-              λ late. rw late (grind_qf only is_next))
-          old.calls
-
-  pub excuses : (own times earlier : ℕ) (old : FdTable)
-      → eqb earlier depth
-          || (eqb own number && 0 <ᵇ times) && (times ≤ᵇ depth && eqb earlier (suc depth))
-        ≡ true
-      → marks_in (excused own times old).calls slot number depth ≡ true
-      → marks_in old.calls slot number earlier || false ≡ true
-  unfolding FdCall-excuse Table.get Table.set
-  excuses own times earlier old is_near =
-      new_marks (FdCall-excuse own times) earlier false (λ _. false)
-        (λ call.
-          by_cases (is_excused own times call) (λ it. rw it (grind_qf only is_near))
-            λ it. rw it (grind_qf only (it, is_near, fills_any call.work)))
-        old.calls
-
-  pub marks_left : (test : FdCall → Bool) (calls : List FdCall)
-      → marks_in calls slot number depth ≡ false
-      → marks_in (List.filter test calls) slot number depth ≡ false
-  marks_left _ [] _ = refl
-  marks_left test (first ∷ rest) never =
-      let later = marks_left test rest in
-      by_cases (test first) (λ it. rw it (grind_qf only (never, later)))
-        λ it. rw it (grind_qf only (never, later))
-
-  pub has_no_marks : (calls : List FdCall)
-      → own_in slot (jobs_in calls) ≡ []
-      → marks_in calls slot number depth ≡ false
-  has_no_marks [] _ = refl
-  has_no_marks (first ∷ rest) never =
-      by_cases (first.thread == slot) (λ it. let wrong = rw it at never in absurd (cc only wrong))
-        λ it. rw it (has_no_marks rest (rw it at never))
-
-mod _ (slot : ℕ) where
-  finishing : (calls : List FdCall)
-      → jobs_in (List.filter (λ (it : FdCall). it.thread != slot) calls)
-        ≡ others_in slot (jobs_in calls)
-  finishing [] = refl
-  finishing (first ∷ rest) =
-      by_cases (first.thread == slot) (λ it. rw it (finishing rest))
-        λ it. rw it (ap (λ (later : Jobs). (first.thread, first.work) ∷ later) (finishing rest))
-
-  pub jobs_left : (old new : FdTable)
-      → jobs_in new.calls ≡ jobs_in old.calls
-      → jobs_in (FdTable-finish slot new).calls ≡ others_in slot (jobs_in old.calls)
-  unfolding FdTable-finish
-  jobs_left _ new same = finishing new.calls ∙ ap (others_in slot) same
-
-  abbrev pub IsFirst : List FdCall → Option FdCall → Type 0
-  IsFirst calls none = own_in slot (jobs_in calls) ≡ []
-  IsFirst calls (some it) =
-      ((number depth : ℕ)
-        → has_mark it.work (Table.get it.overtaken number) depth ≡ true
-        → marks_in calls slot number depth ≡ true)
-      × (rest : List FdWork) × (own_in slot (jobs_in calls) ≡ it.work ∷ rest)
-
-  finds_first :
-      (calls : List FdCall) → IsFirst calls (List.find? (λ (it : FdCall). it.thread == slot) calls)
-  finds_first [] = refl
-  finds_first (first ∷ rest) =
-      by_cases (first.thread == slot)
-        (λ own. rw own (λ _ _. grind_qf only own, own_in slot (jobs_in rest), rw own))
-        λ other. rw other (passes _ (rw other) (finds_first rest))
-    where
-      passes : (found : Option FdCall)
-          → own_in slot (jobs_in (first ∷ rest)) ≡ own_in slot (jobs_in rest)
-          → IsFirst rest found
-          → IsFirst (first ∷ rest) found
-      passes none same it = same ∙ it
-      passes (some _) same it =
-          (λ number depth. grind_qf only (it.0 number depth), it.1, same ∙ it.2)
-
-  pub own_call : (table : FdTable) {found : Option FdCall}
-      → FdTable-call slot table ≡ found
-      → IsFirst table.calls found
-  unfolding FdTable-call
-  own_call table same = subst (IsFirst table.calls) same (finds_first table.calls)
-
-  pub begins : (work : FdWork) (holds : ℕ) (old : FdTable)
-      → (jobs_in (FdTable-begin slot work holds old).calls ≡ (slot, work) ∷ jobs_in old.calls)
-        × ((thread number depth : ℕ)
-            → marks_in (FdTable-begin slot work holds old).calls thread number depth
-              ≡ marks_in old.calls thread number depth)
-  unfolding FdTable-begin Table.get Table.const
-  begins work holds old =
-      let new : FdCall = record {
-        thread = slot;
-        work = work;
-        holds = holds;
-        othersHeld = 0;
-        seen = FdWork-firstSeen old.slots work;
-        overtaken = Table.const 0;
-      } in
-      let doubt = FdTable-doubt (record old { calls = new ∷ old.calls }) in
-      let first = List.foldr doubt new old.calls in
-      let is_new = in_doubt (record old { calls = new ∷ old.calls }) new old.calls in
-      let rest = are_alike (doubt new) (doubts _ new) old.calls in
-      let held = List.sum (List.map (λ (it : FdCall). it.holds) (new ∷ old.calls)) in
-      let last =
-        are_alike (λ it. record it { othersHeld = max it.othersHeld (held - it.holds) }) (λ _. refl)
-          (first ∷ List.map (doubt new) old.calls) in
-      let all = also_alike {first = new} {own = first} is_new rest in
-      (last.same_jobs ∙ all.same_jobs,
-        λ thread number depth.
-          last.same_marks thread number depth
-          ∙ all.same_marks thread number depth
-          ∙ grind_qf only tt)
-    where
-      in_doubt : (table : FdTable) (it : FdCall) (others : List FdCall)
-          → Resembles it (List.foldr (FdTable-doubt table) it others)
-      in_doubt _ _ [] = refl
-      in_doubt table it (other ∷ others) = doubts table other _ ∙ in_doubt table it others
-
--- ## Changes that only add to what is live
-
-stays_live : (it : FdState) → FdState-unless it FdState.free == FdState.live ≡ it == FdState.live
-unfolding FdState-unless
-stays_live FdState.live = refl
-stays_live _ = refl
-
-pub record Gains (added : ℕ → Bool) (old new : FdTable) : Type 0 where
-  pub alike : AreAlike old.calls new.calls
-  pub same_reuses : new.reused ≡ old.reused
-  pub live : (number : ℕ) → is_live number new ≡ (added number || is_live number old)
-
-mod _ (old : FdTable) where
-  unfolding FdTable-touch FdTable-install FdTable-forget FdTable-changeAll Table.get Table.set
-      Table.map
-
-  pub when_touched : (own : ℕ) → Gains (λ _. false) old (FdTable-touch own old)
-  when_touched own = record {
-    alike = are_alike _ (λ _. refl) old.calls;
-    same_reuses = refl;
-    live = λ number.
-        by_cases (number == own)
-          (λ it.
-            let same : own ≡ number = grind_qf only it in
-            rw it (stays_live (Table.get old.slots own) ∙ ap (λ n. is_live n old) same))
-          λ it. rw it;
-  }
-
-  pub when_installed : (own : ℕ) → Gains (λ number. number == own) old (FdTable-install own old)
-  when_installed own = record {
-    alike = (when_touched own).alike;
-    same_reuses = refl;
-    live = λ number. by_cases (number == own) (λ it. rw it) λ it. rw it;
-  }
-
-  pub when_forgotten : Gains (λ _. false) old (FdTable-forget old)
-  when_forgotten = record {
-    alike = are_alike _ (λ _. refl) old.calls;
-    same_reuses = refl;
-    live = λ number. stays_live (Table.get old.slots number);
-  }
-
--- ## Giving one number
-
-pub same_closers :
-    (number : ℕ) (table : FdTable) → FdTable-closers table number ≡ closers_of number table
-unfolding FdTable-closers
-same_closers number table = among table.calls
-  where
-    same_test : (it : FdCall) → FdCall-closes it number ≡ is_closing number it.work
-    same_test record { work = FdWork.closes _ _; .. } = unfold FdCall-closes in refl
-    same_test _ = unfold FdCall-closes in refl
-
-    among : (calls : List FdCall)
-        → List.map (λ (it : FdCall). it.thread) (List.filter (λ it. FdCall-closes it number) calls)
-          ≡ closers_in number (jobs_in calls)
-    among [] = refl
-    among (first ∷ rest) =
-        by_cases (is_closing number first.work)
-          (λ it. rw (same_test first ∙ it, it) (ap (first.thread ∷◌) (among rest)))
-          λ it. rw (same_test first ∙ it, it) (among rest)
-
-pub data Gave (slot own : ℕ) (old : FdTable) : FdTable → Type 0 where
-  if_overtaken : (times : ℕ)
-      → 0 < times
-        × ((k : ℕ)
-            → k < times
-            → marks_in old.calls slot own 0 || marks_in old.calls slot own (suc k) ≡ true)
-      → Gave slot own old (FdTable-touch own (excused own times old))
-  if_unused : is_live own old ≡ false → Gave slot own old (FdTable-install own old)
-  if_closing :
-      is_live own old ≡ true
-      → FdTable-mayBeClosed old own ≡ true
-      → Gave slot own old (record (FdTable-touch own old) {
-        reused = old.reused ++ [ (own, FdTable-closers old own) ];
+ask_of_mounts : AsksOfMounts statmount × AsksOfMounts listmount
+unfolding x86_user-specs-Proofs-Unfold-all word_arithmetic
+ask_of_mounts =
+    (record {
+      is_listed = refl;
+      is_in_model = refl;
+      same_faults = λ _ _ _ _ _. refl;
+      same_steps = step_alike.0;
+    },
+      record {
+        is_listed = refl;
+        is_in_model = refl;
+        same_faults = λ _ _ _ _ _. refl;
+        same_steps = step_alike.1;
       })
 
-data IsGiven (slot own : ℕ) (old : FdTable) : Option FdTable → Type 0 where
-  is_barred : IsGiven slot own old none
-  is_given : {new : FdTable} → Gave slot own old new → IsGiven slot own old (some new)
+literals : (toNat (ofNat 64 128) ≡ 128) × (toNat (ofNat 64 1024) ≡ 1024)
+unfolding word_arithmetic
+literals = (refl, refl)
 
-was_given : {slot own : ℕ} {old new : FdTable} {found : Option FdTable}
-    → IsGiven slot own old found
-    → found ≡ some new
-    → Gave slot own old new
-was_given {new} is_barred never = absurd (none-ne-some new never)
-was_given {slot} {own} {old} {new} (is_given it) same =
-    subst (Gave slot own old) (some-injective _ new same) it
+is_128 : (word : U64) → eqb (toNat word) 128 ≡ true → ofNat 64 128 ≡ word
+is_128 _ same = BitVec.ext _ _ (grind_qf only (same, literals.0))
 
-pub how_it_gave : (slot lowest own : ℕ) (old new : FdTable)
-    → FdTable-give slot lowest own old ≡ some new
-    → Gave slot own old new
-unfolding FdTable-give FdCall-lost
-how_it_gave slot lowest own old _ = was_given {found = FdTable-give slot lowest own old} (
-    by_option (FdTable-call slot old) (λ missing. rw missing is_barred)
-      λ call found. rw found (
-        by_cases (not (passesOver call.seen call.othersHeld lowest (own - lowest)))
-          (λ it. rw it is_barred)
-          λ is_lowest. rw is_lowest (
-            by_cases (Table.get call.overtaken own != 0)
-              (λ it.
-                let marks = (own_call slot old found).0 own in
-                rw it (
-                  is_given (
-                    if_overtaken (Table.get call.overtaken own)
-                      (grind_qf only it, λ k. grind_qf only (marks 0, marks (suc k))))))
-              λ is_own. rw is_own (
-                by_cases (is_live own old)
-                  (λ is_open. rw is_open (
-                    by_cases (FdTable-mayBeClosed old own)
-                      (λ it. rw it (is_given (if_closing is_open it))) λ it. rw it is_barred))
-                  λ it. rw it (is_given (if_unused it))))))
+-- ## A number at the start of a buffer
 
-pub gave_jobs : {slot own : ℕ} {old new : FdTable}
-    → Gave slot own old new
-    → jobs_in new.calls ≡ jobs_in old.calls
-gave_jobs {own} {old} (if_overtaken times _) =
-    (when_touched (excused own times old) own).alike.same_jobs ∙ jobs_if_excused own times old
-gave_jobs {own} {old} (if_unused _) = (when_installed old own).alike.same_jobs
-gave_jobs {own} {old} _ = (when_touched old own).alike.same_jobs
+starts_with_word : (memory : ℕ → ℕ) (start more index : ℕ) (parts : List Range)
+    → get_elem? parts index ≡ some (range start (suc (suc (suc (suc more)))))
+    → AreWithin [ range start 4 ] parts
+      × (first_word [ bytes_in memory start 4 ] 0
+          ≡ first_word (map (λ (it : Range). bytes_in memory it.start it.size) parts) index)
+starts_with_word _ _ _ _ [] never = absurd (cc only never)
+starts_with_word memory start more zero (first ∷ rest) found =
+    subst
+      (λ (own : Range).
+        AreWithin [ range start 4 ] (own ∷ rest)
+        × (first_word [ bytes_in memory start 4 ] 0
+            ≡ first_word [ bytes_in memory own.start own.size ] 0))
+      (sym (some-injective first (range start (suc (suc (suc (suc more))))) found))
+      (λ _ inside. grind_qf only inside, refl)
+starts_with_word memory start more (suc index) (_ ∷ rest) found =
+    let later = starts_with_word memory start more index rest found in
+    (λ address inside. grind_qf only (later.0 address inside), later.1)
 
-pub after_giving : (slot lowest : ℕ) (shown : List ℕ) (old new : FdTable)
-    → FdTable-giveAll slot lowest shown old ≡ some new
-    → jobs_in new.calls ≡ others_in slot (jobs_in old.calls)
-unfolding FdTable-giveAll
-after_giving slot _ [] old new same = rw (← some-injective _ new same) (jobs_left slot old old refl)
-after_giving slot lowest (own ∷ rest) old new same =
-    by_option (FdTable-give slot lowest own old)
-      (λ barred. absurd (none-ne-some new (rw barred at same)))
-      λ middle first.
-        after_giving slot lowest rest middle new (rw first at same)
-        ∙ ap (others_in slot) (gave_jobs (how_it_gave slot lowest own old middle first))
+is_room_size : (sent : List (List ℕ))
+    → has_form (size_of_room 128) (get_or (drop 1 sent) 0 []) ≡ true
+    → first_word sent 1 ≡ 128
+is_room_size (_ ∷ (_ ∷ _ ∷ _ ∷ _ ∷ _) ∷ _) holds = grind_qf only holds
+is_room_size _ holds = grind_qf only holds
 
--- ## The calls that are left
+mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) (wants : Transfer) where
+  record IsAsked (word : ℕ → U64) (row : Row) : Type 0 where
+    member : row ∈ rows
+    covered : is_covered word row ≡ true
+    guard :
+        Option.get_or (guard_of (call_for row) (λ i. low_half (word i)) λ i. toNat (word i)) false
+        ≡ true
+    bytes : ℕ → ℕ
+    found : find_transfer itself row (λ i. toNat (word i)) bytes ≡ some wants
+    is_numbered : register registers rax ≡ row.number
+    asks :
+        asked_for setup registers
+        ≡ some (finds_transfer (find_transfer itself row λ i. toNat (word i)))
 
-mod _ (slot : ℕ) (old : FdTable) where
-  pub jobs_if_replaced : (own : ℕ)
-      → (jobs_in (FdTable-replace slot own old).calls ≡ jobs_in old.calls)
-        × ((FdTable-replace slot own old).reused ≡ old.reused)
-  unfolding FdTable-replace
-  jobs_if_replaced own =
-      by_cases (Option.any (λ it. FdCall-lost it own) (FdTable-call slot old))
-        (λ it. rw it ((when_touched old own).alike.same_jobs, (when_touched old own).same_reuses))
-        λ it.
-          let gains = when_installed (FdTable-overtake own 1 (λ _. true) old) own in
-          rw it (gains.alike.same_jobs ∙ jobs_if_overtaken own 1 (λ _. true) old,
-            unfold FdTable-overtake in gains.same_reuses)
+  abbrev Goes : (pins : List Buffer) → M U64 → Type 0
+  Goes pins = ServesWith pins setup slot id registers (transfers wants)
 
-  pub jobs_if_closed : (first count : ℕ) (done : Bool) (call : FdCall)
-      → jobs_in (FdTable-close slot first count done old call).calls ≡ jobs_in old.calls
-  unfolding FdTable-close
-  jobs_if_closed first count _ _ =
-      jobs_if_overtaken first count (λ it. not (is_spared slot it old.reused)) old
+  abbrev with_pins : List Buffer → Stay setup
+  with_pins pins = record (entering setup id (in_kernel registers (transfers wants) entered)) {
+    pins = pins;
+  }
 
-  pub has_no_call : FdTable-call slot old ≡ none → work_of slot old ≡ []
-  has_no_call = own_call slot old
+  abbrev caller : Caller
+  caller = record {
+    slot = slot;
+    id = id;
+    registers = registers;
+    wants = wants;
+    pins = [];
+    duty = clear;
+  }
 
-  pub has_a_call : (call : FdCall) → FdTable-call slot old ≡ some call → work_of slot old ≢ []
-  has_a_call _ found never = let wrong = sym never ∙ (own_call slot old found).2 in cc only wrong
+  was_valid : (row : Row) (word old : ℕ → ℕ)
+      → find_transfer itself row word old ≡ some wants
+      → let own = transfer_with itself row.name (operands_of itself row word old) in
+        ((call_of row).accepts (sent_from old own) ≡ true) × (own ≡ wants)
+  was_valid row word old found =
+      let operands = operands_of itself row word old in
+      let own = transfer_with itself row.name operands in
+      let have_bytes = all (is_lendable itself) operands in
+      let (both, same) =
+        only_if_found (have_bytes && (call_of row).accepts (sent_from old own)) own found in
+      ((and_right have_bytes _ both).1, same)
 
--- ## Reuses stay backed
+  mod _ {word : ℕ → U64} (row : Row) (asked : IsAsked word row) (start : U64) (index more : ℕ)
+      (is_sent : (old : ℕ → ℕ)
+        → get_elem? (sent_by itself (operands_of itself row (λ i. toNat (word i)) old)) index
+          ≡ some (range (toNat start) (suc (suc (suc (suc more)))))) where
+    is_within : AreWithin [ range (toNat start) 4 ] wants.sent
+    is_within =
+        subst (λ (own : Transfer). AreWithin [ range (toNat start) 4 ] own.sent)
+          (was_valid row (λ i. toNat (word i)) asked.bytes asked.found).1
+          (starts_with_word asked.bytes (toNat start) more index _ (is_sent asked.bytes)).0
 
-mod _ (slot : ℕ) (old : FdTable) (backed : IsBacked old) where
-  pub still_backed : (new : FdTable)
-      → jobs_in new.calls ≡ jobs_in old.calls
-      → new.reused ≡ old.reused
-      → IsBacked new
-  still_backed _ jobs reuses number =
-      transport (λ i. AreBacked number (closers_in number (sym jobs i)) (sym reuses i) 0)
-        (backed number)
+    reads_word : {Returns Fails : ℕ → Stay setup → Type 0} (n : ℕ)
+        → ((sent : List (List ℕ)) → (call_of row).accepts sent ≡ true → first_word sent index ≡ n)
+        → Returns (n % 2 ^ 32) (with_pins [ buffer_for AccessKind.read start 4 ])
+        → Wp slot Returns Fails (pinReadU32 start) (with_pins [])
+    unfolding pinReadU32 pinRead
+    reads_word {Returns} n has_value next =
+        let buffer = buffer_for AccessKind.read start 4 in
+        wp_bind _ _ (
+          wp_request (KernelReq.pinRead buffer) (guards_sent setup caller start 4 is_within,
+            λ now sees bytes were_read.
+              let old = seen_by now.process.memory id in
+              let found =
+                (sees.sound id).is_found registers wants _ (own_task sees refl) asked.asks old
+                  λ _ _. refl in
+              let same =
+                is_a_word bytes old (toNat start) were_read
+                ∙ ap (◌% 2 ^ 32) (
+                    (starts_with_word old (toNat start) more index _ (is_sent old)).1
+                    ∙ has_value _ (was_valid row (λ i. toNat (word i)) old found).0) in
+              (_, unchanged {stay = with_pins [ buffer ]} sees,
+                wp_pure (subst (λ own. Returns own (with_pins [ buffer ])) (sym same) next))))
 
-  pub finishes :
-      ((number : ℕ) → weigh (is_closing number) (work_of slot old) ≡ 0)
-      → IsBacked (FdTable-finish slot old)
-  unfolding FdTable-finish
-  finishes never number =
-      subst (λ it. AreBacked number it old.reused 0)
-        (sym (
-          ap (closers_in number) (jobs_left slot old old refl)
-          ∙ closers_left slot number (jobs_in old.calls)
-          ∙ never_mentioned slot (closers_of number old)
-              (own_closes slot number (jobs_in old.calls) ∙ never number)))
-        (backed number)
+  by_row : {word : ℕ → U64} (it : Special) {pins : List Buffer}
+      → IsAsked word (row_for it)
+      → is_usual word (row_for it) ≡ true
+      → Goes pins (external slot (call_for (row_for it)) (six_words word))
+  by_row {word} _ {pins} asked usual =
+      performs_row word asked.member asked.covered usual setup slot id registers _ wants asked.asks
+        refl pins
 
-  gives_one : {own : ℕ} {new : FdTable} → Gave slot own old new → IsBacked new
-  gives_one {own} {new} (if_overtaken times marked) =
-      still_backed new (gave_jobs {slot = slot} (if_overtaken times marked))
-        (when_touched (excused own times old) own).same_reuses
-  gives_one {own} {new} (if_unused _) =
-      let it = when_installed old own in still_backed new it.alike.same_jobs it.same_reuses
-  gives_one {own} (if_closing _ may) = λ number.
-      let closers = ap (closers_in number) (when_touched old own).alike.same_jobs in
-      let has_room : own == number ≡ true
-          → (FdTable-closers old own ≡ closers_of number old)
-            × reuses_in number old.reused < how_many (closers_of number old) =
-        λ it.
-          let same : own ≡ number = grind_qf only it in
-          let fewer : List.length (List.filter (λ (r : ℕ × List ℕ). r.0 == number) old.reused)
-                <ᵇ List.length (FdTable-closers old number)
-              ≡ true =
-            unfold FdTable-mayBeClosed in ap (FdTable-mayBeClosed old) (sym same) ∙ may in
-          (ap (FdTable-closers old) same ∙ same_closers number old,
-            grind_qf only (fewer, filter_weighs (λ (r : ℕ × List ℕ). r.0 == number) old.reused,
-              ap (λ (all : List ℕ). List.length all) (same_closers number old)
-                ∙ is_its_length (closers_of number old))) in
-      subst (λ it. AreBacked number it (old.reused ++ [ (own, FdTable-closers old own) ]) 0)
-        (sym closers)
-        (with_reuse number (closers_of number old) (own, FdTable-closers old own) old.reused 0
-          (λ it. rw (has_room it).0 (omega only (has_room it).1, λ _. omega)) (backed number)).0
+  -- ## Each call
 
-  pub starts_it : (work : FdWork) (holds : ℕ) → IsBacked (FdTable-begin slot work holds old)
-  starts_it work holds number =
-      let new = FdTable-begin slot work holds old in
-      let reuses : old.reused ≡ new.reused = unfold FdTable-begin in refl in
-      let grows : (test : ℕ → Bool)
-          → weigh test (closers_of number old) ≤ weigh test (closers_of number new) =
-        λ test.
-          rw (begins slot work holds old).0
-            (by_cases (is_closing number work) (λ it. rw it omega) λ it. rw it omega) in
-      subst (λ it. AreBacked number (closers_of number new) it 0) reuses
-        (with_more number (closers_of number old) (closers_of number new) grows old.reused 0
-          (backed number))
+  has_a_time : {word : ℕ → U64}
+      → IsAsked word (row_for gettimeofday)
+      → eqb (toNat (word 0)) 0 ≡ true
+      → Goes [] (external slot Sysno.gettimeofday (six_words word))
+  has_a_time {word} asked is_null =
+      let inside =
+        subst (λ (own : Transfer). in_ranges own.filled (toNat (word 0)) ≡ true)
+          (was_valid (row_for gettimeofday) (λ i. toNat (word i)) asked.bytes asked.found).1
+          (grind_qf only is_null) in
+      let it =
+        takes_a_row Sysno.gettimeofday 0 [] [ Param.int, Param.int ] (six_words word) omega
+          (unfold x86_user-specs-Proofs-Unfold-all in refl) refl refl in
+      performs {stay = with_pins []}
+        (λ result _.
+          splits_result {slot = slot} (HasResult slot registers (transfers wants)) result)
+        Sysno.gettimeofday (six_words word) _ it.0 it.1 refl
+        λ _ sees. absurd (grind_qf only (is_null, inside, pinned_is_low sees refl (toNat (word 0))))
 
-  pub closes_it : (first count : ℕ) (done : Bool) (call : FdCall)
-      → work_of slot old ≡ [ FdWork.closes first count ]
-      → IsBacked (FdTable-finish slot (FdTable-close slot first count done old call))
-  unfolding FdTable-finish FdTable-close
-  closes_it first count done call is_own number =
-      let closed = FdTable-close slot first count done old call in
-      let new = FdTable-finish slot closed in
-      let left : closers_of number new ≡ without slot (closers_of number old) =
-        ap (closers_in number)
-          (jobs_left slot old closed (jobs_if_closed slot old first count done call))
-        ∙ closers_left slot number (jobs_in old.calls) in
-      let its_own =
-        own_closes slot number (jobs_in old.calls) ∙ ap (weigh (is_closing number)) is_own in
-      let once : mentions slot (closers_of number old) ≤ 1 = grind_qf only its_own in
-      subst (λ it. AreBacked number it new.reused 0) (sym left)
-        (settles slot number (closers_of number old) once old.reused [] 0 0 refl (backed number)).0
+  abbrev waiting_words : (word : ℕ → U64) (last : U64) (index : ℕ) → U64
+  waiting_words word last index =
+      cond (eqb index 0) (ofNat 64 1024) (cond (eqb index 5) last (word index))
 
-pub gives_all : (slot lowest : ℕ) (shown : List ℕ) (old new : FdTable)
-    → IsBacked old
-    → ((number : ℕ) → weigh (is_closing number) (work_of slot old) ≡ 0)
-    → FdTable-giveAll slot lowest shown old ≡ some new
-    → IsBacked new
-unfolding FdTable-giveAll
-gives_all slot _ [] old new backed never same =
-    subst IsBacked (some-injective _ new same) (finishes slot old backed never)
-gives_all slot lowest (own ∷ rest) old new backed never same =
-    by_option (FdTable-give slot lowest own old)
-      (λ barred. absurd (none-ne-some new (rw barred at same)))
-      λ middle found.
-        let how = how_it_gave slot lowest own old middle found in
-        gives_all slot lowest rest middle new (gives_one slot old backed how)
-          (rw (gave_jobs how) never) (rw found at same)
+  selects : (word : ℕ → U64) (call : Sysno)
+      → eqb (low_half (word 0)) 1024 ≡ true
+      → Goes [] (external slot call (six_words (waiting_words word (ofNat 64 0))))
+      → Goes [] (
+          Linux.select slot call
+            (Param-truncate (word 0) Param.int)
+            (word 4)
+            (six_words word)
+            (ofNat 64 0))
+  unfolding Linux.select
+  selects word call has_count goes =
+      let same =
+        BitVec.ext (ofNat 64 1024) (Param-truncate (word 0) Param.int)
+          (grind_qf only (has_count, literals.1, truncated (word 0))) in
+      subst (λ count. Goes [] (Linux.select slot call count (word 4) (six_words word) (ofNat 64 0)))
+        same
+        (wp_if (leb (toNat (ofNat 64 1024)) 1024) _ _ (λ _. goes)
+          λ never. absurd (grind_qf only (never, literals.1)))
+
+  with_size : (word : ℕ → U64) (call : Sysno) (index : ℕ) {pins : List Buffer}
+      → eqb (toNat (word index)) 128 ≡ true
+      → Goes pins (external slot call (List.set (six_words word) index (word index)))
+      → Goes pins (external slot call (List.set (six_words word) index (ofNat 64 128)))
+  with_size word call index has_size = wp_same _ (
+      ap (λ size. external slot call (List.set (six_words word) index size))
+        (is_128 (word index) has_size))
+
+  asks_of_mounts : {word : ℕ → U64} (it : Special) (pins : List Buffer) (a b c d : U64)
+      → IsAsked word (row_for it)
+      → AsksOfMounts it
+      → (is_picked word (row_for it) ≡ true) × (have_room word (row_for it) ≡ true)
+      → [ a, b, c, d, ofNat 64 128 ] ≡ words_for word (with_room (mounts_row it))
+      → words_for word (with_room (mounts_row it)) ≡ words_for word (mounts_row it)
+      → Goes pins (external slot (call_for (row_for it)) (six_words word))
+  asks_of_mounts {word} it pins a b c d asked alike (picked, rooms) has_size same_words =
+      let theirs = mounts_row it in
+      let ours = with_room theirs in
+      let taken = takes_one word asked.member picked in
+      let is_theirs : taken.0 ≡ theirs =
+        same_member (λ own. own) (λ _. theirs) [ theirs ]
+          (subst (λ each. taken.0 ∈ each) alike.is_listed taken.2) refl in
+      performs {stay = with_pins pins}
+        (λ result _.
+          splits_result {slot = slot} (HasResult slot registers (transfers wants)) result)
+        (call_for (row_for it)) (six_words word) (words_for word ours) theirs
+        (taken.1 ∙ ap some is_theirs) same_words
+        λ now sees.
+          let started =
+            does_start word asked.member asked.covered
+              (subst (λ each. ours ∈ each) (sym alike.is_in_model) ◌∈◌.head) rooms pins setup slot
+              id registers _ wants asked.asks refl now sees in
+          let faults = faults_in now.kernel in
+          let steps = λ (row : Signature) (given : List U64).
+            Signature-invoke row slot now.kernel given
+              (λ result. Result-allows given result ours.result) (marshalArg given) in
+          let same =
+            subst
+              (λ given.
+                (faults theirs given ≡ faults ours given) × (steps theirs given ≡ steps ours given))
+              has_size
+              (alike.same_faults now.kernel a b c d, alike.same_steps slot now.kernel a b c d _) in
+          let next = started.1 in (same.0 ∙ started.0, (next.0, next.1, wp_same _ same.1 next.2))
+
+  -- After a change of mask, a thread has more to do on its way out.
+  abbrev Serving : Special → M U64 → Type 0
+  Serving rt_sigprocmask = ServesAndReturns setup slot id registers (transfers wants)
+  Serving _ = Goes []
+
+  serving_returns : (it : Special) {program : M U64}
+      → Serving it program
+      → ServesAndReturns setup slot id registers (transfers wants) program
+  serving_returns rt_sigprocmask returns = returns
+  serving_returns _ serves = then_returns serves
+
+  blocks : (word : ℕ → U64)
+      → IsAsked word (row_for rt_sigprocmask)
+      → Serving rt_sigprocmask (
+          returnZero (
+            sigprocmask
+              (allocator_of setup)
+              slot
+              (Bits.field (word 0) 0 32)
+              (word 1)
+              (word 2)
+              (word 3)))
+  unfolding Sysno.decode Sysno.numbers Sysno.number
+  blocks word asked =
+      let row = row_for rt_sigprocmask in
+      let how : toNat (word 0) % 2 ^ 32 ≡ 0 = grind_qf only asked.guard in
+      let not_null : eqb (toNat (word 1)) 0 ≡ false = grind_qf only asked.guard in
+      let no_old : toNat (word 2) ≡ 0 = grind_qf only asked.guard in
+      let size : toNat (word 3) ≡ 8 = grind_qf only asked.guard in
+      let valid = was_valid row λ i. toNat (word i) in
+      let is_wanted : sending_set (toNat (word 1)) ≡ wants =
+        rw (not_null, how, no_old, size) at (valid asked.bytes asked.found).1 in
+      let is_how = sym (is_low_half (word 0) ∙ how) in
+      let is_null = BitVec.ext (ofNat 64 0) (word 2) (null_is_zero ∙ sym no_old) in
+      let is_size = BitVec.ext (ofNat 64 8) (word 3) unfold word_arithmetic in sym size in
+      transport
+        (λ i. ServesAndReturns setup slot id registers (transfers (is_wanted i)) (
+          returnZero
+            (sigprocmask (allocator_of setup) slot (is_how i) (word 1) (is_null i) (is_size i))))
+        (blocks_signals setup slot id registers (word 1) _ asked.is_numbered not_null asked.asks
+          λ bytes found.
+            (both_true _ true (rw not_null at (valid bytes (found ∙ ap some is_wanted)).0)).0)
+
+  serves_special : (context : UserRegs) (it : Special)
+      → IsAsked (word_in context) (row_for it)
+      → Serving it (doSyscall (allocator_of setup) Scope-alone slot context (call_for (row_for it)))
+  unfolding doSyscall syscallArgs Sysno.decode Sysno.numbers pselect Linux.askMounts
+      Linux.nameToHandle Linux.lsmGetSelfAttr Linux.capset demand Signature-words Param-truncate
+      argNat
+  serves_special _ getxattr asked =
+      by_row getxattr asked (grind_qf only (asked.guard, asked.covered))
+  serves_special _ lgetxattr asked =
+      by_row lgetxattr asked (grind_qf only (asked.guard, asked.covered))
+  serves_special _ fgetxattr asked =
+      by_row fgetxattr asked (grind_qf only (asked.guard, asked.covered))
+  serves_special _ listxattr asked =
+      by_row listxattr asked (grind_qf only (asked.guard, asked.covered))
+  serves_special _ llistxattr asked =
+      by_row llistxattr asked (grind_qf only (asked.guard, asked.covered))
+  serves_special _ flistxattr asked =
+      by_row flistxattr asked (grind_qf only (asked.guard, asked.covered))
+  serves_special _ listxattrat asked =
+      by_row listxattrat asked (grind_qf only (asked.guard, asked.covered))
+  serves_special context splice asked = by_row splice asked (grind_qf only asked.guard)
+  serves_special context tee asked = by_row tee asked (grind_qf only asked.guard)
+  serves_special context gettimeofday asked =
+      by_test (eqb (toNat (word_in context 0)) 0) (has_a_time asked)
+        λ not_null. by_row gettimeofday asked (grind_qf only not_null)
+  serves_special context select asked =
+      let word = word_in context in
+      let own = waiting_words word (ofNat 64 0) in
+      let same : toNat (ofNat 64 1024) % 2 ^ 32 ≡ toNat (word 0) % 2 ^ 32 =
+        grind_qf only (asked.guard, literals.1) in
+      let usual : is_usual own (row_for select) ≡ true = grind_qf only (literals.1, null_is_zero) in
+      let find = find_transfer itself (row_for select) λ i. toNat (word i) in
+      with_time_left _ _ _ slot context (word 4) _
+        (has_usable_limit own asked.member refl usual setup slot id registers find wants asked.asks
+          (rw same))
+        (selects word Sysno.select asked.guard (
+          performs_row own asked.member refl usual setup slot id registers find wants asked.asks
+            (rw same) []))
+  serves_special context pselect6 asked =
+      let word = word_in context in
+      let own = waiting_words word (word 5) in
+      let has_count = (both_true _ (eqb (toNat (word 5)) 0) asked.guard).0 in
+      let is_null = (and_right (eqb (low_half (word 0)) 1024) _ asked.guard).1 in
+      let same : toNat (ofNat 64 1024) % 2 ^ 32 ≡ toNat (word 0) % 2 ^ 32 =
+        grind_qf only (has_count, literals.1) in
+      let usual : is_usual own (row_for pselect6) ≡ true = grind_qf only (literals.1, is_null) in
+      let find = find_transfer itself (row_for pselect6) λ i. toNat (word i) in
+      with_time_left _ _ _ slot context (word 4) _
+        (has_usable_limit own asked.member asked.covered usual setup slot id registers find wants
+          asked.asks (rw same))
+        (wp_if (word 5 == ofNat 64 0) _ _
+          (λ _. selects word Sysno.pselect6 has_count (
+            wp_same _
+              (ap (λ last. external slot Sysno.pselect6 (six_words (waiting_words word last)))
+                (is_zero_word (word 5) is_null))
+              (performs_row own asked.member asked.covered usual setup slot id registers find wants
+                asked.asks (rw same) [])))
+          λ never. absurd (false≢true (sym never ∙ is_null_word (word 5) ∙ is_null)))
+  serves_special context statmount asked =
+      let word = word_in context in
+      let not_null : eqb (toNat (word 0)) 0 ≡ false = grind_qf only asked.guard in
+      let has_size : eqb (toNat (word 4)) 128 ≡ true = grind_qf only asked.guard in
+      let flags = Param-truncate (word 3) Param.int in
+      wp_bind _ _ (
+        reads_word (row_for statmount) asked (word 0) 0 124 (λ _. rw not_null) 128
+          (λ _ holds. grind_qf only holds)
+          (with_size word Sysno.statmount 4 has_size (
+            asks_of_mounts statmount _ (word 0) (word 1) (word 2) flags asked ask_of_mounts.0
+              (refl, refl) (λ i. [ word 0, word 1, word 2, flags, is_128 (word 4) has_size i ])
+              refl)))
+  serves_special context listmount asked =
+      let word = word_in context in
+      let not_null : eqb (toNat (word 0)) 0 ≡ false = grind_qf only asked.guard in
+      let has_size : eqb (toNat (word 4)) 128 ≡ true = grind_qf only asked.guard in
+      let flags = Param-truncate (word 3) Param.int in
+      wp_bind _ _ (
+        reads_word (row_for listmount) asked (word 0) 0 124 (λ _. rw not_null) 128
+          (λ _ holds. grind_qf only holds)
+          (with_size word Sysno.listmount 4 has_size (
+            asks_of_mounts listmount _ (word 0) (word 1) (word 2) flags asked ask_of_mounts.1
+              (refl, refl) (λ i. [ word 0, word 1, word 2, flags, is_128 (word 4) has_size i ])
+              refl)))
+  serves_special context name_to_handle_at asked =
+      let word = word_in context in
+      wp_bind _ _ (
+        reads_word (row_for name_to_handle_at) asked (word 2) 1 124 (λ _. refl) 120
+          (λ _ holds. grind_qf only holds)
+          (with_size word Sysno.name_to_handle_at 5 asked.guard
+            (by_row name_to_handle_at asked (grind_qf only (asked.guard, asked.covered)))))
+  serves_special context lsm_get_self_attr asked =
+      let word = word_in context in
+      wp_bind _ _ (
+        reads_word (row_for lsm_get_self_attr) asked (word 2) 1 0 (λ _. refl) 128
+          (λ sent holds. is_room_size sent (grind_qf only holds))
+          (with_size word Sysno.lsm_get_self_attr 4 asked.guard
+            (by_row lsm_get_self_attr asked (grind_qf only (asked.guard, asked.covered)))))
+  serves_special context capset asked =
+      let word = word_in context in
+      let not_null = false_of_not (eqb (toNat (word 0)) 0) asked.guard in
+      wp_bind _ _ (
+        wp_fail_if_faults _
+          (guards_sent setup caller (word 0) 4
+            (is_within (row_for capset) asked (word 0) 0 4 λ _. rw not_null))
+          (wp_bind _ _ (
+            reads_word (row_for capset) asked (word 0) 0 4 (λ _. rw not_null) 0x2008_0522
+              (λ _ holds. grind_qf only holds) (wp_bind _ _ (wp_pure (by_row capset asked refl))))))
+  serves_special context rt_sigprocmask asked = blocks (word_in context) asked
+  serves_special _ getpid asked =
+      subst (λ it. Serves setup slot id registers (transfers it) _)
+        (some-injective _ wants asked.found) (gives_process_id setup slot id registers)
+  serves_special _ gettid asked =
+      subst (λ it. Serves setup slot id registers (transfers it) _)
+        (some-injective _ wants asked.found) (gives_thread_id setup slot id registers)
+
+pub serves_any_row : {row : Row}
+    → row ∈ rows
+    → (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) (context : UserRegs)
+      (wants : Transfer)
+    → let numbers = λ (i : ℕ). toNat (word_in context i) in
+      register registers rax ≡ row.number
+      → may_ask row numbers ≡ true
+      → (bytes : ℕ → ℕ) × (find_transfer itself row numbers bytes ≡ some wants)
+      → asked_for setup registers ≡ some (finds_transfer (find_transfer itself row numbers))
+      → ServesAndReturns setup slot id registers
+          (transfers wants)
+          (doSyscall (allocator_of setup) Scope-alone slot context (call_for row))
+unfolding Sysno.decode Sysno.numbers
+serves_any_row {row} member setup slot id registers context wants number passes (bytes, found)
+      asks =
+    let word = word_in context in
+    let guard_for =
+      λ (it : Row). guard_of (call_for it) (λ i. low_half (word i)) λ i. toNat (word i) in
+    let facts = λ (it : Row) (which : Option Special). elim which as (λ _. Row × Bool × Bool) [
+      | some one ↦ (row_for one, true, true)
+      | none ↦ (it, false, is_some (guard_for it))
+    ] in
+    let own_facts : Row → Row × Bool × Bool =
+      λ it. (it, is_special (call_for it), is_some (guard_for it)) in
+    let are_so = for_rows member own_facts (λ it. facts it (special_of it)) refl in
+    let Served = λ (it : Row).
+      ServesAndReturns setup slot id registers (transfers wants)
+        (doSyscall (allocator_of setup) Scope-alone slot context (call_for it)) in
+    let by_kind : (which : Option Special) → own_facts row ≡ facts row which → Served row = elim [
+      | none ↦ λ same.
+          then_returns
+            (serves_row member setup slot id registers context wants (λ i. (same i).1) passes asks)
+      | some it ↦ λ same.
+          let is_it : row ≡ row_for it = λ i. (same i).0 in
+          let (covered, guard) = was_allowed member word passes in
+          subst Served (sym is_it) (
+            serving_returns setup slot id registers wants it (
+              serves_special setup slot id registers wants context it (
+                subst (IsAsked setup slot id registers wants word) is_it (record {
+                  member = member;
+                  covered = covered;
+                  guard = guard λ i. (same i).2;
+                  bytes = bytes;
+                  found = found;
+                  is_numbered = number;
+                  asks = asks;
+                }))))
+    ] in
+    by_kind (special_of row) are_so

@@ -1,25 +1,19 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-# Copies standard input to standard output. Exits with 0, or with 1 if a call fails.
-        .include "elf.inc"
-start:  xor edi, edi                            # standard input, and the status at its end
-        mov esi, DATA
-        mov edx, 4096
-        xor eax, eax                            # read
-        syscall
-        test rax, rax
-        jz exit
-        mov edi, 1                              # standard output, and the status on failure
-        js exit
-        mov rdx, rax
-again:  mov eax, 1                              # write
-        syscall
-        test rax, rax
-        jle exit
-        add rsi, rax
-        sub rdx, rax
-        jnz again
-        jmp start
-exit:   mov eax, 231                            # exit_group
-        syscall
-end:
+# The headers of a static program: the whole file as code at 0x400000, and a page of zeros at DATA.
+        .intel_syntax noprefix
+        .set BASE, 0x400000
+        .set DATA, 0x600000
+file:   .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0   # 64-bit, little-endian, version 1
+        .quad 0
+        .short 2, 62                            # fixed addresses, x86-64
+        .long 1
+        .quad BASE + start - file               # entry
+        .quad headers - file, 0                 # program headers, no section headers
+        .long 0
+        .short 64, 56, 2, 0, 0, 0               # header sizes, two program headers
+headers:
+        .long 1, 5                              # load, read and execute
+        .quad 0, BASE, BASE, end - file, end - file, 4096
+        .long 1, 6                              # load, read and write
+        .quad 0, DATA, DATA, 0, 4096, 4096

@@ -1,526 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The items of a checked file ([`crate::items`]) as parts of the wire ([`crate::wire`]), byte to byte.
+//! The interface of kernels, and the bytes that cross it (`docs/kernel/wire.md`).
 
-use crate::items::{MAGIC, itag, rtag, tag::*};
-use crate::wire::{Bytes, put};
-use std::collections::BTreeMap;
-use std::ops::Range;
-
-/// What a walk over an item meets. Names, levels, references and nodes come by their numbers in the file.
-enum Met<'a> {
-    Tag(u8),
-    Number(u128),
-    /// how far back it stands
-    Child(u32),
-    Binder(u32),
-    Label(u32),
-    Level(u32),
-    /// with the tag of its node
-    Reference(u8, u32),
-    /// the name of its extension
-    Literal(u32, &'a [u8]),
-    Term(u32),
-    Text(u32),
-    Universe(u32),
-    Declares(u32, Declared),
-}
-use Met::*;
-
-trait Meets {
-    fn met(&mut self, it: Met) -> Option<()>;
+pub trait Kernel: Send + Sync {
+    fn connect(&self) -> Box<dyn Door>;
 }
 
-/// Reads a count, tells it to `m`, and calls `one` so many times.
-#[inline(always)]
-fn list<M: Meets>(
-    b: &mut Bytes,
-    m: &mut M,
-    mut one: impl FnMut(&mut Bytes, &mut M) -> Option<()>,
+pub trait Door: Send {
+    /// `false`: the bytes are no frame.
+    fn exchange(&mut self, frame: &[u8], floor: usize, answer: &mut Vec<u8>) -> bool;
+}
+
+/// What a part is.
+pub mod part {
+    /// an item that the kernel has built in, by its name there
+    pub const BUILT_IN: u8 = 0;
+    /// plus the item's table
+    pub const DEF: u8 = 1;
+    /// a body for a definition that has none yet
+    pub const GIVE: u8 = 4;
+    pub const JUDGE: u8 = 5;
+    pub const LITERALS: u8 = 6;
+    pub const OPERATION: u8 = 7;
+    pub const NO_BODY: u8 = 8;
+    /// check a term against the type of a definition, and keep nothing
+    pub const FITS: u8 = 9;
+    /// added to `DEF` and `GIVE`
+    pub const ON_TRUST: u8 = 16;
+}
+
+#[inline]
+pub fn put(out: &mut Vec<u8>, n: impl Into<u128>) {
+    let mut n = n.into();
+    while n >= 0x80 {
+        out.push(n as u8 | 0x80);
+        n >>= 7;
+    }
+    out.push(n as u8);
+}
+
+/// The bytes of a frame that are still to be read. `None`: they are not what was to come.
+pub struct Bytes<'a>(pub &'a [u8]);
+
+impl<'a> Bytes<'a> {
+    #[inline]
+    pub fn byte(&mut self) -> Option<u8> {
+        let (first, rest) = self.0.split_first()?;
+        self.0 = rest;
+        Some(*first)
+    }
+
+    #[inline]
+    pub fn small(&mut self) -> Option<u32> {
+        match *self.0 {
+            [b, ref rest @ ..] if b < 0x80 => {
+                self.0 = rest;
+                Some(b.into())
+            }
+            _ => self.number(),
+        }
+    }
+
+    pub fn number<T: TryFrom<u128>>(&mut self) -> Option<T> {
+        let mut n = 0u128;
+        for shift in (0..128).step_by(7) {
+            let b = self.byte()?;
+            n |= u128::from(b & 0x7f).checked_shl(shift)?;
+            if b < 0x80 {
+                return T::try_from(n).ok();
+            }
+        }
+        None
+    }
+
+    #[inline]
+    pub fn bytes(&mut self) -> Option<&'a [u8]> {
+        let len = self.number()?;
+        let (these, rest) = self.0.split_at_checked(len)?;
+        self.0 = rest;
+        Some(these)
+    }
+}
+
+/// Goes over so many nodes. `named` gets the items that they name, each by its table and number, and whether as a symbol; `bound` the distance to each part that stands under a binder or is a field's type, and `None` after each node.
+pub fn skim(
+    b: &mut Bytes<'_>,
+    nodes: u32,
+    mut named: impl FnMut((u8, u32), bool),
+    mut bound: impl FnMut(Option<u32>),
 ) -> Option<()> {
-    let n = b.small()?;
-    m.met(Number(n.into()))?;
-    (0..n).try_for_each(|_| one(b, m))
-}
-
-#[inline(always)]
-fn node<M: Meets>(b: &mut Bytes, m: &mut M) -> Option<()> {
-    let tag = b.byte()? & !OWN;
-    m.met(Tag(tag))?;
-    let child = |b: &mut Bytes, m: &mut M| m.met(Child(b.small()?));
-    let field = |b: &mut Bytes, m: &mut M| m.met(Label(b.small()?)).and(child(b, m));
-    let children = match tag {
-        APP | THE | COFEQ | COFAND | COFOR | LAMP | EXTBODY => 2,
-        VAR => return m.met(Number(b.small()?.into())),
-        TYPE => return m.met(Level(b.small()?)),
-        COFSYM => return m.met(Reference(tag, b.small()?)),
-        DEF | DATATY | ELIM | PATHCON | RECORDTY => {
-            m.met(Reference(tag, b.small()?))?;
-            return list(b, m, |b, m| m.met(Level(b.small()?)));
+    let skip = |b: &mut Bytes<'_>, n: u32| (0..n).try_for_each(|_| b.small().map(drop));
+    let (mut names, mut levels) = (0, 0);
+    let mut name = |b: &mut Bytes<'_>| {
+        if b.small()? == names {
+            names += 1;
+            b.bytes()?;
         }
-        CON => return m.met(Reference(tag, b.small()?)).and(list(b, m, child)),
-        RECTY | REC => return list(b, m, field),
-        PROJ => return child(b, m).and(m.met(Label(b.small()?))),
-        LIT => return m.met(Literal(b.small()?, b.bytes()?)),
-        LET | PI | LAM | BIND | ILAM | CLAM | EXT | EXTLAM => {
-            m.met(Binder(b.small()?))?;
-            1 + u8::from(tag == PI) + 2 * u8::from(tag == LET)
-        }
-        ITYPE | I0 | I1 | COFTYPE | COFTOP | COFBOT | PRF => 0,
-        PRFTYPE | INS | OUTS => 1,
-        SUBTY => 3,
-        COE | FCOE | V => 4,
-        EXTAPP | SYS | TCOE | SPEC | HCOM | VIN | VPROJ | BOX | CAP => return list(b, m, child),
-        _ => return None,
+        Some(())
     };
-    (0..children).try_for_each(|_| child(b, m))
-}
-
-/// What follows the nodes of a data or record declaration.
-fn signature<M: Meets>(b: &mut Bytes, m: &mut M, kind: u8) -> Option<()> {
-    let term = |b: &mut Bytes, m: &mut M| m.met(Term(b.small()?));
-    let text = |b: &mut Bytes, m: &mut M| m.met(Text(b.small()?));
-    let tele = |b: &mut Bytes, m: &mut M| list(b, m, |b, m| text(b, m).and(term(b, m)));
-    if kind == itag::RECORD {
-        m.met(Declares(b.small()?, Declared::Item))?;
-    }
-    list(b, m, text)?;
-    m.met(Universe(b.small()?))?;
-    tele(b, m)?;
-    if kind == itag::RECORD {
-        return tele(b, m);
-    }
-    let (mut sorts, mut cons) = (0.., 0..);
-    list(b, m, |b, m| {
-        m.met(Declares(b.small()?, Declared::Sort(sorts.next()?)))?;
-        tele(b, m)
-    })?;
-    list(b, m, |b, m| {
-        let name = b.small()?;
-        list(b, m, |b, m| {
-            let kind = b.byte().filter(|it| *it <= itag::FIELD_REC)?;
-            m.met(Tag(kind)).and(text(b, m))?;
-            if kind == itag::FIELD_EXT {
-                return term(b, m);
-            }
-            tele(b, m)?;
-            m.met(Number(b.small()?.into()))?;
-            list(b, m, term)
-        })?;
-        let sort = b.small()?;
-        m.met(Declares(name, Declared::Con(sort, cons.next()?)))?;
-        m.met(Number(sort.into()))?;
-        list(b, m, term).and(list(b, m, text))?;
-        let faces = b.small()?;
-        m.met(Number(2 * u128::from(faces)))?;
-        (0..faces).try_for_each(|_| term(b, m).and(term(b, m)))
-    })
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Declared {
-    /// a definition or a record
-    Item,
-    Sort(u32),
-    /// its sort, and its place among the declaration's constructors
-    Con(u32, u32),
-}
-
-pub struct Item {
-    pub kind: u8,
-    /// its first node is a symbol, as in a type `[Υ s] → A`
-    pub supposes: bool,
-    /// where its level names begin, and its nodes, at their count
-    levels: usize,
-    nodes: usize,
-    /// of a definition: the nodes of its type and of its body or bound
-    roots: [u32; 2],
-    /// in [`File::named`] and [`File::names`]
-    pub named: Range<usize>,
-    pub names: Range<usize>,
-}
-
-pub struct File<'a> {
-    bytes: &'a [u8],
-    pub strings: Vec<&'a str>,
-    levels: Vec<&'a [u8]>,
-    /// tag and operands
-    pub refs: Vec<(u8, u32, u32)>,
-    pub items: Vec<Item>,
-    /// The references that the items' nodes hold, once an item. From the number of references on: the strings that name extensions of literals.
-    pub named: Vec<u32>,
-    /// what they declare; the first is the item's name
-    pub names: Vec<(&'a str, Declared)>,
-}
-
-/// The file so far, and for each entry that [`File::named`] may hold the last item that named it, plus one.
-struct Skim<'a>(File<'a>, Vec<u32>);
-
-impl Meets for Skim<'_> {
-    #[inline(always)]
-    fn met(&mut self, it: Met) -> Option<()> {
-        let (refs, file) = (self.0.refs.len(), &mut self.0);
-        let named = match it {
-            Reference(_, it) => Some(it as usize).filter(|it| *it < refs)?,
-            Literal(extension, _) => refs + extension as usize,
-            Declares(name, what) => {
-                (file.names).push((file.strings.get(name as usize)?, what));
-                return Some(());
-            }
-            _ => return Some(()),
-        };
-        let item = file.items.len() as u32 + 1;
-        if std::mem::replace(self.1.get_mut(named)?, item) != item {
-            file.named.push(named as u32);
+    let mut level = |b: &mut Bytes<'_>| {
+        if b.small()? == levels {
+            levels += 1;
+            b.number::<u64>()?;
+            (0..2 * u64::from(b.small()?)).try_for_each(|_| b.number::<u64>().map(drop))?;
         }
         Some(())
-    }
-}
-
-/// An item by its table and id on the wire, with a place in it.
-pub type Target = (u8, u32, u32);
-
-/// What a door has been told.
-#[derive(Default)]
-pub struct Told<'a> {
-    /// names and levels, with their places
-    lists: [BTreeMap<&'a [u8], u32>; 2],
-    /// those of the file in hand, for a kernel: their places plus one
-    near: [Vec<u32>; 2],
-    file: usize,
-    /// of the item in hand: where each node begins, where its children begin among all, and these
-    begins: Vec<(usize, usize)>,
-    children: Vec<u32>,
-    /// the nodes that are sent, and each node's place among them plus one
-    order: Vec<u32>,
-    places: Vec<u32>,
-    /// what the parts with names of variables have named, as in [`File::named`]
-    pub named: Vec<u32>,
-}
-
-/// The children of the node of this number, or the nodes that a signature names.
-struct Below<'t>(&'t mut Vec<u32>, u32);
-
-impl Meets for Below<'_> {
-    #[inline(always)]
-    fn met(&mut self, it: Met) -> Option<()> {
-        match it {
-            Child(back) => self.0.push(self.1.checked_sub(back).filter(|_| back > 0)?),
-            Term(it) => self.0.push(it),
-            _ => {}
-        }
-        Some(())
-    }
-}
-
-/// `ALL`: every node is written, in the file's order.
-struct Writes<'a, 'w, const ALL: bool> {
-    file: &'w File<'a>,
-    targets: &'w [Target],
-    told: &'w mut Told<'a>,
-    out: &'w mut Vec<u8>,
-    here: u32,
-    nameless: bool,
-}
-
-impl<const ALL: bool> Meets for Writes<'_, '_, ALL> {
-    #[inline(always)]
-    fn met(&mut self, it: Met) -> Option<()> {
-        let (file, told, out) = (self.file, &mut *self.told, &mut *self.out);
-        let text = |out: &mut Vec<u8>, it: &[u8]| {
-            put(out, it.len() as u64);
-            out.extend(it);
+    };
+    for here in 0..nodes {
+        let mut under = |b: &mut Bytes<'_>| {
+            let back = b.small().filter(|back| (1..=here).contains(back))?;
+            bound(Some(back));
+            Some(())
         };
-        match it {
-            Tag(tag) => out.push(tag),
-            Number(n) => put(out, n),
-            Child(it) | Term(it) if ALL => put(out, it),
-            Child(back) => {
-                let place = |k: u32| told.places[k as usize];
-                put(out, place(self.here) - place(self.here - back));
+        match b.byte()? {
+            7 | 3 | 20..=22 | 32 => skip(b, 2)?,
+            0 | 25 | 36 | 37 => skip(b, 1)?,
+            tag @ (1 | 11 | 13..=15) => {
+                named((u8::from(tag > 1) + u8::from(tag == 15), b.small()?), false);
+                skip(b, u32::from(matches!(tag, 11 | 13 | 14)))?;
+                (0..b.small()?).try_for_each(|_| level(b))?;
             }
-            Term(it) => put(out, told.places[it as usize] - 1),
-            Binder(at) if self.nameless && !told.lists[0].is_empty() => {
-                out.push(file.strings.get(at as usize).map(|_| 0)?)
+            12 => {
+                named((1, b.small()?), false);
+                let fields = (b.small()?, b.small()?).1;
+                skip(b, fields)?;
             }
-            Binder(at) | Label(at) | Level(at) => {
-                let of = usize::from(matches!(it, Level(_)));
-                let (all, unknown) = (&mut told.lists[of], &mut 0);
-                let near = told.near[of].get_mut(at as usize).unwrap_or(unknown);
-                let written = || match of {
-                    0 => Some(file.strings.get(at as usize)?.as_bytes()),
-                    _ => file.levels.get(at as usize).copied(),
-                };
-                let next = all.len() as u32;
-                if *near == 0 {
-                    *near = *all.entry(written()?).or_insert(next) + 1;
-                }
-                put(out, *near - 1);
-                match of {
-                    _ if all.len() as u32 == next => {}
-                    0 => text(out, written()?),
-                    _ => out.extend(written()?),
-                }
+            49 => named((0, b.small()?), true),
+            4 => level(b)?,
+            8 => (0..b.small()?).try_for_each(|_| name(b).and(under(b)))?,
+            9 => (0..b.small()?).try_for_each(|_| name(b).and(skip(b, 1)))?,
+            10 => skip(b, 1).and(name(b))?,
+            2 => name(b).and(skip(b, 2)).and(under(b))?,
+            5 => name(b).and(skip(b, 1)).and(under(b))?,
+            6 | 27..=29 | 31 | 33 => name(b).and(under(b))?,
+            30 => skip(b, 1).and(under(b))?,
+            48 => _ = (b.bytes()?, b.bytes()?),
+            16..=19 | 23 | 24 | 26 => {}
+            35 => skip(b, 3)?,
+            39 | 40 | 43 => skip(b, 4)?,
+            34 | 38 | 41 | 42 | 44..=47 | 50 => {
+                let parts = b.small()?;
+                skip(b, parts)?;
             }
-            Reference(tag, it) => {
-                let (kind, id, place) = *self.targets.get(it as usize)?;
-                let asked = match tag {
-                    DEF | COFSYM => rtag::EXT_DEF,
-                    DATATY | ELIM => rtag::EXT_SORT,
-                    CON | PATHCON => rtag::EXT_CON,
-                    _ => rtag::EXT_RECORD,
-                };
-                (kind == asked).then_some(())?;
-                told.named.extend((!self.nameless).then_some(it));
-                put(out, id);
-                if matches!(kind, rtag::EXT_SORT | rtag::EXT_CON) {
-                    put(out, place);
-                }
-            }
-            Literal(extension, payload) => {
-                text(out, file.strings.get(extension as usize)?.as_bytes());
-                text(out, payload);
-                let named = file.refs.len() as u32 + extension;
-                told.named.extend((!self.nameless).then_some(named));
-            }
-            Text(it) => text(out, file.strings.get(it as usize)?.as_bytes()),
-            Universe(it) => out.extend(*file.levels.get(it as usize)?),
-            Declares(..) => {}
+            _ => return None,
         }
-        Some(())
+        bound(None);
     }
-}
-
-/// What is sent of a definition.
-#[derive(Clone, Copy)]
-pub enum Sends {
-    /// all of it, with its rank
-    Whole(u128),
-    /// its type, as a definition of this kind
-    Type(u128, u8),
-    Body,
-    /// the type of a reference to it, as an axiom
-    Statement,
-}
-
-impl<'a> File<'a> {
-    /// `None`: these are not the items of a whole file.
-    pub fn read(bytes: &'a [u8]) -> Option<File<'a>> {
-        let b = &mut Bytes(bytes.strip_prefix(MAGIC)?);
-        let strings = (0..b.small()?).map(|_| str::from_utf8(b.bytes()?).ok());
-        let strings = strings.collect::<Option<Vec<_>>>()?;
-        // (it is passed on as it stands, so each number must be written in the one way that all read alike)
-        let level = |b: &mut Bytes<'a>| {
-            let (from, mut again) = (b.0, Vec::new());
-            let mut number = || b.number::<u64>().inspect(|&it| put(&mut again, it));
-            (0..number().and(number())?).try_for_each(|_| number().and(number()).map(drop))?;
-            from.get(..again.len()).filter(|it| *it == again)
-        };
-        let levels = (0..b.small()?).map(|_| level(b)).collect::<Option<_>>()?;
-        let reference = |b: &mut Bytes| {
-            let (tag, first) = (b.byte().filter(|it| *it <= rtag::LOCAL_RECORD)?, b.small()?);
-            let two = matches!(tag, rtag::EXT_CON | rtag::LOCAL_SORT | rtag::LOCAL_CON);
-            Some((tag, first, if two { b.small()? } else { 0 }))
-        };
-        let refs = (0..b.small()?).map(|_| reference(b));
-        let refs = refs.collect::<Option<Vec<_>>>()?;
-        let met = vec![0; refs.len() + strings.len()];
-        let (items, named, names) = Default::default();
-        let file = File {
-            bytes,
-            strings,
-            levels,
-            refs,
-            items,
-            named,
-            names,
-        };
-        let (mut m, at) = (Skim(file, met), |b: &Bytes| bytes.len() - b.0.len());
-        for _ in 0..b.small()? {
-            let kind = b.byte().filter(|it| *it < itag::STATED)?;
-            let (named, names) = (m.0.named.len(), m.0.names.len());
-            let is_def = !matches!(kind, itag::DATA | itag::RECORD);
-            let (mut levels, mut of_the_type, mut roots) = (0, 0, [0; 2]);
-            if is_def {
-                m.met(Declares(b.small()?, Declared::Item))?;
-                levels = at(b);
-                list(b, &mut m, |b, _| b.small().map(drop))?;
-                of_the_type = b.small()?;
-            }
-            let (nodes, count, first) = (at(b), b.small()?, *b.0.first()?);
-            (0..count).try_for_each(|_| node(b, &mut m))?;
-            if is_def {
-                roots = [b.small()?; 2];
-                if matches!(kind, itag::DEF | itag::SYMBOL) {
-                    roots[1] = b.small()?;
-                }
-                (roots[0].max(roots[1]) < count && roots[0] + 1 == of_the_type).then_some(())?;
-                (kind != itag::SYMBOL || roots[0] == 0 && first & !OWN == COFTYPE).then_some(())?;
-            } else {
-                levels = at(b);
-                signature(b, &mut m, kind)?;
-            }
-            let (named, names) = (named..m.0.named.len(), names..m.0.names.len());
-            (!names.is_empty()).then_some(())?;
-            (m.0.items).push(Item {
-                kind,
-                supposes: first & !OWN == COFSYM,
-                levels,
-                nodes,
-                roots,
-                named,
-                names,
-            });
-        }
-        b.0.is_empty().then_some(m.0)
-    }
-
-    pub fn level_names(&self, k: usize) -> Option<Vec<&'a str>> {
-        let b = &mut Bytes(&self.bytes[self.items[k].levels..]);
-        if self.items[k].kind == itag::RECORD {
-            b.small()?;
-        }
-        let name = |b: &mut Bytes| self.strings.get(b.small()? as usize).copied();
-        (0..b.small()?).map(|_| name(b)).collect()
-    }
-
-    /// Finds where the nodes begin, and their children.
-    fn lay_out(&self, it: &Item, told: &mut Told) -> Option<()> {
-        let b = &mut Bytes(&self.bytes[it.nodes..]);
-        told.begins.clear();
-        told.children.clear();
-        for k in 0..b.small()? {
-            let at = self.bytes.len() - b.0.len();
-            told.begins.push((at, told.children.len()));
-            node(b, &mut Below(&mut told.children, k))?;
-        }
-        let end = self.bytes.len() - b.0.len();
-        told.begins.push((end, told.children.len()));
-        Some(())
-    }
-
-    /// How many nodes the type and the body of definition `k` have when they are written out.
-    pub fn as_a_tree(&self, k: usize, told: &mut Told) -> Option<u64> {
-        self.lay_out(&self.items[k], told)?;
-        let mut sizes = Vec::<u64>::new();
-        for it in told.begins.windows(2) {
-            let below = told.children[it[0].1..it[1].1].iter();
-            sizes.push(below.fold(1, |n, &it| n.saturating_add(sizes[it as usize])));
-        }
-        let [ty, body] = self.items[k].roots.map(|it| sizes[it as usize]);
-        Some(ty.saturating_add(body))
-    }
-
-    /// Writes item `k` after its tag and id. `told` serves one door, and `file` tells this file from the others.
-    /// With the names of variables it is what the session's writer makes of the same item.
-    pub fn write(
-        &self,
-        (file, k): (usize, usize),
-        sends: Sends,
-        targets: &[Target],
-        (told, nameless): (&mut Told<'a>, bool),
-        out: &mut Vec<u8>,
-    ) -> Option<()> {
-        if nameless && std::mem::replace(&mut told.file, file + 1) != file + 1 {
-            let lens = [self.strings.len(), self.levels.len()];
-            for (near, len) in told.near.iter_mut().zip(lens) {
-                near.clear();
-                near.resize(len, 0);
-            }
-        }
-        let (it, here) = (&self.items[k], 0);
-        let all = nameless && matches!(sends, Sends::Whole(_) | Sends::Type(..));
-        if !all {
-            self.lay_out(it, told)?;
-        }
-        let [ty, body] = it.roots;
-        let (head, roots) = match (sends, it.kind) {
-            (_, itag::DATA | itag::RECORD) => {
-                let (b, mut roots) = (&mut Bytes(&self.bytes[it.levels..]), Vec::new());
-                signature(b, &mut Below(&mut roots, 0), it.kind)?;
-                (None, roots)
-            }
-            (Sends::Body, _) => (None, vec![body]),
-            // (of a sealed `A [ψ ↦ u]`: `A`)
-            (Sends::Statement, itag::SEALED) => {
-                let (at, children) = told.begins[ty as usize];
-                (self.bytes[at] & !OWN == SUBTY).then_some(())?;
-                (Some((0, 1)), vec![told.children[children]])
-            }
-            (Sends::Statement, _) => (Some((0, 1)), vec![ty]),
-            (Sends::Type(rank, kind), _) => (Some((rank, kind)), vec![ty]),
-            (Sends::Whole(rank), itag::DEF) => (Some((rank, 0)), vec![ty, body]),
-            (Sends::Whole(rank), kind) => (Some((rank, kind - 2)), vec![body]),
-        };
-        if all {
-            let m = &mut Writes::<true> {
-                file: self,
-                targets,
-                told,
-                out,
-                here,
-                nameless,
-            };
-            let b = &mut Bytes(&self.bytes[it.nodes..]);
-            let count = b.small()?;
-            let count = if let Sends::Type(..) = sends {
-                ty + 1
-            } else {
-                count
-            };
-            m.met(Number(count.into()))?;
-            (0..count).try_for_each(|_| node(b, m))?;
-            return self.ends(it, head, &roots, m);
-        }
-        // each node after its children, the last first
-        told.order.clear();
-        told.places.clear();
-        told.places.resize(told.begins.len() - 1, 0);
-        let mut work = Vec::from_iter(roots.iter().map(|&it| (it, false)));
-        while let Some((k, below_it_done)) = work.pop() {
-            if below_it_done {
-                told.order.push(k);
-                told.places[k as usize] = told.order.len() as u32;
-            } else if *told.places.get(k as usize)? == 0 {
-                work.push((k, true));
-                let its = told.begins[k as usize].1..told.begins[k as usize + 1].1;
-                work.extend(told.children[its].iter().map(|&it| (it, false)));
-            }
-        }
-        let m = &mut Writes::<false> {
-            file: self,
-            targets,
-            told,
-            out,
-            here,
-            nameless,
-        };
-        put(m.out, m.told.order.len() as u64);
-        for at in 0..m.told.order.len() {
-            m.here = m.told.order[at];
-            let at = m.told.begins[m.here as usize].0;
-            node(&mut Bytes(&self.bytes[at..]), m)?;
-        }
-        self.ends(it, head, &roots, m)
-    }
-
-    /// What follows the nodes. `head`: of a definition, its rank and kind.
-    fn ends<M: Meets>(
-        &self,
-        it: &Item,
-        head: Option<(u128, u8)>,
-        roots: &[u32],
-        m: &mut M,
-    ) -> Option<()> {
-        let b = &mut Bytes(&self.bytes[it.levels..]);
-        if matches!(it.kind, itag::DATA | itag::RECORD) {
-            return signature(b, m, it.kind);
-        }
-        if let Some((rank, kind)) = head {
-            list(b, m, |b, m| m.met(Text(b.small()?)))?;
-            m.met(Number(rank)).and(m.met(Tag(kind)))?;
-        }
-        roots.iter().try_for_each(|&it| m.met(Term(it)))
-    }
+    Some(())
 }

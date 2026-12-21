@@ -2,76 +2,67 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Arrows of groups, rings, modules and spaces, applied to a point: `simp concrete_simps`.
--- `LinearMap.map-smul` is left out: it is tried at every point, which is slow. List it alone.
-pub ruleset concrete_simps = (mathlib.Algebra.Category.MonCat.Basic.MonCat.id_apply,
-    mathlib.Algebra.Category.MonCat.Basic.MonCat.comp_apply,
-    mathlib.Algebra.Category.MonCat.Basic.MonCat.of_hom_apply,
-    mathlib.Algebra.Category.MonCat.Basic.MonCat.inv-hom_apply,
-    mathlib.Algebra.Category.MonCat.Basic.MonCat.hom-inv_apply,
-    mathlib.Algebra.Category.MonCat.Basic.CommMonCat.id_apply,
-    mathlib.Algebra.Category.MonCat.Basic.CommMonCat.comp_apply,
-    mathlib.Algebra.Category.MonCat.Basic.CommMonCat.of_hom_apply,
-    mathlib.Algebra.Category.MonCat.Basic.CommMonCat.inv-hom_apply,
-    mathlib.Algebra.Category.MonCat.Basic.CommMonCat.hom-inv_apply,
-    mathlib.Algebra.Category.Grp.Basic.GrpCat.id_apply,
-    mathlib.Algebra.Category.Grp.Basic.GrpCat.comp_apply,
-    mathlib.Algebra.Category.Grp.Basic.GrpCat.of_hom_apply,
-    mathlib.Algebra.Category.Grp.Basic.GrpCat.inv-hom_apply,
-    mathlib.Algebra.Category.Grp.Basic.GrpCat.hom-inv_apply,
-    mathlib.Algebra.Category.Grp.Basic.CommGrpCat.id_apply,
-    mathlib.Algebra.Category.Grp.Basic.CommGrpCat.comp_apply,
-    mathlib.Algebra.Category.Grp.Basic.CommGrpCat.of_hom_apply,
-    mathlib.Algebra.Category.Grp.Basic.CommGrpCat.inv-hom_apply,
-    mathlib.Algebra.Category.Grp.Basic.CommGrpCat.hom-inv_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.id_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.comp_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.of_hom_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.id_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.comp_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.of_hom_apply,
-    mathlib.Algebra.Category.Ring.Basic.RingCat.id_apply,
-    mathlib.Algebra.Category.Ring.Basic.RingCat.comp_apply,
-    mathlib.Algebra.Category.Ring.Basic.RingCat.of_hom_apply,
-    mathlib.Algebra.Category.Ring.Basic.RingCat.inv-hom_apply,
-    mathlib.Algebra.Category.Ring.Basic.RingCat.hom-inv_apply,
-    mathlib.Algebra.Category.Ring.Basic.CommRingCat.id_apply,
-    mathlib.Algebra.Category.Ring.Basic.CommRingCat.comp_apply,
-    mathlib.Algebra.Category.Ring.Basic.CommRingCat.of_hom_apply,
-    mathlib.Algebra.Category.Ring.Basic.CommRingCat.inv-hom_apply,
-    mathlib.Algebra.Category.Ring.Basic.CommRingCat.hom-inv_apply,
-    mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.id_apply,
-    mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.comp_apply,
-    mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.of_hom_apply,
-    mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.inv-hom_apply,
-    mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.hom-inv_apply,
-    mathlib.Algebra.Category.AlgCat.Basic.AlgCat.id_apply,
-    mathlib.Algebra.Category.AlgCat.Basic.AlgCat.comp_apply,
-    mathlib.Algebra.Category.AlgCat.Basic.AlgCat.of_hom_apply,
-    mathlib.Algebra.Category.AlgCat.Basic.AlgCat.inv-hom_apply,
-    mathlib.Algebra.Category.AlgCat.Basic.AlgCat.hom-inv_apply,
-    mathlib.Topology.Category.TopCat.Basic.TopCat.id-app,
-    mathlib.Topology.Category.TopCat.Basic.TopCat.comp-app,
-    mathlib.Topology.Category.TopCat.Basic.TopCat.of_hom_apply,
-    mathlib.Topology.Category.TopCat.Basic.TopCat.hom-inv-id_apply,
-    mathlib.Topology.Category.TopCat.Basic.TopCat.inv-hom-id_apply,
-    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-add_apply,
-    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.zero_apply,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.map-add,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.map-zero,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.map-sub,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.map-neg,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.add_apply,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.sub_apply,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.neg_apply,
-    mathlib.Algebra.Module.LinearMap.Defs.LinearMap.zero_apply,
-    mathlib.Algebra.Group.Hom.Defs.MonoidHom.map-mul,
-    mathlib.Algebra.Group.Hom.Defs.MonoidHom.map-one,
-    mathlib.Algebra.Group.Hom.Defs.AddMonoidHom.map-add,
-    mathlib.Algebra.Group.Hom.Defs.AddMonoidHom.map-zero,
-    mathlib.Algebra.Ring.Hom.Defs.RingHom.map-add, mathlib.Algebra.Ring.Hom.Defs.RingHom.map-mul,
-    mathlib.Algebra.Ring.Hom.Defs.RingHom.map-one, mathlib.Algebra.Ring.Hom.Defs.RingHom.map-zero,
-    mathlib.Algebra.Ring.Hom.Defs.RingHom.map-neg, mathlib.Algebra.Ring.Hom.Defs.RingHom.map-sub,
-    mathlib.Algebra.Group.Hom.Defs.map-inv, mathlib.Algebra.Group.Hom.Defs.map-neg,
-    mathlib.Algebra.Group.Hom.Defs.map-sub, mathlib.CategoryTheory.Elementwise.Iso.hom-inv-id_apply,
-    mathlib.CategoryTheory.Elementwise.Iso.inv-hom-id_apply)
+-- Codes for new data types. `hlevel data_codes` is the code of one that does not recur and whose
+-- fields stand at its own level; for a field of another type `T` list `the (coded T)`. For one that
+-- recurs, draw each value as a `Shape`, let `grind` show the drawing injective, and call
+-- `coded_by_shape`.
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Codes.Inductive use
+    by_paths, first_of, ind_field, ind_pair, ind_tag, leaf, leaf_inj, prf, rest_of, same_unfield,
+    tags_apart, untag
+from mathlib.Base.Sets.Iter use V⁰-out
+from mathlib.Prelude.Base use Coded, Prf, V⁰, codes, of_prop, ℕ, ℚ_coded, ℤ_coded, ◌≡◌
+from std.Path use ap
+mod Coded where
+  pub from mathlib.Base.Sets.Iter.Coded use to_path
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use coded
+mod Id where
+  pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂
+  pub from mathlib.Base.Sets.Iter.Id use of_path, to_path
+mod List where
+  pub from mathlib.Core.Prelude.List use coded
+mod Option where
+  pub from mathlib.Core.Prelude.Option use coded
+mod Sum where
+  pub from mathlib.Core.Core.Sum use coded
+
+pub mod Unit where
+  pub coded {ℓ} : Coded (Unit {ℓ})
+  coded = of_prop hlevel
+
+pub ruleset data_codes =
+    (codes, Sum.coded, Unit.coded, ℤ_coded, ℚ_coded, Fin.coded, List.coded, Option.coded)
+
+pub data Shape {ℓ} : Type (ℓ + 1) where
+  tag : ℕ → Shape
+  atom : V⁰ {ℓ} → Shape
+  ◌⋄◌ : Shape → Shape → Shape
+
+infixl 30 ◌⋄◌
+abbrev drawn {ℓ} : Shape {ℓ} → V⁰ {ℓ}
+drawn (tag n) = ind_tag 0 (leaf n)
+drawn (atom x) = ind_tag 1 x
+drawn (a ⋄ b) = ind_tag 2 (ind_pair (drawn a) (drawn b))
+
+drawn_inj {ℓ} : (a b : Shape {ℓ}) → Prf (drawn a ≡ drawn b) → Id Shape a b
+drawn_inj (tag m) (tag n) p = Id.cong tag (leaf_inj (untag p))
+drawn_inj (atom x) (atom y) p = Id.of_path _ _ _ (ap atom (V⁰-out (untag p)))
+drawn_inj (a ⋄ b) (a' ⋄ b') p =
+    Id.cong₂ ◌⋄◌ (drawn_inj a a' (first_of (untag p))) (drawn_inj b b' (rest_of (untag p)))
+drawn_inj _ _ p = tags_apart p tt
+
+pub coded_by_shape {ℓ} :
+    {A : Type ℓ} (f : A → Shape {ℓ}) → ((x y : A) → f x ≡ f y → x ≡ y) → Coded A
+coded_by_shape f h =
+    by_paths (λ x. drawn (f x)) λ x y p. h x y (Id.to_path _ _ _ (drawn_inj _ _ (prf p)))
+
+-- a field that does not recur
+abbrev pub item {ℓ (τ ≥ ℓ)} : {A : Type ℓ} ⦃c : Coded A⦄ → A → Shape {τ}
+item x = atom (leaf {ℓ, τ} x)
+
+pub item_inj {ℓ τ} : {A : Type ℓ} {c : Coded A} {x y : A}
+    → ind_field {ℓ, τ} A c x ≡ ind_field {ℓ, τ} A c y
+    → (x ≡ y) × Unit {0}
+item_inj {A} {c} {x} {y} p =
+    (Coded.to_path c x y (V⁰-out (same_unfield {ℓ, τ} A c x y (prf p))), tt)

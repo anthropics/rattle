@@ -1,210 +1,93 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `fixtures/matches`: small projects that hold the compiler of matches to its rules (`docs/elaborator/matches`). In most of them a function as an
-//! author writes it (`src.antt`) stands beside the term that the rules give for it (`hand.antt`). That term was NOT made by the compiler that it
-//! checks: it was written by hand from the rules, or by another program of the rules (`meta.json`'s `term_by`).
-//! `agree.antt` says that the two convert, by `refl` at open arguments. The kernel compares stuck eliminators whole, motives and methods
-//! too, so another order of binders or another side of an equation shows. The other folders hold texts that the rules refuse, each with the
-//! code of its refusal, and beside many of them the remedy that the rules name. `fixtures/matches/README.md` says what a folder holds.
-//!
-//! There is no list of folders that may fail: one that fails stays red until the compiler or the folder is mended.
+//! A guard for the cost of matches §6.5's "what does this entry's type mention" question
+//! (matches §6.5): at every split the
+//! clause compiler asks it of every context entry, and the first build answered it up to
+//! CONVERSION — re-evaluating the type with the variable replaced and comparing — which costs a
+//! full comparison of the type whenever the answer is yes (the cubical port's Hopf module: 10⁷
+//! elaboration steps for kernel checks of 10³). Now occurrence in the read-back answers it where
+//! only a motive's telescope depends on the answer, and the exact test runs only where pinning
+//! does. The programs are the performance note's lib-free family: `Tₖ A B = (l : Tₖ₋₁ B B) ×
+//! Tₖ₋₁ A B`, whose normal form doubles per level, standing as the type of an argument BESIDE a
+//! match (`s`: the Σ itself; `u`: inside a `List`, a data-typed entry the pinned set must not
+//! read the parameters of). Measured: 600 and 706 elaboration steps at every k
+//! (kernel 214 / 254) where the exact test took 913 / 5,713 / 328,273 at k = 4 / 8 / 14. The
+//! guard checks k = 4, 8, 12: the counts must not grow with k (slack for small drift), and k = 12
+//! must stay under a bound twenty times today's — the old growth was ×4 per two levels.
 
-mod common;
+use antt_elab::session::{Status, check_file};
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+const PRELUDE: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-use serde_json::Value;
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
 
-fn folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/matches")
-}
+abbrev T0 : Type 0 → Type 0 → Type 0
+T0 A B = (b : B) × A
+";
 
-/// The modules that a folder can hold. `Lib.antt` names those that are there.
-const MODULES: [&str; 6] = ["Prelude", "src", "hand", "stated", "agree", "law"];
-
-/// What antt says of one module: a word, and for a module that is refused the kind and the code of the first refusal in it.
-#[derive(Debug, Clone, PartialEq)]
-struct Said {
-    word: &'static str,
-    kind: Option<String>,
-    code: Option<String>,
-}
-
-/// [`Said`] of an entry of `modules` in the document of `antt report DIR` (docs/tooling.md). The words:
-/// - `admitted`: every declaration, and there is one. `empty`: there is none.
-/// - `with holes`: accepted under `--allow-holes`, with a hole standing.
-/// - `refused`. `not reached`: refused only because it rests on what another module does not give.
-/// - `could not tell`: a limit was met. `stopped`: the file was not read to its end, so that the counts say nothing.
-fn said(module: &Value) -> Said {
-    let firsts: Vec<&Value> = (module["declaration_reports"]
-        .as_array()
-        .into_iter()
-        .flatten())
-    .filter_map(|d| d["errors"].get(0))
-    .collect();
-    let text = |v: &Value| v.as_str().map(str::to_string);
-    let (kind, code) = match firsts.first() {
-        Some(e) => (text(&e["kind"]), text(&e["matter"]["code"])),
-        // (a declaration that is withheld for what it leaves undetermined has no error: the pseudo-kind of fixture_gate.rs)
-        None if module["counts"]["undetermined"] != 0 => (Some("Unsolved".to_string()), None),
-        None => (None, None),
-    };
-    let waits = !firsts.is_empty() && firsts.iter().all(|e| e["kind"] == "DependsOnUnadmitted");
-    let word = if !module["stopped"].is_null() {
-        "stopped"
-    } else {
-        match module["verdict"].as_str().unwrap_or("") {
-            "accepted" if module["counts"]["admitted"] == 0 => "empty",
-            "accepted" => "admitted",
-            "accepted:with-holes" => "with holes",
-            // (a module that only waits on another's limit has that limit's word as its verdict)
-            _ if waits => "not reached",
-            "rejected:user" => "refused",
-            "out-of-memory" | "out-of-stack" | "memory-limit" | "step-limit" => "could not tell",
-            _ => "something else",
-        }
-    };
-    Said { word, kind, code }
-}
-
-/// What each module of a folder must be, by its `meta.json`'s `verdict`. A module that is not named here is not asked about.
-fn wanted(verdict: &str) -> Result<Vec<(&'static str, &'static str)>, String> {
-    let of_src = match verdict {
-        "admitted" => ["admitted", "admitted", "admitted"],
-        "admitted with holes" => ["with holes", "not reached", "not reached"],
-        "refused" => ["refused", "not reached", "not reached"],
-        "could not tell" => ["could not tell", "not reached", "not reached"],
-        // (what `src` rests on is itself not admitted)
-        "skipped" => ["not reached", "not reached", "not reached"],
-        other => return Err(format!("meta.json: `{other}` is no verdict")),
-    };
-    let mut all = vec![("hand", "admitted"), ("law", "admitted")];
-    if verdict != "skipped" {
-        all.push(("Prelude", "admitted"));
-    }
-    all.extend(["src", "stated", "agree"].into_iter().zip(of_src));
-    Ok(all)
-}
-
-/// antt run on one folder, held to its `meta.json`.
-fn judge(dir: &Path) -> Result<(), String> {
-    let meta =
-        std::fs::read_to_string(dir.join("meta.json")).map_err(|e| format!("meta.json: {e}"))?;
-    let meta: Value = serde_json::from_str(&meta).map_err(|e| format!("meta.json: {e}"))?;
-    let verdict = meta["verdict"]
-        .as_str()
-        .ok_or("meta.json has no `verdict`")?;
-    let more = (meta["run_with"].as_array().into_iter().flatten()).filter_map(Value::as_str);
-    let out = Command::new(common::antt_program())
-        // (A task's own limit is to come before the process's, so that every folder ends with a document: the task's account sees under half
-        // of what the process holds on a match's account, `antt_matches::sem::Sem::holds`.)
-        .args(["report", "--no-cache", "--process-memory", "4GiB"])
-        .args(["--memory-limit", "1GiB"])
-        .args(more)
-        .arg(dir)
-        .output()
-        .expect("antt runs");
-    let doc: Value = serde_json::from_slice(&out.stdout).map_err(|e| {
-        let err = String::from_utf8_lossy(&out.stderr);
-        format!(
-            "no document, exit status {:?}: {e}: {err}",
-            out.status.code()
-        )
-    })?;
-    let says: BTreeMap<&str, Said> = (doc["modules"].as_array().into_iter().flatten())
-        .filter_map(|m| Some((m["name"].as_str()?.rsplit('.').next()?, said(m))))
-        .collect();
-    let mut wrong = Vec::new();
-    for (module, word) in wanted(verdict)? {
-        if !dir.join(format!("{module}.antt")).is_file() {
-            continue;
-        }
-        match says.get(module) {
-            None => wrong.push(format!("{module}: antt says nothing of it; wanted: {word}")),
-            // (a folder whose function needs no declaration of its own has an empty Prelude)
-            Some(s) if module == "Prelude" && s.word == "empty" => {}
-            Some(s) if s.word != word => wrong.push(format!(
-                "{module}: {} ({:?}, {:?}); wanted: {word}",
-                s.word, s.kind, s.code
-            )),
-            Some(_) => {}
-        }
-    }
-    if verdict == "refused"
-        && let Some(s) = says.get("src").filter(|s| s.word == "refused")
-    {
-        let text = |v: &Value| v.as_str().map(str::to_string);
-        let (kind, code) = (
-            text(&meta["refusal"]["kind"]),
-            text(&meta["refusal"]["code"]),
-        );
-        if kind.is_none() {
-            wrong.push("meta.json: a refused text's `refusal` has its `kind`".to_string());
-        } else if (&s.kind, &s.code) != (&kind, &code) {
-            wrong.push(format!(
-                "src is refused as {:?}, {:?}; the rules' refusal is {kind:?}, {code:?}",
-                s.kind, s.code
-            ));
-        }
-    }
-    // who wrote the term is what the folder is worth
-    let by = meta["term_by"].as_str().unwrap_or("");
-    if !["a hand", "a program", "one model call", "none"].contains(&by) {
-        wrong.push(format!("meta.json: `term_by` is `{by}`"));
-    } else if (by == "none") == dir.join("hand.antt").is_file() {
-        wrong.push(format!(
-            "meta.json: `term_by` is `{by}`, and hand.antt says otherwise"
+fn program(k: usize) -> String {
+    let mut s = String::from(PRELUDE);
+    for i in 1..=k {
+        s.push_str(&format!(
+            "abbrev T{i} : Type 0 → Type 0 → Type 0\nT{i} A B = (l : T{p} B B) × T{p} A B\n",
+            p = i - 1
         ));
     }
-    if wrong.is_empty() {
-        Ok(())
-    } else {
-        Err(wrong.join("; "))
-    }
+    s.push_str(&format!(
+        "\nabbrev s : (A : Type 0) → ℕ → T{k} A ℕ → ℕ\ns A zero t = zero\ns A (suc n) t = n\n\nabbrev u : (A : Type 0) → ℕ → List (T{k} A ℕ) → ℕ\nu A zero t = zero\nu A (suc n) t = n\n"
+    ));
+    s
+}
+
+/// Elaboration steps of `s` and `u` at nesting depth `k`; both must be admitted.
+fn steps(k: usize) -> (u64, u64) {
+    let c = check_file(&program(k), antt_terms::StackBudget::UNLIMITED);
+    assert!(c.stopped.is_none(), "k = {k}: {:?}", c.stopped);
+    let get = |name: &str| {
+        let d = c.decls.iter().find(|d| d.name == name).expect(name);
+        assert_eq!(
+            d.status,
+            Status::Admitted,
+            "{name} at k = {k}: {:?}",
+            d.errors
+        );
+        d.steps.elaboration
+    };
+    (get("s"), get("u"))
 }
 
 #[test]
-fn each_folder_is_judged_as_the_rules_say_and_the_compilers_term_converts_with_the_one_written_by_hand()
- {
-    let mut dirs: Vec<PathBuf> = (std::fs::read_dir(folder()).expect("fixtures/matches"))
-        .map(|e| e.expect("an entry").path())
-        .filter(|p| p.join("antt-project.json").is_file())
-        .collect();
-    dirs.sort();
-    assert!(dirs.len() >= 400, "only {} folders were found", dirs.len());
-    for dir in &dirs {
-        let stray = MODULES
+fn what_an_entrys_type_mentions_costs_nothing_in_the_types_depth() {
+    antt_terms::with_large_stack(|_| {
+        let ks = [4usize, 8, 12];
+        let counts: Vec<(u64, u64)> = ks.iter().map(|&k| steps(k)).collect();
+        let report = ks
             .iter()
-            .all(|m| !dir.join(format!("{m}.antt")).is_file());
-        assert!(!stray, "{}: none of the modules is there", dir.display());
-    }
-    let workers = 8;
-    let wrong: Vec<String> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..workers)
-            .map(|w| {
-                let dirs = &dirs;
-                s.spawn(move || {
-                    (dirs.iter().skip(w).step_by(workers))
-                        .filter_map(|d| {
-                            let name = d.file_name().expect("a name").to_string_lossy();
-                            judge(d).err().map(|why| format!("{name}: {why}"))
-                        })
-                        .collect::<Vec<String>>()
-                })
-            })
-            .collect();
-        (handles.into_iter())
-            .flat_map(|h| h.join().expect("a worker"))
-            .collect()
+            .zip(&counts)
+            .map(|(k, (s, u))| format!("k = {k}: s {s}, u {u}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        println!("{report}");
+        for (name, get) in [
+            ("s", (|c: &(u64, u64)| c.0) as fn(&(u64, u64)) -> u64),
+            ("u", |c: &(u64, u64)| c.1),
+        ] {
+            let (a, b, c) = (get(&counts[0]), get(&counts[1]), get(&counts[2]));
+            // flat today (600 / 706 at every k); a tenth of slack for drift, none for growth
+            assert!(
+                b * 10 <= a * 11 && c * 10 <= a * 11,
+                "`{name}`'s elaboration steps grow with the depth of an argument's type ({report}) — matches §6.5's mention test is paying for the type's size again"
+            );
+            assert!(
+                c < 15_000,
+                "`{name}` at k = 12 takes {c} elaboration steps ({report})"
+            );
+        }
     });
-    assert!(
-        wrong.is_empty(),
-        "fixtures/matches: {} of {} folders:\n{}",
-        wrong.len(),
-        dirs.len(),
-        wrong.join("\n")
-    );
 }

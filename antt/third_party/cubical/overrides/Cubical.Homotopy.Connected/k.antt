@@ -1,71 +1,35 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use rev, rev_f
-from cubical.Agda.Builtin.Cubical.Equiv use IsEquiv
-from cubical.Cubical.Foundations.HLevels use HLevel, TypeOfHLevel, IsOfHLevel
-from cubical.Cubical.Foundations.Structure use Typ
+from cubical.Cubical.Core.Everything use PathP
+from cubical.Agda.Builtin.Nat use Nat
+from cubical.Cubical.Foundations.Prelude use to_path_p, transport_refl
+from cubical.Cubical.Foundations.Univalence use ua
 use cubical.Cubical.Hits.Pushout.Base as PushoutBase
-from cubical.Cubical.Hits.Pushout.Base use Pushout
+from cubical.Cubical.Hits.Pushout.Base use Pushout, sym_pushout
 
--- fun a transports h (g a) forward along P ∘ rev (push a) (Agda: along P ∘ push a ∘ ~, which is
--- transport⁻ of P ∘ push a on the nose, so transportTransport⁻ closes the i = 1 side). Here the
--- path over P ∘ push a from fun a back to h (g a) is -back: a com from i = 1 to i = 0 through
--- P over rev_f (push a) — the square filling rev's own composition, push a on its i = 0 side,
--- rev (push a) on its m = 1 side, constantly inl (f a) on the other two — capped at fun a, with
--- the coercion filler of fun a as the m = 1 tube. The push clause is then fun's fiber path
--- (reversed) followed by -back; the point clauses and both endpoints are Agda's.
-abbrev k-back {ℓ ℓ' ℓ'' ℓ₁} :
+-- transport (λ i → A → ua (sym_pushout g f) i) inr applied to x is, here, inl (coe 0 1 (_. A) (coe 1 0 (_. A) x)):
+-- the argument is carried back along the constant line by coe 1 0, where Agda's transp gives
+-- transport refl x. So the inner transport_refl x j of Agda's term is the line coe 1 j A x instead
+-- (coe 1 0 A x at j = 0, x at j = 1); the outer one is unchanged.
+abbrev pub lem₁ {ℓ ℓ' ℓ''} :
     {A : Type ℓ}
-    → {B : Type ℓ'} → {C : Type ℓ''} → (n : HLevel) → (f' : C → A) → (g' : C → B)
-    → (iscon : IsConnectedFun {ℓ'', ℓ} n {A = C} {B = A} f')
-    → (P : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g' → TypeOfHLevel {ℓ₁} n)
-    → (h : (b : B) → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inr b))) → (a : C) → (m : 𝕀)
-    → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.push a m)) [
-      | m = 0 ↦ fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a
-      | m = 1 ↦ h (g' a)
-    ]
-k-back {A = A} {B = B} {C = C} n f' g' iscon P h a m =
-    com 1 0
-      (i'. Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (
-        P (
-          rev_f {A = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
-            (λ k'. PushoutBase.push a k') i' m)))
-      (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a)
-      [
-        | m = 0 ↦ _. fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a
-        | m = 1 ↦ i'.
-            coe 0 i'
-              (k'. Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (
-                P (
-                  rev {A = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
-                    (λ k''. PushoutBase.push a k'') k')))
-              (h (g' a))
-      ]
-
-abbrev pub k {ℓ ℓ' ℓ'' ℓ₁} :
-    {A : Type ℓ}
-    → {B : Type ℓ'} → {C : Type ℓ''} → (n : HLevel) → (f' : C → A) → (g' : C → B)
-    → (iscon : IsConnectedFun {ℓ'', ℓ} n {A = C} {B = A} f')
-    → (P : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g' → TypeOfHLevel {ℓ₁} n)
-    → (h : (b : B) → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inr b)))
-    → (d' : Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g')
-    → Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P d')
-k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.inl x) =
-    ((elim-IsEquiv-precompose {ℓ'', ℓ, ℓ₁} {A = C} {B = A} f' n
-          (Q {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h) iscon).equiv_proof
-        (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)).0.0
-      x
-k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.inr x) = h x
-k {A = A} {B = B} {C = C} n f' g' iscon P h (PushoutBase.push a i) =
-    hcom 0 1 (k-back {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h a i) [
-      | i = 0 ↦ k'.
-          rev {A = Typ {ℓ₁, ℓ₁} (IsOfHLevel {ℓ₁} n) (P (PushoutBase.inl (f' a)))}
-            (λ k''.
-              ((elim-IsEquiv-precompose {ℓ'', ℓ, ℓ₁} {A = C} {B = A} f' n
-                    (Q {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)
-                    iscon).equiv_proof
-                  (fun {ℓ, ℓ', ℓ'', ℓ₁} {A = A} {B = B} {C = C} n f' g' iscon P h)).0.1
-                k'' a)
-            k'
-      | i = 1 ↦ _. h (g' a)
-    ]
+    → {B : Type ℓ'} → {C : Type ℓ''} → (n : Nat) → (f' : C → A) → (g' : C → B)
+    → (iscon : IsConnectedFun {ℓ'', ℓ'} n {A = C} {B = B} g')
+    → PathP {(ℓ ⊔ ℓ') ⊔ ℓ''}
+        (λ i.
+          A
+          → ua {(ℓ ⊔ ℓ') ⊔ ℓ''} {A = Pushout {ℓ'', ℓ', ℓ} {A = C} {B = B} {C = A} g' f'}
+              {B = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
+              (sym_pushout {ℓ'', ℓ', ℓ} {A = C} {B = B} {C = A} g' f')
+              i)
+        PushoutBase.inr
+        PushoutBase.inl
+lem₁ {A = A} {B = B} {C = C} n f' g' iscon =
+    to_path_p {(ℓ ⊔ ℓ') ⊔ ℓ''}
+      {A = λ i.
+        A
+        → ua {(ℓ ⊔ ℓ') ⊔ ℓ''} {A = Pushout {ℓ'', ℓ', ℓ} {A = C} {B = B} {C = A} g' f'}
+            {B = Pushout {ℓ'', ℓ, ℓ'} {A = C} {B = A} {C = B} f' g'}
+            (sym_pushout {ℓ'', ℓ', ℓ} {A = C} {B = B} {C = A} g' f') i}
+      {x = PushoutBase.inr} {y = PushoutBase.inl}
+      (λ j x. PushoutBase.inl (transport_refl {ℓ} {A = A} (coe 1 j (_. A) x) j))

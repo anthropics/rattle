@@ -1,589 +1,2018 @@
--- Copyright (c) 2020 Zhouhang Zhou. All rights reserved.
+-- Copyright (c) 2020 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Zhouhang Zhou
+-- Authors: Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Indicator function
+-- # Lifting algebraic data classes along injective/surjective maps
 --
--- In this file, we prove basic results about the indicator of a set.
+-- This file provides definitions that are meant to deal with
+-- situations such as the following:
 --
--- - `Set.indicator s f a` is `f a` if `a ∈ s` and is `𝟘` otherwise.
--- - `Set.mul_indicator s f a` is `f a` if `a ∈ s` and is `𝟙` otherwise.
+-- Suppose that `G` is a group, and `H` is a type endowed with
+-- `One H`, `Mul H`, and `Inv H`.
+-- Suppose furthermore, that `f : G → H` is a surjective map
+-- that respects the multiplication, and the unit elements.
+-- Then `H` satisfies the group axioms.
 --
--- ## Implementation note
+-- The relevant definition in this case is `Surjective.group`.
+-- Dually, there is also `Injective.group`.
+-- And there are versions for (additive) (commutative) semigroups/monoids.
 --
--- In mathematics, an indicator function or a characteristic function is a function used to indicate
--- membership of an element in a set `s`, having the value `𝟙` for all elements of `s` and the value
--- `𝟘` otherwise. But since it is usually used to restrict a function to a certain set `s`, we let
--- the indicator function take the value `f x` for some function `f`, instead of `𝟙`. If the usual
--- indicator function is needed, just set `f` to be the constant function `λ _. 𝟙`.
---
--- ## Tags
--- indicator, characteristic
+-- Note that the `nsmul` and `zsmul` hypotheses in the declarations in this file are declared as
+-- `(x n : _) → f (n • x) ≡ n • f x`, with the binders in a slightly unnatural order.
 
-from mathlib.Algebra.Group.Basic use div-one, eq-add-neg_of_add-eq, eq-mul-inv_of_mul-eq, sub-zero
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌, ◌^ℤ◌, ◌•ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Basic use
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid, div_self', sub_self
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_comm_monoid,
+    CommGroup-to_group, Group, Group-to_div_inv_monoid, Group-to_division_monoid, inv-mul_cancel,
+    neg-add_cancel
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, InvOneClass-to_inv, InvOneClass-to_one, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, div-eq-mul-inv, one-div,
-    sub-eq-add-neg, zero-sub
-from mathlib.Algebra.Group.Hom.Defs use OneHomClass, ZeroHomClass, map-one, map-zero, ◌→*◌, ◌→+◌
+    DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivInvMonoid-to_zpow, DivInvOneMonoid, DivInvOneMonoid-to_div_inv_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid, DivisionCommMonoid-to_comm_monoid,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid, DivisionMonoid-to_div_inv_monoid,
+    DivisionMonoid-to_involutive_inv, InvOneClass, InvOneClass-to_inv, InvOneClass-to_one,
+    InvolutiveInv, InvolutiveInv-to_inv, InvolutiveNeg, InvolutiveNeg-to_neg, NegZeroClass,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid,
+    SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid,
+    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid, SubtractionMonoid-to_involutive_neg, ZPow-to_pow, ZSMul-to_smul,
+    div-eq-mul-inv, inv-eq_of_mul-eq-one_right, inv-inv, inv-one, mul-inv_rev, nat_cast-zsmul,
+    neg-neg, neg-zero, neg_succ-zsmul, sub-eq-add-neg, zero-zsmul, zpow-nat_cast, zpow-neg_succ,
+    zpow-zero
 from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one, MulOneClass, add-zero, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_group, Pi-add_zero_class, Pi-group, Pi-mul_one_class
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-from mathlib.Core.Prelude use DecidableEq, DecidablePred, ◌∘◌, ◌⊆◌
-from mathlib.Core.SimpLemmas use ite_congr
-from mathlib.Data.Set.Defs use
-    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff, Set-has_union, ｛◌｝ˢ
-from mathlib.Data.Set.Insert use Set-decidable_singleton
-from mathlib.Data.Set.Operations use EqOnᵖ, Set-has_compl
-from mathlib.Instances.Parts.Algebra use basics, fields, lattices
-from mathlib.Logic.Function.Defs use ◌on◌
-from mathlib.Logic.Pairwise use Pairwise
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.Order.BooleanAlgebra.Basic use
-    BooleanAlgebra-to_biheyting_algebra, BooleanAlgebra-to_generalized_boolean_algebra
-from mathlib.Order.BooleanAlgebra.Defs use GeneralizedBooleanAlgebra-to_sdiff
-from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
-from mathlib.Order.Heyting.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, BiheytingAlgebra-to_heyting_algebra,
-    CoheytingAlgebra-to_generalized_coheyting_algebra, GeneralizedCoheytingAlgebra-to_lattice,
-    HeytingAlgebra-to_order_bot, sdiff-le
-from mathlib.Order.Notation use ◌ᶜ
-from mathlib.Order.SymmDiff use symm_diff, ◌∆◌
+    AddCancelCommMonoid, AddCancelCommMonoid-to_add_comm_monoid,
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid,
+    AddCancelMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero, AddRightCancelMonoid,
+    AddRightCancelMonoid-to_add_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    AddRightCancelMonoid-to_is_right_cancel_add, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    AddZeroClass-to_add_zero, CancelCommMonoid, CancelCommMonoid-to_comm_monoid,
+    CancelCommMonoid-to_left_cancel_monoid, CancelMonoid, CancelMonoid-to_left_cancel_monoid,
+    CancelMonoid-to_right_cancel_monoid, CommMonoid, CommMonoid-to_comm_semigroup,
+    CommMonoid-to_monoid, LeftCancelMonoid, LeftCancelMonoid-to_left_cancel_semigroup,
+    LeftCancelMonoid-to_monoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_npow,
+    Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass,
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, RightCancelMonoid,
+    RightCancelMonoid-to_is_right_cancel_mul, RightCancelMonoid-to_monoid,
+    RightCancelMonoid-to_right_cancel_semigroup, add-zero, mul-one, one-mul, pow-succ, pow-zero,
+    succ-nsmul, zero-add, zero-nsmul
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma, AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma,
+    AddCommSemigroup-to_add_semigroup, AddLeftCancelSemigroup,
+    AddLeftCancelSemigroup-to_add_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddRightCancelSemigroup, AddRightCancelSemigroup-to_add_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup, AddSemigroup-to_add, CommMagma,
+    CommMagma-to_mul, CommSemigroup, CommSemigroup-to_comm_magma, CommSemigroup-to_semigroup,
+    IsCancelAdd, IsCancelAdd-to_is_left_cancel_add, IsCancelAdd-to_is_right_cancel_add, IsCancelMul,
+    IsCancelMul-to_is_left_cancel_mul, IsCancelMul-to_is_right_cancel_mul, IsLeftCancelAdd,
+    IsLeftCancelMul, IsRightCancelAdd, IsRightCancelMul, LeftCancelSemigroup,
+    LeftCancelSemigroup-to_is_left_cancel_mul, LeftCancelSemigroup-to_semigroup,
+    RightCancelSemigroup, RightCancelSemigroup-to_is_right_cancel_mul,
+    RightCancelSemigroup-to_semigroup, Semigroup, Semigroup-to_mul, add_assoc, add_comm,
+    add_left_cancel, add_right_cancel, mul_assoc, mul_comm, mul_left_cancel, mul_right_cancel
+use mathlib.Algebra.Group.Semigroup.IsCancelAdd
+use mathlib.Algebra.Group.Semigroup.IsCancelMul
+use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
+use mathlib.Algebra.Group.Semigroup.IsLeftCancelMul
+use mathlib.Algebra.Group.Semigroup.IsRightCancelAdd
+use mathlib.Algebra.Group.Semigroup.IsRightCancelMul
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
+use mathlib.Core.Data.Function.LeftInverse
+from mathlib.Core.Prelude use ◌*⟨◌⟩◌, ◌+⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, One, Zero, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, or_elim, or_inl, or_inr,
-    out_eq, out_false, propext, recode, refl, sym, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌,
-    ◌∉◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-neg, map-sub
-mod Disjoint where
-  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff_self_left, sdiff_self_right
-  pub from mathlib.Order.Disjoint.Disjoint use le-bot, mono_left, «unfold»
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-div, map-inv
-mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use
-      mul_single, mul_single_apply, single_apply, single₁
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use add_apply, add_def, mul_apply, mul_def
+    Add, Coded, Div, El, El-encodes, El-mere, Inv, Mul, Neg, One, Pow, SMul, SameCode-refl, Sub,
+    Zero, ap, ap₂, dec, enc, in_all, in_eq, in_refl, law, out_eq, recode, refl, suc, sym, Π_encodes,
+    ℕ, ℕ#, ℤ, →_encodes, ∀ᵖ, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹,
+    ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+pub mod AddRightCancelMonoid where
+  pub from mathlib.Algebra.Group.Monoid.AddRightCancelMonoid use to_is_right_cancel_add
+pub mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod Int where
+  pub from mathlib.Base.Int.Int use neg_succ
+pub mod RightCancelMonoid where
+  pub from mathlib.Algebra.Group.Monoid.RightCancelMonoid use to_is_right_cancel_mul
+pub mod Surjective where
+  pub from mathlib.Logic.Function.Basic.Surjective use forall, forall₂, forall₃
 
-pub mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator-comp_of_zero, indicator-zero, indicator_apply, indicator_apply_eq-zero,
-      indicator_of_mem, indicator_of_not_mem, mul_indicator-comp_of_one, mul_indicator-mul_support,
-      mul_indicator-one, mul_indicator_apply, mul_indicator_apply_eq-one, mul_indicator_congr,
-      mul_indicator_of_mem, mul_indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use
-      mem-inter_iff, mem-union, subset-empty_iff, subset-inter_iff, union-eq_self_of_subset_right
-  pub from mathlib.Data.Set.Insert.Set use
-      mem-singleton_iff, singleton-ne-empty, singleton-subset_iff, subset-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem, piecewise-eq_of_not_mem
-  pub from mathlib.Data.Set.SymmDiff.Set use mem-symm_diff
-  pub from mathlib.Logic.Function.Basic.Set use piecewise
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl, not_mem-compl_iff, sdiff-union_self
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator, mul_indicator
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+pub mod Injective where
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    mod _ ⦃mulM₁ : Mul M₁⦄ ⦃sgM₂ : Semigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) where
+      -- ### Injective
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left, right
+      pub semigroup-mul_assoc : (x y z : M₁) → x * y * z ≐ x * (y * z)
+      unfolding Injectiveᵖ
+      semigroup-mul_assoc x y z =
+          hf
+          ⬝ (x * y * z)
+          ⬝ (x * (y * z))
+          ⬝ (rw (out_eq (mul (x * y) z), out_eq (mul x y), out_eq (mul x (y * z)), out_eq (mul y z),
+                mul_assoc)
+              in_refl)
 
-mod Root where
-  pub from mathlib.Order.Disjoint use Disjoint
+      -- A type endowed with `*` is a semigroup, if it admits an injective map that preserves `*` to
+      -- a semigroup.
+      abbrev pub semigroup : Semigroup M₁
+      semigroup = record { to_mul = mulM₁; mul_assoc' = semigroup-mul_assoc }
 
-  pub mod Disjoint where
-    pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff_self_left
-    pub from mathlib.Order.Disjoint.Disjoint use «unfold»
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃sgM₂ : AddSemigroup M₂⦄ (f : M₁ → M₂) where
+      add_semigroup-map-add_assoc :
+          (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x y z : M₁) → f (x + y + z) ≐ f (x + (y + z))
+      add_semigroup-map-add_assoc add x y z = in_eq (
+          rw (out_eq (add (x + y) z), out_eq (add x y), out_eq (add x (y + z)), out_eq (add y z),
+              add_assoc (f x))
+            refl)
 
-pub mod Set where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub indicator-union-add-inter_apply : ⦃azM : AddZeroClass M⦄ (f : α → M) (s t : Set α) (a : α)
-        → indicator (s ∪ t) f a + indicator (s ∩ t) f a ≡ indicator s f a + indicator t f a
-    indicator-union-add-inter_apply f s t a =
-        by_em (a ∈ s)
-          (λ hs.
-            by_em (a ∈ t)
-              (λ ht. rw (indicator_of_mem ((mem-union a s t).1 (or_inl hs)) f,
-                indicator_of_mem ((mem-inter_iff a s t).1 (hs, ht)) f, indicator_of_mem hs f,
-                indicator_of_mem ht f))
-              λ nt. rw (indicator_of_mem ((mem-union a s t).1 (or_inl hs)) f,
-                indicator_of_not_mem (λ hi. nt ((mem-inter_iff a s t).0 hi).1) f,
-                indicator_of_mem hs f, indicator_of_not_mem nt f))
-          λ ns.
-            by_em (a ∈ t)
-              (λ ht. rw (indicator_of_mem ((mem-union a s t).1 (or_inr ht)) f,
-                indicator_of_not_mem (λ hi. ns ((mem-inter_iff a s t).0 hi).0) f,
-                indicator_of_not_mem ns f, indicator_of_mem ht f, add-zero (f a), zero-add (f a)))
-              λ nt. rw (indicator_of_not_mem (λ hu. or_elim ((mem-union a s t).0 hu) ns nt) f,
-                indicator_of_not_mem (λ hi. ns ((mem-inter_iff a s t).0 hi).0) f,
-                indicator_of_not_mem ns f, indicator_of_not_mem nt f)
+      pub add_semigroup-add_assoc :
+          (hf : Injective f) (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x y z : M₁)
+          → x + y + z ≐ x + (y + z)
+      unfolding Injectiveᵖ
+      add_semigroup-add_assoc hf add = λ x y z. hf ⬝ _ ⬝ _ ⬝ add_semigroup-map-add_assoc add x y z
 
-    pub mul_indicator-union-mul-inter_apply :
-        ⦃moM : MulOneClass M⦄ (f : α → M) (s t : Set α) (a : α)
-        → mul_indicator (s ∪ t) f a * mul_indicator (s ∩ t) f a
-          ≡ mul_indicator s f a * mul_indicator t f a
-    mul_indicator-union-mul-inter_apply f s t a =
-        by_em (a ∈ s)
-          (λ hs.
-            by_em (a ∈ t)
-              (λ ht. rw (mul_indicator_of_mem ((mem-union a s t).1 (or_inl hs)) f,
-                mul_indicator_of_mem ((mem-inter_iff a s t).1 (hs, ht)) f,
-                mul_indicator_of_mem hs f, mul_indicator_of_mem ht f))
-              λ nt. rw (mul_indicator_of_mem ((mem-union a s t).1 (or_inl hs)) f,
-                mul_indicator_of_not_mem (λ h. nt ((mem-inter_iff a s t).0 h).1) f,
-                mul_indicator_of_mem hs f, mul_indicator_of_not_mem nt f))
-          λ ns.
-            by_em (a ∈ t)
-              (λ ht. rw (mul_indicator_of_mem ((mem-union a s t).1 (or_inr ht)) f,
-                mul_indicator_of_not_mem (λ h. ns ((mem-inter_iff a s t).0 h).0) f,
-                mul_indicator_of_not_mem ns f, mul_indicator_of_mem ht f, mul-one, one-mul))
-              λ nt. rw (mul_indicator_of_not_mem (λ h. or_elim ((mem-union a s t).0 h) ns nt) f,
-                mul_indicator_of_not_mem (λ h. ns ((mem-inter_iff a s t).0 h).0) f,
-                mul_indicator_of_not_mem ns f, mul_indicator_of_not_mem nt f)
+      -- A type endowed with `+` is an additive semigroup, if it admits an
+      -- injective map that preserves `+` to an additive semigroup.
+      abbrev pub add_semigroup :
+          (hf : Injective f) (add : (x y : M₁) → f (x + y) ≐ f x + f y) → AddSemigroup M₁
+      add_semigroup hf add = record { to_add = addM₁; add_assoc' = add_semigroup-add_assoc hf add }
 
-    pub mul_indicator-union-mul-inter : ⦃moM : MulOneClass M⦄ (f : α → M) (s t : Set α)
-        → mul_indicator (s ∪ t) f * mul_indicator (s ∩ t) f ≡ mul_indicator s f * mul_indicator t f
-    mul_indicator-union-mul-inter f s t = simp mul_indicator-union-mul-inter_apply
+    mod _ ⦃mulM₁ : Mul M₁⦄ ⦃cmM₂ : CommMagma M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) where
+      pub comm_magma-mul_comm : (x y : M₁) → x * y ≐ y * x
+      unfolding Injectiveᵖ
+      comm_magma-mul_comm x y =
+          hf
+          ⬝ (x * y)
+          ⬝ (y * x)
+          ⬝ (rw (out_eq (mul x y), out_eq (mul y x), mul_comm (f x) (f y)) in_refl)
 
-    pub indicator-union-add-inter : ⦃azM : AddZeroClass M⦄ (f : α → M) (s t : Set α)
-        → indicator (s ∪ t) f + indicator (s ∩ t) f ≡ indicator s f + indicator t f
-    indicator-union-add-inter f s t = simp indicator-union-add-inter_apply
+      -- A type endowed with `*` is a commutative magma, if it admits an injective map that
+      -- preserves `*` to a commutative magma.
+      abbrev pub comm_magma : CommMagma M₁
+      comm_magma = record { to_mul = mulM₁; mul_comm' = comm_magma-mul_comm }
 
-    pub mul_indicator-union_of_not_mem-inter :
-        ⦃moM : MulOneClass M⦄ {s t : Set α} {a : α} (h : a ∉ s ∩ t) (f : α → M)
-        → mul_indicator (s ∪ t) f a ≡ mul_indicator s f a * mul_indicator t f a
-    mul_indicator-union_of_not_mem-inter {s} {t} {a} h f =
-        rw (← mul_indicator-union-mul-inter_apply f s t a, mul_indicator_of_not_mem h f, mul-one)
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃acmM₂ : AddCommMagma M₂⦄ (f : M₁ → M₂) where
+      add_comm_magma-map-add_comm :
+          (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x y : M₁) → f (x + y) ≐ f (y + x)
+      add_comm_magma-map-add_comm add x y =
+          in_eq (rw (out_eq (add x y), out_eq (add y x), add_comm (f x)) refl)
 
-    pub indicator-union_of_not_mem-inter :
-        ⦃azM : AddZeroClass M⦄ {s t : Set α} {a : α} (h : a ∉ s ∩ t) (f : α → M)
-        → indicator (s ∪ t) f a ≡ indicator s f a + indicator t f a
-    indicator-union_of_not_mem-inter {s} {t} {a} h f =
-        rw (indicator_of_not_mem h f, add-zero (indicator (s ∪ t) f a)) at
-          (indicator-union-add-inter_apply f s t a)
+      pub add_comm_magma-add_comm :
+          (hf : Injective f) (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x y : M₁) → x + y ≐ y + x
+      unfolding Injectiveᵖ
+      add_comm_magma-add_comm hf add = λ x y. hf ⬝ _ ⬝ _ ⬝ add_comm_magma-map-add_comm add x y
 
-    pub mul_indicator-union_of_Disjoint :
-        ⦃moM : MulOneClass M⦄ {s t : Set α} (h : Root.Disjoint s t) (f : α → M)
-        → mul_indicator (s ∪ t) f ≡ λ a. mul_indicator s f a * mul_indicator t f a
-    unfolding Subsetᵖ Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mul_indicator-union_of_Disjoint h f = fun_ext λ a.
-        mul_indicator-union_of_not_mem-inter
-          (λ ha. out_false (mathlib.Order.Disjoint.Disjoint.le-bot h ⬝ a ⬝ ha)) f
+      -- A type endowed with `+` is an additive commutative magma, if it admits an injective map
+      -- that preserves `+` to an additive commutative magma.
+      abbrev pub add_comm_magma :
+          (hf : Injective f) (add : (x y : M₁) → f (x + y) ≐ f x + f y) → AddCommMagma M₁
+      add_comm_magma hf add = record { to_add = addM₁; add_comm' = add_comm_magma-add_comm hf add }
 
-    pub indicator-union_of_Disjoint :
-        ⦃azM : AddZeroClass M⦄ {s t : Set α} (h : Root.Disjoint s t) (f : α → M)
-        → indicator (s ∪ t) f ≡ λ a. indicator s f a + indicator t f a
-    indicator-union_of_Disjoint {s} {t} h f = fun_ext λ x.
-        indicator-union_of_not_mem-inter
-          (λ hx.
-            Set.Disjoint.left.0 h x ((mem-inter_iff x s t).0 hx).0 ((mem-inter_iff x s t).0 hx).1)
-          f
-
-    pub mul_indicator-symm_diff : ⦃moM : MulOneClass M⦄ (s t : Set α) (f : α → M)
-        → mul_indicator (s ∆ t) f ≡ mul_indicator (s ∖ t) f * mul_indicator (t ∖ s) f
-    unfolding symm_diff
-    mul_indicator-symm_diff s t f =
-        mul_indicator-union_of_Disjoint
-          (mathlib.Order.Disjoint.Disjoint.mono_left sdiff-le
-            mathlib.Order.BooleanAlgebra.Basic.Disjoint.sdiff_self_right)
-          f
-
-    pub indicator-symm_diff : ⦃azM : AddZeroClass M⦄ (s t : Set α) (f : α → M)
-        → indicator (s ∆ t) f ≡ indicator (s ∖ t) f + indicator (t ∖ s) f
-    unfolding symm_diff
-    indicator-symm_diff s t f =
-        indicator-union_of_Disjoint
-          (mathlib.Order.Disjoint.Disjoint.mono_left sdiff-le
-            mathlib.Order.BooleanAlgebra.Basic.Disjoint.sdiff_self_right)
-          f
-
-    pub mul_indicator-mul : ⦃moM : MulOneClass M⦄ (s : Set α) (f g : α → M)
-        → mul_indicator s (λ a. f a * g a) ≡ λ a. mul_indicator s f a * mul_indicator s g a
-    unfolding mul_indicator
-    mul_indicator-mul s f g = fun_ext λ x.
-        by_em (El (x ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h, ite-eq_left h) refl)
-          λ n. rw (ite-eq_right n, ite-eq_right n, ite-eq_right n, mul-one) refl
-
-    pub indicator-add : ⦃azM : AddZeroClass M⦄ (s : Set α) (f g : α → M)
-        → indicator s (λ a. f a + g a) ≡ λ a. indicator s f a + indicator s g a
-    indicator-add s f g = fun_ext λ x.
-        by_em (x ∈ s)
-          (λ hs.
-            rw (indicator_of_mem hs λ a. f a + g a, indicator_of_mem hs f, indicator_of_mem hs g))
-          λ ns. rw (indicator_of_not_mem ns λ a. f a + g a, indicator_of_not_mem ns f,
-            indicator_of_not_mem ns g, add-zero 𝟘)
-
-    pub mul_indicator-mul' : ⦃moM : MulOneClass M⦄ (s : Set α) (f g : α → M)
-        → mul_indicator s (f * g) ≡ mul_indicator s f * mul_indicator s g
-    mul_indicator-mul' s f g = mul_indicator-mul _ _ _
-
-    pub indicator-add' : ⦃azM : AddZeroClass M⦄ (s : Set α) (f g : α → M)
-        → indicator s (f + g) ≡ indicator s f + indicator s g
-    indicator-add' s f g = indicator-add _ _ _
-
-    pub indicator-compl-add_self_apply : ⦃azM : AddZeroClass M⦄ (s : Set α) (f : α → M) (a : α)
-        → indicator (s ᶜ) f a + indicator s f a ≡ f a
-    indicator-compl-add_self_apply s f a =
-        by_em (a ∈ s)
-          (λ hs. rw (indicator_of_not_mem (λ h. (mem-compl_iff s a).0 h hs) f,
-            indicator_of_mem hs f, zero-add (f a)))
-          λ ns. rw (indicator_of_mem ((mem-compl_iff s a).1 ns) f, indicator_of_not_mem ns f,
-            add-zero (f a))
-
-    pub mul_indicator-compl-mul_self_apply : ⦃moM : MulOneClass M⦄ (s : Set α) (f : α → M) (a : α)
-        → mul_indicator (s ᶜ) f a * mul_indicator s f a ≡ f a
-    mul_indicator-compl-mul_self_apply s f a =
-        by_em (a ∈ s)
-          (λ h. rw (mul_indicator_of_not_mem (λ c. (mem-compl_iff s a).0 c h) f,
-            mul_indicator_of_mem h f, one-mul (f a)))
-          λ n. rw (mul_indicator_of_mem ((mem-compl_iff s a).1 n) f, mul_indicator_of_not_mem n f,
-            mul-one (f a))
-
-    pub mul_indicator-compl-mul_self : ⦃moM : MulOneClass M⦄ (s : Set α) (f : α → M)
-        → mul_indicator (s ᶜ) f * mul_indicator s f ≡ f
-    mul_indicator-compl-mul_self s f = simp mul_indicator-compl-mul_self_apply
-
-    pub indicator-compl-add_self :
-        ⦃azM : AddZeroClass M⦄ (s : Set α) (f : α → M) → indicator (s ᶜ) f + indicator s f ≡ f
-    indicator-compl-add_self s f = fun_ext λ x.
-        rw (Pi.add_apply (indicator (s ᶜ) f) (indicator s f) x)
-          (indicator-compl-add_self_apply s f x)
-
-    pub mul_indicator_self_mul-compl_apply : ⦃moM : MulOneClass M⦄ (s : Set α) (f : α → M) (a : α)
-        → mul_indicator s f a * mul_indicator (s ᶜ) f a ≡ f a
-    mul_indicator_self_mul-compl_apply s f a =
-        by_em (a ∈ s)
-          (λ ha. rw (mul_indicator_of_mem ha f,
-            mul_indicator_of_not_mem (λ hc. (mem-compl_iff s a).0 hc ha) f, mul-one))
-          λ ha. rw (mul_indicator_of_not_mem ha f,
-            mul_indicator_of_mem ((mem-compl_iff s a).1 ha) f, one-mul)
-
-    pub indicator_self_add-compl_apply : ⦃azM : AddZeroClass M⦄ (s : Set α) (f : α → M) (a : α)
-        → indicator s f a + indicator (s ᶜ) f a ≡ f a
-    indicator_self_add-compl_apply s f a =
-        by_em (a ∈ s)
-          (λ hs. rw (indicator_of_not_mem (λ h. (mem-compl_iff s a).0 h hs) f,
-            indicator_of_mem hs f, add-zero (f a)))
-          λ ns. rw (indicator_of_mem ((mem-compl_iff s a).1 ns) f, indicator_of_not_mem ns f,
-            zero-add (f a))
-
-    pub mul_indicator_self_mul-compl : ⦃moM : MulOneClass M⦄ (s : Set α) (f : α → M)
-        → mul_indicator s f * mul_indicator (s ᶜ) f ≡ f
-    mul_indicator_self_mul-compl s f = simp mul_indicator_self_mul-compl_apply
-
-    pub indicator_self_add-compl :
-        ⦃azM : AddZeroClass M⦄ (s : Set α) (f : α → M) → indicator s f + indicator (s ᶜ) f ≡ f
-    indicator_self_add-compl s f = fun_ext (indicator_self_add-compl_apply s f)
-
-    pub mul_indicator-mul-eq_left :
-        ⦃moM : MulOneClass M⦄ {f g : α → M}
-        (h : Root.Disjoint (Function.mul_support f) (Function.mul_support g))
-        → mul_indicator (Function.mul_support f) (f * g) ≡ f
-    unfolding EqOnᵖ
-    mul_indicator-mul-eq_left {f} {g} h =
-        mul_indicator_congr (
-          in_all₂ λ x hx. in_eq (
-            rw (Pi.mul_apply f g x, Function.not_mem-mul_support.0 (Set.Disjoint.left.0 h x hx),
-                mul-one)
-              refl))
-        ∙ mul_indicator-mul_support
-
-    pub indicator-add-eq_left :
-        ⦃azM : AddZeroClass M⦄ {f g : α → M}
-        (h : Root.Disjoint (Function.support f) (Function.support g))
-        → indicator (Function.support f) (f + g) ≡ f
-    indicator-add-eq_left {f} {g} h = fun_ext λ x.
-        by_em (x ∈ Function.support f)
-          (λ hx. rw (indicator_of_mem hx (f + g), Pi.add_apply f g x,
-            Function.not_mem-support.0 (Set.Disjoint.left.0 h x hx), add-zero (f x)))
-          λ nx. rw (indicator_of_not_mem nx (f + g), Function.not_mem-support.0 nx)
-
-    pub indicator-add-eq_right :
-        ⦃azM : AddZeroClass M⦄ {f g : α → M}
-        (h : Root.Disjoint (Function.support f) (Function.support g))
-        → indicator (Function.support g) (f + g) ≡ g
-    indicator-add-eq_right {f} {g} h = fun_ext λ x.
-        by_em (x ∈ Function.support g)
-          (λ hx. rw (indicator_of_mem hx (f + g), Pi.add_apply f g x,
-            Function.not_mem-support.0 (Set.Disjoint.right.0 h x hx), zero-add (g x)))
-          λ nx. rw (indicator_of_not_mem nx (f + g), Function.not_mem-support.0 nx)
-
-    pub mul_indicator-mul-eq_right :
-        ⦃moM : MulOneClass M⦄ {f g : α → M}
-        (h : Root.Disjoint (Function.mul_support f) (Function.mul_support g))
-        → mul_indicator (Function.mul_support g) (f * g) ≡ g
-    unfolding EqOnᵖ
-    mul_indicator-mul-eq_right {f} {g} h =
-        mul_indicator_congr (
-          in_all₂ λ x hx. in_eq (
-            rw (Pi.mul_apply f g x, Function.not_mem-mul_support.0 (Set.Disjoint.right.0 h x hx),
-                one-mul)
-              refl))
-        ∙ mul_indicator-mul_support
-
-    pub mul_indicator-mul-compl-eq-piecewise :
-        ⦃moM : MulOneClass M⦄ {s : Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (f g : α → M)
-        → mul_indicator s f * mul_indicator (s ᶜ) g ≡ piecewise s f g
-    mul_indicator-mul-compl-eq-piecewise {s} f g = fun_ext λ x.
-        by_em (x ∈ s)
-          (λ h.
-            rw (piecewise-eq_of_mem s f g h, Pi.mul_apply, mul_indicator_of_mem h,
-                mul_indicator_of_not_mem (not_mem-compl_iff.1 h), mul-one)
-              refl)
-          λ h.
-            rw (piecewise-eq_of_not_mem s f g h, Pi.mul_apply, mul_indicator_of_not_mem h,
-                mul_indicator_of_mem (mem-compl h), one-mul)
-              refl
-
-    pub indicator-add-compl-eq-piecewise :
-        ⦃azM : AddZeroClass M⦄ {s : Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (f g : α → M)
-        → indicator s f + indicator (s ᶜ) g ≡ piecewise s f g
-    indicator-add-compl-eq-piecewise {s} f g = fun_ext λ x.
-        by_em (x ∈ s)
-          (λ h.
-            rw (piecewise-eq_of_mem s f g h, Pi.add_apply, indicator_of_mem h,
-                indicator_of_not_mem (not_mem-compl_iff.1 h), add-zero)
-              refl)
-          λ h.
-            rw (piecewise-eq_of_not_mem s f g h, Pi.add_apply, indicator_of_not_mem h,
-                indicator_of_mem (mem-compl h), zero-add)
-              refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ (M : Type κ) ⦃cM : Coded M⦄ where
-    -- `Set.mul_indicator` as a `MonoidHom`.
-    unfoldable pub mul_indicator_hom : ⦃moM : MulOneClass M⦄ (s : Set α) → (α → M) →* (α → M)
-    mul_indicator_hom s = record {
-      to_one_hom = record { to_fun = mul_indicator s; map_one'' = in_eq (mul_indicator-one M s) };
-      map_mul'' = recode (mul_indicator-mul {M = M} s);
+    -- A type endowed with `*` is a commutative semigroup, if it admits an injective map that
+    -- preserves `*` to a commutative semigroup.
+    abbrev pub comm_semigroup :
+        ⦃mulM₁ : Mul M₁⦄ ⦃sgM₂ : CommSemigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        → CommSemigroup M₁
+    comm_semigroup f hf mul = record {
+      to_semigroup = semigroup f hf mul;
+      mul_comm' = (comm_magma f hf mul).mul_comm';
     }
 
-    -- `Set.indicator` as an `AddMonoidHom`.
-    unfoldable pub indicator_hom : ⦃azM : AddZeroClass M⦄ (s : Set α) → (α → M) →+ (α → M)
-    indicator_hom s = record {
-      to_zero_hom = record { to_fun = indicator s; map_zero'' = in_eq (indicator-zero M s) };
-      map_add'' = recode (indicator-add {M = M} s);
+    -- A type endowed with `+` is an additive commutative semigroup,if it admits
+    -- an injective map that preserves `+` to an additive commutative semigroup.
+    abbrev pub add_comm_semigroup :
+        ⦃addM₁ : Add M₁⦄ ⦃sgM₂ : AddCommSemigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        → AddCommSemigroup M₁
+    add_comm_semigroup f hf add = record {
+      to_add_semigroup = add_semigroup f hf add;
+      add_comm' = (add_comm_magma f hf add).add_comm';
     }
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ where
-    pub mul_indicator-inv' :
-        ⦃gG : Group G⦄ (s : Set α) (f : α → G) → mul_indicator s (f ⁻¹) ≡ (mul_indicator s f) ⁻¹
-    unfolding DFunLike.coe mul_indicator_hom mul_indicator
-    mul_indicator-inv' s f = MonoidHom.map-inv (mul_indicator_hom G s) f
+  mod _ {ℓ κ} {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    -- A type has left-cancellative multiplication, if it admits an injective map that
+    -- preserves `*` to another type with left-cancellative multiplication.
+    pub is_left_cancel_mul :
+        ⦃mulM₁ : Mul M₁⦄ ⦃mulM₂ : Mul M₂⦄ ⦃lcmM₂ : IsLeftCancelMul M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (mul : (x y : M₁) → f (x * y) ≡ f x * f y)
+        → IsLeftCancelMul M₁
+    unfolding Injectiveᵖ
+    is_left_cancel_mul f hf mul = IsLeftCancelMul.mk (dec (in_all λ a. enc (h a)))
+      where
+        h : (a b c : M₁) → a * b ≡ a * c → b ≡ c
+        h a b c e = Injective.unfold hf b c (mul_left_cancel (sym (mul a b) ∙ ap f e ∙ mul a c))
 
-    pub indicator-neg' :
-        ⦃gG : AddGroup G⦄ (s : Set α) (f : α → G) → indicator s (- f) ≡ - indicator s f
-    unfolding DFunLike.coe indicator_hom indicator
-    indicator-neg' s f = AddMonoidHom.map-neg (indicator_hom G s) f
+    -- A type has left-cancellative addition, if it admits an injective map that
+    -- preserves `+` to another type with left-cancellative addition.
+    pub is_left_cancel_add :
+        ⦃addM₁ : Add M₁⦄ ⦃addM₂ : Add M₂⦄ ⦃lcaM₂ : IsLeftCancelAdd M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (add : (x y : M₁) → f (x + y) ≡ f x + f y)
+        → IsLeftCancelAdd M₁
+    unfolding Injectiveᵖ
+    is_left_cancel_add f hf add = IsLeftCancelAdd.mk (dec (in_all λ a. enc (h a)))
+      where
+        h : (a b c : M₁) → a + b ≡ a + c → b ≡ c
+        h a b c e = Injective.unfold hf b c (add_left_cancel (sym (add a b) ∙ ap f e ∙ add a c))
 
-    pub mul_indicator-inv : ⦃gG : Group G⦄ (s : Set α) (f : α → G)
-        → mul_indicator s (λ a. (f a) ⁻¹) ≡ λ a. (mul_indicator s f a) ⁻¹
-    mul_indicator-inv s f = mul_indicator-inv' _ _
+    -- A type has right-cancellative multiplication, if it admits an injective map that
+    -- preserves `*` to another type with right-cancellative multiplication.
+    pub is_right_cancel_mul :
+        ⦃mulM₁ : Mul M₁⦄ ⦃mulM₂ : Mul M₂⦄ ⦃rcmM₂ : IsRightCancelMul M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (mul : (x y : M₁) → f (x * y) ≡ f x * f y)
+        → IsRightCancelMul M₁
+    unfolding Injectiveᵖ
+    is_right_cancel_mul f hf mul = IsRightCancelMul.mk (dec (in_all λ a. enc (h a)))
+      where
+        h : (a b c : M₁) → b * a ≡ c * a → b ≡ c
+        h a b c e = Injective.unfold hf b c (mul_right_cancel (sym (mul b a) ∙ ap f e ∙ mul c a))
 
-    pub indicator-neg : ⦃gG : AddGroup G⦄ (s : Set α) (f : α → G)
-        → indicator s (λ a. - f a) ≡ λ a. - indicator s f a
-    indicator-neg s f = indicator-neg' _ _
+    -- A type has right-cancellative addition, if it admits an injective map that
+    -- preserves `+` to another type with right-cancellative addition.
+    pub is_right_cancel_add :
+        ⦃addM₁ : Add M₁⦄ ⦃addM₂ : Add M₂⦄ ⦃rcaM₂ : IsRightCancelAdd M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (add : (x y : M₁) → f (x + y) ≡ f x + f y)
+        → IsRightCancelAdd M₁
+    unfolding Injectiveᵖ
+    is_right_cancel_add f hf add = IsRightCancelAdd.mk (dec (in_all λ a. enc (h a)))
+      where
+        h : (a b c : M₁) → b + a ≡ c + a → b ≡ c
+        h a b c e = Injective.unfold hf b c (add_right_cancel (sym (add b a) ∙ ap f e ∙ add c a))
 
-    pub mul_indicator-div : ⦃gG : Group G⦄ (s : Set α) (f g : α → G)
-        → mul_indicator s (λ a. f a / g a) ≡ λ a. mul_indicator s f a / mul_indicator s g a
-    unfolding DFunLike.coe mul_indicator_hom
-    mul_indicator-div s f g = MonoidHom.map-div (mul_indicator_hom G s) f g
+    -- A type has cancellative multiplication, if it admits an injective map that
+    -- preserves `*` to another type with cancellative multiplication.
+    pub is_cancel_mul :
+        ⦃mulM₁ : Mul M₁⦄ ⦃mulM₂ : Mul M₂⦄ ⦃cmM₂ : IsCancelMul M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (mul : (x y : M₁) → f (x * y) ≡ f x * f y)
+        → IsCancelMul M₁
+    is_cancel_mul f hf mul =
+        IsCancelMul.mk ⦃to_is_left_cancel_mul = is_left_cancel_mul f hf mul⦄
+          ⦃to_is_right_cancel_mul = is_right_cancel_mul f hf mul⦄
 
-    pub indicator-sub : ⦃gG : AddGroup G⦄ (s : Set α) (f g : α → G)
-        → indicator s (λ a. f a - g a) ≡ λ a. indicator s f a - indicator s g a
-    unfolding DFunLike.coe indicator_hom
-    indicator-sub s f g = AddMonoidHom.map-sub (indicator_hom G s) f g
+    -- A type has cancellative addition, if it admits an injective map that
+    -- preserves `+` to another type with cancellative addition.
+    pub is_cancel_add :
+        ⦃addM₁ : Add M₁⦄ ⦃addM₂ : Add M₂⦄ ⦃caM₂ : IsCancelAdd M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (add : (x y : M₁) → f (x + y) ≡ f x + f y)
+        → IsCancelAdd M₁
+    is_cancel_add f hf add =
+        IsCancelAdd.mk ⦃to_is_left_cancel_add = is_left_cancel_add f hf add⦄
+          ⦃to_is_right_cancel_add = is_right_cancel_add f hf add⦄
 
-    pub indicator-sub' : ⦃gG : AddGroup G⦄ (s : Set α) (f g : α → G)
-        → indicator s (f - g) ≡ indicator s f - indicator s g
-    indicator-sub' s f g = indicator-sub _ _ _
+    -- A type endowed with `*` is a left cancel semigroup, if it admits an injective map that
+    -- preserves `*` to a left cancel semigroup.
+    abbrev pub left_cancel_semigroup :
+        ⦃mulM₁ : Mul M₁⦄ ⦃sgM₂ : LeftCancelSemigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        → LeftCancelSemigroup M₁
+    left_cancel_semigroup f hf mul = record {
+      to_semigroup = semigroup f hf mul;
+      to_is_left_cancel_mul = unfold law in is_left_cancel_mul f hf (recode mul);
+    }
 
-    pub mul_indicator-div' : ⦃gG : Group G⦄ (s : Set α) (f g : α → G)
-        → mul_indicator s (f / g) ≡ mul_indicator s f / mul_indicator s g
-    mul_indicator-div' s f g = mul_indicator-div _ _ _
+    -- A type endowed with `+` is an additive left cancel semigroup, if it admits an
+    -- injective map that preserves `+` to an additive left cancel semigroup.
+    abbrev pub add_left_cancel_semigroup :
+        ⦃addM₁ : Add M₁⦄ ⦃sgM₂ : AddLeftCancelSemigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        → AddLeftCancelSemigroup M₁
+    add_left_cancel_semigroup f hf add = record {
+      to_add_semigroup = add_semigroup f hf add;
+      to_is_left_cancel_add = unfold law in is_left_cancel_add f hf (recode add);
+    }
 
-    pub mul_indicator-compl :
-        ⦃gG : Group G⦄ (s : Set α) (f : α → G) → mul_indicator (s ᶜ) f ≡ f * (mul_indicator s f) ⁻¹
-    mul_indicator-compl s f = eq-mul-inv_of_mul-eq (mul_indicator-compl-mul_self s f)
+    -- A type endowed with `*` is a right cancel semigroup, if it admits an injective map that
+    -- preserves `*` to a right cancel semigroup.
+    abbrev pub right_cancel_semigroup :
+        ⦃mulM₁ : Mul M₁⦄ ⦃sgM₂ : RightCancelSemigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        → RightCancelSemigroup M₁
+    right_cancel_semigroup f hf mul = record {
+      to_semigroup = semigroup f hf mul;
+      to_is_right_cancel_mul = unfold law in is_right_cancel_mul f hf (recode mul);
+    }
 
-    pub indicator-compl' :
-        ⦃gG : AddGroup G⦄ (s : Set α) (f : α → G) → indicator (s ᶜ) f ≡ f + - indicator s f
-    indicator-compl' s f = eq-add-neg_of_add-eq (indicator-compl-add_self s f)
+    -- A type endowed with `+` is an additive right
+    -- cancel semigroup, if it admits an injective map that preserves `+` to an additive right
+    -- cancel semigroup.
+    abbrev pub add_right_cancel_semigroup :
+        ⦃addM₁ : Add M₁⦄ ⦃sgM₂ : AddRightCancelSemigroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        → AddRightCancelSemigroup M₁
+    add_right_cancel_semigroup f hf add = record {
+      to_add_semigroup = add_semigroup f hf add;
+      to_is_right_cancel_add = unfold law in is_right_cancel_add f hf (recode add);
+    }
 
-    pub indicator-compl :
-        ⦃gG : AddGroup G⦄ (s : Set α) (f : α → G) → indicator (s ᶜ) f ≡ f - indicator s f
-    indicator-compl s f = simp (indicator-compl', sub-eq-add-neg {G = G})
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    mod _ ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃moM₂ : MulOneClass M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y) where
+      pub mul_one_class-one-mul : (x : M₁) → 𝟙 * x ≐ x
+      unfolding Injectiveᵖ
+      mul_one_class-one-mul x =
+          hf ⬝ (𝟙 * x) ⬝ x ⬝ (rw (out_eq (mul 𝟙 x), out_eq one, one-mul) in_refl)
 
-    pub mul_indicator-compl' :
-        ⦃gG : Group G⦄ (s : Set α) (f : α → G) → mul_indicator (s ᶜ) f ≡ f / mul_indicator s f
-    mul_indicator-compl' s f = simp (mul_indicator-compl, div-eq-mul-inv {G = G})
+      pub mul_one_class-mul-one : (x : M₁) → x * 𝟙 ≐ x
+      unfolding Injectiveᵖ
+      mul_one_class-mul-one x =
+          hf ⬝ (x * 𝟙) ⬝ x ⬝ (rw (out_eq (mul x 𝟙), out_eq one, mul-one) in_refl)
 
-    pub mul_indicator-sdiff : ⦃gG : Group G⦄ {s t : Set α} (h : s ⊆ t) (f : α → G)
-        → mul_indicator (t ∖ s) f ≡ mul_indicator t f * (mul_indicator s f) ⁻¹
-    mul_indicator-sdiff h f = eq-mul-inv_of_mul-eq (
-        rw (Pi.mul_def, ← mul_indicator-union_of_Disjoint Root.Disjoint.sdiff_self_left f,
-          sdiff-union_self, union-eq_self_of_subset_right h))
+      -- A type endowed with `𝟙` and `*` is a `MulOneClass`, if it admits an injective map that
+      -- preserves `𝟙` and `*` to a `MulOneClass`.
+      abbrev pub mul_one_class : MulOneClass M₁
+      mul_one_class = record {
+        to_one = oneM₁;
+        to_mul = mulM₁;
+        one_mul' = mul_one_class-one-mul;
+        mul_one' = mul_one_class-mul-one;
+      }
 
-    pub indicator-sdiff' : ⦃gG : AddGroup G⦄ {s t : Set α} (h : s ⊆ t) (f : α → G)
-        → indicator (t ∖ s) f ≡ indicator t f + - indicator s f
-    indicator-sdiff' {s} {t} h f = eq-add-neg_of_add-eq (
-        rw (Pi.add_def (indicator (t ∖ s) f) (indicator s f),
-          ← indicator-union_of_Disjoint Root.Disjoint.sdiff_self_left f, sdiff-union_self,
-          union-eq_self_of_subset_right h))
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃azM₂ : AddZeroClass M₂⦄ (f : M₁ → M₂) where
+      add_zero_class-map-zero-add :
+          (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x : M₁) → f (𝟘 + x) ≐ f x
+      add_zero_class-map-zero-add zero' add x =
+          in_eq (rw (out_eq (add 𝟘 x), out_eq zero', zero-add (f x)) refl)
 
-    pub mul_indicator-sdiff' : ⦃gG : Group G⦄ {s t : Set α} (h : s ⊆ t) (f : α → G)
-        → mul_indicator (t ∖ s) f ≡ mul_indicator t f / mul_indicator s f
-    mul_indicator-sdiff' h f = rw (mul_indicator-sdiff h f) (fun_ext λ x. sym (div-eq-mul-inv _ _))
+      pub add_zero_class-zero-add :
+          (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x : M₁)
+          → 𝟘 + x ≐ x
+      unfolding Injectiveᵖ
+      add_zero_class-zero-add hf zero' add =
+          λ x. hf ⬝ _ ⬝ _ ⬝ add_zero_class-map-zero-add zero' add x
 
-    pub indicator-sdiff : ⦃gG : AddGroup G⦄ {s t : Set α} (h : s ⊆ t) (f : α → G)
-        → indicator (t ∖ s) f ≡ indicator t f - indicator s f
-    indicator-sdiff {s} {t} h f =
-        rw (sub-eq-add-neg (indicator t f) (indicator s f)) (indicator-sdiff' h f)
+      add_zero_class-map-add-zero :
+          (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x : M₁) → f (x + 𝟘) ≐ f x
+      add_zero_class-map-add-zero zero' add x =
+          in_eq (out_eq (add x 𝟘) ∙ ap (λ z. f x + z) (out_eq zero') ∙ add-zero (f x))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub apply_indicator-symm_diff {μ} :
-        {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {g : G → β} (hg : (x : G) → g (- x) ≡ g x)
-        (s t : Set α) (f : α → G) (x : α)
-        → g (indicator (s ∆ t) f x) ≡ g (indicator s f x - indicator t f x)
-    apply_indicator-symm_diff hg s t f x =
-        by_em (x ∈ s)
-          (λ hs.
-            by_em (x ∈ t)
-              (λ ht.
-                let m : x ∉ s ∆ t = λ h. or_elim (mem-symm_diff.0 h) (λ p. p.1 ht) λ p. p.1 hs in
-                rw (indicator_of_not_mem m f, indicator_of_mem hs f, indicator_of_mem ht f,
-                  sub_self (f x)))
-              λ nt.
-                let m : x ∈ s ∆ t = mem-symm_diff.1 (or_inl (hs, nt)) in
-                rw (indicator_of_mem m f, indicator_of_mem hs f, indicator_of_not_mem nt f,
-                  sub-zero (f x)))
-          λ ns.
-            by_em (x ∈ t)
-              (λ ht.
-                let m : x ∈ s ∆ t = mem-symm_diff.1 (or_inr (ht, ns)) in
-                rw (indicator_of_mem m f, indicator_of_not_mem ns f, indicator_of_mem ht f,
-                  zero-sub (f x), hg (f x)))
-              λ nt.
-                let m : x ∉ s ∆ t = λ h. or_elim (mem-symm_diff.0 h) (λ p. ns p.0) λ p. nt p.0 in
-                rw (indicator_of_not_mem m f, indicator_of_not_mem ns f, indicator_of_not_mem nt f,
-                  sub_self 𝟘)
+      pub add_zero_class-add-zero :
+          (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y) (x : M₁)
+          → x + 𝟘 ≐ x
+      unfolding Injectiveᵖ
+      add_zero_class-add-zero hf zero' add =
+          λ x. hf ⬝ _ ⬝ _ ⬝ add_zero_class-map-add-zero zero' add x
 
-    pub apply_mul_indicator-symm_diff {μ} :
-        {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {g : G → β} (hg : (x : G) → g (x ⁻¹) ≡ g x)
-        (s t : Set α) (f : α → G) (x : α)
-        → g (mul_indicator (s ∆ t) f x) ≡ g (mul_indicator s f x / mul_indicator t f x)
-    apply_mul_indicator-symm_diff hg s t f x =
-        by_em (x ∈ s)
-          (λ hs.
-            by_em (x ∈ t)
-              (λ ht.
-                rw
-                  (mul_indicator_of_not_mem
-                      (λ m. or_elim (mem-symm_diff.0 m) (λ q. q.1 ht) λ q. q.1 hs) f,
-                    mul_indicator_of_mem hs f, mul_indicator_of_mem ht f, div_self' (f x)))
-              λ ht. rw (mul_indicator_of_mem (mem-symm_diff.1 (or_inl (hs, ht))) f,
-                mul_indicator_of_mem hs f, mul_indicator_of_not_mem ht f, div-one (f x)))
-          λ hs.
-            by_em (x ∈ t)
-              (λ ht. rw (mul_indicator_of_mem (mem-symm_diff.1 (or_inr (ht, hs))) f,
-                mul_indicator_of_not_mem hs f, mul_indicator_of_mem ht f, one-div (f x), hg (f x)))
-              λ ht.
-                rw
-                  (mul_indicator_of_not_mem
-                      (λ m. or_elim (mem-symm_diff.0 m) (λ q. hs q.0) λ q. ht q.0) f,
-                    mul_indicator_of_not_mem hs f, mul_indicator_of_not_mem ht f, div-one 𝟙)
+      -- A type endowed with `𝟘` and `+` is an `AddZeroClass`, if it admits an
+      -- injective map that preserves `𝟘` and `+` to an `AddZeroClass`.
+      abbrev pub add_zero_class :
+          (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+          → AddZeroClass M₁
+      add_zero_class hf zero' add = record {
+        to_zero = zeroM₁;
+        to_add = addM₁;
+        zero_add' = add_zero_class-zero-add hf zero' add;
+        add_zero' = add_zero_class-add-zero hf zero' add;
+      }
 
-    pub support-subset_subsingleton_of_Disjoint_on_support {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃zeroβ : Zero β⦄ {s : γ → Set α} (f : α → β)
-        (hs : Pairwise (Disjointᵖ on λ j. s j ∩ Function.support f)) (i : α) (j : γ) (hj : i ∈ s j)
-        → Function.support (λ d. indicator (s d) f i) ⊆ ｛ j ｝ˢ
-    support-subset_subsingleton_of_Disjoint_on_support {s} f hs i j hj =
-        subset-singleton_iff.1 λ y hy.
-          let hy' : indicator (s y) f i ≢ 𝟘 = Function.mem-support.0 hy in
-          let hf : i ∈ Function.support f =
-            Function.mem-support.1 λ e. hy' (indicator_apply_eq-zero.1 λ _. e) in
-          dec (
-            Classical.by_contradiction λ ne.
-              by_em (i ∈ s y)
-                (λ hiy. singleton-ne-empty i (
-                  subset-empty_iff.0 (
-                    Root.Disjoint.unfold (Pairwise.unfold hs y j λ e. ne (enc e)) _
-                      (subset-inter_iff.1 (singleton-subset_iff.1 hiy, singleton-subset_iff.1 hf))
-                      (subset-inter_iff.1 (singleton-subset_iff.1 hj, singleton-subset_iff.1 hf)))))
-                λ n. hy' (indicator_apply_eq-zero.1 λ h. absurd (n h)))
+    mod _ ⦃mulM₁ : Mul M₁⦄ where
+      pub monoid-npow-zero :
+          ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : Monoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+          (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+          (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (x : M₁)
+          → x ^ₙ 0 ≐ 𝟙
+      unfolding Injectiveᵖ
+      monoid-npow-zero f hf one mul npow x =
+          hf ⬝ (x ^ₙ 0) ⬝ 𝟙 ⬝ (rw (out_eq (npow x 0), out_eq one, pow-zero) in_refl)
 
-    pub mul_support-subset_subsingleton_of_Disjoint_on_mul_support {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oneβ : One β⦄ {s : γ → Set α} (f : α → β)
-        (hs : Pairwise (Disjointᵖ on λ j. s j ∩ Function.mul_support f)) (i : α) (j : γ)
-        (hj : i ∈ s j)
-        → Function.mul_support (λ d. mul_indicator (s d) f i) ⊆ ｛ j ｝ˢ
-    mul_support-subset_subsingleton_of_Disjoint_on_mul_support {s} f hs i j hj =
-        subset-singleton_iff.1 λ y hy.
-          let hy' : mul_indicator (s y) f i ≢ 𝟙 = Function.mem-mul_support.0 hy in
-          let hf : i ∈ Function.mul_support f =
-            Function.mem-mul_support.1 λ e. hy' (mul_indicator_apply_eq-one.1 λ _. e) in
-          dec (
-            Classical.by_contradiction λ ne.
-              by_em (i ∈ s y)
-                (λ hiy. singleton-ne-empty i (
-                  subset-empty_iff.0 (
-                    Root.Disjoint.unfold (Pairwise.unfold hs y j λ e. ne (enc e)) _
-                      (subset-inter_iff.1 (singleton-subset_iff.1 hiy, singleton-subset_iff.1 hf))
-                      (subset-inter_iff.1 (singleton-subset_iff.1 hj, singleton-subset_iff.1 hf)))))
-                λ n. hy' (mul_indicator_apply_eq-one.1 λ h. absurd (n h)))
+      pub monoid-npow-succ :
+          ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : Monoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+          (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+          (n : ℕ) (x : M₁)
+          → x ^ (n + 1) ≐ x ^ n * x
+      unfolding Injectiveᵖ
+      monoid-npow-succ f hf mul npow n x =
+          hf
+          ⬝ (x ^ (n + 1))
+          ⬝ (x ^ n * x)
+          ⬝ (rw (out_eq (npow x (n + 1)), pow-succ, out_eq (mul (x ^ n) x), out_eq (npow x n))
+              in_refl)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- ### Relationship with `Pi.mul_single`/`Pi.single`
+      -- A type endowed with `𝟙` and `*` is a monoid, if it admits an injective map that preserves
+      -- `𝟙` and `*` to a monoid.
+      abbrev pub monoid :
+          ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : Monoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+          (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+          (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+          → Monoid M₁
+      monoid ⦃oneM₁⦄ f hf one mul npow = record {
+        to_one = oneM₁;
+        to_mul = mulM₁;
+        mul_assoc' = (semigroup f hf mul).mul_assoc';
+        one_mul' = (mul_one_class f hf one mul).one_mul';
+        mul_one' = (mul_one_class f hf one mul).mul_one';
+        to_npow = record { npow = λ n x. x ^ n };
+        npow_zero' = monoid-npow-zero f hf one mul npow;
+        npow_succ' = monoid-npow-succ f hf mul npow;
+      }
 
-    -- On non-dependent functions, `Set.mul_indicator` on a singleton set equals `Pi.mul_single`.
-    pub mul_indicator-singleton :
-        ⦃oneM : One M⦄ (i : ι) (f : ι → M) → mul_indicator ｛ i ｝ˢ f ≡ Pi.mul_single i (f i)
-    mul_indicator-singleton i f = fun_ext λ j.
-        rw (mul_indicator_apply ｛ i ｝ˢ f j, Pi.mul_single_apply i (f i) j)
-          (ite_congr
-            (propext (λ h. in_eq (mem-singleton_iff.0 h),
-              λ e. (mem-singleton_iff {a = j} {b = i}).1 (out_eq e)))
-            (λ h. ap f (out_eq h)) λ _. refl)
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x) where
+      add_monoid-map-nsmul-zero : (x : M₁) → f (ℕ# 0 • x) ≐ f 𝟘
+      add_monoid-map-nsmul-zero x =
+          in_eq (out_eq (nsmul x (ℕ# 0)) ∙ zero-nsmul (f x) ∙ sym (out_eq zero'))
 
-    -- On non-dependent functions, `Set.indicator` on a singleton set equals `Pi.single`.
-    pub indicator-singleton :
-        ⦃zeroM : Zero M⦄ (i : ι) (f : ι → M) → indicator ｛ i ｝ˢ f ≡ Pi.single₁ i (f i)
-    indicator-singleton i f = fun_ext λ j.
-        rw (indicator_apply, Pi.single_apply)
-          (ite_congr
-            (propext (λ h. in_eq (mem-singleton_iff.0 h),
-              λ e. (mem-singleton_iff {a = j} {b = i}).1 (out_eq e)))
-            (λ e. ap f (out_eq e)) λ _. refl)
+      pub add_monoid-nsmul-zero : (x : M₁) → ℕ# 0 • x ≐ 𝟘
+      unfolding Injectiveᵖ
+      add_monoid-nsmul-zero = λ x. hf ⬝ _ ⬝ _ ⬝ add_monoid-map-nsmul-zero x
 
-mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-    {F : Type ν} ⦃cF : Coded F⦄ where
-  pub map-indicator :
-      ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ ⦃flF : FunLike F M N⦄ ⦃zhF : ZeroHomClass F M N⦄ (f : F)
-      (s : Set α) (g : α → M) (x : α)
-      → ⟦ f ⟧⟨ flF ⟩ (Set.indicator s g x) ≡ Set.indicator s (⟦ f ⟧⟨ flF ⟩ ∘ g) x
-  map-indicator ⦃flF⦄ f s g x =
-      let hz : ⟦ f ⟧⟨ flF ⟩ 𝟘 ≡ 𝟘 = map-zero f in
-      sym (fun_ext⁻ (Set.indicator-comp_of_zero {g = λ m. ⟦ f ⟧⟨ flF ⟩ m} hz) x)
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddMonoid M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x) where
+      add_monoid-map-nsmul-succ : (n : ℕ) (x : M₁) → f ((n + 1) • x) ≐ f (n • x + x)
+      add_monoid-map-nsmul-succ n x = in_eq (
+          out_eq (nsmul x (n + 1))
+          ∙ succ-nsmul (f x) n
+          ∙ sym (out_eq (add (n • x) x) ∙ ap (λ z. z + f x) (out_eq (nsmul x n))))
 
-  pub map-mul_indicator :
-      ⦃oneM : One M⦄ ⦃oneN : One N⦄ ⦃flF : FunLike F M N⦄ ⦃ohF : OneHomClass F M N⦄ (f : F)
-      (s : Set α) (g : α → M) (x : α)
-      → ⟦ f ⟧⟨ flF ⟩ (Set.mul_indicator s g x) ≡ Set.mul_indicator s (⟦ f ⟧⟨ flF ⟩ ∘ g) x
-  map-mul_indicator f s g x =
-      sym (fun_ext⁻ (Set.mul_indicator-comp_of_one {g = DFunLike.coe f} (map-one f)) x)
+      pub add_monoid-nsmul-succ : (n : ℕ) (x : M₁) → (n + 1) • x ≐ n • x + x
+      unfolding Injectiveᵖ
+      add_monoid-nsmul-succ = λ n x. hf ⬝ _ ⬝ _ ⬝ add_monoid-map-nsmul-succ n x
 
--- ── rulesets
-pub ruleset simps = (Set.indicator-compl-add_self_apply, Set.mul_indicator_self_mul-compl_apply,
-    Set.mul_indicator_self_mul-compl, Set.mul_indicator-compl-mul_self_apply,
-    Set.mul_indicator-compl-mul_self, Set.indicator-compl-add_self, Set.indicator-singleton,
-    Set.indicator_self_add-compl_apply, Set.indicator_self_add-compl, Set.mul_indicator-singleton)
+    -- A type endowed with `𝟘` and `+` is an additive monoid, if it admits an injective map that
+    -- preserves `𝟘` and `+` to an additive monoid.
+    abbrev pub add_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddMonoid M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddMonoid M₁
+    add_monoid ⦃addM₁⦄ ⦃zeroM₁⦄ f hf zero' add nsmul = record {
+      to_zero = zeroM₁;
+      to_add = addM₁;
+      add_assoc' = (add_semigroup f hf add).add_assoc';
+      zero_add' = (add_zero_class f hf zero' add).zero_add';
+      add_zero' = (add_zero_class f hf zero' add).add_zero';
+      to_nsmul = record { nsmul = ◌•◌ };
+      nsmul_zero' = add_monoid-nsmul-zero f hf zero' add nsmul;
+      nsmul_succ' = add_monoid-nsmul-succ f hf add nsmul;
+    }
+
+    -- A type endowed with `𝟙` and `*` is a commutative monoid, if it admits an injective map that
+    -- preserves `𝟙` and `*` to a commutative monoid.
+    abbrev pub comm_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : CommMonoid M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        → CommMonoid M₁
+    comm_monoid f hf one mul npow = record {
+      to_monoid = monoid f hf one mul npow;
+      mul_comm' = (comm_semigroup f hf mul).mul_comm';
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive commutative monoid, if it
+    -- admits an injective map that preserves `𝟘` and `+` to an additive commutative monoid.
+    abbrev pub add_comm_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddCommMonoid M₁
+    add_comm_monoid f hf zero' add nsmul = record {
+      to_add_monoid = add_monoid f hf zero' add nsmul;
+      add_comm' = (add_comm_semigroup f hf add).add_comm';
+    }
+
+  mod _ {ℓ κ} {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    -- A type endowed with `𝟙` and `*` is a left cancel monoid, if it admits an injective map that
+    -- preserves `𝟙` and `*` to a left cancel monoid.
+    abbrev pub left_cancel_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : LeftCancelMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        → LeftCancelMonoid M₁
+    left_cancel_monoid f hf one mul npow = record {
+      to_monoid = monoid f hf one mul npow;
+      to_is_left_cancel_mul' = (left_cancel_semigroup f hf mul).to_is_left_cancel_mul;
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive left cancel monoid, if it
+    -- admits an injective map that preserves `𝟘` and `+` to an additive left cancel monoid.
+    abbrev pub add_left_cancel_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddLeftCancelMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddLeftCancelMonoid M₁
+    add_left_cancel_monoid f hf zero' add nsmul = record {
+      to_add_monoid = add_monoid f hf zero' add nsmul;
+      to_is_left_cancel_add' = (add_left_cancel_semigroup f hf add).to_is_left_cancel_add;
+    }
+
+    -- A type endowed with `𝟙` and `*` is a right cancel monoid, if it admits an injective map that
+    -- preserves `𝟙` and `*` to a right cancel monoid.
+    abbrev pub right_cancel_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : RightCancelMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        → RightCancelMonoid M₁
+    right_cancel_monoid f hf one mul npow = record {
+      to_monoid = monoid f hf one mul npow;
+      to_is_right_cancel_mul' = (right_cancel_semigroup f hf mul).to_is_right_cancel_mul;
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive right cancel monoid, if it admits an injective
+    -- map that preserves `𝟘` and `+` to an additive right cancel monoid.
+    abbrev pub add_right_cancel_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddRightCancelMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddRightCancelMonoid M₁
+    add_right_cancel_monoid f hf zero' add nsmul = record {
+      to_add_monoid = add_monoid f hf zero' add nsmul;
+      to_is_right_cancel_add' = (add_right_cancel_semigroup f hf add).to_is_right_cancel_add;
+    }
+
+    -- A type endowed with `𝟙` and `*` is a cancel monoid, if it admits an injective map that
+    -- preserves `𝟙` and `*` to a cancel monoid.
+    abbrev pub cancel_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : CancelMonoid M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        → CancelMonoid M₁
+    cancel_monoid f hf one mul npow = record {
+      to_left_cancel_monoid = left_cancel_monoid f hf one mul npow;
+      to_is_right_cancel_mul' =
+          RightCancelMonoid.to_is_right_cancel_mul ⦃i = right_cancel_monoid f hf one mul npow⦄;
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive cancel monoid, if it admits an injective map
+    -- that preserves `𝟘` and `+` to an additive cancel monoid.
+    abbrev pub add_cancel_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddCancelMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddCancelMonoid M₁
+    add_cancel_monoid f hf zero' add nsmul = record {
+      to_add_left_cancel_monoid = add_left_cancel_monoid f hf zero' add nsmul;
+      to_is_right_cancel_add' =
+          AddRightCancelMonoid.to_is_right_cancel_add
+            ⦃i = add_right_cancel_monoid f hf zero' add nsmul⦄;
+    }
+
+    -- A type endowed with `𝟙` and `*` is a cancel commutative monoid if it admits an injective map
+    -- that preserves `𝟙` and `*` to a cancel commutative monoid.
+    abbrev pub cancel_comm_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃mM₂ : CancelCommMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        → CancelCommMonoid M₁
+    cancel_comm_monoid f hf one mul npow = record {
+      to_comm_monoid = comm_monoid f hf one mul npow;
+      to_is_left_cancel_mul' = (left_cancel_semigroup f hf mul).to_is_left_cancel_mul;
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive cancel commutative monoid if it
+    -- admits an injective map that preserves `𝟘` and `+` to an additive cancel commutative monoid.
+    abbrev pub add_cancel_comm_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃mM₂ : AddCancelCommMonoid M₂⦄
+        (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddCancelCommMonoid M₁
+    add_cancel_comm_monoid f hf zero' add nsmul = record {
+      to_add_comm_monoid = add_comm_monoid f hf zero' add nsmul;
+      to_is_left_cancel_add' = (add_left_cancel_semigroup f hf add).to_is_left_cancel_add;
+    }
+
+  mod _ {ℓ κ} {M₂ : Type ℓ} ⦃cM₂ : Coded M₂⦄ {M₁ : Type κ} where
+    mod _ ⦃invM₁ : Inv M₁⦄ ⦃iiM₂ : InvolutiveInv M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹) where
+      pub involutive_inv-inv-inv : (x : M₁) → x ⁻¹ ⁻¹ ≐ x
+      unfolding Injectiveᵖ
+      involutive_inv-inv-inv x =
+          hf ⬝ x ⁻¹ ⁻¹ ⬝ x ⬝ (rw (out_eq (inv (x ⁻¹)), out_eq (inv x), inv-inv) in_refl)
+
+      -- A type has an involutive inversion if it admits a surjective map that preserves `⁻¹` to a
+      -- type which has an involutive inversion.
+      abbrev pub involutive_inv : InvolutiveInv M₁
+      involutive_inv = record { to_inv = invM₁; inv_inv' = involutive_inv-inv-inv }
+
+    mod _ ⦃negM₁ : Neg M₁⦄ ⦃inM₂ : InvolutiveNeg M₂⦄ (f : M₁ → M₂) where
+      involutive_neg-map-neg-neg : (neg : (x : M₁) → f (- x) ≐ - f x) (x : M₁) → f (- - x) ≐ f x
+      involutive_neg-map-neg-neg neg x =
+          in_eq (out_eq (neg (- x)) ∙ ap (λ z. - z) (out_eq (neg x)) ∙ neg-neg (f x))
+
+      pub involutive_neg-neg-neg :
+          (hf : Injective f) (neg : (x : M₁) → f (- x) ≐ - f x) (x : M₁) → - - x ≐ x
+      unfolding Injectiveᵖ
+      involutive_neg-neg-neg hf neg = λ x. hf ⬝ (- (- x)) ⬝ x ⬝ involutive_neg-map-neg-neg neg x
+
+      -- A type has an involutive negation if it admits an injective map that preserves `-` to a
+      -- type which has an involutive negation.
+      abbrev pub involutive_neg :
+          (hf : Injective f) (neg : (x : M₁) → f (- x) ≐ - f x) → InvolutiveNeg M₁
+      involutive_neg hf neg = record { to_neg = negM₁; neg_neg' = involutive_neg-neg-neg hf neg }
+
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    -- A type endowed with `𝟙` and `⁻¹` is a `InvOneClass`, if it admits an injective map that
+    -- preserves `𝟙` and `⁻¹` to a `InvOneClass`.
+    abbrev pub inv_one_class :
+        ⦃oneM₁ : One M₁⦄ ⦃invM₁ : Inv M₁⦄ ⦃ioM₂ : InvOneClass M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (one : f 𝟙 ≐ 𝟙) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        → InvOneClass M₁
+    inv_one_class ⦃oneM₁⦄ ⦃invM₁⦄ f hf one inv = record {
+      to_one = oneM₁;
+      to_inv = invM₁;
+      inv_one' =
+          unfold Injectiveᵖ in hf ⬝ 𝟙 ⁻¹ ⬝ 𝟙 ⬝ (rw (out_eq (inv 𝟙), out_eq one, inv-one) in_refl);
+    }
+
+    -- A type endowed with `𝟘` and unary `-` is an `NegZeroClass`, if it admits an
+    -- injective map that preserves `𝟘` and unary `-` to an `NegZeroClass`.
+    abbrev pub neg_zero_class :
+        ⦃zeroM₁ : Zero M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃nzM₂ : NegZeroClass M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘) (neg : (x : M₁) → f (- x) ≐ - f x)
+        → NegZeroClass M₁
+    neg_zero_class ⦃zeroM₁⦄ ⦃negM₁⦄ f hf zero' neg = record {
+      to_zero = zeroM₁;
+      to_neg = negM₁;
+      neg_zero' =
+          unfold Injectiveᵖ in
+          hf
+          ⬝ (- 𝟘)
+          ⬝ 𝟘
+          ⬝ in_eq (out_eq (neg 𝟘) ∙ ap (λ z. - z) (out_eq zero') ∙ neg-zero ∙ sym (out_eq zero'));
+    }
+
+    pub div_inv_monoid-div-eq-mul-inv :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃mM₂ : DivInvMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        (div : (x y : M₁) → f (x / y) ≐ f x / f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (x y : M₁)
+        → x / y ≐ x *⟨ (monoid f hf one mul npow).to_mul ⟩ y ⁻¹
+    unfolding Injectiveᵖ
+    div_inv_monoid-div-eq-mul-inv f hf one mul inv div npow x y =
+        hf
+        ⬝ (x / y)
+        ⬝ (x * y ⁻¹)
+        ⬝ (rw (out_eq (div x y), out_eq (mul x (y ⁻¹)), out_eq (inv y), div-eq-mul-inv) in_refl)
+
+    mod _ ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃powM₁' : Pow M₁ ℤ⦄
+        ⦃mM₂ : DivInvMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n) where
+      pub div_inv_monoid-zpow-zero' :
+          (x : M₁) → x ^ℤ # 0 ≐ 𝟙 ⦃i = (monoid f hf one mul npow).to_one⦄
+      unfolding Injectiveᵖ
+      div_inv_monoid-zpow-zero' x =
+          hf ⬝ (x ^ℤ # 0) ⬝ 𝟙 ⬝ (rw (out_eq (zpow x (# 0)), zpow-zero, out_eq one) in_refl)
+
+      pub div_inv_monoid-zpow-succ' :
+          (n : ℕ) (x : M₁) → x ^ ↑ℤ (suc n) ≐ x ^ ↑ℤ n *⟨ (monoid f hf one mul npow).to_mul ⟩ x
+      unfolding Injectiveᵖ
+      div_inv_monoid-zpow-succ' n x =
+          hf
+          ⬝ (x ^ ↑ℤ suc n)
+          ⬝ (x ^ ↑ℤ n * x)
+          ⬝ (rw (out_eq (zpow x (↑ℤ suc n)), out_eq (mul (x ^ ↑ℤ n) x), zpow-nat_cast (f x) (suc n),
+                pow-succ (f x) n, out_eq (zpow x (↑ℤ n)), zpow-nat_cast)
+              in_refl)
+
+    pub div_inv_monoid-zpow-neg' :
+        ⦃invM₁ : Inv M₁⦄ ⦃powM₁ : Pow M₁ ℤ⦄ ⦃mM₂ : DivInvMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹) (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        (n : ℕ) (x : M₁)
+        → x ^ -⟨ n +1⟩ ≐ (x ^ ↑ℤ (suc n)) ⁻¹
+    unfolding Injectiveᵖ
+    div_inv_monoid-zpow-neg' f hf inv zpow n x =
+        hf
+        ⬝ (x ^ -⟨ n +1⟩)
+        ⬝ (x ^ ↑ℤ suc n) ⁻¹
+        ⬝ (rw (out_eq (zpow x -⟨ n +1⟩), zpow-neg_succ, out_eq (inv (x ^ ↑ℤ suc n)),
+              out_eq (zpow x (↑ℤ suc n)), zpow-nat_cast)
+            in_refl)
+
+    -- A type endowed with `𝟙`, `*`, `⁻¹`, and `/` is a `DivInvMonoid` if it admits an injective map
+    -- that preserves `𝟙`, `*`, `⁻¹`, and `/` to a `DivInvMonoid`.
+    abbrev pub div_inv_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃powM₁' : Pow M₁ ℤ⦄ ⦃mM₂ : DivInvMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        (div : (x y : M₁) → f (x / y) ≐ f x / f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → DivInvMonoid M₁
+    div_inv_monoid ⦃invM₁⦄ ⦃divM₁⦄ f hf one mul inv div npow zpow = record {
+      to_monoid = monoid f hf one mul npow;
+      to_inv = invM₁;
+      to_div = divM₁;
+      to_zpow = record { zpow = λ n x. x ^ n };
+      div_eq_mul_inv' = div_inv_monoid-div-eq-mul-inv f hf one mul inv div npow;
+      zpow_zero'' = div_inv_monoid-zpow-zero' f hf one mul npow zpow;
+      zpow_succ'' = div_inv_monoid-zpow-succ' f hf one mul npow zpow;
+      zpow_neg'' = div_inv_monoid-zpow-neg' f hf inv zpow;
+    }
+
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃mM₂ : SubNegMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (neg : (x : M₁) → f (- x) ≐ - f x)
+        (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x) where
+      sub_neg_monoid-map-sub-eq-add-neg :
+          (x y : M₁) → f (x - y) ≐ f (x +⟨ (add_monoid f hf zero' add nsmul).to_add ⟩ - y)
+      sub_neg_monoid-map-sub-eq-add-neg x y = in_eq (
+          out_eq (sub x y)
+          ∙ sub-eq-add-neg (f x) (f y)
+          ∙ sym (out_eq (add x (- y)) ∙ ap (λ z. f x + z) (out_eq (neg y))))
+
+      pub sub_neg_monoid-sub-eq-add-neg :
+          (x y : M₁) → x - y ≐ x +⟨ (add_monoid f hf zero' add nsmul).to_add ⟩ - y
+      unfolding Injectiveᵖ
+      sub_neg_monoid-sub-eq-add-neg = λ x y. hf ⬝ _ ⬝ _ ⬝ sub_neg_monoid-map-sub-eq-add-neg x y
+
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃smulM₁' : SMul ℤ M₁⦄
+        ⦃mM₂ : SubNegMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) where
+      sub_neg_monoid-map-zsmul-zero :
+          (x : M₁) → f (# 0 •ℤ x) ≐ f (𝟘 ⦃i = (add_monoid f hf zero' add nsmul).to_zero⦄)
+      sub_neg_monoid-map-zsmul-zero x =
+          in_eq (out_eq (zsmul x (# 0)) ∙ zero-zsmul (f x) ∙ sym (out_eq zero'))
+
+      pub sub_neg_monoid-zsmul-zero' :
+          (x : M₁) → # 0 •ℤ x ≐ 𝟘 ⦃i = (add_monoid f hf zero' add nsmul).to_zero⦄
+      unfolding Injectiveᵖ
+      sub_neg_monoid-zsmul-zero' = λ x. hf ⬝ _ ⬝ _ ⬝ sub_neg_monoid-map-zsmul-zero x
+
+      pub sub_neg_monoid-zsmul-succ' : (n : ℕ) (x : M₁)
+          → ↑ℤ (suc n) • x ≐ ↑ℤ n • x +⟨ (add_monoid f hf zero' add nsmul).to_add ⟩ x
+      unfolding Injectiveᵖ
+      sub_neg_monoid-zsmul-succ' n x =
+          hf
+          ⬝ (↑ℤ suc n • x)
+          ⬝ (↑ℤ n • x + x)
+          ⬝ (rw (out_eq (zsmul x (↑ℤ suc n)), out_eq (add (↑ℤ n • x) x),
+                nat_cast-zsmul (f x) (suc n), succ-nsmul (f x) n, out_eq (zsmul x (↑ℤ n)),
+                nat_cast-zsmul)
+              in_refl)
+
+    pub sub_neg_monoid-zsmul-neg' :
+        ⦃negM₁ : Neg M₁⦄ ⦃smulM₁ : SMul ℤ M₁⦄ ⦃mM₂ : SubNegMonoid M₂⦄ (f : M₁ → M₂)
+        (hf : Injective f) (neg : (x : M₁) → f (- x) ≐ - f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) (n : ℕ) (x : M₁)
+        → -⟨ n +1⟩ • x ≐ - (↑ℤ (suc n) • x)
+    unfolding Injectiveᵖ
+    sub_neg_monoid-zsmul-neg' f hf neg zsmul n x =
+        hf
+        ⬝ (-⟨ n +1⟩ • x)
+        ⬝ (- (↑ℤ suc n • x))
+        ⬝ (rw (out_eq (zsmul x -⟨ n +1⟩), neg_succ-zsmul, out_eq (neg (↑ℤ suc n • x)),
+              out_eq (zsmul x (↑ℤ suc n)), nat_cast-zsmul)
+            in_refl)
+
+    -- A type endowed with `𝟘`, `+`, unary `-`, and binary `-` is a `SubNegMonoid` if it admits an
+    -- injective map that preserves `𝟘`, `+`, unary `-`, and binary `-` to a `SubNegMonoid`. This
+    -- version takes custom `nsmul` and `zsmul` as `SMul ℕ M₁` and `SMul ℤ M₁` arguments.
+    abbrev pub sub_neg_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃smulM₁' : SMul ℤ M₁⦄ ⦃mM₂ : SubNegMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → SubNegMonoid M₁
+    sub_neg_monoid ⦃negM₁⦄ ⦃subM₁⦄ f hf zero' add neg sub nsmul zsmul = record {
+      to_add_monoid = add_monoid f hf zero' add nsmul;
+      to_neg = negM₁;
+      to_sub = subM₁;
+      to_zsmul = record { zsmul = ◌•◌ };
+      sub_eq_add_neg' = sub_neg_monoid-sub-eq-add-neg f hf zero' add neg sub nsmul;
+      zsmul_zero'' = sub_neg_monoid-zsmul-zero' f hf zero' add nsmul zsmul;
+      zsmul_succ'' = sub_neg_monoid-zsmul-succ' f hf zero' add nsmul zsmul;
+      zsmul_neg'' = sub_neg_monoid-zsmul-neg' f hf neg zsmul;
+    }
+
+    -- A type endowed with `𝟙`, `*`, `⁻¹`, and `/` is a `DivInvOneMonoid` if it admits an injective
+    -- map that preserves `𝟙`, `*`, `⁻¹`, and `/` to a `DivInvOneMonoid`.
+    abbrev pub div_inv_one_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃powM₁' : Pow M₁ ℤ⦄ ⦃mM₂ : DivInvOneMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹) (div : (x y : M₁) → f (x / y) ≐ f x / f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → DivInvOneMonoid M₁
+    div_inv_one_monoid f hf one mul inv div npow zpow = record {
+      to_div_inv_monoid = div_inv_monoid f hf one mul inv div npow zpow;
+      inv_one' = (inv_one_class f hf one inv).inv_one';
+    }
+
+    -- A type endowed with `𝟘`, `+`, unary `-`, and binary `-` is a
+    -- `SubNegZeroMonoid` if it admits an injective map that preserves `𝟘`, `+`, unary `-`, and
+    -- binary `-` to a `SubNegZeroMonoid`. This version takes custom `nsmul` and `zsmul` as
+    -- `SMul ℕ M₁` and `SMul ℤ M₁` arguments.
+    abbrev pub sub_neg_zero_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃smulM₁' : SMul ℤ M₁⦄ ⦃mM₂ : SubNegZeroMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → SubNegZeroMonoid M₁
+    sub_neg_zero_monoid f hf zero' add neg sub nsmul zsmul = record {
+      to_sub_neg_monoid = sub_neg_monoid f hf zero' add neg sub nsmul zsmul;
+      neg_zero' = (neg_zero_class f hf zero' neg).neg_zero';
+    }
+
+  mod _ {ℓ κ} {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    -- A type endowed with `𝟙`, `*`, `⁻¹`, and `/` is a `DivisionMonoid` if it admits an injective
+    -- map that preserves `𝟙`, `*`, `⁻¹`, and `/` to a `DivisionMonoid`.
+    abbrev pub division_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃powM₁' : Pow M₁ ℤ⦄ ⦃mM₂ : DivisionMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹) (div : (x y : M₁) → f (x / y) ≐ f x / f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → DivisionMonoid M₁
+    division_monoid f hf one mul inv div npow zpow = record {
+      to_div_inv_monoid = div_inv_monoid f hf one mul inv div npow zpow;
+      inv_inv' = (involutive_inv f hf inv).inv_inv';
+      mul_inv_rev' =
+          unfold law in
+          λ x y. in_eq (
+            Injective.unfold hf ((x * y) ⁻¹) (y ⁻¹ * x ⁻¹) (
+              rw (out_eq (inv (x * y)), out_eq (mul x y), mul-inv_rev, out_eq (mul (y ⁻¹) (x ⁻¹)),
+                out_eq (inv y), out_eq (inv x))));
+      inv_eq_of_mul' =
+          unfold law in
+          λ x y h. in_eq (
+            Injective.unfold hf (x ⁻¹) y (
+              rw (out_eq (inv x),
+                inv-eq_of_mul-eq-one_right {b = f y} (rw (← out_eq (mul x y), h, out_eq one)))));
+    }
+
+    -- A type endowed with `𝟘`, `+`, unary `-`, and binary `-` is a `SubtractionMonoid` if it admits
+    -- an injective map that preserves `𝟘`, `+`, unary `-`, and binary `-` to a `SubtractionMonoid`.
+    -- This version takes custom `nsmul` and `zsmul` as `SMul ℕ M₁` and `SMul ℤ M₁` arguments.
+    abbrev pub subtraction_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃smulM₁' : SMul ℤ M₁⦄ ⦃mM₂ : SubtractionMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → SubtractionMonoid M₁
+    subtraction_monoid ⦃mM₂⦄ f hf zero' add neg sub nsmul zsmul = record {
+      to_sub_neg_monoid = sub_neg_monoid f hf zero' add neg sub nsmul zsmul;
+      neg_neg' = (involutive_neg f hf neg).neg_neg';
+      neg_add_rev' =
+          unfold law in
+          λ x y. in_eq (
+            Injective.unfold hf _ _ (
+              out_eq (neg _)
+              ∙ ap (λ z. - z) (out_eq (add x y))
+              ∙ out_eq (mM₂.neg_add_rev' _ _)
+              ∙ sym (out_eq (add _ _) ∙ ap₂ (λ a b. a + b) (out_eq (neg y)) (out_eq (neg x)))));
+      neg_eq_of_add' = λ x y h. in_eq (
+          Injective.unfold hf _ _ (
+            out_eq (neg x)
+            ∙ out_eq (mM₂.neg_eq_of_add' _ _ (sym (out_eq (add x y)) ∙ ap f h ∙ out_eq zero'))));
+    }
+
+    -- A type endowed with `𝟙`, `*`, `⁻¹`, and `/` is a `DivisionCommMonoid` if it admits an
+    -- injective map that preserves `𝟙`, `*`, `⁻¹`, and `/` to a `DivisionCommMonoid`.
+    abbrev pub division_comm_monoid :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃powM₁' : Pow M₁ ℤ⦄ ⦃mM₂ : DivisionCommMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹) (div : (x y : M₁) → f (x / y) ≐ f x / f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → DivisionCommMonoid M₁
+    division_comm_monoid f hf one mul inv div npow zpow = record {
+      to_division_monoid = division_monoid f hf one mul inv div npow zpow;
+      mul_comm' = (comm_semigroup f hf mul).mul_comm';
+    }
+
+    -- A type endowed with `𝟘`, `+`, unary `-`, and binary `-` is a `SubtractionCommMonoid` if it
+    -- admits an injective map that preserves `𝟘`, `+`, unary `-`, and binary `-` to a
+    -- `SubtractionCommMonoid`. This version takes custom `nsmul` and `zsmul` as `SMul ℕ M₁` and
+    -- `SMul ℤ M₁` arguments.
+    abbrev pub subtraction_comm_monoid :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃smulM₁' : SMul ℤ M₁⦄ ⦃mM₂ : SubtractionCommMonoid M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → SubtractionCommMonoid M₁
+    subtraction_comm_monoid f hf zero' add neg sub nsmul zsmul = record {
+      to_subtraction_monoid = subtraction_monoid f hf zero' add neg sub nsmul zsmul;
+      add_comm' = (add_comm_semigroup f hf add).add_comm';
+    }
+
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    mod _ ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃powM₁' : Pow M₁ ℤ⦄ ⦃gM₂ : Group M₂⦄ (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        (div : (x y : M₁) → f (x / y) ≐ f x / f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n) where
+      pub group-inv-mul_cancel : (x : M₁) → x ⁻¹ * x ≐ 𝟙
+      unfolding Injectiveᵖ
+      group-inv-mul_cancel x =
+          hf
+          ⬝ (x ⁻¹ * x)
+          ⬝ 𝟙
+          ⬝ (rw (out_eq (mul (x ⁻¹) x), out_eq (inv x), inv-mul_cancel, out_eq one) in_refl)
+
+      -- A type endowed with `𝟙`, `*` and `⁻¹` is a group, if it admits an injective map that
+      -- preserves `𝟙`, `*` and `⁻¹` to a group.
+      abbrev pub group : Group M₁
+      group = record {
+        to_div_inv_monoid = div_inv_monoid f hf one mul inv div npow zpow;
+        inv_mul_cancel' = group-inv-mul_cancel;
+      }
+
+    mod _ ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃smulM₁' : SMul ℤ M₁⦄ ⦃gM₂ : AddGroup M₂⦄ (f : M₁ → M₂) (hf : Injective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (neg : (x : M₁) → f (- x) ≐ - f x)
+        (sub : (x y : M₁) → f (x - y) ≐ f x - f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) where
+      add_group-map-neg-add_cancel : (x : M₁) → f (- x + x) ≐ f 𝟘
+      add_group-map-neg-add_cancel x = in_eq (
+          out_eq (add _ x)
+          ∙ ap (◌+ f x) (out_eq (neg x))
+          ∙ neg-add_cancel (f x)
+          ∙ sym (out_eq zero'))
+
+      pub add_group-neg-add_cancel : (x : M₁) → - x + x ≐ 𝟘
+      unfolding Injectiveᵖ ∀ᵖ
+      add_group-neg-add_cancel = λ x. hf ⬝ (◌+◌ (-◌ x) x) ⬝ 𝟘 ⬝ add_group-map-neg-add_cancel x
+
+      -- A type endowed with `𝟘` and `+` is an additive group, if it admits an
+      -- injective map that preserves `𝟘` and `+` to an additive group.
+      abbrev pub add_group : AddGroup M₁
+      add_group = record {
+        to_sub_neg_monoid = sub_neg_monoid f hf zero' add neg sub nsmul zsmul;
+        neg_add_cancel' = add_group-neg-add_cancel;
+      }
+
+    -- A type endowed with `𝟙`, `*` and `⁻¹` is a commutative group, if it admits an injective map
+    -- that preserves `𝟙`, `*` and `⁻¹` to a commutative group.
+    abbrev pub comm_group :
+        ⦃mulM₁ : Mul M₁⦄ ⦃oneM₁ : One M₁⦄ ⦃powM₁ : Pow M₁ ℕ⦄ ⦃invM₁ : Inv M₁⦄ ⦃divM₁ : Div M₁⦄
+        ⦃powM₁' : Pow M₁ ℤ⦄ ⦃gM₂ : CommGroup M₂⦄ (f : M₁ → M₂) (hf : Injective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        (div : (x y : M₁) → f (x / y) ≐ f x / f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → CommGroup M₁
+    comm_group f hf one mul inv div npow zpow = record {
+      to_group = group f hf one mul inv div npow zpow;
+      mul_comm' = (comm_monoid f hf one mul npow).mul_comm';
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive commutative group, if it
+    -- admits an injective map that preserves `𝟘` and `+` to an additive commutative group.
+    abbrev pub add_comm_group :
+        ⦃addM₁ : Add M₁⦄ ⦃zeroM₁ : Zero M₁⦄ ⦃smulM₁ : SMul ℕ M₁⦄ ⦃negM₁ : Neg M₁⦄ ⦃subM₁ : Sub M₁⦄
+        ⦃smulM₁' : SMul ℤ M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄ (f : M₁ → M₂) (hf : Injective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → AddCommGroup M₁
+    add_comm_group f hf zero' add neg sub nsmul zsmul = record {
+      to_add_group = add_group f hf zero' add neg sub nsmul zsmul;
+      add_comm' = (add_comm_monoid f hf zero' add nsmul).add_comm';
+    }
+
+pub mod Surjective where
+  mod _ {ℓ κ} {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ where
+    mod _ ⦃mulM₂ : Mul M₂⦄ ⦃sgM₁ : Semigroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) where
+      -- ### Surjective
+
+      pub semigroup-mul_assoc : (y₁ y₂ y₃ : M₂) → y₁ * y₂ * y₃ ≐ y₁ * (y₂ * y₃)
+      semigroup-mul_assoc = recode (
+          (forall₃ hf {p = λ a b c. a * b * c ≡ a * (b * c)}).1 λ x y z. simp (← out_eq (mul x y),
+            ← out_eq (mul (x * y) z), mul_assoc, ← out_eq (mul y z), ← out_eq (mul x (y * z))))
+
+      -- A type endowed with `*` is a semigroup, if it admits a surjective map that preserves `*`
+      -- from a semigroup.
+      abbrev pub semigroup : Semigroup M₂
+      semigroup = record { to_mul = mulM₂; mul_assoc' = semigroup-mul_assoc }
+
+    mod _ ⦃addM₂ : Add M₂⦄ ⦃sgM₁ : AddSemigroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) where
+      pub add_semigroup-add_assoc : (y₁ y₂ y₃ : M₂) → y₁ + y₂ + y₃ ≐ y₁ + (y₂ + y₃)
+      add_semigroup-add_assoc = (forall₃ hf {p = λ a b c. El (a + b + c ≡ᵖ a + (b + c))}).1 λ x y z.
+          in_eq (
+            ap (◌+ f z) (sym (out_eq (add x y)))
+            ∙ sym (out_eq (add _ z))
+            ∙ ap f (add_assoc x y z)
+            ∙ out_eq (add x _)
+            ∙ ap (f x +◌) (out_eq (add y z)))
+
+      -- A type endowed with `+` is an additive semigroup, if it admits a
+      -- surjective map that preserves `+` from an additive semigroup.
+      abbrev pub add_semigroup : AddSemigroup M₂
+      add_semigroup = record { to_add = addM₂; add_assoc' = add_semigroup-add_assoc }
+
+    mod _ ⦃mulM₂ : Mul M₂⦄ ⦃cmM₁ : CommMagma M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) where
+      pub comm_magma-mul_comm : (y₁ y₂ : M₂) → y₁ * y₂ ≐ y₂ * y₁
+      comm_magma-mul_comm = recode (
+          (forall₂ hf {p = λ a b. a * b ≡ b * a}).1
+            λ x y. rw (← out_eq (mul x y), ← out_eq (mul y x), mul_comm x y))
+
+      -- A type endowed with `*` is a commutative semigroup, if it admits a surjective map that
+      -- preserves `*` from a commutative semigroup.
+      abbrev pub comm_magma : CommMagma M₂
+      comm_magma = record { to_mul = mulM₂; mul_comm' = comm_magma-mul_comm }
+
+    mod _ ⦃addM₂ : Add M₂⦄ ⦃acmM₁ : AddCommMagma M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) where
+      pub add_comm_magma-add_comm : (y₁ y₂ : M₂) → y₁ + y₂ ≐ y₂ + y₁
+      add_comm_magma-add_comm =
+          (forall₂ hf {p = λ a b. El (a + b ≡ᵖ b + a)}).1
+            λ x y. in_eq (sym (out_eq (add x y)) ∙ ap f (add_comm x y) ∙ out_eq (add y x))
+
+      -- A type endowed with `+` is an additive commutative magma, if it admits a surjective map
+      -- that preserves `+` from an additive commutative magma.
+      abbrev pub add_comm_magma : AddCommMagma M₂
+      add_comm_magma = record { to_add = addM₂; add_comm' = add_comm_magma-add_comm }
+
+    -- A type endowed with `*` is a commutative semigroup, if it admits a surjective map that
+    -- preserves `*` from a commutative semigroup.
+    abbrev pub comm_semigroup :
+        ⦃mulM₂ : Mul M₂⦄ ⦃sgM₁ : CommSemigroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        → CommSemigroup M₂
+    comm_semigroup f hf mul = record {
+      to_semigroup = semigroup f hf mul;
+      mul_comm' = (comm_magma f hf mul).mul_comm';
+    }
+
+    -- A type endowed with `+` is an additive commutative semigroup, if it admits
+    -- a surjective map that preserves `+` from an additive commutative semigroup.
+    abbrev pub add_comm_semigroup :
+        ⦃addM₂ : Add M₂⦄ ⦃sgM₁ : AddCommSemigroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        → AddCommSemigroup M₂
+    add_comm_semigroup f hf add = record {
+      to_add_semigroup = add_semigroup f hf add;
+      add_comm' = (add_comm_magma f hf add).add_comm';
+    }
+
+    mod _ ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃moM₁ : MulOneClass M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y) where
+      pub mul_one_class-one-mul : (y : M₂) → 𝟙 * y ≐ y
+      mul_one_class-one-mul =
+          recode
+            ((forall hf {p = λ a. 𝟙 * a ≡ a}).1 λ x. rw (← out_eq one, ← out_eq (mul 𝟙 x), one-mul))
+
+      pub mul_one_class-mul-one : (y : M₂) → y * 𝟙 ≐ y
+      mul_one_class-mul-one =
+          recode
+            ((forall hf {p = λ a. a * 𝟙 ≡ a}).1 λ x. rw (← out_eq one, ← out_eq (mul x 𝟙), mul-one))
+
+      -- A type endowed with `𝟙` and `*` is a `MulOneClass`, if it admits a surjective map that
+      -- preserves `𝟙` and `*` from a `MulOneClass`.
+      abbrev pub mul_one_class : MulOneClass M₂
+      mul_one_class = record {
+        to_one = oneM₂;
+        to_mul = mulM₂;
+        one_mul' = mul_one_class-one-mul;
+        mul_one' = mul_one_class-mul-one;
+      }
+
+    mod _ ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃azM₁ : AddZeroClass M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y) where
+      pub add_zero_class-add-zero : (y : M₂) → y + 𝟘 ≐ y
+      add_zero_class-add-zero =
+          (forall hf).1 λ x. in_eq (rw (← out_eq zero', ← out_eq (add x 𝟘), add-zero x) refl)
+
+      pub add_zero_class-zero-add : (y : M₂) → 𝟘 + y ≐ y
+      add_zero_class-zero-add =
+          (forall hf).1 λ x. in_eq (rw (← out_eq zero', ← out_eq (add 𝟘 x), zero-add x) refl)
+
+      -- A type endowed with `𝟘` and `+` is an `AddZeroClass`, if it admits a surjective map that
+      -- preserves `𝟘` and `+` from an `AddZeroClass`.
+      abbrev pub add_zero_class : AddZeroClass M₂
+      add_zero_class = record {
+        to_zero = zeroM₂;
+        to_add = addM₂;
+        zero_add' = add_zero_class-zero-add;
+        add_zero' = add_zero_class-add-zero;
+      }
+
+    pub monoid-npow-succ :
+        ⦃mulM₂ : Mul M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃mM₁ : Monoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (n : ℕ) (y : M₂)
+        → y ^ (n + 1) ≐ y ^ n * y
+    monoid-npow-succ f hf mul npow n = recode (
+        (forall hf {p = λ x. x ^ (n + 1) ≡ x ^ n * x}).1 λ x.
+          rw (← out_eq (npow x (n + 1)), pow-succ, ← out_eq (npow x n), ← out_eq (mul (x ^ n) x)))
+
+    mod _ ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃mM₁ : Monoid M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n) where
+      pub monoid-npow-zero : (y : M₂) → y ^ₙ 0 ≐ 𝟙
+      monoid-npow-zero = recode (
+          (forall hf {p = λ x. x ^ₙ 0 ≡ 𝟙}).1 λ x. rw (← out_eq (npow x 0), pow-zero, ← out_eq one))
+
+      -- A type endowed with `𝟙` and `*` is a monoid, if it admits a surjective map that preserves
+      -- `𝟙` and `*` to a monoid.
+      abbrev pub monoid : Monoid M₂
+      monoid = record {
+        to_one = oneM₂;
+        to_mul = mulM₂;
+        mul_assoc' = (semigroup f hf mul).mul_assoc';
+        one_mul' = (mul_one_class f hf one mul).one_mul';
+        mul_one' = (mul_one_class f hf one mul).mul_one';
+        to_npow = record { npow = λ n x. x ^ n };
+        npow_zero' = monoid-npow-zero;
+        npow_succ' = monoid-npow-succ f hf mul npow;
+      }
+
+    pub add_monoid-nsmul-zero :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃mM₁ : AddMonoid M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x) (y : M₂)
+        → ℕ# 0 • y ≐ 𝟘
+    add_monoid-nsmul-zero f hf zero' add nsmul =
+        (forall hf).1 λ x. in_eq (rw (← out_eq (nsmul x (ℕ# 0)), zero-nsmul x, out_eq zero') refl)
+
+    pub add_monoid-nsmul-succ :
+        ⦃addM₂ : Add M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃mM₁ : AddMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (n : ℕ) (y : M₂)
+        → (n + 1) • y ≐ n • y + y
+    add_monoid-nsmul-succ f hf add nsmul = λ n. (forall hf).1 λ x. in_eq (
+        rw (← out_eq (nsmul x (n + 1)), succ-nsmul x n, out_eq (add (n • x) x), out_eq (nsmul x n))
+          refl)
+
+    -- A type endowed with `𝟘` and `+` is an additive monoid, if it admits a surjective map that
+    -- preserves `𝟘` and `+` from an additive monoid. This version takes a custom `nsmul` as a
+    -- `SMul ℕ M₂` argument.
+    abbrev pub add_monoid :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃mM₁ : AddMonoid M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddMonoid M₂
+    add_monoid ⦃addM₂⦄ ⦃zeroM₂⦄ f hf zero' add nsmul = record {
+      to_zero = zeroM₂;
+      to_add = addM₂;
+      add_assoc' = (add_semigroup f hf add).add_assoc';
+      zero_add' = (add_zero_class f hf zero' add).zero_add';
+      add_zero' = (add_zero_class f hf zero' add).add_zero';
+      to_nsmul = record { nsmul = ◌•◌ };
+      nsmul_zero' = add_monoid-nsmul-zero f hf zero' add nsmul;
+      nsmul_succ' = add_monoid-nsmul-succ f hf add nsmul;
+    }
+
+    -- A type endowed with `𝟙` and `*` is a commutative monoid, if it admits a surjective map that
+    -- preserves `𝟙` and `*` from a commutative monoid.
+    abbrev pub comm_monoid :
+        ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃mM₁ : CommMonoid M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        → CommMonoid M₂
+    comm_monoid f hf one mul npow = record {
+      to_monoid = monoid f hf one mul npow;
+      mul_comm' = (comm_semigroup f hf mul).mul_comm';
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive commutative monoid, if it admits a surjective
+    -- map that preserves `𝟘` and `+` from an additive commutative monoid.
+    abbrev pub add_comm_monoid :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+        (f : M₁ → M₂) (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        → AddCommMonoid M₂
+    add_comm_monoid f hf zero' add nsmul = record {
+      to_add_monoid = add_monoid f hf zero' add nsmul;
+      add_comm' = (add_comm_semigroup f hf add).add_comm';
+    }
+
+    -- A type has an involutive inversion if it admits a surjective map that preserves `⁻¹` to a
+    -- type which has an involutive inversion.
+    abbrev pub involutive_inv :
+        ⦃invM₂ : Inv M₂⦄ ⦃iiM₁ : InvolutiveInv M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        → InvolutiveInv M₂
+    involutive_inv ⦃invM₂⦄ f hf inv = record {
+      to_inv = invM₂;
+      inv_inv' =
+          unfold law in
+          recode (
+            (forall hf {p = λ x. x ⁻¹ ⁻¹ ≡ x}).1
+              λ x. rw (← out_eq (inv x), ← out_eq (inv (x ⁻¹)), inv-inv));
+    }
+
+    -- A type has an involutive negation if it admits a surjective map that preserves `-` from a
+    -- type which has an involutive negation.
+    abbrev pub involutive_neg :
+        ⦃negM₂ : Neg M₂⦄ ⦃inM₁ : InvolutiveNeg M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (neg : (x : M₁) → f (- x) ≐ - f x)
+        → InvolutiveNeg M₂
+    involutive_neg ⦃negM₂⦄ f hf neg = record {
+      to_neg = negM₂;
+      neg_neg' =
+          unfold law in
+          recode (
+            (forall hf {p = λ x. - - x ≡ x}).1
+              λ x. rw (← out_eq (neg x), ← out_eq (neg (- x)), neg-neg));
+    }
+
+    mod _ ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃powM₂' : Pow M₂ ℤ⦄
+        ⦃mM₁ : DivInvMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n) where
+      pub div_inv_monoid-zpow-zero' :
+          (y : M₂) → y ^ℤ # 0 ≐ 𝟙 ⦃i = (monoid f hf one mul npow).to_one⦄
+      div_inv_monoid-zpow-zero' = recode (
+          (forall hf {p = λ a. a ^ℤ # 0 ≡ 𝟙}).1
+            λ x. rw (← out_eq (zpow x (# 0)), zpow-zero, ← out_eq one))
+
+      pub div_inv_monoid-zpow-succ' :
+          (n : ℕ) (y : M₂) → y ^ ↑ℤ (suc n) ≐ y ^ ↑ℤ n *⟨ (monoid f hf one mul npow).to_mul ⟩ y
+      div_inv_monoid-zpow-succ' n = recode (
+          (forall hf {p = λ a. a ^ ↑ℤ suc n ≡ a ^ ↑ℤ n * a}).1 λ x.
+            rw (← out_eq (zpow x (↑ℤ suc n)), ← out_eq (zpow x (↑ℤ n)), zpow-nat_cast x (suc n),
+              zpow-nat_cast, pow-succ x n, ← out_eq (mul (x ^ n) x)))
+
+    -- A type endowed with `𝟙`, `*`, `⁻¹`, and `/` is a `DivInvMonoid` if it admits a surjective map
+    -- that preserves `𝟙`, `*`, `⁻¹`, and `/` to a `DivInvMonoid`.
+    abbrev pub div_inv_monoid :
+        ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃invM₂ : Inv M₂⦄ ⦃divM₂ : Div M₂⦄
+        ⦃powM₂' : Pow M₂ ℤ⦄ ⦃mM₁ : DivInvMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (one : f 𝟙 ≐ 𝟙) (mul : (x y : M₁) → f (x * y) ≐ f x * f y)
+        (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹) (div : (x y : M₁) → f (x / y) ≐ f x / f y)
+        (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → DivInvMonoid M₂
+    div_inv_monoid ⦃invM₂⦄ ⦃divM₂⦄ f hf one mul inv div npow zpow =
+        let instance inpow = monoid f hf one mul npow in
+        record {
+          to_monoid = inpow;
+          to_inv = invM₂;
+          to_div = divM₂;
+          to_zpow = record { zpow = λ n x. x ^ n };
+          div_eq_mul_inv' = recode (
+              (forall₂ hf {p = λ a b. a / b ≡ a * b ⁻¹}).1 λ x y.
+                rw (← out_eq (inv y), ← out_eq (mul x (y ⁻¹)), ← out_eq (div x y), div-eq-mul-inv));
+          zpow_zero'' = recode (
+              (forall hf {p = λ a. a ^ℤ # 0 ≡ 𝟙}).1
+                λ x. rw (← out_eq (zpow x (# 0)), zpow-zero, ← out_eq one));
+          zpow_succ'' = λ n. recode (
+              (forall hf {p = λ a. a ^ ↑ℤ suc n ≡ a ^ ↑ℤ n * a}).1 λ x.
+                rw (← out_eq (zpow x (↑ℤ suc n)), ← out_eq (zpow x (↑ℤ n)), zpow-nat_cast x (suc n),
+                  zpow-nat_cast, pow-succ x n, ← out_eq (mul (x ^ n) x)));
+          zpow_neg'' = λ n. recode (
+              (forall hf {p = λ a. a ^ -⟨ n +1⟩ ≡ (a ^ ↑ℤ suc n) ⁻¹}).1 λ x.
+                rw (← out_eq (zpow x -⟨ n +1⟩), ← out_eq (zpow x (↑ℤ suc n)), zpow-neg_succ,
+                  zpow-nat_cast, out_eq (inv (x ^ (n + 1)))));
+        }
+
+    pub sub_neg_monoid-zsmul-zero' :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃smulM₂' : SMul ℤ M₂⦄
+        ⦃mM₁ : SubNegMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) (y : M₂)
+        → # 0 •ℤ y ≐ 𝟘 ⦃i = (add_monoid f hf zero' add nsmul).to_zero⦄
+    sub_neg_monoid-zsmul-zero' f hf zero' add nsmul zsmul = recode (
+        (forall hf {p = λ a. # 0 •ℤ a ≡ 𝟘}).1
+          λ x. rw (← out_eq (zsmul x (# 0)), zero-zsmul, ← out_eq zero'))
+
+    pub sub_neg_monoid-sub-eq-add-neg :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃negM₂ : Neg M₂⦄ ⦃subM₂ : Sub M₂⦄
+        ⦃mM₁ : SubNegMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (neg : (x : M₁) → f (- x) ≐ - f x)
+        (sub : (x y : M₁) → f (x - y) ≐ f x - f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (y₁ y₂ : M₂)
+        → y₁ - y₂ ≐ y₁ +⟨ (add_monoid f hf zero' add nsmul).to_add ⟩ - y₂
+    sub_neg_monoid-sub-eq-add-neg f hf zero' add neg sub nsmul =
+        (forall₂ hf {p = λ a b. El (a - b ≡ᵖ ◌+◌ a (- b))}).1 λ x y. in_eq (
+          sym (out_eq (sub x y))
+          ∙ ap f (sub-eq-add-neg x y)
+          ∙ out_eq (add x (- y))
+          ∙ ap (λ z. f x + z) (out_eq (neg y)))
+
+    pub sub_neg_monoid-zsmul-succ' :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃smulM₂' : SMul ℤ M₂⦄
+        ⦃mM₁ : SubNegMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f) (zero' : f 𝟘 ≐ 𝟘)
+        (add : (x y : M₁) → f (x + y) ≐ f x + f y) (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) (n : ℕ) (y : M₂)
+        → ↑ℤ (suc n) • y ≐ ↑ℤ n • y +⟨ (add_monoid f hf zero' add nsmul).to_add ⟩ y
+    sub_neg_monoid-zsmul-succ' f hf zero' add nsmul zsmul n = recode (
+        (forall hf {p = λ a. ↑ℤ suc n • a ≡ ↑ℤ n • a + a}).1 λ x. rw (← out_eq (zsmul x (↑ℤ suc n)),
+          ← out_eq (zsmul x (↑ℤ n)), nat_cast-zsmul x (suc n), nat_cast-zsmul, succ-nsmul x n,
+          ← out_eq (add (n • x) x)))
+
+    pub sub_neg_monoid-zsmul-neg' :
+        ⦃negM₂ : Neg M₂⦄ ⦃smulM₂ : SMul ℤ M₂⦄ ⦃mM₁ : SubNegMonoid M₁⦄ (f : M₁ → M₂)
+        (hf : Surjective f) (neg : (x : M₁) → f (- x) ≐ - f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) (n : ℕ) (y : M₂)
+        → -⟨ n +1⟩ • y ≐ - (↑ℤ (suc n) • y)
+    sub_neg_monoid-zsmul-neg' f hf neg zsmul = λ n.
+        (forall hf {p = λ y. El (◌•◌ {M = ℤ} (Int.neg_succ n) y ≡ᵖ - ◌•◌ {M = ℤ} (ℕ↑ (suc n)) y)}).1
+          λ x. in_eq (
+            sym (out_eq (zsmul x (Int.neg_succ n)))
+            ∙ ap f (neg_succ-zsmul x n)
+            ∙ out_eq (neg (suc n • x))
+            ∙ ap (λ z. - z) (ap f (sym (nat_cast-zsmul x (suc n))) ∙ out_eq (zsmul x (ℕ↑ (suc n)))))
+
+    -- A type endowed with `𝟘`, `+`, unary `-`, and binary `-` is a `SubNegMonoid` if it admits a
+    -- surjective map that preserves `𝟘`, `+`, unary `-`, and binary `-` from a `SubNegMonoid`.
+    abbrev pub sub_neg_monoid :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃negM₂ : Neg M₂⦄ ⦃subM₂ : Sub M₂⦄
+        ⦃smulM₂' : SMul ℤ M₂⦄ ⦃mM₁ : SubNegMonoid M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → SubNegMonoid M₂
+    sub_neg_monoid ⦃negM₂⦄ ⦃subM₂⦄ f hf zero' add neg sub nsmul zsmul = record {
+      to_add_monoid = add_monoid f hf zero' add nsmul;
+      to_neg = negM₂;
+      to_sub = subM₂;
+      to_zsmul = record { zsmul = ◌•◌ };
+      sub_eq_add_neg' = sub_neg_monoid-sub-eq-add-neg f hf zero' add neg sub nsmul;
+      zsmul_zero'' = sub_neg_monoid-zsmul-zero' f hf zero' add nsmul zsmul;
+      zsmul_succ'' = sub_neg_monoid-zsmul-succ' f hf zero' add nsmul zsmul;
+      zsmul_neg'' = sub_neg_monoid-zsmul-neg' f hf neg zsmul;
+    }
+
+    -- A type endowed with `𝟙`, `*` and `⁻¹` is a group, if it admits a surjective map that
+    -- preserves `𝟙`, `*` and `⁻¹` to a group.
+    abbrev pub group :
+        ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃invM₂ : Inv M₂⦄ ⦃divM₂ : Div M₂⦄
+        ⦃powM₂' : Pow M₂ ℤ⦄ ⦃gM₁ : Group M₁⦄ (f : M₁ → M₂) (hf : Surjective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        (div : (x y : M₁) → f (x / y) ≐ f x / f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → Group M₂
+    group f hf one mul inv div npow zpow = record {
+      to_div_inv_monoid = div_inv_monoid f hf one mul inv div npow zpow;
+      inv_mul_cancel' =
+          unfold law in
+          let instance izpow = div_inv_monoid f hf one mul inv div npow zpow in
+          recode (
+            (forall hf {p = λ a. a ⁻¹ * a ≡ 𝟙}).1
+              λ x. rw (← out_eq (inv x), ← out_eq (mul (x ⁻¹) x), inv-mul_cancel, out_eq one));
+    }
+
+    mod _ ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃negM₂ : Neg M₂⦄ ⦃subM₂ : Sub M₂⦄
+        ⦃smulM₂' : SMul ℤ M₂⦄ ⦃gM₁ : AddGroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x) where
+      pub add_group-neg-add_cancel : (y : M₂) → - y + y ≐ 𝟘
+      add_group-neg-add_cancel = (forall hf {p = λ y. El (- y + y ≡ᵖ 𝟘)}).1 λ x. in_eq (
+          ap (λ z. z + f x) (sym (out_eq (neg x)))
+          ∙ sym (out_eq (add (- x) x))
+          ∙ ap f (neg-add_cancel x)
+          ∙ out_eq zero')
+
+      -- A type endowed with `𝟘` and `+` is an additive group, if it admits a surjective map that
+      -- preserves `𝟘` and `+` from an additive group.
+      abbrev pub add_group : AddGroup M₂
+      add_group = record {
+        to_sub_neg_monoid = sub_neg_monoid f hf zero' add neg sub nsmul zsmul;
+        neg_add_cancel' = add_group-neg-add_cancel;
+      }
+
+    -- A type endowed with `𝟙`, `*`, `⁻¹`, and `/` is a commutative group, if it admits a surjective
+    -- map that preserves `𝟙`, `*`, `⁻¹`, and `/` from a commutative group.
+    abbrev pub comm_group :
+        ⦃mulM₂ : Mul M₂⦄ ⦃oneM₂ : One M₂⦄ ⦃powM₂ : Pow M₂ ℕ⦄ ⦃invM₂ : Inv M₂⦄ ⦃divM₂ : Div M₂⦄
+        ⦃powM₂' : Pow M₂ ℤ⦄ ⦃gM₁ : CommGroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f) (one : f 𝟙 ≐ 𝟙)
+        (mul : (x y : M₁) → f (x * y) ≐ f x * f y) (inv : (x : M₁) → f (x ⁻¹) ≐ (f x) ⁻¹)
+        (div : (x y : M₁) → f (x / y) ≐ f x / f y) (npow : (x : M₁) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
+        (zpow : (x : M₁) (n : ℤ) → f (x ^ n) ≐ f x ^ n)
+        → CommGroup M₂
+    comm_group f hf one mul inv div npow zpow = record {
+      to_group = group f hf one mul inv div npow zpow;
+      mul_comm' = (comm_monoid f hf one mul npow).mul_comm';
+    }
+
+    -- A type endowed with `𝟘` and `+` is an additive commutative group, if it admits a surjective
+    -- map that preserves `𝟘` and `+` from an additive commutative group.
+    abbrev pub add_comm_group :
+        ⦃addM₂ : Add M₂⦄ ⦃zeroM₂ : Zero M₂⦄ ⦃smulM₂ : SMul ℕ M₂⦄ ⦃negM₂ : Neg M₂⦄ ⦃subM₂ : Sub M₂⦄
+        ⦃smulM₂' : SMul ℤ M₂⦄ ⦃gM₁ : AddCommGroup M₁⦄ (f : M₁ → M₂) (hf : Surjective f)
+        (zero' : f 𝟘 ≐ 𝟘) (add : (x y : M₁) → f (x + y) ≐ f x + f y)
+        (neg : (x : M₁) → f (- x) ≐ - f x) (sub : (x y : M₁) → f (x - y) ≐ f x - f y)
+        (nsmul : (x : M₁) (n : ℕ) → f (n • x) ≐ n • f x)
+        (zsmul : (x : M₁) (n : ℤ) → f (n • x) ≐ n • f x)
+        → AddCommGroup M₂
+    add_comm_group f hf zero' add neg sub nsmul zsmul = record {
+      to_add_group = add_group f hf zero' add neg sub nsmul zsmul;
+      add_comm' = (add_comm_monoid f hf zero' add nsmul).add_comm';
+    }
+
+pub mod Group where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃gM₂ : Group M₂⦄
+      → Group M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.group ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄
+        ⦃divM₁ = record { div = λ a a'. wrap (unwrap a / unwrap a') }⦄
+        ⦃powM₁' = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod SubtractionCommMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : SubtractionCommMonoid M₂⦄
+      → SubtractionCommMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.subtraction_comm_monoid
+        ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃subM₁ = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃smulM₁' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod MulOneClass where
+  pub along-unwrap_wrap-mul {ℓ κ} :
+      {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃moM₂ : MulOneClass M₂⦄ (x y : M₁)
+      → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+  along-unwrap_wrap-mul wrap unwrap unwrap_wrap _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃moM₂ : MulOneClass M₂⦄
+      → MulOneClass M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.mul_one_class ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+
+pub mod AddMonoid where
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddMonoid M₂⦄ where
+    pub along-unwrap_wrap-add :
+        (x y : M₁) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-nsmul : (x : M₁) (n : ℕ) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddMonoid M₂⦄
+      → AddMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_monoid ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
+
+pub mod AddLeftCancelMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddLeftCancelMonoid M₂⦄
+      → AddLeftCancelMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_left_cancel_monoid
+        ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod LeftCancelSemigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : LeftCancelSemigroup M₂⦄
+      → LeftCancelSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.left_cancel_semigroup ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod AddCancelMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddCancelMonoid M₂⦄
+      → AddCancelMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_cancel_monoid ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod AddCommSemigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : AddCommSemigroup M₂⦄
+      → AddCommSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_comm_semigroup ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod InvolutiveNeg where
+  abbrev pub along {ℓ κ} :
+      {M₂ : Type ℓ} ⦃cM₂ : Coded M₂⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃inM₂ : InvolutiveNeg M₂⦄
+      → InvolutiveNeg M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.involutive_neg ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _. unwrap_wrap _
+
+pub mod NegZeroClass where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃nzM₂ : NegZeroClass M₂⦄
+      → NegZeroClass M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.neg_zero_class ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) λ _. unwrap_wrap _
+
+pub mod InvolutiveInv where
+  abbrev pub along {ℓ κ} :
+      {M₂ : Type ℓ} ⦃cM₂ : Coded M₂⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃iiM₂ : InvolutiveInv M₂⦄
+      → InvolutiveInv M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.involutive_inv ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _. unwrap_wrap _
+
+pub mod AddCommGroup where
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃gM₂ : AddCommGroup M₂⦄ where
+    pub along-unwrap_wrap-sub :
+        (x y : M₁) → unwrap (wrap (unwrap x - unwrap y)) ≐ unwrap x - unwrap y
+    along-unwrap_wrap-sub _ _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-zero : unwrap (wrap 𝟘) ≐ 𝟘
+    along-unwrap_wrap-zero = unwrap_wrap _
+
+    pub along-unwrap_wrap-add :
+        (x y : M₁) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-neg : (x : M₁) → unwrap (wrap (- unwrap x)) ≐ - unwrap x
+    along-unwrap_wrap-neg _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-nsmul : (x : M₁) (n : ℕ) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-zsmul : (x : M₁) (n : ℤ) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    along-unwrap_wrap-zsmul _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃gM₂ : AddCommGroup M₂⦄
+      → AddCommGroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_comm_group ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃subM₁ = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃smulM₁' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+        (along-unwrap_wrap-zero wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-neg wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-sub wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-zsmul wrap unwrap unwrap_wrap)
+
+pub mod CommGroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃gM₂ : CommGroup M₂⦄
+      → CommGroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.comm_group ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄
+        ⦃divM₁ = record { div = λ a a'. wrap (unwrap a / unwrap a') }⦄
+        ⦃powM₁' = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod CommMonoid where
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : CommMonoid M₂⦄ where
+    pub along-unwrap_wrap-pow : (x : M₁) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
+    along-unwrap_wrap-pow _ _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-mul :
+        (x y : M₁) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+    along-unwrap_wrap-mul _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : CommMonoid M₂⦄
+      → CommMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.comm_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-pow wrap unwrap unwrap_wrap)
+
+pub mod AddGroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃gM₂ : AddGroup M₂⦄
+      → AddGroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_group ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃subM₁ = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃smulM₁' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod Semigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : Semigroup M₂⦄
+      → Semigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.semigroup ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod AddZeroClass where
+  pub along-unwrap_wrap-add {ℓ κ} :
+      {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃azM₂ : AddZeroClass M₂⦄ (x y : M₁)
+      → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+  along-unwrap_wrap-add wrap unwrap unwrap_wrap _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃azM₂ : AddZeroClass M₂⦄
+      → AddZeroClass M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_zero_class ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+
+pub mod DivisionCommMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : DivisionCommMonoid M₂⦄
+      → DivisionCommMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.division_comm_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄
+        ⦃divM₁ = record { div = λ a a'. wrap (unwrap a / unwrap a') }⦄
+        ⦃powM₁' = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod CancelMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : CancelMonoid M₂⦄
+      → CancelMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.cancel_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod InvOneClass where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃ioM₂ : InvOneClass M₂⦄
+      → InvOneClass M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.inv_one_class ⦃oneM₁ = record { one = wrap 𝟙 }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _) λ _. unwrap_wrap _
+
+pub mod SubNegZeroMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : SubNegZeroMonoid M₂⦄
+      → SubNegZeroMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.sub_neg_zero_monoid ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃subM₁ = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃smulM₁' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod DivInvMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : DivInvMonoid M₂⦄
+      → DivInvMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.div_inv_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄
+        ⦃divM₁ = record { div = λ a a'. wrap (unwrap a / unwrap a') }⦄
+        ⦃powM₁' = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod DivInvOneMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : DivInvOneMonoid M₂⦄
+      → DivInvOneMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.div_inv_one_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄
+        ⦃divM₁ = record { div = λ a a'. wrap (unwrap a / unwrap a') }⦄
+        ⦃powM₁' = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod Monoid where
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : Monoid M₂⦄ where
+    pub along-unwrap_mul : (x y : M₁) → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+    along-unwrap_mul _ _ = unwrap_wrap _
+
+    pub along-unwrap_pow : (x : M₁) (n : ℕ) → unwrap (wrap (unwrap x ^ n)) ≐ unwrap x ^ n
+    along-unwrap_pow _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : Monoid M₂⦄
+      → Monoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (along-unwrap_mul wrap unwrap unwrap_wrap) (along-unwrap_pow wrap unwrap unwrap_wrap)
+
+pub mod CommMagma where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃cmM₂ : CommMagma M₂⦄
+      → CommMagma M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.comm_magma ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod AddCommMagma where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃acmM₂ : AddCommMagma M₂⦄
+      → AddCommMagma M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_comm_magma ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod AddRightCancelMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddRightCancelMonoid M₂⦄
+      → AddRightCancelMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_right_cancel_monoid
+        ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod SubNegMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : SubNegMonoid M₂⦄
+      → SubNegMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.sub_neg_monoid ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃subM₁ = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃smulM₁' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod AddLeftCancelSemigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : AddLeftCancelSemigroup M₂⦄
+      → AddLeftCancelSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_left_cancel_semigroup
+        ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod RightCancelSemigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : RightCancelSemigroup M₂⦄
+      → RightCancelSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.right_cancel_semigroup
+        ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod CommSemigroup where
+  pub along-unwrap_wrap-mul {ℓ κ} :
+      {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : CommSemigroup M₂⦄ (x y : M₁)
+      → unwrap (wrap (unwrap x * unwrap y)) ≐ unwrap x * unwrap y
+  along-unwrap_wrap-mul wrap unwrap unwrap_wrap _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : CommSemigroup M₂⦄
+      → CommSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.comm_semigroup ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+        (along-unwrap_wrap-mul wrap unwrap unwrap_wrap)
+
+pub mod AddSemigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : AddSemigroup M₂⦄
+      → AddSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_semigroup ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod SubtractionMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : SubtractionMonoid M₂⦄
+      → SubtractionMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.subtraction_monoid ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄
+        ⦃negM₁ = record { neg = λ a. wrap (- unwrap a) }⦄
+        ⦃subM₁ = record { sub = λ a a'. wrap (unwrap a - unwrap a') }⦄
+        ⦃smulM₁' = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod LeftCancelMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : LeftCancelMonoid M₂⦄
+      → LeftCancelMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.left_cancel_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod CancelCommMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : CancelCommMonoid M₂⦄
+      → CancelCommMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.cancel_comm_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod AddRightCancelSemigroup where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃sgM₂ : AddRightCancelSemigroup M₂⦄
+      → AddRightCancelSemigroup M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_right_cancel_semigroup
+        ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) λ _ _. unwrap_wrap _
+
+pub mod DivisionMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : DivisionMonoid M₂⦄
+      → DivisionMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.division_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        ⦃invM₁ = record { inv = λ a. wrap ((unwrap a) ⁻¹) }⦄
+        ⦃divM₁ = record { div = λ a a'. wrap (unwrap a / unwrap a') }⦄
+        ⦃powM₁' = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap _)
+        (λ _ _. unwrap_wrap _) (λ _. unwrap_wrap _) (λ _ _. unwrap_wrap _) (λ _ _. unwrap_wrap _)
+        λ _ _. unwrap_wrap _
+
+pub mod AddCancelCommMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddCancelCommMonoid M₂⦄
+      → AddCancelCommMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_cancel_comm_monoid
+        ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod RightCancelMonoid where
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : RightCancelMonoid M₂⦄
+      → RightCancelMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.right_cancel_monoid ⦃mulM₁ = record { mul = λ a a'. wrap (unwrap a * unwrap a') }⦄
+        ⦃oneM₁ = record { one = wrap 𝟙 }⦄ ⦃powM₁ = record { pow = λ a a'. wrap (unwrap a ^ a') }⦄
+        unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟙)
+        (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod AddCommMonoid where
+  mod _ {ℓ κ} {M₁ : Type ℓ} {M₂ : Type κ} (wrap : M₂ → M₁) (unwrap : M₁ → M₂)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddCommMonoid M₂⦄ where
+    pub along-unwrap_wrap-add :
+        (x y : M₁) → unwrap (wrap (unwrap x + unwrap y)) ≐ unwrap x + unwrap y
+    along-unwrap_wrap-add _ _ = unwrap_wrap _
+
+    pub along-unwrap_wrap-nsmul : (x : M₁) (n : ℕ) → unwrap (wrap (n • unwrap x)) ≐ n • unwrap x
+    along-unwrap_wrap-nsmul _ _ = unwrap_wrap _
+
+  abbrev pub along {ℓ κ} :
+      {M₁ : Type ℓ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ (wrap : M₂ → M₁)
+      (unwrap : M₁ → M₂) (wrap_unwrap : (a : M₁) → wrap (unwrap a) ≐ a)
+      (unwrap_wrap : (b : M₂) → unwrap (wrap b) ≐ b) ⦃mM₂ : AddCommMonoid M₂⦄
+      → AddCommMonoid M₁
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.add_comm_monoid ⦃addM₁ = record { add = λ a a'. wrap (unwrap a + unwrap a') }⦄
+        ⦃zeroM₁ = record { zero = wrap 𝟘 }⦄
+        ⦃smulM₁ = record { smul = λ a a'. wrap (a • unwrap a') }⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (unwrap_wrap 𝟘)
+        (along-unwrap_wrap-add wrap unwrap unwrap_wrap)
+        (along-unwrap_wrap-nsmul wrap unwrap unwrap_wrap)

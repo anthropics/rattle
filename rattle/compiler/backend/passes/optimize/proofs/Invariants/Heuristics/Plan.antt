@@ -2,119 +2,50 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Plan {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Sites {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Left use bodies_left
+from Rattle.mir.specs.Meaning use operand_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Waves.Calls use AreBelow, KeepIds
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, IsScoped, below
+from RattleLanguage.Proofs.Options use All
 from native.List use length
+from std.List use map
 from std.Path use ◌≡◌
 
-abbrev pub heuristics-plan-ids_of : goal.heuristics-plan-ids_of-given {0}
-heuristics-plan-ids_of = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. (length now.ids ≡ index-at) × KeepIds now.graph.now.nodes now.ids;
+abbrev pub heuristics-sites-impl-Around-rarity_inside :
+    goal.heuristics-sites-impl-Around-rarity_inside-given {0}
+heuristics-sites-impl-Around-rarity_inside = record { loop-arm = λ now. Unit }
+
+abbrev pub heuristics-sites-impl-Survey-body : goal.heuristics-sites-impl-Survey-body-given {0}
+heuristics-sites-impl-Survey-body = record {
+  loop-body = λ now.
+      (length now.self.old.origins ≡ length now.args.self.old.origins)
+      × IsScoped (length now.args.self.old.origins) (body_of now.body)
+      × (now.later.old ≡ now.args.later.old);
 }
 
-abbrev pub heuristics-plan-impl-Plan-l-choose : goal.heuristics-plan-impl-Plan-l-choose-given {0}
-heuristics-plan-impl-Plan-l-choose = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. length now.is_reached.old ≡ length now.args.is_reached.old;
+abbrev pub heuristics-sites-impl-Survey-combined :
+    goal.heuristics-sites-impl-Survey-combined-given {0}
+heuristics-sites-impl-Survey-combined = record {
+  loop-operands =
+      λ now. All (IsAllowed (below (length now.self.now.origins))) (map operand_of now.operands);
 }
 
-abbrev pub heuristics-plan-impl-Plan-l-count_loops_below :
-    goal.heuristics-plan-impl-Plan-l-count_loops_below-given {0}
-heuristics-plan-impl-Plan-l-count_loops_below = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub heuristics-sites-impl-Survey-function :
+    goal.heuristics-sites-impl-Survey-function-given {0}
+heuristics-sites-impl-Survey-function = record {
+  loop-later =
+      λ now. All (λ it. IsScoped (length now.self.old.origins) it.0) (bodies_left now.later);
 }
 
-abbrev pub heuristics-plan-impl-Plan-l-decide : goal.heuristics-plan-impl-Plan-l-decide-given {0}
-heuristics-plan-impl-Plan-l-decide = record {
-  loops = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.loops-end → at ≤ now.loops-end)
-        now.index λ loops-at. length now.self.old.choices ≡ length now.args.self.old.choices;
-  waves = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.waves-end → at ≤ now.waves-end)
-        now.index λ waves-at. length now.self.old.choices ≡ length now.args.self.old.choices;
+abbrev pub heuristics-sites-impl-Survey-has_constant :
+    goal.heuristics-sites-impl-Survey-has_constant-given {0}
+heuristics-sites-impl-Survey-has_constant = record {
+  loop-operands =
+      λ now. All (IsAllowed (below (length now.self.now.origins))) (map operand_of now.operands);
 }
 
-abbrev pub heuristics-plan-impl-Plan-l-look_back :
-    goal.heuristics-plan-impl-Plan-l-look_back-given {0}
-heuristics-plan-impl-Plan-l-look_back = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-note_recursion :
-    goal.heuristics-plan-impl-Plan-l-note_recursion-given {0}
-heuristics-plan-impl-Plan-l-note_recursion = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (now.self.old.choices ≡ now.args.self.old.choices)
-          × (now.self.old.graph ≡ now.args.self.old.graph);
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-pass_loops_down :
-    goal.heuristics-plan-impl-Plan-l-pass_loops_down-given {0}
-heuristics-plan-impl-Plan-l-pass_loops_down = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (length now.self.old.choices ≡ length now.args.self.old.choices)
-          × (now.self.old.graph.edges ≡ now.args.self.old.graph.edges);
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-pick_wave :
-    goal.heuristics-plan-impl-Plan-l-pick_wave-given {0}
-heuristics-plan-impl-Plan-l-pick_wave = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-spend_fuel :
-    goal.heuristics-plan-impl-Plan-l-spend_fuel-given {0}
-heuristics-plan-impl-Plan-l-spend_fuel = record {
-  priorities = λ now.
-      (length now.self.old.choices ≡ length now.args.self.old.choices)
-      × (length now.is_reached ≡ length now.args.self.old.choices);
-  nodes = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.nodes-end → at ≤ now.nodes-end)
-        now.index
-        λ nodes-at.
-          (length now.self.old.choices ≡ length now.args.self.old.choices)
-          × (length now.is_reached ≡ length now.args.self.old.choices);
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-statements_on_cycle :
-    goal.heuristics-plan-impl-Plan-l-statements_on_cycle-given {0}
-heuristics-plan-impl-Plan-l-statements_on_cycle = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-withdraw_failures :
-    goal.heuristics-plan-impl-Plan-l-withdraw_failures-given {0}
-heuristics-plan-impl-Plan-l-withdraw_failures = record {
-  loop-id = λ now.
-      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
-        λ id-at. length now.self.old.choices ≡ length now.args.self.old.choices;
-}
-
-abbrev pub heuristics-plan-impl-Plan-l-find_usual_depth :
-    goal.heuristics-plan-impl-Plan-l-find_usual_depth-given {0}
-heuristics-plan-impl-Plan-l-find_usual_depth = record {
-  nodes = λ now.
-      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.nodes-end → at ≤ now.nodes-end) now.id
-        λ nodes-at. Unit;
-  depths = λ now. Unit;
-}
+abbrev pub heuristics-sites-sites_in : goal.heuristics-sites-sites_in-given {0}
+heuristics-sites-sites_in = record { loop-site = λ now. Unit }

@@ -1,654 +1,532 @@
--- Copyright (c) 2025 Riccardo Brasca. All rights reserved.
+-- Copyright (c) 2020 Kenji Nakagawa. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca
+-- Authors: Kenji Nakagawa, Anne Baanen, Filippo A. E. Nuccio
 -- Modified by Anthropic, 2026-12-13
 --
--- # Instances for Dedekind domains
+-- # Integral closure of Dedekind domains
 --
--- This file contains various structures to work with localization of a ring extension.
+-- This file shows the integral closure of a Dedekind domain (in particular, the ring of integers
+-- of a number field) is a Dedekind domain.
 --
--- A very common situation in number theory is to have an extension of (say) Dedekind domains `R`
--- and `S`, and to prove a property of this extension it is useful to consider the localization `Rₚ`
--- of `R` at `P`, a prime ideal of `R`. One also works with the corresponding localization `Sₚ` of
--- `S` and the fraction fields `K` and `L` of `R` and `S`. In this situation there are many
--- compatible algebra structures and various properties of the rings involved. Another situation is
--- when we have a tower extension `R ⊆ S ⊆ T` and thus we work with `Rₚ ⊆ Sₚ ⊆ Tₚ` where `Tₚ` is the
--- localization of `T` at `P`. This file contains a collection of such structures.
+-- ## Implementation notes
 --
--- ## Implementation details
--- In general one wants all the results below for any algebra satisfying `IsLocalization`. Having
--- them in the special case of *the* localization at a prime ideal is useful in working with
--- Dedekind domains.
+-- The definitions that involve a field of fractions choose a canonical field of fractions, but are
+-- independent of that choice.
+--
+-- Often, definitions assume that Dedekind domains are not fields. We found it more practical
+-- to add a `h : ¬ IsField A` assumption whenever this is explicitly needed.
+--
+-- ## References
+--
+-- * [D. Marcus, *Number Fields*][marcus1977number]
+-- * [J.W.S. Cassels, A. Fröhlich, *Algebraic Number Theory*][cassels1967algebraic]
+-- * [J. Neukirch, *Algebraic Number Theory*][Neukirch1992]
+--
+-- ## Tags
+--
+-- dedekind domain, dedekind ring
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    map-le-non_zero_divisors_of_Injective, mem-non_zero_divisors_of_ne-zero,
-    non_zero_divisors-ne-zero, ◌⁰
+use mathlib.Algebra.Algebra.Bilinear.NonUnitalAlgHom
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Algebra.Operations use Submodule-one
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+use mathlib.Algebra.Group.Hom.Defs.AddHom
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_iff_ne-zero, ◌⁰
 use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
-from mathlib.Algebra.Module.Torsion.Free use smul_right_inj
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Regular.IsRegular
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
-from mathlib.Instances.Parts.Ring use
-    algebras, encodings, fields, localizations, orders, ring_homs, submodules, submonoids
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+use mathlib.Data.Fintype.EquivFin.Finite
+from mathlib.FieldTheory.Separable use Algebra-IsSeparable-is_algebraic
+from mathlib.Instances.Parts.CommutativeAlgebra use
+    algebras, basics, class_codes, commutative_algebra, domains, equivs, finsets, finsupps,
+    groups_with_zero, localizations, orders, ring_homs, semirings, subalgebras, submodules,
+    submonoids
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module,
-    Algebra-to_smul, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid, Ideal,
-    IsDomain, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial, IsScalarTower, IsUnit,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
+    AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, InvOneClass-to_inv, IsDomain,
+    IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial,
+    IsScalarTower, IsUnit, LinearMap-IsScalarTower-compatible_smul', LinearMap-coded,
+    LinearMap-fun_like-coe, Module-End-algebra, Module-End-semiring,
     Module-IsTorsionFree-to_faithful_smul, Monoid-to_mul_action, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MonoidWithZero-to_mul_zero_one_class, MulZeroOneClass-to_mul_zero_class,
-    NoZeroDivisors, NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, Submonoid,
-    algebra_map, smul_assoc, zero-mem
+    MulOne-to_mul, NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_sub_neg_monoid, Submodule-add_comm_group,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    algebra_map, inv-mul_cancel_left₀, map-ne-zero_iff, mul-inv_cancel_left₀, mul_comm, ◌∘ₗ◌
 from mathlib.Prelude.Base use
-    Coded, ap, dec, fun_ext⁻, in_eq, logic, obtain, out_all, out_false, subst, sym, ≡_mere, ⊥_mere,
-    ↥◌, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, ne_of_mem_of_not-mem
-from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
-use mathlib.RingTheory.DedekindDomain.Pid.IsDedekindDomain
+    Coded, El, ap, dec, enc, in_all, in_eq, in_ex, in_refl, obtain, obtain₂, out_eq, out_ex, recode,
+    refl, witness₂, ∃, ∃ᵖ, ∃₂, 𝟘, 𝟙, ↥◌, ◌*◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Finite, Finite-of_fintype, Finset, Set, Set-has_membership, Subtype-decidable_eq,
+    classical_eq, le_trans, mt
+use mathlib.RingTheory.Algebraic.Basic.IsLocalization
+from mathlib.RingTheory.Algebraic.Integral use
+    Algebra-IsAlgebraic-is_integral, Algebra-IsAlgebraic-of_finite
+from mathlib.RingTheory.DedekindDomain.Basic use
+    IsDedekindDomain, IsDedekindDomain-to_is_dedekind_ring, IsDedekindRing-to_dimension_le_one,
+    IsDedekindRing-to_is_integral_closure, IsDedekindRing-to_is_noetherian
 from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegralᵖ
-from mathlib.RingTheory.Localization.AtPrime.Basic use
-    IsLocalization-is_domain_of_local_at_prime, Localization-AtPrime-is_torsion_free
-from mathlib.RingTheory.Localization.Basic use
-    Localization-algebra, is_scalar_tower_localization_localization, localization_algebra
+from mathlib.RingTheory.IntegralClosure.Algebra.Basic use integral_closure
+from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use IsIntegrallyClosed
+use mathlib.RingTheory.IntegralClosure.IntegrallyClosed.IsIntegrallyClosed
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
+from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic use
+    Subtype-is_domain, integral_closure-is_integral_closure
+from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
 from mathlib.RingTheory.Localization.Defs use IsLocalization
-from mathlib.RingTheory.Localization.FractionRing use
-    FractionRing, FractionRing-faithful_smul, FractionRing-field, FractionRing-is_scalar_tower,
-    FractionRing-lift_algebra, IsFractionRing
-from mathlib.RingTheory.Localization.Ideal use IsLocalization-is_domain_localization_algebra
-use mathlib.RingTheory.Localization.Integral.IsIntegral
-from mathlib.RingTheory.Localization.LocalizationLocalization use
-    IsLocalization-algebra_localization_at_prime,
-    IsLocalization-is_scalar_tower_at_prime_fraction_ring
-from mathlib.RingTheory.OreLocalization.NonZeroDivisors use OreLocalization-group_with_zero
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+use mathlib.RingTheory.Localization.Defs.IsLocalization'
+from mathlib.RingTheory.Localization.FractionRing use FractionRing, IsFractionRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, IsNoetherian-mere, IsNoetherianRing
+use mathlib.RingTheory.Noetherian.Defs.IsNoetherianRing
+from mathlib.RingTheory.OreLocalization.Ring use
+    OreLocalization-comm_ring, OreLocalization-division_ring
+from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
+from mathlib.RingTheory.Trace.Basic use trace_form-Nondegenerate
 
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Tower.Algebra use algebra_map_submonoid-map-map
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
   pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
   unfoldable pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map_submonoid
+  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.Algebra use lmul
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+  unfoldable pub from mathlib.RingTheory.Trace.Defs.Algebra use trace_form
+
+  pub mod IsAlgebraic where
+    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use
+        exists_integral-multiples, trans
 
   pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use def
+    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
+    pub from mathlib.RingTheory.Trace.Basic.Algebra.IsIntegral use trace
 
-  pub mod IsSeparable where
-    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use of_equiv-equiv
+mod Basis where
+  pub from mathlib.RingTheory.Localization.Module.Basis use localization_localization
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map
 
-pub mod FractionRing where
-  pub from mathlib.RingTheory.Localization.FractionRing.FractionRing use
-      alg_equiv, faithful_smul, field, is_scalar_tower, lift_algebra
+mod Finset where
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Data.Fintype.Sets.Finset use Subtype-fintype
 
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use prime_compl-le-non_zero_divisors
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, mem-prime_compl_iff
-  unfoldable pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
+mod Injective where
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
+  pub from mathlib.Core.Data.Function.Injective use comp, fold, «unfold»
 
-mod IsFractionRing where
-  pub from mathlib.RingTheory.Localization.FractionRing.IsFractionRing use lift, lift-algebra_map
-  pub from mathlib.RingTheory.Localization.LocalizationLocalization.IsFractionRing use
-      IsFractionRing-of_IsDomain_of_IsLocalization
+mod IsIntegral where
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use mul
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use algebra_map
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use trans
+  pub from mathlib.RingTheory.Localization.Integral.IsIntegral use
+      exists_multiple_integral_of_IsLocalization
 
-mod IsLocalization where
-  pub from mathlib.RingTheory.DedekindDomain.Dvr.IsLocalization use is_dedekind_domain
-  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use
-      Injective-iff_IsRegular, IsDomain-of_le-non_zero_divisors, RingHom-ext, lift, lift-eq,
-      map-comp, mk'-mul_cancel_left
-  pub from mathlib.RingTheory.Localization.LocalizationLocalization.IsLocalization use
-      is_scalar_tower_at_prime_fraction_ring, localization-IsScalarTower_of_Submonoid-le
-  unfoldable pub from mathlib.RingTheory.Localization.Defs.IsLocalization use map
+pub mod IsIntegralClosure where
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use
+      IsIntegral-Algebra, algebra_map-mk', is_integral, is_torsion_free, mk'
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs.IsIntegralClosure use
+      IsIntegral-iff, algebra_map-Injective
+  pub from mathlib.RingTheory.Localization.Integral.IsIntegralClosure use
+      IsFractionRing-of_finite_extension
 
-  pub mod AtPrime where
-    pub from mathlib.RingTheory.Localization.AtPrime.Basic.IsLocalization.AtPrime use faithful_smul
+mod IsNoetherian where
+  pub from mathlib.FieldTheory.Finiteness.IsNoetherian use finset_basis, finset_basis_index
+  pub from mathlib.RingTheory.Noetherian.Basic.IsNoetherian use of_ker-bot, of_tower, span_of_Finite
 
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use
-      algebra_map-eq, algebra_map-smul, algebra_map_apply, of_algebra_map-eq'
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul'
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot_of_Injective
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range_restrict
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compr₂, flip, lflip, mk₂, mk₂', mk₂'ₛₗ
 
-pub mod Localization where
-  pub from mathlib.GroupTheory.MonoidLocalization.Basic.Localization use ind, mk, smul-mk
-  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use AtPrime
-  pub from mathlib.RingTheory.Localization.Basic.Localization use algebra
-  pub from mathlib.RingTheory.Localization.Defs.Localization use is_localization, mk-eq-mk'
-
-  pub mod AtPrime where
-    pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization.AtPrime use is_torsion_free
+  pub mod BilinForm where
+    pub from mathlib.LinearAlgebra.BilinearForm.Basic.LinearMap.BilinForm use flip
+    pub from mathlib.LinearAlgebra.BilinearForm.DualLattice.LinearMap.BilinForm use
+        dual_submodule-span_of_Basis, le-flip-dual_submodule
+    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use dual_basis
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Basic.LinearMap.BilinForm use flip_hom
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.DualLattice.LinearMap.BilinForm use
+        dual_submodule
 
 mod Module where
   pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-eq-card-ChooseBasisIndex
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use finrank-eq-card-Basis
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.LinearAlgebra.FreeModule.Pid.Module use free_of_finite_type_torsion_free'
   pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
 
-  pub mod Finite where
-    pub from mathlib.RingTheory.Localization.Finiteness.Module.Finite use of_IsLocalization
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use choose_basis
 
-  pub mod IsTorsionFree where
-    pub from mathlib.Algebra.Algebra.Basic.Module.IsTorsionFree use
-        iff_algebra_map-Injective, trans_FaithfulSMul
-    pub from mathlib.RingTheory.Localization.Ideal.Module.IsTorsionFree use of_IsLocalization
-
-mod OreLocalization where
-  pub from mathlib.GroupTheory.OreLocalization.Basic.OreLocalization use is_scalar_tower_base
-  pub from mathlib.RingTheory.OreLocalization.Ring.OreLocalization use algebra
+mod Ring where
+  pub mod DimensionLeOne where
+    pub from mathlib.RingTheory.DedekindDomain.Basic.Ring.DimensionLeOne use of_IsIntegral
 
 mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, comp_assoc, ext, id
-  unfoldable pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom use IsIntegralᵖ
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
 
-pub algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul {ℓ κ} :
-    {A : Type ℓ} ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ ⦃sA : CommSemiring A⦄
-    ⦃sB : CommSemiring B⦄ ⦃algAB : Algebra A B⦄ ⦃nzdB : NoZeroDivisors B⦄ ⦃fsmAB : FaithfulSMul A B⦄
-    {S : Submonoid A} (hS : S ≤ A ⁰)
-    → Algebra.algebra_map_submonoid B S ≤ B ⁰
-unfolding Algebra.algebra_map_submonoid Submonoid.map
-algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul {A} B hS =
-    map-le-non_zero_divisors_of_Injective (algebra_map A B) (FaithfulSMul.algebra_map-Injective A B)
-      hS
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-pub mod FractionRing where
-  pub IsSeparable-of_IsLocalization {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ (Rₘ : Type μ) ⦃cRₘ : Coded Rₘ⦄
-      (Sₘ : Type ν) ⦃cSₘ : Coded Sₘ⦄ ⦃rRₘ : CommRing Rₘ⦄ ⦃rSₘ : CommRing Sₘ⦄ ⦃algRRₘ : Algebra R Rₘ⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄
-      ⦃sepRS : Algebra.IsSeparable (FractionRing R) (FractionRing S)⦄ ⦃algRₘSₘ : Algebra Rₘ Sₘ⦄
-      ⦃algSSₘ : Algebra S Sₘ⦄ ⦃algRSₘ : Algebra R Sₘ⦄ ⦃stR : IsScalarTower R Rₘ Sₘ⦄
-      ⦃stR' : IsScalarTower R S Sₘ⦄ ⦃algRₘSₘ' : Algebra (FractionRing Rₘ) (FractionRing Sₘ)⦄
-      ⦃stRₘ : IsScalarTower Rₘ (FractionRing Rₘ) (FractionRing Sₘ)⦄ {M : Submonoid R}
-      ⦃locMRₘ : IsLocalization M Rₘ⦄ ⦃locSM : IsLocalization (Algebra.algebra_map_submonoid S M) Sₘ⦄
-      (hM : M ≤ R ⁰)
-      → Algebra.IsSeparable (FractionRing Rₘ) (FractionRing Sₘ)
-  unfolding DFunLike.coe IsLocalization.map RingHomClass.to_ring_hom Set SetLike.coe Submonoid.comap
-      ◌∈ᵖ◌
-  IsSeparable-of_IsLocalization {R} S Rₘ Sₘ ⦃algRₘSₘ'⦄ {M} hM =
-      let hM' = algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul S hM in
-      let instance A₁ : Algebra Rₘ (FractionRing R) =
-        RingHom.to_algebra (IsLocalization.map {T = R ⁰} (FractionRing R) (RingHom.id R) hM) in
-      let instance A₂ : Algebra Sₘ (FractionRing S) =
-        RingHom.to_algebra (IsLocalization.map {T = S ⁰} (FractionRing S) (RingHom.id S) hM') in
-      let instance t₁ =
-        IsLocalization.localization-IsScalarTower_of_Submonoid-le Rₘ (FractionRing R) _ _ hM in
-      let instance t₂ =
-        IsLocalization.localization-IsScalarTower_of_Submonoid-le Sₘ (FractionRing S) _ _ hM' in
-      let E₁ = AlgEquiv.symm (
-        alg_equiv Rₘ (FractionRing R)
-          ⦃frAK = IsFractionRing.IsFractionRing-of_IsDomain_of_IsLocalization M Rₘ _⦄) in
-      let E₂ = AlgEquiv.symm (
-        alg_equiv Sₘ (FractionRing S)
-          ⦃frAK = IsFractionRing.IsFractionRing-of_IsDomain_of_IsLocalization
-            (Algebra.algebra_map_submonoid S M) Sₘ _⦄) in
-      let c₁ = AlgEquiv.to_ring_equiv E₁ in
-      let c₂ = AlgEquiv.to_ring_equiv E₂ in
-      Algebra.IsSeparable.of_equiv-equiv
-        ⦃fA₂ = field Rₘ ⦃domA = IsLocalization.IsDomain-of_le-non_zero_divisors Rₘ hM⦄⦄ c₁ c₂
-        (IsLocalization.RingHom-ext (R ⁰) (
-          RingHom.ext λ x.
-            (ap ⟦ algebra_map (FractionRing Rₘ) (FractionRing Sₘ) ⟧ (
-                ap ⟦ c₁ ⟧ (IsScalarTower.algebra_map_apply R Rₘ (FractionRing R) x)
-                ∙ fun_ext⁻ (AlgEquiv.coe-to_ring_equiv E₁) _
-                ∙ AlgEquiv.commutes E₁ _)
-              ∙ sym (
-                  IsScalarTower.algebra_map_apply Rₘ (FractionRing Rₘ) (FractionRing Sₘ)
-                    ⦃algSA = algRₘSₘ'⦄ _)
-              ∙ sym (IsScalarTower.algebra_map_apply R Rₘ (FractionRing Sₘ) x))
-            ∙ sym (
-                ap ⟦ c₂ ⟧ (
-                  sym (IsScalarTower.algebra_map_apply R (FractionRing R) (FractionRing S) x)
-                  ∙ IsScalarTower.algebra_map_apply R S (FractionRing S) x
-                  ∙ IsScalarTower.algebra_map_apply S Sₘ (FractionRing S) _)
-                ∙ fun_ext⁻ (AlgEquiv.coe-to_ring_equiv E₂) _
-                ∙ AlgEquiv.commutes E₂ _
-                ∙ ap ⟦ algebra_map Sₘ (FractionRing Sₘ) ⟧
-                    (sym (IsScalarTower.algebra_map_apply R S Sₘ x)))))
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
 
-pub mod Localization where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    instance pub is_torsion_free_algebra_map {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-        ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → Module.IsTorsionFree S
-            (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+mod Submodule where
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use mem-one
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
+
+mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.MulAction.Submonoid use smul_def
+  pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use mem-map, mem-map_of_mem
+
+  pub mod IsLocalizationMap where
+    pub from mathlib.GroupTheory.MonoidLocalization.Basic.Submonoid.IsLocalizationMap use mk
+
+pub mod IsIntegralClosure where
+  mod _ {ℓ κ μ ν} (A : Type ℓ) ⦃cA : Coded A⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄
+      ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ (L : Type μ) ⦃cL : Coded L⦄
+      ⦃fL : Field L⦄ (C : Type ν) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃algKL : Algebra K L⦄
+      ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄ ⦃algCL : Algebra C L⦄
+      ⦃icC : IsIntegralClosure C A L⦄ ⦃algAC : Algebra A C⦄ ⦃stA' : IsScalarTower A C L⦄
+      ⦃domA : IsDomain A⦄ where
+    -- ### `IsIntegralClosure` section
+    --
+    -- We show that an integral closure of a Dedekind domain in a finite separable
+    -- field extension is again a Dedekind domain. This implies the ring of integers
+    -- of a number field is a Dedekind domain.
+
+    -- If `L` is an algebraic extension of K = Frac(A) and `L` has no zero smul divisors by `A`,
+    -- then `L` is the localization of the integral closure `C` of `A` in `L` at `A ⁰`.
+    pub is_localization : ⦃algKL' : Algebra.IsAlgebraic K L⦄
+        → IsLocalization (Algebra.algebra_map_submonoid C (A ⁰)) L
     unfolding Algebra.algebra_map_submonoid
-    is_torsion_free_algebra_map S {P} =
-        let M = Algebra.algebra_map_submonoid S (Ideal.prime_compl P) in
-        Module.IsTorsionFree.iff_algebra_map-Injective.1 (
-          (IsLocalization.Injective-iff_IsRegular M).1 λ (x, hx). IsRegular.iff_ne-zero'.1 (
-            ne_of_mem_of_not-mem {s = M} (dec hx) (
-              simp (Submonoid.mem-map, Ideal.mem-prime_compl_iff,
-                  FaithfulSMul.algebra_map-eq-zero_iff R S, logic)
-                λ h. obtain h λ y q. q.0 (rw q.1 (zero-mem _)))))
+    is_localization = IsLocalization'.mk (Submonoid.IsLocalizationMap.mk units surj eqs)
+      where
+        memmap : (y : C)
+            → y ∈ Algebra.algebra_map_submonoid C (A ⁰)
+            → ∃ λ (a : A). (a ∈ A ⁰) × (⟦ algebra_map A C ⟧ a ≡ y)
+        memmap y h = (Submonoid.mem-map ⦃mc = _⦄).0 h
 
-    instance pub is_torsion_free_base {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-        ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → Module.IsTorsionFree R
-            (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-    is_torsion_free_base S {P} =
-        Module.IsTorsionFree.trans_FaithfulSMul R (AtPrime P)
-          (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-          ⦃fsmRA = IsLocalization.AtPrime.faithful_smul (AtPrime P) R P⦄
-          ⦃tfAM = AtPrime.is_torsion_free ⦃tfRS = FaithfulSMul.to_is_torsion_free R S⦄⦄
+        memin : (a : A) → a ∈ A ⁰ → ⟦ algebra_map A C ⟧ a ∈ Algebra.algebra_map_submonoid C (A ⁰)
+        memin a h = Submonoid.mem-map_of_mem ⦃mc = _⦄ (algebra_map A C) h
 
-  pub mod AtPrime where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄
-        ⦃fsmRS : FaithfulSMul R S⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄ where
-      pub lift_algebra-prime_compl-le-comap :
-          Algebra.algebra_map_submonoid S (Ideal.prime_compl P)
-          ≤ Submonoid.comap (RingHom.id S) (S ⁰)
-      unfolding DFunLike.coe Set SetLike.coe Submonoid.comap ◌∈ᵖ◌
-      lift_algebra-prime_compl-le-comap =
-          algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul S
-            (Ideal.prime_compl-le-non_zero_divisors P)
+        nz : (a : A) → a ∈ A ⁰ → ⟦ algebra_map C L ⟧ (⟦ algebra_map A C ⟧ a) ≢ 𝟘
+        nz a h =
+            rw (← IsScalarTower.algebra_map_apply A C L a, IsScalarTower.algebra_map_apply A K L a)
+              ((map-ne-zero_iff (algebra_map K L) (RingHom.injective (algebra_map K L))).1 (
+                (map-ne-zero_iff (algebra_map A K) (IsFractionRing.injective A K)).1
+                  (mem-non_zero_divisors_iff_ne-zero.0 h)))
 
-      -- This is not an instance because it competes with `OreLocalization.algebra`.
-      abbrev pub lift_algebra :
-          Algebra
-            (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-            (FractionRing S)
-      lift_algebra =
-          RingHom.to_algebra
-            (IsLocalization.map (FractionRing S) (RingHom.id S) lift_algebra-prime_compl-le-comap)
+        units : (y : ↥ (Algebra.algebra_map_submonoid C (A ⁰))) → IsUnit (⟦ algebra_map C L ⟧ y.0)
+        units y = obtain (memmap y.0 y.1) λ a ha. IsUnit.iff_ne-zero.1 (rw (← ha.1) (nz a ha.0))
 
-pub from Localization use
-    is_torsion_free_algebra_map as Localization-is_torsion_free_algebra_map,
-    is_torsion_free_base as Localization-is_torsion_free_base
+        surj : (z : L)
+            → El (
+                ∃ᵖ λ (x : C × ↥ (Algebra.algebra_map_submonoid C (A ⁰))).
+                  z * ⟦ algebra_map C L ⟧ x.1.0 ≡ᵖ ⟦ algebra_map C L ⟧ x.0)
+        surj z =
+            obtain
+              (IsIntegral.exists_multiple_integral_of_IsLocalization (A ⁰) z
+                (Algebra.IsIntegral.is_integral {R = K} z))
+              λ m hm. obtain (IsIntegral-iff.0 hm) λ x hx.
+                in_ex (x, (⟦ algebra_map A C ⟧ m.0, memin m.0 m.1))
+                  (in_eq (
+                    rw (← IsScalarTower.algebra_map_apply A C L m.0, hx, mul_comm {G = L},
+                      Submonoid.smul_def {M' = A} {α = L}, Algebra.smul_def {R = A} {A = L})))
 
-instance pub is_scalar_tower_localization_fraction_ring {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-    ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄
-    {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-    → IsScalarTower S
-        (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-        (FractionRing S)
-        ⦃smulNα = (Localization.AtPrime.lift_algebra S).to_smul⦄
-unfolding DFunLike.coe IsLocalization.map
-is_scalar_tower_localization_fraction_ring S {P} =
-    IsLocalization.localization-IsScalarTower_of_Submonoid-le
-      (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))) (FractionRing S)
-      (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)) (S ⁰)
-      (algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul S
-        (Ideal.prime_compl-le-non_zero_divisors P))
+        eqs : (x y : C)
+            → ⟦ algebra_map C L ⟧ x ≡ ⟦ algebra_map C L ⟧ y
+            → El (∃ᵖ λ (c : ↥ (Algebra.algebra_map_submonoid C (A ⁰))). c.0 * x ≡ᵖ c.0 * y)
+        eqs x y h =
+            in_ex 𝟙 (in_eq (ap (◌*◌ _) (Injective.unfold (algebra_map-Injective C A L) x y h)))
 
-pub mod Localization where
-  pub mod AtPrime where
-    instance pub is_fraction_ring {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → IsFractionRing (AtPrime P) (FractionRing R)
-    is_fraction_ring {R} {P} =
-        IsFractionRing.IsFractionRing-of_IsDomain_of_IsLocalization (Ideal.prime_compl P)
-          (AtPrime P) (FractionRing R)
-          ⦃stR = IsLocalization.is_scalar_tower_at_prime_fraction_ring P⦄
+    pub IsLocalization-of_IsSeparable :
+        ⦃sepKL : Algebra.IsSeparable K L⦄ → IsLocalization (Algebra.algebra_map_submonoid C (A ⁰)) L
+    IsLocalization-of_IsSeparable = is_localization
 
-  from AtPrime use is_fraction_ring as AtPrime-is_fraction_ring
+  pub range-le-span-dual_basis {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {A : Type ℓ₁} ⦃cA : Coded A⦄ {K : Type ℓ₂} ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+      ⦃algAK : Algebra A K⦄ {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃frAK : IsFractionRing A K⦄
+      (C : Type ℓ₄) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃algKL : Algebra K L⦄ ⦃algAL : Algebra A L⦄
+      ⦃stA : IsScalarTower A K L⦄ ⦃algCL : Algebra C L⦄ ⦃icC : IsIntegralClosure C A L⦄
+      ⦃algAC : Algebra A C⦄ ⦃stA' : IsScalarTower A C L⦄ ⦃fdKL : FiniteDimensional K L⦄
+      ⦃sepKL : Algebra.IsSeparable K L⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
+      ⦃dι : DecidableEq ι⦄ (b : Basis ι K L) (hb_int : (i : ι) → IsIntegral A (⟦ b ⟧ᵇ i))
+      ⦃icA : IsIntegrallyClosed A⦄
+      → LinearMap.range (LinearMap.restrict_scalars A (Algebra.linear_map C L))
+        ≤ Submodule.span A (
+            Set.range
+              ⟦ LinearMap.BilinForm.dual_basis
+                (Algebra.trace_form K L)
+                (trace_form-Nondegenerate K L)
+                b ⟧ᵇ)
+  unfolding AlgHom.to_linear_map Algebra.linear_map Algebra.lmul Algebra.trace_form DFunLike.coe
+      LinearMap.BilinForm.dual_submodule LinearMap.BilinForm.flip_hom LinearMap.compr₂
+      LinearMap.flip LinearMap.lflip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.range
+      LinearMap.restrict_scalars NonUnitalAlgHom.lmul Set Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌
+      ◌≤ᵖ◌
+  range-le-span-dual_basis {A} {K} {L} C b hb_int =
+      rw (← LinearMap.BilinForm.dual_submodule-span_of_Basis _ (trace_form-Nondegenerate K L)) (
+        (LinearMap.BilinForm.le-flip-dual_submodule (Algebra.trace_form K L)
+            {N₁ = Submodule.span A (Set.range ⟦ b ⟧ᵇ)}
+            {N₂ = LinearMap.range (LinearMap.restrict_scalars A (Algebra.linear_map C L))}).0
+          ((Submodule.span-le
+              {p = LinearMap.BilinForm.dual_submodule
+                (LinearMap.BilinForm.flip (Algebra.trace_form K L))
+                (LinearMap.range (LinearMap.restrict_scalars A (Algebra.linear_map C L)))}).1
+            (Set.Subset.fold λ a a'. obtain (out_ex a') λ i h. rw (← out_eq h) (
+              in_all₂ λ y a. obtain (out_ex a) λ y' h. rw (← out_eq h) (
+                Submodule.mem-one.1 (IsIntegrallyClosed.IsIntegral-iff.0 (Algebra.IsIntegral.trace
+                  (IsIntegral.mul (IsIntegral.algebra_map (is_integral A L y')) (hb_int i)))))))))
 
-  instance pub is_fraction_ring {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄
-      {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-      → IsFractionRing
-          (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-          (FractionRing S)
-          ⦃algRK = AtPrime.lift_algebra S⦄
-  is_fraction_ring S {P} =
-      IsFractionRing.IsFractionRing-of_IsDomain_of_IsLocalization
-        (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))
-        (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))) (FractionRing S)
-        ⦃algST = _⦄ ⦃stR = is_scalar_tower_localization_fraction_ring S⦄
+pub integral_closure-le-span-dual_basis {ℓ κ μ ν} :
+    {A : Type ℓ} ⦃cA : Coded A⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+    ⦃algAK : Algebra A K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+    ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄ ⦃fdKL : FiniteDimensional K L⦄
+    ⦃sepKL : Algebra.IsSeparable K L⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
+    ⦃dι : DecidableEq ι⦄ ⦃frAK : IsFractionRing A K⦄ (b : Basis ι K L)
+    (hb_int : (i : ι) → IsIntegral A (⟦ b ⟧ᵇ i)) ⦃icA : IsIntegrallyClosed A⦄
+    → ⟦ Subalgebra.to_submodule {R = A} {A = L} ⟧ (integral_closure A L)
+      ≤ Submodule.span A (
+          Set.range
+            ⟦ LinearMap.BilinForm.dual_basis
+              (Algebra.trace_form K L)
+              (trace_form-Nondegenerate K L)
+              b ⟧ᵇ)
+integral_closure-le-span-dual_basis {A} {L} b hb_int =
+    le_trans
+      (unfold Algebra.linear_map DFunLike.coe LinearMap.range LinearMap.restrict_scalars Set
+          Set.range Submodule.copy Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌ ◌≤ᵖ◌ in
+        in_all₂ λ x hx. in_ex (x, hx) in_refl)
+      (IsIntegralClosure.range-le-span-dual_basis (↥ integral_closure A L) b hb_int)
 
-pub from Localization.AtPrime use is_fraction_ring as Localization-AtPrime-is_fraction_ring
-pub from Localization use is_fraction_ring as Localization-is_fraction_ring
+-- Send a set of `x`s in a finite extension `L` of the fraction field of `R` to y • x, with y in R,
+-- lying in the integral closure of R in L.
+pub exists_integral-multiples {ℓ κ μ} :
+    (A : Type ℓ) ⦃cA : Coded A⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+    ⦃algAK : Algebra A K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+    ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄ ⦃fdKL : FiniteDimensional K L⦄
+    ⦃domA : IsDomain A⦄ ⦃frAK : IsFractionRing A K⦄ (s : Finset L)
+    → ∃ λ (y : A). y ≢ 𝟘 × ((x : L) → x ∈ s → IsIntegral A (y • x))
+exists_integral-multiples A K {L} s =
+    Algebra.IsAlgebraic.exists_integral-multiples A
+      ⦃algRA' = Algebra.IsAlgebraic.trans A K L ⦃algRS' = IsLocalization.is_algebraic K (A ⁰)⦄⦄ s
 
-pub mod FractionRing where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub algebra-IsUnit-prime_compl {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domS : IsDomain S⦄
-        ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-        (x : ↥ (Ideal.prime_compl P))
-        → IsUnit (⟦ algebra_map R (FractionRing S) ⟧ x.0)
-    unfolding Ideal.prime_compl Set SetLike.coe ◌∈ᵖ◌
-    algebra-IsUnit-prime_compl S {P} = λ (_, hx).
-        simp (IsUnit.iff_ne-zero, FaithfulSMul.algebra_map-eq-zero_iff R (FractionRing S))
-          λ h. out_false (hx ⬝ (simp h (zero-mem {M = R} P)))
+pub mod FiniteDimensional where
+  -- If `L` is a finite extension of K = Frac(A),
+  -- then `L` has a basis over `A` consisting of integral elements.
+  pub exists_IsBasis-integral {ℓ κ μ} :
+      (A : Type ℓ) ⦃cA : Coded A⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+      ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+      ⦃algKL : Algebra K L⦄ ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄
+      ⦃fdKL : FiniteDimensional K L⦄ ⦃domA : IsDomain A⦄
+      → ∃₂ λ (s : Finset L) (b : Basis (↥ s) K L). (x : ↥ s) → IsIntegral A (⟦ b ⟧ᵇ x)
+  unfolding Algebra.lmul Basis.map DFunLike.coe Equiv.trans LinearEquiv.trans NonUnitalAlgHom.lmul
+  exists_IsBasis-integral A K L ⦃algAL⦄ =
+      let instance i =
+        mathlib.RingTheory.Noetherian.Basic.is_noetherian_of_is_noetherian_ring_of_finite K L in
+      let instance j = classical_eq {α = L} in
+      let B = IsNoetherian.finset_basis K L in
+      obtain (exists_integral-multiples A K (Finset.image ⟦ B ⟧ᵇ Finset.univ)) λ y (hy, h).
+        let c = ⟦ algebra_map A L ⟧ y in
+        let hy' : c ≢ 𝟘 =
+          mt
+            ((Injective.iff_map-eq-zero {G = A} (algebra_map A L)).0
+              (rw (IsScalarTower.algebra_map-eq A K L) (
+                Injective.comp (RingHom.injective (algebra_map K L))
+                  (IsFractionRing.injective A K)))
+              y)
+            hy in
+        let f = ⟦ Algebra.lmul K L ⟧ c in
+        witness₂ (IsNoetherian.finset_basis_index K L)
+          (Basis.map B (record {
+            to_linear_map = record {
+              to_add_hom = record {
+                to_fun = λ x. c * x;
+                map_add'' = recode (AddHom.map-add' f.to_add_hom);
+              };
+              map_smul'' = enc (LinearMap.map-smul' f);
+            };
+            inv_fun = λ x. c ⁻¹ * x;
+            left_inv' = dec (in_all λ x. in_eq (rw (inv-mul_cancel_left₀ hy' x)));
+            right_inv' = dec (in_all λ x. in_eq (rw (mul-inv_cancel_left₀ hy' x)));
+          }))
+          λ (x', hx'). rw (Algebra.smul_def ⦃algRA = algAL⦄ _) at (
+            h (⟦ B ⟧ᵇ (x', hx')) (Finset.mem-image.1 (∣ ((x', hx'), (Finset.mem-univ _, refl)) ∣₁)))
 
-    instance abbrev pub algebra {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domS : IsDomain S⦄
-        ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-        → Algebra (Localization.AtPrime P) (FractionRing S)
-    algebra S {P} = RingHom.to_algebra (IsLocalization.lift (algebra-IsUnit-prime_compl S {P = P}))
+pub mod IsIntegralClosure where
+  mod _ {ℓ κ μ ν} (A : Type ℓ) ⦃cA : Coded A⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄
+      ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ (L : Type μ) ⦃cL : Coded L⦄
+      ⦃fL : Field L⦄ (C : Type ν) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃algKL : Algebra K L⦄
+      ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄ ⦃algCL : Algebra C L⦄
+      ⦃icC : IsIntegralClosure C A L⦄ ⦃algAC : Algebra A C⦄ ⦃stA' : IsScalarTower A C L⦄
+      ⦃fdKL : FiniteDimensional K L⦄ ⦃domA : IsDomain A⦄ ⦃sepKL : Algebra.IsSeparable K L⦄ where
+    -- If `L` is a finite separable extension of K = Frac(A), where `A` is
+    -- integrally closed and Noetherian, the integral closure `C` of `A` in `L` is
+    -- Noetherian over `A`.
+    pub is_noetherian : ⦃icA : IsIntegrallyClosed A⦄ ⦃nrA : IsNoetherianRing A⦄ → IsNoetherian A C
+    unfolding Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.restrict_scalars
+        Submodule.inclusion Submodule.subtype
+    is_noetherian =
+        let instance iL = classical_eq {α = L} in
+        obtain₂ (FiniteDimensional.exists_IsBasis-integral A K L) λ sF b hb.
+          let fi = Finite.of_fintype (↥ sF) ⦃ftα = Finset.Subtype-fintype sF⦄ in
+          let s =
+            ⟦ LinearMap.BilinForm.dual_basis (Algebra.trace_form K L) (trace_form-Nondegenerate K L)
+              b ⟧ᵇ in
+          let g = LinearMap.restrict_scalars A (Algebra.linear_map C L) in
+          let h = range-le-span-dual_basis C b hb in
+          let k = LinearMap.range_restrict g in
+          let t = Submodule.span A (Set.range s) in
+          IsNoetherian.of_ker-bot ⦃noeSP = IsNoetherian.span_of_Finite A (Set.Finite.range s)⦄
+            {σ' = RingHom.id A} (Submodule.inclusion h ∘ₗ k)
+            (LinearMap.ker-eq-bot_of_Injective (
+              Injective.fold λ x y e.
+                let e' : ⟦ algebra_map C L ⟧ x ≡ ⟦ algebra_map C L ⟧ y = ap (λ z. z.0) e in
+                Injective.unfold (algebra_map-Injective C A L) x y e'))
 
-pub from FractionRing use algebra as FractionRing-algebra
+    -- If `L` is a finite separable extension of K = Frac(A), where `A` is
+    -- integrally closed and Noetherian, the integral closure `C` of `A` in `L` is
+    -- Noetherian.
+    pub is_noetherian_ring :
+        ⦃icA : IsIntegrallyClosed A⦄ ⦃nrA : IsNoetherianRing A⦄ → IsNoetherianRing C
+    is_noetherian_ring = IsNoetherianRing.iff.1 (IsNoetherian.of_tower A is_noetherian)
 
-pub mod Localization where
-  pub mod AtPrime where
-    instance pub is_scalar_tower_fraction_ring {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄
-        {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-        → IsScalarTower (AtPrime P) (FractionRing R) (FractionRing S)
-    unfolding DFunLike.coe
-    is_scalar_tower_fraction_ring {R} S {P} = IsScalarTower.of_algebra_map-eq' (
-        IsLocalization.RingHom-ext (Ideal.prime_compl P) (
-          RingHom.ext λ x.
-            IsLocalization.lift-eq _ x
-            ∙ sym (
-                ap
-                  ⟦ IsFractionRing.lift {K = FractionRing R} {g = algebra_map R (FractionRing S)}
-                    _ ⟧
-                  (IsLocalization.lift-eq _ x)
-                ∙ IsFractionRing.lift-algebra_map _ x)))
+    -- If `L` is a finite separable extension of K = Frac(A), where `A` is
+    -- integrally closed and Noetherian, the integral closure `C` of `A` in `L` is
+    -- finite over `A`.
+    pub finite : ⦃icA : IsIntegrallyClosed A⦄ ⦃nrA : IsNoetherianRing A⦄ → Module.Finite A C
+    finite = Module.IsNoetherian-finite A C ⦃noeRM = is_noetherian⦄
 
-  from AtPrime use is_scalar_tower_fraction_ring as AtPrime-is_scalar_tower_fraction_ring
+    -- If `L` is a finite separable extension of K = Frac(A), where `A` is a principal ring
+    -- and `L` has no zero smul divisors by `A`, the integral closure `C` of `A` in `L` is
+    -- a free `A`-module.
+    pub module-Free :
+        ⦃tfAL : Module.IsTorsionFree A L⦄ ⦃pirA : IsPrincipalIdealRing A⦄ → Module.Free A C
+    module-Free =
+        let instance itfAL = is_torsion_free A {A = C} L in
+        let instance ipirA = is_noetherian in Module.free_of_finite_type_torsion_free'
 
-pub from Localization.AtPrime use
-    is_scalar_tower_fraction_ring as Localization-AtPrime-is_scalar_tower_fraction_ring
+    -- If `L` is a finite separable extension of K = Frac(A), where `A` is a principal ring and `L`
+    -- has no zero smul divisors by `A`, the `A`-rank of the integral closure `C` of `A` in `L` is
+    -- equal to the `K`-rank of `L`.
+    pub rank : ⦃pirA : IsPrincipalIdealRing A⦄ ⦃tfAL : Module.IsTorsionFree A L⦄
+        → finrank A C ≡ finrank K L
+    rank =
+        let this = module-Free in
+        let this' = is_noetherian in
+        let instance ithis = Module.IsNoetherian-finite A C ⦃noeRM = this'⦄ in
+        let this'' = is_localization A K L C in
+        rw (Module.finrank-eq-card-ChooseBasisIndex A C ⦃freeRM = this⦄,
+          Module.finrank-eq-card-Basis (
+            Basis.localization_localization K (A ⁰) L ⦃locAS = this''⦄
+              (Module.Free.choose_basis A C ⦃freeRM = this⦄)))
 
-instance pub is_scalar_tower_at_prime_fraction_ring {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {P : Ideal R}
-    ⦃primeP : Ideal.IsPrime P⦄
-    → IsScalarTower R (Localization.AtPrime P) (FractionRing R)
-is_scalar_tower_at_prime_fraction_ring {P} = IsLocalization.is_scalar_tower_at_prime_fraction_ring P
+-- If `L` is a finite separable extension of K = Frac(A), where `A` is
+-- integrally closed and Noetherian, the integral closure of `A` in `L` is
+-- Noetherian.
+pub integral_closure-is_noetherian_ring {ℓ κ μ} :
+    {A : Type ℓ} ⦃cA : Coded A⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+    ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+    ⦃algKL : Algebra K L⦄ ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄
+    ⦃fdKL : FiniteDimensional K L⦄ ⦃domA : IsDomain A⦄ ⦃sepKL : Algebra.IsSeparable K L⦄
+    ⦃icA : IsIntegrallyClosed A⦄ ⦃nrA : IsNoetherianRing A⦄
+    → IsNoetherianRing (↥ (integral_closure A L))
+integral_closure-is_noetherian_ring {A} {K} L =
+    IsIntegralClosure.is_noetherian_ring A K L (↥ integral_closure A L)
 
-pub mod Localization where
-  pub mod AtPrime where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      instance pub is_scalar_tower_localization_fraction_ring {κ} :
-          (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-          ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ {P : Ideal R}
-          ⦃primeP : Ideal.IsPrime P⦄
-          → IsScalarTower
-              (AtPrime P)
-              (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-              (FractionRing S)
-              ⦃smulNα = (AtPrime.lift_algebra S).to_smul⦄
-      is_scalar_tower_localization_fraction_ring S {P} ⦃primeP⦄ =
-          let instance ihRS = AtPrime.lift_algebra S ⦃primeP = primeP⦄ in
-          let A = AtPrime P in
-          let B = Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)) in
-          let L = FractionRing S in
-          let K = FractionRing R in
-          IsScalarTower.of_algebra_map-eq' (
-            IsLocalization.RingHom-ext (Ideal.prime_compl P) (
-              rw (RingHom.comp_assoc (algebra_map R A) (algebra_map A B) (algebra_map B L),
-                  ← IsScalarTower.algebra_map-eq R A B, IsScalarTower.algebra_map-eq R S B,
-                  ← RingHom.comp_assoc (algebra_map R S) (algebra_map S B) (algebra_map B L),
-                  ← IsScalarTower.algebra_map-eq S B L, IsScalarTower.algebra_map-eq A K L,
-                  RingHom.comp_assoc {β = A} {δ = L} _, ← IsScalarTower.algebra_map-eq R A K,
-                  ← IsScalarTower.algebra_map-eq R K L)
-                (IsScalarTower.algebra_map-eq R S L)))
+pub mod IsIntegralClosure where
+  -- If `L` is a finite separable extension of K = Frac(A), where `A` is a Dedekind domain,
+  -- the integral closure `C` of `A` in `L` is a Dedekind domain.
+  --
+  -- See also `integral_closure-is_dedekind_domain_fraction_ring`, where `K = FractionRing A` and
+  -- `C = ↥ (integral_closure A L)`.
+  pub is_dedekind_domain {ℓ κ μ ν} :
+      (A : Type ℓ) ⦃cA : Coded A⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+      ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+      (C : Type ν) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃algKL : Algebra K L⦄ ⦃algAL : Algebra A L⦄
+      ⦃stA : IsScalarTower A K L⦄ ⦃algCL : Algebra C L⦄ ⦃icC : IsIntegralClosure C A L⦄
+      ⦃algAC : Algebra A C⦄ ⦃stA' : IsScalarTower A C L⦄ ⦃fdKL : FiniteDimensional K L⦄
+      ⦃domA : IsDomain A⦄ ⦃sepKL : Algebra.IsSeparable K L⦄ ⦃domC : IsDomain C⦄
+      ⦃ddA : IsDedekindDomain A⦄
+      → IsDedekindDomain C
+  is_dedekind_domain A K L C ⦃domC⦄ =
+      let this = IsFractionRing-of_finite_extension A K L C in
+      let this' = IsIntegral-Algebra A L in
+      let h = is_noetherian_ring A K L C in
+      let h' = Ring.DimensionLeOne.of_IsIntegral A C ⦃intRB = this'⦄ in
+      let h'' = (IsIntegrallyClosed.iff L ⦃frRK = this⦄).1 λ x hx.
+        ∣ (mk' C x (IsIntegral.trans ⦃intRA = this'⦄ x hx),
+          algebra_map-mk' C x (IsIntegral.trans ⦃intRA = this'⦄ x hx)) ∣₁ in
+      record {
+        to_is_domain = domC;
+        to_is_dedekind_ring = record {
+          to_is_noetherian = h;
+          to_dimension_le_one = h';
+          to_is_integral_closure = h'';
+        };
+      }
 
-  from AtPrime use
-      is_scalar_tower_localization_fraction_ring as AtPrime-is_scalar_tower_localization_fraction_ring
+-- If `L` is a finite separable extension of K = Frac(A), where `A` is a Dedekind domain,
+-- the integral closure of `A` in `L` is a Dedekind domain.
+--
+-- See also `integral_closure-is_dedekind_domain_fraction_ring`, where `K = FractionRing A`.
+pub integral_closure-is_dedekind_domain {ℓ κ μ} :
+    (A : Type ℓ) ⦃cA : Coded A⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
+    ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+    ⦃algKL : Algebra K L⦄ ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄
+    ⦃fdKL : FiniteDimensional K L⦄ ⦃domA : IsDomain A⦄ ⦃sepKL : Algebra.IsSeparable K L⦄
+    ⦃ddA : IsDedekindDomain A⦄
+    → IsDedekindDomain (↥ (integral_closure A L))
+integral_closure-is_dedekind_domain A K L =
+    IsIntegralClosure.is_dedekind_domain A K L (↥ integral_closure A L)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    instance pub is_dedekind_domain {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-        ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄
-        ⦃ddS : IsDedekindDomain S⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-        → IsDedekindDomain (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-    is_dedekind_domain S {P} =
-        IsLocalization.is_dedekind_domain S
-          (algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul S
-            (Ideal.prime_compl-le-non_zero_divisors P))
-          (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-
-    instance pub is_principal_ideal_ring {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-        ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄
-        ⦃ddR : IsDedekindDomain R⦄ ⦃ddS : IsDedekindDomain S⦄ ⦃finRS : Module.Finite R S⦄
-        {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄ ⦃hP : NeZero P⦄
-        → IsPrincipalIdealRing (Localization
-            (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-    is_principal_ideal_ring S {P} =
-        IsDedekindDomain.IsPrincipalIdealRing-localization-over-IsPrime S
-          ⦃tfRS = FaithfulSMul.to_is_torsion_free R S⦄ P NeZero.out
-
-pub from Localization.AtPrime use
-    is_scalar_tower_localization_fraction_ring as Localization-AtPrime-is_scalar_tower_localization_fraction_ring
-pub from Localization use
-    is_dedekind_domain as Localization-is_dedekind_domain,
-    is_principal_ideal_ring as Localization-is_principal_ideal_ring
-
-pub mod FractionRing where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub is_separable_at_prime-faithful_smul {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-        ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ (P : Ideal R) ⦃primeP : Ideal.IsPrime P⦄
-        ⦃fsmRS : FaithfulSMul R S⦄
-        → FaithfulSMul
-            (Localization.AtPrime P)
-            (FractionRing (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))))
-            ⦃smulMα = (OreLocalization.algebra
-              ⦃algR₀R = Localization.algebra (Ideal.prime_compl P) S⦄
-              {S = (Localization
-                (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))) ⁰}).to_smul⦄
-    is_separable_at_prime-faithful_smul S P =
-        let instance ifsmRS = FaithfulSMul.to_is_torsion_free R S in
-        faithful_smul (Localization.AtPrime P)
-          (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-
-    instance pub is_separable_at_prime {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄
-        ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄
-        ⦃sepRS : Algebra.IsSeparable (FractionRing R) (FractionRing S)⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → Algebra.IsSeparable
-            (FractionRing (Localization.AtPrime P))
-            (FractionRing (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))))
-            ⦃algFK = lift_algebra
-              (Localization.AtPrime P)
-              (FractionRing (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))))
-              ⦃algRK = OreLocalization.algebra⦄
-              ⦃fsmRK = is_separable_at_prime-faithful_smul S P⦄⦄
-    is_separable_at_prime S {P} =
-        let instance t = FaithfulSMul.to_is_torsion_free R S in
-        IsSeparable-of_IsLocalization S _ _
-          ⦃algRₘSₘ' = lift_algebra _ _ ⦃algRK = OreLocalization.algebra⦄
-            ⦃fsmRK = faithful_smul _ _⦄⦄
-          ⦃stRₘ = is_scalar_tower _ _ ⦃algRK = OreLocalization.algebra⦄ ⦃fsmRK = faithful_smul _ _⦄
-            ⦃smulR₀K = _⦄ ⦃stR₀' = OreLocalization.is_scalar_tower_base⦄⦄
-          (Ideal.prime_compl-le-non_zero_divisors P)
-
-pub from FractionRing use is_separable_at_prime as FractionRing-is_separable_at_prime
-
-pub mod Localization where
-  instance pub is_localization_algebra_map_submonoid {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-      ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃rT : CommRing T⦄ ⦃algRS : Algebra R S⦄
-      ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ {P : Ideal R}
-      ⦃primeP : Ideal.IsPrime P⦄
-      → IsLocalization
-          (Algebra.algebra_map_submonoid T (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-          (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-  is_localization_algebra_map_submonoid S T {P} =
-      subst
-        (λ M.
-          IsLocalization M (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P))))
-        (sym (Algebra.algebra_map_submonoid-map-map (Ideal.prime_compl P))) is_localization
-
-  pub mod AtPrime where
-    -- Let `R ⊆ S ⊆ T` be a tower of rings. Let `Sₚ` and `Tₚ` denote the localizations of `S` and
-    -- `T` at the prime ideal `P` of `R`. Then `Tₚ` is a `Sₚ`-algebra.
-    abbrev pub algebra_localization_localization {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-        ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃rT : CommRing T⦄ ⦃algRS : Algebra R S⦄
-        ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → Algebra
-            (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-            (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-    algebra_localization_localization S T {P} =
-        localization_algebra (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)) T
-
-pub from Localization use
-    is_localization_algebra_map_submonoid as Localization-is_localization_algebra_map_submonoid
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  instance pub is_scalar_tower_localization_prime_compl {κ μ} :
-      (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃rT : CommRing T⦄ ⦃algRS : Algebra R S⦄ ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄
-      ⦃stR : IsScalarTower R S T⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-      → IsScalarTower S
-          (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-          (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-          ⦃smulNα = (Localization.AtPrime.algebra_localization_localization S T).to_smul⦄
-  unfolding Algebra.algebra_map_submonoid
-  is_scalar_tower_localization_prime_compl S T {P} =
-      let M = Algebra.algebra_map_submonoid S (Ideal.prime_compl P) in
-      IsScalarTower.of_algebra_map-eq'
-        ⦃algSA = Localization.AtPrime.algebra_localization_localization S T⦄
-        (sym (
-          ap (λ f. RingHom.comp f (algebra_map S (Localization M)))
-            (RingHom.algebra_map-to_algebra _)
-          ∙ IsLocalization.map-comp (Submonoid.le-comap-map M)
-          ∙ sym (
-              IsScalarTower.algebra_map-eq S T
-                (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P))))))
-
-  instance pub is_scalar_tower_localization_at_prime {κ μ} :
-      (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃rT : CommRing T⦄ ⦃algRS : Algebra R S⦄ ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄
-      ⦃stR : IsScalarTower R S T⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-      → IsScalarTower R
-          (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-          (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-          ⦃smulNα = (Localization.AtPrime.algebra_localization_localization S T).to_smul⦄
-  is_scalar_tower_localization_at_prime S T ⦃algST⦄ {P} =
-      let instance ihR = Localization.AtPrime.algebra_localization_localization S T {P = P} in
-      let Sₚ = Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)) in
-      let Tₚ = Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)) in
-      IsScalarTower.of_algebra_map-eq' (
-        rw (IsScalarTower.algebra_map-eq R S Sₚ,
-            ← RingHom.comp_assoc (algebra_map R S) (algebra_map S Sₚ) (algebra_map Sₚ Tₚ),
-            ← IsScalarTower.algebra_map-eq S Sₚ Tₚ)
-          (IsScalarTower.algebra_map-eq R S Tₚ))
-
-pub mod Localization where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    instance pub finite {κ μ} :
-        (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃rT : CommRing T⦄ ⦃algRS : Algebra R S⦄ ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄
-        ⦃stR : IsScalarTower R S T⦄ ⦃finST : Module.Finite S T⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → let instance i = AtPrime.algebra_localization_localization S T {P = P} in
-          Module.Finite
-            (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-            (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-    finite S T {P} =
-        Module.Finite.of_IsLocalization S T
-          ⦃algRₚSₚ = AtPrime.algebra_localization_localization S T⦄
-          (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))
-
-    instance pub is_torsion_free {κ μ} :
-        (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃rT : CommRing T⦄ ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃domT : IsDomain T⦄
-        ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄
-        ⦃stR : IsScalarTower R S T⦄ ⦃tfST : Module.IsTorsionFree S T⦄ {P : Ideal R}
-        ⦃primeP : Ideal.IsPrime P⦄
-        → let instance i = AtPrime.algebra_localization_localization S T {P = P} in
-          Module.IsTorsionFree
-            (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-            (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-    is_torsion_free S T {P} =
-        Module.IsTorsionFree.of_IsLocalization S T
-          ⦃algRₚSₚ = AtPrime.algebra_localization_localization S T⦄
-          (algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul S
-            (Ideal.prime_compl-le-non_zero_divisors P))
-
-  pub mod AtPrime where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      instance pub is_integral {κ} :
-          (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          ⦃intRS : Algebra.IsIntegral R S⦄ {P : Ideal R} ⦃primeP : Ideal.IsPrime P⦄
-          → Algebra.IsIntegral
-              (AtPrime P)
-              (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-      unfolding IsIntegralᵖ RingHom.IsIntegralᵖ
-      is_integral S = Algebra.IsIntegral.def.1 (out_all IsIntegral.localization)
-
-      instance pub is_scalar_tower_localization {κ μ} :
-          (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄ ⦃rR : CommRing R⦄
-          ⦃rS : CommRing S⦄ ⦃rT : CommRing T⦄ ⦃domR : IsDomain R⦄ ⦃domT : IsDomain T⦄
-          ⦃algRS : Algebra R S⦄ ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄
-          ⦃stR : IsScalarTower R S T⦄ ⦃tfRT : Module.IsTorsionFree R T⦄ {P : Ideal R}
-          ⦃primeP : Ideal.IsPrime P⦄
-          → IsScalarTower
-              (AtPrime P)
-              (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-              (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-              ⦃smulNα = (algebra_localization_localization S T).to_smul⦄
-      unfolding ◌≤ᵖ◌
-      is_scalar_tower_localization S T {P} ⦃primeP⦄ =
-          let instance istR = algebra_localization_localization S T ⦃primeP = primeP⦄ in
-          IsScalarTower.mk λ a b c. in_eq (
-            ind {p = λ x. (x • b) • c ≡ x • b • c}
-              (λ (a₁, a₂).
-                let frac = mk a₁ a₂ in
-                simp
-                  (← smul_right_inj ⦃tfRM = is_torsion_free_base T ⦃primeP = primeP⦄⦄
-                    {m₁ = (frac • b) • c} {m₂ = frac • b • c}
-                    (non_zero_divisors-ne-zero
-                      (Ideal.prime_compl-le-non_zero_divisors P ⬝ a₂.0 ⬝ a₂.1)))
-                  (rw (← smul_assoc a₂.0 (frac • b) c, ← smul_assoc a₂.0 frac b,
-                      ← smul_assoc a₂.0 frac (b • c), smul-mk a₂.0 a₁ a₂,
-                      mk-eq-mk' {M = Ideal.prime_compl P},
-                      IsLocalization.mk'-mul_cancel_left {S = Localization (Ideal.prime_compl P)} a₁
-                        a₂,
-                      IsScalarTower.algebra_map-smul (AtPrime P) a₁ b,
-                      IsScalarTower.algebra_map-smul (AtPrime P) a₁ (b • c))
-                    (smul_assoc a₁ b c)))
-              a)
-
-  from AtPrime use
-      is_integral as AtPrime-is_integral,
-      is_scalar_tower_localization as AtPrime-is_scalar_tower_localization
-
-pub from Localization use
-    finite as Localization-finite, is_torsion_free as Localization-is_torsion_free
-pub from Localization.AtPrime use
-    is_integral as Localization-AtPrime-is_integral,
-    is_scalar_tower_localization as Localization-AtPrime-is_scalar_tower_localization
-
-pub mod FractionRing where
-  instance pub is_separable_localization_algebra {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-      ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃rT : CommRing T⦄ ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄
-      ⦃domT : IsDomain T⦄ ⦃algRS : Algebra R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ ⦃algST : Algebra S T⦄
-      ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ ⦃tfRT : Module.IsTorsionFree R T⦄
-      ⦃tfST : Module.IsTorsionFree S T⦄
-      ⦃sepST : Algebra.IsSeparable (FractionRing S) (FractionRing T)⦄ {P : Ideal R}
-      ⦃primeP : Ideal.IsPrime P⦄
-      → let instance i = Localization.AtPrime.algebra_localization_localization S T {P = P} in
-        Algebra.IsSeparable
-          (FractionRing (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P))))
-          (FractionRing (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P))))
-  is_separable_localization_algebra {R} S T ⦃fsmRS⦄ {P} ⦃primeP⦄ =
-      let instance istR =
-        Localization.AtPrime.algebra_localization_localization S T ⦃primeP = primeP⦄ in
-      IsSeparable-of_IsLocalization T
-        (Localization (Algebra.algebra_map_submonoid S (Ideal.prime_compl P)))
-        (Localization (Algebra.algebra_map_submonoid T (Ideal.prime_compl P)))
-        (algebra_map_submonoid-le-non_zero_divisors_of_FaithfulSMul S {S = Ideal.prime_compl P}
-          unfold ◌≤ᵖ◌ in
-            in_all₂ λ _ h.
-              mem-non_zero_divisors_of_ne-zero
-                (ne_of_mem_of_not-mem h λ h0. (Ideal.mem-prime_compl_iff).0 h0 (zero-mem P)))
-
-pub from FractionRing use
-    is_separable_localization_algebra as FractionRing-is_separable_localization_algebra
+-- If `L` is a finite separable extension of Frac(A), where `A` is a Dedekind domain,
+-- the integral closure of `A` in `L` is a Dedekind domain.
+--
+-- See also the lemma `integral_closure-is_dedekind_domain` where you can choose
+-- the field of fractions yourself.
+instance pub integral_closure-is_dedekind_domain_fraction_ring {ℓ κ} :
+    (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+    ⦃algAL : Algebra A L⦄ ⦃domA : IsDomain A⦄ ⦃algAL' : Algebra (FractionRing A) L⦄
+    ⦃stA : IsScalarTower A (FractionRing A) L⦄ ⦃fdAL : FiniteDimensional (FractionRing A) L⦄
+    ⦃sepAL : Algebra.IsSeparable (FractionRing A) L⦄ ⦃ddA : IsDedekindDomain A⦄
+    → IsDedekindDomain (↥ (integral_closure A L))
+integral_closure-is_dedekind_domain_fraction_ring A L =
+    integral_closure-is_dedekind_domain A (FractionRing A) L

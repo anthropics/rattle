@@ -1,119 +1,73 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "PANICKED", "program_test")
+#![dialect(Rust)]
 
-# Don't regenerate the output with the compiler that it tests.
-program_test(
-    name = "streams",
-    srcs = ["streams.rt"],
-    output = "streams.stdout",
-    root = "streams.rt",
-    deps = ["//library/std"],
-)
+use std::io::{self, ErrorKind, Read, Write};
 
-program_test(
-    name = "shared",
-    srcs = ["shared.rt"],
-    arguments = [
-        "first",
-        "é",
-        "last",
-    ],
-    interpret = False,
-    output = "shared.stdout",
-    root = "shared.rt",
-    deps = ["//library/std"],
-)
+/// It gives at most `most` bytes at a time, and every third call is interrupted.
+struct Uneven {
+    left: usize,
+    most: usize,
+    calls: usize,
+}
 
-program_test(
-    name = "many_readers",
-    srcs = ["many_readers.rt"],
-    interpret = False,
-    root = "many_readers.rt",
-    ulimits = [
-        "-s 8192",
-        "-v 1000000",
-    ],
-    deps = ["//library/std"],
-)
+impl Read for Uneven {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.calls += 1;
+        if self.calls % 3 == 0 {
+            return Err(ErrorKind::Interrupted.into());
+        }
+        let count = self.left.min(self.most).min(buffer.len());
+        for byte in &mut buffer[..count] {
+            self.left -= 1;
+            *byte = self.left as u8;
+        }
+        Ok(count)
+    }
+}
 
-program_test(
-    name = "copying",
-    srcs = ["copying.rt"],
-    interpret = False,
-    output = "copying.stdout",
-    root = "copying.rt",
-    deps = ["//library/std"],
-)
+/// It fails once it has `room` bytes.
+struct Full {
+    room: usize,
+}
 
-program_test(
-    name = "descriptors",
-    srcs = ["descriptors.rt"],
-    interpret = False,
-    output = "descriptors.stdout",
-    root = "descriptors.rt",
-    deps = ["//library/std"],
-)
+impl Write for Full {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let count = bytes.len().min(self.room);
+        self.room -= count;
+        Ok(count)
+    }
 
-program_test(
-    name = "standard",
-    srcs = ["standard.rt"],
-    interpret = False,
-    output = "standard.stdout",
-    root = "standard.rt",
-    deps = ["//library/std"],
-)
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 
-program_test(
-    name = "failed_writes",
-    srcs = ["failed_writes.rt"],
-    interpret = False,
-    root = "failed_writes.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "pipes",
-    srcs = ["pipes.rt"],
-    interpret = False,
-    output = "pipes.stdout",
-    root = "pipes.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "extensions",
-    srcs = ["extensions.rt"],
-    interpret = False,
-    output = "extensions.stdout",
-    root = "extensions.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "threads",
-    srcs = ["threads.rt"],
-    interpret = False,
-    output = "threads.stdout",
-    root = "threads.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "unknown_codes",
-    srcs = ["unknown_codes.rt"],
-    output = "unknown_codes.stdout",
-    root = "unknown_codes.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "vectored",
-    srcs = ["vectored.rs"],
-    interpret = False,
-    output = "vectored.stdout",
-    root = "vectored.rs",
-    status = PANICKED,
-    deps = ["//library/std"],
-)
+fn main() -> io::Result<()> {
+    for left in [0, 1, 511, 512, 513, 1024, 8192, 8704, 8705, 20000] {
+        for most in [1, 511, 512, 513, 100000] {
+            let mut copied = Vec::new();
+            let count = io::copy(
+                &mut Uneven {
+                    left,
+                    most,
+                    calls: 0,
+                },
+                &mut copied,
+            )?;
+            let is_right = copied
+                .iter()
+                .rev()
+                .enumerate()
+                .all(|(index, byte)| *byte == index as u8);
+            print!("{count} {} {is_right}; ", copied.len());
+        }
+        println!();
+    }
+    for room in [0, 100, 512, 600, 2000] {
+        let answer = io::copy(&mut io::repeat(1).take(2000), &mut Full { room });
+        println!("{:?}", answer.map_err(|error| error.to_string()));
+    }
+    Ok(())
+}

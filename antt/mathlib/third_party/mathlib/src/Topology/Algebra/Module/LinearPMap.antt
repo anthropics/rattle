@@ -1,464 +1,491 @@
--- Copyright (c) 2022 Moritz Doll. All rights reserved.
+-- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Moritz Doll
+-- Authors: Anatole Dedecker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Partially defined linear operators over topological vector spaces
+-- # Locally convex topological modules
 --
--- We define basic notions of partially defined linear operators, which we call unbounded operators
--- for short. In this file we prove all elementary properties of unbounded operators that do not
--- assume that the underlying spaces are normed.
+-- A `LocallyConvexSpace` is a topological semimodule over an ordered semiring in which any point
+-- admits a neighborhood basis made of convex sets, or equivalently, in which convex neighborhoods
+-- of a point form a neighborhood basis at that point.
 --
--- ## Main definitions
+-- In a module, this is equivalent to `𝟘` satisfying such properties.
 --
--- * `LinearPMap.IsClosed`: An unbounded operator is closed iff its graph is closed.
--- * `LinearPMap.IsClosable`: An unbounded operator is closable iff the closure of its graph is a
---   graph.
--- * `LinearPMap.closure`: For a closable unbounded operator `f : LinearPMap R E F` the closure is
---   the smallest closed extension of `f`. If `f` is not closable, then `LinearPMap.closure f` is
---   defined as `f`.
--- * `LinearPMap.HasCore`: a submodule contained in the domain is a core if restricting to the core
---   does not lose information about the unbounded operator.
+-- ## Main results
 --
--- ## Main statements
---
--- * `LinearPMap.IsClosable.iff_exists_IsClosed_extension`: an unbounded operator is closable iff it
---   has a closed extension.
--- * `LinearPMap.IsClosable.exists_unique`: there exists a unique closure
--- * `LinearPMap.closure_has_core`: the domain of `f` is a core of its closure
---
--- ## References
---
--- * [J. Weidmann, *Linear Operators in Hilbert Spaces*][weidmann_linear]
---
--- ## Tags
---
--- Unbounded operators, closed operators
+-- - `LocallyConvexSpace.iff_zero` : in a module, local convexity at zero gives
+--   local convexity everywhere
 
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add
+use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+from mathlib.Analysis.Convex.Basic use Convex, Convexᵖ
+from mathlib.Analysis.Convex.Segment use ◌─⟨◌⟩◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.LinearAlgebra.LinearPMap use
-    LinearPMap-coded, LinearPMap-le, LinearPMap-semilattice_inf, ◌→ₗ∙⟨◌⟩◌
+from mathlib.Basic.Real.Basic use Real-partial_order, Real-semiring, ℝ
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, fields, metric_spaces, modules, order_topologies, ordered_modules,
+    ordered_rings, pairs, product_spaces, sets, submodules, topological_groups
+from mathlib.Order.CompleteLattice.Lemmas use inf-eq-i_inf
+from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
+use mathlib.Order.Directed.IsTop
+from mathlib.Order.Filter.Bases.Basic use Filter-HasBasis-encodes, Filter-HasBasis-mere
+from mathlib.Order.Max use no_top_order_of_no_max_order, not-IsTop
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring-to_semiring, DistribMulAction-to_mul_action, Module,
-    Module-to_distrib_mul_action, Monoid-to_semigroup, MulAction-to_semigroup_action,
-    NegZeroClass-to_zero, Prod-add_comm_monoid, Ring-to_semiring, RingHomInvPair-ids,
-    RingHomSurjective-ids, SemigroupAction-to_smul, Semiring-to_monoid, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, Submodule, Submodule-coded, Submodule-has_bot,
-    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, DivisionRing-to_ring, Field,
+    IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_no_max_order,
+    LinearMap-fun_like-coe, Module, NegZeroClass-to_zero, Pi-add_comm_monoid, Pi-has_module,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule, ZeroLeOneClass, sub-eq-neg-add,
+    ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Enc, Mere, ap, by_em, by_prf, code_of, dec, enc, eqv,
-    iff_by, in_eq, in_true, obtain, out_eq, out_false, propext, refl, subst, sym, ×_encodes,
-    Π_encodes, Σ_coded, Ω, →_encodes, ∃, ∃_encodes, ∃_reads, ∥∥₁_map, ≡_encodes, ≡_mere, ≡_reads, 𝟘,
-    ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, Enc, Mere, by_prf, dec, enc, eqv, false, iff_by, in_all, in_all₃, in_and, mere,
+    obtain, obtain₂, or_elim, out_and, subst, true, via, witness₂, Ω, ∀ᵖ, ∃, ∃ᵖ, ∃₂, 𝟘, ↥◌, ◌+◌,
+    ◌-◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_membership, SetLike-has_membership, and_iff_left_iff_imp, dite-eq_left_of_eq-true,
-    dite-eq_right_of_eq-false, diteᶜ, le_antisymm, le_refl, ⊥ₒ, ◌''◌, ◌⁻¹'◌, ◌⊆◌, （◌，◌）
+    ChainCompletePartialOrder-to_partial_order, ConditionallyCompletePartialOrderInf-to_inf_set,
+    Disjoint, LinearOrder, PartialOrder, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
+    Set, cond, i_inf, i_inf-subtype'', id, le_refl, le_trans, s_inf, subset_rfl, ⋂∈, ◌''◌, ◌⁻¹'◌,
+    ◌⊆◌, ⨅◌
 from mathlib.Prelude.Topology use
-    ContinuousAdd, IsClosed-encodes, IsClosedᵖ, Prod-continuous_add, Prod-topological_space,
-    TopologicalSpace, closure, image-closure-subset-closure-image
-from mathlib.Topology.Algebra.ConstMulAction use Prod-continuous_const_smul
-use mathlib.Topology.Algebra.Module.Basic.IsClosed
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
-mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use swap
-  pub from mathlib.Topology.Continuous.Continuous use closure-preimage-subset
-mod ContinuousLinearEquiv where
-  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use IsClosed-image
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Prod.ContinuousLinearEquiv use prod_comm
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  pub from mathlib.Logic.Equiv.Set.Equiv use image-eq-preimage_symm
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use to_equiv
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearEquiv use prod_comm
-pub mod LinearPMap where
-  pub from mathlib.LinearAlgebra.LinearPMap.LinearPMap use
-      dom_restrict_apply, eq_of_eq-graph, ext, graph, graph-fst-eq-zero-snd, image_iff, inverse,
-      inverse-graph, ker, ker-eq-bot', le-graph_of_le, le_of_le-graph
-  unfoldable pub from mathlib.LinearAlgebra.LinearPMap.LinearPMap use dom_restrict
+    Filter-coded, Filter-complete_lattice, Filter-has_membership, Iio-mem-nhds, Ioo-mem-nhds,
+    IsClosed, IsCompact, IsInducing, IsOpen, IsOpenᵖ, IsTopologicalAddGroup, OrderTopology,
+    Real-pseudo_metric_space, SeparatelyContinuousAdd-to_continuous_vadd, TopologicalSpace,
+    interior, interior-subset, mem-interior_iff_mem-nhds, mem-nhds-Subtype, mem_of_mem-nhds,
+    nhds-basis-Ioo', nhds-bot-basis, nhds-induced, nhds-s_inf, ∀ᶠ, 𝓝◌, 𝓝⟨◌⟩, 𝓝⟬◌⟭
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.Group.Neighborhood use map-add_left_nhds-zero
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use
+    IsUniformAddGroup-is_right_uniform_add_group, uniformity-eq-comap-nhds-zero
+use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup
+use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
+use mathlib.Topology.Algebra.Module as Up
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Connected.LocallyPathConnected use LocallyPathConnectedSpace
+use mathlib.Topology.Connected.LocallyPathConnected.LocallyPathConnectedSpace
+from mathlib.Topology.Connected.PathConnected use IsPathConnected
+use mathlib.Topology.Connected.PathConnected.IsPathConnected
+use mathlib.Topology.Defs.Induced.TopologicalSpace
+use mathlib.Topology.NhdsWithin.Eventually
+use mathlib.Topology.UniformSpace.Defs.UniformSpace
+mod ContinuousAt where
+  pub from mathlib.Topology.Constructions.ContinuousAt use Subtype-val
+  pub from mathlib.Topology.Continuous.ContinuousAt use preimage-mem-nhds
+pub mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use
+      add, i_inter, iio, inter, ioo, linear_preimage, segment-subset, singleton, translate
+  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_path_connected
+  pub from mathlib.Analysis.Convex.Topology.Convex use interior
+pub mod Disjoint where
+  pub from mathlib.Topology.UniformSpace.Compact.Disjoint use exists_uniform_thickening_of_basis
+
+mod Filter where
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis, HasBasisᵖ
+  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
+        Eventually-iff, Set-index-subset, comap, index, intro, map, mem_iff, mem_of_mem,
+        property_index, selfᵖ, to_HasBasis, to_HasBasis'
+    pub from mathlib.Order.Filter.Bases.Finite.Filter.HasBasis use i_inf'
+
+mod IsBot where
+  pub from mathlib.Order.Directed.IsBot use or_exists_lt
+  pub from mathlib.Order.BoundedOrder.Basic.IsBot use rec
+
+pub mod IsInducing where
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsInducing use eq-induced
+
+mod IsOpen where
+  pub from mathlib.Topology.Algebra.Group.Pointwise.IsOpen use add_left
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+
+mod LinearMap where
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, snd
 
 mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_left, subset-add_left
+  pub from mathlib.Algebra.Group.Pointwise.Set.Lattice.Set use i_union-add_left_image
+  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, mem-inter
+  pub from mathlib.Data.Set.Image.Set use preimage_mono
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_left
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
   pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
     pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext, mk-eq-zero
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-inf
-  pub from mathlib.LinearAlgebra.LinearPMap.Submodule use to_linear_pmap, to_linear_pmap-graph-eq
-  pub from mathlib.Topology.Algebra.Module.Basic.Submodule use
-      IsClosed-topological_closure, le-topological_closure, topological_closure_mono
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Basic.Submodule use topological_closure
+pub mod Subtype where
+  pub from mathlib.Data.Set.Image.Subtype use preimage-coe_self_inter
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Prelude.Topology use IsClosedᵖ, IsClosed
+  pub from mathlib.Prelude.Basic use s_inf
 
-  pub mod IsClosed where
-    pub from mathlib.Topology.Algebra.Module.Basic.IsClosed use Submodule-topological_closure-eq
+-- A `LocallyConvexSpace` is a topological semimodule over an ordered semiring in which convex
+-- neighborhoods of a point form a neighborhood basis at that point.
+pub record LocallyConvexSpace {ℓ κ} (𝕜 : Type ℓ) (E : Type κ) ⦃s𝕜 : Semiring 𝕜⦄
+    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+    : Type κ where
+  pub convex_basis' : (x : E) → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id
 
-pub mod LinearPMap where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-      ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ where
-    -- ### Closed and closable operators
+abbrev pub LocallyConvexSpaceᵖ {ℓ κ} :
+    (𝕜 : Type ℓ) (E : Type κ) ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
+    ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+    → Ω
+LocallyConvexSpaceᵖ 𝕜 E = ⟪ LocallyConvexSpace 𝕜 E ⟫
 
-    unfoldable pub IsClosedᵖ : (f : E →ₗ∙⟨ R ⟩ F) → Ω
-    IsClosedᵖ f = Root.IsClosedᵖ ⟦ graph f ⟧
+pub mod LocallyConvexSpace where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} {E : Type κ} ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+      ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ where
+    instance abbrev pub encodes : Enc (LocallyConvexSpace 𝕜 E)
+    encodes = by_prf λ x _ _. x
 
-    -- An unbounded operator is closed iff its graph is closed.
-    abbrev pub IsClosed : (f : E →ₗ∙⟨ R ⟩ F) → Type 0
-    IsClosed f = El (IsClosedᵖ f)
+    instance pub mere : Mere (LocallyConvexSpace 𝕜 E)
+    mere = Root.mere λ x _ _. x
 
-    unfoldable pub IsClosableᵖ :
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ (f : E →ₗ∙⟨ R ⟩ F)
-        → Ω
-    IsClosableᵖ f =
-        code_of (∃ λ (f' : E →ₗ∙⟨ R ⟩ F). Submodule.topological_closure (graph f) ≡ graph f')
+    pub mk :
+        (convex_basis : (x : E) → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id)
+        → LocallyConvexSpace 𝕜 E
+    mk convex_basis = record { convex_basis' = convex_basis }
 
-    -- An unbounded operator is closable iff the closure of its graph is a graph.
-    abbrev pub IsClosable :
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ (f : E →ₗ∙⟨ R ⟩ F)
-        → Type 0
-    IsClosable f = El (IsClosableᵖ f)
+  pub Convex-basis {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃i : LocallyConvexSpace 𝕜 E⦄ (x : E)
+      → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id
+  Convex-basis ⦃i⦄ = i.convex_basis'
 
-  pub mod IsClosed where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
-        ⦃modRE : Module R E⦄ ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tF : TopologicalSpace F⦄ {f : E →ₗ∙⟨ R ⟩ F} where
-      pub fold : (h : Root.IsClosed ⟦ graph f ⟧) → IsClosed f
-      unfolding IsClosedᵖ
-      fold h = enc h
+  mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ where
+    mod _ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ where
+      pub iff :
+          LocallyConvexSpace 𝕜 E
+          ↔ ((x : E) → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id)
+      iff = (λ l. Convex-basis ⦃i = l⦄, λ h. mk (dec (in_all λ x. enc (h x))))
 
-      pub «unfold» : (h : IsClosed f) → Root.IsClosed ⟦ graph f ⟧
-      unfolding IsClosedᵖ
-      «unfold» h = dec h
+      iffᵖ :
+          LocallyConvexSpaceᵖ 𝕜 E
+          ≡ ∀ᵖ λ (x : E). Filter.HasBasisᵖ (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id
+      iffᵖ = eqv iff
 
-  pub mod IsClosable where
-    pub fold {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-        ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ {f : E →ₗ∙⟨ R ⟩ F}
-        (h : ∃ λ (f' : E →ₗ∙⟨ R ⟩ F). Submodule.topological_closure (graph f) ≡ graph f')
-        → IsClosable f
-    unfolding IsClosableᵖ
-    fold h = enc h
+      pub of_bases {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ (b : E → ι → Set E) (p : E → ι → Ω)
+          (hbasis : (x : E) → Filter.HasBasis (𝓝 x) (p x) (b x))
+          (hconvex : (x : E) (i : ι) → El (p x i) → Convex 𝕜 (b x i))
+          → LocallyConvexSpace 𝕜 E
+      of_bases b p hbasis hconvex = mk λ x.
+          Filter.HasBasis.to_HasBasis (hbasis x)
+            (λ i hi. ∣ (b x i, (in_and (Filter.HasBasis.mem_of_mem (hbasis x) hi) (hconvex x i hi),
+              le_refl (b x i))) ∣₁)
+            λ s hs. ∣ ((Filter.HasBasis.index (hbasis x) s (hs ⬝₀)).0,
+              (Filter.HasBasis.property_index (hbasis x) (hs ⬝₀),
+              Filter.HasBasis.Set-index-subset (hbasis x) (hs ⬝₀))) ∣₁
 
-  pub mod IsClosed where
-    -- A closed operator is trivially closable.
-    pub is_closable {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-        ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ {f : E →ₗ∙⟨ R ⟩ F}
-        (hf : IsClosed f)
-        → IsClosable f
-    unfolding IsClosedᵖ
-    is_closable {f} hf =
-        IsClosable.fold (∣ (f, Root.IsClosed.Submodule-topological_closure-eq (dec hf)) ∣₁)
+      pub Convex-basis-zero : ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
+          → Filter.HasBasis (𝓝 (𝟘 {α = E})) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Convexᵖ 𝕜 s) id
+      Convex-basis-zero = Convex-basis _
 
-  pub mod IsClosable where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
-        ⦃modRE : Module R E⦄ ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄
-        {f : E →ₗ∙⟨ R ⟩ F} where
-      pub «unfold» : (h : IsClosable f)
-          → ∃ λ (f' : E →ₗ∙⟨ R ⟩ F). Submodule.topological_closure (graph f) ≡ graph f'
-      unfolding IsClosableᵖ
-      «unfold» h = dec h
+      pub iff_exists_Convex-subset :
+          LocallyConvexSpace 𝕜 E
+          ↔ ((x : E) (U : Set E) → U ∈ 𝓝 x → ∃ λ (S : Set E). S ∈ 𝓝 x × (Convex 𝕜 S × S ⊆ U))
+      iff_exists_Convex-subset =
+          iff_by (simp (Up.LocallyConvex.LocallyConvexSpace.iffᵖ, Filter.HasBasis.selfᵖ))
 
-      -- If `g` has a closable extension `f`, then `g` itself is closable.
-      pub le_is_closable : {g : E →ₗ∙⟨ R ⟩ F} (hf : IsClosable f) (hfg : g ≤ f) → IsClosable g
-      unfolding IsClosableᵖ ◌≤ᵖ◌
-      le_is_closable {g} hf hfg = obtain («unfold» hf) λ f' e.
-          let t : Submodule.topological_closure (graph g) ≤ graph f' =
-            grind only (e, Submodule.topological_closure_mono (le-graph_of_le hfg)) in
-          fold (
-            ∣ (Submodule.to_linear_pmap (Submodule.topological_closure (graph g)),
-              sym (
-                Submodule.to_linear_pmap-graph-eq _
-                  λ x hx. graph-fst-eq-zero-snd f' (dec (t ⬝ x ⬝ enc hx)))) ∣₁)
+    mod _ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃tagE : IsTopologicalAddGroup E⦄ where
+      pub of_basis_zero {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ (b : ι → Set E) (p : ι → Ω)
+          (hbasis : Filter.HasBasis (𝓝 𝟘) p b) (hconvex : (i : ι) → El (p i) → Convex 𝕜 (b i))
+          → LocallyConvexSpace 𝕜 E
+      of_basis_zero b p hbasis hconvex =
+          of_bases (λ x i. (λ y. x + y) '' b i) (λ z. p)
+            (λ x. rw (← map-add_left_nhds-zero x) (Filter.HasBasis.map (λ y. x + y) hbasis))
+            λ x i hi. Convex.translate (hconvex i hi) x
 
-      -- The closure is unique.
-      pub exists_unique : (hf : IsClosable f)
-          → ∃! λ (f' : E →ₗ∙⟨ R ⟩ F). Submodule.topological_closure (graph f) ≡ᵖ graph f'
-      exists_unique hf =
-          ExistsUnique.of_exists_of_unique (∥∥₁_map («unfold» hf) λ (x, e). (x, in_eq e))
-            λ a b h₁ h₂. eq_of_eq-graph (sym (out_eq h₁) ∙ out_eq h₂)
+      pub iff_zero :
+          LocallyConvexSpace 𝕜 E
+          ↔ Filter.HasBasis (𝓝 (𝟘 {α = E})) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Convexᵖ 𝕜 s) id
+      iff_zero = (λ l. Convex-basis ⦃i = l⦄ 𝟘, λ h. of_basis_zero id _ h λ _ hp. (out_and hp).1)
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-      ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ where
-    -- If `f` is closable, then `closure f` is the closure. Otherwise it is defined
-    -- as `closure f ≡ f`.
-    unfoldable pub closure : (f : E →ₗ∙⟨ R ⟩ F) → E →ₗ∙⟨ R ⟩ F
-    unfolding IsClosableᵖ
-    closure f = diteᶜ (IsClosableᵖ f) (λ hf. Exists.choose hf) λ _. f
+      iff_zeroᵖ :
+          LocallyConvexSpaceᵖ 𝕜 E
+          ≡ Filter.HasBasisᵖ (𝓝 𝟘) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Convexᵖ 𝕜 s) id
+      iff_zeroᵖ = eqv iff_zero
 
-    pub closure_def : {f : E →ₗ∙⟨ R ⟩ F} (hf : IsClosable f)
-        → closure f
-          ≡ Exists.choose {p = λ f'. Submodule.topological_closure (graph f) ≡ᵖ graph f'}
-              unfold IsClosableᵖ in hf
-    unfolding closure
-    closure_def hf =
-        dite-eq_left_of_eq-true {dc = Classical.prop_decidable _} (propext (λ _. in_true, λ _. hf))
+      pub iff_exists_Convex-subset-zero : LocallyConvexSpace 𝕜 E ↔ (
+          (U : Set E)
+          → U ∈ 𝓝 (𝟘 {α = E})
+          → ∃ λ (S : Set E). S ∈ 𝓝 (𝟘 {α = E}) × (Convex 𝕜 S × S ⊆ U))
+      iff_exists_Convex-subset-zero =
+          iff_by (simp (Up.LocallyConvex.LocallyConvexSpace.iff_zeroᵖ, Filter.HasBasis.selfᵖ))
 
-    pub closure_def' : {f : E →ₗ∙⟨ R ⟩ F} (hf : ¬ IsClosable f) → closure f ≡ f
-    unfolding closure
-    closure_def' hf =
-        dite-eq_right_of_eq-false {dc = Classical.prop_decidable _}
-          (propext (λ h. absurd (hf h), λ x. absurd (out_false x)))
+  instance pub to_locally_path_connected_space {ℓ} :
+      (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
+      ⦃lcE : LocallyConvexSpace ℝ E⦄
+      → LocallyPathConnectedSpace E
+  to_locally_path_connected_space E = LocallyPathConnectedSpace.of_bases Convex-basis λ x s hs.
+      let a = out_and hs in
+      let m : s ∈ 𝓝 x = a.0 in
+      let c : Convex ℝ s = a.1 in
+      Convex.is_path_connected c (Set.Nonempty.of_mem (mem_of_mem-nhds m))
 
-  pub mod IsClosable where
-    -- The closure (as a submodule) of the graph is equal to the graph of the closure
-    -- (as a `LinearPMap`).
-    pub graph-closure-eq-closure-graph {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-        ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ {f : E →ₗ∙⟨ R ⟩ F}
-        (hf : IsClosable f)
-        → Submodule.topological_closure (graph f) ≡ graph (closure f)
-    unfolding IsClosableᵖ
-    graph-closure-eq-closure-graph hf =
-        out_eq (Exists.choose_spec hf) ∙ sym λ i. graph (closure_def hf i)
+pub from LocallyConvexSpace use
+    encodes as LocallyConvexSpace-encodes, mere as LocallyConvexSpace-mere,
+    to_locally_path_connected_space as LocallyConvexSpace-to_locally_path_connected_space
 
-  -- A `LinearPMap` is contained in its closure.
-  pub le-closure {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-      ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ (f : E →ₗ∙⟨ R ⟩ F)
-      → f ≤ closure f
-  le-closure f =
-      by_em (IsClosable f)
-        (λ hf. le_of_le-graph (
-          grind only
-            (IsClosable.graph-closure-eq-closure-graph hf, Submodule.le-topological_closure _)))
-        λ hf. rw (closure_def' hf) (le_refl f)
+pub mod Convex where
+  -- Convex subsets of locally convex spaces are locally path-connected.
+  pub locally_path_connected_space {ℓ} :
+      (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
+      ⦃lcE : LocallyConvexSpace ℝ E⦄ {S : Set E} (hS : Convex ℝ S)
+      → LocallyPathConnectedSpace (↥ S)
+  locally_path_connected_space E {S} hS = LocallyPathConnectedSpace.mk λ x.
+      Filter.HasBasis.intro λ s.
+        (λ hs. obtain ((mem-nhds-Subtype S x s).0 hs) λ t ht.
+            obtain ((Filter.HasBasis.mem_iff (LocallyConvexSpace.Convex-basis x.0)).0 ht.0)
+              λ t' ht'.
+                let pc : IsPathConnected ((λ (a : ↥ S). a.0) ⁻¹' t') =
+                  rw (← Subtype.preimage-coe_self_inter S t') (
+                    IsPathConnected.preimage-coe
+                      (is_path_connected (inter hS (ht'.0 ⬝₁)) (
+                        Set.Nonempty.fold
+                          (∣ (x.0, Set.mem-inter x.1 (mem_of_mem-nhds (ht'.0 ⬝₀))) ∣₁)))
+                      Set.inter-subset_left) in
+                ∣ ((λ (a : ↥ S). a.0) ⁻¹' t',
+                  (in_and (ContinuousAt.preimage-mem-nhds ContinuousAt.Subtype-val (ht'.0 ⬝₀)) pc,
+                  le_trans (Set.preimage_mono ht'.1) ht.1)) ∣₁,
+          λ p. obtain p λ t ht. Filter.mem_of_superset (ht.0 ⬝₀) ht.1)
 
-  pub mod IsClosable where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
-        ⦃modRE : Module R E⦄ ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄
-        {f : E →ₗ∙⟨ R ⟩ F} where
-      pub closure_mono : {g : E →ₗ∙⟨ R ⟩ F} (hg : IsClosable g) (h : f ≤ g) → closure f ≤ closure g
-      closure_mono hg h = le_of_le-graph (
-          grind only (graph-closure-eq-closure-graph (le_is_closable hg h),
-            graph-closure-eq-closure-graph hg,
-            Submodule.topological_closure_mono (le-graph_of_le h)))
+pub mod LocallyConvexSpace where
+  pub Convex-IsOpen-basis-zero {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+      ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
+      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
+      → Filter.HasBasis
+          (𝓝 (𝟘 {α = E}))
+          (λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ Convexᵖ 𝕜 s)
+          id
+  Convex-IsOpen-basis-zero 𝕜 E =
+      Filter.HasBasis.to_HasBasis (Convex-basis-zero 𝕜 E)
+        (λ s hs. ∣ (interior s,
+          (in_and (mem-interior_iff_mem-nhds.1 (hs ⬝₀))
+            (in_and IsOpen.interior (Convex.interior (hs ⬝₁))),
+          interior-subset)) ∣₁)
+        λ s hs. ∣ (s, (in_and (IsOpen.mem-nhds (hs ⬝₁ ⬝₀) (hs ⬝₀)) (hs ⬝₁ ⬝₁), subset_rfl)) ∣₁
 
-      -- If `f` is closable, then the closure is closed.
-      pub closure-IsClosed : (hf : IsClosable f) → IsClosed (closure f)
-      unfolding IsClosedᵖ
-      closure-IsClosed hf = grind only (graph-closure-eq-closure-graph hf,
-          enc (Submodule.IsClosed-topological_closure (graph f)))
+pub mod Disjoint where
+  -- In a locally convex space, every two disjoint convex sets such that one is compact and the
+  -- other is closed admit disjoint convex open neighborhoods.
+  pub exists_IsOpen_convexes {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+      ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
+      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {s t : Set E} (disj : Disjoint s t) (hs₁ : Convex 𝕜 s)
+      (hs₂ : IsCompact s) (ht₁ : Convex 𝕜 t) (ht₂ : IsClosed t)
+      → ∃₂ λ (u v : Set E).
+        IsOpen u × (IsOpen v × (Convex 𝕜 u × (Convex 𝕜 v × (s ⊆ u × (t ⊆ v × Disjoint u v)))))
+  unfolding Set UniformSpace.ball ◌∈ᵖ◌
+  exists_IsOpen_convexes {𝕜} {E} {s} {t} disj hs₁ hs₂ ht₁ ht₂ =
+      let instance itagE = IsTopologicalAddGroup.right_uniform_space E in
+      let this = IsUniformAddGroup.of_AddCommGroup {G = E} in
+      let this' =
+        Filter.HasBasis.comap (λ (x : E × E). x.1 - x.0)
+          (LocallyConvexSpace.Convex-IsOpen-basis-zero 𝕜 E) in
+      obtain
+        (exists_uniform_thickening_of_basis
+          (rw
+            (← uniformity-eq-comap-nhds-zero E
+              ⦃ruagGᵣ = IsUniformAddGroup.is_right_uniform_add_group E ⦃uagα = this⦄⦄)
+            at this')
+          hs₂ ht₂ disj)
+        λ V (left, hV).
+          let (hV0, right) = out_and left in
+          let (h_vopen, h_vconvex) = out_and right in
+          witness₂ (s + V) (t + V) (IsOpen.add_left {s = s} h_vopen,
+            (IsOpen.add_left {s = t} h_vopen, (Convex.add hs₁ h_vconvex, (Convex.add ht₁ h_vconvex,
+            (Set.subset-add_left s {t = V} hV0, (Set.subset-add_left t {t = V} hV0,
+            rw (← Set.i_union-add_left_image {s = s} {t = V}, ← Set.i_union-add_left_image)
+              (via hV (simp (Set.image-add_left, sub-eq-neg-add {α = E} _)))))))))
 
-      -- If `f` is closable, then the closure is closable.
-      pub closure_is_closable : (hf : IsClosable f) → IsClosable (closure f)
-      closure_is_closable hf = IsClosed.is_closable (closure-IsClosed hf)
+-- In a locally convex space, every point `x` and closed convex set `s` with `x ∉ s` admit disjoint
+-- convex open neighborhoods.
+pub exists_IsOpen-Convex_of_not_mem {ℓ κ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+    ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+    ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
+    ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {s : Set E} {x : E} (hx : x ∉ s) (hsconv : Convex 𝕜 s)
+    (hsclosed : IsClosed s)
+    → ∃₂ λ (U V : Set E).
+      IsOpen U × (IsOpen V × (Convex 𝕜 U × (Convex 𝕜 V × (x ∈ U × (s ⊆ V × Disjoint U V)))))
+exists_IsOpen-Convex_of_not_mem {x} hx hsconv hsclosed =
+    obtain₂
+      (Disjoint.exists_IsOpen_convexes (Set.Disjoint.singleton_left.1 hx) (Convex.singleton x)
+        (Set.Finite.is_compact (Set.Finite.singleton x)) hsconv hsclosed)
+      λ U V h. witness₂ U V (h.0, (h.1.0, (h.1.1.0, (h.1.1.1.0,
+        (Set.singleton-subset_iff.0 h.1.1.1.1.0, h.1.1.1.1.1)))))
 
-      pub iff_exists_IsClosed_extension : IsClosable f ↔ ∃ λ (g : E →ₗ∙⟨ R ⟩ F). IsClosed g × f ≤ g
-      iff_exists_IsClosed_extension = (λ h. ∣ (closure f, (closure-IsClosed h, le-closure f)) ∣₁,
-          λ e. obtain e λ g p. le_is_closable (IsClosed.is_closable p.0) p.1)
+pub mod LocallyConvexSpace where
+  pub s_inf {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      {ts : Set (TopologicalSpace E)}
+      (h : (t : TopologicalSpace E) → let instance t' = t in t ∈ ts → LocallyConvexSpace 𝕜 E)
+      → LocallyConvexSpace 𝕜 E ⦃tE = Root.s_inf ts⦄
+  s_inf {𝕜} {E} {ts} h =
+      of_bases 𝕜 E ⦃tE = Root.s_inf ts⦄ (λ _ (If : Set (↥ ts) × (↥ ts → Set E)). ⋂∈ If.0 If.1)
+        (λ x If.
+          Set.Finiteᵖ If.0
+          ∧ᵖ ∀ᵖ λ (i : ↥ ts).
+            let instance ii = i.0 in i ∈ᵖ If.0 →ᵖ If.1 i ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 (If.1 i))
+        (λ x.
+          rw (nhds-s_inf, ← i_inf-subtype'' ts λ t. 𝓝⟬ t ⟭ x)
+            (Filter.HasBasis.i_inf' λ i. let instance ii = i.0 in (iff 𝕜 E).0 (h i.0 i.1) x))
+        λ _ _ hif. Convex.i_inter λ i. Convex.i_inter λ hi. hif ⬝₁ ⬝ i ⬝ hi ⬝₁
 
-  -- ### The core of a linear operator
+  pub i_inf {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃ts' : ι → TopologicalSpace E⦄ (h' : (i : ι) → LocallyConvexSpace 𝕜 E ⦃tE = ts' i⦄)
+      → LocallyConvexSpace 𝕜 E ⦃tE = ⨅ ts'⦄
+  unfolding mathlib.Prelude.Basic.i_inf Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
+  i_inf {ι} {𝕜} {E} ⦃ts'⦄ h' = s_inf λ t m.
+      let e : ∥ ((y : ι) × ts' y ≡ t) ∥₁ = dec m in
+      obtain e λ y q. subst (λ τ. LocallyConvexSpace 𝕜 E ⦃tE = τ⦄) q (h' y)
 
-  -- A submodule `S` is a core of `f` if the closure of the restriction of `f` to `S` is `f`.
-  pub record HasCore {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
-      ⦃modRE : Module R E⦄ ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ (f : E →ₗ∙⟨ R ⟩ F)
-      (S : Submodule R E) : Type 0 where
-    pub le_domain' : S ≤ f.domain
-    pub closure_eq' : closure (dom_restrict f S) ≐ f
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+    pub inf :
+        ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+        {t₁ t₂ : TopologicalSpace E} (h₁ : LocallyConvexSpace 𝕜 E ⦃tE = t₁⦄)
+        (h₂ : LocallyConvexSpace 𝕜 E ⦃tE = t₂⦄)
+        → LocallyConvexSpace 𝕜 E ⦃tE = t₁ ⊓ t₂⦄
+    inf {t₁} {t₂} h₁ h₂ = rw (inf-eq-i_inf t₁ t₂) (
+        i_inf ⦃ts' = λ b. cond b t₁ t₂⦄ λ b.
+          elim b as (λ c. LocallyConvexSpace 𝕜 E ⦃tE = cond c t₁ t₂⦄) [ false ↦ h₂ | true ↦ h₁ ])
 
-  abbrev pub HasCoreᵖ {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-      ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ (f : E →ₗ∙⟨ R ⟩ F)
-      (S : Submodule R E)
-      → Ω
-  HasCoreᵖ f S = ⟪ HasCore f S ⟫
+    pub induced {μ} :
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
+        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃t : TopologicalSpace F⦄
+        ⦃lc𝕜F : LocallyConvexSpace 𝕜 F⦄ (f : E →ₗ⟨ 𝕜 ⟩ F)
+        → LocallyConvexSpace 𝕜 E ⦃tE = TopologicalSpace.induced ⟦ f ⟧ t⦄
+    induced f =
+        of_bases 𝕜 E ⦃tE = _⦄ (λ _ s. ⟦ f ⟧ ⁻¹' s) (λ x s. s ∈ᵖ 𝓝 (⟦ f ⟧ x) ∧ᵖ Convexᵖ 𝕜 s)
+          (λ x. rw (nhds-induced ⟦ f ⟧ x) (Filter.HasBasis.comap ⟦ f ⟧ (Convex-basis (⟦ f ⟧ x))))
+          λ x s hs. Convex.linear_preimage (out_and hs).1 f
 
-  pub mod HasCore where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
-        ⦃modRE : Module R E⦄ ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄
-        {f : E →ₗ∙⟨ R ⟩ F} {S : Submodule R E} where
-      instance abbrev pub encodes : Enc (HasCore f S)
-      encodes = by_prf λ x _ _. x
+pub mod IsInducing where
+  pub locally_convex_space {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
+      ⦃lc𝕜F : LocallyConvexSpace 𝕜 F⦄ ⦃tE : TopologicalSpace E⦄ {f : E →ₗ⟨ 𝕜 ⟩ F}
+      (hf : IsInducing ⟦ f ⟧)
+      → LocallyConvexSpace 𝕜 E
+  locally_convex_space {f} hf = rw (eq-induced hf) (LocallyConvexSpace.induced f)
 
-      instance pub mere : Mere (HasCore f S)
-      mere = Root.mere λ x _ _. x
+pub mod Subtype where
+  instance pub locally_convex_space {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {S : Submodule 𝕜 E}
+      → LocallyConvexSpace 𝕜 (↥ S)
+  unfolding DFunLike.coe Set Submodule.subtype ◌∈ᵖ◌
+  locally_convex_space {S} =
+      IsInducing.locally_convex_space {f = Submodule.subtype S} IsInducing.subtype_val
 
-      pub intro :
-          (le_domain : S ≤ f.domain) (closure_eq : closure (dom_restrict f S) ≡ f) → HasCore f S
-      intro le_domain closure_eq = record { le_domain' = le_domain; closure_eq' = in_eq closure_eq }
+pub from Subtype use locally_convex_space as Subtype-locally_convex_space
 
-      pub def : (h : HasCore f S) → closure (dom_restrict f S) ≡ f
-      def h = dec h.closure_eq'
+pub mod Pi where
+  instance pub locally_convex_space {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃mX : (i : ι) → AddCommMonoid (X i)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+      ⦃mod𝕜X : (i : ι) → Module 𝕜 (X i)⦄ ⦃lc𝕜X : (i : ι) → LocallyConvexSpace 𝕜 (X i)⦄
+      → LocallyConvexSpace 𝕜 ((i : ι) → X i)
+  unfolding DFunLike.coe LinearMap.proj
+  locally_convex_space =
+      LocallyConvexSpace.i_inf ⦃ts' = _⦄ λ i. LocallyConvexSpace.induced (LinearMap.proj i)
 
-    pub mk {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-        ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ {f : E →ₗ∙⟨ R ⟩ F}
-        {S : Submodule R E} (le_domain : S ≤ f.domain) (closure_eq : closure (dom_restrict f S) ≐ f)
-        → HasCore f S
-    mk le_domain closure_eq = record { le_domain' = le_domain; closure_eq' = closure_eq }
+pub from Pi use locally_convex_space as Pi-locally_convex_space
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
-        ⦃modRE : Module R E⦄ ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄
-        ⦃tR : TopologicalSpace R⦄ ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄
-        {f : E →ₗ∙⟨ R ⟩ F} {S : Submodule R E} (h : HasCore f S) where
-      pub le-domain : S ≤ f.domain
-      le-domain = h.le_domain'
+pub mod Prod where
+  instance pub locally_convex_space {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ ⦃lc𝕜F : LocallyConvexSpace 𝕜 F⦄
+      → LocallyConvexSpace 𝕜 (E × F)
+  unfolding DFunLike.coe LinearMap.fst LinearMap.snd
+  locally_convex_space {𝕜} {E} {F} =
+      LocallyConvexSpace.inf (LocallyConvexSpace.induced (LinearMap.fst 𝕜 E F))
+        (LocallyConvexSpace.induced (LinearMap.snd 𝕜 E F))
 
-      pub closure-eq : closure (dom_restrict f S) ≡ f
-      closure-eq = out_eq h.closure_eq'
+pub from Prod use locally_convex_space as Prod-locally_convex_space
 
-  from HasCore use encodes as HasCore-encodes, mere as HasCore-mere
+pub mod LinearOrderedSemiring where
+  -- A linear ordered semiring is a locally convex space over itself.
+  instance pub to_locally_convex_space {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃sR : Semiring R⦄ ⦃oR : LinearOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ ⦃otR : OrderTopology R⦄
+      → LocallyConvexSpace R R
+  to_locally_convex_space {R} = LocallyConvexSpace.mk λ x.
+      or_elim (IsBot.or_exists_lt x)
+        (IsBot.rec
+          {motive = λ x _. Filter.HasBasis (𝓝 x) (λ (s : Set R). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ R s) id}
+          (λ i.
+            Filter.HasBasis.to_HasBasis' (nhds-bot-basis ⦃oα' = i⦄)
+              (λ i a. ∣ (Set.Iio i, (in_and (Iio-mem-nhds a) (Convex.iio i), Set.Subset.rfl)) ∣₁)
+              λ _ a. a ⬝₀)
+          x)
+        λ hl.
+          or_elim (IsTop.or_exists_gt x) (λ hu. absurd (not-IsTop x hu))
+            λ hu.
+              Filter.HasBasis.to_HasBasis' (nhds-basis-Ioo' hl hu)
+                (λ i a. ∣ (Set.Ioo i.0 i.1, (in_and (Ioo-mem-nhds (a ⬝₀) (a ⬝₁)) (Convex.ioo _ _),
+                  Set.Subset.rfl)) ∣₁)
+                λ _ a. a ⬝₀
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rR : CommRing R⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄ ⦃modRE : Module R E⦄
-      ⦃modRF : Module R F⦄ ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ where
-    -- For every unbounded operator `f` the submodule `f.domain` is a core of its closure.
-    --
-    -- Note that we don't require that `f` is closable, due to the definition of the closure.
-    pub closure_has_core :
-        ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ (f : E →ₗ∙⟨ R ⟩ F)
-        → HasCore (closure f) f.domain
-    unfolding dom_restrict ◌≤ᵖ◌
-    closure_has_core ⦃csmRF⦄ f =
-        let h = le-closure f in
-        HasCore.intro (dec (h ⬝₀))
-          let e_f =
-              ext ⦃modSF = modRF⦄ {f = dom_restrict (closure f) f.domain} {g = f}
-                (Submodule.ext
-                  λ x. simp (Submodule.mem-inf, and_iff_left_iff_imp) λ hx. dec (h ⬝₀ ⬝ x ⬝ hx))
-                λ (x : E) h1 h2.
-                  rw (out_eq (h ⬝₁ ⬝ (x, h2) ⬝ (x, h ⬝₀ ⬝ x ⬝ h2) ⬝ in_eq refl))
-                    (dom_restrict_apply {S₂ = f.domain} {x = (x, h1)} refl) in
-            ap (closure {E = E} ⦃csmRF = csmRF⦄) e_f
+pub from LinearOrderedSemiring use
+    to_locally_convex_space as LinearOrderedSemiring-to_locally_convex_space
 
-    -- ### Topological properties of the inverse
-
-    -- The inverse of `f : E →ₗ∙⟨ R ⟩ F` is closed if and only if `f` is closed.
-    pub inverse-IsClosed_iff :
-        {f : E →ₗ∙⟨ R ⟩ F} (hf : ker f ≡ ⊥ₒ) → IsClosed (inverse f) ↔ IsClosed f
-    unfolding ContinuousLinearEquiv.prod_comm DFunLike.coe IsClosedᵖ Submodule.map
-    inverse-IsClosed_iff {f} hf = rw (inverse-graph hf) (
-        iff_by (eqv (
-          ContinuousLinearEquiv.IsClosed-image (ContinuousLinearEquiv.prod_comm R E F)
-            {s = ⟦ graph f ⟧})))
-
-    mod _ ⦃caE : ContinuousAdd E⦄ ⦃caF : ContinuousAdd F⦄ ⦃tR : TopologicalSpace R⦄
-        ⦃csmRE : ContinuousSMul R E⦄ ⦃csmRF : ContinuousSMul R F⦄ {f : E →ₗ∙⟨ R ⟩ F}
-        (hf : ker f ≡ ⊥ₒ) (hf' : IsClosable f) where
-      -- If `f` is invertible and closable as well as its closure being invertible, then
-      -- the graph of the inverse of the closure is given by the closure of the graph of the
-      -- inverse.
-      pub closure-inverse-graph : (hcf : ker (closure f) ≡ ⊥ₒ)
-          → graph (inverse (closure f)) ≡ Submodule.topological_closure (graph (inverse f))
-      unfolding DFunLike.coe LinearEquiv.prod_comm SetLike.coe Submodule.map
-          Submodule.topological_closure
-      closure-inverse-graph hcf =
-          inverse-graph hcf
-          ∙ ap (Submodule.map (LinearEquiv.prod_comm R E F).to_linear_map)
-              (sym (IsClosable.graph-closure-eq-closure-graph hf'))
-          ∙ SetLike.ext' {B = F × E} (
-              le_antisymm (image-closure-subset-closure-image Continuous.swap)
-                let h1 =
-                    Equiv.image-eq-preimage_symm
-                      (LinearEquiv.to_equiv (LinearEquiv.prod_comm R E F)) ⟦ graph f ⟧ in
-                  let h2 =
-                    Equiv.image-eq-preimage_symm
-                      (LinearEquiv.to_equiv (LinearEquiv.prod_comm R E F))
-                      (mathlib.Prelude.Topology.closure ⟦ graph f ⟧) in
-                  subst
-                    (λ s.
-                      mathlib.Prelude.Topology.closure s
-                      ⊆ (LinearEquiv.to_equiv (LinearEquiv.prod_comm R E F)).0
-                        '' mathlib.Prelude.Topology.closure ⟦ graph f ⟧)
-                    (sym h1)
-                    (subst
-                      (λ t.
-                        mathlib.Prelude.Topology.closure (
-                          (Equiv.symm (LinearEquiv.to_equiv (LinearEquiv.prod_comm R E F))).0
-                          ⁻¹' ⟦ graph f ⟧)
-                        ⊆ t)
-                      (sym h2) (Continuous.closure-preimage-subset Continuous.swap ⟦ graph f ⟧)))
-          ∙ ap Submodule.topological_closure (sym (inverse-graph hf))
-
-      -- Assuming that `f` is invertible and closable, then the closure is invertible if and only
-      -- if the inverse of `f` is closable.
-      pub inverse-IsClosable_iff : IsClosable (inverse f) ↔ ker (closure f) ≡ ⊥ₒ
-      unfolding DFunLike.coe LinearEquiv.prod_comm Submodule.map Submodule.topological_closure
-      inverse-IsClosable_iff =
-          (λ c. obtain (IsClosable.unfold c) λ f' h. ker-eq-bot'.1 λ x hx'.
-              (Submodule.mk-eq-zero (closure f).domain x.1).1
-                let this : （ 𝟘 {α = F} ， x.0 ） ∈ graph f' =
-                    rw (← h, inverse-graph hf)
-                      (dec (
-                        Set.Subset.unfold (image-closure-subset-closure-image Continuous.swap)
-                          (𝟘, x.0)
-                          ((Set.mem-image _ _ _).1 (
-                            ∣ ((x.0, 𝟘),
-                              (rw (← IsClosable.graph-closure-eq-closure-graph hf') at
-                                ((image_iff x.1).0 (sym hx')),
-                              refl)) ∣₁)))) in
-                  graph-fst-eq-zero-snd f' this refl,
-            λ h. IsClosable.fold (∣ (inverse (closure f), sym (closure-inverse-graph h)) ∣₁))
-
-      -- If `f` is invertible and closable, then taking the closure and the inverse commute.
-      pub inverse-closure : (hcf : ker (closure f) ≡ ⊥ₒ) → closure (inverse f) ≡ inverse (closure f)
-      inverse-closure hcf = eq_of_eq-graph (
-          sym (IsClosable.graph-closure-eq-closure-graph ((inverse-IsClosable_iff).1 hcf))
-          ∙ sym (closure-inverse-graph hcf))
-
-pub from LinearPMap.HasCore use
-    encodes as LinearPMap-HasCore-encodes, mere as LinearPMap-HasCore-mere
+pub mod Convex where
+  pub Eventually-nhds_within-segment {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {s : Set E} (hs : Convex 𝕜 s) {x₀ : E} (hx₀s : x₀ ∈ s)
+      {p : E → Ω} (h : ∀ᶠ (𝓝⟨ s ⟩ x₀) p)
+      → ∀ᶠ (𝓝⟨ s ⟩ x₀) λ x. ∀ᵖ λ (y : E). y ∈ᵖ x₀ ─⟨ 𝕜 ⟩ x →ᵖ p y
+  unfolding ◌≤ᵖ◌
+  Eventually-nhds_within-segment hs {x₀} hx₀s h = Eventually.nhds_within_iff.1 (
+      (Filter.HasBasis.Eventually-iff (LocallyConvexSpace.Convex-basis x₀)).1 (
+        obtain
+          ((Filter.HasBasis.Eventually-iff (LocallyConvexSpace.Convex-basis x₀)).0
+            (Eventually.nhds_within_iff.0 h))
+          λ u (left, h'').
+            let (hu_nhds, hu_convex) = out_and left in
+            ∣ (u, (in_and hu_nhds hu_convex,
+              λ _ hxu. in_all₃ λ hxs y hy.
+                h'' y (
+                  let this = segment-subset hu_convex (mem_of_mem-nhds hu_nhds) hxu in
+                  Set.Subset.unfold this y hy)
+                ⬝ Set.Subset.unfold (segment-subset hs hx₀s hxs) y hy)) ∣₁))

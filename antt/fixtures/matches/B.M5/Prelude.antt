@@ -1,14 +1,10 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-abbrev pub plus : ℕ → ℕ → ℕ
-plus x y = (elim x as (λ _. ℕ → ℕ) [ zero ↦ λ n. n | suc (m → h) ↦ λ n. suc (h n) ]) y
-mutual
-  pub data Tree : Type 0 where
-    node : ℕ → Forest → Tree
-  pub data Forest : Type 0 where
-    fnil : Forest
-    fcons : Tree → Forest → Forest
+from fx.Prelude use ℕ, zero, suc, plus, Tree, node, Forest, fnil, fcons
+from fx.src use sizeT, sizeF
+from fx.hand use sizeT·hand, sizeF·hand
+agree-sizeT : (t : Tree) → Id ℕ (sizeT t) (sizeT·hand t)
+agree-sizeT t = refl
+agree-sizeF : (g : Forest) → Id ℕ (sizeF g) (sizeF·hand g)
+agree-sizeF g = refl

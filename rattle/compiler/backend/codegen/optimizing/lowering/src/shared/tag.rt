@@ -1,200 +1,190 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tags whose layout is in a table. The common cases are in line, and the routines do the rest.
+//! Values that pass between open and closed locals.
 
-ghost { from Rattle.machine.types use Width };
-ghost { from Rattle.mid.types use Cond, Operand as Word, Test-Type as Test };
-ghost { from Rattle.to_mid.specs.Internal.Branches use LeavesIf };
-ghost { from Rattle.to_mid.specs.Internal.Code use Writes };
+ghost { from Prim.Native.Nat use suc };
+ghost { from Rattle.mir.specs.Meaning use operand_of };
 ghost {
   from Rattle.to_mid.specs.Internal.Existing use
-    Calls, CallsFor, Grows, Has, HasAddress, HasOpen, HasRegister, IsAfter, IsSound, Makes,
-    MakesAddress
+    HasAddress, HoldsFrame, IsSet as IsSet_, Knows, Stays, named_by
 };
+ghost { from Rattle.to_mid.specs.Internal.Shaped use IsSized };
+ghost { from Rattle.to_mid.specs.Internal.Shared.Closing use WalksOpen };
+ghost { from Rattle.to_mid.specs.Internal.Shared.Open use IsOpenOperand };
+ghost { use Rattle.to_mid.specs.Internal.Shared.Routing };
+ghost { from Rattle.to_mid.specs.Internal.Shared.Routing use IsLoose, SameBorrowing };
 ghost {
-  from Rattle.to_mid.specs.Internal.Shared.Tables.Tags use
-    FindsSize, FindsTag, FindsWords, LoadsIf, StoresIf, WritesTag
+  from Rattle.to_mid.specs.Internal.Shared.Taking use
+    CopiesClosed, FillsBuffer, FindsInArea, IsOpenLocal, TakesOffer
 };
-ghost { from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use ReadsOpenVariant };
+ghost { use RattleLanguage.Syntax as Mir };
+ghost { from RattleLemmas.Options use IfSome };
 
-use super::equals;
-use super::place::Located;
-use crate::builder::{Builder, Word, number, test, word};
-use crate::generic::{call_routine, load_bits};
-use crate::place::address;
-use crate::scalar::bytes_in;
-use ids::{Class, Label};
-use machine::Width;
-use mid::{Addr, BinOp, Cond, Reg, Term, Test};
-use tables::{EXPLICIT, FIELD_COUNT, FIRST_OFFSET, FLAGS, NICHE_OFFSET, Routine, TAG_SIZE};
+use super::{Shared, closed, copy, frame};
+use crate::function::Lowering;
+use crate::loans::{Loan, Source};
+use crate::place::address::find_offset;
+use crate::place::{access, address};
+use crate::value::Value;
+use crate::{Declined, assign, loans, value};
+use mid::Addr;
+use mir::{Local, Operand};
 
-// An enum's tag words, from where `tag_words` points.
-const FIRST_TAG: i32 = FIRST_OFFSET;
-
-const LOWEST: i32 = FIRST_OFFSET - 8;
-
-const TAGGED_COUNT: i32 = LOWEST + 2;
-
-const OTHER: i32 = LOWEST + 4;
-
-fn tag_words(out: &mut Builder, table: Word) -> Word
-    requires { Has out.old table }
-    ensures value { FindsWords out.old out.new table result }
-    ensures is_new { IsAfter out.old result }
-    ensures exists { Makes out.old out.new result }
-{
-    let fields = load_bits(out, Width::W16, table, FIELD_COUNT);
-    let depth = out.whole(BinOp::Shl, fields, number(3));
-    out.whole(BinOp::Sub, table, depth)
-}
-
-/// The tag's size, or a larger number than any size if the discriminants are explicit.
-fn plain_size(out: &mut Builder, table: Word) -> Word
-    requires { Has out.old table }
-    ensures value { FindsSize out.old out.new table result }
-    ensures exists { Makes out.old out.new result }
-{
-    let size = load_bits(out, Width::W8, table, TAG_SIZE);
-    let flags = load_bits(out, Width::W8, table, FLAGS);
-    let explicit = out.whole(BinOp::And, flags, number(EXPLICIT as u64));
-    out.whole(BinOp::Add, size, explicit)
-}
-
-fn tag_address(out: &mut Builder, table: Word, pointer: Word) -> Addr
-    requires { Has out.old table × Has out.old pointer }
-    ensures value { FindsTag out.old out.new table pointer result }
-    ensures exists { MakesAddress out.old out.new result }
-{
-    let offset = out.load_word(table, NICHE_OFFSET);
-    let start = address::at(out, pointer);
-    address::index(out, start, offset, 1)
-}
-
-pub(super) fn read_open_variant<level l>(out: &mut Builder, table: Word, pointer: Word) -> Word
+pub(super) fn open_local<level l>(
+    pass: &Lowering<'_>,
+    shared: &Shared,
+    operand: Operand,
+) -> Option<Local>
 where
     l >= 1,
     logic l
-    requires { Has out.old table × Has out.old pointer × IsSound out.old }
-    ensures value { ReadsOpenVariant out.old out.new pointer table result }
-    ensures exists { CallsFor out.old out.new result }
+    requires { HoldsFrame pass.now shared.now × Knows pass.now (named_by operand) }
+    ensures value { IsOpenLocal pass.now shared.now operand result }
+    ensures open { IfSome result (Routing.IsOpenLocal pass.now shared.now) }
 {
-    let (variant, past) = (out.fresh(Class::Int), out.fresh(Class::Int));
-    let (loaded, done) = (out.new_label(), out.new_label());
-    let (size, words) = (plain_size(out, table), tag_words(out, table));
-    let address = tag_address(out, table, pointer);
-    load_tag_if(out, Width::W32, size, address, words, past, loaded);
-    load_tag_if(out, Width::W64, size, address, words, past, loaded);
-    load_tag_if(out, Width::W8, size, address, words, past, loaded);
-    let found = call_routine(out, Routine::ReadVariant, &[table, pointer]);
-    out.set(variant, found);
-    out.jump(done);
-
-    out.bind(loaded);
-    let lowest = load_bits(out, Width::W16, words, LOWEST);
-    let count = load_bits(out, Width::W16, words, TAGGED_COUNT);
-    let other = load_bits(out, Width::W16, words, OTHER);
-    let tagged = out.whole(BinOp::Add, lowest, word(past));
-    let is_tagged = test(Cond::Ult, Width::W64, word(past), count);
-    let either = out.select(Class::Int, is_tagged, tagged, other);
-    out.set(variant, either);
-    out.bind(done);
-    word(variant)
+    let Operand::Copy(local) = operand else {
+        return None;
+    };
+    if shared.is_open(pass, operand) {
+        return Some(local);
+    }
+    None
 }
 
-/// Sets `past` to how far the tag is past the first one.
-fn load_tag_if(
-    out: &mut Builder,
-    width: Width,
-    size: Word,
-    address: Addr,
-    words: Word,
-    past: Reg,
-    loaded: Label,
+/// Defines the local that may take this loan, which may be closed.
+pub(super) fn take<level l>(pass: &mut Lowering<'_>, shared: &mut Shared, from: Addr, offer: Loan)
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsSet_ pass.old
+        × HoldsFrame pass.old shared.old
+        × HasAddress pass.old.out from
+        × Knows pass.old (suc offer.local)
+    }
+    requires loose { IsLoose shared.old offer.local }
+    ensures value { TakesOffer pass.old pass.new shared.old shared.new from offer }
+    ensures exists { Stays pass.old pass.new × HoldsFrame pass.new shared.new }
+    ensures same { SameBorrowing shared.old shared.new }
+{
+    if shared.is_open(pass, Operand::Copy(offer.local)) {
+        return copy::read(pass, shared, from, offer);
+    }
+    access::load_any(pass, offer.local, from);
+}
+
+/// Writes a closed value or a constant to an open local's buffer.
+pub(super) fn fill<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &mut Shared,
+    local: Local,
+    operand: Operand,
 )
-    requires {
-        Has out.old size
-        × HasAddress out.old address
-        × Has out.old words
-        × HasRegister out.old past
-        × IsSound out.old
-    }
-    ensures value { LoadsIf out.old out.new width size address words past loaded }
-    ensures exists { Grows out.old out.new }
-{
-    let other = out.skip_unless(equals(size, bytes_in(width) as u64));
-    let tag = out.load(Class::Int, width, address);
-    let first = out.load_word(words, FIRST_TAG);
-    let difference = out.whole(BinOp::Sub, tag, first);
-    let wrapped = out.truncate(width, difference);
-    out.set(past, wrapped);
-    out.jump(loaded);
-    out.bind(other);
-}
-
-/// Only a type with a tag and no explicit discriminants has tag words, so those are tested first.
-pub(super) fn write_open_tag<level l>(out: &mut Builder, value: Located, variant: u32)
 where
     l >= 1,
     logic l
-    requires { HasOpen out.old value × IsSound out.old }
-    ensures value { WritesTag out.old out.new value.pointer value.table variant }
-    ensures exists { Calls out.old out.new }
-{
-    let (table, index) = (value.table, number(variant as u64));
-    let (rare, done) = (out.new_label(), out.new_label());
-    let size = plain_size(out, table);
-    leave_if_zero(out, size, done);
-    leave_if(out, test(Cond::Ugt, Width::W64, size, number(8)), rare);
-    let words = tag_words(out, table);
-    let other = load_bits(out, Width::W16, words, OTHER);
-    leave_if(out, equals(other, variant as u64), done);
-
-    let lowest = load_bits(out, Width::W16, words, LOWEST);
-    let first = out.load_word(words, FIRST_TAG);
-    let base = out.whole(BinOp::Sub, first, lowest);
-    let tag = out.whole(BinOp::Add, base, index);
-    let address = tag_address(out, table, value.pointer);
-    store_tag_if(out, Width::W32, size, address, tag, done);
-    store_tag_if(out, Width::W64, size, address, tag, done);
-    store_tag_if(out, Width::W8, size, address, tag, done);
-
-    out.bind(rare);
-    call_routine(out, Routine::WriteTag, &[table, value.pointer, index]);
-    out.bind(done);
-}
-
-fn leave_if_zero(out: &mut Builder, value: Word, done: Label)
-    requires { IsSound out.old }
-    ensures value {
-        Writes out.old out.new (LeavesIf (Test.Int Cond.Eq Width.W64 value (Word.Imm 0)) done)
+    requires exist {
+        IsSet_ pass.old
+        × HoldsFrame pass.old shared.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by operand)
     }
-    ensures exists { Grows out.old out.new }
+    requires open { Routing.IsOpenLocal pass.old shared.old local }
+    ensures value { FillsBuffer pass.old pass.new shared.old shared.new local (operand_of operand) }
+    ensures exists { Stays pass.old pass.new × HoldsFrame pass.new shared.new }
+    ensures same { SameBorrowing shared.old shared.new }
 {
-    leave_if(out, equals(value, 0), done);
+    let to = frame::buffer(pass, shared, local);
+    loans::forget(&mut pass.loans, Source::Buffer(local));
+    copy::write(pass, shared, to, Source::Buffer(local), operand);
+    copy::end_definition(pass, shared, local, to);
 }
 
-fn leave_if(out: &mut Builder, test: Test, done: Label)
-    requires { IsSound out.old }
-    ensures value { Writes out.old out.new (LeavesIf test done) }
-    ensures exists { Grows out.old out.new }
+/// The operand names no open local, but it may be a constant of an open type.
+pub(super) fn copy_closed<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &Shared,
+    local: Local,
+    operand: Operand,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HoldsFrame pass.old shared.now
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by operand)
+    }
+    ensures value { CopiesClosed pass.old pass.new shared.now local (operand_of operand) }
+    ensures exists { Stays pass.old pass.new }
 {
-    let rest = out.new_label();
-    out.end(Term::Branch {
-        test,
-        yes: done,
-        no: rest,
-    });
-    out.bind(rest);
+    let Some(term) = shared.open_type(pass, operand) else {
+        if pass.is_too_large(operand) {
+            return pass.out.declined = Some(Declined::TooLarge);
+        }
+        return assign::copy_any(pass, local, operand);
+    };
+    if !closed::is_uninit_term(pass.generics, term) {
+        return pass.out.declined = Some(Declined::Generic);
+    }
+    let size = pass.home(local).size;
+    pass.set(local, Value::uninit(size));
 }
 
-fn store_tag_if(out: &mut Builder, width: Width, size: Word, address: Addr, tag: Word, done: Label)
-    requires { Has out.old size × HasAddress out.old address × Has out.old tag × IsSound out.old }
-    ensures value { StoresIf out.old out.new width size address tag done }
-    ensures exists { Grows out.old out.new }
+/// The compiler may not know the field's size, since only the local names its type.
+pub(super) fn extract_closed<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &mut Shared,
+    local: Local,
+    whole: Operand,
+    variant: u32,
+    index: u32,
+)
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsSet_ pass.old
+        × HoldsFrame pass.old shared.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by whole)
+        × IsSized pass.old whole
+    }
+    requires open { Routing.IsOpenLocal pass.old shared.old local }
+    ensures value {
+        IsOpenOperand pass.old.layouts.now shared.old whole None
+        → WalksOpen pass.old pass.new shared.old shared.new
+            (Mir.assign local (Mir.extract (operand_of whole) variant index))
+    }
+    ensures exists { Stays pass.old pass.new × HoldsFrame pass.new shared.new }
 {
-    let other = out.skip_unless(equals(size, bytes_in(width) as u64));
-    out.store(width, address, tag);
-    out.jump(done);
-    out.bind(other);
+    let Some(term) = shared.open_type(pass, Operand::Copy(local)) else {
+        unreachable!()
+    };
+    let shape = pass.shape_of(whole);
+    let Some(offset) = find_offset(pass.layouts, shape, variant, index as u64) else {
+        return pass.out.declined = Some(Declined::IllTyped);
+    };
+
+    let to = frame::buffer(pass, shared, local);
+    loans::forget(&mut pass.loans, Source::Buffer(local));
+    let size = copy::size_of_term(pass, term);
+    let from = part_in_area(pass, whole, offset);
+    copy::copy_open(&mut pass.out, to, from, size);
+    copy::end_definition(pass, shared, local, to);
+}
+
+fn part_in_area<level l>(pass: &mut Lowering<'_>, whole: Operand, offset: u64) -> Addr
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old × Knows pass.old (named_by whole) × IsSized pass.old whole }
+    ensures value { FindsInArea pass.old pass.new whole offset result }
+    ensures exists { Stays pass.old pass.new × HasAddress pass.new.out result }
+{
+    let value = pass.value(whole);
+    let start = value::spill(&mut pass.out, value);
+    address::advance(&mut pass.out, start, offset)
 }

@@ -1,55 +1,78 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is ready where control lands is no more than later rows read.
+-- Which rows the builder adds by itself, and which terms they mention.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌, ◌≤◌
-from RattleLanguage.Options use any
-from RattleSpecializer.Code use Op, indices
-from RattleSpecializer.Meaning use Closes, Frame, Ready, Target, at, operands_of
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer_rules.specs.Building use IsStartOf, State, Variable, is_lasting, no_index
+from Rattle.specializer_rules.specs.Finished use IsScalar, Mentions, operands_in
+use Rattle.specializer_rules.specs.Open
+from RattleSpecializer.Code use Constant, Instruction, Op, Store, constant_at
 from RattleTables.Table use IsIn
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use Bool, true, ◌&&◌, ◌||◌
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true
 from std.List use List
 from std.Logic use ◌⊎◌
+from std.Option use Option, some
 from std.Path use ◌≡◌
 
-mod _ (it : Frame) where
-  abbrev pub IsReadFrom : (first value : ℕ) → Type 0
-  IsReadFrom first value =
-      (position : ℕ) × (first ≤ position)
-      × (position < length it.listing)
-      × IsIn value (operands_of it (at it position))
+abbrev pub is_own : Op → Bool
+is_own Op.nothing = true
+is_own Op.get = true
+is_own Op.set = true
+is_own Op.extract = true
+is_own Op.variant_of = true
+is_own Op.further = true
+is_own Op.block = true
+is_own Op.end_block = true
+is_own Op.loop = true
+is_own Op.exit = true
+is_own Op.case = true
+is_own Op.end_switch = true
+is_own _ = false
 
-  -- It is outside the rows between the two, or a later row reads it.
-  abbrev pub IsNeeded : (from to value : ℕ) → Type 0
-  IsNeeded from to value = (value < from) ⊎ ((to ≤ value) ⊎ IsReadFrom to value)
+mod _ (P : (term : ℕ) → Type 0) where
+  -- A row, or a constant that is there and is the size of no other term.
+  abbrev pub IsFair : Store → (value : ℕ) → Type 0
+  IsFair all value =
+      (value < 2 ^ 31)
+      ⊎ ((own : Constant) × (constant_at all value ≡ some own)
+          × (P own.size_of ⊎ (own.size_of ≡ no_index)))
 
-  abbrev pub is_needed : (from to : ℕ) → Ready
-  is_needed from to value =
-      ltb value from
-      || leb to value
-      || any (λ position. leb to position && any (eqb value) (operands_of it (at it position)))
-          (indices 0 (length it.listing))
+  abbrev pub IsFairRow : Store → Instruction → Type 0
+  IsFairRow all row =
+      Mentions all P row × ((value : ℕ) → IsIn value (operands_in all row) → IsFair all value)
 
-  abbrev pub cut : (from to : ℕ) → Ready → Ready
-  cut from to ready value = ready value && is_needed from to value
+  pub record Uses (state : State) : Type 0 where
+    pub rows : (row : Instruction) → IsIn row state.out → IsFairRow state.store row
+    pub variables : (number : ℕ) (entry : Variable)
+        → get_elem? state.variables number ≡ some entry
+        → P entry.ty × (¬ (entry.value ≡ no_index) → IsFair state.store entry.value)
+    pub held : ¬ (state.held.storage ≡ no_index) → IsFair state.store state.held.value
 
-  pub record IsTight (around : List Target) (after : Ready) (position to : ℕ) : Type 0 where
-    pub at_end : (value : ℕ) → after value ≡ true → IsNeeded position to value
-    pub targets : (target : Target) (value : ℕ)
-        → IsIn target around
-        → target.1 value ≡ true
-        → (value < target.0)
-          ⊎ ((end : ℕ) × (to ≤ end)
-              × Closes it Op.end_block target.0 end
-              × IsNeeded target.0 (suc end) value)
+-- The function will be declined.
+abbrev pub IsOver : State → Type 0
+IsOver state =
+    ((position : ℕ) × (2 ^ 31 ≤ position)
+      × (position < length state.out)
+      × (is_lasting (Open.row state.out position).op ≡ true))
+    ⊎ (2 ^ 31 - 2 ≤ length state.store.constants)
 
-  -- No row after a block reads a row inside it.
-  abbrev pub IsScoped : Type 0
-  IsScoped =
-      (block end value : ℕ)
-      → Closes it Op.end_block block end
-      → (block ≤ value) × (value ≤ end) × (value < 2 ^ 31)
-      → ¬ (IsReadFrom (suc end) value)
+-- A step was passed a row or some values, and it gives these values.
+pub record Adds (old new : State) (passed : Option Instruction) (given results : List ℕ)
+    : Type 1 where
+  pub rows : (row : Instruction)
+      → IsIn row new.out
+      → IsIn row old.out ⊎ ((passed ≡ some row) ⊎ ((is_own row.op ≡ true) × (row.folds ≡ false)))
+  pub tables :
+      (new.store.lists ≡ old.store.lists)
+      × (new.store.arms ≡ old.store.arms)
+      × (new.store.keys ≡ old.store.keys)
+      × (new.store.others ≡ old.store.others)
+  pub constants : IsStartOf old.store.constants new.store.constants
+  pub uses : (P : (term : ℕ) → Type 0)
+      → ((term : ℕ) → IsScalar term → P term)
+      → Uses P old × IsFair P old.store (2 ^ 31)
+      → ((row : Instruction) → passed ≡ some row → IsFairRow P old.store row)
+      → ((value : ℕ) → IsIn value given → IsFair P old.store value)
+      → (Uses P new × ((value : ℕ) → IsIn value results → IsFair P new.store value)) ⊎ IsOver new

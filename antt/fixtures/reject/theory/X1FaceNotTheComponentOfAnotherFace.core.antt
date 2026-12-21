@@ -1,10 +1,20 @@
--- expect: reject [TypeMismatch] claim
--- theory: X1-face, J8.f
--- twin: accept/theory/X1FaceASplitFormIsItsComponentWhereTheFaceHolds.core.antt; broken: the component named is that of φ, and only ψ is assumed
+-- expect: reject [AnnotationMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, X1-face: the split form equals Jₖ WHERE φₖ IS TRUE. Under ψ alone this
--- one is [χ ∧ φ] → A, not [χ] → A.
+-- The type expected is a definition, and is looked at unfolded: a composite type at the ends of the `box`, with another cap. Folded it
+-- would be no composite type, and the kind `ExpectedComposite`.
+-- (`docs/kernel/interface.md`, the bullet on errors, says which of four kinds a `vin` or a `box` gets.)
+-- twin: accept/universe/ABoxAtTheTypeThatItCarries.core.antt; its `byDefinition`; broken: the cap in the definition
 
-claim : (φ ψ χ : 𝔽) (A : Type 0) → ([ψ] → [φ ↦ [χ] → A | ψ ↦ [χ ∧ φ] → A]) → [ψ] → [χ] → A
-claim = λ (φ ψ χ : 𝔽) A u. u
+data Two : Type 0 where
+  a : Two
+  b : Two
+
+data One : Type 0 where
+  u : One
+
+CT : (j : 𝕀) → Type 0
+CT = λ (j : 𝕀). hcom 0 j (Type 0) [] One
+
+bad : (j : 𝕀) → CT j
+bad = λ (j : 𝕀). box 0 j Two [] a

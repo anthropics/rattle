@@ -1,164 +1,300 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A stuck eliminator is known by the node of its motive in a definition's body, and by all that was in scope there
-//! (`elab/shown_calls.rs`). The machine has one node for equal texts, and a closure holds only what its text names. So the bodies
-//! that it gets for what is shown have a mark under such a λ, `λ x. the MARK b`, which evaluation drops. The mark is a record:
-//! its first labels spell a number, which stands for the node `b` and the eliminator, over the definition itself, so that the closure keeps its
-//! levels and symbols; its other fields are the variables around the λ.
+//! A metavariable is a variable from the level [`METAS`] on. One that is solved stays folded in values, as a definition does, until it is read through.
 
-use crate::appended::Appended;
-use crate::elab::shown_calls::{Eliminator, eliminator};
+use super::read::{METAS, Reader, Whnf};
 use crate::hash::Map;
-use antt_terms::Globals;
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::syntax::{ConRef, DefId, Ix, Tm, TmId};
-use antt_values::{Machine, Node, Val};
+use antt_terms::syntax::{MetaId, TmId};
+use antt_values::{self as new, Lenv, Puts, Reach, Scope, Tag, Val, View};
 
-const DIGITS: [&str; 8] = ["_", "*", "0", "j", "w", "x", "y", "z"];
-const PLACES: usize = 10;
-/// Under more binders than these an eliminator gets no mark, and is shown as it is.
-const MOST_AROUND: u32 = 256;
-
-/// One node in several cases gets a mark in each, until so many nodes have been met; from then on an eliminator gets none.
-const MOST_APART: usize = 1 << 16;
-const LOST: usize = usize::MAX;
-
-/// The marked nodes, by their numbers, each with the constructors of the cases in which it stands.
-pub(crate) type Marked = Appended<(Eliminator, Box<[ConRef]>)>;
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Role {
-    Other,
-    /// with the eliminator's digest
-    Motive(u64),
-    /// what is handed to a data type's `rec_below`
-    Step,
+struct Meta {
+    id: MetaId,
+    variable: Val,
+    solution: Option<TmId>,
+    /// its value, with other solutions folded and with all put in; `NONE` until it is asked for
+    values: [Val; 2],
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it reads what the body in hand names; whoever unfolds the body has read that"
-)]
-pub(super) fn marked(g: &Globals, (d, body): (DefId, TmId), all: &Marked) -> TmId {
-    let ts = g.terms();
-    let levels = 0..g.def(d).expect("it is held").level_params;
-    let levels = Vec::from_iter(levels.map(|k| ts.level(Level::param(LevelParam(k), 0))));
-    let itself = ts.add(Tm::Def(d, ts.level_args(&levels)));
-    let digits = DIGITS.map(|it| ts.name(it));
-    let (mut work, mut done) = (vec![(body, (0, 0), Role::Other, None)], Vec::new());
-    let (mut ways, mut next) = (vec![Vec::new()], Map::<_, usize>::default());
-    let mut known: Map<_, TmId> = Map::default();
-    while let Some((t, at @ (depth, way), role, kids)) = work.pop() {
-        let Some(kids): Option<Vec<TmId>> = kids else {
-            if let Some(&it) = known.get(&(t, at, role)) {
-                done.push(it);
-                continue;
-            }
-            let mut kids = ts.children_under(t);
-            let (mut roles, mut cases) = (vec![Role::Other; kids.len()], None);
-            if let Tm::App(..) = ts.get(t) {
-                let mut head = t;
-                kids.clear();
-                while let Tm::App(f, x) = ts.get(head) {
-                    kids.push((x, 0));
-                    head = f;
-                }
-                kids.push((head, 0));
-                kids.reverse();
-                roles = vec![Role::Other; kids.len()];
-                match ts.get(head) {
-                    Tm::Elim(sort, _) if let Some(data) = g.data(sort.data) => {
-                        let own = kids.iter().skip(1).take(data.elim_shared()).map(|it| it.0);
-                        let motives = roles.iter_mut().skip(1 + data.nparams());
-                        for (it, k) in motives.zip(0..data.nsorts() as u32) {
-                            *it = Role::Motive(eliminator(head, k, own.clone()).1);
-                        }
-                        let first = 1 + data.nparams() + data.nsorts();
-                        cases = Some((sort.data, first..1 + data.elim_shared()));
-                    }
-                    Tm::Def(d, _) if g.def(d).is_some_and(|d| d.name.ends_with("rec_below")) => {
-                        roles.fill(Role::Step);
-                    }
-                    _ => {}
-                }
-            } else if let (Tm::Let(..), Role::Step) = (ts.get(t), role) {
-                roles[2] = role;
-            }
-            work.push((t, at, role, Some(kids.iter().map(|it| it.0).collect())));
-            let mut way = |k: usize| match &cases {
-                _ if known.len() >= MOST_APART || way == LOST => LOST,
-                Some((data, cases)) if cases.contains(&k) => {
-                    let con = ConRef {
-                        data: *data,
-                        con: (k - cases.start) as u32,
-                    };
-                    *next.entry((way, con)).or_insert_with(|| {
-                        ways.push([&ways[way][..], &[con]].concat());
-                        ways.len() - 1
-                    })
-                }
-                _ => way,
-            };
-            let each = kids.into_iter().zip(roles).enumerate().rev();
-            work.extend(
-                each.map(|(k, ((kid, under), role))| (kid, (depth + under, way(k)), role, None)),
-            );
-            continue;
-        };
-        let mut new = done.split_off(done.len() - kids.len());
-        if let (Tm::Lam(_, b), Role::Motive(_) | Role::Step) = (ts.get(t), role)
-            && (depth <= MOST_AROUND && way != LOST || role == Role::Step)
-        {
-            let (own, around) = if let Role::Motive(own) = role {
-                (own, depth)
-            } else {
-                (0, 0)
-            };
-            let cases = ways.get(way).map_or(&[][..], |it| it);
-            let n = all.numbered(((b, own), cases.into()));
-            let number = (0..PLACES).map(|k| (digits[n >> (3 * k) & 7], itself));
-            let around = (1..=around).map(|i| (digits[0], ts.add(Tm::Var(Ix(i)))));
-            let mark = Vec::from_iter(number.chain(around));
-            new[0] = ts.add(Tm::The(ts.add(Tm::Rec(ts.fields(&mark))), new[0]));
+#[derive(Default)]
+pub(super) struct Metas {
+    all: Vec<Meta>,
+    by_id: Map<MetaId, usize>,
+    solved: usize,
+    open_levels: Option<u32>,
+    /// until the next solution: what a call came to, and all solutions as one substitution
+    through: Map<Val, Whnf>,
+    puts: Option<(Puts, Reach)>,
+}
+
+impl Metas {
+    pub(super) fn any_is_solved(&self) -> bool {
+        self.solved > 0
+    }
+}
+
+const CLOSED: Scope = Scope::empty(Lenv::NONE);
+
+impl Reader<'_, '_> {
+    fn number(&mut self, id: MetaId, ty: Val) -> usize {
+        let all = &mut self.metas.all;
+        *self.metas.by_id.entry(id).or_insert_with(|| {
+            let variable = self.m.var(METAS as usize + all.len(), ty);
+            let (solution, values) = (None, [Val::NONE; 2]);
+            all.push(Meta {
+                id,
+                variable,
+                solution,
+                values,
+            });
+            all.len() - 1
+        })
+    }
+
+    /// Its type, a closed term. It is to be told before the first mention, which else finds none.
+    pub(crate) fn declare(&mut self, id: MetaId, ty: TmId) {
+        let ty = self.thunk(CLOSED, ty);
+        self.number(id, ty);
+    }
+
+    /// Its solution, a closed term.
+    pub(crate) fn solve(&mut self, id: MetaId, solution: TmId) {
+        let k = self.number(id, Val::NONE);
+        let metas = &mut self.metas;
+        if metas.puts.take().is_some() {
+            metas.all.iter_mut().for_each(|it| it.values[1] = Val::NONE);
         }
-        let it = match ts.get(t) {
-            _ if new == kids => t,
-            Tm::App(..) => (new[1..].iter()).fold(new[0], |f, &x| ts.add(Tm::App(f, x))),
-            _ => ts.rebuild(t, &new),
+        metas.through.clear();
+        metas.solved += 1;
+        (metas.all[k].solution, metas.all[k].values) = (Some(solution), [Val::NONE; 2]);
+    }
+
+    pub(crate) fn meta(&mut self, id: MetaId) -> Val {
+        let k = self.number(id, Val::NONE);
+        self.metas.all[k].variable
+    }
+
+    pub(crate) fn meta_at(&self, level: u32) -> Option<MetaId> {
+        Some(self.metas.all.get(level.checked_sub(METAS)? as usize)?.id)
+    }
+
+    /// What stands for it: `full`: its solution with all others put in, if it has one.
+    pub(super) fn meta_as(&mut self, id: MetaId, full: bool) -> Val {
+        let solution = full.then(|| self.solution(id, true)).flatten();
+        solution.unwrap_or_else(|| self.meta(id))
+    }
+
+    fn solution(&mut self, id: MetaId, full: bool) -> Option<Val> {
+        let k = *self.metas.by_id.get(&id)?;
+        let (t, way) = (self.metas.all[k].solution?, usize::from(full));
+        if self.metas.all[k].values[way] == Val::NONE {
+            self.m.deeper();
+            let (t, more) = self.taken(t, full);
+            self.metas.all[k].values[way] = self.m.later_with(CLOSED, &more, t);
+        }
+        Some(self.metas.all[k].values[way])
+    }
+
+    /// The metavariable, solved or not, on which the frames of a stuck value stand.
+    pub(crate) fn meta_at_the_head(&mut self, v: Val) -> Option<MetaId> {
+        let head = (v.stuck() && !self.metas.all.is_empty()).then(|| self.m.stuck_head(v))?;
+        match self.m.view(head) {
+            View::Var(level) => self.meta_at(level),
+            _ => None,
+        }
+    }
+
+    /// The levels from this one on are metavariables.
+    pub(crate) fn levels_are_open_from(&mut self, first: u32) {
+        self.metas.open_levels = Some(first);
+    }
+
+    /// Of a universe or a constant.
+    pub(crate) fn has_an_open_level(&mut self, v: Val) -> bool {
+        let head = if v.neutral() { self.spine(v).head } else { v };
+        let levels = match self.m.view(head) {
+            View::Type(l) => vec![l],
+            View::Data(_, _, lv, _)
+            | View::Record(_, lv, _)
+            | View::Rigid(_, lv, _)
+            | View::Call(_, lv, _) => self.m.terms.levels(lv.levels()).to_vec(),
+            _ => return false,
         };
-        known.insert((t, at, role), it);
-        done.push(it);
+        let open = |(p, _)| self.metas.open_levels.is_some_and(|first| p >= first);
+        levels
+            .into_iter()
+            .any(|l| self.m.terms.level_pairs(l).any(open))
     }
-    done[0]
-}
 
-/// Of a text: its mark's fields and what stands under the mark.
-pub(super) fn under<'h>(
-    m: &Machine<'h>,
-    t: antt_values::Tm,
-) -> Option<(&'h [antt_values::Name], antt_values::Tm)> {
-    let Node::The(mark, body) = m.node(t) else {
-        return None;
-    };
-    match m.node(mark) {
-        Node::Rec(labels, _) => Some((m.terms.labels(labels), body)),
-        _ => None,
+    /// The open metavariable on which a head form is stuck. `seen`: of the arguments of native operations, what keeps each from being a literal, if anything can make it one.
+    pub(crate) fn blocker(
+        &mut self,
+        v: Val,
+        seen: &mut Map<Val, Option<Option<MetaId>>>,
+    ) -> Option<MetaId> {
+        use new::Kind::*;
+        (v.stuck() && !self.metas.all.is_empty()).then_some(())?;
+        self.step();
+        let s = self.spine(v);
+        let p = self.m.parts(s.head);
+        let on = match self.m.kind(s.head) {
+            Var => return self.meta_at(self.m.aux(s.head)),
+            Rigid if self.m.is_op(new::DefId(self.m.aux(s.head))) => {
+                let mut all = s.frames.iter().map_while(super::read::Frame::argument);
+                return all.try_fold(None, |waits, x| Some(waits.or(self.but_for(x, seen)?)))?;
+            }
+            OutS | VProj | Cap => p.get(0),
+            StuckTCoe => p.get(3),
+            StuckCoe => {
+                let i = Val::dim(self.m.fresh_for(s.head));
+                let line = self.m.app(p.get(2), i);
+                let line = self.head_form(line);
+                if line.tag() == Tag::Data {
+                    p.get(3)
+                } else {
+                    line
+                }
+            }
+            StuckHCom => match (self.head_form(p.get(2)), self.head_form(p.get(3))) {
+                (ty, _) if ty.tag() != Tag::Data => ty,
+                (_, cap) if cap.stuck() => cap,
+                _ => {
+                    let i = Val::dim(self.m.fresh_for(s.head));
+                    return (4..p.len()).step_by(2).find_map(|k| {
+                        Vec::from_iter(self.m.clauses(p.get(k)))
+                            .into_iter()
+                            .find_map(|s| {
+                                let tube = self.m.subst(p.get(k + 1), s);
+                                let tube = self.m.app(tube, i);
+                                let tube = self.head_form(tube);
+                                self.blocker(tube, seen)
+                            })
+                    });
+                }
+            },
+            _ => return None,
+        };
+        let on = self.head_form(on);
+        self.blocker(on, seen)
     }
-}
 
-/// Of the closure of a marked λ: what it marks, how many variables are around it, and in which cases it stands.
-pub(super) fn of<'a>(
-    m: &Machine<'_>,
-    all: &'a Marked,
-    f: Val,
-) -> Option<(Eliminator, u32, &'a [ConRef])> {
-    let antt_values::View::Lam(_, body) = m.view(f) else {
-        return None;
-    };
-    let (labels, _) = under(m, body)?;
-    let digit = |x| DIGITS.iter().position(|it| *it == m.text_of(x));
-    let n = (labels[..PLACES].iter().rev()).try_fold(0, |n, &x| Some(n << 3 | digit(x)?))?;
-    let (marked, cases) = all.get(n)?;
-    Some((*marked, (labels.len() - PLACES) as u32, cases))
+    fn but_for(
+        &mut self,
+        v: Val,
+        seen: &mut Map<Val, Option<Option<MetaId>>>,
+    ) -> Option<Option<MetaId>> {
+        self.m.meter.probe();
+        if let Some(&known) = seen.get(&v) {
+            return known;
+        }
+        let w = self.head_form(v);
+        let waits = match self.m.view(w) {
+            _ if new::Machine::is_literal(w) => Some(None),
+            // (a proof field)
+            View::Rec(..) => Some(None),
+            View::Con(_, fields) => fields
+                .iter()
+                .try_fold(None, |waits, x| Some(waits.or(self.but_for(x, seen)?))),
+            _ => self.blocker(w, seen).map(Some),
+        };
+        seen.insert(v, waits);
+        waits
+    }
+
+    /// The last frame of a stuck value on what the rest comes to, if a solved metavariable heads it that is not `kept`.
+    fn by_its_solution(&mut self, v: Val, kept: &[MetaId]) -> Option<Val> {
+        let id = self
+            .meta_at_the_head(v)
+            .filter(|id| self.metas.solved > 0 && !kept.contains(id))?;
+        let solution = self.solution(id, false)?;
+        if v.tag() == Tag::Var {
+            return Some(solution);
+        }
+        let on = self.through_these(self.m.part(v, 0), kept).v;
+        Some(self.m.replay(v, on))
+    }
+
+    /// Up to a folded definition, or a solved metavariable that is `kept`.
+    pub(crate) fn through_these(&mut self, v: Val, kept: &[MetaId]) -> Whnf {
+        self.m.meter.probe();
+        let first = self.force(v);
+        let mut w = first;
+        loop {
+            if let Some(&known) = self.metas.through.get(&w.v).filter(|_| kept.is_empty()) {
+                w = known;
+                break;
+            }
+            let Some(next) = self.by_its_solution(w.v, kept) else {
+                break;
+            };
+            self.step();
+            w = self.force(next);
+        }
+        if w != first && kept.is_empty() {
+            self.metas.through.insert(first.v, w);
+        }
+        w
+    }
+
+    pub(crate) fn through_solutions(&mut self, v: Val) -> Whnf {
+        self.through_these(v, &[])
+    }
+
+    /// Through definitions and solutions.
+    pub(crate) fn head_form(&mut self, v: Val) -> Val {
+        let mut v = self.m.force(v);
+        while v.stuck() && self.metas.solved > 0 {
+            let head = self.m.stuck_head(v);
+            // (a form of the cube or an operation may wait for one anywhere in it)
+            let next = match head.tag() {
+                Tag::Var => self.through_solutions(v).v,
+                _ => self.solved(v),
+            };
+            if next == v {
+                break;
+            }
+            v = self.m.force(next);
+        }
+        v
+    }
+
+    /// With all solutions put in, for conversion and the kernel's rules.
+    pub(crate) fn solved(&mut self, v: Val) -> Val {
+        if self.metas.solved == 0 {
+            return v;
+        }
+        let (mut puts, mut reach) = self.metas.puts.take().unwrap_or_else(|| {
+            let mut puts = Puts::default();
+            for k in 0..self.metas.all.len() {
+                let Meta { id, variable, .. } = self.metas.all[k];
+                self.solution(id, true)
+                    .inspect(|&to| puts.add(self.m, variable, to));
+            }
+            (puts, Reach::default())
+        });
+        let v = self.m.put(v, &mut puts, &mut reach);
+        self.metas.puts = Some((puts, reach));
+        v
+    }
+
+    /// The term, and the context in which the kernel's rules can be asked of it: all solutions are put in, and its metavariables are further entries.
+    pub(crate) fn taken_in(&mut self, cx: new::Cx, t: TmId) -> (new::Cx, new::Tm) {
+        let mut cx = match self.metas.solved {
+            0 => cx,
+            _ => {
+                self.solved(Val::NONE);
+                let (mut puts, mut reach) = self.metas.puts.take().expect("just made");
+                let put = &mut |m: &mut new::Machine<'_>, v| m.put(v, &mut puts, &mut reach);
+                let cx = self.m.map_cx(cx, new::value::OPEN, put);
+                self.metas.puts = Some((puts, reach));
+                cx
+            }
+        };
+        let (t, more) = self.taken(t, false);
+        for x in more {
+            let (ty, v) = (self.solved(self.m.part(x, 0)), self.solved(x));
+            cx = self.m.define(cx, ty, v);
+        }
+        (cx, t)
+    }
 }

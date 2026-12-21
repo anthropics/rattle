@@ -1,109 +1,123 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Drops the branches to `Unreachable`.
+//! Replaces code that depends only on how two values compare.
+//!
+//! A span starts at a branch, and has only tests of the same pair and arithmetic on constants. It
+//! is run once for each order of the pair. What the runs leave is then computed from the flags,
+//! and what they go on to is chosen by as few branches as will do.
 
-ghost { from Rattle.flat.specs.Deciding use IsReady };
-ghost { from Rattle.flat.specs.Internal.Existing use IsIndexed };
-ghost { from Rattle.flat.specs.Passes.Pruning use IsDeadEnd };
-ghost { from Rattle.flat.specs.Pruning use AreInside, OnlyDrops };
-ghost { from Rattle.flat.specs.View use program_of };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from Rattle.flat.specs.Deciding use Advances, Betters, Covers, HasPut, IsReady, MayPut };
+
+mod check;
+mod orders;
+mod plan;
+mod trace;
+mod uses;
 
 use crate::builder::Builder;
 use crate::table::Table;
 use flat_ir::*;
+use orders::*;
+use plan::Planner;
+pub use plan::constant;
+pub use trace::bits_of;
+use uses::Uses;
+pub use uses::third;
 
-/// What a walk from the end of the function has found.
 #[derive(Drop)]
-pub struct DeadEnds {
-    /// Where the labels are at which no run may arrive.
-    places: Table<u32>,
-    branches: Table<u32>,
+pub struct Decider {
+    uses: Uses,
+    planner: Planner,
+    cells: Table<Cell>,
+    /// How many words the spans that the last run wrote put together.
+    packed: u32,
+    new_cells: Table<Cell>,
 }
 
-impl DeadEnds {
-    pub fn new() -> DeadEnds {
-        DeadEnds {
-            places: Table::new(),
-            branches: Table::new(),
+impl Decider {
+    pub fn new() -> Decider {
+        Decider {
+            uses: Uses::new(),
+            planner: Planner::new(),
+            cells: Table::new(),
+            new_cells: Table::new(),
+            packed: 0,
         }
     }
 
-    pub fn begin(&mut self, b: &Builder)
-        ensures { AreInside b.now self.new }
-    {
-        self.places.fill(b.targets.len(), NONE);
-        self.branches.clear();
-    }
-
-    /// `Unreachable` comes next.
-    pub fn note_end(&mut self, b: &Builder, position: u32)
-        requires { IsIndexed b.now × AreInside b.now self.old × (position < length b.now.ops) }
-        ensures { AreInside b.now self.new }
-    {
-        let op = b.at(position);
-        if op.kind == Kind::Label {
-            self.places.put(op.c, position);
-        }
-    }
-
-    #[inline(always)]
-    pub fn note_branch(&mut self, _b: &Builder, label: Label, position: u32)
-        requires {
-            AreInside _b.now self.old
-            × ((label < length _b.now.targets) × (position < length _b.now.ops))
-        }
-        ensures { AreInside _b.now self.new }
-    {
-        if self.places.item(label) != NONE {
-            self.branches.push(position);
-        }
-    }
-
-    pub fn drop_branches<level l>(&self, b: &mut Builder)
+    /// With `may_wait`, it leaves the spans that threading may do better with.
+    pub fn run<level l>(&mut self, b: &mut Builder, may_wait: bool)
     where
         l >= 1,
         logic l
-        requires { IsReady b.old × AreInside b.old self.now }
-        ensures { OnlyDrops b.old b.new }
+        requires { IsReady b.old }
+        ensures { Betters b.old b.new }
     {
-        for index in 0..self.branches.len() {
-            self.drop_branch(b, self.branches.item(index));
+        self.planner.may_wait = may_wait;
+        self.planner.has_waited = false;
+        self.packed = 0;
+        let mut position = plan::next_start(b, 1);
+        if position >= b.position() {
+            return;
+        }
+        self.uses.find(b);
+        while position < b.position() {
+            let len = self.decide(b, position);
+            position = plan::next_start(b, position + len.max(1));
         }
     }
 
-    fn drop_branch<level l>(&self, b: &mut Builder, position: u32)
-    where
-        l >= 1,
-        logic l
+    pub fn packed(&self) -> u32 {
+        self.packed
+    }
+
+    pub fn has_waited(&self) -> bool {
+        self.planner.has_waited
+    }
+
+    /// Gives the length of the span that it replaced or left for later, or zero.
+    fn decide(&mut self, b: &mut Builder, start: u32) -> u32
         requires {
-            IsReady b.old
-            × ((length self.now.places ≡ length b.old.targets) × (position < length b.old.ops))
+            IsReady b.old × Covers self.old.uses b.old × (0 < start) × (start < length b.old.ops)
         }
-        ensures { OnlyDrops b.old b.new }
+        ensures advances { Advances b.old b.new }
+        ensures covers { Covers self.new.uses b.new }
+        ensures inside { (start < length b.new.ops) × (start + result ≤ length b.new.ops) }
     {
-        if is_dead_end(b, &self.places, position) {
-            b.ops.put(position, NOTHING);
+        let pair = match self.planner.plan(b, &self.uses, start, &mut self.cells) {
+            Ok(pair) => pair,
+            Err(waiting) => return waiting.len,
+        };
+        let (fresh, cells) = (&self.planner.fresh, &mut self.cells);
+        if !check::may_replace(
+            b,
+            fresh,
+            start,
+            pair,
+            &self.uses,
+            cells,
+            &mut self.new_cells,
+        ) {
+            return 0;
+        }
+        self.replace(b, start);
+        self.planner.fresh.len()
+    }
+
+    fn replace(&mut self, b: &mut Builder, start: u32)
+        requires { Covers self.old.uses b.old × MayPut b.old self.old.planner.fresh start }
+        ensures puts {
+            HasPut b.old b.new self.old.planner.fresh start (length self.old.planner.fresh)
+        }
+        ensures covers { Covers self.new.uses b.new }
+        ensures same { self.new.planner ≡ self.old.planner }
+    {
+        for index in 0..self.planner.fresh.len() {
+            let op = self.planner.fresh.item(index);
+            b.ops.put(start + index, op);
+            self.uses.note(op, start + index);
+            self.packed = self.packed.wrapping_add((op.kind == Kind::Insert) as u32);
         }
     }
-}
-
-#[inline(always)]
-fn is_dead_end(b: &Builder, places: &Table<u32>, position: u32) -> bool
-    requires {
-        IsIndexed b.now × (length places.now ≡ length b.now.targets) × (position < length b.now.ops)
-    }
-    ensures { IsTrue result → IsDeadEnd (program_of b.now) position }
-{
-    let op = b.at(position);
-    if op.kind != Kind::Branch {
-        return false;
-    }
-    let to = places.item(op.c);
-    if to <= position || to >= b.position() - 1 {
-        return false;
-    }
-    let label = b.op(to);
-    label.kind == Kind::Label && label.c == op.c && b.op(to + 1).kind == Kind::Unreachable
 }

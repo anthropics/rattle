@@ -1,8 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15: `unfold g in e` opens `g` for one expression. This signature is well formed only where
--- `◌+◌` unfolds; the `unfolding` line below it is for the clauses alone.
+-- docs/elaborator/s4 §4.15: the form in a `where` function, which can take the result of a recursive call.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,15 +21,13 @@ suc m + n = suc (m + n)
 data D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
--- (the type is an explicit argument, so that the statement says at which type `e` is compared)
-abbrev Eq-at : (A : Type 0) → A → A → Type 0
-Eq-at A a b = a ≡ b
+helped : ℕ → ℕ
+helped zero = zero
+helped (suc n) = h (helped n)
+  where
+    h : ℕ → ℕ
+    h m = unfold ◌+◌ in (zero + m)
 
-lemma : (n : ℕ) (e : D n) → unfold ◌+◌ in Eq-at (D (zero + n)) e e
-unfolding ◌+◌
-lemma n e = refl
-
--- (two signatures with the same text are two constants, equal where `◌+◌` unfolds)
-again : (n : ℕ) (e : D n) → unfold ◌+◌ in Eq-at (D (zero + n)) e e
-unfolding ◌+◌
-again n e = lemma n e
+helped-is : helped (suc zero) ≡ zero
+unfolding helped ◌+◌
+helped-is = refl

@@ -1,161 +1,323 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Feeding the decoder from memory, and how invalid bytes fault.
-use X86.Base.Address.{Bytes, Bytes-loc}
-use X86.Base.Bits
-use X86.Base.Bits.{Byte}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+-- The registers that each instruction uses beyond the general ones. The operating system must
+-- have enabled them.
+use X86.Base.Size.{Size}
+use X86.Config.Choice.{Choice}
 use X86.Config.Choice.Choice.{
-  endbranchBeforeLength, evexReadAsBound, invalidLengthFree, overlongFetchesNext, overlongFetchesOn,
-  taggedPrefixesCount,
+  cvtpi2pdEntersMmx, cvtpi2psEntersMmx, maskmovqNeedsSse, repeatCheckedLast, vexMxcsrIgnoresEm,
+  vexMxcsrNeedsAvx,
 }
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
-use X86.Decode.Extent.{Parser-step, invalidLength}
-use X86.Decode.Head.{Dialect, maxLength}
-use X86.Decode.Parser.{Parser}
-use X86.Decode.Parser.Parser.{invalid, mayReject, next, reserved, ret, unmodelled}
-use X86.Init.{
-  Bool, List, Nat, Option, [], addBits, addNat, eqBits, eqList, eqNat, false, min, none, some,
-  subNat, suc, true, zero, !◌, if◌then◌else◌, ◌#◌, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌==◌, ◌||◌, ◌∷◌,
-}
-use X86.Machine.Prog.{Unmodelled}
-use X86.Sem.Access.{fetchCode, locateCode}
-use X86.Sem.ControlFlow.{checkEndbranch}
-use X86.Sem.Fault.{gp, ud}
-use X86.Sem.Physical
-use X86.Sem.Sem.{
-  Sem, anyBool, cpu, maybe, modifyRegs, pure, raise, regs, shows, showsIf, stuck, unlessShown, void,
-  when, whenShown, ◌>>=◌, ◌>>◌,
-}
-use X86.State.Interrupt.{Exception}
-use X86.State.Mode.{Regs-in64BitMode, Regs-mode}
-use X86.State.Regs.{Regs}
-use X86.Std.List
+use X86.Config.Quirk.{Quirk}
+use X86.Init.{Bool, eqBits, false, true, !◌, if◌then◌else◌, ◌&&◌, ◌==◌, ◌||◌}
+use X86.Insn.Simd.MmxOperand.{beginMmx}
+use X86.Insn.Simd.SimdMove
+use X86.Insn.Simd.VecOperand.{requireSimd}
+use X86.Sem.Fault.{nmIf, ud, udIf}
+use X86.Sem.Sem.{Sem, pure, quirk, regs, shows, usuallyIf, whenShown, whenShownIf, ◌>>=◌, ◌>>◌}
 use X86.Syntax.Instr.{Instr}
+use X86.Syntax.Instr.Instr.{
+  arithmetic, bitOps, branch, cache, cet, confidential, crypto, exchange, far, flag, mmxMove, move,
+  opmask, port, privileged, segment, shift, simdCompare, simdConvert, simdFloat, simdInt, simdMath,
+  simdMove, simdShuffle, stack, state, string, svm, system, tsx, uintr, vmx, wait,
+}
+use X86.Syntax.Operand.{Encoding, OrMmx}
+use X86.Syntax.Operand.Encoding.{evex, legacy, vex}
+use X86.Syntax.Operand.MmxMem.{mem, reg}
+use X86.Syntax.Simd.{
+  Crypto, MmxMove, SimdCompare, SimdConvert, SimdFloat, SimdInt, SimdMath, SimdMove, SimdShuffle,
+  SsePrecision,
+}
+use X86.Syntax.Simd.Crypto.{
+  aes, aesimc, aeskeygenassist, gf2p8affine, gf2p8mulb, pclmulqdq, sha, sha512msg, sha512rnds2, sm3,
+  sm4,
+}
+use X86.Syntax.Simd.SimdCompare.{
+  pcmpeq, pcmpgt, pcmpstr, ptest, vp2intersect, vpcmp, vpconflict, vtest,
+}
+use X86.Syntax.Simd.SimdConvert.{
+  biasedToFp8, fromGpr, fromGprStatic, fromMmx, halfPairToFp8, halfToFp8, loadSingles, packed,
+  scalar, toGpr, toGprSaturated, toMmx, vcvt2ps2phx, vcvthf82ph, vcvtne2ps2bf16, vcvtneps2bf16,
+  vcvtph2ps, vcvtps2ph, vcvtps2phSae,
+}
+use X86.Syntax.Simd.SimdFloat.{
+  addsub, cmpPacked, cmpPackedToMask, cmpScalar, cmpScalarToMask, comis, complexPacked,
+  complexScalar, dotPairs, dpp, fmaAlternating, fmaPacked, fmaScalar, horizontal, packed, scalar,
+  sqrtPacked, sqrtScalar, vcomx,
+}
+use X86.Syntax.Simd.SimdInt.{
+  binary, doubleShift, doubleShiftImm, floatLogic, horizontal, phminposuw, pmadd, psadbw, shift,
+  shiftImm, slidingSum, unary, vbmac, vpdp, vpmadd52, vpternlog,
+}
+use X86.Syntax.Simd.SimdMath.{
+  binaryPacked, binaryScalar, estimatePacked, estimateScalar, fineEstimatePacked,
+  fineEstimateScalar, fpclassPacked, fpclassScalar, unaryPacked, unaryScalar,
+}
+use X86.Syntax.Simd.SimdShuffle.{
+  blend, blendv, pack, palignr, pshufb, shiftBytes, shuffle, shufp, unpck, valign, vblendm,
+  vbroadcast, vbroadcast32x2, vbroadcastBlock, vcompress, vexpand, vpbroadcastGpr, vperm, vperm2,
+  vpermil, vpmultishiftqb, vpshufbitqmb, vshuf,
+}
+use X86.Syntax.System.{StateInstr}
+use X86.Syntax.System.StateInstr.{
+  emms, fxrstor, fxsave, ldmxcsr, stmxcsr, vldmxcsr, vstmxcsr, vzeroall, vzeroupper, xgetbv, xrstor,
+  xsetbv,
+}
+use X86.Syntax.VecShape.{
+  FloatScalar-source, FloatSource-source, Merged-encoding, Operands, Packed-encoding,
+  Packed-operands, Scalar-encoding, Scalar-operands, ScalarSource-encoding, Shifted-embed,
+  SignBlend-sources, Unary-encoding, Unmasked-encoding, VecDest-encoding, VecForm-encoding,
+  VecSource-names,
+}
+use X86.Syntax.X87Instr.{X87Instr}
 
--- Move RIP past the next byte. The answer has it, and the bytes fetched so far from its aligned 8
--- bytes, latest first. They are read at once, and the answer is `none` if those in `held` have
--- changed. APM 2 7.6.1.
-unfoldable pub nextByte : (held : Bytes) → Sem (Option (Byte × Bytes))
-nextByte held = do
-  a ← locateCode (← regs).rip
-  let block : Bytes = if Physical.aligned a 8 then [] else held
-  bytes ← fetchCode (a ∷ Bytes-loc block)
-  modifyRegs λ r. record r { rip = r.rip + 1 # 64 }
-  let b = List.headD bytes (0 # 8)
-  pure (if List.drop 1 bytes == List.map (λ x. x.1) block then some (b, (a, b) ∷ block) else none)
+pub data ExecUnit : Type 0 where
+  general : ExecUnit
+  x87 : ExecUnit
+  fwait : ExecUnit
+  mmx : ExecUnit
+  simd : (encoding : Encoding) → ExecUnit
+  -- Naming a register twice gives #UD, before or after the other faults.
+  simdDistinct : (encoding : Encoding) (repeated : Bool) → ExecUnit
+  sseAndMmx : ExecUnit
+  -- MMX counts as used under `choice`.
+  sseAndMmxIf : (choice : Choice) → ExecUnit
+  -- MMX, and on some processors SSE.
+  maskmovq : ExecUnit
+  -- VLDMXCSR and VSTMXCSR, which some processors run without AVX state.
+  vexMxcsr : ExecUnit
+  amx : ExecUnit
+  xsave : ExecUnit
+  -- XGETBV and XSETBV ignore CR0.TS.
+  xcr : ExecUnit
 
--- ## Bytes that are not an instruction
+unfoldable pub requireXsave : Sem Unit
+requireXsave = do udIf (! (← regs).cr4.osxsave)
 
--- #UD, after the fault for a missing ENDBR. #NM has the same priority. SDM 3A 7.9, Intel erratum
--- GNR83.
-unfoldable pub rejectOpcode : {α : Type 0} → Sem α
-rejectOpcode = do
-  checkEndbranch
-  when ((← regs).cr0.ts || (← regs).cr0.em) (maybe (raise Exception.deviceNotAvailable))
-  ud
+-- Fault if the registers are disabled. MMX then takes over the x87 registers. SDM 3A 2.5.
+unfoldable pub enter : ExecUnit → Sem Unit
+enter general = pure tt
+enter x87 = do r ← regs; nmIf (r.cr0.em || r.cr0.ts)
+enter fwait = do r ← regs; nmIf (r.cr0.mp && r.cr0.ts)
+enter mmx = beginMmx
+enter (simd encoding) = requireSimd encoding
+enter (simdDistinct encoding false) = requireSimd encoding
+enter (simdDistinct encoding true) = do whenShown repeatCheckedLast (requireSimd encoding); ud
+enter sseAndMmx = do requireSimd legacy; beginMmx
+enter (sseAndMmxIf choice) = do requireSimd legacy; whenShown choice beginMmx
+enter maskmovq = do
+  whenShownIf maskmovqNeedsSse (! (← regs).cr4.osfxsr) (requireSimd legacy)
+  beginMmx
+enter vexMxcsr = do
+  r ← regs
+  -- Where VEX may need SSE, CR0.EM usually bars these forms.
+  udIf (← usuallyIf vexMxcsrIgnoresEm true (r.cr0.em && (← quirk Quirk.avxMayNeedSse)))
+  if r.cr4.osxsave && ! r.xcr0.avx && (← quirk Quirk.mxcsrIgnoresXcr0)
+      then do udIf (← shows vexMxcsrNeedsAvx); nmIf r.cr0.ts
+      else requireSimd vex
+enter amx = do r ← regs; udIf (! (r.cr4.osxsave && r.xcr0.tilecfg && r.xcr0.tiledata))
+enter xsave = do requireXsave; nmIf (← regs).cr0.ts
+enter xcr = requireXsave
 
--- As `rejectOpcode` without #NM, for UD0, UD1 and reserved fields.
-unfoldable pub undefinedOpcode : Sem Unit
-undefinedOpcode = do checkEndbranch; ud
+-- ## The unit of each instruction
 
-unfoldable pub fetchAhead : (left : Nat) → Sem Unit
-fetchAhead zero = pure tt
-fetchAhead (suc left) = maybe do void (nextByte []); fetchAhead left
+unfoldable pub OrMmx-unit : {α : Type 0} (encoding : α → Encoding) → OrMmx α → ExecUnit
+OrMmx-unit encoding (OrMmx.mmx _ _) = mmx
+OrMmx-unit encoding (OrMmx.vec v) = simd (encoding v)
 
--- Up to 32 bytes in all may be fetched, and fault first. SDM 3A 7.9; Intel erratum SPR60.
-unfoldable pub tooLong : {α : Type 0} → Sem α
-tooLong = do
-  if (← shows overlongFetchesOn)
-      then fetchAhead (32 - maxLength)
-      else whenShown overlongFetchesNext (void (nextByte []))
-  whenShown endbranchBeforeLength checkEndbranch
-  gp
+unfoldable pub Operands-sharesDst : (v : Operands) → Bool
+Operands-sharesDst v = v.left == v.dst || VecSource-names v.dst v.right
 
-unfoldable pub mayBePrefix : (b : Byte) → Bool
-mayBePrefix b =
-    Bits.field b 4 4 == 4
-    || List.contains [ 0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0, 0xF2, 0xF3 ]
-        (Bits.toNat b)
+unfoldable pub MmxMove-unit : MmxMove → ExecUnit
+MmxMove-unit (MmxMove.movq2dq _ _) = sseAndMmx
+MmxMove-unit (MmxMove.movdq2q _ _) = sseAndMmx
+MmxMove-unit (MmxMove.maskmovq _ _ _ _) = maskmovq
+MmxMove-unit _ = mmx
 
--- No instruction that starts this way is longer: prefixes, 3 bytes of escape and opcode (5 with
--- VEX, EVEX or XOP), ModRM, SIB and two 4-byte constants. SDM 2A 2.1, APM 3 1.1, APX 3.1.2.
-unfoldable pub longestLength : (seen : List Byte) → Nat
-longestLength seen =
-    let prefixes = List.length (List.takeWhile mayBePrefix seen) in
-    let vector =
-      List.contains [ 0x62, 0x8F, 0xC4 ] (Bits.toNat (List.getD seen prefixes (0 # 8))) in
-    prefixes + (if vector then 5 else 3) + 10
+unfoldable pub SimdMove-unit : SimdMove → ExecUnit
+SimdMove-unit (SimdMove.vgatherVex _ _ _ dst src mask) =
+    simdDistinct vex (dst == src.index || mask == dst || mask == src.index)
+SimdMove-unit (SimdMove.vgather _ _ _ dst src _) = simdDistinct evex (dst == src.index)
+SimdMove-unit i = simd (SimdMove.shape i).encoding
 
-unfoldable pub rejectWithin : {α : Type 0} (mayOverrun : Bool) (left : Nat) → Sem α
-rejectWithin mayOverrun zero = do when mayOverrun (maybe tooLong); rejectOpcode
-rejectWithin mayOverrun (suc left) = do
-  elim (← anyBool) [
-    | false ↦ rejectOpcode
-    | true ↦ do void (nextByte []); rejectWithin mayOverrun left
-  ]
+unfoldable pub SimdInt-unit : SimdInt → ExecUnit
+SimdInt-unit (binary _ _ v) = OrMmx-unit Packed-encoding v
+SimdInt-unit (unary _ _ v) = OrMmx-unit Unary-encoding v
+SimdInt-unit (horizontal _ v) = OrMmx-unit Packed-encoding v
+SimdInt-unit (shift _ _ v) = OrMmx-unit Packed-encoding v
+SimdInt-unit (pmadd _ v) = OrMmx-unit Packed-encoding v
+SimdInt-unit (shiftImm _ _ v _) = OrMmx-unit Unary-encoding (Shifted-embed v)
+SimdInt-unit (psadbw v) = OrMmx-unit Unmasked-encoding v
+SimdInt-unit (floatLogic _ _ v) = simd (Packed-encoding v)
+SimdInt-unit (doubleShift _ _ v) = simd (Packed-encoding v)
+SimdInt-unit (doubleShiftImm _ _ v _) = simd (Packed-encoding v)
+SimdInt-unit (vpdp _ _ _ _ v) = simd (Packed-encoding v)
+SimdInt-unit (vpmadd52 _ v) = simd (Packed-encoding v)
+SimdInt-unit (vpternlog _ v _) = simd (Packed-encoding v)
+SimdInt-unit (slidingSum _ v _) = simd (Packed-encoding v)
+SimdInt-unit (vbmac _ v) = simd (Unmasked-encoding v)
+SimdInt-unit (phminposuw encoding _ _) = simd encoding
 
--- The length of invalid bytes is not defined, so fetching may go on and fault first.
-unfoldable pub rejectAny : {α : Type 0} (seen : List Byte) → Sem α
-rejectAny seen =
-    let longest = longestLength seen in
-    rejectWithin (maxLength <ᵇ longest) (min longest maxLength - List.length seen)
+unfoldable pub SimdCompare-unit : SimdCompare → ExecUnit
+SimdCompare-unit (pcmpeq _ v) = OrMmx-unit Packed-encoding v
+SimdCompare-unit (pcmpgt _ v) = OrMmx-unit Packed-encoding v
+SimdCompare-unit (ptest form _ _) = simd (VecForm-encoding form)
+SimdCompare-unit (vpconflict _ v) = simd (Unary-encoding v)
+SimdCompare-unit (pcmpstr encoding _ _ _) = simd encoding
+SimdCompare-unit (vtest _ _ _ _) = simd vex
+SimdCompare-unit (vpcmp _ _ _) = simd evex
+SimdCompare-unit (vp2intersect _ _ _ _ _) = simd evex
 
--- Fetch what the parser wants, where it knows the length.
-unfoldable pub rejectAfter : {α : Type 0} (seen : List Byte) → Parser Unit → Sem α
-rejectAfter seen (ret _) = rejectOpcode
-rejectAfter seen Parser.tooLong = tooLong
-rejectAfter seen (next k) = do
-  elim (← nextByte []) [ none ↦ rejectOpcode | some x ↦ rejectAfter (seen ++ [ x.0 ]) (k x.0) ]
-rejectAfter seen invalid = rejectAny seen
-rejectAfter seen unmodelled = rejectAny seen
-rejectAfter seen (mayReject _ _) = rejectAny seen
-rejectAfter seen (reserved _ _) = rejectAny seen
+unfoldable pub SimdShuffle-unit : SimdShuffle → ExecUnit
+SimdShuffle-unit (pack _ _ v) = OrMmx-unit Packed-encoding v
+SimdShuffle-unit (unpck _ _ v) = OrMmx-unit Packed-encoding v
+SimdShuffle-unit (pshufb v) = OrMmx-unit Packed-encoding v
+SimdShuffle-unit (palignr v _) = OrMmx-unit Packed-encoding v
+SimdShuffle-unit (shuffle _ v _) = OrMmx-unit Unary-encoding v
+SimdShuffle-unit (shiftBytes _ v _) = OrMmx-unit Unary-encoding (Shifted-embed v)
+SimdShuffle-unit (shufp _ v _) = simd (Packed-encoding v)
+SimdShuffle-unit (vshuf _ v _) = simd (Packed-encoding v)
+SimdShuffle-unit (vpermil _ v) = simd (Packed-encoding v)
+SimdShuffle-unit (vperm _ _ v) = simd (Packed-encoding v)
+SimdShuffle-unit (vpmultishiftqb v) = simd (Packed-encoding v)
+SimdShuffle-unit (valign _ v _) = simd (Packed-encoding v)
+SimdShuffle-unit (vblendm _ v) = simd (Packed-encoding v)
+SimdShuffle-unit (blend _ v _) = simd (Packed-encoding v)
+SimdShuffle-unit (blendv _ v) = simd (Unmasked-encoding (SignBlend-sources v))
+SimdShuffle-unit (vbroadcast _ v) = simd (Unary-encoding v)
+SimdShuffle-unit (vbroadcastBlock _ _ form _ _) = simd (VecForm-encoding form)
+SimdShuffle-unit (vcompress _ v) = simd (VecDest-encoding v)
+SimdShuffle-unit (vperm2 _ _ _ _ _) = simd vex
+SimdShuffle-unit (vpshufbitqmb _) = simd evex
+SimdShuffle-unit (vpbroadcastGpr _ _ _ _ _) = simd evex
+SimdShuffle-unit (vbroadcast32x2 _ _ _ _ _) = simd evex
+SimdShuffle-unit (vexpand _ _ _ _ _) = simd evex
 
-unfoldable pub reject : {α : Type 0} (seen : List Byte) → Sem α
-reject seen = do
-  let d : Dialect = record {
-    cpu = (← cpu);
-    mode = Regs-mode (← regs);
-    apxEnabled = false;
-    allSegments = false;
-  }
-  if (← shows invalidLengthFree) then rejectAny seen else do
-    asBound ← showsIf evexReadAsBound (! CpuModel-has d.cpu Feature.avx512f)
-    rejectAfter seen (List.foldl Parser-step (invalidLength d asBound) seen)
+unfoldable pub SimdFloat-unit : SimdFloat → ExecUnit
+SimdFloat-unit (scalar _ _ v) = simd (Scalar-encoding v)
+SimdFloat-unit (sqrtScalar _ v) = simd (Scalar-encoding v)
+SimdFloat-unit (fmaScalar _ _ _ v) = simd (Scalar-encoding v)
+SimdFloat-unit (packed _ _ v) = simd (Packed-encoding v)
+SimdFloat-unit (fmaPacked _ _ _ v) = simd (Packed-encoding v)
+SimdFloat-unit (fmaAlternating _ _ _ v) = simd (Packed-encoding v)
+SimdFloat-unit (sqrtPacked _ v) = simd (Unary-encoding v)
+-- The destination may not be a source. SDM 2 VFMULCPH.
+SimdFloat-unit (complexScalar _ v) =
+    simdDistinct (Scalar-encoding v)
+      (Operands-sharesDst (Scalar-operands FloatScalar-source Size.b32 v))
+SimdFloat-unit (complexPacked _ v) =
+    simdDistinct (Packed-encoding v)
+      (Operands-sharesDst (Packed-operands FloatSource-source Size.b32 v))
+SimdFloat-unit (addsub _ v) = simd (Packed-encoding v)
+SimdFloat-unit (horizontal _ _ v) = simd (Packed-encoding v)
+SimdFloat-unit (dpp _ v _ _) = simd (Packed-encoding v)
+SimdFloat-unit (cmpPacked _ _ v) = simd (Packed-encoding v)
+SimdFloat-unit (dotPairs _ v) = simd (Packed-encoding v)
+SimdFloat-unit (cmpScalar _ _ v) = simd (Scalar-encoding v)
+SimdFloat-unit (comis _ _ _ right) = simd (ScalarSource-encoding right)
+SimdFloat-unit (cmpScalarToMask _ _ _ _ _ _) = simd evex
+SimdFloat-unit (cmpPackedToMask _ _ _) = simd evex
+SimdFloat-unit (vcomx _ _ _ _) = simd evex
 
--- ## Fetching an instruction
+unfoldable pub SimdMath-unit : SimdMath → ExecUnit
+SimdMath-unit (unaryScalar _ _ v) = simd (Scalar-encoding v)
+SimdMath-unit (binaryScalar _ _ v) = simd (Scalar-encoding v)
+SimdMath-unit (unaryPacked _ _ v) = simd (Unary-encoding v)
+SimdMath-unit (binaryPacked _ _ v) = simd (Packed-encoding v)
+SimdMath-unit (estimateScalar _ v) = simd (Scalar-encoding v)
+SimdMath-unit (estimatePacked _ v) = simd (Unary-encoding v)
+SimdMath-unit (fineEstimateScalar _ _ v) = simd (Scalar-encoding v)
+SimdMath-unit (fineEstimatePacked _ _ v) = simd (Unary-encoding v)
+SimdMath-unit (fpclassScalar _ _ _ _ _) = simd evex
+SimdMath-unit (fpclassPacked _ _ _ _ _ _) = simd evex
 
--- With AMD's address tags on, more segment prefixes may count. APM 2 2.5.2, AMD erratum 1453.
-unfoldable pub dialectOf : (r : Regs) → Sem Dialect
-dialectOf r = do
-  allSegments ← if r.efer.uaie && Regs-in64BitMode r then shows taggedPrefixesCount else pure false
-  pure (record {
-    cpu = (← cpu);
-    mode = Regs-mode r;
-    apxEnabled = r.cr4.osxsave && r.xcr0.apx;
-    allSegments = allSegments;
-  })
+unfoldable pub SimdConvert-unit : SimdConvert → ExecUnit
+SimdConvert-unit (packed _ v) = simd (Unary-encoding v)
+SimdConvert-unit (scalar _ _ v) = simd (Scalar-encoding v)
+SimdConvert-unit (fromGpr _ _ _ v) = simd (Merged-encoding v)
+SimdConvert-unit (toGpr _ _ _ _ _ src) = simd (ScalarSource-encoding src)
+SimdConvert-unit (fromMmx _ _ (reg _)) = sseAndMmx
+SimdConvert-unit (toMmx _ _ _ _) = sseAndMmx
+SimdConvert-unit (fromMmx SsePrecision.single _ (mem _)) = sseAndMmxIf cvtpi2psEntersMmx
+SimdConvert-unit (fromMmx SsePrecision.double _ (mem _)) = sseAndMmxIf cvtpi2pdEntersMmx
+SimdConvert-unit (vcvtph2ps v) = simd (Unary-encoding v)
+SimdConvert-unit (vcvtps2ph v _) = simd (VecDest-encoding v)
+SimdConvert-unit (vcvtneps2bf16 v) = simd (Unary-encoding v)
+SimdConvert-unit (halfToFp8 _ _ v) = simd (Unary-encoding v)
+SimdConvert-unit (vcvtne2ps2bf16 v) = simd (Packed-encoding v)
+SimdConvert-unit (halfPairToFp8 _ _ v) = simd (Packed-encoding v)
+SimdConvert-unit (biasedToFp8 _ _ v) = simd (Packed-encoding v)
+SimdConvert-unit (vcvt2ps2phx v) = simd (Packed-encoding v)
+SimdConvert-unit (vcvthf82ph v) = simd (Unary-encoding v)
+SimdConvert-unit (loadSingles _ _ _ _ _) = simd vex
+SimdConvert-unit (fromGprStatic _ _ _ _ _ _ _) = simd evex
+SimdConvert-unit (toGprSaturated _ _ _ _ _) = simd evex
+SimdConvert-unit (vcvtps2phSae _ _ _ _) = simd evex
 
-unfoldable pub within : {α : Type 0} (allowed : Bool) (m : Sem α) → Sem α
-within allowed m = if allowed then m else stuck Unmodelled.instruction
+unfoldable pub Crypto-unit : Crypto → ExecUnit
+Crypto-unit (aes _ v) = simd (Unmasked-encoding v)
+Crypto-unit (sm4 _ v) = simd (Unmasked-encoding v)
+Crypto-unit (pclmulqdq v _ _) = simd (Unmasked-encoding v)
+Crypto-unit (gf2p8mulb v) = simd (Packed-encoding v)
+Crypto-unit (gf2p8affine _ v _) = simd (Packed-encoding v)
+Crypto-unit (aesimc encoding _ _) = simd encoding
+Crypto-unit (aeskeygenassist encoding _ _ _) = simd encoding
+Crypto-unit (sha _ _ _) = simd legacy
+Crypto-unit (sha512msg _ _ _) = simd vex
+Crypto-unit (sha512rnds2 _ _ _) = simd vex
+Crypto-unit (sm3 _ _ _ _) = simd vex
 
--- Feed the parser bytes, advancing the instruction pointer past each. `none` if the code
--- changed meanwhile.
-unfoldable pub fetch : (allowed : List Byte → Option Instr → Bool) (seen : List Byte) (held : Bytes)
-    → Parser Instr
-    → Sem (Option Instr)
-fetch allowed seen held (ret i) = within (allowed seen (some i)) (pure (some i))
-fetch allowed seen held unmodelled = stuck Unmodelled.instruction
-fetch allowed seen held Parser.tooLong = within (allowed seen none) tooLong
-fetch allowed seen held invalid = within (allowed seen none) (reject seen)
-fetch allowed seen held (mayReject d rest) = do
-  unlessShown d (within (allowed seen none) (reject seen))
-  fetch allowed seen held rest
-fetch allowed seen held (reserved d rest) = do
-  whenShown d (within (allowed seen none) undefinedOpcode)
-  fetch allowed seen held rest
-fetch allowed seen held (next k) = do
-  elim (← nextByte held) [ none ↦ pure none | some x ↦ fetch allowed (seen ++ [ x.0 ]) x.1 (k x.0) ]
+unfoldable pub StateInstr-unit : StateInstr → ExecUnit
+StateInstr-unit (ldmxcsr _) = simd legacy
+StateInstr-unit (stmxcsr _) = simd legacy
+StateInstr-unit (vldmxcsr _) = vexMxcsr
+StateInstr-unit (vstmxcsr _) = vexMxcsr
+StateInstr-unit vzeroupper = simd vex
+StateInstr-unit vzeroall = simd vex
+StateInstr-unit emms = mmx
+StateInstr-unit (fxsave _ _) = x87
+StateInstr-unit (fxrstor _ _) = x87
+StateInstr-unit (StateInstr.xsave _ _ _) = xsave
+StateInstr-unit (xrstor _ _ _) = xsave
+StateInstr-unit xgetbv = xcr
+StateInstr-unit xsetbv = xcr
+
+unfoldable pub Instr-unit : Instr → ExecUnit
+Instr-unit (Instr.x87 X87Instr.fwait) = fwait
+Instr-unit (Instr.x87 _) = x87
+Instr-unit (mmxMove i) = MmxMove-unit i
+Instr-unit (simdMove i) = SimdMove-unit i
+Instr-unit (simdInt i) = SimdInt-unit i
+Instr-unit (simdCompare i) = SimdCompare-unit i
+Instr-unit (simdShuffle i) = SimdShuffle-unit i
+-- Mask registers are part of the AVX-512 state, whatever the encoding.
+Instr-unit (opmask _) = simd evex
+Instr-unit (simdFloat i) = SimdFloat-unit i
+Instr-unit (simdMath i) = SimdMath-unit i
+Instr-unit (simdConvert i) = SimdConvert-unit i
+Instr-unit (crypto i) = Crypto-unit i
+Instr-unit (Instr.amx _) = amx
+Instr-unit (state i) = StateInstr-unit i
+Instr-unit (move _) = general
+Instr-unit (exchange _) = general
+Instr-unit (stack _) = general
+Instr-unit (arithmetic _) = general
+Instr-unit (shift _) = general
+Instr-unit (bitOps _) = general
+Instr-unit (branch _) = general
+Instr-unit (far _) = general
+Instr-unit (string _) = general
+Instr-unit (port _) = general
+Instr-unit (flag _) = general
+Instr-unit (segment _) = general
+Instr-unit (cache _) = general
+Instr-unit (system _) = general
+Instr-unit (privileged _) = general
+Instr-unit (wait _) = general
+Instr-unit (tsx _) = general
+Instr-unit (cet _) = general
+Instr-unit (uintr _) = general
+Instr-unit (vmx _) = general
+Instr-unit (svm _) = general
+Instr-unit (confidential _) = general

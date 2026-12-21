@@ -1,79 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A fact of each entry of a written list, as a tuple of facts.
+-- An initializer that changes another static has no constant.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.lower_statement_tests.specs.Build use ty
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use Has
-from Rattle.types.types use table-Ty as Ty
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use find
-from RattleLanguage.Proofs.Options use All as AllByRecursion
-from RattleLemmas.Proofs.Quantifiers use All-cons, All-nil
-from RattleLemmas.Quantifiers use All, Any
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.lower.specs.Statics use Initializes
+from Rattle.lower_statement_tests.specs.Initializers use byte, meddling, running
+from RattleDenotation.Operations use Invocation, call
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use Static
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Byte
+from RattleMachine.Machine use State, Steps, first_step, is_asleep, no_steps, schedules, start
+from RattleMachineTests.Run use
+    ScriptState, advance, by_cases, first_memory, first_state, live, placement, state_of, thread_of
+from RattleMachineTests.Script use no_scripts
+from RattleMemory.Memory use Block, Memory
+from RattleMemory.Result use done
+from RattleTrees.Proofs.Tree use root-node
+from native.List use get_elem?
 from std.List use List, [], ◌∷◌
-from std.Option use some as Some
-from std.Path use subst, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
 
-mod _ {X : Type 0} where
-  pub All-from_recursion : (P : X → Type 0) (xs : List X) → AllByRecursion P xs → All P xs
-  All-from_recursion P [] _ = All-nil P
-  All-from_recursion P (first ∷ rest) each =
-      All-cons P first rest each.0 (All-from_recursion P rest each.1)
+abbrev whole : Program
+whole = running meddling
 
-  pub nowhere : (P : X → Type 0) (xs : List X) → AllByRecursion (λ x. P x → ⊥) xs → Any P xs → ⊥
-  nowhere P xs each (index, x, inside, same, holds) =
-      let fails = All-from_recursion (λ it. P it → ⊥) xs each index x inside in
-      subst (λ it. P it → ⊥) same fails holds
+abbrev main : Invocation
+main = call (record { id = 0; generic_args = [] }) [] (scalar byte)
 
-  pub found_in : (P : X → Type 0) (test : X → Bool) (xs : List X)
-      → AllByRecursion P xs
-      → (x : X) → find test xs ≡ Some x
-      → P x
-  found_in _ _ [] _ _ found = absurd (cc found)
-  found_in P test (first ∷ rest) each x found =
-      let later = found_in P test rest each.1 x in
-      elim (test first) as (λ it. cond it (Some first) (find test rest) ≡ Some x → P x) [
-        | true ↦ λ same. subst P (cc same) each.0
-        | false ↦ later
+abbrev State' : Type 0
+State' = ScriptState whole (no_scripts whole)
+
+abbrev real : State' → State
+real = state_of whole (no_scripts whole)
+
+abbrev Reaches : State' → Type 0
+Reaches first = (last : State') × (Unit {0} → Steps whole (real first) (real last))
+
+abbrev after : (steps : ℕ) (first : State') → Reaches first
+after (suc steps) (live [ thread ] world) =
+    let stays : Reaches (live [ thread ] world) = (live [ thread ] world, λ _. no_steps _) in
+    by_cases (is_asleep world 0) (λ _. stays)
+      λ awake. elim (advance whole (no_scripts whole) [ thread ] world 0 0 thread.0 thread.1) [
+        | some (next, step) ↦
+            let rest = after steps next in
+            (rest.0,
+              λ _.
+                first_step (schedules _ world 0 (thread_of thread) refl (awake tt) (step tt))
+                  (rest.1 tt))
+        | none ↦ stays
       ]
-        found
+after _ first = (first, λ _. no_steps _)
 
-  abbrev pub EachAt : (ℕ → X → Type 0) → List X → Type 0
-  EachAt _ [] = ⊤
-  EachAt P (x ∷ xs) = P 0 x × EachAt (λ index. P (suc index)) xs
+abbrev loaded : Memory
+loaded = elim (first_memory whole (no_scripts whole)) [ done it ↦ it | _ ↦ [] ]
 
-  pub at : (P : ℕ → X → Type 0) (xs : List X)
-      → EachAt P xs
-      → (index : ℕ) (x : X) → get_elem? xs index ≡ Some x
-      → P index x
-  at _ [] _ _ _ found = absurd (cc found)
-  at P (first ∷ _) each zero _ found = subst (P 0) (cc found) each.0
-  at P (_ ∷ rest) each (suc index) x found = at (λ it. P (suc it)) rest each.1 index x found
+abbrev second_static : Memory → Option ℕ
+second_static memory = bind (get_elem? memory 1) λ (block : Block).
+    elim (block.contents block.addresses.start) [ Byte.byte n _ ↦ some n | _ ↦ none ]
 
-abbrev pub Below : ℕ → (ℕ → Type 0) → Type 0
-Below zero _ = ⊤
-Below (suc count) P = P 0 × Below count λ index. P (suc index)
+abbrev stored : Reaches (first_state whole (no_scripts whole) main [] loaded)
+stored = after 7 (first_state whole (no_scripts whole) main [] loaded)
 
-pub below : (count : ℕ) (P : ℕ → Type 0) → Below count P → (index : ℕ) → index < count → P index
-below zero _ _ _ inside = absurd omega
-below (suc _) _ each zero _ = each.0
-below (suc count) P each (suc index) inside = below count (λ it. P (suc it)) each.1 index omega
-
--- It has the form of `All`, so that both arguments are found at a written list.
-pub every : {X : Type 0} (count : ℕ) (P : ℕ → X → Type 0)
-    → Below count (λ index. (default : X) → P index default)
-    → (index : ℕ) (default : X) → index < count
-    → P index default
-every count P each index default inside =
-    below count (λ it. (other : _) → P it other) each index inside default
-
-pub each_type : (table : Table) (P : Ty → Type 0)
-    → Below (length table.entries) (λ index. P (ty index))
-    → (it : Ty) → Has table it
-    → P it
-each_type table P each it = below _ (λ index. P (ty index)) each it.index
+pub has_no_constant : (it : Static) → ¬ Initializes whole it main
+has_no_constant _ holds =
+    let (_, same) =
+      holds.keeps (placement whole (no_scripts whole)) loaded _ _ _ refl (rw root-node)
+        (stored.1 tt) in
+    let clash : some 9 ≡ some 1 = ap second_static same in cc only clash

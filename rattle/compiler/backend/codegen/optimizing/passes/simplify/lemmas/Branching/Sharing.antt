@@ -1,371 +1,282 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A test's edge sent to a block that does the same as the block that it went to: the rows of two
--- such blocks as lines, and the step, by the relation Twinned.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.check_reshape.specs.Lemmas.Ways use has_block
-from Rattle.check_reshape.specs.Paths use Known, code_at, line_at, lines, lines_of
-from Rattle.ids.types use Label, Run
-from Rattle.mid.specs.Edges use cases_up_to
-from Rattle.mid.specs.Graph use Line, branch, end_of, graph, jump, line_of, plain
-from Rattle.mid.specs.Grown use block_row, no_block
-from Rattle.mid.specs.Meaning use Regs, test
-from Rattle.mid.specs.TheConstants use INSTS
-from Rattle.mid.types use Func, Inst, Term, Test-Type as Test
-from Rattle.mid_func.specs.Fits use EndFits
-from Rattle.pipeline_theory.specs.Lemmas.Stages use Twinned-step
-from Rattle.simplify.specs.Flattening use Frame
-from Rattle.simplify.specs.Kept use Good, Kept
-from Rattle.simplify.specs.Lemmas.Branching.Joining use Branch-edges, Branch-eqs, Kept-then, edge_id
-from Rattle.simplify.specs.Lemmas.Branching.Ordering use
-    Frame-retermed, no_new_cases, retermed, retermed_Good, retermed_code, retermed_others, test_fits
-from Rattle.simplify.specs.Lemmas.Branching.Searching use run_in
-from Rattle.simplify.specs.Lemmas.Checking.HoistChecked use Known-of, lines_none, lines_step
-from Rattle.simplify.specs.Lemmas.Editing.Pushing use get_other
-from Rattle.simplify.specs.Walk.Conditions.Spans use Shares, Skips, Twins
-from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Twinned use Alike, Twinned, both, left, right
+-- The one test that stands for two: a register's low bits less the lower bound are at most the
+-- span's length exactly where they lie in the span.
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use Label
+from Rattle.machine.specs.Sizes use size, width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Grown use block_row
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond, Func, Operand, Reg-Type as Reg, Term, Test-Type as Test
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Flagging use inside, inside_is, inside_of
+from Rattle.simplify.specs.Walk.Conditions.Spans use
+    Both, Compares, Empties, Exactly, IsOf, Outcome, PairOk, SameKey, Sound, Spanned, TestKey,
+    within
+from Rattle.simplify.specs.Walk.Reading use Tested
+from Rattle.simplify.types use branches-spans-Pair as Pair, walk-deciding-flags-Span as Span
+from Rattle.support.specs.Support use size_for
+from Rattle.walk_rules.specs.Lemmas.Tests use compare-negated, negated
+from RattleLemmas.Proofs.Tests use Passes-leb, le_of_Passes-leb
 from RattleLemmas.Tests use Passes
-from native.Decide use ℕ_discrete as dec_eq
-from native.List use get_or, length
-from std.Bool use Bool, false, true, true≢false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Widths use bits
+from RattleLemmas.Words use truncate
+from native.Bool use leb
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, cond, false, not, true
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Option use Option
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- the lines of a run from one of its rows on
-abbrev pub rows : Func → Run → ℕ → List Line
-rows f r i = lines f (r.first + i) (r.first + r.len)
+-- what the line gives, cut to the test's width
+abbrev pub subbed : Width → ℕ → ℕ → ℕ
+subbed w v lo = truncate (width w) (
+    bin BinOp.Sub (size (size_for w)) (truncate (size (size_for w)) v)
+      (truncate (size (size_for w)) lo))
 
-pub rows_step : (f : Func) (r : Run) (i : ℕ)
-    → i < r.len
-    → r.first + r.len ≤ length f.insts
-    → rows f r i ≡ line_at f (r.first + i) ∷ rows f r (i + 1)
-rows_step f r i l w =
-    let e : r.first + i + 1 ≡ r.first + (i + 1) = omega in
-    rw (← e) (lines_step f (r.first + i) (r.first + r.len) omega omega)
+pub sub_in : (w : Width) (v lo hi : ℕ)
+    → lo ≤ hi
+    → hi < 2 ^ bits (width w)
+    → lo ≤ truncate (width w) v
+    → truncate (width w) v ≤ hi
+    → subbed w v lo ≤ hi - lo
+unfolding bin
+sub_in Width.W8 v lo hi a b c d = omega (a, b, c, d)
+sub_in Width.W16 v lo hi a b c d = omega (a, b, c, d)
+sub_in Width.W32 v lo hi a b c d = omega (a, b, c, d)
+sub_in Width.W64 v lo hi a b c d = omega (a, b, c, d)
 
-pub rows_end : (f : Func) (r : Run) (i : ℕ) → r.len ≤ i → rows f r i ≡ []
-rows_end f r i l = lines_none f (r.first + i) (r.first + r.len) omega
+pub sub_out : (w : Width) (v lo hi : ℕ)
+    → lo ≤ hi
+    → hi < 2 ^ bits (width w)
+    → subbed w v lo ≤ hi - lo
+    → (lo ≤ truncate (width w) v) × (truncate (width w) v ≤ hi)
+unfolding bin
+sub_out Width.W8 v lo hi a b c = (omega (a, b, c), omega (a, b, c))
+sub_out Width.W16 v lo hi a b c = (omega (a, b, c), omega (a, b, c))
+sub_out Width.W32 v lo hi a b c = (omega (a, b, c), omega (a, b, c))
+sub_out Width.W64 v lo hi a b c = (omega (a, b, c), omega (a, b, c))
 
-pub rows_all : (f : Func) (r : Run) → rows f r 0 ≡ lines_of f r
-rows_all f r =
-    let e₀ : r.first + 0 ≡ r.first = omega in
-    let e : r.first + r.len - r.first ≡ r.len = omega in rw (e₀, e) refl
-
--- where a block's rows lie
-pub run_room : (f : Func) (b : ℕ)
-    → Good f
-    → b < f.nblocks
-    → (block_row f b).insts.first + (block_row f b).insts.len ≤ length f.insts
-run_room f b good near = omega (run_in f b good near, good.0.insts, good.0.ninsts)
-
-pub row_in_table : (f : Func) (b i : ℕ)
-    → Good f
-    → b < f.nblocks
-    → i < (block_row f b).insts.len
-    → (block_row f b).insts.first + i < INSTS
-row_in_table f b i good near l = omega (run_in f b good near, good.0.ninsts)
+true_of : (b : Bool) → Passes b → b ≡ true
+true_of true t = refl
+true_of false t = absurd t
 
 pub t_of : (b : Bool) → b ≡ true → Passes b
 t_of b e = rw e tt
 
-nop_at : (f : Func) (r : Run) (i : ℕ)
-    → get_or f.insts (r.first + i) Inst.Nop ≡ Inst.Nop
-    → line_at f (r.first + i) ≡ plain Inst.Nop
-nop_at f r i e = ap (line_of f) e
+pub cut_below : (w : Width) (x : ℕ) → truncate (width w) x < 2 ^ bits (width w)
+cut_below Width.W8 x = omega
+cut_below Width.W16 x = omega
+cut_below Width.W32 x = omega
+cut_below Width.W64 x = omega
 
--- rows that do nothing may go on either side
-pub skipped_left : (f : Func) (r : Run) (from n : ℕ) (ys : List Line)
-    → from + n ≤ r.len
-    → r.first + r.len ≤ length f.insts
-    → Skips f r from (from + n)
-    → Alike (rows f r (from + n)) ys
-    → Alike (rows f r from) ys
-skipped_left f r from zero ys l w s a = let e : from + zero ≡ from = omega in rw e at a
-skipped_left f r from (suc n) ys l w s a =
-    let e : from + suc n ≡ from + 1 + n = omega in
-    let rest = skipped_left f r (from + 1) n ys omega w (λ k p q. s k omega omega) (rw e at a) in
-    rw (rows_step f r from omega w, nop_at f r from (s from omega omega)) (left rest)
+flag_one : (b : Bool) → b ≡ true → ◌≡◌ {A = ℕ} (cond b 1 0) 1
+flag_one b e = rw e refl
 
-pub skipped_right : (f : Func) (r : Run) (from n : ℕ) (xs : List Line)
-    → from + n ≤ r.len
-    → r.first + r.len ≤ length f.insts
-    → Skips f r from (from + n)
-    → Alike xs (rows f r (from + n))
-    → Alike xs (rows f r from)
-skipped_right f r from zero xs l w s a = let e : from + zero ≡ from = omega in rw e at a
-skipped_right f r from (suc n) xs l w s a =
-    let e : from + suc n ≡ from + 1 + n = omega in
-    let rest = skipped_right f r (from + 1) n xs omega w (λ k p q. s k omega omega) (rw e at a) in
-    rw (rows_step f r from omega w, nop_at f r from (s from omega omega)) (right rest)
+flag_true : (b : Bool) → ◌≡◌ {A = ℕ} (cond b 1 0) 1 → b ≡ true
+flag_true true e = refl
+flag_true false e = absurd (omega e)
 
--- the skipped rows of both sides, from their first rows
-pub skipped : (f : Func) (x y : Run) (i i₂ j j₂ : ℕ)
-    → i ≤ i₂
-    → i₂ ≤ x.len
-    → j ≤ j₂
-    → j₂ ≤ y.len
-    → x.first + x.len ≤ length f.insts
-    → y.first + y.len ≤ length f.insts
-    → Skips f x i i₂
-    → Skips f y j j₂
-    → Alike (rows f x i₂) (rows f y j₂)
-    → Alike (rows f x i) (rows f y j)
-skipped f x y i i₂ j j₂ p p₂ q q₂ wx wy sx sy a =
-    let e : i + (i₂ - i) ≡ i₂ = omega in
-    let e₂ : j + (j₂ - j) ≡ j₂ = omega in
-    skipped_left f x i (i₂ - i) (rows f y j) omega wx (rw e sx)
-      (rw e (skipped_right f y j (j₂ - j) (rows f x i₂) omega wy (rw e₂ sy) (rw e₂ a)))
+-- a test that flags told of, as a span of its own
+pub Tested-Span : (c : Cond) (w : Width) (r : Reg) (n : ℕ) (x : Span)
+    → n < 2 ^ bits (width w)
+    → Tested c w (Operand.Reg r) n (Option.some x)
+    → Sound (Option.some x) × Exactly (Option.some x) (Compares c w r n) × (x.of ≡ Operand.Reg r)
+Tested-Span c w r n x small t = (t.0,
+    λ u ρ.
+      let V = truncate (width w) (ρ r.id) in
+      let e : ◌≡◌ {A = ℕ} (cond (compare c (width w) V n) 1 0) (cond (inside x.lo x.hi V) 1 0) =
+        rw (mod-eq_of_lt small) at (rw (t.1, t.2) at (t.3 ρ)) in
+      (λ i. flag_true _ (
+          e
+          ∙ flag_one (inside x.lo x.hi V)
+              (inside_of x.lo x.hi V (rw (t.1, t.2) at i.0) (rw (t.1, t.2) at i.1))),
+        λ p.
+          let q =
+            inside_is x.lo x.hi V (flag_true _ (sym e ∙ flag_one (compare c (width w) V n) p)) in
+          (rw (t.1, t.2) q.0, rw (t.1, t.2) q.1)),
+    t.1)
 
--- one row alike on both sides
-pub one_more : (f : Func) (x y : Run) (i j : ℕ)
-    → i < x.len
-    → j < y.len
-    → x.first + x.len ≤ length f.insts
-    → y.first + y.len ≤ length f.insts
-    → line_at f (y.first + j) ≡ line_at f (x.first + i)
-    → Alike (rows f x (i + 1)) (rows f y (j + 1))
-    → Alike (rows f x i) (rows f y j)
-one_more f x y i j p q wx wy same a =
-    rw (rows_step f x i p wx, rows_step f y j q wy, same) (both _ a)
+-- no span
+pub no_span₂ : (P : Regs → Type 0) (t : Test)
+    → Sound Option.none × Exactly Option.none P × TestKey t Option.none
+no_span₂ P t = (tt, λ u ρ. absurd u, tt)
 
--- one block's end goes to a twin
-mod _ (f : Func) (second : ℕ) (t : Test) (yes no yes₂ no₂ : Label) (from to : ℕ) (good : Good f)
-    (near : second < f.nblocks) (row : (block_row f second).term ≡ Term.Branch t yes no)
-    (far : from < f.nblocks) (far₂ : to < f.nblocks) (twins : Twins f from to)
-    (into : (0 < yes₂.id) × (yes₂.id < f.nblocks)) (away : (0 < no₂.id) × (no₂.id < f.nblocks))
-    (ways : (ρ : Regs)
-      → (next (branch t yes₂.id no₂.id) ρ ≡ next (branch t yes.id no.id) ρ)
-        ⊎ ((next (branch t yes.id no.id) ρ ≡ some from)
-            × (next (branch t yes₂.id no₂.id) ρ ≡ some to))) where
-  abbrev new_term : Term
-  new_term = Term.Branch t yes₂ no₂
+not-true-false : (b : Bool) → not b ≡ true → b ≡ false
+not-true-false true e = absurd (std.Bool.true≢false (sym e))
+not-true-false false e = refl
 
-  abbrev g : Func
-  g = retermed f second new_term
+false-not-true : (b : Bool) → b ≡ false → not b ≡ true
+false-not-true b e = rw e refl
 
-  frame : Frame f g
-  frame = Frame-retermed f second new_term
+-- the test's outcome is a comparison of the register
+pub span_Outcome : (c h : Cond) (w : Width) (r : Reg) (bits₁ : ℕ) (o : Bool) (s : Spanned)
+    → ((o ≡ true) × (h ≡ c)) ⊎ ((o ≡ false) × (h ≡ negated c))
+    → Exactly s (Compares h w r (truncate (width w) bits₁))
+    → Exactly s (Outcome (Test.Int c w (Operand.Reg r) (Operand.Imm bits₁)) o)
+span_Outcome c h w r bits₁ o s way ex u ρ =
+    ⊎_elim (λ a. let q = ex u ρ in rw a.0 (rw a.1 at q.0, rw a.1 at q.1))
+      (λ a.
+        let q = ex u ρ in
+        let e =
+          compare-negated c (width w) (truncate (width w) (ρ r.id)) (truncate (width w) bits₁) in
+        rw a.0 (λ i. not-true-false _ (sym e ∙ rw a.1 at (q.0 i)),
+          λ t. q.1 (rw (a.1, e) (false-not-true _ t))))
+      way
 
-  end_fits : EndFits g new_term
-  end_fits = (tt, λ k m. Branch-edges g t yes₂ no₂ k into away,
-      (test_fits f second t yes no good near row).0)
+-- what a test that flags told of is to the branch's outcome
+pub span_Tested : (c h : Cond) (w : Width) (r : Reg) (bits₁ : ℕ) (o : Bool) (s : Spanned)
+    → ((o ≡ true) × (h ≡ c)) ⊎ ((o ≡ false) × (h ≡ negated c))
+    → Tested h w (Operand.Reg r) (truncate (width w) bits₁) s
+    → Sound s
+      × Exactly s (Outcome (Test.Int c w (Operand.Reg r) (Operand.Imm bits₁)) o)
+      × TestKey (Test.Int c w (Operand.Reg r) (Operand.Imm bits₁)) s
+span_Tested c h w r bits₁ o Option.none way t =
+    no_span₂ (Outcome (Test.Int c w (Operand.Reg r) (Operand.Imm bits₁)) o)
+      (Test.Int c w (Operand.Reg r) (Operand.Imm bits₁))
+span_Tested c h w r bits₁ o (Option.some x) way t =
+    let Passes = Tested-Span h w r (truncate (width w) bits₁) x (cut_below w bits₁) t in
+    (Passes.0, span_Outcome c h w r bits₁ o (Option.some x) way Passes.1, Passes.2)
 
-  few : cases_up_to g f.nblocks ≤ f.ncases
-  few = no_new_cases f second new_term good near refl
+-- the greater of two lower bounds, and the lesser of two upper bounds
+abbrev pub Greater : ℕ → ℕ → ℕ → Type 0
+Greater lo least lo' = ((lo < least) × (lo' ≡ least)) ⊎ ((least ≤ lo) × (lo' ≡ lo))
 
-  Good-of : Good g
-  Good-of =
-      retermed_Good f second new_term good near few end_fits
-        (test_fits f second t yes no good near row).1
+abbrev pub Lesser : ℕ → ℕ → ℕ → Type 0
+Lesser hi most hi' = ((hi < most) × (hi' ≡ hi)) ⊎ ((most ≤ hi) × (hi' ≡ most))
 
-  known₁ : Known f
-  known₁ = Known-of f good
+greater : (lo least lo' : ℕ)
+    → Greater lo least lo'
+    → (lo ≤ lo') × (least ≤ lo') × ((x : ℕ) → lo ≤ x → least ≤ x → lo' ≤ x)
+greater lo least lo' g =
+    ⊎_elim (λ a. let p = a.0 in let e = a.1 in (omega, omega, λ x l m. omega))
+      (λ a. let p = a.0 in let e = a.1 in (omega, omega, λ x l m. omega)) g
 
-  known₂ : Known g
-  known₂ = Known-of g Good-of
+lesser : (hi most hi' : ℕ)
+    → Lesser hi most hi'
+    → (hi' ≤ hi) × (hi' ≤ most) × ((x : ℕ) → x ≤ hi → x ≤ most → x ≤ hi')
+lesser hi most hi' g =
+    ⊎_elim (λ a. let p = a.0 in let e = a.1 in (omega, omega, λ x l m. omega))
+      (λ a. let p = a.0 in let e = a.1 in (omega, omega, λ x l m. omega)) g
 
-  first_is : (code_at f second).1 ≡ branch t yes.id no.id
-  first_is = ap (end_of f) row
+pub Both-Span : (x y : Span) (lo' hi' : ℕ)
+    → y.of ≡ x.of
+    → y.w ≡ x.w
+    → lo' ≤ hi'
+    → Greater x.lo y.lo lo'
+    → Lesser x.hi y.hi hi'
+    → Sound (Option.some x)
+    → Sound (Option.some record { of = x.of; w = x.w; lo = lo'; hi = hi' })
+      × Exactly
+          (Option.some record { of = x.of; w = x.w; lo = lo'; hi = hi' })
+          (Both (Option.some x) (Option.some y))
+      × SameKey (Option.some record { of = x.of; w = x.w; lo = lo'; hi = hi' }) (Option.some x)
+      × (IsOf (Option.some record { of = x.of; w = x.w; lo = lo'; hi = hi' })
+          → IsOf (Option.some y))
+Both-Span x y lo' hi' same_key same_w ordered g l s =
+    let a = greater x.lo y.lo lo' g in
+    let b = lesser x.hi y.hi hi' l in
+    let top = s.1 in
+    ((ordered, omega (top, b.0)),
+      λ u ρ.
+        (λ i. ((omega (i.0, a.0), omega (i.1, b.0)),
+            rw (same_key, same_w) (omega (i.0, a.1), omega (i.1, b.1))),
+          λ i. let j = rw (same_key, same_w) at i.1 in (a.2 _ i.0.0 j.0, b.2 _ i.0.1 j.1)),
+      refl, λ u. tt)
 
-  Twinned-of : Twinned (graph f) (graph g)
-  unfolding graph
-  Twinned-of = record {
-    b = second;
-    from = from;
-    to = to;
-    lines = (code_at f second).0;
-    old = (code_at f second).1;
-    new = branch t yes₂.id no₂.id;
-    from_lines = (code_at f from).0;
-    to_lines = (code_at f to).0;
-    last = (code_at f from).1;
-    area = frame.area;
-    params = rw (frame.results, frame.params) refl;
-    source = has_block f known₁ second near;
-    target =
-        has_block g known₂ second near
-        ∙ ap some (
-            retermed_code f second new_term good near few end_fits
-              (test_fits f second t yes no good near row).1);
-    others =
-        retermed_others f second new_term good near few end_fits
-          (test_fits f second t yes no good near row).1;
-    from_is = has_block f known₁ from far;
-    to_is = rw twins.1 (has_block f known₁ to far₂);
-    alike = twins.0;
-    leaves = rw first_is tt;
-    ways = λ ρ. rw first_is (ways ρ);
-  }
+-- the line's word, cut, against the span's length
+pub word_of : (w : Width) (lo hi : ℕ)
+    → (lo ≤ hi) × (hi < 2 ^ bits (width w))
+    → (lo < 2 ^ 64) × (hi - lo < 2 ^ 64)
+word_of Width.W8 lo hi b = (omega (b.0, b.1), omega (b.0, b.1))
+word_of Width.W16 lo hi b = (omega (b.0, b.1), omega (b.0, b.1))
+word_of Width.W32 lo hi b = (omega (b.0, b.1), omega (b.0, b.1))
+word_of Width.W64 lo hi b = (omega (b.0, b.1), omega (b.0, b.1))
 
-  pub kept_twin : Kept f (retermed f second (Term.Branch t yes₂ no₂))
-  kept_twin = record { good = Good-of; keeps = Twinned-step (graph f) (graph g) Twinned-of }
+length_cut : (w : Width) (lo hi : ℕ)
+    → (lo ≤ hi) × (hi < 2 ^ bits (width w))
+    → truncate (width w) (hi - lo) ≡ hi - lo
+length_cut Width.W8 lo hi b = omega (b.0, b.1)
+length_cut Width.W16 lo hi b = omega (b.0, b.1)
+length_cut Width.W32 lo hi b = omega (b.0, b.1)
+length_cut Width.W64 lo hi b = omega (b.0, b.1)
 
--- the first edge, or the second, goes to the twin
-yes_ways : (t : Test) (a b a₂ : ℕ) (ρ : Regs) (v : Bool)
-    → test ρ t ≡ v
-    → (next (branch t a₂ b) ρ ≡ next (branch t a b) ρ)
-      ⊎ ((next (branch t a b) ρ ≡ some a) × (next (branch t a₂ b) ρ ≡ some a₂))
-yes_ways t a b a₂ ρ true e = inr (rw e refl, rw e refl)
-yes_ways t a b a₂ ρ false e = inl (rw e refl)
+pub within_in : (w : Width) (v lo hi : ℕ)
+    → (lo ≤ hi) × (hi < 2 ^ bits (width w))
+    → leb (subbed w v lo) (truncate (width w) (hi - lo)) ≡ true
+    → (lo ≤ truncate (width w) v) × (truncate (width w) v ≤ hi)
+within_in w v lo hi b e =
+    let e₂ : leb (subbed w v lo) (hi - lo) ≡ true = rw (length_cut w lo hi b) at e in
+    sub_out w v lo hi b.0 b.1 (le_of_Passes-leb _ _ (t_of _ e₂))
 
-no_ways : (t : Test) (a b b₂ : ℕ) (ρ : Regs) (v : Bool)
-    → test ρ t ≡ v
-    → (next (branch t a b₂) ρ ≡ next (branch t a b) ρ)
-      ⊎ ((next (branch t a b) ρ ≡ some b) × (next (branch t a b₂) ρ ≡ some b₂))
-no_ways t a b b₂ ρ true e = inl (rw e refl)
-no_ways t a b b₂ ρ false e = inr (rw e refl, rw e refl)
+pub in_within : (w : Width) (v lo hi : ℕ)
+    → (lo ≤ hi) × (hi < 2 ^ bits (width w))
+    → (lo ≤ truncate (width w) v) × (truncate (width w) v ≤ hi)
+    → leb (subbed w v lo) (truncate (width w) (hi - lo)) ≡ true
+in_within w v lo hi b i =
+    rw (length_cut w lo hi b) (true_of _ (Passes-leb _ _ (sub_in w v lo hi b.0 b.1 i.0 i.1)))
 
-pub kept_yes : (f : Func) (second : ℕ) (t : Test) (y n outside : Label)
-    → Good f
-    → second < f.nblocks
-    → (block_row f second).term ≡ Term.Branch t y n
-    → Twins f y.id outside.id
-    → 0 < outside.id
-    → outside.id < f.nblocks
-    → Kept f (retermed f second (Term.Branch t outside n))
-kept_yes f second t y n outside good near row twins low high =
-    kept_twin f second t y n outside n y.id outside.id good near row
-      (edge_id f second t y n true good near row).1 high twins (low, high)
-      (edge_id f second t y n false good near row) λ ρ. yes_ways t y.id n.id outside.id ρ _ refl
+pub out_within : (w : Width) (v lo hi : ℕ)
+    → (lo ≤ hi) × (hi < 2 ^ bits (width w))
+    → leb (subbed w v lo) (truncate (width w) (hi - lo)) ≡ false
+    → ¬ ((lo ≤ truncate (width w) v) × (truncate (width w) v ≤ hi))
+out_within w v lo hi b e i = std.Bool.true≢false (sym (in_within w v lo hi b i) ∙ e)
 
-pub kept_no : (f : Func) (second : ℕ) (t : Test) (y n outside : Label)
-    → Good f
-    → second < f.nblocks
-    → (block_row f second).term ≡ Term.Branch t y n
-    → Twins f n.id outside.id
-    → 0 < outside.id
-    → outside.id < f.nblocks
-    → Kept f (retermed f second (Term.Branch t y outside))
-kept_no f second t y n outside good near row twins low high =
-    kept_twin f second t y n y outside n.id outside.id good near row
-      (edge_id f second t y n false good near row).1 high twins
-      (edge_id f second t y n true good near row) (low, high)
-      λ ρ. no_ways t y.id n.id outside.id ρ _ refl
+-- the span of two tests, by the second's own span
+pub span_second : (r first s : Spanned) (P : Regs → Type 0)
+    → (IsOf r → IsOf s)
+    → Exactly r (Both first s)
+    → Exactly s P
+    → Exactly r λ ρ. within first ρ × P ρ
+span_second r first s P is ex₁ ex₂ u ρ =
+    let q = ex₁ u ρ in
+    let q₂ = ex₂ (is u) ρ in (λ i. let z = q.0 i in (z.0, q₂.0 z.1), λ a. q.1 (a.0, q₂.1 a.1))
 
--- nothing but the block's end changes
-pub retermed_rows : (f : Func) (second : ℕ) (t : Term) (x : ℕ)
-    → ¬ (x ≡ second)
-    → block_row (retermed f second t) x ≡ block_row f x
-retermed_rows f second t x ne = get_other f.blocks second x _ no_block ne
+-- the pair when the second test goes inside on true, and on false
+pub paired_yes :
+    (f : Func) (first s₂ : Spanned) (second outside : ℕ) (p : Pair) {t : Test} (no : Label)
+    → p.outside.id ≡ outside
+    → Sound p.span
+    → Exactly p.span (Both first s₂)
+    → (IsOf p.span → IsOf s₂)
+    → Exactly s₂ (Outcome t true)
+    → SameKey p.span first
+    → no.id ≡ outside
+    → Empties f (block_row f second).insts
+    → (block_row f second).term ≡ Term.Branch t p.inside no
+    → PairOk f first second outside p
+paired_yes f first s₂ second outside p {t} n₀ out sound ex is ex₂ key fact empty row = (out, sound,
+    λ u. record {
+      t = t;
+      yes = p.inside;
+      no = n₀;
+      row = row;
+      empty = empty;
+      key = key;
+      way = inl (fact, refl, span_second _ first s₂ _ is ex ex₂);
+    })
 
--- an end that has no arm to outside is no reason to keep the function
-pub no_arm : (g f : Func) (term : Term) (t : Test) (y n : Label) (outside : ℕ)
-    → term ≡ Term.Branch t y n
-    → ¬ (y.id ≡ outside)
-    → ¬ (n.id ≡ outside)
-    → (t₂ : Test) (y₂ n₂ : Label) → term ≡ Term.Branch t₂ y₂ n₂
-    → (y₂.id ≡ outside) ⊎ (n₂.id ≡ outside)
-    → g ≡ f
-no_arm g f term t y n outside row p q t₂ y₂ n₂ row₂ arm =
-    let E = Branch-eqs (sym row ∙ row₂) in
-    elim arm [
-      | inl e ↦ absurd (p (ap (λ (l : Label). l.id) E.1 ∙ e))
-      | inr e ↦ absurd (q (ap (λ (l : Label). l.id) E.2 ∙ e))
-    ]
-
--- the block's row stays, if the block that may change has the arm
-pub shared_row : (f g : Func) (b second outside : ℕ) (t : Test) (y n : Label)
-    → Shares f g second outside
-    → (block_row f b).term ≡ Term.Branch t y n
-    → (second ≡ b → (y.id ≡ outside) ⊎ (n.id ≡ outside))
-    → block_row g b ≡ block_row f b
-shared_row f g b second outside t y n sh row arm = elim (dec_eq b second) [
-  | yes e ↦ let same : g ≡ f = sh.1 t y n (rw e at row) (arm (sym e)) in rw same refl
-  | no ne ↦ sh.0 b ne
-]
-
--- what the two tries for a block's two arms leave
-abbrev pub Sent : Func → Func → ℕ → Bool → Type 0
-Sent f g b changed =
-    Kept f g × (g.nblocks ≡ f.nblocks) × (block_row g b ≡ block_row f b) × (changed ≡ false → g ≡ f)
-
-abbrev pub Tried : Func → Func → Bool → ℕ → ℕ → Type 0
-Tried f g changed second outside =
-    Kept f g × (changed ≡ false → g ≡ f) × (g.nblocks ≡ f.nblocks) × Shares f g second outside
-
-pub sent_first : (f g : Func) (b : ℕ) (t : Test) (y n : Label) (r : Bool)
-    → (block_row f b).term ≡ Term.Branch t y n
-    → Tried f g r y.id n.id
-    → r ≡ true
-    → Sent f g b r
-sent_first f g b t y n r row tried went = (tried.0, tried.2,
-    shared_row f g b y.id n.id t y n tried.3 row λ e. inr refl,
-    λ e. absurd (true≢false (sym went ∙ e)))
-
-pub sent_second : (f g h : Func) (b : ℕ) (t : Test) (y n : Label) (r r₂ : Bool)
-    → (block_row f b).term ≡ Term.Branch t y n
-    → Tried f g r y.id n.id
-    → r ≡ false
-    → Tried g h r₂ n.id y.id
-    → Sent f h b r₂
-sent_second f g h b t y n r r₂ row first none second =
-    let same : g ≡ f = first.1 none in
-    let row₂ : (block_row g b).term ≡ Term.Branch t y n = rw same row in
-    (Kept-then first.0 second.0, second.2 ∙ first.2,
-      shared_row g h b n.id y.id t y n second.3 row₂ (λ e. inl refl) ∙ rw same refl,
-      λ e. second.1 e ∙ same)
-
-pub jump_in : (f : Func) (b : ℕ) (to : Label)
-    → Good f
-    → b < f.nblocks
-    → (block_row f b).term ≡ Term.Jump to
-    → to.id < f.nblocks
-jump_in f b to good near row = (rw row at (good.1.go b 0 near (rw row omega))).1
-
--- a jump goes to a twin
-mod _ (f : Func) (b : ℕ) (from to : Label) (good : Good f) (near : b < f.nblocks)
-    (row : (block_row f b).term ≡ Term.Jump from) (twins : Twins f from.id to.id)
-    (into : (0 < to.id) × (to.id < f.nblocks)) where
-  abbrev jumped : Func
-  jumped = retermed f b (Term.Jump to)
-
-  jump_frame : Frame f jumped
-  jump_frame = Frame-retermed f b (Term.Jump to)
-
-  jump_fits : EndFits jumped (Term.Jump to)
-  jump_fits = (tt, λ k m. into, tt)
-
-  jump_few : cases_up_to jumped f.nblocks ≤ f.ncases
-  jump_few = no_new_cases f b (Term.Jump to) good near refl
-
-  jump_good : Good jumped
-  jump_good = retermed_Good f b (Term.Jump to) good near jump_few jump_fits tt
-
-  jump_is : (code_at f b).1 ≡ jump from.id
-  jump_is = ap (end_of f) row
-
-  jump_twinned : Twinned (graph f) (graph jumped)
-  unfolding graph
-  jump_twinned = record {
-    b = b;
-    from = from.id;
-    to = to.id;
-    lines = (code_at f b).0;
-    old = (code_at f b).1;
-    new = jump to.id;
-    from_lines = (code_at f from.id).0;
-    to_lines = (code_at f to.id).0;
-    last = (code_at f from.id).1;
-    area = jump_frame.area;
-    params = rw (jump_frame.results, jump_frame.params) refl;
-    source = has_block f (Known-of f good) b near;
-    target =
-        has_block jumped (Known-of jumped jump_good) b near
-        ∙ ap some (retermed_code f b (Term.Jump to) good near jump_few jump_fits tt);
-    others = retermed_others f b (Term.Jump to) good near jump_few jump_fits tt;
-    from_is = has_block f (Known-of f good) from.id (jump_in f b from good near row);
-    to_is = rw twins.1 (has_block f (Known-of f good) to.id into.1);
-    alike = twins.0;
-    leaves = rw jump_is tt;
-    ways = λ ρ. rw jump_is (inr (refl, refl));
-  }
-
-  pub kept_jump : Kept f (retermed f b (Term.Jump to))
-  kept_jump = record {
-    good = jump_good;
-    keeps = Twinned-step (graph f) (graph jumped) jump_twinned;
-  }
+pub paired_no :
+    (f : Func) (first s₂ : Spanned) (second outside : ℕ) (p : Pair) {t : Test} (yes : Label)
+    → p.outside.id ≡ outside
+    → Sound p.span
+    → Exactly p.span (Both first s₂)
+    → (IsOf p.span → IsOf s₂)
+    → Exactly s₂ (Outcome t false)
+    → SameKey p.span first
+    → yes.id ≡ outside
+    → Empties f (block_row f second).insts
+    → (block_row f second).term ≡ Term.Branch t yes p.inside
+    → PairOk f first second outside p
+paired_no f first s₂ second outside p {t} y₀ out sound ex is ex₂ key fact empty row = (out, sound,
+    λ u. record {
+      t = t;
+      yes = y₀;
+      no = p.inside;
+      row = row;
+      empty = empty;
+      key = key;
+      way = inr (fact, refl, span_second _ first s₂ _ is ex ex₂);
+    })

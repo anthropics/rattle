@@ -1,328 +1,225 @@
--- Copyright (c) 2021 Markus Himmel. All rights reserved.
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subobjects in the category of `R`-modules
+-- # Tannaka duality for rings
 --
--- We construct an explicit order isomorphism between the categorical subobjects of an `R`-module
--- `M` and its submodules. This immediately implies that the category of `R`-modules is
--- well-powered.
+-- A ring `R` is equivalent to
+-- the endomorphisms of the additive forgetful functor `Module R ⥤ AddCommGroup`.
 
+from mathlib.Algebra.Category.Grp.Basic use
+    AddCommGrpCat, AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-carrier-type,
+    AddCommGrpCat-carrier-unwrap-cast, AddCommGrpCat-carrier-wrap-cast, AddCommGrpCat-category,
+    AddCommGrpCat-coded, AddCommGrpCat-concrete_category, AddCommGrpCat-concrete_category-coe,
+    AddCommGrpCat-str
+use mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat
+from mathlib.Algebra.Category.Grp.Preadditive use AddCommGrpCat-preadditive
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ↟◌, ↥ᴹ◌
-from mathlib.Algebra.Category.ModuleCat.EpiMono use ModuleCat-mono_as_hom'_subtype
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
+    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-forget₂_add_comm_grp_additive,
+    ModuleCat-has_forget_to_add_comm_group, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ModuleCat-module_category, ModuleCat-preadditive, ↟◌, ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
+from mathlib.Algebra.Group.Action.Defs use mul-smul, one-smul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Hom.Defs use map-add
-from mathlib.Algebra.Group.Monoid use add-zero
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
-from mathlib.Algebra.Ring.Defs use Ring
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+from mathlib.Algebra.Group.Monoid use AddMonoid-to_add_zero_class, AddZeroClass-to_add_zero, mul-one
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_distrib_smul
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
+from mathlib.Algebra.GroupWithZero.Defs use
+    MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module, add-smul
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-coded, LinearMap-fun_like, LinearMap-semilinear_map_class,
+    SemilinearMapClass-to_mul_action_semi_hom_class
+from mathlib.Algebra.Ring.Defs use
+    Distrib-to_add, Distrib-to_mul, NonUnitalSemiring-to_semigroup_with_zero, Ring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, distrib_of_semiring,
+    mul_zero_one_class_of_semiring
+from mathlib.Algebra.Ring.Equiv use ◌≃+*◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-from mathlib.CategoryTheory.ConcreteCategory.Elementwise use cokernel-condition_apply
-from mathlib.CategoryTheory.EssentiallySmall use locally_small_of_univ_le
-from mathlib.CategoryTheory.Limits.Shapes.Images use HasImage
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasCokernel, HasKernels-has_limit, cokernel, cokernel-π
-from mathlib.CategoryTheory.Subobject.Basic use
-    Subobject, Subobject-arrow_mono, Subobject-partial_order
-use mathlib.CategoryTheory.Subobject.Basic.Subobject
-from mathlib.CategoryTheory.Subobject.Limits use
-    factor_thru_image_subobject, image_subobject, kernel_subobject, kernel_subobject-arrow',
-    kernel_subobject_iso
-from mathlib.CategoryTheory.Subobject.WellPowered use WellPowered
-use mathlib.CategoryTheory.Subobject.WellPowered.WellPowered
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Limits use
-    basics, categories, linear_maps, module_categories, orders, rings, submodules
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
+use mathlib.CategoryTheory.ConcreteCategory.Forget.CategoryTheory
+from mathlib.CategoryTheory.Endomorphism use End, End-coded
+use mathlib.CategoryTheory.Endomorphism.End
+use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use AdditiveFunctor, additive_functor
+use mathlib.CategoryTheory.Preadditive.AdditiveFunctor.AdditiveFunctor
+from mathlib.CategoryTheory.Preadditive.FunctorCategory use functor_category_preadditive
+from mathlib.Core.Data.Function use RightInverse
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Defs.Bijective
-use mathlib.Logic.Small.Defs.Small
-use mathlib.Order.Hom.Basic.OrderIso
 from mathlib.Prelude.Base use
-    Coded, El-prop, ap, fun_ext⁻, in_all, in_eq, in_ex, obtain, refl, subst, sym, ⇓, ↥◌, ◌+◌, ◌↔◌,
-    ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, LeftInverse, Quotient-coded, RightInverse, ◌≃o◌
+    Coded, El-encodes, enc, fun_ext, in_all, in_eq, sym, Π_encodes, ⇑, ⇓, 𝟙, ◌*◌, ◌+◌, ◌∙◌, ◌≐◌, ⟦◌⟧
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, Mono, Preadditive-preadditive_has_zero_morphisms, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.Iso use to_linear_equiv
-mod LinearEquiv where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv use to_module_iso, to_module_iso-hom
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coe-coe
-  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_bijective_apply, range-comp
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
+    Category-to_category_struct, CategoryStruct-comp, FullSubcategoryᶜ, Functor-category,
+    Functor-coded, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    Preadditive-full_subcategory, Preadditive-semiring_end, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⟶◌, ◌⥤ᶜ◌
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply, ext
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict_apply
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      mem-range, mem-range_self, range, range-comp-le-range
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coded, semilinear_map_class
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+mod NatTrans where
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use mk
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
-pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier_coded, coded, concrete_category, hom-comp, hom-of_hom, hom_coded, hom_ext,
-      module_category, of
-  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use
-      ker-eq-bot_of_Mono, mono_as_hom'_subtype
-  pub from mathlib.Algebra.Category.ModuleCat.Kernels.ModuleCat use
-      HasKernels-ModuleCat, Kernel-Iso-ker, Kernel-Iso-ker-inv-kernel-ι
+mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+  pub ring_equiv_end_forget₂-naturality : (r : R) (X Y : ModuleCat {ℓ, ℓ} R) (f : X ⟶ Y)
+      → (AdditiveFunctor.of forget₂⟨ ModuleCat.has_forget_to_add_comm_group {ℓ, ℓ} R ⟩).obj $₁ f
+          ≫ AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ Y) r)
+        ≐ AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ X) r)
+          ≫ (AdditiveFunctor.of forget₂⟨ ModuleCat.has_forget_to_add_comm_group {ℓ, ℓ} R ⟩).obj $₁ f
+  unfolding LinearMap.to_add_monoid_hom
+  ring_equiv_end_forget₂-naturality r X Y f = in_eq (AddCommGrpCat.hom_ext (
+        AddMonoidHom.ext λ x.
+          unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe in
+          let a = ModuleCat.carrier-coded in
+          let b = ModuleCat.carrier-coded in
+          simp (DistribSMul.to_add_monoid_hom_apply (↥ᴹ X),
+            DistribSMul.to_add_monoid_hom_apply (↥ᴹ Y),
+            map-smul ⦃cF = LinearMap.coded ⦃cM = a⦄ ⦃cM₂ = b⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄⦄ ⦃cM = cR⦄ ⦃cX = a⦄
+              ⦃cY = b⦄
+              ⦃smulMX = (DistribMulAction.to_distrib_smul ⦃mA = _⦄
+                ⦃actMA = (ModuleCat-is_module X).to_distrib_mul_action⦄).to_smul⦄
+              ⦃smulMY = (DistribMulAction.to_distrib_smul ⦃mA = _⦄
+                ⦃actMA = (ModuleCat-is_module Y).to_distrib_mul_action⦄).to_smul⦄
+              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class ⦃mM = _⦄ ⦃mM₂ = _⦄
+                ⦃modRM = ModuleCat-is_module X⦄ ⦃modSM₂ = ModuleCat-is_module Y⦄ {σ = RingHom.id R}
+                ⦃i = LinearMap.semilinear_map_class ⦃cM₃ = b⦄ ⦃mM = _⦄ ⦃mM₃ = _⦄⦄⦄
+              _)))
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+  pub ring_equiv_end_forget₂-left_inv : (x : R)
+      → ⇓ (⇓ (
+          ⟦ (⇓
+                (⇓ (
+                  ObjectProperty.hom_mk
+                    {P = additive_functor ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌜ AddCommGrpCat {ℓ} ⌝}
+                    {X = AdditiveFunctor.of
+                      forget₂⟨ ModuleCat.has_forget_to_add_comm_group {ℓ, ℓ} R ⟩}
+                    {Y = AdditiveFunctor.of
+                      forget₂⟨ ModuleCat.has_forget_to_add_comm_group {ℓ, ℓ} R ⟩}
+                    (⇑ (record {
+                      app = λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) x);
+                      naturality' = enc (ring_equiv_end_forget₂-naturality x);
+                    })))).hom).app
+              (ModuleCat.of R R) ⟧
+            (⇑ (⇑ 𝟙))))
+        ≐ x
+  unfolding AddCommGrpCat-carrier ModuleCat-carrier
+  ring_equiv_end_forget₂-left_inv _ =
+      in_eq (simp (DistribSMul.to_add_monoid_hom_apply ⦃cM = cR⦄ _ ⦃cA = cR⦄, mul-one ⦃cM = cR⦄ _))
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub ring_equiv_end_forget₂-map-mul' : (x y : R)
+      → End.of {ℓ + 1, ℓ + 1} {C = AdditiveFunctor ⌜ ModuleCat R ⌝ ⌜ AddCommGrpCat {ℓ} ⌝}
+          {X = AdditiveFunctor.of forget₂⟨ ModuleCat.has_forget_to_add_comm_group R ⟩}
+          (ObjectProperty.hom_mk (⇑ (
+              NatTrans.mk
+                (λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) (x * y)))
+                (enc (ring_equiv_end_forget₂-naturality (x * y))))))
+        ≐ End.of (ObjectProperty.hom_mk (⇑ (record {
+          app = λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) x);
+          naturality' = enc (ring_equiv_end_forget₂-naturality x);
+        })))
+          * End.of (ObjectProperty.hom_mk (⇑ (record {
+            app = λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) y);
+            naturality' = enc (ring_equiv_end_forget₂-naturality y);
+          })))
+  ring_equiv_end_forget₂-map-mul' _ _ = in_eq (End.ext (
+        ObjectProperty.hom_ext (additive_functor ⌜ ModuleCat R ⌝ ⌜ AddCommGrpCat ⌝) (
+          NatTrans.ext' (
+            fun_ext λ x. AddCommGrpCat.hom_ext (
+              AddMonoidHom.ext λ _.
+                unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe in
+                simp (DistribSMul.to_add_monoid_hom_apply _ ⦃cA = ModuleCat.carrier-coded⦄,
+                  mul-smul ⦃cα = cR⦄ ⦃cβ = ModuleCat.carrier-coded⦄ _))))))
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use coe-subtype
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use range-subtype
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
+  pub ring_equiv_end_forget₂-map-add' : (x y : R)
+      → End.of {ℓ + 1, ℓ + 1} {C = AdditiveFunctor ⌜ ModuleCat R ⌝ ⌜ AddCommGrpCat {ℓ} ⌝}
+          {X = AdditiveFunctor.of forget₂⟨ ModuleCat.has_forget_to_add_comm_group R ⟩}
+          (ObjectProperty.hom_mk (⇑ (
+              NatTrans.mk
+                (λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) (x + y)))
+                (enc (ring_equiv_end_forget₂-naturality (x + y))))))
+        ≐ End.of (ObjectProperty.hom_mk (⇑ (record {
+          app = λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) x);
+          naturality' = enc (ring_equiv_end_forget₂-naturality x);
+        })))
+          + End.of (ObjectProperty.hom_mk (⇑ (record {
+            app = λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) y);
+            naturality' = enc (ring_equiv_end_forget₂-naturality y);
+          })))
+  unfolding DistribSMul.to_add_monoid_hom
+  ring_equiv_end_forget₂-map-add' _ _ = in_eq (End.ext (
+        ObjectProperty.hom_ext (additive_functor ⌜ ModuleCat R ⌝ ⌜ AddCommGrpCat ⌝) (
+          NatTrans.ext' (
+            fun_ext λ x. AddCommGrpCat.hom_ext (
+              AddMonoidHom.ext λ _.
+                unfold AddCommGrpCat-carrier DFunLike.coe in
+                simp (
+                  add-smul ⦃cR = cR⦄ ⦃cM = ModuleCat.carrier-coded⦄ ⦃mM = _⦄
+                    ⦃modRM = ModuleCat-is_module x⦄ _))))))
 
-pub mod ModuleCat where
-  unfoldable abbrev pub subobject_module-cast_subtype {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : ModuleCat {ℓ, κ} α} {b : Submodule α (↥ᴹ a)}
-      (x : of α (↥ b) ⟶⟨ module_category α ⟩ of α (↥ᴹ a))
-      → of α (↥ b) ⟶⟨ module_category α ⟩ a
-  unfolding ModuleCat-carrier
-  subobject_module-cast_subtype x = x
+  pub ring_equiv_end_forget₂-right_inv :
+      RightInverse
+        (λ (φ : End
+            ((FullSubcategoryᶜ
+              (⌜ ModuleCat {ℓ, ℓ} R ⌝ ⥤ᶜ ⌜ AddCommGrpCat {ℓ} ⌝)
+              (additive_functor ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌜ AddCommGrpCat {ℓ} ⌝)) ˢᵗ)
+            (AdditiveFunctor.of forget₂⟨ ModuleCat.has_forget_to_add_comm_group {ℓ, ℓ} R ⟩)).
+          ⇓ (⇓ (⟦ (⇓ (⇓ φ.as_hom).hom).app (ModuleCat.of R R) ⟧ (⇑ (⇑ 𝟙)))))
+        λ r. End.of (ObjectProperty.hom_mk (⇑ (
+            NatTrans.mk
+              (λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) r))
+              (enc (ring_equiv_end_forget₂-naturality r)))))
+  unfolding DistribSMul.to_add_monoid_hom LinearMap.smul_right LinearMap.to_add_monoid_hom
+      LinearMap.to_span_singleton
+  ring_equiv_end_forget₂-right_inv = in_all λ φ. in_eq (End.ext (
+        ObjectProperty.hom_ext (additive_functor ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌜ AddCommGrpCat {ℓ} ⌝) (
+          NatTrans.ext' (
+            fun_ext λ M. AddCommGrpCat.hom_ext (
+              AddMonoidHom.ext λ x.
+                let w =
+                  CategoryTheory.congr_fun ⦃cFC = AddCommGrpCat.hom_coded⦄
+                    ⦃cCC = AddCommGrpCat.carrier_coded⦄ ⦃flFC = _⦄
+                    ⦃conCFC = AddCommGrpCat.concrete_category {ℓ}⦄
+                    (NatTrans.naturality (⇓ (⇓ φ.as_hom).hom)
+                      (↟ (LinearMap.to_span_singleton R (↥ᴹ M) (⇓ x))))
+                    (⇑ (⇑ 𝟙)) in
+                unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe ModuleCat-carrier in
+                sym w
+                ∙ (simp (
+                    one-smul R ⦃cM = cR⦄ ⦃cα = ModuleCat.carrier-coded {s = M}⦄
+                      ⦃actMα = (ModuleCat-is_module ⦃rR = rR⦄ M).to_mul_action⦄ x)))))))
 
-  pub subobject_module-left_inv {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (M : ModuleCat {ℓ, κ} R) (N : Submodule R (↥ᴹ M))
-      → LinearMap.range (Hom.hom (⇓ (Subobject.arrow (
-          Subobject.mk
-            (subobject_module-cast_subtype (↟ (Submodule.subtype N)))
-            ⦃monof = unfold ModuleCat-carrier in mono_as_hom'_subtype ⦃cR = cR⦄ {X = M} N⦄))))
-        ≐ N
-  unfolding Iso.to_linear_equiv LinearEquiv.of_linear_map
-  subobject_module-left_inv M N =
-      let s = Submodule.subtype N in
-      let f = subobject_module-cast_subtype (↟ s) in
-      let i = Subobject.underlying_iso f ⦃monof = _⦄ in
-      let g = Subobject.arrow (Subobject.mk f ⦃monof = _⦄) in
-      let e₁ =
-        sym (LinearEquiv.range-comp (Iso.to_linear_equiv (Iso.symm i)) (Hom.hom (⇓ g)))
-        ∙ ap LinearMap.range (
-            sym (hom-comp i.inv g)
-            ∙ ap (λ k. Hom.hom (⇓ k)) (Subobject.underlying_iso-arrow f ⦃monof = _⦄)) in
-      let h₂ : LinearMap.range s ≡ N = Submodule.range-subtype N in
-      let e₂ : LinearMap.range (Hom.hom (⇓ f)) ≡ N = unfold subobject_module-cast_subtype in h₂ in
-      in_eq (e₁ ∙ e₂)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    mod _ {κ} (M : ModuleCat {ℓ, κ} R) where
-      pub subobject_module-map-rel_iff'-left_inv :
-          LeftInverse
-            (λ (S : Subobject (module_category R) M).
-              LinearMap.range (Hom.hom (⇓ (Subobject.arrow S))))
-            λ N.
-              Subobject.mk
-                (subobject_module-cast_subtype (↟ (Submodule.subtype N)))
-                ⦃monof = unfold ModuleCat-carrier in mono_as_hom'_subtype ⦃cR = cR⦄ {X = M} N⦄
-      subobject_module-map-rel_iff'-left_inv = in_all (subobject_module-left_inv M)
-
-      pub subobject_module-map-rel_iff'-right_inv :
-          RightInverse
-            (λ (S : Subobject (module_category R) M).
-              LinearMap.range (Hom.hom (⇓ (Subobject.arrow S))))
-            λ N.
-              Subobject.mk
-                (subobject_module-cast_subtype (↟ (Submodule.subtype N)))
-                ⦃monof = unfold ModuleCat-carrier in mono_as_hom'_subtype ⦃cR = cR⦄ {X = M} N⦄
-      subobject_module-map-rel_iff'-right_inv = in_all λ S.
-          let 𝒞 = module_category R in
-          let F = Subobject.arrow S in
-          let N : ModuleCat R = (Subobject.underlying 𝒞 {X = M}).obj S in
-          let f : ↥ᴹ N →ₗ⟨ R ⟩ ↥ᴹ M = Hom.hom (⇓ F) in
-          let p = LinearMap.range f in
-          let P = of R (↥ p) in
-          let s = Submodule.subtype p in
-          let g = LinearMap.cod_restrict p f (LinearMap.mem-range_self f) in
-          let e = LinearEquiv.of_bijective {σ₂₁ = RingHom.id R} g (
-            Bijective.fold
-              (Injective.fold λ a b h.
-                  Injective.unfold (LinearMap.ker-eq-bot.0 (ker-eq-bot_of_Mono F)) a b
-                    unfold DFunLike.coe LinearMap.cod_restrict in ap (λ z. z.0) h,
-                Surjective.fold λ y. obtain (LinearMap.mem-range.0 y.1) λ x hx.
-                  ∣ (x, Subtype.ext unfold DFunLike.coe LinearMap.cod_restrict in hx) ∣₁)) in
-          let l = e.to_linear_map in
-          let i = LinearEquiv.to_module_iso ⦃cR = cR⦄ e in
-          let c : P ⟶⟨ 𝒞 ⟩ M = subobject_module-cast_subtype (↟ s) in
-          let L = LinearMap.cast_to_module_cat_of l in
-          let h : Hom.hom (⇓ (i.hom ≫ c)) ≡ Hom.hom (⇓ c) ∘ₗ L =
-            hom-comp ⦃cR = cR⦄ i.hom c
-            ∙ ap (λ φ. Hom.hom (⇓ c) ∘ₗ φ)
-                (ap (λ (ψ : of R (↥ᴹ N) ⟶⟨ 𝒞 ⟩ P). Hom.hom (⇓ ψ))
-                    (LinearEquiv.to_module_iso-hom ⦃cR = cR⦄ e)
-                  ∙ hom-of_hom ⦃cR = cR⦄ l) in
-          let h2 = ap (λ φ. φ ∘ₗ L) (hom-of_hom ⦃cR = cR⦄ s) in
-          let k : s ∘ₗ l ≡ f = LinearMap.ext λ x.
-            LinearMap.comp_apply s l x
-            ∙ fun_ext⁻ (Submodule.coe-subtype p) _
-            ∙ ap (λ y. y.0)
-                (fun_ext⁻ (LinearEquiv.coe-coe e) x
-                  ∙ LinearEquiv.of_bijective_apply {σ₂₁ = RingHom.id R} g x)
-            ∙ LinearMap.cod_restrict_apply p f x in
-          let q : (j : N ≅⟨ 𝒞 ⟩ P) × (j.hom ≫ c ≡ F) =
-            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier
-              subobject_module-cast_subtype in
-            (i, hom_ext ⦃cR = cR⦄ (h ∙ h2 ∙ k)) in
-          in_eq (sym (Subobject.eq-mk_of_comm c ⦃monof = _⦄ q.0 q.1))
-
-      pub subobject_module-map-rel_iff' : (S T : Submodule R (↥ᴹ M))
-          → ⟦ Equiv.mk
-                  (λ (N : Submodule R (↥ᴹ M)).
-                    Subobject.mk
-                      (subobject_module-cast_subtype (↟ (Submodule.subtype N)))
-                      ⦃monof = _⦄)
-                  (λ S. LinearMap.range (Hom.hom (⇓ (Subobject.arrow S))))
-                  subobject_module-map-rel_iff'-left_inv subobject_module-map-rel_iff'-right_inv ⟧
-                S
-              ≤ ⟦ Equiv.mk
-                    (λ (N : Submodule R (↥ᴹ M)).
-                      Subobject.mk
-                        (subobject_module-cast_subtype (↟ (Submodule.subtype N)))
-                        ⦃monof = _⦄)
-                    (λ S. LinearMap.range (Hom.hom (⇓ (Subobject.arrow S))))
-                    subobject_module-map-rel_iff'-left_inv subobject_module-map-rel_iff'-right_inv ⟧
-                  T
-            ↔ S ≤ T
-      unfolding CategoryStruct-comp DFunLike.coe LinearMap.cod_restrict Submodule.inclusion
-          Submodule.subtype
-      subobject_module-map-rel_iff' S T =
-          let a = subobject_module-cast_subtype (↟ (Submodule.subtype S)) in
-          let b = subobject_module-cast_subtype (↟ (Submodule.subtype T)) in
-          let mS : Mono a =
-            unfold ModuleCat-carrier subobject_module-cast_subtype in
-            mono_as_hom'_subtype ⦃cR = cR⦄ S in
-          let mT : Mono b =
-            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier
-              subobject_module-cast_subtype in
-            mono_as_hom'_subtype ⦃cR = cR⦄ T in
-          let rS = Submodule.range-subtype S in
-          let rT = Submodule.range-subtype T in
-          let eS : LinearMap.range (Hom.hom (⇓ a)) ≡ S =
-            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier
-              subobject_module-cast_subtype in
-            rS in
-          let eT : LinearMap.range (Hom.hom (⇓ b)) ≡ T =
-            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier
-              subobject_module-cast_subtype in
-            rT in
-          (λ h.
-              let c = Subobject.of_mk_le_mk a b ⦃monof = mS⦄ ⦃monog = mT⦄ h in
-              let e =
-                sym (hom-comp c b)
-                ∙ ap (λ x. Hom.hom (⇓ x))
-                    (Subobject.of_mk_le_mk-comp ⦃monof = mS⦄ ⦃monog = mT⦄ h) in
-              let k = LinearMap.range-comp-le-range (Hom.hom (⇓ c)) (Hom.hom (⇓ b)) in
-              subst (λ (y : Submodule R (↥ᴹ M)). S ≤ y) eT
-                (subst (λ (x : Submodule R (↥ᴹ M)). x ≤ LinearMap.range (Hom.hom (⇓ b)))
-                  (ap LinearMap.range e ∙ eS) k),
-            λ h.
-              Subobject.mk-le-mk_of_comm ⦃monof₁ = mS⦄ ⦃monof₂ = mT⦄ (↟ (Submodule.inclusion h))
-                unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier
-                    subobject_module-cast_subtype in
-                  refl)
-
-      pub subobject_module-monof :
-          (N : Submodule R (↥ᴹ M)) → Mono (subobject_module-cast_subtype (↟ (Submodule.subtype N)))
-      subobject_module-monof N =
-          unfold ModuleCat-carrier in mono_as_hom'_subtype ⦃cR = cR⦄ ⦃rR = rR⦄ {X = M} N
-
-      -- The categorical subobjects of a module `M` are in one-to-one correspondence with its
-      -- submodules.
-      unfoldable pub subobject_module : Subobject (module_category R) M ≃o Submodule R (↥ᴹ M)
-      subobject_module = OrderIso.symm (record {
-        to_equiv =
-            Equiv.mk
-              (λ N.
-                Subobject.mk (subobject_module-cast_subtype (↟ Submodule.subtype N))
-                  ⦃monof = subobject_module-monof N⦄)
-              (λ S. LinearMap.range (Hom.hom (⇓ (Subobject.arrow S))))
-              (in_all (subobject_module-left_inv M)) subobject_module-map-rel_iff'-right_inv;
-        map_rel_iff'' = subobject_module-map-rel_iff';
-      })
-
-    instance pub well_powered_module_cat {κ} : WellPowered {ℓ ⊔ (κ + 1), κ, κ} (module_category R)
-    well_powered_module_cat =
-        WellPowered.mk λ M.
-          Small.mk (in_ex ⟨ Submodule R (↥ᴹ M) ⟩ (Nonempty.intro (subobject_module M).to_equiv))
-
-  unfoldable abbrev pub to_kernel_subobject-cast {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : ModuleCat {ℓ, κ} α}
-      {c : a ⟶⟨ module_category α ⟩ b}
-      (x : let instance i = HasKernels-ModuleCat {ℓ, κ} {R = α} in
-        ↥ᴹ (of α (↥ (LinearMap.ker (Hom.hom (⇓ c)))))
-        →ₗ⟨ α ⟩ ↥ᴹ ((Subobject.underlying (module_category {ℓ, κ} α)).obj (kernel_subobject c)))
-      → let instance i = HasKernels-ModuleCat {ℓ, κ} {R = α} in
-        ↥ (LinearMap.ker (Hom.hom (⇓ c)))
-        →ₗ⟨ α ⟩ ↥ᴹ ((Subobject.underlying (module_category {ℓ, κ} α)).obj (kernel_subobject c))
-  unfolding ModuleCat-carrier
-  to_kernel_subobject-cast x = x
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    mod _ {κ} {M N : ModuleCat {ℓ, κ} R} {f : M ⟶⟨ module_category R ⟩ N} where
-      -- Bundle an element `m : M` such that `f m ≡ 𝟘` as a term of `kernel_subobject f`.
-      unfoldable pub to_kernel_subobject :
-          let instance i = HasKernels-ModuleCat {ℓ, κ} {R = R} in
-          ↥ (LinearMap.ker (Hom.hom (⇓ f)))
-          →ₗ⟨ R ⟩ ↥ᴹ ((Subobject.underlying (module_category {ℓ, κ} R)).obj (kernel_subobject f))
-      to_kernel_subobject =
-          let instance irR = HasKernels-ModuleCat {ℓ, κ} {R = R} in
-          to_kernel_subobject-cast (Hom.hom (⇓ (kernel_subobject_iso f ≪≫ Kernel-Iso-ker f).inv))
-
-      pub to_kernel_subobject-arrow : (x : ↥ (LinearMap.ker (Hom.hom (⇓ f))))
-          → let instance i = HasKernels-ModuleCat {ℓ, κ} {R = R} in
-            ⟦ Subobject.arrow (kernel_subobject f) ⟧ (⟦ to_kernel_subobject ⟧ x) ≡ x.0
-      unfolding to_kernel_subobject Submodule.subtype
-      to_kernel_subobject-arrow x =
-          let instance i = HasKernels-ModuleCat {ℓ, κ} {R = R} in
-          let a = (Kernel-Iso-ker f).inv in
-          let b = (kernel_subobject_iso f).inv in
-          let g = Subobject.arrow {X = M} (kernel_subobject f) in
-          let key =
-            Category.assoc a b g
-            ∙ ap (a ≫◌) (kernel_subobject-arrow' f)
-            ∙ Kernel-Iso-ker-inv-kernel-ι f in
-          let e =
-            CategoryTheory.comp_apply ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄
-              ⦃conCFC = concrete_category R⦄ (a ≫ b) g unfold ModuleCat-carrier in x in
-          unfold DFunLike.coe ModuleCat-carrier in grind only (e, key, El-prop)
-
-    -- An extensionality lemma showing that two elements of a cokernel by an image
-    -- are equal if they differ by an element of the image.
-    --
-    -- The application is for homology:
-    -- two elements in homology are equal if they differ by a boundary.
-    pub cokernel-π-image_subobject_ext {κ} :
-        {L M N : ModuleCat {ℓ, κ} R} (f : L ⟶⟨ module_category R ⟩ M) ⦃imagef : HasImage f⦄
-        (g : (Subobject.underlying (module_category R)).obj (image_subobject f)
-          ⟶⟨ module_category R ⟩ N)
-        ⦃cokg : HasCokernel g⦄ {x y : ↥ᴹ N} (l : ↥ᴹ L)
-        (w : x ≡ y + ⟦ g ⟧ (⟦ factor_thru_image_subobject f ⟧ l))
-        → ⟦ cokernel-π g ⟧ x ≡ ⟦ cokernel-π g ⟧ y
-    unfolding DFunLike.coe
-    cokernel-π-image_subobject_ext {N} f g l w = rw w (
-        simp (map-add {M = ↥ᴹ N} {N = ↥ᴹ (cokernel g)} {F = ↥ᴹ N →ₗ⟨ R ⟩ ↥ᴹ (cokernel g)} _,
-          cokernel-condition_apply _ ⦃cF = hom_coded⦄ ⦃c_carrier = carrier_coded⦄ ⦃g = _⦄
-            ⦃conCF = concrete_category {ℓ, κ} R⦄ _,
-          add-zero {M = ↥ᴹ (cokernel g)} _))
-
-pub from ModuleCat use well_powered_module_cat as ModuleCat-well_powered_module_cat
-
--- ── rulesets
-pub ruleset simps = (ModuleCat.to_kernel_subobject-arrow)
+  -- An ingredient of Tannaka duality for rings:
+  -- A ring `R` is equivalent to
+  -- the endomorphisms of the additive forgetful functor `Module R ⥤ AddCommGroup`.
+  unfoldable pub ring_equiv_end_forget₂ :
+      R ≃+* End
+        ((FullSubcategoryᶜ
+          (⌜ ModuleCat R ⌝ ⥤ᶜ ⌜ AddCommGrpCat ⌝)
+          (additive_functor ⌜ ModuleCat R ⌝ ⌜ AddCommGrpCat {ℓ} ⌝)) ˢᵗ)
+        (AdditiveFunctor.of forget₂⟨ ModuleCat.has_forget_to_add_comm_group R ⟩)
+  ring_equiv_end_forget₂ = record {
+    to_equiv =
+        Equiv.mk
+          (λ r. End.of (ObjectProperty.hom_mk (⇑ (record {
+            app = λ M. AddCommGrpCat.of_hom (DistribSMul.to_add_monoid_hom (↥ᴹ M) r);
+            naturality' = enc (ring_equiv_end_forget₂-naturality r);
+          }))))
+          (λ φ. ⇓ (⇓ (⟦ (⇓ (⇓ φ.as_hom).hom).app (ModuleCat.of R R) ⟧ (⇑ (⇑ 𝟙)))))
+          (in_all ring_equiv_end_forget₂-left_inv) ring_equiv_end_forget₂-right_inv;
+    map_mul'' = ring_equiv_end_forget₂-map-mul';
+    map_add'' = ring_equiv_end_forget₂-map-add';
+  }

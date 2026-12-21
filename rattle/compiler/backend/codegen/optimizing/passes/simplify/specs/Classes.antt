@@ -1,19 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the choice of classes keeps.
+-- A havoc that takes the bytes which a later store of its word writes over.
 from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Func
-from Rattle.simplify.specs.Kept use with_classes
-from native.List use get_or, length
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use line_of
+from Rattle.mid.types use Addr, Func, Reg-Type as Reg
+from Rattle.simplify.specs.Bounds.Marks use row_at
+from Rattle.simplify.specs.Merging use Drops, RowOf
+from Rattle.walk_theory.specs.Filled use Holds
+from native.List use get_or
 from std.List use List
 from std.Path use ◌≡◌
 
--- each of the first n words has its parent among them
-abbrev pub Tied : ℕ → List ℕ → Type 0
-Tied n parents = (r : ℕ) → r < n → get_or parents r 0 < n
+-- the rows between the two leave the bytes, their address and the register as they are
+abbrev pub Between : Func → (row store : ℕ) → Width → Addr → Reg → Type 0
+Between f row store w a d = (k : ℕ) → row < k → k < store → Holds w a d (line_of f (row_at f k))
 
--- only the classes changed
-abbrev pub Reclassed : Func → Func → Type 0
-Reclassed f f' = (f' ≡ with_classes f f'.classes f.nregs) × (length f'.classes ≡ REGS)
+-- the table names the block for each of its rows
+abbrev pub Owns : Func → List ℕ → ℕ → Type 0
+Owns f owners b = (row : ℕ) → RowOf f b row → get_or owners row 0 ≡ b
+
+-- only rows have changed
+abbrev pub Fills : Func → Func → Type 0
+Fills f g = Drops f g × (g.cases ≡ f.cases)

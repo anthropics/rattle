@@ -1,388 +1,553 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading a slice's length.
-mod Lengths {𝓁} where
+-- Reborrowing a `&mut [T]` that is used again later.
+mod Lent {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
-from RattleChecker.Goals {𝓁} use LengthGoals, Models, StepGoals, model_of, seen_where
+from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
+from RattleAssertions.Quantifiers use truth
+from RattleChecker.Goals {𝓁} use
+    Exists, Models, SliceGoals, model_of, put_along, seen_where, with_model, with_value
 from RattleChecker.Invariant {𝓁} use
     Always, Around, Holds, IsSound, Safe, World, ahead, context_of, site_for
 from RattleChecker.Lowering {𝓁} use
-    Location, at_place, held_in, length_code, place_of, seen_location, step_code, word_at
+    Location, at_place, place_of, seen_location, seen_slice_code, slice_code, word_at
 from RattleChecker.Meaning {𝓁} use
-    Laws, Scene, concrete_for, lifetime_of, lifetimes_of, name_of, referent_in
+    Laws, Scene, SliceLaws, concrete_for, lifetime_of, lifetimes_of, meaning_of, name_of,
+    referent_in
 from RattleChecker.Places {𝓁} use
-    accessed, has_elements, is_memory, is_present, marking, root_spot, spot_of
-from RattleChecker.Places.Outlines {𝓁} use at_pointer, in_value
-from RattleChecker.Proofs.Access {𝓁} use after_path, pushing
-from RattleChecker.Proofs.Invariant {𝓁} use standing, this_local
-from RattleChecker.Proofs.Paths {𝓁} use At, IsAt, Narrows, extracting, is_passable
+    accessed, binding_of, forgetting, is_memory, is_present, may_take_words, root_spot, spot_of
+from RattleChecker.Proofs.Access {𝓁} use after_path, defining, models_after, sets_now
+from RattleChecker.Proofs.Invariant {𝓁} use
+    holds_forgetting, holds_kept, keeps_spare, other_local, standing, this_local
+from RattleChecker.Proofs.Paths {𝓁} use At, is_passable, leaving
+from RattleChecker.Proofs.Paths.Ghosts {𝓁} use glimpsing
 from RattleChecker.Proofs.Paths.Visits {𝓁} use left_with, visiting
-from RattleChecker.Proofs.Paths.Words {𝓁} use into_field, thin_skeleton
-from RattleChecker.Proofs.Planting {𝓁} use Bare, slice_bare
-from RattleChecker.Proofs.Regions {𝓁} use slice_law, within_means
-from RattleChecker.Proofs.Steps.Moves {𝓁} use erased
-from RattleChecker.Proofs.Steps.Scalars {𝓁} use defining_scalar, scalar_local
+from RattleChecker.Proofs.Paths.Words {𝓁} use
+    fetching_words, into_field, same_place, thin_skeleton, to_thin, with_words
+from RattleChecker.Proofs.Planting {𝓁} use Bare
+from RattleChecker.Proofs.Regions {𝓁} use
+    address_local, alive_means, count_local, scheme_name_is, slice_law, subtype_means, within_means
+from RattleChecker.Proofs.Steps.Moves {𝓁} use erased, loan_ends
 from RattleChecker.Proofs.Steps.Shared {𝓁} use looking_over, seen_lifetime, sight_of, world_after
-from RattleChecker.Proofs.Steps.Slices {𝓁} use knowing_type, name_as_slice
-from RattleChecker.Proofs.Steps.Slices.InEach {𝓁} use mends_array
-from RattleChecker.Proofs.Steps.Slices.Indexing {𝓁} use gives_slice, seen_elements
+from RattleChecker.Proofs.Steps.Slices {𝓁} use building, name_as_slice, slice_name
+from RattleChecker.Proofs.Tests {𝓁} use kind_is
 from RattleChecker.Rules {𝓁} use
-    argument_rule, behind_slice, define_rule, is_planted, seen_kind, seen_rule
-from RattleChecker.Rules.StepRules {𝓁} use measured_rule
+    behind_slice, define_rule, is_planted, lending_access, seen_kind, seen_rule
+from RattleChecker.Rules.StepRules {𝓁} use releasing_slice
 from RattleChecker.Steps {𝓁} use
-    Measured, Seen, State, Variable, Where, copied_slice, copy_of, lent_slice, read_length,
-    seen_slice
-from RattleChecker.Tables {𝓁} use
-    Kind, Region, entered_region, holds_value, is_the_scalar, referent_kind
-from RattleChecker.Tests use Passes, nth, ◌&◌
-from RattleDescriptions.Callable {𝓁} use Regions
+    Field, Seen, State, Variable, Where, behind_shared, follow_slice, lend_slice, read_slice,
+    release_slice
+from RattleChecker.Tables {𝓁} use Kind, entered_region, holds_value, info, is_subtype, referent_kind
+from RattleChecker.Tests use Passes, nth
+from RattleContracts.Proofs.Slices {𝓁} use ref_slice_copies
 from RattleLanguage.Options use bind
 use RattleLanguage.Syntax as Mir
 from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, Ref
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Formula.Forms {𝓁} use fplace
+from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name, Subtype
-from RattleOwnership.Observations.Observing use observed
 from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use mut, mut_name, mut_now, scalar_model
+from RattleOwnership.References use as_long_as, mut, mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use HasLength, RefSlice, fshared_slice
-from RattleOwnership.Values use field_pointer, pointer_of, slice_length, slice_start
+from RattleOwnership.Slice {𝓁} use Array, HasLength, RefSlice
+from RattleOwnership.Values use field_pointer, non_null_type, pointer_of, slice_length, slice_start
 from RattleSep.Statements.Control {𝓁} use
     Position, Stack, about, before_body, settled, to_go_on, to_run
 from RattleSep.Statements.Scalars use usize_type
-from RattleSep.Statements.Steps {𝓁} use assigning
-from RattleSep.Statements.Symbolic use Assigned, field_type, local_type, local_value, place_in
+from RattleSep.Statements.Symbolic use Assigned
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
-from RattleTypes.Lifetime use ⊑_refl
+from RattleSpecs.Proofs.SepAssertion {𝓁} use ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use Plain, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Shared {𝓁} use readable
+from RattleTypes.Lifetime use ⊑_meet
 from RattleTypes.Name {𝓁} use sub_refl
-from RattleTypes.Observing use observed_both, observed_mono
-from RattleTypes.Slice {𝓁} use HasSlices
-from RattleTypes.Slice.References {𝓁} use ref_slice_out
+from RattleTypes.Slice.Arrays {𝓁} use array_facts
+from RattleTypes.Slice.Lengths {𝓁} use is_as_long
+from RattleTypes.Slice.References {𝓁} use sub_ref_slice
 from RattleTyping.Context {𝓁} use
-    Context, Derivation, Typing, Variables, going_on, held_by, with_operand
-from RattleTyping.Cursor {𝓁} use Reached, Route, through, to_read
-from RattleTyping.Facts use with_fact
-from RattleTyping.Holders.Arrays {𝓁} use element_pointer, no_shell, of_a_slice, stored_value
+    Context, Derivation, Past, Variables, all_alive, held_by, with_operand
+from RattleTyping.Cursor {𝓁} use Reached, Route, to_change
+from RattleTyping.Holders.Arrays {𝓁} use of_a_slice
 from RattleTyping.Holders.Data {𝓁} use has_plain_variants
-from RattleTyping.Holders.Mending {𝓁} use shows_length
 from RattleTyping.Loans {𝓁} use
-    Loans, behind, below, in_variant, on_contents, on_referent, with_variant
-from RattleTyping.Rules.Control {𝓁} use typing_operand
-from RattleTyping.Rules.Elements {𝓁} use index_model
-from RattleTyping.Rules.Elements.Indices {𝓁} use by_mending
-from RattleTyping.Rules.Operators {𝓁} use sort_for
-from RattleTyping.Rules.Places {𝓁} use in_referent, leave, part_lens
-from RattleTyping.Rules.Shared {𝓁} use Looking
+    EndsBy, Key, Loans, a_break, a_guard, a_move, any_of, behind, below, has, in_variant, marks,
+    moved_out, with_below, with_variant
+from RattleTyping.Rules.Accesses {𝓁} use by_release
+from RattleTyping.Rules.Lending {𝓁} use lend_marked, sharing as sharing_here
+from RattleTyping.Rules.Places {𝓁} use in_referent, leave
+from RattleTyping.Rules.Shared {𝓁} use Looking, Sight
 from RattleTyping.Rules.Slices {𝓁} use
-    HasWords, LoadsWords, as_words, in_slice, is_words, load_slice, load_word, no_more_words,
-    word_of
-from RattleTyping.Rules.Stated {𝓁} use by_coerce_to
-from RattleTyping.Rules.Variables {𝓁} use by_assign, by_constant
-from RattleTyping.Scalars {𝓁} use sort_ty
-from RattleTyping.Skeleton {𝓁} use Shape, array_shape, holder_of
-from RattleTyping.Values {𝓁} use Later, ends_as
+    HasWords, LoadsWords, as_mut_slice, as_ref_slice, as_words, load_word, no_more_words,
+    same_slice, shared_mut_slice, shared_words, word_of
+from RattleTyping.Rules.Variables {𝓁} use by_assign
+from RattleTyping.Skeleton {𝓁} use Shape, array_shape, local_mut
+from RattleTyping.Values {𝓁} use Later
 from native.List use get_elem?
-from std.Bool use Bool, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
-from std.Logic use Lift
 from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+
+pub lending_has_code : (is_mut : Bool) (key : Key) → (lending_access is_mut key).has_code ≡ true
+lending_has_code true _ = refl
+lending_has_code false _ = refl
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  abbrev Counts : ℕ → Later → Ends → Type 𝓁
-  Counts count v π = Lift {0, 𝓁} (HasLength count (v π))
+  mod _ {Z : Scene} (laws : Laws Z) where
+    abbrev pub thin_name : (is_mut : Bool) → Lifetime → Name → Name
+    thin_name is_mut α T = cond is_mut (Mut α T) (Ref α T)
 
-  mod _ (Γ : Context) (slices : HasSlices) (α : Lifetime) (T : Name) (v : Later) where
-    counted : (count : ℕ) (p : Pointer) (m : Model)
-        → mean (fshared_slice T α p count m) ∗ observed Γ.Facts ∗ ends_as v (λ _. m)
-          ⊢ observed λ π. Γ.Facts π × Counts count v π
-    counted count p m = by do
-      from [ "value", "facts", "same" ]
-      is_slice ← obtain "value" itself
-      have [ "same" ] [ "same" ] (
-          observed_mono {Q = Counts count v}
-            λ π (e : v π ≡ m). record { lower = subst (HasLength count) (sym e) is_slice.0 })
-      exact [ "facts", "same" ] (observed_both Γ.Facts (Counts count v))
+    abbrev pub lent_model : (is_mut : Bool) (ε : ℕ) → Later → Later
+    lent_model is_mut ε v π = cond is_mut (mut ε (mut_now (v π))) (mut_now (v π))
 
-    counting_slice : {X : Typing} {g : Assigned × Position} (c : Concrete) (r : Value)
-        → Derivation X (with_fact (Counts (slice_length r) v) Γ) g
-        → Derivation X (with_operand (RefSlice c α T) r v Γ) g
-    counting_slice c r next = record {
-      it = λ ended. do
-        have [ "operands" ] [ "value", "operands" ] itself
-        m ← obtain "value" itself
-        have [ "value" ] [ "value", "same" ] (mono (ref_slice_out ⦃A = slices⦄ c α T m r) itself)
-        have [ "value", "facts", "same" ] [ "facts" ]
-            (counted (slice_length r) (pointer_of (slice_start r)) m)
-        going_on next ended itself;
-    }
+    abbrev pub left_model : (mark : Model → Model → Model) (is_mut : Bool) (ε : ℕ) → Later → Later
+    left_model mark is_mut ε v π =
+        mut (mut_name (v π)) (cond is_mut (mark (mut_now (v π)) (π ε)) (mut_now (v π)))
 
-  mod _ {Z : Scene} (laws : Laws Z) (around : Around) (x : Variable) (it : Kind)
-      (Next : Ends → Models → Type 𝓁) (rest : Mir.Body) (stack : Stack)
-      (is_its : Passes
-        (is_the_scalar Z.tables it.type Mir.usize & holds_value Z.tables x it.type)) where
-    abbrev with_length : Value → Assigned → Assigned
-    with_length r A = (x, (usize_type, word_of true r)) ∷ A
+    -- The cursor is at a reference. It lends all that the reference points to, and leaves.
+    pub lending_referent :
+        (is_mut : Bool) (Γ : Context) (route : Route) (g : Assigned × Position) (ϝ κ α : Lifetime)
+        (outlives : ϝ ⊑ κ) (T : Name) (referent : Shape ϝ T) (r : Value) (K : Loans) (v : Later)
+        (key : Key) (mark : Model → Model → Model) (Is : Model → Type 0)
+        → ((m : Model) → mean (fplace T m (pointer_of r)) ⊢ truth (Is m))
+        → ((old last : Model) → Is old → Is last → mark old last ≡ last)
+        → let access = lending_access is_mut key in
+          let after = with_below behind (access.change (below behind K)) K in
+          Passes (is_present K)
+          → Passes (access.allows (below behind K))
+          → (has a_guard (marks K)
+              || not (any_of true [ a_move, a_break ] (access.change (below behind K))))
+            ≡ true
+          → route.may_leave after ≡ true
+          → all_alive Γ ⊑ ϝ
+          → all_alive Γ ⊑ α
+          → α ⊑ meet route.behind κ
+          → EndsBy Γ.live key α
+          → ((ε : ℕ)
+              → Derivation Z.typing
+                  (with_operand
+                    (thin_name is_mut α T)
+                    (ptr (pointer_of r))
+                    (lent_model is_mut ε v)
+                    (record Γ { variables = route.variables after (left_model mark is_mut ε v) }))
+                  g)
+          → Reached Z.typing Γ access.purpose route
+              (held_by ((local_mut κ outlives referent).skeleton r) K v)
+              g
+    lending_referent true Γ route g ϝ κ α outlives T referent r K v key mark Is tells fixes present
+          free parks leaves in_use _ shorter ends next =
+        do
+          let h = held_by ((local_mut κ outlives referent).skeleton r) K v
+          in_referent {h = h} (is_passable h present) (⊑_trans in_use outlives)
+          ε ←
+              lend_marked {L = below behind K} {H = referent.skeleton (pointer_of r)} mark Is tells
+                fixes key α free in_use shorter ends
+          leave λ i. parks i && leaves i
+          next ε
+    lending_referent false Γ route g ϝ κ α outlives T referent r K v key _ _ _ _ present readable
+          parks leaves in_use lasts shorter ends next =
+        do
+          let h = held_by ((local_mut κ outlives referent).skeleton r) K v
+          in_referent {h = h} (is_passable h present) (⊑_trans in_use outlives)
+          _ ←
+              sharing_here {L = below behind K} {H = referent.skeleton (pointer_of r)} key α
+                readable in_use lasts shorter ends
+          leave λ i. parks i && leaves i
+          next 0
 
-    abbrev afterward : Position
-    afterward = settled to_go_on (before_body rest stack)
+    abbrev pub GivesWords :
+        Context → Name → Sight → (old new : Concrete) → Lifetime → Name → Later → Type (𝓁 + 2)
+    GivesWords Γ U it old new α T v =
+        (A : Assigned) (Loaded : Value → Assigned) (first last : Position)
+        → LoadsWords Z.typing.frame old usize_type it.pointer (λ _. A) first Loaded last
+        → ((r : Value)
+            → Derivation Z.typing (with_operand (RefSlice new α T) r v Γ) (Loaded r, last))
+        → Looking Z.typing Γ U it (A, first)
 
-    is_a_count : local_type Z.typing.frame x ≡ some usize_type
-    is_a_count = scalar_local laws x it Mir.usize is_its
-
-    has_count : (c : Concrete)
-        → HasWords Z.typing.frame c usize_type
-        → field_type Z.typing.frame.known c 0 1 ≡ some usize_type
-    has_count c words =
-        ap (λ o. bind o λ (all : List Concrete). get_elem? all 1)
-          ((has_plain_variants Z.typing.frame.known c _ words).1 0)
-
-    loads_length : (A : Assigned) (source : Mir.Place) (c : Concrete) (p : Pointer)
-        → HasWords Z.typing.frame c usize_type
-        → place_in Z.typing.frame A source ≡ some ((c, p), true)
-        → LoadsWords Z.typing.frame c usize_type p
-            (λ _. A)
-            (about (to_run (Mir.assign x (word_at (at_place source) 1))) (before_body rest stack))
-            (λ r. with_length r A)
-            afterward
-    loads_length A source c p words found =
-        let is_word =
-          ap (into_field Z.typing.frame 0 1) found
-          ∙ ap
-              (λ o.
-                bind {B = (Concrete × Pointer) × Bool} o
-                  λ (d : Concrete). some ((d, field_pointer c 0 1 p), true))
-              (has_count c words) in
-        load_word true (λ i _. (is_a_count i, is_word i)) no_more_words
-
-    -- The local has the second word of a slice with these elements.
-    defining_length : (s : State) (W : World) (r : Value) (v : Later)
-        → Holds laws s around W
-        → Always W (λ π all. LengthGoals x (v π) all (Next π))
-        → Safe laws
-            (define_rule Z.tables x it s).after
-            around Next
-            (ahead 31 to_go_on (before_body rest stack))
-        → Derivation Z.typing
-            (with_fact (Counts (slice_length r) v) (context_of Z s around W []))
-            (with_length r W.assigned, afterward)
-    defining_length s W r v holds goal next =
-        let word = word_of true r in
-        let V : World = record W { Facts = λ π. W.Facts π × Counts (slice_length r) v π } in
-        knowing_type laws x (this_local W.assigned x (usize_type, word)) λ typed.
-          (by_constant (sort_ty (sort_for Mir.usize)) word).run (
-            defining_scalar laws s around V x it Mir.usize word (λ _. scalar_model word) Next _
-              holds is_its
-              (λ π facts.
-                goal π facts.0 (scalar_model word) (index_model word typed ∙ sym facts.1.lower.1))
-              next)
-
-    abbrev ReadsLength : Measured → Type (𝓁 + 2)
-    ReadsLength slice =
-        (s : State) (W : World) (n : ℕ)
-        → let its_rule = measured_rule Z.tables slice s in
-          Passes its_rule.test
+    reading_slice :
+        (x : Variable) (it : Kind) (seen : Seen) (count cursor : ℕ) (s : State) (around : Around)
+        (Next : Ends → Models → Type 𝓁) (rest : Mir.Body) (stack : Stack) (n : ℕ) (W : World)
+        (elements : Model → Model) (α : Lifetime) (T : Name)
+        → let old = seen_kind Z.tables s seen in
+          let now = forgetting cursor (seen_rule Z.tables seen s).after in
+          let v : Later = λ π. model_of (seen_where seen) (W.models π) in
+          Passes (seen_rule Z.tables seen s).test
+          → Passes (
+              may_take_words Z.tables now count cursor
+                (at_place (place_of (seen_location Z.tables seen))))
+          → Passes (holds_value Z.tables x it.type)
+          → HasWords Z.typing.frame (concrete_for Z.types old.type) usize_type
+          → SliceLaws Z (info Z.tables it.type) (meaning_of Z.types it.type) false
+          → Subtype (RefSlice (concrete_for Z.types it.type) α T) (name_of Z W.atoms it)
+          → ((variables : Variables) (p : Pointer)
+              → GivesWords
+                  (context_of Z now around (record W { variables = variables }) [])
+                  (name_of Z W.atoms old)
+                  (sight_of laws around W (seen_lifetime laws around W s seen) p v)
+                  (concrete_for Z.types old.type)
+                  (concrete_for Z.types it.type)
+                  α T
+                  λ π. elements (v π))
+          → ((later : ℕ)
+              → Safe laws
+                  (define_rule Z.tables x it now).after
+                  around Next
+                  (ahead later to_go_on (before_body rest stack)))
           → Holds laws s around W
-          → Always W (λ π all. StepGoals Z.claims (read_length x it slice) π all (Next π))
-          → Safe laws (define_rule Z.tables x it its_rule.after).after around Next
-              (ahead 31 to_go_on (before_body rest stack))
+          → Always W (λ π all.
+            Exists
+              (seen_where seen)
+              all
+              (Next π (with_model x (elements (model_of (seen_where seen) all)) all)))
           → Derivation Z.typing (context_of Z s around W []) (W.assigned,
               ahead n to_go_on
-                (before_body (step_code Z.tables (read_length x it slice) rest) stack))
-
-    of_copied : (y : Variable) (own : Kind) → ReadsLength (copied_slice y own)
-    of_copied y own s W n (test, is_slice) holds goal next =
+                (before_body (seen_slice_code Z.tables x it seen count cursor rest) stack))
+    reading_slice x it seen count cursor s around Next rest stack n W elements α T test may_take
+          is_its words law is_subtype gives next holds goal =
+        let (apart, (is_count, (is_address, is_free_local))) = may_take in
         let F = Z.typing.frame in
-        let a = copy_of y in
-        let now = (argument_rule Z.tables a own s).after in
-        let c = concrete_for Z.types own.type in
-        let α = lifetimes_of Z W.atoms own.regions 0 in
-        let T = name_of Z W.atoms (referent_kind Z.tables own) in
-        let v : Later = λ π. W.models π y in
-        let law = slice_law laws false own.type is_slice in
-        let position = settled to_go_on (before_body (length_code x rest (held_in y)) stack) in
-        standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n position
-          refl
-          (pushing laws s around W a own [] position holds test λ r remaining found.
-            let V : World = record W { variables = remaining.variables } in
-            let is_there : local_value W.assigned y ≡ some (c, r) =
-              found ∙ λ i. some (sym (erased laws W.atoms own) i, r) in
-            knowing_type laws y is_there λ typed. do
-              let is_split =
-                  is_there ∙ λ i. some (c, is_words F c usize_type r law.has_words typed i)
-              by_assign (
-                  extracting F W.assigned x y 0 1 c usize_type (as_words c r) is_a_count is_split
-                    (has_count c law.has_words))
-              by_coerce_to (RefSlice c α T) refl (
-                  subst (Subtype (name_of Z W.atoms own)) (name_as_slice laws false W.atoms own law)
-                    (sub_refl _))
-              counting_slice (context_of Z now around V []) law.slices α T v c r
-                  (defining_length now V r v remaining.holds goal next))
-
-    of_seen : (region : Region) (is_mut : Bool) (seen : Seen)
-        → ReadsLength (seen_slice is_mut region seen)
-    of_seen region is_mut seen s W n (test, may_see) holds goal next =
-        let now = (seen_rule Z.tables seen s).after in
-        let own = seen_kind Z.tables s seen in
-        let c = concrete_for Z.types own.type in
-        let law = slice_law laws is_mut own.type may_see.0 in
-        let v = seen_elements laws around W [] s region is_mut seen in
-        let Rest = λ (π : Ends). LengthGoals x (v π) (W.models π) (Next π) in
-        let act = λ (l : Location). length_code x rest (at_place (place_of l)) in
-        let position = settled to_go_on (before_body (act (seen_location Z.tables seen)) stack) in
+        let old = seen_kind Z.tables s seen in
+        let now = forgetting cursor (seen_rule Z.tables seen s).after in
+        let c = concrete_for Z.types old.type in
+        let d = concrete_for Z.types it.type in
+        let source = place_of (seen_location Z.tables seen) in
+        let v : Later = λ π. model_of (seen_where seen) (W.models π) in
+        let Rest = λ (π : Ends). Next π (with_model x (elements (v π)) (W.models π)) in
+        let last = slice_code Z.tables x it cursor count rest in
+        let word = λ (place : Mir.Place) (i : ℕ). Mir.load (Mir.field_of place 0 i) in
+        let act = λ (l : Location).
+          Mir.seq (Mir.assign count (word (place_of l) 1))
+            (Mir.seq (Mir.assign cursor (word (place_of l) 0)) last) in
+        let position =
+          about (to_run (Mir.assign count (word source 1)))
+            (before_body (Mir.seq (Mir.assign cursor (word source 0)) last) stack) in
         looking_over laws around W [] s seen n stack act Rest holds test goal λ later there.
           let V = world_after laws around W there in
-          let Γ = context_of Z now around V [] in
           let A = there.assigned in
           let p = there.pointer in
-          let sight =
-            sight_of laws around W (seen_lifetime laws around W s seen) p
-              (seen_elements laws around W [] s region false seen) in
-          standing (λ here. Looking Z.typing Γ (name_of Z W.atoms own) sight (A, here)) later
-            position refl
-            (gives_slice laws around W [] s region is_mut seen there.variables p may_see A
-              (λ r. with_length r A) position afterward
-              (loads_length A (place_of (seen_location Z.tables seen)) c p law.has_words
-                (there.is_there ∙ λ i. some ((sym (erased laws W.atoms own) i, p), true)))
-              λ r.
-                counting_slice Γ law.slices (lifetime_of Z W.atoms region)
-                  (name_of Z W.atoms (referent_kind Z.tables own)) v c r
-                  (defining_length now V r v there.holds
+          let P = λ (U : Name) (here : Position).
+            Looking Z.typing (context_of Z now around V []) U
+              (sight_of laws around W (seen_lifetime laws around W s seen) p v) (A, here) in
+          let is_word = λ (i : ℕ).
+            ap (into_field F 0 i)
+              (there.is_there ∙ λ j. some ((sym (erased laws W.atoms old) j, p), true))
+            ∙ ap
+                (λ o.
+                  bind {B = (Concrete × Pointer) × Bool}
+                    (bind o λ (all : List Concrete). get_elem? all i)
+                    λ (field : Concrete). some ((field, field_pointer c 0 i p), true))
+                ((has_plain_variants F.known c _ words).1 0) in
+          standing (P (name_of Z W.atoms old)) later position refl (
+            gives V.variables p A (λ r. with_words laws count cursor r A) position
+              (settled to_go_on (before_body last stack))
+              (load_word true (λ i _. (count_local laws now count is_count i, is_word 1 i))
+                (load_word false
+                  (λ i r. ((address_local laws cursor is_address).0 i,
+                    (ap (into_field F 0 0)
+                          (same_place F A count (usize_type, word_of true r) source apart.0)
+                        ∙ is_word 0)
+                      i))
+                  no_more_words))
+              λ r. do
+                let first : Assigned = (count, (usize_type, word_of true r)) ∷ A
+                let second = with_words laws count cursor r A
+                by_assign (
+                    building laws usize_type second x cursor count it.type (word_of false r)
+                      (word_of true r) is_its law.has_words
+                      (this_local first cursor (non_null_type, word_of false r))
+                      (other_local first cursor count (non_null_type, word_of false r) apart.1
+                        ∙ this_local A count (usize_type, word_of true r)))
+                same_slice law.slices {T = T} x refl (this_local second x (d, as_words d r)) refl
+                defining laws now around (record V { assigned = second }) x it (RefSlice d α T)
+                    (as_words d r) (λ π. elements (v π)) _ Next _
+                    (holds_kept laws now around V second
+                      (keeps_spare laws now A first cursor (non_null_type, word_of false r)
+                        (keeps_spare laws now A A count (usize_type, word_of true r) (λ _ _. refl)
+                          is_count.1.1)
+                        is_free_local)
+                      (holds_forgetting laws (seen_rule Z.tables seen s).after around V cursor
+                        there.holds))
+                    is_its is_subtype (sets_now x (d, as_words d r) second)
                     (λ π facts.
                       after_path (W.models π) (seen_where seen).path _ (Rest π) (goal π facts))
-                    next))
+                    (next 31))
 
-    -- The code gets the length, and the cursor goes on to the reference that the slice stands for.
-    fetching_length :
-        (Γ : Context) (route : Route) (ϝ : Lifetime) (type : ℕ) (κ : Regions) (slices : HasSlices)
-        (outlives : ϝ ⊑ κ 0) (element : Shape ϝ (referent_in Z type κ)) (L part : Loans) (v : Later)
-        (A : Assigned)
-        → HasWords Z.typing.frame (concrete_for Z.types type) usize_type
-        → Passes (is_present L)
-        → route.may_leave (with_variant 0 part L) ≡ true
-        → (value : Value) (p : Pointer) (l : Location)
-        → IsAt Z.typing.frame A (concrete_for Z.types type) value p l
-        → ((r : Value) (inner : Route)
-            → route.behind ⊑ inner.behind
-            → Narrows route inner (with_variant 0 part L) part (λ w. w)
-            → Reached Z.typing Γ to_read inner
-                (held_by (thin_skeleton slices (κ 0) outlives element r) (in_variant 0 L) v)
-                (with_length r A, afterward))
-        → Reached Z.typing Γ to_read route
-            (held_by
-              (slice_bare Z ϝ type κ slices outlives element
-                (site_for (is_memory l) p value)).skeleton
-              L v)
-            (A, about (to_run (Mir.assign x (word_at l 1))) (before_body rest stack))
-    fetching_length Γ route ϝ type κ slices outlives element L _ v A words present leaves r _
-          (held_in y) found next =
-        let F = Z.typing.frame in
-        let c = concrete_for Z.types type in
-        let h = held_by (slice_bare Z ϝ type κ slices outlives element (in_value r)).skeleton L v in
-        let onward =
-          next r (through (part_lens no_shell tt L) v route.behind route) ⊑_refl
-            (record { leaves = leaves; variables = λ _. refl }) in
-        (in_slice {h = h} (is_passable h present)).run (record {
-          it = λ ended spot. do
-            typed ← typing_operand (Mir.copy y) found
-            let is_split = found ∙ λ i. some (c, is_words F c usize_type r words typed i)
-            assigning (
-                extracting F A x y 0 1 c usize_type (as_words c r) is_a_count is_split
-                  (has_count c words))
-            onward.it ended spot;
-        })
-    fetching_length Γ route ϝ type κ slices outlives element L _ v A words present leaves _ p
-          (at_place source) found next =
-        let c = concrete_for Z.types type in
-        let h =
-          held_by (slice_bare Z ϝ type κ slices outlives element (at_pointer p)).skeleton L v in
-        load_slice {h = h} usize_type (is_passable h present) words
-          (loads_length A source c p words found)
-          λ r.
-            next r (through (part_lens (stored_value c p) r L) v route.behind route) ⊑_refl
-              (record { leaves = leaves; variables = λ _. refl })
+    pub read_slice_is_sound : (x : Variable) (it : Kind) (seen : Seen) (count cursor : ℕ)
+        → IsSound laws (read_slice x it seen count cursor)
+    read_slice_is_sound x it seen count cursor s around Next rest stack
+          ((test, ((is_slice, is_subtype), may_take)), is_its) next n W =
+        let old = seen_kind Z.tables s seen in
+        let c = concrete_for Z.types old.type in
+        let same : c ≡ concrete_for Z.types it.type = ap (concrete_for Z.types) is_subtype.0 in
+        let law = slice_law laws false old.type is_slice in
+        let α = lifetimes_of Z W.atoms old.regions 0 in
+        let T = name_of Z W.atoms (referent_kind Z.tables old) in
+        let same_name = name_as_slice laws false W.atoms old law in
+        let v : Later = λ π. model_of (seen_where seen) (W.models π) in
+        reading_slice x it seen count cursor s around Next rest stack n W (λ m. m) α T test may_take
+          is_its law.has_words
+          (subst (λ type. SliceLaws Z (info Z.tables type) (meaning_of Z.types type) false)
+            is_subtype.0 law)
+          (subst (λ U. Subtype U (name_of Z W.atoms it)) (same_name ∙ λ i. RefSlice (same i) α T)
+            (subtype_means laws W.atoms old it is_subtype))
+          (λ variables p.
+            let Γ =
+              context_of Z (seen_rule Z.tables seen s).after around
+                (record W { variables = variables }) [] in
+            let its_sight = sight_of laws around W (seen_lifetime laws around W s seen) p v in
+            transport (λ i. GivesWords Γ (sym same_name i) its_sight c (same i) α T v)
+              λ _ _ _ _ loads go_on.
+                shared_words (ref_slice_copies ⦃A = law.slices⦄ c α T) usize_type law.has_words
+                  loads go_on)
+          next
 
-    of_lent : (w : Where) → ReadsLength (lent_slice w)
-    of_lent w s W n (test, is_slice) holds goal next =
-        let inner = marking has_elements (on_contents λ L. L) in
+    pub follow_slice_is_sound :
+        (x : Variable) (it : Kind) (y : Variable) (type : ℕ) (path : List Field) (count cursor : ℕ)
+        → IsSound laws (follow_slice x it y type path count cursor)
+    follow_slice_is_sound x it y type path count cursor s around Next rest stack
+          ((test, ((are_slices, (is_subtype, (lasts, shorter))), may_take)), is_its) next n W =
+        let seen = behind_shared y type path in
+        let old = seen_kind Z.tables s seen in
+        let now = (seen_rule Z.tables seen s).after in
+        let was = slice_law laws true old.type are_slices.0 in
+        let law = slice_law laws false it.type are_slices.1 in
+        let c = concrete_for Z.types old.type in
+        let d = concrete_for Z.types it.type in
+        let region = nth [] it.regions 0 in
+        let α = meet (seen_lifetime laws around W s seen) (lifetimes_of Z W.atoms old.regions 0) in
+        let T = name_of Z W.atoms (referent_kind Z.tables old) in
+        let v : Later = λ π. model_of (seen_where seen) (W.models π) in
+        reading_slice x it seen count cursor s around Next rest stack n W mut_now α T test may_take
+          is_its was.has_words law
+          (transport
+            (λ i. Subtype (RefSlice d α T) (sym (name_as_slice laws false W.atoms it law) i))
+            (sub_ref_slice
+              (⊑_meet
+                (within_means laws W.atoms region (nth [] (binding_of s.variables y).kind.regions 0)
+                  shorter.0)
+                (within_means laws W.atoms region (nth [] old.regions 0) shorter.1))
+              (subtype_means laws W.atoms (referent_kind Z.tables old) (referent_kind Z.tables it)
+                is_subtype)))
+          (λ variables p.
+            let Γ = context_of Z now around (record W { variables = variables }) [] in
+            let its_sight = sight_of laws around W (seen_lifetime laws around W s seen) p v in
+            subst (λ U. GivesWords Γ U its_sight c d α T λ π. mut_now (v π))
+              (sym (name_as_slice laws true W.atoms old was))
+              λ _ _ _ _ loads go_on.
+                shared_mut_slice was.slices d usize_type
+                  (alive_means laws W.atoms now (nth [] old.regions 0) lasts) was.has_words loads
+                  go_on)
+          next
+
+    pub release_slice_is_sound : (w : Where) → IsSound laws (release_slice w)
+    release_slice_is_sound w s around Next rest stack
+          (test, ((no_data, (no_mut, is_mut_slice)), is_entered)) next n W holds goal =
+        let t = spot_of Z.tables s w in
+        let κ = lifetimes_of Z W.atoms t.kind.regions in
+        let v : Later = λ π. model_of w (W.models π) in
+        let IsLast = λ (π : Ends). π (mut_name (v π)) ≡ mut_now (v π) in
+        let Rest = λ (π : Ends). IsLast π → Next π (with_value w (v π) (W.models π)) in
+        let position = ahead n to_go_on (before_body rest stack) in
+        glimpsing laws s W around (releasing_slice Z.tables) w position Rest holds test goal λ it.
+          let there = it.cursor in
+          let (slices, outlives, element, is_planted) =
+            there.follows.1.as_slice no_data no_mut is_mut_slice (
+              ⊑_trans it.is_entered (
+                within_means laws W.atoms (entered_region Z.tables (root_spot Z.tables s w).kind)
+                  (nth [] t.kind.regions 0) is_entered)) in
+          let P = λ (b : Bare it.lifetime).
+            Reached Z.typing (context_of Z s around W []) to_change there.route
+              (held_by b.skeleton it.loans v) (W.assigned, position) in
+          let onward =
+            next n
+              (record W {
+                variables = there.route.variables (with_variant 0 moved_out it.loans) v;
+                models = λ π. with_value w (v π) (W.models π);
+                Facts = λ π. W.Facts π × IsLast π;
+              })
+              (it.holds v)
+              λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts.0) facts.1 in
+          subst P is_planted (
+            to_thin laws _ to_change there.route _ it.lifetime t.kind.type κ slices outlives
+              element.shape it.loans moved_out v
+              (site_for (is_memory t.location) there.pointer there.value)
+              (slice_law laws true t.kind.type is_mut_slice).has_words it.allowed.0 it.leaves
+              λ r _ _ narrows. do
+                let h =
+                    held_by (thin_skeleton slices (κ 0) outlives element.shape r)
+                      (in_variant 0 it.loans) v
+                by_release {h = h} (is_passable h it.allowed.1)
+                leaving narrows onward)
+
+    widening :
+        (is_mut : Bool) (atoms : Key → ℕ) (it : Kind) (Γ : Context) (T : Name) (r : Value)
+        (v : Later) (x : ℕ) (A : Assigned) (position : Position)
+        (law : SliceLaws Z (info Z.tables it.type) (meaning_of Z.types it.type) is_mut)
+        → let c = concrete_for Z.types it.type in
+          let α = lifetimes_of Z atoms it.regions 0 in
+          let g : Assigned × Position = ((x, (c, as_words c r)) ∷ A, position) in
+          all_alive Γ ⊑ α
+          → Plain
+              (Derivation Z.typing
+                (with_operand (slice_name laws is_mut c α T) (as_words c r) v Γ)
+                g)
+              (Derivation Z.typing
+                (with_operand
+                  (thin_name is_mut α (Array T (slice_length r)))
+                  (ptr (pointer_of (slice_start r)))
+                  v Γ)
+                g)
+    widening true _ it _ T r _ x A _ law _ =
+        let c = concrete_for Z.types it.type in
+        as_mut_slice law.slices x T refl (this_local A x (c, as_words c r)) refl
+    widening false atoms it Γ T r v x A position law lasts = record {
+      run = λ next. do
+        let c = concrete_for Z.types it.type
+        let α = lifetimes_of Z atoms it.regions 0
+        as_ref_slice law.slices x T refl (this_local A x (c, as_words c r)) refl lasts
+        next;
+    }
+
+    pub after_lending :
+        (is_mut : Bool) (key : Key) (w : Where) (models : Ends → Models) (ε : ℕ) (π : Ends)
+        (Next : Model → Models → Type 𝓁)
+        → let v : Later = λ ρ. model_of w (models ρ) in
+          let new : Later = λ ρ.
+            put_along
+              (models ρ)
+              w.path
+              (left_model as_long_as is_mut ε v ρ)
+              (models ρ w.variable) in
+          SliceGoals is_mut w π (models π) Next
+          → Next
+              (lent_model is_mut ε v π)
+              (models_after (lending_access is_mut key).purpose w.variable new models π)
+    after_lending true _ _ _ ε _ _ goal = goal ε
+    after_lending false _ _ _ _ _ _ goal = goal
+
+    pub lend_slice_is_sound :
+        (x : Variable) (it : Kind) (is_mut : Bool) (key : Key) (w : Where) (count cursor : ℕ)
+        → IsSound laws (lend_slice x it is_mut key w count cursor)
+    lend_slice_is_sound x it is_mut key w count cursor s around Next rest stack
+          ((test, (may_lend_it, ((is_slice, same_element), may_take))), is_its) next n W holds
+          goal =
+        let ((no_data, (no_mut, is_mut_slice)), (is_entered, (shorter, (lasts, ends)))) =
+          may_lend_it in
+        let (apart, (is_count, (is_address, is_free_local))) = may_take in
+        let inner = lending_access is_mut key in
         let access = behind_slice inner in
         let now = accessed access w s in
         let t = spot_of Z.tables s w in
         let Γ = context_of Z s around W [] in
         let κ = lifetimes_of Z W.atoms t.kind.regions in
         let T = referent_in Z t.kind.type κ in
+        let region = nth [] it.regions 0 in
+        let own = nth [] t.kind.regions 0 in
+        let α = lifetime_of Z W.atoms region in
+        let c = concrete_for Z.types it.type in
+        let law = slice_law laws is_mut it.type is_slice in
         let v : Later = λ π. model_of w (W.models π) in
-        let elements : Later = λ π. mut_now (v π) in
-        let rebuilt : Later = λ π. mut (mut_name (v π)) (elements π) in
-        let Rest = λ (π : Ends). LengthGoals x (elements π) (W.models π) (Next π) in
+        let Then = λ (π : Ends) (m : Model) (after : Models). Next π (with_model x m after) in
+        let Rest = λ (π : Ends). SliceGoals is_mut w π (W.models π) (Then π) in
+        let last = slice_code Z.tables x it cursor count rest in
+        let act = λ (l : Location).
+          Mir.seq (Mir.assign count (word_at l 1))
+            (Mir.seq (Mir.assign cursor (word_at l 0)) last) in
         let position =
-          about (to_run (Mir.assign x (word_at t.location 1))) (before_body rest stack) in
-        let ((no_data, no_mut), (is_mut_slice, is_entered)) = is_slice in
-        visiting laws s around W access refl w [] n stack (length_code x rest) Rest holds test goal
+          about (to_run (Mir.assign count (word_at t.location 1)))
+            (before_body (Mir.seq (Mir.assign cursor (word_at t.location 0)) last) stack) in
+        let is_alive_now = alive_means laws W.atoms s region lasts in
+        let same_name : name_of Z W.atoms it ≡ slice_name laws is_mut c α T =
+          name_as_slice laws is_mut W.atoms it law
+          ∙ ap (slice_name laws is_mut c α) (
+              sym (
+                scheme_name_is laws W.atoms t.kind.regions (info Z.tables t.kind.type).referent
+                ∙ ap (name_of Z W.atoms) (
+                    kind_is (referent_kind Z.tables t.kind) (referent_kind Z.tables it)
+                      same_element))) in
+        visiting laws s around W access (lending_has_code is_mut key) w [] n stack act Rest holds
+          test goal
           λ later visit.
             let there = visit.cursor in
             let ϝ = visit.lifetime in
             let L = visit.loans in
             let K = in_variant 0 L in
-            let M = below behind K in
-            let V = left_with laws s around W visit rebuilt in
             let (present, (is_there, (allowed, parks))) = visit.allowed in
             let (slices, outlives, element, is_planted) =
               there.follows.1.as_slice no_data no_mut is_mut_slice (
                 ⊑_trans visit.is_entered (
                   within_means laws W.atoms (entered_region Z.tables (root_spot Z.tables s w).kind)
-                    (nth [] t.kind.regions 0) is_entered)) in
-            standing (At laws Γ to_read there L v) later position refl (
+                    own is_entered)) in
+            standing (At laws Γ access.purpose there L v) later position refl (
               subst
                 (λ (b : Bare ϝ).
-                  Reached Z.typing Γ to_read there.route (held_by b.skeleton L v)
+                  Reached Z.typing Γ access.purpose there.route (held_by b.skeleton L v)
                     (there.assigned, position))
                 is_planted
-                (fetching_length Γ there.route ϝ t.kind.type κ slices outlives element.shape L
-                  (on_referent inner.change K) v there.assigned
-                  (slice_law laws true t.kind.type is_mut_slice).has_words present visit.leaves
-                  there.value there.pointer t.location there.is_at
-                  λ r _ _ narrows. do
-                    let count = slice_length r
-                    let p = pointer_of (slice_start r)
-                    let h = held_by (thin_skeleton slices (κ 0) outlives element.shape r) K v
-                    let P = λ (all : Variables).
-                        Derivation Z.typing
-                          (with_fact (Counts count elements) (record Γ { variables = all }))
-                          (with_length r there.assigned, afterward)
-                    in_referent {h = h} (is_passable h is_there) (⊑_trans visit.in_use outlives)
-                    by_mending {L = M} {v = elements} ⊥
-                        ((array_shape slices of_a_slice element.shape count).skeleton p)
-                        (inner.change M) (λ all _. Lift {0, 𝓁} (HasLength count all))
-                        (mends_array laws ϝ ⊥ of_a_slice T count p slices element.shape M
-                          (in_variant 0 M) (λ all _. Lift {0, 𝓁} (HasLength count all)) allowed.0
-                          (shows_length ⊥ (in_variant 0 M) allowed.1
-                            (λ q. holder_of (element.shape.skeleton q)) count
-                            (element_pointer of_a_slice T count p)))
-                        λ _ _ impossible. absurd impossible
-                    leave λ i. parks i && narrows.leaves i
-                    subst P (narrows.variables rebuilt) (
-                        defining_length now V r elements (visit.holds rebuilt)
-                          (λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts))
-                          next)))
-
-    of_any : (slice : Measured) → ReadsLength slice
-    of_any (copied_slice y own) = of_copied y own
-    of_any (seen_slice is_mut region seen) = of_seen region is_mut seen
-    of_any (lent_slice w) = of_lent w
-
-  pub length_is_sound : {Z : Scene} (laws : Laws Z) (x : Variable) (it : Kind) (slice : Measured)
-      → IsSound laws (read_length x it slice)
-  length_is_sound laws x it slice s around Next rest stack (test, is_its) next n W holds goal =
-      of_any laws around x it Next rest stack is_its slice s W n test holds goal (next 31)
+                (fetching_words laws Γ access.purpose there.route ϝ t.kind.type κ slices outlives
+                  element.shape L (with_below behind (inner.change (below behind K)) K) v
+                  there.assigned count cursor last stack
+                  (slice_law laws true t.kind.type is_mut_slice).has_words
+                  (count_local laws now count is_count) (address_local laws cursor is_address).0
+                  present visit.leaves there.value there.pointer t.location there.is_at apart.0
+                  λ r route within narrows.
+                    lending_referent is_mut Γ route _ ϝ (κ 0) α outlives (Array T (slice_length r))
+                      (array_shape slices of_a_slice element.shape (slice_length r)) (slice_start r)
+                      K v key as_long_as (HasLength (slice_length r))
+                      (λ m.
+                        array_facts ⦃A = slices⦄ T (slice_length r) m (pointer_of (slice_start r))
+                        ⨾ for_each λ h. give h.0)
+                      (λ now last. is_as_long now last) is_there allowed parks narrows.leaves
+                      visit.in_use is_alive_now
+                      (⊑_meet
+                        (⊑_trans (within_means laws W.atoms region t.behind shorter.0)
+                          (⊑_trans there.behind within))
+                        (within_means laws W.atoms region own shorter.1))
+                      (loan_ends laws W.atoms s key region ends)
+                      λ ε.
+                        let V =
+                          left_with laws s around W visit (left_model as_long_as is_mut ε v) in
+                        let lent = lent_model is_mut ε v in
+                        let first : Assigned =
+                          (count, (usize_type, word_of true r)) ∷ there.assigned in
+                        let second = with_words laws count cursor r there.assigned in
+                        let P = λ (all : Variables).
+                          Past Z.typing
+                            (with_operand (thin_name is_mut α (Array T (slice_length r)))
+                              (ptr (pointer_of (slice_start r))) lent
+                              (record Γ { variables = all }))
+                            second (before_body last stack) in
+                        subst P (narrows.variables (left_model as_long_as is_mut ε v)) do
+                          by_assign (
+                              building laws usize_type second x cursor count it.type
+                                (word_of false r) (word_of true r) is_its law.has_words
+                                (this_local first cursor (non_null_type, word_of false r))
+                                (other_local first cursor count (non_null_type, word_of false r)
+                                    apart.1
+                                  ∙ this_local there.assigned count (usize_type, word_of true r)))
+                          widening is_mut W.atoms it (context_of Z now around V []) T r lent x
+                              second _ law is_alive_now
+                          defining laws now around (record V { assigned = second }) x it
+                              (slice_name laws is_mut c α T) (as_words c r) lent _ Next _
+                              (holds_kept laws now around V second
+                                (keeps_spare laws now there.assigned first cursor
+                                  (non_null_type, word_of false r)
+                                  (keeps_spare laws now there.assigned there.assigned count
+                                    (usize_type, word_of true r) (λ _ _. refl) is_count.1.1)
+                                  is_free_local)
+                                (visit.holds (left_model as_long_as is_mut ε v)))
+                              is_its
+                              (subst (λ U. Subtype U (name_of Z W.atoms it)) same_name (sub_refl _))
+                              (sets_now x (c, as_words c r) second)
+                              (λ π facts.
+                                after_lending is_mut key w W.models ε π (Then π)
+                                  (after_path (W.models π) w.path _ (Rest π) (goal π facts)))
+                              (next 31)))

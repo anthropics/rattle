@@ -1,53 +1,32 @@
-error: this impl applies to some of the same types as `app::impl-Computed-for-u8-THREE`
-  --> numbers.rs:11:9
-   |
-11 |         impl $name for [u8; 3] {}
-   |         ^
-note: in the macro call at numbers.rs:24:1
-   |
-24 | for_lengths!(Computed);
-   | ^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this impl applies to some of the same types as `app::impl-Computed-for-u8-3`
-  --> numbers.rs:25:1
-   |
-25 | impl Computed for [u8; THREE] {}
-   | ^
+// The first type's name gives its impl the key of `Clone` for `C`, which still has no `Clone`.
 
-error: this impl applies to some of the same types as `app::impl-Generic-for-u16-4`
-  --> numbers.rs:28:1
-   |
-28 | impl<const N: usize> Generic for [u16; N] {}
-   | ^
+struct SomknaawpF17BGl;
 
-error: this impl applies to some of the same types as `app::impl-Generic-for-u16-N`
-  --> numbers.rs:29:1
-   |
-29 | impl Generic for [u16; 4] {}
-   | ^
+trait Tr {}
 
-error: this impl applies to some of the same types as `app::impl-Counted-for-Count-THREE`
-  --> numbers.rs:40:1
-   |
-40 | impl Counted for Count<3> {}
-   | ^
+impl Tr for SomknaawpF17BGl {}
 
-error: this impl applies to some of the same types as `app::impl-Counted-for-Count-3`
-  --> numbers.rs:48:1
-   |
-48 | impl Counted for Count<THREE> {}
-   | ^
+struct C;
 
-error: `[u8; 11]` doesn't implement `OtherElement`
-  --> numbers.rs:57:5
-   |
-57 |     other_element::<[u8; 11]>();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+impl Copy for C {}
 
-error: `[u8; N]` doesn't implement `OtherElement`
-  --> numbers.rs:58:5
-   |
-58 |     other_element::<[u8; N]>();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+// Nor does a type that holds its `Clone` lose its id, as it would if that had two impls.
 
-found 8 errors
+trait Kind {
+    type Item;
+}
+
+struct By<T>(T);
+
+impl<T: Clone> Kind for By<T> {
+    type Item = u8;
+}
+
+struct Holds<K: Kind>(K::Item);
+
+fn id() -> core::any::TypeId {
+    core::any::TypeId::of::<Holds<By<C>>>()
+}

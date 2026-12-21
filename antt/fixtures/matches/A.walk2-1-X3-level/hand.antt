@@ -1,17 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, L1, n1, c1
-
-abbrev pub f0·hand : L1 → ℕ
-f0·hand x = L1.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ y'. L1.Below {0} (λ _. ℕ) y' → ℕ)
-   [ n1 ↦ λ H'. zero
-   | c1 A t ↦ λ H'. (elim t as (λ t'. L1.Below {0} (λ _. ℕ) (c1 A t') → ℕ) [ n1 ↦ λ H''. zero | c1 B u ↦ λ H''. suc H''.1.0 ]) H' ] H) x
-
--- the clauses, stated of the hand-written term
-cl-1 : Id ℕ (f0·hand n1) zero
-cl-1 = refl
-cl-2 : (A : Type 0) → Id ℕ (f0·hand (c1 A n1)) zero
-cl-2 A = refl
-cl-3 : (A B : Type 0) (u : L1) → Id ℕ (f0·hand (c1 A (c1 B u))) (suc (f0·hand u))
-cl-3 A B u = refl
+{
+ "functions": [
+  "f0"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "4.5",
+  "5.1 no index",
+  "9.3",
+  "9.4",
+  "9.5 rec_below level",
+  "11.3",
+  "11.4 rec",
+  "11.5 empty reach",
+  "11.7 level not joined with the data type's",
+  "11.8 projection"
+ ],
+ "derivation": "Root x ⊢ ℕ: the one call descends at column 1 with depth two, so rec x, empty reach, no index, P = λ _. ℕ, κ = 0. Beneath y , H: plain split y (Δ₂ = H); in c1 A t plain split t (Δ₁ = A, Δ₂ = H'); the call is H'' .1 .0. No equation, no step of section 7.",
+ "term_by": "a hand"
+}

@@ -1,10 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module HeaderNames: its HEADER ALONE names a member of another module's record. `Point.px` is no row of Base's table, and no
--- declaration here uses `px`. With the field gone from `Point`, or its `pub`, the `use` line is refused and the file stops: so this module
--- must be read again, though none of its declarations read anything that moved.
-from incr.Base use ℕ, one, Point.px
+-- Module HeaderOps: a record with a field that is an OPERATOR, whose fixity the record's body declares. HeaderPasses passes the field on, so the
+-- fixity stands in that module's table, and HeaderPassedTo reads its own text by it.
+from incr.Base use ℕ
 
-abbrev namesNothingOfIt : ℕ
-namesNothingOfIt = one
+pub record Acts : Type 0 where
+  infixl 7 ◌⊛◌
+  pub ◌⊛◌ : ℕ → ℕ
+  pub rest : ℕ

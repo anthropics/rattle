@@ -1,46 +1,21 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A vin or a box may itself be a type, and so may what a vproj or a cap takes apart: the type at which it stands computes to a universe.
+-- vproj of a vin that is bound by a let under a let is its second component.
 
-vinAtOne {u} : Type (u + 1)
-vinAtOne = vin 1 [] (Type (u + 1)) [] [] (Type u)
+axiom A : Type 0
 
-atVinAtOne : Path (Type 6) (vinAtOne {5}) (Type 5)
-atVinAtOne = ⟨_⟩ Type 5
+axiom a : A
 
-vinAtZero {u} : Equiv {u + 2} (Type (u + 1)) (Type (u + 1)) → Type (u + 1)
-vinAtZero = λ e. vin 0 (Type (u + 1)) (Type (u + 1)) e (Type u) (e.0 (Type u))
+axiom b : A
 
-atVinAtZero : (e : Equiv {7} (Type 6) (Type 6)) → Path (Type 6) (vinAtZero {5} e) (Type 5)
-atVinAtZero = λ e. ⟨_⟩ Type 5
+axiom P : A → Type 0
 
-vprojAtOne {u} : Type (u + 1)
-vprojAtOne = vproj 1 [] (Type (u + 1)) [] (Type u)
+axiom e : Equiv {0} A A
 
-atVprojAtOne : Path (Type 6) (vprojAtOne {5}) (Type 5)
-atVprojAtOne = ⟨_⟩ Type 5
+ida : A → A
+ida = λ x. x
 
-vprojAtZero {u} : ((A : Type (u + 2)) → Equiv {u + 2} A A) → Type (u + 1)
-vprojAtZero = λ e. vproj 0 (Type (u + 1)) (Type (u + 1)) (e (Type (u + 1))) (Type u)
-
-atVprojAtZero : (e : (A : Type 7) → Equiv {7} A A) → Path (Type 6) (vprojAtZero {5} e) ((e (Type 6)).0 (Type 5))
-atVprojAtZero = λ e. ⟨_⟩ (e (Type 6)).0 (Type 5)
-
-boxOnTheDiagonal {u} : (j : 𝕀) → Type (u + 1)
-boxOnTheDiagonal = λ (j : 𝕀). box 0 0 (Type (u + 1)) [j = 0 ↦ (z. Type (u + 1)) (Type u)] (Type u)
-
-atBox : (j : 𝕀) → Path (Type 6) (boxOnTheDiagonal {5} j) (Type 5)
-atBox = λ (j : 𝕀). ⟨_⟩ Type 5
-
-boxUnderItsFace {u} : Type (u + 1)
-boxUnderItsFace = box 0 1 (Type (u + 1)) [⊤ ↦ (z. Type (u + 1)) (Type u)] (Type u)
-
-atBoxUnderItsFace : Path (Type 6) (boxUnderItsFace {5}) (Type 5)
-atBoxUnderItsFace = ⟨_⟩ Type 5
-
-capOnTheDiagonal {u} : (j : 𝕀) → Type (u + 1)
-capOnTheDiagonal = λ (j : 𝕀). cap 0 0 (Type (u + 1)) [j = 0 ↦ z. Type (u + 1)] (Type u)
-
-atCap : (j : 𝕀) → Path (Type 6) (capOnTheDiagonal {5} j) (Type 5)
-atCap = λ (j : 𝕀). ⟨_⟩ Type 5
+t : (i : 𝕀) → (let u : V i A A e = (let x : A = a in vin i A A e x (e.0 x)) in P (vproj i A A e u)) →
+  let v : V i A A e = (let x : A = ida a in vin i A A e x (e.0 x)) in P (vproj i A A e v)
+t = λ (i : 𝕀) x. x

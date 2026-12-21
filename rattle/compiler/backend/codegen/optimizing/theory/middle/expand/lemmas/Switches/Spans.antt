@@ -1,125 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Spans of rows: neighboring rows with one target, and what they choose.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.expand_theory.specs.Choosing use
-    OneSpan, Rising, cases_of, else_of, gapless, joins_at, key_at, to_at
-from Rattle.expand_theory.specs.Lemmas.Switches.Cases use cases_step, run, target_found
-from Rattle.ids.types use Label
-from Rattle.mid.specs.Meaning use target
-from Rattle.mid.types use Func, Otherwise
-from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb
+-- A switch as code that picks the block. `In` is what is known of the target's registers at a point
+-- of the code, and each rule takes one step of the tree.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
+from Rattle.expand_theory.specs.Choosing use Picks, chosen
+from Rattle.expand_theory.specs.Expanded use Jumps, as_flow, steps, there
+from Rattle.expand_theory.specs.Lemmas.Copies.Copy use jumps_to
+from Rattle.expand_theory.specs.Lemmas.Rules use Agree-fresh
+from Rattle.mid.specs.Graph use Code, Graph, jump, plain, stuck, switch
+from Rattle.mid.specs.Meaning use Regs, apply, effect, finish, goto, set, state, step, target
+from Rattle.mid.types use Inst
+from Rattle.wide_run.specs.Run use Mem, go, stuck as wide_run-specs-Run-stuck
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Memory use update_other
 from RattleLemmas.Tests use Passes
-from native.Bool use eqb
-from native.Decide use ℕ_discrete
-from native.List use length
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use []
-from std.Option use none, none-ne-some, some, some-injective
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-both_right : (a b : Bool) → Passes (a && b) → Passes b
-both_right true b t = t
-both_right false b t = absurd t
+mod _ (old : ℕ → Bool) (G G' : Graph) (cases : List (ℕ × ℕ)) (o : Option ℕ) (on : ℕ) where
+  abbrev chosen' : Regs → Option ℕ
+  chosen' = chosen old G G' cases o on
 
-both_left : (a b : Bool) → Passes (a && b) → Passes a
-both_left true b t = tt
-both_left false b t = absurd t
+  abbrev Picks' : (Regs → Type 0) → Code → Type 0
+  Picks' = Picks old G G' cases o on
 
-mod _ (o : Func) where
-  joined_to : (ot : Otherwise) (i : ℕ) → Passes (joins_at o ot i) → to_at o (i - 1) ≡ to_at o i
-  joined_to ot i t = eq_of_Passes-eqb (to_at o (i - 1)) (to_at o i) (
-      both_right (gapless ot (key_at o (i - 1)) (key_at o i)) (eqb (to_at o (i - 1)) (to_at o i)) t)
+  -- where each number that is left goes to one block
+  pub picks_jump : (In : Regs → Type 0) (to : ℕ)
+      → ((ρ : Regs) (l : ℕ) → In ρ → chosen' ρ ≡ some l → l ≡ to)
+      → Picks' In ([], jump to)
+  picks_jump In to one area ρ ρ' m l b' agree known picked found =
+      steps _ m (jumps_to G' to b' ρ' area m (rw (← one ρ' l known picked) found))
+        λ z. there (refl, refl, refl, agree, refl)
 
-  joined_key : (g : Label) (i : ℕ)
-      → Passes (joins_at o (Otherwise.Goto g) i)
-      → key_at o (i - 1) + 1 ≡ key_at o i
-  joined_key g i t =
-      let e : key_at o i - key_at o (i - 1) ≡ 1 =
-        eq_of_Passes-eqb (key_at o i - key_at o (i - 1)) 1 (
-          both_left (eqb (key_at o i - key_at o (i - 1)) 1) (eqb (to_at o (i - 1)) (to_at o i))
-            t) in
-      omega
+  -- where no number that is left has a block
+  pub picks_stuck : (In : Regs → Type 0)
+      → ((ρ : Regs) (l : ℕ) → In ρ → chosen' ρ ≡ some l → ⊥)
+      → Picks' In ([], stuck)
+  picks_stuck In none_left area ρ ρ' m l b' agree known picked found =
+      absurd (none_left ρ' l known picked)
 
-  -- each row of a span has the target of the first
-  pub span_to : (ot : Otherwise) (first n k : ℕ)
-      → OneSpan o ot first (first + n)
-      → k < n
-      → to_at o (first + k) ≡ to_at o first
-  span_to ot first n zero span l = let e : first + zero ≡ first = omega in ap (to_at o) e
-  span_to ot first n (suc k) span l =
-      let back : first + suc k - 1 ≡ first + k = omega in
-      sym (rw back at (joined_to ot (first + suc k) (span (first + suc k) omega omega)))
-      ∙ span_to ot first n k span omega
+  -- a line that writes a register of the target's own
+  pub picks_line : (In : Regs → Type 0) (i : Inst) (d : ℕ) (value : Regs → ℕ) (c : Code)
+      → (Passes (old d) → ⊥)
+      → on ≢ d
+      → ((area : ℕ) (ρ : Regs) (m : Mem) → effect area ρ m i ≡ some (set d (value ρ)))
+      → Picks' (λ ρ. (ρ₀ : Regs) × In ρ₀ × (ρ ≡ update ρ₀ d (value ρ₀))) c
+      → Picks' In (plain i ∷ c.0, c.1)
+  unfolding step
+  picks_line In i d value c new other does next area ρ ρ' m l b' agree known picked found =
+      let ρ₁ = update ρ' d (value ρ') in
+      let same : ρ₁ on ≡ ρ' on = update_other ρ' d (value ρ') on other in
+      steps _ m (ap (apply c ρ' area m) (does area ρ' m)) λ z. as_flow (
+        next area ρ ρ₁ m l b' (Agree-fresh old ρ ρ' d (value ρ') new agree) (ρ', known, refl)
+          (rw same picked) found)
 
-  -- in a span with no gaps each key is one more than the last
-  span_key : (g : Label) (first n k : ℕ)
-      → OneSpan o (Otherwise.Goto g) first (first + n)
-      → k < n
-      → key_at o (first + k) ≡ key_at o first + k
-  span_key g first n zero span l = let e : first + zero ≡ first = omega in rw e omega
-  span_key g first n (suc k) span l =
-      let back : first + suc k - 1 ≡ first + k = omega in
-      let next : key_at o (first + k) + 1 ≡ key_at o (first + suc k) =
-        rw back at (joined_key g (first + suc k) (span (first + suc k) omega omega)) in
-      let earlier = span_key g first n k span omega in omega
+  -- a jump table
+  pub picks_table : (In : Regs → Type 0) (index : ℕ) (rows : List (ℕ × ℕ))
+      → ((ρ : Regs) (l : ℕ)
+          → In ρ
+          → chosen' ρ ≡ some l
+          → target rows none (ρ index % 2 ^ 64) ≡ some l)
+      → Picks' In ([], switch index rows none)
+  unfolding step finish
+  picks_table In index rows table area ρ ρ' m l b' agree known picked found =
+      steps _ m
+        (ap (goto G' ρ' area m) (table ρ' l known picked)
+          ∙ ap
+              (λ (o' : Option Code). elim o' [
+                | none ↦ wide_run-specs-Run-stuck
+                | some y ↦ go (λ z. state y ρ' area) m
+              ])
+              found)
+        λ z. there (refl, refl, refl, agree, refl)
 
-  -- rows that all go to t
-  target_to : (first n x l t : ℕ)
-      → first + n ≤ length o.cases
-      → ((k : ℕ) → k < n → to_at o (first + k) ≡ t)
-      → target (cases_of o (run first n)) none x ≡ some l
-      → l ≡ t
-  target_to first zero x l t room all e = absurd (none-ne-some l e)
-  target_to first (suc n) x l t room all e = by (eqb (key_at o first) x) refl (
-      target_to (suc first) n x l t omega
-        λ k b. let same : suc first + k ≡ first + suc k = omega in rw same (all (suc k) omega))
-    where
-      at_first : to_at o first ≡ t
-      at_first = let same : first + zero ≡ first = omega in rw same at (all zero omega)
-
-      by : (v : Bool)
-          → eqb (key_at o first) x ≡ v
-          → (target (cases_of o (run (suc first) n)) none x ≡ some l → l ≡ t)
-          → l ≡ t
-      by true is rest =
-          sym (some-injective _ _ (rw (cases_step o first n omega, is) at e)) ∙ at_first
-      by false is rest = rest (rw (cases_step o first n omega, is) at e)
-
-  pub Rising-le : (first n i j : ℕ)
-      → Rising o (run first n)
-      → first ≤ i
-      → i ≤ j
-      → j < first + n
-      → key_at o i ≤ key_at o j
-  Rising-le first n i j rising far order near = elim (ℕ_discrete i j) [
-    | yes same ↦ rw same omega
-    | no other ↦ let less = rising.1 i j far omega near in omega
-  ]
-
-  -- A number that a span may hold, where gaps do not count, is what the span leads to.
-  abbrev pub InSpan : Otherwise → ℕ → ℕ → ℕ → Type 0
-  InSpan Otherwise.Stuck first n x = Unit {0}
-  InSpan (Otherwise.Goto g) first n x = (key_at o first ≤ x) × (x ≤ key_at o (first + n - 1))
-
-  pub span_leads : (ot : Otherwise) (first n x l : ℕ)
-      → first + n ≤ length o.cases
-      → Rising o (run first n)
-      → 0 < n
-      → OneSpan o ot first (first + n)
-      → InSpan ot first n x
-      → target (cases_of o (run first n)) (else_of ot) x ≡ some l
-      → l ≡ to_at o first
-  span_leads Otherwise.Stuck first n x l room rising some_rows span inside e =
-      target_to first n x l (to_at o first) room (λ k b. span_to Otherwise.Stuck first n k span b) e
-  span_leads (Otherwise.Goto g) first n x l room rising some_rows span inside e =
-      let k = x - key_at o first in
-      let top = span_key g first n (n - 1) span omega in
-      let last : first + (n - 1) ≡ first + n - 1 = omega in
-      let within : k < n = omega (inside.0, inside.1, rw last at top) in
-      let is : key_at o (first + k) ≡ x = omega (span_key g first n k span within, inside.0) in
-      let found =
-        target_found o first n x (first + k) (some g.id) room omega omega is
-          λ j far near same. let less = rising.1 j (first + k) far near omega in omega in
-      some-injective _ _ (sym e ∙ found) ∙ span_to (Otherwise.Goto g) first n k span within
+  -- The tree as a whole, where `cases` lead where the source's do for every number.
+  pub picks_switch : (c : Code) (source : List (ℕ × ℕ))
+      → Passes (old on)
+      → ((v : ℕ) → target source o v ≡ target cases o v)
+      → Picks' (λ ρ. Unit {0}) c
+      → Jumps old G G' (switch on source o) c
+  picks_switch c source known same picks area ρ ρ' m l b b' agree p q q' =
+      picks area ρ ρ' m l b' agree tt (sym (same _) ∙ rw (← agree on known) p) q'

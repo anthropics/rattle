@@ -1,2266 +1,1380 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Jakob von Raumer
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Wide pullbacks
+-- # Zero morphisms and zero objects
 --
--- We define the category `WidePullbackShape`, (resp. `WidePushoutShape`) which is the category
--- obtained from a discrete category of type `J` by adjoining a terminal (resp. initial) element.
--- Limits of this shape are wide pullbacks (pushouts).
--- The convenience method `WidePullbackShape.wide_cospan` (`WidePushoutShape.wide_span`) constructs
--- a functor from this category, hitting the given morphisms.
+-- A category "has zero morphisms" if there is a designated "zero morphism" in each morphism space,
+-- and compositions of zero morphisms with anything give the zero morphism. (Notice this is extra
+-- structure, not merely a property.)
 --
--- We use `WidePullbackShape` to define ordinary pullbacks (pushouts) by using `J = WalkingPair`,
--- which allows easy proofs of some related lemmas.
--- Furthermore, wide pullbacks are used to show the existence of limits in the slice category.
--- Namely, if `C` has wide pullbacks then C/B has limits for any object `B` in `C`.
+-- A category "has a zero object" if it has an object which is both initial and terminal. Having a
+-- zero object provides zero morphisms, as the unique morphisms factoring through the zero object.
 --
--- Classes `HasWidePullbacks` and `HasFiniteWidePullbacks` assert the existence of wide
--- pullbacks and finite wide pullbacks.
+-- ## References
+--
+-- * https://en.wikipedia.org/wiki/Zero_morphism
+-- * [F. Borceux, *Handbook of Categorical Algebra 2*][borceux-vol2]
 
-from mathlib.Base.Codes.Inductive use ind_field, ind_tag, leaf_inj, same_refit, tags_apart, untag
-from mathlib.Base.Std.Lifts use ULift
-from mathlib.Base.Steps use in_all₂
+use mathlib.Aesop.BuiltinRules.Aesop
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Base.Plain use in_all₂
+from mathlib.Base.Std.Equivs use equiv_inv
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct, CategoryStruct-comp, CategoryStruct-id,
-    CategoryStruct-to_quiver, SmallCategory, ulift_category, 𝟙ᶜ, ⌜◌⌝ₛ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶ₛ◌,
-    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    CategoryStruct-to_quiver, Epi, Epi-encodes, Epiᵖ, Mono, Mono-encodes, Monoᵖ, cancel_Epi,
+    cancel_Mono, ⌜◌⌝ₛ, ◌ˢᵗ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.ULift use ULiftHom-coded
-use mathlib.CategoryTheory.Category.ULift.ULiftHom
-use mathlib.CategoryTheory.Category.ULift.ULiftHomULiftCategory
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom_naturality, eq_to_hom_refl, eq_to_iso, eq_to_iso-hom
-from mathlib.CategoryTheory.Equivalence use ◌≌◌
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded, 𝟭, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌≅ᶠ◌
-from mathlib.CategoryTheory.Iso use ◌≅ₛ◌, ◌≅⟨◌⟩◌
+from mathlib.CategoryTheory.Discrete.Basic use Discrete, Discrete-coded, discrete_category
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi, IsSplitMono
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⥤◌
+from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌⟹◌, ◌⥤ᶜ◌
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Iso use IsIso, IsIso-encodes, IsIsoᵖ, Iso-coded, ◌≅⟨◌⟩◌, ◌≪≫◌
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Cones use Cocone, Cone, Cone-coded, Coneᶜ
-use mathlib.CategoryTheory.Limits.Cones.Cone
+from mathlib.CategoryTheory.IsomorphismClasses use IsIsomorphic, IsIsomorphicᵖ
+from mathlib.CategoryTheory.Limits.Cones use Cocone, Cocone-coded, Cone
 from mathlib.CategoryTheory.Limits.HasLimits use
-    HasColimit, HasColimit-encodes, HasColimitsOfShape, HasColimitsOfShape-encodes, HasColimitᵖ,
-    HasLimit, HasLimit-encodes, HasLimitsOfShape, HasLimitsOfShape-encodes, HasLimitᵖ, colimit,
-    colimit-desc, colimit-hom_ext, colimit-is_colimit, colimit-w, colimit-ι, colimit-ι-desc, limit,
-    limit-hom_ext, limit-is_limit, limit-lift, limit-lift-π, limit-w, limit-π
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
-from mathlib.CategoryTheory.Limits.IsLimit use IsLimit, IsLimit-coded
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+    HasColimit, HasColimit-encodes, HasLimit, HasLimit-encodes, colimit-ι-desc, limit-lift-π
+from mathlib.CategoryTheory.Limits.IsLimit use IsColimit, IsLimit
 use mathlib.CategoryTheory.Limits.Shapes as Up
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.CategoryTheory.Opposites use Category-opposite, subsingleton_of_unop, ◌ᵒᵖᶜ
-from mathlib.CategoryTheory.Thin use thin_category
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+    HasBinaryCoproduct, HasBinaryCoproduct-of, HasBinaryProduct, HasBinaryProduct-of, coprod-desc,
+    coprod-inl, coprod-inr, prod-fst, prod-lift, prod-snd, ◌⨯⟨◌⟩◌, ◌⨿⟨◌⟩◌
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair use
+    WalkingPair, WalkingPair-coded
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use HasEqualizers
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+    HasImage, ImageFactorization, MonoFactorization, factor_thru_image, image-eq_fac,
+    image-eq_to_iso, image-fac, image-fac_assoc, image-lift_fac, image-ι, mono_image_ι
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImage
+use mathlib.CategoryTheory.Limits.Shapes.Images.Image
+use mathlib.CategoryTheory.Limits.Shapes.Images.IsImage
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    HasCoproduct, HasCoproduct-of, HasProduct, HasProduct-of, ∏ᶜ⟨◌⟩, ∐⟨◌⟩
+use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
+use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use
+    HasInitial, HasTerminal, initial-hom_ext, terminal-hom_ext, unique_from_initial,
+    unique_to_terminal, ⊤_, ⊥_
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
+    HasZeroObject, HasZeroObject-mono, HasZeroObject-subsingleton_iso, HasZeroObject-unique_from,
+    HasZeroObject-unique_to, HasZeroObject-zero', IsZero, IsZero-encodes, IsZeroᵖ, 𝟘ᶜ
+from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.FullSubcategory use
+    FullSubcategoryᶜ, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded
+from mathlib.CategoryTheory.Opposites use Category-opposite, ◌ᵒᵖᶜ
 from mathlib.Combinatorics.Quiver.Basic use
-    Quiver-Hom, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    Quiver-IsThin-encodes, Quiver-opposite, ◌ᵒᵖᵠ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌⟶q⟨◌⟩◌
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
 use mathlib.Combinatorics.Quiver.Basic.Quiver
 use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Prelude.Decidable
-use mathlib.Core.Prelude.Option
+use mathlib.Core.Grind.Lemmas.Grind
+use mathlib.Core.Prelude.And
 from mathlib.Instances.Parts.Base use basics
 use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Equiv.Prod use subsingleton_prod_self_equiv
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, Enc, H, Mere, Option, PUnit, Prf, U, Unwrap, V⁰, Wrap, ap, dec, enc,
-    encoded, eq_of_heq, in_all, in_eq, in_refl, in_true, is_set, law, mere, no_confusion_of_nat,
-    none, out_eq, out_false, recode, refl, some, subst, subst_refl, sym, Σ_coded, Ω, ⇑, ⇓, ⊤ᵖ, ⊥ᵖ,
-    ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, PEmpty, PUnit, Zero, Zero-coded, ap, ap₂, back, by_em, codes, dec, enc, eq_self, eqv,
+    fun_ext, in_all, in_and, in_eq, in_ex, in_false, in_refl, in_true, law, logic, of_true, out_and,
+    out_eq, out_false, propext, recode, refl, subst, sym, Ω, ↔_mp, ⇑, ⇓, 𝟘, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Decidable, Decidable-coded, DecidableEq, Equiv-equiv_like-coe, Inhabited, Opposite-coded,
-    Subsingleton-encodes, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌≍◌
+    DecidableEq, Equiv-coded, Equiv-equiv_likeˢ⁰, Equiv-equiv_like⁰, EquivLike-to_fun_likeˢˢ⁰,
+    EquivLike-to_fun_likeˢ⁰, PEmpty-coded, Subsingleton, Unique-inhabited, Unique-subsingleton,
+    and_self, classical_eq, default, dite, eq_iff_true_of_Subsingletonᵖ, implies_congr_ctx,
+    infer_instance, ◌ᵒᵖ
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 from std.Equiv use ◌≃◌
-mod Box where
-  pub from mathlib.Base.Exact.Paths.Box use H, path
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+pub mod Epi where
+  pub from mathlib.CategoryTheory.Category.Basic.Epi use intro
 mod Eq where
   pub from mathlib.Base.Primitives.Eq use ndrec
-  unfoldable pub from mathlib.Core.Core.Eq use mpr
+  pub from mathlib.Core.Core.Eq use mp
 mod False where
   pub from mathlib.Base.Lemmas.False use «elim»
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
+
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
   pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Opposites.Functor use left_op
-mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
-mod Id where
-  pub from mathlib.Base.Codes.Inductive.Id use cong
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+      FullyFaithful, FullyFaithful-preimage
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.Functor use IsZero-iff, is_zero
+
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+        map-preimage, map_injective
+
+pub mod HasZeroObject where
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject use
+      from_zero_ext, mk, mono, to_zero_ext, zero_iso_initial, zero_iso_is_initial,
+      zero_iso_is_terminal, zero_iso_terminal
+
+pub mod IsColimit where
+  pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use cocone_point_unique_up_to_iso
+
+pub mod IsInitial where
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial use hom_ext
+
+pub mod IsIso where
+  pub from mathlib.CategoryTheory.Iso.IsIso use hom-inv-id, inv-hom-id, mk
+
+pub mod IsLimit where
+  pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use cone_point_unique_up_to_iso
+
+pub mod IsTerminal where
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use hom_ext
+
+pub mod IsZero where
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use
+      eq_of_src, eq_of_tgt, from, has_zero_object, iso_zero, mk, obj, of_iso, to
+
+pub mod Limits where
+  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use image
+
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use lift, π
+
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, ι
+
+pub mod Mono where
+  pub from mathlib.CategoryTheory.Category.Basic.Mono use intro
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+
+mod Zero where
+  pub from mathlib.Base.Notation.Zero use coded
+
+pub mod ObjectProperty where
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      FullSubcategory, fully_faithful_ι, hom_mk
+
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.CategoryTheory.Limits.IsLimit use IsLimit
+  pub mod IsZero where
+    pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use zero
 
--- A wide pullback shape for any type `J` can be written simply as `Option J`.
-abbrev pub WidePullbackShape {ℓ} : (J : Type ℓ) → Type ℓ
-WidePullbackShape J = Option J
+-- A category "has zero morphisms" if there is a designated "zero morphism" in each morphism space,
+-- and compositions of zero morphisms with anything give the zero morphism.
+pub record HasZeroMorphisms {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+  -- Every morphism space has zero
+  pub zero : (X Y : C) → Zero (X ⟶⟨ 𝒞 ⟩ Y)
+  -- `f` composed with `𝟘` is `𝟘`
+  pub comp_zero' :
+      let instance i = zero in (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (Z : C) → f ≫⟨ 𝒞 ⟩ 𝟘 ⦃i = zero Y Z⦄ ≐ 𝟘
+  -- `𝟘` composed with `f` is `𝟘`
+  pub zero_comp' :
+      let instance i = zero in (X Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ Z) → 𝟘 ⦃i = zero X Y⦄ ≫⟨ 𝒞 ⟩ f ≐ 𝟘
 
-pub mod WidePullbackShape where
-  abbrev pub coded {ℓ} : {J : Type ℓ} ⦃cJ : Coded J⦄ → Coded (WidePullbackShape J)
-  coded = Option.coded
+pub mod HasZeroMorphisms where
+  instance pub coded {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (HasZeroMorphisms 𝒞)
+  coded = hlevel (codes, Quiver.Hom-coded, Zero.coded)
 
--- A wide pushout shape for any type `J` is `Option J`, in a box that keeps its category apart from
--- that of `WidePullbackShape J`.
-pub record WidePushoutShape {ℓ} (J : Type ℓ) : Type ℓ where
-  pub out : Option J
+pub from HasZeroMorphisms use coded as HasZeroMorphisms-coded
 
-pub mod WidePushoutShape where
-  mod _ {ℓ} {J : Type ℓ} where
-    instance abbrev pub coded : ⦃cJ : Coded J⦄ → Coded (WidePushoutShape J)
-    coded = record {
-      code = λ x. (Option.coded {α = J}).code x.out;
-      inj = λ x y p.
-          Id.cong {B = WidePushoutShape J} (λ (z : Option J). record { out = z })
-            ((Option.coded {α = J}).inj x.out y.out p);
+instance abbrev pub HasZeroMorphisms-zero {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : HasZeroMorphisms 𝒞⦄ (X Y : C) → Zero (X ⟶⟨ 𝒞 ⟩ Y)
+HasZeroMorphisms-zero ⦃i⦄ X Y = i.zero X Y
+
+pub mod HasZeroMorphisms where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : HasZeroMorphisms 𝒞⦄ where
+    pub comp-zero : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (Z : C) → f ≫ 𝟘 {α = Y ⟶⟨ 𝒞 ⟩ Z} ≡ 𝟘
+    comp-zero {X} {Y} f Z = out_eq (i.comp_zero' X Y f Z)
+
+    pub zero-comp : (X : C) {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ Z) → 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≫ f ≡ 𝟘
+    zero-comp X {Y} {Z} f = out_eq (i.zero_comp' X Y Z f)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+    {X Y : C} where
+  pub comp-zero : {f : X ⟶⟨ 𝒞 ⟩ Y} {Z : C} → f ≫ 𝟘 {α = Y ⟶⟨ 𝒞 ⟩ Z} ≡ 𝟘
+  comp-zero {f} {Z} = HasZeroMorphisms.comp-zero f Z
+
+  pub zero-comp : {f : Y ⟶⟨ 𝒞 ⟩ X} {Z : C} → 𝟘 {α = Z ⟶⟨ 𝒞 ⟩ Y} ≫ f ≡ 𝟘
+  zero-comp {f} {Z} = HasZeroMorphisms.zero-comp Z f
+
+instance abbrev pub has_zero_morphisms_pempty {ℓ} : HasZeroMorphisms ⌜ Discrete (PEmpty {ℓ}) ⌝ₛ
+has_zero_morphisms_pempty = record {
+  zero = λ _ Y. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false Y.as'));
+  comp_zero' = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
+  zero_comp' = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
+}
+
+instance abbrev pub has_zero_morphisms_punit {ℓ} : HasZeroMorphisms ⌜ Discrete (PUnit {ℓ}) ⌝ₛ
+has_zero_morphisms_punit = record {
+  zero = λ _ _. record { zero = ⇑ (Discrete.Hom.mk in_refl) };
+  comp_zero' = unfold law in λ _ _ _ _. in_refl;
+  zero_comp' = unfold law in λ _ _ _ _. in_refl;
+}
+
+pub mod HasZeroMorphisms where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    -- This lemma is superseded by `HasZeroMorphisms.ext`, below.
+    ext_aux :
+        (I J : HasZeroMorphisms 𝒞) (w : (X Y : C) → 𝟘 ⦃i = I.zero X Y⦄ ≡ 𝟘 ⦃i = J.zero X Y⦄) → I ≡ J
+    ext_aux I J w i = record I {
+      zero = e i;
+      comp_zero' =
+          subst (λ z. (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (Z : C) → f ≫ 𝟘 ⦃i = z Y Z⦄ ≐ 𝟘 ⦃i = z X Z⦄)
+            (sym (back e i)) I.comp_zero';
+      zero_comp' =
+          subst (λ z. (X Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ Z) → 𝟘 ⦃i = z X Y⦄ ≫ f ≐ 𝟘 ⦃i = z X Z⦄)
+            (sym (back e i)) I.zero_comp';
     }
-
-    abbrev pub wrap : (x : Option J) → WidePushoutShape J
-    wrap x = record { out = x }
-
-    abbrev pub unwrap : (x : WidePushoutShape J) → Option J
-    unwrap x = x.out
-
-    -- To give something for each object, give it for each value of `Option J`.
-    abbrev pub cases {κ} :
-        {motive : WidePushoutShape J → Type κ} (f : (x : Option J) → motive (wrap x))
-        (j : WidePushoutShape J)
-        → motive j
-    cases f j = f j.out
-
-    instance abbrev pub wrap-cast : Wrap (WidePushoutShape J)
-    wrap-cast = record { Inner = Option J; fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (WidePushoutShape J)
-    unwrap-cast = record { Inner = Option J; fn = unwrap }
-
-    pub point :
-        ⦃cJ : Coded J⦄ (x : WidePushoutShape J) → H ⟨ WidePushoutShape J ⟩ x ⟨ Option J ⟩ x.out
-    point x =
-        Box.H (WidePushoutShape J) (Option J) Option.coded (λ x. x.out) (λ z. record { out = z })
-          (λ x _. x) (λ z _. z) coded.inj x
-
-    pub path : ⦃cJ : Coded J⦄ → ⟨ WidePushoutShape J ⟩ ≡ ⟨ Option J ⟩
-    path =
-        Box.path (WidePushoutShape J) (Option J) Option.coded (λ x. x.out) (λ z. record { out = z })
-          (λ x _. x) (λ z _. z) coded.inj
-
-pub from WidePushoutShape use
-    coded as WidePushoutShape-coded, unwrap-cast as WidePushoutShape-unwrap-cast,
-    wrap-cast as WidePushoutShape-wrap-cast
-
-pub mod WidePullbackShape where
-  instance abbrev pub inhabited {ℓ} : (J : Type ℓ) → Inhabited (WidePullbackShape J)
-  inhabited J = record { default = none }
-
-pub from WidePullbackShape use inhabited as WidePullbackShape-inhabited
-
-pub mod WidePushoutShape where
-  instance abbrev pub inhabited {ℓ} : (J : Type ℓ) → Inhabited (WidePushoutShape J)
-  inhabited J = record { default = wrap none }
-
-  -- The type of arrows for the shape indexing a wide pushout.
-  pub data Hom {ℓ} {J : Type ℓ} : WidePushoutShape J → WidePushoutShape J → Type ℓ where
-    id : (X : WidePushoutShape J) → Hom X X
-    init : (j : J) → Hom (wrap none) (wrap (some j))
-
-  pub mod Hom where
-    mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
-      abbrev pub code : (a a' : WidePushoutShape J) → Hom a a' → V⁰ {ℓ}
-      code _ _ (Hom.id X) =
-          ind_tag 0 (ind_field {ℓ, ℓ} (WidePushoutShape J) WidePushoutShape-coded X)
-      code _ _ (Hom.init j) = ind_tag 1 (ind_field {ℓ, ℓ} J cJ j)
-
-      abbrev pub code_inj :
-          (a a' : WidePushoutShape J) (x : Hom a a') (a'' a₃ : WidePushoutShape J) (x' : Hom a'' a₃)
-          → Prf (code a a' x ≡ code a'' a₃ x')
-          → Id {ℓ}
-              ((w : WidePushoutShape J × WidePushoutShape J) × Hom w.0 w.1)
-              ((a, a'), x)
-              ((a'', a₃), x')
-      code_inj _ _ (Hom.id X) _ _ (Hom.id X') p =
-          Prim.J {ℓ, ℓ} (WidePushoutShape J) X
-            (λ w _.
-              Id {ℓ} ((w : WidePushoutShape J × WidePushoutShape J) × Hom w.0 w.1)
-                ((X, X), Hom.id X) ((w, w), Hom.id w))
-            Id.refl X' (leaf_inj (untag p))
-      code_inj _ _ (Hom.init j) _ _ (Hom.init j') p =
-          Prim.J {ℓ, ℓ} J j
-            (λ w _.
-              Id {ℓ} ((w : WidePushoutShape J × WidePushoutShape J) × Hom w.0 w.1)
-                ((wrap none, wrap (some j)), Hom.init j) ((wrap none, wrap (some w)), Hom.init w))
-            Id.refl j' (leaf_inj (untag p))
-      code_inj _ _ _ _ _ _ p = tags_apart p tt
-
-      instance abbrev pub coded : {a b : WidePushoutShape J} → Coded (Hom a b)
-      coded {a} {b} = record {
-        code = code a b;
-        inj = λ x y p.
-            same_refit (WidePushoutShape J × WidePushoutShape J) Σ_coded (λ w. Hom w.0 w.1) (a, b) x
-              y (code_inj a b x a b y p);
-      }
-
-      pub decidable_eq-dec_eq-none-ne-some {κ} :
-          (j : J) (h : wrap {J = J} none ≐ wrap (some j)) → El ⊥ᵖ
-      unfolding Option.ctor_idx
-      decidable_eq-dec_eq-none-ne-some j h =
-          no_confusion_of_nat Option.ctor_idx (ap unwrap (out_eq h))
-
-      abbrev pub decidable_eq-dec_eq-cases_hom_pair {κ} :
-          (motive : (a a' : WidePushoutShape J) → Hom a a' → Hom a a' → Type κ)
-          ⦃c_motive : (a a' : WidePushoutShape J) (x x' : Hom a a') → Coded (motive a a' x x')⦄
-          (a b : WidePushoutShape J) (x y : Hom a b)
-          (h₁ : (a : WidePushoutShape J) → motive a a (Hom.id a) (Hom.id a))
-          (h₂ : (a : J) → motive (wrap none) (wrap (some a)) (Hom.init a) (Hom.init a))
-          → motive a b x y
-      decidable_eq-dec_eq-cases_hom_pair motive a b x y h₁ h₂ =
-          (elim x as (λ a a'' t. (x : Hom a a'') → motive a a'' t x) [
-            | Hom.id X ↦ λ x.
-                (elim x as (λ a a'' x''. X ≐ a → X ≐ a'' → x ≍ x'' → motive X X (Hom.id X) x) [
-                  | Hom.id X' ↦
-                      Eq.ndrec {motive = λ X''. X ≐ X'' → x ≍ Hom.id X'' → motive X X (Hom.id X) x}
-                        λ _ h.
-                          Eq.ndrec {motive = motive X X (Hom.id X)} (h₁ X)
-                            (in_eq (sym (eq_of_heq h)))
-                  | Hom.init j ↦ λ h.
-                      Eq.ndrec
-                        {motive = λ a.
-                          (x : Hom a a)
-                          → a ≐ wrap (some j)
-                          → x ≍ Hom.init j
-                          → motive a a (Hom.id a) x}
-                        (λ _ h. False.elim (decidable_eq-dec_eq-none-ne-some {κ} j h))
-                        (in_eq (sym (out_eq h))) x
-                ])
-                  in_refl in_refl (HEq.refl x)
-            | Hom.init _ ↦ λ x.
-                elim x
-                  as (λ a a'' x.
-                    ((elim (⇓ a) as (λ t. Hom (wrap t) a'' → U) [
-                      | none ↦ elim (⇓ a'') as (λ t. Hom (wrap none) (wrap t) → U) [
-                        | none ↦ λ _. ⟨ PUnit ⟩
-                        | some val ↦ λ x. ⟨ motive (wrap none) (wrap (some val)) (Hom.init val) x ⟩
-                      ]
-                      | some _ ↦ λ _. ⟨ PUnit ⟩
-                    ])
-                      x).carrier) [
-                        | Hom.id X ↦
-                            elim (⇓ X)
-                              as (λ t.
-                                ((elim t as (λ t'. Hom (wrap t') (wrap t) → U) [
-                                  | none ↦ elim t as (λ t. Hom (wrap none) (wrap t) → U) [
-                                    | none ↦ λ _. ⟨ PUnit ⟩
-                                    | some val ↦ λ x.
-                                        ⟨ motive (wrap none) (wrap (some val)) (Hom.init val) x ⟩
-                                  ]
-                                  | some _ ↦ λ _. ⟨ PUnit ⟩
-                                ])
-                                  (Hom.id (wrap t))).carrier) [
-                                    | none ↦ record {}
-                                    | some _ ↦ record {}
-                                  ]
-                        | Hom.init j ↦ h₂ j
-                      ]
-          ])
-            y
-
-    abbrev pub id-at {ℓ} : {J : Type ℓ} (X : WidePushoutShape J) → Hom X X
-    id-at X = Hom.id X
-
-    mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃dJ : DecidableEq J⦄ {a b : WidePushoutShape J} where
-      unfoldable pub decidable_eq-dec_eq : (x y : Hom a b) → Decidable (x ≡ᵖ y)
-      decidable_eq-dec_eq x y =
-          decidable_eq-dec_eq-cases_hom_pair (λ _ _ x x''. Decidable (x ≡ᵖ x'')) a b x y
-            (λ _. Decidable.is_true in_refl) λ _. Decidable.is_true in_refl
-
-      instance abbrev pub decidable_eq : DecidableEq (Hom a b)
-      decidable_eq = decidable_eq-dec_eq
-
-  from Hom use coded as Hom-coded, decidable_eq as Hom-decidable_eq
-
-pub from WidePushoutShape use inhabited as WidePushoutShape-inhabited
-pub from WidePushoutShape.Hom use
-    coded as WidePushoutShape-Hom-coded, decidable_eq as WidePushoutShape-Hom-decidable_eq
-
-pub mod WidePullbackShape where
-  -- The type of arrows for the shape indexing a wide pullback.
-  pub data Hom {ℓ} {J : Type ℓ} : WidePullbackShape J → WidePullbackShape J → Type ℓ where
-    id : (X : WidePullbackShape J) → Hom X X
-    term : (j : J) → Hom (some j) none
-
-  pub mod Hom where
-    mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
-      abbrev pub code : (a a' : WidePullbackShape J) → Hom a a' → V⁰ {ℓ}
-      code _ _ (Hom.id X) = ind_tag 0 (ind_field {ℓ, ℓ} (WidePullbackShape J) Option.coded X)
-      code _ _ (Hom.term j) = ind_tag 1 (ind_field {ℓ, ℓ} J cJ j)
-
-      abbrev pub code_inj :
-          (a a' : WidePullbackShape J) (x : Hom a a') (a'' a₃ : WidePullbackShape J)
-          (x' : Hom a'' a₃)
-          → Prf (code a a' x ≡ code a'' a₃ x')
-          → Id {ℓ}
-              ((w : WidePullbackShape J × WidePullbackShape J) × Hom w.0 w.1)
-              ((a, a'), x)
-              ((a'', a₃), x')
-      code_inj _ _ (Hom.id X) _ _ (Hom.id X') p =
-          Prim.J {ℓ, ℓ} (WidePullbackShape J) X
-            (λ w _.
-              Id {ℓ} ((w : WidePullbackShape J × WidePullbackShape J) × Hom w.0 w.1)
-                ((X, X), Hom.id X) ((w, w), Hom.id w))
-            Id.refl X' (leaf_inj (untag p))
-      code_inj _ _ (Hom.term j) _ _ (Hom.term j') p =
-          Prim.J {ℓ, ℓ} J j
-            (λ w _.
-              Id {ℓ} ((w : WidePullbackShape J × WidePullbackShape J) × Hom w.0 w.1)
-                ((some j, none), Hom.term j) ((some w, none), Hom.term w))
-            Id.refl j' (leaf_inj (untag p))
-      code_inj _ _ _ _ _ _ p = tags_apart p tt
-
-      instance abbrev pub coded : {a b : WidePullbackShape J} → Coded (Hom a b)
-      coded {a} {b} = record {
-        code = code a b;
-        inj = λ x y p.
-            same_refit (WidePullbackShape J × WidePullbackShape J) Σ_coded (λ w. Hom w.0 w.1) (a, b)
-              x y (code_inj a b x a b y p);
-      }
-
-      pub decidable_eq-dec_eq-some-ne-none {κ} : (j : J) (h : some j ≐ none) → El ⊥ᵖ
-      unfolding Option.ctor_idx
-      decidable_eq-dec_eq-some-ne-none j h = no_confusion_of_nat Option.ctor_idx (out_eq h)
-
-      abbrev pub decidable_eq-dec_eq-cases_pair {κ} :
-          (motive : (a a' : WidePullbackShape J) → Hom a a' → Hom a a' → Type κ)
-          ⦃c_motive : (a a' : WidePullbackShape J) (x x' : Hom a a') → Coded (motive a a' x x')⦄
-          (a b : WidePullbackShape J) (x y : Hom a b)
-          (h₁ : (a : WidePullbackShape J) → motive a a (Hom.id a) (Hom.id a))
-          (h₂ : (a : J) → motive (some a) none (Hom.term a) (Hom.term a))
-          → motive a b x y
-      decidable_eq-dec_eq-cases_pair motive a b x y h₁ h₂ =
-          (elim x as (λ a a'' t. (x : Hom a a'') → motive a a'' t x) [
-            | Hom.id X ↦ λ x.
-                (elim x as (λ a a'' x''. X ≐ a → X ≐ a'' → x ≍ x'' → motive X X (Hom.id X) x) [
-                  | Hom.id X' ↦
-                      Eq.ndrec {motive = λ X''. X ≐ X'' → x ≍ Hom.id X'' → motive X X (Hom.id X) x}
-                        λ _ h.
-                          Eq.ndrec {motive = motive X X (Hom.id X)} (h₁ X)
-                            (in_eq (sym (eq_of_heq h)))
-                  | Hom.term j ↦ λ h.
-                      Eq.ndrec
-                        {motive = λ a.
-                          (x : Hom a a) → a ≐ none → x ≍ Hom.term j → motive a a (Hom.id a) x}
-                        (λ _ h. False.elim (decidable_eq-dec_eq-some-ne-none {κ} j h))
-                        (in_eq (sym (out_eq h))) x
-                ])
-                  in_refl in_refl (HEq.refl x)
-            | Hom.term _ ↦ λ x.
-                elim x
-                  as (λ a a'' x.
-                    ((elim a as (λ t. Hom t a'' → U) [
-                      | none ↦ λ _. ⟨ PUnit ⟩
-                      | some val ↦ elim a'' as (λ t. Hom (some val) t → U) [
-                        | none ↦ λ x. ⟨ motive (some val) none (Hom.term val) x ⟩
-                        | some _ ↦ λ _. ⟨ PUnit ⟩
-                      ]
-                    ])
-                      x).carrier) [
-                        | Hom.id X ↦
-                            elim X
-                              as (λ t.
-                                ((elim t as (λ t'. Hom t' t → U) [
-                                  | none ↦ λ _. ⟨ PUnit ⟩
-                                  | some val ↦ elim t as (λ t. Hom (some val) t → U) [
-                                    | none ↦ λ x. ⟨ motive (some val) none (Hom.term val) x ⟩
-                                    | some _ ↦ λ _. ⟨ PUnit ⟩
-                                  ]
-                                ])
-                                  (Hom.id t)).carrier) [ none ↦ record {} | some _ ↦ record {} ]
-                        | Hom.term j ↦ h₂ j
-                      ]
-          ])
-            y
-
-    abbrev pub id-at {ℓ} : {J : Type ℓ} (X : WidePullbackShape J) → Hom X X
-    id-at X = Hom.id X
-
-    mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃dJ : DecidableEq J⦄ {a b : WidePullbackShape J} where
-      unfoldable pub decidable_eq-dec_eq : (x y : Hom a b) → Decidable (x ≡ᵖ y)
-      decidable_eq-dec_eq x y =
-          decidable_eq-dec_eq-cases_pair (λ _ _ x x''. Decidable (x ≡ᵖ x'')) a b x y
-            (λ _. Decidable.is_true in_refl) λ _. Decidable.is_true in_refl
-
-      instance abbrev pub decidable_eq : DecidableEq (Hom a b)
-      decidable_eq = decidable_eq-dec_eq
-
-  from Hom use coded as Hom-coded, decidable_eq as Hom-decidable_eq
-
-  instance abbrev pub struct {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ → CategoryStruct {ℓ, ℓ} (WidePullbackShape J)
-  struct = record {
-    to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
-    id = λ j. ⇑ (Hom.id j);
-    comp = λ _ _ Z f g. ⇑ (
-        (elim (⇓ f) as (λ x x' _. Hom x' Z → Hom x Z) [
-          | Hom.id _ ↦ λ x. x
-          | Hom.term x ↦ λ x'.
-              elim x'
-                as (λ x'' x₃ x₄.
-                  ((elim x'' as (λ x. Hom x x₃ → U {ℓ}) [
-                    | none ↦ λ _. ⟨ Hom (some x) x₃ ⟩
-                    | some _ ↦ λ _. ⟨ PUnit {ℓ} ⟩
-                  ])
-                    x₄).carrier) [
-                      | Hom.id x'' ↦
-                          elim x''
-                            as (λ x₃.
-                              ((elim x₃ as (λ x. Hom x x₃ → U {ℓ}) [
-                                | none ↦ λ _. ⟨ Hom (some x) x₃ ⟩
-                                | some _ ↦ λ _. ⟨ PUnit {ℓ} ⟩
-                              ])
-                                (Hom.id x₃)).carrier) [ none ↦ Hom.term x | some _ ↦ record {} ]
-                      | Hom.term _ ↦ record {}
-                    ]
-        ])
-          (⇓ g));
-  }
-
-pub from WidePullbackShape.Hom use
-    coded as WidePullbackShape-Hom-coded, decidable_eq as WidePullbackShape-Hom-decidable_eq
-pub from WidePullbackShape use struct as WidePullbackShape-struct
-
-pub mod WidePushoutShape where
-  instance abbrev pub struct {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ → CategoryStruct {ℓ, ℓ} (WidePushoutShape J)
-  struct = record {
-    to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
-    id = λ j. ⇑ (Hom.id j);
-    comp = λ Z _ _ g f. ⇑ (
-        (elim (⇓ f) as (λ x x' _. Hom Z x → Hom Z x') [
-          | Hom.id _ ↦ λ x. x
-          | Hom.init x ↦ λ x'.
-              elim x'
-                as (λ x'' x₃ x₄.
-                  ((elim (⇓ x₃) as (λ x. Hom x'' (wrap x) → U) [
-                    | none ↦ λ _. ⟨ Hom x'' (wrap (some x)) ⟩
-                    | some _ ↦ λ _. ⟨ PUnit ⟩
-                  ])
-                    x₄).carrier) [
-                      | Hom.id x'' ↦
-                          elim (⇓ x'')
-                            as (λ x₃.
-                              ((elim x₃ as (λ x. Hom (wrap x₃) (wrap x) → U) [
-                                | none ↦ λ _. ⟨ Hom (wrap x₃) (wrap (some x)) ⟩
-                                | some _ ↦ λ _. ⟨ PUnit ⟩
-                              ])
-                                (Hom.id (wrap x₃))).carrier) [
-                                  | none ↦ Hom.init x
-                                  | some _ ↦ record {}
-                                ]
-                      | Hom.init _ ↦ record {}
-                    ]
-        ])
-          (⇓ g));
-  }
-
-  pub mod Hom where
-    instance abbrev pub inhabited {ℓ} :
-        {J : Type ℓ} → Inhabited (Hom {J = J} (wrap none) (wrap none))
-    inhabited = record { default = Hom.id (wrap none) }
-
-  from Hom use inhabited as Hom-inhabited
-
-pub from WidePushoutShape use struct as WidePushoutShape-struct
-pub from WidePushoutShape.Hom use inhabited as WidePushoutShape-Hom-inhabited
-
-pub mod WidePullbackShape where
-  pub mod Hom where
-    instance abbrev pub inhabited {ℓ} : {J : Type ℓ} → Inhabited (Hom {J = J} none none)
-    inhabited = record { default = Hom.id none }
-
-  from Hom use inhabited as Hom-inhabited
-
-  instance pub subsingleton_hom {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ → Quiver.IsThin (struct {J = J}).to_quiver
-  subsingleton_hom {J} = dec (
-      in_all₂ λ a b. enc (
-        Subsingleton.intro {α = Quiver-Hom struct.to_quiver a b}
-          λ x y. in_eq (ap ⇑ (go a b (⇓ x) (⇓ y)))))
-    where
-      cd : Option J → Option J → Ω
-      cd none none = ⊤ᵖ
-      cd none (some j) = ⊥ᵖ
-      cd (some i) none = ⊤ᵖ
-      cd (some i) (some j) = i ≡ᵖ j
-
-      ec : {a b : Option J} → Hom a b → El (cd a b)
-      ec (Hom.id none) = in_true
-      ec (Hom.id (some i)) = in_refl
-      ec (Hom.term j) = in_true
-
-      dc : (a b : Option J) → El (cd a b) → Hom a b
-      dc none none _ = Hom.id none
-      dc none (some j) e = absurd (out_false e)
-      dc (some i) none _ = Hom.term i
-      dc (some i) (some j) e = subst (λ k. Hom (some i) (some k)) (out_eq e) (Hom.id (some i))
-
-      dk : {a b : Option J} (x : Hom a b) → x ≡ dc a b (ec x)
-      dk (Hom.id none) = refl
-      dk (Hom.id (some i)) =
-          sym (subst_refl (λ k. Hom (some i) (some k)) (Hom.id (some i)))
-          ∙ ap (λ p. subst (λ k. Hom (some i) (some k)) p (Hom.id (some i)))
-              (is_set J i i refl (out_eq in_refl))
-      dk (Hom.term j) = refl
-
-      go : (a b : Option J) (x y : Hom a b) → x ≡ y
-      go a b x y = dk x ∙ sym (dk y)
-
-pub from WidePullbackShape.Hom use inhabited as WidePullbackShape-Hom-inhabited
-pub from WidePullbackShape use subsingleton_hom as WidePullbackShape-subsingleton_hom
-
-pub mod WidePushoutShape where
-  instance pub subsingleton_hom {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ → Quiver.IsThin (struct {J = J}).to_quiver
-  subsingleton_hom {J} = dec (
-      in_all₂ λ a b. enc (
-        Subsingleton.intro {α = Quiver-Hom struct.to_quiver a b}
-          λ x y. in_eq (ap ⇑ (go a b (⇓ x) (⇓ y)))))
-    where
-      cd : Option J → Option J → Ω
-      cd none none = ⊤ᵖ
-      cd none (some j) = ⊤ᵖ
-      cd (some i) none = ⊥ᵖ
-      cd (some i) (some j) = i ≡ᵖ j
-
-      ec : {a b : WidePushoutShape J} → Hom a b → El (cd (⇓ a) (⇓ b))
-      ec (Hom.id record { out = none }) = in_true
-      ec (Hom.id record { out = some i }) = in_refl
-      ec (Hom.init j) = in_true
-
-      dc : (a b : Option J) → El (cd a b) → Hom (wrap a) (wrap b)
-      dc none none _ = Hom.id (wrap none)
-      dc none (some j) _ = Hom.init j
-      dc (some i) none e = absurd (out_false e)
-      dc (some i) (some j) e =
-          subst (λ k. Hom (wrap (some i)) (wrap (some k))) (out_eq e) (Hom.id (wrap (some i)))
-
-      dk : {a b : WidePushoutShape J} (x : Hom a b) → x ≡ dc (⇓ a) (⇓ b) (ec x)
-      dk (Hom.id record { out = none }) = refl
-      dk (Hom.id record { out = some i }) =
-          sym (subst_refl (λ k. Hom (wrap (some i)) (wrap (some k))) (Hom.id (wrap (some i))))
-          ∙ ap (λ p. subst (λ k. Hom (wrap (some i)) (wrap (some k))) p (Hom.id (wrap (some i))))
-              (is_set J i i refl (out_eq in_refl))
-      dk (Hom.init j) = refl
-
-      go : (a b : WidePushoutShape J) (x y : Hom a b) → x ≡ y
-      go a b x y = dk x ∙ sym (dk y)
-
-pub from WidePushoutShape use subsingleton_hom as WidePushoutShape-subsingleton_hom
-
-pub mod WidePullbackShape where
-  instance abbrev pub category {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ → SmallCategory (WidePullbackShape J)
-  category = thin_category struct
-
-pub from WidePullbackShape use category as WidePullbackShape-category
-
-pub mod WidePushoutShape where
-  instance abbrev pub category {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ → SmallCategory (WidePushoutShape J)
-  category = thin_category struct
-
-pub from WidePushoutShape use category as WidePushoutShape-category
-
-pub mod WidePullbackShape where
-  pub hom-id {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ (X : WidePullbackShape J) → Hom.id X ≡ ⇓ (𝟙ᶜ ⦃catC = struct⦄ X)
-  unfolding CategoryStruct-id
-  hom-id X = refl
-
-pub mod WidePushoutShape where
-  pub hom-id {ℓ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ (X : WidePushoutShape J) → Hom.id X ≡ ⇓ (𝟙ᶜ ⦃catC = struct⦄ X)
-  unfolding CategoryStruct-id
-  hom-id X = refl
-
-pub mod WidePullbackShape where
-  abbrev pub wide_cospan-cases_hom {ℓ κ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄
-      (motive : (Y X : WidePullbackShape J) → (X ⟶⟨ category ⟩ Y) → Type κ)
-      (Y X : WidePullbackShape J) (x : X ⟶⟨ category ⟩ Y)
-      (h₁ : (X : WidePullbackShape J) → motive X X (⇑ (Hom.id X)))
-      (h₂ : (j : J) → motive none (some j) (⇑ (Hom.term j)))
-      → motive Y X x
-  wide_cospan-cases_hom motive Y X x h₁ h₂ = elim (⇓ x) as (λ x x'' x₃. motive x'' x (⇑ x₃)) [
-    | Hom.id x ↦ h₁ x
-    | Hom.term j ↦ h₂ j
-  ]
-
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-      (objs : J → C) (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B) where
-    pub wide_cospan-map-id : (X : WidePullbackShape J)
-        → wide_cospan-cases_hom
-            (λ Y X _.
-              (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim Y as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            X X
-            (𝟙⟨ category ⟩ X)
-            (λ X. 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            arrows
-          ≐ 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-    unfolding CategoryStruct-id
-    wide_cospan-map-id _ = in_refl
-
-    pub wide_cospan-map-comp :
-        (X Y Z : WidePullbackShape J) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
-        → wide_cospan-cases_hom
-            (λ Y X _.
-              (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim Y as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            Z X
-            (f ≫⟨ category ⟩ g)
-            (λ X. 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            arrows
-          ≐ wide_cospan-cases_hom
-              (λ Y X _.
-                (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-                ⟶⟨ 𝒞 ⟩ (elim Y as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-              Y X f
-              (λ X. 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-              arrows
-            ≫ wide_cospan-cases_hom
-                (λ Y X _.
-                  (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-                  ⟶⟨ 𝒞 ⟩ (elim Y as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-                Z Y g
-                (λ X. 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-                arrows
-    unfolding CategoryStruct-comp
-    wide_cospan-map-comp X Y Z (record { out = Hom.id _ }) g =
-        in_eq (sym (out_eq (𝒞.id_comp' _ _ _)))
-    wide_cospan-map-comp X Y Z (record { out = Hom.term j }) (record { out = Hom.id _ }) =
-        in_eq (sym (out_eq (𝒞.comp_id' _ _ _)))
-
-    -- Construct a functor out of the wide pullback shape given a J-indexed collection of arrows to
-    -- a fixed object.
-    abbrev pub wide_cospan : category {J = J} ⥤ 𝒞
-    wide_cospan = record {
-      obj = λ j. elim j [ none ↦ B | some val ↦ objs val ];
-      map = λ X Y x.
-          wide_cospan-cases_hom
-            (λ Y X _.
-              (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim Y as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            Y X x (λ X. 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])) arrows;
-      map_id' = wide_cospan-map-id;
-      map_comp' = wide_cospan-map-comp;
-    }
-
-pub mod WidePushoutShape where
-  abbrev pub wide_span-cases_hom {ℓ κ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄
-      (motive : (Y X : WidePushoutShape J) → (Y ⟶⟨ category ⟩ X) → Type κ)
-      (Y X : WidePushoutShape J) (x : Y ⟶⟨ category ⟩ X)
-      (h₁ : (X : WidePushoutShape J) → motive X X (⇑ (Hom.id X)))
-      (h₂ : (j : J) → motive (wrap none) (wrap (some j)) (⇑ (Hom.init j)))
-      → motive Y X x
-  wide_span-cases_hom motive Y X x h₁ h₂ = elim (⇓ x) as (λ x x'' x₃. motive x x'' (⇑ x₃)) [
-    | Hom.id x ↦ h₁ x
-    | Hom.init j ↦ h₂ j
-  ]
-
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-      (objs : J → C) (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j) where
-    pub wide_span-map-id : (X : WidePushoutShape J)
-        → wide_span-cases_hom
-            (λ Y X _.
-              (elim (⇓ Y) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            X X
-            (𝟙⟨ category ⟩ X)
-            (λ X. 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            arrows
-          ≐ 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-    unfolding CategoryStruct-id
-    wide_span-map-id X = in_refl
-
-    pub wide_span-map-comp :
-        {X Y Z : WidePushoutShape J} (f : Y ⟶⟨ category ⟩ X) (g : Z ⟶⟨ category ⟩ Y)
-        → wide_span-cases_hom
-            (λ Y X _.
-              (elim (⇓ Y) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            Z X
-            (g ≫⟨ category ⟩ f)
-            (λ X. 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            arrows
-          ≐ wide_span-cases_hom
-              (λ Y X _.
-                (elim (⇓ Y) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-                ⟶⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-              Z Y g
-              (λ X. 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-              arrows
-            ≫ wide_span-cases_hom
-                (λ Y X _.
-                  (elim (⇓ Y) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-                  ⟶⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-                Y X f
-                (λ X. 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-                arrows
-    unfolding CategoryStruct-comp
-    wide_span-map-comp (record { out = Hom.id _ }) g = in_eq (sym (out_eq (𝒞.comp_id' _ _ _)))
-    wide_span-map-comp (record { out = Hom.init j }) (record { out = Hom.id _ }) =
-        in_eq (sym (out_eq (𝒞.id_comp' _ _ _)))
-
-    -- Construct a functor out of the wide pushout shape given a J-indexed collection of arrows from
-    -- a fixed object.
-    abbrev pub wide_span : category {J = J} ⥤ 𝒞
-    wide_span = record {
-      obj = λ j. elim (⇓ j) [ none ↦ B | some val ↦ objs val ];
-      map = λ Y X x.
-          wide_span-cases_hom
-            (λ Y X _.
-              (elim (⇓ Y) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            Y X x (λ X. 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ])) arrows;
-      map_id' = wide_span-map-id;
-      map_comp' = unfold law in λ _ _ _ g f. wide_span-map-comp f g;
-    }
-
-pub mod WidePullbackShape where
-  pub wide_cospan-map {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-      (objs : J → C) (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B) {X Y : WidePullbackShape J}
-      (x : X ⟶⟨ category ⟩ Y)
-      → wide_cospan B objs arrows $₁ x
-        ≡ wide_cospan-cases_hom
-            (λ Y X _.
-              (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim Y as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            Y X x
-            (λ X. 𝟙⟨ 𝒞 ⟩ (elim X as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            arrows
-  wide_cospan-map B objs arrows x = refl
-
-pub mod WidePushoutShape where
-  pub wide_span-obj {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-      (objs : J → C) (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j) (j : WidePushoutShape J)
-      → (wide_span B objs arrows).obj j ≡ elim (⇓ j) as (λ _. C) [ none ↦ B | some val ↦ objs val ]
-  wide_span-obj B objs arrows j = refl
-
-pub mod WidePullbackShape where
-  pub wide_cospan-obj {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-      (objs : J → C) (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B) (j : WidePullbackShape J)
-      → (wide_cospan B objs arrows).obj j ≡ elim j as (λ _. C) [ none ↦ B | some val ↦ objs val ]
-  wide_cospan-obj B objs arrows j = refl
-
-pub mod WidePushoutShape where
-  pub wide_span-map {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-      (objs : J → C) (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j) {Y X : WidePushoutShape J}
-      (x : Y ⟶⟨ category ⟩ X)
-      → wide_span B objs arrows $₁ x
-        ≡ wide_span-cases_hom
-            (λ Y X _.
-              (elim (⇓ Y) as (λ _. C) [ none ↦ B | some val ↦ objs val ])
-              ⟶⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            Y X x
-            (λ X. 𝟙⟨ 𝒞 ⟩ (elim (⇓ X) as (λ _. C) [ none ↦ B | some val ↦ objs val ]))
-            arrows
-  wide_span-map B objs arrows x = refl
-
-pub mod WidePullbackShape where
-  -- Every diagram is naturally isomorphic (actually, equal) to a `wide_cospan`
-  unfoldable pub diagram-Iso-wide_cospan {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      (F : category {J = J} ⥤ 𝒞)
-      → F ≅ᶠ wide_cospan (F.obj none) (λ j. F.obj (some j)) λ j. F $₁ ⇑ (Hom.term j)
-  unfolding CategoryStruct-id
-  diagram-Iso-wide_cospan {J} {C} ⦃𝒞⦄ F =
-      NatIso.of_components ⦃𝒞 = _⦄ (λ j. eq_to_iso 𝒞 (in_eq (p j))) λ X Y f. in_eq (go f)
-    where
-      W : ⌜◌⌝ₛ (WidePullbackShape J) ⦃i = category⦄ ⥤ 𝒞
-      W = wide_cospan (F.obj none) (λ j. F.obj (some j)) λ j. F $₁ ⇑ (Hom.term j)
-
-      p : (j : WidePullbackShape J) → F.obj j ≡ W.obj j
-      p none = refl
-      p (some _) = refl
-
-      go : {X Y : WidePullbackShape J} (f : ◌⟶ₛ◌ ⦃𝒞 = category⦄ X Y)
-          → F $₁ f ≫ (eq_to_iso 𝒞 (in_eq (p Y))).hom ≡ (eq_to_iso 𝒞 (in_eq (p X))).hom ≫ W $₁ f
-      go {X = none} record { out = Hom.id _ } =
-          simp (eq_to_iso-hom _, eq_to_hom_refl _ _, Category.comp-id) (out_eq (F.map_id' none))
-      go {X = some j} record { out = Hom.id _ } =
-          simp (eq_to_iso-hom _, eq_to_hom_refl _ _, Category.comp-id) (out_eq (F.map_id' (some j)))
-      go record { out = Hom.term j } =
-          rw (eq_to_iso-hom _, eq_to_iso-hom _, eq_to_hom_refl _ _, eq_to_hom_refl _ _,
-              Category.comp-id, Category.id-comp)
-            refl
-
-pub mod WidePushoutShape where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      (F : category {J = J} ⥤ 𝒞) where
-    pub diagram-Iso-wide_span-naturality :
-        (X Y : WidePushoutShape J) (f : Y ⟶⟨ category {J = J} ⟩ X)
-        → (eq_to_iso 𝒞 (
-              in_eq
-                (elim (⇓ Y)
-                  as (λ x.
-                    F.obj (wrap x)
-                    ≡ Option.rec (F.obj (wrap none)) (λ j. F.obj (wrap (some j))) x) [
-                      | none ↦ refl
-                      | some _ ↦ refl
-                    ]))).inv
-            ≫ F $₁ f
-          ≐ wide_span ⦃𝒞 = 𝒞⦄
-                (F.obj (wrap none))
-                (λ (j : J). F.obj (wrap (some j)))
-                (λ j. F $₁ ⇑ {F = wrap none ⟶⟨ category {J = J} ⟩ wrap (some j)} (Hom.init j))
-              $₁ f
-            ≫ (eq_to_iso 𝒞 (
-                in_eq
-                  (elim (⇓ X)
-                    as (λ x.
-                      F.obj (wrap x)
-                      ≡ Option.rec (F.obj (wrap none)) (λ j. F.obj (wrap (some j))) x) [
-                        | none ↦ refl
-                        | some _ ↦ refl
-                      ]))).inv
-    unfolding CategoryStruct-comp eq_to_hom
-    diagram-Iso-wide_span-naturality X _ (record { out = Hom.id _ }) =
-        unfold CategoryStruct-id in
-        in_eq (simp (out_eq (F.map_id' X), Category.comp-id, Category.id-comp))
-    diagram-Iso-wide_span-naturality _ _ (record { out = Hom.init j }) =
-        unfold eq_to_iso in
-        in_eq (
-          grind only (eq_to_hom_refl _ in_refl, eq_to_hom_refl _ in_refl,
-            Category.id-comp ⦃i = 𝒞⦄ _ ∙ sym (Category.comp-id _), El-prop))
-
-    -- Every diagram is naturally isomorphic (actually, equal) to a `wide_span`
-    unfoldable pub diagram-Iso-wide_span :
-        F ≅ᶠ wide_span (F.obj (wrap none)) (λ j. F.obj (wrap (some j))) λ j. F $₁ ⇑ (Hom.init j)
-    diagram-Iso-wide_span =
-        NatIso.of_components' ⦃𝒞 = _⦄
-          (λ j. eq_to_iso 𝒞 (
-            in_eq
-              (elim (⇓ j)
-                as (λ x.
-                  F.obj (wrap x)
-                  ≡ Option.rec {motive = λ _. C} (F.obj (wrap none)) (λ j. F.obj (wrap (some j)))
-                      x) [ none ↦ refl | some _ ↦ refl ])))
-          diagram-Iso-wide_span-naturality
-
-  abbrev pub mk_cocone-cases {ℓ κ} :
-      {J : Type ℓ} (motive : WidePushoutShape J → Type κ) (j : WidePushoutShape J)
-      (h₁ : Unit {0} → motive (wrap none)) (h₂ : (j : J) → motive (wrap (some j)))
-      → motive j
-  mk_cocone-cases motive j h₁ h₂ = elim (⇓ j) as (λ x. motive (wrap x)) [
-    | none ↦ h₁ tt
-    | some val ↦ h₂ val
-  ]
-
-pub mod WidePullbackShape where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      {F : category {J = J} ⥤ 𝒞} {X : C} (f : X ⟶⟨ 𝒞 ⟩ F.obj none)
-      (π : (j : J) → X ⟶⟨ 𝒞 ⟩ F.obj (some j)) where
-    pub mk_cone-naturality :
-        (w : (j : J) → π j ≫ F $₁ ⇑ {F = some j ⟶⟨ category ⟩ none} (Hom.term j) ≐ f)
-        (j j' : WidePullbackShape J) (f' : j ⟶⟨ category ⟩ j')
-        → (Functor.const category 𝒞).obj X $₁ f'
-            ≫ elim j' as (λ j. ((Functor.const category 𝒞).obj X).obj j ⟶⟨ 𝒞 ⟩ F.obj j) [
-              | none ↦ f
-              | some j ↦ π j
-            ]
-          ≐ elim j as (λ j. ((Functor.const category 𝒞).obj X).obj j ⟶⟨ 𝒞 ⟩ F.obj j) [
-            | none ↦ f
-            | some j ↦ π j
-          ]
-            ≫ F $₁ f'
-    mk_cone-naturality w _ _ (record { out = Hom.id _ }) =
-        unfold CategoryStruct-id in
-        in_eq (simp (Category.id-comp, Functor.map-id ⦃𝒞 = category⦄ F _, Category.comp-id))
-    mk_cone-naturality w (some val) none (record { out = Hom.term _ }) =
-        in_eq (simp (Category.id-comp, out_eq (w val)))
-
-    -- Construct a cone over a wide cospan.
-    abbrev pub mk_cone : (w : (j : J) → π j ≫ F $₁ ⇑ (Hom.term j) ≐ f) → Cone ⦃𝒥 = _⦄ F
-    mk_cone w = record {
-      pt = X;
-      π = ⇑ (record {
-        app = λ j. elim j as (λ j. ((Functor.const category 𝒞).obj X).obj j ⟶⟨ 𝒞 ⟩ F.obj j) [
-          | none ↦ f
-          | some j ↦ π j
-        ];
-        naturality' = enc (mk_cone-naturality w);
-      });
-    }
-
-    pub mk_cone-pt : (w : (j : J) → π j ≫ F $₁ ⇑ (Hom.term j) ≐ f) → (mk_cone w).pt ≡ X
-    mk_cone-pt w = refl
-
-    pub mk_cone-π-app : (w : (j : J) → π j ≫ F $₁ ⇑ (Hom.term j) ≐ f) (j : WidePullbackShape J)
-        → (⇓ (mk_cone w).π).app j
-          ≡ elim j as (λ j. ((Functor.const category 𝒞).obj X).obj j ⟶⟨ 𝒞 ⟩ F.obj j) [
-            | none ↦ f
-            | some j ↦ π j
-          ]
-    mk_cone-π-app w j = refl
-
-pub mod WidePushoutShape where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      {F : category {J = J} ⥤ 𝒞} {X : C} (f : F.obj (wrap none) ⟶⟨ 𝒞 ⟩ X)
-      (π : (j : J) → F.obj (wrap (some j)) ⟶⟨ 𝒞 ⟩ X) where
-    pub mk_cocone-naturality :
-        (w : (j : J) → F $₁ ⇑ {F = wrap none ⟶⟨ category ⟩ wrap (some j)} (Hom.init j) ≫ π j ≐ f)
-        (j j' : WidePushoutShape J) (f' : j' ⟶⟨ category ⟩ j)
-        → elim (⇓ j')
-              as (λ j. F.obj (wrap j) ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj (wrap j)) [
-                | none ↦ f
-                | some j ↦ π j
-              ]
-            ≫ (Functor.const category 𝒞).obj X $₁ f'
-          ≐ F $₁ f'
-            ≫ elim (⇓ j)
-                as (λ j. F.obj (wrap j) ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj (wrap j)) [
-                  | none ↦ f
-                  | some j ↦ π j
-                ]
-    mk_cocone-naturality w record { out = none } record { out = none } record { out = Hom.id _ } =
-        unfold CategoryStruct-id in
-        in_eq (simp (Category.comp-id, Functor.map-id _, Category.id-comp))
-    mk_cocone-naturality w record { out = none } record { out = some _ } f' = elim f'.out [ ]
-    mk_cocone-naturality w record { out = some val } record { out = none }
-          record { out = Hom.init _ } =
-        in_eq (simp (Category.comp-id, out_eq (w val)))
-    mk_cocone-naturality w record { out = some _ } record { out = some _ }
-          record { out = Hom.id _ } =
-        unfold CategoryStruct-id in
-        in_eq (simp (Category.comp-id, Functor.map-id _, Category.id-comp))
-
-    -- Construct a cocone over a wide span.
-    abbrev pub mk_cocone : (w : (j : J) → F $₁ ⇑ (Hom.init j) ≫ π j ≐ f) → Cocone ⦃𝒥 = _⦄ F
-    mk_cocone w =
-        let l = category {J = J} in
-        record {
-          pt = X;
-          ι = ⇑ (record {
-            app = λ j.
-                elim (⇓ j)
-                  as (λ j. F.obj (wrap j) ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj (wrap j)) [
-                    | none ↦ f
-                    | some j ↦ π j
-                  ];
-            naturality' =
-                enc
-                  {P = (X' Y : WidePushoutShape J) (f' : X' ⟶⟨ category ⟩ Y)
-                    → F $₁ f'
-                        ≫ mk_cocone-cases
-                            (λ j. F.obj j ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj j) Y
-                            (λ _. f) π
-                      ≡ mk_cocone-cases
-                          (λ j. F.obj j ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj j) X' (λ _. f)
-                          π
-                        ≫ (Functor.const (category {J = J}) 𝒞).obj X $₁ f'}
-                  λ _ _. dec (in_all (
-                      NatTrans.mk-naturality_symm ⦃𝒞 = l⦄ {F = (Functor.const category 𝒞).obj X}
-                        {G = F}
-                        (λ j.
-                          mk_cocone-cases
-                            (λ j. F.obj j ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj j) j
-                            (λ _. f) π)
-                        (mk_cocone-naturality w)));
-          });
-        }
-
-    pub mk_cocone-ι-app : (w : (j : J) → F $₁ ⇑ (Hom.init j) ≫ π j ≐ f) (j : WidePushoutShape J)
-        → (⇓ (mk_cocone w).ι).app j
-          ≡ elim (⇓ j)
-              as (λ j. F.obj (wrap j) ⟶⟨ 𝒞 ⟩ ((Functor.const category 𝒞).obj X).obj (wrap j)) [
-                | none ↦ f
-                | some j ↦ π j
-              ]
-    mk_cocone-ι-app w j = refl
-
-    pub mk_cocone-pt : (w : (j : J) → F $₁ ⇑ (Hom.init j) ≫ π j ≐ f) → (mk_cocone w).pt ≡ X
-    mk_cocone-pt w = refl
-
-pub mod WidePullbackShape where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ (J' : Type κ) ⦃cJ' : Coded J'⦄ (h : J ≃ J') where
-    pub equivalence_of_equiv-unit-obj-eq : (val : J)
-        → let l = category in
-          (𝟭 category).obj (some val)
-          ≐ (wide_cospan {ℓ, κ, κ} ⦃𝒞 = category⦄ none
-                  (λ (j : J). some (⟦ h ⟧ j))
-                  (λ j. ⇑ (Hom.term (⟦ h ⟧ j)))
-                ⋙ wide_cospan {κ, ℓ, ℓ} ⦃𝒞 = l⦄ none
-                    (λ (j : J'). some (Equiv.inv_fun h j))
-                    λ j. ⇑ (Hom.term (Equiv.inv_fun h j))).obj
-              (some val)
-    unfolding DFunLike.coe
-    equivalence_of_equiv-unit-obj-eq val = in_eq (simp Equiv.symm_apply_apply)
-
-    pub equivalence_of_equiv-counit-obj-eq : (val : J')
-        → let l = category in
-          (wide_cospan {κ, ℓ, ℓ} ⦃𝒞 = _⦄ none
-                (λ (j : J'). some (Equiv.inv_fun h j))
-                (λ j. ⇑ (Hom.term (Equiv.inv_fun h j)))
-              ⋙ wide_cospan {ℓ, κ, κ} ⦃𝒞 = l⦄ none
-                  (λ (j : J). some (⟦ h ⟧ j))
-                  λ j. ⇑ (Hom.term (⟦ h ⟧ j))).obj
-            (some val)
-          ≐ (𝟭 category).obj (some val)
-    unfolding DFunLike.coe
-    equivalence_of_equiv-counit-obj-eq val = in_eq (simp Equiv.apply_symm_apply)
-
-    -- Wide pullback diagrams of equivalent index types are equivalent.
-    abbrev pub equivalence_of_equiv : category {J = J} ≌ category {J = J'}
-    equivalence_of_equiv =
-        let l = category in
-        let l' = category {J = J'} in
-        let wide_cospan₁ =
-          wide_cospan ⦃𝒞 = l'⦄ none (λ (j : J). some (⟦ h ⟧ j)) λ j. ⇑ (Hom.term (⟦ h ⟧ j)) in
-        let wide_cospan₂ =
-          wide_cospan ⦃𝒞 = l⦄ none (λ (j : J'). some (Equiv.inv_fun h j))
-            λ j. ⇑ (Hom.term (Equiv.inv_fun h j)) in
-        record {
-          functor = wide_cospan₁;
-          inverse = wide_cospan₂;
-          unit_iso =
-              NatIso.of_components ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-                (λ j.
-                  let s₁ = ⌜◌⌝ₛ (WidePullbackShape J) ⦃i = l⦄ in
-                  let obj₁ = (𝟭 s₁).obj in
-                  let obj₂ = (wide_cospan₁ ⋙ wide_cospan₂).obj in
-                  (elim j as (λ t. j ≐ t → ◌≅ₛ◌ ⦃𝒞 = l⦄ (obj₁ j) (obj₂ j)) [
-                    | none ↦ λ h'.
-                        Eq.ndrec {a = none} {motive = λ j. ◌≅ₛ◌ ⦃𝒞 = l⦄ (obj₁ j) (obj₂ j)}
-                          (eq_to_iso s₁ in_refl) (in_eq (sym (dec h')))
-                    | some val ↦ λ h'.
-                        Eq.ndrec {a = some val} {motive = λ j. ◌≅ₛ◌ ⦃𝒞 = l⦄ (obj₁ j) (obj₂ j)}
-                          (eq_to_iso s₁ (equivalence_of_equiv-unit-obj-eq val))
-                          (in_eq (sym (dec h')))
-                  ])
-                    in_refl)
-                λ X Y f. in_eq (Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ _ ⬝ _)⦄ _ _);
-          counit_iso =
-              NatIso.of_components ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-                (λ j.
-                  let obj₁ = (wide_cospan₂ ⋙ wide_cospan₁).obj in
-                  let s₁ = ⌜◌⌝ₛ (WidePullbackShape J') ⦃i = l'⦄ in
-                  let obj₂ = (𝟭 s₁).obj in
-                  (elim j as (λ t. j ≐ t → ◌≅ₛ◌ ⦃𝒞 = l'⦄ (obj₁ j) (obj₂ j)) [
-                    | none ↦ λ h'.
-                        Eq.ndrec {a = none} {motive = λ j. ◌≅ₛ◌ ⦃𝒞 = l'⦄ (obj₁ j) (obj₂ j)}
-                          (eq_to_iso s₁ in_refl) (in_eq (sym (dec h')))
-                    | some val ↦ λ h'.
-                        Eq.ndrec {a = some val} {motive = λ j. ◌≅ₛ◌ ⦃𝒞 = l'⦄ (obj₁ j) (obj₂ j)}
-                          (eq_to_iso s₁ (equivalence_of_equiv-counit-obj-eq val))
-                          (in_eq (sym (dec h')))
-                  ])
-                    in_refl)
-                λ X Y f. in_eq (Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ _ ⬝ _)⦄ _ _);
-          functor_unit_iso_comp' =
-              λ X. in_eq (Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ _ ⬝ _)⦄ _ _);
-        }
-
-pub mod WidePushoutShape where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ (J' : Type κ) ⦃cJ' : Coded J'⦄ (h : J ≃ J') where
-    pub equivalence_of_equiv-counit-obj-some : (val : J')
-        → let l = category in
-          (wide_span {κ, ℓ, ℓ} ⦃𝒞 = _⦄
-                (wrap none)
-                (λ (j : J'). wrap (some (Equiv.inv_fun h j)))
-                (λ j. ⇑ (Hom.init (Equiv.inv_fun h j)))
-              ⋙ wide_span {ℓ, κ, κ} ⦃𝒞 = l⦄
-                  (wrap none)
-                  (λ (j : J). wrap (some (⟦ h ⟧ j)))
-                  λ j. ⇑ (Hom.init (⟦ h ⟧ j))).obj
-            (wrap (some val))
-          ≐ (𝟭 category).obj (wrap (some val))
-    unfolding DFunLike.coe
-    equivalence_of_equiv-counit-obj-some val = in_eq (simp Equiv.apply_symm_apply)
-
-    pub equivalence_of_equiv-unit-obj-some : (val : J)
-        → let l = category in
-          (𝟭 category).obj (wrap (some val))
-          ≐ (wide_span {ℓ, κ, κ} ⦃𝒞 = category⦄
-                  (wrap none)
-                  (λ (j : J). wrap (some (⟦ h ⟧ j)))
-                  (λ j. ⇑ (Hom.init (⟦ h ⟧ j)))
-                ⋙ wide_span {κ, ℓ, ℓ} ⦃𝒞 = l⦄
-                    (wrap none)
-                    (λ (j : J'). wrap (some (Equiv.inv_fun h j)))
-                    λ j. ⇑ (Hom.init (Equiv.inv_fun h j))).obj
-              (wrap (some val))
-    unfolding DFunLike.coe
-    equivalence_of_equiv-unit-obj-some val =
-        in_eq (ap (λ x. wrap (some x)) (sym (Equiv.symm_apply_apply h val)))
-
-    -- Wide pushout diagrams of equivalent index types are equivalent.
-    abbrev pub equivalence_of_equiv : category {J = J} ≌ category {J = J'}
-    equivalence_of_equiv =
-        let l = category in
-        let l' = category {J = J'} in
-        let F =
-          wide_span ⦃𝒞 = l'⦄ (wrap none) (λ (j : J). wrap (some (⟦ h ⟧ j)))
-            λ j. ⇑ (Hom.init (⟦ h ⟧ j)) in
-        let G =
-          wide_span ⦃𝒞 = l⦄ (wrap none) (λ (j : J'). wrap (some (Equiv.inv_fun h j)))
-            λ j. ⇑ (Hom.init (Equiv.inv_fun h j)) in
-        let s = ⌜◌⌝ₛ (WidePushoutShape J) ⦃i = l⦄ in
-        let s' = ⌜◌⌝ₛ (WidePushoutShape J') ⦃i = l'⦄ in
-        let M = λ (j : WidePushoutShape J). ◌≅ₛ◌ ⦃𝒞 = l⦄ ((𝟭 s).obj j) ((F ⋙ G).obj j) in
-        let M' = λ (j : WidePushoutShape J'). ◌≅ₛ◌ ⦃𝒞 = l'⦄ ((G ⋙ F).obj j) ((𝟭 s').obj j) in
-        record {
-          functor = F;
-          inverse = G;
-          unit_iso =
-              NatIso.of_components' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-                (λ j.
-                  (elim (⇓ j) as (λ t. j ≐ wrap t → M j) [
-                    | none ↦ λ h'.
-                        Eq.ndrec {a = wrap none} {motive = M} (eq_to_iso s in_refl)
-                          (in_eq (sym (dec h')))
-                    | some val ↦ λ h'.
-                        Eq.ndrec {a = wrap (some val)} {motive = M}
-                          (eq_to_iso s (equivalence_of_equiv-unit-obj-some val))
-                          (in_eq (sym (dec h')))
-                  ])
-                    in_refl)
-                λ X Y f. in_eq (Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ _ ⬝ _)⦄ _ _);
-          counit_iso =
-              NatIso.of_components' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-                (λ j.
-                  (elim (⇓ j) as (λ t. j ≐ wrap t → M' j) [
-                    | none ↦ λ h'.
-                        Eq.ndrec {a = wrap none} {motive = M'} (eq_to_iso s' in_refl)
-                          (in_eq (sym (dec h')))
-                    | some val ↦ λ h'.
-                        Eq.ndrec {a = wrap (some val)} {motive = M'}
-                          (eq_to_iso s' (equivalence_of_equiv-counit-obj-some val))
-                          (in_eq (sym (dec h')))
-                  ])
-                    in_refl)
-                λ X Y f. in_eq (Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ _ ⬝ _)⦄ _ _);
-          functor_unit_iso_comp' =
-              λ X. in_eq (Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ _ ⬝ _)⦄ _ _);
-        }
-
-  pub equivalence_of_equiv-functor-obj-none {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι')
-      → (equivalence_of_equiv ι' e).functor.obj (wrap none) ≡ wrap none
-  equivalence_of_equiv-functor-obj-none e = refl
-
-pub mod WidePullbackShape where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι') where
-    pub equivalence_of_equiv-functor-obj-none : (equivalence_of_equiv ι' e).functor.obj none ≡ none
-    equivalence_of_equiv-functor-obj-none = refl
-
-    pub equivalence_of_equiv-functor-obj-some :
-        (i : ι) → (equivalence_of_equiv ι' e).functor.obj (some i) ≡ some (⟦ e ⟧ i)
-    equivalence_of_equiv-functor-obj-some i = refl
-
-pub mod WidePushoutShape where
-  pub equivalence_of_equiv-functor-obj-some {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι') (i : ι)
-      → (equivalence_of_equiv ι' e).functor.obj (wrap (some i)) ≡ wrap (some (⟦ e ⟧ i))
-  equivalence_of_equiv-functor-obj-some e i = refl
-
-pub mod WidePullbackShape where
-  pub equivalence_of_equiv-functor-map-term {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι') (i : ι)
-      → (equivalence_of_equiv ι' e).functor $₁ ⇑ {F = some i ⟶⟨ category ⟩ none} (Hom.term i)
-        ≡ ⇑ (Hom.term (⟦ e ⟧ i))
-  equivalence_of_equiv-functor-map-term e i = refl
-
-pub mod WidePushoutShape where
-  pub equivalence_of_equiv-functor-map-init {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι') (i : ι)
-      → (equivalence_of_equiv ι' e).functor
-          $₁ ⇑ {F = wrap none ⟶⟨ category ⟩ wrap (some i)} (Hom.init i)
-        ≡ ⇑ (Hom.init (⟦ e ⟧ i))
-  equivalence_of_equiv-functor-map-init e i = refl
-
-pub mod WidePullbackShape where
-  -- Lifting universe and morphism levels preserves wide pullback diagrams.
-  unfoldable pub ulift_equivalence {ℓ κ} : {J : Type ℓ} ⦃cJ : Coded J⦄
-      → ULiftHom.category {ℓ ⊔ κ, ℓ, κ} ⦃𝒞 = ulift_category {ℓ, ℓ, κ} (category {J = J})⦄
-        ≌ category {J = ULift {κ, ℓ} J}
-  ulift_equivalence {J} =
-      let instance icJ = ulift_category {ℓ, ℓ, κ} (category {J = J}) in
-      let instance icJ' =
-        ULiftHom.category {ℓ ⊔ κ, ℓ, κ} {C = ULift {κ, ℓ} (WidePullbackShape J)} in
-      Equivalence.trans ⦃𝒟 = _⦄ ⦃ℰ = _⦄
-        (Equivalence.symm ⦃𝒞 = _⦄ (ULiftHomULiftCategory.equiv (category)))
-        (equivalence_of_equiv (ULift J) (Equiv.symm Equiv.ulift))
-
-pub mod WidePushoutShape where
-  -- Lifting universe and morphism levels preserves wide pushout diagrams.
-  unfoldable pub ulift_equivalence {ℓ κ} : {J : Type ℓ} ⦃cJ : Coded J⦄
-      → ULiftHom.category {ℓ ⊔ κ, ℓ, κ} ⦃𝒞 = ulift_category {ℓ, ℓ, κ} (category {J = J})⦄
-        ≌ category {J = ULift {κ, ℓ} J}
-  ulift_equivalence {J} =
-      let instance icJ = ulift_category {ℓ, ℓ, κ} (category {J = J}) in
-      let instance icJ' = ULiftHom.category {ℓ ⊔ κ, ℓ, κ} {C = ULift {κ, ℓ} (WidePushoutShape J)} in
-      Equivalence.trans ⦃𝒟 = _⦄ ⦃ℰ = _⦄
-        (Equivalence.symm ⦃𝒞 = _⦄ (ULiftHomULiftCategory.equiv (category)))
-        (equivalence_of_equiv (ULift J) (Equiv.symm Equiv.ulift))
-
-pub mod WidePullbackShape where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {F G : category {J = ι} ⥤ 𝒞} (base : F.obj none ≅⟨ 𝒞 ⟩ G.obj none)
-      (comp : (i : ι) → F.obj (some i) ≅⟨ 𝒞 ⟩ G.obj (some i)) where
-    -- Show two functors out of a wide pullback shape are isomorphic by showing their components are
-    -- isomorphic.
-    unfoldable pub functor_ext :
-        (w : (i : ι) → F $₁ ⇑ (Hom.term i) ≫ base.hom ≐ (comp i).hom ≫ G $₁ ⇑ (Hom.term i)) → F ≅ᶠ G
-    unfolding CategoryStruct-id
-    functor_ext w = NatIso.of_components ⦃𝒞 = _⦄ c nat
       where
-        c : (i : WidePullbackShape ι) → F.obj i ≅⟨ 𝒞 ⟩ G.obj i
-        c i = elim i as (λ i. F.obj i ≅⟨ 𝒞 ⟩ G.obj i) [ none ↦ base | some i ↦ comp i ]
+        e : I.zero ≡ J.zero
+        e = fun_ext λ X. fun_ext λ Y j. record { zero = w X Y j }
 
-        nat : (X Y : WidePullbackShape ι) (f : ◌⟶ₛ◌ ⦃𝒞 = category⦄ X Y)
-            → F $₁ f ≫ (c Y).hom ≐ (c X).hom ≫ G $₁ f
-        nat _ _ record { out = Hom.id X } = in_eq (
-            ap (◌≫ (c X).hom) (Functor.map-id ⦃𝒞 = category⦄ F X)
-            ∙ Category.id-comp _
-            ∙ sym (Category.comp-id _)
-            ∙ ap ((c X).hom ≫◌) (sym (Functor.map-id ⦃𝒞 = category⦄ G X)))
-        nat _ _ record { out = Hom.term j } = w j
+    pub ext : (I J : HasZeroMorphisms 𝒞) → I ≡ J
+    ext I J = ext_aux I J λ X Y.
+        sym (zero-comp ⦃i = I⦄ X (𝟘 ⦃i = J.zero Y Y⦄)) ∙ comp-zero ⦃i = J⦄ (𝟘 ⦃i = I.zero X Y⦄) Y
 
-    mod _
-        (w : (i : ι)
-          → F $₁ ⇑ {F = some i ⟶⟨ category {J = ι} ⟩ none} (Hom.term i) ≫ base.hom
-            ≐ (comp i).hom ≫ G $₁ ⇑ {F = some i ⟶⟨ category {J = ι} ⟩ none} (Hom.term i))
-        (X : WidePullbackShape ι) where
-      pub functor_ext-hom-app :
-          (⇓ (functor_ext w).hom).app X
-          ≡ (elim X as (λ i. F.obj i ≅⟨ 𝒞 ⟩ G.obj i) [ none ↦ base | some i ↦ comp i ]).hom
-      unfolding functor_ext
-      functor_ext-hom-app = refl
+    instance pub subsingleton : Subsingleton (HasZeroMorphisms 𝒞)
+    subsingleton = Subsingleton.intro λ a b. in_eq (ext a b)
 
-      pub functor_ext-inv-app :
-          (⇓ (functor_ext w).inv).app X
-          ≡ (elim X as (λ i. F.obj i ≅⟨ 𝒞 ⟩ G.obj i) [ none ↦ base | some i ↦ comp i ]).inv
-      unfolding functor_ext
-      functor_ext-inv-app = refl
+pub from HasZeroMorphisms use subsingleton as HasZeroMorphisms-subsingleton
 
-abbrev pub HasWidePullbacksᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-HasWidePullbacksᵖ 𝒞 = encoded (
-    (J : U {μ})
-    → let instance cJ = J.coded in HasLimitsOfShape (WidePullbackShape.category {J = J.carrier}) 𝒞)
-
--- A category `HasWidePullbacks` if it has all limits of shape `WidePullbackShape J`, i.e. if it
--- has a wide pullback for every collection of morphisms with the same codomain.
-pub record HasWidePullbacks {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type 0 where
-  pub out : El (HasWidePullbacksᵖ {ℓ, κ, μ} 𝒞)
-
-pub mod HasWidePullbacks where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} where
-    pub fold :
-        (h : (J : U {μ})
-          → let instance cJ = J.coded in
-            HasLimitsOfShape (WidePullbackShape.category {J = J.carrier}) 𝒞)
-        → HasWidePullbacks {ℓ, κ, μ} 𝒞
-    fold h = record { out = enc h }
-
-    pub «unfold» : (h : HasWidePullbacks {ℓ, κ, μ} 𝒞) (J : U {μ})
-        → let instance cJ = J.coded in
-          HasLimitsOfShape (WidePullbackShape.category {J = J.carrier}) 𝒞
-    «unfold» h = dec h.out
-
-  instance abbrev pub encodes {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (HasWidePullbacks {ℓ, κ, μ} 𝒞)
-  encodes {𝒞} = record {
-    code = HasWidePullbacksᵖ 𝒞;
-    enc = λ h. h.out;
-    dec = λ h. record { out = h };
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+  instance abbrev pub has_zero_morphisms_opposite : HasZeroMorphisms (𝒞 ᵒᵖᶜ)
+  has_zero_morphisms_opposite = record {
+    zero = λ _ _. record { zero = 𝟘 ᵒᵖ₁ };
+    comp_zero' =
+        unfold CategoryStruct-comp in
+        λ X _ f Z. in_eq (ap ◌ᵒᵖ₁ (HasZeroMorphisms.zero-comp Z.unop (f ᵘⁿᵒᵖ₁)));
+    zero_comp' =
+        unfold CategoryStruct-comp in
+        λ X _ Z f. in_eq (ap ◌ᵒᵖ₁ (HasZeroMorphisms.comp-zero (f ᵘⁿᵒᵖ₁) X.unop));
   }
 
-  instance pub mere {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasWidePullbacks {ℓ, κ, μ} 𝒞)
-  mere = Root.mere λ x _ _. x
+  pub op-zero : (X Y : C) → (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y}) ᵒᵖ₁ ≡ 𝟘
+  op-zero X Y = refl
 
-pub from HasWidePullbacks use encodes as HasWidePullbacks-encodes, mere as HasWidePullbacks-mere
+  pub unop-zero : (X Y : C ᵒᵖ) → (𝟘 {α = X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}) ᵘⁿᵒᵖ₁ ≡ 𝟘
+  unop-zero X Y = refl
 
-abbrev pub HasWidePushoutsᵖ {ℓ κ μ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-HasWidePushoutsᵖ 𝒞 = encoded (
-    (J : U {μ})
-    → let instance cJ = J.coded in HasColimitsOfShape (WidePushoutShape.category {J = J.carrier}) 𝒞)
+  pub zero_of_Epi-comp :
+      {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {g : Y ⟶⟨ 𝒞 ⟩ Z} ⦃epif : Epi f⦄ (h : f ≫ g ≡ 𝟘) → g ≡ 𝟘
+  zero_of_Epi-comp f h = (cancel_Epi f).0 (h ∙ sym comp-zero)
 
--- A category `HasWidePushouts` if it has all colimits of shape `WidePushoutShape J`, i.e. if it
--- has a wide pushout for every collection of morphisms with the same domain.
-pub record HasWidePushouts {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type 0 where
-  pub out : El (HasWidePushoutsᵖ {ℓ, κ, μ} 𝒞)
+  pub zero_of_comp-Mono :
+      {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {g : Z ⟶⟨ 𝒞 ⟩ Y} ⦃monof : Mono f⦄ (h : g ≫ f ≡ 𝟘) → g ≡ 𝟘
+  zero_of_comp-Mono f h = (cancel_Mono f).0 (h ∙ sym zero-comp)
 
-pub mod HasWidePushouts where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} where
-    pub fold :
-        (h : (J : U {μ})
-          → let instance cJ = J.coded in
-            HasColimitsOfShape (WidePushoutShape.category {J = J.carrier}) 𝒞)
-        → HasWidePushouts {ℓ, κ, μ} 𝒞
-    fold h = record { out = enc h }
+  pub comp-eq-zero_iff_of_Epi :
+      {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {g : Y ⟶⟨ 𝒞 ⟩ Z} ⦃epif : Epi f⦄ → f ≫ g ≡ 𝟘 ↔ g ≡ 𝟘
+  comp-eq-zero_iff_of_Epi f = grind (implies_congr_ctx, comp-zero, zero_of_Epi-comp)
 
-    pub «unfold» : (h : HasWidePushouts {ℓ, κ, μ} 𝒞) (J : U {μ})
-        → let instance cJ = J.coded in
-          HasColimitsOfShape (WidePushoutShape.category {J = J.carrier}) 𝒞
-    «unfold» h = dec h.out
+  pub comp-eq-zero_iff_of_Mono :
+      {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) {g : Z ⟶⟨ 𝒞 ⟩ Y} ⦃monof : Mono f⦄ → g ≫ f ≡ 𝟘 ↔ g ≡ 𝟘
+  comp-eq-zero_iff_of_Mono f = grind (implies_congr_ctx, zero_of_comp-Mono, zero-comp)
 
-  instance abbrev pub encodes {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (HasWidePushouts {ℓ, κ, μ} 𝒞)
-  encodes {𝒞} = record {
-    code = HasWidePushoutsᵖ 𝒞;
-    enc = λ h. h.out;
-    dec = λ h. record { out = h };
+  pub eq-zero_of_image-eq-zero :
+      {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ (w : image-ι f ≡ 𝟘) → f ≡ 𝟘
+  eq-zero_of_image-eq-zero w = grind (comp-zero, image-fac)
+
+  pub nonzero_image_of_nonzero :
+      {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃imagef : HasImage f⦄ (w : f ≢ 𝟘) → image-ι f ≢ 𝟘
+  nonzero_image_of_nonzero w = search eq-zero_of_image-eq-zero
+
+pub mod Functor where
+  pub has_zero_morphisms-naturality {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
+      ⦃zmD : HasZeroMorphisms 𝒟⦄ (F G : 𝒞 ⥤ 𝒟) (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → F $₁ f ≫ 𝟘 {α = F.obj Y ⟶⟨ 𝒟 ⟩ G.obj Y} ≐ 𝟘 ≫ G $₁ f
+  has_zero_morphisms-naturality F G _ _ _ = in_eq (rw (comp-zero, zero-comp))
+
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ where
+    pub has_zero_morphisms-comp-zero : (X Y : 𝒞 ⥤ 𝒟) (η : X ⟹ Y) (H : 𝒞 ⥤ 𝒟)
+        → η
+            ≫ 𝟘 {α = Y ⟹ H}
+                ⦃i = record {
+                  zero = ⇑ (NatTrans-mk (λ _. 𝟘) (enc (has_zero_morphisms-naturality Y H)));
+                }⦄
+          ≐ 𝟘
+              ⦃i = record {
+                zero = ⇑ (record {
+                  app = λ _. 𝟘;
+                  naturality' = enc (has_zero_morphisms-naturality X H);
+                });
+              }⦄
+    unfolding CategoryStruct-comp
+    has_zero_morphisms-comp-zero _ _ η _ = in_eq (NatTrans.ext' (fun_ext λ X. comp-zero))
+
+    pub has_zero_morphisms-zero-comp : (F G H : 𝒞 ⥤ 𝒟) (η : G ⟹ H)
+        → 𝟘 {α = F ⟹ G}
+              ⦃i = record {
+                zero = ⇑ (NatTrans-mk (λ _. 𝟘) (enc (has_zero_morphisms-naturality F G)));
+              }⦄
+            ≫ η
+          ≐ 𝟘
+              ⦃i = record {
+                zero = ⇑ (record {
+                  app = λ _. 𝟘;
+                  naturality' = enc (has_zero_morphisms-naturality F H);
+                });
+              }⦄
+    unfolding CategoryStruct-comp
+    has_zero_morphisms-zero-comp _ _ _ η = in_eq (NatTrans.ext' (fun_ext λ X. zero-comp))
+
+    instance abbrev pub has_zero_morphisms : HasZeroMorphisms (𝒞 ⥤ᶜ 𝒟)
+    has_zero_morphisms = record {
+      zero = λ F G. record {
+        zero = ⇑ (record { app = λ _. 𝟘; naturality' = enc (has_zero_morphisms-naturality F G) });
+      };
+      comp_zero' = has_zero_morphisms-comp-zero;
+      zero_comp' = has_zero_morphisms-zero-comp;
+    }
+
+pub from Functor use has_zero_morphisms as Functor-has_zero_morphisms
+
+pub zero-app {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ (F G : 𝒞 ⥤ 𝒟) (j : C)
+    → (⇓ (𝟘 {α = F ⟹ G})).app j ≡ 𝟘
+zero-app F G j = refl
+
+pub mod IsZero where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+    pub eq-zero_of_tgt : {X Y : C} (o : IsZero 𝒞 X) (f : Y ⟶⟨ 𝒞 ⟩ X) → f ≡ 𝟘
+    eq-zero_of_tgt o f = search eq_of_tgt
+
+    pub eq-zero_of_src : {X Y : C} (o : IsZero 𝒞 X) (f : X ⟶⟨ 𝒞 ⟩ Y) → f ≡ 𝟘
+    eq-zero_of_src o f = search eq_of_src
+
+    pub iff_id-eq-zero : (X : C) → IsZero 𝒞 X ↔ 𝟙⟨ 𝒞 ⟩ X ≡ 𝟘
+    iff_id-eq-zero X = (λ h. eq_of_src h _ _,
+        λ h.
+          mk
+            (λ Y. Nonempty.intro (record {
+              to_inhabited = record { default = 𝟘 };
+              uniq' = λ f. in_eq (sym (Category.id-comp f) ∙ ap (λ k. k ≫ f) h ∙ zero-comp);
+            }))
+            λ Y. Nonempty.intro (record {
+              to_inhabited = record { default = 𝟘 };
+              uniq' = λ f. in_eq (sym (Category.comp-id f) ∙ ap (f ≫◌) h ∙ comp-zero);
+            }))
+
+    pub iff_id-eq-zeroᵖ : (X : C) → IsZeroᵖ 𝒞 X ≡ 𝟙⟨ 𝒞 ⟩ X ≡ᵖ 𝟘
+    iff_id-eq-zeroᵖ X = eqv (iff_id-eq-zero X)
+
+    pub of_Mono-zero : (Y X : C) ⦃h : Mono (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ X})⦄ → IsZero 𝒞 Y
+    of_Mono-zero Y X =
+        (iff_id-eq-zero Y).1
+          ((cancel_Mono (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ X})).0 (Category.id-comp _ ∙ sym zero-comp))
+
+    pub of_Epi-zero : (X Y : C) ⦃h : Epi (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})⦄ → IsZero 𝒞 Y
+    of_Epi-zero X Y =
+        (iff_id-eq-zero Y).1
+          ((cancel_Epi (zmC.zero X Y).zero).0 (Category.comp-id _ ∙ sym comp-zero))
+
+    pub of_Epi-eq-zero : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ (h : f ≡ 𝟘) → IsZero 𝒞 Y
+    of_Epi-eq-zero {X} {Y} f ⦃epif⦄ h =
+        subst (λ k. Epi k → IsZero 𝒞 Y) (sym h) (λ e. of_Epi-zero X Y ⦃h = e⦄) epif
+
+    pub of_Mono-eq-zero : {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ (h : f ≡ 𝟘) → IsZero 𝒞 Y
+    of_Mono-eq-zero {X} {Y} f ⦃monof⦄ h = of_Mono-zero Y X ⦃h = subst Mono h monof⦄
+
+    pub iff_IsSplitEpi-eq-zero :
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃sef : IsSplitEpi f⦄ → IsZero 𝒞 Y ↔ f ≡ 𝟘
+    iff_IsSplitEpi-eq-zero {Y} f =
+        Iff.trans (iff_id-eq-zero Y)
+          (λ h. rw (← Category.comp-id f, h) comp-zero, λ h. rw (← IsSplitEpi.id f, h) comp-zero)
+
+    pub iff_IsSplitMono-eq-zero :
+        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃smf : IsSplitMono f⦄ → IsZero 𝒞 Y ↔ f ≡ 𝟘
+    iff_IsSplitMono-eq-zero {Y} f =
+        Iff.trans (iff_id-eq-zero Y)
+          (λ h. rw (← Category.id-comp f, h) zero-comp, λ h. rw (← IsSplitMono.id f, h) zero-comp)
+
+    pub iff_IsSplitMono-eq-zeroᵖ :
+        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃smf : IsSplitMono f⦄ → IsZeroᵖ 𝒞 Y ≡ f ≡ᵖ 𝟘
+    iff_IsSplitMono-eq-zeroᵖ f = eqv (iff_IsSplitMono-eq-zero f)
+
+    pub of_Mono : {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ (i : IsZero 𝒞 X) → IsZero 𝒞 Y
+    of_Mono {X} {Y} f ⦃monof⦄ i = of_Mono-zero Y X ⦃h = subst Mono (eq-zero_of_tgt i f) monof⦄
+
+    pub of_Epi : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ (i : IsZero 𝒞 X) → IsZero 𝒞 Y
+    of_Epi {X} {Y} f ⦃epif⦄ i = of_Epi-zero X Y ⦃h = subst Epi (eq-zero_of_src i f) epif⦄
+
+  -- A category with a zero object has zero morphisms.
+  --
+  -- Many categories that have a zero object have zero morphisms for some other reason, for example
+  -- from additivity.
+  abbrev pub has_zero_morphisms {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {O : C} (hO : IsZero 𝒞 O)
+      → HasZeroMorphisms 𝒞
+  has_zero_morphisms hO = record {
+    zero = λ X Y. record { zero = IsZero.from hO X ≫ to hO Y };
+    comp_zero' =
+        unfold law in
+        λ X Y f _.
+          rw (← Category.assoc)
+            let e_a = eq_of_tgt hO (f ≫ IsZero.from hO Y) (IsZero.from hO X) in rw (← e_a) in_refl;
+    zero_comp' =
+        unfold law in
+        λ X Y Z f. rw Category.assoc (in_eq (ap (◌≫◌ (IsZero.from hO X)) (eq_of_src hO _ _)));
   }
 
-  instance pub mere {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasWidePushouts {ℓ, κ, μ} 𝒞)
-  mere = Root.mere λ x _ _. x
+pub mod HasZeroObject where
+  -- A category with a zero object has zero morphisms.
+  --
+  -- Many categories that have a zero object have zero morphisms for some other reason, for example
+  -- from additivity.
+  abbrev pub zero_morphisms_of_zero_object {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
+      → HasZeroMorphisms 𝒞
+  zero_morphisms_of_zero_object {C} 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
+      record {
+        zero = λ X _. record { zero = default {α = X ⟶⟨ 𝒞 ⟩ 𝟘} ≫ default };
+        comp_zero' =
+            unfold law in
+            λ X Y f Z.
+              let e : f ≫ default ≡ default {α = X ⟶⟨ 𝒞 ⟩ 𝟘} =
+                of_true (simp eq_iff_true_of_Subsingletonᵖ) in
+              in_eq (rw (← Category.assoc, e));
+        zero_comp' =
+            unfold law in
+            λ X Y Z f.
+              let e : default ≫ f ≡ default {α = 𝟘 ⟶⟨ 𝒞 ⟩ Z} =
+                of_true (simp eq_iff_true_of_Subsingletonᵖ) in
+              in_eq (rw (Category.assoc, e));
+      }
 
-pub from HasWidePushouts use encodes as HasWidePushouts-encodes, mere as HasWidePushouts-mere
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄ where
+    mod _ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      pub zero_iso_is_initial-hom : {X : C} (t : IsInitial 𝒞 X) → (zero_iso_is_initial t).hom ≡ 𝟘
+      zero_iso_is_initial-hom t = from_zero_ext _ _
 
-abbrev pub HasWidePullbackᵖ {ℓ κ μ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (B : C)
-    (objs : J → C) (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-    → Ω
-HasWidePullbackᵖ B objs arrows = HasLimitᵖ ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows)
+      pub zero_iso_is_terminal-inv : {X : C} (t : IsTerminal 𝒞 X) → (zero_iso_is_terminal t).inv ≡ 𝟘
+      zero_iso_is_terminal-inv t = to_zero_ext _ _
 
--- `HasWidePullback B objs arrows` means that `WidePullbackShape.wide_cospan B objs arrows` has a
--- limit.
-pub record HasWidePullback {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {κ, μ} C⦄ (B : C) (objs : J → C) (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-    : Type 0 where
-  pub out : El (HasWidePullbackᵖ B objs arrows)
+      pub zero_iso_is_initial-inv : {X : C} (t : IsInitial 𝒞 X) → (zero_iso_is_initial t).inv ≡ 𝟘
+      zero_iso_is_initial-inv t = to_zero_ext _ _
 
-pub mod HasWidePullback where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      {B : C} {objs : J → C} {arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B} where
-    pub fold : (h : HasLimit ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows))
-        → HasWidePullback B objs arrows
-    fold h = record { out = enc h }
+      pub zero_iso_is_terminal-hom : {X : C} (t : IsTerminal 𝒞 X) → (zero_iso_is_terminal t).hom ≡ 𝟘
+      zero_iso_is_terminal-hom t = from_zero_ext _ _
 
-    pub «unfold» : (h : HasWidePullback B objs arrows)
-        → HasLimit ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows)
-    «unfold» h = dec h.out
+      pub zero_iso_terminal-inv : ⦃terC : HasTerminal 𝒞⦄ → (zero_iso_terminal 𝒞).inv ≡ 𝟘
+      zero_iso_terminal-inv = to_zero_ext _ _
 
-    instance abbrev pub encodes : Enc (HasWidePullback B objs arrows)
-    encodes = record {
-      code = HasWidePullbackᵖ B objs arrows;
-      enc = λ h. h.out;
-      dec = λ h. record { out = h };
+      pub zero_iso_initial-hom : ⦃iniC : HasInitial 𝒞⦄ → (zero_iso_initial 𝒞).hom ≡ 𝟘
+      zero_iso_initial-hom = from_zero_ext _ _
+
+      pub zero_iso_initial-inv : ⦃iniC : HasInitial 𝒞⦄ → (zero_iso_initial 𝒞).inv ≡ 𝟘
+      zero_iso_initial-inv = initial-hom_ext _ _
+
+      pub zero_iso_terminal-hom : ⦃terC : HasTerminal 𝒞⦄ → (zero_iso_terminal 𝒞).hom ≡ 𝟘
+      zero_iso_terminal-hom = terminal-hom_ext _ _
+
+    instance pub has_functor {μ ν} :
+        {B : Type μ} ⦃cB : Coded B⦄ ⦃ℬ : Category {μ, ν} B⦄ → HasZeroObject (ℬ ⥤ᶜ 𝒞)
+    has_functor ⦃ℬ⦄ = IsZero.has_zero_object (
+        Functor.is_zero ((Functor.const ℬ 𝒞).obj (𝟘 ⦃i = HasZeroObject-zero' C⦄))
+          λ _. Root.IsZero.zero C)
+
+pub from HasZeroObject use has_functor as HasZeroObject-has_functor
+
+pub mod IsZero where
+  pub map {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zoD : HasZeroObject 𝒟⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
+      (hF : IsZero (𝒞 ⥤ᶜ 𝒟) F) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → F $₁ f ≡ 𝟘
+  map hF f = search (obj, eq_of_src)
+
+pub mod Functor where
+  pub zero-obj {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zoD : HasZeroObject 𝒟⦄ (X : C)
+      → IsZero 𝒟 ((𝟘ᶜ (𝒞 ⥤ᶜ 𝒟)).obj X)
+  zero-obj X = search (Root.IsZero.zero, IsZero.obj)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub zero-map {μ ν} :
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃zoD : HasZeroObject 𝒟⦄
+      ⦃zmD : HasZeroMorphisms 𝒟⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → 𝟘ᶜ (𝒞 ⥤ᶜ 𝒟) $₁ f ≡ 𝟘
+  zero-map f = search (IsZero.map, Root.IsZero.zero)
+
+  mod _ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+    pub id-zero : 𝟙⟨ 𝒞 ⟩ (𝟘ᶜ 𝒞) ≡ 𝟘
+    id-zero = HasZeroObject.from_zero_ext _ _
+
+    -- An arrow ending in the zero object is zero
+    pub zero_of_to_zero : {X : C} (f : X ⟶⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞) → f ≡ 𝟘
+    zero_of_to_zero f = HasZeroObject.to_zero_ext _ _
+
+    -- An arrow starting at the zero object is zero
+    pub zero_of_from_zero : {X : C} (f : 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ X) → f ≡ 𝟘
+    zero_of_from_zero f = HasZeroObject.from_zero_ext _ _
+
+    pub zero_of_target-iso-zero : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (i : Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞) → f ≡ 𝟘
+    zero_of_target-iso-zero f i =
+        sym (Category.comp-id f)
+        ∙ ap (λ g. f ≫ g)
+            (sym (Iso.hom-inv-id i)
+              ∙ ap (λ g. i.hom ≫ g) (sym (Category.id-comp i.inv))
+              ∙ ap (λ g. i.hom ≫ g ≫ i.inv) id-zero
+              ∙ ap (λ g. i.hom ≫ g) zero-comp
+              ∙ comp-zero)
+        ∙ comp-zero
+
+    pub zero_of_source-iso-zero : {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (i : Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞) → f ≡ 𝟘
+    zero_of_source-iso-zero f i =
+        sym (Category.id-comp f)
+        ∙ ap (λ g. g ≫ f)
+            (sym (Iso.hom-inv-id i)
+              ∙ ap (λ g. i.hom ≫ g)
+                  (sym (Category.id-comp i.inv) ∙ ap (λ g. g ≫ i.inv) id-zero ∙ zero-comp)
+              ∙ comp-zero)
+        ∙ zero-comp
+
+    pub zero_of_target-iso-zero' : {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (i : IsIsomorphic 𝒞 X (𝟘ᶜ 𝒞)) → f ≡ 𝟘
+    unfolding IsIsomorphicᵖ
+    zero_of_target-iso-zero' f i = zero_of_target-iso-zero f (Nonempty.some i)
+
+    pub zero_of_source-iso-zero' : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (i : IsIsomorphic 𝒞 X (𝟘ᶜ 𝒞)) → f ≡ 𝟘
+    unfolding IsIsomorphicᵖ
+    zero_of_source-iso-zero' f i = zero_of_source-iso-zero f (Nonempty.some i)
+
+pub mod Epi where
+  pub of_target-iso-zero {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
+      ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (i : Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞)
+      → Epi f
+  of_target-iso-zero f i =
+      intro λ Z g h _. zero_of_source-iso-zero g i ∙ sym (zero_of_source-iso-zero h i)
+
+pub mod Mono where
+  pub of_source-iso-zero {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
+      ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (i : Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞)
+      → Mono f
+  of_source-iso-zero f i =
+      intro λ Z g h _. zero_of_target-iso-zero g i ∙ sym (zero_of_target-iso-zero h i)
+
+-- An object `X` has `𝟙ᶜ X ≡ 𝟘` if and only if it is isomorphic to the zero object.
+--
+-- Because `X ≅ 𝟘` contains data (even if a subsingleton), we express this `↔` as an `≃`.
+unfoldable pub id_zero_equiv_iso_zero {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
+    ⦃zmC : HasZeroMorphisms 𝒞⦄ (X : C)
+    → let instance i𝒞 = 𝒞 in 𝟙⟨ 𝒞 ⟩ X ≐ 𝟘 ≃ X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+id_zero_equiv_iso_zero 𝒞 X =
+    let instance i𝒞 = 𝒞 in
+    Equiv.mk
+      (λ h. record {
+        hom = 𝟘;
+        inv = 𝟘;
+        hom_inv_id' = in_eq (rw (comp-zero, out_eq h));
+        inv_hom_id' = in_eq (rw (comp-zero, id-zero));
+      })
+      (λ i. in_eq (zero_of_target-iso-zero (𝟙⟨ 𝒞 ⟩ X) i)) (in_all λ _. in_refl)
+      (in_all λ x. in_eq (Subsingleton.elim _ x))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
+    ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+  pub id_zero_equiv_iso_zero_apply_hom : (X : C) (h : 𝟙⟨ 𝒞 ⟩ X ≐ 𝟘)
+      → (DFunLike.coe {β = λ _. X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞} (id_zero_equiv_iso_zero 𝒞 X) h).hom ≡ 𝟘
+  unfolding DFunLike.coe id_zero_equiv_iso_zero
+  id_zero_equiv_iso_zero_apply_hom X h = refl
+
+  pub id_zero_equiv_iso_zero_apply_inv : (X : C) (h : 𝟙⟨ 𝒞 ⟩ X ≐ 𝟘)
+      → (DFunLike.coe {β = λ _. X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞} (id_zero_equiv_iso_zero 𝒞 X) h).inv ≡ 𝟘
+  unfolding DFunLike.coe id_zero_equiv_iso_zero
+  id_zero_equiv_iso_zero_apply_inv X h = refl
+
+  -- If `𝟘 : X ⟶ Y` is an epimorphism, then `Y ≅ 𝟘`.
+  unfoldable pub iso_zero_of_epi_zero : {X Y : C} → Epi (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y}) → Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  iso_zero_of_epi_zero h = record {
+    hom = 𝟘;
+    inv = 𝟘;
+    hom_inv_id' =
+        in_eq (↔_mp (cancel_Epi _ ⦃epif = h⦄) (rw (comp-zero, comp-zero, Category.comp-id)));
+    inv_hom_id' = in_eq (rw (comp-zero, id-zero));
+  }
+
+  -- If `𝟘 : X ⟶ Y` is a monomorphism, then `X ≅ 𝟘`.
+  unfoldable pub iso_zero_of_mono_zero : {X Y : C} → Mono (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ X}) → Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  iso_zero_of_mono_zero h = record {
+    hom = 𝟘;
+    inv = 𝟘;
+    hom_inv_id' = in_eq ((cancel_Mono _ ⦃monof = h⦄).0 (comp-zero ∙ sym (Category.id-comp _)));
+    inv_hom_id' = in_eq (rw id-zero zero-comp);
+  }
+
+  pub iso_zero_of_mono_zero-inv :
+      {X Y : C} (x : Mono (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ X})) → (iso_zero_of_mono_zero x).inv ≡ 𝟘
+  unfolding iso_zero_of_mono_zero
+  iso_zero_of_mono_zero-inv x = refl
+
+  pub iso_zero_of_epi_zero-hom :
+      {X Y : C} (x : Epi (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})) → (iso_zero_of_epi_zero x).hom ≡ 𝟘
+  unfolding iso_zero_of_epi_zero
+  iso_zero_of_epi_zero-hom x = refl
+
+  pub iso_zero_of_mono_zero-hom :
+      {X Y : C} (x : Mono (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ X})) → (iso_zero_of_mono_zero x).hom ≡ 𝟘
+  unfolding iso_zero_of_mono_zero
+  iso_zero_of_mono_zero-hom x = refl
+
+  pub iso_zero_of_epi_zero-inv :
+      {X Y : C} (x : Epi (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})) → (iso_zero_of_epi_zero x).inv ≡ 𝟘
+  unfolding iso_zero_of_epi_zero
+  iso_zero_of_epi_zero-inv x = refl
+
+  -- If an epimorphism in to `Y` is zero, then `Y ≅ 𝟘`.
+  unfoldable pub iso_zero_of_epi_eq_zero :
+      {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃epif : Epi f⦄ (h : f ≐ 𝟘) → Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  iso_zero_of_epi_eq_zero {X} {Y} {f} ⦃epif⦄ h =
+      Eq.ndrec {a = 𝟘} {motive = λ f. El (Epiᵖ f) → Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞}
+        (λ i. iso_zero_of_epi_zero {X = X} (dec i)) (in_eq (sym (dec h))) (enc epif)
+
+  -- If a monomorphism out of `X` is zero, then `X ≅ 𝟘`.
+  unfoldable pub iso_zero_of_mono_eq_zero :
+      {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} ⦃monof : Mono f⦄ (h : f ≐ 𝟘) → Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  iso_zero_of_mono_eq_zero {X} {Y} {f} ⦃monof⦄ h =
+      Eq.ndrec {a = 𝟘} {motive = λ f. El (Monoᵖ f) → Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞}
+        (λ i. iso_zero_of_mono_zero {X = X} (dec i)) (in_eq (sym (dec h))) (enc monof)
+
+  -- If an object `X` is isomorphic to 0, there's no need to use choice to construct
+  -- an explicit isomorphism: the zero morphism suffices.
+  unfoldable pub iso_of_is_isomorphic_zero : {X : C} (P : IsIsomorphic 𝒞 X (𝟘ᶜ 𝒞)) → X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  iso_of_is_isomorphic_zero {X} P = record {
+    hom = 𝟘;
+    inv = 𝟘;
+    hom_inv_id' =
+        unfold IsIsomorphicᵖ in
+        rw (← Iso.hom-inv-id (Nonempty.some P), ← Category.id-comp (Nonempty.some P).inv)
+          (in_eq (sym (
+              rw (Category.id-comp, Iso.hom-inv-id, comp-zero)
+                (dec (equiv_inv (id_zero_equiv_iso_zero 𝒞 X) (Nonempty.some P))))));
+    inv_hom_id' = in_eq (rw (comp-zero, id-zero));
+  }
+
+-- A zero morphism `𝟘 : X ⟶ Y` is an isomorphism if and only if
+-- the identities on both `X` and `Y` are zero.
+unfoldable pub is_iso_zero_equiv {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    → let instance i𝒞 = 𝒞 in El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})) ≃ El (𝟙⟨ 𝒞 ⟩ X ≡ᵖ 𝟘 ∧ᵖ 𝟙⟨ 𝒞 ⟩ Y ≡ᵖ 𝟘)
+is_iso_zero_equiv 𝒞 X Y =
+    let instance i𝒞 = 𝒞 in
+    Equiv.mk
+      (λ i.
+        let p : 𝟙⟨ 𝒞 ⟩ X ≐ 𝟘 × 𝟙⟨ 𝒞 ⟩ Y ≐ 𝟘 =
+          rw (← IsIso.hom-inv-id (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y}) ⦃I = dec i⦄,
+              ← IsIso.inv-hom-id {X = X} 𝟘 ⦃I = dec i⦄)
+            (simp (zero-comp, eq_self, comp-zero, logic) tt) in
+        recode p)
+      (λ h.
+        let p : 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≫ 𝟘 ≐ 𝟙⟨ 𝒞 ⟩ X × 𝟘 {α = Y ⟶⟨ 𝒞 ⟩ X} ≫ 𝟘 ≐ 𝟙⟨ 𝒞 ⟩ Y =
+          simp (comp-zero, out_eq (out_and h).0, eq_self, out_eq (out_and h).1, logic) tt in
+        enc (IsIso.mk (in_ex 𝟘 (enc p))))
+      (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+pub is_iso_zero_self_equiv-equiv-and_self_eq {ℓ κ} :
+    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X : C)
+    → ⟨ El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ X})) ≃ El (𝟙⟨ 𝒞 ⟩ X ≡ᵖ 𝟘 ∧ᵖ 𝟙⟨ 𝒞 ⟩ X ≡ᵖ 𝟘) ⟩
+      ≐ ⟨ El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ X})) ≃ 𝟙⟨ 𝒞 ⟩ X ≐ 𝟘 ⟩
+is_iso_zero_self_equiv-equiv-and_self_eq ⦃𝒞⦄ X =
+    in_eq (ap (λ (β : Ω). ⟨ El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ X})) ≃ El β ⟩) (and_self _))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+  -- A zero morphism `𝟘 : X ⟶ X` is an isomorphism if and only if
+  -- the identity on `X` is zero.
+  unfoldable pub is_iso_zero_self_equiv :
+      (X : C) → let instance i𝒞 = 𝒞 in El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ X})) ≃ 𝟙⟨ 𝒞 ⟩ X ≐ 𝟘
+  is_iso_zero_self_equiv X =
+      Eq.mp (is_iso_zero_self_equiv-equiv-and_self_eq ⦃𝒞 = 𝒞⦄ X) (is_iso_zero_equiv 𝒞 X X)
+
+  -- A zero morphism `𝟘 : X ⟶ Y` is an isomorphism if and only if
+  -- `X` and `Y` are isomorphic to the zero object.
+  unfoldable pub is_iso_zero_equiv_iso_zero : ⦃zoC : HasZeroObject 𝒞⦄ (X Y : C)
+      → let instance i𝒞 = 𝒞 in El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})) ≃ (X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞) × (Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞)
+  is_iso_zero_equiv_iso_zero X Y =
+      let instance i𝒞 = 𝒞 in
+      let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
+      Equiv.transˢ⁰ (is_iso_zero_equiv 𝒞 X Y) (
+        Equiv.symm (
+          Equiv.mk
+            (λ (eX, eY).
+              in_and
+                (DFunLike.coeˢˢ⁰ {β = λ _. 𝟙⟨ 𝒞 ⟩ X ≡ᵖ 𝟘} (Equiv.symm (id_zero_equiv_iso_zero 𝒞 X))
+                  eX)
+                (DFunLike.coeˢˢ⁰ {β = λ _. 𝟙⟨ 𝒞 ⟩ Y ≡ᵖ 𝟘} (Equiv.symm (id_zero_equiv_iso_zero 𝒞 Y))
+                  eY))
+            (λ a. And.cases_on {motive = λ _. (X ≅⟨ 𝒞 ⟩ 𝟘) × (Y ≅⟨ 𝒞 ⟩ 𝟘)} (out_and a) λ hX hY.
+              (DFunLike.coe {β = λ _. X ≅⟨ 𝒞 ⟩ 𝟘} (id_zero_equiv_iso_zero 𝒞 X) hX,
+                DFunLike.coe {β = λ _. Y ≅⟨ 𝒞 ⟩ 𝟘} (id_zero_equiv_iso_zero 𝒞 Y) hY))
+            (in_all
+              λ (a, b). in_eq (ap₂ (λ u v. (u, v)) (Subsingleton.elim _ a) (Subsingleton.elim _ b)))
+            (in_all λ _. in_refl)))
+
+-- A zero morphism `𝟘 : X ⟶ Y` is an isomorphism if and only if
+-- `X` and `Y` are zero objects.
+pub is_iso_zero_iff_source-target-IsZero {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+    ⦃zoC : HasZeroObject 𝒞⦄ (X Y : C)
+    → IsIso (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y}) ↔ IsZero 𝒞 X × IsZero 𝒞 Y
+is_iso_zero_iff_source-target-IsZero {C} ⦃𝒞⦄ X Y =
+    (λ h.
+        let e = (is_iso_zero_equiv_iso_zero 𝒞 X Y).0 (enc h) in
+        (IsZero.of_iso (Root.IsZero.zero C) e.0, IsZero.of_iso (Root.IsZero.zero C) e.1),
+      λ (hX, hY).
+        dec (
+          Equiv.inv_fun (is_iso_zero_equiv_iso_zero 𝒞 X Y)
+            (IsZero.iso_zero hX, IsZero.iso_zero hY)))
+
+pub mod IsIso where
+  pub of_source-target-iso-zero {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (i : X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞) (j : Y ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞)
+      → IsIso f
+  of_source-target-iso-zero ⦃𝒞⦄ {X} {Y} f i j =
+      rw (zero_of_source-iso-zero f i)
+        (dec (Equiv.inv_fun (is_iso_zero_equiv_iso_zero 𝒞 X Y) (i, j)))
+
+-- A zero morphism `𝟘 : X ⟶ X` is an isomorphism if and only if
+-- `X` is isomorphic to the zero object.
+unfoldable pub is_iso_zero_self_equiv_iso_zero {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+    ⦃zoC : HasZeroObject 𝒞⦄ (X : C)
+    → let instance i𝒞 = 𝒞 in El (IsIsoᵖ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ X})) ≃ X ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+is_iso_zero_self_equiv_iso_zero 𝒞 X =
+    Equiv.trans⁰ (is_iso_zero_equiv_iso_zero 𝒞 X X) subsingleton_prod_self_equiv
+
+pub mod HasZeroObject where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+    -- If there are zero morphisms, any initial object is a zero object.
+    pub of_HasInitial_object : ⦃iniC : HasInitial 𝒞⦄ → HasZeroObject 𝒞
+    of_HasInitial_object = mk (
+        in_ex (⊥_ 𝒞) (
+          enc (
+            IsZero.mk
+              (λ _. Nonempty.intro (record {
+                to_inhabited = record { default = 𝟘 };
+                uniq' = λ a. in_eq (Subsingleton.elim a 𝟘);
+              }))
+              λ _. Nonempty.intro (record {
+                to_inhabited = record { default = 𝟘 };
+                uniq' = λ f. in_eq (
+                    sym (Category.comp-id f)
+                    ∙ ap (◌≫◌ f) (Subsingleton.elim (𝟙⟨ 𝒞 ⟩ (⊥_ 𝒞)) 𝟘)
+                    ∙ comp-zero);
+              }))))
+
+    -- If there are zero morphisms, any terminal object is a zero object.
+    pub of_HasTerminal_object : ⦃terC : HasTerminal 𝒞⦄ → HasZeroObject 𝒞
+    of_HasTerminal_object = mk (
+        in_ex (⊤_ 𝒞) (
+          enc {P = IsZero 𝒞 (⊤_ 𝒞)} (
+            IsZero.mk
+              (λ _. Nonempty.intro (record {
+                to_inhabited = record { default = 𝟘 };
+                uniq' = λ f.
+                    in_eq
+                      (sym (Category.id-comp f) ∙ ap (◌≫ f) (Subsingleton.elim _ 𝟘) ∙ zero-comp);
+              }))
+              λ _. Nonempty.intro (record {
+                to_inhabited = record { default = 𝟘 };
+                uniq' = λ a. in_eq (Subsingleton.elim a 𝟘);
+              }))))
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {g : Y ⟶⟨ 𝒞 ⟩ Z} where
+    pub image-ι-comp-eq-zero :
+        ⦃imagef : HasImage f⦄ ⦃epif : Epi (factor_thru_image f)⦄ (h : f ≫ g ≡ 𝟘) → image-ι f ≫ g ≡ 𝟘
+    image-ι-comp-eq-zero h = search (zero_of_Epi-comp, image-fac_assoc)
+
+    pub comp-factor_thru_image-eq-zero :
+        ⦃imageg : HasImage g⦄ (h : f ≫ g ≡ 𝟘) → f ≫ factor_thru_image g ≡ 𝟘
+    comp-factor_thru_image-eq-zero h =
+        zero_of_comp-Mono (image-ι g) (rw (Category.assoc, image-fac) h)
+
+  -- The zero morphism has a `MonoFactorization` through the zero object.
+  abbrev pub mono_factorization_zero {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (X Y : C)
+      → let instance i𝒞 = 𝒞 in MonoFactorization (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})
+  mono_factorization_zero 𝒞 X Y =
+      let instance i𝒞 = 𝒞 in
+      record {
+        I = 𝟘ᶜ 𝒞;
+        m = 𝟘;
+        m_mono = HasZeroObject.mono 𝟘;
+        e = 𝟘;
+        fac' = unfold law in in_eq comp-zero;
+      }
+
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
+      (X Y : C) where
+    pub mono_factorization_zero-e : (mono_factorization_zero 𝒞 X Y).e ≡ 𝟘
+    mono_factorization_zero-e = refl
+
+    pub mono_factorization_zero-I : (mono_factorization_zero 𝒞 X Y).I ≡ 𝟘ᶜ 𝒞
+    mono_factorization_zero-I = refl
+
+    pub mono_factorization_zero-m : (mono_factorization_zero 𝒞 X Y).m ≡ 𝟘
+    mono_factorization_zero-m = refl
+
+  -- The factorization through the zero object is an image factorization.
+  unfoldable pub image_factorization_zero {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (X Y : C)
+      → let instance i𝒞 = 𝒞 in ImageFactorization (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})
+  image_factorization_zero 𝒞 X Y =
+      let instance i𝒞 = 𝒞 in
+      record {
+        F = mono_factorization_zero 𝒞 X Y;
+        is_image = record { lift = λ _. 𝟘; lift_fac' = λ _. in_eq (simp zero-comp) };
+      }
+
+  pub has_image_zero {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C}
+      → HasImage (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})
+  has_image_zero ⦃𝒞⦄ {X} {Y} = HasImage.mk (image_factorization_zero 𝒞 X Y)
+
+  -- The image of a zero morphism is the zero object.
+  unfoldable pub image_zero {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {X Y : C}
+      → let instance i𝒞 = 𝒞 in
+        Limits.image ⦃𝒞 = 𝒞⦄ {X = X} {Y = Y} 𝟘 ⦃imagef = has_image_zero⦄ ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  unfolding image_factorization_zero
+  image_zero 𝒞 {X} {Y} =
+      let instance i𝒞 = 𝒞 in
+      let instance iY = has_image_zero ⦃𝒞 = 𝒞⦄ {X = X} {Y = Y} in
+      IsImage.iso_ext (Image.is_image (𝟘)) (image_factorization_zero 𝒞 X Y).is_image
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+    ⦃zoC : HasZeroObject 𝒞⦄ where
+  -- The image of a morphism which is equal to zero is the zero object.
+  unfoldable pub image_zero' :
+      {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (h : f ≐ 𝟘) ⦃imagef : HasImage f⦄ → Limits.image f ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
+  image_zero' {X} {Y} h =
+      let instance iY = has_image_zero ⦃𝒞 = 𝒞⦄ {X = X} {Y = Y} in image-eq_to_iso h ≪≫ image_zero 𝒞
+
+  pub image-ι-zero :
+      {X Y : C} ⦃h : HasImage (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y})⦄ → image-ι (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y}) ≡ 𝟘
+  image-ι-zero {X} {Y} = rw (← image-lift_fac (mono_factorization_zero 𝒞 X Y), comp-zero)
+
+  -- If we know `f ≡ 𝟘`, it requires a little work to conclude `image-ι f ≡ 𝟘`, because
+  -- `f ≡ g` only implies `Limits.image f ≅ image g`.
+  pub image-ι-zero' :
+      ⦃equC : HasEqualizers 𝒞⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (h : f ≡ 𝟘) ⦃imagef : HasImage f⦄
+      → image-ι f ≡ 𝟘
+  image-ι-zero' h = rw (image-eq_fac ⦃imagef' = has_image_zero⦄ (in_eq h), image-ι-zero, comp-zero)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (f : β → C) where
+    -- In the presence of zero morphisms, projections into a product are (split) epimorphisms.
+    pub is_split_epi_pi_π :
+        ⦃limitf : HasLimit (Discrete.functor 𝒞 f)⦄ (b : β) → IsSplitEpi (Limits.Pi.π 𝒞 f b)
+    is_split_epi_pi_π b =
+        let instance iβ = classical_eq {α = β} in
+        IsSplitEpi.mk' (record {
+          section_ = Limits.Pi.lift (Pi.single b (𝟙⟨ 𝒞 ⟩ (f b)));
+          id' = in_eq (simp (limit-lift-π, Pi.single-eq_same));
+        })
+
+    -- In the presence of zero morphisms, coprojections into a coproduct are (split) monomorphisms.
+    pub is_split_mono_sigma_ι :
+        ⦃colf : HasColimit (Discrete.functor 𝒞 f)⦄ (b : β) → IsSplitMono (Limits.Sigma.ι 𝒞 f b)
+    is_split_mono_sigma_ι b =
+        let instance iβ = classical_eq {α = β} in
+        let p = Pi.single b (𝟙⟨ 𝒞 ⟩ (f b)) in
+        IsSplitMono.mk' (record {
+          retraction = Limits.Sigma.desc p;
+          id' = in_eq (
+              colimit-ι-desc (Cofan.mk (f b) p) (Discrete.mk b)
+              ∙ Pi.single-eq_same {M = λ j. f j ⟶⟨ 𝒞 ⟩ f b} b (𝟙⟨ 𝒞 ⟩ (f b)));
+        })
+
+  mod _ ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} where
+    -- In the presence of zero morphisms, coprojections into a coproduct are (split) monomorphisms.
+    instance pub is_split_mono_coprod_inl :
+        ⦃colXY : HasColimit (Limits.pair 𝒞 X Y)⦄ → IsSplitMono (coprod-inl 𝒞 {X = X} {Y = Y})
+    is_split_mono_coprod_inl = IsSplitMono.mk' (record {
+      retraction = coprod-desc (𝟙⟨ 𝒞 ⟩ X) 𝟘;
+      id' = in_eq (colimit-ι-desc (BinaryCofan.mk (𝟙⟨ 𝒞 ⟩ X) 𝟘) (Discrete.mk WalkingPair.left));
+    })
+
+    -- In the presence of zero morphisms, coprojections into a coproduct are (split) monomorphisms.
+    instance pub is_split_mono_coprod_inr :
+        ⦃colXY : HasColimit (Limits.pair 𝒞 X Y)⦄ → IsSplitMono (coprod-inr 𝒞 {X = X} {Y = Y})
+    is_split_mono_coprod_inr = IsSplitMono.mk' (record {
+      retraction = coprod-desc 𝟘 (𝟙⟨ 𝒞 ⟩ Y);
+      id' = in_eq (colimit-ι-desc (BinaryCofan.mk 𝟘 (𝟙⟨ 𝒞 ⟩ Y)) (Discrete.mk WalkingPair.right));
+    })
+
+    -- In the presence of zero morphisms, projections into a product are (split) epimorphisms.
+    instance pub is_split_epi_prod_fst :
+        ⦃limitXY : HasLimit (Limits.pair 𝒞 X Y)⦄ → IsSplitEpi (prod-fst 𝒞 {X = X} {Y = Y})
+    is_split_epi_prod_fst = IsSplitEpi.mk' (record {
+      section_ = prod-lift (𝟙⟨ 𝒞 ⟩ X) 𝟘;
+      id' = in_eq (limit-lift-π (BinaryFan.mk (𝟙⟨ 𝒞 ⟩ X) 𝟘) (Discrete.mk WalkingPair.left));
+    })
+
+    -- In the presence of zero morphisms, projections into a product are (split) epimorphisms.
+    instance pub is_split_epi_prod_snd :
+        ⦃limitXY : HasLimit (Limits.pair 𝒞 X Y)⦄ → IsSplitEpi (prod-snd 𝒞 {X = X} {Y = Y})
+    is_split_epi_prod_snd = IsSplitEpi.mk' (record {
+      section_ = prod-lift 𝟘 (𝟙⟨ 𝒞 ⟩ Y);
+      id' = in_eq (limit-lift-π (BinaryFan.mk 𝟘 (𝟙⟨ 𝒞 ⟩ Y)) (Discrete.mk WalkingPair.right));
+    })
+
+pub mod IsLimit where
+  -- If a functor `F` is zero, then any cone for `F` with a zero point is limit.
+  unfoldable pub of_is_zero {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {F : 𝒟 ⥤ 𝒞}
+      (c : Cone F) (hF : IsZero (𝒟 ⥤ᶜ 𝒞) F) (hc : IsZero 𝒞 c.pt)
+      → IsLimit c
+  of_is_zero {F} c hF hc = record {
+    lift = λ _. 𝟘;
+    fac' = λ _ j. in_eq (IsZero.eq_of_tgt ((Functor.IsZero-iff F).0 hF j) _ _);
+    uniq' = λ _ x _. in_eq (IsZero.eq_of_tgt hc x 𝟘);
+  }
+
+pub mod IsColimit where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {F : 𝒟 ⥤ 𝒞} where
+    pub of_is_zero-fac : (c : Cocone F) (hF : IsZero (𝒟 ⥤ᶜ 𝒞) F) (x : Cocone F) (j : D)
+        → (⇓ c.ι).app j ≫ 𝟘 ≐ (⇓ x.ι).app j
+    of_is_zero-fac c hF =
+        dec (in_all₂ λ x j. in_eq (IsZero.eq_of_src ((Functor.IsZero-iff F).0 hF j) _ _))
+
+    -- If a functor `F` is zero, then any cocone for `F` with a zero point is colimit.
+    unfoldable pub of_is_zero :
+        (c : Cocone F) (hF : IsZero (𝒟 ⥤ᶜ 𝒞) F) (hc : IsZero 𝒞 c.pt) → IsColimit c
+    of_is_zero c hF hc = record {
+      desc = λ _. 𝟘;
+      fac' = of_is_zero-fac c hF;
+      uniq' = λ _ x _. in_eq (IsZero.eq_of_src hc x 𝟘);
     }
 
-    instance pub mere : Mere (HasWidePullback B objs arrows)
-    mere = Root.mere λ x _ _. x
+    pub IsZero-pt : {c : Cocone F} (hc : IsColimit c) (hF : IsZero (𝒟 ⥤ᶜ 𝒞) F) → IsZero 𝒞 c.pt
+    IsZero-pt hc hF = IsZero.of_iso (Root.IsZero.zero C) (
+        cocone_point_unique_up_to_iso hc (
+          of_is_zero (record { pt = 𝟘 ⦃i = HasZeroObject-zero' C⦄; ι = 𝟘 }) hF
+            (Root.IsZero.zero C)))
 
-pub from HasWidePullback use encodes as HasWidePullback-encodes, mere as HasWidePullback-mere
+pub mod IsLimit where
+  pub IsZero-pt {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {F : 𝒟 ⥤ 𝒞}
+      {c : Cone F} (hc : IsLimit c) (hF : IsZero (𝒟 ⥤ᶜ 𝒞) F)
+      → IsZero 𝒞 c.pt
+  IsZero-pt {C} hc hF = IsZero.of_iso (Root.IsZero.zero C) (
+      cone_point_unique_up_to_iso hc
+        (of_is_zero (record { pt = 𝟘 ⦃i = HasZeroObject-zero' C⦄; π = 𝟘 }) hF (Root.IsZero.zero C)))
 
-pub mod HasWidePullback where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ where
-    instance pub of :
-        {B : C} {objs : J → C} {arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B}
-        ⦃of : HasLimit ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows)⦄
-        → HasWidePullback B objs arrows
-    of {B} {objs} {arrows} ⦃of = of'⦄ = record {
-      out = HasLimit.enc ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows) of';
-    }
+pub mod Functor where
+  pub mod FullyFaithful where
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {F : 𝒟 ⥤ 𝒞} (hF : FullyFaithful F) where
+      pub has_zero_morphisms-comp-zero : (X Y : D) (f : X ⟶⟨ 𝒟 ⟩ Y) (x : D)
+          → f ≫ FullyFaithful-preimage hF {Y = x} 𝟘 ≐ FullyFaithful-preimage hF 𝟘
+      has_zero_morphisms-comp-zero _ Y _ x =
+          in_eq (map_injective hF (rw (map-comp, map-preimage hF 𝟘, comp-zero, map-preimage)))
 
-pub from HasWidePullback use of as HasWidePullback-of
+      pub has_zero_morphisms-zero-comp : (x x' x'' : D) (f : x' ⟶⟨ 𝒟 ⟩ x'')
+          → FullyFaithful-preimage hF {X = x} 𝟘 ≫ f ≐ FullyFaithful-preimage hF 𝟘
+      has_zero_morphisms-zero-comp x x' _ _ =
+          in_eq (map_injective hF (rw (map-comp, map-preimage hF 𝟘, zero-comp, map-preimage)))
 
-mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ where
-  abbrev pub HasWidePushoutᵖ : (B : C) (objs : J → C) (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j) → Ω
-  HasWidePushoutᵖ B objs arrows = HasColimitᵖ ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows)
+      -- Given a functor `F : 𝒟 ⥤ 𝒞`, zero morphisms on `C` induce zero morphisms on
+      -- `D` by taking preimages.
+      abbrev pub has_zero_morphisms : HasZeroMorphisms 𝒟
+      has_zero_morphisms = record {
+        zero = λ _ _. record { zero = FullyFaithful-preimage hF 𝟘 };
+        comp_zero' = has_zero_morphisms-comp-zero;
+        zero_comp' = has_zero_morphisms-zero-comp;
+      }
 
--- `HasWidePushout B objs arrows` means that `WidePushoutShape.wide_span B objs arrows` has a
--- colimit.
-pub record HasWidePushout {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {κ, μ} C⦄ (B : C) (objs : J → C) (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-    : Type 0 where
-  pub out : El (HasWidePushoutᵖ B objs arrows)
+      pub has_zero_morphisms_def :
+          (X Y : D) → 𝟘 ⦃i = has_zero_morphisms.zero X Y⦄ ≡ FullyFaithful-preimage hF 𝟘
+      has_zero_morphisms_def X Y = refl
 
-pub mod HasWidePushout where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      {B : C} {objs : J → C} {arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j} where
-    pub fold : (h : HasColimit ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows))
-        → HasWidePushout B objs arrows
-    fold h = record { out = enc h }
+pub mod IsTerminal where
+  pub is_zero {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {X : C}
+      (hX : IsTerminal 𝒞 X)
+      → IsZero 𝒞 X
+  is_zero {X} hX = (IsZero.iff_id-eq-zero X).1 (hom_ext hX _ _)
 
-    pub «unfold» : (h : HasWidePushout B objs arrows)
-        → HasColimit ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows)
-    «unfold» h = dec h.out
+pub mod IsInitial where
+  pub is_zero {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {X : C}
+      (hX : IsInitial 𝒞 X)
+      → IsZero 𝒞 X
+  is_zero {X} hX = (IsZero.iff_id-eq-zero X).1 (hom_ext hX _ _)
 
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ where
-    instance abbrev pub encodes : {B : C} {objs : J → C} {arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j}
-        → Enc (HasWidePushout B objs arrows)
-    encodes {B} {objs} {arrows} = record {
-      code = HasWidePushoutᵖ B objs arrows;
-      enc = λ h. h.out;
-      dec = λ h. record { out = h };
-    }
+pub mod Limits where
+  pub mod Pi where
+    -- In the presence of 0-morphism we can define an inclusion morphism into any product.
+    unfoldable pub ι {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {β : Type μ} ⦃cβ : Coded β⦄
+        ⦃dβ : DecidableEq β⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (f : β → C) ⦃prof : HasProduct 𝒞 f⦄ (b : β)
+        → f b ⟶⟨ 𝒞 ⟩ ∏ᶜ⟨ 𝒞 ⟩ f
+    ι 𝒞 f b =
+        let instance i𝒞 = 𝒞 in
+        lift (Function.update {β = λ b'. f b ⟶⟨ 𝒞 ⟩ f b'} (λ _. 𝟘) b (𝟙⟨ 𝒞 ⟩ (f b)))
 
-    instance pub mere : {B : C} {objs : J → C} {arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j}
-        → Mere (HasWidePushout B objs arrows)
-    mere = Root.mere λ x _ _. x
+  pub mod Sigma where
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+      -- In the presence of 0-morphisms we can define a projection morphism from any coproduct.
+      unfoldable pub π {κ μ} :
+          (𝒞 : Category {ℓ, κ} C) {β : Type μ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
+          ⦃zmC : HasZeroMorphisms 𝒞⦄ (f : β → C) ⦃copf : HasCoproduct 𝒞 f⦄ (b : β)
+          → ∐⟨ 𝒞 ⟩ f ⟶⟨ 𝒞 ⟩ f b
+      π 𝒞 f b =
+          let instance i𝒞 = 𝒞 in
+          desc (Function.update {β = λ b'. f b' ⟶⟨ 𝒞 ⟩ f b} (λ _. 𝟘) b (𝟙⟨ 𝒞 ⟩ (f b)))
 
-pub from HasWidePushout use encodes as HasWidePushout-encodes
-pub from HasWidePushout use mere as HasWidePushout-mere
-
-mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ where
-  -- A choice of wide pullback.
-  abbrev pub wide_pullback :
-      (B : C) (objs : J → C) (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-      ⦃wpB : HasWidePullback B objs arrows⦄
-      → C
-  wide_pullback B objs arrows ⦃wpB⦄ =
-      limit ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows) ⦃limitF = dec wpB.out⦄
-
-  -- A choice of wide pushout.
-  abbrev pub wide_pushout :
-      (B : C) (objs : J → C) (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-      ⦃wpB : HasWidePushout B objs arrows⦄
-      → C
-  wide_pushout B objs arrows ⦃wpB⦄ =
-      colimit ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄
-
-pub mod WidePullback where
-  -- The `j`-th projection from the pullback.
-  abbrev pub π {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ {B : C}
-      {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B) ⦃wpB : HasWidePullback B objs arrows⦄
-      (j : J)
-      → wide_pullback B objs arrows ⟶⟨ 𝒞 ⟩ objs j
-  π {B} {objs} arrows ⦃wpB⦄ j =
-      limit-π ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows) ⦃limitF = dec wpB.out⦄ (some j)
-
-pub mod WidePushout where
-  -- The `j`-th inclusion to the pushout.
-  abbrev pub ι {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ {B : C}
-      {objs : J → C} (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j) ⦃wpB : HasWidePushout B objs arrows⦄
-      (j : J)
-      → objs j ⟶⟨ 𝒞 ⟩ wide_pushout B objs arrows
-  ι {B} {objs} arrows ⦃wpB⦄ j =
-      colimit-ι ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄
-        (WidePushoutShape.wrap (some j))
-
-pub mod WidePullback where
-  -- The unique map to the base from the pullback.
-  abbrev pub base {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ {B : C}
-      {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B) ⦃wpB : HasWidePullback B objs arrows⦄
-      → wide_pullback B objs arrows ⟶⟨ 𝒞 ⟩ B
-  base {B} {objs} arrows ⦃wpB⦄ =
-      limit-π ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows) ⦃limitF = dec wpB.out⦄ none
-
-pub mod WidePushout where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ where
-    -- The unique map from the head to the pushout.
-    abbrev pub head :
-        {B : C} {objs : J → C} (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-        ⦃wpB : HasWidePushout B objs arrows⦄
-        → B ⟶⟨ 𝒞 ⟩ wide_pushout B objs arrows
-    head {B} {objs} arrows ⦃wpB⦄ =
-        colimit-ι ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄
-          (WidePushoutShape.wrap none)
-
-    pub arrow-ι :
-        {B : C} {objs : J → C} (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-        ⦃wpB : HasWidePushout B objs arrows⦄ (j : J)
-        → arrows j ≫ ι arrows j ≡ head arrows
-    arrow-ι {B} {objs} arrows ⦃wpB⦄ j =
-        colimit-w ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄
-          {j = WidePushoutShape.wrap (some j)} {j' = WidePushoutShape.wrap none}
-          (⇑ (WidePushoutShape.Hom.init j))
-
-    pub arrow-ι_assoc :
-        {B : C} {objs : J → C} (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-        ⦃wpB : HasWidePushout B objs arrows⦄ (j : J) {Z : C}
-        (h : wide_pushout B objs arrows ⟶⟨ 𝒞 ⟩ Z)
-        → arrows j ≫ ι arrows j ≫ h ≡ head arrows ≫ h
-    arrow-ι_assoc arrows j h =
-        sym (Category.assoc (arrows j) (ι arrows j) h) ∙ Reassoc.eq-whisker' (arrow-ι arrows j) h
-
-pub mod WidePullback where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ where
-    pub π-arrow :
-        {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ (j : J)
-        → π arrows j ≫ arrows j ≡ base arrows
-    π-arrow {B} {objs} arrows ⦃wpB⦄ j =
-        limit-w ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows) ⦃limitF = dec wpB.out⦄
-          {j = some j} {j' = none} (⇑ (WidePullbackShape.Hom.term j))
-
-    pub π-arrow_assoc :
-        {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ (j : J) {Z : C} (h : B ⟶⟨ 𝒞 ⟩ Z)
-        → π arrows j ≫ arrows j ≫ h ≡ base arrows ≫ h
-    π-arrow_assoc arrows j h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (π-arrow arrows j) h
-
-    -- Lift a collection of morphisms to a morphism to the pullback.
-    abbrev pub lift :
-        {B : C} {objs : J → C} {arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B}
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-        (fs : (j : J) → X ⟶⟨ 𝒞 ⟩ objs j) (w : (j : J) → fs j ≫ arrows j ≐ f)
-        → X ⟶⟨ 𝒞 ⟩ wide_pullback B objs arrows
-    lift {B} {objs} {arrows} ⦃wpB⦄ f fs w =
-        limit-lift ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows) ⦃limitF = dec wpB.out⦄
-          (WidePullbackShape.mk_cone f fs w)
-
-    pub lift-π :
-        {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-        (fs : (j : J) → X ⟶⟨ 𝒞 ⟩ objs j) (w : (j : J) → fs j ≫ arrows j ≐ f) (j : J)
-        → lift f fs w ≫ π arrows j ≡ fs j
-    lift-π {B} {objs} arrows ⦃wpB⦄ f fs w j =
-        limit-lift-π ⦃𝒥 = WidePullbackShape.category⦄ ⦃limitF = dec wpB.out⦄
-          (WidePullbackShape.mk_cone {F = WidePullbackShape.wide_cospan B objs arrows} f fs
-            λ j. w j)
-          (some j)
-
-    pub lift-π_assoc :
-        {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-        (fs : (j : J) → X ⟶⟨ 𝒞 ⟩ objs j) (w : (j : J) → fs j ≫ arrows j ≐ f) (j : J) {Z : C}
-        (h : objs j ⟶⟨ 𝒞 ⟩ Z)
-        → lift f fs w ≫ π arrows j ≫ h ≡ fs j ≫ h
-    lift-π_assoc arrows f fs w j h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (lift-π arrows f fs w j) h
-
-pub mod WidePushout where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ where
-    mod _ {B : C} {objs : J → C} where
-      -- Descend a collection of morphisms to a morphism from the pushout.
-      abbrev pub desc :
-          {arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j} ⦃wpB : HasWidePushout B objs arrows⦄ {X : C}
-          (f : B ⟶⟨ 𝒞 ⟩ X) (fs : (j : J) → objs j ⟶⟨ 𝒞 ⟩ X) (w : (j : J) → arrows j ≫ fs j ≐ f)
-          → wide_pushout B objs arrows ⟶⟨ 𝒞 ⟩ X
-      desc {arrows} ⦃wpB⦄ f fs w =
-          colimit-desc ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄
-            (WidePushoutShape.mk_cocone f fs w)
-
-      pub ι-desc :
-          (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j) ⦃wpB : HasWidePushout B objs arrows⦄ {X : C}
-          (f : B ⟶⟨ 𝒞 ⟩ X) (fs : (j : J) → objs j ⟶⟨ 𝒞 ⟩ X) (w : (j : J) → arrows j ≫ fs j ≐ f)
-          (j : J)
-          → ι arrows j ≫ desc f fs w ≡ fs j
-      ι-desc arrows ⦃wpB⦄ f fs w j =
-          colimit-ι-desc ⦃𝒥 = _⦄ {F = WidePushoutShape.wide_span B objs arrows} ⦃colF = dec wpB.out⦄
-            _ (WidePushoutShape.wrap (some j))
-
-    mod _ {B : C} {objs : J → C} (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-        ⦃wpB : HasWidePushout B objs arrows⦄ {X : C} (f : B ⟶⟨ 𝒞 ⟩ X)
-        (fs : (j : J) → objs j ⟶⟨ 𝒞 ⟩ X) (w : (j : J) → arrows j ≫ fs j ≐ f) where
-      pub ι-desc_assoc : (j : J) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → ι arrows j ≫ desc f fs w ≫ h ≡ fs j ≫ h
-      ι-desc_assoc j h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-desc arrows f fs w j) h
-
-      pub head-desc : head arrows ≫ desc f fs w ≡ f
-      head-desc =
-          colimit-ι-desc ⦃𝒥 = _⦄ {F = WidePushoutShape.wide_span B objs arrows} ⦃colF = dec wpB.out⦄
-            _ (WidePushoutShape.wrap none)
-
-    mod _ {B : C} {objs : J → C} (arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j)
-        ⦃wpB : HasWidePushout B objs arrows⦄ {X : C} where
-      pub head-desc_assoc :
-          (f : B ⟶⟨ 𝒞 ⟩ X) (fs : (j : J) → objs j ⟶⟨ 𝒞 ⟩ X) (w : (j : J) → arrows j ≫ fs j ≐ f)
-          {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-          → head arrows ≫ desc f fs w ≫ h ≡ f ≫ h
-      head-desc_assoc f fs w h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (head-desc arrows f fs w) h
-
-      pub eq-desc_of_comp-eq :
-          (f : B ⟶⟨ 𝒞 ⟩ X) (fs : (j : J) → objs j ⟶⟨ 𝒞 ⟩ X) (w : (j : J) → arrows j ≫ fs j ≐ f)
-          (g : wide_pushout B objs arrows ⟶⟨ 𝒞 ⟩ X)
-          → ((j : J) → ι arrows j ≫ g ≡ fs j)
-          → head arrows ≫ g ≡ f
-          → g ≡ desc f fs w
-      unfolding colimit-desc
-      eq-desc_of_comp-eq f fs w g h₁ h₂ =
-          IsColimit.uniq ⦃𝒥 = _⦄
-            (colimit-is_colimit ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows)
-              ⦃colF = dec wpB.out⦄)
-            (WidePushoutShape.mk_cocone f fs λ j. w j) g
-            (WidePushoutShape.cases (elim [ none ↦ h₂ | some val ↦ h₁ val ]))
-
-      pub hom-eq-desc : (g : wide_pushout B objs arrows ⟶⟨ 𝒞 ⟩ X)
-          → g ≡ desc
-              (head arrows ≫ g)
-              (λ (j : J). ι arrows j ≫ g)
-              unfold law in λ _. in_eq (rw (Category.assoc-comp_assoc_symm, arrow-ι))
-      hom-eq-desc g = colimit-hom_ext ⦃𝒥 = _⦄ ⦃colF = dec wpB.out⦄ k
-        where
-          k : (j : WidePushoutShape J)
-              → colimit-ι ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄ j
-                  ≫ g
-                ≡ colimit-ι ⦃𝒥 = _⦄
-                    (WidePushoutShape.wide_span B objs arrows)
-                    ⦃colF = dec wpB.out⦄
-                    j
-                  ≫ desc
-                      (head arrows ≫ g)
-                      (λ i. ι arrows i ≫ g)
-                      λ _. in_eq (rw (← Category.assoc, arrow-ι))
-          k record { out = none } = sym (
-              colimit-ι-desc ⦃𝒥 = _⦄ {F = WidePushoutShape.wide_span B objs arrows}
-                ⦃colF = dec wpB.out⦄ _ (WidePushoutShape.wrap none))
-          k record { out = some i } = sym (
-              colimit-ι-desc ⦃𝒥 = _⦄ {F = WidePushoutShape.wide_span B objs arrows}
-                ⦃colF = dec wpB.out⦄ _ (WidePushoutShape.wrap (some i)))
-
-      pub hom_ext : (g1 g2 : wide_pushout B objs arrows ⟶⟨ 𝒞 ⟩ X)
-          → ((j : J) → ι arrows j ≫ g1 ≡ ι arrows j ≫ g2)
-          → head arrows ≫ g1 ≡ head arrows ≫ g2
-          → g1 ≡ g2
-      hom_ext g1 g2 h₁ h₂ = colimit-hom_ext ⦃𝒥 = _⦄ ⦃colF = dec wpB.out⦄ go
-        where
-          go : (k : WidePushoutShape J)
-              → colimit-ι ⦃𝒥 = _⦄ (WidePushoutShape.wide_span B objs arrows) ⦃colF = dec wpB.out⦄ k
-                  ≫ g1
-                ≡ colimit-ι ⦃𝒥 = _⦄
-                    (WidePushoutShape.wide_span B objs arrows)
-                    ⦃colF = dec wpB.out⦄
-                    k
-                  ≫ g2
-          go record { out = none } = h₂
-          go record { out = some j } = h₁ j
-
-pub mod WidePullback where
-  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ where
-    pub lift-base :
-        {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-        (fs : (j : J) → X ⟶⟨ 𝒞 ⟩ objs j) (w : (j : J) → fs j ≫ arrows j ≐ f)
-        → lift f fs w ≫ base arrows ≡ f
-    lift-base {B} {objs} arrows ⦃wpB⦄ f fs w =
-        limit-lift-π ⦃𝒥 = _⦄ {F = WidePullbackShape.wide_cospan B objs arrows}
-          ⦃limitF = dec wpB.out⦄ _ none
-
-    mod _ {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} (f : X ⟶⟨ 𝒞 ⟩ B)
-        (fs : (j : J) → X ⟶⟨ 𝒞 ⟩ objs j) (w : (j : J) → fs j ≫ arrows j ≐ f) where
-      pub lift-base_assoc : {Z : C} (h : B ⟶⟨ 𝒞 ⟩ Z) → lift f fs w ≫ base arrows ≫ h ≡ f ≫ h
-      lift-base_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (lift-base arrows f fs w) h
-
-      pub eq-lift_of_comp-eq : (g : X ⟶⟨ 𝒞 ⟩ wide_pullback B objs arrows)
-          → ((j : J) → g ≫ π arrows j ≡ fs j)
-          → g ≫ base arrows ≡ f
-          → g ≡ lift f fs w
-      unfolding limit-lift
-      eq-lift_of_comp-eq g h₁ h₂ =
-          let instance iwpB =
-            dec {P = HasLimit ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows)} wpB.out in
-          IsLimit.uniq ⦃𝒥 = _⦄
-            (limit-is_limit ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan B objs arrows))
-            (WidePullbackShape.mk_cone f fs (recode w)) g (elim [ none ↦ h₂ | some val ↦ h₁ val ])
-
-    mod _ {B : C} {objs : J → C} (arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B)
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} where
-      pub hom-eq-lift : (g : X ⟶⟨ 𝒞 ⟩ wide_pullback B objs arrows)
-          → g ≡ lift
-              (g ≫ base arrows)
-              (λ (j : J). g ≫ π arrows j)
-              unfold law in λ _. in_eq (rw (Category.assoc, π-arrow))
-      hom-eq-lift g =
-          eq-lift_of_comp-eq arrows _ _ (λ j. in_eq (rw (Category.assoc, π-arrow))) g (λ j. refl)
-            refl
-
-      pub hom_ext : (g1 g2 : X ⟶⟨ 𝒞 ⟩ wide_pullback B objs arrows)
-          → ((j : J) → g1 ≫ π arrows j ≡ g2 ≫ π arrows j)
-          → g1 ≫ base arrows ≡ g2 ≫ base arrows
-          → g1 ≡ g2
-      hom_ext g1 g2 h₁ h₂ = limit-hom_ext ⦃𝒥 = WidePullbackShape.category⦄ ⦃limitF = _⦄ go
-        where
-          go : (k : Option J)
-              → g1
-                  ≫ limit-π ⦃𝒥 = WidePullbackShape.category⦄
-                      (WidePullbackShape.wide_cospan B objs arrows)
-                      ⦃limitF = dec wpB.out⦄
-                      k
-                ≡ g2
-                  ≫ limit-π ⦃𝒥 = WidePullbackShape.category⦄
-                      (WidePullbackShape.wide_cospan B objs arrows)
-                      ⦃limitF = dec wpB.out⦄
-                      k
-          go none = h₂
-          go (some j) = h₁ j
-
-    pub hom_ext_iff :
-        {B : C} {objs : J → C} {arrows : (j : J) → objs j ⟶⟨ 𝒞 ⟩ B}
-        ⦃wpB : HasWidePullback B objs arrows⦄ {X : C} {g1 g2 : X ⟶⟨ 𝒞 ⟩ wide_pullback B objs arrows}
-        → g1 ≡ g2
-          ↔ ((j : J) → g1 ≫ π arrows j ≡ g2 ≫ π arrows j) × g1 ≫ base arrows ≡ g2 ≫ base arrows
-    hom_ext_iff {arrows} {g1} {g2} = (λ e. (λ j. ap (◌≫ π arrows j) e, ap (◌≫ base arrows) e),
-        λ (a, b). hom_ext arrows g1 g2 a b)
-
-pub mod WidePushout where
-  pub hom_ext_iff {ℓ κ μ} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ {B : C}
-      {objs : J → C} {arrows : (j : J) → B ⟶⟨ 𝒞 ⟩ objs j} ⦃wpB : HasWidePushout B objs arrows⦄
-      {X : C} {g1 g2 : wide_pushout B objs arrows ⟶⟨ 𝒞 ⟩ X}
-      → g1 ≡ g2
-        ↔ ((j : J) → ι arrows j ≫ g1 ≡ ι arrows j ≫ g2) × head arrows ≫ g1 ≡ head arrows ≫ g2
-  hom_ext_iff {arrows} {g1} {g2} = (λ e. (λ j. rw e, rw e), λ p. hom_ext arrows g1 g2 p.0 p.1)
-
--- A wide pullback cone is a cone on the wide cospan formed by a family of morphisms.
-abbrev pub WidePullbackCone {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {X : C}
-    {Y : ι → C} (f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X)
-    → Type (ℓ ⊔ μ ⊔ κ)
-WidePullbackCone {X} {Y} f = Cone ⦃𝒥 = _⦄ (WidePullbackShape.wide_cospan X Y f)
-
-pub mod WidePullbackCone where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ}
-      ⦃cι : Coded ι⦄ where
-    abbrev pub coded : {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} → Coded (WidePullbackCone f)
-    coded = Cone.coded ⦃𝒥 = _⦄
-
-    -- The projection on the components of a wide pullback cone.
-    unfoldable pub π :
-        {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (s : WidePullbackCone f) (i : ι)
-        → s.pt ⟶⟨ 𝒞 ⟩ Y i
-    π s i = (⇓ s.π).app (some i)
-
-    -- The projection to the base of a wide pullback cone.
-    unfoldable pub base :
-        {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (s : WidePullbackCone f) → s.pt ⟶⟨ 𝒞 ⟩ X
-    base s = (⇓ s.π).app none
-
-    pub condition :
-        {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (s : WidePullbackCone f) (i : ι)
-        → π s i ≫ f i ≡ base s
-    unfolding base π
-    condition s i = simp Category.id-comp at (
-        sym (
-          NatTrans.naturality ⦃𝒞 = _⦄ (⇓ s.π) (
-            ⇑ {F = ◌⟶ₛ◌ ⦃𝒞 = WidePullbackShape.category⦄ (some i) none}
-              (WidePullbackShape.Hom.term i))))
-
-    pub condition_assoc :
-        {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (s : WidePullbackCone f) (i : ι) {Z : C}
-        (h : X ⟶⟨ 𝒞 ⟩ Z)
-        → π s i ≫ f i ≫ h ≡ base s ≫ h
-    condition_assoc s i h = rw (← Category.assoc) (Reassoc.eq-whisker' (condition s i) h)
-
-    mod _ {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {W : C} (b : W ⟶⟨ 𝒞 ⟩ X)
-        (π : (i : ι) → W ⟶⟨ 𝒞 ⟩ Y i) (h : (i : ι) → π i ≫ f i ≐ b) where
-      -- Construct a wide pullback cone from the projections.
-      abbrev pub mk : WidePullbackCone f
-      mk = WidePullbackShape.mk_cone b π h
-
-      pub mk-pt : mk.pt ≡ W
-      mk-pt = refl
-
-      pub mk-base : base mk ≡ b
-      unfolding base
-      mk-base = refl
-
-      pub mk-π : (i : ι) → WidePullbackCone.π mk i ≡ π i
-      unfolding WidePullbackCone.π
-      mk-π i = refl
-
-  pub mod IsLimit where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ}
-        ⦃cι : Coded ι⦄ where
-      mod _ {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} where
-        -- Constructor to show a wide pullback cone is limiting.
-        unfoldable pub mk :
-            (s : WidePullbackCone f) (lift : (t : WidePullbackCone f) → t.pt ⟶⟨ 𝒞 ⟩ s.pt)
-            (facbase : (t : WidePullbackCone f) → lift t ≫ base s ≐ base t)
-            (facπ : (t : WidePullbackCone f) (i : ι) → lift t ≫ π s i ≐ π t i)
-            (uniq : (t : WidePullbackCone f) (m : t.pt ⟶⟨ 𝒞 ⟩ s.pt)
-              → m ≫ base s ≡ base t
-              → ((i : ι) → m ≫ π s i ≡ π t i)
-              → m ≐ lift t)
-            → Root.IsLimit ⦃𝒥 = _⦄ s
-        unfolding base π
-        mk s lift facbase facπ uniq = record {
-          lift = lift;
-          fac' = λ t j. in_eq (elim j as (λ j. lift t ≫ (⇓ s.π).app j ≡ (⇓ t.π).app j) [
-            | none ↦ dec (facbase t)
-            | some val ↦ dec (facπ t val)
-          ]);
-          uniq' = λ t m hm. uniq t m (hm none) λ x. hm (some x);
-        }
-
-        pub hom_ext :
-            {s : WidePullbackCone f} (hs : Root.IsLimit ⦃𝒥 = _⦄ s) {W : C} {k l : W ⟶⟨ 𝒞 ⟩ s.pt}
-            (hbase : k ≫ base s ≡ l ≫ base s) (hπ : (i : ι) → k ≫ π s i ≡ l ≫ π s i)
-            → k ≡ l
-        unfolding base π
-        hom_ext {s} hs {k} {l} hbase hπ =
-            mathlib.CategoryTheory.Limits.IsLimit.IsLimit.hom_ext ⦃𝒥 = _⦄ hs go
-          where
-            go : (j : Option ι) → k ≫ (⇓ s.π).app j ≡ l ≫ (⇓ s.π).app j
-            go none = hbase
-            go (some i) = hπ i
-
-        -- Lift a family of morphisms to a limiting wide pullback cone.
-        unfoldable pub lift :
-            {s : WidePullbackCone f} (hs : Root.IsLimit ⦃𝒥 = _⦄ s) {W : C} (b : W ⟶⟨ 𝒞 ⟩ X)
-            (a : (i : ι) → W ⟶⟨ 𝒞 ⟩ Y i) (w : (i : ι) → a i ≫ f i ≐ b)
-            → W ⟶⟨ 𝒞 ⟩ s.pt
-        lift hs b a w = hs.lift (WidePullbackCone.mk b a w)
-
-      pub lift-base :
-          {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {s : WidePullbackCone f}
-          (hs : Root.IsLimit ⦃𝒥 = _⦄ s) {W : C} (b : W ⟶⟨ 𝒞 ⟩ X) (a : (i : ι) → W ⟶⟨ 𝒞 ⟩ Y i)
-          (w : (i : ι) → a i ≫ f i ≐ b)
-          → lift hs b a w ≫ base s ≡ b
-      unfolding lift base
-      lift-base hs b a w =
-          mathlib.CategoryTheory.Limits.IsLimit.IsLimit.fac ⦃𝒥 = WidePullbackShape.category⦄ hs _
-            none
-
-      mod _ {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {s : WidePullbackCone f}
-          (hs : Root.IsLimit ⦃𝒥 = _⦄ s) {W : C} (b : W ⟶⟨ 𝒞 ⟩ X) (a : (i : ι) → W ⟶⟨ 𝒞 ⟩ Y i)
-          (w : (i : ι) → a i ≫ f i ≐ b) where
-        pub lift-base_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → lift hs b a w ≫ base s ≫ h ≡ b ≫ h
-        lift-base_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (lift-base hs b a w) h
-
-        pub lift-π : (i : ι) → lift hs b a w ≫ π s i ≡ a i
-        unfolding lift π
-        lift-π i =
-            mathlib.CategoryTheory.Limits.IsLimit.IsLimit.fac ⦃𝒥 = WidePullbackShape.category⦄ hs _
-              (some i)
-
-      pub lift-π_assoc :
-          {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {s : WidePullbackCone f}
-          (hs : Root.IsLimit ⦃𝒥 = _⦄ s) {W : C} (b : W ⟶⟨ 𝒞 ⟩ X) (a : (i : ι) → W ⟶⟨ 𝒞 ⟩ Y i)
-          (w : (i : ι) → a i ≫ f i ≐ b) (i : ι) {Z : C} (h : Y i ⟶⟨ 𝒞 ⟩ Z)
-          → lift hs b a w ≫ π s i ≫ h ≡ a i ≫ h
-      lift-π_assoc hs b a w i h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (lift-π hs b a w i) h
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ}
-      ⦃cι : Coded ι⦄ where
-    -- To show two wide pullback cones are isomorphic, it suffices to give a compatible isomorphism
-    -- of their cone points.
-    unfoldable pub ext :
-        {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} {s t : WidePullbackCone f}
-        (e : s.pt ≅⟨ 𝒞 ⟩ t.pt) (base : e.hom ≫ WidePullbackCone.base t ≐ WidePullbackCone.base s)
-        (π : (i : ι) → e.hom ≫ WidePullbackCone.π t i ≐ WidePullbackCone.π s i)
-        → s ≅⟨ Coneᶜ (WidePullbackShape.wide_cospan X Y f) ⟩ t
-    unfolding WidePullbackCone.base WidePullbackCone.π
-    ext {s} {t} e base π = Cone.ext ⦃𝒥 = _⦄ e λ j.
-        in_eq (elim j as (λ x. (⇓ s.π).app x ≡ e.hom ≫ (⇓ t.π).app x) [
-          | none ↦ sym (dec base)
-          | some val ↦ sym (dec (π val))
-        ])
-
-    mod _ {ν} {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (s : WidePullbackCone f)
-        {ι' : Type ν} ⦃cι' : Coded ι'⦄ (e : ι' ≃ ι) where
-      -- Reindex a wide pullback cone.
-      abbrev pub reindex : WidePullbackCone λ (i : ι'). f (⟦ e ⟧ i)
-      reindex =
-          mk (base {f = f} s) (λ i. π {f = f} s (⟦ e ⟧ i))
-            λ i. in_eq (rw (condition {f = f} s (⟦ e ⟧ i)))
-
-      pub reindex-pt : reindex.pt ≡ s.pt
-      reindex-pt = refl
-
-      pub reindex-base : base reindex ≡ base s
-      unfolding base
-      reindex-base = refl
-
-      pub reindex-π : (i : ι') → π reindex i ≡ π s (⟦ e ⟧ i)
+      pub ι-π-eq-id {κ μ} :
+          ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {β : Type μ} ⦃cβ : Coded β⦄
+          ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃copf : HasCoproduct 𝒞 f⦄ (b : β)
+          → ι 𝒞 f b ≫ π 𝒞 f b ≡ 𝟙⟨ 𝒞 ⟩ (f b)
       unfolding π
-      reindex-π i = refl
+      ι-π-eq-id f b = simp (colimit-ι-desc, Function.update_self)
 
-    pub reindex_is_limit_equiv-term_comm {ν} :
-        {ι' : Type ν} ⦃cι' : Coded ι'⦄ {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (e : ι' ≃ ι)
-        (i : ι)
-        → ((WidePullbackShape.equivalence_of_equiv ι' (Equiv.symm e)).functor
-                ⋙ WidePullbackShape.wide_cospan X (λ (i : ι'). Y (⟦ e ⟧ i)) λ i. f (⟦ e ⟧ i))
-              $₁ ⇑ {F = some i ⟶⟨ WidePullbackShape.category ⟩ none} (WidePullbackShape.Hom.term i)
-            ≫ (Iso.refl 𝒞 X).hom
-          ≐ (eq_to_iso 𝒞 unfold law in in_eq (simp Equiv.apply_symm_apply)).hom
-            ≫ WidePullbackShape.wide_cospan X Y f
-              $₁ ⇑ {F = some i ⟶⟨ WidePullbackShape.category ⟩ none} (WidePullbackShape.Hom.term i)
-    unfolding eq_to_iso
-    reindex_is_limit_equiv-term_comm {X} {f} e i = in_eq (
-        sym (ap (◌≫◌ (f (⟦ e ⟧ (⟦ Equiv.symm e ⟧ i)))) (eq_to_hom_refl X in_refl))
-        ∙ eq_to_hom_naturality f (Equiv.apply_symm_apply e i))
+  pub mod Pi where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        {β : Type μ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃prof : HasProduct 𝒞 f⦄
+        (b : β) where
+      pub ι-π-eq-id : ι 𝒞 f b ≫ π 𝒞 f b ≡ 𝟙⟨ 𝒞 ⟩ (f b)
+      unfolding ι
+      ι-π-eq-id = simp (limit-lift-π, Function.update_self)
 
-    -- Reindexing a pullback cone preserves being limiting.
-    unfoldable pub reindex_is_limit_equiv {ν} :
-        {X : C} {Y : ι → C} {f : (i : ι) → Y i ⟶⟨ 𝒞 ⟩ X} (s : WidePullbackCone f) {ι' : Type ν}
-        ⦃cι' : Coded ι'⦄ (e : ι' ≃ ι)
-        → Root.IsLimit ⦃𝒥 = _⦄ (reindex s e) ≃ Root.IsLimit ⦃𝒥 = _⦄ s
-    unfolding CategoryStruct-comp Eq.mpr base π WidePullbackShape.functor_ext eq_to_hom eq_to_iso
-    reindex_is_limit_equiv {X} {Y} {f} s {ι'} e =
-        Equiv.trans
-          (mathlib.CategoryTheory.Limits.IsLimit.IsLimit.whisker_equivalence_equiv ⦃𝒥 = _⦄ ⦃𝒦 = _⦄ 𝒞
-            (WidePullbackShape.equivalence_of_equiv ι' (Equiv.symm e)))
-          (mathlib.CategoryTheory.Limits.IsLimit.IsLimit.equiv_of_nat_iso_of_iso ⦃𝒥 = _⦄
-            (WidePullbackShape.functor_ext (Iso.refl 𝒞 X)
-              (λ i. eq_to_iso 𝒞 (in_eq (simp Equiv.apply_symm_apply)))
-              (reindex_is_limit_equiv-term_comm {f = f} e))
-            (Cone.whisker ⦃𝒥 = _⦄ ⦃𝒦 = _⦄
-              (WidePullbackShape.equivalence_of_equiv ι' (Equiv.symm e)).functor
-              (reindex {f = f} s e))
-            s
-            (ext
-              (Iso.refl 𝒞
-                ((Cone.postcompose ⦃𝒥 = _⦄
-                    (WidePullbackShape.functor_ext
-                      {F = (WidePullbackShape.equivalence_of_equiv ι' (Equiv.symm e)).functor
-                        ⋙ WidePullbackShape.wide_cospan X (λ i. Y (⟦ e ⟧ i)) λ i. f (⟦ e ⟧ i)}
-                      {G = WidePullbackShape.wide_cospan X Y f} (Iso.refl 𝒞 X)
-                      (λ (i : ι). eq_to_iso 𝒞 (in_eq (simp Equiv.apply_symm_apply)))
-                      (reindex_is_limit_equiv-term_comm {f = f} e)).hom).obj
-                  (Cone.whisker ⦃𝒥 = _⦄ ⦃𝒦 = _⦄
-                    (WidePullbackShape.equivalence_of_equiv ι' (Equiv.symm e)).functor
-                    (reindex {f = f} s e))).pt)
-              (in_eq (
-                Category.id-comp (base s)
-                ∙ sym (
-                    ap (λ m. (s.π.out.app mathlib.Core.Prelude.none-at) ≫ m)
-                      (WidePullbackShape.functor_ext-hom-app
-                        {F = (WidePullbackShape.equivalence_of_equiv ι' (Equiv.symm e)).functor
-                          ⋙ WidePullbackShape.wide_cospan X (λ i. Y (⟦ e ⟧ i)) λ i. f (⟦ e ⟧ i)}
-                        {G = WidePullbackShape.wide_cospan X Y f} (Iso.refl 𝒞 X)
-                        (λ (_ : ι). eq_to_iso 𝒞 (in_eq (simp Equiv.apply_symm_apply)))
-                        (λ i. dec (reindex_is_limit_equiv-term_comm {Y = Y} {f = f} e i)) none)
-                    ∙ Category.comp-id _)))
-              λ i. in_eq (
-                ap (◌≫ π s i) (sym (eq_to_hom_refl s.pt in_refl))
-                ∙ sym (eq_to_hom_naturality (π s) (Equiv.apply_symm_apply e i)))))
+      pub ι-π-eq-id_assoc : {Z : C} (h : f b ⟶⟨ 𝒞 ⟩ Z) → ι 𝒞 f b ≫ π 𝒞 f b ≫ h ≡ h
+      ι-π-eq-id_assoc h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' ι-π-eq-id h ∙ Category.id-comp h
 
-mod _ {ℓ} (J : Type ℓ) ⦃cJ : Coded J⦄ where
-  abbrev pub wide_pullback_shape_op_map-cases_hom {κ} :
-      (motive : (x x' : WidePullbackShape J) → (x ⟶ˢ⟨ WidePullbackShape.struct ⟩ x') → Type κ)
-      (x y : WidePullbackShape J) (z : x ⟶ˢ⟨ WidePullbackShape.struct ⟩ y)
-      (h₁ : (X : WidePullbackShape J) → motive X X (⇑ (WidePullbackShape.Hom.id X)))
-      (h₂ : (j : J) → motive (some j) none (⇑ (WidePullbackShape.Hom.term j)))
-      → motive x y z
-  wide_pullback_shape_op_map-cases_hom motive x y z h₁ h₂ =
-      elim (⇓ z) as (λ x x'' x₃. motive x x'' (⇑ x₃)) [
-        | WidePullbackShape.Hom.id x ↦ h₁ x
-        | WidePullbackShape.Hom.term j ↦ h₂ j
-      ]
+  pub mod Sigma where
+    pub ι-π-eq-id_assoc {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {β : Type μ}
+        ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃copf : HasCoproduct 𝒞 f⦄ (b : β) {Z : C}
+        (h : f b ⟶⟨ 𝒞 ⟩ Z)
+        → ι 𝒞 f b ≫ π 𝒞 f b ≫ h ≡ h
+    ι-π-eq-id_assoc f b h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-π-eq-id f b) h ∙ Category.id-comp h
 
-  -- The action on morphisms of the obvious functor
-  -- `wide_pullback_shape_op : WidePullbackShape J ⥤ (WidePushoutShape J) ᵒᵖ`
-  unfoldable pub wide_pullback_shape_op_map : (X Y : WidePullbackShape J)
-      → (X ⟶ˢ⟨ WidePullbackShape.struct ⟩ Y)
-      → (WidePushoutShape.wrap X) ᵒᵖ₀
-        ⟶q⟨ WidePushoutShape.struct.to_quiver ᵒᵖᵠ ⟩ (WidePushoutShape.wrap Y) ᵒᵖ₀
-  wide_pullback_shape_op_map X Y a =
-      wide_pullback_shape_op_map-cases_hom
-        (λ x x' _.
-          (WidePushoutShape.wrap x) ᵒᵖ₀
-          ⟶q⟨ WidePushoutShape.struct.to_quiver ᵒᵖᵠ ⟩ (WidePushoutShape.wrap x') ᵒᵖ₀)
-        X Y a (λ X. (⇑ (WidePushoutShape.Hom.id (WidePushoutShape.wrap X))) ᵒᵖ₁)
-        λ j. (⇑ (WidePushoutShape.Hom.init j)) ᵒᵖ₁
+  pub mod Pi where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        {β : Type μ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃prof : HasProduct 𝒞 f⦄ where
+      pub ι-π_of_ne : {b c : β} (h : b ≢ c) → ι 𝒞 f b ≫ π 𝒞 f c ≡ 𝟘
+      unfolding ι
+      ι-π_of_ne h = simp (limit-lift-π, Fan.mk-π-app, Function.update_of_ne (Ne.symm h))
 
-  abbrev pub wide_pushout_shape_op_map-cases_hom {κ} :
-      (motive : (x x' : WidePushoutShape J) → (x' ⟶ˢ⟨ WidePushoutShape.struct ⟩ x) → Type κ)
-      (x y : WidePushoutShape J) (z : y ⟶ˢ⟨ WidePushoutShape.struct ⟩ x)
-      (h₁ : (X : WidePushoutShape J) → motive X X (⇑ (WidePushoutShape.Hom.id X)))
-      (h₂ : (j : J)
-        → motive
-            (WidePushoutShape.wrap (some j))
-            (WidePushoutShape.wrap none)
-            (⇑ (WidePushoutShape.Hom.init j)))
-      → motive x y z
-  wide_pushout_shape_op_map-cases_hom motive x y z h₁ h₂ =
-      elim (⇓ z) as (λ x x'' x₃. motive x'' x (⇑ x₃)) [
-        | WidePushoutShape.Hom.id x ↦ h₁ x
-        | WidePushoutShape.Hom.init j ↦ h₂ j
-      ]
+      pub ι-π_of_ne_assoc :
+          {b c : β} (h₁ : b ≢ c) {Z : C} (h₂ : f c ⟶⟨ 𝒞 ⟩ Z) → ι 𝒞 f b ≫ π 𝒞 f c ≫ h₂ ≡ 𝟘 ≫ h₂
+      ι-π_of_ne_assoc h₁ h₂ = sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (ι-π_of_ne h₁) h₂
 
-  -- The action on morphisms of the obvious functor
-  -- `wide_pushout_shape_op : WidePushoutShape J ⥤ (WidePullbackShape J) ᵒᵖ`
-  unfoldable pub wide_pushout_shape_op_map : (Y X : WidePushoutShape J)
-      → (Y ⟶ˢ⟨ WidePushoutShape.struct ⟩ X)
-      → (⇓ Y) ᵒᵖ₀ ⟶q⟨ WidePullbackShape.struct.to_quiver ᵒᵖᵠ ⟩ (⇓ X) ᵒᵖ₀
-  wide_pushout_shape_op_map Y X a =
-      wide_pushout_shape_op_map-cases_hom
-        (λ x x' _. (⇓ x') ᵒᵖ₀ ⟶q⟨ WidePullbackShape.struct.to_quiver ᵒᵖᵠ ⟩ (⇓ x) ᵒᵖ₀) X Y a
-        (λ X. (⇑ (WidePullbackShape.Hom.id (⇓ X))) ᵒᵖ₁) λ j. (⇑ (WidePullbackShape.Hom.term j)) ᵒᵖ₁
+      pub ι-π : (b c : β)
+          → ι 𝒞 f b ≫ π 𝒞 f c
+            ≡ dite (b ≡ᵖ c) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap f (out_eq h)))) λ _. 𝟘
+      ι-π b c =
+          by_em (b ≡ c)
+            (λ e. sym (
+              Grind.dite-cond-eq-true' {dc = infer_instance} (propext (λ _. in_true, λ _. in_eq e))
+                (subst
+                  (λ c'.
+                    (p : b ≡ c')
+                    → eq_to_hom 𝒞.to_category_struct (in_eq (ap f p)) ≡ ι 𝒞 f b ≫ π 𝒞 f c')
+                  e (λ p. eq_to_hom_refl (f b) (in_eq (ap f p)) ∙ sym (ι-π-eq-id f b)) e)))
+            λ n. sym (
+              Grind.dite-cond-eq-false' {dc = infer_instance}
+                (propext (λ h. absurd (n (out_eq h)), λ x. absurd (out_false x)))
+                (sym (ι-π_of_ne n)))
 
-  pub wide_pullback_shape_op-map-id : (X : WidePullbackShape J)
-      → wide_pullback_shape_op_map X X (𝟙⟨ WidePullbackShape.category ⟩ X)
-        ≐ 𝟙⟨ WidePushoutShape.category ᵒᵖᶜ ⟩ ((WidePushoutShape.wrap X) ᵒᵖ₀)
-  unfolding CategoryStruct-id wide_pullback_shape_op_map
-  wide_pullback_shape_op-map-id _ = in_refl
+      pub ι-π_assoc : (b c : β) {Z : C} (h : f c ⟶⟨ 𝒞 ⟩ Z)
+          → ι 𝒞 f b ≫ π 𝒞 f c ≫ h
+            ≡ dite (b ≡ᵖ c) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap f (out_eq h)))) (λ _. 𝟘) ≫ h
+      ι-π_assoc b c h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-π b c) h
 
-  -- The obvious functor `WidePullbackShape J ⥤ (WidePushoutShape J) ᵒᵖ`
-  abbrev pub wide_pullback_shape_op :
-      WidePullbackShape.category {J = J} ⥤ (WidePushoutShape.category {J = J}) ᵒᵖᶜ
-  wide_pullback_shape_op = record {
-    obj = λ X. record { unop = WidePushoutShape.wrap X };
-    map = λ X₁ X₂. wide_pullback_shape_op_map X₁ X₂;
-    map_id' = wide_pullback_shape_op-map-id;
-    map_comp' =
-        unfold law in
-        let l = WidePushoutShape.category in
-        λ X Y Z f g. in_eq (
-          Subsingleton.elim
-            ⦃h = subsingleton_of_unop ⦃𝒞 = l⦄ ((WidePushoutShape.wrap X) ᵒᵖ₀)
-              ((WidePushoutShape.wrap Z) ᵒᵖ₀)
-              ⦃ssBA = dec (
-                WidePushoutShape.subsingleton_hom.out
-                ⬝ ((WidePushoutShape.wrap Z) ᵒᵖ₀).unop
-                ⬝ ((WidePushoutShape.wrap X) ᵒᵖ₀).unop)⦄⦄
-            (wide_pullback_shape_op_map X Z (f ≫⟨ WidePullbackShape.category ⟩ g))
-            (wide_pullback_shape_op_map X Y f
-              ≫⟨ WidePushoutShape.category ᵒᵖᶜ ⟩ wide_pullback_shape_op_map Y Z g));
-  }
+instance pub epi_π {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {β : Type μ}
+    ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃copf : HasCoproduct 𝒞 f⦄ (b : β)
+    → Epi (Limits.Sigma.π 𝒞 f b)
+epi_π ⦃𝒞⦄ f b =
+    let p = Limits.Sigma.ι-π-eq-id f b in
+    Epi.intro λ Z g h e.
+      sym (Category.id-comp g)
+      ∙ ap (◌≫ g) (sym p)
+      ∙ Category.assoc _ _ g
+      ∙ ap (λ k. Limits.Sigma.ι 𝒞 f b ≫ k) e
+      ∙ sym (Category.assoc _ _ h)
+      ∙ ap (◌≫ h) p
+      ∙ Category.id-comp h
 
-  pub wide_pushout_shape_op-map-id : (X : WidePushoutShape J)
-      → wide_pushout_shape_op_map X X (𝟙⟨ WidePushoutShape.category ⟩ X)
-        ≐ 𝟙⟨ WidePullbackShape.category ᵒᵖᶜ ⟩ ((⇓ X) ᵒᵖ₀)
-  unfolding CategoryStruct-id wide_pushout_shape_op_map
-  wide_pushout_shape_op-map-id _ = in_refl
+instance pub mono_pi_ι {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {β : Type μ}
+    ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃prof : HasProduct 𝒞 f⦄ (b : β)
+    → Mono (Limits.Pi.ι 𝒞 f b)
+mono_pi_ι ⦃𝒞⦄ f b =
+    let p = Limits.Pi.ι-π-eq-id f b in
+    Mono.intro λ Z g h e.
+      sym (Category.comp-id g)
+      ∙ ap (g ≫◌) (sym p)
+      ∙ sym (Category.assoc g _ _)
+      ∙ ap (◌≫ Limits.Pi.π 𝒞 f b) e
+      ∙ Category.assoc h _ _
+      ∙ ap (h ≫◌) p
+      ∙ Category.comp-id h
 
-  -- The obvious functor `WidePushoutShape J ⥤ (WidePullbackShape J) ᵒᵖ`
-  abbrev pub wide_pushout_shape_op :
-      WidePushoutShape.category {J = J} ⥤ (WidePullbackShape.category {J = J}) ᵒᵖᶜ
-  wide_pushout_shape_op = record {
-    obj = λ X. record { unop = ⇓ X };
-    map = λ X₂ X₁. wide_pushout_shape_op_map X₂ X₁;
-    map_id' = wide_pushout_shape_op-map-id;
-    map_comp' =
-        unfold law in
-        let l = WidePullbackShape.category in
-        λ Z Y X g f. in_eq (
-          Subsingleton.elim
-            ⦃h = subsingleton_of_unop ⦃𝒞 = l⦄ ((⇓ Z) ᵒᵖ₀) ((⇓ X) ᵒᵖ₀)
-              ⦃ssBA = dec
-                (WidePullbackShape.subsingleton_hom.out ⬝ ((⇓ X) ᵒᵖ₀).unop ⬝ ((⇓ Z) ᵒᵖ₀).unop)⦄⦄
-            (wide_pushout_shape_op_map Z X (g ≫⟨ WidePushoutShape.category ⟩ f))
-            (wide_pushout_shape_op_map Z Y g
-              ≫⟨ WidePullbackShape.category ᵒᵖᶜ ⟩ wide_pushout_shape_op_map Y X f));
-  }
+pub mod Limits where
+  pub mod Sigma where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        {β : Type μ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : β → C) ⦃copf : HasCoproduct 𝒞 f⦄ where
+      pub ι-π_of_ne : {b c : β} (h : b ≢ c) → ι 𝒞 f b ≫ π 𝒞 f c ≡ 𝟘
+      unfolding π
+      ι-π_of_ne h = simp (colimit-ι-desc, Function.update_of_ne h)
 
-  pub wide_pushout_shape_op-map :
-      {X₂ X₁ : WidePushoutShape J} (a : X₂ ⟶ˢ⟨ WidePushoutShape.struct ⟩ X₁)
-      → wide_pushout_shape_op $₁ a ≡ wide_pushout_shape_op_map X₂ X₁ a
-  wide_pushout_shape_op-map a = refl
+      pub ι-π_of_ne_assoc :
+          {b c : β} (h₁ : b ≢ c) {Z : C} (h₂ : f c ⟶⟨ 𝒞 ⟩ Z) → ι 𝒞 f b ≫ π 𝒞 f c ≫ h₂ ≡ 𝟘 ≫ h₂
+      ι-π_of_ne_assoc h₁ h₂ = sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (ι-π_of_ne h₁) h₂
 
-  pub wide_pullback_shape_op-map :
-      {X₁ X₂ : WidePullbackShape J} (a : X₁ ⟶ˢ⟨ WidePullbackShape.struct ⟩ X₂)
-      → wide_pullback_shape_op $₁ a ≡ wide_pullback_shape_op_map X₁ X₂ a
-  wide_pullback_shape_op-map a = refl
+      pub ι-π : (b c : β)
+          → ι 𝒞 f b ≫ π 𝒞 f c
+            ≡ dite (b ≡ᵖ c) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap f (out_eq h)))) λ _. 𝟘
+      ι-π b c =
+          by_em (b ≡ c)
+            (λ e. sym (
+              Grind.dite-cond-eq-true' {dc = infer_instance} (propext (λ _. in_true, λ _. in_eq e))
+                (subst
+                  (λ c'.
+                    (p : b ≡ c')
+                    → eq_to_hom 𝒞.to_category_struct (in_eq (ap f p)) ≡ ι 𝒞 f b ≫ π 𝒞 f c')
+                  e (λ p. eq_to_hom_refl (f b) (in_eq (ap f p)) ∙ sym (ι-π-eq-id f b)) e)))
+            λ n. sym (
+              Grind.dite-cond-eq-false' {dc = infer_instance}
+                (propext (λ h. absurd (n (out_eq h)), λ x. absurd (out_false x)))
+                (sym (ι-π_of_ne n)))
 
-  pub wide_pushout_shape_op-obj : (X : WidePushoutShape J) → wide_pushout_shape_op.obj X ≡ (⇓ X) ᵒᵖ₀
-  wide_pushout_shape_op-obj X = refl
+      pub ι-π_assoc : (b c : β) {Z : C} (h : f c ⟶⟨ 𝒞 ⟩ Z)
+          → ι 𝒞 f b ≫ π 𝒞 f c ≫ h
+            ≡ dite (b ≡ᵖ c) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap f (out_eq h)))) (λ _. 𝟘) ≫ h
+      ι-π_assoc b c h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-π b c) h
 
-  pub wide_pullback_shape_op-obj :
-      (X : WidePullbackShape J) → wide_pullback_shape_op.obj X ≡ (WidePushoutShape.wrap X) ᵒᵖ₀
-  wide_pullback_shape_op-obj X = refl
+-- If a category `C` has 0-morphisms, there is a canonical inclusion from the first component `X`
+-- into any product of objects `X ⨯⟨ 𝒞 ⟩ Y`.
+unfoldable pub prod-inl {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → X ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y
+prod-inl 𝒞 X Y = let instance i𝒞 = 𝒞 in prod-lift (𝟙⟨ 𝒞 ⟩ X) 𝟘
 
-  -- The obvious functor `(WidePullbackShape J) ᵒᵖ ⥤ WidePushoutShape J`
-  abbrev pub wide_pullback_shape_unop :
-      (WidePullbackShape.category {J = J}) ᵒᵖᶜ ⥤ WidePushoutShape.category {J = J}
-  wide_pullback_shape_unop =
-      Functor.left_op ⦃𝒞 = _⦄ ⦃𝒟 = WidePushoutShape.category⦄ wide_pullback_shape_op
+-- If a category `C` has 0-morphisms, there is a canonical projection from a coproduct `X ⨿⟨ 𝒞 ⟩ Y`
+-- to its first component `X`.
+unfoldable pub coprod-fst {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ X
+coprod-fst 𝒞 X Y = let instance i𝒞 = 𝒞 in coprod-desc (𝟙⟨ 𝒞 ⟩ X) 𝟘
 
-  -- The obvious functor `(WidePushoutShape J) ᵒᵖ ⥤ WidePullbackShape J`
-  abbrev pub wide_pushout_shape_unop :
-      (WidePushoutShape.category {J = J}) ᵒᵖᶜ ⥤ WidePullbackShape.category {J = J}
-  wide_pushout_shape_unop =
-      Functor.left_op ⦃𝒞 = _⦄ ⦃𝒟 = WidePullbackShape.category⦄ wide_pushout_shape_op
+-- If a category `C` has 0-morphisms, there is a canonical inclusion from the second component `Y`
+-- into any product of objects `X ⨯⟨ 𝒞 ⟩ Y`.
+unfoldable pub prod-inr {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → Y ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y
+prod-inr 𝒞 X Y = let instance i𝒞 = 𝒞 in prod-lift 𝟘 (𝟙⟨ 𝒞 ⟩ Y)
 
-  pub wide_pushout_shape_unop-map :
-      {X Y : (WidePushoutShape J) ᵒᵖ} (f : X ⟶⟨ WidePushoutShape.category ᵒᵖᶜ ⟩ Y)
-      → wide_pushout_shape_unop $₁ f
-        ≡ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ (wide_pushout_shape_op_map Y.unop X.unop (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f))
-  wide_pushout_shape_unop-map f = refl
+-- If a category `C` has 0-morphisms, there is a canonical projection from a coproduct `X ⨿⟨ 𝒞 ⟩ Y`
+-- to its second component `Y`.
+unfoldable pub coprod-snd {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → X ⨿⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Y
+coprod-snd 𝒞 X Y = let instance i𝒞 = 𝒞 in coprod-desc 𝟘 (𝟙⟨ 𝒞 ⟩ Y)
 
-  pub wide_pullback_shape_unop-map :
-      {X Y : (WidePullbackShape J) ᵒᵖ} (f : X ⟶⟨ WidePullbackShape.category ᵒᵖᶜ ⟩ Y)
-      → wide_pullback_shape_unop $₁ f
-        ≡ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ (wide_pullback_shape_op_map Y.unop X.unop (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f))
-  wide_pullback_shape_unop-map f = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ where
+  pub prod-inl-fst : prod-inl 𝒞 X Y ≫ prod-fst 𝒞 ≡ 𝟙⟨ 𝒞 ⟩ X
+  unfolding CategoryStruct-id prod-inl
+  prod-inl-fst = rw limit-lift-π refl
 
-  pub wide_pullback_shape_unop-obj :
-      (X : (WidePullbackShape J) ᵒᵖ) → wide_pullback_shape_unop.obj X ≡ WidePushoutShape.wrap X.unop
-  wide_pullback_shape_unop-obj X = refl
+  pub prod-inl-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → prod-inl 𝒞 X Y ≫ prod-fst 𝒞 ≫ h ≡ h
+  prod-inl-fst_assoc h = rw (← Category.assoc, Up.ZeroMorphisms.prod-inl-fst, Category.id-comp h)
 
-  pub wide_pushout_shape_unop-obj :
-      (X : (WidePushoutShape J) ᵒᵖ) → wide_pushout_shape_unop.obj X ≡ ⇓ X.unop
-  wide_pushout_shape_unop-obj X = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ where
+  pub coprod-inl-fst : coprod-inl 𝒞 ≫ coprod-fst 𝒞 X Y ≡ 𝟙⟨ 𝒞 ⟩ X
+  unfolding CategoryStruct-id coprod-fst
+  coprod-inl-fst = rw colimit-ι-desc refl
 
-  -- The inverse of the unit isomorphism of the equivalence
-  -- `wide_pushout_shape_op_equiv : (WidePushoutShape J) ᵒᵖ ≌ WidePullbackShape J`
-  unfoldable pub wide_pushout_shape_op_unop :
-      wide_pushout_shape_unop ⋙ wide_pullback_shape_op ≅ᶠ 𝟭 (WidePushoutShape.category ᵒᵖᶜ)
-  wide_pushout_shape_op_unop =
-      NatIso.of_components ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-        (λ x.
-          Iso.refl (WidePushoutShape.category ᵒᵖᶜ)
-            ((wide_pushout_shape_unop ⋙ wide_pullback_shape_op).obj x))
-        λ X Y f. in_eq (
-          Subsingleton.elim
-            ⦃h = subsingleton_of_unop ⦃𝒞 = WidePushoutShape.category⦄ _ Y
-              ⦃ssBA = dec (WidePushoutShape.subsingleton_hom.out ⬝ Y.unop ⬝ _)⦄⦄
-            _ _)
+  pub coprod-inl-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → coprod-inl 𝒞 ≫ coprod-fst 𝒞 X Y ≫ h ≡ h
+  coprod-inl-fst_assoc h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' coprod-inl-fst h ∙ Category.id-comp h
 
-  -- The inverse of the unit isomorphism of the equivalence
-  -- `wide_pullback_shape_op_equiv : (WidePullbackShape J) ᵒᵖ ≌ WidePushoutShape J`
-  unfoldable pub wide_pullback_shape_op_unop :
-      wide_pullback_shape_unop ⋙ wide_pushout_shape_op ≅ᶠ 𝟭 (WidePullbackShape.category ᵒᵖᶜ)
-  wide_pullback_shape_op_unop =
-      NatIso.of_components' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-        (λ x.
-          Iso.refl (WidePullbackShape.category ᵒᵖᶜ)
-            ((wide_pullback_shape_unop ⋙ wide_pushout_shape_op).obj x))
-        λ X Y f.
-          let Z = (wide_pushout_shape_op).obj ((wide_pullback_shape_unop).obj X) in
-          in_eq (
-            Subsingleton.elim
-              ⦃h = subsingleton_of_unop ⦃𝒞 = WidePullbackShape.category⦄ Y Z
-                ⦃ssBA = dec (WidePullbackShape.subsingleton_hom.out ⬝ Z.unop ⬝ Y.unop)⦄⦄
-              _ _)
+pub prod-inl-snd {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → prod-inl 𝒞 X Y ≫ prod-snd 𝒞 ≡ 𝟘
+unfolding prod-inl
+prod-inl-snd X Y = rw limit-lift-π
 
-  -- The counit isomorphism of the equivalence
-  -- `wide_pullback_shape_op_equiv : (WidePullbackShape J) ᵒᵖ ≌ WidePushoutShape J`
-  unfoldable pub wide_pushout_shape_unop_op :
-      wide_pushout_shape_op ⋙ wide_pullback_shape_unop ≅ᶠ 𝟭 WidePushoutShape.category
-  wide_pushout_shape_unop_op =
-      NatIso.of_components ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-        (λ x.
-          Iso.refl WidePushoutShape.category
-            ((wide_pushout_shape_op ⋙ wide_pullback_shape_unop).obj x))
-        λ X Y f.
-          in_eq (Subsingleton.elim ⦃h = dec (WidePushoutShape.subsingleton_hom.out ⬝ X ⬝ Y)⦄ _ _)
+pub coprod-inr-fst {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
+    → coprod-inr 𝒞 ≫ coprod-fst 𝒞 X Y ≡ 𝟘
+unfolding coprod-fst
+coprod-inr-fst X Y = rw colimit-ι-desc
 
-  -- The counit isomorphism of the equivalence
-  -- `wide_pushout_shape_op_equiv : (WidePushoutShape J) ᵒᵖ ≌ WidePullbackShape J`
-  unfoldable pub wide_pullback_shape_unop_op :
-      wide_pullback_shape_op ⋙ wide_pushout_shape_unop ≅ᶠ 𝟭 WidePullbackShape.category
-  wide_pullback_shape_unop_op =
-      NatIso.of_components' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
-        (λ x.
-          Iso.refl WidePullbackShape.category
-            ((wide_pullback_shape_op ⋙ wide_pushout_shape_unop).obj x))
-        λ X Y f. in_eq (
-          Subsingleton.elim
-            ⦃h = dec (
-              WidePullbackShape.subsingleton_hom.out
-              ⬝ Y
-              ⬝ (wide_pushout_shape_unop).obj ((wide_pullback_shape_op).obj X))⦄
-            _ _)
+pub prod-inl-snd_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+    → prod-inl 𝒞 X Y ≫ prod-snd 𝒞 ≫ h ≡ 𝟘 ≫ h
+prod-inl-snd_assoc X Y h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (prod-inl-snd X Y) h
 
-  pub wide_pushout_shape_op_equiv-functor-unit_iso-comp : (X : (WidePushoutShape J) ᵒᵖ)
-      → wide_pushout_shape_unop $₁ (⇓ (Iso.symm wide_pushout_shape_op_unop).hom).app X
-          ≫⟨ WidePullbackShape.category ⟩
-            (⇓ (wide_pullback_shape_unop_op).hom).app ((wide_pushout_shape_unop).obj X)
-        ≐ 𝟙⟨ WidePullbackShape.category ⟩ ((wide_pushout_shape_unop).obj X)
-  unfolding CategoryStruct-comp CategoryStruct-id NatIso.of_components' wide_pullback_shape_unop_op
-      wide_pushout_shape_op_map wide_pushout_shape_op_unop
-  wide_pushout_shape_op_equiv-functor-unit_iso-comp _ = in_refl
+pub coprod-inr-fst_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+    → coprod-inr 𝒞 ≫ coprod-fst 𝒞 X Y ≫ h ≡ 𝟘 ≫ h
+coprod-inr-fst_assoc X Y h = rw (← Category.assoc, coprod-inr-fst X Y)
 
-  -- The duality equivalence `(WidePushoutShape J) ᵒᵖ ≌ WidePullbackShape J`
-  abbrev pub wide_pushout_shape_op_equiv :
-      (WidePushoutShape.category {J = J}) ᵒᵖᶜ ≌ WidePullbackShape.category {J = J}
-  wide_pushout_shape_op_equiv = record {
-    functor = wide_pushout_shape_unop;
-    inverse = wide_pullback_shape_op;
-    unit_iso = Iso.symm wide_pushout_shape_op_unop;
-    counit_iso = wide_pullback_shape_unop_op;
-    functor_unit_iso_comp' = wide_pushout_shape_op_equiv-functor-unit_iso-comp;
-  }
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ where
+  pub prod-inr-fst : prod-inr 𝒞 X Y ≫ prod-fst 𝒞 ≡ 𝟘
+  unfolding prod-inr
+  prod-inr-fst = rw limit-lift-π
 
-  -- The duality equivalence `(WidePullbackShape J) ᵒᵖ ≌ WidePushoutShape J`
-  abbrev pub wide_pullback_shape_op_equiv :
-      (WidePullbackShape.category {J = J}) ᵒᵖᶜ ≌ WidePushoutShape.category {J = J}
-  wide_pullback_shape_op_equiv = record {
-    functor = wide_pullback_shape_unop;
-    inverse = wide_pushout_shape_op;
-    unit_iso = Iso.symm wide_pullback_shape_op_unop;
-    counit_iso = wide_pushout_shape_unop_op;
-    functor_unit_iso_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id NatIso.of_components'
-          Up.WidePullbacks.wide_pullback_shape_op_map Up.WidePullbacks.wide_pullback_shape_op_unop
-          Up.WidePullbacks.wide_pushout_shape_unop_op in
-        Equivalence.mk'-functor-unit_iso-comp ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ wide_pullback_shape_unop
-          wide_pushout_shape_op (Iso.symm wide_pullback_shape_op_unop) wide_pushout_shape_unop_op
-          λ _. in_refl;
-  }
+  pub prod-inr-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → prod-inr 𝒞 X Y ≫ prod-fst 𝒞 ≫ h ≡ 𝟘 ≫ h
+  prod-inr-fst_assoc h = rw (← Category.assoc, prod-inr-fst)
 
-  pub wide_pushout_shape_op_equiv-inverse :
-      wide_pushout_shape_op_equiv.inverse ≡ wide_pullback_shape_op
-  wide_pushout_shape_op_equiv-inverse = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ where
+  pub coprod-inl-snd : coprod-inl 𝒞 ≫ coprod-snd 𝒞 X Y ≡ 𝟘
+  unfolding coprod-snd
+  coprod-inl-snd = rw colimit-ι-desc
 
-  pub wide_pullback_shape_op_equiv-inverse :
-      wide_pullback_shape_op_equiv.inverse ≡ wide_pushout_shape_op
-  wide_pullback_shape_op_equiv-inverse = refl
+  pub coprod-inl-snd_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → coprod-inl 𝒞 ≫ coprod-snd 𝒞 X Y ≫ h ≡ 𝟘 ≫ h
+  coprod-inl-snd_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' coprod-inl-snd h
 
-  pub wide_pushout_shape_op_equiv-counit_iso :
-      wide_pushout_shape_op_equiv.counit_iso ≡ wide_pullback_shape_unop_op
-  wide_pushout_shape_op_equiv-counit_iso = refl
+  pub coprod-inr-snd : coprod-inr 𝒞 ≫ coprod-snd 𝒞 X Y ≡ 𝟙⟨ 𝒞 ⟩ Y
+  unfolding coprod-snd
+  coprod-inr-snd =
+      colimit-ι-desc ⦃colF = dec bcXY.out⦄ (BinaryCofan.mk 𝟘 (𝟙⟨ 𝒞 ⟩ Y))
+        (Discrete.mk WalkingPair.right)
+      ∙ refl
 
-  pub wide_pushout_shape_op_equiv-functor :
-      wide_pushout_shape_op_equiv.functor ≡ wide_pushout_shape_unop
-  wide_pushout_shape_op_equiv-functor = refl
+pub prod-inr-snd {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
+    → prod-inr 𝒞 X Y ≫ prod-snd 𝒞 ≡ 𝟙⟨ 𝒞 ⟩ Y
+unfolding prod-inr
+prod-inr-snd ⦃𝒞⦄ X Y ⦃bpXY⦄ =
+    limit-lift-π ⦃limitF = dec bpXY.out⦄ (BinaryFan.mk 𝟘 (𝟙⟨ 𝒞 ⟩ Y)) (Discrete.mk WalkingPair.right)
+    ∙ refl
 
-  pub wide_pullback_shape_op_equiv-counit_iso :
-      wide_pullback_shape_op_equiv.counit_iso ≡ wide_pushout_shape_unop_op
-  wide_pullback_shape_op_equiv-counit_iso = refl
+pub coprod-inr-snd_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+    → coprod-inr 𝒞 ≫ coprod-snd 𝒞 X Y ≫ h ≡ h
+coprod-inr-snd_assoc X Y h =
+    sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (coprod-inr-snd X Y) h ∙ Category.id-comp h
 
-  pub wide_pullback_shape_op_equiv-unit_iso :
-      wide_pullback_shape_op_equiv.unit_iso ≡ Iso.symm wide_pullback_shape_op_unop
-  wide_pullback_shape_op_equiv-unit_iso = refl
+pub prod-inr-snd_assoc {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X Y : C)
+    ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+    → prod-inr 𝒞 X Y ≫ prod-snd 𝒞 ≫ h ≡ h
+prod-inr-snd_assoc X Y h =
+    sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (prod-inr-snd X Y) h ∙ Category.id-comp h
 
-  pub wide_pushout_shape_op_equiv-unit_iso :
-      wide_pushout_shape_op_equiv.unit_iso ≡ Iso.symm wide_pushout_shape_op_unop
-  wide_pushout_shape_op_equiv-unit_iso = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+  instance pub mono_inl : (X Y : C) ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ → Mono (prod-inl 𝒞 X Y)
+  mono_inl X Y =
+      let p = prod-inl-fst X Y in
+      Mono.intro λ Z g h e.
+        sym (Category.comp-id g)
+        ∙ ap (g ≫◌) (sym p)
+        ∙ sym (Category.assoc g _ _)
+        ∙ ap (◌≫ prod-fst 𝒞) e
+        ∙ Category.assoc h _ _
+        ∙ ap (h ≫◌) p
+        ∙ Category.comp-id h
 
-  pub wide_pullback_shape_op_equiv-functor :
-      wide_pullback_shape_op_equiv.functor ≡ wide_pullback_shape_unop
-  wide_pullback_shape_op_equiv-functor = refl
+  instance pub epi_coprod_fst : (X Y : C) ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ → Epi (coprod-fst 𝒞 X Y)
+  epi_coprod_fst X Y =
+      let p = coprod-inl-fst X Y in
+      Epi.intro λ Z g h e.
+        sym (Category.id-comp g)
+        ∙ ap (◌≫ g) (sym p)
+        ∙ Category.assoc _ _ g
+        ∙ ap (λ k. coprod-inl 𝒞 ≫ k) e
+        ∙ sym (Category.assoc _ _ h)
+        ∙ ap (◌≫ h) p
+        ∙ Category.id-comp h
 
-pub mod HasWidePushouts where
-  -- If a category has wide pushouts on a higher universe level it also has wide pushouts
-  -- on a lower universe level.
-  pub shrink {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃wpC : HasWidePushouts {ℓ, κ, μ ⊔ ν} 𝒞⦄
-      → HasWidePushouts {ℓ, κ, μ} 𝒞
-  shrink ⦃𝒞⦄ ⦃wpC⦄ = dec (
-      in_all λ K.
-        let instance c = K.coded in
-        enc (
-          HasColimitsOfShape.of_Equivalence ⦃𝒥 = _⦄ ⦃𝒞 = 𝒞⦄ ⦃𝒥' = _⦄
-            (WidePushoutShape.equivalence_of_equiv K.carrier (Equiv.ulift {μ, ν}))
-            ⦃cosJC = dec (wpC.out ⬝ ⟨ ULift K.carrier ⟩)⦄))
+  instance pub epi_coprod_snd : (X Y : C) ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ → Epi (coprod-snd 𝒞 X Y)
+  epi_coprod_snd X Y = Epi.intro λ Z g h e.
+      rw (← Category.id-comp g, ← coprod-inr-snd X Y, Category.assoc, e, ← Category.assoc,
+          coprod-inr-snd X Y, Category.id-comp)
+        refl
 
-pub mod HasWidePullbacks where
-  -- If a category has wide pullbacks on a higher universe level it also has wide pullbacks
-  -- on a lower universe level.
-  pub shrink {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃wpC : HasWidePullbacks {ℓ, κ, μ ⊔ ν} 𝒞⦄
-      → HasWidePullbacks {ℓ, κ, μ} 𝒞
-  shrink ⦃𝒞⦄ ⦃wpC⦄ = dec (
-      in_all λ K.
-        let instance c = K.coded in
-        enc (
-          HasLimitsOfShape.of_Equivalence ⦃𝒥 = _⦄ ⦃𝒞 = 𝒞⦄ ⦃𝒥' = _⦄
-            (WidePullbackShape.equivalence_of_equiv K.carrier (Equiv.ulift {μ, ν}))
-            ⦃losJC = dec (wpC.out ⬝ ⟨ ULift K.carrier ⟩)⦄))
+  instance pub mono_inr : (X Y : C) ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄ → Mono (prod-inr 𝒞 X Y)
+  mono_inr X Y = Mono.intro λ Z g h e.
+      rw (← Category.comp-id g, ← prod-inr-snd X Y, ← Category.assoc, e, Category.assoc,
+          prod-inr-snd X Y, Category.comp-id)
+        refl
+
+pub mod ObjectProperty where
+  pub mod FullSubcategory where
+    instance abbrev pub has_zero_morphisms {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        (P : ObjectProperty (𝒞 ˢᵗ))
+        → HasZeroMorphisms (FullSubcategoryᶜ 𝒞 P)
+    has_zero_morphisms ⦃𝒞⦄ P = record {
+      zero = λ _ _. record { zero = hom_mk 𝟘 };
+      comp_zero' = (Functor.FullyFaithful.has_zero_morphisms (fully_faithful_ι 𝒞 P)).comp_zero';
+      zero_comp' = (Functor.FullyFaithful.has_zero_morphisms (fully_faithful_ι 𝒞 P)).zero_comp';
+    }
+
+  from FullSubcategory use has_zero_morphisms as FullSubcategory-has_zero_morphisms
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      (P : ObjectProperty (𝒞 ˢᵗ)) (X Y : FullSubcategory 𝒞 P) where
+    pub hom_mk-zero : hom_mk {X = X} {Y = Y} 𝟘 ≡ 𝟘
+    hom_mk-zero = refl
+
+    pub zero-hom : (⇓ (𝟘 {α = X ⟶⟨ FullSubcategoryᶜ 𝒞 P ⟩ Y})).hom ≡ 𝟘
+    zero-hom = refl
+
+pub from ObjectProperty.FullSubcategory use
+    has_zero_morphisms as ObjectProperty-FullSubcategory-has_zero_morphisms
 
 -- ── rulesets
-pub ruleset simps = (WidePushout.arrow-ι, WidePullbackCone.condition, WidePullbackCone.reindex-base,
-    WidePullbackCone.reindex-π, WidePullbackCone.IsLimit.lift-π,
-    WidePullbackCone.IsLimit.lift-π_assoc, WidePullbackShape.hom-id,
-    WidePullbackShape.functor_ext-hom-app, WidePullback.π-arrow, WidePullbackCone.IsLimit.lift-base,
-    WidePullbackCone.condition_assoc, WidePullback.π-arrow_assoc,
-    WidePullbackCone.IsLimit.lift-base_assoc, WidePushoutShape.hom-id, WidePullbackCone.mk-base,
-    WidePullbackCone.mk-π, WidePullbackShape.functor_ext-inv-app, WidePushout.arrow-ι_assoc)
+pub ruleset simps = (comp-zero, zero-comp, id-zero, prod-inl-snd, prod-inl-fst, prod-inl-fst_assoc,
+    iso_zero_of_mono_zero-inv, IsZero.map, Limits.Sigma.ι-π-eq-id, coprod-inr-snd,
+    HasZeroObject.zero_iso_is_initial-hom, coprod-inr-fst, image-ι-zero, prod-inr-fst,
+    prod-inr-fst_assoc, coprod-inl-fst, Limits.Pi.ι-π-eq-id, Limits.Pi.ι-π-eq-id_assoc,
+    prod-inl-snd_assoc, id_zero_equiv_iso_zero_apply_hom, HasZeroObject.zero_iso_is_initial-inv,
+    zero-map, coprod-inl-snd, image-ι-zero', prod-inr-snd, HasZeroObject.zero_iso_is_terminal-inv,
+    coprod-inr-snd_assoc, HasZeroObject.zero_iso_terminal-inv, Functor.zero-obj,
+    coprod-inr-fst_assoc, HasZeroObject.zero_iso_initial-inv,
+    HasZeroObject.zero_iso_is_terminal-hom, iso_zero_of_epi_zero-hom, Limits.Sigma.ι-π-eq-id_assoc,
+    iso_zero_of_mono_zero-hom, id_zero_equiv_iso_zero_apply_inv, iso_zero_of_epi_zero-inv,
+    coprod-inl-snd_assoc, prod-inr-snd_assoc, HasZeroObject.zero_iso_initial-hom,
+    HasZeroObject.zero_iso_terminal-hom, coprod-inl-fst_assoc)
+
+pub ruleset unmarked = (has_image_zero, is_split_epi_pi_π, is_split_mono_sigma_ι)

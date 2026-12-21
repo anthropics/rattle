@@ -1,608 +1,438 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Products of lanes of 16 bits that were widened to 32: their upper halves, and products of small
--- numbers as sums of products.
+-- Quotients of lanes by one number, as products: what lines of shifts, products and sums leave in
+-- each lane.
 from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use Doubles, lane, result
-from Rattle.lanes_theory.specs.Lemmas.Bits use is_true, signed_top
-from Rattle.lanes_theory.specs.Lemmas.Converting use lane-ExtendHigh, lane-ExtendLow
-from Rattle.lanes_theory.specs.Lemmas.Each use lane-Each, lane-sar, lane-shr
-from Rattle.lanes_theory.specs.Lemmas.Folds.Sums use lane-mul-add
-from Rattle.lanes_theory.specs.Lemmas.Lookups.Picking use four_lanes, lane-Pick
-from Rattle.lanes_theory.specs.Lemmas.Moving use
-    lane-Narrow, lane-Pack, lane-zero, lane_pack_signed, lane_zip_high, lane_zip_low,
-    near_unsigned_fits, widen_high, widen_low
-from Rattle.lanes_theory.specs.Lemmas.Signed.Clamping use lane-MulHighSigned
-from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt, lane_halves, lanes_decide
+from Rattle.lanes_theory.specs.Lane use Doubles, lane, per, result, units
+from Rattle.lanes_theory.specs.Lemmas.Bits use Each-and, Each-or, lane_and, lane_or
+from Rattle.lanes_theory.specs.Lemmas.Each use lane-Each, lane-shl, lane-shr
+from Rattle.lanes_theory.specs.Lemmas.Signed.Clamping use lane-Quotient
+from Rattle.lanes_theory.specs.Lemmas.Words use
+    lane-cut, lane-lt, lane_halves, lane_splat, lane_whole, lanes_decide
+from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
+from Rattle.mid.specs.Lanes use on_lanes
 from Rattle.mid.specs.Ops use bin
 from Rattle.mid.types use BinOp, LaneOp, VectorOp
 from Rattle.wide_run.specs.Run use Floats
-from RattleLemmas.Lanes use saturate_signed
-from RattleLemmas.Proofs.Bits.Masks use bit_and_field
-from RattleLemmas.Proofs.Tests use Passes-ltb
-from RattleLemmas.Proofs.Widths use to_ℤ-pos
-from RattleLemmas.Proofs.Words use truncate-lt
-from RattleLemmas.Widths use w16, w32, w64
-from RattleLemmas.Words use shift_right_signed, sign_extend, truncate
-from native.Bits use bit_and-div-two-pow, bit_and-mod-two-pow
-from native.Bool use ltb
-from native.Decide use dec_lt
-from native.Nat use add-mod, add-mul, mul-add, mul-le-mul, mul-zero, mul_comm, zero-mul
-from std.Bool use true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Bits.Masks use bit_and_field, bit_or_shifted
+from RattleLemmas.Proofs.Numbers use div-two-pow-div, mul-add-mod_of_lt
+from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb
+from RattleLemmas.Widths use bits, w32, w64
+from RattleLemmas.Words use truncate
+from native.Bits use bit_and-two-pow-sub-one, two-pow-pos, two-pow-pos as pow_pos
+from native.Bool use eqb
+from native.Decide use dec_lt, ℕ_discrete as dec_eq
+from native.Nat use
+    div-add-mod', div-eq_of_lt-le, div-le_of_le-mul, div-le_self, div-le_self as shr_le,
+    le_of_mul-le-mul_right, lt_of_le_of_lt, lt_of_mul-lt-mul_right, mod-eq_of_lt, mod-lt, mod-mod,
+    mul-div_cancel, mul-le-mul, mul-le-mul_left, mul-le-mul_right, pow-add
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- the top half of a product that is near 0, when it is shifted with its sign and packed
-high_packed : (p : ℕ)
-    → p < 2 ^ 32
-    → (p ≤ 2 ^ 30) ⊎ (2 ^ 32 - 2 ^ 30 ≤ p)
-    → truncate w16 (saturate_signed w16 (truncate w32 (shift_right_signed w32 p 16)))
-      ≡ p / 2 ^ 16 % 2 ^ 16
-high_packed p small (inl near) =
-    let v = p / 2 ^ 16 in
-    let is_v : shift_right_signed w32 p 16 ≡ v = rw (to_ℤ-pos w32 p omega) refl in
-    let cut_v : truncate w32 v ≡ v = omega in
-    let kept : ltb v (2 ^ 15) ≡ true = is_true _ (Passes-ltb v (2 ^ 15) omega) in
-    rw (is_v, cut_v, to_ℤ-pos w32 v omega, kept) refl
-high_packed p small (inr near) =
-    let n = (2 ^ 32 - suc p) / 2 ^ 16 in
-    let v = 2 ^ 32 - suc n in
-    let is_v : shift_right_signed w32 p 16 ≡ v = rw (signed_top w32 p omega small) refl in
-    let cut_v : truncate w32 v ≡ v = omega in
-    let back : 2 ^ 32 - suc v ≡ n = omega in
-    let kept : ltb n (2 ^ 15) ≡ true = is_true _ (Passes-ltb n (2 ^ 15) omega) in
-    rw (is_v, cut_v, signed_top w32 v omega omega, back, kept) omega
+-- each lane of r is that lane of a over d
+abbrev pub Divides : Width → ℕ → ℕ → ℕ → Type 0
+Divides u a d r = (i : ℕ) → i < per u → lane u r i ≡ lane u a i / d
 
--- a lane of 16 bits with its sign extended, as a number or the distance below 2 ^ 32
-signed_form : (x : ℕ)
-    → x < 2 ^ 16
-    → ((x < 2 ^ 15) × (sign_extend w16 w32 x ≡ x))
-      ⊎ ((a : ℕ) × (0 < a) × (a ≤ 2 ^ 15) × (sign_extend w16 w32 x + a ≡ 2 ^ 32) × (x + a ≡ 2 ^ 16))
-signed_form x small = elim (dec_lt x (2 ^ 15)) [
-  | yes below ↦ inl (below, rw (to_ℤ-pos w16 x below) refl)
-  | no above ↦ inr (2 ^ 16 - x, omega, omega, rw (signed_top w16 x omega small) omega, omega)
-]
+-- each lane of r is the upper half of that lane of a times m
+abbrev pub High : Width → ℕ → ℕ → ℕ → Type 0
+High u a m r = (i : ℕ) → i < per u → lane u r i ≡ lane u a i * m / 2 ^ bits (width u)
 
-under : (a y : ℕ) → a ≤ 2 ^ 15 → y < 2 ^ 15 → a * y ≤ 2 ^ 30
-under a y h k =
-    let e : a * y ≤ 0x8000 * 0x8000 = mul-le-mul {n₂ = 0x8000} {m₂ = 0x8000} omega omega in omega
+-- a shift by a number: by 0 no line is written
+abbrev pub shifted : Floats → VectorOp → Width → ℕ → ℕ → ℕ
+shifted φ op u x zero = x
+shifted φ op u x (suc c) = result φ (LaneOp.Vector op) u x (suc c)
 
--- a number below 0 times a number above it
-negative_times : (x a y : ℕ)
-    → x + a ≡ 2 ^ 32
-    → a ≤ 2 ^ 15
-    → y < 2 ^ 15
-    → (x * y % 2 ^ 32 ≤ 2 ^ 30) ⊎ (2 ^ 32 - 2 ^ 30 ≤ x * y % 2 ^ 32)
-negative_times x a y e l k =
-    let t = a * y in
-    let z = x * y in
-    let room = under a y l k in
-    let sum : z + t ≡ 2 ^ 32 * y = sym (add-mul x a y) ∙ ap (λ (q : ℕ). q * y) e in
-    elim (dec_lt 0 t) [ yes some ↦ inr omega | no none ↦ inl omega ]
+-- m is e above what makes n of d, and the error stays below n
+pub over_product : (n m d e a : ℕ) → m * d ≡ n + e → 0 < d → a * e < n → a * m / n ≡ a / d
+over_product n m d e a above pos close =
+    let scaled : a * m * d ≡ a * n + a * e = omega (ap (λ (x : ℕ). a * x) above) in
+    let split = div-add-mod' a d in
+    let rest = mod-lt a pos in
+    let from : a / d * d ≤ a = omega in
+    let upto : a + 1 ≤ (a / d + 1) * d = omega in
+    div-eq_of_lt-le n (le_of_mul-le-mul_right (omega (mul-le-mul_right n from)) pos)
+      (lt_of_mul-lt-mul_right d (omega (mul-le-mul_right n upto)))
 
--- the signed product of two lanes of 16 bits lies near 0
-product_near : (x y : ℕ)
-    → x < 2 ^ 16
-    → y < 2 ^ 16
-    → (sign_extend w16 w32 x * sign_extend w16 w32 y % 2 ^ 32 ≤ 2 ^ 30)
-      ⊎ (2 ^ 32 - 2 ^ 30 ≤ sign_extend w16 w32 x * sign_extend w16 w32 y % 2 ^ 32)
-product_near x y h k =
-    let X = sign_extend w16 w32 x in
-    let Y = sign_extend w16 w32 y in
-    elim (signed_form x h) [
-      | inl p ↦ elim (signed_form y k) [
-        | inl q ↦ inl (rw (p.1, q.1) let e = under x y omega q.0 in omega)
-        | inr q ↦
-            let (b, some, few, sum, low) = q in
-            rw (p.1, mul_comm x Y) (negative_times Y b x sum few p.0)
-      ]
-      | inr p ↦
-          let (a, some, few, sum, low) = p in
-          elim (signed_form y k) [
-            | inl q ↦ rw q.1 (negative_times X a y sum few q.0)
-            | inr q ↦
-                let (b, some', few', sum', low') = q in
-                let first : X * Y + a * Y ≡ 2 ^ 32 * Y =
-                  sym (add-mul X a Y) ∙ ap (λ (n : ℕ). n * Y) sum in
-                let second : a * Y + a * b ≡ a * 2 ^ 32 =
-                  sym (mul-add a Y b) ∙ ap (λ (n : ℕ). a * n) sum' in
-                let e : a * b ≤ 0x8000 * 0x8000 =
-                  mul-le-mul {n₂ = 0x8000} {m₂ = 0x8000} omega omega in
-                inl omega
-          ]
-    ]
+pub lane_of_units :
+    (u : Width) (m i : ℕ) → m < 2 ^ bits (width u) → i < per u → lane u (m * units u) i ≡ m
+lane_of_units u m i small h =
+    let c : truncate (width u) m ≡ m = mod-eq_of_lt small in
+    sym (lane-cut u (m * units u) i h) ∙ rw c at (lane_splat u m i h)
 
--- a lane of the shifted product of two words that hold these lanes with their signs
-high_lane : (φ : Floats) (e f x y j : ℕ)
-    → j < 2
-    → x < 2 ^ 16
-    → y < 2 ^ 16
-    → lane Width.W32 e j ≡ sign_extend w16 w32 x
-    → lane Width.W32 f j ≡ sign_extend w16 w32 y
-    → truncate w16 (
-        saturate_signed w16 (
-          lane Width.W32
-            (result φ
-              (LaneOp.Vector VectorOp.Sar)
-              Width.W32
-              (result φ (LaneOp.Each BinOp.Mul) Width.W32 e f)
-              16)
-            j))
-      ≡ truncate w16 (sign_extend w16 w32 x * sign_extend w16 w32 y / 2 ^ 16)
+-- a shift down by less than a word
+pub lane_down : (φ : Floats) (u : Width) (x c i : ℕ)
+    → c < 64
+    → i < per u
+    → lane u (shifted φ VectorOp.Shr u x c) i ≡ lane u x i / 2 ^ c
+lane_down φ u x zero i small h = omega
+lane_down φ u x (suc c) i small h =
+    let less : lane u x i / 2 ^ suc c < 2 ^ bits (width u) =
+      lt_of_le_of_lt (shr_le (lane u x i) (2 ^ (suc c))) (lane-lt u x i) in
+    let word : truncate w64 (suc c) ≡ suc c = mod-eq_of_lt omega in
+    lane-shr φ u x (suc c) i h ∙ rw word (mod-eq_of_lt less)
+
+-- the upper half of a product of two numbers below 2 ^ k fits k bits
+small_high : (x m : ℕ) → x < 2 ^ 16 → m < 2 ^ 16 → x * m / 2 ^ 16 < 2 ^ 16
+small_high x m p q =
+    let x₁ : x ≤ 2 ^ 16 - 1 = omega in let m₁ : m ≤ 2 ^ 16 - 1 = omega in omega (mul-le-mul x₁ m₁)
+
+-- by an instruction for lanes of 16 bits
+pub high_halves : (φ : Floats) (a m : ℕ)
+    → m < 2 ^ 16
+    → High Width.W16 a m (result φ (LaneOp.Each BinOp.MulHigh) Width.W16 a (m * units Width.W16))
 unfolding bin
-high_lane φ e f x y j h small_x small_y at_e at_f =
-    let m = result φ (LaneOp.Each BinOp.Mul) Width.W32 e f in
-    let z = sign_extend w16 w32 x * sign_extend w16 w32 y in
-    let product : lane Width.W32 m j ≡ z % 2 ^ 32 =
-      rw (at_e, at_f) at (lane-Each φ BinOp.Mul Width.W32 e f j h) ∙ omega in
-    let shifted = lane-sar φ Width.W32 m 16 j h in
-    rw (shifted, product)
-      (high_packed (z % 2 ^ 32) omega (product_near x y small_x small_y) ∙ omega)
+high_halves φ a m small i h =
+    let by : lane Width.W16 (m * units Width.W16) i ≡ m = lane_of_units Width.W16 m i small h in
+    lane-Each φ BinOp.MulHigh Width.W16 a (m * units Width.W16) i h
+    ∙ rw by (mod-eq_of_lt (small_high (lane Width.W16 a i) m (lane-lt Width.W16 a i) small))
 
--- the signed high products of two words, from lanes widened with their signs
-pub signed_high : (φ : Floats) (p q r s a b : ℕ)
-    → result φ
-        (LaneOp.Vector VectorOp.PackSigned)
-        Width.W16
-        (result φ
-          (LaneOp.Vector VectorOp.Sar)
-          Width.W32
-          (result φ
-            (LaneOp.Each BinOp.Mul)
-            Width.W32
-            (result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 p a)
-            (result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 q b))
-          16)
-        (result φ
-          (LaneOp.Vector VectorOp.Sar)
-          Width.W32
-          (result φ
-            (LaneOp.Each BinOp.Mul)
-            Width.W32
-            (result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 r a)
-            (result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 s b))
-          16)
-      ≡ result φ (LaneOp.Vector VectorOp.MulHighSigned) Width.W16 a b
-signed_high φ p q r s a b =
-    let d = Doubles.halves_quarters in
-    let low = λ (x y : ℕ). result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 x y in
-    let high = λ (x y : ℕ). result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 x y in
-    let side = λ (e f : ℕ).
-      result φ (LaneOp.Vector VectorOp.Sar) Width.W32
-        (result φ (LaneOp.Each BinOp.Mul) Width.W32 e f) 16 in
-    let L = side (low p a) (low q b) in
-    let H = side (high r a) (high s b) in
-    let packed = result φ (LaneOp.Vector VectorOp.PackSigned) Width.W16 L H in
-    let goal = result φ (LaneOp.Vector VectorOp.MulHighSigned) Width.W16 a b in
-    let on_low : (j : ℕ) → j < 2 → lane Width.W16 packed j ≡ lane Width.W16 goal j = λ j h.
-      (lane_pack_signed φ Width.W16 Width.W32 L H j d h).0
-      ∙ high_lane φ (low p a) (low q b) (lane Width.W16 a j) (lane Width.W16 b j) j h
-          (lane-lt Width.W16 a j) (lane-lt Width.W16 b j)
-          (lane-ExtendLow φ Width.W16 Width.W32 p a j d h)
-          (lane-ExtendLow φ Width.W16 Width.W32 q b j d h)
-      ∙ sym (lane-MulHighSigned φ Width.W16 a b j omega) in
-    let on_high : (j : ℕ) → j < 2 → lane Width.W16 packed (2 + j) ≡ lane Width.W16 goal (2 + j) =
-      λ j h.
-        (lane_pack_signed φ Width.W16 Width.W32 L H j d h).1
-        ∙ high_lane φ (high r a) (high s b) (lane Width.W16 a (2 + j)) (lane Width.W16 b (2 + j)) j
-            h (lane-lt Width.W16 a (2 + j)) (lane-lt Width.W16 b (2 + j))
-            (lane-ExtendHigh φ Width.W16 Width.W32 r a j d h)
-            (lane-ExtendHigh φ Width.W16 Width.W32 s b j d h)
-        ∙ sym (lane-MulHighSigned φ Width.W16 a b (2 + j) omega) in
-    lanes_decide Width.W16 packed goal (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      elim (dec_lt i 2) [
-        | yes below ↦ on_low i below
-        | no above ↦ let e : 2 + (i - 2) ≡ i = omega in rw e at (on_high (i - 2) omega)
-      ]
+-- a shift of a whole word
+word_down : (φ : Floats) (a c : ℕ)
+    → c < 64
+    → result φ (LaneOp.Vector VectorOp.Shr) Width.W64 a c ≡ truncate w64 a / 2 ^ c
+word_down φ a c small =
+    let r = result φ (LaneOp.Vector VectorOp.Shr) Width.W64 a c in
+    let whole : lane Width.W64 r 0 ≡ r = lane_whole r ∙ mod-mod _ (2 ^ 64) in
+    let word : truncate w64 c ≡ c = mod-eq_of_lt omega in
+    let fits : truncate w64 a / 2 ^ c < 2 ^ 64 =
+      lt_of_le_of_lt (shr_le (truncate w64 a) (2 ^ c)) (mod-lt a (pow_pos 64)) in
+    sym whole ∙ lane-shr φ Width.W64 a c 0 omega ∙ rw (lane_whole a, word) (mod-eq_of_lt fits)
 
--- a lane of the shifted product of two words that hold these lanes as they are
-plain_high : (φ : Floats) (e f x y j : ℕ)
-    → j < 2
-    → x < 2 ^ 16
-    → y < 2 ^ 16
-    → lane Width.W32 e j ≡ x
-    → lane Width.W32 f j ≡ y
-    → lane Width.W32
-        (result φ
-          (LaneOp.Vector VectorOp.Shr)
-          Width.W32
-          (result φ (LaneOp.Each BinOp.Mul) Width.W32 e f)
-          16)
-        j
-      ≡ x * y / 2 ^ 16
-unfolding bin
-plain_high φ e f x y j h small_x small_y at_e at_f =
-    let m = result φ (LaneOp.Each BinOp.Mul) Width.W32 e f in
-    let most : x * y ≤ 0xffff * 0xffff = mul-le-mul {n₂ = 0xffff} {m₂ = 0xffff} omega omega in
-    let product : lane Width.W32 m j ≡ x * y =
-      rw (at_e, at_f) at (lane-Each φ BinOp.Mul Width.W32 e f j h) ∙ omega in
-    rw product at (lane-shr φ Width.W32 m 16 j h) ∙ omega
+mul_wide : (φ : Floats) (a b : ℕ)
+    → result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 a b
+      ≡ truncate w64 (truncate w32 (truncate w64 a) * truncate w32 (truncate w64 b))
+unfolding on_lanes
+mul_wide φ a b = refl
 
--- the shifted product of a word's lanes, spread among zeros
-abbrev pub spread_product : Floats → VectorOp → ℕ → ℕ → ℕ
-spread_product φ zip a b =
-    result φ (LaneOp.Vector VectorOp.Shr) Width.W32
-      (result φ (LaneOp.Each BinOp.Mul) Width.W32 (result φ (LaneOp.Vector zip) Width.W16 a 0)
-        (result φ (LaneOp.Vector zip) Width.W16 b 0))
-      16
+-- the upper halves of two products, by lines on whole words
+abbrev pub high_words : Floats → ℕ → ℕ → ℕ
+high_words φ a by =
+    result φ (LaneOp.Each BinOp.Or) Width.W64
+      (shifted φ VectorOp.Shr Width.W64 (result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 a by)
+        32)
+      (result φ (LaneOp.Each BinOp.And) Width.W64
+        (result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 (shifted φ VectorOp.Shr Width.W64 a 32)
+          by)
+        0xFFFFFFFF00000000)
 
-abbrev High : Floats → ℕ → ℕ → ℕ → ℕ → Type 0
-High φ a b L H =
-    (lane_l : (j : ℕ)
-      → j < 2
-      → lane Width.W32 L j ≡ lane Width.W16 a j * lane Width.W16 b j / 2 ^ 16)
-    × ((j : ℕ)
-        → j < 2
-        → lane Width.W32 H j ≡ lane Width.W16 a (2 + j) * lane Width.W16 b (2 + j) / 2 ^ 16)
+small_product : (x m : ℕ) → x < 2 ^ 32 → m < 2 ^ 32 → x * m < 2 ^ 64
+small_product x m p q =
+    let x₁ : x ≤ 2 ^ 32 - 1 = omega in let m₁ : m ≤ 2 ^ 32 - 1 = omega in omega (mul-le-mul x₁ m₁)
 
-spread_high : (φ : Floats) (a b : ℕ)
-    → High φ a b (spread_product φ VectorOp.ZipLow a b) (spread_product φ VectorOp.ZipHigh a b)
-spread_high φ a b =
-    let d = Doubles.halves_quarters in
-    (λ j h.
-        plain_high φ _ _ (lane Width.W16 a j) (lane Width.W16 b j) j h (lane-lt Width.W16 a j)
-          (lane-lt Width.W16 b j) (widen_low φ Width.W16 Width.W32 a j d h)
-          (widen_low φ Width.W16 Width.W32 b j d h),
-      λ j h.
-        plain_high φ _ _ (lane Width.W16 a (2 + j)) (lane Width.W16 b (2 + j)) j h
-          (lane-lt Width.W16 a (2 + j)) (lane-lt Width.W16 b (2 + j))
-          (widen_high φ Width.W16 Width.W32 a j d h) (widen_high φ Width.W16 Width.W32 b j d h))
-
-high_at : (φ : Floats) (a b i : ℕ)
-    → i < 4
-    → lane Width.W16 (result φ (LaneOp.Each BinOp.MulHigh) Width.W16 a b) i
-      ≡ truncate w16 (lane Width.W16 a i * lane Width.W16 b i / 2 ^ 16)
-unfolding bin
-high_at φ a b i h = lane-Each φ BinOp.MulHigh Width.W16 a b i h
-
-high_small : (x y : ℕ) → x < 2 ^ 16 → y < 2 ^ 16 → x * y / 2 ^ 16 < 2 ^ 16
-high_small x y h k =
-    let most : x * y ≤ 0xffff * 0xffff = mul-le-mul {n₂ = 0xffff} {m₂ = 0xffff} omega omega in omega
-
--- the lanes are by their halves
-by_lanes : (φ : Floats) (x y : ℕ)
-    → x < 2 ^ 64
-    → y < 2 ^ 64
-    → ((j : ℕ)
-        → j < 2
-        → (lane Width.W16 x j ≡ lane Width.W16 y j)
-          × (lane Width.W16 x (2 + j) ≡ lane Width.W16 y (2 + j)))
-    → x ≡ y
-by_lanes φ x y small small' both = lanes_decide Width.W16 x y small small' λ i h.
-    elim (dec_lt i 2) [
-      | yes below ↦ (both i below).0
-      | no above ↦ let e : 2 + (i - 2) ≡ i = omega in rw e at (both (i - 2) omega).1
-    ]
-
--- the unsigned high products of two words, from lanes spread among zeros
-pub packed_high : (φ : Floats) (a b : ℕ)
-    → result φ
-        (LaneOp.Vector VectorOp.Pack)
-        Width.W16
-        (spread_product φ VectorOp.ZipLow a b)
-        (spread_product φ VectorOp.ZipHigh a b)
-      ≡ result φ (LaneOp.Each BinOp.MulHigh) Width.W16 a b
-packed_high φ a b =
-    let d = Doubles.halves_quarters in
-    let L = spread_product φ VectorOp.ZipLow a b in
-    let H = spread_product φ VectorOp.ZipHigh a b in
-    let (at_l, at_h) = spread_high φ a b in
-    by_lanes φ _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ j h.
-      let (low, high) = lane-Pack φ Width.W16 Width.W32 L H j d h in
-      let small_l = high_small _ _ (lane-lt Width.W16 a j) (lane-lt Width.W16 b j) in
-      let small_h = high_small _ _ (lane-lt Width.W16 a (2 + j)) (lane-lt Width.W16 b (2 + j)) in
-      (low
-          ∙ rw (at_l j h, near_unsigned_fits Width.W16 _ small_l) refl
-          ∙ sym (high_at φ a b j omega),
-        high
-          ∙ rw (at_h j h, near_unsigned_fits Width.W16 _ small_h) refl
-          ∙ sym (high_at φ a b (2 + j) omega))
-
-pub narrowed_high : (φ : Floats) (a b : ℕ)
-    → result φ
-        (LaneOp.Vector VectorOp.Narrow)
-        Width.W16
-        (spread_product φ VectorOp.ZipLow a b)
-        (spread_product φ VectorOp.ZipHigh a b)
-      ≡ result φ (LaneOp.Each BinOp.MulHigh) Width.W16 a b
-narrowed_high φ a b =
-    let d = Doubles.halves_quarters in
-    let L = spread_product φ VectorOp.ZipLow a b in
-    let H = spread_product φ VectorOp.ZipHigh a b in
-    let (at_l, at_h) = spread_high φ a b in
-    by_lanes φ _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ j h.
-      let (low, high) = lane-Narrow φ Width.W16 Width.W32 L H j d h in
-      (low ∙ rw (at_l j h) refl ∙ sym (high_at φ a b j omega),
-        high ∙ rw (at_h j h) refl ∙ sym (high_at φ a b (2 + j) omega))
-
--- ---- products of lanes of 32 bits whose upper halves carry nothing
--- each lane of 32 bits is below 2 ^ 15
-abbrev pub Small : ℕ → Type 0
-Small x = (i : ℕ) → i < 2 → lane Width.W32 x i < 2 ^ 15
-
--- each lane of 32 bits is a signed number of 16 bits
-abbrev pub Half : ℕ → Type 0
-Half x = (i : ℕ) → i < 2 → (lane Width.W32 x i < 2 ^ 15) ⊎ (2 ^ 32 - 2 ^ 15 ≤ lane Width.W32 x i)
-
--- each lane of 16 bits holds a byte
-abbrev pub HoldsBytes : ℕ → Type 0
-HoldsBytes x = (i : ℕ) → i < 4 → lane Width.W16 x i < 2 ^ 8
-
-pub bytes_low :
-    (φ : Floats) (z : ℕ) → HoldsBytes (result φ (LaneOp.Vector VectorOp.ZipLow) Width.W8 z 0)
-bytes_low φ z i h =
-    rw (widen_low φ Width.W8 Width.W16 z i Doubles.bytes_halves h) (lane-lt Width.W8 z i)
-
-pub bytes_high :
-    (φ : Floats) (z : ℕ) → HoldsBytes (result φ (LaneOp.Vector VectorOp.ZipHigh) Width.W8 z 0)
-bytes_high φ z i h =
-    rw (widen_high φ Width.W8 Width.W16 z i Doubles.bytes_halves h) (lane-lt Width.W8 z (4 + i))
-
-pub small_low : (φ : Floats) (x : ℕ)
-    → HoldsBytes x
-    → Small (result φ (LaneOp.Vector VectorOp.ZipLow) Width.W16 x 0)
-small_low φ x b i h =
-    let s = b i omega in rw (widen_low φ Width.W16 Width.W32 x i Doubles.halves_quarters h) omega
-
-pub small_high : (φ : Floats) (x : ℕ)
-    → HoldsBytes x
-    → Small (result φ (LaneOp.Vector VectorOp.ZipHigh) Width.W16 x 0)
-small_high φ x b i h =
-    let s = b (2 + i) omega in
-    rw (widen_high φ Width.W16 Width.W32 x i Doubles.halves_quarters h) omega
-
--- a word with no bit set from 15 to 31 of either half
-field_zero : (x : ℕ) → x < 2 ^ 32 → (x / 2 ^ 15 % 2 ^ 17) * 2 ^ 15 ≡ 0 → x < 2 ^ 15
-field_zero x small none =
-    let q = x / 2 ^ 15 in
-    let few : q < 2 ^ 17 = omega in
-    let same : q % 2 ^ 17 ≡ q = omega in
-    let gone : q * 2 ^ 15 ≡ 0 = rw same at none in let zero : q ≡ 0 = omega in omega
-
-mask_halves : (n : ℕ)
-    → bit_and n 0xffff8000ffff8000 ≡ 0
-    → (n % 2 ^ 32 < 2 ^ 15) × (n / 2 ^ 32 % 2 ^ 32 < 2 ^ 15)
-mask_halves n none =
-    let low : (n % 2 ^ 32 / 2 ^ 15 % 2 ^ 17) * 2 ^ 15 ≡ 0 =
-      sym (bit_and_field (n % 2 ^ 32) 17 15)
-      ∙ sym (bit_and-mod-two-pow 32 n 0xffff8000ffff8000)
-      ∙ ap (λ (k : ℕ). k % 2 ^ 32) none in
-    let high : (n / 2 ^ 32 % 2 ^ 32 / 2 ^ 15 % 2 ^ 17) * 2 ^ 15 ≡ 0 =
-      sym (bit_and_field (n / 2 ^ 32 % 2 ^ 32) 17 15)
-      ∙ sym (bit_and-mod-two-pow 32 (n / 2 ^ 32) (0xffff8000ffff8000 / 2 ^ 32))
-      ∙ ap (λ (k : ℕ). k % 2 ^ 32)
-          (sym (bit_and-div-two-pow 32 n 0xffff8000ffff8000) ∙ ap (λ (k : ℕ). k / 2 ^ 32) none) in
-    (field_zero (n % 2 ^ 32) omega low, field_zero (n / 2 ^ 32 % 2 ^ 32) omega high)
-
-pub small_by_mask : (n : ℕ) → bit_and n 0xffff8000ffff8000 ≡ 0 → Small n
+-- what the lines come to
+high_words_are : (φ : Floats) (a m : ℕ)
+    → m < 2 ^ 32
+    → high_words φ a (m * units Width.W32)
+      ≡ lane Width.W32 a 1 * m / 2 ^ 32 * 2 ^ 32 + lane Width.W32 a 0 * m / 2 ^ 32
 unfolding lane
-small_by_mask n none zero h = let m = mask_halves n none in omega
-small_by_mask n none (suc zero) h = let m = mask_halves n none in omega
-small_by_mask n none (suc (suc i)) h = absurd omega
+high_words_are φ a m small =
+    let by = m * units Width.W32 in
+    let x = truncate w32 (a / 1) in
+    let y = truncate w32 (a / 2 ^ 32) in
+    let p = x * m in
+    let q = y * m in
+    let low_by : truncate w32 (truncate w64 by) ≡ m = omega in
+    let low_a : truncate w32 (truncate w64 a) ≡ x = omega in
+    let down = word_down φ a 32 omega in
+    let high_a : truncate w32 (truncate w64 (truncate w64 a / 2 ^ 32)) ≡ y = omega in
+    let small_p : p < 2 ^ 64 = small_product x m omega small in
+    let small_q : q < 2 ^ 64 = small_product y m omega small in
+    let E : result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 a by ≡ p =
+      mul_wide φ a by ∙ rw (low_a, low_by) (mod-eq_of_lt small_p) in
+    let O : result φ (LaneOp.Vector VectorOp.MulWide) Width.W32
+          (shifted φ VectorOp.Shr Width.W64 a 32) by
+        ≡ q =
+      mul_wide φ _ by ∙ rw (down, high_a, low_by) (mod-eq_of_lt small_q) in
+    let even : shifted φ VectorOp.Shr Width.W64
+          (result φ (LaneOp.Vector VectorOp.MulWide) Width.W32 a by) 32
+        ≡ p / 2 ^ 32 =
+      word_down φ _ 32 omega ∙ rw E omega in
+    let masked : bit_and q (2 ^ (32 + 32) - 2 ^ 32) ≡ q / 2 ^ 32 % 2 ^ 32 * 2 ^ 32 =
+      bit_and_field q 32 32 in
+    let odd : result φ (LaneOp.Each BinOp.And) Width.W64
+          (result φ (LaneOp.Vector VectorOp.MulWide) Width.W32
+            (shifted φ VectorOp.Shr Width.W64 a 32) by)
+          0xFFFFFFFF00000000
+        ≡ q / 2 ^ 32 * 2 ^ 32 =
+      Each-and φ Width.W64 _ 0xFFFFFFFF00000000 ∙ rw (O, mod-eq_of_lt small_q) (masked ∙ omega) in
+    let fits_even : p / 2 ^ 32 < 2 ^ 64 = omega in
+    let fits_odd : q / 2 ^ 32 * 2 ^ 32 < 2 ^ 64 = omega in
+    Each-or φ Width.W64 _ _
+    ∙ rw (even, odd)
+        (rw (mod-eq_of_lt fits_even, mod-eq_of_lt fits_odd)
+          (bit_or_shifted 32 (q / 2 ^ 32) (p / 2 ^ 32) omega))
 
-pub Half-small : (x : ℕ) → Small x → Half x
-Half-small x s i h = inl (s i h)
+low_half : (l h : ℕ) → l < 2 ^ 32 → lane Width.W32 (h * 2 ^ 32 + l) 0 ≡ l
+unfolding lane
+low_half l h small = omega
 
--- lanes of 16 bits with their signs
-pub Half-extended : (e : ℕ)
-    → ((i : ℕ) → i < 2 → (x : ℕ) × (x < 2 ^ 16) × (lane Width.W32 e i ≡ sign_extend w16 w32 x))
-    → Half e
-Half-extended e each i h =
-    let (x, small, at) = each i h in
-    rw at (elim (signed_form x small) [
-      | inl p ↦ inl (rw p.1 p.0)
-      | inr p ↦ let (a, some, few, sum, low) = p in inr omega
-    ])
+high_half : (l h : ℕ) → l < 2 ^ 32 → h < 2 ^ 32 → lane Width.W32 (h * 2 ^ 32 + l) 1 ≡ h
+unfolding lane
+high_half l h p q = omega
 
-pub Half-low :
-    (φ : Floats) (p a : ℕ) → Half (result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 p a)
-Half-low φ p a = Half-extended _ λ i h. (lane Width.W16 a i, lane-lt Width.W16 a i,
-    lane-ExtendLow φ Width.W16 Width.W32 p a i Doubles.halves_quarters h)
+pub high_quarters :
+    (φ : Floats) (a m : ℕ) → m < 2 ^ 32 → High Width.W32 a m (high_words φ a (m * units Width.W32))
+high_quarters φ a m small zero h =
+    let x = lane-lt Width.W32 a 0 in
+    let y = lane-lt Width.W32 a 1 in
+    let p = small_product _ m x small in rw (high_words_are φ a m small) (low_half _ _ omega)
+high_quarters φ a m small (suc zero) h =
+    let x = lane-lt Width.W32 a 0 in
+    let y = lane-lt Width.W32 a 1 in
+    let p = small_product _ m x small in
+    let q = small_product _ m y small in rw (high_words_are φ a m small) (high_half _ _ omega omega)
+high_quarters φ a m small (suc (suc i)) h = absurd omega
 
-pub Half-high :
-    (φ : Floats) (p a : ℕ) → Half (result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 p a)
-Half-high φ p a = Half-extended _ λ i h. (lane Width.W16 a (2 + i), lane-lt Width.W16 a (2 + i),
-    lane-ExtendHigh φ Width.W16 Width.W32 p a i Doubles.halves_quarters h)
+not_zero : (d : ℕ) → 0 < d → (x : ℕ) → cond (eqb d 0) 0 x ≡ x
+not_zero d pos x = by (eqb d 0) refl
+  where
+    by : (t : Bool) → eqb d 0 ≡ t → cond t 0 x ≡ x
+    by true e = let z : d ≡ 0 = eq_of_Passes-eqb d 0 (rw e tt) in absurd omega
+    by false e = refl
 
-pub Half-sub : (φ : Floats) (x y : ℕ)
-    → Small x
-    → Small y
-    → Half (result φ (LaneOp.Each BinOp.Sub) Width.W32 x y)
+-- ---- the forms of the rule
+pub by_shift :
+    (φ : Floats) (u : Width) (a c : ℕ) → c < 64 → Divides u a (2 ^ c) (shifted φ VectorOp.Shr u a c)
+by_shift φ u a c small i h = lane_down φ u a c i small h
+
+-- the product above a power of two, by as little as the largest lane can bear
+pub by_high : (φ : Floats) (u : Width) (a r m d e l top : ℕ)
+    → High u a m r
+    → m * d ≡ 2 ^ (bits (width u) + l) + e
+    → top * e < 2 ^ (bits (width u) + l)
+    → 0 < d
+    → l < 64
+    → ((i : ℕ) → i < per u → lane u a i ≤ top)
+    → Divides u a d (shifted φ VectorOp.Shr u r l)
+by_high φ u a r m d e l top high above close pos small most i h =
+    let x = lane u a i in
+    let b = bits (width u) in
+    lane_down φ u r l i small h
+    ∙ ap (λ (n : ℕ). n / 2 ^ l) (high i h)
+    ∙ div-two-pow-div (x * m) b l
+    ∙ over_product (2 ^ (b + l)) m d e x above pos (omega (mul-le-mul_right e (most i h)))
+
+-- x times a multiplier with one bit above the width: the word and the upper half of the rest
+above_word : (x m p y : ℕ) → 0 < p → y ≡ x * m / p → x * (p + m) / p ≡ x + y
+above_word x m p y pos e =
+    let split = div-add-mod' (x * m) p in
+    let rest = mod-lt (x * m) pos in
+    let at_y : y * p + x * m % p ≡ x * m = rw e split in div-eq_of_lt-le p omega omega
+
+-- the difference of a lane and less, in a lane
+lane_gap : (x y p : ℕ) → y ≤ x → x < p → (x + p - y) % p % p ≡ x - y
+lane_gap x y p less small =
+    let parts : x + p - y ≡ 1 * p + (x - y) = omega in
+    rw (ap (λ (n : ℕ). n % p) parts ∙ mul-add-mod_of_lt 1 omega) (mod-eq_of_lt omega)
+
+pub by_long : (φ : Floats) (u : Width) (a t m d e c : ℕ)
+    → High u a m t
+    → m < 2 ^ bits (width u)
+    → (2 ^ bits (width u) + m) * d ≡ 2 ^ (bits (width u) + (1 + c)) + e
+    → (2 ^ bits (width u) - 1) * e < 2 ^ (bits (width u) + (1 + c))
+    → 0 < d
+    → c < 63
+    → Divides u a d (
+        shifted φ VectorOp.Shr u
+          (result φ
+            (LaneOp.Each BinOp.Add)
+            u
+            (shifted φ VectorOp.Shr u (result φ (LaneOp.Each BinOp.Sub) u a t) 1)
+            t)
+          c)
 unfolding bin
-Half-sub φ x y sx sy i h =
-    let at = lane-Each φ BinOp.Sub Width.W32 x y i h in
-    let a = sx i h in
-    let b = sy i h in
-    elim (dec_lt (lane Width.W32 x i) (lane Width.W32 y i)) [
-      | yes below ↦ inr omega
-      | no above ↦ inl omega
+by_long φ u a t m d e c high word above close pos small i h =
+    let b = bits (width u) in
+    let p = 2 ^ b in
+    let x = lane u a i in
+    let y = lane u t i in
+    let X = lane-lt u a i in
+    let is_y : y ≡ x * m / p = high i h in
+    let few : m ≤ p = omega in
+    let bound : x * m ≤ p * x = omega (mul-le-mul_left x few) in
+    let less : y ≤ x = rw is_y (div-le_of_le-mul p bound) in
+    let gap = result φ (LaneOp.Each BinOp.Sub) u a t in
+    let at_gap : lane u gap i ≡ x - y = lane-Each φ BinOp.Sub u a t i h ∙ lane_gap x y p less X in
+    let half = shifted φ VectorOp.Shr u gap 1 in
+    let at_half : lane u half i ≡ (x - y) / 2 = lane_down φ u gap 1 i omega h ∙ rw at_gap omega in
+    let sum = result φ (LaneOp.Each BinOp.Add) u half t in
+    let fits : (x - y) / 2 + y < p = omega in
+    let at_sum : lane u sum i ≡ (x + y) / 2 =
+      lane-Each φ BinOp.Add u half t i h ∙ rw at_half (mod-mod _ p ∙ mod-eq_of_lt fits ∙ omega) in
+    let most : x ≤ p - 1 = omega in
+    lane_down φ u sum c i omega h
+    ∙ rw at_sum (ap (λ (n : ℕ). n / 2 / 2 ^ c) (sym (above_word x m p y (pow_pos b) is_y)))
+    ∙ ap (λ (n : ℕ). n / 2 ^ c) (div-two-pow-div (x * (p + m)) b 1)
+    ∙ div-two-pow-div (x * (p + m)) (b + 1) c
+    ∙ ap (λ (k : ℕ). x * (p + m) / 2 ^ k) omega
+    ∙ over_product (2 ^ (b + (1 + c))) (p + m) d e x above pos (omega (mul-le-mul_right e most))
+
+-- the two bytes of a lane of 16 bits
+byte_lanes : (a r d m e j l h : ℕ)
+    → m * d ≡ 2 ^ 16 + e
+    → 255 * e < 2 ^ 16
+    → 0 < d
+    → j < 4
+    → lane Width.W8 a (2 * j) ≡ l
+    → lane Width.W8 a (2 * j + 1) ≡ h
+    → lane Width.W16 r j ≡ h * m / 2 ^ 16 * 2 ^ 8 + l * m / 2 ^ 16
+    → (lane Width.W8 r (2 * j) ≡ l / d) × (lane Width.W8 r (2 * j + 1) ≡ h / d)
+byte_lanes a r d m e j l h above close pos small at_l at_h word =
+    let less_l : l < 2 ^ 8 = rw at_l at (lane-lt Width.W8 a (2 * j)) in
+    let less_h : h < 2 ^ 8 = rw at_h at (lane-lt Width.W8 a (2 * j + 1)) in
+    let l₁ : l ≤ 255 = omega in
+    let h₁ : h ≤ 255 = omega in
+    let ql = over_product (2 ^ 16) m d e l above pos (omega (mul-le-mul_right e l₁)) in
+    let qh = over_product (2 ^ 16) m d e h above pos (omega (mul-le-mul_right e h₁)) in
+    let split = lane_halves Width.W8 Width.W16 r j Doubles.bytes_halves omega in
+    let x = lane-lt Width.W8 r (2 * j) in
+    let y = lane-lt Width.W8 r (2 * j + 1) in
+    let a₁ : l / d ≤ l = div-le_self l d in
+    let b₁ : h / d ≤ h = div-le_self h d in
+    let sum : lane Width.W16 r j ≡ h / d * 2 ^ 8 + l / d = rw (ql, qh) at word in (omega, omega)
+
+-- lanes of 16 bits that hold the bytes of a, one at a time
+low_bytes : (φ : Floats) (a j : ℕ)
+    → j < 4
+    → lane Width.W16 (result φ (LaneOp.Each BinOp.And) Width.W64 a 0x00FF00FF00FF00FF) j
+      ≡ lane Width.W8 a (2 * j)
+low_bytes φ a j small =
+    let M : ℕ = 0x00FF00FF00FF00FF in
+    let split = lane_halves Width.W8 Width.W16 a j Doubles.bytes_halves small in
+    let x = lane-lt Width.W8 a (2 * j) in
+    let mask : lane Width.W16 (truncate w64 M) j ≡ 255 =
+      lane-cut Width.W16 M j small ∙ lane_of_units Width.W16 255 j omega small in
+    rw (Each-and φ Width.W64 a M, lane_and Width.W16 (truncate w64 a) (truncate w64 M) j,
+        lane-cut Width.W16 a j small, mask)
+      (bit_and-two-pow-sub-one 8 (lane Width.W16 a j) ∙ omega)
+
+high_bytes : (φ : Floats) (a j : ℕ)
+    → j < 4
+    → lane Width.W16 (shifted φ VectorOp.Shr Width.W16 a 8) j ≡ lane Width.W8 a (2 * j + 1)
+high_bytes φ a j small =
+    let split = lane_halves Width.W8 Width.W16 a j Doubles.bytes_halves small in
+    let x = lane-lt Width.W8 a (2 * j) in
+    let y = lane-lt Width.W8 a (2 * j + 1) in lane_down φ Width.W16 a 8 j omega small ∙ omega
+
+-- the lines that put the two quotients of a lane side by side
+side_by_side : (φ : Floats) (E O j l t : ℕ)
+    → j < 4
+    → lane Width.W16 E j ≡ l
+    → lane Width.W16 O j ≡ t
+    → l < 2 ^ 8
+    → t < 2 ^ 8
+    → lane Width.W16
+        (result φ (LaneOp.Each BinOp.Or) Width.W64 E (shifted φ VectorOp.Shl Width.W16 O 8))
+        j
+      ≡ t * 2 ^ 8 + l
+side_by_side φ E O j l t small at_e at_o low high =
+    let S = shifted φ VectorOp.Shl Width.W16 O 8 in
+    let at_s : lane Width.W16 S j ≡ t * 2 ^ 8 = lane-shl φ Width.W16 O 8 j small ∙ rw at_o omega in
+    rw (Each-or φ Width.W64 E S, lane_or Width.W16 (truncate w64 E) (truncate w64 S) j,
+        lane-cut Width.W16 E j small, lane-cut Width.W16 S j small, at_e, at_s)
+      (bit_or_shifted 8 t l low)
+
+pub by_bytes : (φ : Floats) (a d m e E O : ℕ)
+    → m * d ≡ 2 ^ 16 + e
+    → 255 * e < 2 ^ 16
+    → 0 < d
+    → High Width.W16 (result φ (LaneOp.Each BinOp.And) Width.W64 a 0x00FF00FF00FF00FF) m E
+    → High Width.W16 (shifted φ VectorOp.Shr Width.W16 a 8) m O
+    → Divides Width.W8 a d
+        (result φ (LaneOp.Each BinOp.Or) Width.W64 E (shifted φ VectorOp.Shl Width.W16 O 8))
+by_bytes φ a d m e E O above close pos even odd i h =
+    let j = i / 2 in
+    let small : j < 4 = omega in
+    let l = lane Width.W8 a (2 * j) in
+    let t = lane Width.W8 a (2 * j + 1) in
+    let at_e : lane Width.W16 E j ≡ l * m / 2 ^ 16 =
+      even j small ∙ ap (λ (n : ℕ). n * m / 2 ^ 16) (low_bytes φ a j small) in
+    let at_o : lane Width.W16 O j ≡ t * m / 2 ^ 16 =
+      odd j small ∙ ap (λ (n : ℕ). n * m / 2 ^ 16) (high_bytes φ a j small) in
+    let less_l : l < 2 ^ 8 = lane-lt Width.W8 a (2 * j) in
+    let less_t : t < 2 ^ 8 = lane-lt Width.W8 a (2 * j + 1) in
+    let l₁ : l ≤ 255 = omega in
+    let t₁ : t ≤ 255 = omega in
+    let ql = over_product (2 ^ 16) m d e l above pos (omega (mul-le-mul_right e l₁)) in
+    let qt = over_product (2 ^ 16) m d e t above pos (omega (mul-le-mul_right e t₁)) in
+    let a₁ : l / d ≤ l = div-le_self l d in
+    let b₁ : t / d ≤ t = div-le_self t d in
+    let fit_l : l * m / 2 ^ 16 < 2 ^ 8 = rw ql omega in
+    let fit_t : t * m / 2 ^ 16 < 2 ^ 8 = rw qt omega in
+    let word = side_by_side φ E O j _ _ small at_e at_o fit_l fit_t in
+    let both = byte_lanes a _ d m e j l t above close pos small refl refl word in
+    elim (dec_eq (i % 2) 0) [
+      | yes z ↦ let at : 2 * j ≡ i = omega in rw at at both.0
+      | no z ↦ let at : 2 * j + 1 ≡ i = omega in rw at at both.1
     ]
 
--- a lane of 32 bits of a word, as its low half with its sign
-from_low : (x i : ℕ)
-    → i < 2
-    → ((lane Width.W32 x i < 2 ^ 15) ⊎ (2 ^ 32 - 2 ^ 15 ≤ lane Width.W32 x i))
-    → sign_extend w16 w32 (lane Width.W16 x (2 * i)) ≡ lane Width.W32 x i
-from_low x i h near =
-    let whole = lane_halves Width.W16 Width.W32 x i Doubles.halves_quarters h in
-    let l = lane Width.W16 x (2 * i) in
-    let u = lane Width.W16 x (2 * i + 1) in
-    let small_l : l < 2 ^ 16 = lane-lt Width.W16 x (2 * i) in
-    let small_u : u < 2 ^ 16 = lane-lt Width.W16 x (2 * i + 1) in
-    elim (signed_form l small_l) [
-      | inl p ↦ rw p.1 (elim near [ inl below ↦ omega | inr above ↦ absurd omega ])
-      | inr p ↦
-          let (a, some, few, sum, low) = p in
-          elim near [ inl below ↦ absurd omega | inr above ↦ omega ]
-    ]
+-- ---- the numbers of the rule
+-- the test of the search: the error times the largest lane, in a word, has its upper half below 2 ^
+-- l
+pub close_of_test : (b l Y : ℕ) → b ≤ 64 → Y * 2 ^ (64 - b) / 2 ^ 64 < 2 ^ l → Y < 2 ^ (b + l)
+close_of_test b l Y few test =
+    let n = 64 - b in
+    let whole : Y * 2 ^ n / 2 ^ n / 2 ^ b ≡ Y * 2 ^ n / 2 ^ (n + b) =
+      div-two-pow-div (Y * 2 ^ n) n b in
+    let sum : n + b ≡ 64 = omega in
+    let is_q : Y / 2 ^ b ≡ Y * 2 ^ n / 2 ^ 64 =
+      rw (mul-div_cancel Y (two-pow-pos n), sum) at whole in
+    let q : Y / 2 ^ b < 2 ^ l = rw is_q test in
+    let split = div-add-mod' Y (2 ^ b) in
+    let rest = mod-lt Y (pow_pos b) in
+    let next : Y / 2 ^ b + 1 ≤ 2 ^ l = omega in
+    let up = mul-le-mul_right (2 ^ b) next in rw (pow-add 2 b l) omega
 
--- where each lane of y is small, the second half of each product is nothing
-small_parts : (y i : ℕ)
-    → i < 2
-    → lane Width.W32 y i < 2 ^ 15
-    → (sign_extend w16 w32 (lane Width.W16 y (2 * i)) ≡ lane Width.W32 y i)
-      × (sign_extend w16 w32 (lane Width.W16 y (2 * i + 1)) ≡ 0)
-small_parts y i h small =
-    let whole = lane_halves Width.W16 Width.W32 y i Doubles.halves_quarters h in
-    let zero : lane Width.W16 y (2 * i + 1) ≡ 0 = omega in
-    (from_low y i h (inl small), rw zero refl)
+-- the multiplier with one bit above the width, for 2 ^ c < d < 2 ^ (c + 1) and a width of P: its
+-- low word, and what it is above the power
+pub long_multiplier : (P C d : ℕ)
+    → C < P
+    → C < d
+    → d < 2 * C
+    → (e : ℕ) × ((P + (2 * (P * C / d) + 2 * (P * C % d) / d + 1) % P) * d ≡ 2 * (P * C) + e)
+      × ((P - 1) * e < 2 * (P * C))
+      × ((2 * (P * C / d) + 2 * (P * C % d) / d + 1) % P < P)
+long_multiplier P C d few above below =
+    let pos : 0 < d = omega in
+    let n = P * C in
+    let split = div-add-mod' n d in
+    let rest = mod-lt n pos in
+    let split₂ = div-add-mod' (2 * (n % d)) d in
+    let rest₂ = mod-lt (2 * (n % d)) pos in
+    let T = 2 * (n / d) + 2 * (n % d) / d in
+    let r = 2 * (n % d) % d in
+    let whole : T * d + r ≡ 2 * n = omega in
+    let next : (T + 1) * d + r ≡ 2 * n + d = omega in
+    let room : P * d + P ≤ 2 * n = let y : d + 1 ≤ 2 * C = omega in omega (mul-le-mul_left P y) in
+    let small : T + 1 < 2 * P = elim (dec_lt (T + 1) (2 * P)) [
+      | yes h ↦ h
+      | no h ↦
+          let x : 2 * P ≤ T + 1 = omega in
+          let y : C + 1 ≤ d = omega in absurd (omega (mul-le-mul x y))
+    ] in
+    let large : P < T + 1 = elim (dec_lt P (T + 1)) [
+      | yes h ↦ h
+      | no h ↦ let x : T + 1 ≤ P = omega in absurd (omega (mul-le-mul_right d x))
+    ] in
+    let parts : T + 1 ≡ 1 * P + (T + 1 - P) = omega in
+    let low : (T + 1) % P ≡ T + 1 - P = ap (λ (x : ℕ). x % P) parts ∙ mul-add-mod_of_lt 1 omega in
+    let sum : P + (T + 1) % P ≡ T + 1 = omega in
+    let e = d - r in
+    let k = P - 1 in
+    let some : k + 1 ≡ P = omega in
+    let bound : e ≤ d = omega in
+    let first = mul-le-mul_left k bound in
+    let second : (k + 1) * d ≡ P * d = ap (λ (x : ℕ). x * d) some in
+    (e, ap (λ (x : ℕ). x * d) sum ∙ omega, omega, omega)
 
-pub by_halves : (φ : Floats) (u : Width) (x y : ℕ)
-    → Half x
-    → Small y
-    → result φ (LaneOp.Each BinOp.Mul) Width.W32 x y
-      ≡ result φ (LaneOp.Vector VectorOp.MulAdd) u x y
-unfolding bin
-by_halves φ u x y hx sy = lanes_decide Width.W32 _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-    let (y_low, y_high) = small_parts y i h (sy i h) in
-    let x_low = from_low x i h (hx i h) in
-    lane-Each φ BinOp.Mul Width.W32 x y i h
-    ∙ rw (x_low, y_low, y_high, mul-zero (sign_extend w16 w32 (lane Width.W16 x (2 * i + 1)))) omega
-    ∙ sym (lane-mul-add φ u x y i h)
-
-pub by_halves_turned : (φ : Floats) (u : Width) (x y : ℕ)
-    → Small x
-    → Half y
-    → result φ (LaneOp.Each BinOp.Mul) Width.W32 x y
-      ≡ result φ (LaneOp.Vector VectorOp.MulAdd) u x y
-unfolding bin
-by_halves_turned φ u x y sx hy =
-    lanes_decide Width.W32 _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      let (x_low, x_high) = small_parts x i h (sx i h) in
-      let y_low = from_low y i h (hy i h) in
-      lane-Each φ BinOp.Mul Width.W32 x y i h
-      ∙ rw (x_low, y_low, x_high, zero-mul (sign_extend w16 w32 (lane Width.W16 y (2 * i + 1))))
-          omega
-      ∙ sym (lane-mul-add φ u x y i h)
-
--- the products of the low lanes, and of the high ones
-abbrev pub low_products : Floats → ℕ → ℕ → ℕ → ℕ → ℕ
-low_products φ p q a b =
-    result φ (LaneOp.Each BinOp.Mul) Width.W32
-      (result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 p a)
-      (result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 q b)
-
-abbrev pub high_products : Floats → ℕ → ℕ → ℕ → ℕ → ℕ
-high_products φ r s a b =
-    result φ (LaneOp.Each BinOp.Mul) Width.W32
-      (result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 r a)
-      (result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 s b)
-
--- a lane of a product of lanes of 32 bits
-product_lane : (φ : Floats) (e f x y j : ℕ)
-    → j < 2
-    → lane Width.W32 e j ≡ x
-    → lane Width.W32 f j ≡ y
-    → lane Width.W32 (result φ (LaneOp.Each BinOp.Mul) Width.W32 e f) j ≡ x * y % 2 ^ 32
-unfolding bin
-product_lane φ e f x y j h at_e at_f =
-    rw (at_e, at_f) at (lane-Each φ BinOp.Mul Width.W32 e f j h) ∙ omega
-
--- the even lanes added to the odd ones, of the products of widened lanes
-pub paired_sum : (φ : Floats) (u v : Width) (p q r s a b : ℕ)
-    → result φ
-        (LaneOp.Each BinOp.Add)
-        Width.W32
-        (result φ (LaneOp.Pick 0 2) u (low_products φ p q a b) (high_products φ r s a b))
-        (result φ (LaneOp.Pick 1 3) v (low_products φ p q a b) (high_products φ r s a b))
-      ≡ result φ (LaneOp.Vector VectorOp.MulAdd) Width.W16 a b
-unfolding bin
-paired_sum φ u v p q r s a b =
-    let d = Doubles.halves_quarters in
-    let L = low_products φ p q a b in
-    let H = high_products φ r s a b in
-    let X = result φ (LaneOp.Pick 0 2) u L H in
-    let Y = result φ (LaneOp.Pick 1 3) v L H in
-    let S = result φ (LaneOp.Each BinOp.Add) Width.W32 X Y in
-    let G = result φ (LaneOp.Vector VectorOp.MulAdd) Width.W16 a b in
-    let wide = λ (c k : ℕ). sign_extend w16 w32 (lane Width.W16 c k) in
-    let sum : (i : ℕ)
-        → i < 2
-        → lane Width.W32 S i ≡ (lane Width.W32 X i + lane Width.W32 Y i) % 2 ^ 32 =
-      λ i h. lane-Each φ BinOp.Add Width.W32 X Y i h ∙ omega in
-    let low : (j : ℕ) → j < 2 → lane Width.W32 L j ≡ wide a j * wide b j % 2 ^ 32 = λ j h.
-      product_lane φ _ _ _ _ j h (lane-ExtendLow φ Width.W16 Width.W32 p a j d h)
-        (lane-ExtendLow φ Width.W16 Width.W32 q b j d h) in
-    let high : (j : ℕ) → j < 2 → lane Width.W32 H j ≡ wide a (2 + j) * wide b (2 + j) % 2 ^ 32 =
-      λ j h.
-        product_lane φ _ _ _ _ j h (lane-ExtendHigh φ Width.W16 Width.W32 r a j d h)
-          (lane-ExtendHigh φ Width.W16 Width.W32 s b j d h) in
-    let at_x = lane-Pick φ 0 2 u L H in
-    let at_y = lane-Pick φ 1 3 v L H in
-    let four = four_lanes L H in
-    let first : lane Width.W32 S 0 ≡ lane Width.W32 G 0 =
-      sum 0 omega
-      ∙ ap₂ (λ (x y : ℕ). (x + y) % 2 ^ 32) (at_x.0 ∙ four.0 ∙ low 0 omega)
-          (at_y.0 ∙ four.1 ∙ low 1 omega)
-      ∙ sym (add-mod (wide a 0 * wide b 0) (wide a 1 * wide b 1) (2 ^ 32))
-      ∙ sym (lane-mul-add φ Width.W16 a b 0 omega) in
-    let second : lane Width.W32 S 1 ≡ lane Width.W32 G 1 =
-      sum 1 omega
-      ∙ ap₂ (λ (x y : ℕ). (x + y) % 2 ^ 32) (at_x.1 ∙ four.2 ∙ high 0 omega)
-          (at_y.1 ∙ four.3 ∙ high 1 omega)
-      ∙ sym (add-mod (wide a 2 * wide b 2) (wide a 3 * wide b 3) (2 ^ 32))
-      ∙ sym (lane-mul-add φ Width.W16 a b 1 omega) in
-    lanes_decide Width.W32 S G (truncate-lt w64 _) (truncate-lt w64 _) λ i h. elim (dec_lt i 1) [
-      | yes below ↦ let e : i ≡ 0 = omega in rw e first
-      | no above ↦ let e : i ≡ 1 = omega in rw e second
-    ]
-
--- each lane of 32 bits of r is the even lane of 16 bits of a word, with its sign
-abbrev pub Evens : ℕ → ℕ → Type 0
-Evens r by = (i : ℕ) → i < 2 → lane Width.W32 r i ≡ sign_extend w16 w32 (lane Width.W16 by (2 * i))
-
--- the lanes of a are the even lanes of the zip of n with 0, whose odd lanes are 0
-abbrev pub Zipped : Floats → VectorOp → ℕ → ℕ → Type 0
-Zipped φ op a n =
-    Evens a (result φ (LaneOp.Vector op) Width.W16 n 0)
-    × ((i : ℕ) → i < 2 → lane Width.W16 (result φ (LaneOp.Vector op) Width.W16 n 0) (2 * i + 1) ≡ 0)
-
-pub zipped_low : (φ : Floats) (p n : ℕ)
-    → Zipped φ VectorOp.ZipLow (result φ (LaneOp.Vector VectorOp.ExtendLow) Width.W16 p n) n
-zipped_low φ p n =
-    let d = Doubles.halves_quarters in
-    (λ i h.
-        lane-ExtendLow φ Width.W16 Width.W32 p n i d h
-        ∙ ap (sign_extend w16 w32) (sym (lane_zip_low φ Width.W16 Width.W32 n 0 i d h).0),
-      λ i h. (lane_zip_low φ Width.W16 Width.W32 n 0 i d h).1 ∙ lane-zero Width.W16 i)
-
-pub zipped_high : (φ : Floats) (p n : ℕ)
-    → Zipped φ VectorOp.ZipHigh (result φ (LaneOp.Vector VectorOp.ExtendHigh) Width.W16 p n) n
-zipped_high φ p n =
-    let d = Doubles.halves_quarters in
-    (λ i h.
-        lane-ExtendHigh φ Width.W16 Width.W32 p n i d h
-        ∙ ap (sign_extend w16 w32) (sym (lane_zip_high φ Width.W16 Width.W32 n 0 i d h).0),
-      λ i h. (lane_zip_high φ Width.W16 Width.W32 n 0 i d h).1 ∙ lane-zero Width.W16 (2 + i))
-
-pub half_evens : (r : ℕ) → Half r → Evens r r
-half_evens r half i h = sym (from_low r i h (half i h))
-
--- a product by a widened word, as the sums of products of its zip with 0
-pub zip_product : (φ : Floats) (u : Width) (op : VectorOp) (e r n by : ℕ)
-    → Zipped φ op e n
-    → Evens r by
-    → result φ (LaneOp.Each BinOp.Mul) Width.W32 e r
-      ≡ result φ (LaneOp.Vector VectorOp.MulAdd) u (result φ (LaneOp.Vector op) Width.W16 n 0) by
-zip_product φ u op e r n by zipped evens =
-    lanes_decide Width.W32 _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      let z = result φ (LaneOp.Vector op) Width.W16 n 0 in
-      let even = zipped.0 i h in
-      let odd = zipped.1 i h in
-      let other = evens i h in
-      product_lane φ e r _ _ i h refl refl
-      ∙ sym (lane-mul-add φ u z by i h ∙ rw (← even, ← other, odd) omega)
-
--- a pick of the low lane for both
-pub pick_half : (φ : Floats) (u : Width) (a b : ℕ)
-    → (lane Width.W32 a 0 < 2 ^ 15) ⊎ (2 ^ 32 - 2 ^ 15 ≤ lane Width.W32 a 0)
-    → Half (result φ (LaneOp.Pick 0 0) u a b)
-pick_half φ u a b near i h =
-    let at = lane-Pick φ 0 0 u a b in
-    let four = four_lanes a b in
-    elim (dec_lt i 1) [
-      | yes below ↦ let e : i ≡ 0 = omega in rw (e, at.0, four.0) near
-      | no above ↦ let e : i ≡ 1 = omega in rw (e, at.1, four.0) near
-    ]
+pub quotient_word : (φ : Floats) (u : Width) (a y d r : ℕ)
+    → 0 < d
+    → r < 2 ^ 64
+    → ((i : ℕ) → i < per u → lane u y i ≡ d)
+    → Divides u a d r
+    → r ≡ result φ (LaneOp.Vector VectorOp.Quotient) u a y
+quotient_word φ u a y d r pos small ys rs =
+    lanes_decide u r _ small (mod-lt _ (pow_pos 64))
+      λ i h. rs i h ∙ sym (lane-Quotient φ u a y i h ∙ rw (ys i h) (not_zero d pos _))

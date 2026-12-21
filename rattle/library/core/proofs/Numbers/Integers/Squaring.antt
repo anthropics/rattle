@@ -1,161 +1,166 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A signed power by squaring overflows only if the whole power does.
+-- What each integer type's operations on bits give, with `bits` for its width as a clause names it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Numbers.Int use Fits, power
-from RattleIntegers.Integer use magnitude, negative_part, negsuc, pos, positive_part, ℤ, ◌*ℤ◌
-from RattleIntegers.Proofs.Integer use
-    eq_of_parts, integers, magnitude-parts, negative_part-mul, positive_part-mul
-from native.Nat use mul-le-mul_left
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.crate.proofs.Numbers.Integers.Moving use left, reversed, right, swapped
+from Rattle.core.specs.Numbers.Bits use count_ones, rotate_left, rotate_right
+from Rattle.core.specs.Numbers.Int use signed, unsigned
+from Rattle.core.specs.Numbers.BitOrder use ReversesBits, SwapsBytes, complement
+from RattleIntegers.Integer use difference, modulo, neg_ℤ, negsuc, pos, ℤ
+from RattleLanguage.Bits use bits_reversed, bytes_swapped, rotated_right
+from RattleLanguage.Syntax use IntTy, i128, i16, i32, i64, i8, u128, u16, u32, u64, u8
+from RattleLanguage.Value use fits, from_bits, is_signed, to_bits, width
+from RattleSep.Proofs.Operators use from_places-lt
+from native.Bits use bit_not, bit_not_of_lt, test_bit-bit_not, test_bit_def, two-pow-pos
+from native.Bool use leb, ltb
+from native.Nat use mod-eq_of_lt, mod-lt
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-times_assoc : (a b c : ℤ) → (a *ℤ b) *ℤ c ≡ a *ℤ (b *ℤ c)
-times_assoc a b c = eq_of_parts _ _ (simp (positive_part-mul, negative_part-mul) omega)
+-- ---- Widths
 
-magnitude-times : (a b : ℤ) → magnitude (a *ℤ b) ≡ magnitude a * magnitude b
-magnitude-times a b = simp (magnitude-parts, positive_part-mul, negative_part-mul) omega
+pub sized : (t : IntTy) → 0 < width t × width t ≤ 128 × (8 * (width t / 8) ≡ width t)
+sized u8 = omega only
+sized u16 = omega only
+sized u32 = omega only
+sized u64 = omega only
+sized u128 = omega only
+sized i8 = omega only
+sized i16 = omega only
+sized i32 = omega only
+sized i64 = omega only
+sized i128 = omega only
 
-square_is : (a : ℤ) → a *ℤ a ≡ pos (magnitude a * magnitude a)
-square_is (pos _) = refl
-square_is (negsuc _) = refl
+backward : (t : IntTy) (amount : ℕ) → modulo (neg_ℤ (pos amount)) (width t) ≡ (width t - amount % width t) % width t
+backward u8 _ = grind_qf only
+backward u16 _ = grind_qf only
+backward u32 _ = grind_qf only
+backward u64 _ = grind_qf only
+backward u128 _ = grind_qf only
+backward i8 _ = grind_qf only
+backward i16 _ = grind_qf only
+backward i32 _ = grind_qf only
+backward i64 _ = grind_qf only
+backward i128 _ = grind_qf only
 
-power_of_square : (a : ℤ) (n : ℕ) → power (a *ℤ a) n ≡ power a (2 * n)
-power_of_square a zero = refl
-power_of_square a (suc n) =
-    let twice : suc (suc (2 * n)) ≡ 2 * suc n = omega in
-    ap (λ it. (a *ℤ a) *ℤ it) (power_of_square a n) ∙ times_assoc a a _ ∙ ap (power a) twice
+sign_test : (t : IntTy) → is_signed t ≡ true → (n : ℕ) → fits t (pos n) ≡ ltb n (2 ^ (width t - 1))
+sign_test u8 never _ = absurd (grind_qf only never)
+sign_test u16 never _ = absurd (grind_qf only never)
+sign_test u32 never _ = absurd (grind_qf only never)
+sign_test u64 never _ = absurd (grind_qf only never)
+sign_test u128 never _ = absurd (grind_qf only never)
+sign_test i8 _ _ = grind_qf only
+sign_test i16 _ _ = grind_qf only
+sign_test i32 _ _ = grind_qf only
+sign_test i64 _ _ = grind_qf only
+sign_test i128 _ _ = grind_qf only
 
-even_power : (so_far base : ℤ) (n : ℕ)
-    → n % 2 ≡ 0
-    → so_far *ℤ power (base *ℤ base) (n / 2) ≡ so_far *ℤ power base n
-even_power so_far base n even =
-    let whole : 2 * (n / 2) ≡ n = omega in
-    ap (λ it. so_far *ℤ it) (power_of_square base (n / 2) ∙ ap (power base) whole)
+-- ---- Two's complement
 
-odd_power : (so_far base : ℤ) (n : ℕ)
-    → n % 2 ≡ 1
-    → (so_far *ℤ base) *ℤ power (base *ℤ base) (n / 2) ≡ so_far *ℤ power base n
-odd_power so_far base n odd =
-    let whole : suc (2 * (n / 2)) ≡ n = omega in
-    times_assoc so_far base _
-    ∙ ap (λ it. so_far *ℤ it)
-        (ap (λ it. base *ℤ it) (power_of_square base (n / 2)) ∙ ap (power base) whole)
+pub within : (n : ℤ) (limit : ℕ) → 0 < limit → modulo n limit < limit
+within (pos n) _ some = mod-lt n some
+within (negsuc _) _ some = omega only some
 
-at_least : (a b : ℕ) → 0 < b → a ≤ a * b
-at_least a b positive = let more = mul-le-mul_left {m = 1} {n = b} a omega in omega
+either_way : (is_plain : Bool) (limit n : ℕ) → n < limit → modulo (cond is_plain (pos n) (difference n limit)) limit ≡ n
+either_way true _ _ below = mod-eq_of_lt below
+either_way false limit n below =
+    let short : leb limit n ≡ false = grind_qf only below in
+    let far : limit - suc n < limit = omega only below in
+    ap (λ it. modulo (cond it (pos (n - limit)) (negsuc (limit - suc n))) limit) short
+    ∙ ap (λ it. limit - suc it) (mod-eq_of_lt far)
+    ∙ omega only below
 
-power_of_positive : (a n : ℕ) → 0 < a → 0 < n → (it : ℕ) × (power (pos a) n ≡ pos it) × a ≤ it
-power_of_positive a zero _ never = absurd omega
-power_of_positive a (suc zero) _ _ = (a * 1, refl, omega)
-power_of_positive a (suc (suc n)) positive _ =
-    let rest = power_of_positive a (suc n) positive omega in
-    let large = rest.2 in (a * rest.0, ap (λ it. pos a *ℤ it) rest.1, at_least a rest.0 omega)
+pub unsigned_signed : (bits n : ℕ) → n < 2 ^ bits → unsigned bits (signed bits n) ≡ n
+unsigned_signed bits n = either_way _ (2 ^ bits) n
 
--- The whole power lies beyond each factor that the loop works out.
-grows : (so_far base : ℤ) (n : ℕ)
-    → 0 < n
-    → 0 < magnitude base
-    → (whole : ℤ) → so_far *ℤ power (base *ℤ base) n ≡ whole
-    → positive_part so_far ≤ positive_part whole
-      × negative_part so_far ≤ negative_part whole
-      × (0 < magnitude so_far → magnitude base * magnitude base ≤ magnitude whole)
-grows so_far base n more nonzero whole is =
-    let size = magnitude base in
-    let rest =
-      power_of_positive (size * size) n (let large = at_least size size nonzero in omega) more in
-    let positive : 0 < rest.0 =
-      let large = at_least size size nonzero in let larger = rest.2 in omega in
-    let same : whole ≡ so_far *ℤ pos rest.0 =
-      sym is ∙ ap (λ it. so_far *ℤ it) (ap (λ it. power it n) (square_is base) ∙ rest.1) in
-    let above = at_least (positive_part so_far) rest.0 positive in
-    let below = at_least (negative_part so_far) rest.0 positive in
-    rw same (grind only (above, positive_part-mul so_far (pos rest.0)),
-      grind only (below, negative_part-mul so_far (pos rest.0)),
-      λ it. grind only (rest.2, at_least rest.0 _ it, magnitude-times so_far (pos rest.0)))
+pub to_from : (t : IntTy) (n : ℕ) → n < 2 ^ width t → to_bits t (from_bits t n) ≡ n
+to_from t n = either_way _ (2 ^ width t) n
 
--- So a square fits if its negation does.
-is_no_square : (half root n : ℕ)
-    → root * root < half
-    → half < suc root * suc root
-    → n * n ≤ half
-    → n * n < half
-is_no_square half root n below above within = grind (mul-le-mul_left {m = n} {n = root} n,
-    mul-le-mul_left {m = n} {n = root} root, mul-le-mul_left {m = suc root} {n = n} n,
-    mul-le-mul_left {m = suc root} {n = n} (suc root))
+pub as_signed : (t : IntTy) → is_signed t ≡ true → (n : ℕ) → from_bits t n ≡ signed (width t) n
+as_signed t is n = ap (λ it. cond it (pos n) (difference n (2 ^ width t))) (sign_test t is n)
 
-abbrev pub Squaring : (bits : ℕ) (so_far base : ℤ) (n : ℕ) → Type 0
-Squaring bits so_far base n =
-    let whole = so_far *ℤ power base n in
-    (n % 2 ≡ 1 → (so_far *ℤ base) *ℤ power (base *ℤ base) (n / 2) ≡ whole)
-    × (n % 2 ≡ 0 → so_far *ℤ power (base *ℤ base) (n / 2) ≡ whole)
-    × (n ≡ 0 → whole ≡ so_far)
-    × (n ≡ 1 → whole ≡ so_far *ℤ base)
-    × (0 < magnitude (base *ℤ base) → 0 < magnitude base)
-    × (0 < magnitude base → magnitude so_far ≤ magnitude (so_far *ℤ base))
-    × (1 < n → n % 2 ≡ 1 → Fits bits whole → Fits bits (so_far *ℤ base))
-    × (1 < n
-        → (0 < magnitude base → 0 < magnitude so_far)
-        → Fits bits whole
-        → Fits bits (base *ℤ base))
+-- ---- Counting
 
-fits_nearer : (bits : ℕ) (a b : ℤ)
-    → positive_part a ≤ positive_part b
-    → negative_part a ≤ negative_part b
-    → Fits bits b
-    → Fits bits a
-fits_nearer bits a b above below fits = grind integers
+pub ones_flipped : (count bits n : ℕ)
+    → count ≤ bits
+    → n < 2 ^ bits
+    → count_ones count (complement bits n) + count_ones count n ≡ count
+ones_flipped zero _ _ _ _ = refl
+ones_flipped (suc count) bits n few below =
+    let flipped : bit_not bits n / 2 ^ count % 2 + n / 2 ^ count % 2 ≡ 1 =
+      grind_qf only (few, test_bit-bit_not bits n count, test_bit_def (bit_not bits n) count, test_bit_def n count) in
+    let top : complement bits n / 2 ^ count % 2 + n / 2 ^ count % 2 ≡ 1 =
+      subst (λ it. it / 2 ^ count % 2 + n / 2 ^ count % 2 ≡ 1) (bit_not_of_lt bits n below) flipped in
+    omega only (top, ones_flipped count bits n (omega only few) below)
 
-fits_magnitude :
-    (bits : ℕ) (a : ℤ) → 0 < 2 ^ (bits - 1) → Fits bits a → magnitude a ≤ 2 ^ (bits - 1)
-fits_magnitude bits a positive fits = grind integers
+-- ---- Moving
 
-fits_positive : (bits n : ℕ) → n < 2 ^ (bits - 1) → Fits bits (pos n)
-fits_positive bits n small = grind integers
+mod _ (t : IntTy) (bits : ℕ) (same : width t ≡ bits) where
+  pub left_of : (n amount : ℕ)
+      → n < 2 ^ bits
+      → rotated_right (width t) n (modulo (neg_ℤ (pos amount)) (width t)) ≡ rotate_left bits n amount
+  left_of n amount below =
+      left (width t) n amount (sized t).0 (subst (λ it. n < 2 ^ it) (sym same) below) (backward t amount)
+      ∙ ap (λ it. rotate_left it n amount) same
 
-times_one : (a : ℤ) → a *ℤ pos 1 ≡ a
-times_one a = grind integers
+  pub right_of : (n amount : ℕ)
+      → n < 2 ^ bits
+      → rotated_right (width t) n (amount % width t) ≡ rotate_right bits n amount
+  right_of n amount below =
+      right (width t) n amount (sized t).0 (subst (λ it. n < 2 ^ it) (sym same) below)
+      ∙ ap (λ it. rotate_right it n amount) same
 
--- The root shows that the least number isn't a square's negation.
-pub squaring : (bits root : ℕ)
-    → root * root < 2 ^ (bits - 1)
-    → 2 ^ (bits - 1) < suc root * suc root
-    → (so_far base : ℤ) (n : ℕ) → Squaring bits so_far base n
-squaring bits root below above so_far base n =
-    let whole = so_far *ℤ power base n in
-    let size = magnitude base in
-    let larger : 0 < size → magnitude so_far ≤ magnitude (so_far *ℤ base) =
-      λ it. rw (magnitude-times so_far base) (at_least _ _ it) in
-    let cases : (size ≡ 0) ⊎ (0 < size) = grind only in
-    let parity : (n % 2 ≡ 0) ⊎ (n % 2 ≡ 1) = grind only in
-    let vanishes : (a : ℤ) → size ≡ 0 → magnitude (a *ℤ base) ≡ 0 =
-      λ a it. magnitude-times a base ∙ ap (λ x. magnitude a * x) it ∙ omega only in
-    let fits_zero : (a : ℤ) → magnitude a ≡ 0 → Fits bits a = λ a it. grind only (it, integers) in
-    (odd_power so_far base n, even_power so_far base n,
-      λ it. ap (λ x. so_far *ℤ power base x) it ∙ times_one so_far,
-      λ it. ap (λ x. so_far *ℤ x) (ap (power base) it ∙ times_one base),
-      λ it. grind only (it, vanishes base), larger,
-      λ more odd fits. elim cases [
-        | inl it ↦ fits_zero _ (vanishes so_far it)
-        | inr it ↦
-            let beyond = grows _ base (n / 2) omega it whole (odd_power so_far base n odd) in
-            fits_nearer bits _ whole beyond.0 beyond.1 fits
-      ],
-      λ more nonzero fits. elim cases [
-        | inl it ↦ fits_zero _ (vanishes base it)
-        | inr it ↦
-            let beyond : size * size ≤ magnitude whole = elim parity [
-              | inl even ↦
-                  (grows _ base (n / 2) omega it whole (even_power so_far base n even)).2
-                    (nonzero it)
-              | inr odd ↦
-                  (grows _ base (n / 2) omega it whole (odd_power so_far base n odd)).2
-                    (grind only (nonzero it, larger it))
-            ] in
-            rw (square_is base) (
-              fits_positive bits _ (
-                is_no_square _ root size below above
-                  (grind only (beyond, fits_magnitude bits whole (omega only below) fits))))
-      ])
+  pub swap_of : (n : ℕ) → SwapsBytes (bits / 8) n (bytes_swapped (width t) n)
+  swap_of n =
+      subst (λ it. SwapsBytes (it / 8) n (bytes_swapped (width t) n)) same
+        (subst (λ it. SwapsBytes (width t / 8) n (bytes_swapped it n)) (sized t).2 (swapped (width t / 8) n))
+
+  pub reverse_of : (n : ℕ) → ReversesBits bits n (bits_reversed (width t) n)
+  reverse_of n = subst (λ it. ReversesBits it n (bits_reversed (width t) n)) same (reversed (width t) n)
+
+  pub signed_swap : (x : ℤ)
+      → SwapsBytes (bits / 8) (unsigned bits x) (unsigned bits (from_bits t (bytes_swapped (width t) (to_bits t x))))
+  signed_swap x =
+      let y = bytes_swapped (width t) (to_bits t x) in
+      subst (λ it. SwapsBytes (bits / 8) (unsigned it x) (unsigned it (from_bits t y))) same
+        (subst (SwapsBytes (bits / 8) (to_bits t x)) (sym (to_from t y (from_places-lt _ _))) (swap_of (to_bits t x)))
+
+  pub signed_reverse : (x : ℤ)
+      → ReversesBits bits (unsigned bits x) (unsigned bits (from_bits t (bits_reversed (width t) (to_bits t x))))
+  signed_reverse x =
+      let y = bits_reversed (width t) (to_bits t x) in
+      subst (λ it. ReversesBits bits (unsigned it x) (unsigned it (from_bits t y))) same
+        (subst (ReversesBits bits (to_bits t x)) (sym (to_from t y (from_places-lt _ _))) (reverse_of (to_bits t x)))
+
+  pub signed_zeros : (x : ℤ) (count : ℕ)
+      → count ≡ count_ones bits (unsigned bits (from_bits t (2 ^ width t - 1 - to_bits t x)))
+      → count + count_ones bits (unsigned bits x) ≡ bits
+  signed_zeros x count is =
+      let some = two-pow-pos (width t) in
+      let flipped = 2 ^ width t - 1 - to_bits t x in
+      let own : count ≡ count_ones (width t) flipped =
+        subst (λ it. count ≡ count_ones it (unsigned it (from_bits t flipped))) (sym same) is
+        ∙ ap (count_ones (width t)) (to_from t flipped (omega only some)) in
+      subst (λ it. count + count_ones it (unsigned it x) ≡ it) same (
+        ap (λ it. it + count_ones (width t) (to_bits t x)) own
+        ∙ ones_flipped (width t) (width t) (to_bits t x) (omega only) (within x _ some))
+
+mod _ (t : IntTy) (bits : ℕ) (same : width t ≡ bits) (is : is_signed t ≡ true) (x : ℤ)
+    (amount : ℕ) where
+  pub signed_left :
+      from_bits t (rotated_right (width t) (to_bits t x) (modulo (neg_ℤ (pos amount)) (width t)))
+      ≡ signed bits (rotate_left bits (unsigned bits x) amount)
+  signed_left =
+      as_signed t is _
+      ∙ ap (signed (width t)) (left_of t (width t) refl (to_bits t x) amount (within x _ (two-pow-pos (width t))))
+      ∙ ap (λ it. signed it (rotate_left it (unsigned it x) amount)) same
+
+  pub signed_right :
+      from_bits t (rotated_right (width t) (to_bits t x) (amount % width t))
+      ≡ signed bits (rotate_right bits (unsigned bits x) amount)
+  signed_right =
+      as_signed t is _
+      ∙ ap (signed (width t)) (right_of t (width t) refl (to_bits t x) amount (within x _ (two-pow-pos (width t))))
+      ∙ ap (λ it. signed it (rotate_right it (unsigned it x) amount)) same

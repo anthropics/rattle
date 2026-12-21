@@ -1,36 +1,23 @@
 -- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Leonardo de Moura
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Johannes Hölzl
+-- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 
--- std.List's `Forall₂`: the names of that namespace, written `Forall₂.nil`, `Forall₂.cons`.
-from std.List.Defs use List, [], length, ◌∷◌
-from std.Nat use suc
-from std.Path use ap, refl, ◌≡◌
+-- std.List's `IsChain`: a part of the names of that namespace, written `IsChain.nil`, `IsChain.singleton`.
+from std.List.Defs use List, [], ◌∷◌
 
-mod _ {ℓ μ κ} {A : Type ℓ} {B : Type μ} where
-  pub data Forall₂ (R : A → B → Type κ) : List A → List B → Type (ℓ ⊔ μ ⊔ κ) where
-    nil : Forall₂ R [] []
-    cons : {a : A} {b : B} {l₁ : List A} {l₂ : List B}
-        → R a b
-        → Forall₂ R l₁ l₂
-        → Forall₂ R (a ∷ l₁) (b ∷ l₂)
+mod _ {ℓ κ} {A : Type ℓ} where
+  pub data IsChain (R : A → A → Type κ) : List A → Type (ℓ ⊔ κ) where
+    nil : IsChain R []
+    singleton : (a : A) → IsChain R [ a ]
+    cons-cons : {a b : A} {l : List A} → R a b → IsChain R (b ∷ l) → IsChain R (a ∷ b ∷ l)
 
-mod _ {ℓ μ κ} {A : Type ℓ} {B : Type μ} {R : A → B → Type κ} where
-  -- the nil inversions (mathlib's forall₂_nil_left_iff / right_iff state them as ↔ l = nil; here the list EQUATION, which those rows' ←s transport Forall₂ along — see them)
-  pub eq-nil_right : {l : List B} → Forall₂ R [] l → l ≡ []
-  eq-nil_right {l = []} h = refl
-  eq-nil_right {l = y ∷ ys} h = elim h [ ]
-
-  pub eq-nil_left : {l : List A} → Forall₂ R l [] → l ≡ []
-  eq-nil_left {l = []} h = refl
-  eq-nil_left {l = x ∷ xs} h = elim h [ ]
-
-  -- Forall₂.length_eq
-  pub length-eq : {l₁ : List A} {l₂ : List B} → Forall₂ R l₁ l₂ → length l₁ ≡ length l₂
-  length-eq nil = refl
-  length-eq (cons {l₁ = xs} {l₂ = ys} h t) = ap suc (length-eq {l₁ = xs} {l₂ = ys} t)
-  -- tail_sublist (Init/Data/List/Sublist), for Forall2's tail_sublistForall₂_self
+mod _ {ℓ κ κ'} {A : Type ℓ} {R : A → A → Type κ} {S : A → A → Type κ'} where
+  -- IsChain.imp (H : ∀ ⦃a b⦄, R a b → S a b) (p : IsChain R l) : IsChain S l
+  pub imp : ((a b : A) → R a b → S a b) → {l : List A} → IsChain R l → IsChain S l
+  imp H nil = nil
+  imp H (singleton a) = singleton a
+  imp H (cons-cons {a = a} {b = b} {l = l} hr h) = cons-cons (H a b hr) (imp H {l = b ∷ l} h)

@@ -1,184 +1,122 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a new `dyn`'s tag promises.
-//! `logic/statements/src/Generics/Ending.antt` says what that means.
-//!
-//! TODO(generic-promises): promise a method that has clauses, one of the maker's own bounds, and one that
-//! ends only in some states.
+//! Refuses the uses of what a function marks `#[may_dangle]`.
 
 use crate::Unsupported;
 use crate::builder::Builder;
 use crate::callees::bounds::Called;
-use crate::callees::objects::Listed;
-use crate::callees::relaxed::Span;
-use crate::certificate::known::Entry;
-use crate::ownership::values::Typed;
-use crate::terms::expr::Expr;
+use crate::handles::Place;
+use crate::items::Callable;
+use crate::terms::expr::{Expr, count};
 use crate::terms::instances::Type;
-use types::{Access, LangItem};
-
-/// Which methods end without panicking.
-#[derive(Clone, Copy)]
-pub(super) struct Tag<'a> {
-    pub(super) calls: bool,
-    pub(super) drop: bool,
-    /// The checker's `AllKeep`.
-    pub(super) kept: Expr<'a>,
-    /// Its `AllReturn`, if the `dyn` can be opened and `calls` is set.
-    pub(super) when_opened: Expr<'a>,
-}
+use crate::walks::Preorder;
+use statements::Form;
+use types::{Head, LangItem, OwnerRef};
 
 impl<'a> Builder<'a> {
-    /// `None` if the tag can promise nothing.
-    pub(super) fn tag_for(
-        &mut self,
-        (hidden, object): (&Type<'a>, &Type<'a>),
-        table: &Type<'a>,
-    ) -> Result<Option<Tag<'a>>, Unsupported> {
-        // TODO(generic-promises): in a future or under a lock, goals don't see the call that the rule does.
-        let sees_another_call = self.is_async() || self.holds_a_lock();
-        if !self.is_total() || sees_another_call || !self.has_only_default_members(object) {
-            return Ok(None);
-        }
-
-        let (mut each, mut calls, mut drop) = (Vec::new(), None, false);
-        for listed in &self.listed_methods(object)? {
-            let is_drop = listed.of.item().lang() == Some(LangItem::Drop);
-            if !is_drop && !self.is_plain_borrower(listed, hidden)? {
-                return Ok(None);
+    /// Only a drop has a lifetime parameter that may have ended.
+    pub(crate) fn check_not_dangling(&self, region: Expr<'a>) -> Result<(), Unsupported> {
+        for (_, key) in &self.dangling_parameters() {
+            if self.keys_in(region).contains(key) {
+                return self.unsupported(
+                    "a drop that uses a lifetime which it marks `#[may_dangle]`",
+                );
             }
-
-            let keeps = self.always_returns("by_lower_function", listed, (hidden, object), table)?;
-            if is_drop {
-                drop = keeps.is_some();
-            } else {
-                calls = Some(calls.unwrap_or(true) && keeps.is_some());
-            }
-            each.push((is_drop, keeps));
         }
-
-        let mut when_opened = None;
-        if calls != Some(false) && self.hiding_of(object).is_some() {
-            when_opened = self.all_return((hidden, object), table)?;
-            calls = Some(when_opened.is_some());
-        }
-
-        let (x, calls) = (self.exprs, calls.unwrap_or(false));
-        let mut kept = x.unit();
-        while let Some((is_drop, keeps)) = each.pop() {
-            let is_promised = if is_drop { drop } else { calls };
-            let first = match keeps {
-                Some(proof) if is_promised => proof,
-                _ => x.call("unpromised", &[x.refl()]),
-            };
-            kept = x.pair(first, kept);
-        }
-        Ok(if calls || drop {
-            Some(Tag {
-                calls,
-                drop,
-                kept,
-                when_opened: when_opened.unwrap_or(x.unit()),
-            })
-        } else {
-            None
-        })
+        Ok(())
     }
 
-    fn is_plain_borrower(
-        &mut self,
-        listed: &Listed<'a>,
-        hidden: &Type<'a>,
-    ) -> Result<bool, Unsupported> {
-        let forever = self.lifetimes_picked(listed, None);
-        let method = self.object_method(listed, hidden, &forever)?;
-        Ok(
-            matches!(method.access, Access::Shared | Access::Unique)
-                && listed.binds == 0
-                && self.says_nothing(listed)
-                && !self.limits_method(listed),
-        )
+    pub(crate) fn check_pointer_lasts(&mut self, pointer: Place<'a>) -> Result<(), Unsupported> {
+        if self.dangling_parameters().is_empty() {
+            return Ok(());
+        }
+
+        let ty = self.type_of(pointer);
+        match ty.lifetimes.first() {
+            Some(region) => self.check_not_dangling(*region),
+            None => Ok(()),
+        }
     }
 
-    /// The checker's `Keeps` or `Returns`, for a function of a lower rank that always returns.
-    pub(super) fn always_returns(
-        &mut self,
-        rule: &'static str,
-        listed: &Listed<'a>,
-        (hidden, object): (&Type<'a>, &Type<'a>),
-        table: &Type<'a>,
-    ) -> Result<Option<Expr<'a>>, Unsupported> {
-        let (witness, called) = self.hidden_method(listed, hidden, table)?;
-        let span = Span::Throughout(self.outer_lifetime(object)?);
-        if !self.can_be_stored(&witness, listed.member(), &called) {
-            return Ok(None);
+    /// A callee assumes that each of its lifetimes lasts the call, unless it is such a drop too.
+    pub(crate) fn check_lifetimes_last(&self, called: &Called<'a>) -> Result<(), Unsupported> {
+        if self.dangling_parameters().is_empty() {
+            return Ok(());
         }
-        let x = self.exprs;
-        let returns = if listed.method.declared.is_supplied() {
-            Some((x.unit(), x.call("from_never", &[x.the("cause")])))
-        } else {
-            let values = self.decoded_arguments(listed, hidden)?;
-            self.ends_calmly(&called, &values)
+
+        let exempt = called.function.item().dangling_lifetimes();
+        for (index, lifetime) in called.lifetimes.iter().enumerate() {
+            if !exempt.contains(&count(index)) {
+                self.check_not_dangling(self.region_in_call(*lifetime))?;
+            }
+        }
+
+        let of = statements::trait_of_method(called.function.declared);
+        if !matches!(of, Some(it) if it.item().lang() == Some(LangItem::Drop)) {
+            for argument in &called.arguments {
+                for lifetime in &self.lifetimes_in(argument) {
+                    self.check_not_dangling(self.region_in_call(*lifetime))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A call through a function pointer or a `dyn` of this type needs all of its regions.
+    pub(crate) fn check_code_lasts(
+        &self,
+        code: &Type<'a>,
+        regions: &[Expr<'a>],
+    ) -> Result<(), Unsupported> {
+        for region in regions {
+            self.check_not_dangling(*region)?;
+        }
+        self.check_unmarked(code)
+    }
+
+    /// The logic asks no token for the types of such a call, but code that has no proof may still read them.
+    pub(crate) fn check_unmarked(&self, code: &Type<'a>) -> Result<(), Unsupported> {
+        let (marked, mut walk) = (self.marked_parameters()?, Preorder::of(code));
+        while let Some(it) = walk.next() {
+            if matches!(it.head, Head::Parameter(index) if marked.contains(&index)) {
+                return self.unsupported(
+                    "a call through a pointer or a `dyn` that mentions a type which is marked `#[may_dangle]`",
+                );
+            }
+            walk.enter(&it.parts);
+        }
+        Ok(())
+    }
+
+    /// Says why a method has no contract, if a `drop` leaves out a bound by its trait.
+    pub(crate) fn check_not_idle(&self, callee: Callable<'a>) -> Result<(), Unsupported> {
+        let OwnerRef::Trait(of, _) = callee.declared.owner() else {
+            return Ok(());
         };
-        Ok(match returns {
-            Some(it) => self.returns_throughout(rule, &called, it, span),
-            None => None,
-        })
-    }
 
-    /// That it ends, and that a `cause` to panic is absurd.
-    fn ends_calmly(
-        &mut self,
-        called: &Called<'a>,
-        values: &[Expr<'a>],
-    ) -> Option<(Expr<'a>, Expr<'a>)> {
-        let x = self.exprs;
-        let ends = self.always_ends(called, values)?;
-        Some((ends, self.passes_panic(called, values, x.the("cause"))?))
-    }
-
-    fn returns_throughout(
-        &mut self,
-        rule: &'static str,
-        called: &Called<'a>,
-        (ends, never): (Expr<'a>, Expr<'a>),
-        span: Span<'a>,
-    ) -> Option<Expr<'a>> {
-        let x = self.exprs;
-        let returns = x.pair(ends, x.function(&["cause"], never));
-        let bounds = self.stored_bounds(called, span)?;
-        Some(x.call(
-            rule,
-            &[
-                self.contract(called.function),
-                self.generics_of(called),
-                self.is_offered(called.function),
-                self.may_roam(called.function),
-                bounds,
-                x.constantly(x.refl()),
-                x.function(&["picked", "ends", "arguments"], returns),
-            ],
-        ))
-    }
-
-    /// Goals get the tag as an unknown, with a fact for each promise.
-    pub(super) fn note_promises(
-        &mut self,
-        entry: Entry<'a>,
-        tag: Tag<'a>,
-        unknown: Expr<'a>,
-        promises: Expr<'a>,
-    ) {
-        let x = self.exprs;
-        let values = [self.state.this_call.typed, Typed::fixed(unknown)];
-        if tag.calls {
-            let claim = Typed::apply(x, x.library("CallsAlwaysEnd"), &values);
-            self.add_fact(entry, "calls_end", claim, x.field(promises, "0"));
+        let mut terms = self.scope_of(self.own)?;
+        for (_, witness) in &self.stated(statements::idle_bounds(&mut terms))? {
+            if matches!(witness.form(), Form::Assumed(idle) if idle.id() == of.id()) {
+                return self.unsupported("a drop that uses a bound which mentions what may dangle");
+            }
         }
-        if tag.drop {
-            let claim = Typed::apply(x, x.library("DropAlwaysEnds"), &values);
-            self.add_fact(entry, "drop_ends", claim, x.field(promises, "1"));
+        Ok(())
+    }
+
+    /// The marked types of the function, or of the one that a closure or an `async` block is in. A `drop` adds
+    /// the bounds that mention one, for their associated types.
+    fn marked_parameters(&self) -> Result<Vec<u32>, Unsupported> {
+        let own = self.written_function().item();
+        let function = match self.stated(statements::enclosing_function(own))? {
+            Some(outer) => outer.item(),
+            None => own,
+        };
+
+        let mut marked = self.plan.summaries().dangling(function.id());
+        if function.is_of_written_drop() {
+            marked.append(&mut function.dangling_parameters());
         }
+        Ok(marked)
     }
 }

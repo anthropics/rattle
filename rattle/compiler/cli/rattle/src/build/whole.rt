@@ -1,75 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Builds an executable from all its crates' MIR, as a verdict does, but with no proofs.
+//! What the command line asks of the backend.
 
-use crate::{config, proved};
-use backend::Program;
-use base::ItemId;
-use cli::arguments::Arguments;
-use cli::{disk, messages, steps};
-use codegen::{Named, Unit};
-use mir_library::Bodies;
+use backend::{Config, DEFAULT_FUEL, Generator, Scope};
+use cli::arguments::{Arguments, Level};
+use cli::disk;
+use limits::MAX_LIBRARY_WORKERS;
+use o3_worker::Worker;
 use pool::Pool;
-
-const FOR_FOREIGN_CODE: &str =
-    "note: to call foreign code, link what `object -O3 --whole-program` writes";
+use profile::Profile;
+use std::sync::Arc;
 
 #[never_panics]
-#[unconfined]
-pub fn write_executable(
-    arguments: &Arguments<'_>,
-    bodies: &[Bodies],
-    pool: &Pool,
-) -> Result<(), String> {
-    let (mut crates, mut foreign) = (Vec::new(), Vec::new());
-    for it in bodies {
-        crates.push(unit_of(it)?);
-        foreign.append(&mut it.foreign().to_vec());
+pub fn of(arguments: &Arguments<'_>) -> Config {
+    match arguments.level() {
+        Level::Baseline => Config::baseline(),
+        Level::Dev => Config::dev(arguments.fuel.unwrap_or(DEFAULT_FUEL)),
+        Level::O3 if arguments.is_whole_program => Config::o3(Scope::WholeProgram),
+        Level::O3 => Config::o3(Scope::EachCrate),
     }
-    for unit in &crates {
-        crate::foreign::check_ids(unit, &foreign)?;
-    }
-    steps::check_ids(&crates, arguments.crate_name)?;
-
-    let main = ItemId::root(arguments.crate_name).child("main");
-    let program = Program {
-        crates: &crates,
-        hints: bodies,
-        assembly: &[],
-        main,
-        limits: arguments.limits,
-        runtime: arguments.runtime(),
-    };
-    let message = match proved::build(arguments, program, config::of(arguments), pool) {
-        Ok(built) => return disk::write_executable(arguments.output, &built.bytes),
-        Err(message) => message,
-    };
-
-    // The link knows such a function only by its id.
-    if let Some(name) = Bodies::undefined(bodies, main) {
-        return Err(format!("error: {}", messages::undefined(name.as_str())));
-    }
-    if foreign.is_empty() {
-        return Err(message);
-    }
-    Err(format!("{message}\n{FOR_FOREIGN_CODE}"))
 }
 
+/// Such a build links no library that is compiled already.
 #[never_panics]
-fn unit_of(bodies: &Bodies) -> Result<Unit, String> {
-    let (mut functions, mut declarations) = (Vec::new(), Vec::new());
-    'functions: for it in bodies.functions() {
-        let Some(source) = &it.source else {
-            return Err(format!(
-                "error: no input has the body of `{}`",
-                it.name.as_str()
-            ));
-        };
-        functions.push(Named::new(it.id, it.name.clone(), source.function.clone()));
+pub fn of_whole_build(arguments: &Arguments<'_>) -> Config {
+    match arguments.level() {
+        Level::Dev => Config::dev_over_optimized_library(arguments.fuel.unwrap_or(DEFAULT_FUEL)),
+        _ => of(arguments),
     }
-    'declarations: for it in bodies.declarations() {
-        declarations.push(Named::new(it.id, it.name.clone(), it.declaration.clone()));
+}
+
+/// Only the optimizing code generator needs any.
+#[never_panics]
+#[unconfined]
+pub fn workers(
+    arguments: &Arguments<'_>,
+    config: Config,
+    pool: &Pool,
+) -> Result<Vec<Worker>, String> {
+    if config.optimizes_library() {
+        return workers_for_library(pool);
     }
-    Ok(Unit::new(functions, declarations))
+    let Generator::Optimizing = config.generator() else {
+        return Ok(Vec::new());
+    };
+
+    let count = pool.threads();
+    let mut workers = Worker::several(count);
+    if workers.is_empty() {
+        return Err(String::from(
+            "error: O3 needs 9 GiB of address space for its tables, of which it touches little; \
+             raise the limit on it (ulimit -v), or let the system overcommit memory",
+        ));
+    }
+    if workers.len() < count {
+        disk::note(&format!(
+            "the address space has room for O3's tables on only {} of {count} threads",
+            workers.len()
+        ))?;
+    }
+    if let Some(path) = arguments.profile {
+        let text = String::from_utf8(disk::read(path)?).map_err(|_| disk::damaged(path))?;
+        let profile = Arc::new(Profile::parse(&text));
+        for worker in workers.iter_mut() {
+            worker.follow(Arc::clone(&profile));
+        }
+    }
+    Ok(workers)
+}
+
+/// The build can do without them.
+#[never_panics]
+#[unconfined]
+fn workers_for_library(pool: &Pool) -> Result<Vec<Worker>, String> {
+    let workers = Worker::several(pool.threads().min(MAX_LIBRARY_WORKERS));
+    if workers.is_empty() {
+        disk::note(
+            "the address space has no room for O3's tables, so the library isn't optimized, and the \
+             executable differs from one built with more room",
+        )?;
+    }
+    Ok(workers)
 }

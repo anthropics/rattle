@@ -1,39 +1,24 @@
--- expect: reject [TypeMismatch] moves
+-- expect: reject [TypeMismatch] w
+-- message: must be a type in some `Type ℓ`, but the one found for it is a pretype, which is in no universe
+-- message: (a pretype is, or has inside it, a cubical subtype, a partial type, or a function from `𝕀` or `𝔽`)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: must be one term over the variables
--- also: [TypeMismatch] moves_in_a_boundary
--- also: [TypeMismatch] moves_once_solved
--- A reading at an end must still equal the family: at once in the second text, and in the third once the blank in it is solved.
+-- An implicit argument `{X : Type ℓ}` is never solved by a pretype, whatever `ℓ` turns out to be
+-- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `X` would be `ℕ → (ℕ [ i = 0 ↦ zero ])`, a function into a cubical subtype,
+-- and the constraint `tr a ≡ a` already waits on `X` when `u` would solve it. The solution is refused before it is
+-- recorded, so the waiting constraint is not re-run with it. It must never be a crash: that
+-- re-run would evaluate `tr`'s `coe` at the pretype.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
-
-data Same (A : Type 0) : Type 0 → Type 1 where
-  same : Same A A
-
-which : (q : Type 0) (b : 𝕀 → Type 0) → ((i : 𝕀) → Same q (b i)) → ℕ
-which q b e = zero
-
-moves : (L : 𝕀 → Type 0) → ℕ
-moves L = which _ (λ i. List (L i)) (λ i. same)
-
-moves_in_a_boundary : (𝕀 → ℕ) → ℕ
-moves_in_a_boundary w = which _ (λ i. (j : 𝕀) → ℕ [ j = 0 ↦ w i ]) (λ i. same)
-
-abbrev F : ℕ → Type 0
-F zero = ℕ
-F (suc n) = List (F n)
-
-data Is (n : ℕ) (p : Path ℕ n n) : Path ℕ n n → Type 0 where
-  is : Is n p p
-
-along : (n : ℕ) (p r : Path ℕ n n) (q : Type 0) → ((i : 𝕀) → Same q (F (p i))) → Is n p r → ℕ
-along n p r q e f = zero
-
-moves_once_solved : (n : ℕ) → Path ℕ n n → ℕ
-moves_once_solved n r = along n _ r _ (λ i. same) is
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+abbrev tr {ℓ} : {X : Type ℓ} → X → X
+tr {X = X} x = coe 0 1 (z. X) x
+abbrev g {ℓ} : {X : Type ℓ} {a : X} → tr a ≡ a → X → ℕ
+g p x = zero
+abbrev w : (i : 𝕀) (u : ℕ → (ℕ [ i = 0 ↦ zero ])) → ℕ
+w i u = g refl u

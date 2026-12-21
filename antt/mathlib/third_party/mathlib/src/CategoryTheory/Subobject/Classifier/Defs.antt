@@ -1,1037 +1,540 @@
--- Copyright (c) 2024 Charlie Conneen. All rights reserved.
+-- Copyright (c) 2022 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Charlie Conneen, Pablo Donato, Klaus Gy
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subobject Classifier
+-- # Subobjects in the category of structured arrows
 --
--- We define a structure containing the data of a subobject classifier in a category `C` as
--- `Subobject.Classifier C`.
+-- We compute the subobjects of an object `A` in the category `StructuredArrow S T` for `T : 𝒞 ⥤ 𝒟`
+-- and `S : D` as a subtype of the subobjects of `A.right`. We deduce that `StructuredArrow S T` is
+-- well-powered if `C` is.
 --
--- c.f. the following Lean 3 code, where similar work was done:
--- https://github.com/b-mehta/topos/blob/master/src/subobject_classifier.lean
+-- ## Main declarations
+-- * `StructuredArrow.subobject_equiv`: the order-equivalence between `Subobject A` and a subtype of
+--   `Subobject A.right`.
 --
--- ## Main definitions
+-- ## Implementation notes
+-- Our computation requires that `C` has finite limits and `T` preserves finite limits.
 --
--- Let `C` refer to a category with a terminal object.
---
--- * `Subobject.Classifier C` is the data of a subobject classifier in `C`.
---
--- * `HasSubobjectClassifier C` says that there is at least one subobject classifier.
---   `HasSubobjectClassifier.Ω 𝒞` denotes a choice of subobject classifier.
---
--- ## Main results
---
--- * It is a theorem that the truth morphism ⊤_C ⟶ Ω C is a (split, and therefore regular)
---   monomorphism, simply because its source is the terminal object.
---
--- * An instance of `IsRegularMonoCategory C` is exhibited for any category with a subobject
---   classifier.
---
--- * `Subobject.Classifier.representable_by`: any subobject classifier `Ω` in `C` represents the
---   subobjects functor `Subobject.presheaf 𝒞`, assuming `C` has pullbacks.
---
--- * `SubobjectRepresentableBy.classifier`: any representation `Ω` of `Subobject.presheaf 𝒞` is a
---   subobject classifier in `C`.
---
--- * `HasSubobjectClassifier.iff_IsRepresentable`: from the two above mappings, we get that a
---   category `C` with pullbacks has a subobject classifier if and only if the subobjects presheaf
---   `Subobject.presheaf C` is representable (Proposition 1 in Section I.3 of [MM92]).
---
--- ## References
---
--- * [S. MacLane and I. Moerdijk, *Sheaves in Geometry and Logic*][MM92]
+-- We also provide the dual results. As usual, we use `Subobject (𝒞 ᵒᵖᶜ) (A ᵒᵖ₀)` for the quotient
+-- objects of `A`.
 
-from mathlib.Algebra.Group.Monoid use sq
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
-from mathlib.CategoryTheory.Balanced use balanced_opposite
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category
-from mathlib.CategoryTheory.EpiMono use IsSplitMono, IsSplitMono-of_iso
-from mathlib.CategoryTheory.EqToHom use eq_to_iso
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Functor.EpiMono use
-    Functor-preserves_monomorphisms_of_is_right_adjoint, Functor-reflects_epimorphisms_of_faithful,
-    Functor-reflects_monomorphisms_of_faithful
-from mathlib.CategoryTheory.Functor.ReflectsIso.Balanced use
-    reflects_isomorphisms_of_reflects_monomorphisms_of_reflects_epimorphisms
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsTerminal
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback-of, HasPullbacks, pullback, pullback-fst, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono use
-    pullback-fst_of_mono, pullback-snd_of_mono
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    IsRegularMono, IsRegularMonoCategory, RegularMono, is_regular_mono_of_is_split_mono,
-    regular_of_is_pullback_fst_of_regular, strong_mono_category_of_regular_mono_category,
-    strong_mono_of_is_regular_mono
-use mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularMono
-use mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularMonoCategory
-use mathlib.CategoryTheory.Limits.Shapes.RegularMono.RegularMono
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
-    StrongMono-mono, balanced_of_strong_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use HasTerminal, terminal_is_terminal, ⊤_
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.CategoryTheory.Comma.Basic.Comma
+use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
+from mathlib.CategoryTheory.Comma.LocallySmall use
+    CostructuredArrow-locally_small, StructuredArrow-locally_small
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
+    StructuredArrow-category, StructuredArrowᶜ
+from mathlib.CategoryTheory.EpiMono use op_mono_of_epi, unop_epi_of_mono
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Opposite-locally_small
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    preserves_epimorphisms_of_preserves_colimits_of_shape,
+    preserves_monomorphisms_of_preserves_limits_of_shape
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteColimits, PreservesFiniteColimits-preserves_finite_colimits,
+    PreservesFiniteLimits, PreservesFiniteLimits-preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    HasFiniteColimits, HasFiniteLimits, fin_category_wide_pullback, fin_category_wide_pushout,
+    fintype_walking_pair, has_colimits_of_shape_wide_pushout_shape,
+    has_finite_wide_pullbacks_of_has_finite_limits, has_finite_wide_pushouts_of_has_finite_limits,
+    has_limits_of_shape_wide_pullback_shape
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePullbackShape-category, WidePushoutShape-category
+use mathlib.CategoryTheory.Opposites.Iso
 from mathlib.CategoryTheory.Subobject.Basic use
     Subobject, Subobject-arrow_mono, Subobject-partial_order
-use mathlib.CategoryTheory.Subobject.Classifier as Up
-from mathlib.CategoryTheory.Subobject.MonoOver use MonoOverᶜ
-use mathlib.CategoryTheory.Subobject.MonoOver.MonoOver
-use mathlib.CategoryTheory.Types.Basic.TypeCat
-from mathlib.CategoryTheory.Yoneda use Functor-IsRepresentable-mere, Functor-RepresentableBy-coded
-use mathlib.Core.Core.Subsingleton
+use mathlib.CategoryTheory.Subobject.Basic.Subobject
+from mathlib.CategoryTheory.Subobject.WellPowered use WellPowered, small_subobject
+use mathlib.CategoryTheory.Subobject.WellPowered.WellPowered
+use mathlib.Core.Classical.Exists
 use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Quot.Quot
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
 from mathlib.Instances.Parts.Order use basics, orders
 use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Basic use small_subtype
+from mathlib.Logic.Small.Defs use Small-encodes
+use mathlib.Logic.Small.Defs.Small
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, U, ap, by_prf, codes, dec, enc, in_all, in_eq, in_refl, law,
-    mere, nonempty_elim, obtain, obtain₃, out_eq, refl, subst, sym, via, witness₃, Ω, ⇓, ∃₃, ◌↔◌,
-    ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟪◌⟫
+    Coded, Subtype, ap, dec, enc, in_all, in_eq, is_set, mere, out_eq, refl, sym, Π_mere, ⇓, ∃, ∃ᵖ,
+    ≡_mere, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Opposite-coded, PEmpty-coded, Quotient-coded, Unique, Unique-subsingleton
+    Equiv-equiv_like-coe, Finite-of_fintype, Opposite-coded, Quotient-coded, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌≃o◌
 from mathlib.Prelude.Category use
     Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, Comma-coded, Discrete-coded, Equivalence,
-    Functor-category, Functor-coded, IsIso, IsIso-id, Mono, Mono-encodes, Monoᵖ,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
-    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    TypeCat-Fun-concrete_category-coe, WalkingPair-coded, cancel_Monoᵖ, discrete_category,
-    has_limit_of_has_limits_of_shape, limit-is_limit, mono_comp, mono_id, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ,
-    ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    CategoryStruct-to_quiver, Comma-coded, Discrete-coded, Functor-map, Mono, Mono-encodes,
+    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    WalkingPair-coded, cancel_Epi, cancel_Mono, discrete_category, unop-comp, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
+    ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+use std.Logic.Iff
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use is_split_mono_app, map_mono
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.PEmpty.Functor use empty
-  pub from mathlib.CategoryTheory.Yoneda.Functor use
-      IsRepresentable, RepresentableBy, RepresentableBy-hom_equiv
-
-  pub mod IsRepresentable where
-    pub from mathlib.CategoryTheory.Yoneda.Functor.IsRepresentable use has_representation
-
-  pub mod RepresentableBy where
-    pub from mathlib.CategoryTheory.Yoneda.Functor.RepresentableBy use
-        coded, hom_equiv-comp, is_representable
-
-mod IsPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
-      map, of_horiz_IsIso-Mono, of_id-snd, of_iso, of_vert_IsIso-Mono, paste_vert
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
-      flip, is_limit, mk, of_HasPullback, to_comm_sq
-
-mod IsTerminal where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use
-      IsSplitMono-from, Mono-from, hom_ext, of_unique_hom
-  pub from mathlib.CategoryTheory.Limits.Shapes.Terminal.IsTerminal use has_terminal
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from, of_unique
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      comp-inv-eq, eq-inv-comp, hom-inv-id, hom-inv-id_assoc, inv-hom-id, is_iso_hom, is_iso_inv,
-      refl, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app, inv-hom-id-app_assoc
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-
-mod Over where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use comp_left_assoc, forget
-  pub from mathlib.CategoryTheory.Subobject.MonoOver.Over use is_mono
+pub mod CostructuredArrow where
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+      epi_hom_mk, hom, hom-eq_iff, hom_ext, hom_mk, mk, proj
+  pub from mathlib.CategoryTheory.Limits.Comma.CostructuredArrow use epi_left_of_epi
+  unfoldable pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+      iso_mk
 
   pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
+    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow.Hom use left
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi, map_mono
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
 
 mod Quiver where
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-unop-op
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-unop-op, Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop
 
 mod Quotient where
   unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map
-
-pub mod Subobject where
-  pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use
-      is_pullback, mk, mk-arrow, pullback-comp, pullback-obj-mk, pullback_π, representative,
-      representative_iso, underlying, underlying_iso, underlying_iso-hom-comp-eq-mk
-  pub from mathlib.CategoryTheory.Subobject.Presheaf.Subobject use presheaf
-  unfoldable pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use arrow, pullback
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback
-
-pub mod Subobject where
-  -- A monomorphism `truth : Ω₀ ⟶ Ω` is a subobject classifier if, for every monomorphism
-  -- `m : U ⟶ X` in `C`, there is a unique map `χ : X ⟶ Ω` such that for some (necessarily unique)
-  -- `χ₀ : U ⟶ Ω₀` the following square is a pullback square:
-  -- ```
-  --       U ---------m----------> X
-  --       |                       |
-  --     χ₀ U                     χ m
-  --       |                       |
-  --       v                       v
-  --       Ω₀ ------truth--------> Ω
-  -- ```
-  -- An equivalent formulation replaces `Ω₀` with the terminal object.
-  pub record Classifier {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-      : Type (ℓ ⊔ κ) where
-    -- The domain of the truth morphism
-    pub Ω₀ : C
-    -- The codomain of the truth morphism
-    pub Ω : C
-    -- The truth morphism of the subobject classifier
-    pub truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω
-    -- The truth morphism is a monomorphism
-    pub mono_truth : Mono ⦃𝒞 = 𝒞⦄ truth
-    -- The top arrow in the pullback square
-    pub χ₀ : (U : C) → U ⟶⟨ 𝒞 ⟩ Ω₀
-    -- For any monomorphism `U ⟶ X`, there is an associated characteristic map `X ⟶ Ω`.
-    pub χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ ⦃𝒞 = 𝒞⦄ m) → X ⟶⟨ 𝒞 ⟩ Ω
-    -- `χ₀ U` and `χ m` form the appropriate pullback square.
-    pub is_pullback' :
-        let instance i𝒞 = 𝒞 in
-        (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) → IsPullback m (χ₀ U) (χ U X m (enc i)) truth
-    -- `χ m` is the only map `X ⟶ Ω` which forms the appropriate pullback square for any `χ₀'`.
-    pub uniq' :
-        let instance i𝒞 = 𝒞 in
-        (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ₀' : U ⟶⟨ 𝒞 ⟩ Ω₀) (χ' : X ⟶⟨ 𝒞 ⟩ Ω)
-        → IsPullback m χ₀' χ' truth
-        → χ' ≐ χ U X m (enc i)
-
-  pub mod Classifier where
-    instance pub coded {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (Classifier 𝒞)
-    coded = hlevel (codes, Quiver.Hom-coded)
-
-  from Classifier use coded as Classifier-coded
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (s : Classifier 𝒞) where
-    pub Classifier-mono_truth : Mono s.truth
-    Classifier-mono_truth = s.mono_truth
-
-    abbrev pub Classifier-χ : {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄ → X ⟶⟨ 𝒞 ⟩ s.Ω
-    Classifier-χ {U} {X} m ⦃monom⦄ = s.χ U X m (enc monom)
-
-  pub mod Classifier where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      mod _ (s : Classifier 𝒞) {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄ where
-        pub uniq : {χ₀' : U ⟶⟨ 𝒞 ⟩ s.Ω₀} {χ' : X ⟶⟨ 𝒞 ⟩ s.Ω} (hχ' : IsPullback m χ₀' χ' s.truth)
-            → χ' ≡ Classifier-χ s m
-        uniq {χ₀'} {χ'} hχ' = dec (s.uniq' U X m monom χ₀' χ' hχ')
-
-        pub is_pullback : IsPullback m (s.χ₀ U) (Classifier-χ s m) s.truth
-        is_pullback = s.is_pullback' U X m monom
-
-      mod _ (Ω₀ : C) (t : IsTerminal 𝒞 Ω₀) where
-        -- More explicit constructor in case `Ω₀` is already known to be a terminal object.
-        abbrev pub mk_of_terminal_Ω₀ :
-            (Ω₀' : C) (truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω₀')
-            (χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ m) → X ⟶⟨ 𝒞 ⟩ Ω₀')
-            (is_pullback : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m)
-              → IsPullback m (IsTerminal.from t U) (χ U X m (enc i)) truth)
-            (uniq : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ' : X ⟶⟨ 𝒞 ⟩ Ω₀')
-              → IsPullback m (IsTerminal.from t U) χ' truth
-              → χ' ≐ χ U X m (enc i))
-            → Classifier 𝒞
-        mk_of_terminal_Ω₀ Ω₀' truth χ is_pullback uniq = record {
-          Ω₀ = Ω₀;
-          Ω = Ω₀';
-          truth = truth;
-          mono_truth = IsTerminal.Mono-from t truth;
-          χ₀ = IsTerminal.from t;
-          χ = χ;
-          is_pullback' = is_pullback;
-          uniq' =
-              unfold law in
-              λ U X m x χ₀' χ' hχ'.
-                uniq U X m x χ' (rw (← IsTerminal.hom_ext t χ₀' (IsTerminal.from t U)) hχ');
-        }
-
-        pub mk_of_terminal_Ω₀-Ω :
-            (Ω₀' : C) (truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω₀')
-            (χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ m) → X ⟶⟨ 𝒞 ⟩ Ω₀')
-            (is_pullback : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m)
-              → IsPullback m (IsTerminal.from t U) (χ U X m (enc i)) truth)
-            (uniq : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ' : X ⟶⟨ 𝒞 ⟩ Ω₀')
-              → IsPullback m (IsTerminal.from t U) χ' truth
-              → χ' ≐ χ U X m (enc i))
-            → (mk_of_terminal_Ω₀ Ω₀' truth χ is_pullback uniq).Ω ≡ Ω₀'
-        mk_of_terminal_Ω₀-Ω Ω truth χ is_pullback uniq = refl
-
-        pub mk_of_terminal_Ω₀-χ :
-            (Ω₀' : C) (truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω₀')
-            (χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ m) → X ⟶⟨ 𝒞 ⟩ Ω₀')
-            (is_pullback : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m)
-              → IsPullback m (IsTerminal.from t U) (χ U X m (enc i)) truth)
-            (uniq : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ' : X ⟶⟨ 𝒞 ⟩ Ω₀')
-              → IsPullback m (IsTerminal.from t U) χ' truth
-              → χ' ≐ χ U X m (enc i))
-            {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) (x : Mono m)
-            → Classifier-χ (mk_of_terminal_Ω₀ Ω₀' truth χ is_pullback uniq) m ⦃monom = x⦄
-              ≡ χ U X m (enc x)
-        mk_of_terminal_Ω₀-χ Ω truth χ is_pullback uniq m x = refl
-
-        pub mk_of_terminal_Ω₀-truth :
-            (Ω₀' : C) (truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω₀')
-            (χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ m) → X ⟶⟨ 𝒞 ⟩ Ω₀')
-            (is_pullback : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m)
-              → IsPullback m (IsTerminal.from t U) (χ U X m (enc i)) truth)
-            (uniq : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ' : X ⟶⟨ 𝒞 ⟩ Ω₀')
-              → IsPullback m (IsTerminal.from t U) χ' truth
-              → χ' ≐ χ U X m (enc i))
-            → (mk_of_terminal_Ω₀ Ω₀' truth χ is_pullback uniq).truth ≡ truth
-        mk_of_terminal_Ω₀-truth Ω truth χ is_pullback uniq = refl
-
-        pub mk_of_terminal_Ω₀-Ω₀ :
-            (Ω₀' : C) (truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω₀')
-            (χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ m) → X ⟶⟨ 𝒞 ⟩ Ω₀')
-            (is_pullback : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m)
-              → IsPullback m (IsTerminal.from t U) (χ U X m (enc i)) truth)
-            (uniq : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ' : X ⟶⟨ 𝒞 ⟩ Ω₀')
-              → IsPullback m (IsTerminal.from t U) χ' truth
-              → χ' ≐ χ U X m (enc i))
-            → (mk_of_terminal_Ω₀ Ω₀' truth χ is_pullback uniq).Ω₀ ≡ Ω₀
-        mk_of_terminal_Ω₀-Ω₀ Ω truth χ is_pullback uniq = refl
-
-        pub mk_of_terminal_Ω₀-χ₀ :
-            (Ω₀' : C) (truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω₀')
-            (χ : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) → El (Monoᵖ m) → X ⟶⟨ 𝒞 ⟩ Ω₀')
-            (is_pullback : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m)
-              → IsPullback m (IsTerminal.from t U) (χ U X m (enc i)) truth)
-            (uniq : (U X : C) (m : U ⟶⟨ 𝒞 ⟩ X) (i : Mono m) (χ' : X ⟶⟨ 𝒞 ⟩ Ω₀')
-              → IsPullback m (IsTerminal.from t U) χ' truth
-              → χ' ≐ χ U X m (enc i))
-            (Y : C)
-            → (mk_of_terminal_Ω₀ Ω₀' truth χ is_pullback uniq).χ₀ Y ≡ IsTerminal.from t Y
-        mk_of_terminal_Ω₀-χ₀ Ω truth χ is_pullback uniq Y = refl
-
-      abbrev pub unique_hom_Ω₀ : {c : Classifier 𝒞} (Y : C) → Unique (Y ⟶⟨ 𝒞 ⟩ c.Ω₀)
-      unique_hom_Ω₀ {c} Y = record {
-        to_inhabited = record { default = c.χ₀ Y };
-        uniq' =
-            unfold law in
-            let instance ic = Classifier-mono_truth c in
-            λ f. in_eq (
-              Mono.right_cancellation {f = c.truth} f (c.χ₀ Y) (
-                uniq c (𝟙⟨ 𝒞 ⟩ Y) {χ₀' = f}
-                  (IsPullback.of_horiz_IsIso-Mono (CommSq.mk (rw Category.id-comp in_refl)))
-                ∙ rw (← CommSq.w (IsPullback.to_comm_sq (is_pullback c (𝟙⟨ 𝒞 ⟩ Y))),
-                    Category.id-comp)));
-      }
-
-    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      -- Given `c : Classifier C`, `c.Ω₀` is a terminal object.
-      unfoldable pub is_terminal_Ω₀ {κ} :
-          (𝒞 : Category {ℓ, κ} C) {c : Classifier 𝒞} → IsTerminal 𝒞 c.Ω₀
-      is_terminal_Ω₀ 𝒞 {c} = IsTerminal.of_unique 𝒞 c.Ω₀ ⦃h = unique_hom_Ω₀ ⦃𝒞 = 𝒞⦄ {c = c}⦄
-
-      pub is_terminal_from-eq-χ₀ {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (c : Classifier 𝒞)
-          → IsTerminal.from (is_terminal_Ω₀ 𝒞 {c = c}) ≡ c.χ₀
-      unfolding IsTerminal.from IsTerminal.of_unique is_terminal_Ω₀
-      is_terminal_from-eq-χ₀ c = refl
-
-pub from Subobject.Classifier use coded as Subobject-Classifier-coded
-
--- A category `C` has a subobject classifier if there is at least one subobject classifier.
-pub record HasSubobjectClassifier {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type 0 where
-  -- There is some classifier.
-  pub exists_classifier' : Nonempty (Subobject.Classifier 𝒞)
-
-abbrev pub HasSubobjectClassifierᵖ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-HasSubobjectClassifierᵖ 𝒞 = ⟪ HasSubobjectClassifier 𝒞 ⟫
-
-pub mod HasSubobjectClassifier where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    instance abbrev pub encodes {κ} : {𝒞 : Category {ℓ, κ} C} → Enc (HasSubobjectClassifier 𝒞)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {κ} : {𝒞 : Category {ℓ, κ} C} → Mere (HasSubobjectClassifier 𝒞)
-    mere = Root.mere λ x _ _. x
-
-    pub mk {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (exists_classifier : Nonempty (Subobject.Classifier 𝒞))
-        → HasSubobjectClassifier 𝒞
-    mk exists_classifier = record { exists_classifier' = exists_classifier }
-
-    pub exists_Classifier {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : HasSubobjectClassifier 𝒞⦄ → Nonempty (Subobject.Classifier 𝒞)
-    exists_Classifier ⦃i⦄ = dec i.exists_classifier'
-
-    mod _ {κ} (𝒞 : Category {ℓ, κ} C) ⦃scC : HasSubobjectClassifier 𝒞⦄ where
-      -- The `Ω₀` in an arbitrary choice of a subobject classifier
-      abbrev pub Ω₀ : C
-      Ω₀ = (Nonempty.some scC.exists_classifier').Ω₀
-
-      -- The `Ω` in an arbitrary choice of a subobject classifier
-      abbrev pub Ω : C
-      Ω = (Nonempty.some scC.exists_classifier').Ω
-
-      -- The "truth arrow" in an arbitrary choice of a subobject classifier
-      abbrev pub truth : Ω₀ ⟶⟨ 𝒞 ⟩ Ω
-      truth = (Nonempty.some scC.exists_classifier').truth
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃scC : HasSubobjectClassifier 𝒞⦄ {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X)
-        ⦃monom : Mono m⦄ where
-      -- returns the characteristic morphism of the subobject `(m : U ⟶ X) ⦃_ : Mono m⦄`
-      unfoldable pub χ : X ⟶⟨ 𝒞 ⟩ Ω 𝒞
-      χ = Subobject.Classifier-χ (Nonempty.some scC.exists_classifier') m
-
-      -- The diagram
-      -- ```
-      --       U ---------m----------> X
-      --       |                       |
-      --     χ₀ U                     χ m
-      --       |                       |
-      --       v                       v
-      --       Ω₀ ------truth--------> Ω
-      -- ```
-      -- is a pullback square.
-      pub IsPullback-χ : IsPullback m ((Nonempty.some scC.exists_classifier').χ₀ U) χ (truth 𝒞)
-      unfolding χ
-      IsPullback-χ = Subobject.Classifier.is_pullback (Nonempty.some scC.exists_classifier') m
-
-      -- The diagram
-      -- ```
-      --       U ---------m----------> X
-      --       |                       |
-      --     χ₀ U                     χ m
-      --       |                       |
-      --       v                       v
-      --       Ω₀ ------truth--------> Ω
-      -- ```
-      -- commutes.
-      pub comm : m ≫ χ ≡ (Nonempty.some scC.exists_classifier').χ₀ U ≫ truth 𝒞
-      comm = CommSq.w (IsPullback-χ).to_comm_sq'
-
-      pub comm_assoc : {Z : C} (h : Ω 𝒞 ⟶⟨ 𝒞 ⟩ Z)
-          → m ≫ χ ≫ h ≡ (Nonempty.some scC.exists_classifier').χ₀ U ≫ truth 𝒞 ≫ h
-      comm_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' comm h ∙ Category.assoc _ _ _
-
-      -- `χ m` is the only map for which the associated square
-      -- is a pullback square.
-      pub unique :
-          (χ' : X ⟶⟨ 𝒞 ⟩ Ω 𝒞)
-          (hχ' : IsPullback m ((Nonempty.some scC.exists_classifier').χ₀ U) χ' (truth 𝒞))
-          → χ' ≡ χ
-      unfolding χ
-      unique χ' hχ' = Subobject.Classifier.uniq (Nonempty.some scC.exists_classifier') m hχ'
-
-    instance pub truth_is_split_mono {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃scC : HasSubobjectClassifier 𝒞⦄ → IsSplitMono (truth 𝒞)
-    truth_is_split_mono =
-        IsTerminal.IsSplitMono-from
-          (Subobject.Classifier.is_terminal_Ω₀ _ {c = Nonempty.some exists_Classifier}) _
-
-    -- `truth C` is a regular monomorphism (because it is split).
-    unfoldable pub truth_is_regular_mono {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃scC : HasSubobjectClassifier 𝒞⦄ → RegularMono ⦃𝒞 = 𝒞⦄ (truth 𝒞)
-    truth_is_regular_mono 𝒞 = RegularMono.of_is_split_mono ⦃𝒞 = 𝒞⦄ (truth 𝒞)
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃scC : HasSubobjectClassifier 𝒞⦄ where
-      instance pub is_regular_mono_truth : IsRegularMono (truth 𝒞)
-      is_regular_mono_truth = IsRegularMono.mk (Nonempty.intro (truth_is_regular_mono 𝒞))
-
-      -- The following diagram
-      -- ```
-      --       U ---------m----------> X
-      --       |                       |
-      --     χ₀ U                     χ m
-      --       |                       |
-      --       v                       v
-      --       Ω₀ ------truth--------> Ω
-      -- ```
-      -- being a pullback for any monic `m` means that every monomorphism
-      -- in `C` is the pullback of a regular monomorphism; since regularity
-      -- is stable under base change, every monomorphism is regular.
-      -- Hence, `C` is a regular mono category.
-      -- It also follows that `C` is a balanced category.
-      instance pub is_regular_mono_category : IsRegularMonoCategory 𝒞
-      is_regular_mono_category = IsRegularMonoCategory.mk λ X Y m hm. IsRegularMono.mk (dec (
-          Nonempty.intro (
-            regular_of_is_pullback_fst_of_regular (truth_is_regular_mono _)
-              (in_eq (CommSq.w (IsPullback.to_comm_sq (IsPullback-χ m ⦃monom = hm⦄))))
-              (IsPullback.is_limit (IsPullback-χ m ⦃monom = hm⦄)))))
-
-      -- If the source of a faithful functor has a subobject classifier, the functor reflects
-      -- isomorphisms. This holds for any balanced category.
-      instance pub reflects_isomorphisms {μ ν} :
-          (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-          ⦃faiF : Functor.Faithful F⦄
-          → Functor.ReflectsIsomorphisms F
-      reflects_isomorphisms D F =
-          reflects_isomorphisms_of_reflects_monomorphisms_of_reflects_epimorphisms F
-
-      -- If the source of a faithful functor is the opposite category of one with a subobject
-      -- classifier, the same holds -- the functor reflects isomorphisms.
-      instance pub reflects_isomorphisms_op {μ ν} :
-          (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟)
-          ⦃faiF : Functor.Faithful F⦄
-          → Functor.ReflectsIsomorphisms F
-      reflects_isomorphisms_op D F =
-          reflects_isomorphisms_of_reflects_monomorphisms_of_reflects_epimorphisms F
-
-pub from HasSubobjectClassifier use
-    encodes as HasSubobjectClassifier-encodes, mere as HasSubobjectClassifier-mere,
-    truth_is_split_mono as HasSubobjectClassifier-truth_is_split_mono,
-    is_regular_mono_truth as HasSubobjectClassifier-is_regular_mono_truth,
-    is_regular_mono_category as HasSubobjectClassifier-is_regular_mono_category,
-    reflects_isomorphisms as HasSubobjectClassifier-reflects_isomorphisms,
-    reflects_isomorphisms_op as HasSubobjectClassifier-reflects_isomorphisms_op
-
-pub mod Subobject where
-  pub mod Classifier where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃catC : Category {ℓ, κ} C⦄ where
-      -- ### The representability theorem of subobject classifiers
-
-      -- #### From classifiers to representations
-
-      -- The subobject of `𝒞.Ω` corresponding to the `truth` morphism.
-      abbrev pub truth_as_subobject : (𝒞 : Classifier catC) → Subobject catC 𝒞.Ω
-      truth_as_subobject 𝒞 = mk 𝒞.truth ⦃monof = 𝒞.mono_truth⦄
-
-      mod _ ⦃pulC : HasPullbacks catC⦄ (𝒞 : Classifier catC) where
-        pub surjective_χ : {X : C} (φ : X ⟶⟨ catC ⟩ 𝒞.Ω)
-            → ∃₃ λ (Z : C) (i : Z ⟶⟨ catC ⟩ X) (x : El (Monoᵖ i)).
-              φ ≡ Classifier-χ 𝒞 i ⦃monom = Mono.dec i x⦄
-        surjective_χ φ =
-            let instance i = Classifier-mono_truth 𝒞 in
-            let instance j = pullback-fst_of_mono {f = φ} {g = 𝒞.truth} in
-            witness₃ (Root.pullback φ 𝒞.truth) (pullback-fst φ 𝒞.truth) (enc j)
-              (uniq 𝒞 (pullback-fst φ 𝒞.truth) (IsPullback.of_HasPullback φ 𝒞.truth))
-
-        pub pullback-χ-obj-mk-truth : {Z X : C} (i : Z ⟶⟨ catC ⟩ X) ⦃monoi : Mono i⦄
-            → (pullback (Classifier-χ 𝒞 i)).obj (truth_as_subobject 𝒞) ≡ mk i
-        pullback-χ-obj-mk-truth i =
-            pullback-obj-mk ⦃monoi = 𝒞.mono_truth⦄ (IsPullback.flip (is_pullback 𝒞 i))
-
-        pub χ-pullback-obj-mk-truth-arrow : {X : C} (φ : X ⟶⟨ catC ⟩ 𝒞.Ω)
-            → Classifier-χ 𝒞 (arrow ((pullback φ).obj (truth_as_subobject 𝒞))) ≡ φ
-        unfolding Quot.map Quotient.map Quotient.mk pullback ◌≤ᵖ◌
-        χ-pullback-obj-mk-truth-arrow {X} φ =
-            let instance i𝒞 = Classifier-mono_truth 𝒞 in
-            obtain₃ (surjective_χ φ) λ _ i w.
-              let instance iw = Mono.dec i w in
-              λ e.
-                let s =
-                  underlying_iso (pullback-snd 𝒞.truth (Classifier-χ 𝒞 i))
-                    ⦃monof = pullback-snd_of_mono⦄ in
-                subst (λ ψ. Classifier-χ 𝒞 (arrow ((pullback ψ).obj (truth_as_subobject 𝒞))) ≡ ψ)
-                  (sym e)
-                  (sym (
-                    uniq 𝒞 _ (
-                      IsPullback.of_iso
-                        (IsPullback.flip (IsPullback.of_HasPullback 𝒞.truth (Classifier-χ 𝒞 i)))
-                        {f' = Classifier-χ 𝒞 i} {g' = 𝒞.truth} (Iso.symm s) (Iso.refl catC X)
-                        (Iso.refl catC 𝒞.Ω₀) (Iso.refl catC 𝒞.Ω)
-                        ((Iso.eq-inv-comp s).1 (
-                          ap (s.hom ≫◌) (Category.comp-id _)
-                          ∙ underlying_iso-hom-comp-eq-mk _ ⦃monof = _⦄))
-                        (IsTerminal.hom_ext (is_terminal_Ω₀ catC {c = 𝒞}) _ (s.inv ≫ 𝒞.χ₀ _))
-                        (simp (Category.comp-id, Category.id-comp))
-                        (simp (Category.comp-id, Category.id-comp)))))
-
-        -- Any subobject classifier `Ω` represents the subobjects functor `Subobject.presheaf`.
-        unfoldable pub representable_by : Functor.RepresentableBy (presheaf catC) 𝒞.Ω
-        representable_by = record {
-          hom_equiv = λ X.
-              Equiv.mk ⦃cβ = ((presheaf catC).obj (record { unop = X })).coded⦄
-                (λ φ. (pullback φ).obj (truth_as_subobject 𝒞)) (λ x. Classifier-χ 𝒞 (arrow x))
-                (in_all
-                  λ _. in_eq (simp Up.Defs.Subobject.Classifier.χ-pullback-obj-mk-truth-arrow))
-                (in_all λ x. in_eq (simp (pullback-χ-obj-mk-truth (arrow x), mk-arrow)));
-          hom_equiv_comp' = λ X X' x _.
-              in_eq
-                (simp (Equiv.coe-fn-mk, pullback-comp, Quiver.Hom-unop-op x, TypeCat.of_hom_apply));
-        }
-
--- #### From representations to classifiers
-
--- Abbreviation for the hypothesis `h` stating that the subobjects presheaf is representable by some
--- object `Ω`.
-abbrev pub SubobjectRepresentableBy {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃pulC : HasPullbacks 𝒞⦄ (Ω₀ : C)
-    → Type (ℓ ⊔ κ)
-SubobjectRepresentableBy 𝒞 Ω₀ = Functor.RepresentableBy ⦃𝒞 = 𝒞⦄ (Subobject.presheaf 𝒞) Ω₀
-
-pub mod SubobjectRepresentableBy where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃pulC : HasPullbacks 𝒞⦄ {Ω₀ : C}
-      → Coded (SubobjectRepresentableBy 𝒞 Ω₀)
-  coded {𝒞} = Functor.RepresentableBy.coded ⦃𝒞 = 𝒞⦄
-
-  -- `SubobjectRepresentableBy.Ω₀ h` is the subobject of `Ω₀` which corresponds to the identity
-  -- `𝟙⟨ 𝒞 ⟩ Ω₀`, given `h : SubobjectRepresentableBy 𝒞 Ω₀`.
-  unfoldable pub Ω₀ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃pulC : HasPullbacks 𝒞⦄ {Ω₀ : C}
-      (h : SubobjectRepresentableBy 𝒞 Ω₀)
-      → Subobject 𝒞 Ω₀
-  Ω₀ ⦃𝒞⦄ {Ω₀ = Ω₀'} h =
-      let instance cΩ₀ = ((Subobject.presheaf 𝒞).obj (record { unop = Ω₀' })).coded in
-      ⟦ Functor.RepresentableBy-hom_equiv h {X = Ω₀'} ⟧ (𝟙⟨ 𝒞 ⟩ Ω₀')
-
-  -- `Functor.RepresentableBy-hom_equiv h` acts like an "object comprehension" operator: it maps any
-  -- characteristic map `f : X ⟶ Ω` to the associated subobject of `X`, obtained by pulling back
-  -- `SubobjectRepresentableBy.Ω₀ h` along `f`.
-  pub hom_equiv-eq {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃pulC : HasPullbacks 𝒞⦄ {Ω₀ : C}
-      (h : SubobjectRepresentableBy 𝒞 Ω₀) {X : C} (f : X ⟶⟨ 𝒞 ⟩ Ω₀)
-      → ⟦ Functor.RepresentableBy-hom_equiv h {X = X} ⟧ f
-        ≡ (Subobject.pullback f).obj (SubobjectRepresentableBy.Ω₀ h)
-  unfolding SubobjectRepresentableBy.Ω₀
-  hom_equiv-eq ⦃𝒞⦄ {Ω₀} h f =
-      unfold DFunLike.coe in
-      simp (Category.comp-id f, Quiver.Hom-unop-op f) at
-        (Functor.RepresentableBy.hom_equiv-comp h f (𝟙⟨ 𝒞 ⟩ Ω₀))
-
-  -- For any subobject `x`, the pullback of `SubobjectRepresentableBy.Ω₀ h` along the characteristic
-  -- map of `x` given by `Functor.RepresentableBy-hom_equiv h` is `x` itself.
-  pub pullback-hom_equiv_symm_obj-Ω₀ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃pulC : HasPullbacks 𝒞⦄ {Ω₀ : C}
-      (h : SubobjectRepresentableBy 𝒞 Ω₀) {X : C} (x : Subobject 𝒞 X)
-      → (Subobject.pullback (⟦ Equiv.symm (Functor.RepresentableBy-hom_equiv h {X = X}) ⟧ x)).obj
-          (SubobjectRepresentableBy.Ω₀ h)
-        ≡ x
-  pullback-hom_equiv_symm_obj-Ω₀ h {X} x =
-      rw (← hom_equiv-eq h (⟦◌⟧ (Equiv.symm (Functor.RepresentableBy-hom_equiv h {X = X})) x),
-        Equiv.apply_symm_apply (Functor.RepresentableBy-hom_equiv h) x)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃pulC : HasPullbacks 𝒞⦄
-      {Ω₀ : C} where
-    mod _ (h : SubobjectRepresentableBy 𝒞 Ω₀) {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄ where
-      -- `χ h m` is the characteristic map of monomorphism `m` given by the
-      -- bijection `Functor.RepresentableBy-hom_equiv h`.
-      unfoldable pub χ : X ⟶⟨ 𝒞 ⟩ Ω₀
-      χ =
-          let instance cX = ((Subobject.presheaf 𝒞).obj (record { unop = X })).coded in
-          ⟦ Equiv.symm (Functor.RepresentableBy-hom_equiv h {X = X}) ⟧ (Subobject.mk m)
-
-      -- `iso h m` is the isomorphism between `m` and the pullback of `Ω₀`
-      -- along the characteristic map of `m`.
-      unfoldable pub iso :
-          MonoOver.mk m
-          ≅⟨ MonoOverᶜ 𝒞 X ⟩
-            (Subobject.representative 𝒞).obj
-              ((Subobject.pullback χ).obj (SubobjectRepresentableBy.Ω₀ h))
-      unfolding χ
-      iso =
-          Iso.symm (Subobject.representative_iso (MonoOver.mk m))
-          ≪≫ Functor.map_iso (Subobject.representative 𝒞)
-              (eq_to_iso ⌜ Subobject 𝒞 X ⌝ₛ (in_eq (sym (pullback-hom_equiv_symm_obj-Ω₀ h _))))
-
-      -- `π h m` is the first projection in the following pullback square:
-      --
-      --     ```
-      --     U --h.π m--> (Ω₀ : C)
-      --     |                |
-      --     m             Ω₀.arrow
-      --     |                |
-      --     v                v
-      --     X -----h.χ m---> Ω
-      --     ```
-      unfoldable pub π : U ⟶⟨ 𝒞 ⟩ (Subobject.underlying 𝒞).obj (SubobjectRepresentableBy.Ω₀ h)
-      π = Over.Hom.left (⇓ (iso).hom).hom ≫ Subobject.pullback_π χ (SubobjectRepresentableBy.Ω₀ h)
-
-      pub iso-inv_left_π :
-          Over.Hom.left (⇓ iso.inv).hom ≫ π ≡ Subobject.pullback_π χ (SubobjectRepresentableBy.Ω₀ h)
-      unfolding CategoryStruct-comp CategoryStruct-id π
-      iso-inv_left_π =
-          let i = iso in
-          let p = Subobject.pullback_π χ (SubobjectRepresentableBy.Ω₀ h) in
-          sym (Over.comp_left_assoc _ _ _ (⇓ i.inv).hom (⇓ i.hom).hom p)
-          ∙ ap (◌≫ p) (Functor.congr_map (MonoOver.forget _ X ⋙ Over.forget _ X) (Iso.inv-hom-id i))
-          ∙ Category.id-comp _
-
-    pub iso-inv_left_π_assoc :
-        (h₁ : SubobjectRepresentableBy 𝒞 Ω₀) {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄ {Z : C}
-        (h₂ : (Subobject.underlying 𝒞).obj (SubobjectRepresentableBy.Ω₀ h₁) ⟶⟨ 𝒞 ⟩ Z)
-        → Over.Hom.left (⇓ (iso h₁ m).inv).hom ≫ π h₁ m ≫ h₂
-          ≡ Subobject.pullback_π (χ h₁ m) (SubobjectRepresentableBy.Ω₀ h₁) ≫ h₂
-    iso-inv_left_π_assoc h₁ m h₂ =
-        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (iso-inv_left_π h₁ m) h₂
-
-    pub iso-inv-hom_left_comp :
-        (h : SubobjectRepresentableBy 𝒞 Ω₀) {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄
-        → Over.Hom.left (⇓ (iso h m).inv).hom ≫ m
-          ≡ Subobject.arrow ((Subobject.pullback (χ h m)).obj (SubobjectRepresentableBy.Ω₀ h))
-    unfolding Subobject.arrow
-    iso-inv-hom_left_comp h m = MonoOver.w (iso h m).inv
-
-    pub iso-inv-hom_left_comp_assoc :
-        (h₁ : SubobjectRepresentableBy 𝒞 Ω₀) {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄ {Z : C}
-        (h₂ : X ⟶⟨ 𝒞 ⟩ Z)
-        → Over.Hom.left (⇓ (iso h₁ m).inv).hom ≫ m ≫ h₂
-          ≡ Subobject.arrow ((Subobject.pullback (χ h₁ m)).obj (SubobjectRepresentableBy.Ω₀ h₁))
-            ≫ h₂
-    iso-inv-hom_left_comp_assoc h₁ m h₂ =
-        sym (Category.assoc _ m h₂) ∙ Reassoc.eq-whisker' (iso-inv-hom_left_comp h₁ m) h₂
-
-    mod _ (h : SubobjectRepresentableBy 𝒞 Ω₀) where
-      pub is_pullback : {U X : C} (m : U ⟶⟨ 𝒞 ⟩ X) ⦃monom : Mono m⦄
-          → IsPullback m (π h m) (χ h m) (Subobject.arrow (SubobjectRepresentableBy.Ω₀ h))
-      is_pullback {X} m =
-          IsPullback.of_iso
-            (IsPullback.flip (Subobject.is_pullback (χ h m) (SubobjectRepresentableBy.Ω₀ h)))
-            (Iso.symm (Functor.map_iso (MonoOver.forget _ X ⋙ Over.forget _ X) (iso h m)))
-            (Iso.refl _ X) (Iso.refl _ _) (Iso.refl _ Ω₀)
-            (Category.comp-id _ ∙ sym (iso-inv-hom_left_comp h m))
-            (Category.comp-id _ ∙ sym (iso-inv_left_π h m))
-            (Category.comp-id _ ∙ sym (Category.id-comp _))
-            (Category.comp-id _ ∙ sym (Category.id-comp _))
-
-      pub uniq :
-          {U X : C} {m : U ⟶⟨ 𝒞 ⟩ X} ⦃monom : Mono m⦄ {χ' : X ⟶⟨ 𝒞 ⟩ Ω₀}
-          {π : U ⟶⟨ 𝒞 ⟩ (Subobject.underlying 𝒞).obj (SubobjectRepresentableBy.Ω₀ h)}
-          (sq : IsPullback m π χ' (Subobject.arrow (SubobjectRepresentableBy.Ω₀ h)))
-          → χ' ≡ χ h m
-      unfolding χ
-      uniq {m} {χ'} sq =
-          Injective.unfold (Equiv.injective (Functor.RepresentableBy-hom_equiv h)) _ _ (
-            rw (hom_equiv-eq h χ',
-                Equiv.apply_symm_apply (Functor.RepresentableBy-hom_equiv h) (Subobject.mk m))
-              (rw (← Subobject.mk-arrow (SubobjectRepresentableBy.Ω₀ h))
-                (Subobject.pullback-obj-mk (IsPullback.flip sq))))
-
-      -- The main non-trivial result: `SubobjectRepresentableBy.Ω₀ h` is actually a terminal object.
-      unfoldable pub is_terminal_Ω₀ :
-          IsTerminal 𝒞 ((Subobject.underlying 𝒞).obj (SubobjectRepresentableBy.Ω₀ h))
-      is_terminal_Ω₀ =
-          IsTerminal.of_unique_hom (λ X. π h (𝟙⟨ 𝒞 ⟩ X))
-            λ X π'.
-              let a = Subobject.arrow (SubobjectRepresentableBy.Ω₀ h) in
-              let this : IsPullback (𝟙⟨ 𝒞 ⟩ X) π' (π' ≫ a) a =
-                IsPullback.mk (CommSq.mk (in_eq (rw Category.id-comp))) (
-                  Nonempty.intro (
-                    PullbackCone.IsLimit.mk {f = π' ≫ a} {g = a} (in_eq (rw Category.id-comp))
-                      PullbackCone.fst (λ _. in_eq (rw Category.comp-id))
-                      (λ _. rw (← cancel_Monoᵖ a, ← PullbackCone.condition, Category.assoc) in_refl)
-                      λ _ m hm _. via hm (simp (Category.comp-id m)))) in
-              rw (← cancel_Monoᵖ a, uniq this, ← CommSq.w (is_pullback (𝟙⟨ 𝒞 ⟩ X)).to_comm_sq',
-                  Category.id-comp)
-                in_refl
-
-      -- The unique map to the terminal object.
-      unfoldable pub χ₀ :
-          (U : C) → U ⟶⟨ 𝒞 ⟩ (Subobject.underlying 𝒞).obj (SubobjectRepresentableBy.Ω₀ h)
-      χ₀ U = IsTerminal.from is_terminal_Ω₀ U
-
-      pub has_terminal : HasTerminal 𝒞
-      has_terminal = IsTerminal.has_terminal is_terminal_Ω₀
-
-      -- `iso_Ω₀ h` is the unique isomorphism from
-      -- `SubobjectRepresentableBy.Ω₀ h` to the canonical terminal object `⊤_ C`.
-      unfoldable pub iso_Ω₀ : ⦃terC : HasTerminal 𝒞⦄
-          → (Subobject.underlying 𝒞).obj (SubobjectRepresentableBy.Ω₀ h) ≅⟨ 𝒞 ⟩ ⊤_ 𝒞
-      iso_Ω₀ = IsLimit.cone_point_unique_up_to_iso is_terminal_Ω₀ (limit-is_limit (Functor.empty 𝒞))
-
-      -- Any representation `Ω₀` of `Subobject.presheaf 𝒞` gives a subobject classifier with truth
-      -- values object `Ω₀`.
-      unfoldable pub classifier : ⦃terC : HasTerminal 𝒞⦄ → Subobject.Classifier 𝒞
-      classifier = record {
-        Ω₀ = ⊤_ 𝒞;
-        Ω = Ω₀;
-        truth = (iso_Ω₀).inv ≫ Subobject.arrow (SubobjectRepresentableBy.Ω₀ h);
-        mono_truth =
-            IsTerminal.Mono-from (terminal_is_terminal 𝒞)
-              ((iso_Ω₀).inv ≫ Subobject.arrow (SubobjectRepresentableBy.Ω₀ h));
-        χ₀ = IsTerminal.from (terminal_is_terminal 𝒞);
-        χ = λ _ _ m x. χ h m ⦃monom = dec x⦄;
-        is_pullback' = λ U X m x.
-            IsPullback.of_iso (is_pullback m ⦃monom = x⦄) (Iso.refl _ U) (Iso.refl _ X) iso_Ω₀
-              (Iso.refl _ Ω₀) (Category.comp-id _ ∙ sym (Category.id-comp _))
-              (IsTerminal.hom_ext (terminal_is_terminal _) _ _)
-              (Category.comp-id _ ∙ sym (Category.id-comp _))
-              (Category.comp-id _ ∙ sym (Iso.hom-inv-id_assoc iso_Ω₀ _));
-        uniq' = λ U X m x χ₀ χ' sq. in_eq (
-            uniq ⦃monom = x⦄ {π = SubobjectRepresentableBy.χ₀ U} (
-              IsPullback.of_iso sq (Iso.refl 𝒞 U) (Iso.refl 𝒞 X) (Iso.symm iso_Ω₀) (Iso.refl 𝒞 Ω₀)
-                (simp (Category.comp-id, Category.id-comp)) (IsTerminal.hom_ext is_terminal_Ω₀ _ _)
-                (simp (Category.comp-id, Category.id-comp))
-                (simp (Category.comp-id
-                    ((iso_Ω₀).inv ≫ Subobject.arrow (SubobjectRepresentableBy.Ω₀ h))))));
-      }
-
-pub mod HasSubobjectClassifier where
-  -- A category has a subobject classifier if and only if the subobjects functor is representable.
-  pub iff_IsRepresentable {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃terC : HasTerminal 𝒞⦄
-      ⦃pulC : HasPullbacks 𝒞⦄
-      → HasSubobjectClassifier 𝒞 ↔ Functor.IsRepresentable (Subobject.presheaf 𝒞)
-  iff_IsRepresentable =
-      (λ h.
-          let x = h in
-          nonempty_elim x.exists_classifier'
-            λ 𝒞. Functor.RepresentableBy.is_representable (Subobject.Classifier.representable_by 𝒞),
-        λ h.
-          let x = h in
-          obtain (Functor.IsRepresentable.has_representation ⦃i = x⦄)
-            λ _ h. nonempty_elim h λ h. mk (Nonempty.intro (SubobjectRepresentableBy.classifier h)))
-
-pub mod Subobject where
-  pub mod Classifier where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      -- The unique morphism between classifiers mapping each others characteristic maps
-      unfoldable pub hom : (𝒞₁ 𝒞₂ : Classifier 𝒞) → 𝒞₁.Ω ⟶⟨ 𝒞 ⟩ 𝒞₂.Ω
-      hom 𝒞₁ 𝒞₂ = Classifier-χ 𝒞₂ 𝒞₁.truth ⦃monom = 𝒞₁.mono_truth⦄
-
-      pub hom-comp-hom : (𝒞₁ 𝒞₂ 𝒞₃ : Classifier 𝒞) → hom 𝒞₁ 𝒞₂ ≫ hom 𝒞₂ 𝒞₃ ≡ hom 𝒞₁ 𝒞₃
-      unfolding hom
-      hom-comp-hom 𝒞₁ 𝒞₂ 𝒞₃ = uniq 𝒞₃ _ ⦃monom = Classifier-mono_truth 𝒞₁⦄ (
-          IsPullback.paste_vert (is_pullback 𝒞₂ _ ⦃monom = Classifier-mono_truth 𝒞₁⦄)
-            (is_pullback 𝒞₃ _ ⦃monom = Classifier-mono_truth 𝒞₂⦄))
-
-      pub hom-comp-hom_assoc : (𝒞₁ 𝒞₂ 𝒞₃ : Classifier 𝒞) {Z : C} (h : 𝒞₃.Ω ⟶⟨ 𝒞 ⟩ Z)
-          → hom 𝒞₁ 𝒞₂ ≫ hom 𝒞₂ 𝒞₃ ≫ h ≡ hom 𝒞₁ 𝒞₃ ≫ h
-      hom-comp-hom_assoc 𝒞₁ 𝒞₂ 𝒞₃ h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (hom-comp-hom 𝒞₁ 𝒞₂ 𝒞₃) h
-
-      pub hom_refl : (𝒞₁ : Classifier 𝒞) → hom 𝒞₁ 𝒞₁ ≡ 𝟙⟨ 𝒞 ⟩ 𝒞₁.Ω
-      unfolding hom
-      hom_refl 𝒞₁ = sym (uniq 𝒞₁ 𝒞₁.truth ⦃monom = Classifier-mono_truth 𝒞₁⦄ IsPullback.of_id-snd)
-
-      pub χ-comp-hom : {𝒞₁ 𝒞₂ : Classifier 𝒞} {X Y : C} (m : X ⟶⟨ 𝒞 ⟩ Y) ⦃monom : Mono m⦄
-          → Classifier-χ 𝒞₁ m ≫ hom 𝒞₁ 𝒞₂ ≡ Classifier-χ 𝒞₂ m
-      unfolding hom
-      χ-comp-hom {𝒞₁} {𝒞₂} m ⦃monom⦄ = uniq 𝒞₂ m (
-          IsPullback.paste_vert (is_pullback 𝒞₁ m)
-            (is_pullback 𝒞₂ 𝒞₁.truth ⦃monom = Classifier-mono_truth 𝒞₁⦄))
-
-      pub χ-comp-hom_assoc :
-          {𝒞₁ 𝒞₂ : Classifier 𝒞} {X Y : C} (m : X ⟶⟨ 𝒞 ⟩ Y) ⦃monom : Mono m⦄ {Z : C}
-          (h : 𝒞₂.Ω ⟶⟨ 𝒞 ⟩ Z)
-          → Classifier-χ 𝒞₁ m ≫ hom 𝒞₁ 𝒞₂ ≫ h ≡ Classifier-χ 𝒞₂ m ≫ h
-      χ-comp-hom_assoc m h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (χ-comp-hom m) h
-
-      pub truth-comp-hom : {𝒞₁ 𝒞₂ : Classifier 𝒞} → 𝒞₁.truth ≫ hom 𝒞₁ 𝒞₂ ≡ 𝒞₂.χ₀ 𝒞₁.Ω₀ ≫ 𝒞₂.truth
-      unfolding hom
-      truth-comp-hom {𝒞₁} {𝒞₂} =
-          CommSq.w (𝒞₂.is_pullback' 𝒞₁.Ω₀ 𝒞₁.Ω 𝒞₁.truth 𝒞₁.mono_truth).to_comm_sq'
-
-      pub truth-comp-hom_assoc : {𝒞₁ 𝒞₂ : Classifier 𝒞} {Z : C} (h : 𝒞₂.Ω ⟶⟨ 𝒞 ⟩ Z)
-          → 𝒞₁.truth ≫ hom 𝒞₁ 𝒞₂ ≫ h ≡ 𝒞₂.χ₀ 𝒞₁.Ω₀ ≫ 𝒞₂.truth ≫ h
-      truth-comp-hom_assoc h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' truth-comp-hom h ∙ Category.assoc _ _ _
-
-      -- a concrete equivalence of any two subobject classifiers
-      unfoldable pub unique_up_to_iso : (𝒞₁ 𝒞₂ : Classifier 𝒞) → 𝒞₁.Ω ≅⟨ 𝒞 ⟩ 𝒞₂.Ω
-      unique_up_to_iso 𝒞₁ 𝒞₂ = record {
-        hom = hom 𝒞₁ 𝒞₂;
-        inv = hom 𝒞₂ 𝒞₁;
-        hom_inv_id' = in_eq (rw (hom-comp-hom, hom_refl));
-        inv_hom_id' = in_eq (rw (hom-comp-hom, hom_refl));
-      }
-
-      pub unique_up_to_iso-inv : (𝒞₁ 𝒞₂ : Classifier 𝒞) → (unique_up_to_iso 𝒞₁ 𝒞₂).inv ≡ hom 𝒞₂ 𝒞₁
-      unfolding unique_up_to_iso
-      unique_up_to_iso-inv 𝒞₁ 𝒞₂ = refl
-
-      pub unique_up_to_iso-hom : (𝒞₁ 𝒞₂ : Classifier 𝒞) → (unique_up_to_iso 𝒞₁ 𝒞₂).hom ≡ hom 𝒞₁ 𝒞₂
-      unfolding unique_up_to_iso
-      unique_up_to_iso-hom 𝒞₁ 𝒞₂ = refl
-
-      instance pub is_iso_hom : (𝒞₁ 𝒞₂ : Classifier 𝒞) → IsIso (hom 𝒞₁ 𝒞₂)
-      unfolding unique_up_to_iso
-      is_iso_hom 𝒞₁ 𝒞₂ = Iso.is_iso_hom (unique_up_to_iso 𝒞₁ 𝒞₂)
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃catC : Category {ℓ, κ} C⦄ (𝒞 : Classifier catC)
-        {Ω₀ Ω₀' : C} (eΩ : 𝒞.Ω ≅⟨ catC ⟩ Ω₀') (eΩ₀ : 𝒞.Ω₀ ≅⟨ catC ⟩ Ω₀) where
-      pub of_iso-uniq :
-          (t : Ω₀ ⟶⟨ catC ⟩ Ω₀') (ht : t ≐ eΩ₀.inv ≫ 𝒞.truth ≫ eΩ.hom) (F G : C) (m : F ⟶⟨ catC ⟩ G)
-          (x : Mono m)
-          → let instance x' = x in
-            (χ₀' : F ⟶⟨ catC ⟩ Ω₀) (χ' : G ⟶⟨ catC ⟩ Ω₀')
-            → IsPullback m χ₀' χ' t
-            → χ' ≐ Classifier-χ 𝒞 m ≫ eΩ.hom
-      of_iso-uniq t ht =
-          let instance a = Iso.is_iso_inv eΩ₀ in
-          let instance b = Iso.is_iso_inv eΩ in
-          λ _ _ m x χ₀' χ' hχ'.
-            via
-              (eq-whisker
-                (uniq 𝒞 m ⦃monom = x⦄ {χ₀' = χ₀' ≫ eΩ₀.inv} {χ' = χ' ≫ eΩ.inv} (
-                  IsPullback.paste_vert hχ' (
-                    IsPullback.of_vert_IsIso-Mono (
-                      rw (out_eq ht) (
-                        CommSq.mk (in_eq (
-                          rw (Category.assoc, Category.assoc, Iso.hom-inv-id,
-                            Category.comp-id))))))))
-                eΩ.hom)
-              (simp (Category.assoc, Iso.inv-hom-id, Category.comp-id))
-
-      mod _ (from' : (C : C) → C ⟶⟨ catC ⟩ Ω₀) (t : Ω₀ ⟶⟨ catC ⟩ Ω₀')
-          (ht : t ≐ eΩ₀.inv ≫ 𝒞.truth ≫ eΩ.hom) where
-        -- Being a subobject classifier is preserved under isomorphism.
-        abbrev pub of_iso : Classifier catC
-        of_iso = record {
-          Ω₀ = Ω₀;
-          Ω = Ω₀';
-          truth = t;
-          mono_truth =
-              unfold law in
-              let instance ieΩ₀ = Iso.is_iso_inv eΩ₀ in
-              let instance i𝒞 = 𝒞.mono_truth in
-              let instance ieΩ = Iso.is_iso_hom eΩ in
-              rw (out_eq ht) (mono_comp eΩ₀.inv (𝒞.truth ≫ eΩ.hom));
-          χ₀ = from';
-          χ = λ _ _ m x. Classifier-χ 𝒞 m ⦃monom = dec x⦄ ≫ eΩ.hom;
-          is_pullback' =
-              unfold law in
-              let instance a = Iso.is_iso_hom eΩ₀ in
-              let instance b = Iso.is_iso_hom eΩ in
-              λ F.
-                let instance c = unique_hom_Ω₀ {c = 𝒞} F in
-                λ _ m x.
-                  rw ((Iso.comp-inv-eq eΩ₀).0 (Subsingleton.elim (from' F ≫ eΩ₀.inv) (𝒞.χ₀ F))) (
-                    IsPullback.paste_vert (is_pullback 𝒞 m ⦃monom = x⦄) (
-                      IsPullback.of_vert_IsIso-Mono
-                        (rw (out_eq ht) (CommSq.mk (in_eq (rw Iso.hom-inv-id_assoc))))));
-          uniq' = of_iso-uniq t ht;
-        }
-
-        pub of_iso-Ω₀ : of_iso.Ω₀ ≡ Ω₀
-        of_iso-Ω₀ = refl
-
-        pub of_iso-Ω : of_iso.Ω ≡ Ω₀'
-        of_iso-Ω = refl
-
-        pub of_iso-χ : {F G : C} (m : F ⟶⟨ catC ⟩ G) (x : Mono m)
-            → let instance ix = x in Classifier-χ of_iso m ≡ Classifier-χ 𝒞 m ≫ eΩ.hom
-        of_iso-χ m x = refl
-
-    pub of_iso-χ₀ {ℓ κ} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ, κ} C₁⦄ (𝒞 : Classifier 𝒞₁) {Ω₀ Ω₀' : C₁}
-        (eΩ : 𝒞.Ω ≅⟨ 𝒞₁ ⟩ Ω₀') (eΩ₀ : 𝒞.Ω₀ ≅⟨ 𝒞₁ ⟩ Ω₀) (from' : (C : C₁) → C ⟶⟨ 𝒞₁ ⟩ Ω₀)
-        (t : Ω₀ ⟶⟨ 𝒞₁ ⟩ Ω₀') (ht : t ≐ eΩ₀.inv ≫ 𝒞.truth ≫ eΩ.hom) (C₂ : C₁)
-        → (of_iso 𝒞 eΩ eΩ₀ from' t ht).χ₀ C₂ ≡ from' C₂
-    of_iso-χ₀ 𝒞 eΩ eΩ₀ from' t ht C₂ = refl
-
-    pub of_iso-truth {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃catC : Category {ℓ, κ} C⦄ (𝒞 : Classifier catC) {Ω₀ Ω₀' : C}
-        (eΩ : 𝒞.Ω ≅⟨ catC ⟩ Ω₀') (eΩ₀ : 𝒞.Ω₀ ≅⟨ catC ⟩ Ω₀) (from' : (C : C) → C ⟶⟨ catC ⟩ Ω₀)
-        (t : Ω₀ ⟶⟨ catC ⟩ Ω₀') (ht : t ≐ eΩ₀.inv ≫ 𝒞.truth ≫ eΩ.hom)
-        → (of_iso 𝒞 eΩ eΩ₀ from' t ht).truth ≡ t
-    of_iso-truth 𝒞 eΩ eΩ₀ from' t ht = refl
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ (𝒞₁ : Classifier 𝒞) (e : 𝒞 ≌ 𝒟) where
-      pub of_equivalence-uniq :
-          let instance ie = Equivalence.is_equivalence_inverse e in
-          (F G : D) (m : F ⟶⟨ 𝒟 ⟩ G) (x : Mono m)
-          → let instance x' = x in
-            let instance ix = Functor.map_mono e.inverse m in
-            (χ₀' : F ⟶⟨ 𝒟 ⟩ e.functor.obj 𝒞₁.Ω₀) (χ' : G ⟶⟨ 𝒟 ⟩ e.functor.obj 𝒞₁.Ω)
-            → IsPullback m χ₀' χ' (e.functor $₁ 𝒞₁.truth)
-            → χ' ≐ (⇓ (Equivalence.counit_inv e)).app G
-                ≫ e.functor $₁ Classifier-χ 𝒞₁ (e.inverse $₁ m)
-      of_equivalence-uniq =
-          let instance ie = Equivalence.is_equivalence_inverse e in
-          let instance ie' = NatIso.inv_app_is_iso e.unit_iso 𝒞₁.Ω₀ in
-          let instance ie'' = Iso.is_iso_inv e.unit_iso in
-          let instance ie₃ = Functor.is_split_mono_app (Equivalence.unit_inv e) 𝒞₁.Ω in
-          λ _ G m x.
-            let instance ix = Functor.map_mono e.inverse m ⦃monof = x⦄ in
-            λ χ₀' χ' hχ'.
-              let this : e.inverse $₁ χ' ≫ (⇓ (Equivalence.unit_inv e)).app 𝒞₁.Ω
-                  ≡ Classifier-χ 𝒞₁ (e.inverse $₁ m) =
-                uniq 𝒞₁ (e.inverse $₁ m)
-                  {χ₀' = e.inverse $₁ χ₀' ≫ (⇓ (Equivalence.unit_inv e)).app 𝒞₁.Ω₀}
-                  (IsPullback.paste_vert (IsPullback.map e.inverse hχ') (
-                    IsPullback.of_vert_IsIso-Mono (CommSq.mk (in_eq (
-                      simp (Equivalence.inv-fun-map, Category.assoc,
-                        Iso.hom-inv-id-app {F = 𝟭 𝒞} {G = e.functor ⋙ e.inverse},
-                        Category.comp-id)))))) in
-              via (ap (λ x. (⇓ (Equivalence.counit_inv e)).app G ≫ e.functor $₁ x) this) (
-                simp (Functor.map-comp, Equivalence.fun-inv-map, Category.assoc,
-                  Equivalence.counit_inv-functor-comp, Category.comp-id,
-                  Iso.inv-hom-id-app_assoc {F = e.inverse ⋙ e.functor} {G = 𝟭 𝒟}))
-
-      -- The image of a subobject classifier under an equivalence of categories is a subobject
-      -- classifier.
-      abbrev pub of_equivalence : Classifier 𝒟
-      of_equivalence =
-          let instance ie = Equivalence.is_equivalence_functor e in
-          let instance ie' = Equivalence.is_equivalence_inverse e in
-          let instance i𝒞₁ = Classifier-mono_truth 𝒞₁ in
-          record {
-            Ω₀ = e.functor.obj 𝒞₁.Ω₀;
-            Ω = e.functor.obj 𝒞₁.Ω;
-            truth = e.functor $₁ 𝒞₁.truth;
-            mono_truth = Functor.map_mono e.functor 𝒞₁.truth;
-            χ₀ = λ Y. (⇓ (Equivalence.counit_inv e)).app Y ≫ e.functor $₁ 𝒞₁.χ₀ (e.inverse.obj Y);
-            χ = λ _ X m i.
-                let instance j = Functor.map_mono e.inverse m ⦃monof = dec i⦄ in
-                (⇓ (Equivalence.counit_inv e)).app X
-                ≫ e.functor $₁ Classifier-χ 𝒞₁ (e.inverse $₁ m);
-            is_pullback' =
-                unfold law in
-                λ F G m x.
-                  let instance x' = x in
-                  let instance ix = Functor.map_mono e.inverse m in
-                  IsPullback.of_iso (IsPullback.map e.functor (is_pullback 𝒞₁ (e.inverse $₁ m)))
-                    (Iso.app (Equivalence.counit_iso e) F) (Iso.app (Equivalence.counit_iso e) G)
-                    (Iso.refl _ _) (Iso.refl _ _)
-                    (NatTrans.naturality (⇓ (Equivalence.counit_iso e).hom) m) (k _) (k _)
-                    (rw (Category.comp-id, Category.id-comp));
-            uniq' = of_equivalence-uniq;
-          }
-        where
-          k : {A B : D} (f : e.functor.obj (e.inverse.obj A) ⟶⟨ 𝒟 ⟩ B)
-              → f ≫ 𝟙⟨ 𝒟 ⟩ B
-                ≡ (⇓ (Equivalence.counit_iso e).hom).app A
-                  ≫ (⇓ (Equivalence.counit_inv e)).app A
-                  ≫ f
-          k f = rw (Category.comp-id, ← Category.assoc, Equivalence.counit_iso-hom-inv-id-app,
-              Category.id-comp)
-
-      pub of_equivalence-truth : of_equivalence.truth ≡ e.functor $₁ 𝒞₁.truth
-      of_equivalence-truth = refl
-
-      pub of_equivalence-Ω₀ : of_equivalence.Ω₀ ≡ e.functor.obj 𝒞₁.Ω₀
-      of_equivalence-Ω₀ = refl
-
-      pub of_equivalence-Ω : of_equivalence.Ω ≡ e.functor.obj 𝒞₁.Ω
-      of_equivalence-Ω = refl
-
-      pub of_equivalence-χ₀ : (Y : D)
-          → of_equivalence.χ₀ Y
-            ≡ (⇓ (Equivalence.counit_inv e)).app Y ≫ e.functor $₁ 𝒞₁.χ₀ (e.inverse.obj Y)
-      of_equivalence-χ₀ Y = refl
-
-      pub of_equivalence-χ : {U X : D} (m : U ⟶⟨ 𝒟 ⟩ X) ⦃monom : Mono m⦄
-          → let instance ie = Equivalence.is_equivalence_inverse e in
-            let instance i = Functor.map_mono e.inverse m in
-            Classifier-χ of_equivalence m
-            ≡ (⇓ (Equivalence.counit_inv e)).app X ≫ e.functor $₁ Classifier-χ 𝒞₁ (e.inverse $₁ m)
-      of_equivalence-χ m = refl
-
-  from Classifier use is_iso_hom as Classifier-is_iso_hom
-
-pub from Subobject.Classifier use is_iso_hom as Subobject-Classifier-is_iso_hom
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+
+pub mod StructuredArrow where
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
+      ext, hom, hom_mk, iso_mk, iso_mk-hom_right, mk, mono_hom_mk, proj, w
+  pub from mathlib.CategoryTheory.Limits.Comma.StructuredArrow use mono_right_of_mono
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow.Hom use right
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Order.Basic.Subtype use coe-le-coe
+
+pub mod StructuredArrow where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ where
+    mod _ ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟} ⦃pflT : PreservesFiniteLimits T⦄
+        {A : StructuredArrow S T} where
+      -- Every subobject of a structured arrow can be projected to a subobject of the underlying
+      -- object.
+      unfoldable pub project_subobject : Subobject (StructuredArrowᶜ S T) A → Subobject 𝒞 A.right
+      unfolding CategoryStruct-comp
+      project_subobject a =
+          Subobject.lift {X = A}
+            (λ _ f hf. Subobject.mk (Hom.right f) ⦃monof = mono_right_of_mono f ⦃monof = dec hf⦄⦄)
+            (λ P _ f g hf.
+              let instance ihf = mono_right_of_mono f ⦃monof = hf⦄ in
+              λ hg.
+                let instance ihg = mono_right_of_mono g ⦃monof = hg⦄ in
+                λ i hi. in_eq (
+                  Subobject.mk-eq-mk_of_comm (Hom.right f) (Hom.right g)
+                    (Functor.map_iso (proj S T) i) (ap Hom.right hi)))
+            a
+
+      pub project_subobject-mk :
+          {P : StructuredArrow S T} (f : P ⟶⟨ StructuredArrowᶜ S T ⟩ A) ⦃monof : Mono f⦄
+          → project_subobject (Subobject.mk f)
+            ≡ Subobject.mk (Hom.right f) ⦃monof = mono_right_of_mono f⦄
+      unfolding Quotient.lift_on' Quotient.mk project_subobject Subobject.lift
+      project_subobject-mk f = refl
+
+      pub project_subobject-factors : (P : Subobject (StructuredArrowᶜ S T) A)
+          → ∃ λ (q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject P))).
+            q ≫ T $₁ Subobject.arrow (project_subobject P) ≡ hom A
+      unfolding Quotient.lift_on' Quotient.mk project_subobject Subobject.lift
+      project_subobject-factors P =
+          Subobject.ind (λ P. ∃ λ q. q ≫ T $₁ Subobject.arrow (project_subobject P) ≡ hom A)
+            (λ B f i.
+              let instance m = mono_right_of_mono f ⦃monof = i⦄ in
+              ∣ (B.hom ≫ T $₁ (Subobject.underlying_iso (Hom.right f)).inv,
+                Category.assoc B.hom _ _
+                  ∙ ap (λ g. B.hom ≫ g)
+                      (sym (Functor.map-comp T _ _)
+                        ∙ ap (λ g. T $₁ g) (Subobject.underlying_iso-arrow (Hom.right f)))
+                  ∙ w f) ∣₁)
+            P
+
+    -- A subobject of the underlying object of a structured arrow can be lifted to a subobject of
+    -- the structured arrow, provided that there is a morphism making the subobject into a
+    -- structured arrow.
+    unfoldable pub lift_subobject :
+        {S : D} {T : 𝒞 ⥤ 𝒟} {A : StructuredArrow S T} (P : Subobject 𝒞 A.right)
+        {q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj P)}
+        (hq : q ≫ T $₁ Subobject.arrow P ≐ hom A)
+        → Subobject (StructuredArrowᶜ S T) A
+    lift_subobject {A} P {q} hq =
+        Subobject.mk {X = A} {A = mk q} (hom_mk (Subobject.arrow P) hq)
+          ⦃monof = mono_hom_mk (Subobject.arrow P) hq⦄
+
+    -- Projecting and then lifting a subobject recovers the original subobject, because there is at
+    -- most one morphism making the projected subobject into a structured arrow.
+    pub lift-project_subobject :
+        ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟} ⦃pflT : PreservesFiniteLimits T⦄
+        {A : StructuredArrow S T} (P : Subobject (StructuredArrowᶜ S T) A)
+        {q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject P))}
+        (hq : q ≫ T $₁ Subobject.arrow (project_subobject P) ≐ hom A)
+        → lift_subobject (project_subobject P) hq ≡ P
+    unfolding Quotient.lift_on' Quotient.mk lift_subobject project_subobject Subobject.lift
+    lift-project_subobject {S} {T} {A} P {q} hq =
+        Subobject.ind
+          (λ (P' : Subobject (StructuredArrowᶜ S T) A).
+            (q' : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject P')))
+            (hq' : q' ≫ T $₁ Subobject.arrow (project_subobject P') ≡ hom A)
+            → lift_subobject (project_subobject P') (in_eq hq') ≡ P')
+          ⦃mp = λ a.
+            Π_mere
+              ⦃a = λ x.
+                Π_mere
+                  ⦃a = λ y. ≡_mere {A = Subobject (StructuredArrowᶜ S T) A} ⦃c = Subobject.coded⦄⦄⦄⦄
+          go P q (out_eq hq)
+      where
+        go : (B : StructuredArrow S T) (f : B ⟶⟨ StructuredArrowᶜ S T ⟩ A) (i : Mono f)
+            → let instance i' = i in
+              (q' : S
+                ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject (Subobject.mk f))))
+              (hq' : q' ≫ T $₁ Subobject.arrow (project_subobject (Subobject.mk f)) ≡ hom A)
+              → lift_subobject (project_subobject (Subobject.mk f)) (in_eq hq') ≡ Subobject.mk f
+        go B f i q' hq' =
+            let instance i' = i in
+            let g = Hom.right f in
+            let instance r = mono_right_of_mono f in
+            let instance tm = Functor.map_mono T g in
+            let w : q' ≫ T $₁ (Subobject.underlying_iso g).hom ≡ hom B = (cancel_Mono (T $₁ g)).0 (
+              Category.assoc _ _ _
+              ∙ ap (q' ≫◌) (
+                  sym (Functor.map-comp T _ g)
+                  ∙ ap (T $₁◌) (Subobject.underlying_iso-hom-comp-eq-mk g))
+              ∙ hq'
+              ∙ sym (StructuredArrow.w f)) in
+            let instance m =
+              mono_hom_mk {S = S} {T = T} {A = mk q'} {B = A} (Subobject.arrow (Subobject.mk g))
+                (in_eq hq') in
+            Subobject.mk-eq-mk_of_comm (hom_mk (Subobject.arrow (Subobject.mk g)) (in_eq hq')) f
+              (iso_mk (Subobject.underlying_iso g) (in_eq w))
+              (ext _ _ (
+                ap (◌≫ g) (iso_mk-hom_right _ (in_eq w))
+                ∙ Subobject.underlying_iso-hom-comp-eq-mk g))
+
+    -- If `A : S ⟶ T.obj B` is a structured arrow for `S : D` and `T : 𝒞 ⥤ 𝒟`, then we can
+    -- explicitly describe the subobjects of `A` as the subobjects `P` of `B` in `C` for which
+    -- `StructuredArrow.hom A` factors through the image of `P` under `T`.
+    unfoldable pub subobject_equiv :
+        ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟} ⦃pflT : PreservesFiniteLimits T⦄
+        (A : StructuredArrow S T)
+        → Subobject (StructuredArrowᶜ S T) A
+          ≃o Subtype λ (P : Subobject 𝒞 A.right).
+            ∃ᵖ λ (q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj P)).
+              q ≫ T $₁ Subobject.arrow P ≡ᵖ hom A
+    unfolding lift_subobject
+    subobject_equiv {S} {T} A = record {
+      to_equiv =
+          Equiv.mk
+            (λ P. (project_subobject {S = S} {A = A} P,
+              enc (project_subobject-factors {S = S} {A = A} P)))
+            (λ P. lift_subobject {A = A} P.0 (Exists.choose_spec P.1))
+            (in_all λ x. in_eq (
+              lift-project_subobject x
+                (dec (Exists.choose_spec (enc (project_subobject-factors {S = S} {A = A} x))))))
+            (in_all λ P.
+              let a = Subobject.arrow P.0 in
+              let e = Exists.choose_spec P.1 in
+              in_eq (Subtype.ext (
+                project_subobject-mk {S = S}
+                  (hom_mk ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄
+                    {f = mk {Y = (Subobject.underlying 𝒞 {X = A.right}).obj P.0}
+                      (Exists.choose P.1)}
+                    {f' = A} a e)
+                  ⦃monof = mono_hom_mk {S = S} a (dec e)⦄
+                ∙ Subobject.mk-arrow P.0)));
+      map_rel_iff'' =
+          unfold CategoryStruct-comp DFunLike.coe Quotient.lift_on' Quotient.mk project_subobject
+            Subobject.lift in
+          λ a b.
+            let go : (a b : Subobject (StructuredArrowᶜ S T) A)
+                → project_subobject a ≤ project_subobject b ↔ a ≤ b =
+              Subobject.ind₂ (λ a b. project_subobject a ≤ project_subobject b ↔ a ≤ b)
+                λ P Q f g hf hg.
+                  let instance m1 = hf in
+                  let instance m2 = hg in
+                  let instance r1 = mono_right_of_mono f in
+                  let instance r2 = mono_right_of_mono g in
+                  (λ h.
+                      Subobject.mk-le-mk_of_comm
+                        (hom_mk (Subobject.of_mk_le_mk _ _ h) (
+                          in_eq (
+                            (cancel_Mono (T $₁ Hom.right g) ⦃monof = Functor.map_mono T _⦄).0 (
+                              Category.assoc _ _ _
+                              ∙ ap (◌≫◌ (hom P)) (
+                                  sym (Functor.map-comp T _ _)
+                                  ∙ ap (Functor-map T) (Subobject.of_mk_le_mk-comp h))
+                              ∙ w f
+                              ∙ sym (w g)))))
+                        (ext _ _ (Subobject.of_mk_le_mk-comp h)),
+                    λ h.
+                      Subobject.mk-le-mk_of_comm (Hom.right (Subobject.of_mk_le_mk _ _ h))
+                        (ap Hom.right (Subobject.of_mk_le_mk-comp h))) in
+            Iff.trans (Iff.symm (Subtype.coe-le-coe ⦃cα = Subobject.coded⦄)) (go a b);
+    }
+
+  -- If `C` is well-powered and complete and `T` preserves limits, then `StructuredArrow S T` is
+  -- well-powered.
+  instance pub well_powered_structured_arrow {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+      ⦃wpC : WellPowered {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄ ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟}
+      ⦃pflT : PreservesFiniteLimits T⦄
+      → WellPowered {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (StructuredArrowᶜ S T)
+  well_powered_structured_arrow = WellPowered.mk (dec
+        (in_all λ X. enc ⦃d = Small.encodes⦄ (Small.map {_, _, ℓ₅} (subobject_equiv X).to_equiv)))
+
+pub from StructuredArrow use
+    well_powered_structured_arrow as StructuredArrow-well_powered_structured_arrow
+
+pub mod CostructuredArrow where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ where
+    -- Every quotient of a costructured arrow can be projected to a quotient of the underlying
+    -- object.
+    unfoldable pub project_quotient :
+        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
+        {A : CostructuredArrow S T}
+        → Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀)
+        → Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀)
+    unfolding CategoryStruct-comp Iso.op Iso.unop
+    project_quotient {S} {T} {A} a =
+        Subobject.lift {X = A ᵒᵖ₀}
+          (λ _ f hf.
+            Subobject.mk (Hom.left {T = T} (f ᵘⁿᵒᵖ₁) ᵒᵖ₁)
+              ⦃monof = op_mono_of_epi (Hom.left (f ᵘⁿᵒᵖ₁))
+                ⦃epif = epi_left_of_epi (f ᵘⁿᵒᵖ₁) ⦃epif = unop_epi_of_mono f ⦃monof = dec hf⦄⦄⦄⦄)
+          (λ P Q f g hf hg i hi.
+            let instance a₁ = unop_epi_of_mono f ⦃monof = hf⦄ in
+            let instance b₁ = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
+            let instance c₁ = unop_epi_of_mono g ⦃monof = hg⦄ in
+            let instance d₁ = epi_left_of_epi (g ᵘⁿᵒᵖ₁) in
+            in_eq (
+              Subobject.mk-eq-mk_of_comm _ _ (Iso.op (Functor.map_iso (proj S T) (Iso.unop i)))
+                (Injective.unfold Quiver.Hom-unop_inj _ _ (ap (λ h. Hom.left (h ᵘⁿᵒᵖ₁)) hi))))
+          a
+
+    pub project_quotient-mk-mono :
+        {S : 𝒞 ⥤ 𝒟} {T : D} ⦃fcC : HasFiniteColimits 𝒞⦄ ⦃pfcS : PreservesFiniteColimits S⦄
+        {A : CostructuredArrow S T} {P : (CostructuredArrow S T) ᵒᵖ}
+        (f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀) ⦃monof : Mono f⦄
+        → Mono ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)
+    project_quotient-mk-mono f =
+        op_mono_of_epi (Hom.left (f ᵘⁿᵒᵖ₁))
+          ⦃epif = epi_left_of_epi (f ᵘⁿᵒᵖ₁) ⦃epif = unop_epi_of_mono f⦄⦄
+
+    pub project_quotient-mk :
+        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
+        {A : CostructuredArrow S T} {P : (CostructuredArrow S T) ᵒᵖ}
+        (f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀) ⦃monof : Mono f⦄
+        → project_quotient (Subobject.mk f)
+          ≡ Subobject.mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ⦃monof = project_quotient-mk-mono f⦄
+    unfolding project_quotient Quotient.lift_on' Quotient.mk Subobject.lift
+    project_quotient-mk f = refl
+
+    pub project_quotient-factors :
+        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
+        {A : CostructuredArrow S T} (P : Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀))
+        → ∃ λ (q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj (project_quotient P)).unop ⟶⟨ 𝒟 ⟩ T).
+          S $₁ (Subobject.arrow (project_quotient P)) ᵘⁿᵒᵖ₁ ≫ q ≡ hom A
+    unfolding project_quotient Iso.unop Quotient.lift_on' Quotient.mk Subobject.lift
+    project_quotient-factors {S} {A} P =
+        Subobject.ind (λ P. ∃ λ q. S $₁ Subobject.arrow (project_quotient P) ᵘⁿᵒᵖ₁ ≫ q ≡ hom A)
+          (λ B f i.
+            let instance i0 = i in
+            let instance e1 = unop_epi_of_mono f in
+            let instance e2 = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
+            ∣ (S $₁ (Iso.unop (Subobject.underlying_iso (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁))).inv ≫ hom B.unop,
+              sym (Category.assoc _ _ _)
+                ∙ ap (◌≫ hom B.unop) (
+                    sym (Functor.map-comp S _ _)
+                    ∙ ap (Functor-map S)
+                        (sym unop-comp ∙ ap ◌ᵘⁿᵒᵖ₁ (Subobject.underlying_iso-arrow _)))
+                ∙ CommaMorphism.w (⇓ (f ᵘⁿᵒᵖ₁))
+                ∙ Category.comp-id _) ∣₁)
+          P
+
+    -- A quotient of the underlying object of a costructured arrow can be lifted to a quotient of
+    -- the costructured arrow, provided that there is a morphism making the quotient into a
+    -- costructured arrow.
+    unfoldable pub lift_quotient :
+        {S : 𝒞 ⥤ 𝒟} {T : D} {A : CostructuredArrow S T} (P : Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀))
+        {q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj P).unop ⟶⟨ 𝒟 ⟩ T}
+        (hq : S $₁ (Subobject.arrow P) ᵘⁿᵒᵖ₁ ≫ q ≐ hom A)
+        → Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀)
+    lift_quotient {A} P {q} hq =
+        Subobject.mk
+          ((hom_mk {f = A} {f' = mk q} ((Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁) hq) ᵒᵖ₁)
+          ⦃monof = op_mono_of_epi (hom_mk ((Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁) hq)
+            ⦃epif = epi_hom_mk ((Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁) hq
+              ⦃h = unop_epi_of_mono (Subobject.arrow {X = A.left ᵒᵖ₀} P)⦄⦄⦄
+
+    -- Technical lemma for `CostructuredArrow.lift-project_quotient`.
+    pub unop_left_comp-underlying_iso-hom-unop :
+        {S : 𝒞 ⥤ 𝒟} {T : D} {A : CostructuredArrow S T} {P : (CostructuredArrow S T) ᵒᵖ}
+        (f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀) ⦃monof : Mono ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)⦄
+        → Hom.left (f ᵘⁿᵒᵖ₁) ≫ (Subobject.underlying_iso ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)).hom ᵘⁿᵒᵖ₁
+          ≡ (Subobject.arrow (Subobject.mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁))) ᵘⁿᵒᵖ₁
+    unop_left_comp-underlying_iso-hom-unop f =
+        ap (λ k. k ≫ ((Subobject.underlying_iso (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁)).hom ᵘⁿᵒᵖ₁))
+          (sym (Quiver.Hom-unop-op (Hom.left (f ᵘⁿᵒᵖ₁))))
+        ∙ sym unop-comp
+        ∙ ap Quiver.Hom-unop (Subobject.underlying_iso-hom-comp-eq-mk (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁))
+
+    -- Projecting and then lifting a quotient recovers the original quotient, because there is at
+    -- most one morphism making the projected quotient into a costructured arrow.
+    pub lift-project_quotient :
+        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
+        {A : CostructuredArrow S T} (P : Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀))
+        {q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj (project_quotient P)).unop ⟶⟨ 𝒟 ⟩ T}
+        (hq : S $₁ (Subobject.arrow (project_quotient P)) ᵘⁿᵒᵖ₁ ≫ q ≐ hom A)
+        → lift_quotient (project_quotient P) hq ≡ P
+    unfolding CategoryStruct-comp Comma.iso_mk lift_quotient project_quotient iso_mk Iso.op Iso.unop
+        Quotient.lift_on' Quotient.mk Subobject.lift
+    lift-project_quotient {S} {T} {A} P {q} hq =
+        Subobject.ind
+          (λ P'.
+            (q' : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj (project_quotient P')).unop ⟶⟨ 𝒟 ⟩ T)
+            (hq' : S $₁ Subobject.arrow {X = A.left ᵒᵖ₀} (project_quotient P') ᵘⁿᵒᵖ₁ ≫ q' ≡ hom A)
+            → lift_quotient (project_quotient P') (in_eq hq') ≡ P')
+          ⦃mp = λ a. mere λ u v i q' hq'.
+            is_set (Subobject (CostructuredArrowᶜ S T ᵒᵖᶜ) (A ᵒᵖ₀)) ⦃c = Subobject.coded⦄ _ _
+              (u q' hq') (v q' hq') i⦄
+          (λ B f i q' hq'.
+            let instance i' = i in
+            let instance e1 = unop_epi_of_mono f in
+            let instance e2 = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
+            let instance e3 =
+              unop_epi_of_mono (Subobject.arrow (project_quotient (Subobject.mk f))) in
+            let m =
+              hom_mk (Subobject.arrow {X = A.left ᵒᵖ₀} (project_quotient (Subobject.mk f)) ᵘⁿᵒᵖ₁)
+                (in_eq hq') in
+            let instance e4 =
+              epi_hom_mk {A = A} {B = mk q'}
+                (Subobject.arrow {X = A.left ᵒᵖ₀} (project_quotient (Subobject.mk f)) ᵘⁿᵒᵖ₁)
+                (enc hq') in
+            let instance e5 = Functor.map_epi S (Hom.left (f ᵘⁿᵒᵖ₁)) in
+            Subobject.mk-eq-mk_of_comm (m ᵒᵖ₁) f
+              (Iso.op (
+                iso_mk (Iso.unop (Subobject.underlying_iso (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁))) (
+                  in_eq (
+                    (cancel_Epi (S $₁ Hom.left (f ᵘⁿᵒᵖ₁))).0 (
+                      sym (Category.assoc _ _ _)
+                      ∙ ap (◌≫ q') (
+                          sym (Functor.map-comp S _ _)
+                          ∙ ap (S $₁◌) (unop_left_comp-underlying_iso-hom-unop f))
+                      ∙ hq'
+                      ∙ sym
+                          let g : (A ᵒᵖ₀).unop ⟶⟨ CostructuredArrowᶜ S T ⟩ B.unop = f ᵘⁿᵒᵖ₁ in
+                            CommaMorphism.w (⇓ g) ∙ Category.comp-id _)))))
+              (Injective.unfold Quiver.Hom-unop_inj _ _
+                ((hom-eq_iff _ _).1 (unop_left_comp-underlying_iso-hom-unop f))))
+          P q (out_eq hq)
+
+    -- Technical lemma for `CostructuredArrow.quotient_equiv`.
+    pub unop_left_comp-of_mk_le_mk-unop :
+        {S : 𝒞 ⥤ 𝒟} {T : D} {A : CostructuredArrow S T} {P Q : (CostructuredArrow S T) ᵒᵖ}
+        {f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀}
+        {g : Q ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀} ⦃monof : Mono ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)⦄
+        ⦃monog : Mono ((Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁)⦄
+        (h : Subobject.mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ≤ Subobject.mk ((Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁))
+        → Hom.left (g ᵘⁿᵒᵖ₁)
+            ≫ (Subobject.of_mk_le_mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ((Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁) h) ᵘⁿᵒᵖ₁
+          ≡ Hom.left (f ᵘⁿᵒᵖ₁)
+    unop_left_comp-of_mk_le_mk-unop {g} h =
+        rw (← unop-comp {g = (Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁}) (simp Subobject.of_mk_le_mk-comp)
+
+    pub quotient_equiv-lift_quotient_w :
+        {S : 𝒞 ⥤ 𝒟} {T : D} (A : CostructuredArrow S T)
+        (P : Subtype λ (P : Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀)).
+          ∃ᵖ λ (q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ) {X = A.left ᵒᵖ₀}).obj P).unop ⟶⟨ 𝒟 ⟩ T).
+            S $₁ (Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁ ≫ q ≡ᵖ hom A)
+        → S $₁ (Subobject.arrow {X = A.left ᵒᵖ₀} P.0) ᵘⁿᵒᵖ₁ ≫ Exists.choose P.1 ≐ hom A
+    quotient_equiv-lift_quotient_w A P = Exists.choose_spec P.1
+
+    -- If `A : S.obj B ⟶ T` is a costructured arrow for `S : 𝒞 ⥤ 𝒟` and `T : D`, then we can
+    -- explicitly describe the quotients of `A` as the quotients `P` of `B` in `C` for which
+    -- `CostructuredArrow.hom A` factors through the image of `P` under `S`.
+    unfoldable pub quotient_equiv :
+        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
+        (A : CostructuredArrow S T)
+        → Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀)
+          ≃o Subtype λ (P : Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀)).
+            ∃ᵖ λ (q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj P).unop ⟶⟨ 𝒟 ⟩ T).
+              S $₁ (Subobject.arrow P) ᵘⁿᵒᵖ₁ ≫ q ≡ᵖ hom A
+    unfolding lift_quotient
+    quotient_equiv {S} {T} A = record {
+      to_equiv =
+          Equiv.mk
+            (λ P. (project_quotient {T = T} {A = A} P,
+              enc (project_quotient-factors {T = T} {A = A} P)))
+            (λ P. lift_quotient {A = A} P.0 (quotient_equiv-lift_quotient_w A P))
+            (in_all λ x. in_eq (
+              lift-project_quotient x (
+                quotient_equiv-lift_quotient_w A (project_quotient {T = T} {A = A} x,
+                  enc (project_quotient-factors {T = T} {A = A} x)))))
+            (in_all λ P.
+              let a = Subobject.arrow {X = A.left ᵒᵖ₀} P.0 in
+              let e = Exists.choose_spec P.1 in
+              let m =
+                hom_mk ⦃𝒟 = 𝒟⦄ {f = A}
+                  {f' = mk {Y = ((Subobject.underlying (𝒞 ᵒᵖᶜ) {X = A.left ᵒᵖ₀}).obj P.0).unop}
+                    (Exists.choose P.1)}
+                  (a ᵘⁿᵒᵖ₁) e in
+              in_eq (Subtype.ext (
+                project_quotient-mk {T = T} (m ᵒᵖ₁)
+                  ⦃monof = op_mono_of_epi m
+                    ⦃epif = epi_hom_mk {T = T} (a ᵘⁿᵒᵖ₁) (dec e) ⦃h = unop_epi_of_mono a⦄⦄⦄
+                ∙ Subobject.mk-arrow {X = A.left ᵒᵖ₀} P.0)));
+      map_rel_iff'' =
+          unfold CategoryStruct-comp project_quotient DFunLike.coe Quotient.lift_on' Quotient.mk
+            Subobject.lift in
+          λ a b.
+            let go : (a b : Subobject (CostructuredArrowᶜ S T ᵒᵖᶜ) (A ᵒᵖ₀))
+                → project_quotient a ≤ project_quotient b ↔ a ≤ b =
+              Subobject.ind₂ (λ a b. project_quotient a ≤ project_quotient b ↔ a ≤ b)
+                λ P Q f g hf hg.
+                  let instance m1 = hf in
+                  let instance m2 = hg in
+                  let instance e1 = unop_epi_of_mono f in
+                  let instance e2 = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
+                  let instance e3 = unop_epi_of_mono g in
+                  let instance e4 = epi_left_of_epi (g ᵘⁿᵒᵖ₁) in
+                  let fu : A ⟶⟨ CostructuredArrowᶜ S T ⟩ P.unop = f ᵘⁿᵒᵖ₁ in
+                  let gu : A ⟶⟨ CostructuredArrowᶜ S T ⟩ Q.unop = g ᵘⁿᵒᵖ₁ in
+                  (λ h.
+                      Subobject.mk-le-mk_of_comm
+                        ((hom_mk (Subobject.of_mk_le_mk _ _ h ᵘⁿᵒᵖ₁) (
+                          in_eq (
+                            (cancel_Epi (S $₁ Hom.left (g ᵘⁿᵒᵖ₁)) ⦃epif = Functor.map_epi S _⦄).0 (
+                              sym (Functor.map-comp_assoc S _ _ _)
+                              ∙ ap (λ x. S $₁ x ≫ hom P.unop)
+                                  (unop_left_comp-of_mk_le_mk-unop {f = f} {g = g} h)
+                              ∙ CommaMorphism.w (⇓ fu)
+                              ∙ Category.comp-id _
+                              ∙ sym (Category.comp-id _)
+                              ∙ sym (CommaMorphism.w (⇓ gu)))))) ᵒᵖ₁)
+                        (Injective.unfold Quiver.Hom-unop_inj _ _
+                          (hom_ext _ _ (unop_left_comp-of_mk_le_mk-unop {f = f} {g = g} h))),
+                    λ h.
+                      Subobject.mk-le-mk_of_comm (Hom.left (Subobject.of_mk_le_mk f g h ᵘⁿᵒᵖ₁) ᵒᵖ₁)
+                        (Injective.unfold Quiver.Hom-unop_inj _ _ (
+                          ap (λ x. Hom.left (x ᵘⁿᵒᵖ₁))
+                            (Subobject.of_mk_le_mk-comp ⦃monog = hg⦄ h)))) in
+            Iff.trans (Iff.symm (Subtype.coe-le-coe ⦃cα = Subobject.coded⦄)) (go a b);
+    }
+
+  -- If `C` is well-copowered and cocomplete and `S` preserves colimits, then
+  -- `CostructuredArrow S T` is well-copowered.
+  instance pub well_copowered_costructured_arrow {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+      ⦃wpC : WellPowered {ℓ₁, ℓ₂, ℓ₅} (𝒞 ᵒᵖᶜ)⦄ ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D}
+      ⦃pfcS : PreservesFiniteColimits S⦄
+      → WellPowered {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} ((CostructuredArrowᶜ S T) ᵒᵖᶜ)
+  well_copowered_costructured_arrow = WellPowered.mk λ X. Small.map (quotient_equiv X.unop).to_equiv
+
+pub from CostructuredArrow use
+    well_copowered_costructured_arrow as CostructuredArrow-well_copowered_costructured_arrow
 
 -- ── rulesets
-pub ruleset unmarked = (Subobject.Classifier-mono_truth, Subobject.Classifier.unique_hom_Ω₀)
-
-pub ruleset simps = (Subobject.Classifier.hom_refl, SubobjectRepresentableBy.iso-inv-hom_left_comp,
-    SubobjectRepresentableBy.iso-inv-hom_left_comp_assoc, SubobjectRepresentableBy.iso-inv_left_π,
-    Subobject.Classifier.χ-pullback-obj-mk-truth-arrow,
-    Subobject.Classifier.pullback-χ-obj-mk-truth, Subobject.Classifier.hom-comp-hom,
-    Subobject.Classifier.hom-comp-hom_assoc, Subobject.Classifier.unique_up_to_iso-inv,
-    Subobject.Classifier.χ-comp-hom, Subobject.Classifier.is_terminal_from-eq-χ₀,
-    Subobject.Classifier.truth-comp-hom, Subobject.Classifier.unique_up_to_iso-hom,
-    Subobject.Classifier.χ-comp-hom_assoc, Subobject.Classifier.truth-comp-hom_assoc,
-    SubobjectRepresentableBy.iso-inv_left_π_assoc)
+pub ruleset simps = (CostructuredArrow.unop_left_comp-underlying_iso-hom-unop,
+    StructuredArrow.project_subobject-mk, CostructuredArrow.project_quotient-mk)

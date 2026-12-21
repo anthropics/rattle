@@ -1,184 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tables that the reader of the specializer's code keeps.
+-- What the readers list as arguments, and take as scalars.
 
-from Prim.Native.Nat use max, ℕ, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Code.Entries use
-    GoesOn, HasEntries, HasVariables, HoldsExisting, KnowsTypes, entry_misfits, known_misfits,
-    values_needed_by_entry, words_needed_by_entry
-from Rattle.flat.specs.Internal.Code.Forms use AreLasting, IsEmpty, Lasts, Remembers
-from Rattle.flat.specs.Internal.Code.Reading use missing, value_at
-from Rattle.flat.specs.Internal.Existing use StaysIndexed
+from Prim.Native.Nat use max, ℕ, ◌<◌, ◌≤◌
 from Rattle.flat.specs.Internal.Holding use
-    DatumExists, HomeExists, misfits, rooms_needed_by, values_needed_by, variables_needed_by,
-    words_needed_by
+    ArgumentsExist, CanPass, DatumExists, ScalarExists, WholeExists, argument_misfits, as_scalar,
+    values_needed_by, values_needed_by_argument, words_needed_by, words_needed_by_argument
 from Rattle.flat.specs.Internal.Types use IsType
-from Rattle.flat.specs.Types.FromCodeReader use Reader
-from Rattle.flat.types use builder-Builder as Builder, data-Datum as Datum, from_code-Known as Known
-from RattleLists.Cases use by_test
-from RattleLists.Greatest use
-    found_is_within, greatest, greatest-push, greatest-replicate, greatest-set, nothing_is_needed,
-    within_if_each
-from native.Bool use ltb
-from native.List use
-    get_elem?, get_elem?-eq-get_or, get_or, get_or-eq_default, length, replicate, set
+from Rattle.flat.types use
+    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type
+from Rattle.x64_backend.types use signature-Passing as Passing
+from RattleLists.Greatest use greatest, greatest-push, greatest-set, nothing_is_needed
+from native.List use length, set
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some
 from std.Path use refl, ◌≡◌
 
--- What a look-up gives needs no more than the items or the default do.
-or_needs_no_more : {A : Type 0} (size : A → ℕ) (items : List A) (index : ℕ) (other : A)
-    → size (get_or items index other) ≤ max (greatest size items) (size other)
-or_needs_no_more size items index other =
-    by_test (ltb index (length items))
-      (λ inside. omega only (
-        found_is_within size items index _
-          (get_elem?-eq-get_or items other {n = index} (grind_qf only inside))))
-      λ past. rw (get_or-eq_default items other {n = index} (grind_qf only past)) (omega only)
+pub has_no_arguments : (l : Lowerer) → l.arguments ≡ [] → ArgumentsExist l
+has_no_arguments _ none = rw none (
+    omega only (nothing_is_needed values_needed_by_argument,
+      nothing_is_needed words_needed_by_argument, nothing_is_needed argument_misfits))
 
--- ## Values
+mod _ (old : List (Datum × Passing)) (it : Datum) (way : Passing) where
+  abbrev HasOneMore : List (Datum × Passing) → Type 0
+  HasOneMore new =
+      (greatest values_needed_by_argument new
+        ≤ max (greatest values_needed_by_argument old) (values_needed_by it))
+      × (greatest words_needed_by_argument new
+          ≤ max (greatest words_needed_by_argument old) (words_needed_by it))
+      × (greatest argument_misfits new ≤ greatest argument_misfits old)
 
-pub has_entry : (r : Reader) (position : ℕ)
-    → HasEntries r
-    → ¬ ((value_at r position).ty.size ≡ 2 ^ 32 - 1)
-    → DatumExists r.l (value_at r position)
-has_entry r position has made =
-    ((grind_qf only
-          (has.0, made, or_needs_no_more values_needed_by_entry r.own.values position missing),
-        grind_qf only
-          (has.1, made, or_needs_no_more words_needed_by_entry r.own.values position missing)),
-      grind_qf only (has.2, made, or_needs_no_more entry_misfits r.own.values position missing))
+  mod _ (is_type : IsType it.ty) (can_go : CanPass way it.ty) where
+    fits : argument_misfits (it, way) ≡ 0
+    fits = rw (is_type, can_go) refl
 
-pub has_no_entries :
-    (r : Reader) (count : ℕ) → r.own.values ≡ replicate count missing → HasEntries r
-has_no_entries _ count same = rw same (
-    omega only (greatest-replicate values_needed_by_entry count missing,
-      greatest-replicate words_needed_by_entry count missing,
-      greatest-replicate entry_misfits count missing))
+    pub argument_pushed :
+        {new : List (Datum × Passing)} → new ≡ old ++ [ (it, way) ] → HasOneMore new
+    argument_pushed same = rw same (
+        omega only (fits, greatest-push values_needed_by_argument old (it, way),
+          greatest-push words_needed_by_argument old (it, way),
+          greatest-push argument_misfits old (it, way)))
 
-mod _ (old : List Datum) (position : ℕ) (it : Datum) {new : List Datum}
-    (same : new ≡ set old position it) where
-  pub entry_put :
-      IsType it.ty
-      → (greatest values_needed_by_entry new
-          ≤ max (greatest values_needed_by_entry old) (values_needed_by it))
-        × (greatest words_needed_by_entry new
-            ≤ max (greatest words_needed_by_entry old) (words_needed_by it))
-        × (greatest entry_misfits new ≤ greatest entry_misfits old)
-  entry_put is_type = rw same (grind_qf only (greatest-set values_needed_by_entry old position it),
-      grind_qf only (greatest-set words_needed_by_entry old position it),
-      grind_qf only (is_type, greatest-set entry_misfits old position it))
+    pub argument_put :
+        (index : ℕ) {new : List (Datum × Passing)} → new ≡ set old index (it, way) → HasOneMore new
+    argument_put index same = rw same (
+        omega only (fits, greatest-set values_needed_by_argument old index (it, way),
+          greatest-set words_needed_by_argument old index (it, way),
+          greatest-set argument_misfits old index (it, way)))
 
-  pub label_put :
-      it.ty.size ≡ 2 ^ 32 - 1
-      → (greatest values_needed_by_entry new ≤ greatest values_needed_by_entry old)
-        × (greatest words_needed_by_entry new ≤ greatest words_needed_by_entry old)
-        × (greatest entry_misfits new ≤ greatest entry_misfits old)
-  label_put is_missing =
-      rw same (grind_qf only (is_missing, greatest-set values_needed_by_entry old position it),
-        grind_qf only (is_missing, greatest-set words_needed_by_entry old position it),
-        grind_qf only (is_missing, greatest-set entry_misfits old position it))
+pub is_held_as_scalar : (l : Lowerer) (it : Datum) → DatumExists l it → DatumExists l (as_scalar it)
+is_held_as_scalar l it has =
+    (elim it.ty.form
+        as (λ form.
+          let own = record it { ty.form = form } in
+          DatumExists l own → DatumExists l (as_scalar own)) [
+            | Form.Words ↦ λ _. (omega only, refl)
+            | Form.Memory ↦ λ _. (omega only, refl)
+            | _ ↦ λ same. same
+          ])
+      has
 
--- ## While the builder grows
+pub is_scalar_at : (l : Lowerer) (ty : Written-Type) (value : ℕ)
+    → IsType ty × (value < length l.b.ops)
+    → DatumExists l (as_scalar (record { ty = ty; at = value }))
+is_scalar_at l ty value =
+    elim ty.form
+      as (λ form.
+        let own = record ty { form = form } in
+        IsType own × (value < length l.b.ops)
+        → DatumExists l (as_scalar (record { ty = own; at = value }))) [
+          | Form.Words ↦ λ _. (omega only, refl)
+          | Form.Memory ↦ λ _. (omega only, refl)
+          | _ ↦ λ (is_type, exists). ((exists, omega only), is_type)
+        ]
 
-pub indexed_then : (first middle last : Builder)
-    → StaysIndexed first middle
-    → StaysIndexed middle last
-    → StaysIndexed first last
-indexed_then _ _ _ (_, sooner) (indexed, later) = (indexed, omega only (sooner, later))
+pub is_whole : (l : Lowerer) (it : Datum) → DatumExists l it → WholeExists l it
+is_whole l it has =
+    (elim it.ty.form
+        as (λ form.
+          let own = record it { ty.form = form } in DatumExists l own → WholeExists l own) [
+            | Form.Words ↦ λ (parts, is_type). (parts, grind_qf only is_type)
+            | _ ↦ λ (parts, _). (parts, omega only)
+          ])
+      has
 
-mod _ (r : Reader) (b : Builder) (values : List Datum) where
-  pub still_holds :
-      HoldsExisting r
-      → StaysIndexed r.l.b b
-      → (greatest values_needed_by_entry values ≤ greatest values_needed_by_entry r.own.values)
-        × (greatest words_needed_by_entry values ≤ greatest words_needed_by_entry r.own.values)
-        × (greatest entry_misfits values ≤ greatest entry_misfits r.own.values)
-      → HoldsExisting (record r { l.b = b; own.values = values })
-  still_holds ((_, listed), arguments, (entries, variables, types, rooms)) (indexed, more) fewer =
-      ((indexed, omega only (listed, more)), omega only (arguments, more),
-        (omega only (entries, more, fewer), omega only (variables, more), types,
-        omega only (rooms, more)))
-
-pub goes_on_around :
-    (r : Reader) (b : Builder) (values : List Datum) (middle : Reader) (last : Builder)
-    → StaysIndexed r.l.b b
-    → GoesOn (record r { l.b = b; own.values = values }) middle
-    → StaysIndexed middle.l.b last
-    → GoesOn r (record middle { l.b = last })
-goes_on_around r b _ middle last before (holds, (_, inside, words, rooms)) after =
-    let still = still_holds middle last middle.own.values holds after (omega only) in
-    (still, (still.0,
-      indexed_then r.l.b middle.l.b last (indexed_then r.l.b b middle.l.b before inside) after,
-      words, rooms))
-
--- ## Variables
-
-pub has_variable : (r : Reader) (number : ℕ) (it : Datum)
-    → HasVariables r
-    → get_elem? r.own.variables number ≡ some it
-    → HomeExists r.l it
-has_variable r number it has found =
-    (omega only (has.0, found_is_within rooms_needed_by r.own.variables number it found),
-      omega only (has.1, found_is_within variables_needed_by r.own.variables number it found),
-      grind_qf only (has.2, found_is_within misfits r.own.variables number it found))
-
-pub has_no_variables : (r : Reader) → r.own.variables ≡ [] → HasVariables r
-has_no_variables _ none = rw none (
-    omega only (nothing_is_needed rooms_needed_by, nothing_is_needed variables_needed_by,
-      nothing_is_needed misfits))
-
-pub variable_pushed : (old : List Datum) (it : Datum) {new : List Datum}
-    → new ≡ old ++ [ it ]
-    → IsType it.ty
-    → (greatest rooms_needed_by new ≤ max (greatest rooms_needed_by old) (rooms_needed_by it))
-      × (greatest variables_needed_by new
-          ≤ max (greatest variables_needed_by old) (variables_needed_by it))
-      × (greatest misfits new ≤ greatest misfits old)
-variable_pushed old it same is_type =
-    let fits : misfits it ≡ 0 = rw is_type refl in
-    rw same (
-      omega only (fits, greatest-push rooms_needed_by old it,
-        greatest-push variables_needed_by old it, greatest-push misfits old it))
-
--- ## Types
-
-empty_fits : (it : Known) → IsEmpty it → known_misfits it ≤ 0
-empty_fits _ (size, form) = rw (size, form) (omega only)
-
-lasting_fits : (term : ℕ) (it : Known) → Lasts term it → known_misfits it ≤ 0
-lasting_fits _ it (inl empty) = empty_fits it empty
-lasting_fits _ _ (inr (is_type, _, _, _)) = rw is_type (omega only)
-
-pub knows_lasting : (types : List Known) → AreLasting types → greatest known_misfits types ≡ 0
-knows_lasting types last = omega only (
-    within_if_each known_misfits types 0 λ term it found. lasting_fits term it (last term it found))
-
-pub is_known_type : (r : Reader) (term : ℕ) (it : Known)
-    → KnowsTypes r
-    → get_elem? r.own.types term ≡ some it
-    → IsType it.ty
-is_known_type r term it knows found =
-    grind_qf only (knows, found_is_within known_misfits r.own.types term it found)
-
-pub type_remembered : (old new : List Known) (term : ℕ) (it : Known)
-    → Remembers old new term it
-    → IsType it.ty
-    → greatest known_misfits new ≤ greatest known_misfits old
-type_remembered old new _ it remembers is_type =
-    let fits : known_misfits it ≡ 0 = rw is_type refl in
-    within_if_each known_misfits new _ λ other entry found. elim (remembers other entry found) [
-      | inl before ↦ found_is_within known_misfits old other entry before
-      | inr (inl empty) ↦ omega only (empty_fits entry empty)
-      | inr (inr (_, same)) ↦ rw (← same) (omega only fits)
-    ]
-
--- ## Steps
-
-pub goes_on_to : (first second third : Reader) {Rest : Type 0}
-    → GoesOn first second
-    → GoesOn second third × Rest
-    → GoesOn first third × Rest
-goes_on_to _ _ _ early (late, has) = (grind_qf only (early.1, late), has)
+pub scalar_exists : (l : Lowerer) (it : Datum) → ScalarExists l it → DatumExists l it
+scalar_exists l it has =
+    (elim it.ty.form
+        as (λ form.
+          let own = record it { ty.form = form } in ScalarExists l own → DatumExists l own) [
+            | Form.Words ↦ λ (_, never, _). absurd (cc only never)
+            | Form.Memory ↦ λ (_, never, _). absurd (cc only never)
+            | _ ↦ λ (early, _, is_type). (omega only early, is_type)
+          ])
+      has

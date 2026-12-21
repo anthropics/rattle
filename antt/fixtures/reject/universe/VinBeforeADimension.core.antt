@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Introductions are checked and eliminations inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not types"), and a `vin` is an
 -- introduction, though it carries its type's data (docs/kernel/universe.md, "Unstable formers as input"). What is
--- applied at a dimension is inferred. Under `the` it is accepted: accept/universe/VinUnderAnAscriptionIsEliminated.
+-- projected from is inferred. Under `the` it is accepted: accept/universe/VinUnderAnAscriptionIsEliminated.
 
-probe : (X B : Type 0) (a : X) (e : Equiv {0} (Path X a a) B) (p : Path X a a) (i : 𝕀) → X
-probe = λ X B a e p (i : 𝕀). (vin 0 (Path X a a) B e p (e.0 p)) @ i
+probe : (X B : Type 0) (e : Equiv {0} {x : X} B) (r : {x : X}) → X
+probe = λ X B e r. (vin 0 {x : X} B e r (e.0 r)).x

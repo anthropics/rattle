@@ -2,123 +2,134 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""verdicts.py ROOT LABEL [SET ...]: one row a group; counts by set.
-
-A group is a declaration at several spellings that convert: names gNAME-spelling in one folder's text, the
-spelling being what stands after the last '-'. A row: folder/gNAME, then ALL, NONE kind/kind, or TWO spelling=verdict ...
-Rows go to ROOT/verdicts-SET-LABEL.txt; the printed line of a set is: n (declarations), groups, all, none, two, and lost (folders with no usable report).
-The old kit's 'two' is this 'two' (a group with more than one status). A report is LOST if it is missing, does not parse, or holds no declarations or a stop,
-unless known-empty.txt names the folder: those texts (mutated fixtures, one generated folder) are refused whole by trunk too, and stand there by name.
-"""
-
+# cmp2.py OUT LABEL_A LABEL_B : what moves in LAW 2's score between two ways of running antt over one set (sort.py has run for both).
+# By family: the base's verdict; the sorts of its failures, verdict and term; AND how many instances were admitted, void, asked and not asked: a question that is lost is a move, not a cure.
+# It names the two ways (run.py wrote them down), refuses to compare over texts that differ, and warns where the two ways are one. Since refusing a base lowers a score, the scores are also given ON THE BASES THAT BOTH ADMIT.
 import collections
-import json
-import os
 import sys
 
-
-def known_empty():
-    f = os.path.join(sys.argv[1], "known-empty.txt")
-    return set(open(f).read().split()) if os.path.exists(f) else set()
-
-
-def read_report(f):
-    """The report at f, or None if it is missing, does not parse, or holds no declarations, or stopped."""
-    try:
-        j = json.load(open(f))
-    except Exception:
-        return None
-    return j if j.get("declarations") and not j.get("stopped") else None
-
-
-def load(root, s, label):
-    """{folder/name: (status, kind, message)} and the list of folders lost."""
-    res, bad = {}, []
-    R = os.path.join(root, s)
-    ke = known_empty()
-    for d in sorted(os.listdir(R)):
-        f = os.path.join(R, d, label + ".json")
-        if not os.path.isdir(os.path.join(R, d)):
-            continue
-        j = read_report(f)
-        if j is None:
-            if s + "/" + d not in ke or not os.path.exists(f):
-                bad.append(d)
-            continue
-        for x in j["declarations"]:
-            n = x["name"].split(".")[-1]
-            e = (x.get("errors") or [{}])[0]
-            res[d + "/" + n] = (
-                x["status"],
-                e.get("kind", ""),
-                (e.get("message") or e.get("text") or "")[:400],
-            )
-    return res, bad
-
-
-def groups(res):
-    """{folder/gNAME: [folder/gNAME-spelling, ...]}, groups of two or more, members in the report's order."""
-    G = collections.defaultdict(list)
-    for k in res:
-        n = k.split("/")[-1]
-        if "-" in n and n.startswith("g"):
-            G[k.rsplit("-", 1)[0]].append(k)
-    return {g: v for g, v in G.items() if len(v) > 1}
-
-
-def row(g, ks, res):
-    v = [(k.rsplit("-", 1)[1], res[k]) for k in ks]
-    st = set(x[1][0] for x in v)
-    if len(st) > 1:
-        return "TWO", " ".join(
-            "%s=%s" % (s, "ok" if r[0] == "admitted" else (r[1] or r[0])) for s, r in v
-        )
-    if st == {"admitted"}:
-        return "ALL", ""
-    return "NONE", "/".join(sorted(set(r[1] or r[0] for s, r in v)))
-
-
-if __name__ == "__main__":
-    try:
-        from .sets import SETS
-    except ImportError:  # run by its path
-        from sets import SETS
-
-    root, label = sys.argv[1:3]
-    sets = sys.argv[3:] or SETS
-    tot = collections.Counter()
-    for s in sets:
-        res, bad = load(root, s, label)
-        G = groups(res)
-        c = collections.Counter()
-        with open(os.path.join(root, "verdicts-%s-%s.txt" % (s, label)), "w") as o:
-            for g in sorted(G):
-                a, b = row(g, G[g], res)
-                c[a] += 1
-                o.write("%s %s %s\n" % (g, a, b))
+OUT, A, B = sys.argv[1:4]
+ld = lambda L: {
+    l.split("\t")[0]: l.rstrip("\n").split("\t")
+    for l in open("%s/fam-%s.tsv" % (OUT, L))
+}
+a, b = ld(A), ld(B)
+way = lambda L, k: open("%s/%s/way-%s.txt" % (OUT, k, L)).read().split("\n")
+bad = []
+for k in "ve":
+    x, y = way(A, k), way(B, k)
+    print("set %s: %s: %s | %s    %s: %s | %s" % (k, A, x[0], x[1], B, y[0], y[1]))
+    if x[2] != y[2]:
+        bad.append("THE TEXTS OF SET %s DIFFER between the two runs" % k)
+    if x[:2] == y[:2]:
+        print("   NOTE: the two ways are ONE (the same program, the same variables)")
+    elif x[0].split()[-1] == y[0].split()[-1]:
         print(
-            "%-6s n %6d groups %5d all %5d none %5d two %4d lost %d"
-            % (s, len(res), len(G), c["ALL"], c["NONE"], c["TWO"], len(bad))
+            "   (one program, two settings. A variable that the program does not read also gives NOTHING MOVES: hold the switch to a run that is known to differ)"
         )
-        tot.update(
-            {
-                "n": len(res),
-                "groups": len(G),
-                "all": c["ALL"],
-                "none": c["NONE"],
-                "two": c["TWO"],
-                "lost": len(bad),
-            }
+for L in (A, B):
+    v, e = open("%s/lost-%s.txt" % (OUT, L)).read().split()
+    if v != "0" or e != "0":
+        bad.append(
+            "%s LOST %s files of set v and %s of set e (no report, or an empty one)"
+            % (L, v, e)
         )
-    print(
-        "%-6s n %6d groups %5d all %5d none %5d two %4d lost %d"
-        % (
-            "SUM",
-            tot["n"],
-            tot["groups"],
-            tot["all"],
-            tot["none"],
-            tot["two"],
-            tot["lost"],
+c = collections.Counter()
+g = collections.defaultdict(collections.Counter)
+adm = lambda r: r[3] == "admitted"
+for k in a:
+    x, y = a[k], b[k]
+
+    def n(w):
+        c[w] += 1
+        g[(x[1], x[2])][w] += 1  # noqa: B023
+
+    if x[3:] == y[3:]:
+        n("the same")
+        continue
+    if adm(x) and not adm(y):
+        n("base LOST")
+    elif adm(y) and not adm(x):
+        n("base GAINED")
+    elif x[3] != y[3]:
+        n("base refused otherwise")
+    if adm(x) and adm(y):
+        for col, nm in ((4, "verdict"), (5, "term")):
+            for s in ("BUG", "X14", "K3", "NOLAW", "BODY", "BIDIR"):
+                p, q = s in x[col], s in y[col]
+                if p and not q:
+                    n(
+                        "%s %s %s"
+                        % (
+                            nm,
+                            s,
+                            "CURED"
+                            if x[8:10] == y[8:10] or nm == "verdict"
+                            else "GONE, BUT FEWER TERMS WERE ASKED",
+                        )
+                    )
+                if q and not p:
+                    n("%s %s NEW" % (nm, s))
+        for col, nm in (
+            (6, "instances admitted"),
+            (7, "void"),
+            (8, "terms asked"),
+            (9, "terms not asked"),
+        ):
+            if x[col] != y[col]:
+                n("%s: %s" % (nm, "more" if int(y[col]) > int(x[col]) else "FEWER"))
+fa = set(open("%s/fails-%s.tsv" % (OUT, A)))
+fb = set(open("%s/fails-%s.tsv" % (OUT, B)))
+print(
+    "LAW 2, %s: %s against %s: families %d; the same in every column %d"
+    % (OUT, A, B, len(a), c["the same"])
+)
+for k, v in sorted(c.items()):
+    if k != "the same":
+        print(
+            "   %-34s %6d   %s"
+            % (
+                k,
+                v,
+                ", ".join(
+                    "%s/%s %d" % (*kk, vv[k]) for kk, vv in sorted(g.items()) if vv[k]
+                ),
+            )
         )
+S = lambda d, col: sum(int(r[col]) for r in d.values())
+print(
+    "sums: instances admitted %d and %d; void %d and %d; terms asked %d and %d; not asked %d and %d"
+    % (S(a, 6), S(b, 6), S(a, 7), S(b, 7), S(a, 8), S(b, 8), S(a, 9), S(b, 9))
+)
+print(
+    "failures (rows): %d and %d; only in %s %d; only in %s %d"
+    % (len(fa), len(fb), A, len(fa - fb), B, len(fb - fa))
+)
+both = [k for k in a if adm(a[k]) and adm(b[k])]
+bug = lambda d: sum(1 for k in both if "BUG" in d[k][4] or "BUG" in d[k][5])
+print(
+    "bases: %s admits %d, %s %d, both %d. ON THE BASES THAT BOTH ADMIT, families with a BUG: %s %d, %s %d"
+    % (
+        A,
+        sum(adm(r) for r in a.values()),
+        B,
+        sum(adm(r) for r in b.values()),
+        len(both),
+        A,
+        bug(a),
+        B,
+        bug(b),
     )
+)
+for m in bad:
+    print("NOT TO BE TRUSTED: " + m)
+print(
+    "VERDICT: "
+    + (
+        "NOT TO BE TRUSTED"
+        if bad
+        else "NOTHING MOVES"
+        if c["the same"] == len(a) and fa == fb
+        else "MOVES"
+    )
+)

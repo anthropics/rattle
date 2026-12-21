@@ -2,36 +2,43 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
+mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Rattle.ghosts.crate.given use
-    after_a_join-given, at_most-given, count-keep_count-ghosts-given,
-    in_a_closure-closure-1-Fn-call-given, keep_twice-given, small-given
-from Prim.Native.Nat use ◌+◌
-from native.List use length
+from Rattle.ghosts.crate.needs use
+    at_most-needs, count-keep_count-ghosts-settled-goal, in_a_closure-closure-1-Fn-call-needs,
+    in_a_closure-needs, keep-needs, keep_twice-needs, small-needs
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from native.List use length-map
 
-abbrev pub keep_twice {𝓁} : (ghosts : _) → keep_twice-given {𝓁} ghosts
-keep_twice ghosts = record {
-  keep-once-ghosts = λ _. record { limit = ghosts.limit };
-  keep-ghosts = λ _. record { limit = ghosts.limit + 1 };
+pub keep {𝓁} : (ghosts : _) → keep-needs {𝓁} ghosts
+keep _ = record { returns = λ known. known.requires }
+
+pub keep_twice {𝓁} : (ghosts : _) → keep_twice-needs {𝓁} ghosts
+keep_twice _ = record {
+  keep-once-requires = λ known. known.requires;
+  keep-requires = λ known. omega only known.keep-once.ensures.value;
+  returns = λ known. known.keep.ensures.value;
 }
 
-abbrev pub small {𝓁} : small-given {𝓁}
-small = record { keep_twice-ghosts = record { limit = 4 } }
+pub small {𝓁} : small-needs {𝓁}
+small = record { keep_twice-requires = λ _. omega; returns = λ known. known.keep_twice.ensures.value }
 
-abbrev pub at_most {𝓁} : at_most-given {𝓁}
-at_most = record { keep-ghosts = λ args. record { limit = args.value + 1 } }
+pub at_most {𝓁} : at_most-needs {𝓁}
+at_most = record { keep-requires = λ _. omega; returns = λ known. known.keep.ensures.value }
 
-abbrev pub count-keep_count-ghosts {𝓁} : (g : _) → count-keep_count-ghosts-given {𝓁} g
-count-keep_count-ghosts _ args = record { wanted = length args.items.now }
+pub count-keep_count-ghosts-settled {𝓁} : count-keep_count-ghosts-settled-goal {𝓁}
+count-keep_count-ghosts-settled _ _ _ _ _ = grind length-map
 
-abbrev pub in_a_closure-closure-1-Fn-call {𝓁} :
+pub in_a_closure {𝓁} : (ghosts : _) → in_a_closure-needs {𝓁} ghosts
+in_a_closure _ = record {
+  kept-requires = λ known. record { lower = known.requires };
+  returns = λ known. known.kept.ensures.value.lower;
+}
+
+pub in_a_closure-closure-1-Fn-call {𝓁} :
     (generics : _)
-    → in_a_closure-closure-1-Fn-call-given {𝓁} generics
-in_a_closure-closure-1-Fn-call generics = record { keep-ghosts = λ _. generics.outer-ghosts.lower }
-
-abbrev pub after_a_join {𝓁} : after_a_join-given {𝓁}
-after_a_join = record {
-  Brand-Key = λ args. record { key = args.value; is-large = tt };
-  keep-ghosts = λ args. record { limit = args.value + 1 };
+    → in_a_closure-closure-1-Fn-call-needs {𝓁} generics
+in_a_closure-closure-1-Fn-call _ = record {
+  keep-requires = λ known. known.requires.lower;
+  returns = λ known. record { lower = known.keep.ensures.value };
 }

@@ -3,13 +3,9 @@
 
 //= valid
 
-trait N {}
-trait A {
-    fn f(&self)
-    where
-        Self: N,
-    {
-    }
+mod a { pub trait T {} }
+mod b {
+    pub struct S;
+    impl crate::a::T for Box<S> {}
 }
-impl A for u8 {}
 fn main() -> u8 { 0 }

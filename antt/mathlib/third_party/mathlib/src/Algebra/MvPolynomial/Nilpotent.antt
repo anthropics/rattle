@@ -1,320 +1,407 @@
--- Copyright (c) 2025 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Bolton Bailey. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Antoine Chambert-Loir, Bolton Bailey
 -- Modified by Anthropic, 2026-12-13
 --
--- # Nilpotents and units in multivariate polynomial rings
+-- # Multivariate polynomials over integral domains
 --
--- We prove that
--- - `MvPolynomial.IsNilpotent-iff`:
---   A multivariate polynomial is nilpotent iff all its coefficients are.
--- - `MvPolynomial.IsUnit-iff`:
---   A multivariate polynomial is invertible iff its constant term is invertible
---   and its other coefficients are nilpotent.
+-- This file proves results about multivariate polynomials
+-- that hold when the coefficient (semi)ring has no zero divisors.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Group.Commute.Defs.Commute
-from mathlib.Algebra.Group.Units.Hom use IsLocalHom
-use mathlib.Algebra.Group.Units.Hom.IsLocalHom
-use mathlib.Algebra.Group.Units.Hom.IsUnit
-use mathlib.Algebra.GroupWithZero.Basic.IsReduced
-use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-mul_hom_class, AlgHom-mul_hom_class
+from mathlib.Algebra.Divisibility.Hom use map-dvd
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
+from mathlib.Algebra.Group.Units.Basic use Units-unique
+use mathlib.Algebra.Group.Units.Basic.Units
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use non_zero_divisors, non_zero_divisors_left, ◌⁰
 from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
 from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_ring, AddMonoidAlgebra-has_mul,
-    AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-non_unital_comm_ring,
-    AddMonoidAlgebra-ring, AddMonoidAlgebra-semiring
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
+    AddMonoidAlgebra-add_monoid, AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_semiring,
+    AddMonoidAlgebra-has_mul, AddMonoidAlgebra-non_assoc_semiring,
+    AddMonoidAlgebra-non_unital_comm_ring, AddMonoidAlgebra-non_unital_semiring,
+    AddMonoidAlgebra-semiring, AddMonoidAlgebra-unique
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+from mathlib.Algebra.MonoidAlgebra.Module use AddMonoidAlgebra-distrib_mul_action
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial, MvPolynomial-no_zero_divisors
 from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Basic.NoZeroDivisors
 from mathlib.Base.Codes use Bool-coded, V⁰-coded
 from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Notation use
     Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
 from mathlib.Base.Rat.Fraction use Frac-coded
 from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Base.Solve use Below-encodes, Below-mere
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.Option.Basic use Option-decidable_eq
-from mathlib.Data.Finsupp.Basic use Finsupp-unique_of_left
-use mathlib.Data.Option.Basic.Option
-from mathlib.Logic.Embedding.Basic use Function-can_lift_forall_embedding_coe_injective
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Function.Basic.Function
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.List.Basic.List
+from mathlib.Data.Finsupp.Order use Finsupp-is_bot_zero_class
+from mathlib.Data.Multiset.AddSub use Multiset-has_add
+use mathlib.Data.Set.Defs.Set
+from mathlib.Order.Preorder.Finsupp use Finsupp-has_le, Finsupp-preorder
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_comm_semigroup,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-coded, AlgEquiv-fun_like,
-    AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, AlgHom-coded, AlgHom-fun_like,
-    AlgHom-ring_hom_class, Algebra-id, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, Finsupp-add_comm_monoid,
-    Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add, IsNilpotent, IsReduced,
-    IsReduced-encodes, IsUnit, Monoid-to_npow, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHomClass-to_monoid_hom_class,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-add_comm_monoid,
-    Nat-add_monoid, Nat-mul_zero_class, NegZeroClass-to_zero,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidHom-add_monoid_hom_class,
+    AddMonoidHom-coded, AddMonoidHom-fun_like, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one, AddZero-to_zero,
+    AddZeroClass-to_add_zero, AlgEquiv-coded, AlgEquiv-equiv_like, AlgEquiv-fun_like,
+    AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, AlgHom-coded, AlgHom-fun_like, Algebra-id,
+    Algebra-to_module, Algebra-to_smul, CommMonoid-to_monoid, CommMonoidWithZero-to_comm_monoid,
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, Finsupp-add_comm_monoid,
+    Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add, IsUnit,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Module-to_distrib_mul_action,
+    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHomClass-to_zero_hom_class, MulOne-to_one,
+    MulOneClass-to_mul_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
+    Nat-add_comm_monoid, Nat-add_monoid, Nat-has_add, Nat-has_le, Nat-has_mul,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class, NoZeroDivisors,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Polynomial-coded, Polynomial-has_zero,
-    Polynomial-semiring, Ring-to_add_comm_group, Ring-to_add_group_with_one, RingEquiv-coded,
-    RingEquiv-equiv_like, RingEquiv-ring_equiv_class, RingEquivClass-to_ring_hom_class,
-    RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    algebra_map, distrib_of_semiring, mul_zero_class_of_semiring, sub-add_cancel, sub-zero, sub_self
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalRingHomClass-to_mul_hom_class,
+    NonUnitalSemiring-to_semigroup_with_zero, Polynomial-coded, Polynomial-has_mul,
+    Polynomial-has_zero, Polynomial-semiring, Ring-to_add_group_with_one, RingHom-coded,
+    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    Submonoid-set_like, Units-coded, Zero-nonempty, distrib_of_semiring, dvd_refl, map-add, map-mul,
+    mul-eq-zero, mul-one, mul-zero, mul_comm, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, one-ne-zero', one-smul, semigroup_dvd, zero-add, zero-le, ∏∈, ∑∈
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Option, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, Subtype, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, ap, ap₂, by_em, fun_ext⁻, in_eq, logic, none, obtain,
-    obtain₃, out_eq, refl, subst, suppose_not, sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere,
-    Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∃, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes,
-    ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, -◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ⟦◌⟧
+    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
+    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
+    One-coded, Option, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, Subtype, U-coded,
+    Unit-encodes, Unit-mere, VAdd-coded, Zero-coded, ap, by_em, dec, enc, in_all, in_eq, insert,
+    logic, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, refl, sym, ×_encodes, ×_mere, Π_coded,
+    Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∀ᵖ, ∃, ∃_congr, ∃_encodes,
+    ∃₂, ∥∥₁_mere, ∨_encodes, ∨_imp, ∨_self, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌+◌,
+    ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Embedding-coded, Embedding-fun_like-coe, Equiv-equiv_like-coe,
-    EquivLike-to_fun_like, Fin-coded, Fin-fintype, Finite, Finite-of_fintype, Finsupp-coded,
-    Finsupp-decidable_eq, Finsupp-fun_like-coe, Finsupp-has_zero, Finsupp-subsingleton,
-    Nat-decidable_eq, Option-coded, PEmpty-coded, PEmpty-is_empty, Set-has_membership,
-    Subtype-coded, Unique-inhabited, and_congr_right, classical_eq, ite-eq_left_iff,
-    ite-eq_right_iff, not_forall, ◌→₀◌
+    DistribLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_embedding_like, Finset,
+    Finset-has_insert, Finset-set_like, Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero,
+    Lattice-to_semilattice_inf, Nat-partial_order, Nat-preorder, Option-coded,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
+    SetLike-has_membership, Subtype-coded, Unique-subsingleton, classical_eq,
+    distrib_lattice_of_linear_order, eq_iff_true_of_Subsingleton, exists_comm, exists_const,
+    le_antisymm, le_of_eq, le_refl, le_rfl, le_trans, ◌→₀◌
+use mathlib.RingTheory.MvPolynomial.MonomialOrder.MonomialOrder
+from mathlib.SetTheory.Cardinal.Order use exists_WellFoundedGt
+from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod AddMonoidAlgebra where
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff_equiv, single, single_zero_ring_hom
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
-      coeff_linear_equiv, lsingle
 mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use forall_congr_left, injective, symm
-  pub from mathlib.Logic.Equiv.Option.Equiv use option_subtype_ne, option_subtype_ne_apply
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.Logic.Equiv.Option.Equiv use option_subtype_ne
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      pow-eq-prod-const, prod-insert, sum-const, sum-insert, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
+  pub from mathlib.Data.Finset.Card.Finset use card-range
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insert
+  pub from mathlib.Data.Finset.Range.Finset use range
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 mod Finsupp where
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      equiv_map_domain, equiv_map_domain-eq-map_domain, equiv_map_domain_symm_apply, map_domain
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use coe-zero, emb_domain, ext_iff
-  pub from mathlib.Data.Finsupp.Option.Finsupp use some, some-emb_domain-some, some-update-none
-  pub from mathlib.Data.Finsupp.Single.Finsupp use coe-update, update
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
-  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use equiv_congr_left
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
-mod Fintype where
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-  pub from mathlib.Data.Fintype.Option.Fintype use induction_empty-Option
-mod IsNilpotent where
-  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use iff_eq-zero, zero
-  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use IsUnit-add_right_of_Commute
-  pub from mathlib.RingTheory.Nilpotent.Defs.IsNilpotent use map_iff
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq_of_ne, single-eq_same
+mod IsUnit where
+  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd, iff_dvd-one
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_eq-one
+mod Multiset where
+  pub from mathlib.Data.Multiset.AddSub.Multiset use count-add
+  pub from mathlib.Data.Multiset.Count.Multiset use ext'
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 pub mod MvPolynomial where
   pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      C·, coeff-C, coeff-zero-C, constant_coeff, constant_coeff-eq, ext_iff, mem-support_iff
-  pub from mathlib.Algebra.MvPolynomial.CommRing.MvPolynomial use coeff-sub
+      AlgHom-C, C-dvd_iff_dvd-coeff, C-eq-zero, C-mul-monomial, C·, algebra_map-eq, coeff-C-mul,
+      coeff-zero-C, coeff_add_monoid_hom-map-zero', ext, monomial·, smul-monomial
   pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
-      total_degree, total_degree-eq-zero_iff_eq-C
+      degree_of, degree_of-one, degree_of-zero, degree_of_def, degrees, total_degree,
+      total_degree-C, total_degree-eq-zero_iff_eq-C
+  pub from mathlib.Algebra.MvPolynomial.Division.MvPolynomial use dvd-monomial-mul_iff_exists
   pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
-      is_empty_ring_equiv, is_empty_ring_equiv-eq-coeff-zero, option_equiv_left,
-      option_equiv_left-coeff-some-coeff-none
-  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
-      coeff-rename-eq-zero, coeff-rename-map_domain, exists_Fin-rename, rename-Injective,
-      rename_equiv, rename_equiv_apply, rename_equiv_symm, rename·
-  pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial use total_degree-eq-zero_iff
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, monomial
+      degree_of-eq-nat_degree, option_equiv_left, option_equiv_left-C
+  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use rename, rename_equiv_apply, rename·
+  pub from mathlib.RingTheory.MvPolynomial.MonomialOrder.DegLex.MvPolynomial use
+      degree-deg_lex_degree
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero_of_le-zero, le-zero
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_left_cancel_iff, one-le_iff_ne-zero
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
-  pub from mathlib.RingTheory.Polynomial.Nilpotent.Polynomial use
-      IsNilpotent-iff, coeff-IsUnit-IsNilpotent_of_IsUnit
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      leading_coeff, leading_coeff-C, leading_coeff-eq-zero, nat_degree, nat_degree-C
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-mul
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use nat_degree-mul'
+mod Subsingleton where
+  pub from mathlib.Algebra.Notation.Defs.Subsingleton use eq-zero
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
+  pub from mathlib.Core.Core.Subsingleton use «elim»
 
 pub mod MvPolynomial where
-  IsNilpotent-iff_of_fintype {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃finσ : Finite σ⦄
-      {P : MvPolynomial σ R}
-      → IsNilpotent P ↔ ((i : σ →₀ ℕ) → IsNilpotent (⟦ P.coeff ⟧ i))
-  IsNilpotent-iff_of_fintype {σ} {R} {P} =
-      Fintype.induction_empty-Option
-        {P = λ α _.
-          let instance c = α.coded in
-          (Q : MvPolynomial α.carrier R)
-          → IsNilpotent Q ↔ ((i : α.carrier →₀ ℕ) → IsNilpotent (⟦ Q.coeff ⟧ i))}
-        (λ α β _ e h Q.
-          let instance ca = α.coded in
-          let instance cb = β.coded in
-          Iff.trans
-            (Iff.symm (IsNilpotent.map_iff
-                (rename-Injective ⟦ Equiv.symm e ⟧ (Equiv.injective (Equiv.symm e)))))
-            (Iff.trans (h _)
-              (λ g j.
-                  subst IsNilpotent
-                    (coeff-rename-map_domain ⟦ Equiv.symm e ⟧ (Equiv.injective (Equiv.symm e)) Q j)
-                    (g _),
-                λ g. (Equiv.forall_congr_left (Finsupp.equiv_congr_left e)).1 λ b.
-                  let k1 : ⟦ Equiv.symm (Finsupp.equiv_congr_left {M = ℕ} e) ⟧ b
-                      ≡ Finsupp.equiv_map_domain (Equiv.symm e) b =
-                    unfold DFunLike.coe Finsupp.equiv_congr_left in refl in
-                  let k : ⟦ Equiv.symm (Finsupp.equiv_congr_left {M = ℕ} e) ⟧ b
-                      ≡ Finsupp.map_domain ⟦ Equiv.symm e ⟧ b =
-                    k1 ∙ Finsupp.equiv_map_domain-eq-map_domain (Equiv.symm e) b in
-                  subst IsNilpotent
-                    (sym (
-                      ap (λ x. ⟦ (rename· ⟦ Equiv.symm e ⟧ Q).coeff ⟧ x) k
-                      ∙ coeff-rename-map_domain ⟦ Equiv.symm e ⟧ (Equiv.injective (Equiv.symm e)) Q
-                          b))
-                    (g b))))
-        (λ Q.
-          Iff.trans (Iff.symm (IsNilpotent.map_iff (RingEquiv.injective (is_empty_ring_equiv R _))))
-            (rw (is_empty_ring_equiv-eq-coeff-zero R)
-              (λ h i. let zz : i ≡ 𝟘 = Subsingleton.elim i 𝟘 in rw zz h, λ h. h 𝟘)))
-        (λ α _ H Q.
-          let instance ca = α.coded in
-          let instance d = classical_eq {α = Option α.carrier} in
-          let m : (n : ℕ) (i : α.carrier →₀ ℕ)
-              → ⟦ Q.coeff ⟧ (Finsupp.update (Finsupp.emb_domain Embedding.some i) none n)
-                ≡ ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left R α.carrier ⟧ Q) ⟧ n).coeff ⟧ i =
-            λ n i.
-              sym (
-                option_equiv_left-coeff-some-coeff-none R α.carrier
-                  (Finsupp.update (Finsupp.emb_domain Embedding.some i) none n) Q)
-              ∙ ap₂
-                  (λ a b.
-                    ⟦ (⟦ Polynomial.coeff (⟦ option_equiv_left R α.carrier ⟧ Q) ⟧ a).coeff ⟧ b)
-                  (ap (λ f. f none)
-                      (Finsupp.coe-update (Finsupp.emb_domain Embedding.some i) none n)
-                    ∙ Function.update_self none n ⟦ Finsupp.emb_domain Embedding.some i ⟧)
-                  (Finsupp.some-update-none (Finsupp.emb_domain Embedding.some i) n
-                    ∙ Finsupp.some-emb_domain-some i) in
-          Iff.trans
-            (Iff.symm (IsNilpotent.map_iff (AlgEquiv.injective (option_equiv_left R α.carrier))))
-            (Iff.trans Polynomial.IsNilpotent-iff
-              (λ h j.
-                  subst IsNilpotent (option_equiv_left-coeff-some-coeff-none R α.carrier j Q)
-                    ((H _).0 (h _) _),
-                λ h n. (H _).1 λ i. subst IsNilpotent (m n i) (h _))))
-        σ ⦃h_fintype = Fintype.of_finite σ⦄ P
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
+    mod _ ⦃nzdR : NoZeroDivisors R⦄ where
+      pub degree_of-mul-eq : {n : σ} {p q : MvPolynomial σ R} (hp : p ≢ 𝟘) (hq : q ≢ 𝟘)
+          → degree_of n (p * q) ≡ degree_of n p + degree_of n q
+      degree_of-mul-eq {n} {p} {q} hp hq =
+          rw (degree_of-eq-nat_degree ⦃dσ = classical_eq⦄ n,
+              degree_of-eq-nat_degree ⦃dσ = classical_eq⦄ n p,
+              degree_of-eq-nat_degree ⦃dσ = classical_eq⦄ n q)
+            (simp map-mul (Polynomial.nat_degree-mul (nz hp) (nz hq)))
+        where
+          nz : {r : MvPolynomial σ R}
+              → r ≢ 𝟘
+              → ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ n) ⟧
+                  (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ n) ⟧ r)
+                ≢ 𝟘
+          nz {r} h z = h (EmbeddingLike.map-eq-zero_iff.0 (EmbeddingLike.map-eq-zero_iff.0 (
+                rw
+                  (← rename_equiv_apply R
+                    (Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ n)) r)
+                  at z)))
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub IsNilpotent-iff :
-        {P : MvPolynomial σ R} → IsNilpotent P ↔ ((i : σ →₀ ℕ) → IsNilpotent (⟦ P.coeff ⟧ i))
-    IsNilpotent-iff {P} = obtain (exists_Fin-rename P) λ n h. obtain₃ h λ f hf Q e. rw e (
-        Iff.trans (IsNilpotent.map_iff (rename-Injective f hf)) (
-          Iff.trans IsNilpotent-iff_of_fintype
-            (λ H i.
-                by_em (∃ λ u'. Finsupp.map_domain f u' ≡ i)
-                  (λ k. obtain k λ u' hu. rw (← hu, coeff-rename-map_domain f hf Q u') (H u'))
-                  λ m.
-                    rw (coeff-rename-eq-zero f Q i λ u' k. absurd (m (∣ (u', k) ∣₁)))
-                      IsNilpotent.zero,
-              λ H i. rw (coeff-rename-map_domain f hf Q i) at (H (Finsupp.map_domain f i)))))
+      pub degree_of-prod-eq {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ {n : σ} (s : Finset ι) (f : ι → MvPolynomial σ R)
+          (h : (i : ι) → i ∈ s → f i ≢ 𝟘)
+          → degree_of n (∏∈ s f) ≡ ∑∈ s λ i. degree_of n (f i)
+      unfolding Finset.empty Finset.prod Finset.sum List.foldr Multiset.foldr Multiset.map
+          Multiset.prod Multiset.sum Multiset.zero
+      degree_of-prod-eq {ι} {n} s f h =
+          let instance iι = classical_eq {α = ι} in
+          or_elim (Subsingleton.or-Nontrivial (MvPolynomial σ R))
+            (λ hs.
+              rw (Subsingleton.eq-zero ⦃ssα = hs⦄ (∏∈ s f), degree_of-zero)
+                (sym (
+                  Finset.sum_congr {s₂ = s} refl (λ x _.
+                    ap (degree_of n) (Subsingleton.eq-zero ⦃ssα = hs⦄ (f x)) ∙ degree_of-zero n)
+                  ∙ Finset.sum-const-zero {s = s})))
+            λ nt. dec (
+              Finset.induction_on
+                {motive = λ s. El (
+                  ∀ᵖ (λ (i : ι). i ∈ᵖ s →ᵖ f i ≢ᵖ 𝟘)
+                  →ᵖ degree_of n (∏∈ s f) ≡ᵖ ∑∈ s λ i. degree_of n (f i))}
+                s (in_all λ _. in_eq (degree_of-one n))
+                (λ a t ha ih. in_all λ hh.
+                  let h' : (i : ι) → i ∈ insert a t → f i ≢ 𝟘 = dec hh in
+                  let hs : (i : ι) → i ∈ t → f i ≢ 𝟘 =
+                    λ i hi. h' i (Finset.mem-insert.1 (or_inr hi)) in
+                  in_eq (
+                    rw (Finset.prod-insert ha,
+                      degree_of-mul-eq (h' a (Finset.mem-insert.1 (or_inl refl)))
+                        ((Finset.prod-ne-zero_iff ⦃ntM₀ = nt⦄).1 hs),
+                      out_eq (ih ⬝ enc hs), Finset.sum-insert ha)))
+              ⬝ enc h)
 
-    instance pub is_reduced : ⦃redR : IsReduced R⦄ → IsReduced (MvPolynomial σ R)
-    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe
-    is_reduced =
-        (IsReduced.iff (MvPolynomial σ R)).1
-          λ x hx. ext_iff.1 λ m. IsNilpotent.iff_eq-zero.0 (IsNilpotent-iff.0 hx m)
+      pub degree_of-pow-eq : (i : σ) (p : MvPolynomial σ R) (n : ℕ) (hp : p ≢ 𝟘)
+          → degree_of i (p ^ n) ≡ n * degree_of i p
+      degree_of-pow-eq i p n hp = rw (Finset.pow-eq-prod-const p n,
+          degree_of-prod-eq (Finset.range n) (λ _. p) λ _ _. hp, Finset.sum-const,
+          Finset.card-range)
 
-  pub IsUnit-iff {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      {P : MvPolynomial σ R}
-      → IsUnit P ↔ IsUnit (⟦ P.coeff ⟧ 𝟘) × ((i : σ →₀ ℕ) → i ≢ 𝟘 → IsNilpotent (⟦ P.coeff ⟧ i))
-  unfolding Option.cases_on'
-  IsUnit-iff {σ} {R} {P} =
-      (λ H. (rw (constant_coeff-eq P) at (IsUnit.map {N = R} (constant_coeff {R = R} {σ = σ}) H),
-          λ n hn.
-            let instance d = classical_eq {α = σ} in
-            obtain (ex n hn) λ i hi. rw (coeff_eq n i) at (
-              (IsNilpotent-iff {R = R}).0
-                ((Polynomial.coeff-IsUnit-IsNilpotent_of_IsUnit (unit_q H i)).1 (⟦ n ⟧ i) hi)
-                (Finsupp.some
-                  (Finsupp.equiv_map_domain (Equiv.symm (Equiv.option_subtype_ne i)) n)))),
-        λ h. rw (sub-add_cancel P (C· (⟦ P.coeff ⟧ 𝟘))) at (
-          IsNilpotent.IsUnit-add_right_of_Commute (nil h.1) (IsUnit.map (C {R = R} {σ = σ}) h.0)
-            (Commute.all _ _)))
-    where
-      ex : (n : σ →₀ ℕ) → n ≢ 𝟘 → ∃ λ (i : σ). ¬ (⟦ n ⟧ i ≡ 0)
-      ex n hn =
-          not_forall.0 λ h. hn (Finsupp.ext_iff.1 λ a. h a ∙ sym (fun_ext⁻ Finsupp.coe-zero a))
+      pub degrees-mul-eq : {p q : MvPolynomial σ R} (hp : p ≢ 𝟘) (hq : q ≢ 𝟘)
+          → degrees (p * q) ≡ degrees p + degrees q
+      degrees-mul-eq hp hq =
+          let instance iσ = classical_eq {α = σ} in
+          Multiset.ext' λ _. rw Multiset.count-add (simp (← degree_of_def) (degree_of-mul-eq hp hq))
 
-      unit_q : ⦃d : DecidableEq σ⦄ (H : IsUnit P) (i : σ)
-          → IsUnit (
-              ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ i) ⟧
-                (⟦ AlgEquiv.symm (rename_equiv R (Equiv.option_subtype_ne i)) ⟧ P))
-      unit_q H i = IsUnit.map _ (IsUnit.map _ H)
+      pub total_degree-mul_of_IsDomain : {f g : MvPolynomial σ R} (hf : f ≢ 𝟘) (hg : g ≢ 𝟘)
+          → total_degree (f * g) ≡ total_degree f + total_degree g
+      total_degree-mul_of_IsDomain hf hg = obtain (exists_WellFoundedGt σ) λ w h.
+          simp (← degree-deg_lex_degree ⦃oσ = w⦄ ⦃wfgσ = h⦄, MonomialOrder.degree-mul hf hg,
+            map-add _, Nat.add_left_cancel_iff)
 
-      none_eq : ⦃d : DecidableEq σ⦄ (n : σ →₀ ℕ) (i : σ)
-          → ⟦ Finsupp.equiv_map_domain (Equiv.symm (Equiv.option_subtype_ne i)) n ⟧ none ≡ ⟦ n ⟧ i
-      none_eq n i =
-          Finsupp.equiv_map_domain_symm_apply _ n none
-          ∙ ap ⟦ n ⟧ (Equiv.option_subtype_ne_apply i none)
+      pub total_degree-le_of_dvd_of_IsDomain :
+          {f g : MvPolynomial σ R} (h : f ∣ g) (hg : g ≢ 𝟘) → total_degree f ≤ total_degree g
+      unfolding ◌∣ᵖ◌
+      total_degree-le_of_dvd_of_IsDomain {f} {g} h hg = obtain (out_ex h) λ r e.
+          let e' : g ≡ f * r = out_eq e in
+          rw (e',
+              total_degree-mul_of_IsDomain (λ z. hg (e' ∙ mul-eq-zero.1 (or_inl z)))
+                λ z. hg (e' ∙ mul-eq-zero.1 (or_inr z)))
+            (dec (omega nat_arith))
 
-      coeff_eq : ⦃d : DecidableEq σ⦄ (n : σ →₀ ℕ) (i : σ)
-          → ⟦ (⟦ Polynomial.coeff (
-                  ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ i) ⟧
-                    (⟦ AlgEquiv.symm (rename_equiv R (Equiv.option_subtype_ne i)) ⟧ P)) ⟧
-                (⟦ n ⟧ i)).coeff ⟧
-              (Finsupp.some (Finsupp.equiv_map_domain (Equiv.symm (Equiv.option_subtype_ne i)) n))
-            ≡ ⟦ P.coeff ⟧ n
-      coeff_eq n i = rw (← none_eq n i) (
-          option_equiv_left-coeff-some-coeff-none R _ _ _
-          ∙ rw (← Finsupp.equiv_map_domain-eq-map_domain (Equiv.symm (Equiv.option_subtype_ne i)) n,
-                ← rename_equiv_apply R (Equiv.symm (Equiv.option_subtype_ne i)) P,
-                ← rename_equiv_symm R (Equiv.option_subtype_ne i))
-              at
-              (coeff-rename-map_domain _ (Equiv.injective (Equiv.symm (Equiv.option_subtype_ne i)))
-                P n))
+      pub dvd-C_iff_exists :
+          {f : MvPolynomial σ R} {a : R} (ha : a ≢ 𝟘) → f ∣ C· a ↔ ∃ λ (b : R). b ∣ a × f ≡ C· b
+      dvd-C_iff_exists {f} {a} ha =
+          (λ hf.
+              let e : f ≡ ⟦ C {R = R} {σ = σ} ⟧ (⟦ f.coeff ⟧ 𝟘) = total_degree-eq-zero_iff_eq-C.0 (
+                Nat.eq-zero_of_le-zero (
+                  rw total_degree-C at
+                    (total_degree-le_of_dvd_of_IsDomain hf λ z. ha (C-eq-zero.0 z)))) in
+              ∣ (⟦ f.coeff ⟧ 𝟘,
+                (rw coeff-zero-C at (
+                  (C-dvd_iff_dvd-coeff (⟦ f.coeff ⟧ 𝟘) (⟦ C {R = R} {σ = σ} ⟧ a)).0 (rw e at hf) 𝟘),
+                e)) ∣₁,
+            λ hh. obtain hh λ b (hab, e). rw e (map-dvd C hab))
 
-      nil :
-          ((i : σ →₀ ℕ) → i ≢ 𝟘 → IsNilpotent (⟦ P.coeff ⟧ i))
-          → IsNilpotent (P - C· (⟦ P.coeff ⟧ 𝟘))
-      nil h₂ =
-          let instance d = classical_eq {α = σ} in
-          IsNilpotent-iff.1 λ i.
-            rw (coeff-sub σ i P _, coeff-C i _)
-              (by_em (𝟘 ≡ i)
-                (λ h.
-                  rw
-                    ((ite-eq_left_iff {p = 𝟘 ≡ᵖ i} {x = ⟦ P.coeff ⟧ 𝟘} {y = 𝟘}).1
-                        λ n. absurd (n (in_eq h)),
-                      ← h, sub_self {G = R})
-                    IsNilpotent.zero)
-                λ h.
-                  rw
-                    ((ite-eq_right_iff {p = 𝟘 ≡ᵖ i} {x = ⟦ P.coeff ⟧ 𝟘} {y = 𝟘}).1
-                        λ e. absurd (h (out_eq e)),
-                      sub-zero {G = R})
-                    (h₂ i λ e. h (sym e)))
+    pub degree_of-C-mul : {p : MvPolynomial σ R} (j : σ) (c : R) (hc : c ∈ R ⁰)
+        → degree_of j (C· c * p) ≡ degree_of j p
+    degree_of-C-mul {p} j c hc =
+        by_em (p ≡ 𝟘) (λ hp. rw (hp, mul-zero {M₀ = MvPolynomial σ R}) refl)
+          λ hp.
+            degree_of-eq-nat_degree ⦃dσ = classical_eq⦄ j (C· c * p)
+            ∙ ap Polynomial.nat_degree (
+                ap ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧ (
+                  map-mul
+                    (rename {R = R} ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧)
+                    (C· c) p)
+                ∙ map-mul (option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j)) _ _)
+            ∙ Polynomial.nat_degree-mul' (hlc hp)
+            ∙ ap
+                (◌+ Polynomial.nat_degree (
+                  ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧
+                    (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧ p)))
+                h0
+            ∙ zero-add _
+            ∙ sym (degree_of-eq-nat_degree ⦃dσ = classical_eq⦄ j p)
+      where
+        e1 : rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧ (C· c) ≡ C· c
+        e1 =
+            rw
+              (AlgHom-C
+                  (rename {R = R} ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧) c,
+                algebra_map-eq R (Option (Subtype λ (b : σ). b ≢ᵖ j)))
+              refl
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    instance pub is_local_hom_ring_hom_c : IsLocalHom R (MvPolynomial σ R) (C {R = R} {σ = σ})
-    is_local_hom_ring_hom_c = IsLocalHom.mk λ a h. rw (coeff-zero-C a) at (IsUnit-iff.0 h).0
+        h0 :
+            Polynomial.nat_degree (
+              ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧
+                (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧ (C· c)))
+            ≡ 0
+        h0 =
+            ap Polynomial.nat_degree (
+              ap ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧ e1
+              ∙ option_equiv_left-C R (Subtype λ (b : σ). b ≢ᵖ j) c)
+            ∙ Polynomial.nat_degree-C (C· c)
 
-    instance pub is_local_hom_ring_hom_algebra_map :
-        IsLocalHom R (MvPolynomial σ R) (algebra_map R (MvPolynomial σ R))
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single AddMonoidAlgebra.single_zero_ring_hom
-        DFunLike.coe Finsupp.lsingle Finsupp.single Finsupp.single_add_hom C monomial
-    is_local_hom_ring_hom_algebra_map = is_local_hom_ring_hom_c
+        hc' : (y : R) → c * y ≡ 𝟘 → y ≡ 𝟘
+        hc' y e =
+            unfold Set Set.inter SetLike.coe non_zero_divisors non_zero_divisors_left ◌∈ᵖ◌ in
+            out_eq (hc ⬝₀ ⬝ y ⬝ in_eq e)
 
-    pub IsUnit-iff_total_degree_of_IsReduced : ⦃redR : IsReduced R⦄ {P : MvPolynomial σ R}
-        → IsUnit P ↔ IsUnit (⟦ P.coeff ⟧ 𝟘) × total_degree P ≡ 0
-    unfolding DFunLike.coe
-    IsUnit-iff_total_degree_of_IsReduced {P} = Iff.trans IsUnit-iff (
-        and_congr_right λ _.
-          Iff.trans
-            (λ h m hm x.
-                by_em (m ≡ 𝟘) (λ e. ap (λ k. ⟦ k ⟧ x) e)
-                  λ n. absurd (mem-support_iff.0 hm (IsNilpotent.iff_eq-zero.0 (h m n))),
-              λ t i hi.
-                IsNilpotent.iff_eq-zero.1
-                  (suppose_not λ ne. hi (Finsupp.ext_iff.1 λ a. t i (mem-support_iff.1 ne) a)))
-            (Iff.symm (total_degree-eq-zero_iff σ P)))
+        hlc :
+            p ≢ 𝟘
+            → Polynomial.leading_coeff (
+                  ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧
+                    (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧ (C· c)))
+                * Polynomial.leading_coeff (
+                    ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧
+                      (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧ p))
+              ≢ 𝟘
+        hlc hp h =
+            let h' =
+              rw
+                (ap ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧ e1
+                    ∙ option_equiv_left-C R (Subtype λ (b : σ). b ≢ᵖ j) c,
+                  Polynomial.leading_coeff-C (C· {σ = Subtype λ (b : σ). b ≢ᵖ j} c))
+                at h in
+            let L0 : Polynomial.leading_coeff (
+                  ⟦ option_equiv_left R (Subtype λ (b : σ). b ≢ᵖ j) ⟧
+                    (rename· ⟦ Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j) ⟧ p))
+                ≡ 𝟘 =
+              ext _ 𝟘 λ m. rw (out_eq (coeff_add_monoid_hom-map-zero' {R = R} m)) (
+                hc' _
+                  (rw (← coeff-C-mul m c, h', out_eq (coeff_add_monoid_hom-map-zero' m)) refl)) in
+            hp (EmbeddingLike.map-eq-zero_iff.0 (EmbeddingLike.map-eq-zero_iff.0 (
+              rw
+                (← rename_equiv_apply R (Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ j))
+                  p)
+                at (Polynomial.leading_coeff-eq-zero.0 L0))))
 
-    pub IsUnit-iff_eq-C_of_IsReduced :
-        ⦃redR : IsReduced R⦄ {P : MvPolynomial σ R} → IsUnit P ↔ ∃ λ (r : R). IsUnit r × P ≡ C· r
-    IsUnit-iff_eq-C_of_IsReduced {P} = Iff.trans IsUnit-iff_total_degree_of_IsReduced (
-        simp total_degree-eq-zero_iff_eq-C (λ H. ∣ (⟦ P.coeff ⟧ 𝟘, H) ∣₁,
-          λ a. obtain a λ _ (hr, right). rw right (simp (coeff-zero-C, logic) hr)))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄
+      ⦃nzdR : NoZeroDivisors R⦄ {p : MvPolynomial σ R} where
+    pub dvd-monomial_iff_exists : {n : σ →₀ ℕ} {a : R} (ha : a ≢ 𝟘)
+        → p ∣ monomial· n a ↔ ∃₂ λ (m : σ →₀ ℕ) (b : R). m ≤ n × (b ∣ a × p ≡ monomial· m b)
+    dvd-monomial_iff_exists {n} {a} ha = rw (sym (key n a)) (
+        Iff.trans
+          (dvd-monomial-mul_iff_exists ⦃cmzR = NoZeroDivisors.to_is_cancel_mul_zero R⦄ {n = n})
+          (∃_congr λ m.
+            (λ a. obtain a λ _ (hmn, (hr, h')).
+                obtain (simp (dvd-C_iff_exists ha) at hr) λ b (hb, hr').
+                  ∣ (b, (hmn, (hb, h' ∙ ap (λ x. monomial· m 𝟙 * x) hr' ∙ key m b))) ∣₁,
+              λ a.
+                obtain a
+                  λ b (hmn, (hb, h')). ∣ (C· b, (hmn, (map-dvd C hb, h' ∙ sym (key m b)))) ∣₁)))
+      where
+        key : (m : σ →₀ ℕ) (b : R) → monomial· m 𝟙 * C· b ≡ monomial· m b
+        key m b = mul_comm (monomial· m 𝟙) (C· b) ∙ C-mul-monomial ∙ ap (monomial· m) (mul-one b)
 
-pub from MvPolynomial use
-    is_reduced as MvPolynomial-is_reduced,
-    is_local_hom_ring_hom_c as MvPolynomial-is_local_hom_ring_hom_c,
-    is_local_hom_ring_hom_algebra_map as MvPolynomial-is_local_hom_ring_hom_algebra_map
+    pub dvd-monomial-one_iff_exists : {n : σ →₀ ℕ}
+        → p ∣ monomial· n 𝟙 ↔ ∃₂ λ (m : σ →₀ ℕ) (u : R). m ≤ n × (IsUnit u × p ≡ monomial· m u)
+    dvd-monomial-one_iff_exists {n} =
+        or_elim (Subsingleton.or-Nontrivial R)
+          (λ hR.
+            let instance i = hR in
+            let e : p ≡ monomial· n 𝟙 = Subsingleton.elim p _ in
+            (λ _. ∣ (n, ∣ (𝟙, (le_refl n, (IsUnit.iff_dvd-one.1 (dvd_refl 𝟙), e))) ∣₁) ∣₁,
+              λ _. rw e (dvd_refl _)))
+          λ hR.
+            Iff.trans (dvd-monomial_iff_exists (one-ne-zero' R ⦃h = NeZero.one ⦃ntM₀ = hR⦄⦄))
+              (simp (IsUnit.iff_dvd-one, Iff.trunc) Iff.rfl)
+
+    pub dvd-smul-X_iff_exists :
+        {i : σ} {r : R} (hr : r ≢ 𝟘) → p ∣ r • X i ↔ ∃ λ (s : R). s ∣ r × (p ≡ C· s ∨₁ p ≡ s • X i)
+    unfolding DFunLike.coe C X ◌≤ᵖ◌
+    dvd-smul-X_iff_exists {i} {r} hr =
+        let e : X {R = R} i ≡ monomial· (Finsupp.single i 1) 𝟙 = refl in
+        let o = Finsupp.single {M = ℕ} i 1 in
+        rw (e, smul-monomial r, mul-one r)
+          (Iff.trans (dvd-monomial_iff_exists hr) (
+            Iff.trans exists_comm (
+              ∃_congr λ b.
+                (λ a. obtain a λ m (hmn, (hb, e)).
+                    let t : m ≡ 𝟘 ∨₁ m ≡ Finsupp.single i 1 =
+                      by_em (⟦ m ⟧ i ≡ 0)
+                        (λ hm. or_inl (
+                          Finsupp.ext λ j. simp (← Nat.le-zero) (
+                            by_em (j ≡ i) (λ hj. rw (← hm, hj) (le_refl (⟦ m ⟧ i)))
+                              λ hj.
+                                le_trans {α = ℕ} (dec (hmn ⬝ j))
+                                  (le_of_eq (Finsupp.single-eq_of_ne {M = ℕ} {b = 1} hj)))))
+                        λ hm. or_inr (
+                          Finsupp.ext λ j. le_antisymm (dec (hmn ⬝ j)) (
+                            by_em (j ≡ i)
+                              (λ hj. simp (hj, Finsupp.single-eq_same, Nat.one-le_iff_ne-zero) hm)
+                              λ hj. rw (Finsupp.single-eq_of_ne hj) (zero-le {α = ℕ}))) in
+                    rw e
+                      (hb, ∨_imp (λ h. rw h refl) (λ h. rw (h, smul-monomial b, mul-one b) refl) t),
+                  λ (hb, h).
+                    or_elim h (λ hp. ∣ (𝟘, (zero-le {a = o}, (hb, hp))) ∣₁)
+                      λ hp. ∣ (o, (le_rfl {a = o}, (hb,
+                        simp (hp, smul-monomial _, mul-one {M = R} _)))) ∣₁))))
+
+    pub dvd-X_iff_exists : {i : σ} → p ∣ X i ↔ ∃ λ (r : R). IsUnit r × (p ≡ C· r ∨₁ p ≡ r • X i)
+    dvd-X_iff_exists {i} =
+        Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
+          (λ a.
+            let instance ia = Units.unique ⦃ssM = a⦄ in
+            let instance ia' = AddMonoidAlgebra.unique {M = σ →₀ ℕ} ⦃ssR = a⦄ in
+            simp
+              (IsUnit.dvd {a = _} {u = p}
+                  (simp (IsUnit.iff_eq-one, eq_iff_true_of_Subsingleton) tt),
+                IsUnit.iff_eq-one, eq_iff_true_of_Subsingleton ⦃ssα = a⦄,
+                eq_iff_true_of_Subsingleton, ∨_self, exists_const, logic)
+              tt)
+          λ a.
+            let instance ia = NeZero.one ⦃ntM₀ = a⦄ in
+            rw (← one-smul R (X {R = R} i)) (
+              Iff.trans (dvd-smul-X_iff_exists {i = i} (one-ne-zero' R)) (
+                ∃_congr λ _.
+                  simp (IsUnit.iff_dvd-one {α = R} {x = _}, one-smul R {α = MvPolynomial σ R} _)
+                    Iff.rfl))

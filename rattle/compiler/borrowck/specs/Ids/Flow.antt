@@ -1,71 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ids in the frames of statements that have begun.
+-- What holds of the facts' fields.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
-from Rattle.body.specs.Ranges use AwaitIn, CanWalk, IsInside
-from Rattle.body.specs.Walking use Nested
-from Rattle.body.types use handle-Body as Body, handle-Point as Point, walk-Walk as Walk
-from Rattle.borrowck.specs.Ids.Body use CanChoose, body_of
-from Rattle.borrowck.specs.Ids.Facts use Counts, HasLabel, HasStep, KeepIds
-from Rattle.borrowck.specs.Ids.Rows use IsBelow
-from Rattle.borrowck.specs.Internal.Known.Typed use IsPlainWitness
-from Rattle.borrowck.specs.Types.Context use Context
-from Rattle.borrowck.types use walk-flow-Frame as Frame, walk-flow-Waiting as Waiting
-from RattleLemmas.Options use MatchOption
-from std.Option use Option, none as None
-from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.borrowck.specs.Ids.Facts use
+    Counts, HasLabel, IsAccess, IsJump, IsLabel, IsLoan, IsLocal, IsPlace, IsStep
+from Rattle.borrowck.specs.Ids.Rows use Each, IsBelow
+from Rattle.borrowck.types use
+    facts-graph-Access as Access, facts-graph-Jump as Jump, facts-graph-Label as Label,
+    facts-graph-Step as Step, facts-places-Local as Local, facts-places-Place as Place,
+    loans-Loan as Loan
+from native.List use length
+from std.List use List
+from std.Option use Option
 
--- The targets around a statement, from those inside it.
-abbrev pub around : Waiting → (targets : ℕ) → ℕ
-around (Waiting.Block _) targets = targets - 1
-around (Waiting.Loop _) targets = targets - 1
-around _ targets = targets
+-- The struct's fields, which its model and its invariant read.
+pub record Inside : Type 0 where
+  pub steps : List Step
+  pub accesses : List Access
+  pub labels : List Label
+  pub jumps : List Jump
+  pub locals : List Local
+  pub places : List Place
+  pub buckets : List (Option ℕ)
+  pub loans : List Loan
+  pub region_count : ℕ
+  pub origin_count : ℕ
+  pub point_count : ℕ
+  pub bindings : List (Option ℕ)
+  pub known : List (Option ℕ)
+  pub pending : ℕ
+  pub innermost : Option ℕ
+  pub targets : List ℕ
 
-abbrev pub HasBegun : Counts → Point → (before : ℕ) → Type 0
-HasBegun facts point before = (point.field-0 < facts.points) × (0 < before) × HasStep facts before
+-- The last row of the steps is the one that is being built.
+abbrev pub counts : Inside → Counts
+counts it = record {
+  steps = length it.steps - 1;
+  accesses = length it.accesses;
+  labels = length it.labels;
+  jumps = length it.jumps;
+  locals = length it.locals;
+  places = length it.places;
+  loans = length it.loans;
+  regions = it.region_count;
+  origins = it.origin_count;
+  variables = length it.bindings;
+  sources = length it.known;
+  points = it.point_count;
+  targets = length it.targets;
+}
 
-mod _ (context : Context) where
-  abbrev pub Waits : Counts → Waiting → Type 0
-  Waits facts (Waiting.Scope variables outer _) =
-      IsInside (body_of context).tables.variables variables.field-0 × IsBelow outer facts.locals
-  Waits facts (Waiting.OnTrue on_false skipped end) =
-      CanWalk (body_of context) facts.targets on_false × HasLabel facts skipped × HasLabel facts end
-  Waits facts (Waiting.Arm arms index otherwise skipped end) =
-      CanChoose (body_of context) facts.targets arms otherwise
-      × (index < 4294967295)
-      × HasLabel facts skipped
-      × HasLabel facts end
-  Waits facts (Waiting.Otherwise end) = HasLabel facts end
-  Waits facts (Waiting.Block end) = HasLabel facts end
-  Waits facts (Waiting.Loop head) = HasLabel facts head
-  Waits facts (Waiting.OnCancel resumed) = HasLabel facts resumed
-
-  -- A statement with these targets around it has ended, or waits for a body.
-  abbrev pub Enters : (targets : ℕ) → Counts → Option (Body × Waiting) → Type 0
-  Enters targets facts inner = MatchOption inner (facts.targets ≡ targets) λ it.
-      CanWalk (body_of context) facts.targets it.0
-      × Waits facts it.1
-      × (around it.1 facts.targets ≡ targets)
-
-  -- From where the body around the statement began to where the body inside it did.
-  pub record Links (outer : Counts) (it : Frame × Body) (inner : Counts) : Type 0 where
-    pub ids : KeepIds outer inner
-    pub begun : HasBegun inner it.0.point it.0.before
-    pub waits : Waits inner it.0.waiting
-    pub targets : around it.0.waiting inner.targets ≡ outer.targets
-    pub rest : CanWalk (body_of context) outer.targets it.1
-
-  -- A statement of the innermost body has begun.
-  pub record IsWithin (outermost : Counts) (bodies : Walk Frame) (facts : Counts)
-      (inner : Option (Body × Waiting)) : Type 0 where
-    pub start : Counts
-    pub nested : Nested Links outermost bodies.open start
-    pub ids : KeepIds start facts
-    pub rest : CanWalk (body_of context) start.targets bodies.rest
-    pub enters : Enters start.targets facts inner
-
-  -- Between two statements of the innermost body.
-  abbrev pub IsOpen : (outermost : Counts) → Walk Frame → Counts → Type 0
-  IsOpen outermost bodies facts = IsWithin outermost bodies facts None
+abbrev pub HasItsIds : Inside → Type 0
+HasItsIds it =
+    (0 < length it.steps)
+    × Each it.steps (IsStep (counts it))
+    × Each it.accesses (IsAccess (counts it))
+    × Each it.labels (IsLabel (counts it))
+    × Each it.jumps (IsJump (counts it))
+    × Each it.locals (IsLocal (counts it))
+    × Each it.places (IsPlace (counts it))
+    × (0 < length it.buckets)
+    × Each it.buckets (λ place. IsBelow place (length it.places))
+    × Each it.loans (IsLoan (counts it))
+    × Each it.bindings (λ local. IsBelow local (length it.locals))
+    × Each it.known (λ place. IsBelow place (length it.places))
+    × IsBelow it.innermost (length it.locals)
+    × Each it.targets (HasLabel (counts it))
+    × (it.pending ≤ length it.accesses)

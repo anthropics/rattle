@@ -1,237 +1,305 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What decoding a function gives, and what walking it does.
+-- What `compact` and `keep` write.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Building use IfFolds, callee_at
-from Rattle.specializer.specs.Internal.Tables use code_of
-from Rattle.specializer.specs.Internal.Terms.Meaning use
-    AreIn, Evaluates, Graph, Scope, bound_by, closed, is_type, meant, of_callee, scope_at, value_in
-from Rattle.specializer.specs.Internal.Terms.Steps use HasKind, IsBefore, IsUsable
-from Rattle.specializer.specs.Internal.Terms.Table use AreClosedFunctions, IsGraph, IsInside, within
-from Rattle.specializer.types use code-Code as Code, table-Span as Span, terms-Kind as Kind
-from Rattle.specializer_rules.specs.Finished use
-    IsScalar, IsTidy, KeepsTo, Mentions, ReturnsLast, by_themselves
-from Rattle.specializer_rules.specs.Scoping use IsBased, IsNear, IsScopedIn
-from Rattle.specializer_rules.specs.Writable use CanWrite
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer.specs.Internal.Stock use NameTerms
+from Rattle.specializer.specs.Internal.Sweeping use
+    Covers, Input, IsDone, IsRow, flags, links, state_of, with_lists
+from Rattle.specializer.specs.Internal.Tables use
+    HasFlags, code_of, has_flag, instruction_of, op_of, tables_of
+from Rattle.specializer.specs.Internal.Terms.Meaning use Graph
+from Rattle.specializer.specs.Types.Builder use Builder
+from Rattle.specializer.specs.Types.CodeStore use Store as Tables-Store
+from Rattle.specializer.specs.Types.SweepCompactNumbers use Numbers
+from Rattle.specializer.specs.Types.SweepMarkPlan use Plan as Marks-Plan
+from Rattle.specializer.types use
+    builder-Variable as Variable, code-Code as Code, code-Instruction as Instruction, code-Op as Op,
+    sweep-compact-Measures as Measures, table-Span as Span
+from Rattle.specializer_passes.specs.Compacts use
+    Compacts, Plan, is_kept, is_storage, moved, new_c, rank, select
+from Rattle.specializer_passes.specs.Copying use Changes, Renumbers, kept_rows
+from Rattle.specializer_passes.specs.Marking use ends_switch, plan_of, uses
+from Rattle.specializer_passes.specs.Nested use IsNested, c_at, names_variable, op_at
+from Rattle.specializer_passes.specs.Orderly use IsOrderly
+from Rattle.specializer_rules.specs.Building use AreListed, has_list
+from Rattle.specializer_rules.specs.Finished use IsInside, IsTidy, ReturnsLast
+from Rattle.specializer_rules.specs.Source use closes
 from RattleDenotation.Program use Program
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use is_some
 from RattleLanguage.Syntax use Function
-from RattleLanguage.Types use Concrete, Declarations, Environment
-from RattleLanguage.Value use Callee
-from RattleMirOptimizer.Copying use Instances, Starts
-from RattleSpecializer.Code use
-    Instruction as Row, Listing, Op, Reading, Store, is_address, listing_of, reached
-from RattleSpecializer.Meaning use IsCodeOf
-from RattleSpecializer.Specialized use AreInstances, IsVersion
+use RattleSpecializer.Code as Theory
+from RattleSpecializer.Code use Listing, Reading, Store, blank, listing_of
+from RattleSpecializer.Meaning use IsCodeOf, IsListingOf, Rewrites, Written, written_in
 from RattleTables.Table use IsIn
-from native.Bool use eqb, ltb
+from native.Bool use ltb
 from native.List use get_elem?, get_or, length
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, []
-from std.Logic use ◌⊎◌
-from std.Option use none, some
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub Fits : {A : Type 0} → Span → List A → Type 0
-Fits span items = IsInside span items × (span.start + span.len < 2 ^ 32)
+abbrev pub AreRanks : (test : ℕ → Bool) → List ℕ → Type 0
+AreRanks test numbers =
+    (index number : ℕ) → get_elem? numbers index ≡ Some number → number ≡ rank test index
 
-abbrev pub ListsTerms : (lists : List ℕ) → Code → Type 0
-ListsTerms lists code =
-    Fits code.terms lists
-    × Fits code.types lists
-    × ((position : ℕ) → IsIn position (within lists code.types) → position < code.terms.len)
+-- A value that is a position has its number.
+abbrev pub IsRanked : (numbers : List ℕ) (value : ℕ) → Type 0
+IsRanked numbers value = value < 2 ^ 31 → value < length numbers
 
-abbrev pub is_called : Kind → Bool
-is_called Kind.Function = true
-is_called Kind.Method = true
-is_called _ = false
+-- All that `moved` looks up is there.
+pub record CanMove (it : Instruction) (leads : List ℕ) (numbers : Numbers) : Type 0 where
+  pub first : has_flag it 1 ≡ true → IsRanked numbers.instructions it.a
+  pub second : has_flag it 2 ≡ true → IsRanked numbers.instructions it.b
+  pub start : has_flag it 16 ≡ true → it.c < length numbers.instructions
+  pub variable : names_variable (op_of it.op) ≡ true → it.c < length numbers.variables
+  pub target :
+      it.op ≡ Op.Exit → (it.c < length leads) × (get_or leads it.c 0 < length numbers.instructions)
 
-abbrev pub ListsSites : Graph → (lists : List ℕ) (sites : List (ℕ × ℕ)) → Code → Span → Type 0
-ListsSites graph lists sites code span =
-    Fits span sites
-    × ((site : ℕ × ℕ)
-        → IsIn site (within sites span)
-        → (site.0 < code.terms.len)
-          × HasKind graph (get_or lists (code.terms.start + site.0) 0)
-              λ kind. is_called kind ≡ true)
+abbrev pub anew : (test : ℕ → Bool) (value : ℕ) → ℕ
+anew test value = cond (ltb value (2 ^ 31)) (rank test value) value
 
-mod _ (declarations : Declarations) (graph : Graph) (parameter_count : ℕ) where
-  abbrev pub CallsNothing : (term : ℕ) → Type 0
-  CallsNothing term =
-      (term < length graph)
-      × ((arguments : List Concrete) (callee : Callee)
-          → length arguments ≡ parameter_count
-          → ¬ (
-              meant (scope_at declarations declarations.limits.max_type_depth arguments) graph term
-              ≡ some (of_callee callee)))
+abbrev pub keeps : List Instruction → (is_used : List Bool) (here : ℕ) → Bool
+keeps code is_used here =
+    let listing = map instruction_of code in
+    let start = cond (closes (op_at listing here)) (c_at listing here) here in
+    is_storage (op_at listing start) || uses listing (flags is_used) start
 
-  -- Each term that may be a callee is at a site.
-  pub record CoversCalls (lists : List ℕ) (sites : List (ℕ × ℕ)) (code : Code) (span : Span)
-      : Type 0 where
-    pub each : (position : ℕ)
-        → position < code.terms.len
-        → ((loops : ℕ) × IsIn (position, loops) (within sites span))
-          ⊎ CallsNothing (get_or lists (code.terms.start + position) 0)
-    pub plain :
-        parameter_count ≡ 0
-        → (code.types.len ≡ 0) × AreClosedFunctions graph (within lists code.terms)
+abbrev pub Decides : List Instruction → List Bool → Instruction → (here : ℕ) → Bool → Type 0
+Decides code is_used it here result =
+    IsNested (map instruction_of code)
+    → length code ≤ length is_used
+    → here + 1 < 2 ^ 32
+    → HasFlags it
+    → get_elem? code here ≡ Some it
+    → result ≡ keeps code is_used here
 
--- ## An instance's terms
+-- If the row ends a switch, the switch has a mark.
+abbrev pub HasSwitch : List Instruction → List Bool → (position : ℕ) → Type 0
+HasSwitch code is_used position =
+    (it : Instruction)
+    → get_elem? code position ≡ Some it
+    → it.op ≡ Op.EndSwitch
+    → it.c < length is_used
 
-mod _ (declarations : Declarations) (graph : Graph) (instance : ℕ) where
-  abbrev pub IsValueOf : (term value : ℕ) → Type 0
-  IsValueOf term value =
-      Evaluates declarations graph instance term value × IsUsable declarations graph value
+abbrev pub ends_unused : List Instruction → List Bool → (position : ℕ) → Bool
+ends_unused code is_used position =
+    let listing = map instruction_of code in
+    ends_switch (op_at listing position) && not (flags is_used (c_at listing position))
 
-  -- `values` has one for each of the code's terms.
-  pub record AreUsable (lists : List ℕ) (code : Code) (parameter_count : ℕ) (values : List ℕ)
-      : Type 0 where
-    pub arguments : List Concrete
-    pub has_arguments : bound_by graph instance ≡ some arguments
-    pub count : length arguments ≡ parameter_count
-    pub are_inside : ListsTerms lists code
-    pub has_each : length values ≡ code.terms.len
-    pub each : (index : ℕ)
-        → index < code.terms.len
-        → IsValueOf (get_or lists (code.terms.start + index) 0) (get_or values index 0)
-    pub types : (position : ℕ)
-        → IsIn position (within lists code.types)
-        → (value : ℕ) × (get_elem? values position ≡ some value)
-          × HasKind graph value λ kind. is_type kind ≡ true
+-- Its `c` is no position and no variable.
+abbrev pub keeps_c : Op → Bool
+keeps_c Op.Other = true
+keeps_c Op.Storage = true
+keeps_c Op.Field = true
+keeps_c Op.Element = true
+keeps_c Op.Further = true
+keeps_c _ = false
 
--- The first listed terms have the values that were recorded for them.
-abbrev pub AreKnown :
-    (lists : List ℕ) (listed : Span) (evaluated : List ℕ) (values : Span) (known : List ℕ)
-    (count : ℕ)
-    → Type 0
-AreKnown lists listed evaluated values known count =
-    (index : ℕ)
-    → index < count
-    → let term = get_or lists (listed.start + index) 0 in
-      (term < length known)
-      × (other : ℕ) × (other < listed.len)
-      × (get_or lists (listed.start + other) 0 ≡ term)
-      × (get_elem? (within evaluated values) other ≡ some (get_or known term 0))
+abbrev pub IsMoved : Instruction → (leads : List ℕ) → Numbers → Instruction → Type 0
+IsMoved it leads numbers result =
+    ((result.op ≡ it.op)
+      × (result.flags ≡ it.flags)
+      × (result.ty ≡ it.ty)
+      × (keeps_c it.op ≡ true → HasFlags it → result.c ≡ it.c))
+    × ((store : Store) (listing : Listing) (plan : Plan)
+        → plan.leads ≡ links leads
+        → AreRanks (is_kept store listing plan) numbers.instructions
+        → AreRanks plan.is_read numbers.variables
+        → length numbers.instructions < 2 ^ 32 - 1
+        → HasFlags it
+        → CanMove it leads numbers
+        → instruction_of result ≡ moved store listing plan (instruction_of it))
 
--- ## Code
+abbrev pub MovesTarget : Instruction → (leads : List ℕ) → Numbers → (result : ℕ) → Type 0
+MovesTarget it leads numbers result =
+    (keeps_c it.op ≡ true → HasFlags it → result ≡ it.c)
+    × ((store : Store) (listing : Listing) (plan : Plan)
+        → plan.leads ≡ links leads
+        → AreRanks (is_kept store listing plan) numbers.instructions
+        → AreRanks plan.is_read numbers.variables
+        → length numbers.instructions < 2 ^ 32 - 1
+        → HasFlags it
+        → CanMove it leads numbers
+        → result ≡ new_c store listing plan (op_of it.op) it.c)
 
--- It has a value, unless it is left to the walk.
-abbrev pub IsValuedIn : Reading → (term : ℕ) → Type 0
-IsValuedIn reading term =
-    ((own : Concrete) × (reading.value term ≡ some own))
-    ⊎ ((reading.is_open ≡ true) × (term ≡ reached))
+abbrev pub MovesList : Span → (earlier old new : List ℕ) → Type 0
+MovesList list earlier old new =
+    (test : ℕ → Bool)
+    → AreRanks test earlier
+    → (list.start + list.len < 2 ^ 32) × (list.start + list.len ≤ length old)
+    → ((index : ℕ)
+        → list.start ≤ index
+        → index < list.start + list.len
+        → IsRanked earlier (get_or old index 0))
+    → Changes (anew test) list.start (list.start + list.len) old new
 
-mod _ (store : Store) (reading : Reading) (code : Code) where
-  abbrev pub rows_of : Listing
-  rows_of = listing_of store (code_of code)
+pub record Tracks (rows : Listing) (it : Measures) : Type 0 where
+  pub none_yet :
+      it.has_returned ≡ false → (position : ℕ) → ¬ ((get_or rows position blank).op ≡ Theory.return)
+  pub last : it.returns_early ≡ false → ReturnsLast rows
 
-  -- All that a walk reads of the code that it copies.
-  pub record IsSpelled (declarations : Declarations) : Type 0 where
-    pub f : Function
-    pub is_code : IsCodeOf store (by_themselves reading) (code_of code) declarations f
-    pub tidy : IsTidy store rows_of
-    pub returns : code.returns_early ≡ false → ReturnsLast rows_of
-    pub awake : code.sleeps ≡ false → (row : Row) → IsIn row rows_of → KeepsTo store false row
-    pub content : code.asks ≡ false → (row : Row) → IsIn row rows_of → KeepsTo store true row
-    pub apart : code.sleeps && code.asks ≡ false
-    pub addresses :
-        reading.is_open ≡ true
-        → (row : Row) → IsIn row rows_of
-        → (is_address row.op ≡ true) × (row.folds ≡ true)
-        → row.ty ≡ reached
-    pub valued : (row : Row) → IsIn row rows_of → IfFolds (IsValuedIn reading) row
-    pub near : reading.is_open ≡ true → IsNear rows_of
-    pub based : reading.is_open ≡ true → reading.value reached ≡ none → IsBased rows_of
-    pub is_small : length rows_of ≤ 2 ^ 31
+abbrev pub MeasuresRow : (old : Measures) → Instruction → (new : Measures) → Type 0
+MeasuresRow old it new =
+    (rows : Listing) (row : Theory.Instruction)
+    → row.op ≡ op_of it.op
+    → Tracks rows old
+    → Tracks (rows ++ [ row ]) new
 
-pub record IsWalked (store : Store) (reading : Reading) (code : Code) (source : Program)
-    (callee : Callee) : Type 1 where
-  pub spelled : IsSpelled store reading code source.declarations
-  pub is_closed : reading.is_open ≡ false
-  pub is_version : (instances : Instances)
-      → AreInstances source instances
-      → IsVersion source instances callee spelled.f
+abbrev pub SameTables : (old new : Tables-Store) → Type 0
+SameTables old new =
+    (new.constants ≡ old.constants)
+    × (new.arms ≡ old.arms)
+    × (new.keys ≡ old.keys)
+    × (new.others ≡ old.others)
 
-abbrev pub scope_for : Declarations → (parameter_count : ℕ) → List Concrete → Scope
-scope_for declarations count arguments =
-    cond (eqb count 0) closed (scope_at declarations declarations.limits.max_type_depth arguments)
+mod _ (code : List Instruction) (lists : List ℕ) (given : Input code lists) (marks : Marks-Plan)
+    (done : IsDone code lists given marks) where
+  abbrev pub chosen : Plan
+  chosen = plan_of (map instruction_of code) (state_of marks done.0) done.1
 
--- The reading gives each value, and each callee that is listed, the meaning that it has at these
--- arguments.
-pub record ReadsAt (declarations : Declarations) (graph : Graph) (parameter_count : ℕ)
-    (arguments : List Concrete) (listed : List ℕ) (reading : Reading) : Type 0 where
-  pub values : (term : ℕ) (own : Concrete)
-      → value_in (scope_for declarations parameter_count arguments) graph term ≡ some own
-      → reading.value term ≡ some own
-  pub callees : (term : ℕ) (own : Callee)
-      → IsIn term listed
-      → callee_at (scope_for declarations parameter_count arguments) graph term ≡ some own
-      → reading.callee term ≡ some own
-  pub is_open : reading.is_open ≡ ltb 0 parameter_count
+  -- The rows before `here` are in the store.
+  pub record Copied (old new : Tables-Store) (here : ℕ) : Type 0 where
+    pub added : List Instruction
+    pub rows : new.instructions ≡ old.instructions ++ added
+    pub are_kept :
+        map instruction_of added
+        ≡ kept_rows (with_lists given.store lists) (map instruction_of code) chosen here
+    pub renumbers :
+        Renumbers
+          (with_lists given.store lists)
+          (map instruction_of code)
+          chosen old.lists here new.lists
 
--- Each of the code's terms means something, and each type among them has a layout.
-abbrev pub AreMeant : Declarations → Scope → Graph → Store → Code → Type 0
-AreMeant declarations scope graph store code =
-    (position term : ℕ)
-    → get_elem? (within store.lists code.terms) position ≡ some term
-    → (is_some (meant scope graph term) ≡ true)
-      × (HasKind graph term (λ kind. is_type kind ≡ true)
-            ⊎ IsIn position (within store.lists code.types)
-          → (own : Concrete) × (value_in scope graph term ≡ some own)
-            × (is_some (layout_of declarations own) ≡ true))
+pub record CanCopy (code : List Instruction) (lists : List ℕ) (given : Input code lists)
+    (marks : Marks-Plan) (variables : List ℕ) (old : Tables-Store) : Type 0 where
+  pub ranks : AreRanks (flags marks.is_read) variables
+  pub has_variables : given.variables ≤ length variables
+  pub covers : Covers marks (length code)
+  pub more : List ℕ
+  pub has_lists : old.lists ≡ lists ++ more
 
-abbrev pub IsListed : Store → Code → (term : ℕ) → Type 0
-IsListed store code term =
-    IsScalar term ⊎ (term ≡ reached) ⊎ IsIn term (within store.lists code.terms)
+abbrev pub CanCompact :
+    List Instruction → Marks-Plan → (variables : List ℕ) (old : Tables-Store) → Type 0
+CanCompact code marks variables old =
+    (lists : List ℕ) × (given : Input code lists) × IsDone code lists given marks
+    × CanCopy code lists given marks variables old
 
--- So the walk evaluates only terms that are known to have values.
-pub record ListsAll (store : Store) (code : Code) : Type 0 where
-  pub result : IsListed store code code.result
-  pub variables :
-      (term : ℕ) → IsIn term (within store.lists code.variables) → IsListed store code term
-  pub rows : (row : Row)
-      → IsIn row (listing_of store (code_of code))
-      → Mentions store (IsListed store code) row
-        × (row.op ≡ Op.call → IsIn row.c (within store.lists code.terms))
+abbrev pub Copying :
+    List Instruction
+    → Marks-Plan
+    → (variables : List ℕ) (old new : Tables-Store) (here count : ℕ) → Measures
+    → (earlier : List ℕ) → Type 0
+Copying code marks variables old new here count measures earlier =
+    (lists : List ℕ) (given : Input code lists) (done : IsDone code lists given marks)
+    → CanCopy code lists given marks variables old
+    → (it : Copied code lists given marks done old new here) × (count ≡ length it.added)
+      × Tracks (map instruction_of it.added) measures
+      × AreRanks (keeps code marks.is_used) earlier
+      × (length earlier ≡ here)
 
-pub record IsInstance (store : Store) (reading : Reading) (code : Code) (source : Program)
-    (callee : Callee) : Type 1 where
-  pub spelled : IsSpelled store reading code source.declarations
-  pub is_version : (instances : Instances)
-      → AreInstances source instances
-      → IsVersion source instances callee spelled.f
-  pub scoped : IsScopedIn store (listing_of store (code_of code))
-  pub listed : reading.is_open ≡ true → ListsAll store code
+abbrev pub Copies :
+    List Instruction → Marks-Plan → (variables : List ℕ) (old new : Tables-Store) → Code → Type 0
+Copies code marks variables old new result =
+    (lists : List ℕ) (given : Input code lists) (done : IsDone code lists given marks)
+    → CanCopy code lists given marks variables old
+    → (it : Copied code lists given marks done old new (length code)) × (result.instructions.start
+        ≡ length old.instructions)
+      × (result.instructions.len ≡ length it.added)
+      × (result.returns_early ≡ false → ReturnsLast (map instruction_of it.added))
 
-pub record IsTemplate (store : Store) (graph : Graph) (code : Code) (parameter_count : ℕ)
-    (source : Program) (id : ℕ) : Type 1 where
-  pub f : Function
-  pub is_function : source.functions id ≡ some f
-  pub has_count : f.generics.parameter_count ≡ parameter_count
-  pub lists_terms : ListsTerms store.lists code
-  pub is_inside :
-      IsInside code.instructions store.instructions × IsInside code.variables store.lists
-  pub terms_in : AreIn graph (within store.lists code.terms)
-  pub starts_closed :
-      parameter_count ≡ 0 → (terms : Environment) × Starts source.declarations f [] terms
-  pub closed_terms : parameter_count ≡ 0 → AreMeant source.declarations closed graph store code
-  pub starts :
-      (later : Graph) (instance : ℕ) (values : List ℕ)
-      (usable : AreUsable source.declarations later instance store.lists code parameter_count
-        values)
-      → IsBefore graph later
-      → IsGraph later
-      → (terms : Environment) × Starts source.declarations f usable.arguments terms
-  pub at : (arguments : List Concrete) (terms : Environment) (reading : Reading)
-      → Starts source.declarations f arguments terms
-      → ((it : Concrete) → IsIn it arguments → CanWrite source.declarations.target it)
-      → ReadsAt source.declarations graph parameter_count arguments
-          (within store.lists code.terms)
-          reading
-      → AreMeant source.declarations
-          (scope_for source.declarations parameter_count arguments)
-          graph store code
-      → IsInstance store reading code source (record { id = id; generic_args = arguments })
+-- What holds whatever the rows mean.
+pub record AddsRows (code : List Instruction) (all : Store) (floor : ℕ) (old new : Tables-Store)
+    : Type 0 where
+  pub added : List Instruction
+  pub rows : new.instructions ≡ old.instructions ++ added
+  pub are_rows : (it : Instruction) → IsIn it added → IsRow all it
+  pub leaves : (it : Instruction) → IsIn it added → it.op ≡ Op.Other → it.c < length all.others
+  pub named : (graph : Graph) → NameTerms graph code → NameTerms graph added
+  pub older_lists :
+      (index : ℕ) → index < floor → get_or new.lists index 0 ≡ get_or old.lists index 0
+
+abbrev pub Adding : List Instruction → (old new : Tables-Store) → Type 0
+Adding code old new =
+    (all : Store) (floor : ℕ)
+    → ((here : ℕ) (it : Instruction)
+        → get_elem? code here ≡ Some it
+        → IsRow all it
+          × (has_list (op_of it.op) ≡ true → floor ≤ it.a)
+          × (it.op ≡ Op.Other → it.c < length all.others))
+    → AddsRows code all floor old new
+
+abbrev pub types_of : List Variable → List ℕ
+types_of = map λ (it : Variable). it.ty
+
+abbrev pub kept_types : List Variable → (is_read : List Bool) (count : ℕ) → List ℕ
+kept_types variables is_read count =
+    map (λ number. get_or (types_of variables) number 0) (select (flags is_read) count)
+
+pub record ListsVariables (variables : List Variable) (is_read : List Bool)
+    (old new numbers : List ℕ) (count : ℕ) : Type 0 where
+  pub lists : new ≡ old ++ kept_types variables is_read count
+  pub ranks : AreRanks (flags is_read) numbers
+  pub counted : length numbers ≡ count
+
+abbrev pub written_by : Builder → (parameter_count result : ℕ) → Written
+written_by b parameter_count result = record {
+  listing = map instruction_of b.out;
+  variables = types_of b.variables;
+  parameter_count = parameter_count;
+  result = result;
+}
+
+-- What sweeping needs of the builder.
+pub record IsSweepable (b : Builder) : Type 0 where
+  pub orderly : IsOrderly (tables_of b.store) (map instruction_of b.out) b.first_list
+  pub rows :
+      (here : ℕ) (it : Instruction) → get_elem? b.out here ≡ Some it → IsRow (tables_of b.store) it
+  pub inside : (row : Theory.Instruction)
+      → IsIn row (map instruction_of b.out)
+      → IsInside (tables_of b.store) row
+
+pub record IsSwept (old new : Builder) (written : Written) (code : Code) (reading : Reading)
+    (source : Program) (f : Function) : Type 1 where
+  pub g : Function
+  pub is_code : IsCodeOf (tables_of new.store) reading (code_of code) source.declarations g
+  pub rewrites : Rewrites source f g
+  pub same_generics : g.generics ≡ f.generics
+  pub compacts :
+      Compacts
+        (tables_of old.store)
+        written new.store.lists
+        (written_in (tables_of new.store) (code_of code))
+  pub is_tidy : IsTidy (tables_of new.store) (listing_of (tables_of new.store) (code_of code))
+  pub returns_last :
+      code.returns_early ≡ false → ReturnsLast (listing_of (tables_of new.store) (code_of code))
+
+abbrev pub Sweeps : (old new : Builder) (parameter_count returned : ℕ) → Code → Type 1
+Sweeps old new parameter_count returned code =
+    let written = written_by old parameter_count returned in
+    IsSweepable old
+    → (reading : Reading) (source : Program) (f : Function)
+    → IsListingOf (tables_of old.store) reading written source.declarations f
+    → IsSwept old new written code reading source f
+
+pub record IsWritten (old new : Builder) (code : Code) : Type 0 where
+  pub added : List Instruction
+  pub rows : new.store.instructions ≡ old.store.instructions ++ added
+  pub are_rows : (it : Instruction) → IsIn it added → IsRow (tables_of old.store) it
+  pub leaves : (it : Instruction)
+      → IsIn it added
+      → it.op ≡ Op.Other
+      → it.c < length (tables_of old.store).others
+  pub named : (graph : Graph) → NameTerms graph old.out → NameTerms graph added
+  pub is_listing : listing_of (tables_of new.store) (code_of code) ≡ map instruction_of added
+  pub older_lists : (index : ℕ)
+      → index < old.first_list × index < length old.store.lists
+      → get_or new.store.lists index 0 ≡ get_or old.store.lists index 0
+
+abbrev pub WritesCode : (old new : Builder) → Code → Type 0
+WritesCode old new code =
+    AreListed (tables_of old.store) old.first_list (map instruction_of old.out)
+    → ((here : ℕ) (it : Instruction)
+        → get_elem? old.out here ≡ Some it
+        → IsRow (tables_of old.store) it)
+    → IsWritten old new code

@@ -3,158 +3,284 @@
 -- Authors: Leonardo de Moura, Jeremy Avigad, Minchao Wu, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Erasing an element from a finite set
+-- # Filtering a finite set
 --
 -- ## Main declarations
 --
--- * `Finset.erase`: For any `a : α`, `Finset.erase s a` returns `s` with the element `a` removed.
+-- * `Finset.filter`: Given a decidable predicate `p : α → Ω`, `Finset.filter p s` is
+--   the finset consisting of those elements in `s` satisfying the predicate `p`.
 --
 -- ## Tags
 --
 -- finite sets, finset
 
+from mathlib.Base.Steps use in_all₂
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Core.Classical use not-notᵖ, not_forallᵖ
 use mathlib.Core.Classical.Classical
-from mathlib.Core.Prelude use DecidableEq, funextˢ⁰, ◌⊆◌
-from mathlib.Core.SimpLemmas use implies_congr, or-false
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+from mathlib.Core.Prelude use Decidable, DecidableEq, DecidablePred, if◌then◌else◌, ◌⊂◌, ◌⊆◌
+from mathlib.Core.PropLemmas use exists_propᵖ
+from mathlib.Core.SimpLemmas use and_iff_left_iff_impᵖ, implies_congr_ctx
 from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-has_subset_sign, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe
+    Finset, Finset-coded, Finset-has_ssubset_sign, Finset-has_subset_sign, Finset-partial_order,
+    Finset-set_like, Finset-set_like-coe
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
 from mathlib.Data.Multiset.Defs use Multiset
-from mathlib.Data.Set.Defs use Set, Set-has_membership, Set-has_sdiff, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use InjOn
-use mathlib.Data.Set.Operations.InjOn
-from mathlib.Instances.Parts.Order use encodings, orders
+from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, set_of
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
+from mathlib.Instances.Parts.Order use basics, decidables, orders
+from mathlib.Order.Disjoint use Disjoint
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Order.Monotone.Defs use Monotone
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El-mere, ap, eqv, refl, subst, suppose_not, sym, ≡_mere, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∧ᵖ◌,
-    ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⊆ₗᵖ◌, ⟦◌⟧
-from std.Logic use ◌≢◌
+    Coded, El, by_em, eqv, iff_by, in_and, in_true, obtain, out_and, out_eq, out_false, out_not,
+    refl, subst, suppose_not, sym, Ω, ∀ᵖ, ∃, ∅, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+use std.Logic.Iff
+
 pub mod Finset where
   pub from mathlib.Data.Finset.Defs.Finset use
-      eq_of_veq, ext, mem-coe, nodup, subset_iff, val-le_iff
-mod Grind where
-  pub from mathlib.Core.Grind.Lemmas.Grind use
-      and-eq_of_eq-true_left, and-eq_of_eq-true_right, eq-true_of_and-eq-true_right,
-      eq-true_of_not-eq-false, not-eq_of_eq-true, of_eq-eq-true
-  pub from mathlib.Core.Grind.Norm.Grind use forall_imp_eq-or, iff_eq, not-eq_prop, not-not
+      eq_of_veq, ext, ext_iff, ext_iffᵖ, mem_of_subset, ssubset_iff_subset-ne, subset_iff
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, bot-eq-empty, not_mem-empty, subset-empty
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-emptyᵖ
 
 mod Multiset where
-  pub from mathlib.Data.Multiset.AddSub.Multiset use
-      erase-le-erase, erase-subset, erase_of_not_mem, mem_of_mem-erase
-  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use erase
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, Subsetᵖ
+  pub from mathlib.Data.Multiset.Filter.Multiset use filter_congr, mem-filter, mem_of_mem-filter
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
+  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
 
   pub mod Nodup where
-    pub from mathlib.Data.Multiset.AddSub.Multiset.Nodup use erase
-    pub from mathlib.Data.Multiset.Filter.Multiset.Nodup use mem-erase_iff, not_mem-erase
+    pub from mathlib.Data.Multiset.Filter.Multiset.Nodup use filter
 
 mod Set where
   pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
 
 pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- ### erase
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ (p : α → Ω) ⦃dp : DecidablePred p⦄ (s : Finset α) where
+      -- ### filter
 
-    -- `erase s a` is the set `s ∖ ｛ a ｝`, that is, the elements of `s` which are not equal to
-    -- `a`.
-    unfoldable pub erase : (s : Finset α) → α → Finset α
-    erase s a = record { val = Multiset.erase s.val a; nodup' = Multiset.Nodup.erase a s.nodup' }
+      -- `filter p s` is the set of elements of `s` that satisfy `p`.
+      --
+      -- For example, one can use `filter (λ x. x ∈ᵖ t) s` to get the intersection of `s` with
+      -- `t : Set α` as a `Finset α` (when a `DecidablePred (λ x. x ∈ᵖ t)` instance is available).
+      unfoldable pub filter : Finset α
+      filter = record { val = Multiset.filter p s.val; nodup' = Multiset.Nodup.filter p s.nodup' }
 
-    pub erase-val : (s : Finset α) (a : α) → (erase s a).val ≡ Multiset.erase s.val a
-    unfolding erase Multiset.erase
-    erase-val s a = refl
+      pub filter-val : filter.val ≡ Multiset.filter p s.val
+      unfolding filter Multiset.filter
+      filter-val = refl
 
-    pub mem-erase : {a b : α} {s : Finset α} → a ∈ erase s b ↔ a ≢ b × a ∈ s
-    unfolding erase Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-erase {s} =
-        let e = Multiset.Nodup.mem-erase_iff (nodup s) in
-        (λ h. let r = e.0 h in (r.0, r.1), λ p. e.1 (p.0, p.1))
+      pub filter-subset : filter ⊆ s
+      unfolding filter Multiset Multiset.Memᵖ Multiset.filter Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+      filter-subset = subset_iff.1 λ x. Multiset.mem_of_mem-filter {p = p} {s = s.val}
 
-    pub not_mem-erase : (a : α) (s : Finset α) → a ∉ erase s a
-    unfolding erase Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    not_mem-erase a s h = Multiset.Nodup.not_mem-erase (nodup s) h
+    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ {s : Finset α} where
+      pub mem-filter : {a : α} → a ∈ filter p s ↔ a ∈ s × El (p a)
+      unfolding filter Multiset Multiset.Memᵖ Multiset.filter Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+      mem-filter = (λ h. let r = (Multiset.mem-filter {p = p} {s = s.val}).0 h in (r.0, r.1),
+          λ hp. (Multiset.mem-filter {p = p} {s = s.val}).1 (hp.0, hp.1))
 
-    pub ne_of_mem-erase : {s : Finset α} {a b : α} → b ∈ erase s a → b ≢ a
-    ne_of_mem-erase h = grind mem-erase
+      pub mem_of_mem-filter : (x : α) (h : x ∈ filter p s) → x ∈ s
+      mem_of_mem-filter x h = (mem-filter.0 h).0
 
-    pub mem_of_mem-erase : {s : Finset α} {a b : α} → b ∈ erase s a → b ∈ s
-    unfolding erase Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem_of_mem-erase h = Multiset.mem_of_mem-erase h
+      pub filter-ssubset : filter p s ⊂ s ↔ ∃ λ (x : α). x ∈ s × ¬ El (p x)
+      filter-ssubset =
+          (λ h.
+              let (sub, ne) = ssubset_iff_subset-ne.0 h in
+              suppose_not λ n. ne (
+                ext λ a. (subset_iff.0 sub a,
+                  λ ha.
+                    mem-filter.1 (ha, Classical.by_contradiction λ np. n (∣ (a, (ha, np)) ∣₁)))),
+            λ e. obtain e λ x hx.
+              ssubset_iff_subset-ne.1
+                (filter-subset p s, λ eq. hx.1 (mem-filter.0 (subst (λ t. x ∈ t) (sym eq) hx.0)).1))
 
-    pub mem-eraseᵖ : {a b : α} {s : Finset α} → a ∈ᵖ erase s b ≡ a ≢ᵖ b ∧ᵖ a ∈ᵖ s
-    mem-eraseᵖ {a} {b} {s} = eqv (mem-erase {a = a} {b = b} {s = s})
+    mod _ (p q : α → Ω) ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ (s : Finset α) where
+      pub filter-filter : filter q (filter p s) ≡ filter (λ a. p a ∧ᵖ q a) s
+      filter-filter = ext λ a.
+          (λ h.
+              let h1 = mem-filter.0 h in
+              let h2 = mem-filter.0 h1.0 in mem-filter.1 (h2.0, in_and h2.1 h1.1),
+            λ h.
+              let h1 = mem-filter.0 h in
+              let pq = out_and h1.1 in mem-filter.1 (mem-filter.1 (h1.0, pq.0), pq.1))
 
-    pub mem-erase_of_ne_of_mem : {s : Finset α} {a b : α} → a ≢ b → a ∈ s → a ∈ erase s b
-    mem-erase_of_ne_of_mem h₁ h₂ = grind (mem-erase, implies_congr)
+      pub filter_comm : filter q (filter p s) ≡ filter p (filter q s)
+      filter_comm = ext λ a.
+          (λ h.
+              let h1 = mem-filter.0 h in
+              let h2 = mem-filter.0 h1.0 in mem-filter.1 (mem-filter.1 (h2.0, h1.1), h2.1),
+            λ h.
+              let h1 = mem-filter.0 h in
+              let h2 = mem-filter.0 h1.0 in mem-filter.1 (mem-filter.1 (h2.0, h1.1), h2.1))
 
-    -- An element of `s` that is not an element of `erase s a` must be `a`.
-    pub eq_of_mem_of_not_mem-erase :
-        {s : Finset α} {a b : α} (hs : b ∈ s) (hsa : b ∉ erase s a) → b ≡ a
-    eq_of_mem_of_not_mem-erase hs hsa = suppose_not λ n. hsa (mem-erase.1 (n, hs))
+    pub filter_congr_decidable :
+        (s : Finset α) (p : α → Ω) (h : DecidablePred p) ⦃dp : DecidablePred p⦄
+        → filter p ⦃dp = h⦄ s ≡ filter p s
+    filter_congr_decidable s p h = ext λ a. Iff.trans (mem-filter ⦃dp = h⦄) (Iff.symm mem-filter)
 
-    pub erase-eq_of_not_mem : {a : α} {s : Finset α} (h : a ∉ s) → erase s a ≡ s
-    unfolding erase Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    erase-eq_of_not_mem h = eq_of_veq (Multiset.erase_of_not_mem h)
+    pub mem-filterᵖ :
+        {p : α → Ω} ⦃dp : DecidablePred p⦄ {s : Finset α} {a : α} → a ∈ᵖ filter p s ≡ a ∈ᵖ s ∧ᵖ p a
+    mem-filterᵖ ⦃dp⦄ {s} {a} = eqv (mem-filter ⦃dp = dp⦄ {s = s} {a = a})
 
-    pub erase-eq_self : {s : Finset α} {a : α} → erase s a ≡ s ↔ a ∉ s
-    erase-eq_self = grind (erase-eq_of_not_mem, not_mem-erase)
+    pub filter-true :
+        {h : DecidablePred λ (_ : α). ⊤ᵖ} (s : Finset α) → filter (λ _. ⊤ᵖ) ⦃dp = h⦄ s ≡ s
+    filter-true {h} s =
+        ext λ a. (λ h. ((mem-filter ⦃dp = _⦄).0 h).0, λ h. (mem-filter ⦃dp = _⦄).1 (h, in_true))
 
-    pub erase-ne_self : {s : Finset α} {a : α} → erase s a ≢ s ↔ a ∈ s
-    erase-ne_self = (λ h. suppose_not λ n. h (erase-eq_self.1 n), λ h e. erase-eq_self.0 e h)
+    pub filter-false :
+        {h : DecidablePred λ (_ : α). ⊥ᵖ} (s : Finset α) → filter (λ _. ⊥ᵖ) ⦃dp = h⦄ s ≡ ∅
+    filter-false {h} s = ext λ a.
+        (λ h. absurd (out_false ((mem-filter ⦃dp = _⦄).0 h).1), λ h. absurd (not_mem-empty a h))
 
-    pub erase-subset-erase : (a : α) {s t : Finset α} (h : s ⊆ t) → erase s a ⊆ erase t a
-    unfolding erase
-    erase-subset-erase a h = val-le_iff.0 (Multiset.erase-le-erase a (val-le_iff.1 h))
+    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ {s : Finset α} where
+      pub filter-eq_self : filter p s ≡ s ↔ ((x : α) → x ∈ s → El (p x))
+      filter-eq_self = iff_by (simp (mem-filterᵖ, ext_iffᵖ, and_iff_left_iff_impᵖ))
 
-    pub erase-subset : (a : α) (s : Finset α) → erase s a ⊆ s
-    unfolding erase Multiset Multiset.Memᵖ Multiset.Subsetᵖ Multiset.erase Set.Unwrapᵖ SetLike.coe
-        ◌∈ᵖ◌ ◌≤ᵖ◌ ◌⊆ₗᵖ◌
-    erase-subset a s = Multiset.erase-subset a s.val
+      pub filter-eq-empty_iff : filter p s ≡ ∅ ↔ ((x : α) → x ∈ s → ¬ El (p x))
+      filter-eq-empty_iff =
+          (λ e x hx hp. not_mem-empty x (subst (λ t. x ∈ t) e (mem-filter.1 (hx, hp))),
+            λ H. ext λ a. (λ h. absurd (H a (mem-filter.0 h).0 (mem-filter.0 h).1),
+              λ h. absurd (not_mem-empty a h)))
 
-    pub subset-erase : {a : α} {s t : Finset α} → s ⊆ erase t a ↔ s ⊆ t × a ∉ s
-    subset-erase {a} {s} =
-        (λ h. (subset_iff.1 λ x hx. (mem-erase.0 (subset_iff.0 h x hx)).1,
-            λ ha. (mem-erase.0 (subset_iff.0 h a ha)).0 refl),
-          λ p.
-            subset_iff.1
-              λ x hx. mem-erase.1 (λ e. p.1 (subst (λ z. z ∈ s) e hx), subset_iff.0 p.0 x hx))
+      pub filter-eq-empty_iffᵖ : filter p s ≡ᵖ ∅ ≡ ∀ᵖ λ (x : α). x ∈ᵖ s →ᵖ ¬ᵖ p x
+      filter-eq-empty_iffᵖ = eqv filter-eq-empty_iff
 
-    pub coe-erase : (a : α) (s : Finset α) → ⟦ erase s a ⟧ ≡ ⟦ s ⟧ ∖ ｛ a ｝ˢ
-    coe-erase a s = grind (mem-erase, mem-coe, Set.mem-singleton_iff, Set.mem-sdiff, Set.ext,
-        Grind.and-eq_of_eq-true_right, Grind.of_eq-eq-true, Grind.eq-true_of_and-eq-true_right,
-        Grind.not-eq_of_eq-true, Grind.and-eq_of_eq-true_left, Grind.eq-true_of_not-eq-false,
-        Grind.forall_imp_eq-or, Grind.not-eq_prop, Grind.iff_eq, Grind.not-not,
-        Classical.by_contradiction, or-false, implies_congr, funextˢ⁰)
+      pub filter-Nonempty_iff : Nonempty (filter p s) ↔ ∃ λ (a : α). a ∈ s × El (p a)
+      filter-Nonempty_iff =
+          iff_by (
+            simp
+              (filter-eq-empty_iffᵖ, exists_propᵖ, not-notᵖ, not_forallᵖ, Nonempty.iff_ne-emptyᵖ))
 
-    pub erase_idem : {a : α} {s : Finset α} → erase (erase s a) a ≡ erase s a
-    erase_idem = erase-eq_of_not_mem λ h. (mem-erase.0 h).0 refl
+      -- If all elements of a `Finset` satisfy the predicate `p`, `filter p s` is `s`.
+      pub filter-true_of_mem : (h : (x : α) → x ∈ s → El (p x)) → filter p s ≡ s
+      filter-true_of_mem h = grind filter-eq_self
 
-    pub erase_right_comm : {a b : α} {s : Finset α} → erase (erase s a) b ≡ erase (erase s b) a
-    erase_right_comm {a} {b} {s} = ext λ x. (go a b x, go b a x)
-      where
-        go : (c d x : α) → x ∈ erase (erase s c) d → x ∈ erase (erase s d) c
-        go c d x h =
-            let p = mem-erase.0 h in
-            let q = mem-erase.0 p.1 in mem-erase.1 (q.0, mem-erase.1 (p.0, q.1))
+      -- If all elements of a `Finset` fail to satisfy the predicate `p`, `filter p s` is `∅`.
+      pub filter-false_of_mem : (h : (x : α) → x ∈ s → ¬ El (p x)) → filter p s ≡ ∅
+      filter-false_of_mem h = grind filter-eq-empty_iff
 
-    pub erase_inj : {x y : α} (s : Finset α) (hx : x ∈ s) → erase s x ≡ erase s y ↔ x ≡ y
-    erase_inj {x} s hx =
-        (λ e.
-            eq_of_mem_of_not_mem-erase hx λ h. (mem-erase.0 (subst (λ t. x ∈ t) (sym e) h)).0 refl,
-          ap (erase s))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub filter-const :
+        (p : Ω) ⦃dp : Decidable p⦄ (s : Finset α) → filter (λ _. p) s ≡ (if p then s else ∅)
+    filter-const p s =
+        by_em (El p)
+          (λ hp.
+            rw (ite-eq_left hp) (ext λ a. (λ h. (mem-filter.0 h).0, λ h. mem-filter.1 (h, hp))))
+          λ n.
+            rw (ite-eq_right n)
+              (ext λ a. (λ h. absurd (n (mem-filter.0 h).1), λ h. absurd (not_mem-empty a h)))
 
-    pub erase-InjOn : (s : Finset α) → InjOn (erase s) ⟦ s ⟧
+    pub filter_congr :
+        {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ {s : Finset α}
+        (H : (x : α) (h : x ∈ s) → El (p x) ↔ El (q x))
+        → filter p s ≡ filter q s
+    unfolding filter Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    filter_congr H = eq_of_veq (Multiset.filter_congr H)
+
+    pub filter-empty : (p : α → Ω) ⦃dp : DecidablePred p⦄ → filter p ∅ ≡ ∅
+    filter-empty p = grind (filter-subset, subset-empty)
+
+    pub filter-subset-filter :
+        (p : α → Ω) ⦃dp : DecidablePred p⦄ {s t : Finset α} (h : s ⊆ t) → filter p s ⊆ filter p t
+    filter-subset-filter p h =
+        subset_iff.1
+          λ x hx. mem-filter.1 (subset_iff.0 h x (mem-filter.0 hx).0, (mem-filter.0 hx).1)
+
+    pub Monotone-filter_left : (p : α → Ω) ⦃dp : DecidablePred p⦄ → Monotone (filter p)
+    Monotone-filter_left p = Monotone.fold λ a b. filter-subset-filter p
+
+    pub monotone_filter_right :
+        (s : Finset α) {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄
+        (h : (a : α) → a ∈ s → El (p a) → El (q a))
+        → filter p s ⊆ filter q s
+    monotone_filter_right s h = grind (subset_iff, mem-filter, implies_congr_ctx)
+
+    pub coe-filter : (p : α → Ω) ⦃dp : DecidablePred p⦄ (s : Finset α)
+        → ⟦ filter p s ⟧ ≡ set_of λ x. x ∈ᵖ s ∧ᵖ p x
     unfolding Set ◌∈ᵖ◌
-    erase-InjOn s = InjOn.fold λ a ha b hb. (erase_inj s ha).0
+    coe-filter p s = Set.ext λ x. (λ h. in_and (mem-filter.0 h).0 (mem-filter.0 h).1,
+        λ h. mem-filter.1 ((out_and h).0, (out_and h).1))
+
+    pub subset-coe-filter_of_subset_forall :
+        (p : α → Ω) ⦃dp : DecidablePred p⦄ (s : Finset α) {t : Set α} (h₁ : t ⊆ ⟦ s ⟧)
+        (h₂ : (x : α) → x ∈ t → El (p x))
+        → t ⊆ ⟦ filter p s ⟧
+    unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    subset-coe-filter_of_subset_forall p s h₁ h₂ =
+        rw (coe-filter p s) (in_all₂ λ x hx. in_and (h₁ ⬝ x ⬝ hx) (h₂ x hx))
+
+    pub Disjoint-filter-filter :
+        {s t : Finset α} {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄
+        → Disjoint s t
+        → Disjoint (filter p s) (filter q t)
+    Disjoint-filter-filter h = search (filter-subset, Disjoint.mono)
+
+    pub Disjoint-filter-and-not-filter :
+        (p q : α → Ω) ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ {s : Finset α}
+        → Disjoint (filter (λ x. p x ∧ᵖ ¬ᵖ q x) s) (filter (λ x. q x ∧ᵖ ¬ᵖ p x) s)
+    Disjoint-filter-and-not-filter p q = Disjoint.fold λ u' hp hq. rw bot-eq-empty (
+        subset-empty.1 (
+          ext λ a.
+            (λ hx. absurd (
+                out_not (out_and (mem-filter.0 (mem_of_subset hq hx)).1).1
+                  (out_and (mem-filter.0 (mem_of_subset hp hx)).1).0),
+              λ hx. absurd (not_mem-empty a hx))))
+
+    pub filter_inj : {p : α → Ω} ⦃dp : DecidablePred p⦄ {s t : Finset α}
+        → filter p s ≡ filter p t ↔ ((a : α) (h : El (p a)) → a ∈ s ↔ a ∈ t)
+    filter_inj =
+        (λ e a pa.
+            let k = ext_iff.0 e a in
+            (λ h. (mem-filter.0 (k.0 (mem-filter.1 (h, pa)))).0,
+              λ h. (mem-filter.0 (k.1 (mem-filter.1 (h, pa)))).0),
+          λ H. ext λ a. (λ h. let m = mem-filter.0 h in mem-filter.1 ((H a m.1).0 m.0, m.1),
+            λ h. let m = mem-filter.0 h in mem-filter.1 ((H a m.1).1 m.0, m.1)))
+
+    pub filter_inj' : {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ {s : Finset α}
+        → filter p s ≡ filter q s ↔ ((a : α) (h : a ∈ s) → El (p a) ↔ El (q a))
+    filter_inj' =
+        (λ e a ha.
+            let k = ext_iff.0 e a in
+            (λ pa. (mem-filter.0 (k.0 (mem-filter.1 (ha, pa)))).1,
+              λ pa. (mem-filter.0 (k.1 (mem-filter.1 (ha, pa)))).1),
+          λ H. ext λ a. (λ h. let m = mem-filter.0 h in mem-filter.1 (m.0, (H a m.0).0 m.1),
+            λ h. let m = mem-filter.0 h in mem-filter.1 (m.0, (H a m.0).1 m.1)))
+
+    pub filter-mem-eq_of_subset :
+        {s t : Finset α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (hst : s ⊆ t)
+        → filter (◌∈ᵖ s) t ≡ s
+    filter-mem-eq_of_subset hst =
+        ext λ a. (λ h. (mem-filter.0 h).1, λ h. mem-filter.1 (subset_iff.0 hst a h, h))
+
+pub mod PairwiseDisjoint where
+  pub filter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : α → β)
+      (s : Set β) (t : Finset α)
+      → PairwiseDisjoint s λ x. Finset.filter (λ x'. f x' ≡ᵖ x) t
+  unfolding PairwiseDisjointᵖ ◌≤ᵖ◌
+  filter f s t = Set.Pairwise.fold λ _ _ _ _ h. Disjoint.fold λ _ hi hj. in_all₂ λ x hx.
+      let (_, right) = simp Finset.mem-filter at (hi ⬝ x ⬝ hx) in
+      let h' = rw (← out_eq right) at h in
+      let (_, right) = simp Finset.mem-filter at (hj ⬝ x ⬝ hx) in
+      let h'' = rw (← out_eq right) at h' in absurd (h'' refl)
 
 -- ── rulesets
-pub ruleset simps = (Finset.mem-erase, Finset.mem-eraseᵖ, Finset.erase-eq_of_not_mem,
-    Finset.erase-val, Finset.erase-eq_self, Finset.coe-erase)
+pub ruleset simps = (Finset.filter-subset, Finset.mem-filter, Finset.mem-filterᵖ, Finset.coe-filter,
+    Finset.filter-eq_self, Finset.filter-true, Finset.filter-false, Finset.filter-const,
+    Finset.filter-eq-empty_iff, Finset.filter-eq-empty_iffᵖ, Finset.filter-val, Finset.filter-empty,
+    Finset.filter-mem-eq_of_subset)
 
-pub ruleset gcongr = (Finset.erase-subset-erase)
+pub ruleset gcongr = (Finset.filter-subset-filter, Finset.monotone_filter_right)
 
-pub ruleset grw_rules = (Finset.erase-subset-erase)
+pub ruleset grw_rules = (Finset.filter-subset-filter)

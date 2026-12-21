@@ -1,55 +1,54 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A spine of 64 frames or more with one @ frame among them, on a variable, met under several faces: in
--- subtype boundaries, splits of four clauses, hcom tubes, and through a definition that returns
--- it. A spine this long is read for a face that holds once per branch, and the answer is
--- remembered. Here so that the fixture gate reaches that record.
-data N : Type 0 where
-  z : N
-  s : N → N
+-- Substitution stability: the same Kan computation written two ways (coe at a former whose
+-- codomain/fields contain further cubical structure mentioning the line variable). Each 'sameN'
+-- compares the kernel's unfolding of the outer rule against the documented rhs written by hand.
 
-Fn : Type 0
-Fn = N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N
+-- Π whose codomain is a PathP mentioning z and x
+lhs1 : (A : 𝕀 → Type 0) (C : (z : 𝕀) → A z → 𝕀 → Type 0)
+       (c0 : (z : 𝕀) (x : A z) → C z x 0) (c1 : (z : 𝕀) (x : A z) → C z x 1)
+       (f : (x : A 0) → PathP (j. C 0 x j) (c0 0 x) (c1 0 x)) (a : A 1)
+     → PathP (j. C 1 a j) (c0 1 a) (c1 1 a)
+lhs1 = λ A C c0 c1 f a. coe 0 1 (z. (x : A z) → PathP (j. C z x j) (c0 z x) (c1 z x)) f a
 
-g0 : Fn
-g0 = λ y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31. z
+rhs1 : (A : 𝕀 → Type 0) (C : (z : 𝕀) → A z → 𝕀 → Type 0)
+       (c0 : (z : 𝕀) (x : A z) → C z x 0) (c1 : (z : 𝕀) (x : A z) → C z x 1)
+       (f : (x : A 0) → PathP (j. C 0 x j) (c0 0 x) (c1 0 x)) (a : A 1)
+     → PathP (j. C 1 a j) (c0 1 a) (c1 1 a)
+rhs1 = λ A C c0 c1 f a.
+  let xz : (z : 𝕀) → A z = λ (z : 𝕀). coe 1 z (z. A z) a in
+  ⟨j⟩ hcom 0 1 (C 1 a j)
+        [ j = 0 ↦ z. coe z 1 (z. C z (xz z) j) (c0 z (xz z))
+        | j = 1 ↦ z. coe z 1 (z. C z (xz z) j) (c1 z (xz z)) ]
+        (coe 0 1 (z. C z (xz z) j) (f (xz 0) @ j))
 
-g1 : Fn
-g1 = λ y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31. s y0
+same1 : (A : 𝕀 → Type 0) (C : (z : 𝕀) → A z → 𝕀 → Type 0)
+       (c0 : (z : 𝕀) (x : A z) → C z x 0) (c1 : (z : 𝕀) (x : A z) → C z x 1)
+       (f : (x : A 0) → PathP (j. C 0 x j) (c0 0 x) (c1 0 x)) (a : A 1)
+     → Path (PathP (j. C 1 a j) (c0 1 a) (c1 1 a)) (lhs1 A C c0 c1 f a) (rhs1 A C c0 c1 f a)
+same1 = λ A C c0 c1 f a. ⟨_⟩ lhs1 A C c0 c1 f a
 
-E : Type 0
-E = Ext (x y. Fn) [x = 0 ↦ g0 | x = 1 ↦ g1]
+-- a PathP whose line is a Π mentioning z and j
+lhs2 : (A : 𝕀 → 𝕀 → Type 0) (B : (z j : 𝕀) → A z j → Type 0)
+       (g0 : (z : 𝕀) (x : A z 0) → B z 0 x) (g1 : (z : 𝕀) (x : A z 1) → B z 1 x)
+       (p : PathP (j. (x : A 0 j) → B 0 j x) (g0 0) (g1 0)) (k : 𝕀) (a : A 1 k) → B 1 k a
+lhs2 = λ A B g0 g1 p (k : 𝕀) a. (coe 0 1 (z. PathP (j. (x : A z j) → B z j x) (g0 z) (g1 z)) p @ k) a
 
-H : Type 0
-H = N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → N → E
+rhs2 : (A : 𝕀 → 𝕀 → Type 0) (B : (z j : 𝕀) → A z j → Type 0)
+       (g0 : (z : 𝕀) (x : A z 0) → B z 0 x) (g1 : (z : 𝕀) (x : A z 1) → B z 1 x)
+       (p : PathP (j. (x : A 0 j) → B 0 j x) (g0 0) (g1 0)) (k : 𝕀) (a : A 1 k) → B 1 k a
+rhs2 = λ A B g0 g1 p (k : 𝕀) a.
+  -- com 0 1 (z. (x : A z k) → B z k x) [k=0 ↦ z. g0 z | k=1 ↦ z. g1 z] (p @ k), applied to a:
+  -- hcom at Π pushes the argument in; coe at Π transports it back
+  let xz : (z : 𝕀) → A z k = λ (z : 𝕀). coe 1 z (z. A z k) a in
+  hcom 0 1 (B 1 k a)
+    [ k = 0 ↦ z. coe z 1 (z. (x : A z k) → B z k x) (g0 z) a
+    | k = 1 ↦ z. coe z 1 (z. (x : A z k) → B z k x) (g1 z) a ]
+    (coe 0 1 (z. B z k (xz z)) ((p @ k) (xz 0)))
 
-dh : H → H
-dh = λ h a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30. ⟨x y⟩ (h a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30) @ x y
-
-mk : (h : H) (c : N) (i j : 𝕀) → N
-mk = λ h c (i j : 𝕀). ((h c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c) @ i j) c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c
-
-t1 : (h : H) (c : N) (i j k : 𝕀) → Sub N [i = 0 ↦ z]
-t1 = λ h c (i j k : 𝕀). let v : N = ((h c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c) @ i j) c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c in in_s v
-
-t1b : (h : H) (c : N) (i j k : 𝕀) → Sub N [i = 1 ↦ s c]
-t1b = λ h c (i j k : 𝕀). let v : N = ((h c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c) @ i j) c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c in in_s v
-
-t2 : (h : H) (c : N) (i j k : 𝕀) → [k = 0 ∨ k = 1 ∨ j = 0 ∨ i = 0] → N
-t2 = λ h c (i j k : 𝕀). let v : N = ((h c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c) @ i j) c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c in λ [k = 0 ∨ k = 1 ∨ j = 0 ∨ i = 0]. [k = 0 ↦ v | k = 1 ↦ v | j = 0 ↦ v | i = 0 ↦ z]
-
-t3 : (h : H) (c : N) (i j k : 𝕀) → [i = 1 ∨ k = j ∨ k = 0 ∨ j = 1] → N
-t3 = λ h c (i j k : 𝕀). let v : N = mk h c i j in λ [i = 1 ∨ k = j ∨ k = 0 ∨ j = 1]. [i = 1 ↦ s c | k = j ↦ v | k = 0 ↦ mk h c i j | j = 1 ↦ ((h c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c) @ i 1) c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c]
-
-t4 : (h : H) (c : N) (i j k : 𝕀) → N
-t4 = λ h c (i j k : 𝕀). let v : N = ((h c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c) @ i j) c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c in hcom 0 1 N [k = 0 ↦ _. v | k = 1 ↦ _. v | i = 0 ↦ _. z | j = k ↦ _. mk h c i k] v
-
-t5 : (h : H) (c : N) (P : N → Type 0) (i j k : 𝕀) → P (mk h c i j) → [i = k] → P (mk h c k j)
-t5 = λ h c P (i j k : 𝕀) u. λ [i = k]. u
-
-t6 : (h : H) (c : N) (P : N → Type 0) (j k : 𝕀) → P z → P (mk h c 0 j)
-t6 = λ h c P (j k : 𝕀) u. u
-
-t7 : (h : H) (c : N) → Path (Ext (j. N) []) (⟨j⟩ z) (⟨j⟩ s c)
-t7 = λ h c. ⟨i⟩ ⟨j⟩ mk h c i j
+same2 : (A : 𝕀 → 𝕀 → Type 0) (B : (z j : 𝕀) → A z j → Type 0)
+       (g0 : (z : 𝕀) (x : A z 0) → B z 0 x) (g1 : (z : 𝕀) (x : A z 1) → B z 1 x)
+       (p : PathP (j. (x : A 0 j) → B 0 j x) (g0 0) (g1 0)) (k : 𝕀) (a : A 1 k)
+     → Path (B 1 k a) (lhs2 A B g0 g1 p k a) (rhs2 A B g0 g1 p k a)
+same2 = λ A B g0 g1 p (k : 𝕀) a. ⟨_⟩ lhs2 A B g0 g1 p k a

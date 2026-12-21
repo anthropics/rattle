@@ -1,169 +1,90 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Descriptors. No proof says that one is open, or that it has one owner.
-
-mod files;
-mod owned;
-
-pub use owned::OwnedFd;
-pub(crate) use owned::checked;
-
-use core::marker::PhantomData;
+use core::mem::ManuallyDrop;
 use crate::fmt::{self, Debug, Formatter};
-use crate::fs::File;
-use crate::io::{self, Stderr, StderrLock, Stdin, StdinLock, Stdout, StdoutLock};
+use crate::io::{self, Error};
+use crate::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, RawFd};
+use crate::os::linux;
 
-pub type RawFd = i32;
+const F_DUPFD_CLOEXEC: u32 = 1030;
 
-pub trait AsRawFd {
-    fn as_raw_fd(&self) -> RawFd;
-}
+/// A copy doesn't take the place of a standard stream that is closed.
+const FIRST_COPY: u32 = 3;
 
-pub trait IntoRawFd {
-    /// The descriptor stays open.
-    fn into_raw_fd(self) -> RawFd;
-}
-
-pub trait FromRawFd {
-    /// The result closes the descriptor when it is dropped, so nothing else should. It panics on -1.
-    unsafe fn from_raw_fd(descriptor: RawFd) -> Self;
-}
-
-pub trait AsFd {
-    fn as_fd(&self) -> BorrowedFd<'_>;
-}
-
-/// A descriptor that its owner keeps open for `'a`.
-#[derive(Clone, Copy)]
-pub struct BorrowedFd<'a> {
-    descriptor: RawFd,
-    owner: PhantomData<&'a ()>,
-}
-
-impl<'a> BorrowedFd<'a> {
-    pub(crate) const fn new(descriptor: RawFd) -> BorrowedFd<'a> {
-        BorrowedFd { descriptor, owner: PhantomData }
+/// A system call's answer, as a count or an error.
+pub(crate) fn checked(answer: isize) -> io::Result<usize>
+    ensures { specs.io.IsAnswer answer → result ≡ specs.io.decode Ok Err answer }
+{
+    if answer >= -4095 && answer < 0 {
+        return Err(Error::from_raw_os_error(-answer as i32));
     }
+    Ok(answer.cast_unsigned())
+}
 
-    /// It panics on -1.
-    #[partial]
-    pub const unsafe fn borrow_raw(descriptor: RawFd) -> BorrowedFd<'a> {
-        core::assert!(descriptor != -1);
-        BorrowedFd::new(descriptor)
+/// A descriptor that is closed when it is dropped, which only unconfined code can do.
+pub struct OwnedFd {
+    pub(crate) descriptor: u32,
+}
+
+impl OwnedFd {
+    /// Takes the answer of a call that gives a descriptor.
+    pub(crate) fn from_answer(answer: isize) -> io::Result<OwnedFd> {
+        Ok(OwnedFd { descriptor: (checked(answer)? & 0xffff_ffff) as u32 })
     }
 
     #[partial]
     #[never_panics]
     #[unconfined]
-    pub fn try_clone_to_owned(&self) -> io::Result<OwnedFd> {
-        OwnedFd::copy_of(self.descriptor.cast_unsigned())
+    pub(super) fn copy_of(descriptor: u32) -> io::Result<OwnedFd> {
+        OwnedFd::from_answer(linux::fcntl_dupfd_cloexec(descriptor, F_DUPFD_CLOEXEC, FIRST_COPY))
     }
-}
 
-impl<T: AsFd> AsFd for &T {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        T::as_fd(*self)
-    }
-}
-
-impl AsFd for BorrowedFd<'_> {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        BorrowedFd::new(self.descriptor)
-    }
-}
-
-impl AsRawFd for BorrowedFd<'_> {
-    fn as_raw_fd(&self) -> RawFd {
-        self.descriptor
-    }
-}
-
-impl Debug for BorrowedFd<'_> {
     #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("BorrowedFd").field("fd", &self.descriptor).finish()
+    #[never_panics]
+    #[unconfined]
+    pub fn try_clone(&self) -> io::Result<OwnedFd> {
+        OwnedFd::copy_of(self.descriptor)
     }
 }
 
-impl AsRawFd for RawFd {
-    fn as_raw_fd(&self) -> RawFd {
-        *self
+impl Drop for OwnedFd {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn drop(&mut self) {
+        unsafe { linux::close(self.descriptor) };
     }
 }
 
-impl AsRawFd for File {
-    fn as_raw_fd(&self) -> RawFd {
-        self.descriptor().cast_signed()
-    }
-}
-
-impl AsFd for File {
+impl AsFd for OwnedFd {
     fn as_fd(&self) -> BorrowedFd<'_> {
         BorrowedFd::new(self.as_raw_fd())
     }
 }
 
-/// The conversions to and from a descriptor, for a tuple struct of an `OwnedFd`, or of an `$Inner` of one.
-macro_rules! descriptor_impls {
-    ($T:ident $(, $Inner:ident)?) => {
-        impl AsFd for $T {
-            fn as_fd(&self) -> BorrowedFd<'_> {
-                let $T($($Inner)?(descriptor)) = self;
-                descriptor.as_fd()
-            }
-        }
-
-        impl AsRawFd for $T {
-            fn as_raw_fd(&self) -> RawFd {
-                let $T($($Inner)?(descriptor)) = self;
-                descriptor.as_raw_fd()
-            }
-        }
-
-        impl IntoRawFd for $T {
-            fn into_raw_fd(self) -> RawFd {
-                OwnedFd::from(self).into_raw_fd()
-            }
-        }
-
-        impl FromRawFd for $T {
-            #[partial]
-            unsafe fn from_raw_fd(descriptor: RawFd) -> $T {
-                $T::from(unsafe { OwnedFd::from_raw_fd(descriptor) })
-            }
-        }
-
-        impl From<OwnedFd> for $T {
-            fn from(descriptor: OwnedFd) -> $T {
-                $T($($Inner)?(descriptor))
-            }
-        }
-
-        impl From<$T> for OwnedFd {
-            fn from(owner: $T) -> OwnedFd {
-                let $T($($Inner)?(descriptor)) = owner;
-                descriptor
-            }
-        }
-    };
+impl AsRawFd for OwnedFd {
+    fn as_raw_fd(&self) -> RawFd {
+        self.descriptor.cast_signed()
+    }
 }
 
-pub(crate) use descriptor_impls;
-
-macro_rules! standard_streams {
-    ($($Stream:ty = $descriptor:literal),*) => {$(
-        impl AsRawFd for $Stream {
-            fn as_raw_fd(&self) -> RawFd {
-                $descriptor
-            }
-        }
-
-        impl AsFd for $Stream {
-            fn as_fd(&self) -> BorrowedFd<'_> {
-                BorrowedFd::new($descriptor)
-            }
-        }
-    )*};
+impl IntoRawFd for OwnedFd {
+    fn into_raw_fd(self) -> RawFd {
+        ManuallyDrop::new(self).descriptor.cast_signed()
+    }
 }
 
-standard_streams!(Stdin = 0, StdinLock<'_> = 0, Stdout = 1, StdoutLock<'_> = 1, Stderr = 2, StderrLock<'_> = 2);
+impl FromRawFd for OwnedFd {
+    #[partial]
+    unsafe fn from_raw_fd(descriptor: RawFd) -> OwnedFd {
+        core::assert!(descriptor != -1);
+        OwnedFd { descriptor: descriptor.cast_unsigned() }
+    }
+}
+
+impl Debug for OwnedFd {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OwnedFd").field("fd", &self.as_raw_fd()).finish()
+    }
+}

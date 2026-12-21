@@ -1,389 +1,259 @@
--- Copyright (c) 2025 Lean FRO, LLC. All rights reserved.
+-- Copyright (c) 2026 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Paul Reichert
 -- Modified by Anthropic, 2026-12-13
+--
+-- ## Definitions
 
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use
-    Std-LawfulBEqCmp-encodes, Std-LawfulBEqOrd-encodes, Std-LawfulEqCmp-encodes,
-    Std-LawfulEqOrd-encodes, Std-OrientedCmp-encodes, Std-TransCmp-encodes, Std-TransOrd-encodes,
-    Std-refl_cmp
-from mathlib.Base.Data use Bool-coded
-from mathlib.Core.Classical use classical, classical_rel, ifᶜ◌then◌else◌
 from mathlib.Core.Core use ite-eq_left, ite-eq_right
-use mathlib.Core.Data.BEq.BEq
-from mathlib.Core.Data.Ord.Basic use Ord, Ord-compare, Ordering-coded
-from mathlib.Core.Data.Order.Classes use
-    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearOrder-to_is_partial_order
-use mathlib.Core.Data.Order.Lemmas as Order
-from mathlib.Core.Data.Order.Lemmas use
-    Classical-Order-lawful_order_beq, Classical-Order-lawful_order_lt, Std-antisymm_le,
-    Std-has_trans_le, Std-refl, Std-symm_eq_bool_beq_true, Std-total_le
-from mathlib.Core.Data.Order.Ord use Std-OrientedOrd-encodes
-from mathlib.Core.Prelude use BEq, Bool-decidable_eq, if◌then◌else◌, ◌==◌
-from mathlib.Core.SimpLemmas use iff_and_selfᵖ, implies_congr_ctx, implies_true, ite-cond_congr
+from mathlib.Core.Data.Order.Classes use Std-IsLinearPreorder-to_is_preorder
+from mathlib.Core.Data.Order.Lemmas use Std-has_trans_le, Std-refl_le, Std-total_le
+from mathlib.Core.Data.Order.Opposite use
+    Std-OppositeOrderInstances-decidable_le_opposite,
+    Std-OppositeOrderInstances-is_linear_preorder_opposite,
+    Std-OppositeOrderInstances-lawful_order_left_leaning_max_opposite
+use mathlib.Core.Data.Order.Opposite.Le
+use mathlib.Core.Data.Order.Opposite.Max
+from mathlib.Core.Prelude use DecidableLe, id, if◌then◌else◌
+from mathlib.Core.SimpLemmas use ite-cond_congr
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, Le, Lt, Max, Min, Ordering, SameCode-refl, U-coded, by_em,
-    dec, decode, enc, eq_self, eqv, iff_of_true, in_eq, in_refl, logic, or_elim, or_inl, or_inr,
-    out_eq, out_or, recode, refl, subst, sym, true, ×_encodes, ×_mere, Π_encodes, Π_mere, ↔-false,
-    ↔-true, ∨_encodes, ≡_encodes, ⊤ᵖ, ⊥_encodes, ◌<◌, ◌↔◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
-use std.Logic.Iff
-use std.Logic.Or
-mod Bool where
-  pub from mathlib.Core.Data.Bool.Bool use false-eq-true
-  pub from mathlib.Core.Prelude.Bool use decidable_eq
-  pub from mathlib.Core.SimpLemmas.Bool use not-eq-true
-mod Ordering where
-  pub from mathlib.Base.Std.Types.Ordering use eq, gt, lt
-  pub from mathlib.Core.Data.Ord.Basic.Ordering use
-      eq-eq_iff_is_le-and-is_ge, is_ge-eq, is_ge-eq-falseᵖ, is_ge-lt, is_le-gt, is_le-lt, swap,
-      swap-eq-eq, swap-eq-gt, swap-eq-lt
-  unfoldable pub from mathlib.Core.Data.Ord.Basic.Ordering use is_ge, is_le
+    Coded, El-encodes, El-mere, Le, Lt, Max, Min, by_em, dec, logic, or_elim, or_inl, or_inr,
+    propext, refl, sym, ≡_mere, ◌<◌, ◌↔◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
 
-pub mod Std where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std use
-      LawfulBEqOrd, LawfulEqOrd, TransOrd, refl_cmp
-  pub from mathlib.Core.Core.Std use Antisymm, Commutative, Total
+mod Std where
+  pub from mathlib.Core.Core.Std use Associative, Total
   pub from mathlib.Core.Data.Order.Classes.Std use
-      IsLinearOrder, IsLinearPreorder, IsPartialOrder, IsPreorder, LawfulOrderBEq, LawfulOrderInf,
-      LawfulOrderLeftLeaningMax, LawfulOrderLeftLeaningMin, LawfulOrderLt, LawfulOrderMax,
-      LawfulOrderMin, LawfulOrderSup
-  pub from mathlib.Core.Data.Order.ClassesExtra.Std use LawfulOrderOrd
-  pub from mathlib.Core.Data.Order.FactoriesExtra.Std use
-      compare-eq-eq, compare-eq-gt, compare-eq-lt, is_ge-compare, is_ge-compareᵖ, is_le-compare,
-      is_le-compareᵖ
+      IsLinearPreorder, LawfulOrderLeftLeaningMax, LawfulOrderLeftLeaningMin, LawfulOrderLt
   pub from mathlib.Core.Data.Order.Lemmas.Std use
-      beq_iff_le-and-ge, lawful_order_min, le_antisymm, le_antisymm_iff, le_of_not-ge, le_refl,
-      le_trans, max-eq-ite, min-eq-ite
-  pub from mathlib.Core.Data.Order.Ord.Std use OrientedOrd
+      le_of_not-ge, le_refl, le_trans, max-eq-ite, min-eq-ite, not-le
 
-  pub mod Antisymm where
-    pub from mathlib.Core.Core.Std.Antisymm use mk
+  pub mod Associative where
+    pub from mathlib.Core.Core.Std.Associative use intro
 
-  pub mod IsLinearOrder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearOrder use mk
+  pub mod OppositeOrderInstances where
+    unfoldable pub from mathlib.Core.Data.Order.Opposite.Std.OppositeOrderInstances use
+        decidable_le_opposite
 
-  pub mod IsLinearPreorder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearPreorder use intro, le_total
+-- Returns either `x` or `y`, the one with the smaller value under `f`.
+--
+-- If `f x ≤ f y`, it returns `x`, and otherwise returns `y`.
+unfoldable pub min_on {ℓ κ} :
+    {β : Type ℓ} {α : Type κ} ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (x y : α) → α
+min_on f x y = if f x ≤ᵖ f y then x else y
 
-  pub mod IsPartialOrder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsPartialOrder use mk
+-- Returns either `x` or `y`, the one with the greater value under `f`.
+--
+-- If `f y ≤ f x`, it returns `x`, and otherwise returns `y`.
+unfoldable pub max_on {ℓ κ} :
+    {β : Type ℓ} {α : Type κ} ⦃i : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (x y : α) → α
+max_on ⦃i⦄ f x y = min_on ⦃leβ = Le.opposite i⦄ f x y
 
-  pub mod IsPreorder where
-    pub from mathlib.Core.Data.Order.Classes.Std.IsPreorder use mk
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  -- ## `min_on` Lemmas
 
-  pub mod LawfulBEqCmp where
-    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.LawfulBEqCmp use mk
+  pub min_on-id :
+      ⦃minα : Min α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMin α⦄
+      {x y : α}
+      → min_on id x y ≡ x ⊓ y
+  unfolding min_on
+  min_on-id = simp Std.min-eq-ite
 
-  pub mod LawfulEqCmp where
-    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.LawfulEqCmp use compare-eq_iff_eq, mk
+  pub max_on-id :
+      ⦃maxα : Max α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMax α⦄
+      {x y : α}
+      → max_on id x y ≡ x ⊔ y
+  unfolding max_on
+  max_on-id ⦃maxα⦄ = simp (min_on-id ⦃minα = Max.opposite_min maxα⦄, Max.min-opposite_min)
 
-  pub mod LawfulEqOrd where
-    pub from mathlib.Core.Data.Order.Ord.Std.LawfulEqOrd use compare-eq_iff_eq, eq_of_compare
+mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ where
+  mod _ ⦃dβ : DecidableLe β⦄ where
+    pub min_on-eq-or : {f : α → β} {x y : α} → min_on f x y ≡ x ∨₁ min_on f x y ≡ y
+    unfolding min_on
+    min_on-eq-or {f} {x} {y} =
+        by_em (f x ≤ f y) (λ h. or_inl (ite-eq_left h {e = y}))
+          λ n. or_inr (ite-eq_right (λ e. n (dec e)) {t = x})
 
-  pub mod LawfulOrderBEq where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderBEq use intro
+    pub min_on_self : {f : α → β} {x : α} → min_on f x x ≡ x
+    min_on_self {f} {x} =
+        or_elim min_on-eq-or (λ (h : min_on f x x ≡ x). h) λ (h : min_on f x x ≡ x). h
 
-  pub mod LawfulOrderInf where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderInf use le-min_iff, mk
+    pub min_on-eq_left : {f : α → β} {x y : α} (h : f x ≤ f y) → min_on f x y ≡ x
+    unfolding min_on
+    min_on-eq_left h = simp (ite-eq_left h)
 
-  pub mod LawfulOrderLeftLeaningMin where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLeftLeaningMin use
-        min-eq_left, min-eq_right
+    pub min_on-eq_right : {f : α → β} {x y : α} (h : ¬ f x ≤ f y) → min_on f x y ≡ y
+    unfolding min_on
+    min_on-eq_right h = simp (ite-eq_right h)
 
-  pub mod LawfulOrderLt where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLt use mk
+    pub min_on-eq_right_of_lt :
+        ⦃ltβ : Lt β⦄ ⦃totalβ : Std.Total λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ ⦃lolβ : Std.LawfulOrderLt β⦄
+        {f : α → β} {x y : α} (h : f y < f x)
+        → min_on f x y ≡ y
+    min_on-eq_right_of_lt h = min_on-eq_right (Std.not-le.1 h)
 
-  pub mod LawfulOrderMax where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderMax use mk
+  mod _ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α} where
+    pub apply_min_on-le_left : f (min_on f x y) ≤ f x
+    apply_min_on-le_left =
+        by_em (f x ≤ f y) (λ h. rw (min_on-eq_left h) (Std.le_refl _))
+          λ n. rw (min_on-eq_right n) (Std.le_of_not-ge n)
 
-  pub mod LawfulOrderMin where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderMin use mk
+    pub apply_min_on-le_right : f (min_on f x y) ≤ f y
+    apply_min_on-le_right =
+        by_em (f x ≤ f y) (λ h. rw (min_on-eq_left h) h) λ n. rw (min_on-eq_right n) (Std.le_refl _)
 
-  pub mod LawfulOrderSup where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderSup use mk
+    pub le_apply_min_on_iff : {b : β} → b ≤ f (min_on f x y) ↔ b ≤ f x × b ≤ f y
+    le_apply_min_on_iff =
+        (λ h. (Std.le_trans h apply_min_on-le_left, Std.le_trans h apply_min_on-le_right),
+          λ h.
+            or_elim min_on-eq-or (λ (h' : min_on f x y ≡ x). rw h' h.0)
+              λ (h' : min_on f x y ≡ y). rw h' h.1)
 
-  pub mod MaxEqOr where
-    pub from mathlib.Core.Data.Order.Classes.Std.MaxEqOr use mk
+    pub min_on_assoc : {z : α} → min_on f (min_on f x y) z ≡ min_on f x (min_on f y z)
+    min_on_assoc {z} =
+        by_em (f x ≤ f y)
+          (λ hxy.
+            by_em (f y ≤ f z)
+              (λ hyz. rw (min_on-eq_left hxy, min_on-eq_left hyz,
+                min_on-eq_left (Std.le_trans hxy hyz), min_on-eq_left hxy))
+              λ nyz. rw (min_on-eq_left hxy, min_on-eq_right nyz))
+          λ nxy.
+            by_em (f y ≤ f z)
+              (λ hyz. rw (min_on-eq_right nxy, min_on-eq_left hyz, min_on-eq_right nxy))
+              λ nyz. rw (min_on-eq_right nxy, min_on-eq_right nyz,
+                min_on-eq_right λ hxz. nxy (Std.le_trans hxz (Std.le_of_not-ge nyz)))
 
-  pub mod MinEqOr where
-    pub from mathlib.Core.Data.Order.Classes.Std.MinEqOr use mk
+  instance pub associative_min_on_of_is_linear_preorder :
+      {dβ : DecidableLe β} ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β}
+      → Std.Associative (min_on ⦃dβ = dβ⦄ f)
+  associative_min_on_of_is_linear_preorder = Std.Associative.intro λ a b c. min_on_assoc ⦃dβ = _⦄
 
-  pub mod OrientedCmp where
-    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.OrientedCmp use mk
+  pub min_apply :
+      ⦃dβ : DecidableLe β⦄ ⦃minβ : Min β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMin β⦄ {f : α → β}
+      {x y : α}
+      → f x ⊓ f y ≡ f (min_on f x y)
+  min_apply {f} {x} {y} =
+      by_em (f x ≤ f y) (λ h. rw (Std.min-eq-ite, ite-eq_left h, min_on-eq_left h))
+        λ n. rw (Std.min-eq-ite, ite-eq_right n, min_on-eq_right n)
 
-  pub mod Total where
-    pub from mathlib.Core.Core.Std.Total use intro, total
+  pub min_on-eq-ite :
+      ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α} → min_on f a b ≡ (if f a ≤ᵖ f b then a else b)
+  unfolding min_on
+  min_on-eq-ite = refl
 
-  pub mod TransCmp where
-    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.TransCmp use mk
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  pub min_on-eq-min :
+      ⦃minα : Min α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMin α⦄
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α} (hf : f a ≤ f b ↔ a ≤ b)
+      → min_on f a b ≡ a ⊓ b
+  min_on-eq-min hf = rw (min_on-eq-ite, ite-cond_congr (propext hf), Std.min-eq-ite)
 
-  pub mod TransOrd where
-    pub from mathlib.Core.Data.Order.Ord.Std.TransOrd use is_le_trans
+  pub min_apply_eq-min :
+      ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃minα : Min α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMin α⦄
+      ⦃minβ : Min β⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMin β⦄
+      (f : α → β) {a b : α} (hf : f a ≤ f b ↔ a ≤ b)
+      → f a ⊓ f b ≡ f (a ⊓ b)
+  min_apply_eq-min f hf = rw (min_apply {f = f}, min_on-eq-min hf)
 
-pub mod Std where
-  instance pub oriented_ord {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃ordα : Ord α⦄ ⦃looα : LawfulOrderOrd α⦄
-      → OrientedOrd α
-  oriented_ord {α} =
-      let instance ileα = Order.Classical.Order.has_lt {α = α} in
-      let instance ileα' = Order.Classical.Order.has_beq {α = α} in
-      recode (
-        OrientedCmp.mk λ (a b : α). in_eq (sym (
-            (elim (Ord-compare a b)
-                as (λ t. Ord-compare a b ≡ t → Ordering.swap (Ord-compare b a) ≡ Ord-compare a b) [
-                  | Ordering.lt ↦ λ h.
-                      rw h
-                        let h' : Ord-compare a b ≡ Ordering.lt =
-                            subst (Ord-compare a b ≡◌) h refl in
-                          simp (Ordering.swap-eq-lt, compare-eq-gt) (simp compare-eq-lt at h')
-                  | Ordering.eq ↦ λ h.
-                      rw h
-                        let h' : Ord-compare a b ≡ Ordering.eq =
-                            subst (Ord-compare a b ≡◌) h refl in
-                          simp (Ordering.swap-eq-eq, compare-eq-eq)
-                            (BEq.symm {b = b} (simp compare-eq-eq at h'))
-                  | Ordering.gt ↦ λ h.
-                      rw h
-                        let h' : Ord-compare a b ≡ Ordering.gt =
-                            subst (Ord-compare a b ≡◌) h refl in
-                          simp (Ordering.swap-eq-gt, compare-eq-lt) (simp compare-eq-gt at h')
-                ])
-              refl)))
+-- ## `max_on` Lemmas
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ where
-    instance pub trans_ord :
-        ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃preα : IsPreorder α⦄ → TransOrd α
-    trans_ord = recode (
-        TransCmp.mk {α = α} {cmp = Ord-compare} ⦃to_oriented_cmp = recode (oriented_ord {α = α})⦄
-          λ a b c x y.
-            in_eq (is_le-compare.1 (le_trans (is_le-compare.0 x) ((is_le-compare {α = α}).0 y))))
+pub max_on-eq-min_on {ℓ κ} :
+    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃le : Le β⦄ ⦃dβ : DecidableLe β⦄
+    {f : α → β} {x y : α}
+    → max_on f x y ≡ min_on ⦃leβ = Le.opposite le⦄ f x y
+unfolding max_on
+max_on-eq-min_on = refl
 
-    instance pub lawful_beq_ord_of_lawful_order_ord :
-        ⦃beα : BEq α⦄ ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃lobeα : LawfulOrderBEq α⦄
-        → LawfulBEqOrd α
-    lawful_beq_ord_of_lawful_order_ord = recode (
-        LawfulBEqCmp.mk {α = α} {cmp = Ord-compare} λ _ _.
-          simp (Ordering.eq-eq_iff_is_le-and-is_ge, is_le-compare, is_ge-compare, beq_iff_le-and-ge,
-              decode)
-            Iff.rfl)
+pub max_on-eq-or {ℓ κ} :
+    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄
+    {f : α → β} {x y : α}
+    → max_on f x y ≡ x ∨₁ max_on f x y ≡ y
+unfolding max_on
+max_on-eq-or = simp (min_on-eq-or, logic) tt
 
-    mod _ ⦃leα : Le α⦄ ⦃looα : LawfulOrderOrd α⦄ where
-      instance pub lawful_eq_ord_of_partial_order : ⦃poα : IsPartialOrder α⦄ → LawfulEqOrd α
-      lawful_eq_ord_of_partial_order = recode (
-          LawfulEqCmp.mk ⦃to_refl_cmp = refl_cmp ⦃h = recode (oriented_ord {α = α})⦄⦄ λ a b h.
-            in_eq (
-              le_antisymm (is_le-compare.0 (Ordering.eq-eq_iff_is_le-and-is_ge.0 h).0)
-                ((is_ge-compare {α = α}).0 (Ordering.eq-eq_iff_is_le-and-is_ge.0 h).1)))
+mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  pub max_on_self : ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x : α} → max_on f x x ≡ x
+  unfolding max_on
+  max_on_self = simp min_on_self
 
-      instance pub has_total_le : Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂
-      unfolding Ordering.is_ge Ordering.is_le
-      has_total_le = Total.intro λ a b. Or.imp is_le-compare.0 is_ge-compare.0 (k (Ord-compare a b))
-        where
-          k : (o : Ordering) → Ordering.is_le o ≡ true ∨₁ Ordering.is_ge o ≡ true
-          k Ordering.lt = or_inl refl
-          k Ordering.eq = or_inl refl
-          k Ordering.gt = or_inr refl
+  pub max_on-eq_left :
+      ⦃le : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x y : α} (h : f y ≤ f x) → max_on f x y ≡ x
+  max_on-eq_left h = rw max_on-eq-min_on (min_on-eq_left ⦃leβ = _⦄ (Le.le-opposite_iff.1 h))
 
-      instance pub lawful_eq_ord : ⦃antα : Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ → LawfulEqOrd α
-      lawful_eq_ord = recode (
-          LawfulEqCmp.mk {α = α} {cmp = Ord-compare}
-            ⦃to_refl_cmp = refl_cmp ⦃h = dec oriented_ord.out⦄⦄
-            λ _ _.
-              simp (Ordering.eq-eq_iff_is_le-and-is_ge, is_le-compare, is_ge-compare,
-                  le_antisymm_iff, decode, logic)
-                tt)
+  pub max_on-eq_right :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x y : α} (h : ¬ f y ≤ f x) → max_on f x y ≡ y
+  max_on-eq_right h =
+      rw max_on-eq-min_on (min_on-eq_right ⦃leβ = _⦄ λ g. h (Le.le-opposite_iff.0 g))
 
-      instance pub antisymm_le_of_lawful_order_ord :
-          ⦃leoα : LawfulEqOrd α⦄ → Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂
-      antisymm_le_of_lawful_order_ord ⦃leoα⦄ = Antisymm.mk λ a b h1 h2. in_eq (
-          (LawfulEqCmp.compare-eq_iff_eq {cmp = Ord-compare} ⦃h = recode leoα⦄).0
-            (Ordering.eq-eq_iff_is_le-and-is_ge.1 (is_le-compare.1 h1, is_ge-compare.1 h2)))
+  pub max_on-eq_right_of_lt :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃ltβ : Lt β⦄ ⦃totalβ : Std.Total λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄
+      ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β} {x y : α} (h : f x < f y)
+      → max_on f x y ≡ y
+  max_on-eq_right_of_lt h = max_on-eq_right (Std.not-le.1 h)
 
-    pub compare-eq-eq_iff_eq :
-        ⦃leoα : LawfulEqOrd α⦄ {a b : α} → Ord-compare a b ≡ Ordering.eq ↔ a ≡ b
-    compare-eq-eq_iff_eq = LawfulEqOrd.compare-eq_iff_eq
+  pub left_le_apply_max_on :
+      ⦃le : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α}
+      → f x ≤ f (max_on f x y)
+  left_le_apply_max_on {f} {x} {y} =
+      by_em (f y ≤ f x) (λ h. rw (max_on-eq_left h) (Std.le_refl _))
+        λ n. rw (max_on-eq_right n) (Std.le_of_not-ge n)
 
-  pub mod IsLinearPreorder where
-    pub of_Ord {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃ordα : Ord α⦄ ⦃looα : LawfulOrderOrd α⦄
-        ⦃toα : TransOrd α⦄
-        → IsLinearPreorder α
-    of_Ord {α} =
-        intro
-          ⦃to_is_preorder = IsPreorder.mk le_refl λ a b c x y.
-            is_le-compare.0 (TransOrd.is_le_trans {α = α} (is_le-compare.1 x) (is_le-compare.1 y))⦄
-          λ a b. Or.imp (λ h. h) (λ h. h) (Total.total {r = λ x y. x ≤ᵖ y} a b)
+  pub right_le_apply_max_on :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α}
+      → f y ≤ f (max_on f x y)
+  right_le_apply_max_on {f} {x} {y} =
+      by_em (f y ≤ f x) (λ h. rw (max_on-eq_left h) h) λ n. rw (max_on-eq_right n) (Std.le_refl _)
 
-  pub mod IsLinearOrder where
-    pub of_Ord {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃ordα : Ord α⦄ ⦃looα : LawfulOrderOrd α⦄
-        ⦃toα : TransOrd α⦄ ⦃leoα : LawfulEqOrd α⦄
-        → IsLinearOrder α
-    of_Ord ⦃leoα⦄ =
-        mk
-          ⦃to_is_partial_order = IsPartialOrder.mk
-            ⦃to_is_preorder = IsLinearPreorder.of_Ord.to_is_preorder⦄
-            λ a b hab hba. in_eq (
-              LawfulEqOrd.eq_of_compare ⦃leoα = leoα⦄
-                (Ordering.eq-eq_iff_is_le-and-is_ge.1 (is_le-compare.1 hab, is_ge-compare.1 hba)))⦄
-          λ a b. enc (IsLinearPreorder.le_total ⦃i = IsLinearPreorder.of_Ord⦄ a b)
+  pub apply_max_on-le_iff :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α} {b : β}
+      → f (max_on f x y) ≤ b ↔ f x ≤ b × f y ≤ b
+  apply_max_on-le_iff {f} {x} {y} =
+      by_em (f y ≤ f x) (λ h. rw (max_on-eq_left h) (λ a. (a, Std.le_trans h a), λ p. p.0))
+        λ n. rw (max_on-eq_right n) (λ a. (Std.le_trans (Std.le_of_not-ge n) a, a), λ p. p.1)
 
-  pub mod LawfulOrderLt where
-    -- This lemma derives a `Std.LawfulOrderLt α` instance from a property involving an `Ord α`
-    -- instance.
-    pub of_Ord {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃ltα : Lt α⦄ ⦃leα : Le α⦄
-        ⦃looα : LawfulOrderOrd α⦄
-        (lt_iff_compare_eq_lt : (a b : α) → a < b ↔ Ord-compare a b ≡ Ordering.lt)
-        → LawfulOrderLt α
-    of_Ord α lt_iff_compare_eq_lt = mk λ a b. iff_of_true (
-        simp (eqv (lt_iff_compare_eq_lt a b), ← is_le-compareᵖ {b = b}, ← is_ge-compareᵖ,
-          Bool.not-eq-true, Ordering.is_ge-eq-falseᵖ, iff_and_selfᵖ,
-          implies_congr_ctx {q₁ = Ordering.is_le (Ord-compare a b) ≡ᵖ true} {q₂ = ⊤ᵖ}
-            (refl {a = Ord-compare a b ≡ᵖ Ordering.lt})
-            λ a. rw (out_eq a, Ordering.is_le-lt, eq_self),
-          implies_true))
+  pub max_on_assoc :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y z : α}
+      → max_on f (max_on f x y) z ≡ max_on f x (max_on f y z)
+  unfolding max_on
+  max_on_assoc = min_on_assoc ⦃leβ = _⦄
 
-  pub mod LawfulOrderBEq where
-    -- This lemma derives a `Std.LawfulOrderBEq α` instance from a property involving an `Ord α`
-    -- instance.
-    pub of_Ord {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃beα : BEq α⦄ ⦃leα : Le α⦄
-        ⦃looα : LawfulOrderOrd α⦄
-        (beq_iff_compare_eq_eq : (a b : α) → a == b ≡ true ↔ Ord-compare a b ≡ Ordering.eq)
-        → LawfulOrderBEq α
-    of_Ord α beq_iff_compare_eq_eq = intro λ a b.
-        Iff.trans (beq_iff_compare_eq_eq a b)
-          (Iff.trans Ordering.eq-eq_iff_is_le-and-is_ge (Iff.and is_le-compare is_ge-compare))
+  instance pub associative_max_on_of_is_linear_preorder :
+      ⦃leβ : Le β⦄ {dβ : DecidableLe β} ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β}
+      → Std.Associative (max_on ⦃dβ = dβ⦄ f)
+  associative_max_on_of_is_linear_preorder = Std.Associative.intro λ a b c. max_on_assoc ⦃dβ = _⦄
 
-  pub mod LawfulOrderInf where
-    -- This lemma derives a `Std.LawfulOrderInf α` instance from a property involving an `Ord α`
-    -- instance.
-    pub of_Ord {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃minα : Min α⦄ ⦃leα : Le α⦄
-        ⦃looα : LawfulOrderOrd α⦄
-        (compare_min_isLE_iff : (a b c : α)
-          → Ordering.is_le (Ord-compare a (b ⊓ c)) ≡ true
-            ↔ Ordering.is_le (Ord-compare a b) ≡ true × Ordering.is_le (Ord-compare a c) ≡ true)
-        → LawfulOrderInf α
-    of_Ord α compare_min_isLE_iff = mk λ a b c.
-        Iff.trans (Iff.symm is_le-compare)
-          (Iff.trans (compare_min_isLE_iff a b c) (Iff.and is_le-compare is_le-compare))
+  pub max_apply :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃maxβ : Max β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMax β⦄
+      {f : α → β} {x y : α}
+      → f x ⊔ f y ≡ f (max_on f x y)
+  unfolding max_on
+  max_apply ⦃leβ⦄ ⦃maxβ⦄ {f} {x} {y} =
+      rw Max.min-opposite_min at
+        (min_apply ⦃leβ = Le.opposite leβ⦄ ⦃minβ = Max.opposite_min maxβ⦄ {f = f} {x = x} {y = y})
 
-  pub mod LawfulOrderMin where
-    -- This lemma derives a `Std.LawfulOrderMin α` instance from a property involving an `Ord α`
-    -- instance.
-    pub of_Ord {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃minα : Min α⦄ ⦃leα : Le α⦄
-        ⦃looα : LawfulOrderOrd α⦄
-        (compare_min_isLE_iff : (a b c : α)
-          → Ordering.is_le (Ord-compare a (b ⊓ c)) ≡ true
-            ↔ Ordering.is_le (Ord-compare a b) ≡ true × Ordering.is_le (Ord-compare a c) ≡ true)
-        (min_eq_or : (a b : α) → a ⊓ b ≡ a ∨₁ a ⊓ b ≡ b)
-        → LawfulOrderMin α
-    of_Ord α compare_min_isLE_iff min_eq_or =
-        mk ⦃to_min_eq_or = MinEqOr.mk λ a b. enc (min_eq_or a b)⦄
-          ⦃to_lawful_order_inf = LawfulOrderInf.of_Ord α compare_min_isLE_iff⦄
+  pub apply_max_on :
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃maxβ : Max β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMax β⦄
+      {f : α → β} {x y : α}
+      → f (max_on f x y) ≡ f x ⊔ f y
+  apply_max_on {f} = sym (max_apply {f = f})
 
-  pub mod LawfulOrderSup where
-    -- This lemma derives a `Std.LawfulOrderSup α` instance from a property involving an `Ord α`
-    -- instance.
-    pub of_Ord {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃maxα : Max α⦄ ⦃leα : Le α⦄
-        ⦃looα : LawfulOrderOrd α⦄
-        (compare_max_isLE_iff : (a b c : α)
-          → Ordering.is_le (Ord-compare (a ⊔ b) c) ≡ true
-            ↔ Ordering.is_le (Ord-compare a c) ≡ true × Ordering.is_le (Ord-compare b c) ≡ true)
-        → LawfulOrderSup α
-    of_Ord α compare_max_isLE_iff = mk λ a b c.
-        Iff.trans (Iff.symm is_le-compare)
-          (Iff.trans (compare_max_isLE_iff a b c) (Iff.and is_le-compare is_le-compare))
+  pub max_on-eq-ite : ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α}
+      → max_on f a b ≡ (if f b ≤ᵖ f a then a else b)
+  unfolding Std.OppositeOrderInstances.decidable_le_opposite max_on min_on
+  max_on-eq-ite = refl
 
-  pub mod LawfulOrderMax where
-    -- This lemma derives a `Std.LawfulOrderMax α` instance from a property involving an `Ord α`
-    -- instance.
-    pub of_Ord {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃maxα : Max α⦄ ⦃leα : Le α⦄
-        ⦃looα : LawfulOrderOrd α⦄
-        (compare_max_isLE_iff : (a b c : α)
-          → Ordering.is_le (Ord-compare (a ⊔ b) c) ≡ true
-            ↔ Ordering.is_le (Ord-compare a c) ≡ true × Ordering.is_le (Ord-compare b c) ≡ true)
-        (max_eq_or : (a b : α) → a ⊔ b ≡ a ∨₁ a ⊔ b ≡ b)
-        → LawfulOrderMax α
-    of_Ord α compare_max_isLE_iff max_eq_or =
-        mk ⦃to_max_eq_or = MaxEqOr.mk λ a b. enc (max_eq_or a b)⦄
-          ⦃to_lawful_order_sup = LawfulOrderSup.of_Ord α compare_max_isLE_iff⦄
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  pub max_on-eq-max :
+      ⦃maxα : Max α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMax α⦄
+      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α} (hf : f b ≤ f a ↔ b ≤ a)
+      → max_on f a b ≡ a ⊔ b
+  max_on-eq-max hf = rw (max_on-eq-ite, ite-cond_congr (propext hf), Std.max-eq-ite)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ordα : Ord α⦄ ⦃leα : Le α⦄ where
-    pub min-eq-ite-is_le-compare :
-        ⦃minα : Min α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃lollmα : LawfulOrderLeftLeaningMin α⦄ {a b : α}
-        → a ⊓ b ≡ (if Ordering.is_le (Ord-compare a b) ≡ᵖ true then a else b)
-    min-eq-ite-is_le-compare {a} {b} = rw (min-eq-ite {α = α} ⦃dα = classical_rel⦄,
-        ite-cond_congr {s = Bool.decidable_eq (Ordering.is_le (Ord-compare a b)) true}
-          ⦃dc = classical⦄ {x = a} {y = b} (is_le-compareᵖ {a = a} {b = b}))
+  pub max_apply_eq-max :
+      ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃maxα : Max α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMax α⦄
+      ⦃maxβ : Max β⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMax β⦄
+      (f : α → β) {a b : α} (hf : f b ≤ f a ↔ b ≤ a)
+      → f a ⊔ f b ≡ f (a ⊔ b)
+  max_apply_eq-max f hf = rw (max_apply {f = f}, max_on-eq-max hf)
 
-    pub max-eq-ite-is_ge-compare :
-        ⦃maxα : Max α⦄ ⦃looα : LawfulOrderOrd α⦄ ⦃lollmα : LawfulOrderLeftLeaningMax α⦄ {a b : α}
-        → a ⊔ b ≡ (if Ordering.is_ge (Ord-compare a b) ≡ᵖ true then a else b)
-    max-eq-ite-is_ge-compare {a} {b} = rw (max-eq-ite {α = α} ⦃dα = classical_rel⦄,
-        ite-cond_congr {s = Bool.decidable_eq (Ordering.is_ge (Ord-compare a b)) true}
-          ⦃dc = classical⦄ {x = a} {y = b} (is_ge-compareᵖ {a = a} {b = b}))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃minα : Min α⦄
-      ⦃lollmα : LawfulOrderLeftLeaningMin α⦄ ⦃loα : IsLinearOrder α⦄ where
-    min-le-min : (a b : α) → a ⊓ b ≤ b ⊓ a
-    min-le-min a b =
-        (LawfulOrderInf.le-min_iff ⦃i = lawful_order_min.to_lawful_order_inf⦄ (a ⊓ b) b a).1 (
-          by_em (a ≤ b) (λ h. rw (LawfulOrderLeftLeaningMin.min-eq_left a b h) (h, le_refl a))
-            λ h. rw (LawfulOrderLeftLeaningMin.min-eq_right a b h) (le_refl b, le_of_not-ge h))
-
-    instance pub commutative_min : Commutative (◌⊓◌ {α = α})
-    commutative_min = grind (min-le-min, le_antisymm)
-
-pub from Std use
-    oriented_ord as Std-oriented_ord, trans_ord as Std-trans_ord,
-    lawful_beq_ord_of_lawful_order_ord as Std-lawful_beq_ord_of_lawful_order_ord,
-    lawful_eq_ord_of_partial_order as Std-lawful_eq_ord_of_partial_order,
-    has_total_le as Std-has_total_le, lawful_eq_ord as Std-lawful_eq_ord,
-    antisymm_le_of_lawful_order_ord as Std-antisymm_le_of_lawful_order_ord,
-    commutative_min as Std-commutative_min
-
-pub mod Classical where
-  pub mod Order where
-    -- Derives an `Ord α` instance from a `Le α` instance. Because all elements are comparable with
-    -- `Ord-compare`, the resulting `Ord α` instance only makes sense if `Le α` is total.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub has_ord {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ → Ord α
-    has_ord = record {
-      compare =
-          λ a b. ifᶜ a ≤ᵖ b then ifᶜ b ≤ᵖ a then Ordering.eq else Ordering.lt else Ordering.gt;
-    }
-
-    instance pub lawful_order_ord {ℓ} :
-        {α : Type ℓ} ⦃leα : Le α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
-        → Std.LawfulOrderOrd α
-    unfolding Ordering.is_ge Ordering.is_le
-    lawful_order_ord ⦃totalα⦄ = record {
-      is_le_compare' = λ a b.
-          by_em (a ≤ b)
-            (λ h.
-              simp (ite-eq_left h, ↔-true h, logic)
-                (by_em (b ≤ a) (λ h. rw (ite-eq_left h) in_refl) λ h. rw (ite-eq_right h) in_refl))
-            λ h. simp (ite-eq_right h, Ordering.is_le-gt, Bool.false-eq-true, ↔-false h, logic) tt;
-      is_ge_compare' = λ a b.
-          or_elim (out_or (totalα.total' a b))
-            (λ h. rw (ite-eq_left h) (
-              by_em (b ≤ a)
-                (λ h. rw (ite-eq_left h) (simp (Ordering.is_ge-eq, eq_self, ↔-true h, logic) tt))
-                λ h.
-                  rw (ite-eq_right h)
-                    (simp (Ordering.is_ge-lt, Bool.false-eq-true, ↔-false h, logic) tt)))
-            λ h.
-              simp (ite-eq_left h, ↔-true h, logic)
-                (by_em (a ≤ b) (λ h. rw (ite-eq_left h) in_refl) λ h. rw (ite-eq_right h) in_refl);
-    }
-
-  from Order use has_ord as Order-has_ord, lawful_order_ord as Order-lawful_order_ord
-
-pub from Classical.Order use
-    has_ord as Classical-Order-has_ord, lawful_order_ord as Classical-Order-lawful_order_ord
+-- ── rulesets
+pub ruleset simps = (min_on_self, max_on_self)

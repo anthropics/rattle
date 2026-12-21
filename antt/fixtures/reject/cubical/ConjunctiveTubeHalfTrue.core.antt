@@ -1,9 +1,9 @@
 -- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- With only i = 0 of the
--- tube's i = 0 ∧ j = 1 true, the composite is not its tube
-conjTube : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) → Sub A [i = 0 ∧ j = 1 ↦ p 0] → A
-conjTube = λ A p (i j : 𝕀) b. hcom 0 1 A [ i = 0 ∧ j = 1 ↦ z. p z ] (out_s b)
-bad : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) (b : Sub A [i = 0 ∧ j = 1 ↦ p 0]) → [i = 0] → Path A (conjTube A p i j b) (p 1)
-bad = λ A p (i j : 𝕀) b. λ [i = 0]. ⟨_⟩ p 1
+-- An abstraction needs "Γ, ī : 𝕀ⁿ, φₕ ⊢ t ≡ uₕ : A   (each h)" (docs/kernel/extension-types.md §2). Under y = 0 alone x is
+-- free, and p @ x is a only at the corner, where the face before it, x = 0, holds as well.
+-- Twin: accept/cubical/CubeMeetsALaterFaceOnlyAtACornerTwin.
+
+bad : (A : Type 0) (a b : A) (p : Path A a b) → Ext (x y. A) [x = 0 ↦ a | y = 0 ↦ a]
+bad = λ A a b p. ⟨x y⟩ p @ x

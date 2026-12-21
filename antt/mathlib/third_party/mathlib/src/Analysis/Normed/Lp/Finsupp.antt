@@ -1,377 +1,489 @@
--- Copyright (c) 2026 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # Direct sum of metric spaces
+-- # Equivalences among Lᵖ spaces
 --
--- This file endows the direct sum `ι →₀ X` of `ι`-many copies of a metric space `X` with the L^p
--- metric.
+-- In this file we collect a variety of equivalences among various Lᵖ spaces. In particular, when
+-- `α` is a `Fintype`, given `E : α → Type ℓ` and `p : ℝ≥0∞`, if all `E i` for `i : α` are normed,
+-- additive commutative groups, there is a natural linear isometric equivalence between `lp E p` and
+-- `PiLp p E`. In addition, when `α` is a discrete topological space, the bounded continuous
+-- functions `α →ᵇ β` correspond exactly to `lp (λ _. β) ∞`. Here there can be more structure,
+-- including ring and algebra structures, and we implement these equivalences accordingly as well.
+--
+-- Recall that `PiLp` is just a type synonym for `(i : _) → E i` but given a different metric and
+-- norm structure, although the topological, uniform and bornological structures coincide. These
+-- structures are only defined on `PiLp` for `Fintype α`, so there are no issues of convergence to
+-- consider.
+--
+-- While `PreLp` is also a type synonym for `(i : _) → E i`, it allows for infinite index types. On
+-- this type there is a predicate `Memℓp` which says that the relevant `p`-norm is finite and
+-- `lp E p` is the subtype of `PreLp` satisfying `Memℓp`.
 
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Analysis.Normed.Lp.WithLp use WithLp, WithLp-coded
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Analysis.Normed.Lp.LpSpace use
+    Memℓpᵖ, PreLp, PreLp-add_comm_group, PreLp-coded, PreLp-unwrap-cast, lp, lp-algebra_subtype_pre,
+    lp-has_mul_subtype_pre, lp-has_norm_subtype_pre_lp_mem_add_subgroup, lp-infty_ring,
+    lp-module_subtype_pre_lp_mem_add_subgroup, lp-norm-eq-card-dsupport, lp-norm-eq-ci_sup,
+    lp-norm-eq-tsum-rpow, lp-normed_add_comm_group, lp_infty_subalgebra
+use mathlib.Analysis.Normed.Lp.LpSpace.Memℓp
+use mathlib.Analysis.Normed.Lp.LpSpace.PreLp
+from mathlib.Analysis.Normed.Lp.PiLp use PiLp, PiLp-has_norm, PiLp-seminormed_add_comm_group
+use mathlib.Analysis.Normed.Lp.PiLp.PiLp
+from mathlib.Analysis.Normed.Lp.WithLp use WithLp-add_comm_group, WithLp-coded, WithLp-has_module
 use mathlib.Analysis.Normed.Lp.WithLp.WithLp
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow, NnReal-has_pow
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-use mathlib.Analysis.SpecialFunctions.Pow.Real.Real
+from mathlib.Analysis.Normed.Operator.LinearIsometry use
+    LinearIsometryEquiv-equiv_like-coe, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
 from mathlib.Base.Real use Real-coded
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Basic.NnReal.Basic use NnReal-floor_semiring
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use le-ci_sup
+use mathlib.Order.TypeTags.WithTop
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one, AddUnits-coded,
-    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield, FloorSemiring-zero_le_one_class,
-    GroupWithZero-to_monoid_with_zero, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
-    MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, NonAssocSemiring-to_add_comm_monoid_with_one,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring,
-    div-pos, inv-neg'', inv-pos, inv_nonneg, mul_zero_one_class_of_semiring, one-div, zero-lt-one,
-    ∑∈
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddEquiv-equiv_like-coe, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddSubgroup-add, AddSubgroup-set_like,
+    AddSubgroup-set_like-sort, AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-fun_like-coe,
+    CommSemiring-to_semiring, DFinsupp-equiv_like_linear_equiv, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, Field-to_semifield,
+    Module-to_distrib_mul_action, MulZeroClass-to_zero, NegZeroClass-to_zero,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalRing-to_non_unital_non_assoc_ring, Pi-add_comm_group, Pi-has_module,
+    Real-conditionally_complete_linear_order, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingEquiv-equiv_like-coe, RingHom-fun_like-coe, RingHomInvPair-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_sub_neg_zero_monoid, algebra_map, mul_zero_class_of_semiring, ℕ↑, ◌≃+*◌,
+    ◌≃+◌, ◌≃ₐ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-coded, EnnReal-has_add, EnnReal-has_le, EnnReal-has_zero,
-    EnnReal-is_ordered_add_monoid, EnnReal-partial_order, EnnReal-unique_add_units, NnReal-coded,
-    NnReal-has_one, NnReal-nontrivial, NnReal-partial_order, NnReal-semiring, Real-div_inv_monoid,
-    Real-field, Real-has_le, Real-has_zero, Real-is_ordered_add_monoid, Real-is_ordered_ring,
-    Real-is_strict_ordered_ring, Real-linear_order, Real-nontrivial, Real-partial_order,
-    Real-preorder, Real-semiring, Real-zero_le_one_class, ℝ, ℝ≥0, ℝ≥0∞, 𝟘ℝ, ↑ℝ≥0∞◌, ↑ℝ◌
+    EnnReal-has_le, EnnReal-has_one, EnnReal-has_top, EnnReal-has_zero, NonUnitalNormedRing,
+    NonUnitalNormedRing-to_non_unital_ring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalNormedRing-to_normed_add_comm_group, NontriviallyNormedField,
+    NontriviallyNormedField-to_normed_field, NormOneClass, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAddGroup-to_add_group, NormedAlgebra, NormedCommRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedRing, NormedRing-to_non_unital_normed_ring,
+    NormedRing-to_ring, NormedRing-to_seminormed_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
+    NormedSpace-to_module, Real-add_comm_monoid, Real-has_lt, Real-has_nat_cast,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_lipschitz_add, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, fact_one_le_top_ennreal, norm, norm-eq-zero,
+    ℝ≥0∞, ∞, ‖◌‖, ‖◌‖⟬◌⟭
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, Zero, ap, by_em, fun_ext, iff_by, in_eq, in_refl, or_elim,
-    or_inl, or_inr, refl, suppose_not, sym, ×_encodes, Π_encodes, Σ_coded, ℚ_coded, →_encodes,
-    ∃_encodes, ≡_mere, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, SameCode-refl, ap, dec, enc, fun_ext, in_all, in_eq, in_refl,
+    or_elim, propext, recode, refl, subst, sym, Π_coded, Π_encodes, Σ_coded, ℚ_coded, ⇓, ∀ᵖ, ∀₂ᵖ,
+    ≡_encodes, ≡_mere, 𝟘, 𝟙, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Fact, Finset, Finset-set_like, Finsupp-coded, Finsupp-fun_like,
-    Finsupp-fun_like-coe, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SetLike-has_membership, Unique-subsingleton, classical_eq, le_imp_le_of_le_of_le, le_of_lt,
-    le_refl, lt_of_lt_of_le, ◌→₀◌
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice, Equiv-equiv_like-coe,
+    EquivLike-to_fun_like, Fact, Finite, Finite-of_fintype, Fintype, Set, SetLike-has_membership,
+    Subtype-coded, Subtype-finite, set_of, ⊤, ◌+⟨◌⟩◌, ♯◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
 from mathlib.Prelude.Topology use
-    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
-    MetricSpace-to_emetric_space, PseudoEMetricSpace, PseudoEMetricSpace-to_edist,
-    PseudoEMetricSpace-to_uniform_space, PseudoEMetricSpace-to_weak_pseudo_emetric_space,
-    PseudoMetricSpace, PseudoMetricSpace-to_dist, PseudoMetricSpace-to_edist,
-    PseudoMetricSpace-to_nndist, PseudoMetricSpace-to_pseudo_emetric_space,
-    UniformSpace-to_topological_space, WeakPseudoEMetricSpace-to_edist, coe-nndist,
-    coe_nnreal_EnnReal-nndist, dist, dist_nonneg, dist_self, edist, edist-dist, edist-eq-zero,
-    edist_comm, edist_self, edist_triangle, nndist, nndist_self
-use mathlib.Topology.MetricSpace.Basic.EMetricSpace
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+    ContinuousAdd, DiscreteTopology, IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalRing-to_is_semitopological_ring, PseudoMetricSpace-to_uniform_space,
+    TopologicalSpace, UniformSpace-to_topological_space, dist
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-Fintype
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter-le_at_top_unconditional
+from mathlib.Topology.Bornology.BoundedOperation use
+    bounded_add_of_lipschitz_add, bounded_mul_non_unital_seminormed_ring
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+from mathlib.Topology.ContinuousMap.Bounded.Basic use
+    BoundedContinuousFunction-coded, BoundedContinuousFunction-fun_like-coe,
+    BoundedContinuousFunction-has_module, BoundedContinuousFunction-has_mul,
+    BoundedContinuousFunction-semiring, ◌→ᵇ◌
+from mathlib.Topology.ContinuousMap.Bounded.Normed use
+    BoundedContinuousFunction-algebra, BoundedContinuousFunction-seminormed_add_comm_group
+from std.Equiv use ◌≃◌
+pub mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use map-add'
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
+pub mod AlgEquiv where
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use symm
+mod BoundedContinuousFunction where
+  pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
+      BddAbove-range-norm-comp, norm-eq-i_sup-norm
+  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+      const
+  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
+      C, of_normed_add_comm_group, of_normed_add_comm_group_discrete
 mod EnnReal where
-  pub from mathlib.Analysis.MeanInequalities.EnnReal use Lp-add-le
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use
-      coe-rpow_of_nonneg, rpow-eq-zero_iff, rpow-le-rpow, zero-rpow_of_pos
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-eq-zero, of_real, of_real-coe_nn_real
-  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use of_nn_real-finset_sum
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-zero_iff, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum, sum-const-zero
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum, sum_nonneg
-  pub from mathlib.Data.Finset.Defs.Finset use ext, subset_iff
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
-pub mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum_of_support-subset
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      coe-mk, ext, mem-support_iff, mem-support_iffᵖ, support-zip_with, zip_with_apply
-  pub from mathlib.Data.Finsupp.Order.Finsupp use sum_nonneg
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
-mod NnReal where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.NnReal use coe-rpow
-  pub from mathlib.Basic.NnReal.Basic.NnReal use coe-sum
-  pub from mathlib.Basic.NnReal.Defs.NnReal use
-      coe-eq-zero, coe-eq-zeroᵖ, coe-le-coe, coe-one, coe-pos, eq, not-to_real-neg, zero-le-coe
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.NnReal use rpow
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use to_real
-mod Positivity where
-  pub from mathlib.Basic.NnReal.Defs.Positivity use NnReal-coe-pos
-mod PseudoEMetricSpace where
-  pub from mathlib.Topology.EMetricSpace.Defs.PseudoEMetricSpace use of_defaults
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoEMetricSpace use
-      to_pseudo_metric_space_of_dist
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use trichotomy
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
+pub mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like-coe, inv_fun, mk, symm
+pub mod RingEquiv where
+  pub from mathlib.Algebra.Ring.Equiv.RingEquiv use map-add', map-mul'
+  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use symm
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
+  unfoldable pub from mathlib.Algebra.Ring.Pi.RingHom use pi
 
-pub mod Finsupp where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃zeroX : Zero X⦄ where
-    mod _ ⦃metX : PseudoEMetricSpace X⦄ {p : ℝ≥0} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ where
-      pub pseudo_emetric_space_with_lp-edist_self : (f : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → sum
-                (zip_with edist (in_eq (edist_self (𝟘 {α = X}))) f.of_lp f.of_lp)
-                (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹
-            ≐ 𝟘
-      unfolding on_finset sum zip_with
-      pseudo_emetric_space_with_lp-edist_self _ =
-          let this = lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.one⦄) hp.out' in
-          in_eq (
-            simp (coe-mk, edist_self {α = X} _,
-              EnnReal.zero-rpow_of_pos {y = ↑ℝ p} (simp NnReal.coe-pos this), Finset.sum-const-zero,
-              EnnReal.zero-rpow_of_pos {y = (↑ℝ p) ⁻¹} (simp (inv-pos, NnReal.coe-pos) this)))
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
 
-      pub pseudo_emetric_space_with_lp-edist-triangle : (f g h : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → sum
-                (zip_with edist (in_eq (edist_self (𝟘 {α = X}))) f.of_lp h.of_lp)
-                (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹
-            ≤ sum
-                  (zip_with edist (in_eq (edist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                  (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-                ^ (↑ℝ p) ⁻¹
-              + sum
-                  (zip_with edist (in_eq (edist_self (𝟘 {α = X}))) g.of_lp h.of_lp)
-                  (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-                ^ (↑ℝ p) ⁻¹
-      pseudo_emetric_space_with_lp-edist-triangle f g h =
-          let instance iι = classical_eq {α = ι} in
-          let u = f.of_lp.support in
-          let v = g.of_lp.support in
-          let w = h.of_lp.support in
-          let s = u ∪ v ∪ w in
-          rw (E s f h λ x. mem {a = u} s (λ e. L {B = w} (L {B = v} e)) (R {A = u ∪ v}),
-              E s f g
-                λ x. mem {a = u} s (λ e. L {B = w} (L {B = v} e)) λ e. L {B = w} (R {A = u} e),
-              E s g h λ x. mem {a = v} s (λ e. L {B = w} (R {A = u} e)) (R {A = u ∪ v}),
-              ← one-div (↑ℝ p))
-            (le_imp_le_of_le_of_le
-              (EnnReal.rpow-le-rpow
-                (Finset.sum-le-sum λ i _.
-                  EnnReal.rpow-le-rpow
-                    (edist_triangle (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i) (⟦ h.of_lp ⟧ i))
-                    (le_of_lt ppos))
-                (le_of_lt (div-pos (zero-lt-one ⦃h = NeZero.one⦄) ppos)))
-              (le_refl _)
-              (EnnReal.Lp-add-le s (λ i. edist (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i))
-                (λ i. edist (⟦ g.of_lp ⟧ i) (⟦ h.of_lp ⟧ i))
-                (rw NnReal.coe-one at (NnReal.coe-le-coe.1 pl))))
-        where
-          pl : 𝟙 ≤ p
-          pl = Fact.out
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
 
-          ppos : 𝟘 < ↑ℝ p
-          ppos = Positivity.NnReal-coe-pos (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.one⦄) pl)
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Data.Subtype.Subtype use prop
 
-          L : ⦃D : DecidableEq ι⦄ {x : ι} {A B : Finset ι} → x ∈ A → x ∈ A ∪ B
-          L {x} {A} {B} e = (Finset.mem-union {a = x}).1 (or_inl e)
+pub mod Equiv where
+  -- The canonical `Equiv` between `lp E p ≃ PiLp p E` when `E : α → Type ℓ` with `Finite α`.
+  unfoldable pub lp_pi_lp {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
+      ⦃gE : (i : α) → NormedAddCommGroup (E i)⦄ ⦃finα : Finite α⦄ {p : ℝ≥0∞}
+      → ↥ (lp E p) ≃ PiLp p E
+  unfolding SetLike.coe lp
+  lp_pi_lp ⦃cα⦄ ⦃gE⦄ {p} =
+      mk ⦃cα = Subtype.coded ⦃cα = PreLp.coded {gE = gE}⦄⦄ ⦃cβ = WithLp.coded ⦃cV = Π_coded⦄⦄
+        (λ f. WithLp.to_lp p f.0) (λ f. (f.of_lp, Memℓp.all f.of_lp)) (in_all λ x. in_eq refl)
+        (in_all λ x. in_eq refl)
 
-          R : ⦃D : DecidableEq ι⦄ {x : ι} {A B : Finset ι} → x ∈ B → x ∈ A ∪ B
-          R {x} {A} {B} e = (Finset.mem-union {s = A} {a = x}).1 (or_inr e)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
+    ⦃gE : (i : α) → NormedAddCommGroup (E i)⦄ ⦃finα : Finite α⦄ {p : ℝ≥0∞} where
+  pub coe-equiv-lp_pi_lp : (f : ↥ (lp E p)) → (⟦ Equiv.lp_pi_lp {E = E} {p = p} ⟧ f).of_lp ≡ ⇓ f.0
+  unfolding DFunLike.coe Equiv.lp_pi_lp
+  coe-equiv-lp_pi_lp f = refl
 
-          mem :
-              ⦃D : DecidableEq ι⦄ {x : ι} {a b : Finset ι} (t : Finset ι) (ha : x ∈ a → x ∈ t)
-              (hb : x ∈ b → x ∈ t)
-              → x ∈ a ∪ b
-              → x ∈ t
-          mem {x} {a} {b} t ha hb hx = or_elim ((Finset.mem-union {s = a} {a = x}).0 hx) ha hb
+  pub coe-equiv-lp_pi_lp_symm :
+      (f : PiLp p E) → ⇓ (⟦ Equiv.symm (Equiv.lp_pi_lp {E = E} {p = p}) ⟧ f).0 ≡ f.of_lp
+  unfolding DFunLike.coe Equiv.lp_pi_lp
+  coe-equiv-lp_pi_lp_symm f = refl
 
-          E :
-              ⦃D : DecidableEq ι⦄ (s : Finset ι) (a b : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-              (hab : (x : ι) → x ∈ a.of_lp.support ∪ b.of_lp.support → x ∈ s)
-              → sum
-                  (zip_with edist (in_eq (edist_self {α = X} 𝟘)) a.of_lp b.of_lp)
-                  (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-                ≡ ∑∈ s λ x. edist (⟦ a.of_lp ⟧ x) (⟦ b.of_lp ⟧ x) ^ ↑ℝ p
-          E s a b hab =
-              sum_of_support-subset _
-                (Finset.subset_iff.1 λ x hx. hab x (Finset.subset_iff.0 (support-zip_with) x hx)) _
-                (λ i _. EnnReal.zero-rpow_of_pos ppos)
-              ∙ ap (Finset.sum s) (fun_ext λ x. ap (λ r. r ^ ↑ℝ p) zip_with_apply)
+pub mod AddEquiv where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- The canonical `AddEquiv` between `lp E p` and `PiLp p E` when `E : α → Type ℓ` with
+    -- `Finite α`.
+    unfoldable pub lp_pi_lp {κ} :
+        {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄ ⦃gE : (i : α) → NormedAddCommGroup (E i)⦄
+        ⦃finα : Finite α⦄ {p : ℝ≥0∞}
+        → ↥ (lp E p) ≃+ PiLp p E
+    unfolding Equiv.lp_pi_lp WithLp.equiv
+    lp_pi_lp = record { to_equiv = Equiv.lp_pi_lp; map_add'' = λ _ _. in_refl }
 
-      -- The L^p extended metric on `ι`-many copies of a metric space `X`
-      instance abbrev pub pseudo_emetric_space_with_lp :
-          PseudoEMetricSpace (WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-      pseudo_emetric_space_with_lp =
-          PseudoEMetricSpace.of_defaults
-            ⦃edα = record {
-              edist = λ f g.
-                  sum (zip_with edist (in_eq (edist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                    (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-                  ^ (↑ℝ p) ⁻¹;
-            }⦄
-            pseudo_emetric_space_with_lp-edist_self
-            (λ f g. in_eq (
-              ap (λ F. sum F (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p) ^ (↑ℝ p) ⁻¹)
-                (ext λ i. rw (zip_with_apply, zip_with_apply) (edist_comm {α = X} _ _))))
-            pseudo_emetric_space_with_lp-edist-triangle
+    -- The canonical map between `lp (λ (_ : α). E) ∞` and `α →ᵇ E` as an `AddEquiv`.
+    unfoldable pub lp_bcf {κ} :
+        {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃dtα : DiscreteTopology α⦄
+        ⦃gE : NormedAddCommGroup E⦄
+        → ↥ (lp (λ (_ : α). E) ∞) ≃+ (α →ᵇ E)
+    unfolding BoundedContinuousFunction.of_normed_add_comm_group
+        BoundedContinuousFunction.of_normed_add_comm_group_discrete DFunLike.coe EnnReal.of_nn_real
+        Memℓpᵖ SetLike.coe WithTop.some lp norm
+    lp_bcf {E} ⦃gE⦄ =
+        let l = PreLp.coded {α = α} {E = λ _. E} {gE = λ _. gE} in
+        let l' = Subtype.coded {α = PreLp λ (_ : α). E} ⦃cα = l⦄ {p = ◌∈ᵖ lp (λ (_ : α). E) ∞} in
+        record {
+          to_equiv =
+              Equiv.mk ⦃cα = l'⦄
+                (λ f.
+                  BoundedContinuousFunction.of_normed_add_comm_group_discrete f.0
+                    ‖ f ‖⟬ lp-has_norm_subtype_pre_lp_mem_add_subgroup {p = ∞} ⟭
+                    (le-ci_sup ((Memℓp.infty_iff {f = f.0}).0 (Subtype.prop ⦃cα = l⦄ f))))
+                (λ f. (⟦ f ⟧, BoundedContinuousFunction.BddAbove-range-norm-comp f))
+                (in_all λ x. in_eq λ _.
+                  let s₁ =
+                    BoundedContinuousFunction.of_normed_add_comm_group_discrete x.0
+                      ‖ x ‖⟬ lp-has_norm_subtype_pre_lp_mem_add_subgroup {p = ∞} ⟭
+                      (le-ci_sup ((Memℓp.infty_iff {f = x.0}).0 (Subtype.prop ⦃cα = l⦄ x))) in
+                  (⟦ s₁ ⟧, BoundedContinuousFunction.BddAbove-range-norm-comp s₁))
+                (in_all λ x. in_eq λ _.
+                  let s₁ =
+                    ⟮ ⟦ x ⟧ ∶ (◌∈ᵖ lp (λ (_ : α). E)
+                      ∞) ， BoundedContinuousFunction.BddAbove-range-norm-comp x ⟯ in
+                  BoundedContinuousFunction.of_normed_add_comm_group_discrete ⟦ x ⟧
+                    ‖ s₁ ‖⟬ lp-has_norm_subtype_pre_lp_mem_add_subgroup {p = ∞} ⟭
+                    (le-ci_sup ((Memℓp.infty_iff {f = ⟦ x ⟧}).0 (Subtype.prop ⦃cα = l⦄ s₁))));
+          map_add'' = λ x x'. in_eq λ _.
+              let s₁ =
+                x
+                +⟨ AddSubgroup.add ⦃cG = l⦄
+                    ⦃gG = (PreLp.add_comm_group {α = α} {E = λ _. E}).to_add_group⦄
+                    (lp (λ _. E) ∞) ⟩
+                  x' in
+              let sum_fun = s₁.0 in
+              BoundedContinuousFunction.of_normed_add_comm_group_discrete sum_fun
+                ‖ s₁ ‖⟬ lp-has_norm_subtype_pre_lp_mem_add_subgroup {p = ∞} ⟭
+                (le-ci_sup ((Memℓp.infty_iff {f = sum_fun}).0 (Subtype.prop ⦃cα = l⦄ s₁)));
+        }
 
-      pub edist_def : (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → edist f g
-            ≡ sum
-                (zip_with edist (in_eq (edist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                (λ (_ : ι) (r : ℝ≥0∞). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹
-      unfolding edist
-      edist_def f g = refl
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
+    ⦃gE : (i : α) → NormedAddCommGroup (E i)⦄ where
+  pub coe-AddEquiv-lp_pi_lp : ⦃finα : Finite α⦄ {p : ℝ≥0∞} (f : ↥ (lp E p))
+      → (⟦ AddEquiv.lp_pi_lp {E = E} {p = p} ⟧ f).of_lp ≡ ⇓ f.0
+  unfolding AddEquiv.lp_pi_lp DFunLike.coe
+  coe-AddEquiv-lp_pi_lp f = refl
 
-    -- The L^p extended metric on `ι`-many copies of a metric space `X`
-    instance abbrev pub emetric_space_with_lp :
-        ⦃metX : EMetricSpace X⦄ {p : ℝ≥0} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄
-        → EMetricSpace (WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-    emetric_space_with_lp {p} = record {
-      to_pseudo_emetric_space = pseudo_emetric_space_with_lp;
-      eq_of_edist_eq_zero' =
-          unfold sum edist in
-          λ f g h.
-            let hs : sum (zip_with edist (in_eq (edist_self {α = X} 𝟘)) f.of_lp g.of_lp)
-                  (λ _ r. r ^ ↑ℝ p)
-                ≡ 𝟘 =
-              or_elim (EnnReal.rpow-eq-zero_iff.0 (sym (edist_def f g) ∙ h)) (λ a. a.0)
-                λ b. absurd (NnReal.not-to_real-neg (inv-neg''.0 b.1)) in
-            let z : (i : ι)
-                → ⟦ zip_with edist (in_eq (edist_self {α = X} 𝟘)) f.of_lp g.of_lp ⟧ i ≡ 𝟘 =
-              λ i.
-                by_em (i ∈ (zip_with edist (in_eq (edist_self {α = X} 𝟘)) f.of_lp g.of_lp).support)
-                  (λ hi.
-                    or_elim (EnnReal.rpow-eq-zero_iff.0 (Finset.sum-eq-zero_iff.0 hs i hi))
-                      (λ a. a.0) λ b. absurd (NnReal.not-to_real-neg b.1))
-                  λ hni. suppose_not λ n. hni (mem-support_iff.1 n) in
-            in_eq (
-              (WithLp.ext_iff _).1 (
-                (DFunLike.ext_iff {α = ι} {β = λ _. X}).1
-                  λ i. edist-eq-zero.0 (sym zip_with_apply ∙ z i)));
+  pub coe-AddEquiv-lp_pi_lp_symm : ⦃finα : Finite α⦄ {p : ℝ≥0∞} (f : PiLp p E)
+      → ⇓ (⟦ AddEquiv.symm (AddEquiv.lp_pi_lp {E = E} {p = p}) ⟧ f).0 ≡ f.of_lp
+  unfolding AddEquiv.lp_pi_lp AddEquiv.symm DFunLike.coe
+  coe-AddEquiv-lp_pi_lp_symm f = refl
+
+  pub equiv-lp_pi_lp-norm : ⦃ftα : Fintype α⦄ {p : ℝ≥0∞} (f : ↥ (lp E p))
+      → ‖ ⟦ Equiv.lp_pi_lp {E = E} {p = p} ⟧ f ‖ ≡ ‖ f ‖
+  unfolding DFunLike.coe Equiv.lp_pi_lp
+  equiv-lp_pi_lp-norm {p} f =
+      or_elim (EnnReal.trichotomy p) (λ h. subst M (sym h) c0 f)
+        λ h. or_elim h (λ h. subst M (sym h) ctop f) λ hp. csum hp f
+    where
+      M : (q : ℝ≥0∞) → Type (ℓ ⊔ κ)
+      M q =
+          (g : ↥ lp E q)
+          → ‖◌‖ ⦃normE = PiLp.has_norm q E⦄ (
+              ⟦◌⟧
+                ⦃d = Equiv.equiv_like-coe ⦃cα = Subtype.coded ⦃cα = PreLp.coded {gE = gE}⦄⦄
+                  ⦃cβ = PiLp.coded⦄⦄
+                Equiv.lp_pi_lp g)
+            ≡ ‖◌‖ ⦃normE = lp-has_norm_subtype_pre_lp_mem_add_subgroup⦄ g
+
+      cardeq : {s t : Set α} (e : s ≡ t) (hs : Set.Finite s) (ht : Set.Finite t)
+          → ♯ Set.Finite.to_finset hs ≡ ♯ Set.Finite.to_finset ht
+      cardeq e hs ht =
+          subst (λ t. (ht : Set.Finite t) → ♯ Set.Finite.to_finset hs ≡ ♯ Set.Finite.to_finset ht) e
+            (λ _. refl) ht
+
+      nz : (i : α) (x : E i) → (‖ x ‖ ≡ᵖ 𝟘) ≡ (x ≡ᵖ 𝟘)
+      nz i x =
+          propext (λ h. enc ((norm-eq-zero {a = x}).0 (dec h)),
+            λ h. enc ((norm-eq-zero {a = x}).1 (dec h)))
+
+      seteq : (g : (i : α) → E i) → set_of (λ (i : α). ‖ g i ‖ ≢ᵖ 𝟘) ≡ set_of λ (i : α). g i ≢ᵖ 𝟘
+      seteq g = ap set_of (fun_ext λ i. ap (λ c. ¬ᵖ c) (nz i (g i)))
+
+      c0 : M 𝟘
+      c0 g =
+          rw (PiLp.norm-eq-card, lp-norm-eq-card-dsupport g)
+            (ap ℕ↑ (cardeq (seteq (PreLp.unwrap {gE = gE} g.0)) _ _))
+
+      ctop : M ⊤
+      ctop g = rw (PiLp.norm-eq-ci_sup, lp-norm-eq-ci_sup g) refl
+
+      csum : (hp : 𝟘 < EnnReal.to_real p) → M p
+      csum hp g = rw (PiLp.norm-eq-sum hp, lp-norm-eq-tsum-rpow hp g, tsum-Fintype) refl
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ (E : α → Type κ) ⦃cE : (a : α) → Coded (E a)⦄
+    ⦃gE : (i : α) → NormedAddCommGroup (E i)⦄ ⦃ftα : Fintype α⦄ {p : ℝ≥0∞} where
+  pub lp_pi_lpₗᵢ-map-add' : (x y : ↥ (lp E p))
+      → (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0 (x + y)
+        ≐ (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0 x
+          + (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0 y
+  lp_pi_lpₗᵢ-map-add' = (AddEquiv.lp_pi_lp ⦃gE = gE⦄ {p = p}).map_add''
+
+  mod _ {μ} (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃n𝕜E : (i : α) → NormedSpace 𝕜 (E i)⦄ ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ where
+    pub lp_pi_lpₗᵢ-map_smul : El (
+        ∀₂ᵖ λ (m : 𝕜) (x : ↥ (lp E p)).
+          (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0 (m • x)
+          ≡ᵖ ⟦ RingHom.id 𝕜 ⟧ m • (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0 x)
+    unfolding AddEquiv.lp_pi_lp DFunLike.coe Equiv.lp_pi_lp WithLp.equiv
+    lp_pi_lpₗᵢ-map_smul = in_all₂ λ _ _. in_refl
+
+    pub lp_pi_lpₗᵢ-norm_map : (x : ↥ (lp E p))
+        → ‖ DFunLike.coe {F = ↥ (lp E p) ≃ₗ⟨ 𝕜 ⟩ PiLp p E} {β = λ _. PiLp p E}
+            (record {
+              to_linear_map =
+                  LinearMap.mk
+                    (record {
+                      to_fun = (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0;
+                      map_add'' = lp_pi_lpₗᵢ-map-add';
+                    })
+                    lp_pi_lpₗᵢ-map_smul;
+              inv_fun = Equiv.inv_fun (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv;
+              left_inv' = equiv_left (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv;
+              right_inv' = equiv_right (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv;
+            })
+            x ‖
+          ≐ ‖ x ‖
+    unfolding AddEquiv.lp_pi_lp DFunLike.coe
+    lp_pi_lpₗᵢ-norm_map =
+        λ x. in_eq (equiv-lp_pi_lp-norm ⦃cα = cα⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃ftα = ftα⦄ x)
+
+    -- The canonical `LinearIsometryEquiv` between `lp E p` and `PiLp p E` when `E : α → Type ℓ`
+    -- with `Fintype α` and `Fact (𝟙 ≤ p)`.
+    unfoldable pub lp_pi_lpₗᵢ : ↥ (lp E p) ≃ₗᵢ⟨ 𝕜 ⟩ PiLp p E
+    lp_pi_lpₗᵢ = record {
+      to_linear_equiv = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv.0;
+            map_add'' = lp_pi_lpₗᵢ-map-add';
+          };
+          map_smul'' = lp_pi_lpₗᵢ-map_smul;
+        };
+        inv_fun = Equiv.inv_fun (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv;
+        left_inv' = equiv_left (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv;
+        right_inv' = equiv_right (AddEquiv.lp_pi_lp {E = E} {p = p}).to_equiv;
+      };
+      norm_map'' = lp_pi_lpₗᵢ-norm_map;
     }
 
-    mod _ ⦃metX : PseudoMetricSpace X⦄ {p : ℝ≥0} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ where
-      pub pseudo_metric_space_with_lp-edist-eq : (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → edist f g
-            ≐ EnnReal.of_real (
-                sum
-                  (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                  (λ (_ : ι) (r : ℝ). r ^ ↑ℝ p)
-                ^ (↑ℝ p) ⁻¹)
-      unfolding sum
-      pseudo_metric_space_with_lp-edist-eq f g = in_eq (
-          edist_def f g
-          ∙ ap (λ x. x ^ (↑ℝ p) ⁻¹) hE
-          ∙ sym (EnnReal.coe-rpow_of_nonneg _ (inv_nonneg.1 hp0))
-          ∙ sym EnnReal.of_real-coe_nn_real
-          ∙ ap EnnReal.of_real (NnReal.coe-rpow _ _ ∙ ap (λ x. x ^ (↑ℝ p) ⁻¹) (sym hD)))
-        where
-          hp0 : 𝟘 ≤ ↑ℝ p
-          hp0 = NnReal.zero-le-coe
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {κ μ} {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
+      ⦃gE : (i : α) → NormedAddCommGroup (E i)⦄ ⦃ftα : Fintype α⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃n𝕜E : (i : α) → NormedSpace 𝕜 (E i)⦄ {p : ℝ≥0∞}
+      ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ where
+    pub coe-lp_pi_lpₗᵢ : (f : ↥ (lp E p)) → (⟦ lp_pi_lpₗᵢ E {p = p} 𝕜 ⟧ f).of_lp ≡ ⇓ f.0
+    unfolding AddEquiv.lp_pi_lp DFunLike.coe lp_pi_lpₗᵢ
+    coe-lp_pi_lpₗᵢ f = refl
 
-          e1 : (i : ι)
-              → ⟦ zip_with dist (in_eq (dist_self {α = X} 𝟘)) f.of_lp g.of_lp ⟧ i
-                ≡ ↑ℝ nndist (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i)
-          e1 i = zip_with_apply ∙ sym (coe-nndist {α = X} _ _)
+    pub coe-lp_pi_lpₗᵢ_symm :
+        (f : PiLp p E) → ⇓ (⟦ LinearIsometryEquiv.symm (lp_pi_lpₗᵢ E {p = p} 𝕜) ⟧ f).0 ≡ f.of_lp
+    unfolding AddEquiv.lp_pi_lp DFunLike.coe LinearIsometryEquiv.symm lp_pi_lpₗᵢ
+    coe-lp_pi_lpₗᵢ_symm f = refl
 
-          e2 : (i : ι)
-              → ⟦ zip_with edist (in_eq (edist_self {α = X} 𝟘)) f.of_lp g.of_lp ⟧ i
-                ≡ ↑ℝ≥0∞ nndist (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i)
-          e2 i = zip_with_apply ∙ sym (coe_nnreal_EnnReal-nndist {α = X} _ _)
+  mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃tα : TopologicalSpace α⦄ ⦃dtα : DiscreteTopology α⦄
+      ⦃gE : NormedAddCommGroup E⦄ where
+    pub coe-AddEquiv-lp_bcf :
+        (f : ↥ (lp (λ (_ : α). E) ∞)) → ⟦ ⟦ AddEquiv.lp_bcf {α = α} {E = E} ⟧ f ⟧ ≡ ⇓ f.0
+    unfolding AddEquiv.lp_bcf DFunLike.coe
+    coe-AddEquiv-lp_bcf f = refl
 
-          hE :
-              sum (zip_with edist (in_eq (edist_self {α = X} 𝟘)) f.of_lp g.of_lp) (λ _ r. r ^ ↑ℝ p)
-              ≡ ↑ℝ≥0∞ (
-                  ∑∈
-                    (zip_with dist (in_eq (dist_self {α = X} 𝟘)) f.of_lp g.of_lp).support
-                    λ i. nndist (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i) ^ ↑ℝ p)
-          hE = sym (
-              EnnReal.of_nn_real-finset_sum _ _
-              ∙ Finset.sum_congr
-                  (Finset.ext λ i.
-                    (λ h. mem-support_iff.1 λ eB.
-                        mem-support_iff.0 h
-                          (e1 i ∙ NnReal.coe-eq-zero.1 (EnnReal.coe-eq-zero.0 (sym (e2 i) ∙ eB))),
-                      λ h. mem-support_iff.1 λ eA.
-                        mem-support_iff.0 h
-                          (e2 i ∙ EnnReal.coe-eq-zero.1 (NnReal.coe-eq-zero.0 (sym (e1 i) ∙ eA)))))
-                  λ i _. EnnReal.coe-rpow_of_nonneg _ hp0 ∙ ap (λ x. x ^ ↑ℝ p) (sym (e2 i)))
+    pub coe-AddEquiv-lp_bcf_symm :
+        (f : α →ᵇ E) → ⇓ (⟦ AddEquiv.symm (AddEquiv.lp_bcf {α = α} {E = E}) ⟧ f).0 ≡ ⟦ f ⟧
+    unfolding AddEquiv.lp_bcf AddEquiv.symm DFunLike.coe
+    coe-AddEquiv-lp_bcf_symm f = refl
 
-          hD :
-              sum (zip_with dist (in_eq (dist_self {α = X} 𝟘)) f.of_lp g.of_lp) (λ _ r. r ^ ↑ℝ p)
-              ≡ ↑ℝ (
-                  ∑∈
-                    (zip_with dist (in_eq (dist_self {α = X} 𝟘)) f.of_lp g.of_lp).support
-                    λ i. nndist (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i) ^ ↑ℝ p)
-          hD = sym (
-              NnReal.coe-sum _ _
-              ∙ Finset.sum_congr refl λ i _. NnReal.coe-rpow _ _ ∙ ap (λ x. x ^ ↑ℝ p) (sym (e1 i)))
-
-      -- The L^p metric on `ι`-many copies of a metric space `X`
-      instance abbrev pub pseudo_metric_space_with_lp :
-          PseudoMetricSpace (WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-      pseudo_metric_space_with_lp =
-          PseudoEMetricSpace.to_pseudo_metric_space_of_dist
-            (λ f g.
-              sum (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                (λ (_ : ι) (r : ℝ). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹)
-            (λ f g.
-              Real.rpow_nonneg
-                (sum_nonneg λ i _. Real.rpow_nonneg (rw zip_with_apply (dist_nonneg {α = X})) _) _)
-            pseudo_metric_space_with_lp-edist-eq
-
-      pub dist_def : (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → dist f g
-            ≡ sum
-                (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                (λ (_ : ι) (r : ℝ). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹
-      unfolding dist
-      dist_def f g = refl
-
-      pub nndist_def : (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → nndist f g
-            ≡ sum
-                (zip_with nndist (in_eq (nndist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                (λ (_ : ι) (r : ℝ≥0). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹
-      unfolding DFunLike.coe on_finset sum zip_with NnReal.rpow NnReal.to_real dist nndist
-      nndist_def f g = NnReal.eq (
-          simp NnReal.coe-sum (
-            rw
-              (← Finset.ext
-                {s₁ = (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp).support}
-                {s₂ = (zip_with nndist (in_eq (nndist_self (𝟘 {α = X}))) f.of_lp g.of_lp).support}
-                λ i. iff_by (
-                  simp
-                    (mem-support_iffᵖ
-                        {f = zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp},
-                      NnReal.coe-eq-zeroᵖ {r = nndist (⟦ f.of_lp ⟧ i) (⟦ g.of_lp ⟧ i)},
-                      mem-support_iffᵖ
-                        {f = zip_with nndist (in_eq (nndist_self (𝟘 {α = X}))) f.of_lp g.of_lp})))))
-
-    mod _ ⦃metX : MetricSpace X⦄ {p : ℝ≥0} where
-      pub metric_space_with_lp-edist-eq : ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → edist f g
-            ≐ EnnReal.of_real (
-                sum
-                  (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                  (λ (_ : ι) (r : ℝ). r ^ ↑ℝ p)
-                ^ (↑ℝ p) ⁻¹)
-      unfolding dist
-      metric_space_with_lp-edist-eq f g = rw (edist-dist f g) in_refl
-
-      pub metric_space_with_lp-dist_nonneg : (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-          → 𝟘ℝ ≤ sum
-                (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                (λ (_ : ι) (r : ℝ). r ^ ↑ℝ p)
-              ^ (↑ℝ p) ⁻¹
-      unfolding DFunLike.coe on_finset sum zip_with
-      metric_space_with_lp-dist_nonneg f g =
-          Real.rpow_nonneg
-            (Finset.sum_nonneg
-              λ (i : ι) _. Real.rpow_nonneg (dist_nonneg {x = ⟦ f.of_lp ⟧ i}) (↑ℝ p))
-            ((↑ℝ p) ⁻¹)
-
-      -- The L^p metric on `ι`-many copies of a metric space `X`
-      instance abbrev pub metric_space_with_lp :
-          ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ → MetricSpace (WithLp (↑ℝ≥0∞ p) (ι →₀ X))
-      metric_space_with_lp = record {
-        to_pseudo_metric_space = pseudo_metric_space_with_lp;
-        eq_of_dist_eq_zero' =
-            (EMetricSpace.to_metric_space_of_dist
-              (λ (f g : WithLp (↑ℝ≥0∞ p) (ι →₀ X)).
-                sum (zip_with dist (in_eq (dist_self (𝟘 {α = X}))) f.of_lp g.of_lp)
-                  (λ (_ : ι) (r : ℝ). r ^ ↑ℝ p)
-                ^ (↑ℝ p) ⁻¹)
-              metric_space_with_lp-dist_nonneg metric_space_with_lp-edist-eq).eq_of_dist_eq_zero';
+  -- The canonical map between `lp (λ (_ : α). E) ∞` and `α →ᵇ E` as a `LinearIsometryEquiv`.
+  unfoldable pub lp_bcfₗᵢ {κ μ} :
+      (E : Type κ) ⦃cE : Coded E⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃dtα : DiscreteTopology α⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      → ↥ (lp (λ (_ : α). E) ∞) ≃ₗᵢ⟨ 𝕜 ⟩ (α →ᵇ E)
+  unfolding AddEquiv.lp_bcf
+  lp_bcfₗᵢ E 𝕜 =
+      let e = AddEquiv.lp_bcf in
+      record {
+        to_linear_equiv = record {
+          to_linear_map = record {
+            to_add_hom = record { to_fun = e.to_equiv.0; map_add'' = e.map_add'' };
+            map_smul'' = in_all₂ λ _ _. in_refl;
+          };
+          inv_fun = Equiv.inv_fun e.to_equiv;
+          left_inv' = equiv_left e.to_equiv;
+          right_inv' = equiv_right e.to_equiv;
+        };
+        norm_map'' = λ _.
+            in_eq (grind only (BoundedContinuousFunction.norm-eq-i_sup-norm {α = α} {β = E} _));
       }
 
-pub from Finsupp use
-    pseudo_emetric_space_with_lp as Finsupp-pseudo_emetric_space_with_lp,
-    emetric_space_with_lp as Finsupp-emetric_space_with_lp,
-    pseudo_metric_space_with_lp as Finsupp-pseudo_metric_space_with_lp,
-    metric_space_with_lp as Finsupp-metric_space_with_lp
+  mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃dtα : DiscreteTopology α⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    pub coe-lp_bcfₗᵢ : (f : ↥ (lp (λ (_ : α). E) ∞)) → ⟦ ⟦ lp_bcfₗᵢ E 𝕜 ⟧ f ⟧ ≡ ⇓ f.0
+    unfolding AddEquiv.lp_bcf DFunLike.coe PreLp lp_bcfₗᵢ
+    coe-lp_bcfₗᵢ f = refl
+
+    pub coe-lp_bcfₗᵢ_symm :
+        (f : α →ᵇ E) → ⇓ (⟦ LinearIsometryEquiv.symm (lp_bcfₗᵢ E 𝕜) ⟧ f).0 ≡ ⟦ f ⟧
+    unfolding AddEquiv.lp_bcf DFunLike.coe LinearIsometryEquiv.symm PreLp lp_bcfₗᵢ
+    coe-lp_bcfₗᵢ_symm f = refl
+
+pub mod RingEquiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃dtα : DiscreteTopology α⦄ ⦃rR : NonUnitalNormedRing R⦄ where
+    pub lp_bcf-map-add' : (x y : ↥ (lp (λ (_ : α). R) ∞))
+        → (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv.0 (x + y)
+          ≐ (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv.0 x
+            + (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv.0 y
+    lp_bcf-map-add' = recode (AddEquiv.map-add' (AddEquiv.lp_bcf {α = α} {E = R}))
+
+    pub lp_bcf-map_mul : (x y : ↥ (lp (λ (_ : α). R) ∞))
+        → (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv.0 (x * y)
+          ≐ (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv.0 x
+            * (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv.0 y
+    unfolding AddEquiv.lp_bcf
+    lp_bcf-map_mul = λ _ _. in_refl
+
+  -- The canonical map between `lp (λ (_ : α). R) ∞` and `α →ᵇ R` as a `RingEquiv`.
+  unfoldable pub lp_bcf {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃dtα : DiscreteTopology α⦄ ⦃rR : NonUnitalNormedRing R⦄
+      → ↥ (lp (λ (_ : α). R) ∞) ≃+* (α →ᵇ R)
+  lp_bcf {α} {R} = record {
+    to_equiv = (AddEquiv.lp_bcf {α = α} {E = R}).to_equiv;
+    map_mul'' = lp_bcf-map_mul;
+    map_add'' = lp_bcf-map-add';
+  }
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃dtα : DiscreteTopology α⦄ ⦃rR : NonUnitalNormedRing R⦄ where
+  pub coe-RingEquiv-lp_bcf :
+      (f : ↥ (lp (λ (_ : α). R) ∞)) → ⟦ ⟦ RingEquiv.lp_bcf {α = α} {R = R} ⟧ f ⟧ ≡ ⇓ f.0
+  unfolding AddEquiv.lp_bcf DFunLike.coe RingEquiv.lp_bcf
+  coe-RingEquiv-lp_bcf f = refl
+
+  pub coe-RingEquiv-lp_bcf_symm :
+      (f : α →ᵇ R) → ⇓ (⟦ RingEquiv.symm (RingEquiv.lp_bcf {α = α} {R = R}) ⟧ f).0 ≡ ⟦ f ⟧
+  unfolding AddEquiv.lp_bcf DFunLike.coe MulEquiv.symm RingEquiv.lp_bcf RingEquiv.symm dist norm
+  coe-RingEquiv-lp_bcf_symm f = refl
+
+pub mod AlgEquiv where
+  pub lp_bcf-map-mul' {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃dtα : DiscreteTopology α⦄ ⦃rA : NormedRing A⦄ (x y : ↥ (lp (λ (_ : α). A) ∞))
+      → RingEquiv.lp_bcf.to_equiv.0 (x * y)
+        ≐ RingEquiv.lp_bcf.to_equiv.0 x * RingEquiv.lp_bcf.to_equiv.0 y
+  lp_bcf-map-mul' α {A} = recode (RingEquiv.map-mul' (RingEquiv.lp_bcf {α = α} {R = A}))
+
+  lp_bcf-map-add'-continuous_add {κ} :
+      (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ → ContinuousAdd A
+  lp_bcf-map-add'-continuous_add A = IsSemitopologicalSemiring-to_continuous_add
+
+  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+    pub lp_bcf-map-add' :
+        ⦃tα : TopologicalSpace α⦄ ⦃dtα : DiscreteTopology α⦄ ⦃rA : NormedRing A⦄
+        (x y : ↥ (lp (λ (_ : α). A) ∞))
+        → RingEquiv.lp_bcf.to_equiv.0 (x + y)
+          ≐ RingEquiv.lp_bcf.to_equiv.0 x + RingEquiv.lp_bcf.to_equiv.0 y
+    lp_bcf-map-add' =
+        let instance irA = lp_bcf-map-add'-continuous_add A in
+        recode (RingEquiv.map-add' (RingEquiv.lp_bcf {α = α} {R = A}))
+
+    mod _ {μ} (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃tα : TopologicalSpace α⦄ ⦃dtα : DiscreteTopology α⦄
+        ⦃rA : NormedRing A⦄ ⦃noA : NormOneClass A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ where
+      pub lp_bcf-commutes : El (
+          ∀ᵖ λ (r : 𝕜).
+            (RingEquiv.lp_bcf).to_equiv.0 (⟦ algebra_map 𝕜 (↥ (lp (λ (_ : α). A) ∞)) ⟧ r)
+            ≡ᵖ ⟦ algebra_map 𝕜 (α →ᵇ A) ⟧ r)
+      unfolding AddEquiv.lp_bcf BoundedContinuousFunction.C BoundedContinuousFunction.const
+          ContinuousMap.const RingEquiv.lp_bcf RingHom.pi lp_infty_subalgebra
+      lp_bcf-commutes = in_all λ _. in_refl
+
+      -- The canonical map between `lp (λ (_ : α). A) ∞` and `α →ᵇ A` as an `AlgEquiv`.
+      unfoldable pub lp_bcf : ↥ (lp (λ (_ : α). A) ∞) ≃ₐ⟨ 𝕜 ⟩ (α →ᵇ A)
+      lp_bcf = record {
+        to_equiv = RingEquiv.lp_bcf.to_equiv;
+        map_mul'' = lp_bcf-map-mul' α;
+        map_add'' = lp_bcf-map-add';
+        commutes'' = lp_bcf-commutes;
+      }
+
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {A : Type κ} ⦃cA : Coded A⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃dtα : DiscreteTopology α⦄ ⦃rA : NormedRing A⦄ ⦃noA : NormOneClass A⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ where
+  pub coe-AlgEquiv-lp_bcf :
+      (f : ↥ (lp (λ (_ : α). A) ∞)) → ⟦ ⟦ AlgEquiv.lp_bcf α {A = A} 𝕜 ⟧ f ⟧ ≡ ⇓ f.0
+  unfolding AddEquiv.lp_bcf AlgEquiv.lp_bcf DFunLike.coe PreLp RingEquiv.lp_bcf
+  coe-AlgEquiv-lp_bcf f = refl
+
+  pub coe-AlgEquiv-lp_bcf_symm :
+      (f : α →ᵇ A) → ⇓ (⟦ AlgEquiv.symm (AlgEquiv.lp_bcf α {A = A} 𝕜) ⟧ f).0 ≡ ⟦ f ⟧
+  unfolding AddEquiv.lp_bcf AlgEquiv.lp_bcf AlgEquiv.symm DFunLike.coe MulEquiv.symm PreLp
+      RingEquiv.lp_bcf RingEquiv.symm
+  coe-AlgEquiv-lp_bcf_symm f = refl

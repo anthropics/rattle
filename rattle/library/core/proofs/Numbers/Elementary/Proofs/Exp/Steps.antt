@@ -1,356 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `nearest_steps` and `reduce`: the whole number of steps, and what is left of the argument.
+-- Each row of the table is a power of two, and adding the steps to its bits scales it.
 
 use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.ExpTable use root
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Lifted use
-    exp2-power, lifted, lifted_size, power
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use
-    Is, below_next, ln_high, sides
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Scale use whole_held
-from Rattle.core.specs.Numbers.Elementary.Functions use exp2, ln_2
-from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.ExpTable use root, root_above, root_below
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Lifted use power
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use Is
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Scale use powers-mul
+from Rattle.core.crate.proofs.Numbers.Elementary.Rows use all, all_rows, each, each_row
 use Rattle.core.specs.Numbers.Elementary.Models.Exp as M
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use ln_2_near
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-add
-from RattleFloats.Ieee use Float, binary64
-from RattleFloats.Proofs.ErrorFree use Good, Held-val, mul_add_good, sub_good
-from RattleFloats.Proofs.Exact use Multiple
-from RattleFloats.Proofs.Held use Held, Held-of_Multiple, Multiple-sub, Multiple_above, full, half
-from RattleFloats.Proofs.Patterns use shifted
+from Rattle.core.specs.Numbers.Elementary.Models.ExpTable use powers
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use from_bits
+from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
+from RattleFloats.Ieee use Float, binary64, finite, fits, of_bits
+from RattleFloats.Proofs.ErrorFree use Good, canonicalize_finite
+from RattleFloats.Proofs.Patterns use of_bits_normal
 use RattleFloats.Proofs.Real as Real
-from RattleFloats.Proofs.Rounding use fl_error
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as Solve
+use RattleFloats.Solve.Rat as Rat
+from RattleFloats.Solve.Real use atom, follows, lin, ◌&◌
 from RattleFloats.Tracking use tests
-from RattleFloats.Value use fl, step, underflow_error, unit_error, val
+from RattleFloats.Value use step, val
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
-use reals.Field.CompleteField as R
-from reals.Field.CompleteField use rat, ◌≤±◌
-from reals.Field.Size use ≤±-mul
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Field.CompleteField use rat, ◌-◌, ◌≤±◌, ◌≤◌
+use reals.Rational.Dec as Dec
+from reals.Rational.Dec use T, T-not
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat, ℚ, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌, ◌≤◌ as ◌≤ℚ◌
 use reals.Rational.RatLaws as QL
-from reals.Rational.RatLaws use ℚ_algebra, ≤_antisymm, ≤_dec
-use reals.Solver.Order as Ord
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, ap₂, subst, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub ln_low : ℚ
-ln_low = 0x1abc9e3b39803f // (2 ^ 108)
+-- The significand of the row's power, and what is added to its exponent.
+abbrev digits : ℕ → List ℕ → ℕ
+digits j row = N.◌-◌ (N.◌+◌ (at_or row 0 0) (N.◌*◌ j (2 ^ 45))) (N.◌*◌ 1022 (2 ^ 52))
 
-abbrev pub per_step : ℚ
-per_step = 0x171547652b82fe // (2 ^ 45)
+abbrev offset : List ℕ → ℚ
+offset row = val (of_bits binary64 (at_or row 1 0))
 
-closed :
-    Is (Ops.lit 0x4338000000000000) (nat (N.◌*◌ 3 (2 ^ 51)))
-    × (step binary64 1074 ≡ 𝟙)
-    × Is (Ops.lit 0x40671547652b82fe) per_step
-    × Is (Ops.lit 0xbf762e42fefa39ef) (neg (ln_high * 1 // 128))
-    × Is (Ops.lit 0xbc0abc9e3b39803f) (neg (ln_low * 1 // 128))
-    × (half binary64 * step binary64 1013 ≡ 1 // 512)
-    × (full binary64 * step binary64 1013 ≡ 1 // 256)
-    × (nat 0x2c5c85fdf473de * step binary64 1013 ≡ ln_high * 1 // 128)
-    × ((unit_error binary64 ≤ 1 // (2 ^ 53)) × (underflow_error binary64 ≤ 1 // (2 ^ 200)))
+abbrev mended : ℕ → List ℕ → ℚ
+mended j row = digits j row // (2 ^ 52) *ℚ (Q.𝟙 +ℚ offset row)
+
+abbrev near : ℕ → List ℕ → ℕ
+near j row = Q.whole_part (mended j row *ℚ nat (2 ^ 120))
+
+abbrev under : ℕ → List ℕ → ℚ
+under j row = N.◌-◌ (near j row) (2 ^ 19) // (2 ^ 120)
+
+abbrev over : ℕ → List ℕ → ℚ
+over j row = N.◌+◌ (near j row) (2 ^ 19) // (2 ^ 120)
+
+abbrev checks : ℕ → List ℕ → List Bool
+checks j row =
+    let x = of_bits binary64 (at_or row 1 0) in
+    [ Dec.leb (2 ^ 52) (digits j row), Dec.ltb (digits j row) (2 ^ 53), finite x, fits binary64 x,
+      Q.leb (Q.abs (offset row)) (1 // (2 ^ 53)), Q.ltb (Q.◌^◌ (under j row) 128) (nat (2 ^ j)),
+      Q.ltb (nat (2 ^ j)) (Q.◌^◌ (over j row) 128),
+      Q.leb (mended j row -ℚ under j row) (1 // (2 ^ 100)),
+      Q.leb (over j row -ℚ mended j row) (1 // (2 ^ 100)) ]
+
+abbrev passes : ℕ → List ℕ → Bool
+passes j row = all (checks j row)
+
+all_pass : T (all_rows passes 0 powers)
 unfolding tests
-closed = (((tt, tt), ≤_antisymm _ _ tt tt), ≤_antisymm _ _ tt tt, ((tt, tt), ≤_antisymm _ _ tt tt),
-    ((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt), ≤_antisymm _ _ tt tt,
-    ≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt, (tt, tt))
+all_pass = tt
 
--- A count of steps from -153600, which is 128 times -1200.
-abbrev pub steps_of : ℕ → ℚ
-steps_of count = nat count - nat 153600
+pub record Row (it : Float × Float) (e j : ℕ) : Type 0 where
+  pub size : ℚ
+  pub range : (Q.𝟙 ≤ℚ size) × (size ≤ℚ nat 2)
+  pub start : Is it.0 (size *ℚ power e)
+  pub good : Good it.1
+  pub small : Q.abs (val it.1) ≤ℚ 1 // (2 ^ 53)
+  pub near : rat (size *ℚ (Q.𝟙 +ℚ val it.1)) - root j ≤± rat (1 // (2 ^ 100))
+  pub first : j ≡ 0 → (size ≡ Q.𝟙) × (val it.1 ≡ Q.𝟘)
 
-abbrev pub Counts : (steps count : ℕ) → Type 0
-Counts steps count =
-    N.◌+◌ steps 153600 ≡ N.◌+◌ (N.◌+◌ (N.◌*◌ 1074 (2 ^ 52)) (N.◌*◌ 3 (2 ^ 51))) count
+abbrev IsFirst : ℕ → List ℕ → Type 0
+IsFirst j row = (digits j row // (2 ^ 52) ≡ Q.𝟙) × (offset row ≡ Q.𝟘)
 
-pub record Nearest (it : Float × ℕ) (q : ℚ) : Type 0 where
-  pub count : ℕ
-  pub counts : Counts it.1 count
-  pub whole : Is it.0 (steps_of count)
-  pub near : abs (steps_of count - q) ≤ 1 // 2
+first_row : IsFirst 0 (at_or powers 0 [])
+unfolding tests
+first_row = (QL.≤_antisymm _ _ tt tt, QL.≤_antisymm _ _ tt tt)
 
-pub nearest : (x c : Float)
-    → Good x
-    → Good c
-    → abs (val x * val c) ≤ nat 130000
-    → Nearest (M.nearest_steps x c) (val x * val c)
-unfolding M.nearest_steps
-nearest x c X C size =
-    let big = Ops.lit 0x4338000000000000 in
-    let (lo, hi) = sides _ _ size in
-    let b = closed.0.1 in
-    let one = closed.1 in
-    let (S, s) = mul_add_good x c big X C closed.0.0 (
-      Ord.abs-≤ ℚ_algebra _ _ (lin (lo & b) (reify atom) unfold follows in tt)
-        (lin (hi & b) (reify atom) unfold follows in tt)) in
-    let (n, fields, close) =
-      shifted _ 1074 _ S.1 s omega (lin (hi & b & one) (reify atom) unfold follows in tt)
-        (lin (lo & b & one) (reify atom) unfold follows in tt) in
-    let value : val (Ops.mul_add x c big) ≡ nat n =
-      let v = fields.3.0 in lin (v & multiple (nat n) one) (reify atom) unfold follows in tt in
-    let (p, q) = sides _ _ close in
-    let least : N.◌≤◌ (N.◌-◌ (N.◌*◌ 3 (2 ^ 51)) 153600) n =
-      QL.nat_reflects _ _ (lin (q & value & b & one & hi) (reify atom) unfold follows in tt) in
-    let count = N.◌-◌ (N.◌+◌ n 153600) (N.◌*◌ 3 (2 ^ 51)) in
-    let parts : nat count + nat (N.◌*◌ 3 (2 ^ 51)) ≡ nat n + nat 153600 =
-      sym (QL.nat-add _ _) ∙ ap nat {y = N.◌+◌ n 153600} (omega only least) ∙ QL.nat-add _ _ in
-    let size_n = QL.nat_mono n (2 ^ 53) (omega only fields.1) in
-    let some = QL.//_nonneg n 1 in
-    let (K, k) = sub_good _ big S closed.0.0 (
-      Ord.abs-≤ ℚ_algebra _ _ (lin (value & b & size_n) (reify atom) unfold follows in tt)
-        (lin (value & b & some) (reify atom) unfold follows in tt)) in
-    let exact =
-      k
-      ∙ ap (fl binary64) (ap₂ ◌-◌ value b)
-      ∙ whole_held n (N.◌*◌ 3 (2 ^ 51)) (omega only fields.1) omega in
-    record {
-      count = count;
-      counts = omega only (fields.3.1, least);
-      whole = (K, lin (exact & parts) (reify atom) unfold follows in tt);
-      near =
-          Ord.abs-≤ ℚ_algebra _ _
-            (lin (p & value & b & one & parts) (reify atom) unfold follows in tt)
-            (lin (q & value & b & one & parts) (reify atom) unfold follows in tt);
-    }
-
-pub splits : (count : ℕ)
-    → exp2 (rat (steps_of count * 1 // 128))
-      ≡ R.◌*◌ (rat (power (N.◌/◌ count 128))) (root (N.◌%◌ count 128))
-splits count =
-    let e = N.◌/◌ count 128 in
-    let j = N.◌%◌ count 128 in
-    let parts : nat count ≡ nat 128 * nat e + nat j =
-      ap nat {y = N.◌+◌ (N.◌*◌ 128 e) j} omega
-      ∙ QL.nat-add _ _
-      ∙ ap (λ z. z + nat j) (QL.nat-mul 128 e) in
-    let fraction = QL.//-mul j 128 omega in
-    let same : steps_of count * 1 // 128 ≡ nat e - nat 1200 + j // 128 =
-      lin (parts & fraction) (reify atom) unfold follows in tt in
-    ap exp2 (ap rat same ∙ Real.rat-add _ _)
-    ∙ exp2-add _ _
-    ∙ ap (λ z. R.◌*◌ z (root j)) (exp2-power e)
-
--- The most that `high` can be.
-abbrev pub widest : ℚ
-widest = 272 // 100000
-
--- `a` bounds what is left, and the errors are parts of it.
-pub record Cut (x : Double) (a : ℚ) : Type 0 where
-  pub count : ℕ
-  pub counts : Counts (M.reduce x).0 count
-  pub range : N.◌≤◌ 31000 count × N.◌≤◌ count 276200
-  pub good : Good (M.reduce x).1 × Good (M.reduce x).2
-  pub scale : (1 // (2 ^ 31) ≤ a) × (a ≤ widest)
-  pub high : abs (val (M.reduce x).1) ≤ a
-  pub low : abs (val (M.reduce x).2) ≤ 1 // (2 ^ 31) * a
-  pub is :
-      R.◌-◌ (rat (val x.0 + val x.1)) (
-        R.◌+◌
-          (R.◌*◌ (rat (steps_of count * 1 // 128)) ln_2)
-          (rat (val (M.reduce x).1 + val (M.reduce x).2)))
-      ≤± R.◌*◌ (rat (1 // (2 ^ 64))) (rat a)
-  pub coarse : (a ≡ widest) ⊎ (count ≡ 153600)
-  pub own : (a ≡ widest) ⊎ (val (M.reduce x).1 ≡ val x.0)
-
-held : (h : Float) (count : ℕ)
-    → Good h
-    → abs (steps_of count - val h * per_step) ≤ 1 // 2
-    → abs (val h - steps_of count * (ln_high * 1 // 128)) ≤ widest
-    → Held binary64 (val h - steps_of count * (ln_high * 1 // 128))
-held h count H near small = elim (≤_dec (1 // 512) (abs (val h))) [
-  | inl large ↦
-      let a =
-        Multiple_above binary64 1013 _ (Held-val h H)
-          (subst (λ z. z ≤ abs (val h)) (sym closed.5) large) in
-      let l : ℕ = 0x2c5c85fdf473de in
-      let b : Multiple binary64 1013 (steps_of count * (ln_high * 1 // 128)) = (N.◌*◌ count l,
-        N.◌*◌ 153600 l,
-        let s = step binary64 1013 in
-          lin
-            (multiple s (QL.nat-mul count l)
-              & multiple s (QL.nat-mul 153600 l)
-              & multiple (nat count) closed.7
-              & closed.7)
-            (reify atom) unfold follows in tt) in
-      Held-of_Multiple binary64 1013 _ (Multiple-sub binary64 1013 _ _ a b)
-        (lin (small & closed.6) (reify atom) unfold follows in tt)
-  | inr little ↦
-      let (p, q) = sides _ _ near in
-      let (u, v) = sides (val h) _ (Ord.≤_refl ℚ_algebra _) in
-      let above =
-        below_next count 153600 (lin (p & u & little) (reify atom) unfold follows in tt) in
-      let below =
-        below_next 153600 count (lin (q & v & little) (reify atom) unfold follows in tt) in
-      let same : nat count ≡ nat 153600 = ap nat {x = count} {y = 153600} omega in
-      subst (Held binary64) {x = val h} (lin same (reify atom) unfold follows in tt) (Held-val h H)
-]
-
-record Exact (x : Double) : Type 0 where
-  count : ℕ
-  counts : Counts (M.reduce x).0 count
-  near : abs (steps_of count - val x.0 * per_step) ≤ 1 // 2
-  high : Is (M.reduce x).1 (val x.0 - steps_of count * (ln_high * 1 // 128))
-  small : abs (val x.0 - steps_of count * (ln_high * 1 // 128)) ≤ widest
-  low : Is (M.reduce x).2 (fl binary64 (val x.1 - steps_of count * (ln_low * 1 // 128)))
-
-exact : (x : Double) → Good x.0 → Good x.1 → abs (val x.0) ≤ nat 662 → abs (val x.1) ≤ 𝟙 → Exact x
-unfolding M.reduce
-exact x H L size little =
-    let (lo, hi) = sides _ _ size in
-    let (ll, lh) = sides _ _ little in
-    let c = multiple (val x.0) closed.2.1 in
-    let it = nearest x.0 _ H closed.2.0 (
-      Ord.abs-≤ ℚ_algebra _ _ (lin (lo & c) (reify atom) unfold follows in tt)
-        (lin (hi & c) (reify atom) unfold follows in tt)) in
-    let k = steps_of it.count in
-    let (p, q) = sides _ _ it.near in
-    let near : abs (k - val x.0 * per_step) ≤ 1 // 2 =
-      Ord.abs-≤ ℚ_algebra _ _ (lin (p & c) (reify atom) unfold follows in tt)
-        (lin (q & c) (reify atom) unfold follows in tt) in
-    let small : abs (val x.0 - k * (ln_high * 1 // 128)) ≤ widest =
-      Ord.abs-≤ ℚ_algebra _ _ (lin (q & c & lo & hi) (reify atom) unfold follows in tt)
-        (lin (p & c & lo & hi) (reify atom) unfold follows in tt) in
-    let first = ap₂ (λ u v. u * v + val x.0) it.whole.1 closed.3.1 in
-    let is : k * neg (ln_high * 1 // 128) + val x.0 ≡ val x.0 - k * (ln_high * 1 // 128) =
-      lin small (reify atom) unfold follows in tt in
-    let (A, a) = mul_add_good _ _ x.0 it.whole.0 closed.3.0 H (
-      subst (λ z. abs z ≤ nat (2 ^ 1020)) (sym (first ∙ is))
-        (lin small (reify atom) unfold follows in tt)) in
-    let second = ap₂ (λ u v. u * v + val x.1) it.whole.1 closed.4.1 in
-    let also : k * neg (ln_low * 1 // 128) + val x.1 ≡ val x.1 - k * (ln_low * 1 // 128) =
-      lin small (reify atom) unfold follows in tt in
-    let (B, b) = mul_add_good _ _ x.1 it.whole.0 closed.4.0 L (
-      subst (λ z. abs z ≤ nat (2 ^ 1020)) (sym (second ∙ also))
-        (Ord.abs-≤ ℚ_algebra _ _ (lin (q & c & hi & ll) (reify atom) unfold follows in tt)
-          (lin (p & c & lo & lh) (reify atom) unfold follows in tt))) in
-    record {
-      count = it.count;
-      counts = it.counts;
-      near = near;
-      high = (A, a ∙ ap (fl binary64) (first ∙ is) ∙ held x.0 it.count H near small);
-      small = small;
-      low = (B, b ∙ ap (fl binary64) (second ∙ also));
-    }
-
-pub cut : (x : Double)
-    → Good x.0
-    → Good x.1
-    → abs (val x.0) ≤ nat 662
-    → abs (val x.1) ≤ 1 // (2 ^ 40)
-    → Cut x widest
-cut x H L size little =
-    let it = exact x H L size (lin little (reify atom) unfold follows in tt) in
-    let k = steps_of it.count in
-    let (lo, hi) = sides _ _ size in
-    let (ll, lh) = sides _ _ little in
-    let (p, q) = sides _ _ it.near in
-    let count : abs k ≤ nat 122300 =
-      Ord.abs-≤ ℚ_algebra _ _ (lin (p & lo) (reify atom) unfold follows in tt)
-        (lin (q & hi) (reify atom) unfold follows in tt) in
-    let (c, d) = sides _ _ count in
-    let w = val x.1 - k * (ln_low * 1 // 128) in
-    let size_w : abs w ≤ 11 // (N.◌*◌ 10 (2 ^ 40)) =
-      Ord.abs-≤ ℚ_algebra _ _ (lin (d & ll) (reify atom) unfold follows in tt)
-        (lin (c & lh) (reify atom) unfold follows in tt) in
-    let (e, f) = fl_error binary64 w in
-    let W = Ord.abs_nonneg ℚ_algebra w in
-    let error : unit_error binary64 * abs w + underflow_error binary64 ≤ 1 // (2 ^ 92) =
-      lin (closed.8.0 ✕ W & size_w & closed.8.1) (reify atom) unfold follows in tt in
-    let low = it.low.1 in
-    let high = it.high.1 in
-    let (u, v) = sides _ _ size_w in
-    let left : abs (
-          val x.0
-          + val x.1
-          - k * (ln_high * 1 // 128 + ln_low * 1 // 128)
-          - (val (M.reduce x).1 + val (M.reduce x).2))
-        ≤ 1 // (2 ^ 92) =
-      Ord.abs-≤ ℚ_algebra _ _ (lin (f & error & low & high) (reify atom) unfold follows in tt)
-        (lin (e & error & low & high) (reify atom) unfold follows in tt) in
-    record {
-      count = it.count;
-      counts = it.counts;
-      range = (QL.nat_reflects _ _ (lin d (reify atom) unfold follows in tt),
-          QL.nat_reflects _ _ (lin c (reify atom) unfold follows in tt));
-      good = (it.high.0, it.low.0);
-      scale = (lin count (reify atom) unfold follows in tt, Ord.≤_refl ℚ_algebra _);
-      high = subst (λ z. abs z ≤ widest) (sym high) it.small;
-      low =
-          Ord.abs-≤ ℚ_algebra _ _ (lin (e & error & low & u) (reify atom) unfold follows in tt)
-            (lin (f & error & low & v) (reify atom) unfold follows in tt);
-      is = moved _ _ k left count;
-      coarse = inl std.Path.refl;
-      own = inl std.Path.refl;
-    }
+row_of : (row : List ℕ) (steps e j : ℕ)
+    → T (passes j row)
+    → (j ≡ 0 → IsFirst j row)
+    → N.◌<◌ j 128
+    → N.◌≤◌ 178 e × N.◌≤◌ e 2223
+    → N.◌%◌ steps (2 ^ 19) ≡ N.◌%◌ (N.◌+◌ (N.◌*◌ 128 (N.◌+◌ e 2896)) j) (2 ^ 19)
+    → Row
+        (from_bits (M.word (N.◌+◌ (at_or row 0 0) (M.word (N.◌*◌ steps (2 ^ 45))))),
+          from_bits (at_or row 1 0))
+        e j
+row_of row steps e j pass first inside range counts =
+    let n = digits j row in
+    let (t0, (t1, (t2, (t3, (t4, (t5, (t6, (t7, (t8, _))))))))) = each (checks j row) pass in
+    let lo : N.◌≤◌ (2 ^ 52) n = Dec.leb→le _ _ t0 in
+    let hi : N.◌<◌ n (2 ^ 53) = Dec.ltb→lt _ _ t1 in
+    let good : Good (of_bits binary64 (at_or row 1 0)) = (t2, t3) in
+    let bits : M.word (N.◌+◌ (at_or row 0 0) (M.word (N.◌*◌ steps (2 ^ 45))))
+        ≡ N.◌+◌ (N.◌*◌ (N.◌-◌ e 178) (2 ^ 52)) n =
+      omega only (inside, range, counts, lo, hi) in
+    let (G, v) = of_bits_normal (N.◌-◌ e 178) n lo hi (omega only range) in
+    let size = n // (2 ^ 52) in
+    let whole = QL.//-mul n (2 ^ 52) omega in
+    let units : (2 ^ 52) // (2 ^ 0) *ℚ step binary64 (N.◌-◌ e 178) ≡ (2 ^ 0) // (2 ^ 0) *ℚ power e =
+      powers-mul 52 (N.◌-◌ e 178) e 0 1074 1200 (omega only range)
+      ∙ Rat.ring (reify atom) unfold Rat.alike in tt in
+    let a = QL.nat_mono _ _ lo in
+    let b = QL.nat_mono n (2 ^ 53) (omega only hi) in
+    let below = root_above j (under j row) λ h. T-not _ t5 (QL.≤→leb _ _ h) in
+    let above = root_below j (over j row) (QL.//_nonneg _ _) λ h. T-not _ t6 (QL.≤→leb _ _ h) in
+    let c = lifted_below (mended j row) (under j row) (1 // (2 ^ 100)) (QL.leb→≤ _ _ t7) in
+    let d = lifted_below (over j row) (mended j row) (1 // (2 ^ 100)) (QL.leb→≤ _ _ t8) in
+    rw (bits, canonicalize_finite _ G.0, canonicalize_finite _ good.0)
+      (record {
+        size = size;
+        range = (Rat.lin (whole & a) (reify atom) unfold follows in tt,
+            Rat.lin (whole & b) (reify atom) unfold follows in tt);
+        start = (G,
+            v
+              ∙ Rat.lin (Rat.multiple (step binary64 (N.◌-◌ e 178)) whole & Rat.multiple size units)
+                  (reify atom) unfold follows in tt);
+        good = good;
+        small = QL.leb→≤ _ _ t4;
+        near = (lin (above & d) (reify atom) unfold follows in tt,
+            lin (below & c) (reify atom) unfold follows in tt);
+        first = first;
+      })
   where
-    moved : (x r k : ℚ)
-        → abs (x - k * (ln_high * 1 // 128 + ln_low * 1 // 128) - r) ≤ 1 // (2 ^ 92)
-        → abs k ≤ nat 122300
-        → R.◌-◌ (rat x) (R.◌+◌ (R.◌*◌ (rat (k * 1 // 128)) ln_2) (rat r))
-          ≤± R.◌*◌ (rat (1 // (2 ^ 64))) (rat widest)
-    moved x r k left count =
-        let a = lifted _ _ _ left in
-        let l = ln_2_near in
-        let b : R.◌-◌ (rat (ln_high + ln_low)) ln_2 ≤± rat (1 // (2 ^ 106)) =
-          (Solve.lin l (reify atom) unfold follows in tt,
-            Solve.lin l (reify atom) unfold follows in tt) in
-        let c = ≤±-mul _ _ _ _ (lifted_size _ _ count) b in
-        let parts =
-          Solve.of_≡ (Real.rat-sub x (k * (ln_high * 1 // 128 + ln_low * 1 // 128)))
-          & Solve.of_≡ (Real.rat-mul k (ln_high * 1 // 128 + ln_low * 1 // 128))
-          & Solve.multiple ln_2 (Solve.of_≡ (Real.rat-mul k (1 // 128))) in
-        (Solve.lin (a & c & parts) (reify atom) unfold follows in tt,
-          Solve.lin (a & c & parts) (reify atom) unfold follows in tt)
+    lifted_below : (p q c : ℚ) → p -ℚ q ≤ℚ c → rat {R = ℝ} p - rat q ≤ rat c
+    lifted_below p q c h = subst (λ (z : ℝ). z ≤ rat c) (Real.rat-sub p q) (Real.rat_mono _ _ h)
 
--- A small argument is its own rest.
-pub small_cut : (x : Double)
-    → Good x.0
-    → Is x.1 𝟘
-    → 1 // (2 ^ 31) ≤ abs (val x.0)
-    → abs (val x.0) ≤ 27 // 10000
-    → Cut x (abs (val x.0))
-small_cut x H L least size =
-    let none = L.1 in
-    let it = exact x H L.0 (lin size (reify atom) unfold follows in tt) (
-      Ord.abs-≤ ℚ_algebra _ _ (lin none (reify atom) unfold follows in tt)
-        (lin none (reify atom) unfold follows in tt)) in
-    let (lo, hi) = sides _ _ size in
-    let (p, q) = sides _ _ it.near in
-    let above = below_next it.count 153600 (lin (p & lo) (reify atom) unfold follows in tt) in
-    let below = below_next 153600 it.count (lin (q & hi) (reify atom) unfold follows in tt) in
-    let is : it.count ≡ 153600 = omega only (above, below) in
-    let same = ap nat is in
-    let high : val (M.reduce x).1 ≡ val x.0 =
-      let h = it.high.1 in lin (h & same) (reify atom) unfold follows in tt in
-    let low : val (M.reduce x).2 ≡ val x.1 =
-      it.low.1
-      ∙ ap (fl binary64) {y = val x.1} (lin same (reify atom) unfold follows in tt)
-      ∙ Held-val x.1 L.0 in
-    let A = Real.rat_nonneg _ (Ord.abs_nonneg ℚ_algebra (val x.0)) in
-    let nothing : rat {R = ℝ} (steps_of it.count * 1 // 128) ≡ rat 𝟘 =
-      ap rat (lin same (reify atom) unfold follows in tt) in
-    let facts =
-      Solve.multiple ln_2 (Solve.of_≡ nothing)
-      & Solve.of_≡ (ap (rat {R = ℝ}) (ap₂ ◌+◌ high low))
-      & A in
-    record {
-      count = it.count;
-      counts = it.counts;
-      range = omega only is;
-      good = (it.high.0, it.low.0);
-      scale = (least, lin size (reify atom) unfold follows in tt);
-      high = subst (λ z. abs z ≤ abs (val x.0)) (sym high) (Ord.≤_refl ℚ_algebra _);
-      low =
-          Ord.abs-≤ ℚ_algebra _ _ (lin (low & none & least) (reify atom) unfold follows in tt)
-            (lin (low & none & least) (reify atom) unfold follows in tt);
-      is = (Solve.lin facts (reify atom) unfold follows in tt,
-          Solve.lin facts (reify atom) unfold follows in tt);
-      coarse = inr is;
-      own = inr high;
-    }
+-- The steps count 128 (e - 1200) + j, in their low 19 bits.
+pub row_is : (steps e j : ℕ)
+    → N.◌<◌ j 128
+    → N.◌≤◌ 178 e × N.◌≤◌ e 2223
+    → N.◌%◌ steps (2 ^ 19) ≡ N.◌%◌ (N.◌+◌ (N.◌*◌ 128 (N.◌+◌ e 2896)) j) (2 ^ 19)
+    → Row (M.power steps) e j
+unfolding M.power
+row_is steps e j inside range counts =
+    let at : N.◌%◌ steps 128 ≡ j = omega only (inside, counts) in
+    rw at (
+      row_of (at_or powers j []) steps e j
+        (subst (λ i. T (passes i (at_or powers j []))) {x = N.◌+◌ 0 j} omega
+          (each_row passes 0 powers [] j all_pass inside))
+        (λ is. subst (λ i. IsFirst i (at_or powers i [])) (sym is) first_row) inside range counts)

@@ -1,197 +1,256 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An operator with its module before its first part, `a X.* b` (spec §2.4).
+//! The types of goals and hovers are printed with the implicit arguments that a reading of the print does not find (`elab/read_again.rs`).
 
-use super::modules::run_as;
-use crate::session::Status;
+use crate::session::{Status, check_file};
 
-const X: &str = "\
-pub data ℕ : Type 0 where
+const PRE: &str = "\
+data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pub data B : Type 0 where
-  tt : B
-  ff : B
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  cons : A → List A → List A
 
-pub data L : Type 0 where
-  infixr 5 ◌∷◌
-  [] : L
-  ◌∷◌ : ℕ → L → L
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil : Vec A zero
+  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-pub data C : Type 0 where
-  infix 3 pr◌on◌
-  pr◌on◌ : ℕ → ℕ → C
+infix 4 ◌≋◌
+◌≋◌ : {A : Type 0} → A → A → Type 0
+x ≋ y = ℕ
 
-infixl 6 ◌+◌
-abbrev pub ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
+none : {A : Type 0} → List A
+none = []
 
-infixl 7 ◌*◌
-abbrev pub ◌*◌ : ℕ → ℕ → ℕ
-zero * m = zero
-suc n * m = m + n * m
+append : {A : Type 0} → List A → List A → List A
+append xs ys = ys
 
-infix 1 if◌then◌else◌ if◌then◌
-abbrev pub if◌then◌else◌ : {A : Type 0} → B → A → A → A
-if tt then x else y = x
-if ff then x else y = y
+length : {A : Type 0} → List A → ℕ
+length xs = zero
 
-abbrev pub if◌then◌ : B → ℕ → ℕ
-if tt then x = x
-if ff then x = zero
+map : {A B : Type 0} → (A → B) → List A → List B
+map f xs = []
 
-abbrev pub ⟦◌⟧ : ℕ → ℕ
-⟦ n ⟧ = suc n
+abbrev Tup : ℕ → Type 0
+Tup zero = ℕ
+Tup (suc n) = ℕ × ℕ
 
-infixl 9 ◌!
-abbrev pub ◌! : ℕ → ℕ
-n ! = suc n
+first : ℕ × ℕ → ℕ
+first p = p.0
 
-infixr 5 ◌++◌
-abbrev pub ◌++◌ : L → L → L
-[] ++ ys = ys
-(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+data Tag (n : ℕ) : Type 0 where
+  tag : Tag n
 
-abbrev pub ◌&◌ : ℕ → ℕ → ℕ
-◌&◌ a b = a
+box : {A : Type 0} → A → A
+box a = a
 
-infixl 4 ◌both◌
-abbrev pub ◌both◌ : ℕ → ℕ → ℕ
-a both b = a
+data Two (A B : Type 0) : Type 0 where
+  two : A → B → Two A B
 
-abbrev pub both : ℕ
-both = zero
+Of : {n : ℕ} → Two (Tup n) (Tag n) → Type 0
+Of x = ℕ
 
-infixl 4 ◌%◌
-abbrev ◌%◌ : ℕ → ℕ → ℕ
-a % b = a
+second : {A B : Type 0} → A → A → B → B
+second a b c = c
+
+ap : {B D : Type 0} → B → (B → ℕ) → D → Two B D
+ap b f d = two b d
+
+record Eq (A : Type 0) : Type 1 where
+  same : A → A → Type 0
+
+Same : {A : Type 0} ⦃e : Eq A⦄ → A → A → Type 0
+Same ⦃e⦄ x y = e.same x y
+
+abbrev T : ℕ → Type 0
+T n = ℕ
+
+axiom any : {A : Type 0} → A
 ";
 
-const FILES: [(&str, &str); 4] = [
-    ("lib", "pub mod X\npub mod Ap\npub mod Re\npub mod Use\n"),
-    ("lib.X", X),
-    (
-        "lib.Ap",
-        "mod Ap (k : ℕ) where\nfrom lib.X use ℕ\n\ninfixl 6 ◌⊕◌\nabbrev pub ◌⊕◌ : ℕ → ℕ → ℕ\na ⊕ b = k\n",
-    ),
-    (
-        "lib.Re",
-        "from lib.X use zero\npub from lib.X use ◌*◌ as ◌⊗◌\npub use lib.X\npub from lib.Ap zero use ◌⊕◌\n",
-    ),
-];
-
-const HEADER: &str = "use lib.X\nfrom lib.X use ℕ, B, L, zero, suc, tt\nuse lib.Re as R\n\n";
-
+/// Each type is shown as the goal and as a line of the context, and its print is admitted as the type of a `let`.
 #[test]
-fn it_is_read_by_the_fixity_of_its_row_in_terms_and_patterns() {
-    let text = "\
-a : (x y z : ℕ) → Path ℕ (x X.+ y X.* z) (X.◌+◌ x (X.◌*◌ y z))
-a x y z = λ i. x X.+ y X.* z
-
-b : (c : B) (then : ℕ) → Path ℕ (X.if c then (then) else zero) (X.if◌then◌else◌ c then zero)
-b c then = λ i. X.if c then (then) else zero
-
-c : (t : B) → Path ℕ (X.if t then zero) (X.if◌then◌ t zero)
-c t = λ i. X.if t then zero
-
-d : (n : ℕ) → Path ℕ (suc X.⟦ n X.! ⟧) (suc (suc (suc n)))
-d n = λ i. suc (suc (suc n))
-
-e : L → ℕ
-e X.[] = zero
-e (x X.∷ xs) = x
-
-f : (x y : ℕ) → Path ℕ (x R.⊗ y lib.X.+ y package.lib.X.* x R.X.+ x) (X.◌+◌ (X.◌+◌ (X.◌*◌ x y) (X.◌*◌ y x)) x)
-f x y = λ i. x X.* y X.+ y X.* x X.+ x
-
-g : ℕ
-g = X.both
-
-h : (c : B) → ℕ
-h c = X.if c then X.if c then zero else suc zero else (λ (else : ℕ). else) zero
-
-m : X.C → ℕ
-m (X.pr a on (on)) = on
-
-n : ℕ
-n = zero R.⊕ zero
-
-k : (l : L) → ℕ
-k l = elim l [ X.[] ↦ zero | x X.∷ xs ↦ x X.+ x ]
-";
-    let c = run_as(&FILES, "lib.Use", &format!("{HEADER}{text}"));
-    assert!(c.stopped.is_none(), "{:?}", c.stopped);
-    for d in &c.decls {
-        assert_eq!(d.status, Status::Admitted, "{}: {:?}", d.name, d.errors);
+fn an_argument_is_written_only_if_the_reading_does_not_find_it() {
+    let cases = [
+        // all that are left out are found
+        (
+            "(xs : List ℕ)",
+            "map (λ x. x) xs ≋ xs",
+            "map (λ x. x) xs ≋ xs",
+        ),
+        (
+            "(v : Vec ℕ zero)",
+            "vcons zero v ≋ vcons zero vnil",
+            "vcons 0 v ≋ vcons 0 vnil",
+        ),
+        ("(xs : List ℕ)", "none ≋ xs", "none ≋ xs"),
+        // of those that are one blank, the outermost
+        (
+            "(n : ℕ)",
+            "length {A = ℕ} (append none none) ≋ n",
+            "length {A = ℕ} (append none none) ≋ n",
+        ),
+        // rather the one that is the blank than the operator's, which holds it
+        (
+            "(xs : List ℕ)",
+            "map {B = ℕ × ℕ} (λ x. (x, x)) xs ≋ []",
+            "map {B = ℕ × ℕ} (λ x. (x, x)) xs ≋ []",
+        ),
+        (
+            "(n : ℕ)",
+            "◌≋◌ {A = List ℕ} [] []",
+            "◌≋◌ {A = List ℕ} [] []",
+        ),
+        // one that the rule leaves out: the `elim` waits until its type has computed
+        (
+            "(l : List ℕ) (p : ℕ × ℕ) (t : Tag (suc zero))",
+            "Of {n = suc zero} (ap (second [] l p) (λ q. elim (first q) as (λ x. ℕ) [ zero ↦ q.1 | suc j ↦ j ]) t)",
+            "Of (ap (second [] l p) (λ q. elim (first q) as (λ x. ℕ) [ zero ↦ q.1 | suc j ↦ j ]) t)",
+        ),
+        // beside a look-up, and under a dimension
+        (
+            "⦃e : Eq (List ℕ)⦄ (xs : List ℕ)",
+            "Same none xs",
+            "Same none xs",
+        ),
+        ("(p : 𝕀 → List ℕ) (i : 𝕀)", "none ≋ p i", "none ≋ p i"),
+    ];
+    for (binders, ty, shown) in cases {
+        let text = |h: &str, body: &str| {
+            format!("{PRE}\nmod _ {binders} where\n  f : {h} → {ty}\n  f h = {body}\n")
+        };
+        let (holed, pasted) = (
+            text(&format!("({ty})"), "?"),
+            text("ℕ", &format!("let it : {shown} → ℕ = λ _. zero in any")),
+        );
+        super::with_large_stack(move |stack| {
+            let checked = check_file(&holed, stack);
+            let goal = &checked.decls.last().expect("f").goals[0];
+            assert_eq!(goal.goal.as_ref().expect("a type").glued, shown);
+            assert!(
+                goal.context_text().ends_with(&format!("h : {shown}")),
+                "{}",
+                goal.context_text()
+            );
+            let back = check_file(&pasted, stack);
+            let f = back.decls.last().expect("f");
+            assert_eq!(f.status, Status::Admitted, "{shown}: {:?}", f.errors);
+        });
     }
 }
 
 #[test]
-fn misuses_are_refused_in_words_that_name_the_part() {
-    for (body, words) in [
-        ("x X.& x", "fixity"),
-        ("x X.% x", "has no `%`"),
-        (
-            "X.if tt X.then x X.else x",
-            "takes no module, so write `then`",
-        ),
-        ("X.+ x", "an operand is missing before `X.+`"),
-        (
-            "X.if tt",
-            "to continue `X.if◌then◌` / `X.if◌then◌else◌` begun here",
-        ),
-        ("X.if tt then (x else x)", "`else` is not in scope"),
-        ("(x X.+◌) x", "has no `+◌`"),
-        // a name of that spelling is meant as ever
-        ("x X.both x", "applied to an argument"),
+fn no_argument_is_put_back_that_names_what_the_hole_cannot_use() {
+    for clause in [
+        "f {n = _} m = ?h",
+        "f {n} m = elim n [ zero ↦ ?h | suc k ↦ any ]",
     ] {
-        let c = run_as(
-            &FILES,
-            "lib.Use",
-            &format!("{HEADER}f : ℕ → ℕ\nf x = {body}\n"),
+        let text = format!(
+            "{PRE}\nf : {{n : ℕ}} (m : ℕ) → length {{A = T n}} (none {{A = ℕ}}) ≋ m\n{clause}\n"
         );
-        let said = c.decls[0].errors[0].message.to_string();
-        assert!(said.contains(words), "{body}: {said}");
+        super::with_large_stack(move |stack| {
+            let checked = check_file(&text, stack);
+            let goal = &checked.decls.last().expect("f").goals[0];
+            let shown = &goal.goal.as_ref().expect("a type").glued;
+            assert_eq!(shown, "length (none {A = ℕ}) ≋ m");
+        });
     }
 }
 
+/// The texts of the goals of `f`, which stands in `text`. Nothing may have been caught.
+fn goals(text: &str) -> Vec<String> {
+    let text = format!("{PRE}\n{text}");
+    super::with_large_stack(move |stack| {
+        let checked = check_file(&text, stack);
+        assert!(checked.all_caught().is_empty());
+        let f = checked.decls.last().expect("f");
+        f.goals.iter().map(|g| g.goal_text()).collect()
+    })
+}
+
 #[test]
-fn behind_the_files_own_path_the_whole_name_is_asked_for() {
-    let text = "infixl 5 ◌⊕◌\n◌⊕◌ : Type 0 → Type 0 → Type 0\na ⊕ b = a\n\nf : Type 0 → Type 0\nf a = a lib.Use.⊕ a\n";
-    let said = run_as(&FILES, "lib.Use", text).decls[1].errors[0]
-        .message
-        .to_string();
-    assert!(
-        said.contains("`⊕` is a part of an operator such as `◌⊕◌`"),
-        "{said}"
+fn the_cases_of_a_catch_all_keep_their_goals() {
+    let shown = goals(
+        "K : {n : ℕ} → T n → Type 0\nK x = ℕ\n\nf : (n m : ℕ) → {x : T n} → K {n = n} x\nf zero zero = any\nf n m = ?h\n",
     );
+    assert_eq!(shown.len(), 2, "{shown:?}");
 }
 
-/// The formatter's reading of a line costs the same below the header as in it, and beside many dotted names.
 #[test]
-fn the_formatter_reads_a_long_line_once() {
-    let names = |lead: &str, between| {
-        Vec::from_iter((0..30_000).map(|k| format!("{lead}f{k}"))).join(between)
-    };
-    let line = format!("from q.M z use {}\n", names("", ", "));
-    let took = |text: String| {
-        let watch = super::OnCpu::start();
-        let (stack, resolve) = (
-            antt_terms::StackBudget::UNLIMITED,
-            &mut crate::session::NoModules,
-        );
-        let read =
-            crate::session::operators::brought("U", &text, resolve, Default::default(), stack);
-        read.expect("it spells no operator");
-        watch.elapsed()
-    };
-    let dotted = format!("y = {}\n", names("a.", " "));
-    let apart = took(format!("{line}x = z\n")) + took(dotted.clone());
-    for text in [format!("x = z\n{line}"), format!("{line}{dotted}")] {
-        let time = took(text);
-        assert!(time < 4 * apart, "{time:?} against {apart:?}");
+fn a_form_that_the_rule_prints_alike_is_not_shown() {
+    let shown = goals("f : {n : ℕ} → length {A = T n} (none {A = ℕ}) ≋ zero\nf = ?h\n");
+    assert_eq!(shown, ["length (none {A = ℕ}) ≋ 0"]);
+}
+
+#[test]
+fn a_let_over_the_constant_of_a_form_is_read() {
+    let shown = goals(
+        "S : ℕ → Type 0\nS n = ℕ\n\nK : (F : ℕ → Type 0) → {n : ℕ} → F n → Type 0\nK F x = ℕ\n\nf : ℕ\n\
+         f = let F : ℕ → Type 0 = unfold S in (λ n. S n) in let g : (v : F zero) → K F {n = zero} v = λ v. ?h in zero\n",
+    );
+    assert!(shown[0].starts_with("K F v  "), "{shown:?}");
+}
+
+#[test]
+fn what_is_settled_at_one_hole_serves_a_deeper_one() {
+    let ty = "K {n = zero} x × ((y : T zero) → K {n = zero} y)";
+    let shown = goals(&format!(
+        "K : {{n : ℕ}} → T n → Type 0\nK x = ℕ\n\nf : T zero → ℕ\nf x = let a : {ty} = ?a in let b : {ty} = ?b in zero\n"
+    ));
+    let written = "K {n = 0} x × ((y : T 0) → K {n = 0} y)  ";
+    assert!(shown.iter().all(|it| it.starts_with(written)), "{shown:?}");
+}
+
+#[test]
+fn a_hover_keeps_the_rule_where_a_reading_would_mislead() {
+    use antt_ide::Analysis;
+    let several_cases = "P : {A : Type 0} → List A → Type 0\nP xs = ℕ\n\n\
+        f : (n m : ℕ) (h : P {A = T n} (none {A = ℕ}) → ℕ) → ℕ\nf zero zero h = zero\nf n m h = h any\n";
+    let above_the_line = "F : ℕ → Type 0\nF n = ℕ\n\nO : ℕ\nO = zero\n\nK : {n : ℕ} → F n → Type 0\nK x = ℕ\n\n\
+        f : unfold F in ((v : F zero) → (h : K {n = zero} v) → cons h none ≋ none)\nunfolding O\nf = any\n";
+    for (text, at, shown) in [
+        (several_cases, "h any", "P (none {A = ℕ}) → ℕ"),
+        (above_the_line, "h none", "K {n = 0} v"),
+    ] {
+        let text = format!("{PRE}\n{text}");
+        super::with_large_stack(move |stack| {
+            let analysis = crate::ide::analyze_path(super::scratch_path(), &text, stack, None);
+            let hover = analysis.hover(text.rfind(at).expect("a use") as u32);
+            let hover = hover.expect("a hover");
+            assert_eq!(hover.instantiated.unwrap_or(hover.declared), shown);
+        });
     }
+}
+
+#[test]
+fn a_hover_is_read_back_too() {
+    use antt_ide::Analysis;
+    let text = format!("{PRE}\nf : (xs : List ℕ) → map (λ x. x) xs ≋ none\nf xs = box any\n");
+    super::with_large_stack(move |stack| {
+        let analysis = crate::ide::analyze_path(super::scratch_path(), &text, stack, None);
+        let hover = analysis.hover(text.rfind("box").expect("a use") as u32);
+        let hover = hover.expect("a hover");
+        let shown = "map (λ x. x) xs ≋ none → map (λ x. x) xs ≋ none";
+        assert_eq!(hover.instantiated.as_deref(), Some(shown));
+        let names = hover.instantiated_names.iter();
+        let names: Vec<&str> = names
+            .map(|it| &shown[it.span.start as usize..it.span.end as usize])
+            .collect();
+        assert_eq!(names, ["map", "xs", "≋", "none", "map", "xs", "≋", "none"]);
+    });
+}
+
+#[test]
+fn a_refusal_goes_by_the_rule() {
+    let text = format!("{PRE}\nf : (xs : List ℕ) → none ≋ xs\nf xs = xs\n");
+    super::with_large_stack(move |stack| {
+        let checked = check_file(&text, stack);
+        let said = checked.decls.last().expect("f").errors[0]
+            .message
+            .to_string();
+        assert!(said.contains("none {A = ℕ} ≋ xs"), "{said}");
+    });
 }

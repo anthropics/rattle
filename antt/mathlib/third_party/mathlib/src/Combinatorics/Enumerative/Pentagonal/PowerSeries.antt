@@ -3,406 +3,448 @@
 -- Authors: Weiyi Wang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pentagonal number theorem for power series
+-- # Pentagonal number theorem
 --
--- This file proves the pentagonal number theorem for power series:
+-- This is an intermediate file that proves the pentagonal number theorem in a general topological
+-- ring modulo summability and multipliability. For normed ring, the proof is in
+-- `mathlib.Combinatorics.Enumerative.Pentagonal.PowerSeries`. For a normed ring, the proof is in
+-- `mathlib.Combinatorics.Enumerative.Pentagonal.EulerFunction`.
 --
--- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = ∑_{k=-∞}^∞ (-1)ᵏ x^(aₖ)
+-- ## Declarations
 --
--- where aₖ = k(3k - 1)/2 are the pentagonal numbers. We state the theorem in two parts by
--- introducing the intermediate power series `PowerSeries.pentagonal_series`, whose coefficients are
--- defined using pentagonal numbers. We then show that this series is equal to both sides.
+-- * `Pentagonal.tprod-one-sub-pow`: pentagonal number theorem with a few summability and
+--   multipliability assumptions.
 --
--- ## Main theorems
+-- ## References
 --
--- * `PowerSeries.WithPiTopology.HasProd-one-sub-X-pow`: `PowerSeries.pentagonal_series` is equal to
---   infinite product on the left-hand side of the formula.
--- * `PowerSeries.coeff-prod-one-sub-X-pow-Eventually-eq` restates the left-hand side without
---   requiring topology.
--- * `PowerSeries.WithPiTopology.HasSum-pentagonal_series`: `PowerSeries.pentagonal_series` is equal
---   to the infinite sum on the right-hand side of the formula.
--- * `PowerSeries.coeff-pentagonal_series-pentagonal` and
---   `PowerSeries.coeff-pentagonal_series-eq-zero` restate the right-hand side without requiring
---   topology.
+-- https://math.stackexchange.com/questions/55738/how-to-prove-eulers-pentagonal-theorem-some-hints-will-help
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Classical
-use mathlib.Combinatorics.Enumerative.Pentagonal as Up
+from mathlib.Algebra.Arithmetic.IntDivMod use has_div
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+from mathlib.Base.Codes use ℕ_coded
 from mathlib.Combinatorics.Enumerative.Pentagonal.Basic use
-    pentagonal, pentagonal-Injective, pentagonal_injᵖ
-use mathlib.Core.Classical.Exists
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-use mathlib.Data.Finset.Range.Finset
-use mathlib.Data.Finsupp.Single.Finsupp
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Data use
-    basics, extended_naturals, finsets, lattices, linear_maps, linear_ordered_monoids, naturals,
-    ordered_monoids, rings
-use mathlib.LinearAlgebra.Pi.LinearMap
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+    pentagonal, pentagonal-neg, pentagonal_def
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Order.Filter.AtTopBot.Basic.Filter
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder-to_locally_finite_order_bot
+from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
+from mathlib.Order.Nat use Nat-no_max_order, Nat-order_bot
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoidHomClass-to_zero_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, Int-comm_ring,
-    Int-has_add, Int-has_mul, Int-has_nat_cast, Int-has_neg, Int-monoid, InvolutiveNeg-to_neg,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroOneClass-to_mul_zero_class, Nat-add_semigroup, NegZeroClass-to_neg,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalNonAssocSemiring-to_distrib, Pi-has_zero,
-    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, add_assoc, lt-add_of_lt_of_nonneg,
-    lt-add_of_nonneg_of_lt, map-neg, map-one, map-pow, map-zero, neg-Injective, neg-neg,
-    sub-eq-add-neg, zero-le, zero-mul, ℕ↑, ℤ↑, ∏∈, #◌, ↑ℤ◌
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_one, AddZero-to_add, AddZeroClass-to_add_zero, CommMonoid-to_monoid,
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul, Int-comm_ring, Int-has_add,
+    Int-has_mul, Int-has_nat_cast, Int-has_neg, Int-has_sub,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
+    MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-has_add, Nat-has_div, Nat-has_lt,
+    Nat-has_mul, Nat-has_one, Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid_with_zero,
+    NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, distrib_of_semiring, eq-sub_iff_add-eq, mul-one,
+    mul_assoc, neg-sub, neg-zero, one-mul, pow-add, pow-one, pow-succ, pow-zero, sub-eq_iff_eq-add,
+    sub-sub, sub-sub_cancel_left, zero-le, zero-mul, zero-sub, ∏∈, ∑∈, #◌, ↑ℤ◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, fun_ext, in_eq, in_ex, obtain, out_eq, out_false, propext, refl,
-    subst, sym, via, Ω, ℕ, ℤ, ∃ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌≥◌
+    Coded, El-encodes, SameCode-refl, U-coded, ap, ap₂, fun_ext, refl, subst, suc, sym, zero,
+    Π_encodes, ℕ, ℤ, ℤ_coded, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice, Finset,
-    Finset-inhabited_finset, Finsupp-fun_like-coe, Nontrivial, OrderBot-to_bot,
-    SemilatticeInf-to_partial_order, Set, Set-has_membership, Subsingleton, classical,
-    dite-eq_left_of_eq-true, dite-eq_right, diteᶜ, exists_eqᵖ, ite-eq_right_of_eq-false, le_refl,
-    lt_imp_lt_of_le_of_le, nonempty_of_inhabited, not_existsᵖ, ⊤, ⊥ₒ
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Nat-linear_order, Nat-partial_order,
+    Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_partial_order,
+    StrictMono, distrib_lattice_of_linear_order
 from mathlib.Prelude.Topology use
-    DiscreteTopology, DiscreteTopology-topological_ring, IsTopologicalRing, T2Space, Tendsto,
-    Tendstoᵖ, TopologicalSpace, TopologicalSpace-complete_lattice, at_top, nhds_discrete, ∀ᶠ, 𝓝◌
-from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries, MvPowerSeries-add_comm_group, MvPowerSeries-add_comm_monoid,
-    MvPowerSeries-add_monoid_with_one, MvPowerSeries-coded, MvPowerSeries-comm_ring,
-    MvPowerSeries-has_module, MvPowerSeries-has_mul, MvPowerSeries-ring, MvPowerSeries-semiring
-use mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries
-from mathlib.RingTheory.Nilpotent.Basic use neg-one-pow-ne-zero
-from mathlib.RingTheory.PowerSeries.Basic use PowerSeries, PowerSeries-subsingleton, ◌⟦X⟧
-from mathlib.RingTheory.PowerSeries.PiTopology use
-    PowerSeries-WithPiTopology-is_topological_ring, PowerSeries-WithPiTopology-t2_space,
-    PowerSeries-WithPiTopology-topological_space
+    IsSemitopologicalRing-to_continuous_neg, IsSemitopologicalRing-to_is_topological_add_group,
+    IsTopologicalAddGroup-to_continuous_sub, IsTopologicalRing,
+    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring-to_continuous_add, IsTopologicalSemiring-to_continuous_mul, T2Space,
+    Tendsto, TopologicalSpace, at_top, 𝓝◌
 from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-from mathlib.Topology.Algebra.InfiniteSum.Defs use
-    HasProdᵖ, HasProdᵘ, HasSumᵖ, HasSumᵘ, Multipliableᵘ, Summableᵘ, ∏'◌, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Multipliableᵘ, Summableᵘ, ∏'◌, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
+use mathlib.Topology.Algebra.InfiniteSum.NatInt.Multipliable
+from mathlib.Topology.Algebra.InfiniteSum.Ring use tprod-one-sub_ordered
 from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
 from mathlib.Topology.Algebra.TopologicallyNilpotent use
     IsTopologicallyNilpotent, IsTopologicallyNilpotentᵖ
-from mathlib.Topology.Instances.ENat use ENat-topological_space
-use mathlib.Topology.Instances.ENat.ENat
-mod DiscreteTopology where
-  pub from mathlib.Topology.Algebra.Ring.Basic.DiscreteTopology use topological_ring
-  pub from mathlib.Topology.Order.Defs.DiscreteTopology use intro
-  pub from mathlib.Topology.Separation.Hausdorff.DiscreteTopology use to_t2_space
-mod HasSum where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use summable, tsum-eq
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Nat-add-neg-add-one
-mod Injective where
-  pub from mathlib.Logic.Function.Basic.Injective use extend_apply
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Injective use HasSum-iff
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-range-succ, prod-range-succ', prod_congr, sum-range-sub, sum-range-succ, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-range-zero
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iio
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-cast
-  pub from mathlib.Algebra.Ring.NegOnePow.Int use coe-neg_one_pow, neg_one_pow, neg_one_pow-neg
-  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat-nat_cast
+  pub from mathlib.Base.Int.Int use to_nat
+  pub from mathlib.Data.Int.Init.Int use nat_cast-div
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add-one-le_iff, mul-le-mul
-  pub from mathlib.Algebra.Arithmetic.NatDiv use le-div_iff_mul-le
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
-pub mod Pentagonal where
-  pub from mathlib.Combinatorics.Enumerative.Pentagonal.Ring.Pentagonal use tprod-one-sub-pow
+  pub from mathlib.Algebra.Arithmetic.Nat use mul-succ, succ-mul
+  pub from mathlib.Algebra.Arithmetic.NatDiv use add-mul-div_left
+  pub from mathlib.Order.Interval.Finset.Nat.Nat use Iio-eq-range
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
 
-pub mod PowerSeries where
-  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C, C·, X, coeff-X-pow, coeff-mk, coeff·
-  pub from mathlib.RingTheory.PowerSeries.Order.PowerSeries use
-      coeff_of_lt-order, le-order-mul, order, order-X-pow, order-neg, order-zero
-  pub from mathlib.RingTheory.PowerSeries.PiTopology.PowerSeries use HasSum-of_monomials_self
-  pub from mathlib.RingTheory.PowerSeries.Trunc.PowerSeries use monomial-eq-C-mul-X-pow
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use coeff, mk
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-  pub mod WithPiTopology where
-    pub from mathlib.RingTheory.PowerSeries.PiTopology.PowerSeries.WithPiTopology use
-        Multipliable-one-add_of_Tendsto-order-at_top-nhds-top, Multipliable-one-sub-X-pow,
-        Summable-of_Tendsto-order-at_top-nhds-top, Tendsto-iff_coeff-Tendsto
+mod StrictMono where
+  pub from mathlib.Algebra.Order.GroupWithZero.Basic.StrictMono use mul_left_of_pos
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.StrictMono use Tendsto-at_top
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold
 
-mod Subsingleton where
-  pub from mathlib.Algebra.Notation.Defs.Subsingleton use eq-zero
-  pub from mathlib.Core.Core.Subsingleton use intro
+mod Summable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use add, tsum-add
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use
+      HasSum-iff_Tendsto_nat, comp-Nat-add, tsum-eq-zero-add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_left, tsum-mul_left
 
 mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use add-at_top_nat
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, pureᵖ
-  pub from mathlib.Topology.Neighborhoods.Tendsto use
-      at_top_of_eventually_const, nhds_of_Eventually-eq
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, map'
+  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Tendsto use sub-const, sub-nhds-zero_iff
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use neg
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
 
 pub mod Pentagonal where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    Tendsto-order-pow-mul-prod-one-sub-pow : (k : ℕ)
-        → Tendsto
-            (λ (n : ℕ). PowerSeries.order (
-              PowerSeries.X {R = R} ^ ((k + 1) * n)
-              * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - PowerSeries.X ^ (k + i + 1)))
-            at_top
-            (𝓝 ⊤)
-    Tendsto-order-pow-mul-prod-one-sub-pow k =
-        Nontriviality.Subsingleton-or-Nontrivial_elim (λ hs. sub ⦃hs = hs⦄) λ hn. nt ⦃hn = hn⦄
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    -- We define an auxiliary sequence
+    --
+    -- a_{k, n} = x⁽ᵏ⁺¹⁾ⁿ ∏ᵢ₌₀ⁿ (1 - xᵏ⁺ⁱ⁺¹)
+    --
+    -- We will also use its sum
+    --
+    -- Aₖ = ∑ₙ₌₀^∞ a_{k, n}
+    unfoldable pub pow_mul_prod_one_sub_pow : (k n : ℕ) (x : R) → R
+    pow_mul_prod_one_sub_pow k n x =
+        x ^ ((k + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (k + i + 1)
+
+    -- And a second auxiliary sequence
+    --
+    -- b_{k, n} = x⁽ᵏ⁺¹⁾ⁿ (x²ᵏ⁺ⁿ⁺³ - 1) ∏ᵢ₌₀ⁿ⁻¹ (1 - xᵏ⁺ⁱ⁺²)
+    unfoldable pub aux : (k n : ℕ) (x : R) → R
+    aux k n x =
+        x ^ ((k + 1) * n) * (x ^ (2 * k + n + 3) - 𝟙) * ∏∈ (Finset.range n) λ i. 𝟙 - x ^ (k + i + 2)
+
+    -- `pow_mul_prod_one_sub_pow` and `aux` have relation
+    --
+    -- a_{k,n} + x³ᵏ⁺⁵a_{k + 1, n} = b_{k, n+1} - b_{k, n}
+    aux_sub_aux : (k n : ℕ) (x : R)
+        → pow_mul_prod_one_sub_pow k n x + x ^ (3 * k + 5) * pow_mul_prod_one_sub_pow (k + 1) n x
+          ≡ aux k (n + 1) x - aux k n x
+    unfolding aux pow_mul_prod_one_sub_pow
+    aux_sub_aux k n x =
+        rw
+          (Finset.prod-range-succ' (λ i. 𝟙 - x ^ (k + i + 1)) n
+              ∙ ap (◌* (𝟙 - x ^ (k + 1))) (q (λ i. k + (i + 1) + 1) λ i. omega nat_arith),
+            Finset.prod-range-succ (λ i. 𝟙 - x ^ (k + 1 + i + 1)) n
+              ∙ ap₂ ◌*◌ (q (λ i. k + 1 + i + 1) λ i. omega nat_arith)
+                  (ap (λ m. 𝟙 - x ^ m) let e : k + 1 + n + 1 ≡ k + n + 2 = omega nat_arith in e),
+            Finset.prod-range-succ (λ i. 𝟙 - x ^ (k + i + 2)) n, Nat.mul-succ (k + 1) n,
+            pow-add x ((k + 1) * n) (k + 1),
+            ex (3 * k + 5) (k + k + k + 5) (omega nat_arith)
+              ∙ pow-add x (k + k + k) 5
+              ∙ ap (◌* x ^ₙ 5) (pow-add x (k + k) k ∙ ap (◌* x ^ₙ k) (pow-add x k k)),
+            ap (x ^ₙ◌) (Nat.succ-mul (k + 1) n) ∙ pow-add x ((k + 1) * n) n,
+            t (2 * k + (n + 1) + 3) 4 (omega nat_arith), t (2 * k + n + 3) 3 (omega nat_arith),
+            pow-add x (k + n) 2 ∙ ap (◌* x ^ₙ 2) (pow-add x k n), pow-add x k 1)
+          (key x (x ^ₙ k) (x ^ₙ n) (x ^ₙ ((k + 1) * n))
+            (∏∈ (Finset.range n) λ i. 𝟙 - x ^ (k + i + 2)))
       where
-        sub : ⦃hs : Subsingleton R⦄
-            → Tendsto
-                (λ (n : ℕ). PowerSeries.order {R = R} (
-                  PowerSeries.X ^ ((k + 1) * n)
-                  * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - PowerSeries.X ^ (k + i + 1)))
-                at_top
-                (𝓝 ⊤)
-        sub =
-            Tendsto.at_top_of_eventually_const {i₀ = 0} λ n _.
-              ap (PowerSeries.order {R = R}) (Subsingleton.eq-zero _) ∙ PowerSeries.order-zero
+        ex : (a b : ℕ) → a ≡ b → x ^ₙ a ≡ x ^ₙ b
+        ex a b p = ap (x ^ₙ◌) p
 
-        nt : ⦃hn : Nontrivial R⦄
-            → Tendsto
-                (λ (n : ℕ). PowerSeries.order {R = R} (
-                  PowerSeries.X ^ ((k + 1) * n)
-                  * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - PowerSeries.X ^ (k + i + 1)))
-                at_top
-                (𝓝 ⊤)
-        nt = ENat.Tendsto-nhds-top_iff_nat_cast-lt.1 λ n. Eventually.at_top.1 (
-            ∣ (n + 1,
-              λ m hm. lt_imp_lt_of_le_of_le (le_refl _) (PowerSeries.le-order-mul _ _) (
-                rw (PowerSeries.order-X-pow ((k + 1) * m)) (
-                  lt-add_of_lt_of_nonneg
-                    (Nat.cast-lt.1
-                      let h : 1 * (n + 1) ≤ (k + 1) * m =
-                          Nat.mul-le-mul {n₁ = 1} {n₂ = ◌+◌ k 1} (omega nat_arith) hm in
-                        grind (h, hm, nat_arith))
-                    zero-le))) ∣₁)
+        t : (a c : ℕ) → a ≡ k + k + n + c → x ^ₙ a ≡ x ^ₙ k * x ^ₙ k * x ^ₙ n * x ^ₙ c
+        t a c h =
+            ap (x ^ₙ◌) h
+            ∙ pow-add x (k + k + n) c
+            ∙ ap (◌* x ^ₙ c) (pow-add x (k + k) n ∙ ap (◌* x ^ₙ n) (pow-add x k k))
 
-    Tendsto-order-neg-X-pow : (k : ℕ)
-        → Tendsto
-            (λ (i : ℕ). PowerSeries.order (- PowerSeries.X {R = R} ^ (i + k + 1)))
-            at_top
-            (𝓝 ⊤)
-    Tendsto-order-neg-X-pow k =
-        Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
-          (λ s.
-            let ss : Subsingleton (R ⟦X⟧) =
-              Subsingleton.intro
-                λ a b. in_eq unfold MvPowerSeries in fun_ext λ x. out_eq (s.all_eq' (a x) (b x)) in
-            Tendsto.at_top_of_eventually_const {i₀ = 0} λ i _.
-              ap PowerSeries.order (Subsingleton.eq-zero ⦃ssα = ss⦄ (- PowerSeries.X ^ (i + k + 1)))
-              ∙ PowerSeries.order-zero)
-          λ nt.
-            rw
-              (fun_ext λ i.
-                PowerSeries.order-neg (PowerSeries.X ^ (i + k + 1))
-                ∙ PowerSeries.order-X-pow ⦃ntR = nt⦄ (i + k + 1)
-                ∙ ap ℕ↑ (add_assoc i k 1))
-              (Tendsto.comp ENat.Tendsto-nat_cast-nhds-top (Tendsto.add-at_top_nat (k + 1)))
+        q : (f : ℕ → ℕ)
+            → ((i : ℕ) → f i ≡ k + i + 2)
+            → ∏∈ (Finset.range n) (λ i. 𝟙 - x ^ f i) ≡ ∏∈ (Finset.range n) λ i. 𝟙 - x ^ (k + i + 2)
+        q f p = ap (λ g. ∏∈ (Finset.range n) λ i. 𝟙 - x ^ g i) (fun_ext p)
 
-    pub Summable-pow-mul-prod-one-sub-pow : ⦃tR : TopologicalSpace R⦄ (k : ℕ)
-        → Summableᵘ {α = R ⟦X⟧} λ (n : ℕ).
-          PowerSeries.X ^ ((k + 1) * n)
-          * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - PowerSeries.X ^ (k + i + 1)
-    Summable-pow-mul-prod-one-sub-pow k =
-        PowerSeries.WithPiTopology.Summable-of_Tendsto-order-at_top-nhds-top R
-          (Tendsto-order-pow-mul-prod-one-sub-pow k)
+        key : (X P N M Q : R)
+            → M * (Q * (𝟙 - P * X ^ₙ 1)) + P * P * P * X ^ₙ 5 * (M * N * (Q * (𝟙 - P * N * X ^ₙ 2)))
+              ≡ M * (P * X ^ₙ 1) * (P * P * N * X ^ₙ 4 - 𝟙) * (Q * (𝟙 - P * N * X ^ₙ 2))
+                - M * (P * P * N * X ^ₙ 3 - 𝟙) * Q
+        key X P N M Q = by_ring (reify terms) tt
 
-    pub Multipliable-one-sub-X-pow : ⦃tR : TopologicalSpace R⦄ (k : ℕ)
-        → Multipliableᵘ {α = R ⟦X⟧} λ (n : ℕ). 𝟙 - PowerSeries.X ^ (n + k + 1)
-    Multipliable-one-sub-X-pow k =
-        rw (fun_ext λ n. sub-eq-add-neg {G = R ⟦X⟧} 𝟙 (PowerSeries.X ^ (n + k + 1))) (
-          PowerSeries.WithPiTopology.Multipliable-one-add_of_Tendsto-order-at_top-nhds-top R
-            (Tendsto-order-neg-X-pow k))
-
-pub mod PowerSeries where
-  -- The power series ∑_{k=-∞}^∞(-1)ᵏ x^(k * (3k - 1) / 2).
-  unfoldable pub pentagonal_series {ℓ} : (R : Type ℓ) ⦃rR : CommRing R⦄ → R ⟦X⟧
-  pentagonal_series R = mk λ n.
-      diteᶜ (∃ᵖ λ (k : ℤ). pentagonal k ≡ᵖ n) (λ h. ℤ↑ (Int.neg_one_pow (Exists.choose h)).val)
-        λ _. 𝟘
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub coeff-pentagonal_series-eq-zero :
-        {n : ℕ} (h : n ∉ Set.range pentagonal) → coeff· n (pentagonal_series R) ≡ 𝟘
-    unfolding DFunLike.coe LinearMap.proj MvPowerSeries.coeff pentagonal_series coeff mk
-    coeff-pentagonal_series-eq-zero h =
-        dite-eq_right {h = classical}
-          (via h (simp (Finsupp.single-eq_same, not_existsᵖ, Set.mem-rangeᵖ)))
-
-    pub coeff-pentagonal_series-pentagonal :
-        (k : ℤ) → coeff· (pentagonal k) (pentagonal_series R) ≡ ℤ↑ (Int.neg_one_pow k).val
-    unfolding pentagonal_series
-    coeff-pentagonal_series-pentagonal k =
-        rw (coeff-mk, dite-eq_left_of_eq-true {α = R} (simp (pentagonal_injᵖ, exists_eqᵖ)))
-          (ap (λ x. ℤ↑ (Int.neg_one_pow x).val) (g _ (fun_ext λ _. pentagonal_injᵖ) _))
+    -- By summing with telescoping, we get a recurrence formula for the sums
+    -- `∑' λ (n : ℕ). pow_mul_prod_one_sub_pow k n x`
+    --
+    -- Aₖ = 1 - x²ᵏ⁺³ - x³ᵏ⁺⁵Aₖ₊₁
+    tsum-pow_mul_prod_one_sub_pow :
+        ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ (k : ℕ) {x : R}
+        (hx : IsTopologicallyNilpotent x)
+        (hsum : (k : ℕ) → Summableᵘ λ (x' : ℕ). pow_mul_prod_one_sub_pow k x' x)
+        (h : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
+        → ∑' (λ (n : ℕ). pow_mul_prod_one_sub_pow k n x)
+          ≡ 𝟙
+            - x ^ (2 * k + 3)
+            - x ^ (3 * k + 5) * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow (k + 1) n x
+    unfolding Finset.prod Finset.range IsTopologicallyNilpotentᵖ List.foldr List.range
+        List.range-loop Multiset.foldr Multiset.map Multiset.prod Multiset.range aux
+    tsum-pow_mul_prod_one_sub_pow k {x} hx hsum h = eq-sub_iff_add-eq.1 (
+        ap (∑' (λ n. pow_mul_prod_one_sub_pow k n x) +◌)
+          (sym (Summable.tsum-mul_left _ (hsum (k + 1))))
+        ∙ sym (Summable.tsum-add (hsum k) S)
+        ∙ HasSum.tsum-eq ((Summable.HasSum-iff_Tendsto_nat (Summable.add (hsum k) S)).1 T))
       where
-        g : (p : ℤ → Ω) (e : p ≡ (◌≡ᵖ k)) (P : El (∃ᵖ λ (a : ℤ). p a)) → Exists.choose P ≡ k
-        g p e =
-            subst (λ q. (P : El (∃ᵖ λ (a : ℤ). q a)) → Exists.choose P ≡ k) (sym e)
-              λ P. Classical.choose-eq k
+        S : Summableᵘ λ (n : ℕ). x ^ (3 * k + 5) * pow_mul_prod_one_sub_pow (k + 1) n x
+        S = Summable.mul_left _ (hsum (k + 1))
 
-    pub coeff-pentagonal_series-eq-zero_iff :
-        ⦃ntR : Nontrivial R⦄ {n : ℕ} → coeff· n (pentagonal_series R) ≡ 𝟘 ↔ n ∉ Set.range pentagonal
-    coeff-pentagonal_series-eq-zero_iff =
-        (λ h hn. obtain (Set.mem-range.0 hn) λ k e.
-            neg-one-pow-ne-zero (Int.nat_abs k)
-              (sym (Int.coe-neg_one_pow R k) ∙ sym (coeff-pentagonal_series-pentagonal k) ∙ rw e h),
-          coeff-pentagonal_series-eq-zero)
+        a0 : 𝟘 - aux k 0 x ≡ 𝟙 - x ^ (2 * k + 3)
+        a0 =
+            let d = x ^ (2 * k + 3) - 𝟙 in
+            ap (λ (z : R). 𝟘 - z)
+              (mul-one (x ^ ((k + 1) * 0) * d)
+                ∙ ap (◌* d) (ap (λ (m : ℕ). x ^ m) (omega nat_arith) ∙ pow-zero x)
+                ∙ one-mul d)
+            ∙ zero-sub d
+            ∙ neg-sub _ 𝟙
 
-    pub coeff-pentagonal_series-mul-eq-extend : (n : ℕ) (f : ℕ → R)
-        → coeff· n (pentagonal_series R) * f n
-          ≡ Function.extend pentagonal (λ k. ℤ↑ (Int.neg_one_pow k).val * f (pentagonal k)) 𝟘 n
-    coeff-pentagonal_series-mul-eq-extend n f =
-        by_em (n ∈ Set.range pentagonal)
-          (λ hn. obtain (Set.mem-range.0 hn) λ k h. rw (← h,
-            Up.PowerSeries.PowerSeries.coeff-pentagonal_series-pentagonal,
-            Injective.extend_apply pentagonal-Injective))
-          λ hn. rw (Function.extend_apply' _ _ n λ e. hn (Set.mem-range.1 e),
-            Up.PowerSeries.PowerSeries.coeff-pentagonal_series-eq-zero _ hn, zero-mul (f n))
+        SM : StrictMono λ (n : ℕ). 2 * k + n + 3
+        SM = StrictMono.fold λ a b hab. let r : 2 * k + a + 3 < 2 * k + b + 3 = omega nat_arith in r
 
-  pub mod WithPiTopology where
-    mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ where
-      -- `pentagonal_series` as an infinite sum over integers
-      pub HasSum-pentagonal_series :
-          HasSumᵘ (λ (k : ℤ). ℤ↑ (Int.neg_one_pow k).val * X ^ pentagonal k) (pentagonal_series R)
-      unfolding HasSumᵖ
-      HasSum-pentagonal_series =
-          let h : HasSumᵘ
-              (λ (k : ℤ). C· (coeff· (pentagonal k) (pentagonal_series R)) * X ^ pentagonal k)
-              (pentagonal_series R) =
-            (Injective.HasSum-iff {f = λ n. C· (coeff· n (pentagonal_series R)) * X ^ n}
-                pentagonal-Injective
-                λ n hn.
-                  rw
-                    (coeff-pentagonal_series-eq-zero R hn, map-zero {M = R} {N = R ⟦X⟧} (C {R = R}))
-                    (zero-mul _)).1
-              (simp monomial-eq-C-mul-X-pow at (HasSum-of_monomials_self (pentagonal_series R))) in
-          simp (Int.coe-neg_one_pow R, Int.coe-neg_one_pow (R ⟦X⟧))
-            (simp (coeff-pentagonal_series-pentagonal R, Int.coe-neg_one_pow R,
-                Int.coe-neg_one_pow (R ⟦X⟧), map-pow {G = R} {H = R ⟦X⟧} (C {R = R}),
-                map-neg {G = R} {H = R ⟦X⟧} (C {R = R}), map-one {M = R} {N = R ⟦X⟧} (C {R = R}))
-              at h)
+        T :
+            Tendsto
+              (λ (n : ℕ). ∑∈ (Finset.range n) λ b.
+                pow_mul_prod_one_sub_pow k b x
+                + x ^ (3 * k + 5) * pow_mul_prod_one_sub_pow (k + 1) b x)
+              at_top
+              (𝓝 (𝟙 - x ^ (2 * k + 3)))
+        T =
+            rw (← a0,
+                fun_ext λ n.
+                  Finset.sum_congr refl (λ i _. aux_sub_aux k i x)
+                  ∙ Finset.sum-range-sub (λ m. aux k m x) n)
+              (Tendsto.sub-const
+                (rw (zero-mul {M₀ = R}, zero-mul {M₀ = R}) at
+                  (Tendsto.mul
+                    (Tendsto.mul
+                      (Tendsto.comp hx (
+                        StrictMono.Tendsto-at_top (
+                          StrictMono.mul_left_of_pos {a = k + 1} (Order.lt-add-one_iff.1 zero-le))))
+                      (Tendsto.sub-const (Tendsto.comp hx (StrictMono.Tendsto-at_top SM)) 𝟙))
+                    (Multipliable.Tendsto-prod-tprod_nat (
+                      subst Multipliableᵘ
+                        (fun_ext λ i.
+                          ap (λ m. 𝟙 - x ^ m)
+                            let q : i + (k + 1) + 1 ≡ k + i + 2 = omega nat_arith in q)
+                        (h (k + 1))))))
+                _)
 
-      pub pentagonal_series-eq-tsum : ⦃t2R : T2Space R⦄
-          → pentagonal_series R ≡ ∑' λ (k : ℤ). ℤ↑ (Int.neg_one_pow k).val * X ^ pentagonal k
-      pentagonal_series-eq-tsum = sym (HasSum.tsum-eq HasSum-pentagonal_series)
+    -- The Euler function is related to `∑' λ (n : ℕ). pow_mul_prod_one_sub_pow 0 n x` by
+    --
+    -- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = 1 - x - x² A₀
+    tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow-zero :
+        ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ {x : R}
+        (hsum : (k : ℕ) → Summableᵘ λ (x' : ℕ). pow_mul_prod_one_sub_pow k x' x)
+        (h : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
+        → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
+          ≡ 𝟙 - x - x ^ₙ 2 * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow 0 n x
+    unfolding Finset.prod Finset.range List.foldr List.range List.range-loop Multiset.foldr
+        Multiset.map Multiset.of_list Multiset.prod Multiset.range pow_mul_prod_one_sub_pow
+    tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow-zero {x} hsum h =
+        tprod-one-sub_ordered hsum' (h 0)
+        ∙ ap (λ (z : R). 𝟙 - z)
+            (Summable.tsum-eq-zero-add hsum'
+              ∙ ap₂ ◌+◌ g0 (ap (λ g. ∑' g) (fun_ext e) ∙ Summable.tsum-mul_left (x ^ₙ 2) (hsum 0)))
+        ∙ sym (sub-sub 𝟙 x (x ^ₙ 2 * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow 0 n x))
+      where
+        e : (b : ℕ)
+            → x ^ (b + 1 + 1) * ∏∈ (Finset.Iio (b + 1)) (λ j. 𝟙 - x ^ (j + 1))
+              ≡ x ^ₙ 2 * pow_mul_prod_one_sub_pow 0 b x
+        e b =
+            let P : R = ∏∈ (Finset.range (b + 1)) λ i. 𝟙 - x ^ (0 + i + 1) in
+            let q : b + 1 + 1 ≡ 2 + (0 + 1) * b = omega nat_arith in
+            let r : ∏∈ (Finset.Iio (b + 1)) (λ j. 𝟙 - x ^ (j + 1)) ≡ P =
+              ap (λ s. ∏∈ s λ j. 𝟙 - x ^ (j + 1)) (Nat.Iio-eq-range (b + 1))
+              ∙ Finset.prod_congr {s₂ = Finset.range (b + 1)} refl λ i _.
+                let s : i + 1 ≡ 0 + i + 1 = omega nat_arith in ap (λ (m : ℕ). 𝟙 - x ^ m) s in
+            ap (x ^ (b + 1 + 1) *◌) r
+            ∙ ap (λ (m : ℕ). x ^ m * P) q
+            ∙ ap (◌* P) (pow-add x 2 ((0 + 1) * b))
+            ∙ mul_assoc (◌^◌ {β = ℕ} x 2) (x ^ ((0 + 1) * b)) P
 
-      -- `pentagonal_series` as an infinite sum over natural numbers. In this version, terms
-      -- are ordered by strictly increasing exponent `pentagonal k` for k = 0, 1, -1, 2, -2, 3, ...,
-      -- and every two terms are grouped together.
-      pub HasSum-pow-pentagonal-sub-pentagonal_series :
-          HasSumᵘ
-            (λ (k : ℕ). (- 𝟙) ^ k * (X ^ pentagonal (- ↑ℤ k) - X ^ pentagonal (↑ℤ k + 𝟙)))
-            (pentagonal_series R)
-      HasSum-pow-pentagonal-sub-pentagonal_series =
-          subst (λ φ. HasSumᵘ φ (pentagonal_series R)) (fun_ext e)
-            (HasSum.Nat-add-neg-add-one (
-              (Injective.HasSum-iff neg-Injective λ x hx.
-                  absurd (hx unfold Set Set.range ◌∈ᵖ◌ in in_ex (- x) (in_eq (neg-neg x)))).1
-                HasSum-pentagonal_series))
-        where
-          h1 : (k : ℕ) → Int.nat_abs (ℕ↑ k + # 1) ≡ k + 1
-          h1 k = ap Int.nat_abs (sym (Nat.cast-add k 1)) ∙ Int.nat_abs-cast (k + 1)
+        hsum' : Summableᵘ λ (i : ℕ). x ^ (i + 1) * ∏∈ (Finset.Iio i) λ j. 𝟙 - x ^ (j + 1)
+        hsum' =
+            Summable.comp-Nat-add {k = 1}
+              (subst Summableᵘ (sym (fun_ext e)) (Summable.mul_left (x ^ₙ 2) (hsum 0)))
 
-          e : (k : ℕ)
-              → ℤ↑ (Int.neg_one_pow (- ℕ↑ k)).val * X ^ pentagonal (- ℕ↑ k)
-                  + ℤ↑ (Int.neg_one_pow (- (- (ℕ↑ k + # 1)))).val
-                    * X ^ pentagonal (- (- (ℕ↑ k + # 1)))
-                ≡ (- 𝟙) ^ k * (X ^ pentagonal (- ℕ↑ k) - X {R = R} ^ pentagonal (ℕ↑ k + # 1))
-          e k =
-              rw (neg-neg {G = ℤ} (ℕ↑ k + # 1), Int.neg_one_pow-neg (ℕ↑ k),
-                  Int.coe-neg_one_pow (PowerSeries R) (ℕ↑ k),
-                  Int.coe-neg_one_pow (PowerSeries R) (ℕ↑ k + # 1), Int.nat_abs-cast k, h1 k)
-                (by_ring (reify terms) tt)
+        g0 : ◌^◌ {β = ℕ} x (0 + 1) * ∏∈ (Finset.Iio 0) (λ (j : ℕ). 𝟙 - x ^ (j + 1)) ≡ x
+        g0 =
+            ap (◌^◌ {β = ℕ} x (0 + 1) *◌)
+              (ap (λ s. ∏∈ s λ (j : ℕ). 𝟙 - x ^ (j + 1)) (Nat.Iio-eq-range 0))
+            ∙ mul-one (◌^◌ {β = ℕ} x (0 + 1))
+            ∙ pow-one x
 
-      pub pentagonal_series-eq-tsum-pow-pentagonal-sub : ⦃t2R : T2Space R⦄
-          → pentagonal_series R
-            ≡ ∑' λ (k : ℕ). (- 𝟙) ^ k * (X ^ pentagonal (- ↑ℤ k) - X ^ pentagonal (↑ℤ k + 𝟙))
-      pentagonal_series-eq-tsum-pow-pentagonal-sub =
-          sym (HasSum.tsum-eq HasSum-pow-pentagonal-sub-pentagonal_series)
+  -- Applying the recurrence formula repeatedly, we get
+  --
+  -- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = (∑ₖ₌₀ʲ (-1)ᵏ (x^(k(3k+1)/2) - x^((k+1)(3k+2)/2)) ) +
+  -- (-1)ʲ⁺¹x^((j+1)(3j+4)/2)Aⱼ
+  tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ (j : ℕ) {x : R}
+      (hx : IsTopologicallyNilpotent x)
+      (hsum : (k : ℕ) → Summableᵘ λ (x' : ℕ). pow_mul_prod_one_sub_pow k x' x)
+      (h : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
+      → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
+        ≡ ∑∈
+            (Finset.range (j + 1))
+            (λ k. (- 𝟙) ^ k * (x ^ (k * (3 * k + 1) / 2) - x ^ ((k + 1) * (3 * k + 2) / 2)))
+          + (- 𝟙) ^ (j + 1)
+            * x ^ ((j + 1) * (3 * j + 4) / 2)
+            * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow j n x
+  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
+  tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow {R} zero {x} hx hsum h =
+      rw (tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow-zero hsum h, Finset.sum-range-succ,
+          Finset.sum-range-zero)
+        (by_ring (reify terms) tt)
+  tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow {R} (suc n) {x} hx hsum h =
+      let H2 : 0 < 2 = omega nat_arith in
+      let e1 : (n + 1 + 1) * (3 * (n + 1) + 2) / 2 ≡ (n + 1) * (3 * n + 4) / 2 + (2 * n + 3) =
+        ap (λ m. m / 2) (grind nat_arith)
+        ∙ Nat.add-mul-div_left ((n + 1) * (3 * n + 4)) (2 * n + 3) H2 in
+      let e2 : (n + 1 + 1) * (3 * (n + 1) + 4) / 2 ≡ (n + 1) * (3 * n + 4) / 2 + (3 * n + 5) =
+        ap (λ m. m / 2) (grind nat_arith)
+        ∙ Nat.add-mul-div_left ((n + 1) * (3 * n + 4)) (3 * n + 5) H2 in
+      grind only (tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow n hx hsum h,
+        tsum-pow_mul_prod_one_sub_pow n hx hsum h, Finset.sum-range-succ _ (n + 1), e1, e2,
+        key _ _ (n + 1) (2 * n + 3) (3 * n + 5) ((n + 1) * (3 * n + 4) / 2))
+    where
+      key : (Σ S' : R) (a b c E : ℕ)
+          → Σ + (- 𝟙) ^ a * x ^ E * (𝟙 - x ^ b - x ^ c * S')
+            ≡ Σ + (- 𝟙) ^ a * (x ^ E - x ^ (E + b)) + (- 𝟙) ^ (a + 1) * x ^ (E + c) * S'
+      key Σ S' a b c E = simp (pow-succ {M = R}, pow-add {M = R}) (by_ring (reify terms) tt)
 
-      -- See the version `PowerSeries.WithPiTopology.tprod-one-sub-X-pow` that removes
-      -- `IsTopologicalRing`.
-      pub tprod-one-sub-X-pow' : ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄
-          → ∏' (λ (n : ℕ). 𝟙 - X ^ (n + 1)) ≡ pentagonal_series R
-      unfolding IsTopologicallyNilpotentᵖ Tendstoᵖ
-      tprod-one-sub-X-pow' = out_eq (
-          Nontriviality.Subsingleton-or-Nontrivial_elim
-            (λ hs. in_eq (ss ⦃hs = hs⦄ _ ∙ sym (ss ⦃hs = hs⦄ _))) λ hn. in_eq (main ⦃hn = hn⦄))
-        where
-          ss : ⦃hs : Subsingleton R⦄ (a : R ⟦X⟧) → a ≡ 𝟘
-          ss a = Subsingleton.eq-zero a
+  -- **Pentagonal number theorem**, assuming appropriate multipliability and summability.
+  --
+  -- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = ∑ₖ₌₀^∞ (-1)ᵏ (x^(k(3k+1)/2) - x^((k+1)(3k+2)/2))
+  pub tprod-one-sub-pow {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ {x : R} (hx : IsTopologicallyNilpotent x)
+      (hsum : (k : ℕ)
+        → Summableᵘ
+            λ (n : ℕ). x ^ ((k + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (k + i + 1))
+      (hlhs : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
+      (hrhs : Summableᵘ
+        λ (k : ℕ). (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
+      (htail : Tendsto
+        (λ (k : ℕ).
+          (- 𝟙) ^ (k + 1)
+          * x ^ ((k + 1) * (3 * k + 4) / 2)
+          * ∑' λ (n : ℕ). x ^ ((k + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (k + i + 1))
+        at_top
+        (𝓝 𝟘))
+      → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
+        ≡ ∑' λ (k : ℕ). (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1))
+  unfolding pow_mul_prod_one_sub_pow
+  tprod-one-sub-pow {R} {x} hx hsum hlhs hrhs htail = sym (HasSum.tsum-eq (
+        (Summable.HasSum-iff_Tendsto_nat hrhs).1 (
+          subst
+            (λ l.
+              Tendsto
+                (λ (n : ℕ).
+                  ∑∈ (Finset.range n)
+                    λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
+                l (𝓝 (∏' λ (n : ℕ). 𝟙 - x ^ (n + 1))))
+            (Filter.map-add-at_top-eq_nat 1) (Tendsto.map' {g = λ (a : ℕ). a + 1} G))))
+    where
+      c1 : (k : ℕ)
+          → ◌≡◌ {A = ℤ} ((↑ℤ k + # 1) * (# 3 * (↑ℤ k + # 1) - # 1)) (↑ℤ ((k + 1) * (3 * k + 2)))
+      c1 k = by_ring (reify terms) tt
 
-          nd : (d i : ℕ) → i ≥ d + 1 → (d ≡ᵖ i) ≡ ⊥ᵖ
-          nd d i hi =
-              propext
-                (λ h. absurd (Linarith.lt_irrefl (rw (out_eq h) at (Nat.add-one-le_iff.0 hi))),
-                  λ f. absurd (out_false f))
+      c2 : (k : ℕ) → ◌≡◌ {A = ℤ} (↑ℤ k * (# 3 * ↑ℤ k + # 1)) (↑ℤ (k * (3 * k + 1)))
+      c2 k = by_ring (reify terms) tt
 
-          hx : IsTopologicallyNilpotent (X {R = R})
-          hx = (Tendsto-iff_coeff-Tendsto R (λ (x : ℕ). X ^ x) at_top 𝟘).1 λ d.
-              Tendsto.at_top_of_eventually_const λ i hi.
-                rw (coeff-X-pow d i, map-zero (coeff d)) (ite-eq_right_of_eq-false 𝟙 𝟘 (nd d i hi))
+      h1 : (k : ℕ) → pentagonal (↑ℤ k + # 1) ≡ (k + 1) * (3 * k + 2) / 2
+      h1 k =
+          pentagonal_def (↑ℤ k + # 1)
+          ∙ ap Int.to_nat (ap (λ t. t / # 2) (c1 k) ∙ sym (Int.nat_cast-div _ 2))
+          ∙ Int.to_nat-nat_cast _
 
-          main : ⦃hn : Nontrivial R⦄ → ∏' (λ (n : ℕ). 𝟙 - X ^ (n + 1)) ≡ pentagonal_series R
-          main = rw pentagonal_series-eq-tsum-pow-pentagonal-sub (
-              Pentagonal.tprod-one-sub-pow hx (Pentagonal.Summable-pow-mul-prod-one-sub-pow R)
-                (Pentagonal.Multipliable-one-sub-X-pow R)
-                (HasSum.summable HasSum-pow-pentagonal-sub-pentagonal_series)
-                ((Tendsto-iff_coeff-Tendsto R _ at_top 𝟘).1 λ n.
-                  Tendsto.at_top_of_eventually_const {i₀ = n} λ k hk. rw (map-zero (coeff n)) (
-                    coeff_of_lt-order n (
-                      lt_imp_lt_of_le_of_le (le_refl _) (le-order-mul _ _) (
-                        lt-add_of_lt_of_nonneg
-                          (lt_imp_lt_of_le_of_le (le_refl _) (le-order-mul _ _) (
-                            lt-add_of_nonneg_of_lt zero-le (
-                              rw (order-X-pow ((k + 1) * (3 * k + 4) / 2)) (
-                                Nat.cast-lt.1 (Nat.add-one-le_iff.0 (
-                                  (Nat.le-div_iff_mul-le (omega nat_arith)).1
-                                    (Nat.mul-le-mul (grind (hk, nat_arith)) (omega nat_arith))))))))
-                          zero-le)))))
+      h2 : (k : ℕ) → pentagonal (- ↑ℤ k) ≡ k * (3 * k + 1) / 2
+      h2 k =
+          pentagonal-neg (↑ℤ k)
+          ∙ ap Int.to_nat (ap (λ t. t / # 2) (c2 k) ∙ sym (Int.nat_cast-div _ 2))
+          ∙ Int.to_nat-nat_cast _
 
-  -- **Pentagonal number theorem** for power series, expressed as the statement that the
-  -- coefficients of the product ∏_n (1 - X ^ (n + 1)) are eventually constants as the coefficients
-  -- of `pentagonal_series R`.
-  pub coeff-prod-one-sub-X-pow-Eventually-eq {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (n : ℕ)
-      → ∀ᶠ at_top
-          λ (s : Finset ℕ). coeff· n (∏∈ s λ n. 𝟙 - X ^ (n + 1)) ≡ᵖ coeff· n (pentagonal_series R)
-  unfolding HasProdᵖ
-  coeff-prod-one-sub-X-pow-Eventually-eq R n =
-      let instance t = ⊥ₒ {α = TopologicalSpace R} in
-      let d : DiscreteTopology R = DiscreteTopology.intro refl in
-      let instance a = DiscreteTopology.topological_ring ⦃dtR = d⦄ in
-      Eventually.at_top.1 (dec (
-        rw (SummationFilter.unconditional-filter, nhds_discrete R ⦃dtα = d⦄, Tendsto.pureᵖ,
-            Eventually.at_topᵖ)
-          at
-          ((simp (WithPiTopology.Tendsto-iff_coeff-Tendsto R _) at (
-              rw
-                (WithPiTopology.tprod-one-sub-X-pow' R
-                  ⦃t2R = DiscreteTopology.to_t2_space ⦃dtX = d⦄⦄)
-                at (Multipliable.has_prod (WithPiTopology.Multipliable-one-sub-X-pow R))))
-            n)))
+      eq_f : (j : ℕ)
+          → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
+              - (- 𝟙) ^ (j + 1)
+                * x ^ ((j + 1) * (3 * j + 4) / 2)
+                * (∑' λ (n : ℕ).
+                    x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1))
+            ≡ ∑∈
+                (Finset.range (j + 1))
+                λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1))
+      eq_f j = sub-eq_iff_eq-add.1 (
+          tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow j hx hsum hlhs
+          ∙ ap
+              (λ s.
+                s
+                + (- 𝟙) ^ (j + 1)
+                  * x ^ ((j + 1) * (3 * j + 4) / 2)
+                  * (∑' λ (n : ℕ).
+                      x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1)))
+              (Finset.sum_congr refl λ k _. rw (h2 k, h1 k) refl))
 
-  pub mod WithPiTopology where
-    mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ where
-      -- **Pentagonal number theorem** for power series, expressed as an infinite product. See also
-      -- `HasSum-pentagonal_series` that expresses
-      -- `pentagonal_series` as an infinite sum.
-      pub HasProd-one-sub-X-pow : HasProdᵘ (λ (n : ℕ). 𝟙 - X ^ (n + 1)) (pentagonal_series R)
-      unfolding HasProdᵖ SummationFilter.unconditional
-      HasProd-one-sub-X-pow =
-          (Tendsto-iff_coeff-Tendsto _ _ _ _).1
-            λ n. Tendsto.nhds_of_Eventually-eq (coeff-prod-one-sub-X-pow-Eventually-eq R n)
+      E : (j : ℕ)
+          → ∑∈
+                (Finset.range (j + 1))
+                (λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
+              - ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
+            ≡ - (
+                (- 𝟙) ^ (j + 1)
+                * x ^ ((j + 1) * (3 * j + 4) / 2)
+                * ∑' λ (n : ℕ).
+                  x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1))
+      E j = ap (λ z. z - ∏' λ (n : ℕ). 𝟙 - x ^ (n + 1)) (sym (eq_f j)) ∙ sub-sub_cancel_left _ _
 
-      pub tprod-one-sub-X-pow :
-          ⦃t2R : T2Space R⦄ → ∏' (λ (n : ℕ). 𝟙 - X ^ (n + 1)) ≡ pentagonal_series R
-      tprod-one-sub-X-pow = HasProd.tprod-eq HasProd-one-sub-X-pow
+      N :
+          Tendsto
+            (λ (j : ℕ). - (
+              (- 𝟙) ^ (j + 1)
+              * x ^ ((j + 1) * (3 * j + 4) / 2)
+              * ∑' λ (n : ℕ).
+                x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1)))
+            at_top
+            (𝓝 𝟘)
+      N = rw (neg-zero {G = R}) at (Tendsto.neg htail)
 
--- ── rulesets
-pub ruleset simps = (PowerSeries.coeff-pentagonal_series-pentagonal,
-    PowerSeries.coeff-pentagonal_series-eq-zero_iff)
+      G :
+          Tendsto
+            (λ (j : ℕ).
+              ∑∈
+                (Finset.range (j + 1))
+                λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
+            at_top
+            (𝓝 (∏' λ (n : ℕ). 𝟙 - x ^ (n + 1)))
+      G =
+          (Tendsto.sub-nhds-zero_iff {x = ∏' λ (n : ℕ). 𝟙 - x ^ (n + 1)}
+              {u = λ (j : ℕ).
+                ∑∈ (Finset.range (j + 1))
+                  λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1))}).0
+            (subst (λ u. Tendsto u at_top (𝓝 𝟘)) (sym (fun_ext E)) N)

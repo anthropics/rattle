@@ -1,387 +1,563 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Derivations of multivariate polynomials
+-- # Division of `MvPolynomial` by monomials
 --
--- In this file we prove that a derivation of `MvPolynomial σ R` is determined by its values on all
--- monomials `MvPolynomial.X i`. We also provide a constructor `MvPolynomial.mk_derivation` that
--- builds a derivation from its values on `X i`s and a linear equivalence
--- `MvPolynomial.mk_derivation_equiv` between `σ → A` and `Derivation (MvPolynomial σ R) A`.
+-- ## Main definitions
+--
+-- * `MvPolynomial.div_monomial x s`: divides `x` by the monomial `MvPolynomial.monomial· s 𝟙`
+-- * `MvPolynomial.mod_monomial x s`: the remainder upon dividing `x` by the monomial
+--   `MvPolynomial.monomial· s 𝟙`.
+--
+-- ## Main results
+--
+-- * `MvPolynomial.div_monomial-add-mod_monomial`, `MvPolynomial.mod_monomial-add-div_monomial`:
+--   `MvPolynomial.div_monomial` and `MvPolynomial.mod_monomial` are well-behaved as quotient and
+--   remainder operators.
 
-from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
-from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_module, Algebra-to_smul
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-set_like
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, MulAction-to_semigroup_action, mul-smul, one-smul, smul-one-smul, smul-smul,
-    smul_assoc, smul_comm, smul_comm_class_self
-from mathlib.Algebra.Group.Basic use add-add-add_comm
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, MulOne-to_one, add-zero, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, Semigroup-to_mul, add_assoc, add_comm, mul_assoc, mul_comm
-use mathlib.Algebra.Group.TransferInstance.Equiv
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, MulActionWithZero-to_smul_with_zero, SMulZeroClass-to_smul,
-    smul-add, smul-zero, zero-smul
-from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup
-from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Semiring-to_module,
-    add-smul
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+use mathlib.Algebra.Arithmetic.NatLemmas as Nat
+use mathlib.Algebra.Group.Semigroup.AddCommMagma
+use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 use mathlib.Algebra.Module.TransferInstance.AddEquiv
-from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra-non_unital_comm_semiring
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.Algebra.Order.IsBotOne use pos_iff_ne-zero
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftReflectLe
-from mathlib.Algebra.Order.Sub.Basic use tsub_self
-from mathlib.Algebra.Order.Sub.Defs use add-tsub_cancel_right
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_assoc_of_le
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero, add-mul, mul-add
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddMonoidAlgebra-non_unital_comm_ring, AddMonoidAlgebra-non_unital_comm_semiring
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial, MvPolynomial-no_zero_divisors
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
+from mathlib.Algebra.Prime.Defs use Prime
+use mathlib.Algebra.Prime.Defs.Prime
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.List.Basic.List
+from mathlib.Data.Finsupp.Antidiagonal use Finsupp-has_antidiagonal
 from mathlib.Data.Finsupp.Order use
-    Finsupp-add_left_reflect_le, Finsupp-canonically_ordered_add, Finsupp-is_ordered_add_monoid,
-    Finsupp-ordered_sub, Finsupp-tsub
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-use mathlib.Data.Set.Image.Set
-use mathlib.Data.Set.Operations.EqOn
+    Finsupp-canonically_ordered_add, Finsupp-is_ordered_add_monoid,
+    Finsupp-is_ordered_cancel_add_monoid, Finsupp-ordered_sub, Finsupp-tsub
 from mathlib.Instances.Parts.Ring use
-    basics, finsets, finsupps, linear_maps, linear_ordered_monoids, monoid_algebras, naturals,
-    ordered_monoids, orders, semirings
+    basics, finsets, finsupps, monoid_algebras, monoid_homs, naturals, ordered_monoids, orders,
+    ring_homs, rings
 from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidHomClass-to_add_hom_class, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddZero-to_add, AddZero-to_zero, CommMonoidWithZero-to_monoid_with_zero, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-is_cancel_add, Finsupp-is_left_cancel_add,
+    IsCancelAdd, IsCancelAdd-to_is_left_cancel_add, IsCancelMulZero,
+    IsCancelMulZero-to_is_right_cancel_mul_zero, IsLeftCancelAdd,
+    IsOrderedCancelAddMonoid-to_is_cancel_add, IsRightCancelMulZero-to_no_zero_divisors,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid, MulOne-to_mul,
+    MulOne-to_one, MulZeroClass-to_mul, Nat-add_cancel_comm_monoid,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring-to_add_comm_group, Semigroup-to_mul,
+    SemigroupWithZero-to_mul_zero_class, Semiring-to_add_comm_monoid, SubNegMonoid-to_sub,
+    add-eq_rightᵖ, add-le-add_iff_right, add-mul, add-sub_cancel_left, add_assoc,
+    add_right_Injective, add_right_inj, dvd-mul_of_dvd_left, dvd-mul_of_dvd_right, dvd-mul_right,
+    dvd_rfl, le-add_iff_nonneg_right, le_self_add, left_eq-add, map-add, map-mul, map-one, mul-add,
+    mul-dvd-mul, mul-dvd-mul_left, mul-eq-zero, mul_assoc, mul_comm, mul_left_comm, one-dvd,
+    one-mul, one-ne-zero, pow-one, sub-eq_iff_eq-add, zero-add, zero-le, zero-mul, zero-ne-one, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, dec, fun_ext, in_all, in_eq, in_refl, out_eq, recode, refl, sym, ℕ, ℕ#, 𝟘,
-    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use EqOn, Set, ◌→₀◌, ◌∘◌
-from mathlib.RingTheory.Derivation.Basic use
-    Derivation, Derivation-add_comm_monoid, Derivation-coded, Derivation-fun_like-coe,
-    Derivation-has_module
-use mathlib.RingTheory.Derivation.Basic.Derivation
+    Coded, ap, by_em, dec, eq_self, eqv, in_ex, in_refl, no_confusion_of_nat, obtain, obtain₂,
+    or_elim, or_inl, or_inr, out_eq, out_ex, out_false, refl, subst, suc, suppose_not, sym, via,
+    witness₂, zero, ℕ, ∃, ∃₂, ∨_congr, ∨_imp, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌,
+    ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Nontrivial, True-decidable, classical_eq, ite-cond_congr, ite-eq_left, ite-eq_right, le_refl,
+    le_trans, not-and-or, ◌→₀◌
+use mathlib.Tactic.Contrapose.Contrapose
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+use std.Logic.Or
 mod AddMonoidAlgebra where
+  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff-add
+  pub from mathlib.Algebra.MonoidAlgebra.Division.AddMonoidAlgebra use
+      add-div_of, coeff-mod_of_of_exists_add, coeff-mod_of_of_not_exists_add, div_of-add,
+      div_of-add-mod_of, div_of-zero, mod_of, mod_of-add-div_of, mul_of'_div_of, mul_of'_mod_of,
+      of'_div_of, of'_dvd_iff_mod_of-eq-zero, of'_mod_of, of'_mul-div_of, of'_mul-mod_of,
+      zero-div_of
   unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff_add_equiv, coeff_equiv, single, single_zero_ring_hom
+      coeff_equiv, of', single
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Division.AddMonoidAlgebra use div_of
   unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
       coeff_linear_equiv, lsingle
+
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-zero
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use map
+  unfoldable pub from mathlib.Data.Finset.Preimage.Finset use preimage
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+
 mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum-add_index', sum-single_index
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
-  pub from mathlib.Data.Finsupp.Order.Finsupp use add_left_reflect_le, single-le_iff
-  pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use smul-sum
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff, support-Nonempty_iff
+  pub from mathlib.Data.Finsupp.Order.Finsupp use single-le_iff, sub-add-single-one_cancel
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single-eq_same, single_apply_ne-zero
+  pub from mathlib.Data.Finsupp.Weight.Finsupp use
+      degree, degree-eq-zero_iff, degree-single, degree·
   unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use comap_domain
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
   unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
   unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-add, map-smul
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use ring_lmap_equiv_self
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+
 pub mod MvPolynomial where
   pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      C-eq-smul-one, C-mul', C-mul-monomial, C_1, C_apply, C·, induction_on, induction_on',
-      monomial-mul-monomial, monomial-zero, monomial·, sum-monomial-eq
-  pub from mathlib.Algebra.MvPolynomial.Supported.MvPolynomial use mem-supported-vars
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X, monomial
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Supported.MvPolynomial use supported
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Variables.MvPolynomial use vars
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-le_iff
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+      C-mul-X-eq-monomial, X-mul_cancel_left_iff, X-mul_cancel_left_iffᵖ, X-ne-zero, coeff-X-mul,
+      coeff-monomial, coeff-monomial-mul', coeff-mul, constant_coeff, constant_coeff-X, ext,
+      monomial-add-single, monomial-mul-monomial, monomial-zero, monomial·, not_mem-support_iff
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X, monomial, support
+
+mod Set where
+  unfoldable pub from mathlib.Data.Fintype.Sets.Set use to_finset
+
+  pub mod Finite where
+    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
 
 pub mod MvPolynomial where
-  -- The derivation on `MvPolynomial σ R` that takes value `f i` on `X i`, as a linear map.
-  -- Use `MvPolynomial.mk_derivation` instead.
-  unfoldable pub mk_derivationₗ {ℓ κ μ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sR : CommSemiring R⦄ ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄
-      ⦃modσR : Module (MvPolynomial σ R) A⦄ (f : σ → A)
-      → MvPolynomial σ R →ₗ⟨ R ⟩ A
-  mk_derivationₗ {σ} R {A} f =
-      DFunLike.coe {α = (σ →₀ ℕ) → R →ₗ⟨ R ⟩ A} {β = λ _. ((σ →₀ ℕ) →₀ R) →ₗ⟨ R ⟩ A}
-        (Finsupp.lsum {α = σ →₀ ℕ} {M = R} {N = A} R {σ = RingHom.id R})
-        (λ xs.
-          DFunLike.coe {β = λ _. R →ₗ⟨ R ⟩ A}
-            (LinearEquiv.symm (LinearMap.ring_lmap_equiv_self R R A))
-            (Finsupp.sum xs λ i k. monomial· (xs - Finsupp.single i 1) (ℕ↑ {R = R} k) • f i))
-      ∘ₗ (AddMonoidAlgebra.coeff_linear_equiv R {S = R} {M = σ →₀ ℕ}).to_linear_map
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+    -- Divide by `MvPolynomial.monomial· s 𝟙`, discarding terms not divisible by this.
+    unfoldable pub div_monomial : (p : MvPolynomial σ R) (s : σ →₀ ℕ) → MvPolynomial σ R
+    div_monomial p s = AddMonoidAlgebra.div_of p s
 
-  mod _ {ℓ κ μ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sR : CommSemiring R⦄ ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄
-      ⦃modσR : Module (MvPolynomial σ R) A⦄ where
-    pub mk_derivationₗ-monomial : (f : σ → A) (s : σ →₀ ℕ) (r : R)
-        → ⟦ mk_derivationₗ R f ⟧ (monomial· s r)
-          ≡ r • Finsupp.sum s λ i k. monomial· (s - Finsupp.single i 1) (ℕ↑ {R = R} k) • f i
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_add_equiv AddMonoidAlgebra.coeff_equiv
-        AddMonoidAlgebra.coeff_linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsum
-        LinearMap.ring_lmap_equiv_self LinearMap.smul_right mk_derivationₗ
-    mk_derivationₗ-monomial f s r = sum-monomial-eq (zero-smul R _)
+    pub coeff-div_monomial : (s : σ →₀ ℕ) (x : MvPolynomial σ R) (s' : σ →₀ ℕ)
+        → ⟦ (div_monomial x s).coeff ⟧ s' ≡ ⟦ x.coeff ⟧ (s + s')
+    unfolding AddMonoidAlgebra.div_of DFunLike.coe Finsupp.comap_domain Finsupp.on_finset
+        Finsupp.zip_with div_monomial
+    coeff-div_monomial s x s' = refl
 
-    pub mk_derivationₗ-C : (f : σ → A) (r : R) → ⟦ mk_derivationₗ R f ⟧ (C· r) ≡ 𝟘
-    unfolding Finset.empty Finset.sum Finsupp.sum List.foldr Multiset.foldr Multiset.map
-        Multiset.sum Multiset.zero
-    mk_derivationₗ-C f r = rw C_apply (mk_derivationₗ-monomial f 𝟘 r ∙ smul-zero r)
+    pub support-div_monomial : (s : σ →₀ ℕ) (x : MvPolynomial σ R)
+        → support (div_monomial x s)
+          ≡ Finset.preimage (support x) (s +◌) (Injective.inj_on (add_right_Injective s))
+    unfolding AddMonoidAlgebra.div_of Finset.map Finset.preimage Finsupp.comap_domain div_monomial
+        support Set.Finite.to_finset Set.to_finset
+    support-div_monomial s x = refl
 
-    pub mk_derivationₗ-X : (f : σ → A) (i : σ) → ⟦ mk_derivationₗ R f ⟧ (X i) ≡ f i
-    unfolding X
-    mk_derivationₗ-X f i =
-        mk_derivationₗ-monomial f (Finsupp.single i 1) 𝟙
-        ∙ one-smul R {α = A} _
-        ∙ Finsupp.sum-single_index {M = ℕ} {N = A} {a = i} (
-            ap (λ r. ⟦ monomial {R = R} (Finsupp.single i (ℕ# 1) - Finsupp.single i 1) ⟧ r • f i)
-              (Nat.cast-zero {R = R})
-            ∙ ap (◌• f i) (monomial-zero {R = R} {σ = σ})
-            ∙ zero-smul (MvPolynomial σ R) (f i))
-        ∙ ap (λ s. ⟦ monomial {R = R} s ⟧ (ℕ↑ {R = R} 1) • f i) (tsub_self {α = σ →₀ ℕ} _)
-        ∙ ap (λ r. ⟦ monomial {R = R} {σ = σ} 𝟘 ⟧ r • f i) (Nat.cast-one {R = R})
-        ∙ ap (◌• f i) {y = 𝟙 {α = MvPolynomial σ R}} (sym C_apply ∙ C_1)
-        ∙ one-smul (MvPolynomial σ R) {α = A} (f i)
+    pub zero-div_monomial : (s : σ →₀ ℕ) → div_monomial 𝟘 s ≡ 𝟘
+    unfolding div_monomial
+    zero-div_monomial s = simp AddMonoidAlgebra.zero-div_of
 
-    pub Derivation-C : (D : Derivation R (MvPolynomial σ R) A) (a : R) → ⟦ D ⟧ (C· a) ≡ 𝟘
+    pub div_monomial-zero : (x : MvPolynomial σ R) → div_monomial x 𝟘 ≡ x
+    unfolding div_monomial
+    div_monomial-zero x = simp AddMonoidAlgebra.div_of-zero
+
+    pub add-div_monomial : (x y : MvPolynomial σ R) (s : σ →₀ ℕ)
+        → div_monomial (x + y) s ≡ div_monomial x s + div_monomial y s
+    unfolding div_monomial
+    add-div_monomial x y s = AddMonoidAlgebra.add-div_of x y s
+
+    pub div_monomial-add : (a b : σ →₀ ℕ) (x : MvPolynomial σ R)
+        → div_monomial x (a + b) ≡ div_monomial (div_monomial x a) b
+    unfolding div_monomial
+    div_monomial-add a b x = simp AddMonoidAlgebra.div_of-add
+
+    pub div_monomial-monomial-mul :
+        (a : σ →₀ ℕ) (x : MvPolynomial σ R) → div_monomial (monomial· a 𝟙 * x) a ≡ x
     unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single AddMonoidAlgebra.single_zero_ring_hom
-        DFunLike.coe Finsupp.lsingle Finsupp.single Finsupp.single_add_hom C monomial
-    Derivation-C D a = Derivation.map-algebra_map D a
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom div_monomial monomial
+    div_monomial-monomial-mul a x = AddMonoidAlgebra.of'_mul-div_of a x
 
-    pub Derivation-C-mul : (D : Derivation R (MvPolynomial σ R) A) (a : R) (f : MvPolynomial σ R)
-        → C· {σ = σ} a • ⟦ D ⟧ f ≡ a • ⟦ D ⟧ f
-    Derivation-C-mul D a f =
-        sym (add-zero _)
-        ∙ ap (λ z. ⟦ C {R = R} {σ = σ} ⟧ a • ⟦ D ⟧ f + z)
-            (sym (smul-zero f) ∙ ap (f •◌) (sym (Derivation-C D a)))
-        ∙ sym (Derivation.leibniz D (⟦ C {R = R} {σ = σ} ⟧ a) f)
-        ∙ ap ⟦ D ⟧ C-mul'
-        ∙ Derivation.map-smul D a f
+    pub div_monomial-mul-monomial :
+        (a : σ →₀ ℕ) (x : MvPolynomial σ R) → div_monomial (x * monomial· a 𝟙) a ≡ x
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.div_of AddMonoidAlgebra.lsingle AddMonoidAlgebra.of'
+        AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle Finsupp.single Finsupp.single_add_hom
+        div_monomial monomial
+    div_monomial-mul-monomial a x = AddMonoidAlgebra.mul_of'_div_of x a
 
-    -- If two derivations agree on `X i`, `i ∈ s`, then they agree on all polynomials from
-    -- `MvPolynomial.supported R s`.
-    pub Derivation-EqOn-supported :
-        {D₁ D₂ : Derivation R (MvPolynomial σ R) A} {s : Set σ}
-        (h : EqOn (⟦ D₁ ⟧ ∘ X) (⟦ D₂ ⟧ ∘ X) s) {f : MvPolynomial σ R} (hf : f ∈ supported R s)
-        → ⟦ D₁ ⟧ f ≡ ⟦ D₂ ⟧ f
-    unfolding supported ◌∈ᵖ◌
-    Derivation-EqOn-supported {D₁} {D₂} h {f} hf =
-        EqOn.unfold
-          (Derivation.EqOn-adjoin (
-            EqOn.fold λ y hy. out_eq (
-              (Set.forall_mem-image {p = λ y. El (⟦ D₁ ⟧ y ≡ᵖ ⟦ D₂ ⟧ y)}).1
-                (λ x hx. in_eq (EqOn.unfold h x hx)) y hy)))
-          f hf
+    pub div_monomial-monomial : (a : σ →₀ ℕ) → div_monomial (monomial· a 𝟙) a ≡ 𝟙
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom div_monomial monomial
+    div_monomial-monomial a = AddMonoidAlgebra.of'_div_of a
 
-    pub Derivation-eq_of_forall_mem-vars :
-        {D₁ D₂ : Derivation R (MvPolynomial σ R) A} {f : MvPolynomial σ R}
-        (h : (i : σ) → i ∈ vars f → ⟦ D₁ ⟧ (X i) ≡ ⟦ D₂ ⟧ (X i))
-        → ⟦ D₁ ⟧ f ≡ ⟦ D₂ ⟧ f
-    unfolding vars ◌∈ᵖ◌
-    Derivation-eq_of_forall_mem-vars {f} h =
-        Derivation-EqOn-supported (EqOn.fold h) (mem-supported-vars f)
+    -- The remainder upon division by `MvPolynomial.monomial· s 𝟙`.
+    unfoldable pub mod_monomial : (x : MvPolynomial σ R) (s : σ →₀ ℕ) → MvPolynomial σ R
+    mod_monomial x s = AddMonoidAlgebra.mod_of x s
 
-    pub Derivation-eq-zero_of_forall_mem-vars :
-        {D : Derivation R (MvPolynomial σ R) A} {f : MvPolynomial σ R}
-        (h : (i : σ) → i ∈ vars f → ⟦ D ⟧ (X i) ≡ 𝟘)
-        → ⟦ D ⟧ f ≡ 𝟘
-    unfolding DFunLike.coe
-    Derivation-eq-zero_of_forall_mem-vars {D} h =
-        Derivation-eq_of_forall_mem-vars {D₁ = D} {D₂ = 𝟘} h
+    pub coeff-mod_monomial_of_not-le : {s' s : σ →₀ ℕ} (x : MvPolynomial σ R) (h : ¬ s ≤ s')
+        → ⟦ (mod_monomial x s).coeff ⟧ s' ≡ ⟦ x.coeff ⟧ s'
+    unfolding mod_monomial
+    coeff-mod_monomial_of_not-le x h =
+        AddMonoidAlgebra.coeff-mod_of_of_not_exists_add x _ _
+          λ a. obtain a λ d e. h (rw e le_self_add)
 
-    pub Derivation-ext :
-        {D₁ D₂ : Derivation R (MvPolynomial σ R) A} (h : (i : σ) → ⟦ D₁ ⟧ (X i) ≡ ⟦ D₂ ⟧ (X i))
-        → D₁ ≡ D₂
-    Derivation-ext h = search (Derivation-eq_of_forall_mem-vars, Derivation.ext)
+    pub coeff-mod_monomial_of_le :
+        {s' s : σ →₀ ℕ} (x : MvPolynomial σ R) (h : s ≤ s') → ⟦ (mod_monomial x s).coeff ⟧ s' ≡ 𝟘
+    unfolding mod_monomial
+    coeff-mod_monomial_of_le {s'} {s} x h =
+        AddMonoidAlgebra.coeff-mod_of_of_exists_add x s s' (exists_add_of_le h)
 
-    pub Derivation-ext_iff : {D₁ D₂ : Derivation R (MvPolynomial σ R) A}
-        → D₁ ≡ D₂ ↔ ((i : σ) → ⟦ D₁ ⟧ (X i) ≡ ⟦ D₂ ⟧ (X i))
-    Derivation-ext_iff = (λ h i. rw h refl, Derivation-ext)
+    pub monomial-mul-mod_monomial :
+        (s : σ →₀ ℕ) (x : MvPolynomial σ R) → mod_monomial (monomial· s 𝟙 * x) s ≡ 𝟘
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom mod_monomial monomial
+    monomial-mul-mod_monomial s x = AddMonoidAlgebra.of'_mul-mod_of s x
 
-    pub leibniz_iff_X :
-        ⦃stR : IsScalarTower R (MvPolynomial σ R) A⦄ (D : MvPolynomial σ R →ₗ⟨ R ⟩ A)
-        (h₁ : ⟦ D ⟧ 𝟙 ≡ 𝟘)
-        → ((p q : MvPolynomial σ R) → ⟦ D ⟧ (p * q) ≡ p • ⟦ D ⟧ q + q • ⟦ D ⟧ p) ↔ (
-            (s : σ →₀ ℕ) (i : σ)
-            → ⟦ D ⟧ (monomial· s 𝟙 * MvPolynomial.X i)
-              ≡ monomial· {R = R} s 𝟙 • ⟦ D ⟧ (MvPolynomial.X i)
-                + MvPolynomial.X {R = R} i • ⟦ D ⟧ (monomial· s 𝟙))
-    leibniz_iff_X D h₁ = (λ H s i. H _ _,
-        λ H p q.
-          let P = MvPolynomial σ R in
-          let X : σ → P = MvPolynomial.X in
-          let d = DFunLike.coe D in
-          let m = LinearMap.map-add D in
-          let l = LinearMap.map-smul D in
-          let hX : (p : P) (i : σ) → d (p * X i) ≡ p • d (X i) + X i • d p = λ p i. out_eq (
-            induction_on' p
-              (λ t r. in_eq (
-                rw (← (C-mul-monomial ∙ ap (DFunLike.coe (monomial t)) (mul-one r))) (
-                  ap d (mul_assoc _ _ _ ∙ C-mul')
-                  ∙ l r _
-                  ∙ ap (r •◌) (H t i)
-                  ∙ smul-add r _ _
-                  ∙ ap₂ ◌+◌
-                      (sym (smul_assoc {N = P} r _ _)
-                        ∙ ap (◌• d (X i)) (sym (C-mul' {R = R} {σ = σ})))
-                      (smul_comm {N = P} r _ _ ∙ ap (X i •◌) (sym (l r _) ∙ ap d (sym C-mul'))))))
-              λ a b ha hb. in_eq (
-                ap d (add-mul a b _)
-                ∙ m _ _
-                ∙ ap₂ ◌+◌ (out_eq ha) (out_eq hb)
-                ∙ add-add-add_comm _ _ _ _
-                ∙ sym (ap₂ ◌+◌ (add-smul a b _) (ap (X i •◌) (m a b) ∙ smul-add (X i) _ _)))) in
-          out_eq (
-            induction_on {motive = λ q. El (d (p * q) ≡ᵖ p • d q + q • d p)} q
-              (λ c. in_eq (
-                ap d (mul_comm p _ ∙ C-mul')
-                ∙ l c p
-                ∙ sym (smul-one-smul P c _)
-                ∙ ap (◌• d p) (sym (C-eq-smul-one {R = R} {σ = σ}))
-                ∙ sym (zero-add _)
-                ∙ ap (◌+ (⟦ C {R = R} {σ = σ} ⟧ c • d p)) (
-                    sym (smul-zero p)
-                    ∙ ap (p •◌) (sym (ap d C-eq-smul-one ∙ l c 𝟙 ∙ ap (c •◌) h₁ ∙ smul-zero c)))))
-              (λ a b ha hb. in_eq (
-                ap d (mul-add p a b)
-                ∙ m _ _
-                ∙ ap₂ ◌+◌ (out_eq ha) (out_eq hb)
-                ∙ add-add-add_comm _ _ _ _
-                ∙ sym (ap₂ ◌+◌ (ap (p •◌) (m a b) ∙ smul-add p _ _) (add-smul a b _))))
-              λ a j ha. in_eq (
-                ap d (sym (mul_assoc p a _))
-                ∙ hX (p * a) j
-                ∙ ap₂ ◌+◌ (mul-smul p a _) (
-                    ap (X j •◌) (out_eq ha)
-                    ∙ smul-add (X j) _ _
-                    ∙ ap₂ ◌+◌ (smul_comm (X j) p _) (smul_comm (X j) a _))
-                ∙ sym (add_assoc _ _ _)
-                ∙ sym (ap₂ ◌+◌ (ap (p •◌) (hX a j) ∙ smul-add p _ _) (mul-smul a _ _)))))
+    pub mul-monomial-mod_monomial :
+        (s : σ →₀ ℕ) (x : MvPolynomial σ R) → mod_monomial (x * monomial· s 𝟙) s ≡ 𝟘
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom mod_monomial monomial
+    mul-monomial-mod_monomial s x = AddMonoidAlgebra.mul_of'_mod_of x s
 
-  mod _ {ℓ κ μ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sR : CommSemiring R⦄ ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄
-      ⦃modσR : Module (MvPolynomial σ R) A⦄ where
-    pub mk_derivation-leibniz-monomial-X : (f : σ → A) (s : σ →₀ ℕ) (i : σ)
-        → ⟦ mk_derivationₗ R f ⟧ (monomial· s 𝟙 * X i)
-          ≐ monomial· {R = R} s 𝟙 • ⟦ mk_derivationₗ R f ⟧ (X i)
-            + X {R = R} i • ⟦ mk_derivationₗ R f ⟧ (monomial· s 𝟙)
-    unfolding Finsupp.sum X
-    mk_derivation-leibniz-monomial-X f s i = in_eq (
-        ap D (monomial-mul-monomial ∙ ap (M a) (one-mul 𝟙))
-        ∙ d
-        ∙ Finsupp.sum-add_index' z (λ j x y.
-          c j (ap (M _) (Nat.cast-add x y) ∙ LinearMap.map-add _ _ _) ∙ add-smul (M _ _) _ _)
-        ∙ ap (Finsupp.sum s (g a) +◌) (
-            Finsupp.sum-single_index {h = g a} (z i)
-            ∙ c i (ap₂ M (add-tsub_cancel_right ⦃alrlα = q⦄ s _) Nat.cast-one))
-        ∙ add_comm _ _
-        ∙ sym (
-            ap₂ ◌+◌
-              (ap (M s 𝟙 •◌) (
-                d
-                ∙ Finsupp.sum-single_index {h = g (e i)} (z i)
-                ∙ c i (ap₂ M (tsub_self _) Nat.cast-one ∙ sym C_apply ∙ C_1)
-                ∙ one-smul (MvPolynomial σ R) _))
-              (ap (M (e i) 𝟙 •◌) d
-                ∙ Finsupp.smul-sum {c = M _ _} {h = g s}
-                ∙ Finset.sum_congr refl λ j h.
-                  smul-smul (M _ _) _ _
-                  ∙ c j (
-                      monomial-mul-monomial
-                      ∙ ap₂ M
-                          (sym (
-                              add-tsub_assoc_of_le ⦃alrlα = q⦄
-                                (Finsupp.single-le_iff.1 (Nat.succ-le_iff.1 (pos_iff_ne-zero.1
-                                    (Finsupp.mem-support_iff.0 h))))
-                                _)
-                            ∙ ap (◌- e j) (add_comm _ _))
-                          (one-mul _)))))
-      where
-        q : AddLeftReflectLe (σ →₀ ℕ)
-        q = Finsupp.add_left_reflect_le ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄
+    pub monomial-mod_monomial : (s : σ →₀ ℕ) → mod_monomial (monomial· s 𝟙) s ≡ 𝟘
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom mod_monomial monomial
+    monomial-mod_monomial s = AddMonoidAlgebra.of'_mod_of s
 
-        e : σ → σ →₀ ℕ
-        e j = Finsupp.single j 1
+    pub div_monomial-add-mod_monomial : (x : MvPolynomial σ R) (s : σ →₀ ℕ)
+        → monomial· s 𝟙 * div_monomial x s + mod_monomial x s ≡ x
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom div_monomial mod_monomial monomial
+    div_monomial-add-mod_monomial x s = AddMonoidAlgebra.div_of-add-mod_of x s
 
-        a : σ →₀ ℕ
-        a = s + e i
+    pub mod_monomial-add-div_monomial : (x : MvPolynomial σ R) (s : σ →₀ ℕ)
+        → mod_monomial x s + monomial· s 𝟙 * div_monomial x s ≡ x
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom div_monomial mod_monomial monomial
+    mod_monomial-add-div_monomial x s = AddMonoidAlgebra.mod_of-add-div_of x s
 
-        M : (σ →₀ ℕ) → R → MvPolynomial σ R
-        M u x = monomial· u x
+    pub monomial-one-dvd_iff_mod_monomial-eq-zero :
+        {i : σ →₀ ℕ} {x : MvPolynomial σ R} → monomial· i 𝟙 ∣ x ↔ mod_monomial x i ≡ 𝟘
+    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
+        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
+        Finsupp.lsingle Finsupp.single_add_hom mod_monomial monomial
+    monomial-one-dvd_iff_mod_monomial-eq-zero = AddMonoidAlgebra.of'_dvd_iff_mod_of-eq-zero
 
-        D : MvPolynomial σ R → A
-        D x = ⟦ mk_derivationₗ R f ⟧ x
+    pub X-mul-div_monomial :
+        (i : σ) (x : MvPolynomial σ R) → div_monomial (X i * x) (Finsupp.single i 1) ≡ x
+    unfolding Finsupp.single div_monomial X
+    X-mul-div_monomial i x = simp div_monomial-monomial-mul
 
-        g : (σ →₀ ℕ) → σ → ℕ → A
-        g t j k = M (t - e j) (ℕ↑ k) • f j
+    pub X-div_monomial : (i : σ) → div_monomial (X i) (Finsupp.single i 1) ≡ 𝟙
+    unfolding Finsupp.single div_monomial X
+    X-div_monomial i = simp div_monomial-monomial
 
-        c : {x y : MvPolynomial σ R} (j : σ) → x ≡ y → x • f j ≡ y • f j
-        c j = ap (◌• f j)
+    pub mul-X-div_monomial :
+        (x : MvPolynomial σ R) (i : σ) → div_monomial (x * X i) (Finsupp.single i 1) ≡ x
+    unfolding Finsupp.single div_monomial X
+    mul-X-div_monomial x i = simp div_monomial-mul-monomial
 
-        d : {t : σ →₀ ℕ} → D (M t 𝟙) ≡ Finsupp.sum t (g t)
-        d = mk_derivationₗ-monomial f _ 𝟙 ∙ one-smul R _
+    pub X-mul-mod_monomial :
+        (i : σ) (x : MvPolynomial σ R) → mod_monomial (X i * x) (Finsupp.single i 1) ≡ 𝟘
+    unfolding Finsupp.single mod_monomial X
+    X-mul-mod_monomial i x = simp monomial-mul-mod_monomial
 
-        z : {t : σ →₀ ℕ} (j : σ) → g t j 0 ≡ 𝟘
-        z j = c j (ap (M _) Nat.cast-zero ∙ monomial-zero) ∙ zero-smul (MvPolynomial σ R) _
+    pub mul-X-mod_monomial :
+        (x : MvPolynomial σ R) (i : σ) → mod_monomial (x * X i) (Finsupp.single i 1) ≡ 𝟘
+    unfolding Finsupp.single mod_monomial X
+    mul-X-mod_monomial x i = simp mul-monomial-mod_monomial
 
-    -- The derivation on `MvPolynomial σ R` that takes value `f i` on `X i`.
-    unfoldable pub mk_derivation :
-        ⦃stR : IsScalarTower R (MvPolynomial σ R) A⦄ (f : σ → A) → Derivation R (MvPolynomial σ R) A
-    mk_derivation f = record {
-      to_linear_map = mk_derivationₗ R f;
-      map_one_eq_zero'' = in_eq one;
-      leibniz'' = recode (
-          (leibniz_iff_X (mk_derivationₗ R f) one).1
-            λ s i. dec (mk_derivation-leibniz-monomial-X f s i));
-    }
-      where
-        one : ⟦ mk_derivationₗ R f ⟧ 𝟙 ≡ 𝟘
-        one = rw C_1 at (mk_derivationₗ-C {R = R} f 𝟙)
+    pub mod_monomial-X : (i : σ) → mod_monomial (X i) (Finsupp.single i 1) ≡ 𝟘
+    unfolding mod_monomial X
+    mod_monomial-X i = simp monomial-mod_monomial
 
-    pub mk_derivation-X : ⦃stR : IsScalarTower R (MvPolynomial σ R) A⦄ (f : σ → A) (i : σ)
-        → ⟦ mk_derivation f ⟧ (X i) ≡ f i
-    unfolding DFunLike.coe mk_derivation
-    mk_derivation-X f i = mk_derivationₗ-X f i
+    pub div_monomial-add-mod_monomial-single : (x : MvPolynomial σ R) (i : σ)
+        → X i * div_monomial x (Finsupp.single i 1) + mod_monomial x (Finsupp.single i 1) ≡ x
+    unfolding div_monomial mod_monomial X
+    div_monomial-add-mod_monomial-single x i = simp div_monomial-add-mod_monomial
 
-    pub mk_derivation-monomial :
-        ⦃stR : IsScalarTower R (MvPolynomial σ R) A⦄ (f : σ → A) (s : σ →₀ ℕ) (r : R)
-        → ⟦ mk_derivation f ⟧ (monomial· s r)
-          ≡ r • Finsupp.sum s λ i k. monomial· (s - Finsupp.single i 1) (ℕ↑ {R = R} k) • f i
-    unfolding DFunLike.coe mk_derivation
-    mk_derivation-monomial f s r = mk_derivationₗ-monomial f s r
+    pub mod_monomial-add-div_monomial-single : (x : MvPolynomial σ R) (i : σ)
+        → mod_monomial x (Finsupp.single i 1) + X i * div_monomial x (Finsupp.single i 1) ≡ x
+    unfolding div_monomial mod_monomial X
+    mod_monomial-add-div_monomial-single x i = simp mod_monomial-add-div_monomial
 
-    -- `mk_derivation` as a linear equivalence.
-    unfoldable pub mk_derivation_equiv : ⦃stR : IsScalarTower R (MvPolynomial σ R) A⦄
-        → (σ → A) ≃ₗ⟨ R ⟩ Derivation R (MvPolynomial σ R) A
-    unfolding DFunLike.coe
-    mk_derivation_equiv = LinearEquiv.symm (record {
-      to_linear_map = record {
-        to_add_hom = record { to_fun = λ D i. ⟦ D ⟧ (X i); map_add'' = λ _ _. in_refl };
-        map_smul'' = in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = mk_derivation;
-      left_inv' = in_all λ x. in_eq (Derivation-ext (mk_derivation-X λ i. ⟦ x ⟧ (X i)));
-      right_inv' = in_all λ x. in_eq (fun_ext (mk_derivation-X x));
-    })
+    pub X-dvd_iff_mod_monomial-eq-zero :
+        {i : σ} {x : MvPolynomial σ R} → X i ∣ x ↔ mod_monomial x (Finsupp.single i 1) ≡ 𝟘
+    unfolding Finsupp.single mod_monomial X
+    X-dvd_iff_mod_monomial-eq-zero = simp monomial-one-dvd_iff_mod_monomial-eq-zero Iff.rfl
+
+    -- ### Some results about dvd (`∣`) on `MvPolynomial.monomial` and `X`
+
+    pub monomial-dvd-monomial :
+        {r s : R} {i j : σ →₀ ℕ} → monomial· i r ∣ monomial· j s ↔ (s ≡ 𝟘 ∨₁ i ≤ j) × r ∣ s
+    unfolding ◌∣ᵖ◌
+    monomial-dvd-monomial {r} {s} {i} {j} =
+        let instance iσ = classical_eq {α = σ} in
+        (λ a. obtain (out_ex a) λ x hx.
+            let hj =
+              rw (coeff-monomial j j s, ite-cond_congr {α = R} {x = _} (eq_self j),
+                  coeff-monomial-mul' j i r x)
+                at (ap (λ y. ⟦ y.coeff ⟧ j) (out_eq hx)) in
+            by_em (i ≤ j)
+              (λ hi. (or_inr hi,
+                dec (in_ex (⟦ x.coeff ⟧ (j - i)) (via hj (simp (ite-eq_left hi {α = R}))))))
+              λ hi.
+                let h' = rw (ite-eq_right λ x. hi (dec x)) at hj in (or_inl h', rw h' (dvd-zero r)),
+          λ (left, right). obtain (out_ex right) λ d h. rw (out_eq h) (
+            or_elim left
+              (λ e. rw (rw (out_eq h) at e, monomial-zero {R = R} {σ = σ} {s = j}) (dvd-zero _))
+              λ hij. dec (
+                in_ex (monomial· (j - i) d) (
+                  rw (monomial-mul-monomial {R = R} {σ = σ} {s = i} {s' = j - i} {a = r} {b = d},
+                      add-tsub_cancel_of_le hij)
+                    in_refl))))
+
+    pub monomial-one-dvd-monomial-one :
+        ⦃ntR : Nontrivial R⦄ {i j : σ →₀ ℕ} → monomial· {R = R} i 𝟙 ∣ monomial· j 𝟙 ↔ i ≤ j
+    monomial-one-dvd-monomial-one =
+        (λ hd.
+            or_elim (monomial-dvd-monomial.0 hd).0 (λ e. absurd (one-ne-zero ⦃h = NeZero.one⦄ e))
+              λ l. l,
+          λ l. monomial-dvd-monomial.1 (or_inr l, dvd_rfl))
+
+    pub X-dvd-X : ⦃ntR : Nontrivial R⦄ {i j : σ} → X {R = R} i ∣ X j ↔ i ≡ j
+    unfolding X
+    X-dvd-X = Iff.trans monomial-one-dvd-monomial-one (
+        Iff.trans
+          (Iff.trans Finsupp.single-le_iff
+            (Iff.trans Nat.one-le_iff_ne-zero Finsupp.single_apply_ne-zero))
+          (λ h. h.0, λ h. (h, λ e. out_false (no_confusion_of_nat (λ x. x) e))))
+
+    pub X-dvd-monomial : {i : σ} {j : σ →₀ ℕ} {r : R} → X i ∣ monomial· j r ↔ r ≡ 𝟘 ∨₁ ⟦ j ⟧ i ≢ 0
+    unfolding X
+    X-dvd-monomial {r} =
+        Iff.trans monomial-dvd-monomial
+          (λ p. Or.imp (λ e. e) (λ l. Nat.one-le_iff_ne-zero.0 (Finsupp.single-le_iff.0 l)) p.0,
+            λ o. (Or.imp (λ e. e) (λ n. Finsupp.single-le_iff.1 (Nat.one-le_iff_ne-zero.1 n)) o,
+              one-dvd r))
+
+    pub eq-div_monomial-single :
+        ⦃lcaR : IsLeftCancelAdd R⦄ {i : σ} {p q r : MvPolynomial σ R} (h : p ≡ X i * q + r)
+        (hr : (n : σ →₀ ℕ) → n ∈ support r → ⟦ n ⟧ i ≡ 0)
+        → q ≡ div_monomial p (Finsupp.single i 1)
+    eq-div_monomial-single h hr = ext _ _ λ n.
+        rw (coeff-div_monomial, h, AddMonoidAlgebra.coeff-add, Finsupp.add_apply, coeff-X-mul)
+          (left_eq-add.1 (
+            not_mem-support_iff.0 λ hn.
+              let e = rw (Finsupp.add_apply, Finsupp.single-eq_same) at (hr _ hn) in
+              omega (((Nat.add-eq-zero_iff {n = 1}).0 e).0)))
+
+    instance pub is_cancel_add : ⦃lcaR : IsLeftCancelAdd R⦄ → IsCancelAdd (MvPolynomial σ R)
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.on_finset Finsupp.zip_with
+    is_cancel_add =
+        AddCommMagma.IsLeftCancelAdd-to_is_cancel_add _
+          ⦃lcaG = IsLeftCancelAdd.mk λ _. dec (
+            Injective.fold λ g h H. ext g h λ d. simp add_right_inj at (ap (λ x. ⟦ x.coeff ⟧ d) H))⦄
+
+  pub eq-mod_monomial-single {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃lcaR : IsLeftCancelAdd R⦄ {σ : Type κ}
+      ⦃cσ : Coded σ⦄ {i : σ} {p q r : MvPolynomial σ R} (h : p ≡ X i * q + r)
+      (hr : (n : σ →₀ ℕ) → n ∈ support r → ⟦ n ⟧ i ≡ 0)
+      → r ≡ mod_monomial p (Finsupp.single i 1)
+  eq-mod_monomial-single {i} {p} h hr = sym (
+      (add_right_inj _).0 (
+        rw (← eq-div_monomial-single h hr) at
+          (rw (← div_monomial-add-mod_monomial-single p i) at h)))
+
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    pub eq-mod_monomial-single_iff :
+        ⦃rR : CommRing R⦄ {i : σ} {p r : MvPolynomial σ R} (h : X i ∣ p - r)
+        → r ≡ mod_monomial p (Finsupp.single i 1) ↔ ((n : σ →₀ ℕ) → n ∈ support r → ⟦ n ⟧ i ≡ 0)
+    unfolding ◌∣ᵖ◌
+    eq-mod_monomial-single_iff {i} {p} {r} h =
+        (λ e n hn. suppose_not λ hne. absurd (
+            not_mem-support_iff.1
+              (rw e (
+                coeff-mod_monomial_of_le p
+                  (Finsupp.single-le_iff.1 (Nat.one-le_iff_ne-zero.1 hne))))
+              hn),
+          λ hr.
+            obtain (dec {P = ∃ λ c. p - r ≡ X i * c} h)
+              λ c hc. eq-mod_monomial-single (sub-eq_iff_eq-add.0 hc) hr)
+
+    X-dvd_iff_mod_monomial-eq-zeroᵖ : ⦃sR : CommSemiring R⦄ {i : σ} {x : MvPolynomial σ R}
+        → X i ∣ᵖ x ≡ mod_monomial x (Finsupp.single i 1) ≡ᵖ 𝟘
+    X-dvd_iff_mod_monomial-eq-zeroᵖ {i} {x} = eqv (X-dvd_iff_mod_monomial-eq-zero {i = i} {x = x})
+
+    mod _ ⦃rR : CommRing R⦄ ⦃cmzR : IsCancelMulZero R⦄ where
+      pub X-dvd-mul_iff : {i : σ} {p q : MvPolynomial σ R}
+          → MvPolynomial.X i ∣ p * q ↔ MvPolynomial.X i ∣ p ∨₁ MvPolynomial.X i ∣ q
+      unfolding DFunLike.coe Finsupp.on_finset Finsupp.zip_with
+      X-dvd-mul_iff {i} {p} {q} =
+          let instance iσ = classical_eq {α = σ} in
+          let M = MvPolynomial σ R in
+          let X = MvPolynomial.X {R = R} i in
+          let e = Finsupp.single i 1 in
+          (λ h.
+              let p_mod = mod_monomial p e in
+              let q_mod = mod_monomial q e in
+              let p_div = div_monomial p e in
+              let X_p_div = X * p_div in
+              let q_div = div_monomial q e in
+              let this : p_mod * q_mod ≡ mod_monomial (p * q) e =
+                (eq-mod_monomial-single_iff {p = p * q} {r = p_mod * q_mod} (
+                    subst (λ x. X ∣ x * q - p_mod * q_mod)
+                      (mod_monomial-add-div_monomial-single p i)
+                      (subst (λ x. X ∣ (p_mod + X_p_div) * x - p_mod * q_mod)
+                        (mod_monomial-add-div_monomial-single q i)
+                        (rw (mul-add {R = M} _, add-mul p_mod X_p_div q_mod, add-mul {R = M} _,
+                            add_assoc {G = M} _, add-sub_cancel_left {G = M} _)
+                          (simp (← mul_assoc p_mod X q_div, mul_comm p_mod X,
+                              ← mul_assoc X_p_div X q_div, mul_comm X_p_div X,
+                              ← mul_assoc X X p_div)
+                            (simp (mul_assoc {G = M} _, ← mul-add {R = M} _)
+                              (dvd-mul_right X _))))))).1
+                  λ _. Contrapose.contrapose₁ λ hn. not_mem-support_iff.1 (
+                    rw (coeff-mul _) (
+                      Finset.sum-eq-zero λ _ hx.
+                        or_elim
+                          (simp
+                            (← simp (HasAntidiagonal.mem-antidiagonal {A = σ →₀ ℕ} {n = _}) at hx,
+                              Nat.add-eq-zero_iff, not-and-or)
+                            at hn)
+                          (λ hn.
+                            rw
+                              (coeff-mod_monomial_of_le p
+                                  (Finsupp.single-le_iff.1 (simp (← Nat.one-le_iff_ne-zero) at hn)),
+                                zero-mul {M₀ = R} _))
+                          λ hn. rw (mul_comm {G = R} _,
+                            coeff-mod_monomial_of_le q
+                              (Finsupp.single-le_iff.1 (simp (← Nat.one-le_iff_ne-zero) at hn)),
+                            zero-mul {M₀ = R} _))) in
+              simp (X-dvd_iff_mod_monomial-eq-zero, ∨_congr)
+                (simp (mul-eq-zero {M₀ = M} {a = _}) at
+                  (rw (simp X-dvd_iff_mod_monomial-eq-zero at h) at this)),
+            λ a. or_elim a (λ h. dvd-mul_of_dvd_left h q) λ h. dvd-mul_of_dvd_right h p)
+
+      pub X-Prime : ⦃ntR : Nontrivial R⦄ {i : σ} → Prime (X {R = R} i)
+      X-Prime {i} = Prime.fold (X-ne-zero i,
+          (λ h. obtain (IsUnit.iff_exists.0 h) λ u' hu.
+            let c = constant_coeff in
+            zero-ne-one ⦃h = NeZero.one⦄ (
+              sym (ap (λ t. t * ⟦ c ⟧ u') (constant_coeff-X R i) ∙ zero-mul _)
+              ∙ sym (map-mul c (X i) u')
+              ∙ ap ⟦ c ⟧ hu.0
+              ∙ map-one c),
+          λ a b. X-dvd-mul_iff.0))
+
+      pub dvd-X-mul_iff : {i : σ} {p q : MvPolynomial σ R}
+          → p ∣ MvPolynomial.X i * q
+            ↔ p ∣ q ∨₁ MvPolynomial.X i ∣ p × div_monomial p (Finsupp.single i 1) ∣ q
+      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
+          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
+          DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom C monomial ◌∣ᵖ◌
+      dvd-X-mul_iff {i} {p} {q} =
+          let X = MvPolynomial.X {R = R} i in
+          let p_div = div_monomial p (Finsupp.single i 1) in
+          let X_p_div = X * p_div in
+          (λ a. obtain (out_ex a) λ r hp.
+              let t : X ∣ p ∨₁ X ∣ r = simp (← X-dvd-mul_iff, ← out_eq hp) (dvd-mul_right X q) in
+              ∨_imp
+                (λ b. obtain (out_ex b) λ r h.
+                  let e : q ≡ p * r =
+                    simp (← X-mul_cancel_left_iff {p = q} {q = p * r} {i = i})
+                      (rw (out_eq (rw (out_eq h) at hp), mul_left_comm p X r)) in
+                  rw e (dvd-mul_right p r))
+                (λ hip. (hip,
+                  dec (
+                    in_ex r (
+                      simp X-mul_cancel_left_iffᵖ at (
+                        rw (← mod_monomial-add-div_monomial-single p i,
+                            simp X-dvd_iff_mod_monomial-eq-zero at hip, zero-add X_p_div,
+                            mul_assoc {G = MvPolynomial σ R} _)
+                          at hp)))))
+                (Or.symm t),
+            λ a.
+              or_elim a (λ hp. dvd-mul_of_dvd_right hp X)
+                λ (hi, hq).
+                  let this : p ≡ X_p_div = dec (
+                    rw
+                      (let a' : p ≡ᵖ X_p_div
+                            ≡ mod_monomial p (Finsupp.single i 1)
+                                + monomial· (Finsupp.single i 1) 𝟙 * p_div
+                              ≡ᵖ X_p_div =
+                          rw (mod_monomial-add-div_monomial p (Finsupp.single i 1)) in
+                        a')
+                      (simp (← C-mul-X-eq-monomial, one-mul {M = MvPolynomial σ R} _,
+                          add-eq_rightᵖ {M = MvPolynomial σ R} {a = _},
+                          ← X-dvd_iff_mod_monomial-eq-zeroᵖ)
+                        hi)) in
+                  rw this (mul-dvd-mul_left X hq))
+
+      pub dvd-monomial-mul_iff_exists : {p q : MvPolynomial σ R} {n : σ →₀ ℕ}
+          → p ∣ monomial· n 𝟙 * q
+            ↔ ∃₂ λ (m : σ →₀ ℕ) (r : MvPolynomial σ R). m ≤ n × (r ∣ q × p ≡ monomial· m 𝟙 * r)
+      unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
+          AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle AddMonoidAlgebra.single
+          DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom monomial ◌∣ᵖ◌
+      dvd-monomial-mul_iff_exists {p} {q} {n} = (go _ n refl p q,
+          λ ex. obtain₂ ex λ m r x.
+            rw (x.1.1, ← add-tsub_cancel_of_le x.0, ← e3 m (n - m), mul_assoc)
+              (mul-dvd-mul dvd_rfl (dvd-mul_of_dvd_right x.1.0 _)))
+        where
+          T : ℕ → Type 0
+          T zero = ⊥
+          T (suc x) = Unit
+
+          pr : ℕ → ℕ
+          pr zero = zero
+          pr (suc x) = x
+
+          e1 : monomial· {R = R} (𝟘 {α = σ →₀ ℕ}) 𝟙 ≡ 𝟙
+          e1 = refl
+
+          e3 : (m m' : σ →₀ ℕ) → monomial· {R = R} m 𝟙 * monomial· m' 𝟙 ≡ monomial· (m + m') 𝟙
+          e3 m m' = monomial-mul-monomial ∙ ap (monomial· (m + m')) (one-mul 𝟙)
+
+          eX : (m : σ →₀ ℕ) (i : σ) (r : MvPolynomial σ R)
+              → X i * (monomial· m 𝟙 * r) ≡ monomial· (m + Finsupp.single i 1) 𝟙 * r
+          eX m i r = rw (monomial-add-single {a = 𝟙 {α = R}} {e = 1} {n = i} {s = m}, pow-one,
+              mul_comm (monomial· {R = R} m 𝟙) (X i), mul_assoc (X {R = R} i))
+
+          go : (d : ℕ) (k : σ →₀ ℕ)
+              → Finsupp.degree· k ≡ d
+              → (a b : MvPolynomial σ R) → a ∣ monomial· k 𝟙 * b
+              → ∃₂ λ (m : σ →₀ ℕ) (r : MvPolynomial σ R). m ≤ k × (r ∣ b × a ≡ monomial· m 𝟙 * r)
+          go zero k hk a b h =
+              let z = (Finsupp.degree-eq-zero_iff k).0 hk in
+              witness₂ k a (le_refl k, (rw (z, e1, one-mul b) at h, rw (z, e1, one-mul a)))
+          go (suc d) k hk a b h =
+              obtain
+                (Finset.Nonempty.unfold (
+                  Finsupp.support-Nonempty_iff.1
+                    λ e. subst T (sym hk ∙ (Finsupp.degree-eq-zero_iff k).1 e) tt))
+                λ i hi.
+                  let j = k - Finsupp.single i 1 in
+                  let c : j + Finsupp.single i 1 ≡ k =
+                    Finsupp.sub-add-single-one_cancel ((Finsupp.mem-support_iff {f = k}).0 hi) in
+                  let h' : Finsupp.degree· j ≡ d = ap pr (
+                    sym (ap (Finsupp.degree· j +◌) (Finsupp.degree-single i 1))
+                    ∙ sym (map-add (Finsupp.degree {σ = σ} {R = ℕ}) j (Finsupp.single i 1))
+                    ∙ rw (← c) at hk) in
+                  rw (← c) (
+                    or_elim (dvd-X-mul_iff.0 (rw (← c, ← eX j i b) at h))
+                      (λ u. obtain₂ (go d j h' a b u) λ m r x.
+                        witness₂ m r (le_trans x.0 ((le-add_iff_nonneg_right j).1 zero-le), x.1))
+                      λ u.
+                        let hx : ∃ λ (c : MvPolynomial σ R). a ≡ X i * c = dec u.0 in
+                        obtain hx λ c hc.
+                          obtain₂ (go d j h' c b (rw (hc, X-mul-div_monomial) at u.1)) λ m r x.
+                            witness₂ (m + Finsupp.single i 1) r
+                              ((add-le-add_iff_right (Finsupp.single i 1)).1 x.0, (x.1.0,
+                                hc ∙ ap (X i *◌) x.1.1 ∙ eX m i r)))
+
+pub from MvPolynomial use is_cancel_add as MvPolynomial-is_cancel_add
 
 -- ── rulesets
-pub ruleset simps =
-    (MvPolynomial.Derivation-C, MvPolynomial.Derivation-C-mul, MvPolynomial.mk_derivation-X)
+pub ruleset simps = (MvPolynomial.monomial-one-dvd-monomial-one, MvPolynomial.X-dvd-X,
+    MvPolynomial.coeff-mod_monomial_of_le, MvPolynomial.coeff-div_monomial,
+    MvPolynomial.monomial-mod_monomial, MvPolynomial.div_monomial-monomial-mul,
+    MvPolynomial.X-mul-div_monomial, MvPolynomial.mod_monomial-X, MvPolynomial.support-div_monomial,
+    MvPolynomial.div_monomial-mul-monomial, MvPolynomial.mul-X-div_monomial,
+    MvPolynomial.mul-monomial-mod_monomial, MvPolynomial.mul-X-mod_monomial,
+    MvPolynomial.div_monomial-monomial, MvPolynomial.X-div_monomial,
+    MvPolynomial.coeff-mod_monomial_of_not-le, MvPolynomial.zero-div_monomial,
+    MvPolynomial.monomial-mul-mod_monomial, MvPolynomial.X-dvd-monomial,
+    MvPolynomial.X-mul-mod_monomial)

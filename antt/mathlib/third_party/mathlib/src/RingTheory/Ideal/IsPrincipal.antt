@@ -1,419 +1,216 @@
--- Copyright (c) 2024 Xavier Roblot. All rights reserved.
+-- Copyright (c) 2024 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Roblot
+-- Authors: Yakov Pechersky
 -- Modified by Anthropic, 2026-12-13
 --
--- # Principal Ideals
+-- # Quotients of powers of principal ideals
 --
--- This file deals with the set of principal ideals of a `CommRing R`.
+-- This file deals with taking quotients of powers of principal ideals.
 --
 -- ## Main definitions and results
 --
--- * `Ideal.is_principal_submonoid`: the submonoid of `Ideal R` formed by the principal ideals of
---   `R`.
+-- * `Ideal.quot_equiv_pow_quot_pow_succ`: for a principal ideal `I`,
+--   `R ⧸ I ≃ₗ⟨ R ⟩ I ^ n ⧸ I ^ (n + 1)`
 --
--- * `Ideal.is_principal_non_zero_divisors_submonoid`: the submonoid of `(Ideal R) ⁰` formed by the
---   non-zero-divisors principal ideals of `R`.
+-- ## Implementation details
 --
--- * `Ideal.Associates-MulEquiv-IsPrincipal`: the `MulEquiv` between the monoid of `Associates R`
---   and the submonoid of principal ideals of `R`.
---
--- * `Ideal.associates_non_zero_divisors_mul_equiv_is_principal`: the `MulEquiv` between the monoid
---   of `Associates (R ⁰)` and the submonoid of non-zero-divisors principal ideals of `R`.
+-- These equivs are defined here as opposed to in the quotients file since they cannot be
+-- formed as ring equivs.
 
-from mathlib.Algebra.Algebra.Defs use Algebra-id
-from mathlib.Algebra.Algebra.Operations use Submodule-one
-from mathlib.Algebra.Group.Equiv.Defs use ◌≃*◌
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_mul_hom_class, map-mul, map-one
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one, mul-one, one-mul
-from mathlib.Algebra.Group.Submonoid.Defs use Submonoid
-use mathlib.Algebra.Group.Submonoid.Defs.Submonoid
-from mathlib.Algebra.GroupWithZero.Associated use
-    Associates, Associates-comm_monoid, Associates-comm_monoid_with_zero, Associates-has_mul,
-    Associates-has_one, Associates-has_zero
-use mathlib.Algebra.GroupWithZero.Associated.Associated
-use mathlib.Algebra.GroupWithZero.Associated.Associates
-from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    associates_non_zero_divisors_equiv, mk-mem-non_zero_divisors-Associates, ◌⁰
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
-from mathlib.Algebra.Module.LinearMap.Defs use ◌∘ₗ◌
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use NoZeroDivisors-to_no_zero_smul_divisors
+from mathlib.Algebra.Algebra.Operations use
+    Submodule-has_pow, Submodule-has_smul, Submodule-idem_semiring
 from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero, IsDomain,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring-to_add_comm_group,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-use mathlib.Algebra.Ring.Defs.CommRing
+use mathlib.Algebra.Ring.Basic.AddMonoidHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.And
-use mathlib.Data.Quot.Quot
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, class_codes, ideals, linear_maps, monoid_homs, rings, submonoids
-from mathlib.LinearAlgebra.Span.Defs use Submodule-IsPrincipal-encodes, ◌∙ₛ◌
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Surjective
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-Quotient-has_zero,
+    Submodule-has_quotient
+use mathlib.Logic.Equiv.Defs.EquivLike
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-id, CommMagma-to_mul, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_mul_action,
+    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided,
+    IsCancelMulZero-to_is_left_cancel_mul_zero, IsDomain, IsDomain-to_is_cancel_mul_zero,
+    IsDomain-to_no_zero_divisors, IsScalarTower-left, IsScalarTower-right, LinearEquiv-equiv_like,
+    LinearMap-fun_like, LinearMap-fun_like-coe, Module-End-monoid, Module-to_distrib_mul_action,
+    Monoid-to_npow, MonoidWithZero-to_monoid, NPow-to_pow, Nat-has_add,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring-to_add_comm_group, Ring-to_semiring, RingHom-fun_like-coe, RingHomCompTriple-ids,
+    RingHomInvPair-ids, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Submodule-add_comm_group,
+    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_bot, Submodule-has_module,
+    Submodule-has_top, Submodule-is_scalar_tower', Submodule-set_like, Submodule-set_like-sort,
+    distrib_of_semiring, is_reduced_of_no_zero_divisors, mul_assoc, mul_comm, mul_right_inj',
+    pow-ne-zero, pow-succ, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, Subtype, ap, ap₂, back, dec, enc, in_all, in_eq, in_ex, in_refl, obtain, refl, subst,
-    subst⁻¹, sym, 𝟘, 𝟙, ↥◌, ◌*◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∈⟬◌⟭◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Equiv-has_trans, Quotient, Quotient-coded, Set, Set-has_membership,
-    Trans-trans, has_equiv_of_setoid, set_of, ⊥ₒ, ◌*⟨◌⟩◌, ⟦◌⟧⟨◌⟩, ｛◌｝ˢ
-from mathlib.RingTheory.Ideal.Defs use Ideal
+    Coded, El-coded, El-mere, ap, dec, enc, in_eq, obtain, out_eq, subst, subst⁻¹, sym, Σ_coded, ℕ,
+    ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≐◌,
+    ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use SetLike-has_membership, Surjective, smul_of_mul, ⊤, ⊥ₒ, ◌•⟨◌⟩◌, ｛◌｝ˢ
 from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like, has_trans, mk, symm, to_fun_as_coe
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
-      subtype_equiv, subtype_equiv_prop, subtype_equiv_right,
-      subtype_quotient_equiv_quotient_subtype, subtype_subtype_equiv_subtype_exists,
-      subtype_subtype_equiv_subtype_inter
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+
 pub mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext, mul-mem_left
   pub from mathlib.RingTheory.Ideal.Operations.Ideal use
-      one-eq-top, span-singleton-mul-span-singleton, span-singleton-non_zero_divisors
+      pow-mem-pow, smul-eq-mul, span-singleton-pow
   pub from mathlib.RingTheory.Ideal.Span.Ideal use
-      span, span-singleton-eq-bot, span-singleton-eq-span-singleton,
-      span-singleton-eq-span-singletonᵖ, span-singleton-one
-  pub from mathlib.RingTheory.PrincipalIdealDomain.Ideal use span-singleton-generator
-mod LinearEquiv where
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_eq, of_injective, of_left_inverse
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearEquiv use to_span_nonzero_singleton
+      mem-span-singleton, mem-span-singleton', mem-span-singleton_self, span, span-singleton-eq-bot
+
+  pub mod IsTwoSided where
+    pub from mathlib.RingTheory.Ideal.Operations.Ideal.IsTwoSided use pow-succ
+
 mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul, mul_apply_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext_ring
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use pow-mul_right
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coe-comp, mul_right_apply
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, mem-ker
+  pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use quot_ker_equiv_of_surjective
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use mul_right
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded, ind, lift
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map₂
+
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
 mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use one-eq-span
-  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use zero-eq-bot
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipal, IsPrincipalᵖ
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use has_smul, mul, mul-mem-mul
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use is_scalar_tower'
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q-Surjective, quot_equiv_of_eq
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipal
+  pub from mathlib.RingTheory.Ideal.Operations.Submodule use mem-smul-top_iff
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
 
   pub mod IsPrincipal where
-    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use
-        generator, intro, mk, principal, span-singleton-generator
-    pub from mathlib.RingTheory.PrincipalIdealDomain.Submodule.IsPrincipal use
-        eq-bot_iff_generator-eq-zero
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use principal
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use mk-inj_eq
-  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub mod Quotient where
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk-eq-zero
 
 pub mod Ideal where
-  -- The principal ideals of `R` form a submonoid of `Ideal R`.
-  unfoldable pub is_principal_submonoid {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Submonoid (Ideal R)
-  is_principal_submonoid R = record {
-    to_subsemigroup = record {
-      carrier = set_of (Submodule.IsPrincipalᵖ {M = R});
-      mul_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ a b ha hb.
-            obtain (Submodule.IsPrincipal.principal a ⦃i = dec {P = Submodule.IsPrincipal a} ha⦄)
-              λ x h.
-                obtain
-                  (Submodule.IsPrincipal.principal b ⦃i = dec {P = Submodule.IsPrincipal b} hb⦄)
-                  λ y k. enc {P = Submodule.IsPrincipal (a * b)} (
-                    subst (λ I. Submodule.IsPrincipal (I * b)) (sym h)
-                      (subst (λ J. Submodule.IsPrincipal ((R ∙ₛ x) * J)) (sym k)
-                        (Submodule.IsPrincipal.intro
-                          (∣ (x * y, span-singleton-mul-span-singleton x y) ∣₁))));
-    };
-    one_mem'' =
-        unfold Set ◌∈ᵖ◌ in
-        enc (Submodule.IsPrincipal.mk
-          (in_ex {p = λ a. 𝟙 ≡ᵖ R ∙ₛ a} (𝟙 {α = R}) (in_eq Submodule.one-eq-span)));
-  }
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {I : Ideal R}
+      (h : Submodule.IsPrincipal I) (n : ℕ) where
+    pub quot_equiv_pow_quot_pow_succ-mul_right_pow-mem :
+        (hϖ : Exists.choose (enc (Submodule.IsPrincipal.principal I ⦃i = h⦄)) ^ n ∈ I ^ n) (x : R)
+        → ⟦ LinearMap.mul_right R (Exists.choose (enc (Submodule.IsPrincipal.principal I ⦃i = h⦄)))
+              ^ n ⟧
+            x
+          ∈ I ^ n
+    unfolding AddMonoidHom.mul_right DFunLike.coe LinearMap.mul_right
+    quot_equiv_pow_quot_pow_succ-mul_right_pow-mem hϖ x =
+        simp LinearMap.pow-mul_right (mul-mem_left _ x hϖ)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub mem-is_principal_submonoid_iff :
-        {I : Ideal R} → I ∈ is_principal_submonoid R ↔ Submodule.IsPrincipal I
-    unfolding is_principal_submonoid Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-is_principal_submonoid_iff = (dec, enc)
+    pub quot_equiv_pow_quot_pow_succ-generator-pow-mem :
+        (hI : I ≐ span ｛ Exists.choose (enc (Submodule.IsPrincipal.principal I ⦃i = h⦄)) ｝ˢ)
+        → Exists.choose (enc (Submodule.IsPrincipal.principal I ⦃i = h⦄)) ^ n ∈ I ^ n
+    quot_equiv_pow_quot_pow_succ-generator-pow-mem hI =
+        let instance ih = h in
+        rw (← out_eq hI) at (
+          pow-mem-pow
+            (mem-span-singleton_self (Exists.choose (enc (Submodule.IsPrincipal.principal I)))) n)
 
-    pub span-singleton-mem-is_principal_submonoid : (a : R) → span ｛ a ｝ˢ ∈ is_principal_submonoid R
-    span-singleton-mem-is_principal_submonoid a =
-        mem-is_principal_submonoid_iff.1 (Submodule.IsPrincipal.mk (in_ex a in_refl))
+  -- For a principal ideal `I`, `R ⧸ I ≃ₗ⟨ R ⟩ I ^ n ⧸ I ^ (n + 1)`. To convert into a form
+  -- that uses the ideal of `R ⧸ I ^ (n + 1)`, compose with
+  -- `Ideal.pow_quot_pow_succ_linear_equiv_map_mk_pow_succ_pow`.
+  unfoldable pub quot_equiv_pow_quot_pow_succ {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {I : Ideal R}
+      (h : Submodule.IsPrincipal I) (h' : I ≢ ⊥ₒ) (n : ℕ)
+      → (R ⧸ I) ≃ₗ⟨ R ⟩ (↥ (I ^ n) ⧸ I •⟨ Submodule.has_smul {R = R} {A = R} {M = ↥ (I ^ n)} ⟩ ⊤)
+  unfolding AddMonoidHom.mul_right DFunLike.coe LinearMap.cod_restrict LinearMap.mul_right
+      Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub Submodule.mk_q ◌∣ᵖ◌
+  quot_equiv_pow_quot_pow_succ {R} {I} h h' n =
+      let instance ih = h in
+      let hI = Exists.choose_spec (enc (Submodule.IsPrincipal.principal I)) in
+      let hϖ : Exists.choose (enc (Submodule.IsPrincipal.principal I ⦃i = h⦄)) ^ n ∈ I ^ n =
+        let instance ih = h in
+        rw (← out_eq hI) at (
+          pow-mem-pow
+            (mem-span-singleton_self (Exists.choose (enc (Submodule.IsPrincipal.principal I))))
+            n) in
+      let g =
+        Submodule.mk_q {R = R} {M = ↥ (I ^ n)}
+          (◌•◌ ⦃i = Submodule.has_smul ⦃stR = Submodule.is_scalar_tower' (I ^ n)⦄⦄ I ⊤)
+        ∘ₗ LinearMap.cod_restrict (I ^ n)
+            (LinearMap.mul_right R (Exists.choose (enc (Submodule.IsPrincipal.principal I))) ^ n)
+            λ x. simp LinearMap.pow-mul_right (mul-mem_left _ x hϖ) in
+      Submodule.quot_equiv_of_eq I (LinearMap.ker g) (
+        let cc : (w x : R)
+            → ⟦ LinearMap.mul_right R w ^ n ⟧ x ∈ I • (I ^ n) ↔ x * w ^ n ∈ I • (I ^ n) =
+          λ w x. grind only (LinearMap.pow-mul_right R R w n, Iff.rfl) in
+        let gb : (w : R) → I ≡ span ｛ w ｝ˢ → (x : R) → x * w ^ n ∈ I • (I ^ n) → x ∈ I = λ w e x hx.
+          let h1 : x * w ^ n ∈ I ^ (n + 1) =
+            subst (λ (J : Ideal R). x * w ^ n ∈ J)
+              (smul-eq-mul I (I ^ n) ∙ sym (IsTwoSided.pow-succ {I = I} n)) hx in
+          let h2 : x * w ^ n ∈ span ｛ w ^ (n + 1) ｝ˢ =
+            subst (λ (J : Ideal R). x * w ^ n ∈ J)
+              (ap (λ (J : Ideal R). J ^ (n + 1)) e ∙ span-singleton-pow w (n + 1)) h1 in
+          let d = mem-span-singleton.0 h2 in
+          let d' : ∃ λ (c : R). x * w ^ n ≡ w ^ (n + 1) * c = dec d in
+          obtain d' λ y hy.
+            let nz : w ^ n ≢ 𝟘 = pow-ne-zero n λ z. h' (e ∙ span-singleton-eq-bot.1 z) in
+            let xe : x ≡ w * y =
+              (mul_right_inj' nz).0
+                (mul_comm _ _ ∙ hy ∙ ap (◌* y) (pow-succ w n) ∙ mul_assoc _ _ _) in
+            let dv : ∃ λ (c : R). x ≡ w * c = ∣ (y, xe) ∣₁ in
+            subst (λ (J : Ideal R). x ∈ J) (sym e) (mem-span-singleton.1 (enc dv)) in
+        let fb : (w : R)
+            → I ≡ span ｛ w ｝ˢ
+            → w ^ n ∈ I ^ n
+            → (x : R) → x ∈ I ↔ x * w ^ n ∈ I • (I ^ n) =
+          λ w e hw x.
+            (λ hx.
+                subst (λ (J : Ideal R). x * w ^ n ∈ J) (sym (smul-eq-mul I (I ^ n)))
+                  (Submodule.mul-mem-mul hx hw),
+              λ hx. gb w e x hx) in
+        in_eq (
+          ext λ x. Iff.trans (fb _ (out_eq hI) hϖ x) (
+            Iff.symm (
+              Iff.trans LinearMap.mem-ker (
+                Iff.trans (Submodule.Quotient.mk-eq-zero _)
+                  (Iff.trans (Submodule.mem-smul-top_iff I (I ^ n) _) (cc _ x)))))))
+      ≪≫ₗ LinearMap.quot_ker_equiv_of_surjective g
+          let instance ih = h in
+            subst⁻¹ (λ F. Surjective F)
+              (LinearMap.coe-comp {R₁ = R} {R₂ = R} {R₃ = R} {M₁ = R} {M₂ = ↥ (I ^ n)}
+                {σ₁₂ = RingHom.id R} {σ₂₃ = RingHom.id R} {σ₁₃ = RingHom.id R}
+                (Submodule.mk_q {M = ↥ (I ^ n)} (I •⟨ Submodule.has_smul ⟩ ⊤))
+                (LinearMap.cod_restrict (I ^ n)
+                  (LinearMap.mul_right R (Exists.choose (enc (Submodule.IsPrincipal.principal I)))
+                    ^ n)
+                  (quot_equiv_pow_quot_pow_succ-mul_right_pow-mem h n (
+                    quot_equiv_pow_quot_pow_succ-generator-pow-mem h n
+                      (Exists.choose_spec (enc (Submodule.IsPrincipal.principal I)))))))
+              (Surjective.comp (Submodule.mk_q-Surjective _) (
+                Surjective.fold λ x.
+                  let w : R = Exists.choose (enc (Submodule.IsPrincipal.principal I)) in
+                  let hI : I ≡ span ｛ w ｝ˢ =
+                    out_eq (Exists.choose_spec (enc (Submodule.IsPrincipal.principal I))) in
+                  let hx : x.0 ∈ span ｛ w ^ n ｝ˢ = rw (← span-singleton-pow, ← hI) x.1 in
+                  obtain (mem-span-singleton'.0 hx) λ a ha. ∣ (a,
+                    Subtype.ext (
+                      rw (LinearMap.pow-mul_right R R w n, LinearMap.mul_right_apply R (w ^ n) a)
+                        ha)) ∣₁))
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub is_principal_non_zero_divisors_submonoid-one_mem :
-        𝟙 {α = ↥ ((Ideal R) ⁰)} ∈ set_of λ (I : ↥ ((Ideal R) ⁰)). Submodule.IsPrincipalᵖ I.0
-    unfolding Set ◌∈ᵖ◌
-    is_principal_non_zero_divisors_submonoid-one_mem = enc (Submodule.IsPrincipal.mk
-          (in_ex 𝟙 (in_eq (one-eq-top {R = R} ∙ sym span-singleton-one))))
-
-    -- The non-zero-divisors principal ideals of `R` form a submonoid of `(Ideal R) ⁰`.
-    unfoldable pub is_principal_non_zero_divisors_submonoid : Submonoid (↥ ((Ideal R) ⁰))
-    unfolding Set ◌∈ᵖ◌
-    is_principal_non_zero_divisors_submonoid = record {
-      to_subsemigroup = record {
-        carrier = set_of λ I. Submodule.IsPrincipalᵖ I.0;
-        mul_mem'' = λ (a, ha) (b, hb) pa pb.
-            obtain (Submodule.IsPrincipal.principal a ⦃i = dec pa⦄) λ x hx.
-              obtain (Submodule.IsPrincipal.principal b ⦃i = dec pb⦄) λ y hy. enc (
-                Submodule.IsPrincipal.mk
-                  (in_ex (x * y) (in_eq (ap₂ ◌*◌ hx hy ∙ span-singleton-mul-span-singleton x y))));
-      };
-      one_mem'' = is_principal_non_zero_divisors_submonoid-one_mem;
-    }
-
-    -- The equivalence between `Associates R` and the principal ideals of `R` defined by sending the
-    -- class of `x` to the principal ideal generated by `x`.
-    unfoldable pub Associates-Equiv-IsPrincipal :
-        ⦃domR : IsDomain R⦄ → Associates R ≃ Subtype (Submodule.IsPrincipalᵖ {R = R} {M = R})
-    unfolding Quotient.mk
-    Associates-Equiv-IsPrincipal =
-        let instance irR = Associated.setoid R in
-        Equiv.mk ⦃cα = Associates.coded⦄
-          (Quotient.lift
-            (λ x. (span ｛ x ｝ˢ, enc (Submodule.IsPrincipal.mk {S = span ｛ x ｝ˢ} (in_ex x in_refl))))
-            λ _ _ x.
-              simp (Subtype.mk-inj_eq, span-singleton-eq-span-singletonᵖ {α = R} {x = _}) x.out)
-          (λ I. Associates.mk (Submodule.IsPrincipal.generator I.0 ⦃priS = dec I.1⦄))
-          (in_all (
-            Quotient.ind {s = irR} λ x. in_eq (Associates.mk-eq-mk_iff_Associated.1 (
-              span-singleton-eq-span-singleton.0 (
-                span-singleton-generator (R ∙ₛ x)
-                  ⦃priI = Submodule.IsPrincipal.intro (∣ (x, refl) ∣₁)⦄)))))
-          (in_all λ I.
-            let g = Submodule.IsPrincipal.generator I.0 ⦃priS = dec I.1⦄ in
-            let e = span-singleton-generator I.0 ⦃priI = dec I.1⦄ in
-            in_eq λ i. (e i,
-              rw (back e i) (
-                enc {P = Submodule.IsPrincipal (span ｛ g ｝ˢ)}
-                  (Submodule.IsPrincipal.intro (∣ (g, refl) ∣₁)))))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ where
-    pub Associates-Equiv-IsPrincipal_apply :
-        (x : R) → (⟦ Associates-Equiv-IsPrincipal R ⟧ (Associates.mk x)).0 ≡ span ｛ x ｝ˢ
-    unfolding DFunLike.coe Associates-Equiv-IsPrincipal Quotient.mk Submodule.span
-    Associates-Equiv-IsPrincipal_apply x = refl
-
-    pub Associates-Equiv-IsPrincipal_symm_apply : {I : Ideal R} (hI : Submodule.IsPrincipal I)
-        → ⟦ Equiv.symm (Associates-Equiv-IsPrincipal R) ⟧ (I, enc hI)
-          ≡ Associates.mk (Submodule.IsPrincipal.generator I ⦃priS = hI⦄)
-    unfolding DFunLike.coe Associates-Equiv-IsPrincipal Quotient.mk
-    Associates-Equiv-IsPrincipal_symm_apply hI = refl
-
-    pub Associates-Equiv-IsPrincipal-mul : (x y : Associates R)
-        → (⟦ Associates-Equiv-IsPrincipal R ⟧ (x * y)).0
-          ≡ (⟦ Associates-Equiv-IsPrincipal R ⟧ x).0 * (⟦ Associates-Equiv-IsPrincipal R ⟧ y).0
-    unfolding DFunLike.coe Associates-Equiv-IsPrincipal Quotient.map₂
-    Associates-Equiv-IsPrincipal-mul x y =
-        rw (← Associates.quot-out x, ← Associates.quot-out y)
-          (sym (span-singleton-mul-span-singleton _ _))
-
-    pub Associates-Equiv-IsPrincipal-map-zero : (⟦ Associates-Equiv-IsPrincipal R ⟧ 𝟘).0 ≡ 𝟘
-    Associates-Equiv-IsPrincipal-map-zero =
-        ap (λ z. (⟦ Associates-Equiv-IsPrincipal R ⟧ z).0) (sym Associates.mk-zero)
-        ∙ Associates-Equiv-IsPrincipal_apply 𝟘
-        ∙ span-singleton-eq-bot.1 refl
-        ∙ sym Submodule.zero-eq-bot
-
-    pub Associates-Equiv-IsPrincipal-map-one : (⟦ Associates-Equiv-IsPrincipal R ⟧ 𝟙).0 ≡ 𝟙
-    Associates-Equiv-IsPrincipal-map-one = grind only (Associates.one-eq-mk-one,
-        Associates-Equiv-IsPrincipal_apply, span-singleton-one, one-eq-top)
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ where
-    -- The `MulEquiv` version of `Associates-Equiv-IsPrincipal`.
-    unfoldable pub Associates-MulEquiv-IsPrincipal : Associates R ≃* ↥ (is_principal_submonoid R)
-    unfolding is_principal_submonoid Set SetLike.coe ◌∈ᵖ◌
-    Associates-MulEquiv-IsPrincipal =
-        let x : Associates R ≃ Subtype Submodule.IsPrincipalᵖ = Associates-Equiv-IsPrincipal R in
-        record {
-          to_equiv = x;
-          map_mul'' =
-              unfold DFunLike.coe in
-              λ x x'. in_eq (Subtype.ext_iff.1 (Associates-Equiv-IsPrincipal-mul x x'));
-        }
-
-    pub associates_non_zero_divisors_equiv_is_principal-mem-non_zero_divisors_iff :
-        (x : Associates R)
-        → x ∈ (Associates R) ⁰ ↔ (⟦ Associates-Equiv-IsPrincipal R ⟧ x).0 ∈ (Ideal R) ⁰
-    unfolding Quotient
-    associates_non_zero_divisors_equiv_is_principal-mem-non_zero_divisors_iff =
-        let l = Quotient.coded {s = Associated.setoid R} in
-        let l' = SetLike.has_membership ⦃i = Submonoid.set_like⦄ in
-        λ x.
-          subst
-            (λ (x : Associates R).
-              x ∈⟬ l' ⟭ ◌⁰ (Associates R) ⦃cM = l⦄
-              ↔ (⟦ Associates-Equiv-IsPrincipal R ⟧⟨ EquivLike.to_fun_like
-                    ⦃cα = Quotient.coded {s = Associated.setoid R}⦄
-                    ⦃elE = Equiv.equiv_like ⦃cα = Quotient.coded {s = Associated.setoid R}⦄⦄ ⟩
-                  x).0
-                ∈ (Ideal R) ⁰)
-            (Associates.quot-out x)
-            (Iff.trans mk-mem-non_zero_divisors-Associates (
-              subst⁻¹ (λ x'. Quot.out x ∈ R ⁰ ↔ x' ∈ (Ideal R) ⁰)
-                (Associates-Equiv-IsPrincipal_apply (Quot.out x))
-                (Iff.symm span-singleton-non_zero_divisors)))
-
-    -- A version of `Associates-Equiv-IsPrincipal` for non-zero-divisors generators.
-    unfoldable pub associates_non_zero_divisors_equiv_is_principal :
-        Associates (↥ (R ⁰)) ≃ Subtype λ (I : ↥ ((Ideal R) ⁰)). Submodule.IsPrincipalᵖ I.0
-    associates_non_zero_divisors_equiv_is_principal =
-        let assoc_units = ⟨ Associates (↥ (R ⁰)) ⟩ in
-        let nzd_principal =
-          ⟨ Subtype (λ (I : Ideal R). I ∈ᵖ (Ideal R) ⁰ ∧ᵖ Submodule.IsPrincipalᵖ I) ⟩ in
-        Trans-trans ⦃i = Equiv.has_trans⦄ {a = assoc_units} {b = nzd_principal}
-          {c = ⟨ Subtype (λ (I : ↥ ((Ideal R) ⁰)). Submodule.IsPrincipalᵖ I.0) ⟩}
-          (let principal_nzd =
-              ⟨ Subtype (λ (I : Ideal R). Submodule.IsPrincipalᵖ I ∧ᵖ I ∈ᵖ (Ideal R) ⁰) ⟩ in
-            Trans-trans ⦃i = Equiv.has_trans⦄ {a = assoc_units} {b = principal_nzd}
-              {c = nzd_principal}
-              (let nested_sub =
-                  ⟨ Subtype (λ (I : Subtype Submodule.IsPrincipalᵖ). I.0 ∈ᵖ (Ideal R) ⁰) ⟩ in
-                Trans-trans ⦃i = Equiv.has_trans⦄ {a = assoc_units} {b = nested_sub}
-                  {c = principal_nzd}
-                  (Trans-trans ⦃i = Equiv.has_trans⦄ {a = assoc_units}
-                    {b = ⟨ ↥ ((Associates R) ⁰) ⟩} {c = nested_sub}
-                    (Equiv.symm associates_non_zero_divisors_equiv.to_equiv)
-                    (Equiv.subtype_equiv (Associates-Equiv-IsPrincipal R)
-                      associates_non_zero_divisors_equiv_is_principal-mem-non_zero_divisors_iff))
-                  (Equiv.subtype_subtype_equiv_subtype_inter Submodule.IsPrincipalᵖ
-                    (◌∈ᵖ (Ideal R) ⁰)))
-              (Equiv.subtype_equiv_prop (in_eq (grind only And.commᵖ))))
-          (Equiv.symm (
-            Equiv.subtype_subtype_equiv_subtype_inter (Membership.memᵖ ((Ideal R) ⁰))
-              Submodule.IsPrincipalᵖ))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ where
-    pub associates_non_zero_divisors_equiv_is_principal_apply : (x : ↥ (R ⁰))
-        → (⟦ associates_non_zero_divisors_equiv_is_principal R ⟧ (Associates.mk x)).0.0
-          ≡ span ｛ x.0 ｝ˢ
-    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-        Equiv.subtype_equiv_right Equiv.subtype_quotient_equiv_quotient_subtype
-        Equiv.subtype_subtype_equiv_subtype_exists Equiv.subtype_subtype_equiv_subtype_inter
-        Equiv.trans Associates-Equiv-IsPrincipal associates_non_zero_divisors_equiv_is_principal
-        Quotient.mk Submodule.span associates_non_zero_divisors_equiv
-    associates_non_zero_divisors_equiv_is_principal_apply x = refl
-
-    pub associates_non_zero_divisors_equiv_is_principal-coe : (x : Associates (↥ (R ⁰)))
-        → (⟦ associates_non_zero_divisors_equiv_is_principal R ⟧ x).0.0
-          ≡ (⟦ Associates-Equiv-IsPrincipal R ⟧
-              (⟦ MulEquiv.symm (associates_non_zero_divisors_equiv {M₀ = R}) ⟧ x).0).0
-    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-        Equiv.subtype_equiv_right Equiv.subtype_subtype_equiv_subtype_exists
-        Equiv.subtype_subtype_equiv_subtype_inter Equiv.trans
-        associates_non_zero_divisors_equiv_is_principal MulEquiv.symm
-    associates_non_zero_divisors_equiv_is_principal-coe x = refl
-
-    pub associates_non_zero_divisors_equiv_is_principal-mul : (x y : Associates (↥ (R ⁰)))
-        → (⟦ associates_non_zero_divisors_equiv_is_principal R ⟧ (x * y)).0.0
-          ≡ (⟦ associates_non_zero_divisors_equiv_is_principal R ⟧ x).0.0
-            * (⟦ associates_non_zero_divisors_equiv_is_principal R ⟧ y).0.0
-    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-        Equiv.subtype_equiv_right Equiv.subtype_subtype_equiv_subtype_exists
-        Equiv.subtype_subtype_equiv_subtype_inter Equiv.trans
-        associates_non_zero_divisors_equiv_is_principal MulEquiv.symm
-    associates_non_zero_divisors_equiv_is_principal-mul x y =
-        _
-        ≡⟨ (λ i.
-            (⟦ Associates-Equiv-IsPrincipal R ⟧
-              (map-mul {N = ↥ ((Associates R) ⁰)}
-                (MulEquiv.symm (associates_non_zero_divisors_equiv {M₀ = R})) x y i).0).0) ⟩
-          (⟦ Associates-Equiv-IsPrincipal R ⟧
-            (⟦ MulEquiv.symm (associates_non_zero_divisors_equiv {M₀ = R}) ⟧ x
-              * ⟦ MulEquiv.symm (associates_non_zero_divisors_equiv {M₀ = R}) ⟧ y).0).0
-        ≡⟨ Associates-Equiv-IsPrincipal-mul
-            (⟦ MulEquiv.symm (associates_non_zero_divisors_equiv {M₀ = R}) ⟧ x).0
-            (⟦ MulEquiv.symm (associates_non_zero_divisors_equiv {M₀ = R}) ⟧ y).0 ⟩
-          (_ ∎)
-
-    pub associates_non_zero_divisors_equiv_is_principal-map-one :
-        (⟦ associates_non_zero_divisors_equiv_is_principal R ⟧ 𝟙).0.0 ≡ 𝟙
-    associates_non_zero_divisors_equiv_is_principal-map-one =
-        rw (associates_non_zero_divisors_equiv_is_principal-coe,
-          map-one (MulEquiv.symm associates_non_zero_divisors_equiv),
-          Associates-Equiv-IsPrincipal-map-one)
-
-  -- The `MulEquiv` version of `associates_non_zero_divisors_equiv_is_principal`.
-  unfoldable pub associates_non_zero_divisors_mul_equiv_is_principal {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      → Associates (↥ (R ⁰)) ≃* (↥ (is_principal_non_zero_divisors_submonoid R))
-  unfolding is_principal_non_zero_divisors_submonoid Set SetLike.coe ◌∈ᵖ◌
-  associates_non_zero_divisors_mul_equiv_is_principal R = record {
-    to_equiv = associates_non_zero_divisors_equiv_is_principal R;
-    map_mul'' =
-        let l = CommRing.to_comm_monoid {α = R} in
-        λ x x'. in_eq (
-          (Subtype.ext_iff
-              {a1 = (associates_non_zero_divisors_equiv_is_principal R).0
-                (x *⟨ Associates.has_mul ⦃mM = Submonoid.to_comm_monoid ⦃mM = l⦄ (R ⁰)⦄ ⟩ x')}
-              {a2 = (associates_non_zero_divisors_equiv_is_principal R).0 x
-                *⟨ Submonoid.mul ⦃moM = _⦄ (is_principal_non_zero_divisors_submonoid R) ⟩
-                  (associates_non_zero_divisors_equiv_is_principal R).0 x'}).1
-            ((Subtype.ext_iff
-                {a1 = ((associates_non_zero_divisors_equiv_is_principal R).0 (
-                  x
-                  *⟨ Associates.has_mul ⦃mM = Submonoid.to_comm_monoid ⦃mM = l⦄ (R ⁰)⦄ ⟩ x')).0}).1
-              (subst⁻¹
-                (λ x''.
-                  (x'' (
-                    x
-                    *⟨ Associates.has_mul ⦃mM = Submonoid.to_comm_monoid ⦃mM = l⦄ (R ⁰)⦄ ⟩ x')).0.0
-                  ≡ (x'' x
-                      *⟨ Submonoid.mul ⦃moM = _⦄ (is_principal_non_zero_divisors_submonoid R) ⟩
-                        x'' x').0.0)
-                (Equiv.to_fun_as_coe (associates_non_zero_divisors_equiv_is_principal R))
-                (associates_non_zero_divisors_equiv_is_principal-mul x x'))));
-  }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {I : Ideal R}
-      ⦃hprinc : Submodule.IsPrincipal I⦄ where
-    -- A nonzero principal ideal in an integral domain `R` is isomorphic to `R` as a module. The
-    -- isomorphism we choose here sends `1` to the generator chosen by
-    -- `Submodule.IsPrincipal.generator`.
-    unfoldable pub iso_base_of_is_principal : (hI : I ≢ ⊥ₒ) → R ≃ₗ⟨ R ⟩ ↥ I
-    iso_base_of_is_principal hI =
-        LinearEquiv.to_span_nonzero_singleton R R (Submodule.IsPrincipal.generator I)
-          (simp (← Submodule.IsPrincipal.eq-bot_iff_generator-eq-zero) hI)
-        ≪≫ₗ LinearEquiv.of_eq (R ∙ₛ Submodule.IsPrincipal.generator I) I
-            (in_eq (Submodule.IsPrincipal.span-singleton-generator I))
-
-    pub iso_base_of_is_principal_apply : (hI : I ≢ ⊥ₒ) (x : R)
-        → (⟦ iso_base_of_is_principal hI ⟧ x).0 ≡ x * Submodule.IsPrincipal.generator I
-    unfolding DFunLike.coe iso_base_of_is_principal LinearEquiv.of_eq LinearEquiv.of_injective
-        LinearEquiv.of_left_inverse LinearEquiv.to_span_nonzero_singleton LinearEquiv.trans
-        LinearMap.cod_restrict LinearMap.smul_right LinearMap.to_span_singleton
-    iso_base_of_is_principal_apply hI x = refl
-
-    pub subtype-iso_base_of_is_principal-eq-mul : (h : I ≢ ⊥ₒ)
-        → Submodule.subtype I ∘ₗ (iso_base_of_is_principal h).to_linear_map
-          ≡ ⟦ LinearMap.mul R R ⟧ (Submodule.IsPrincipal.generator I)
-    unfolding iso_base_of_is_principal LinearEquiv.of_eq LinearEquiv.of_injective
-        LinearEquiv.to_span_nonzero_singleton LinearEquiv.trans LinearMap.cod_restrict
-        LinearMap.smul_right LinearMap.to_span_singleton Submodule.subtype
-    subtype-iso_base_of_is_principal-eq-mul h =
-        LinearMap.ext_ring
-          (simp (one-mul {M = R} _, LinearMap.mul_apply_apply R R _, mul-one {M = R} _))
-
--- ── rulesets
-pub ruleset simps = (Ideal.Associates-Equiv-IsPrincipal_apply,
-    Ideal.Associates-Equiv-IsPrincipal-map-zero, Ideal.Associates-Equiv-IsPrincipal_symm_apply,
-    Ideal.associates_non_zero_divisors_equiv_is_principal_apply,
-    Ideal.iso_base_of_is_principal_apply, Ideal.Associates-Equiv-IsPrincipal-map-one,
-    Ideal.associates_non_zero_divisors_equiv_is_principal-map-one)
+  -- For a principal ideal `I`, R ⧸ I ≃ I ^ n ⧸ I ^ (n + 1). To convert into a form that uses the
+  -- ideal of `R ⧸ I ^ (n + 1)`, compose with `Ideal.pow_quot_pow_succ_equiv_map_mk_pow_succ_pow`.
+  unfoldable pub quot_equiv_pow_quot_pow_succ_equiv {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {I : Ideal R}
+      (h : Submodule.IsPrincipal I) (h' : I ≢ ⊥ₒ) (n : ℕ)
+      → R ⧸ I ≃ ↥ (I ^ n) ⧸ I •⟨ Submodule.has_smul {M = ↥ (I ^ n)} ⟩ ⊤
+  quot_equiv_pow_quot_pow_succ_equiv h h' n =
+      EquivLike.to_equiv (quot_equiv_pow_quot_pow_succ h h' n)

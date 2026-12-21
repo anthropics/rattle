@@ -1,202 +1,131 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Measurable-space class instances
+-- # σ-algebra of sets invariant under a self-map
 --
--- This file provides measurable-space instances for a selection of standard countable types,
--- in each case defining the Σ-algebra to be `⊤` (the discrete measurable-space structure).
+-- In this file we define `MeasurableSpace.invariants f`, for `f : α → α`, to be the σ-algebra of
+-- sets `s : Set α` such that
+-- - `s` is measurable w.r.t. the canonical σ-algebra on `α`;
+-- - and `f ⁻¹' s ≡ s`.
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Base.Data use Bool-coded, ℕ_coded
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Data.ENat.Defs use ENat-coded, ℕ∞
-from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded
-from mathlib.GroupTheory.GroupAction.IterateAct use
-    IterateAddAct, IterateAddAct-coded, IterateMulAct, IterateMulAct-coded
+from mathlib.Base.Steps use in_all₂
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Logic.Function.Conjugate use Semiconj
+use mathlib.Logic.Function.Conjugate.Semiconj
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Logic.Function.Iterate.Nat
 from mathlib.MeasureTheory.MeasurableSpace.Defs use
-    DiscreteMeasurableSpace, DiscreteMeasurableSpace-to_measurable_singleton_class, MeasurableSet,
-    MeasurableSetᵖ, MeasurableSingletonClass, MeasurableSpace, MeasurableSpace-complete_lattice,
-    discrete_measurable_space
-use mathlib.MeasureTheory.MeasurableSpace.Defs.DiscreteMeasurableSpace
+    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSingletonClass, MeasurableSpace,
+    MeasurableSpace-coded, MeasurableSpace-complete_lattice, MeasurableSpace-has_le,
+    MeasurableSpace-partial_order, Measurableᵖ, measurable_set-singleton, MeasurableSet⟬◌⟭
+use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
 use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSingletonClass
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace
 from mathlib.Prelude.Base use
-    Bool, Coded, El-encodes, Empty, Fin, PUnit, enc, in_true, subst, sym, Ω, Ω_coded, ℕ, ℤ, ℤ_coded,
-    ⊤ᵖ, ◌∈ᵖ◌
+    Coded, ap, dec, decode, enc, fun_ext, iff_by, in_and, in_eq, in_refl, logic, out_eq, refl,
+    subst, suc, sym, zero, ℕ, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Empty-coded, Fin-coded, Lattice-to_semilattice_sup, OrderTop-to_top, PUnit-coded,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_partial_order, Subsingleton,
-    eq_iff_true_of_Subsingleton, ⊤
+    CompleteLattice-to_lattice, SemilatticeInf-to_min, Set, Set-boolean_algebra, Set-has_compl,
+    Set-has_empty_collection, Set-has_membership, compl_inj_iff, id, le-inf, le_rfl, le_trans, ◌ᶜ,
+    ◌⁻¹'◌, ◌∘◌, ｛◌｝ˢ
+pub mod MeasurableSpace where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use ext
+  unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use
+      gi_generate_from
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
-  pub from mathlib.Data.Set.Defs.Set use singleton
+  pub from mathlib.Data.Set.Image.Set use preimage-comp, preimage-compl, preimage-empty
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ
-mod Root where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs use discrete_measurable_space
+  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
 
-pub mod Empty where
-  instance abbrev pub measurable_space : MeasurableSpace Empty
-  measurable_space = ⊤
+pub mod MeasurableSpace where
+  -- Given a self-map `f : α → α`,
+  -- `invariants f` is the σ-algebra of measurable sets that are invariant under `f`.
+  --
+  -- A set `s` is `(invariants f)`-measurable
+  -- iff it is measurable w.r.t. the canonical σ-algebra on `α` and `f ⁻¹' s ≡ s`.
+  abbrev pub invariants {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (f : α → α) → MeasurableSpace α
+  invariants {α} ⦃m⦄ f = record {
+    MeasurableSet' = λ s. MeasurableSetᵖ s ∧ᵖ f ⁻¹' s ≡ᵖ s;
+    measurable_set_empty' = in_and (enc (MeasurableSet.empty {α = α})) (in_eq Set.preimage-empty);
+    measurable_set_compl' = λ s h.
+        in_and (enc (MeasurableSet.compl (h ⬝₀)))
+          (in_eq (Set.preimage-compl ∙ ap (λ t. t ᶜ) (out_eq (h ⬝₁))));
+    measurable_set_i_union' =
+        unfold MeasurableSetᵖ gi_generate_from Set Set.inter ◌∈ᵖ◌ in
+        (m ⊓ record {
+          MeasurableSet' = λ s. f ⁻¹' s ≡ᵖ s;
+          measurable_set_empty' = in_refl;
+          measurable_set_compl' = λ s. simp (compl_inj_iff, decode, logic) tt;
+          measurable_set_i_union' =
+              λ _ hf. in_eq (simp (Set.preimage-i_union, λ (i : ℕ). out_eq (hf i)));
+        }).measurable_set_i_union';
+  }
 
-pub from Empty use measurable_space as Empty-measurable_space
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+    -- A set `s` is `(invariants f)`-measurable
+    -- iff it is measurable w.r.t. the canonical σ-algebra on `α` and `f ⁻¹' s ≡ s`.
+    pub MeasurableSet-invariants :
+        {f : α → α} {s : Set α} → MeasurableSet⟬ invariants f ⟭ s ↔ MeasurableSet s × f ⁻¹' s ≡ s
+    unfolding MeasurableSetᵖ
+    MeasurableSet-invariants = iff_by refl
 
-pub mod PUnit where
-  instance abbrev pub measurable_space {ℓ} : MeasurableSpace (PUnit {ℓ})
-  measurable_space = ⊤
+    pub invariants-id : invariants id ≡ msα
+    unfolding MeasurableSetᵖ Set ◌∈ᵖ◌
+    invariants-id = ext λ s. (λ h. h ⬝₀, λ h. in_and h in_refl)
 
-pub from PUnit use measurable_space as PUnit-measurable_space
+    pub invariants-le : (f : α → α) → invariants f ≤ msα
+    unfolding MeasurableSetᵖ ◌≤ᵖ◌
+    invariants-le f = in_all₂ λ s h. h ⬝₀
 
-pub mod Bool where
-  instance abbrev pub measurable_space : MeasurableSpace Bool
-  measurable_space = ⊤
+    pub inf-le-invariants-comp : (f g : α → α) → invariants f ⊓ invariants g ≤ invariants (f ∘ g)
+    unfolding MeasurableSetᵖ gi_generate_from Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+    inf-le-invariants-comp f g = dec (
+        in_all₂
+          λ s hs. in_and (hs ⬝₀ ⬝₀) (in_eq (ap (◌⁻¹'◌ g) (out_eq (hs ⬝₀ ⬝₁)) ∙ out_eq (hs ⬝₁ ⬝₁))))
 
-pub from Bool use measurable_space as Bool-measurable_space
+    pub le-invariants-iterate : (f : α → α) (n : ℕ) → invariants f ≤ invariants (f ^⟨ n ⟩)
+    unfolding Nat.iterate
+    le-invariants-iterate f = elim [
+      | zero ↦ subst (invariants f ≤◌) (sym invariants-id) (invariants-le f)
+      | suc (n → h) ↦ le_trans (le-inf h le_rfl) (inf-le-invariants-comp _ f)
+    ]
 
-pub mod Prop where
-  instance abbrev pub measurable_space : MeasurableSpace Ω
-  measurable_space = ⊤
+    pub Measurable-invariants_dom {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃msβ : MeasurableSpace β⦄ {f : α → α} {g : α → β}
+        → Measurable ⦃msα = invariants f⦄ g
+          ↔ Measurable g × ((s : Set β) → MeasurableSet s → g ∘ f ⁻¹' s ≡ g ⁻¹' s)
+    unfolding MeasurableSetᵖ Measurableᵖ Set ◌∈ᵖ◌
+    Measurable-invariants_dom =
+        (λ h. (in_all₂ λ t ht. h ⬝ t ⬝ ht ⬝₀, λ s hs. out_eq (h ⬝ s ⬝ hs ⬝₁)),
+          λ (hm, he). in_all₂ λ t ht. in_and (hm ⬝ t ⬝ ht) (in_eq (he t ht)))
 
-pub from Prop use measurable_space as Prop-measurable_space
+    pub Measurable-invariants_of_Semiconj {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃msβ : MeasurableSpace β⦄ {fa : α → α} {fb : β → β} {g : α → β}
+        (hg : Measurable g) (hfg : Semiconj g fa fb)
+        → Measurable ⦃msα = invariants fa⦄ ⦃msβ = invariants fb⦄ g
+    unfolding MeasurableSetᵖ Measurableᵖ
+    Measurable-invariants_of_Semiconj {fa} {g} hg hfg = in_all₂ λ t ht.
+        let e : fa ⁻¹' (g ⁻¹' t) ≡ g ⁻¹' t =
+          sym Set.preimage-comp
+          ∙ ap (λ h. h ⁻¹' t) (Semiconj.comp-eq hfg)
+          ∙ Set.preimage-comp
+          ∙ ap (λ s. g ⁻¹' s) (out_eq (ht ⬝₁)) in
+        in_and (hg ⬝ t ⬝ (ht ⬝₀)) (in_eq e)
 
-pub mod Nat where
-  instance abbrev pub measurable_space : MeasurableSpace ℕ
-  measurable_space = ⊤
+    pub comp-eq_of_Measurable-invariants {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃msβ : MeasurableSpace β⦄ ⦃msβ' : MeasurableSingletonClass β⦄
+        {f : α → α} {g : α → β} (h : Measurable ⦃msα = invariants f⦄ g)
+        → g ∘ f ≡ g
+    unfolding MeasurableSetᵖ
+    comp-eq_of_Measurable-invariants {f} {g} h = fun_ext λ x.
+        let this : x ∈ f ⁻¹' g ⁻¹' ｛ g x ｝ˢ =
+          rw (out_eq (Measurable.unfold ⦃msα = _⦄ h ｛ g x ｝ˢ (measurable_set-singleton (g x)) ⬝₁))
+            (Set.mem-preimage.1 (Set.mem-singleton_iff.1 refl)) in
+        simp (Set.mem-preimage, Set.mem-singleton_iff) at this
 
-pub from Nat use measurable_space as Nat-measurable_space
-
-pub mod ENat where
-  instance abbrev pub measurable_space : MeasurableSpace ℕ∞
-  measurable_space = ⊤
-
-pub from ENat use measurable_space as ENat-measurable_space
-
-pub mod Fin where
-  instance abbrev pub measurable_space : (n : ℕ) → MeasurableSpace (Fin n)
-  measurable_space n = ⊤
-
-pub from Fin use measurable_space as Fin-measurable_space
-
-pub mod ZMod where
-  instance abbrev pub measurable_space : (n : ℕ) → MeasurableSpace (ZMod n)
-  measurable_space n = ⊤
-
-pub from ZMod use measurable_space as ZMod-measurable_space
-
-pub mod Int where
-  instance abbrev pub measurable_space : MeasurableSpace ℤ
-  measurable_space = ⊤
-
-pub from Int use measurable_space as Int-measurable_space
-
-pub mod Rat where
-  instance abbrev pub measurable_space : MeasurableSpace ℚ
-  measurable_space = ⊤
-
-pub from Rat use measurable_space as Rat-measurable_space
-
-pub mod IterateMulAct where
-  instance abbrev pub measurable_space {ℓ} :
-      {α : Type ℓ} {f : α → α} → MeasurableSpace (IterateMulAct f)
-  measurable_space = ⊤
-
-pub from IterateMulAct use measurable_space as IterateMulAct-measurable_space
-
-pub mod IterateAddAct where
-  instance abbrev pub measurable_space {ℓ} :
-      {α : Type ℓ} {f : α → α} → MeasurableSpace (IterateAddAct f)
-  measurable_space = ⊤
-
-pub from IterateAddAct use measurable_space as IterateAddAct-measurable_space
-
-pub mod IterateMulAct where
-  instance pub discrete_measurable_space {ℓ} :
-      {α : Type ℓ} {f : α → α} → DiscreteMeasurableSpace (IterateMulAct f)
-  discrete_measurable_space = Root.discrete_measurable_space
-
-pub from IterateMulAct use discrete_measurable_space as IterateMulAct-discrete_measurable_space
-
-pub mod IterateAddAct where
-  instance pub discrete_measurable_space {ℓ} :
-      {α : Type ℓ} {f : α → α} → DiscreteMeasurableSpace (IterateAddAct f)
-  discrete_measurable_space = Root.discrete_measurable_space
-
-pub from IterateAddAct use discrete_measurable_space as IterateAddAct-discrete_measurable_space
-
-pub mod Subsingleton where
-  instance pub measurable_singleton_class {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃ssα : Subsingleton α⦄
-      → MeasurableSingletonClass α
-  measurable_singleton_class = MeasurableSingletonClass.mk λ x.
-      subst MeasurableSet
-        (sym (
-          Set.eq-univ_iff_forall.1
-            λ y. Set.mem-singleton_iff.1 ((eq_iff_true_of_Subsingleton y x).1 tt)))
-        MeasurableSet.univ
-
-pub from Subsingleton use measurable_singleton_class as Subsingleton-measurable_singleton_class
-
-pub mod Bool where
-  instance pub measurable_singleton_class : MeasurableSingletonClass Bool
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  measurable_singleton_class = MeasurableSingletonClass.mk λ x. in_true
-
-pub from Bool use measurable_singleton_class as Bool-measurable_singleton_class
-
-pub mod Prop where
-  instance pub measurable_singleton_class : MeasurableSingletonClass Ω
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  measurable_singleton_class = MeasurableSingletonClass.mk λ x. in_true
-
-pub from Prop use measurable_singleton_class as Prop-measurable_singleton_class
-
-pub mod Nat where
-  instance pub measurable_singleton_class : MeasurableSingletonClass ℕ
-  measurable_singleton_class =
-      MeasurableSingletonClass.mk λ x. enc (MeasurableSet.of_discrete {s = Set.singleton x})
-
-pub from Nat use measurable_singleton_class as Nat-measurable_singleton_class
-
-pub mod ENat where
-  instance pub discrete_measurable_space : DiscreteMeasurableSpace ℕ∞
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  discrete_measurable_space = DiscreteMeasurableSpace.mk λ x. in_true
-
-  instance pub measurable_singleton_class : MeasurableSingletonClass ℕ∞
-  measurable_singleton_class = DiscreteMeasurableSpace.to_measurable_singleton_class
-
-pub from ENat use
-    discrete_measurable_space as ENat-discrete_measurable_space,
-    measurable_singleton_class as ENat-measurable_singleton_class
-
-pub mod Fin where
-  instance pub measurable_singleton_class : (n : ℕ) → MeasurableSingletonClass (Fin n)
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  measurable_singleton_class n = MeasurableSingletonClass.mk λ _. in_true
-
-pub from Fin use measurable_singleton_class as Fin-measurable_singleton_class
-
-pub mod ZMod where
-  instance pub measurable_singleton_class : (n : ℕ) → MeasurableSingletonClass (ZMod n)
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  measurable_singleton_class n = MeasurableSingletonClass.mk λ _. in_true
-
-pub from ZMod use measurable_singleton_class as ZMod-measurable_singleton_class
-
-pub mod Int where
-  instance pub measurable_singleton_class : MeasurableSingletonClass ℤ
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  measurable_singleton_class = MeasurableSingletonClass.mk λ x. in_true
-
-pub from Int use measurable_singleton_class as Int-measurable_singleton_class
-
-pub mod Rat where
-  instance pub measurable_singleton_class : MeasurableSingletonClass ℚ
-  unfolding MeasurableSetᵖ MeasurableSpace.gi_generate_from Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  measurable_singleton_class = MeasurableSingletonClass.mk λ _. in_true
-
-pub from Rat use measurable_singleton_class as Rat-measurable_singleton_class
+-- ── rulesets
+pub ruleset simps = (MeasurableSpace.invariants-id)

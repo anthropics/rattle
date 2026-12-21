@@ -1,16 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The same checks, in a library that C's `main` calls.
+#include <stdlib.h>
 
-mod checks;
+size_t check_alignment(size_t widest);
 
-use std::alloc::Heap;
-
-#[global_allocator]
-static HEAP: Heap = Heap;
-
-#[unsafe(no_mangle)]
-pub extern "C" fn check_alignment(widest: usize) -> usize {
-    checks::run(widest) as usize
+int main(int count, char **arguments) {
+    return count == 2 ? check_alignment(strtoull(arguments[1], NULL, 10)) : 1;
 }

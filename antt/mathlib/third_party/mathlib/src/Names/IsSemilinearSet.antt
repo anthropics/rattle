@@ -1,20 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsSemilinearSet`.
+-- What the library has under `IsSemisimpleModule`.
 
-pub from mathlib.ModelTheory.Arithmetic.Presburger.Definability.IsSemilinearSet use definable
-pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Basic.IsSemilinearSet use
-    bi_inter, bi_inter-Finset, compl, exists_Fg-eq-subtype_val, exists_Fg-eq-subtype_val₂, i_inter,
-    inter, preimage, s_inter, sdiff, set_of_pred-eq
-pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs use IsSemilinearSet
-pub from mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.IsSemilinearSet use
-    add, bi_union, bi_union-Finset, closure, closure-Finset, closure_of_Finite, empty, fold,
-    i_union, iff, image, image_iff, is_proper_semilinear_set, of_Fg, of_Finite, proj, proj',
-    s_union, singleton, «unfold», union, univ, vadd
+pub from mathlib.RingTheory.FiniteLength.IsSemisimpleModule use Finite-Tfae
+pub from mathlib.RingTheory.Jacobson.Semiprimary.IsSemisimpleModule use
+    jacobson-eq-bot, jacobson-le-annihilator, jacobson-le-ker
+pub from mathlib.RingTheory.SimpleModule.Basic use IsSemisimpleModule
+pub from mathlib.RingTheory.SimpleModule.Basic.IsSemisimpleModule use
+    annihilator-IsRadical, bi_sup_of_IsSemisimpleModule-Submodule, congr, encodes,
+    eq-bot-or_exists_simple_le, exists_LinearEquiv-DFinsupp, exists_LinearEquiv-Fin-DFinsupp,
+    exists_SSupIndep-s_sup_simples_eq-top, exists_Submodule-LinearEquiv-quotient,
+    exists_quotient-LinearEquiv-Submodule, exists_simple_Submodule, extension_property, iff,
+    iff_exists_LinearEquiv-DFinsupp, is_coatomic_submodule, is_noetherian, lifting_property, mere,
+    mk, of_Injective, of_IsSemisimpleModule-Submodule, of_IsSemisimpleModule-Submodule',
+    of_Surjective, of_s_sup_simples_eq-top, quotient, range, s_sup_simples_eq-top, s_sup_simples_le,
+    submodule, sup
+unfoldable pub from mathlib.RingTheory.SimpleModule.Isotypic.IsSemisimpleModule use
+    end_alg_equiv, end_ring_equiv
+pub from mathlib.RingTheory.SimpleModule.WedderburnArtin.IsSemisimpleModule use
+    exists_End-AlgEquiv-pi-Matrix-DivisionRing, exists_End-AlgEquiv-pi-Matrix-End,
+    exists_End-RingEquiv-pi-Matrix-DivisionRing, exists_End-RingEquiv-pi-Matrix-End
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.IsSemilinearSet.empty,
-      mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.IsSemilinearSet.singleton,
-      mathlib.ModelTheory.Arithmetic.Presburger.Semilinear.Defs.IsSemilinearSet.univ)
+pub ruleset unmarked = (mathlib.RingTheory.SimpleModule.Basic.IsSemisimpleModule.is_noetherian)

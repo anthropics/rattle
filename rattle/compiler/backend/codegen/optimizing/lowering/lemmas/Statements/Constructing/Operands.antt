@@ -1,337 +1,251 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an operand's value is, and where it lies beside the target's home.
+-- The three ways to copy an operand, and the statements that copy.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.layout.specs.Internal.Functions use answers_of
-from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.mid.types use Operand as Word
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Graph use Code
 from Rattle.mir.specs.Meaning use operand_of, ty_of
 from Rattle.mir.types use rvalue-Operand as Operand, ty-Ty as Ty
-from Rattle.o3_graph.types use Graph
 from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
 from Rattle.o3_rules.specs.Lemmas.Values.Aggregates use operand_size
+use Rattle.o3_rules.specs.Lemmas.Values.Computing as Rules
+from Rattle.o3_rules.specs.Lemmas.Values.Computing use
+    bit_cast_rule, choice_rule, copies_by_move, copy_rule
 from Rattle.o3_rules.specs.Lemmas.Values.Operands use is_read, typed_size
-from Rattle.o3_rules.specs.Lemmas.Values.Putting use IsDue
+from Rattle.o3_rules.specs.Lemmas.Values.Putting use IsDue, PutsGiven
+from Rattle.o3_rules.specs.Lemmas.Values.Setting use sets_by_putting
 from Rattle.o3_tracking.specs.Activation use Stands
-from Rattle.o3_tracking.specs.Admitting use IsClearOf, IsInPlace, IsWritten, field_offset, is_closed
-use Rattle.o3_tracking.specs.Homes
-from Rattle.o3_tracking.specs.Homes use address_of, seen_at
-from Rattle.o3_tracking.specs.Known use
-    Known, Run, Scope, Shows, base, is_read_at, size_in, this, types
+from Rattle.o3_tracking.specs.Admitting use IsFreeFor, Spares, is_closed, rvalue_is_closed
+from Rattle.o3_tracking.specs.Known use Known, Run, Scope, size_in, size_of, this, types
 use Rattle.o3_tracking.specs.Operands as Tracked
-from Rattle.o3_tracking.specs.Operands use image_of
-from Rattle.to_mid.specs.Internal.Aggregates use StandsIn
-from Rattle.to_mid.specs.Internal.Moves use
-    Advances, IsReadable, IsValue, byte_of, pieces_in, start_of
-from Rattle.to_mid.specs.Internal.Operands use Denotes, is_number
-from Rattle.to_mid.specs.Internal.Places use offset_of
+from Rattle.o3_tracking.specs.Statements use DoesStatement
+from Rattle.to_mid.specs.Internal.Assigning use CopiesBytes, SetsWord
+from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
+from Rattle.to_mid.specs.Internal.Operands use Copies
 from Rattle.to_mid.specs.Internal.Statements use
-    Fits, IsReady, Pins, Setting, operand_type, setting, types_of
-from Rattle.to_mid.specs.Internal.Temporaries use ComputesWhen, World, address_at, count
-from Rattle.to_mid.specs.Lemmas.Building.Bridging use extends, same_pieces, still_ready
-from Rattle.to_mid.specs.Lemmas.Building.Temporaries use when_less
-from Rattle.to_mid.specs.Lemmas.Moving.Assigning use MeetsInPlace
-from Rattle.to_mid.specs.Lemmas.Moving.Keeping use
-    Avoids, StaysThere, bits_avoid, home_avoids, slice, starts_at_home, stays_there
+    Achieves, IsReady, LowersStatement, Setting, operand_type, scope_of, setting, types_of, word_for
+from Rattle.to_mid.specs.Internal.Words.Kinds use covers_local
+from Rattle.to_mid.specs.Lemmas.Building.Hosting use acts_achieve
+from Rattle.to_mid.specs.Lemmas.Building.Sequencing use Claim, conclude
+from Rattle.to_mid.specs.Lemmas.Moving.Assigning use MeetsInPlace, assigns_over, stands_for_found
+from Rattle.to_mid.specs.Lemmas.Moving.Freeing use free_for, free_to_copy, is_free_of
+from Rattle.to_mid.specs.Lemmas.Moving.Keeping use Avoids, IsApart, StaysThere
 from Rattle.to_mid.specs.Lemmas.Moving.Putting use world_of
-from Rattle.to_mid.specs.Lemmas.Moving.Values use allows_part, each_earlier
-from Rattle.to_mid.specs.Lemmas.Values.Denoting use IsSpelledBy, denoted, denotes_when
-from Rattle.to_mid.specs.Lemmas.Values.Slots use
-    get_or_past, offset_in_shapes, shape_of_operand, shapes_are_sound
-from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, value-Source as Source,
-    value-Value as Held
-from Rattle.wide_run.specs.Run use Bytes
+from Rattle.to_mid.specs.Lemmas.Moving.Rules use advances_then, computing_advances
+from Rattle.to_mid.specs.Lemmas.Statements.Admitted use
+    is_word_for, lowers_plainly, within_area, word_home
+from Rattle.to_mid.specs.Lemmas.Statements.Constructing use
+    as_slice, meets_whole, only_part, operand_avoids, operand_is_spelled, operand_stays, stands_in
+from Rattle.to_mid.specs.Lemmas.Statements.Evaluated use acts_by_setting, typed_operand, word_keeps
+from Rattle.to_mid.specs.Lemmas.Values.Words.Scalars use general_is_short
+from Rattle.to_mid.types use function-Lowering as Lowering
+from Rattle.x64_refinement.specs.Lemmas.Values use value_size
 from RattleDenotation.Expressions use read
 from RattleFunction.Proofs.Blocks use by_test
+from RattleIeee.Float use Format
+from RattleLanguage.Bytes use Bytes
 use RattleLanguage.Syntax as Mir
 from RattleLanguage.Value use Value
-from RattleLemmas.Memory use can_read
-from RattleTableRuntime.Proofs.Shapes.Fields use get_or_at
-from native.Bool use ltb
-from native.List use get_elem?, length
-from std.Bool use Bool, false, not, true, ◌&&◌
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some, some as Some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub stands_in : (first before after : Lowering) (source : Operand) (held : Held)
-    → setting before ≡ setting first
-    → count first.out ≤ count before.out
-    → Denotes before after source held
-    → (setting after ≡ setting first)
-      × ComputesWhen before.out after.out
-          (λ _ _. Unit)
-          λ world regs. StandsIn first world regs source held
-stands_in first before after (Operand.WideConstant ty bits) held same later
-      ((kept, small), has_size, (shape, joins)) =
-    let layouts = ap (λ (own : Setting). own.fixed.layouts) same in
-    (kept ∙ same,
-      when_less _ _ joins (λ _ _ _. tt)
-        λ _ _ (made, origin). (((shape.is_at_start, small), rw layouts at has_size, made),
-          ((shape.run, shape.is_run),
-          λ i piece found. elim (origin.each i piece found).2 [
-            | inl never ↦ absurd (no_register _ _ _ i never)
-            | inr fresh ↦ omega only (fresh, later)
-          ])))
-  where
-    no_register : (low high register i : ℕ)
-        → ¬ (
-            get_elem? [ Word.Imm low, Word.Imm high ] i
-            ≡ some (Word.Reg (record { id = register })))
-    no_register _ _ _ zero never = cc only never
-    no_register _ _ _ (suc zero) never = cc only never
-    no_register _ _ _ (suc (suc _)) never = cc only never
-stands_in _ before after (Operand.Copy local) held same _ denotes =
-    let (kept, computes) = denotes_when before after (Operand.Copy local) held denotes in
-    (kept ∙ same,
-      when_less _ _ computes (λ _ _ _. tt)
-        λ _ _ (_, found).
-          ((refl, ap (λ (own : Setting). get_elem? own.fixed.homes local) (sym same) ∙ found), tt))
-stands_in _ before after (Operand.Constant ty bits) held same _ denotes =
-    let (kept, computes) = denotes_when before after (Operand.Constant ty bits) held denotes in
-    let layouts = ap (λ (own : Setting). own.fixed.layouts) same in
-    (kept ∙ same,
-      when_less _ _ computes (λ _ _ _. tt)
-        λ _ _ (_, start, has_size, made).
-          ((refl, start, rw layouts at has_size, rw layouts at made), tt))
+-- The operand, its value, the value that it is taken for and the target are of one size.
+sizes_agree :
+    {it : Run} {scope : Scope} {target : ℕ} {known : Known} {now : MirState} (source : Mir.Operand)
+    (value new : Value)
+    → IsDue it scope target known now new
+    → read it.context known.locals source ≡ some value
+    → value_size it.context.declarations new ≡ value_size it.context.declarations value
+    → (operand_size it source ≡ size_of it target)
+      × (value_size it.context.declarations value ≡ size_of it target)
+sizes_agree {it} source value new due found same_size =
+    let is_typed = (is_read source value (is_for_x86 it) due.is_settled found).is_typed in
+    let last =
+      sym same_size
+      ∙ typed_size it.context due.ty new due.is_typed
+      ∙ ap (size_in it.context) (sym due.exists) in
+    (sym (typed_size it.context (Tracked.operand_type (types it) source) value is_typed) ∙ last,
+      last)
 
-mod _ (world : World) (regs : Regs) (offset size : ℕ) where
-  pub slice_is_readable : (whole : Held)
-      → (whole.start ≡ 0) × (offset + size ≤ whole.size)
-      → IsReadable world regs whole
-      → IsReadable world regs (slice whole offset size)
-  slice_is_readable record { source = Source.Bits _; .. } _ readable = readable
-  slice_is_readable record { source = Source.Pieces _; .. } _ readable = readable
-  slice_is_readable record { source = Source.Memory address; start = start; size = whole }
-        (starts, inside) (readable, are_bytes) =
-      let at = address_at world regs address in
-      let same : at + start + offset ≡ at + offset = omega only starts in
-      (rw same at
-          (allows_part can_read world.memory (at + start) whole offset size readable inside),
-        are_bytes)
+is_same_local : (source : Operand) (local : ℕ)
+    → (source ≡ Operand.Copy local) ⊎ ¬ (operand_of source ≡ Mir.copy local)
+is_same_local (Operand.Copy own) local =
+    by_test (eqb own local) (λ same. let equal : own ≡ local = grind_qf only same in inl (rw equal))
+      λ differs. inr λ same. grind_qf only (differs, same)
+is_same_local _ _ = inr λ never. cc only never
 
-  pub byte_of_slice : (whole : Held) (i : ℕ)
-      → whole.start ≡ 0
-      → byte_of world regs (slice whole offset size) i ≡ byte_of world regs whole (offset + i)
-  byte_of_slice record { source = Source.Memory address; start = start; .. } i starts =
-      let at = address_at world regs address in
-      let same : at + start + (offset + i) ≡ at + offset + i = omega only starts in rw same refl
-  byte_of_slice record { source = Source.Bits _; start = start; .. } i starts =
-      let same : start + (offset + i) ≡ offset + i = omega only starts in rw same refl
-  byte_of_slice record { source = Source.Pieces _; start = start; .. } i starts =
-      let same : start + (offset + i) ≡ offset + i = omega only starts in rw same refl
+mod _ (old new : Lowering) (local : ℕ) (source : Operand) where
+  pub copies_word : (ty : Ty)
+      → operand_type (types_of old) (operand_of source) ≡ ty_of ty
+      → covers_local (ty_of ty) ≡ true
+      → SetsWord old new local (word_for source)
+      → CopiesBytes old new local source
+  copies_word ty is_type is_general sets ready = (word_keeps old new local _ sets,
+      acts_achieve old new _ ready (word_keeps old new local _ sets)
+        (acts_by_setting old new local _ sets)
+        λ it _ _ to fits _ _ (moves, short, _). (tt,
+          λ free closed. rw moves (
+            copies_by_move it (taken_by old.out) to local (operand_of source) local
+              (word_for source) (is_word_for fits source closed)
+              (word_home fits local short free.is_closed)
+              λ _ _ _ value settled found.
+                general_is_short it.context (is_for_x86 it) ty value is_general (
+                  rw (← is_type)
+                    (typed_operand fits settled (operand_of source) value closed found)))))
 
-pub as_slice : (held : Held) → held.start ≡ 0 → slice held 0 held.size ≡ held
-as_slice held starts =
-    ap (λ start. record { source = held.source; start = start; size = held.size }) (sym starts)
+  -- The home gets bytes that stand for the operand's, and so for any that say no more.
+  abbrev pub PutsBytes : Claim
+  PutsBytes it _ from to =
+      Unit {1}
+      × (IsFreeFor it local (operand_of source)
+          → is_closed it.plan.is_open (operand_of source) ≡ true
+          → (scope : Scope) (known : Known) (now : MirState) (value like : Value) (image : Bytes)
+          → scope.depth ≤ old.out.depth
+          → IsDue it scope local known now like
+          → read it.context known.locals (operand_of source) ≡ some value
+          → value_size it.context.declarations like ≡ value_size it.context.declarations value
+          → ((i n : ℕ)
+              → i < value_size it.context.declarations value
+              → Stands (this it) now (Tracked.image_of it.context known (operand_of source) i) n
+              → Stands (this it) now (image i) n)
+          → PutsGiven it scope local known now from to (λ _ _. Unit)
+              λ i. Stands (this it) now (image i))
 
-pub used_is_earlier : (builder : Builder) (home : Held) (i : ℕ) (own : Homes.Piece)
-    → IsValue builder home
-    → get_elem? (pieces_in builder home) i ≡ some own
-    → own.register < count builder
-used_is_earlier _ record { source = Source.Bits _; .. } _ _ _ never = absurd (cc only never)
-used_is_earlier _ record { source = Source.Memory _; .. } _ _ _ never = absurd (cc only never)
-used_is_earlier builder record { source = Source.Pieces _; .. } i own is_value found =
-    each_earlier _ (count builder) is_value.1 i own found
+  pub puts_bytes :
+      Copies old new local source
+      → IsReady old
+      → (setting new ≡ setting old) × Achieves old new PutsBytes
+  puts_bytes (middle, held, denotes, (home, found_home, kept, assigns)) ready =
+      let (so_far, computes) = stands_in old old middle source held refl (omega only) denotes in
+      let same = kept ∙ so_far in
+      let is_home =
+        ap (λ (it : Setting). get_elem? it.fixed.homes local) (sym so_far) ∙ found_home in
+      let advances = advances_then (computing_advances computes).0 assigns.1.advances in
+      (same,
+        assigns_over old new middle.out local home [ (0, held) ] _ _ ready same is_home computes
+          assigns
+          λ it graph from to fits later assigning. (tt,
+            λ free closed scope known now value like image deep due found same_size less.
+              let is_shut = free.is_closed in
+              assigning scope known now like _ _ deep due (is_shut, free.is_written)
+                λ _ last bytes _ shows (_, stands).
+                  let world = world_of new it graph now bytes in
+                  let sizes = sizes_agree (operand_of source) value like due found same_size in
+                  let spelled =
+                    operand_is_spelled ready same advances fits later due is_shut is_home last bytes
+                      source held value shows closed found stands in
+                  let (size, small, _) = fits.has_homes local home is_shut is_home in
+                  let whole : held.size ≡ home.size =
+                    omega only (spelled.has_size, sizes, size, small) in
+                  let facts : IsApart world last home (0, held)
+                      × MeetsInPlace it local home [ (0, held) ] world last =
+                    elim free.is_clear [
+                      | inl clear ↦
+                          (elim (is_same_local source local) [
+                            | inl is_target ↦ inr (
+                                inl (refl,
+                                  some-injective held home
+                                    (sym (rw is_target at stands).0.1 ∙ is_home)))
+                            | inr differs ↦
+                                let (begins, avoids) =
+                                  operand_avoids ready same advances fits later due is_shut is_home
+                                    last bytes shows.1.pins source held 0 held.size closed
+                                    (free.is_written, λ other _. clear other) differs stands
+                                    (omega only) in
+                                inl (subst (Avoids world last home) (as_slice held begins) avoids)
+                          ],
+                            λ other _ _ _ _ is_read at_home. absurd (clear other _ is_read at_home))
+                      | inr (other, is_copy, (start, is_start, is_from)) ↦
+                          let (begins, stays) =
+                            operand_stays ready same advances fits later due is_shut is_home last
+                              bytes shows.1.pins source held other _ start 0 held.size 0
+                              (is_copy, closed) free.is_written stands (is_from, is_start)
+                              (omega only) in
+                          let there =
+                            subst (λ part. StaysThere world last home (0, part))
+                              (as_slice held begins) stays in
+                          (inr (inr there),
+                            meets_whole ready same advances fits later due is_shut is_home last
+                              bytes held whole there)
+                    ] in
+                  let (apart, meets) = facts in
+                  (record {
+                    each = λ k own is_part.
+                        rw (only_part _ k own is_part).1
+                          (spelled.is_readable, omega only whole, apart);
+                    are_disjoint = λ i j a b first second before. absurd (
+                        omega only (before, (only_part _ i a first).0, (only_part _ j b second).0));
+                    is_right = λ i byte below from_part.
+                        less i byte (omega only (below, size, sizes)) (
+                          stands_for_found (Stands (this it) now) _ _ byte tt
+                            (spelled.each i (omega only (below, size, sizes)))
+                            λ n has_byte.
+                              from_part 0 _ i n refl (omega only (below, whole), omega only)
+                                has_byte);
+                  },
+                    meets)))
 
-mod _ {old new : Lowering} (ready : IsReady old) (same : setting new ≡ setting old)
-    (advances : Advances old.out new.out) {it : Run} {graph : Graph} (fits : Fits it graph old)
-    (later : Fits it graph new) {scope : Scope} {target : ℕ} {known : Known} {now : MirState}
-    {result : Value} (due : IsDue it scope target known now result)
-    (closed : it.plan.is_open target ≡ false) {home : Held}
-    (is_home : get_elem? old.homes target ≡ some home) (regs : Regs) (bytes : Bytes) where
-  abbrev world : World
-  world = world_of new it graph now bytes
+  pub copies_any : Copies old new local source → CopiesBytes old new local source
+  copies_any copies ready =
+      let (same, achieves) = puts_bytes copies ready in
+      (same,
+        conclude _ achieves λ it _ from to fits (_, puts). (tt,
+          λ free closed known now value like found is_like.
+            sets_by_putting it (taken_by old.out) from to known now _ local like free.is_closed
+              fits.are_covered
+              λ scope deep due. (tt, is_like.image, is_like.is_image,
+                puts free closed scope known now value like is_like.image deep due found
+                  is_like.same_size λ i _ inside stands. rw (is_like.same_bytes i inside) stands)))
 
-  still_home : (local : ℕ) (held : Held)
-      → get_elem? old.homes local ≡ some held
-      → get_elem? new.homes local ≡ some held
-  still_home local _ found = ap (λ (own : Setting). get_elem? own.fixed.homes local) same ∙ found
+  mod _ (copies : CopiesBytes old new local source) where
+    copying : (rvalue : Mir.Rvalue)
+        → ((is_open : ℕ → Bool)
+            → rvalue_is_closed is_open rvalue ≡ is_closed is_open (operand_of source))
+        → ((it : Run)
+            → it.plan.is_open local ≡ false
+            → Spares it (Mir.assign local rvalue)
+            → IsFreeFor it local (operand_of source))
+        → ((it : Run) (targets : List ℕ) (from to : Code)
+            → (old.out.depth ≤ old.out.depth) × (old.out.depth ≤ it.call.scene.area)
+            → (scope_of old).owned local ≡ none
+            → Rules.Copies it (taken_by old.out) from to local (operand_of source)
+            → DoesStatement it (scope_of old) targets (Mir.assign local rvalue) from to)
+        → LowersStatement old new (Mir.assign local rvalue)
+    copying rvalue is_read_once frees rule =
+        lowers_plainly old new (Mir.assign local rvalue) λ ready may_write.
+          let (same, achieves) = copies ready in
+          (same,
+            conclude _ achieves λ it _ from to _ (_, copied) targets admits _.
+              let closed = rw (is_read_once it.plan.is_open) at admits.is_closed in
+              within_area (Mir.assign local rvalue) λ has_room.
+                rule it targets from to (omega only, has_room) (may_write local refl)
+                  (copied (frees it (grind_qf only closed) admits.spares) (grind_qf only closed)))
 
-  -- The operand isn't the target, so no part of it lies in the target's home.
-  pub operand_avoids : (pins : Pins it regs) (source : Operand) (held : Held) (offset size : ℕ)
-      → is_closed it.plan.is_open (operand_of source) ≡ true
-      → IsWritten it target
-        × ((local : ℕ) → operand_of source ≡ Mir.copy local → IsClearOf it target local)
-      → ¬ (operand_of source ≡ Mir.copy target)
-      → StandsIn old world regs source held
-      → offset + size ≤ held.size
-      → (held.start ≡ 0) × Avoids world regs home (slice held offset size)
-  operand_avoids pins (Operand.Copy local) held offset size is_shut (written, clear) differs
-        ((_, found), _) inside =
-      ((ready.homes local held found).1,
-        home_avoids new (still_ready old new ready same (extends advances)) it graph later scope
-          known now _ due.is_valid due.is_settled target home
-          (closed, still_home target home is_home) written regs bytes pins local held offset size
-          (grind_qf only is_shut, still_home local held found)
-          (λ is_target. differs (ap Mir.copy is_target), clear local refl) inside)
-  operand_avoids _ (Operand.Constant ty bits) held offset size _ _ _ ((_, (start, _), _, made), _)
-        _ =
-      (start,
-        by_test (is_number old old ty)
-          (λ test. rw (made, test) (bits_avoid world regs home bits offset size))
-          λ test.
-            rw (made, test)
-              (record {
-                pieces = λ _ _ _ _ _ _ never. absurd (cc only never);
-                bytes = λ _ _ _ never. absurd (cc only never);
-              }))
-  operand_avoids _ (Operand.WideConstant _ _) held offset size _ _ _
-        (((start, _), _, _), ((run, in_registers), fresh)) _ =
-      let is_value = (ready.homes target home is_home).0 in
-      (start,
-        subst⁻¹
-          (λ source.
-            Avoids world regs home (record { source = source; start = offset; size = size }))
-          in_registers
-          (record {
-            pieces = λ _ i own is_own j piece is_piece is_same.
-                let earlier =
-                  used_is_earlier old.out home i own is_value
-                    (rw (same_pieces (extends advances) home is_value) at is_own) in
-                absurd (omega only (earlier, is_same, fresh j piece (rw in_registers is_piece)));
-            bytes = λ _ _ _ never. absurd (cc only never);
-          }))
+    pub lowers_copy : LowersStatement old new (Mir.assign local (Mir.operand (operand_of source)))
+    lowers_copy =
+        copying _ (λ _. refl) (λ _. free_to_copy _)
+          λ it targets from to.
+            copy_rule it (scope_of old) targets (taken_by old.out) from to local (operand_of source)
 
-  -- This part of the operand is where the target has it.
-  pub operand_stays :
-      (pins : Pins it regs) (source : Operand) (held : Held) (local from start offset size at : ℕ)
-      → (operand_of source ≡ Mir.copy local)
-        × (is_closed it.plan.is_open (operand_of source) ≡ true)
-      → IsWritten it target
-      → StandsIn old world regs source held
-      → (seen_at (it.plan.home local) ≡ some from)
-        × (address_of (base it) it.pin (it.plan.home target) ≡ some start)
-      → (from + offset ≡ start + at) × (offset ≤ held.size) × (at ≤ home.size)
-      → (held.start ≡ 0) × StaysThere world regs home (at, slice held offset size)
-  operand_stays pins (Operand.Copy own) held local from start offset size at (is_it, is_shut)
-        written ((_, found), _) places place =
-      let is_local : own ≡ local = cc only is_it in
-      ((ready.homes own held found).1,
-        stays_there new (still_ready old new ready same (extends advances)) it graph later scope
-          known now _ due.is_valid due.is_settled target home
-          (closed, still_home target home is_home) written regs bytes pins own held from start
-          offset size at (grind_qf only is_shut, still_home own held found) (rw is_local places)
-          place)
-  operand_stays _ _ _ _ _ _ _ _ _ (never, _) _ _ _ _ = absurd (cc only never)
+    pub lowers_bit_cast : (own other : Mir.Ty)
+        → LowersStatement old new (Mir.assign local (Mir.bit_cast own other (operand_of source)))
+    lowers_bit_cast own other =
+        copying _ (λ _. refl) (λ _ closed spares. free_for _ (is_free_of closed spares))
+          λ it targets from to fits is_free copied.
+            bit_cast_rule it (scope_of old) targets (taken_by old.out) from to local
+              (operand_of source) fits is_free copied own other
 
-  pub field_is_met :
-      (pins : Pins it regs) (source : Operand) (held : Held) (local first offset start i : ℕ)
-      → (operand_of source ≡ Mir.copy local)
-        × (is_closed it.plan.is_open (operand_of source) ≡ true)
-      → IsWritten it target
-      → StandsIn old world regs source held
-      → (seen_at (it.plan.home local) ≡ some (first + offset))
-        × (address_of (base it) it.pin (it.plan.home target) ≡ some first)
-      → offset ≤ home.size
-      → start_of world regs home ≡ some start
-      → is_read_at it local (start + i) ≡ true
-      → (start_of world regs held ≡ some (start + offset))
-        × ((offset ≤ i) × (i < offset + held.size))
-  field_is_met pins (Operand.Copy own) held local first offset start _ (is_it, is_shut) written
-        stands places near begins is_read =
-      let is_local : own ≡ local = cc only is_it in
-      let (starts, (place, is_place, (is_there, _))) =
-        operand_stays pins (Operand.Copy own) held local _ first 0 held.size offset (is_it, is_shut)
-          written stands places (omega only, omega only, near) in
-      let is_first : start ≡ first = some-injective _ _ (
-        sym (
-          starts_at_home new (still_ready old new ready same (extends advances)) it graph later
-            scope known now _ due.is_valid due.is_settled target home
-            (closed, still_home target home is_home) written regs bytes pins start begins)
-        ∙ places.1) in
-      let size = (fits.has_homes own held (grind_qf only is_shut) stands.0.1).0 in
-      (rw (some-injective start place (sym begins ∙ is_place), ← as_slice held starts) is_there,
-        grind_qf only (rw places.0 at is_read, is_first, rw is_local at size))
-  field_is_met _ _ _ _ _ _ _ _ (never, _) _ _ _ _ _ _ = absurd (cc only never)
-
-  -- The one part is all of the home, and it is in its place.
-  pub meets_whole : (part : Held)
-      → part.size ≡ home.size
-      → StaysThere world regs home (0, part)
-      → MeetsInPlace it target home [ (0, part) ] world regs
-  meets_whole part whole (first, is_first, (is_there, _)) _ start _ begins inside _ _ = (0,
-      (0, part), refl, rw (some-injective start first (sym begins ∙ is_first)) is_there,
-      omega only (inside, whole))
-
-  pub operand_is_spelled : (source : Operand) (held : Held) (value : Value)
-      → Shows it known now regs bytes
-      → is_closed it.plan.is_open (operand_of source) ≡ true
-      → read it.context known.locals (operand_of source) ≡ some value
-      → StandsIn old world regs source held
-      → IsSpelledBy
-          (Stands (this it) now)
-          (operand_size it (operand_of source))
-          (image_of it.context known (operand_of source))
-          world regs held
-  operand_is_spelled source held value shows is_shut found stands =
-      subst
-        (λ size.
-          IsSpelledBy (Stands (this it) now) size (image_of it.context known (operand_of source))
-            world regs held)
-        (typed_size it.context (Tracked.operand_type (types it) (operand_of source)) value
-          (is_read (operand_of source) value (is_for_x86 it) due.is_settled found).is_typed)
-        (denoted ready fits due.is_settled due.is_valid _ advances.pieces shows source held value
-          is_shut found stands.0)
-
-pub both_closed :
-    (is_open other : Bool) → not is_open && other ≡ true → (is_open ≡ false) × (other ≡ true)
-both_closed _ _ holds = grind_qf only holds
-
-pub local_is_small :
-    {pass : Lowering} {it : Run} {graph : Graph} (fits : Fits it graph pass) (source : Operand)
-    (held : Held) (world : World) (regs : Regs)
-    → is_closed it.plan.is_open (operand_of source) ≡ true
-    → (local : ℕ) × (operand_of source ≡ Mir.copy local)
-    → StandsIn pass world regs source held
-    → operand_size it (operand_of source) < 2 ^ 31
-local_is_small {it = it} fits (Operand.Copy local) held _ _ closed _ ((_, found), _) =
-    let (size, small, _) = fits.has_homes local held (grind_qf only closed) found in
-    by_test (ltb local (length (types it)))
-      (λ inside.
-        let exists = get_or_at (types it) local Mir.bool (grind_qf only inside) in
-        omega only (small, size ∙ ap (size_in it.context) exists))
-      λ outside. rw (get_or_past (types it) local (grind_qf only outside)) (omega only)
-local_is_small _ (Operand.Constant _ _) _ _ _ _ (_, never) _ = absurd (cc only never)
-local_is_small _ (Operand.WideConstant _ _) _ _ _ _ (_, never) _ = absurd (cc only never)
-
-pub only_part : {A : Type 0} (first : A) (k : ℕ) (it : A)
-    → get_elem? [ first ] k ≡ some it
-    → (k ≡ 0) × (it ≡ first)
-only_part first zero it found = (refl, sym (some-injective first it found))
-only_part _ (suc _) _ never = absurd (cc only never)
-
-pub is_field_offset : {it : Run} {graph : Graph} {pass : Lowering}
-    → Fits it graph pass
-    → (target : ℕ) (whole : Mir.Operand) (written : Ty) (shape : ShapeId) (variant index offset : ℕ)
-    → is_closed it.plan.is_open whole ≡ true
-    → ty_of written ≡ operand_type (types_of pass) whole
-    → (answers_of pass.layouts.now).shape written ≡ Some shape
-    → offset_of pass.layouts.now shape variant index ≡ some offset
-    → field_offset it target whole variant index ≡ some offset
-is_field_offset {pass = pass} fits _ whole written shape variant index offset closed is_type
-      has_shape has_offset =
-    let sound = shapes_are_sound fits in
-    let (own, is_own, describes) =
-      sound.shape _ shape
-        (shape_of_operand fits whole written shape closed (sym is_type) has_shape) in
-    let (_, is_at, _) =
-      sound.field shape own variant index offset describes
-        (offset_in_shapes pass.layouts.now shape variant index ∙ has_offset) in
-    rw (is_own, is_at) refl
-
-pub extracted_in_place : (it : Run) (target : ℕ) (source : Mir.Operand) (variant index : ℕ)
-    → IsInPlace it target (Mir.extract source variant index)
-    → (local : ℕ) × (source ≡ Mir.copy local)
-      × (start : ℕ) × (offset : ℕ) × (seen_at (it.plan.home local) ≡ some start)
-      × (field_offset it target source variant index ≡ some offset)
-      × (address_of (base it) it.pin (it.plan.home target) ≡ some (start + offset))
-extracted_in_place _ _ (Mir.copy local) _ _ (start, offset, is_from, is_offset, is_start) =
-    (local, refl, start, offset, is_from, is_offset, is_start)
-extracted_in_place _ _ (Mir.constant _ _) _ _ never = absurd never
+    pub lowers_choice : (format : Format)
+        → LowersStatement old new (Mir.assign local (Mir.choose_bits format (operand_of source)))
+    lowers_choice format =
+        copying _ (λ _. refl) (λ _ closed spares. free_for _ (is_free_of closed spares))
+          λ it targets from to fits is_free copied.
+            choice_rule it (scope_of old) targets (taken_by old.out) from to local
+              (operand_of source) fits is_free copied format

@@ -7,4 +7,4 @@ public import X86.Proofs.Encode.Tactic
 @[expose] public section
 open X86.Encode.Prover
 
-forms_decode simdInt simdCompare
+forms_decode simdMath

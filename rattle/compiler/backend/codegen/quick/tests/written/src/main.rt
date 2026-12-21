@@ -1,102 +1,50 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Compiles programs written for one feature each by the flat backend, into the folder that the
-//! argument names. `runs` says what each has to print.
+//! Compiles a program's functions from the specializer's code.
 
-mod casts;
-mod choices;
-mod loops;
-mod specialized;
-mod stops;
-mod writer;
-
-use base::ItemId;
-use layout::Layouts;
-use mir::{Format, Function, IntTy};
+use base::{ItemId, Name};
+use flat::Backend;
+use limits::CompilationConfig;
 use object::Code;
+use specializer::{DEFAULT_FUEL, Defined, Hint, Library, Policy, Session, Shelf};
 use std::collections::HashMap;
-use tables::Slots;
-use test_programs::{Backend, executable, is_tested, save};
-use x64_backend::{Compiled, Signatures};
+use test_programs::{Program, is_tested};
 
-const CASTS: [(&str, IntTy, Format); 4] = [
-    ("u128-f32", IntTy::U128, Format::Binary32),
-    ("u128-f64", IntTy::U128, Format::Binary64),
-    ("i128-f32", IntTy::I128, Format::Binary32),
-    ("i128-f64", IntTy::I128, Format::Binary64),
-];
+/// The program has no declarations and no generic functions. A function whose machine code is
+/// added to `done` keeps only its header.
+pub fn program(original: &Program, done: &mut HashMap<ItemId, Code>) -> Program {
+    let (name, mut shelf) = (Name::new("item"), Shelf::new());
+    for (id, function) in &original.functions {
+        shelf.define(
+            *id,
+            Defined {
+                name: &name,
+                header: None,
+                body: Some(function),
+                hint: Hint::Never,
+                is_generic: false,
+            },
+        );
+    }
 
-#[derive(Drop)]
-struct Flat {
-    backend: flat::Backend,
-    /// What has been compiled from the specializer's code.
-    done: HashMap<ItemId, Code>,
-    declined: u64,
-    uses_frame: bool,
-}
-
-impl Backend for Flat {
-    fn compile<'a>(
-        &mut self,
-        id: ItemId,
-        function: &'a Function<'a>,
-        layouts: &'a Layouts<'a>,
-        signatures: &'a Signatures<'a>,
-    ) -> Option<Compiled> {
-        if let Some(code) = self.done.remove(&id) {
-            return Some(Compiled {
-                code,
-                slots: Slots::new(),
-            });
-        }
-        if !is_tested(id) || function.generics.parameter_count > 0 {
-            return None;
-        }
-        let compiled = self.backend.compile(id, function, layouts, signatures);
-        if let Some(found) = &compiled
-            && id.to_bits() == stops::SUBJECT
+    let library = Library::new(&shelf, Vec::new(), CompilationConfig::default());
+    let (root, policy) = (ItemId::root("written"), Policy::new(DEFAULT_FUEL));
+    let mut session = Session::new(root, &library, policy);
+    let (mut backend, mut functions) = (Backend::new(), Vec::new());
+    for (id, function) in &original.functions {
+        let mut new = function.clone();
+        if is_tested(*id)
+            && let Ok(mut written) = session.function(*id)
+            && let Some(machine) = backend.compile_code(&mut written)
         {
-            self.uses_frame = stops::uses_frame(found.code.bytes());
+            done.insert(*id, machine);
+            new = written.header();
         }
-        self.declined += compiled.is_none() as u64;
-        compiled
+        functions.push((*id, new));
     }
-}
-
-fn main() {
-    let mut flat = Flat {
-        backend: flat::Backend::new(),
-        done: HashMap::new(),
-        declined: 0,
-        uses_frame: true,
-    };
-    save("choices", executable(&choices::program(), true, &mut flat));
-    println!("choices declined: {}", flat.declined);
-    save("stops", executable(&stops::program(), true, &mut flat));
-    println!("stops keeps floats in the frame: {}", flat.uses_frame);
-
-    flat.declined = 0;
-    for (name, integer, format) in CASTS {
-        let (program, checked) = casts::program(integer, format);
-        println!("{} checks {} results", name, checked);
-        save(
-            &format!("mir-{}", name),
-            executable(&program, true, &mut flat),
-        );
-        let headers = specialized::program(&program, &mut flat.done);
-        println!("{} has {} functions from code", name, flat.done.len());
-        save(
-            &format!("code-{}", name),
-            executable(&headers, true, &mut flat),
-        );
+    Program {
+        functions,
+        declarations: Vec::new(),
     }
-    println!("casts declined: {}", flat.declined);
-
-    let headers = specialized::program(&loops::program(), &mut flat.done);
-    let code = |id| flat.done[&ItemId::from_bits(id)].bytes();
-    println!("loads in repeated: {}", loops::loads(code(loops::REPEATED)));
-    println!("products in sixteen: {}", loops::products(code(loops::SIXTEEN)));
-    println!("products in stored: {}", loops::products(code(loops::STORED)));
-    save("loops", executable(&headers, true, &mut flat));
 }

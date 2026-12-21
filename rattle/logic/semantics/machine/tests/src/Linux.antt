@@ -1,84 +1,160 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A few of Linux's system calls on x86-64, as an example of a platform. This is a toy: nothing
--- checks it against Linux.
+-- System calls that load a list of buffers, as `readv`, `writev` and `sendmsg` do.
 
-from Prim.Native.Nat use Ordering, min, ℕ
-from Prim.Native.String use String, compare
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
 from RattleDenotation.Intrinsics use null
-from RattleDenotation.Platform use Buffer, Event, Exchange, Footprint, SystemCall, replied
-from RattleIntegers.Integer use negsuc, pos
-from RattleLanguage.Options use all, any, bind, find
-from RattleLanguage.Value use Value, int, ptr
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl
+from RattleDenotation.Platform use Buffer, Footprint, OpenCall, SystemCall, SystemRequest, requested
+from RattleLanguage.Bytes use
+    Bytes, Range, digits, from_offset, overwrite, range, read_digits, read_provenance
+from RattleLanguage.MemoryOp use load, store
+from RattleLanguage.Options use bind
+from RattleLanguage.Target use Target, x86_64
+from RattleLanguage.Value use Pointer, Value, no_provenance, ptr, uninit
+from RattleMachine.History use empty_history
+from RattleMachine.World use World, perform_plain, send_buffers, start_call
+from RattleMachineTests.Linux use fallible
+from RattleMemory.Memory use Block, new_block, pages, pointer_into
+from RattleMemory.Result use Result, done, require, required, undefined, ◌>>=◌, ◌>>◌
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, get_or, none, some
+from std.Path use refl, ◌≡◌
 
-abbrev pub same_name : String → String → Bool
-same_name a b = elim (compare a b) [ Ordering.eq ↦ true | _ ↦ false ]
+abbrev one_item : (fills : Bool) (list : Bytes) → Option Footprint
+one_item fills list = bind (read_digits 8 list) λ address.
+    bind (read_digits 8 (from_offset 8 list)) λ size.
+      let start : Pointer = record { address = address; provenance = read_provenance 8 list } in
+      let it : List Buffer = [ record { start = start; size = size } ] in
+      some (record { arguments = []; sent = cond fills [] it; filled = cond fills it [] })
 
--- A call that gives a negated error number, or a result that passes the test.
-abbrev pub fallible :
-    (List Value → Option Footprint) → (List Event → Exchange → (result : ℕ) → Bool) → SystemCall
-fallible footprint test = record {
-  header = λ _. record { start = null; size = 0 };
-  list = λ _ _. record { start = null; size = 0 };
-  footprint = λ _ _. footprint;
-  accepts = λ _. true;
-  exits = false;
-  allows = λ trace event. elim event.result [ pos n ↦ test trace event n | negsuc n ↦ ltb n 4095 ];
-  can_answer = λ _ _. (negsuc 0, refl, refl);
+-- The operand points to a pointer and a size.
+abbrev vectored : (fills : Bool) → SystemCall
+vectored fills = record (fallible (λ _. none) λ _ _ _. true) {
+  list = λ _ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 16 };
+  footprint = λ _ list _. one_item fills list;
 }
 
-abbrev pub one_number : List Value → Option Footprint
-one_number [ int _ (pos n) ] = some (record { arguments = [ n ]; sent = []; filled = [] })
-one_number _ = none
+-- The operand points to a pointer to such a list.
+abbrev with_header : SystemCall
+with_header = record (vectored false) {
+  header = λ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 8 };
+  list = λ bytes _. record {
+    start = record {
+      address = get_or (read_digits 8 bytes) 0;
+      provenance = read_provenance 8 bytes;
+    };
+    size = 16;
+  };
+}
 
-abbrev pub transfer : (sends : Bool) → List Value → Option Footprint
-transfer sends [ int _ (pos file), ptr start, int _ (pos size) ] =
-    let buffers : List Buffer = [ record { start = start; size = size } ] in
-    some (record {
-      arguments = [ file, size ];
-      sent = cond sends buffers [];
-      filled = cond sends [] buffers;
-    })
-transfer _ _ = none
+abbrev buffer : Pointer
+buffer = pointer_into 0 16
 
-abbrev pub counts : List (List ℕ) → ℕ → Bool
-counts buffers n = leb n (min (length (native.List.get_or buffers 0 [])) 0x7ffff000)
+abbrev list : Pointer
+list = pointer_into 1 32
 
--- The size only bounds what is read. Linux gets the pointer alone.
-abbrev pub path : List Value → Option Footprint
-path [ ptr start, int _ (pos size) ] =
-    some (record { arguments = []; sent = [ record { start = start; size = size } ]; filled = [] })
-path _ = none
+abbrev header : Pointer
+header = pointer_into 2 48
 
-abbrev pub is_open : (file : ℕ) (was_open : Bool) → List Event → Bool
-is_open _ was_open [] = was_open
-is_open file was_open (replied _ event ∷ rest) =
-    let opens =
-      same_name event.request.name "open"
-      && elim event.result as (λ _. Bool) [ pos n ↦ eqb n file | _ ↦ false ] in
-    let closes = same_name event.request.name "close" && any (eqb file) event.request.arguments in
-    is_open file (opens || was_open && not closes) rest
-is_open file was_open (_ ∷ rest) = is_open file was_open rest
+abbrev number : ℕ → Bytes
+number n = digits n no_provenance
 
-abbrev pub rows : List (String × SystemCall)
-rows = [
-  ("read", fallible (transfer false) λ _ event. counts event.received),
-  ("write", fallible (transfer true) λ _ event. counts event.request.sent),
-  ("open",
-      record (fallible path λ trace _ file. ltb file 0x80000000 && not (is_open file false trace)) {
-        accepts = all (any (eqb 0));
-      }),
-  ("close", fallible one_number λ _ _. eqb 0),
-  ("exit_group", record (fallible one_number λ _ _ _. false) { exits = true }),
-]
+abbrev item : Pointer → (size : Bytes) → Bytes
+item start size = overwrite (range 8 8) size (digits start.address start.provenance)
 
-abbrev pub linux : (name : String) → Option SystemCall
-linux name =
-    bind (find (λ (row : String × SystemCall). same_name row.0 name) rows) λ row. some row.1
+abbrev one_byte : Bytes
+one_byte = item buffer (number 1)
+
+abbrev holding : Range → Bytes → Block
+holding addresses bytes = new_block pages addresses (overwrite addresses bytes λ _. uninit)
+
+abbrev world_with : (listed : Bytes) → World
+world_with listed = record {
+  memory = [ holding (range 16 1) (number 65), holding (range 32 16) listed,
+      holding (range 48 8) (digits list.address list.provenance) ];
+  history = empty_history;
+  sleepers = [];
+  trace = [];
+}
+
+-- What the call sends, and what it may fill.
+abbrev calling : (fills : Bool) → Pointer → (listed : Bytes) → Result (List (List ℕ) × List Buffer)
+calling fills start listed = do
+  it ← start_call x86_64 0 (some (vectored fills)) "" [ ptr start ] (λ _. 0) (world_with listed)
+  done (it.0.request.sent, it.0.filled)
+
+only_the_buffer_shows : calling false list one_byte ≡ done ([ [ 65 ] ], [])
+only_the_buffer_shows = refl
+
+a_listed_buffer_is_filled :
+    calling true list one_byte ≡ done ([], [ record { start = buffer; size = 1 } ])
+a_listed_buffer_is_filled = refl
+
+too_short_a_list_faults : calling false (pointer_into 1 40) one_byte ≡ undefined
+too_short_a_list_faults = refl
+
+too_large_a_size_faults : calling false list (item buffer (number 2)) ≡ undefined
+too_large_a_size_faults = refl
+
+an_unset_size_faults : calling false list (item buffer λ _. uninit) ≡ undefined
+an_unset_size_faults = refl
+
+an_address_alone_faults :
+    calling false list (item (record buffer { provenance = no_provenance }) (number 1)) ≡ undefined
+an_address_alone_faults = refl
+
+abbrev during_the_call : {A : Type 0} → (World → Result A) → Result Bool
+during_the_call other = do
+  it ← start_call x86_64 0 (some (vectored false)) "" [ ptr list ] (λ _. 0) (world_with one_byte)
+  _ ← other it.1
+  done true
+
+another_thread_may_read_the_list :
+    during_the_call (perform_plain x86_64 1 (load list 8 1) tt) ≡ done true
+another_thread_may_read_the_list = refl
+
+a_write_to_the_list_races :
+    during_the_call (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
+a_write_to_the_list_races = refl
+
+abbrev through_the_header : {A : Type 0} → (World → Result A) → Result (List (List ℕ))
+through_the_header other = do
+  it ← start_call x86_64 0 (some with_header) "" [ ptr header ] (λ _. 0) (world_with one_byte)
+  _ ← other it.1
+  done it.0.request.sent
+
+the_header_is_hidden_and_may_be_read :
+    through_the_header (perform_plain x86_64 1 (load header 8 1) tt) ≡ done [ [ 65 ] ]
+the_header_is_hidden_and_may_be_read = refl
+
+a_write_to_the_header_races :
+    through_the_header (perform_plain x86_64 1 (store header 8 1 (number 0)) tt) ≡ undefined
+a_write_to_the_header_races = refl
+
+a_write_to_its_list_races :
+    through_the_header (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
+a_write_to_its_list_races = refl
+
+mod _ (target : Target) (me : ℕ) (row : SystemCall) (name : String) (operands : List Value)
+    (junk : ℕ → ℕ) (world : World) where
+  abbrev with_no_list : SystemCall
+  with_no_list = record row {
+    header = λ _. record { start = null; size = 0 };
+    list = λ _ _. record { start = null; size = 0 };
+  }
+
+  abbrev without_loading : Result (OpenCall × World)
+  without_loading = do
+    footprint ← required (row.footprint (λ _. uninit) (λ _. uninit) operands)
+    sent ← send_buffers target me junk footprint.sent world
+    require (row.accepts sent.0)
+    let it : SystemRequest = record { name = name; arguments = footprint.arguments; sent = sent.0 }
+    done (record { row = with_no_list; request = it; filled = footprint.filled },
+        record sent.1 { trace = world.trace ++ [ requested me it ] })
+
+  other_calls_load_nothing :
+      start_call target me (some with_no_list) name operands junk world ≡ without_loading
+  other_calls_load_nothing = refl

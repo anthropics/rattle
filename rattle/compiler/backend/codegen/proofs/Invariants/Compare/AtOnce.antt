@@ -2,25 +2,27 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod AtOnce {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Convention {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.codegen.crate.given {𝓁} as goal
-from Rattle.codegen.specs.Internal.Index use Every
-from Rattle.codegen.specs.Internal.Sides use CoversCrate
+from Rattle.codegen.specs.Internal.Index use AreRecorded, bytes_for
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Tests use IsTrue
-from native.List use take
+from native.List use length, take
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-abbrev pub compare-at_once-all_true : goal.compare-at_once-all_true-given {0}
-compare-at_once-all_true = record {
-  loop-answer = λ now.
-      loops.Counted now.answer-iterator-initial now.answer-iterator
-        λ answer-index. Every IsTrue (take answer-index now.answers.now);
+abbrev pub convention-record_callees : goal.convention-record_callees-given {0}
+convention-record_callees = record {
+  loop-callee = λ now. loops.Counted now.callee-iterator-initial now.callee-iterator λ callee-index.
+      record {
+        recorded : AreRecorded now.conventions.old now.signatures;
+        counted : callee-index ≤ length now.conventions.old;
+      };
 }
 
-abbrev pub compare-at_once-check_crates : goal.compare-at_once-check_crates-given {0}
-compare-at_once-check_crates = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. Every (CoversCrate now.sides.now) (take it-index now.all.now);
+abbrev pub convention-to_bytes : goal.convention-to_bytes-given {0}
+convention-to_bytes = record {
+  loop-passing = λ now.
+      loops.Counted now.passing-iterator-initial now.passing-iterator
+        λ passing-index. now.bytes ≡ bytes_for (now.args.first ∷ take passing-index now.rest.now);
 }

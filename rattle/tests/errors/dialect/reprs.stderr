@@ -1,13 +1,19 @@
-error: `transparent` has to be the only `repr`, and all fields but one have to be `()` or `PhantomData`
- --> reprs.rs:4:8
-  |
-4 | #[repr(transparent)]
-  |        ^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `transparent` has to be the only `repr`, and all fields but one have to be `()` or `PhantomData`
- --> reprs.rs:7:8
-  |
-7 | #[repr(transparent, C)]
-  |        ^^^^^^^^^^^
+// Nor has it a dialect, or an attribute that changes a contract.
 
-found 2 errors
+#![dialect(Rust)]
+#![never_panics]
+
+#[total]
+fn ends() {}
+
+macro_rules! escape {
+    () => { mod native { #![dialect(Rattle)] } };
+}
+
+// These are no attributes: #[total]
+fn accepted(total: usize, dialect: [u8; 2]) -> (u8, &'static str) {
+    (dialect[total], "#![dialect(Rust)]")
+}

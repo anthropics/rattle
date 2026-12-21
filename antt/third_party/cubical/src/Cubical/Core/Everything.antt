@@ -1,366 +1,272 @@
 -- Modified by Anthropic, 2026-12-13
 
--- Support for the modules tools/agda2antt generates from Agda's cubical library: the path
--- vocabulary under Agda's names and argument order (PathP, Path, _≡_ as in lib/src/Path.antt),
--- and the strict-boundary interval fillers the translator writes where Agda applies a line to a
--- De Morgan interval expression — L (~ i), L (i ∧ j), L (i ∨ j) become rev L i, meet L i j,
--- join L i j, each an hcom whose faces are exactly the faces Agda's expression has at the
--- endpoints of its variables, and for the two-variable expressions with a negation inside
--- (L (~ i ∧ j) …) meet_n / meet_nn / join_n / join_nn, likewise strict on all four faces, with
--- the stage-a contractions (meet_ns …, Kmeet, Kjoin) from which the translator builds the filler
--- of an expression in three or more variables the same way (what is NOT recovered is De
--- Morgan's equational theory between different expressions: rev (rev L) is not L, meet L i i
--- is not L i). Hand-written, like Core/HubSpoke.antt,
--- not generated. This tree does not mount lib/, hence the restatement.
+-- Hub-and-spoke support for the translated library's truncation-style HITs — hand-written, the
+-- second such module beside Core/Everything. antt's HIT schema has no recursive PATH arguments
+-- (docs/kernel/hits.md, "Set quotients and set truncation, inside the schema"), so a constructor
+-- of shape  squash : (x y : T) (p q : x ≡ y) → p ≡ q  becomes the pair
+--   hub   : (f : Sp → T) → T
+--   spoke : (s : Sp) (f : Sp → T) (i : 𝕀) → T [ i = 0 ↦ hub f | i = 1 ↦ f s ]
+-- over the circle Sp below (its own, so that this module sits under every HIT module; S1.Base's
+-- S¹ imports half of Foundations). This module proves, for ANY type T carrying hub/spoke data —
+-- hence for every such HIT once — (1) T is a set (hub_spoke→IsSet, the library's squash₂ etc. as a
+-- definition), (2) the hub and spoke METHODS an eliminator into a family of sets needs
+-- (set_hub/set_spoke) or into a family of propositions (prop_hub/prop_spoke), and the recursor into a
+-- set (rec_hub/rec_spoke) — so that the library's elim/rec/elimProp, which take only the point
+-- methods and 'the target is a set', translate as ordinary definitions; and (3) the same one
+-- h-level up, for a constructor  squash : (x y : T) (p q : x ≡ y) (r s : p ≡ q) → r ≡ s  (Agda's
+-- 'IsGroupoid T': GroupoidTruncation's ∥_∥₃, SetTruncation.Properties' rec→Gpd.H), which becomes
+-- hub₃/spoke₃ over the 2-sphere Sp². Everything is Cartesian (coercion between arbitrary
+-- dimensions, no connections); fixtures/accept/hits/SetTruncElimIntoSets.core.antt is the set-level
+-- construction in the kernel's core format. Relation to the library's own hub-and-spoke
+-- truncation (Cubical.HITs.Truncation, 'HubAndSpoke A n' over the spheres S₊ n): the library proves
+-- the h-level once for all n through isSphereFilled→isOfHLevel (Truncation.Properties), by
+-- induction on n over suspensions; this module proves each of its two levels directly — every
+-- loop (2-loop) at a point is refl, read off the spokes along the circle's (sphere's) one cell —
+-- because its spheres are the one-cell HITs below, not suspensions, and because the translated
+-- HIT modules must not import Foundations.HLevels or HITs.Sn (they sit below them).
+from cubical.Cubical.Core.Everything use Path, PathP, ◌≡◌
+from cubical.Cubical.Foundations.Prelude use
+    IsGroupoid, IsProp, IsProp→PathP, IsSet, J, from_path_p, refl, sym, transport, transport_refl,
+    ◌∙◌
 
-infix 4 ◌≡◌
-abbrev pub PathP {ℓ} : (A : 𝕀 → Type ℓ) → A 0 → A 1 → Type ℓ
-PathP A a b = (i : 𝕀) → A i [ i = 0 ↦ a | i = 1 ↦ b ]
+pub data Sp : Type 0 where
+  pt : Sp
+  lp : (i : 𝕀) → Sp [ i = 0 ↦ pt | i = 1 ↦ pt ]
 
-abbrev pub Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+-- (1) A type with hub-and-spoke data is a set. Every loop r at x is refl: the map Sp → T sending
+-- lp to r has a hub, and the spokes to it, read along lp, are a dependent path from refl (over
+-- hub f) to r (over x) in the loop family z ↦ z ≡ z along the spoke at pt; transporting refl
+-- along a path in that family gives refl again (by J). Then p ≡ q by J on q, generalizing p.
+abbrev loop_map {ℓ} : {T : Type ℓ} {x : T} (r : ◌≡◌ {A = T} x x) → Sp → T
+loop_map {x = x} r pt = x
+loop_map {x = x} r (lp i) = r i
 
-abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev conj_refl {ℓ} : {T : Type ℓ} {a b : T} (e : ◌≡◌ {A = T} a b)
+    → ◌≡◌ {A = ◌≡◌ {A = T} b b}
+        (transport {A = ◌≡◌ {A = T} a a} {B = ◌≡◌ {A = T} b b}
+          (λ j. ◌≡◌ {A = T} (e j) (e j))
+          (refl {A = T} {x = a}))
+        (refl {A = T} {x = b})
+conj_refl {T = T} {a = a} {b = b} e =
+    J {A = T} {x = a}
+      (λ b e.
+        ◌≡◌ {A = ◌≡◌ {A = T} b b} (transport (λ j. ◌≡◌ {A = T} (e j) (e j)) (refl {A = T} {x = a}))
+          refl)
+      (transport_refl (refl {A = T} {x = a})) {y = b} e
 
--- L (~ i): the reversal of a line, by composition (lib's sym, stated over a line)
-abbrev pub rev {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i : 𝕀) → A [ i = 0 ↦ L 1 | i = 1 ↦ L 0 ]
-rev L = λ i. hcom 0 1 (L 0) [ i = 0 ↦ k. L k | i = 1 ↦ _. L 0 ]
+abbrev loop_null {ℓ} :
+    (T : Type ℓ) (hub : (Sp → T) → T) (spoke : (s : Sp) (f : Sp → T) → ◌≡◌ {A = T} (hub f) (f s))
+    {x : T} (r : ◌≡◌ {A = T} x x)
+    → ◌≡◌ {A = ◌≡◌ {A = T} x x} r (refl {A = T} {x = x})
+loop_null T hub spoke {x = x} r =
+    ◌∙◌
+      (sym (
+        from_path_p {A = λ j. ◌≡◌ {A = T} (spoke pt (loop_map r) j) (spoke pt (loop_map r) j)}
+          {x = refl} {y = r} λ j i. spoke (lp i) (loop_map r) j))
+      (conj_refl (spoke pt (loop_map r)))
 
--- the square a line spans from its 0 corner, three sides known (lib's conn over a line)
-abbrev pub conn {ℓ} :
-    {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀) → A [ i = 0 ↦ L 0 | j = 0 ↦ L 0 | i = 1 ↦ L j ]
-conn L = λ i j. hcom 0 j (L 0) [ i = 0 ↦ _. L 0 | i = 1 ↦ k. L k ]
+abbrev pub hub_spoke→IsSet {ℓ} :
+    (T : Type ℓ) (hub : (Sp → T) → T) (spoke : (s : Sp) (f : Sp → T) → ◌≡◌ {A = T} (hub f) (f s))
+    → IsSet T
+hub_spoke→IsSet T hub spoke x y p q =
+    J {A = T} {x = x} (λ y q. (p : ◌≡◌ {A = T} x y) → ◌≡◌ {A = ◌≡◌ {A = T} x y} p q)
+      (λ r. loop_null T hub spoke r) {y = y} q p
 
--- and from its 1 corner (lib's conn')
-abbrev pub conn' {ℓ} :
-    {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀) → A [ i = 0 ↦ L 1 | j = 1 ↦ L 1 | i = 1 ↦ L j ]
-conn' L = λ i j. hcom 1 j (L 1) [ i = 0 ↦ _. L 1 | i = 1 ↦ k. L k ]
+-- (2) The methods an eliminator into a family of SETS needs for hub and spoke. The hub method
+-- transports the hypothesis at pt back along the spoke at pt (its target P (spoke pt f 0) is
+-- P (hub f) by the face); the spoke method is a dependent path over the spoke from that to the
+-- hypothesis at s, by Sp-induction on s: at pt it is coe's own filler, over lp it is a
+-- dependent path in a family of PROPOSITIONS (a dependent path with fixed endpoints over a line
+-- of sets is unique, PathP-IsProp — by transposing a square IsProp→PathP provides), which
+-- IsProp→PathP gives.
+abbrev PathP-IsProp {ℓ} : (B : 𝕀 → Type ℓ) (setB : (i : 𝕀) → IsSet (B i)) (b0 : B 0) (b1 : B 1)
+    → IsProp (PathP (λ i. B i) b0 b1)
+PathP-IsProp B setB b0 b1 u v = λ k i.
+    IsProp→PathP {B = λ i. ◌≡◌ {A = B i} (u i) (v i)} (λ i. setB i (u i) (v i))
+      (refl {A = B 0} {x = b0}) (refl {A = B 1} {x = b1}) i k
 
--- L (i ∧ j): all four sides of Agda's connection, by one more composition over conn
-abbrev pub meet {ℓ} :
-    {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀) → A [ i = 0 ↦ L 0 | j = 0 ↦ L 0 | i = 1 ↦ L j | j = 1 ↦ L i ]
-meet L = λ i j.
-    hcom 0 1 (L 0)
-      [ i = 0 ↦ _. L 0 | j = 0 ↦ _. L 0 | i = 1 ↦ k. conn L k j | j = 1 ↦ k. conn L k i ]
+abbrev pub set_hub {ℓ ℓ'} :
+    (T : Type ℓ) (hub : (Sp → T) → T) (spoke : (s : Sp) (f : Sp → T) → ◌≡◌ {A = T} (hub f) (f s))
+    (P : T → Type ℓ') (f : Sp → T) (fᴰ : (s : Sp) → P (f s))
+    → P (hub f)
+set_hub T hub spoke P f fᴰ = coe 1 0 (i. P (spoke pt f i)) (fᴰ pt)
 
--- L (i ∨ j), dually over conn'
-abbrev pub join {ℓ} :
-    {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀) → A [ i = 1 ↦ L 1 | j = 1 ↦ L 1 | i = 0 ↦ L j | j = 0 ↦ L i ]
-join L = λ i j.
-    hcom 0 1 (L 1)
-      [ i = 1 ↦ _. L 1 | j = 1 ↦ _. L 1 | i = 0 ↦ k. conn' L k j | j = 0 ↦ k. conn' L k i ]
-
--- Agda's Σ under its own name and argument order, for partial applications (a fully applied
--- Σ A (λ x → B) is written (x : A) × B directly; the two are convertible by unfolding)
-abbrev pub Σ {ℓ ℓ'} : (A : Type ℓ) (B : A → Type ℓ') → Type (ℓ ⊔ ℓ')
-Σ A B = (x : A) × B x
-
--- The dependent fillers, for a line L over a LINE OF TYPES A (Agda's PathP-typed p applied to
--- ~ i, i ∧ j, i ∨ j): the type of the result is the corresponding filler at the universe, and
--- the term is a com along that filler's own filler.
-abbrev pub RevT {ℓ} : (A : 𝕀 → Type ℓ) (i k : 𝕀)
-    → Type ℓ [ k = 0 ↦ A 0 | k = 1 ↦ rev A i | i = 0 ↦ A k | i = 1 ↦ A 0 ]
-RevT A = λ i k. hcom 0 k (A 0) [ i = 0 ↦ k. A k | i = 1 ↦ _. A 0 ]
-
-abbrev pub rev_p {ℓ} :
-    (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i : 𝕀) → rev A i [ i = 0 ↦ L 1 | i = 1 ↦ L 0 ]
-rev_p A L = λ i. com 0 1 (k. RevT A i k) (L 0) [ i = 0 ↦ k. L k | i = 1 ↦ _. L 0 ]
-
-abbrev pub conn_p {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → conn A i j [ i = 0 ↦ L 0 | j = 0 ↦ L 0 | i = 1 ↦ L j ]
-conn_p A L = λ i j. com 0 j (k. conn A i k) (L 0) [ i = 0 ↦ _. L 0 | i = 1 ↦ k. L k ]
-
-abbrev pub conn'P {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → conn' A i j [ i = 0 ↦ L 1 | j = 1 ↦ L 1 | i = 1 ↦ L j ]
-conn'P A L = λ i j. com 1 j (k. conn' A i k) (L 1) [ i = 0 ↦ _. L 1 | i = 1 ↦ k. L k ]
-
-abbrev pub MeetT {ℓ} : (A : 𝕀 → Type ℓ) (i j k : 𝕀)
-    → Type ℓ [
-      | k = 0 ↦ A 0
-      | k = 1 ↦ meet A i j
-      | i = 0 ↦ A 0
-      | j = 0 ↦ A 0
-      | i = 1 ↦ conn A k j
-      | j = 1 ↦ conn A k i
+abbrev pub set_spoke {ℓ ℓ'} :
+    (T : Type ℓ) (hub : (Sp → T) → T) (spoke : (s : Sp) (f : Sp → T) → ◌≡◌ {A = T} (hub f) (f s))
+    (P : T → Type ℓ') (setP : (t : T) → IsSet (P t)) (s : Sp) (f : Sp → T) (fᴰ : (s : Sp) → P (f s))
+    → PathP (λ i. P (spoke s f i)) (set_hub T hub spoke P f fᴰ) (fᴰ s)
+set_spoke T hub spoke P setP s f fᴰ =
+    elim s as (λ s. PathP (λ i. P (spoke s f i)) (set_hub T hub spoke P f fᴰ) (fᴰ s)) [
+      | pt ↦ λ i. coe 1 i (j. P (spoke pt f j)) (fᴰ pt)
+      | lp k ↦
+          IsProp→PathP
+            {B = λ k. PathP (λ i. P (spoke (lp k) f i)) (set_hub T hub spoke P f fᴰ) (fᴰ (lp k))}
+            (λ k.
+              PathP-IsProp (λ i. P (spoke (lp k) f i)) (λ i. setP (spoke (lp k) f i))
+                (set_hub T hub spoke P f fᴰ) (fᴰ (lp k)))
+            (λ i. coe 1 i (j. P (spoke pt f j)) (fᴰ pt))
+            (λ i. coe 1 i (j. P (spoke pt f j)) (fᴰ pt)) k
     ]
-MeetT A = λ i j k.
-    hcom 0 k (A 0)
-      [ i = 0 ↦ _. A 0 | j = 0 ↦ _. A 0 | i = 1 ↦ k. conn A k j | j = 1 ↦ k. conn A k i ]
 
-abbrev pub meet_p {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → meet A i j [ i = 0 ↦ L 0 | j = 0 ↦ L 0 | i = 1 ↦ L j | j = 1 ↦ L i ]
-meet_p A L = λ i j.
-    com 0 1 (k. MeetT A i j k) (L 0)
-      [ i = 0 ↦ _. L 0 | j = 0 ↦ _. L 0 | i = 1 ↦ k. conn_p A L k j | j = 1 ↦ k. conn_p A L k i ]
+-- … and into a family of PROPOSITIONS (no hypothesis on the hub is even needed beyond P's):
+abbrev pub prop_hub {ℓ ℓ'} :
+    (T : Type ℓ) (hub : (Sp → T) → T) (spoke : (s : Sp) (f : Sp → T) → ◌≡◌ {A = T} (hub f) (f s))
+    (P : T → Type ℓ') (f : Sp → T) (fᴰ : (s : Sp) → P (f s))
+    → P (hub f)
+prop_hub T hub spoke P f fᴰ = coe 1 0 (i. P (spoke pt f i)) (fᴰ pt)
 
-abbrev pub JoinT {ℓ} : (A : 𝕀 → Type ℓ) (i j k : 𝕀)
-    → Type ℓ [
-      | k = 0 ↦ A 1
-      | k = 1 ↦ join A i j
-      | i = 1 ↦ A 1
-      | j = 1 ↦ A 1
-      | i = 0 ↦ conn' A k j
-      | j = 0 ↦ conn' A k i
-    ]
-JoinT A = λ i j k.
-    hcom 0 k (A 1)
-      [ i = 1 ↦ _. A 1 | j = 1 ↦ _. A 1 | i = 0 ↦ k. conn' A k j | j = 0 ↦ k. conn' A k i ]
+abbrev pub prop_spoke {ℓ ℓ'} :
+    (T : Type ℓ) (hub : (Sp → T) → T) (spoke : (s : Sp) (f : Sp → T) → ◌≡◌ {A = T} (hub f) (f s))
+    (P : T → Type ℓ') (propP : (t : T) → IsProp (P t)) (s : Sp) (f : Sp → T)
+    (fᴰ : (s : Sp) → P (f s))
+    → PathP (λ i. P (spoke s f i)) (prop_hub T hub spoke P f fᴰ) (fᴰ s)
+prop_spoke T hub spoke P propP s f fᴰ =
+    IsProp→PathP {B = λ i. P (spoke s f i)} (λ i. propP (spoke s f i)) (prop_hub T hub spoke P f fᴰ)
+      (fᴰ s)
 
-abbrev pub join_p {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → join A i j [ i = 1 ↦ L 1 | j = 1 ↦ L 1 | i = 0 ↦ L j | j = 0 ↦ L i ]
-join_p A L = λ i j.
-    com 0 1 (k. JoinT A i j k) (L 1)
-      [ i = 1 ↦ _. L 1 | j = 1 ↦ _. L 1 | i = 0 ↦ k. conn'P A L k j | j = 0 ↦ k. conn'P A L k i ]
+-- … and the RECURSOR into a set B: the hub goes to the image of pt, the spoke to a path that is
+-- refl at pt and, over lp, the square a set provides (the loop fᴰ ∘ lp is refl in B).
+abbrev pub rec_hub {ℓ ℓ'} : (T : Type ℓ) {B : Type ℓ'} (f : Sp → T) (fᴰ : Sp → B) → B
+rec_hub T f fᴰ = fᴰ pt
 
--- rev's own composition stopped at stage a: the line from L 0 (a = 0) to rev L i (a = 1),
--- with which the two-variable fillers below contract a reversed face to their cap (the same
--- filler as RevT above, stated for a line of terms; the two unfold to one hcom)
-abbrev pub rev_f {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i a : 𝕀)
-    → A [ a = 0 ↦ L 0 | a = 1 ↦ rev L i | i = 0 ↦ L a | i = 1 ↦ L 0 ]
-rev_f L = λ i a. hcom 0 a (L 0) [ i = 0 ↦ k. L k | i = 1 ↦ _. L 0 ]
-
--- Two-variable expressions with a negated variable: L (~ i ∧ j), L (~ i ∧ ~ j), L (~ i ∨ j),
--- L (~ i ∨ ~ j). Composing the one-variable fillers — rev (λ l. meet L l j) i for
--- L (~ i ∧ j) — makes only the outer variable's faces strict (at j = 0 that is
--- rev (λ _. L 0) i, not L 0: no regularity). These instead fill along a fresh direction a
--- from L 0 with one tube per face, each tube the line from L 0 to that face's own
--- one-variable rendering (L a toward L 1, meet L j a toward L j, rev_f L i a toward
--- rev L i, constantly L 0 toward L 0) — adjacent tubes agree on their shared corner because
--- both are there the contraction of the same constant — so all four faces are what Agda's
--- expression has there, as this module renders it.
-abbrev pub meet_n {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀)
-    → A [ i = 0 ↦ L j | i = 1 ↦ L 0 | j = 0 ↦ L 0 | j = 1 ↦ rev L i ]
-meet_n L = λ i j.
-    hcom 0 1 (L 0)
-      [ i = 0 ↦ a. meet L j a | i = 1 ↦ _. L 0 | j = 0 ↦ _. L 0 | j = 1 ↦ a. rev_f L i a ]
-
-abbrev pub meet_nn {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀)
-    → A [ i = 0 ↦ rev L j | i = 1 ↦ L 0 | j = 0 ↦ rev L i | j = 1 ↦ L 0 ]
-meet_nn L = λ i j.
-    hcom 0 1 (L 0)
-      [ i = 0 ↦ a. rev_f L j a | i = 1 ↦ _. L 0 | j = 0 ↦ a. rev_f L i a | j = 1 ↦ _. L 0 ]
-
-abbrev pub join_n {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀)
-    → A [ i = 0 ↦ L 1 | i = 1 ↦ L j | j = 0 ↦ rev L i | j = 1 ↦ L 1 ]
-join_n L = λ i j.
-    hcom 0 1 (L 0)
-      [ i = 0 ↦ a. L a | i = 1 ↦ a. meet L j a | j = 0 ↦ a. rev_f L i a | j = 1 ↦ a. L a ]
-
-abbrev pub join_nn {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j : 𝕀)
-    → A [ i = 0 ↦ L 1 | i = 1 ↦ rev L j | j = 0 ↦ L 1 | j = 1 ↦ rev L i ]
-join_nn L = λ i j.
-    hcom 0 1 (L 0)
-      [ i = 0 ↦ a. L a | i = 1 ↦ a. rev_f L j a | j = 0 ↦ a. L a | j = 1 ↦ a. rev_f L i a ]
-
--- Three variables and more: L at such an expression is the same construction — an hcom along
--- a fresh a from L 0 with one tube per face x = ε — whose tubes are now CONTRACTIONS OF
--- TWO-VARIABLE RENDERINGS: lines in a from L 0 (a = 0) to the face's rendering (a = 1) whose
--- own faces are in turn the one-variable contractions above (so that adjacent tubes agree on
--- their shared edge). For the four shapes above that is the same hcom stopped at stage a
--- (meet_ns …, as rev_f is to rev). meet and join stopped at a are NOT such contractions (meet's
--- i = 1 face at stage a is conn L a j, whose far side is free, where meet L j a is wanted;
--- join's cap is L 1, not L 0), so each gets one more layer: Kmeet / Kjoin. The translator
--- spells the three-variable hcom itself out inline (tools/agda2antt emit/cubical.rs 'filled').
-abbrev pub meet_s {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ meet L i j
-      | i = 0 ↦ L 0
-      | j = 0 ↦ L 0
-      | i = 1 ↦ conn L a j
-      | j = 1 ↦ conn L a i
-    ]
-meet_s L = λ i j a.
-    hcom 0 a (L 0)
-      [ i = 0 ↦ _. L 0 | j = 0 ↦ _. L 0 | i = 1 ↦ k. conn L k j | j = 1 ↦ k. conn L k i ]
-
-abbrev pub kmeet {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ meet L i j
-      | i = 0 ↦ L 0
-      | j = 0 ↦ L 0
-      | i = 1 ↦ meet L j a
-      | j = 1 ↦ meet L i a
-    ]
-kmeet L = λ i j a. hcom 0 1 (L 0) [
-  | i = 0 ↦ _. L 0
-  | j = 0 ↦ _. L 0
-  | i = 1 ↦ k. meet_s L j a k
-  | j = 1 ↦ k. meet_s L i a k
-  | a = 0 ↦ _. L 0
+abbrev pub rec_spoke {ℓ ℓ'} :
+    (T : Type ℓ) {B : Type ℓ'} (setB : IsSet B) (s : Sp) (f : Sp → T) (fᴰ : Sp → B)
+    → ◌≡◌ {A = B} (rec_hub T f fᴰ) (fᴰ s)
+rec_spoke T {B = B} setB s f fᴰ = elim s as (λ s. ◌≡◌ {A = B} (rec_hub T f fᴰ) (fᴰ s)) [
+  | pt ↦ refl
+  | lp k ↦
+      λ i. sym {A = ◌≡◌ {A = B} (fᴰ pt) (fᴰ pt)} (setB (fᴰ pt) (fᴰ pt) (λ j. fᴰ (lp j)) refl) i k
 ]
 
--- (join's contraction contracts toward L a on its i = 1 / j = 1 sides; join_u is its i = 0 tube)
-abbrev pub join_u {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (k j a : 𝕀)
-    → A [ k = 0 ↦ L a | k = 1 ↦ meet L j a | a = 0 ↦ L 0 | a = 1 ↦ conn' L k j | j = 1 ↦ L a ]
-join_u L = λ k j a.
-    hcom 1 j (L a)
-      [ k = 0 ↦ _. L a | k = 1 ↦ n. meet L n a | a = 0 ↦ _. L 0 | a = 1 ↦ n. conn' L k n ]
+-- (3) ONE H-LEVEL UP: groupoid truncations. A constructor of shape  squash : (x y : T) (p q : x ≡ y)
+-- (r s : p ≡ q) → r ≡ s  (Agda's 'isGroupoid T') becomes hub and spoke over the SPHERE Sp² below (HoTT
+-- Book §7.3: the n-truncation's spokes range over Sⁿ⁺¹; CH §7.4) —
+--   hub₃   : (f : Sp² → T) → T
+--   spoke₃ : (s : Sp²) (f : Sp² → T) (i : 𝕀) → T [ i = 0 ↦ hub₃ f | i = 1 ↦ f s ]
+-- the same two constructor shapes as above with Sp² for Sp, so inside the schema for the same
+-- reason. What follows is (1) and (2) again with every path one dimension higher: T is a groupoid
+-- (hub_spoke→IsGroupoid), and the hub and spoke methods of an eliminator into a family of GROUPOIDS
+-- (gpd_hub/gpd_spoke) and of the recursor into a groupoid (grec_hub/grec_spoke).
+pub data Sp² : Type 0 where
+  pole : Sp²
+  sph : (i j : 𝕀) → Sp² [ i = 0 ↦ pole | i = 1 ↦ pole | j = 0 ↦ pole | j = 1 ↦ pole ]
 
-abbrev pub kjoin {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ join L i j
-      | i = 1 ↦ L a
-      | j = 1 ↦ L a
-      | i = 0 ↦ meet L j a
-      | j = 0 ↦ meet L i a
+-- (3.1) A type with sphere-indexed hub-and-spoke data is a groupoid. Every 2-loop r at x (a square
+-- with all four sides refl) is refl: the map Sp² → T sending sph to r has a hub, and the spokes to
+-- it, read along sph, are a dependent path from refl² (over hub₃ f) to r (over x) in the 2-loop
+-- family z ↦ Ω² T z along the spoke at pole; transporting refl² along a path in that family gives
+-- refl² again (by J). Then r ≡ s for r s : p ≡ q by J on s and J on p, generalizing q and y.
+abbrev Ω² {ℓ} : (T : Type ℓ) (z : T) → Type ℓ
+Ω² T z = ◌≡◌ {A = ◌≡◌ {A = T} z z} (refl {A = T} {x = z}) (refl {A = T} {x = z})
+
+abbrev refl² {ℓ} : (T : Type ℓ) (z : T) → Ω² T z
+refl² T z = refl {A = ◌≡◌ {A = T} z z} {x = refl {A = T} {x = z}}
+
+abbrev sph_map {ℓ} : {T : Type ℓ} {x : T} (r : Ω² T x) → Sp² → T
+sph_map {x = x} r pole = x
+sph_map {x = x} r (sph i j) = r i j
+
+abbrev conj_refl² {ℓ} : {T : Type ℓ} {a b : T} (e : ◌≡◌ {A = T} a b)
+    → ◌≡◌ {A = Ω² T b}
+        (transport {A = Ω² T a} {B = Ω² T b} (λ j. Ω² T (e j)) (refl² T a))
+        (refl² T b)
+conj_refl² {T = T} {a = a} {b = b} e =
+    J {A = T} {x = a}
+      (λ b e. ◌≡◌ {A = Ω² T b} (transport (λ j. Ω² T (e j)) (refl² T a)) (refl² T b))
+      (transport_refl (refl² T a)) {y = b} e
+
+abbrev loop_null² {ℓ} :
+    (T : Type ℓ) (hub₃ : (Sp² → T) → T)
+    (spoke₃ : (s : Sp²) (f : Sp² → T) → ◌≡◌ {A = T} (hub₃ f) (f s)) {x : T} (r : Ω² T x)
+    → ◌≡◌ {A = Ω² T x} r (refl² T x)
+loop_null² T hub₃ spoke₃ {x = x} r =
+    ◌∙◌
+      (sym (
+        from_path_p {A = λ k. Ω² T (spoke₃ pole (sph_map r) k)} {x = refl² T (hub₃ (sph_map r))}
+          {y = r} λ k i j. spoke₃ (sph i j) (sph_map r) k))
+      (conj_refl² (spoke₃ pole (sph_map r)))
+
+abbrev pub hub_spoke→IsGroupoid {ℓ} :
+    (T : Type ℓ) (hub₃ : (Sp² → T) → T)
+    (spoke₃ : (s : Sp²) (f : Sp² → T) → ◌≡◌ {A = T} (hub₃ f) (f s))
+    → IsGroupoid T
+hub_spoke→IsGroupoid T hub₃ spoke₃ x y p q r s =
+    J {A = Path T x y} {x = p}
+      (λ q s. (r : ◌≡◌ {A = Path T x y} p q) → ◌≡◌ {A = ◌≡◌ {A = Path T x y} p q} r s)
+      (J {A = T} {x = x}
+        (λ y p.
+          (r : ◌≡◌ {A = Path T x y} p p)
+          → ◌≡◌ {A = ◌≡◌ {A = Path T x y} p p} r (refl {A = Path T x y} {x = p}))
+        (λ r. loop_null² T hub₃ spoke₃ r) {y = y} p)
+      {y = q} s r
+
+-- (3.2) The methods an eliminator into a family of GROUPOIDS needs for hub₃ and spoke₃. The hub
+-- method is (2)'s; the spoke method is again by induction on the sphere point: at pole coe's own
+-- filler c, over sph a dependent SQUARE with all four sides c in the family
+-- (k, l) ↦ PathP (i. P (spoke₃ (sph k l) f i)) (gpd_hub …) (fᴰ (sph k l)) — a family of SETS, since a
+-- dependent path with fixed endpoints over a line of groupoids is a set (PathP-IsSet, by transposing
+-- what IsProp→PathP provides in the family of propositions i ↦ (α i ≡ β i), exactly as PathP-IsProp
+-- one level down) — and a square with prescribed sides in a family of sets is IsProp→PathP in the
+-- family of propositions k ↦ PathP (l. …) c c (PathP-IsProp).
+abbrev PathP-IsSet {ℓ} : (B : 𝕀 → Type ℓ) (gpdB : (i : 𝕀) → IsGroupoid (B i)) (b0 : B 0) (b1 : B 1)
+    → IsSet (PathP (λ i. B i) b0 b1)
+PathP-IsSet B gpdB b0 b1 u v α β = λ l k i.
+    IsProp→PathP {B = λ i. ◌≡◌ {A = ◌≡◌ {A = B i} (u i) (v i)} (λ k. α k i) λ k. β k i}
+      (λ i. gpdB i (u i) (v i) (λ k. α k i) λ k. β k i)
+      (refl {A = ◌≡◌ {A = B 0} b0 b0} {x = refl {A = B 0} {x = b0}})
+      (refl {A = ◌≡◌ {A = B 1} b1 b1} {x = refl {A = B 1} {x = b1}}) i l k
+
+abbrev pub gpd_hub {ℓ ℓ'} :
+    (T : Type ℓ) (hub₃ : (Sp² → T) → T)
+    (spoke₃ : (s : Sp²) (f : Sp² → T) → ◌≡◌ {A = T} (hub₃ f) (f s)) (P : T → Type ℓ') (f : Sp² → T)
+    (fᴰ : (s : Sp²) → P (f s))
+    → P (hub₃ f)
+gpd_hub T hub₃ spoke₃ P f fᴰ = coe 1 0 (i. P (spoke₃ pole f i)) (fᴰ pole)
+
+abbrev pub gpd_spoke {ℓ ℓ'} :
+    (T : Type ℓ) (hub₃ : (Sp² → T) → T)
+    (spoke₃ : (s : Sp²) (f : Sp² → T) → ◌≡◌ {A = T} (hub₃ f) (f s)) (P : T → Type ℓ')
+    (gpdP : (t : T) → IsGroupoid (P t)) (s : Sp²) (f : Sp² → T) (fᴰ : (s : Sp²) → P (f s))
+    → PathP (λ i. P (spoke₃ s f i)) (gpd_hub T hub₃ spoke₃ P f fᴰ) (fᴰ s)
+gpd_spoke T hub₃ spoke₃ P gpdP s f fᴰ =
+    elim s as (λ s. PathP (λ i. P (spoke₃ s f i)) (gpd_hub T hub₃ spoke₃ P f fᴰ) (fᴰ s)) [
+      | pole ↦ c
+      | sph k l ↦
+          IsProp→PathP
+            {B = λ k.
+              PathP
+                (λ l.
+                  PathP (λ i. P (spoke₃ (sph k l) f i)) (gpd_hub T hub₃ spoke₃ P f fᴰ)
+                    (fᴰ (sph k l)))
+                c c}
+            (λ k.
+              PathP-IsProp
+                (λ l.
+                  PathP (λ i. P (spoke₃ (sph k l) f i)) (gpd_hub T hub₃ spoke₃ P f fᴰ)
+                    (fᴰ (sph k l)))
+                (λ l.
+                  PathP-IsSet (λ i. P (spoke₃ (sph k l) f i)) (λ i. gpdP (spoke₃ (sph k l) f i))
+                    (gpd_hub T hub₃ spoke₃ P f fᴰ) (fᴰ (sph k l)))
+                c c)
+            (λ l. c) (λ l. c) k l
     ]
-kjoin L = λ i j a. hcom 0 1 (L a) [
-  | i = 1 ↦ _. L a
-  | j = 1 ↦ _. L a
-  | i = 0 ↦ k. join_u L k j a
-  | j = 0 ↦ k. join_u L k i a
-  | a = 0 ↦ _. L 0
+  where
+    c : PathP (λ i. P (spoke₃ pole f i)) (gpd_hub T hub₃ spoke₃ P f fᴰ) (fᴰ pole)
+    c = λ i. coe 1 i (j. P (spoke₃ pole f j)) (fᴰ pole)
+
+-- … and the RECURSOR into a groupoid B: the hub goes to the image of pole, the spoke to a path
+-- that is refl at pole and, over sph, the cube a groupoid provides (the 2-loop fᴰ ∘ sph is refl² in B).
+abbrev pub grec_hub {ℓ ℓ'} : (T : Type ℓ) {B : Type ℓ'} (f : Sp² → T) (fᴰ : Sp² → B) → B
+grec_hub T f fᴰ = fᴰ pole
+
+abbrev pub grec_spoke {ℓ ℓ'} :
+    (T : Type ℓ) {B : Type ℓ'} (gpdB : IsGroupoid B) (s : Sp²) (f : Sp² → T) (fᴰ : Sp² → B)
+    → ◌≡◌ {A = B} (grec_hub T f fᴰ) (fᴰ s)
+grec_spoke T {B = B} gpdB s f fᴰ = elim s as (λ s. ◌≡◌ {A = B} (grec_hub T f fᴰ) (fᴰ s)) [
+  | pole ↦ refl
+  | sph k l ↦ λ i.
+      sym {A = Ω² B (fᴰ pole)}
+        (gpdB (fᴰ pole) (fᴰ pole) (refl {A = B} {x = fᴰ pole}) (refl {A = B} {x = fᴰ pole})
+          (λ k l. fᴰ (sph k l)) (refl² B (fᴰ pole)))
+        i k l
 ]
-
-abbrev pub meet_ns {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ meet_n L i j
-      | i = 0 ↦ meet L j a
-      | i = 1 ↦ L 0
-      | j = 0 ↦ L 0
-      | j = 1 ↦ rev_f L i a
-    ]
-meet_ns L = λ i j a.
-    hcom 0 a (L 0)
-      [ i = 0 ↦ k. meet L j k | i = 1 ↦ _. L 0 | j = 0 ↦ _. L 0 | j = 1 ↦ k. rev_f L i k ]
-
-abbrev pub meet_nns {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ meet_nn L i j
-      | i = 0 ↦ rev_f L j a
-      | i = 1 ↦ L 0
-      | j = 0 ↦ rev_f L i a
-      | j = 1 ↦ L 0
-    ]
-meet_nns L = λ i j a.
-    hcom 0 a (L 0)
-      [ i = 0 ↦ k. rev_f L j k | i = 1 ↦ _. L 0 | j = 0 ↦ k. rev_f L i k | j = 1 ↦ _. L 0 ]
-
-abbrev pub join_ns {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ join_n L i j
-      | i = 0 ↦ L a
-      | i = 1 ↦ meet L j a
-      | j = 0 ↦ rev_f L i a
-      | j = 1 ↦ L a
-    ]
-join_ns L = λ i j a.
-    hcom 0 a (L 0)
-      [ i = 0 ↦ k. L k | i = 1 ↦ k. meet L j k | j = 0 ↦ k. rev_f L i k | j = 1 ↦ k. L k ]
-
-abbrev pub join_nns {ℓ} : {A : Type ℓ} (L : 𝕀 → A) (i j a : 𝕀)
-    → A [
-      | a = 0 ↦ L 0
-      | a = 1 ↦ join_nn L i j
-      | i = 0 ↦ L a
-      | i = 1 ↦ rev_f L j a
-      | j = 0 ↦ L a
-      | j = 1 ↦ rev_f L i a
-    ]
-join_nns L = λ i j a.
-    hcom 0 a (L 0)
-      [ i = 0 ↦ k. L k | i = 1 ↦ k. rev_f L j k | j = 0 ↦ k. L k | j = 1 ↦ k. rev_f L i k ]
-
--- The same over a LINE OF TYPES A, for a dependent line L (Agda's PathP-typed p at ~ i ∧ j
--- etc.): the type is the filler at the universe (meet_n {A = Type ℓ} A i j), the term a com
--- along that filler's own stage-a filler, with the dependent contractions as tubes.
-abbrev pub rev_pf {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i a : 𝕀)
-    → rev_f {A = Type ℓ} A i a [ a = 0 ↦ L 0 | a = 1 ↦ rev_p A L i | i = 0 ↦ L a | i = 1 ↦ L 0 ]
-rev_pf A L = λ i a. com 0 a (k. rev_f {A = Type ℓ} A i k) (L 0) [ i = 0 ↦ k. L k | i = 1 ↦ _. L 0 ]
-
-abbrev pub MeetNf {ℓ} : (A : 𝕀 → Type ℓ) (i j a : 𝕀)
-    → Type ℓ [
-      | a = 0 ↦ A 0
-      | a = 1 ↦ meet_n {A = Type ℓ} A i j
-      | i = 0 ↦ meet {A = Type ℓ} A j a
-      | i = 1 ↦ A 0
-      | j = 0 ↦ A 0
-      | j = 1 ↦ rev_f {A = Type ℓ} A i a
-    ]
-MeetNf A = λ i j a. hcom 0 a (A 0) [
-  | i = 0 ↦ a. meet {A = Type ℓ} A j a
-  | i = 1 ↦ _. A 0
-  | j = 0 ↦ _. A 0
-  | j = 1 ↦ a. rev_f {A = Type ℓ} A i a
-]
-
-abbrev pub meet_np {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → meet_n {A = Type ℓ} A i j [ i = 0 ↦ L j | i = 1 ↦ L 0 | j = 0 ↦ L 0 | j = 1 ↦ rev_p A L i ]
-meet_np A L = λ i j.
-    com 0 1 (a. MeetNf A i j a) (L 0)
-      [ i = 0 ↦ a. meet_p A L j a | i = 1 ↦ _. L 0 | j = 0 ↦ _. L 0 | j = 1 ↦ a. rev_pf A L i a ]
-
-abbrev pub MeetNnf {ℓ} : (A : 𝕀 → Type ℓ) (i j a : 𝕀)
-    → Type ℓ [
-      | a = 0 ↦ A 0
-      | a = 1 ↦ meet_nn {A = Type ℓ} A i j
-      | i = 0 ↦ rev_f {A = Type ℓ} A j a
-      | i = 1 ↦ A 0
-      | j = 0 ↦ rev_f {A = Type ℓ} A i a
-      | j = 1 ↦ A 0
-    ]
-MeetNnf A = λ i j a. hcom 0 a (A 0) [
-  | i = 0 ↦ a. rev_f {A = Type ℓ} A j a
-  | i = 1 ↦ _. A 0
-  | j = 0 ↦ a. rev_f {A = Type ℓ} A i a
-  | j = 1 ↦ _. A 0
-]
-
-abbrev pub meet_nnp {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → meet_nn {A = Type ℓ} A i j
-        [ i = 0 ↦ rev_p A L j | i = 1 ↦ L 0 | j = 0 ↦ rev_p A L i | j = 1 ↦ L 0 ]
-meet_nnp A L = λ i j.
-    com 0 1 (a. MeetNnf A i j a) (L 0)
-      [ i = 0 ↦ a. rev_pf A L j a | i = 1 ↦ _. L 0 | j = 0 ↦ a. rev_pf A L i a | j = 1 ↦ _. L 0 ]
-
-abbrev pub JoinNf {ℓ} : (A : 𝕀 → Type ℓ) (i j a : 𝕀)
-    → Type ℓ [
-      | a = 0 ↦ A 0
-      | a = 1 ↦ join_n {A = Type ℓ} A i j
-      | i = 0 ↦ A a
-      | i = 1 ↦ meet {A = Type ℓ} A j a
-      | j = 0 ↦ rev_f {A = Type ℓ} A i a
-      | j = 1 ↦ A a
-    ]
-JoinNf A = λ i j a. hcom 0 a (A 0) [
-  | i = 0 ↦ a. A a
-  | i = 1 ↦ a. meet {A = Type ℓ} A j a
-  | j = 0 ↦ a. rev_f {A = Type ℓ} A i a
-  | j = 1 ↦ a. A a
-]
-
-abbrev pub join_np {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → join_n {A = Type ℓ} A i j [ i = 0 ↦ L 1 | i = 1 ↦ L j | j = 0 ↦ rev_p A L i | j = 1 ↦ L 1 ]
-join_np A L = λ i j.
-    com 0 1 (a. JoinNf A i j a) (L 0)
-      [ i = 0 ↦ a. L a | i = 1 ↦ a. meet_p A L j a | j = 0 ↦ a. rev_pf A L i a | j = 1 ↦ a. L a ]
-
-abbrev pub JoinNnf {ℓ} : (A : 𝕀 → Type ℓ) (i j a : 𝕀)
-    → Type ℓ [
-      | a = 0 ↦ A 0
-      | a = 1 ↦ join_nn {A = Type ℓ} A i j
-      | i = 0 ↦ A a
-      | i = 1 ↦ rev_f {A = Type ℓ} A j a
-      | j = 0 ↦ A a
-      | j = 1 ↦ rev_f {A = Type ℓ} A i a
-    ]
-JoinNnf A = λ i j a. hcom 0 a (A 0) [
-  | i = 0 ↦ a. A a
-  | i = 1 ↦ a. rev_f {A = Type ℓ} A j a
-  | j = 0 ↦ a. A a
-  | j = 1 ↦ a. rev_f {A = Type ℓ} A i a
-]
-
-abbrev pub join_nnp {ℓ} : (A : 𝕀 → Type ℓ) (L : (i : 𝕀) → A i) (i j : 𝕀)
-    → join_nn {A = Type ℓ} A i j
-        [ i = 0 ↦ L 1 | i = 1 ↦ rev_p A L j | j = 0 ↦ L 1 | j = 1 ↦ rev_p A L i ]
-join_nnp A L = λ i j.
-    com 0 1 (a. JoinNnf A i j a) (L 0)
-      [ i = 0 ↦ a. L a | i = 1 ↦ a. rev_pf A L j a | j = 0 ↦ a. L a | j = 1 ↦ a. rev_pf A L i a ]

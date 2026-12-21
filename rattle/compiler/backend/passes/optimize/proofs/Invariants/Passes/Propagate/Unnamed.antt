@@ -2,30 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Unnamed {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.mir.specs.Meaning use operand_of
+mod Rename {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Rattle.mir.specs.Meaning use ty_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Propagating.Facts use HasEach, Narrows, other_than
-from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, StepsName, below
-from RattleLanguage.Proofs.Options use All
+from Rattle.mir_optimizer.specs.Copies use AddsAt, AddsTyped, AreLocals, StaysPut, own_terms
+from Rattle.mir_optimizer.specs.Terms use KeepsItems
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped
+from RattleLanguage.Syntax use Ty
 from native.List use length
-from std.List use map
+from std.List use List, map, ◌++◌
+from std.Path use ◌≡◌
 
-abbrev pub passes-propagate-unnamed-name_each : goal.passes-propagate-unnamed-name_each-given {0}
-passes-propagate-unnamed-name_each = record {
-  operands = λ now.
-      Narrows now.args.unnamed.old now.unnamed.old (λ x.
-        All (IsAllowed (other_than x)) (map operand_of now.operands)
-        → All (IsAllowed (other_than x)) (map operand_of now.args.operands))
-      × HasEach (length now.args.unnamed.old) now.operands;
-}
-
-abbrev pub passes-propagate-unnamed-name_in_steps :
-    goal.passes-propagate-unnamed-name_in_steps-given {0}
-passes-propagate-unnamed-name_in_steps = record {
-  steps = λ now.
-      Narrows now.args.unnamed.old now.unnamed.old
-        (λ x. StepsName (other_than x) now.steps → StepsName (other_than x) now.args.steps)
-      × StepsName (below (length now.args.unnamed.old)) now.steps;
+abbrev pub passes-rename-impl-Renaming-a-add_locals :
+    goal.passes-rename-impl-Renaming-a-add_locals-given {0}
+passes-rename-impl-Renaming-a-add_locals = record {
+  loop-tys = λ now. record {
+    learns :
+        (now.local ≡ length now.locals.old)
+        × (now.local + length now.tys ≡ now.args.first + length now.args.tys)
+        × (now.args.first ≤ now.local)
+        × AddsAt now.args.self.old now.self.old now.args.locals.old now.locals.old λ w.
+          (rest : List Ty)
+          → AreLocals w now.local (map ty_of now.tys ++ rest)
+          → AreLocals w now.args.first (map ty_of now.args.tys ++ rest);
+    rest : StaysPut now.args.self.old now.self.old;
+    items : KeepsItems now.args.self.old.terms now.self.old.terms;
+    left : AreTyped (own_terms now.args.self.old) now.tys;
+    typed : AddsTyped now.args.self.old now.self.old now.args.locals.old now.locals.old;
+  };
 }

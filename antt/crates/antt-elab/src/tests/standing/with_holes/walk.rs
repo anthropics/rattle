@@ -1,354 +1,546 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Random walks that dig and fill holes.
+//! A module that its plug-in builds states what its author wrote as stretches ([`Stretch`]): antt lays them out in a buffer of
+//! its own, reads them at the author's columns, and reports in the plug-in's terms.
 
-use super::*;
+use crate::build::{Lhs, Node};
+use crate::fmt::FmtScope;
+use crate::names::NameTable;
+use crate::plugin::{
+    Bracket, BuiltImport, BuiltModule, BuiltUse, Filling, Plugin, PluginModule, Plugins, Refusal,
+    Scope, StatedAt, Stretch, WithPlugins,
+};
+use crate::session::entry::GuestScope;
+use crate::session::{
+    Cache, CheckOptions, Child, LibraryChecked, MemoryModules, ModuleOrigin, Placed, Status,
+    check_modules,
+};
+use crate::span::{Handle, Span};
+use std::sync::Arc;
 
-/// A module of the walk: its name, the lines that stand before its declarations, and its declarations, each with its name, its type and its body.
-type WalkedModule = (
-    &'static str,
-    &'static str,
-    &'static [(&'static str, &'static str, &'static str)],
-);
+const BY: &str = "this test";
 
-/// The modules of the walk: each with the lines that stand before its declarations, and its declarations, each with its type and its body as they are when all is well. There are proofs that read
-/// bodies, a path alone, a `pub use`, a data type, an axiom and what rests on it, a declaration that rests on two others, and a parent that passes on the names of one of its children.
-const WALKED: [WalkedModule; 15] = [
-    // (`instance la` declares an instance named `la`: [`walked_text`]. It is dug and filled like any definition, and `m1` finds it by instance search.)
-    (
-        "l.La",
-        "from l.Ba use N, zero, suc\n\npub record Cl : Type 0 where\n  pub v : N\n\nabbrev pub get : ⦃c : Cl⦄ → N\nget ⦃c⦄ = c.v\n",
-        &[("instance la", "Cl", "record { v = zero }")],
-    ),
-    (
-        "l.Ma",
-        "from l.Ba use N, zero\nfrom l.La use get, la\n",
-        &[("m1", "N", "get"), ("m2", "Id N m1 zero", "refl")],
-    ),
-    (
-        "l.Ba",
-        "pub data N : Type 0 where\n  zero : N\n  suc : N → N\n\nabbrev pub pick : N → N → N\npick a b = a\n",
-        &[("b1", "N", "zero"), ("b2", "N", "suc b1")],
-    ),
-    (
-        "l.Aa",
-        "from l.Ba use N, zero, suc, b1, b2\n",
-        &[("a1", "N", "b1"), ("a2", "N", "suc b2")],
-    ),
-    (
-        "l.Ca",
-        "from l.Aa use a1, a2\nfrom l.Ba use N, zero, suc\n",
-        &[
-            ("c1", "N", "a1"),
-            ("c2", "N", "suc zero"),
-            ("c3", "Id N a1 zero", "refl"),
-        ],
-    ),
-    (
-        "l.Da",
-        "from l.Ba use N, zero, suc, b2\nfrom l.Ca use c1\n",
-        &[("d1", "N", "c1"), ("d2", "N", "b2")],
-    ),
-    // (its data type is written by the walk: [`walked_text`])
-    (
-        "l.Ea",
-        "from l.Ba use N, zero, suc\n",
-        &[("e1", "N", "l.Aa.a2"), ("e2", "N", "zero")],
-    ),
-    (
-        "l.Fa",
-        "pub from l.Aa use a1, a2\nfrom l.Ba use N, zero, suc\n",
-        &[("f1", "N", "a1"), ("f2", "N", "suc zero")],
-    ),
-    (
-        "l.Ga",
-        "from l.Fa use a2, f1\nfrom l.Ba use N, zero, suc\nfrom l.Ea use T, t\n",
-        &[
-            ("g1", "N", "a2"),
-            ("g2", "N", "f1"),
-            ("g3", "Id N a2 (suc (suc zero))", "refl"),
-            ("g4", "T", "t zero"),
-        ],
-    ),
-    (
-        "l.Ha",
-        "from l.Da use d1, d2\nfrom l.Ga use g1\nfrom l.Ba use N, zero, suc, pick\nfrom l.Ia use i2\n",
-        &[
-            ("h1", "N", "d1"),
-            ("h2", "N", "g1"),
-            ("h3", "N", "i2"),
-            ("h4", "N", "pick d1 i2"),
-        ],
-    ),
-    (
-        "l.Ia",
-        "from l.Ba use N, zero, suc\n\naxiom pub ax : N\n",
-        &[("i1", "N", "zero"), ("i2", "N", "ax")],
-    ),
-    // (its lines are written by the walk)
-    ("l.Pa", "", &[]),
-    (
-        "l.Pa.One",
-        "from l.Ba use N, zero, suc\n",
-        &[("a", "N", "zero")],
-    ),
-    (
-        "l.Pa.Two",
-        "from l.Ba use N, zero, suc\n",
-        &[("a", "N", "suc zero")],
-    ),
-    (
-        "l.Ka",
-        "from l.Ba use N, zero, suc\n",
-        &[("k1", "N", "l.Pa.a")],
-    ),
-];
+/// A type, written in an author's first column.
+const TYPE: &str = "(Type 0 → Type 0 → Type 0) → Type 0 → Type 0";
+/// A term whose second line goes by layout. It stood eight columns in, so the first statement of its `do` block stood in column 21, and
+/// there its second statement stands too.
+const LAID: &str = "λ ◌>>◌ t. do t\n                     t";
+/// A term that does not have the type.
+const WRONG: &str = "Type  2";
 
-/// The bodies that a declaration of the walk can have in place of its own: a hole, a hole with a name, a probe, a body that is refused, and two other values.
-const BODIES: [&str; 6] = ["?", "?h", "{! zero !}", "N", "suc zero", "suc (suc zero)"];
-
-/// The lines that the parent of the walk can have.
-const PARENTS: [&str; 3] = [
-    "pub mod One\npub mod Two\npub from l.Pa.One use *\n",
-    "pub mod One\npub mod Two\npub from l.Pa.Two use *\n",
-    "pub mod One\nmod Two\npub from l.Pa.One use *\n",
-];
-
-/// Where a walk stands.
-struct Walked {
-    /// by module and declaration: 0, its own body; else one of [`BODIES`], counted from 1
-    body: Vec<Vec<usize>>,
-    /// by module and declaration: its type is a hole
-    open_type: Vec<Vec<bool>>,
-    /// by module: how often its comment has changed
-    comment: Vec<usize>,
-    /// the argument of the data type's constructor is a hole
-    open_data: bool,
-    /// which of [`PARENTS`]
-    parent: usize,
+/// `S.M` declares `x : ⟨stretch 0⟩`, `x = ⟨stretch 1⟩` and `y : ⟨stretch 0⟩`, `y = ⟨stretch 2⟩`, the names at tickets.
+struct Stretches {
+    /// the column that it states for the second stretch
+    column: u32,
+    /// an import that it states
+    import: Option<&'static str>,
+    /// where it says that the import stands, if an author wrote it: a stretch's number, and bytes of that stretch
+    import_written: Option<(usize, std::ops::Range<u32>)>,
+    /// `y` is left out, so that all of the module is admitted
+    right: bool,
+    /// what it states last, and builds nothing of, is two stretches and not one. The buffer is the same.
+    split: bool,
+    /// a `use` line that it states
+    uses: Option<&'static str>,
+    /// the column that it states for the third stretch, and the handle
+    third: (u32, u32),
 }
 
-/// The text of the `k`th module of the walk.
-fn walked_text(at: &Walked, k: usize) -> String {
-    let (name, head, decls) = WALKED[k];
-    let mut text = head.to_string();
-    match name {
-        "l.Ea" => {
-            let argument = if at.open_data { "?" } else { "N" };
-            text += &format!("\npub data T : Type 0 where\n  t : {argument} → T\n");
+impl Default for Stretches {
+    fn default() -> Stretches {
+        Stretches {
+            column: 8,
+            import: None,
+            import_written: None,
+            right: false,
+            split: false,
+            uses: None,
+            third: (3, 72),
         }
-        "l.Pa" => text += PARENTS[at.parent],
-        _ => {}
     }
-    text += "\n";
-    if at.comment[k] > 0 {
-        text += &format!("-- edit {}\n", at.comment[k]);
+}
+
+impl Plugin for Stretches {
+    fn root(&self) -> &str {
+        "S"
     }
-    for (d, &(name, ty, body)) in decls.iter().enumerate() {
-        let ty = if at.open_type[k][d] { "?" } else { ty };
-        let body = match at.body[k][d] {
-            0 => body,
-            other => BODIES[other - 1],
+    fn describe(&self) -> String {
+        BY.into()
+    }
+    fn children(&self, name: &str) -> Option<Vec<Child>> {
+        let m = Child {
+            name: "M".to_string(),
+            public: true,
         };
-        let (mark, name) =
-            (name.strip_prefix("instance ")).map_or(("", name), |name| ("instance ", name));
-        text += &format!("{mark}abbrev pub {name} : {ty}\n{name} = {body}\n\n");
+        Some(if name == "S" { vec![m] } else { Vec::new() })
     }
-    text
-}
-
-/// A WALK OF EDITS AND RUNS, made by a fixed rule. Each step digs a hole (in a body, with a name, as a probe, in a type, in a data type), fills one, fills all,
-/// breaks a body, gives it another value, changes a comment or the parent's `mod` lines, or does nothing. Then it checks all the modules or some of them, in some order, under the flag or
-/// without it, now and then for a caller that wants the session; mostly twice, with nothing edited between. Now and then one of the records is taken away, or both, or a checked file.
-/// [`World::run_under`] holds every run to the road without the records and to a fresh run, row by row, goals and all. The test itself sees to it that the walk has runs under the flag in which a module
-/// that states a hole or rests on one stands, runs in which some roots stand and some are visited, and runs in which a hole is told.
-#[test]
-fn a_walk_that_digs_and_fills_holes_says_what_a_fresh_run_says() {
-    for layout in LAYOUTS {
-        let met = walk_over_holes(818, 70, layout);
-        assert!(
-            met.iter().all(|&runs| runs >= 8),
-            "{layout:?}: runs under the flag in which a module stood over a hole, in which some stood and some did not, in which a hole was told: {met:?}"
-        );
-    }
-}
-
-/// The same walk from sixteen other starts, each of two hundred steps, in both layouts.
-#[test]
-#[ignore = "it takes minutes of processor time: run it after a change to crates/antt-elab/src/session/standing.rs, crates/antt-elab/src/judged.rs or crates/antt-elab/src/incr/reuse.rs"]
-fn longer_walks_that_dig_and_fill_holes_say_what_a_fresh_run_says() {
-    let starts: Vec<(u64, Layout)> = (1..=16)
-        .flat_map(|start| LAYOUTS.map(|layout| (start, layout)))
-        .collect();
-    // (eight at a time)
-    for some in starts.chunks(8) {
-        std::thread::scope(|scope| {
-            let walks: Vec<_> = (some.iter())
-                .map(|&(start, layout)| scope.spawn(move || walk_over_holes(start, 200, layout)))
-                .collect();
-            for walk in walks {
-                if let Err(panic) = walk.join() {
-                    std::panic::resume_unwind(panic);
-                }
-            }
-        });
-    }
-}
-
-/// The walk of `steps` steps that begins at `start`. It gives the number of runs under the flag in which a module that states a hole or rests on one stood, of those in which some modules stood and some did
-/// not, and of those in which a hole was told.
-fn walk_over_holes(start: u64, steps: usize, layout: Layout) -> [usize; 3] {
-    fn wanted_with_holes(opts: CheckOptions) -> CheckOptions {
-        session_wanted(allow_holes(opts))
-    }
-    let mut at = Walked {
-        body: WALKED
+    fn module(&self, name: &str) -> Result<PluginModule, String> {
+        let laid = Stretch {
+            bytes: LAID.into(),
+            column: self.column,
+            handle: Handle(71),
+        };
+        let wrong = Stretch {
+            bytes: WRONG.into(),
+            column: self.third.0,
+            handle: Handle(self.third.1),
+        };
+        let last: &[&str] = if self.split { &["a", "b"] } else { &["a\nb"] };
+        let last = last
             .iter()
-            .map(|(.., decls)| vec![0; decls.len()])
-            .collect(),
-        open_type: WALKED
-            .iter()
-            .map(|(.., decls)| vec![false; decls.len()])
-            .collect(),
-        comment: vec![0; WALKED.len()],
-        open_data: false,
-        parent: 0,
-    };
-    let every = WALKED.map(|(name, ..)| name);
-    let laid: Vec<String> = (0..WALKED.len()).map(|k| walked_text(&at, k)).collect();
-    let laid: Vec<(&str, &str)> = every.iter().zip(&laid).map(|(n, t)| (*n, &t[..])).collect();
-    let mut w = world(&format!("walk-{start}"), layout, &laid);
-    // (a generator of the plainest kind: the same walk in every run of the test)
-    let mut state = start;
-    let mut next = |below: usize| {
-        state = state
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        (state >> 33) as usize % below
-    };
-    /// Says where a walk was when a comparison failed.
-    struct At(
-        u64,
-        Layout,
-        std::cell::Cell<usize>,
-        std::cell::RefCell<String>,
-    );
-    impl Drop for At {
-        fn drop(&mut self) {
-            if std::thread::panicking() {
-                eprintln!(
-                    "the walk over holes that begins at {}, {:?}, stopped at step {}: {}",
-                    self.0,
-                    self.1,
-                    self.2.get(),
-                    self.3.borrow()
-                );
-            }
+            .map(|bytes| Stretch::at_the_margin(*bytes, Handle(73)));
+        let built = BuiltModule {
+            stretches: [Stretch::at_the_margin(TYPE, Handle(70)), laid, wrong]
+                .into_iter()
+                .chain(last)
+                .collect(),
+            imports: (self.import.iter())
+                .map(|module| BuiltImport {
+                    module: module.to_string(),
+                    at: match self.import_written.clone() {
+                        Some((stretch, bytes)) => StatedAt::Written { stretch, bytes },
+                        None => Handle(60).into(),
+                    },
+                })
+                .collect(),
+            uses: (self.uses.iter())
+                .map(|path| BuiltUse {
+                    applied: Default::default(),
+                    path: path.to_string(),
+                    rename: None,
+                    public: false,
+                    unfoldable: false,
+                    at: Handle(61).into(),
+                    form: None,
+                })
+                .collect(),
+            ..BuiltModule::default()
+        };
+        match name {
+            "S.M" => Ok(PluginModule {
+                built: Some(built),
+                syntax: Vec::new(),
+                identity: String::new(),
+                keeps_its_imports: false,
+            }),
+            _ => Err(format!("no module `{name}`")),
         }
     }
-    let place = At(start, layout, Default::default(), Default::default());
-    let declared: Vec<(usize, usize)> = (WALKED.iter().enumerate())
-        .flat_map(|(k, (.., decls))| (0..decls.len()).map(move |d| (k, d)))
-        .collect();
-    let mut met = [0; 3];
-    for step in 0..steps {
-        let mut what = String::from("no edit");
-        if next(10) == 0 {
-            for (k, d) in &declared {
-                (at.body[*k][*d], at.open_type[*k][*d]) = (0, false);
-            }
-            at.open_data = false;
-            what = "all is mended".into();
+    fn build(&self, at: &Bracket<'_>, _: &mut Scope<'_, '_, '_>) -> Result<Node, Refusal> {
+        Err(Refusal::new(at.body, "it exports no syntax"))
+    }
+    fn format(&self, at: &Bracket<'_>, _: &mut FmtScope<'_>) -> Result<String, Refusal> {
+        Ok(at.text().into())
+    }
+    /// What it built lies in a file that is named after its handle.
+    fn place(
+        &self,
+        _: &str,
+        _: Option<&std::path::Path>,
+        at: &Placed,
+    ) -> Option<(std::path::PathBuf, Span)> {
+        match at {
+            Placed::Host(handle) => Some((
+                format!("/no/such/folder/{}.foreign", handle.0).into(),
+                Span::new(0, 1),
+            )),
+            _ => None,
         }
-        match next(100) {
-            0..=44 => {
-                let (k, d) = declared[next(declared.len())];
-                let amiss = at.body[k][d] != 0 || at.open_type[k][d];
-                if amiss && next(10) < 7 {
-                    (at.body[k][d], at.open_type[k][d]) = (0, false);
-                    what = format!("{}.{} is mended", every[k], WALKED[k].2[d].0);
-                } else {
-                    // (a plain hole half of the time; 0: the type)
-                    let to = [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 5, 5, 6, 3, 4, 0][next(16)];
-                    match to {
-                        0 => at.open_type[k][d] = true,
-                        body => at.body[k][d] = body,
-                    }
-                    what = format!("{}.{} gets {to}", every[k], WALKED[k].2[d].0);
-                }
-            }
-            45..=54 => {
-                let k = next(WALKED.len());
-                at.comment[k] += 1;
-                what = format!("a comment in {}", every[k]);
-            }
-            55..=59 => {
-                at.open_data = !at.open_data;
-                what = "the data type".into();
-            }
-            60..=65 => {
-                at.parent = next(PARENTS.len());
-                what = format!("the parent's lines {}", at.parent);
-            }
-            _ => {}
-        }
-        for (k, name) in every.iter().enumerate() {
-            w.set(name, &walked_text(&at, k));
-        }
-        // now and then a record goes, or both; or a checked file, on both roads
-        let gone = next(12);
-        if gone == 0 || gone == 2 {
-            let _ = std::fs::remove_file(w.record());
-        }
-        if gone == 1 || gone == 2 {
-            let _ = std::fs::remove_file(w.record_of_the_flag());
-        }
-        if next(15) == 0 {
-            let (name, of_the_flag) = (every[next(every.len())], next(2) == 0);
-            for road in [WITH, WITHOUT] {
-                let cache = if of_the_flag {
-                    w.cache_of_the_flag(road)
-                } else {
-                    w.cache(road)
-                };
-                let _ = std::fs::remove_file(cache.path_of(name));
-            }
-            what += &format!(
-                "; the checked file of {name} goes (of the flag's directory: {of_the_flag})"
-            );
-        }
-        // two steps in three are over all the modules; the third over those that a mask picks, from some place on, round
-        let (mask, from) = (
-            next(1 << every.len()) | 1 << next(every.len()),
-            next(every.len()),
+    }
+    fn fill<'t>(
+        &self,
+        _: &str,
+        mut m: Filling<'_, 't>,
+        mut names: NameTable<'_, 't>,
+    ) -> Result<(), Refusal> {
+        assert_eq!(
+            [m.written(0), m.written(1), m.written(2)],
+            [TYPE, LAID, WRONG]
         );
-        let roots: Vec<&str> = (0..every.len())
-            .map(|k| (k + from) % every.len())
-            .filter(|k| step % 3 != 2 || mask & (1 << k) != 0)
-            .map(|k| every[k])
+        for (name, body, handle) in [("x", 1, 80), ("y", 2, 81)] {
+            if self.right && name == "y" {
+                continue;
+            }
+            let at = names.place(Handle(handle));
+            let mut g = m.builder().group(&[], &[]);
+            let scope = GuestScope::default();
+            let ty = m.term(&mut names, &mut g, m.stretch(0), &scope)?;
+            let body = m.term(&mut names, &mut g, m.stretch(body), &scope)?;
+            g.clause(Lhs::Alias, body, Vec::new(), at);
+            let name = names.given(&super::nm(name), BY, at)?;
+            m.submit(&names, &g.function(name, ty).expect("closes"));
+        }
+        Ok(())
+    }
+}
+
+fn checked(
+    plugin: Stretches,
+    stack: antt_terms::StackBudget,
+    cache: Option<std::path::PathBuf>,
+) -> LibraryChecked {
+    let plugins = Plugins::new(vec![Arc::new(plugin)]).expect("one");
+    let inner = Box::new(MemoryModules(Default::default()));
+    let mut resolve = WithPlugins::new(inner, plugins).expect("each root is a library");
+    let opts = CheckOptions {
+        cache: cache.map(|dir| Cache { dir, threads: 0 }),
+        ..CheckOptions::on(stack)
+    };
+    check_modules(&["S.M".to_string()], &mut resolve, opts).expect("it opens")
+}
+
+/// Each stretch is read at the column that its author wrote it at, and what is refused in one is reported as bytes of that stretch, under the
+/// plug-in's handle for it.
+#[test]
+fn a_stretch_is_read_at_its_authors_column_and_reported_by_its_handle() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches::default();
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        assert!(m.stopped.is_none(), "{:?}", m.stopped);
+        let statuses: Vec<_> = m
+            .decls
+            .iter()
+            .map(|d| (d.name.as_str(), d.status))
             .collect();
-        let under: Under = match (next(10) < 7, next(12) == 0) {
-            (true, false) => allow_holes,
-            (true, true) => wanted_with_holes,
-            (false, false) => plainly,
-            (false, true) => session_wanted,
+        assert_eq!(
+            statuses,
+            [("x", Status::Admitted), ("y", Status::Rejected)],
+            "{:?}",
+            m.decls
+        );
+        assert_eq!(m.path, None);
+        // what the plug-in built, by its handle
+        assert_eq!(m.placed(m.decls[0].span), Placed::Host(Handle(80)));
+        // what the author wrote, by the stretch's handle and the stretch's own bytes
+        let error = &m.decls[1].errors[0];
+        let whole = Placed::Written {
+            stretch: Handle(72),
+            bytes: 0..WRONG.len() as u32,
         };
-        place.2.set(step);
-        // (three times in four it is run again, with nothing edited)
-        for run in 0..1 + usize::from(next(4) != 0) {
-            *place.3.borrow_mut() = format!(
-                "{what}; record gone: {gone}; under the flag: {}; run {run}; roots {roots:?}",
-                w.allows_holes(under)
+        assert_eq!(m.placed(error.span), whole, "{error:?}");
+        // lines are counted from the stretch's first, and columns are the author's
+        let lines = crate::span::LineMap::new(&m.src);
+        let first = lines.line_col(&m.src, 0);
+        let said = crate::report::place_json("S.M", m, &lines, error.span);
+        assert_eq!(said["handle"], 72);
+        assert_eq!(said["bytes"], serde_json::json!([0, WRONG.len()]));
+        assert_eq!(said["start"], serde_json::json!([first.0, first.1 + 3]));
+        assert_eq!(
+            said["end"],
+            serde_json::json!([first.0, first.1 + 3 + WRONG.len()])
+        );
+    });
+}
+
+/// At another column the same bytes are another text: the second line no longer stands under the block's first statement.
+#[test]
+fn the_column_that_is_stated_counts() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches {
+            column: 20,
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        // (refused as it is read, or as it is checked)
+        let error = (m.stopped.as_ref()).or_else(|| m.decls[0].errors.first());
+        let error = error.expect("it is no term of the type any more");
+        let Placed::Written { stretch, .. } = m.placed(error.span) else {
+            panic!("{error:?}")
+        };
+        assert_eq!(stretch, Handle(71), "{error:?}");
+    });
+}
+
+/// A stated import that is refused is reported at the handle that was stated with it, though the plug-in was never handed a table.
+#[test]
+fn a_stated_line_is_reported_at_its_handle() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches {
+            import: Some("S.Nowhere"),
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        let stopped = m.stopped.as_ref().expect("the import is refused");
+        assert_eq!(
+            m.placed(stopped.span),
+            Placed::Host(Handle(60)),
+            "{stopped:?}"
+        );
+    });
+}
+
+/// A stated import that an author wrote is reported as bytes of the stretch in which it was stated to stand, under that stretch's handle.
+#[test]
+fn a_stated_line_that_an_author_wrote_is_reported_in_its_stretch() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches {
+            import: Some("S.Nowhere"),
+            import_written: Some((2, 1..3)),
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        let stopped = m.stopped.as_ref().expect("the import is refused");
+        let there = Placed::Written {
+            stretch: Handle(72),
+            bytes: 1..3,
+        };
+        assert_eq!(m.placed(stopped.span), there, "{stopped:?}");
+        // Beside it a line that nobody wrote: that one has the table's first ticket, and is reported at its handle.
+        let plugin = Stretches {
+            import: Some("Prim.Axiom"),
+            import_written: Some((2, 1..3)),
+            uses: Some("Prim.no-such-name"),
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        let stopped = m.stopped.as_ref().expect("the `use` line is refused");
+        assert_eq!(
+            m.placed(stopped.span),
+            Placed::Host(Handle(61)),
+            "{stopped:?}"
+        );
+        assert_eq!(stopped.span, Span::ticket(0).expect("a ticket"));
+    });
+}
+
+/// A line that is stated at bytes which no stretch has is the plug-in's bug, and the module cannot be had: a stretch that is not there; bytes past a stretch's end; a range
+/// that ends before it begins; numbers that run over; a range that begins inside a character.
+#[test]
+fn a_stated_line_at_bytes_that_no_stretch_has_is_refused() {
+    antt_terms::with_large_stack(|stack| {
+        #[expect(
+            clippy::reversed_empty_ranges,
+            reason = "what a plug-in's bug may hand over"
+        )]
+        for written in [
+            (9, 0..1),
+            (2, 0..WRONG.len() as u32 + 1),
+            (2, 3..1),
+            (2, 0..u32::MAX),
+            // (inside the `→` of the first stretch)
+            (
+                0,
+                TYPE.find('→').expect("an arrow") as u32 + 1..TYPE.len() as u32,
+            ),
+        ] {
+            let plugin = Stretches {
+                import: Some("S.Nowhere"),
+                import_written: Some(written),
+                ..Default::default()
+            };
+            let c = checked(plugin, stack, None);
+            let said = format!(
+                "{:?}",
+                c.modules.iter().map(|m| &m.stopped).collect::<Vec<_>>()
             );
-            let c = w.run_under(&roots, under);
-            if w.allows_holes(under) {
-                let standing = c.modules.iter().filter(|m| stands(how(m)));
-                met[0] += usize::from(standing.clone().any(rests_on_a_hole));
-                met[1] += usize::from((1..c.modules.len()).contains(&standing.count()));
-                met[2] += usize::from(c.modules.iter().any(rests_on_a_hole));
-            }
+            assert!(
+                said.contains("states a line at bytes that none of its stretches has"),
+                "{said}"
+            );
         }
-    }
-    met
+    });
+}
+
+/// A module that is loaded from its checked file says its places as it did when it was filled. And the file does not outlive a change in where
+/// a stretch ends, though the buffer is the same.
+#[test]
+fn a_loaded_module_says_its_places_alike_and_where_a_stretch_ends_is_hashed() {
+    antt_terms::with_large_stack(|stack| {
+        let dir = std::env::temp_dir().join(format!("antt-stretches-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let run = |split| {
+            let plugin = Stretches {
+                right: true,
+                split,
+                ..Default::default()
+            };
+            checked(plugin, stack, Some(dir.clone()))
+        };
+        let (filled, loaded, other) = (run(false), run(false), run(true));
+        let [filled, loaded, other] =
+            [&filled, &loaded, &other].map(|c| c.module("S.M").expect("there"));
+        assert!(filled.accepted(), "{:?}", filled.decls);
+        let from_its_file =
+            [filled, loaded, other].map(|m| matches!(m.origin, ModuleOrigin::Artifact { .. }));
+        assert_eq!(from_its_file, [false, true, false]);
+        assert_eq!(filled.src, other.src);
+        assert_eq!(filled.handles, loaded.handles);
+        let second = Span::new(TYPE.len() + 1 + 8, TYPE.len() + 1 + 8 + 3);
+        let written = Placed::Written {
+            stretch: Handle(71),
+            bytes: 0..3,
+        };
+        assert_eq!(
+            [filled.placed(second), loaded.placed(second)],
+            [written.clone(), written]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+/// How the buffer is laid, and what a range of it is a place of.
+#[test]
+fn the_buffer_and_its_places() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches::default();
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        assert_eq!(*m.src, format!("{TYPE}\n        {LAID}\n   {WRONG}\na\nb"));
+        let written = |stretch: u32, bytes| Placed::Written {
+            stretch: Handle(stretch),
+            bytes,
+        };
+        let second = TYPE.len() + 1 + 8;
+        // the first stretch begins the buffer; its end is its own
+        assert_eq!(m.placed(Span::new(0, 4)), written(70, 0..4));
+        let end = TYPE.len() as u32;
+        assert_eq!(m.placed(Span::at(TYPE.len())), written(70, end..end));
+        // antt's own filling between two stretches is nobody's
+        assert_eq!(
+            m.placed(Span::new(TYPE.len() + 2, TYPE.len() + 3)),
+            Placed::Nowhere
+        );
+        assert_eq!(m.placed(Span::new(second, second + 3)), written(71, 0..3));
+        // what runs on past its stretch's end is cut there
+        let past = Span::new(second + 1, m.src.len());
+        assert_eq!(m.placed(Span::at(m.src.len())), written(73, 3..3));
+        assert_eq!(m.placed(past), written(71, 1..LAID.len() as u32));
+        assert_eq!(m.placed(Span::default()), Placed::Nowhere);
+    });
+}
+
+/// So is a stated `use` line. The tickets of the stated lines come first, the imports' before the `use` lines', and the plug-in's own follow.
+#[test]
+fn a_stated_use_line_is_reported_at_its_handle_and_the_stated_lines_tickets_come_first() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches {
+            uses: Some("Prim.no-such-name"),
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        let stopped = m.stopped.as_ref().expect("the line is refused");
+        assert_eq!(
+            m.placed(stopped.span),
+            Placed::Host(Handle(61)),
+            "{stopped:?}"
+        );
+        let plugin = Stretches {
+            import: Some("Prim.Axiom"),
+            uses: Some("Prim.Axiom"),
+            right: true,
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let m = c.module("S.M").expect("there");
+        assert!(m.accepted(), "{:?} {:?}", m.stopped, m.decls);
+        assert_eq!(m.handles, [60, 61, 80].map(Handle));
+    });
+}
+
+/// What moves a built module's hash, so that its checked file is not taken: a stretch's column. What does not: a handle.
+#[test]
+fn a_column_moves_the_hash_and_a_handle_does_not() {
+    antt_terms::with_large_stack(|stack| {
+        let dir = std::env::temp_dir().join(format!("antt-stretches-hash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let loaded = |third| {
+            let plugin = Stretches {
+                right: true,
+                third,
+                ..Default::default()
+            };
+            let c = checked(plugin, stack, Some(dir.clone()));
+            let m = c.module("S.M").expect("there");
+            assert!(m.accepted(), "{:?}", m.decls);
+            matches!(m.origin, ModuleOrigin::Artifact { .. })
+        };
+        assert_eq!(
+            [(3, 72), (3, 72), (3, 99), (4, 99), (4, 99)].map(loaded),
+            [false, true, true, false, true]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+/// [`crate::report::place_json`] of each kind of place.
+#[test]
+fn a_place_as_json() {
+    antt_terms::with_large_stack(|stack| {
+        let c = checked(Stretches::default(), stack, None);
+        let m = c.module("S.M").expect("there");
+        let lines = crate::span::LineMap::new(&m.src);
+        let (line, column) = lines.line_col(&m.src, 0);
+        let json = |at| crate::report::place_json("S.M", m, &lines, at);
+        // what the plug-in built
+        let built = serde_json::json!({"file": "S.M", "handle": 80});
+        assert_eq!(json(m.decls[0].span), built);
+        // nowhere, and antt's own filling between two stretches
+        let nowhere = serde_json::json!({"file": "S.M"});
+        assert_eq!(json(Span::default()), nowhere);
+        assert_eq!(json(Span::at(TYPE.len() + 2)), nowhere);
+        // the last `t` of the second stretch, on the stretch's second line, in the author's column 21
+        let second = TYPE.len() + 1 + 8;
+        let t = Span::new(second + LAID.len() - 1, second + LAID.len());
+        let said = json(t);
+        assert_eq!(said["handle"], 71);
+        assert_eq!(said["start"], serde_json::json!([line + 1, column + 21]));
+        assert_eq!(
+            said["bytes"],
+            serde_json::json!([LAID.len() - 1, LAID.len()])
+        );
+        // a range that runs on into the next stretch is cut at its own stretch's end
+        let on = json(Span::new(t.start as usize, m.src.len()));
+        assert_eq!((&on["bytes"], &on["end"]), (&said["bytes"], &said["end"]));
+    });
+}
+
+/// What comes to 2 GiB when it is laid out is refused, and is no panic.
+#[test]
+fn stretches_that_are_too_long_for_spans_are_refused() {
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches {
+            third: (u32::MAX, 72),
+            ..Default::default()
+        };
+        let c = checked(plugin, stack, None);
+        let said = format!(
+            "{:?}",
+            c.modules.iter().map(|m| &m.stopped).collect::<Vec<_>>()
+        );
+        assert!(said.contains("comes to 2 GiB or more"), "{said}");
+    });
+}
+
+/// An editor is led from a use of a name that the plug-in generated to where the plug-in says, which it is asked by its own handle.
+#[test]
+fn an_editor_is_led_by_a_handle() {
+    use antt_ide::{DefSite, FrontEnd};
+    const SRC: &str =
+        "from S.M use x\n\nabbrev z : (Type 0 → Type 0 → Type 0) → Type 0 → Type 0\nz = x\n";
+    antt_terms::with_large_stack(|stack| {
+        let plugin = Stretches {
+            right: true,
+            ..Default::default()
+        };
+        let plugins = Plugins::new(vec![Arc::new(plugin)]).expect("one");
+        let surface = crate::ide::Surface::on_stack(stack).with_resolver(Box::new(move |_, _| {
+            let inner = Box::new(MemoryModules(Default::default()));
+            let resolve = WithPlugins::new(inner, plugins.clone()).expect("each root is a library");
+            Ok((crate::session::TEXT_MODULE.to_string(), Box::new(resolve)))
+        }));
+        let a = surface.analyze("made/up/Z.antt", SRC);
+        assert_eq!(a.diagnostics(), []);
+        let led = DefSite::OtherFile {
+            path: "/no/such/folder/80.foreign".to_string(),
+            span: Span::new(0, 1).into(),
+        };
+        assert_eq!(a.definition(SRC.rfind('x').expect("written") as u32), [led]);
+    });
 }

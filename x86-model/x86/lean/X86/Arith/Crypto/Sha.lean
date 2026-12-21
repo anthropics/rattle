@@ -2,92 +2,66 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.Crypto.Words
-public import X86.Arith.Lanes
+public import X86.Arith.Crypto.Polynomial
 public import X86.Syntax.Simd
 
-/-! SHA-1, SHA-256 and SHA-512, FIPS 180-4. -/
+/-! The SM3 hash, GB/T 32905-2016, and the SM4 cipher, GB/T 32907-2016. The first message word of
+a register is in the lowest lane. -/
 
 @[expose] public section
 namespace X86.Insn
 
-variable {w : Nat}
+def Sm3.p0 (x : Bits 32) : Bits 32 := xorLeftRotations [0, 9, 17] x
 
-/-! SHA-1. The first word of a register is in the highest lane. -/
+def Sm3.p1 (x : Bits 32) : Bits 32 := xorLeftRotations [0, 15, 23] x
 
-def Sha1Stage.mix (x y z : Bits 32) : Sha1Stage → Bits 32
-  | .first => selectBits x y z
-  | .third => majority x y z
-  | .second | .fourth => x ^^^ y ^^^ z
+/-- Round `j` takes message words `j` and `j + 4`. -/
+def Sm3.round (j : Nat) (s : HashState 32) (word later : Bits 32) : HashState 32 :=
+  let early := j <ᵇ 16
+  let constant := if early then 0x79CC4519#32 else 0x7A879D8A#32
+  let ff := if early then s.a ^^^ s.b ^^^ s.c else majority s.a s.b s.c
+  let gg := if early then s.e ^^^ s.f ^^^ s.g else selectBits s.e s.f s.g
+  let turned := rotateLeft 12 s.a
+  let ss1 := rotateLeft 7 (turned + s.e + rotateLeft j constant)
+  let ss2 := ss1 ^^^ turned
+  { a := ff + s.d + ss2 + (word ^^^ later), b := s.a, c := rotateLeft 9 s.b, d := s.c
+    e := Sm3.p0 (gg + s.h + ss1 + word), f := s.e, g := rotateLeft 19 s.f, h := s.g }
 
-def Sha1Stage.constant : Sha1Stage → Bits 32
-  | .first => 0x5A827999#32
-  | .second => 0x6ED9EBA1#32
-  | .third => 0x8F1BBCDC#32
-  | .fourth => 0xCA62C1D6#32
+/-- Rounds `j` and `j + 1`, on words `j`, `j + 1`, `j + 4` and `j + 5`. `before` is what `abef` was
+two rounds earlier. -/
+def Sm3.twoRounds (j : Nat) (before abef words : Bits 128) : Bits 128 :=
+  let cd := mapLanes 32 (rotateLeft 9) (before.lane 64 1)
+  let gh := mapLanes 32 (rotateLeft 19) (before.lane 64 0)
+  let start := HashState.ofRegisters 32 abef (cd ++ gh)
+  let middle := Sm3.round j start (words.lane 32 0) (words.lane 32 2)
+  (Sm3.round (j + 1) middle (words.lane 32 1) (words.lane 32 3)).abef
 
-structure Sha1State where
-  (a b c d e : Bits 32)
-
-def Sha1.round (stage : Sha1Stage) (s : Sha1State) (word : Bits 32) : Sha1State :=
-  { a := rotateLeft 5 s.a + stage.mix s.b s.c s.d + s.e + stage.constant + word
-    b := s.a, c := rotateLeft 30 s.b, d := s.c, e := s.d }
-
-/-- The variable `e` is already added to the first word. -/
-def Sha1.fourRounds (stage : Sha1Stage) (abcd words : Bits 128) : Bits 128 :=
-  let start : Sha1State := ⟨abcd.lane 32 3, abcd.lane 32 2, abcd.lane 32 1, abcd.lane 32 0, 0#32⟩
-  let s := ([3, 2, 1, 0].map (words.lane 32)).foldl (Sha1.round stage) start
-  Bits.ofList 128 [s.d, s.c, s.b, s.a]
-
-/-- Add to the first word the `e` that four rounds from `abcd` leave. -/
-def Sha1.addNextE (abcd words : Bits 128) : Bits 128 :=
-  setLanes words [(3, words.lane 32 3 + rotateLeft 30 (abcd.lane 32 3))]
-
-/-- `msg1` combines the words 16 and 14 places back; `msg2` brings in the word 3 places back. -/
-def Sha1.schedule (old src : Bits 128) : ScheduleStep → Bits 128
-  | .msg1 => old ^^^ Bits.slice (old ++ src) 64 128
+/-- The last new word depends on the first. `p1` is linear, so `msg2` can add that term later. -/
+def Sm3.schedule (old left right : Bits 128) : ScheduleStep → Bits 128
+  | .msg1 =>
+    mapLanes 32 Sm3.p1 (old ^^^ right ^^^ mapLanes 32 (rotateLeft 15) (setLanes left [(3, 0#32)]))
   | .msg2 =>
-    let next (window : Bits 128) (x : Bits 32) := rotateLeft 1 (x ^^^ window.lane 32 1)
-    reverseLanes 32 (recurrence next (reverseLanes 32 src) (reverseLanes 32 old))
+    let x := old ^^^ right ^^^ mapLanes 32 (rotateLeft 7) left
+    x ^^^ setLanes 0#128 [(3, Sm3.p1 (rotateLeft 15 (Bits.lane x 32 0)))]
 
-/-! SHA-2. The first message word of a register is in the lowest lane. -/
+def Sm3Op.apply (old left right : Bits 128) : Sm3Op → Bits 128
+  | .msg step => Sm3.schedule old left right step
+  | .rnds2 pair => Sm3.twoRounds (2 * pair.toNat) old left right
 
-/-- A variant of SHA-2: the functions that depend on the word size. -/
-structure Sha2 (w : Nat) where
-  (bigSigma0 bigSigma1 smallSigma0 smallSigma1 : Bits w → Bits w)
+/-- `x ^ 8 + x ^ 7 + x ^ 6 + x ^ 5 + x ^ 4 + x ^ 2 + 1`. -/
+def Sm4.modulus : Byte := 0xF5#8
 
-def sha256 : Sha2 32 :=
-  { bigSigma0 := xorRightRotations [2, 13, 22]
-    bigSigma1 := xorRightRotations [6, 11, 25]
-    smallSigma0 := fun x => xorRightRotations [7, 18] x ^^^ (x >>> 3)
-    smallSigma1 := fun x => xorRightRotations [17, 19] x ^^^ (x >>> 10) }
+def Sm4.affine (x : Byte) : Byte := xorLeftRotations [0, 1, 3, 6, 7] x ^^^ 0xD3#8
 
-def sha512 : Sha2 64 :=
-  { bigSigma0 := xorRightRotations [28, 34, 39]
-    bigSigma1 := xorRightRotations [14, 18, 41]
-    smallSigma0 := fun x => xorRightRotations [1, 8] x ^^^ (x >>> 7)
-    smallSigma1 := fun x => xorRightRotations [19, 61] x ^^^ (x >>> 6) }
+/-- The standard's table in algebraic form. Liu et al., Analysis of the SMS4 Block Cipher, 2007. -/
+def Sm4.substitute (x : Byte) : Byte := Sm4.affine (Polynomial.inverse Sm4.modulus (Sm4.affine x))
 
-/-- The round constant is already added to `word`. -/
-def Sha2.round (sha : Sha2 w) (s : HashState w) (word : Bits w) : HashState w :=
-  let t1 := s.h + sha.bigSigma1 s.e + selectBits s.e s.f s.g + word
-  let t2 := sha.bigSigma0 s.a + majority s.a s.b s.c
-  ⟨t1 + t2, s.a, s.b, s.c, s.d + t1, s.e, s.f, s.g⟩
+def Sm4Op.rotations : Sm4Op → List Nat
+  | .key4 => [0, 13, 23]
+  | .rnds4 => [0, 2, 10, 18, 24]
 
-def Sha2.twoRounds (sha : Sha2 w) (cdgh abef words : Bits (4 * w)) : Bits (4 * w) :=
-  let start := HashState.ofRegisters w abef cdgh
-  (sha.round (sha.round start (words.lane w 0)) (words.lane w 1)).abef
-
-/-- `msg1` combines the words 16 and 15 places back; `msg2` brings in the word 2 places back. -/
-def Sha2.schedule (sha : Sha2 w) (old src : Bits (4 * w)) : ScheduleStep → Bits (4 * w)
-  | .msg1 => zipLanes w (fun x y => x + sha.smallSigma0 y) old (Bits.slice (src ++ old) w (4 * w))
-  | .msg2 => recurrence (fun window x => x + sha.smallSigma1 (window.lane w 2)) src old
-
-def ShaOp.apply (old src words : Bits 128) : ShaOp → Bits 128
-  | .sha1msg step => Sha1.schedule old src step
-  | .sha1nexte => Sha1.addNextE old src
-  | .sha1rnds4 stage => Sha1.fourRounds stage old src
-  | .sha256msg step => sha256.schedule old src step
-  | .sha256rnds2 => sha256.twoRounds old src words
+def Sm4Op.round (op : Sm4Op) (window : Bits 128) (input : Bits 32) : Bits 32 :=
+  let mixed := window.lane 32 1 ^^^ window.lane 32 2 ^^^ window.lane 32 3 ^^^ input
+  window.lane 32 0 ^^^ xorLeftRotations op.rotations (mapLanes 8 Sm4.substitute mixed)
 
 end X86.Insn

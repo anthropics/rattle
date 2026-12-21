@@ -1,62 +1,63 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an author's text sees of a const parameter. Everything else has its bits.
+//! Tells a generic's binder from any other of its name, so that an import's terms can find it.
+//!
+//! The binder is `name.identity`. No name in Rattle or in antt has a dot, so nothing that an author writes
+//! can pass for one. The facade takes the identity off, and antt sees only the name.
 
-use antt::Term;
-use base::{ItemPath, Name};
-use types::{Generics, IntTy, Parameter, Scalar};
+use base::ItemId;
+use types::{ItemRef, KindRef, Origin, OwnerRef};
 
-/// Gives each signed or `bool` parameter that the text may name its value.
-pub fn seeing_constants(generics: &Generics, text: &str, mut snippet: Term) -> Term {
-    for (name, value) in constants_named(generics, text) {
-        snippet = Term::let_in(name, value.apply(Term::Variable(Name::new(name))), snippet);
-    }
-    snippet
-}
-
-/// Those parameters, each with the function from its bits to its value.
-pub fn constants_named<'a>(generics: &'a Generics, text: &str) -> Vec<(&'a str, Term)> {
-    let mut named = Vec::new();
-    for (index, parameter) in generics.parameters().iter().enumerate() {
-        if let Parameter::Const(name) = parameter
-            && let Some(value) = value_by(generics.const_type(index))
-            && may_name(text, name.as_str())
-        {
-            named.push((name.as_str(), value));
+/// For the binder of an item's type parameter's values, or of its const parameter.
+pub fn as_parameter(name: &str, mut item: ItemRef<'_>, index: u32) -> String {
+    // From a closure's method to its function, or a future's, and then to the trait or the impl.
+    for _ in 0..4u8 {
+        match around(item) {
+            Some((outer, shared)) if index < shared => item = outer,
+            _ => break,
         }
     }
-    named
+    format!("{name}.{}-{index}", item.id().to_bits())
 }
 
-/// An `isize`'s value depends on the target.
-pub fn names_an_isize(generics: &Generics, text: &str) -> bool {
-    for (index, parameter) in generics.parameters().iter().enumerate() {
-        if let Parameter::Const(name) = parameter
-            && generics.const_type(index) == Scalar::Int(IntTy::Isize)
-            && may_name(text, name.as_str())
-        {
-            return true;
-        }
+/// For the binder of an impl's `Self`.
+pub fn as_self(implementation: ItemRef<'_>) -> String {
+    format!("Self.{}", implementation.id().to_bits())
+}
+
+pub fn without_identity<'a>(binder: &'a str) -> &'a str {
+    match binder.split_once('.') {
+        Some((name, _)) => name,
+        None => binder,
     }
-    false
 }
 
-fn value_by(ty: Scalar) -> Option<Term> {
-    let logic = ItemPath::root("RattleGenerated").child("Source");
-    let size = match ty {
-        Scalar::Bool => return Some(Term::global(&logic, "bool_parameter")),
-        Scalar::Int(IntTy::I8) => "i8",
-        Scalar::Int(IntTy::I16) => "i16",
-        Scalar::Int(IntTy::I32) => "i32",
-        Scalar::Int(IntTy::I64) => "i64",
+/// The item whose parameters this one starts with, and how many of them.
+fn around<'a>(item: ItemRef<'a>) -> Option<(ItemRef<'a>, u32)> {
+    let function = match item.kind() {
+        _ if item.path().is_of_closure() => function_of_closure(item.path().as_str())?,
+        KindRef::Type(it) if let Origin::Coroutine(id) = it.get().origin() => id,
+        KindRef::Impl(it) if let Origin::Coroutine(id) = it.get().origin() => id,
+        KindRef::Function(it) => {
+            let owner = match it.owner() {
+                OwnerRef::Trait(of, _) | OwnerRef::Final(of) => of.item(),
+                OwnerRef::Impl(of) => of.item(),
+                OwnerRef::Module => return None,
+            };
+            return Some((owner, item.generics().inherited()));
+        }
         _ => return None,
     };
-    Some(Term::global(&logic, "signed_parameter").apply(Term::global(&logic, size)))
+    let outer = item.items().find(item.items().get().in_mir(function))?;
+    Some((outer, outer.generics().parameters().len() as u32))
 }
 
-/// It may say so of a longer name, such as `T-NAME`.
-fn may_name(text: &str, name: &str) -> bool {
-    text.split(|it: char| it.is_ascii() && !it.is_ascii_alphanumeric() && it != '_')
-        .any(|word| word.contains(name) && (word == name || !word.is_ascii()))
+fn function_of_closure(path: &str) -> Option<ItemId> {
+    let (krate, below) = path.split_once("::closure-")?.0.split_once("::")?;
+    let mut id = ItemId::root(krate);
+    for name in below.split("::") {
+        id = id.child(name);
+    }
+    Some(id)
 }

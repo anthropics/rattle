@@ -1,52 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Dilation`.
+-- What the library has under `DilationEquiv`.
 
-pub from mathlib.Analysis.Normed.Ring.Lemmas.Dilation use mul_left-to_fun, mul_right-to_fun
-unfoldable pub from mathlib.Analysis.Normed.Ring.Lemmas.Dilation use mul_left, mul_right
-pub from mathlib.Topology.MetricSpace.Dilation use Dilation
-pub from mathlib.Topology.MetricSpace.Dilation.Dilation use
-    MapsTo-ball, MapsTo-closed_ball, MapsTo-closed_eball, MapsTo-eball, MapsTo-sphere,
-    Tendsto-cobounded, Tendsto-nhds_iff, antilipschitz_with, cancel_left, cancel_right, coded,
-    coe-comp, coe-id, coe-mk, coe-mk_of_dist_eq, coe-mk_of_nndist_eq, coe-mul, coe-one,
-    comap-cobounded, comp-ContinuousOn_iff, comp-Continuous_iff, comp-id, comp_apply, comp_assoc,
-    congr_arg, congr_fun, copy-eq_self, copy-to_fun, diam-image, diam-range, dist-eq, ediam-image,
-    ediam-range, edist-eq, edist-eq', ext, ext_iff, fun_like, id-comp, inhabited, injective,
-    is_closed_embedding, is_embedding, is_uniform_embedding, is_uniform_inducing, lipschitz_with,
-    mk, mk-coe, mk-coe_of_dist-eq, mk-coe_of_nndist-eq, monoid, mul_def, nndist-eq, one_def,
-    ratio-comp, ratio-comp', ratio-id, ratio-mul, ratio-ne-zero, ratio-one, ratio-pos, ratio-pow,
-    ratio_hom_apply, ratio_of_Subsingleton, ratio_of_trivial, ratio_unique,
-    ratio_unique_of_dist-ne-zero, ratio_unique_of_nndist-ne-zero, to_continuous, to_dilation_class,
-    to_fun-eq-coe
-unfoldable pub from mathlib.Topology.MetricSpace.Dilation.Dilation use
-    comp, copy, id, mk_of_dist_eq, mk_of_nndist_eq, ratio, ratio_hom
+pub from mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv use
+    smul_torsor-preimage-ball, smul_torsor-ratio, smul_torsor_apply, smul_torsor_symm_apply
+unfoldable pub from mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv use smul_torsor
+pub from mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv use
+    mul_left_apply, mul_left_symm_apply, mul_right_apply, mul_right_symm_apply
+unfoldable pub from mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv use mul_left, mul_right
+pub from mathlib.Topology.MetricSpace.DilationEquiv use DilationEquiv
+pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use
+    apply_symm_apply, bijective, coded, coe-inv, coe-mul, coe-one, coe-pow, coe-to_equiv,
+    coe-to_homeomorph, coe_symm_to_homeomorph, dilation_equiv_class, edist-eq', eq_symm_apply,
+    equiv_like, ext, ext_iff, group, injective, inv_def, map-cobounded, mul_def, one_def, ratio-inv,
+    ratio-pow, ratio-to_dilation, ratio-zpow, ratio_refl, ratio_symm, ratio_trans, refl_apply,
+    refl_symm, refl_trans, self_trans_symm, surjective, symm_Bijective, symm_apply_apply,
+    symm_apply_eq, symm_symm, symm_trans_self, to_dilation, to_homeomorph_symm, to_perm_apply,
+    trans_apply, trans_refl
+unfoldable pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use
+    ratio_hom, refl, symm, to_homeomorph, to_perm, trans
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Normed.Ring.Lemmas.Dilation.mul_left-to_fun,
-    mathlib.Analysis.Normed.Ring.Lemmas.Dilation.mul_right-to_fun,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.cancel_left,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.cancel_right,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-comp,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-id,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-mk,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-mk_of_dist_eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-mk_of_nndist_eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-mul,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.coe-one,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.comap-cobounded,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.comp-id,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.copy-to_fun,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.dist-eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.edist-eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.id-comp,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.mk-coe,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.mk-coe_of_dist-eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.mk-coe_of_nndist-eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.nndist-eq,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.ratio-comp,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.ratio-mul,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.ratio-one,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.ratio-pow,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.ratio_hom_apply,
-    mathlib.Topology.MetricSpace.Dilation.Dilation.to_fun-eq-coe)
+pub ruleset simps =
+    (mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor-preimage-ball,
+      mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor_apply,
+      mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor_symm_apply,
+      mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv.mul_left_apply,
+      mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv.mul_left_symm_apply,
+      mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv.mul_right_apply,
+      mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv.mul_right_symm_apply,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.apply_symm_apply,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.coe-mul,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.coe-one,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.coe-to_equiv,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.coe-to_homeomorph,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.coe_symm_to_homeomorph,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.map-cobounded,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.ratio-inv,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.ratio-pow,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.ratio-zpow,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.ratio_refl,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.ratio_symm,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.ratio_trans,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.refl_apply,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.refl_symm,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.refl_trans,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.self_trans_symm,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.symm_apply_apply,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.symm_symm,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.symm_trans_self,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.to_homeomorph_symm,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.to_perm_apply,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.trans_apply,
+      mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.trans_refl)

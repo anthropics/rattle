@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A level that an entry of a list leaves open is found for each instance, as those of a lemma's bare name are.
+-- docs/elaborator/s2 §2.3 "Lists": `[ a, b ]` is `a ∷ b ∷ []` by the two names in scope, in terms and in patterns.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -10,71 +10,42 @@ infix 4 ◌≡◌
 abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-pick {ℓ} : {C : Type ℓ} → ℕ → C → C → C
-pick n a b = a
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-pick-law {ℓ} : {C : Type ℓ} (n : ℕ) (a b : C) → pick n a b ≡ a
-unfolding pick
-pick-law n a b = λ i. a
+infixr 5 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
 
-by_simp : (n a b : ℕ) → suc (pick n a b) ≡ suc a
-by_simp n a b = simp (pick-law n) (λ i. suc a)
+abbrev three : List ℕ
+three = [ 0, 1, 2 ]
 
-by_search : (n a b : ℕ) → suc (pick n a b) ≡ suc a
-by_search n a b = search (pick-law n)
+written_out : three ≡ 0 ∷ 1 ∷ 2 ∷ []
+written_out = refl
 
-at_a_parameter {κ} : {C : Type κ} (n : ℕ) (a b : C) → pick n a b ≡ a
-at_a_parameter n a b = search (pick-law n _)
+first_in_a_type : (x : ℕ) (xs : List ℕ) → [ x ] ≡ xs → xs ≡ xs
+first_in_a_type x xs _ = refl
 
-at_two_levels
-  : (f : ℕ → Type 0 → ℕ) (n a b : ℕ) (A B : Type 0) → f (pick n a b) (pick n A B) ≡ f a A
-at_two_levels f n a b A B = simp (pick-law n) (λ i. f a A)
+abbrev second : List (List ℕ) → ℕ
+second [ _, [ suc n ] ] = n
+second _ = zero
 
-backward : (P : ℕ → Type 0) (n a : ℕ) → P (pick n zero zero) → P zero
-backward P n a h = rw (← pick-law n zero zero) h
+second-computes : second [ [], [ 2 ] ] ≡ 1
+second-computes = refl
 
-not_made : (n a b : ℕ) → pick n a b ≡ a → pick n a b ≡ a
-not_made n a b h = first_of (assumption, simp (pick-law n))
+matched : ℕ
+matched = elim [ zero ] as (λ (_ : List ℕ). ℕ) [ [ x ] ↦ x | _ ↦ zero ]
 
--- no blank is open, only the level
-weight {ℓ} : ℕ → Type ℓ → ℕ
-weight n A = n
+still_a_face : (φ : 𝔽) → [ φ ] → List ℕ
+still_a_face φ = [ zero ]
 
-weight-type {ℓ} : (n : ℕ) → weight n (Type ℓ) ≡ n
-unfolding weight
-weight-type n = λ i. n
+by_variables : {A B : Type 0} (◌∷◌ : A → B → B) ([] : B) → A → B
+by_variables = λ ◌∷◌ [] a. [ a, a ]
 
-the_level_alone : (n : ℕ) → suc (weight n (Type 2)) ≡ suc n
-the_level_alone n = simp (weight-type n) (λ i. suc n)
+data Vec (A : Type 0) : ℕ → Type 0 where
+  [] : Vec A zero
+  ◌∷◌ : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-as_it_stands : (n : ℕ) → weight n (Type 2) ≡ n
-as_it_stands n = assumption (weight-type n)
-
--- a constructor
-data Le {ℓ} (A : Type ℓ) : ℕ → ℕ → Type ℓ where
-  z : {n : ℕ} → Le A zero n
-  s : {m n : ℕ} → Le A m n → Le A (suc m) (suc n)
-
-by_grw
-  : (tr : (a b c : ℕ) → Le ℕ a b → Le ℕ b c → Le ℕ a c) (a b c : ℕ) → Le ℕ a b → Le ℕ (suc b) c
-    → Le ℕ (suc a) c
-by_grw tr a b c h k = grw (tr, s, h) k
-
--- a rule of `hlevel`
-data Box {ℓ} (A : Type ℓ) (n : ℕ) : Type ℓ where
-
-box_prop {ℓ} : (A : Type ℓ) (n : ℕ) (x y : Box A n) → x ≡ y
-box_prop A n x y = elim x [ ]
-
-by_hlevel : (n : ℕ) (x y : Box ℕ n × Box (Type 0) n) → x ≡ y
-by_hlevel n = hlevel (box_prop _ n)
-
--- an argument in `⦃ ⦄` whose type waits for the level
-record Pointed {ℓ} (A : Type ℓ) : Type ℓ where
-  point : A
-
-at-point {ℓ} : {A : Type ℓ} ⦃p : Pointed A⦄ (n : ℕ) (b : A) → pick n p.point b ≡ p.point
-at-point ⦃p⦄ n b = pick-law n p.point b
-
-in_brackets : ⦃p : Pointed ℕ⦄ (n b : ℕ) → suc (pick n p.point b) ≡ suc p.point
-in_brackets ⦃p⦄ n b = simp (at-point n) (λ i. suc p.point)
+swap : Vec ℕ 2 → Vec ℕ 2
+swap [ a, b ] = [ b, a ]

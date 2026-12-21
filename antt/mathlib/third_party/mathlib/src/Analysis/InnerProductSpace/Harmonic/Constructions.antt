@@ -1,272 +1,261 @@
--- Copyright (c) 2025 Stefan Kebekus. All rights reserved.
+-- Copyright (c) 2026 Stefan Kebekus. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Stefan Kebekus
+-- Authors: Stefan Kebekus, based on code by Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Construction of Harmonic Functions
+-- # Functions Harmonic on a Domain and Continuous on Its Closure
 --
--- This file constructs examples of harmonic functions.
---
--- If `f : ℂ → F` is complex-differentiable, then `f` is harmonic. If `F ≡ ℂ`, then so is its real
--- part, imaginary part, and complex conjugate. If `f` has no zero, then `λ x. Real.log ‖ f x ‖` is
--- harmonic.
+-- Many theorems in harmonic analysis assume that a function is harmonic on a domain and is
+-- continuous on its closure. In this file we define a predicate
+-- `InnerProductSpace.HarmonicContOnCl` that expresses this property and prove basic facts about
+-- this predicate.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Hom.Algebra
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset
-use mathlib.Algebra.Group.Fin.Tuple.Matrix
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
-from mathlib.Algebra.Ring.Pi use Pi-comm_semiring
-from mathlib.Analysis.Analytic.Basic use AnalyticAt
-from mathlib.Analysis.CStarAlgebra.Basic use Pi-star_ring'
-from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+    WithTop-add_monoid_with_one, WithTop-char_zero, WithTop-nat_cast, WithTop-zero
+use mathlib.Algebra.Ring.CharZero.CharZero
 from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt
-from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use iterated_fderiv
-from mathlib.Analysis.Complex.Basic use
-    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field, Complex-rc_like,
-    NormedSpace-complex_to_real
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-use mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
-from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-use mathlib.Analysis.RcLike.Lemmas.FiniteDimensional
-from mathlib.Analysis.SpecialFunctions.Complex.Analytic use analytic_at-clog
-use mathlib.Analysis.SpecialFunctions.Log.Basic.Real
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Real.Carry use field
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Prelude.Or
-from mathlib.Data.ENat.Defs use ENat-has_nat_cast
-from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.Set.Defs.Set
-from mathlib.LinearAlgebra.Complex.Module use IsScalarTower-complex_to_real
-use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
-use mathlib.Order.Filter.Defs.Filter
+use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt
+from mathlib.Analysis.Normed.Module.RcLike.Real use closure-ball
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Data.ENat.Basic use ENat-has_zero
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast
+from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one, ENat-char_zero
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-to_smul,
-    CommRing-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class,
-    DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, Function-has_smul, IsScalarTower-left,
-    IsScalarTower-right, Module-to_distrib_mul_action, MonoidWithZeroHom-fun_like-coe,
-    MulZeroOneClass-to_mul_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, Pi-has_add, Pi-has_neg, Real-floor_ring,
-    Ring-to_semiring, RingHom-fun_like-coe, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubtractionCommMonoid-to_subtraction_monoid, add-neg_cancel, conj, mul-one,
-    mul_zero_one_class_of_semiring, neg-eq-zero, neg-one-smul, smul-eq-mul, two-mul, #◌, ∏◌
+    AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
+    Function-has_smul, Module-to_distrib_mul_action, Nat-ne_zero_succ, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, Pi-has_add, Pi-has_neg, Pi-has_sub, SMulZeroClass-to_smul,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    two-ne-zero, #◌
 from mathlib.Prelude.Analysis use
-    Complex-coded, Complex-comm_ring, Complex-has_mul, Complex-has_neg, Complex-has_one,
-    Complex-inner_product_space, Complex-star_ring, DenselyNormedField-to_nontrivially_normed_field,
-    InnerProductSpace-to_normed_space, NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedField-to_field, NormedField-to_metric_space, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedSpace, NormedSpace-to_module,
-    RcLike-inner_product_space, RcLike-to_normed_algebra, Real-densely_normed_field,
-    Real-division_ring, Real-field, Real-has_inv, Real-has_mul, Real-has_nat_cast,
-    Real-linear_order, Real-normed_add_comm_group, Real-partial_order, Real-rc_like,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_ring, norm, ℂ, ℝ, ‖◌‖, ◌•ℝ◌
+    DenselyNormedField-to_nontrivially_normed_field, InnerProductSpace,
+    InnerProductSpace-to_normed_space, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Real-densely_normed_field,
+    Real-division_ring, Real-has_zero, Real-monoid, Real-normed_field, Real-rc_like, Real-semiring,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, Fin, U-coded, ap, by_em, fun_ext, fun_ext⁻, in_all, in_eq, out_eq,
-    subst, subst⁻¹, sym, Π_coded, Π_encodes, ℚ_coded, ≡_encodes, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, Enc, IntCast-coded, Inv-coded,
+    Le-coded, Lt-coded, Max-coded, Mere, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
+    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
+    Unit-mere, VAdd-coded, Zero-coded, by_prf, dec, or_elim, ×_encodes, ×_mere, Π_coded, Π_encodes,
+    Π_mere, Σ_coded, Ω, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes,
+    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈◌, ◌⬝₀, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    EqOnᵖ, Fin-coded, Fin-fintype, Set, Set-has_membership, smul_of_mul, ◌∘◌
+    Nat-at_least_two_hadd, Set, Set-has_le, Set-has_membership, WithTop-coded, eq-or-ne, ◌⊆◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-fun_like-coe, EventuallyEqᵖ, Eventuallyᵖ,
-    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
-    UniformSpace-to_topological_space, 𝓝◌
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like-coe
-use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
-from std.Logic use ◌≢◌
-pub mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use comp
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use neg
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.AnalyticAt use cont_diff_at
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use
-      conj_cle, conj_cle_apply, mem-slit_plane-or-neg-mem-slit_plane, re_clm_apply, slit_plane
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm_sq-eq-norm-sq
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use log, log-re
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, I-sq, add-re, conj-re, norm_sq, norm_sq-neg, norm_sq_nonneg
-  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use
-      conj_cae, conj_cle-cast, im_clm, of_real_clm, of_real_li, re_clm
-  unfoldable pub from mathlib.Analysis.Complex.Norm.Complex use has_norm
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
-  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use
-      conj_ae, im_lm, of_real_am, re_lm
-pub mod ContDiffAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt use restrict_scalars
-  pub from mathlib.Analysis.Calculus.ContDiff.RestrictScalars.ContDiffAt use
-      restrict_scalars-iterated_fderiv-EventuallyEq
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use zero
+    ContinuousOn, IsClosed, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalAddGroup-to_continuous_neg, IsTopologicalAddGroup-to_continuous_sub,
+    PseudoMetricSpace-to_uniform_space, Real-pseudo_metric_space, UniformSpace-to_topological_space,
+    ball, closed_ball, closure, closure_mono, subset-closure
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+use mathlib.Topology.Closure.IsClosed
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+mod ContinuousOn where
+  pub from mathlib.Topology.Algebra.ConstMulAction.ContinuousOn use const-smul
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use neg, sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use add
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, mono, singleton
 
-mod InnerProductSpace where
-  pub from mathlib.Analysis.InnerProductSpace.Harmonic.Basic.InnerProductSpace use HarmonicAt
-  pub from mathlib.Analysis.InnerProductSpace.Laplacian.InnerProductSpace use
-      laplacian-eq-iterated_fderiv-complex_plane
+pub mod InnerProductSpace where
+  pub from mathlib.Analysis.InnerProductSpace.Harmonic.Basic.InnerProductSpace use HarmonicOnNhd
+  pub from mathlib.Analysis.InnerProductSpace.Harmonic.Basic.InnerProductSpace.HarmonicOnNhd use
+      continuous_on as HarmonicOnNhd-continuous_on
+  unfoldable pub from mathlib.Analysis.InnerProductSpace.Harmonic.Basic.InnerProductSpace use
+      HarmonicAtᵖ
 
-  pub mod HarmonicAt where
-    pub from mathlib.Analysis.InnerProductSpace.Harmonic.Basic.InnerProductSpace.HarmonicAt use
-        add, comp-cle_iff, comp-clm, const-smul, fold
+  pub mod HarmonicOnNhd where
+    pub from mathlib.Analysis.InnerProductSpace.Harmonic.Basic.InnerProductSpace.HarmonicOnNhd use
+        add, const, const-smul, mono, neg, sub, «unfold»
 
--- ## Harmonicity of Analytic Functions on the Complex Plane
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Defs.Metric use closed_ball-zero
+  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use closure-ball-subset-closed_ball
 
-pub mod ContDiffAt where
-  -- Continuously complex-differentiable functions on ℂ are harmonic.
-  pub harmonic_at {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄ {f : ℂ → F}
-      {x : ℂ} (h : ContDiffAt ℂ (# 2) f x)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄ f x
-  unfolding Complex.mul ContinuousMultilinearMap.restrict_scalars DFunLike.coe EventuallyEqᵖ
-      Eventuallyᵖ Fintype.card MultilinearMap.restrict_scalars Set ◌∈ᵖ◌
-  harmonic_at {f} {x} h = InnerProductSpace.HarmonicAt.fold (restrict_scalars ℝ h,
-      Filter.mp_mem {f = 𝓝 x} (restrict_scalars-iterated_fderiv-EventuallyEq h)
-        (Filter.univ-mem' {f = 𝓝◌ x} λ a. in_all λ ha. in_eq (step a (out_eq ha))))
-    where
-      vI : Complex.I ::ᵥ Complex.I ::ᵥ []ᵥ ≡ λ i. Complex.I • (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ) i
-      vI =
-          let p : Complex.I • (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ) ≡ Complex.I ::ᵥ Complex.I ::ᵥ []ᵥ =
-            rw (Matrix.smul-cons Complex.I 𝟙 (𝟙 ::ᵥ []ᵥ), Matrix.smul-cons Complex.I 𝟙 []ᵥ,
-              Matrix.smul-empty Complex.I []ᵥ, smul-eq-mul Complex.I 𝟙, mul-one Complex.I) in
-          sym p
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-      pI : ∏ (λ (_ : Fin 2). Complex.I) ≡ - 𝟙
-      pI = rw (Finset.prod-const, Fintype.card-Fin 2, Complex.I-sq)
+pub mod InnerProductSpace where
+  -- A predicate saying that a function is harmonic on a set and is continuous on its closure. This
+  -- is a common assumption in harmonic analysis.
+  pub record HarmonicContOnCl {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ (f : E → F) (s : Set E) : Type 0 where
+    pub harmonic_on_nhd' : HarmonicOnNhd f s
+    pub continuous_on' : ContinuousOn f (closure s)
 
-      sm : (a : ℂ)
-          → ⟦ iterated_fderiv ℂ 2 f a ⟧ (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ)
-              + ⟦ iterated_fderiv ℂ 2 f a ⟧ (Complex.I ::ᵥ Complex.I ::ᵥ []ᵥ)
-            ≡ 𝟘
-      sm a =
-          ap (λ z. ⟦ iterated_fderiv ℂ 2 f a ⟧ (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ) + z)
-            (ap (λ v. ⟦ iterated_fderiv ℂ 2 f a ⟧ v) vI
-              ∙ ContinuousMultilinearMap.map-smul-univ (iterated_fderiv ℂ 2 f a) (λ _. Complex.I)
-                  (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ)
-              ∙ ap (λ c. c • ⟦ iterated_fderiv ℂ 2 f a ⟧ (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ)) pI
-              ∙ neg-one-smul ℂ (⟦ iterated_fderiv ℂ 2 f a ⟧ (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ)))
-          ∙ add-neg_cancel (⟦ iterated_fderiv ℂ 2 f a ⟧ (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ))
+  abbrev pub HarmonicContOnClᵖ {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃nF : NormedSpace ℝ F⦄ (f : E → F) (s : Set E)
+      → Ω
+  HarmonicContOnClᵖ f s = ⟪ HarmonicContOnCl f s ⟫
 
-      sm' : (a : ℂ)
-          → ⟦ ContinuousMultilinearMap.restrict_scalars ℝ (iterated_fderiv ℂ 2 f a) ⟧
-                (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ)
-              + ⟦ ContinuousMultilinearMap.restrict_scalars ℝ (iterated_fderiv ℂ 2 f a) ⟧
-                  (Complex.I ::ᵥ Complex.I ::ᵥ []ᵥ)
-            ≡ 𝟘
-      sm' a = sm a
+  pub mod HarmonicContOnCl where
+    mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃ipE : InnerProductSpace ℝ E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {f : E → F} {s : Set E} where
+      instance abbrev pub encodes : Enc (HarmonicContOnCl f s)
+      encodes = by_prf λ x _ _. x
 
-      step : (a : ℂ)
-          → ContinuousMultilinearMap.restrict_scalars ℝ (iterated_fderiv ℂ 2 f a)
-            ≡ iterated_fderiv ℝ 2 f a
-          → mathlib.Analysis.InnerProductSpace.Laplacian.InnerProductSpace.laplacian.laplacian f a
-            ≡ 𝟘
-      step a ha =
-          fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-complex_plane f) a
-          ∙ subst (λ g. ⟦ g ⟧ (𝟙 ::ᵥ 𝟙 ::ᵥ []ᵥ) + ⟦ g ⟧ (Complex.I ::ᵥ Complex.I ::ᵥ []ᵥ) ≡ 𝟘) ha
-              (sm' a)
+      instance pub mere : Mere (HarmonicContOnCl f s)
+      mere = Root.mere λ x _ _. x
 
-pub mod AnalyticAt where
-  -- Analytic functions on ℂ are harmonic.
-  pub harmonic_at {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃cplF : CompleteSpace F⦄ {f : ℂ → F} {x : ℂ} (h : AnalyticAt ℂ f x)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄ f x
-  harmonic_at h = ContDiffAt.harmonic_at (cont_diff_at h)
+      pub mk : (harmonic_on_nhd : HarmonicOnNhd f s) (continuous_on : ContinuousOn f (closure s))
+          → HarmonicContOnCl f s
+      mk harmonic_on_nhd continuous_on = record {
+        harmonic_on_nhd' = harmonic_on_nhd;
+        continuous_on' = continuous_on;
+      }
 
-  -- If `f : ℂ → ℂ` is complex-analytic, then its real part is harmonic.
-  pub HarmonicAt-re : {x : ℂ} {f : ℂ → ℂ} (h : AnalyticAt ℂ f x)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄
-          (λ z. (f z).re)
-          x
-  unfolding Complex.mul Complex.re_clm Complex.re_lm DFunLike.coe LinearMap.mk_continuous
-  HarmonicAt-re h = InnerProductSpace.HarmonicAt.comp-clm (harmonic_at h) Complex.re_clm
+      pub harmonic_on_nhd : (h : HarmonicContOnCl f s) → HarmonicOnNhd f s
+      harmonic_on_nhd h = dec h.harmonic_on_nhd'
 
-  -- If `f : ℂ → ℂ` is complex-analytic, then its imaginary part is harmonic.
-  pub HarmonicAt-im : {x : ℂ} {f : ℂ → ℂ} (h : AnalyticAt ℂ f x)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄
-          (λ z. (f z).im)
-          x
-  unfolding Complex.im_clm Complex.im_lm Complex.mul DFunLike.coe LinearMap.mk_continuous
-  HarmonicAt-im h = InnerProductSpace.HarmonicAt.comp-clm (harmonic_at h) Complex.im_clm
+      pub continuous_on : (h : HarmonicContOnCl f s) → ContinuousOn f (closure s)
+      continuous_on h = dec h.continuous_on'
 
-  -- If `f : ℂ → ℂ` is complex-analytic, then its complex conjugate is harmonic.
-  pub HarmonicAt-conj : {x : ℂ} {f : ℂ → ℂ} (h : AnalyticAt ℂ f x)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄
-          (⟦ conj (ℂ → ℂ) ⟧ f)
-          x
-  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.to_continuous_linear_equiv
-  HarmonicAt-conj h = (InnerProductSpace.HarmonicAt.comp-cle_iff Complex.conj_cle).1 (harmonic_at h)
+  from HarmonicContOnCl use encodes as HarmonicContOnCl-encodes, mere as HarmonicContOnCl-mere
 
-  -- ## Harmonicity of log ‖analytic‖
+  pub mod HarmonicOnNhd where
+    pub harmonic_cont_on_cl {ℓ κ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+        ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃nF : NormedSpace ℝ F⦄ {f : E → F} {s : Set E} (h : HarmonicOnNhd f (closure s))
+        → HarmonicContOnCl f s
+    harmonic_cont_on_cl h =
+        HarmonicContOnCl.mk (mono h subset-closure) (HarmonicOnNhd-continuous_on h)
 
-  HarmonicAt-log-norm_sq :
-      {z : ℂ} {g : ℂ → ℂ} (h₁g : AnalyticAt ℂ g z) (h₂g : g z ≢ 𝟘) (h₃g : g z ∈ Complex.slit_plane)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄
-          (Real.log ∘ ⟦ Complex.norm_sq ⟧ ∘ g)
-          z
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.conj_ae Complex.conj_cae
-      Complex.conj_cle-cast Complex.mul Complex.of_real_am Complex.of_real_clm Complex.of_real_li
-      Complex.re_clm Complex.re_lm ContinuousAlgEquiv.to_continuous_linear_equiv DFunLike.coe EqOnᵖ
-      EventuallyEqᵖ Eventuallyᵖ LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous Set
-      Set.Unwrapᵖ Set.inter Set.singleton ◌∈ᵖ◌
-  HarmonicAt-log-norm_sq {z} {g} h₁g h₂g h₃g =
-      subst (λ k. InnerProductSpace.HarmonicAt k z) (fun_ext λ x. key (g x))
-        (InnerProductSpace.HarmonicAt.comp-clm
-          (InnerProductSpace.HarmonicAt.add
-            ((InnerProductSpace.HarmonicAt.comp-cle_iff Complex.conj_cle).1
-              (harmonic_at (comp (analytic_at-clog h₃g) h₁g)))
-            (harmonic_at (comp (analytic_at-clog h₃g) h₁g)))
-          Complex.re_clm)
-    where
-      key : (w : ℂ)
-          → ⟦ Complex.re_clm ⟧ (⟦ Complex.conj_cle ⟧ (Complex.log w) + Complex.log w)
-            ≡ Real.log (⟦ Complex.norm_sq ⟧ w)
-      key w =
-          rw (Complex.re_clm_apply, Complex.conj_cle_apply, Complex.add-re, Complex.conj-re,
-              Complex.log-re)
-            (sym (two-mul (Real.log ‖ w ‖))
-              ∙ sym (Real.log-pow ‖ w ‖ 2)
-              ∙ ap Real.log (sym (Complex.norm_sq-eq-norm-sq w)))
+  pub IsClosed-HarmonicContOnCl-iff {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃nF : NormedSpace ℝ F⦄ {f : E → F} {s : Set E} (hs : IsClosed s)
+      → HarmonicContOnCl f s ↔ HarmonicOnNhd f s
+  IsClosed-HarmonicContOnCl-iff hs = (λ h. dec h.harmonic_on_nhd',
+      λ h. HarmonicOnNhd.harmonic_cont_on_cl (rw (IsClosed.closure-eq hs) h))
 
-  -- If `f : ℂ → ℂ` is complex-analytic without zero, then `λ x. Real.log ‖ f x ‖` is harmonic.
-  pub HarmonicAt-log-norm : {f : ℂ → ℂ} {z : ℂ} (h₁f : AnalyticAt ℂ f z) (h₂f : f z ≢ 𝟘)
-      → InnerProductSpace.HarmonicAt
-          ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄
-          (λ x. Real.log ‖ f x ‖)
-          z
-  unfolding Complex.has_norm Complex.mul Cut.zero DFunLike.coe field norm
-  HarmonicAt-log-norm {f} {z} h₁f h₂f =
-      let this : (λ x. Real.log ‖ f x ‖) ≡ (# 2) ⁻¹ •ℝ Real.log ∘ ⟦ Complex.norm_sq ⟧ ∘ f =
-        fun_ext
-          λ z. rw (Real.log-sqrt (Complex.norm_sq_nonneg (f z))) (by_field (reify terms) tt) in
-      subst⁻¹ (λ x. InnerProductSpace.HarmonicAt x z) this
-        (InnerProductSpace.HarmonicAt.const-smul (
-          by_em (f z ∈ Complex.slit_plane) (HarmonicAt-log-norm_sq h₁f h₂f) λ h₃f.
-            subst⁻¹ (λ (x : ℂ → ℝ). InnerProductSpace.HarmonicAt (Real.log ∘ x) z)
-              (fun_ext λ _. simp Complex.norm_sq-neg)
-              (HarmonicAt-log-norm_sq (neg h₁f) (simp neg-eq-zero h₂f)
-                (Or.resolve_left (Complex.mem-slit_plane-or-neg-mem-slit_plane h₂f) h₃f))))
+  pub mod HarmonicContOnCl where
+    mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃ipE : InnerProductSpace ℝ E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ where
+      pub const : {s : Set E} {c : F} → HarmonicContOnCl (λ _. c) s
+      const {c} = mk (HarmonicOnNhd.const c) ContinuousOn.const
+
+      pub ContinuousOn-ball : {f : E → F} {x : E} {r : ℝ} (h : HarmonicContOnCl f (ball x r))
+          → ContinuousOn f (closed_ball x r)
+      ContinuousOn-ball {f} {x} {r} h =
+          or_elim (eq-or-ne r 𝟘) (λ e. rw (e, Metric.closed_ball-zero) (ContinuousOn.singleton f x))
+            λ hr. rw (← closure-ball x hr) (dec h.continuous_on')
+
+      pub mk-ball :
+          {f : E → F} {x : E} {r : ℝ} (hd : HarmonicOnNhd f (ball x r))
+          (hc : ContinuousOn f (closed_ball x r))
+          → HarmonicContOnCl f (ball x r)
+      mk-ball hd hc = mk hd (ContinuousOn.mono hc Metric.closure-ball-subset-closed_ball)
+
+      pub cont_diff_at : {f : E → F} {x : E} {s : Set E} (h : HarmonicContOnCl f s) (hx : x ∈ s)
+          → ContDiffAt ℝ (# 2) f x
+      unfolding HarmonicAtᵖ
+      cont_diff_at {x} h hx = HarmonicOnNhd.unfold (dec h.harmonic_on_nhd') x hx ⬝₀
+
+      pub differentiable_at :
+          {f : E → F} {x : E} {s : Set E} (h : HarmonicContOnCl f s) (hx : x ∈ s)
+          → DifferentiableAt ℝ f x
+      differentiable_at h hx =
+          ContDiffAt.differentiable_at (cont_diff_at h hx)
+            (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)
+
+      pub mono :
+          {f : E → F} {s t : Set E} (h : HarmonicContOnCl f s) (ht : t ⊆ s) → HarmonicContOnCl f t
+      mono h ht =
+          mk (HarmonicOnNhd.mono (dec h.harmonic_on_nhd') ht)
+            (ContinuousOn.mono (dec h.continuous_on') (closure_mono ht))
+
+      pub add :
+          {f₁ f₂ : E → F} {s : Set E} (hf₁ : HarmonicContOnCl f₁ s) (hf₂ : HarmonicContOnCl f₂ s)
+          → HarmonicContOnCl (f₁ + f₂) s
+      add hf₁ hf₂ =
+          mk (HarmonicOnNhd.add (harmonic_on_nhd hf₁) (harmonic_on_nhd hf₂))
+            (ContinuousOn.add (continuous_on hf₁) (continuous_on hf₂))
+
+      pub fun-add :
+          {f₁ f₂ : E → F} {s : Set E} (hf₁ : HarmonicContOnCl f₁ s) (hf₂ : HarmonicContOnCl f₂ s)
+          → HarmonicContOnCl (λ i. f₁ i + f₂ i) s
+      fun-add hf₁ hf₂ = add hf₁ hf₂
+
+      pub add-const : {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) (c : F)
+          → HarmonicContOnCl (f + λ _. c) s
+      add-const hf c = add hf const
+
+      pub fun-add-const : {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) (c : F)
+          → HarmonicContOnCl (λ i. f i + c) s
+      fun-add-const hf c = add-const hf c
+
+      pub const-add : {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) (c : F)
+          → HarmonicContOnCl ((λ _. c) + f) s
+      const-add hf c = add const hf
+
+      pub fun-const-add : {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) (c : F)
+          → HarmonicContOnCl (λ i. c + f i) s
+      fun-const-add hf c = const-add hf c
+
+      pub neg : {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) → HarmonicContOnCl (- f) s
+      neg hf = record {
+        harmonic_on_nhd' = HarmonicOnNhd.neg hf.harmonic_on_nhd';
+        continuous_on' = ContinuousOn.neg hf.continuous_on';
+      }
+
+      pub fun-neg :
+          {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) → HarmonicContOnCl (λ i. - f i) s
+      fun-neg hf = neg hf
+
+      pub sub :
+          {f₁ f₂ : E → F} {s : Set E} (hf₁ : HarmonicContOnCl f₁ s) (hf₂ : HarmonicContOnCl f₂ s)
+          → HarmonicContOnCl (f₁ - f₂) s
+      sub hf₁ hf₂ = record {
+        harmonic_on_nhd' = HarmonicOnNhd.sub hf₁.harmonic_on_nhd' hf₂.harmonic_on_nhd';
+        continuous_on' = ContinuousOn.sub hf₁.continuous_on' hf₂.continuous_on';
+      }
+
+      pub fun-sub :
+          {f₁ f₂ : E → F} {s : Set E} (hf₁ : HarmonicContOnCl f₁ s) (hf₂ : HarmonicContOnCl f₂ s)
+          → HarmonicContOnCl (λ i. f₁ i - f₂ i) s
+      fun-sub hf₁ hf₂ = sub hf₁ hf₂
+
+      mod _ {f : E → F} {s : Set E} (hf : HarmonicContOnCl f s) where
+        pub sub-const : (c : F) → HarmonicContOnCl (f - λ _. c) s
+        sub-const c = sub hf const
+
+        pub fun-sub-const : (c : F) → HarmonicContOnCl (λ i. f i - c) s
+        fun-sub-const c = sub-const c
+
+        pub const-sub : (c : F) → HarmonicContOnCl ((λ _. c) - f) s
+        const-sub c = sub const hf
+
+        pub fun-const-sub : (c : F) → HarmonicContOnCl (λ i. c - f i) s
+        fun-const-sub c = const-sub c
+
+        pub const-smul : (c : ℝ) → HarmonicContOnCl (c • f) s
+        const-smul c =
+            mk (HarmonicOnNhd.const-smul (dec hf.harmonic_on_nhd'))
+              (ContinuousOn.const-smul (dec hf.continuous_on') c)
+
+        pub fun-const-smul : (c : ℝ) → HarmonicContOnCl (λ i. c • f i) s
+        fun-const-smul c = const-smul c
+
+pub from InnerProductSpace.HarmonicContOnCl use
+    encodes as InnerProductSpace-HarmonicContOnCl-encodes,
+    mere as InnerProductSpace-HarmonicContOnCl-mere

@@ -2,110 +2,93 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Third {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌%◌, ◌*◌, ◌-◌, ◌<◌, ◌^◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.machine.specs.Sizes use width
-from Rattle.mid.types use Addr
+mod Paced {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌<◌
+from Rattle.lower_build.specs.Emits use Whole
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lanes.Thirds use LoadsField
-from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-then, Fine-back
-from Rattle.vector.specs.Lemmas.RowLines.Accesses.Loads use loads_third
-from Rattle.vector.specs.Lemmas.RowLines.Moments use
-    Did-Pure, Did-never, Did-then, Keeps-on, Keeps-then, Knows-on, Pure-of, Stored-floats,
-    Stored-on, with
-from Rattle.vector.specs.Turns.Moment use Knows, Scene, Stored
-from Rattle.vector.specs.Turns.Ranged use ThirdOf
-from Rattle.vector.specs.View use len_of, row_at
-from RattleIntegers.Integer use pos, ◌-ℤ◌
-from RattleLemmas.Widths use bytes
-from std.Bool use true≢false
-from std.List use [], ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.vector.specs.Groups use out_of, regs_of
+from Rattle.vector.specs.Lemmas.Emitting.Made use Wrote-after
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-then, Wrote-map
+from Rattle.vector.specs.Lemmas.RowLines.Moments use Keeps-on, Keeps-then, set_on, with
+from Rattle.vector.specs.Lemmas.RowLines.Stepped use now_Wrote, paced_Wrote, paces_Wrote
+from Rattle.vector.specs.Turns.Moment use Scene, way_of
+from std.List use []
+from std.Path use ap, ◌∙◌, ◌≡◌
 
-pub body-memory-third-returns-else-third : goal.body-memory-third-returns-else-third-goal
-body-memory-third-returns-else-third known =
-    let b = known.args.body.old in
-    let b₁ = known.borrow-address_of_third.new in
-    let kept =
-      (simp known.end-body at
-        (bridge.beside known.args.body.new known.address_of_third-at.ensures.value.1)).0 in
-    let (cr, older, wrote, trebled) =
-      (simp known.end-body at
-        (bridge.beside known.args.body.new known.address_of_third-at.ensures.value.2)).0 in
-    let after =
-      Added-then b₁.e known.borrow-need.new known.borrow-load.new [] _ known.need.ensures.value.0
-        known.load.ensures.value.4 in
-    let all = Added-then b.e b₁.e known.borrow-load.new _ _ wrote.1 after in
-    bridge.but known.args.body.new (
-      simp known.end-body ((known.load.ensures.value.0,
-          Keeps-then b b₁ (with b₁ known.borrow-load.new) kept
-            (Keeps-on b₁ known.borrow-load.new _ kept.0 after),
-          Did-never b (with b₁ known.borrow-load.new) _ _ _ all λ fine.
-            true≢false (sym (known.need.ensures.value.2 (known.load.ensures.value.4.0.3 fine.1)))),
-        refl))
+pub body-paced-impl-Body-paces-returns : goal.body-paced-impl-Body-paces-returns-goal
+body-paced-impl-Body-paces-returns known =
+    let b = known.args.self.old in
+    let e = b.e in
+    let e₁ = known.borrow-splat.new in
+    let b₂ = known.borrow-ramp.new in
+    let e₃ = known.borrow-wordwise.new in
+    let all = known.splat-all.ensures.value in
+    let ramp = known.ramp-ramp.ensures.value in
+    let made = known.wordwise.ensures.value in
+    let t₁ : e₁.turns ≡ e.turns = all.2.1.0.1 in
+    let t₂ : b₂.e.turns ≡ e.turns = ramp.2.1.0.1 ∙ t₁ in
+    rw known.end-self (rw all.0.1 at made.0,
+      Keeps-then b (with b e₁) (with b₂ e₃) (Keeps-on b e₁ _ known.requires all.2.1)
+        (Keeps-then (with b e₁) b₂ (with b₂ e₃) ramp.1 (Keeps-on b₂ e₃ _ ramp.1.0 made.1.1)),
+      paces_Wrote e.turns e e₁ b₂.e e₃ known.args.per known.splat-all.result known.ramp-ramp.result
+        known.wordwise.result known.args.w (way_of b.trip)
+        (Wrote-map e e₁ _ _ all.2 λ fine φ ρ ρ' below p. rw known.reg.ensures.value at p.0) all.1
+        all.0.0 t₁ all.0.1 (Wrote-map e₁ b₂.e _ _ ramp.2 λ fine φ ρ ρ' below p. rw t₁ at p) ramp.0.1
+        (Wrote-map b₂.e e₃ _ _ made.1 λ fine φ ρ ρ' below p. rw (t₂, known.each.ensures.value) at p)
+        (made.0.1 ∙ all.0.1))
 
-pub body-memory-third-returns : goal.body-memory-third-returns-goal
-body-memory-third-returns known =
-    let b = known.args.body.old in
-    let s = known.requires.0 in
-    let row = known.args.row in
-    let w = known.args.w in
-    let b₁ = known.borrow-address_of_third.new in
-    let kept =
-      (simp known.end-body at
-        (bridge.beside known.args.body.new known.address_of_third-at.ensures.value.1)).0 in
-    let (cr, older, wrote, trebled) =
-      (simp known.end-body at
-        (bridge.beside known.args.body.new known.address_of_third-at.ensures.value.2)).0 in
-    let (d, is) = known.requires.2 in
-    let e₃ = known.borrow-load-2.new in
-    let nth = known.in-Some.field-0 in
-    let r = known.load-2.result in
-    let inside : row < len_of b₁.f.now b₁.t.now =
-      rw (ap (λ (y : Scene). len_of y.f y.t) kept.1) known.requires.1 in
-    let is₁ = ap (λ (y : Scene). row_at y.f y.t row) kept.1 ∙ is in
-    let items_is : known.lowered.result ≡ record {
-      base = known.address_of_third-at.result.base;
-      index = known.address_of_third-at.result.index;
-      disp = known.address_of_third-at.result.disp -ℤ pos (nth * bytes (width w));
-    } =
-      let said = rw known.bytes.ensures.value at known.lowered.ensures.value.0 in grind_qf in
+pub body-paced-impl-Body-paced_now-returns : goal.body-paced-impl-Body-paced_now-returns-goal
+body-paced-impl-Body-paced_now-returns known =
+    let b = known.args.self.old in
+    let e₁ = known.borrow-scalar.new in
+    let e₂ = known.borrow-scalar-2.new in
+    let e₃ = known.borrow-scalar-3.new in
     let lines =
-      subst (λ (a : Addr). LoadsField b₁.e e₃ a w nth r) items_is known.load-2.ensures.value.2 in
-    bridge.but known.args.body.new (
-      simp known.end-body
-        (let did₂ =
-              loads_third b₁ kept.0 row inside known.address_of_third-at.result
-                ((simp known.end-body at
-                  (bridge.beside known.args.body.new known.address_of_third-at.ensures.value.0)).0)
-                w d known.args.addr is₁ cr nth e₃ r known.load-2.ensures.value.0.1 lines
-                λ fine.
-                  let start = Fine-back b₁.e e₃ _ lines.1 fine in
-                  (rw (ap (λ (y : Scene). y.p) kept.1) known.requires.3,
-                    rw (ap (λ (y : Scene). y.p) kept.1, ap (λ (y : Scene). y.trip) kept.1)
-                      (trebled start.1),
-                    rw (ap (λ (y : Scene). y.p) kept.1) known.requires.4, known.requires.5,
-                    older start.0,
-                    subst (ThirdOf b₁.f.now b₁.t.now b₁.p.now.ranges row w) known.in-Some.is
-                      known.third-nth.ensures.value) in
-            let first =
-              Did-Pure b b₁ (λ σ μ ρ ρ'. ρ' cr.id ≡ ρ σ.done.id * 3 % 2 ^ 64) _
-                (λ σ μ m ρ' m'.
-                  Knows σ μ b.groups ρ'
-                  × Stored σ μ b.waiting row ρ' m'
-                  × (ρ' cr.id ≡ ρ' σ.done.id * 3 % 2 ^ 64)
-                  × (m' ≡ m))
-                (Pure-of b b₁ _ _ kept wrote λ fine σ same μ ρ ρ' below knowledge p. rw same p)
-                (λ σ μ ρ m h. (h.0, Stored-floats σ μ b.waiting row ρ m h.1))
-                λ fine σ same μ ρ ρ' m below h p.
-                  let f₀ = Fine-back b.e b₁.e _ wrote.1 fine in
-                  let done : ρ' σ.done.id ≡ ρ σ.done.id = rw same (below _ (s.source f₀.0).1) in
-                  (Knows-on b s f₀ ρ ρ' below σ same μ h.0,
-                    Stored-on b s f₀ ρ ρ' below σ same μ row m h.1, rw done p, refl) in
-            (known.load-2.ensures.value.0,
-              Keeps-then b b₁ (with b₁ e₃) kept (Keeps-on b₁ e₃ _ kept.0 lines.1),
-              Did-then b b₁ (with b₁ e₃) _ _ _ _ _ kept.1 first did₂
-                (λ fine σ same μ ρ ρ₁ m m₁ below h p. (rw kept.2 p.0, rw kept.3 p.1, p.2))
-                λ f₁ f₂ σ same μ ρ₁ ρ₂ m m₁ m₂ below p q. (q.0 ∙ p.3, q.1)),
-          refl))
+      now_Wrote b.e e₁ e₂ e₃ known.args.start known.args.per b.done known.scalar-each_step.result
+        known.scalar-moved.result known.scalar.result b.trip.way
+        (λ whole. (known.requires.1 whole, (known.requires.0.source whole).1))
+        (rw known.imm.ensures.value at known.scalar-each_step.ensures.value.1)
+        (rw known.reg.ensures.value at known.scalar-moved.ensures.value.1)
+        (rw known.reg-2.ensures.value at known.scalar.ensures.value.1) in
+    rw known.end-self
+      (known.scalar.ensures.value.0, Keeps-on b e₃ _ known.requires.0 lines.1, lines)
+
+pub body-paced-impl-Body-paced-paces-ramp-requires :
+    goal.body-paced-impl-Body-paced-paces-ramp-requires-goal
+body-paced-impl-Body-paced-paces-ramp-requires known =
+    set_on known.borrow-paced_now.new known.borrow-splat.new _ known.paced_now-now.ensures.value.1.0
+      known.splat-first.ensures.value.2.1
+
+pub body-paced-impl-Body-paced-returns : goal.body-paced-impl-Body-paced-returns-goal
+body-paced-impl-Body-paced-returns known =
+    let b = known.args.self.old in
+    let e₀ = known.borrow-need.new in
+    let b₁ = known.borrow-paced_now.new in
+    let e₂ = known.borrow-splat.new in
+    let b₃ = known.borrow-paces.new in
+    let e₄ = known.borrow-wordwise.new in
+    let need = known.need.ensures.value in
+    let now = known.paced_now-now.ensures.value in
+    let first = known.splat-first.ensures.value in
+    let ramp = known.paces-ramp.ensures.value in
+    let made = known.wordwise.ensures.value in
+    let k = b.e.turns in
+    let started = Wrote-after b.e e₀ b₁.e _ need.0 now.2 in
+    let t₂ : e₂.turns ≡ k = first.2.1.0.1 ∙ started.1.0.1 in
+    let t₃ : b₃.e.turns ≡ k = ramp.2.1.0.1 ∙ t₂ in
+    let kept₁ = Keeps-then b (with b e₀) b₁ (Keeps-on b e₀ [] known.requires.0 need.0) now.1 in
+    let trip : b₁.trip ≡ b.trip = ap (λ (σ : Scene). σ.trip) kept₁.1 in
+    let kept₂ = Keeps-then b b₁ (with b₁ e₂) kept₁ (Keeps-on b₁ e₂ _ now.1.0 first.2.1) in
+    let kept₃ = Keeps-then b (with b₁ e₂) b₃ kept₂ ramp.1 in
+    rw known.end-self (rw first.0.1 at made.0,
+      Keeps-then b b₃ (with b₃ e₄) kept₃ (Keeps-on b₃ e₄ _ ramp.1.0 made.1.1),
+      paced_Wrote k b.e b₁.e e₂ b₃.e e₄ known.paced_now-now.result known.args.per
+        known.splat-first.result known.paces-ramp.result known.wordwise.result known.args.w
+        (way_of b.trip)
+        (λ ρ. ρ known.args.start.id + ρ b.done.id * (ρ known.args.per.id * b.trip.way))
+        (λ whole. (known.requires.1 whole).1) started
+        (Wrote-map b₁.e e₂ _ _ first.2 λ fine φ ρ ρ' below p. rw known.reg.ensures.value at p.0)
+        first.1 first.0.0 t₂ first.0.1
+        (Wrote-map e₂ b₃.e _ _ ramp.2 λ fine φ ρ ρ' below p. rw (t₂, trip) at p) ramp.0.1
+        (Wrote-map b₃.e e₄ _ _ made.1 λ fine φ ρ ρ' below p. rw (t₃, known.each.ensures.value) at p)
+        (made.0.1 ∙ first.0.1))

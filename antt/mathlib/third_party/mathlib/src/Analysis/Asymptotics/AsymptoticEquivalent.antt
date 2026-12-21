@@ -1,702 +1,977 @@
--- Copyright (c) 2020 Anatole Dedecker. All rights reserved.
+-- Copyright (c) 2019 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anatole Dedecker
+-- Authors: Jeremy Avigad, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Asymptotic equivalence
+-- # Basic properties of asymptotic relations
 --
--- In this file, we prove properties of the relation `IsEquivalent l u v`, which means that `u - v`
--- is little o of `v` along the filter `l`.
---
--- Unlike big O and little o relations, this one requires `u` and `v` to have the same codomain `β`.
---
--- ## Notation
---
--- We use the notation `u ~⟨ l ⟩ v` for `IsEquivalent l u v`.
---
--- ## Main results
---
--- If `β` is a `NormedAddCommGroup` :
---
--- - `_ ~⟨ l ⟩ _` is an equivalence relation
--- - Equivalent statements for `u ~⟨ l ⟩ const _ c` :
---   - If `c ≢ 𝟘`, this is true iff `Tendsto u l (𝓝 c)` (see `IsEquivalent.const_iff_Tendsto`)
---   - For `c ≡ 𝟘`, this is true iff `u =ᶠ⟨ l ⟩ 𝟘` (see `IsEquivalent.zero_iff_eventually_zero`)
---
--- If `β` is a `NormedField` :
---
--- - Alternative characterization of the relation (see `IsEquivalent.iff_exists_eq-mul`) :
---
---   `u ~⟨ l ⟩ v ↔ ∃₂ λ (φ : α → β) (hφ : Tendsto φ l (𝓝 𝟙)). u =ᶠ⟨ l ⟩ φ * v`
---
--- - Provided some non-vanishing hypothesis, this can be seen as
---   `u ~⟨ l ⟩ v ↔ Tendsto (u / v) l (𝓝 𝟙)` (see `IsEquivalent.iff_Tendsto-one`)
--- - For any constant `c`, `u ~⟨ l ⟩ v` implies `Tendsto u l (𝓝 c) ↔ Tendsto v l (𝓝 c)`
---   (see `IsEquivalent.Tendsto-nhds_iff`)
--- - `*` and `/` are compatible with `_ ~⟨ l ⟩ _` (see `IsEquivalent.mul` and `IsEquivalent.div`)
---
--- If `β` is a normed linearly ordered field :
---
--- - If `u ~⟨ l ⟩ v`, we have `Tendsto u l at_top ↔ Tendsto v l at_top`
---   (see `IsEquivalent.Tendsto-at_top_iff`)
---
--- ## Implementation Notes
---
--- Note that `IsEquivalent` takes the parameters `(l : Filter α) (u v : α → β)` in that order.
+-- This file establishes conversions, congruence and transitivity properties, behavior under filter
+-- operations, and norm simplification lemmas for the asymptotic relations defined in
+-- `mathlib.Analysis.Asymptotics.Defs`.
 
-use mathlib.Algebra.Arithmetic.Int
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset
-from mathlib.Algebra.Field.Basic use sub-div
-use mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero
-from mathlib.Algebra.Order.Group.Abs use abs-eq_self
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
-use mathlib.Algebra.Ring.Defs.Semiring
-from mathlib.Analysis.Asymptotics.Basic use is_little_o_congr
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use nonneg_of_mul_nonneg_right
 from mathlib.Analysis.Asymptotics.Defs use
-    IsBigOWithᵖ, IsLittleOᵖ, IsThetaᵖ, ◌=O⟨◌⟩◌, ◌=oᵖ⟨◌⟩◌, ◌=o⟨◌⟩◌, ◌=Θ⟨◌⟩◌
-from mathlib.Analysis.Normed.Field.Basic use
-    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_norm_one_class,
-    NormedDivisionRing-to_normed_ring, NormedField, NormedField-to_field,
-    NormedField-to_metric_space, NormedField-to_norm, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, Real-normed_field
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.Normed.Group.Basic use dist-eq-norm, norm-add-le, norm_nonneg
+    IsBigOWith, IsBigOWith_def, IsBigOWithᵖ, IsBigO_def, IsLittleO_def, ◌=Oᵖ⟨◌⟩◌, ◌=O⟨◌⟩◌, ◌=o⟨◌⟩◌,
+    ◌=Θ⟨◌⟩◌
+from mathlib.Analysis.Normed.Group.Basic use norm-ne-zero_iff, norm-zero, norm_nonneg
 from mathlib.Analysis.Normed.Group.Defs use
     Norm, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, norm, ‖◌‖
-from mathlib.Analysis.Normed.Group.Real use Real-norm, Real-normed_add_comm_group
-use mathlib.Analysis.Normed.Group.Real.Real
-from mathlib.Analysis.Normed.Group.Uniform use SeminormedAddCommGroup-to_is_topological_add_group
-from mathlib.Analysis.Normed.Module.Basic use
-    NormedField-to_normed_space, NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
-    NormedSpace-to_norm_smul_class
-from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedRing-to_seminormed_ring, Real-normed_comm_ring,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-has_nat_cast, ℝ
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.List.Perm use List-is_setoid
-use mathlib.Core.Prelude.Function
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_seminormed_add_group, ‖◌‖
+from mathlib.Analysis.Normed.Group.Real use Real-norm, norm-norm
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real use Real
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Real.Basic use Real-field, Real-has_nat_cast, ℝ
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Prelude.Or
 use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Topology use
-    basics, fields, finsets, lattices, metric_spaces, modules, ordered_rings, real_field,
-    topological_rings
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Instances.Parts.Ring use
+    basics, fields, filters, ordered_rings, orders, real_field, sets
 use mathlib.Order.Filter.Basic.Frequently
+from mathlib.Order.Filter.Cofinite use cofinite
+use mathlib.Order.Filter.Cofinite.Injective
+use mathlib.Order.Filter.Tendsto.Tendsto
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_zero, CommRing-to_comm_monoid, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_nontrivial, DivisionRing-to_ring, Field-to_comm_ring,
-    GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv, InvOneClass-to_one,
-    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_zero_le_one_class, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-has_add, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonUnitalNonAssocSemiring-to_distrib, Pi-add_comm_magma, Pi-add_group,
-    Pi-comm_magma, Pi-div_inv_monoid, Pi-has_inv, Pi-has_mul, Pi-has_sub, Pi-monoid,
-    Pi-subtraction_comm_monoid, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-le-add,
-    add-mul, add-sub-add_comm, add-sub_right_comm, add_comm, div-eq-mul-inv, div-mul_cancel_of_imp,
-    div-mul_cancel₀, div-pos, div-zero, div_self, inv-one, mul-inv_rev, mul-le-mul_of_nonneg_left,
-    mul-le-mul_of_nonneg_right, mul-neg_of_pos_of_neg, mul-pos, mul-smul, mul-two, mul_assoc,
-    mul_comm, mul_nonneg, mul_nonpos_of_nonneg_of_nonpos, neg-add-eq-sub, neg-neg, neg-sub, one-mul,
-    one-ne-zero, one-smul, pow-succ, pow-zero, smul-sub, sub-add, sub-add_cancel, sub-eq-add-neg,
-    sub-mul, sub-neg-eq-add, sub-smul, sub-sub_cancel, sub-zero, sub_self, zero-add, zero-lt-one,
-    zero-lt-one', zpow-nat_cast, zpow-neg_succ, ∏∈, #◌
+    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, GroupWithZero-to_div_inv_monoid,
+    Int-comm_ring, Int-has_neg, InvOneClass-to_inv, Monoid-to_mul_one_class, MulOne-to_mul,
+    MulZeroClass-to_mul, NegZeroClass-to_zero, NonUnitalNonAssocSemiring-to_distrib, div-eq-inv-mul,
+    div-mul_cancel₀, div-pos, half-lt_self, inv-le_of_inv-le₀, inv-pos, le-div_iff₀',
+    mul-div_cancel₀, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul_assoc,
+    mul_nonneg, one-div, one-half-pos, one-mul, one-pos, zero-lt-one, zero-mul, ℕ↑, #◌
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, ap₂, by_em, dec, enc, fun_ext, in_and, in_eq, obtain, obtain₂, or_inr,
-    out_and, out_eq, propext, refl, subst, suc, sym, witness₂, zero, Ω, ℕ, ℤ, ∃, ∃₂, 𝟘, 𝟙, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝◌
+    Allᵖ, Coded, El, ap, dec, enc, fun_ext, iff_by, in_all, in_iff, in_true, insert, le_of_le_of_eq,
+    max, obtain, or_inl, or_inr, out_and, out_eq, propext, refl, subst, suc, sym, zero, Ω, ℕ, ℤ, ∀ᵖ,
+    ∃, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌≥◌, ◌⊔◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Finset, LinearOrder, List-has_membership, Multiset, Multiset-has_membership, Quotient-coded,
-    SemilatticeInf-to_partial_order, Surjectiveᵖ, le_of_lt, le_trans, ne_of_gt, not_imp, ◌∘◌
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Lattice-to_semilattice_sup, Set, Subsingleton, le-max_left, le-max_right, le-sup_left,
+    le-sup_right, le_of_lt, le_rfl, le_trans, lt_of_le_of_ne, lt_of_lt_of_le, lt_trans, ne_of_gt,
+    nonempty_of_inhabited, not-le_of_gt, ⊥ₒ, pure⟨◌⟩, ◌∘◌
 from mathlib.Prelude.Topology use
-    ClosedIicTopology, EventuallyEqᵖ, Eventuallyᵖ, Filter, Filter-partial_order, OrderTopology,
-    Tendsto, at_bot, at_top, dist, ∀ᶠ, ◌=ᶠ⟨◌⟩◌, 𝓝◌
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
+    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-at_top_ne_bot, Filter-coded,
+    Filter-complete_lattice, Tendsto, TopologicalSpace, at_top, ∀ᶠ, ∀ᶠᵖ, ∃ᶠ, ◌=ᶠ⟨◌⟩◌, 𝓝⟨◌⟩
+from mathlib.Topology.NhdsWithin use nhds_within-insert
+use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use neg, neg_apply
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective
+pub mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use and-Frequently, exists, mono, mp, sup
+  pub from mathlib.Order.Filter.Map.Eventually use map, pure
 pub mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use
-      comp₂, fun-add, fun-inv, fun-sub, refl, rfl, sub, symm
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use rfl, symm
+
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use not-Eventually
-  pub from mathlib.Order.Filter.Defs.Filter use map
-  pub from mathlib.Order.Filter.Tendsto.Filter use tendsto_congr'
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use mem-at_top_sets
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
+  pub from mathlib.Order.Filter.Basic.Filter use eventually_congr, mem-sup
+  pub from mathlib.Order.Filter.Defs.Filter use has_pure, map, univ-mem'
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use copy
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff
+
 pub mod IsBigO where
-  pub from mathlib.Analysis.Asymptotics.Arith.IsBigO use congr_of_sub, symm, zero_right_iff
-  pub from mathlib.Analysis.Asymptotics.Basic.IsBigO use exists_pos, refl, trans, trans_IsLittleO
-  pub from mathlib.Analysis.Asymptotics.Lemmas.IsBigO use smul-IsLittleO
+  pub from mathlib.Analysis.Asymptotics.Defs.IsBigO use
+      iff_IsBigOWith, of_bound', of_norm-EventuallyLe
+
+pub mod IsBigOWith where
+  pub from mathlib.Analysis.Asymptotics.Defs.IsBigOWith use bound, iff, of_bound
+
 pub mod IsLittleO where
-  pub from mathlib.Analysis.Asymptotics.Arith.IsLittleO use
-      add, add-add, neg_left, neg_right, refl_left, symm, triangle, zero_right_iff
-  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use
-      comp-Tendsto, congr', is_big_o, map, mono, trans, trans_IsBigO
-  pub from mathlib.Analysis.Asymptotics.Defs.IsLittleO use fold, «unfold»
-  pub from mathlib.Analysis.Asymptotics.Lemmas.IsLittleO use
-      Tendsto-div-nhds-zero, const_iff, const_left, iff_exists_eq-mul, one_iff, right_IsBigO-add
+  pub from mathlib.Analysis.Asymptotics.Defs.IsLittleO use
+      bound, def, def', forall_IsBigOWith, iff, of_IsBigOWith, of_bound
+
 pub mod IsTheta where
-  pub from mathlib.Analysis.Asymptotics.Theta.IsTheta use trans
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use forall_mem-cons
-  pub from mathlib.Core.Data.List.Perm.List use is_setoid
-  pub from mathlib.Core.Prelude.List use map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Memᵖ, foldr, prod
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded
-  pub from mathlib.Data.Quot.Quotient use mk-Surjective
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr'
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use inv₀
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use at_top-mul-pos
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-const-lt
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique_of_Frequently-eq
+  pub from mathlib.Analysis.Asymptotics.Defs.IsTheta use IsBigO-symm, fold, is_big_o
 
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃gβ : NormedAddCommGroup β⦄ (l : Filter α) (u v : α → β) where
-  unfoldable pub IsEquivalentᵖ : Ω
-  IsEquivalentᵖ = (u - v) =oᵖ⟨ l ⟩ v
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
 
-  -- Two functions `u` and `v` are said to be asymptotically equivalent along a filter `l` (denoted
-  -- as `u ~⟨ l ⟩ v`) when u x - v x = o(v x) as `x` converges along `l`.
-  abbrev pub IsEquivalent : Type 0
-  IsEquivalent = El IsEquivalentᵖ
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-pub mod IsEquivalent where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃gβ : NormedAddCommGroup β⦄ {l : Filter α}
-      {u v : α → β} where
-    pub fold : (h : (u - v) =o⟨ l ⟩ v) → IsEquivalent l u v
-    unfolding IsEquivalentᵖ
-    fold h = h
+mod Root where
+  pub from mathlib.Prelude.Base use insert
 
-    pub «unfold» : (h : IsEquivalent l u v) → (u - v) =o⟨ l ⟩ v
-    unfolding IsEquivalentᵖ
-    «unfold» h = h
+  pub mod Eventually where
+    pub from mathlib.Order.Filter.Basic.Eventually use true
 
-infix 50 ◌~⟨◌⟩◌
-abbrev pub ◌~⟨◌⟩◌ {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃gβ : NormedAddCommGroup β⦄ (f : α → β) (l : Filter α) (g : α → β)
-    → Type 0
-◌~⟨◌⟩◌ f l g = IsEquivalent l f g
+-- ### Conversions
 
-pub mod IsEquivalent where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : NormedAddCommGroup β⦄
-      {u v : α → β} {l : Filter α} (h : u ~⟨ l ⟩ v) where
-    pub is_little_o : (u - v) =o⟨ l ⟩ v
-    unfolding IsEquivalentᵖ
-    is_little_o = search
+pub mod IsBigOWith where
+  pub is_big_o {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {c : ℝ} {f : α → E} {g : α → F} {l : Filter α}
+      (h : IsBigOWith c l f g)
+      → f =O⟨ l ⟩ g
+  is_big_o {c} h = IsBigO.iff_IsBigOWith.1 (∣ (c, h) ∣₁)
 
-    pub is_big_o : u =O⟨ l ⟩ v
-    is_big_o =
-        (IsBigO.congr_of_sub (IsBigO.symm (IsLittleO.is_big_o is_little_o))).0 (IsBigO.refl v l)
+pub mod IsLittleO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F} {l : Filter α}
+      (hgf : f =o⟨ l ⟩ g) where
+    pub is_big_o_with : IsBigOWith 𝟙 l f g
+    is_big_o_with = def' hgf (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
 
-    pub IsBigO-symm : v =O⟨ l ⟩ u
-    IsBigO-symm =
-        let e : (λ x. (u - v) x + v x) ≡ u = fun_ext λ x. sub-add_cancel (u x) (v x) in
-        subst (λ g. v =O⟨ l ⟩ g) e (IsLittleO.right_IsBigO-add is_little_o)
+    pub is_big_o : f =O⟨ l ⟩ g
+    is_big_o = IsBigOWith.is_big_o is_big_o_with
 
-    pub is_theta : u =Θ⟨ l ⟩ v
-    unfolding IsThetaᵖ
-    is_theta = in_and is_big_o IsBigO-symm
+pub mod IsBigO where
+  pub is_big_o_with {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F} {l : Filter α}
+      → f =O⟨ l ⟩ g
+      → ∃ λ (c : ℝ). IsBigOWith c l f g
+  is_big_o_with h = grind iff_IsBigOWith
 
-    pub IsTheta-symm : v =Θ⟨ l ⟩ u
-    unfolding IsThetaᵖ ◌∧ᵖ◌
-    IsTheta-symm = in_and IsBigO-symm is_big_o
+pub mod IsBigOWith where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c : ℝ} where
+    pub weaken :
+        {c' : ℝ} {f : α → E} {g' : α → F'} {l : Filter α} (h : IsBigOWith c l f g') (hc : c ≤ c')
+        → IsBigOWith c' l f g'
+    weaken {f} {g'} h hc = of_bound (
+        Eventually.mono (bound h) λ x hx.
+          let hx' : ‖ f x ‖ ≤ c * ‖ g' x ‖ = hx in
+          le_trans hx' (mul-le-mul_of_nonneg_right hc (norm_nonneg (g' x))))
 
-infix 50 ◌~ᵖ⟨◌⟩◌
-abbrev pub ◌~ᵖ⟨◌⟩◌ {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃gβ : NormedAddCommGroup β⦄ (f : α → β) (l : Filter α) (g : α → β) → Ω
-◌~ᵖ⟨◌⟩◌ f l g = IsEquivalentᵖ l f g
+    pub exists_pos : {f : α → E} {g' : α → F'} {l : Filter α} (h : IsBigOWith c l f g')
+        → ∃ λ (c' : ℝ). c' > 𝟘 × IsBigOWith c' l f g'
+    exists_pos h = ∣ (c ⊔ 𝟙,
+        (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (le-max_right c 𝟙),
+        weaken h (le-max_left c 𝟙))) ∣₁
 
-pub mod IsEquivalent where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃gβ : NormedAddCommGroup β⦄ where
-    pub refl : {u : α → β} {l : Filter α} → u ~⟨ l ⟩ u
-    unfolding IsEquivalentᵖ
-    refl {u} {l} =
-        let e : u - u ≡ (λ _. 𝟘) = fun_ext λ x. sub_self (u x) in
-        subst (λ g. El (IsLittleOᵖ l g u)) (sym e)
-          (mathlib.Analysis.Asymptotics.Arith.IsLittleO.zero u l)
+pub mod IsBigO where
+  pub exists_pos {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+      ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {g' : α → F'} {l : Filter α}
+      (h : f =O⟨ l ⟩ g')
+      → ∃ λ (c : ℝ). c > 𝟘 × IsBigOWith c l f g'
+  exists_pos h = obtain (is_big_o_with h) λ c. IsBigOWith.exists_pos
 
-    pub symm : {u v : α → β} {l : Filter α} (h : u ~⟨ l ⟩ v) → v ~⟨ l ⟩ u
-    unfolding IsEquivalentᵖ
-    symm h = IsLittleO.symm (IsLittleO.trans_IsBigO (is_little_o h) (IsBigO-symm h))
+pub mod IsBigOWith where
+  pub exists_nonneg {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+      ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c : ℝ} {f : α → E} {g' : α → F'}
+      {l : Filter α} (h : IsBigOWith c l f g')
+      → ∃ λ (c' : ℝ). c' ≥ 𝟘 × IsBigOWith c' l f g'
+  exists_nonneg {c} h = ∥∥₁_map (exists_pos h) λ (c, (cpos, hc)). (c, (le_of_lt cpos, hc))
 
-    pub trans : {l : Filter α} {u v w : α → β} (huv : u ~⟨ l ⟩ v) (hvw : v ~⟨ l ⟩ w) → u ~⟨ l ⟩ w
-    unfolding IsEquivalentᵖ
-    trans huv hvw =
-        IsLittleO.triangle (IsLittleO.trans_IsBigO (is_little_o huv) (is_big_o hvw))
-          (is_little_o hvw)
+pub mod IsBigO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ where
+    pub exists_nonneg : {f : α → E} {g' : α → F'} {l : Filter α} (h : f =O⟨ l ⟩ g')
+        → ∃ λ (c : ℝ). c ≥ 𝟘 × IsBigOWith c l f g'
+    exists_nonneg h = obtain (is_big_o_with h) λ c. IsBigOWith.exists_nonneg
+
+    -- f = O(g) if and only if `IsBigOWith c f g` for all sufficiently large `c`.
+    pub iff_Eventually-IsBigOWith : {f : α → E} {g' : α → F'} {l : Filter α}
+        → f =O⟨ l ⟩ g' ↔ ∀ᶠ at_top λ (c : ℝ). IsBigOWithᵖ c l f g'
+    unfolding Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    iff_Eventually-IsBigOWith {f} =
+        Iff.trans iff_IsBigOWith
+          (λ h. obtain h λ c hc. Filter.mem-at_top_sets.1 (∣ (c, λ b. IsBigOWith.weaken hc) ∣₁),
+            Eventually.exists {f = at_top})
+
+    -- f = O(g) if and only if `∀ᶠ l λ x. ‖ f x ‖ ≤ᵖ c * ‖ g x ‖` for all sufficiently large `c`.
+    pub iff_Eventually : {f : α → E} {g' : α → F'} {l : Filter α}
+        → f =O⟨ l ⟩ g' ↔ ∀ᶠ at_top λ (c : ℝ). ∀ᶠᵖ l λ x. ‖ f x ‖ ≤ᵖ c * ‖ g' x ‖
+    iff_Eventually = simp (iff_Eventually-IsBigOWith, IsBigOWith_def) Iff.rfl
+
+    pub exists_mem-basis {ν} :
+        {ι : Type ν} ⦃cι : Coded ι⦄ {f : α → E} {g' : α → F'} {l : Filter α} {p : ι → Ω}
+        {s : ι → Set α} (h : f =O⟨ l ⟩ g') (hb : Filter.HasBasis l p s)
+        → ∃ λ (c : ℝ). c > 𝟘 × ∃ λ (i : ι). El (p i) × ((x : α) → x ∈ s i → ‖ f x ‖ ≤ c * ‖ g' x ‖)
+    exists_mem-basis h hb = ∥∥₁_map (exists_pos h) λ (c, (hc, hw)). (c, (hc,
+        ∥∥₁_map ((Filter.HasBasis.Eventually-iff hb).0 (IsBigOWith.iff.0 hw))
+          λ (i, (hp, hx)). (i, (hp, hx))))
+
+pub mod IsBigOWith where
+  pub inv {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {c : ℝ} {f : α → E} {g : α → F} {l : Filter α} (hc : 𝟘 < c)
+      → IsBigOWith (c ⁻¹) l f g ↔ ∀ᶠ l λ x. c * ‖ f x ‖ ≤ᵖ ‖ g x ‖
+  inv {l} hc = iff_by (
+      rw IsBigOWith_def
+        (ap (∀ᶠᵖ l) (fun_ext λ x. rw (← div-eq-inv-mul) (propext (le-div_iff₀' hc)))))
+
+pub mod IsLittleO where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub iff_Nat-mul-le_aux {κ μ} :
+        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄
+        {f : α → E} {g : α → F} {l : Filter α}
+        (h₀ : ((x : α) → 𝟘 ≤ ‖ f x ‖) ∨₁ ((x : α) → 𝟘 ≤ ‖ g x ‖))
+        → f =o⟨ l ⟩ g ↔ ((n : ℕ) → ∀ᶠ l λ x. ℕ↑ n * ‖ f x ‖ ≤ᵖ ‖ g x ‖)
+    iff_Nat-mul-le_aux {E} {F} {f} {g} {l} h₀ = (go,
+        λ H. iff.1 λ ε ε0. obtain (exists_Nat-gt (ε ⁻¹)) λ n hn.
+          let hn0 : 𝟘 < ℕ↑ n = lt_trans (inv-pos.1 ε0) hn in
+          Eventually.mono (IsBigOWith.bound {E = E} {F = F} ((IsBigOWith.inv hn0).1 (H n))) λ x hfg.
+            le_trans hfg (
+              mul-le-mul_of_nonneg_right (inv-le_of_inv-le₀ ε0 (le_of_lt hn)) (
+                Or.elim h₀ (λ hf. nonneg_of_mul_nonneg_right (le_trans (hf x) hfg) (inv-pos.1 hn0))
+                  λ h. h x)))
+      where
+        go : f =o⟨ l ⟩ g → (n : ℕ) → ∀ᶠ l λ x. ℕ↑ n * ‖ f x ‖ ≤ᵖ ‖ g x ‖
+        go H zero = Eventually.mono (def H (one-pos ⦃h = NeZero.char_zero_one⦄)) λ x h'.
+            rw (Nat.cast-zero, zero-mul)
+              (Or.elim h₀ (λ hf. le_trans (hf x) (rw one-mul at h')) λ hg. hg x)
+        go H (suc n) =
+            let t : 𝟘 < ℕ↑ (suc n) = Nat.cast-pos.1 (Nat.succ-pos n) in
+            (IsBigOWith.inv t).0 (def' H (inv-pos.1 t))
+
+    pub iff_Nat-mul-le {κ μ} :
+        {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄
+        ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {g' : α → F'} {l : Filter α}
+        → f =o⟨ l ⟩ g' ↔ ((n : ℕ) → ∀ᶠ l λ x. ℕ↑ n * ‖ f x ‖ ≤ᵖ ‖ g' x ‖)
+    iff_Nat-mul-le {g'} = iff_Nat-mul-le_aux (or_inr λ x. norm_nonneg (g' x))
+
+    pub iff_Nat-mul-le' {κ μ} :
+        {F : Type κ} ⦃cF : Coded F⦄ {E' : Type μ} ⦃cE' : Coded E'⦄ ⦃normF : Norm F⦄
+        ⦃gE' : SeminormedAddCommGroup E'⦄ {g : α → F} {f' : α → E'} {l : Filter α}
+        → f' =o⟨ l ⟩ g ↔ ((n : ℕ) → ∀ᶠ l λ x. ℕ↑ n * ‖ f' x ‖ ≤ᵖ ‖ g x ‖)
+    iff_Nat-mul-le' {f'} = iff_Nat-mul-le_aux (or_inl λ x. norm_nonneg (f' x))
+
+    -- ### Subsingleton
+
+    pub of_Subsingleton {κ μ} :
+        {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+        ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ ⦃ssE' : Subsingleton E'⦄
+        {f' : α → E'} {g' : α → F'} {l : Filter α}
+        → f' =o⟨ l ⟩ g'
+    of_Subsingleton {f'} {g'} {l} = of_bound λ c hc.
+        subst (∀ᶠ l)
+          (sym (
+            fun_ext λ x. propext (λ _. in_true,
+              λ _.
+                rw (Subsingleton.elim (f' x) 𝟘, norm-zero)
+                  (mul_nonneg (le_of_lt hc) (norm_nonneg (g' x))))))
+          (Root.Eventually.true l)
+
+pub mod IsBigO where
+  pub of_Subsingleton {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+      ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ ⦃ssE' : Subsingleton E'⦄
+      {f' : α → E'} {g' : α → F'} {l : Filter α}
+      → f' =O⟨ l ⟩ g'
+  of_Subsingleton = search (IsLittleO.of_Subsingleton, IsLittleO.is_big_o)
+
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+  -- ### Congruence
+
+  pub is_big_o_with_congr :
+      {c₁ c₂ : ℝ} {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (hc : c₁ ≡ c₂) (hf : f₁ =ᶠ⟨ l ⟩ f₂)
+      (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+      → IsBigOWith c₁ l f₁ g₁ ↔ IsBigOWith c₂ l f₂ g₂
+  unfolding EventuallyEqᵖ IsBigOWithᵖ
+  is_big_o_with_congr hc hf hg = rw (← hc) (
+      Filter.eventually_congr (
+        Eventually.mp hf (
+          Eventually.mono hg λ x eg.
+            in_all λ ef.
+              in_iff (λ h. rw (← out_eq ef, ← out_eq eg) h) λ h. rw (out_eq ef, out_eq eg) h)))
+
+  pub is_big_o_congr :
+      {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (hf : f₁ =ᶠ⟨ l ⟩ f₂) (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+      → f₁ =O⟨ l ⟩ g₁ ↔ f₂ =O⟨ l ⟩ g₂
+  is_big_o_congr hf hg =
+      (λ h. IsBigO.iff_IsBigOWith.1 (
+          ∥∥₁_map (IsBigO.iff_IsBigOWith.0 h)
+            λ (c, hc). (c, (is_big_o_with_congr refl hf hg).0 hc)),
+        λ h. IsBigO.iff_IsBigOWith.1 (
+          ∥∥₁_map (IsBigO.iff_IsBigOWith.0 h)
+            λ (c, hc). (c, (is_big_o_with_congr refl hf hg).1 hc)))
+
+pub mod IsBigOWith where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+    pub congr' :
+        {c₁ c₂ : ℝ} {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (h : IsBigOWith c₁ l f₁ g₁)
+        (hc : c₁ ≡ c₂) (hf : f₁ =ᶠ⟨ l ⟩ f₂) (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+        → IsBigOWith c₂ l f₂ g₂
+    congr' h hc hf hg = grind is_big_o_with_congr
+
+    pub congr :
+        {c₁ c₂ : ℝ} {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (h : IsBigOWith c₁ l f₁ g₁)
+        (hc : c₁ ≡ c₂) (hf : (x : α) → f₁ x ≡ f₂ x) (hg : (x : α) → g₁ x ≡ g₂ x)
+        → IsBigOWith c₂ l f₂ g₂
+    congr h hc hf hg = grind (congr', Filter.univ-mem')
 
     pub congr_left :
-        {u v w : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) (huw : u =ᶠ⟨ l ⟩ w) → w ~⟨ l ⟩ v
-    unfolding IsEquivalentᵖ
-    congr_left {v} {l} huv huw =
-        IsLittleO.congr' huv (EventuallyEq.sub huw (EventuallyEq.refl l v)) (EventuallyEq.refl l v)
+        {c : ℝ} {g : α → F} {l : Filter α} {f₁ f₂ : α → E} (h : IsBigOWith c l f₁ g)
+        (hf : (x : α) → f₁ x ≡ f₂ x)
+        → IsBigOWith c l f₂ g
+    congr_left h hf = search congr
 
     pub congr_right :
-        {u v w : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) (hvw : v =ᶠ⟨ l ⟩ w) → u ~⟨ l ⟩ w
-    congr_right huv hvw = search (symm, congr_left)
+        {c : ℝ} {f : α → E} {l : Filter α} {g₁ g₂ : α → F} (h : IsBigOWith c l f g₁)
+        (hg : (x : α) → g₁ x ≡ g₂ x)
+        → IsBigOWith c l f g₂
+    congr_right h hg = search congr
 
-    pub zero_iff_eventually_zero : {u : α → β} {l : Filter α} → u ~⟨ l ⟩ 𝟘 ↔ u =ᶠ⟨ l ⟩ 𝟘
-    unfolding IsEquivalentᵖ
-    zero_iff_eventually_zero {u} = rw (sub-zero u) IsLittleO.zero_right_iff
-
-    pub zero_iff_IsBigO-zero : {u : α → β} {l : Filter α} → u ~⟨ l ⟩ 𝟘 ↔ u =O⟨ l ⟩ 𝟘 {α = α → β}
-    zero_iff_IsBigO-zero = (is_big_o, λ hb. zero_iff_eventually_zero.1 (IsBigO.zero_right_iff.0 hb))
-
-    pub const_iff_Tendsto : {u : α → β} {l : Filter α} {c : β} (h : c ≢ 𝟘)
-        → u ~⟨ l ⟩ Function.const α c ↔ Tendsto u l (𝓝 c)
-    unfolding Function.const IsEquivalentᵖ
-    const_iff_Tendsto {l} {c} h =
-        simp (IsLittleO.const_iff h)
-          (λ h.
-              let this = Tendsto.sub h (Tendsto.const-nhds {x = - c} {f = l}) in
-              simp (sub-neg-eq-add {α = β} _, sub-add_cancel, zero-add {M = β} _) at this,
-            λ h.
-              let this = Tendsto.sub h (Tendsto.const-nhds {x = c} {f = l}) in rw sub_self at this)
-
-    pub Tendsto-const :
-        {u : α → β} {l : Filter α} {c : β} (hu : u ~⟨ l ⟩ Function.const α c) → Tendsto u l (𝓝 c)
-    unfolding Function.const
-    Tendsto-const {u} {l} {c} hu =
-        by_em (c ≡ 𝟘)
-          (λ e.
-            subst (λ d. u ~⟨ l ⟩ Function.const α d → Tendsto u l (𝓝 d)) (sym e)
-              (λ hu0. (Filter.tendsto_congr' (zero_iff_eventually_zero.0 hu0)).1 Tendsto.const-nhds)
-              hu)
-          λ n. (const_iff_Tendsto n).0 hu
-
-    pub Tendsto-nhds :
-        {u v : α → β} {l : Filter α} {c : β} (huv : u ~⟨ l ⟩ v) (hu : Tendsto u l (𝓝 c))
-        → Tendsto v l (𝓝 c)
-    Tendsto-nhds {u} {v} {l} {c} huv hu =
-        by_em (c ≡ 𝟘)
-          (λ h.
-            let hu0 : u =o⟨ l ⟩ (λ _. 𝟙) =
-              (IsLittleO.one_iff ℝ).1 (subst (λ z. Tendsto u l (𝓝 z)) h hu) in
-            let e : (λ x. (v - u) x + u x) ≡ v = fun_ext λ x. sub-add_cancel (v x) (u x) in
-            subst (λ z. Tendsto v l (𝓝 z)) (sym h)
-              ((IsLittleO.one_iff ℝ).0 (
-                subst (λ k. k =o⟨ l ⟩ λ _. 𝟙) e
-                  (IsLittleO.add (IsLittleO.trans (is_little_o (symm huv)) hu0) hu0))))
-          λ n. (const_iff_Tendsto n).0 (trans (symm huv) ((const_iff_Tendsto n).1 hu))
-
-    pub Tendsto-nhds_iff : {u v : α → β} {l : Filter α} {c : β} (huv : u ~⟨ l ⟩ v)
-        → Tendsto u l (𝓝 c) ↔ Tendsto v l (𝓝 c)
-    Tendsto-nhds_iff huv = search (symm, Tendsto-nhds)
-
-    pub add-IsLittleO :
-        {u v w : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) (hwv : w =o⟨ l ⟩ v) → u + w ~⟨ l ⟩ v
-    unfolding IsEquivalentᵖ
-    add-IsLittleO {u} {v} {w} {l} huv hwv =
-        let e : (λ x. (u - v) x + w x) ≡ (u + w) - v =
-          fun_ext λ x. sym (add-sub_right_comm (u x) (w x) (v x)) in
-        subst (λ g. El (IsLittleOᵖ l g v)) e (IsLittleO.add huv hwv)
-
-    pub sub-IsLittleO :
-        {u v w : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) (hwv : w =o⟨ l ⟩ v) → u - w ~⟨ l ⟩ v
-    sub-IsLittleO {u} {w} huv hwv =
-        rw (fun_ext λ x. sub-eq-add-neg (u x) (w x)) (add-IsLittleO huv (IsLittleO.neg_left hwv))
-
-pub mod IsLittleO where
-  pub add-IsEquivalent {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : NormedAddCommGroup β⦄
-      {u v w : α → β} {l : Filter α} (hu : u =o⟨ l ⟩ w) (hv : v ~⟨ l ⟩ w)
-      → u + v ~⟨ l ⟩ w
-  add-IsEquivalent {u} {v} hu hv = rw (add_comm u v) (IsEquivalent.add-IsLittleO hv hu)
-
-pub mod IsEquivalent where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : NormedAddCommGroup β⦄
-      {u v : α → β} {l : Filter α} {c : β} (huv : u ~⟨ l ⟩ v)
-      (hv : Tendsto (norm ∘ v) l at_top) where
-    pub add-const_of_norm-Tendsto-at_top : (λ x. u x + c) ~⟨ l ⟩ v
-    add-const_of_norm-Tendsto-at_top = add-IsLittleO huv (IsLittleO.const_left.1 (or_inr hv))
-
-    pub const-add_of_norm-Tendsto-at_top : (λ x. c + u x) ~⟨ l ⟩ v
-    const-add_of_norm-Tendsto-at_top =
-        IsLittleO.add-IsEquivalent (IsLittleO.const_left.1 (or_inr hv)) huv
-
-pub mod IsLittleO where
-  pub is_equivalent {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : NormedAddCommGroup β⦄
-      {u v : α → β} {l : Filter α} (huv : (u - v) =o⟨ l ⟩ v)
-      → u ~⟨ l ⟩ v
-  unfolding IsEquivalentᵖ
-  is_equivalent huv = huv
-
-pub mod IsEquivalent where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub neg {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : NormedAddCommGroup β⦄ {u v : α → β} {l : Filter α}
-        (huv : u ~⟨ l ⟩ v)
-        → (λ x. - u x) ~⟨ l ⟩ λ x. - v x
-    unfolding IsEquivalentᵖ
-    neg {u} {v} huv =
-        let o = IsLittleO.neg_right (IsLittleO.neg_left (is_little_o huv)) in
-        let P : (λ x. - ((u - v) x)) ≡ (λ x. - u x) - (λ x. - v x) = fun_ext λ x.
-          neg-sub (u x) (v x)
-          ∙ sym (neg-add-eq-sub (u x) (v x))
-          ∙ sym (sub-neg-eq-add (- u x) (v x)) in
-        rw P at o
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃fβ : NormedField β⦄ where
-      pub iff_exists_eq-mul : {u v : α → β} {l : Filter α}
-          → u ~⟨ l ⟩ v ↔ ∃₂ λ (φ : α → β) (_ : Tendsto φ l (𝓝 𝟙)). u =ᶠ⟨ l ⟩ φ * v
-      unfolding IsEquivalentᵖ
-      iff_exists_eq-mul {u} {v} {l} =
-          (λ h. obtain (IsLittleO.iff_exists_eq-mul.0 h) λ φ p.
-              witness₂ (λ x. φ x + 𝟙)
-                (rw (zero-add {M = β} 𝟙) at (Tendsto.add ⦃tM = _⦄ {b = 𝟙} p.0 Tendsto.const-nhds))
-                (cv (fun_ext λ x. sub-add_cancel (u x) (v x))
-                  (fun_ext
-                    λ x. sym (add-mul (φ x) 𝟙 (v x) ∙ ap (λ t. φ x * v x + t) (one-mul (v x))))
-                  (EventuallyEq.fun-add p.1 (EventuallyEq.refl l v))),
-            λ h. obtain₂ h λ φ hφ e. IsLittleO.iff_exists_eq-mul.1 (
-              ∣ (λ x. φ x - 𝟙,
-                (rw (sub_self {G = β} 𝟙) at (Tendsto.sub ⦃tG = _⦄ {b = 𝟙} hφ Tendsto.const-nhds),
-                cv mathlib.Prelude.Base.refl
-                  (fun_ext
-                    λ x. sym (sub-mul (φ x) 𝟙 (v x) ∙ ap (λ t. φ x * v x - t) (one-mul (v x))))
-                  (EventuallyEq.fun-sub e (EventuallyEq.refl l v)))) ∣₁))
-        where
-          cv : {f g f' g' : α → β} → f ≡ f' → g ≡ g' → f =ᶠ⟨ l ⟩ g → f' =ᶠ⟨ l ⟩ g'
-          cv p q k = rw (← p, ← q) k
-
-      pub exists_eq-mul : {u v : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v)
-          → ∃₂ λ (φ : α → β) (_ : Tendsto φ l (𝓝 𝟙)). u =ᶠ⟨ l ⟩ φ * v
-      exists_eq-mul huv = grind iff_exists_eq-mul
-
-      pub of_Tendsto-one : {u v : α → β} {l : Filter α} (huv : Tendsto (u / v) l (𝓝 𝟙)) → u ~⟨ l ⟩ v
-      unfolding EventuallyEqᵖ
-      of_Tendsto-one {u} {v} {l} huv = iff_exists_eq-mul.1 (
-          witness₂ (u / v) huv (
-            Eventually.mono e
-              λ x hz. in_eq (sym (div-mul_cancel_of_imp λ hv. out_eq (hz ⬝ in_eq hv)))))
-        where
-          e : ∀ᶠ l λ x. v x ≡ᵖ 𝟘 →ᵖ u x ≡ᵖ 𝟘
-          e = Classical.by_contradiction λ h. one-ne-zero ⦃h = NeZero.one⦄ (
-              Tendsto.nhds_unique_of_Frequently-eq huv Tendsto.const-nhds (
-                Frequently.mono (Filter.not-Eventually.0 h) λ x hx.
-                  let n : ¬ (v x ≡ 𝟘 → u x ≡ 𝟘) = dec hx in
-                  in_eq (ap (u x /◌) (not_imp.0 n).0 ∙ div-zero (u x))))
-
-      pub iff_Tendsto-one : {u v : α → β} {l : Filter α} (hz : ∀ᶠ l λ x. v x ≢ᵖ 𝟘)
-          → u ~⟨ l ⟩ v ↔ Tendsto (u / v) l (𝓝 𝟙)
-      unfolding EventuallyEqᵖ
-      iff_Tendsto-one {u} {v} {l} hz =
-          (λ h.
-              let k : Tendsto (λ x. v x / v x) l (𝓝 𝟙) =
-                (Filter.tendsto_congr'
-                    (Eventually.mono hz λ x n. in_eq (div_self {a = v x} (dec n)))).1
-                  (Tendsto.const-nhds {X = β} {x = 𝟙} {f = l}) in
-              let t = rw (zero-add {M = β} 𝟙) at (
-                Tendsto.add
-                  (simp (sub-div {K = β} _) at (IsLittleO.Tendsto-div-nhds-zero (is_little_o h)))
-                  k) in
-              subst (λ f. Tendsto f l (𝓝 𝟙)) (fun_ext {g = u / v} λ x. sub-add_cancel {G = β} _ _)
-                t,
-            of_Tendsto-one)
-
-    pub smul {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {a b : α → 𝕜} {u v : α → E}
-        {l : Filter α} (hab : a ~⟨ l ⟩ b) (huv : u ~⟨ l ⟩ v)
-        → (λ x. a x • u x) ~⟨ l ⟩ λ x. b x • v x
-    unfolding IsBigOWithᵖ IsEquivalentᵖ
-    smul {𝕜} {a} {b} {u} {v} {l} hab huv = obtain₂ (exists_eq-mul hab) λ φ hφ e.
-        (is_little_o_congr
-            (EventuallyEq.symm (
-              subst (λ g. (λ i. a i • u i - b i • v i) =ᶠ⟨ l ⟩ g) (fun_ext (q φ))
-                (EventuallyEq.fun-sub (EventuallyEq.comp₂ e (λ c y. c • y) (EventuallyEq.refl l u))
-                  (EventuallyEq.refl l λ x. b x • v x))))
-            EventuallyEq.rfl).0
-          (IsBigO.smul-IsLittleO (IsBigO.refl b l) (key φ hφ))
-      where
-        q : (φ : α → 𝕜) (x : α) → (φ x * b x) • u x - b x • v x ≡ b x • (φ x • u x - v x)
-        q φ x = rw (mul_comm (φ x) (b x),
-            mul-smul
-              ⦃sgα = mathlib.Algebra.GroupWithZero.Defs.SemigroupWithZero-to_semigroup
-                ⦃i = MonoidWithZero.to_semigroup_with_zero⦄⦄
-              ⦃i = _⦄ (b x) (φ x) (u x),
-            smul-sub (b x) (φ x • u x) (v x))
-
-        two : 𝟘 {α = ℝ} < # 2
-        two = zero-lt-two ⦃h = NeZero.one⦄
-
-        step : (φ : α → 𝕜) (C c : ℝ)
-            → 𝟘 < C
-            → 𝟘 < c
-            → (x : α) → ‖ u x ‖ ≤ C * ‖ v x ‖
-            → ‖ u x - v x ‖ ≤ c / # 2 * ‖ v x ‖
-            → dist (φ x) 𝟙 < c / # 2 / C
-            → ‖ φ x • u x - v x ‖ ≤ c * ‖ v x ‖
-        step φ C c hC hc x h1 h2 h3 =
-            le_trans
-              (rw (norm-smul (φ x - 𝟙) (u x), sub-smul (φ x) 𝟙 (u x), one-smul 𝕜 (u x),
-                  sub-add (φ x • u x) (u x) (u x - v x), sub-sub_cancel (u x) (v x))
-                at (norm-add-le ((φ x - 𝟙) • u x) (u x - v x)))
-              (rw (← add-mul (c / # 2) (c / # 2) (‖ v x ‖),
-                  sym (mul-two ⦃sα = Semiring.to_non_assoc_semiring⦄ (c / # 2))
-                    ∙ div-mul_cancel₀ c (ne_of_gt two))
-                at
-                (add-le-add
-                  (le_trans
-                    (mul-le-mul_of_nonneg_right (le_of_lt (rw (dist-eq-norm (φ x) 𝟙) at h3))
-                      (norm_nonneg (u x)))
-                    (rw (← mul_assoc (c / # 2 / C) C (‖ v x ‖),
-                        div-mul_cancel₀ (c / # 2) (ne_of_gt hC))
-                      at (mul-le-mul_of_nonneg_left h1 (le_of_lt (div-pos (div-pos hc two) hC)))))
-                  h2))
-
-        key : (φ : α → 𝕜) → Tendsto φ l (𝓝 𝟙) → (λ x. φ x • u x - v x) =o⟨ l ⟩ v
-        key φ hφ = IsLittleO.fold λ c hc. obtain (IsBigO.exists_pos (is_big_o huv)) λ C hh.
-            Eventually.mp (Metric.Tendsto-nhds.0 hφ (c / # 2 / C) (div-pos (div-pos hc two) hh.0)) (
-              Eventually.mp (IsLittleO.unfold huv (c / # 2) (div-pos hc two))
-                (Eventually.mono hh.1 λ x h1. enc (step φ C c hh.0 hc x h1)))
-
-    pub mul {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃fβ : NormedField β⦄ {t u v w : α → β} {l : Filter α}
-        (htu : t ~⟨ l ⟩ u) (hvw : v ~⟨ l ⟩ w)
-        → t * v ~⟨ l ⟩ u * w
-    mul htu hvw = smul htu hvw
-
-  pub list_prod {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃fβ : NormedField β⦄ {l : Filter α} {L : List ι} {f g : ι → α → β}
-      (h : (i : ι) → i ∈ L → f i ~⟨ l ⟩ g i)
-      → (λ x. List.prod (List.map (λ x'. f x' x) L))
-        ~⟨ l ⟩ λ x. List.prod (List.map (λ x'. g x' x) L)
-  unfolding List.foldr List.prod
-  list_prod {L = []} h = refl
-  list_prod {l} {L = i ∷ L'} {f} {g} h =
-      let hh = (List.forall_mem-cons {p = λ j. El (IsEquivalentᵖ l (f j) (g j))}).0 h in
-      mul hh.0 (list_prod {L = L'} hh.1)
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃fβ : NormedField β⦄ {l : Filter α} where
-    pub multiset_prod : {s : Multiset ι} {f g : ι → α → β} (h : (i : ι) → i ∈ s → f i ~⟨ l ⟩ g i)
-        → (λ x. Multiset.prod (Multiset.map (λ x'. f x' x) s))
-          ~⟨ l ⟩ λ x. Multiset.prod (Multiset.map (λ x'. g x' x) s)
-    unfolding List.Memᵖ List.prod Multiset Multiset.Memᵖ Multiset.foldr Multiset.map Multiset.prod
-        Quotient.mk Surjectiveᵖ ◌∈ᵖ◌
-    multiset_prod {s} {f} {g} h =
-        obtain
-          (Surjective.unfold ⦃cβ = Quotient.coded {s = List.is_setoid ι}⦄
-            (Quotient.mk-Surjective {s = List.is_setoid ι}) s)
-          λ L e.
-            subst
-              (λ z.
-                ((i : ι) → i ∈ z → f i ~⟨ l ⟩ g i)
-                → (λ x. Multiset.prod (Multiset.map (λ x'. f x' x) z))
-                  ~⟨ l ⟩ λ x. Multiset.prod (Multiset.map (λ x'. g x' x) z))
-              e (λ h'. list_prod h') h
-
-    pub finset_prod : {s : Finset ι} {f g : ι → α → β} (h : (i : ι) → i ∈ s → f i ~⟨ l ⟩ g i)
-        → (λ x. ∏∈ s λ i. f i x) ~⟨ l ⟩ λ x. ∏∈ s λ i. g i x
-    unfolding Finset.prod Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    finset_prod h = multiset_prod h
-
-  pub pow {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fβ : NormedField β⦄ {t u : α → β}
-      {l : Filter α} (h : t ~⟨ l ⟩ u) (n : ℕ)
-      → t ^ n ~⟨ l ⟩ u ^ n
-  pow {t} {u} h zero = rw (pow-zero t, pow-zero u) refl
-  pow {t} {u} h (suc n) = rw (pow-succ t n, pow-succ u n) (mul (pow h n) h)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fβ : NormedField β⦄ where
-    pub inv : {u v : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) → u ⁻¹ ~⟨ l ⟩ v ⁻¹
-    inv {v} huv = iff_exists_eq-mul.1 (
-        obtain₂ (iff_exists_eq-mul.0 huv) λ φ hφ h. rw (← inv-one {G = β}) (
-          witness₂ (λ x. φ x ⁻¹) (Tendsto.inv₀ hφ (one-ne-zero ⦃h = NeZero.one⦄))
-            (simp (λ (x : α). sym (mul-inv_rev (φ x) (v x) ∙ mul_comm (v x ⁻¹) (φ x ⁻¹)))
-              (EventuallyEq.fun-inv h))))
-
-    pub div :
-        {t u v w : α → β} {l : Filter α} (htu : t ~⟨ l ⟩ u) (hvw : v ~⟨ l ⟩ w) → t / v ~⟨ l ⟩ u / w
-    div htu hvw = simp (div-eq-mul-inv {G = α → β} _) (mul htu (inv hvw))
-
-    pub zpow : {t u : α → β} {l : Filter α} (h : t ~⟨ l ⟩ u) (z : ℤ) → t ^ z ~⟨ l ⟩ u ^ z
-    zpow {t} {u} {l} h z =
-        Int.cases_on {motive = λ z. t ^ z ~⟨ l ⟩ u ^ z} z
-          (λ a. simp (zpow-nat_cast {G = α → β} _) (pow h a))
-          λ a. simp (zpow-neg_succ {G = α → β} _) (inv (pow h (a + 1)))
-
-    mod _ ⦃oβ : LinearOrder β⦄ ⦃sorβ : IsStrictOrderedRing β⦄ ⦃otβ : OrderTopology β⦄ where
-      pub Tendsto-at_top : {u v : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) (hu : Tendsto u l at_top)
-          → Tendsto v l at_top
-      Tendsto-at_top {u} huv hu = obtain₂ (exists_eq-mul (symm huv)) λ φ hφ h.
-          Tendsto.congr' (EventuallyEq.symm h) (
-            rw (← mul_comm u φ)
-              (Tendsto.at_top-mul-pos (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hu hφ))
-
-      pub Tendsto-at_top_iff :
-          {u v : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) → Tendsto u l at_top ↔ Tendsto v l at_top
-      Tendsto-at_top_iff huv = search (symm, Tendsto-at_top)
-
-      pub Tendsto-at_bot : {u v : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) (hu : Tendsto u l at_bot)
-          → Tendsto v l at_bot
-      Tendsto-at_bot {v} h k = rw (← fun_ext λ x. neg-neg (v x)) (
-          Tendsto.comp Tendsto.neg-at_top-at_bot
-            (Tendsto-at_top (neg h) (Tendsto.comp Tendsto.neg-at_bot-at_top k)))
-
-      pub Tendsto-at_bot_iff :
-          {u v : α → β} {l : Filter α} (huv : u ~⟨ l ⟩ v) → Tendsto u l at_bot ↔ Tendsto v l at_bot
-      Tendsto-at_bot_iff huv = search (symm, Tendsto-at_bot)
-
-    mod _ ⦃oβ : LinearOrder β⦄ ⦃sorβ : IsStrictOrderedRing β⦄ ⦃citβ : ClosedIicTopology β⦄
-        {u v : α → β} {l : Filter α} (h : u ~⟨ l ⟩ v) where
-      pub exists_pos-eq-mul : ∃ λ (φ : α → β). ∀ᶠ l (λ x. 𝟘 <ᵖ φ x) × u =ᶠ⟨ l ⟩ φ * v
-      exists_pos-eq-mul = obtain (exists_eq-mul h) λ φ r. obtain r λ hφ he.
-          ∣ (φ, (Tendsto.Eventually-const-lt (zero-lt-one' β ⦃h = NeZero.char_zero_one⦄) hφ, he)) ∣₁
-
-      pub Eventually-nonneg : (hv : ∀ᶠ l λ t. 𝟘 ≤ᵖ v t) → ∀ᶠ l λ x. 𝟘 ≤ᵖ u x
-      unfolding EventuallyEqᵖ
-      Eventually-nonneg hv = obtain exists_pos-eq-mul λ _ (hφ, h_eq).
-          Eventually.mono (Eventually.and hφ (Eventually.and hv h_eq)) λ _ x.
-            let (hφ, right) = out_and x in
-            let (hv, h_eq) = out_and right in rw (out_eq h_eq) (mul_nonneg (le_of_lt hφ) hv)
-
-      pub Eventually-pos : (hv : ∀ᶠ l λ t. 𝟘 <ᵖ v t) → ∀ᶠ l λ x. 𝟘 <ᵖ u x
-      unfolding EventuallyEqᵖ Eventuallyᵖ
-      Eventually-pos hv = obtain exists_pos-eq-mul λ φ hφ.
-          Eventually.mono (Eventually.and hφ.0 (Eventually.and hv hφ.1))
-            λ x k. let (a, k2) = out_and k in let (b, e) = out_and k2 in rw (out_eq e) (mul-pos a b)
-
-      pub Eventually-nonpos : (hv : ∀ᶠ l λ t. v t ≤ᵖ 𝟘) → ∀ᶠ l λ x. u x ≤ᵖ 𝟘
-      unfolding EventuallyEqᵖ
-      Eventually-nonpos hv = obtain exists_pos-eq-mul λ _ (hφ, h_eq).
-          Eventually.mono (Eventually.and hφ (Eventually.and hv h_eq)) λ _ x.
-            let (hφ, right) = out_and x in
-            let (hv, h_eq) = out_and right in
-            rw (out_eq h_eq) (mul_nonpos_of_nonneg_of_nonpos (le_of_lt hφ) hv)
-
-      pub Eventually-neg : (hv : ∀ᶠ l λ t. v t <ᵖ 𝟘) → ∀ᶠ l λ x. u x <ᵖ 𝟘
-      unfolding EventuallyEqᵖ Eventuallyᵖ
-      Eventually-neg hv = obtain exists_pos-eq-mul λ φ hφ.
-          Eventually.mono (Eventually.and hφ.0 (Eventually.and hv hφ.1)) λ x k.
-            let (a, k2) = out_and k in
-            let (b, e) = out_and k2 in rw (out_eq e) (mul-neg_of_pos_of_neg a b)
-
-  pub add-add_of_nonneg {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {u v t w : α → ℝ} {l : Filter α} (hu : 𝟘 ≤ v) (hw : 𝟘 ≤ w)
-      (htu : u ~⟨ l ⟩ v) (hvw : t ~⟨ l ⟩ w)
-      → u + t ~⟨ l ⟩ v + w
-  unfolding IsEquivalentᵖ ◌≤ᵖ◌
-  add-add_of_nonneg {u} {v} {t} {w} {l} hu hw htu hvw =
-      let n : (a : ℝ) → 𝟘 ≤ a → ‖ a ‖ ≡ a = λ a h. Real.norm-eq-abs a ∙ abs-eq_self.1 h in
-      let o = IsLittleO.add-add htu hvw in
-      subst (λ f. f =o⟨ l ⟩ (v + w)) (fun_ext λ x. sym (add-sub-add_comm (u x) (t x) (v x) (w x)))
-        (subst (λ g. (λ x. (u - v) x + (t - w) x) =o⟨ l ⟩ g)
-          (fun_ext λ x. ap₂ ◌+◌ (n (v x) (hu ⬝ x)) (n (w x) (hw ⬝ x))) o)
-
-pub mod EventuallyEq where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : NormedAddCommGroup β⦄
-      {l : Filter α} where
-    pub is_equivalent : {u v : α → β} (h : u =ᶠ⟨ l ⟩ v) → u ~⟨ l ⟩ v
-    unfolding IsEquivalentᵖ
-    is_equivalent {u} h = IsEquivalent.congr_right (IsLittleO.refl_left u l) h
-
-    pub trans_IsEquivalent : {f g₁ g₂ : α → β} (h : f =ᶠ⟨ l ⟩ g₁) (h₂ : g₁ ~⟨ l ⟩ g₂) → f ~⟨ l ⟩ g₂
-    trans_IsEquivalent h h₂ = search (is_equivalent, IsEquivalent.trans)
-
-pub mod IsEquivalent where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub trans_EventuallyEq :
-        ⦃gβ : NormedAddCommGroup β⦄ {l : Filter α} {f g₁ g₂ : α → β} (h : f ~⟨ l ⟩ g₁)
-        (h₂ : g₁ =ᶠ⟨ l ⟩ g₂)
-        → f ~⟨ l ⟩ g₂
-    trans_EventuallyEq h h₂ = search (EventuallyEq.is_equivalent, trans)
-
-    pub trans_IsBigO {μ} :
-        {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄ ⦃gβ : NormedAddCommGroup β⦄ ⦃normβ₂ : Norm β₂⦄ {l : Filter α}
-        {f g₁ : α → β} {g₂ : α → β₂} (h : f ~⟨ l ⟩ g₁) (h₂ : g₁ =O⟨ l ⟩ g₂)
-        → f =O⟨ l ⟩ g₂
-    trans_IsBigO h h₂ = IsBigO.trans (is_big_o h) h₂
+    pub congr_const :
+        {c₁ c₂ : ℝ} {f : α → E} {g : α → F} {l : Filter α} (h : IsBigOWith c₁ l f g) (hc : c₁ ≡ c₂)
+        → IsBigOWith c₂ l f g
+    congr_const h hc = search congr
 
 pub mod IsBigO where
-  pub trans_IsEquivalent {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄
-      ⦃gβ : NormedAddCommGroup β⦄ ⦃normβ₂ : Norm β₂⦄ {l : Filter α} {f : α → β₂} {g₁ g₂ : α → β}
-      (h : f =O⟨ l ⟩ g₁) (h₂ : g₁ ~⟨ l ⟩ g₂)
-      → f =O⟨ l ⟩ g₂
-  trans_IsEquivalent h h₂ = trans h (IsEquivalent.is_big_o h₂)
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+    pub congr' :
+        {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (h : f₁ =O⟨ l ⟩ g₁) (hf : f₁ =ᶠ⟨ l ⟩ f₂)
+        (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+        → f₂ =O⟨ l ⟩ g₂
+    congr' h hf hg = grind is_big_o_congr
 
-pub mod IsEquivalent where
-  pub trans_IsLittleO {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄
-      ⦃gβ : NormedAddCommGroup β⦄ ⦃normβ₂ : Norm β₂⦄ {l : Filter α} {f g₁ : α → β} {g₂ : α → β₂}
-      (h : f ~⟨ l ⟩ g₁) (h₂ : g₁ =o⟨ l ⟩ g₂)
-      → f =o⟨ l ⟩ g₂
-  trans_IsLittleO h h₂ = IsBigO.trans_IsLittleO (is_big_o h) h₂
+    pub congr :
+        {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (h : f₁ =O⟨ l ⟩ g₁)
+        (hf : (x : α) → f₁ x ≡ f₂ x) (hg : (x : α) → g₁ x ≡ g₂ x)
+        → f₂ =O⟨ l ⟩ g₂
+    congr h hf hg = grind (congr', Filter.univ-mem')
+
+    pub congr_left :
+        {g : α → F} {l : Filter α} {f₁ f₂ : α → E} (h : f₁ =O⟨ l ⟩ g) (hf : (x : α) → f₁ x ≡ f₂ x)
+        → f₂ =O⟨ l ⟩ g
+    congr_left h hf = search congr
+
+    pub congr_right :
+        {f : α → E} {l : Filter α} {g₁ g₂ : α → F} (h : f =O⟨ l ⟩ g₁) (hg : (x : α) → g₁ x ≡ g₂ x)
+        → f =O⟨ l ⟩ g₂
+    congr_right h hg = search congr
+
+pub is_little_o_congr {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F}
+    (hf : f₁ =ᶠ⟨ l ⟩ f₂) (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+    → f₁ =o⟨ l ⟩ g₁ ↔ f₂ =o⟨ l ⟩ g₂
+is_little_o_congr hf hg =
+    (λ h.
+        IsLittleO.of_IsBigOWith
+          λ c cp. (is_big_o_with_congr refl hf hg).0 (IsLittleO.forall_IsBigOWith h cp),
+      λ h.
+        IsLittleO.of_IsBigOWith
+          λ c cp. (is_big_o_with_congr refl hf hg).1 (IsLittleO.forall_IsBigOWith h cp))
 
 pub mod IsLittleO where
-  pub trans_IsEquivalent {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄
-      ⦃gβ : NormedAddCommGroup β⦄ ⦃normβ₂ : Norm β₂⦄ {l : Filter α} {f : α → β₂} {g₁ g₂ : α → β}
-      (h : f =o⟨ l ⟩ g₁) (h₂ : g₁ ~⟨ l ⟩ g₂)
-      → f =o⟨ l ⟩ g₂
-  trans_IsEquivalent h h₂ = trans_IsBigO h (IsEquivalent.is_big_o h₂)
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+    pub congr' :
+        {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (h : f₁ =o⟨ l ⟩ g₁) (hf : f₁ =ᶠ⟨ l ⟩ f₂)
+        (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+        → f₂ =o⟨ l ⟩ g₂
+    congr' h hf hg = grind is_little_o_congr
 
-pub mod IsEquivalent where
-  pub trans_IsTheta {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄
-      ⦃gβ : NormedAddCommGroup β⦄ ⦃normβ₂ : Norm β₂⦄ {l : Filter α} {f g₁ : α → β} {g₂ : α → β₂}
-      (h : f ~⟨ l ⟩ g₁) (h₂ : g₁ =Θ⟨ l ⟩ g₂)
-      → f =Θ⟨ l ⟩ g₂
-  trans_IsTheta h h₂ = IsTheta.trans (is_theta h) h₂
+    pub congr :
+        {l : Filter α} {f₁ f₂ : α → E} {g₁ g₂ : α → F} (h : f₁ =o⟨ l ⟩ g₁)
+        (hf : (x : α) → f₁ x ≡ f₂ x) (hg : (x : α) → g₁ x ≡ g₂ x)
+        → f₂ =o⟨ l ⟩ g₂
+    congr h hf hg = grind (congr', Filter.univ-mem')
+
+    pub congr_left :
+        {g : α → F} {l : Filter α} {f₁ f₂ : α → E} (h : f₁ =o⟨ l ⟩ g) (hf : (x : α) → f₁ x ≡ f₂ x)
+        → f₂ =o⟨ l ⟩ g
+    congr_left h hf = search congr
+
+    pub congr_right :
+        {f : α → E} {l : Filter α} {g₁ g₂ : α → F} (h : f =o⟨ l ⟩ g₁) (hg : (x : α) → g₁ x ≡ g₂ x)
+        → f =o⟨ l ⟩ g₂
+    congr_right h hg = search congr
+
+pub mod EventuallyEq where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {l : Filter α} {f₁ f₂ : α → E} {g : α → F}
+      (hf : f₁ =ᶠ⟨ l ⟩ f₂) where
+    pub trans_IsBigO : (h : f₂ =O⟨ l ⟩ g) → f₁ =O⟨ l ⟩ g
+    trans_IsBigO h = search (IsBigO.congr', rfl, symm)
+
+    pub trans_IsLittleO : (h : f₂ =o⟨ l ⟩ g) → f₁ =o⟨ l ⟩ g
+    trans_IsLittleO h = IsLittleO.congr' h (symm hf) rfl
+
+pub mod IsBigO where
+  pub trans_EventuallyEq {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {l : Filter α} {f : α → E} {g₁ g₂ : α → F}
+      (h : f =O⟨ l ⟩ g₁) (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+      → f =O⟨ l ⟩ g₂
+  trans_EventuallyEq h hg = search (congr', EventuallyEq.rfl)
+
+pub mod IsLittleO where
+  pub trans_EventuallyEq {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {l : Filter α} {f : α → E} {g₁ g₂ : α → F}
+      (h : f =o⟨ l ⟩ g₁) (hg : g₁ =ᶠ⟨ l ⟩ g₂)
+      → f =o⟨ l ⟩ g₂
+  trans_EventuallyEq h hg = search (congr', EventuallyEq.rfl)
+
+-- ### Filter operations and transitivity
+
+pub mod IsBigOWith where
+  pub comp-Tendsto {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {c : ℝ} {f : α → E} {g : α → F}
+      {l : Filter α} (hcfg : IsBigOWith c l f g) {k : β → α} {l' : Filter β} (hk : Tendsto k l' l)
+      → IsBigOWith c l' (f ∘ k) (g ∘ k)
+  comp-Tendsto hcfg hk = of_bound (Tendsto.eventually hk (bound hcfg))
+
+pub mod IsBigO where
+  pub comp-Tendsto {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F}
+      {l : Filter α} (hfg : f =O⟨ l ⟩ g) {k : β → α} {l' : Filter β} (hk : Tendsto k l' l)
+      → (f ∘ k) =O⟨ l' ⟩ (g ∘ k)
+  comp-Tendsto hfg hk =
+      iff_IsBigOWith.1 (∥∥₁_map (is_big_o_with hfg) λ (c, h). (c, IsBigOWith.comp-Tendsto h hk))
+
+  pub comp-neg_int {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄
+      {f : ℤ → E} {g : ℤ → F} (hf : f =O⟨ cofinite ⟩ g)
+      → (λ (n : ℤ). f (- n)) =O⟨ cofinite ⟩ λ n. g (- n)
+  comp-neg_int hf =
+      rw (Equiv.neg_apply ℤ) at
+        (comp-Tendsto hf (Injective.Tendsto-cofinite (Equiv.injective (Equiv.neg ℤ))))
+
+pub mod IsLittleO where
+  pub comp-Tendsto {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F}
+      {l : Filter α} (hfg : f =o⟨ l ⟩ g) {k : β → α} {l' : Filter β} (hk : Tendsto k l' l)
+      → (f ∘ k) =o⟨ l' ⟩ (g ∘ k)
+  comp-Tendsto hfg hk =
+      of_IsBigOWith λ c cpos. IsBigOWith.comp-Tendsto (forall_IsBigOWith hfg cpos) hk
 
 pub mod IsTheta where
-  pub trans_IsEquivalent {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄
-      ⦃gβ : NormedAddCommGroup β⦄ ⦃normβ₂ : Norm β₂⦄ {l : Filter α} {f : α → β₂} {g₁ g₂ : α → β}
-      (h : f =Θ⟨ l ⟩ g₁) (h₂ : g₁ ~⟨ l ⟩ g₂)
-      → f =Θ⟨ l ⟩ g₂
-  trans_IsEquivalent h h₂ = trans h (IsEquivalent.is_theta h₂)
+  pub comp-Tendsto {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F}
+      {l : Filter α} (hfg : f =Θ⟨ l ⟩ g) {k : β → α} {l' : Filter β} (hk : Tendsto k l' l)
+      → (f ∘ k) =Θ⟨ l' ⟩ (g ∘ k)
+  comp-Tendsto hfg hk =
+      fold (IsBigO.comp-Tendsto (is_big_o hfg) hk, IsBigO.comp-Tendsto (IsBigO-symm hfg) hk)
 
-pub mod IsEquivalent where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃gβ : NormedAddCommGroup β⦄ where
-    mod _ {μ} {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ {l : Filter α} {f g : α₂ → β} where
-      pub comp-Tendsto : {l' : Filter α₂} (hfg : f ~⟨ l' ⟩ g) {k : α → α₂} (hk : Tendsto k l l')
-          → f ∘ k ~⟨ l ⟩ g ∘ k
-      unfolding IsEquivalentᵖ
-      comp-Tendsto hfg hk = IsLittleO.comp-Tendsto hfg hk
+pub mod IsBigOWith where
+  pub map {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {c : ℝ} {f : α → E} {g : α → F}
+      {k : β → α} {l : Filter β}
+      → IsBigOWith c (Filter.map k l) f g ↔ IsBigOWith c l (f ∘ k) (g ∘ k)
+  map = (λ h. of_bound (Eventually.map.0 (bound h)), λ h. of_bound (Eventually.map.1 (bound h)))
 
-      pub map : {k : α → α₂} → f ~⟨ Filter.map k l ⟩ g ↔ f ∘ k ~⟨ l ⟩ g ∘ k
-      unfolding IsEquivalentᵖ
-      map = IsLittleO.map
+pub mod IsBigO where
+  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ}
+      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E}
+      {g : α → F} {k : β → α} {l : Filter β} where
+    pub map : f =O⟨ Filter.map k l ⟩ g ↔ (f ∘ k) =O⟨ l ⟩ (g ∘ k)
+    map = (λ h. iff_IsBigOWith.1 (∥∥₁_map (iff_IsBigOWith.0 h) λ (c, hc). (c, IsBigOWith.map.0 hc)),
+        λ h. iff_IsBigOWith.1 (∥∥₁_map (iff_IsBigOWith.0 h) λ (c, hc). (c, IsBigOWith.map.1 hc)))
 
-      pub mapᵖ : {k : α → α₂} → f ~ᵖ⟨ Filter.map k l ⟩ g ≡ f ∘ k ~ᵖ⟨ l ⟩ g ∘ k
-      mapᵖ = propext map
+    pub mapᵖ : f =Oᵖ⟨ Filter.map k l ⟩ g ≡ (f ∘ k) =Oᵖ⟨ l ⟩ (g ∘ k)
+    mapᵖ = propext map
 
-    pub mono :
-        {l : Filter α} {f g : α → β} {l' : Filter α} (h : f ~⟨ l' ⟩ g) (hl : l ≤ l') → f ~⟨ l ⟩ g
-    unfolding IsEquivalentᵖ
-    mono h hl = IsLittleO.mono h hl
+pub mod IsLittleO where
+  pub map {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F}
+      {k : β → α} {l : Filter β}
+      → f =o⟨ Filter.map k l ⟩ g ↔ (f ∘ k) =o⟨ l ⟩ (g ∘ k)
+  map = (λ h. of_IsBigOWith λ c cp. IsBigOWith.map.0 (forall_IsBigOWith h cp),
+      λ h. of_IsBigOWith λ c cp. IsBigOWith.map.1 (forall_IsBigOWith h cp))
+
+pub mod IsBigOWith where
+  pub mono {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {c : ℝ} {f : α → E} {g : α → F} {l l' : Filter α}
+      (h : IsBigOWith c l' f g) (hl : l ≤ l')
+      → IsBigOWith c l f g
+  unfolding Eventuallyᵖ ∀ᵖ ◌≤ᵖ◌
+  mono h hl = of_bound (hl ⬝ _ ⬝ bound h)
+
+pub mod IsBigO where
+  pub mono {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F} {l l' : Filter α} (h : f =O⟨ l' ⟩ g)
+      (hl : l ≤ l')
+      → f =O⟨ l ⟩ g
+  mono h hl = iff_IsBigOWith.1 (∥∥₁_map (is_big_o_with h) λ (c, hc). (c, IsBigOWith.mono hc hl))
+
+pub mod IsLittleO where
+  pub mono {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F} {l l' : Filter α} (h : f =o⟨ l' ⟩ g)
+      (hl : l ≤ l')
+      → f =o⟨ l ⟩ g
+  mono h hl = search (IsBigOWith.mono, of_IsBigOWith, forall_IsBigOWith)
+
+pub mod IsBigOWith where
+  pub trans {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      {G : Type ν} ⦃cG : Coded G⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃normG : Norm G⦄ {c c' : ℝ}
+      {f : α → E} {g : α → F} {k : α → G} {l : Filter α} (hfg : IsBigOWith c l f g)
+      (hgk : IsBigOWith c' l g k) (hc : 𝟘 ≤ c)
+      → IsBigOWith (c * c') l f k
+  unfolding Eventuallyᵖ IsBigOWithᵖ
+  trans {c} {c'} {f} {g} {l} hfg hgk hc = Eventually.mp {f = l} hgk (
+      Eventually.mono {f = l} hfg λ x hx. in_all λ h.
+        le_of_le_of_eq (le_trans (dec hx) (mul-le-mul_of_nonneg_left {b = ‖ g x ‖} (dec h) hc))
+          (sym (mul_assoc c c' _)))
+
+pub mod IsBigO where
+  pub trans {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {G : Type μ} ⦃cG : Coded G⦄
+      {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃normG : Norm G⦄
+      ⦃gF' : SeminormedAddCommGroup F'⦄ {l : Filter α} {f : α → E} {g : α → F'} {k : α → G}
+      (hfg : f =O⟨ l ⟩ g) (hgk : g =O⟨ l ⟩ k)
+      → f =O⟨ l ⟩ k
+  trans hfg hgk =
+      obtain (exists_nonneg hfg) λ c p.
+        obtain (is_big_o_with hgk) λ c' hc'. IsBigOWith.is_big_o (IsBigOWith.trans p.1 hc' p.0)
+
+pub mod IsLittleO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
+      ⦃cF : Coded F⦄ where
+    pub trans_IsBigOWith {ν} :
+        {G : Type ν} ⦃cG : Coded G⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃normG : Norm G⦄ {c : ℝ}
+        {f : α → E} {g : α → F} {k : α → G} {l : Filter α} (hfg : f =o⟨ l ⟩ g)
+        (hgk : IsBigOWith c l g k) (hc : 𝟘 < c)
+        → f =o⟨ l ⟩ k
+    trans_IsBigOWith {c} hfg hgk hc = rw IsLittleO_def (
+        in_all₂ λ c' hc'.
+          let d : 𝟘 < c' / c = div-pos hc' hc in
+          IsBigOWith.congr_const
+            (IsBigOWith.trans ((rw IsLittleO_def at hfg) ⬝ (c' / c) ⬝ d) hgk (le_of_lt d))
+            (div-mul_cancel₀ c' (ne_of_gt hc)))
+
+    pub trans_IsBigO {ν} :
+        {G' : Type ν} ⦃cG' : Coded G'⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄
+        ⦃gG' : SeminormedAddCommGroup G'⦄ {l : Filter α} {f : α → E} {g : α → F} {k : α → G'}
+        (hfg : f =o⟨ l ⟩ g) (hgk : g =O⟨ l ⟩ k)
+        → f =o⟨ l ⟩ k
+    trans_IsBigO hfg hgk = obtain (IsBigO.exists_pos hgk) λ c p. trans_IsBigOWith hfg p.1 p.0
+
+pub mod IsBigOWith where
+  pub trans_IsLittleO {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      {G : Type ν} ⦃cG : Coded G⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃normG : Norm G⦄ {c : ℝ}
+      {f : α → E} {g : α → F} {k : α → G} {l : Filter α} (hfg : IsBigOWith c l f g)
+      (hgk : g =o⟨ l ⟩ k) (hc : 𝟘 < c)
+      → f =o⟨ l ⟩ k
+  trans_IsLittleO {c} hfg hgk hc = rw IsLittleO_def (
+      in_all₂ λ c' hc'.
+        let d : 𝟘 < c' / c = div-pos hc' hc in
+        congr_const (trans hfg ((rw IsLittleO_def at hgk) ⬝ (c' / c) ⬝ d) (le_of_lt hc))
+          (mul-div_cancel₀ c' (ne_of_gt hc)))
+
+pub mod IsBigO where
+  pub trans_IsLittleO {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {G : Type μ} ⦃cG : Coded G⦄
+      {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃normG : Norm G⦄
+      ⦃gF' : SeminormedAddCommGroup F'⦄ {l : Filter α} {f : α → E} {g : α → F'} {k : α → G}
+      (hfg : f =O⟨ l ⟩ g) (hgk : g =o⟨ l ⟩ k)
+      → f =o⟨ l ⟩ k
+  trans_IsLittleO hfg hgk = obtain (exists_pos hfg) λ c p. IsBigOWith.trans_IsLittleO p.1 hgk p.0
+
+pub mod IsLittleO where
+  pub trans {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      {G : Type ν} ⦃cG : Coded G⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃normG : Norm G⦄ {l : Filter α}
+      {f : α → E} {g : α → F} {k : α → G} (hfg : f =o⟨ l ⟩ g) (hgk : g =o⟨ l ⟩ k)
+      → f =o⟨ l ⟩ k
+  trans hfg hgk = trans_IsBigOWith hfg (is_big_o_with hgk) (one-pos ⦃h = NeZero.char_zero_one⦄)
+
+pub mod Eventually where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+    pub trans_IsBigO {μ ν} :
+        {G : Type μ} ⦃cG : Coded G⦄ {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃normG : Norm G⦄
+        ⦃gF' : SeminormedAddCommGroup F'⦄ {l : Filter α} {f : α → E} {g : α → F'} {k : α → G}
+        (hfg : ∀ᶠ l λ x. ‖ f x ‖ ≤ᵖ ‖ g x ‖) (hgk : g =O⟨ l ⟩ k)
+        → f =O⟨ l ⟩ k
+    trans_IsBigO hfg hgk = IsBigO.trans (IsBigO.of_bound' hfg) hgk
+
+    -- See also `IsBigO.of_norm-EventuallyLe`, which is the same lemma
+    -- stated using `EventuallyLe` instead of `Eventually`.
+    pub is_big_o :
+        ⦃normE : Norm E⦄ {f : α → E} {g : α → ℝ} {l : Filter α} (hfg : ∀ᶠ l λ x. ‖ f x ‖ ≤ᵖ g x)
+        → f =O⟨ l ⟩ g
+    unfolding EventuallyLeᵖ Eventuallyᵖ
+    is_big_o hfg = IsBigO.of_norm-EventuallyLe hfg
+
+pub mod IsBigOWith where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+    pub of_le' :
+        {c : ℝ} {f : α → E} {g : α → F} (l : Filter α) (hfg : (x : α) → ‖ f x ‖ ≤ c * ‖ g x ‖)
+        → IsBigOWith c l f g
+    unfolding Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    of_le' {f} l hfg = of_bound (Filter.univ-mem' {f = l} hfg)
+
+    pub of_le : {f : α → E} {g : α → F} (l : Filter α) (hfg : (x : α) → ‖ f x ‖ ≤ ‖ g x ‖)
+        → IsBigOWith 𝟙 l f g
+    of_le {g} l hfg = of_le' l λ x. rw (one-mul (‖ g x ‖)) (hfg x)
+
+pub mod IsBigO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+    pub of_le' :
+        {c : ℝ} {f : α → E} {g : α → F} (l : Filter α) (hfg : (x : α) → ‖ f x ‖ ≤ c * ‖ g x ‖)
+        → f =O⟨ l ⟩ g
+    of_le' l hfg = IsBigOWith.is_big_o (IsBigOWith.of_le' l hfg)
+
+    pub of_le :
+        {f : α → E} {g : α → F} (l : Filter α) (hfg : (x : α) → ‖ f x ‖ ≤ ‖ g x ‖) → f =O⟨ l ⟩ g
+    of_le l hfg = IsBigOWith.is_big_o (IsBigOWith.of_le l hfg)
+
+pub mod IsBigOWith where
+  pub refl {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃normE : Norm E⦄ (f : α → E)
+      (l : Filter α)
+      → IsBigOWith 𝟙 l f f
+  refl f l = search (of_le, le_rfl)
+
+pub mod IsBigO where
+  pub refl {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃normE : Norm E⦄ (f : α → E)
+      (l : Filter α)
+      → f =O⟨ l ⟩ f
+  refl f l = IsBigOWith.is_big_o (IsBigOWith.refl f l)
+
+pub mod EventuallyEq where
+  pub is_big_o {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃normE : Norm E⦄ {l : Filter α}
+      {f₁ f₂ : α → E} (hf : f₁ =ᶠ⟨ l ⟩ f₂)
+      → f₁ =O⟨ l ⟩ f₂
+  is_big_o hf = search (IsBigO.refl, trans_IsBigO)
+
+pub mod IsBigOWith where
+  pub trans_le {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      {G : Type ν} ⦃cG : Coded G⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃normG : Norm G⦄ {c : ℝ}
+      {f : α → E} {g : α → F} {k : α → G} {l : Filter α} (hfg : IsBigOWith c l f g)
+      (hgk : (x : α) → ‖ g x ‖ ≤ ‖ k x ‖) (hc : 𝟘 ≤ c)
+      → IsBigOWith c l f k
+  trans_le {c} {l} hfg hgk hc = congr_const (trans hfg (of_le l hgk) hc) (mul-one c)
+
+pub mod IsBigO where
+  pub trans_le {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {G : Type μ} ⦃cG : Coded G⦄
+      {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃normG : Norm G⦄
+      ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {k : α → G} {g' : α → F'} {l : Filter α}
+      (hfg : f =O⟨ l ⟩ g') (hgk : (x : α) → ‖ g' x ‖ ≤ ‖ k x ‖)
+      → f =O⟨ l ⟩ k
+  trans_le {l} hfg hgk = trans hfg (of_le l hgk)
+
+pub mod IsLittleO where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub trans_le {κ μ ν} :
+        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄
+        ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃normG : Norm G⦄ {f : α → E} {g : α → F} {k : α → G}
+        {l : Filter α} (hfg : f =o⟨ l ⟩ g) (hgk : (x : α) → ‖ g x ‖ ≤ ‖ k x ‖)
+        → f =o⟨ l ⟩ k
+    trans_le hfg hgk =
+        trans_IsBigOWith hfg (IsBigOWith.of_le _ hgk) (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
+
+    pub irrefl' {κ} :
+        {E' : Type κ} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ {f' : α → E'}
+        {l : Filter α} (h : ∃ᶠ l λ x. ‖ f' x ‖ ≢ᵖ 𝟘)
+        → ¬ f' =o⟨ l ⟩ f'
+    irrefl' {f'} h ho =
+        obtain (Frequently.exists (Eventually.and-Frequently (bound ho one-half-pos) h)) λ x hx.
+          let hne : ‖ f' x ‖ ≢ 𝟘 = dec (out_and hx).1 in
+          let hle : ‖ f' x ‖ ≤ 𝟙 / # 2 * ‖ f' x ‖ = (out_and hx).0 in
+          let hle2 : ‖ f' x ‖ ≤ ‖ f' x ‖ / # 2 =
+            rw (one-div {G = ℝ} (# 2), ← div-eq-inv-mul (‖ f' x ‖) (# 2)) at hle in
+          not-le_of_gt (half-lt_self (lt_of_le_of_ne (norm_nonneg (f' x)) (Ne.symm hne))) hle2
+
+    pub irrefl {κ} :
+        {E'' : Type κ} ⦃cE'' : Coded E''⦄ ⦃gE'' : NormedAddCommGroup E''⦄ {f'' : α → E''}
+        {l : Filter α} (h : ∃ᶠ l λ x. f'' x ≢ᵖ 𝟘)
+        → ¬ f'' =o⟨ l ⟩ f''
+    irrefl {f''} h =
+        irrefl' (Frequently.mono h λ x hx. let n : f'' x ≢ 𝟘 = dec hx in enc (norm-ne-zero_iff.1 n))
+
+pub mod IsBigO where
+  pub not-IsLittleO {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {F' : Type κ} ⦃cF' : Coded F'⦄ {E'' : Type μ} ⦃cE'' : Coded E''⦄
+      ⦃gF' : SeminormedAddCommGroup F'⦄ ⦃gE'' : NormedAddCommGroup E''⦄ {g' : α → F'}
+      {f'' : α → E''} {l : Filter α} (h : f'' =O⟨ l ⟩ g') (hf : ∃ᶠ l λ x. f'' x ≢ᵖ 𝟘)
+      → ¬ g' =o⟨ l ⟩ f''
+  not-IsLittleO h hf h' = IsLittleO.irrefl hf (trans_IsLittleO h h')
+
+pub mod IsLittleO where
+  pub not-IsBigO {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {F' : Type κ} ⦃cF' : Coded F'⦄ {E'' : Type μ} ⦃cE'' : Coded E''⦄
+      ⦃gF' : SeminormedAddCommGroup F'⦄ ⦃gE'' : NormedAddCommGroup E''⦄ {g' : α → F'}
+      {f'' : α → E''} {l : Filter α} (h : f'' =o⟨ l ⟩ g') (hf : ∃ᶠ l λ x. f'' x ≢ᵖ 𝟘)
+      → ¬ g' =O⟨ l ⟩ f''
+  not-IsBigO h hf h' = irrefl hf (trans_IsBigO h h')
+
+pub mod IsBigOWith where
+  pub bot {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ (c : ℝ) (f : α → E) (g : α → F)
+      → IsBigOWith c ⊥ₒ f g
+  unfolding Eventuallyᵖ Filter.copy Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
+  bot c f g = of_bound in_true
+
+pub mod IsBigO where
+  pub bot {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ (f : α → E) (g : α → F)
+      → f =O⟨ ⊥ₒ ⟩ g
+  bot f g = IsBigOWith.is_big_o (IsBigOWith.bot 𝟙 f g)
+
+pub mod IsLittleO where
+  pub bot {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ (f : α → E) (g : α → F)
+      → f =o⟨ ⊥ₒ ⟩ g
+  bot f g = search (IsBigOWith.bot, of_IsBigOWith)
+
+pub mod IsBigOWith where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {c : ℝ} {f : α → E}
+        {g : α → F} where
+      pub pure : {x : α} → IsBigOWith c (pure⟨ Filter.has_pure ⟩ x) f g ↔ ‖ f x ‖ ≤ c * ‖ g x ‖
+      pure = Iff.trans iff Eventually.pure
+
+      pub sup : {l l' : Filter α} (h : IsBigOWith c l f g) (h' : IsBigOWith c l' f g)
+          → IsBigOWith c (l ⊔ l') f g
+      unfolding Eventuallyᵖ
+      sup h h' = of_bound (Filter.mem-sup.1 (bound h, bound h'))
+
+    pub sup' {μ} :
+        {F' : Type μ} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c c' : ℝ}
+        {f : α → E} {g' : α → F'} {l l' : Filter α} (h : IsBigOWith c l f g')
+        (h' : IsBigOWith c' l' f g')
+        → IsBigOWith (max c c') (l ⊔ l') f g'
+    unfolding Eventuallyᵖ
+    sup' {c} {c'} h h' = of_bound (
+        Filter.mem-sup.1
+          (bound (weaken h (le-max_left c c')), bound (weaken h' (le-max_right c c'))))
+
+pub mod IsBigO where
+  pub sup {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+      ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {g' : α → F'} {l l' : Filter α}
+      (h : f =O⟨ l ⟩ g') (h' : f =O⟨ l' ⟩ g')
+      → f =O⟨ l ⊔ l' ⟩ g'
+  sup h h' =
+      obtain (is_big_o_with h)
+        λ c hc. obtain (is_big_o_with h') λ c' hc'. IsBigOWith.is_big_o (IsBigOWith.sup' hc hc')
+
+pub mod IsLittleO where
+  pub sup {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ {f : α → E} {g : α → F} {l l' : Filter α} (h : f =o⟨ l ⟩ g)
+      (h' : f =o⟨ l' ⟩ g)
+      → f =o⟨ l ⊔ l' ⟩ g
+  sup h h' =
+      of_IsBigOWith λ c cpos. IsBigOWith.sup (forall_IsBigOWith h cpos) (forall_IsBigOWith h' cpos)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  pub is_big_o-sup {μ} :
+      {F' : Type μ} ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E}
+      {g' : α → F'} {l l' : Filter α}
+      → f =O⟨ l ⊔ l' ⟩ g' ↔ f =O⟨ l ⟩ g' × f =O⟨ l' ⟩ g'
+  is_big_o-sup =
+      (λ h. (IsBigO.mono h le-sup_left, IsBigO.mono h le-sup_right), λ h. IsBigO.sup h.0 h.1)
+
+  mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ where
+    pub is_little_o-sup :
+        {f : α → E} {g : α → F} {l l' : Filter α} → f =o⟨ l ⊔ l' ⟩ g ↔ f =o⟨ l ⟩ g × f =o⟨ l' ⟩ g
+    is_little_o-sup = (λ h. (IsLittleO.mono h le-sup_left, IsLittleO.mono h le-sup_right),
+        λ h. IsLittleO.sup h.0 h.1)
+
+    pub is_big_o_with-insert :
+        ⦃tα : TopologicalSpace α⦄ {x : α} {s : Set α} {C : ℝ} {g : α → E} {g' : α → F}
+        (h : ‖ g x ‖ ≤ C * ‖ g' x ‖)
+        → IsBigOWith C (𝓝⟨ insert x s ⟩ x) g g' ↔ IsBigOWith C (𝓝⟨ s ⟩ x) g g'
+    is_big_o_with-insert h =
+        rw nhds_within-insert
+          (simp (IsBigOWith.iff, Eventually.sup, Eventually.pure) (λ q. q.1, λ e. (h, e)))
+
+pub mod IsBigOWith where
+  pub insert {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃normE : Norm E⦄ ⦃normF : Norm F⦄ ⦃tα : TopologicalSpace α⦄ {x : α} {s : Set α} {C : ℝ}
+      {g : α → E} {g' : α → F} (h1 : IsBigOWith C (𝓝⟨ s ⟩ x) g g') (h2 : ‖ g x ‖ ≤ C * ‖ g' x ‖)
+      → IsBigOWith C (𝓝⟨ Root.insert x s ⟩ x) g g'
+  insert h1 h2 = (is_big_o_with-insert h2).1 h1
+
+pub is_little_o-insert {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+    ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ ⦃tα : TopologicalSpace α⦄
+    {x : α} {s : Set α} {g : α → E'} {g' : α → F'} (h : g x ≡ 𝟘)
+    → g =o⟨ 𝓝⟨ insert x s ⟩ x ⟩ g' ↔ g =o⟨ 𝓝⟨ s ⟩ x ⟩ g'
+is_little_o-insert {E'} {x} {g} {g'} h = iff_by (
+    rw (IsLittleO_def, IsLittleO_def)
+      (ap (Allᵖ Real) (
+        fun_ext λ c. propext (λ k. in_all λ hc. (is_big_o_with-insert (hC c hc)).0 (k ⬝ hc),
+          λ k. in_all λ hc. (is_big_o_with-insert (hC c hc)).1 (k ⬝ hc)))))
+  where
+    hC : (c : ℝ) → El (𝟘 <ᵖ c) → ‖ g x ‖ ≤ c * ‖ g' x ‖
+    hC c hc = rw (h, norm-zero {E = E'}) (mul_nonneg (le_of_lt hc) (norm_nonneg (g' x)))
+
+pub mod IsLittleO where
+  pub insert {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+      ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ ⦃tα : TopologicalSpace α⦄
+      {x : α} {s : Set α} {g : α → E'} {g' : α → F'} (h1 : g =o⟨ 𝓝⟨ s ⟩ x ⟩ g') (h2 : g x ≡ 𝟘)
+      → g =o⟨ 𝓝⟨ Root.insert x s ⟩ x ⟩ g'
+  insert h1 h2 = grind is_little_o-insert
+
+pub is_big_o_with-norm_right {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+    ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c : ℝ} {f : α → E} {g' : α → F'}
+    {l : Filter α}
+    → IsBigOWith c l f (λ x. ‖ g' x ‖) ↔ IsBigOWith c l f g'
+is_big_o_with-norm_right = iff_by (simp (IsBigOWith_def, norm-norm))
+
+pub mod IsBigOWith where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c : ℝ} {f : α → E}
+      {g' : α → F'} {l : Filter α} where
+    pub norm_right : IsBigOWith c l f g' → IsBigOWith c l f λ x. ‖ g' x ‖
+    norm_right h = is_big_o_with-norm_right.1 h
+
+    pub of_norm_right : IsBigOWith c l f (λ x. ‖ g' x ‖) → IsBigOWith c l f g'
+    of_norm_right h = is_big_o_with-norm_right.0 h
+
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+    ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {g' : α → F'}
+    {l : Filter α} where
+  pub is_big_o-norm_right : f =O⟨ l ⟩ (λ x. ‖ g' x ‖) ↔ f =O⟨ l ⟩ g'
+  is_big_o-norm_right = iff_by (simp (IsBigO_def, IsBigOWith_def, norm-norm))
+
+  pub is_big_o-norm_rightᵖ : f =Oᵖ⟨ l ⟩ (λ x. ‖ g' x ‖) ≡ f =Oᵖ⟨ l ⟩ g'
+  is_big_o-norm_rightᵖ = propext is_big_o-norm_right
+
+  pub is_little_o-norm_right : f =o⟨ l ⟩ (λ x. ‖ g' x ‖) ↔ f =o⟨ l ⟩ g'
+  is_little_o-norm_right = iff_by (simp (IsLittleO_def, IsBigOWith_def, norm-norm))
+
+pub mod IsBigO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {g' : α → F'}
+      {l : Filter α} where
+    pub of_norm_right : f =O⟨ l ⟩ (λ x. ‖ g' x ‖) → f =O⟨ l ⟩ g'
+    of_norm_right h = grind is_big_o-norm_right
+
+    pub norm_right : f =O⟨ l ⟩ g' → f =O⟨ l ⟩ λ x. ‖ g' x ‖
+    norm_right h = grind is_big_o-norm_right
+
+pub mod IsLittleO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃normE : Norm E⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {f : α → E} {g' : α → F'}
+      {l : Filter α} where
+    pub of_norm_right : f =o⟨ l ⟩ (λ x. ‖ g' x ‖) → f =o⟨ l ⟩ g'
+    of_norm_right h = grind is_little_o-norm_right
+
+    pub norm_right : f =o⟨ l ⟩ g' → f =o⟨ l ⟩ λ x. ‖ g' x ‖
+    norm_right h = grind is_little_o-norm_right
+
+pub is_big_o_with-norm_left {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ {E' : Type μ} ⦃cE' : Coded E'⦄
+    ⦃normF : Norm F⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ {c : ℝ} {g : α → F} {f' : α → E'}
+    {l : Filter α}
+    → IsBigOWith c l (λ x. ‖ f' x ‖) g ↔ IsBigOWith c l f' g
+is_big_o_with-norm_left = iff_by (simp (IsBigOWith_def, norm-norm))
+
+pub mod IsBigOWith where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ {E' : Type μ}
+      ⦃cE' : Coded E'⦄ ⦃normF : Norm F⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ {c : ℝ} {g : α → F}
+      {f' : α → E'} {l : Filter α} where
+    pub norm_left : IsBigOWith c l f' g → IsBigOWith c l (λ x. ‖ f' x ‖) g
+    norm_left h = is_big_o_with-norm_left.1 h
+
+    pub of_norm_left : IsBigOWith c l (λ x. ‖ f' x ‖) g → IsBigOWith c l f' g
+    of_norm_left h = is_big_o_with-norm_left.0 h
+
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ {E' : Type μ} ⦃cE' : Coded E'⦄
+    ⦃normF : Norm F⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ {g : α → F} {f' : α → E'}
+    {l : Filter α} where
+  pub is_big_o-norm_left : (λ x. ‖ f' x ‖) =O⟨ l ⟩ g ↔ f' =O⟨ l ⟩ g
+  is_big_o-norm_left = iff_by (simp (IsBigO_def, IsBigOWith_def, norm-norm))
+
+  pub is_big_o-norm_leftᵖ : (λ x. ‖ f' x ‖) =Oᵖ⟨ l ⟩ g ≡ f' =Oᵖ⟨ l ⟩ g
+  is_big_o-norm_leftᵖ = propext is_big_o-norm_left
+
+  pub is_little_o-norm_left : (λ x. ‖ f' x ‖) =o⟨ l ⟩ g ↔ f' =o⟨ l ⟩ g
+  is_little_o-norm_left = iff_by (simp (IsLittleO_def, IsBigOWith_def, norm-norm))
+
+pub mod IsBigO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ {E' : Type μ}
+      ⦃cE' : Coded E'⦄ ⦃normF : Norm F⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ {g : α → F} {f' : α → E'}
+      {l : Filter α} where
+    pub of_norm_left : (λ x. ‖ f' x ‖) =O⟨ l ⟩ g → f' =O⟨ l ⟩ g
+    of_norm_left h = grind is_big_o-norm_left
+
+    pub norm_left : f' =O⟨ l ⟩ g → (λ x. ‖ f' x ‖) =O⟨ l ⟩ g
+    norm_left h = grind is_big_o-norm_left
+
+pub mod IsLittleO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ {E' : Type μ}
+      ⦃cE' : Coded E'⦄ ⦃normF : Norm F⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ {g : α → F} {f' : α → E'}
+      {l : Filter α} where
+    pub of_norm_left : (λ x. ‖ f' x ‖) =o⟨ l ⟩ g → f' =o⟨ l ⟩ g
+    of_norm_left h = grind is_little_o-norm_left
+
+    pub norm_left : f' =o⟨ l ⟩ g → (λ x. ‖ f' x ‖) =o⟨ l ⟩ g
+    norm_left h = grind is_little_o-norm_left
+
+pub is_big_o_with-norm-norm {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ} ⦃cF' : Coded F'⦄
+    ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c : ℝ} {f' : α → E'}
+    {g' : α → F'} {l : Filter α}
+    → IsBigOWith c l (λ x. ‖ f' x ‖) (λ x. ‖ g' x ‖) ↔ IsBigOWith c l f' g'
+is_big_o_with-norm-norm = simp (is_big_o_with-norm_right, is_big_o_with-norm_left) Iff.rfl
+
+pub mod IsBigOWith where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄ {c : ℝ}
+      {f' : α → E'} {g' : α → F'} {l : Filter α} where
+    pub of_norm-norm : IsBigOWith c l (λ x. ‖ f' x ‖) (λ x. ‖ g' x ‖) → IsBigOWith c l f' g'
+    of_norm-norm h = is_big_o_with-norm-norm.0 h
+
+    pub norm-norm : IsBigOWith c l f' g' → IsBigOWith c l (λ x. ‖ f' x ‖) λ x. ‖ g' x ‖
+    norm-norm h = is_big_o_with-norm-norm.1 h
+
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ}
+    ⦃cF' : Coded F'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄
+    {f' : α → E'} {g' : α → F'} {l : Filter α} where
+  pub is_big_o-norm-norm : (λ x. ‖ f' x ‖) =O⟨ l ⟩ (λ x. ‖ g' x ‖) ↔ f' =O⟨ l ⟩ g'
+  is_big_o-norm-norm = simp (is_big_o-norm_left, is_big_o-norm_right) Iff.rfl
+
+  pub is_little_o-norm-norm : (λ x. ‖ f' x ‖) =o⟨ l ⟩ (λ x. ‖ g' x ‖) ↔ f' =o⟨ l ⟩ g'
+  is_little_o-norm-norm = simp (is_little_o-norm_right, is_little_o-norm_left) Iff.rfl
+
+pub mod IsBigO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄
+      {f' : α → E'} {g' : α → F'} {l : Filter α} where
+    pub norm-norm : f' =O⟨ l ⟩ g' → (λ x. ‖ f' x ‖) =O⟨ l ⟩ λ x. ‖ g' x ‖
+    norm-norm h = grind is_big_o-norm-norm
+
+    pub of_norm-norm : (λ x. ‖ f' x ‖) =O⟨ l ⟩ (λ x. ‖ g' x ‖) → f' =O⟨ l ⟩ g'
+    of_norm-norm h = is_big_o-norm-norm.0 h
+
+pub mod IsLittleO where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {E' : Type κ} ⦃cE' : Coded E'⦄ {F' : Type μ}
+      ⦃cF' : Coded F'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃gF' : SeminormedAddCommGroup F'⦄
+      {f' : α → E'} {g' : α → F'} {l : Filter α} where
+    pub of_norm-norm : (λ x. ‖ f' x ‖) =o⟨ l ⟩ (λ x. ‖ g' x ‖) → f' =o⟨ l ⟩ g'
+    of_norm-norm h = is_little_o-norm-norm.0 h
+
+    pub norm-norm : f' =o⟨ l ⟩ g' → (λ x. ‖ f' x ‖) =o⟨ l ⟩ λ x. ‖ g' x ‖
+    norm-norm h = grind is_little_o-norm-norm
 
 -- ── rulesets
-pub ruleset simps = (IsEquivalent.map, IsEquivalent.mapᵖ)
+pub ruleset simps = (is_big_o_with-norm_left, is_little_o-norm_left, is_big_o-norm_left,
+    is_big_o-norm_leftᵖ, is_big_o_with-norm_right, is_little_o-norm_right, IsBigOWith.bot,
+    IsBigOWith.map, IsBigO.map, IsBigO.mapᵖ, is_big_o-norm_right, is_big_o-norm_rightᵖ, IsBigO.bot,
+    is_big_o-sup, IsLittleO.bot, IsLittleO.map, is_little_o-sup, IsBigOWith.pure)

@@ -1,18 +1,34 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- From the first missing explicit field on, every field takes a binder, however many there are.
+-- A section of a `where` function's operator is the λ over its open place (s2 §2.4): the implicit argument before that place is a blank, as in operator form.
 data ℕ : Type 0 where
   zero : ℕ
-data U : Type 0 where
-  u : U
+  suc : ℕ → ℕ
 
-infix 4 ◌⊕◌
-data G : Type 0 where
-  ◌⊕◌ : U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → {k : ℕ} → ℕ → G
+infix 4 ◌≡◌
+data ◌≡◌ {A : Type 0} (a : A) : A → Type 0 where
+  rfl : a ≡ a
 
-left : U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → ℕ → ℕ → G
-left = (◌⊕ u)
+data D (n : ℕ) : Type 0 where
+  d : ℕ → D n
 
-right : U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → U → ℕ → ℕ → G
-right = (u ⊕◌)
+abbrev get : {n : ℕ} → D n → ℕ
+get (d a) = a
+
+abbrev left : ℕ → D zero
+left = (◌⊕ zero)
+  where
+    infixl 6 ◌⊕◌
+    ◌⊕◌ : {n : ℕ} → ℕ → ℕ → D n
+    a ⊕ b = d a
+
+abbrev right : ℕ → D zero
+right = (zero ⊕◌)
+  where
+    infixl 6 ◌⊕◌
+    ◌⊕◌ : {n : ℕ} → ℕ → ℕ → D n
+    a ⊕ b = d b
+
+abbrev both : (r : ℕ) → get (left r) ≡ get (right r)
+both r = rfl

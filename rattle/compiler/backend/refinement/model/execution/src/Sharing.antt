@@ -1,94 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One instruction may run several trees at once, and interleave their requests. So each tree is
--- proved as if the others could change memory between any two of its own requests.
+-- The model gives an instruction as a tree of requests to the machine. This is what such a tree
+-- does when no other thread touches the memory that it uses.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from RattleX86Execution.Environment use AgreesOutside, Environment, IsMapped, IsPaging, place_of
-from RattleX86Execution.Trees use Allows, IsAnswer, memory_after
-from X86.Base.Address use Contents
-from X86.Base.Bits use toNat
+from Prim.Native.Nat use ◌≤◌
+from RattleX86Words.Lists use Every
+from X86.Base.Address use Bytes-loc, Contents, Contents-read, Contents-write, Loc-place, PAddr
+from X86.Base.Bits use Bits
 use X86.Base.Table
+from X86.Config.Profile use Profile, allows
+from X86.Init use false, some, true, ◌≡◌
+from X86.Machine.Memory use RmwKind, StoreKind
 from X86.Machine.Prog use Exit, Prog
 from X86.Machine.Request use Req, Req-Ans
 from X86.State.Interrupt use Exception
-from std.Bool use Bool
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from X86.State.Regs use Regs
+from X86.State.Translation use
+    Access, Access-isShadow, Access-isUser, AccessKind, TlbOp, Translation
+from std.List use map
 
--- How memory may change. Each tree relies on it of the others, and guarantees it to them.
-pub record Rely : Type 1 where
-  pub MayBecome : (old new : Contents) → Type 0
-  pub stays : (memory : Contents) → MayBecome memory memory
-  pub chains : (a b c : Contents) → MayBecome a b → MayBecome b c → MayBecome a c
+-- What a tree may ask for, and how the machine may answer.
+pub record Space : Type 1 where
+  pub profile : Profile
+  pub Translates : Bits 64 → Access → Translation → Type 0
+  pub MayTranslate : Bits 64 → AccessKind → Type 0
+  pub IsReadable : PAddr → Type 0
+  pub IsWritable : PAddr → Type 0
+  pub IsExecutable : PAddr → Type 0
+  -- A fault goes back to a saved copy of the registers, which a tree can change. These are the
+  -- copies that it may leave, and the changes that a second attempt wouldn't notice.
+  pub MayBeSaved : Regs → Type 0
+  pub IsHarmless : (Regs → Regs) → Type 0
 
-abbrev pub read_only : Rely
-read_only = record { MayBecome = ◌≡◌; stays = λ _. refl; chains = λ _ _ _. ◌∙◌ }
+-- ## One request
 
-pub record Becomes (rely : Rely) (old new : Contents) : Type 0 where
-  pub out : rely.MayBecome old new
+abbrev pub IsOrdered : StoreKind → Type 0
+IsOrdered StoreKind.nonTemporal = ⊥
+IsOrdered _ = Unit
 
-abbrev pub FromNowOn : Rely → Contents → (Contents → Type 0) → Type 0
-FromNowOn rely now Fact = (later : Contents) → Becomes rely now later → Fact later
+-- The request is one that user code makes, and stays inside the space.
+abbrev pub Allows : Space → Req → Type 0
+Allows _ (Req.any _) = Unit
+Allows _ (Req.choice _) = Unit
+Allows _ (Req.fence _) = Unit
+Allows space (Req.translate address access) =
+    (Access-isUser access ≡ true)
+    × (Access-isShadow access ≡ false)
+    × space.MayTranslate address access.kind
+Allows space (Req.fetch places) = Every places space.IsExecutable
+Allows space (Req.load places) = Every places space.IsReadable
+Allows space (Req.store kind bytes) = IsOrdered kind × Every (Bytes-loc bytes) space.IsWritable
+Allows space (Req.rmw kind places _) =
+    (kind ≡ RmwKind.lock) × Every places λ it. space.IsReadable it × space.IsWritable it
+Allows space (Req.persist change) = space.IsHarmless change
+Allows _ (Req.changeTlb operation) = operation ≡ TlbOp.dropFailedWalks
+Allows _ _ = ⊥
 
-pub data SharedWp (env : Environment) (rely : Rely) {A : Type 0} (Then : A → Contents → Type 0)
-    : Prog A → Contents → Type 0 where
-  returns : {result : A} {now : Contents}
-      → FromNowOn rely now (Then result)
-      → SharedWp env rely Then (Prog.ret result) now
-  pages : {fault : Exception} {now : Contents}
-      → FromNowOn rely now (λ later. IsPaging env later fault)
-      → SharedWp env rely Then (Prog.exit (Exit.raise fault)) now
-  asks :
-      {request : Req} {next : Req-Ans request → Prog A} {now : Contents}
-      (allowed : Allows env.space request)
-      (guarantee : (memory : Contents) → Becomes rely memory (memory_after request memory))
-      (rest : (later : Contents)
-        → Becomes rely now later
-        → (answer : Req-Ans request) → IsAnswer env.space later request answer
-        → SharedWp env rely Then (next answer) (memory_after request later))
-      → SharedWp env rely Then (Prog.ask request next) now
+-- The machine may give this answer.
+abbrev pub IsAnswer : Space → Contents → (request : Req) → Req-Ans request → Type 0
+IsAnswer _ _ (Req.any bound) n = n ≤ bound
+IsAnswer space _ (Req.choice choice) is_taken = is_taken ≡ true → allows space.profile choice ≡ true
+IsAnswer space _ (Req.translate address access) found = space.Translates address access found
+IsAnswer _ memory (Req.fetch places) bytes = some (map (Table.get memory) places) ≡ bytes
+IsAnswer _ memory (Req.load places) value = Contents-read memory _ places ≡ value
+IsAnswer _ memory (Req.rmw _ places _) old = Contents-read memory _ places ≡ old
+IsAnswer _ _ _ _ = Unit
 
--- For a tree of which only the result matters.
-abbrev pub Finds : Environment → Rely → Contents → {A : Type 0} → Prog A → (A → Type 0) → Type 0
-Finds env rely now tree Fact = SharedWp env rely (λ result _. Fact result) tree now
+abbrev pub memory_after : Req → Contents → Contents
+memory_after (Req.store _ bytes) memory = Contents-write memory bytes
+memory_after (Req.rmw _ places update) memory =
+    Contents-write memory (Loc-place places (update (Contents-read memory _ places)))
+memory_after _ memory = memory
 
--- What holds of a tree's outcome, once its fault is caught.
-abbrev pub PagesOr :
-    Environment → {A : Type 0} → (A → Contents → Type 0) → Exception ⊎ A → Contents → Type 0
-PagesOr env _ (inl fault) memory = IsPaging env memory fault
-PagesOr _ Then (inr result) memory = Then result memory
+-- ## A tree
 
--- ## Stores
+-- A tree may end early only by raising an exception.
+abbrev pub IsRaising : (Exception → Type 0) → Exit → Type 0
+IsRaising Fact (Exit.raise fault) = Fact fault
+IsRaising _ _ = ⊥
 
-abbrev pub HasByte : Environment → (bytes : ℕ → ℕ) (address : ℕ) → Contents → Type 0
-HasByte env bytes address memory = toNat (Table.get memory (place_of env address)) ≡ bytes address
+mod _ {A : Type 0} (space : Space) (Faults : Exception → Contents → Type 0) where
+  abbrev pub tree_wp : (Then : A → Contents → Type 0) → Prog A → Contents → Type 0
+  tree_wp Then (Prog.ret result) memory = Then result memory
+  tree_wp _ (Prog.exit reason) memory = IsRaising (λ fault. Faults fault memory) reason
+  tree_wp Then (Prog.ask request next) memory =
+      Allows space request
+      × ((answer : Req-Ans request)
+          → IsAnswer space memory request answer
+          → tree_wp Then (next answer) (memory_after request memory))
 
--- Only some addresses change, and one that has reached its goal stays there.
-abbrev pub approaching : Environment → (is_written : ℕ → Bool) (goal : ℕ → ℕ) → Rely
-approaching env is_written goal = record {
-  MayBecome = λ old new.
-      AgreesOutside env is_written old new
-      × ((address : ℕ)
-          → IsMapped env address
-          → HasByte env goal address old
-          → HasByte env goal address new);
-  stays = λ _. (record { out = λ _ _ _. refl }, λ _ _ is_right. is_right);
-  chains = λ _ _ _ first second.
-      (record {
-        out =
-            λ it is_mapped other. second.0.out it is_mapped other ∙ first.0.out it is_mapped other;
-      },
-        λ it is_mapped is_right. second.1 it is_mapped (first.1 it is_mapped is_right));
-}
+-- Whatever the answers, each request is allowed, and the tree ends in `Then` or `Faults`. This is a
+-- record so that antt can read its arguments off a goal.
+pub record TreeWp {A : Type 0} (space : Space) (Faults : Exception → Contents → Type 0)
+    (tree : Prog A) (memory : Contents) (Then : A → Contents → Type 0) : Type 0 where
+  pub out : tree_wp space Faults Then tree memory
 
--- The tree brings `size` bytes at the address to their goal.
-abbrev pub StoresAll :
-    Environment
-    → (is_written : ℕ → Bool) (goal : ℕ → ℕ) (address size : ℕ) → Prog Unit
-    → Contents
+-- ## A tree that saves registers on purpose
+-- An instruction that traps does so. Here the saved copy is part of the state.
+
+abbrev pub saved_after : Req → Regs → Regs
+saved_after (Req.persist change) saved = change saved
+saved_after _ saved = saved
+
+abbrev pub AllowsSaving : Space → (saved : Regs) → Req → Type 0
+AllowsSaving space saved (Req.persist change) = space.MayBeSaved (change saved)
+AllowsSaving space _ request = Allows space request
+
+abbrev pub AfterRequest :
+    Space
+    → (request : Req) (saved : Regs) → Contents
+    → (Req-Ans request → Regs → Contents → Type 0)
     → Type 0
-StoresAll env is_written goal address size =
-    SharedWp env (approaching env is_written goal)
-      λ _ last. (index : ℕ) → index < size → HasByte env goal (address + index) last
+AfterRequest space request saved memory Then =
+    AllowsSaving space saved request
+    × ((answer : Req-Ans request)
+        → IsAnswer space memory request answer
+        → Then answer (saved_after request saved) (memory_after request memory))
+
+mod _ {A : Type 0} (space : Space) (Faults : Exception → Regs → Contents → Type 0) where
+  abbrev pub saving_wp :
+      (Then : A → Regs → Contents → Type 0) → Prog A → (saved : Regs) → Contents → Type 0
+  saving_wp Then (Prog.ret result) saved memory = Then result saved memory
+  saving_wp _ (Prog.exit reason) saved memory =
+      IsRaising (λ fault. Faults fault saved memory) reason
+  saving_wp Then (Prog.ask request next) saved memory =
+      AfterRequest space request saved memory λ answer. saving_wp Then (next answer)

@@ -1,35 +1,48 @@
--- Copyright (c) 2023 Anne Baanen. All rights reserved.
+-- Copyright (c) 2022 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anne Baanen, Floris van Doorn
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: NormNum, BigOperators
+-- # Lemmas that translated proofs rest on: NormNum, Eq
 
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, CommSemiring, CommSemiring-to_semiring,
-    Nat-add_monoid_with_one, NonAssocSemiring-to_add_comm_monoid_with_one,
-    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, ∑∈
-from mathlib.Prelude.Base use Coded, ℕ, ∅, ◌≡◌
-from mathlib.Solve.Omega use nat_arith
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
-  pub from mathlib.Data.Finset.Range.Finset use range, range-zero
+from mathlib.Algebra.Arithmetic.Int use decidable_eq as Int-decidable_eq
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Ring.Defs use Ring, Ring-to_add_group_with_one
+from mathlib.Core.Prelude use decide, of_decide-eq-false
+from mathlib.Data.Int.Cast.Defs use
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
+use mathlib.Data.Int.Cast.Lemmas.Int
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne, AddMonoidWithOne-to_nat_cast
+from mathlib.Prelude.Base use Coded, false, in_eq, out_eq, sym, ℕ, ℤ, ◌∙◌, ◌≡ᵖ◌, ◌≡◌
+from std.Logic use ◌≢◌
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use ne_of_beq-eq-false
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Base.Nat.Nat use beq
 
 pub mod NormNum where
-  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNat
+  pub from mathlib.Tactic.NormNum.Result.NormNum use IsInt, IsNat
 
   pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use intro, out
-
-pub mod Meta where
-  pub Finset-range-zero' : {n : ℕ} (pn : NormNum.IsNat n 0) → Finset.range n ≡ ∅
-  Finset-range-zero' pn = grind (nat_arith, Finset.range-zero, NormNum.IsNat.out, Nat.cast-zero)
+    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use out
 
 pub mod NormNum where
-  pub Finset-sum-empty {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sβ : CommSemiring β⦄ (f : α → β)
-      → IsNat (∑∈ ∅ f) 0
-  Finset-sum-empty {β} f = IsNat.intro {α = β} (rw (Finset.sum-empty, Nat.cast-zero {R = β}))
+  pub mod IsNat where
+    pub eq-false {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ ⦃czα : CharZero α⦄ {a b : α}
+        {a' b' : ℕ}
+        → IsNat a a'
+        → IsNat b b'
+        → Nat.beq a' b' ≡ false
+        → a ≢ b
+    eq-false h₁ h₂ h₃ hab = Nat.ne_of_beq-eq-false h₃ (Nat.cast_inj.0 (sym (out h₁) ∙ hab ∙ out h₂))
+
+  pub mod IsInt where
+    pub eq-false {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃czα : CharZero α⦄ {a b : α} {a' b' : ℤ}
+        → IsInt a a'
+        → IsInt b b'
+        → decide (a' ≡ᵖ b') ≡ false
+        → a ≢ b
+    eq-false h₁ h₂ h₃ hab =
+        of_decide-eq-false h₃ (in_eq (Int.cast_inj.0 (sym (out_eq h₁.out') ∙ hab ∙ out_eq h₂.out')))

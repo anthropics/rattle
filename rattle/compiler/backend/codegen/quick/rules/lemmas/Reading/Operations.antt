@@ -1,379 +1,186 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One operation on words at a time.
+-- A value on loan goes to a variable's room, which may be where it is.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌
-from Rattle.flat_ir.specs.Lemmas.Equations use
-    computing_step, expose_step, frame_step, get_result, incoming_result, incoming_step,
-    only_computes, set_step
-from Rattle.flat_ir.specs.Lemmas.Positions use op_found
-from Rattle.flat_ir.specs.Meaning use
-    State, changed, computed, forbidden, giving, goes, has_class, next, onward, value, word
-from Rattle.flat_ir.specs.Program use gives_value, has_right_sides, key_of
-from Rattle.flat_ir.specs.Words use Word, is_marked, low_part, plain, unknown, unknown_byte
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Knowing use IsKnown
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    Arrives, falling, here_after, in_state, is_at, moves_by_steps, moves_nothing, moves_to, symbol
-from Rattle.flat_rules.specs.Lemmas.Sound use given_value
-from Rattle.flat_rules.specs.Lemmas.Stepping use passes
-from Rattle.flat_rules.specs.Lemmas.Steps use arrived, by_move, gave_up, runs
-from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use IsHere, Run
-from Rattle.flat_rules.specs.Reading.Moving use Allowed, Changes, Facts, IsNew, Made, Moves, nothing
-from Rattle.flat_rules.specs.Running use Steps
-from Rattle.flat_stages.specs.Building use IsQuiet, falls_through
-from Rattle.o3_interface.specs.Lowered use MirState, held_at
-from Rattle.o3_tracking.specs.Known use Known
+from Prim.Native.Nat use max, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.flat_ir.specs.Program use op_at
+from Rattle.flat_ir.types use Room
+from Rattle.flat_rules.specs.Lemmas.Reading.Building use own_is_not_in_room
+from Rattle.flat_rules.specs.Lemmas.Reading.Finding use finish_by_moving
+from Rattle.flat_rules.specs.Lemmas.Reading.Giving use same_update
+from Rattle.flat_rules.specs.Lemmas.Reading.Lasting use lent_from
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use IsReady
+from Rattle.flat_rules.specs.Lemmas.Reading.Objects use
+    Has, has_byte_of, is_in_range, kept_later, lasting_is_aside, new_is_clear, real_is_shown,
+    share_nothing, shown_is_low
+from Rattle.flat_rules.specs.Lemmas.Reading.Places.Reaching use block_is_apart
+from Rattle.flat_rules.specs.Lemmas.Reading.Showing use kept_is_old, lasting_is_old, new_is_own
+from Rattle.flat_rules.specs.Reading.Data use Datum, Stores, memory
+from Rattle.flat_rules.specs.Reading.Evaluating use Where, Yields
+from Rattle.flat_rules.specs.Reading.Known use
+    Code, IsNoLater, IsSettled, LiesIn, LiesUnder, Mark, Run, computed, reader_of, size_of,
+    start_of, stored, this
+from Rattle.flat_rules.specs.Reading.Moving use Facts, IsWithin, Made, Travels, home_of, mark_at
+from Rattle.flat_rules.specs.Reading.Staging use IsOld
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree
+from Rattle.o3_tracking.specs.Activation use setting
+from Rattle.o3_tracking.specs.Known use Known, Scope, lending, with_loans, without
+from Rattle.o3_tracking.specs.Reading.Reader use Shows
+from Rattle.o3_tracking.specs.Reading.Statements use Passes
+use Rattle.o3_tracking.specs.Shared.Loans
+from Rattle.o3_tracking.specs.Shared.Loans use AreApartFrom, Loan, Loans, Source, buffer, caller
 from Rattle.wide_run.specs.Run use Bytes
-from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb
+from Rattle.x64_refinement.specs.Convention use padded
+from RattleDenotation.Denotation use Flow
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Operations use Call, Op
+from RattleFunction.Agreement use IsWellFormed
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Syntax use Local
+from RattleLists.Cases use by_test
+from RattleTables.Table use IsIn
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Tree use Tree
+from native.Bool use eqb, leb
 from native.List use get_elem?
-from std.Bool use cond, false, true
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-computing_falls : (op : Op)
-    → only_computes op.kind ≡ true
-    → (falls_through op ≡ true) × (gives_value op.kind ≡ true)
-computing_falls record { kind = Kind.Jump; .. } never = absurd (cc only never)
-computing_falls record { kind = Kind.Return; .. } never = absurd (cc only never)
-computing_falls record { kind = Kind.Unreachable; .. } never = absurd (cc only never)
-computing_falls record { kind = Kind.Call; .. } never = absurd (cc only never)
-computing_falls record { kind = Kind.Incoming; .. } _ = (refl, refl)
-computing_falls record { kind = Kind.Load; .. } _ = (refl, refl)
-computing_falls record { kind = Kind.Atomic; .. } _ = (refl, refl)
-computing_falls _ is_it = (refl, is_it)
+pub same_or_apart : (first second size : ℕ)
+    → ((first < second + size) × (second < first + size) → ¬ ¬ (first ≡ second))
+    → (first ≡ second) ⊎ (first + size ≤ second) ⊎ (second + size ≤ first)
+same_or_apart first second size near =
+    by_test (eqb first second || leb (first + size) second || leb (second + size) first)
+      (λ is. grind_qf only is) λ other. absurd (near (grind_qf only other) (grind_qf only other))
 
-abbrev pub setting_only : (variable : ℕ) → Allowed
-setting_only variable = record nothing { Variable = λ other. other ≡ variable }
+has_shared : (first second size : ℕ) (is_whole : Bool)
+    → (first < second + size) × (second < first + size)
+    → in_range (range first (cond is_whole (padded size) size)) (max first second) ≡ true
+has_shared _ _ _ true near = grind_qf only near
+has_shared _ _ _ false near = grind_qf only near
 
-abbrev pub making : (bound : ℕ) → Allowed
-making bound = record nothing { objects = bound }
+mod _ (it : Run) {scope : Scope} {known : Known} {now : MirState} {any_bytes : Bytes}
+    (valid : IsWellFormed (setting it.call) now.memory any_bytes)
+    (settled : IsSettled it scope known now) (loan : Loan) (pointer : ℕ)
+    (is_lent : IsIn loan known.loans × (it.home loan.local ≡ computed (memory pointer))) where
+  abbrev address : ℕ
+  address = known.lent_at loan.local
 
-mod _ (it : Run) where
-  -- Only values from this position on differ.
-  pub changes_values : (made : Made) (regs : Regs) (later : State) (bytes : Bytes) (new : Word)
-      → IsHere it made.position regs.state
-      → (later.values ≡ changed regs.state.values regs.state.position (some new))
-        × (later.variables ≡ regs.state.variables)
-        × (later.hidden ≡ regs.state.hidden)
-        × (later.base ≡ regs.state.base)
-      → Changes it made nothing regs bytes (in_state it regs later) bytes
-  changes_values _ regs _ _ _ here (values, variables, hidden, base) = record {
-    values = λ index below.
-        let differs : eqb index regs.state.position ≡ false =
-          grind_qf only (below, here.position) in
-        rw (values, differs);
-    variables = λ variable _. inl λ i. variables i variable;
-    hidden = λ object offset. inl λ i. hidden i object offset;
-    same = (base, refl);
-    has_base = here.base;
-    memory = λ _ _. inl refl;
-    are_bytes = λ own. own;
-  }
+  abbrev size : ℕ
+  size = size_of it loan.local
 
-  mod _ {position : ℕ} (op : Op) (found : get_elem? it.program.ops position ≡ some op) where
-    pub is_given : (now later : State) (new : Word)
-        → now.position ≡ position
-        → gives_value op.kind ≡ true
-        → later.values ≡ changed now.values now.position (some new)
-        → value it.program it.placement later position ≡ some new
-    is_given now later _ here gives values =
-        let same : eqb position now.position ≡ true = grind_qf only here in
-        given_value it.program it.placement (symbol it) it.is_shaped later position
-          (rw (op_found it.program position op found) gives)
-        ∙ rw (values, same)
+  -- A value that another variable's room has is padded, as that room is.
+  pub all_of_room_or_apart : (variable own : ℕ) (room : Room)
+      → it.home variable ≡ stored (memory own)
+      → (get_elem? it.program.objects (op_at it.program own).c ≡ some room)
+        × (room.size ≡ padded size)
+      → ((lender : Local) → loan.source ≡ buffer lender → loan.is_whole ≡ true)
+      → let start = start_of it (op_at it.program own).c in
+        (address ≡ start) ⊎ (address + size ≤ start) ⊎ (start + size ≤ address)
+  all_of_room_or_apart variable own room is_home (exists, sized) is_padded =
+      let object = (op_at it.program own).c in
+      let start = start_of it object in
+      same_or_apart address start size λ near differs.
+        let shared = max address start in
+        let lasts = (settled.rest.is_placed.rooms variable own is_home).lasts in
+        let has : Has it object shared = (room, exists, omega only, omega only (near, sized)) in
+        let has_bytes : 0 < size = omega only near in
+        let by : (source : Source)
+            → loan.source ≡ source
+            → ¬ (
+                LiesIn it known now loan.local
+                  (range address (cond loan.is_whole (padded size) size)) source) =
+          elim [
+            | Loans.memory ↦ λ _ lies.
+                block_is_apart it address _ object shared valid settled lies
+                  (lasting_is_aside it object lasts)
+                  (has_shared address start size loan.is_whole near) has
+            | caller ↦ λ same _.
+                let place : address + (shared - address) ≡ shared = omega only in
+                own_is_not_in_room it valid settled loan shared variable own same is_home
+                  (rw place at (
+                    lent_from it known now loan pointer (shared - address) settled is_lent
+                      (omega only near)))
+                  has
+            | buffer lender ↦ λ same (other, _, _, inside).
+                let padded_inside = rw (is_padded lender same) at inside in
+                by_test (eqb other object)
+                  (λ test.
+                    let equal : other ≡ object = grind_qf only test in
+                    let (found, is_found, above, below) = rw equal at padded_inside in
+                    let is_room = some-injective found room (sym is_found ∙ exists) in
+                    differs (omega only (above, rw is_room at below, sized)))
+                  λ test.
+                    share_nothing it valid object other shared
+                      (inr (inl (lasts, grind_qf only test))) has
+                      (has_byte_of it _ other shared padded_inside
+                        (has_shared address start size true near))
+          ] in
+        by loan.source refl (settled.rest.lent loan is_lent.0 pointer is_lent.1 has_bytes)
 
-  pub right_sides : (position : ℕ) (op : Op)
-      → get_elem? it.program.ops position ≡ some op
-      → has_right_sides it.program op ≡ true
-  right_sides position op found =
-      rw (op_found it.program position op found) at (it.is_shaped.sides_are_right position)
+mod _ (it : Run) {made : Made} {known : Known} {now : MirState} (ready : IsReady it made known now)
+    (mark : Mark) (address size : ℕ) (early : IsNoLater it mark (mark_at made)) where
+  pub under_is_old : (lender : Source)
+      → LiesUnder it known now mark (range address size) lender
+      → IsOld it made address size
+  under_is_old Loans.memory (inl each) i bound object inside is_new has =
+      let taken = (each (address + i) (is_in_range it address size i inside)).0 in
+      let low = (ready.well_formed.is_mapped (address + i) (grind_qf only taken)).1 in
+      grind_qf only
+        (taken, (new_is_own it ready bound object _ is_new has (omega only low)).is_hidden)
+  under_is_old Loans.memory (inr (id, part, is_slot, above, below)) i bound object inside is_new
+        has =
+      new_is_clear it ready.well_formed ready.is_settled bound object ready.is_within is_new id part
+        (address + i) is_slot (grind_qf only (above, below, inside)) has
+  under_is_old caller (inl (above, _, each)) i _ object inside _ has =
+      let private = (each (address + i) (is_in_range it address size i inside)).0 in
+      let low = (ready.well_formed.is_mapped (address + i) (grind_qf only private)).1 in
+      omega only (above, it.call.is_below, it.call.is_placed.is_inside,
+        shown_is_low it ready.well_formed object _ has
+          (real_is_shown it object _ has (omega only low)))
+  under_is_old caller (inr (own, kept, _, lies)) i bound object inside is_new has =
+      kept_is_old it ready bound own (address + i) (kept_later it own early kept)
+        (has_byte_of it _ own _ lies (is_in_range it address size i inside)) object is_new has
+  under_is_old (buffer lender) (own, owned, lasts, lies) i bound object inside is_new has =
+      lasting_is_old it ready bound own (address + i)
+        (lasts, ready.is_within.rooms own lender owned)
+        (has_byte_of it _ own _ lies (is_in_range it address size i inside)) object is_new has
 
-  pub still_quiet : {position : ℕ} {now : State} (later : State)
-      → IsHere it position now
-      → (later.gives_up ≡ now.gives_up) × (later.outgoing ≡ now.outgoing) × (later.sent ≡ now.sent)
-      → IsQuiet it.program it.placement (symbol it) later
-  still_quiet _ here (gives_up, outgoing, sent) = record {
-    goes_on = gives_up ∙ here.is_quiet.goes_on;
-    has_nothing = (outgoing ∙ here.is_quiet.has_nothing.0, sent ∙ here.is_quiet.has_nothing.1);
-  }
-
-  mod _ {made : Made} {known : Known} {now : MirState} (op : Op)
-      (found : get_elem? it.program.ops made.position ≡ some op) where
-    abbrev pub IsComputable : Facts
-    IsComputable regs _ =
-        (own : Word) × (computed it.program it.placement regs.state (symbol it) op ≡ some own)
-        × (has_class it.program it.placement regs.state op own ≡ true)
-
-    abbrev pub HasComputed : Regs → Bytes → Facts
-    HasComputed old bytes new after =
-        (after ≡ bytes)
-        × ((own : Word)
-            → computed it.program it.placement old.state (symbol it) op ≡ some own
-            → value it.program it.placement new.state made.position ≡ some own)
-
-    pub steps_computed : (regs : Regs) (bytes : Bytes)
-        → only_computes op.kind ≡ true
-        → IsHere it made.position regs.state
-        → IsComputable regs bytes
-        → Steps it.call.frame it.program it.placement
-            (held_at it.call.frame now)
-            (Arrives it made (some (suc made.position)) nothing HasComputed regs bytes)
-            regs.state bytes
-    steps_computed regs bytes computes here (own, gives, fits) =
-        let s = regs.state in
-        let later = giving it.program it.placement s (onward it.program it.placement s) own in
-        let (falls, is_value) = computing_falls op computes in
-        falling it here op later found
-          (computing_step it.program it.placement s (symbol it) op computes ∙ rw (gives, fits))
-          (refl, falls, refl) (still_quiet later here (refl, refl, refl))
-          λ there. (in_state it regs later, (_, refl, refl, there),
-            changes_values made regs later bytes own here (refl, refl, refl, refl), (refl,
-            λ other also.
-              is_given op found s later own here.position is_value refl ∙ sym gives ∙ also))
-
-    pub moves_computed :
-        only_computes op.kind ≡ true
-        → Moves it made (some (suc made.position)) known now nothing IsComputable HasComputed
-    moves_computed computes =
-        moves_by_steps it
-          λ regs bytes here (_, needed). steps_computed regs bytes computes here needed
-
-    pub moves_incoming : (bits : ℕ)
-        → op.kind ≡ Kind.Incoming
-        → Moves it made
-            (some (suc made.position))
-            known now nothing
-            (λ regs _. regs.state.incoming (key_of op) ≡ some bits)
-            λ old bytes new after.
-              (after ≡ bytes)
-              × (new.state.incoming ≡ old.state.incoming)
-              × (value it.program it.placement new.state made.position
-                  ≡ some (low_part 8 (plain bits) unknown))
-    moves_incoming bits kind = moves_by_steps it λ regs bytes here (_, came).
-        let s = regs.state in
-        let own = low_part 8 (plain bits) unknown in
-        let later = giving it.program it.placement s (next it.program it.placement s) own in
-        falling it here op later found
-          (incoming_step it.program it.placement s (symbol it) op kind
-            ∙ rw (incoming_result it.program it.placement s (symbol it) op kind,
-                rw kind at (right_sides _ op found), came))
-          (refl, rw kind, refl) (still_quiet later here (refl, refl, refl))
-          λ there. (in_state it regs later, (_, refl, refl, there),
-            changes_values made regs later bytes own here (refl, refl, refl, refl), (refl, refl,
-            is_given op found s later own here.position (rw kind) refl))
-
-    pub moves_set :
-        op.kind ≡ Kind.Set
-        → Moves it made
-            (some (suc made.position))
-            known now
-            (setting_only op.c)
-            (λ regs _. (own : Word) × (value it.program it.placement regs.state op.a ≡ some own))
-            λ old bytes new after.
-              (after ≡ bytes)
-              × (value it.program it.placement old.state op.a ≡ some (new.state.variables op.c))
-    moves_set kind = moves_by_steps it λ regs bytes here (_, (own, has)).
-        let s = regs.state in
-        let incoming = (cond (eqb op.a 0) s (onward it.program it.placement s)).incoming in
-        let later = record (next it.program it.placement s) {
-          variables = changed s.variables op.c own;
-          incoming = incoming;
-        } in
-        let is_own : eqb op.c op.c ≡ true = grind_qf only in
-        falling it here op later found
-          (set_step it.program it.placement s (symbol it) op kind
-            ∙ rw (rw kind at (right_sides _ op found), has)
-                (by_test (eqb op.a 0) (λ any. rw any) λ other. rw other))
-          (refl, rw kind, refl) (still_quiet later here (refl, refl, refl))
-          λ there. (in_state it regs later, (_, refl, refl, there),
-            record {
-              values = λ _ _. refl;
-              variables = λ variable _.
-                  by_test (eqb variable op.c) (λ same. inr (grind_qf only same))
-                    λ other. inl (rw other);
-              hidden = λ _ _. inl refl;
-              same = (refl, refl);
-              has_base = here.base;
-              memory = λ _ _. inl refl;
-              are_bytes = λ are. are;
-            },
-            (refl, rw is_own has))
-
-    -- The object's scope starts.
-    pub moves_frame : (bound : ℕ)
-        → (op.kind ≡ Kind.Frame) × (eqb op.x 0 ≡ false)
-        → IsNew it made bound op.c
-        → Moves it made
-            (some (suc made.position))
-            known now
-            (making bound)
-            (λ _ _. Unit)
-            λ _ bytes _ after. after ≡ bytes
-    moves_frame _ (kind, starts) is_new = moves_by_steps it λ regs bytes here _.
-        let s = regs.state in
-        let later = record (next it.program it.placement s) {
-          hidden = changed s.hidden op.c λ _. unknown_byte;
-        } in
-        falling it here op later found
-          (frame_step it.program it.placement s (symbol it) op kind ∙ rw starts)
-          (refl, rw kind, refl) (still_quiet later here (refl, refl, refl))
-          λ there. (in_state it regs later, (_, refl, refl, there),
-            record {
-              values = λ _ _. refl;
-              variables = λ _ _. inl refl;
-              hidden = λ object _.
-                  by_test (eqb object op.c)
-                    (λ same.
-                      let equal : object ≡ op.c = grind_qf only same in inr (inr (rw equal is_new)))
-                    λ other. inl (rw other);
-              same = (refl, refl);
-              has_base = here.base;
-              memory = λ _ _. inl refl;
-              are_bytes = λ are. are;
-            },
-            refl)
-
-    -- A run that goes on has no mark in the word.
-    pub moves_expose : (Needs : Facts)
-        → op.kind ≡ Kind.Expose
-        → ((regs : Regs) (bytes : Bytes)
-            → Needs regs bytes
-            → (own : Word) × (word it.program it.placement regs.state op.a ≡ some own))
-        → Moves it made (some (suc made.position)) known now nothing Needs λ old bytes _ after.
-          (after ≡ bytes)
-          × (own : Word) × (word it.program it.placement old.state op.a ≡ some own)
-          × (is_marked 8 own ≡ false)
-    moves_expose _ kind needs = moves_by_steps it λ regs bytes here (_, needed).
-        let s = regs.state in
-        let (own, has) = needs regs bytes needed in
-        let at = is_at it here op found in
-        let same = op_found it.program s.position op at.has_op in
-        let later = λ (junk : ℕ → ℕ). record (onward it.program it.placement s) {
-          gives_up = eqb (junk 0) 1;
-        } in
-        by_move it.is_running op at
-          (cond (is_marked 8 own) (forbidden it.program it.placement s) (goes later))
-          (expose_step it.program it.placement s (symbol it) op kind ∙ rw has)
-          λ _.
-            by_test (is_marked 8 own) (λ marked. inl (rw marked))
-              λ is_plain. inr (
-                rw is_plain λ junk.
-                  by_test (eqb (junk 0) 1) (λ does. runs it.is_running (gave_up it.is_running does))
-                    λ goes_on. arrived it.is_running (in_state it regs (later junk), (_, refl, refl,
-                        here_after it here (later junk)
-                          (passes (rw (same, kind) (refl, refl)) refl
-                            (record { base = refl; values = refl; variables = refl }))
-                          (refl, rw (same, kind)) refl
-                          (record { goes_on = goes_on; has_nothing = here.is_quiet.has_nothing })),
-                      record {
-                        values = λ _ _. refl;
-                        variables = λ _ _. inl refl;
-                        hidden = λ _ _. inl refl;
-                        same = (refl, refl);
-                        has_base = here.base;
-                        memory = λ _ _. inl refl;
-                        are_bytes = λ are. are;
-                      },
-                      (refl, own, has, is_plain)))
-
-    -- The address of a symbol that an earlier value has.
-    pub moves_naming : (Needs : Facts) (earlier : ℕ) (first : Op)
-        → (op.kind ≡ Kind.Symbol) × (op.x ≡ 0) × (op.class ≡ 8)
-        → (get_elem? it.program.ops earlier ≡ some first)
-          × (first.kind ≡ Kind.Symbol)
-          × (first.x ≡ 0)
-          × (first.c ≡ op.c)
-        → Moves it made (some (suc made.position)) known now nothing Needs λ old bytes new after.
-          (after ≡ bytes)
-          × ((own : Word)
-              → value it.program it.placement old.state earlier ≡ some own
-              → value it.program it.placement new.state made.position ≡ some own)
-    unfolding computed
-    moves_naming _ earlier first (kind, shared, class) (there, was, plainly, same) =
-        moves_by_steps it λ regs bytes here _.
-          let s = regs.state in
-          let address = plain (symbol it (suc op.c) + 0) in
-          let later = giving it.program it.placement s (onward it.program it.placement s) address in
-          let is = op_found it.program earlier first there in
-          falling it here op later found
-            (computing_step it.program it.placement s (symbol it) op (rw kind)
-              ∙ rw (kind, class, shared))
-            (refl, rw kind, refl) (still_quiet later here (refl, refl, refl))
-            λ next. (in_state it regs later, (_, refl, refl, next),
-              record {
-                values = λ index below.
-                    let differs : eqb index s.position ≡ false =
-                      grind_qf only (below, here.position) in
-                    rw differs;
-                variables = λ _ _. inl refl;
-                hidden = λ _ _. inl refl;
-                same = (refl, refl);
-                has_base = here.base;
-                memory = λ _ _. inl refl;
-                are_bytes = λ are. are;
-              },
-              (refl,
-              λ own has.
-                let held =
-                  sym (
-                    given_value it.program it.placement (symbol it) it.is_shaped s earlier
-                      (rw (is, was)))
-                  ∙ has in
-                let named = here.is_sound.are_named earlier own held (rw is (was, plainly)) in
-                is_given op found s later address here.position (rw kind) refl
-                ∙ rw (named, is, same)))
-
-    reads_variable : (variable result : ℕ)
-        → (op.kind ≡ Kind.Get) × (op.c ≡ variable)
-        → IsKnown it.program variable result (suc made.position)
-        → Moves it made
-            (some (suc made.position))
-            known now nothing
-            (λ _ _. Unit)
-            λ old bytes new after.
-              (after ≡ bytes)
-              × (value it.program it.placement new.state result
-                  ≡ some (old.state.variables variable))
-    reads_variable variable result (kind, own) is_known = moves_by_steps it λ regs bytes here _.
-        let s = regs.state in
-        let held = s.variables op.c in
-        let later = giving it.program it.placement s (onward it.program it.placement s) held in
-        let class = rw kind at (right_sides _ op found) in
-        let fits : has_class it.program it.placement s op held ≡ true =
-          by_test (it.program.is_float op.c)
-            (λ float. let is_it : op.class ≡ 16 = grind_qf only (class, float) in rw (kind, is_it))
-            λ other. let is_it : op.class ≡ 8 = grind_qf only (class, other) in rw (kind, is_it) in
-        falling it here op later found
-          (computing_step it.program it.placement s (symbol it) op (rw kind)
-            ∙ rw (get_result it.program it.placement s (symbol it) op kind, class, fits))
-          (refl, rw kind, refl) (still_quiet later here (refl, refl, refl))
-          λ there. (in_state it regs later, (_, refl, refl, there),
-            changes_values made regs later bytes held here (refl, refl, refl, refl), (refl,
-            there.is_informed.here variable result (rw there.position is_known)))
-
-  -- The builder adds a `Get` only if it doesn't know the value.
-  pub moves_get : {made : Made} {known : Known} {now : MirState} (to variable result : ℕ)
-      → (to ≡ made.position)
-        ⊎ ((to ≡ suc made.position)
-            × (op : Op) × (get_elem? it.program.ops made.position ≡ some op)
-            × (op.kind ≡ Kind.Get)
-            × (op.c ≡ variable))
-      → IsKnown it.program variable result to
-      → Moves it made
-          (some to)
-          known now nothing
-          (λ _ _. Unit)
-          λ old bytes new after.
-            (after ≡ bytes)
-            × (value it.program it.placement new.state result ≡ some (old.state.variables variable))
-  moves_get _ variable result (inl same) is_known = moves_to it (ap some same) (
-      moves_nothing it λ _ _ here _.
-        (refl, here.is_informed.here variable result (rw (here.position, ← same) is_known)))
-  moves_get _ variable result (inr (same, op, found, kind, own)) is_known =
-      moves_to it (ap some same)
-        (reads_variable op found variable result (kind, own) (rw (← same) is_known))
+pub setting_rule :
+    (it : Run) {more : Made} {scope : Scope} {targets : List ℕ} {left : Loans}
+    {from middle to : Code it} {run : Locals → Tree (Op ⊕ Call) Flow} {IsWhere : Where}
+    (target : Local) (Gives : ℕ → Mir.Bytes → MirState → Facts) (bound : ℕ)
+    → (scope.owned target ≡ none) × AreApartFrom left target
+    → IsWithin it more (lending scope left)
+    → Yields it scope left target target from middle run IsWhere Gives
+    → ((known : Known) (now : MirState) (address : ℕ) (image : Mir.Bytes)
+        → IsWhere known address now
+        → let less = without (with_loans known left) target in
+          Travels it more middle to less now
+            (home_of it target bound)
+            (λ regs bytes.
+              Shows (reader_of it) less now regs bytes × Gives address image now regs bytes)
+            λ _ _ regs bytes. (place : Datum)
+              → it.home target ≡ stored place
+              → (start : ℕ) × Stores
+                  (this it)
+                  it.program it.placement now regs bytes place start
+                  (size_of it target)
+                  image)
+    → Passes (reader_of it) scope targets (λ _. left) run from to
+setting_rule it {scope} {targets} {left} target _ bound (is_free, apart) within yields sets =
+    record {
+      runs = λ points rest known now settled continues.
+          yields.runs points rest known now settled
+            λ other same value _ address image later _ _ (is_image, is_where) is_later still.
+              as_tree (rw (← same, same_update it other target value)) (
+                finish_by_moving it (lending scope left) targets bound target value (is_free, apart)
+                  is_later within still continues
+                  λ _ _ _. (image, is_image, sets other later address image is_where));
+    }

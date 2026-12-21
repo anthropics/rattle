@@ -1,83 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Single clauses that no whole function here reaches.
+-- SHA-256 of "abc", through MIR's two steps.
 
 from Prim.Native.Nat use ℕ
-from RattleDenotation.Context use Action, Context
-from RattleDenotation.Denotation use after_iteration, exiting, returned_value, returning
-from RattleDenotation.Expressions use
-    Locals, as_witness, declares_method, evaluate, needed_align, part_too_deep
-from RattleDenotation.Intrinsics use as_c_callee, intrinsic_action
-from RattleDenotationTests.Trees use impls, nested
-from RattleIeee.Float use binary32
-from RattleLanguage.Syntax use
-    Ty, UnaryOp, constant, copy, deref, field_of, further, int, table_part, transmute, u16, u32, u8,
-    unary
+from RattleDenotation.Context use as_number
+from RattleDenotation.Sha256 use add32
+from RattleDenotation.Vectors use as_vector, just_words, plan_for
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Syntax use VectorOp, copy, sha256_rounds, sha256_schedule, u32, unit
 from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use no_args, witness_of
-from RattleLanguage.Value use Provenance, Value, bool, maybe_nan, ptr, to_c_function, to_table
+from RattleLanguage.Value use Value
 from RattleLanguageTests.Layouts use declarations
-from RattleTrees.Node use choose
-from native.List use get_elem?
-from std.Bool use Bool, false, true
-from std.List use [], map, ◌∷◌
-from std.Logic use inl
-from std.Option use Option, none, some
+from native.List use drop, get_elem?
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some
 from std.Path use refl, ◌≡◌
 
-abbrev plain : Context
-plain = record {
-  declarations = record (declarations x86_64) { impls = get_elem? impls };
-  environment = [];
-}
+abbrev step : VectorOp → (operands : List (List ℕ)) → Option (List ℕ)
+step operation operands =
+    let locals : ℕ → Option Value = λ (local : ℕ).
+      bind (bind (get_elem? operands local) just_words) λ plan. some (plan.result []) in
+    bind
+      (plan_for (record { declarations = declarations x86_64; environment = [] }) locals unit 0
+        operation)
+      λ plan. bind (as_vector (plan.result [])) λ it. traverse (as_number u32) it.values
 
-abbrev at : (address : ℕ) → Provenance → Value
-at address provenance = ptr (record { address = address; provenance = provenance })
+abbrev sums : List ℕ → List ℕ → List ℕ
+sums (a ∷ left) (b ∷ right) = add32 a b ∷ sums left right
+sums _ _ = []
 
-a_moved_table_has_no_witness : as_witness (at 9 (to_table 8 (nested 0))) ≡ none
-a_moved_table_has_no_witness = refl
+abbrev compress : (constants words state : List ℕ) → Option (List ℕ)
+compress (a ∷ b ∷ c ∷ d ∷ constants) words state =
+    bind (step (sha256_rounds (copy 0) (copy 1)) [ state, sums [ a, b, c, d ] words ]) λ next.
+      bind (step (sha256_schedule (copy 0)) [ words ])
+        λ more. compress constants (drop 4 words ++ more) next
+compress _ _ state = some state
 
-a_moved_c_pointer_calls_nothing : as_c_callee (at 9 (to_c_function 8 0)) ≡ none
-a_moved_c_pointer_calls_nothing = refl
+abbrev initial : List ℕ
+initial = [ 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+    0x5be0cd19 ]
 
-a_part_keeps_its_alignment :
-    let whole = deref (copy 0) (int u32) in
-    map (λ place. needed_align place 4) [ field_of whole 0 0, further whole (copy 1) ] ≡ [ 4, 4 ]
-a_part_keeps_its_alignment = refl
+abbrev round_constants : List ℕ
+round_constants = [ 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+    0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
+    0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb,
+    0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624,
+    0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb,
+    0xbef9a3f7, 0xc67178f2 ]
 
-an_operand_has_the_operators_type :
-    evaluate plain (λ _. none) (unary UnaryOp.not (int u16) (constant (int u8) 1)) ≡ none
-an_operand_has_the_operators_type = refl
-
-a_result_has_its_type : returned_value plain (int u8) (returning (bool true)) ≡ none
-a_result_has_its_type = refl
-
-leaving_a_loops_body_goes_round :
-    (locals : Locals) → after_iteration (exiting 0 locals) ≡ inl locals
-leaving_a_loops_body_goes_round _ = refl
-
-abbrev chooses : Option Action → Bool
-chooses (some (choose _ _)) = true
-chooses _ = false
-
-a_nan_gets_any_bits :
-    chooses (
-      intrinsic_action plain (transmute (Ty.maybe_nan binary32) (int u32))
-        [ maybe_nan binary32 none ])
-    ≡ true
-a_nan_gets_any_bits = refl
-
--- What a witness doesn't declare faults. Only what is too deep aborts.
-an_undeclared_part :
-    part_too_deep plain (λ _. some (at 8 (to_table 8 (nested 0)))) (table_part (copy 0) 5) ≡ false
-an_undeclared_part = refl
-
-abbrev declares : (impl index : ℕ) → Bool
-declares impl index = elim (get_elem? impls impl) [
-  | some it ↦ declares_method (witness_of impl no_args) 1 index it
-  | none ↦ false
-]
-
-an_undeclared_method : [ declares 2 0, declares 2 1, declares 3 0 ] ≡ [ true, false, false ]
-an_undeclared_method = refl
+the_digest :
+    bind
+      (compress round_constants
+        [ 0x61626380, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24 ]
+        initial)
+      (λ state. some (sums initial state))
+    ≡ some [ 0xba7816bf, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61,
+        0xf20015ad ]
+the_digest = refl

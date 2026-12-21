@@ -1,14 +1,16 @@
--- expect: reject [IllSorted] t
+-- expect: reject [IndexMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What 𝕀 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
--- types"). Here a `tcoe` starts at `the 𝕀 0`. It would evaluate to one, so nothing but that grammar refuses it.
+-- A tcoe carries its argument's index tuple, checked against the sort's index telescope at the
+-- source parameters (Cavallo–Harper App. C (6.18)); too few components is an index error.
 
 data ℕ : Type 0 where
   zero : ℕ
+  suc  : ℕ → ℕ
 
 data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
+  vnil  : Vec A zero
+  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
 
-t : (A : Type 0) → Vec A zero → Vec A zero
-t = λ A v. tcoe (the 𝕀 0) 1 (z. Vec A) ⟨zero⟩ v
+bad : (A : 𝕀 → Type 0) (xs : Vec (A 0) zero) → Vec (A 1) zero
+bad = λ A xs. tcoe 0 1 (z. Vec (A z)) ⟨⟩ xs

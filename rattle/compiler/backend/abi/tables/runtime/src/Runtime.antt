@@ -1,58 +1,92 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What it means to call a procedure.
+-- The words that only this thread uses. There is a fixed number of them.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleTableRuntime.Language use Name, Procedure
-from RattleTableRuntime.Meaning use Caller, Memory, Postcondition, Runs, Variables
-from RattleTableRuntime.Procedures use procedure_named
-from native.List use length
-from std.Bool use Bool, true
+from Prim.Native.Nat use suc, ℕ
+from RattleTableRuntime.Language use Expression, Statement, scratch, set_scratch, skip, ◌⨾◌
+from RattleTableRuntime.Notation use #, word
 from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
 
--- A variable can start with any value.
-abbrev pub WithVariables : (count : ℕ) → (Variables → Type 0) → Type 0
-WithVariables zero Then = Then []
-WithVariables (suc count) Then = (n : ℕ) → WithVariables count λ rest. Then (n ∷ rest)
+-- ## The draft of a layout
 
-abbrev pub followed_by : Variables → Variables → Variables
-followed_by [] others = others
-followed_by (first ∷ rest) others = first ∷ followed_by rest others
+abbrev pub size_slot : ℕ
+size_slot = 1
 
--- This only keeps a call from unfolding in its caller's proof.
-pub record Called (room : ℕ) (Call : Name → List ℕ → Memory → Postcondition → Type 0) (name : Name)
-    (arguments : List ℕ) (memory : Memory) (Return : Postcondition) : Type 0 where
-  pub runs : Call name arguments memory Return
+abbrev pub align_slot : ℕ
+align_slot = 2
 
-abbrev pub Enters :
-    Caller
-    → (Call : Name → List ℕ → Memory → Postcondition → Type 0)
-      (Try : Bool → Name → List ℕ → Memory → Postcondition → Type 0)
-    → Procedure
-    → List ℕ
-    → Memory
-    → Postcondition
-    → Type 0
-Enters caller Call Try it arguments memory Return =
-    (length arguments ≡ it.parameter_count)
-    × WithVariables it.variable_count
-        λ rest. Runs caller Call Try Return it.body (λ _ _. ⊥) (followed_by arguments rest) memory
+abbrev pub uninhabited_slot : ℕ
+uninhabited_slot = 3
 
--- The caller, as the inside of an `attempt` sees it.
-abbrev pub trying : Caller → (may_fail : Bool) → Caller
-trying caller may_fail = record caller { MayAbort = may_fail ≡ true; is_trying = true }
+abbrev pub niche_offset_slot : ℕ
+niche_offset_slot = 4
 
-unfoldable pub Nested : (room : ℕ) → Caller → Name → List ℕ → Memory → Postcondition → Type 0
-Nested zero = λ _ _ _ _ _. ⊥
-Nested (suc room) = λ caller name.
-    Enters caller (Called room (Nested room caller))
-      (λ may_fail. Called room (Nested room (trying caller may_fail))) (procedure_named name)
+abbrev pub niche_size_slot : ℕ
+niche_size_slot = 5
 
--- There is `room` on the stack for that many calls.
-abbrev pub Calls : Caller → (room : ℕ) → Name → List ℕ → Memory → Postcondition → Type 0
-Calls caller room = Called room (Nested room caller)
+abbrev pub niche_start_slot : ℕ
+niche_start_slot = 6
 
-abbrev pub Tries : Caller → (room : ℕ) → Bool → Name → List ℕ → Memory → Postcondition → Type 0
-Tries caller room may_fail = Calls (trying caller may_fail) room
+abbrev pub niche_count_slot : ℕ
+niche_count_slot = 7
+
+abbrev pub tag_offset_slot : ℕ
+tag_offset_slot = 8
+
+abbrev pub tag_size_slot : ℕ
+tag_size_slot = 9
+
+abbrev pub untagged_slot : ℕ
+untagged_slot = 10
+
+abbrev pub flags_word : ℕ
+flags_word = 11
+
+-- ## The rest, after those that `Layouts/Plans.antt` adds
+
+-- The greatest depth of a part that the steps have read.
+abbrev pub deepest_word : ℕ
+deepest_word = 0
+
+-- A key has two runs of arguments. Each is a frame, or 0 for plain words, an address and a count.
+abbrev pub first_run : ℕ
+first_run = 20
+
+abbrev pub second_run : ℕ
+second_run = 23
+
+-- Room for a short key that isn't anywhere else.
+abbrev pub key_words : ℕ
+key_words = 26
+
+-- A frame is a table, its recipe and 32 registers.
+abbrev pub function_frame : ℕ
+function_frame = 28
+
+-- For a type's fields or an impl's method.
+abbrev pub item_frame : ℕ
+item_frame = 62
+
+abbrev pub part_frame : ℕ
+part_frame = 96
+
+-- How much of a search's path is kept.
+abbrev pub ring_size : ℕ
+ring_size = 16
+
+abbrev pub type_ring : ℕ
+type_ring = 130
+
+abbrev pub part_ring : ℕ
+part_ring = 146
+
+abbrev pub scratch_words : ℕ
+scratch_words = 178
+
+abbrev pub drafted : (index : ℕ) → Expression
+drafted index = word scratch (# index)
+
+abbrev pub draft : (first : ℕ) → List Expression → Statement
+draft _ [] = skip
+draft first (value ∷ rest) = set_scratch (# first) value ⨾ draft (suc first) rest

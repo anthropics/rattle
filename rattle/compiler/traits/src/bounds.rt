@@ -1,422 +1,511 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Taking bounds apart and building them.
+//! The witnesses that come from rules of the language.
 
-ghost { from Rattle.types.specs.Arity use HasChild, is_bound };
-ghost { from Rattle.types.specs.Known use AddsNode, AddsNothing, AreEnough, Mentions, NamesTrait };
-ghost { from Rattle.types.specs.Ranges use HasAll, HasBoth };
-ghost { from Rattle.types.specs.Table use Has };
+ghost { from Rattle.traits.specs.Assumptions use HasAsked };
+ghost { from Rattle.traits.specs.Conditions use KnowsCondition };
+ghost {
+  from Rattle.traits.specs.Pending use
+    CanAsk, CanRequire, IsAdvanced, IsBuilt, IsFinding, NeedsTraits
+};
+ghost { from Rattle.traits.specs.Solving use Continues, IsReady };
+ghost { from Rattle.traits.types use solver-pending-Building as Building };
+ghost { from Rattle.types.specs.Known use AddsHead, IsTrait, Keeps };
+ghost { from Rattle.types.specs.Ranges use AddsGoals, HasBoth };
+ghost { from Rattle.types.specs.Table use Has, HasAny };
 ghost { from Rattle.types.types use head-Head as Head };
-ghost { from RattleLemmas.Options use IfSome, OnSome };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleLemmas.Options use IfSome };
 
-use base::{ItemId, SmallVec, checked};
+use crate::assumed::has_supertrait;
+use crate::bounds::trait_in;
+use crate::parts::signature_of;
+use crate::Pretense;
+use crate::proved::Solver;
+use crate::solver::pending::{Advanced, Building, Finding, Outcome, Trial};
+use crate::solver::{Asked, Budget, Found};
+use base::{ItemId, SmallVec};
 use types::proved::Inference;
-use types::{Head, Item, Lifetime, Table, Ty};
-use walk::{Postorder, Preorder, Step};
+use types::{Access, Goal, Head, Items, LangItem, Ty, UnknownKind};
 
-pub(crate) fn trait_in(head: Head) -> Option<ItemId>
-    ensures names { IfSome result (NamesTrait head) }
-    ensures bound { OnSome result (IsTrue (is_bound head)) }
-{
-    match head {
-        Head::Bound { trait_id, .. } => Some(trait_id),
-        _ => None,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rule {
+    Copy,
+    Drop,
+    /// `Fn`, `FnMut` and `FnOnce`.
+    Call,
+    Future,
+    /// A `dyn` lists `Drop`.
+    DynDrop,
+    FnPtr,
+    /// Any type passes here, and the prover checks it.
+    Unconditional,
+    /// Its one impl gets its arguments from `solver/spelling.rt`.
+    Spelled,
+    /// Its one impl is only for a struct or an enum that has no type parameter.
+    NotGeneric,
+    /// Its one impl is only for an enum.
+    IsEnum,
+    /// For a named type, these three come from the conditions that its crate infers.
+    Send,
+    Sync,
+    Unpin,
+}
+
+/// Whether a crate may write an impl, of a trait with this rule, for a type with this head.
+pub(crate) fn may_have_impl(rule: Option<Rule>, head: Head) -> bool {
+    match rule {
+        None | Some(Rule::Spelled | Rule::NotGeneric | Rule::IsEnum) => true,
+        Some(Rule::DynDrop | Rule::FnPtr | Rule::Unconditional) => false,
+        Some(Rule::Call | Rule::Future) => matches!(head, Head::Named(_) | Head::Reference(_)),
+        Some(_) => matches!(head, Head::Named(_)),
     }
 }
 
-/// If this is a `Part` or an `Apply`, its index and the witness that it is taken from.
-#[inline]
-pub(crate) fn taken_from(inference: &Inference, ty: Ty) -> Option<(u32, Ty)>
-    requires { Has inference.now.table ty }
-    ensures { IfSome result (λ it. Has inference.now.table it.1) }
-{
-    match inference.node(ty) {
-        (Head::Part(index) | Head::Apply(index), children) => Some((index, children[0])),
-        _ => None,
-    }
-}
+pub(crate) fn rules(items: &Items) -> Vec<(ItemId, Rule)> {
+    let all = [
+        (LangItem::Drop, Rule::Drop),
+        (LangItem::Copy, Rule::Copy),
+        (LangItem::Fn, Rule::Call),
+        (LangItem::FnMut, Rule::Call),
+        (LangItem::FnOnce, Rule::Call),
+        (LangItem::Future, Rule::Future),
+        (LangItem::DynDrop, Rule::DynDrop),
+        (LangItem::FnPtr, Rule::FnPtr),
+        (LangItem::Unconditional, Rule::Unconditional),
+        (LangItem::Spelled, Rule::Spelled),
+        (LangItem::NotGeneric, Rule::NotGeneric),
+        (LangItem::IsEnum, Rule::IsEnum),
+        (LangItem::Send, Rule::Send),
+        (LangItem::Sync, Rule::Sync),
+        (LangItem::Unpin, Rule::Unpin),
+    ];
 
-/// The same, for only a `Part`.
-#[inline]
-pub(crate) fn as_part(inference: &Inference, ty: Ty) -> Option<(u32, Ty)>
-    requires { Has inference.now.table ty }
-    ensures { IfSome result (λ it. Has inference.now.table it.1) }
-{
-    match inference.node(ty) {
-        (Head::Part(index), children) => Some((index, children[0])),
-        _ => None,
-    }
-}
-
-/// If this is a bound with a `Self`, its trait and that type.
-#[inline]
-pub(crate) fn as_bound(inference: &Inference, ty: Ty) -> Option<(ItemId, Ty)>
-    requires { Has inference.now.table ty }
-    ensures has { IfSome result (λ it. Has inference.now.table it.1) }
-    ensures mentioned { IfSome result (λ it. Mentions inference.now.table (Head.BuiltIn it.0)) }
-{
-    match inference.node(ty) {
-        (
-            Head::Bound {
-                has_self,
-                trait_id,
-                ..
-            },
-            children,
-        ) if has_self => Some((trait_id, children[0])),
-        _ => None,
-    }
-}
-
-/// If this is a `Binding`, its index and its value.
-#[inline]
-pub(crate) fn as_binding(inference: &Inference, ty: Ty) -> Option<(u32, Ty)>
-    requires { Has inference.now.table ty }
-    ensures { IfSome result (λ it. Has inference.now.table it.1) }
-{
-    match inference.node(ty) {
-        (Head::Binding(index), children) => Some((index, children[0])),
-        _ => None,
-    }
-}
-
-/// A bound's `Self`, a reference's pointee, or the value of a `Fixed`.
-pub(crate) fn first_part(table: &Table, ty: Ty) -> Ty
-    requires has { Has table.now ty }
-    requires child { HasChild table.now ty }
-    ensures { Has table.now result }
-{
-    table.children_at(ty)[0]
-}
-
-pub(crate) fn is_fixed(head: Head) -> bool {
-    matches!(head, Head::Binding(_))
-}
-
-/// The parts of a bound that are `Self` and the trait's other arguments.
-#[inline(always)]
-pub(crate) fn arguments_of(inference: &Inference, bound: Ty) -> &[Ty]
-    requires { Has inference.now.table bound }
-    ensures { HasAll inference.now.table result.now }
-{
-    let parts = inference.children(bound);
-    for index in 0..parts.len() {
-        if is_fixed(inference.head(parts[index])) {
-            return &parts[..index];
+    let mut rules = Vec::new();
+    for (lang, rule) in all {
+        if let Some(id) = items.lang(lang) {
+            rules.push((id, rule));
         }
     }
-    parts
+    rules
 }
 
-pub(crate) fn argument_count(inference: &Inference, bound: Ty) -> usize
-    requires { Has inference.now.table bound }
-{
-    arguments_of(inference, bound).len()
+/// What a rule asks of a type.
+#[derive(Clone, Copy)]
+enum Condition {
+    Always,
+    Never,
+    /// That it is a closure or a function with the bound's parameters.
+    Callable,
+    /// That each type in it implements this trait.
+    Contents(ItemId),
+    /// That it implements this other trait.
+    Itself(ItemId),
+    /// What this struct's or enum's rule for the marker asks of its arguments.
+    Declared(ItemId),
 }
 
-pub(crate) fn unify_arguments(inference: &mut Inference, a: Ty, b: Ty) -> bool
-    requires { HasBoth inference.old.table a b }
-    ensures { AddsNothing inference.old.table inference.new.table }
+fn always_if(holds: bool) -> Condition
+    ensures { (items : _) → KnowsCondition items result }
 {
-    let left = SmallVec::from_slice(arguments_of(inference, a));
-    let right = SmallVec::from_slice(arguments_of(inference, b));
-    if left.len() != right.len() {
-        return false;
-    }
-    for (&x, &y) in left.as_slice().iter().zip(right.as_slice()) {
-        if !inference.unify(x, y) {
-            return false;
-        }
-    }
-    true
-}
-
-/// What the trait's own parameters stand for, given a bound and its witness.
-pub(crate) fn trait_arguments(
-    inference: &Inference,
-    of: &Item,
-    bound: Ty,
-    witness: Ty,
-) -> SmallVec<Ty>
-    requires { HasBoth inference.now.table bound witness }
-    ensures has { HasAll inference.now.table result }
-    ensures enough { AreEnough of.now result }
-{
-    let mut arguments = SmallVec::new();
-    for count in 1..of.generics().parameters().len() {
-        arguments.push(inference.child(bound, count - 1));
-    }
-    arguments.push(witness);
-    arguments
-}
-
-/// The value that a bound gives to one of its trait's parts. A supertrait's may be several.
-pub(crate) fn fixed_values(inference: &Inference, bound: Ty, index: u32) -> SmallVec<Ty>
-    requires { Has inference.now.table bound }
-    ensures { HasAll inference.now.table result }
-{
-    let mut values = SmallVec::new();
-    for &part in inference.children(bound) {
-        if let Some((fixed, value)) = as_binding(inference, part)
-            && fixed == index
-        {
-            values.push(value);
-        }
-    }
-    values
-}
-
-/// An item's parameters, as they are seen inside it.
-pub(crate) fn own_parameters(inference: &mut Inference, item: &Item) -> SmallVec<Ty>
-    ensures length { length result ≡ length item.now.generics.parameters }
-    ensures keeps { AddsNothing inference.old.table inference.new.table }
-    ensures has { HasAll inference.new.table result }
-{
-    let mut parameters = SmallVec::new();
-    for index in 0..item.generics().parameters().len() {
-        parameters.push(inference.leaf(Head::Parameter(checked::to_u32(index))));
-    }
-    parameters
-}
-
-pub(crate) fn impl_witness(inference: &mut Inference, item: &Item, arguments: &[Ty]) -> Ty
-    requires { HasAll inference.old.table arguments.now }
-    ensures keeps {
-        AddsNode inference.old.table inference.new.table
-          (Head.Impl item.now.path.id)
-          (length arguments.now)
-    }
-    ensures has { Has inference.new.table result }
-{
-    let mut lifetimes = SmallVec::new();
-    for _ in item.generics().lifetimes() {
-        lifetimes.push(Lifetime::Inferred);
-    }
-    inference.make(
-        Head::Impl(item.path().id()),
-        lifetimes.as_slice(),
-        arguments,
-    )
-}
-
-/// The trait and the argument, if a declared bound is just `T: Trait` for one of these arguments.
-#[inline]
-pub(crate) fn on_parameter(table: &Table, bound: Ty, arguments: &[Ty]) -> Option<(ItemId, Ty)>
-    requires { Has table.now bound }
-    ensures mentioned { IfSome result (λ it. Mentions table.now (Head.Bound true 0 it.0)) }
-    ensures has { (other : _) → HasAll other arguments.now → IfSome result (λ it. Has other it.1) }
-{
-    if let Head::Bound {
-        trait_id,
-        binds: 0,
-        ..
-    } = table.head_at(bound)
-        && let &[subject] = table.children_at(bound)
-        && let Head::Parameter(index) = table.head_at(subject)
-    {
-        Some((trait_id, *arguments.get(index as usize)?))
+    if holds {
+        Condition::Always
     } else {
-        None
+        Condition::Never
     }
 }
 
-/// A copy of a type with a new unknown, of the same class, for each use of one.
-pub(crate) fn with_fresh_unknowns(inference: &mut Inference, ty: Ty) -> Ty
-    requires { Has inference.old.table ty }
-    ensures keeps { AddsNothing inference.old.table inference.new.table }
-    ensures has { Has inference.new.table result }
-{
-    let mut walk = Postorder::new((ty, (inference.head(ty), ())));
-    loop {
-        match walk.step() {
-            Step::Enter((part, _)) => match inference.unknown_kind(part) {
-                Some(class) => walk.finish(inference.fresh(class)),
-                None if inference.children(part).is_empty() || inference.is_measured(part) => {
-                    walk.finish(part)
-                }
-                None => {
-                    let (head, children) = inference.node(part);
-                    walk.open_with((part, (head, ())), children, (head, ()));
-                }
+/// The bounds that have to hold for a rule to apply.
+#[derive(Clone, Copy)]
+enum Needs<'a> {
+    Contents(ItemId),
+    Itself(ItemId),
+    /// The index of an argument, and its trait.
+    Arguments(&'a [(u32, ItemId)]),
+}
+
+/// A rule that applies, and the witnesses so far of the bounds that it needs.
+#[derive(Drop)]
+pub(crate) struct Requiring<'a> {
+    trait_id: ItemId,
+    self_ty: Ty,
+    at_once: Option<Budget>,
+    needs: Needs<'a>,
+    witnesses: SmallVec<Ty>,
+}
+
+impl Requiring<'_> {
+    fn next_bound(&self, inference: &Inference) -> Option<(ItemId, Ty)>
+        requires { Has inference.now.table self.now.self_ty }
+        ensures has { IfSome result λ it. Has inference.now.table it.1 }
+        ensures is_trait {
+            (items : _) → NeedsTraits items self.now.needs → IfSome result λ it. IsTrait items it.0
+        }
+    {
+        let (ty, index) = (self.self_ty, self.witnesses.len());
+        match self.needs {
+            Needs::Contents(needed) if matches!(inference.head(ty), Head::Tuple) => Some((
+                needed,
+                *inference.children(ty).get(index)?,
+            )),
+            Needs::Contents(needed) if index == 0 => Some((needed, inference.child(ty, 0))),
+            Needs::Itself(needed) if index == 0 => Some((needed, ty)),
+            Needs::Contents(_) | Needs::Itself(_) => None,
+            Needs::Arguments(conditions) => {
+                let &(argument, needed) = conditions.get(index)?;
+                Some((needed, inference.child(ty, argument as usize)))
+            }
+        }
+    }
+
+    fn postpone(
+        &mut self,
+        items: &types::Items,
+        inference: &mut Inference,
+        needed: ItemId,
+        ty: Ty,
+        next: &mut Vec<Goal>,
+    )
+        requires { Has inference.old.table ty }
+        ensures keeps { Keeps items.now inference.old inference.new }
+        ensures goals { AddsGoals inference.new.table next.old next.new }
+        ensures has {
+            (items : _)
+            → CanRequire items inference.old.table self.old
+            → CanRequire items inference.new.table self.new
+        }
+    {
+        let bound = inference.bound(items, needed, &[ty]);
+        let witness = inference.fresh(UnknownKind::Any);
+        next.push(Goal::Holds { bound, witness });
+        self.witnesses.push(witness);
+
+        // A failed try is rewound and spends no budget, so two at each level would never end.
+        if matches!(self.needs, Needs::Arguments(_)) {
+            self.at_once = None;
+        }
+    }
+}
+
+impl<'a> Solver<'a> {
+    pub(crate) fn find_built_in(
+        &self,
+        inference: &mut Inference,
+        rule: Rule,
+        asked: &Asked,
+        next: &mut Vec<Goal>,
+    ) -> Option<Finding<'a>>
+        requires ready { IsReady self.now inference.old }
+        requires asked { HasAsked inference.old.table asked.now }
+        requires is_trait { IsTrait self.now.items.now asked.now.trait_id }
+        ensures keeps { Continues self.now inference.old inference.new }
+        ensures goals { AddsGoals inference.new.table next.old next.new }
+        ensures has {
+            IfSome result (IsFinding self.now inference.new next.old next.new)
+        }
+        ensures built { IfSome result IsBuilt }
+    {
+        let (trait_id, ty) = (asked.trait_id, asked.self_ty);
+        let needs = match self.condition(inference, rule, trait_id, ty) {
+            Condition::Always => {
+                let witness = inference.make(Head::BuiltIn(trait_id), &[], &[ty]);
+                return Some(Outcome::Ready(Found::Witness(witness)));
+            }
+            Condition::Never => return None,
+            Condition::Callable => {
+                let witness = calls(inference, trait_id, asked.self_ty, asked.whole?)?;
+                return Some(Outcome::Ready(Found::Witness(witness)));
+            }
+            Condition::Contents(needed) => Needs::Contents(needed),
+            Condition::Itself(needed) => Needs::Itself(needed),
+            Condition::Declared(id) => Needs::Arguments(
+                self.items()
+                    .known_definition(id)
+                    .marker_conditions(trait_id)?,
+            ),
+        };
+        Some(self.require(inference, asked, needs, next))
+    }
+
+    fn condition(&self, inference: &Inference, rule: Rule, trait_id: ItemId, ty: Ty) -> Condition
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table ty }
+        requires is_trait { IsTrait self.now.items.now trait_id }
+        ensures { KnowsCondition self.now.items.now result }
+    {
+        let head = inference.head(ty);
+        match rule {
+            Rule::Copy => self
+                .by_head(LangItem::Copy, trait_id, head)
+                .unwrap_or(Condition::Never),
+            Rule::Drop => self.drops(trait_id, head),
+            Rule::Call => Condition::Callable,
+            Rule::Future => always_if(matches!(head, Head::AsyncBlock(_))),
+            // A box finds `Drop` by its place in the table, which an unlisted supertrait lacks.
+            Rule::DynDrop => match (head, self.items().lang(LangItem::Drop)) {
+                (Head::Dyn, Some(drop)) => always_if(self.dyn_lists(inference, ty, drop, false)),
+                _ => Condition::Never,
             },
-            Step::Leave((part, (head, _))) => {
-                let copy = inference.with_children(part, head, walk.results());
-                walk.finish(copy);
+            Rule::FnPtr => always_if(matches!(head, Head::Function { .. })),
+            Rule::Unconditional => Condition::Always,
+            Rule::Spelled | Rule::NotGeneric | Rule::IsEnum => Condition::Never,
+            Rule::Send | Rule::Sync | Rule::Unpin => self.is_marked(inference, rule, trait_id, ty),
+        }
+    }
+
+    fn require(
+        &self,
+        inference: &mut Inference,
+        asked: &Asked,
+        needs: Needs<'a>,
+        next: &mut Vec<Goal>,
+    ) -> Finding<'a>
+        requires asked { CanAsk self.now.items.now inference.old.table asked.now }
+        requires needs { NeedsTraits self.now.items.now needs }
+        ensures keeps { Continues self.now inference.old inference.new }
+        ensures goals { AddsGoals inference.new.table next.old next.new }
+        ensures has { IsFinding self.now inference.new next.old next.new result }
+        ensures built { IsBuilt result }
+    {
+        let mut requiring = Requiring {
+            trait_id: asked.trait_id,
+            self_ty: asked.self_ty,
+            at_once: asked.at_once,
+            needs,
+            witnesses: SmallVec::new(),
+        };
+        let advanced = self.keep_requiring(inference, &mut requiring, next);
+        if let Outcome::Ready(witness) = advanced {
+            return Outcome::Ready(Found::Witness(witness));
+        }
+        Building::BuiltIn(requiring).into_finding(advanced)
+    }
+
+    /// `found` is the witness of `ty: needed`.
+    pub(crate) fn require_found(
+        &self,
+        inference: &mut Inference,
+        requiring: &mut Requiring<'a>,
+        needed: ItemId,
+        ty: Ty,
+        found: Option<Ty>,
+        next: &mut Vec<Goal>,
+    ) -> Advanced
+        requires requiring { CanRequire self.now.items.now inference.old.table requiring.old }
+        requires needed { IsTrait self.now.items.now needed × Has inference.old.table ty }
+        requires found { HasAny inference.old.table found }
+        ensures keeps { Continues self.now inference.old inference.new }
+        ensures goals { AddsGoals inference.new.table next.old next.new }
+        ensures has {
+            IsAdvanced self.now inference.new next.new (Building.BuiltIn requiring.new) result
+        }
+    {
+        match found {
+            Some(witness) => requiring.witnesses.push(witness),
+            None => requiring.postpone(self.items(), inference, needed, ty, next),
+        }
+        self.keep_requiring(inference, requiring, next)
+    }
+
+    fn keep_requiring(
+        &self,
+        inference: &mut Inference,
+        requiring: &mut Requiring<'a>,
+        next: &mut Vec<Goal>,
+    ) -> Advanced
+        requires { CanRequire self.now.items.now inference.old.table requiring.old }
+        ensures keeps { Continues self.now inference.old inference.new }
+        ensures goals { AddsGoals inference.new.table next.old next.new }
+        ensures has {
+            IsAdvanced self.now inference.new next.new (Building.BuiltIn requiring.new) result
+        }
+    {
+        while let Some((needed, ty)) = requiring.next_bound(inference) {
+            if let Some(trial) = Trial::begin(requiring.at_once, inference, needed, ty, next) {
+                return Outcome::Needs(trial);
             }
-            Step::Done => return walk.result(),
+            requiring.postpone(self.items(), inference, needed, ty, next);
+        }
+
+        let mut parts = SmallVec::from_slice(&[requiring.self_ty]);
+        parts.extend_from_slice(requiring.witnesses.as_slice());
+        let head = Head::BuiltIn(requiring.trait_id);
+        Outcome::Ready(inference.make(head, &[], parts.as_slice()))
+    }
+
+    pub(crate) fn may_be_built_in(&self, inference: &Inference, trait_id: ItemId, ty: Ty) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table ty }
+    {
+        match self.impls().rule(trait_id) {
+            None => false,
+            Some(Rule::Unconditional) => true,
+            Some(Rule::Call) => matches!(
+                inference.head(ty),
+                Head::Closure(_)
+                    | Head::Function {
+                        is_unsafe: false,
+                        ..
+                    }
+            ),
+            Some(Rule::Future) => matches!(inference.head(ty), Head::AsyncBlock(_)),
+            Some(Rule::Send | Rule::Sync | Rule::Unpin)
+                if matches!(inference.head(ty), Head::Named(_)) => { true }
+            Some(_) => !matches!(
+                inference.head(ty),
+                Head::Named(_) | Head::Parameter(_) | Head::Part(_)
+            ),
         }
     }
-}
 
-/// Whether two types are already the same, apart from lifetimes.
-#[inline]
-pub fn are_equal(inference: &Inference, a: Ty, b: Ty) -> bool
-    requires { HasBoth inference.now.table a b }
-{
-    let (left, right) = (inference.resolve(a), inference.resolve(b));
-    left == right
-        || (have_one_form(inference, left, right)
-            && (inference.children(left).is_empty() || have_equal_children(inference, left, right)))
-}
-
-fn have_equal_children(inference: &Inference, a: Ty, b: Ty) -> bool
-    requires { HasBoth inference.now.table a b }
-{
-    let mut pairs = Preorder::empty();
-    pairs.enter_pairs(inference.children(a), inference.children(b));
-    while let Some((left, right)) = pairs.next() {
-        if inference.resolve(left) == inference.resolve(right) {
-            continue;
-        }
-        if !have_one_form(inference, left, right) {
-            return false;
-        }
-        pairs.enter_pairs(inference.children(left), inference.children(right));
-    }
-    true
-}
-
-/// Whether their heads are alike, and they have as many children.
-#[inline]
-fn have_one_form(inference: &Inference, a: Ty, b: Ty) -> bool
-    requires { HasBoth inference.now.table a b }
-{
-    are_alike(inference.head(a), inference.head(b))
-        && inference.children(a).len() == inference.children(b).len()
-}
-
-/// A quick test for witnesses, most of which are parameters or their parts.
-#[inline(always)]
-pub(crate) fn may_be_alike(a: Head, b: Head) -> bool {
-    match (a, b) {
-        (Head::Parameter(x), Head::Parameter(y)) | (Head::Part(x), Head::Part(y)) => x == y,
-        (Head::Parameter(_) | Head::Part(_), _) => false,
-        _ => true,
-    }
-}
-
-/// Whether two heads are the same, apart from the lifetimes that they bind.
-#[inline]
-pub(crate) fn are_alike(a: Head, b: Head) -> bool {
-    match (a, b) {
-        (Head::Named(x), Head::Named(y)) => x == y,
-        (Head::Function { is_unsafe: x, .. }, Head::Function { is_unsafe: y, .. }) => x == y,
-        (Head::Bound { trait_id: x, .. }, Head::Bound { trait_id: y, .. }) => x == y,
-        _ => a == b,
-    }
-}
-
-/// Leaves the lifetimes that a bound or a function type binds to the borrow checker, so that its
-/// parts mean something outside it.
-#[inline(always)]
-pub(crate) fn open(inference: &mut Inference, binder: Ty) -> Ty
-    requires { Has inference.old.table binder }
-    ensures keeps { AddsNothing inference.old.table inference.new.table }
-    ensures has { Has inference.new.table result }
-{
-    let (own, written) = inference.node(binder);
-    let head = match own {
-        Head::Bound {
-            trait_id,
-            binds,
-            has_self,
-        } if binds > 0 => Head::Bound {
-            trait_id,
-            binds: 0,
-            has_self,
-        },
-        Head::Function { binds, is_unsafe } if binds > 0 => Head::Function {
-            binds: 0,
-            is_unsafe,
-        },
-        _ => return binder,
-    };
-    let children = SmallVec::from_slice(written);
-    let parts = open_parts(inference, children.as_slice());
-    inference.make(head, &[], parts.as_slice())
-}
-
-fn open_parts(inference: &mut Inference, children: &[Ty]) -> SmallVec<Ty>
-    requires { HasAll inference.old.table children.now }
-    ensures count { length result ≡ length children.now }
-    ensures keeps { AddsNothing inference.old.table inference.new.table }
-    ensures has { HasAll inference.new.table result }
-{
-    let mut parts = SmallVec::new();
-    for index in 0..children.len() {
-        parts.push(open_part(inference, children[index]));
-    }
-    parts
-}
-
-pub(crate) fn open_part(inference: &mut Inference, ty: Ty) -> Ty
-    requires { Has inference.old.table ty }
-    ensures keeps { AddsNothing inference.old.table inference.new.table }
-    ensures has { Has inference.new.table result }
-{
-    if !has_bound_lifetime(inference, ty) {
-        return inference.resolve(ty);
-    }
-
-    // A part is entered with the number of binders since the opened one, and left with its own added.
-    let mut walk = Postorder::new((ty, (inference.head(ty), 0u32)));
-    loop {
-        match walk.step() {
-            Step::Enter((part, (_, inner))) => {
-                // A generic binding keeps them, since `binding_at` replaces them at each use.
-                if !has_bound_lifetime(inference, part)
-                    || (inner == 0 && inference.is_generic_binding(part))
-                {
-                    walk.finish(inference.resolve(part));
-                } else {
-                    let (head, children) = inference.node(part);
-                    let inside = (head, inner.saturating_add(head.binds_lifetimes() as u32));
-                    walk.open_with((part, inside), children, inside);
-                }
-            }
-            Step::Leave((part, (head, inside))) => {
-                let lifetimes = without_escaping(inference.lifetimes(part), inside);
-                let copy = inference.make(head, lifetimes.as_slice(), walk.results());
-                walk.finish(copy);
-            }
-            Step::Done => return walk.result(),
+    fn is_marked(&self, inference: &Inference, rule: Rule, trait_id: ItemId, ty: Ty) -> Condition
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table ty }
+        requires is_trait { IsTrait self.now.items.now trait_id }
+        ensures { KnowsCondition self.now.items.now result }
+    {
+        let marker = match rule {
+            Rule::Send => LangItem::Send,
+            Rule::Sync => LangItem::Sync,
+            _ => LangItem::Unpin,
+        };
+        match inference.head(ty) {
+            head if rule != Rule::Unpin && self.trusts(trait_id, head) => Condition::Always,
+            Head::Named(id) => Condition::Declared(id),
+            Head::Dyn => always_if(self.dyn_lists(inference, ty, trait_id, true)),
+            head => self
+                .by_head(marker, trait_id, head)
+                .unwrap_or(Condition::Never),
         }
     }
-}
 
-fn without_escaping(lifetimes: &[Lifetime], binders: u32) -> SmallVec<Lifetime> {
-    let mut kept = SmallVec::new();
-    for &lifetime in lifetimes {
-        let escapes = matches!(lifetime, Lifetime::HigherRanked { depth, .. } if depth >= binders);
-        kept.push(if escapes {
-            Lifetime::Inferred
-        } else {
-            lifetime
-        });
-    }
-    kept
-}
-
-fn has_bound_lifetime(inference: &Inference, ty: Ty) -> bool
-    requires { Has inference.now.table ty }
-{
-    if !inference.has_bound_lifetimes() {
-        return false;
-    }
-
-    let mut walk = Preorder::new(ty);
-    while let Some(part) = walk.next() {
-        if matches!(inference.head(part), Head::Closure(_)) {
-            continue;
+    fn by_head(&self, lang: LangItem, trait_id: ItemId, head: Head) -> Option<Condition>
+        requires { IsTrait self.now.items.now trait_id }
+        ensures { IfSome result (KnowsCondition self.now.items.now) }
+    {
+        match rule_for_head(lang, head)? {
+            ByHead::Always => Some(Condition::Always),
+            ByHead::Contents => Some(Condition::Contents(trait_id)),
+            ByHead::SyncContents => Some(Condition::Contents(
+                self.items().known_lang(LangItem::Sync)?,
+            )),
         }
-        for lifetime in inference.lifetimes(part) {
-            if matches!(lifetime, Lifetime::HigherRanked { .. }) {
+    }
+
+    /// A `dyn` only names bounds. That it is `Send` says so of the type that it hides.
+    pub(crate) fn dyn_lists(
+        &self,
+        inference: &Inference,
+        object: Ty,
+        trait_id: ItemId,
+        may_inherit: bool,
+    ) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table object }
+    {
+        for &bound in inference.children(object) {
+            if let Some(listed) = trait_in(inference.head(bound))
+                && (listed == trait_id
+                    || may_inherit && has_supertrait(self.items(), listed, trait_id))
+            {
                 return true;
             }
         }
-        walk.enter(inference.children(part));
+        false
     }
-    false
+
+    /// Any other type drops if it is `Copy`.
+    fn drops(&self, drop: ItemId, head: Head) -> Condition
+        requires { IsTrait self.now.items.now drop }
+        ensures { KnowsCondition self.now.items.now result }
+    {
+        if let Some(condition) = self.by_head(LangItem::Drop, drop, head) {
+            return condition;
+        }
+        if self.pretense() == Pretense::ImplicitDrops
+            && matches!(head, Head::Parameter(_) | Head::Part(_))
+        {
+            return Condition::Always;
+        }
+        match self.items().known_lang(LangItem::Copy) {
+            Some(copy) => Condition::Itself(copy),
+            None => Condition::Never,
+        }
+    }
+}
+
+/// What a rule asks of a type whose head decides it.
+#[derive(Clone, Copy)]
+pub enum ByHead {
+    Always,
+    /// That each type in it has the same trait.
+    Contents,
+    SyncContents,
+}
+
+/// Headers use these rules too, since a type has to get one witness everywhere.
+#[inline]
+pub fn rule_for_head(lang: LangItem, head: Head) -> Option<ByHead> {
+    let is_for_threads = matches!(lang, LangItem::Send | LangItem::Sync);
+    if lang == LangItem::Unconditional {
+        return Some(ByHead::Always);
+    } else if lang == LangItem::FnPtr && matches!(head, Head::Function { .. }) {
+        return Some(ByHead::Always);
+    } else if !is_for_threads
+        && !matches!(lang, LangItem::Copy | LangItem::Drop | LangItem::Unpin)
+    {
+        return None;
+    }
+
+    match head {
+        Head::Reference(access) => rule_for_reference(lang, access),
+        Head::MaybeUninit if lang == LangItem::Drop => Some(ByHead::Always),
+        Head::Tuple | Head::Array | Head::MaybeUninit => Some(ByHead::Contents),
+        Head::Pointer { .. } if !is_for_threads => Some(ByHead::Always),
+        Head::AsyncBlock(_) if lang == LangItem::Drop => Some(ByHead::Always),
+        // Elaboration checks a closure's captures, which aren't known yet. An unknown is a number.
+        Head::Scalar(_)
+        | Head::Never
+        | Head::Function { .. }
+        | Head::Closure(_)
+        | Head::Unknown(_) => Some(ByHead::Always),
+        _ => None,
+    }
+}
+
+fn rule_for_reference(lang: LangItem, access: Access) -> Option<ByHead> {
+    match (lang, access) {
+        (LangItem::Send | LangItem::Sync, Access::Shared) => Some(ByHead::SyncContents),
+        (LangItem::Send | LangItem::Sync, _)
+        | (LangItem::Drop, Access::Owning | Access::OwningPinned) => Some(ByHead::Contents),
+        (LangItem::Copy, Access::Shared) | (LangItem::Drop | LangItem::Unpin, _) => Some(
+            ByHead::Always,
+        ),
+        _ => None,
+    }
+}
+
+/// The trait's argument is the tuple of the parameters.
+fn calls(inference: &mut Inference, trait_id: ItemId, callee: Ty, bound: Ty) -> Option<Ty>
+    requires { HasBoth inference.old.table callee bound }
+    ensures keeps { AddsHead inference.old.table inference.new.table (Head.BuiltIn trait_id) }
+    ensures has { HasAny inference.new.table result }
+{
+    let expected = inference.child(bound, 1);
+    let signature = signature_of(inference, callee)?;
+
+    let parts = match inference.head(callee) {
+        Head::Closure(_) => SmallVec::from_slice(inference.children(signature)),
+        _ => inference.pointer_parts(signature),
+    };
+    let Some(parameters) = parts.as_slice().get(1..) else {
+        inference.note_flaw();
+        return None;
+    };
+    let arguments = inference.tuple(parameters);
+    if inference.unify(expected, arguments) {
+        Some(inference.make(Head::BuiltIn(trait_id), &[], &[callee, arguments]))
+    } else {
+        None
+    }
 }

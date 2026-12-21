@@ -1,15 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module Base where
+-- See ../README.md: an own constructor of a named submodule against a later record's field and
+-- against a hidden argument of its spelling, and a type under such an argument in its own declaration.
+module OwnCtorField where
 
-data ℕ : Set where
-  zero : ℕ
-  suc  : ℕ → ℕ
+open import Base
 
-data Bool : Set where
-  false : Bool
-  true  : Bool
+module Sub where
+  data T : Set where
+    x y : T
 
-data _≡_ {A : Set} (x : A) : A → Set where
-  refl : x ≡ x
+record R : Set where
+  field
+    x : Sub.T
+    c : Sub.x ≡ x
+
+f : {x : Sub.T} → x ≡ Sub.x → ℕ
+f p = zero
+
+data W : Set where
+  w : let U = W in {W : ℕ} → W ≡ zero → U

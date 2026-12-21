@@ -1,308 +1,184 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `wait4` and `waitid`. The world replies, as Linux could.
-use X86.Base.Bits
-use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+-- What acts of the world do.
+use X86.Base.Address.{Bytes, pageBytes}
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+use X86.Base.Table
 use X86.Init.{
-  Bool, DecidableEq, List, Nat, Option, [], addBits, divNat, eqBits, eqNat, false, modNat, none,
-  ofDiscrete, some, subBits, subNat, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌++◌, ◌+◌, ◌-◌,
-  ◌/◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
+  Bool, List, Nat, Option, [], addNat, divNat, eqBits, eqBool, eqNat, false, modNat, mulNat, none,
+  some, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌==◌, ◌||◌, ◌∷◌,
 }
-use X86.Std.BitVec
+use X86.State.Translation.{AccessKind}
 use X86.Std.List
 use X86.Std.Option
-use X86User.Abi.Errno.{EAGAIN, EBADF, ECHILD, EFAULT, EINVAL, ERESTARTSYS, ESRCH, Errno}
-use X86User.Abi.Flags.{has, hasFlags, isTaskId}
-use X86User.Abi.Signal.{SIGCHLD, Signo, validSigno}
-use X86User.Abi.Sysno.{Sysno, eqSysno}
-use X86User.Abi.Wait.{
-  CLD_CONTINUED, CLD_DUMPED, CLD_EXITED, CLD_KILLED, CLD_STOPPED, CLD_TRAPPED, P_ALL, P_PGID, P_PID,
-  P_PIDFD, WALL, WCLONE, WCONTINUED, WEXITED, WNOHANG, WNOTHREAD, WNOWAIT, WUNTRACED,
+use X86User.Abi.Flags.{hasFlags}
+use X86User.Abi.Signal.{SIGBUS, SIGSEGV, Signo, validSigno}
+use X86User.Linux.External.SignalRecords.{State-mayTake, noteTaken}
+use X86User.Linux.Interface.{SigInfo, TaskView, WorldAction, eqTaskView}
+use X86User.Linux.Interface.WorldAction.{
+  dropPick, dropWakes, expire, fileAccess, findPages, forgetFds, growStack, lateEnd, pagingError,
+  signal, spuriousWake, take, truncate, unmodelled, wakeOrder,
 }
-use X86User.Linux.Children.{State-childrenSince, forgetChildren}
-use X86User.Linux.Descriptors.{fdsIn, onReply}
-use X86User.Linux.External.Marshal.{expose}
-use X86User.Linux.Interface.{
-  Arg, ExitStatus, ExitStatus-nextProgram, Request, SyscallReply, eqArg, interface,
+use X86User.Linux.Mm.FileMap
+use X86User.Linux.Mm.FileMap.{Frames-pageCacheFrame, State-allFiles, setFilePageStates}
+use X86User.Linux.Mm.PageRange
+use X86User.Linux.Mm.PageRange.{inBytes, pageOf, pagesFor}
+use X86User.Linux.Mm.Pages.{
+  MainStack-pages, MmState-mustFault, MmState-surelyUnmapped, PageState-settled, UserPage-rights,
+  mappingOf,
 }
-use X86User.Linux.Interface.Arg.{fault, output, value}
-use X86User.Linux.Mm.PageRange.{pageOf}
-use X86User.Linux.Mm.Pages.{MmState-mayGrowTo, State-isUserAddress}
-use X86User.Linux.Monad.{M, negErrno}
-use X86User.Linux.Signal.Pending.{dumpsCore}
-use X86User.Linux.State.{KnownChild, State}
+use X86User.Linux.Mm.Stack.{extendStack}
+use X86User.Linux.Signal.Pending.{
+  State-nextSignal, State-signalPending, blockable, dequeueSignal, forceSignal, isFor, postExternal,
+  setSigpending, setTimer, siginfoBytes, sigset, unpick,
+}
+use X86User.Linux.State
+use X86User.Linux.State.{
+  KernelTask, MainStack-whole, MmState, OpenFiles-lose, PageRange, State, ThreadGroup-dying,
+  eqPageState, onEachVm, onMm, onPid, onProcessOf, switchTo,
+}
+use X86User.Linux.State.PageState.{lost, normal, pastEnd}
 use X86User.Machine.Interface.{U64}
-use X86User.Machine.KernelOps.{admitIf, get, getModifyState}
-use X86User.Machine.KernelProg
-use X86User.Machine.KernelProg.{KernelReq, ◌>>=◌}
 
--- ## Requests
+-- Bytes of a file, in the frames of their pages.
+unfoldable pub inFrames : (frames : (source : Nat) → List Nat) (bytes : Bytes) → Bytes
+inFrames frames bytes =
+    List.flatMap
+      (λ y.
+        List.map (λ frame. (frame * pageBytes + y.0 % pageBytes, y.1)) (frames (y.0 / pageBytes)))
+      bytes
 
--- The children that a wait is for.
-pub data WaitTarget : Type 0 where
-  all : WaitTarget
-  process : (id : U64) → WaitTarget
-  -- Zero is the group of the caller.
-  group : (id : U64) → WaitTarget
-  -- The process behind a descriptor, which is not known here.
-  pidfd : WaitTarget
+unfoldable pub actionReads : WorldAction → State → Bytes
+actionReads (fileAccess file old _) x =
+    inFrames (λ source. List.ofOption (Frames-pageCacheFrame x.frames file source)) old
+actionReads _ _ = []
 
-instance abbrev pub eqWaitTarget : DecidableEq WaitTarget
-eqWaitTarget = ofDiscrete (hlevel BitVec.discreteBits)
+unfoldable pub State-view : (x : State) (i : Nat) (asked : U64) (signo : Signo) → TaskView
+State-view x i asked signo =
+    let queue = λ (shared : Bool). blockable (
+      asked
+      &&& sigset (
+          List.map (λ (g : SigInfo). g.signo)
+            (List.filter (λ g. isFor (State.task x i).tid g && g.processDirected == shared)
+              x.pending))) in
+    record {
+      blocked = (State.task x i).blocked;
+      asked = asked;
+      own = queue false;
+      shared = queue true;
+      taken = Option.map siginfoBytes (
+          Option.filter (λ (g : SigInfo). g.signo == signo)
+            (State-nextSignal x i (blockable (sigset [ signo ]))));
+    }
 
-pub record WaitCall : Type 0 where
-  pub call : Sysno
-  pub target : WaitTarget
-  pub options : U64
-  pub output : Arg
-  pub usage : Arg
-  -- The error for bad arguments.
-  pub refused : Option Errno
+-- In a dying process only the mask counts.
+unfoldable pub State-shows : (x : State) (i : Nat) (signo : Signo) (found : TaskView) → Bool
+State-shows x i signo found =
+    List.any x.tasks (λ (t : KernelTask). t.thread == i)
+    && found.blocked == (State.task x i).blocked
+    && (ThreadGroup-dying x.group || found == State-view x i found.asked signo)
 
--- As a 32-bit number, -1 is any child, and other negative ones name a group.
-unfoldable pub WaitTarget-ofWait4 : (id : U64) → WaitTarget
-WaitTarget-ofWait4 id =
-    if id == 0xFFFFFFFF # 64 then WaitTarget.all
-    else if Bits.bit id 31 then WaitTarget.group (0x100000000 # 64 - id)
-    else if id == 0 # 64 then WaitTarget.group id
-    else WaitTarget.process id
-
-unfoldable pub WaitTarget-ofWaitid : (kind : Nat) (id : U64) → WaitTarget
-WaitTarget-ofWaitid kind id =
-    if kind == P_ALL then WaitTarget.all
-    else if kind == P_PID then WaitTarget.process id
-    else if kind == P_PGID then WaitTarget.group id
-    else WaitTarget.pidfd
-
-unfoldable pub WaitTarget-mayFind : (id : U64) → WaitTarget → Bool
-WaitTarget-mayFind id (WaitTarget.process named) = named == id
-WaitTarget-mayFind id _ = true
-
-unfoldable pub waitOptions : U64
-waitOptions = WNOHANG ||| WUNTRACED ||| WCONTINUED ||| WNOTHREAD ||| WALL ||| WCLONE
-
-unfoldable pub wait4Error : (id options : U64) → Option Errno
-wait4Error id options =
-    if ! hasFlags options (0 # 64) waitOptions then some EINVAL
-    else if id == 0x80000000 # 64 then some ESRCH
-    else none
-
-unfoldable pub waitidError : (kind : Nat) (id options : U64) → Option Errno
-waitidError kind id options =
-    if hasFlags options (0 # 64) (waitOptions ||| WEXITED ||| WNOWAIT)
-      && has options (WEXITED ||| WUNTRACED ||| WCONTINUED)
-      && kind ≤ᵇ P_PIDFD
-      && (kind == P_ALL || ! Bits.bit id 31)
-      && (kind != P_PID || id != 0 # 64)
-    then none
-    else some EINVAL
-
-unfoldable pub WaitCall-ofRequest : Request → Option WaitCall
-WaitCall-ofRequest (Request.syscall Sysno.wait4 [ value id, room, value options, usage ] _) =
-    some (record {
-      call = Sysno.wait4;
-      target = WaitTarget-ofWait4 id;
-      options = options ||| WEXITED;
-      output = room;
-      usage = usage;
-      refused = wait4Error id options;
-    })
-WaitCall-ofRequest
-      (Request.syscall Sysno.waitid [ value kind, value id, room, value options, usage ] _) =
-    some (record {
-      call = Sysno.waitid;
-      target = WaitTarget-ofWaitid (Bits.toNat kind) id;
-      options = options;
-      output = room;
-      usage = usage;
-      refused = waitidError (Bits.toNat kind) id options;
-    })
-WaitCall-ofRequest _ = none
-
--- ## Replies
-
-pub data ChildEvent : Type 0 where
-  exited : (code : Nat) → ChildEvent
-  killed : (signo : Signo) (dumped : Bool) → ChildEvent
-  stopped : ChildEvent
-  -- A stop that is, or may be, for a tracer.
-  trapped : ChildEvent
-  continued : ChildEvent
-
-unfoldable pub ChildEvent-ofStatus : (word : Nat) → ChildEvent
-ChildEvent-ofStatus word =
-    if word == 0xFFFF then ChildEvent.continued
-    else if word % 256 == 0x7F then ChildEvent.trapped
-    else if word % 256 == 0 then ChildEvent.exited (word / 256)
-    else if word <ᵇ 128 then ChildEvent.killed word false
-    else ChildEvent.killed (word - 128) true
-
-unfoldable pub ChildEvent-ofCode : (code : Bits 32) (status : Nat) → Option ChildEvent
-ChildEvent-ofCode code status = List.lookup code [
-  (CLD_EXITED, ChildEvent.exited status),
-  (CLD_KILLED, ChildEvent.killed status false),
-  (CLD_DUMPED, ChildEvent.killed status true),
-  (CLD_TRAPPED, ChildEvent.trapped),
-  (CLD_STOPPED, ChildEvent.stopped),
-  (CLD_CONTINUED, ChildEvent.continued),
+-- Linux may have the page mapped with these rights, or free.
+unfoldable pub MmState-mayHave : (x : MmState) (prot : Option U64) (page : Nat) → Bool
+MmState-mayHave x prot page = elim (Table.get x.pages page) [
+  | none ↦ elim prot [
+    | none ↦ true
+    | some _ ↦
+        ! MmState-surelyUnmapped x page && ! MmState-mustFault x AccessKind.read (inBytes page)
+  ]
+  | some m ↦ elim prot [
+    | none ↦ false
+    | some given ↦
+        let found = UserPage-rights (mappingOf given 0 normal) in
+        if Table.get x.rightsExact page
+        then UserPage-rights m == found
+        else hasFlags (UserPage-rights m) (0 # 64) found
+  ]
 ]
 
-unfoldable pub ChildEvent-fits : (options : U64) → ChildEvent → Bool
-ChildEvent-fits options (ChildEvent.exited code) = has options WEXITED && code <ᵇ 256
-ChildEvent-fits options (ChildEvent.killed signo dumped) =
-    has options WEXITED && validSigno signo && (! dumped || dumpsCore signo)
-ChildEvent-fits options ChildEvent.stopped = has options WUNTRACED
-ChildEvent-fits options ChildEvent.trapped = true
-ChildEvent-fits options ChildEvent.continued = has options WCONTINUED
+-- Linux may have one such mapping at `p`, or a gap. A stack that is `whole` is one mapping.
+unfoldable pub MmState-mayShow : (x : MmState) (p : PageRange) (prot : Option U64) → Bool
+MmState-mayShow x p prot =
+    let s = x.stack in
+    List.all (PageRange.toList p) (MmState-mayHave x prot)
+    && (Option.isNone prot
+        || ! MainStack-whole s
+        || PageRange.disjoint p (MainStack-pages s)
+        || (p.first == s.low && PageRange.stop p == s.top))
 
-pub data WaitOutcome : Type 0 where
-  nothing : WaitOutcome
-  found : (child : U64) (event : Option ChildEvent) → WaitOutcome
-  -- The reply does not show whether or which.
-  hidden : WaitOutcome
+unfoldable pub actionFinds : WorldAction → State → Bool
+actionFinds (dropWakes id calm) x =
+    Option.all
+      (λ (y : State). calm != List.any y.tasks λ (t : KernelTask). State-signalPending y t.thread)
+      (State.focus x (State.spaces x) λ y. y.pid == id)
+actionFinds (take i found signo) x =
+    Option.all (State-shows (switchTo i x) i signo) found
+    && (signo == 0 || State-mayTake (switchTo i x) i)
+actionFinds (pagingError _ signo _ _) _ = List.contains [ SIGBUS, SIGSEGV ] signo
+actionFinds (findPages i a size prot) x =
+    Option.all (λ (y : State). MmState-mayShow y.mm (PageRange.of a size) prot)
+      (State.focus x (State.spaces x) λ y. List.contains y.threads i)
+actionFinds (wakeOrder _ threads) _ = List.all threads λ j. List.countP (λ k. k == j) threads == 1
+actionFinds _ _ = true
 
-unfoldable pub Arg-isOutput : Arg → Bool
-Arg-isOutput (output _) = true
-Arg-isOutput _ = false
+unfoldable pub actionWrites : WorldAction → State → Bytes
+actionWrites (fileAccess file _ new) x =
+    let followers = x.pageCache ++ List.filter (λ v. FileMap.tracksFile v) (State-allFiles x) in
+    inFrames (λ source. List.filterMap (λ v. FileMap.frameOf v file source) followers) new
+actionWrites _ _ = []
 
--- A buffer is full, or there is none.
-unfoldable pub Arg-filledBy : (bytes : List Byte) → Arg → Bool
-Arg-filledBy bytes (output size) = List.length bytes == size
-Arg-filledBy bytes arg = arg != fault
+-- An act with a number that is no signal does nothing.
+unfoldable pub ifSignal : (signo : Signo) (f : State → State) (x : State) → State
+ifSignal signo f x = if validSigno signo then f x else x
 
--- The results of a call that finds nothing.
-unfoldable pub WaitCall-idleResults : (w : WaitCall) → List U64
-WaitCall-idleResults w =
-    let byFd : Errno → List U64 =
-      λ error. if w.target == WaitTarget.pidfd then [ negErrno error ] else [] in
-    (negErrno (Option.getD w.refused ECHILD) ∷ byFd EBADF)
-    ++ (if has w.options WNOHANG then [ 0 # 64 ] else negErrno ERESTARTSYS ∷ byFd EAGAIN)
+-- A page is promised no more if it is cut off, or is written and may be a copy.
+unfoldable pub applyAction : WorldAction → (atOnce : Bool) → State → State
+applyAction (signal id g) atOnce = onPid id (ifSignal g.signo (postExternal g atOnce))
+applyAction (WorldAction.setTimer id timer state) _ = onPid id (setTimer timer state)
+applyAction (expire id timer state g) atOnce =
+    onPid id (ifSignal g.signo λ x. postExternal g atOnce (setTimer timer state x))
+applyAction (dropPick id) _ = onPid id unpick
+applyAction (dropWakes id calm) _ =
+    onPid id λ x. record x { spuriouslyWoken = if calm then [] else x.spuriouslyWoken }
+applyAction (take i _ signo) _ =
+    let set = blockable (sigset [ signo ]) in
+    onProcessOf i
+      (ifSignal signo λ x. noteTaken i (State-nextSignal x i set) (dequeueSignal i set x))
+applyAction (spuriousWake i) atOnce = onProcessOf i λ x.
+    let woken = record x { spuriouslyWoken = i ∷ x.spuriouslyWoken } in
+    if atOnce then woken else setSigpending i woken
+applyAction (wakeOrder id threads) _ = onPid id λ x. record x { wakeFirst = threads }
+applyAction (lateEnd id) _ = onPid id λ x. record x { endsLate = true }
+applyAction (forgetFds id) _ =
+    onPid id
+      λ x. record x { lowestFds = false; fdLimit = none; openFiles = OpenFiles-lose x.openFiles }
+applyAction (pagingError i signo code detail) _ = onProcessOf i (forceSignal i signo code detail)
+applyAction (growStack i a) _ = onProcessOf i (onMm (extendStack (pageOf a)))
+applyAction (findPages _ _ _ _) _ = λ x. x
+applyAction unmodelled _ = λ x. x
+applyAction (fileAccess file _ new) _ = onEachVm (
+    setFilePageStates (λ v. v.file == file && ! FileMap.tracksFile v)
+      λ _ source old.
+        if PageState-settled old == normal && List.any new (λ y. y.0 / pageBytes == source)
+        then lost
+        else old)
+applyAction (truncate file size) _ = onEachVm (
+    setFilePageStates (λ v. v.file == file)
+      λ v source old.
+        if pagesFor size ≤ᵇ source then pastEnd
+        else if old != pastEnd then old
+        else if FileMap.tracksFile v then normal
+        else lost)
 
--- `wait4` stores a status only if it finds a child.
-unfoldable pub WaitCall-readStatus :
-    (w : WaitCall) (result : U64) (told : List Byte) → Option WaitOutcome
-WaitCall-readStatus w result told =
-    if List.contains (WaitCall-idleResults w) result
-    then admitIf List.isEmpty told WaitOutcome.nothing
-    else admitIf (λ y. Arg-filledBy y w.output) told
-        (WaitOutcome.found result (Option.map ChildEvent-ofStatus (List.head? (fdsIn told))))
+-- The values of `atOnce`: a signal may take effect as it arrives, and a wake may be over.
+unfoldable pub WorldAction-timings : WorldAction → List Bool
+WorldAction-timings (signal _ _) = [ false, true ]
+WorldAction-timings (expire _ _ _ _) = [ false, true ]
+WorldAction-timings (spuriousWake _) = [ false, true ]
+WorldAction-timings _ = [ false ]
 
--- The signal, error, code, child, user and status, with a gap after the third.
-unfoldable pub waitidFields : (bytes : List Byte) → List Nat
-waitidFields bytes = List.eraseIdx (fdsIn bytes) 3
-
--- `waitid` stores zeros if it finds no child.
-unfoldable pub WaitCall-readInfo :
-    (w : WaitCall) (result : U64) (told : List Byte) → Option WaitOutcome
-WaitCall-readInfo w result told =
-    let field : Nat → Nat = λ k. List.getD (waitidFields told) k 0 in
-    if ! Arg-filledBy told w.output then none
-    else if result == 0 # 64 && List.isEmpty told then some WaitOutcome.hidden
-    else if List.all (waitidFields told) (λ y. y == 0)
-    then admitIf (List.contains (WaitCall-idleResults w)) result WaitOutcome.nothing
-    else if result == 0 # 64 && field 0 == SIGCHLD && field 1 == 0
-    then Option.map (λ event. WaitOutcome.found (Bits.ofNat 64 (field 3)) (some event))
-        (ChildEvent-ofCode (Bits.ofNat 32 (field 2)) (field 5))
-    else none
-
--- The use of resources comes whole with a child that is found.
-unfoldable pub WaitCall-allows : (w : WaitCall) (used : List Byte) → WaitOutcome → Bool
-WaitCall-allows w used WaitOutcome.nothing = List.isEmpty used
-WaitCall-allows w used (WaitOutcome.found child event) =
-    Arg-filledBy used w.usage
-    && isTaskId child
-    && WaitTarget-mayFind child w.target
-    && Option.all (ChildEvent-fits w.options) event
-WaitCall-allows w used WaitOutcome.hidden =
-    Arg-filledBy used w.usage || (has w.options WNOHANG && List.isEmpty used)
-
--- None if Linux gives no such reply.
-unfoldable pub WaitCall-outcome :
-    (w : WaitCall) (mayFault : Bool) (a : SyscallReply) → Option WaitOutcome
-WaitCall-outcome w mayFault a =
-    let told = if Arg-isOutput w.output then List.headD a.outputs [] else [] in
-    let used = if Arg-isOutput w.usage then Option.getD (List.getLast? a.outputs) [] else [] in
-    if a.result == negErrno EFAULT
-    then admitIf (λ y. mayFault || List.contains [ w.output, w.usage ] y) fault WaitOutcome.hidden
-    else if Option.any (λ y. a.result != negErrno y) w.refused then none
-    else Option.filter (WaitCall-allows w used) (
-        if w.call == Sysno.wait4
-        then WaitCall-readStatus w a.result told
-        else WaitCall-readInfo w a.result told)
-
--- ## The calls
-
-unfoldable pub waitAsked : KernelReq interface State → Option WaitCall
-waitAsked (KernelReq.receive q _ _) = WaitCall-ofRequest q
-waitAsked _ = none
-
-unfoldable pub ChildEvent-isEnd : ChildEvent → Bool
-ChildEvent-isEnd (ChildEvent.exited _) = true
-ChildEvent-isEnd (ChildEvent.killed _ _) = true
-ChildEvent-isEnd _ = false
-
--- The call surely has this child to wait for.
-unfoldable pub WaitCall-covers : (w : WaitCall) (c : KnownChild) → Bool
-WaitCall-covers w c =
-    has w.options WEXITED
-    && ! has w.options WNOTHREAD
-    && (has w.options WALL || ! has w.options WCLONE)
-    && (w.target == WaitTarget.all || w.target == WaitTarget.process c.pid)
-
-unfoldable pub WaitCall-mayCollect : (w : WaitCall) (c : KnownChild) → WaitOutcome → Bool
-WaitCall-mayCollect w c WaitOutcome.nothing = false
-WaitCall-mayCollect w c (WaitOutcome.found child event) =
-    ! has w.options WNOWAIT && c.pid == child && Option.all ChildEvent-isEnd event
-WaitCall-mayCollect w c WaitOutcome.hidden =
-    ! has w.options WNOWAIT && WaitTarget-mayFind c.pid w.target
-
--- A program outside the model ends in any way.
-unfoldable pub ExitStatus-shownBy : ExitStatus → ChildEvent → Bool
-ExitStatus-shownBy (ExitStatus.exited code) (ChildEvent.exited shown) = Bits.toNat code == shown
-ExitStatus-shownBy (ExitStatus.killed signo) (ChildEvent.killed shown _) = signo == shown
-ExitStatus-shownBy (ExitStatus.replaced _) _ = true
-ExitStatus-shownBy _ _ = false
-
--- An end is reported after it, and as it was. The model has no tracing, so stops must be asked
--- for.
-unfoldable pub WaitCall-agrees : (w : WaitCall) (c : KnownChild) → WaitOutcome → Bool
-WaitCall-agrees w c (WaitOutcome.found child none) =
-    c.pid != child || ! c.inModel || has w.options (WUNTRACED ||| WCONTINUED)
-WaitCall-agrees w c (WaitOutcome.found child (some event)) =
-    c.pid != child
-    || (if ChildEvent-isEnd event
-        then ! c.inModel && Option.all (λ y. ExitStatus-shownBy y event) c.status
-        else has w.options (WUNTRACED ||| WCONTINUED)
-          || (! c.inModel && Option.all (λ y. Option.isSome (ExitStatus-nextProgram y)) c.status))
-WaitCall-agrees w c _ = true
-
-unfoldable pub onWaiters : (f : List Nat → List Nat) (x : State) → State
-onWaiters f x = record x { family = record x.family { waiters = f x.family.waiters } }
-
-unfoldable pub endWait :
-    (i : Nat) (mayFault : Bool) (start : State) (a : SyscallReply) (x : State) (w : WaitCall)
-    → Option State
-endWait i mayFault start a x w =
-    let known = State-childrenSince x i start in
-    if a.result == negErrno ECHILD && List.any known (WaitCall-covers w)
-    then none
-    else Option.map
-        (λ y.
-          onWaiters (List.filter (◌!= i))
-            (forgetChildren (λ c. ! c.inModel && WaitCall-mayCollect w c y) x))
-        (Option.filter (λ y. List.all known λ c. WaitCall-agrees w c y)
-          (WaitCall-outcome w mayFault a))
-
--- EFAULT may also come if `far`, or as the stack may fail to grow to a buffer.
-unfoldable pub waitFor : (i : Nat) (far : Bool) (buffers : List U64) (world : M U64) → M U64
-waitFor i far buffers world = do
-  start ← getModifyState λ x. onWaiters (λ y. i ∷ y) (expose i x)
-  let mayFault = far || List.any buffers λ a. MmState-mayGrowTo start.mm (pageOf a)
-  KernelProg.interpret
-      (λ q. onReply (λ a x. Option.bind (waitAsked q) (endWait i mayFault start a x)) q) world
-
--- Linux may test all 128 bytes for a user address.
-unfoldable pub waitid : (i : Nat) (info usage : U64) (world : M U64) → M U64
-waitid i info usage world = do
-  waitFor i (! State-isUserAddress (← get) (info + 127 # 64)) [ info, usage ] world
+unfoldable pub actionNext : (a : WorldAction) (x : State) → List State
+actionNext a x =
+    if actionFinds a x
+    then List.map (λ atOnce. applyAction a atOnce x) (WorldAction-timings a)
+    else []

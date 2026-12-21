@@ -1,163 +1,193 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The laws of the logarithm, and the powers of a positive real.
-from Prim.Native.Nat use ℕ
-from reals.Analysis.Deriv use DerivEverywhere, after, constant, identity, same, scaled
-from reals.Analysis.Exp use
-    exp, exp-add, exp-neg, exp-pos, exp-whole-mul, exp-zero, exp_deriv, exp_injective, exp_mono,
-    exp_reflects
-from reals.Analysis.Log use exp-log, log, log-exp
-from reals.Analysis.Partial use
-    DerivAt, DerivAt-after, DerivAt-mul, DerivAt-of_DerivEverywhere, DerivAt-same
-from reals.Analysis.PartialReal use log_deriv, log_step
-from reals.Analysis.Sqrt use sqrt, sqrt_unique
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use inv, neg, whole, ½, 𝟘, 𝟙, ◌#◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+-- The root of a continuous increasing function.
+from reals.Analysis.Continuous use Pointwise
+from reals.Analysis.Deriv use Deriv
+from reals.Analysis.Nets use Uniform-of_Deriv
+from reals.Dedekind use IsCut, ℝ
+from reals.Dedekind.Real use archimedean, of_cut, some_above, some_below, ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use neg, rat, 𝟘, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from reals.Field.FieldLaws use
-    <_of_gap, algebra, fold-rat, mul-add, mul-inv, mul-one, mul-pos, mul_comm, reify, ≤_of_<
-from reals.Field.Size use In, abs, mul_mono, ≤±-abs, ≤±-mul, ◌≤±◌
-from reals.Field.Strict use inv-pos, sub-pos
-from reals.Solver.Linear use lin, multiple, of_≡, over, to_≡, ◌&◌, ◌✕◌
-from reals.Solver.Poly use alike, follows, var, ◌⊗◌
-from reals.Solver.Ring use ring
-from std.Logic use inr
-from std.Path use ap, ap₂, subst₂, sym, ◌∙◌, ◌≡◌
+    <_cotrans, <_irrefl, <_of_<_of_≤, <_of_≤_of_<, <_trans, add-lt-add, algebra, fold-rat,
+    not-lt_of_≤, rat-lt, reify, ≤_antisymm, ≤_of_<, ≤_of_not-lt, ≤_refl, ≤_trans
+from reals.Field.Size use In, ◌≤±◌
+from reals.Field.Strict use
+    <_of_same_gap, In-clamp, clamp, clamp-≤, clamp_inside, clamp_lipschitz, clamp_mono, just_above,
+    just_below, positive_below, sub-pos, ≤-clamp
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌<◌ as ◌<ℚ◌
+from reals.Rational.RatFacts use <-middle, middle, middle-<
+from reals.Solver.Linear use lin, of_≡, over, to_≡
+from reals.Solver.Poly use follows
+from std.HLevel use ⊥_prop
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop, ◌⊎◌
+from std.Path use ap, subst, sym, ◌≡◌
 
-pub log-one : (h : 𝟘 {R = ℝ} < 𝟙) → log 𝟙 h ≡ 𝟘
-log-one h = exp_injective _ _ (exp-log 𝟙 h ∙ sym exp-zero)
+abbrev pub Increasing : ℝ → ℝ → (ℝ → ℝ) → Type 1
+Increasing a b f = (x y : ℝ) → In a b x → In a b y → x < y → f x < f y
 
-pub log-mul : (x y : ℝ) (h : 𝟘 < x) (k : 𝟘 < y) (l : 𝟘 < x * y) → log (x * y) l ≡ log x h + log y k
-log-mul x y h k l =
-    exp_injective _ _ (exp-log _ l ∙ sym (exp-add _ _ ∙ ap₂ ◌*◌ (exp-log x h) (exp-log y k)))
+pub Increasing-mono :
+    (a b : ℝ) (f : ℝ → ℝ) → Increasing a b f → (x y : ℝ) → In a b x → In a b y → x ≤ y → f x ≤ f y
+Increasing-mono a b f up x y i j h = ≤_of_not-lt _ _ λ l.
+    let e : x ≡ y =
+      ≤_antisymm x y h (≤_of_not-lt y x λ k. <_irrefl _ (<_trans _ _ _ l (up x y i j k))) in
+    <_irrefl (f y) (subst (λ z. f y < f z) e l)
 
-pub log-inv : (x : ℝ) (h : 𝟘 < x) (j : x # 𝟘) (k : 𝟘 < inv x j) → log (inv x j) k ≡ neg (log x h)
-log-inv x h j k =
-    exp_injective _ _ (exp-log _ k ∙ go x _ _ _ (mul-inv x j) (exp-log x h) (exp-neg (log x h)))
+mod _ (a b : ℝ) (f : ℝ → ℝ) (continuous : Pointwise a b f) (up : Increasing a b f) (a≤b : a ≤ b)
+    (start : f a ≤ 𝟘) (end : 𝟘 ≤ f b) where
+  -- f, continued by its values at a and at b
+  abbrev g : ℝ → ℝ
+  g x = f (clamp a b x)
+
+  g_mono : (x y : ℝ) → x ≤ y → g x ≤ g y
+  g_mono x y h =
+      Increasing-mono a b f up _ _ (In-clamp a b x a≤b) (In-clamp a b y a≤b) (clamp_mono a b x y h)
+
+  g_inside : (x : ℝ) → In a b x → g x ≡ f x
+  g_inside x h = ap f (clamp_inside a b x h)
+
+  g_near : (x : ℝ) (ε : ℚ)
+      → Q.𝟘 <ℚ ε
+      → ∥ ((δ : ℚ) × (Q.𝟘 <ℚ δ) × ((y : ℝ) → x - y ≤± rat δ → g x - g y ≤± rat ε)) ∥₁
+  g_near x ε h =
+      ∥∥₁_map (continuous _ (In-clamp a b x a≤b) ε h)
+        λ (δ, k, near). (δ, k, λ y l. near _ (In-clamp a b y a≤b) (clamp_lipschitz a b x y _ l))
+
+  negative_further : (x : ℝ) → g x < 𝟘 → ∥ ((r : ℚ) × (x < rat r) × (g (rat r) < 𝟘)) ∥₁
+  negative_further x h = ∥∥₁_elim (positive_below _ (sub-pos _ _ h)) ∥∥₁_prop λ (ε, i, l).
+      ∥∥₁_elim (g_near x ε i) ∥∥₁_prop λ (δ, j, near).
+        ∥∥₁_map (just_above x δ j)
+          λ (r, k, m). (r, k, <_of_same_gap _ _ _ _ l (go _ _ _ (near _ m)))
+    where
+      go : (u v e : ℝ) → u - v ≤± e → v + (𝟘 - u - e) ≤ 𝟘
+      go = over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h.0 unfold follows in tt
+
+  positive_earlier : (x : ℝ) → 𝟘 < g x → ∥ ((q : ℚ) × (rat q < x) × (𝟘 < g (rat q))) ∥₁
+  positive_earlier x h = ∥∥₁_elim (positive_below _ h) ∥∥₁_prop λ (ε, i, l).
+      ∥∥₁_elim (g_near x ε i) ∥∥₁_prop λ (δ, j, near).
+        ∥∥₁_map (just_below x δ j)
+          λ (q, k, m). (q, k, <_of_same_gap _ _ _ _ l (go _ _ _ (near _ m)))
+    where
+      go : (u v e : ℝ) → u - v ≤± e → 𝟘 + (u - e) ≤ v
+      go = over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h.1 unfold follows in tt
+
+  abbrev BelowRoot : ℚ → Type 0
+  BelowRoot q = ∥ ((rat q < a) ⊎ (g (rat q) < 𝟘)) ∥₁
+
+  abbrev AboveRoot : ℚ → Type 0
+  AboveRoot q = ∥ ((b < rat q) ⊎ (𝟘 < g (rat q))) ∥₁
+
+  not_both : (x : ℝ) → (x < a) ⊎ (g x < 𝟘) → (b < x) ⊎ (𝟘 < g x) → ⊥
+  not_both x (inl h) (inl k) = not-lt_of_≤ a b a≤b (<_trans b x a k h)
+  not_both x (inl h) (inr k) =
+      not-lt_of_≤ _ _
+        (≤_trans _ _ _ (g_mono x a (≤_of_< x a h))
+          (subst (λ z. z ≤ 𝟘) (sym (g_inside a (≤_refl a, a≤b))) start))
+        k
+  not_both x (inr h) (inl k) =
+      not-lt_of_≤ _ _
+        (≤_trans _ _ _ (subst (λ z. 𝟘 ≤ z) (sym (g_inside b (a≤b, ≤_refl b))) end)
+          (g_mono b x (≤_of_< b x k)))
+        h
+  not_both x (inr h) (inr k) = <_irrefl 𝟘 (<_trans _ _ _ k h)
+
+  g_rises : (w x y z : ℝ) → w < x → x < y → y < z → a < x → y < b → g w < g z
+  g_rises w x y z h k l i j = up _ _ (In-clamp a b w a≤b) (In-clamp a b z a≤b) (
+      <_of_≤_of_< _ x _ (clamp-≤ a b w x (≤_of_< a x i) (≤_of_< w x h))
+        (<_of_<_of_≤ x y _ k (≤-clamp a b z y (≤_of_< y b j) (≤_of_< y z l))))
+
+  root-IsCut : IsCut BelowRoot AboveRoot
+  root-IsCut = record {
+    some_lower = ∥∥₁_map (some_below a) λ (q, l). (q, ∣ inl l ∣₁);
+    some_upper = ∥∥₁_map (some_above b) λ (q, u). (q, ∣ inl u ∣₁);
+    lower_down = λ p q h l.
+        let h' = (rat-lt ℝ p q).0 h in
+        ∥∥₁_map l λ w. elim w [
+          | inl k ↦ inl (<_trans _ _ a h' k)
+          | inr k ↦ inr (<_of_≤_of_< _ _ _ (g_mono _ _ (≤_of_< _ _ h')) k)
+        ];
+    lower_open = λ q l. ∥∥₁_elim l ∥∥₁_prop λ w. elim w [
+      | inl k ↦ ∥∥₁_map (archimedean _ a k) λ (r, i, j). (r, (rat-lt ℝ q r).1 i, ∣ inl j ∣₁)
+      | inr k ↦ ∥∥₁_map (negative_further _ k) λ (r, i, j). (r, (rat-lt ℝ q r).1 i, ∣ inr j ∣₁)
+    ];
+    upper_up = λ q r h u.
+        let h' = (rat-lt ℝ q r).0 h in
+        ∥∥₁_map u λ w. elim w [
+          | inl k ↦ inl (<_trans b _ _ k h')
+          | inr k ↦ inr (<_of_<_of_≤ _ _ _ k (g_mono _ _ (≤_of_< _ _ h')))
+        ];
+    upper_open = λ r u. ∥∥₁_elim u ∥∥₁_prop λ w. elim w [
+      | inl k ↦ ∥∥₁_map (archimedean b _ k) λ (q, i, j). (q, (rat-lt ℝ q r).1 j, ∣ inl i ∣₁)
+      | inr k ↦ ∥∥₁_map (positive_earlier _ k) λ (q, i, j). (q, (rat-lt ℝ q r).1 i, ∣ inr j ∣₁)
+    ];
+    disjoint = λ q l u. ∥∥₁_elim l ⊥_prop λ v. ∥∥₁_elim u ⊥_prop (not_both (rat q) v);
+    located = λ q r h.
+        let s = middle q r in
+        let qs = (rat-lt ℝ _ _).0 (<-middle q r h) in
+        let st = (rat-lt ℝ _ _).0 (<-middle s r (middle-< q r h)) in
+        let tr = (rat-lt ℝ _ _).0 (middle-< s r (middle-< q r h)) in
+        ∥∥₁_elim (<_cotrans _ _ a qs) ∥∥₁_prop λ v. ∥∥₁_elim (<_cotrans _ _ b tr) ∥∥₁_prop λ w.
+          elim v [
+            | inl i ↦ ∣ inl ∣ inl i ∣₁ ∣₁
+            | inr i ↦ elim w [
+              | inl j ↦
+                  ∥∥₁_map (<_cotrans _ _ 𝟘 (g_rises _ _ _ _ qs st tr i j))
+                    λ u. elim u [ inl k ↦ inl ∣ inr k ∣₁ | inr k ↦ inr ∣ inr k ∣₁ ]
+              | inr j ↦ ∣ inr ∣ inl j ∣₁ ∣₁
+            ]
+          ];
+  }
+
+  pub root : (x : ℝ) × In a b x × (f x ≡ 𝟘)
+  root =
+      let (x, below, above) =
+        of_cut BelowRoot AboveRoot (λ q. ∥∥₁_prop) (λ q. ∥∥₁_prop) root-IsCut in
+      let inside : In a b x =
+        (≤_of_not-lt a x λ h.
+            ∥∥₁_elim (archimedean x a h) ⊥_prop
+              λ (q, i, j). <_irrefl x (<_trans _ _ _ i ((below q).0 ∣ inl j ∣₁)),
+          ≤_of_not-lt x b λ h.
+            ∥∥₁_elim (archimedean b x h) ⊥_prop
+              λ (q, i, j). <_irrefl x (<_trans _ _ _ ((above q).0 ∣ inl i ∣₁) j)) in
+      let zero : g x ≡ 𝟘 =
+        ≤_antisymm _ _
+          (≤_of_not-lt _ _ λ h.
+            ∥∥₁_elim (positive_earlier x h) ⊥_prop
+              λ (q, i, j). <_irrefl x (<_trans _ _ _ ((above q).0 ∣ inr j ∣₁) i))
+          (≤_of_not-lt _ _ λ h.
+            ∥∥₁_elim (negative_further x h) ⊥_prop
+              λ (q, i, j). <_irrefl x (<_trans _ _ _ i ((below q).0 ∣ inr j ∣₁))) in
+      (x, inside, subst (λ z. z ≡ 𝟘) (g_inside x inside) zero)
+
+-- an increasing function with a derivative takes each value between those at its ends
+pub preimage : (a b : ℝ) (f f' : ℝ → ℝ)
+    → Deriv a b f f'
+    → Increasing a b f
+    → a ≤ b
+    → (v : ℝ) → In (f a) (f b) v
+    → (x : ℝ) × In a b x × (f x ≡ v)
+preimage a b f f' d up h v i =
+    let (x, j, e) =
+      root a b (λ t. f t - v) continuous (λ s t k l m. (add-lt-add _ _ (neg v)).0 (up s t k l m)) h
+        (ends _ _ v i).0 (ends _ _ v i).1 in
+    (x, j, back _ v e)
   where
-    go : (x i e d : ℝ) → x * i ≡ 𝟙 → e ≡ x → e * d ≡ 𝟙 → i ≡ d
-    go = over (algebra ℝ) 4 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ p q s. to_≡ (
-            lin
-              (multiple (var 3) (of_≡ p)
-                & multiple (var 1 ⊗ var 3) (of_≡ q)
-                & multiple (var 1) (of_≡ s))
-              unfold follows in tt)
+    ends : (s t v : ℝ) → In s t v → (s - v ≤ 𝟘) × (𝟘 ≤ t - v)
+    ends = over (algebra ℝ) 3 _ λ ρ.
+        simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
 
-pub log-^ : (x : ℝ) (n : ℕ) (h : 𝟘 < x) (k : 𝟘 < x ^ n) → log (x ^ n) k ≡ whole n * log x h
-log-^ x n h k =
-    exp_injective _ _ (exp-log _ k ∙ sym (exp-whole-mul n _ ∙ ap (λ w. w ^ n) (exp-log x h)))
+    back : (u v : ℝ) → u - v ≡ 𝟘 → u ≡ v
+    back =
+        over (algebra ℝ) 2 _
+          λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
 
-pub log_mono : (x y : ℝ) (h : 𝟘 < x) (k : 𝟘 < y) → x ≤ y → log x h ≤ log y k
-log_mono x y h k l = exp_reflects _ _ (subst₂ ◌≤◌ (sym (exp-log x h)) (sym (exp-log y k)) l)
+    shift : (s t v e : ℝ) → s - t ≤± e → s - v - (t - v) ≤± e
+    shift =
+        over (algebra ℝ) 4 _
+          λ ρ. simp reify λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
 
-pub log-lt-log : (x y : ℝ) (h : 𝟘 < x) (k : 𝟘 < y) → x < y → log x h < log y k
-log-lt-log x y h k l =
-    let i = inv y (inr k) in
-    <_of_gap _ _ _ (mul-pos _ _ (sub-pos x y l) (inv-pos y (inr k) k))
-      (go x y i _ _ (log_step y x k h) (mul-inv y (inr k)) (≤_of_< _ _ (inv-pos y (inr k) k)))
-  where
-    go : (x y i u v : ℝ) → y * (𝟙 + (u - v)) ≤ x → y * i ≡ 𝟙 → 𝟘 ≤ i → u + (y - x) * i ≤ v
-    go = over (algebra ℝ) 5 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ a e p.
-            lin (a ✕ p & multiple (var 3) (of_≡ e) & multiple (var 4) (of_≡ e)) unfold follows in tt
-
--- x to the power y
-unfoldable pub pow : (x : ℝ) → 𝟘 < x → ℝ → ℝ
-pow x h y = exp (y * log x h)
-
-pub pow-pos : (x : ℝ) (h : 𝟘 < x) (y : ℝ) → 𝟘 < pow x h y
-unfolding pow
-pow-pos x h y = exp-pos _
-
-pub log-pow : (x : ℝ) (h : 𝟘 < x) (y : ℝ) (k : 𝟘 < pow x h y) → log (pow x h y) k ≡ y * log x h
-unfolding pow
-log-pow x h y = log-exp _
-
-pub pow-whole : (x : ℝ) (h : 𝟘 < x) (n : ℕ) → pow x h (whole n) ≡ x ^ n
-unfolding pow
-pow-whole x h n = exp-whole-mul n _ ∙ ap (λ w. w ^ n) (exp-log x h)
-
-pub pow-add : (x : ℝ) (h : 𝟘 < x) (y z : ℝ) → pow x h (y + z) ≡ pow x h y * pow x h z
-unfolding pow
-pow-add x h y z = ap exp (go y z _) ∙ exp-add _ _
-  where
-    go : (y z l : ℝ) → (y + z) * l ≡ y * l + z * l
-    go = over (algebra ℝ) 3 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
-
-pub pow-neg : (x : ℝ) (h : 𝟘 < x) (y : ℝ) → pow x h y * pow x h (neg y) ≡ 𝟙
-unfolding pow
-pow-neg x h y = ap (λ w. exp (y * log x h) * exp w) (go y _) ∙ exp-neg _
-  where
-    go : (y l : ℝ) → neg y * l ≡ neg (y * l)
-    go = over (algebra ℝ) 2 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
-
-pub pow-pow :
-    (x : ℝ) (h : 𝟘 < x) (y z : ℝ) (k : 𝟘 < pow x h y) → pow (pow x h y) k z ≡ pow x h (y * z)
-unfolding pow
-pow-pow x h y z k = ap exp (ap (λ w. z * w) (log-exp _ k) ∙ go y z _)
-  where
-    go : (y z l : ℝ) → z * (y * l) ≡ y * z * l
-    go = over (algebra ℝ) 3 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
-
-pub mul-pow : (x y : ℝ) (h : 𝟘 < x) (k : 𝟘 < y) (l : 𝟘 < x * y) (z : ℝ)
-    → pow (x * y) l z ≡ pow x h z * pow y k z
-unfolding pow
-mul-pow x y h k l z = ap exp (ap (λ w. z * w) (log-mul x y h k l) ∙ mul-add z _ _) ∙ exp-add _ _
-
-pub pow-half : (x : ℝ) (h : 𝟘 < x) → pow x h ½ ≡ sqrt x
-pow-half x h = sym (
-    sqrt_unique x _ (≤_of_< _ _ (pow-pos x h ½))
-      (sym (pow-add x h ½ ½) ∙ ap (pow x h) (halves x) ∙ pow-whole x h 1 ∙ mul-one x))
-  where
-    halves : (x : ℝ) → ½ {R = ℝ} + ½ ≡ whole 1
-    halves = over (algebra ℝ) 1 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
-
-pub pow_mono : (x y : ℝ) (h : 𝟘 < x) (k : 𝟘 < y) (z : ℝ) → 𝟘 ≤ z → x ≤ y → pow x h z ≤ pow y k z
-unfolding pow
-pow_mono x y h k z p l = exp_mono _ _ (mul_mono z _ _ p (log_mono x y h k l))
-
-pow-sub-one : (x : ℝ) (h : 𝟘 < x) (y : ℝ) → pow x h y * inv x (inr h) ≡ pow x h (y - 𝟙)
-pow-sub-one x h y =
-    go x _ _ _ _ _ (mul-inv x _) (pow-add x h y (neg 𝟙)) (pow-neg x h 𝟙) (pow-whole x h 1)
-  where
-    go : (x i p q r s : ℝ) → x * i ≡ 𝟙 → q ≡ p * r → s * r ≡ 𝟙 → s ≡ x * 𝟙 → p * i ≡ q
-    go = over (algebra ℝ) 6 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ a b c d. to_≡ (
-            lin
-              (multiple (var 2 ⊗ var 4) (of_≡ a)
-                & of_≡ b
-                & multiple (var 2 ⊗ var 1) (of_≡ c)
-                & multiple (var 2 ⊗ var 1 ⊗ var 4) (of_≡ d))
-              unfold follows in tt)
-
--- the derivative in the base
-pub pow_deriv : (y x : ℝ) (h : 𝟘 < x) → DerivAt (λ t k. pow t k y) x h (y * pow x h (y - 𝟙))
-unfolding pow
-pow_deriv y x h = DerivAt-same _ x h _ _ (go y _ _ _ ∙ ap (λ w. y * w) (pow-sub-one x h y)) (
-    DerivAt-after {E = λ t. Unit {0}} (λ t k. exp t) (λ t k. y * log t k) (λ t k. tt) x h _ _
-      (DerivAt-of_DerivEverywhere _ _ exp_deriv _ tt)
-      (DerivAt-mul (λ t k. y) log x h _ _ (DerivAt-of_DerivEverywhere _ _ (λ a b. constant y) x h)
-        (log_deriv x h)))
-  where
-    go : (y e l i : ℝ) → e * (𝟘 * l + y * i) ≡ y * (e * i)
-    go = over (algebra ℝ) 4 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
-
--- and in the exponent
-pub pow_deriv_exponent : (x : ℝ) (h : 𝟘 < x) → DerivEverywhere (pow x h) λ y. pow x h y * log x h
-unfolding pow
-pow_deriv_exponent x h a b =
-    let l = log x h in
-    let m = abs l * (abs a + abs b) in
-    same _ _ (λ y i. ap exp (mul_comm l y)) (λ y i. ap₂ ◌*◌ (ap exp (mul_comm l y)) (mul-one l))
-      (after (exp_deriv (neg m) m) (scaled l identity)
-        λ y i. ≤±-mul _ _ _ _ (≤±-abs l) (go a b y _ _ i (≤±-abs a) (≤±-abs b)))
-  where
-    go : (a b y s t : ℝ) → In a b y → a ≤± s → b ≤± t → y ≤± s + t
-    go = over (algebra ℝ) 5 _ λ ρ. simp reify λ i p q.
-        let all = i.0 & i.1 & p.0 & p.1 & q.0 & q.1 in
-        (lin all unfold follows in tt, lin all unfold follows in tt)
+    continuous : Pointwise a b λ t. f t - v
+    continuous x k ε p =
+        ∥∥₁_map (Uniform-of_Deriv a b f f' d ε p)
+          λ (δ, q, near). (δ, q, λ y l m. shift _ _ v _ (near x y k l m))

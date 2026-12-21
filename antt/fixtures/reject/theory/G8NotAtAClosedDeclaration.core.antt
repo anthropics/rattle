@@ -1,16 +1,18 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: G8, G3
--- twin: accept/theory/G8WithTwoFaces.core.antt; broken: the declaration is closed
+-- theory: G8, 20
+-- twin: accept/theory/G8WithOneFace.core.antt; broken: at the end where the one face cannot hold, the correcting hcom is left off
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G8 holds where the declaration is not closed (21.2, K8: "that is
--- why G8 excludes closed declarations"). At the circle coe is the identity (G3), and not the
--- constructor under a correcting composite.
+-- docs/kernel/theory-data.md, section 20 "What is NOT an equation": G8's correcting hcom is there
+-- for every constructor that HAS a face, also at arguments where no face's equation can hold. There
+-- it is a composite with no live tube, and is not the rebuilt constructor.
 
-data S1 : Type 0 where
-  base : S1
-  loop : (i : 𝕀) → S1 [i = 0 ↦ base | i = 1 ↦ base]
+data Tr (A : Type 0) : Type 0 where
+  inc : A → Tr A
+  sq : (x y : Tr A) (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
+  ln : (a : A) (i : 𝕀) → Tr A
+  half : (a : A) (i : 𝕀) → Tr A [i = 0 ↦ inc a]
 
-claim : (r s i : 𝕀) → Path S1 (coe r s (_. S1) (loop i))
-  (hcom s r S1 [i = 0 ↦ y. coe y s (_. S1) base | i = 1 ↦ y. coe y s (_. S1) base] (loop i))
-claim = λ (r s i : 𝕀). ⟨_⟩ coe r s (_. S1) (loop i)
+claim : (A : 𝕀 → Type 0) (r s : 𝕀) (a : A r) → Path (Tr (A s))
+  (coe r s (z. Tr (A z)) (half (A r) a 1)) (half (A s) (coe r s (z. A z) a) 1)
+claim = λ A (r s : 𝕀) a. ⟨_⟩ coe r s (z. Tr (A z)) (half (A r) a 1)

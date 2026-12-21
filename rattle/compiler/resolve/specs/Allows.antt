@@ -1,285 +1,133 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
+-- An item names only its own parameters, and gives each type as many arguments as that takes.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
-    Allowance, allocations, fallible_allocations, no_more, unrestricted
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use max, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.types.specs.Arity use least_children
+from Rattle.types.specs.Checks.Kinds use lifetime_count, parameter_count
+from Rattle.types.specs.Closure.Closed use Knows
+from Rattle.types.specs.Closure.Mentions use outliving, sort_of
+from Rattle.types.specs.Layout.Lookup use Items, item_at
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.specs.Ranges use count
+from Rattle.types.specs.Table use Has, entries_needed, node_at
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.types use
+    closed-Sort as Sort, definition-Definition as Definition, head-Head as Head,
+    head-Lifetime as Lifetime, item-ItemKind as ItemKind, item-parameters-Outlives as Outlives,
+    table-Ty as Ty
+from RattleLemmas.Quantifiers use All
+from native.List use length
+from std.List use List
+from std.Option use some as Some
+from std.Path use ◌≡◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
-  ("", allocations),
-  ("attributes::Expectation::impl-Drop::drop", fallible_allocations),
-  ("attributes::Reprs::impl-Drop::drop", fallible_allocations),
-  ("body::BodyScope::impl-Drop::drop", fallible_allocations),
-  ("body::Outside::impl-Clone::clone", no_more),
-  ("body::Value::impl-Drop::drop", fallible_allocations),
-  ("body::decimal::Natural::impl-Drop::drop", fallible_allocations),
-  ("collect::Declared::impl-Drop::drop", fallible_allocations),
-  ("collect::Kind::impl-Clone::clone", no_more),
-  ("collect::Kind::impl-PartialEq::eq", no_more),
-  ("collect::blocks::BlockModule::impl-Drop::drop", fallible_allocations),
-  ("collect::blocks::Blocks::impl-Drop::drop", fallible_allocations),
-  ("collect::foreign::Block::impl-Clone::clone", no_more),
-  ("collect::foreign::Foreign::impl-Drop::drop", fallible_allocations),
-  ("collect::nested::Nested::impl-Drop::drop", fallible_allocations),
-  ("collect::options::BuildTarget::impl-Clone::clone", no_more),
-  ("collect::options::BuildTarget::impl-Ord::cmp", no_more),
-  ("collect::options::BuildTarget::impl-PartialEq::eq", no_more),
-  ("collect::options::BuildTarget::impl-PartialOrd::partial_cmp", no_more),
-  ("collect::options::Dialect::impl-Clone::clone", no_more),
-  ("collect::options::Edition::impl-Clone::clone", no_more),
-  ("collect::options::Extension::impl-Clone::clone", no_more),
-  ("collect::options::Extension::impl-PartialEq::eq", no_more),
-  ("collect::options::Main::impl-Clone::clone", no_more),
-  ("collect::options::Main::impl-PartialEq::eq", no_more),
-  ("collect::source::FileId::impl-Clone::clone", no_more),
-  ("collect::source::Source::impl-Clone::clone", no_more),
-  ("collect::source::Unread::impl-Drop::drop", fallible_allocations),
-  ("collect::tree::Stretch::impl-Drop::drop", fallible_allocations),
-  ("collect::tree::Submodule::impl-Drop::drop", fallible_allocations),
-  ("collect::tree::impl-Resolver-s::collect", unrestricted),
-  ("collect::tree::impl-Resolver-s::collect_below", unrestricted),
-  ("collect::tree::impl-Resolver-s::collect_depth", unrestricted),
-  ("collect::tree::impl-Tree-s::free", unrestricted),
-  ("constant::Evaluation::impl-Drop::drop", no_more),
-  ("constant::Frame::impl-Clone::clone", no_more),
-  ("definitions::Home::impl-Clone::clone", no_more),
-  ("definitions::impl-Definitions::close", unrestricted),
-  ("definitions::impl-Definitions::has_traits", unrestricted),
-  ("definitions::impl-Definitions::note_all", unrestricted),
-  ("definitions::index::Ids::impl-Drop::drop", fallible_allocations),
-  ("definitions::index::impl-Index::add_all", unrestricted),
-  ("definitions::members::Method::impl-Clone::clone", no_more),
-  ("definitions::members::found::Found::impl-Clone::clone", no_more),
-  ("definitions::named_traits::impl-Definitions::index_named_traits", unrestricted),
-  ("definitions::paths::stored::Listed::impl-Drop::drop", fallible_allocations),
-  ("definitions::paths::stored::Row::impl-Clone::clone", no_more),
-  ("definitions::supertraits::Level::impl-Clone::clone", no_more),
-  ("definitions::supertraits::Parts::impl-Drop::drop", fallible_allocations),
-  ("definitions::supertraits::Visit::impl-Clone::clone", no_more),
-  ("error::Error::impl-Clone::clone", no_more),
-  ("error::Error::impl-PartialEq::eq", no_more),
-  ("error::Feature::impl-Clone::clone", no_more),
-  ("error::Feature::impl-PartialEq::eq", no_more),
-  ("error::ForeignError::impl-Clone::clone", no_more),
-  ("error::ForeignError::impl-PartialEq::eq", no_more),
-  ("error::ImplError::impl-Clone::clone", no_more),
-  ("error::ImplError::impl-PartialEq::eq", no_more),
-  ("error::LevelError::impl-Clone::clone", no_more),
-  ("error::LevelError::impl-PartialEq::eq", no_more),
-  ("headers::families::Declaration::impl-Clone::clone", no_more),
-  ("headers::intrinsic::Is::impl-Clone::clone", no_more),
-  ("headers::intrinsic::Is::impl-PartialEq::eq", no_more),
-  ("headers::lang::Kind::impl-Clone::clone", no_more),
-  ("headers::lang::Kind::impl-PartialEq::eq", no_more),
-  ("headers::returned::Hidden::impl-Drop::drop", fallible_allocations),
-  ("headers::returned::Inner::impl-Drop::drop", fallible_allocations),
-  ("headers::returned::Written::impl-Clone::clone", no_more),
-  ("headers::type_definition::WrittenType::impl-Clone::clone", no_more),
-  ("inferred::Unvisited::impl-Drop::drop", fallible_allocations),
-  ("inferred::default_only::any_lacks_default_only", unrestricted),
-  ("inferred::facts", fallible_allocations),
-  ("inferred::known::FactTable::impl-Drop::drop", fallible_allocations),
-  ("inferred::known::Known::impl-Clone::clone", no_more),
-  ("inferred::marker::Walk::impl-Clone::clone", no_more),
-  ("inferred::marker::projected::Projected::impl-Clone::clone", no_more),
-  ("inferred::rounds::Inferred::impl-Drop::drop", fallible_allocations),
-  ("inferred::rounds::infer", unrestricted),
-  ("inferred::rounds::run_round", unrestricted),
-  ("inferred::rounds::run_rounds", unrestricted),
-  ("inferred::rounds::settle_all", unrestricted),
-  ("inferred::rounds::start_all", unrestricted),
-  ("inferred::size::Inline::impl-Clone::clone", no_more),
-  ("inferred::size::Open::impl-Drop::drop", fallible_allocations),
-  ("inferred::size::Waiting::impl-Drop::drop", fallible_allocations),
-  ("interface::file::impl-Interface::rebuilt", unrestricted),
-  ("interface::ids_and_entries", unrestricted),
-  ("interface::impl-Interface::beside", unrestricted),
-  ("interface::impl-Interface::new", unrestricted),
-  ("interface::impl-Interface::shown", unrestricted),
-  ("interface::impl-Interface::with_markers", unrestricted),
-  ("interface::impl-Interface::without_names", unrestricted),
-  ("interface::impl-Tables::in_parallel", unrestricted),
-  ("interface::reach::paths_among", unrestricted),
-  ("interface::reach::reach", unrestricted),
-  ("interface::reach::try_candidates", unrestricted),
-  ("interface::reach::visit_level", unrestricted),
-  ("interface::tables::Entries::impl-Drop::drop", fallible_allocations),
-  ("interface::tables::Sorted::impl-Clone::clone", no_more),
-  ("interface::tables::Table::impl-Clone::clone", no_more),
-  ("macros::Defined::impl-Drop::drop", fallible_allocations),
-  ("macros::Found::impl-Drop::drop", fallible_allocations),
-  ("macros::Site::impl-Drop::drop", fallible_allocations),
-  ("macros::SiteKind::impl-Clone::clone", no_more),
-  ("macros::bodies::Local::impl-Drop::drop", fallible_allocations),
-  ("macros::bodies::Locals::impl-Drop::drop", fallible_allocations),
-  ("macros::expand_all", unrestricted),
-  ("macros::expand_rest", unrestricted),
-  ("macros::impl-Resolver-s::collect_round", unrestricted),
-  ("macros::impl-Resolver-s::expand_round", unrestricted),
-  ("macros::impl-Resolver-s::expand_sites", unrestricted),
-  ("macros::impl-Resolver-s::expand_with_imports", unrestricted),
-  ("macros::imports::BlockImport::impl-Drop::drop", fallible_allocations),
-  ("macros::uncertain::Member::impl-Drop::drop", fallible_allocations),
-  ("macros::uncertain::UncertainMacros::impl-Drop::drop", fallible_allocations),
-  ("macros::whereabouts::Breaks::impl-Drop::drop", fallible_allocations),
-  ("macros::whereabouts::Surroundings::impl-Drop::drop", fallible_allocations),
-  ("macros::whereabouts::Surroundings::impl-PartialEq::eq", fallible_allocations),
-  ("names::Bindings::impl-Drop::drop", fallible_allocations),
-  ("names::binding::Binding::impl-Drop::drop", fallible_allocations),
-  ("names::binding::Binding::impl-PartialEq::eq", no_more),
-  ("names::binding::Namespace::impl-Clone::clone", no_more),
-  ("names::binding::Namespace::impl-Hash::hash", no_more),
-  ("names::binding::Namespace::impl-PartialEq::eq", no_more),
-  ("names::binding::Target::impl-Clone::clone", no_more),
-  ("names::binding::Target::impl-PartialEq::eq", no_more),
-  ("names::common::Binders::impl-Clone::clone", no_more),
-  ("names::common::Binders::impl-PartialEq::eq", no_more),
-  ("names::common::Common::impl-Drop::drop", fallible_allocations),
-  ("names::crates::ExternCrate::impl-Drop::drop", fallible_allocations),
-  ("names::crates::ExternCrate::impl-PartialEq::eq", fallible_allocations),
-  ("names::globs::Meaning::impl-Clone::clone", no_more),
-  ("names::globs::Meaning::impl-PartialEq::eq", no_more),
-  ("names::globs::Sought::impl-Clone::clone", no_more),
-  ("names::imports::Glob::impl-Clone::clone", no_more),
-  ("names::imports::Import::impl-Drop::drop", fallible_allocations),
-  ("names::imports::Open::impl-Clone::clone", no_more),
-  ("names::imports::Progress::impl-Clone::clone", no_more),
-  ("names::imports::Round::impl-Drop::drop", fallible_allocations),
-  ("names::imports::Turn::impl-Clone::clone", no_more),
-  ("names::imports::Turn::impl-PartialEq::eq", no_more),
-  ("names::imports::certain_rounds", unrestricted),
-  ("names::imports::follow::Followed::impl-Clone::clone", no_more),
-  ("names::imports::follow::Follower::impl-Drop::drop", no_more),
-  ("names::imports::globs_if_right", unrestricted),
-  ("names::imports::impl-Resolver-s::advance_certain", unrestricted),
-  ("names::imports::impl-Resolver-s::confirm_settled", unrestricted),
-  ("names::imports::impl-Resolver-s::resolve_imports", unrestricted),
-  ("names::imports::impl-Resolver-s::resolve_in_parallel", unrestricted),
-  ("names::index::Place::impl-Clone::clone", no_more),
-  ("names::lookup::Found::impl-Clone::clone", no_more),
-  ("names::passage::Rivals::impl-Drop::drop", fallible_allocations),
-  ("names::rules::Definition::impl-Drop::drop", no_more),
-  ("names::rules::MacroOrder::impl-Drop::drop", fallible_allocations),
-  ("names::rules::Position::impl-Clone::clone", no_more),
-  ("resolver::Diagnostic::impl-Clone::clone", no_more),
-  ("resolver::Diagnostic::impl-PartialEq::eq", no_more),
-  ("resolver::Location::impl-Clone::clone", no_more),
-  ("resolver::Place::impl-Clone::clone", no_more),
-  ("resolver::bounded::impl-Resolver-s::bound_derives", unrestricted),
-  ("resolver::checks::check_items", unrestricted),
-  ("resolver::close_items", unrestricted),
-  ("resolver::derived::impl-Resolver-s::derive_methods", unrestricted),
-  ("resolver::file::resolve_file", unrestricted),
-  ("resolver::forms::Form::impl-Clone::clone", no_more),
-  ("resolver::forms::Form::impl-PartialEq::eq", no_more),
-  ("resolver::forms::Shape::impl-Clone::clone", no_more),
-  ("resolver::forms::Shape::impl-PartialEq::eq", no_more),
-  ("resolver::impl-Resolver-s::check_interfaces", unrestricted),
-  ("resolver::impl-Resolver-s::check_resolved", unrestricted),
-  ("resolver::impl-Resolver-s::close", unrestricted),
-  ("resolver::impl-Resolver-s::finish_headers", unrestricted),
-  ("resolver::impl-Resolver-s::index_traits", unrestricted),
-  ("resolver::impl-Resolver-s::resolve_collected", unrestricted),
-  ("resolver::impl-Resolver-s::resolve_headers", unrestricted),
-  ("resolver::impl-Resolver-s::resolve_if", unrestricted),
-  ("resolver::impl-Resolver-s::try_headers", unrestricted),
-  ("resolver::impl_names::marked_among", unrestricted),
-  ("resolver::interfaces::any_in_doubt", unrestricted),
-  ("resolver::interfaces::reach::Edge::impl-Clone::clone", no_more),
-  ("resolver::loaded::impl-Definitions::impls_in_parallel", unrestricted),
-  ("resolver::markers::impl-Resolver-s", unrestricted),
-  ("resolver::outlines::impl-Resolver-s", unrestricted),
-  ("resolver::outlines::impl-Resolver-s::end_turn", allocations),
-  ("resolver::outlines::impl-Resolver-s::end_turns", allocations),
-  ("resolver::outlines::impl-Resolver-s::forget_early_errors", allocations),
-  ("resolver::outlines::impl-Resolver-s::prefer_causes", allocations),
-  ("resolver::outlines::impl-Resolver-s::take_outline", allocations),
-  ("resolver::outlines::impl-Resolver-s::withhold", allocations),
-  ("resolver::resolve_crate", unrestricted),
-  ("resolver::resolve_from", unrestricted),
-  ("resolver::resolve_round", unrestricted),
-  ("resolver::stages::impl-Resolver-s", unrestricted),
-  ("resolver::stages::impl-Resolver-s::note_impl", allocations),
-  ("resolver::stages::impl-Resolver-s::report_endless", allocations),
-  ("resolver::storing::impl-Resolver-s::add_all", unrestricted),
-  ("resolver::storing::impl-Resolver-s::add_and_replace", unrestricted),
-  ("resolver::twins::impl-Resolver-s::derive_twins", unrestricted),
-  ("resolver::variables::Hider::impl-Drop::drop", fallible_allocations),
-  ("resolver::variables::OuterVariable::impl-Drop::drop", fallible_allocations),
-  ("resolver::variables::OuterVariable::impl-PartialEq::eq", no_more),
-  ("resolver::variables::Reach::impl-Clone::clone", no_more),
-  ("resolver::variables::Text::impl-Drop::drop", fallible_allocations),
-  ("scope::Fact::impl-Clone::clone", no_more),
-  ("scope::Generic::impl-Clone::clone", no_more),
-  ("scope::OpenTrait::impl-Clone::clone", no_more),
-  ("scope::Resolving::impl-Drop::drop", no_more),
-  ("scope::Scope::impl-Drop::drop", fallible_allocations),
-  ("scope::binders::Arrow::impl-Clone::clone", no_more),
-  ("scope::binders::Binders::impl-Drop::drop", fallible_allocations),
-  ("scope::binders::Declared::impl-Clone::clone", no_more),
-  ("scope::binders::Mention::impl-Clone::clone", no_more),
-  ("scope::bound::Bindings::impl-Drop::drop", fallible_allocations),
-  ("scope::bound::OpenBound::impl-Clone::clone", no_more),
-  ("scope::bound::Subject::impl-Clone::clone", no_more),
-  ("scope::bound::dyn_type::Object::impl-Drop::drop", fallible_allocations),
-  ("scope::bound::sharing::order::Rank::impl-Clone::clone", no_more),
-  ("scope::bound::sharing::order::Rank::impl-PartialEq::eq", no_more),
-  ("scope::bound_of::Frame::impl-Clone::clone", no_more),
-  ("scope::capture::Captured::impl-Drop::drop", fallible_allocations),
-  ("scope::family::Clauses::impl-Drop::drop", fallible_allocations),
-  ("scope::family::arguments::FamilyArguments::impl-Drop::drop", fallible_allocations),
-  ("scope::family::arguments::FamilyUse::impl-Drop::drop", fallible_allocations),
-  ("scope::impl_trait::ImplType::impl-Drop::drop", fallible_allocations),
-  ("scope::level::AnyLevels::impl-Drop::drop", fallible_allocations),
-  ("scope::level::Further::impl-Clone::clone", no_more),
-  ("scope::level::Levels::impl-Drop::drop", fallible_allocations),
-  ("scope::lifetime::Arrow::impl-Drop::drop", fallible_allocations),
-  ("scope::lifetime::ArrowOf::impl-Clone::clone", no_more),
-  ("scope::lifetime::Elision::impl-Clone::clone", no_more),
-  ("scope::lifetime::FnModifiers::impl-Clone::clone", no_more),
-  ("scope::named_impl::ImplName::impl-Clone::clone", no_more),
-  ("scope::named_impl::NamedArgument::impl-Clone::clone", no_more),
-  ("scope::named_impl::Reading::impl-Clone::clone", no_more),
-  ("scope::named_impl::arguments::ByName::impl-Clone::clone", no_more),
-  ("scope::named_impl::arguments::Frame::impl-Drop::drop", fallible_allocations),
-  ("scope::named_impl::arguments::Started::impl-Drop::drop", fallible_allocations),
-  ("scope::named_impl::arguments::Task::impl-Clone::clone", no_more),
-  ("scope::path::Leading::impl-Clone::clone", no_more),
-  ("scope::path::Omitted::impl-Clone::clone", no_more),
-  ("scope::path::Omitted::impl-PartialEq::eq", no_more),
-  ("scope::path::Qualified::impl-Clone::clone", no_more),
-  ("scope::path::Rest::impl-Clone::clone", no_more),
-  ("scope::path::arguments::Applied::impl-Drop::drop", fallible_allocations),
-  ("scope::path::arguments::Owner::impl-Clone::clone", no_more),
-  ("scope::path::arguments::Terms::impl-Drop::drop", fallible_allocations),
-  ("scope::path::forms::Tailed::impl-Clone::clone", no_more),
-  ("scope::projection::Opened::impl-Drop::drop", fallible_allocations),
-  ("scope::returned::Promise::impl-Clone::clone", no_more),
-  ("scope::search::Task::impl-Clone::clone", no_more),
-  ("scope::search::Wanted::impl-Clone::clone", no_more),
-  ("scope::search::by_impl", fallible_allocations),
-  ("scope::search::by_impl::impl-Matching", allocations),
-  ("scope::search::by_impl::impl-Scope-a", allocations),
-  ("scope::ty::Inert::impl-Clone::clone", no_more),
-  ("scope::ty::Inert::impl-PartialEq::eq", no_more),
-  ("scope::ty::Referent::impl-Clone::clone", no_more),
-  ("scope::ty::Unsized::impl-Clone::clone", no_more),
-  ("scope::witness::Place::impl-Clone::clone", no_more),
-  ("scope::witness::Reduced::impl-Clone::clone", no_more),
-  ("scope::written::Frame::impl-Drop::drop", fallible_allocations),
-  ("scope::written::Task::impl-Clone::clone", no_more),
-  ("steps::derive::Unwritten::impl-Clone::clone", no_more),
-  ("steps::derive::impl-Definitions::add_inherited", unrestricted),
-  ("terms::Arguments::impl-Drop::drop", fallible_allocations),
-  ("terms::TraitBound::impl-Clone::clone", no_more),
-  ("terms::rebinding::Rebinding::impl-Clone::clone", no_more),
-  ("update::Contents::impl-Drop::drop", fallible_allocations),
-  ("update::Entry::impl-Clone::clone", no_more),
-  ("update::added::impl-Definitions::add_items", unrestricted),
-  ("update::file::impl-Definitions::update_file", unrestricted),
-]
+abbrev pub slot_count : Header → ℕ
+slot_count item = lifetime_count item + parameter_count item
+
+abbrev pub slots_at : Table → Ty → ℕ
+slots_at table ty = length (node_at table ty).lifetimes + length (node_at table ty).children
+
+-- Each is on a parameter, or on another of the item's types.
+abbrev pub HaveSubjects : Header → List (Ty × ℕ) → Type 0
+HaveSubjects item = All λ (it : Ty × ℕ). it.0.index < max (parameter_count item) (count item.table)
+
+abbrev pub lifetimes_needed : Lifetime → ℕ
+lifetimes_needed (Lifetime.Declared index) = index + 1
+lifetimes_needed _ = 0
+
+abbrev pub longer_needs : Outlives → ℕ
+longer_needs (Outlives.Lifetime longer _) = lifetimes_needed longer
+longer_needs _ = 0
+
+abbrev pub shorter_of : Outlives → Lifetime
+shorter_of (Outlives.Lifetime _ shorter) = shorter
+shorter_of (Outlives.«Type» _ shorter) = shorter
+
+abbrev pub AreInScope : (lifetimes : ℕ) → List Lifetime → Type 0
+AreInScope lifetimes = All λ it. lifetimes_needed it ≤ lifetimes
+
+abbrev pub IsAmongLifetimes : (lifetimes : ℕ) → Outlives → Type 0
+IsAmongLifetimes lifetimes it =
+    (longer_needs it ≤ lifetimes) × (lifetimes_needed (shorter_of it) ≤ lifetimes)
+
+abbrev pub IsWithin : (lifetimes types : ℕ) → Outlives → Type 0
+IsWithin lifetimes types it =
+    IsAmongLifetimes lifetimes it × (entries_needed (outliving it) ≤ types)
+
+abbrev pub AreWithin : (lifetimes types : ℕ) → List Outlives → Type 0
+AreWithin lifetimes types = All (IsWithin lifetimes types)
+
+abbrev pub AreBoundsOf : Header → List Outlives → Type 0
+AreBoundsOf item = AreWithin (lifetime_count item) (count item.table)
+
+abbrev pub AreOnParameters : Header → List (ℕ × ℕ) → Type 0
+AreOnParameters item = All λ (it : ℕ × ℕ). it.0 < parameter_count item
+
+abbrev pub HasItsSlots : Header → Definition → Type 0
+HasItsSlots item it =
+    (length it.variances ≡ slot_count item)
+    × (length it.drop_uses ≡ slot_count item)
+    × All (λ (rule : ℕ × List (ℕ × ℕ)). AreOnParameters item rule.1) it.markers
+
+-- What a use of the item reads.
+unfoldable pub IsWhole : Header → Type 0
+IsWhole item =
+    AreBoundsOf item item.generics.outlives
+    × ((it : Definition) → item.kind ≡ ItemKind.«Type» it → HasItsSlots item it)
+
+abbrev pub parameters_needed : Head → ℕ
+parameters_needed (Head.Parameter index) = index + 1
+parameters_needed _ = 0
+
+abbrev pub least_lifetimes : Head → ℕ
+least_lifetimes (Head.Reference _) = 1
+least_lifetimes _ = 0
+
+mod _ (items : Items) where
+  -- It says nothing of an item that isn't defined yet.
+  abbrev pub Takes : (id lifetimes parameters : ℕ) → Type 0
+  Takes id lifetimes parameters =
+      (named : Header)
+      → item_at items id ≡ Some named
+      → (lifetime_count named ≡ lifetimes) × (parameter_count named ≡ parameters) × IsWhole named
+
+  abbrev pub TakesParameters : (id parameters : ℕ) → Type 0
+  TakesParameters id parameters =
+      (named : Header)
+      → item_at items id ≡ Some named
+      → (parameter_count named ≡ parameters) × IsWhole named
+
+  abbrev pub HasSlot : (id slot : ℕ) → Type 0
+  HasSlot id slot =
+      (named : Header) → item_at items id ≡ Some named → (slot < slot_count named) × IsWhole named
+
+  abbrev pub IsApplied : Head → (lifetimes parameters : ℕ) → Type 0
+  IsApplied head lifetimes parameters =
+      (id : ℕ) → head ≡ Head.Named id → Takes id lifetimes parameters
+
+  abbrev pub HasArity : Header → Head → List Lifetime → List Ty → Type 0
+  HasArity item head lifetimes children =
+      AreInScope (lifetime_count item) lifetimes
+      × (parameters_needed head ≤ parameter_count item)
+      × (least_lifetimes head ≤ length lifetimes)
+      × (least_children head ≤ length children)
+      × IsApplied head (length lifetimes) (length children)
+
+  abbrev pub HasArityAt : Header → Ty → Type 0
+  HasArityAt item ty =
+      HasArity item (node_at item.table ty).head (node_at item.table ty).lifetimes
+        (node_at item.table ty).children
+
+  unfoldable pub HasEachArity : Header → Type 0
+  HasEachArity item = (ty : Ty) → Has item.table ty → HasArityAt item ty
+
+  abbrev pub HasArities : Header → Type 0
+  HasArities item = IsWhole item × (parameter_count item ≤ count item.table) × HasEachArity item
+
+  abbrev pub IsChecked : Header → Type 0
+  IsChecked item = Knows items item.table × HasArities item
+
+  abbrev pub IsFlawless : Header → Type 0
+  IsFlawless item = (sort_of item.kind ≡ Sort.Data) × IsChecked item

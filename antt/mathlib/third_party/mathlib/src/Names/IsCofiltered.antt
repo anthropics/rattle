@@ -1,56 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsCofiltered`.
+-- What the library has under `IsCoinducing`.
 
-pub from mathlib.CategoryTheory.Filtered.Basic use IsCofiltered
-pub from mathlib.CategoryTheory.Filtered.Basic.IsCofiltered use
-    Cone-Nonempty, bowtie, cospan, encodes, eq_condition, eq_condition_assoc, iff_Cone-Nonempty,
-    iff_of_Equivalence, inf-objs_exists, inf_exists, inf_to_commutes, mere, mk, nonempty,
-    of_Cone-Nonempty, of_Equivalence, of_HasFiniteLimits, of_IsFiltered-op, of_IsInitial,
-    of_IsLeftAdjoint, of_has_initial, of_left_adjoint, op_iff_IsFiltered, wide_cospan
-unfoldable pub from mathlib.CategoryTheory.Filtered.Basic.IsCofiltered use
-    cone, eq, eq_hom, inf, inf_to, min, min_to_left, min_to_right
-pub from mathlib.CategoryTheory.Filtered.Connected.IsCofiltered use is_connected
-pub from mathlib.CategoryTheory.Filtered.Final.IsCofiltered use
-    CostructuredArrow_of_IsCofiltered_of_exists, of_exists_of_IsCofiltered_of_fully_faithful, over
-pub from mathlib.CategoryTheory.Filtered.Flat.IsCofiltered use of_RepresentablyFlat
-pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered use
-    CofilteredClosureᴰ, Small-FullSubcategory-cofiltered_closure, cofiltered_closure-base,
-    cofiltered_closure-eq, cofiltered_closure-min, essentially_small_full_subcategory,
-    is_cofiltered_or_empty_full_subcategory
-unfoldable pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered use
-    SmallCofilteredIntermediate, cofiltered_closure
-pub from mathlib.CategoryTheory.Limits.Constructions.EventuallyConstant.IsCofiltered use
-    IsEventuallyConstant, IsEventuallyConstantᵖ, has_limit
-pub from mathlib.CategoryTheory.Limits.Filtered.IsCofiltered use iff_Nonempty-limit
-pub from mathlib.CategoryTheory.Limits.Final.IsCofiltered use of_Initial
-pub from mathlib.CategoryTheory.Limits.Shapes.Countable.IsCofiltered use
-    sequential_functor-map, sequential_functor_initial, sequential_functor_initial_aux
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Countable.IsCofiltered use
-    sequential_functor, sequential_functor_obj
+pub from mathlib.Topology.Connected.Clopen.IsCoinducing use
+    IsConnected-preimage_of_IsClosed, image-connected_component, preimage-connected_component
+pub from mathlib.Topology.Connected.LocallyConnected.IsCoinducing use locally_connected_space
+pub from mathlib.Topology.Connected.TotallyDisconnected.IsCoinducing use
+    connected_components_map, connected_components_map-Bijective
+pub from mathlib.Topology.Constructions.IsCoinducing use restrict_preimage_of_IsOpen
+pub from mathlib.Topology.Defs.Induced use IsCoinducing
+pub from mathlib.Topology.Defs.Induced.IsCoinducing use encodes, eq-coinduced, iff', intro, mere, mk
+pub from mathlib.Topology.Homeomorph.Lemmas.IsCoinducing use
+    connected_components_homeomorph-mk, connected_components_homeomorph_symm_mk_apply
+unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.IsCoinducing use
+    connected_components_homeomorph
+pub from mathlib.Topology.Maps.Basic.IsCoinducing use
+    IsClosed-preimage, IsOpen-preimage, IsOpenMap-of_Injective, comp, continuous, id, iff,
+    iff_IsClosed, of_IsClosed-preimage_iff_IsClosed, of_IsOpen-preimage_iff_IsOpen, of_comp,
+    of_comp_iff
 
-pub mod CofilteredClosureSmall where
-  pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered.CofilteredClosureSmall use
-      AbstractCofilteredClosure, InductiveStep
-  unfoldable pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered.CofilteredClosureSmall use
-      abstract_cofiltered_closure_realization, bundled_abstract_cofiltered_closure,
-      inductive_step_realization
+-- ── rulesets
+pub ruleset simps =
+    (mathlib.Topology.Homeomorph.Lemmas.IsCoinducing.connected_components_homeomorph-mk,
+      mathlib.Topology.Homeomorph.Lemmas.IsCoinducing.connected_components_homeomorph_symm_mk_apply)
 
-  pub mod AbstractCofilteredClosure where
-    pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered.CofilteredClosureSmall.AbstractCofilteredClosure use
-        coded
-
-  pub mod InductiveStep where
-    pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered.CofilteredClosureSmall.InductiveStep use
-        coded
-
-pub mod IsEventuallyConstant where
-  pub from mathlib.CategoryTheory.Limits.Constructions.EventuallyConstant.IsCofiltered.IsEventuallyConstant use
-      encodes, exists_IsEventuallyConstantTo, intro, mere, mk
-
-pub mod SmallCofilteredIntermediate where
-  pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered.SmallCofilteredIntermediate use
-      faithful_inclusion, full_inclusion, is_cofiltered_or_empty, of_nonempty, small_category
-  unfoldable pub from mathlib.CategoryTheory.Filtered.Small.IsCofiltered.SmallCofilteredIntermediate use
-      coded, factoring, factoring_comp_inclusion, inclusion, unwrap
+pub ruleset fun_prop =
+    (mathlib.Topology.Maps.Basic.IsCoinducing.comp, mathlib.Topology.Maps.Basic.IsCoinducing.id)

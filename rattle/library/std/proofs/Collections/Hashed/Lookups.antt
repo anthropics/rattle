@@ -1,128 +1,158 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of a `RawMap`'s methods that only call the table's.
-from RattleGenerated.Prelude use ThisTarget
-mod Lookups {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Traits.Hash use hashes_alike
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Hashed.Hashes use by_writing, same_hashes
-from Rattle.std.crate.proofs.Collections.Hashed.Places use moved_first, read, taken, written
-from Rattle.std.specs.Collections.Query use against
-from Rattle.std.specs.Collections.RawMap use entries
-from Rattle.std.specs.Lemmas.Distinct use inserts, moved
-from Rattle.std.specs.Lemmas.Hashed use by_option, no_key
-from Rattle.std.specs.Lemmas.Query use same_class
+-- What reading, writing or emptying the slot of a key does to the look-ups.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set_same
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Traits.Cmp use IsEquivalence
+from Rattle.std.specs.Collections.Hashed use
+    Assigns, Gives, Inserts, IsMap, IsSameMap, Lends, Map, Passes, Renews, Set, lookup, lookup_key
+from Rattle.std.specs.Collections.RawMap use
+    HasEntry, IsValid, Raw, Takes, Writes, entries, index_of
+from Rattle.std.specs.Lemmas.Distinct use IsClass, exchanges, overwrites, present, removes
+from Rattle.std.specs.Lemmas.Hashed use by_option
+from RattleOwnership.References use MutValue
+from native.List use get_elem?, set
+from std.Bool use Bool, true
 from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some
+from std.Path use ◌∙◌, ◌≡◌
 
-pub collections-hash_map-impl-RawMap-K-V-contains_key-returns :
-    needs.collections-hash_map-impl-RawMap-K-V-contains_key-returns-goal
-collections-hash_map-impl-RawMap-K-V-contains_key-returns g it valid =
-    let class =
-      same_class g.K-Borrow.borrowed g.Q-Eq.laws g.K-PartialEq.eq g.K-HashKey.keeps_eq
-        it.args.key in
-    elim (by_option it.find.result) [
-      | inl e ↦
-          grind only
-            (e, it.is_some.ensures.value, it.find.ensures.absent valid it.hash_with.ensures.value e)
-      | inr (slot, e) ↦
-          let at = it.find.ensures.found slot e in
-          grind only
-            (e, it.is_some.ensures.value, (read g.K-Eq.laws valid _ class slot at.0 at.1 at).0)
-    ]
+mod _ {K V : Type 0} where
+  abbrev pub IsAt : Raw K V → (test : K → Bool) (slot : ℕ) → Type 0
+  IsAt raw test slot = Passes (entries raw) test (index_of raw slot)
 
-pub collections-hash_map-impl-RawMap-K-V-get-returns :
-    needs.collections-hash_map-impl-RawMap-K-V-get-returns-goal
-collections-hash_map-impl-RawMap-K-V-get-returns g it valid =
-    let class =
-      same_class g.K-Borrow.borrowed g.Q-Eq.laws g.K-PartialEq.eq g.K-HashKey.keeps_eq
-        it.args.key in
-    sym
-      (read g.K-Eq.laws valid _ class it.in-Some.field-0 _ it.used.ensures.value
-        (it.find-slot.ensures.found _ it.in-Some.is)).0
+  pub passes : (raw : Raw K V) (test : K → Bool) (slot : ℕ) (entry : K × V)
+      → HasEntry raw slot entry
+      → IsAt raw test slot
+      → test entry.0 ≡ true
+  passes _ _ _ _ at (_, found, e) = cc only (at, found, e)
 
-pub collections-hash_map-methods-impl-RawMap-K-V-get_key_value-returns-in_err-find :
-    needs.collections-hash_map-methods-impl-RawMap-K-V-get_key_value-returns-in_err-find-goal
-collections-hash_map-methods-impl-RawMap-K-V-get_key_value-returns-in_err-find g it valid =
-    let absent = it.find.ensures.absent valid it.hash_with.ensures.value it.in_err-find.is in
-    (sym (
-        no_key (against g.Q-PartialEq.eq g.K-Borrow.borrowed it.args.key) (entries it.args.self.now)
-          absent),
-      sym absent)
+  pub still_at : {slot : ℕ} {key : K} {before after : V} {old new : Raw K V} (test : K → Bool)
+      → Writes slot (key, before) (key, after) old new
+      → IsAt old test slot
+      → IsAt new test slot
+  still_at {slot} {key} {before} {after} {old} test it at = ((key, after),
+      (λ i. get_elem? (it.sets i) (it.stays i))
+        ∙ at_set_same (entries old) (index_of old slot) _ (at_bound (entries old) _ it.was_at),
+      passes old test slot (key, before) it.was_at at)
 
-pub collections-hash_map-methods-impl-RawMap-K-V-get_key_value-returns :
-    needs.collections-hash_map-methods-impl-RawMap-K-V-get_key_value-returns-goal
-collections-hash_map-methods-impl-RawMap-K-V-get_key_value-returns g it valid =
-    let class =
-      same_class g.K-Borrow.borrowed g.Q-Eq.laws g.K-PartialEq.eq g.K-HashKey.keeps_eq
-        it.args.key in
-    let (value, key) =
-      read g.K-Eq.laws valid _ class it.in_ok-find.field-0 _ it.used-key.ensures.value
-        (it.find.ensures.found _ it.in_ok-find.is) in
-    (sym key, sym value)
+mod _ {K V : Type 0} {eq : K → K → Bool} {hash : K → ℕ → Type 0} where
+  mod _ (laws : IsEquivalence eq) {old : Raw K V} (valid : IsValid eq hash old) (test : K → Bool)
+      (class : IsClass eq test) where
+    pub read : (slot : ℕ) (entry : K × V)
+        → HasEntry old slot entry
+        → IsAt old test slot
+        → (lookup (entries old) test ≡ some entry.1)
+          × (lookup_key (entries old) test ≡ some entry.0)
+    read slot entry has at =
+        present laws _ entry valid.is_map class has (passes old test slot entry has at)
 
-pub collections-hash_map-impl-RawMap-K-V-get_mut-returns-else-find-clause-keys :
-    needs.collections-hash_map-impl-RawMap-K-V-get_mut-returns-else-find-clause-keys-goal
-collections-hash_map-impl-RawMap-K-V-get_mut-returns-else-find-clause-keys _ it =
-    rw it.end-self (record { keys = refl; hashes = same_hashes _ })
+    pub written : {slot : ℕ} {key : K} {before after : V} {new : Raw K V}
+        → Writes slot (key, before) (key, after) old new
+        → IsAt old test slot
+        → Lends eq hash test
+            (entries old)
+            (entries new)
+            (some (record { old = before; new = after }))
+    written {slot} {key} {before} {after} it at =
+        overwrites laws _ key before after valid.is_map class (passes old test slot _ it.was_at at)
+          it.was_at it.sets
 
-pub collections-hash_map-impl-RawMap-K-V-get_mut-returns-clause-lends :
-    needs.collections-hash_map-impl-RawMap-K-V-get_mut-returns-clause-lends-goal
-collections-hash_map-impl-RawMap-K-V-get_mut-returns-clause-lends g it valid =
-    let class =
-      same_class g.K-Borrow.borrowed g.Q-Eq.laws g.K-PartialEq.eq g.K-HashKey.keeps_eq
-        it.args.key in
-    rw (← it.end-value-field-1) (
-      written g.K-Eq.laws valid _ class it.at_mut.ensures.writes
-        (it.find-slot.ensures.found _ it.in-Some.is))
+    pub taken : {slot : ℕ} {entry : K × V} {new : Raw K V}
+        → Takes slot entry old new
+        → IsAt old test slot
+        → (lookup_key (entries old) test ≡ some entry.0)
+          × (lookup (entries old) test ≡ some entry.1)
+          × Assigns eq hash test none (entries old) (entries new)
+    taken {slot} {entry} it at =
+        removes laws entry valid.is_map class (passes old test slot _ it.was_at at) it.moves
 
-pub collections-hash_map-impl-RawMap-K-V-get_mut-returns-clause-keys :
-    needs.collections-hash_map-impl-RawMap-K-V-get_mut-returns-clause-keys-goal
-collections-hash_map-impl-RawMap-K-V-get_mut-returns-clause-keys _ it =
-    by_writing it.at_mut.ensures.writes
+  pub to_gives : (key : K) (old new : Map K V) (value : MutValue V)
+      → Lends eq hash (eq key) old new (some value)
+      → Gives eq hash key (λ _. ⊥) old new value
+  to_gives _ _ _ _ (had, assigns) = record {
+    if_present = λ _ e. cc only (had, e);
+    if_absent = λ e. cc only (had, e);
+    assigns = assigns;
+    stores = λ e. absurd (cc only (had, e));
+  }
 
-pub collections-hash_map-impl-RawMap-K-V-remove-returns-else-find-clause-hashes :
-    needs.collections-hash_map-impl-RawMap-K-V-remove-returns-else-find-clause-hashes-goal
-collections-hash_map-impl-RawMap-K-V-remove-returns-else-find-clause-hashes _ it =
-    rw it.end-self (same_hashes _)
+  pub from_gives : {key : K} {old new : Map K V} {value : MutValue V}
+      → Gives eq hash key (λ _. ⊥) old new value
+      → Lends eq hash (eq key) old new (some value)
+  from_gives {key} {old} it =
+      (elim (by_option (lookup old (eq key))) [
+        | inl e ↦ absurd (it.if_absent e)
+        | inr (had, e) ↦ cc only (e, it.if_present had e)
+      ],
+        it.assigns)
 
-pub collections-hash_map-impl-RawMap-K-V-remove-returns-clause-removes :
-    needs.collections-hash_map-impl-RawMap-K-V-remove-returns-clause-removes-goal
-collections-hash_map-impl-RawMap-K-V-remove-returns-clause-removes g it valid =
-    let class =
-      same_class g.K-Borrow.borrowed g.Q-Eq.laws g.K-PartialEq.eq g.K-HashKey.keeps_eq
-        it.args.key in
-    let (_, had, assigns) =
-      taken g.K-Eq.laws valid _ class it.take.ensures.takes
-        (it.find-slot.ensures.found _ it.in-Some.is) in
-    (sym had, assigns)
+  pub moved_first : {old now new : Map K V} (entry : K × V)
+      → IsSameMap eq hash old now
+      → Inserts eq hash entry now new
+      → Inserts eq hash entry old new
+  moved_first entry same (added, stores) =
+      (record {
+        was_map = same.was_map;
+        is_map = added.is_map;
+        count = grind only (added.count, same.count, same.lookups entry.0);
+        lookups = λ key. grind only (added.lookups key, same.lookups key);
+        keys = λ key both. added.keys key (grind only (both, same.lookups key)) ∙ same.keys key;
+      },
+        λ e. stores (same.lookups entry.0 ∙ e))
 
-pub collections-hash_map-impl-RawMap-K-V-3-insert-returns-else-find-clause-inserts :
-    needs.collections-hash_map-impl-RawMap-K-V-3-insert-returns-else-find-clause-inserts-goal
-collections-hash_map-impl-RawMap-K-V-3-insert-returns-else-find-clause-inserts g it valid =
-    let entry : g.K.Value × g.V.Value = (it.args.key, it.args.value) in
-    let is_new =
-      it.find-slot.ensures.absent valid
-        (hashes_alike _ _ (λ _. refl) it.hash_with-hash.ensures.value) it.in-None.is in
-    let same = moved g.K-Eq.laws valid.is_map it.make_room.ensures.keeps.moves in
-    let (assigns, stores) = moved_first entry same (
-      inserts g.K-Eq.laws entry same.is_map (same.lookups entry.0 ∙ is_new)
-        it.put.ensures.puts.moves) in
-    (sym is_new, assigns, stores)
+  pub then_lent :
+      IsEquivalence eq
+      → (key : K) (start : V) (old now new : Map K V) (value : MutValue V)
+      → lookup old (eq key) ≡ none
+      → Inserts eq hash (key, start) old now
+      → Lends eq hash (eq key) now new (some value)
+      → Gives eq hash key (λ it. it ≡ start) old new value
+  then_lent laws key _ _ _ _ _ is_new (added, stores) (had, lent) = record {
+    if_present = λ _ e. absurd (cc only (e, is_new));
+    if_absent = λ _. grind only (had, added.lookups key, laws.refl key);
+    assigns = record {
+      was_map = added.was_map;
+      is_map = lent.is_map;
+      count = grind only (added.count, lent.count, had);
+      lookups = λ other. grind only (added.lookups other, lent.lookups other);
+      keys = λ other both.
+          lent.keys other (grind only (added.lookups other, lent.lookups other))
+          ∙ added.keys other (grind only (both, added.lookups other, lent.lookups other));
+    };
+    stores = λ e other same.
+        lent.keys other (grind only (added.lookups other, lent.lookups other))
+        ∙ stores e other same;
+  }
 
-pub collections-hash_map-impl-RawMap-K-V-3-insert-returns-clause-inserts :
-    needs.collections-hash_map-impl-RawMap-K-V-3-insert-returns-clause-inserts-goal
-collections-hash_map-impl-RawMap-K-V-3-insert-returns-clause-inserts g it valid =
-    let (had, assigns) =
-      written g.K-Eq.laws valid _ (g.K-Eq.laws.congr it.args.key) it.at_mut.ensures.writes
-        (it.find-slot.ensures.found _ it.in-Some.is) in
-    let last : (it.at_mut.result.1).new ≡ it.args.value =
-      grind only (it.replace.ensures, it.end-value) in
-    (grind only (had, it.replace.ensures), rw (← last) assigns, λ e. absurd (grind only (had, e)))
+mod _ {K : Type 0} {eq : K → K → Bool} {hash : K → ℕ → Type 0} (laws : IsEquivalence eq) (key : K)
+    (old new : Set K) where
+  pub renews_absent :
+      lookup old (eq key) ≡ none → Inserts eq hash (key, tt) old new → Renews eq hash key old new
+  renews_absent is_new (added, stores) = record {
+    was_set = added.was_map;
+    is_set = added.is_map;
+    count = added.count;
+    members = λ other. grind only (added.lookups other, laws.symm key other);
+    keys = λ other.
+        grind only
+          (added.lookups other, added.keys other, stores is_new other, laws.symm key other);
+  }
 
-pub collections-hash_map-by_position-impl-RawMap-K-V-replace_by-returns :
-    needs.collections-hash_map-by_position-impl-RawMap-K-V-replace_by-returns-goal
-collections-hash_map-by_position-impl-RawMap-K-V-replace_by-returns _ it =
-    (it.put.result,
-      (it.hash_of-hash.result, it.borrow-reserve_by.new, grind_qf, grind_qf, grind_qf, grind_qf))
+  pub renews_present : (index : ℕ) (own : K × Unit {0})
+      → IsMap eq hash old
+      → HasAt old index own
+      → new ≡ set old index (key, tt)
+      → eq key own.0 ≡ true
+      → Renews eq hash key old new
+  renews_present index own valid found sets equal =
+      let (is_map, size, each) = exchanges laws index own (key, tt) valid found sets equal in
+      record {
+        was_set = valid;
+        is_set = is_map;
+        count = grind only (size, (present laws index own valid (laws.congr key) found equal).0);
+        members = λ other. grind only (each other).0;
+        keys = λ other. (each other).1;
+      }

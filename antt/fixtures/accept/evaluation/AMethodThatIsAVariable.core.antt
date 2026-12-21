@@ -1,17 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A method that is a variable takes the fields, the hypothesis and the further arguments.
+-- A partial call keeps its first argument when it is given closed further ones.
 
-data N : Type 0 where
-  zero : N
-  suc : N → N
+data B : Type 0 where
+  tt : B
+  ff : B
 
-add : N → N → N
-add = λ a b. elim N {0} (λ _. N) b (λ _ r. suc r) a
+d : B → B → B → B → B
+d = λ a b. elim B {0} (λ _. B → B → B) (λ q r. q) (λ q r. ff) a
 
-w : (N → N) → (N → (N → N) → N → N) → N → N → N
-w = λ z s n a. elim N {0} (λ _. N → N) z s n a
+h : B → (B → B → B → B) → B → B
+h = λ b g. elim B {0} (λ _. B → B) (g tt tt) (λ q. q) b
 
-t : (P : N → Type 0) → P (w (λ a. a) (λ m r a. r (add a m)) (suc (suc (suc (suc zero)))) (suc (suc (suc (suc (suc zero)))))) → P ((suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))
+w : B → B
+w = λ x. h tt (d x) tt
+
+t : (P : (B) → Type 0) → P (w ff) → P (ff)
 t = λ P p. p

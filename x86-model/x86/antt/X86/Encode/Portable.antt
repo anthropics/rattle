@@ -1,81 +1,143 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Bytes that decode alike on every processor with at least the features of a given one.
+-- Mirrors the Lean file of the same name.
+-- Writing prefixes and the opcode.
+use X86.Base.Bits
 use X86.Base.Bits.{Byte}
-use X86.Config.Config.{CpuModel-avx10Version, CpuModel-has}
-use X86.Config.Config.Vendor.{amd, intel}
-use X86.Config.Feature.{Feature, eqFeature}
-use X86.Config.Vmx.{VmxSupport-absent}
-use X86.Decode.Head.{Dialect}
-use X86.Encode.Encoder.{best, everyWidth, forms}
-use X86.Encode.Form
-use X86.Encode.Form.{Form}
-use X86.Encode.Operands.{Need}
-use X86.Init.{Bool, List, Nat, Option, [], eqBits, eqList, false, true, ◌#◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Config.Config.{CpuModel-has}
+use X86.Config.Feature
+use X86.Decode.Head
+use X86.Decode.Head.{Dialect, Dialect-apx, Dialect-is64Bit, Head, MandatoryPrefix}
+use X86.Decode.Head.MandatoryPrefix.{np, p66, pF2, pF3}
+use X86.Init.{
+  Bool, List, Nat, [], addNat, divNat, eqBits, eqNat, eqOption, modNat, mulNat, none, some, subNat,
+  !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌||◌, ◌∷◌,
+}
 use X86.State.Mode
-use X86.State.Mode.{Mode}
+use X86.State.Regs.{Seg, eqSeg}
+use X86.State.Regs.Seg.{cs, ds, es, fs, gs, ss}
 use X86.Std.List
 use X86.Std.Option
-use X86.Syntax.Instr.{Instr}
+use X86.Syntax.Operand.{Rep, eqRep}
+use X86.Syntax.Operand.Encoding.{evex, legacy, vex}
 
--- `d` can do all that `base` can, with the same code size. Vendor and segments may differ.
-pub record Dialect-Extends (d base : Dialect) : Type 0 where
-  pub codeSize : Mode.codeSize d.mode ≡ Mode.codeSize base.mode
-  pub vex : Mode.hasVex base.mode ≡ true → Mode.hasVex d.mode ≡ true
-  pub features : (f : Feature) → CpuModel-has base.cpu f ≡ true → CpuModel-has d.cpu f ≡ true
-  pub avx10 : CpuModel-avx10Version base.cpu ≤ CpuModel-avx10Version d.cpu
-  pub apx : base.apxEnabled ≡ true → d.apxEnabled ≡ true
+unfoldable pub byte : (n : Nat) → Byte
+byte n = Bits.ofNat 8 n
 
--- A processor with just these features.
-unfoldable pub baseline : (m : Mode) (features : List Feature) → Dialect
-baseline m features = record {
-  cpu = record {
-    vendor = intel;
-    cpuid = λ _ _. record { eax = 0 # 32; ebx = 0 # 32; ecx = 0 # 32; edx = 0 # 32 };
-    result = λ _ n _. 0 # n;
-    lacksMsr = λ _. true;
-    features = List.contains features;
-    vmx = VmxSupport-absent;
-  };
-  mode = m;
-  apxEnabled = false;
-  allSegments = false;
-}
+unfoldable pub flag : (b : Bool) → Nat
+flag b = if b then 1 else 0
 
--- The need still holds on a processor with more features. One that asks for a condition to fail
--- may not.
-unfoldable pub Need-lasts : Need → Bool
-Need-lasts (Need.fails _) = false
-Need-lasts _ = true
+unfoldable pub bit3 : (n : Nat) → Nat
+bit3 n = n / 8 % 2
 
--- The forms whose needs still hold on a processor with more features.
-unfoldable pub lastingForms : (i : Instr) → List Form
-lastingForms i = List.filter (λ x. List.all x.operands.needs Need-lasts) (forms i)
+unfoldable pub bit4 : (n : Nat) → Nat
+bit4 n = n / 16 % 2
 
--- The dialect with each vendor and each treatment of segments.
-unfoldable pub variations : (base : Dialect) → List Dialect
-variations base =
-    List.flatMap
-      (λ v.
-        List.map (λ allSegments. record base { cpu.vendor = v; allSegments = allSegments })
-          [ false, true ])
-      [ intel, amd ]
+unfoldable pub byteIf : (b : Bool) (c : Byte) → List Byte
+byteIf b c = if b then [ c ] else []
 
--- The form's bytes, if every variation decodes them to the instruction: it allows the form, or
--- another lasting form with the same bytes.
-unfoldable pub portableBytes :
-    (base : Dialect) (i : Instr) (least : Nat) (f : Form) → Option (List Byte)
-portableBytes base i least f =
-    Option.filter
-      (λ bytes. List.all (variations base) λ d.
-        Form.valid d f
-        || List.contains (List.filterMap (Form.bytes least d) (lastingForms i)) bytes)
-      (Form.bytes least base f)
+unfoldable pub segPrefix : Seg → Byte
+segPrefix es = 0x26 # 8
+segPrefix cs = 0x2E # 8
+segPrefix ss = 0x36 # 8
+segPrefix ds = 0x3E # 8
+segPrefix fs = 0x64 # 8
+segPrefix gs = 0x65 # 8
 
--- The encodings that decode to the instruction on either vendor and with more features.
-unfoldable pub portableEncodings : (base : Dialect) (i : Instr) → List (List Byte)
-portableEncodings base i = everyWidth (portableBytes base i) (lastingForms i)
+unfoldable pub ppBits : MandatoryPrefix → Nat
+ppBits np = 0
+ppBits p66 = 1
+ppBits pF3 = 2
+ppBits pF2 = 3
 
--- One of the portable encodings, chosen as by `encode`.
-unfoldable pub encodePortably : (base : Dialect) (i : Instr) → Option (List Byte)
-encodePortably base i = best (portableBytes base i 0) (lastingForms i)
+unfoldable pub addressPrefixes : (h : Head) → List Byte
+addressPrefixes h =
+    (if h.prefix3E then [ 0x3E # 8 ] else List.ofOption (Option.map segPrefix h.seg))
+    ++ byteIf h.prefix67 (0x67 # 8)
+
+unfoldable pub legacyPrefixes : (h : Head) → List Byte
+legacyPrefixes h =
+    byteIf h.lock (0xF0 # 8)
+    ++ byteIf h.prefix66 (0x66 # 8)
+    ++ byteIf (h.rep == Rep.rep) (0xF3 # 8)
+    ++ byteIf (h.rep == Rep.repne) (0xF2 # 8)
+
+unfoldable pub wrxb : (h : Head) → Nat
+wrxb h = 8 * flag h.w + 4 * bit3 h.r + 2 * bit3 h.x + bit3 h.b
+
+unfoldable pub legacyEscape : (h : Head) → List Byte
+legacyEscape h =
+    if h.rex2
+    then [ 0xD5 # 8, byte (128 * h.map + 64 * bit4 h.r + 32 * bit4 h.x4 + 16 * bit4 h.b + wrxb h) ]
+    else byteIf h.rex (byte (0x40 + wrxb h))
+      ++ List.getD [ [], [ 0x0F # 8 ], [ 0x0F # 8, 0x38 # 8 ] ] h.map [ 0x0F # 8, 0x3A # 8 ]
+
+-- The inverted R, X and B that start three-byte VEX and EVEX.
+unfoldable pub notRxb : (h : Head) → Nat
+notRxb h = 128 * (1 - bit3 h.r) + 64 * (1 - bit3 h.x) + 32 * (1 - bit3 h.b)
+
+-- The byte with vvvv. VEX and EVEX differ in bits 7 and 2.
+unfoldable pub vvvvByte : (h : Head) (top middle : Nat) → Byte
+vvvvByte h top middle = byte (128 * top + 8 * (15 - h.vvvv) + 4 * middle + ppBits h.pp)
+
+unfoldable pub vexEscape : (h : Head) → List Byte
+vexEscape h =
+    if h.map == 1 && ! h.w && h.x == 0 && h.b == 0
+    then [ 0xC5 # 8, vvvvByte h (1 - bit3 h.r) (Bits.toNat h.ll) ]
+    else [ 0xC4 # 8, byte (notRxb h + h.map), vvvvByte h (flag h.w) (Bits.toNat h.ll) ]
+
+unfoldable pub evexEscape : (h : Head) → List Byte
+evexEscape h = [ 0x62 # 8, byte (notRxb h + 16 * (1 - bit4 h.r) + 8 * bit4 h.b + h.map),
+    vvvvByte h (flag h.w) (1 - bit4 h.x4),
+    byte (
+      128 * flag h.z
+      + 32 * Bits.toNat h.ll
+      + 16 * flag (h.evexB || h.nd)
+      + 8 * (1 - bit4 h.v4)
+      + Bits.toNat h.aaa) ]
+
+unfoldable pub escape : (h : Head) → List Byte
+escape h = elim h.encoding [
+  | legacy ↦ legacyPrefixes h ++ legacyEscape h
+  | vex ↦ vexEscape h
+  | evex ↦ evexEscape h
+]
+
+unfoldable pub headBytes : (h : Head) → List Byte
+headBytes h = addressPrefixes h ++ escape h ++ [ h.opcode ]
+
+unfoldable pub noEvexFields : (h : Head) → Bool
+noEvexFields h = h.v4 == 0 && h.aaa == 0 # 3 && ! h.z && ! h.evexB && ! h.nd
+
+unfoldable pub escapeValid : (d : Dialect) (h : Head) → Bool
+escapeValid d h = elim h.encoding [
+  | legacy ↦
+      noEvexFields h
+      && h.vvvv == 0
+      && h.ll == 0 # 2
+      && (! h.rex || Dialect-is64Bit d)
+      && (! h.rex2 || (Dialect-apx d && h.map <ᵇ 2 && Head.allowsRex2 h))
+  | vex ↦
+      noEvexFields h
+      && Mode.hasVex d.mode
+      && ! h.lock
+      && Bits.toNat h.ll <ᵇ 2
+      && h.r <ᵇ 16
+      && h.b <ᵇ 16
+      && h.x4 == 0
+  | evex ↦
+      Mode.hasVex d.mode
+      && ! h.lock
+      && ! (if h.map == 4 then h.evexB else h.nd)
+      && (Dialect-apx d
+          || (CpuModel-has d.cpu Feature.avx512f && h.map != 4 && h.b <ᵇ 16 && h.x4 == 0))
+]
+
+-- The dialect has every prefix that the head needs.
+unfoldable pub headValid : (d : Dialect) (h : Head) → Bool
+headValid d h =
+    escapeValid d h
+    && (if Dialect-is64Bit d
+        then d.allSegments || h.seg == none || h.seg == some fs || h.seg == some gs
+        else h.r + h.x + h.b + h.v4 == 0 && h.vvvv <ᵇ 8)

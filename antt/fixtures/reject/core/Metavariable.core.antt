@@ -1,12 +1,15 @@
--- expect: reject [MetaInKernel] unfinished
+-- expect: reject [UnboundName] c
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A residual metavariable (docs/kernel/interface.md: the term type reserves
--- a Meta head that the input grammar and check reject). `?` is the text format's hole; it
--- reaches the kernel as a Meta and is refused, even in a position whose type is known.
+-- Block comments nest (accept/core/BlockCommentsNest.core.antt), so `b` below is comment text and
+-- `c` mentions a name that was never declared. A reader that ends a comment at the first `-}`
+-- takes `b` for a declaration and accepts the file.
 
-Nat : Type 1
-Nat = (N : Type 0) → (N → N) → N → N
-
-unfinished : Nat → Nat
-unfinished = λ n. ?
+a : Type 1
+a = Type 0
+{- {- -}
+b : Type 1
+b = Type 0
+-- -}
+c : Type 1
+c = b

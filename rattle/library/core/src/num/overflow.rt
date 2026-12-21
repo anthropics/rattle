@@ -1,34 +1,27 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Why an integer doesn't fit another type.
+//! The built-in types, by paths that no local name hides.
 
-use crate::num::{IntErrorKind, TryFromIntError};
-
-/// The integer types. Nothing outside `core` can name it.
-pub trait Overflow {
-    ghost overflow_gives: { Self → types.num-TryFromIntError → Type 0 };
-
-    /// The error if the value doesn't fit.
-    fn overflow(value: Self) -> TryFromIntError
-        ensures { overflow_gives value result };
+mod named {
+    pub type Bool = bool;
+    pub type Char = char;
+    pub type F32 = f32;
+    pub type F64 = f64;
+    pub type I8 = i8;
+    pub type I16 = i16;
+    pub type I32 = i32;
+    pub type I64 = i64;
+    pub type I128 = i128;
+    pub type Isize = isize;
+    pub type U8 = u8;
+    pub type U16 = u16;
+    pub type U32 = u32;
+    pub type U64 = u64;
+    pub type U128 = u128;
+    pub type Usize = usize;
 }
 
-macro_rules! overflow {
-    ($Gives:path: $($T:ident)*, |$value:ident| $kind:expr) => {$(
-        impl Overflow for $T {
-            ghost overflow_gives = { $Gives };
-
-            #[inline]
-            fn overflow($value: $T) -> TryFromIntError {
-                TryFromIntError($kind)
-            }
-        }
-    )*};
-}
-
-overflow!(specs::Numbers::Overflow::OfUnsigned: u8 u16 u32 u64 u128 usize, |value| IntErrorKind::PosOverflow);
-overflow!(
-    specs::Numbers::Overflow::OfSigned: i8 i16 i32 i64 i128 isize,
-    |value| if value < 0 { IntErrorKind::NegOverflow } else { IntErrorKind::PosOverflow }
-);
+pub use named::{Bool as bool, Char as char, F32 as f32, F64 as f64};
+pub use named::{I8 as i8, I16 as i16, I32 as i32, I64 as i64, I128 as i128, Isize as isize};
+pub use named::{U8 as u8, U16 as u16, U32 as u32, U64 as u64, U128 as u128, Usize as usize};

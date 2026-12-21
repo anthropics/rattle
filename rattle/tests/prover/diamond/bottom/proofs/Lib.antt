@@ -1,16 +1,39 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+#![total]
 
-use Rattle.bottom.crate.needs as needs
+#[derive(Clone, Copy)]
+pub struct Inner {
+    pub value: u8,
+}
 
-pub wrap {𝓁} : needs.wrap-needs {𝓁}
-wrap = record { returns = λ known. grind_qf }
+#[derive(Clone, Copy)]
+pub struct Outer {
+    pub inner: Inner,
+}
 
-pub unwrap {𝓁} : needs.unwrap-needs {𝓁}
-unwrap = record { returns = λ known. grind_qf }
+pub fn wrap(value: u8) -> Outer
+    ensures { result.inner.value ≡ value }
+{
+    Outer { inner: Inner { value } }
+}
 
-pub same {𝓁} : needs.same-needs {𝓁}
-same = record { returns = λ known. grind_qf }
+pub fn unwrap(outer: Outer) -> u8
+    ensures { result ≡ outer.inner.value }
+{
+    outer.inner.value
+}
+
+pub fn same(value: u8) -> u8
+    ensures { result ≡ value }
+{
+    value
+}
+
+pub trait Marked {
+    fn mark(&self) {}
+}
+
+/// Its `mark` has a contract, but is in no interface.
+impl Marked for Outer {}

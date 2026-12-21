@@ -1,337 +1,484 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A listing's bytes at a known address, and a test that they are its instructions.
+-- The runtime's routines, numbered by the slot that each is loaded in.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use HasFragment, HasLabels, Placement, RefersTo, from_near
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Assembler use
+    Fragment, HasFragment, Is, Nothing, Placement, WithLabel, ◌▹◌
 from Rattle.assembler.specs.Encoding use
-    InRange, IsI32, SourceInRange, encode, relative, relative_opcode
-from Rattle.assembler.specs.Lemmas.Appends use displace-distance, split_text
-from Rattle.assembler.specs.Loaded use HasText, Linked, displace
-from Rattle.assembler.types use LeaWide, Rorx
+    based, bits, constant, direct, encode, equal_wide, float as assembler-specs-Encoding-float,
+    head, immediate, indirect, load, locked, memory, move_wide, opcode_bytes, relative_opcode,
+    rex_prefix, shift_by, sign_extension, sized, zero_extension
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use byte_count
+from Rattle.o3_witness.specs.Lemmas.Linking.Listing use are_fine, total_size
 from Rattle.o3_witness.specs.Witness use sample_limits
-from Rattle.object.specs.Code use distance, little_endian
-from Rattle.object.specs.Lemmas.Relocate use length-little_endian
-from Rattle.object.types use Overflow, Runtime, Settings, Table, symbol-Symbol as Symbol
-from Rattle.table_listings.types use
-    Bind, Emit, Fail, FindOverflow, FindSettings, Goto, Limit, Line, LoadLimit, Refer
-from Rattle.tables.specs.Listings use AreListed, IsListed, limit_value
+from Rattle.object.specs.Code use little_endian
+from Rattle.table_listings.types use Bind, Emit, Goto, Line
+from Rattle.tables.specs.Listings use AreListed, IsListed, listed
+from Rattle.tables.specs.Stubs use read_variant_lines, write_tag_lines
 from Rattle.x64_refinement.specs.Instructions use
-    Alu, EqualWide, Imm, Imul, Instruction, Jump, Lea, Load, LoadAddress, LoadWide, Locked, Mem,
-    Mov, MovAbs, Reg, Relative, RelativeOp, ShiftImm, Source, Store, StoreWide
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Options use all, any
-from native.Bool use eqb, ltb
-from native.Decide use ℕ_discrete
-from native.List use get_or, length, length-append
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+    Above, AboveOrEqual, Below, BelowOrEqual, Bits16, Bits32, Bits64, Bits8, Condition, Equal,
+    FloatOp, Instruction, Jump, JumpIf, NotEqual, Register, Source, Width
+from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen
+from Rattle.x64_refinement.specs.Internal.Memory.Routines use
+    Align, AlignLong, AllBytes, BothEnds, CompareRoutine, CopyRoutine, DifferingBytes, FewBytes,
+    FillRoutine, MovesOn, OnceEqual, OrderWords, PassBlock, PassEqual, PassFour, PassMany, Piece,
+    RemainderRoutine, Spread, Step, Steps, UnlessEqual, UnlessSame, UntilAligned, Way, WhileEqual,
+    WhileFits, WidePieces, down, fill, narrow, piece_bytes, up, wide
+from Rattle.x64_refinement.specs.Internal.Number.Float use ApplyFloat, FloatRemainder
+from RattleIeee.Float use Format, binary32, binary64
+from RattleLanguage.Options use all
+from RattleTableAssembly.Assembly use Code
+from RattleTableAssembly.Compile use power_of_two
+from RattleTableAssembly.Listings use listings, number_of
+from native.Bool use eqb, leb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
 
--- ## Bytes
+-- ## Lines that are a fragment
 
-abbrev pub AreBytes : List ℕ → Type 0
-AreBytes bytes = (i : ℕ) → get_or bytes i 0 < 256
+abbrev Listed : List Line → Fragment
+Listed = AreListed sample_limits λ name. name
 
-pub tested_bytes : (bytes : List ℕ) → all (λ n. ltb n 256) bytes ≡ true → AreBytes bytes
-tested_bytes [] _ _ = omega only
-tested_bytes (_ ∷ _) passes zero = grind_qf only passes
-tested_bytes (_ ∷ rest) passes (suc i) = tested_bytes rest (grind_qf only passes) i
+record Listing (fragment : Fragment) : Type 0 where
+  before : (rest : List Line) → List Line
+  meets : (rest : List Line) (at : Placement) (from to : ℕ)
+      → Listed (before rest) at from to
+      → (fragment ▹ Listed rest) at from to
 
-pub joined_bytes : (first rest : List ℕ) → AreBytes first → AreBytes rest → AreBytes (first ++ rest)
-joined_bytes [] _ _ later i = later i
-joined_bytes (_ ∷ _) _ early _ zero = early 0
-joined_bytes (_ ∷ first) rest early later (suc i) =
-    joined_bytes first rest (λ j. early (suc j)) later i
+abbrev one : (line : Line) → Listing (IsListed sample_limits (λ name. name) line)
+one line = record { before = λ rest. line ∷ rest; meets = λ _ _ _ _ it. it }
 
-pub little_endian_bytes : (count n : ℕ) → AreBytes (little_endian count n)
-unfolding little_endian
-little_endian_bytes zero _ _ = omega only
-little_endian_bytes (suc _) _ zero = omega only
-little_endian_bytes (suc count) n (suc i) = little_endian_bytes count (n / 256) i
+abbrev emit : {i : Instruction} → Listing (Is i)
+emit {i} = one (Emit i)
 
--- ## The test
+abbrev nothing : Listing Nothing
+nothing = record {
+  before = λ rest. rest;
+  meets = λ _ _ from _ it. record { middle = from; first = refl; rest = it };
+}
 
-abbrev is_i32 : ℤ → Bool
-is_i32 (pos n) = ltb n (2 ^ 31)
-is_i32 (negsuc n) = ltb n (2 ^ 31)
-
-abbrev is_source : Source → Bool
-is_source (Reg _) = true
-is_source (Mem a) = is_i32 a.offset
-is_source (Imm n) = is_i32 n
-
-abbrev is_in_range : Instruction → Bool
-is_in_range (Mov _ from) = is_source from
-is_in_range (MovAbs _ n) = ltb n (2 ^ 64)
-is_in_range (Lea _ a) = is_i32 a.offset
-is_in_range (Load _ _ a) = is_i32 a.offset
-is_in_range (Store _ a _) = is_i32 a.offset
-is_in_range (LoadWide a) = is_i32 a.offset
-is_in_range (StoreWide a) = is_i32 a.offset
-is_in_range (EqualWide a) = is_i32 a.offset
-is_in_range (Alu _ _ from) = is_source from
-is_in_range (Imul _ from) = is_source from
-is_in_range (ShiftImm _ _ count) = ltb count 256
-is_in_range (Locked _ _ a _) = is_i32 a.offset
-is_in_range (Relative _ n) = ltb n (2 ^ 32)
-is_in_range (LeaWide _ n) = ltb n (2 ^ 32)
-is_in_range (Rorx _ count) = ltb count 256
-is_in_range _ = true
-
-i32_fits : (n : ℤ) → is_i32 n ≡ true → IsI32 n
-i32_fits (pos _) passes = record { fits = grind_qf only passes }
-i32_fits (negsuc _) passes = record { fits = grind_qf only passes }
-
-source_fits : (from : Source) → is_source from ≡ true → SourceInRange from
-source_fits (Reg _) _ = tt
-source_fits (Mem a) passes = i32_fits a.offset passes
-source_fits (Imm n) passes = i32_fits n passes
-
-instruction_fits : (i : Instruction) → is_in_range i ≡ true → InRange i
-instruction_fits (Mov _ from) passes = source_fits from passes
-instruction_fits (MovAbs _ _) passes = grind_qf only passes
-instruction_fits (Lea _ a) passes = i32_fits a.offset passes
-instruction_fits (Load _ _ a) passes = i32_fits a.offset passes
-instruction_fits (Store _ a _) passes = i32_fits a.offset passes
-instruction_fits (LoadWide a) passes = i32_fits a.offset passes
-instruction_fits (StoreWide a) passes = i32_fits a.offset passes
-instruction_fits (EqualWide a) passes = i32_fits a.offset passes
-instruction_fits (Alu _ _ from) passes = source_fits from passes
-instruction_fits (Imul _ from) passes = source_fits from passes
-instruction_fits (ShiftImm _ _ _) passes = grind_qf only passes
-instruction_fits (Locked _ _ a _) passes = i32_fits a.offset passes
-instruction_fits (Relative _ _) passes = grind_qf only passes
-instruction_fits (LeaWide _ _) passes = grind_qf only passes
-instruction_fits (Rorx _ _) passes = grind_qf only passes
-instruction_fits _ _ = tt
-
-limit_fits : (which : Limit) → limit_value sample_limits which < 2 ^ 64
-limit_fits Limit.TypeDepth = omega only
-
--- The bytes that don't depend on an address.
-abbrev pub fixed_part : Line → List ℕ
-fixed_part (Emit i) = encode i
-fixed_part (Refer op _) = relative_opcode op
-fixed_part (FindSettings to) = relative_opcode (LoadAddress to)
-fixed_part (LoadLimit to which) = encode (MovAbs to (limit_value sample_limits which))
-fixed_part (FindOverflow to) = relative_opcode (LoadAddress to)
-fixed_part Fail = relative_opcode Jump
-fixed_part (Goto op _) = relative_opcode op
-fixed_part (Bind _) = []
-
-abbrev pub size_of : Line → ℕ
-size_of (Emit i) = length (encode i)
-size_of (LoadLimit to which) = length (fixed_part (LoadLimit to which))
-size_of (Bind _) = 0
-size_of line = length (fixed_part line) + 4
-
-abbrev pub total_size : List Line → ℕ
-total_size [] = 0
-total_size (first ∷ rest) = size_of first + total_size rest
-
-abbrev binds : (name : ℕ) → Line → Bool
-binds name (Bind other) = eqb other name
-binds _ _ = false
-
-abbrev is_fine : Line → (rest : List Line) → Bool
-is_fine (Emit i) _ = is_in_range i
-is_fine (Bind name) rest = not (any (binds name) rest)
-is_fine _ _ = true
-
-bound_once : (first : Line) (rest : List Line) (name : ℕ)
-    → is_fine first rest ≡ true
-    → any (binds name) rest ≡ true
-    → binds name first ≡ false
-bound_once (Bind other) rest name fine later = elim (ℕ_discrete other name) [
-  | yes same ↦ absurd (grind_qf only (rw same at fine, later))
-  | no differs ↦ grind_qf only differs
-]
-bound_once _ _ _ _ _ = refl
-
-unfoldable pub are_fine : List Line → Bool
-are_fine [] = true
-are_fine (first ∷ rest) =
-    is_fine first rest && all (λ n. ltb n 256) (fixed_part first) && are_fine rest
-
--- ## The bytes
-
--- Where the label is bound, if the lines start at `from`.
-abbrev place_of : (name : ℕ) → List Line → (from : ℕ) → ℕ
-place_of _ [] from = from
-place_of name (first ∷ rest) from =
-    let later = place_of name rest (from + size_of first) in cond (binds name first) from later
-
-place_is_inside : (name : ℕ) (lines : List Line) (from : ℕ)
-    → (from ≤ place_of name lines from) × (place_of name lines from ≤ from + total_size lines)
-place_is_inside _ [] _ = omega
-place_is_inside name (first ∷ rest) from =
-    grind_qf only (place_is_inside name rest (from + size_of first))
-
-mod _ (symbol_at : Symbol → ℕ) (label_at : ℕ → ℕ) where
-  abbrev reaching : RelativeOp → (from target : ℕ) → List ℕ
-  reaching op from target = relative op (distance (from + (length (relative_opcode op) + 4)) target)
-
-  abbrev line_bytes : Line → (from : ℕ) → List ℕ
-  line_bytes (Emit i) _ = encode i
-  line_bytes (Refer op index) from = reaching op from (symbol_at (Runtime (Table index)))
-  line_bytes (FindSettings to) from = reaching (LoadAddress to) from (symbol_at (Runtime Settings))
-  line_bytes (LoadLimit to which) _ = fixed_part (LoadLimit to which)
-  line_bytes (FindOverflow to) from = reaching (LoadAddress to) from (symbol_at (Runtime Overflow))
-  line_bytes Fail from = reaching Jump from (symbol_at (Runtime Overflow))
-  line_bytes (Goto op name) from = reaching op from (label_at name)
-  line_bytes (Bind _) _ = []
-
-  abbrev spelled : List Line → (from : ℕ) → List ℕ
-  spelled [] _ = []
-  spelled (first ∷ rest) from = line_bytes first from ++ spelled rest (from + size_of first)
-
-  length-reaching : (op : RelativeOp) (from target : ℕ)
-      → length (reaching op from target) ≡ length (relative_opcode op) + 4
-  length-reaching op from target = omega only (length-append (relative_opcode op) _,
-      length-little_endian 4 (distance (from + (length (relative_opcode op) + 4)) target))
-
-  length-line_bytes : (line : Line) (from : ℕ) → length (line_bytes line from) ≡ size_of line
-  length-line_bytes (Emit _) _ = refl
-  length-line_bytes (LoadLimit _ _) _ = refl
-  length-line_bytes (Bind _) _ = refl
-  length-line_bytes _ from = length-reaching _ from _
-
-  length-spelled : (lines : List Line) (from : ℕ) → length (spelled lines from) ≡ total_size lines
-  length-spelled [] _ = refl
-  length-spelled (first ∷ rest) from =
-      omega only (length-append (line_bytes first from) (spelled rest (from + size_of first)),
-        length-line_bytes first from, length-spelled rest (from + size_of first))
-
-  line_has_bytes :
-      (line : Line) (from : ℕ) → AreBytes (fixed_part line) → AreBytes (line_bytes line from)
-  line_has_bytes (Emit _) _ fixed = fixed
-  line_has_bytes (LoadLimit _ _) _ fixed = fixed
-  line_has_bytes (Bind _) _ fixed = fixed
-  line_has_bytes _ _ fixed = joined_bytes _ _ fixed (little_endian_bytes 4 _)
-
-  spelled_bytes :
-      (lines : List Line) (from : ℕ) → are_fine lines ≡ true → AreBytes (spelled lines from)
-  unfolding are_fine
-  spelled_bytes [] _ _ _ = omega
-  spelled_bytes (first ∷ rest) from fine i =
-      joined_bytes _ _ (line_has_bytes first from (tested_bytes _ (grind_qf only fine)))
-        (spelled_bytes rest (from + size_of first) (grind_qf only fine)) i
-
-unfoldable pub assembled : (symbol_at : Symbol → ℕ) → List Line → (base : ℕ) → List ℕ
-assembled symbol_at lines base =
-    spelled symbol_at (λ name. base + (place_of name lines base - base)) lines base
-
-pub length-assembled : (symbol_at : Symbol → ℕ) (lines : List Line) (base : ℕ)
-    → length (assembled symbol_at lines base) ≡ total_size lines
-unfolding assembled
-length-assembled symbol_at lines base = length-spelled symbol_at _ lines base
-
-pub assembled_bytes : (symbol_at : Symbol → ℕ) (lines : List Line) (base : ℕ)
-    → are_fine lines ≡ true
-    → AreBytes (assembled symbol_at lines base)
-unfolding assembled
-assembled_bytes symbol_at lines base = spelled_bytes symbol_at _ lines base
-
--- ## They are the listing
-
-mod _ (at : Placement) (is_inside : at.image.start ≤ at.base)
-    (is_small : at.image.end < at.image.start + 2 ^ 31) where
-  abbrev label_at : ℕ → ℕ
-  label_at name = at.base + at.offset name
-
-  refers : (op : RelativeOp) (from target : ℕ)
-      → HasText at.image.text from (reaching at.image.address label_at op from target)
-      → (at.image.start ≤ from) × (from + (length (relative_opcode op) + 4) ≤ at.image.end)
-      → (at.image.start ≤ target) × (target ≤ at.image.end)
-      → RefersTo op target at from (from + (length (relative_opcode op) + 4))
-  unfolding encode
-  refers op from target text starts ends =
-      let to = from + (length (relative_opcode op) + 4) in
-      let from_zero : to ≡ 0 + to = omega only in
-      (distance to target,
-        record {
-          has_text = text;
-          ends = ap (from +◌) (sym (length-reaching at.image.address label_at op from target));
-          in_range = omega only;
-        },
-        ap (λ it. displace it (distance to target)) from_zero
-          ∙ displace-distance 0 to target
-              (omega only (starts, ends, is_small, at.image.in_user_space))
-          ∙ omega only)
-
-  is_listed : (line : Line) (from : ℕ)
-      → HasText at.image.text from (line_bytes at.image.address label_at line from)
-      → (at.image.start ≤ from) × (from + size_of line ≤ at.image.end)
-      → ((i : Instruction) → line ≡ Emit i → InRange i)
-      → ((name : ℕ) → binds name line ≡ true → label_at name ≡ from)
-      → IsListed sample_limits (λ name. name) line at from (from + size_of line)
-  is_listed (Emit i) _ text _ fits _ = record {
-    has_text = text;
-    ends = refl;
-    in_range = fits i refl;
-  }
-  is_listed (LoadLimit _ which) _ text _ _ _ = record {
-    has_text = text;
-    ends = refl;
-    in_range = limit_fits which;
-  }
-  is_listed (Bind name) _ _ _ _ placed = (omega only, placed name grind_qf)
-  is_listed (Goto op name) from text inside _ _ =
-      refers op from _ text inside (omega only (is_inside, at.has_label name))
-  is_listed _ from text inside _ _ = from_near (refers _ from _ text inside (at.image.has_symbol _))
-
-  are_listed : (lines : List Line) (from : ℕ)
-      → are_fine lines ≡ true
-      → HasText at.image.text from (spelled at.image.address label_at lines from)
-      → (at.image.start ≤ from) × (from + total_size lines ≤ at.image.end)
-      → ((name : ℕ) → any (binds name) lines ≡ true → label_at name ≡ place_of name lines from)
-      → AreListed sample_limits (λ name. name) lines at from (from + total_size lines)
-  unfolding are_fine
-  are_listed [] _ _ _ _ _ = omega only
-  are_listed (first ∷ rest) from fine text inside placed =
-      let middle = from + size_of first in
-      let parts = split_text (line_bytes at.image.address label_at first from) _ text in
-      let ends : middle + total_size rest ≡ from + (size_of first + total_size rest) = omega only in
+infixr 20 ◌▸◌
+abbrev ◌▸◌ : {First Next : Fragment} → Listing First → Listing Next → Listing (First ▹ Next)
+◌▸◌ first next = record {
+  before = λ rest. first.before (next.before rest);
+  meets = λ rest at from to it.
+      let early = first.meets (next.before rest) at from to it in
+      let late = next.meets rest at early.middle to early.rest in
       record {
-        middle = middle;
-        first =
-            is_listed first from parts.0 (omega only inside)
-              (λ i same.
-                instruction_fits i
-                  (subst (λ line. is_fine line rest ≡ true) same (grind_qf only fine)))
-              λ name here. placed name (rw here) ∙ rw here;
-        rest = subst (AreListed sample_limits (λ name. name) rest at middle) ends (
-            are_listed rest middle (grind_qf only fine)
-              (subst
-                (λ n.
-                  HasText at.image.text (from + n) (spelled at.image.address label_at rest middle))
-                (length-line_bytes at.image.address label_at first from) parts.1)
-              (omega only inside)
-              λ name later.
-                let not_here = bound_once first rest name (grind_qf only fine) later in
-                placed name (rw (not_here, later)) ∙ rw not_here);
-      }
+        middle = late.middle;
+        first = record { middle = early.middle; first = early.first; rest = late.first };
+        rest = late.rest;
+      };
+}
 
-pub has_listing : (linked : Linked) (lines : List Line) (base : ℕ)
-    → are_fine lines ≡ true
-    → linked.end < linked.start + 2 ^ 31
-    → (linked.start ≤ base) × (base + total_size lines ≤ linked.end)
-    → HasText linked.text base (assembled linked.address lines base)
-    → HasFragment linked base (AreListed sample_limits (λ name. name) lines)
-unfolding assembled
-has_listing linked lines base fine is_small inside text =
-    let offset = λ (name : ℕ). place_of name lines base - base in
-    let has_label : HasLabels linked base offset =
-      λ name. omega only (is_small, inside, place_is_inside name lines base) in
-    record {
-      offset = offset;
-      has_label = has_label;
-      to = base + total_size lines;
-      meets =
-          are_listed
-            (record { image = linked; base = base; offset = offset; has_label = has_label })
-            inside.0 is_small lines base fine text inside
-            λ name _. omega only (place_is_inside name lines base);
-    }
+abbrev with_label :
+    {fragment : ℕ → Fragment} (label : ℕ) → Listing (fragment label) → Listing (WithLabel fragment)
+with_label label inside = record {
+  before = inside.before;
+  meets = λ rest at from to it.
+      let found = inside.meets rest at from to it in
+      record {
+        middle = found.middle;
+        first = record { label = label; code = found.first };
+        rest = found.rest;
+      };
+}
+
+has_fragment : {fragment : Fragment} (listing : Listing fragment) {image : Linked} {base : ℕ}
+    → HasFragment image base (Listed (listing.before []))
+    → HasFragment image base fragment
+has_fragment listing {base} it =
+    let found = listing.meets [] _ base it.to it.meets in
+    record { offset = it.offset; has_label = it.has_label; to = found.middle; meets = found.first }
+
+-- ## The routines that copy, fill and compare
+
+abbrev step : (way : Way) (p : Piece) (done : ℕ) → Listing (Step way p done)
+step up _ _ = emit ▸ emit
+step down _ _ = emit ▸ emit
+step fill _ _ = emit
+
+abbrev steps : (way : Way) (p : Piece) (count done : ℕ) → Listing (Steps way p count done)
+steps _ _ zero _ = nothing
+steps way p (suc count) done = step way p done ▸ steps way p count (done + piece_bytes p)
+
+abbrev moves_on : (way : Way) (bytes : ℕ) → Listing (MovesOn way bytes)
+moves_on up _ = emit ▸ emit
+moves_on down _ = emit ▸ emit
+moves_on fill _ = emit
+
+-- Its labels are `start` and the next one.
+abbrev while_fits : (way : Way) (p : Piece) (count start : ℕ) → Listing (WhileFits way p count)
+while_fits way p count start = with_label start (
+    with_label (start + 1) (
+      one (Bind start)
+      ▸ (emit ▸ one (Goto (JumpIf Below) (start + 1)))
+      ▸ steps way p count 0
+      ▸ (moves_on way (count * piece_bytes p) ▸ emit)
+      ▸ one (Goto Jump start)
+      ▸ one (Bind (start + 1))))
+
+abbrev spread : (way : Way) → Listing (Spread way)
+spread up = nothing
+spread down = nothing
+spread fill = emit ▸ emit
+
+-- Its labels are `start` and the next one.
+abbrev until_aligned : (way : Way) (w : Width) (mask start : ℕ) → Listing (UntilAligned way w mask)
+until_aligned way w _ start = with_label start (
+    with_label (start + 1) (
+      one (Bind start)
+      ▸ (emit ▸ one (Goto (JumpIf Below) (start + 1)))
+      ▸ emit
+      ▸ emit
+      ▸ one (Goto (JumpIf Equal) (start + 1))
+      ▸ step way (narrow w) 0
+      ▸ (moves_on way (byte_count w) ▸ emit)
+      ▸ one (Goto Jump start)
+      ▸ one (Bind (start + 1))))
+
+-- Its labels are `short` and the next four.
+abbrev align_long : (way : Way) (short : ℕ) → Listing (AlignLong way)
+align_long way short = with_label short (
+    (emit ▸ one (Goto (JumpIf Below) short))
+    ▸ until_aligned way Bits8 7 (short + 1)
+    ▸ until_aligned way Bits64 31 (short + 3)
+    ▸ one (Bind short))
+
+-- Going downward, it also has the label `short + 10`.
+abbrev align : (way : Way) (short : ℕ) → Listing (Align way)
+align up short = align_long up short
+align down short = with_label (short + 10) (
+    emit
+    ▸ emit
+    ▸ one (Goto (JumpIf Equal) (short + 10))
+    ▸ align_long down short
+    ▸ one (Bind (short + 10)))
+align fill short = align_long fill short
+
+-- Its labels are `few` and the next four, and five from `few + 24`.
+abbrev wide_pieces : (way : Way) (few : ℕ) → Listing (WidePieces way)
+wide_pieces way few = with_label few (
+    (emit ▸ one (Goto (JumpIf Below) few))
+    ▸ align way (few + 24)
+    ▸ spread way
+    ▸ while_fits way wide 4 (few + 1)
+    ▸ while_fits way wide 1 (few + 3)
+    ▸ emit
+    ▸ one (Bind few))
+
+-- Its labels are `first` and the next ten, and five from `first + 24`.
+abbrev all_bytes : (way : Way) (first : ℕ) → Listing (AllBytes way)
+all_bytes way first =
+    wide_pieces way first
+    ▸ while_fits way (narrow Bits64) 1 (first + 5)
+    ▸ while_fits way (narrow Bits32) 1 (first + 7)
+    ▸ while_fits way (narrow Bits8) 1 (first + 9)
+    ▸ emit
+
+abbrev both_ends : (w : Width) (fewer : ℕ) → Listing (BothEnds w)
+both_ends _ fewer = with_label fewer (
+    (emit ▸ one (Goto (JumpIf Below) fewer))
+    ▸ emit
+    ▸ emit
+    ▸ emit
+    ▸ emit
+    ▸ emit
+    ▸ emit
+    ▸ emit
+    ▸ one (Bind fewer))
+
+-- Its labels are `many` and the next four.
+abbrev few_bytes : (many : ℕ) → Listing FewBytes
+few_bytes many = with_label many (
+    (emit ▸ one (Goto (JumpIf AboveOrEqual) many))
+    ▸ both_ends Bits64 (many + 1)
+    ▸ both_ends Bits32 (many + 2)
+    ▸ both_ends Bits16 (many + 3)
+    ▸ both_ends Bits8 (many + 4)
+    ▸ emit
+    ▸ one (Bind many))
+
+abbrev copy_routine : Listing CopyRoutine
+copy_routine = with_label 0 (
+    few_bytes 41
+    ▸ emit
+    ▸ emit
+    ▸ (emit ▸ one (Goto (JumpIf Below) 0))
+    ▸ all_bytes up 1
+    ▸ one (Bind 0)
+    ▸ emit
+    ▸ emit
+    ▸ all_bytes down 12)
+
+abbrev fill_routine : Listing FillRoutine
+fill_routine = emit ▸ emit ▸ all_bytes fill 0
+
+abbrev pass_equal : (w : Width) (short differ : ℕ) → Listing (PassEqual w short differ)
+pass_equal w short differ =
+    (emit ▸ one (Goto (JumpIf Below) short))
+    ▸ emit
+    ▸ emit
+    ▸ (emit ▸ one (Goto (JumpIf NotEqual) differ))
+    ▸ (moves_on up (byte_count w) ▸ emit)
+
+-- Its labels are `start` and the next one.
+abbrev while_equal : (start differ : ℕ) → Listing (WhileEqual differ)
+while_equal start differ = with_label start (
+    with_label (start + 1) (
+      one (Bind start)
+      ▸ pass_equal Bits64 (start + 1) differ
+      ▸ (emit ▸ one (Goto (JumpIf AboveOrEqual) start))
+      ▸ (emit ▸ emit ▸ emit ▸ emit ▸ (emit ▸ one (Goto (JumpIf NotEqual) differ)))
+      ▸ emit
+      ▸ emit
+      ▸ one (Bind (start + 1))))
+
+abbrev once_equal : (w : Width) (short differ : ℕ) → Listing (OnceEqual w differ)
+once_equal w short differ = with_label short (pass_equal w short differ ▸ one (Bind short))
+
+abbrev differing_bytes : Listing DifferingBytes
+differing_bytes = emit ▸ emit ▸ emit ▸ emit ▸ emit ▸ emit ▸ emit ▸ emit ▸ emit ▸ emit
+
+abbrev order_words : Listing OrderWords
+order_words = emit ▸ (emit ▸ emit) ▸ emit ▸ emit
+
+abbrev unless_equal : (done other : ℕ) → Listing (UnlessEqual done other)
+unless_equal _ other = emit ▸ emit ▸ one (Goto (JumpIf NotEqual) other)
+
+abbrev pass_block : (other : ℕ) → Listing (PassBlock other)
+pass_block other =
+    unless_equal 0 other
+    ▸ unless_equal 8 other
+    ▸ unless_equal 16 other
+    ▸ unless_equal 24 other
+    ▸ (moves_on up 32 ▸ emit)
+
+abbrev unless_same : (ahead other : ℕ) → Listing (UnlessSame ahead other)
+unless_same _ other = emit ▸ emit ▸ emit ▸ (emit ▸ one (Goto (JumpIf NotEqual) other))
+
+abbrev pass_four : (other : ℕ) → Listing (PassFour other)
+pass_four other =
+    unless_same 0 other
+    ▸ unless_same 32 other
+    ▸ unless_same 64 other
+    ▸ unless_same 96 other
+    ▸ (moves_on up 128 ▸ emit)
+
+abbrev pass_many : Listing PassMany
+pass_many = with_label 10 (
+    with_label 8 (
+      with_label 9 (
+        (emit ▸ one (Goto (JumpIf Below) 10))
+        ▸ one (Bind 8)
+        ▸ pass_four 9
+        ▸ (emit ▸ one (Goto (JumpIf AboveOrEqual) 8))
+        ▸ one (Bind 9)
+        ▸ emit
+        ▸ one (Bind 10))))
+
+abbrev compare_routine : Listing CompareRoutine
+compare_routine = with_label 4 (
+    with_label 5 (
+      with_label 6 (
+        with_label 11 (
+          (emit ▸ one (Goto (JumpIf AboveOrEqual) 11))
+          ▸ one (Bind 5)
+          ▸ while_equal 0 6
+          ▸ once_equal Bits32 2 6
+          ▸ once_equal Bits16 3 6
+          ▸ once_equal Bits8 7 6
+          ▸ emit
+          ▸ emit
+          ▸ one (Bind 6)
+          ▸ differing_bytes
+          ▸ order_words
+          ▸ emit
+          ▸ one (Bind 11)
+          ▸ pass_many
+          ▸ one (Bind 4)
+          ▸ pass_block 5
+          ▸ (emit ▸ one (Goto (JumpIf AboveOrEqual) 4))
+          ▸ one (Goto Jump 5)))))
+
+-- ## The remainder of floats
+
+abbrev jump_when : {left : Register} {right : Source} (condition : Condition) (label : ℕ)
+    → Listing (JumpWhen left condition right label)
+jump_when condition label = emit ▸ one (Goto (JumpIf condition) label)
+
+abbrev apply : {format : Format} {operator : FloatOp} {left right : Register}
+    → Listing (ApplyFloat format operator left right)
+apply = emit ▸ emit ▸ emit ▸ emit
+
+-- Its labels are `double` and the next three.
+abbrev remainder : (format : Format) (double : ℕ) → Listing (FloatRemainder format)
+remainder _ double =
+    let subtract = double + 1 in
+    let halve = double + 2 in
+    let finished = double + 3 in
+    with_label double (
+      with_label subtract (
+        with_label halve (
+          with_label finished (
+            (emit ▸ emit ▸ emit ▸ emit ▸ emit ▸ emit)
+            ▸ (emit
+                ▸ emit
+                ▸ jump_when AboveOrEqual finished
+                ▸ jump_when Above finished
+                ▸ jump_when Equal finished)
+            ▸ (emit
+                ▸ emit
+                ▸ (one (Bind double) ▸ emit ▸ apply ▸ jump_when BelowOrEqual double)
+                ▸ emit
+                ▸ one (Goto Jump subtract)
+                ▸ one (Bind halve)
+                ▸ jump_when Equal finished
+                ▸ apply
+                ▸ one (Bind subtract)
+                ▸ jump_when Below halve
+                ▸ apply
+                ▸ one (Goto Jump halve))
+            ▸ one (Bind finished)
+            ▸ emit
+            ▸ emit))))
+
+abbrev remainder_routine : Listing RemainderRoutine
+remainder_routine = with_label 0 (
+    emit
+    ▸ emit
+    ▸ jump_when Equal 0
+    ▸ remainder binary64 1
+    ▸ emit
+    ▸ one (Bind 0)
+    ▸ remainder binary32 5
+    ▸ emit)
+
+pub copy_lines : List Line
+copy_lines = copy_routine.before []
+
+pub fill_lines : List Line
+fill_lines = fill_routine.before []
+
+pub compare_lines : List Line
+compare_lines = compare_routine.before []
+
+pub remainder_lines : List Line
+remainder_lines = remainder_routine.before []
+
+-- ## The slots
+
+abbrev pub slot_size : ℕ
+slot_size = 2 ^ 16
+
+abbrev pub lines_of : Option Code → List Line
+lines_of (some code) = listed code []
+lines_of none = []
+
+abbrev pub table_lines : (index : ℕ) → List Line
+table_lines index =
+    cond (eqb index 254) read_variant_lines
+      (cond (eqb index 255) write_tag_lines (lines_of (get_elem? listings index)))
+
+-- Slot 0 is empty, since nothing is mapped at the lowest addresses.
+unfoldable pub routine_in : (slot : ℕ) → List Line
+routine_in zero = []
+routine_in (suc zero) = copy_lines
+routine_in (suc (suc zero)) = fill_lines
+routine_in (suc (suc (suc zero))) = compare_lines
+routine_in (suc (suc (suc (suc zero)))) = remainder_lines
+routine_in (suc (suc (suc (suc (suc index))))) = table_lines index
+
+mod _ {image : Linked} {base : ℕ} where
+  pub is_copy_routine :
+      HasFragment image base (Listed (routine_in 1)) → HasFragment image base CopyRoutine
+  unfolding routine_in copy_lines
+  is_copy_routine = has_fragment copy_routine
+
+  pub is_fill_routine :
+      HasFragment image base (Listed (routine_in 2)) → HasFragment image base FillRoutine
+  unfolding routine_in fill_lines
+  is_fill_routine = has_fragment fill_routine
+
+  pub is_compare_routine :
+      HasFragment image base (Listed (routine_in 3)) → HasFragment image base CompareRoutine
+  unfolding routine_in compare_lines
+  is_compare_routine = has_fragment compare_routine
+
+  pub is_remainder_routine :
+      HasFragment image base (Listed (routine_in 4)) → HasFragment image base RemainderRoutine
+  unfolding routine_in remainder_lines
+  is_remainder_routine = has_fragment remainder_routine
+
+abbrev pub fits_slot : List Line → Bool
+fits_slot lines = are_fine lines && leb (total_size lines) slot_size
+
+encoding : Unit {0}
+unfolding are_fine encode relative_opcode head rex_prefix opcode_bytes based memory direct indirect
+    immediate sized constant load sign_extension zero_extension shift_by locked little_endian
+    move_wide equal_wide bits
+encoding = tt
+
+listings_fit : all (λ code. fits_slot (listed code [])) listings ≡ true
+unfolding encoding listings number_of power_of_two
+listings_fit = refl
+
+pub listings_are_few : length listings < 253
+unfolding listings
+listings_are_few = omega only
+
+copy_fits : fits_slot copy_lines ≡ true
+unfolding encoding copy_lines
+copy_fits = refl
+
+fill_fits : fits_slot fill_lines ≡ true
+unfolding encoding fill_lines
+fill_fits = refl
+
+compare_fits : fits_slot compare_lines ≡ true
+unfolding encoding compare_lines
+compare_fits = refl
+
+remainder_fits : fits_slot remainder_lines ≡ true
+unfolding encoding remainder_lines assembler-specs-Encoding-float
+remainder_fits = refl
+
+read_variant_fits : fits_slot read_variant_lines ≡ true
+unfolding encoding
+read_variant_fits = refl
+
+write_tag_fits : fits_slot write_tag_lines ≡ true
+unfolding encoding
+write_tag_fits = refl
+
+each_fits : (codes : List Code) (index : ℕ)
+    → all (λ code. fits_slot (listed code [])) codes ≡ true
+    → fits_slot (lines_of (get_elem? codes index)) ≡ true
+unfolding are_fine
+each_fits [] _ _ = refl
+each_fits (_ ∷ _) zero passes = grind_qf only passes
+each_fits (_ ∷ rest) (suc index) passes = each_fits rest index (grind_qf only passes)
+
+either_fits : (test : Bool) (first second : List Line)
+    → fits_slot first ≡ true
+    → fits_slot second ≡ true
+    → fits_slot (cond test first second) ≡ true
+either_fits true _ _ fits _ = fits
+either_fits _ _ _ _ fits = fits
+
+pub routine_fits : (slot : ℕ) → fits_slot (routine_in slot) ≡ true
+unfolding routine_in are_fine
+routine_fits zero = refl
+routine_fits (suc zero) = copy_fits
+routine_fits (suc (suc zero)) = fill_fits
+routine_fits (suc (suc (suc zero))) = compare_fits
+routine_fits (suc (suc (suc (suc zero)))) = remainder_fits
+routine_fits (suc (suc (suc (suc (suc index))))) =
+    either_fits (eqb index 254) _ _ read_variant_fits
+      (either_fits (eqb index 255) _ _ write_tag_fits (each_fits listings index listings_fit))

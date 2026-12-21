@@ -1,28 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "derivation": "Column 1 qualifies; T is a record type, and a constructor pattern is written.",
- "term_by": "none",
- "refusal": {
-  "variant": "NotData",
-  "rule": "5.1",
-  "premise": "T has head form X ps ē",
-  "fields": {
-   "x": {
-    "name": null,
-    "position": 1
-   },
-   "T": "ℕ × ℕ",
-   "clause": 1,
-   "head_kind": "a record"
-  },
-  "kind": "ExpectedDataType",
-  "code": "match-on-no-data-type"
- },
- "remedy": {
-  "what": "a tuple pattern",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero
+
+abbrev pub f : ℕ × ℕ → ℕ
+f zero = zero

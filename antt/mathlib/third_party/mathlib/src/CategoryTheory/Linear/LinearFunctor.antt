@@ -3,285 +3,380 @@
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Linear Functors
+-- # The Yoneda embedding for `R`-linear categories
 --
--- An additive functor between two `R`-linear categories is called *linear*
--- if the induced map on hom types is a morphism of `R`-modules.
---
--- ## Implementation details
---
--- `Functor.Linear` is a structure, defined by saying that for every two objects `X` and `Y`, the
--- map from `X ⟶ Y` to `F.obj X ⟶ F.obj Y` given by `F $₁` is a morphism of `R`-modules.
+-- The Yoneda embedding for `R`-linear categories `C`, sends an object `X : C` to the
+-- `ModuleCat R`-valued presheaf on `C`, with value on `Y : C ᵒᵖ` given by
+-- `ModuleCat.of R (Y.unop ⟶ X)`.
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.Group.Action.Units use Units-has_smul
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Category.Grp.Basic use
+    AddCommGrpCat, AddCommGrpCat-category, AddCommGrpCat-coded
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
+    ModuleCat-concrete_category, ModuleCat-has_forget_to_add_comm_group,
+    ModuleCat-is_add_comm_group, ModuleCat-is_module, ModuleCat-linear, ModuleCat-module_category,
+    ModuleCat-preadditive, ↟◌, ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero
-from mathlib.Algebra.Group.Units.Defs use Units, ◌ˣ
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
 use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Ring.Defs use Semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-from mathlib.Algebra.Ring.Int.Defs use Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-semiring
-from mathlib.Algebra.Ring.Rat use Rat-semiring
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Ring,
+    Ring-to_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
+from mathlib.Basic.Opposite use ◌ᵒᵖ
+use mathlib.Basic.Opposite.Opposite
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.InducedCategory use induced_functor
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Linear as Up
-from mathlib.CategoryTheory.Linear.Basic use
-    Linear, Linear-full_subcategory, Linear-hom_module, Linear-induced_category,
-    Linear-preadditive_int_linear, Linear-preadditive_nat_linear
+from mathlib.CategoryTheory.ConcreteCategory.Forget use faithful_forget, forget₂⟨◌⟩
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module, Linear-opposite_category
 use mathlib.CategoryTheory.Linear.Basic.Linear
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-use mathlib.CategoryTheory.Preadditive.Basic.InducedCategory
+from mathlib.CategoryTheory.Opposites use op_equiv
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.Core.Data.Function use Injectiveᵖ
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Category use basics, categories, modules, rings
+from mathlib.CategoryTheory.Preadditive.Opposite use Opposite-preadditive
+from mathlib.CategoryTheory.Preadditive.Yoneda.Basic use preadditive_coyoneda, preadditive_yoneda
+from mathlib.CategoryTheory.Yoneda use
+    Coyoneda-coyoneda_faithful, Coyoneda-coyoneda_full, Yoneda-yoneda_faithful, Yoneda-yoneda_full,
+    coyoneda, yoneda
+use mathlib.CategoryTheory.Yoneda.Coyoneda
+use mathlib.CategoryTheory.Yoneda.Yoneda
+from mathlib.Instances.Parts.Category use categories
 from mathlib.Prelude.Base use
-    Coded, El, Enc, ap, by_prf, dec, in_all₄, in_eq, in_refl, obtain, out_eq, prf, recode, refl,
-    sym, Ω, ℕ, ℤ, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El-encodes, U, U-coded, ap, enc, fun_ext, in_all₃, in_eq, law, refl, sym, Π_encodes, ⇑,
+    ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, Functor-map, Preadditive, Preadditive-full_subcategory, Preadditive-hom_group,
-    whisker-eq, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add', map-nsmul, map-zsmul
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Rat.AddMonoidHom use to_rat_linear_map
-pub mod Equivalence where
-  pub from mathlib.CategoryTheory.Equivalence.Equivalence use faithful_functor, fun-inv-map
-pub mod Functor where
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use
-      EssSurj, obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Full, map-Injective, map-Surjective
+    Category, CategoryStruct-comp, CategoryStruct-id, Preadditive, Preadditive-hom_group, types,
+    unop-comp, unop-id, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, mk
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
   pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-  unfoldable pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use map_add_hom
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      faithful_whiskering_right_obj, whiskering_right
 
-mod Root where
-  pub from mathlib.CategoryTheory.Linear.Basic use Linear
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
 
-  pub mod Linear where
-    pub from mathlib.CategoryTheory.Linear.Basic.Linear use smul-comp, comp-smul
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use of_comp-eq
 
-pub mod Functor where
-  -- An additive functor `F` is `R`-linear provided `F $₁` is an `R`-module morphism.
-  pub record Linear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (R : Type ℓ₁) ⦃sR : Semiring R⦄ {C : Type ℓ₂} {D : Type ℓ₃}
-      ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₄) where
-    -- the functor induces a linear map on morphisms
-    pub map_smul' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (r : R) → F $₁ (r • f) ≐ r • F $₁ f
-
-  abbrev pub Linearᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (R : Type ℓ₁) ⦃sR : Semiring R⦄ {C : Type ℓ₂} {D : Type ℓ₃} ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
-      ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      → Ω
-  Linearᵖ R F = ⟪ Linear R F ⟫
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use of_comp-Faithful
 
   pub mod Linear where
-    pub enc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        (R : Type ℓ₁) ⦃sR : Semiring R⦄ {C : Type ℓ₂} {D : Type ℓ₃} ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
-        ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-        → Linear R F
-        → El (Linearᵖ R F)
-    enc R F = prf
+    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use mk
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃sR : Semiring R⦄ {C : Type ℓ₂} {D : Type ℓ₃}
-        ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (Linear R F)
-      encodes = by_prf λ x _ _. x
+mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+  mod _ {κ μ} (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃linRC : Linear R 𝒞⦄ where
+    pub linear_yoneda-map-id : (X : C) (X' : C ᵒᵖ)
+        → ↟ (Linear.left_comp R X ((𝟙⟨ 𝒞 ᵒᵖᶜ ⟩ X') ᵘⁿᵒᵖ₁))
+          ≐ 𝟙⟨ ModuleCat.module_category R ⟩ (ModuleCat.of R (X'.unop ⟶⟨ 𝒞 ⟩ X))
+    unfolding CategoryStruct-id DFunLike.coe
+    linear_yoneda-map-id X X' = in_eq (ModuleCat.hom_ext (
+          LinearMap.ext λ x.
+            unfold ModuleCat-carrier in
+            Linear.left_comp_apply ⦃cC = cC⦄ R ⦃cR = cR⦄ X _ x ∙ Category.id-comp ⦃c_obj = cC⦄ x))
 
-      pub mk :
-          (map_smul : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (r : R) → F $₁ (r • f) ≐ r • F $₁ f) → Linear R F
-      mk map_smul = record { map_smul' = map_smul }
+    pub linear_yoneda-map-comp : (X : C) (X' Y Z : C ᵒᵖ) (f : X' ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+        → ↟ (Linear.left_comp R X ((f ≫ g) ᵘⁿᵒᵖ₁))
+          ≐ ↟ (Linear.left_comp R X (f ᵘⁿᵒᵖ₁)) ≫ ↟ (Linear.left_comp R X (g ᵘⁿᵒᵖ₁))
+    unfolding CategoryStruct-comp DFunLike.coe
+    linear_yoneda-map-comp X X' _ Z _ _ = in_eq (ModuleCat.hom_ext (
+          LinearMap.ext λ _.
+            unfold ModuleCat-carrier in
+            simp (Linear.left_comp_apply R, Category.assoc ⦃c_obj = _⦄ ⦃i = 𝒞⦄)))
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂}
-        ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
-        ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ {F : 𝒞 ⥤ 𝒟} where
-      pub intro :
-          (map_smul : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (r : R) → F $₁ (r • f) ≡ r • F $₁ f) → Linear R F
-      intro map_smul = mk (recode map_smul)
+    pub linear_yoneda-naturality : {X₁ X₂ : C} (f : X₁ ⟶⟨ 𝒞 ⟩ X₂) (X Y : C ᵒᵖ) (f' : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        → Functor.mk
+                (λ Y. ModuleCat.of R (Y.unop ⟶⟨ 𝒞 ⟩ X₁))
+                (λ _ _ f. ↟ (Linear.left_comp R X₁ (f ᵘⁿᵒᵖ₁)))
+                (linear_yoneda-map-id X₁)
+                (linear_yoneda-map-comp X₁)
+              $₁ f'
+            ≫ ↟ (Linear.right_comp R Y.unop f)
+          ≐ ↟ (Linear.right_comp R X.unop f)
+            ≫ Functor.mk
+                (λ Y. ModuleCat.of R (Y.unop ⟶⟨ 𝒞 ⟩ X₂))
+                (λ _ _ f. ↟ (Linear.left_comp R X₂ (f ᵘⁿᵒᵖ₁)))
+                (linear_yoneda-map-id X₂)
+                (linear_yoneda-map-comp X₂)
+              $₁ f'
+    unfolding CategoryStruct-comp Linear.left_comp Linear.right_comp
+    linear_yoneda-naturality f X Y _ = in_eq (ModuleCat.hom_ext
+          (LinearMap.ext λ _. unfold DFunLike.coe ModuleCat-carrier in simp Category.assoc))
 
-      pub map-smul : ⦃i : Linear R F⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (r : R) → F $₁ (r • f) ≡ r • F $₁ f
-      map-smul ⦃i⦄ {X} {Y} f r = out_eq (i.map_smul' X Y f r)
+  -- The Yoneda embedding for `R`-linear categories `C` sending an object `X : C` to the
+  -- `ModuleCat R`-valued presheaf on `C`, with value on `Y : C ᵒᵖ` given by
+  -- `ModuleCat.of R (Y.unop ⟶ X)`.
+  abbrev pub linear_yoneda {κ μ} :
+      {C : Type κ} ⦃cC : Coded C⦄ (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+      → 𝒞 ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ModuleCat.module_category {ℓ, μ} R
+  linear_yoneda {C} 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = λ X. record {
+          obj = λ Y. ModuleCat.of R (Y.unop ⟶⟨ 𝒞 ⟩ X);
+          map = λ _ _ f. ↟ Linear.left_comp R X (f ᵘⁿᵒᵖ₁);
+          map_id' = linear_yoneda-map-id C X;
+          map_comp' = linear_yoneda-map-comp C X;
+        };
+        map = λ _ _ f. ⇑ (record {
+          app = λ Y. ↟ Linear.right_comp R Y.unop f;
+          naturality' = enc (linear_yoneda-naturality C f);
+        });
+        map_id' =
+            unfold law in
+            λ X. in_eq (NatTrans.ext' (
+                fun_ext λ Y.
+                  rw (NatTrans.id-app, ← ModuleCat.of_hom-id)
+                    (ap ↟◌ (
+                      LinearMap.ext λ g.
+                        Linear.right_comp_apply R Y.unop (𝟙⟨ 𝒞 ⟩ X) g
+                        ∙ Category.comp-id g
+                        ∙ sym (LinearMap.id_apply g)))));
+        map_comp' =
+            unfold law in
+            λ _ _ _ f g. in_eq (NatTrans.ext' (
+                fun_ext λ Y.
+                  rw (NatTrans.comp-app, ← ModuleCat.of_hom-comp)
+                    (ap ↟◌ (
+                      LinearMap.ext λ h.
+                        rw
+                          (LinearMap.comp_apply ⦃rhctσ₁₂ = RingHomCompTriple.ids⦄
+                              (Linear.right_comp R Y.unop g) (Linear.right_comp R Y.unop f) h,
+                            Linear.right_comp_apply R Y.unop (f ≫ g) h,
+                            Linear.right_comp_apply R Y.unop f h,
+                            Linear.right_comp_apply R Y.unop g (h ≫ f))
+                          (sym (Category.assoc h f g))))));
+      }
 
-    pub iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        (R : Type ℓ₁) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃}
-        ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-        → Linear R F ↔ ((X : C) (r : R) → F $₁ (r • 𝟙⟨ 𝒞 ⟩ X) ≡ r • 𝟙⟨ 𝒟 ⟩ (F.obj X))
-    iff R ⦃𝒞⦄ F = (λ h X r. rw (map-smul ⦃i = h⦄, map-id F X),
-        λ h. intro λ X Y f r.
-          ap (λ g. F $₁ g)
-            (sym
-              (Root.Linear.smul-comp X X Y r (𝟙⟨ 𝒞 ⟩ X) f ∙ ap (λ g. r • g) (Category.id-comp f)))
-          ∙ map-comp F _ f
-          ∙ ap (λ g. g ≫ F $₁ f) (h X r)
-          ∙ Root.Linear.smul-comp _ _ _ r _ _
-          ∙ ap (λ g. r • g) (Category.id-comp _))
+  mod _ {κ μ} (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃linRC : Linear R 𝒞⦄ where
+    pub linear_yoneda-obj-map : (X₁ : C) {X₂ Y : C ᵒᵖ} (f : X₂ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        → (linear_yoneda 𝒞).obj X₁ $₁ f ≡ ↟ (Linear.left_comp R X₁ (f ᵘⁿᵒᵖ₁))
+    linear_yoneda-obj-map X₁ f = refl
 
-  from Linear use encodes as Linear-encodes
+    pub linear_yoneda-obj-obj-carrier :
+        (X : C) (Y : C ᵒᵖ) → ⟨ ↥ᴹ (((linear_yoneda 𝒞).obj X).obj Y) ⟩ ≡ ⟨ Y.unop ⟶⟨ 𝒞 ⟩ X ⟩
+    unfolding ModuleCat-carrier
+    linear_yoneda-obj-obj-carrier X Y = refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄
-      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄
-      ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃linRF : Linear R F⦄ {X Y : C} where
-    pub map-smul : (r : R) (f : X ⟶⟨ 𝒞 ⟩ Y) → F $₁ (r • f) ≡ r • F $₁ f
-    map-smul r f = simp Linear.map-smul
+    pub linear_yoneda-map-app : {X₁ X₂ : C} (f : X₁ ⟶⟨ 𝒞 ⟩ X₂) (Y : C ᵒᵖ)
+        → (⇓ (linear_yoneda 𝒞 $₁ f)).app Y ≡ ↟ (Linear.right_comp R Y.unop f)
+    linear_yoneda-map-app f Y = refl
 
-    pub map-Units-smul : (r : R ˣ) (f : X ⟶⟨ 𝒞 ⟩ Y) → F $₁ (r • f) ≡ r • F $₁ f
-    map-Units-smul r f = map-smul (Units.val r) f
+  -- The Yoneda embedding for `R`-linear categories `C`, sending an object `Y : C ᵒᵖ` to the
+  -- `ModuleCat R`-valued copresheaf on `C`, with value on `X : C` given by
+  -- `ModuleCat.of R (Y.unop ⟶ X)`.
+  abbrev pub linear_coyoneda {κ μ} :
+      {C : Type κ} ⦃cC : Coded C⦄ (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+      → 𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ᶜ ModuleCat.module_category {ℓ, μ} R
+  linear_coyoneda 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = λ Y. record {
+          obj = λ X. ModuleCat.of R (Y.unop ⟶⟨ 𝒞 ⟩ X);
+          map = λ _ _ f. ↟ Linear.right_comp R Y.unop f;
+          map_id' =
+              unfold law in
+              λ X. in_eq (
+                rw (← ModuleCat.of_hom-id) (
+                  ap (λ L. ↟ L)
+                    (LinearMap.ext λ g.
+                      simp (Linear.right_comp_apply, LinearMap.id_apply, Category.comp-id) refl)));
+          map_comp' =
+              unfold law in
+              λ X Y' Z f g. in_eq (
+                rw (← ModuleCat.of_hom-comp) (
+                  ap (λ L. ↟ L)
+                    (LinearMap.ext λ h.
+                      simp (LinearMap.comp_apply, Linear.right_comp_apply, Category.assoc) refl)));
+        };
+        map = λ _ _ f. record {
+          out = record {
+            app = λ X. ↟ Linear.left_comp R X (f ᵘⁿᵒᵖ₁);
+            naturality' =
+                unfold law in
+                in_all₃ λ X Y g. in_eq (
+                  rw (← ModuleCat.of_hom-comp, ← ModuleCat.of_hom-comp)
+                    (ap (λ L. ↟ L)
+                      (LinearMap.ext λ h.
+                        simp (LinearMap.comp_apply, Linear.right_comp_apply, Linear.left_comp_apply,
+                            Category.assoc)
+                          refl)));
+          };
+        };
+        map_id' =
+            unfold law in
+            λ X. in_eq (NatTrans.ext' (
+                fun_ext λ Y.
+                  rw (NatTrans.id-app, ← ModuleCat.of_hom-id)
+                    (ap (λ L. ↟ L)
+                      (LinearMap.ext λ h.
+                        simp (Linear.left_comp_apply, LinearMap.id_apply, unop-id, Category.id-comp)
+                          refl))));
+        map_comp' =
+            unfold law in
+            λ X Y Z f g. in_eq (NatTrans.ext' (
+                fun_ext λ W.
+                  rw (NatTrans.comp-app, ← ModuleCat.of_hom-comp)
+                    (ap (λ L. ↟ L)
+                      (LinearMap.ext λ h.
+                        simp
+                          (LinearMap.comp_apply, Linear.left_comp_apply, unop-comp, Category.assoc)
+                          refl))));
+      }
 
-  instance pub linear_id {ℓ κ μ} :
-      {R : Type ℓ} ⦃sR : Semiring R⦄ {C : Type κ} ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃linRC : Root.Linear R 𝒞⦄
-      → Linear R (𝟭 𝒞)
-  linear_id = Linear.mk λ X Y f r. in_refl
+  mod _ {κ μ} (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃linRC : Linear R 𝒞⦄ where
+    pub linear_coyoneda-obj-map : (Y₁ : C ᵒᵖ) {X Y₂ : C} (f : X ⟶⟨ 𝒞 ⟩ Y₂)
+        → (linear_coyoneda 𝒞).obj Y₁ $₁ f ≡ ↟ (Linear.right_comp R Y₁.unop f)
+    linear_coyoneda-obj-map Y₁ f = refl
 
-  pub linear_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      {E : Type ℓ₆} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₆, ℓ₇} E⦄ ⦃paE : Preadditive ℰ⦄
-      ⦃linRE : Root.Linear R ℰ⦄ ⦃linRF : Linear R F⦄ (G : 𝒟 ⥤ ℰ) ⦃linRG : Linear R G⦄
-      → Linear R (F ⋙ G)
-  linear_comp F G = Linear.mk (dec
-        (in_all₄ λ X Y f r. in_eq (ap (λ z. G $₁ z) (map-smul F r f) ∙ map-smul G r (F $₁ f))))
+    pub linear_coyoneda-map-app : {Y₁ Y₂ : C ᵒᵖ} (f : Y₁ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y₂) (X : C)
+        → (⇓ (linear_coyoneda 𝒞 $₁ f)).app X ≡ ↟ (Linear.left_comp R X (f ᵘⁿᵒᵖ₁))
+    linear_coyoneda-map-app f X = refl
 
-  pub mod Linear where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂}
-        ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
-        ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟) {E : Type ℓ₆} ⦃cE : Coded E⦄
-        ⦃ℰ : Category {ℓ₆, ℓ₇} E⦄ ⦃paE : Preadditive ℰ⦄ ⦃linRE : Root.Linear R ℰ⦄
-        ⦃linRF : Linear R F⦄ (G : 𝒟 ⥤ ℰ) ⦃fullF : Full F⦄ ⦃esF : EssSurj F⦄ where
-      pub of_Full-EssSurj-comp : ⦃linRF' : Linear R (F ⋙ G)⦄ → Linear R G
-      of_Full-EssSurj-comp = intro λ X Y f r.
-          let a = obj_obj_preimage_iso F X in
-          let b = obj_obj_preimage_iso F Y in
-          obtain
-            (Surjective.unfold (map-Surjective {X = obj_preimage F X} {Y = obj_preimage F Y} F)
-              (a.hom ≫ f ≫ b.inv))
-            λ f' h.
-              let e : f ≡ a.inv ≫ F $₁ f' ≫ b.hom = rw (h, Category.assoc, Category.assoc,
-                Iso.inv-hom-id, Category.comp-id, Iso.inv-hom-id_assoc) in
-              rw e (
-                simp (Functor.map-smul, ← map-comp, Root.Linear.smul-comp, Root.Linear.comp-smul) at
-                  (whisker-eq (G $₁ a.inv)
-                    (eq-whisker (Functor.map-smul (F ⋙ G) r f') (G $₁ b.hom))))
+    pub linear_coyoneda-obj-obj-carrier :
+        (Y : C ᵒᵖ) (X : C) → ⟨ ↥ᴹ (((linear_coyoneda 𝒞).obj Y).obj X) ⟩ ≡ ⟨ Y.unop ⟶⟨ 𝒞 ⟩ X ⟩
+    unfolding ModuleCat-carrier
+    linear_coyoneda-obj-obj-carrier Y X = refl
 
-      pub comp_iff_of_Full_of_EssSurj : Linear R (F ⋙ G) ↔ Linear R G
-      comp_iff_of_Full_of_EssSurj =
-          search (Up.LinearFunctor.Functor.Linear.of_Full-EssSurj-comp, linear_comp)
+instance pub linear_yoneda_obj_additive {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ (X : C)
+    → Functor.Additive ((linear_yoneda R 𝒞).obj X)
+unfolding op_equiv Linear.left_comp
+linear_yoneda_obj_additive R C X = Functor.Additive.mk λ _ _ _ _. in_eq (ModuleCat.hom_ext
+      (LinearMap.ext λ _. unfold DFunLike.coe ModuleCat-carrier in simp Preadditive.add-comp))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (R : Type ℓ₁) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄
-      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄
-      ⦃linRD : Root.Linear R 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃linRF : Linear R F⦄ ⦃addF : Additive F⦄ {X Y : C} where
-    -- `map_linear_map F` is an `R`-linear map whose underlying function is `λ f. F $₁ f`.
-    unfoldable pub map_linear_map : (X ⟶⟨ 𝒞 ⟩ Y) →ₗ⟨ R ⟩ (F.obj X ⟶⟨ 𝒟 ⟩ F.obj Y)
-    map_linear_map = record {
-      to_add_hom = record {
-        to_fun = (map_add_hom F).to_fun;
-        map_add'' = recode (AddMonoidHom.map-add' (map_add_hom F {X = X} {Y = Y}));
-      };
-      map_smul'' =
-          unfold AddMonoidHom.mk' DFunLike.coe map_add_hom in in_all₂ λ r f. in_eq (map-smul F r f);
-    }
+mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (C : Type κ) ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ where
+  pub linear_coyoneda_obj_additive : (Y : C ᵒᵖ) → Functor.Additive ((linear_coyoneda R 𝒞).obj Y)
+  unfolding Linear.right_comp
+  linear_coyoneda_obj_additive Y = Functor.Additive.mk λ _ _ _ _. in_eq (ModuleCat.hom_ext
+        (LinearMap.ext λ _. unfold DFunLike.coe ModuleCat-carrier in simp Preadditive.comp-add))
 
-    pub map_linear_map_apply : (a : X ⟶⟨ 𝒞 ⟩ Y) → ⟦ map_linear_map ⟧ a ≡ (map_add_hom F).to_fun a
-    unfolding AddMonoidHom.mk' DFunLike.coe map_linear_map map_add_hom
-    map_linear_map_apply a = refl
+  pub whiskering-linear_yoneda :
+      linear_yoneda R 𝒞
+        ⋙ (Functor.whiskering_right (𝒞 ᵒᵖᶜ) (ModuleCat.module_category R) ⌜ U {μ} ⌝).obj
+            (ModuleCat.forget R)
+      ≡ yoneda 𝒞
+  unfolding DFunLike.coe Linear.left_comp Linear.right_comp ModuleCat-carrier
+  whiskering-linear_yoneda = refl
 
-    pub coe-map_linear_map : ⟦ map_linear_map ⟧ ≡ Functor-map F
-    unfolding AddMonoidHom.mk' DFunLike.coe map_linear_map map_add_hom
-    coe-map_linear_map = refl
+  pub whiskering-linear_yoneda₂ :
+      linear_yoneda R 𝒞
+        ⋙ (Functor.whiskering_right (𝒞 ᵒᵖᶜ) (ModuleCat.module_category R) ⌜ AddCommGrpCat ⌝).obj
+            forget₂⟨ ModuleCat.has_forget_to_add_comm_group R ⟩
+      ≡ preadditive_yoneda 𝒞
+  unfolding DFunLike.coe Linear.left_comp Linear.right_comp LinearMap.to_add_monoid_hom
+      ModuleCat-carrier
+  whiskering-linear_yoneda₂ = refl
 
-  pub mod Linear where
-    pub of_iso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        (R : Type ℓ₁) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃}
-        ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ {F G : 𝒞 ⥤ 𝒟}
-        (e : F ≅ᶠ G) ⦃linRF : Linear R F⦄
-        → Linear R G
-    of_iso R {F} e = mk λ X Y f r. in_eq (
-        sym (NatIso.naturality_1 e (r • f))
-        ∙ rw (Functor.map-smul F r f, Root.Linear.smul-comp _ _ _ r (F $₁ f) _,
-            Root.Linear.comp-smul _ _ _ _ r _, NatIso.naturality_1 e f))
+  pub whiskering-linear_coyoneda :
+      linear_coyoneda R 𝒞
+        ⋙ (Functor.whiskering_right 𝒞 (ModuleCat.module_category R) ⌜ U {μ} ⌝).obj
+            (ModuleCat.forget R)
+      ≡ coyoneda 𝒞
+  unfolding DFunLike.coe Linear.left_comp Linear.right_comp ModuleCat-carrier
+  whiskering-linear_coyoneda = refl
 
-  instance pub induced_functor_linear {ℓ κ μ ν} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type κ} ⦃cC : Coded C⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃paD : Preadditive 𝒟⦄ ⦃linRD : Root.Linear R 𝒟⦄
-      (F : C → D)
-      → Linear R ⦃𝒞 = _⦄ ⦃paC = Preadditive.induced_category F⦄ (induced_functor 𝒟 F)
-  unfolding InducedCategory.hom_add_equiv
-  induced_functor_linear R F = Linear.mk ⦃𝒞 = _⦄ ⦃paC = _⦄ ⦃linRC = _⦄ λ X Y f r. in_refl
+  pub whiskering-linear_coyoneda₂ :
+      linear_coyoneda R 𝒞
+        ⋙ (Functor.whiskering_right 𝒞 (ModuleCat.module_category R) ⌜ AddCommGrpCat ⌝).obj
+            forget₂⟨ ModuleCat.has_forget_to_add_comm_group R ⟩
+      ≡ preadditive_coyoneda 𝒞
+  unfolding DFunLike.coe Linear.left_comp Linear.right_comp LinearMap.to_add_monoid_hom
+      ModuleCat-carrier
+  whiskering-linear_coyoneda₂ = refl
 
-  instance pub full_subcategory_inclusion_linear {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Root.Linear R 𝒞⦄
-      (Z : ObjectProperty (𝒞 ˢᵗ))
-      → Linear R (ObjectProperty.ι 𝒞 Z)
-  unfolding InducedCategory.hom_add_equiv
-  full_subcategory_inclusion_linear R Z = Linear.mk λ X Y f r. in_refl
+instance pub full_linear_yoneda {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+    → Functor.Full (linear_yoneda R 𝒞)
+unfolding DFunLike.coe Linear.left_comp Linear.right_comp ModuleCat-carrier
+full_linear_yoneda R ⦃cR⦄ C ⦃cC⦄ ⦃𝒞⦄ =
+    let O = Opposite.coded ⦃cα = cC⦄ in
+    let M = ModuleCat.coded ⦃cR = cR⦄ in
+    let P = ◌ᵒᵖᶜ ⦃cC = cC⦄ 𝒞 in
+    let N = ModuleCat.module_category R ⦃cR = cR⦄ in
+    let Fo = ModuleCat.forget R ⦃cR = cR⦄ in
+    let F = linear_yoneda R ⦃cR = cR⦄ ⦃cC = cC⦄ 𝒞 in
+    let G = (Functor.whiskering_right ⦃cC = O⦄ P ⦃cD = M⦄ N ⦃cE = U-coded⦄ ⌜ U ⌝).obj Fo in
+    let x : Functor.Full ⦃𝒟 = _⦄ (F ⋙ G) = Yoneda.yoneda_full ⦃cC = cC⦄ in
+    Functor.Full.of_comp-Faithful ⦃cC = cC⦄ ⦃cD = Functor.coded ⦃cC = O⦄ ⦃cD = M⦄⦄ ⦃𝒟 = _⦄
+      ⦃cE = Functor.coded ⦃cC = O⦄ ⦃cD = U-coded⦄⦄ ⦃ℰ = _⦄ F G ⦃fullFG = x⦄
+      ⦃faiG = Functor.faithful_whiskering_right_obj ⦃cC = O⦄ ⦃𝒞 = P⦄ ⦃cD = M⦄ ⦃𝒟 = N⦄ ⦃cE = U-coded⦄
+        ⦃faiF = faithful_forget (ModuleCat R) ⦃cC = M⦄ ⦃𝒞 = _⦄ ⦃cFC = ModuleCat.hom_coded ⦃cR = cR⦄⦄
+          ⦃cCC = ModuleCat.carrier_coded ⦃cR = cR⦄⦄ ⦃flFC = _⦄
+          ⦃conCFC = ModuleCat.concrete_category R ⦃cR = cR⦄⦄⦄⦄
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ where
-    instance pub nat_linear : (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ → Linear ℕ F
-    unfolding AddMonoidHom.mk' DFunLike.coe map_add_hom
-    nat_linear F = Linear.intro λ X Y f r. AddMonoidHom.map-nsmul (map_add_hom F) r f
+instance pub full_linear_coyoneda {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+    → Functor.Full (linear_coyoneda R 𝒞)
+unfolding DFunLike.coe Linear.left_comp Linear.right_comp ModuleCat-carrier
+full_linear_coyoneda R ⦃cR⦄ C ⦃cC⦄ ⦃𝒞⦄ =
+    let G =
+      (Functor.whiskering_right ⦃cC = cC⦄ 𝒞 ⦃cD = ModuleCat.coded ⦃cR = cR⦄⦄
+          (ModuleCat.module_category R ⦃cR = cR⦄) ⦃cE = U-coded⦄ ⌜ U ⌝).obj
+        (ModuleCat.forget R ⦃cR = cR⦄) in
+    let x : Functor.Full ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ (linear_coyoneda R ⦃cR = cR⦄ ⦃cC = cC⦄ 𝒞 ⋙ G) =
+      Coyoneda.coyoneda_full ⦃cC = cC⦄ in
+    Functor.Full.of_comp-Faithful ⦃cC = Opposite.coded ⦃cα = cC⦄⦄ ⦃𝒞 = _⦄
+      ⦃cD = Functor.coded ⦃cC = cC⦄ ⦃cD = ModuleCat.coded ⦃cR = cR⦄⦄⦄ ⦃𝒟 = _⦄
+      ⦃cE = Functor.coded ⦃cC = cC⦄ ⦃cD = U-coded⦄⦄ ⦃ℰ = _⦄
+      (linear_coyoneda R ⦃cR = cR⦄ ⦃cC = cC⦄ 𝒞) G ⦃fullFG = x⦄
+      ⦃faiG = Functor.faithful_whiskering_right_obj ⦃cC = cC⦄ ⦃cD = ModuleCat.coded ⦃cR = cR⦄⦄
+        ⦃𝒟 = ModuleCat.module_category R ⦃cR = cR⦄⦄ ⦃cE = U-coded⦄
+        ⦃faiF = faithful_forget (ModuleCat R) ⦃cC = ModuleCat.coded ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
+          ⦃cFC = ModuleCat.hom_coded ⦃cR = cR⦄⦄ ⦃cCC = ModuleCat.carrier_coded ⦃cR = cR⦄⦄ ⦃flFC = _⦄
+          ⦃conCFC = ModuleCat.concrete_category R ⦃cR = cR⦄⦄⦄⦄
 
-    instance pub int_linear : (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ → Linear ℤ F
-    unfolding AddMonoidHom.mk' DFunLike.coe map_add_hom
-    int_linear F = Linear.mk λ X Y f r. in_eq (AddMonoidHom.map-zsmul (map_add_hom F) r f)
+instance pub faithful_linear_yoneda {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+    → Functor.Faithful (linear_yoneda R 𝒞)
+faithful_linear_yoneda R C =
+    Functor.Faithful.of_comp-eq {G = (Functor.whiskering_right _ _ _).obj (ModuleCat.forget R)}
+      (whiskering-linear_yoneda R C)
 
-    instance pub rat_linear :
-        (F : 𝒞 ⥤ 𝒟) ⦃linC : Root.Linear ℚ 𝒞⦄ ⦃linD : Root.Linear ℚ 𝒟⦄ ⦃addF : Additive F⦄
-        → Linear ℚ F
-    unfolding AddMonoidHom.mk' AddMonoidHom.to_rat_linear_map DFunLike.coe map_add_hom
-    rat_linear F =
-        Linear.intro
-          λ X Y f r. LinearMap.map-smul (AddMonoidHom.to_rat_linear_map (map_add_hom F)) r f
+instance pub faithful_linear_coyoneda {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+    → Functor.Faithful (linear_coyoneda R 𝒞)
+faithful_linear_coyoneda R C =
+    Functor.Faithful.of_comp-eq {G = (Functor.whiskering_right _ _ _).obj (ModuleCat.forget R)}
+      (whiskering-linear_coyoneda R C)
 
-pub from Functor.Linear use encodes as Functor-Linear-encodes
-pub from Functor use
-    linear_id as Functor-linear_id, induced_functor_linear as Functor-induced_functor_linear,
-    full_subcategory_inclusion_linear as Functor-full_subcategory_inclusion_linear,
-    nat_linear as Functor-nat_linear, int_linear as Functor-int_linear,
-    rat_linear as Functor-rat_linear
+instance pub linear_linear_yoneda_obj {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {C : Type κ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ (X : C)
+    → Functor.Linear R ((linear_yoneda R 𝒞).obj X)
+unfolding op_equiv Linear.left_comp
+linear_linear_yoneda_obj R X = Functor.Linear.mk λ X' Y _ _. in_eq (ModuleCat.hom_ext
+      (LinearMap.ext λ _. unfold DFunLike.coe ModuleCat-carrier in simp Linear.smul-comp refl))
 
-pub mod Equivalence where
-  pub inverse_linear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (R : Type ℓ₁) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃paD : Preadditive 𝒟⦄ ⦃linRC : Linear R 𝒞⦄ ⦃linRD : Linear R 𝒟⦄ (e : 𝒞 ≌ 𝒟)
-      ⦃linRe : Functor.Linear R e.functor⦄
-      → Functor.Linear R e.inverse
-  unfolding Injectiveᵖ
-  inverse_linear R e = Functor.Linear.mk (dec (
-        in_all₄ λ X Y f r.
-          Functor.map-Injective e.functor ⦃faiF = faithful_functor e⦄
-          ⬝ _
-          ⬝ _
-          ⬝ in_eq (
-              rw (fun-inv-map e X Y (r • f), Functor.map-smul e.functor r (e.inverse $₁ f),
-                fun-inv-map e X Y f, Linear.smul-comp _ _ _ r f _, Linear.comp-smul _ _ _ _ r _))))
+instance pub linear_linear_coyoneda_obj {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {C : Type κ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ (Y : C ᵒᵖ)
+    → Functor.Linear R ((linear_coyoneda R 𝒞).obj Y)
+unfolding Linear.right_comp
+linear_linear_coyoneda_obj R Y = Functor.Linear.mk λ _ _ _ _. in_eq (ModuleCat.hom_ext
+      (LinearMap.ext λ _. unfold DFunLike.coe ModuleCat-carrier in simp Linear.comp-smul))
 
 -- ── rulesets
-pub ruleset simps = (Functor.map-smul, Functor.map-Units-smul, Functor.map_linear_map_apply)
+pub ruleset unmarked = (linear_coyoneda_obj_additive)
 
-pub ruleset unmarked = (Functor.linear_comp, Equivalence.inverse_linear)
+pub ruleset simps = (whiskering-linear_yoneda, whiskering-linear_yoneda₂,
+    whiskering-linear_coyoneda, whiskering-linear_coyoneda₂, linear_coyoneda-obj-obj-carrier,
+    linear_yoneda-obj-obj-carrier)

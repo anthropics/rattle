@@ -1,48 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
--- What a processor holds while it runs an SVM guest. APM 2 15.5.
-use X86.Base.Address.{PAddr}
+-- AMX tiles: eight matrices of up to 16 rows of 64 bytes. SDM 1 ch. 19.
+use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Init.{Bool, DecidableEq, List, Nat, Option, eqNat, ofDiscrete, ◌==◌, ◌||◌}
-use X86.Std.Nat
+use X86.Base.Table
+use X86.Base.Table.{Table}
+use X86.Init.{
+  Bool, DecidableEq, Nat, addNat, divNat, eqBits, eqBool, eqNat, modNat, ofDiscrete, ◌!=◌, ◌#◌, ◌%◌,
+  ◌&&◌, ◌+++◌, ◌+◌, ◌/◌, ◌==◌,
+}
+use X86.Std.BitVec
+use X86.Std.List
 
--- The first half of a VMCB page. The rest holds records, such as the branch stack that an exit
--- saves, which nothing modelled reads.
-abbrev pub Vmcb : Type 0
-Vmcb = Bits 16384
+-- A tile register.
+pub record TReg : Type 0 where
+  pub number : Bits 3
 
--- The pages that identify a virtual processor under AVIC: the guest's table of processors and
--- nested root, and its own backing page.
-pub record AvicPages : Type 0 where
-  pub table : Nat
-  pub root : Nat
-  pub backing : Nat
+instance abbrev pub eqTReg : DecidableEq TReg
+eqTReg = ofDiscrete (hlevel BitVec.discreteBits)
 
-instance abbrev pub eqAvicPages : DecidableEq AvicPages
-eqAvicPages = ofDiscrete (hlevel Nat.discreteNat)
+pub record Tile : Type 0 where
+  pub rowCount : Bits 8
+  pub rowBytes : Bits 16
+  pub row : Table (Bits 4) (Bits 512)
 
--- They share the table or the root. Processors of one guest may use copies of one of the two.
-unfoldable pub AvicPages-sameGuest : (a b : AvicPages) → Bool
-AvicPages-sameGuest a b = a.table == b.table || a.root == b.root
+pub record Tiles : Type 0 where
+  -- Zero when tiles are not configured.
+  pub palette : Bits 8
+  -- Where an interrupted load or store resumes.
+  pub startRow : Bits 8
+  pub tile : Table TReg Tile
 
-pub record SvmGuest : Type 0 where
-  pub address : PAddr
-  pub saveArea : PAddr
-  -- The controls in force, and the host's registers in the same layout.
-  pub vmcb : Vmcb
-  pub host : Vmcb
-  -- VMRUN has yet to deliver the injected event, or a #GP.
-  pub owesEvent : Bool
-  -- A hypervisor lets interrupts exit in an interrupt shadow, and NMIs even if blocked.
-  pub exitsEarly : Bool
-  -- PAUSE instructions left before one exits.
-  pub pauses : Nat
-  -- The offset and loaded value of each field that VMRUN could not load as written.
-  pub adjusted : List (Nat × Bits 64)
-  -- The highest request at AVIC's last look, and the interrupt that it found deliverable.
-  pub seen : Option (Bits 8)
-  pub offered : Option (Bits 8)
-  -- What AVIC remembers of PPR, and of the class in service.
-  pub level : Bits 8
-  pub busy : Bits 4
+unfoldable pub initial : Tiles
+initial = record {
+  palette = 0 # 8;
+  startRow = 0 # 8;
+  tile = Table.const (record { rowCount = 0 # 8; rowBytes = 0 # 16; row = Table.const (0 # 512) });
+}
+
+unfoldable pub withRows : (s : Tiles) (t : TReg) (rows : Table (Bits 4) (Bits 512)) → Tiles
+withRows s t rows = record s {
+  tile = Table.set s.tile t (record (Table.get s.tile t) { row = rows });
+}
+
+-- The configuration as it is laid out in memory. SDM 2A LDTILECFG.
+unfoldable pub config : (s : Tiles) → Bits 512
+config s =
+    let widths =
+      Bits.ofLanes 128 16 λ t. (Table.get s.tile (record { number = Bits.ofNat 3 t })).rowBytes in
+    let heights =
+      Bits.ofLanes 64 8 λ t. (Table.get s.tile (record { number = Bits.ofNat 3 t })).rowCount in
+    Bits.splice (Bits.splice (Bits.zext 512 (s.startRow +++ s.palette)) 128 widths) 384 heights
+
+unfoldable pub withConfig : (s : Tiles) (x : Bits 512) → Tiles
+withConfig s x = record {
+  palette = Bits.lane x 8 0;
+  startRow = Bits.lane x 8 1;
+  tile = Table.ofFn λ t. record {
+    rowCount = Bits.lane x 8 (48 + Bits.toNat t.number);
+    rowBytes = Bits.lane x 16 (8 + Bits.toNat t.number);
+    row = (Table.get s.tile t).row;
+  };
+}
+
+unfoldable pub Tile-fits : (t : Tile) → Bool
+Tile-fits t =
+    Bits.ule t.rowCount (16 # 8)
+    && Bits.ule t.rowBytes (64 # 16)
+    && (t.rowCount == 0 # 8) == (t.rowBytes == 0 # 16)
+
+-- Whether `x` is a valid configuration for palette 1, the only one with tiles.
+unfoldable pub configures : (x : Bits 512) → Bool
+configures x =
+    let s = withConfig initial x in
+    s.palette == 1 # 8
+    && config s == x
+    && List.all (List.range 8)
+        λ t. Tile-fits (Table.get s.tile (record { number = Bits.ofNat 3 t }))
+
+unfoldable pub Tile-element : (t : Tile) (row column : Nat) → Bits 32
+Tile-element t row column = Bits.lane (Table.get t.row (Bits.ofNat 4 row)) 32 column
+
+unfoldable pub Tile-columns : (t : Tile) → Nat
+Tile-columns t = Bits.toNat t.rowBytes / 4
+
+-- Configured, with rows of whole 32-bit elements.
+unfoldable pub Tile-usable : (t : Tile) → Bool
+Tile-usable t = t.rowCount != 0 # 8 && Bits.toNat t.rowBytes % 4 == 0

@@ -2,244 +2,344 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Words {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Coroutine {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod NumberLabels
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.ids.types as ids-types
-from Rattle.ids.types use At
-use Rattle.mid.types as mid-types
-from Rattle.mid.types use Operand as Word
-from Rattle.o3_graph.specs.Meaning use place_of
+use Rattle.goal_lemmas.specs.LargeLoops as loops
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Meaning use place_of
 use Rattle.to_mid.crate.needs {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Calls use Converts
-from Rattle.to_mid.specs.Internal.Code use calling
-from Rattle.to_mid.specs.Internal.Existing use needed_by, needed_by_register
-from Rattle.to_mid.specs.Lemmas.Building.Existing use
-    greatest-append, item_is_within, registers_as_words
-from Rattle.to_mid.specs.Lemmas.Building.Writing use weaken, ◌▷◌
-from Rattle.to_mid.specs.Lemmas.Calls.Operands use converts_more, takes_more
-from Rattle.to_mid.specs.Lemmas.Calls.Usable use can_give_as, listed_can_send
-from Rattle.x64_refinement.specs.Convention use in_word, not_passed
-from RattleLemmas.Proofs.Rules use bounds, common_steps
-from RattleTableRuntime.Proofs.Shapes.Fields use get_or_at
-from native.List use get_or, take-suc, take_of_length-le
-from native.Numerals use add-one
-from std.List use [], map, ◌∷◌
-from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from Rattle.to_mid.specs.Internal.Control.Resuming use BindsBelow, DispatchesToLabels
+from Rattle.to_mid.specs.Internal.Existing use open_in
+from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of
+from Rattle.to_mid.specs.Internal.Statements use point_in
+from Rattle.to_mid.specs.Internal.Temporaries use count
+from Rattle.to_mid.specs.Lemmas.Building.Existing use is_in_area
+from Rattle.to_mid.specs.Lemmas.Building.Labels use
+    clears_nothing, no_points, point_at, point_waits, resumes
+from Rattle.to_mid.specs.Lemmas.Building.Structures use with_out
+from Rattle.to_mid.specs.Lemmas.Building.Waiting use starts_waiting, stops_waiting, waiting_is_open
+from Rattle.to_mid.specs.Lemmas.Building.Writing use then_nothing, weaken, ◌▷◌
+from Rattle.to_mid.specs.Lemmas.Control.Closing use tag_is_closed
+from Rattle.to_mid.specs.Lemmas.Control.Resuming use
+    aborts_at_missing, dispatches_to_labels, enters_directly, gives_up_entry, point_beyond,
+    point_cleared, point_read, point_spared, walks_coroutine, walks_whole
+from Rattle.to_mid.specs.Lemmas.Control.Scoping use
+    binds_label, binds_none, binds_one_more, passes_label
+from Rattle.to_mid.specs.Lemmas.Control.Structures use leaf_is_statement
+from Rattle.to_mid.specs.Lemmas.Control.Walking use gives_up
+use RattleLanguage.Syntax as Mir
+from native.List use length, set
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub call-words-call-returns : goal.call-words-call-returns-goal
-call-words-call-returns known =
-    let takes = known.fresh_for-registers.ensures.value in
-    record {
-      middle = known.borrow-in_classes.new;
-      operands = known.in_classes-operands.result;
-      registers = known.fresh_for-registers.result;
-      converts =
-          subst
-            (λ words.
-              Converts known.args.out.old known.borrow-in_classes.new words
-                known.in_classes-operands.result)
-            known.deref.ensures.value known.in_classes-operands.ensures.converts;
-      has_places = rw (← known.as_slice.ensures.value) known.in_classes-operands.ensures.count;
-      calls =
-          rw (← known.as_slice-2.ensures.value, ← known.deref-2.ensures.value,
-              ← known.deref-3.ensures.value)
-            (weaken (takes.writes ▷ known.call_row.ensures.value)
-              λ _ _ _ (_, same, (number, row, calls)). (number, row, same ∙ calls));
-      are_next = takes.are_next;
-      counts = omega only (takes.counts, known.call_row.ensures.value.grows);
-      gives = rw (← known.deref-4.ensures.value) known.words_of.ensures.value;
-    }
+pub coroutine-abort_at_missing-bind-requires : goal.coroutine-abort_at_missing-bind-requires-goal
+coroutine-abort_at_missing-bind-requires known =
+    grind_qf (waiting_is_open known.args.pass.old known.args.missing)
 
-pub call-words-call-returns-clause-exists : goal.call-words-call-returns-clause-exists-goal
-call-words-call-returns-clause-exists known =
-    grind_qf (rw known.deref-4.ensures.value at known.words_of.ensures.value,
-      registers_as_words known.fresh_for-registers.result)
+pub coroutine-abort_at_missing-bind_missing_points-requires :
+    goal.coroutine-abort_at_missing-bind_missing_points-requires-goal
+coroutine-abort_at_missing-bind_missing_points-requires known =
+    grind_qf (stops_waiting known.args.pass.old known.args.missing)
 
-pub call-words-call_for_effect-call_row-requires-clause-places :
-    goal.call-words-call_for_effect-call_row-requires-clause-places-goal
-call-words-call_for_effect-call_row-requires-clause-places known =
-    (rw known.as_slice-locations.ensures.value
-        (listed_can_send _ known.plain_arguments-arguments.ensures.lists),
-      can_give_as not_passed [] refl)
+pub coroutine-abort_at_missing-returns : goal.coroutine-abort_at_missing-returns-goal
+coroutine-abort_at_missing-returns known =
+    aborts_at_missing known.args.pass.old
+      (record known.args.pass.old { loans = known.borrow-clear.new })
+      known.borrow-bind_missing_points.new known.args.pass.new _ known.args.missing
+      known.args.labels (ap loans_of known.clear.ensures.empties)
+      (weaken (known.end.ensures.writes ▷ known.bind.ensures.value)
+        λ _ _ _ (_, ends, binds). (ends, binds.1))
+      known.bind_missing_points.ensures.value
+      (known.abort.ensures.value λ _ never. absurd (cc only never))
 
-pub call-words-call_function-call_row-requires-clause-places :
-    goal.call-words-call_function-call_row-requires-clause-places-goal
-call-words-call_function-call_row-requires-clause-places known = bridge.but known.len.result (
-    simp known.len.ensures.value
-      ((rw known.as_slice-locations.ensures.value
-            (listed_can_send _ known.plain_arguments-arguments.ensures.lists),
-          rw known.deref.ensures.value
-            (can_give_as _ _ known.result_locations-results.ensures.value)),
-        refl))
+pub coroutine-abort_at_missing-returns-clause-exists :
+    goal.coroutine-abort_at_missing-returns-clause-exists-goal
+coroutine-abort_at_missing-returns-clause-exists known =
+    grind_qf (stops_waiting known.args.pass.old known.args.missing)
 
-pub call-words-call_row-returns : goal.call-words-call_row-returns-goal
-call-words-call_row-returns known =
-    weaken
-      (known.callee_as-callee.ensures.writes ▷ known.list_words-args.ensures.value
-        ▷ known.list_registers-results.ensures.value ▷ known.push.ensures.value)
-      λ _ _ to (_, row, (_, words, (_, registers, calls))).
-        let callee = known.callee_as-callee.result.id in
-        (callee, row.1,
-          row.0
-            ∙ words.0
-            ∙ registers.0
-            ∙ calls
-            ∙ ap₂ (λ given returned. calling callee given returned to) words.1 registers.1)
-
-pub call-words-call_with_words-call_row-requires-clause-places :
-    goal.call-words-call_with_words-call_row-requires-clause-places-goal
-call-words-call_with_words-call_row-requires-clause-places known =
-    (rw known.as_slice.ensures.value
-        (listed_can_send _ known.plain_arguments-arguments.ensures.lists),
-      can_give_as in_word [ At.Gpr 0 ] refl)
-
-pub call-words-call_with_words-returns : goal.call-words-call_with_words-returns-goal
-call-words-call_with_words-returns known =
-    let places =
-      ap (map place_of) known.as_slice.ensures.value
-      ∙ known.plain_arguments-arguments.ensures.lists.places in
-    let fresh = known.fresh-answer.ensures.fresh in
-    record {
-      register = known.fresh-answer.result;
-      is_result = known.word.ensures.value;
-      is_next = (fresh.0, omega only (fresh.1, known.call_row.ensures.value.grows));
-      calls =
-          weaken (known.fresh-answer.ensures.writes ▷ known.call_row.ensures.value)
-            λ _ _ _ (_, same, (number, is_row, is_code)).
-              (number, rw (← places) is_row, same ∙ is_code);
-    }
-
-pub call-words-float_remainder-returns : goal.call-words-float_remainder-returns-goal
-call-words-float_remainder-returns known = search bounds
-
-pub call-words-fresh_for-loop-location-init : goal.call-words-fresh_for-loop-location-init-goal
-call-words-fresh_for-loop-location-init known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = search bounds;
+pub coroutine-bind_missing_points-loop-number-init :
+    goal.coroutine-bind_missing_points-loop-number-init-goal
+coroutine-bind_missing_points-loop-number-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = record { main = binds_none known.args.pass.old; exists = grind_qf };
 }
 
-pub call-words-fresh_for-loop-location-preserved :
-    goal.call-words-fresh_for-loop-location-preserved-goal
-call-words-fresh_for-loop-location-preserved known =
-    let location-loop = known.loop-location.invariant in
-    let location-holds = location-loop.holds in
-    let location-steps : known.loop-location.location-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step location-loop location-steps (record {
-      main =
-          rw known.push.ensures.value (
-            takes_more _ _ location-holds.main known.fresh.ensures.writes
-              known.fresh.ensures.fresh);
-      exists = grind_qf (known.push.ensures.value,
-          greatest-append needed_by_register known.loop-location.registers [ known.fresh.result ]);
-    })
-
-pub call-words-in_classes-in_class-requires : goal.call-words-in_classes-in_class-requires-goal
-call-words-in_classes-in_class-requires known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let same_1 = sym (
-      bridge.element_is known.args.locations.now known.loop-index.index
-        known.element-locations.value (ids-types.Gpr 0) known.element-locations.is) in
-    let same_2 = sym (
-      bridge.element_is known.args.words.now known.loop-index.index known.element-words.value
-        (mid-types.Reg (record { id = 0 })) known.element-words.is) in
-    let words = known.args.words.now in
-    let index = known.loop-index.index in
-    let other = Word.Reg (record { id = 0 }) in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, same_1, same_2)
-        (omega only (known.requires,
-            ((simp (known.len.ensures.value, same_1, same_2) at
-                (bridge.beside known.len.result index-holds)).0
-              ).exists.0.0,
-            item_is_within needed_by words index (get_or words index other) (
-              get_or_at words index other (
-                (simp (known.len.ensures.value, same_1, same_2) at
-                  (bridge.beside known.len.result known.loop-index-test.is)).0))),
-          refl))
-
-pub call-words-in_classes-loop-index-preserved :
-    goal.call-words-in_classes-loop-index-preserved-goal
-call-words-in_classes-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+pub coroutine-bind_missing_points-loop-number-preserved :
+    goal.coroutine-bind_missing_points-loop-number-preserved-goal
+coroutine-bind_missing_points-loop-number-preserved known =
+    let number-loop = known.loop-number.invariant in
+    let number-holds = number-loop.holds in
+    loops.ranged_at (known.loop-number.number + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
-      holds =
-          let same_1 = sym (
-            bridge.element_is known.args.locations.now known.loop-index.index
-              known.element-locations.value (ids-types.Gpr 0) known.element-locations.is) in
-          let same_2 = sym (
-            bridge.element_is known.args.words.now known.loop-index.index known.element-words.value
-              (mid-types.Reg (record { id = 0 })) known.element-words.is) in
-          bridge.but known.len.result (
-            simp (known.len.ensures.value, same_1, same_2)
-              (record {
-                main =
-                    (rw add-one (
-                        subst₂ (Converts known.args.out.old known.borrow-in_class.new)
-                          (sym (
-                            take-suc known.args.words.now known.loop-index.index _ (
-                              (simp (known.len.ensures.value, same_1, same_2) at
-                                (bridge.beside known.len.result known.loop-index-test.is)).0)))
-                          (sym known.push.ensures.value)
-                          (converts_more _ _ _ _ known.loop-index.operands _ known.in_class.result
-                            ((simp (known.len.ensures.value, same_1, same_2) at
-                                (bridge.beside known.len.result index-holds)).0
-                              ).main.0
-                            ((simp (known.len.ensures.value, same_1, same_2) at
-                              (bridge.beside known.len.result known.in_class.ensures.value)).0))),
-                      grind usual);
-                exists = grind_qf (known.push.ensures.value,
-                    greatest-append needed_by known.loop-index.operands [ known.in_class.result ]);
-              },
-                refl));
+      holds = record {
+        main =
+            binds_one_more known.args.pass.old known.loop-number.pass known.borrow-resume_here.new
+              known.loop-number.number number-holds.main known.resume_here.ensures.value;
+        exists = grind_qf;
+      };
     })
 
-pub call-words-in_classes-returns-clause-converts :
-    goal.call-words-in_classes-returns-clause-converts-goal
-call-words-in_classes-returns-clause-converts known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-out)
-        (subst
-            (λ words.
-              Converts known.args.out.old known.loop-index.out words known.loop-index.operands)
-            (take_of_length-le known.args.words.now (
-              (simp (known.len.ensures.value, known.end-out) at
-                (bridge.beside known.len.result known.loop-index-test.is)).0))
-            ((simp (known.len.ensures.value, known.end-out) at
-                (bridge.beside known.len.result index-holds)).0
-              ).main.0,
+pub coroutine-bind_missing_points-returns : goal.coroutine-bind_missing_points-returns-goal
+coroutine-bind_missing_points-returns known =
+    let number-loop = known.loop-number.invariant in
+    let number-holds = number-loop.holds in
+    let number-stays = number-loop.stays in
+    bridge.but known.args.pass.new (
+      simp known.end-pass
+        (subst (BindsBelow known.args.pass.old known.loop-number.pass)
+            (omega only (known.loop-number-test.is, number-stays))
+            ((simp known.end-pass at (bridge.beside known.args.pass.new number-holds)).0).main,
           refl))
 
-pub call-words-list_operands-returns : goal.call-words-list_operands-returns-goal
-call-words-list_operands-returns known = record {
-  middle = known.borrow-in_classes.new;
-  operands = known.in_classes-operands.result;
-  converts = known.in_classes-operands.ensures.converts;
-  has_count = known.in_classes-operands.ensures.count;
-  lists = rw (← known.deref.ensures.value) known.list_words.ensures.value;
-}
+pub coroutine-coroutine-returns-then-named-len :
+    goal.coroutine-coroutine-returns-then-named-len-goal
+coroutine-coroutine-returns-then-named-len known = bridge.but known.len.result (
+    simp (known.len.ensures.value, known.end-hints, known.end-shared, known.end-pass)
+      (λ walking _ _ _. gives_up walking _ _, refl))
 
-pub call-words-words_of-loop-each-preserved : goal.call-words-words_of-loop-each-preserved-goal
-call-words-words_of-loop-each-preserved known =
-    let each-same : known.into_iter.result ≡ known.args.registers.now = grind_qf in
-    let each-loop = known.loop-each.invariant in
-    let each-steps : known.loop-each.each-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let each-item = loops.counted_item each-loop each-same each-steps known.in-Some.field-0.now in
-    loops.counted_step each-loop each-steps (grind (usual, common_steps))
+pub coroutine-coroutine-returns-then-not-starts_at_first_label :
+    goal.coroutine-coroutine-returns-then-not-starts_at_first_label-goal
+coroutine-coroutine-returns-then-not-starts_at_first_label known = bridge.but known.len.result (
+    simp (known.len.ensures.value, known.end-hints, known.end-shared, known.end-pass)
+      (λ walking _ _ _. gives_up walking _ _, refl))
 
-pub call-words-words_of-returns : goal.call-words-words_of-returns-goal
-call-words-words_of-returns known = grind (usual, common_steps)
+pub coroutine-coroutine-returns-then-not-is_closed :
+    goal.coroutine-coroutine-returns-then-not-is_closed-goal
+coroutine-coroutine-returns-then-not-is_closed known = bridge.but known.len.result (
+    simp (known.len.ensures.value, known.end-hints, known.end-shared, known.end-pass)
+      (λ walking _ _ _. gives_up walking _ _, refl))
+
+pub coroutine-coroutine-free_temporaries-requires :
+    goal.coroutine-coroutine-free_temporaries-requires-goal
+coroutine-coroutine-free_temporaries-requires known =
+    let (is_set, grows, _, _) = known.load_tag.ensures.exists.0.0 in
+    let out = known.args.pass.old.out in
+    let within =
+      is_in_area out.pieces (count out) out.depth out.graph.area (omega only known.requires.0.0) in
+    bridge.but known.len.result
+      (simp known.len.ensures.value ((is_set.0, omega only (within, grows.2)), refl))
+
+pub coroutine-coroutine-returns : goal.coroutine-coroutine-returns-goal
+coroutine-coroutine-returns known =
+    let (rest, starts) =
+      known.starts_at_first_label.ensures.value known.if-not-starts_at_first_label.is in
+    let is_body = ap body_of (sym known.clone.ensures.value) ∙ starts in
+    let loaded = known.borrow-load_tag-2.new in
+    let dispatched = known.borrow-dispatch_to_labels.new in
+    let missing = known.dispatch_to_labels-missing.result in
+    bridge.but known.len.result (
+      simp known.len.ensures.value
+        (rw is_body (
+            walks_coroutine known.args.pass.old loaded dispatched known.borrow-lower_body-2.new
+              known.args.pass.new known.args.shared.old _ _ missing (place_of known.args.tag)
+              known.args.local known.args.labels rest omega
+              (tag_is_closed known.args.pass.old known.args.shared.old known.args.local
+                known.args.tag grind_qf (known.is_closed.ensures.value known.if-not-is_closed.is)
+                (known.is_closed.ensures.own known.if-not-is_closed.is))
+              (λ may_write walking covers.
+                leaf_is_statement known.args.pass.old loaded _ _
+                  (Mir.assign known.args.local (Mir.load (place_of known.args.tag)))
+                  (known.load_tag.ensures.value covers) (λ _. refl) may_write walking covers)
+              known.free_temporaries.ensures.within
+              (subst
+                (λ out.
+                  DispatchesToLabels (with_out loaded out) dispatched known.args.local
+                    known.args.labels missing)
+                known.free_temporaries.ensures.sets known.dispatch_to_labels-missing.ensures.value)
+              (rw is_body at known.lower_body.ensures.value) known.abort_at_missing.ensures.value),
+          refl))
+
+pub coroutine-dispatch_to_labels-dispatch-requires :
+    goal.coroutine-dispatch_to_labels-dispatch-requires-goal
+coroutine-dispatch_to_labels-dispatch-requires known =
+    let pass = record known.args.pass.old {
+      resume_points = known.number_labels-points.result.0;
+      out = known.borrow-number_labels.new;
+    } in
+    grind_qf (starts_waiting pass known.new_label-missing.result)
+
+pub coroutine-dispatch_to_labels-returns : goal.coroutine-dispatch_to_labels-returns-goal
+coroutine-dispatch_to_labels-returns known =
+    let (points, cases) = known.number_labels-points.result in
+    dispatches_to_labels known.args.pass.old (record known.args.pass.old { resume_points = points })
+      known.args.pass.new _ known.new_label-missing.result known.args.local known.args.labels cases
+      (then_nothing known.number_labels-points.ensures.writes known.new_label-missing.ensures.value)
+      known.number_labels-points.ensures.numbered
+      (rw known.deref.ensures.value at known.dispatch.ensures.value)
+
+pub coroutine-dispatch_to_labels-returns-clause-exists :
+    goal.coroutine-dispatch_to_labels-returns-clause-exists-goal
+coroutine-dispatch_to_labels-returns-clause-exists known =
+    let pass = record known.args.pass.old {
+      resume_points = known.number_labels-points.result.0;
+      out = known.borrow-number_labels.new;
+    } in
+    grind_qf (starts_waiting pass known.new_label-missing.result,
+      no_points (open_in known.args.pass.old.out))
+
+pub coroutine-enter-returns : goal.coroutine-enter-returns-goal
+coroutine-enter-returns known =
+    enters_directly known.args.pass.old
+      (record known.args.pass.old {
+        loans = known.lasting-loans.result;
+        owned = known.spares-owned.result;
+      })
+      known.args.pass.new known.none-shared.result _ known.args.entry.now known.args.body
+      known.none-shared.ensures.value.0 known.requires.1 known.lasting-loans.ensures.value
+      known.spares-owned.ensures.value (known.may_enter.ensures.value known.if-not-may_enter.is)
+      known.enter_with.ensures.value
+
+pub coroutine-enter-returns-then-not-may_enter :
+    goal.coroutine-enter-returns-then-not-may_enter-goal
+coroutine-enter-returns-then-not-may_enter known = rw known.end-pass (
+    gives_up_entry known.args.pass.old
+      (record known.args.pass.old {
+        loans = known.lasting-loans.result;
+        owned = known.spares-owned.result;
+      })
+      known.args.entry.now known.args.body known.lasting-loans.ensures.value
+      known.spares-owned.ensures.value)
+
+pub coroutine-enter_with-returns : goal.coroutine-enter_with-returns-goal
+coroutine-enter_with-returns known = elim known.match-entry.branch [
+  | inl way ↦ λ walking _ covers _ _ same.
+      rw (way.in-Start.is, same)
+        (walks_whole known.args.pass.old known.args.pass.new _ _ (body_of known.args.body)
+          way.lower_body.ensures.value walking covers)
+  | inr way ↦
+      rw way.in-Resume.is
+        (grind (usual, rw way.copy_place.ensures.value at way.coroutine.ensures.value))
+]
+
+pub coroutine-resume_here-bind-requires : goal.coroutine-resume_here-bind-requires-goal
+coroutine-resume_here-bind-requires known =
+    let pass = known.args.pass.old in
+    let points = pass.resume_points in
+    let inside : known.args.number < length points =
+      omega only
+        ((simp (known.len.ensures.value, known.end-value) at
+            (bridge.beside known.len.result known.if-number-len.is)).0,
+          known.len.ensures.value) in
+    bridge.but known.len.result (
+      simp (known.len.ensures.value, known.end-value) ((known.requires.0,
+            point_waits known.in-Some.field-0 pass.resume_points known.args.number _
+              known.requires.5
+              (point_at points known.args.number _ inside (
+                  rw known.deref-point.ensures.value at (
+                    sym (
+                      bridge.element_is known.deref-point.result.now known.args.number
+                        known.element-value.value known.element-value.value
+                        known.element-value.is)))
+                ∙ known.in-Some.is)),
+          refl))
+
+pub coroutine-resume_here-returns : goal.coroutine-resume_here-returns-goal
+coroutine-resume_here-returns known = elim known.if-number-len.branch [
+  | inl way ↦ elim way.after-match-point.branch [
+    | inl way_2 ↦
+        let points = known.args.pass.old.resume_points in
+        let number = known.args.number in
+        let cleared : known.if-number-len.pass-resume_points ≡ set points number bridge.none =
+          grind_qf in
+        let read = point_read points number way.element-value.value grind_qf (grind usual) in
+        rw (known.end-pass, cleared, way.pass-out-is, way_2.pass-out-is)
+          (binds_label known.args.pass.old (record known.args.pass.old { resume_points = _ }) number
+            (point_cleared points number) (point_spared points number) way_2.in-Some.field-0 _
+            (read ∙ ap (λ found. point_in [ found ] 0) way_2.in-Some.is) way_2.bind.ensures.value)
+    | inr way_2 ↦
+        let points = known.args.pass.old.resume_points in
+        let number = known.args.number in
+        let cleared : known.if-number-len.pass-resume_points ≡ set points number bridge.none =
+          grind_qf in
+        let read = point_read points number way.element-value.value grind_qf (grind usual) in
+        rw (known.end-pass, cleared, way.pass-out-is, way_2.pass-out-is)
+          (passes_label known.args.pass.old (record known.args.pass.old { resume_points = _ })
+            number (point_cleared points number) (point_spared points number)
+            (read ∙ ap (λ found. point_in [ found ] 0) way_2.in-None.is))
+  ]
+  | inr way ↦
+      let points = known.args.pass.old.resume_points in
+      let is_gone = point_beyond points known.args.number (
+        omega only
+          ((simp
+              (known.len.ensures.value, known.end-pass, way.pass-out-is, way.pass-resume_points-is)
+              at (bridge.beside known.len.result way.if-number-len.is)).0,
+            known.len.ensures.value)) in
+      bridge.but known.len.result (
+        simp (known.len.ensures.value, known.end-pass, way.pass-out-is, way.pass-resume_points-is)
+          (passes_label known.args.pass.old known.args.pass.old known.args.number is_gone
+              (λ _ _. refl) is_gone,
+            refl))
+]
+
+pub coroutine-resume_here-returns-clause-exists :
+    goal.coroutine-resume_here-returns-clause-exists-goal
+coroutine-resume_here-returns-clause-exists known = elim known.if-number-len.branch [
+  | inl way ↦ elim way.after-match-point.branch [
+    | inl way_2 ↦
+        let pass = known.args.pass.old in
+        let points = pass.resume_points in
+        let inside : known.args.number < length points =
+          omega only
+            ((simp (known.len.ensures.value, known.end-pass, way.end-value, way.pass-out-is,
+                  way_2.pass-out-is, way.pass-resume_points-is)
+                at (bridge.beside known.len.result way.if-number-len.is)).0,
+              known.len.ensures.value) in
+        let (grows, closes) =
+          (simp (known.len.ensures.value, known.end-pass, way.end-value, way.pass-out-is,
+              way_2.pass-out-is, way.pass-resume_points-is)
+            at (bridge.beside known.len.result way_2.bind.ensures.exists)).0 in
+        bridge.but known.len.result (
+          simp (known.len.ensures.value, known.end-pass, way.end-value, way.pass-out-is,
+              way_2.pass-out-is, way.pass-resume_points-is)
+            (grind_qf (grows, closes,
+                resumes way_2.in-Some.field-0 pass.resume_points known.args.number _
+                  known.requires.5
+                  (point_at points known.args.number _ inside (
+                      rw
+                        ((simp (known.len.ensures.value, known.end-pass, way.end-value,
+                            way.pass-out-is, way_2.pass-out-is, way.pass-resume_points-is)
+                          at (bridge.beside known.len.result way.deref-point.ensures.value)).0)
+                        at
+                        (sym (
+                          bridge.element_is way.deref-point.result.now known.args.number
+                            way.element-value.value way.element-value.value way.element-value.is)))
+                    ∙ way_2.in-Some.is)
+                  (rw closes at (
+                    (simp (known.len.ensures.value, known.end-pass, way.end-value, way.pass-out-is,
+                        way_2.pass-out-is, way.pass-resume_points-is)
+                      at (bridge.beside known.len.result way_2.bind.ensures.once)).0))),
+              refl))
+    | inr way_2 ↦
+        let points = known.args.pass.old.resume_points in
+        let inside : known.args.number < length points =
+          omega only
+            ((simp (known.len.ensures.value, known.end-pass, way.end-value, way.pass-out-is,
+                  way_2.pass-out-is, way.pass-resume_points-is)
+                at (bridge.beside known.len.result way.if-number-len.is)).0,
+              known.len.ensures.value) in
+        bridge.but known.len.result (
+          simp (known.len.ensures.value, known.end-pass, way.end-value, way.pass-out-is,
+              way_2.pass-out-is, way.pass-resume_points-is)
+            (grind_qf (
+                clears_nothing points known.args.number (
+                  point_at points known.args.number _ inside (
+                    rw
+                      ((simp (known.len.ensures.value, known.end-pass, way.end-value,
+                          way.pass-out-is, way_2.pass-out-is, way.pass-resume_points-is)
+                        at (bridge.beside known.len.result way.deref-point.ensures.value)).0)
+                      at
+                      (sym (
+                        bridge.element_is way.deref-point.result.now known.args.number
+                          way.element-value.value way.element-value.value way.element-value.is)))
+                  ∙ way_2.in-None.is)),
+              refl))
+  ]
+  | inr way ↦ grind_qf
+]

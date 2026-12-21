@@ -1,172 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The moves at the end of a flat block's source: what they read stands before them, and the tree's
--- facts are at hand there.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.check_reshape.specs.Paths use code_at
-from Rattle.mid.specs.Graph use Graph, Line, call, graph, line_of, plain
-from Rattle.mid.types use Func, Inst, Operand, Reg-Type as Reg
-from Rattle.simplify.specs.Flattening use Flat, Flattening, no_phi
-from Rattle.simplify.specs.Kept use Good, SsaBy
-from Rattle.simplify.specs.Lemmas.Flattening.FlatEnds use Fs₁, own₁, stands_b
-from Rattle.simplify.specs.Lemmas.Flattening.FlatPlace use code₀
-from Rattle.simplify.specs.Lemmas.Flattening.FlatRows use Tailing, map_fwd
-from Rattle.simplify.specs.Lemmas.Flattening.FlatStand use Above-view
-from Rattle.simplify.specs.View use Analyzed, order_of, parent_of, phi_of
-from Rattle.simplify.types use analyses-Analyses as Analyses, ssa-roles-Roles as Roles
-from Rattle.simplify_theory.specs.Uses use All, end_inputs, line_inputs
-from Rattle.walk_theory.specs.Defined use Before, regs_of_all
-from Rattle.walk_theory.specs.Formed use LineAt, Names, Starts, WrittenAt, line, param, skeleton
-from Rattle.walk_theory.specs.Lemmas.Raised use at_right
-from Rattle.walk_theory.specs.Walked use Above, ◌∈◌
+-- The walk of a flat block: its lines that stay, the lines that came up from its arms, then its
+-- end.
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, plain
+from Rattle.mid.specs.Meaning use Regs, effect, set
+from Rattle.mid.types use Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Uses use All, inputs
+from Rattle.walk_theory.specs.Defined use
+    Before, DefWalk, Fine, Once, Scoped, dadds, dwalk, is_line, pure_out, regs_of_all, start_of
+from Rattle.walk_theory.specs.Facts use Fact, Sound, is
+from Rattle.walk_theory.specs.Lemmas.Defined use All-not_in, All-with, Row-Apart, before_more
+from Rattle.walk_theory.specs.Lemmas.Keeping use ◌⊂◌
+from Rattle.walk_theory.specs.Lemmas.Keeping.Lines use Keeping
+from Rattle.walk_theory.specs.Lemmas.Keeping.Run use kept_run
+from Rattle.walk_theory.specs.Lemmas.Keeping.Steps use Keeping-added
+from Rattle.walk_theory.specs.Lemmas.Kept use Adds-nop
+from Rattle.walk_theory.specs.Lemmas.Lines use
+    Pure-of, grown, is_of, is_plain, longer, row_of, writes_one
+from Rattle.walk_theory.specs.Lemmas.Rows use Before-here
+from Rattle.walk_theory.specs.Lemmas.Values use value_hoisted
+from Rattle.walk_theory.specs.Walked use Tree, Walk, writes, ◌∈◌
+from Rattle.wide_run.specs.Run use Mem
 from native.List use get_elem?, length
-from std.Bool use Bool, false, true, true≢false
+from std.Bool use false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 use std.List.Memᴰ
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev move_src : Line → Operand
-move_src (plain (Inst.Move d s)) = s
-move_src (plain Inst.Nop) = Operand.Imm 0
-move_src (plain (Inst.Bin v₁ v₂ v₃ v₄ v₅)) = Operand.Imm 0
-move_src (plain (Inst.Div v₁ v₂ v₃ v₄ v₅)) = Operand.Imm 0
-move_src (plain (Inst.Un v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.Zext v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.Sext v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.AssumeFits v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.AssumeIs v₂ v₃ v₁)) = Operand.Imm 0
-move_src (plain (Inst.Set v₁ v₂)) = Operand.Imm 0
-move_src (plain (Inst.Select v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.Lea v₁ v₂)) = Operand.Imm 0
-move_src (plain (Inst.Load v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.Store v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.Copy v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.Bulk v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.FloatBin v₁ v₂ v₃ v₄ v₅)) = Operand.Imm 0
-move_src (plain (Inst.Three v₁ v₃ v₄ v₅ v₂)) = Operand.Imm 0
-move_src (plain (Inst.Block v₁ hi v₃ v₄ v₅ v₂)) = Operand.Imm 0
-move_src (plain (Inst.Lanes v₁ v₂ v₃ v₄ v₅)) = Operand.Imm 0
-move_src (plain (Inst.Address v₃ v₂)) = Operand.Imm 0
-move_src (plain (Inst.FloatNeg v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.IntToFloat v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.FloatToInt v₁ v₂ v₃ v₄)) = Operand.Imm 0
-move_src (plain (Inst.FloatToFloat v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.Call v₁ v₂ v₃)) = Operand.Imm 0
-move_src (plain (Inst.Havoc v₁)) = Operand.Imm 0
-move_src (call g args results) = Operand.Imm 0
+-- what comes into the block ahead of its end: a Nop, or a line that runs wherever its inputs stand
+mod _ (G G' : Graph) (join : ℕ → Option (ℕ × ℕ)) (order : List ℕ) (parent : ℕ → Option ℕ)
+    (F : Scoped G join order parent) (once' : Once G' join order) (T : Tree) (b : ℕ) (c c' : Code)
+    (in_walk : b ∈ order) (at : get_elem? G.blocks b ≡ some c)
+    (at' : get_elem? G'.blocks b ≡ some c') where
+  -- a line that comes at the target's row k'
+  pub record Ahead (y : Inst) (d k' : ℕ) : Type 0 where
+    pub total : (area : ℕ) (ρ' : Regs) (m : Mem)
+        → Sound area ρ' m
+        → (v : ℕ) × (effect area ρ' m y ≡ some (set d v))
+    pub pure : pure_out y ≡ some d
+    pub free : join d ≡ none
+    pub no_start : start_of join b (plain y) ≡ []
+    pub reads : All (Before G' join order parent b k') (regs_of_all (inputs y))
 
-abbrev is_reg : Operand → Bool
-is_reg (Operand.Reg r) = true
-is_reg (Operand.Imm n) = false
+  pub data Added : ℕ → List Line → Type 0 where
+    a_nil : {k' : ℕ} → Added k' []
+    a_nop : {k' : ℕ} {zs : List Line} → Added (k' + 1) zs → Added k' (plain Inst.Nop ∷ zs)
+    a_comes : (y : Inst) (d : ℕ) {k' : ℕ} {zs : List Line}
+        → Ahead y d k'
+        → Added (k' + 1) zs
+        → Added k' (plain y ∷ zs)
 
-imm_not-Reg : {n : ℕ} {s : Reg} → Operand.Imm n ≡ Operand.Reg s → ⊥
-imm_not-Reg e = true≢false (sym (ap is_reg e))
+  abbrev KeepingAt : ℕ → ℕ → List Fact → Type 0
+  KeepingAt k k' local = Keeping G G' join order parent F once' T b c c' in_walk at at' k k' local
 
-abbrev reg_id : Operand → ℕ
-reg_id (Operand.Reg r) = r.id
-reg_id (Operand.Imm n) = 0
+  pub adds_run : (e₀ e₁ : End) (k' : ℕ) {zs : List Line}
+      → Added k' zs
+      → (xs ls done' : List Line) (k : ℕ) (local : List Fact) → c'.0 ≡ done' ++ (zs ++ ls)
+      → length done' ≡ k'
+      → KeepingAt k k' local
+      → ((k₂' : ℕ) (l₂ : List Fact)
+          → k' + length zs ≡ k₂'
+          → KeepingAt k k₂' l₂
+          → DefWalk G G' join order parent T b e₀ e₁ k k₂' l₂ xs ls)
+      → DefWalk G G' join order parent T b e₀ e₁ k k' local xs (zs ++ ls)
+  adds_run e₀ e₁ k' a_nil xs ls done' k local w' l' h rest = rest k' local omega h
+  adds_run e₀ e₁ k' (a_nop {zs = zs} r) xs ls done' k local w' l' h rest =
+      let e' = row_of c'.0 done' (zs ++ ls) (plain Inst.Nop) k' w' l' in
+      dadds {k = k} {k' = k'} {local = local} [] [] [ plain Inst.Nop ] tt Adds-nop tt (tt, tt)
+        (adds_run e₀ e₁ (k' + 1) r xs ls (done' ++ plain Inst.Nop ∷ []) k local
+          (grown c'.0 done' (zs ++ ls) (plain Inst.Nop) w') (longer done' (plain Inst.Nop) k' l')
+          (Keeping-added G G' join order parent F once' T b c c' in_walk at at' k k' local []
+            (plain Inst.Nop) e' (λ f m. m) tt h)
+          λ k₂ l₂ e. rest k₂ l₂ omega)
+  adds_run e₀ e₁ k' (a_comes y d {zs = zs} g r) xs ls done' k local w' l' h rest =
+      let e' = row_of c'.0 done' (zs ++ ls) (plain y) k' w' l' in
+      let (pure, computes, out) = Pure-of y d g.pure in
+      let wrote = writes_one y d out in
+      let at_d : d ∈ writes (plain y) = rw wrote (Memᴰ.head refl) in
+      let reads = g.reads in
+      let apart : All (λ q. ¬ (q ≡ d)) (regs_of_all (inputs y)) =
+        All-with _ _ (regs_of_all (inputs y))
+          (λ q n u.
+            Row-Apart parent order F.parents G' join once' b c' in_walk at' k' q d k' (plain y)
+              omega e' at_d u)
+          reads in
+      let gs = [ is d y ] in
+      let told : All (Fine G G' join order parent T b k (k' + 1)) gs =
+        (inl (tt, (Before-here G' join order parent b c' in_walk at' k' d (plain y) g.free e' at_d,
+            All-with _ _ (regs_of_all (inputs y))
+              (λ q n u. before_more G' join order parent b k' (k' + 1) q omega u) reads)),
+          tt) in
+      let sub : is_line join b (plain y) ⊂ gs =
+        λ f m. rw (is_line, g.pure, g.free, g.no_start) at m in
+      dadds {k = k} {k' = k'} {local = local} [] gs [ plain y ] tt
+        (value_hoisted record { id = d } y pure out (All-not_in d (inputs y) apart) g.total) told
+        (rw wrote (inl g.free, tt), tt)
+        (adds_run e₀ e₁ (k' + 1) r xs ls (done' ++ plain y ∷ []) k (gs ++ local)
+          (grown c'.0 done' (zs ++ ls) (plain y) w') (longer done' (plain y) k' l')
+          (Keeping-added G G' join order parent F once' T b c c' in_walk at at' k k' local gs
+            (plain y) e' sub told h)
+          λ k₂ l₂ e. rest k₂ l₂ omega)
 
--- a move that reads no phi register starts no block
-pub not_start : (G : Graph) (roles : Roles) (b : ℕ) (d : Reg) (o : Operand)
-    → no_phi roles o
-    → ¬ Starts G (phi_of roles) b (plain (Inst.Move d o))
-not_start G roles b d (Operand.Imm n) free st =
-    let (n₁, (d₂, s₂, is_y, is_r, has)) = st in absurd (imm_not-Reg (ap move_src is_y))
-not_start G roles b d (Operand.Reg s) free st =
-    let (n₁, (d₂, s₂, is_y, is_r, has)) = st in
-    let same_s : s.id ≡ s₂.id = ap reg_id (ap move_src is_y) in
-    none-ne-some (b, d₂.id)
-      (sym free ∙ subst (λ (z : ℕ). phi_of roles z ≡ some (b, d₂.id)) (sym (same_s ∙ is_r)) has)
-
-mod _ (f₀ f : Func) (a : Analyses) (roles : Roles) (i : ℕ) (H : Flattening f₀ f a roles i)
-    (good : Good f₀) (A : Analyzed a f₀) (S : SsaBy f₀ a roles) (b : ℕ)
-    (F : Flat f₀ f a.graph roles b) (inside : b ∈ order_of a) (near : b < f₀.nblocks)
-    (pre tail : List Inst) (e_own : own₁ f₀ f a roles i H good A S b F inside near b ≡ pre ++ tail)
-    (Tl : Tailing roles tail) where
-  abbrev Js : ℕ → Option (ℕ × ℕ)
-  Js = phi_of roles
-
-  abbrev kk : ℕ
-  kk = length pre
-
-  pub stands_at : (r a₀ : ℕ) (w₀ : Option ℕ)
-      → WrittenAt (graph f₀) Js (order_of a) r a₀ w₀
-      → Above (skeleton (parent_of a)) a₀ b
-      → Js r ≡ none
-      → Before (graph f₀) Js (order_of a) (parent_of a) b kk r
-  stands_at r a₀ w₀ (param m₀) ab free = elim (Above-view ab) [
-    | inl e ↦ (free, (0, none, param m₀, inr (e, λ n u. absurd (none-ne-some n u))))
-    | inr st ↦ (free, (0, none, param m₀, inl st))
-  ]
-  stands_at r a₀ w₀ (line {b = a₁} {i = q} {x = x} m₀ row₀ wrote) ab free =
-      let W = line {b = a₁} {i = q} {x = x} m₀ row₀ wrote in
-      elim (Above-view ab) [
-        | inl e ↦
-            let less : q < kk =
-              stands_b f₀ f a roles i H good A S b pre tail e_own Tl r q free
-                (subst (λ (z : ℕ). WrittenAt (graph f₀) Js (order_of a) r z (some q)) e W) in
-            (free, (a₁, some q, W,
-              inr (e, λ n u. subst (λ (z : ℕ). z < kk) (some-injective q n u) less)))
-        | inr st ↦ (free, (a₁, some q, W, inl st))
-      ]
-
-  -- what a line of this block reads stands before its end, if it is no start
-  pub own_read : (j r : ℕ) (x : Line) (o : Operand)
-      → LineAt (graph f₀) b j x
-      → ¬ Starts (graph f₀) Js b x
-      → o ∈ line_inputs x
-      → Names o r
-      → Before (graph f₀) Js (order_of a) (parent_of a) b kk r
-  own_read j r x o line_x ns m nm =
-      let (free, v) =
-        (Fs₁ f₀ f a roles i H good A S b F inside near).reads b j r x o inside line_x ns m nm in
-      let (a₀, w₀, W, ab, lt) = v in stands_at r a₀ w₀ W ab free
-
-  -- so does what its end reads
-  pub End-read : (r : ℕ) (o : Operand)
-      → o ∈ end_inputs (code_at f₀ b).1
-      → Names o r
-      → Before (graph f₀) Js (order_of a) (parent_of a) b kk r
-  End-read r o m nm =
-      let (free, v) =
-        (Fs₁ f₀ f a roles i H good A S b F inside near).end_reads b r (code_at f₀ b) o inside
-          (code₀ f₀ f a roles i H good A b near) m nm in
-      let (a₀, w₀, W, ab) = v in stands_at r a₀ w₀ W ab free
-
-  -- a move of the tail that reads no phi register: what it reads stands before the end
-  pub Move-read : (j : ℕ) (p : Reg × Operand)
-      → get_elem? tail j ≡ some (Inst.Move p.0 p.1)
-      → no_phi roles p.1
-      → All (Before (graph f₀) Js (order_of a) (parent_of a) b kk) (regs_of_all [ p.1 ])
-  Move-read j p at free = by p.1 refl free
-    where
-      x : Line
-      x = plain (Inst.Move p.0 p.1)
-
-      row :
-          get_elem? (own₁ f₀ f a roles i H good A S b F inside near b) (length pre + j)
-          ≡ some (Inst.Move p.0 p.1)
-      row = rw e_own (at_right pre tail j ∙ at)
-
-      line_x : LineAt (graph f₀) b (length pre + j) x
-      line_x = (code_at f₀ b, code₀ f₀ f a roles i H good A b near,
-          map_fwd (line_of f₀) (own₁ f₀ f a roles i H good A S b F inside near b) (length pre + j)
-            (Inst.Move p.0 p.1) row)
-
-      by : (o : Operand)
-          → p.1 ≡ o
-          → no_phi roles o
-          → All (Before (graph f₀) Js (order_of a) (parent_of a) b kk) (regs_of_all [ o ])
-      by (Operand.Imm n) e f₁ = tt
-      by (Operand.Reg s) e f₁ =
-          let ns : ¬ Starts (graph f₀) Js b x = λ st.
-            let (n, (d₂, s₂, is_y, is_r, has)) = st in
-            let same_o : p.1 ≡ Operand.Reg s₂ = ap move_src is_y in
-            let same_s : s.id ≡ s₂.id = ap reg_id (sym e ∙ same_o) in
-            none-ne-some _ (
-              sym f₁
-              ∙ subst (λ (z : ℕ). phi_of roles z ≡ some (b, d₂.id)) (sym (same_s ∙ is_r)) has) in
-          (own_read (length pre + j) s.id x p.1 line_x ns (Memᴰ.head refl) (rw e refl), tt)
+  -- Lines that stay, lines that come, and by hand from there on.
+  pub flat_Walk :
+      (pl : (f : Fact) → f ∈ T.facts b → is_plain f ≡ true)
+      (listed_free : (j : ℕ) (a : ℕ × ℕ)
+        → join j ≡ some a
+        → (f : Fact) → f ∈ T.facts b
+        → is_of j f ≡ false)
+      (no_self : (k : ℕ) (d s : Reg) (a : ℕ × ℕ)
+        → get_elem? c.0 k ≡ some (plain (Inst.Move d (Operand.Reg s)))
+        → join s.id ≡ some a
+        → ¬ (s.id ≡ d.id))
+      (name : 0 ∈ T.names b) (e₀ e₁ : End) (pre ts zs sl : List Line)
+      → Added (length pre) zs
+      → c.0 ≡ [] ++ (pre ++ ts)
+      → c'.0 ≡ [] ++ (pre ++ (zs ++ sl))
+      → (local : List Fact) → KeepingAt 0 0 local
+      → ((k k' : ℕ) (l : List Fact)
+          → k ≡ length pre
+          → k' ≡ length pre + length zs
+          → KeepingAt k k' l
+          → Walk T b G e₀ e₁ l ts sl)
+      → DefWalk G G' join order parent T b e₀ e₁ 0 0 local (pre ++ ts) (pre ++ (zs ++ sl))
+  flat_Walk pl listed_free no_self name e₀ e₁ pre ts zs sl add w w' local h tail =
+      kept_run G G' join order parent F once' T b c c' in_walk at at' pl listed_free no_self name
+        pre ts (zs ++ sl) e₀ e₁ 0 0 local [] [] w w' refl refl h
+        λ k₂ k₂' l₂ u v h₂.
+          adds_run e₀ e₁ k₂' (subst (λ (n : ℕ). Added n zs) (sym (v ∙ omega)) add) ts sl pre k₂ l₂
+            w' omega h₂ λ k₃ l₃ e h₃. dwalk (tail k₂ k₃ l₃ omega omega h₃)

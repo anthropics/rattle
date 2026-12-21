@@ -1,557 +1,322 @@
--- Copyright (c) 2023 Adam Topaz. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adam Topaz
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Effective epimorphic sieves
+-- # Morphisms of sheaves factor as a locally surjective followed by a locally injective morphism
 --
--- We define the notion of effective epimorphic (pre)sieves and provide some API for relating the
--- notion with the notions of effective epimorphism and effective epimorphic family.
+-- When morphisms in a concrete category `A` factor in a functorial manner as a surjective map
+-- followed by an injective map, we obtain that any morphism of sheaves in `Sheaf J A`
+-- factors in a functorial manner as a locally surjective morphism (which is epi) followed by
+-- a locally injective morphism (which is mono).
 --
--- More precisely, if `f` is a morphism, then `f` is an effective epi if and only if the sieve
--- it generates is effective epimorphic; see `Sieve.EffectiveEpimorphic.singleton`.
--- The analogous statement for a family of morphisms is in the theorem
--- `Sieve.EffectiveEpimorphic.family`.
+-- Moreover, if we assume that the category of sheaves `Sheaf J A` is balanced (see
+-- `mathlib.CategoryTheory.Sites.LeftExact`), then epimorphisms are exactly locally surjective
+-- morphisms.
 
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ
-use mathlib.CategoryTheory.Comma.Over.Basic.Over
-from mathlib.CategoryTheory.EffectiveEpi.Basic use
-    EffectiveEpi, EffectiveEpiFamily, EffectiveEpiFamilyStruct, EffectiveEpiFamilyStruct-desc,
-    EffectiveEpiStruct, EffectiveEpiStruct-coded, EffectiveEpiStruct-desc
-use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi
-use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiFamily
-use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiFamilyStruct
-use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiStruct
-from mathlib.CategoryTheory.EqToHom use eq_to_hom
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve
-from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
-from mathlib.CategoryTheory.Yoneda use yoneda
-use mathlib.Core.Classical.Exists
-from mathlib.Instances.Parts.Category use basics, categories
+use mathlib.CategoryTheory.Category.Basic.Epi
+from mathlib.CategoryTheory.Comma.Arrow use Arrow
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+use mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory
+from mathlib.CategoryTheory.MorphismProperty.Factorization use MorphismProperty-has_factorization
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Sites as Up
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
+from mathlib.CategoryTheory.Sites.LocallyInjective use
+    Presheaf-IsLocallyInjective-encodes, Presheaf-is_locally_injective,
+    Sheaf-IsLocallyInjective-encodes
+from mathlib.CategoryTheory.Sites.LocallySurjective use
+    Presheaf-is_locally_surjective_of_iso, Sheaf-IsLocallySurjective-encodes,
+    Sheaf-is_locally_surjective_comp, Sheaf-is_locally_surjective_of_iso
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
+from mathlib.CategoryTheory.Sites.Sheafification use
+    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify,
+    is_iso_sheafification_adjunction_counit, presheaf_to_sheaf, sheafification_adjunction,
+    sheafification_reflective
+from mathlib.Instances.Parts.Category use categories
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, H, Nonempty, Nonemptyᵖ, U, ap, dec, enc, iff_by, in_and, in_eq, in_ex,
-    in_refl, nonempty_elim, obtain, obtain₂, out_and, out_eq, out_ex, recode, subst, subst⁻¹, sym,
-    Ω, ⇑, ⇓, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∃₂ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, El-encodes, U-coded, ap, dec, enc, fun_ext, in_eq, out_all, subst, sym, Π_encodes,
+    ↔_mpr, ⇓, ◌↔◌, ◌∙◌
+from mathlib.Prelude.Basic use FunLike
 from mathlib.Prelude.Category use
-    Category, Cocone, FullSubcategoryᶜ, IsColimit, IsColimit-coded, types, ulift_functor, 𝟙ᶜ, ⌜◌⌝,
-    ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use std.Logic.Iff
+    Category, CategoryStruct-comp, ConcreteCategory, Epi, FullSubcategoryᶜ, IsIso-inv_is_iso, Mono,
+    types, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Balanced.CategoryTheory use Balanced
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Yoneda.Functor use
-      IsRepresentable, is_representable_comp_opposite_ulift_functor, repr_x, ulift_yoneda_repr_x_iso
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whisker_right
+mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
+      WEqualsLocallyBijective
+  pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology use HasSheafCompose
+mod IsIso where
+  pub from mathlib.CategoryTheory.Balanced.IsIso use of_Mono_of_Epi
+  pub from mathlib.CategoryTheory.Iso.IsIso use inv-comp-eq
+
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+      FunctorialFactorizationData, HasFunctorialFactorization, factorization_data,
+      functorial_factorization_data
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      functor_category
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Concrete.MorphismProperty use
+      injective, surjective
+
+  pub mod FunctorialFactorizationData where
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.FunctorialFactorizationData use
+        fac_app, functor_category
+
+  pub mod HasFunctorialFactorization where
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.HasFunctorialFactorization use
+        mk
+
+  pub mod MapFactorizationData where
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
+        fac
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map
 
-pub mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-      Category, cocone, diagram, of_arrows, of_arrows-mk, of_arrows_surj, singleton-mk
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use singleton
+mod Presheaf where
+  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use is_locally_injective
+  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
+      comp-IsLocallySurjective_iff, is_locally_surjective_of_iso
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
 
-  pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use iff_generate, iso
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheafFor use
-        comp-ulift_functor_iff
+  pub mod IsLocallyInjective where
+    pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallyInjective use
+        presheaf_to_sheaf-map_iff
+    pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.IsLocallyInjective use
+        comp_iff, of_Injective
 
-pub mod Sieve where
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Sieve use forall_yoneda_is_sheaf_iff_colimitᵖ
-  pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use ext
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use generate
+  pub mod IsLocallySurjective where
+    pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallySurjective use
+        presheaf_to_sheaf-map_iff
+    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallySurjective use
+        of_Surjective
 
-mod Root where
-  pub from mathlib.Prelude.Category use Category
+pub mod Sheaf where
+  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Sheaf use
+      IsLocallyInjective, IsLocallyInjectiveᵖ, Mono-of_IsLocallyInjective
+  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Sheaf use
+      IsLocallySurjective, IsLocallySurjectiveᵖ, epi_of_is_locally_surjective,
+      is_locally_surjective_comp, is_locally_surjective_of_iso
 
-pub mod Sieve where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (S : Sieve 𝒞 X) where
-    unfoldable pub EffectiveEpimorphicᵖ : Ω
-    EffectiveEpimorphicᵖ = Nonemptyᵖ (IsColimit (Presieve.cocone S.arrows))
+  pub mod IsLocallySurjective where
+    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Sheaf.IsLocallySurjective use
+        sheaf_to_presheaf-map_iff
 
-    -- A sieve is effective epimorphic if the associated cocone is a colimit cocone.
-    abbrev pub EffectiveEpimorphic : Type 0
-    EffectiveEpimorphic = El EffectiveEpimorphicᵖ
+pub mod Sheaf where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      (J : GrothendieckTopology 𝒞) {A : Type ℓ₃} ⦃cA : Coded A⦄ where
+    mod _ {ℓ₄ ℓ₅ ℓ₆} (𝒜 : Category {ℓ₃, ℓ₄} A) (FA : A → A → Type ℓ₅)
+        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ (CA : A → Type ℓ₆) ⦃cCA : (a : A) → Coded (CA a)⦄
+        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄
+        ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄ where
+      -- The class of locally injective morphisms of sheaves, see `Sheaf.IsLocallyInjective`.
+      unfoldable pub locally_injective : MorphismProperty ((Sheafᶜ J 𝒜) ˢᵗ)
+      locally_injective x x' = IsLocallyInjectiveᵖ ⦃𝒟 = 𝒜⦄ FA CA
 
-  pub mod EffectiveEpimorphic where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} {S : Sieve 𝒞 X} where
-      pub fold : (h : Nonempty (IsColimit (Presieve.cocone S.arrows))) → EffectiveEpimorphic S
-      unfolding EffectiveEpimorphicᵖ
-      fold h = h
+      -- The class of locally surjective morphisms of sheaves, see `Sheaf.IsLocallySurjective`.
+      unfoldable pub locally_surjective : MorphismProperty ((Sheafᶜ J 𝒜) ˢᵗ)
+      locally_surjective x x' = IsLocallySurjectiveᵖ ⦃𝒜 = 𝒜⦄ FA CA
 
-      pub «unfold» : (h : EffectiveEpimorphic S) → Nonempty (IsColimit (Presieve.cocone S.arrows))
-      unfolding EffectiveEpimorphicᵖ
-      «unfold» h = h
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄ where
+      -- Given a functorial surjective/injective factorizations of morphisms in a concrete
+      -- category `A`, this is the induced functorial locally surjective/locally injective
+      -- factorization of morphisms in the category `Sheaf J A`.
+      unfoldable pub functorial_locally_surjective_injective_factorization :
+          {flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)}
+          ⦃conAFA : ConcreteCategory 𝒜 FA CA ⦃flFC = flFA⦄⦄
+          ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA ⦃flFA = flFA⦄⦄
+          (data' : ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData 𝒜 FA CA
+            ⦃flFC = flFA⦄)
+          ⦃wsJA : HasWeakSheafify J 𝒜⦄
+          → MorphismProperty.FunctorialFactorizationData
+              (locally_surjective 𝒜 FA CA ⦃flFA = flFA⦄)
+              (locally_injective 𝒜 FA CA ⦃flFA = flFA⦄)
+      unfolding MorphismProperty.functor_category MorphismProperty.surjective locally_surjective
+      functorial_locally_surjective_injective_factorization {flFA} ⦃conAFA⦄ data' =
+          let instance iflFA = flFA in
+          record {
+            Z =
+                Functor.map_arrow (sheaf_to_presheaf J 𝒜)
+                ⋙ (MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ)).Z
+                ⋙ presheaf_to_sheaf J 𝒜;
+            i =
+                Functor.whisker_left
+                  (Arrow.left_func (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)))
+                  (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)
+                ≫ Functor.whisker_left (Functor.map_arrow (sheaf_to_presheaf J 𝒜)) (
+                    Functor.whisker_right
+                      (MorphismProperty.FunctorialFactorizationData.functor_category data'
+                        (𝒞 ᵒᵖᶜ)).i
+                      (presheaf_to_sheaf J 𝒜));
+            p =
+                Functor.whisker_left (Functor.map_arrow (sheaf_to_presheaf J 𝒜)) (
+                  Functor.whisker_right
+                    (MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ)).p
+                    (presheaf_to_sheaf J 𝒜))
+                ≫ Functor.whisker_left
+                    (Arrow.right_func (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)))
+                    (sheafification_adjunction J 𝒜).counit;
+            fac' =
+                unfold CategoryStruct-comp in
+                in_eq (NatTrans.ext' (
+                  fun_ext λ f.
+                    let s₂ = 𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜 in
+                    let Sh = FullSubcategoryᶜ s₂ (Presheaf.IsSheafᵖ J) in
+                    let ε = (sheafification_adjunction J 𝒜).counit in
+                    let D =
+                      MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ) in
+                    let X = (Functor.map_arrow (sheaf_to_presheaf J 𝒜)).obj f in
+                    let u = (⇓ (CategoryTheory.inv ε)).app f.left in
+                    let a = presheaf_to_sheaf J 𝒜 $₁ (⇓ D.i).app X in
+                    let b = presheaf_to_sheaf J 𝒜 $₁ (⇓ D.p).app X in
+                    let e = (⇓ ε).app f.right in
+                    Category.assoc ⦃i = Sh⦄ u a (b ≫ e)
+                    ∙ ap (λ z. z ≫ a ≫ b ≫ e) (NatIso.IsIso-inv-app ⦃𝒞 = Sh⦄ ⦃𝒟 = Sh⦄ ε f.left)
+                    ∙ (IsIso.inv-comp-eq ⦃𝒞 = Sh⦄ ((⇓ ε).app f.left)
+                          ⦃isoα = NatIso.is_iso_app_of_is_iso ε f.left⦄).1
+                        (sym (
+                            Functor.map-comp_assoc ⦃𝒞 = s₂⦄ ⦃𝒟 = Sh⦄ (presheaf_to_sheaf J 𝒜)
+                              ((⇓ D.i).app X) ((⇓ D.p).app X) e)
+                          ∙ ap (λ z. presheaf_to_sheaf J 𝒜 $₁ z ≫ e)
+                              (MorphismProperty.FunctorialFactorizationData.fac_app D {f = X})
+                          ∙ NatTrans.naturality (⇓ ε) {X = f.left} {Y = f.right} f.hom)));
+            hi' =
+                unfold CategoryStruct-comp in
+                λ x.
+                  let D =
+                    MorphismProperty.FunctorialFactorizationData.functor_category data' (𝒞 ᵒᵖᶜ) in
+                  let a =
+                    (⇓ (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)).app
+                      (Arrow.left x) in
+                  let g = (⇓ D.i).app (Arrow.mk (⇓ (Arrow.hom x)).hom) in
+                  enc (
+                    (IsLocallySurjective.sheaf_to_presheaf-map_iff {FA = FA} {CA = CA}
+                        (a ≫ presheaf_to_sheaf J 𝒜 $₁ g)).0
+                      (rw (Functor.map-comp (sheaf_to_presheaf J 𝒜) a (presheaf_to_sheaf J 𝒜 $₁ g))
+                        ((Presheaf.comp-IsLocallySurjective_iff J _ _
+                            ⦃lsJf₁ = Presheaf.is_locally_surjective_of_iso J
+                              (sheaf_to_presheaf J 𝒜 $₁ a)
+                              ⦃isof = Functor.map_is_iso (sheaf_to_presheaf J 𝒜) a
+                                ⦃isof = NatIso.is_iso_app_of_is_iso
+                                  (CategoryTheory.inv (sheafification_adjunction J 𝒜).counit)
+                                  (Arrow.left x)⦄⦄⦄).1
+                          ((IsLocallySurjective.sheaf_to_presheaf-map_iff {FA = FA} {CA = CA}
+                              (presheaf_to_sheaf J 𝒜 $₁ g)).1
+                            ((Presheaf.IsLocallySurjective.presheaf_to_sheaf-map_iff J g).1 (
+                              Presheaf.IsLocallySurjective.of_Surjective J ⦃conAFA = conAFA⦄ g
+                                (out_all (D.hi' (Arrow.mk (⇓ (Arrow.hom x)).hom)))))))));
+            hp' =
+                unfold CategoryStruct-comp MorphismProperty.injective
+                  Up.EpiMono.Sheaf.locally_injective in
+                λ x.
+                  enc
+                    let fact =
+                        MorphismProperty.FunctorialFactorizationData.functor_category data'
+                          (𝒞 ᵒᵖᶜ) in
+                      let s₂ = Arrow.mk {X = x.left.obj} {Y = x.right.obj} (⇓ x.hom).hom in
+                      let p_app = (⇓ fact.p).app s₂ in
+                      let forget_sheaf = sheaf_to_presheaf J 𝒜 in
+                      let counit_app = (⇓ (sheafification_adjunction J 𝒜).counit).app x.right in
+                      (Presheaf.IsLocallyInjective.comp_iff {FD = FA} {CD = CA} J
+                          (forget_sheaf $₁ (presheaf_to_sheaf J 𝒜 $₁ p_app))
+                          (forget_sheaf $₁ counit_app)
+                          ⦃liJψ = Presheaf.is_locally_injective {FD = FA} {CD = CA} J
+                            (forget_sheaf $₁ counit_app)
+                            ⦃isoφ = Functor.map_is_iso forget_sheaf counit_app
+                              ⦃isof = is_iso_sheafification_adjunction_counit x.right⦄⦄⦄).1
+                        (dec
+                          (↔_mpr (Presheaf.IsLocallyInjective.presheaf_to_sheaf-map_iff J _) (
+                            Presheaf.IsLocallyInjective.of_Injective {FD = FA} {CD = CA} J p_app
+                              (out_all (fact.hp' s₂)))).out);
+          }
 
-pub mod Presieve where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C}
-      (S : Presieve 𝒞 X) where
-    abbrev pub EffectiveEpimorphicᵖ : Ω
-    EffectiveEpimorphicᵖ = Sieve.EffectiveEpimorphicᵖ (Sieve.generate S)
+      mod _ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+          ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄
+          (data' : ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData 𝒜 FA CA)
+          ⦃wsJA : HasWeakSheafify J 𝒜⦄ (f : Arrow (Sheafᶜ J 𝒜)) where
+        pub is_locally_surjective_app_arrow :
+            IsLocallySurjective FA CA
+              ((⇓ (functorial_locally_surjective_injective_factorization data').i).app f)
+        unfolding locally_surjective
+        is_locally_surjective_app_arrow =
+            dec ((functorial_locally_surjective_injective_factorization data').hi' f)
 
-    -- A presieve is effective epimorphic if the cocone associated to the sieve it generates
-    -- is a colimit cocone.
-    abbrev pub EffectiveEpimorphic : Type 0
-    EffectiveEpimorphic = El EffectiveEpimorphicᵖ
+        pub is_locally_injective_app_arrow :
+            IsLocallyInjective FA CA
+              ((⇓ (functorial_locally_surjective_injective_factorization data').p).app f)
+        unfolding locally_injective
+        is_locally_injective_app_arrow =
+            dec ((functorial_locally_surjective_injective_factorization data').hp' f)
 
-  pub mod EffectiveEpimorphic where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C}
-        {S : Presieve 𝒞 X} where
-      pub fold : (h : Sieve.EffectiveEpimorphic (Sieve.generate S)) → EffectiveEpimorphic S
-      fold h = h
+        pub epi_app_arrow : ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+            → Epi ((⇓ (functorial_locally_surjective_injective_factorization data').i).app f)
+        epi_app_arrow = epi_of_is_locally_surjective _ ⦃lsφ = is_locally_surjective_app_arrow⦄
 
-      pub «unfold» : (h : EffectiveEpimorphic S) → Sieve.EffectiveEpimorphic (Sieve.generate S)
-      «unfold» h = h
+        pub mono_app_arrow : ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+            → Mono ((⇓ (functorial_locally_surjective_injective_factorization data').p).app f)
+        mono_app_arrow = Mono-of_IsLocallyInjective _ ⦃liφ = is_locally_injective_app_arrow⦄
 
-pub mod Sieve where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) where
-    pub generate_singleton-downward_closed : (Y' Z : C) (f' : Y' ⟶⟨ 𝒞 ⟩ X)
-        → ∃ (λ (e : Y' ⟶⟨ 𝒞 ⟩ Y). e ≫ f ≡ f')
-        → (g : Z ⟶⟨ 𝒞 ⟩ Y') → El (∃ᵖ λ (e : Z ⟶⟨ 𝒞 ⟩ Y). e ≫ f ≡ᵖ g ≫ f')
-    generate_singleton-downward_closed W Z _ x = obtain x λ e h.
-        subst (λ g. (g' : Z ⟶⟨ 𝒞 ⟩ W) → El (∃ᵖ λ (e : Z ⟶⟨ 𝒞 ⟩ Y). e ≫ f ≡ᵖ g' ≫ g)) h
-          λ q. in_ex (q ≫ e) (𝒞.assoc' Z W Y X q e f)
+  instance pub has_functorial_factorization {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (J : GrothendieckTopology 𝒞)
+      {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+      ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
+      ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+      ⦃fsifA : ConcreteCategory.HasFunctorialSurjectiveInjectiveFactorization 𝒜 FA CA⦄
+      ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄ ⦃wsJA : HasWeakSheafify J 𝒜⦄
+      → MorphismProperty.HasFunctorialFactorization
+          (locally_surjective J 𝒜 FA CA)
+          (locally_injective J 𝒜 FA CA)
+  has_functorial_factorization J = MorphismProperty.HasFunctorialFactorization.mk (dec (
+      Nonempty.intro (
+        functorial_locally_surjective_injective_factorization J
+          (MorphismProperty.functorial_factorization_data _ _))))
 
-    -- The sieve of morphisms which factor through a given morphism `f`. This is equal to
-    -- `Sieve.generate (Presieve.singleton f)`.
-    unfoldable pub generate_singleton : Sieve 𝒞 X
-    generate_singleton = record {
-      arrows = λ Z g. ∃ᵖ λ (e : Z ⟶⟨ 𝒞 ⟩ Y). e ≫ f ≡ᵖ g;
-      downward_closed' = λ Y Z. recode (generate_singleton-downward_closed Y Z);
-    }
-
-  pub generate_singleton-eq {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
-      → generate (Presieve.singleton f) ≡ generate_singleton f
-  unfolding Presieve.singleton generate_singleton generate
-  generate_singleton-eq ⦃𝒞⦄ {Y} f = ext λ Z g.
-      (λ h. obtain (out_ex h) λ W h1. obtain (out_ex h1) λ k h2. obtain (out_ex h2) λ g' h3.
-          let hs = out_and h3 in
-          let b : (h' : Z ⟶⟨ 𝒞 ⟩ Y) → h' ≫ f ≡ g → ∥ ((e : Z ⟶⟨ 𝒞 ⟩ Y) × e ≫ f ≡ g) ∥₁ =
-            λ h' e. ∣ (h', e) ∣₁ in
-          hs.0
-          ⬝ (λ W' k'. ∀ᵖ λ (h' : Z ⟶⟨ 𝒞 ⟩ W'). h' ≫ k' ≡ᵖ g →ᵖ ∃ᵖ λ (e : Z ⟶⟨ 𝒞 ⟩ Y). e ≫ f ≡ᵖ g)
-          ⬝ enc b
-          ⬝ k
-          ⬝ hs.1,
-        λ h.
-          obtain (out_ex h) λ e he. in_ex Y (in_ex e (in_ex f (in_and Presieve.singleton-mk he))))
-
-  pub mod EffectiveEpimorphic where
-    pub iff_forall_IsSheafFor-yoneda {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (S : Sieve 𝒞 X)
-        → EffectiveEpimorphic S ↔ ((Y : C) → Presieve.IsSheafFor ((yoneda 𝒞).obj Y) S.arrows)
-    unfolding Nonemptyᵖ EffectiveEpimorphicᵖ
-    iff_forall_IsSheafFor-yoneda S = iff_by (simp forall_yoneda_is_sheaf_iff_colimitᵖ)
-
-pub mod Presieve where
-  pub mod EffectiveEpimorphic where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X : C} where
-      pub iff_forall_IsSheafFor-yoneda :
-          (R : Presieve 𝒞 X) → EffectiveEpimorphic R ↔ ((Y : C) → IsSheafFor ((yoneda 𝒞).obj Y) R)
-      iff_forall_IsSheafFor-yoneda R =
-          Iff.trans (Sieve.EffectiveEpimorphic.iff_forall_IsSheafFor-yoneda (Sieve.generate R))
-            (λ h Y. (IsSheafFor.iff_generate R).1 (h Y), λ h Y. (IsSheafFor.iff_generate R).0 (h Y))
-
-      pub IsSheafFor-of_IsRepresentable {μ} :
-          {R : Presieve 𝒞 X} (hR : EffectiveEpimorphic R) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
-          ⦃repF : Functor.IsRepresentable F⦄
-          → IsSheafFor F R
-      IsSheafFor-of_IsRepresentable {R} hR F =
-          let instance irepF =
-            Functor.is_representable_comp_opposite_ulift_functor {ℓ, κ, μ, κ} F in
-          simp (← IsSheafFor.comp-ulift_functor_iff {ℓ, κ, μ, κ} {P = F} {R = R}) (
-            IsSheafFor.iso (Functor.ulift_yoneda_repr_x_iso {ℓ, κ, μ} (F ⋙ ulift_functor {μ, κ})) (
-              (IsSheafFor.comp-ulift_functor_iff {ℓ, κ, κ, μ}).1 (
-                (simp iff_forall_IsSheafFor-yoneda at hR)
-                  (Functor.repr_x (F ⋙ ulift_functor {μ, κ})))))
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) where
-  pub is_colimit_of_effective_epi_struct-mem-generate_singleton :
-      El ((Sieve.generate_singleton f).arrows (Over.mk f).left (Over.hom (Over.mk f)))
-  unfolding Sieve.generate_singleton
-  is_colimit_of_effective_epi_struct-mem-generate_singleton =
-      in_ex (𝟙⟨ 𝒞 ⟩ (Over.mk f).left) (in_eq (simp Category.id-comp))
-
-  pub is_colimit_of_effective_epi_struct-desc_w :
-      (S : Cocone (Presieve.diagram (Sieve.generate_singleton f).arrows)) (Z : C)
-      (g₁ g₂ : Z ⟶⟨ 𝒞 ⟩ Y)
-      → g₁ ≫ f ≡ g₂ ≫ f
-      → g₁
-          ≫ (⇓ S.ι).app (
-              FullSubcategory.mk
-                (Over.mk f)
-                is_colimit_of_effective_epi_struct-mem-generate_singleton)
-        ≐ g₂
-          ≫ (⇓ S.ι).app (record {
-            obj = Over.mk f;
-            property' = is_colimit_of_effective_epi_struct-mem-generate_singleton;
-          })
-  unfolding Sieve.generate_singleton
-  is_colimit_of_effective_epi_struct-desc_w S Z g₁ g₂ h =
-      let Z' : Presieve.Category (Sieve.generate_singleton f).arrows = record {
-        obj = Over.mk (g₁ ≫ f);
-        property' = in_ex g₁ in_refl;
-      } in
-      in_eq (
-        Cocone.w S (ObjectProperty.hom_mk (Over.hom_mk g₁ in_refl))
-        ∙ sym (Cocone.w S {j' = Z'} (ObjectProperty.hom_mk (Over.hom_mk g₂ (in_eq (sym h))))))
-
-  -- Implementation: This is a construction which will be used in the proof that
-  -- the sieve generated by a single arrow is effective epimorphic if and only if
-  -- the arrow is an effective epi.
-  unfoldable pub is_colimit_of_effective_epi_struct :
-      (Hf : EffectiveEpiStruct f) → IsColimit (Presieve.cocone (Sieve.generate_singleton f).arrows)
-  unfolding Sieve.generate_singleton
-  is_colimit_of_effective_epi_struct Hf = record {
-    desc = λ S.
-        EffectiveEpiStruct-desc Hf
-          ((⇓ S.ι).app (record {
-            obj = Over.mk f;
-            property' =
-                in_ex (𝟙⟨ 𝒞 ⟩ (Over.mk f).left) (in_eq (Category.id-comp f ∙ sym (Over.mk-hom f)));
-          }))
-          λ Z g₁ g₂ h.
-            let Z' : Presieve.Category (Sieve.generate_singleton f).arrows = record {
-              obj = Over.mk (g₁ ≫ f);
-              property' = in_ex g₁ in_refl;
-            } in
-            in_eq (
-              Cocone.w S (ObjectProperty.hom_mk (Over.hom_mk g₁ in_refl))
-              ∙ sym
-                  (Cocone.w S {j' = Z'} (ObjectProperty.hom_mk (Over.hom_mk g₂ (in_eq (sym h))))));
-    fac' = λ S j. obtain (out_ex j.property') λ g hT. in_eq (
-        ap (◌≫ EffectiveEpiStruct-desc Hf _ (is_colimit_of_effective_epi_struct-desc_w S))
-          (sym (out_eq hT))
-        ∙ Category.assoc g f _
-        ∙ ap (g ≫◌) (
-            EffectiveEpiStruct.fac Hf _
-              λ Z a b p. out_eq (is_colimit_of_effective_epi_struct-desc_w S Z a b p))
-        ∙ Cocone.w S (ObjectProperty.hom_mk (Over.hom_mk g hT)));
-    uniq' = λ S m hm. in_eq (
-        EffectiveEpiStruct.uniq Hf _ (recode (is_colimit_of_effective_epi_struct-desc_w S)) m (
-          hm (record {
-            obj = Over.mk f;
-            property' = in_ex (𝟙⟨ 𝒞 ⟩ (Over.mk f).left) (in_eq (simp Category.id-comp));
-          })));
-  }
-
-  pub effective_epi_struct_of_is_colimit-naturality :
-      {W : C} (e : Y ⟶⟨ 𝒞 ⟩ W)
-      (h : (Z : C) (g₁ g₂ : Z ⟶⟨ 𝒞 ⟩ Y) → g₁ ≫ f ≡ g₂ ≫ f → g₁ ≫ e ≐ g₂ ≫ e)
-      (X' Y' : Presieve.Category (Sieve.generate_singleton f).arrows)
-      (f' : X'
-        ⟶⟨ FullSubcategoryᶜ
-            (Overᶜ 𝒞 X)
-            (λ f''. (Sieve.generate_singleton f).arrows f''.left (Over.hom f'')) ⟩
-          Y')
-      → Presieve.diagram (Sieve.generate_singleton f).arrows $₁ f'
-          ≫ Exists.choose {p = λ e. e ≫ f ≡ᵖ Over.hom Y'.obj}
-              (unfold Sieve.generate_singleton in Y'.property')
-          ≫ e
-        ≐ (Exists.choose {p = λ e. e ≫ f ≡ᵖ Over.hom X'.obj}
-              (unfold Sieve.generate_singleton in X'.property')
-            ≫ e)
-          ≫ (Functor.const
-                (FullSubcategoryᶜ
-                  (Overᶜ 𝒞 X)
-                  λ f''. (Sieve.generate_singleton f).arrows f''.left (Over.hom f''))
-                𝒞).obj
-              W
-            $₁ f'
-  unfolding Sieve.generate_singleton
-  effective_epi_struct_of_is_colimit-naturality e h X' Y = λ f.
-      rw (← Category.assoc, Category.comp-id)
-        (h X'.obj.left (Over.Hom.left (⇓ f).hom ≫ Exists.choose Y.property')
-          (Exists.choose X'.property')
-          (grind only (Category.assoc, out_eq (Exists.choose_spec Y.property'),
-            out_eq (Exists.choose_spec X'.property'), Over.w, El-prop)))
-
--- Implementation: This is a construction which will be used in the proof that
--- the sieve generated by a single arrow is effective epimorphic if and only if
--- the arrow is an effective epi.
-unfoldable pub effective_epi_struct_of_is_colimit {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
-    (Hf : IsColimit (Presieve.cocone (Sieve.generate_singleton f).arrows))
-    → EffectiveEpiStruct f
-unfolding Sieve.generate_singleton
-effective_epi_struct_of_is_colimit ⦃𝒞⦄ {Y} f Hf = record {
-  desc = λ x e h. Hf.desc (record {
-    pt = x;
-    ι = ⇑ (record {
-      app = λ x. Exists.choose x.property' ≫ e;
-      naturality' = enc (effective_epi_struct_of_is_colimit-naturality f e (dec h));
-    });
-  });
-  fac' = λ W e h. in_eq (
-      IsColimit.fac Hf _
-        (record { obj = Over.mk f; property' = in_ex (𝟙⟨ 𝒞 ⟩ Y) (in_eq (Category.id-comp f)) })
-      ∙ h Y _ (𝟙⟨ 𝒞 ⟩ Y) (
-          out_eq (
-            Exists.choose_spec {p = λ g. g ≫ f ≡ᵖ Over.hom (Over.mk f)}
-              (dec (in_ex (𝟙⟨ 𝒞 ⟩ Y) (in_eq (Category.id-comp f)))))
-          ∙ Over.mk-hom f
-          ∙ sym (Category.id-comp f))
-      ∙ Category.id-comp e);
-  uniq' = λ W e h m hm. in_eq (
-      IsColimit.uniq Hf _ m λ j. obtain (out_ex j.property') λ g hA.
-        simp (← out_eq hA, Category.assoc, hm)
-          (h j.obj.left g _ (out_eq hA ∙ sym (out_eq (Exists.choose_spec j.property')))));
-}
-
-pub mod Sieve where
-  pub mod EffectiveEpimorphic where
-    pub singleton {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
-        → Presieve.EffectiveEpimorphic (Presieve.singleton f) ↔ EffectiveEpi f
-    unfolding EffectiveEpimorphicᵖ
-    singleton f =
-        (λ h. EffectiveEpi.mk (
-            Nonempty.map (effective_epi_struct_of_is_colimit f) (
-              subst (λ s. El (Nonemptyᵖ (IsColimit (Presieve.cocone s.arrows))))
-                (generate_singleton-eq f) h)),
-          λ h.
-            subst (λ s. El (Nonemptyᵖ (IsColimit (Presieve.cocone s.arrows))))
-              (sym (generate_singleton-eq f))
-              (Nonempty.map (is_colimit_of_effective_epi_struct f) h.effective_epi'))
-
-pub mod Presieve where
-  pub mod IsSheafFor where
-    pub singleton_of_IsRepresentable_of_EffectiveEpi {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Root.Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        ⦃eef : EffectiveEpi f⦄ (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) ⦃repF : Functor.IsRepresentable F⦄
-        → IsSheafFor F (singleton f)
-    singleton_of_IsRepresentable_of_EffectiveEpi f ⦃eef⦄ F =
-        EffectiveEpimorphic.IsSheafFor-of_IsRepresentable
-          ((Sieve.EffectiveEpimorphic.singleton f).1 eef) F
-
-pub mod Sieve where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} {B : C} (X : α → C)
-      (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) where
-    pub generate_family-downward_closed : (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ B)
-        → ∃₂ (λ (a : α) (g : Y ⟶⟨ 𝒞 ⟩ X a). g ≫ π a ≡ f)
-        → (g : Z ⟶⟨ 𝒞 ⟩ Y) → El (∃₂ᵖ λ (a : α) (g' : Z ⟶⟨ 𝒞 ⟩ X a). g' ≫ π a ≡ᵖ g ≫ f)
-    generate_family-downward_closed Y₁ Y₂ _ x = obtain x λ a h. obtain h λ q h.
-        subst
-          (λ g₁. (g : Y₂ ⟶⟨ 𝒞 ⟩ Y₁) → El (∃₂ᵖ λ (a : α) (g' : Y₂ ⟶⟨ 𝒞 ⟩ X a). g' ≫ π a ≡ᵖ g ≫ g₁)) h
-          λ e. in_ex a (in_ex (e ≫ q) (𝒞.assoc' Y₂ Y₁ (X a) B e q (π a)))
-
-    -- The sieve of morphisms which factor through a morphism in a given family. This is equal to
-    -- `Sieve.generate (Presieve.of_arrows X π)`.
-    unfoldable pub generate_family : Sieve 𝒞 B
-    generate_family = record {
-      arrows = λ Y f. ∃₂ᵖ λ (a : α) (g : Y ⟶⟨ 𝒞 ⟩ X a). g ≫ π a ≡ᵖ f;
-      downward_closed' = λ Y Z. recode (generate_family-downward_closed Y Z);
-    }
-
-  pub generate_family-eq {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄ {B : C}
-      (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-      → generate (Presieve.of_arrows X π) ≡ generate_family X π
-  unfolding generate_family generate
-  generate_family-eq ⦃𝒞⦄ X π = ext λ Y g.
-      (λ h. obtain (out_ex h) λ W r. obtain (out_ex r) λ k r'. obtain (out_ex r') λ f hp.
-          obtain₂ (Presieve.of_arrows_surj π f (hp ⬝₀)) λ i e q. in_ex i (
-            in_ex (k ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (sym (dec e))))
-              (in_eq (Category.assoc _ _ _ ∙ ap (k ≫◌) (sym q) ∙ out_eq (hp ⬝₁)))),
-        λ h. obtain (out_ex h) λ a r.
-          obtain (out_ex r)
-            λ k e. in_ex (X a) (in_ex k (in_ex (π a) (in_and (Presieve.of_arrows-mk a) e))))
-
-mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} where
-  mod _ {B : C} (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) where
-    pub is_colimit_of_effective_epi_family_struct-arrows-generate_family : (a₁ : α)
-        → El ((Sieve.generate_family X π).arrows (Over.mk (π a₁)).left (Over.hom (Over.mk (π a₁))))
-    unfolding Sieve.generate_family
-    is_colimit_of_effective_epi_family_struct-arrows-generate_family a₁ =
-        in_ex a₁ (in_ex (𝟙⟨ 𝒞 ⟩ (Over.mk (π a₁)).left) (in_eq (simp Category.id-comp)))
-
-    pub is_colimit_of_effective_epi_family_struct-generate_family-mem : (a₂ : α)
-        → El ((Sieve.generate_family X π).arrows (Over.mk (π a₂)).left (Over.hom (Over.mk (π a₂))))
-    unfolding Sieve.generate_family
-    is_colimit_of_effective_epi_family_struct-generate_family-mem a₂ =
-        in_ex a₂ (in_ex (𝟙⟨ 𝒞 ⟩ (Over.mk (π a₂)).left) (in_eq (simp Category.id-comp)))
-
-    pub is_colimit_of_effective_epi_family_struct-desc_w :
-        (S : Cocone (Presieve.diagram (Sieve.generate_family X π).arrows)) (Z : C) (a₁ a₂ : α)
-        (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-        → g₁ ≫ π a₁ ≡ g₂ ≫ π a₂
-        → g₁
-            ≫ (⇓ S.ι).app (
-                FullSubcategory.mk
-                  (Over.mk (π a₁))
-                  (is_colimit_of_effective_epi_family_struct-arrows-generate_family a₁))
-          ≐ g₂
-            ≫ (⇓ S.ι).app (record {
-              obj = Over.mk (π a₂);
-              property' = is_colimit_of_effective_epi_family_struct-generate_family-mem a₂;
-            })
-    unfolding Sieve.generate_family
-    is_colimit_of_effective_epi_family_struct-desc_w S Z a₁ a₂ g₁ g₂ h =
-        let Z' : Presieve.Category (Sieve.generate_family X π).arrows = record {
-          obj = Over.mk (g₁ ≫ π a₁);
-          property' = in_ex a₁ (in_ex g₁ in_refl);
-        } in
-        in_eq (
-          Cocone.w S (ObjectProperty.hom_mk (Over.hom_mk g₁ in_refl))
-          ∙ sym (Cocone.w S {j' = Z'} (ObjectProperty.hom_mk (Over.hom_mk g₂ (in_eq (sym h))))))
-
-  mod _ ⦃cα : Coded α⦄ {B : C} (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) where
-    -- Implementation: This is a construction which will be used in the proof that
-    -- the sieve generated by a family of arrows is effective epimorphic if and only if
-    -- the family is an effective epi.
-    unfoldable pub is_colimit_of_effective_epi_family_struct : (H : EffectiveEpiFamilyStruct X π)
-        → IsColimit (Presieve.cocone (Sieve.generate_family X π).arrows)
-    unfolding Sieve.generate_family
-    is_colimit_of_effective_epi_family_struct H = record {
-      desc = λ S.
-          EffectiveEpiFamilyStruct-desc H
-            (λ a. (⇓ S.ι).app (record {
-              obj = Over.mk (π a);
-              property' = in_ex a (
-                  in_ex (𝟙⟨ 𝒞 ⟩ (Over.mk (π a)).left)
-                    (in_eq (Category.id-comp _ ∙ sym (Over.mk-hom _))));
-            }))
-            λ Z a₁ a₂ g₁ g₂ h.
-              let Z' : Presieve.Category (Sieve.generate_family X π).arrows = record {
-                obj = Over.mk (g₁ ≫ π a₁);
-                property' = in_ex a₁ (in_ex g₁ in_refl);
-              } in
-              in_eq (
-                Cocone.w S (ObjectProperty.hom_mk (Over.hom_mk g₁ in_refl))
-                ∙ sym (
-                    Cocone.w S {j' = Z'} (ObjectProperty.hom_mk (Over.hom_mk g₂ (in_eq (sym h))))));
-      fac' = λ S j.
-          obtain₂ {β = λ a. j.obj.left ⟶⟨ 𝒞 ⟩ X a} {P = λ a g. g ≫ π a ≡ Over.hom j.obj}
-            (dec j.property')
-            λ a g hT. in_eq (
-              ap (◌≫ _) (sym hT)
-              ∙ Category.assoc g (π a) _
-              ∙ ap (g ≫◌) (
-                  EffectiveEpiFamilyStruct.fac H _
-                    (λ Z a₁ a₂ g₁ g₂ p.
-                      out_eq
-                        (is_colimit_of_effective_epi_family_struct-desc_w X π S Z a₁ a₂ g₁ g₂ p))
-                    a)
-              ∙ Cocone.w S (ObjectProperty.hom_mk (Over.hom_mk g (in_eq hT))));
-      uniq' = λ S m hm.
-          let j : α → Presieve.Category (Sieve.generate_family X π).arrows = λ a. record {
-            obj = Over.mk (π a);
-            property' = in_ex a (in_ex (𝟙⟨ 𝒞 ⟩ (X a)) (in_eq (Category.id-comp (π a))));
-          } in
-          H.uniq' S.pt (λ a. (⇓ S.ι).app (j a))
-            (λ Z a₁ a₂. recode (is_colimit_of_effective_epi_family_struct-desc_w X π S Z a₁ a₂)) m
-            λ a. hm (j a);
-    }
-
-    pub effective_epi_family_struct_of_is_colimit-naturality :
-        {W : C} (e : (a : α) → X a ⟶⟨ 𝒞 ⟩ W)
-        (h : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-          → g₁ ≫ π a₁ ≡ g₂ ≫ π a₂
-          → g₁ ≫ e a₁ ≐ g₂ ≫ e a₂)
-        (X' Y : Presieve.Category (Sieve.generate_family X π).arrows)
-        (f : X'
-          ⟶⟨ FullSubcategoryᶜ
-              (Overᶜ 𝒞 B)
-              (λ f. (Sieve.generate_family X π).arrows f.left (Over.hom f)) ⟩
-            Y)
-        → Presieve.diagram (Sieve.generate_family X π).arrows $₁ f
-            ≫ Exists.choose
-                {p = λ g.
-                  g
-                    ≫ π (
-                        Exists.choose
-                          {p = λ a. ∃ᵖ λ (g : Y.obj.left ⟶⟨ 𝒞 ⟩ X a). g ≫ π a ≡ᵖ Over.hom Y.obj}
-                          unfold Sieve.generate_family in Y.property')
-                  ≡ᵖ Over.hom Y.obj}
-                (unfold Sieve.generate_family in Exists.choose_spec Y.property')
-            ≫ e (
-                Exists.choose {p = λ a. ∃ᵖ λ (g : Y.obj.left ⟶⟨ 𝒞 ⟩ X a). g ≫ π a ≡ᵖ Over.hom Y.obj}
-                  unfold Sieve.generate_family in Y.property')
-          ≐ (Exists.choose
-                {p = λ g.
-                  g
-                    ≫ π (
-                        Exists.choose
-                          {p = λ a. ∃ᵖ λ (g : X'.obj.left ⟶⟨ 𝒞 ⟩ X a). g ≫ π a ≡ᵖ Over.hom X'.obj}
-                          unfold Sieve.generate_family in X'.property')
-                  ≡ᵖ Over.hom X'.obj}
-                (unfold Sieve.generate_family in Exists.choose_spec X'.property')
-              ≫ e (
-                  Exists.choose
-                    {p = λ a. ∃ᵖ λ (g : X'.obj.left ⟶⟨ 𝒞 ⟩ X a). g ≫ π a ≡ᵖ Over.hom X'.obj}
-                    unfold Sieve.generate_family in X'.property'))
-            ≫ (Functor.const
-                  (FullSubcategoryᶜ
-                    (Overᶜ 𝒞 B)
-                    λ f. (Sieve.generate_family X π).arrows f.left (Over.hom f))
-                  𝒞).obj
-                W
-              $₁ f
-    unfolding Sieve.generate_family
-    effective_epi_family_struct_of_is_colimit-naturality e h X' Y f =
-        rw (Category.comp-id, ← Category.assoc)
-          (h X'.obj.left (Exists.choose Y.property') (Exists.choose X'.property')
-            (Over.Hom.left (⇓ f).hom ≫ Exists.choose (Exists.choose_spec Y.property'))
-            (Exists.choose (Exists.choose_spec X'.property'))
-            (Category.assoc _ _ _
-              ∙ (grind only (out_eq (Exists.choose_spec (Exists.choose_spec Y.property')),
-                  out_eq (Exists.choose_spec (Exists.choose_spec X'.property')), Over.w, El-prop))))
-
--- Implementation: This is a construction which will be used in the proof that
--- the sieve generated by a family of arrows is effective epimorphic if and only if
--- the family is an effective epi.
-unfoldable pub effective_epi_family_struct_of_is_colimit {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄ {B : C}
-    (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-    (H : IsColimit (Presieve.cocone (Sieve.generate_family X π).arrows))
-    → EffectiveEpiFamilyStruct X π
-unfolding Sieve.generate_family
-effective_epi_family_struct_of_is_colimit X π H = record {
-  desc = λ x e h. H.desc (record {
-    pt = x;
-    ι = ⇑ (record {
-      app = λ x. Exists.choose (Exists.choose_spec x.property') ≫ e (Exists.choose x.property');
-      naturality' = enc (effective_epi_family_struct_of_is_colimit-naturality X π e (dec h));
-    });
-  });
-  fac' = λ W e h a.
-      let j : Presieve.Category (Sieve.generate_family X π).arrows = record {
-        obj = Over.mk (π a);
-        property' = in_ex a (in_ex (𝟙ᶜ (X a)) (in_eq (Category.id-comp _)));
-      } in
-      in_eq (
-        IsColimit.fac H _ j
-        ∙ h _ _ a _ (𝟙ᶜ (X a)) (
-            out_eq (Exists.choose_spec (Exists.choose_spec j.property')) ∙ sym (Category.id-comp _))
-        ∙ Category.id-comp _);
-  uniq' = λ W e h m hm. in_eq (
-      IsColimit.uniq H _ m λ j.
-        ap (◌≫ m) (sym (out_eq (Exists.choose_spec (Exists.choose_spec j.property'))))
-        ∙ Category.assoc _ _ _
-        ∙ ap (Exists.choose (Exists.choose_spec j.property') ≫◌) (hm _));
-}
-
-pub mod Sieve where
-  pub mod EffectiveEpimorphic where
-    pub family {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄ {B : C}
-        (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-        → Presieve.EffectiveEpimorphic (Presieve.of_arrows X π) ↔ EffectiveEpiFamily X π
-    unfolding EffectiveEpimorphicᵖ
-    family X π =
-        (λ h. EffectiveEpiFamily.mk (
-            nonempty_elim
-              (subst (λ x. Nonempty (IsColimit (Presieve.cocone x.arrows))) (generate_family-eq X π)
-                h)
-              λ h. Nonempty.intro (effective_epi_family_struct_of_is_colimit X π h)),
+  pub mod IsLocallySurjective where
+    pub iff_Epi' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : GrothendieckTopology 𝒞}
+        (A : Type ℓ₃) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+        ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
+        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+        ⦃fsifA : ConcreteCategory.HasFunctorialSurjectiveInjectiveFactorization 𝒜 FA CA⦄
+        ⦃welbJA : GrothendieckTopology.WEqualsLocallyBijective J 𝒜 FA CA⦄ ⦃sheJA : HasSheafify J 𝒜⦄
+        ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+        ⦃balJA : CategoryTheory.Balanced (Sheafᶜ J 𝒜)⦄ {F G : Sheaf J 𝒜} (φ : F ⟶⟨ Sheafᶜ J 𝒜 ⟩ G)
+        → IsLocallySurjective FA CA φ ↔ Epi φ
+    unfolding locally_injective locally_surjective
+    iff_Epi' {J} A ⦃𝒜⦄ {FA} {CA} ⦃conAFA⦄ {F} {G} φ =
+        (λ a. epi_of_is_locally_surjective φ ⦃lsφ = a⦄,
           λ a.
-            let x = a in
-            subst⁻¹ (λ x. Nonempty (IsColimit (Presieve.cocone x.arrows))) (generate_family-eq X π)
-              (nonempty_elim x.effective_epi_family'
-                λ h. Nonempty.intro (is_colimit_of_effective_epi_family_struct X π h)))
+            let s =
+              MorphismProperty.factorization_data (locally_surjective J 𝒜 FA CA)
+                (locally_injective J 𝒜 FA CA) F G φ in
+            let h : El (IsLocallySurjectiveᵖ FA CA s.i) = s.hi' in
+            let k : El (IsLocallyInjectiveᵖ FA CA s.p) = s.hp' in
+            subst (IsLocallySurjective FA CA) (MorphismProperty.MapFactorizationData.fac s) (
+              is_locally_surjective_comp s.i s.p ⦃lsφ = dec h⦄
+                ⦃lsψ = is_locally_surjective_of_iso s.p
+                  ⦃isoφ = IsIso.of_Mono_of_Epi s.p
+                    ⦃monof = Mono-of_IsLocallyInjective ⦃conDFD = conAFA⦄ s.p ⦃liφ = dec k⦄⦄
+                    ⦃epif = Epi.of_Epi_fac ⦃epih = a⦄
+                      (MorphismProperty.MapFactorizationData.fac s)⦄⦄⦄))
+
+pub from Sheaf use has_functorial_factorization as Sheaf-has_functorial_factorization
+
+-- ── rulesets
+pub ruleset unmarked = (Sheaf.is_locally_surjective_app_arrow, Sheaf.epi_app_arrow,
+    Sheaf.is_locally_injective_app_arrow, Sheaf.mono_app_arrow)

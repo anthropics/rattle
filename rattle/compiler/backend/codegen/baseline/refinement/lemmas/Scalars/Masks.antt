@@ -1,627 +1,538 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loops that move or multiply one bit at a time.
+-- The operators that count or move the bits of an integer of up to 64 bits. A whole word gives what
+-- the low bits alone would.
 
-from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Binds, Fragment, Is, Label, Placement, RefersToLabel, ◌▹◌
-from Rattle.assembler.specs.Machine use Core, bit, negate, wrap
-from Rattle.x64_refinement.specs.Instructions use
-    Adc, Add, Alu, And, Equal, Jump, Mov, NotEqual, Or, R10, R11, R12, R13, R14, R15, R8, R9, Rax,
-    Rbp, Rbx, Rcx, Rdi, Rdx, Reg, Register, Rsi, Rsp, Sub, Xor
-from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen, small
-from Rattle.x64_refinement.specs.Internal.Number.Integer use CarrylessProduct, MoveByMask, SignOf
+from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Is, Placement, ◌▹◌
+from Rattle.assembler.specs.Machine use Core, negate, signed_shr, wrap
+from Rattle.x64_refinement.specs.Instructions use Or, Rax, Rcx, Shift, ShiftImm
+from Rattle.x64_refinement.specs.Internal.Codegen use Extend, int_width
+from Rattle.x64_refinement.specs.Internal.Frame use an_int
+from Rattle.x64_refinement.specs.Internal.Number.Integer use
+    IntegerUnary, MoveBits, ReverseIn, Rotate, bits_in, rightward
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, assuming, at_address, go, go_branch, go_jump
+    Activation, Aim, At, Heap, PublicIn, assuming, go, go_any
 from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
+from Rattle.x64_refinement.specs.Lemmas.Operands use run_extend
 from Rattle.x64_refinement.specs.Lemmas.Scalars.BitPlaces use
-    bit_from_places, extracted_is_packed, from_places-lt, is_from_places, same_count
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Narrowing use masked
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use Changes, is_among, run_sign_of
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Shuffles use changes_twice
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Counts use all_alike, few_places
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use fill, is_negative
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Bits use bit_at, carryless_product, count_places, deposited, extracted
-from RattleLemmas.Proofs.Numbers use div-two-pow-suc
+    extracted-lt, fewer_places, from_places-lt, low_bit, same_count
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCode use run_mask
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use
+    extend_int, extend_int-low_bits, fits_word, low_bits-to_word, shift_left-to_word, shift_right,
+    shift_right-to_word, to_word
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Masks use run_carryless_product, run_move_by_mask
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Operators use word_width
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use fits-floor_div, fits-wrap, to_bits-wrap
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use WithValue, WithWord
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Shuffles use
+    funneled, origin, reversed, reversed-lt, reversed_bit, run_funnel, run_reverse, run_zero_extend,
+    width_is_power
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Counts use
+    few_places, from_lowest, is_above, is_under, same_leading, same_trailing, trailing_step,
+    wider_leading
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Shifts use rotated_by_window
+from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, Represents
+from RattleIntegers.Integer use floor_div, modulo, neg_ℤ, negsuc, pos, ℤ, ◌*ℤ◌
+from RattleIntegers.Proofs.Modulo use modulo-lt, modulo-neg
+from RattleLanguage.Bits use
+    bit_at, carryless_product, count_places, deposited, extracted, from_places, rotated_right
+use RattleLanguage.Operators as Mir
+from RattleLanguage.Operators use int_binary, shift, unary_value
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Proofs.Value use fits-from_bits, to_bits-from_bits, to_bits-lt
+from RattleLanguage.Syntax use
+    BinaryOp, IntTy, Mode, UnaryOp, bit_deposit, bit_extract, carryless_mul, count_ones, i128,
+    leading_zeros, reverse_bits, rotate_left, rotate_right, shl, shr, strict, swap_bytes,
+    trailing_zeros, u128, wrapping
+from RattleLanguage.Value use Provenance, Value, fits, from_bits, int, is_signed, to_bits, width
+from RattleLemmas.Bits use count_leading_zeros, count_low_ones, count_trailing_zeros
+from RattleLemmas.Proofs.Bits.Counting use count_leading_zeros-le, count_trailing_zeros-le
+from RattleLemmas.Proofs.Numbers use div-two-pow-suc, mod-two-pow-suc
 from RattleMachine.Thread use Computation
 from native.Bits use
-    bit_and-le_right, bit_and-two-pow, bit_not, bit_or_comm, bit_xor-lt-two-pow, digit_laws,
-    eq_of_test_bit-eq, mul-two-pow-bit_or, test_bit, test_bit_def, two-pow-lt-two-pow, two-pow-pos,
-    zero-test_bit
-from native.Bool use eqb, leb
-from native.Nat use div-div-eq-div-mul, div-mul-le_self, div-one, mod-eq_of_lt, mod-lt, pow-suc
-from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌
-from std.List use [], map, ◌∷◌
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+    bit_and-two-pow-sub-one, digit_laws, eq_of_test_bit-eq, eq_of_test_bit-eq_of_lt,
+    mul-two-pow-bit_or, test_bit, test_bit-div-two-pow, test_bit-mod-two-pow,
+    test_bit-mul-two-pow-add_of_lt, test_bit-suc, test_bit-zero, test_bit_def,
+    test_bit_of_lt-two-pow, two-pow-pos
+from native.Bool use eqb, ltb
+from native.Nat use add-mod-mod, mod-eq_of_lt, mod-lt
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Logic use inl, ◌⊎◌
+from std.Option use some
+from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## The lowest bit that is left of a mask
+-- ## Counts
 
-abbrev from_place : (mask place : ℕ) → ℕ
-from_place mask place = mask / 2 ^ place * 2 ^ place
+no_ones : (more : ℕ) → count_low_ones more 0 ≡ 0
+unfolding count_low_ones
+no_ones zero = refl
+no_ones (suc more) = omega only (no_ones more)
 
-past_clear_bit : (mask place : ℕ)
-    → test_bit mask place ≡ false
-    → from_place mask place ≡ from_place mask (suc place)
-past_clear_bit mask place is_clear =
-    eq_of_test_bit-eq _ _ λ i. simp digit_laws (grind_qf only is_clear)
+pub ones_in_places : (total more x : ℕ)
+    → total ≤ more
+    → x < 2 ^ total
+    → count_low_ones more x ≡ count_places total (bit_at x)
+unfolding count_low_ones
+ones_in_places zero more x _ is_small =
+    ap (count_low_ones more) {y = 0} (omega only is_small) ∙ no_ones more
+ones_in_places (suc _) zero _ never _ = absurd (omega only never)
+ones_in_places (suc total) (suc more) x is_within is_small =
+    let lowest : cond (bit_at x 0) 1 0 ≡ x % 2 = grind_qf only is_small in
+    omega only (lowest,
+      ones_in_places total more (x / 2) (omega only is_within) (omega only is_small),
+      from_lowest total (bit_at x) (bit_at (x / 2))
+        λ place. ap (λ it. eqb (it % 2) 1) (div-two-pow-suc x place))
 
-past_set_bit : (mask place : ℕ)
-    → test_bit mask place ≡ true
-    → from_place mask place ≡ bit_or (from_place mask (suc place)) (2 ^ place)
-past_set_bit mask place is_set = eq_of_test_bit-eq _ _ λ i. simp digit_laws (grind_qf only is_set)
+pub leading_in_word : (total x : ℕ)
+    → total ≤ 64
+    → x < 2 ^ total
+    → wrap (count_leading_zeros 64 x + negate (64 - total + 0)) ≡ count_places total (is_above x)
+leading_in_word total x is_within is_small =
+    let wider : count_leading_zeros total x + (64 - total) ≡ count_leading_zeros 64 x =
+      wider_leading total (64 - total) x is_small
+      ∙ ap (λ it. count_leading_zeros it x) (omega only is_within) in
+    omega only (wider, same_leading total x, count_leading_zeros-le total x, is_within)
 
-mod _ (above place : ℕ) where
-  abbrev high : ℕ
-  high = above * 2 ^ suc place
+-- A set bit stops the count.
+stops_at : (total more y : ℕ)
+    → total ≤ more
+    → (total ≡ more) ⊎ (test_bit y total ≡ true)
+    → count_trailing_zeros more y ≡ count_trailing_zeros total (y % 2 ^ total)
+stops_at zero zero y _ _ =
+    omega only (count_trailing_zeros-le 0 y, count_trailing_zeros-le 0 (y % 2 ^ 0))
+stops_at zero (suc more) y _ is_set =
+    trailing_step more y
+    ∙ grind_qf only (is_set, test_bit-zero y, count_trailing_zeros-le 0 (y % 2 ^ 0))
+stops_at (suc _) zero _ never _ = absurd (omega only never)
+stops_at (suc total) (suc more) y is_within is_set =
+    let low = y % 2 ^ suc total in
+    let same_bit : y % 2 ≡ low % 2 = omega only (mod-two-pow-suc y total) in
+    let same_half : y / 2 % 2 ^ total ≡ low / 2 = omega only (mod-two-pow-suc y total) in
+    trailing_step more y
+    ∙ ap₂ (λ bit rest. let it : ℕ = cond (eqb bit 0) (suc rest) 0 in it) same_bit
+        (stops_at total more (y / 2) (omega only is_within)
+            (grind_qf only (is_set, test_bit-suc y total))
+          ∙ ap (count_trailing_zeros total) same_half)
+    ∙ sym (trailing_step total low)
 
-  negated :
-      bit_or high (2 ^ place) < 2 ^ 64
-      → wrap (0 + negate (bit_or high (2 ^ place) + 0)) ≡ bit_not 64 (bit_or high (2 ^ place - 1))
-  negated is_word =
-      let is_below : 2 ^ place < 2 ^ suc place = two-pow-lt-two-pow place (suc place) omega in
-      omega only (is_word, two-pow-pos place,
-        mul-two-pow-bit_or (suc place) above (2 ^ place) is_below,
-        mul-two-pow-bit_or (suc place) above (2 ^ place - 1) (omega only is_below))
+high_mask : (ty : IntTy)
+    → IsWordSized ty
+    → 2 ^ 64 - 2 ^ bits_in (an_int ty) ≡ (2 ^ (64 - width ty) - 1) * 2 ^ width ty
+high_mask u128 never = absurd never
+high_mask i128 never = absurd never
+high_mask _ _ = refl
 
-  lowest_set :
-      place < 64
-      → bit_or high (2 ^ place) < 2 ^ 64
-      → bit_and (wrap (0 + negate (bit_or high (2 ^ place) + 0))) (bit_or high (2 ^ place))
-        ≡ 2 ^ place
-  lowest_set is_inside is_word =
-      rw (negated is_word) (eq_of_test_bit-eq _ _ λ i. simp digit_laws (grind_qf only is_inside))
+pub trailing_in_word : (ty : IntTy) (x : ℕ)
+    → IsWordSized ty
+    → count_trailing_zeros 64 (bit_or x (2 ^ 64 - 2 ^ bits_in (an_int ty)))
+      ≡ count_places (width ty) (is_under (x % 2 ^ width ty))
+trailing_in_word ty x is_sized =
+    let total = width ty in
+    let y = bit_or x ((2 ^ (64 - total) - 1) * 2 ^ total) in
+    let low : y % 2 ^ total ≡ x % 2 ^ total =
+      eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf in
+    let is_set : total < 64 → test_bit y total ≡ true =
+      λ is_narrow. simp digit_laws (grind_qf only is_narrow) in
+    ap (λ mask. count_trailing_zeros 64 (bit_or x mask)) (high_mask ty is_sized)
+    ∙ stops_at total 64 y (word_width ty is_sized) (grind_qf only (is_set, word_width ty is_sized))
+    ∙ ap (count_trailing_zeros total) low
+    ∙ same_trailing total (x % 2 ^ total)
 
-  cleared : bit_xor (bit_or high (2 ^ place)) (2 ^ place) ≡ high
-  cleared = eq_of_test_bit-eq _ _ λ i. simp digit_laws grind_qf
+-- ## Reversing
 
--- ## What has been moved below a place
+origin_is_low : (operator : UnaryOp) (ty : IntTy) (place : ℕ)
+    → IsWordSized ty
+    → place < width ty
+    → (origin operator 64 (64 - width ty + place) ≡ origin operator (width ty) place)
+      × (origin operator (width ty) place < width ty)
+origin_is_low _ u128 _ never _ = absurd never
+origin_is_low _ i128 _ never _ = absurd never
+origin_is_low reverse_bits _ _ _ is_inside = omega only is_inside
+origin_is_low _ _ _ _ is_inside = omega only is_inside
 
-abbrev rank : (mask place : ℕ) → ℕ
-rank mask place = count_places place (bit_at mask)
+top_bits : (ty : IntTy) (y : ℕ)
+    → IsWordSized ty
+    → y < 2 ^ 64
+    → (y / 2 ^ (64 - width ty) < 2 ^ width ty)
+      × (shift_right (is_signed ty) y ((64 - bits_in (an_int ty)) % 64)
+          ≡ to_word (from_bits ty (y / 2 ^ (64 - width ty))))
+unfolding signed_shr
+top_bits u128 _ never _ = absurd never
+top_bits i128 _ never _ = absurd never
+top_bits _ _ _ is_word = grind_qf only is_word
 
-abbrev moved : (deposits : Bool) (place x mask : ℕ) → ℕ
-moved deposits place x mask = cond deposits (deposited place x mask) (extracted place x mask)
+pub reversed_in_word : (operator : UnaryOp) (ty : IntTy) (x : ℕ)
+    → IsWordSized ty
+    → shift_right (is_signed ty) (reversed operator 64 x) ((64 - bits_in (an_int ty)) % 64)
+      ≡ to_word (from_bits ty (reversed operator (width ty) (x % 2 ^ width ty)))
+reversed_in_word operator ty x is_sized =
+    let total = width ty in
+    let y = reversed operator 64 x in
+    let (is_below, shifted) = top_bits ty y is_sized (reversed-lt operator 64 x) in
+    shifted
+    ∙ ap (λ bits. to_word (from_bits ty bits))
+        (eq_of_test_bit-eq_of_lt total _ _ is_below (reversed-lt operator total _)
+          λ place is_inside.
+            let (same, is_low) = origin_is_low operator ty place is_sized is_inside in
+            test_bit-div-two-pow (64 - total) y place
+            ∙ reversed_bit operator 64 x _ (omega only (is_inside, word_width ty is_sized))
+            ∙ ap (test_bit x) same
+            ∙ sym (
+                reversed_bit operator total _ place is_inside
+                ∙ test_bit-mod-two-pow total x _
+                ∙ ap (λ it. it && test_bit x (origin operator total place)) {y = true}
+                    (grind_qf only is_low)))
 
-put_above : (place n : ℕ) → n < 2 ^ place → bit_or n (2 ^ place) ≡ 2 ^ place + n
-put_above place n is_below =
-    bit_or_comm n (2 ^ place)
-    ∙ ap (λ it. bit_or it n) {y = 1 * 2 ^ place} omega
-    ∙ omega only (mul-two-pow-bit_or place 1 n is_below)
+-- ## Shifts and rotations
 
-is_zero_bit : (x place : ℕ) → eqb (bit_and x (2 ^ place)) 0 ≡ not (bit_at x place)
-is_zero_bit x place =
-    grind_qf only (bit_and-two-pow place x, test_bit_def x place, two-pow-pos place)
-
-moves_nothing : (deposits : Bool) (place x mask : ℕ)
-    → bit_at mask place ≡ false
-    → (moved deposits (suc place) x mask ≡ moved deposits place x mask)
-      × (rank mask (suc place) ≡ rank mask place)
-moves_nothing true _ _ _ is_clear = rw is_clear (omega only)
-moves_nothing false _ _ _ is_clear = rw is_clear (omega only)
-
-moves_one : (deposits : Bool) (place x mask : ℕ)
-    → bit_at mask place ≡ true
-    → let (unit, packed) : ℕ × ℕ = (2 ^ place, 2 ^ rank mask place) in
-      let so_far = moved deposits place x mask in
-      (moved deposits (suc place) x mask
-        ≡ cond
-            (eqb (bit_and x (cond deposits packed unit)) 0)
-            so_far
-            (bit_or so_far (cond deposits unit packed)))
-      × (rank mask (suc place) ≡ suc (rank mask place))
-moves_one true place x mask is_set =
-    rw (is_set, is_zero_bit x (rank mask place),
-        put_above place (deposited place x mask) (from_places-lt place _))
-      (grind_qf only)
-moves_one false place x mask is_set =
-    rw (is_set, is_zero_bit x place,
-        put_above (rank mask place) (extracted place x mask) (extracted_is_packed place x mask))
-      (grind_qf only)
-
-moving_changes : (s t : Core)
-    → kept t ≡ kept s
-    → map t.register [ Rsp, Rbp, Rbx, R8, R9, R10, R12, R13, R14, R15 ]
-      ≡ map s.register [ Rsp, Rbp, Rbx, R8, R9, R10, R12, R13, R14, R15 ]
-    → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R11 ] s t
-moving_changes s t keeps same = record { keeps = keeps; others = each }
+pub limited_amount : (ty : IntTy) (b : ℤ)
+    → IsWordSized ty
+    → (bit_and (to_word b) (bits_in (an_int ty) - 1) % 64 ≡ modulo b (width ty))
+      × (modulo b (width ty) < width ty)
+limited_amount ty b is_sized =
+    let (k, _, is_power, same) = width_is_power ty is_sized in
+    (ap (λ count. bit_and (to_word b) (count - 1) % 64) (same ∙ is_power)
+        ∙ ap (λ it. it % 64) (bit_and-two-pow-sub-one k (to_word b))
+        ∙ ap (λ count. to_word b % count % 64) (sym is_power)
+        ∙ low_part ty b is_sized,
+      modulo-lt (width ty) (omega only (is_power, two-pow-pos k)) b)
   where
-    each : (r : Register)
-        → is_among r [ Rax, Rcx, Rdx, Rsi, Rdi, R11 ] ≡ false
-        → t.register r ≡ s.register r
-    each Rax never = absurd (cc only never)
-    each Rcx never = absurd (cc only never)
-    each Rdx never = absurd (cc only never)
-    each Rsi never = absurd (cc only never)
-    each Rdi never = absurd (cc only never)
-    each R11 never = absurd (cc only never)
-    each _ _ = cc only same
+    low_part :
+        (it : IntTy) (n : ℤ) → IsWordSized it → to_word n % width it % 64 ≡ modulo n (width it)
+    low_part u128 _ never = absurd never
+    low_part i128 _ never = absurd never
+    low_part _ (pos _) _ = omega only
+    low_part _ (negsuc _) _ = omega only
 
-record Moving (deposits : Bool) (start : Core) (place : ℕ) (s : Core) : Type 0 where
-  changes : Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R11 ] start s
-  has_source : s.register Rdi ≡ start.register Rax
-  has_mask : s.register Rcx ≡ from_place (start.register Rcx) place
-  has_packed : s.register Rdx ≡ wrap (2 ^ rank (start.register Rcx) place)
-  has_moved : s.register Rax ≡ moved deposits place (start.register Rax) (start.register Rcx)
+pub low_window : (count high low amount : ℕ)
+    → amount ≤ count
+    → low < 2 ^ count
+    → (high * 2 ^ count + low) / 2 ^ amount % 2 ^ count
+      ≡ (high % 2 ^ count * 2 ^ count + low) / 2 ^ amount % 2 ^ count
+low_window count high low amount is_short is_below =
+    rw (← mul-two-pow-bit_or count high low is_below,
+        ← mul-two-pow-bit_or count (high % 2 ^ count) low is_below)
+      (eq_of_test_bit-eq _ _ λ place. simp digit_laws (grind_qf only is_short))
 
-abbrev lowest_of : ℕ → ℕ
-lowest_of mask = bit_and (wrap (0 + negate (mask + 0))) mask
+rotated_window : (count x amount : ℕ)
+    → amount ≤ count
+    → (x * 2 ^ count + x % 2 ^ count) / 2 ^ amount % 2 ^ count
+      ≡ rotated_right count (x % 2 ^ count) amount
+rotated_window count x amount is_short =
+    let is_below = mod-lt x (two-pow-pos count) in
+    low_window count x _ amount is_short is_below
+    ∙ sym (rotated_by_window count (x % 2 ^ count) amount is_below is_short)
 
-abbrev MoveOne : (deposits : Bool) (next : Label) → Fragment → Fragment
-MoveOne deposits next Rest =
-    Is (Alu And R11 (Reg (cond deposits Rdx Rsi)))
-    ▹ JumpWhen R11 Equal (small 0) next
-    ▹ Is (Alu Or Rax (Reg (cond deposits Rsi Rdx)))
-    ▹ Binds next
-    ▹ Rest
+pub funneled_right : (count x amount : ℕ)
+    → amount < count
+    → funneled false count x x amount ≡ rotated_right count (x % 2 ^ count) amount
+funneled_right count x amount is_short = rotated_window count x amount (omega only is_short)
 
-abbrev TakeLowest : Fragment → Fragment
-TakeLowest Rest =
-    Is (Mov Rsi (small 0))
-    ▹ Is (Alu Sub Rsi (Reg Rcx))
-    ▹ Is (Alu And Rsi (Reg Rcx))
-    ▹ Is (Alu Xor Rcx (Reg Rsi))
-    ▹ Is (Mov R11 (Reg Rdi))
-    ▹ Rest
+pub funneled_left : (count x : ℕ) (b : ℤ)
+    → 0 < count
+    → funneled true count x x (modulo b count)
+      ≡ rotated_right count (x % 2 ^ count) (modulo (neg_ℤ b) count)
+funneled_left count x b is_positive =
+    rotated_window count x (count - modulo b count) (omega only)
+    ∙ ap (from_places count) (
+        fun_ext λ place.
+          ap (bit_at (x % 2 ^ count)) (sym (add-mod-mod place (count - modulo b count) count)))
+    ∙ ap (rotated_right count (x % 2 ^ count)) (sym (modulo-neg count is_positive b))
 
-abbrev MoveLoop : (deposits : Bool) (again next finished : Label) → Fragment
-MoveLoop deposits again next finished =
-    Binds again
-    ▹ JumpWhen Rcx Equal (small 0) finished
-    ▹ TakeLowest (
-        MoveOne deposits next
-          (Is (Alu Add Rdx (Reg Rdx)) ▹ RefersToLabel Jump again ▹ Binds finished))
+-- ## Masks
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from to : ℕ} {s : Core} (Rest : Fragment) where
-  run_take_lowest :
-      TakeLowest Rest at from to
-      → ((middle : ℕ) (t : Core)
-          → Rest at middle to
-          → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R11 ] s t
-          → (t.register Rax ≡ s.register Rax)
-            × (t.register Rdx ≡ s.register Rdx)
-            × (t.register Rdi ≡ s.register Rdi)
-            × (t.register R11 ≡ s.register Rdi)
-          → t.register Rsi ≡ lowest_of (s.register Rcx)
-          → t.register Rcx ≡ bit_xor (s.register Rcx) (lowest_of (s.register Rcx))
-          → At aim tree h middle t)
-      → At aim tree h from s
-  run_take_lowest code rest =
-      let tail = code.rest.rest.rest in
-      go code.first tt tt refl (
-        go code.rest.first tt tt refl (
-          go code.rest.rest.first tt tt refl (
-            go tail.first tt tt refl (
-              go tail.rest.first tt tt refl (
-                rest _ _ tail.rest.rest (moving_changes _ _ refl refl) (refl, refl, refl, refl) refl
-                  refl)))))
+same_rank : (count mask place : ℕ)
+    → place ≤ count
+    → count_places place (bit_at mask) ≡ count_places place (bit_at (mask % 2 ^ count))
+same_rank count mask place is_inside =
+    same_count place _ _
+      λ lower is_lower. sym (low_bit count mask lower (omega only (is_lower, is_inside)))
 
-  run_move_one : (deposits : Bool) (next : Label)
-      → MoveOne deposits next Rest at from to
-      → ((middle : ℕ) (t : Core)
-          → Rest at middle to
-          → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R11 ] s t
-          → (t.register Rcx ≡ s.register Rcx)
-            × (t.register Rdx ≡ s.register Rdx)
-            × (t.register Rdi ≡ s.register Rdi)
-          → t.register Rax
-            ≡ cond
-                (eqb (bit_and (s.register R11) (cond deposits (s.register Rdx) (s.register Rsi))) 0)
-                (s.register Rax)
-                (bit_or (s.register Rax) (cond deposits (s.register Rsi) (s.register Rdx)))
-          → At aim tree h middle t)
-      → At aim tree h from s
-  run_move_one true next code rest =
-      let close = code.rest.rest.rest in
-      go code.first tt tt refl (
-        go code.rest.first.first tt tt refl (
-          go_branch Equal next code.rest.first.rest refl
-            (λ skips. at_address (close.first.0 ∙ sym close.first.1) (
-              rest _ _ close.rest (moving_changes _ _ refl refl) (refl, refl, refl)
-                (grind_qf only skips)))
-            λ puts. go code.rest.rest.first tt tt refl (
-              at_address close.first.0 (
-                rest _ _ close.rest (moving_changes _ _ refl refl) (refl, refl, refl)
-                  (grind_qf only puts)))))
-  run_move_one false next code rest =
-      let close = code.rest.rest.rest in
-      go code.first tt tt refl (
-        go code.rest.first.first tt tt refl (
-          go_branch Equal next code.rest.first.rest refl
-            (λ skips. at_address (close.first.0 ∙ sym close.first.1) (
-              rest _ _ close.rest (moving_changes _ _ refl refl) (refl, refl, refl)
-                (grind_qf only skips)))
-            λ puts. go code.rest.rest.first tt tt refl (
-              at_address close.first.0 (
-                rest _ _ close.rest (moving_changes _ _ refl refl) (refl, refl, refl)
-                  (grind_qf only puts)))))
+pub deposited_in_word : (count x mask : ℕ)
+    → count ≤ 64
+    → deposited 64 x mask % 2 ^ count ≡ deposited count (x % 2 ^ count) (mask % 2 ^ count)
+deposited_in_word count x mask is_within = fewer_places count 64 _ _ is_within λ place is_inside.
+    let rank = count_places place (bit_at (mask % 2 ^ count)) in
+    ap₂ (λ first second. first && second) (sym (low_bit count mask place is_inside))
+      (ap (bit_at x) (same_rank count mask place (omega only is_inside))
+        ∙ sym (
+            low_bit count x rank
+              (omega only (is_inside, few_places place (bit_at (mask % 2 ^ count))))))
 
-mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (tree : Computation) (h : Heap)
-    (from to : ℕ) (start : Core) (deposits : Bool) (again next finished : Label)
-    (code : MoveLoop deposits again next finished at from to)
-    (is_word : start.register Rcx < 2 ^ 64) where
-  run_set_bit : (place : ℕ) (s : Core)
-      → place < 64
-      → bit_at (start.register Rcx) place ≡ true
-      → Moving deposits start place s
-      → ((t : Core) → Moving deposits start (suc place) t → At aim tree h from t)
-      → At aim tree h from s
-  run_set_bit place s is_inside is_set state repeat =
-      let mask = start.register Rcx in
-      let above = mask / 2 ^ suc place in
-      let has_mask = state.has_mask ∙ past_set_bit mask place (test_bit_def mask place ∙ is_set) in
-      let lowest : lowest_of (s.register Rcx) ≡ 2 ^ place = rw has_mask (
-        lowest_set above place is_inside
-          (omega only (has_mask, state.has_mask, is_word, div-mul-le_self mask (2 ^ place)))) in
-      let (is_moved, is_ranked) = moves_one deposits place (start.register Rax) mask is_set in
-      let has_packed : s.register Rdx ≡ 2 ^ rank mask place =
-        state.has_packed
-        ∙ mod-eq_of_lt
-            (two-pow-lt-two-pow _ 64 (omega only (is_inside, few_places place (bit_at mask)))) in
-      let doubled : wrap (s.register Rdx + s.register Rdx + 0) ≡ wrap (2 ^ rank mask (suc place)) =
-        omega only (has_packed, ap (λ it. 2 ^ it) is_ranked ∙ pow-suc 2 (rank mask place)) in
-      at_address code.first.0 (
-        go code.rest.first.first tt tt refl (
-          go_branch Equal finished code.rest.first.rest refl
-            (λ is_empty. absurd (
-              grind_qf only (is_empty, lowest, two-pow-pos place,
-                bit_and-le_right (wrap (0 + negate (s.register Rcx + 0))) (s.register Rcx))))
-            λ _. run_take_lowest at _ code.rest.rest λ _ t move to_t in_t has_lowest is_cleared.
-              run_move_one at _ deposits next move λ _ u close to_u in_u has_moved.
-                go close.first tt tt refl (
-                  go_jump again close.rest.first (
-                    at_address (sym code.first.1) (
-                      repeat _ (record {
-                        changes = changes_twice state.changes (
-                            changes_twice (moving_changes _ _ refl refl) (
-                              changes_twice to_t
-                                (changes_twice to_u (moving_changes _ _ refl refl))));
-                        has_source = in_u.2 ∙ in_t.2 ∙ state.has_source;
-                        has_mask =
-                            in_u.0
-                            ∙ is_cleared
-                            ∙ ap (bit_xor (s.register Rcx)) lowest
-                            ∙ rw has_mask (cleared above place);
-                        has_packed = rw (in_u.1, in_t.1) doubled;
-                        has_moved =
-                            has_moved
-                            ∙ rw (in_t.0, in_t.1, in_t.3, has_lowest, lowest, has_packed,
-                                  state.has_source, state.has_moved)
-                                (sym is_moved);
-                      }))))))
+extracted_wider : (count more x mask : ℕ)
+    → x < 2 ^ count
+    → extracted (count + more) x mask ≡ extracted count x mask
+extracted_wider count zero x mask _ = ap (λ it. extracted it x mask) omega
+extracted_wider count (suc more) x mask is_below =
+    let place = count + more in
+    let is_clear : bit_at x place ≡ false =
+      sym (test_bit_def x place) ∙ test_bit_of_lt-two-pow count x place is_below omega in
+    ap (λ it. extracted it x mask) {y = suc place} omega
+    ∙ grind_qf only (is_clear, extracted_wider count more x mask is_below)
 
-  run_moving :
-      ((t : Core) → Moving deposits start 64 t → At aim tree h to t)
-      → (left place : ℕ) (s : Core) → place + left ≡ 64
-      → Moving deposits start place s
-      → At aim tree h from s
-  run_moving rest zero place s is_last so_far =
-      let state = subst (λ it. Moving deposits start it s) {y = 64} (omega only is_last) so_far in
-      let end = code.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest in
-      at_address code.first.0 (
-        go code.rest.first.first tt tt refl (
-          go_branch Equal finished code.rest.first.rest refl
-            (λ _. at_address (end.0 ∙ sym end.1) (
-              rest _ (record {
-                changes = changes_twice state.changes (moving_changes _ _ refl refl);
-                has_source = state.has_source;
-                has_mask = state.has_mask;
-                has_packed = state.has_packed;
-                has_moved = state.has_moved;
-              })))
-            λ differs. absurd (grind_qf only (differs, state.has_mask, is_word))))
-  run_moving rest (suc left) place s adds_up state =
-      let mask = start.register Rcx in
-      let repeat = λ (t : Core). run_moving rest left (suc place) t (omega only adds_up) in
-      by_test (bit_at mask place)
-        (λ is_set. run_set_bit place s (omega only adds_up) is_set state repeat)
-        λ is_clear.
-          let (is_moved, is_ranked) =
-            moves_nothing deposits place (start.register Rax) mask is_clear in
-          repeat s (record {
-            changes = state.changes;
-            has_source = state.has_source;
-            has_mask =
-                state.has_mask ∙ past_clear_bit mask place (test_bit_def mask place ∙ is_clear);
-            has_packed = state.has_packed ∙ ap (λ it. wrap (2 ^ it)) (sym is_ranked);
-            has_moved = state.has_moved ∙ sym is_moved;
-          })
+extracted_by_low_mask : (count total x mask : ℕ)
+    → total ≤ count
+    → extracted total x mask ≡ extracted total x (mask % 2 ^ count)
+extracted_by_low_mask _ zero _ _ _ = refl
+extracted_by_low_mask count (suc total) x mask is_within =
+    rw (extracted_by_low_mask count total x mask (omega only is_within),
+      same_rank count mask total (omega only is_within),
+      low_bit count mask total (omega only is_within))
 
--- ## Products without carries
+pub extracted_in_word : (count x mask : ℕ)
+    → count ≤ 64
+    → x < 2 ^ count
+    → extracted 64 x mask % 2 ^ count ≡ extracted count x (mask % 2 ^ count)
+extracted_in_word count x mask is_within is_below =
+    ap (λ it. it % 2 ^ count)
+      (ap (λ it. extracted it x mask) {x = 64} (omega only is_within)
+        ∙ extracted_wider count (64 - count) x mask is_below)
+    ∙ mod-eq_of_lt (extracted-lt count x mask)
+    ∙ extracted_by_low_mask count count x mask omega
 
-abbrev parity : (a b place : ℕ) → Bool
-parity a b place = eqb (count_places (place + 1) (λ i. bit_at a i && bit_at b (place - i)) % 2) 1
+pub carryless_in_words : (count low high x y : ℕ)
+    → count ≤ 64
+    → high * 2 ^ 64 + low ≡ carryless_product 128 x y
+    → low % 2 ^ count ≡ carryless_product count (x % 2 ^ count) (y % 2 ^ count)
+carryless_in_words count low high x y is_within is_product =
+    eq_of_test_bit-eq_of_lt count _ _ (mod-lt _ (two-pow-pos count)) (mod-lt _ (two-pow-pos count))
+      (λ place is_inside. sym (
+        test_bit-mod-two-pow count (high * 2 ^ 64 + low) place
+        ∙ ap (λ it. ltb place count && it)
+            (test_bit-mul-two-pow-add_of_lt 64 high low place (omega only (is_inside, is_within)))
+        ∙ sym (test_bit-mod-two-pow count low place)))
+    ∙ ap (λ it. it % 2 ^ count) is_product
+    ∙ fewer_places count 128 _ _ (omega only is_within) λ place is_inside.
+      ap (λ it. eqb (it % 2) 1)
+        (same_count (place + 1) _ _ λ i is_lower. sym (
+          ap₂ (λ first second. first && second)
+            (low_bit count x i (omega only (is_lower, is_inside)))
+            (low_bit count y (place - i) (omega only is_inside))))
 
-first_parity : (a b : ℕ) → parity a b 0 ≡ (bit_at a 0 && bit_at b 0)
-first_parity a b = grind_qf only
+-- ## The code
 
-later_parity : (a b place : ℕ)
-    → parity a b (suc place)
-      ≡ not (beq (parity a (b / 2) place) (bit_at a (suc place) && bit_at b 0))
-later_parity a b place =
-    let term : ℕ → Bool = λ i. bit_at a i && bit_at b (suc place - i) in
-    let lower : ℕ → Bool = λ i. bit_at a i && bit_at (b / 2) (place - i) in
-    let top : term (suc place) ≡ (bit_at a (suc place) && bit_at b 0) =
-      ap (λ it. bit_at a (suc place) && bit_at b it) {y = 0} (omega only) in
-    let below : count_places (suc place) term ≡ count_places (place + 1) lower =
-      same_count (suc place) term lower (λ i is_lower.
-        ap (λ it. bit_at a i && bit_at b it) {y = suc (place - i)} (omega only is_lower)
-        ∙ ap (λ it. bit_at a i && eqb (it % 2) 1) (div-two-pow-suc b (place - i)))
-      ∙ ap (λ it. count_places it lower) {x = suc place} (omega only) in
-    ap (λ it. eqb (count_places it term % 2) 1) {y = suc (suc place)} (omega only)
-    ∙ ap₂ (λ is_set rest. eqb ((cond is_set 1 0 + rest) % 2) 1) top below
-    ∙ one_more (bit_at a (suc place) && bit_at b 0) (count_places (place + 1) lower)
-  where
-    one_more : (c : Bool) (n : ℕ) → eqb ((cond c 1 0 + n) % 2) 1 ≡ not (beq (eqb (n % 2) 1) c)
-    one_more _ _ = grind_qf only
+count_represents : (Public : Provenance → Type 0) (ty : IntTy) (count : ℕ)
+    → IsWordSized ty
+    → count ≤ width ty
+    → Represents Public count (int ty (pos count))
+count_represents _ u128 _ never _ = absurd never
+count_represents _ i128 _ never _ = absurd never
+count_represents _ _ _ _ is_small = grind_qf only is_small
 
-times_nothing : (count a : ℕ) → 0 ≡ carryless_product count a 0
-times_nothing count a = is_from_places count 0 _ (two-pow-pos count) λ place _.
-    zero-test_bit place
-    ∙ sym (
-        ap (λ it. eqb (it % 2) 1)
-          (same_count (place + 1) _ (λ _. false)
-              (λ i _. grind_qf only (zero-test_bit (place - i), test_bit_def 0 (place - i)))
-            ∙ all_alike (place + 1) false))
+shift_found : (mode : Mode) (ty : IntTy) (b : ℤ) (f : ℕ → ℤ) (result : Value)
+    → shift mode ty b f ≡ some result
+    → int ty (f (modulo b (width ty))) ≡ result
+shift_found strict ty (pos amount) f _ gives =
+    let (is_short, same) = only_if_found (ltb amount (width ty)) (int ty (f amount)) gives in
+    ap (λ it. int ty (f it)) (mod-eq_of_lt (grind_qf only is_short)) ∙ same
+shift_found wrapping _ _ _ _ gives = cc only gives
+shift_found _ _ _ _ _ gives = absurd (cc only gives)
 
-one_bit_more : (count a b : ℕ)
-    → a < 2 ^ count
-    → bit_xor (carryless_product count a (b / 2) * 2 % 2 ^ count) (cond (bit_at b 0) a 0)
-      ≡ carryless_product count a b
-one_bit_more count a b is_below =
-    is_from_places count _ _
-      (bit_xor-lt-two-pow count _ _ (mod-lt _ (two-pow-pos count))
-        (grind_qf only (is_below, two-pow-pos count)))
-      each
-  where
-    each : (place : ℕ)
-        → place < count
-        → test_bit
-            (bit_xor (carryless_product count a (b / 2) * 2 % 2 ^ count) (cond (bit_at b 0) a 0))
-            place
-          ≡ parity a b place
-    each zero is_inside =
-        simp digit_laws (grind_qf only (is_inside, first_parity a b, test_bit_def a 0))
-    each (suc place) is_inside =
-        let earlier = bit_from_places count (parity a (b / 2)) place (omega only is_inside) in
-        simp digit_laws
-          (grind_qf only (is_inside, earlier, later_parity a b place, test_bit_def a (suc place)))
+abbrev pub IsOnBits : UnaryOp → Type 0
+IsOnBits (UnaryOp.abs _) = ⊥
+IsOnBits _ = Unit
 
-unfoldable product : (a b : ℕ) → ℕ
-product = carryless_product 128
-
-low_xor : (high low n : ℕ)
-    → (low < 2 ^ 64) × (n < 2 ^ 64)
-    → high * 2 ^ 64 + bit_xor low n ≡ bit_xor (high * 2 ^ 64 + low) n
-low_xor high low n are_words =
-    rw (← mul-two-pow-bit_or 64 high low are_words.0,
-        ← mul-two-pow-bit_or 64 high _ (bit_xor-lt-two-pow 64 low n are_words.0 are_words.1),
-        ← mod-eq_of_lt are_words.1)
-      (eq_of_test_bit-eq _ _ λ i. simp digit_laws grind_qf)
-
-top_bit : (y done left : ℕ)
-    → done + suc left ≡ 64
-    → is_negative true (wrap (y * 2 ^ done)) ≡ bit_at (y / 2 ^ left) 0
-top_bit y done left adds_up =
-    let word = y * 2 ^ done % 2 ^ 64 in
-    let by_bit : is_negative true word ≡ test_bit word 63 = grind_qf only (test_bit_def word 63) in
-    let same : test_bit word 63 ≡ test_bit (y / 2 ^ left) 0 =
-      simp digit_laws (grind_qf only adds_up) in
-    by_bit ∙ same ∙ test_bit_def (y / 2 ^ left) 0
-
--- One pass doubles both words, and adds the first factor if the next bit is set.
-next_product : (x y low high done left : ℕ)
-    → (x < 2 ^ 64) × (low < 2 ^ 64) × (high < 2 ^ 64)
-    → done + suc left ≡ 64
-    → high * 2 ^ 64 + low ≡ product x (y / 2 ^ suc left)
-    → wrap (high + high + bit (leb (2 ^ 64) (low + low + 0))) * 2 ^ 64
-        + bit_xor (wrap (low + low + 0)) (bit_and (fill true (wrap (y * 2 ^ done))) x)
-      ≡ product x (y / 2 ^ left)
-unfolding product
-next_product x y low high done left are_words adds_up so_far =
-    let is_set = bit_at (y / 2 ^ left) 0 in
-    let doubled : wrap (high + high + bit (leb (2 ^ 64) (low + low + 0))) * 2 ^ 64
-          + wrap (low + low + 0)
-        ≡ (high * 2 ^ 64 + low) * 2 % 2 ^ 128 =
-      grind_qf only are_words in
-    let halved : y / 2 ^ suc left ≡ y / 2 ^ left / 2 =
-      ap (λ it. y / it) (pow-suc 2 left) ∙ sym (div-div-eq-div-mul y (2 ^ left) 2) in
-    let added : bit_and (fill true (wrap (y * 2 ^ done))) x ≡ cond is_set x 0 =
-      masked _ x are_words.0 ∙ ap (λ it. cond it x 0) (top_bit y done left adds_up) in
-    low_xor _ _ _
-      (omega only, omega only (are_words, bit_and-le_right (fill true (wrap (y * 2 ^ done))) x))
-    ∙ ap₂ bit_xor
-        (doubled ∙ ap (λ it. it * 2 % 2 ^ 128) (so_far ∙ ap (carryless_product 128 x) halved)) added
-    ∙ one_bit_more 128 x (y / 2 ^ left) (omega only are_words)
-
-no_product : (x y : ℕ) → y < 2 ^ 64 → 0 ≡ product x (y / 2 ^ 64)
-unfolding product
-no_product x y is_word =
-    times_nothing 128 x ∙ ap (carryless_product 128 x) {x = 0} (omega only is_word)
-
-whole_product : (x y left : ℕ) → left ≡ 0 → product x (y / 2 ^ left) ≡ carryless_product 128 x y
-unfolding product
-whole_product x y _ is_done =
-    ap (carryless_product 128 x) (ap (λ it. y / 2 ^ it) is_done ∙ div-one y)
-
-multiplying_changes : (s t : Core)
-    → kept t ≡ kept s
-    → map t.register [ Rsp, Rbp, Rbx, R9, R10, R11, R12, R13, R14, R15 ]
-      ≡ map s.register [ Rsp, Rbp, Rbx, R9, R10, R11, R12, R13, R14, R15 ]
-    → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ] s t
-multiplying_changes s t keeps same = record { keeps = keeps; others = each }
-  where
-    each : (r : Register)
-        → is_among r [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ] ≡ false
-        → t.register r ≡ s.register r
-    each Rax never = absurd (cc only never)
-    each Rcx never = absurd (cc only never)
-    each Rdx never = absurd (cc only never)
-    each Rsi never = absurd (cc only never)
-    each Rdi never = absurd (cc only never)
-    each R8 never = absurd (cc only never)
-    each _ _ = cc only same
-
-record Multiplying (start : Core) (done left : ℕ) (s : Core) : Type 0 where
-  changes : Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ] start s
-  adds_up : done + left ≡ 64
-  has_left : s.register R8 ≡ left
-  has_first : s.register Rdi ≡ start.register Rax
-  has_second : s.register Rcx ≡ wrap (start.register Rcx * 2 ^ done)
-  has_product :
-      s.register Rdx * 2 ^ 64 + s.register Rax
-      ≡ product (start.register Rax) (start.register Rcx / 2 ^ left)
-
-abbrev AddIfSet : Fragment → Fragment
-AddIfSet Rest =
-    Is (Alu Add Rax (Reg Rax))
-    ▹ Is (Alu Adc Rdx (Reg Rdx))
-    ▹ SignOf Rsi Rcx true
-    ▹ Is (Alu And Rsi (Reg Rdi))
-    ▹ Is (Alu Xor Rax (Reg Rsi))
-    ▹ Rest
-
-abbrev MultiplyLoop : (again : Label) → Fragment
-MultiplyLoop again =
-    Binds again
-    ▹ AddIfSet (
-        Is (Alu Add Rcx (Reg Rcx))
-        ▹ Is (Alu Sub R8 (small 1))
-        ▹ JumpWhen R8 NotEqual (small 0) again)
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from to : ℕ} {s : Core} (Rest : Fragment) where
-  run_add_if_set :
-      AddIfSet Rest at from to
-      → ((middle : ℕ) (t : Core)
-          → Rest at middle to
-          → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ] s t
-          → (t.register Rcx ≡ s.register Rcx)
-            × (t.register Rdi ≡ s.register Rdi)
-            × (t.register R8 ≡ s.register R8)
-          → (let (low, high) : ℕ × ℕ = (s.register Rax, s.register Rdx) in
-              (t.register Rdx ≡ wrap (high + high + bit (leb (2 ^ 64) (low + low + 0))))
-              × (t.register Rax
-                  ≡ bit_xor
-                      (wrap (low + low + 0))
-                      (bit_and (fill true (s.register Rcx)) (s.register Rdi))))
-          → At aim tree h middle t)
-      → At aim tree h from s
-  run_add_if_set code rest =
-      let tail = code.rest.rest.rest in
-      go code.first tt tt refl (
-        go code.rest.first refl tt refl (
-          run_sign_of at _ _ _ true code.rest.rest.first λ _. go tail.first tt tt refl (
-            go tail.rest.first tt tt refl (
-              rest _ _ tail.rest.rest (multiplying_changes _ _ refl refl) (refl, refl, refl)
-                (refl, refl)))))
-
-mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (tree : Computation) (h : Heap)
-    (from to : ℕ) (start : Core) (again : Label) (code : MultiplyLoop again at from to)
-    (rest : (done left : ℕ) (t : Core)
-      → left ≡ 0
-      → Multiplying start done left t
-      → At aim tree h to t) where
-  run_pass : (done left : ℕ) (s : Core)
-      → Multiplying start done (suc left) s
-      → (0 < left → (t : Core) → Multiplying start (suc done) left t → At aim tree h from t)
-      → At aim tree h from s
-  run_pass done left s state repeat = assuming λ _ words. at_address code.first.0 (
-      run_add_if_set at _ code.rest λ _ t close to_t in_t added.
-        let has_left : wrap (t.register R8 + negate (1 + 0)) ≡ left =
-          omega only (in_t.2, state.has_left, state.adds_up) in
-        let after : (u : Core)
-            → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ] t u
-            → (u.register R8 ≡ left)
-              × (u.register Rdi ≡ t.register Rdi)
-              × (u.register Rax ≡ t.register Rax)
-              × (u.register Rdx ≡ t.register Rdx)
-              × (u.register Rcx ≡ wrap (t.register Rcx + t.register Rcx + 0))
-            → Multiplying start (suc done) left u =
-          λ u to_u in_u. record {
-            changes = changes_twice state.changes (changes_twice to_t to_u);
-            adds_up = omega only state.adds_up;
-            has_left = in_u.0;
-            has_first = in_u.1 ∙ in_t.1 ∙ state.has_first;
-            has_second = omega only (in_u.4, in_t.0, state.has_second,
-                ap (λ it. start.register Rcx * it) (pow-suc 2 done));
-            has_product =
-                rw (in_u.2, in_u.3, added.0, added.1, state.has_second, ← state.has_first)
-                  (next_product (s.register Rdi) (start.register Rcx) (s.register Rax)
-                    (s.register Rdx) done left
-                    (words.register Rdi, words.register Rax, words.register Rdx) state.adds_up
-                    (rw state.has_first state.has_product));
-          } in
-        go close.first tt tt refl (
-          go close.rest.first tt tt refl (
-            go close.rest.rest.first tt tt refl (
-              go_branch NotEqual again close.rest.rest.rest refl
-                (λ is_more. at_address (sym code.first.1) (
-                  repeat (grind_qf only (is_more, has_left)) _ (
-                    after _ (multiplying_changes _ _ refl refl)
-                      (has_left, refl, refl, refl, refl))))
-                λ is_done. rest (suc done) left _ (grind_qf only (is_done, has_left)) (
-                  after _ (multiplying_changes _ _ refl refl)
-                    (has_left, refl, refl, refl, refl))))))
-
-  run_multiplying :
-      (left done : ℕ) (s : Core) → Multiplying start done (suc left) s → At aim tree h from s
-  run_multiplying zero done s state = run_pass done 0 s state λ never. absurd (omega only never)
-  run_multiplying (suc left) done s state =
-      run_pass done (suc left) s state λ _. run_multiplying left (suc done)
+-- The result fits, and is in the low bits of `rax`.
+abbrev InLowBits : IntTy → Core → Value → Type 0
+InLowBits ty t result =
+    (n : ℤ) × (int ty n ≡ result)
+    × (fits ty n ≡ true)
+    × (t.register Rax % 2 ^ width ty ≡ to_bits ty n)
 
 mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
     {from : ℕ} (to : ℕ) {s : Core} where
-  pub run_move_by_mask : (deposits : Bool)
-      → MoveByMask deposits at from to
-      → ((t : Core)
-          → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R11 ] s t
-          → t.register Rax
-            ≡ cond deposits
-                (deposited 64 (s.register Rax) (s.register Rcx))
-                (extracted 64 (s.register Rax) (s.register Rcx))
-          → At aim tree h to t)
+  run_shift_right : (signed : Bool)
+      → Is (Shift (rightward signed) Rax) at from to
+      → WithWord aim tree h to s (shift_right signed (s.register Rax) (s.register Rcx % 64))
       → At aim tree h from s
-  run_move_by_mask deposits code rest = assuming λ _ words.
-      let body = code.code.code.code in
-      go body.first tt tt refl (
-        go body.rest.first tt tt refl (
-          go body.rest.rest.first tt tt refl (
-            run_moving at aim tree h _ to s deposits code.label code.code.label code.code.code.label
-              body.rest.rest.rest (words.register Rcx)
-              (λ t state. rest t state.changes state.has_moved) 64 0 _ refl
-              (record {
-                changes = moving_changes _ _ refl refl;
-                has_source = refl;
-                has_mask = omega only;
-                has_packed = refl;
-                has_moved = grind_qf only;
-              }))))
+  run_shift_right true code rest = go code tt tt refl (rest _ refl refl)
+  run_shift_right false code rest = go code tt tt refl (rest _ refl refl)
 
-  pub run_carryless_product :
-      CarrylessProduct at from to
-      → ((t : Core)
-          → Changes [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ] s t
-          → t.register Rdx * 2 ^ 64 + t.register Rax
-            ≡ carryless_product 128 (s.register Rax) (s.register Rcx)
-          → At aim tree h to t)
+  run_shift_right_by : (signed : Bool) (amount : ℕ)
+      → Is (ShiftImm (rightward signed) Rax amount) at from to
+      → WithWord aim tree h to s (shift_right signed (s.register Rax) (amount % 64))
       → At aim tree h from s
-  run_carryless_product code rest = assuming λ _ words.
-      let body = code.code in
-      go body.first tt tt refl (
-        go body.rest.first tt tt refl (
-          go body.rest.rest.first tt tt refl (
-            go body.rest.rest.rest.first tt tt refl (
-              run_multiplying at aim tree h _ to s code.label body.rest.rest.rest.rest
-                (λ _ left t is_done state.
-                  rest t state.changes (state.has_product ∙ whole_product _ _ left is_done))
-                63 0 _
-                (record {
-                  changes = multiplying_changes _ _ refl refl;
-                  adds_up = refl;
-                  has_left = refl;
-                  has_first = refl;
-                  has_second = omega only (words.register Rcx);
-                  has_product = no_product _ _ (words.register Rcx);
-                })))))
+  run_shift_right_by true _ code rest = go code tt tt refl (rest _ refl refl)
+  run_shift_right_by false _ code rest = go code tt tt refl (rest _ refl refl)
+
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (tree : Computation) (h : Heap)
+    (from to : ℕ) (s : Core) (ty : IntTy) (a : ℤ) (is_sized : IsWordSized ty)
+    (is_a : s.register Rax ≡ to_word a) where
+  low_bits : s.register Rax % 2 ^ width ty ≡ to_bits ty a
+  low_bits = ap (λ it. it % 2 ^ width ty) is_a ∙ low_bits-to_word ty a is_sized
+
+  zero_extended : s.register Rax % 2 ^ bits_in (an_int ty) ≡ to_bits ty a
+  zero_extended = ap (λ it. s.register Rax % 2 ^ it) (width_is_power ty is_sized).3 ∙ low_bits
+
+  counted : (test : ℕ → Bool) (result : Value)
+      → some (int ty (pos (count_places (width ty) test))) ≡ some result
+      → WithValue aim tree h to s result
+      → WithWord aim tree h to s (count_places (width ty) test)
+  counted test result gives rest t keeps has_count =
+      let same : int ty (pos (count_places (width ty) test)) ≡ result = cc only gives in
+      rest t keeps (
+        rw (has_count, ← same)
+          (count_represents (PublicIn this h.shared) ty _ is_sized (few_places (width ty) test)))
+
+  run_reverse_in : (operator : UnaryOp) (result : Value)
+      → ReverseIn operator (an_int ty) at from to
+      → some (int ty (from_bits ty (reversed operator (width ty) (to_bits ty a)))) ≡ some result
+      → WithValue aim tree h to s result
+      → At aim tree h from s
+  run_reverse_in operator result code gives rest =
+      let bits = reversed operator (width ty) (to_bits ty a) in
+      let same : int ty (from_bits ty bits) ≡ result = cc only gives in
+      run_reverse at _ operator Rax code.first (inl refl) λ t changes is_reversed.
+        run_shift_right_by at to (is_signed ty) _ code.rest λ u keeps is_shifted.
+          rest u (keeps ∙ changes.keeps) (
+            subst (Represents (PublicIn this h.shared) (u.register Rax)) same
+              (fits-from_bits ty bits (reversed-lt operator (width ty) (to_bits ty a)),
+                is_shifted
+                  ∙ ap (λ it. shift_right (is_signed ty) it ((64 - bits_in (an_int ty)) % 64))
+                      is_reversed
+                  ∙ reversed_in_word operator ty (s.register Rax) is_sized
+                  ∙ ap (λ it. to_word (from_bits ty (reversed operator (width ty) it))) low_bits,
+                is_sized))
+
+  pub run_on_bits : (operator : UnaryOp) (result : Value)
+      → IsOnBits operator
+      → IntegerUnary operator (an_int ty) at from to
+      → unary_value operator (int ty a) ≡ some result
+      → WithValue aim tree h to s result
+      → At aim tree h from s
+  run_on_bits leading_zeros result _ code gives rest =
+      run_zero_extend at _ (int_width ty) code.first (
+        go_any code.rest.first tt tt λ count counts. go code.rest.rest tt tt refl (
+          counted (is_above (to_bits ty a)) result gives rest _ refl (
+            rw (counts, zero_extended, (width_is_power ty is_sized).3)
+              (leading_in_word (width ty) _ (word_width ty is_sized) (to_bits-lt ty a)))))
+  run_on_bits trailing_zeros result _ code gives rest =
+      run_mask at _ Or Rax _ code.first (omega only (two-pow-pos (bits_in (an_int ty)))) (λ _ _. tt)
+        λ _. go_any code.rest tt tt λ count counts.
+          counted (is_under (to_bits ty a)) result gives rest _ refl (
+            counts
+            ∙ trailing_in_word ty (s.register Rax) is_sized
+            ∙ ap (λ it. count_places (width ty) (is_under it)) low_bits)
+  run_on_bits count_ones result _ code gives rest = run_zero_extend at _ (int_width ty) code.first (
+      go_any code.rest tt tt λ count counts.
+        counted (bit_at (to_bits ty a)) result gives rest _ refl (
+          rw (counts, zero_extended)
+            (ones_in_places (width ty) 64 _ (word_width ty is_sized) (to_bits-lt ty a))))
+  run_on_bits swap_bytes result _ code gives rest = run_reverse_in swap_bytes result code gives rest
+  run_on_bits reverse_bits result _ code gives rest =
+      run_reverse_in reverse_bits result code gives rest
+  run_on_bits (UnaryOp.abs _) _ never _ _ _ = absurd never
+  run_on_bits _ _ _ code _ _ = absurd code
+
+  mod _ (b : ℤ) (is_b : s.register Rcx ≡ to_word b) where
+    run_rotate : (to_the_left : Bool)
+        → Rotate to_the_left (an_int ty) at from to
+        → ((t : Core)
+            → kept t ≡ kept s
+            → t.register Rax % 2 ^ width ty
+              ≡ funneled to_the_left
+                  (width ty)
+                  (s.register Rax)
+                  (s.register Rax)
+                  (modulo b (width ty))
+            → At aim tree h to t)
+        → At aim tree h from s
+    run_rotate to_the_left code rest =
+        let (is_amount, is_short) = limited_amount ty b is_sized in
+        go code.first tt tt refl (
+          go code.rest.first tt tt refl (
+            run_funnel at to to_the_left ty code.rest.rest is_sized (rw (is_b, is_amount) is_short)
+              λ t changes is_funneled. rest t changes.keeps (is_funneled ∙ rw (is_b, is_amount))))
+
+    has_bits : (t : Core) (bits : ℕ) (result : Value)
+        → some (int ty (from_bits ty bits)) ≡ some result
+        → bits < 2 ^ width ty
+        → t.register Rax % 2 ^ width ty ≡ bits
+        → InLowBits ty t result
+    has_bits _ bits _ gives is_below same = (from_bits ty bits, cc only gives,
+        fits-from_bits ty bits is_below, same ∙ sym (to_bits-from_bits ty bits is_below))
+
+    low_mask : s.register Rcx % 2 ^ width ty ≡ to_bits ty b
+    low_mask = ap (λ it. it % 2 ^ width ty) is_b ∙ low_bits-to_word ty b is_sized
+
+    run_in_low_bits : (operator : BinaryOp) (result : Value)
+        → MoveBits operator (an_int ty) at from to
+        → fits ty a ≡ true
+        → int_binary operator ty a b ≡ some result
+        → ((t : Core) → kept t ≡ kept s → InLowBits ty t result → At aim tree h to t)
+        → At aim tree h from s
+    run_in_low_bits (shl mode) result code _ gives rest =
+        let product = a *ℤ pos (2 ^ modulo b (width ty)) in
+        go code.first tt tt refl (
+          go code.rest tt tt refl (
+            rest _ refl (Mir.wrap ty product,
+              shift_found mode ty b (λ amount. Mir.wrap ty (a *ℤ pos (2 ^ amount))) result gives,
+              fits-wrap ty product,
+              rw (is_a, is_b, (limited_amount ty b is_sized).0, shift_left-to_word a _)
+                (low_bits-to_word ty product is_sized ∙ sym (to_bits-wrap ty product)))))
+    run_in_low_bits (shr mode) result code a_fits gives rest =
+        let amount = modulo b (width ty) in
+        go code.first tt tt refl (
+          run_shift_right at to (is_signed ty) code.rest λ t keeps is_shifted.
+            rest t keeps (floor_div a (2 ^ amount),
+              shift_found mode ty b (λ it. floor_div a (2 ^ it)) result gives,
+              fits-floor_div ty a (2 ^ amount) a_fits,
+              ap (λ it. it % 2 ^ width ty)
+                  (is_shifted
+                    ∙ rw (is_a, is_b, (limited_amount ty b is_sized).0)
+                        (shift_right-to_word (is_signed ty) a amount
+                          (fits_word ty a is_sized a_fits)))
+                ∙ low_bits-to_word ty (floor_div a (2 ^ amount)) is_sized))
+    run_in_low_bits rotate_left result code _ gives rest = run_rotate true code λ t keeps same.
+        rest t keeps (
+          has_bits t _ result gives (from_places-lt (width ty) _) (
+            same
+            ∙ funneled_left (width ty) _ b (omega only (limited_amount ty b is_sized).1)
+            ∙ ap (λ it. rotated_right (width ty) it (modulo (neg_ℤ b) (width ty))) low_bits))
+    run_in_low_bits rotate_right result code _ gives rest = run_rotate false code λ t keeps same.
+        rest t keeps (
+          has_bits t _ result gives (from_places-lt (width ty) _) (
+            same
+            ∙ funneled_right (width ty) _ _ (limited_amount ty b is_sized).1
+            ∙ ap (λ it. rotated_right (width ty) it (modulo b (width ty))) low_bits))
+    run_in_low_bits bit_deposit result code _ gives rest =
+        run_move_by_mask at to true code λ t changes same. rest t changes.keeps (
+          has_bits t _ result gives (from_places-lt (width ty) _) (
+            ap (λ it. it % 2 ^ width ty) same
+            ∙ deposited_in_word (width ty) _ _ (word_width ty is_sized)
+            ∙ ap₂ (deposited (width ty)) low_bits low_mask))
+    run_in_low_bits carryless_mul result code _ gives rest =
+        run_carryless_product at to code λ t changes same. rest t changes.keeps (
+          has_bits t _ result gives (from_places-lt (width ty) _) (
+            carryless_in_words (width ty) _ _ _ _ (word_width ty is_sized) same
+            ∙ ap₂ (carryless_product (width ty)) low_bits low_mask))
+    run_in_low_bits bit_extract result code _ gives rest =
+        run_zero_extend at _ (int_width ty) code.first (
+          run_move_by_mask at to false code.rest λ t changes same. rest t changes.keeps (
+            has_bits t _ result gives (extracted-lt (width ty) _ _) (
+              ap (λ it. it % 2 ^ width ty)
+                (same ∙ ap (λ it. extracted 64 it (s.register Rcx)) zero_extended)
+              ∙ extracted_in_word (width ty) _ _ (word_width ty is_sized) (to_bits-lt ty a)
+              ∙ ap (extracted (width ty) (to_bits ty a)) low_mask)))
+    run_in_low_bits _ _ code _ _ _ = absurd code
+
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} (ty : IntTy) (a b : ℤ) (is_sized : IsWordSized ty) where
+  pub run_move_bits : (operator : BinaryOp) (result : Value)
+      → (MoveBits operator (an_int ty) ▹ Extend (an_int ty)) at from to
+      → fits ty a ≡ true
+      → (s.register Rax ≡ to_word a) × (s.register Rcx ≡ to_word b)
+      → int_binary operator ty a b ≡ some result
+      → WithValue aim tree h to s result
+      → At aim tree h from s
+  run_move_bits operator result code a_fits are_words gives rest =
+      run_in_low_bits at aim tree h from _ s ty a is_sized are_words.0 b are_words.1 operator result
+        code.first a_fits gives
+        λ t keeps (n, same, does_fit, is_low). assuming λ _ words.
+          run_extend at to (an_int ty) code.rest (
+            rest _ keeps (
+              subst (Represents (PublicIn this h.shared) (extend_int ty (t.register Rax))) same
+                (does_fit, extend_int-low_bits ty n _ is_sized does_fit (words.register Rax) is_low,
+                  is_sized)))

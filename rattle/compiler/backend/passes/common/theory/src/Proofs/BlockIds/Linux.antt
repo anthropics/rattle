@@ -1,455 +1,326 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Linux's system calls touch only what their operands and their loads point to.
+-- Operators read no provenance, and give none.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Prim.Native.String use String
-from RattleCallTable.Abi.Sysno use Sysno
-from RattleCallTable.Linux.External.Signature use Extent, Param, Result
-from RattleDenotation.Platform use Buffer, Footprint, SystemCall
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, Range, from_offset, range
-from RattleLanguage.Options use all, bind, find, only_if
-from RattleLanguage.Proofs.Options use All, bind_found, find_found
-from RattleLanguage.Syntax use u32, u64, u8
-from RattleLanguage.Value use Pointer, Value, int, ptr
-from RattleLinux.Attributes use attribute_header, spread
-from RattleLinux.Messages use Header, besides_list, header_at, header_in, message, message_footprint
-from RattleLinux.Proofs use
-    Indirect, Row, as_computed, attribute_row, by_attribute, by_header, by_list, call_of, computed,
-    indirect_call, indirect_calls, kinds_of, last_calls, message_flags, rows
-from RattleLinux.SystemCalls use
-    address_at, exit_operands, is_joined, linux_calls, may_take, report, same_name
-from RattleLinux.Translation use
-    Kind, add_operand, add_operands, add_or_skip, any_bytes, buffer_at, input, is_missing,
-    keeps_apart, may_be_null, narrow, no_load, number_at, output, path, updated, wide
-from RattleLinux.Vectored use
-    Position, at_cursor, at_offset, buffers_in, list_at, list_footprint, may_list, options_in,
-    pointer_in, vectored, vectored_footprint, with_flags
-from RattleMirOptimizer.BlockIds use
-    CallsIgnoreIds, KeepsApart, in_buffer, in_footprint, in_pointer, in_value, map_some
-from RattleMirOptimizer.Proofs.BlockIds.Layouts use digits_stay, read_provenance_moves
-use RattleMirOptimizer.Proofs.BlockIds.Options
-from RattleMirOptimizer.Proofs.BlockIds.Options use Moved, equal, moved_path, moves_to, via, ◌>>=◌
-from RattleMirOptimizer.Proofs.BlockIds.Renumbering use in_bytes
-from native.Bool use eqb, leb
-from native.List use get_elem?, length, length-map
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from RattleIeee.Float use Float
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Floats use FloatTy, as_float, float_result, float_value
+from RattleLanguage.Operators use
+    as_integer, binary_value, carry_in, cast_value, comparison, constant_value, exact, float_binary,
+    float_unary, funnel_value, int_binary, int_result, int_wide, mul_add_value, reinterpreted_value,
+    rounded_value, saturated_value, shift, truncated_value, unary_value, wide_values
+from RattleLanguage.Options use all, bind
+from RattleLanguage.Syntax use
+    BinaryOp, IntTy, Mode, Ty, UnaryOp, WideOp, add, any_nan, canonical, copy_sign, div, eq,
+    maximum, minimum, mul, overflowing_add, overflowing_sub, raw_pointer, rem, shl, shr, sqrt,
+    strict, sub, to_whole, usize, widening_mul, wrapping
+from RattleLanguage.Value use BlockId, Value, aggregate, any_bytes, float, int, ptr, unit
+from RattleMirOptimizer.BlockIds use in_value
+from RattleMirOptimizer.Proofs.BlockIds.Options use
+    Moved, both_none, either_way, equal, moves_to, same, via, ◌>>=◌
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-abbrev IgnoresIds : SystemCall → Type 0
-IgnoresIds row =
-    (f : ℕ → ℕ)
-    → KeepsApart f
-    → (operands : List Value)
-    → let moved = map (in_value f) operands in
-      (row.header moved ≡ in_buffer f (row.header operands))
-      × ((header : Bytes)
-          → row.list (in_bytes f header) moved ≡ in_buffer f (row.list header operands))
-      × ((header list : Bytes)
-          → row.footprint (in_bytes f header) (in_bytes f list) moved
-            ≡ map_some (in_footprint f) (row.footprint header list operands))
+abbrev pub is_plain : Value → Bool
+is_plain (ptr _) = false
+is_plain (any_bytes _ _) = false
+is_plain (aggregate _ _ _) = false
+is_plain _ = true
 
-value_at : (change : Value → Value) (values : List Value) (index : ℕ)
-    → get_elem? (map change values) index ≡ map_some change (get_elem? values index)
-value_at change (_ ∷ rest) (suc index) = value_at change rest index
-value_at _ _ _ = refl
+pub data Always {A : Type 0} (test : A → Bool) : Option A → Type 0 where
+  when_none : Always test none
+  when_some : {a : A} → test a ≡ true → Always test (some a)
 
-mod _ (f : ℕ → ℕ) where
-  abbrev Follows : (new old : Option Footprint) → Type 0
-  Follows new old = new ≡ map_some (in_footprint f) old
+abbrev pub Plain : Option Value → Type 0
+Plain = Always is_plain
 
-  both_go_on :
-      {new : Option Footprint} (old : Option Footprint) (a b : Footprint → Option Footprint)
-      → Follows new old
-      → ((it : Footprint) → Follows (a (in_footprint f it)) (b it))
-      → Follows (bind new a) (bind old b)
-  both_go_on none a _ same _ = ap (λ it. bind it a) same
-  both_go_on (some old) a _ same rest = ap (λ it. bind it a) same ∙ rest old
+mod _ {B : Type 0} {test : B → Bool} where
+  in_both : (b : Bool) {o p : Option B} → Always test o → Always test p → Always test (cond b o p)
+  in_both true it _ = it
+  in_both false _ it = it
 
-  both_test :
-      (test : Bool) (it : Footprint) → Follows (only_if test (in_footprint f it)) (only_if test it)
-  both_test true _ = refl
-  both_test false _ = refl
+  after_any : {A : Type 0} (o : Option A) {k : A → Option B}
+      → ((a : A) → Always test (k a))
+      → Always test (bind o k)
+  after_any none _ = when_none
+  after_any (some a) next = next a
 
-  mod _ (operands : List Value) where
-    abbrev moved : List Value
-    moved = map (in_value f) operands
+float_is_plain : (ty : FloatTy) (x : Float) → Plain (some (float_value ty x))
+float_is_plain record { is_maybe_nan = true; .. } _ = when_some refl
+float_is_plain _ _ = when_some refl
 
-    abbrev AddsAlike : Kind → Value → Footprint → Type 0
-    AddsAlike kind value it =
-        Follows (add_operand moved kind (in_value f value) (in_footprint f it))
-          (add_operand operands kind value it)
+float_result_is_plain : (mode : Mode) (ty : FloatTy) (x : Float) → Plain (float_result mode ty x)
+float_result_is_plain strict ty x = in_both _ (float_is_plain ty x) when_none
+float_result_is_plain any_nan _ _ = when_some refl
+float_result_is_plain _ _ _ = when_none
 
-    same_number : (found : Option Value) (index : ℕ)
-        → get_elem? operands index ≡ found
-        → number_at moved index ≡ number_at operands index
-    same_number (some (int _ (pos _))) index same = rw (value_at (in_value f) operands index, same)
-    same_number _ index same = rw (value_at (in_value f) operands index, same)
+exact_is_plain : (ty : IntTy) (n : ℤ) → Plain (exact ty n)
+exact_is_plain _ _ = in_both _ (when_some refl) when_none
 
-    same_buffer : (start : Pointer) (extent : Extent)
-        → buffer_at moved (in_pointer f start) extent
-          ≡ map_some (in_buffer f) (buffer_at operands start extent)
-    same_buffer _ (Extent.items index _) = rw (same_number _ index refl) grind_qf
-    same_buffer _ _ = grind_qf
+int_result_is_plain : (mode : Mode) (ty : IntTy) (n : ℤ) → Plain (int_result mode ty n)
+int_result_is_plain strict ty n = exact_is_plain ty n
+int_result_is_plain any_nan _ _ = when_none
+int_result_is_plain _ _ _ = when_some refl
 
-    adds_a_buffer : (found : Option Buffer) (extent : Extent) (start : Pointer) (it : Footprint)
-        → buffer_at operands start extent ≡ found
-        → AddsAlike (input extent true) (ptr start) it
-          × AddsAlike (output extent true) (ptr start) it
-          × AddsAlike (updated extent any_bytes) (ptr start) it
-    adds_a_buffer (some buffer) extent start it same =
-        (rw (same_buffer start extent, same, map-append (in_buffer f) it.sent [ buffer ]),
-          rw (same_buffer start extent, same, map-append (in_buffer f) it.filled [ buffer ]),
-          rw (same_buffer start extent, same, map-append (in_buffer f) it.sent [ buffer ],
-            map-append (in_buffer f) it.filled [ buffer ]))
-    adds_a_buffer none extent start _ same = (rw (same_buffer start extent, same),
-        rw (same_buffer start extent, same), rw (same_buffer start extent, same))
+shift_is_plain :
+    (mode : Mode) (ty : IntTy) (amount : ℤ) (f : ℕ → ℤ) → Plain (shift mode ty amount f)
+shift_is_plain strict _ (pos _) _ = in_both _ (when_some refl) when_none
+shift_is_plain wrapping _ _ _ = when_some refl
+shift_is_plain _ _ _ _ = when_none
 
-    adds_one : (kind : Kind) (value : Value) (it : Footprint) → AddsAlike kind value it
-    adds_one narrow (int u32 (pos _)) _ = refl
-    adds_one wide (int u64 (pos _)) _ = refl
-    adds_one (input extent _) (ptr start) it = (adds_a_buffer _ extent start it refl).0
-    adds_one (output extent _) (ptr start) it = (adds_a_buffer _ extent start it refl).1
-    adds_one (updated extent _) (ptr start) it = (adds_a_buffer _ extent start it refl).2
-    adds_one _ _ _ = refl
+comparison_is_plain : (op : BinaryOp) (a b : ℤ) → Plain (comparison op a b)
+comparison_is_plain eq _ _ = when_some refl
+comparison_is_plain _ _ _ = search (when_some, when_none)
 
-    same_if_missing :
-        (kind : Kind) (value : Value) → is_missing kind (in_value f value) ≡ is_missing kind value
-    same_if_missing (input _ false) (ptr _) = refl
-    same_if_missing (output _ false) (ptr _) = refl
-    same_if_missing (updated _ any_bytes) (ptr _) = refl
-    same_if_missing _ _ = refl
+int_binary_is_plain : (op : BinaryOp) (ty : IntTy) (a b : ℤ) → Plain (int_binary op ty a b)
+int_binary_is_plain (add mode) _ _ _ = int_result_is_plain mode _ _
+int_binary_is_plain (sub mode) _ _ _ = int_result_is_plain mode _ _
+int_binary_is_plain (mul mode) _ _ _ = int_result_is_plain mode _ _
+int_binary_is_plain (div mode) _ _ _ = in_both _ when_none (int_result_is_plain mode _ _)
+int_binary_is_plain (rem _) _ _ _ = after_any _ λ _. when_some refl
+int_binary_is_plain (BinaryOp.min strict) _ _ _ = when_some refl
+int_binary_is_plain (BinaryOp.min _) _ _ _ = when_none
+int_binary_is_plain (BinaryOp.max strict) _ _ _ = when_some refl
+int_binary_is_plain (BinaryOp.max _) _ _ _ = when_none
+int_binary_is_plain (minimum _) _ _ _ = when_none
+int_binary_is_plain (maximum _) _ _ _ = when_none
+int_binary_is_plain copy_sign _ _ _ = when_none
+int_binary_is_plain (shl mode) _ _ _ = shift_is_plain mode _ _ _
+int_binary_is_plain (shr mode) _ _ _ = shift_is_plain mode _ _ _
+int_binary_is_plain _ _ _ _ = when_some refl
 
-    adds_or_skips : (kind : Kind) (value : Value) (it : Footprint)
-        → Follows
-            (add_or_skip moved kind (in_value f value) (in_footprint f it))
-            (add_or_skip operands kind value it)
-    adds_or_skips kind value it = by_test (is_missing kind value) refl
-      where
-        by_test : (test : Bool)
-            → is_missing kind value ≡ test
-            → Follows
-                (add_or_skip moved kind (in_value f value) (in_footprint f it))
-                (add_or_skip operands kind value it)
-        by_test true same = rw (same_if_missing kind value, same)
-        by_test false same =
-            rw (same_if_missing kind value, same)
-              (adds_one kind value (record it {
-                arguments = cond (may_be_null kind) (it.arguments ++ [ 1 ]) it.arguments;
-              }))
+float_binary_is_plain :
+    (op : BinaryOp) (ty : FloatTy) (x y : Float) → Plain (float_binary op ty x y)
+float_binary_is_plain eq _ _ _ = when_some refl
+float_binary_is_plain _ _ _ _ = search (when_some, when_none, float_result_is_plain)
 
-    adds_all : (kinds : List Kind) (values : List Value) (index : ℕ) (it : Footprint)
-        → Follows
-            (add_operands moved index kinds (map (in_value f) values) (in_footprint f it))
-            (add_operands operands index kinds values it)
-    adds_all [] _ index it =
-        rw (length-map operands (in_value f)) (both_test (eqb (length operands) index) it)
-    adds_all (path ∷ kinds) (value ∷ values) index it =
-        let kind = input (Extent.items index 1) false in
-        both_go_on (add_operand operands kind value it)
-          (add_operands moved (suc index) kinds (map (in_value f) values))
-          (add_operands operands (suc index) kinds values) (adds_one kind value it)
-          (adds_all kinds values (suc index))
-    adds_all (kind ∷ kinds) (value ∷ values) index it =
-        both_go_on (add_or_skip operands kind value it)
-          (add_operands moved index kinds (map (in_value f) values))
-          (add_operands operands index kinds values) (adds_or_skips kind value it)
-          (adds_all kinds values index)
-    adds_all (path ∷ _) [] _ _ = refl
-    adds_all _ [] _ _ = refl
+float_unary_is_plain : (op : UnaryOp) (ty : FloatTy) (x : Float) → Plain (float_unary op ty x)
+float_unary_is_plain UnaryOp.neg ty _ = float_is_plain ty _
+float_unary_is_plain (UnaryOp.abs strict) ty _ = float_is_plain ty _
+float_unary_is_plain canonical _ _ = when_some refl
+float_unary_is_plain (sqrt mode) _ _ = float_result_is_plain mode _ _
+float_unary_is_plain (to_whole mode _) _ _ = float_result_is_plain mode _ _
+float_unary_is_plain UnaryOp.is_nan _ _ = when_some refl
+float_unary_is_plain _ _ _ = when_none
 
-abbrev ranges_of : List Buffer → List Range
-ranges_of = map λ (it : Buffer). range it.start.address it.size
+ruleset plain_results = (when_some, when_none, in_both, after_any, float_result_is_plain,
+    int_result_is_plain, comparison_is_plain, int_binary_is_plain, float_binary_is_plain,
+    float_unary_is_plain)
 
-same_ranges :
-    (f : ℕ → ℕ) (buffers : List Buffer) → ranges_of (map (in_buffer f) buffers) ≡ ranges_of buffers
-same_ranges _ [] = refl
-same_ranges f (first ∷ rest) = ap (range first.start.address first.size ∷◌) (same_ranges f rest)
+binary_is_plain : (op : BinaryOp) (a b : Value) → Plain (binary_value op a b)
+binary_is_plain eq unit unit = when_none
+binary_is_plain _ unit unit = when_none
+binary_is_plain _ _ unit = search plain_results
+binary_is_plain _ _ _ = search plain_results
 
-same_address : (f : ℕ → ℕ) (operands : List Value) (index : ℕ)
-    → address_at (map (in_value f) operands) index ≡ address_at operands index
-same_address f (_ ∷ rest) (suc index) = same_address f rest index
-same_address _ (ptr _ ∷ _) zero = refl
-same_address _ _ _ = refl
+unary_is_plain : (op : UnaryOp) (a : Value) → Plain (unary_value op a)
+unary_is_plain canonical unit = when_none
+unary_is_plain _ unit = when_none
+unary_is_plain _ _ = search plain_results
 
-if_joined : (f : ℕ → ℕ) (test : Bool) {new : Option Footprint} (old : Option Footprint)
-    → Follows f new old
-    → Follows f (cond test new none) (cond test old none)
-if_joined _ true _ follows = follows
-if_joined _ false _ _ = refl
+cast_is_plain : (ty : Ty) (a : Value) → Plain (cast_value ty a)
+cast_is_plain usize unit = when_none
+cast_is_plain _ unit = search plain_results
+cast_is_plain _ _ = search plain_results depth 6
 
-row_ignores_ids : (row : Row) → IgnoresIds (call_of row)
-row_ignores_ids row f _ operands =
-    let empty : Footprint = record { arguments = []; sent = []; filled = [] } in
-    let kinds = kinds_of row in
-    let test = λ (it : Footprint) (filled : List Range).
-      keeps_apart kinds filled && may_take (row.name, row.call) it.arguments in
-    let check = λ (it : Footprint). only_if (test it (ranges_of it.filled)) it in
-    (refl, λ _. refl,
-      λ _ _.
-        let moved = map (in_value f) operands in
-        (λ i.
-          cond (is_joined row.call λ index. same_address f operands index i)
-            (bind (add_operands moved (length kinds) kinds moved empty) check) none)
-        ∙ if_joined f (is_joined row.call (address_at operands))
-            (bind (add_operands operands (length kinds) kinds operands empty) check)
-            (both_go_on f (add_operands operands (length kinds) kinds operands empty) check check
-              (adds_all f operands kinds operands (length kinds) empty)
-              λ it.
-                ap (λ filled. only_if (test it filled) (in_footprint f it))
-                  (same_ranges f it.filled)
-                ∙ both_test f (test it (ranges_of it.filled)) it))
+truncated_is_plain : (ty : Ty) (a : Value) → Plain (truncated_value ty a)
+truncated_is_plain usize unit = when_none
+truncated_is_plain _ unit = when_none
+truncated_is_plain _ _ = search plain_results depth 6
 
-exit_ignores_ids : (f : ℕ → ℕ) (operands : List Value)
-    → exit_operands (map (in_value f) operands) ≡ map_some (in_footprint f) (exit_operands operands)
-exit_ignores_ids _ [ int u8 (pos _) ] = refl
-exit_ignores_ids _ _ = refl
+saturated_is_plain : (ty : Ty) (a : Value) → Plain (saturated_value ty a)
+saturated_is_plain usize unit = when_none
+saturated_is_plain _ unit = when_none
+saturated_is_plain _ _ = search plain_results
 
-mod _ (f : ℕ → ℕ) (apart : KeepsApart f) where
-  pointer_moves :
-      (bytes : Bytes) → Moved (in_pointer f) (pointer_in bytes) (pointer_in (in_bytes f bytes))
-  pointer_moves bytes = do
-    address ← via (equal (digits_stay f 8 bytes))
-    moves_to λ i. record { address = address; provenance = read_provenance_moves f apart 8 bytes i }
+rounded_is_plain : (mode : Mode) (ty : Ty) (a : Value) → Plain (rounded_value mode ty a)
+rounded_is_plain strict usize unit = when_none
+rounded_is_plain _ usize unit = when_none
+rounded_is_plain _ _ unit = when_none
+rounded_is_plain _ _ _ = search (plain_results, float_is_plain)
 
-  buffers_move : (count : ℕ) (list : Bytes)
-      → Moved (map (in_buffer f)) (buffers_in count list) (buffers_in count (in_bytes f list))
-  buffers_move zero _ = moves_to refl
-  buffers_move (suc count) list = do
-    start ← via (pointer_moves list)
-    size ← via (equal (digits_stay f 8 (from_offset 8 list)))
-    rest ← via (buffers_move count (from_offset 16 list))
-    moves_to refl
+reinterpreted_is_plain : (ty : Ty) (a : Value) → Plain (reinterpreted_value ty a)
+reinterpreted_is_plain (Ty.int _) (float _ _) = search plain_results
+reinterpreted_is_plain (Ty.float _) (int _ (pos _)) = search plain_results
+reinterpreted_is_plain _ _ = when_none
 
-  sizes_stay : (buffers : List Buffer)
-      → map (λ (it : Buffer). it.size) (map (in_buffer f) buffers)
-        ≡ map (λ (it : Buffer). it.size) buffers
-  sizes_stay [] = refl
-  sizes_stay (first ∷ rest) = ap (first.size ∷◌) (sizes_stay rest)
+wide_is_plain : (op : WideOp) (ty : IntTy) (a b : ℤ) (more : List Value)
+    → Always (all is_plain) (int_wide op ty a b more)
+wide_is_plain overflowing_add _ _ _ _ = after_any _ λ _. when_some refl
+wide_is_plain overflowing_sub _ _ _ _ = after_any _ λ _. when_some refl
+wide_is_plain widening_mul ty _ _ [ c, d ] =
+    after_any (as_integer ty c) λ _. after_any (as_integer ty d) λ _. when_some refl
+wide_is_plain _ _ _ _ [] = when_some refl
+wide_is_plain _ _ _ _ _ = when_none
 
-  tests_stay : (fills : Bool) (list : Buffer) (buffers : List Buffer)
-      → all (may_list fills list) (map (in_buffer f) buffers) ≡ all (may_list fills list) buffers
-  tests_stay _ _ [] = refl
-  tests_stay fills list (first ∷ rest) =
-      ap (may_list fills list first &&◌) (tests_stay fills list rest)
+mod _ (f : BlockId → BlockId) where
+  plain_stays : (value : Value) → is_plain value ≡ true → value ≡ in_value f value
+  plain_stays (ptr _) plain = absurd (false≢true plain)
+  plain_stays (any_bytes _ _) plain = absurd (false≢true plain)
+  plain_stays (aggregate _ _ _) plain = absurd (false≢true plain)
+  plain_stays _ _ = refl
 
-  listed_moves :
-      (fills : Bool) (descriptor : ℕ) (start : Pointer) (count : ℕ) (options : List ℕ)
-      (list : Bytes)
-      → list_footprint fills descriptor (in_pointer f start) count options (in_bytes f list)
-        ≡ map_some (in_footprint f) (list_footprint fills descriptor start count options list)
-  listed_moves fills descriptor start count options list = moved_path {g = in_footprint f} do
-    buffers ← via (buffers_move count list)
-    Options.by_test (ap (leb count 1024 &&◌) (tests_stay fills (list_at start count) buffers))
-        (moves_to (by_side fills buffers))
+  plains_stay :
+      (values : List Value) → all is_plain values ≡ true → values ≡ map (in_value f) values
+  plains_stay [] _ = refl
+  plains_stay (first ∷ rest) plain =
+      cc (plain_stays first (grind_qf only plain), plains_stay rest (grind_qf only plain))
+
+  plain_moves : {o : Option Value} → Plain o → Moved (in_value f) o o
+  plain_moves when_none = both_none
+  plain_moves (when_some plain) = moves_to (plain_stays _ plain)
+
+  plains_move : {o : Option (List Value)} → Always (all is_plain) o → Moved (map (in_value f)) o o
+  plains_move when_none = both_none
+  plains_move (when_some plain) = moves_to (plains_stay _ plain)
+
+  by_plainness : {o p : Option Value} → Plain o → p ≡ o → Moved (in_value f) o p
+  by_plainness {o} plain e = subst⁻¹ (Moved (in_value f) o) e (plain_moves plain)
+
+  pub left_is_blind :
+      (op : BinaryOp) (a b : Value) → binary_value op (in_value f a) b ≡ binary_value op a b
+  left_is_blind eq unit unit = refl
+  left_is_blind _ unit unit = refl
+  left_is_blind _ _ unit = refl
+  left_is_blind _ _ _ = refl
+
+  pub right_is_blind :
+      (op : BinaryOp) (a b : Value) → binary_value op a (in_value f b) ≡ binary_value op a b
+  right_is_blind eq unit unit = refl
+  right_is_blind _ unit unit = refl
+  right_is_blind _ _ unit = refl
+  right_is_blind _ _ _ = refl
+
+  pub binary_moves : (op : BinaryOp) (a b : Value)
+      → Moved (in_value f) (binary_value op a b) (binary_value op (in_value f a) (in_value f b))
+  binary_moves op a b =
+      by_plainness (binary_is_plain op a b) (left_is_blind op a _ ∙ right_is_blind op a b)
+
+  abbrev pub Commuting : (Value → Option Value) → Type 0
+  Commuting operator = (a : Value) → Moved (in_value f) (operator a) (operator (in_value f a))
+
+  commuting : (operator : Value → Option Value)
+      → ((a : Value) → Plain (operator a))
+      → ((a : Value) → operator (in_value f a) ≡ operator a)
+      → Commuting operator
+  commuting _ plain blind a = by_plainness (plain a) (blind a)
+
+  pub unary_moves : (op : UnaryOp) → Commuting (unary_value op)
+  unary_moves op = commuting (unary_value op) (unary_is_plain op) (blind op)
     where
-      made : Bool → List Buffer → Footprint
-      made side buffers = record {
-        arguments = descriptor ∷ count ∷ options ++ map (λ (it : Buffer). it.size) buffers;
-        sent = cond side [] buffers;
-        filled = cond side buffers [];
-      }
+      blind : (op : UnaryOp) (a : Value) → unary_value op (in_value f a) ≡ unary_value op a
+      blind canonical unit = refl
+      blind _ unit = refl
+      blind _ _ = refl
 
-      by_side : (side : Bool) (buffers : List Buffer)
-          → made side (map (in_buffer f) buffers) ≡ in_footprint f (made side buffers)
-      by_side true buffers = rw (sizes_stay buffers)
-      by_side false buffers = rw (sizes_stay buffers)
-
-  options_stay : (fills : Bool) (position : Position) (values : List Value)
-      → options_in fills position (map (in_value f) values) ≡ options_in fills position values
-  options_stay _ at_cursor [] = refl
-  options_stay _ at_offset [ int u64 (pos _) ] = refl
-  options_stay _ with_flags [ int u64 (pos _), int u64 (pos zero), int u32 (pos _) ] = refl
-  options_stay _ _ _ = refl
-
-  footprint_moves : (fills : Bool) (position : Position) (operands : List Value) (list : Bytes)
-      → vectored_footprint fills position (in_bytes f list) (map (in_value f) operands)
-        ≡ map_some (in_footprint f) (vectored_footprint fills position list operands)
-  footprint_moves fills position (int u32 (pos descriptor) ∷ ptr start ∷ int u64 (pos count) ∷ rest)
-        list =
-      ap moved (options_stay fills position rest) ∙ for_any (options_in fills position rest)
+  pub cast_moves : (ty : Ty) → Commuting (cast_value ty)
+  cast_moves ty = commuting (cast_value ty) (cast_is_plain ty) (blind ty)
     where
-      moved : Option (List ℕ) → Option Footprint
-      moved found =
-          bind found
-            λ it. list_footprint fills descriptor (in_pointer f start) count it (in_bytes f list)
+      blind : (ty : Ty) (a : Value) → cast_value ty (in_value f a) ≡ cast_value ty a
+      blind usize unit = refl
+      blind _ unit = refl
+      blind _ _ = refl
 
-      for_any : (found : Option (List ℕ))
-          → moved found
-            ≡ map_some
-                (in_footprint f)
-                (bind found λ it. list_footprint fills descriptor start count it list)
-      for_any none = refl
-      for_any (some options) = listed_moves fills descriptor start count options list
-  footprint_moves _ _ _ _ = refl
+  pub truncated_moves : (ty : Ty) → Commuting (truncated_value ty)
+  truncated_moves ty = commuting (truncated_value ty) (truncated_is_plain ty) (blind ty)
+    where
+      blind : (ty : Ty) (a : Value) → truncated_value ty (in_value f a) ≡ truncated_value ty a
+      blind usize unit = refl
+      blind _ unit = refl
+      blind _ _ = refl
 
-  list_moves : (fills : Bool) (position : Position) (operands : List Value) (header : Bytes)
-      → (vectored fills position).list (in_bytes f header) (map (in_value f) operands)
-        ≡ in_buffer f ((vectored fills position).list header operands)
-  list_moves _ _ (_ ∷ ptr _ ∷ int _ (pos _) ∷ _) _ = refl
-  list_moves _ _ _ _ = refl
+  pub saturated_moves : (ty : Ty) → Commuting (saturated_value ty)
+  saturated_moves ty = commuting (saturated_value ty) (saturated_is_plain ty) (blind ty)
+    where
+      blind : (ty : Ty) (a : Value) → saturated_value ty (in_value f a) ≡ saturated_value ty a
+      blind usize unit = refl
+      blind _ unit = refl
+      blind _ _ = refl
 
-  abbrev in_header : Header → Header
-  in_header it = record it {
-    address = map_some (in_buffer f) it.address;
-    list = in_pointer f it.list;
-  }
+  pub reinterpreted_moves : (ty : Ty) → Commuting (reinterpreted_value ty)
+  reinterpreted_moves ty = commuting (reinterpreted_value ty) (reinterpreted_is_plain ty) (blind ty)
+    where
+      blind :
+          (ty : Ty) (a : Value) → reinterpreted_value ty (in_value f a) ≡ reinterpreted_value ty a
+      blind usize unit = refl
+      blind _ unit = refl
+      blind _ _ = refl
 
-  unless_null : (is_null : Bool) (it : Buffer)
-      → cond is_null none (some (in_buffer f it))
-        ≡ map_some (in_buffer f) (cond is_null none (some it))
-  unless_null true _ = refl
-  unless_null false _ = refl
+  pub rounded_moves : (mode : Mode) (ty : Ty) → Commuting (rounded_value mode ty)
+  rounded_moves mode ty =
+      commuting (rounded_value mode ty) (rounded_is_plain mode ty) (blind mode ty)
+    where
+      blind : (mode : Mode) (ty : Ty) (a : Value)
+          → rounded_value mode ty (in_value f a) ≡ rounded_value mode ty a
+      blind strict usize unit = refl
+      blind _ usize unit = refl
+      blind _ _ unit = refl
+      blind _ _ _ = refl
 
-  header_moves : (bytes : Bytes) → Moved in_header (header_in bytes) (header_in (in_bytes f bytes))
-  header_moves bytes = do
-    start ← via (pointer_moves bytes)
-    size ← via (equal (digits_stay f 4 (from_offset 8 bytes)))
-    list ← via (pointer_moves (from_offset 16 bytes))
-    count ← via (equal (digits_stay f 8 (from_offset 24 bytes)))
-    _ ← via (equal (digits_stay f 8 (from_offset 32 bytes)))
-    _ ← via (equal (digits_stay f 8 (from_offset 40 bytes)))
-    Options.by_test refl (
-        moves_to λ i. record {
-          address = unless_null (eqb start.address 0) (record { start = start; size = size }) i;
-          list = in_pointer f list;
-          count = count;
-        })
+  float_stays : (a : Value) → as_float (in_value f a) ≡ as_float a
+  float_stays unit = refl
+  float_stays _ = refl
 
-  others_move : (start : Pointer) (fills : Bool) (flags : ℕ) (address : Option Buffer)
-      → in_footprint f (besides_list start fills flags address)
-        ≡ besides_list (in_pointer f start) fills flags (map_some (in_buffer f) address)
-  others_move _ false _ none = refl
-  others_move _ true _ none = refl
-  others_move _ _ _ _ = refl
+  pub mul_add_moves : (mode : Mode) (a b c : Value)
+      → Moved
+          (in_value f)
+          (mul_add_value mode a b c)
+          (mul_add_value mode (in_value f a) (in_value f b) (in_value f c))
+  mul_add_moves mode a b c = do
+    _ ← via (equal (float_stays a))
+    _ ← via (equal (float_stays b))
+    _ ← via (equal (float_stays c))
+    _ ← via same
+    plain_moves (float_result_is_plain mode _ _)
 
-  mod _ (fills : Bool) (may_pass : ℕ → Bool) where
-    mod _ (descriptor flags : ℕ) where
-      abbrev with_others :
-          (start : Pointer) → Header → (list : Bytes) (more : Footprint) → Option Footprint
-      with_others start it list more =
-          bind (list_footprint fills descriptor it.list it.count more.arguments list) λ own.
-            only_if (may_pass flags && all (may_list true (header_at start)) own.filled)
-              (record own { sent = own.sent ++ more.sent; filled = own.filled ++ more.filled })
+  integer_stays : (ty : IntTy) (a : Value) → as_integer ty (in_value f a) ≡ as_integer ty a
+  integer_stays _ unit = refl
+  integer_stays _ _ = refl
 
-      both_move : (start : Pointer) (it : Header) (list : Bytes) (more : Footprint)
-          → Moved (in_footprint f) (with_others start it list more) (
-              with_others
-                (in_pointer f start)
-                (in_header it)
-                (in_bytes f list)
-                (in_footprint f more))
-      both_move start it list more = do
-        own ← via (
-            Options.from_path {g = in_footprint f}
-              (list_footprint fills descriptor it.list it.count more.arguments list)
-              (listed_moves fills descriptor it.list it.count more.arguments list))
-        Options.by_test (ap (may_pass flags &&◌) (tests_stay true (header_at start) own.filled)) (
-            moves_to (
-              rw (map-append (in_buffer f) own.sent more.sent,
-                map-append (in_buffer f) own.filled more.filled)))
+  carry_stays : (more : List Value) → carry_in (map (in_value f) more) ≡ carry_in more
+  carry_stays [ unit ] = refl
+  carry_stays [ _ ] = refl
+  carry_stays _ = refl
 
-    message_moves : (operands : List Value) (header list : Bytes)
-        → message_footprint fills may_pass
-            (in_bytes f header)
-            (in_bytes f list)
-            (map (in_value f) operands)
-          ≡ map_some (in_footprint f) (message_footprint fills may_pass header list operands)
-    message_moves [ int u32 (pos descriptor), ptr start, int u32 (pos flags) ] header list =
-        moved_path {g = in_footprint f} do
-          it ← via (header_moves header)
-          let more = besides_list start fills flags it.address
-          subst
-              (λ moved. Moved (in_footprint f) (with_others descriptor flags start it list more) (
-                with_others descriptor flags (in_pointer f start) (in_header it) (in_bytes f list)
-                  moved))
-              (others_move start fills flags it.address)
-              (both_move descriptor flags start it list more)
-    message_moves _ _ _ = refl
+  wide_is_blind : (op : WideOp) (ty : IntTy) (a b : ℤ) (more : List Value)
+      → int_wide op ty a b (map (in_value f) more) ≡ int_wide op ty a b more
+  wide_is_blind overflowing_add _ _ _ more = rw (carry_stays more)
+  wide_is_blind overflowing_sub _ _ _ more = rw (carry_stays more)
+  wide_is_blind widening_mul ty _ _ [ c, d ] = rw (integer_stays ty c, integer_stays ty d)
+  wide_is_blind _ _ _ _ [] = refl
+  wide_is_blind _ _ _ _ _ = refl
 
-    start_moves : (operands : List Value)
-        → (message fills may_pass).header (map (in_value f) operands)
-          ≡ in_buffer f ((message fills may_pass).header operands)
-    start_moves (_ ∷ ptr _ ∷ _) = refl
-    start_moves _ = refl
-
-  abbrev list_of : Option Header → Buffer
-  list_of found = elim found [ some it ↦ list_at it.list it.count | none ↦ no_load ]
-
-  its_list_moves :
-      {old new : Option Header} → Moved in_header old new → list_of new ≡ in_buffer f (list_of old)
-  its_list_moves Options.both_none = refl
-  its_list_moves (Options.both_some it) = ap (λ own. list_of (some own)) it.path
-
-  attribute_moves : (operands : List Value)
-      → attribute_header (map (in_value f) operands) ≡ in_buffer f (attribute_header operands)
-  attribute_moves (_ ∷ _ ∷ _ ∷ _ ∷ ptr _ ∷ _) = refl
-  attribute_moves _ = refl
-
-  spread_moves : (header : Bytes) (operands : List Value)
+  pub wide_moves : (op : WideOp) (operands : List Value)
       → Moved
           (map (in_value f))
-          (spread header operands)
-          (spread (in_bytes f header) (map (in_value f) operands))
-  spread_moves header (_ ∷ _ ∷ _ ∷ _ ∷ ptr _ ∷ int u64 (pos _) ∷ _) = do
-    _ ← via (pointer_moves header)
-    _ ← via (equal (digits_stay f 8 (from_offset 8 header)))
-    Options.by_test refl (moves_to refl)
-  spread_moves _ _ = Options.both_none
+          (wide_values op operands)
+          (wide_values op (map (in_value f) operands))
+  wide_moves op (int ty a ∷ second ∷ more) = do
+    b ← via (equal (integer_stays ty second))
+    subst⁻¹ (Moved (map (in_value f)) (int_wide op ty a b more)) (wide_is_blind op ty a b more)
+        (plains_move (wide_is_plain op ty a b more))
+  wide_moves _ _ = both_none
 
-  after_spreading : {old new : Option (List Value)} (row : Row) (header list : Bytes)
-      → Moved (map (in_value f)) old new
-      → bind new ((call_of row).footprint (in_bytes f header) (in_bytes f list))
-        ≡ map_some (in_footprint f) (bind old ((call_of row).footprint header list))
-  after_spreading _ _ _ Options.both_none = refl
-  after_spreading {old = some operands} row header list (Options.both_some it) =
-      ap ((call_of row).footprint header list) it.path
-      ∙ (row_ignores_ids row f apart operands).2 header list
+  pub funnel_moves : (to_the_left : Bool) (operands : List Value)
+      → Moved
+          (in_value f)
+          (funnel_value to_the_left operands)
+          (funnel_value to_the_left (map (in_value f) operands))
+  funnel_moves _ [ int ty _, second, int _ amount ] = do
+    _ ← via (equal (integer_stays ty second))
+    plain_moves (shift_is_plain strict ty amount _)
+  funnel_moves _ _ = both_none
 
-indirect_ignores_ids : (call : Indirect) → IgnoresIds (indirect_call call)
-indirect_ignores_ids (by_list it) f apart operands =
-    (refl, list_moves f apart it.0 it.1 operands, λ _. footprint_moves f apart it.0 it.1 operands)
-indirect_ignores_ids (by_header fills) f apart operands =
-    (start_moves f apart fills (message_flags fills) operands,
-      λ header. its_list_moves f apart (header_moves f apart header),
-      message_moves f apart fills (message_flags fills) operands)
-indirect_ignores_ids (by_attribute fills) f apart operands = (attribute_moves f apart operands,
-    λ _. refl,
-    λ header list.
-      after_spreading f apart (attribute_row fills) header list
-        (spread_moves f apart header operands))
-
-last_ignore_ids :
-    (among : List Indirect) → All (λ (it : String × SystemCall). IgnoresIds it.1) (last_calls among)
-last_ignore_ids [] = (λ f _ operands. (refl, λ _. refl, λ _ _. exit_ignores_ids f operands), tt)
-last_ignore_ids (it ∷ rest) = (indirect_ignores_ids it, last_ignore_ids rest)
-
-all_ignore_ids : (among : List Row)
-    → All
-        (λ (it : String × SystemCall). IgnoresIds it.1)
-        (map (λ (it : Row). (it.name, call_of it)) among ++ last_calls indirect_calls)
-all_ignore_ids [] = last_ignore_ids indirect_calls
-all_ignore_ids (first ∷ rest) = (row_ignores_ids first, all_ignore_ids rest)
-
-report_ignores_ids : IgnoresIds report
-report_ignores_ids = row_ignores_ids (record {
-  name = "write";
-  call = Sysno.write;
-  number = 1;
-  result = Result.wide;
-  params = [ Param.inCounted 1, Param.long ];
-})
-
-pub linux_ignores_ids : CallsIgnoreIds linux_calls
-linux_ignores_ids f apart name row operands found =
-    let is_named = λ (it : String × SystemCall). same_name it.0 name in
-    let (entry, listed, is) =
-      bind_found (find is_named computed) (λ it. some it.1) (as_computed name ∙ found) in
-    subst IgnoresIds (some-injective entry.1 row is)
-      (find_found (λ (it : String × SystemCall). IgnoresIds it.1) is_named computed entry
-        (report_ignores_ids, all_ignore_ids rows) listed).0
-      f apart operands
+  pub constant_moves :
+      (ty : Ty) (bits : ℕ) → Moved (in_value f) (constant_value ty bits) (constant_value ty bits)
+  constant_moves raw_pointer _ = moves_to refl
+  constant_moves Ty.unit _ = either_way _ (moves_to refl) both_none
+  constant_moves Ty.bool _ = either_way _ (moves_to refl) both_none
+  constant_moves (Ty.int _) _ = either_way _ (moves_to refl) both_none
+  constant_moves (Ty.float _) _ = either_way _ (moves_to refl) both_none
+  constant_moves (Ty.maybe_nan _) _ = either_way _ (moves_to refl) both_none
+  constant_moves _ _ = both_none

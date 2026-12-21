@@ -1,486 +1,716 @@
--- Copyright (c) 2024 Jiedong Jiang. All rights reserved.
+-- Copyright (c) 2019 Riccardo Brasca. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jiedong Jiang
+-- Authors: Riccardo Brasca, Paul Lezeau, Junyan Xu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Conjugate roots
+-- # Minimal polynomials over a GCD monoid
 --
--- Given two elements `x` and `y` of some `K`-algebra, these two elements are *conjugate roots*
--- over `K` if they have the same minimal polynomial over `K`.
---
--- ## Main definitions
---
--- * `IsConjRoot`: `IsConjRoot K x y` means `y` is a conjugate root of `x` over `K`.
+-- This file specializes the theory of minpoly to the case of an algebra over a GCD monoid.
 --
 -- ## Main results
 --
--- * `IsConjRoot.iff_exists_AlgEquiv`: Let L / K be a normal field extension. For any two elements
---   `x` and `y` in `L`, `IsConjRoot K x y` is equivalent to the existence of an algebra equivalence
---   σ ∈ Gal(L/K) such that `y ≡ σ x`.
--- * `not_mem_iff_exists_ne-and-IsConjRoot`: Let L / K be a field extension. If `x` is a separable
---   element over `K` and the minimal polynomial of `x` splits in `L`, then `x` is not in the `K`
---   iff there exists a different conjugate root of `x` in `L` over `K`.
+-- * `minpoly-IsIntegrallyClosed-eq-Field-fractions`: For integrally closed domains, the minimal
+--   polynomial over the ring is the same as the minimal polynomial over the fraction field.
 --
--- ## Tags
--- conjugate root, minimal polynomial
+-- * `minpoly-IsIntegrallyClosed-dvd`: For integrally closed domains, the minimal polynomial divides
+--   any primitive polynomial that has the integral element as root.
+--
+-- * `IsIntegrallyClosed.minpoly-unique`: The minimal polynomial of an element `x` is uniquely
+--   characterized by its defining property: if there is another monic polynomial of minimal degree
+--   that has `x` as a root, then this polynomial is equal to the minimal polynomial of `x`.
 
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
 use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Algebra.Hom.Algebra
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, Subalgebra-set_like
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+    Subalgebra-algebra, Subalgebra-coded, Subalgebra-set_like, Subalgebra-set_like-sort,
+    Subalgebra-subsemiring_class, Subalgebra-to_comm_ring, Subalgebra-to_ring,
+    Subalgebra-to_semiring
 from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, of_Irreducible-mul
+from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-is_scalar_tower_subtype_mem
+use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use eq-zero_of_ne-zero_of_mul_left_eq-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero, map-inv₀
 use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.Polynomial.Roots use Polynomial-root_set_fintype
-from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction-to_distrib_mul_action
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.Div use ◌%ₘ◌
+from mathlib.Algebra.Prime.Defs use Prime
+use mathlib.Algebra.Prime.Defs.Prime
+from mathlib.Algebra.Ring.Divisibility.Basic use dvd-sub
 use mathlib.Algebra.Ring.Equiv.RingEquiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.Subring.Defs use
+    Subring, Subring-coded, Subring-is_domain_subtype_mem, Subring-set_like, Subring-set_like-sort,
+    Subring-subring_class, Subring-to_comm_ring, SubringClass-to_subsemiring_class
 use mathlib.Algebra.Ring.Subring.Defs.Subring
+from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-to_comm_semiring
 use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-use mathlib.Data.Fintype.EquivFin.Fintype
-use mathlib.Data.Multiset.ZeroCons.Multiset
-use mathlib.Data.Quot.Quotient
-use mathlib.Data.Set.Operations.Set
-use mathlib.Data.Subtype.Subtype
-use mathlib.FieldTheory.Extension.IntermediateField
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Prelude.Or
+use mathlib.Data.Nat.Cast.Order.Basic.Nat
+use mathlib.FieldTheory.Minpoly as Up
 from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-AlgEquiv-eq, minpoly-AlgHom-eq, minpoly-aeval,
-    minpoly-eq-X-sub-C_of_algebra_map_inj, minpoly-irreducible, minpoly-monic, minpoly-ne-zero,
-    minpoly-two-le-nat_degree_iff
-from mathlib.FieldTheory.Minpoly.Field use
-    minpoly-add-algebra_map, minpoly-aeval_of_IsScalarTower, minpoly-eq_of_Irreducible_of_Monic,
-    minpoly-neg
-from mathlib.FieldTheory.Normal.Defs use Normal
-use mathlib.FieldTheory.Normal.Defs.Normal
-from mathlib.FieldTheory.Separable use IsSeparable, IsSeparableᵖ
-use mathlib.FieldTheory.Separable.IsSeparable
-use mathlib.GroupTheory.GroupAction.Defs.MulAction
+    minpoly, minpoly-aeval, minpoly-algebra_map-eq, minpoly-degree-pos, minpoly-irreducible,
+    minpoly-min, minpoly-monic, minpoly-ne-zero, minpoly-ne-zero_iff, minpoly-not-IsUnit
+from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd, minpoly-eq_of_Irreducible_of_Monic
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, domains, fields, lattices, polynomials, sets
+    basics, localizations, naturals, polynomials, set_like, with_ends
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul, Module-Free-self
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddGroupWithOne-to_add_group, AlgHom-to_ring_hom, Algebra,
-    Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, DivInvMonoid-to_monoid, DivisionRing, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, IsDomain, IsDomain-to_nontrivial, IsScalarTower, Nat-has_le,
-    NegZeroClass-to_neg, NonAssocCommRing-to_non_assoc_ring, Polynomial-pow, Ring,
-    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Semifield-to_comm_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, algebra_map, map-neg, sub-eq-add-neg, 𝐗,
-    ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, 𝐂◌
+    AddCancelMonoid-to_is_cancel_add, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_add_cancel_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddSemigroup-to_add,
+    AddSubmonoidClass-to_add_zero_class, AddSubmonoidClass-to_zero_mem_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, AlgEquiv-fun_like-coe, AlgHom-coded, AlgHom-fun_like,
+    AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-of_subsemiring, Algebra-to_module,
+    Algebra-to_smul, CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_mul_action,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
+    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
+    IsCancelMulZero-to_is_left_cancel_mul_zero, IsDomain, IsDomain-to_is_cancel_mul_zero,
+    IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_le, IsScalarTower, IsScalarTower-left,
+    IsScalarTower-right, IsUnit, IsUnitᵖ, Module-IsTorsionFree-to_faithful_smul,
+    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_semigroup, MonoidHom-coded,
+    MonoidHom-fun_like, MonoidHom-monoid_hom_class, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZero-to_semigroup_with_zero, MonoidWithZeroHomClass-to_zero_hom_class,
+    MulAction-to_semigroup_action, MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommRing-to_non_unital_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalRingHomClass-to_mul_hom_class,
+    Polynomial-is_left_cancel_mul_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
+    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule-set_like,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid, Units-has_inv,
+    add-zero, algebra_map, distrib_of_semiring, dvd-mul_of_dvd_left, dvd_refl, eq_of_sub-eq-zero,
+    inv-eq-zero, inv-mul_cancel_left₀, is_domain_of_semifield, map-mul, map-zero, mul-eq_left₀,
+    mul-inv_cancel₀, mul_comm, mul_zero_class_of_semiring, one-mul, one-smul, right_ne-zero_of_mul,
+    semigroup_dvd, smul-smul, sub_self, zero-eq-mul, ∣◌∣, ◌[X], ◌≃ₐ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, eqv, iff_by, in_and, in_eq, in_ex, law, logicᵖ, obtain, of_true, out_eq,
-    refl, subst, sym, Ω, ↔_symm, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    Coded, SMul, ap, by_em, dec, eq-false, in_and, in_eq, in_ex, in_or, obtain, or_elim, or_inl,
+    or_inr, out_eq, out_ex, refl, subst, sym, ↔_mp, ∃, 𝟘, ↥◌, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∣ᵖ◌,
+    ◌∣◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Decidable, DecidableEq, Fintype, Fintype-decidable_exists_fintype, Injective, IsEquiv,
-    Multiset-has_membership, Nontrivial, OrderBot-to_bot, Quotient-is_equiv_equiv, Set, Setoid,
-    Setoid-r, decidable_of_iff, ⊥ₒ
+    Bijectiveᵖ, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_lattice, Finsupp-fun_like-coe, Injective, Lattice-to_semilattice_sup,
+    Nontrivial, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, Quotient,
+    SemilatticeSup-to_partial_order, bot-le, dite-eq_right_of_eq-false, le_antisymm, le_trans,
+    ne_of_lt, not-lt_of_ge, not-not, smul_of_mul, ⊤, ｛◌｝ˢ
+from mathlib.RingTheory.AdjoinRoot use
+    AdjoinRoot, AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring
+use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
+from mathlib.RingTheory.IntegralClosure.Algebra.Basic use integral_closure
+from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use IsIntegrallyClosed
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic use is_integral-algebra_map
 from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral, IsIntegralᵖ
-from std.Logic use ◌≢◌
+from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic use
+    Subtype-is_domain, integral_closure-is_integral_closure
+use mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure
+use mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Subtype
+from mathlib.RingTheory.Localization.FractionRing use
+    FractionRing, FractionRing-faithful_smul, FractionRing-field, FractionRing-is_scalar_tower,
+    FractionRing-lift_algebra, IsFractionRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.OreLocalization.NonZeroDivisors use OreLocalization-group_with_zero
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+from mathlib.RingTheory.PowerBasis use PowerBasis
 use std.Logic.Iff
-mod AlgHom where
-  pub from mathlib.FieldTheory.Normal.Defs.AlgHom use Normal-Bijective
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
+pub mod Algebra where
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use of_subsemiring
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      adjoin, self_mem-adjoin-singleton, subset-adjoin
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
 
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub mod Quotient where
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use lift, mk
+
+mod Injective where
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+
+mod IsIntegral where
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use mul, smul
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use algebra_map, tower_top
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use
+      leading_coeff-smul
+
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Tower.IsScalarTower use subalgebra'
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq, algebra_map_apply
+
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use fold, unit, val-inv-mul
+  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use mk0
 
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use X-sub-C-ne-zero
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp, map
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
-      aroots, aroots-X-sub-C, mem-aroots, mem-root_set, root_set
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-  pub from mathlib.FieldTheory.Separable.Polynomial use card-root_set-eq-nat_degree
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval-C, aeval-Subalgebra-coe, aeval-eq-zero_of_dvd-aeval-eq-zero, aeval-mul, aeval-sub,
+      aeval·, coe-aeval-mk_apply, map-aeval-eq-aeval-map
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      Monic, degree-eq-nat_degree, degree-ne-bot, degree-sub-lt_left, degree-zero, leading_coeff,
+      leading_coeff-C, leading_coeff-eq-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use
+      eq-zero_of_dvd_of_degree-lt, nat_degree-le_of_dvd
+  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use degree-C-mul
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+      degree-le-zero_iff, degree-mul, leading_coeff-mul
+  pub from mathlib.Algebra.Polynomial.Degree.Units.Polynomial use degree-eq-zero_of_IsUnit
+  pub from mathlib.Algebra.Polynomial.Div.Polynomial use
+      degree-mod_by_monic-lt, map-dvd-map, map-mod_by_monic, mod_by_monic-eq-sub-mul-div,
+      mod_by_monic-eq-zero_iff_dvd
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Injective
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
+  pub from mathlib.Algebra.Polynomial.Monic.Polynomial use eq_of_Monic_of_Associated
+  pub from mathlib.RingTheory.Polynomial.ScaleRoots.Polynomial use
+      map-scale_roots, scale_roots, scale_roots-aeval-eq-zero, scale_roots-dvd_iff, scale_roots-mul,
+      scale_roots-one
+  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use
+      aeval-algebra_map_apply, aeval-map-algebra_map
   unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
       aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      Monicᵖ, degree, nat_degree
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use leading_coeff_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      eval₂_add_monoid_hom, eval₂_ring_hom, eval₂_ring_hom'
+
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use
+        fold, leading_coeff, ne-zero
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use map
+    pub from mathlib.RingTheory.Polynomial.GaussLemma.Polynomial.Monic use
+        Irreducible-iff_Irreducible-map_fraction_map
+    pub from mathlib.RingTheory.Polynomial.ScaleRoots.Polynomial.Monic use scale_roots_iff
+
+pub mod PowerBasis where
+  pub from mathlib.RingTheory.PowerBasis.PowerBasis use map-gen
+  unfoldable pub from mathlib.RingTheory.PowerBasis.PowerBasis use map
+
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
 mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-zero
-  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
-  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
-  unfoldable pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom use IsIntegralElemᵖ
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
 
-mod Root where
-  pub from mathlib.Prelude.Base use refl
+  pub mod IsIntegralElem where
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom.IsIntegralElem use fold
 
-mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-    ⦃algRA : Algebra R A⦄ (x y : A) where
-  unfoldable pub IsConjRootᵖ : Ω
-  IsConjRootᵖ = minpoly R x ≡ᵖ minpoly R y
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton
 
-  -- We say that `y` is a conjugate root of `x` over `K` if the minimal polynomial of `x` is the
-  -- same as the minimal polynomial of `y`.
-  abbrev pub IsConjRoot : Type 0
-  IsConjRoot = El IsConjRootᵖ
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-pub mod IsConjRoot where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ where
-    pub fold : {x y : A} (h : minpoly R x ≡ minpoly R y) → IsConjRoot R x y
-    unfolding IsConjRootᵖ
-    fold h = in_eq h
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
+      algebra, coe-eq-zero, equiv_of_eq, equiv_of_eq_apply, to_algebra, to_comm_ring
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv, top_equiv_apply
 
-    pub «unfold» : {x y : A} (h : IsConjRoot R x y) → minpoly R x ≡ minpoly R y
-    unfolding IsConjRootᵖ
-    «unfold» h = dec h
+mod Submodule where
+  pub mod Quotient where
+    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
-    -- The definition of conjugate roots.
-    pub def : {x y : A} → IsConjRoot R x y ↔ minpoly R x ≡ minpoly R y
-    unfolding IsConjRootᵖ
-    def = (out_eq, in_eq)
+mod WithBot where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use le_of_add-le-add_left
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  unfoldable pub from mathlib.Order.WithBot.WithBot use unbot_d
 
-    -- Every element is a conjugate root of itself.
-    pub refl : {x : A} → IsConjRoot R x x
-    refl = fold Root.refl
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ where
+  mod _ {μ} (K : Type μ) ⦃cK : Coded K⦄ where
+    -- For integrally closed domains, the minimal polynomial over the ring is the same as the
+    -- minimal polynomial over the fraction field. See
+    -- `minpoly-IsIntegrallyClosed-eq-Field-fractions'` if `S` is already a `K`-algebra.
+    pub minpoly-IsIntegrallyClosed-eq-Field-fractions {ν} :
+        (L : Type ν) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃rL : CommRing L⦄
+        ⦃ntL : Nontrivial L⦄ ⦃algRL : Algebra R L⦄ ⦃algSL : Algebra S L⦄ ⦃algKL : Algebra K L⦄
+        ⦃stR : IsScalarTower R K L⦄ ⦃stR' : IsScalarTower R S L⦄ ⦃icR : IsIntegrallyClosed R⦄
+        ⦃domS : IsDomain S⦄ ⦃frRK : IsFractionRing R K⦄ {s : S} (hs : IsIntegral R s)
+        → minpoly K (⟦ algebra_map S L ⟧ s) ≡ Polynomial.map (algebra_map R K) (minpoly R s)
+    minpoly-IsIntegrallyClosed-eq-Field-fractions L ⦃stR⦄ {s} hs = sym (
+        minpoly-eq_of_Irreducible_of_Monic
+          ((Polynomial.Monic.Irreducible-iff_Irreducible-map_fraction_map (minpoly-monic hs)).0
+            (minpoly-irreducible hs))
+          (rw
+            (Polynomial.aeval-map-algebra_map K ⦃stR = stR⦄ ((⟦ algebra_map S L ⟧) s) (minpoly R s),
+              Polynomial.aeval-algebra_map_apply L s (minpoly R s), minpoly-aeval R s, map-zero))
+          (Polynomial.Monic.map (algebra_map R K) (minpoly-monic hs)))
 
-    -- If `y` is a conjugate root of `x`, then `x` is also a conjugate root of `y`.
-    pub symm : {x y : A} (h : IsConjRoot R x y) → IsConjRoot R y x
-    unfolding IsConjRootᵖ
-    symm h = in_eq (sym (out_eq h))
+    -- For integrally closed domains, the minimal polynomial over the ring is the same as the
+    -- minimal polynomial over the fraction field. Compared to
+    -- `minpoly-IsIntegrallyClosed-eq-Field-fractions`, this version is useful if the element is in
+    -- a ring that is already a `K`-algebra.
+    pub minpoly-IsIntegrallyClosed-eq-Field-fractions' :
+        ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
+        ⦃algKS : Algebra K S⦄ ⦃stR : IsScalarTower R K S⦄ ⦃frRK : IsFractionRing R K⦄ {s : S}
+        (hs : IsIntegral R s)
+        → minpoly K s ≡ Polynomial.map (algebra_map R K) (minpoly R s)
+    minpoly-IsIntegrallyClosed-eq-Field-fractions' ⦃fK⦄ {s} hs =
+        rw
+          (← Up.IsIntegrallyClosed.minpoly-IsIntegrallyClosed-eq-Field-fractions _ (FractionRing S)
+              hs,
+            minpoly-algebra_map-eq {A = K} (IsFractionRing.injective S (FractionRing S)) s)
 
-    -- If `y` is a conjugate root of `x` and `z` is a conjugate root of `y`, then `z` is a conjugate
-    -- root of `x`.
-    pub trans : {x y z : A} (h₁ : IsConjRoot R x y) (h₂ : IsConjRoot R y z) → IsConjRoot R x z
-    trans h₁ h₂ = fold («unfold» h₁ ∙ «unfold» h₂)
+  mod _ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ where
+    -- For integrally closed rings, the minimal polynomial divides any polynomial that has the
+    -- integral element as root. See also `minpoly-dvd` which relaxes the assumptions on `S`
+    -- in exchange for stronger assumptions on `R`.
+    pub minpoly-IsIntegrallyClosed-dvd :
+        {s : S} (hs : IsIntegral R s) {p : R [X]} (hp : Polynomial.aeval· s p ≡ 𝟘) → minpoly R s ∣ p
+    minpoly-IsIntegrallyClosed-dvd {s} hs {p} hp =
+        let this : minpoly (FractionRing R) (⟦ algebra_map S (FractionRing S) ⟧ s)
+            ∣ Polynomial.map (algebra_map R (FractionRing R)) (p %ₘ minpoly R s) =
+          rw (Polynomial.map-mod_by_monic _ (minpoly-monic hs),
+              Polynomial.mod_by_monic-eq-sub-mul-div)
+            (dvd-sub
+              (minpoly-dvd _ _ (
+                rw
+                  (← Polynomial.map-aeval-eq-aeval-map {R = R} {S = S} {T = FractionRing R}
+                      {U = FractionRing S}
+                      (rw (← IsScalarTower.algebra_map-eq R (FractionRing R) (FractionRing S),
+                        ← IsScalarTower.algebra_map-eq R S (FractionRing S)))
+                      p s,
+                    hp, map-zero)))
+              (dvd-mul_of_dvd_left
+                (rw
+                  (minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S)
+                    hs)
+                  (dvd_refl _))
+                _)) in
+        simp (← Polynomial.mod_by_monic-eq-zero_iff_dvd (minpoly-monic hs)) (
+          Polynomial.eq-zero_of_dvd_of_degree-lt
+            (simp
+              (Polynomial.map-dvd-map _ (IsFractionRing.injective R (FractionRing R))
+                (minpoly-monic hs))
+              at
+              (rw
+                (minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S) hs)
+                at this))
+            (Polynomial.degree-mod_by_monic-lt p (minpoly-monic hs)))
 
-  -- The setoid structure on `A` defined by the equivalence relation `IsConjRoot R`.
-  abbrev pub setoid {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-      ⦃algRA : Algebra R A⦄
-      → Setoid A
-  setoid R A = record {
-    r = IsConjRootᵖ R;
-    iseqv' = unfold law in Lean.Equivalence.mk (λ _. refl) (λ _ _. symm) λ _ _ _. trans;
-  }
+    pub minpoly-IsIntegrallyClosed-dvd_iff :
+        {s : S} (hs : IsIntegral R s) (p : R [X]) → Polynomial.aeval· s p ≡ 𝟘 ↔ minpoly R s ∣ p
+    minpoly-IsIntegrallyClosed-dvd_iff {s} hs p = (minpoly-IsIntegrallyClosed-dvd hs,
+        λ hp. Polynomial.aeval-eq-zero_of_dvd-aeval-eq-zero hp (minpoly-aeval R s))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ {x y : A} where
-    pub comm : IsConjRoot R x y ↔ IsConjRoot R y x
-    comm = (symm, symm)
-
-    -- Let `p` be the minimal polynomial of `x`. If `y` is a conjugate root of `x`, then `p y ≡ 𝟘`.
-    pub aeval-eq-zero : (h : IsConjRoot R x y) → Polynomial.aeval· y (minpoly R x) ≡ 𝟘
-    unfolding IsConjRootᵖ
-    aeval-eq-zero h = rw (out_eq h) (minpoly-aeval R y)
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
-      ⦃fK : Field K⦄ ⦃algKS : Algebra K S⦄ {x y : S} where
-    -- Let `r` be an element of the base ring. If `y` is a conjugate root of `x`, then `y + r` is a
-    -- conjugate root of `x + r`.
-    pub add-algebra_map : (r : K) (h : IsConjRoot K x y)
-        → IsConjRoot K (x + ⟦ algebra_map K S ⟧ r) (y + ⟦ algebra_map K S ⟧ r)
-    unfolding IsConjRootᵖ
-    add-algebra_map r h = in_eq (
-        minpoly-add-algebra_map x r
-        ∙ ap (λ p. Polynomial.comp p (𝐗 - 𝐂 r)) (out_eq h)
-        ∙ sym (minpoly-add-algebra_map y r))
-
-    -- Let `r` be an element of the base ring. If `y` is a conjugate root of `x`, then `y - r` is a
-    -- conjugate root of `x - r`.
-    pub sub-algebra_map : (r : K) (h : IsConjRoot K x y)
-        → IsConjRoot K (x - ⟦ algebra_map K S ⟧ r) (y - ⟦ algebra_map K S ⟧ r)
-    sub-algebra_map r h =
-        rw (sub-eq-add-neg x, sub-eq-add-neg y,
-            ← map-neg {G = K} {H = S} {F = mathlib.Algebra.Ring.Hom.Defs.◌→+*◌ K S}
-              (algebra_map K S) r)
-          (add-algebra_map (- r) h)
-
-    -- If `y` is a conjugate root of `x`, then `- y` is a conjugate root of `- x`.
-    pub neg : (h : IsConjRoot K x y) → IsConjRoot K (- x) (- y)
-    neg h = fold (
-        minpoly-neg x
-        ∙ ap (λ p. (- 𝟙) ^ Polynomial.nat_degree p * Polynomial.comp p (- 𝐗)) («unfold» h)
-        ∙ sym (minpoly-neg y))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- A variant of `IsConjRoot.AlgHom_iff`, only assuming `Injective f`, instead of
-    -- `DivisionRing A`. If `y` is a conjugate root of `x` and `f` is an injective `R`-algebra
-    -- homomorphism, then `f y` is a conjugate root of `f x`.
-    pub AlgHom_iff_of_Injective {κ μ} :
-        {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-        ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ {x y : A} {f : A →ₐ⟨ R ⟩ B}
-        (hf : Injective ⟦ f ⟧)
-        → IsConjRoot R (⟦ f ⟧ x) (⟦ f ⟧ y) ↔ IsConjRoot R x y
-    AlgHom_iff_of_Injective {x} {y} {f} hf =
-        (λ h. fold (sym (minpoly-AlgHom-eq f hf x) ∙ «unfold» h ∙ minpoly-AlgHom-eq f hf y),
-          λ h. fold (minpoly-AlgHom-eq f hf x ∙ «unfold» h ∙ sym (minpoly-AlgHom-eq f hf y)))
-
-    -- If `y` is a conjugate root of `x` in some division ring and `f` is an `R`-algebra
-    -- homomorphism, then `f y` is a conjugate root of `f x`.
-    pub AlgHom_iff {κ μ} :
-        {B : Type κ} ⦃cB : Coded B⦄ ⦃rR : CommRing R⦄ ⦃rB : Ring B⦄ ⦃algRB : Algebra R B⦄
-        {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : DivisionRing A⦄ ⦃algRA : Algebra R A⦄ ⦃ntB : Nontrivial B⦄
-        {x y : A} (f : A →ₐ⟨ R ⟩ B)
-        → IsConjRoot R (⟦ f ⟧ x) (⟦ f ⟧ y) ↔ IsConjRoot R x y
+    pub minpoly-ker-eval : {s : S} (hs : IsIntegral R s)
+        → RingHom.ker· (Polynomial.aeval s).to_ring_hom ≡ Ideal.span ｛ minpoly R s ｝ˢ
     unfolding DFunLike.coe
-    AlgHom_iff f = AlgHom_iff_of_Injective {f = f} (RingHom.injective (AlgHom-to_ring_hom f))
+    minpoly-ker-eval hs = Ideal.ext λ p.
+        Iff.trans RingHom.mem-ker
+          (Iff.trans (minpoly-IsIntegrallyClosed-dvd_iff hs p) (Iff.symm Ideal.mem-span-singleton))
 
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ ⦃fK : Field K⦄
-      ⦃algKA : Algebra K A⦄ ⦃domA : IsDomain A⦄ {x y : A} where
-    -- Let `p` be the minimal polynomial of an integral element `x`. If `p y` = 0, then `y` is a
-    -- conjugate root of `x`.
-    pub of_aeval-eq-zero :
-        (hx : IsIntegral K x) (h : Polynomial.aeval· y (minpoly K x) ≡ 𝟘) → IsConjRoot K x y
-    unfolding IsConjRootᵖ
-    of_aeval-eq-zero hx h =
-        in_eq (minpoly-eq_of_Irreducible_of_Monic (minpoly-irreducible hx) h (minpoly-monic hx))
+    -- If an element `x` is a root of a nonzero polynomial `p`, then the degree of `p` is at least
+    -- the degree of the minimal polynomial of `x`. See also `minpoly-degree-le_of_ne-zero` which
+    -- relaxes the assumptions on `S` in exchange for stronger assumptions on `R`.
+    pub minpoly-IsIntegrallyClosed-degree-le_of_ne-zero :
+        {s : S} {p : R [X]} (hp0 : p ≢ 𝟘) (hp : Polynomial.aeval· s p ≡ 𝟘)
+        → Polynomial.degree (minpoly R s) ≤ Polynomial.degree p
+    unfolding minpoly
+    minpoly-IsIntegrallyClosed-degree-le_of_ne-zero {s} hp0 hp =
+        by_em (¬ IsIntegral R s)
+          (λ hs. simp (dite-eq_right_of_eq-false (eq-false hs), Polynomial.degree-zero) bot-le)
+          λ hs.
+            rw (Polynomial.degree-eq-nat_degree (minpoly-ne-zero (simp not-not at hs)),
+                Polynomial.degree-eq-nat_degree hp0)
+              (Nat.cast-le.1 (
+                Polynomial.nat_degree-le_of_dvd
+                  ((minpoly-IsIntegrallyClosed-dvd_iff (simp not-not at hs) _).0 hp) hp0))
 
-    -- Let `p` be the minimal polynomial of an integral element `x`. Then `y` is a conjugate root of
-    -- `x` if and only if `p y ≡ 𝟘`.
-    pub iff_aeval-eq-zero :
-        (h : IsIntegral K x) → IsConjRoot K x y ↔ Polynomial.aeval· y (minpoly K x) ≡ 𝟘
-    iff_aeval-eq-zero h = (aeval-eq-zero, of_aeval-eq-zero h)
+    -- If `x` is a root of an irreducible polynomial `p`, then `x` is integral
+    -- iff the leading coefficient of `p` is a unit.
+    pub minpoly-IsIntegrallyClosed-IsIntegral-iff_IsUnit-leading_coeff :
+        {x : S} {p : R [X]} (hirr : Irreducible p) (hp : Polynomial.aeval· x p ≡ 𝟘)
+        → IsIntegral R x ↔ IsUnit (Polynomial.leading_coeff p)
+    unfolding DFunLike.coe IsUnitᵖ Polynomial.Monicᵖ Polynomial.leading_coeff_hom ◌∣ᵖ◌
+    minpoly-IsIntegrallyClosed-IsIntegral-iff_IsUnit-leading_coeff {x} {p} hirr hp =
+        (λ int_x. obtain (out_ex (minpoly-IsIntegrallyClosed-dvd int_x {p = p} hp)) λ p h.
+            rw (out_eq h, Polynomial.leading_coeff-mul, out_eq (minpoly-monic int_x),
+                one-mul (Polynomial.leading_coeff p))
+              (IsUnit.map {N = R} (Polynomial.leading_coeff_hom {R = R}) {x = p} (
+                IsUnit.fold (
+                  Or.resolve_left (dec (in_or (of_Irreducible-mul (rw (out_eq h) at hirr))))
+                    (minpoly-not-IsUnit R x)))),
+          λ is_unit.
+            simp (smul-smul {M = R} {α = S} _, IsUnit.val-inv-mul is_unit, one-smul R {α = S} _) at
+              (IsIntegral.smul (IsUnit.unit is_unit ⁻¹).val (IsIntegral.leading_coeff-smul p x hp)))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ (x : A) where
-    -- Let `s` be an `R`-algebra isomorphism. Then `s x` is a conjugate root of `x`.
-    pub of_AlgEquiv : (s : A ≃ₐ⟨ R ⟩ A) → IsConjRoot R x (⟦ s ⟧ x)
-    unfolding IsConjRootᵖ
-    of_AlgEquiv s = of_true (simp (minpoly-AlgEquiv-eq, logicᵖ))
+pub mod IsIntegrallyClosed where
+  -- The minimal polynomial of an element `x` is uniquely characterized by its defining property: if
+  -- there is another monic polynomial of minimal degree that has `x` as a root, then this
+  -- polynomial is equal to the minimal polynomial of `x`. See also `minpoly-unique` which relaxes
+  -- the assumptions on `S` in exchange for stronger assumptions on `R`.
+  pub minpoly-unique {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
+      ⦃tfRS : Module.IsTorsionFree R S⦄ {s : S} {P : R [X]} (hmo : Polynomial.Monic P)
+      (hP : Polynomial.aeval· s P ≡ 𝟘)
+      (Pmin : (Q : R [X])
+        → Polynomial.Monic Q
+        → Polynomial.aeval· s Q ≡ 𝟘
+        → Polynomial.degree P ≤ Polynomial.degree Q)
+      → P ≡ minpoly R s
+  unfolding Algebra.of_id DFunLike.coe IsIntegralᵖ Polynomial.aeval Polynomial.aeval_equiv
+      Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom' RingHomClass.to_ring_hom
+  minpoly-unique {R} {S} {s} {P} hmo hP Pmin =
+      let hs : IsIntegral R s = RingHom.IsIntegralElem.fold (∣ (P, (hmo, hP)) ∣₁) in
+      sym (eq_of_sub-eq-zero (
+        Classical.by_contradiction λ hnz.
+          not-lt_of_ge
+            (minpoly-IsIntegrallyClosed-degree-le_of_ne-zero {s = s} hnz
+              (simp (Polynomial.aeval-sub, minpoly-aeval _, hP, sub_self {G = S} _)))
+            (Polynomial.degree-sub-lt_left
+              (le_antisymm (minpoly-min R s hmo hP)
+                (Pmin (minpoly R s) (minpoly-monic hs) (minpoly-aeval R s)))
+              (minpoly-ne-zero hs)
+              (rw (Polynomial.Monic.leading_coeff (minpoly-monic hs),
+                Polynomial.Monic.leading_coeff hmo)))))
 
-    -- A variant of `of_AlgEquiv`.
-    -- Let `s` be an `R`-algebra isomorphism. Then `x` is a conjugate root of `s x`.
-    pub of_AlgEquiv' : (s : A ≃ₐ⟨ R ⟩ A) → IsConjRoot R (⟦ s ⟧ x) x
-    of_AlgEquiv' s = fold (minpoly-AlgEquiv-eq s x)
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
+    ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ where
+  pub minpoly-IsIntegrallyClosed-unique_of_degree-le-degree-minpoly :
+      {s : S} {p : R [X]} (hmo : Polynomial.Monic p) (hp : Polynomial.aeval· s p ≡ 𝟘)
+      (pmin : Polynomial.degree p ≤ Polynomial.degree (minpoly R s))
+      → p ≡ minpoly R s
+  minpoly-IsIntegrallyClosed-unique_of_degree-le-degree-minpoly hmo hp pmin =
+      search (IsIntegrallyClosed.minpoly-unique, minpoly-min, le_trans)
 
-    -- Let `s₁` and `s₂` be two `R`-algebra isomorphisms. Then `s₂ x` is a conjugate root of `s₁ x`.
-    pub of_AlgEquiv₂ : (s₁ s₂ : A ≃ₐ⟨ R ⟩ A) → IsConjRoot R (⟦ s₁ ⟧ x) (⟦ s₂ ⟧ x)
-    of_AlgEquiv₂ s₁ s₂ = fold (minpoly-AlgEquiv-eq s₁ x ∙ sym (minpoly-AlgEquiv-eq s₂ x))
+  pub minpoly-IsIntegrallyClosed-IsIntegral-iff_leading_coeff-dvd :
+      {s : S} {p : R [X]} (hp : Polynomial.aeval· s p ≡ 𝟘) (h₀ : p ≢ 𝟘)
+      (pmin : (q : R [X])
+        → Polynomial.Monic q
+        → Polynomial.aeval· s q ≡ 𝟘
+        → Polynomial.degree p ≤ Polynomial.degree q)
+      → IsIntegral R s ↔ 𝐂 (Polynomial.leading_coeff p) ∣ p
+  unfolding ◌∣ᵖ◌
+  minpoly-IsIntegrallyClosed-IsIntegral-iff_leading_coeff-dvd {s} {p} hp h₀ pmin =
+      (λ hI.
+          obtain (dec {P = ∃ λ q. p ≡ minpoly R s * q} (minpoly-IsIntegrallyClosed-dvd hI hp))
+            λ q hq.
+              let hm = minpoly-monic hI in
+              let hc = Polynomial.degree-le-zero_iff.0 (
+                WithBot.le_of_add-le-add_left (Polynomial.degree-ne-bot.1 (minpoly-ne-zero hI))
+                  (rw (add-zero, ← Polynomial.degree-mul, ← hq) (pmin _ hm (minpoly-aeval R s)))) in
+              let hl : Polynomial.leading_coeff p ≡ ⟦ Polynomial.coeff q ⟧ 0 =
+                rw (hq, Polynomial.leading_coeff-mul (minpoly R s) q,
+                    Polynomial.Monic.leading_coeff hm, one-mul)
+                  (ap Polynomial.leading_coeff hc ∙ Polynomial.leading_coeff-C _) in
+              in_ex (minpoly R s)
+                (in_eq (hq ∙ mul_comm _ _ ∙ ap (◌* minpoly R s) (hc ∙ ap (λ z. 𝐂 z) (sym hl)))),
+        λ h. obtain (dec {P = ∃ λ q. p ≡ 𝐂 (Polynomial.leading_coeff p) * q} h) λ q hq.
+          let a0 : Polynomial.leading_coeff p ≢ 𝟘 =
+            λ e. h₀ (Polynomial.leading_coeff-eq-zero.0 e) in
+          minpoly-ne-zero_iff.0 (
+            rw
+              (← IsIntegrallyClosed.minpoly-unique
+                (Polynomial.Monic.fold (
+                  (mul-eq_left₀ a0).0 (
+                    sym (
+                      ap Polynomial.leading_coeff hq
+                      ∙ Polynomial.leading_coeff-mul _ _
+                      ∙ ap (◌* Polynomial.leading_coeff q) (Polynomial.leading_coeff-C _)))))
+                (or_elim
+                  (zero-eq-mul.0 (
+                    sym hp
+                    ∙ ap (Polynomial.aeval· s) hq
+                    ∙ map-mul _ _ _
+                    ∙ ap (◌* Polynomial.aeval· s q) (Polynomial.aeval-C s _)))
+                  (λ e. absurd (a0 ((FaithfulSMul.algebra_map-eq-zero_iff R S).0 e))) λ e. e)
+                λ Q m a. rw (← Polynomial.degree-C-mul a0, ← hq) (pmin Q m a))
+              (right_ne-zero_of_mul {a = 𝐂 (Polynomial.leading_coeff p)} (rw (← hq) h₀))))
 
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
-    mod _ {κ} {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-        ⦃norKL : Normal K L⦄ {x y : L} where
-      -- Let L / K be a normal field extension. For any two elements `x` and `y` in `L`, if `y` is a
-      -- conjugate root of `x`, then there exists a `K`-automorphism `σ : L ≃ₐ⟨ K ⟩ L` such that
-      -- `⟦ σ ⟧ y ≡ x`.
-      pub exists_AlgEquiv : (h : IsConjRoot K x y) → ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ σ ⟧ y ≡ x
-      unfolding AlgEquiv.of_bijective DFunLike.coe Equiv.of_bijective RingEquiv.of_bijective
-          RingHomClass.to_ring_hom
-      exists_AlgEquiv h =
-          obtain
-            (IntermediateField.exists_AlgHom_of_Splits_of_aeval
-              ((Normal.iff ⦃algFK = algKL⦄).0 norKL) {x = y} {y = x}
-              (rw (← «unfold» h) (minpoly-aeval K x)))
-            λ σ hσ. ∣ (AlgEquiv.of_bijective σ (AlgHom.Normal-Bijective K L L σ), hσ) ∣₁
+  pub minpoly-Prime-of_IsIntegrallyClosed : {x : S} (hx : IsIntegral R x) → Prime (minpoly R x)
+  minpoly-Prime-of_IsIntegrallyClosed {x} hx =
+      Prime.fold (Polynomial.Monic.ne-zero (minpoly-monic hx),
+        (λ hu. ne_of_lt (minpoly-degree-pos hx) (sym (Polynomial.degree-eq-zero_of_IsUnit hu)),
+        λ a b h. by_em (minpoly R x ∣ a) or_inl λ n. or_inr (
+          (minpoly-IsIntegrallyClosed-dvd_iff hx b).0 (
+            eq-zero_of_ne-zero_of_mul_left_eq-zero
+              (λ e. n ((minpoly-IsIntegrallyClosed-dvd_iff hx a).0 e))
+              (sym (Polynomial.aeval-mul x)
+                ∙ (minpoly-IsIntegrallyClosed-dvd_iff hx (a * b)).1 h)))))
 
-      -- Let L / K be a normal field extension. For any two elements `x` and `y` in `L`, `y` is a
-      -- conjugate root of `x` if and only if there exists a `K`-automorphism `σ : L ≃ₐ⟨ K ⟩ L` such
-      -- that `⟦ σ ⟧ y ≡ x`.
-      pub iff_exists_AlgEquiv : IsConjRoot K x y ↔ ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ σ ⟧ y ≡ x
-      iff_exists_AlgEquiv = (exists_AlgEquiv,
-          λ e. obtain e λ σ hσ. subst (λ z. IsConjRoot K z y) hσ (symm (of_AlgEquiv y σ)))
+pub mod IsIntegrallyClosed where
+  pub minpoly-smul {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
+      ⦃tfRS : Module.IsTorsionFree R S⦄ {r : R} (hr : r ≢ 𝟘) {s : S} (hs : IsIntegral R s)
+      → minpoly R (r • s) ≡ Polynomial.scale_roots (minpoly R s) r
+  minpoly-smul {R} {S} {r} hr {s} hs =
+      Injective.unfold
+        (Polynomial.map-Injective _ (FaithfulSMul.algebra_map-Injective R (FractionRing R))) _ _
+        main
+    where
+      ha : ⟦ algebra_map R (FractionRing R) ⟧ r ≢ 𝟘
+      ha e = hr ((FaithfulSMul.algebra_map-eq-zero_iff R (FractionRing R)).0 e)
 
-      -- Let L / K be a normal field extension. For any two elements `x` and `y` in `L`, `y` is a
-      -- conjugate root of `x` if and only if `x` and `y` falls in the same orbit of the action of
-      -- Galois group.
-      pub iff_orbit_rel : IsConjRoot K x y ↔ Setoid-r ⦃i = MulAction.orbit_rel (L ≃ₐ⟨ K ⟩ L) L⦄ x y
-      unfolding MulAction.orbit MulAction.orbit_rel Set Set.range ◌∈ᵖ◌
-      iff_orbit_rel = iff_by (eqv iff_exists_AlgEquiv)
+      lc : ⟦ algebra_map R (FractionRing R) ⟧ (Polynomial.leading_coeff (minpoly R s)) ≢ 𝟘
+      lc e = minpoly-ne-zero_iff.1 hs (
+          Polynomial.leading_coeff-eq-zero.0
+            ((FaithfulSMul.algebra_map-eq-zero_iff R (FractionRing R)).0 e))
 
-    -- Let S / L / K be a tower of extensions. For any two elements `y` and `x` in `S`, if `y` is a
-    -- conjugate root of `x` over `L`, then `y` is also a conjugate root of `x` over
-    -- `K`.
-    pub of_IsScalarTower {κ μ} :
-        {L : Type κ} ⦃cL : Coded L⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃fK : Field K⦄
-        ⦃fL : Field L⦄ ⦃algKS : Algebra K S⦄ ⦃algKL : Algebra K L⦄ ⦃algLS : Algebra L S⦄
-        ⦃domS : IsDomain S⦄ ⦃stK : IsScalarTower K L S⦄ {x y : S} (hx : IsIntegral K x)
-        (h : IsConjRoot L x y)
-        → IsConjRoot K x y
-    of_IsScalarTower {x} {y} hx h =
-        of_aeval-eq-zero hx (minpoly-aeval_of_IsScalarTower K x y (aeval-eq-zero h))
+      e0 : {c : FractionRing R} (hc : c ≢ 𝟘) (x : FractionRing S)
+          → Polynomial.aeval· x (
+              Polynomial.scale_roots
+                (minpoly (FractionRing R) (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
+                (c ⁻¹))
+            ≡ 𝟘
+      e0 {c} hc x =
+          subst
+            (λ y.
+              Polynomial.aeval· y (
+                Polynomial.scale_roots
+                  (minpoly (FractionRing R)
+                    (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
+                  (c ⁻¹))
+              ≡ 𝟘)
+            (ap (◌* (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
+                (map-inv₀ (algebra_map (FractionRing R) (FractionRing S)) c)
+              ∙ inv-mul_cancel_left₀
+                  (λ e. hc ((map-eq-zero (algebra_map (FractionRing R) (FractionRing S))).0 e)) x)
+            (Polynomial.scale_roots-aeval-eq-zero (
+              minpoly-aeval (FractionRing R)
+                (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x)))
 
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃fK : Field K⦄ ⦃algKS : Algebra K S⦄
-        ⦃domS : IsDomain S⦄ {x y : S} (h : IsIntegral K x) where
-      -- `y` is a conjugate root of `x` over `K` if and only if `y` is a root of the minimal
-      -- polynomial of `x`. This is variant of `iff_aeval-eq-zero`.
-      pub iff_mem-minpoly-aroots : IsConjRoot K x y ↔ y ∈ Polynomial.aroots (minpoly K x) S
-      iff_mem-minpoly-aroots =
-          (λ c. Polynomial.mem-aroots.1 (minpoly-ne-zero h, (iff_aeval-eq-zero h).0 c),
-            λ m. (iff_aeval-eq-zero h).1 (Polynomial.mem-aroots.0 m).1)
+      d2 : {c : FractionRing R} (hc : c ≢ 𝟘) (x : FractionRing S)
+          → Polynomial.scale_roots (minpoly (FractionRing R) x) c
+            ∣ minpoly (FractionRing R) (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x)
+      d2 {c} hc x =
+          (Polynomial.scale_roots-dvd_iff _ _ (IsUnit.mk0 (c ⁻¹) λ e. hc (inv-eq-zero.0 e))).0 (
+            subst
+              (λ p.
+                p ∣ Polynomial.scale_roots
+                  (minpoly (FractionRing R)
+                    (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
+                  (c ⁻¹))
+              (sym (
+                sym (Polynomial.scale_roots-mul (minpoly (FractionRing R) x) c (c ⁻¹))
+                ∙ ap (Polynomial.scale_roots (minpoly (FractionRing R) x)) (mul-inv_cancel₀ hc)
+                ∙ Polynomial.scale_roots-one (minpoly (FractionRing R) x)))
+              (minpoly-dvd (FractionRing R) x (e0 hc x)))
 
-      -- `y` is a conjugate root of `x` over `K` if and only if `y` is a root of the minimal
-      -- polynomial of `x`. This is variant of `iff_aeval-eq-zero`.
-      pub iff_mem-minpoly-root_set : IsConjRoot K x y ↔ y ∈ Polynomial.root_set (minpoly K x) S
-      iff_mem-minpoly-root_set =
-          (λ c. Polynomial.mem-root_set.1 (minpoly-ne-zero h, (iff_aeval-eq-zero h).0 c),
-            λ m. (iff_aeval-eq-zero h).1 (Polynomial.mem-root_set.0 m).1)
+      key :
+          {c : FractionRing R} (hc : c ≢ 𝟘) {x : FractionRing S}
+          (hx : IsIntegral (FractionRing R) x)
+          → minpoly (FractionRing R) (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x)
+            ≡ Polynomial.scale_roots (minpoly (FractionRing R) x) c
+      key {c} hc {x} hx =
+          Polynomial.eq_of_Monic_of_Associated
+            (minpoly-monic (IsIntegral.mul is_integral-algebra_map hx))
+            ((Polynomial.Monic.scale_roots_iff c).1 (minpoly-monic hx))
+            (Associated.of_dvd-dvd
+              (minpoly-dvd (FractionRing R) _
+                (Polynomial.scale_roots-aeval-eq-zero (minpoly-aeval (FractionRing R) x)))
+              (d2 hc x))
 
-    instance abbrev pub decidable {κ} :
-        {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-        ⦃norKL : Normal K L⦄ ⦃dL : DecidableEq L⦄ ⦃ftKL : Fintype (L ≃ₐ⟨ K ⟩ L)⦄ (x y : L)
-        → Decidable (IsConjRootᵖ K x y)
-    decidable {L} x y =
-        decidable_of_iff (∃ᵖ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ σ ⟧ y ≡ᵖ x)
-          (↔_symm (iff_by (eqv (iff_exists_AlgEquiv {x = x} {y = y}))))
+      int_k : IsIntegral (FractionRing R) (⟦ algebra_map S (FractionRing S) ⟧ s)
+      int_k = IsIntegral.tower_top (IsIntegral.algebra_map hs)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ where
-    instance pub is_equiv : IsEquiv A (IsConjRootᵖ R)
-    is_equiv = Quotient.is_equiv_equiv ⦃setα = setoid R A⦄
+      step :
+          ⟦ algebra_map S (FractionRing S) ⟧ (r • s)
+          ≡ ⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ (⟦ algebra_map R (FractionRing R) ⟧ r)
+            * ⟦ algebra_map S (FractionRing S) ⟧ s
+      step =
+          ap (λ y. ⟦ algebra_map S (FractionRing S) ⟧ y) (Algebra.smul_def r s)
+          ∙ map-mul (algebra_map S (FractionRing S)) _ _
+          ∙ ap (◌* ⟦ algebra_map S (FractionRing S) ⟧ s) (
+              sym (IsScalarTower.algebra_map_apply R S (FractionRing S) r)
+              ∙ IsScalarTower.algebra_map_apply R (FractionRing R) (FractionRing S) r)
 
-    -- If `y` is a conjugate root of an integral element `x` over `R`, then `y` is also integral
-    -- over `R`.
-    pub is_integral : {x y : A} (hx : IsIntegral R x) (h : IsConjRoot R x y) → IsIntegral R y
-    unfolding Algebra.of_id DFunLike.coe IsConjRootᵖ IsIntegralᵖ Polynomial.aeval
+      main :
+          Polynomial.map (algebra_map R (FractionRing R)) (minpoly R (r • s))
+          ≡ Polynomial.map (algebra_map R (FractionRing R)) (Polynomial.scale_roots (minpoly R s) r)
+      main =
+          sym (
+            minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S)
+              (IsIntegral.smul r hs))
+          ∙ ap (minpoly (FractionRing R)) step
+          ∙ key ha int_k
+          ∙ ap (λ p. Polynomial.scale_roots p (⟦ algebra_map R (FractionRing R) ⟧ r))
+              (minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S) hs)
+          ∙ sym (Polynomial.map-scale_roots _ _ _ lc)
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
+    ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hx : IsIntegral R x) where
+  pub minpoly-ToAdjoin-injective : Injective ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧
+  minpoly-ToAdjoin-injective =
+      (Injective.iff_map-eq-zero (AdjoinRoot.Minpoly.to_adjoin R x)).1 λ P₁ hP₁.
+        obtain (Surjective.unfold AdjoinRoot.mk-Surjective P₁) λ P e. rw (← e) (
+          AdjoinRoot.mk-eq-zero.1
+            ((minpoly-IsIntegrallyClosed-dvd_iff hx P).0 (key P (grind only (e, hP₁)))))
+    where
+      eqn : (P : R [X])
+          → ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧ (⟦ AdjoinRoot.mk (minpoly R x) ⟧ P)
+            ≡ Polynomial.aeval· (x, Algebra.self_mem-adjoin-singleton R x) P
+      eqn P =
+          unfold AdjoinRoot.Minpoly.to_adjoin AdjoinRoot.lift AdjoinRoot.lift_alg_hom AdjoinRoot.mk
+            DFunLike.coe Ideal.Quotient.lift Ideal.Quotient.mk Polynomial.aeval
+            Polynomial.aeval_equiv Polynomial.eval₂_add_monoid_hom Polynomial.eval₂_alg_hom
+            Polynomial.eval₂_ring_hom Polynomial.eval₂_ring_hom' Quotient Quotient.lift_on'
+            Quotient.mk QuotientAddGroup.lift RingHomClass.to_ring_hom Submodule.Quotient.mk in
+          refl
+
+      key : (P : R [X])
+          → ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧ (⟦ AdjoinRoot.mk (minpoly R x) ⟧ P) ≡ 𝟘
+          → Polynomial.aeval· x P ≡ 𝟘
+      key P h =
+          sym (Polynomial.coe-aeval-mk_apply x (Algebra.self_mem-adjoin-singleton R x))
+          ∙ (Subalgebra.coe-eq-zero (Algebra.adjoin R ｛ x ｝ˢ)).1 (sym (eqn P) ∙ h)
+
+  -- The algebra isomorphism `AdjoinRoot (minpoly R x) ≃ₐ⟨ R ⟩ adjoin R x`
+  unfoldable pub minpoly-equiv_adjoin : AdjoinRoot (minpoly R x) ≃ₐ⟨ R ⟩ ↥ (Algebra.adjoin R ｛ x ｝ˢ)
+  unfolding Bijectiveᵖ
+  minpoly-equiv_adjoin =
+      AlgEquiv.of_bijective (AdjoinRoot.Minpoly.to_adjoin R x)
+        (in_and minpoly-ToAdjoin-injective (AdjoinRoot.Minpoly.to_adjoin-surjective R x))
+
+  pub minpoly-equiv_adjoin-to_alg_hom :
+      AlgEquiv.to_alg_hom minpoly-equiv_adjoin ≡ AdjoinRoot.Minpoly.to_adjoin R x
+  unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom DFunLike.coe RingEquiv.of_bijective
+      RingHomClass.to_ring_hom minpoly-equiv_adjoin
+  minpoly-equiv_adjoin-to_alg_hom = refl
+
+  pub minpoly-coe-equiv_adjoin : ⟦ minpoly-equiv_adjoin ⟧ ≡ ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧
+  unfolding AlgEquiv.of_bijective DFunLike.coe RingEquiv.of_bijective RingHomClass.to_ring_hom
+      minpoly-equiv_adjoin
+  minpoly-coe-equiv_adjoin = refl
+
+pub mod Algebra where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hx : IsIntegral R x) where
+    -- The `PowerBasis` of `adjoin R ｛ x ｝` given by `x`. See `Algebra.adjoin-power_basis` for a
+    -- version over a field.
+    unfoldable pub adjoin-power_basis' : PowerBasis R (↥ (adjoin R ｛ x ｝ˢ))
+    adjoin-power_basis' =
+        PowerBasis.map (AdjoinRoot.power_basis' (minpoly-monic hx)) (minpoly-equiv_adjoin hx)
+
+    pub adjoin-power_basis'-dim : adjoin-power_basis'.dim ≡ Polynomial.nat_degree (minpoly R x)
+    unfolding AdjoinRoot.power_basis' adjoin-power_basis' Polynomial.nat_degree PowerBasis.map
+        WithBot.rec_bot_coe WithBot.unbot_d
+    adjoin-power_basis'-dim = refl
+
+    pub adjoin-power_basis'-eq_1 :
+        adjoin-power_basis' ≡ PowerBasis.map
+          (AdjoinRoot.power_basis' (minpoly-monic hx))
+          (minpoly-equiv_adjoin hx)
+    unfolding adjoin-power_basis'
+    adjoin-power_basis'-eq_1 = refl
+
+    pub adjoin-power_basis'-gen : (adjoin-power_basis').gen ≡ (x,
+        unfold ◌≤ᵖ◌ in
+          ↔_mp SetLike.mem-coe (Set.Subset.unfold subset-adjoin x (Set.mem-singleton x)))
+    unfolding AdjoinRoot.Minpoly.to_adjoin adjoin-power_basis' DFunLike.coe Polynomial.aeval
         Polynomial.aeval_equiv Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom'
-        RingHom.IsIntegralElemᵖ RingHomClass.to_ring_hom
-    is_integral {x} {y} hx h =
-        in_ex (minpoly R x)
-          (in_and (minpoly-monic hx) (in_eq (rw («unfold» h) (minpoly-aeval R y))))
+        minpoly-equiv_adjoin
+    adjoin-power_basis'-gen =
+        let y : ↥ (adjoin R ｛ x ｝ˢ) = (x, self_mem-adjoin-singleton R x) in
+        PowerBasis.map-gen (AdjoinRoot.power_basis' (minpoly-monic hx)) (minpoly-equiv_adjoin hx)
+        ∙ ap (λ z. ⟦ minpoly-equiv_adjoin hx ⟧ z) (AdjoinRoot.power_basis'-gen (minpoly-monic hx))
+        ∙ AlgEquiv.of_bijective_apply (AdjoinRoot.Minpoly.to_adjoin R x)
+            (in_and (minpoly-ToAdjoin-injective hx) (AdjoinRoot.Minpoly.to_adjoin-surjective R x))
+            (AdjoinRoot.root (minpoly R x))
+        ∙ AdjoinRoot.lift_alg_hom-root (minpoly R x) (of_id R _) y (
+            in_eq (
+              (Subalgebra.coe-eq-zero (adjoin R ｛ x ｝ˢ)).0
+                (Polynomial.aeval-Subalgebra-coe (minpoly R x) _ y ∙ minpoly-aeval R x)))
 
-    pub IsIntegral-iff : {x y : A} (h : IsConjRoot R x y) → IsIntegral R x ↔ IsIntegral R y
-    IsIntegral-iff h = (λ hx. is_integral hx h, λ hy. is_integral hy (symm h))
+pub mod PowerBasis where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
+      ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hx : IsIntegral R x)
+      (hx' : Algebra.adjoin R ｛ x ｝ˢ ≐ ⊤) where
+    -- If `x` generates `S` over `R` and is integral over `R`, then it defines a power basis.
+    -- See `PowerBasis.of_adjoin_eq_top` for a version over a field.
+    unfoldable pub of_adjoin_eq_top' : PowerBasis R S
+    of_adjoin_eq_top' = map (Algebra.adjoin-power_basis' hx) (
+        AlgEquiv.trans (Subalgebra.equiv_of_eq (Algebra.adjoin R ｛ x ｝ˢ) ⊤ hx')
+          Subalgebra.top_equiv)
 
-  -- A variant of the corresponding result over a field, only assuming `IsDomain R`,
-  -- `Module.IsTorsionFree R A` and `Injective ⟦ algebra_map R A ⟧` instead of `Field R`. If `x` is
-  -- a conjugate root of some element `⟦ algebra_map R S ⟧ r` in the image of the base ring, then
-  -- `x ≡ ⟦ algebra_map R S ⟧ r`.
-  pub eq-algebra_map_of_Injective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ ⦃domS : IsDomain S⦄ ⦃domR : IsDomain R⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {r : R} {x : S} (h : IsConjRoot R (⟦ algebra_map R S ⟧ r) x)
-      (hf : Injective ⟦ algebra_map R S ⟧)
-      → x ≡ ⟦ algebra_map R S ⟧ r
-  eq-algebra_map_of_Injective {R} {S} {r} {x} h hf =
-      (Multiset.mem-singleton {a = ⟦ algebra_map R S ⟧ r}).0 (
-        rw (← Polynomial.aroots-X-sub-C r) (
-          Polynomial.mem-aroots.1 (Polynomial.X-sub-C-ne-zero r,
-            rw (← minpoly-eq-X-sub-C_of_algebra_map_inj r hf, «unfold» h) (minpoly-aeval R x))))
+    pub of_adjoin_eq_top'-dim : of_adjoin_eq_top'.dim ≡ Polynomial.nat_degree (minpoly R x)
+    unfolding AdjoinRoot.power_basis' Algebra.adjoin-power_basis' Polynomial.degree
+        Polynomial.nat_degree of_adjoin_eq_top' map WithBot.rec_bot_coe WithBot.unbot_d
+    of_adjoin_eq_top'-dim = refl
 
-  -- If `x` is a conjugate root of some element `algebra_map R S r` in the image of the base ring,
-  -- then `x ≡ algebra_map R S r`.
-  pub eq-algebra_map {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃fK : Field K⦄
-      ⦃algKS : Algebra K S⦄ ⦃domS : IsDomain S⦄ {r : K} {x : S}
-      (h : IsConjRoot K (⟦ algebra_map K S ⟧ r) x)
-      → x ≡ ⟦ algebra_map K S ⟧ r
-  eq-algebra_map {K} {S} h = eq-algebra_map_of_Injective h (RingHom.injective (algebra_map K S))
+    pub of_adjoin_eq_top'-gen : of_adjoin_eq_top'.gen ≡ x
+    unfolding AlgEquiv.trans DFunLike.coe Equiv.trans MulEquiv.trans of_adjoin_eq_top'
+        RingEquiv.trans
+    of_adjoin_eq_top'-gen =
+        map-gen _ _
+        ∙ Subalgebra.top_equiv_apply _
+        ∙ ap (λ y. y.0) (Subalgebra.equiv_of_eq_apply _ _ hx' _)
+        ∙ ap (λ y. y.0) (Algebra.adjoin-power_basis'-gen hx)
 
-  -- A variant of `IsConjRoot.eq-zero`, only assuming `IsDomain R`,
-  -- `Module.IsTorsionFree R A` and `Injective (algebra_map R A)` instead of `Field R`. If `x` is a
-  -- conjugate root of `𝟘`, then `x ≡ 𝟘`.
-  pub eq-zero_of_Injective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ ⦃domS : IsDomain S⦄ ⦃domR : IsDomain R⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (h : IsConjRoot R 𝟘 x)
-      (hf : Injective ⟦ algebra_map R S ⟧)
-      → x ≡ 𝟘
-  eq-zero_of_Injective {R} {S} {x} h hf =
-      eq-algebra_map_of_Injective
-        (subst (λ z. IsConjRoot R z x) (sym (RingHom.map-zero (algebra_map R S))) h) hf
-      ∙ RingHom.map-zero (algebra_map R S)
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+    ⦃algKL : Algebra K L⦄ where
+  instance abbrev pub minpoly-algebra_subtype_mem :
+      (A : Subring K) → Algebra (↥ A) (↥ (integral_closure (↥ A) L))
+  minpoly-algebra_subtype_mem A = Subalgebra.algebra (integral_closure (↥ A) L)
 
-  -- If `x` is a conjugate root of `𝟘`, then `x ≡ 𝟘`.
-  pub eq-zero {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃fK : Field K⦄
-      ⦃algKS : Algebra K S⦄ ⦃domS : IsDomain S⦄ {x : S} (h : IsConjRoot K 𝟘 x)
-      → x ≡ 𝟘
-  eq-zero {K} {S} h = eq-zero_of_Injective h (RingHom.injective (algebra_map K S))
+  instance abbrev pub minpoly-has_smul_subtype_mem :
+      (A : Subring K) → SMul (↥ A) (↥ (integral_closure (↥ A) L))
+  minpoly-has_smul_subtype_mem A = Algebra-to_smul
 
-  -- A variant of the corresponding result over a field, only assuming `IsDomain R`,
-  -- `Module.IsTorsionFree R A` and `Injective ⟦ algebra_map R A ⟧` instead of `Field R`. If `x` is
-  -- a conjugate root of some element `⟦ algebra_map R S ⟧ r` in the image of the base ring, then
-  -- `x ≡ ⟦ algebra_map R S ⟧ r`.
-  pub iff_eq-algebra_map_of_Injective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ ⦃domS : IsDomain S⦄ ⦃domR : IsDomain R⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {r : R} {x : S} (hf : Injective ⟦ algebra_map R S ⟧)
-      → IsConjRoot R (⟦ algebra_map R S ⟧ r) x ↔ x ≡ ⟦ algebra_map R S ⟧ r
-  iff_eq-algebra_map_of_Injective hf =
-      (λ h. eq-algebra_map_of_Injective h hf, λ h. rw h (fold Root.refl))
+  instance pub minpoly-is_scalar_tower_subtype_mem :
+      (A : Subring K) → IsScalarTower (↥ A) (↥ (integral_closure (↥ A) L)) L
+  minpoly-is_scalar_tower_subtype_mem A =
+      IsScalarTower.subalgebra' (↥ A) L L (integral_closure (↥ A) L)
 
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
-      ⦃fK : Field K⦄ ⦃algKS : Algebra K S⦄ ⦃domS : IsDomain S⦄ {r : K} {x : S} where
-    -- An element `x` is a conjugate root of some element `algebra_map R S r` in the image of the
-    -- base ring if and only if `x ≡ algebra_map R S r`.
-    pub iff_eq-algebra_map : IsConjRoot K (⟦ algebra_map K S ⟧ r) x ↔ x ≡ ⟦ algebra_map K S ⟧ r
-    iff_eq-algebra_map = iff_eq-algebra_map_of_Injective (RingHom.injective (algebra_map K S))
-
-    -- A variant of `iff_eq-algebra_map`.
-    -- an element `algebra_map R S r` in the image of the base ring is a conjugate root of an
-    -- element `x` if and only if `x ≡ algebra_map R S r`.
-    pub iff_eq-algebra_map' : IsConjRoot K x (⟦ algebra_map K S ⟧ r) ↔ x ≡ ⟦ algebra_map K S ⟧ r
-    iff_eq-algebra_map' =
-        let L =
-          iff_eq-algebra_map_of_Injective {r = r} {x = x} (RingHom.injective (algebra_map K S)) in
-        (λ h. L.0 (fold (sym («unfold» h))), λ h. fold (sym («unfold» (L.1 h))))
-
-  -- A variant of the corresponding result over a field, only assuming `IsDomain R`,
-  -- `Module.IsTorsionFree R A` and `Injective ⟦ algebra_map R A ⟧` instead of `Field R`. `x` is a
-  -- conjugate root of `𝟘` if and only if `x ≡ 𝟘`.
-  pub zero_iff_eq-zero_of_Injective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ ⦃domS : IsDomain S⦄ ⦃domR : IsDomain R⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hf : Injective ⟦ algebra_map R S ⟧)
-      → IsConjRoot R 𝟘 x ↔ x ≡ 𝟘
-  zero_iff_eq-zero_of_Injective hf = (λ h. eq-zero_of_Injective h hf, λ h. rw h (fold Root.refl))
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
-      ⦃fK : Field K⦄ ⦃algKS : Algebra K S⦄ ⦃domS : IsDomain S⦄ {x : S} where
-    -- `x` is a conjugate root of `𝟘` if and only if `x ≡ 𝟘`.
-    pub zero_iff_eq-zero : IsConjRoot K 𝟘 x ↔ x ≡ 𝟘
-    zero_iff_eq-zero = zero_iff_eq-zero_of_Injective (RingHom.injective (algebra_map K S))
-
-    -- `𝟘` is a conjugate root of `x` if and only if `x ≡ 𝟘`.
-    pub zero_iff_eq-zero' : IsConjRoot K x 𝟘 ↔ x ≡ 𝟘
-    zero_iff_eq-zero' =
-        let L = zero_iff_eq-zero_of_Injective {x = x} (RingHom.injective (algebra_map K S)) in
-        (λ h. L.0 (fold (sym («unfold» h))), λ h. fold (sym («unfold» (L.1 h))))
-
-  -- A variant of `IsConjRoot.ne-zero`, only assuming `IsDomain R`,
-  -- `Module.IsTorsionFree R A` and `Injective (algebra_map R A)` instead of `Field R`. If `y` is
-  -- a conjugate root of a nonzero element `x`, then `y` is not zero.
-  pub ne-zero_of_Injective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ ⦃domS : IsDomain S⦄ ⦃domR : IsDomain R⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {x y : S} (hx : x ≢ 𝟘) (h : IsConjRoot R x y)
-      (hf : Injective ⟦ algebra_map R S ⟧)
-      → y ≢ 𝟘
-  ne-zero_of_Injective hx h hf g = hx (eq-zero_of_Injective (rw g at (symm h)) hf)
-
-  -- If `y` is a conjugate root of a nonzero element `x`, then `y` is not zero.
-  pub ne-zero {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃fK : Field K⦄
-      ⦃algKS : Algebra K S⦄ ⦃domS : IsDomain S⦄ {x y : S} (hx : x ≢ 𝟘) (h : IsConjRoot K x y)
-      → y ≢ 𝟘
-  ne-zero {K} {S} hx h = ne-zero_of_Injective hx h (RingHom.injective (algebra_map K S))
-
-pub from IsConjRoot use decidable as IsConjRoot-decidable, is_equiv as IsConjRoot-is_equiv
-
--- Let L / K be a field extension. If `x` is a separable element over `K` and the minimal polynomial
--- of `x` splits in `L`, then `x` is not in `K` if and only if there exists a conjugate
--- root of `x` over `K` in `L` which is not equal to `x` itself.
-pub not_mem_iff_exists_ne-and-IsConjRoot {ℓ κ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ {x : L} (h : IsSeparable K x)
-    (sp : Polynomial.Splits (Polynomial.map (algebra_map K L) (minpoly K x)))
-    → x ∉ ⊥ₒ {α = Subalgebra K L} ↔ ∃ λ (y : L). x ≢ y × IsConjRoot K x y
-unfolding AlgHom.range Algebra.of_id IsSeparableᵖ RingHom.range RingHom.range_s Subring.copy
-    Subsemiring.copy ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-not_mem_iff_exists_ne-and-IsConjRoot {K} {x} h sp =
-    let i = IsSeparable.is_integral h in
-    Iff.trans (Iff.symm (minpoly-two-le-nat_degree_iff i)) (
-      rw (← Polynomial.card-root_set-eq-nat_degree h sp) (
-        Iff.trans Fintype.one-lt-card_iff_Nontrivial (
-          Iff.trans
-            (Nontrivial.iff_exists_ne
-              (x, Polynomial.mem-root_set.1 (minpoly-ne-zero i, minpoly-aeval K x)))
-            (λ a. obtain a λ (y, m) n. ∣ (y, (Ne.symm (Subtype.coe-ne-coe.1 n),
-                (IsConjRoot.iff_mem-minpoly-root_set i).1 m)) ∣₁,
-              λ a. obtain a λ y (n, k). ∣ ((y, (IsConjRoot.iff_mem-minpoly-root_set i).0 k),
-                Subtype.coe-ne-coe.0 (Ne.symm n)) ∣₁))))
+  -- The minimal polynomial of `x : L` over `K` agrees with its minimal polynomial over the
+  -- integrally closed subring `A`.
+  pub minpoly-of_subring :
+      (A : Subring K) ⦃icKA : IsIntegrallyClosed (↥ A)⦄ ⦃frKA : IsFractionRing (↥ A) K⦄
+      (x : ↥ (integral_closure (↥ A) L))
+      → Polynomial.map (algebra_map (↥ A) K) (minpoly (↥ A) x) ≡ minpoly K x.0
+  unfolding DFunLike.coe SetLike.coe Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
+  minpoly-of_subring A ⦃frKA⦄ x =
+      let l'' = Subring.to_comm_ring A in
+      let l₄ = minpoly-algebra_subtype_mem A in
+      let l₅ = minpoly-is_scalar_tower_subtype_mem A in
+      let l₆ = Algebra.of_subsemiring A in
+      let int_closure = integral_closure (↥ A) L ⦃rR = l''⦄ ⦃algRA = l₆⦄ in
+      let closure_ring = Subalgebra.to_comm_ring ⦃rR = l''⦄ ⦃algRA = _⦄ int_closure in
+      sym (
+        minpoly-IsIntegrallyClosed-eq-Field-fractions ⦃rR = _⦄ ⦃rS = closure_ring⦄ ⦃algRS = _⦄ K L
+          ⦃algRK = _⦄ ⦃algRL = l₆⦄ ⦃algSL = Subalgebra.to_algebra ⦃sR = _⦄ ⦃algRA = _⦄ int_closure⦄
+          ⦃stR = Submonoid.is_scalar_tower_subtype_mem A⦄ ⦃stR' = l₅⦄
+          ⦃domS = Subtype.is_domain ⦃rR = l''⦄ ⦃algRS = l₆⦄⦄ ⦃frRK = frKA⦄
+          (IsIntegralClosure.is_integral (↥ A) L ⦃rR = _⦄ ⦃rA = closure_ring⦄ ⦃algRB = _⦄
+            ⦃algAB = _⦄ ⦃icA = integral_closure-is_integral_closure (↥ A) L ⦃rR = l''⦄ ⦃algRA = l₆⦄⦄
+            ⦃algRA = l₄⦄ ⦃stR = l₅⦄ x))
 
 -- ── rulesets
-pub ruleset simps = (IsConjRoot.of_AlgEquiv, IsConjRoot.of_AlgEquiv', IsConjRoot.zero_iff_eq-zero,
-    IsConjRoot.of_AlgEquiv₂, IsConjRoot.zero_iff_eq-zero', IsConjRoot.iff_eq-algebra_map,
-    IsConjRoot.iff_eq-algebra_map')
+pub ruleset simps = (minpoly-equiv_adjoin-to_alg_hom, Algebra.adjoin-power_basis'-gen,
+    PowerBasis.of_adjoin_eq_top'-gen, minpoly-coe-equiv_adjoin, PowerBasis.of_adjoin_eq_top'-dim,
+    Algebra.adjoin-power_basis'-dim)

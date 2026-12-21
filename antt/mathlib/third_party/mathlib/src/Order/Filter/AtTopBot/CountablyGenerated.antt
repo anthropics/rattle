@@ -3,280 +3,281 @@
 -- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov, Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Convergence to infinity and countably generated filters
+-- # Definition of `at_top` and `at_bot` filters
 --
--- In this file we prove that
+-- In this file we define the filters
 --
--- - `at_top` and `at_bot` filters on a countable type are countably generated;
--- - `Filter.exists_seq-Tendsto`: if `f` is a nontrivial countably generated filter, then there
---   exists a sequence that converges to `f`;
--- - `Tendsto.iff_seq_Tendsto`: convergence along a countably generated filter
---   is equivalent to convergence along all sequences that converge to this filter.
+-- * `at_top`: corresponds to n → +∞;
+-- * `at_bot`: corresponds to n → -∞.
 
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Basic.Countable.Basic use SetCoe-countable
-use mathlib.Core.Classical.Classical
-from mathlib.Order.Directed use
-    IsCodirectedOrder, IsDirectedOrder, SemilatticeSup-is_directed_order, exists_ge-ge
-from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_top_ne_bot
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-use mathlib.Order.Filter.AtTopBot.Tendsto.StrictMono
-from mathlib.Order.Filter.CountablyGenerated use
-    Filter-comap-is_countably_generated, Filter-inf-is_countably_generated,
-    Filter-is_countably_generated_principal, Filter-prod-is_countably_generated
+from mathlib.Basic.Logic.Basic use Mathlib-em
+from mathlib.Core.Core use mt
+from mathlib.Core.Prelude use DecidablePred
+from mathlib.Core.PropLemmas use not_exists
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of, ◌''◌
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.Bounds.Basic use not-BddAbove_iff, not-BddBelow_iff
+from mathlib.Order.Bounds.Defs use BddAbove, BddBelow
+from mathlib.Order.CompleteBooleanAlgebra use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice
+from mathlib.Order.CompleteLattice.Basic use i_inf-le, i_inf-range, le-i_inf
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Defs.PartialOrder use
+    Preorder, ge_trans, le_antisymm, le_of_lt, le_trans, lt_of_le-not-ge, ne_of_gt, ne_of_lt
+from mathlib.Order.Filter.Basic use Filter-complete_lattice
 from mathlib.Order.Filter.Defs use
-    Eventuallyᵖ, Filter, Filter-has_inf, Filter-has_membership, NeBot, Tendsto, ∀ᶠ, ∃ᶠ, 𝓟◌
-use mathlib.Order.Monotone.Basic.Monotone
-from mathlib.Order.Nat use Nat-no_max_order
+    Eventuallyᵖ, Filter, Filter-coded, Filter-has_membership, Filter-inf_set, Frequentlyᵖ, ∀ᶠ, ∃ᶠ,
+    𝓟◌
+from mathlib.Order.Max use IsBot, IsTop, NoBotOrder, NoTopOrder, exists_not-ge, exists_not-le
+from mathlib.Order.Monotone.Defs use Antitone, Monotone
+from mathlib.Order.SetNotation use ⋂◌, ⋃◌, ⨅◌
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, Nonempty, dec, in_and, in_exists, obtain, out_not, subst, suc,
-    suppose_not, zero, Π_coded, Π_mere, Ω, Ω_coded, ℕ, ∃, ∃_congr, ∃_encodes, ∃ᵖ_intro, ∥∥₁_map,
-    ∥∥₁_mere, ⊤ᵖ, ⊥_mere, ◌↔◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁
-from mathlib.Prelude.Basic use
-    Antitone, Antitoneᵖ, Countable, DistribLattice-to_lattice, Lattice-to_semilattice_sup, Monotone,
-    Monotoneᵖ, Nat-countable, Nat-distrib_lattice, Nat-inhabited, Nat-linear_order, Nat-preorder,
-    OrderDual, OrderDual-preorder, Preorder, Preorder-to_le, Prod-preorder, Set,
-    Set-boolean_algebra, Set-has_compl, Set-has_membership, StrictMono, compl-compl,
-    nonempty_of_inhabited, not_forall, not_imp, set_of, ◌ᵒᵈ, ◌ᶜ, ◌⁻¹'◌, ◌∘◌
-from mathlib.Solve.Omega use nat_arith
-use std.Logic.Iff
+    Coded, El, by_em, enc, in_eq, in_ex, in_not, in_refl, obtain, or_elim, out_and, out_eq, out_ex,
+    out_not, refl, subst, suppose_not, Ω, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_map, ¬ᵖ◌, ◌<ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⬝₁
+pub mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use «unfold»
 pub mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use and, exists
-
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
 pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use
-      at_bot-basis, at_top-basis, subseq_forall_of_Frequently
-  pub from mathlib.Order.Filter.AtTopBot.Finite.Filter use StrictMono-subseq_of_Tendsto-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Prod.Filter use
-      prod-at_bot-at_bot-eq, prod-at_top-at_top-eq
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasAntitoneBasis
-  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_mem, inf-principal-eq-bot
-  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
-      HasCountableBasis, IsCountablyGenerated, exists_antitone_basis, inf-is_countably_generated,
-      prod-is_countably_generated
-  pub from mathlib.Order.Filter.Defs.Filter use comap, map
-  pub from mathlib.Order.Filter.Map.Filter use map-NeBot_iff, push-pull'
-  pub from mathlib.Order.Filter.Tendsto.Filter use
-      not-Tendsto_iff_exists_Frequently-not_mem, tendsto-inf
-
-  pub mod HasAntitoneBasis where
-    pub from mathlib.Order.Filter.AtTopBot.Basic.Filter.HasAntitoneBasis use tendsto
-    pub from mathlib.Order.Filter.CountablyGenerated.Filter.HasAntitoneBasis use mem
-
-  pub mod IsCountablyGenerated where
-    pub from mathlib.Order.Filter.CountablyGenerated.Filter.IsCountablyGenerated use seq
-
+  pub from mathlib.Order.Filter.Basic.Filter use
+      generate, generate-eq-bi_inf, le-generate_iff, mem-generate_of_mem, mem-i_inf_of_mem,
+      principal_mono
+  pub from mathlib.Order.Filter.Defs.Filter use
+      inter-mem, mem_of_superset, sets_of_superset, univ-mem'
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use principal
 pub mod Frequently where
-  pub from mathlib.Order.Filter.Basic.Frequently use of_forall
-  pub from mathlib.Order.Filter.Defs.Frequently use fold, «unfold»
-
-pub mod OrderDual where
-  pub from mathlib.Order.OrderDual.OrderDual use preorder
+  pub from mathlib.Order.Filter.Defs.Frequently use «unfold»
+pub mod IsBot where
+  pub from mathlib.Order.Max.IsBot use «unfold»
+pub mod IsTop where
+  pub from mathlib.Order.Max.IsTop use «unfold»
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Countable.Set use to_Countable
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter_of_mem, subset-i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem, piecewise-eq_of_not_mem
+  pub from mathlib.Logic.Function.Basic.Set use piecewise
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Iio, Ioi
 
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use add-at_top_iff_nat
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top_mono
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use
-      Eventually-mem, comap_iff, comp, def, frequently, principal
+  pub mod Ici where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use subset-Ici
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃cntα : Countable α⦄ where
-  instance pub at_bot-is_countably_generated : Filter.IsCountablyGenerated (at_bot {α = α})
-  unfolding at_bot
-  at_bot-is_countably_generated = Filter.IsCountablyGenerated.seq Set.Iic
+  pub mod Iic where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
 
-  instance pub at_top-is_countably_generated : Filter.IsCountablyGenerated (at_top {α = α})
-  unfolding at_top
-  at_top-is_countably_generated = Filter.IsCountablyGenerated.seq Set.Ici
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use refl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+-- `at_top` is the filter representing the limit → ∞ on an ordered set. It is generated by the
+-- collection of up-sets `set_of λ b. a ≤ᵖ b`. (The preorder need not have a top element for this to
+-- be well defined, and indeed is trivial when a top element `x` exists, i.e., it coincides with
+-- `pure x`.)
+unfoldable pub at_top {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Filter α
+at_top {α} = ⨅ λ (a : α). 𝓟 (Set.Ici a)
+
+pub at_top-eq_1 {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → at_top ≡ ⨅ λ (a : α). 𝓟 (Set.Ici a)
+unfolding at_top
+at_top-eq_1 = refl
+
+-- `at_bot` is the filter representing the limit → -∞ on an ordered set.
+-- It is generated by the collection of down-sets `set_of λ b. b ≤ᵖ a`.
+-- (The preorder need not have a bottom element for this to be well defined,
+-- and indeed is trivial when a bottom element `x` exists, i.e., it coincides with `pure x`.)
+unfoldable pub at_bot {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Filter α
+at_bot {α} = ⨅ λ (a : α). 𝓟 (Set.Iic a)
 
 pub mod Filter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
-    instance pub is_countably_generated_at_top_prod :
-        ⦃h : IsCountablyGenerated (at_top {α = α})⦄ ⦃oβ : Preorder β⦄
-        ⦃h' : IsCountablyGenerated (at_top {α = β})⦄
-        → IsCountablyGenerated (at_top {α = α × β})
-    is_countably_generated_at_top_prod =
-        subst IsCountablyGenerated prod-at_top-at_top-eq (prod-is_countably_generated at_top at_top)
-
-    instance pub is_countably_generated_at_bot_prod :
-        ⦃h : IsCountablyGenerated (at_bot {α = α})⦄ ⦃oβ : Preorder β⦄
-        ⦃h' : IsCountablyGenerated (at_bot {α = β})⦄
-        → IsCountablyGenerated (at_bot {α = α × β})
-    is_countably_generated_at_bot_prod =
-        subst IsCountablyGenerated prod-at_bot-at_bot-eq (prod-is_countably_generated at_bot at_bot)
-
-pub from Filter use
-    is_countably_generated_at_top_prod as Filter-is_countably_generated_at_top_prod,
-    is_countably_generated_at_bot_prod as Filter-is_countably_generated_at_bot_prod
-
-pub mod OrderDual where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    instance pub is_countably_generated_at_top : ⦃h : Filter.IsCountablyGenerated (at_bot {α = α})⦄
-        → Filter.IsCountablyGenerated (at_top {α = α ᵒᵈ})
-    unfolding OrderDual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-    is_countably_generated_at_top ⦃h⦄ = h
+    pub mem-at_bot : (a : α) → set_of (λ (b : α). b ≤ᵖ a) ∈ at_bot {α = α}
+    unfolding principal Set.Iic Set.Subsetᵖ Set.Unwrapᵖ at_bot ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    mem-at_bot a = mem-i_inf_of_mem a (Set.Subset.refl (set_of λ b. a ≥ᵖ b))
 
-    instance pub is_countably_generated_at_bot : ⦃h : Filter.IsCountablyGenerated (at_top {α = α})⦄
-        → Filter.IsCountablyGenerated (at_bot {α = α ᵒᵈ})
-    unfolding OrderDual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-    is_countably_generated_at_bot ⦃h⦄ = h
+    pub mem-at_top : (a : α) → set_of (λ (b : α). a ≤ᵖ b) ∈ at_top {α = α}
+    unfolding principal Set.Ici Set.Subsetᵖ Set.Unwrapᵖ at_top ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    mem-at_top a = mem-i_inf_of_mem a (Set.Subset.refl (set_of λ b. a ≤ᵖ b))
 
-pub from OrderDual use
-    is_countably_generated_at_top as OrderDual-is_countably_generated_at_top,
-    is_countably_generated_at_bot as OrderDual-is_countably_generated_at_bot
+    pub Iic-mem-at_bot : (a : α) → Set.Iic a ∈ at_bot {α = α}
+    unfolding Set.Iic at_bot
+    Iic-mem-at_bot a = search mem-at_bot
 
-pub mod Filter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub at_top-Countable-basis :
-        ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ ⦃cntα : Countable α⦄
-        → HasCountableBasis at_top (λ (_ : α). ⊤ᵖ) Set.Ici
-    at_top-Countable-basis = search (at_top-basis, Set.to_Countable)
+    pub Ici-mem-at_top : (a : α) → Set.Ici a ∈ at_top {α = α}
+    unfolding Set.Ici at_top
+    Ici-mem-at_top a = search mem-at_top
 
-    pub at_bot-Countable-basis :
-        ⦃oα : Preorder α⦄ ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ ⦃cntα : Countable α⦄
-        → HasCountableBasis at_bot (λ (_ : α). ⊤ᵖ) Set.Iic
-    at_bot-Countable-basis = search (at_bot-basis, Set.to_Countable)
+    pub Iio-mem-at_bot : ⦃nboα : NoBotOrder α⦄ (x : α) → Set.Iio x ∈ at_bot {α = α}
+    unfolding Set.Iio Set.Subsetᵖ Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+    Iio-mem-at_bot x = obtain (exists_not-ge x) λ z hz.
+        mem_of_superset {f = at_bot} (inter-mem {f = at_bot} (mem-at_bot x) (mem-at_bot z)) (
+          Set.Subset.fold
+            λ y m. lt_of_le-not-ge {α = α} (out_and m).0 λ h. hz (ge_trans {α = α} (out_and m).1 h))
 
-    -- If `f` is a nontrivial countably generated filter, then there exists a sequence that
-    -- converges to `f`.
-    pub exists_seq-Tendsto : (f : Filter α) ⦃cgf : IsCountablyGenerated f⦄ ⦃nef : NeBot f⦄
-        → ∃ λ (x : ℕ → α). Tendsto x at_top f
-    unfolding Set.Nonemptyᵖ
-    exists_seq-Tendsto f = obtain (exists_antitone_basis f) λ B h.
-        ∣ (λ n.
-          Classical.choose (∃ᵖ_intro α (λ y. y ∈ᵖ B n) (λ y. El (y ∈ᵖ B n)) (λ _ y. y) (hn B h n)),
-          HasAntitoneBasis.tendsto h λ n. Classical.choose_spec (in_exists (hn B h n))) ∣₁
-      where
-        hn : (B : ℕ → Set α) (h : HasAntitoneBasis f B) (n : ℕ) → ∥ ((y : α) × El (y ∈ᵖ B n)) ∥₁
-        hn B h n = dec (Nonempty-of_mem (HasAntitoneBasis.mem h n))
-
-  pub exists_seq-Monotone-Tendsto-at_top-at_top {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃neα : Nonempty α⦄ ⦃doα : IsDirectedOrder α⦄
-      ⦃h : IsCountablyGenerated (at_top {α = α})⦄
-      → ∃ λ (xs : ℕ → α). Monotone xs × Tendsto xs at_top at_top
-  exists_seq-Monotone-Tendsto-at_top-at_top α ⦃h⦄ = obtain (exists_seq-Tendsto at_top) λ ys h.
-      ∣ (xs ys, (Monotone.Nat_of_le-succ λ n. sp (xs ys n) (ys n) ⬝₀,
-        (Tendsto.add-at_top_iff_nat 1).0 (Tendsto.at_top_mono (λ n. sp (xs ys n) (ys n) ⬝₁) h))) ∣₁
-    where
-      ex : (a b : α) → ∃ λ (x : α). El (a ≤ᵖ x ∧ᵖ b ≤ᵖ x)
-      ex a b = ∥∥₁_map (exists_ge-ge a b) λ (x, (h1, h2)). (x, in_and h1 h2)
-
-      c : α → α → α
-      c a b = Classical.choose (in_exists (ex a b))
-
-      sp : (a b : α) → El (a ≤ᵖ c a b ∧ᵖ b ≤ᵖ c a b)
-      sp a b = Classical.choose_spec (in_exists (ex a b))
-
-      xs : (ℕ → α) → ℕ → α
-      xs ys zero = ys 0
-      xs ys (suc n) = c (xs ys n) (ys n)
-
-  pub exists_seq-Antitone-Tendsto-at_top-at_bot {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃neα : Nonempty α⦄ ⦃coα : IsCodirectedOrder α⦄
-      ⦃h : IsCountablyGenerated (at_bot {α = α})⦄
-      → ∃ λ (xs : ℕ → α). Antitone xs × Tendsto xs at_top at_bot
-  unfolding Antitoneᵖ Monotoneᵖ Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-  exists_seq-Antitone-Tendsto-at_top-at_bot α ⦃oα⦄ ⦃coα⦄ ⦃h⦄ =
-      unfold OrderDual in
-      exists_seq-Monotone-Tendsto-at_top-at_top (OrderDual α) ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
-        ⦃doα = coα⦄ ⦃h = h⦄
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {k : Filter α}
-      {l : Filter β} ⦃cgk : Filter.IsCountablyGenerated k⦄ where
-    -- An abstract version of continuity of sequentially continuous functions on metric spaces:
-    -- if a filter `k` is countably generated then `Tendsto f k l` iff for every sequence `u`
-    -- converging to `k`, `f ∘ u` tends to `l`.
-    pub iff_seq_Tendsto :
-        Tendsto f k l ↔ ((x : ℕ → α) → Tendsto x at_top k → Tendsto (f ∘ x) at_top l)
-    unfolding Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-    iff_seq_Tendsto = (λ h x. comp h,
-        λ H. def.1 λ s hs. suppose_not λ n.
-          let nb : NeBot (k ⊓ 𝓟 ((f ⁻¹' s) ᶜ)) = record {
-            ne'' = λ e. n (rw (compl-compl (f ⁻¹' s)) at (Filter.inf-principal-eq-bot.0 e));
-          } in
-          obtain
-            (Filter.exists_seq-Tendsto (k ⊓ 𝓟 ((f ⁻¹' s) ᶜ))
-              ⦃cgf = Filter.inf-is_countably_generated k (𝓟 ((f ⁻¹' s) ᶜ))⦄ ⦃nef = nb⦄)
-            λ x hx.
-              obtain
-                (Eventually.exists {f = at_top} (
-                  Eventually.and {f = at_top} (principal.0 (Filter.tendsto-inf.0 hx).1)
-                    (def.0 (H x (Filter.tendsto-inf.0 hx).0) s hs)))
-                λ a hpq. (Set.mem-compl_iff (f ⁻¹' s) (x a)).0 (hpq ⬝₀) (hpq ⬝₁))
-
-    pub of_seq_Tendsto :
-        ((x : ℕ → α) → Tendsto x at_top k → Tendsto (f ∘ x) at_top l) → Tendsto f k l
-    of_seq_Tendsto h = grind (nat_arith, iff_seq_Tendsto)
+    pub Ioi-mem-at_top : ⦃ntoα : NoTopOrder α⦄ (x : α) → Set.Ioi x ∈ at_top {α = α}
+    unfolding Set.Ioi Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+    Ioi-mem-at_top x = obtain (exists_not-le x) λ z hz.
+        mem_of_superset {f = at_top} (inter-mem {f = at_top} (mem-at_top x) (mem-at_top z)) (
+          Set.Subset.fold
+            λ y m. lt_of_le-not-ge {α = α} (out_and m).0 λ h. hz (le_trans {α = α} (out_and m).1 h))
 
 pub mod Eventually where
-  pub iff_seq_Eventually {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {l : Filter ι} {p : ι → Ω} ⦃cgl : Filter.IsCountablyGenerated l⦄
-      → ∀ᶠ l p ↔ ((x : ℕ → ι) → Tendsto x at_top l → ∀ᶠ at_top λ (n : ℕ). p (x n))
-  unfolding Set ◌∈ᵖ◌
-  iff_seq_Eventually {l} {p} =
-      simp Tendsto.principal at (Tendsto.iff_seq_Tendsto {f = λ x. x} {k = l} {l = 𝓟 (set_of p)})
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub ge-at_top : (a : α) → ∀ᶠ at_top λ (x : α). a ≤ᵖ x
+    unfolding Eventuallyᵖ
+    ge-at_top a = Filter.mem-at_top a
 
-pub mod Frequently where
-  pub iff_seq_Frequently {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {l : Filter ι} {p : ι → Ω} ⦃cgl : Filter.IsCountablyGenerated l⦄
-      → ∃ᶠ l p ↔ ∃ λ (x : ℕ → ι). Tendsto x at_top l × ∃ᶠ at_top λ (n : ℕ). p (x n)
-  iff_seq_Frequently =
-      Iff.trans (Iff.trans (Frequently.unfold, fold) (Iff.not Eventually.iff_seq_Eventually)) (
-        Iff.trans not_forall
-          (∃_congr λ x. Iff.trans not_imp (Iff.and Iff.rfl (fold, Frequently.unfold))))
+    pub le-at_bot : (a : α) → ∀ᶠ at_bot λ (x : α). x ≤ᵖ a
+    unfolding Eventuallyᵖ
+    le-at_bot a = Filter.mem-at_bot a
 
-pub mod Filter where
-  pub exists_seq_forall_of_Frequently {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {l : Filter ι} {p : ι → Ω} ⦃cgl : IsCountablyGenerated l⦄
-      (h : ∃ᶠ l p)
-      → ∃ λ (ns : ℕ → ι). Tendsto ns at_top l × ((n : ℕ) → El (p (ns n)))
-  exists_seq_forall_of_Frequently {p} h =
-      obtain (Frequently.iff_seq_Frequently.0 h)
-        λ x hx. obtain (subseq_forall_of_Frequently {p = p} hx.0 hx.1) λ ns hns. ∣ (x ∘ ns, hns) ∣₁
+    pub gt-at_top : ⦃ntoα : NoTopOrder α⦄ (a : α) → ∀ᶠ at_top λ (x : α). a <ᵖ x
+    unfolding Eventuallyᵖ Set.Ioi
+    gt-at_top a = Filter.Ioi-mem-at_top a
 
-pub mod Frequently where
-  pub iff_seq_forall {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {l : Filter ι} {p : ι → Ω} ⦃cgl : Filter.IsCountablyGenerated l⦄
-      → ∃ᶠ l p ↔ ∃ λ (ns : ℕ → ι). Tendsto ns at_top l × ((n : ℕ) → El (p (ns n)))
-  iff_seq_forall = (Filter.exists_seq_forall_of_Frequently,
-      λ e. obtain e λ ns hh. Tendsto.frequently hh.0 (of_forall hh.1))
+    pub lt-at_bot : ⦃nboα : NoBotOrder α⦄ (a : α) → ∀ᶠ at_bot λ (x : α). x <ᵖ a
+    unfolding Eventuallyᵖ Set.Iio
+    lt-at_bot a = Filter.Iio-mem-at_bot a
 
-pub mod Tendsto where
-  -- A sequence converges if every subsequence has a convergent subsequence.
-  pub of_subseq_Tendsto {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {x : ι → α} {f : Filter α}
-      {l : Filter ι} ⦃cgl : Filter.IsCountablyGenerated l⦄
-      (hxy : (ns : ℕ → ι)
-        → Tendsto ns at_top l
-        → ∃ λ (ms : ℕ → ℕ). Tendsto (λ (n : ℕ). x (ns (ms n))) at_top f)
-      → Tendsto x l f
-  of_subseq_Tendsto hxy = suppose_not λ n.
-      obtain (Filter.not-Tendsto_iff_exists_Frequently-not_mem.0 n) λ s hs.
-        obtain (Filter.exists_seq_forall_of_Frequently hs.1) λ y hy.
-          obtain (hxy y hy.0) λ ms hms.
-            obtain (Eventually.exists (Eventually-mem hms hs.0)) λ k. out_not (hy.1 (ms k))
+    pub ne-at_top : ⦃ntoα : NoTopOrder α⦄ (a : α) → ∀ᶠ at_top λ (x : α). x ≢ᵖ a
+    ne-at_top a = mono (gt-at_top a) λ x e. enc (ne_of_gt e)
+
+    pub ne-at_bot : ⦃nboα : NoBotOrder α⦄ (a : α) → ∀ᶠ at_bot λ (x : α). x ≢ᵖ a
+    ne-at_bot a = mono (lt-at_bot a) λ x e. enc (ne_of_lt e)
+
+pub mod IsBot where
+  pub at_bot-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} (ha : IsBot a) → at_bot ≡ 𝓟 (Set.Iic a)
+  unfolding at_bot
+  at_bot-eq {a} ha =
+      le_antisymm (i_inf-le _ a)
+        (le-i_inf λ b. Filter.principal_mono.1 (Set.Iic.subset-Iic.1 (IsBot.unfold ha b)))
+
+pub mod IsTop where
+  pub at_top-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} (ha : IsTop a) → at_top ≡ 𝓟 (Set.Ici a)
+  unfolding at_top
+  at_top-eq {a} ha =
+      le_antisymm (i_inf-le _ a)
+        (le-i_inf λ b. Filter.principal_mono.1 (Set.Ici.subset-Ici.1 (IsTop.unfold ha b)))
 
 pub mod Filter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub exists_seq-comp-Tendsto {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ {g : Filter ι} ⦃cgg : IsCountablyGenerated g⦄ {u : ι → α}
-        {f : Filter α} ⦃cgf : IsCountablyGenerated f⦄ (hx : NeBot (f ⊓ map u g))
-        → ∃ λ (θ : ℕ → ι). Tendsto θ at_top g × Tendsto (u ∘ θ) at_top f
-    exists_seq-comp-Tendsto {g} {u} {f} hx =
-        obtain
-          (exists_seq-Tendsto (comap u f ⊓ g)
-            ⦃nef = (map-NeBot_iff u).0 (rw (← push-pull' u g f) at hx)⦄)
-          λ θ hθ. ∣ (θ, ((tendsto-inf.0 hθ).1, Tendsto.comap_iff.0 (tendsto-inf.0 hθ).0)) ∣₁
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub at_bot-eq-generate-Iic : at_bot {α = α} ≡ generate (Set.range Set.Iic)
+    unfolding at_bot
+    at_bot-eq-generate-Iic = rw (generate-eq-bi_inf, i_inf-range {f = Set.Iic}) refl
 
-    pub subseq_Tendsto_of_NeBot :
-        {f : Filter α} ⦃cgf : IsCountablyGenerated f⦄ {u : ℕ → α} (hx : NeBot (f ⊓ map u at_top))
-        → ∃ λ (θ : ℕ → ℕ). StrictMono θ × Tendsto (u ∘ θ) at_top f
-    subseq_Tendsto_of_NeBot hx = obtain (exists_seq-comp-Tendsto hx) λ φ hφ.
-        obtain (StrictMono-subseq_of_Tendsto-at_top hφ.0)
-          λ ψ hψ. ∣ (φ ∘ ψ, (hψ.1, Tendsto.comp hφ.1 (StrictMono.Tendsto-at_top hψ.0))) ∣₁
+    pub at_top-eq-generate-Ici : at_top {α = α} ≡ generate (Set.range Set.Ici)
+    unfolding at_top
+    at_top-eq-generate-Ici = rw (generate-eq-bi_inf, i_inf-range {f = Set.Ici}) refl
+
+pub mod Frequently where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {p : α → Ω} where
+    pub forall_exists_of_at_top : (h : ∃ᶠ at_top p) (a : α) → ∃ λ (b : α). a ≤ b × El (p b)
+    unfolding Frequentlyᵖ
+    forall_exists_of_at_top h a = suppose_not λ n.
+        out_not h
+          (Eventually.mono (Eventually.ge-at_top a) λ b hb. in_not λ pb. n (∣ (b, (hb, pb)) ∣₁))
+
+    pub forall_exists_of_at_bot : (h : ∃ᶠ at_bot p) (a : α) → ∃ λ (b : α). b ≤ a × El (p b)
+    forall_exists_of_at_bot h a = suppose_not λ n.
+        Frequently.unfold h
+          (Eventually.mono (Eventually.le-at_bot a) λ b hb. in_not λ pb. n (∣ (b, (hb, pb)) ∣₁))
+
+pub mod Filter where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
+    pub at_bot-eq-generate_of_forall_exists_le :
+        (hs : (x : α) → ∃ λ (y : α). y ∈ s × y ≤ x) → at_bot ≡ generate (Set.Iic '' s)
+    unfolding Set Set.image Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+    at_bot-eq-generate_of_forall_exists_le hs = rw at_bot-eq-generate-Iic (
+        le_antisymm
+          ((le-generate_iff {f = generate (Set.range Set.Iic)}).1 (
+            Set.Subset.fold λ U hU. obtain (out_ex hU) λ y hy.
+              subst (λ V. V ∈ (generate {α = α} (Set.range Set.Iic)).sets) (out_eq (hy ⬝₁))
+                (mem-generate_of_mem (in_ex y in_refl))))
+          ((le-generate_iff {f = generate (Set.Iic '' s)}).1 (
+            Set.Subset.fold λ U hU. obtain (out_ex hU) λ x hx. obtain (hs x) λ y p.
+              subst (λ V. V ∈ (generate (Set.image Set.Iic s)).sets) (out_eq hx)
+                (sets_of_superset (generate (Set.image Set.Iic s))
+                  (mem-generate_of_mem (Set.mem-image_of_mem Set.Iic p.0))
+                  (Set.Iic.subset-Iic.1 p.1)))))
+
+    pub at_top-eq-generate_of_forall_exists_le :
+        (hs : (x : α) → ∃ λ (y : α). y ∈ s × x ≤ y) → at_top ≡ generate (Set.Ici '' s)
+    unfolding Set Set.image Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+    at_top-eq-generate_of_forall_exists_le hs = rw at_top-eq-generate-Ici (
+        le_antisymm
+          ((le-generate_iff {f = generate (Set.range Set.Ici)}).1 (
+            Set.Subset.fold λ U hU. obtain (out_ex hU) λ y hy.
+              subst (λ V. V ∈ (generate {α = α} (Set.range Set.Ici)).sets) (out_eq (hy ⬝₁))
+                (mem-generate_of_mem (in_ex y in_refl))))
+          ((le-generate_iff {f = generate (Set.Ici '' s)}).1 (
+            Set.Subset.fold λ U hU. obtain (out_ex hU) λ x hx. obtain (hs x) λ y p.
+              subst (λ V. V ∈ (generate (Set.image Set.Ici s)).sets) (out_eq hx)
+                (sets_of_superset (generate (Set.image Set.Ici s))
+                  (mem-generate_of_mem (Set.mem-image_of_mem Set.Ici p.0))
+                  (Set.Ici.subset-Ici.1 p.1)))))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {s : Set α} where
+    pub at_bot-eq-generate_of_not-BddBelow : (hs : ¬ BddBelow s) → at_bot ≡ generate (Set.Iic '' s)
+    at_bot-eq-generate_of_not-BddBelow hs =
+        at_bot-eq-generate_of_forall_exists_le
+          λ x. ∥∥₁_map (not-BddBelow_iff.0 hs x) λ (y, (hy, hl)). (y, (hy, le_of_lt hl))
+
+    pub at_top-eq-generate_of_not-BddAbove : (hs : ¬ BddAbove s) → at_top ≡ generate (Set.Ici '' s)
+    at_top-eq-generate_of_not-BddAbove hs =
+        at_top-eq-generate_of_forall_exists_le
+          λ x. ∥∥₁_map (not-BddAbove_iff.0 hs x) λ (y, (hy, hl)). (y, (hy, le_of_lt hl))
+
+pub mod Monotone where
+  pub piecewise-Eventually-eq-i_union {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : α → Type μ}
+      ⦃cβ : (a : α) → Coded (β a)⦄ ⦃oι : Preorder ι⦄ {s : ι → Set α}
+      ⦃dαs : (i : ι) → DecidablePred λ (x : α). x ∈ᵖ s i⦄ ⦃dαι : DecidablePred λ (x : α). x ∈ᵖ ⋃ s⦄
+      (hs : Monotone s) (f g : (a : α) → β a) (a : α)
+      → ∀ᶠ at_top λ (i : ι). Set.piecewise (s i) f g a ≡ᵖ Set.piecewise (⋃ s) f g a
+  unfolding Eventuallyᵖ ◌≤ᵖ◌
+  piecewise-Eventually-eq-i_union {ι} {s} hs f g a =
+      by_em (∃ λ (i : ι). a ∈ s i)
+        (λ h. obtain h λ i hi. Eventually.mono (Eventually.ge-at_top i) λ j hij. in_eq (
+          rw
+            (Set.piecewise-eq_of_mem (s j) f g
+                (Set.Subset.unfold (Monotone.unfold hs i j hij) a hi),
+              Set.piecewise-eq_of_mem _ _ _ (Set.Subset.unfold (Set.subset-i_union s i) a hi))))
+        λ ha. Filter.univ-mem' λ i.
+          unfold Set ◌∈ᵖ◌ in
+          in_eq (
+            rw (Set.piecewise-eq_of_not_mem (s i) f g (not_exists.0 ha i),
+              Set.piecewise-eq_of_not_mem _ _ _ (mt Set.mem-i_union.0 ha)))
+
+pub mod Antitone where
+  pub piecewise-Eventually-eq-i_inter {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : α → Type μ}
+      ⦃cβ : (a : α) → Coded (β a)⦄ ⦃oι : Preorder ι⦄ {s : ι → Set α}
+      ⦃dαs : (i : ι) → DecidablePred λ (x : α). x ∈ᵖ s i⦄ ⦃dαι : DecidablePred λ (x : α). x ∈ᵖ ⋂ s⦄
+      (hs : Antitone s) (f g : (a : α) → β a) (a : α)
+      → ∀ᶠ at_top λ (i : ι). Set.piecewise (s i) f g a ≡ᵖ Set.piecewise (⋂ s) f g a
+  unfolding Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  piecewise-Eventually-eq-i_inter {ι} {s} hs f g a =
+      or_elim (Mathlib-em (El (∃ᵖ λ i. ¬ᵖ a ∈ᵖ s i)))
+        (λ h. obtain (out_ex h) λ i hi.
+          Eventually.mono {f = at_top} (Eventually.ge-at_top i) λ j hij. in_eq (
+            rw
+              (Set.piecewise-eq_of_not_mem (s j) f g
+                  λ m. out_not hi (Set.Subset.unfold (Antitone.unfold hs i j hij) a m),
+                Set.piecewise-eq_of_not_mem (⋂ s) f g λ m. out_not hi (Set.mem-i_inter.0 m i))))
+        λ n.
+          let H : (k : ι) → a ∈ s k = λ k. suppose_not λ m. n (in_ex k (in_not m)) in
+          Filter.univ-mem' {f = at_top} λ i. in_eq (
+            rw (Set.piecewise-eq_of_mem (s i) f g (H i),
+              Set.piecewise-eq_of_mem (⋂ s) f g (Set.mem-i_inter_of_mem H)))

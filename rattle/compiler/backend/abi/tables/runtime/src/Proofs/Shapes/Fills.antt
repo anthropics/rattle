@@ -1,405 +1,287 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Filling the words that every type has, from its draft.
+-- The longest gap between an enum's tags, by counting over its variants.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLanguage.Bytes use Range
-from RattleLanguage.Layout use extent_of, layout_of, layout_within, shape_of
-from RattleLanguage.Layout.Rules use Extent
-from RattleLanguage.Layout.Scalars use Layout
-from RattleLanguage.Layout.Shapes use Field, Shape, variant_of_tag
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Syntax use TypeDefinition
-from RattleLanguage.Target use max_type_size, x86_64
-from RattleLanguage.Types use Concrete, Declarations, instance_of
-from RattleTableRuntime.Contents use depth_limit
-from RattleTableRuntime.Language use exponent_of, fill, fill_layout, niche_word
-from RattleTableRuntime.Meaning use Caller, Postcondition, in_cache
-from RattleTableRuntime.Proofs.Rules use counts, enter
-from RattleTableRuntime.Proofs.Shapes.Drafts use Words, in_draft, with_words
-from RattleTableRuntime.Proofs.Shapes.Headers use IsOwnType, Updates, fill_word, has_power
-from RattleTableRuntime.Proofs.Shapes.Numbers use Yields, yields
-from RattleTableRuntime.Protocol use IsCache
-from RattleTableRuntime.Runtime use Calls
-from RattleTableRuntime.Scratch use
-    align_slot, flags_word, niche_count_slot, niche_offset_slot, niche_size_slot, niche_start_slot,
-    size_slot, tag_offset_slot, tag_size_slot, uninhabited_slot
-from RattleTableRuntime.TypeWords use IsLayoutWord, extent_at, named_by, tag_in
-from RattleTables.Format use
-    enum_flag, explicit_flag, info_at, layout_slots, max_depth, niche_count_at, niche_offset_at,
-    niche_start_at, no_variant, scalar_flag, signed_flag, size_at, uninhabited_flag
-from RattleTables.Metadata use
-    AreTagWords, HasDiscriminants, HasLayout, IsWidth, definition_of, digit_of, first_field,
-    has_flag, is_scalar_type
-from RattleTables.Proofs.View use same_view, ◌then◌
-from RattleTables.Stored use Tables
-from RattleTables.Table use slot_at
-from RattleTables.View use Extends, Settles, View
-from native.Bool use eqb, ltb
-from native.Decide use dec_lt
-from native.List use get_elem?
-from std.Bool use cond, false, true, ◌&&◌
-from std.List use [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use max, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Layout.Rules use largest, longest_gap, smallest
+from RattleTableRuntime.Proofs.Shapes.Cases use lists_map
+from RattleTableRuntime.Proofs.Shapes.Fields use wraps_once
+from RattleTableRuntime.Proofs.Shapes.Most use
+    Lists, at_most_most, largest_is, most, most_at_most, most_is_met, only_best, smallest_at_most,
+    smallest_is, where_most
+from native.Bool use eqb, leb, ltb
+from native.Decide use ℕ_discrete
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-pub record IsDrafted (words : Words) (it : Extent) (tag : Range) : Type 0 where
-  pub extent :
-      (words size_slot ≡ it.size)
-      × (words align_slot ≡ it.align)
-      × (words uninhabited_slot ≡ cond it.inhabited 0 1)
-      × (words niche_count_slot ≡ it.niche.numbers.size)
-  pub is_small :
-      it.size ≤ max_type_size x86_64 × it.align ≤ max_type_size x86_64 × words niche_size_slot < 256
-  pub if_niche :
-      0 < it.niche.numbers.size
-      → (words niche_offset_slot ≡ it.niche.bytes.start)
-        × (words niche_size_slot ≡ it.niche.bytes.size)
-        × (words niche_start_slot ≡ it.niche.numbers.start % 256 ^ it.niche.bytes.size)
-  pub has_tag :
-      (words tag_size_slot ≡ tag.size) × (words tag_offset_slot ≡ tag.start) × IsWidth tag.size
-  pub at_tag : 0 < tag.size → 0 < it.niche.numbers.size → it.niche.bytes.start ≡ tag.start
+-- The largest `f` is at a variant that isn't left out, if there is one.
+pub where_kept : (left_out : ℕ → Bool) (f : ℕ → ℕ) (variants one : ℕ)
+    → one < variants
+    → left_out one ≡ false
+    → (v : ℕ) × v < variants
+      × (left_out v ≡ false)
+      × (most (λ i. cond (left_out i) 0 (f i)) variants ≡ f v)
+where_kept left_out f variants one inside kept =
+    let g : ℕ → ℕ = λ i. cond (left_out i) 0 (f i) in
+    let (v, within, same) = where_most g variants (omega only inside) in
+    elim (ℕ_discrete (g v) 0) [
+      | yes empty ↦
+          (one, inside, kept, grind_qf only (kept, same, empty, at_most_most g variants one inside))
+      | no positive ↦ (v, within, grind_qf only positive, grind_qf only (positive, same))
+    ]
 
-abbrev pub field_of_shape : Shape → (variant index : ℕ) → Option Field
-field_of_shape shape variant index =
-    bind (get_elem? shape.variants variant) λ fields. get_elem? fields index
-
--- A type's other words are filled, and its flags say how to read them.
-pub record HasTail (declarations : Declarations) (view : View) (table : ℕ)
-    (named : Option TypeDefinition) (shape : Shape) (flags fields : ℕ) : Type 0 where
-  pub unless_enum :
-      flags ≡ 0
-      → (shape.tag.size ≡ 0) × ((variant : ℕ) → variant_of_tag shape 0 ≡ some variant → variant ≡ 0)
-  pub if_enum :
-      flags ≡ enum_flag
-      → (first : ℕ) × (packed : ℕ) × (view.word (slot_at table (layout_slots + fields))
-          ≡ some first)
-        × (view.word (slot_at table (layout_slots + fields + 1)) ≡ some packed)
-        × AreTagWords shape.tag.size first packed shape
-  pub if_explicit : (definition : TypeDefinition)
-      → named ≡ some definition
-      → enum_flag < flags
-      → HasDiscriminants definition.repr shape (eqb flags 28)
-  pub offsets : (definition : TypeDefinition)
-      → named ≡ some definition
-      → (variant index : ℕ) (field : Field) → field_of_shape shape variant index ≡ some field
-      → view.word (slot_at table (layout_slots + first_field definition.variants variant + index))
-        ≡ some field.offset
-
-abbrev pub AreFlags : ℕ → Type 0
-AreFlags flags = (flags ≡ 0) ⊎ (flags ≡ 4) ⊎ (flags ≡ 12) ⊎ (flags ≡ 28)
-
--- All that `fill_layout` needs.
-pub record IsComplete (declarations : Declarations) (view : View) (words : Words) (table : ℕ)
-    (ty : Concrete) (depth fields : ℕ) : Type 0 where
-  pub layout : Layout
-  pub settles : Settles (λ limit. layout_within declarations limit ty) depth layout
-  pub is_composite : is_scalar_type ty ≡ false
-  pub is_drafted : IsDrafted words (extent_of layout) (tag_in (shape_of declarations ty))
-  pub flags :
-      AreFlags (words flags_word)
-      × (0 < words flags_word → is_some (named_by declarations ty) ≡ true)
-  pub tail : (shape : Shape)
-      → shape_of declarations ty ≡ some shape
-      → HasTail declarations view table (named_by declarations ty) shape (words flags_word) fields
-
-same_definition : (declarations : Declarations) (word : ℕ → Option ℕ) (table : ℕ) (ty : Concrete)
-    → definition_of declarations word table ty ≡ named_by declarations ty
-same_definition _ _ _ (instance_of _ _) = refl
-same_definition _ _ _ _ = refl
-
-at_niche : (size tag count n : ℕ)
-    → 0 < count
-    → (0 < size → n ≡ tag)
-    → cond (ltb 0 size) tag (cond (eqb count 0) 0 n) ≡ n
-at_niche size _ _ _ positive at_tag = elim (dec_lt 0 size) [
-  | yes tagged ↦ grind_qf only (tagged, at_tag tagged)
-  | no plain ↦ grind_qf only (plain, positive)
+higher_score :
+    (count a b s t : ℕ) → b ≤ a → t < count → a * count + s ≤ b * count + t → (b ≡ a) × s ≤ t
+higher_score count a b s t at_most small higher = elim (ℕ_discrete b a) [
+  | yes same ↦ (same, omega only (higher, ap (λ n. n * count) same))
+  | no other ↦
+      let same : a ≡ b + 1 + (a - b - 1) = omega only (at_most, other) in
+      absurd (omega only (small, higher, ap (λ n. n * count) same))
 ]
 
-record IsInfo (info exponent tag gap empty flags depth fields : ℕ) : Type 0 where
-  is_word : 0 < info × info < 2 ^ 64
-  digits :
-      (digit_of info 0 8 ≡ exponent)
-      × (digit_of info 8 8 ≡ tag)
-      × (digit_of info 16 8 ≡ gap)
-      × (digit_of info 32 16 ≡ depth)
-      × (digit_of info 48 16 ≡ fields)
-  has_flags :
-      (has_flag info uninhabited_flag ≡ eqb empty 1)
-      × (has_flag info scalar_flag ≡ false)
-      × (has_flag info enum_flag ≡ ltb 0 flags)
-      × (has_flag info explicit_flag ≡ ltb enum_flag flags)
-      × (has_flag info signed_flag ≡ eqb flags 28)
+-- A tag has `count` numbers. A variant with no values has no tag.
+mod _ (count variants : ℕ) (is_empty : ℕ → Bool) (tag : ℕ → ℕ) where
+  abbrev pub tag_or_zero : (variant : ℕ) → ℕ
+  tag_or_zero v = cond (is_empty v) 0 (tag v)
 
-is_info : (info exponent tag gap empty flags depth fields : ℕ)
-    → info ≡ ((((fields * 2 ^ 16 + depth) * 256 + flags + empty) * 256 + gap) * 256 + tag) * 256
-        + exponent
-    → AreFlags flags
-    → exponent < 64 × tag ≤ 8 × gap < 256 × empty ≤ 1 × 0 < depth × depth < 2 ^ 16 × fields < 2 ^ 16
-    → IsInfo info exponent tag gap empty flags depth fields
-is_info info _ _ _ empty flags _ _ sum are_flags small = record {
-  is_word = omega only (sum, are_flags, small);
-  digits = omega only (sum, are_flags, small);
-  has_flags = by_byte (digit_of info 24 8) (omega only (sum, are_flags, small));
-}
-  where
-    by_byte : (byte : ℕ)
-        → byte ≡ flags + empty
-        → (eqb (byte / 1 % 2) 1 ≡ eqb empty 1)
-          × (eqb (byte / 2 % 2) 1 ≡ false)
-          × (eqb (byte / 4 % 2) 1 ≡ ltb 0 flags)
-          × (eqb (byte / 8 % 2) 1 ≡ ltb enum_flag flags)
-          × (eqb (byte / 16 % 2) 1 ≡ eqb flags 28)
-    by_byte _ same = grind_qf only (same, are_flags, small.3)
+  abbrev pub nearness_of : (from variant : ℕ) → ℕ
+  nearness_of from v =
+      cond (is_empty v) 0 (cond (leb (tag v) from) (from - tag v) (count - 1 - (tag v - from - 1)))
 
-mod _ {declarations : Declarations} {view : View} {words : Words} {table : ℕ} {ty : Concrete}
-    {depth fields : ℕ} (it : IsComplete declarations view words table ty depth fields) where
-  abbrev own_word : (index : ℕ) → ℕ
-  own_word = extent_at it.layout.size it.layout.niche (tag_in (shape_of declarations ty))
+  abbrev pub free_after : (from : ℕ) → ℕ
+  free_after from = count - 1 - most (nearness_of from) variants
 
-  has_own_layout : (later : View) (info exponent : ℕ)
-      → Extends view later
-      → layout_of declarations ty ≡ some it.layout
-      → 2 ^ exponent ≡ words align_slot
-      → IsInfo info exponent
-          (words tag_size_slot)
-          (words niche_size_slot)
-          (words uninhabited_slot)
-          (words flags_word)
-          depth fields
-      → (later.word (slot_at table size_at) ≡ some (own_word size_at))
-        × (later.word (slot_at table info_at) ≡ some info)
-        × (later.word (slot_at table niche_offset_at) ≡ some (own_word niche_offset_at))
-        × (later.word (slot_at table niche_start_at) ≡ some (own_word niche_start_at))
-        × (later.word (slot_at table niche_count_at) ≡ some (own_word niche_count_at))
-      → HasLayout declarations later.word table ty
-  has_own_layout later info _ grows has_layout aligned known filled =
-      let draft = it.is_drafted in
-      let gap = it.layout.niche in
-      let tag = tag_in (shape_of declarations ty) in
-      let named = same_definition declarations later.word table ty in
-      record {
-        layout = it.layout;
-        info = info;
-        has_layout = has_layout;
-        words = (filled.0, filled.1);
-        is_small = (draft.is_small.0, draft.is_small.1);
-        align = ap (λ n. 2 ^ n) known.digits.0 ∙ aligned ∙ draft.extent.1;
-        flags = (known.has_flags.1 ∙ sym it.is_composite,
-            known.has_flags.0 ∙ grind_qf only draft.extent.2);
-        explicit_is_named = λ explicit.
-            let high : enum_flag < words flags_word =
-              grind_qf only (sym known.has_flags.3 ∙ explicit) in
-            λ j.
-              (known.has_flags.2
-                  ∙ let test : ltb 0 (words flags_word) ≡ true = grind_qf only high in test)
-                j
-              && (ap is_some named ∙ it.flags.1 (omega only high)) j;
-        depth =
-            subst⁻¹ (λ n. Settles (λ limit. layout_within declarations limit ty) n it.layout)
-              known.digits.3 it.settles;
-        has_niche = record {
-          offset = own_word niche_offset_at;
-          start = own_word niche_start_at;
-          words = (filled.2, filled.3,
-              let same : cond (eqb gap.numbers.size 0) 0 gap.numbers.size ≡ gap.numbers.size =
-                  grind_qf only in
-                filled.4 ∙ λ j. some (same j));
-          if_any = λ positive.
-              (at_niche tag.size tag.start gap.numbers.size gap.bytes.start positive
-                  λ tagged. draft.at_tag tagged positive,
-                known.digits.2 ∙ (draft.if_niche positive).1,
-                at_niche 0 0 gap.numbers.size (gap.numbers.start % 256 ^ gap.bytes.size) positive
-                  λ tagged. absurd (omega only tagged));
-        };
-        tag = λ shape has_shape.
-            let same = ap tag_in has_shape in
-            let tail = it.tail shape has_shape in
-            record {
-              size =
-                  subst (λ (own : Range). (digit_of info 8 8 ≡ own.size) × IsWidth own.size) same
-                    (known.digits.1 ∙ draft.has_tag.0, draft.has_tag.2);
-              offset = (_, filled.2,
-                  subst (λ (own : Range). 0 < own.size → own_word niche_offset_at ≡ own.start) same
-                    λ tagged. grind_qf only tagged);
-              unless_enum =
-                  λ plain. tail.unless_enum (grind_qf only (sym known.has_flags.2 ∙ plain));
-              if_enum = λ tagged implicit.
-                  let (first, packed, has_first, has_packed, are_words) = tail.if_enum (
-                    grind_qf only (sym known.has_flags.2 ∙ tagged, sym known.has_flags.3 ∙ implicit,
-                      it.flags.0)) in
-                  (first, packed,
-                    ap (λ n. later.word (slot_at table (layout_slots + n))) known.digits.4
-                      ∙ grows.word _ _ has_first,
-                    ap (λ n. later.word (slot_at table (layout_slots + n + 1))) known.digits.4
-                      ∙ grows.word _ _ has_packed,
-                    are_words);
-            };
-        members = λ definition shape is_named has_shape.
-            let tail = it.tail shape has_shape in
-            record {
-              offsets = λ variant index field found.
-                  grows.word _ _
-                    (tail.offsets definition (sym named ∙ is_named) variant index field found);
-              if_explicit = λ explicit.
-                  subst⁻¹ (HasDiscriminants definition.repr shape) known.has_flags.4 (
-                    tail.if_explicit definition (sym named ∙ is_named)
-                      (grind_qf only (sym known.has_flags.3 ∙ explicit)));
-            };
-      }
+  abbrev pub gap_of : (variant : ℕ) → ℕ
+  gap_of v = cond (is_empty v) 0 (free_after (tag v))
 
-mod _ (caller : Caller) (may_run_out : caller.MayRunOut) where
-  exponent_of_spec : {tables : Tables} {words : Words} {room align : ℕ} {Then : Postcondition}
-      → 0 < room
-      → IsCache caller.is_linked tables
-      → ((n : ℕ) → n < 64 → 2 ^ n ≡ align → Then n (with_words tables words))
-      → Calls caller room exponent_of [ align ] (with_words tables words) Then
-  exponent_of_spec {tables} {words} {align} deep is_cache done = enter caller deep (refl,
-      λ any_index.
-        counts 64 (λ _. ℕ) (λ _ _. ([ align, any_index ], with_words tables words)) 0
-          (λ _ _ _ limit. limit)
-          (λ i _ small _ again. (_, in_cache (has_power caller is_cache i small),
-            (λ same. done i small same, λ _. again 0)))
-          λ _. may_run_out)
+  abbrev pub gap_rank : (gap variant : ℕ) → ℕ
+  gap_rank gap v = cond (is_empty v || not (eqb (free_after (tag v)) gap)) 0 (count - 1 - tag v)
 
-  niche_word_spec :
-      {tables : Tables} {words : Words} {room : ℕ} {it : Extent} {tag : Range} (index : ℕ)
-      → 0 < room × ((index ≡ niche_offset_at) ⊎ (index ≡ niche_start_at))
-      → IsDrafted words it tag
-      → Yields caller
-          (with_words tables words)
-          room niche_word
-          [ index ]
-          (extent_at it.size it.niche tag index)
-  niche_word_spec {words} {it} index deep draft = yields caller deep.0 λ _ done.
-      let place = λ (positive : ¬ (words niche_count_slot ≡ 0)).
-        draft.if_niche (omega only (positive, draft.extent.3)) in
-      (refl,
-        (λ is_offset. (_, in_draft 9 refl,
-          (λ tagged. (_, in_draft 8 refl,
-            done _ (grind_qf only (is_offset, tagged, draft.has_tag.0, draft.has_tag.1))),
-          λ plain. (_, in_draft 7 refl,
-            (λ empty.
-              done _ (grind_qf only (is_offset, plain, empty, draft.has_tag.0, draft.extent.3)),
-            λ positive.
-              (λ _. (_, in_draft 4 refl,
-                  done _ (
-                    grind_qf only (is_offset, plain, positive, draft.has_tag.0, draft.extent.3,
-                      (place positive).0))),
-                λ other. absurd (other is_offset)))))),
-        λ is_start. (_, in_draft 7 refl,
-          (λ empty. done _ (grind_qf only (deep.1, is_start, empty, draft.extent.3)),
-          λ positive. (λ same. absurd (is_start same),
-            λ _. (_, in_draft 6 refl,
-              done _ (
-                grind_qf only
-                  (deep.1, is_start, positive, draft.extent.3, (place positive).2))))))))
+  abbrev pub before_gap : (gap : ℕ) → ℕ
+  before_gap gap =
+      let greatest = most tag_or_zero variants in
+      cond (eqb (free_after greatest) gap) greatest (count - 1 - most (gap_rank gap) variants)
 
-  pub fill_layout_spec :
-      {tables : Tables} {words : Words} {room table depth fields : ℕ} {ty : Concrete}
-      → 1 < room
-        × 0 < depth
-        × depth ≤ (depth_limit caller.executable) + 1
-        × depth ≤ max_depth
-        × fields ≤ no_variant
-      → IsCache caller.is_linked tables
-      → IsOwnType caller tables.view table ty
-      → IsComplete caller.executable.program.declarations tables.view words table ty depth fields
-      → Updates caller tables words room fill_layout [ table, depth, fields ] λ n _. n ≡ 0
-  fill_layout_spec {tables} {words} {room} {table} {depth} {fields} {ty} deep is_cache own it =
-      record {
-        next = λ done.
-            let draft = it.is_drafted in
-            let low : words uninhabited_slot ≤ 1
-                × words flags_word ≤ 28
-                × words niche_size_slot < 256
-                × words tag_size_slot ≤ 8 =
-              (grind_qf only draft.extent.2, omega only it.flags.0, draft.is_small.2,
-                omega only (draft.has_tag.0, draft.has_tag.2)) in
-            enter caller (omega only deep) (refl,
-              λ _ _. (_, in_draft 1 refl,
-                (fill_extent size_at _ (omega only) draft.extent.0 is_cache (same_view _)).next
-                  λ _ _ a_cache a has_size.
-                    (niche_word_spec niche_offset_at (omega only deep) draft).next (
-                      (fill_extent niche_offset_at _ (omega only) refl a_cache a).next
-                        λ _ _ b_cache b has_offset.
-                          (niche_word_spec niche_start_at (omega only deep) draft).next (
-                            (fill_extent niche_start_at _ (omega only) refl b_cache (a then b)).next
-                              λ _ _ c_cache c has_start. (_, in_draft 7 refl,
-                                (fill_extent niche_count_at (words 7) (omega only)
-                                    (grind_qf only draft.extent.3) c_cache ((a then b) then c)).next
-                                  λ _ _ d_cache d has_count. (_, in_draft 11 refl, (_,
-                                    in_draft 3 refl, (omega only (deep, low), (_, in_draft 5 refl,
-                                    (_, in_draft 9 refl, (omega only (deep, low), (_,
-                                    in_draft 2 refl,
-                                    exponent_of_spec (omega only deep) d_cache
-                                      λ exponent small aligned.
-                                        let known =
-                                          is_info _ exponent (words 9) (words 5) (words 3)
-                                            (words 11) depth fields refl it.flags.0
-                                            (omega only (deep, low, small)) in
-                                        let grows = ((a then b) then c) then d in
-                                        (known.is_word.1,
-                                          (fill_word caller own info_at (omega only) _
-                                              (omega only deep) d_cache grows
-                                              (record {
-                                                if_extent = λ _ other. absurd (other refl);
-                                                if_member = λ high. absurd (omega only high);
-                                                if_info = λ _. (known.is_word.0,
-                                                    λ later e has_info.
-                                                      has_own_layout it later _ exponent
-                                                        (grows then e) has_layout aligned known
-                                                        ((((b then c) then d) then e).word _ _
-                                                            has_size,
-                                                          has_info,
-                                                          ((c then d) then e).word _ _ has_offset,
-                                                          (d then e).word _ _ has_start,
-                                                          e.word _ _ has_count));
-                                              })
-                                              λ _ empty.
-                                                absurd (omega only (empty.if_info refl).0)).next
-                                            λ _ last last_cache step _.
-                                              done 0 last last_cache (grows then step)
-                                                refl)))))))))))));
-      }
+  ends_by : (from next : ℕ)
+      → next < variants
+      → from < tag_or_zero next
+      → free_after from < tag_or_zero next - from
+  ends_by from next inside higher =
+      let nearest : nearness_of from next ≡ count - 1 - (tag_or_zero next - from - 1) =
+        grind_qf only higher in
+      omega only (higher, nearest, at_most_most (nearness_of from) variants next inside)
+
+  abbrev pub is_short : (wanted variant : ℕ) → Bool
+  is_short wanted v =
+      ltb (v + 1) variants
+      && (ltb (tag_or_zero v) (tag_or_zero (v + 1))
+          && leb (tag_or_zero (v + 1) - tag_or_zero v) (max wanted 1))
+
+  abbrev pub gap_if_long : (wanted variant : ℕ) → ℕ
+  gap_if_long wanted v = cond (is_short wanted v) 0 (gap_of v)
+
+  pub long_or_short : (wanted v : ℕ)
+      → (gap_if_long wanted v ≡ gap_of v) ⊎ ((gap_if_long wanted v ≡ 0) × gap_of v < wanted)
+  long_or_short wanted v = by_test (is_short wanted v) refl
     where
-      has_layout : layout_of caller.executable.program.declarations ty ≡ some it.layout
-      has_layout = it.settles.from_then_on (suc (depth_limit caller.executable)) (omega only deep)
+      by_values : (b : Bool) → cond b 0 (free_after (tag v)) ≤ free_after (cond b 0 (tag v))
+      by_values true = omega
+      by_values false = omega
 
-      fill_extent : {now : Tables} (index value : ℕ)
-          → index < layout_slots × ¬ (index ≡ info_at)
-          → value ≡ own_word it index
-          → IsCache caller.is_linked now
-          → Extends tables.view now.view
-          → Updates caller now words
-              (room - 1)
-              fill
-              [ table, index, value ]
-              λ _ later. later.word (slot_at table index) ≡ some (own_word it index)
-      fill_extent index value inside same now_cache grows = record {
-        next = λ done.
-            let is_own : (later : View) (n : ℕ)
-                → IsLayoutWord caller.executable.program.declarations ty later table index n
-                → n ≡ own_word it index =
-              λ _ _ is_word.
-                let (layout, found, is_n) = is_word.if_extent inside.0 inside.1 in
-                is_n
-                ∙ ap
-                    (λ (one : Layout).
-                      extent_at one.size one.niche
-                        (tag_in (shape_of caller.executable.program.declarations ty)) index)
-                    (some-injective layout it.layout (sym found ∙ has_layout)) in
-            (fill_word caller own index (omega only inside) value (omega only deep) now_cache grows
-                (record {
-                  if_extent = λ _ _. (it.layout, has_layout, same);
-                  if_member = λ high. absurd (omega only (high, inside));
-                  if_info = λ wrong. absurd (inside.1 wrong);
-                })
-                λ later empty. same ∙ sym (is_own later 0 empty)).next
-              λ result later later_cache step (n, has_word, is_word).
-                done result later later_cache step
-                  (has_word ∙ λ j. some (is_own later.view n is_word j));
-      }
+      by_test : (b : Bool)
+          → is_short wanted v ≡ b
+          → (cond b 0 (gap_of v) ≡ gap_of v) ⊎ ((cond b 0 (gap_of v) ≡ 0) × gap_of v < wanted)
+      by_test false _ = inl refl
+      by_test true short =
+          let is_near : tag_or_zero (v + 1) - tag_or_zero v ≤ max wanted 1 = grind_qf only short in
+          let ends = ends_by (tag_or_zero v) (v + 1) (grind_qf only short) (grind_qf only short) in
+          let same : gap_of v ≤ free_after (tag_or_zero v) = by_values (is_empty v) in
+          elim (ℕ_discrete (gap_of v) 0) [
+            | yes nothing ↦ inl (sym nothing)
+            | no positive ↦ inr (refl, omega only (is_near, ends, same, positive))
+          ]
+
+  pub longest_is_long : (wanted : ℕ)
+      → wanted ≤ most gap_of variants
+      → most (gap_if_long wanted) variants ≡ most gap_of variants
+  longest_is_long wanted low =
+      let each : (v : ℕ) → v < variants → gap_if_long wanted v ≤ most gap_of variants =
+        λ v inside. omega only (long_or_short wanted v, at_most_most gap_of variants v inside) in
+      elim (most_is_met gap_of variants) [
+        | inl (_, nothing) ↦ omega only (nothing, most_at_most _ variants _ each)
+        | inr (v, inside, same) ↦ omega only (low, same, most_at_most _ variants _ each,
+            long_or_short wanted v, at_most_most (gap_if_long wanted) variants v inside)
+      ]
+
+  pub longest_is_last : (one : ℕ)
+      → one < variants
+      → is_empty one ≡ false
+      → let greatest = most tag_or_zero variants in
+        greatest ≤ free_after greatest → free_after greatest ≡ most gap_of variants
+  longest_is_last one inside kept low =
+      let (own, within, has_values, same) = where_kept is_empty tag variants one inside kept in
+      let is_own : tag_or_zero own ≡ most tag_or_zero variants = grind_qf only (has_values, same) in
+      let is_met : gap_of own ≡ free_after (most tag_or_zero variants) =
+        ap (λ b. cond b 0 (free_after (tag own))) has_values ∙ ap free_after (sym same) in
+      omega only (is_met, at_most_most gap_of variants own within,
+        most_at_most gap_of variants (free_after (most tag_or_zero variants)) λ v listed.
+          each v own within is_own (is_empty v) refl (at_most_most tag_or_zero variants v listed))
+    where
+      each : (v own : ℕ)
+          → own < variants
+          → tag_or_zero own ≡ most tag_or_zero variants
+          → (b : Bool) → is_empty v ≡ b
+          → cond b 0 (tag v) ≤ most tag_or_zero variants
+          → cond b 0 (free_after (tag v)) ≤ free_after (most tag_or_zero variants)
+      each _ _ _ _ true _ _ = omega
+      each v own within is_own false _ at_most =
+          elim (ℕ_discrete (tag v) (most tag_or_zero variants)) [
+            | yes same ↦ omega only (ap free_after same)
+            | no other ↦
+                omega only
+                  (low, is_own, ends_by (tag v) own within (omega only (is_own, at_most, other)))
+          ]
+
+  abbrev between : (from to : ℕ) → ℕ
+  between from to = (to + count - from - 1) % count
+
+  between_is : (from to : ℕ)
+      → from < count
+      → to < count
+      → (to ≤ from × (between from to ≡ count - 1 - (from - to)))
+        ⊎ (from < to × (between from to ≡ to - from - 1))
+  between_is from to low high = elim (wraps_once (to + count - from - 1) count omega) [
+    | inl (under, same) ↦ inl (omega only (low, under), same ∙ omega only (low, under))
+    | inr (over, same) ↦ inr (omega only (low, over), same ∙ omega only (low, over))
+  ]
+
+  mod _ (used : List ℕ) (lists : Lists used variants (λ v. not (is_empty v)) tag)
+      (fits : (v : ℕ) → tag v < count) (one : ℕ) (inside : one < variants)
+      (kept : is_empty one ≡ false) where
+    free_after_is : (from : ℕ) → from < count → smallest (between from) count used ≡ free_after from
+    free_after_is from low = omega only (low,
+        smallest_is lists (between from) count (count - 1) (nearness_of from)
+          λ v _. each v (between from (tag v)) (between_is from (tag v) low (fits v)),
+        smallest_at_most (between from) count used (tag one)
+          (lists.has one inside (grind_qf only kept)))
+      where
+        each : (v n : ℕ)
+            → (tag v ≤ from × (n ≡ count - 1 - (from - tag v)))
+              ⊎ (from < tag v × (n ≡ tag v - from - 1))
+            → nearness_of from v ≡ cond (not (is_empty v)) (count - 1 - n) 0
+        each v n either = grind_qf only (low, either)
+
+    abbrev greatest : ℕ
+    greatest = most tag_or_zero variants
+
+    abbrev longest : ℕ
+    longest = most gap_of variants
+
+    are_bounded : (v : ℕ)
+        → v < variants
+        → is_empty v ≡ false
+        → tag v ≤ greatest × free_after (tag v) ≤ longest
+    are_bounded v within has_values =
+        (grind_qf only (has_values, at_most_most tag_or_zero variants v within),
+          grind_qf only (has_values, at_most_most gap_of variants v within))
+
+    -- The tag that the rules pick.
+    record IsChosen (own : ℕ) : Type 0 where
+      is_inside : own < variants
+      has_values : is_empty own ≡ false
+      has_gap : free_after (tag own) ≡ longest
+      is_found : before_gap longest ≡ tag own
+      wins : (v : ℕ)
+          → v < variants
+          → is_empty v ≡ false
+          → free_after (tag v) ≡ longest
+          → (tag own ≡ greatest) ⊎ (tag own ≤ tag v × ¬ (tag v ≡ greatest))
+
+    chosen : (own : ℕ) × IsChosen own
+    chosen = elim (ℕ_discrete (free_after greatest) longest) [
+      | yes at_greatest ↦
+          let (own, within, has_values, same) = where_kept is_empty tag variants one inside kept in
+          (own,
+            record {
+              is_inside = within;
+              has_values = has_values;
+              has_gap = ap free_after (sym same) ∙ at_greatest;
+              is_found = grind_qf only (at_greatest, same);
+              wins = λ _ _ _ _. inl (sym same);
+            })
+      | no elsewhere ↦
+          let (any_one, any_within, any_kept, any_gap) =
+            where_kept is_empty (λ v. free_after (tag v)) variants one inside kept in
+          let (own, within, stays, same) =
+            where_kept (λ v. is_empty v || not (eqb (free_after (tag v)) longest))
+              (λ v. count - 1 - tag v) variants any_one any_within
+              (grind_qf only (any_kept, any_gap)) in
+          (own,
+            record {
+              is_inside = within;
+              has_values = grind_qf only stays;
+              has_gap = grind_qf only stays;
+              is_found = grind_qf only (elsewhere, same, fits own);
+              wins = λ v below has_values has_gap.
+                  inr
+                    (grind_qf only (same, has_values, has_gap, fits own, fits v,
+                        at_most_most (gap_rank longest) variants v below),
+                      λ is_greatest. elsewhere (ap free_after (sym is_greatest) ∙ has_gap));
+            })
+    ]
+
+    abbrev gap_from : Option (ℕ × ℕ) → Range
+    gap_from best = elim best [
+      | some (n, free) ↦ range ((n + 1) % count) free
+      | none ↦ range 1 (count - 1)
+    ]
+
+    pub longest_gap_is :
+        let gap = most gap_of variants in
+        (longest_gap count used ≡ range ((before_gap gap + 1) % count) gap) × before_gap gap < count
+    longest_gap_is =
+        let (own, it) = chosen in
+        let with_gap : ℕ → ℕ × ℕ = λ n. (n, smallest (between n) count used) in
+        let top = largest (λ n. n) used in
+        let is_top : greatest ≡ top =
+          largest_is lists (λ n. n) tag_or_zero λ v within. grind_qf only within in
+        let top_fits : top < count = omega only (is_top, fits one,
+          most_at_most tag_or_zero variants (count - 1) λ v _. grind_qf only (fits v)) in
+        let best =
+          only_best (lists_map with_gap lists)
+            (λ (each : ℕ × ℕ). each.1 * count + between each.0 top) own it.is_inside
+            (grind_qf only it.has_values)
+            λ v within stays higher.
+              let has_values : is_empty v ≡ false = grind_qf only stays in
+              let (same_gap, further) =
+                higher_score count _ _ _ _
+                  (omega only (free_after_is (tag v) (fits v), free_after_is (tag own) (fits own),
+                    it.has_gap, (are_bounded v within has_values).1))
+                  (omega only top_fits) higher in
+              ap with_gap (
+                same_tag (tag v) (tag own) top _ _ (between_is (tag v) top (fits v) top_fits)
+                  (between_is (tag own) top (fits own) top_fits) further
+                  (omega only (is_top, top_fits, (are_bounded v within has_values).0,
+                    (are_bounded own it.is_inside it.has_values).0))
+                  (it.wins v within has_values (
+                    omega only (same_gap, free_after_is (tag v) (fits v),
+                      free_after_is (tag own) (fits own), it.has_gap)))) in
+        (ap gap_from best
+            ∙ ap₂ (λ n free. range ((n + 1) % count) free) (sym it.is_found)
+                (free_after_is (tag own) (fits own) ∙ it.has_gap),
+          omega only (it.is_found, fits own))
+      where
+        same_tag : (a b top s t : ℕ)
+            → (top ≤ a × (s ≡ count - 1 - (a - top))) ⊎ (a < top × (s ≡ top - a - 1))
+            → (top ≤ b × (t ≡ count - 1 - (b - top))) ⊎ (b < top × (t ≡ top - b - 1))
+            → t ≤ s
+            → a ≤ top × b ≤ top × top < count × (greatest ≡ top)
+            → (b ≡ greatest) ⊎ (b ≤ a × ¬ (a ≡ greatest))
+            → a ≡ b
+        same_tag a b top s t is_s is_t further bounds wins =
+            grind_qf only (is_s, is_t, further, bounds, wins)

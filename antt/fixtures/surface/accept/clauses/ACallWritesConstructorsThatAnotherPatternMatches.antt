@@ -1,21 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACallThroughAHypothesisWritesWhatAnotherPatternMatches, with no name in the pattern that descends: `suc zero` is a proper part of `suc (suc
--- zero)`, at the second argument (matches §11.2). Guards against a refusal as `NotStructural` (known fault
--- 5.43).
+-- The index of `wd n : W (dbl n)` fixes `x`, and the recursion is lexicographic on the last two arguments: a node on the third, and beneath it one on
+-- the fourth, with `x` and the `W x` in the reach of both (matches §11.3, step 5; §11.5). The equation `dbl n ≗ x` is solved inside each case, at the
+-- copies. Guards against a refusal as `NotYetSupported`: a limit of the order in which a call's arguments were
+-- read. The rewriting that that refusal advised stays beside it:
+-- ACallsEarlierArgumentDependsOnAFieldOfALaterOneThroughAnIndexTwin.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data R : ℕ → ℕ → Type 0 where
-  r : {n : ℕ} → R n n
-  r2 : {n m : ℕ} → R n m
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev f : (v w : ℕ) → R v w → ℕ
-f zero w x = zero
-f (suc u) zero x = zero
-f (suc u) (suc w) r2 = suc (suc (suc zero))
-f (suc u) (suc zero) r = suc zero
-f (suc u) (suc (suc zero)) r = suc (f (suc zero) (suc zero) r)
-f (suc u) (suc (suc (suc p))) r = zero
+data W : ℕ → Type 0 where
+  wd : (n : ℕ) → W (dbl n)
+
+abbrev f : (x : ℕ) → W x → ℕ → ℕ → ℕ
+f x (wd n) zero zero = x
+f x (wd n) zero (suc l) = f (dbl (suc n)) (wd (suc n)) zero l
+f x (wd n) (suc j) l = f (dbl (suc n)) (wd (suc n)) j (suc l)

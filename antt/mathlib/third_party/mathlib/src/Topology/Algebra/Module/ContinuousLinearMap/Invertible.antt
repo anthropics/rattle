@@ -1,538 +1,755 @@
--- Copyright (c) 2024 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo, Yury Kudryashov, Frédéric Dupuis,
+--   Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Invertibility of continuous linear maps
+-- # Continuous linear maps on products and Pi types
 --
--- In this file, we define the predicate `ContinuousLinearMap.IsInvertible`, expressing that a given
--- continuous (semi)linear map is the forward direction of a `ContinuousLinearEquiv` (in other
--- words, it has a continuous inverse).
+-- In this file, we collect various constructions relating continuous linear maps with (binary or
+-- arbitrary) products.
+--
+-- ## Main definitions
+--
+-- Binary products (viewed as categorical products):
+--
+-- * `ContinuousLinearMap.fst R M₁ M₂ : M₁ × M₂ →L⟨ R ⟩ M₁` and
+--   `ContinuousLinearMap.snd R M₁ M₂ : M₁ × M₂ →L⟨ R ⟩ M₂` are the two projections, given
+--   respectively by `fst (x, y) ≡ x` and `snd (x, y) ≡ y`. These are the continuous versions
+--   of `LinearMap.fst` and `LinearMap.snd`.
+-- * `ContinuousLinearMap.prod f₁ f₂` is the continuous linear map `M →L⟨ R ⟩ N₁ × N₂` given by two
+--   continuous linear maps `f₁ : M →L⟨ R ⟩ N₁` and `f₂ : M →L⟨ R ⟩ N₂`. This is the continuous
+--   version of `LinearMap.prod`.
+-- * `ContinuousLinearMap.prod_equiv` shows that the above is a bijection: every continuous linear
+--   map to a product is obtained this way. In other words, this is the universal property of the
+--   product.
+-- * `ContinuousLinearMap.prod_map f₁ f₂` is the continuous linear map `M₁ × M₂ →L⟨ R ⟩ N₁ × N₂`
+--   given by two continuous linear maps `f₁ : M₁ →L⟨ R ⟩ N₁` and `f₂ : M₂ →L⟨ R ⟩ N₂`. This is the
+--   continuous version of `LinearMap.prod_map`.
+--
+-- Binary products (viewed as categorical coproducts):
+--
+-- * `ContinuousLinearMap.inl R M₁ M₂ : M₁ →L⟨ R ⟩ M₁ × M₂` and
+--   `ContinuousLinearMap.inr R M₁ M₂ : M₂ →L⟨ R ⟩ M₁ × M₂` are the two inclusions, given
+--   respectively by `inl x ≡ (x, 𝟘)` and `inr x ≡ (𝟘, x)`. These are the continuous versions
+--   of `LinearMap.inl` and `LinearMap.inr`.
+-- * `ContinuousLinearMap.coprod f₁ f₂` is the continuous linear map `M₁ × M₂ →L⟨ R ⟩ N` given by
+--   two continuous linear maps `f₁ : M₁ →L⟨ R ⟩ N` and `f₂ : M₂ →L⟨ R ⟩ N`. This is the continuous
+--   version of `LinearMap.coprod`.
+-- * `ContinuousLinearMap.coprod_equiv` shows that the above is a bijection: every continuous linear
+--   map from a (binary) product is obtained this way. In other words, this is the universal
+--   property of the coproduct.
+--
+-- Indexed products:
+--
+-- * `ContinuousLinearMap.pi f` is the continuous linear map `M →L⟨ R ⟩ ((i : _) → N i)` given by a
+--   family `f₁ : (i : _) → M →L⟨ R ⟩ N i` of continuous linear maps. This is the continuous version
+--   of `LinearMap.pi`.
+-- * `ContinuousLinearMap.pi_map f` is the continuous linear map
+--   `((i : _) → M i) →L⟨ R ⟩ ((i : _) → N i)` given by a family `f : (i : _) → M i →L⟨ R ⟩ N i` of
+--   continuous linear maps. This is the continuous version of `LinearMap.pi_map`.
+-- * `ContinuousLinearMap.proj j : ((i : _) → M i) →L⟨ R ⟩ M j` is the projection given by
+--   `proj i f ≡ f i`. This is the continuous version of `LinearMap.proj`.
 
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Invertible.Basic.Units
-from mathlib.Algebra.Group.IsApply use zero_apply
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-use mathlib.Algebra.Module.Submodule.LinearMap.LinearMap
-use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑◌
+from mathlib.Algebra.Group.Action.Defs use SMulCommClass, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Action.Prod use Prod-smul_comm_class
+from mathlib.Algebra.Group.Basic use add-add-add_comm
+from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.Hom.Defs use map-add
+from mathlib.Algebra.Group.IsApply use add_apply, smul_apply
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    Monoid-to_semigroup, add-zero, zero-add
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Pi use Pi-has_module
+from mathlib.Algebra.Ring.Defs use Ring, Ring-to_semiring, Semiring
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Core.Prod
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Algebra use basics, groups
+from mathlib.Instances.Parts.Ring use
+    complete_lattices, linear_maps, modules, pairs, semirings, submodules
+use mathlib.LinearAlgebra.Span.Basic.Submodule
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Bijective
-from mathlib.Prelude.Algebra use
-    AddCommMonoid, DivInvMonoid-to_monoid, Module, Monoid-to_mul_one_class,
-    MonoidWithZero-to_monoid, MulEquiv-equiv_like-coe, MulOne-to_mul, RingHomCompTriple-ids,
-    RingHomInvPair-ids, Semiring, Semiring-to_non_assoc_semiring, Units-coded, Units-has_mul
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, code_of, dec, enc, eq-true, fun_ext, in_eq, in_ex, in_refl, obtain,
-    out_eq, out_ex, refl, subst, suppose_not, sym, Ω, ∃, ∃_reads, ∃ᵖ, ≡_reads, ⊤ᵖ, 𝟘, ◌↔◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    Coded, El-encodes, ap, enc, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, out_eq, refl, sym,
+    Π_coded, Π_encodes, Σ_coded, 𝟘, ◌+◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, Injective, Subsingleton, Subsingleton-mere, Surjective, classical,
-    dite-eq_left_of_eq-true, dite-eq_right, diteᶜ
-from mathlib.Prelude.Topology use
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
-    ContinuousLinearMap-monoid_with_zero, ContinuousLinearMap-to_linear_map,
-    ContinuousLinearMap-zero, TopologicalSpace, ◌→L⟨◌⟩◌, ◌∘L◌
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap as Up
-from mathlib.Topology.Algebra.Module.Equiv.Basic use
-    ContinuousLinearEquiv-automorphism_group, ContinuousLinearEquiv-coded,
-    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.Homeomorph.Defs use IsHomeomorph, IsHomeomorph-mere
-use mathlib.Topology.Homeomorph.Defs.IsHomeomorph
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use choose-eq
-  pub from mathlib.Core.Classical.Classical use choose
+    DecidableEq, Disjoint, Equiv-equiv_like-coe, Fintype, Injectiveᵖ, ⊤, ⊥ₒ, ⨅◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, Prod-continuous_const_smul
+from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic use
+    ContinuousLinearMap-add, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-add_hom_class,
+    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
+    ContinuousLinearMap-is_smul_apply, ContinuousLinearMap-zero, ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Topology.Algebra.Monoid use Prod-continuous_add
+from mathlib.Topology.Algebra.Monoid.Defs use ContinuousAdd, continuous-add
+from mathlib.Topology.Constructions use Pi-topological_space
+from mathlib.Topology.Constructions.SumProd use Prod-topological_space
+from mathlib.Topology.Defs.Basic use TopologicalSpace
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use apply, pi, single
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
+  pub from mathlib.Topology.Continuous.Continuous use comp', id'
 pub mod ContinuousLinearMap where
   pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp-id, comp-zero, comp_apply, ext, id-comp
+      Continuous-to_linear_map, coe-Injective, coe_inj, comp-id, continuous, ext, ext_iff
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
       comp, id
-mod LinearEquiv where
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_injective, of_top
-mod Ring where
-  pub from mathlib.Algebra.GroupWithZero.Invertible.Ring use inverse-Invertible
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Ring use
-      inverse, inverse-one, inverse_non_IsUnit
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod LinearMap where
+  pub from mathlib.LinearAlgebra.Pi.LinearMap use i_inf-ker-proj, sum-single_apply
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use
+      comp-coprod, coprod-inl, coprod-inl-inr, coprod-inr, ker-coprod_of_Disjoint-range, ker-prod,
+      ker-prod-ker-le-ker-coprod, prod_ext_iff, range-coprod, range-prod-eq
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi, pi_map, proj, single
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use
+      coprod, fst, inl, inr, prod, prod_map, snd
+pub mod Pi where
+  unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
+  unfoldable pub from mathlib.Logic.Function.Defs.Pi use map
 
 pub mod ContinuousLinearMap where
-  mod _ {ℓ κ μ} {R : Type ℓ} {M : Type κ} {M₂ : Type μ} ⦃tM : TopologicalSpace M⦄
-      ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ (f : M →L⟨ R ⟩ M₂) where
-    unfoldable pub IsInvertibleᵖ : Ω
-    IsInvertibleᵖ =
-        code_of (∃ λ (A : M ≃L⟨ R ⟩ M₂). ContinuousLinearEquiv.to_continuous_linear_map A ≡ f)
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄
+      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄ {M₂ : Type μ}
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
+      {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+      ⦃modRM₃ : Module R M₃⦄ (f₁ : M₁ →L⟨ R ⟩ M₂) (f₂ : M₁ →L⟨ R ⟩ M₃) where
+    -- ### Properties that hold for non-necessarily commutative semirings.
 
-    -- A continuous linear map is invertible if it is the forward direction of a continuous linear
-    -- equivalence.
-    abbrev pub IsInvertible : Type 0
-    IsInvertible = El IsInvertibleᵖ
+    -- The Cartesian product of two bounded linear maps, as a bounded linear map.
+    unfoldable pub prod : M₁ →L⟨ R ⟩ (M₂ × M₃)
+    prod =
+        let x : M₁ →ₗ⟨ R ⟩ (M₂ × M₃) = LinearMap.prod f₁.to_linear_map f₂.to_linear_map in
+        record {
+          to_linear_map = x;
+          cont' =
+              unfold DFunLike.coe Function.prod LinearMap.prod in
+              Continuous.prod_mk (continuous f₁) (continuous f₂);
+        }
 
-  -- Introduce a function `inverse` from `M →L⟨ R ⟩ M₂` to `M₂ →L⟨ R ⟩ M`, which
-  -- sends `f` to the inverse of `f` if `f` is a continuous linear equivalence and to `𝟘` otherwise.
-  -- This definition is somewhat ad hoc, but one needs a fully (rather than partially) defined
-  -- inverse function for some purposes, including for calculus.
-  unfoldable pub inverse {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-      → (M →L⟨ R ⟩ M₂)
-      → M₂ →L⟨ R ⟩ M
-  unfolding IsInvertibleᵖ
-  inverse a =
-      diteᶜ (IsInvertibleᵖ a)
-        (λ h. ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-            (Classical.choose h)))
-        λ _. 𝟘
+    pub coe-prod : prod.to_linear_map ≡ LinearMap.prod f₁.to_linear_map f₂.to_linear_map
+    unfolding prod LinearMap.prod
+    coe-prod = refl
 
-  pub mod IsInvertible where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-        ⦃modRM₂ : Module R M₂⦄ where
-      pub fold :
-          {f : M →L⟨ R ⟩ M₂}
-          (h : ∃ λ (A : M ≃L⟨ R ⟩ M₂). ContinuousLinearEquiv.to_continuous_linear_map A ≡ f)
-          → IsInvertible f
-      unfolding IsInvertibleᵖ
-      fold h = enc h
+    pub prod_apply : (x : M₁) → ⟦ prod ⟧ x ≡ (⟦ f₁ ⟧ x, ⟦ f₂ ⟧ x)
+    unfolding prod DFunLike.coe Function.prod LinearMap.prod
+    prod_apply x = refl
 
-      pub equiv :
-          {f : M ≃L⟨ R ⟩ M₂} → IsInvertible (ContinuousLinearEquiv.to_continuous_linear_map f)
-      unfolding IsInvertibleᵖ
-      equiv {f} = in_ex f in_refl
-
-      pub equivᵖ :
-          {f : M ≃L⟨ R ⟩ M₂} → IsInvertibleᵖ (ContinuousLinearEquiv.to_continuous_linear_map f) ≡ ⊤ᵖ
-      equivᵖ = eq-true equiv
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (M₁ : Type κ) ⦃cM₁ : Coded M₁⦄
+      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄ (M₂ : Type μ)
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄
       ⦃modRM₂ : Module R M₂⦄ where
-    -- By definition, if `e : M ≃L⟨ R ⟩ M₂` then `inverse
-    -- (ContinuousLinearEquiv.to_continuous_linear_map e) ≡
-    -- ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)`.
-    pub inverse-equiv : (e : M ≃L⟨ R ⟩ M₂)
-        → inverse (ContinuousLinearEquiv.to_continuous_linear_map e)
-          ≡ ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-    unfolding IsInvertibleᵖ inverse
-    inverse-equiv e =
-        let c = ContinuousLinearEquiv.to_continuous_linear_map in
-        let q : (λ (y : M ≃L⟨ R ⟩ M₂). c y ≡ᵖ c e) ≡ (◌≡ᵖ e) =
-          fun_ext λ _. ContinuousLinearEquiv.coe_injᵖ in
-        let k =
-          subst (λ P. (h : El (∃ᵖ λ (y : M ≃L⟨ R ⟩ M₂). P y)) → Classical.choose h ≡ e) (sym q)
-            λ _. Classical.choose-eq e in
-        dite-eq_left_of_eq-true {dc = classical} (IsInvertible.equivᵖ {f = e})
-        ∙ ap
-            (λ (x : M ≃L⟨ R ⟩ M₂).
-              ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm x))
-            (k _)
+    -- The left injection into a product is a continuous linear map.
+    unfoldable pub inl : M₁ →L⟨ R ⟩ (M₁ × M₂)
+    inl = prod (id R M₁) 𝟘
 
-    -- By definition, if `f` is not invertible then `inverse f ≡ 𝟘`.
-    pub inverse_of_not-IsInvertible : {f : M →L⟨ R ⟩ M₂} (hf : ¬ IsInvertible f) → inverse f ≡ 𝟘
-    unfolding inverse
-    inverse_of_not-IsInvertible hf = grind dite-eq_right
+    -- The right injection into a product is a continuous linear map.
+    unfoldable pub inr : M₂ →L⟨ R ⟩ (M₁ × M₂)
+    inr = prod 𝟘 (id R M₂)
 
-  pub mod IsInvertible where
-    pub of_inverse {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-        ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-        {f : M →L⟨ R ⟩ M₂} {g : M₂ →L⟨ R ⟩ M} (hf : f ∘L g ≡ id R M₂) (hg : g ∘L f ≡ id R M)
-        → IsInvertible f
-    unfolding ContinuousLinearEquiv.equiv_of_inverse ContinuousLinearEquiv.equiv_of_inverse'
-        ContinuousLinearEquiv.to_continuous_linear_map
-    of_inverse {f} {g} hf hg =
-        fold (∣ (ContinuousLinearEquiv.equiv_of_inverse' f g (in_eq hf) (in_eq hg), refl) ∣₁)
+    -- `Prod.fst` as a `ContinuousLinearMap`.
+    unfoldable pub fst : (M₁ × M₂) →L⟨ R ⟩ M₁
+    unfolding LinearMap.fst
+    fst =
+        let x : (M₁ × M₂) →ₗ⟨ R ⟩ M₁ = LinearMap.fst R M₁ M₂ in
+        record { to_linear_map = x; cont' = Continuous.fst Continuous.id' }
 
-  pub inverse-eq {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ {f : M →L⟨ R ⟩ M₂}
-      {g : M₂ →L⟨ R ⟩ M} (hf : f ∘L g ≡ id R M₂) (hg : g ∘L f ≡ id R M)
-      → inverse f ≡ g
-  unfolding ContinuousLinearEquiv.equiv_of_inverse ContinuousLinearEquiv.equiv_of_inverse'
-      ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe
-  inverse-eq {f} {g} hf hg =
-      rw
-        (← ContinuousLinearEquiv.to_continuous_linear_map-equiv_of_inverse' f g (in_eq hf)
-            (in_eq hg),
-          inverse-equiv)
-        (ext λ x. refl)
+    -- `Prod.snd` as a `ContinuousLinearMap`.
+    unfoldable pub snd : (M₁ × M₂) →L⟨ R ⟩ M₂
+    unfolding LinearMap.snd
+    snd =
+        let x : (M₁ × M₂) →ₗ⟨ R ⟩ M₂ = LinearMap.snd R M₁ M₂ in
+        record { to_linear_map = x; cont' = Continuous.snd Continuous.id' }
 
-  pub mod IsInvertible where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-        ⦃modRM₂ : Module R M₂⦄ where
-      pub «unfold» : {f : M →L⟨ R ⟩ M₂} (h : IsInvertible f)
-          → ∃ λ (A : M ≃L⟨ R ⟩ M₂). ContinuousLinearEquiv.to_continuous_linear_map A ≡ f
-      unfolding IsInvertibleᵖ
-      «unfold» h = dec h
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄
+      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄ {M₂ : Type μ}
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+      ⦃modRM₂ : Module R M₂⦄ where
+    pub inl_apply : (x : M₁) → ⟦ inl R M₁ M₂ ⟧ x ≡ (x, 𝟘)
+    unfolding inl prod id DFunLike.coe Function.prod LinearMap.prod
+    inl_apply x = refl
 
-      pub zero_iff : IsInvertible (𝟘 {α = M →L⟨ R ⟩ M₂}) ↔ Subsingleton M × Subsingleton M₂
-      zero_iff =
-          (λ h. obtain (ContinuousLinearMap.IsInvertible.unfold h) λ e he.
-              (Subsingleton.intro λ x y.
-                  in_eq (Injective.unfold (ContinuousLinearEquiv.injective e) x y (q e he x y)),
-                Subsingleton.intro λ a b. in_eq (
-                  sym (ContinuousLinearEquiv.apply_symm_apply e a)
-                  ∙ q e he _ _
-                  ∙ ContinuousLinearEquiv.apply_symm_apply e b)),
-            λ (a, b).
-              of_inverse {g = 𝟘} (ext λ x. out_eq (b.all_eq' _ _))
-                (ext λ x. out_eq (a.all_eq' _ _)))
-        where
-          c : (e : M ≃L⟨ R ⟩ M₂) (p : M)
-              → ⟦ e ⟧ p ≡ ⟦ ContinuousLinearEquiv.to_continuous_linear_map e ⟧ p
-          c e p = unfold ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe in refl
+    pub inr_apply : (x : M₂) → ⟦ inr R M₁ M₂ ⟧ x ≡ (𝟘, x)
+    unfolding inr prod id DFunLike.coe Function.prod LinearMap.prod
+    inr_apply x = refl
 
-          q : (e : M ≃L⟨ R ⟩ M₂)
-              → ContinuousLinearEquiv.to_continuous_linear_map e ≡ 𝟘
-              → (p r : M) → ⟦ e ⟧ p ≡ ⟦ e ⟧ r
-          q e he p r =
-              c e p
-              ∙ ap (λ g. ⟦ g ⟧ p) he
-              ∙ zero_apply ⦃zeroβ = _⦄
-                  ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_zero_apply⦄
-                  p
-              ∙ sym (
-                  zero_apply ⦃zeroβ = _⦄
-                    ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_zero_apply⦄
-                    r)
-              ∙ sym (ap (λ g. ⟦ g ⟧ r) he)
-              ∙ sym (c e r)
+    pub coe-inl : (inl R M₁ M₂).to_linear_map ≡ LinearMap.inl R M₁ M₂
+    unfolding inl prod id LinearMap.inl LinearMap.prod DFunLike.coe
+    coe-inl = refl
 
-  pub inverse-zero {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-      → inverse (𝟘 {α = M →L⟨ R ⟩ M₂}) ≡ 𝟘
-  inverse-zero =
-      by_em (IsInvertible 𝟘) (λ h. ext λ x. out_eq ((IsInvertible.zero_iff.0 h).0.all_eq' _ _))
-        inverse_of_not-IsInvertible
+    pub coe-inr : (inr R M₁ M₂).to_linear_map ≡ LinearMap.inr R M₁ M₂
+    unfolding inr prod id LinearMap.inr LinearMap.prod DFunLike.coe
+    coe-inr = refl
 
-  pub mod IsInvertible where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ where
-      pub comp {ν} :
-          {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-          ⦃tM₃ : TopologicalSpace M₃⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-          ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
-          ⦃modRM₃ : Module R M₃⦄ {g : M₂ →L⟨ R ⟩ M₃} {f : M →L⟨ R ⟩ M₂} (hg : IsInvertible g)
-          (hf : IsInvertible f)
-          → IsInvertible (g ∘L f)
-      unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.trans
-          ContinuousLinearMap.comp LinearEquiv.trans
-      comp hg hf = obtain («unfold» hg) λ B eB.
-          obtain («unfold» hf)
-            λ A eA. fold (∣ (ContinuousLinearEquiv.trans A B, ap₂ (λ x y. x ∘L y) eB eA) ∣₁)
+    pub comp-inl-add-comp-inr {ν} :
+        {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+        ⦃modRM₃ : Module R M₃⦄ (L : (M₁ × M₂) →L⟨ R ⟩ M₃) (v : M₁ × M₂)
+        → ⟦ L ∘L inl R M₁ M₂ ⟧ v.0 + ⟦ L ∘L inr R M₁ M₂ ⟧ v.1 ≡ ⟦ L ⟧ v
+    unfolding inl inr prod comp id DFunLike.coe Function.prod LinearMap.prod
+    comp-inl-add-comp-inr {M₃} L v =
+        simp (← map-add {M = M₁ × M₂} {N = M₃} L (v.0, 𝟘) (𝟘, v.1), add-zero v.0, zero-add v.1)
 
-      pub inverse_apply_eq :
-          ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄
-          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃modRM₂ : Module R M₂⦄ {f : M →L⟨ R ⟩ M₂} {x : M} {y : M₂} (hf : IsInvertible f)
-          → ⟦ ContinuousLinearMap.inverse f ⟧ y ≡ x ↔ y ≡ ⟦ f ⟧ x
-      inverse_apply_eq hf = obtain («unfold» hf) λ A hA.
-          rw (← hA, inverse-equiv A, ContinuousLinearEquiv.coe-coe (ContinuousLinearEquiv.symm A),
-              ContinuousLinearEquiv.coe-coe A)
-            (ContinuousLinearEquiv.symm_apply_eq A)
+    pub ker-prod {ν} :
+        {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+        ⦃modRM₃ : Module R M₃⦄ (f : M₁ →L⟨ R ⟩ M₂) (g : M₁ →L⟨ R ⟩ M₃)
+        → LinearMap.ker (prod f g).to_linear_map
+          ≡ LinearMap.ker f.to_linear_map ⊓ LinearMap.ker g.to_linear_map
+    unfolding prod
+    ker-prod f g = LinearMap.ker-prod f.to_linear_map g.to_linear_map
 
-      mod _ {ν} {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-          ⦃tM₃ : TopologicalSpace M₃⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-          ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
-          ⦃modRM₃ : Module R M₃⦄ where
-        pub equiv-comp : {e : M₂ ≃L⟨ R ⟩ M₃} {f : M →L⟨ R ⟩ M₂}
-            → IsInvertible (ContinuousLinearEquiv.to_continuous_linear_map e ∘L f) ↔ IsInvertible f
-        equiv-comp {e} {f} =
-            (λ h. obtain («unfold» h) λ A hA. fold (
-                ∣ (ContinuousLinearEquiv.trans A (ContinuousLinearEquiv.symm e),
-                  ext λ x.
-                    rw
-                      (ContinuousLinearEquiv.coe-coe
-                          (ContinuousLinearEquiv.trans A (ContinuousLinearEquiv.symm e)),
-                        ContinuousLinearEquiv.trans_apply, ← ContinuousLinearEquiv.coe-coe A, hA,
-                        comp_apply, ContinuousLinearEquiv.coe-coe e)
-                      (ContinuousLinearEquiv.symm_apply_apply e (⟦ f ⟧ x))) ∣₁),
-              λ h. obtain («unfold» h) λ A hA. fold (
-                ∣ (ContinuousLinearEquiv.trans A e,
-                  ext λ x. rw (← hA, comp_apply,
-                    ContinuousLinearEquiv.coe-coe (ContinuousLinearEquiv.trans A e),
-                    ContinuousLinearEquiv.trans_apply, ContinuousLinearEquiv.coe-coe e,
-                    ContinuousLinearEquiv.coe-coe A)) ∣₁))
+    pub coe-fst : (fst R M₁ M₂).to_linear_map ≡ LinearMap.fst R M₁ M₂
+    unfolding fst LinearMap.fst
+    coe-fst = refl
 
-        pub comp-equiv : {e : M₃ ≃L⟨ R ⟩ M} {f : M →L⟨ R ⟩ M₂}
-            → IsInvertible (f ∘L ContinuousLinearEquiv.to_continuous_linear_map e) ↔ IsInvertible f
-        comp-equiv {e} =
-            (λ h. obtain («unfold» h) λ A hA. fold (
-                ∣ (ContinuousLinearEquiv.trans (ContinuousLinearEquiv.symm e) A,
-                  ext λ x.
-                    rw
-                      (ContinuousLinearEquiv.coe-coe
-                          (ContinuousLinearEquiv.trans (ContinuousLinearEquiv.symm e) A),
-                        ContinuousLinearEquiv.trans_apply, ← ContinuousLinearEquiv.coe-coe A, hA,
-                        comp_apply, ContinuousLinearEquiv.coe-coe e,
-                        ContinuousLinearEquiv.apply_symm_apply e x)) ∣₁),
-              λ h. obtain («unfold» h) λ A hA. fold (
-                ∣ (ContinuousLinearEquiv.trans e A,
-                  ext λ x. rw (← hA, comp_apply,
-                    ContinuousLinearEquiv.coe-coe (ContinuousLinearEquiv.trans e A),
-                    ContinuousLinearEquiv.trans_apply, ContinuousLinearEquiv.coe-coe e,
-                    ContinuousLinearEquiv.coe-coe A)) ∣₁))
+    pub coe-fst' : ⟦ fst R M₁ M₂ ⟧ ≡ λ a. a.0
+    unfolding fst DFunLike.coe
+    coe-fst' = refl
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃tM₂ : TopologicalSpace M₂⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₃ : Module R M₃⦄ where
-    pub inverse-equiv-comp : {e : M₂ ≃L⟨ R ⟩ M₃} {f : M →L⟨ R ⟩ M₂}
-        → inverse (ContinuousLinearEquiv.to_continuous_linear_map e ∘L f)
-          ≡ inverse f
-            ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-    unfolding ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
-        ContinuousLinearEquiv.trans comp DFunLike.coe Equiv.trans LinearEquiv.trans
-    inverse-equiv-comp {e} {f} =
-        by_em (IsInvertible f)
-          (λ hf. obtain (IsInvertible.unfold hf) λ A hA. rw (← hA) (
-            inverse-equiv (ContinuousLinearEquiv.trans A e)
-            ∙ ap
-                (λ g.
-                  g
-                  ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e))
-                (sym (inverse-equiv A))))
-          λ hf.
-            simp (inverse_of_not-IsInvertible λ h. hf ((IsInvertible.equiv-comp {e = e}).0 h),
-                inverse_of_not-IsInvertible hf)
-              refl
+    pub coe-snd : (snd R M₁ M₂).to_linear_map ≡ LinearMap.snd R M₁ M₂
+    unfolding snd LinearMap.snd
+    coe-snd = refl
 
-    pub inverse-comp-equiv : {e : M₃ ≃L⟨ R ⟩ M} {f : M →L⟨ R ⟩ M₂}
-        → inverse (f ∘L ContinuousLinearEquiv.to_continuous_linear_map e)
-          ≡ ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-            ∘L inverse f
-    unfolding ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
-        ContinuousLinearEquiv.trans comp DFunLike.coe Equiv.trans LinearEquiv.trans
-    inverse-comp-equiv {e} {f} =
-        by_em (IsInvertible f)
-          (λ hf. obtain (IsInvertible.unfold hf) λ A hA. rw (← hA) (
-            inverse-equiv (ContinuousLinearEquiv.trans e A)
-            ∙ ap
-                (λ g.
-                  ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-                  ∘L g)
-                (sym (inverse-equiv A))))
-          λ hf.
-            inverse_of_not-IsInvertible (λ h. hf ((IsInvertible.comp-equiv {e = e}).0 h))
-            ∙ sym (
-                ap
-                  (λ g.
-                    ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-                    ∘L g)
-                  (inverse_of_not-IsInvertible hf)
-                ∙ comp-zero {σ₁₂ = RingHom.id R}
-                    (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)))
+    pub coe-snd' : ⟦ snd R M₁ M₂ ⟧ ≡ λ a. a.1
+    unfolding snd DFunLike.coe
+    coe-snd' = refl
 
-  pub mod IsInvertible where
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM : TopologicalSpace M⦄
-        ⦃tM₂ : TopologicalSpace M₂⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-        ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₃ : Module R M₃⦄ {g : M₂ →L⟨ R ⟩ M₃} {f : M →L⟨ R ⟩ M₂} where
-      pub inverse-comp_of_left : (hg : IsInvertible g)
-          → ContinuousLinearMap.inverse (g ∘L f)
-            ≡ ContinuousLinearMap.inverse f ∘L ContinuousLinearMap.inverse g
-      inverse-comp_of_left hg =
-          obtain («unfold» hg) λ N hN. rw (← hN, inverse-equiv-comp, inverse-equiv)
+    pub fst-prod-snd : prod (fst R M₁ M₂) (snd R M₁ M₂) ≡ id R (M₁ × M₂)
+    unfolding fst prod snd id DFunLike.coe Function.prod LinearMap.prod
+    fst-prod-snd = refl
 
-      pub inverse-comp_apply_of_left : {v : M₃} (hg : IsInvertible g)
-          → ⟦ ContinuousLinearMap.inverse (g ∘L f) ⟧ v
-            ≡ ⟦ ContinuousLinearMap.inverse f ⟧ (⟦ ContinuousLinearMap.inverse g ⟧ v)
-      unfolding ContinuousLinearMap.comp DFunLike.coe
-      inverse-comp_apply_of_left hg = rw (inverse-comp_of_left hg)
+    pub fst-comp-prod {ν} :
+        {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+        ⦃modRM₃ : Module R M₃⦄ (f : M₁ →L⟨ R ⟩ M₂) (g : M₁ →L⟨ R ⟩ M₃)
+        → fst R M₂ M₃ ∘L prod f g ≡ f
+    unfolding fst prod comp DFunLike.coe Function.prod LinearMap.prod
+    fst-comp-prod f g = refl
 
-      pub inverse-comp_of_right : (hf : IsInvertible f)
-          → ContinuousLinearMap.inverse (g ∘L f)
-            ≡ ContinuousLinearMap.inverse f ∘L ContinuousLinearMap.inverse g
-      inverse-comp_of_right hf = obtain («unfold» hf) λ e he.
-          subst
-            (λ k.
-              ContinuousLinearMap.inverse (g ∘L k)
-              ≡ ContinuousLinearMap.inverse k ∘L ContinuousLinearMap.inverse g)
-            he (rw (inverse-comp-equiv, inverse-equiv e))
+    pub snd-comp-prod {ν} :
+        {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+        ⦃modRM₃ : Module R M₃⦄ (f : M₁ →L⟨ R ⟩ M₂) (g : M₁ →L⟨ R ⟩ M₃)
+        → snd R M₂ M₃ ∘L prod f g ≡ g
+    unfolding prod snd comp DFunLike.coe Function.prod LinearMap.prod
+    snd-comp-prod f g = refl
 
-      pub inverse-comp_apply_of_right : {v : M₃} (hf : IsInvertible f)
-          → ⟦ ContinuousLinearMap.inverse (g ∘L f) ⟧ v
-            ≡ ⟦ ContinuousLinearMap.inverse f ⟧ (⟦ ContinuousLinearMap.inverse g ⟧ v)
-      unfolding ContinuousLinearMap.inverse ContinuousLinearMap.comp DFunLike.coe
-      inverse-comp_apply_of_right hf = rw (inverse-comp_of_right hf) refl
+    pub fst-comp-inl : fst R M₁ M₂ ∘L inl R M₁ M₂ ≡ id R M₁
+    unfolding fst inl prod comp id DFunLike.coe Function.prod LinearMap.prod
+    fst-comp-inl = refl
+
+    pub fst-comp-inr : fst R M₁ M₂ ∘L inr R M₁ M₂ ≡ 𝟘
+    unfolding fst inr prod comp DFunLike.coe Function.prod LinearMap.prod
+    fst-comp-inr = refl
+
+    pub snd-comp-inl : snd R M₁ M₂ ∘L inl R M₁ M₂ ≡ 𝟘
+    unfolding inl prod snd comp DFunLike.coe Function.prod LinearMap.prod
+    snd-comp-inl = refl
+
+    pub snd-comp-inr : snd R M₁ M₂ ∘L inr R M₁ M₂ ≡ id R M₂
+    unfolding inr prod snd comp id DFunLike.coe Function.prod LinearMap.prod
+    snd-comp-inr = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M₁ : Type ℓ₂}
+      ⦃cM₁ : Coded M₁⦄ ⦃tM₁ : TopologicalSpace M₁⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
+      {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+      ⦃modRM₂ : Module R M₂⦄ {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄
+      ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₃ : Module R M₃⦄ {M₄ : Type ℓ₅} ⦃cM₄ : Coded M₄⦄
+      ⦃tM₄ : TopologicalSpace M₄⦄ ⦃mM₄ : AddCommMonoid M₄⦄ ⦃modRM₄ : Module R M₄⦄
+      (f₁ : M₁ →L⟨ R ⟩ M₂) (f₂ : M₃ →L⟨ R ⟩ M₄) where
+    -- `Prod.map` of two continuous linear maps.
+    unfoldable pub prod_map : (M₁ × M₃) →L⟨ R ⟩ (M₂ × M₄)
+    prod_map = prod (f₁ ∘L fst R M₁ M₃) (f₂ ∘L snd R M₁ M₃)
+
+    pub coe-prod_map : prod_map.to_linear_map ≡ LinearMap.prod_map f₁.to_linear_map f₂.to_linear_map
+    unfolding fst prod prod_map snd comp LinearMap.fst LinearMap.prod LinearMap.prod_map
+        LinearMap.snd
+    coe-prod_map = refl
+
+    pub coe-prod_map' : ⟦ prod_map ⟧ ≡ Prod.map ⟦ f₁ ⟧ ⟦ f₂ ⟧
+    unfolding fst prod prod_map snd comp DFunLike.coe Function.prod LinearMap.prod
+    coe-prod_map' = refl
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ where
+    -- `pi` construction for continuous linear functions. From a family of continuous linear
+    -- functions it produces a continuous linear function into a family of topological modules.
+    unfoldable pub pi {ν} :
+        {φ : ι → Type ν} ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+        ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄
+        (f : (i : ι) → M →L⟨ R ⟩ φ i)
+        → M →L⟨ R ⟩ ((i : ι) → φ i)
+    pi {φ} f =
+        let x : M →ₗ⟨ R ⟩ ((i : ι) → φ i) = LinearMap.pi λ i. (f i).to_linear_map in
+        record {
+          to_linear_map = x;
+          cont' = unfold LinearMap.pi in Continuous.pi λ i. Continuous-to_linear_map (f i);
+        }
+
+    mod _ {ν} {φ : ι → Type ν} ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+        ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄
+        (f : (i : ι) → M →L⟨ R ⟩ φ i) where
+      pub coe-pi' : ⟦ pi f ⟧ ≡ λ c i. ⟦ f i ⟧ c
+      unfolding pi DFunLike.coe LinearMap.pi
+      coe-pi' = refl
+
+      pub coe-pi : (pi f).to_linear_map ≡ LinearMap.pi λ i. (f i).to_linear_map
+      unfolding pi LinearMap.pi
+      coe-pi = refl
+
+      pub pi_apply : (c : M) (i : ι) → ⟦ pi f ⟧ c i ≡ ⟦ f i ⟧ c
+      unfolding pi DFunLike.coe LinearMap.pi
+      pi_apply c i = refl
+
+    mod _ {ν} {φ : ι → Type ν} ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+        ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄ where
+      pub pi-eq-zero : (f : (i : ι) → M →L⟨ R ⟩ φ i) → pi f ≡ 𝟘 ↔ ((i : ι) → f i ≡ 𝟘)
+      unfolding DFunLike.coe
+      pi-eq-zero f = (λ h i. ext_iff.1 λ x. sym (pi_apply f x i) ∙ ap (λ g. ⟦ g ⟧ x i) h,
+          λ h. ext_iff.1 λ x. fun_ext λ i. pi_apply f x i ∙ ap (λ g. ⟦ g ⟧ x) (h i))
+
+      pub pi-zero : pi {φ = φ} (λ (_ : ι). 𝟘) ≡ 𝟘
+      unfolding pi DFunLike.coe LinearMap.pi
+      pi-zero = refl
+
+  pub pi-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M₂ : Type ℓ₃}
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
+      {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {φ : ι → Type ℓ₅} ⦃cφ : (a : ι) → Coded (φ a)⦄
+      ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄ ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄
+      ⦃modRφ : (i : ι) → Module R (φ i)⦄ (f : (i : ι) → M →L⟨ R ⟩ φ i) (g : M₂ →L⟨ R ⟩ M)
+      → pi f ∘L g ≡ pi λ i. f i ∘L g
+  unfolding pi comp DFunLike.coe LinearMap.pi
+  pi-comp f g = refl
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {φ : ι → Type μ} ⦃cφ : (a : ι) → Coded (φ a)⦄
+        ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄ ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄
+        ⦃modRφ : (i : ι) → Module R (φ i)⦄ (i : ι) where
+      -- The projections from a family of topological modules are continuous linear maps.
+      unfoldable pub proj : ((i : ι) → φ i) →L⟨ R ⟩ φ i
+      unfolding LinearMap.proj
+      proj =
+          let x : ((i : ι) → φ i) →ₗ⟨ R ⟩ φ i = LinearMap.proj i in
+          record { to_linear_map = x; cont' = Continuous.apply i }
+
+      pub proj_apply : (b : (i : ι) → φ i) → ⟦ proj ⟧ b ≡ b i
+      unfolding proj DFunLike.coe
+      proj_apply b = refl
+
+    pub proj-pi {κ μ ν} :
+        {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+        ⦃modRM₂ : Module R M₂⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {φ : ι → Type ν}
+        ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+        ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄
+        (f : (i : ι) → M₂ →L⟨ R ⟩ φ i) (i : ι)
+        → proj i ∘L pi f ≡ f i
+    unfolding pi proj comp DFunLike.coe LinearMap.pi
+    proj-pi f i = refl
+
+    mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {φ : ι → Type μ} ⦃cφ : (a : ι) → Coded (φ a)⦄
+        ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄ ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄
+        ⦃modRφ : (i : ι) → Module R (φ i)⦄ where
+      pub coe-proj : (i : ι) → (proj {φ = φ} i).to_linear_map ≡ LinearMap.proj i
+      unfolding proj LinearMap.proj
+      coe-proj i = refl
+
+      pub pi-proj : pi proj ≡ id R ((i : ι) → φ i)
+      unfolding pi proj id DFunLike.coe LinearMap.pi
+      pi-proj = refl
+
+    pub pi-proj-comp {κ μ ν} :
+        {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+        ⦃modRM₂ : Module R M₂⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {φ : ι → Type ν}
+        ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+        ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄
+        (f : M₂ →L⟨ R ⟩ ((i : ι) → φ i))
+        → pi (λ x. proj x ∘L f) ≡ f
+    unfolding pi proj comp DFunLike.coe LinearMap.pi
+    pi-proj-comp f = refl
+
+    mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {φ : ι → Type μ} ⦃cφ : (a : ι) → Coded (φ a)⦄
+        ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄ ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄
+        ⦃modRφ : (i : ι) → Module R (φ i)⦄ where
+      pub i_inf-ker-proj : ⨅ (λ (i : ι). LinearMap.ker (proj {φ = φ} i).to_linear_map) ≡ ⊥ₒ
+      unfolding proj LinearMap.ker
+      i_inf-ker-proj = simp LinearMap.i_inf-ker-proj
+
+      -- Construct a continuous linear map between two (dependent) function spaces
+      -- by applying index-dependent linear maps to the coordinates.
+      -- A bundled version of `Pi.map`.
+      --
+      -- If the index type is finite, then this map can be seen as a “block diagonal” map
+      -- between indexed products of modules.
+      unfoldable pub pi_map {ν} :
+          {ψ : ι → Type ν} ⦃cψ : (a : ι) → Coded (ψ a)⦄ ⦃tψ : (i : ι) → TopologicalSpace (ψ i)⦄
+          ⦃mψ : (i : ι) → AddCommMonoid (ψ i)⦄ ⦃modRψ : (i : ι) → Module R (ψ i)⦄
+          (f : (i : ι) → φ i →L⟨ R ⟩ ψ i)
+          → ((i : ι) → φ i) →L⟨ R ⟩ ((i : ι) → ψ i)
+      pi_map f = pi λ i. f i ∘L proj i
+
+    mod _ {κ μ ν} {ι : Type κ} ⦃cι : Coded ι⦄ {φ : ι → Type μ} ⦃cφ : (a : ι) → Coded (φ a)⦄
+        ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄ ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄
+        ⦃modRφ : (i : ι) → Module R (φ i)⦄ {ψ : ι → Type ν} ⦃cψ : (a : ι) → Coded (ψ a)⦄
+        ⦃tψ : (i : ι) → TopologicalSpace (ψ i)⦄ ⦃mψ : (i : ι) → AddCommMonoid (ψ i)⦄
+        ⦃modRψ : (i : ι) → Module R (ψ i)⦄ (f : (i : ι) → φ i →L⟨ R ⟩ ψ i) where
+      pub coe-pi_map : (pi_map f).to_linear_map ≡ LinearMap.pi_map λ i. (f i).to_linear_map
+      unfolding pi pi_map proj comp LinearMap.pi LinearMap.pi_map LinearMap.proj
+      coe-pi_map = refl
+
+      pub coe-pi_map' : ⟦ pi_map f ⟧ ≡ Pi.map λ i. ⟦ f i ⟧
+      unfolding pi pi_map proj comp DFunLike.coe LinearMap.pi Pi.map
+      coe-pi_map' = refl
+
+pub mod Pi where
+  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      (φ : ι → Type μ) ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+      ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄ {α : Type ν}
+      ⦃cα : Coded α⦄ (f : α → ι) where
+    -- Given a function `f : α → ι`, it induces a continuous linear function by right composition on
+    -- product types. For `f ≡ Subtype-val`, this corresponds to forgetting some set of variables.
+    unfoldable pub comp_right_l : ((i : ι) → φ i) →L⟨ R ⟩ ((i : α) → φ (f i))
+    comp_right_l = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = λ v i. v (f i);
+          map_add'' = λ _ _. in_eq (fun_ext λ _. refl);
+        };
+        map_smul'' =
+            unfold DFunLike.coe in
+            enc
+              {P = (m : R) (x : (i : ι) → φ i)
+                → (λ i. (m • x) (f i))
+                  ≐ ◌•◌ {α = (i : α) → φ (f i)} (⟦ RingHom.id R ⟧ m) λ i. x (f i)}
+              λ _ _. in_refl;
+      };
+      cont' = Continuous.pi λ i. Continuous.apply (f i);
+    }
+
+    pub comp_right_l_apply : (v : (i : ι) → φ i) (i : α) → ⟦ comp_right_l ⟧ v i ≡ v (f i)
+    unfolding DFunLike.coe comp_right_l
+    comp_right_l_apply v i = refl
+
+pub mod ContinuousLinearMap where
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ (φ : ι → Type μ) ⦃cφ : (a : ι) → Coded (φ a)⦄
+        ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄ ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄
+        ⦃modRφ : (i : ι) → Module R (φ i)⦄ where
+      pub proj-comp-pi_comp_right_l {ν} : {α : Type ν} ⦃cα : Coded α⦄ (f : α → ι) (a : α)
+          → proj a ∘L Pi.comp_right_l R φ f ≡ proj (f a)
+      unfolding proj comp DFunLike.coe Pi.comp_right_l
+      proj-comp-pi_comp_right_l f a = refl
+
+      -- `Pi.single` as a bundled continuous linear map.
+      unfoldable pub single : ⦃dι : DecidableEq ι⦄ (i : ι) → φ i →L⟨ R ⟩ ((i : ι) → φ i)
+      unfolding LinearMap.single
+      single i =
+          let x : φ i →ₗ⟨ R ⟩ ((i : ι) → φ i) = LinearMap.single R φ i in
+          record { to_linear_map = x; cont' = Continuous.single i }
+
+      pub single_apply : ⦃dι : DecidableEq ι⦄ (i : ι) → ⟦ single i ⟧ ≡ Pi.single i
+      unfolding single DFunLike.coe Pi.single
+      single_apply i = refl
+
+    pub sum-comp-single {κ μ ν} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (φ : ι → Type ν)
+        ⦃cφ : (a : ι) → Coded (φ a)⦄ ⦃tφ : (i : ι) → TopologicalSpace (φ i)⦄
+        ⦃mφ : (i : ι) → AddCommMonoid (φ i)⦄ ⦃modRφ : (i : ι) → Module R (φ i)⦄ ⦃ftι : Fintype ι⦄
+        ⦃dι : DecidableEq ι⦄ (L : ((i : ι) → φ i) →L⟨ R ⟩ M) (v : (i : ι) → φ i)
+        → ∑ (λ (i : ι). ⟦ L ∘L single φ i ⟧ (v i)) ≡ ⟦ L ⟧ v
+    unfolding comp DFunLike.coe
+    sum-comp-single φ L v =
+        ap (Finset.sum Finset.univ) (fun_ext λ i. ap (⟦ L ⟧) (fun_ext⁻ (single_apply φ i) (v i)))
+        ∙ sym (map-sum L (λ i. Pi.single i (v i)) Finset.univ)
+        ∙ ap (⟦ L ⟧) (LinearMap.sum-single_apply φ v)
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {M₂ : Type μ}
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
+      {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃gM₃ : AddCommGroup M₃⦄
+      ⦃modRM₃ : Module R M₃⦄ where
+    pub range-prod-eq :
+        {f : M →L⟨ R ⟩ M₂} {g : M →L⟨ R ⟩ M₃}
+        (h : LinearMap.ker f.to_linear_map ⊔ LinearMap.ker g.to_linear_map ≡ ⊤)
+        → LinearMap.range (prod f g).to_linear_map
+          ≡ Submodule.prod (LinearMap.range f.to_linear_map) (LinearMap.range g.to_linear_map)
+    unfolding prod LinearMap.range Submodule.prod
+    range-prod-eq h = simp LinearMap.range-prod-eq
+
+    pub ker-prod-ker-le-ker-coprod : (f : M →L⟨ R ⟩ M₃) (g : M₂ →L⟨ R ⟩ M₃)
+        → Submodule.prod (LinearMap.ker f.to_linear_map) (LinearMap.ker g.to_linear_map)
+          ≤ LinearMap.ker (LinearMap.coprod f.to_linear_map g.to_linear_map)
+    ker-prod-ker-le-ker-coprod f g = LinearMap.ker-prod-ker-le-ker-coprod _ _
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M₂ : Type μ}
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
+      {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+      ⦃modRM₃ : Module R M₃⦄ where
+    -- `prod` as an `Equiv`.
+    unfoldable pub prod_equiv : (M →L⟨ R ⟩ M₂) × (M →L⟨ R ⟩ M₃) ≃ (M →L⟨ R ⟩ (M₂ × M₃))
+    unfolding fst prod snd comp DFunLike.coe Function.prod LinearMap.fst LinearMap.prod
+        LinearMap.snd
+    prod_equiv =
+        Equiv.mk (λ f. prod f.0 f.1) (λ f. (fst R M₂ M₃ ∘L f, snd R M₂ M₃ ∘L f))
+          (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+    pub prod_equiv_apply : (f : (M →L⟨ R ⟩ M₂) × (M →L⟨ R ⟩ M₃)) → ⟦ prod_equiv ⟧ f ≡ prod f.0 f.1
+    unfolding prod prod_equiv DFunLike.coe
+    prod_equiv_apply f = refl
+
+    pub prod_ext_iff : {f g : (M × M₂) →L⟨ R ⟩ M₃}
+        → f ≡ g ↔ f ∘L inl R M M₂ ≡ g ∘L inl R M M₂ × f ∘L inr R M M₂ ≡ g ∘L inr R M M₂
+    unfolding inl inr prod comp id LinearMap.inl LinearMap.inr DFunLike.coe
+    prod_ext_iff =
+        Iff.trans (Iff.symm coe_inj) (Iff.trans LinearMap.prod_ext_iff (Iff.and coe_inj coe_inj))
+
+    pub prod_ext :
+        {f g : (M × M₂) →L⟨ R ⟩ M₃} (hl : f ∘L inl R M M₂ ≡ g ∘L inl R M M₂)
+        (hr : f ∘L inr R M M₂ ≡ g ∘L inr R M M₂)
+        → f ≡ g
+    prod_ext hl hr = grind prod_ext_iff
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M₂ : Type ℓ₃}
+      ⦃cM₂ : Coded M₂⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
+      {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ ⦃tM₃ : TopologicalSpace M₃⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+      ⦃modRM₃ : Module R M₃⦄ (S : Type ℓ₅) ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃modSM₂ : Module S M₂⦄
+      ⦃caM₂ : ContinuousAdd M₂⦄ ⦃scR : SMulCommClass R S M₂⦄ ⦃ccsmSM₂ : ContinuousConstSMul S M₂⦄
+      ⦃modSM₃ : Module S M₃⦄ ⦃caM₃ : ContinuousAdd M₃⦄ ⦃scR' : SMulCommClass R S M₃⦄
+      ⦃ccsmSM₃ : ContinuousConstSMul S M₃⦄ where
+    -- `prod` as a `LinearEquiv`.
+    --
+    -- See `ContinuousLinearMap.prod_l` for the `ContinuousLinearEquiv` version.
+    unfoldable pub prodₗ : ((M →L⟨ R ⟩ M₂) × (M →L⟨ R ⟩ M₃)) ≃ₗ⟨ S ⟩ (M →L⟨ R ⟩ (M₂ × M₃))
+    prodₗ = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = (prod_equiv ⦃modRM₃ = modRM₃⦄).0;
+          map_add'' =
+              unfold prod prod_equiv DFunLike.coe Function.prod LinearMap.prod in λ _ _. in_refl;
+        };
+        map_smul'' =
+            unfold prod prod_equiv DFunLike.coe Function.prod LinearMap.prod in
+            in_all₂ λ _ _. in_refl;
+      };
+      inv_fun = Equiv.inv_fun prod_equiv;
+      left_inv' = equiv_left (prod_equiv ⦃modRM₃ = modRM₃⦄);
+      right_inv' = equiv_right (prod_equiv ⦃modRM₃ = modRM₃⦄);
+    }
+
+    pub prodₗ_apply : (a : (M →L⟨ R ⟩ M₂) × (M →L⟨ R ⟩ M₃)) → ⟦ prodₗ ⟧ a ≡ prod_equiv.0 a
+    unfolding prod prod_equiv prodₗ DFunLike.coe
+    prodₗ_apply a = refl
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₁ : Type μ}
+      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
+      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ where
+    -- The continuous linear map given by `λ (x, y). f₁ x + f₂ y`.
+    unfoldable pub coprod : (f₁ : M₁ →L⟨ R ⟩ M) (f₂ : M₂ →L⟨ R ⟩ M) → (M₁ × M₂) →L⟨ R ⟩ M
+    coprod f₁ f₂ =
+        let x : (M₁ × M₂) →ₗ⟨ R ⟩ M = LinearMap.coprod f₁.to_linear_map f₂.to_linear_map in
+        record {
+          to_linear_map = x;
+          cont' =
+              unfold DFunLike.coe LinearMap.coprod LinearMap.fst LinearMap.snd in
+              Continuous.comp' continuous-add (
+                Continuous.prod_mk
+                  (Continuous.comp' (continuous f₁) (Continuous.fst Continuous.id'))
+                  (Continuous.comp' (continuous f₂) (Continuous.snd Continuous.id')));
+        }
+
+    pub coprod_apply : (f₁ : M₁ →L⟨ R ⟩ M) (f₂ : M₂ →L⟨ R ⟩ M) (a : M₁ × M₂)
+        → ⟦ coprod f₁ f₂ ⟧ a ≡ ⟦ f₁ ⟧ a.0 + ⟦ f₂ ⟧ a.1
+    unfolding coprod DFunLike.coe LinearMap.coprod LinearMap.fst LinearMap.snd
+    coprod_apply f₁ f₂ a = refl
+
+    pub coe-coprod : (f₁ : M₁ →L⟨ R ⟩ M) (f₂ : M₂ →L⟨ R ⟩ M)
+        → (coprod f₁ f₂).to_linear_map ≡ LinearMap.coprod f₁.to_linear_map f₂.to_linear_map
+    unfolding coprod LinearMap.coprod
+    coe-coprod f₁ f₂ = refl
+
+    pub coprod-add : (f₁ g₁ : M₁ →L⟨ R ⟩ M) (f₂ g₂ : M₂ →L⟨ R ⟩ M)
+        → coprod (f₁ + g₁) (f₂ + g₂) ≡ coprod f₁ f₂ + coprod g₁ g₂
+    unfolding inl inr prod comp id DFunLike.coe Function.prod LinearMap.prod
+    coprod-add f₁ g₁ f₂ g₂ = ext λ x.
+        rw (coprod_apply (f₁ + g₁) (f₂ + g₂),
+            add_apply
+              ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_add_apply⦄
+              (coprod f₁ f₂),
+            coprod_apply f₁ f₂, coprod_apply g₁ g₂,
+            add_apply
+              ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_add_apply⦄
+              f₁,
+            add_apply
+              ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_add_apply⦄
+              f₂)
+          (add-add-add_comm _ _ _ _)
+
+    pub range-coprod : (f₁ : M₁ →L⟨ R ⟩ M) (f₂ : M₂ →L⟨ R ⟩ M)
+        → LinearMap.range (coprod f₁ f₂).to_linear_map
+          ≡ LinearMap.range f₁.to_linear_map ⊔ LinearMap.range f₂.to_linear_map
+    unfolding coprod LinearMap.range
+    range-coprod f₁ f₂ = simp LinearMap.range-coprod
+
+    pub comp-fst-add-comp-snd : (f₁ : M₁ →L⟨ R ⟩ M) (f₂ : M₂ →L⟨ R ⟩ M)
+        → f₁ ∘L fst R M₁ M₂ + f₂ ∘L snd R M₁ M₂ ≡ coprod f₁ f₂
+    unfolding coprod fst snd comp LinearMap.coprod LinearMap.fst LinearMap.snd DFunLike.coe
+    comp-fst-add-comp-snd f₁ f₂ = refl
+
+  pub comp-coprod {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {N : Type ℓ₃} ⦃cN : Coded N⦄
+      {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃tN : TopologicalSpace N⦄ ⦃tM₁ : TopologicalSpace M₁⦄
+      ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      ⦃caM : ContinuousAdd M⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃caN : ContinuousAdd N⦄
+      ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+      ⦃modRM₂ : Module R M₂⦄ (f : M →L⟨ R ⟩ N) (g₁ : M₁ →L⟨ R ⟩ M) (g₂ : M₂ →L⟨ R ⟩ M)
+      → f ∘L coprod g₁ g₂ ≡ coprod (f ∘L g₁) (f ∘L g₂)
+  unfolding coprod comp Injectiveᵖ
+  comp-coprod f g₁ g₂ = out_eq (coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (LinearMap.comp-coprod _ _ _))
 
   mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub ring_inverse-equiv :
-        ⦃tM : TopologicalSpace M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        (e : M ≃L⟨ R ⟩ M)
-        → Ring.inverse (ContinuousLinearEquiv.to_continuous_linear_map e)
-          ≡ inverse (ContinuousLinearEquiv.to_continuous_linear_map e)
-    unfolding ContinuousLinearEquiv.to_unit ContinuousLinearEquiv.units_equiv DFunLike.coe
-        MulEquiv.symm
-    ring_inverse-equiv e =
-        simp
-          (Ring.inverse-Invertible _
-              ⦃invx = Units.invertible
-                (⟦ MulEquiv.symm (ContinuousLinearEquiv.units_equiv R M) ⟧ e)⦄,
-            inverse-equiv)
+    mod _ {μ ν} {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃tM₁ : TopologicalSpace M₁⦄ ⦃tM₂ : TopologicalSpace M₂⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+        ⦃modRM₁ : Module R M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ (f₁ : M₁ →L⟨ R ⟩ M)
+        (f₂ : M₂ →L⟨ R ⟩ M) where
+      pub coprod-comp-inl : coprod f₁ f₂ ∘L inl R M₁ M₂ ≡ f₁
+      unfolding coprod inl prod comp id LinearMap.inl DFunLike.coe
+      coprod-comp-inl =
+          Injective.unfold coe-Injective _ _
+            (LinearMap.coprod-inl f₁.to_linear_map f₂.to_linear_map)
 
-    -- The function `inverse` can be written in terms of `Ring.inverse` for the
-    -- ring of self-maps of the domain.
-    pub inverse-eq-ring_inverse {μ} :
-        {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄
-        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-        ⦃modRM₂ : Module R M₂⦄ (e : M ≃L⟨ R ⟩ M₂) (f : M →L⟨ R ⟩ M₂)
-        → inverse f
-          ≡ Ring.inverse
-              (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e) ∘L f)
-            ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-    unfolding ContinuousLinearEquiv.of_unit ContinuousLinearEquiv.symm
-        ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.trans
-        ContinuousLinearEquiv.units_equiv comp DFunLike.coe Equiv.trans LinearEquiv.trans
-    inverse-eq-ring_inverse e f =
-        by_em (IsInvertible f)
-          (λ h. obtain (IsInvertible.unfold h) λ A hA.
-            let t = ContinuousLinearEquiv.trans A (ContinuousLinearEquiv.symm e) in
-            let p : Ring.inverse (
-                  ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm e)
-                  ∘L ContinuousLinearEquiv.to_continuous_linear_map A)
-                ≡ ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm t) =
-              ring_inverse-equiv t ∙ inverse-equiv t in
-            rw (← hA, inverse-equiv A, p)
-              (ext λ x. rw (ContinuousLinearEquiv.apply_symm_apply e x) refl))
-          λ h.
-            rw (inverse_of_not-IsInvertible h,
-                Ring.inverse_non_IsUnit _ λ u'. h (
-                  obtain (IsUnit.unfold u') λ F hF. IsInvertible.fold (
-                    ∣ (ContinuousLinearEquiv.trans (⟦ ContinuousLinearEquiv.units_equiv R M ⟧ F) e,
-                      ext λ x. rw (hF, ContinuousLinearEquiv.apply_symm_apply e)) ∣₁)))
-              refl
+      pub coprod-comp-inr : coprod f₁ f₂ ∘L inr R M₁ M₂ ≡ f₂
+      unfolding coprod inr prod comp id LinearMap.inr DFunLike.coe
+      coprod-comp-inr =
+          Injective.unfold coe-Injective _ _
+            (LinearMap.coprod-inr f₁.to_linear_map f₂.to_linear_map)
 
-    mod _ ⦃tM : TopologicalSpace M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modRM : Module R M⦄ where
-      pub ring_inverse-eq-inverse : Ring.inverse {M₀ = M →L⟨ R ⟩ M} ≡ inverse
-      ring_inverse-eq-inverse = fun_ext λ f.
-          simp (inverse-eq-ring_inverse (ContinuousLinearEquiv.refl R M) f, k, comp-id)
-            (ap Ring.inverse (sym (id-comp f)))
-        where
-          k :
-              ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                (ContinuousLinearEquiv.refl R M))
-              ≡ id R M
-          k = ext λ x.
-              unfold ContinuousLinearEquiv.refl ContinuousLinearEquiv.symm
-                ContinuousLinearEquiv.to_continuous_linear_map id DFunLike.coe in
-              refl
+    pub coprod-inl-inr {μ} :
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃tN : TopologicalSpace N⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        ⦃caM : ContinuousAdd M⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃caN : ContinuousAdd N⦄
+        → coprod (inl R M N) (inr R M N) ≡ id R (M × N)
+    unfolding coprod inl inr prod id Injectiveᵖ LinearMap.inl LinearMap.inr DFunLike.coe
+    coprod-inl-inr = out_eq (coe-Injective ⬝ _ ⬝ _ ⬝ in_eq LinearMap.coprod-inl-inr)
 
-      pub inverse-id : inverse (id R M) ≡ id R M
-      inverse-id = rw (← ring_inverse-eq-inverse) (Ring.inverse-one _)
+    pub coprod-comp-inl-inr {μ ν} :
+        {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃tM₁ : TopologicalSpace M₁⦄ ⦃tM₂ : TopologicalSpace M₂⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+        ⦃modRM₁ : Module R M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
+        ⦃caM₁ : ContinuousAdd M₁⦄ ⦃caM₂ : ContinuousAdd M₂⦄ (f : (M × M₁) →L⟨ R ⟩ M₂)
+        → coprod (f ∘L inl R M M₁) (f ∘L inr R M M₁) ≡ f
+    coprod-comp-inl-inr f = rw (← comp-coprod, coprod-inl-inr, comp-id)
 
-  pub mod IsInvertible where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-        {f : M →L⟨ R ⟩ M₂} where
-      mod _ (hf : IsInvertible f) where
-        pub self_comp-inverse : f ∘L ContinuousLinearMap.inverse f ≡ id R M₂
-        self_comp-inverse = obtain («unfold» hf) λ e he.
-            subst (λ k. k ∘L ContinuousLinearMap.inverse k ≡ id R M₂) he
-              (rw (inverse-equiv e) (ContinuousLinearEquiv.coe-comp-coe_symm e))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M : Type ℓ₃}
+      ⦃cM : Coded M⦄ {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄
+      ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄ ⦃tM₁ : TopologicalSpace M₁⦄
+      ⦃tM₂ : TopologicalSpace M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      ⦃caM : ContinuousAdd M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
+      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄ where
+    pub coprod_equiv-map-smul' :
+        ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃ccsmSM : ContinuousConstSMul S M⦄
+        ⦃scR : SMulCommClass R S M⦄ (r : S) (a : (M₁ →L⟨ R ⟩ M) × (M₂ →L⟨ R ⟩ M))
+        → coprod (r • a).0 (r • a).1 ≐ ⟦ RingHom.id S ⟧ r • coprod a.0 a.1
+    unfolding comp DFunLike.coe
+    coprod_equiv-map-smul' r a = in_eq (
+        prod_ext
+          (ext λ x.
+            ap (λ g. ⟦ g ⟧ x) (coprod-comp-inl (r • a).0 (r • a).1)
+            ∙ smul_apply a.0 r x
+            ∙ ap (r •◌) (ap (λ g. ⟦ g ⟧ x) (sym (coprod-comp-inl a.0 a.1)))
+            ∙ sym (smul_apply (coprod a.0 a.1) (⟦ RingHom.id S ⟧ r) (⟦ inl R M₁ M₂ ⟧ x)))
+          (ext λ x.
+            ap (λ g. ⟦ g ⟧ x) (coprod-comp-inr (r • a).0 (r • a).1)
+            ∙ smul_apply a.1 r x
+            ∙ ap (r •◌) (ap (λ g. ⟦ g ⟧ x) (sym (coprod-comp-inr a.0 a.1)))
+            ∙ sym (smul_apply (coprod a.0 a.1) (⟦ RingHom.id S ⟧ r) (⟦ inr R M₁ M₂ ⟧ x))))
 
-        pub self_apply_inverse : (y : M₂) → ⟦ f ⟧ (⟦ ContinuousLinearMap.inverse f ⟧ y) ≡ y
-        unfolding IsInvertibleᵖ
-        self_apply_inverse y = obtain (out_ex hf) λ e he.
-            subst (λ g. ⟦ g ⟧ (⟦ ContinuousLinearMap.inverse g ⟧ y) ≡ y) (out_eq he)
-              (rw (inverse-equiv e, ContinuousLinearEquiv.coe-coe, ContinuousLinearEquiv.coe-coe)
-                (ContinuousLinearEquiv.apply_symm_apply e y))
+    -- Taking the product of two maps with the same codomain is equivalent to taking the product of
+    -- their domains.
+    --
+    -- See `ContinuousLinearMap.coprod_equiv_l` for the `ContinuousLinearEquiv` version.
+    unfoldable pub coprod_equiv :
+        ⦃caM₁ : ContinuousAdd M₁⦄ ⦃caM₂ : ContinuousAdd M₂⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
+        ⦃ccsmSM : ContinuousConstSMul S M⦄ ⦃scR : SMulCommClass R S M⦄
+        → ((M₁ →L⟨ R ⟩ M) × (M₂ →L⟨ R ⟩ M)) ≃ₗ⟨ S ⟩ ((M₁ × M₂) →L⟨ R ⟩ M)
+    coprod_equiv ⦃scR⦄ = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = λ f. coprod f.0 f.1;
+          map_add'' = λ a b. in_eq (coprod-add a.0 b.0 a.1 b.1);
+        };
+        map_smul'' = enc (coprod_equiv-map-smul' ⦃scR = scR⦄);
+      };
+      inv_fun = λ f. (f ∘L inl R M₁ M₂, f ∘L inr R M₁ M₂);
+      left_inv' = in_all λ f. in_eq (rw (coprod-comp-inl, coprod-comp-inr) refl);
+      right_inv' = in_all λ f. in_eq (rw (← comp-coprod f, coprod-inl-inr, comp-id f) refl);
+    }
 
-        pub inverse-comp_self : ContinuousLinearMap.inverse f ∘L f ≡ id R M
-        inverse-comp_self = obtain («unfold» hf) λ e he.
-            subst (λ k. ContinuousLinearMap.inverse k ∘L k ≡ id R M) he
-              (rw (inverse-equiv e) (ContinuousLinearEquiv.coe_symm_comp-coe e))
+    pub coprod_equiv_apply :
+        ⦃caM₁ : ContinuousAdd M₁⦄ ⦃caM₂ : ContinuousAdd M₂⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
+        ⦃ccsmSM : ContinuousConstSMul S M⦄ ⦃scR : SMulCommClass R S M⦄
+        (f : (M₁ →L⟨ R ⟩ M) × (M₂ →L⟨ R ⟩ M))
+        → ⟦ coprod_equiv ⟧ f ≡ coprod f.0 f.1
+    unfolding coprod coprod_equiv DFunLike.coe
+    coprod_equiv_apply f = refl
 
-        pub inverse_apply_self : (y : M) → ⟦ ContinuousLinearMap.inverse f ⟧ (⟦ f ⟧ y) ≡ y
-        unfolding IsInvertibleᵖ
-        inverse_apply_self y = obtain (out_ex hf) λ e he.
-            subst (λ g. ⟦ ContinuousLinearMap.inverse g ⟧ (⟦ g ⟧ y) ≡ y) (out_eq he)
-              (rw (inverse-equiv e, ContinuousLinearEquiv.coe-coe, ContinuousLinearEquiv.coe-coe)
-                (ContinuousLinearEquiv.symm_apply_apply e y))
+    pub coprod_equiv_symm_apply :
+        ⦃caM₁ : ContinuousAdd M₁⦄ ⦃caM₂ : ContinuousAdd M₂⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
+        ⦃ccsmSM : ContinuousConstSMul S M⦄ ⦃scR : SMulCommClass R S M⦄ (f : (M₁ × M₂) →L⟨ R ⟩ M)
+        → ⟦ LinearEquiv.symm coprod_equiv ⟧ f ≡ (f ∘L inl R M₁ M₂, f ∘L inr R M₁ M₂)
+    unfolding coprod_equiv comp DFunLike.coe
+    coprod_equiv_symm_apply f = refl
 
-        pub bijective : Bijective ⟦ f ⟧
-        unfolding IsInvertibleᵖ
-        bijective = obtain (out_ex hf) λ e he.
-            subst (λ g. Bijective ⟦ g ⟧) (out_eq he)
-              (rw ContinuousLinearEquiv.coe-coe (ContinuousLinearEquiv.bijective e))
-
-        pub injective : Injective ⟦ f ⟧
-        injective =
-            search (Up.Invertible.ContinuousLinearMap.IsInvertible.bijective, Bijective.injective)
-
-        pub surjective : Surjective ⟦ f ⟧
-        surjective =
-            search (Up.Invertible.ContinuousLinearMap.IsInvertible.bijective, Bijective.surjective)
-
-        pub inverse : IsInvertible (ContinuousLinearMap.inverse f)
-        inverse = obtain («unfold» hf) λ e p.
-            subst (λ g. IsInvertible (ContinuousLinearMap.inverse g)) p (rw (inverse-equiv e) equiv)
-
-        pub inverse-inverse : ContinuousLinearMap.inverse (ContinuousLinearMap.inverse f) ≡ f
-        unfolding ContinuousLinearEquiv.symm DFunLike.coe
-        inverse-inverse = obtain («unfold» hf) λ e he.
-            subst (λ k. ContinuousLinearMap.inverse (ContinuousLinearMap.inverse k) ≡ k) he
-              (rw (inverse-equiv e, inverse-equiv (ContinuousLinearEquiv.symm e)) refl)
-
-      pub of_IsInvertible-inverse :
-          (hf : IsInvertible (ContinuousLinearMap.inverse f)) → IsInvertible f
-      of_IsInvertible-inverse hf = suppose_not λ H.
-          let s = zero_iff.0 (rw (inverse_of_not-IsInvertible H) at hf) in
-          H (rw (ext {f = f} {g = 𝟘} λ x. out_eq (s.0.all_eq' _ _)) (zero_iff.1 (s.1, s.0)))
-
-      pub inverse_iff : IsInvertible (ContinuousLinearMap.inverse f) ↔ IsInvertible f
-      inverse_iff = search (inverse, of_IsInvertible-inverse)
-
-      pub iff_IsHomeomorph : IsInvertible f ↔ IsHomeomorph ⟦ f ⟧
-      unfolding ContinuousLinearEquiv.of_is_homeomorph
-          ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe LinearEquiv.of_bijective
-          LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-          Submodule.subtype
-      iff_IsHomeomorph =
-          (λ h.
-              obtain («unfold» h)
-                λ e he. subst (λ k. IsHomeomorph ⟦ k ⟧) he (ContinuousLinearEquiv.is_homeomorph e),
-            λ hf. fold (
-              ∣ (ContinuousLinearEquiv.of_is_homeomorph
-                  (LinearEquiv.of_bijective (ContinuousLinearMap-to_linear_map f)
-                    (IsHomeomorph.bijective hf))
-                  hf,
-                refl) ∣₁))
-
-      pub is_homeomorph : IsInvertible f → IsHomeomorph ⟦ f ⟧
-      is_homeomorph h = grind iff_IsHomeomorph
-
-      pub of_IsHomeomorph : IsHomeomorph ⟦ f ⟧ → IsInvertible f
-      of_IsHomeomorph h = iff_IsHomeomorph.1 h
+  pub ker-coprod_of_Disjoint-range {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄
+      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃tM₁ : TopologicalSpace M₁⦄ ⦃tM₂ : TopologicalSpace M₂⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
+      ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ {f₁ : M₁ →L⟨ R ⟩ M} {f₂ : M₂ →L⟨ R ⟩ M}
+      (hf : Disjoint (LinearMap.range f₁.to_linear_map) (LinearMap.range f₂.to_linear_map))
+      → LinearMap.ker (coprod f₁ f₂).to_linear_map
+        ≡ Submodule.prod (LinearMap.ker f₁.to_linear_map) (LinearMap.ker f₂.to_linear_map)
+  unfolding coprod LinearMap.ker Submodule.prod
+  ker-coprod_of_Disjoint-range hf = simp LinearMap.ker-coprod_of_Disjoint-range
 
 -- ── rulesets
-pub ruleset simps = (ContinuousLinearMap.IsInvertible.equiv,
-    ContinuousLinearMap.IsInvertible.equivᵖ, ContinuousLinearMap.inverse-equiv,
-    ContinuousLinearMap.inverse_of_not-IsInvertible, ContinuousLinearMap.IsInvertible.equiv-comp,
-    ContinuousLinearMap.inverse-equiv-comp, ContinuousLinearMap.IsInvertible.inverse_apply_self,
-    ContinuousLinearMap.IsInvertible.self_comp-inverse, ContinuousLinearMap.ring_inverse-equiv,
-    ContinuousLinearMap.inverse-id, ContinuousLinearMap.IsInvertible.zero_iff,
-    ContinuousLinearMap.IsInvertible.inverse_iff,
-    ContinuousLinearMap.IsInvertible.inverse-comp_self, ContinuousLinearMap.IsInvertible.comp-equiv,
-    ContinuousLinearMap.inverse-zero, ContinuousLinearMap.inverse-comp-equiv,
-    ContinuousLinearMap.IsInvertible.self_apply_inverse,
-    ContinuousLinearMap.IsInvertible.inverse-inverse)
+pub ruleset simps = (ContinuousLinearMap.single_apply, ContinuousLinearMap.coprod_apply,
+    ContinuousLinearMap.coprod-add, ContinuousLinearMap.coprod-comp-inl,
+    ContinuousLinearMap.coprod-comp-inr, ContinuousLinearMap.coprod-inl-inr,
+    ContinuousLinearMap.coprod_equiv_apply, ContinuousLinearMap.snd-comp-inl,
+    ContinuousLinearMap.coe-prod_map, ContinuousLinearMap.snd-comp-inr, ContinuousLinearMap.coe-fst,
+    ContinuousLinearMap.fst-comp-inl, ContinuousLinearMap.coe-coprod, ContinuousLinearMap.coe-prod,
+    ContinuousLinearMap.proj-pi, ContinuousLinearMap.fst-comp-prod, ContinuousLinearMap.coe-snd',
+    ContinuousLinearMap.fst-comp-inr, Pi.comp_right_l_apply, ContinuousLinearMap.prod_equiv_apply,
+    ContinuousLinearMap.prod_apply, ContinuousLinearMap.fst-prod-snd,
+    ContinuousLinearMap.proj_apply, ContinuousLinearMap.coe-snd, ContinuousLinearMap.coe-pi',
+    ContinuousLinearMap.snd-comp-prod, ContinuousLinearMap.pi-proj-comp,
+    ContinuousLinearMap.coe-pi_map', ContinuousLinearMap.inl_apply,
+    ContinuousLinearMap.coprod-comp-inl-inr, ContinuousLinearMap.coprod_equiv_symm_apply,
+    ContinuousLinearMap.coe-prod_map', ContinuousLinearMap.coe-pi_map,
+    ContinuousLinearMap.proj-comp-pi_comp_right_l, ContinuousLinearMap.inr_apply,
+    ContinuousLinearMap.pi-proj, ContinuousLinearMap.prodₗ_apply, ContinuousLinearMap.coe-inl,
+    ContinuousLinearMap.coe-pi, ContinuousLinearMap.coe-inr, ContinuousLinearMap.coe-fst',
+    ContinuousLinearMap.coe-proj)

@@ -2,35 +2,35 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Chunk {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Queue {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.pool.crate.given {𝓁} as goal
-from Rattle.pool.specs.Map use Maps
-from RattleLemmas.Lists use flat_map
-from RattleLemmas.Quantifiers use All
-from native.List use take
-from std.List use ◌++◌
-from std.Path use ◌≡◌
+from Rattle.pool.specs.Waiting use lock_level
+from native.List use length
 
-abbrev pub chunk-concat : (generics : _) → goal.chunk-concat-given {0} generics
-chunk-concat generics = record {
-  loop-part = λ now.
-      loops.Yielded now.part-iterator-initial now.part-iterator
-        λ part-yielded. now.all ≡ flat_map (λ part. part) part-yielded;
+abbrev pub queue-impl-Drop-for-State-drop : goal.queue-impl-Drop-for-State-drop-given {0}
+queue-impl-Drop-for-State-drop = record {
+  loop-self = λ now. Unit;
+  loop-self-measure = λ now. length now.self.loops;
 }
 
-abbrev pub chunk-map_in_order : (generics : _) → goal.chunk-map_in_order-given {0} generics
-chunk-map_in_order generics = record {
-  loop-input = λ now. loops.Counted now.input-iterator-initial now.input-iterator λ input-index.
-      Maps (record { pre = generics.F-Fn.pre; post = generics.F-Fn.post }) now.f.now
-        (take input-index now.inputs.now) now.outputs;
+abbrev pub queue-impl-OpenLoop-offer_held : goal.queue-impl-OpenLoop-offer_held-given {0}
+queue-impl-OpenLoop-offer_held = record {
+  loop-self = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ self-at. Unit;
 }
 
-abbrev pub chunk-split : (generics : _) → goal.chunk-split-given {0} generics
-chunk-split generics = record {
-  loop-rest = λ now. record {
-    inputs : flat_map (λ chunk. chunk.inputs.now) now.chunks ++ now.rest.now ≡ now.args.inputs.now;
-    f : All (λ chunk. chunk.f.now ≡ now.f.now) now.chunks;
-  };
+abbrev pub queue-impl-Queue-new : goal.queue-impl-Queue-new-given
+queue-impl-Queue-new = record { with_level-ghosts = λ _. record { level = lock_level } }
+
+abbrev pub queue-impl-Queue-next_helper : goal.queue-impl-Queue-next_helper-given {0}
+queue-impl-Queue-next_helper = record { loop-is_shut_down = λ now. Unit }
+
+abbrev pub queue-impl-State-close : goal.queue-impl-State-close-given {0}
+queue-impl-State-close = record {
+  loop-position = λ now. Unit;
+  loop-position-measure = λ now. length now.self.loops - now.position;
 }

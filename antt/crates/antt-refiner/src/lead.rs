@@ -1,773 +1,475 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a premise speaks of less than its goal (s4 §4.11a, K5): its terms are sought among the goal's and their parts.
-//!
-//! What they are found as is handed down, so a chain of look-ups walks down one finite tree, however loosely terms are compared.
+//! Equations between levels (s5 §5.5).
 
-use crate::keys::{Key, OWN};
-use crate::{Cx, El};
-use antt_values::cube::FIELDS;
-use antt_values::hash::Set;
-use antt_values::value::{META, SYM};
-use antt_values::{Binder, BitSet, Entry, Kind, Lenv, Levels, Machine, Node, Run, Tag, Val, View};
-use std::collections::VecDeque;
+use crate::unify::Compared;
+use crate::wait::{Mark, On, Stage};
+use crate::{Cx, El, Res};
+use antt_tree::Place;
+use antt_tree::finding::parts::Solvers;
+use antt_tree::finding::{LevelOrigin, LevelTooLarge, TypeMismatch};
+use antt_values::{BlankId, FIRST_BLANK, Level, MAX_WRITTEN, News};
 
-/// From this level on lie the binders that a comparison goes under.
-const COMPARED: u32 = 2 * OWN;
-
-/// So many nodes are looked at before terms are compared, which tells the same.
-const NEAR: usize = 16;
-
-/// What a statement speaks of, and beneath how many paths.
-pub struct Statement {
-    terms: Vec<Val>,
-    /// two for each, and one for a decision
-    pub paths: u32,
-    /// its arguments in `⦃ ⦄`
-    others: Vec<Val>,
-    /// the variables that it binds
-    own: Vec<Val>,
-    /// those of its terms that were put together from parts of others, and may have no type
-    made: Vec<Val>,
+#[derive(Default)]
+pub struct State {
+    /// a written level with a blank in it, what it must be at least, and its place
+    written: Vec<(Level, Option<Level>, Place)>,
+    /// a blank that stands only in its join with this bound
+    bounds: Vec<(u32, Level)>,
+    /// of each copy of a case, the one around it; the blanks that a copy has left open
+    copies: Vec<u32>,
+    of_a_copy: Vec<(u32, u32)>,
+    /// what stands for levels that are left out, from the first copy on
+    left_out: Vec<Level>,
 }
 
-impl Statement {
-    /// With what was found for its terms, and for those in `⦃ ⦄`.
-    pub fn found_as(mut self, found: [Option<Found>; 2]) -> Statement {
-        for (all, found) in [&mut self.terms, &mut self.others].into_iter().zip(found) {
-            if let Some((Leads::Down | Leads::Level, found, made)) = found {
-                *all = found;
-                self.made.extend(made);
-            }
-        }
-        self
+impl State {
+    pub fn mark(&self) -> [usize; 4] {
+        let (of_a_copy, left_out) = (self.of_a_copy.len(), self.left_out.len());
+        [self.written.len(), self.bounds.len(), of_a_copy, left_out]
     }
 
-    /// What it has in `⦃ ⦄`.
-    pub fn others(&self) -> Statement {
-        Statement {
-            terms: self.others.clone(),
-            paths: 0,
-            others: Vec::new(),
-            own: self.own.clone(),
-            made: self.made.clone(),
-        }
+    pub fn back_to(&mut self, [written, bounds, of_a_copy, left_out]: [usize; 4]) {
+        self.of_a_copy.truncate(of_a_copy);
+        self.left_out.truncate(left_out);
+        self.written.truncate(written);
+        self.bounds.truncate(bounds);
     }
 }
 
-/// How a premise stands to its goal; short of `Aside`, with what its terms have been found as, and [`Statement::made`].
-pub type Found = (Leads, Vec<Val>, Vec<Val>);
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Leads {
-    Down,
-    /// it speaks of just the same
-    Level,
-    Aside,
+/// The summands of a level, whose parameters ascend. The number is one only if it lies above every offset.
+#[derive(Clone, PartialEq, Default)]
+struct Sum {
+    number: Option<u64>,
+    atoms: Vec<(u32, u64)>,
 }
 
-struct Walk {
-    /// The variables from this level on, below [`COMPARED`], are look-ups', or bound above a part. Each stands for any other.
-    bound: u32,
-    /// those that the premise binds
-    own: Vec<Val>,
-    made: Vec<Val>,
-    /// calls are run; or at least those that have run before
-    computed: bool,
-    again: bool,
-    /// they are compared at some levels
-    texts: bool,
-    /// how many binders a comparison has gone under on both sides, each at a level of its own
-    under: u32,
-    /// by `computed`, `again` and the answer; of a wide numeral, whether it is one more than the other
-    compared: [[[Set<(Val, Val)>; 2]; 2]; 2],
-}
-
-impl Walk {
-    fn new(bound: u32, own: &[Val], computed: bool) -> Walk {
-        Walk {
-            bound,
-            own: own.to_vec(),
-            made: Vec::new(),
-            computed,
-            again: true,
-            texts: false,
-            under: 0,
-            compared: Default::default(),
-        }
+impl Sum {
+    /// Its value where all parameters are 0.
+    fn least(&self) -> u64 {
+        (self.atoms.iter()).fold(self.number.unwrap_or(0), |n, x| n.max(x.1))
     }
 
-    fn known(&self, pair: (Val, Val)) -> Option<bool> {
-        let all = &self.compared[usize::from(self.computed)][usize::from(self.again)];
-        [true, false]
-            .into_iter()
-            .find(|&it| all[usize::from(it)].contains(&pair))
+    fn open(&self) -> impl Iterator<Item = (u32, u64)> {
+        self.atoms.iter().copied().filter(|x| x.0 >= FIRST_BLANK)
     }
 
-    fn keeps(&mut self, pair: (Val, Val), same: bool) -> bool {
-        let all = &mut self.compared[usize::from(self.computed)][usize::from(self.again)];
-        all[usize::from(same)].insert(pair);
-        same
-    }
-}
-
-impl El<'_, '_> {
-    /// Of a plain path type: the type and the two ends.
-    fn plain_path(&mut self, ty: Val) -> Option<[Val; 3]> {
-        let View::Ext(1, family, &[[phi, a], [psi, b]]) = self.m.view(ty) else {
-            return None;
-        };
-        let scope = self.m.scope_of(ty);
-        let constant = [family, a, b].iter().all(|&t| !self.m.names_inner(t, 1));
-        let mut at = |r, t| self.m.eval_with(scope, &[r], t);
-        let ends = at(Val::ZERO, phi) == Val::TOP && at(Val::ONE, psi) == Val::TOP;
-        (constant && ends).then(|| [family, a, b].map(|t| at(Val::ZERO, t)))
+    fn offset(&self, p: u32) -> Option<u64> {
+        let at = self.atoms.binary_search_by_key(&p, |x| x.0);
+        at.ok().map(|at| self.atoms[at].1)
     }
 
-    /// The head form is a plain path type, or the decision of one: that path type.
-    fn path_in(&mut self, mut form: Val) -> Option<Val> {
-        if let (View::Data(d, .., parts), Some(prim)) = (self.m.view(form), self.sees.prim())
-            && d == self.m.data_id(prim.dec.data)
-        {
-            form = self.m.force(parts.get(0));
-        }
-        self.plain_path(form).map(|_| form)
+    /// Drops what lies strictly below the other side at every valuation.
+    fn drop_below(&mut self, other: &Sum) -> bool {
+        let before = (self.number, self.atoms.len());
+        self.number = self.number.filter(|&n| n >= other.least());
+        (self.atoms).retain(|x| other.offset(x.0).is_none_or(|j| j <= x.1));
+        before != (self.number, self.atoms.len())
     }
 
-    /// Its binders bind the levels from `depth` on. Those from `bound` on are a look-up's, and as ends of paths they do not count.
-    pub fn statement(&mut self, ty: Val, [bound, depth]: [u32; 2]) -> Statement {
-        let (mut core, mut own) = (self.m.force(ty), Vec::new());
-        loop {
-            core = match self.m.view(core) {
-                View::Pi(dom, _) if self.is_a_term(dom) => {
-                    let dom = self.m.pi_dom(core);
-                    let x = self.m.fresh_variable(depth + own.len() as u32, dom).1;
-                    own.push(x);
-                    self.m.pi_cod(core, x)
-                }
-                View::Sub(base, ..) => base,
-                _ => break,
-            };
-            core = self.m.force(core);
-        }
-        self.statement_behind(own, core, bound)
+    /// Without what `bound + k` covers.
+    fn drop_under(&mut self, bound: &Sum, k: u64) {
+        self.number = self.number.filter(|&n| n > bound.least() + k);
+        (self.atoms).retain(|x| bound.offset(x.0).is_none_or(|j| j + k < x.1));
     }
 
-    /// The same of a type whose binders have been entered.
-    pub fn statement_behind(&mut self, own: Vec<Val>, mut core: Val, bound: u32) -> Statement {
-        let path = self.path_in(core).unwrap_or(core);
-        let (mut terms, mut paths, mut form) = (Vec::new(), u32::from(path != core), path);
-        core = path;
-        while let Some([family, a, b]) = self.plain_path(form) {
-            for end in [a, b] {
-                let names = self.m.reach(end, &mut self.ends.reach) > bound;
-                let form = if names { self.m.force(end) } else { end };
-                if !matches!(self.m.view(form), View::Var(x) if x >= bound) {
-                    terms.push(end);
-                }
-            }
-            (paths, core) = (paths + 2, family);
-            form = self.m.force(core);
-        }
-        let apart = self.arguments_apart(core).filter(|_| paths == 0);
-        let [all, others] = apart.unwrap_or([vec![core], Vec::new()]);
-        terms.extend(all);
-        Statement {
-            terms,
-            paths,
-            others,
-            own,
-            made: Vec::new(),
-        }
+    fn covers(&self, other: &Sum) -> bool {
+        let mut left = other.clone();
+        left.drop_under(self, 0);
+        left == Sum::default()
     }
 
-    /// Of a name or variable; those in `⦃ ⦄` second, if it has others.
-    fn arguments_apart(&mut self, form: Val) -> Option<[Vec<Val>; 2]> {
-        let (of, args) = match self.m.view(form) {
-            View::Record(r, _, args) => (Some(Key::Record(r.0)), args),
-            View::Data(d, sort, _, args) => (Some(Key::Data(d.0, sort)), args),
-            View::Rigid(d, _, args) => (Some(Key::Def(d.0)), args),
-            View::App(_, args) => (None, args),
-            _ => return None,
-        };
-        let others = of.map_or(BitSet::NONE, |of| self.others_of(of.word()).clone());
-        let mut both = [Vec::new(), Vec::new()];
-        for (k, it) in args.iter().enumerate() {
-            both[usize::from(others.has(k))].push(it);
-        }
-        if both[0].is_empty() {
-            both.reverse();
-        }
-        Some(both)
+    /// Less `n`, if each summand is so much at least.
+    fn less(&self, n: u64) -> Option<Sum> {
+        let low = self.number.is_some_and(|c| c < n) || self.atoms.iter().any(|x| x.1 < n);
+        (!low).then(|| Sum {
+            number: self.number.map(|c| c - n),
+            atoms: self.atoms.iter().map(|x| (x.0, x.1 - n)).collect(),
+        })
     }
 
-    /// The parts of a type that binds. `step`: from the level of one field to that of the next.
-    pub fn under_former(&mut self, [depth, step]: [u32; 2], v: Val) -> Vec<Val> {
-        match self.m.view(v) {
-            View::Pi(dom, _) if !matches!(self.m.node(dom), Node::PrfSort(_)) => {
-                let dom = self.m.pi_dom(v);
-                let x = match self.m.variable(depth, dom) {
-                    (Entry::Var, x) => x,
-                    _ => self.m.fresh_variable(depth, dom).1,
-                };
-                vec![dom, self.m.pi_cod(v, x)]
-            }
-            View::RecTy(_, fields) => {
-                let (mut earlier, mut all) = (Vec::new(), Vec::new());
-                for k in 0..fields.len() {
-                    all.push(self.m.entry_type(v, FIELDS, k, |_, j| earlier[j]));
-                    earlier.push(self.m.variable(depth + step * k as u32, all[k]).1);
-                }
-                all
-            }
-            View::Ext(..) if let Some(parts) = self.plain_path(v) => parts.into(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// What a function that is no constant short of arguments binds.
-    fn argument_for(&mut self, depth: u32, f: Val) -> Option<Val> {
-        match (self.m.view(f), self.m.kind_of(f)?) {
-            (View::Lam(Binder::Term, _), _) => Some(self.m.var(depth as usize, Val::NONE)),
-            (View::Lam(Binder::Dim, _), _) | (_, Kind::Line | Kind::DimClo) => {
-                Some(Val::dim(depth))
-            }
-            (View::Lam(Binder::Cof, _), _) => Some(Val::cof_var(depth)),
-            (_, Kind::Native) => self.m.takes_a_dimension(f).then(|| Val::dim(depth)),
+    fn single(&self) -> Option<(u32, u64)> {
+        match self.atoms[..] {
+            [x] if self.number.is_none() => Some(x),
             _ => None,
         }
     }
+}
 
-    /// The parts of a head form in which terms are looked for: not what is applied, nor anything in what computes,
-    /// nor what stands on a face.
-    fn parts_written(&mut self, depth: u32, v: Val) -> Vec<Val> {
-        self.m.meter.probe();
-        let kind = self.m.kind_of(v);
-        let Some(kind) = kind.filter(|_| v.tag() > Tag::Lit && !v.waits()) else {
-            return Vec::new();
+enum Step {
+    Holds,
+    Fails,
+    Waits,
+    Solve(u32, Sum),
+    /// the join of this with a new blank
+    Raise(u32, Sum),
+}
+
+/// `side ≡ rigid`, where `blank + k` is the one open summand of `side`, beside others.
+fn beside_rigid(side: &Sum, (blank, k): (u32, u64), rigid: &Sum) -> Step {
+    let own = |x: &(u32, u64)| side.offset(x.0) == Some(x.1);
+    let beside = side.atoms.iter().filter(|x| x.0 != blank);
+    let (top, least) = (
+        rigid.least(),
+        beside
+            .clone()
+            .fold(side.number.unwrap_or(0), |n, x| n.max(x.1)),
+    );
+    let wanted = Vec::from_iter(rigid.atoms.iter().filter(|x| !own(x)));
+    if beside.clone().any(|x| rigid.offset(x.0) != Some(x.1))
+        || least > top
+        || top < k
+        || wanted.iter().any(|x| x.1 < k)
+    {
+        return Step::Fails;
+    }
+    let atoms = Vec::from_iter(wanted.iter().map(|x| (x.0, x.1 - k)));
+    let theirs = atoms.iter().fold(0, |n, x| n.max(x.1));
+    if beside.clone().any(|x| x.1 >= k) || least == top && theirs < top - k {
+        return Step::Waits;
+    }
+    let number = Some(top - k);
+    Step::Solve(blank, Sum { number, atoms })
+}
+
+/// A parameter that no declaration has.
+pub const UNMADE: u32 = FIRST_BLANK - 1;
+/// A blank that is not made, and would be the youngest.
+const SOUGHT: u32 = u32::MAX;
+
+impl El<'_, '_> {
+    fn sum(&mut self, l: Level) -> Sum {
+        let l = self.m.solved_level(l);
+        let atoms = Vec::from_iter(self.m.terms.level_pairs(l));
+        let n = self.m.terms.level_constant(l);
+        let number = (atoms.is_empty() || atoms.iter().all(|x| x.1 < n)).then_some(n);
+        Sum { number, atoms }
+    }
+
+    /// If the level was solved by another open level, with no bound and outside copies: the two.
+    pub fn only_renames(&mut self, news: News) -> Option<[On; 2]> {
+        let News::Level(old) = news else { return None };
+        let own = self.m.level_param(old);
+        let new = (self.sum(own).single()).filter(|it| it.0 >= FIRST_BLANK && it.1 == 0)?;
+        let bound = self.bound(old).or(self.bound(new.0));
+        (bound.is_none() && self.levels.copies.is_empty()).then_some([old, new.0].map(On::Level))
+    }
+
+    fn bound(&mut self, p: u32) -> Option<Sum> {
+        let bound = self.levels.bounds.iter().find(|it| it.0 == p)?.1;
+        Some(self.sum(bound))
+    }
+
+    /// The text beneath is one copy of a case.
+    pub fn one_copy(&mut self, cx: Cx) -> Cx {
+        self.levels.copies.push(self.ambient(cx).copied);
+        let copy = self.levels.copies.len() as u32;
+        self.with_ambient(cx, |it| it.copied = copy)
+    }
+
+    /// From now on only what is compared in the copy around decides the levels that its text has left out since so many were made,
+    /// since later text could give each copy another.
+    pub fn stay_in_their_copy(&mut self, cx: Cx, since: u32) {
+        for p in FIRST_BLANK + since..FIRST_BLANK + self.mark().levels {
+            let own = self.m.level_param(p);
+            if !self.sketch && self.sum(own).open().next().is_some() {
+                self.levels.of_a_copy.push((p, self.ambient(cx).copied));
+                if self.is_left_out(p) {
+                    self.levels.left_out.push(own);
+                }
+            }
+        }
+    }
+
+    /// A level that is left out was found to be `l`, with no blank made for it.
+    pub fn left_out_as(&mut self, l: Level) {
+        if !self.levels.copies.is_empty() && self.m.terms.has_blank(l) && !self.sketch {
+            self.levels.left_out.push(l);
+        }
+    }
+
+    fn is_left_out(&self, p: u32) -> bool {
+        use LevelOrigin::{Argument, StatedByCon, Written};
+        matches!(
+            self.level_origin(p).1,
+            Argument { .. } | StatedByCon { .. } | Written
+        )
+    }
+
+    /// A universe stays in its copy only if a level that is left out has been solved by it.
+    fn is_in_its_copy(&mut self, p: u32) -> bool {
+        let around = |its: u32| {
+            let out = |&it: &u32| Some(self.levels.copies[it.checked_sub(1)? as usize]);
+            let here = self.compared_in().map(|cx| self.ambient(cx).copied);
+            here.is_none() || std::iter::successors(here, out).any(|it| it == its)
         };
-        let parts = self.m.parts(v);
-        if let Some(&known) = self.ends.lines.get(&v) {
-            return vec![known];
-        }
-        // (two dimensions are not taken for one, on which a face may hold)
-        let dimension = |el: &mut Self| el.m.fresh_variable(depth, Val::INTERVAL).1;
-        use Kind::*;
-        match kind {
-            _ if let Some(x) = self.argument_for(depth, v) => {
-                if x.tag() == Tag::Var {
-                    return vec![self.m.app(v, x)];
-                }
-                let sort = if x.tag() == Tag::Dim {
-                    Val::INTERVAL
-                } else {
-                    Val::COF_SORT
-                };
-                let x = self.m.fresh_variable(depth, sort).1;
-                let body = self.m.app(v, x);
-                vec![*self.ends.lines.entry(v).or_insert(body)]
-            }
-            Cases | ElimPart => {
-                let x = self.m.var(depth as usize, Val::NONE);
-                vec![self.m.app(v, x)]
-            }
-            Proj | ExtApp | OutS | InS | ExtLam | Sub => vec![parts.get(0)],
-            Elim => {
-                let mut cases = parts.get(1);
-                if self.m.kind(cases) == Cases {
-                    cases = self.m.elim_part(cases, None);
-                }
-                let shared = self.m.parts(cases).from(2);
-                [vec![parts.get(0)], parts.from(2).to_vec(), shared.to_vec()].concat()
-            }
-            Con | Rec => parts.to_vec(),
-            Data | DataPart | StuckCoe | StuckTCoe | FCoe => parts.from(2).to_vec(),
-            Record | RecordPart | PathCon | PathConPart | Rigid => parts.from(1).to_vec(),
-            App => {
-                let f = self.m.open(parts.get(0));
-                [parts.from(1).to_vec(), self.parts_written(depth, f)].concat()
-            }
-            StuckHCom | FHCom | HComType => parts.to(4).from(2).to_vec(),
-            Ext if let (None, View::Ext(n, ..)) = (self.plain_path(v), self.m.view(v)) => {
-                let dims = Vec::from_iter((0..n).map(|_| dimension(self)));
-                let dims = self.m.run_of(&dims);
-                let family = self.m.family(v, dims);
-                vec![*self.ends.lines.entry(v).or_insert(family)]
-            }
-            _ => self.under_former([depth, 0], v),
-        }
-    }
-
-    /// What its terms have been found as; nothing, if these are the very values.
-    pub fn found_elsewhere(&mut self, it: &Statement, (_, found, made): &Found) -> Vec<Val> {
-        let is = |el: &mut Self, t, at| el.comes_of(t, at) || el.comes_of(at, t);
-        let mut left = found.to_vec();
-        for &t in &it.terms {
-            let t = self.m.open(t);
-            if let Some(k) = left.iter().position(|&at| is(self, t, at)) {
-                left.remove(k);
-            }
-        }
-        let all = (found.iter().filter(|_| !left.is_empty())).chain(made);
-        all.map(|&at| if it.own.contains(&at) { Val::STAR } else { at })
-            .collect()
-    }
-
-    /// Its head form, or else as far as it has been computed before.
-    fn as_far_as(&mut self, computed: bool, v: Val) -> Val {
-        let mut v = if computed { self.m.force(v) } else { v };
-        v = self.m.open(v);
-        while v.waits()
-            && let Some(next) = self.m.taken_to(v).into_iter().find_map(Val::some)
-        {
-            v = self.m.open(next);
-        }
-        v
-    }
-
-    /// It is `of`, or what that has been taken to.
-    fn comes_of(&mut self, it: Val, mut of: Val) -> bool {
-        while of != it && of.waits() {
-            let [whole, step] = self.m.taken_to(of);
-            let Some(next) = (step.some().filter(|_| whole != it)).or(whole.some()) else {
-                break;
-            };
-            of = self.m.open(next);
-        }
-        of == it
-    }
-
-    /// The two are written alike, or come to be as they compute.
-    fn alike(&mut self, w: &mut Walk, a: Val, b: Val) -> bool {
-        let [a, b] = [a, b].map(|v| self.m.open(v));
-        // (to run the parts of an elimination that waits is to run it once more at each level)
-        let mut eliminates = |mut v: Val| {
-            while v.waits() && matches!(self.m.kind(v), Kind::Proj | Kind::App) {
-                v = self.m.open(self.m.part(v, 0));
-            }
-            v.waits() && v.tag() != Tag::Call
+        let inside = match self.level_origin(p).1 {
+            // (a part of a blank belongs where the blank does)
+            LevelOrigin::UniverseOf(b) => around(self.ambient(self.origin(BlankId(b.0)).cx).copied),
+            _ => (self.levels.of_a_copy.iter()).all(|&(q, its)| q != p || around(its)),
         };
-        let (computed, again) = (w.computed, w.again);
-        if eliminates(a) || eliminates(b) {
-            (w.computed, w.again) = (false, false);
+        if inside || self.is_left_out(p) {
+            return inside;
         }
-        let written = self.alike_at_sight(w, a, b);
-        (w.computed, w.again) = (computed, again);
-        written
-            || again && (a.waits() || b.waits()) && {
-                let [x, y] = [a, b].map(|v| self.as_far_as(computed, v));
-                (x, y) != (a, b) && self.alike_at_sight(w, x, y)
-            }
+        let left_out = self.levels.left_out.len();
+        self.m.meter.walk(left_out as u64);
+        (0..left_out).all(|k| self.sum(self.levels.left_out[k]).offset(p).is_none())
     }
 
-    fn alike_at_sight(&mut self, w: &mut Walk, a: Val, b: Val) -> bool {
-        self.m.meter.probe();
-        let [a, b] = [a, b].map(|v| match self.m.kind_of(v) {
-            Some(Kind::Cases) if a != b => self.m.elim_part(v, None),
-            _ => v,
-        });
-        if let (View::Type(k), View::Type(l)) = (self.m.view(a), self.m.view(b)) {
-            return w.texts || self.m.solved_level(k) == self.m.solved_level(l);
-        }
-        if let (View::Var(x), View::Var(y)) = (self.m.view(a), self.m.view(b)) {
-            return x == y || w.bound <= x.min(y) && x.max(y) < COMPARED;
-        }
-        for [literal, other] in [[a, b], [b, a]] {
-            if let (true, View::Con(c, xs)) = (Machine::is_literal(literal), self.m.view(other)) {
-                // (a wide numeral is dear to peel)
-                if matches!(self.m.view(literal), View::Big) {
-                    return self.m.peel(Val::nat(1)).0 == c && {
-                        let x = self.m.open(xs.get(0));
-                        w.known((literal, x)).unwrap_or_else(|| {
-                            let is = self.m.is_one_more(literal, x);
-                            w.keeps((literal, x), is)
-                        })
-                    };
+    fn step(&mut self, mut a: Sum, mut b: Sum) -> Step {
+        // a blank whose bound is known is the whole join
+        for side in [&mut a, &mut b] {
+            for (p, k) in Vec::from_iter(side.open()) {
+                if let Some(bound) = self.bound(p).filter(|it| it.open().next().is_none()) {
+                    side.drop_under(&bound, k);
                 }
-                let (its, ys) = self.m.peel(literal);
-                return its == c
-                    && xs.iter().zip(ys.iter()).all(|(x, y)| {
-                        let x = self.m.open(x);
-                        self.m.same_literal(x, y)
-                    });
             }
         }
-        if a == b || a.tag().min(b.tag()) <= Tag::Lit {
-            return self.m.same_literal(a, b);
+        while a.drop_below(&b) | b.drop_below(&a) {}
+        let empty = |s: &Sum| s.number.is_none() && s.atoms.is_empty();
+        if a == b {
+            return Step::Holds;
         }
-        w.known((a, b)).unwrap_or_else(|| {
-            let same = self.alike_part_by_part(w, a, b);
-            w.keeps((a, b), same)
-        })
-    }
-
-    fn alike_part_by_part(&mut self, w: &mut Walk, a: Val, b: Val) -> bool {
-        self.m.deeper();
-        let level = COMPARED + w.under;
-        let [x, y] = [a, b].map(|f| self.argument_for(level, f));
-        let takes =
-            |f: Val| f.stuck() || matches!(self.m.kind(f), Kind::DataPart | Kind::RecordPart);
-        if let Some(x) = x.filter(|_| x == y || takes(b)).or(y.filter(|_| takes(a))) {
-            let [at_a, at_b] = [a, b].map(|f| self.m.app(f, x));
-            w.under += 1;
-            let same = self.alike(w, at_a, at_b);
-            w.under -= 1;
-            return same;
+        if empty(&a) || empty(&b) || a.open().chain(b.open()).next().is_none() {
+            return Step::Fails;
         }
-        if let (View::Lam(Binder::Proof(phi), _), View::Lam(Binder::Proof(psi), _)) =
-            (self.m.view(a), self.m.view(b))
-        {
-            let [phi, psi] =
-                [(a, phi), (b, psi)].map(|(v, t)| self.m.eval_in(self.m.scope_of(v), t));
-            return self.alike(w, phi, psi) && self.alike_on(w, phi, [a, b]);
+        let mut kept = Vec::new();
+        if !self.levels.copies.is_empty() {
+            kept.extend(a.open().chain(b.open()).map(|x| x.0));
+            kept.retain(|&p| p != SOUGHT && !self.m.level_is_frozen(p) && !self.is_in_its_copy(p));
         }
-        let (kind, other) = (self.m.kind(a), self.m.kind(b));
-        let paths =
-            kind == Kind::Ext && self.plain_path(a).is_some() && self.plain_path(b).is_some();
-        if let (View::Ext(n, family, faces), View::Ext(m, its, theirs), false) =
-            (self.m.view(a), self.m.view(b), paths)
-        {
-            let dims = Vec::from_iter((level..level + n).map(Val::dim));
-            let at = |el: &mut Self, s, t| {
-                [(a, s), (b, t)].map(|(v, t)| el.m.later_with(el.m.scope_of(v), &dims, t))
-            };
-            w.under += n;
-            let same = (n, faces.len()) == (m, theirs.len())
-                && {
-                    let [x, y] = at(self, family, its);
-                    self.alike(w, x, y)
-                }
-                && faces.iter().zip(theirs).all(|(&[phi, u], &[psi, v])| {
-                    let ([phi, psi], [u, v]) = (at(self, phi, psi), at(self, u, v));
-                    self.alike(w, phi, psi) && self.alike_on(w, phi, [u, v])
-                });
-            w.under -= n;
-            return same;
-        }
-        let binds = paths || matches!(kind, Kind::Pi | Kind::RecTy);
-        // (the call of a name with no body may have been run)
-        if let [
-            View::Call(f, _, xs) | View::Rigid(f, _, xs),
-            View::Call(g, _, ys) | View::Rigid(g, _, ys),
-        ] = [a, b].map(|it| self.m.view(it))
-        {
-            return (f, xs.len()) == (g, ys.len())
-                && (w.texts || self.m.levels_at(a) == self.m.levels_at(b))
-                && (xs.iter().zip(ys.iter())).all(|(x, y)| self.alike(w, x, y));
-        }
-        // (the header of a path's λ holds the name of its dimension)
-        let told = binds || kind == Kind::ExtLam || self.m.header(a) == self.m.header(b);
-        if kind != other || kind == Kind::Native || !told {
-            return false;
-        }
-        use Kind::{Box, Cap, FHCom, HCom, HComType, StuckHCom, Sub};
-        if let HCom | StuckHCom | FHCom | HComType | Cap | Box | Sub = kind {
-            // (a box's fourth part is for readings alone)
-            let [front, sides] = match kind {
-                Sub => [1, 1],
-                Box => [3, 4],
-                _ => [4, 4],
-            };
-            return (0..front).all(|k| self.alike(w, self.m.part(a, k), self.m.part(b, k)))
-                && self.sides_alike(w, sides, [a, b]);
-        }
-        if let Kind::V | Kind::VIn | Kind::VProj = kind {
-            // (its dimension, what is there everywhere, and what is there where that is 0)
-            let (r, all, partial): (_, &[_], &[_]) = match kind {
-                Kind::V => (0, &[0, 2], &[1, 3]),
-                Kind::VIn => (0, &[0, 2], &[1]),
-                _ => (1, &[0, 1, 3], &[2, 4]),
-            };
-            let face = self.m.cof_eq(self.m.part(a, r), Val::ZERO);
-            let at = |el: &Self, k| [a, b].map(|it| el.m.part(it, k));
-            return all
-                .iter()
-                .all(|&k| self.alike(w, at(self, k)[0], at(self, k)[1]))
-                && partial.iter().all(|&k| self.alike_on(w, face, at(self, k)));
-        }
-        let leveled = !binds && self.m.has_lenv(a);
-        let [mut xs, mut ys] = [a, b].map(|v| match binds {
-            true => self.under_former([level, 1], v),
-            false => self.m.parts(v).from(leveled.into()).to_vec(),
-        });
-        // (the cases may have been written at another sort, and are dear to write out)
-        if kind == Kind::Elim && xs[1] != ys[1] && self.alike(w, xs[0], ys[0]) {
-            let both = [xs[1], ys[1]].map(|it| self.m.elim_part(it, None));
-            let sort = (self.m.part(both[0], 1) != self.m.part(both[1], 1)).then(|| self.m.aux(a));
-            [xs[1], ys[1]] = both.map(|it| self.m.elim_part(it, sort));
-        }
-        // (what it holds may have a value on a face alone)
-        let unread = !binds && (kind.is_closure() || kind == Kind::Delay);
-        let bound = u32::from(binds) * xs.len() as u32;
-        w.under += bound;
-        let same = !(binds && xs.is_empty())
-            && xs.len() == ys.len()
-            && (!leveled || w.texts || self.m.levels_at(a) == self.m.levels_at(b))
-            && (kind != Kind::RecTy || self.m.labels(a) == self.m.labels(b))
-            && (xs.into_iter().zip(ys)).all(|(x, y)| x == y || !unread && self.alike(w, x, y));
-        w.under -= bound;
-        same
-    }
-
-    /// From this part on: faces, each with what has a value there alone.
-    fn sides_alike(&mut self, w: &mut Walk, from: usize, [a, b]: [Val; 2]) -> bool {
-        self.m.meter.probe();
-        let [xs, ys] = [a, b].map(|v| self.m.parts(v));
-        xs.len() == ys.len()
-            && (from..xs.len()).step_by(2).all(|k| {
-                self.alike(w, xs.get(k), ys.get(k))
-                    && self.alike_on(w, xs.get(k), [xs, ys].map(|it| it.get(k + 1)))
+        let free = |el: &Self, (p, _): (u32, u64)| {
+            p == SOUGHT || p >= FIRST_BLANK && !el.m.level_is_frozen(p) && !kept.contains(&p)
+        };
+        let atom = |el: &Self, s: &Sum| s.single().filter(|&x| free(el, x));
+        if let (Some(x), y) = (atom(self, &b), atom(self, &a))
+            && y.is_none_or(|y| {
+                let [under_x, under_y] = [x, y].map(|it| self.bound(it.0).unwrap_or_default());
+                (x.1, !under_y.covers(&under_x), y.0) < (y.1, !under_x.covers(&under_y), x.0)
             })
-    }
-
-    fn alike_on(&mut self, w: &mut Walk, phi: Val, both: [Val; 2]) -> bool {
-        let phi = self.m.force(phi);
-        self.branches(phi).into_iter().all(|s| {
-            let [x, y] = both.map(|it| {
-                let it = self.m.subst(it, s);
-                let it = self.m.open(it);
-                match self.m.view(it) {
-                    View::Lam(Binder::Proof(_), _) => self.m.app(it, Val::STAR),
-                    _ => it,
-                }
-            });
-            let delays = [x, y].map(|it| self.m.kind_of(it) == Some(Kind::Delay));
-            let [x, y] = match delays {
-                [true, true] => [x, y].map(|it| self.m.part(it, 0)),
-                _ => [x, y],
-            };
-            self.alike(w, x, y)
-        })
-    }
-
-    pub fn written_alike(&mut self, cx: Cx, a: Val, b: Val) -> bool {
-        let w = &mut Walk::new(cx.depth(), &[], false);
-        w.again = false;
-        self.alike(w, a, b)
-    }
-
-    /// It is more than a variable of a look-up's.
-    fn has_weight(&mut self, w: &Walk, v: Val) -> bool {
-        let v = self.as_far_as(w.computed, v);
-        !v.waits() && !matches!(self.m.view(v), View::Var(x) if x >= w.bound)
-    }
-
-    /// If it says itself that it takes an argument: what has been found alike may take more.
-    fn applied_once_more(&mut self, w: &Walk, f: Val) -> Option<Val> {
-        let f = self.as_far_as(w.computed, f);
-        let any = self.m.var(w.bound as usize, Val::NONE);
-        (!f.waits() && !w.made.contains(&f)).then_some(())?;
-        if f.neutral() {
-            let head = self.m.stuck_head(f);
-            self.has_weight(w, head).then_some(())?;
-            let ty = self.m.type_of(f);
-            let ty = self.m.force(ty);
-            matches!(self.m.view(ty), View::Pi(dom, _) if self.is_a_term(dom)).then_some(())?;
-        }
-        let a_line = (self.argument_for(w.bound, f)).is_some_and(|x| x.tag() != Tag::Var);
-        (f.neutral() || f.tag() == Tag::Lam && !a_line).then(|| self.m.app(f, any))
-    }
-
-    /// The goal's terms that are not kept, the premise's that keep none, and those that are kept, with its own variables at the front.
-    fn not_kept(&mut self, w: &mut Walk, both: [&[Val]; 2]) -> [Vec<Val>; 3] {
-        let all = Vec::from_iter(both[1].iter().map(|&t| self.m.open(t)));
-        let (mut kept, mut rest): (Vec<_>, _) = all.into_iter().partition(|t| w.own.contains(t));
-        let (mut gone, computed) = (both[0].to_vec(), w.computed);
-        // (what is kept as it is written is not run for the others)
-        for runs in [false, true].into_iter().take(1 + usize::from(computed)) {
-            w.computed = runs;
-            rest.retain(|&t| {
-                let at = gone.iter().position(|&it| self.alike(w, t, it));
-                at.map(|k| kept.push(gone.remove(k))).is_none()
-            });
-        }
-        [gone, rest, kept]
-    }
-
-    /// At some levels.
-    pub fn speak_alike(&mut self, depth: u32, [end, its]: [&Statement; 2]) -> bool {
-        let w = &mut Walk::new(depth, &its.own, true);
-        w.texts = true;
-        end.terms.len() == its.terms.len()
-            && self.not_kept(w, [&end.terms, &its.terms])[0].is_empty()
-    }
-
-    /// A match takes its values out of the goal, where they are found with no comparison.
-    /// `computed`: a call of the premise's that is not kept as it is written is sought in its head form.
-    fn found_by_nodes(
-        &mut self,
-        w: &mut Walk,
-        both: [&[Val]; 2],
-        computed: bool,
-    ) -> Option<(Leads, Vec<Val>)> {
-        let [mut gone, mut rest] =
-            both.map(|it| Vec::from_iter(it.iter().map(|&v| self.m.open(v))));
-        // (a variable of the premise's may be one node with a variable of the goal's)
-        (!rest.iter().any(|t| w.own.contains(t))).then_some(())?;
-        let mut found = Vec::new();
-        rest.retain_mut(|t| {
-            let runs = computed && t.waits();
-            let mut kept = gone.iter().position(|&it| runs && self.alike(w, *t, it));
-            if runs && kept.is_none() {
-                *t = self.m.force(*t);
-            }
-            kept = kept.or_else(|| gone.iter().position(|&it| self.comes_of(*t, it)));
-            kept.map(|k| found.push(gone.remove(k))).is_none()
-        });
-        let mut work = VecDeque::from_iter(gone.iter().map(|&it| (it, false)));
-        let mut seen = Set::default();
-        while !rest.is_empty()
-            && seen.len() < NEAR
-            && let Some((v, proper)) = work.pop_front()
         {
-            self.m.meter.walk(1);
-            let v = self.m.open(v);
-            rest.retain(|&t| {
-                let is = proper && self.comes_of(t, v);
-                found.extend(is.then_some(v));
-                !is
-            });
-            if !rest.is_empty() && seen.insert(v) {
-                let v = self.as_far_as(false, v);
-                let parts = self.parts_written(w.bound, v);
-                work.extend(parts.into_iter().map(|it| (it, true)));
-            }
+            std::mem::swap(&mut a, &mut b);
         }
-        (rest.is_empty() && !gone.is_empty()).then_some((Leads::Down, found))
-    }
-
-    /// The variables from level `bound` on are look-ups'.
-    pub fn leads(&mut self, bound: u32, both: [&Statement; 2], computed: bool) -> Found {
-        let w = &mut Walk::new(bound, &both[1].own, false);
-        w.made.clone_from(&both[0].made);
-        let both = both.map(|it| &it.terms[..]);
-        let (leads, found) = self.found_by_nodes(w, both, computed).unwrap_or_else(|| {
-            w.computed = computed;
-            self.leads_if(w, both, false)
-        });
-        w.made.retain(|it| found.contains(it));
-        (leads, found, std::mem::take(&mut w.made))
-    }
-
-    /// `within`: they are arguments of one head.
-    fn leads_if(&mut self, w: &mut Walk, both: [&[Val]; 2], within: bool) -> (Leads, Vec<Val>) {
-        self.m.meter.probe();
-        let ([gone, mut rest, mut found], computed) = (self.not_kept(w, both), w.computed);
-        let mut own = both[1].iter().any(|&t| w.own.contains(&self.m.open(t)));
-        // (a look-up's variable is below the same terms as one of the premise's)
-        for x in rest.extract_if(.., |t| t.tag() == Tag::Var && self.m.aux(*t) >= w.bound) {
-            own = true;
-            found.push(x);
+        if let Some((p, n)) = atom(self, &a) {
+            let itself = b.atoms.contains(&(p, n));
+            b.atoms.retain(|x| x.0 != p);
+            let (open, late) = (b.open().next().is_some(), self.stage() > Stage::Walk);
+            return match b.less(n) {
+                // (what is read later may say it outright)
+                Some(rest) if itself && !open && (late || self.bound(p).is_some()) => {
+                    Step::Raise(p, rest)
+                }
+                _ if itself || open && b.single().is_none() => Step::Waits,
+                Some(rest) => Step::Solve(p, rest),
+                None if open => Step::Waits,
+                None => Step::Fails,
+            };
         }
-        let light = own && !gone.iter().any(|&t| self.has_weight(w, t));
-        if gone.is_empty() && rest.is_empty() && !own || light && within {
-            return (Leads::Level, found);
-        } else if gone.is_empty() || light {
-            return (Leads::Aside, found);
+        if a.open().next().is_none() {
+            std::mem::swap(&mut a, &mut b);
         }
-        // a term may be found without the premise's variables at its end
-        let mut sought = Vec::from_iter(rest.into_iter().map(|t| {
-            let mut forms = vec![(t, Run::EMPTY)];
-            let heads = [self.m.open(t), self.as_far_as(false, t)];
-            for form in heads
-                .into_iter()
-                .take(2 - usize::from(heads[0] == heads[1]))
+        if b.open().next().is_some() {
+            return Step::Waits;
+        }
+        let (open, zero) = (Vec::from_iter(a.open()), Some(0));
+        for &x in &open {
+            if let Some(bound) = self
+                .bound(x.0)
+                .filter(|it| b.less(x.1).as_ref() == Some(it))
+                && free(self, x)
             {
-                let (head, args) = match self.m.view(form) {
-                    View::App(_, args) => (None, args),
-                    View::Call(d, lv, args) | View::Rigid(d, lv, args) => {
-                        (Some((Node::Def(d, lv.levels()), lv)), args)
-                    }
-                    View::Data(d, sort, lv, args) => {
-                        (Some((Node::Data(d, sort, lv.levels()), lv)), args)
-                    }
-                    View::Record(r, lv, args) => (Some((Node::Record(r, lv.levels()), lv)), args),
-                    _ => continue,
-                };
-                for k in (0..args.len()).rev() {
-                    let last = self.m.open(args.get(k));
-                    if !matches!(self.m.view(last), View::Var(x) if x >= w.bound) {
-                        break;
-                    }
-                    let f = head.map_or(self.m.part(form, 0), |(node, lv)| {
-                        let f = self.m.reference(node);
-                        self.m.closed(Lenv::new(Levels::NONE, lv.held()), f)
-                    });
-                    forms.push((self.m.apps(f, args.to(k).iter()), args.from(k)));
-                }
-            }
-            forms
-        }));
-        let all = gone.iter().filter(|_| !sought.is_empty());
-        let mut work = Vec::from_iter(all.map(|&it| (it, false)));
-        let mut seen = Set::default();
-        while !sought.is_empty() && !work.is_empty() {
-            let here = work.drain(..).map(|(v, proper)| (self.m.open(v), proper));
-            let here = Vec::from_iter(here.filter(|it| seen.insert(*it)));
-            // (among the parts at one depth, what is written alike is found before anything is run)
-            let how = (computed, w.again);
-            for how in [(false, false), how].into_iter().skip((!computed).into()) {
-                (w.computed, w.again) = how;
-                for &(v, proper) in &here {
-                    self.m.deeper();
-                    sought.retain(|forms| {
-                        let at = forms[usize::from(!proper)..].iter().find_map(|&(f, more)| {
-                            self.alike(w, f, v).then_some(())?;
-                            more.iter().try_fold(v, |f, _| self.applied_once_more(w, f))
-                        });
-                        found.extend(at);
-                        at.is_none()
-                    });
-                }
-            }
-            for (v, _) in here.into_iter().take_while(|_| !sought.is_empty()) {
-                let v = self.as_far_as(computed, v);
-                let parts = self.parts_written(w.bound, v);
-                work.extend(parts.into_iter().map(|it| (it, true)));
+                return Step::Solve(x.0, bound);
             }
         }
-        // of two with one head that is smaller whose arguments are
-        sought.retain(|forms| {
-            let it = self.as_far_as(computed, forms[0].0);
-            !gone.iter().filter(|_| !within).any(|&of| {
-                let of = self.as_far_as(computed, of);
-                use Kind::{Con, Data, Rec, Record, Rigid};
-                let kind = self.m.kind_of(it);
-                matches!(kind, Some(Con | Data | Rec | Record | Rigid))
-                    && kind == self.m.kind_of(of)
-                    && self.m.header(it) == self.m.header(of)
-                    && (kind != Some(Data) || self.m.part(it, 1) == self.m.part(of, 1))
-                    && {
-                        let [xs, ys] = [it, of].map(|it| self.parts_written(w.bound, it));
-                        let (mut down, mut all) = (false, self.m.parts(of).to_vec());
-                        let any = self.m.var(w.bound as usize, Val::NONE);
-                        all.truncate(all.len() - xs.len());
-                        let each = xs.into_iter().zip(ys).all(|(x, y)| {
-                            let near = self.found_by_nodes(w, [&[y], &[x]], false);
-                            let (leads, found) =
-                                near.unwrap_or_else(|| self.leads_if(w, [&[y], &[x]], true));
-                            down |= leads == Leads::Down;
-                            all.push(match leads {
-                                Leads::Down if w.own.contains(&found[0]) => any,
-                                Leads::Down => found[0],
-                                _ => y,
-                            });
-                            leads != Leads::Aside
-                        });
-                        each && down && {
-                            let (kind, aux) = (self.m.kind(of), self.m.aux(of));
-                            let own = of.flags() & (SYM | META);
-                            found.push(self.m.make(kind, of.tag(), aux, own, all));
-                            w.made.extend(found.last().filter(|&&made| made != it));
-                            true
-                        }
-                    }
-            })
-        });
-        match sought.is_empty() {
-            true => (Leads::Down, found),
-            false => (Leads::Aside, found),
+        match (&open[..], b.number.filter(|_| b.atoms.is_empty())) {
+            (&[x], _) if free(self, x) => beside_rigid(&a, x, &b),
+            (several, Some(c)) => match several.iter().find(|&&x| x.1 == c && free(self, x)) {
+                Some(x) => Step::Solve(
+                    x.0,
+                    Sum {
+                        number: zero,
+                        atoms: Vec::new(),
+                    },
+                ),
+                None => Step::Waits,
+            },
+            _ => Step::Waits,
         }
+    }
+
+    /// `a ≡ b`: solves what is forced, and parks the equation if it must wait. It guards no term.
+    pub fn levels_equal(&mut self, a: Level, b: Level) -> Compared {
+        let mut open = false;
+        loop {
+            if a == b {
+                return Compared::Held;
+            }
+            let (x, y) = (self.sum(a), self.sum(b));
+            let on = Vec::from_iter(x.open().chain(y.open()).map(|x| On::Level(x.0)));
+            open |= !on.is_empty();
+            match self.step(x, y) {
+                Step::Holds => return Compared::Held,
+                Step::Fails => {
+                    let (one, other) = (self.show_level(a), self.show_level(b));
+                    // (two levels that are written out differ as any two terms do)
+                    let why = open.then(|| Box::new(Solvers::Levels { one, other }));
+                    return Compared::Differs(why);
+                }
+                Step::Waits => {
+                    self.park_levels(a, b, &on);
+                    return Compared::Waits;
+                }
+                Step::Solve(p, by) => {
+                    // (what is to equal a blank with a bound gets the join)
+                    let by = self.m.level(by.number.unwrap_or(0), by.atoms);
+                    let by = self.at_least(by, false);
+                    self.m.solve_level(p, by);
+                }
+                Step::Raise(p, mut rest) => {
+                    let old = self.bound(p).unwrap_or_default();
+                    rest.number = rest.number.max(old.number);
+                    rest.atoms.extend(old.atoms);
+                    let bound = self.m.level(rest.least(), rest.atoms.clone());
+                    let (at, origin) = self.level_origin(p);
+                    let new = self.level_blank(at, origin);
+                    rest.atoms.extend(self.sum(new).atoms);
+                    let new = rest.atoms[rest.atoms.len() - 1].0;
+                    self.inherit_age(On::Level(new), On::Level(p));
+                    let copy = self.levels.of_a_copy.iter().find(|it| it.0 == p).copied();
+                    self.levels.of_a_copy.extend(copy.map(|it| (new, it.1)));
+                    self.bound_level(new, bound);
+                    let by = self.m.level(rest.least(), rest.atoms);
+                    self.m.solve_level(p, by);
+                }
+            }
+        }
+    }
+
+    /// What `a ≡ b` forces for the unknown that `a` names as the parameter `UNMADE`, joined with its bound.
+    pub fn forced_level(&mut self, a: Level, bound: Option<Level>, b: Level) -> Option<Level> {
+        let (mut x, y, new) = (self.sum(a), self.sum(b), SOUGHT);
+        x.atoms
+            .iter_mut()
+            .filter(|it| it.0 == UNMADE)
+            .for_each(|it| it.0 = new);
+        x.atoms.sort_unstable();
+        self.levels.bounds.extend(bound.map(|l| (new, l)));
+        let step = self.step(x, y);
+        self.levels.bounds.pop_if(|it| it.0 == new);
+        let Step::Solve(SOUGHT, by) = step else {
+            return None;
+        };
+        let by = self.m.level(by.number.unwrap_or(0), by.atoms);
+        let by = self.at_least(by, false);
+        Some(bound.map_or(by, |l| self.m.level_max(l, by)))
+    }
+
+    /// The level is held to the kernel's bound, and to `least`, when it is known; `least` solves nothing.
+    pub fn hold_written_level(&mut self, l: Level, least: Option<Level>, at: Place) {
+        self.levels.written.push((l, least, at));
+    }
+
+    /// The blank `p` stands only in its join with this bound.
+    pub fn bound_level(&mut self, p: u32, bound: Level) {
+        self.levels.bounds.push((p, bound));
+    }
+
+    /// The level with the bounds of its blanks written out, for a reader who does not know them.
+    pub fn with_bounds(&mut self, l: Level) -> Level {
+        self.at_least(l, true)
+    }
+
+    /// `written`: the least of a written level counts as a bound of its blank.
+    fn at_least(&mut self, l: Level, written: bool) -> Level {
+        let (mut all, mut done) = (self.m.solved_level(l), Vec::new());
+        // (a blank rises once for each bound at most, unless the bounds go round)
+        let most = self.levels.bounds.len();
+        let new = |x: &(u32, u64), done: &[(u32, u64)]| {
+            x.0 >= FIRST_BLANK
+                && !done.contains(x)
+                && done.iter().filter(|it| it.0 == x.0).count() <= most
+        };
+        while let Some((p, k)) = (self.m.terms.level_pairs(all))
+            .filter(|x| new(x, &done))
+            .max()
+        {
+            done.push((p, k));
+            let read = if written {
+                self.levels.written.len()
+            } else {
+                0
+            };
+            (self.m.meter).walk(1 + (read + (done.len() + most) / 16) as u64);
+            let bounds = self.levels.bounds.iter().filter(|it| it.0 == p);
+            let mut bounds = Vec::from_iter(bounds.map(|it| (it.1, 0)));
+            if written {
+                bounds.extend(self.written_over(p));
+            }
+            for (bound, of) in bounds {
+                let (bound, moved) = (self.m.solved_level(bound), |n: u64| {
+                    (n + k).saturating_sub(of)
+                });
+                let pairs = self.m.terms.level_pairs(bound).map(|(q, j)| (q, moved(j)));
+                let n = moved(self.m.terms.level_constant(bound));
+                let raised = self.m.level(n, pairs.collect());
+                all = self.m.level_max(all, raised);
+            }
+        }
+        all
+    }
+
+    /// For each written level that is the blank `p` at an offset: its least, and the offset.
+    fn written_over(&mut self, p: u32) -> Vec<(Level, u64)> {
+        let mut all = Vec::new();
+        for (l, least, _) in self.levels.written.clone() {
+            let l = self.m.solved_level(l);
+            let atom = self.m.terms.atom(l).filter(|it| it.0 == p);
+            all.extend(least.zip(atom.map(|it| it.1.into())));
+        }
+        all
+    }
+
+    /// The blank stands for a level that is written as a join with something known.
+    pub fn is_written_above(&mut self, p: u32) -> bool {
+        let terms = self.m.terms;
+        (self.written_over(p).iter())
+            .any(|&(least, k)| terms.level_scope(least) > 0 || terms.level_constant(least) > k)
+    }
+
+    /// The least that the blank can be, as far as that names no blank.
+    pub fn least_level(&mut self, p: u32) -> Level {
+        let own = self.m.level_param(p);
+        let l = self.with_bounds(own);
+        let pairs = self.m.terms.level_pairs(l).filter(|it| it.0 < FIRST_BLANK);
+        (self.m).level(self.m.terms.level_constant(l), pairs.collect())
+    }
+
+    /// What a horizon asks of the levels that are known.
+    pub fn levels_hold(&mut self, mark: Mark) -> Res {
+        use LevelOrigin::{OfAForm, UniverseOf};
+        let blanks = FIRST_BLANK + mark.levels..FIRST_BLANK + self.mark().levels;
+        let mut all = self.levels.written.clone();
+        // (the universe of a type is in no term)
+        let written = |p| !matches!(self.level_origin(p).1, UniverseOf(_) | OfAForm(_));
+        let blanks = Vec::from_iter(blanks.filter(|&p| written(p)));
+        let each = |p| (self.m.level_param(p), None, self.level_origin(p).0);
+        all.extend(blanks.into_iter().map(each));
+        for (l, least, at) in all {
+            let l = self.m.solved_level(l);
+            if let Some(least) = least.map(|it| self.m.solved_level(it))
+                && !self.m.terms.has_blank(l)
+                && !self.m.terms.fits_in(least, l)
+            {
+                let (at_least, needed) = (self.show_level(least), self.show_level(l));
+                let low = TypeMismatch::WrittenLevelAboveWhatIsNeeded { at_least, needed };
+                return Err(low.at(at));
+            }
+            let (least, most) = (self.m.terms.level_constant(l), MAX_WRITTEN);
+            if least > most {
+                return Err(LevelTooLarge::InferredBeyondTheBound { least, most }.at(at));
+            }
+        }
+        Ok(())
     }
 }

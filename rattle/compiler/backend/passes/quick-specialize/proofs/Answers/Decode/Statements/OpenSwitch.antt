@@ -2,112 +2,176 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod OpenSwitch {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌-◌, ◌<◌, ◌^◌
+mod ReadLeaf {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.mir.specs.Bodies use arms_with, body_of
-from Rattle.mir.types use body-Statement as Statement-variants
+from Rattle.mir.specs.Meaning use vector_op_of
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.specs.Internal.Tables use tables_of
-from Rattle.specializer.specs.Lemmas.Decoding.Enclosing use
-    can_open_arm, opens_switch, switch_has_arms, with_arms
-from Rattle.specializer.specs.Lemmas.Decoding.Extending use giving, one_value, then, value_of
-from Rattle.specializer.specs.Lemmas.Decoding.Forking use opens_fork, tests_switch
-from Rattle.specializer.specs.Lemmas.Decoding.Owing use by_arms
-from Rattle.specializer.specs.Types.CodeStore use Store
-from Rattle.specializer_rules.specs.Decoded use arm_count, uncut
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Branching use some_arms
-from Rattle.specializer_rules.specs.Moves use HasArms
+from Rattle.specializer.specs.Internal.Decoding use Claim, Step
+from Rattle.specializer.specs.Lemmas.Decoding.Extending use anywhere, no_value, stays
+from Rattle.specializer.specs.Lemmas.Decoding.Giving use puts_last
+from Rattle.specializer.specs.Lemmas.Decoding.Leaving use
+    reads_abort, reads_label, reads_unreachable
+from Rattle.specializer.specs.Lemmas.Decoding.Owing use in_place
+from Rattle.specializer.specs.Lemmas.Decoding.Steps use step_to
+from Rattle.specializer.specs.Lemmas.Leaves use of_vector
+from Rattle.specializer.specs.Types.Builder use Builder
+from Rattle.specializer.specs.Types.DecodeDecoder use Decoder
 from RattleLemmas.Proofs.Rules use bounds
-from native.List use length, length-append
-from std.Logic use inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Bool use false≢true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub decode-statements-open_switch-read_operand-requires :
-    goal.decode-statements-open_switch-read_operand-requires-goal
-decode-statements-open_switch-read_operand-requires known = search bounds
+given : {a b : Builder} {x y : Decoder} {Q : Type 0} {P : Claim}
+    → Step Q Unit a b x y P
+    → Q
+    → Step Unit Unit a b x y P
+given step holds = step_to step (λ _ _ _ _. holds) (λ _ _ _ _ _. tt) λ _ _ _ _ _ it. it
 
-pub decode-statements-open_switch-since-count-requires :
-    goal.decode-statements-open_switch-since-count-requires-goal
-decode-statements-open_switch-since-count-requires known =
-    let adds = known.read_all_keys.ensures.value known.args.otherwise in
-    omega only (known.len.ensures.value, ap (λ (it : Store). length it.arms) adds.is,
-      length-append known.borrow-read_operand-2.new.store.arms adds.arms)
+pub decode-statements-read_leaf-read_assign-requires-clause-can :
+    goal.decode-statements-read_leaf-read_assign-requires-clause-can-goal
+decode-statements-read_leaf-read_assign-requires-clause-can known =
+    (known.requires.ready.can.0, rw known.requires.starts.1 λ never. cc only never)
 
-pub decode-statements-open_switch-open_arm-requires :
-    goal.decode-statements-open_switch-open_arm-requires-goal
-decode-statements-open_switch-open_arm-requires known =
-    let read = known.read_operand.ensures in
-    let opens = known.open_switch-arms.ensures in
-    let all = arms_with body_of known.args.keyed known.args.otherwise in
-    let adds =
-      rw known.clone.ensures.value at (known.read_all_keys.ensures.value known.args.otherwise) in
-    let longer =
-      ap (λ (it : Store). length it.arms) adds.is
-      ∙ length-append known.borrow-read_operand-2.new.store.arms adds.arms in
-    let count : known.since-count.result.len ≡ arm_count all =
-      omega only
-        ((simp known.len.ensures.value at
-            (bridge.beside known.len.result known.since-count.ensures.len)).0,
-          longer, adds.count, known.len.ensures.value) in
-    let is_few : known.since-count.result.len < 2 ^ 32 = omega only (count,
-      (simp known.len.ensures.value at
-        (bridge.beside known.len.result known.since-count.ensures.fits)).0,
-      longer, adds.count) in
-    let can = read.whole.0.continues.can in
-    let stocked = with_arms known.borrow-read_all_keys.new all can adds in
-    let tested = giving _ (then read.whole.0 stocked) (
-      one_value (record known.borrow-read_operand-2.new { store = known.borrow-read_all_keys.new })
-        (stocked.continues.still _ (value_of read.whole.0))) in
-    let has_arms : HasArms (tables_of known.borrow-read_all_keys.new) known.len.result
-        known.since-count.result.len =
-      rw (count, known.len.ensures.value) (switch_has_arms _ _ can adds) in
-    let more : known.since-count.result.len ≡ suc (arm_count all - 1) =
-      omega only (count, some_arms all) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (can_open_arm (
-            opens_switch known.args.d.old.targets _ tested (has_arms, is_few, sym more)
-              (opens.is, opens.arms)),
+pub decode-statements-read_leaf-read_call-requires-clause-can :
+    goal.decode-statements-read_leaf-read_call-requires-clause-can-goal
+decode-statements-read_leaf-read_call-requires-clause-can known =
+    (known.requires.ready.can.0, rw known.requires.starts.1 λ never. cc only never)
+
+pub decode-statements-read_leaf-read_store-requires :
+    goal.decode-statements-read_leaf-read_store-requires-goal
+decode-statements-read_leaf-read_store-requires known = search bounds
+
+pub decode-statements-read_leaf-copy_leaf-requires-clause-can :
+    goal.decode-statements-read_leaf-copy_leaf-requires-clause-can-goal
+decode-statements-read_leaf-copy_leaf-requires-clause-can known =
+    (known.requires.ready.can.0, rw known.requires.starts.1 λ never. cc only never)
+
+pub decode-statements-read_leaf-copy_leaf-then-can_copy-requires-clause-can :
+    goal.decode-statements-read_leaf-copy_leaf-then-can_copy-requires-clause-can-goal
+decode-statements-read_leaf-copy_leaf-then-can_copy-requires-clause-can known =
+    (known.requires.ready.can.0, rw known.requires.starts.1 λ never. cc only never)
+
+pub decode-statements-read_leaf-read_exit-requires :
+    goal.decode-statements-read_leaf-read_exit-requires-goal
+decode-statements-read_leaf-read_exit-requires known = search bounds
+
+pub decode-statements-read_leaf-read_return-requires :
+    goal.decode-statements-read_leaf-read_return-requires-goal
+decode-statements-read_leaf-read_return-requires known = search bounds
+
+pub decode-statements-read_leaf-returns-2-clause-read :
+    goal.decode-statements-read_leaf-returns-2-clause-read-goal
+decode-statements-read_leaf-returns-2-clause-read known = elim known.after-match-statement.branch [
+  | inl way ↦
+      let it = way.read_assign.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Assign.is λ _. record {
+            whole = anywhere it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = given it.step (rw way.in-Assign.is at known.requires.starts);
+          },
+            refl))
+  | inr (inl way) ↦
+      let it = way.read_call.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Call.is λ _. record {
+            whole = anywhere it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = given it.step (rw way.in-Call.is at known.requires.starts);
+          },
+            refl))
+  | inr (inr (inl way)) ↦
+      let it = way.read_store.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Store.is λ _. record {
+            whole = anywhere it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = it.step;
+          },
+            refl))
+  | inr (inr (inr (inl way))) ↦
+      let it = way.copy_leaf.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Bulk.is λ _. record {
+            whole = anywhere it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = given (it.step _) (rw way.in-Bulk.is at known.requires.starts, refl, refl,
+                λ never. absurd (false≢true never), refl);
+          },
+            refl))
+  | inr (inr (inr (inr (inl way)))) ↦
+      let it = way.copy_leaf-then-can_copy.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Vector.is λ _. record {
+            whole = anywhere it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = given (it.step _) (rw way.in-Vector.is at known.requires.starts,
+                of_vector way.in-Vector.field-0 (vector_op_of way.in-Vector.field-1)
+                  (way.can_copy.ensures.value way.if-can_copy.is),
+                refl, λ never. absurd (false≢true never), refl);
+          },
+            refl))
+  | inr (inr (inr (inr (inr (inl way))))) ↦
+      let it = way.read_exit.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Exit.is λ _. record {
+            whole = it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = it.step;
+          },
+            refl))
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
+      let it = way.read_return.ensures in
+      bridge.but (way.rest-is_full-is 0) (
+        simp way.rest-is_full-is
+          (rw way.in-Return.is λ _. record {
+            whole = it.whole;
+            targets = it.targets;
+            counts = it.counts;
+            step = it.step;
+          },
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
+      let same = stays [] known.requires.ready.can.0 (no_value known.args.b.old) in
+      bridge.but known.args.d.new (
+        simp (way.end-d, way.rest-is_full-is)
+          (rw (way.in-Abort.is, way.stop.ensures.value, way.marker.ensures.value)
+              λ _. record {
+                whole = anywhere (puts_last _ same (inl refl, refl, refl));
+                targets = refl;
+                counts = (refl, refl);
+                step = reads_abort _ _ _ _ (inl refl, refl, refl);
+              },
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
+      let same = stays [] known.requires.ready.can.0 (no_value known.args.b.old) in
+      bridge.but known.args.d.new (
+        simp (way.end-d, way.rest-is_full-is)
+          (rw (way.in-Unreachable.is, way.stop-in-Unreachable.ensures.value,
+                way.marker-in-Unreachable.ensures.value)
+              λ _. record {
+                whole = anywhere (puts_last _ same (inl refl, refl, refl));
+                targets = refl;
+                counts = (refl, refl);
+                step = reads_unreachable _ _;
+              },
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))) ↦ bridge.but known.args.b.new (
+      simp (way.end-b, way.end-d, way.rest-is_full-is)
+        (rw way.in-Label.is λ _. in_place known.requires.ready (refl, refl) (reads_label _ _ _),
           refl))
-
-pub decode-statements-open_switch-returns : goal.decode-statements-open_switch-returns-goal
-decode-statements-open_switch-returns known =
-    let read = known.read_operand.ensures in
-    let opens = known.open_switch-arms.ensures in
-    let all = arms_with body_of known.args.keyed known.args.otherwise in
-    let adds =
-      rw known.clone.ensures.value at (known.read_all_keys.ensures.value known.args.otherwise) in
-    let longer =
-      ap (λ (it : Store). length it.arms) adds.is
-      ∙ length-append known.borrow-read_operand-2.new.store.arms adds.arms in
-    let count : known.since-count.result.len ≡ arm_count all =
-      omega only
-        ((simp known.len.ensures.value at
-            (bridge.beside known.len.result known.since-count.ensures.len)).0,
-          longer, adds.count, known.len.ensures.value) in
-    let is_few : known.since-count.result.len < 2 ^ 32 = omega only (count,
-      (simp known.len.ensures.value at
-        (bridge.beside known.len.result known.since-count.ensures.fits)).0,
-      longer, adds.count) in
-    let can = read.whole.0.continues.can in
-    let stocked = with_arms known.borrow-read_all_keys.new all can adds in
-    let tested = giving _ (then read.whole.0 stocked) (
-      one_value (record known.borrow-read_operand-2.new { store = known.borrow-read_all_keys.new })
-        (stocked.continues.still _ (value_of read.whole.0))) in
-    let has_arms : HasArms (tables_of known.borrow-read_all_keys.new) known.len.result
-        known.since-count.result.len =
-      rw (count, known.len.ensures.value) (switch_has_arms _ _ can adds) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (known.open_arm.ensures.value known.args.d.new (known.args.b.old, known.args.d.old)
-            (Statement-variants.Switch known.args.test known.args.keyed known.args.otherwise)
-            (by_arms _ _ _ _ all (inr (_, refl)) known.requires tested
-              (tests_switch _ _ _ _ all uncut read.step adds) read.is_reachable (rw count at is_few)
-              known.open_switch-arms.result (known.borrow-open_switch.new, known.args.d.new)
-              (opens_switch known.args.d.old.targets _ tested (has_arms, is_few, sym count)
-                  (opens.is, opens.arms),
-                read.targets, rw opens.is read.counts)
-              (rw (opens.arms, opens.is, known.len.ensures.value)
-                (opens_fork _ _ _ _ _ _ _ known.since-count.result.len count))),
-          refl))
+]

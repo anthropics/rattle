@@ -5,510 +5,500 @@
 --
 -- # Disjoint union of types
 --
--- This file defines basic operations on the sum type `α ⊎ β`.
---
--- `α ⊎ β` is the type made of a copy of `α` and a copy of `β`. It is also called *disjoint union*.
---
--- ## Main declarations
---
--- * `Sum.is_left`: Returns whether `x : α ⊎ β` comes from the left component or not.
--- * `Sum.is_right`: Returns whether `x : α ⊎ β` comes from the right component or not.
--- * `Sum.get_left`: Retrieves the left content of a `x : α ⊎ β` that is known to come from the
---   left.
--- * `Sum.get_right`: Retrieves the right content of `x : α ⊎ β` that is known to come from the
---   right.
--- * `Sum.get_left?`: Retrieves the left content of `x : α ⊎ β` as an option type or returns `none`
---   if it's coming from the right.
--- * `Sum.get_right?`: Retrieves the right content of `x : α ⊎ β` as an option type or returns
---   `none` if it's coming from the left.
--- * `Sum.map`: Maps `α ⊎ β` to `γ ⊎ δ` component-wise.
--- * `Sum.elim`: Nondependent eliminator/induction principle for `α ⊎ β`.
--- * `Sum.swap`: Maps `α ⊎ β` to `β ⊎ α` by swapping components.
--- * `Sum.LiftRel`: The disjoint union of two relations.
--- * `Sum.Lex`: Lexicographic order on `α ⊎ β` induced by a relation on `α` and a relation on `β`.
---
--- ## Further material
---
--- See `mathlib.Core.Data.Sum.Lemmas` for theorems about these definitions.
---
--- ## Notes
---
--- The definition of `Sum` takes values in `Type ℓ`. The version for propositions is `Or`.
+-- Theorems about the definitions introduced in `mathlib.Core.Data.Sum.Basic`.
 
-from mathlib.Core.Core use LawfulBEq, LawfulBEq-to_refl_beq, ReflBEq, beq_iff_eq
-use mathlib.Core.Core.BEq
-use mathlib.Core.Core.LawfulBEq
-use mathlib.Core.Core.ReflBEq
-from mathlib.Core.Prelude use BEq, Decidable, DecidableRel, ◌==◌
-use mathlib.Core.Prelude.Decidable
-from mathlib.Core.PropLemmas use decidable_of_iff'
+from mathlib.Core.Core use Subrelation
+use mathlib.Core.Core.Subrelation
+use mathlib.Core.Data.Sum as Up
+from mathlib.Core.Data.Sum.Basic use Sum-LiftRel-encodes
+from mathlib.Core.Prelude use funextˢ⁰, id, ◌∘◌
+use mathlib.Core.Prelude.Function
+use mathlib.Core.Prelude.Option
+from mathlib.Core.Wf use WellFounded
+use mathlib.Core.Wf.WellFounded
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Enc, Mere, Option, ap, dec, enc, eq-false, eqv, false, iff_by, in_eq, mere,
-    no_confusion_of_nat, none, out_eq, out_false, prf, propext, props, refl, some, sym, true, Ω, ⊥ᵖ,
-    ◌↔◌, ◌≐◌, ◌≡◌, ◌⊎◌, ⟪◌⟫
+    Acc, Accᵖ, Bool, Coded, El, Option, ap, ap₂, dec, eqv, false, fun_ext, fun_ext⁻, heq_of_eq,
+    iff_by, in_true, no_confusion_of_nat, none, obtain, or_elim, or_inl, or_inr, out_eq, out_false,
+    recode, refl, some, subst, sym, true, Ω, ∀ᵖ, ∃, ∥∥₁_map, ⊤ᵖ, ⊥ᵖ, ◌↔◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌⊎◌
+from std.Logic use ◌≢◌
+mod Acc where
+  pub from mathlib.Base.Primitives.Acc use intro, rec
 mod Bool where
-  pub from mathlib.Base.Data.Bool use rec
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatBitwise use HasNotBit
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use ne_of_beq-eq-false
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use
-      HasNotBitᵖ, bitwise, bitwise-unary, land
-  unfoldable pub from mathlib.Base.Nat.Nat use shift_right
-mod Prf where
-  pub from mathlib.Base.Mere.Prf use «open»
-  pub from mathlib.Base.Prop.Prf use rec
+  pub from mathlib.Core.Prelude.Bool use not
+  pub from mathlib.Core.SimpLemmas.Bool use not-eq-true
+
 pub mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inl-con, inr, inr-con
   pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  unfoldable pub from mathlib.Core.Core.Sum use ctor_idx
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Core.Data.Sum.Basic.Sum use Lex, Lexᵖ, LiftRel, LiftRelᵖ
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use
+      «elim», get_left, get_left?, get_right, get_right?, is_left, is_right, map, swap
+
+  pub mod Lex where
+    pub from mathlib.Core.Data.Sum.Basic.Sum.Lex use inl, inl-inl, inr, inr-inl, inr-inr, sep
+
+  pub mod LiftRel where
+    pub from mathlib.Core.Data.Sum.Basic.Sum.LiftRel use fold, «unfold»
 
 pub mod Sum where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-    pub has_beq-beq-cases_on_inl-inr-not_bit {μ} :
-        (val : β) → Nat.HasNotBit 1 (ctor_idx (inr-at {α = α} val))
-    unfolding Nat.HasNotBitᵖ Nat.bitwise Nat.bitwise-unary Nat.land Nat.shift_right ctor_idx
-    has_beq-beq-cases_on_inl-inr-not_bit val =
-        enc (Nat.ne_of_beq-eq-false {n = Nat.land 1 (Nat.shift_right 1 1)} {m = 1} refl)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub forall {μ} :
+        {p : α ⊎ β → Type μ} → ((x : α ⊎ β) → p x) ↔ ((a : α) → p (inl a)) × ((b : β) → p (inr b))
+    forall = grind
 
-    abbrev pub has_beq-beq-cases_on_inl {μ} :
-        {motive : α ⊎ β → Type μ} (t : α ⊎ β) (inl' : (val : α) → motive (inl val))
-        (else' : Nat.HasNotBit 1 (ctor_idx t) → motive t)
-        → motive t
-    has_beq-beq-cases_on_inl {motive} t inl' =
-        elim t as (λ t. (Nat.HasNotBit 1 (ctor_idx t) → motive t) → motive t) [
-          | inl val ↦ λ _. inl' val
-          | inr val ↦ λ else'. else' (has_beq-beq-cases_on_inl-inr-not_bit {μ} val)
-        ]
-
-    pub has_beq-beq-cases_on_inr-inl-not_bit {μ} :
-        (val : α) → Nat.HasNotBit 2 (ctor_idx (inl-at {β = β} val))
-    unfolding Nat.HasNotBitᵖ Nat.bitwise Nat.bitwise-unary Nat.land Nat.shift_right ctor_idx
-    has_beq-beq-cases_on_inr-inl-not_bit val =
-        enc (Nat.ne_of_beq-eq-false {n = Nat.land 1 (Nat.shift_right 2 0)} {m = 1} refl)
-
-    abbrev pub has_beq-beq-cases_on_inr {μ} :
-        {motive : α ⊎ β → Type μ} (t : α ⊎ β) (inr' : (val : β) → motive (inr val))
-        (else' : Nat.HasNotBit 2 (ctor_idx t) → motive t)
-        → motive t
-    has_beq-beq-cases_on_inr {motive} t inr' =
-        elim t as (λ t. (Nat.HasNotBit 2 (ctor_idx t) → motive t) → motive t) [
-          | inl val ↦ λ else'. else' (has_beq-beq-cases_on_inr-inl-not_bit {μ} val)
-          | inr val ↦ λ _. inr' val
-        ]
-
-    abbrev pub has_beq-beq-cases_pair {μ} :
-        (motive : α ⊎ β → α ⊎ β → Type μ) (x y : α ⊎ β) (h₁ : (a b : α) → motive (inl a) (inl b))
-        (h₂ : (a b : β) → motive (inr a) (inr b)) (h₃ : (x x'' : α ⊎ β) → motive x x'')
-        → motive x y
-    has_beq-beq-cases_pair motive x y h₁ h₂ h₃ = elim x as (λ x. motive x y) [
-      | inl val ↦
-          has_beq-beq-cases_on_inl {motive = motive (inl val)} y (h₁ val) λ _. h₃ (inl val) y
-      | inr val ↦
-          has_beq-beq-cases_on_inr {motive = motive (inr val)} y (h₂ val) λ _. h₃ (inr val) y
-    ]
-
-    unfoldable pub has_beq-beq : ⦃beα : BEq α⦄ ⦃beβ : BEq β⦄ (x y : α ⊎ β) → Bool
-    has_beq-beq x y = has_beq-beq-cases_pair (λ _ _. Bool) x y ◌==◌ ◌==◌ λ _ _. false
-
-    instance abbrev pub has_beq : ⦃beα : BEq α⦄ ⦃beβ : BEq β⦄ → BEq (α ⊎ β)
-    has_beq = record { beq = has_beq-beq }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃beα : BEq α⦄
-      ⦃beβ : BEq β⦄ where
-    instance pub refl_beq : ⦃rbeα : ReflBEq α⦄ ⦃rbeβ : ReflBEq β⦄ → ReflBEq (α ⊎ β)
-    unfolding has_beq-beq
-    refl_beq = ReflBEq.mk λ a. in_eq (f a)
+    pub exists {μ} : {p : α ⊎ β → Type μ}
+        → ∃ (λ (x : α ⊎ β). p x) ↔ ∃ (λ (a : α). p (inl a)) ∨₁ ∃ λ (b : β). p (inr b)
+    exists {p} = (λ h. obtain h go,
+        λ h.
+          or_elim h (λ e. ∥∥₁_map e λ (a, ha). (inl a, ha)) λ e. ∥∥₁_map e λ (b, hb). (inr b, hb))
       where
-        f : (a : α ⊎ β) → a == a ≡ true
-        f (inl a) = BEq.refl a
-        f (inr b) = BEq.refl b
+        go : (x : α ⊎ β) → (p x) → ∥ ((a : α) × (p (inl a))) ∥₁ ∨₁ ∥ ((b : β) × (p (inr b))) ∥₁
+        go (inl-con a) h = or_inl (∣ (a, h) ∣₁)
+        go (inr-con b) h = or_inr (∣ (b, h) ∣₁)
 
-    instance pub lawful_beq : ⦃lbeα : LawfulBEq α⦄ ⦃lbeβ : LawfulBEq β⦄ → LawfulBEq (α ⊎ β)
-    unfolding has_beq-beq
-    lawful_beq = LawfulBEq.mk g
+    pub forall_sum {μ ν} :
+        {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ {p : ((ab : α ⊎ β) → γ ab) → Type ν}
+        → ((fab : (ab : α ⊎ β) → γ ab) → p fab) ↔ (
+            (fa : (val : α) → γ (inl val)) (fb : (val : β) → γ (inr val))
+            → p λ t. elim t as γ [ inl val ↦ fa val | inr val ↦ fb val ])
+    forall_sum {γ} {p} = (λ h fa fb. h _,
+        λ h fab. subst p (sym (fun_ext (E fab))) (h (λ a. fab (inl a)) λ b. fab (inr b)))
       where
-        g : (a b : α ⊎ β) → a == b ≡ true → a ≐ b
-        g (inl x) (inl y) h = in_eq (ap inl (beq_iff_eq.0 h))
-        g (inr x) (inr y) h = in_eq (ap inr (beq_iff_eq.0 h))
-        g (inl x) (inr y) h = absurd (out_false (no_confusion_of_nat (Bool.rec 0 1) h))
-        g (inr x) (inl y) h = absurd (out_false (no_confusion_of_nat (Bool.rec 0 1) h))
+        E : (fab : (ab : α ⊎ β) → γ ab) (t : α ⊎ β)
+            → fab t ≡ elim t as γ [ inl val ↦ fab (inl val) | inr val ↦ fab (inr val) ]
+        E fab (inl a) = refl
+        E fab (inr b) = refl
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-    -- Checks whether a sum is the left injection `inl`.
-    unfoldable pub is_left : α ⊎ β → Bool
-    is_left a = elim a [ inl _ ↦ true | inr _ ↦ false ]
+    pub inl-get_left : (x : α ⊎ β) (h : is_left x ≐ true) → inl (get_left x h) ≡ x
+    unfolding get_left is_left
+    inl-get_left (inl a) h = refl
+    inl-get_left (inr b) h =
+        absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) (out_eq h) in_true))
 
-    -- Checks whether a sum is the right injection `inr`.
-    unfoldable pub is_right : α ⊎ β → Bool
-    is_right a = elim a [ inl _ ↦ false | inr _ ↦ true ]
+    pub inr-get_right : (x : α ⊎ β) (h : is_right x ≐ true) → inr (get_right x h) ≡ x
+    unfolding get_right is_right
+    inr-get_right (inr b) h = refl
+    inr-get_right (inl a) h =
+        absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) (out_eq h) in_true))
 
-    pub get_left-inr-absurd : (val : β) (x : is_left (inr-at {α = α} val) ≐ true) → El ⊥ᵖ
-    unfolding is_left
-    get_left-inr-absurd val x = cc only (sym (out_eq x))
+    pub get_left?-eq-none_iff : {x : α ⊎ β} → get_left? x ≡ none ↔ is_right x ≡ true
+    unfolding get_left? is_right
+    get_left?-eq-none_iff {x = inl a} =
+        (λ e. absurd (out_false (subst (λ o. El (elim o [ none ↦ ⊥ᵖ | some z ↦ ⊤ᵖ ])) e in_true)),
+          λ e. absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) e in_true)))
+    get_left?-eq-none_iff {x = inr b} = (λ _. refl, λ _. refl)
 
-    -- Retrieves the contents from a sum known to be `inl`.
-    unfoldable pub get_left : (ab : α ⊎ β) → is_left ab ≐ true → α
-    get_left ab = elim ab as (λ x. is_left x ≐ true → α) [
-      | inl a ↦ λ _. a
-      | inr val ↦ λ x. False.elim (get_left-inr-absurd val x)
-    ]
+    pub get_right?-eq-none_iff : {x : α ⊎ β} → get_right? x ≡ none ↔ is_left x ≡ true
+    unfolding get_right? is_left
+    get_right?-eq-none_iff {x = inr a} =
+        (λ e. absurd (out_false (subst (λ o. El (elim o [ none ↦ ⊥ᵖ | some z ↦ ⊤ᵖ ])) e in_true)),
+          λ e. absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) e in_true)))
+    get_right?-eq-none_iff {x = inl b} = (λ _. refl, λ _. refl)
 
-    pub get_right-inl-absurd : (val : α) (x : is_right (inl-at {β = β} val) ≐ true) → El ⊥ᵖ
-    unfolding is_right
-    get_right-inl-absurd val x = cc only (sym (out_eq x))
+    pub eq_left_get_left_of_is_left : {x : α ⊎ β} (h : is_left x ≐ true) → x ≡ inl (get_left x h)
+    unfolding get_left is_left
+    eq_left_get_left_of_is_left {x = inl a} h = refl
+    eq_left_get_left_of_is_left {x = inr b} h =
+        absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) (out_eq h) in_true))
 
-    -- Retrieves the contents from a sum known to be `inr`.
-    unfoldable pub get_right : (ab : α ⊎ β) → is_right ab ≐ true → β
-    get_right ab = elim ab as (λ x. is_right x ≐ true → β) [
-      | inl val ↦ λ x. False.elim (get_right-inl-absurd val x)
-      | inr b ↦ λ _. b
-    ]
+    pub get_left-eq_iff : {a : α} {x : α ⊎ β} (h : is_left x ≐ true) → get_left x h ≡ a ↔ x ≡ inl a
+    unfolding get_left is_left
+    get_left-eq_iff {x = inl c} h = (ap inl, ap λ s. elim s [ inl z ↦ z | inr _ ↦ c ])
+    get_left-eq_iff {x = inr b} h =
+        absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) (out_eq h) in_true))
 
-    -- Checks whether a sum is the left injection `inl` and, if so, retrieves its contents.
-    unfoldable pub get_left? : α ⊎ β → Option α
-    unfolding std.Sum.get_left?
-    get_left? a = std.Sum.get_left? a
+    pub eq_right_get_right_of_is_right :
+        {x : α ⊎ β} (h : is_right x ≐ true) → x ≡ inr (get_right x h)
+    unfolding get_right is_right
+    eq_right_get_right_of_is_right {x = inr a} h = refl
+    eq_right_get_right_of_is_right {x = inl b} h =
+        absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) (out_eq h) in_true))
 
-    -- Checks whether a sum is the right injection `inr` and, if so, retrieves its contents.
-    unfoldable pub get_right? : α ⊎ β → Option β
-    unfolding std.Sum.get_right?
-    get_right? a = std.Sum.get_right? a
+  pub get_right-eq_iff {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {b : β} {x : α ⊎ β}
+      (h : is_right x ≐ true)
+      → get_right x h ≡ b ↔ x ≡ inr b
+  unfolding get_right is_right
+  get_right-eq_iff {x = inr c} h = (ap inr, ap λ s. elim s [ inl _ ↦ c | inr z ↦ z ])
+  get_right-eq_iff {x = inl a} h =
+      absurd (out_false (subst (λ c. El (elim c [ true ↦ ⊥ᵖ | false ↦ ⊤ᵖ ])) (out_eq h) in_true))
+
+  pub get_left?-eq-some_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {a : α} {x : α ⊎ β}
+      → get_left? x ≡ some a ↔ x ≡ inl a
+  unfolding get_left?
+  get_left?-eq-some_iff {α} {β} {a} {x} = go x
+    where
+      T : Option α → Type 0
+      T none = Unit
+      T (some z) = ⊥
+
+      d : α → Option α → α
+      d c none = c
+      d c (some z) = z
+
+      go : (y : α ⊎ β) → get_left? y ≡ some a ↔ y ≡ inl a
+      go (inl c) = (λ p. ap inl (ap (d c) p), ap get_left?)
+      go (inr c) = (λ p. absurd (subst T p tt), λ p. absurd (subst T (ap get_left? p) tt))
+
+  pub get_right?-eq-some_iff {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {b : β} {x : α ⊎ β}
+      → get_right? x ≡ some b ↔ x ≡ inr b
+  unfolding get_right?
+  get_right?-eq-some_iff {β} {α} {b} {x} = go x
+    where
+      T : Option β → Type 0
+      T none = Unit
+      T (some z) = ⊥
+
+      d : β → Option β → β
+      d c none = c
+      d c (some z) = z
+
+      go : (y : α ⊎ β) → get_right? y ≡ some b ↔ y ≡ inr b
+      go (inr c) = (λ p. ap inr (ap (d c) p), ap get_right?)
+      go (inl c) = (λ p. absurd (subst T p tt), λ p. absurd (subst T (ap get_right? p) tt))
 
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub is_left-inl : {x : α} → is_left (inl-at {β = β} x) ≡ true
+    pub bnot-is_left : (x : α ⊎ β) → Bool.not (is_left x) ≡ is_right x
+    unfolding is_left is_right
+    bnot-is_left x = grind
+
+    pub is_left-eq-false : {x : α ⊎ β} → is_left x ≡ false ↔ is_right x ≡ true
+    unfolding is_left is_right
+    is_left-eq-false = grind no_confusion_of_nat
+
+    is_left-eq-falseᵖ : {x : α ⊎ β} → is_left x ≡ᵖ false ≡ is_right x ≡ᵖ true
+    is_left-eq-falseᵖ {x} = eqv (is_left-eq-false {x = x})
+
+    pub not-is_left : {x : α ⊎ β} → is_left x ≢ true ↔ is_right x ≡ true
+    not-is_left = iff_by (simp (is_left-eq-falseᵖ, Bool.not-eq-true))
+
+    pub bnot-is_right : (x : α ⊎ β) → Bool.not (is_right x) ≡ is_left x
+    unfolding is_left is_right
+    bnot-is_right x = grind
+
+    pub is_right-eq-false : {x : α ⊎ β} → is_right x ≡ false ↔ is_left x ≡ true
+    unfolding is_left is_right
+    is_right-eq-false = grind no_confusion_of_nat
+
+    pub is_right-eq-falseᵖ : {x : α ⊎ β} → is_right x ≡ᵖ false ≡ is_left x ≡ᵖ true
+    is_right-eq-falseᵖ {x} = eqv (is_right-eq-false {x = x})
+
+    pub not-is_right : {x : α ⊎ β} → is_right x ≢ true ↔ is_left x ≡ true
+    not-is_right = iff_by (simp (is_right-eq-falseᵖ, Bool.not-eq-true))
+
+    pub is_left_iff : {x : α ⊎ β} → is_left x ≡ true ↔ ∃ λ (y : α). x ≡ inl y
     unfolding is_left
-    is_left-inl = refl
+    is_left_iff {x} = go x
+      where
+        B : Bool → Type 0
+        B false = Unit
+        B true = ⊥
 
-    pub is_left-inr : {x : β} → is_left (inr-at {α = α} x) ≡ false
-    unfolding is_left
-    is_left-inr = refl
+        go : (z : α ⊎ β) → is_left z ≡ true ↔ ∃ λ y. z ≡ inl y
+        go (inl c) = (λ _. ∣ (c, refl) ∣₁, λ _. refl)
+        go (inr c) =
+            (λ p. absurd (subst B p tt), λ e. obtain e λ y q. absurd (subst B (ap is_left q) tt))
 
-    pub is_right-inl : {x : α} → is_right (inl-at {β = β} x) ≡ false
+    pub is_right_iff : {x : α ⊎ β} → is_right x ≡ true ↔ ∃ λ (y : β). x ≡ inr y
     unfolding is_right
-    is_right-inl = refl
+    is_right_iff {x} = go x
+      where
+        B : Bool → Type 0
+        B false = Unit
+        B true = ⊥
 
-    pub is_right-inr : {x : β} → is_right (inr-at {α = α} x) ≡ true
-    unfolding is_right
-    is_right-inr = refl
+        go : (z : α ⊎ β) → is_right z ≡ true ↔ ∃ λ y. z ≡ inr y
+        go (inr c) = (λ _. ∣ (c, refl) ∣₁, λ _. refl)
+        go (inl c) =
+            (λ p. absurd (subst B p tt), λ e. obtain e λ y q. absurd (subst B (ap is_right q) tt))
 
-    pub get_left-inl : {x : α} (h : is_left (inl-at {β = β} x) ≐ true) → get_left (inl x) h ≡ x
-    unfolding get_left
-    get_left-inl h = refl
+    pub inl-inj_iff : {a b : α} → inl-at {β = β} a ≡ inl b ↔ a ≡ b
+    inl-inj_iff = grind heq_of_eq
 
-    pub get_right-inr : {x : β} (h : is_right (inr-at {α = α} x) ≐ true) → get_right (inr x) h ≡ x
-    unfolding get_right
-    get_right-inr h = refl
+    pub inl-inj_iffᵖ : {a b : α} → inl-at {β = β} a ≡ᵖ inl b ≡ a ≡ᵖ b
+    inl-inj_iffᵖ {a} {b} = eqv (inl-inj_iff {a = a} {b = b})
 
-    pub get_left?-inl : {x : α} → get_left? {β = β} (inl x) ≡ some x
-    unfolding get_left?
-    get_left?-inl = refl
+    pub inr-inj_iff : {a b : β} → inr-at {α = α} a ≡ inr b ↔ a ≡ b
+    inr-inj_iff = grind heq_of_eq
 
-    pub get_left?-inr : {x : β} → get_left? (inr-at {α = α} x) ≡ none
-    unfolding get_left?
-    get_left?-inr = refl
+    pub inr-inj_iffᵖ : {a b : β} → inr-at {α = α} a ≡ᵖ inr b ≡ a ≡ᵖ b
+    inr-inj_iffᵖ {a} {b} = eqv (inr-inj_iff {a = a} {b = b})
 
-    pub get_right?-inl : {x : α} → get_right? (inl-at {β = β} x) ≡ none
-    unfolding get_right?
-    get_right?-inl = refl
+    pub inl-ne-inr : {a : α} {b : β} → inl-at a ≢ inr b
+    inl-ne-inr = grind no_confusion_of_nat
 
-    pub get_right?-inr : {x : β} → get_right? {α = α} (inr x) ≡ some x
-    unfolding get_right?
-    get_right?-inr = refl
-
-  -- Case analysis for sums that applies the appropriate function `f` or `g` after checking which
-  -- constructor is present.
-  unfoldable pub «elim» {ℓ κ μ} :
-      {α : Type ℓ} {β : Type κ} {γ : Type μ} (f : α → γ) (g : β → γ) → α ⊎ β → γ
-  «elim» f g a = std.Logic.⊎_elim f g a
+  pub inr-ne-inl {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {b : β} {a : α} → inr-at b ≢ inl a
+  inr-ne-inl = grind no_confusion_of_nat
 
   mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ} ⦃cβ : Coded β⦄
       (f : α → γ) (g : β → γ) where
-    pub elim_inl : (x : α) → «elim» f g (inl x) ≡ f x
-    unfolding «elim»
-    elim_inl x = refl
+    -- ### `Sum.elim`
 
-    pub elim_inr : (x : β) → «elim» f g (inr x) ≡ g x
-    unfolding «elim»
-    elim_inr x = refl
+    pub elim_comp-inl : Sum.elim f g ∘ inl ≡ f
+    unfolding Sum.elim
+    elim_comp-inl = refl
 
-  -- Transforms a sum according to functions on each type.
-  --
-  -- This function maps `α ⊎ β` to `α' ⊎ β'`, sending `α` to `α'` and `β` to `β'`.
-  unfoldable pub map {ℓ κ μ ν} :
-      {α : Type ℓ} {α' : Type κ} {β : Type μ} {β' : Type ν} (f : α → α') (g : β → β')
-      → α ⊎ β
-      → α' ⊎ β'
-  unfolding «elim» std.Logic.⊎_map
-  map f g a = std.Logic.⊎_map f g a
+    pub elim_comp-inr : Sum.elim f g ∘ inr ≡ g
+    unfolding Sum.elim
+    elim_comp-inr = refl
 
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ}
-      ⦃cβ : Coded β⦄ {β' : Type ν} ⦃cβ' : Coded β'⦄ (f : α → α') (g : β → β') where
-    pub map-inl : (x : α) → map f g (inl x) ≡ inl (f x)
-    unfolding map
-    map-inl x = refl
+  pub elim_inl-inr {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      → Sum.elim (inl-at {α = α} {β = β}) inr ≡ id
+  unfolding Sum.elim
+  elim_inl-inr = grind funextˢ⁰
 
-    pub map-inr : (x : β) → map f g (inr x) ≡ inr (g x)
-    unfolding map
-    map-inr x = refl
-
-  -- Swaps the factors of a sum type.
-  --
-  -- The constructor `Sum.inl` is replaced with `Sum.inr`, and vice versa.
-  unfoldable pub swap {ℓ κ} : {α : Type ℓ} {β : Type κ} → α ⊎ β → β ⊎ α
-  unfolding «elim» std.Logic.⊎_swap
-  swap a = std.Logic.⊎_swap a
+  pub comp_elim {ℓ κ μ ν} :
+      {γ : Type ℓ} ⦃cγ : Coded γ⦄ {δ : Type κ} ⦃cδ : Coded δ⦄ {α : Type μ} ⦃cα : Coded α⦄
+      {β : Type ν} ⦃cβ : Coded β⦄ (f : γ → δ) (g : α → γ) (h : β → γ)
+      → f ∘ Sum.elim g h ≡ Sum.elim (f ∘ g) (f ∘ h)
+  unfolding Sum.elim
+  comp_elim f g h = grind funextˢ⁰
 
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub swap-inl : {x : α} → swap (inl-at {β = β} x) ≡ inr x
+    pub elim_comp-inl-inr {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α ⊎ β → γ) → Sum.elim (f ∘ inl) (f ∘ inr) ≡ f
+    unfolding Sum.elim
+    elim_comp-inl-inr f = grind funextˢ⁰
+
+    pub forallᵖ : {p : α ⊎ β → Ω}
+        → ∀ᵖ (λ (x : α ⊎ β). p x) ≡ ∀ᵖ (λ (a : α). p (inl a)) ∧ᵖ ∀ᵖ λ (b : β). p (inr b)
+    forallᵖ {p} = eqv (forall {p = λ a. El (p a)})
+
+  pub elim_eq_iff {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {u u' : α → γ} {v v' : β → γ}
+      → Sum.elim u v ≡ Sum.elim u' v' ↔ u ≡ u' × v ≡ v'
+  unfolding Sum.elim
+  elim_eq_iff = (λ e. (fun_ext λ a. fun_ext⁻ e (inl a), fun_ext λ b. fun_ext⁻ e (inr b)),
+      λ (p, q). ap₂ Sum.elim p q)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {α' : Type ℓ₁} ⦃cα' : Coded α'⦄ {α'' : Type ℓ₂} ⦃cα'' : Coded α''⦄
+      {β' : Type ℓ₃} ⦃cβ' : Coded β'⦄ {β'' : Type ℓ₄} ⦃cβ'' : Coded β''⦄ {α : Type ℓ₅}
+      ⦃cα : Coded α⦄ {β : Type ℓ₆} ⦃cβ : Coded β⦄ (f' : α' → α'') (g' : β' → β'') (f : α → α')
+      (g : β → β') where
+    -- ### The map on sum types
+
+    pub map-map : (x : α ⊎ β) → map f' g' (map f g x) ≡ map (f' ∘ f) (g' ∘ g) x
+    unfolding map
+    map-map (inl-con a) = refl
+    map-map (inr-con b) = refl
+
+    pub map-comp-map : map f' g' ∘ map f g ≡ map (f' ∘ f) (g' ∘ g)
+    map-comp-map = simp Up.Lemmas.Sum.map-map
+
+  pub map-id-id {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ → map (id {α = α}) (id {α = β}) ≡ id
+  unfolding map
+  map-id-id {α} {β} = fun_ext go
+    where
+      go : (x : α ⊎ β) → map id id x ≡ x
+      go (inl-con a) = refl
+      go (inr-con b) = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ε : Type ℓ₃}
+      ⦃cε : Coded ε⦄ {γ : Type ℓ₄} ⦃cγ : Coded γ⦄ {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {f₁ : α → β}
+      {f₂ : β → ε} {g₁ : γ → δ} {g₂ : δ → ε} where
+    pub elim_map : {x : α ⊎ γ} → Sum.elim f₂ g₂ (map f₁ g₁ x) ≡ Sum.elim (f₂ ∘ f₁) (g₂ ∘ g₁) x
+    unfolding map
+    elim_map {x = inl-con a} = refl
+    elim_map {x = inr-con b} = refl
+
+    pub elim_comp-map : Sum.elim f₂ g₂ ∘ map f₁ g₁ ≡ Sum.elim (f₂ ∘ f₁) (g₂ ∘ g₁)
+    elim_comp-map = simp elim_map
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {μ ν} {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ (f : α → β)
+        (g : γ → δ) where
+      pub is_left-map : (x : α ⊎ γ) → is_left (map f g x) ≡ is_left x
+      unfolding is_left map
+      is_left-map (inl-con a) = refl
+      is_left-map (inr-con b) = refl
+
+      pub is_right-map : (x : α ⊎ γ) → is_right (map f g x) ≡ is_right x
+      unfolding is_right map
+      is_right-map (inl-con a) = refl
+      is_right-map (inr-con b) = refl
+
+      pub get_left?-map : (x : α ⊎ γ) → get_left? (map f g x) ≡ Option.map f (get_left? x)
+      unfolding get_left? map
+      get_left?-map x = go x
+        where
+          go : (z : α ⊎ γ) → get_left? (map f g z) ≡ Option.map f (get_left? z)
+          go (inl c) = refl
+          go (inr c) = refl
+
+      pub get_right?-map : (x : α ⊎ γ) → get_right? (map f g x) ≡ Option.map g (get_right? x)
+      unfolding get_right? map
+      get_right?-map x = grind
+
+    -- ### `Sum.swap`
+
+    pub swap-swap : (x : α ⊎ β) → swap (swap x) ≡ x
     unfolding swap
-    swap-inl = refl
+    swap-swap (inl-con a) = refl
+    swap-swap (inr-con b) = refl
 
-    pub swap-inr : {x : β} → swap (inr-at {α = α} x) ≡ inl x
-    unfolding swap
-    swap-inr = refl
+    pub swap-swap-eq : swap {α = β} {β = α} ∘ swap ≡ id
+    swap-swap-eq = simp swap-swap
 
-  unfoldable pub LiftRelᵖ {ℓ κ μ ν} :
-      {α : Type ℓ} {γ : Type κ} {β : Type μ} {δ : Type ν} (r : α → γ → Ω) (s : β → δ → Ω)
-      → α ⊎ β
-      → γ ⊎ δ
-      → Ω
-  LiftRelᵖ r s a b = ⟪ std.Sum.LiftRel (λ a a''. El (r a a'')) (λ a a''. El (s a a'')) a b ⟫
+    pub is_left-swap : (x : α ⊎ β) → is_left (swap x) ≡ is_right x
+    unfolding is_left is_right swap
+    is_left-swap x = grind
 
-  -- Lifts pointwise two relations between `α` and `γ` and between `β` and `δ` to a relation between
-  -- `α ⊎ β` and `γ ⊎ δ`.
-  pub record LiftRel {ℓ κ μ ν} {α : Type ℓ} {γ : Type κ} {β : Type μ} {δ : Type ν} (r : α → γ → Ω)
-      (s : β → δ → Ω) (a : α ⊎ β) (b : γ ⊎ δ) : Type 0 where
-    pub out : El (LiftRelᵖ r s a b)
+    pub is_right-swap : (x : α ⊎ β) → is_right (swap x) ≡ is_left x
+    unfolding is_left is_right swap
+    is_right-swap x = grind
+
+    pub get_left?-swap : (x : α ⊎ β) → get_left? (swap x) ≡ get_right? x
+    unfolding get_left? get_right? swap
+    get_left?-swap x = grind
+
+    pub get_right?-swap : (x : α ⊎ β) → get_right? (swap x) ≡ get_left? x
+    unfolding get_left? get_right? swap
+    get_right?-swap x = grind
 
   pub mod LiftRel where
-    mod _ {ℓ κ μ ν} {α : Type ℓ} {γ : Type κ} {β : Type μ} {δ : Type ν} where
-      instance abbrev pub encodes :
-          {r : α → γ → Ω} {s : β → δ → Ω} {a : α ⊎ β} {b : γ ⊎ δ} → Enc (LiftRel r s a b)
-      encodes {r} {s} {a} {b} = record {
-        code = LiftRelᵖ r s a b;
-        enc = λ h. h.out;
-        dec = λ h. record { out = h };
+    mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ}
+        ⦃cβ₁ : Coded β₁⦄ {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ {r₁ r₂ : α₁ → α₂ → Ω} where
+      pub mono :
+          {s₁ s₂ : β₁ → β₂ → Ω} {x : α₁ ⊎ β₁} {y : α₂ ⊎ β₂}
+          (hr : (a : α₁) (b : α₂) → El (r₁ a b) → El (r₂ a b))
+          (hs : (a : β₁) (b : β₂) → El (s₁ a b) → El (s₂ a b)) (h : LiftRel r₁ s₁ x y)
+          → LiftRel r₂ s₂ x y
+      mono {s₁} {s₂} {x} {y} hr hs h = record {
+        out = fold r₂ s₂ x y λ P h1 h2.
+            Sum.LiftRel.unfold r₁ s₁ x y h.out P (λ a c q. h1 a c (hr a c q))
+              λ b d q. h2 b d (hs b d q);
       }
 
-      instance pub mere :
-          {r : α → γ → Ω} {s : β → δ → Ω} {a : α ⊎ β} {b : γ ⊎ δ} → Mere (LiftRel r s a b)
-      mere = Root.mere λ x _ _. x
+      pub mono_left :
+          {s : β₁ → β₂ → Ω} {x : α₁ ⊎ β₁} {y : α₂ ⊎ β₂}
+          (hr : (a : α₁) (b : α₂) → El (r₁ a b) → El (r₂ a b)) (h : LiftRel r₁ s x y)
+          → LiftRel r₂ s x y
+      mono_left hr h = search mono
 
-      pub fold : (r : α → γ → Ω) (s : β → δ → Ω) (a : α ⊎ β) (b : γ ⊎ δ)
-          → ((P : α ⊎ β → γ ⊎ δ → Ω)
-              → ((a : α) (c : γ) → El (r a c) → El (P (Sum.inl a) (Sum.inl c)))
-              → ((b : β) (d : δ) → El (s b d) → El (P (Sum.inr b) (Sum.inr d)))
-              → El (P a b))
-          → El (LiftRelᵖ r s a b)
-      unfolding LiftRelᵖ
-      fold r s = mathlib.Base.Std.Families.lift_rel_fold r s
+    pub mono_right {ℓ κ μ ν} :
+        {β₁ : Type ℓ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type κ} ⦃cβ₂ : Coded β₂⦄ {α₁ : Type μ} ⦃cα₁ : Coded α₁⦄
+        {α₂ : Type ν} ⦃cα₂ : Coded α₂⦄ {s₁ s₂ : β₁ → β₂ → Ω} {r : α₁ → α₂ → Ω} {x : α₁ ⊎ β₁}
+        {y : α₂ ⊎ β₂} (hs : (a : β₁) (b : β₂) → El (s₁ a b) → El (s₂ a b)) (h : LiftRel r s₁ x y)
+        → LiftRel r s₂ x y
+    mono_right hs h = search mono
 
-      pub «unfold» : (r : α → γ → Ω) (s : β → δ → Ω) (a : α ⊎ β) (b : γ ⊎ δ)
-          → El (LiftRelᵖ r s a b)
-          → (P : α ⊎ β → γ ⊎ δ → Ω)
-          → ((a : α) (c : γ) → El (r a c) → El (P (Sum.inl a) (Sum.inl c)))
-          → ((b : β) (d : δ) → El (s b d) → El (P (Sum.inr b) (Sum.inr d)))
-          → El (P a b)
-      unfolding LiftRelᵖ
-      «unfold» r s = mathlib.Base.Std.Families.lift_rel_unfold r s
+    pub swap {ℓ κ μ ν} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ} ⦃cβ₁ : Coded β₁⦄
+        {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ {r : α₁ → α₂ → Ω} {s : β₁ → β₂ → Ω} {x : α₁ ⊎ β₁}
+        {y : α₂ ⊎ β₂} (h : LiftRel r s x y)
+        → LiftRel s r (Sum.swap x) (Sum.swap y)
+    unfolding Sum.swap
+    swap {r} {s} {x} {y} h = dec (
+        fold s r (Sum.swap x) (Sum.swap y)
+          λ P h1 h2. Sum.LiftRel.unfold r s x y h.out (λ u v. P (Sum.swap u) (Sum.swap v)) h2 h1)
 
-      -- `inl a` and `inl c` are related via `LiftRel r s` if `a` and `c` are related via `r`.
-      pub inl : {r : α → γ → Ω} {s : β → δ → Ω} {a : α} {c : γ}
-          → El (r a c)
-          → LiftRel r s (Sum.inl a) (Sum.inl c)
-      inl {r} {s} {a} {c} h = dec (fold r s (Sum.inl a) (Sum.inl c) λ _ x _. x a c h)
-
-      -- `inr b` and `inr d` are related via `LiftRel r s` if `b` and `d` are related via `s`.
-      pub inr : {r : α → γ → Ω} {s : β → δ → Ω} {b : β} {d : δ}
-          → El (s b d)
-          → LiftRel r s (Sum.inr b) (Sum.inr d)
-      inr {r} {s} {b} {d} h = dec (fold r s (Sum.inr b) (Sum.inr d) λ _ _ x. x b d h)
-
-    pub inl-inl {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        {δ : Type ν} ⦃cδ : Coded δ⦄ {r : α → γ → Ω} {s : β → δ → Ω} {a : α} {c : γ}
-        → LiftRel r s (Sum.inl a) (Sum.inl c) ↔ El (r a c)
-    inl-inl {α} {γ} {β} {δ} {r} {s} = (λ h. «unfold» r s _ _ h.out M (λ _ _ h. h) λ _ _ h. h, inl)
-      where
-        M : α ⊎ β → γ ⊎ δ → Ω
-        M (inl-con x) (inl-con y) = r x y
-        M (inl-con x) (inr-con y) = ⊥ᵖ
-        M (inr-con x) (inl-con y) = ⊥ᵖ
-        M (inr-con x) (inr-con y) = s x y
-
-  from LiftRel use encodes as LiftRel-encodes, mere as LiftRel-mere
-
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ}
-      ⦃cβ : Coded β⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ {r : α → γ → Ω} {s : β → δ → Ω} where
-    pub not-LiftRel-inl-inr : {a : α} {d : δ} → ¬ LiftRel r s (inl a) (inr d)
-    not-LiftRel-inl-inr h = out_false (LiftRel.unfold r s _ _ h.out M (λ _ _ h. h) λ _ _ h. h)
-      where
-        M : α ⊎ β → γ ⊎ δ → Ω
-        M (inl-con x) (inl-con y) = r x y
-        M (inl-con x) (inr-con y) = ⊥ᵖ
-        M (inr-con x) (inl-con y) = ⊥ᵖ
-        M (inr-con x) (inr-con y) = s x y
-
-    pub not-LiftRel-inr-inl : {b : β} {c : γ} → ¬ LiftRel r s (inr b) (inl c)
-    not-LiftRel-inr-inl h = out_false (LiftRel.unfold r s _ _ h.out M (λ _ _ h. h) λ _ _ h. h)
-      where
-        M : α ⊎ β → γ ⊎ δ → Ω
-        M (inl-con x) (inl-con y) = r x y
-        M (inl-con x) (inr-con y) = ⊥ᵖ
-        M (inr-con x) (inl-con y) = ⊥ᵖ
-        M (inr-con x) (inr-con y) = s x y
-
-  pub mod LiftRel where
-    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ}
-        ⦃cβ : Coded β⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ {r : α → γ → Ω} {s : β → δ → Ω} where
-      pub inr-inr : {b : β} {d : δ} → LiftRel r s (Sum.inr b) (Sum.inr d) ↔ El (s b d)
-      inr-inr = (λ h. «unfold» r s _ _ h.out M (λ _ _ h. h) λ _ _ h. h, inr)
-        where
-          M : α ⊎ β → γ ⊎ δ → Ω
-          M (inl-con x) (inl-con y) = r x y
-          M (inl-con x) (inr-con y) = ⊥ᵖ
-          M (inr-con x) (inl-con y) = ⊥ᵖ
-          M (inr-con x) (inr-con y) = s x y
-
-      instance abbrev pub decidable :
-          ⦃dr : (a : α) (c : γ) → Decidable (r a c)⦄ ⦃ds : (b : β) (d : δ) → Decidable (s b d)⦄
-          (ab : α ⊎ β) (cd : γ ⊎ δ)
-          → Decidable (LiftRelᵖ r s ab cd)
-      decidable ab cd = elim ab as (λ x. Decidable (LiftRelᵖ r s x cd)) [
-        | Sum.inl val ↦ elim cd as (λ x. Decidable (LiftRelᵖ r s (Sum.inl val) x)) [
-          | Sum.inl val' ↦
-              decidable_of_iff' (r val val')
-                (iff_by (eqv (inl-inl {r = r} {s = s} {a = val} {c = val'})))
-          | Sum.inr val' ↦
-              Decidable.is_false
-                λ x. not-LiftRel-inl-inr {r = r} {s = s} {a = val} {d = val'} (dec x)
-        ]
-        | Sum.inr val ↦ elim cd as (λ x. Decidable (LiftRelᵖ r s (Sum.inr val) x)) [
-          | Sum.inl val' ↦
-              Decidable.is_false
-                λ x. not-LiftRel-inr-inl {r = r} {s = s} {b = val} {c = val'} (dec x)
-          | Sum.inr val' ↦
-              decidable_of_iff' (s val val') (iff_by (eqv (inr-inr {b = val} {d = val'})))
-        ]
-      ]
-
-  from LiftRel use decidable as LiftRel-decidable
-
-pub from Sum use has_beq as Sum-has_beq, refl_beq as Sum-refl_beq, lawful_beq as Sum-lawful_beq
-pub from Sum.LiftRel use
-    encodes as Sum-LiftRel-encodes, mere as Sum-LiftRel-mere, decidable as Sum-LiftRel-decidable
-
-pub mod Sum where
-  pub mod Lex where
-    pub data Lexᴰ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → α → Ω) (s : β → β → Ω)
-        : α ⊎ β → α ⊎ β → Type (ℓ ⊔ κ) where
-      -- `inl a₁` and `inl a₂` are related via `Sum.Lex r s` if `a₁` and `a₂` are related via `r`.
-      inlᴰ : (a₁ a₂ : α) → El (r a₁ a₂) → Lexᴰ r s (Sum.inl a₁) (Sum.inl a₂)
-      -- `inr b₁` and `inr b₂` are related via `Sum.Lex r s` if `b₁` and `b₂` are related via `s`.
-      inrᴰ : (b₁ b₂ : β) → El (s b₁ b₂) → Lexᴰ r s (Sum.inr b₁) (Sum.inr b₂)
-      -- `inl a` and `inr b` are always related via `Sum.Lex r s`.
-      sepᴰ : (a : α) (b : β) → Lexᴰ r s (Sum.inl a) (Sum.inr b)
-
-  pub from Lex use Lexᴰ
-
-  unfoldable pub Lexᵖ {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} (r : α → α → Ω) (s : β → β → Ω) → α ⊎ β → α ⊎ β → Ω
-  Lexᵖ r s a b = ⟪ Lexᴰ r s a b ⟫
-
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {r : α → α → Ω} {s : β → β → Ω} {a b : α ⊎ β} where
-      pub close : Lexᴰ r s a b → El (Lexᵖ r s a b)
-      unfolding Lexᵖ
-      close = prf
-
-      pub «open» {κ'} :
-          {Goal : Type κ'} ⦃mGoal : Mere Goal⦄ → El (Lexᵖ r s a b) → (Lexᴰ r s a b → Goal) → Goal
-      unfolding Lexᵖ
-      «open» = Prf.open
-
-  -- Lexicographic order for sum. Sort all the `inl a` before the `inr b`, otherwise use the
-  -- respective order on `α` or `β`.
-  abbrev pub Lex {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} (r : α → α → Ω) (s : β → β → Ω) → α ⊎ β → α ⊎ β → Type 0
-  Lex r s a b = El (Lexᵖ r s a b)
-
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {r : α → α → Ω} {s : β → β → Ω} where
-      -- `inl a₁` and `inl a₂` are related via `Lex r s` if `a₁` and `a₂` are related via `r`.
-      pub inl : {a₁ a₂ : α} (h : El (r a₁ a₂)) → Lex r s (Sum.inl a₁) (Sum.inl a₂)
-      unfolding Lexᵖ
-      inl {a₁} {a₂} h = prf (inlᴰ a₁ a₂ h)
-
-      -- `inr b₁` and `inr b₂` are related via `Lex r s` if `b₁` and `b₂` are related via `s`.
-      pub inr : {b₁ b₂ : β} (h : El (s b₁ b₂)) → Lex r s (Sum.inr b₁) (Sum.inr b₂)
-      unfolding Lexᵖ
-      inr {b₁} {b₂} h = prf (inrᴰ b₁ b₂ h)
-
-      -- `inl a` and `inr b` are always related via `Lex r s`.
-      pub sep : (a : α) (b : β) → Lex r s (Sum.inl a) (Sum.inr b)
-      unfolding Lexᵖ
-      sep a b = prf (sepᴰ a b)
+    pub swap_iff {ℓ κ μ ν} :
+        {β₁ : Type ℓ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type κ} ⦃cβ₂ : Coded β₂⦄ {α₁ : Type μ} ⦃cα₁ : Coded α₁⦄
+        {α₂ : Type ν} ⦃cα₂ : Coded α₂⦄ {s : β₁ → β₂ → Ω} {r : α₁ → α₂ → Ω} {x : α₁ ⊎ β₁}
+        {y : α₂ ⊎ β₂}
+        → LiftRel s r (Sum.swap x) (Sum.swap y) ↔ LiftRel r s x y
+    swap_iff {x} {y} = (λ h. rw (← swap-swap x, ← swap-swap y) (swap h), swap)
 
     mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω}
         {s : β → β → Ω} where
-      pub inl-inl : {a₁ a₂ : α} → Lex r s (Sum.inl a₁) (Sum.inl a₂) ↔ El (r a₁ a₂)
-      unfolding Lexᵖ
-      inl-inl {a₁} {a₂} = (Prf.rec (hlevel props) g, inl)
+      pub lex : {a b : α ⊎ β} (h : LiftRel r s a b) → Lex r s a b
+      lex {a} {b} h = Sum.LiftRel.unfold r s a b h.out (Lexᵖ r s) (λ a c. Lex.inl) λ b d. Lex.inr
+
+      pub Subrelation-Lex : Subrelation (LiftRelᵖ r s) (Lexᵖ r s)
+      Subrelation-Lex = Subrelation.fold λ x y. recode (lex {a = x} {b = y})
+
+  pub mod Lex where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r₁ r₂ : α → α → Ω} where
+      pub mono :
+          {s₁ s₂ : β → β → Ω} {x y : α ⊎ β} (hr : (a b : α) → El (r₁ a b) → El (r₂ a b))
+          (hs : (a b : β) → El (s₁ a b) → El (s₂ a b)) (h : Lex r₁ s₁ x y)
+          → Lex r₂ s₂ x y
+      mono {s₁} {s₂} {x} {y} hr hs h = go x y h
         where
-          g : Lexᴰ r s (Sum.inl a₁) (Sum.inl a₂) → El (r a₁ a₂)
-          g (inlᴰ _ _ h) = h
+          go : (u₀ v₀ : α ⊎ β) → Lex r₁ s₁ u₀ v₀ → Lex r₂ s₂ u₀ v₀
+          go (Sum.inl a) (Sum.inl b) q = inl (hr a b (inl-inl.0 q))
+          go (Sum.inr a) (Sum.inr b) q = inr (hs a b (inr-inr.0 q))
+          go (Sum.inl a) (Sum.inr b) q = sep a b
+          go (Sum.inr a) (Sum.inl b) q = absurd (inr-inl q)
 
-      pub inl-inlᵖ : {a₁ a₂ : α} → Lexᵖ r s (Sum.inl a₁) (Sum.inl a₂) ≡ r a₁ a₂
-      inl-inlᵖ = propext inl-inl
+      pub mono_left :
+          {s : β → β → Ω} {x y : α ⊎ β} (hr : (a b : α) → El (r₁ a b) → El (r₂ a b))
+          (h : Lex r₁ s x y)
+          → Lex r₂ s x y
+      mono_left hr h = search mono
 
-      pub inr-inr : {b₁ b₂ : β} → Lex r s (Sum.inr b₁) (Sum.inr b₂) ↔ El (s b₁ b₂)
-      unfolding Lexᵖ
-      inr-inr {b₁} {b₂} = (Prf.rec (hlevel props) g, inr)
+    pub mono_right {ℓ κ} :
+        {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {s₁ s₂ : β → β → Ω} {r : α → α → Ω}
+        {x y : α ⊎ β} (hs : (a b : β) → El (s₁ a b) → El (s₂ a b)) (h : Lex r s₁ x y)
+        → Lex r s₂ x y
+    mono_right hs h = search mono
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} where
+      pub Acc-inl : {a : α} {s : β → β → Ω} (aca : Acc r a) → Acc (Lexᵖ r s) (Sum.inl a)
+      Acc-inl {s} aca =
+          Acc.rec {motive = λ x _. El (Accᵖ (Lexᵖ r s) (Sum.inl x))}
+            (λ x _ IH. Acc.intro (Sum.inl x) (step x IH)) aca
         where
-          g : Lexᴰ r s (Sum.inr b₁) (Sum.inr b₂) → El (s b₁ b₂)
-          g (inrᴰ _ _ h) = h
+          step : (x : α)
+              → ((y : α) → El (r y x) → El (Accᵖ (Lexᵖ r s) (Sum.inl y)))
+              → (y : α ⊎ β) → Lex r s y (Sum.inl x)
+              → El (Accᵖ (Lexᵖ r s) y)
+          step x IH (Sum.inl y) q = IH y (inl-inl.0 q)
+          step x IH (Sum.inr b) q = absurd (inr-inl q)
 
-      pub inr-inrᵖ : {b₁ b₂ : β} → Lexᵖ r s (Sum.inr b₁) (Sum.inr b₂) ≡ s b₁ b₂
-      inr-inrᵖ = propext inr-inr
-
-      pub inr-inl : {b : β} {a : α} → ¬ Lex r s (Sum.inr b) (Sum.inl a)
-      unfolding Lexᵖ
-      inr-inl {b} {a} h = Prf.rec (hlevel props) g h
+      pub Acc-inr :
+          {s : β → β → Ω} (aca : (a : α) → Acc (Lexᵖ r s) (Sum.inl a)) {b : β} (acb : Acc s b)
+          → Acc (Lexᵖ r s) (Sum.inr b)
+      Acc-inr {s} aca acb =
+          Acc.rec {motive = λ x _. El (Accᵖ (Lexᵖ r s) (Sum.inr x))}
+            (λ x _ IH. Acc.intro (Sum.inr x) (step x IH)) acb
         where
-          g : Lexᴰ r s (Sum.inr b) (Sum.inl a) → ⊥
-          g d = elim d [ ]
+          step : (x : β)
+              → ((y : β) → El (s y x) → El (Accᵖ (Lexᵖ r s) (Sum.inr y)))
+              → (y : α ⊎ β) → Lex r s y (Sum.inr x)
+              → El (Accᵖ (Lexᵖ r s) y)
+          step x IH (Sum.inl y) q = aca y
+          step x IH (Sum.inr y) q = IH y (inr-inr.0 q)
 
-      pub inr-inlᵖ : {b : β} {a : α} → Lexᵖ r s (Sum.inr b) (Sum.inl a) ≡ ⊥ᵖ
-      inr-inlᵖ = eq-false inr-inl
-
-    instance abbrev pub decidable_rel {ℓ κ} :
+    pub wf {ℓ κ} :
         {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {r : α₁ → α₁ → Ω}
-        {s : α₂ → α₂ → Ω} ⦃dr : DecidableRel r⦄ ⦃ds : DecidableRel s⦄
-        → DecidableRel (Lexᵖ r s)
-    decidable_rel {r} {s} x x' = elim x as (λ x. Decidable (Lexᵖ r s x x')) [
-      | Sum.inl val ↦ elim x' as (λ x. Decidable (Lexᵖ r s (Sum.inl val) x)) [
-        | Sum.inl val' ↦ decidable_of_iff' (r val val') inl-inl
-        | Sum.inr val' ↦ Decidable.is_true (sep val val')
-      ]
-      | Sum.inr val ↦ elim x' as (λ x. Decidable (Lexᵖ r s (Sum.inr val) x)) [
-        | Sum.inl _ ↦ Decidable.is_false inr-inl
-        | Sum.inr val' ↦ decidable_of_iff' (s val val') inr-inr
-      ]
-    ]
+        {s : α₂ → α₂ → Ω} (ha : WellFounded r) (hb : WellFounded s)
+        → WellFounded (Lexᵖ r s)
+    wf {α₁} {α₂} {r} {s} ha hb = WellFounded.intro go
+      where
+        go : (x : α₁ ⊎ α₂) → El (Accᵖ (Lexᵖ r s) x)
+        go (inl-con a) = Acc-inl (WellFounded.apply ha a)
+        go (inr-con b) = Acc-inr (λ a. Acc-inl (WellFounded.apply ha a)) (WellFounded.apply hb b)
 
-  from Lex use decidable_rel as Lex-decidable_rel
+  mod _ {ℓ κ μ} {γ : Type ℓ} ⦃cγ : Coded γ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      (c : γ) where
+    pub elim_const-const :
+        Sum.elim (Function.const α c) (Function.const β c) ≡ Function.const (α ⊎ β) c
+    unfolding Function.const Sum.elim
+    elim_const-const = fun_ext go
+      where
+        go : (x : α ⊎ β)
+            → Sum.elim (Function.const α c) (Function.const β c) x ≡ Function.const (α ⊎ β) c x
+        go (inl-con a) = refl
+        go (inr-con b) = refl
 
-pub from Sum.Lex use decidable_rel as Sum-Lex-decidable_rel
+    pub elim_lam-const-lam-const : Sum.elim (λ (_ : α). c) (λ (_ : β). c) ≡ λ _. c
+    unfolding Sum.elim
+    elim_lam-const-lam-const = grind Up.Lemmas.Sum.elim_const-const
 
 -- ── rulesets
-pub ruleset simps = (Sum.Lex.sep, Sum.elim_inr, Sum.Lex.inl-inl, Sum.Lex.inl-inlᵖ, Sum.Lex.inr-inl,
-    Sum.Lex.inr-inlᵖ, Sum.Lex.inr-inr, Sum.Lex.inr-inrᵖ, Sum.LiftRel.inl-inl, Sum.map-inl,
-    Sum.map-inr, Sum.get_right-inr, Sum.LiftRel.inr-inr, Sum.swap-inl, Sum.is_left-inl,
-    Sum.is_right-inr, Sum.get_right?-inl, Sum.not-LiftRel-inl-inr, Sum.elim_inl, Sum.is_right-inl,
-    Sum.get_right?-inr, Sum.get_left-inl, Sum.swap-inr, Sum.get_left?-inl, Sum.not-LiftRel-inr-inl,
-    Sum.is_left-inr, Sum.get_left?-inr)
+pub ruleset simps = (Sum.exists, Sum.map-id-id, Sum.inr-get_right, Sum.is_right-map, Sum.map-map,
+    Sum.get_left-eq_iff, Sum.is_right-eq-false, Sum.is_right-eq-falseᵖ, Sum.inl-get_left,
+    Sum.is_left-eq-false, Sum.swap-swap, Sum.swap-swap-eq, Sum.forall, Sum.forallᵖ,
+    Sum.get_right-eq_iff, Sum.elim_comp-inl, Sum.map-comp-map, Sum.elim_inl-inr, Sum.is_left-map,
+    Sum.elim_lam-const-lam-const, Sum.elim_comp-inr, Sum.elim_comp-inl-inr, Sum.LiftRel.swap_iff,
+    Sum.get_right?-eq-none_iff, Sum.get_left?-map, Sum.is_left-swap, Sum.get_left?-eq-none_iff,
+    Sum.get_left?-eq-some_iff, Sum.is_right-swap, Sum.bnot-is_right, Sum.get_right?-eq-some_iff,
+    Sum.get_left?-swap, Sum.get_right?-map, Sum.get_right?-swap, Sum.bnot-is_left)

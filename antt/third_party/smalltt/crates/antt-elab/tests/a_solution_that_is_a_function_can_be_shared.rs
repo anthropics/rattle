@@ -1,114 +1,221 @@
 // Modified by Anthropic, 2026-12-13
 
-//! What a chain of solutions that are functions costs.
+//! A scaling guard for metavariable solutions (smalltt's nested-pairs asymptotics
+//! are linear: a guard against accidental exponential
+//! meta solutions), stated in kernel STEPS, not seconds: the
+//! step counts a declaration's elaboration task and its kernel check take
+//! (`DeclReport::steps`, the same number on every machine and every run), so the guard is exact
+//! where a wall-clock bound would have to be loose enough for a loaded test host. What steps
+//! see is the kernel-visible part of elaboration — every evaluation, conversion (unification
+//! runs through the kernel's conversion with a flex handler) and read-back the elaborator asks
+//! for; the unifier's own passes over its arena (zonking, scope and occurs checks, the
+//! metavariable context's bookkeeping) charge no steps and are covered only in that they follow
+//! counted read-backs of proportional size. A blow-up confined to those passes would not show
+//! here; the loose wall-clock backstop at the end exists for that and only that.
 //!
-//! The text is Kovács's `vecTest` (smalltt's `bench/asymptotics`) with the lengths written as raw Church numerals. The length of the k-th
-//! `cons` is a blank, solved by `λ N s z. s (?next N s z)`: a function, which names the next blank. Written out, each holds all that follow
-//! it, so n of them take n² nodes.
+//! The program is András Kovács's `pairTest` from smalltt's `bench/asymptotics` in antt's
+//! surface language (`bench/cross/gen_elab.py` writes the same text for the cross-system runs): `x₀ = tt`,
+//! `xₖ₊₁ = dup xₖ` with `dup : {A : Type ℓ} → A → Pair A A`, so `dup`'s implicit at depth k is solved to
+//! `Pair` of the previous solution twice — written out, a term of size 2ᵏ. It is linear because
+//! solved metavariables are glued heads like definitions and chained solutions
+//! are admitted once each as auxiliary definitions (s5 §5.7): measured at depths
+//! 64/128/256/512, elaboration 2453/4885/9749/19477 steps and kernel 6428/10844/19676/37340 —
+//! exact arithmetic progressions (38 and 69 a level over constants of 21 and 2012). The guard
+//! reads the depths 64, 128, 256 and checks SECOND DIFFERENCES, which the constants drop out
+//! of: for an affine cost s(256) − s(128) = 2·(s(128) − s(64)) exactly, and the test allows that
+//! ratio 10 % slack, separately for elaboration and for the kernel check — a quadratic term of a
+//! twentieth of a step per level² already breaks it, an exponential astronomically — and
+//! bounds depth 256 absolutely so that a linear algorithm with a tenfold constant fails too.
+//!
+//! Kovács's `idTest` (`id id … id`, each `id`'s implicit the type of the rest) has the same
+//! guard: its elaboration is exponential if the sort obligation of each solution
+//! takes the full zonk of the chain (depth 20: 9.4 M steps); level solutions are visible
+//! to the in-task kernel and the obligation is asked of folded terms;
+//! measured at this file's depths 250/500/1000: elaboration 10,356/19,606/38,106 and kernel
+//! 10,533/18,033/33,033 — 37 and 30 a level over small constants (the decision records' ≈71 a level was measured on a variant that applies the chain to no
+//! argument, at type `{A : Type 0} → A → A`, over a `data ℕ` prelude). Its WALL time is cubic in the unifier's
+//! bookkeeping if each implicit's universe obligation, woken once per later
+//! link, re-scans the whole chain (16 s at depth 900); a wake advances the obligation's
+//! frontier instead (0.4 s at 900); the guard's depths reach
+//! 1000 and its wall-clock bound is 10 s so that it catches that shape (measured below).
 
-use antt_elab::session::{Status, check_file};
+use std::time::Instant;
 
-const HEAD: &str = "\
-abbrev CNat : Type 1
-CNat = (N : Type 0) → (N → N) → N → N
+use antt_elab::session::{DeclSteps, Status, check_file};
 
-abbrev Vec : Type 0 → CNat → Type 1
-Vec A n = (W : CNat → Type 0) → ((m : CNat) → A → W m → W (λ N s z. s (m N s z))) → W (λ N s z. z) → W n
+const PRELUDE: &str = "\
+abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
+Pair A B = (P : Type ℓ) → (A → B → P) → P
 
-abbrev nil : {A : Type 0} → Vec A (λ N s z. z)
-nil = λ W c z. z
+abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
+dup a = λ P p. p a a
 
-abbrev cons : {A : Type 0} {n : CNat} → A → Vec A n → Vec A (λ N s z. s (n N s z))
-cons x xs = λ W c z. c _ x (xs W c z)
-
-data Unit : Type 0 where
-  tt : Unit
-
+data Pt : Type 0 where
+  pt : Pt
 ";
 
-/// The elaboration steps and the kernel's of a vector of `n` elements, which is admitted.
-fn vector(n: usize) -> (u64, u64) {
-    let src = format!(
-        "{HEAD}goal : Unit\ngoal =\n  let v = {}nil{} in\n  tt\n",
-        "(cons tt ".repeat(n),
-        ")".repeat(n)
+fn pair_test(depth: usize) -> String {
+    let mut s = format!("{PRELUDE}\npairTest : Pt\npairTest =\n  let x0 = dup pt in\n");
+    for k in 1..=depth {
+        s.push_str(&format!("  let x{k} = dup x{} in\n", k - 1));
+    }
+    s.push_str("  pt\n");
+    s
+}
+
+/// The steps of `pairTest` at `depth`, which must be admitted.
+fn steps(depth: usize) -> DeclSteps {
+    let src = pair_test(depth);
+    let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+    assert!(c.stopped.is_none(), "depth {depth}: {:?}", c.stopped);
+    let d = c
+        .decls
+        .iter()
+        .find(|d| d.name == "pairTest")
+        .expect("pairTest");
+    assert_eq!(
+        d.status,
+        Status::Admitted,
+        "pairTest at depth {depth} is not admitted: {:?} {:?}",
+        d.errors,
+        d.obligations
     );
-    antt_terms::with_large_stack(move |stack| {
-        let checked = check_file(&src, stack);
-        let goal = (checked.decls.iter())
-            .find(|d| d.name == "goal")
-            .expect("the text declares it");
-        assert_eq!(goal.status, Status::Admitted, "{:?}", goal.errors);
-        (goal.steps.elaboration, goal.steps.kernel)
-    })
+    d.steps
 }
 
-/// A known cost: the lengths are written out, so the steps go by the square (13,875, 46,605 and 166,065), and no faster.
 #[test]
-fn a_chain_of_functions_grows_with_the_square_of_its_length_at_most() {
-    let [(e60, k60), (e120, k120), (e240, k240)] = [60, 120, 240].map(vector);
-    assert!(e120 < 4 * e60 && e240 < 4 * e120, "{e60}, {e120}, {e240}");
-    assert!(k120 < 4 * k60 && k240 < 4 * k120, "{k60}, {k120}, {k240}");
+fn nested_pairs_elaborate_in_linear_steps() {
+    antt_terms::with_large_stack(|_| {
+        let depths = [64usize, 128, 256];
+        let started = Instant::now();
+        let counts: Vec<DeclSteps> = depths.iter().map(|&d| steps(d)).collect();
+        let elapsed = started.elapsed();
+        let report = depths
+            .iter()
+            .zip(&counts)
+            .map(|(d, s)| {
+                format!(
+                    "depth {d}: {} elaboration + {} kernel steps",
+                    s.elaboration, s.kernel
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!("pairTest: {report}; {elapsed:?} for all three");
+        for (part, get) in [
+            (
+                "elaboration",
+                (|s: &DeclSteps| s.elaboration) as fn(&DeclSteps) -> u64,
+            ),
+            ("kernel", |s: &DeclSteps| s.kernel),
+        ] {
+            let (a, b, c) = (get(&counts[0]), get(&counts[1]), get(&counts[2]));
+            assert!(
+                b > a && c > b,
+                "{part} steps do not grow with depth ({report})"
+            );
+            // second differences: affine ⇒ (c − b) = 2·(b − a); allow 2.2×
+            assert!(
+                (c - b) * 10 <= (b - a) * 22,
+                "pairTest's {part} steps grow faster than linearly in the nesting depth: the increment from 128 to 256 is more than 2.2× the increment from 64 to 128 ({report})"
+            );
+        }
+        // linear AND small: 256 levels in well under sixty thousand steps (measured: 29,425)
+        let total = counts[2].elaboration + counts[2].kernel;
+        assert!(
+            total < 60_000,
+            "pairTest at depth 256 takes {total} steps ({report})"
+        );
+        // the loose backstop for work the step counts cannot see (the header says which):
+        // measured ≈45 ms for all three depths; an exponential regression in
+        // the uncounted passes would be minutes. Nothing polynomial is meant to be caught here.
+        assert!(
+            elapsed.as_secs() < 20,
+            "[needs a calm machine] pairTest at depths 64/128/256 took {elapsed:?} of wall time — the step counts are linear, so the elaborator's uncounted passes are not ({report})"
+        );
+    });
 }
 
-/// A rule carries a predicate transformer that mentions the state three times, with a rigid former
-/// over what comes next. `seq` composes them, and the transformer of the rest is a blank at each step, solved by
-/// `λ Ψ u. ℕ → ?next Ψ (add u (add u u))`: a function, applied beyond its telescope to an argument that is no variable.
-fn derivation(rules: usize) -> (u64, u64) {
-    let src = format!(
-        "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+fn id_test(depth: usize) -> String {
+    format!(
+        "{ID_PRELUDE}\nabbrev idTest : Pt\nidTest = {}pt\n",
+        "id ".repeat(depth)
+    )
+}
 
-data Unit : Type 0 where
-  tt : Unit
+const ID_PRELUDE: &str = "\
+abbrev id {ℓ} : {A : Type ℓ} → A → A
+id a = a
 
-abbrev add : ℕ → ℕ → ℕ
-add zero y = y
-add (suc x) y = suc (add x y)
+data Pt : Type 0 where
+  pt : Pt
+";
 
-abbrev Tf : Type 1
-Tf = (ℕ → Type 0) → ℕ → Type 0
-
-data Stmt : Tf → Type 1 where
-  mkS : (φ : Tf) → Stmt φ
-
-data Typed : Tf → Type 1 where
-  mkT : (Φ : Tf) → Typed Φ
-
-seq : {{φ Φ : Tf}} → Stmt φ → Typed Φ → Typed (λ Ψ. φ (Φ Ψ))
-seq {{φ}} {{Φ}} s t = mkT (λ Ψ. φ (Φ Ψ))
-
-rule : Stmt (λ Ψ u. ℕ → Ψ (add u (add u u)))
-rule = mkS (λ Ψ u. ℕ → Ψ (add u (add u u)))
-
-done : Typed (λ Ψ. Ψ)
-done = mkT (λ Ψ. Ψ)
-
-goal : (p q : ℕ) → Unit
-goal p q =
-  let d = {}done{} in
-  tt
-",
-        "seq rule (".repeat(rules),
-        ")".repeat(rules)
+/// The steps of `idTest` at `depth`, which must be admitted.
+fn id_steps(depth: usize) -> DeclSteps {
+    let src = id_test(depth);
+    let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+    assert!(c.stopped.is_none(), "depth {depth}: {:?}", c.stopped);
+    let d = c.decls.iter().find(|d| d.name == "idTest").expect("idTest");
+    assert_eq!(
+        d.status,
+        Status::Admitted,
+        "idTest at depth {depth} is not admitted: {:?} {:?}",
+        d.errors,
+        d.obligations
     );
-    antt_terms::with_large_stack(move |stack| {
-        let checked = check_file(&src, stack);
-        let goal = (checked.decls.iter())
-            .find(|d| d.name == "goal")
-            .expect("the text declares it");
-        assert_eq!(goal.status, Status::Admitted, "{:?}", goal.errors);
-        (goal.steps.elaboration, goal.steps.kernel)
-    })
+    d.steps
 }
 
-/// Written out, each β copied `add u (add u u)` three times: 7,353,782 + 16,211,288 steps at twelve rules.
-/// As graphs they go by the square, a known cost: 3,230 + 237 at twelve rules, 586,880 + 45,762 at 192.
 #[test]
-fn a_chain_of_transformers_grows_by_no_factor_a_rule() {
-    let [(e12, k12), (e24, k24)] = [12, 24].map(derivation);
-    assert!(e12 < 20_000 && k12 < 30_000, "{e12}, {k12}");
-    assert!(e24 < 4 * e12 && k24 < 4 * k12, "{e12}, {e24}; {k12}, {k24}");
+fn id_chains_elaborate_in_linear_steps() {
+    antt_terms::with_large_stack(|_| {
+        let depths = [250usize, 500, 1000];
+        let started = Instant::now();
+        let counts: Vec<DeclSteps> = depths.iter().map(|&d| id_steps(d)).collect();
+        let elapsed = started.elapsed();
+        let report = depths
+            .iter()
+            .zip(&counts)
+            .map(|(d, s)| {
+                format!(
+                    "depth {d}: {} elaboration + {} kernel steps",
+                    s.elaboration, s.kernel
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!("idTest: {report}; {elapsed:?} for all three");
+        for (part, get) in [
+            (
+                "elaboration",
+                (|s: &DeclSteps| s.elaboration) as fn(&DeclSteps) -> u64,
+            ),
+            ("kernel", |s: &DeclSteps| s.kernel),
+        ] {
+            let (a, b, c) = (get(&counts[0]), get(&counts[1]), get(&counts[2]));
+            assert!(
+                b > a && c > b,
+                "{part} steps do not grow with depth ({report})"
+            );
+            assert!(
+                (c - b) * 10 <= (b - a) * 22,
+                "idTest's {part} steps grow faster than linearly in the chain's length: the increment from 500 to 1000 is more than 2.2× the increment from 250 to 500 ({report})"
+            );
+        }
+        // linear AND small: 1000 ids in under a hundred thousand steps (measured: 71,139)
+        let total = counts[2].elaboration + counts[2].kernel;
+        assert!(
+            total < 100_000,
+            "idTest at depth 1000 takes {total} steps ({report})"
+        );
+        // the backstop for what steps cannot see, tighter than pairTest's because this one HAD
+        // a cubic residue in the unifier's bookkeeping (each universe obligation re-scanning the
+        // chain at every wake): measured
+        // for these three depths (debug, under load), 0.8 s with the fix and 27.5 s without
+        assert!(
+            elapsed.as_secs() < 10,
+            "[needs a calm machine] idTest at depths 250/500/1000 took {elapsed:?} of wall time — the step counts are linear, so the elaborator's uncounted passes are not ({report})"
+        );
+    });
 }

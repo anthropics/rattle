@@ -4,1886 +4,1628 @@
 --   Frédéric Dupuis, Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Further results on (semi)linear equivalences.
+-- # (Semi)linear equivalences
+--
+-- In this file we define
+--
+-- * `LinearEquiv σ M M₂`, `M ≃ₛₗ⟨ σ ⟩ M₂`: an invertible semilinear map. Here, `σ` is a `RingHom`
+--   from `R` to `R₂` and an `e : M ≃ₛₗ⟨ σ ⟩ M₂` satisfies `e (c • x) ≡ (σ c) • (e x)`. The plain
+--   linear version, with `σ` being `RingHom.id R`, is denoted by `M ≃ₗ⟨ R ⟩ M₂`, and the
+--   star-linear version (with `σ` being `star_ring_end`) is denoted by
+--   `M ≃ₛₗ⟨ star_ring_end R ， star_ring_end R ⟩ M₂`.
+--
+-- ## Implementation notes
+--
+-- To ensure that composition works smoothly for semilinear equivalences, we use the classes
+-- `RingHomCompTriple`, `RingHomInvPair` and `RingHomSurjective` from
+-- `mathlib.Algebra.Ring.CompTypeclasses`.
+--
+-- The group structure on automorphisms, `LinearEquiv.automorphism_group`, is provided elsewhere.
+--
+-- ## Tags
+--
+-- linear equiv, linear equivalences, linear isomorphism, linear isomorphic
 
-from mathlib.Algebra.Field.Defs use
-    DivisionSemiring-to_group_with_zero, Field, Field-to_semifield, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, Monoid-to_mul_action, SMulCommClass, SemigroupAction-to_smul, mul-smul, one-smul,
-    smul_comm_class_of_is_scalar_tower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-use mathlib.Algebra.Group.Action.Faithful.FaithfulSMul
-from mathlib.Algebra.Group.Action.Units use Units-smul_comm_class_left, Units-smul_comm_class_right
-from mathlib.Algebra.Group.Basic use DivisionMonoid-to_div_inv_one_monoid, hom-coe-pow
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, Group,
-    Group-to_div_inv_monoid, Group-to_division_monoid
-use mathlib.Algebra.Group.Defs.Group
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionMonoid-to_div_inv_monoid, InvOneClass-to_one, NegZeroClass-to_neg,
-    SubNegMonoid-to_add_monoid, SubtractionMonoid-to_involutive_neg,
-    SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul
-from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass, ◌≃+◌
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SMulCommClass, one-smul, smul-smul
+from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-equiv_like-coe, AddEquivClass, ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
 use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoid-End-coded, AddMonoid-End-has_mul, AddMonoid-End-unwrap-cast, AddMonoid-End-wrap-cast,
-    MonoidHomClass-to_mul_hom_class, map-add, map-mul, map-nsmul, map-zsmul, ◌→*◌, ◌→+◌
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-zero
 use mathlib.Algebra.Group.Hom.Defs.AddHom
-use mathlib.Algebra.Group.Hom.Defs.AddMonoid
-from mathlib.Algebra.Group.Hom.End use AddMonoid-End-semiring
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, mul-one, one-mul
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.Group.Prod use Prod-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul, mul_assoc
-from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-coded, Units-computes, Units-group, ◌ˣ
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddGroup-int_smul_comm_class, AddMonoid-nat_smul_comm_class, DistribMulAction,
-    SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_mul_action
+use mathlib.Algebra.Group.Hom.Defs.AddHomClass
+from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.Group.Units.Defs use Units-has_inv, ◌ˣ
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
 from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, LinearEquiv-has_smul,
-    LinearEquiv-semilinear_equiv_class, LinearEquiv-to_linear_map, ◌≃ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌, ◌≪≫ₗ◌
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-from mathlib.Algebra.Module.Hom use AddMonoidHom-has_module
-from mathlib.Algebra.Module.LinearMap.Basic use LinearMap-has_module_dom_mul_act
 from mathlib.Algebra.Module.LinearMap.Defs use
-    IsLinearMap, LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid,
-    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_module,
-    LinearMap-has_neg, LinearMap-semilinear_map_class, LinearMap-unique_of_right,
-    SemilinearMapClass-to_add_hom_class, SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌,
-    ◌→ₛₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∘ₛₗ◌, ◌∘ₛₗ⟨◌⟩◌, ⟦◌⟧₂
-use mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap
-from mathlib.Algebra.Module.LinearMap.End use
-    Module-End-has_mul, Module-End-has_one, Module-End-monoid, Module-End-semiring
-from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module, AddCommMonoid-to_nat_module
-use mathlib.Algebra.Module.NatInt.Int
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module, Pi-has_module
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Notation.Defs use Zero-nonempty
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_neg
+    LinearMap-IsScalarTower-compatible_smul, LinearMap-coded, LinearMap-fun_like,
+    LinearMap-fun_like-coe, LinearMap-has_smul, LinearMap-semilinear_map_class, SemilinearMapClass,
+    SemilinearMapClass-distrib_mul_action_semi_hom_class, SemilinearMapClass-to_add_hom_class,
+    ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌, ◌∘ₛₗ◌, ◌∘ₛₗ⟨◌⟩◌
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMapClass
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
 from mathlib.Algebra.Ring.CompTypeclasses use
-    RingHomCompTriple, RingHomCompTriple-ids, RingHomInvPair, RingHomInvPair-ids,
-    RingHomInvPair-triples₂
+    RingHomCompTriple, RingHomCompTriple-ids, RingHomCompTriple-right_ids, RingHomInvPair,
+    RingHomInvPair-ids, RingHomInvPair-triples₂
 use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring as Semiring-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_add_comm_monoid
 from mathlib.Algebra.Ring.Equiv use
     RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-equiv_like-coe, RingEquiv-ring_equiv_class,
     ◌≃+*◌
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like, RingHom-fun_like-coe, ◌→+*◌
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Int.Defs use Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-semiring
-from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
+from mathlib.Base.Notation use CoeFun
 from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.FunLike.Basic use ⟦◌⟧⟨◌⟩
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Unique use Unique, Unique-inhabited, Unique-subsingleton, unique_elim
-from mathlib.Core.Core use Subsingleton, eq_iff_true_of_Subsingleton
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
-use mathlib.Core.Data.Function.Function
-from mathlib.Core.Prelude use default, id, ◌•⟨◌⟩◌, ◌∘◌
-from mathlib.GroupTheory.GroupAction.DomAct.Basic use
-    DomMulAct-coded, DomMulAct-non_assoc_semiring, DomMulAct-semiring, ◌ᵈᵐᵃ
-use mathlib.GroupTheory.GroupAction.DomAct.Basic.DomMulAct
-from mathlib.GroupTheory.GroupAction.Hom use map-smul, map-smulₛₗ
-from mathlib.Instances.Parts.Algebra use basics, modules, monoid_homs, rings
+from mathlib.Basic.FunLike.Basic use DFunLike, FunLike, ⟦◌⟧⟨◌⟩
+from mathlib.Basic.FunLike.Equiv use EquivLike, ⟦◌⟧ᵉ⟨◌⟩
+from mathlib.Core.Data.Function use
+    Injective, Injectiveᵖ, LeftInverse, LeftInverseᵖ, RightInverse, RightInverseᵖ, Surjective
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Prelude use cast, ◌∘◌
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.GroupTheory.GroupAction.Hom use
+    DistribMulActionSemiHomClass-to_add_monoid_hom_class, map-smulₛₗ
+use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
+from mathlib.Instances.Parts.Algebra use basics, hom_classes, modules, semirings
 use mathlib.Logic.Equiv.Basic.Involutive
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.EquivLike
+from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like-coe
+from mathlib.Logic.Function.Basic use Involutive, Involutiveᵖ
 use mathlib.Logic.Function.Basic.Bijective
-use mathlib.Logic.Function.Basic.Surjective
 from mathlib.Logic.Function.Defs use Bijective
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, El, SMul, Zero, ap, dec, enc, fun_ext, in_all, in_eq, in_refl, law, obtain, out_eq,
-    recode, refl, sym, ℕ, ℤ, ⇑, ⇓, ∀₂ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌⊎◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, SMul, U, U-coded, ap, ap₂, by_prf, codes, dec, enc, eqv, fun_ext,
+    fun_ext⁻, in_all, in_all₄, in_eq, in_refl, law, out_all, out_eq, recode, refl, subst, subst_law,
+    sym, Ω, ∀₂ᵖ, ∀₄ᵖ, 𝟘, ◌+◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
 from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
-pub mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use ext, map-add'
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, trans
-mod AddMonoidHom where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.AddMonoidHom use
-      to_int_linear_map, to_nat_linear_map
-  unfoldable pub from mathlib.Algebra.Ring.Basic.AddMonoidHom use mul_left, mul_right
-pub mod DistribMulAction where
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction use to_distrib_smul
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Action.Basic.DistribMulAction use to_add_equiv
-mod DistribSMul where
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul use to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.DistribSMul use to_linear_map
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, mk, self_comp_symm, symm, symm_comp_self
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use neg
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use pi_unique, refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use curry, sum_pi_equiv_prod_pi
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
-  pub from mathlib.Logic.Function.Basic.Injective use Surjective-comp_right
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, congr_fun, ext, map-add, map-zero, semilinear_equiv_class, symm,
-      symm_apply_apply, to_equiv, to_linear_map-Injective
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Basic.LinearMap use has_module_dom_mul_act
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      CompatibleSMul, ext, ext_iff, ext_ring, id, id_apply, inverse, map-smul', map-smul_of_tower
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      mul_left, mul_right, restrict_scalars, to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use applyₗ', smul_right
-
-pub mod Module where
-  pub from mathlib.Algebra.Module.Defs.Module use subsingleton
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-  pub from mathlib.Algebra.Module.RingHom.Module use comp_hom
-
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply, one_apply
-
-    pub mod IsUnit where
-      pub from mathlib.Algebra.Module.LinearMap.End.Module.End.IsUnit use
-          apply_inv_apply_of_IsUnit, inv_apply_apply_of_IsUnit
-
-mod MulAction where
-  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm
-  unfoldable pub from mathlib.Algebra.Group.Action.End.MulAction use to_perm_hom
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-
-pub mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use mk
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use mul_left, mul_right
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
-
+use std.Logic.Iff
+pub mod DFunLike where
+  pub from mathlib.Basic.FunLike.Basic.DFunLike use coe-Injective, congr_arg, ext
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl, rec⁰
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      bijective, comp_symm_eq, eq-comp_symm, eq_symm_apply, eq_symm_comp, ext, injective, inv_fun,
+      mk, refl_trans, surjective, symm, symm_apply_eq, symm_comp-eq, trans_refl
+  pub from mathlib.Logic.Equiv.Set.Equiv use image-eq-preimage_symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use cast, refl, trans
+mod EquivLike where
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use to_fun_like
+  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
+pub mod RingEquiv where
+  pub from mathlib.Algebra.Ring.Equiv.RingEquiv use map-add', map-mul
+  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use symm
 mod Root where
-  pub from mathlib.Algebra.Group.Units.Defs use IsUnit
-  pub from mathlib.Algebra.Group.Hom.Defs use map-add
-  pub from mathlib.Core.Prelude use id
+  pub from mathlib.Prelude.Base use mere, refl
+  pub from mathlib.GroupTheory.GroupAction.Hom use map-smulₛₗ
+  pub from mathlib.Algebra.Group.Hom.Defs use map-add, map-zero
+  pub from mathlib.Core.Prelude use cast
 
-  pub mod AddEquiv where
-    pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use refl
-
-  pub mod IsUnit where
-    pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit, fold
-
-  pub mod LinearEquiv where
-    pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
-
-pub mod LinearEquiv where
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modSM : Module S M⦄ ⦃modSM₂ : Module S M₂⦄ ⦃csmM : LinearMap.CompatibleSMul M M₂ R S⦄ where
-    -- If `M` and `M₂` are both `R`-semimodules and `S`-semimodules and `R`-semimodule structures
-    -- are defined by an action of `R` on `S` (formally, we have two scalar towers), then any
-    -- `S`-linear equivalence from `M` to `M₂` is also an `R`-linear equivalence.
-    --
-    -- See also `LinearMap.restrict_scalars`.
-    unfoldable pub restrict_scalars : (f : M ≃ₗ⟨ S ⟩ M₂) → M ≃ₗ⟨ R ⟩ M₂
-    restrict_scalars f = record {
-      to_linear_map = LinearMap.restrict_scalars R f.to_linear_map;
-      inv_fun = DFunLike.coe {β = λ _. M} (symm f);
-      left_inv' = unfold DFunLike.coe LinearMap.restrict_scalars in f.left_inv';
-      right_inv' = unfold DFunLike.coe LinearMap.restrict_scalars in f.right_inv';
-    }
-
-    pub restrict_scalars-to_linear_map : (f : M ≃ₗ⟨ S ⟩ M₂)
-        → (restrict_scalars f).to_linear_map ≡ LinearMap.restrict_scalars R f.to_linear_map
-    unfolding restrict_scalars LinearMap.restrict_scalars
-    restrict_scalars-to_linear_map f = refl
-
-    pub restrict_scalars_apply : (f : M ≃ₗ⟨ S ⟩ M₂) (a : M) → ⟦ restrict_scalars f ⟧ a ≡ ⟦ f ⟧ a
-    unfolding DFunLike.coe restrict_scalars LinearMap.restrict_scalars
-    restrict_scalars_apply f a = refl
-
-    pub restrict_scalars_symm_apply :
-        (f : M ≃ₗ⟨ S ⟩ M₂) (a : M₂) → ⟦ symm (restrict_scalars f) ⟧ a ≡ ⟦ symm f ⟧ a
-    unfolding DFunLike.coe restrict_scalars LinearMap.restrict_scalars
-    restrict_scalars_symm_apply f a = refl
-
-    pub restrict_scalars-Injective : Injective restrict_scalars
-    unfolding Injectiveᵖ
-    restrict_scalars-Injective = Injective.fold {f = restrict_scalars} λ a b h.
-        ext λ x. sym (restrict_scalars_apply a x) ∙ congr_fun h x ∙ restrict_scalars_apply b x
-
-    pub restrict_scalars_inj :
-        (f g : M ≃ₗ⟨ S ⟩ M₂) → restrict_scalars f ≡ restrict_scalars g ↔ f ≡ g
-    restrict_scalars_inj f g = Injective.eq_iff restrict_scalars-Injective
-
-pub mod Module where
-  pub mod End where
-    pub mod IsUnit where
-      pub iff {ℓ κ} :
-          {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (f : End R M)
-          → Root.IsUnit f ↔ Bijective ⟦ f ⟧
-      unfolding DFunLike.coe
-      iff {R} f =
-          (λ h. Bijective.iff_has_inverse.1 (
-              ∣ (⟦ (Root.IsUnit.unit h).inv ⟧, (in_all λ x. in_eq (inv_apply_apply_of_IsUnit h x),
-                in_all λ x. in_eq (apply_inv_apply_of_IsUnit h x))) ∣₁),
-            λ H. obtain (Bijective.iff_has_inverse.0 H) λ g hg.
-              let gi = LinearMap.inverse f g hg.0 hg.1 in
-              Root.IsUnit.fold (
-                ∣ (Units.mk f gi
-                    (in_eq (
-                      LinearMap.ext
-                        λ x. mul_apply f gi x ∙ out_eq (hg.1 ⬝ x) ∙ sym (one_apply {R = R} x)))
-                    (in_eq (
-                      LinearMap.ext
-                        λ x. mul_apply gi f x ∙ out_eq (hg.0 ⬝ x) ∙ sym (one_apply {R = R} x))),
-                  refl) ∣₁))
+-- A linear equivalence is an invertible linear map.
+pub record LinearEquiv {ℓ κ μ ν} {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+    (σ : R →+* S) (σ' : S →+* R) ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+    (M : Type μ) (M₂ : Type ν) ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
+    ⦃modSM₂ : Module S M₂⦄ : Type (μ ⊔ ν) where
+  -- The linear map underlying a linear equivalence.
+  pub to_linear_map : M →ₛₗ⟨ σ ⟩ M₂
+  pub open to_linear_map use *
+  -- The backward directed function underlying a linear equivalence.
+  pub inv_fun : M₂ → M
+  -- `inv_fun` is a left inverse to the linear equivalence's underlying function.
+  pub left_inv' : LeftInverse inv_fun to_linear_map.to_fun
+  -- `inv_fun` is a right inverse to the linear equivalence's underlying function.
+  pub right_inv' : RightInverse inv_fun to_linear_map.to_fun
 
 pub mod LinearEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-    pub automorphism_group-one-mul : (x : M ≃ₗ⟨ R ⟩ M) → x ≪≫ₗ Root.LinearEquiv.refl R M ≐ x
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe trans
-    automorphism_group-one-mul = λ _. in_eq (ext λ _. refl)
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ where
+    instance pub coded {μ ν} :
+        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        → Coded (LinearEquiv σ σ' M M₂)
+    coded = hlevel (codes, LinearMap.coded)
 
-    pub automorphism_group-mul-one : (x : M ≃ₗ⟨ R ⟩ M) → Root.LinearEquiv.refl R M ≪≫ₗ x ≐ x
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe trans
-    automorphism_group-mul-one = λ _. in_eq (ext λ _. refl)
-
-    pub automorphism_group-inv-mul_cancel :
-        (f : M ≃ₗ⟨ R ⟩ M) → f ≪≫ₗ symm f ≐ Root.LinearEquiv.refl R M
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe trans
-    automorphism_group-inv-mul_cancel = λ f. in_eq (ext (dec f.left_inv'))
-
-    pub automorphism_group-mul_assoc : (a b c : M ≃ₗ⟨ R ⟩ M) → c ≪≫ₗ (b ≪≫ₗ a) ≐ c ≪≫ₗ b ≪≫ₗ a
-    unfolding DFunLike.coe Equiv.trans trans
-    automorphism_group-mul_assoc _ _ _ = in_refl
-
-    instance abbrev pub automorphism_group : Group (M ≃ₗ⟨ R ⟩ M)
-    automorphism_group =
-        Group.of_defaults ⦃oneG = record { one = Root.LinearEquiv.refl R M }⦄
-          ⦃mulG = record { mul = λ f g. g ≪≫ₗ f }⦄ automorphism_group-mul_assoc
-          automorphism_group-one-mul automorphism_group-mul-one
-          ⦃invG = record { inv = symm {M = M} {M₂ = M} ⦃re₂ = RingHomInvPair.ids {R₁ = R}⦄ }⦄
-          automorphism_group-inv-mul_cancel
-
-    pub one-eq_refl : 𝟙 ≡ Root.LinearEquiv.refl R M
-    one-eq_refl = refl
-
-    pub mul-eq_trans : (f g : M ≃ₗ⟨ R ⟩ M) → f * g ≡ g ≪≫ₗ f
-    mul-eq_trans f g = refl
-
-    pub coe-one : DFunLike.coe {F = M ≃ₗ⟨ R ⟩ M} {β = λ _. M} 𝟙 ≡ id
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe
-    coe-one = refl
-
-    pub coe-inv : (f : M ≃ₗ⟨ R ⟩ M) → ⟦ f ⁻¹ ⟧ ≡ ⟦ symm f ⟧
-    coe-inv f = refl
-
-    pub coe-to_linear_map-one : (𝟙 {α = M ≃ₗ⟨ R ⟩ M}).to_linear_map ≡ LinearMap.id
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl
-    coe-to_linear_map-one = refl
-
-    pub coe-to_linear_map-mul :
-        {e₁ e₂ : M ≃ₗ⟨ R ⟩ M} → (e₁ * e₂).to_linear_map ≡ e₁.to_linear_map * e₂.to_linear_map
-    unfolding trans
-    coe-to_linear_map-mul = refl
-
-    pub coe-pow : (e : M ≃ₗ⟨ R ⟩ M) (n : ℕ) → ⟦ e ^ n ⟧ ≡ ⟦ e ⟧ ^⟨ n ⟩
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe trans
-    coe-pow e n = hom-coe-pow (DFunLike.coe {β = λ _. M}) refl (λ _ _. refl) e n
-
-    pub pow_apply : (e : M ≃ₗ⟨ R ⟩ M) (n : ℕ) (m : M) → ⟦ e ^ n ⟧ m ≡ (⟦ e ⟧ ^⟨ n ⟩) m
-    pow_apply e n m = simp coe-pow
-
-    pub mul_apply : (f g : M ≃ₗ⟨ R ⟩ M) (x : M) → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ (⟦ g ⟧ x)
-    unfolding DFunLike.coe trans
-    mul_apply f g x = refl
-
-    -- Restriction from `R`-linear automorphisms of `M` to `R`-linear endomorphisms of `M`,
-    -- promoted to a monoid hom.
-    unfoldable pub automorphism_group-to_linear_map_monoid_hom : (M ≃ₗ⟨ R ⟩ M) →* M →ₗ⟨ R ⟩ M
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl trans
-    automorphism_group-to_linear_map_monoid_hom = record {
-      to_one_hom = record { to_fun = λ e. e.to_linear_map; map_one'' = in_refl };
-      map_mul'' = λ _ _. in_refl;
+    abbrev pub mk {μ ν} :
+        {M : Type μ} {M₂ : Type ν} ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+        ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R}
+        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        (to_linear_map : M →ₛₗ⟨ σ ⟩ M₂) (inv_fun : M₂ → M)
+        (left_inv : LeftInverse inv_fun to_linear_map.to_fun)
+        (right_inv : RightInverse inv_fun to_linear_map.to_fun)
+        → LinearEquiv σ σ' M M₂
+    mk to_linear_map inv_fun left_inv right_inv = record {
+      to_linear_map = to_linear_map;
+      inv_fun = inv_fun;
+      left_inv' = left_inv;
+      right_inv' = right_inv;
     }
 
-    pub automorphism_group-to_linear_map_monoid_hom_apply :
-        (e : M ≃ₗ⟨ R ⟩ M) → ⟦ automorphism_group-to_linear_map_monoid_hom ⟧ e ≡ e.to_linear_map
-    unfolding DFunLike.coe automorphism_group-to_linear_map_monoid_hom
-    automorphism_group-to_linear_map_monoid_hom_apply e = refl
+pub from LinearEquiv use coded as LinearEquiv-coded
 
-    -- The tautological action by `M ≃ₗ⟨ R ⟩ M` on `M`.
-    --
-    -- This generalizes `Function.End.apply_mul_action`.
-    instance abbrev pub apply_distrib_mul_action : DistribMulAction (M ≃ₗ⟨ R ⟩ M) M
-    apply_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record { smul = λ x₁ x₂. ⟦ x₁ ⟧ x₂ };
-          mul_smul' = unfold DFunLike.coe trans in λ x y b. in_eq refl;
-        };
-        one_smul' =
-            unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe in
-            λ b. in_eq refl;
-      };
-      smul_zero' = unfold law in λ f. in_eq (map-zero f);
-      smul_add' = unfold law in λ f x y. in_eq (map-add f x y);
-    }
+infix 0 ◌≃ₛₗ⟨◌，◌⟩◌
+abbrev pub ◌≃ₛₗ⟨◌，◌⟩◌ {ℓ κ μ ν} :
+    {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (M : Type μ)
+    ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (σ : R →+* S) (τ : S →+* R)
+    ⦃rhipστ : RingHomInvPair σ τ⦄ ⦃rhipτσ : RingHomInvPair τ σ⦄ (N : Type ν) ⦃mN : AddCommMonoid N⦄
+    ⦃modSN : Module S N⦄
+    → Type (μ ⊔ ν)
+◌≃ₛₗ⟨◌，◌⟩◌ M σ τ N = LinearEquiv σ τ M N
 
-    pub smul_def : (f : M ≃ₗ⟨ R ⟩ M) (a : M) → f • a ≡ ⟦ f ⟧ a
-    smul_def f a = refl
+pub mod RingEquiv where
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : Semiring α₁⦄
+      ⦃sα₂ : Semiring α₂⦄ where
+    pub symm_to_semilinear_equiv_symm_apply-cast-inv_pair-symm-self : {a : α₁ ≃+* α₂}
+        → RingHomInvPair
+            (RingHomClass.to_ring_hom {α = α₂} {β = α₁} (symm a))
+            (RingHomClass.to_ring_hom a)
+    unfolding DFunLike.coe MulEquiv.symm symm RingHomClass.to_ring_hom
+    symm_to_semilinear_equiv_symm_apply-cast-inv_pair-symm-self {a} =
+        RingHomInvPair.of_RingEquiv (symm a)
 
-    -- `apply_distrib_mul_action` is faithful.
-    instance pub apply_faithful_smul : FaithfulSMul (M ≃ₗ⟨ R ⟩ M) M
-    apply_faithful_smul = FaithfulSMul.intro λ _ _. ext
+    pub symm_to_semilinear_equiv_symm_apply-cast-inv_pair-self-symm : {a : α₁ ≃+* α₂}
+        → RingHomInvPair
+            (RingHomClass.to_ring_hom {α = α₁} {β = α₂} a)
+            (RingHomClass.to_ring_hom (symm a))
+    unfolding DFunLike.coe MulEquiv.symm symm RingHomClass.to_ring_hom
+    symm_to_semilinear_equiv_symm_apply-cast-inv_pair-self-symm {a} =
+        let instance ia : RingHomInvPair (RingHomClass.to_ring_hom (symm a))
+            (RingHomClass.to_ring_hom (symm (symm a))) =
+          RingHomInvPair.of_RingEquiv (symm a) in
+        RingHomInvPair.symm (RingHomClass.to_ring_hom (symm a))
+          (RingHomClass.to_ring_hom (symm (symm a)))
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄
-      ⦃smulSM : SMul S M⦄ ⦃stS : IsScalarTower S R M⦄ where
-    instance pub apply_smul_comm_class : SMulCommClass S (M ≃ₗ⟨ R ⟩ M) M
-    unfolding DFunLike.coe
-    apply_smul_comm_class =
-        SMulCommClass.mk
-          λ r e m. in_eq (sym (LinearMap.map-smul_of_tower (LinearEquiv-to_linear_map e) r m))
+    pub symm_to_semilinear_equiv_symm_apply-cast-ring_hom_inv_pair : (a : α₁ ≃+* α₂)
+        → RingHomInvPair
+            (RingHomClass.to_ring_hom {α = α₁} {β = α₂} (symm (symm a)))
+            (RingHomClass.to_ring_hom (symm a))
+    symm_to_semilinear_equiv_symm_apply-cast-ring_hom_inv_pair a =
+        let instance ia = RingHomInvPair.of_RingEquiv (symm a) in
+        RingHomInvPair.symm (RingHomClass.to_ring_hom (symm a))
+          (RingHomClass.to_ring_hom (symm (symm a)))
 
-    instance pub apply_smul_comm_class' : SMulCommClass (M ≃ₗ⟨ R ⟩ M) S M
-    apply_smul_comm_class' = SMulCommClass.symm _ _ _
+    unfoldable abbrev pub symm_to_semilinear_equiv_symm_apply-cast :
+        {a : α₁ ≃+* α₂}
+        (x : ◌≃ₛₗ⟨◌，◌⟩◌ α₂
+          (RingHomClass.to_ring_hom (symm a))
+          (RingHomClass.to_ring_hom (symm (symm a)))
+          ⦃rhipστ = RingHomInvPair.of_RingEquiv (symm a)⦄
+          ⦃rhipτσ = symm_to_semilinear_equiv_symm_apply-cast-ring_hom_inv_pair a⦄
+          α₁)
+        → ◌≃ₛₗ⟨◌，◌⟩◌ α₂
+            (RingHomClass.to_ring_hom {α = α₂} {β = α₁} (symm a))
+            (RingHomClass.to_ring_hom a)
+            ⦃rhipστ = symm_to_semilinear_equiv_symm_apply-cast-inv_pair-symm-self⦄
+            ⦃rhipτσ = symm_to_semilinear_equiv_symm_apply-cast-inv_pair-self-symm⦄
+            α₁
+    unfolding DFunLike.coe MulEquiv.symm symm RingHomClass.to_ring_hom
+    symm_to_semilinear_equiv_symm_apply-cast x = x
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ where
-    mod _ {μ} (M₂ : Type μ) ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄ ⦃ssM : Subsingleton M⦄
-        ⦃ssM₂ : Subsingleton M₂⦄ where
-      -- Any two modules that are subsingletons are isomorphic.
-      unfoldable pub of_subsingleton : M ≃ₗ⟨ R ⟩ M₂
-      of_subsingleton = record {
-        to_linear_map = record {
-          to_add_hom = record {
-            to_fun = λ _. 𝟘;
-            map_add'' = recode (AddHom.map-add' (𝟘 {α = M →ₗ⟨ R ⟩ M₂}).to_add_hom);
-          };
-          map_smul'' = enc (LinearMap.map-smul' (𝟘 {α = M →ₗ⟨ R ⟩ M₂}));
-        };
-        inv_fun = λ _. 𝟘;
-        left_inv' = in_all λ x. in_eq (Subsingleton.elim 𝟘 x);
-        right_inv' = in_all λ x. in_eq (Subsingleton.elim 𝟘 x);
-      }
+pub mod DFunLike where
+  unfoldable abbrev pub cast_semilinear_equiv_symm {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : Semiring α₁⦄
+      ⦃sα₂ : Semiring α₂⦄ {a : α₁ ≃+* α₂}
+      (x : ◌≃ₛₗ⟨◌，◌⟩◌ α₁
+        (RingHomClass.to_ring_hom {α = α₁} {β = α₂} a)
+        (RingHomClass.to_ring_hom (RingEquiv.symm a))
+        ⦃rhipστ = RingEquiv.symm_to_semilinear_equiv_symm_apply-cast-inv_pair-self-symm⦄
+        ⦃rhipτσ = RingEquiv.symm_to_semilinear_equiv_symm_apply-cast-inv_pair-symm-self⦄
+        α₂)
+      → ◌≃ₛₗ⟨◌，◌⟩◌ α₁
+          (RingHomClass.to_ring_hom (RingEquiv.symm (RingEquiv.symm a)))
+          (RingHomClass.to_ring_hom (RingEquiv.symm a))
+          ⦃rhipστ = RingEquiv.symm_to_semilinear_equiv_symm_apply-cast-ring_hom_inv_pair a⦄
+          ⦃rhipτσ = RingHomInvPair.of_RingEquiv (RingEquiv.symm a)⦄
+          α₂
+  unfolding DFunLike.coe MulEquiv.symm RingEquiv.symm RingHomClass.to_ring_hom
+  cast_semilinear_equiv_symm x = x
 
-      pub of_subsingleton_apply : (x : M) → ⟦ of_subsingleton ⟧ x ≡ 𝟘
-      unfolding DFunLike.coe of_subsingleton
-      of_subsingleton_apply x = refl
+-- The linear map underlying a linear equivalence.
+abbrev pub LinearEquiv-to_linear_map {ℓ κ μ ν} :
+    {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {M : Type μ} {M₂ : Type ν}
+    ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+    {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+    (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂)
+    → M →ₛₗ⟨ σ ⟩ M₂
+LinearEquiv-to_linear_map e = e.to_linear_map
 
-      pub of_subsingleton_symm_apply : (x : M₂) → ⟦ symm of_subsingleton ⟧ x ≡ 𝟘
-      unfolding DFunLike.coe of_subsingleton
-      of_subsingleton_symm_apply x = refl
-
-    pub of_subsingleton_self :
-        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃ssM : Subsingleton M⦄
-        → of_subsingleton M ≡ Root.LinearEquiv.refl R M
-    of_subsingleton_self = ext λ x. (eq_iff_true_of_Subsingleton _ _).1 tt
-
-pub from LinearEquiv use
-    automorphism_group as LinearEquiv-automorphism_group,
-    apply_distrib_mul_action as LinearEquiv-apply_distrib_mul_action,
-    apply_faithful_smul as LinearEquiv-apply_faithful_smul,
-    apply_smul_comm_class as LinearEquiv-apply_smul_comm_class,
-    apply_smul_comm_class' as LinearEquiv-apply_smul_comm_class'
-
-pub mod Module where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ (g : R ≃+* S) where
-    -- `g : R ≃+* S` is `R`-linear when the module structure on `S` is `Module.comp_hom S g` .
-    unfoldable pub comp_hom-to_linear_equiv :
-        ◌≃ₗ⟨◌⟩◌ R R S ⦃modRN = comp_hom {R = S} S (RingHomClass.to_ring_hom g)⦄
-    comp_hom-to_linear_equiv = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = ⟦ g ⟧;
-          map_add'' = unfold DFunLike.coe in recode (RingEquiv.map-add' g);
-        };
-        map_smul'' = unfold DFunLike.coe RingHomClass.to_ring_hom in enc (RingEquiv.map-mul g);
-      };
-      inv_fun = ⟦ RingEquiv.symm g ⟧;
-      left_inv' = unfold DFunLike.coe MulEquiv.symm RingEquiv.symm in equiv_left g.to_equiv;
-      right_inv' = unfold DFunLike.coe MulEquiv.symm RingEquiv.symm in equiv_right g.to_equiv;
-    }
-
-    pub comp_hom-to_linear_equiv_symm_apply : (a : S)
-        → ⟦ LinearEquiv.symm ⦃module_S_M₂ = _⦄ comp_hom-to_linear_equiv ⟧ a ≡ ⟦ RingEquiv.symm g ⟧ a
-    unfolding DFunLike.coe comp_hom-to_linear_equiv RingEquiv.symm RingHomClass.to_ring_hom
-    comp_hom-to_linear_equiv_symm_apply a = refl
-
-    pub comp_hom-to_linear_equiv_apply : (a : R) → ⟦ comp_hom-to_linear_equiv ⟧ a ≡ ⟦ g ⟧ a
-    unfolding DFunLike.coe comp_hom-to_linear_equiv RingHomClass.to_ring_hom
-    comp_hom-to_linear_equiv_apply a = refl
-
-pub mod DistribMulAction where
-  -- Each element of the group defines a linear equivalence.
-  --
-  -- This is a stronger version of `DistribMulAction.to_add_equiv`.
-  unfoldable pub to_linear_equiv {ℓ κ μ} :
-      (R : Type ℓ) {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃gS : Group S⦄ ⦃actSM : DistribMulAction S M⦄
-      ⦃scS : SMulCommClass S R M⦄ (s : S)
-      → M ≃ₗ⟨ R ⟩ M
-  unfolding to_add_equiv DistribSMul.to_add_monoid_hom DistribSMul.to_linear_map
-  to_linear_equiv R M s = record {
-    to_linear_map = record {
-      to_add_hom = record {
-        to_fun = (to_add_equiv M s).to_equiv.0;
-        map_add'' = recode (AddEquiv.map-add' (to_add_equiv M s));
-      };
-      map_smul'' = (DistribSMul.to_linear_map R M s).map_smul'';
-    };
-    inv_fun = Equiv.inv_fun (to_add_equiv M s).to_equiv;
-    left_inv' = equiv_left (to_add_equiv M s).to_equiv;
-    right_inv' = equiv_right (to_add_equiv M s).to_equiv;
+pub mod LinearEquiv where
+  -- The additive equivalence of types underlying a linear equivalence.
+  abbrev pub to_add_equiv {ℓ κ μ ν} :
+      {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+      ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R}
+      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂)
+      → M ≃+ M₂
+  to_add_equiv e = record {
+    to_equiv = Equiv.mk e.to_fun e.inv_fun e.left_inv' e.right_inv';
+    map_add'' = e.map_add'';
   }
 
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃gS : Group S⦄
-      ⦃actSM : DistribMulAction S M⦄ ⦃scS : SMulCommClass S R M⦄ where
-    pub to_linear_equiv_apply : (s : S) (a : M) → ⟦ to_linear_equiv R M s ⟧ a ≡ s • a
-    unfolding DFunLike.coe to_linear_equiv to_add_equiv DistribSMul.to_add_monoid_hom
-    to_linear_equiv_apply s a = refl
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+      {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+      (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+    -- `inv_fun` is a left inverse to the linear equivalence's underlying function.
+    pub left_inv : LeftInverse e.inv_fun e.to_fun
+    left_inv = e.left_inv'
 
-    pub to_linear_equiv_symm_apply :
-        (s : S) (a : M) → ⟦ LinearEquiv.symm (to_linear_equiv R M s) ⟧ a ≡ s ⁻¹ • a
-    unfolding DFunLike.coe to_linear_equiv to_add_equiv MulAction.to_perm MulAction.to_perm_hom
-    to_linear_equiv_symm_apply s a = refl
+    -- `inv_fun` is a right inverse to the linear equivalence's underlying function.
+    pub right_inv : RightInverse e.inv_fun e.to_fun
+    right_inv = e.right_inv'
 
-    -- Each element of the group defines a module automorphism.
-    --
-    -- This is a stronger version of `DistribMulAction.to_add_aut`.
-    unfoldable pub to_module_aut : S →* (M ≃ₗ⟨ R ⟩ M)
-    to_module_aut = record {
-      to_one_hom = record {
-        to_fun = to_linear_equiv R M;
-        map_one'' =
-            unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe to_linear_equiv
-              to_add_equiv DistribSMul.to_add_monoid_hom in
-            in_eq (LinearEquiv.ext (one-smul S));
-      };
-      map_mul'' =
-          unfold DFunLike.coe to_linear_equiv to_add_equiv DistribSMul.to_add_monoid_hom
-            LinearEquiv.trans in
-          λ x x'. in_eq (LinearEquiv.ext (mul-smul x x'));
+-- `SemilinearEquivClass F σ σ' M M₂` asserts `F` is a type of bundled `σ`-semilinear equivs
+-- `M → M₂`.
+--
+-- See also `LinearEquivClass F R M M₂` for the case where `σ` is the identity map on `R`.
+--
+-- A map `f` between an `R`-module and an `S`-module over a ring homomorphism `σ : R →+* S`
+-- is semilinear if it satisfies the two properties `f (x + y) ≡ f x + f y` and
+-- `f (c • x) ≡ (σ c) • f x`.
+pub record SemilinearEquivClass {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (F : Type ℓ₁) {R : Type ℓ₂} {S : Type ℓ₃}
+    ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (σ : R →+* S) (σ' : S →+* R) ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+    ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (M : Type ℓ₄) ⦃cM : Coded M⦄ (M₂ : Type ℓ₅) ⦃cM₂ : Coded M₂⦄
+    ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+    ⦃elF : EquivLike F M M₂⦄ : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₄) where
+  pub to_add_equiv_class : AddEquivClass F M M₂
+  pub open to_add_equiv_class use *
+  -- Applying a semilinear equivalence `f` over `σ` to `r • x` equals `σ r • f x`.
+  pub map_smulₛₗ' : (f : F) (r : R) (x : M) → ⟦ f ⟧ᵉ⟨ elF ⟩ (r • x) ≐ ⟦ σ ⟧ r • ⟦ f ⟧ᵉ⟨ elF ⟩ x
+
+abbrev pub SemilinearEquivClassᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    (F : Type ℓ₁) {R : Type ℓ₂} {S : Type ℓ₃} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (σ : R →+* S)
+    (σ' : S →+* R) ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (M : Type ℓ₄)
+    ⦃cM : Coded M⦄ (M₂ : Type ℓ₅) ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+    ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄ ⦃elF : EquivLike F M M₂⦄
+    → Ω
+SemilinearEquivClassᵖ F σ σ' M M₂ = ⟪ SemilinearEquivClass F σ σ' M M₂ ⟫
+
+pub mod SemilinearEquivClass where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {F : Type ℓ₁} {R : Type ℓ₂} {S : Type ℓ₃} ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ where
+    instance abbrev pub encodes {ℓ₄ ℓ₅} :
+        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        {M : Type ℓ₄} ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄
+        → Enc (SemilinearEquivClass F σ σ' M M₂)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ℓ₄ ℓ₅} :
+        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        {M : Type ℓ₄} ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄
+        → Mere (SemilinearEquivClass F σ σ' M M₂)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ℓ₄ ℓ₅} :
+        {M : Type ℓ₄} ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄ ⦃to_add_equiv_class : AddEquivClass F M M₂⦄ {σ : R →+* S}
+        {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        (map_smulₛₗ : (f : F) (r : R) (x : M) → ⟦ f ⟧ᵉ⟨ elF ⟩ (r • x) ≐ ⟦ σ ⟧ r • ⟦ f ⟧ᵉ⟨ elF ⟩ x)
+        → SemilinearEquivClass F σ σ' M M₂
+    mk ⦃to_add_equiv_class⦄ map_smulₛₗ = record {
+      to_add_equiv_class = to_add_equiv_class;
+      map_smulₛₗ' = map_smulₛₗ;
     }
 
-    pub to_module_aut_apply : (s : S) → ⟦ to_module_aut ⟧ s ≡ to_linear_equiv R M s
-    unfolding DFunLike.coe to_linear_equiv to_module_aut
-    to_module_aut_apply s = refl
+pub from SemilinearEquivClass use
+    encodes as SemilinearEquivClass-encodes, mere as SemilinearEquivClass-mere
 
-pub mod LinearEquiv where
-  pub smul_refl {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃modSM : Module S M⦄ ⦃scR : SMulCommClass R S M⦄ ⦃smulSR : SMul S R⦄
-      ⦃stS : IsScalarTower S R M⦄ (α : S ˣ)
-      → α • Root.LinearEquiv.refl R M
-        ≡ DistribMulAction.to_linear_equiv R M ⦃scS = SMulCommClass.symm R (S ˣ) M⦄ α
-  unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe
-      DistribMulAction.to_linear_equiv MulAction.to_perm MulAction.to_perm_hom
-  smul_refl α = refl
+pub SemilinearEquivClass-to_add_equiv_class {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {F : Type ℓ₁} {R : Type ℓ₂} {S : Type ℓ₃} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {M : Type ℓ₄}
+    ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+    ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄ ⦃elF : EquivLike F M M₂⦄ {σ : R →+* S}
+    {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+    ⦃i : SemilinearEquivClass F σ σ' M M₂⦄
+    → AddEquivClass F M M₂
+SemilinearEquivClass-to_add_equiv_class ⦃i⦄ = i.to_add_equiv_class
 
-pub mod AddEquiv where
-  -- An additive equivalence whose underlying function preserves `smul` is a linear equivalence.
-  unfoldable pub to_linear_equiv {ℓ κ μ} :
-      {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄
-      (e : M ≃+ M₂) (h : (c : R) (x : M) → ⟦ e ⟧ (c • x) ≐ c • ⟦ e ⟧ x)
-      → M ≃ₗ⟨ R ⟩ M₂
-  to_linear_equiv e h = record {
-    to_linear_map = record {
-      to_add_hom = record { to_fun = e.to_equiv.0; map_add'' = recode (map-add' e) };
-      map_smul'' = unfold DFunLike.coe in in_all λ c. in_all (h c);
-    };
-    inv_fun = Equiv.inv_fun e.to_equiv;
-    left_inv' = equiv_left e.to_equiv;
-    right_inv' = equiv_right e.to_equiv;
-  }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-      ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄ (e : M ≃+ M₂)
-      (h : (c : R) (x : M) → ⟦ e ⟧ (c • x) ≐ c • ⟦ e ⟧ x) where
-    pub coe-to_linear_equiv : ⟦ to_linear_equiv e h ⟧ ≡ ⟦ e ⟧
-    unfolding to_linear_equiv DFunLike.coe
-    coe-to_linear_equiv = refl
-
-    pub coe-to_linear_equiv_symm : ⟦ LinearEquiv.symm (to_linear_equiv e h) ⟧ ≡ ⟦ symm e ⟧
-    unfolding to_linear_equiv symm DFunLike.coe
-    coe-to_linear_equiv_symm = refl
-
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ (e : M ≃+ M₂) where
-    -- An additive equivalence between commutative additive monoids is a linear equivalence between
-    -- ℕ-modules
-    unfoldable pub to_nat_linear_equiv : M ≃ₗ⟨ ℕ ⟩ M₂
-    to_nat_linear_equiv = to_linear_equiv e λ _ _. rw map-nsmul in_refl
-
-    pub coe-to_nat_linear_equiv : ⟦ to_nat_linear_equiv ⟧ ≡ ⟦ e ⟧
-    unfolding to_linear_equiv to_nat_linear_equiv DFunLike.coe
-    coe-to_nat_linear_equiv = fun_ext λ x. refl
-
-    pub coe_symm_to_nat_linear_equiv : ⟦ LinearEquiv.symm to_nat_linear_equiv ⟧ ≡ ⟦ symm e ⟧
-    unfolding to_linear_equiv to_nat_linear_equiv symm DFunLike.coe
-    coe_symm_to_nat_linear_equiv = fun_ext λ x. refl
-
-pub mod LinearEquiv where
-  pub to_add_equiv-to_nat_linear_equiv-add_equiv_class {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ (M₂ : Type κ) ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄
-      → AddEquivClass (M ≃ₗ⟨ ℕ ⟩ M₂) M M₂
-  to_add_equiv-to_nat_linear_equiv-add_equiv_class M M₂ = semilinear_equiv_class.to_add_equiv_class
-
-pub mod AddEquiv where
-  pub to_nat_linear_equiv-to_add_equiv {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ (e : M ≃+ M₂)
-      → AddEquivClass.to_add_equiv
-          ⦃aeF = LinearEquiv.to_add_equiv-to_nat_linear_equiv-add_equiv_class M M₂⦄
-          (to_nat_linear_equiv e)
-        ≡ e
-  unfolding to_linear_equiv to_nat_linear_equiv AddEquivClass.to_add_equiv DFunLike.coe
-      EquivLike.to_equiv
-  to_nat_linear_equiv-to_add_equiv e = ext λ x. refl
-
-pub mod LinearEquiv where
-  pub to_add_equiv-to_nat_linear_equiv {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ (e : M ≃ₗ⟨ ℕ ⟩ M₂)
-      → AddEquiv.to_nat_linear_equiv (
-          AddEquivClass.to_add_equiv ⦃aeF = to_add_equiv-to_nat_linear_equiv-add_equiv_class M M₂⦄
-            e)
-        ≡ e
-  unfolding AddEquiv.to_linear_equiv AddEquiv.to_nat_linear_equiv AddEquivClass.to_add_equiv
-      DFunLike.coe EquivLike.to_equiv
-  to_add_equiv-to_nat_linear_equiv e = refl
-
-pub mod AddEquiv where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub to_nat_linear_equiv_symm {κ} :
-        {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ (e : M ≃+ M₂)
-        → to_nat_linear_equiv (symm e) ≡ LinearEquiv.symm (to_nat_linear_equiv e)
-    unfolding to_linear_equiv to_nat_linear_equiv symm DFunLike.coe
-    to_nat_linear_equiv_symm e = refl
-
-    pub to_nat_linear_equiv_refl : ⦃mM : AddCommMonoid M⦄
-        → to_nat_linear_equiv (Root.AddEquiv.refl M) ≡ Root.LinearEquiv.refl ℕ M
-    unfolding mathlib.Algebra.Group.Equiv.Defs.AddEquiv.refl
-        mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl to_linear_equiv to_nat_linear_equiv
-    to_nat_linear_equiv_refl = refl
-
-    pub to_nat_linear_equiv_trans {κ μ} :
-        {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ {M₃ : Type μ} ⦃cM₃ : Coded M₃⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ (e : M ≃+ M₂) (e₂ : M₂ ≃+ M₃)
-        → to_nat_linear_equiv (trans e e₂) ≡ to_nat_linear_equiv e ≪≫ₗ to_nat_linear_equiv e₂
-    unfolding to_linear_equiv to_nat_linear_equiv trans DFunLike.coe Equiv.trans LinearEquiv.trans
-    to_nat_linear_equiv_trans e e₂ = refl
-
-    mod _ {κ} {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄ ⦃gM₂ : AddCommGroup M₂⦄
-        ⦃modM : Module ℤ M⦄ ⦃modM₂ : Module ℤ M₂⦄ (e : M ≃+ M₂) where
-      -- An additive equivalence between commutative additive groups is a linear
-      -- equivalence between ℤ-modules
-      unfoldable pub to_int_linear_equiv : ◌≃ₗ⟨◌⟩◌ M ℤ ⦃modRM = modM⦄ M₂ ⦃modRN = modM₂⦄
-      to_int_linear_equiv = to_linear_equiv ⦃modRM = modM⦄ ⦃modRM₂ = modM₂⦄ e λ c a. in_eq (
-          ap (λ x. ⟦ e ⟧ x) (Int.smul-eq-zsmul modM c a)
-          ∙ map-zsmul e c a
-          ∙ sym (Int.smul-eq-zsmul modM₂ c (⟦ e ⟧ a)))
-
-      pub coe-to_int_linear_equiv : ⟦ to_int_linear_equiv ⟧ ≡ ⟦ e ⟧
-      unfolding to_int_linear_equiv to_linear_equiv DFunLike.coe
-      coe-to_int_linear_equiv = refl
-
-      pub coe_symm_to_int_linear_equiv :
-          ⟦ LinearEquiv.symm ⦃module_M = modM⦄ ⦃module_S_M₂ = modM₂⦄ to_int_linear_equiv ⟧
-          ≡ ⟦ symm e ⟧
-      unfolding to_int_linear_equiv to_linear_equiv symm DFunLike.coe
-      coe_symm_to_int_linear_equiv = refl
-
-pub mod LinearEquiv where
-  pub to_add_equiv-to_int_linear_equiv-add_equiv_class {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ (M₂ : Type κ) ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄
-      ⦃gM₂ : AddCommGroup M₂⦄ ⦃modM : Module ℤ M⦄ ⦃modM₂ : Module ℤ M₂⦄
-      → AddEquivClass (◌≃ₗ⟨◌⟩◌ M ℤ ⦃modRM = modM⦄ M₂ ⦃modRN = modM₂⦄) M M₂
-  to_add_equiv-to_int_linear_equiv-add_equiv_class M M₂ ⦃modM⦄ ⦃modM₂⦄ =
-      (semilinear_equiv_class ⦃modM = modM⦄ ⦃modM₂ = modM₂⦄).to_add_equiv_class
-
-pub mod AddEquiv where
-  pub to_int_linear_equiv-to_add_equiv {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄
-      ⦃gM₂ : AddCommGroup M₂⦄ ⦃modM : Module ℤ M⦄ ⦃modM₂ : Module ℤ M₂⦄ (e : M ≃+ M₂)
-      → AddEquivClass.to_add_equiv
-          ⦃aeF = LinearEquiv.to_add_equiv-to_int_linear_equiv-add_equiv_class M M₂ ⦃modM = modM⦄
-            ⦃modM₂ = modM₂⦄⦄
-          (to_int_linear_equiv ⦃modM = modM⦄ ⦃modM₂ = modM₂⦄ e)
-        ≡ e
-  unfolding to_int_linear_equiv to_linear_equiv AddEquivClass.to_add_equiv DFunLike.coe
-      EquivLike.to_equiv
-  to_int_linear_equiv-to_add_equiv e = ext λ x. refl
-
-pub mod LinearEquiv where
-  pub to_add_equiv-to_int_linear_equiv {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄
-      ⦃gM₂ : AddCommGroup M₂⦄ ⦃modM : Module ℤ M⦄ ⦃modM₂ : Module ℤ M₂⦄
-      (e : ◌≃ₗ⟨◌⟩◌ M ℤ ⦃modRM = modM⦄ M₂ ⦃modRN = modM₂⦄)
-      → AddEquiv.to_int_linear_equiv ⦃modM = modM⦄ ⦃modM₂ = modM₂⦄ (
-          AddEquivClass.to_add_equiv
-            ⦃aeF = to_add_equiv-to_int_linear_equiv-add_equiv_class M M₂ ⦃modM = modM⦄
-              ⦃modM₂ = modM₂⦄⦄
-            e)
-        ≡ e
-  unfolding AddEquiv.to_int_linear_equiv AddEquiv.to_linear_equiv AddEquivClass.to_add_equiv
-      DFunLike.coe EquivLike.to_equiv
-  to_add_equiv-to_int_linear_equiv e = refl
-
-pub mod AddEquiv where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub to_int_linear_equiv_symm {κ} :
-        {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄ ⦃gM₂ : AddCommGroup M₂⦄
-        ⦃modM : Module ℤ M⦄ ⦃modM₂ : Module ℤ M₂⦄ (e : M ≃+ M₂)
-        → to_int_linear_equiv ⦃modM = modM₂⦄ ⦃modM₂ = modM⦄ (symm e)
-          ≡ LinearEquiv.symm ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄
-              (to_int_linear_equiv ⦃modM = modM⦄ ⦃modM₂ = modM₂⦄ e)
-    unfolding to_int_linear_equiv to_linear_equiv symm DFunLike.coe
-    to_int_linear_equiv_symm e = refl
-
-    pub to_int_linear_equiv_refl : ⦃gM : AddCommGroup M⦄ ⦃modM : Module ℤ M⦄
-        → to_int_linear_equiv ⦃modM = modM⦄ ⦃modM₂ = modM⦄ (Root.AddEquiv.refl M)
-          ≡ Root.LinearEquiv.refl ℤ M ⦃modRM = modM⦄
-    unfolding mathlib.Algebra.Group.Equiv.Defs.AddEquiv.refl
-        mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl to_int_linear_equiv to_linear_equiv
-    to_int_linear_equiv_refl = refl
-
-    pub to_int_linear_equiv_trans {κ μ} :
-        {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ {M₃ : Type μ} ⦃cM₃ : Coded M₃⦄ ⦃gM : AddCommGroup M⦄
-        ⦃gM₂ : AddCommGroup M₂⦄ ⦃gM₃ : AddCommGroup M₃⦄ ⦃modM : Module ℤ M⦄ {modM₂ : Module ℤ M₂}
-        ⦃modM₃ : Module ℤ M₃⦄ (e : M ≃+ M₂) (e₂ : M₂ ≃+ M₃)
-        → to_int_linear_equiv ⦃modM = modM⦄ ⦃modM₂ = modM₃⦄ (trans e e₂)
-          ≡ to_int_linear_equiv ⦃modM = modM⦄ ⦃modM₂ = modM₂⦄ e
-            ≪≫ₗ to_int_linear_equiv ⦃modM = modM₂⦄ ⦃modM₂ = modM₃⦄ e₂
-    unfolding to_int_linear_equiv to_linear_equiv trans DFunLike.coe Equiv.trans LinearEquiv.trans
-    to_int_linear_equiv_trans e e₂ = refl
-
-pub mod LinearMap where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- Pointwise application of a family of linear forms to a family of vectors
-    unfoldable pub pi_apply {μ} :
-        {V : M → Type μ} ⦃cV : (a : M) → Coded (V a)⦄ ⦃sR : CommSemiring R⦄
-        ⦃mV : (x : M) → AddCommMonoid (V x)⦄ ⦃modRV : (x : M) → Module R (V x)⦄
-        → ((x : M) → V x →ₗ⟨ R ⟩ R) →ₗ⟨ R ⟩ ((x : M) → V x) →ₗ⟨ R ⟩ (M → R)
-    unfolding DFunLike.coe
-    pi_apply = record {
-      to_add_hom = record {
-        to_fun = λ e. record {
-          to_add_hom = record {
-            to_fun = λ s x. ⟦ e x ⟧ (s x);
-            map_add'' = λ a b. in_eq (fun_ext λ x. out_eq ((e x).to_add_hom.map_add'' (a x) (b x)));
-          };
-          map_smul'' = in_all₂ λ m s. in_eq (fun_ext λ x. out_eq ((e x).map_smul'' ⬝ m ⬝ s x));
-        };
-        map_add'' = λ _ _. in_refl;
-      };
-      map_smul'' = in_all₂ λ _ _. in_refl;
+pub mod SemilinearEquivClass where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {F : Type ℓ₁} ⦃cF : Coded F⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {S : Type ℓ₃}
+      ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ where
+    pub intro {ℓ₄ ℓ₅} :
+        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        {M : Type ℓ₄} ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄ ⦃to_add_equiv_class : AddEquivClass F M M₂⦄
+        (map_smulₛₗ : (f : F) (r : R) (x : M) → ⟦ f ⟧ᵉ⟨ elF ⟩ (r • x) ≡ ⟦ σ ⟧ r • ⟦ f ⟧ᵉ⟨ elF ⟩ x)
+        → SemilinearEquivClass F σ σ' M M₂
+    intro ⦃to_add_equiv_class⦄ map_smulₛₗ = record {
+      to_add_equiv_class = to_add_equiv_class;
+      map_smulₛₗ' = recode map_smulₛₗ;
     }
 
-    mod _ {μ} {V : M → Type μ} ⦃cV : (a : M) → Coded (V a)⦄ ⦃sR : CommSemiring R⦄
-        ⦃mV : (x : M) → AddCommMonoid (V x)⦄ ⦃modRV : (x : M) → Module R (V x)⦄
-        (e : (x : M) → V x →ₗ⟨ R ⟩ R) (s : (x : M) → V x) where
-      pub pi_apply_apply : ⟦ pi_apply ⟧₂ e s ≡ λ x. ⟦ e x ⟧ (s x)
-      unfolding DFunLike.coe pi_apply
-      pi_apply_apply = refl
+    pub map-smulₛₗ {ℓ₄ ℓ₅} :
+        {M : Type ℓ₄} ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ ⦃i : SemilinearEquivClass F σ σ' M M₂⦄ (f : F) (r : R)
+        (x : M)
+        → ⟦ f ⟧ᵉ⟨ elF ⟩ (r • x) ≡ ⟦ σ ⟧ r • ⟦ f ⟧ᵉ⟨ elF ⟩ x
+    map-smulₛₗ ⦃i⦄ = recode i.map_smulₛₗ'
 
-      pub pi_apply_apply_apply : (x : M) → ⟦ pi_apply ⟧₂ e s x ≡ ⟦ e x ⟧ (s x)
-      unfolding DFunLike.coe pi_apply
-      pi_apply_apply_apply x = refl
+mod _ {ℓ κ μ ν} (F : Type ℓ) (R : Type κ) (M : Type μ) ⦃cM : Coded M⦄ (M₂ : Type ν) ⦃cM₂ : Coded M₂⦄
+    ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
+    ⦃modRM₂ : Module R M₂⦄ ⦃elF : EquivLike F M M₂⦄ where
+  abbrev pub LinearEquivClassᵖ : Ω
+  LinearEquivClassᵖ = SemilinearEquivClassᵖ F (RingHom.id R) (RingHom.id R) M M₂
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-    pub ring_lmap_equiv_self-left_inv : (f : R →ₗ⟨ R ⟩ M) → smul_right {S = R} 𝟙 (⟦ f ⟧ 𝟙) ≐ f
-    unfolding smul_right
-    ring_lmap_equiv_self-left_inv f = in_eq (
-        ext_ring
-          unfold DFunLike.coe in
-            simp
-              (← map-smul {M = R} {X = R} {Y = M}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f 𝟙 𝟙,
-                mul-one {M = R} 𝟙))
+  -- `LinearEquivClass F R M M₂` asserts `F` is a type of bundled `R`-linear equivs `M → M₂`. This
+  -- is an abbreviation for `SemilinearEquivClass F (RingHom.id R) (RingHom.id R) M M₂`.
+  abbrev pub LinearEquivClass : Type (ℓ ⊔ κ ⊔ μ)
+  LinearEquivClass = SemilinearEquivClass F (RingHom.id R) (RingHom.id R) M M₂
 
-    pub ring_lmap_equiv_self-right_inv : (x : M) → ⟦ smul_right (𝟙 {α = R →ₗ⟨ R ⟩ R}) x ⟧ 𝟙 ≐ x
-    unfolding DFunLike.coe smul_right
-    ring_lmap_equiv_self-right_inv _ = in_eq (simp (one-smul _))
-
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃modSM : Module S M⦄ ⦃scR : SMulCommClass R S M⦄ where
-    pub ring_lmap_equiv_self-map_add : (x y : R →ₗ⟨ R ⟩ M) → ⟦ x + y ⟧ 𝟙 ≐ ⟦ x ⟧ 𝟙 + ⟦ y ⟧ 𝟙
-    unfolding DFunLike.coe applyₗ'
-    ring_lmap_equiv_self-map_add =
-        recode (AddHom.map-add' (⟦ applyₗ' S {M = R} ⦃scR = scR⦄ ⟧ 𝟙).to_add_hom)
-
-    pub ring_lmap_equiv_self-map_smul :
-        El (∀₂ᵖ λ (m : S) (x : R →ₗ⟨ R ⟩ M). ⟦ m • x ⟧ 𝟙 ≡ᵖ ⟦ RingHom.id S ⟧ m • ⟦ x ⟧ 𝟙)
-    unfolding DFunLike.coe applyₗ'
-    ring_lmap_equiv_self-map_smul = enc (map-smul' (⟦ applyₗ' S {M = R} ⦃scR = scR⦄ ⟧ 𝟙))
-
-    -- The equivalence between R-linear maps from `R` to `M`, and points of `M` itself.
-    -- This says that the forgetful functor from `R`-modules to types is representable, by `R`.
-    --
-    -- This is an `S`-linear equivalence, under the assumption that `S` acts on `M` commuting with
-    -- `R`. When `R` is commutative, we can take this to be the usual action with `S ≡ R`.
-    -- Otherwise, `S ≡ ℕ` shows that the equivalence is additive.
-    unfoldable pub ring_lmap_equiv_self : (R →ₗ⟨ R ⟩ M) ≃ₗ⟨ S ⟩ M
-    ring_lmap_equiv_self = record {
-      to_linear_map = record {
-        to_add_hom = record { to_fun = λ f. ⟦ f ⟧ 𝟙; map_add'' = ring_lmap_equiv_self-map_add };
-        map_smul'' = ring_lmap_equiv_self-map_smul;
-      };
-      inv_fun = smul_right 𝟙;
-      left_inv' = in_all (ring_lmap_equiv_self-left_inv R M);
-      right_inv' = in_all (ring_lmap_equiv_self-right_inv R M);
+pub mod SemilinearEquivClass where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} {S : Type ℓ₂} {M : Type ℓ₃} ⦃cM : Coded M⦄ {M₂ : Type ℓ₄}
+      ⦃cM₂ : Coded M₂⦄ where
+    pub semilinear_map_class {ℓ₅} :
+        (F : Type ℓ₅) ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ ⦃s : SemilinearEquivClass F σ σ' M M₂⦄
+        → SemilinearMapClass F σ M M₂
+    semilinear_map_class F {σ} {σ'} ⦃s⦄ = record {
+      to_add_hom_class =
+          (SemilinearEquivClass-to_add_equiv_class {σ = σ} {σ' = σ'}).to_add_hom_class;
+      to_mul_action_semi_hom_class = MulActionSemiHomClass.mk s.map_smulₛₗ';
     }
 
-    pub ring_lmap_equiv_self_apply : (f : R →ₗ⟨ R ⟩ M) → ⟦ ring_lmap_equiv_self ⟧ f ≡ ⟦ f ⟧ 𝟙
-    unfolding DFunLike.coe ring_lmap_equiv_self
-    ring_lmap_equiv_self_apply f = refl
-
-    pub ring_lmap_equiv_self_symm_apply :
-        (x : M) → ⟦ LinearEquiv.symm ring_lmap_equiv_self ⟧ x ≡ smul_right {S = R} 𝟙 x
-    unfolding DFunLike.coe ring_lmap_equiv_self smul_right
-    ring_lmap_equiv_self_symm_apply x = refl
-
-mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ (R : Type μ) ⦃cR : Coded R⦄
-    ⦃sR : Semiring R⦄ where
-  mod _ ⦃mA : AddCommMonoid A⦄ ⦃mB : AddCommMonoid B⦄ ⦃modRB : Module R B⦄ where
-    -- The `R`-linear equivalence between additive morphisms `A →+ B` and `ℕ`-linear morphisms
-    -- `A →ₗ⟨ ℕ ⟩ B`.
-    unfoldable pub add_monoid_hom_lequiv_nat : (A →+ B) ≃ₗ⟨ R ⟩ (A →ₗ⟨ ℕ ⟩ B)
-    unfolding AddMonoidHom.to_nat_linear_map DFunLike.coe LinearMap.to_add_monoid_hom
-    add_monoid_hom_lequiv_nat = record {
-      to_linear_map = record {
-        to_add_hom = record { to_fun = AddMonoidHom.to_nat_linear_map; map_add'' = λ _ _. in_refl };
-        map_smul'' = in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = LinearMap.to_add_monoid_hom;
-      left_inv' = in_all λ _. in_refl;
-      right_inv' = in_all λ _. in_refl;
-    }
-
-    pub add_monoid_hom_lequiv_nat_apply :
-        (f : A →+ B) → ⟦ add_monoid_hom_lequiv_nat ⟧ f ≡ AddMonoidHom.to_nat_linear_map f
-    unfolding AddMonoidHom.to_nat_linear_map DFunLike.coe add_monoid_hom_lequiv_nat
-    add_monoid_hom_lequiv_nat_apply f = refl
-
-    pub add_monoid_hom_lequiv_nat_symm_apply : (f : A →ₗ⟨ ℕ ⟩ B)
-        → ⟦ LinearEquiv.symm add_monoid_hom_lequiv_nat ⟧ f ≡ LinearMap.to_add_monoid_hom f
-    unfolding DFunLike.coe LinearMap.to_add_monoid_hom add_monoid_hom_lequiv_nat
-    add_monoid_hom_lequiv_nat_symm_apply f = refl
-
-  mod _ ⦃gA : AddCommGroup A⦄ ⦃gB : AddCommGroup B⦄ ⦃modRB : Module R B⦄ where
-    -- The `R`-linear equivalence between additive morphisms `A →+ B` and `ℤ`-linear morphisms
-    -- `A →ₗ⟨ ℤ ⟩ B`.
-    unfoldable pub add_monoid_hom_lequiv_int : (A →+ B) ≃ₗ⟨ R ⟩ (A →ₗ⟨ ℤ ⟩ B)
-    unfolding AddMonoidHom.to_int_linear_map DFunLike.coe LinearMap.to_add_monoid_hom
-    add_monoid_hom_lequiv_int = record {
-      to_linear_map = record {
-        to_add_hom = record { to_fun = AddMonoidHom.to_int_linear_map; map_add'' = λ _ _. in_refl };
-        map_smul'' = in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = LinearMap.to_add_monoid_hom;
-      left_inv' = in_all λ _. in_refl;
-      right_inv' = in_all λ _. in_refl;
-    }
-
-    pub add_monoid_hom_lequiv_int_apply :
-        (f : A →+ B) → ⟦ add_monoid_hom_lequiv_int ⟧ f ≡ AddMonoidHom.to_int_linear_map f
-    unfolding AddMonoidHom.to_int_linear_map DFunLike.coe add_monoid_hom_lequiv_int
-    add_monoid_hom_lequiv_int_apply f = refl
-
-    pub add_monoid_hom_lequiv_int_symm_apply : (f : A →ₗ⟨ ℤ ⟩ B)
-        → ⟦ LinearEquiv.symm add_monoid_hom_lequiv_int ⟧ f ≡ LinearMap.to_add_monoid_hom f
-    unfolding DFunLike.coe LinearMap.to_add_monoid_hom add_monoid_hom_lequiv_int
-    add_monoid_hom_lequiv_int_symm_apply f = refl
-
-mod _ {ℓ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄ where
-  -- Ring equivalence between additive group endomorphisms of an `AddCommGroup` `A` and `ℤ`-module
-  -- endomorphisms of `A`.
-  unfoldable pub add_monoid_end_ring_equiv_int : AddMonoid.End A ≃+* Module.End ℤ A
-  unfolding AddMonoid.End AddMonoidHom.to_int_linear_map DFunLike.coe add_monoid_hom_lequiv_int
-  add_monoid_end_ring_equiv_int = record {
-    to_equiv =
-        Equiv.mk (add_monoid_hom_lequiv_int {A = A} {B = A} ℤ).to_fun
-          (add_monoid_hom_lequiv_int {A = A} {B = A} ℤ).inv_fun
-          (add_monoid_hom_lequiv_int {A = A} {B = A} ℤ).left_inv'
-          (add_monoid_hom_lequiv_int {A = A} {B = A} ℤ).right_inv';
-    map_mul'' = λ _ _. in_refl;
-    map_add'' = recode (AddHom.map-add' (add_monoid_hom_lequiv_int {A = A} {B = A} ℤ).to_add_hom);
-  }
-
-  pub add_monoid_end_ring_equiv_int_symm_apply : (a : A →ₗ⟨ ℤ ⟩ A)
-      → ⇓ (⟦ RingEquiv.symm add_monoid_end_ring_equiv_int ⟧ a)
-        ≡ (add_monoid_hom_lequiv_int ℤ).inv_fun a
-  unfolding MulEquiv.symm RingEquiv.symm add_monoid_end_ring_equiv_int
-  add_monoid_end_ring_equiv_int_symm_apply a = refl
-
-  pub add_monoid_end_ring_equiv_int_apply : (a : A →+ A)
-      → ⟦ add_monoid_end_ring_equiv_int ⟧ (⇑ a) ≡ (add_monoid_hom_lequiv_int ℤ).to_fun a
-  unfolding AddMonoid.End add_monoid_end_ring_equiv_int add_monoid_hom_lequiv_int
-  add_monoid_end_ring_equiv_int_apply a = search
-
-pub mod LinearEquiv where
-  pub has_zero-right_inv {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃ssM : Subsingleton M⦄ (b : M) → 𝟘 ≐ b
-  has_zero-right_inv {M} = recode (Subsingleton.elim (𝟘 {α = M}))
-
-  -- Between two zero modules, the zero map is an equivalence.
-  instance abbrev pub has_zero {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ ⦃ssM : Subsingleton M⦄
-      ⦃ssM₂ : Subsingleton M₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R}
-      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-      → Zero (M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-  has_zero {M} {M₂} {σ₁₂} = record {
-    zero =
-        let x : M →ₛₗ⟨ σ₁₂ ⟩ M₂ = 𝟘 in
-        record {
-          to_linear_map = record {
-            to_add_hom = record { to_fun = 𝟘; map_add'' = (𝟘 {α = M →ₛₗ⟨ σ₁₂ ⟩ M₂}).map_add'' };
-            map_smul'' = x.map_smul'';
-          };
-          inv_fun = 𝟘;
-          left_inv' = unfold law in in_all has_zero-right_inv;
-          right_inv' = unfold law in in_all has_zero-right_inv;
-        };
-  }
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
-      ⦃modR₂M₂ : Module R₂ M₂⦄ where
-    mod _ ⦃ssM : Subsingleton M⦄ ⦃ssM₂ : Subsingleton M₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ where
-      pub zero_symm : symm (𝟘 {α = M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂}) ≡ 𝟘
-      unfolding DFunLike.coe
-      zero_symm = refl
-
-      pub coe-zero : DFunLike.coe {F = M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} {α = M} {β = λ _. M₂} 𝟘 ≡ 𝟘
-      unfolding DFunLike.coe
-      coe-zero = refl
-
-      pub zero_apply : (x : M) → DFunLike.coe {F = M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} {β = λ _. M₂} 𝟘 x ≡ 𝟘
-      unfolding DFunLike.coe
-      zero_apply x = refl
-
-      -- Between two zero modules, the zero map is the only equivalence.
-      instance abbrev pub unique : Unique (M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-      unique = record {
-        to_inhabited = record { default = 𝟘 };
-        uniq' =
-            unfold law in
-            λ x. in_eq (
-              Injective.unfold to_linear_map-Injective x 𝟘
-                (Subsingleton.elim x.to_linear_map (𝟘 {α = M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂}).to_linear_map));
-      }
-
-    instance abbrev pub unique_of_subsingleton :
-        ⦃ssR : Subsingleton R⦄ ⦃ssR₂ : Subsingleton R₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        → Unique (M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-    unique_of_subsingleton =
-        unique ⦃ssM = Module.subsingleton R M⦄ ⦃ssM₂ = Module.subsingleton R₂ M₂⦄
-
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (V : Type μ) ⦃cV : Coded V⦄ (V₂ : Type ν)
-      ⦃cV₂ : Coded V₂⦄ where
-    -- Linear equivalence between a curried and uncurried function.
-    -- Differs from `TensorProduct.curry`.
-    unfoldable pub curry : (V × V₂ → M) ≃ₗ⟨ R ⟩ (V → V₂ → M)
-    curry = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = (Equiv.curry V V₂ M).0;
-          map_add'' = unfold Equiv.curry Function.curry in λ _ _. in_refl;
-        };
-        map_smul'' = unfold DFunLike.coe Equiv.curry Function.curry in in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = Equiv.inv_fun (Equiv.curry V V₂ M);
-      left_inv' = equiv_left (Equiv.curry V V₂ M);
-      right_inv' = equiv_right (Equiv.curry V V₂ M);
-    }
-
-    pub coe-curry : ⟦ curry ⟧ ≡ Function.curry
-    unfolding DFunLike.coe Equiv.curry Function.curry curry
-    coe-curry = refl
-
-    pub coe-curry_symm : ⟦ symm curry ⟧ ≡ Function.uncurry
-    unfolding DFunLike.coe Equiv.curry Function.uncurry curry
-    coe-curry_symm = refl
-
-  -- If a linear map has an inverse, it is a linear equivalence.
-  unfoldable pub of_linear_map {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄ ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂}
-      {σ₂₁ : R₂ →+* R} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
-      (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) (g : M₂ →ₛₗ⟨ σ₂₁ ⟩ M) (h₁ : f ∘ₛₗ⟨ RingHom.id R₂ ⟩ g ≐ LinearMap.id)
-      (h₂ : g ∘ₛₗ⟨ RingHom.id R ⟩ f ≐ LinearMap.id)
-      → M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂
-  of_linear_map f g h₁ h₂ = record {
-    to_linear_map = f;
-    inv_fun = ⟦ g ⟧;
-    left_inv' =
-        unfold DFunLike.coe in
-        enc ((LinearMap.ext_iff {f = g ∘ₛₗ f} {g = LinearMap.id}).0 (dec h₂));
-    right_inv' =
-        unfold DFunLike.coe in
-        enc ((LinearMap.ext_iff {f = f ∘ₛₗ g} {g = LinearMap.id}).0 (dec h₁));
-  }
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
-      ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
-      ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) (g : M₂ →ₛₗ⟨ σ₂₁ ⟩ M)
-      (h₁ : f ∘ₛₗ⟨ RingHom.id R₂ ⟩ g ≐ LinearMap.id)
-      (h₂ : g ∘ₛₗ⟨ RingHom.id R ⟩ f ≐ LinearMap.id) where
-    pub coe-of_linear_map : ⟦ of_linear_map f g h₁ h₂ ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe of_linear_map
-    coe-of_linear_map = refl
-
-    pub symm_of_linear_map : symm (of_linear_map f g h₁ h₂) ≡ of_linear_map g f h₂ h₁
-    unfolding DFunLike.coe of_linear_map
-    symm_of_linear_map = refl
-
-    pub to_linear_map-of_linear_map : (of_linear_map f g h₁ h₂).to_linear_map ≡ f
-    unfolding of_linear_map
-    to_linear_map-of_linear_map = refl
-
-  -- `λ x. - x` as a `LinearEquiv`
-  unfoldable pub neg {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → M ≃ₗ⟨ R ⟩ M
-  neg R {M} = record {
-    to_linear_map = record {
-      to_add_hom = record {
-        to_fun = (Equiv.neg M).0;
-        map_add'' =
-            unfold DFunLike.coe Equiv.neg Involutive.to_perm in
-            recode (AddHom.map-add' (- LinearMap.id {R = R} {M = M}).to_add_hom);
-      };
-      map_smul'' =
-          unfold DFunLike.coe Equiv.neg Involutive.to_perm in
-          enc (LinearMap.map-smul' (- LinearMap.id {R = R} {M = M}));
-    };
-    inv_fun = Equiv.inv_fun (Equiv.neg M);
-    left_inv' = equiv_left (Equiv.neg M);
-    right_inv' = equiv_right (Equiv.neg M);
-  }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub coe-neg : ⟦ neg R {M = M} ⟧ ≡ - id
-    unfolding DFunLike.coe Equiv.neg Involutive.to_perm neg
-    coe-neg = refl
-
-    pub neg_apply : (x : M) → ⟦ neg R {M = M} ⟧ x ≡ - x
-    unfolding DFunLike.coe Equiv.neg Involutive.to_perm neg
-    neg_apply x = refl
-
-    pub symm_neg : symm (neg R {M = M}) ≡ neg R
-    unfolding DFunLike.coe Equiv.neg Involutive.to_perm neg
-    symm_neg = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄
-      {R₁' : Type ℓ₃} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type ℓ₄} ⦃cR₂' : Coded R₂'⦄ {M₁ : Type ℓ₅}
-      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {M₁' : Type ℓ₇} ⦃cM₁' : Coded M₁'⦄
-      {M₂' : Type ℓ₈} ⦃cM₂' : Coded M₂'⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃sR₁' : Semiring R₁'⦄ ⦃sR₂' : Semiring R₂'⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-      ⦃mM₁' : AddCommMonoid M₁'⦄ ⦃mM₂' : AddCommMonoid M₂'⦄ ⦃modR₁M₁ : Module R₁ M₁⦄
-      ⦃modR₂M₂ : Module R₂ M₂⦄ ⦃modR₁'M₁' : Module R₁' M₁'⦄ ⦃modR₂'M₂' : Module R₂' M₂'⦄ where
-    pub arrow_congr_add_equiv-left_inv :
-        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') (f : M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁')
-        → ((symm e₂).to_linear_map
-              ∘ₛₗ⟨ σ₂₁' ⟩ (e₂.to_linear_map ∘ₛₗ⟨ σ₁₂' ⟩ f)
-              ∘ₛₗ⟨ σ₂₂' ⟩ (symm e₁).to_linear_map)
-            ∘ₛₗ e₁.to_linear_map
-          ≐ f
-    unfolding DFunLike.coe
-    arrow_congr_add_equiv-left_inv e₁ e₂ _ = in_eq (LinearMap.ext λ _. simp symm_apply_apply)
-
-    pub arrow_congr_add_equiv-right_inv :
-        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') (f : M₂ →ₛₗ⟨ σ₂₂' ⟩ M₂')
-        → (e₂.to_linear_map
-              ∘ₛₗ⟨ σ₁₂' ⟩ ((symm e₂).to_linear_map ∘ₛₗ⟨ σ₂₁' ⟩ f)
-              ∘ₛₗ⟨ σ₁₁' ⟩ e₁.to_linear_map)
-            ∘ₛₗ (symm e₁).to_linear_map
-          ≐ f
-    unfolding DFunLike.coe
-    arrow_congr_add_equiv-right_inv e₁ e₂ _ = in_eq (LinearMap.ext λ _. simp apply_symm_apply)
-
-    -- A linear isomorphism between the domains and codomains of two spaces of linear maps gives an
-    -- additive isomorphism between the two function spaces.
-    --
-    -- See also `LinearEquiv.arrow_congr` for the linear version of this isomorphism.
-    unfoldable pub arrow_congr_add_equiv :
-        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} (σ₂₁' : R₂ →+* R₁') (σ₁₂' : R₁ →+* R₂')
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-        → (M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁') ≃+ (M₂ →ₛₗ⟨ σ₂₂' ⟩ M₂')
-    arrow_congr_add_equiv {σ₁'₂'} {σ₂'₁'} σ₂₁' σ₁₂' e₁ e₂ = record {
-      to_equiv =
-          Equiv.mk (λ f. ◌∘ₛₗ◌ {σ₁₃ = σ₁₂'} e₂.to_linear_map f ∘ₛₗ (symm e₁).to_linear_map)
-            (λ f. ◌∘ₛₗ◌ {σ₁₃ = σ₂₁'} (symm e₂).to_linear_map f ∘ₛₗ e₁.to_linear_map)
-            (in_all (arrow_congr_add_equiv-left_inv e₁ e₂))
-            (in_all (arrow_congr_add_equiv-right_inv e₁ e₂));
-      map_add'' =
-          unfold DFunLike.coe in
-          λ _ _. in_eq (
-            LinearMap.ext λ _. simp (
-              Root.map-add {M = M₁'} {N = M₂'}
-                ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = σ₁'₂'}
-                  ⦃i = SemilinearEquivClass.semilinear_map_class (M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-                    {σ' = σ₂'₁'}⦄⦄));
-    }
-
-    pub arrow_congr_add_equiv_symm_apply :
-        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') (f : M₂ →ₛₗ⟨ σ₂₂' ⟩ M₂')
-        → ⟦ AddEquiv.symm (arrow_congr_add_equiv {σ₁₁' = σ₁₁'} {σ₂₂' = σ₂₂'} σ₂₁' σ₁₂' e₁ e₂) ⟧ f
-          ≡ ((symm e₂).to_linear_map ∘ₛₗ⟨ σ₂₁' ⟩ f) ∘ₛₗ e₁.to_linear_map
-    unfolding AddEquiv.symm DFunLike.coe arrow_congr_add_equiv
-    arrow_congr_add_equiv_symm_apply e₁ e₂ f = search
-
-    pub arrow_congr_add_equiv_apply :
-        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') (f : M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁')
-        → ⟦ arrow_congr_add_equiv {σ₁₁' = σ₁₁'} {σ₂₂' = σ₂₂'} σ₂₁' σ₁₂' e₁ e₂ ⟧ f
-          ≡ (e₂.to_linear_map ∘ₛₗ⟨ σ₁₂' ⟩ f) ∘ₛₗ (symm e₁).to_linear_map
-    unfolding DFunLike.coe arrow_congr_add_equiv
-    arrow_congr_add_equiv_apply e₁ e₂ f = search
-
-  mod _ {ℓ κ μ ν} {R₁ : Type ℓ} ⦃cR₁ : Coded R₁⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M₁ : Type μ}
-      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modR₁M₁ : Module R₁ M₁⦄
-      ⦃modR₂M₂ : Module R₂ M₂⦄ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁}
-      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-      (e : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) where
-    -- If `M` and `M₂` are linearly isomorphic then the endomorphism rings of `M` and `M₂`
-    -- are isomorphic.
-    --
-    -- See `LinearEquiv.conj` for the linear version of this isomorphism.
-    unfoldable pub conj_ring_equiv : Module.End R₁ M₁ ≃+* Module.End R₂ M₂
-    conj_ring_equiv =
-        let x : (M₁ →ₗ⟨ R₁ ⟩ M₁) ≃+ (M₂ →ₗ⟨ R₂ ⟩ M₂) = arrow_congr_add_equiv σ₂₁ σ₁₂ e e in
-        record {
-          to_equiv = x.to_equiv;
-          map_mul'' =
-              unfold DFunLike.coe arrow_congr_add_equiv in
-              λ _ _. in_eq (LinearMap.ext λ _. simp symm_apply_apply);
-          map_add'' = λ x y. in_eq (AddEquiv.map-add' (arrow_congr_add_equiv σ₂₁ σ₁₂ e e) x y);
-        }
-
-    pub conj_ring_equiv_symm_apply_apply : (f : M₂ →ₗ⟨ R₂ ⟩ M₂) (x : M₁)
-        → ⟦ ⟦ RingEquiv.symm conj_ring_equiv ⟧ f ⟧ x ≡ ⟦ symm e ⟧ (⟦ f ⟧ (⟦ e ⟧ x))
-    unfolding AddEquiv.symm DFunLike.coe arrow_congr_add_equiv conj_ring_equiv MulEquiv.symm
-        RingEquiv.symm
-    conj_ring_equiv_symm_apply_apply f x = refl
-
-    pub conj_ring_equiv_apply_apply :
-        (f : M₁ →ₗ⟨ R₁ ⟩ M₁) (x : M₂) → ⟦ ⟦ conj_ring_equiv ⟧ f ⟧ x ≡ ⟦ e ⟧ (⟦ f ⟧ (⟦ symm e ⟧ x))
-    unfolding DFunLike.coe arrow_congr_add_equiv conj_ring_equiv
-    conj_ring_equiv_apply_apply f x = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {S : Type ℓ₁} ⦃cS : Coded S⦄ {R₁ : Type ℓ₂} ⦃cR₁ : Coded R₁⦄
-      {R₁' : Type ℓ₃} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type ℓ₄} ⦃cR₂' : Coded R₂'⦄ {M₁ : Type ℓ₅}
-      ⦃cM₁ : Coded M₁⦄ {M₁' : Type ℓ₆} ⦃cM₁' : Coded M₁'⦄ {M₂' : Type ℓ₇} ⦃cM₂' : Coded M₂'⦄
-      ⦃sR₁ : Semiring R₁⦄ ⦃sR₁' : Semiring R₁'⦄ ⦃sR₂' : Semiring R₂'⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-      ⦃mM₁' : AddCommMonoid M₁'⦄ ⦃mM₂' : AddCommMonoid M₂'⦄ ⦃modR₁M₁ : Module R₁ M₁⦄
-      ⦃modR₁'M₁' : Module R₁' M₁'⦄ ⦃modR₂'M₂' : Module R₂' M₂'⦄ ⦃sS : Semiring S⦄
-      ⦃modSM₁ : Module S M₁⦄ ⦃scR₁ : SMulCommClass R₁ S M₁⦄ where
-    -- A linear isomorphism between the domains and codomains of two spaces of linear maps gives a
-    -- linear isomorphism with respect to an action on the domains.
-    unfoldable pub dom_mul_act_congr_right :
-        {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'} {σ₁₁' : R₁ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄
-        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂' σ₂'₁' σ₁₁'⦄ (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-        → ◌≃ₗ⟨◌⟩◌ (M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁') (S ᵈᵐᵃ) ⦃sR = DomMulAct.semiring⦄ (M₁ →ₛₗ⟨ σ₁₂' ⟩ M₂')
-    dom_mul_act_congr_right {σ₁₁'} {σ₁₂'} ⦃rhctσ₁₁'⦄ ⦃rhctσ₁₂'⦄ e₂ =
-        let x = arrow_congr_add_equiv σ₁₁' σ₁₂' (Root.LinearEquiv.refl R₁ M₁) e₂ in
-        record {
-          to_linear_map = record {
-            to_add_hom = record { to_fun = x.to_equiv.0; map_add'' = x.map_add'' };
-            map_smul'' =
-                unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe in
-                in_all₂ λ b f. in_eq (LinearMap.ext λ m. grind only arrow_congr_add_equiv_apply);
-          };
-          inv_fun = Equiv.inv_fun x.to_equiv;
-          left_inv' = equiv_left x.to_equiv;
-          right_inv' = equiv_right x.to_equiv;
-        }
-
-    pub dom_mul_act_congr_right_apply :
-        {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'} {σ₁₁' : R₁ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄
-        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂' σ₂'₁' σ₁₁'⦄ (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-        (a : M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁')
-        → ⟦ dom_mul_act_congr_right ⦃rhctσ₁₂' = rhctσ₁₂'⦄ e₂ ⟧ a
-          ≡ (arrow_congr_add_equiv σ₁₁' σ₁₂' (Root.LinearEquiv.refl R₁ M₁) e₂).to_equiv.0 a
-    unfolding DFunLike.coe dom_mul_act_congr_right
-    dom_mul_act_congr_right_apply e₂ a = refl
-
-    pub dom_mul_act_congr_right_symm_apply :
-        {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'} {σ₁₁' : R₁ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄
-        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂' σ₂'₁' σ₁₁'⦄ (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-        (a : M₁ →ₛₗ⟨ σ₁₂' ⟩ M₂')
-        → ⟦ symm ⦃sR = _⦄ ⦃sS = _⦄ (dom_mul_act_congr_right ⦃rhctσ₁₂' = rhctσ₁₂'⦄ e₂) ⟧ a
-          ≡ Equiv.inv_fun
-              (arrow_congr_add_equiv σ₁₁' σ₁₂' (Root.LinearEquiv.refl R₁ M₁) e₂).to_equiv
-              a
-    unfolding DFunLike.coe dom_mul_act_congr_right
-    dom_mul_act_congr_right_symm_apply e₂ a = refl
-
-  -- Multiplying by a unit `a` of the ring `R` is a linear equivalence.
-  unfoldable pub smul_of_unit {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      → R ˣ
-      → M ≃ₗ⟨ R ⟩ M
-  smul_of_unit {R} {M} a = DistribMulAction.to_linear_equiv R M a
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄
-      {R₁' : Type ℓ₃} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type ℓ₄} ⦃cR₂' : Coded R₂'⦄ {M₁ : Type ℓ₅}
-      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {M₁' : Type ℓ₇} ⦃cM₁' : Coded M₁'⦄
-      {M₂' : Type ℓ₈} ⦃cM₂' : Coded M₂'⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃sR₁' : CommSemiring R₁'⦄ ⦃sR₂' : CommSemiring R₂'⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₁' : AddCommMonoid M₁'⦄ ⦃mM₂' : AddCommMonoid M₂'⦄
-      ⦃modR₁M₁ : Module R₁ M₁⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ ⦃modR₁'M₁' : Module R₁' M₁'⦄
-      ⦃modR₂'M₂' : Module R₂' M₂'⦄ where
-    -- The modules for `LinearEquiv.arrow_congr` and its lemmas below are related via the
-    -- semilinearities
-    -- ```
-    -- M₁  ←⎯⎯⎯σ₁₂⎯⎯⎯→ M₂  ←⎯⎯⎯σ₂₃⎯⎯⎯→ M₃
-    -- ⏐               ⏐               ⏐
-    -- σ₁₁'            σ₂₂'            σ₃₃'
-    -- ↓               ↓               ↓
-    -- M₁' ←⎯⎯σ₁'₂'⎯⎯→ M₂' ←⎯⎯σ₂'₃'⎯⎯→ M₃
-    -- ⏐               ⏐
-    -- σ₁'₁''          σ₂'₂''
-    -- ↓               ↓
-    -- M₁''←⎯σ₁''₂''⎯→ M₂''
-    -- ```
-    -- where the horizontal direction corresponds to the `≃ₛₗ`s, and is needed for
-    -- `LinearEquiv.arrow_congr_trans`, while the vertical direction corresponds to the `→ₛₗ`s, and
-    -- is needed `LinearEquiv.arrow_congr-comp`.
-    --
-    -- `Rᵢ` is not necessarily commutative, but `Rᵢ'` and `Rᵢ''` are.
-
-    -- A linear isomorphism between the domains and codomains of two spaces of linear maps gives a
-    -- linear isomorphism between the two function spaces.
-    --
-    -- See `arrow_congr_add_equiv` for the additive version of this isomorphism that works
-    -- over a not necessarily commutative semiring.
-    unfoldable pub arrow_congr :
-        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} (σ₂₁' : R₂ →+* R₁') (σ₁₂' : R₁ →+* R₂')
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-        → (M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁') ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ (M₂ →ₛₗ⟨ σ₂₂' ⟩ M₂')
-    arrow_congr {σ₁'₂'} {σ₂'₁'} {σ₁₁'} {σ₂₂'} σ₂₁' σ₁₂' ⦃rhipσ₂'₁'σ₁'₂'⦄ e₁ e₂ = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = (arrow_congr_add_equiv σ₂₁' σ₁₂' e₁ e₂).to_equiv.0;
-          map_add'' = (arrow_congr_add_equiv σ₂₁' σ₁₂' e₁ e₂).map_add'';
-        };
-        map_smul'' =
-            unfold DFunLike.coe arrow_congr_add_equiv in
-            enc
-              {P = (c : R₁') (f : M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁')
-                → (arrow_congr_add_equiv σ₂₁' σ₁₂' e₁ e₂).to_equiv.0 (c • f)
-                  ≐ ⟦ σ₁'₂' ⟧ c
-                    • (arrow_congr_add_equiv {σ₂₂' = σ₂₂'} σ₂₁' σ₁₂' e₁ e₂).to_equiv.0 f}
-              λ _ _. in_eq (
-                LinearMap.ext λ _. simp (
-                  map-smulₛₗ
-                    ⦃i = (SemilinearEquivClass.semilinear_map_class {M = M₁'} {M₂ = M₂'}
-                      (M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-                      ⦃rhipσ'σ = rhipσ₂'₁'σ₁'₂'⦄).to_mul_action_semi_hom_class⦄));
-      };
-      inv_fun = Equiv.inv_fun (arrow_congr_add_equiv σ₂₁' σ₁₂' e₁ e₂).to_equiv;
-      left_inv' = equiv_left (arrow_congr_add_equiv σ₂₁' σ₁₂' e₁ e₂).to_equiv;
-      right_inv' = equiv_right (arrow_congr_add_equiv σ₂₁' σ₁₂' e₁ e₂).to_equiv;
-    }
-
-    mod _ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') where
-      pub arrow_congr_apply : (f : M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁') (x : M₂)
-          → ⟦ ⟦ arrow_congr {σ₁₁' = σ₁₁'} {σ₂₂' = σ₂₂'} σ₂₁' σ₁₂' e₁ e₂ ⟧ f ⟧ x
-            ≡ ⟦ e₂ ⟧ (⟦ f ⟧ (⟦ symm e₁ ⟧ x))
-      unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv
-      arrow_congr_apply f x = refl
-
-      pub arrow_congr_symm_apply : (f : M₂ →ₛₗ⟨ σ₂₂' ⟩ M₂') (x : M₁)
-          → ⟦ ⟦ symm (arrow_congr {σ₁₁' = σ₁₁'} {σ₂₂' = σ₂₂'} σ₂₁' σ₁₂' e₁ e₂) ⟧ f ⟧ x
-            ≡ ⟦ symm e₂ ⟧ (⟦ f ⟧ (⟦ e₁ ⟧ x))
-      unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv
-      arrow_congr_symm_apply f x = refl
-
-  mod _ {ℓ₁ ℓ₂} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄ where
-    pub arrow_congr-comp {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {R₁' : Type ℓ₃} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type ℓ₄} ⦃cR₂' : Coded R₂'⦄ {R₁'' : Type ℓ₅}
-        ⦃cR₁'' : Coded R₁''⦄ {R₂'' : Type ℓ₆} ⦃cR₂'' : Coded R₂''⦄ {M₁ : Type ℓ₇} ⦃cM₁ : Coded M₁⦄
-        {M₂ : Type ℓ₈} ⦃cM₂ : Coded M₂⦄ {M₁' : Type ℓ₉} ⦃cM₁' : Coded M₁'⦄ {M₂' : Type ℓ₁₀}
-        ⦃cM₂' : Coded M₂'⦄ {M₁'' : Type ℓ₁₁} ⦃cM₁'' : Coded M₁''⦄ {M₂'' : Type ℓ₁₂}
-        ⦃cM₂'' : Coded M₂''⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄ ⦃sR₁' : CommSemiring R₁'⦄
-        ⦃sR₂' : CommSemiring R₂'⦄ ⦃sR₁'' : CommSemiring R₁''⦄ ⦃sR₂'' : CommSemiring R₂''⦄
-        ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₁' : AddCommMonoid M₁'⦄
-        ⦃mM₂' : AddCommMonoid M₂'⦄ ⦃mM₁'' : AddCommMonoid M₁''⦄ ⦃mM₂'' : AddCommMonoid M₂''⦄
-        ⦃modR₁M₁ : Module R₁ M₁⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ ⦃modR₁'M₁' : Module R₁' M₁'⦄
-        ⦃modR₂'M₂' : Module R₂' M₂'⦄ ⦃modR₁''M₁'' : Module R₁'' M₁''⦄
-        ⦃modR₂''M₂'' : Module R₂'' M₂''⦄ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁'₂' : R₁' →+* R₂'}
-        {σ₂'₁' : R₂' →+* R₁'} {σ₁''₂'' : R₁'' →+* R₂''} {σ₂''₁'' : R₂'' →+* R₁''}
-        {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'} {σ₁'₁'' : R₁' →+* R₁''} {σ₂'₂'' : R₂' →+* R₂''}
-        {σ₁₁'' : R₁ →+* R₁''} {σ₂₂'' : R₂ →+* R₂''} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'}
-        {σ₂'₁'' : R₂' →+* R₁''} {σ₁'₂'' : R₁' →+* R₂''} {σ₂₁'' : R₂ →+* R₁''} {σ₁₂'' : R₁ →+* R₂''}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhipσ₁''₂''σ₂''₁'' : RingHomInvPair σ₁''₂'' σ₂''₁''⦄
-        ⦃rhipσ₂''₁''σ₁''₂'' : RingHomInvPair σ₂''₁'' σ₁''₂''⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₁'' σ₁₁''⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₂'' σ₂₂''⦄
-        ⦃rhctσ₁₁'' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂'' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        ⦃rhctσ₁₁''' : RingHomCompTriple σ₁₁'' σ₁''₂'' σ₁₂''⦄
-        ⦃rhctσ₂₁' : RingHomCompTriple σ₂₁ σ₁₂'' σ₂₂''⦄
-        ⦃rhctσ₂₂''' : RingHomCompTriple σ₂₂'' σ₂''₁'' σ₂₁''⦄
-        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂ σ₂₁'' σ₁₁''⦄
-        ⦃rhctσ₁'₁'' : RingHomCompTriple σ₁'₁'' σ₁''₂'' σ₁'₂''⦄
-        ⦃rhctσ₂'₁' : RingHomCompTriple σ₂'₁' σ₁'₂'' σ₂'₂''⦄
-        ⦃rhctσ₂'₂'' : RingHomCompTriple σ₂'₂'' σ₂''₁'' σ₂'₁''⦄
-        ⦃rhctσ₁'₂' : RingHomCompTriple σ₁'₂' σ₂'₁'' σ₁'₁''⦄ (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-        (e₂ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') (e₃ : M₁'' ≃ₛₗ⟨ σ₁''₂'' ， σ₂''₁'' ⟩ M₂'')
-        (f : M₁ →ₛₗ⟨ σ₁₁' ⟩ M₁') (g : M₁' →ₛₗ⟨ σ₁'₁'' ⟩ M₁'')
-        → ⟦ arrow_congr {σ₁₁' = σ₁₁''} {σ₂₂' = σ₂₂''} σ₂₁'' σ₁₂'' e₁ e₃ ⟧ (g ∘ₛₗ⟨ σ₁₁'' ⟩ f)
-          ≡ ⟦ arrow_congr {σ₁₁' = σ₁'₁''} {σ₂₂' = σ₂'₂''} σ₂'₁'' σ₁'₂'' e₂ e₃ ⟧ g
-            ∘ₛₗ ⟦ arrow_congr {σ₁₁' = σ₁₁'} {σ₂₂' = σ₂₂'} σ₂₁' σ₁₂' e₁ e₂ ⟧ f
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv
-    arrow_congr-comp e₁ e₂ e₃ f g = LinearMap.ext λ x. simp (symm_apply_apply e₂) refl
-
-    pub arrow_congr_trans {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-        {R₃ : Type ℓ₃} ⦃cR₃ : Coded R₃⦄ {R₁' : Type ℓ₄} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type ℓ₅}
-        ⦃cR₂' : Coded R₂'⦄ {R₃' : Type ℓ₆} ⦃cR₃' : Coded R₃'⦄ {M₁ : Type ℓ₇} ⦃cM₁ : Coded M₁⦄
-        {M₂ : Type ℓ₈} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₉} ⦃cM₃ : Coded M₃⦄ {M₁' : Type ℓ₁₀}
-        ⦃cM₁' : Coded M₁'⦄ {M₂' : Type ℓ₁₁} ⦃cM₂' : Coded M₂'⦄ {M₃' : Type ℓ₁₂} ⦃cM₃' : Coded M₃'⦄
-        ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄ ⦃sR₃ : Semiring R₃⦄ ⦃sR₁' : CommSemiring R₁'⦄
-        ⦃sR₂' : CommSemiring R₂'⦄ ⦃sR₃' : CommSemiring R₃'⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ ⦃mM₁' : AddCommMonoid M₁'⦄
-        ⦃mM₂' : AddCommMonoid M₂'⦄ ⦃mM₃' : AddCommMonoid M₃'⦄ ⦃modR₁M₁ : Module R₁ M₁⦄
-        ⦃modR₂M₂ : Module R₂ M₂⦄ ⦃modR₃M₃ : Module R₃ M₃⦄ ⦃modR₁'M₁' : Module R₁' M₁'⦄
-        ⦃modR₂'M₂' : Module R₂' M₂'⦄ ⦃modR₃'M₃' : Module R₃' M₃'⦄ {σ₁₂ : R₁ →+* R₂}
-        {σ₂₁ : R₂ →+* R₁} {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂} {σ₁₃ : R₁ →+* R₃} {σ₃₁ : R₃ →+* R₁}
-        {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'} {σ₂'₃' : R₂' →+* R₃'} {σ₃'₂' : R₃' →+* R₂'}
-        {σ₁'₃' : R₁' →+* R₃'} {σ₃'₁' : R₃' →+* R₁'} {σ₁₁' : R₁ →+* R₁'} {σ₂₂' : R₂ →+* R₂'}
-        {σ₃₃' : R₃ →+* R₃'} {σ₂₁' : R₂ →+* R₁'} {σ₁₂' : R₁ →+* R₂'} {σ₃₂' : R₃ →+* R₂'}
-        {σ₂₃' : R₂ →+* R₃'} {σ₃₁' : R₃ →+* R₁'} {σ₁₃' : R₁ →+* R₃'}
-        ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-        ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-        ⦃rhipσ₂₃σ₃₂ : RingHomInvPair σ₂₃ σ₃₂⦄ ⦃rhipσ₃₂σ₂₃ : RingHomInvPair σ₃₂ σ₂₃⦄
-        ⦃rhipσ₂'₃'σ₃'₂' : RingHomInvPair σ₂'₃' σ₃'₂'⦄ ⦃rhipσ₃'₂'σ₂'₃' : RingHomInvPair σ₃'₂' σ₂'₃'⦄
-        ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄ ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄
-        ⦃rhipσ₁'₃'σ₃'₁' : RingHomInvPair σ₁'₃' σ₃'₁'⦄ ⦃rhipσ₃'₁'σ₁'₃' : RingHomInvPair σ₃'₁' σ₁'₃'⦄
-        ⦃rhctσ₁₁' : RingHomCompTriple σ₁₁' σ₁'₂' σ₁₂'⦄ ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₂' σ₂₂'⦄
-        ⦃rhctσ₂₂' : RingHomCompTriple σ₂₂' σ₂'₁' σ₂₁'⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₁' σ₁₁'⦄
-        ⦃rhctσ₁₁'' : RingHomCompTriple σ₁₁' σ₁'₃' σ₁₃'⦄ ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₃' σ₃₃'⦄
-        ⦃rhctσ₃₃' : RingHomCompTriple σ₃₃' σ₃'₁' σ₃₁'⦄ ⦃rhctσ₁₃ : RingHomCompTriple σ₁₃ σ₃₁' σ₁₁'⦄
-        ⦃rhctσ₂₂'' : RingHomCompTriple σ₂₂' σ₂'₃' σ₂₃'⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₃' σ₃₃'⦄
-        ⦃rhctσ₃₃'' : RingHomCompTriple σ₃₃' σ₃'₂' σ₃₂'⦄ ⦃rhctσ₂₃ : RingHomCompTriple σ₂₃ σ₃₂' σ₂₂'⦄
-        ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄ ⦃rhctσ₃₂' : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
-        ⦃rhctσ₁'₂' : RingHomCompTriple σ₁'₂' σ₂'₃' σ₁'₃'⦄
-        ⦃rhctσ₃'₂' : RingHomCompTriple σ₃'₂' σ₂'₁' σ₃'₁'⦄ (e₁ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-        (e₁' : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') (e₂ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃)
-        (e₂' : M₂' ≃ₛₗ⟨ σ₂'₃' ， σ₃'₂' ⟩ M₃')
-        → trans {σ₁₃ = σ₁'₃'} {σ₃₁ = σ₃'₁'}
-            (arrow_congr {σ₁₁' = σ₁₁'} σ₂₁' σ₁₂' e₁ e₁')
-            (arrow_congr {σ₁₁' = σ₂₂'} {σ₂₂' = σ₃₃'} σ₃₂' σ₂₃' e₂ e₂')
-          ≡ arrow_congr σ₃₁' σ₁₃' (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e₁ e₂) (trans e₁' e₂')
-    unfolding DFunLike.coe Equiv.trans arrow_congr arrow_congr_add_equiv trans
-    arrow_congr_trans e₁ e₁' e₂ e₂' = refl
-
-  -- If `M` and `M₂` are linearly isomorphic then the two spaces of linear maps from `M` and `M₂` to
-  -- themselves are linearly isomorphic.
-  --
-  -- See `conj_ring_equiv` for the isomorphism between endomorphism rings,
-  -- which works over a not necessarily commutative semiring.
-  unfoldable pub conj {ℓ κ μ ν} :
-      {R₁' : Type ℓ} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type κ} ⦃cR₂' : Coded R₂'⦄ {M₁' : Type μ}
-      ⦃cM₁' : Coded M₁'⦄ {M₂' : Type ν} ⦃cM₂' : Coded M₂'⦄ ⦃sR₁' : CommSemiring R₁'⦄
-      ⦃sR₂' : CommSemiring R₂'⦄ ⦃mM₁' : AddCommMonoid M₁'⦄ ⦃mM₂' : AddCommMonoid M₂'⦄
-      ⦃modR₁'M₁' : Module R₁' M₁'⦄ ⦃modR₂'M₂' : Module R₂' M₂'⦄ {σ₁'₂' : R₁' →+* R₂'}
-      {σ₂'₁' : R₂' →+* R₁'} ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄
-      ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄ (e : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-      → Module.End R₁' M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ Module.End R₂' M₂'
-  conj {σ₁'₂'} {σ₂'₁'} e = arrow_congr σ₂'₁' σ₁'₂' e e
-
-  mod _ {ℓ κ μ ν} {R₁' : Type ℓ} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type κ} ⦃cR₂' : Coded R₂'⦄ {M₁' : Type μ}
-      ⦃cM₁' : Coded M₁'⦄ {M₂' : Type ν} ⦃cM₂' : Coded M₂'⦄ ⦃sR₁' : CommSemiring R₁'⦄
-      ⦃sR₂' : CommSemiring R₂'⦄ ⦃mM₁' : AddCommMonoid M₁'⦄ ⦃mM₂' : AddCommMonoid M₂'⦄
-      ⦃modR₁'M₁' : Module R₁' M₁'⦄ ⦃modR₂'M₂' : Module R₂' M₂'⦄ {σ₁'₂' : R₁' →+* R₂'}
-      {σ₂'₁' : R₂' →+* R₁'} ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄
-      ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄ (e : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂') where
-    pub conj_apply : (f : Module.End R₁' M₁')
-        → ⟦ conj e ⟧ f ≡ (e.to_linear_map ∘ₛₗ⟨ σ₁'₂' ⟩ f) ∘ₛₗ (symm e).to_linear_map
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv conj
-    conj_apply f = refl
-
-    pub conj_apply_apply :
-        (f : Module.End R₁' M₁') (x : M₂') → ⟦ ⟦ conj e ⟧ f ⟧ x ≡ ⟦ e ⟧ (⟦ f ⟧ (⟦ symm e ⟧ x))
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv conj
-    conj_apply_apply f x = refl
-
-    pub symm_conj_apply : (f : Module.End R₂' M₂')
-        → ⟦ conj (symm e) ⟧ f ≡ ((symm e).to_linear_map ∘ₛₗ⟨ σ₂'₁' ⟩ f) ∘ₛₗ e.to_linear_map
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv conj
-    symm_conj_apply f = refl
-
-    pub conj-comp : (f g : Module.End R₁' M₁') → ⟦ conj e ⟧ (g ∘ₗ f) ≡ ⟦ conj e ⟧ g ∘ₗ ⟦ conj e ⟧ f
-    unfolding conj
-    conj-comp f g = search arrow_congr-comp
-
-    pub conj-conj_symm : (f : Module.End R₂' M₂') → ⟦ conj e ⟧ (⟦ conj (symm e) ⟧ f) ≡ f
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv conj
-    conj-conj_symm f = LinearMap.ext λ x. rw (apply_symm_apply e x, apply_symm_apply e (⟦ f ⟧ x))
-
-    pub conj_symm_conj : (f : Module.End R₁' M₁') → ⟦ conj (symm e) ⟧ (⟦ conj e ⟧ f) ≡ f
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv conj
-    conj_symm_conj f = LinearMap.ext λ x. simp (symm_apply_apply e) refl
-
-    pub conj-id : ⟦ conj e ⟧ LinearMap.id ≡ LinearMap.id
-    unfolding DFunLike.coe arrow_congr arrow_congr_add_equiv conj
-    conj-id = LinearMap.ext λ x. apply_symm_apply e x
-
-  pub conj_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {R₁' : Type ℓ₁} ⦃cR₁' : Coded R₁'⦄ {R₂' : Type ℓ₂} ⦃cR₂' : Coded R₂'⦄ {R₃' : Type ℓ₃}
-      ⦃cR₃' : Coded R₃'⦄ {M₁' : Type ℓ₄} ⦃cM₁' : Coded M₁'⦄ {M₂' : Type ℓ₅} ⦃cM₂' : Coded M₂'⦄
-      {M₃' : Type ℓ₆} ⦃cM₃' : Coded M₃'⦄ ⦃sR₁' : CommSemiring R₁'⦄ ⦃sR₂' : CommSemiring R₂'⦄
-      ⦃sR₃' : CommSemiring R₃'⦄ ⦃mM₁' : AddCommMonoid M₁'⦄ ⦃mM₂' : AddCommMonoid M₂'⦄
-      ⦃mM₃' : AddCommMonoid M₃'⦄ ⦃modR₁'M₁' : Module R₁' M₁'⦄ ⦃modR₂'M₂' : Module R₂' M₂'⦄
-      ⦃modR₃'M₃' : Module R₃' M₃'⦄ {σ₁'₂' : R₁' →+* R₂'} {σ₂'₁' : R₂' →+* R₁'} {σ₂'₃' : R₂' →+* R₃'}
-      {σ₃'₂' : R₃' →+* R₂'} {σ₁'₃' : R₁' →+* R₃'} {σ₃'₁' : R₃' →+* R₁'}
-      ⦃rhipσ₁'₂'σ₂'₁' : RingHomInvPair σ₁'₂' σ₂'₁'⦄ ⦃rhipσ₂'₁'σ₁'₂' : RingHomInvPair σ₂'₁' σ₁'₂'⦄
-      ⦃rhipσ₂'₃'σ₃'₂' : RingHomInvPair σ₂'₃' σ₃'₂'⦄ ⦃rhipσ₃'₂'σ₂'₃' : RingHomInvPair σ₃'₂' σ₂'₃'⦄
-      ⦃rhipσ₁'₃'σ₃'₁' : RingHomInvPair σ₁'₃' σ₃'₁'⦄ ⦃rhipσ₃'₁'σ₁'₃' : RingHomInvPair σ₃'₁' σ₁'₃'⦄
-      ⦃rhctσ₁'₂' : RingHomCompTriple σ₁'₂' σ₂'₃' σ₁'₃'⦄
-      ⦃rhctσ₃'₂' : RingHomCompTriple σ₃'₂' σ₂'₁' σ₃'₁'⦄ (e₁ : M₁' ≃ₛₗ⟨ σ₁'₂' ， σ₂'₁' ⟩ M₂')
-      (e₂ : M₂' ≃ₛₗ⟨ σ₂'₃' ， σ₃'₂' ⟩ M₃')
-      → trans {σ₁₃ = σ₁'₃'} {σ₃₁ = σ₃'₁'} (conj e₁) (conj e₂) ≡ conj (trans e₁ e₂)
-  unfolding DFunLike.coe Equiv.trans arrow_congr arrow_congr_add_equiv conj trans
-  conj_trans e₁ e₂ = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub conj_refl :
-        ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (f : Module.End R M)
-        → ⟦ conj (Root.LinearEquiv.refl R M) ⟧ f ≡ f
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe Equiv.refl arrow_congr
-        arrow_congr_add_equiv conj
-    conj_refl f = refl
-
-    mod _ {μ ν} {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃sR : CommSemiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
-        ⦃modRM : Module R M⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ (f : M₂ ≃ₗ⟨ R ⟩ M₃) where
-      -- If `M₂` and `M₃` are linearly isomorphic then the two spaces of linear maps from `M` into
-      -- `M₂` and `M` into `M₃` are linearly isomorphic.
-      unfoldable pub congr_right : (M →ₗ⟨ R ⟩ M₂) ≃ₗ⟨ R ⟩ (M →ₗ⟨ R ⟩ M₃)
-      congr_right = arrow_congr (RingHom.id R) (RingHom.id R) (Root.LinearEquiv.refl R M) f
-
-      pub congr_right_symm_apply_apply :
-          (a : M →ₗ⟨ R ⟩ M₃) (x : M) → ⟦ ⟦ symm congr_right ⟧ a ⟧ x ≡ ⟦ symm f ⟧ (⟦ a ⟧ x)
-      unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe arrow_congr
-          arrow_congr_add_equiv congr_right
-      congr_right_symm_apply_apply a x = refl
-
-      pub congr_right_apply_apply :
-          (a : M →ₗ⟨ R ⟩ M₂) (x : M) → ⟦ ⟦ congr_right ⟧ a ⟧ x ≡ ⟦ f ⟧ (⟦ a ⟧ x)
-      unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe Equiv.refl
-          arrow_congr arrow_congr_add_equiv congr_right
-      congr_right_apply_apply a x = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (M : Type ℓ₁) ⦃cM : Coded M⦄ {M₂ : Type ℓ₂} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₃}
-      ⦃cM₃ : Coded M₃⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
-      {R : Type ℓ₄} ⦃cR : Coded R⦄ (S : Type ℓ₅) ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ ⦃modRM : Module R M⦄ ⦃modSM : Module S M⦄
-      ⦃scR : SMulCommClass R S M⦄ (e : M₂ ≃ₗ⟨ R ⟩ M₃) where
-    -- An `R`-linear isomorphism between two `R`-modules `M₂` and `M₃` induces an `S`-linear
-    -- isomorphism between `M₂ →ₗ⟨ R ⟩ M` and `M₃ →ₗ⟨ R ⟩ M`, if `M` is both an `R`-module and an
-    -- `S`-module and their actions commute.
-    unfoldable pub congr_left : (M₂ →ₗ⟨ R ⟩ M) ≃ₗ⟨ S ⟩ (M₃ →ₗ⟨ R ⟩ M)
-    congr_left =
-        let b = arrow_congr_add_equiv (RingHom.id R) (RingHom.id R) e (Root.LinearEquiv.refl R M) in
+    -- Reinterpret an element of a type of semilinear equivalences as a semilinear equivalence.
+    unfoldable pub semilinear_equiv {ℓ₅} :
+        {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄
+        ⦃elF : EquivLike F M M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ ⦃seF : SemilinearEquivClass F σ σ' M M₂⦄ (f : F)
+        → M ≃ₛₗ⟨ σ ， σ' ⟩ M₂
+    semilinear_equiv {F} ⦃modRM⦄ ⦃modSM₂⦄ ⦃elF⦄ {σ} {σ'} ⦃seF⦄ f =
+        let instance iseF = seF.to_add_equiv_class in
         record {
           to_linear_map = record {
             to_add_hom = record {
-              to_fun = b.to_equiv.0;
-              map_add'' = λ x y. in_eq (AddEquiv.map-add' b x y);
+              to_fun = (AddEquivClass.to_add_equiv f).to_equiv.0;
+              map_add'' = recode (AddEquiv.map-add' (AddEquivClass.to_add_equiv ⦃elF = elF⦄ f));
             };
             map_smul'' =
-                unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe
-                  arrow_congr_add_equiv in
-                in_all₂ λ _ _. in_refl;
+                unfold AddEquivClass.to_add_equiv EquivLike.to_equiv LinearMap.of_class in
+                (LinearMap.of_class {M = M} {M₃ = M₂} {σ = σ} f
+                  ⦃smF = semilinear_map_class F {σ' = σ'}⦄).map_smul'';
           };
-          inv_fun = Equiv.inv_fun b.to_equiv;
-          left_inv' = equiv_left b.to_equiv;
-          right_inv' = equiv_right b.to_equiv;
+          inv_fun = Equiv.inv_fun (AddEquivClass.to_add_equiv ⦃elF = elF⦄ f).to_equiv;
+          left_inv' = equiv_left (AddEquivClass.to_add_equiv ⦃elF = elF⦄ f).to_equiv;
+          right_inv' = equiv_right (AddEquivClass.to_add_equiv ⦃elF = elF⦄ f).to_equiv;
         }
 
-    pub congr_left_apply : (a : M₂ →ₗ⟨ R ⟩ M)
-        → ⟦ congr_left ⟧ a
-          ≡ (arrow_congr_add_equiv
-                (RingHom.id R)
-                (RingHom.id R)
-                e
-                (Root.LinearEquiv.refl R M)).to_equiv.0
-              a
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe arrow_congr_add_equiv
-        congr_left
-    congr_left_apply a = search
+pub mod LinearEquiv where
+  -- The equivalence of types underlying a linear equivalence.
+  abbrev pub to_equiv {ℓ κ μ ν} :
+      {R : Type ℓ} {S : Type κ} {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+      ⦃modM : Module R M⦄ ⦃modM₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R}
+      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂)
+      → M ≃ M₂
+  to_equiv e = (to_add_equiv e).to_equiv
 
-    pub congr_left_symm_apply : (a : M₃ →ₗ⟨ R ⟩ M)
-        → ⟦ symm congr_left ⟧ a
-          ≡ Equiv.inv_fun
-              (arrow_congr_add_equiv
-                (RingHom.id R)
-                (RingHom.id R)
-                e
-                (Root.LinearEquiv.refl R M)).to_equiv
-              a
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe arrow_congr_add_equiv
-        congr_left
-    congr_left_symm_apply a = search
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄ ⦃modM₂ : Module S M₂⦄
+      {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ where
+    pub to_equiv-Injective : Injective (to_equiv {M = M} {M₂ = M₂} ⦃rhipσ'σ = rhipσ'σ⦄)
+    unfolding DFunLike.coe
+    to_equiv-Injective = Injective.fold λ a b h.
+        let p : a.to_linear_map ≡ b.to_linear_map = LinearMap.ext λ x. ap (λ e. ⟦ e ⟧ x) h in
+        let f : a.to_fun ≡ b.to_fun = ap (λ l. l.to_fun) p in
+        let rb : El (RightInverseᵖ b.inv_fun b.to_fun) = enc b.right_inv' in
+        let la : El (LeftInverseᵖ a.inv_fun a.to_fun) = enc a.left_inv' in
+        let q : a.inv_fun ≡ b.inv_fun = fun_ext λ y.
+          ap a.inv_fun (sym (out_eq (rb ⬝ y)))
+          ∙ ap a.inv_fun (sym (fun_ext⁻ f (b.inv_fun y)))
+          ∙ out_eq (la ⬝ b.inv_fun y) in
+        subst
+          (λ (w : (M →ₛₗ⟨ σ ⟩ M₂) × (M₂ → M)).
+            (l : LeftInverse w.1 w.0.to_fun) (r : RightInverse w.1 w.0.to_fun)
+            → record { to_linear_map = w.0; inv_fun = w.1; left_inv' = l; right_inv' = r } ≡ b)
+          (sym (ap₂ (λ x y. (x, y)) p q)) (λ l r. mathlib.Prelude.Base.refl) a.left_inv'
+          a.right_inv'
 
-  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃fK : Field K⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄ (a : K) (ha : a ≢ 𝟘) where
-    -- Multiplying by a nonzero element `a` of the field `K` is a linear equivalence.
-    unfoldable pub smul_of_ne_zero : M ≃ₗ⟨ K ⟩ M
-    smul_of_ne_zero = smul_of_unit (Units.mk0 a ha)
+    pub to_equiv_inj : {e₁ e₂ : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} → to_equiv e₁ ≡ to_equiv e₂ ↔ e₁ ≡ e₂
+    to_equiv_inj = Injective.eq_iff to_equiv-Injective
 
-    pub smul_of_ne_zero_apply : (b : M) → ⟦ smul_of_ne_zero ⟧ b ≡ a • b
-    unfolding DFunLike.coe DistribMulAction.to_linear_equiv DistribMulAction.to_add_equiv
-        DistribSMul.to_add_monoid_hom smul_of_ne_zero smul_of_unit Units.mk0
-    smul_of_ne_zero_apply b = refl
+    pub to_linear_map-Injective : Injective λ (a : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂). a.to_linear_map
+    unfolding DFunLike.coe
+    to_linear_map-Injective =
+        Injective.fold
+          λ a b H. Injective.unfold to_equiv-Injective a b (Equiv.ext (LinearMap.congr_fun H))
 
-    pub smul_of_ne_zero_symm_apply : (b : M) → ⟦ symm smul_of_ne_zero ⟧ b ≡ (Units.mk0 a ha) ⁻¹ • b
-    unfolding DFunLike.coe DistribMulAction.to_linear_equiv DistribMulAction.to_add_equiv
-        smul_of_ne_zero smul_of_unit MulAction.to_perm MulAction.to_perm_hom
-    smul_of_ne_zero_symm_apply b = refl
+    pub to_linear_map_inj :
+        {e₁ e₂ : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} → e₁.to_linear_map ≡ e₂.to_linear_map ↔ e₁ ≡ e₂
+    to_linear_map_inj = Injective.eq_iff to_linear_map-Injective
+
+  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} where
+    mod _ {μ ν} {M : Type μ} {M₂ : Type ν} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄ ⦃modM₂ : Module S M₂⦄
+        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ where
+      pub equiv_like-coe_injective' :
+          (x x' : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) → x.to_fun ≡ x'.to_fun → x.inv_fun ≡ x'.inv_fun → x ≐ x'
+      equiv_like-coe_injective' = λ x x' h k.
+          subst_law
+            {p = λ x''.
+              ∀₄ᵖ
+                λ (g1 : El (∀₂ᵖ λ (x y : M). x'' (x + y) ≡ᵖ x'' x + x'' y))
+                    (g2 : El (∀₂ᵖ λ (m : R) (x : M). x'' (m • x) ≡ᵖ ⟦ σ ⟧ m • x'' x))
+                    (g3 : LeftInverse x'.inv_fun x'') (g4 : RightInverse x'.inv_fun x'').
+                  mk ⦃rhipσ'σ = rhipσ'σ⦄
+                    (record {
+                      to_add_hom = record { to_fun = x.to_fun; map_add'' = x.map_add'' };
+                      map_smul'' = x.map_smul'';
+                    })
+                    x.inv_fun x.left_inv' x.right_inv'
+                  ≡ᵖ record {
+                    to_linear_map = record {
+                      to_add_hom = record { to_fun = x''; map_add'' = λ x. out_all (g1 ⬝ x) };
+                      map_smul'' = g2;
+                    };
+                    inv_fun = x'.inv_fun;
+                    left_inv' = g3;
+                    right_inv' = g4;
+                  }}
+            (in_eq h)
+            (subst_law
+              {p = λ x''.
+                ∀₄ᵖ
+                  λ (g1 : El (∀₂ᵖ λ (x₃ y : M). x.to_fun (x₃ + y) ≡ᵖ x.to_fun x₃ + x.to_fun y))
+                      (g2 : El (∀₂ᵖ λ (m : R) (x₃ : M). x.to_fun (m • x₃) ≡ᵖ ⟦ σ ⟧ m • x.to_fun x₃))
+                      (g3 : LeftInverse x'' x.to_fun) (g4 : RightInverse x'' x.to_fun).
+                    mk ⦃rhipσ'σ = rhipσ'σ⦄
+                      (record {
+                        to_add_hom = record { to_fun = x.to_fun; map_add'' = x.map_add'' };
+                        map_smul'' = x.map_smul'';
+                      })
+                      x.inv_fun x.left_inv' x.right_inv'
+                    ≡ᵖ record {
+                      to_linear_map = record {
+                        to_add_hom = record {
+                          to_fun = x.to_fun;
+                          map_add'' = λ x. out_all (g1 ⬝ x);
+                        };
+                        map_smul'' = g2;
+                      };
+                      inv_fun = x'';
+                      left_inv' = g3;
+                      right_inv' = g4;
+                    }}
+              (in_eq k) (in_all₄ λ _ _ _ _. in_refl))
+          ⬝ in_all (λ x. in_all (x'.map_add'' x))
+          ⬝ x'.map_smul''
+          ⬝ x'.left_inv'
+          ⬝ x'.right_inv'
+
+      instance abbrev pub equiv_like : EquivLike (M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) M M₂
+      equiv_like = record {
+        coe' = λ e. e.to_fun;
+        inv = λ a. a.inv_fun;
+        left_inv' = unfold law in λ e. e.left_inv';
+        right_inv' = unfold law in λ e. e.right_inv';
+        coe_injective'' = equiv_like-coe_injective';
+      }
+
+    instance abbrev pub equiv_like-coe {μ ν} :
+        {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+        ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄
+        ⦃modM₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        → CoeFun (M ≃ₛₗ⟨ σ ， σ' ⟩ M₂)
+    equiv_like-coe {M} {M₂} = record { Arrow = M → M₂; fn = DFunLike.coe {β = λ _. M₂} }
+
+    instance pub semilinear_equiv_class {μ ν} :
+        {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+        ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄
+        ⦃modM₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        → SemilinearEquivClass (M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) σ σ' M M₂
+    unfolding DFunLike.coe
+    semilinear_equiv_class = record {
+      to_add_equiv_class =
+          AddEquivClass.mk
+            ⦃to_add_hom_class = AddHomClass.mk λ x. recode (AddHom.map-add' x.to_add_hom)⦄;
+      map_smulₛₗ' = λ x r. out_all (x.map_smul'' ⬝ r);
+    }
+
+    pub to_linear_map-eq-of_class-semilinear_map_class {μ ν} :
+        (M : Type μ) ⦃cM : Coded M⦄ (M₂ : Type ν) ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+        ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄
+        ⦃modM₂ : Module S M₂⦄ (σ : R →+* S) (σ' : S →+* R) ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        → SemilinearMapClass (M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) σ M M₂
+    to_linear_map-eq-of_class-semilinear_map_class M M₂ σ σ' =
+        SemilinearEquivClass.semilinear_map_class (M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) {σ' = σ'}
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄ ⦃modM₂ : Module S M₂⦄
+      {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ where
+    pub to_linear_map-eq-of_class : {e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂}
+        → e.to_linear_map ≡ LinearMap.of_class e
+            ⦃smF = to_linear_map-eq-of_class-semilinear_map_class M M₂ σ σ'⦄
+    unfolding DFunLike.coe LinearMap.of_class
+    to_linear_map-eq-of_class = mathlib.Prelude.Base.refl
+
+    pub coe-mk :
+        {f : M →ₛₗ⟨ σ ⟩ M₂} {inv_fun : M₂ → M} {left_inv : LeftInverse inv_fun f.to_fun}
+        {right_inv : RightInverse inv_fun f.to_fun}
+        → ⟦ mk {σ' = σ'} f inv_fun left_inv right_inv ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-mk = mathlib.Prelude.Base.refl
+
+    pub coe-Injective : Injective (DFunLike.coe {F = M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} {α = M} {β = λ _. M₂})
+    coe-Injective = DFunLike.coe-Injective
 
 pub from LinearEquiv use
-    has_zero as LinearEquiv-has_zero, unique as LinearEquiv-unique,
-    unique_of_subsingleton as LinearEquiv-unique_of_subsingleton
+    equiv_like as LinearEquiv-equiv_like, equiv_like-coe as LinearEquiv-equiv_like-coe,
+    semilinear_equiv_class as LinearEquiv-semilinear_equiv_class
 
-pub mod Equiv where
-  -- An equivalence whose underlying function is linear is a linear equivalence.
-  unfoldable pub to_linear_equiv {ℓ κ μ} :
-      {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₂ : Module R M₂⦄
-      (e : M ≃ M₂) (h : IsLinearMap R ⟦ e ⟧)
-      → M ≃ₗ⟨ R ⟩ M₂
-  to_linear_equiv e h = record {
-    to_linear_map = record {
-      to_add_hom = record {
-        to_fun = e.0;
-        map_add'' =
-            unfold DFunLike.coe IsLinearMap.mk' in
-            recode (AddHom.map-add' (IsLinearMap.mk' ⟦ e ⟧ h).to_add_hom);
-      };
-      map_smul'' = unfold DFunLike.coe IsLinearMap.mk' in (IsLinearMap.mk' ⟦ e ⟧ h).map_smul'';
-    };
-    inv_fun = inv_fun e;
-    left_inv' = equiv_left e;
-    right_inv' = equiv_right e;
-  }
-
-pub mod LinearMap where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-    -- Given an `R`-module `M` and a function `m → n` between arbitrary types,
-    -- construct a linear map `(n → M) →ₗ⟨ R ⟩ (m → M)`
-    unfoldable pub fun_left {μ ν} : {m : Type μ} {n : Type ν} (f : m → n) → (n → M) →ₗ⟨ R ⟩ (m → M)
-    fun_left f = record {
-      to_add_hom = record { to_fun = ◌∘ f; map_add'' = λ _ _. in_refl };
-      map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
-    }
-
-    pub fun_left_apply {μ ν} :
-        {m : Type μ} ⦃cm : Coded m⦄ {n : Type ν} ⦃cn : Coded n⦄ (f : m → n) (g : n → M) (i : m)
-        → ⟦ fun_left f ⟧ g i ≡ g (f i)
-    unfolding DFunLike.coe fun_left
-    fun_left_apply f g i = refl
-
-    pub fun_left-id {μ} :
-        {n : Type μ} ⦃cn : Coded n⦄ (g : n → M) → ⟦ fun_left (Root.id {α = n}) ⟧ g ≡ g
-    unfolding DFunLike.coe fun_left
-    fun_left-id g = refl
-
-  pub fun_left-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (R : Type ℓ₁) ⦃cR : Coded R⦄ (M : Type ℓ₂) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {m : Type ℓ₃} ⦃cm : Coded m⦄ {n : Type ℓ₄}
-      ⦃cn : Coded n⦄ {p : Type ℓ₅} ⦃cp : Coded p⦄ (f₁ : n → p) (f₂ : m → n)
-      → fun_left R M (f₁ ∘ f₂) ≡ fun_left R M f₂ ∘ₗ fun_left R M f₁
-  unfolding DFunLike.coe fun_left
-  fun_left-comp R M f₁ f₂ = refl
-
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {m : Type μ} ⦃cm : Coded m⦄ {n : Type ν}
-      ⦃cn : Coded n⦄ (f : m → n) where
-    pub fun_left-Surjective_of_Injective : (hf : Injective f) → Surjective ⟦ fun_left R M f ⟧
-    unfolding DFunLike.coe fun_left
-    fun_left-Surjective_of_Injective hf = Injective.Surjective-comp_right hf
-
-    pub fun_left-Injective_of_Surjective : (hf : Surjective f) → Injective ⟦ fun_left R M f ⟧
-    unfolding DFunLike.coe fun_left
-    fun_left-Injective_of_Surjective hf = Surjective.Injective-comp_right hf
+pub mod SemilinearEquivClass where
+  pub semilinear_equiv_apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+      {M₂ : Type ℓ₄} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module R M⦄ ⦃modM₂ : Module S M₂⦄ {F : Type ℓ₅}
+      ⦃cF : Coded F⦄ ⦃elF : EquivLike F M M₂⦄ {σ : R →+* S} {σ' : S →+* R}
+      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+      ⦃seF : SemilinearEquivClass F σ σ' M M₂⦄ (f : F) (x : M)
+      → ⟦ semilinear_equiv ⦃seF = seF⦄ f ⟧ x ≡ ⟦ f ⟧ᵉ⟨ elF ⟩ x
+  unfolding AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv semilinear_equiv
+  semilinear_equiv_apply f x = refl
 
 pub mod LinearEquiv where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-    mod _ {μ ν} {m : Type μ} ⦃cm : Coded m⦄ {n : Type ν} ⦃cn : Coded n⦄ (e : m ≃ n) where
-      pub fun_congr_left-comp_symm :
-          LinearMap.fun_left R M ⟦ e ⟧ ∘ₗ LinearMap.fun_left R M ⟦ Equiv.symm e ⟧ ≐ LinearMap.id
-      fun_congr_left-comp_symm = in_eq (
-          LinearMap.ext λ x. fun_ext λ _. rw (LinearMap.id_apply {R = R} x,
-            ← LinearMap.fun_left-comp R M ⟦ Equiv.symm e ⟧ ⟦ e ⟧, Equiv.symm_comp_self e,
-            LinearMap.fun_left-id R M x))
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ where
+    pub coe-coe : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) → ⟦ e.to_linear_map ⟧ ≡ ⟦ e ⟧
+    unfolding DFunLike.coe
+    coe-coe e = mathlib.Prelude.Base.refl
 
-      pub fun_congr_left-symm_comp :
-          LinearMap.fun_left R M ⟦ Equiv.symm e ⟧ ∘ₗ LinearMap.fun_left R M ⟦ e ⟧ ≐ LinearMap.id
-      fun_congr_left-symm_comp = in_eq (
-          LinearMap.ext λ x. fun_ext λ _. rw (LinearMap.id_apply {R = R} x,
-            ← LinearMap.fun_left-comp R M ⟦ e ⟧ ⟦ Equiv.symm e ⟧, Equiv.self_comp_symm e,
-            LinearMap.fun_left-id R M x))
+    pub coe-to_equiv : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) → ⟦ to_equiv e ⟧ ≡ ⟦ e ⟧
+    unfolding DFunLike.coe
+    coe-to_equiv e = mathlib.Prelude.Base.refl
 
-      -- Given an `R`-module `M` and an equivalence `m ≃ n` between arbitrary types,
-      -- construct a linear equivalence `(n → M) ≃ₗ⟨ R ⟩ (m → M)`
-      unfoldable pub fun_congr_left : (n → M) ≃ₗ⟨ R ⟩ (m → M)
-      fun_congr_left =
-          of_linear_map (LinearMap.fun_left R M ⟦ e ⟧) (LinearMap.fun_left R M ⟦ Equiv.symm e ⟧)
-            fun_congr_left-comp_symm fun_congr_left-symm_comp
+    pub coe-to_linear_map : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) → ⟦ e.to_linear_map ⟧ ≡ ⟦ e ⟧
+    unfolding DFunLike.coe
+    coe-to_linear_map e = mathlib.Prelude.Base.refl
 
-      pub fun_congr_left_apply :
-          (x : n → M) → ⟦ fun_congr_left ⟧ x ≡ ⟦ LinearMap.fun_left R M ⟦ e ⟧ ⟧ x
-      unfolding DFunLike.coe fun_congr_left of_linear_map LinearMap.fun_left
-      fun_congr_left_apply x = refl
+    pub to_fun-eq-coe : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) → e.to_fun ≡ ⟦ e ⟧
+    unfolding DFunLike.coe
+    to_fun-eq-coe e = search
 
-    pub fun_congr_left-id {μ} : {n : Type μ} ⦃cn : Coded n⦄
-        → fun_congr_left (Equiv.refl n) ≡ Root.LinearEquiv.refl R (n → M)
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe fun_congr_left
-        of_linear_map LinearMap.fun_left
-    fun_congr_left-id = refl
+    pub ext : {e e' : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} (h : (x : M) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x) → e ≡ e'
+    ext {e} {e'} h = DFunLike.ext e e' h
 
-  pub fun_congr_left-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (R : Type ℓ₁) ⦃cR : Coded R⦄ (M : Type ℓ₂) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {m : Type ℓ₃} ⦃cm : Coded m⦄ {n : Type ℓ₄}
-      ⦃cn : Coded n⦄ {p : Type ℓ₅} ⦃cp : Coded p⦄ (e₁ : m ≃ n) (e₂ : n ≃ p)
-      → fun_congr_left R M (Equiv.trans e₁ e₂) ≡ fun_congr_left R M e₂ ≪≫ₗ fun_congr_left R M e₁
-  unfolding DFunLike.coe Equiv.trans fun_congr_left of_linear_map trans LinearMap.fun_left
-  fun_congr_left-comp R M e₁ e₂ = refl
+    pub ext_iff : {e e' : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} → e ≡ e' ↔ ((x : M) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x)
+    ext_iff = (λ h. rw (← h) λ _. Root.refl, ext)
 
-  pub fun_congr_left_symm {ℓ κ μ ν} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {m : Type μ} ⦃cm : Coded m⦄ {n : Type ν}
-      ⦃cn : Coded n⦄ (e : m ≃ n)
-      → symm (fun_congr_left R M e) ≡ fun_congr_left R M (Equiv.symm e)
-  unfolding DFunLike.coe fun_congr_left of_linear_map LinearMap.fun_left
-  fun_congr_left_symm R M e = refl
+    pub congr_arg : {e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} {x x' : M} → x ≡ x' → ⟦ e ⟧ x ≡ ⟦ e ⟧ x'
+    congr_arg h = search DFunLike.congr_arg
 
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (S : Type κ) ⦃cS : Coded S⦄
-      (T : Type μ) ⦃cT : Coded T⦄ (A : S ⊎ T → Type ν) ⦃cA : (a : S ⊎ T) → Coded (A a)⦄
-      ⦃mA : (st : S ⊎ T) → AddCommMonoid (A st)⦄ ⦃modRA : (st : S ⊎ T) → Module R (A st)⦄ where
-    -- The product over `S ⊎ T` of a family of modules is isomorphic to the product of (the product
-    -- over `S`) and (the product over `T`).
-    --
-    -- This is `Equiv.sum_pi_equiv_prod_pi` as a `LinearEquiv`.
-    unfoldable pub sum_pi_equiv_prod_pi :
-        ((st : S ⊎ T) → A st) ≃ₗ⟨ R ⟩ (((s : S) → A (Sum.inl s)) × ((t : T) → A (Sum.inr t)))
-    unfolding Equiv.sum_pi_equiv_prod_pi
-    sum_pi_equiv_prod_pi = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = (Equiv.sum_pi_equiv_prod_pi A).0;
-          map_add'' = λ _ _. in_refl;
-        };
-        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = Equiv.inv_fun (Equiv.sum_pi_equiv_prod_pi A);
-      left_inv' = equiv_left (Equiv.sum_pi_equiv_prod_pi A);
-      right_inv' = equiv_right (Equiv.sum_pi_equiv_prod_pi A);
-    }
+    pub congr_fun : {e e' : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂} (h : e ≡ e') (x : M) → ⟦ e ⟧ x ≡ ⟦ e' ⟧ x
+    congr_fun h x = search
 
-    pub sum_pi_equiv_prod_pi_apply : ⟦ sum_pi_equiv_prod_pi ⟧ ≡ ⟦ Equiv.sum_pi_equiv_prod_pi A ⟧
-    unfolding DFunLike.coe Equiv.sum_pi_equiv_prod_pi sum_pi_equiv_prod_pi
-    sum_pi_equiv_prod_pi_apply = refl
+infix 0 ◌≃ₗ⟨◌⟩◌
+abbrev pub ◌≃ₗ⟨◌⟩◌ {ℓ κ μ} :
+    (M : Type ℓ) ⦃mM : AddCommMonoid M⦄ (R : Type κ) ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄
+    (N : Type μ) ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
+    → Type (ℓ ⊔ μ)
+◌≃ₗ⟨◌⟩◌ M R N = LinearEquiv (RingHom.id R) (RingHom.id R) M N
 
-    pub sum_pi_equiv_prod_pi_symm_apply :
-        ⟦ symm sum_pi_equiv_prod_pi ⟧ ≡ ⟦ Equiv.symm (Equiv.sum_pi_equiv_prod_pi A) ⟧
-    unfolding DFunLike.coe Equiv.sum_pi_equiv_prod_pi sum_pi_equiv_prod_pi
-    sum_pi_equiv_prod_pi_symm_apply = refl
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uqα : Unique α⦄ (R : Type κ) ⦃cR : Coded R⦄
-      ⦃sR : Semiring R⦄ (f : α → Type μ) ⦃cf : (a : α) → Coded (f a)⦄
-      ⦃mf : (x : α) → AddCommMonoid (f x)⦄ ⦃modRf : (x : α) → Module R (f x)⦄ where
-    -- The product `(t : α) → f t` of a family of modules is linearly isomorphic to the module
-    -- `f default` when `α` only contains `default`.
-    --
-    -- This is `Equiv.pi_unique` as a `LinearEquiv`.
-    unfoldable pub pi_unique : ((t : α) → f t) ≃ₗ⟨ R ⟩ f default
-    unfolding Equiv.pi_unique
-    pi_unique = record {
-      to_linear_map = record {
-        to_add_hom = record { to_fun = (Equiv.pi_unique f).0; map_add'' = λ _ _. in_refl };
-        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = Equiv.inv_fun (Equiv.pi_unique f);
-      left_inv' = equiv_left (Equiv.pi_unique f);
-      right_inv' = equiv_right (Equiv.pi_unique f);
-    }
-
-    pub pi_unique_symm_apply : ⟦ symm pi_unique ⟧ ≡ Equiv.inv_fun (Equiv.pi_unique f)
-    unfolding DFunLike.coe Equiv.pi_unique pi_unique unique_elim
-    pi_unique_symm_apply = refl
-
-    pub pi_unique_apply : ⟦ pi_unique ⟧ ≡ (Equiv.pi_unique f).0
-    unfolding DFunLike.coe Equiv.pi_unique pi_unique
-    pi_unique_apply = refl
-
-pub mod Units where
-  -- Left multiplication by a unit of a semiring as a linear equivalence.
-  unfoldable pub mul_left_linear_equiv {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄ ⦃sA : Semiring A⦄
-      ⦃modRA : Module R A⦄ ⦃scR : SMulCommClass R A A⦄
-      → A ˣ →* (A ≃ₗ⟨ R ⟩ A)
-  unfolding AddMonoidHom.mul_left LinearMap.mul_left mul_left Units-computes
-  mul_left_linear_equiv R A = record {
-    to_one_hom = record {
-      to_fun = λ a. record {
-        to_linear_map = record {
-          to_add_hom = record {
-            to_fun = (mul_left a).0;
-            map_add'' = recode (AddHom.map-add' (LinearMap.mul_left R a.val).to_add_hom);
-          };
-          map_smul'' =
-              unfold AddMonoidHom.mul_left LinearMap.mul_left mul_left in
-              enc (LinearMap.map-smul' (LinearMap.mul_left R a.val));
-        };
-        inv_fun = Equiv.inv_fun (mul_left a);
-        left_inv' = equiv_left (mul_left a);
-        right_inv' = equiv_right (mul_left a);
-      };
-      map_one'' =
-          unfold mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe in
-          in_eq (LinearEquiv.ext λ x. one-mul x);
-    };
-    map_mul'' =
-        unfold DFunLike.coe LinearEquiv.trans in
-        λ x x'. in_eq (LinearEquiv.ext λ y. mul_assoc x.val x'.val y);
+pub mod LinearEquiv where
+  -- The identity map is a linear equivalence.
+  unfoldable pub refl {ℓ κ} :
+      (R : Type ℓ) (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄
+      → M ≃ₗ⟨ R ⟩ M
+  unfolding Equiv.refl
+  refl R M = record {
+    to_linear_map = LinearMap.id;
+    inv_fun = Equiv.inv_fun (Equiv.refl M);
+    left_inv' = equiv_left (Equiv.refl M);
+    right_inv' = equiv_right (Equiv.refl M);
   }
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-      ⦃sA : Semiring A⦄ ⦃modRA : Module R A⦄ ⦃scR : SMulCommClass R A A⦄ (a : A ˣ) (x : A) where
-    pub mul_left_linear_equiv_apply : ⟦ ⟦ mul_left_linear_equiv R A ⟧ a ⟧ x ≡ a.val * x
-    unfolding DFunLike.coe mul_left_linear_equiv mul_left
-    mul_left_linear_equiv_apply = refl
+  pub refl_apply {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (x : M)
+      → ⟦ refl R M ⟧ x ≡ x
+  unfolding DFunLike.coe refl
+  refl_apply x = Root.refl
 
-    pub symm_mul_left_linear_equiv_apply :
-        ⟦ LinearEquiv.symm (⟦ mul_left_linear_equiv R A ⟧ a) ⟧ x ≡ (a ⁻¹).val * x
-    unfolding DFunLike.coe mul_left_linear_equiv mul_left
-    symm_mul_left_linear_equiv_apply = refl
+  mod _ {ℓ κ μ ν} {R : Type ℓ} {S : Type κ} {M : Type μ} {M₂ : Type ν} ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+    pub symm-left_inverse : LeftInverse e.inv_fun ⟦ e.to_linear_map ⟧
+    unfolding DFunLike.coe
+    symm-left_inverse = e.left_inv'
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-      ⦃sA : Semiring A⦄ ⦃modRA : Module R A⦄ ⦃scR : SMulCommClass R A A⦄ where
-    pub symm_mul_left_linear_equiv : (a : A ˣ)
-        → LinearEquiv.symm (⟦ mul_left_linear_equiv R A ⟧ a) ≡ ⟦ mul_left_linear_equiv R A ⟧ (a ⁻¹)
-    unfolding DFunLike.coe mul_left_linear_equiv mul_left
-    symm_mul_left_linear_equiv a = refl
+    pub symm-right_inverse : RightInverse e.inv_fun ⟦ e.to_linear_map ⟧
+    unfolding DFunLike.coe
+    symm-right_inverse = e.right_inv'
 
-    pub mul_left_linear_equiv_trans_mul_left_linear_equiv : (a b : A ˣ)
-        → ⟦ mul_left_linear_equiv R A ⟧ a ≪≫ₗ ⟦ mul_left_linear_equiv R A ⟧ b
-          ≡ ⟦ mul_left_linear_equiv R A ⟧ (b * a)
-    mul_left_linear_equiv_trans_mul_left_linear_equiv a b =
-        sym (map-mul (mul_left_linear_equiv R A) b a)
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+    pub symm-map_add : (x y : M₂)
+        → ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun
+              (unfold DFunLike.coe in e.left_inv')
+              (unfold DFunLike.coe in e.right_inv') ⟧
+            (x + y)
+          ≐ ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun
+                (unfold DFunLike.coe in e.left_inv')
+                (unfold DFunLike.coe in e.right_inv') ⟧
+              x
+            + ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun
+                  (unfold DFunLike.coe in e.left_inv')
+                  (unfold DFunLike.coe in e.right_inv') ⟧
+                y
+    unfolding DFunLike.coe
+    symm-map_add = recode (
+        AddHom.map-add'
+          (LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun e.left_inv'
+            e.right_inv').to_add_hom)
 
-    pub mul_left_linear_equiv-mul_apply : (u v : A ˣ) (x : A)
-        → ⟦ ⟦ mul_left_linear_equiv R A ⟧ (u * v) ⟧ x
-          ≡ ⟦ ⟦ mul_left_linear_equiv R A ⟧ u ⟧ (⟦ ⟦ mul_left_linear_equiv R A ⟧ v ⟧ x)
-    unfolding DFunLike.coe LinearEquiv.trans
-    mul_left_linear_equiv-mul_apply u v x =
-        ap {A = A ≃ₗ⟨ R ⟩ A} (λ e. ⟦ e ⟧ x) (map-mul (mul_left_linear_equiv R A) u v)
+    pub symm-left_inv :
+        LeftInverse
+          (Equiv.inv_fun (Equiv.symm (to_equiv e)))
+          ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun
+            (unfold DFunLike.coe in e.left_inv')
+            (unfold DFunLike.coe in e.right_inv') ⟧
+    unfolding DFunLike.coe
+    symm-left_inv = equiv_left (Equiv.symm (to_equiv e))
 
-    pub to_linear_map-mul_left_linear_equiv :
-        (u : A ˣ) → (⟦ mul_left_linear_equiv R A ⟧ u).to_linear_map ≡ LinearMap.mul_left R u.val
-    unfolding AddMonoidHom.mul_left DFunLike.coe LinearMap.mul_left mul_left_linear_equiv mul_left
-    to_linear_map-mul_left_linear_equiv u = refl
+    pub symm-right_inv :
+        RightInverse
+          (Equiv.inv_fun (Equiv.symm (to_equiv e)))
+          ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun
+            (unfold DFunLike.coe in e.left_inv')
+            (unfold DFunLike.coe in e.right_inv') ⟧
+    unfolding DFunLike.coe
+    symm-right_inv = equiv_right (Equiv.symm (to_equiv e))
 
-    pub to_equiv-mul_left_linear_equiv :
-        (u : A ˣ) → LinearEquiv.to_equiv (⟦ mul_left_linear_equiv R A ⟧ u) ≡ mul_left u
-    unfolding DFunLike.coe mul_left_linear_equiv mul_left
-    to_equiv-mul_left_linear_equiv u = refl
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-      ⦃sA : Semiring A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ where
-    -- Right multiplication by a unit of a semiring as a linear equivalence.
-    unfoldable pub mul_right_linear_equiv : A ˣ → A ≃ₗ⟨ R ⟩ A
-    mul_right_linear_equiv a = record {
+    -- Linear equivalences are symmetric.
+    abbrev pub symm : M₂ ≃ₛₗ⟨ σ' ， σ ⟩ M
+    symm = record {
       to_linear_map = record {
         to_add_hom = record {
-          to_fun = (mul_right a).0;
-          map_add'' =
-              unfold AddMonoidHom.mul_right LinearMap.mul_right mul_right in
-              recode (AddHom.map-add' (LinearMap.mul_right R a.val).to_add_hom);
+          to_fun =
+              ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map e.inv_fun (symm-left_inverse e)
+                (symm-right_inverse e) ⟧;
+          map_add'' = symm-map_add;
         };
         map_smul'' =
-            unfold AddMonoidHom.mul_right LinearMap.mul_right mul_right in
-            enc (LinearMap.map-smul' (LinearMap.mul_right R a.val));
+            unfold DFunLike.coe in
+            in_all₂ λ _ _.
+              rw
+                (Root.map-smulₛₗ
+                  ⦃i = (LinearMap.semilinear_map_class {M = M₂} {M₃ = M}
+                    {σ = σ'}).to_mul_action_semi_hom_class⦄)
+                in_refl;
       };
-      inv_fun = Equiv.inv_fun (mul_right a);
-      left_inv' = equiv_left (mul_right a);
-      right_inv' = equiv_right (mul_right a);
+      inv_fun = Equiv.inv_fun (Equiv.symm (to_equiv e));
+      left_inv' = symm-left_inv;
+      right_inv' = symm-right_inv;
     }
 
-    pub mul_right_linear_equiv_apply :
-        (a : A ˣ) (x : A) → ⟦ mul_right_linear_equiv a ⟧ x ≡ x * a.val
-    unfolding DFunLike.coe mul_right_linear_equiv mul_right
-    mul_right_linear_equiv_apply a x = refl
+    pub inv_fun-eq_symm : e.inv_fun ≡ ⟦ symm ⟧
+    unfolding DFunLike.coe
+    inv_fun-eq_symm = mathlib.Prelude.Base.refl
 
-    pub symm_mul_right_linear_equiv_apply :
-        (a : A ˣ) (x : A) → ⟦ LinearEquiv.symm (mul_right_linear_equiv a) ⟧ x ≡ x * (a ⁻¹).val
-    unfolding DFunLike.coe mul_right_linear_equiv mul_right
-    symm_mul_right_linear_equiv_apply a x = refl
+    pub coe-to_equiv_symm : Equiv.symm (to_equiv e) ≡ EquivLike.to_equiv symm
+    unfolding DFunLike.coe EquivLike.to_equiv
+    coe-to_equiv_symm = mathlib.Prelude.Base.refl
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
-      ⦃sA : Semiring A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ where
-    pub symm_mul_right_linear_equiv :
-        (a : A ˣ) → LinearEquiv.symm (mul_right_linear_equiv R a) ≡ mul_right_linear_equiv R (a ⁻¹)
-    unfolding DFunLike.coe mul_right_linear_equiv mul_right
-    symm_mul_right_linear_equiv a = refl
+    pub to_equiv_symm : to_equiv symm ≡ Equiv.symm (to_equiv e)
+    unfolding DFunLike.coe
+    to_equiv_symm = mathlib.Prelude.Base.refl
 
-    pub mul_right_linear_equiv_trans_mul_right_linear_equiv : (a b : A ˣ)
-        → mul_right_linear_equiv R a ≪≫ₗ mul_right_linear_equiv R b
-          ≡ mul_right_linear_equiv R (a * b)
-    unfolding DFunLike.coe LinearEquiv.trans mul_right_linear_equiv mul_right Units-computes
-    mul_right_linear_equiv_trans_mul_right_linear_equiv a b =
-        LinearEquiv.ext λ x. mul_assoc x a.val b.val
+    pub coe_symm_to_equiv : ⟦ Equiv.symm (to_equiv e) ⟧ ≡ ⟦ symm ⟧
+    unfolding DFunLike.coe
+    coe_symm_to_equiv = mathlib.Prelude.Base.refl
 
-    pub mul_right_linear_equiv-mul_apply : (u v : A ˣ) (x : A)
-        → ⟦ mul_right_linear_equiv R (u * v) ⟧ x
-          ≡ ⟦ mul_right_linear_equiv R v ⟧ (⟦ mul_right_linear_equiv R u ⟧ x)
-    unfolding DFunLike.coe mul_right_linear_equiv mul_right Units-computes
-    mul_right_linear_equiv-mul_apply u v x = sym (mul_assoc x u.val v.val)
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R₁ : Type ℓ₁} {R₂ : Type ℓ₂} {R₃ : Type ℓ₃} {M₁ : Type ℓ₄}
+      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₆} ⦃cM₃ : Coded M₃⦄
+      ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄ ⦃sR₃ : Semiring R₃⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ ⦃module_M₁ : Module R₁ M₁⦄
+      ⦃module_M₂ : Module R₂ M₂⦄ ⦃module_M₃ : Module R₃ M₃⦄ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁}
+      {σ₁₃ : R₁ →+* R₃} where
+    pub trans-left_inv :
+        {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂} ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄
+        (e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂₃ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃)
+        → LeftInverse
+            (Equiv.inv_fun (Equiv.trans (to_equiv e₁₂) (to_equiv e₂₃)))
+            (e₂₃.to_linear_map ∘ₛₗ⟨ σ₁₃ ⟩ e₁₂.to_linear_map).to_fun
+    unfolding DFunLike.coe Equiv.trans
+    trans-left_inv e₁₂ e₂₃ = equiv_left (Equiv.trans (to_equiv e₁₂) (to_equiv e₂₃))
 
-    pub to_linear_map-mul_right_linear_equiv :
-        (u : A ˣ) → (mul_right_linear_equiv R u).to_linear_map ≡ LinearMap.mul_right R u.val
-    unfolding AddMonoidHom.mul_right LinearMap.mul_right mul_right_linear_equiv mul_right
-    to_linear_map-mul_right_linear_equiv u = refl
+    pub trans-right_inv :
+        {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂} ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄
+        (e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂₃ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃)
+        → RightInverse
+            (Equiv.inv_fun (Equiv.trans (to_equiv e₁₂) (to_equiv e₂₃)))
+            (e₂₃.to_linear_map ∘ₛₗ⟨ σ₁₃ ⟩ e₁₂.to_linear_map).to_fun
+    unfolding DFunLike.coe Equiv.trans
+    trans-right_inv e₁₂ e₂₃ = equiv_right (Equiv.trans (to_equiv e₁₂) (to_equiv e₂₃))
 
-    pub to_equiv-mul_right_linear_equiv :
-        (u : A ˣ) → LinearEquiv.to_equiv (mul_right_linear_equiv R u) ≡ mul_right u
-    unfolding mul_right_linear_equiv mul_right
-    to_equiv-mul_right_linear_equiv u = refl
+    -- Linear equivalences are transitive.
+    unfoldable pub trans :
+        {σ₃₁ : R₃ →+* R₁} {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂}
+        ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄
+        ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
+        ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄ ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄
+        (e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (e₂₃ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃)
+        → M₁ ≃ₛₗ⟨ σ₁₃ ， σ₃₁ ⟩ M₃
+    trans e₁₂ e₂₃ = record {
+      to_linear_map = e₂₃.to_linear_map ∘ₛₗ e₁₂.to_linear_map;
+      inv_fun = Equiv.inv_fun (Equiv.trans (to_equiv e₁₂) (to_equiv e₂₃));
+      left_inv' = trans-left_inv e₁₂ e₂₃;
+      right_inv' = trans-right_inv e₁₂ e₂₃;
+    }
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ where
+    pub symm_equiv-left_inv : LeftInverse (symm {M = M₂} {M₂ = M} ⦃re₂ = re₁⦄) symm
+    unfolding DFunLike.coe
+    symm_equiv-left_inv = in_all λ _. in_refl
+
+    pub symm_equiv-right_inv : RightInverse (symm {M = M₂} {M₂ = M} ⦃re₂ = re₁⦄) symm
+    unfolding DFunLike.coe
+    symm_equiv-right_inv = in_all λ _. in_refl
+
+    -- `symm` defines an equivalence between `M ≃ₛₗ⟨ σ ， σ' ⟩ M₂` and
+    -- `M₂ ≃ₛₗ⟨ σ' ， σ ⟩ M`.
+    unfoldable pub symm_equiv : (M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) ≃ (M₂ ≃ₛₗ⟨ σ' ， σ ⟩ M)
+    symm_equiv = Equiv.mk symm symm symm_equiv-left_inv symm_equiv-right_inv
+
+    pub symm_equiv_apply_apply : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) (a : M₂)
+        → ⟦ ⟦ symm_equiv ⟧ e ⟧ a
+          ≡ ⟦ LinearMap.inverse {σ' = σ'} e.to_linear_map
+                ⟦ symm e ⟧
+                (unfold DFunLike.coe in e.left_inv')
+                (unfold DFunLike.coe in e.right_inv') ⟧
+              a
+    unfolding DFunLike.coe symm_equiv
+    symm_equiv_apply_apply e a = mathlib.Prelude.Base.refl
+
+    pub symm_equiv_symm_apply_apply : (e : M₂ ≃ₛₗ⟨ σ' ， σ ⟩ M) (a : M)
+        → ⟦ ⟦ Equiv.symm symm_equiv ⟧ e ⟧ a
+          ≡ ⟦ LinearMap.inverse {σ' = σ} e.to_linear_map
+                ⟦ symm e ⟧
+                (unfold DFunLike.coe in e.left_inv')
+                (unfold DFunLike.coe in e.right_inv') ⟧
+              a
+    unfolding DFunLike.coe symm_equiv
+    symm_equiv_symm_apply_apply e a = mathlib.Prelude.Base.refl
+
+    pub symm_equiv_symm_apply_symm_apply :
+        (e : M₂ ≃ₛₗ⟨ σ' ， σ ⟩ M) (a : M₂) → ⟦ symm (⟦ Equiv.symm symm_equiv ⟧ e) ⟧ a ≡ ⟦ e ⟧ a
+    unfolding DFunLike.coe symm_equiv
+    symm_equiv_symm_apply_symm_apply e a = mathlib.Prelude.Base.refl
+
+    pub symm_equiv_apply_symm_apply :
+        (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) (a : M) → ⟦ symm (⟦ symm_equiv ⟧ e) ⟧ a ≡ ⟦ e ⟧ a
+    unfolding DFunLike.coe symm_equiv
+    symm_equiv_apply_symm_apply e a = mathlib.Prelude.Base.refl
+
+    pub coe-to_add_equiv : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂)
+        → to_add_equiv e
+          ≡ AddEquivClass.to_add_equiv ⦃aeF = semilinear_equiv_class.to_add_equiv_class⦄ e
+    unfolding AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
+    coe-to_add_equiv e = mathlib.Prelude.Base.refl
+
+    pub coe-AddEquiv_apply : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) (x : M)
+        → ⟦ AddEquivClass.to_add_equiv ⦃aeF = semilinear_equiv_class.to_add_equiv_class⦄ e ⟧ x
+          ≡ ⟦ e ⟧ x
+    unfolding AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
+    coe-AddEquiv_apply e x = mathlib.Prelude.Base.refl
+
+    -- The two paths to an `AddMonoidHom`, through the linear map and through the additive
+    -- equivalence, are equal.
+    pub to_add_monoid_hom_commutes : (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂)
+        → LinearMap.to_add_monoid_hom e.to_linear_map ≡ AddEquiv.to_add_monoid_hom (to_add_equiv e)
+    unfolding AddEquiv.to_add_monoid_hom DFunLike.coe LinearMap.to_add_monoid_hom
+    to_add_monoid_hom_commutes e = mathlib.Prelude.Base.refl
+
+  pub coe-to_add_equiv_symm {ℓ κ μ ν} :
+      {R₁ : Type ℓ} ⦃cR₁ : Coded R₁⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄
+      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
+      ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M₁ : Module R₁ M₁⦄
+      ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+      ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂}
+      → AddEquivClass.to_add_equiv ⦃aeF = semilinear_equiv_class.to_add_equiv_class⦄ (symm e₁₂)
+        ≡ AddEquiv.symm
+            (AddEquivClass.to_add_equiv ⦃aeF = semilinear_equiv_class.to_add_equiv_class⦄ e₁₂)
+  unfolding AddEquiv.symm AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
+  coe-to_add_equiv_symm = Root.refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄
+      {R₃ : Type ℓ₃} ⦃cR₃ : Coded R₃⦄ {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅}
+      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₆} ⦃cM₃ : Coded M₃⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
+      ⦃sR₃ : Semiring R₃⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+      ⦃module_M₁ : Module R₁ M₁⦄ ⦃module_M₂ : Module R₂ M₂⦄ ⦃module_M₃ : Module R₃ M₃⦄
+      {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁₃ : R₁ →+* R₃} {σ₃₁ : R₃ →+* R₁}
+      ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄ ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄ {σ₂₃ : R₂ →+* R₃}
+      {σ₃₂ : R₃ →+* R₂} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
+      ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄ ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄
+      ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+      {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} {e₂₃ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃} where
+    pub trans_apply : (c : M₁) → ⟦ trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e₁₂ e₂₃ ⟧ c ≡ ⟦ e₂₃ ⟧ (⟦ e₁₂ ⟧ c)
+    unfolding DFunLike.coe trans ◌≡ᵖ◌
+    trans_apply c = mathlib.Prelude.Base.refl
+
+    pub coe_trans :
+        (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e₁₂ e₂₃).to_linear_map
+        ≡ e₂₃.to_linear_map ∘ₛₗ e₁₂.to_linear_map
+    unfolding trans
+    coe_trans = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+    pub apply_symm_apply : (c : M₂) → ⟦ e ⟧ (⟦ symm e ⟧ c) ≡ c
+    unfolding DFunLike.coe
+    apply_symm_apply c = out_eq ((e.right_inv') ⬝ c)
+
+    pub symm_apply_apply :
+        (b : M) → DFunLike.coe {β = λ _. M} (symm e) (DFunLike.coe {β = λ _. M₂} e b) ≡ b
+    unfolding DFunLike.coe
+    symm_apply_apply b = out_eq ((e.left_inv') ⬝ b)
+
+    pub comp_symm : e.to_linear_map ∘ₛₗ⟨ RingHom.id S ⟩ (symm e).to_linear_map ≡ LinearMap.id
+    unfolding DFunLike.coe
+    comp_symm = LinearMap.ext apply_symm_apply
+
+    pub symm_comp : (symm e).to_linear_map ∘ₛₗ⟨ RingHom.id R ⟩ e.to_linear_map ≡ LinearMap.id
+    unfolding DFunLike.coe
+    symm_comp = LinearMap.ext symm_apply_apply
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄
+      {R₃ : Type ℓ₃} ⦃cR₃ : Coded R₃⦄ {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅}
+      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₆} ⦃cM₃ : Coded M₃⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
+      ⦃sR₃ : Semiring R₃⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+      ⦃module_M₁ : Module R₁ M₁⦄ ⦃module_M₂ : Module R₂ M₂⦄ ⦃module_M₃ : Module R₃ M₃⦄
+      {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} where
+    mod _ {σ₃₁ : R₃ →+* R₁} {σ₃₂ : R₃ →+* R₂} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} where
+      pub comp_symm_assoc : (f : M₃ →ₛₗ⟨ σ₃₂ ⟩ M₂) ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₂ σ₃₂⦄
+          → e₁₂.to_linear_map ∘ₛₗ (symm e₁₂).to_linear_map ∘ₛₗ⟨ σ₃₁ ⟩ f ≡ f
+      unfolding DFunLike.coe
+      comp_symm_assoc f = search (apply_symm_apply, LinearMap.ext)
+
+      pub symm_comp_assoc : (f : M₃ →ₛₗ⟨ σ₃₁ ⟩ M₁) ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₂ σ₃₂⦄
+          → (symm e₁₂).to_linear_map ∘ₛₗ e₁₂.to_linear_map ∘ₛₗ⟨ σ₃₂ ⟩ f ≡ f
+      unfolding DFunLike.coe
+      symm_comp_assoc f = search (symm_apply_apply, LinearMap.ext)
+
+    mod _ {σ₁₃ : R₁ →+* R₃} {σ₃₁ : R₃ →+* R₁} ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄
+        ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄ {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂}
+        ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
+        ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄ ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄
+        ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} {e₂₃ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃} where
+      pub trans_symm : symm (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e₁₂ e₂₃) ≡ trans (symm e₂₃) (symm e₁₂)
+      unfolding DFunLike.coe Equiv.trans trans
+      trans_symm = mathlib.Prelude.Base.refl
+
+      pub symm_trans_apply : (c : M₃)
+          → ⟦ symm (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e₁₂ e₂₃) ⟧ c ≡ ⟦ symm e₁₂ ⟧ (⟦ symm e₂₃ ⟧ c)
+      unfolding DFunLike.coe Equiv.trans trans ◌≡ᵖ◌
+      symm_trans_apply c = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+    pub trans_refl : trans e (refl S M₂) ≡ e
+    unfolding DFunLike.coe Equiv.trans Injectiveᵖ refl trans
+    trans_refl = out_eq (to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq (Equiv.trans_refl (to_equiv e)))
+
+    pub refl_trans : trans (refl R M) e ≡ e
+    unfolding DFunLike.coe Equiv.trans Injectiveᵖ refl trans
+    refl_trans = out_eq (to_equiv-Injective ⬝ _ ⬝ _ ⬝ in_eq (Equiv.refl_trans (to_equiv e)))
+
+    pub symm_apply_eq : {x : M₂} {y : M} → ⟦ symm e ⟧ x ≡ y ↔ x ≡ ⟦ e ⟧ y
+    unfolding DFunLike.coe
+    symm_apply_eq = Equiv.symm_apply_eq (to_equiv e)
+
+    pub eq_symm_apply : {x : M₂} {y : M} → y ≡ ⟦ symm e ⟧ x ↔ ⟦ e ⟧ y ≡ x
+    unfolding DFunLike.coe
+    eq_symm_apply = Equiv.eq_symm_apply (to_equiv e)
+
+  mod _ {ℓ₁ ℓ₂} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄ where
+    mod _ {ℓ₃ ℓ₄ ℓ₅} {M₁ : Type ℓ₃} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₄} ⦃cM₂ : Coded M₂⦄
+        ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+        ⦃module_M₁ : Module R₁ M₁⦄ ⦃module_M₂ : Module R₂ M₂⦄ {α : Type ℓ₅} ⦃cα : Coded α⦄
+        {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} where
+      pub eq-comp_symm : (f : M₂ → α) (g : M₁ → α) → f ≡ g ∘ ⟦ symm e₁₂ ⟧ ↔ f ∘ ⟦ e₁₂ ⟧ ≡ g
+      unfolding DFunLike.coe
+      eq-comp_symm f g = Equiv.eq-comp_symm (to_equiv e₁₂) f g
+
+      pub comp_symm_eq : (f : M₂ → α) (g : M₁ → α) → g ∘ ⟦ symm e₁₂ ⟧ ≡ f ↔ g ≡ f ∘ ⟦ e₁₂ ⟧
+      unfolding DFunLike.coe
+      comp_symm_eq f g = Equiv.comp_symm_eq (to_equiv e₁₂) f g
+
+      pub eq_symm_comp : (f : α → M₁) (g : α → M₂) → f ≡ ⟦ symm e₁₂ ⟧ ∘ g ↔ ⟦ e₁₂ ⟧ ∘ f ≡ g
+      unfolding DFunLike.coe
+      eq_symm_comp f g = Equiv.eq_symm_comp (to_equiv e₁₂) f g
+
+      pub symm_comp-eq : (f : α → M₁) (g : α → M₂) → ⟦ symm e₁₂ ⟧ ∘ g ≡ f ↔ g ≡ ⟦ e₁₂ ⟧ ∘ f
+      unfolding DFunLike.coe
+      symm_comp-eq f g = Equiv.symm_comp-eq (to_equiv e₁₂) f g
+
+    mod _ {ℓ₃} {R₃ : Type ℓ₃} ⦃cR₃ : Coded R₃⦄ where
+      pub comp-coe {ℓ₄ ℓ₅ ℓ₆} :
+          {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₆}
+          ⦃cM₃ : Coded M₃⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄ ⦃sR₃ : Semiring R₃⦄
+          ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+          ⦃module_M₁ : Module R₁ M₁⦄ ⦃module_M₂ : Module R₂ M₂⦄ ⦃module_M₃ : Module R₃ M₃⦄
+          {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} {σ₁₃ : R₁ →+* R₃} {σ₃₁ : R₃ →+* R₁}
+          ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄ ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄
+          {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+          ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄
+          ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+          ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄ (f : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
+          (f' : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃)
+          → f'.to_linear_map ∘ₛₗ f.to_linear_map
+            ≡ (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} f f').to_linear_map
+      unfolding trans
+      comp-coe f f' = mathlib.Prelude.Base.refl
+
+      pub trans_assoc {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+          {R₄ : Type ℓ₄} ⦃cR₄ : Coded R₄⦄ {M₁ : Type ℓ₅} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₆}
+          ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₇} ⦃cM₃ : Coded M₃⦄ {M₄ : Type ℓ₈} ⦃cM₄ : Coded M₄⦄
+          ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄ ⦃sR₃ : Semiring R₃⦄ ⦃sR₄ : Semiring R₄⦄
+          ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+          ⦃mM₄ : AddCommMonoid M₄⦄ ⦃module_M₁ : Module R₁ M₁⦄ ⦃module_M₂ : Module R₂ M₂⦄
+          ⦃module_M₃ : Module R₃ M₃⦄ ⦃module_M₄ : Module R₄ M₄⦄ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁}
+          {σ₁₃ : R₁ →+* R₃} {σ₃₁ : R₃ →+* R₁} ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄
+          ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄ {σ₁₄ : R₁ →+* R₄} {σ₄₁ : R₄ →+* R₁}
+          ⦃rhipσ₁₄σ₄₁ : RingHomInvPair σ₁₄ σ₄₁⦄ ⦃rhipσ₄₁σ₁₄ : RingHomInvPair σ₄₁ σ₁₄⦄
+          {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂} {σ₂₄ : R₂ →+* R₄} {σ₄₂ : R₄ →+* R₂}
+          ⦃rhipσ₂₄σ₄₂ : RingHomInvPair σ₂₄ σ₄₂⦄ ⦃rhipσ₄₂σ₂₄ : RingHomInvPair σ₄₂ σ₂₄⦄
+          {σ₃₄ : R₃ →+* R₄} {σ₄₃ : R₄ →+* R₃} ⦃rhipσ₃₄σ₄₃ : RingHomInvPair σ₃₄ σ₄₃⦄
+          ⦃rhipσ₄₃σ₃₄ : RingHomInvPair σ₄₃ σ₃₄⦄ ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+          ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄
+          ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+          ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄ ⦃rhctσ₁₂' : RingHomCompTriple σ₁₂ σ₂₄ σ₁₄⦄
+          ⦃rhctσ₄₂ : RingHomCompTriple σ₄₂ σ₂₁ σ₄₁⦄ ⦃rhctσ₁₃ : RingHomCompTriple σ₁₃ σ₃₄ σ₁₄⦄
+          ⦃rhctσ₄₃ : RingHomCompTriple σ₄₃ σ₃₁ σ₄₁⦄ ⦃rhctσ₂₃ : RingHomCompTriple σ₂₃ σ₃₄ σ₂₄⦄
+          ⦃rhctσ₄₃' : RingHomCompTriple σ₄₃ σ₃₂ σ₄₂⦄ (e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
+          (e₂₃ : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃) (e₃₄ : M₃ ≃ₛₗ⟨ σ₃₄ ， σ₄₃ ⟩ M₄)
+          → trans {σ₁₃ = σ₁₄} {σ₃₁ = σ₄₁} (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e₁₂ e₂₃) e₃₄
+            ≡ trans e₁₂ (trans {σ₁₃ = σ₂₄} {σ₃₁ = σ₄₂} e₂₃ e₃₄)
+      unfolding DFunLike.coe Equiv.trans trans
+      trans_assoc e₁₂ e₂₃ e₃₄ = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R₁ : Type ℓ₁} ⦃cR₁ : Coded R₁⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄
+      {R₃ : Type ℓ₃} ⦃cR₃ : Coded R₃⦄ {M₁ : Type ℓ₄} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₅}
+      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₆} ⦃cM₃ : Coded M₃⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
+      ⦃sR₃ : Semiring R₃⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄
+      ⦃module_M₁ : Module R₁ M₁⦄ ⦃module_M₂ : Module R₂ M₂⦄ ⦃module_M₃ : Module R₃ M₃⦄
+      {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} where
+    mod _ {σ₁₃ : R₁ →+* R₃} {σ₂₃ : R₂ →+* R₃} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₃ σ₂₃⦄ where
+      pub eq-comp-to_linear_map_symm : (f : M₂ →ₛₗ⟨ σ₂₃ ⟩ M₃) (g : M₁ →ₛₗ⟨ σ₁₃ ⟩ M₃)
+          → f ≡ g ∘ₛₗ (symm e₁₂).to_linear_map ↔ f ∘ₛₗ e₁₂.to_linear_map ≡ g
+      unfolding DFunLike.coe
+      eq-comp-to_linear_map_symm f g =
+          (λ H. LinearMap.ext λ x. rw H (ap (λ y. ⟦ g ⟧ y) (symm_apply_apply e₁₂ x)),
+            λ H. LinearMap.ext λ x. rw (← H) (ap (λ y. ⟦ f ⟧ y) (sym (apply_symm_apply e₁₂ x))))
+
+      pub eq-comp-to_linear_map_symmᵖ : (f : M₂ →ₛₗ⟨ σ₂₃ ⟩ M₃) (g : M₁ →ₛₗ⟨ σ₁₃ ⟩ M₃)
+          → f ≡ᵖ g ∘ₛₗ (symm e₁₂).to_linear_map ≡ f ∘ₛₗ e₁₂.to_linear_map ≡ᵖ g
+      eq-comp-to_linear_map_symmᵖ f g = eqv (eq-comp-to_linear_map_symm f g)
+
+      pub comp-to_linear_map_symm_eq : (f : M₂ →ₛₗ⟨ σ₂₃ ⟩ M₃) (g : M₁ →ₛₗ⟨ σ₁₃ ⟩ M₃)
+          → g ∘ₛₗ (symm e₁₂).to_linear_map ≡ f ↔ g ≡ f ∘ₛₗ e₁₂.to_linear_map
+      unfolding DFunLike.coe
+      comp-to_linear_map_symm_eq f g =
+          (λ H. LinearMap.ext λ x. rw (← H) (ap (λ y. ⟦ g ⟧ y) (sym (symm_apply_apply e₁₂ x))),
+            λ H. LinearMap.ext λ x. rw H (ap (λ y. ⟦ f ⟧ y) (apply_symm_apply e₁₂ x)))
+
+    mod _ {σ₃₁ : R₃ →+* R₁} {σ₃₂ : R₃ →+* R₂} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₂ σ₃₂⦄ where
+      pub eq-to_linear_map_symm_comp : (f : M₃ →ₛₗ⟨ σ₃₁ ⟩ M₁) (g : M₃ →ₛₗ⟨ σ₃₂ ⟩ M₂)
+          → f ≡ (symm e₁₂).to_linear_map ∘ₛₗ g ↔ e₁₂.to_linear_map ∘ₛₗ f ≡ g
+      unfolding DFunLike.coe
+      eq-to_linear_map_symm_comp f g =
+          (λ H. LinearMap.ext λ x. rw H (apply_symm_apply e₁₂ (⟦ g ⟧ x)),
+            λ H. LinearMap.ext λ x. rw (← H) (sym (symm_apply_apply e₁₂ (⟦ f ⟧ x))))
+
+      pub to_linear_map_symm_comp-eq : (f : M₃ →ₛₗ⟨ σ₃₁ ⟩ M₁) (g : M₃ →ₛₗ⟨ σ₃₂ ⟩ M₂)
+          → (symm e₁₂).to_linear_map ∘ₛₗ g ≡ f ↔ g ≡ e₁₂.to_linear_map ∘ₛₗ f
+      unfolding DFunLike.coe
+      to_linear_map_symm_comp-eq f g =
+          (λ H. LinearMap.ext λ x. rw (← H) (sym (apply_symm_apply e₁₂ (⟦ g ⟧ x))),
+            λ H. LinearMap.ext λ x. rw H (symm_apply_apply e₁₂ (⟦ f ⟧ x)))
+
+      pub to_linear_map_symm_comp-eqᵖ : (f : M₃ →ₛₗ⟨ σ₃₁ ⟩ M₁) (g : M₃ →ₛₗ⟨ σ₃₂ ⟩ M₂)
+          → (symm e₁₂).to_linear_map ∘ₛₗ g ≡ᵖ f ≡ g ≡ᵖ e₁₂.to_linear_map ∘ₛₗ f
+      to_linear_map_symm_comp-eqᵖ f g = eqv (to_linear_map_symm_comp-eq f g)
+
+      pub comp-to_linear_map-eq_iff : (f g : M₃ →ₛₗ⟨ σ₃₁ ⟩ M₁)
+          → e₁₂.to_linear_map ∘ₛₗ⟨ σ₃₂ ⟩ f ≡ e₁₂.to_linear_map ∘ₛₗ g ↔ f ≡ g
+      comp-to_linear_map-eq_iff f g =
+          (λ h.
+              (eq-to_linear_map_symm_comp f (e₁₂.to_linear_map ∘ₛₗ f)).1 Root.refl
+              ∙ (to_linear_map_symm_comp-eq g (e₁₂.to_linear_map ∘ₛₗ f)).1 h,
+            ap λ k. e₁₂.to_linear_map ∘ₛₗ k)
+
+    pub eq-comp-to_linear_map_iff :
+        {σ₁₃ : R₁ →+* R₃} {σ₂₃ : R₂ →+* R₃} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        {e₁₂ : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂} ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₃ σ₂₃⦄
+        (f g : M₂ →ₛₗ⟨ σ₂₃ ⟩ M₃)
+        → f ∘ₛₗ⟨ σ₁₃ ⟩ e₁₂.to_linear_map ≡ g ∘ₛₗ e₁₂.to_linear_map ↔ f ≡ g
+    eq-comp-to_linear_map_iff {e₁₂} f g =
+        (λ h.
+            (eq-comp-to_linear_map_symm {e₁₂ = e₁₂} f (f ∘ₛₗ e₁₂.to_linear_map)).1 Root.refl
+            ∙ sym ((eq-comp-to_linear_map_symm g (f ∘ₛₗ e₁₂.to_linear_map)).1 (sym h)),
+          ap λ k. k ∘ₛₗ e₁₂.to_linear_map)
+
+    pub comp_symm_cancel_left :
+        {σ₃₁ : R₃ →+* R₁} {σ₃₂ : R₃ →+* R₂} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₂ σ₃₂⦄ (e : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
+        (f : M₃ →ₛₗ⟨ σ₃₂ ⟩ M₂)
+        → e.to_linear_map ∘ₛₗ (symm e).to_linear_map ∘ₛₗ⟨ σ₃₁ ⟩ f ≡ f
+    comp_symm_cancel_left e f = search (comp_symm_assoc)
+
+    pub symm_comp_cancel_left :
+        {σ₃₁ : R₃ →+* R₁} {σ₃₂ : R₃ →+* R₂} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₂ σ₃₂⦄ (e : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
+        (f : M₃ →ₛₗ⟨ σ₃₁ ⟩ M₁)
+        → (symm e).to_linear_map ∘ₛₗ e.to_linear_map ∘ₛₗ⟨ σ₃₂ ⟩ f ≡ f
+    symm_comp_cancel_left e f = search (symm_comp_assoc)
+
+    pub comp_symm_cancel_right :
+        {σ₁₃ : R₁ →+* R₃} {σ₂₃ : R₂ →+* R₃} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₃ σ₂₃⦄ (e : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
+        (f : M₂ →ₛₗ⟨ σ₂₃ ⟩ M₃)
+        → (f ∘ₛₗ⟨ σ₁₃ ⟩ e.to_linear_map) ∘ₛₗ (symm e).to_linear_map ≡ f
+    unfolding DFunLike.coe
+    comp_symm_cancel_right e f =
+        search (apply_symm_apply {R = R₁} {S = R₂} {M = M₁} {M₂ = M₂}, LinearMap.ext)
+
+    pub symm_comp_cancel_right :
+        {σ₁₃ : R₁ →+* R₃} {σ₂₃ : R₂ →+* R₃} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+        ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
+        ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₃ σ₂₃⦄ (e : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
+        (f : M₁ →ₛₗ⟨ σ₁₃ ⟩ M₃)
+        → (f ∘ₛₗ⟨ σ₂₃ ⟩ (symm e).to_linear_map) ∘ₛₗ e.to_linear_map ≡ f
+    unfolding DFunLike.coe
+    symm_comp_cancel_right e f =
+        search (symm_apply_apply {R = R₁} {S = R₂} {M = M₁} {M₂ = M₂}, LinearMap.ext)
+
+    mod _ {σ₁₃ : R₁ →+* R₃} {σ₃₁ : R₃ →+* R₁} ⦃rhipσ₁₃σ₃₁ : RingHomInvPair σ₁₃ σ₃₁⦄
+        ⦃rhipσ₃₁σ₁₃ : RingHomInvPair σ₃₁ σ₁₃⦄ {σ₂₃ : R₂ →+* R₃} {σ₃₂ : R₃ →+* R₂}
+        ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
+        ⦃re₂₃ : RingHomInvPair σ₂₃ σ₃₂⦄ ⦃re₃₂ : RingHomInvPair σ₃₂ σ₂₃⦄
+        ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄ ⦃rhctσ₃₂ : RingHomCompTriple σ₃₂ σ₂₁ σ₃₁⦄
+        ⦃rhctσ₂₁ : RingHomCompTriple σ₂₁ σ₁₃ σ₂₃⦄ ⦃rhctσ₃₁ : RingHomCompTriple σ₃₁ σ₁₂ σ₃₂⦄
+        (e : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) where
+      pub trans_symm_cancel_left :
+          (f : M₁ ≃ₛₗ⟨ σ₁₃ ， σ₃₁ ⟩ M₃) → trans e (trans {σ₁₃ = σ₂₃} {σ₃₁ = σ₃₂} (symm e) f) ≡ f
+      unfolding DFunLike.coe trans
+      trans_symm_cancel_left f = search (ext, symm_apply_apply {R = R₁} {S = R₂} {M = M₁} {M₂ = M₂})
+
+      pub symm_trans_cancel_left :
+          (f : M₂ ≃ₛₗ⟨ σ₂₃ ， σ₃₂ ⟩ M₃) → trans (symm e) (trans {σ₁₃ = σ₁₃} {σ₃₁ = σ₃₁} e f) ≡ f
+      unfolding DFunLike.coe trans
+      symm_trans_cancel_left f = search (ext, apply_symm_apply {R = R₁} {S = R₂} {M = M₁} {M₂ = M₂})
+
+      pub trans_symm_cancel_right :
+          (f : M₃ ≃ₛₗ⟨ σ₃₁ ， σ₁₃ ⟩ M₁) → trans (trans {σ₁₃ = σ₃₂} {σ₃₁ = σ₂₃} f e) (symm e) ≡ f
+      unfolding DFunLike.coe trans
+      trans_symm_cancel_right f = search (ext, symm_apply_apply)
+
+      pub symm_trans_cancel_right :
+          (f : M₃ ≃ₛₗ⟨ σ₃₂ ， σ₂₃ ⟩ M₂) → trans (trans {σ₁₃ = σ₃₁} {σ₃₁ = σ₁₃} f (symm e)) e ≡ f
+      unfolding DFunLike.coe trans
+      symm_trans_cancel_right f = search (ext, apply_symm_apply)
+
+  pub refl_symm {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      → symm (refl R M) ≡ refl R M
+  unfolding DFunLike.coe refl
+  refl_symm = Root.refl
+
+  mod _ {ℓ κ μ ν} {R₁ : Type ℓ} ⦃cR₁ : Coded R₁⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M₁ : Type μ}
+      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR₁ : Semiring R₁⦄ ⦃sR₂ : Semiring R₂⦄
+      ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M₁ : Module R₁ M₁⦄
+      ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R₁ →+* R₂} {σ₂₁ : R₂ →+* R₁} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
+      ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ (f : M₁ ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) where
+    pub self_trans_symm : trans f (symm f) ≡ refl R₁ M₁
+    unfolding DFunLike.coe refl trans
+    self_trans_symm = ext (symm_apply_apply f)
+
+    pub symm_trans_self : trans (symm f) f ≡ refl R₂ M₂
+    unfolding DFunLike.coe refl trans
+    symm_trans_self = ext (apply_symm_apply f)
+
+  pub refl_to_linear_map {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      → (refl R M).to_linear_map ≡ LinearMap.id
+  unfolding refl
+  refl_to_linear_map = Root.refl
+
+  pub map-smul {ℓ κ μ} :
+      {R₁ : Type ℓ} ⦃cR₁ : Coded R₁⦄ {N₁ : Type κ} ⦃cN₁ : Coded N₁⦄ {N₂ : Type μ} ⦃cN₂ : Coded N₂⦄
+      ⦃sR₁ : Semiring R₁⦄ ⦃mN₁ : AddCommMonoid N₁⦄ ⦃mN₂ : AddCommMonoid N₂⦄
+      ⦃module_N₁ : Module R₁ N₁⦄ ⦃module_N₂ : Module R₁ N₂⦄ (e : N₁ ≃ₗ⟨ R₁ ⟩ N₂) (c : R₁) (x : N₁)
+      → ⟦ e ⟧ (c • x) ≡ c • ⟦ e ⟧ x
+  unfolding DFunLike.coe
+  map-smul e c x = out_eq (e.to_linear_map.map_smul'' ⬝ c ⬝ x)
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
+      ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S} {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄
+      ⦃re₂ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+    pub mk-coe : (f : M₂ → M) (h₁ : LeftInverse f e.to_fun) (h₂ : RightInverse f e.to_fun)
+        → record { to_linear_map = e.to_linear_map; inv_fun = f; left_inv' = h₁; right_inv' = h₂ }
+          ≡ e
+    unfolding DFunLike.coe
+    mk-coe f h₁ h₂ = search ext
+
+    pub map-add : (a b : M) → ⟦ e ⟧ (a + b) ≡ ⟦ e ⟧ a + ⟦ e ⟧ b
+    map-add a b =
+        Root.map-add
+          ⦃ahF = SemilinearMapClass-to_add_hom_class {R = R} {S = S} {σ = σ}
+            ⦃i = SemilinearEquivClass.semilinear_map_class _ {σ' = σ'}⦄⦄
+          e a b
+
+    pub map-zero : ⟦ e ⟧ 𝟘 ≡ 𝟘
+    map-zero =
+        Root.map-zero
+          ⦃zhF = AddMonoidHomClass-to_zero_hom_class
+            ⦃i = DistribMulActionSemiHomClass-to_add_monoid_hom_class
+              ⦃i = SemilinearMapClass.distrib_mul_action_semi_hom_class _
+                ⦃smF = SemilinearEquivClass.semilinear_map_class _ ⦃s = semilinear_equiv_class⦄⦄⦄⦄⦄
+          e
+
+    pub map-smulₛₗ : (c : R) (x : M) → ⟦ e ⟧ (c • x) ≡ ⟦ σ ⟧ c • DFunLike.coe e x
+    unfolding DFunLike.coe
+    map-smulₛₗ c x = LinearMap.map-smul' e.to_linear_map c x
+
+    pub map-eq-zero_iff : {x : M} → DFunLike.coe {β = λ _. M₂} e x ≡ 𝟘 ↔ x ≡ 𝟘
+    unfolding DFunLike.coe
+    map-eq-zero_iff = AddEquiv.map-eq-zero_iff (to_add_equiv e)
+
+    pub map-ne-zero_iff : {x : M} → ⟦ e ⟧ x ≢ 𝟘 ↔ x ≢ 𝟘
+    map-ne-zero_iff = Iff.not map-eq-zero_iff
+
+    pub symm_symm : symm (symm e) ≡ e
+    unfolding DFunLike.coe
+    symm_symm = mathlib.Prelude.Base.refl
+
+  pub symm_Bijective {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modSM₂ : Module S M₂⦄ {σ : R →+* S}
+      {σ' : S →+* R} ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      → Bijective (symm {M = M} {M₂ = M₂} ⦃re₂ = rhipσ'σ⦄)
+  symm_Bijective =
+      Bijective.iff_has_inverse.1
+        (∣ (symm, (in_all λ e. in_eq (symm_symm e), in_all λ e. in_eq (symm_symm e))) ∣₁)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ μ ν} {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν}
+        ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄ ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S}
+        {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄ ⦃re₂ : RingHomInvPair σ' σ⦄ where
+      pub mk-coe' :
+          (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) (f : M₂ → M) (h₁ : (x y : M₂) → f (x + y) ≐ f x + f y)
+          (h₂ : El (∀₂ᵖ λ (m : S) (x : M₂). f (m • x) ≡ᵖ ⟦ σ' ⟧ m • f x)) (h₃ : LeftInverse ⟦ e ⟧ f)
+          (h₄ : RightInverse ⟦ e ⟧ f)
+          → record {
+            to_linear_map = LinearMap.mk (AddHom.mk f h₁) h₂;
+            inv_fun = ⟦ e ⟧;
+            left_inv' = h₃;
+            right_inv' = h₄;
+          }
+            ≡ symm e
+      unfolding DFunLike.coe Injectiveᵖ
+      mk-coe' e f h₁ h₂ h₃ h₄ = out_eq (
+          (Bijective.injective symm_Bijective) ⬝ _ ⬝ _ ⬝ in_eq (ext λ _. mathlib.Prelude.Base.refl))
+
+      pub symm_mk :
+          (to_linear_map : M →ₛₗ⟨ σ ⟩ M₂) (inv_fun : M₂ → M)
+          (h₁ : LeftInverse inv_fun to_linear_map.to_fun)
+          (h₂ : RightInverse inv_fun to_linear_map.to_fun)
+          → symm (mk {σ' = σ'} to_linear_map inv_fun h₁ h₂) ≡ record {
+            to_linear_map = record {
+              to_add_hom = record {
+                to_fun = inv_fun;
+                map_add'' =
+                    unfold DFunLike.coe in
+                    recode (
+                      AddHom.map-add' (symm (mk {σ' = σ'} to_linear_map inv_fun h₁ h₂)).to_add_hom);
+              };
+              map_smul'' =
+                  unfold DFunLike.coe in
+                  enc (
+                    LinearMap.map-smul'
+                      (symm (mk {σ' = σ'} to_linear_map inv_fun h₁ h₂)).to_linear_map);
+            };
+            inv_fun = ⟦ to_linear_map ⟧;
+            left_inv' =
+                unfold DFunLike.coe in (symm (mk {σ' = σ'} to_linear_map inv_fun h₁ h₂)).left_inv';
+            right_inv' =
+                unfold DFunLike.coe in (symm (mk {σ' = σ'} to_linear_map inv_fun h₁ h₂)).right_inv';
+          }
+      unfolding DFunLike.coe
+      symm_mk to_linear_map inv_fun h₁ h₂ = mathlib.Prelude.Base.refl
+
+    mod _ {κ μ} {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄
+        ⦃modRM₂ : Module R M₂⦄ where
+      -- For a more powerful version, see `LinearEquiv.coe_symm_mk'`.
+      pub coe_symm_mk :
+          {to_fun : M → M₂} {inv_fun : M₂ → M}
+          {map_add : (x y : M) → to_fun (x + y) ≐ to_fun x + to_fun y}
+          {map_smul : El (∀₂ᵖ λ (m : R) (x : M). to_fun (m • x) ≡ᵖ ⟦ RingHom.id R ⟧ m • to_fun x)}
+          {left_inv : LeftInverse inv_fun to_fun} {right_inv : RightInverse inv_fun to_fun}
+          → DFunLike.coe {F = M₂ ≃ₗ⟨ R ⟩ M} (
+              symm (record {
+                to_linear_map = LinearMap.mk (AddHom.mk to_fun map_add) map_smul;
+                inv_fun = inv_fun;
+                left_inv' = left_inv;
+                right_inv' = right_inv;
+              }))
+            ≡ inv_fun
+      unfolding DFunLike.coe
+      coe_symm_mk = mathlib.Prelude.Base.refl
+
+      pub coe_symm_mk' :
+          {f : M →ₗ⟨ R ⟩ M₂} {inv_fun : M₂ → M} {left_inv : LeftInverse inv_fun f.to_fun}
+          {right_inv : RightInverse inv_fun f.to_fun}
+          → DFunLike.coe {F = M₂ ≃ₗ⟨ R ⟩ M} (
+              symm (record {
+                to_linear_map = f;
+                inv_fun = inv_fun;
+                left_inv' = left_inv;
+                right_inv' = right_inv;
+              }))
+            ≡ inv_fun
+      unfolding DFunLike.coe
+      coe_symm_mk' = mathlib.Prelude.Base.refl
+
+    mod _ {κ μ ν} {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν}
+        ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄ ⦃module_S_M₂ : Module S M₂⦄ {σ : R →+* S}
+        {σ' : S →+* R} ⦃re₁ : RingHomInvPair σ σ'⦄ ⦃re₂ : RingHomInvPair σ' σ⦄
+        (e : M ≃ₛₗ⟨ σ ， σ' ⟩ M₂) where
+      pub bijective : Bijective ⟦ e ⟧
+      unfolding DFunLike.coe
+      bijective = Equiv.bijective (to_equiv e)
+
+      pub injective : Injective ⟦ e ⟧
+      unfolding DFunLike.coe
+      injective = Equiv.injective (to_equiv e)
+
+      pub surjective : Surjective ⟦ e ⟧
+      unfolding DFunLike.coe
+      surjective = Equiv.surjective (to_equiv e)
+
+      pub image-eq-preimage_symm : (s : Set M) → ⟦ e ⟧ '' s ≡ ⟦ symm e ⟧ ⁻¹' s
+      unfolding DFunLike.coe
+      image-eq-preimage_symm s = Equiv.image-eq-preimage_symm (to_equiv e) s
+
+      pub image_symm_eq-preimage : (s : Set M₂) → ⟦ symm e ⟧ '' s ≡ ⟦ e ⟧ ⁻¹' s
+      unfolding DFunLike.coe
+      image_symm_eq-preimage s = Equiv.image-eq-preimage_symm (Equiv.symm (to_equiv e)) s
+
+  -- `Equiv.cast` applied to the equality of types `M i ≡ M j` obtained from `h`, as a linear equiv.
+  --
+  -- Note that unlike `Equiv.cast`, this takes an equality of indices rather than an equality of
+  -- types, to avoid having to deal with an equality of the algebraic structure itself.
+  unfoldable pub cast {ℓ κ μ} :
+      {R : Type ℓ} ⦃sR : Semiring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {M : ι → Type μ}
+      ⦃cM : (a : ι) → Coded (M a)⦄ ⦃mM : (i : ι) → AddCommMonoid (M i)⦄
+      ⦃modRM : (i : ι) → Module R (M i)⦄ {i j : ι} (h : i ≐ j)
+      → M i ≃ₗ⟨ R ⟩ M j
+  cast {R} {M} {i} {j} h =
+      let x : M i ≃+ M j = AddEquiv.cast {M = M} h in
+      record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = x.to_equiv.0;
+            map_add'' = recode (AddEquiv.map-add' (AddEquiv.cast {M = M} h));
+          };
+          map_smul'' =
+              unfold AddEquiv.cast DFunLike.coe Equiv.cast in
+              in_all λ x. in_all λ x'.
+                let E : (y : M i)
+                    → Eq.rec {motive = λ z _. z.carrier} y
+                        (in_eq (ap (λ a. ⟨ M a ⟩) (Root.refl {a = i})))
+                      ≡ y =
+                  λ y. Eq.rec_refl (U) (U-coded) ⟨ M i ⟩ (λ z _. z.carrier) y _ in
+                Eq.rec⁰
+                  {motive = λ k t.
+                    (AddEquiv.cast {M = M} t).to_equiv.0 (x • x')
+                    ≡ᵖ ⟦ RingHom.id R ⟧ x • (AddEquiv.cast {M = M} t).to_equiv.0 x'}
+                  (in_eq (E (x • x') ∙ ap (x •◌) (sym (E x')))) {b = j} (dec h);
+        };
+        inv_fun = Equiv.inv_fun x.to_equiv;
+        left_inv' = equiv_left (AddEquiv.cast {M = M} h).to_equiv;
+        right_inv' = equiv_right (AddEquiv.cast {M = M} h).to_equiv;
+      }
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {M : ι → Type μ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃mM : (i : ι) → AddCommMonoid (M i)⦄
+      ⦃modRM : (i : ι) → Module R (M i)⦄ {i j : ι} (h : i ≐ j) where
+    pub cast_symm_apply : (a : M j)
+        → ⟦ symm (cast {R = R} {M = M} h) ⟧ a
+          ≡ Root.cast (in_eq (sym (ap (λ (a : ι). ⟨ M a ⟩) (out_eq h)))) a
+    unfolding AddEquiv.cast DFunLike.coe Equiv.cast cast
+    cast_symm_apply a = mathlib.Prelude.Base.refl
+
+    pub cast_apply : (a : M i)
+        → ⟦ cast {R = R} {M = M} h ⟧ a ≡ Root.cast (in_eq (ap (λ (a : ι). ⟨ M a ⟩) (out_eq h))) a
+    unfolding AddEquiv.cast DFunLike.coe Equiv.cast cast
+    cast_apply a = mathlib.Prelude.Base.refl
+
+pub mod RingEquiv where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ (f : R ≃+* S) where
+    pub to_semilinear_equiv-ring_hom_inv_pair :
+        RingHomInvPair
+          (RingHomClass.to_ring_hom {α = S} {β = R} (symm f))
+          (RingHomClass.to_ring_hom f)
+    to_semilinear_equiv-ring_hom_inv_pair =
+        let instance if' = RingHomInvPair.of_RingEquiv f in
+        RingHomInvPair.symm (RingHomClass.to_ring_hom f) (RingHomClass.to_ring_hom (symm f))
+
+    -- Interpret a `RingEquiv` `f` as an `f`-semilinear equiv.
+    unfoldable pub to_semilinear_equiv :
+        ◌≃ₛₗ⟨◌，◌⟩◌ R
+          (RingHomClass.to_ring_hom f)
+          (RingHomClass.to_ring_hom (symm f))
+          ⦃rhipστ = RingHomInvPair.of_RingEquiv f⦄
+          ⦃rhipτσ = to_semilinear_equiv-ring_hom_inv_pair⦄
+          S
+    to_semilinear_equiv = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = ⟦ f ⟧;
+          map_add'' = unfold DFunLike.coe in recode (map-add' f);
+        };
+        map_smul'' = unfold DFunLike.coe RingHomClass.to_ring_hom in enc (map-mul f);
+      };
+      inv_fun = Equiv.inv_fun f.to_equiv;
+      left_inv' = unfold DFunLike.coe in equiv_left f.to_equiv;
+      right_inv' = unfold DFunLike.coe in equiv_right f.to_equiv;
+    }
+
+    pub to_semilinear_equiv_apply : (a : R) → ⟦ to_semilinear_equiv ⟧ a ≡ ⟦ f ⟧ a
+    unfolding DFunLike.coe to_semilinear_equiv symm RingHomClass.to_ring_hom
+    to_semilinear_equiv_apply a = refl
+
+    pub to_semilinear_equiv_symm_apply : (a : S)
+        → let instance i = RingHomInvPair.of_RingEquiv f in
+          let instance j = to_semilinear_equiv-ring_hom_inv_pair in
+          ⟦ LinearEquiv.symm to_semilinear_equiv ⟧ a ≡ Equiv.inv_fun f.to_equiv a
+    unfolding DFunLike.coe to_semilinear_equiv
+    to_semilinear_equiv_symm_apply a = refl
+
+pub mod DFunLike where
+  abbrev pub via_semilinear_equiv_symm {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : Semiring α₁⦄
+      ⦃sα₂ : Semiring α₂⦄ {a : α₁ ≃+* α₂}
+      (x : FunLike
+        (◌≃ₛₗ⟨◌，◌⟩◌ α₁
+          (RingHomClass.to_ring_hom (RingEquiv.symm (RingEquiv.symm a)))
+          (RingHomClass.to_ring_hom (RingEquiv.symm a))
+          ⦃rhipστ = RingEquiv.symm_to_semilinear_equiv_symm_apply-cast-ring_hom_inv_pair a⦄
+          ⦃rhipτσ = RingHomInvPair.of_RingEquiv (RingEquiv.symm a)⦄
+          α₂)
+        α₁ α₂)
+      → DFunLike
+          (◌≃ₛₗ⟨◌，◌⟩◌ α₁
+            (RingHomClass.to_ring_hom {α = α₁} {β = α₂} a)
+            (RingHomClass.to_ring_hom (RingEquiv.symm a))
+            ⦃rhipστ = RingEquiv.symm_to_semilinear_equiv_symm_apply-cast-inv_pair-self-symm⦄
+            ⦃rhipτσ = RingEquiv.symm_to_semilinear_equiv_symm_apply-cast-inv_pair-symm-self⦄
+            α₂)
+          α₁
+          λ _. α₂
+  via_semilinear_equiv_symm x = record {
+    coe' = λ a. x.coe' (cast_semilinear_equiv_symm a);
+    coe_injective' =
+        unfold DFunLike.coe MulEquiv.symm RingEquiv.symm RingHomClass.to_ring_hom in
+        x.coe_injective';
+  }
+
+pub mod RingEquiv where
+  pub symm_to_semilinear_equiv_symm_apply {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      (f : R ≃+* S) (x : R)
+      → ⟦ LinearEquiv.symm ⦃re₁ = _⦄ ⦃re₂ = _⦄ (
+            symm_to_semilinear_equiv_symm_apply-cast (to_semilinear_equiv
+              (symm f))) ⟧⟨ DFunLike.via_semilinear_equiv_symm EquivLike.to_fun_like ⟩
+          x
+        ≡ ⟦ f ⟧ x
+  unfolding DFunLike.cast_semilinear_equiv_symm to_semilinear_equiv
+  symm_to_semilinear_equiv_symm_apply f x = refl
+
+pub mod LinearEquiv where
+  -- An involutive linear map is a linear equivalence.
+  unfoldable pub of_involutive {ℓ κ} :
+      {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ {σ σ' : R →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : M →ₛₗ⟨ σ ⟩ M) (hf : Involutive ⟦ f ⟧)
+      → M ≃ₛₗ⟨ σ ， σ' ⟩ M
+  of_involutive f hf = record {
+    to_linear_map = f;
+    inv_fun = Equiv.inv_fun (Involutive.to_perm ⟦ f ⟧ hf);
+    left_inv' = unfold DFunLike.coe Involutive.to_perm in equiv_left (Involutive.to_perm ⟦ f ⟧ hf);
+    right_inv' =
+        unfold DFunLike.coe Involutive.to_perm in equiv_right (Involutive.to_perm ⟦ f ⟧ hf);
+  }
+
+  pub coe-of_involutive {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {σ σ' : R →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : M →ₛₗ⟨ σ ⟩ M) (hf : Involutive ⟦ f ⟧)
+      → ⟦ of_involutive {σ' = σ'} f hf ⟧ ≡ ⟦ f ⟧
+  unfolding DFunLike.coe Involutiveᵖ of_involutive
+  coe-of_involutive f hf = Root.refl
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    mod _ {μ ν} {V : Type μ} ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃sR : Semiring R⦄
+        ⦃sS : Semiring S⦄ ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ ⦃modSV : Module S V⦄
+        ⦃mW : AddCommMonoid W⦄ ⦃modRW : Module R W⦄ ⦃modSW : Module S W⦄ ⦃scR : SMulCommClass R S W⦄
+        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R V⦄ ⦃stS' : IsScalarTower S R W⦄ where
+      pub has_smul-left_inv : (α : S ˣ) (e : V ≃ₗ⟨ R ⟩ W) (x : V)
+          → (α ⁻¹).val • ⟦ symm e ⟧ ((α.val • e.to_linear_map).to_fun x) ≐ x
+      unfolding DFunLike.coe
+      has_smul-left_inv α e x =
+          let h : (α ⁻¹).val • ⟦ symm e ⟧ (α.val • ⟦ e ⟧ x) ≡ x =
+            rw
+              (LinearMapClass.map-smul_of_tower ⦃modSM₂ = modRV⦄
+                  ⦃lmF = SemilinearEquivClass.semilinear_map_class _ {σ' = RingHom.id R}⦄ (symm e)
+                  α.val (⟦ e ⟧ x),
+                symm_apply_apply e x, smul-smul, Units.inv-mul α, one-smul _) in
+          in_eq h
+
+      pub has_smul-right_inv : (α : S ˣ) (e : V ≃ₗ⟨ R ⟩ W) (x : W)
+          → (α.val • e.to_linear_map).to_fun ((α ⁻¹).val • DFunLike.coe (symm e) x) ≐ x
+      unfolding DFunLike.coe
+      has_smul-right_inv α e = λ _. in_eq (
+          simp (LinearMap.map-smul_of_tower {M = V} {M₂ = W} {R = S} {S = R}, apply_symm_apply,
+              smul-smul {M = S} {α = W}, Units.mul-inv {α = S}, one-smul _)
+            mathlib.Prelude.Base.refl)
+
+      -- Left scalar multiplication of a unit and a linear equivalence, as a linear equivalence.
+      instance abbrev pub has_smul : SMul (S ˣ) (V ≃ₗ⟨ R ⟩ W)
+      has_smul = record {
+        smul = λ α e. record {
+          to_linear_map = α.val • e.to_linear_map;
+          inv_fun = λ x. (α ⁻¹).val • DFunLike.coe {β = λ _. V} (symm e) x;
+          left_inv' = unfold law in in_all (has_smul-left_inv α e);
+          right_inv' = unfold law in in_all (has_smul-right_inv α e);
+        };
+      }
+
+      pub smul_apply : (α : S ˣ) (e : V ≃ₗ⟨ R ⟩ W) (x : V) → ⟦ α • e ⟧ x ≡ α.val • ⟦ e ⟧ x
+      unfolding DFunLike.coe
+      smul_apply α e x = mathlib.Prelude.Base.refl
+
+      pub symm_smul_apply :
+          (e : V ≃ₗ⟨ R ⟩ W) (α : S ˣ) (x : W) → ⟦ symm (α • e) ⟧ x ≡ (α ⁻¹).val • ⟦ symm e ⟧ x
+      unfolding DFunLike.coe
+      symm_smul_apply e α x = mathlib.Prelude.Base.refl
+
+    mod _ {μ ν} {V : Type μ} ⦃cV : Coded V⦄ {W : Type ν} ⦃cW : Coded W⦄ ⦃sR : Semiring R⦄
+        ⦃sS : Semiring S⦄ ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ ⦃modSV : Module S V⦄
+        ⦃mW : AddCommMonoid W⦄ ⦃modRW : Module R W⦄ ⦃modSW : Module S W⦄ ⦃scR : SMulCommClass R S W⦄
+        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R V⦄ ⦃stS' : IsScalarTower S R W⦄ where
+      pub symm_smul :
+          ⦃scR' : SMulCommClass R S V⦄ (e : V ≃ₗ⟨ R ⟩ W) (α : S ˣ) → symm (α • e) ≡ α ⁻¹ • symm e
+      unfolding DFunLike.coe
+      symm_smul e α = mathlib.Prelude.Base.refl
+
+      pub to_linear_map-smul :
+          (e : V ≃ₗ⟨ R ⟩ W) (α : S ˣ) → (α • e).to_linear_map ≡ α.val • e.to_linear_map
+      to_linear_map-smul e α = Root.refl
+
+pub from LinearEquiv use has_smul as LinearEquiv-has_smul
+
+infixl 80 ◌≪≫ₗ◌
+abbrev pub ◌≪≫ₗ◌ {ℓ κ μ ν} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
+    {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ {sR : Semiring R} {mM₁ : AddCommMonoid M₁}
+    {mM₂ : AddCommMonoid M₂} {mM₃ : AddCommMonoid M₃} {module_M₁ : Module R M₁ ⦃sR = sR⦄ ⦃mM = mM₁⦄}
+    {module_M₂ : Module R M₂ ⦃sR = sR⦄ ⦃mM = mM₂⦄} {module_M₃ : Module R M₃ ⦃sR = sR⦄ ⦃mM = mM₃⦄}
+    (e₁ : ◌≃ₗ⟨◌⟩◌ M₁ ⦃mM = mM₁⦄ R ⦃sR = sR⦄ ⦃modRM = module_M₁⦄ M₂ ⦃mN = mM₂⦄ ⦃modRN = module_M₂⦄)
+    (e₂ : ◌≃ₗ⟨◌⟩◌ M₂ ⦃mM = mM₂⦄ R ⦃sR = sR⦄ ⦃modRM = module_M₂⦄ M₃ ⦃mN = mM₃⦄ ⦃modRN = module_M₃⦄)
+    → ◌≃ₗ⟨◌⟩◌ M₁ ⦃mM = mM₁⦄ R ⦃sR = sR⦄ ⦃modRM = module_M₁⦄ M₃ ⦃mN = mM₃⦄ ⦃modRN = module_M₃⦄
+◌≪≫ₗ◌ {sR} {mM₁} {mM₂} {mM₃} {module_M₁} {module_M₂} {module_M₃} e₁ e₂ =
+    let instance isR = sR in
+    LinearEquiv.trans ⦃mM₁ = mM₁⦄ ⦃mM₂ = mM₂⦄ ⦃mM₃ = mM₃⦄ ⦃module_M₁ = module_M₁⦄
+      ⦃module_M₂ = module_M₂⦄ ⦃module_M₃ = module_M₃⦄ e₁ e₂
+
+pub mod LinearEquiv where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {S : Type ℓ₁} ⦃cS : Coded S⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {V : Type ℓ₃}
+      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ ⦃modSV : Module S V⦄
+      ⦃mW : AddCommMonoid W⦄ ⦃modRW : Module R W⦄ ⦃modSW : Module S W⦄ ⦃mG : AddCommMonoid G⦄
+      ⦃modRG : Module R G⦄ ⦃modSG : Module S G⦄ ⦃scR : SMulCommClass R S W⦄ ⦃smulSR : SMul S R⦄
+      ⦃stS : IsScalarTower S R V⦄ ⦃stS' : IsScalarTower S R W⦄ where
+    pub smul_trans :
+        ⦃scR' : SMulCommClass R S V⦄ ⦃stS'' : IsScalarTower S R G⦄ (α : S ˣ) (e : G ≃ₗ⟨ R ⟩ V)
+        (f : V ≃ₗ⟨ R ⟩ W)
+        → (α • e) ≪≫ₗ f ≡ α • e ≪≫ₗ f
+    unfolding DFunLike.coe trans
+    smul_trans α e f = ext λ x.
+        LinearMapClass.map-smul_of_tower {R = S} {S = R}
+          ⦃lmF = SemilinearEquivClass.semilinear_map_class _ ⦃s = semilinear_equiv_class⦄⦄ f α.val
+          (⟦ e ⟧ x)
+
+    pub trans_smul : ⦃stS'' : IsScalarTower S R G⦄ (α : S ˣ) (e : G ≃ₗ⟨ R ⟩ V) (f : V ≃ₗ⟨ R ⟩ W)
+        → e ≪≫ₗ (α • f) ≡ α • e ≪≫ₗ f
+    unfolding DFunLike.coe trans
+    trans_smul α e f = search ext
 
 -- ── rulesets
-pub ruleset simps = (LinearMap.ring_lmap_equiv_self_apply, LinearEquiv.pi_unique_symm_apply,
-    add_monoid_hom_lequiv_nat_apply, Module.comp_hom-to_linear_equiv_symm_apply,
-    LinearEquiv.smul_of_ne_zero_apply, LinearEquiv.to_add_equiv-to_int_linear_equiv,
-    LinearEquiv.coe-neg, LinearEquiv.restrict_scalars_inj,
-    LinearEquiv.to_add_equiv-to_nat_linear_equiv, AddEquiv.coe_symm_to_nat_linear_equiv,
-    LinearEquiv.conj_symm_conj, LinearEquiv.coe-to_linear_map-one,
-    add_monoid_end_ring_equiv_int_symm_apply, Units.symm_mul_right_linear_equiv,
-    AddEquiv.coe-to_nat_linear_equiv, Units.mul_right_linear_equiv_apply,
-    LinearEquiv.arrow_congr_add_equiv_symm_apply, LinearEquiv.arrow_congr_add_equiv_apply,
-    LinearEquiv.dom_mul_act_congr_right_apply, Units.to_equiv-mul_left_linear_equiv,
-    add_monoid_hom_lequiv_int_apply, LinearEquiv.restrict_scalars-to_linear_map,
-    LinearEquiv.smul_of_ne_zero_symm_apply, LinearEquiv.coe-curry, LinearMap.fun_left-id,
-    LinearEquiv.fun_congr_left_symm, AddEquiv.to_nat_linear_equiv-to_add_equiv,
-    LinearEquiv.sum_pi_equiv_prod_pi_apply, LinearEquiv.congr_right_symm_apply_apply,
-    LinearEquiv.symm_of_linear_map, AddEquiv.to_nat_linear_equiv_trans,
-    LinearEquiv.congr_left_apply, LinearEquiv.dom_mul_act_congr_right_symm_apply,
-    LinearEquiv.fun_congr_left-id, LinearEquiv.of_subsingleton_apply,
-    LinearEquiv.of_subsingleton_self, LinearEquiv.conj_ring_equiv_symm_apply_apply,
-    AddEquiv.to_nat_linear_equiv_refl, AddEquiv.to_int_linear_equiv-to_add_equiv,
-    LinearEquiv.arrow_congr_symm_apply, DistribMulAction.to_linear_equiv_apply,
-    AddEquiv.to_int_linear_equiv_symm, LinearMap.ring_lmap_equiv_self_symm_apply,
-    Module.comp_hom-to_linear_equiv_apply, LinearMap.pi_apply_apply, LinearEquiv.coe-one,
-    LinearEquiv.conj_apply_apply, AddEquiv.to_int_linear_equiv_refl,
-    add_monoid_hom_lequiv_nat_symm_apply, add_monoid_hom_lequiv_int_symm_apply,
-    Units.to_equiv-mul_right_linear_equiv, LinearEquiv.coe-of_linear_map,
-    LinearEquiv.sum_pi_equiv_prod_pi_symm_apply, add_monoid_end_ring_equiv_int_apply,
-    LinearEquiv.coe-to_linear_map-mul, LinearEquiv.conj-conj_symm, Units.symm_mul_left_linear_equiv,
-    LinearMap.fun_left_apply, LinearEquiv.restrict_scalars_apply,
-    LinearEquiv.automorphism_group-to_linear_map_monoid_hom_apply,
-    LinearEquiv.congr_left_symm_apply, LinearEquiv.conj-id, LinearEquiv.arrow_congr_apply,
-    Units.to_linear_map-mul_left_linear_equiv, LinearEquiv.zero_symm,
-    LinearEquiv.of_subsingleton_symm_apply, LinearEquiv.coe-curry_symm,
-    Units.mul_left_linear_equiv_apply, LinearEquiv.coe-zero, LinearEquiv.congr_right_apply_apply,
-    AddEquiv.coe-to_linear_equiv_symm, AddEquiv.coe_symm_to_int_linear_equiv,
-    LinearEquiv.conj_ring_equiv_apply_apply, Units.to_linear_map-mul_right_linear_equiv,
-    LinearEquiv.conj_refl, LinearEquiv.restrict_scalars_symm_apply, LinearMap.pi_apply_apply_apply,
-    LinearEquiv.symm_neg, AddEquiv.to_nat_linear_equiv_symm, AddEquiv.coe-to_linear_equiv,
-    DistribMulAction.to_linear_equiv_symm_apply, AddEquiv.to_int_linear_equiv_trans,
-    LinearEquiv.pi_unique_apply, DistribMulAction.to_module_aut_apply,
-    LinearEquiv.fun_congr_left_apply, AddEquiv.coe-to_int_linear_equiv, LinearEquiv.mul_apply,
-    LinearEquiv.fun_congr_left-comp)
+pub ruleset unmarked =
+    (SemilinearEquivClass-to_add_equiv_class, SemilinearEquivClass.semilinear_map_class)
+
+pub ruleset simps = (LinearEquiv.symm_equiv_apply_apply, LinearEquiv.apply_symm_apply,
+    LinearEquiv.comp_symm_assoc, LinearEquiv.symm_apply_apply, LinearEquiv.symm_comp_assoc,
+    LinearEquiv.comp-to_linear_map-eq_iff, LinearEquiv.symm_equiv_symm_apply_apply,
+    LinearEquiv.refl_to_linear_map, LinearEquiv.coe-coe, LinearEquiv.cast_symm_apply,
+    LinearEquiv.coe-to_equiv, LinearEquiv.to_linear_map_inj, LinearEquiv.inv_fun-eq_symm,
+    RingEquiv.to_semilinear_equiv_apply, LinearEquiv.symm_smul, LinearEquiv.to_equiv_symm,
+    LinearEquiv.coe_symm_to_equiv, LinearEquiv.symm_symm, LinearEquiv.to_equiv_inj,
+    LinearEquiv.coe-AddEquiv_apply, LinearEquiv.eq-comp-to_linear_map_iff, LinearEquiv.cast_apply,
+    LinearEquiv.trans_refl, LinearEquiv.coe-of_involutive, LinearEquiv.smul_apply,
+    LinearEquiv.refl_symm, RingEquiv.symm_to_semilinear_equiv_symm_apply, LinearEquiv.comp-coe,
+    LinearEquiv.coe_symm_mk', LinearEquiv.coe-mk, SemilinearEquivClass.semilinear_equiv_apply,
+    LinearEquiv.symm_equiv_symm_apply_symm_apply, LinearEquiv.trans_apply,
+    LinearEquiv.coe-to_linear_map, LinearEquiv.refl_trans, LinearEquiv.self_trans_symm,
+    LinearEquiv.mk-coe', LinearEquiv.symm_equiv_apply_symm_apply, LinearEquiv.mk-coe,
+    RingEquiv.to_semilinear_equiv_symm_apply, LinearEquiv.symm_trans_self, LinearEquiv.trans_symm,
+    LinearEquiv.refl_apply, LinearEquiv.symm_mk)

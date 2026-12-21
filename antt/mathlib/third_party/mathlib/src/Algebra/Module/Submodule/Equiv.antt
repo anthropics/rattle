@@ -1,554 +1,280 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Kevin Buzzard, Yury Kudryashov, Frédéric Dupuis,
---   Heather Macbeth
+-- Authors: Eric Wieser, Jujian Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Linear equivalences involving submodules
+-- # Results for pointwise instances on `Submodule`s using Finsupp
+--
+-- This file provides the following results:
+--
+-- When we consider subsets of `R` acting on `M`
+-- - `Submodule.pointwise_set_distrib_mul_action` : the action described above is distributive.
+-- - `Submodule.mem-Set-smul` : `x ∈ s • N` iff `x` can be written as r₀ • n₀ + ⋯ + rₖ • nₖ where
+--   `rᵢ ∈ s` and `nᵢ ∈ N`.
 
-from mathlib.Algebra.Group.Hom.Defs use map-add
-use mathlib.Algebra.Group.Hom.Defs.AddHom
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Action.Defs use
+    MulAction, MulAction-to_semigroup_action, SMulCommClass, SemigroupAction-to_smul, mul-smul,
+    one-smul, smul-smul, smul_comm
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_mul, MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-monoid
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+use mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-add, smul-zero
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-add_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∘ₛₗ⟨◌⟩◌, ⟦◌⟧₂
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
+    ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+use mathlib.Algebra.Module.LinearMap.End.DistribSMul
+from mathlib.Algebra.Module.Pi use Pi-Function-has_module
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
-    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use
-    Submodule-has_bot, Submodule-has_top, Submodule-order_bot
-from mathlib.Algebra.Ring.CompTypeclasses use
-    RingHomCompTriple, RingHomCompTriple-ids, RingHomCompTriple-right_ids, RingHomInvPair,
-    RingHomInvPair-ids, RingHomSurjective, RingHomSurjective-ids
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomSurjective
-from mathlib.Algebra.Ring.Defs use CommSemiring, CommSemiring-to_comm_monoid, Semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
+    Submodule, Submodule-add_comm_monoid, Submodule-add_submonoid_class, Submodule-coded,
+    Submodule-has_module, Submodule-partial_order, Submodule-set_like, Submodule-set_like-sort
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-complete_lattice, Submodule-has_bot
+from mathlib.Algebra.Module.Submodule.Pointwise use
+    Submodule-covariant_class_set_hsmul_le, Submodule-pointwise_add_comm_monoid,
+    Submodule-pointwise_set_smul
+from mathlib.Algebra.Order.Group.Action use smul_mono_right
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids, RingHomSurjective-ids
+from mathlib.Algebra.Ring.Defs use
+    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one, Semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, distrib_of_semiring
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Primitives use the_unique
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership, is_concrete_le
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Function use Injective, LeftInverse
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Prelude use ◌∘◌, ⟮◌，◌⟯
-from mathlib.Data.Set.Defs use Set, Set-has_membership
-from mathlib.Instances.Parts.Algebra use basics, modules, orders, semirings
-use mathlib.Logic.Function.Basic.Bijective
-from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
-from mathlib.Order.BoundedOrder.Basic use bot_unique
-from mathlib.Order.Notation use ⊤, ⊥ₒ
+from mathlib.Core.Prelude use ◌⊆◌
+from mathlib.Data.Finset.Defs use Finset-set_like-coe
+from mathlib.Data.Finsupp.Defs use Finsupp-coded, Finsupp-fun_like-coe, ◌→₀◌
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
+from mathlib.Data.Set.Defs use Set, Set-coded, Set-has_le, Set-has_membership, Set-has_subset_sign
+from mathlib.Order.ConditionallyCompleteLattice.Basic use
+    CompleteLattice-to_conditionally_complete_lattice
+from mathlib.Order.ConditionallyCompleteLattice.Defs use ConditionallyCompleteLattice-to_lattice
+from mathlib.Order.Defs.Lattice use
+    Lattice-to_semilattice_sup, le-sup_left, le-sup_right, sup-le_iff
+from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, le_antisymm
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, enc, in_all, in_all₄, in_and, in_eq, in_refl, in_true, obtain, out_eq,
-    recode, refl, subst, sym, the_unique_spec, ↔_mp, ∀₂ᵖ, ↥◌, ◌+◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, ap, dec, in_eq, law, obtain, refl, subst, sym,
+    ×_encodes, Π_coded, Σ_coded, ∀₂ᵖ, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌→ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, surjective
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, map-eq-zero_iff, symm, symm_apply_apply, symm_apply_eq, to_equiv
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearEquiv use submodule_map
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      add_apply, ext, map-add, map-smul, map-smul', smul_apply
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      mem-range, range-comp_of_range-eq-top, range-eq-top, range_restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+mod Finsupp where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum-single_index
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use
+      mem-supported, single-mem-supported, supported
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mul-mem-mul
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
 pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coe-add, coe-smul, mk-eq-zero
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-bot
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      comap, eq-zero_of_bot-Submodule, map, map-equiv-eq-comap_symm, mem-comap, mem-map,
-      mem-map_of_mem
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-mem
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+      add_comm_monoid, coe-smul, coe-zero, has_module
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-s_inf
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use coe-sum
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, mem-map
+  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use
+      Set-smul-bot, Set-smul-eq_of_le, Set-smul-le, mem-Set-smul_def, mem-Set-smul_of_mem-mem,
+      mem-singleton-Set-smul, pointwise_set_smul
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-sup
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
 
-mod Root where
-  pub mod LinearEquiv where
-    pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
-
-pub mod LinearEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃module_M : Module R M⦄ where
-    -- Linear equivalence between two equal submodules.
-    unfoldable pub of_eq : (p q : Submodule R M) (h : p ≐ q) → ↥ p ≃ₗ⟨ R ⟩ ↥ q
-    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop Set.equiv_of_eq
-        ◌∈ᵖ◌
-    of_eq p q h = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = (Set.equiv_of_eq (in_eq (ap ⟦◌⟧ (out_eq h)))).0;
-          map_add'' = λ _ _. in_refl;
-        };
-        map_smul'' = in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = Equiv.inv_fun (Set.equiv_of_eq (in_eq (ap ⟦◌⟧ (out_eq h))));
-      left_inv' = equiv_left (Set.equiv_of_eq (in_eq (ap ⟦◌⟧ (out_eq h))));
-      right_inv' = equiv_right (Set.equiv_of_eq (in_eq (ap ⟦◌⟧ (out_eq h))));
-    }
-
-    pub coe-of_eq_apply : {p q : Submodule R M} (h : p ≐ q) (x : ↥ p) → (⟦ of_eq p q h ⟧ x).0 ≡ x.0
-    unfolding DFunLike.coe of_eq
-    coe-of_eq_apply h x = refl
-
-    pub of_eq_symm :
-        {p q : Submodule R M} (h : p ≐ q) → symm (of_eq p q h) ≡ of_eq q p (in_eq (sym (dec h)))
-    unfolding of_eq
-    of_eq_symm h = refl
-
-    pub of_eq_rfl : {p : Submodule R M} → of_eq p p in_refl ≡ Root.LinearEquiv.refl R (↥ p)
-    unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl of_eq
-    of_eq_rfl = refl
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
-      ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
-      ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ (e : M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) where
-    -- A linear equivalence which maps a submodule of one module onto another, restricts to a linear
-    -- equivalence of the two submodules.
-    unfoldable pub of_submodules :
-        (p : Submodule R M) (q : Submodule R₂ M₂)
-        (h : Submodule.map ⦃rhsσ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ₂₁}⦄ e.to_linear_map p ≐ q)
-        → ↥ p ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ ↥ q
-    of_submodules p q h =
-        let instance ire₁₂ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = re₁₂⦄ in
-        trans (submodule_map e p) (of_eq (Submodule.map e.to_linear_map p) q h)
-
-    pub of_submodules_apply :
-        {p : Submodule R M} {q : Submodule R₂ M₂}
-        (h : Submodule.map ⦃rhsσ₁₂ = _⦄ e.to_linear_map p ≐ q) (x : ↥ p)
-        → (⟦ of_submodules p q h ⟧ x).0 ≡ ⟦ e ⟧ x.0
-    unfolding DFunLike.coe of_eq of_submodules submodule_map trans LinearMap.cod_restrict
-        LinearMap.dom_restrict Submodule.subtype
-    of_submodules_apply h x = refl
-
-    pub of_submodules_symm_apply :
-        {p : Submodule R M} {q : Submodule R₂ M₂}
-        (h : Submodule.map ⦃rhsσ₁₂ = _⦄ e.to_linear_map p ≐ q) (x : ↥ q)
-        → (⟦ symm (of_submodules p q h) ⟧ x).0 ≡ ⟦ symm e ⟧ x.0
-    unfolding DFunLike.coe Equiv.trans of_eq of_submodules submodule_map trans
-    of_submodules_symm_apply h x = refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ {κ μ ν} {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν}
-        ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM : Module R M⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂}
-        {σ₂₁ : R₂ →+* R} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
-        (f : M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂) (U : Submodule R₂ M₂) where
-      -- A linear equivalence of two modules restricts to a linear equivalence from the preimage of
-      -- any submodule to that submodule.
-      --
-      -- This is the linear equivalence between a submodule and its image under a linear
-      -- equivalence, but with `comap` on the left instead of `map` on the right.
-      unfoldable pub of_submodule' : ↥ (Submodule.comap f.to_linear_map U) ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ ↥ U
-      unfolding DFunLike.coe
-      of_submodule' = symm (
-          of_submodules (symm f) U (Submodule.comap (symm (symm f)).to_linear_map U)
-            (in_eq (Submodule.map-equiv-eq-comap_symm (symm f) U)))
-
-      pub of_submodule'-to_linear_map :
-          of_submodule'.to_linear_map ≡ LinearMap.cod_restrict U
-            (LinearMap.dom_restrict f.to_linear_map (Submodule.comap f.to_linear_map U))
-            unfold DFunLike.coe LinearMap.dom_restrict Set SetLike.coe Submodule.subtype ◌∈ᵖ◌ in
-              λ x. x.1
-      unfolding Equiv.trans of_eq of_submodule' of_submodules submodule_map trans
-          LinearMap.cod_restrict LinearMap.dom_restrict Submodule.subtype
-      of_submodule'-to_linear_map = refl
-
-      pub of_submodule'_apply :
-          (x : ↥ (Submodule.comap f.to_linear_map U)) → (⟦ of_submodule' ⟧ x).0 ≡ ⟦ f ⟧ x.0
-      unfolding DFunLike.coe Equiv.trans of_eq of_submodule' of_submodules submodule_map trans
-      of_submodule'_apply x = refl
-
-      pub of_submodule'_symm_apply : (x : ↥ U) → (⟦ symm of_submodule' ⟧ x).0 ≡ ⟦ symm f ⟧ x.0
-      unfolding DFunLike.coe of_eq of_submodule' of_submodules submodule_map trans
-          LinearMap.cod_restrict LinearMap.dom_restrict Submodule.subtype
-      of_submodule'_symm_apply x = refl
-
-    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃module_M : Module R M⦄ (p : Submodule R M) where
-      -- The top submodule of `M` is linearly equivalent to `M`.
-      unfoldable pub of_top : (h : p ≐ ⊤) → ↥ p ≃ₗ⟨ R ⟩ M
-      of_top h =
-          let x : ↥ p →ₗ⟨ R ⟩ M = Submodule.subtype p in
-          record {
-            to_linear_map = x;
-            inv_fun = λ x. (x, unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in rw (out_eq h) in_true);
-            left_inv' = unfold Set.univ Submodule.subtype in in_all λ _. in_refl;
-            right_inv' = unfold Set.univ Submodule.subtype in in_all λ _. in_refl;
-          }
-
-      pub of_top_apply : {h : p ≐ ⊤} (x : ↥ p) → ⟦ of_top h ⟧ x ≡ x.0
-      unfolding DFunLike.coe of_top Submodule.subtype
-      of_top_apply x = refl
-
-      pub coe-of_top_symm_apply : {h : p ≐ ⊤} (x : M) → (⟦ symm (of_top h) ⟧ x).0 ≡ x
-      unfolding DFunLike.coe of_top
-      coe-of_top_symm_apply x = refl
-
-      pub of_top_symm_apply : {h : p ≐ ⊤} (x : M)
-          → ⟦ symm (of_top h) ⟧ x
-            ≡ (x, unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in rw (out_eq h) in_true)
-      unfolding DFunLike.coe of_top
-      of_top_symm_apply x = refl
-
-      pub to_linear_map-of_top : {h : p ≐ ⊤} → (of_top h).to_linear_map ≡ Submodule.subtype p
-      unfolding of_top Submodule.subtype
-      to_linear_map-of_top = refl
-
-    mod _ {κ μ ν} {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν}
-        ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄ where
-      pub range :
-          ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R}
-          ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄
-          (e : M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-          → LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ₂₁}⦄ e.to_linear_map ≡ ⊤
-      unfolding DFunLike.coe
-      range {σ₂₁} e =
-          (LinearMap.range-eq-top ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ₂₁}⦄).1
-            (Equiv.surjective (to_equiv e))
-
-      pub eq-bot_of_equiv :
-          {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R} ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄
-          ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ (p : Submodule R M) ⦃modR₂M₂ : Module R₂ M₂⦄
-          (e : ↥ p ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ ↥ (⊥ₒ {α = Submodule R₂ M₂}))
-          → p ≡ ⊥ₒ
-      eq-bot_of_equiv p e = bot_unique (
-          IsConcreteLe.le_iff.1 λ b hb. (Submodule.mem-bot R).1 (
-            (Submodule.mk-eq-zero p hb).0
-              ((map-eq-zero_iff e).0 (Submodule.eq-zero_of_bot-Submodule _))))
-
-  pub range-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {R₂ : Type ℓ₂} ⦃cR₂ : Coded R₂⦄ {R₃ : Type ℓ₃} ⦃cR₃ : Coded R₃⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {M₂ : Type ℓ₅} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₆} ⦃cM₃ : Coded M₃⦄
-      ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄ ⦃sR₃ : Semiring R₃⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ ⦃module_M : Module R M⦄
-      ⦃module_M₂ : Module R₂ M₂⦄ ⦃module_M₃ : Module R₃ M₃⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R}
-      {σ₂₃ : R₂ →+* R₃} {σ₁₃ : R →+* R₃} ⦃rhctσ₁₂ : RingHomCompTriple σ₁₂ σ₂₃ σ₁₃⦄
-      ⦃re₁₂ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃re₂₁ : RingHomInvPair σ₂₁ σ₁₂⦄ (e : M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂)
-      (h : M₂ →ₛₗ⟨ σ₂₃ ⟩ M₃) ⦃rhsσ₂₃ : RingHomSurjective σ₂₃⦄ ⦃rhsσ₁₃ : RingHomSurjective σ₁₃⦄
-      → LinearMap.range (h ∘ₛₗ⟨ σ₁₃ ⟩ e.to_linear_map) ≡ LinearMap.range h
-  range-comp e h = LinearMap.range-comp_of_range-eq-top ⦃rhsτ₁₂ = _⦄ h (range e)
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {R₂ : Type κ} ⦃cR₂ : Coded R₂⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃sR : Semiring R⦄ ⦃sR₂ : Semiring R₂⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃module_M : Module R M⦄
-      ⦃module_M₂ : Module R₂ M₂⦄ {σ₁₂ : R →+* R₂} {σ₂₁ : R₂ →+* R} where
-    -- A linear map `f : M →ₗ⟨ R ⟩ M₂` with a left-inverse `g : M₂ →ₗ⟨ R ⟩ M` defines a linear
-    -- equivalence between `M` and `LinearMap.range f`.
-    --
-    -- This is an alternative to `LinearEquiv.of_injective`, and a bidirectional version of
-    -- `LinearMap.range_restrict`.
-    unfoldable pub of_left_inverse :
-        {f : M →ₛₗ⟨ σ₁₂ ⟩ M₂} ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ {g : M₂ → M} (h : LeftInverse g ⟦ f ⟧)
-        → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-          M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ ↥ (LinearMap.range f)
-    unfolding DFunLike.coe LinearMap.cod_restrict Submodule.subtype
-    of_left_inverse {f} ⦃rhipσ₁₂σ₂₁⦄ {g} h =
-        let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-        record {
-          to_linear_map = LinearMap.range_restrict f;
-          inv_fun = g ∘ ⟦ Submodule.subtype (LinearMap.range f) ⟧;
-          left_inv' = h;
-          right_inv' = in_all λ x. in_eq (Subtype.ext
-                (obtain (↔_mp LinearMap.mem-range x.1) λ x' hx'. rw (← hx', out_eq (h ⬝ x'))));
-        }
-
-    pub of_left_inverse_apply :
-        {f : M →ₛₗ⟨ σ₁₂ ⟩ M₂} {g : M₂ →ₛₗ⟨ σ₂₁ ⟩ M} ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ (h : LeftInverse ⟦ g ⟧ ⟦ f ⟧) (x : M)
-        → (⟦ of_left_inverse {g = ⟦ g ⟧} h ⟧ x).0 ≡ ⟦ f ⟧ x
-    unfolding DFunLike.coe of_left_inverse LinearMap.cod_restrict
-    of_left_inverse_apply h x = refl
-
-    pub of_left_inverse_symm_apply :
-        {f : M →ₛₗ⟨ σ₁₂ ⟩ M₂} {g : M₂ →ₛₗ⟨ σ₂₁ ⟩ M} ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ (h : LeftInverse ⟦ g ⟧ ⟦ f ⟧)
-        (x : ↥ (LinearMap.range ⦃rhsτ₁₂ = _⦄ f))
-        → ⟦ symm (of_left_inverse {g = ⟦ g ⟧} h) ⟧ x ≡ ⟦ g ⟧ x.0
-    unfolding DFunLike.coe of_left_inverse Submodule.subtype
-    of_left_inverse_symm_apply h x = refl
-
-    pub of_injective-apply_eq_unique :
-        (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) (x : RingHomInvPair σ₁₂ σ₂₁) (h : Injective ⟦ f ⟧)
-        (y : ↥ (LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = x⦄⦄ f))
-        → (x x'' : M) → ⟦ f ⟧ x ≡ y.0
-        → ⟦ f ⟧ x'' ≡ y.0
-        → x ≐ x''
-    of_injective-apply_eq_unique f x h y = λ x x'' e k. in_eq (Injective.unfold h x x'' (e ∙ sym k))
-
-    pub of_injective-map_add : (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-          (x y : M)
-          → ⟦ LinearMap.range_restrict f ⟧ (x + y)
-            ≐ ⟦ LinearMap.range_restrict f ⟧ x + ⟦ LinearMap.range_restrict f ⟧ y
-    unfolding DFunLike.coe
-    of_injective-map_add f ⦃rhipσ₁₂σ₂₁⦄ =
-        let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-        recode (AddHom.map-add' (LinearMap.range_restrict f).to_add_hom)
-
-    pub of_injective-map_smul : (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-          El (
-            ∀₂ᵖ λ (m : R) (x : M).
-              ⟦ LinearMap.range_restrict f ⟧ (m • x)
-              ≡ᵖ ⟦ σ₁₂ ⟧ m • ⟦ LinearMap.range_restrict f ⟧ x)
-    unfolding DFunLike.coe
-    of_injective-map_smul f ⦃rhipσ₁₂σ₂₁⦄ =
-        let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-        enc (LinearMap.map-smul' (LinearMap.range_restrict f))
-
-    -- An `Injective` linear map `f : M →ₗ⟨ R ⟩ M₂` defines a linear equivalence between `M` and
-    -- `LinearMap.range f`.
-    unfoldable pub of_injective :
-        (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ (h : Injective ⟦ f ⟧)
-        → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-          M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ ↥ (LinearMap.range f)
-    unfolding LinearMap.range Set Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌
-    of_injective f ⦃rhipσ₁₂σ₂₁⦄ h =
-        let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-        record {
-          to_linear_map = record {
-            to_add_hom = record {
-              to_fun = ⟦ LinearMap.range_restrict f ⟧;
-              map_add'' = of_injective-map_add f;
-            };
-            map_smul'' = of_injective-map_smul f;
-          };
-          inv_fun = λ y.
-              the_unique (λ x. ⟦ f ⟧ x ≡ᵖ y.0) y.1
-                (enc (of_injective-apply_eq_unique f rhipσ₁₂σ₂₁ h y));
-          left_inv' =
-              unfold DFunLike.coe LinearMap.cod_restrict in
-              let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-              in_all λ x. in_eq (
-                Injective.unfold h
-                  (the_unique (λ x'. ⟦ f ⟧ x' ≡ᵖ (⟦ LinearMap.range_restrict f ⟧ x).0)
-                    (⟦ LinearMap.range_restrict f ⟧ x).1
-                    (in_all₄
-                      λ x x'' e k. in_eq (Injective.unfold h x x'' (out_eq e ∙ sym (out_eq k)))))
-                  x
-                  (dec (
-                    the_unique_spec (λ (z : M). ⟦ f ⟧ z ≡ᵖ ⟦ f ⟧ x)
-                      (⟦ LinearMap.range_restrict f ⟧ x).1
-                      (in_all₄
-                        λ x x'' e k. in_eq (Injective.unfold h x x'' (dec e ∙ sym (out_eq k)))))));
-          right_inv' =
-              unfold DFunLike.coe LinearMap.cod_restrict in
-              let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-              in_all λ y. in_eq (Subtype.ext (dec (
-                  the_unique_spec (λ (x : M). ⟦ f ⟧ x ≡ᵖ y.0) y.1
-                    (in_all₄
-                      λ x x' e k. in_eq (Injective.unfold h x x' (out_eq e ∙ sym (out_eq k)))))));
-        }
-
-    mod _ (f : M →ₛₗ⟨ σ₁₂ ⟩ M₂) ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄
-        ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄ where
-      pub of_injective_apply : {h : Injective ⟦ f ⟧} (x : M) → (⟦ of_injective f h ⟧ x).0 ≡ ⟦ f ⟧ x
-      unfolding DFunLike.coe of_injective of_left_inverse LinearMap.cod_restrict
-      of_injective_apply x = refl
-
-      pub of_injective_symm_apply : {h : Injective ⟦ f ⟧} (x : ↥ (LinearMap.range ⦃rhsτ₁₂ = _⦄ f))
-          → ⟦ f ⟧ (⟦ symm (of_injective f h) ⟧ x) ≡ x.0
-      unfolding DFunLike.coe of_injective of_left_inverse LinearMap.cod_restrict LinearMap.range
-      of_injective_symm_apply {h} x =
-          ap (λ z. z.0)
-            (symm_apply_apply ⦃mM = _⦄ ⦃module_M = _⦄ ⦃re₁ = rhipσ₂₁σ₁₂⦄ ⦃re₂ = rhipσ₁₂σ₂₁⦄
-              (symm ⦃mM₂ = _⦄ ⦃module_S_M₂ = _⦄ (of_injective f h)) x)
-
-      -- A bijective linear map is a linear equivalence.
-      unfoldable pub of_bijective : (hf : Bijective ⟦ f ⟧) → M ≃ₛₗ⟨ σ₁₂ ， σ₂₁ ⟩ M₂
-      of_bijective hf =
-          let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-          trans (of_injective f (Bijective.injective hf)) (
-            of_top (LinearMap.range f)
-              let instance irhipσ₁₂σ₂₁ = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσ₁₂σ₂₁⦄ in
-                in_eq (LinearMap.range-eq-top.1 (Bijective.surjective hf)))
-
-      pub of_bijective_apply : {hf : Bijective ⟦ f ⟧} (x : M) → ⟦ of_bijective hf ⟧ x ≡ ⟦ f ⟧ x
-      unfolding DFunLike.coe of_bijective of_injective of_left_inverse of_top trans
-          LinearMap.cod_restrict Submodule.subtype
-      of_bijective_apply x = refl
-
-      pub of_bijective_symm_apply_apply :
-          {h : Bijective ⟦ f ⟧} (x : M) → ⟦ symm (of_bijective h) ⟧ (⟦ f ⟧ x) ≡ x
-      of_bijective_symm_apply_apply {h} x =
-          (symm_apply_eq (of_bijective h)).1 (sym (of_bijective_apply {hf = h} x))
-
-      pub apply_of_bijective_symm_apply :
-          {h : Bijective ⟦ f ⟧} (x : M₂) → ⟦ f ⟧ (⟦ symm (of_bijective h) ⟧ x) ≡ x
-      apply_of_bijective_symm_apply {h} x =
-          sym (of_bijective_apply {hf = h} _) ∙ apply_symm_apply (of_bijective h) x
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use property
 
 pub mod Submodule where
   mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    mod _ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-      -- Given `p` a submodule of the module `M` and `q` a submodule of `p`,
-      -- `equiv_subtype_map p q` is the natural `LinearEquiv` between `q` and
-      -- `Submodule.map (subtype p) q`.
-      unfoldable pub equiv_subtype_map :
-          (p : Submodule R M) (q : Submodule R (↥ p)) → ↥ q ≃ₗ⟨ R ⟩ ↥ (map (subtype p) q)
-      unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.dom_restrict subtype
-      equiv_subtype_map p q = record {
-        to_linear_map =
-            LinearMap.cod_restrict _ (LinearMap.dom_restrict (subtype p) q) λ c. mem-map_of_mem c.1;
-        inv_fun = λ a. ((a.0, mem a.1), back a.1);
-        left_inv' = dec (in_all λ _. in_refl);
-        right_inv' = dec (in_all λ _. in_refl);
-      }
+    mod _ ⦃sR' : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (sR : Set R)
+        (N : Submodule R M) where
+      pub Set-smul-eq-map : ⦃scR : SMulCommClass R R (↥ N)⦄
+          → sR • N
+            ≡ map
+                (subtype N
+                  ∘ₗ ⟦ Finsupp.lsum {α = R} {M = ↥ N} {N = ↥ N} R {σ = RingHom.id R} ⟧
+                      (DistribSMul.to_linear_map R (↥ N)))
+                (Finsupp.supported (↥ N) R sR)
+      Set-smul-eq-map =
+          Set-smul-eq_of_le sR N _
+            (λ r n hr hn. mem-map.1 (
+              ∣ (Finsupp.single r (n, hn), (Finsupp.single-mem-supported R _ hr,
+                sing _
+                    (λ d.
+                      unfold DFunLike.coe DistribSMul.to_linear_map Finsupp.lsum Finsupp.sum
+                        subtype in
+                      coe-sum N (λ a. a • ⟦ d ⟧ a) d.support)
+                    r (n, hn)
+                  ∙ coe-smul r (n, hn))) ∣₁))
+            ((IsConcreteLe.le_iff ⦃leA = _⦄
+                ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (Submodule R M)⦄).1
+              λ y hy. obtain (mem-map.0 hy) λ c h. rw (← h.1) (
+                key _
+                  (λ d.
+                    unfold DFunLike.coe DistribSMul.to_linear_map Finsupp.lsum Finsupp.sum
+                      subtype in
+                    coe-sum N (λ a. a • ⟦ d ⟧ a) d.support)
+                  c h.0))
         where
-          mem : {x : M} → x ∈ map (subtype p) q → x ∈ p
-          mem hx = obtain (mem-map.0 hx) λ y h. rw (← h.1) y.1
+          key : (f : (R →₀ ↥ N) →ₗ⟨ R ⟩ M)
+              → ((d : R →₀ ↥ N) → ⟦ f ⟧ d ≡ Finsupp.sum d λ a m. (a • m).0)
+              → (c : R →₀ ↥ N) → c ∈ Finsupp.supported (↥ N) R sR
+              → ⟦ f ⟧ c ∈ sR • N
+          key f hf c hc =
+              rw (hf c)
+                unfold Finsupp.sum in
+                  sum-mem (sR • N) λ a ha. rw (coe-smul a (⟦ c ⟧ a)) (
+                    mem-Set-smul_of_mem-mem
+                      (Set.mem_of_subset_of_mem ((Finsupp.mem-supported R c).0 hc)
+                        (Finset.mem-coe.1 ha))
+                      (⟦ c ⟧ a).1)
 
-          back : {x : M} (hx : x ∈ map (subtype p) q) → ⟮◌，◌⟯ {p = ◌∈ᵖ p} x (mem hx) ∈ q
-          back hx = obtain (mem-map.0 hx) λ y h. subst (◌∈ q) (Subtype.ext h.1) h.0
+          sing : (f : (R →₀ ↥ N) →ₗ⟨ R ⟩ M)
+              → ((d : R →₀ ↥ N) → ⟦ f ⟧ d ≡ Finsupp.sum d λ a m. (a • m).0)
+              → (r : R) (m : ↥ N) → ⟦ f ⟧ (Finsupp.single r m) ≡ (r • m).0
+          sing f hf r m =
+              hf _
+              ∙ Finsupp.sum-single_index
+                  (ap {A = ↥ N} (λ z. z.0) (smul-zero {A = ↥ N} r) ∙ coe-zero {R = R} {p = N})
 
-      pub equiv_subtype_map_apply : {p : Submodule R M} {q : Submodule R (↥ p)} (x : ↥ q)
-          → (⟦ equiv_subtype_map p q ⟧ x).0 ≡ ⟦ LinearMap.dom_restrict (subtype p) q ⟧ x
-      unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.dom_restrict equiv_subtype_map subtype
-      equiv_subtype_map_apply x = refl
+      pub mem-Set-smul : (x : M) ⦃scR : SMulCommClass R R (↥ N)⦄
+          → x ∈ sR • N ↔ ∃ λ (c : R →₀ ↥ N). ⟦ c.support ⟧ ⊆ sR × x ≡ (Finsupp.sum c ◌•◌).0
+      unfolding DFunLike.coe DistribSMul.to_linear_map Finsupp.lsum Finsupp.sum SetLike.coe subtype
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      mem-Set-smul x =
+          (λ h.
+              obtain ((mem-map ⦃mM = _⦄ ⦃modRM = _⦄).0 (subst (λ y. x ∈ y) Set-smul-eq-map h))
+                λ c hc. ∣ (c,
+                  ((Finsupp.mem-supported R ⦃mM = add_comm_monoid N⦄ ⦃modRM = has_module N⦄ c).0
+                    hc.0,
+                  sym hc.1)) ∣₁,
+            λ h. obtain h λ c hc.
+              subst (λ y. y ∈ sR • N) (sym hc.1)
+                ((mem-Set-smul_def sR N _).1 (
+                  mem-s_inf.1 λ p hp.
+                    let hq : El (∀₂ᵖ λ (r : R) (n : M). r ∈ᵖ sR →ᵖ n ∈ᵖ N →ᵖ r • n ∈ᵖ p) =
+                      unfold Set in hp in
+                    subst (λ y. y ∈ p)
+                      (sym (AddSubmonoid.coe-finset_sum N.to_add_submonoid _ c.support))
+                      (sum-mem p λ r hr.
+                        hq
+                        ⬝ r
+                        ⬝ (⟦ c ⟧ r).0
+                        ⬝ Set.Subset.unfold hc.0 r ((Finset.mem-coe {s = c.support}).1 hr)
+                        ⬝ (⟦ c ⟧ r).1))))
 
-      pub equiv_subtype_map_symm_apply :
-          {p : Submodule R M} {q : Submodule R (↥ p)} (x : ↥ (map (subtype p) q))
-          → (⟦ LinearEquiv.symm (equiv_subtype_map p q) ⟧ x).0.0 ≡ x.0
-      unfolding DFunLike.coe equiv_subtype_map
-      equiv_subtype_map_symm_apply x = refl
+    pub pointwise_set_mul_action-mul-smul :
+        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃scR : SMulCommClass R R M⦄
+        (s t : Set R) (x : Submodule R M)
+        → (s * t) • x ≐ s • t • x
+    unfolding Finsupp.sum
+    pointwise_set_mul_action-mul-smul ⦃scR⦄ s t x = in_eq (
+        le_antisymm (Set-smul-le (s * t) x (s • t • x) le1)
+          (Set-smul-le s (t • x) ((s * t) • x) le2))
+      where
+        inst : SMulCommClass R R (↥ x)
+        inst = SMulCommClass.mk λ a b y. in_eq (Subtype.ext (smul_comm a b y.0))
 
-    mod _ {μ} {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modRM : Module R M⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ {f : M →ₗ⟨ R ⟩ N}
-        {p : Submodule R N} where
-      pub comap_equiv_self_of_inj_of_le-comp-subtype-mem :
-          (x : ↥ (comap f p)) → ⟦ f ∘ₗ subtype (comap f p) ⟧ x ∈ p
-      unfolding subtype
-      comap_equiv_self_of_inj_of_le-comp-subtype-mem =
-          λ (val, hx). unfold Set SetLike.coe ◌∈ᵖ◌ in Iff.rfl.0 unfold DFunLike.coe in hx
+        le1 : (r : R) (n : M) → r ∈ s * t → n ∈ x → r • n ∈ s • t • x
+        le1 r n a b =
+            obtain
+              (dec {P = ∃ λ (w : R). w ∈ s × ∃ λ (v : R). v ∈ t × w * v ≡ r}
+                unfold Set Set.image2 ◌∈ᵖ◌ in a)
+              λ w (hw, g). obtain g λ v (hv, e).
+                rw (← e, mul-smul w v n)
+                  (mem-Set-smul_of_mem-mem {N = t • x} {r = w} hw
+                    (mem-Set-smul_of_mem-mem {N = x} {r = v} hv b))
 
-      -- A linear injection `M ↪ N` restricts to an equivalence `↥ (comap f p) ≃ₗ⟨ R ⟩ ↥ p`
-      -- for any submodule `p` contained in its range.
-      unfoldable pub comap_equiv_self_of_inj_of_le :
-          (hf : Injective ⟦ f ⟧) (h : p ≤ LinearMap.range f) → ↥ (comap f p) ≃ₗ⟨ R ⟩ ↥ p
-      unfolding Bijectiveᵖ DFunLike.coe LinearMap.cod_restrict subtype
-      comap_equiv_self_of_inj_of_le hf h =
-          LinearEquiv.of_bijective
-            (LinearMap.cod_restrict p (f ∘ₗ subtype (comap f p)) λ x. (mem-comap {f = f}).0 x.1)
-            (in_and
-              (Injective.fold λ x y e. Subtype.ext (Injective.unfold hf _ _ (ap (λ z. z.0) e)))
-              (Surjective.fold λ (x, hx).
-                obtain (LinearMap.mem-range.0 (IsConcreteLe.le_iff.0 h _ hx))
-                  λ y hy. ∣ ((y, (mem-comap {f = f}).1 (rw hy hx)), Subtype.ext hy) ∣₁))
+        le2 : (r : R) (m : M) → r ∈ s → m ∈ t • x → r • m ∈ (s * t) • x
+        le2 r m hr hm = obtain ((mem-Set-smul t x m ⦃scR = inst⦄).0 hm) λ c (hc, e).
+            let h : (Finsupp.sum c λ r' m'. r' • m').0 ≡ ∑∈ c.support (λ a. (a • ⟦ c ⟧ a).0) =
+              coe-sum x (λ a. a • ⟦ c ⟧ a) c.support in
+            subst (λ z. r • z ∈ (s * t) • x) (sym (e ∙ h))
+              (subst (λ z. z ∈ (s * t) • x) (sym (Finset.smul-sum {r = r}))
+                (sum-mem _ λ i j.
+                  let k : r • (i • ⟦ c ⟧ i).0 ≡ (r * i) • (⟦ c ⟧ i).0 = smul-smul r i (⟦ c ⟧ i).0 in
+                  subst (λ z. z ∈ (s * t) • x) (sym k)
+                    (mem-Set-smul_of_mem-mem
+                      (Set.mul-mem-mul hr
+                        (Set.Subset.unfold (unfold ◌≤ᵖ◌ in hc) i (Finset.mem-coe.1 j)))
+                      (Subtype.property (⟦ c ⟧ i)))))
 
-      pub comap-equiv_self_of_inj_of_le_apply :
-          (hf : Injective ⟦ f ⟧) (h : p ≤ LinearMap.range f) (x : ↥ (comap f p))
-          → ⟦ comap_equiv_self_of_inj_of_le hf h ⟧ x
-            ≡ ⟦ LinearMap.cod_restrict p
-                  (f ∘ₗ subtype (comap f p))
-                  comap_equiv_self_of_inj_of_le-comp-subtype-mem ⟧
-                x
-      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
-          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-          comap_equiv_self_of_inj_of_le subtype
-      comap-equiv_self_of_inj_of_le_apply hf h x = refl
+  -- A subset of a ring `R` has a multiplicative action on submodules of a module over `R`.
+  -- This instance is in no set of instances: bring it in by name.
+  instance abbrev pub pointwise_set_mul_action {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃scR : SMulCommClass R R M⦄
+      → MulAction (Set R) (Submodule R M)
+  pointwise_set_mul_action {R} = record {
+    to_semigroup_action = record {
+      to_smul = pointwise_set_smul;
+      mul_smul' = pointwise_set_mul_action-mul-smul;
+    };
+    one_smul' =
+        unfold law in
+        λ x. in_eq (
+          SetLike.ext λ m.
+            Iff.trans (mem-singleton-Set-smul _ _ _) (λ h. obtain h λ n p. rw (p.1, one-smul R) p.0,
+              λ h. ∣ (m, (h, sym (one-smul R m))) ∣₁));
+  }
 
-pub mod LinearMap where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₁ : Module R M₁⦄
-      ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ (f : M₁ →ₗ⟨ R ⟩ M₂) (i : M₃ →ₗ⟨ R ⟩ M₂)
-      (hi : Injective ⟦ i ⟧) (hf : (x : M₁) → ⟦ f ⟧ x ∈ range i) where
-    -- The restriction of a linear map on the target to a submodule of the target given by
-    -- an inclusion.
-    unfoldable pub cod_restrict_of_injective : M₁ →ₗ⟨ R ⟩ M₃
-    cod_restrict_of_injective =
-        (LinearEquiv.symm (LinearEquiv.of_injective i hi)).to_linear_map
-        ∘ₗ cod_restrict (range i) f hf
+  pub pointwise_set_distrib_mul_action-smul-mem-add {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃scR : SMulCommClass R R M⦄ (s : Set R)
+      (x y : Submodule R M) {r : R} {n : M}
+      → r ∈ s
+      → n ∈ x + y
+      → r • n ∈ s • x + s • y
+  pointwise_set_distrib_mul_action-smul-mem-add s x y {r} h₁ h₂ =
+      obtain (simp mem-sup at h₂) λ a (ha, right). obtain right λ b (hb, right').
+        rw (← right', smul-add r a b)
+          (mem-sup.1 (
+            ∣ (r • a, (mem-Set-smul_of_mem-mem h₁ ha,
+              ∣ (r • b, (mem-Set-smul_of_mem-mem h₁ hb, refl)) ∣₁)) ∣₁))
 
-    pub cod_restrict_of_injective-comp_apply :
-        (x : M₁) → ⟦ i ⟧ (⟦ cod_restrict_of_injective ⟧ x) ≡ ⟦ f ⟧ x
-    unfolding DFunLike.coe cod_restrict_of_injective cod_restrict
-    cod_restrict_of_injective-comp_apply x = LinearEquiv.of_injective_symm_apply i _
+  -- In a ring, sets act on submodules.
+  -- This instance is in no set of instances: bring it in by name.
+  instance abbrev pub pointwise_set_distrib_mul_action {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃scR : SMulCommClass R R M⦄
+      → DistribMulAction (Set R) (Submodule R M)
+  pointwise_set_distrib_mul_action {M} = record {
+    to_mul_action = pointwise_set_mul_action;
+    smul_zero' = unfold law in λ s. in_eq (Set-smul-bot s);
+    smul_add' =
+        unfold law in
+        λ s x y. in_eq (
+          le_antisymm
+            (Set-smul-le s (x + y) _ λ _ _. pointwise_set_distrib_mul_action-smul-mem-add s x y)
+            (sup-le_iff.1 (Monotone.unfold (smul_mono_right s) x (x + y) le-sup_left,
+              Monotone.unfold (smul_mono_right s) y (x + y) le-sup_right)));
+  }
 
-    pub cod_restrict_of_injective-comp : i ∘ₗ cod_restrict_of_injective ≡ f
-    unfolding DFunLike.coe
-    cod_restrict_of_injective-comp = ext cod_restrict_of_injective-comp_apply
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {M₁ : Type ℓ₃}
-      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₄} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₅} ⦃cM₃ : Coded M₃⦄
-      ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-      ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM : Module R M⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modRM₃ : Module R M₃⦄ (f : M₁ →ₗ⟨ R ⟩ M₂ →ₗ⟨ R ⟩ M) (i : M₃ →ₗ⟨ R ⟩ M) (hi : Injective ⟦ i ⟧)
-      (hf : (x : M₁) (y : M₂) → ⟦ f ⟧₂ x y ∈ range i) where
-    -- The restriction of a bilinear map to a submodule in which it takes values.
-    unfoldable pub cod_restrict₂ : M₁ →ₗ⟨ R ⟩ M₂ →ₗ⟨ R ⟩ M₃
-    unfolding DFunLike.coe cod_restrict
-    cod_restrict₂ =
-        let e : ↥ range i ≃ₗ⟨ R ⟩ M₃ = LinearEquiv.symm (LinearEquiv.of_injective i hi) in
-        let g : M₁ → M₂ →ₗ⟨ R ⟩ M₃ =
-          λ x. e.to_linear_map ∘ₗ cod_restrict (range i) (⟦ f ⟧ x) (hf x) in
-        record {
-          to_add_hom = record {
-            to_fun = g;
-            map_add'' = λ x y. in_eq (
-                ext λ z.
-                  ap ⟦ e.to_linear_map ⟧ (
-                    Subtype.ext (
-                      ap (λ (g : M₂ →ₗ⟨ R ⟩ M). ⟦ g ⟧ z)
-                        (mathlib.Algebra.Group.Hom.Defs.map-add f x y)
-                      ∙ add_apply {R₁ = R} {R₂ = R} {σ₁₂ = RingHom.id R} (⟦ f ⟧ x) (⟦ f ⟧ y) z
-                      ∙ sym (
-                          Submodule.coe-add {R = R} {M = M} {p = range i} (⟦ f ⟧₂ x z, hf x z)
-                            (⟦ f ⟧₂ y z, hf y z))))
-                  ∙ map-add e.to_linear_map _ _
-                  ∙ sym (add_apply {R₁ = R} {R₂ = R} {σ₁₂ = RingHom.id R} (g x) (g y) z));
-          };
-          map_smul'' = in_all₂ λ t x. in_eq (
-              ext λ z.
-                ap ⟦ e.to_linear_map ⟧ (
-                  Subtype.ext (
-                    ap (λ (g : M₂ →ₗ⟨ R ⟩ M). ⟦ g ⟧ z) (map-smul f t x)
-                    ∙ smul_apply {R = R} {R₂ = R} {σ₁₂ = RingHom.id R} t (⟦ f ⟧ x) z
-                    ∙ sym
-                        (Submodule.coe-smul {R = R} {M = M} {p = range i} t (⟦ f ⟧₂ x z, hf x z))))
-                ∙ map-smul e.to_linear_map t _
-                ∙ sym (smul_apply {R = R} {R₂ = R} {σ₁₂ = RingHom.id R} t (g x) z));
-        }
-
-    pub cod_restrict₂_apply : (x : M₁) (y : M₂) → ⟦ i ⟧ (⟦ cod_restrict₂ ⟧₂ x y) ≡ ⟦ f ⟧₂ x y
-    unfolding DFunLike.coe cod_restrict₂ cod_restrict
-    cod_restrict₂_apply x y = LinearEquiv.of_injective_symm_apply i _
-
--- ── rulesets
-pub ruleset simps = (LinearEquiv.of_bijective_apply, LinearEquiv.of_submodule'_symm_apply,
-    LinearEquiv.range, LinearEquiv.range-comp, LinearEquiv.of_injective_symm_apply,
-    LinearMap.cod_restrict_of_injective-comp_apply, Submodule.equiv_subtype_map_symm_apply,
-    Submodule.comap-equiv_self_of_inj_of_le_apply, LinearEquiv.of_left_inverse_symm_apply,
-    LinearMap.cod_restrict_of_injective-comp, LinearEquiv.of_injective_apply,
-    LinearEquiv.of_bijective_symm_apply_apply, LinearEquiv.apply_of_bijective_symm_apply,
-    Submodule.equiv_subtype_map_apply, LinearEquiv.to_linear_map-of_top,
-    LinearMap.cod_restrict₂_apply, LinearEquiv.of_eq_rfl, LinearEquiv.of_top_apply,
-    LinearEquiv.of_eq_symm, LinearEquiv.of_submodules_apply, LinearEquiv.of_submodules_symm_apply,
-    LinearEquiv.of_submodule'_apply, LinearEquiv.coe-of_eq_apply, LinearEquiv.of_left_inverse_apply)
+pub from Submodule use
+    pointwise_set_mul_action as Submodule-pointwise_set_mul_action,
+    pointwise_set_distrib_mul_action as Submodule-pointwise_set_distrib_mul_action

@@ -1,23 +1,39 @@
 -- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Jeremy Avigad
--- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
+-- Authors: Johannes Hölzl, Mario Carneiro, Kyle Miller
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura
+-- Authors: Johannes Hölzl, Mario Carneiro, Kevin Buzzard, Yury Kudryashov
+-- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Kenny Lau, Johan Commelin, Mario Carneiro, Kevin Buzzard,
+-- Amelia Livingston, Yury Kudryashov
+-- Copyright (c) 2020 Anne Baanen. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro, Anne Baanen,
+--   Frédéric Dupuis, Heather Macbeth
 -- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Johannes Hölzl, Mario Carneiro, Jeremy Avigad
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo, Yury Kudryashov, Frédéric Dupuis,
---   Heather Macbeth
+-- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Mario Carneiro
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Kenny Lau, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
-import Mathlib.Order.Filter.Defs
-import Mathlib.Topology.Continuous
-import Mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic
-/-! The laws of filters, with no code of the type beneath. The axioms aren't assumed: NAMES.tsv maps each to what the library's Base has. -/
+import Mathlib.Order.Filter.Cofinite
+import Mathlib.Topology.Order
+import Mathlib.Algebra.Module.Submodule.Lattice
+import Mathlib.Algebra.Module.Equiv.Defs
+import Mathlib.Algebra.Algebra.Defs
+/-! Finite sets, topologies and submodules, with no code of the type beneath. The axioms aren't assumed: NAMES.tsv maps each to what the library's Base has. -/
 set_option autoImplicit false
 set_option linter.auxLemma false
+set_option linter.unusedVariables false
 universe u v w u1 u2 u3 u4 u5 u6
 
 @[elab_as_elim] axiom TrBase.subst {α : Sort u} {p : α → Prop} {a b : α} (h : a = b) (m : p a) : p b
@@ -26,76 +42,88 @@ axiom TrBase.transLaw {α : Sort u} {a b c : α} (h : a = b) (k : b = c) : a = c
 axiom TrBase.apLaw {α : Sort u} {β : Sort v} (f : α → β) {a b : α} (h : a = b) : f a = f b
 open TrBase
 
-theorem TrOv.Filter.«instPartialOrder._proof_2» : type_of% @Filter.instPartialOrder._proof_2.{u1} :=
-  fun _ _ h => h
+axiom TrBase.IsSet (β : Type u) : Prop
+axiom TrBase.IsSet.ofEquiv {β : Type u} {γ : Type} (e : β ≃ γ) : IsSet β
+axiom TrBase.IsSet.sub {α : Type u} {p q : α → Prop} (h : ∀ a, q a → p a) (s : IsSet (Subtype p)) : IsSet (Subtype q)
+axiom TrBase.IsSet.union {α : Type u} {p q : α → Prop} (s : IsSet (Subtype p)) (t : IsSet (Subtype q)) :
+    IsSet (Subtype fun a => p a ∨ q a)
+axiom TrBase.IsSet.empty (α : Type u) : IsSet (Subtype fun _ : α => False)
+axiom TrBase.withCode {β : Type u} {r : Prop} (s : IsSet β) (k : ∀ γ : Type u, (γ ≃ β) → r) : r
+axiom TrBase.along {γ β : Type u} {δ : Type} (e : γ ≃ β) (f : γ ≃ δ) : β ≃ δ
 
-theorem TrOv.Filter.«instPartialOrder._proof_3» : type_of% @Filter.instPartialOrder._proof_3.{u1} :=
-  fun _ _ _ h k _ m => h (k m)
+local macro "cancel(" e:term ", " h:term ")" : term =>
+  `(transLaw (symLaw (Equiv.left_inv $e _)) (transLaw (apLaw (Equiv.invFun $e) $h) (Equiv.left_inv $e _)))
+local macro "back(" e:term ", " h:term ")" : term =>
+  `(Finite.rec (motive := fun _ => Finite _) (fun f => Finite.intro (along $e f)) $h)
 
-theorem TrOv.Filter.«instPartialOrder._proof_4» : type_of% @Filter.instPartialOrder._proof_4.{u1} := by
-  rintro _ ⟨f, f1, f2, f3⟩ ⟨g, g1, g2, g3⟩ h k
-  refine subst (p := fun s => ∀ a b c, Filter.mk f f1 @f2 @f3 = Filter.mk s a @b @c) (a := f) (b := g)
-    (funext fun _ => propext ⟨fun m => k m, fun m => h m⟩) (fun _ _ _ => rfl) g1 @g2 @g3
+theorem TrOv.Set.Finite.subset : type_of% @Set.Finite.subset.{u1} :=
+  fun {_ s} hs t ht => Finite.rec (motive := fun _ => Finite t) (fun {n} e =>
+    withCode (IsSet.sub (p := (· ∈ s)) (q := (· ∈ t)) ht (IsSet.ofEquiv e)) fun γ i =>
+      back(i, Finite.of_injective (β := Fin n) (fun x : γ => e.toFun ⟨(i.toFun x).1, ht (i.toFun x).2⟩) fun x y h =>
+        cancel(i, subst (p := fun a => ∀ m, i.toFun x = ⟨a, m⟩) (apLaw Subtype.val cancel(e, h)) (fun _ => rfl) (i.toFun y).2))) hs
 
-theorem TrOv.Filter.«join._proof_2» : type_of% @Filter.join._proof_2.{u1} :=
-  fun f _ _ h k => f.sets_of_superset (f.inter_sets h k) fun t m => t.inter_sets m.1 m.2
+theorem TrOv.Set.finite_empty : type_of% @Set.finite_empty.{u1} :=
+  fun {α} => withCode (β := (∅ : Set α))
+    (IsSet.sub (p := fun _ : α => False) (fun _ => id) (IsSet.empty α)) fun γ i =>
+      back(i, Finite.of_injective (β := Fin 0) (fun x : γ => (i.toFun x).2.elim) fun x => (i.toFun x).2.elim)
 
-theorem TrOv.Filter.«join._proof_3» : type_of% @Filter.join._proof_3.{u1} :=
-  fun f => f.sets_of_superset f.univ_sets fun t _ => t.univ_sets
+theorem TrOv.Set.Finite.union : type_of% @Set.Finite.union.{u1} :=
+  fun {_ s t} hs ht => Finite.rec (motive := fun _ => Finite ↥(s ∪ t)) (fun {n} e => Finite.rec (motive := fun _ => Finite ↥(s ∪ t)) (fun {m} f =>
+    withCode (IsSet.union (p := (· ∈ s)) (q := (· ∈ t)) (IsSet.ofEquiv e) (IsSet.ofEquiv f)) fun γ i =>
+      have hs : Finite {x : γ | (i.toFun x).1 ∈ s} :=
+        Finite.of_injective (β := Fin n) (fun x => e.toFun ⟨(i.toFun x.1).1, x.2⟩) fun x y h => Subtype.ext
+          cancel(i, subst (p := fun a => ∀ m, i.toFun x.1 = ⟨a, m⟩) (apLaw Subtype.val cancel(e, h)) (fun _ => rfl) (i.toFun y.1).2)
+      have ht : Finite {x : γ | (i.toFun x).1 ∈ t} :=
+        Finite.of_injective (β := Fin m) (fun x => f.toFun ⟨(i.toFun x.1).1, x.2⟩) fun x y h => Subtype.ext
+          cancel(i, subst (p := fun a => ∀ m, i.toFun x.1 = ⟨a, m⟩) (apLaw Subtype.val cancel(f, h)) (fun _ => rfl) (i.toFun y.1).2)
+      back(i, @Finite.of_injective γ _ (Finite.Set.finite_union {x : γ | (i.toFun x).1 ∈ s} {x : γ | (i.toFun x).1 ∈ t})
+        (fun x => ⟨x, (i.toFun x).2⟩) fun _ _ h => congrArg Subtype.val h)) ht) hs
 
-theorem TrOv.Filter.«comk._proof_1» : type_of% @Filter.comk._proof_1.{u1} :=
-  fun {α} p h => Eq.subst (motive := p) (funext fun _ => propext ⟨False.elim, fun k => k trivial⟩ : (∅ : Set α) = Set.univᶜ) h
+theorem TrOv.Submodule.«instInfSet._proof_2» : type_of% @Submodule.instInfSet._proof_2.{u1, u2} :=
+  fun _ _ _ h k _ m => m.elim fun s e => subst (p := fun t : Set _ => _ ∈ t) e fun _ l => l.elim fun n d =>
+    subst (p := fun t : Set _ => _ ∈ t) d (s.add_mem' (h _ ⟨s, rfl⟩ _ ⟨n, rfl⟩) (k _ ⟨s, rfl⟩ _ ⟨n, rfl⟩))
 
-theorem TrOv.Filter.«comk._proof_3» : type_of% @Filter.comk._proof_3.{u1} :=
-  fun _ m _ _ h k => m _ h _ fun _ n l => n (k l)
+theorem TrOv.Submodule.«instInfSet._proof_3» : type_of% @Submodule.instInfSet._proof_3.{u1, u2} :=
+  fun _ _ m => m.elim fun s e => subst (p := fun t : Set _ => _ ∈ t) e fun _ l => l.elim fun _ d =>
+    subst (p := fun t : Set _ => _ ∈ t) d s.zero_mem'
 
-theorem TrOv.Filter.«comk._proof_2» : type_of% @Filter.comk._proof_2.{u1} :=
-  fun p m x y h k => Eq.subst (motive := p)
-    (funext fun a => propext ⟨fun o n => o.elim (fun l => l n.1) fun l => l n.2, fun n => (Classical.em (a ∈ x)).elim (fun l => .inr fun r => n ⟨l, r⟩) .inl⟩ : xᶜ ∪ yᶜ = (x ∩ y)ᶜ) (m _ h _ k)
+theorem TrOv.Submodule.«instInfSet._proof_5» : type_of% @Submodule.instInfSet._proof_5.{u1, u2} :=
+  fun _ c _ h _ m => m.elim fun s e => subst (p := fun t : Set _ => _ ∈ t) e fun _ l => l.elim fun n d =>
+    subst (p := fun t : Set _ => _ ∈ t) d (s.smul_mem' c (h _ ⟨s, rfl⟩ _ ⟨n, rfl⟩))
 
-theorem TrOv.Filter.«instPure._proof_1» : type_of% @Filter.instPure._proof_1.{u1} :=
-  fun _ s => ⟨fun h _ e => subst (p := fun y => y ∈ s) (symLaw e) h, fun h => h rfl⟩
+theorem TrOv.Submodule.«instTop._proof_1» : type_of% @Submodule.instTop._proof_1.{u1} :=
+  fun _ _ => trivial
 
-theorem TrOv.Filter.«instTop._proof_1» : type_of% @Filter.instTop._proof_1.{u1} :=
-  fun s => ⟨fun h _ m => m.elim fun x e => subst (p := fun f : Filter _ => s ∈ f) e (h x), fun h x => h ⟨x, rfl⟩⟩
+theorem TrOv.Submodule.«instTop._proof_2» : type_of% @Submodule.instTop._proof_2.{u1} :=
+  trivial
 
-theorem TrOv.Filter.«instBot._proof_1» : type_of% @Filter.instBot._proof_1.{u1} :=
-  fun _ => ⟨fun _ _ m => m.elim, fun _ => trivial⟩
+theorem TrOv.AddSubmonoid.«instTop._proof_1» : type_of% @AddSubmonoid.instTop._proof_1.{u1} :=
+  fun _ _ => trivial
 
-theorem TrOv.Filter.«instInf._proof_4» : type_of% @Filter.instInf._proof_4.{u1} :=
-  fun f g => ⟨_, f.univ_sets, _, g.univ_sets, funext fun _ => propext ⟨fun h => ⟨h, h⟩, fun h => h.1⟩⟩
+theorem TrOv.AddSubmonoid.«instTop._proof_2» : type_of% @AddSubmonoid.instTop._proof_2.{u1} :=
+  trivial
 
-theorem TrOv.Filter.«instInf._proof_2» : type_of% @Filter.instInf._proof_2.{u1} :=
-  fun f g _ y h k => h.elim fun a h => h.2.elim fun b l =>
-    ⟨a ∪ y, f.sets_of_superset h.1 fun _ => .inl, b ∪ y, g.sets_of_superset l.1 fun _ => .inl, funext fun z => propext
-      ⟨fun m => ⟨.inr m, .inr m⟩, fun m => m.1.elim (fun p => m.2.elim (fun q => k (subst (p := fun s : Set _ => z ∈ s) (symLaw l.2) ⟨p, q⟩)) id) id⟩⟩
+theorem TrOv.LinearEquiv.«instEquivLike._proof_1» : type_of% @LinearEquiv.instEquivLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨⟨⟨f, f1⟩, f2⟩, f', f3, f4⟩ ⟨⟨⟨g, g1⟩, g2⟩, g', g3, g4⟩ (h : f = g) (k : f' = g'); revert g1 g2 g3 g4
+  refine subst (a := f) (b := g) h ?_; refine subst (a := f') (b := g') k ?_; intros; rfl
 
-theorem TrOv.Filter.«instInf._proof_3» : type_of% @Filter.instInf._proof_3.{u1} :=
-  fun f g _ _ h k => h.elim fun a h => h.2.elim fun b l => k.elim fun c k => k.2.elim fun d m =>
-    ⟨a ∩ c, f.inter_sets h.1 k.1, b ∩ d, g.inter_sets l.1 m.1, transLaw (apLaw (· ∩ _) l.2) (transLaw (apLaw (_ ∩ ·) m.2)
-      (funext fun _ => propext ⟨fun n => ⟨⟨n.1.1, n.2.1⟩, n.1.2, n.2.2⟩, fun n => ⟨⟨n.1.1, n.2.1⟩, n.1.2, n.2.2⟩⟩))⟩
+theorem TrOv.TopologicalSpace.«coinduced._proof_2» : type_of% @TopologicalSpace.coinduced._proof_2.{u1, u2} :=
+  fun _ t _ _ => t.isOpen_inter _ _
 
-theorem TrOv.Filter.«instSup._proof_1» : type_of% @Filter.instSup._proof_1.{u1} :=
-  fun _ _ s => ⟨fun h _ m => m.elim (fun e => subst (p := fun t : Filter _ => s ∈ t) (symLaw e) h.1)
-    fun e => subst (p := fun t : Filter _ => s ∈ t) (symLaw e) h.2, fun h => ⟨h (.inl rfl), h (.inr rfl)⟩⟩
+theorem TrOv.TopologicalSpace.«coinduced._proof_1» : type_of% @TopologicalSpace.coinduced._proof_1.{u1, u2} :=
+  fun f t s h => Eq.subst (motive := t.IsOpen)
+    (funext fun x => propext ⟨fun m => m.elim fun _ k => k.1.elim fun v l => ⟨v, l.1, subst (p := fun w : Set _ => x ∈ w) (symLaw l.2) k.2⟩,
+      fun m => m.elim fun v k => ⟨f ⁻¹' v, ⟨v, k.1, rfl⟩, k.2⟩⟩ : ⋃₀ {w | ∃ v ∈ s, f ⁻¹' v = w} = f ⁻¹' ⋃₀ s)
+    (t.isOpen_sUnion _ fun _ m => m.elim fun v k => subst (p := t.IsOpen) k.2 (h v k.1))
 
-theorem TrOv.Filter.«comap._proof_1» : type_of% @Filter.comap._proof_1.{u1, u2} :=
-  fun _ f => ⟨_, f.univ_sets, fun _ _ => trivial⟩
+theorem TrOv.TopologicalSpace.«induced._proof_3» : type_of% @TopologicalSpace.induced._proof_3.{u1, u2} :=
+  fun _ t => ⟨Set.univ, t.isOpen_univ, rfl⟩
 
-theorem TrOv.Filter.«comap._proof_2» : type_of% @Filter.comap._proof_2.{u1, u2} :=
-  fun _ _ _ _ h k => h.elim fun t h => ⟨t, h.1, fun _ m => k (h.2 m)⟩
+theorem TrOv.TopologicalSpace.«induced._proof_1» : type_of% @TopologicalSpace.induced._proof_1.{u1, u2} :=
+  fun f t s _ h k => h.elim fun a h => k.elim fun b k =>
+    ⟨a ∩ b, t.isOpen_inter _ _ h.1 k.1, transLaw (apLaw (· ∩ f ⁻¹' b) h.2) (apLaw (s ∩ ·) k.2)⟩
 
-theorem TrOv.Filter.«comap._proof_3» : type_of% @Filter.comap._proof_3.{u1, u2} :=
-  fun _ f _ _ h k => h.elim fun s h => k.elim fun t k => ⟨s ∩ t, f.inter_sets h.1 k.1, fun _ m => ⟨h.2 m.1, k.2 m.2⟩⟩
-
-theorem TrOv.Set.subset_univ : type_of% @Set.subset_univ.{u1} :=
-  fun _ _ _ => trivial
-
-theorem TrOv.Set.Subset.trans : type_of% @Set.Subset.trans.{u1} :=
-  fun h k _ m => k (h m)
-
-theorem TrOv.Set.subset_inter : type_of% @Set.subset_inter.{u1} :=
-  fun h k _ m => ⟨h m, k m⟩
-
-theorem TrOv.Continuous.comp : type_of% @Continuous.comp.{u1, u2, u3} :=
-  fun hg hf => ⟨fun s h => hf.1 _ (hg.1 s h)⟩
+theorem TrOv.TopologicalSpace.«induced._proof_2» : type_of% @TopologicalSpace.induced._proof_2.{u1, u2} :=
+  fun f t S h => ⟨⋃₀ {v | t.IsOpen v ∧ f ⁻¹' v ∈ S}, t.isOpen_sUnion _ fun _ m => m.1, funext fun x => propext
+    ⟨fun m => m.elim fun v k => ⟨f ⁻¹' v, k.1.2, k.2⟩, fun m => m.elim fun w k => (h w k.1).elim fun v l =>
+      ⟨v, ⟨l.1, subst (p := (· ∈ S)) (symLaw l.2) k.1⟩, subst (p := fun w : Set _ => x ∈ w) (symLaw l.2) k.2⟩⟩⟩

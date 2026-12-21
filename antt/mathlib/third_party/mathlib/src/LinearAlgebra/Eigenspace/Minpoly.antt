@@ -1,464 +1,436 @@
--- Copyright (c) 2020 Alexander Bentkamp. All rights reserved.
+-- Copyright (c) 2024 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alexander Bentkamp
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Eigenvalues are the roots of the minimal polynomial.
+-- # Simultaneous eigenvectors and eigenvalues for families of endomorphisms
 --
--- ## Tags
+-- In finite dimensions, the theory of simultaneous eigenvalues for a family of linear endomorphisms
+-- `λ i. f i` enjoys similar properties to that of a single endomorphism, provided the family obeys
+-- a compatibility condition. This condition is that the maximum generalized eigenspaces of each
+-- endomorphism are invariant under the action of all members of the family. It is trivially
+-- satisfied for commuting endomorphisms but there are important more general situations where it
+-- also holds (e.g., representations of nilpotent Lie algebras).
 --
--- eigenvalue, minimal polynomial
+-- ## Main definitions / results
+-- * `Module.End.independent_i_inf-max_gen_eigenspace_of_forall_MapsTo`: the simultaneous
+--   generalized eigenspaces of a compatible family of endomorphisms are independent.
+-- * `Module.End.i_sup-i_inf-max_gen_eigenspace-eq-top_of_forall_MapsTo`: in finite dimensions, the
+--   simultaneous generalized eigenspaces of a compatible family of endomorphisms span if the same
+--   is true of each map individually.
 
-from mathlib.Algebra.Algebra.Basic use Module-End-algebra
-from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_module, algebra_map
-from mathlib.Algebra.Algebra.Equiv use AlgEquiv-alg_equiv_class, AlgEquiv-coded, AlgEquiv-equiv_like
-from mathlib.Algebra.Algebra.Hom use AlgHom-coded, AlgHom-fun_like, AlgHom-ring_hom_class
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum
-use mathlib.Algebra.Algebra.Spectrum.Basic.AlgEquiv
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_le as Nat-has_le
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring
 from mathlib.Algebra.Field.IsField use is_domain_of_semifield
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower-left, MulAction-to_semigroup_action, smul-smul, smul_comm_class_self
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, sub-eq-zero, sub-neg-eq-add
+from mathlib.Algebra.Group.Action.Defs use smul_comm_class_self
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+use mathlib.Algebra.Group.Commute.Defs.Commute
 from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
     SubtractionCommMonoid-to_subtraction_monoid
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_zero_hom_class, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one,
-    map-zero
+from mathlib.Algebra.Group.Hom.Defs use map-add
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class, Monoid-to_npow, MulOne-to_one, MulOneClass-to_mul_one, NPow-to_pow,
-    pow-succ
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-has_one
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul, mul_assoc, mul_comm
-from mathlib.Algebra.Group.Units.Defs use Units-has_inv, ◌ˣ
-use mathlib.Algebra.Group.Units.Defs.Units
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_npow, NPow-to_pow,
+    zero-add
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, Commute, Commuteᵖ
 from mathlib.Algebra.GroupWithZero.Action.Defs use
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-zero
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup, mul-zero
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_monoid_hom_class
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, add-smul, neg-smul
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_group, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-semilinear_map_class, ◌→ₗ⟨◌⟩◌
+    LinearMap-add_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    LinearMap-has_smul, LinearMap-has_sub
 from mathlib.Algebra.Module.LinearMap.End use
-    Module-End-has_mul, Module-End-ring, Module-End-semiring
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-coded, Submodule-partial_order
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot
-use mathlib.Algebra.Module.Submodule.Lattice.Submodule
-from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
+    Module-End-has_mul, Module-End-has_one, Module-End-monoid, Module-End-semiring
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_group, Submodule-coded, Submodule-has_module,
+    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
+from mathlib.Algebra.Module.Submodule.Lattice use
+    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_min, Submodule-has_top,
+    Submodule-inf_set, Submodule-order_bot, Submodule-order_top
 from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use
-    NoZeroDivisors-to_no_zero_smul_divisors, is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Algebra.Order.Group.Nat use Nat-is_ordered_add_monoid
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-char_zero, WithBot-one,
-    WithBot-zero_le_one_class
-use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use
-    Polynomial-coded, Polynomial-comm_ring, Polynomial-has_mul, Polynomial-semiring, 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul, IsDomain,
-    IsDomain-to_is_cancel_mul_zero, IsDomain-to_nontrivial,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalSemiring-to_semigroup_with_zero,
-    Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring,
-    mul_zero_class_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-fun_like-coe, RingHomClass-to_monoid_with_zero_hom_class
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one, Nat-char_zero
-from mathlib.Base.Data use ℕ_coded
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_semiring, Distrib-to_mul, IsDomain, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring
 from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Prelude.Or
-from mathlib.Data.ENat.Basic use ENat-has_one, ENat-preorder
-from mathlib.Data.Matrix.Basic use Matrix-algebra
-from mathlib.Data.Matrix.Mul use Matrix-ring, Matrix-semiring
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one
-from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-aeval, minpoly-min, minpoly-monic, minpoly-ne-zero
-from mathlib.GroupTheory.GroupAction.Hom use map-smulₛₗ
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+from mathlib.Data.ENat.Defs use ENat-has_top
+use mathlib.Data.Set.Operations.InjOn
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use
-    FiniteDimensional, FiniteDimensional-finite_dimensional_pi',
-    FiniteDimensional-finite_dimensional_self
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-coded
-use mathlib.LinearAlgebra.StdBasis.Pi
+    FiniteDimensional, FiniteDimensional-finite_dimensional_submodule
+from mathlib.LinearAlgebra.Span.Basic use Submodule-is_compactly_generated
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Logic.Pairwise.Pairwise
+from mathlib.Order.Bounds.Basic use i_inf_of_IsEmpty, i_sup-bot, s_inf-empty
+use mathlib.Order.CompactlyGenerated.Basic.ISupIndep
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Order.SupIndep use ISupIndep
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, ap, ap₂, by_em, dec, enc, in_eq, obtain, or_elim, out_eq,
-    out_ex, refl, subst, suppose_not, sym, Π_coded, Σ_coded, ℕ, →_encodes, ⇑, ≡_encodes, ≡_mere,
-    ⊥_encodes, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∣ᵖ◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, dec, enc, fun_ext, fun_ext⁻, in_eq,
+    in_exists, obtain, or_elim, or_inl, or_inr, out_all, out_eq, refl, subst, suc, suppose_not, sym,
+    zero, Π_coded, Π_encodes, Π_mere, Σ_coded, ℕ, →_encodes, ∃, ∥∥₁_map, ∥∥₁_mere, ≡_encodes,
+    ≡_mere, ⊥_encodes, 𝟘, 𝟙, -◌, ¬ᵖ◌, ↥◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≢ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Finite-of_fintype, Finset, Finsupp-fun_like-coe, Fintype,
-    Nat-partial_order, Nat-preorder, OrderHom-fun_like-coe, PartialOrder-to_preorder,
-    Preorder-to_le, Set, Set-Elem-sort, Set-has_membership, Set-wrap-cast, WithBot, WithBot-coded,
-    WithBot-partial_order, eq-or-ne, set_of, smul_of_mul, ⊥ₒ
-from mathlib.RingTheory.IntegralClosure.Algebra.Basic use Module-End-is_integral
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
+    CompleteSemilatticeInf-to_order_inf_set, CompleteSemilatticeSup-to_order_sup_set,
+    CompleteSemilatticeSup-to_sup_set,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, DecidableEq, Disjoint, Finset, Finset-set_like,
+    InjOn, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, MapsTo, MapsToᵖ, OrderTop-to_top,
+    Pairwise, PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, Set, Set-has_membership, SetLike-has_membership, bi_sup_congr,
+    bot-le, eq-bot_iff, eq-or-ne, eq-top_iff, forall_or_exists_not, i_inf-eq-top, i_inf-le, i_sup,
+    i_sup-i_sup-eq_right, i_sup-split, i_sup_comm, i_sup_congr_Prop, inf-i_inf, inf-le_right,
+    inf_of_le_left, le-i_sup, le-inf_iff, le-top, le_antisymm, le_refl, le_trans, not-not, set_of,
+    sup_of_le_right, ⊤, ⊥ₒ, ⨅◌, ⨆◌
 from mathlib.Solve.Omega use nat_arith
+use std.Logic.Iff
 
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one, smul_def
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+mod Finset where
+  pub from mathlib.Data.Finset.Erase.Finset use not_mem-erase
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insert
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup-empty, sup-insert
+  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
 
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
+  pub mod SupIndep where
+    pub from mathlib.Order.SupIndep.Finset.SupIndep use iff_Disjoint-erase
 
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      ext, semilinear_map_class, sub_apply, zero_apply
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot'
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-zero, smul_apply, sub_apply
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
 
-pub mod Matrix where
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin_alg_equiv
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use iterate
+  pub from mathlib.Data.Set.Operations.MapsTo use fold, «unfold»
 
 pub mod Module where
-  pub from mathlib.Algebra.Algebra.Basic.Module use algebra_map-End_apply
   pub from mathlib.Algebra.Module.LinearMap.End.Module use End
   pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
-  pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
-      Eigenvalues as End-Eigenvalues, HasEigenvalue as End-HasEigenvalue
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
   pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use coe-pow, one_apply
     pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
-        HasEigenvalueᵖ, HasEigenvector, eigenspace, eigenspace-div, gen_eigenspace,
-        mem-eigenspace_iff, mem-gen_eigenspace-one
-    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
-        HasUnifEigenvalueᵖ, UnifEigenvalues
+        Disjoint-gen_eigenspace, MapsTo-max_gen_eigenspace_of_comm,
+        MapsTo-restrict-max_gen_eigenspace-restrict_of_MapsTo, max_gen_eigenspace,
+        mem-max_gen_eigenspace
+    pub from mathlib.LinearAlgebra.Eigenspace.Triangularizable.Module.End use
+        gen_eigenspace-restrict-eq-top
 
-    pub mod HasEigenvalue where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use
-          iff_mem-spectrum, of_HasEigenvector
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-    pub mod HasEigenvector where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvector use iff
-
-    pub mod HasUnifEigenvector where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasUnifEigenvector use
-          fold, «unfold»
-
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval-C, aeval-X, aeval-mul, aeval-sub, aeval_def, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, induction_on
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use C-mul'
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-eq-nat_degree, leading_coeff, leading_coeff-eq-zero_iff_deg-eq-bot, nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use degree-X-sub-C, degree-mul
-  pub from mathlib.Algebra.Polynomial.Degree.SmallDegree.Polynomial use eq-X-add-C_of_degree-eq-one
-  pub from mathlib.Algebra.Polynomial.Div.Polynomial use dvd_iff_IsRoot
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      IsRoot, eval-C, eval-X, eval-add, eval-mul, eval₂-C, eval₂-X, eval₂-add
-  pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use eval₂-smul
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use mem-root_set, root_set-Finite
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      IsRootᵖ, eval, eval₂_ring_hom'
-
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use «unfold»
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-sub-C, of_mul-Monic_left
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Defs.Set use ext
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-
-  pub mod Finite where
-    pub from mathlib.Basic.Finite.Defs.Set.Finite use coe_iff
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use fintype, subset
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+pub mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, sub-mem
+  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use ker-subtype
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
+      eq-bot_iff, mem-bot, mem-i_inf, mem-inf
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use Injective-subtype, subtype
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
+      map, map-i_inf, map-i_sup, map-le_iff_le-comap
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top, range-subtype
+  pub from mathlib.LinearAlgebra.Eigenspace.Basic.Submodule use inf-gen_eigenspace
+  pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.Submodule use finrank-lt
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-sup
 
 pub mod Module where
   pub mod End where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-      pub ker-aeval-ring-hom'-unit-Polynomial :
-          ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (f : End R M)
-          (c : R [X] ˣ)
-          → LinearMap.ker (Polynomial.aeval· f c.val) ≡ ⊥ₒ
-      unfolding DFunLike.coe
-      ker-aeval-ring-hom'-unit-Polynomial f c = LinearMap.ker-eq-bot'.1 λ m hm.
-          sym (
-            ap (λ (q : R [X]). ⟦ Polynomial.aeval· f q ⟧ m) (Units.inv-mul c)
-            ∙ ap (λ (g : End R M). ⟦ g ⟧ m) (map-one {M = R [X]} (Polynomial.aeval {R = R} f)))
-          ∙ ap (λ (g : End R M). ⟦ g ⟧ m) (Polynomial.aeval-mul f)
-          ∙ mul_apply (Polynomial.aeval· f (c ⁻¹).val) (Polynomial.aeval· f c.val) m
-          ∙ ap (λ (y : M). ⟦ Polynomial.aeval· f (c ⁻¹).val ⟧ y) hm
-          ∙ map-zero {M = M} (Polynomial.aeval· f (c ⁻¹).val)
+    pub mem-i_inf-max_gen_eigenspace_iff {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : ι → End R M) (χ : ι → R)
+        (m : M)
+        → m ∈ ⨅ (λ (i : ι). max_gen_eigenspace (f i) (χ i))
+          ↔ ((j : ι) → ∃ λ (k : ℕ). ⟦ (f j - χ j • 𝟙) ^ k ⟧ m ≡ 𝟘)
+    mem-i_inf-max_gen_eigenspace_iff f χ m =
+        simp (Submodule.mem-i_inf, mem-max_gen_eigenspace) Iff.rfl
 
-      mod _ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-        pub aeval_apply_of_HasEigenvector :
-            {f : End R M} {μ : R} {x : M} {p : R [X]} (h : HasEigenvector f μ x)
-            → ⟦ Polynomial.aeval· f p ⟧ x ≡ Polynomial.eval μ p • x
-        unfolding DFunLike.coe
-        aeval_apply_of_HasEigenvector {f} {μ} {x} {p} h =
-            let e : ⟦ f ⟧ x ≡ μ • x = mem-eigenspace_iff.0 (HasUnifEigenvector.unfold h).0 in
-            dec (
-              Polynomial.induction_on p
-                (λ a. in_eq (
-                  ap (λ (g : End R M). ⟦ g ⟧ x) (Polynomial.aeval-C f a)
-                  ∙ sym (ap (λ (r : R). r • x) Polynomial.eval-C)))
-                (λ q r hp hq. in_eq (
-                  ap (λ (g : End R M). ⟦ g ⟧ x) (map-add (Polynomial.aeval {R = R} f) q r)
-                  ∙ ap₂ ◌+◌ (out_eq hp) (out_eq hq)
-                  ∙ sym (
-                      ap (λ (s : R). s • x) (Polynomial.eval-add {q = r})
-                      ∙ add-smul ⦃modRM = modRM⦄ _ _ x)))
-                λ n a hna. in_eq (
-                  ap (λ (q : R [X]). ⟦ Polynomial.aeval· f (𝐂 a * q) ⟧ x) (pow-succ 𝐗 n)
-                  ∙ ap (λ (q : R [X]). ⟦ Polynomial.aeval· f q ⟧ x)
-                      (sym (mul_assoc (𝐂 a) (𝐗 ^ n) 𝐗))
-                  ∙ ap (λ (g : End R M). ⟦ g ⟧ x)
-                      (map-mul (Polynomial.aeval {R = R} f) (𝐂 a * 𝐗 ^ n) 𝐗)
-                  ∙ mul_apply (Polynomial.aeval· f (𝐂 a * 𝐗 ^ n)) (Polynomial.aeval· f 𝐗) x
-                  ∙ ap (λ (y : M). ⟦ Polynomial.aeval· f (𝐂 a * 𝐗 ^ n) ⟧ y)
-                      (ap (λ (g : End R M). ⟦ g ⟧ x) (Polynomial.aeval-X f) ∙ e)
-                  ∙ map-smulₛₗ ⦃i = LinearMap.semilinear_map_class.to_mul_action_semi_hom_class⦄
-                      (Polynomial.aeval· f (𝐂 a * 𝐗 ^ n)) μ x
-                  ∙ ap (λ (y : M). μ • y) (out_eq hna)
-                  ∙ smul-smul μ (Polynomial.eval μ (𝐂 a * 𝐗 ^ n)) x
-                  ∙ ap (λ (r : R). r • x)
-                      (mul_comm μ (Polynomial.eval μ (𝐂 a * 𝐗 ^ n))
-                        ∙ ap (λ (r : R). Polynomial.eval μ (𝐂 a * 𝐗 ^ n) * r)
-                            (sym Polynomial.eval-X)
-                        ∙ sym Polynomial.eval-mul
-                        ∙ ap (λ (q : R [X]). Polynomial.eval μ q)
-                            (mul_assoc (𝐂 a) (𝐗 ^ n) 𝐗
-                              ∙ ap (λ (q : R [X]). 𝐂 a * q) (sym (pow-succ 𝐗 n))))))
-
-        -- A variant of `aeval_apply_of_HasEigenvector` which does not require `x ≢ 𝟘`.
-        pub aeval_apply_of_mem_apply_eq-smul :
-            {f : End R M} {μ : R} {x : M} {p : R [X]} (hx : ⟦ f ⟧ x ≡ μ • x)
-            → ⟦ Polynomial.aeval· f p ⟧ x ≡ Polynomial.eval μ p • x
-        aeval_apply_of_mem_apply_eq-smul {μ} {x} {p} hx =
-            or_elim (eq-or-ne x 𝟘)
-              (λ h. rw (h, map-zero {M = M} {N = M}, smul-zero (Polynomial.eval μ p)))
-              λ hne. aeval_apply_of_HasEigenvector (dec
-                  (HasUnifEigenvector.fold (mem-eigenspace_iff.1 hx, hne)))
-
-        pub IsRoot-of_HasEigenvalue :
-            ⦃domR : IsDomain R⦄ ⦃tfRM : IsTorsionFree R M⦄ {f : End R M} {μ : R}
-            (h : End-HasEigenvalue f μ)
-            → Polynomial.IsRoot (minpoly R f) μ
-        unfolding DFunLike.coe HasUnifEigenvalueᵖ Polynomial.IsRootᵖ
-        IsRoot-of_HasEigenvalue {f} {μ} h =
-            obtain ((Submodule.ne-bot_iff _).0 (dec h)) λ w' (H, ne0). enc (
-              Or.resolve_right
-                ((smul-eq-zero {r = Polynomial.eval μ (minpoly R f)}).0 (
-                  rw
-                    (← aeval_apply_of_HasEigenvector {f = f} {μ = μ} {x = w'}
-                      (dec (HasUnifEigenvector.fold (H, ne0))))
-                    (simp (minpoly-aeval _) refl)))
-                ne0)
-
-    pub mod HasEigenvalue where
-      mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-          ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃domR : IsDomain R⦄ ⦃finRM : Finite R M⦄ where
-        pub of_IsRoot :
-            {f : End R M} {μ : R} (h : Polynomial.IsRoot (minpoly R f) μ) → End-HasEigenvalue f μ
-        unfolding ◌∣ᵖ◌
-        of_IsRoot {f} {μ} h = obtain (out_ex (Polynomial.dvd_iff_IsRoot.1 h)) λ q hq.
-            suppose_not λ n. ne q (out_eq hq) (
-              LinearMap.ext λ y.
-                by_em (⟦ Polynomial.aeval· f q ⟧ y ≡ 𝟘) (λ e. e ∙ sym (LinearMap.zero_apply y))
-                  λ e. absurd (n (of_HasEigenvector
-                      (HasEigenvector.iff.1 (mem-gen_eigenspace-one.1 (mem q (out_eq hq) y), e)))))
-          where
-            k : (m : ℕ) → 1 + m ≤ m → ⊥
-            k m hm = omega nat_arith
-
-            mem : (q : R [X])
-                → minpoly R f ≡ (𝐗 - 𝐂 μ) * q
-                → (y : M) → ⟦ f ⟧ (⟦ Polynomial.aeval· f q ⟧ y) ≡ μ • ⟦ Polynomial.aeval· f q ⟧ y
-            mem q hq y =
-                let z : ⟦ Polynomial.aeval· f (minpoly R f) ⟧ y ≡ 𝟘 =
-                  ap (λ g. ⟦ g ⟧ y) (minpoly-aeval R f) ∙ LinearMap.zero_apply y in
-                let s : Polynomial.aeval· f (minpoly R f)
-                    ≡ Polynomial.aeval· f (𝐗 - 𝐂 μ) * Polynomial.aeval· f q =
-                  ap (Polynomial.aeval· f) hq ∙ map-mul (Polynomial.aeval f) (𝐗 - 𝐂 μ) q in
-                let z' : ⟦ Polynomial.aeval· f (𝐗 - 𝐂 μ) ⟧ (⟦ Polynomial.aeval· f q ⟧ y) ≡ 𝟘 =
-                  sym (ap (λ g. ⟦ g ⟧ y) s ∙ mul_apply _ _ y) ∙ z in
-                sub-eq-zero.0 (
-                  rw (Polynomial.aeval-sub f, Polynomial.aeval-X {R = R} {A = End R M} f,
-                      Polynomial.aeval-C f μ, LinearMap.sub_apply, algebra_map-End_apply R R M μ)
-                    at z')
-
-            ne : (q : R [X]) → minpoly R f ≡ (𝐗 - 𝐂 μ) * q → Polynomial.aeval· f q ≢ 𝟘
-            ne q hq e =
-                let hq0 : q ≢ 𝟘 = λ z.
-                  minpoly-ne-zero (Algebra.IsIntegral.is_integral f)
-                    (hq ∙ ap (λ r. (𝐗 - 𝐂 μ) * r) z ∙ mul-zero (𝐗 - 𝐂 μ)) in
-                let d =
-                  minpoly-min R f
-                    (Polynomial.Monic.of_mul-Monic_left (Polynomial.Monic.X-sub-C μ)
-                      (rw hq at (minpoly-monic {A = R} (Algebra.IsIntegral.is_integral f))))
-                    e in
-                k (Polynomial.nat_degree q) (
-                  Nat.cast-le.0 (
-                    rw (hq, Polynomial.degree-mul, Polynomial.degree-X-sub-C μ,
-                        Polynomial.degree-eq-nat_degree hq0, ← Nat.cast-one {R = WithBot ℕ},
-                        ← Nat.cast-add {R = WithBot ℕ} 1 (Polynomial.nat_degree q))
-                      at d))
-
-        pub iff_IsRoot : ⦃tfRM : IsTorsionFree R M⦄ {f : End R M} {μ : R}
-            → End-HasEigenvalue f μ ↔ Polynomial.IsRoot (minpoly R f) μ
-        iff_IsRoot = search (IsRoot-of_HasEigenvalue, of_IsRoot)
-
-    pub Finite-HasEigenvalue {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : End R M) ⦃domR : IsDomain R⦄
-        ⦃finRM : Finite R M⦄ ⦃tfRM : IsTorsionFree R M⦄
-        → Set.Finite (set_of (HasEigenvalueᵖ f))
-    unfolding Algebra.of_id DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval
-        Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom' RingHomClass.to_ring_hom Set Set.Subsetᵖ
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    Finite-HasEigenvalue {R} f = Set.Finite.subset (Polynomial.root_set-Finite (minpoly R f) R) (
-        dec (
-          Set.Subset.fold λ μ hμ.
-            Polynomial.mem-root_set.1 (minpoly-ne-zero (Algebra.IsIntegral.is_integral f),
-              Polynomial.IsRoot.unfold (HasEigenvalue.iff_IsRoot.0 (dec hμ)))))
-
-    pub mod Eigenvalues where
-      pub fintype-eigenvalues-Finite {ℓ κ} :
-          {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-          ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : End R M) ⦃domR : IsDomain R⦄
-          ⦃finRM : Finite R M⦄ ⦃tfRM : IsTorsionFree R M⦄
-          → Set.Finite {α = R} (⇑ λ μ. ⟦ gen_eigenspace f μ ⟧ 𝟙 ≡ᵖ ⊥ₒ →ᵖ ⊥ᵖ)
-      unfolding HasUnifEigenvalueᵖ
-      fintype-eigenvalues-Finite f = Finite-HasEigenvalue f
-
-pub mod Fintype where
-  unfoldable abbrev pub cast_eigenvalues {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ {a : Module.End α₁ α₂}
-      (x : Finset (↥ (⇑ {F = Set α₁} λ μ. ⟦ Module.End.gen_eigenspace a μ ⟧ 𝟙 ≡ᵖ ⊥ₒ →ᵖ ⊥ᵖ)))
-      → Finset (Module.End-Eigenvalues a)
-  unfolding Module.End.HasUnifEigenvalueᵖ Module.End.UnifEigenvalues Set ◌∈ᵖ◌
-  cast_eigenvalues x = x
-
-  abbrev pub via_e_nat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ {a : Module.End α₁ α₂}
-      (x : Fintype (↥ (⇑ {F = Set α₁} λ μ. ⟦ Module.End.gen_eigenspace a μ ⟧ 𝟙 ≡ᵖ ⊥ₒ →ᵖ ⊥ᵖ)))
-      → Fintype (Module.End-Eigenvalues a)
-  via_e_nat x = record {
-    elems = cast_eigenvalues x.elems;
-    complete' =
-        unfold Module.End.HasUnifEigenvalueᵖ Module.End.UnifEigenvalues Set ◌∈ᵖ◌ in x.complete';
-  }
+pub mod Submodule where
+  -- Given a family of endomorphisms `λ i. f i`, a family of candidate eigenvalues `λ i. μ i`, and a
+  -- submodule `p` which is invariant w.r.t. every `f i`, the intersection of `p` with the
+  -- simultaneous maximal generalized eigenspace (taken over all `i`), is the same as the
+  -- simultaneous maximal generalized eigenspace of the `f i` restricted to `p`.
+  pub inf-i_inf-max_gen_eigenspace_of_forall_MapsTo {ℓ₁ ℓ₂ ℓ₃} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : ι → Module.End R M)
+      {μ : ι → R} (p : Submodule R M) (hfp : (i : ι) → MapsTo ⟦ f i ⟧ ⟦ p ⟧ ⟦ p ⟧)
+      → p ⊓ ⨅ (λ (i : ι). Module.End.max_gen_eigenspace (f i) (μ i))
+        ≡ map (subtype p) (
+            ⨅ λ (i : ι).
+              Module.End.max_gen_eigenspace
+                (LinearMap.restrict (f i) unfold MapsToᵖ ◌∈ᵖ◌ in λ x. out_all (hfp i ⬝ x))
+                (μ i))
+  unfolding MapsToᵖ ◌∈ᵖ◌
+  inf-i_inf-max_gen_eigenspace_of_forall_MapsTo {ι} f {μ} p hfp =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ e.
+          ap (λ z. p ⊓ z)
+            (i_inf_of_IsEmpty ⦃empι = e⦄ (λ i. Module.End.max_gen_eigenspace (f i) (μ i))
+              ∙ s_inf-empty)
+          ∙ inf_of_le_left le-top
+          ∙ sym (
+              ap (map (subtype p)) (
+                i_inf_of_IsEmpty ⦃empι = e⦄ (λ i.
+                  Module.End.max_gen_eigenspace (LinearMap.restrict (f i) (dec (hfp i))) (μ i))
+                ∙ s_inf-empty)
+              ∙ map-top (subtype p)
+              ∙ range-subtype p))
+        λ n.
+          inf-i_inf ⦃neι = n⦄
+          ∙ ap ⨅◌ (fun_ext λ i. inf-gen_eigenspace (f i) p (dec (hfp i)))
+          ∙ sym (map-i_inf ⦃neι = n⦄ (subtype p) (Injective-subtype p))
 
 pub mod Module where
   pub mod End where
-    pub mod Eigenvalues where
-      -- An endomorphism of a finite-dimensional vector space has finitely many eigenvalues.
-      instance abbrev pub fintype {ℓ κ} :
-          {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-          ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : End R M) ⦃domR : IsDomain R⦄
-          ⦃finRM : Finite R M⦄ ⦃tfRM : IsTorsionFree R M⦄
-          → Fintype (End-Eigenvalues f)
-      fintype f = Fintype.via_e_nat (Set.Finite.fintype (fintype-eigenvalues-Finite f))
+    -- Given a family of endomorphisms `λ i. f i`, a family of candidate eigenvalues `λ i. μ i`, and
+    -- a distinguished index `i` whose maximal generalized `μ i`-eigenspace is invariant w.r.t.
+    -- every `f j`, taking simultaneous maximal generalized eigenspaces is unaffected by first
+    -- restricting to the distinguished generalized `μ i`-eigenspace.
+    pub i_inf-max_gen_eigenspace-restrict-map-subtype-eq {ℓ₁ ℓ₂ ℓ₃} :
+        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (f : ι → End R M) {μ : ι → R}
+        (i : ι)
+        (h : (j : ι)
+          → MapsTo ⟦ f j ⟧ ⟦ max_gen_eigenspace (f i) (μ i) ⟧ ⟦ max_gen_eigenspace (f i) (μ i) ⟧)
+        → Submodule.map (Submodule.subtype (max_gen_eigenspace (f i) (μ i))) (
+            ⨅ λ (j : ι).
+              max_gen_eigenspace (LinearMap.restrict (f j) unfold MapsToᵖ ◌∈ᵖ◌ in dec (h j)) (μ j))
+          ≡ ⨅ λ (j : ι). max_gen_eigenspace (f j) (μ j)
+    i_inf-max_gen_eigenspace-restrict-map-subtype-eq f {μ} i h =
+        sym (
+          Submodule.inf-i_inf-max_gen_eigenspace_of_forall_MapsTo f (max_gen_eigenspace (f i) (μ i))
+            h)
+        ∙ le_antisymm inf-le_right (le-inf_iff.1 (i_inf-le _ i, le_refl _))
 
-    from Eigenvalues use fintype as Eigenvalues-fintype
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        (f : ι → End R M) ⦃domR : IsDomain R⦄ ⦃tfRM : IsTorsionFree R M⦄ where
+      pub Disjoint-i_inf-max_gen_eigenspace : {χ₁ χ₂ : ι → R} (h : χ₁ ≢ χ₂)
+          → Disjoint
+              (⨅ λ (i : ι). max_gen_eigenspace (f i) (χ₁ i))
+              (⨅ λ (i : ι). max_gen_eigenspace (f i) (χ₂ i))
+      Disjoint-i_inf-max_gen_eigenspace h =
+          obtain (Function.ne_iff.0 h) λ j hj.
+            Disjoint.mono (i_inf-le _ j) (i_inf-le _ j) (Disjoint-gen_eigenspace (f j) hj ⊤ ⊤)
 
-    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃fK : Field K⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
-      pub eigenspace-aeval-Polynomial-degree_1 :
-          (f : End K V) (q : K [X]) (hq : Polynomial.degree q ≡ 𝟙)
-          → eigenspace f (- ⟦ Polynomial.coeff q ⟧ 0 / Polynomial.leading_coeff q)
-            ≡ LinearMap.ker (Polynomial.aeval· f q)
-      eigenspace-aeval-Polynomial-degree_1 f q hq =
-          eigenspace-div f (- ⟦ Polynomial.coeff q ⟧ 0) (Polynomial.leading_coeff q)
-            (λ e. WithBot.one-ne-bot (sym hq ∙ Polynomial.leading_coeff-eq-zero_iff_deg-eq-bot.0 e))
-          ∙ ap LinearMap.ker h2
-          ∙ ap (λ r. LinearMap.ker (Polynomial.aeval· f r))
-              (sym (Polynomial.eq-X-add-C_of_degree-eq-one hq))
+      pub InjOn-i_inf-max_gen_eigenspace :
+          InjOn
+            (λ (χ : ι → R). ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i))
+            (set_of λ χ. ⨅ (λ (i : ι). max_gen_eigenspace (f i) (χ i)) ≢ᵖ ⊥ₒ)
+      unfolding Set ◌∈ᵖ◌
+      InjOn-i_inf-max_gen_eigenspace = InjOn.fold λ x₁ h₁ x₂ h₂ e. suppose_not λ n.
+          let ne : (⨅ λ i. max_gen_eigenspace (f i) (x₂ i)) ≢ ⊥ₒ = dec h₂ in
+          ne (Disjoint.self.0 (rw e at (Disjoint-i_inf-max_gen_eigenspace n)))
+
+      pub independent_i_inf-max_gen_eigenspace_of_forall_MapsTo :
+          (h : (i j : ι) (φ : R)
+            → MapsTo ⟦ f i ⟧ ⟦ max_gen_eigenspace (f j) φ ⟧ ⟦ max_gen_eigenspace (f j) φ ⟧)
+          → ISupIndep λ (χ : ι → R). ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i)
+      independent_i_inf-max_gen_eigenspace_of_forall_MapsTo h =
+          ISupIndep.iff_SupIndep.1
+            λ s. Finset.SupIndep.iff_Disjoint-erase.1 λ χ _. key χ _ (Finset.not_mem-erase χ s)
         where
-          h2 :
-              Polynomial.leading_coeff q • f
-                - ⟦ algebra_map K (End K V) ⟧ (- ⟦ Polynomial.coeff q ⟧ 0)
-              ≡ Polynomial.aeval· f
-                  (𝐂 (Polynomial.leading_coeff q) * 𝐗 + 𝐂 (⟦ Polynomial.coeff q ⟧ 0))
-          h2 =
-              ap (λ r. Polynomial.leading_coeff q • f - r)
-                (Algebra.algebra_map-eq-smul-one (- ⟦ Polynomial.coeff q ⟧ 0)
-                  ∙ neg-smul (⟦ Polynomial.coeff q ⟧ 0) 𝟙
-                  ∙ ap (λ r. - r)
-                      (sym (Algebra.algebra_map-eq-smul-one (⟦ Polynomial.coeff q ⟧ 0))))
-              ∙ sub-neg-eq-add _ _
-              ∙ ap (λ r. r + ⟦ algebra_map K (End K V) ⟧ (⟦ Polynomial.coeff q ⟧ 0))
-                  (Algebra.smul_def (Polynomial.leading_coeff q) f)
-              ∙ sym (
-                  rw (Polynomial.aeval_def f, Polynomial.eval₂-add,
-                      Polynomial.C-mul' (Polynomial.leading_coeff q) 𝐗, Polynomial.eval₂-smul,
-                      Polynomial.eval₂-X, Polynomial.eval₂-C)
-                    refl)
+          instance dq : DecidableEq (ι → R)
+          dq a b = Classical.prop_decidable (a ≡ᵖ b)
 
-      -- An endomorphism of a finite-dimensional vector space has a finite spectrum.
-      pub Finite-spectrum : ⦃fdKV : FiniteDimensional K V⦄ (f : End K V) → Set.Finite (spectrum K f)
-      unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-      Finite-spectrum f = subst Set.Finite e (Finite-HasEigenvalue f)
+          to_s : {p : Submodule R M} {x : M} → x ∈ p → x ∈ ⟦ p ⟧
+          to_s hx = unfold ◌∈ᵖ◌ in hx
+
+          of_s : {p : Submodule R M} {x : M} → x ∈ ⟦ p ⟧ → x ∈ p
+          of_s hx = unfold SetLike.coe ◌∈ᵖ◌ in hx
+
+          hT : (l : ι) (χ : ι → R) (w : M)
+              → w ∈ ⨅ (λ (i : ι). max_gen_eigenspace (f i) (χ i))
+              → ⟦ f l ⟧ w ∈ ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i)
+          hT l χ w hw =
+              (Submodule.mem-i_inf _).1
+                λ i. of_s (MapsTo.unfold (h l i (χ i)) w (to_s ((Submodule.mem-i_inf _).0 hw i)))
+
+          aux : (l : ι) (p : Submodule R M)
+              → ((w : M) → w ∈ p → ⟦ f l ⟧ w ∈ p)
+              → (φ : R) (k : ℕ) (w : M) → w ∈ p
+              → ⟦ (f l - φ • 𝟙) ^ k ⟧ w ∈ p
+          aux l p hp φ k w hw = rw (fun_ext⁻ (coe-pow (f l - φ • 𝟙) k) w) (
+              of_s (
+                MapsTo.unfold
+                  (MapsTo.iterate
+                    (MapsTo.fold λ v hv. to_s (
+                      rw (LinearMap.sub_apply (f l) (φ • 𝟙) v,
+                          LinearMap.smul_apply φ (𝟙 {α = End R M}) v, one_apply v)
+                        (Submodule.sub-mem p (hp v (of_s hv)) (Submodule.smul-mem p φ (of_s hv)))))
+                    k)
+                  w (to_s hw)))
+
+          -- a finite sup of f l-stable submodules is f l-stable
+          hsup : (l : ι) (g : (ι → R) → Submodule R M)
+              → ((χ : ι → R) (w : M) → w ∈ g χ → ⟦ f l ⟧ w ∈ g χ)
+              → (t : Finset (ι → R)) (w : M) → w ∈ Finset.sup t g
+              → ⟦ f l ⟧ w ∈ Finset.sup t g
+          hsup l g hg t =
+              Finset.induction_on
+                {motive = λ t. (w : M) → w ∈ Finset.sup t g → ⟦ f l ⟧ w ∈ Finset.sup t g} t
+                (λ w hw. rw Finset.sup-empty (
+                  (Submodule.mem-bot R).1 (
+                    rw ((Submodule.mem-bot R).0 (rw Finset.sup-empty at hw))
+                      (LinearMap.map-zero (f l)))))
+                λ χ t _ ih w hw. rw Finset.sup-insert (
+                  obtain (Submodule.mem-sup.0 (rw Finset.sup-insert at hw)) λ y p. obtain p.1 λ z q.
+                    rw (← q.1, map-add (f l) y z)
+                      (Submodule.mem-sup.1
+                        (∣ (⟦ f l ⟧ y, (hg χ y p.0, ∣ (⟦ f l ⟧ z, (ih z q.0, refl)) ∣₁)) ∣₁)))
+
+          zero_of : {p q : Submodule R M} {x : M} → Disjoint p q → x ∈ p → x ∈ q → x ≡ 𝟘
+          zero_of d hp hq =
+              (Submodule.mem-bot R).0 (rw (Disjoint.eq-bot d) at (Submodule.mem-inf.1 (hp, hq)))
+
+          key : (χ₁ : ι → R) (s : Finset (ι → R))
+              → χ₁ ∉ s
+              → Disjoint
+                  (⨅ λ (i : ι). max_gen_eigenspace (f i) (χ₁ i))
+                  (Finset.sup s λ (χ : ι → R). ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i))
+          key χ₁ s =
+              Finset.induction_on
+                {motive = λ t.
+                  χ₁ ∉ t
+                  → Disjoint (⨅ λ (i : ι). max_gen_eigenspace (f i) (χ₁ i))
+                      (Finset.sup t λ (χ : ι → R). ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i))}
+                s (λ _. rw Finset.sup-empty Disjoint.bot_right)
+                λ χ₂ t _ ih hχ. rw Finset.sup-insert (
+                  Disjoint.iff.1 (
+                    (Submodule.eq-bot_iff _).1 λ x hx.
+                      let (hx1, hx') = Submodule.mem-inf.0 hx in
+                      zero_of
+                        (Disjoint-i_inf-max_gen_eigenspace λ e. hχ (Finset.mem-insert.1 (or_inl e)))
+                        hx1
+                        (obtain (Submodule.mem-sup.0 hx') λ y p. obtain p.1 λ z q.
+                          (mem-i_inf-max_gen_eigenspace_iff f χ₂ x).1 λ l.
+                            obtain ((mem-i_inf-max_gen_eigenspace_iff f χ₂ y).0 p.0 l) λ k hk. ∣ (k,
+                              zero_of (ih λ m. hχ (Finset.mem-insert.1 (or_inr m)))
+                                (aux l _ (hT l χ₁) (χ₂ l) k x hx1)
+                                (rw
+                                  (← q.1, map-add ((f l - χ₂ l • 𝟙) ^ k) y z, hk, zero-add {M = M})
+                                  (aux l _ (hsup l _ (hT l) t) (χ₂ l) k z q.0))) ∣₁)))
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {K : Type ℓ₂} ⦃cK : Coded K⦄ {M : Type ℓ₃}
+        ⦃cM : Coded M⦄ ⦃fK : Field K⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄
+        ⦃fdKM : FiniteDimensional K M⦄ (f : ι → End K M) where
+      -- Given a family of endomorphisms `λ i. f i` which are compatible in the sense that every
+      -- maximal generalized eigenspace of `f i` is invariant w.r.t. `f j`, if each `f i` is
+      -- triangularizable, the family is simultaneously triangularizable.
+      pub i_sup-i_inf-max_gen_eigenspace-eq-top_of_forall_MapsTo :
+          (h : (i j : ι) (φ : K)
+            → MapsTo ⟦ f i ⟧ ⟦ max_gen_eigenspace (f j) φ ⟧ ⟦ max_gen_eigenspace (f j) φ ⟧)
+          (h' : (i : ι) → ⨆ (max_gen_eigenspace (f i)) ≡ ⊤)
+          → ⨆ (λ (χ : ι → K). ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i)) ≡ ⊤
+      i_sup-i_inf-max_gen_eigenspace-eq-top_of_forall_MapsTo h h' =
+          go (suc (finrank K M)) f h h' (omega nat_arith)
         where
-          e : set_of (HasEigenvalueᵖ f) ≡ spectrum K f
-          e = Set.ext λ x. HasEigenvalue.iff_mem-spectrum
+          go :
+              (b : ℕ) {N : Type ℓ₃} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modKN : Module K N⦄
+              ⦃fdKN : FiniteDimensional K N⦄ (g : ι → End K N)
+              (hg : (i j : ι) (φ : K)
+                → MapsTo ⟦ g i ⟧ ⟦ max_gen_eigenspace (g j) φ ⟧ ⟦ max_gen_eigenspace (g j) φ ⟧)
+              (hg' : (i : ι) → ◌≡◌ (⨆ λ (μ : K). max_gen_eigenspace (g i) μ) ⊤)
+              (hb : finrank K N < b)
+              → ◌≡◌ (⨆ λ (χ : ι → K). ⨅ λ (j : ι). max_gen_eigenspace (g j) (χ j)) ⊤
+          go zero g hg hg' hb = absurd (omega nat_arith)
+          go (suc b) {N} g hg hg' hb =
+              let F = λ (χ : ι → K). ⨅ λ (j : ι). max_gen_eigenspace (g j) (χ j) in
+              or_elim (forall_or_exists_not λ (j : ι). ∃ λ (φ : K). max_gen_eigenspace (g j) φ ≡ ⊤)
+                (λ this.
+                  let ex : (j : ι) → ∃ λ (φ : K). El (max_gen_eigenspace (g j) φ ≡ᵖ ⊤) =
+                    λ j. ∥∥₁_map (this j) λ (φ, e). (φ, in_eq e) in
+                  let χ : ι → K = λ j. Classical.choose (in_exists (ex j)) in
+                  eq-top_iff.1 (
+                    le_trans
+                      (eq-top_iff.0
+                        ((i_inf-eq-top).1 λ j. out_eq (Classical.choose_spec (in_exists (ex j)))))
+                      (le-i_sup F χ)))
+                λ ex. obtain ex λ i hy.
+                  let E = λ (φ : K). max_gen_eigenspace (g i) φ in
+                  let Y : (φ : K) → (ι → K) → Submodule K (↥ (E φ)) = λ φ χ. ⨅ λ (j : ι).
+                    max_gen_eigenspace
+                      (LinearMap.restrict (g j) unfold MapsToᵖ ◌∈ᵖ◌ in dec (hg j i φ)) (χ j) in
+                  let this3 : (φ : K) (χ : ι → K) → El (¬ᵖ (χ i ≡ᵖ φ)) → Y φ χ ≡ ⊥ₒ = λ φ χ hχ.
+                    let hne : χ i ≢ φ = dec hχ in
+                    (eq-bot_iff).1 (
+                      subst (λ (x : Submodule K (↥ (E φ))). Y φ χ ≤ x) (Submodule.ker-subtype (E φ))
+                        unfold LinearMap.ker in
+                          Submodule.map-le_iff_le-comap.0 (
+                            subst (λ (x : Submodule K N). x ≤ ⊥ₒ)
+                              (Submodule.inf-i_inf-max_gen_eigenspace_of_forall_MapsTo g {μ = χ}
+                                (E φ) λ j. hg j i φ)
+                              (Disjoint.iff_inf-le.0 (
+                                Disjoint.mono_right
+                                  (i_inf-le (λ (j : ι). max_gen_eigenspace (g j) (χ j)) i)
+                                  (Disjoint-gen_eigenspace (g i) (Ne.symm hne) ⊤ ⊤))))) in
+                  let ih2 : (φ : K) → ⨆ (λ (χ : ι → K). ⨆ λ (_ : El (χ i ≡ᵖ φ)). Y φ χ) ≡ ⊤ = λ φ.
+                    ap i_sup (
+                      fun_ext λ χ.
+                        let nn = not-not {a = χ i ≡ φ} in
+                        i_sup_congr_Prop (λ e. enc (nn.1 (dec e)), λ n. enc (nn.0 (dec n)))
+                          λ x. refl)
+                    ∙ sym (
+                        i_sup-split (Y φ) (λ χ. ¬ᵖ (χ i ≡ᵖ φ))
+                        ∙ sup_of_le_right (
+                            le_trans
+                              (eq-bot_iff.0 (
+                                bi_sup_congr (this3 φ)
+                                ∙ ap i_sup (fun_ext λ χ. i_sup-bot)
+                                ∙ i_sup-bot))
+                              bot-le))
+                    ∙ go b (λ j. LinearMap.restrict (g j) unfold MapsToᵖ ◌∈ᵖ◌ in dec (hg j i φ))
+                        (λ j k μ.
+                          MapsTo-restrict-max_gen_eigenspace-restrict_of_MapsTo (g j) (g k)
+                            (hg j i φ) (hg k i φ) (hg j k μ))
+                        (λ j. gen_eigenspace-restrict-eq-top _ (hg' j))
+                        let h1 : finrank K (↥ (E φ)) < finrank K N =
+                            Submodule.finrank-lt λ e. hy (∣ (φ, e) ∣₁) in
+                          omega nat_arith in
+                  sym (ap i_sup (fun_ext λ χ. i_sup-i_sup-eq_right))
+                  ∙ i_sup_comm
+                  ∙ ap i_sup (
+                      fun_ext λ φ.
+                        let S = Submodule.subtype (E φ) in
+                        bi_sup_congr (λ χ hχ.
+                          subst (λ (ψ : K). F χ ≡ Submodule.map (Submodule.subtype (E ψ)) (Y ψ χ))
+                            (out_eq hχ)
+                            (sym (
+                              i_inf-max_gen_eigenspace-restrict-map-subtype-eq g {μ = χ} i
+                                λ j. hg j i (χ i))))
+                        ∙ ap i_sup
+                            (fun_ext λ χ. sym (Submodule.map-i_sup S λ (_ : El (χ i ≡ᵖ φ)). Y φ χ))
+                        ∙ sym (Submodule.map-i_sup S λ (χ : ι → K). ⨆ λ (_ : El (χ i ≡ᵖ φ)). Y φ χ)
+                        ∙ ap (Submodule.map S) (ih2 φ)
+                        ∙ Submodule.map-top S
+                        ∙ Submodule.range-subtype _)
+                  ∙ hg' i
 
-  from End.Eigenvalues use fintype as End-Eigenvalues-fintype
-
-pub from Module.End.Eigenvalues use fintype as Module-End-Eigenvalues-fintype
-
-pub mod Matrix where
-  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄
-      ⦃ftn : Fintype n⦄ where
-    -- An n x n matrix over a field has a finite spectrum.
-    pub Finite-spectrum : ⦃dn : DecidableEq n⦄ (A : Matrix n n R) → Set.Finite (spectrum R A)
-    Finite-spectrum A =
-        rw
-          (← AlgEquiv.spectrum-eq {B = (n → R) →ₗ⟨ R ⟩ (n → R)}
-            (to_lin_alg_equiv (Pi.basis_fun R n)) A)
-          (Module.End.Finite-spectrum _)
-
-    instance pub finite_spectrum :
-        {dn : DecidableEq n} (A : Matrix n n R) → let instance idn = dn in Finite (↥ (spectrum R A))
-    finite_spectrum A = Set.Finite.coe_iff.1 (Finite-spectrum ⦃dn = _⦄ A)
-
-pub from Matrix use finite_spectrum as Matrix-finite_spectrum
+      -- A commuting family of triangularizable endomorphisms is simultaneously triangularizable.
+      pub i_sup-i_inf-max_gen_eigenspace-eq-top_of_i_sup-max_gen_eigenspace-eq-top_of_Commute :
+          (h : Pairwise λ (i j : ι). Commuteᵖ (f i) (f j))
+          (h' : (i : ι) → ⨆ (max_gen_eigenspace (f i)) ≡ ⊤)
+          → ⨆ (λ (χ : ι → K). ⨅ λ (i : ι). max_gen_eigenspace (f i) (χ i)) ≡ ⊤
+      i_sup-i_inf-max_gen_eigenspace-eq-top_of_i_sup-max_gen_eigenspace-eq-top_of_Commute h h' =
+          i_sup-i_inf-max_gen_eigenspace-eq-top_of_forall_MapsTo
+            (λ i j. MapsTo-max_gen_eigenspace_of_comm (
+              or_elim (eq-or-ne j i)
+                (λ e. subst (λ x. Commute (f x) (f i)) (sym e) (Commute.refl (f i)))
+                (Pairwise.unfold h j i)))
+            h'

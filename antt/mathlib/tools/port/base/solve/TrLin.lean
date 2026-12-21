@@ -2,222 +2,126 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
-import TrRing
-import Mathlib.Tactic.Linarith.Lemmas
-import Mathlib.Algebra.Order.Field.Basic
-/-! Linear arithmetic over ordered rings and fields: a combination of the facts is sought by elimination, then checked. -/
+prelude
+import Init.Classical
+/-! Tautologies, by cases on each atom in turn. -/
 set_option autoImplicit false
-universe u
+universe u v w x
 
-/-- Both facts, to be multiplied. By hand in base. -/
-axiom TrBase.Times (p q : Prop) : Prop
-axiom TrBase.Times.out {p q : Prop} (h : TrBase.Times p q) : p ∧ q
-axiom TrBase.times {p q : Prop} (hp : p) (hq : q) : TrBase.Times p q
+/-- Expressions that run to s and to t. By hand in base: antt's reify finds them. -/
+axiom TrBase.Reified {A : Type u} {B : Type v} {C : Type w} {E : Type x} (run : B → C → E → A) (s t : A) : Type (max u v w x)
+axiom TrBase.Reified.env {A : Type u} {B : Type v} {C : Type w} {E : Type x} {run : B → C → E → A} {s t : A} (q : TrBase.Reified run s t) : B
+axiom TrBase.Reified.exps {A : Type u} {B : Type v} {C : Type w} {E : Type x} {run : B → C → E → A} {s t : A} (q : TrBase.Reified run s t) : C
+axiom TrBase.Reified.lhs {A : Type u} {B : Type v} {C : Type w} {E : Type x} {run : B → C → E → A} {s t : A} (q : TrBase.Reified run s t) : E
+axiom TrBase.Reified.rhs {A : Type u} {B : Type v} {C : Type w} {E : Type x} {run : B → C → E → A} {s t : A} (q : TrBase.Reified run s t) : E
+axiom TrBase.Reified.lhs_eq {A : Type u} {B : Type v} {C : Type w} {E : Type x} {run : B → C → E → A} {s t : A} (q : TrBase.Reified run s t) : run q.env q.exps q.lhs = s
+axiom TrBase.Reified.rhs_eq {A : Type u} {B : Type v} {C : Type w} {E : Type x} {run : B → C → E → A} {s t : A} (q : TrBase.Reified run s t) : run q.env q.exps q.rhs = t
+axiom TrBase.Reified.intro {A : Type u} {B : Type v} {C : Type w} {E : Type x} (run : B → C → E → A) (b : B) (c : C) (l r : E) : TrBase.Reified run (run b c l) (run b c r)
+axiom TrBase.both {p q : Prop} (hp : p) (hq : q) : p ∧ q
+
+/-! The native operations, which run at numerals of any size. By hand in base. -/
+namespace TrBase.Fast
+@[irreducible] def add (a b : Nat) : Nat := Nat.add a b
+@[irreducible] def mul (a b : Nat) : Nat := Nat.mul a b
+@[irreducible] def sub (a b : Nat) : Nat := Nat.sub a b
+@[irreducible] def pow (a b : Nat) : Nat := Nat.pow a b
+@[irreducible] def beq (a b : Nat) : Bool := Nat.beq a b
+@[irreducible] def ble (a b : Nat) : Bool := Nat.ble a b
+axiom add_eq (a b : Nat) : Nat.add a b = add a b
+axiom mul_eq (a b : Nat) : Nat.mul a b = mul a b
+axiom sub_eq (a b : Nat) : Nat.sub a b = sub a b
+axiom pow_eq (a b : Nat) : Nat.pow a b = pow a b
+axiom beq_eq (a b : Nat) : Nat.beq a b = beq a b
+axiom ble_eq (a b : Nat) : Nat.ble a b = ble a b
+end TrBase.Fast
 
 noncomputable section
 namespace Solver
-open Nf
+def nth {α : Type u} (d : α) (l : List α) : Nat → α :=
+  l.rec (fun _ => d) fun x _ ih i => i.rec x fun j _ => ih j
+def pick {β : Type u} (b : Bool) (x y : β) : β := b.rec y x
+def both (a b : Bool) : Bool := a.rec false b
+theorem both_true {a b : Bool} (h : both a b = true) : a = true ∧ b = true := by
+  cases a
+  · exact nomatch h
+  · exact ⟨rfl, h⟩
 
-inductive Fact where
-  | le (a b : Expr) | lt (a b : Expr) | eq (a b : Expr) | and (p q : Fact) | times (p q : Fact) | no | yes
+inductive Fm where
+  | atom (i : Nat) | yes | no | and (p q : Fm) | or (p q : Fm) | imp (p q : Fm) | iff (p q : Fm) | same (p q : Fm)
+def Fm.says (ρ : List Prop) (_ : List Nat) (f : Fm) : Prop :=
+  f.rec (fun i => nth True ρ i) True False (fun _ _ p q => p ∧ q) (fun _ _ p q => p ∨ q) (fun _ _ p q => p → q)
+    (fun _ _ p q => p ↔ q) fun _ _ p q => p = q
+/-- y, n or d, as f is yes, no or neither. -/
+def Fm.by (f y n d : Fm) : Fm :=
+  f.rec (fun _ => d) y n (fun _ _ _ _ => d) (fun _ _ _ _ => d) (fun _ _ _ _ => d) (fun _ _ _ _ => d) fun _ _ _ _ => d
+def Fm.not (p : Fm) : Fm := p.by .no .yes (.imp p .no)
+def Fm.alike (p q : Fm) : Fm := p.by q q.not (q.by p p.not (.iff p q))
+/-- f with the value b for the atom k, simplified. -/
+def Fm.put (f : Fm) (k : Nat) (b : Fm) : Fm :=
+  f.rec (fun i => pick (Nat.beq i k) b (.atom i)) .yes .no (fun _ _ p q => p.by q .no (q.by p .no (.and p q)))
+    (fun _ _ p q => p.by .yes q (q.by .yes p (.or p q))) (fun _ _ p q => p.by q .yes (q.by .yes (.imp p .no) (.imp p q)))
+    (fun _ _ p q => p.alike q) fun _ _ p q => p.alike q
+def Fm.first (f : Fm) : Nat := f.rec (fun i => i) 0 0 (fun _ _ p _ => p) (fun _ _ p _ => p) (fun _ _ p _ => p) (fun _ _ p _ => p) fun _ _ p _ => p
+def Fm.test (f : Fm) (d : Bool) : Bool :=
+  f.rec (fun _ => d) true false (fun _ _ _ _ => d) (fun _ _ _ _ => d) (fun _ _ _ _ => d) (fun _ _ _ _ => d) fun _ _ _ _ => d
+def valid (fuel : Nat) : Fm → Bool :=
+  fuel.rec (fun _ => false) fun _ ih f => f.test (both (ih (f.put f.first .yes)) (ih (f.put f.first .no)))
+def implies (fuel : Nat) (h g : Fm) : Bool := valid fuel (.imp h g)
 
-def Fact.says {α : Type u} [CommSemiring α] [LE α] [LT α] (X : More α) (ρ : List α) (σ : List Nat) (f : Fact) : Prop :=
-  f.rec (fun a b => a.run X ρ σ ≤ b.run X ρ σ) (fun a b => a.run X ρ σ < b.run X ρ σ) (fun a b => a.run X ρ σ = b.run X ρ σ)
-    (fun _ _ p q => p ∧ q) (fun _ _ p q => TrBase.Times p q) False True
-
-/-- 0 = p, 0 ≤ p or 0 < p, by r = 0, 1, 2. -/
-inductive Signs where
-  | nil | cons (r : Nat) (p : Nf) (rest : Signs)
-/-- Sums, each with the combination of the facts that gives it. -/
-inductive Rows where
-  | nil | cons (p k : Nf) (rest : Rows)
-
-def gap (F : Flags) (a b : Expr) : Nf := (b.sub a).norm F
-def Signs.append (s t : Signs) : Signs := s.rec t fun r p _ ih => .cons r p ih
-def Signs.scale (F : Flags) (r : Nat) (p : Nf) (s t : Signs) : Signs :=
-  s.rec t fun r' p' _ ih => .cons (pick (Nat.ble r r') r r') (mul F p p') ih
-def Signs.mul (F : Flags) (s t : Signs) : Signs := s.rec .nil fun r p _ ih => Signs.scale F r p t ih
-def Fact.signs (F : Flags) (f : Fact) : Signs :=
-  f.rec (fun a b => .cons 1 (gap F a b) .nil) (fun a b => .cons 2 (gap F a b) .nil) (fun a b => .cons 0 (gap F a b) .nil)
-    (fun _ _ s t => s.append t) (fun _ _ s t => Signs.mul F s t) (.cons 2 zero .nil) .nil
-def Signs.sign (s : Signs) : Nat → Nat := s.rec (fun _ => 0) fun r _ _ ih i => i.rec r fun j _ => ih j
-def Signs.sum (s : Signs) : Nat → Nf := s.rec (fun _ => zero) fun _ p _ ih i => i.rec p fun j _ => ih j
-
-def index (m : Nf) : Nat := m.onVar (fun i => i) 0
-/-- The sum of the facts by the coefficients k. -/
-def total (F : Flags) (s : Signs) (k : Nf) : Nf :=
-  k.rec zero zero (fun _ => zero) (fun _ => zero) (fun _ _ => zero)
-    (fun c m _ _ ih => add F (scale F c one (s.sum (index m))) ih) (fun _ _ _ _ _ _ => zero)
-/-- The sign of that sum: 1 or 2, or 0 if an inequality is taken negatively. -/
-def strength (s : Signs) (k : Nf) : Nat :=
-  k.rec 1 1 (fun _ => 1) (fun _ => 1) (fun _ _ => 1)
-    (fun c m _ _ ih => pick (Nat.beq (s.sign (index m)) 0) ih (pick (both (Nat.beq c.n 0) (Nat.ble 1 ih))
-      (pick (both (Nat.ble 2 (s.sign (index m))) (both (Nat.ble 1 c.p) (Nat.ble 1 c.d))) 2 ih) 0))
-    (fun _ _ _ _ _ _ => 1)
-def negative (t : Nf) : Bool :=
-  t.onTerm (fun c m r => both (m.is 1) (both (r.is 0) (both (Nat.beq c.p 0) (both (Nat.ble 1 c.n) (Nat.ble 1 c.d))))) false
-def absurdSum (r : Nat) (t : Nf) : Bool := pick (t.is 0) (Nat.ble 2 r) (both (Nat.ble 1 r) (negative t))
-def check (F : Flags) (s : Signs) (k : Nf) : Bool := absurdSum (strength s k) (total F s k)
-
-def coeff (m t : Nf) : Co :=
-  t.rec (.of 0) (.of 0) (fun _ => .of 0) (fun _ => .of 0) (fun _ _ => .of 0)
-    (fun c m' _ _ ih => byOrd (m.cmp m') ih c (.of 0)) (fun _ _ _ _ _ _ => .of 0)
-def Signs.rows (s : Signs) : Nat → Rows := s.rec (fun _ => .nil) fun _ p _ ih i => .cons p (term (.of 1) (var i) zero) (ih (i + 1))
-def Signs.size (s : Signs) : Nat := s.rec 0 fun _ _ _ ih => ih + 1
-def cross (F : Flags) (a b : Co) (s t : Nf) : Nf := add F (scale F a one t) (scale F (b.mul .minus) one s)
-def rid (F : Flags) (a : Co) (p k p' k' : Nf) (b : Co) (rest : Rows) : Rows :=
-  pick b.isZero (.cons p' k' rest) (.cons (cross F a b p p') (cross F a b k k') rest)
-def Rows.without (F : Flags) (a : Co) (m p k : Nf) (rows : Rows) : Rows :=
-  rows.rec .nil fun p' k' _ ih => rid F a p k p' k' (coeff m p') ih
-def tries (F : Flags) (s : Signs) (k : Nf) : Bool := pick (check F s k) true (check F s (neg F k))
-def search (F : Flags) (s : Signs) (fuel : Nat) : Rows → Bool :=
-  fuel.rec (fun _ => false) fun _ ih rows => rows.rec false fun p k rest _ =>
-    p.onTerm (fun a m _ => pick (m.is 1) (pick (tries F s k) true (ih rest)) (ih (rest.without F a m p k)))
-      (pick (tries F s k) true (ih rest))
-def refutes (F : Flags) (s : Signs) : Bool := search F s s.size (s.rows 0)
-def follows (F : Flags) (h g : Fact) : Bool :=
-  g.rec (fun a b => refutes F (.cons 2 (gap F b a) (h.signs F))) (fun a b => refutes F (.cons 1 (gap F b a) (h.signs F)))
-    (fun a b => both (refutes F (.cons 2 (gap F b a) (h.signs F))) (refutes F (.cons 2 (gap F a b) (h.signs F))))
-    (fun _ _ p q => both p q) (fun _ _ _ _ => false) (refutes F (h.signs F)) true
-
-variable {α : Type u} [CommRing α] [LinearOrder α] [IsStrictOrderedRing α] {F : Flags} {M : Model α}
-def Sign (r : Nat) (x : α) : Prop := (r = 0 → x = 0) ∧ 0 ≤ x ∧ (2 ≤ r → 0 < x)
-def Signs.Hold (M : Model α) : Signs → Prop
-  | .nil => True
-  | .cons r p s => Sign r (M.val p) ∧ s.Hold M
-structure Ordered (F : Flags) (M : Model α) : Prop where
-  laws : Laws F M
-  ring : F.ring = true
-  μ : M.μ = -1
-  nonneg : ∀ d, 0 ≤ M.ι d
-  pos : ∀ d, 1 ≤ d → 0 < M.ι d
-
-omit [IsStrictOrderedRing α] in
-theorem hold_append {s t : Signs} (hs : s.Hold M) (ht : t.Hold M) : (s.append t).Hold M := by
-  induction s with
-  | nil => exact ht
-  | cons r p s ih => exact ⟨hs.1, ih hs.2⟩
-theorem sign_mul {r r' : Nat} {x y : α} (hx : Sign r x) (hy : Sign r' y) : Sign (pick (Nat.ble r r') r r') (x * y) := by
-  refine pick_ind (Sign · _) (fun e => ?_) fun e => ?_
-  · exact ⟨fun z => by rw [hx.1 z, zero_mul], mul_nonneg hx.2.1 hy.2.1,
-      fun z => mul_pos (hx.2.2 z) (hy.2.2 (z.trans (Nat.le_of_ble_eq_true e)))⟩
-  · have : r' ≤ r := (Nat.le_total r' r).resolve_right (fun l => by rw [Nat.ble_eq_true_of_le l] at e; exact nomatch e)
-    exact ⟨fun z => by rw [hy.1 z, mul_zero], mul_nonneg hx.2.1 hy.2.1, fun z => mul_pos (hx.2.2 (z.trans this)) (hy.2.2 z)⟩
-theorem hold_mul (h : Laws F M) {s t : Signs} (hs : s.Hold M) (ht : t.Hold M) : (Signs.mul F s t).Hold M := by
-  induction s with
-  | nil => trivial
-  | cons r p s ih =>
-    have k := ih hs.2
-    show (Signs.scale F r p t (Signs.mul F s t)).Hold M
-    generalize Signs.mul F s t = w at k
-    clear ih
-    induction t with
-    | nil => exact k
-    | cons r' p' t ih => exact ⟨by rw [val_mul h]; exact sign_mul hs.1 ht.1, ih ht.2⟩
-omit [IsStrictOrderedRing α] in
-theorem hold_nth {s : Signs} (hs : s.Hold M) (i : Nat) : Sign (s.sign i) (M.val (s.sum i)) := by
-  induction s generalizing i with
-  | nil => exact ⟨fun _ => rfl, le_rfl, nofun⟩
-  | cons r p s ih => cases i with
-    | zero => exact hs.1
-    | succ i => exact ih hs.2 i
-theorem total_sign (o : Ordered F M) {s : Signs} (hs : s.Hold M) (k : Nf) :
-    (1 ≤ strength s k → 0 ≤ M.val (total F s k)) ∧ (2 ≤ strength s k → 0 < M.val (total F s k)) := by
-  induction k with
-  | term c m r _ ih =>
-    have e : M.val (total F s (term c m r)) = M.co c * M.val (s.sum (index m)) + M.val (total F s r) :=
-      (val_add o.laws _ (total F s r)).trans (by rw [val_scale o.laws, val_one, mul_one])
-    have x := hold_nth hs (index m)
-    rw [e]
-    refine pick_ind (fun n => (1 ≤ n → _) ∧ (2 ≤ n → _)) (fun z => ?_) fun _ => ?_
-    · rw [x.1 (Nat.eq_of_beq_eq_true z), mul_zero, zero_add]; exact ih
-    refine pick_ind (fun n => (1 ≤ n → _) ∧ (2 ≤ n → _)) (fun z => ?_) fun _ => ⟨nofun, nofun⟩
-    have z := both_true z
-    have hc : M.co c = c.p * M.ι c.d := by simp [Model.co, Nat.eq_of_beq_eq_true z.1]
-    have a := mul_nonneg (mul_nonneg (Nat.cast_nonneg' c.p) (o.nonneg c.d)) x.2.1
-    have b := ih.1 (Nat.le_of_ble_eq_true z.2)
-    rw [hc]
-    refine pick_ind (fun n => (1 ≤ n → _) ∧ (2 ≤ n → _)) (fun y => ⟨fun _ => add_nonneg a b, fun _ => ?_⟩) fun _ =>
-      ⟨fun _ => add_nonneg a b, fun l => add_pos_of_nonneg_of_pos a (ih.2 l)⟩
-    have y := both_true y; have y' := both_true y.2
-    exact add_pos_of_pos_of_nonneg (mul_pos (mul_pos (Nat.cast_pos'.2 (Nat.le_of_ble_eq_true y'.1)) (o.pos _ (Nat.le_of_ble_eq_true y'.2)))
-      (x.2.2 (Nat.le_of_ble_eq_true y.1))) b
-  | _ => exact ⟨fun _ => le_rfl, fun l => absurd l (by decide : ¬ 2 ≤ 1)⟩
-theorem val_negative (o : Ordered F M) {t : Nf} (h : negative t = true) : M.val t < 0 := by
-  cases t with
-  | term c m r =>
-    have h := both_true h; have h2 := both_true h.2; have h3 := both_true h2.2; have h4 := both_true h3.2
-    cases is_one h.1; cases is_zero h2.1
-    have : M.val (term c one zero) = -(c.n * M.ι c.d) := by simp [Model.val, Model.co, Nat.eq_of_beq_eq_true h3.1, o.μ]
-    rw [this]
-    exact neg_neg_of_pos (mul_pos (Nat.cast_pos'.2 (Nat.le_of_ble_eq_true h4.1)) (o.pos _ (Nat.le_of_ble_eq_true h4.2)))
-  | _ => exact nomatch h
-theorem check_false (o : Ordered F M) {s : Signs} (hs : s.Hold M) (k : Nf) : check F s k ≠ true := by
-  have t := total_sign o hs k
-  refine pick_ind (· ≠ true) (fun z l => ?_) fun _ l => ?_
-  · rw [is_zero z] at t; exact lt_irrefl _ (t.2 (Nat.le_of_ble_eq_true l))
-  · exact not_le_of_gt (val_negative o (both_true l).2) (t.1 (Nat.le_of_ble_eq_true (both_true l).1))
-theorem refutes_false (o : Ordered F M) {s : Signs} (hs : s.Hold M) : refutes F s ≠ true := by
-  have t : ∀ k b, b ≠ true → pick (tries F s k) true b ≠ true := fun k b hb =>
-    pick_ind (· ≠ true) (fun z => absurd z (pick_ind (· ≠ true) (fun y => absurd y (check_false o hs _)) fun _ => check_false o hs _)) fun _ => hb
-  unfold refutes
-  generalize s.rows 0 = rows
-  induction s.size generalizing rows with
-  | zero => exact nofun
-  | succ n ih => cases rows with
-    | nil => exact nofun
-    | cons p k rest => cases p with
-      | term a m r => exact pick_ind (· ≠ true) (fun _ => t _ _ (ih _)) fun _ => ih _
-      | _ => exact t _ _ (ih _)
-
-theorem follows_sound {X : More α} {ι : Nat → α} {inv : α → α} (o : ∀ ρ σ, Ordered F ⟨ρ, σ, -1, ι, inv⟩) (k : Fits F X (-1) inv) {H G : Prop}
-    (h : H) (q : TrBase.Reified (Fact.says X) H G) (e : follows F q.lhs q.rhs = true) : G := by
-  have o := o (nth 0 q.env) (nth 0 q.exps)
-  have v : ∀ a b, Model.val ⟨nth 0 q.env, nth 0 q.exps, -1, ι, inv⟩ (gap F a b) = b.run X q.env q.exps - a.run X q.env q.exps := fun a b =>
-    (val_norm o.laws k rfl rfl (b.sub a)).trans ((k.sub (b.run X q.env q.exps) (a.run X q.env q.exps)).trans
-      (by rw [o.ring, sub_eq_add_neg, neg_one_mul]))
-  have w : ∀ f : Fact, f.says X q.env q.exps → (f.signs F).Hold ⟨nth 0 q.env, nth 0 q.exps, -1, ι, inv⟩ := fun f => by
-    induction f with
-    | le a b => exact fun l => ⟨by rw [v]; exact ⟨nofun, sub_nonneg.2 l, fun z => absurd z (by decide : ¬ 2 ≤ 1)⟩, trivial⟩
-    | lt a b => exact fun l => ⟨by rw [v]; exact ⟨nofun, sub_nonneg.2 (le_of_lt l), fun _ => sub_pos.2 l⟩, trivial⟩
-    | eq a b => exact fun l => ⟨by rw [v, sub_eq_zero.2 (Eq.symm l)]; exact ⟨fun _ => rfl, le_rfl, nofun⟩, trivial⟩
-    | and p q ih ih' => exact fun l => hold_append (ih l.1) (ih' l.2)
-    | times p q ih ih' => exact fun l => hold_mul o.laws (ih l.out.1) (ih' l.out.2)
-    | no => exact False.elim
-    | yes => exact fun _ => trivial
-  have hs := w _ (q.lhs_eq.mpr h)
-  have le : ∀ a b, refutes F (.cons 2 (gap F b a) (q.lhs.signs F)) = true → a.run X q.env q.exps ≤ b.run X q.env q.exps := fun a b e =>
-    le_of_not_gt fun l => refutes_false o (s := .cons _ _ _) ⟨(w (.lt b a) l).1, hs⟩ e
-  refine q.rhs_eq.mp ?_
-  generalize q.rhs = g at e
-  induction g with
-  | le a b => exact le a b e
-  | lt a b => exact lt_of_not_ge fun l => refutes_false o (s := .cons _ _ _) ⟨(w (.le b a) l).1, hs⟩ e
-  | eq a b => exact le_antisymm (le a b (both_true e).1) (le b a (both_true e).2)
-  | and p q ih ih' => exact ⟨ih (both_true e).1, ih' (both_true e).2⟩
-  | times => exact nomatch e
-  | no => exact (refutes_false o hs e).elim
-  | yes => trivial
+variable {ρ : List Prop} {σ : List Nat}
+theorem by_says {P : Prop} (f : Fm) {y n d : Fm} (hy : f.says ρ σ → (y.says ρ σ ↔ P)) (hn : ¬ f.says ρ σ → (n.says ρ σ ↔ P)) (hd : d.says ρ σ ↔ P) :
+    (f.by y n d).says ρ σ ↔ P := by
+  cases f
+  case yes => exact hy trivial
+  case no => exact hn id
+  all_goals exact hd
+theorem not_says (p : Fm) : p.not.says ρ σ ↔ ¬ p.says ρ σ :=
+  by_says p (fun h => ⟨False.elim, fun k => k h⟩) (fun h => ⟨fun _ => h, fun _ => trivial⟩) Iff.rfl
+theorem alike_says (p q : Fm) : (p.alike q).says ρ σ ↔ (p.says ρ σ ↔ q.says ρ σ) :=
+  by_says p (fun h => ⟨fun k => ⟨fun _ => k, fun _ => h⟩, fun k => k.1 h⟩)
+    (fun h => (not_says q).trans ⟨fun k => ⟨fun x => (h x).elim, fun x => (k x).elim⟩, fun k x => h (k.2 x)⟩)
+    (by_says q (fun h => ⟨fun k => ⟨fun _ => h, fun _ => k⟩, fun k => k.2 h⟩)
+      (fun h => (not_says p).trans ⟨fun k => ⟨fun x => (k x).elim, fun x => (h x).elim⟩, fun k x => h (k.1 x)⟩) Iff.rfl)
+theorem put_says {k : Nat} {b : Fm} (hb : b.says ρ σ ↔ nth True ρ k) (f : Fm) : (f.put k b).says ρ σ ↔ f.says ρ σ := by
+  induction f with
+  | atom i =>
+    show (pick (Nat.beq i k) b (.atom i)).says ρ σ ↔ _
+    cases e : Nat.beq i k
+    · exact Iff.rfl
+    · cases Nat.eq_of_beq_eq_true e; exact hb
+  | yes => exact Iff.rfl
+  | no => exact Iff.rfl
+  | and p q h k =>
+    exact Iff.trans (by_says (P := (p.put _ b).says ρ σ ∧ (q.put _ b).says ρ σ) _ (fun x => ⟨fun y => ⟨x, y⟩, And.right⟩) (fun x => ⟨False.elim, fun y => x y.1⟩)
+      (by_says _ (fun x => ⟨fun y => ⟨y, x⟩, And.left⟩) (fun x => ⟨False.elim, fun y => x y.2⟩) Iff.rfl)) (and_congr h k)
+  | or p q h k =>
+    exact Iff.trans (by_says (P := (p.put _ b).says ρ σ ∨ (q.put _ b).says ρ σ) _ (fun x => ⟨fun _ => .inl x, fun _ => trivial⟩) (fun x => ⟨.inr, fun y => y.resolve_left x⟩)
+      (by_says _ (fun x => ⟨fun _ => .inr x, fun _ => trivial⟩) (fun x => ⟨.inl, fun y => y.resolve_right x⟩) Iff.rfl)) (or_congr h k)
+  | imp p q h k =>
+    exact Iff.trans (by_says (P := (p.put _ b).says ρ σ → (q.put _ b).says ρ σ) _ (fun x => ⟨fun y _ => y, fun y => y x⟩) (fun x => ⟨fun _ y => (x y).elim, fun _ => trivial⟩)
+      (by_says _ (fun x => ⟨fun _ _ => x, fun _ => trivial⟩) (fun x => ⟨fun y z => (y z).elim, fun y z => x (y z)⟩) Iff.rfl)) (imp_congr h k)
+  | iff p q h k => exact (alike_says _ _).trans (iff_congr h k)
+  | same p q h k => exact ((alike_says _ _).trans (iff_congr h k)).trans ⟨propext, Iff.of_eq⟩
+theorem valid_says (fuel : Nat) (f : Fm) (h : valid fuel f = true) : f.says ρ σ := by
+  induction fuel generalizing f with
+  | zero => exact nomatch h
+  | succ n ih =>
+    have k : both (valid n (f.put f.first .yes)) (valid n (f.put f.first .no)) = true → f.says ρ σ := fun h =>
+      (Classical.em (nth True ρ f.first)).elim (fun x => (put_says (b := .yes) ⟨fun _ => x, fun _ => trivial⟩ f).1 (ih _ (both_true h).1))
+        fun x => (put_says (b := .no) ⟨False.elim, x⟩ f).1 (ih _ (both_true h).2)
+    cases f
+    case yes => trivial
+    case no => exact nomatch h
+    all_goals exact k h
 end Solver
 
 open Solver TrBase
-theorem linarith_ring {α : Type u} [CommRing α] [LinearOrder α] [IsStrictOrderedRing α] {H G : Prop} (h : H)
-    (q : Reified (Fact.says (.ring α)) H G) (e : follows ⟨true, false, false⟩ q.lhs q.rhs = true) : G :=
-  follows_sound (fun ρ σ => ⟨laws_ring ρ σ, rfl, rfl, fun _ => zero_le_one, fun _ _ => zero_lt_one⟩) fits_ring h q e
-theorem linarith {α : Type u} [Field α] [LinearOrder α] [IsStrictOrderedRing α] {H G : Prop} (h : H)
-    (q : Reified (Fact.says (.field α)) H G) (e : follows ⟨true, true, true⟩ q.lhs q.rhs = true) : G :=
-  follows_sound (fun ρ σ => ⟨laws_field₀ ρ σ, rfl, rfl, fun d => inv_nonneg.2 (Nat.cast_nonneg' d),
-    fun _ l => inv_pos.2 (Nat.cast_pos'.2 l)⟩) (fits_field _) h q e
-theorem by_numbers_ring {α : Type u} [CommRing α] [LinearOrder α] [IsStrictOrderedRing α] {G : Prop}
-    (q : Reified (Fact.says (.ring α)) True G) (e : follows ⟨true, false, false⟩ q.lhs q.rhs = true) : G := linarith_ring trivial q e
-theorem by_numbers {α : Type u} [Field α] [LinearOrder α] [IsStrictOrderedRing α] {G : Prop}
-    (q : Reified (Fact.says (.field α)) True G) (e : follows ⟨true, true, true⟩ q.lhs q.rhs = true) : G := linarith trivial q e
-theorem times_pos {α : Type u} [Field α] [LinearOrder α] [IsStrictOrderedRing α] {l x : α} (h : 0 < l) (hx : 0 < x) (n : Nat) : 0 < l * x ^ n :=
-  mul_pos h (pow_pos hx n)
-theorem over_pos {α : Type u} [Field α] [LinearOrder α] [IsStrictOrderedRing α] {l x : α} (h : 0 < l) (hx : 0 < x) (n : Nat) : 0 < l / x ^ n :=
-  div_pos h (pow_pos hx n)
-theorem unit_pos {α : Type u} [Field α] [LinearOrder α] [IsStrictOrderedRing α] : (0 : α) < 1 := zero_lt_one
-theorem Solver.char_zero (α : Type u) [Field α] [PartialOrder α] [IsStrictOrderedRing α] : CharZero α := IsStrictOrderedRing.toCharZero
+theorem tauto {H G : Prop} (h : H) (q : Reified Fm.says H G) (e : implies 40 q.lhs q.rhs = true) : G :=
+  q.rhs_eq.mp (valid_says (σ := q.exps) _ (.imp _ _) e (q.lhs_eq.mpr h))
+theorem leibniz {α : Sort u} (P : α → Prop) (x y : α) (h : x = y) : P x ↔ P y := h ▸ Iff.rfl
+theorem ite_cases {α : Sort u} (c : Prop) [Decidable c] (a b : α) : c ∧ ite c a b = a ∨ ¬ c ∧ ite c a b = b :=
+  (Classical.em c).imp (fun h => ⟨h, ite_eq_left h⟩) fun h => ⟨h, ite_eq_right h⟩
+theorem by_tauto {G : Prop} (q : Reified Fm.says True G) (e : implies 40 q.lhs q.rhs = true) : G := tauto trivial q e
 
 set_option allowUnsafeReducibility true in
-attribute [reducible] Solver.Fact.says Solver.gap Solver.Signs.append Solver.Signs.scale Solver.Signs.mul Solver.Fact.signs Solver.Signs.sign Solver.Signs.sum Solver.index Solver.total Solver.strength Solver.negative Solver.absurdSum Solver.check Solver.coeff Solver.Signs.rows Solver.Signs.size Solver.cross Solver.rid Solver.Rows.without Solver.tries Solver.search Solver.refutes Solver.follows
+attribute [reducible] Solver.nth Solver.pick Solver.both Solver.Fm.says Solver.Fm.by Solver.Fm.not Solver.Fm.alike Solver.Fm.put Solver.Fm.first Solver.Fm.test Solver.valid Solver.implies

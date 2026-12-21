@@ -1,18 +1,20 @@
--- expect: reject [UnreachableClause] bad
--- message: clause 2 can never apply: its case `bad n (step m)` is ruled out by the index equation `suc n` = `n`
--- code: match-unreachable-clause bad
+-- expect: reject [IndexEquationNotSolved] stuck2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A clause WRITTEN at a case that a cycle rules out (`step m : R2 m (suc m)` at `R2 n n`: `suc n ≗ n` once `m` is solved) is unreachable, like one
--- written at a conflicting case (matches §7.4, §4.8).
+-- matches §7.4's cycle step refutes a variable against a term holding it under the type's OWN constructors
+-- at DIRECT recursive fields only (the course-of-values memo supplies the re-stated equation at
+-- every structural predecessor). A variable under an INFINITARY field (`x` and `lim (λ k. x)`) is
+-- left alone: the memo's component for such a field is a function of the field's arguments, and the
+-- step does not choose one to apply it to (with an inhabited domain a refutation exists; it is not
+-- built). The equation stays stuck, so the case is not dismissed, and an empty `elim` is refused for
+-- that equation.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data R2 : ℕ → ℕ → Type 0 where
-  step : (n : ℕ) → R2 n (suc n)
-  base : R2 zero zero
+data I : Type 0 where
+  pt : I
+  lim : (ℕ → I) → I
 
-abbrev bad : (n : ℕ) → R2 n n → ℕ
-bad n base = n
-bad n (step m) = λ e₂ e₃. m
+abbrev stuck2 : (x : I) → Prim.Id I x (lim (λ k. x)) → Prim.⊥
+stuck2 x e = elim e [ ]

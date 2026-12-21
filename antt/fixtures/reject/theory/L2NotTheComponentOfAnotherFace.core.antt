@@ -1,10 +1,10 @@
--- expect: reject [BoundaryMismatch] claim
--- theory: L2.1
--- twin: accept/theory/L2TheSplitIsItsComponentWhereAFaceHolds.core.antt; broken: the face of the component named holds under one disjunct only
+-- expect: reject [IllSorted] claim
+-- theory: L4, D3, J3.e
+-- twin: accept/theory/L4ASplitOfTermsInItsStead.core.antt; broken: the split stands at the dimension, not round the term
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row L2: the split equals tₖ WHERE φₖ HOLDS. Under i = 1 this one is b,
--- not a.
+-- docs/kernel/theory.md, row L4: antt has no split of dimensions, of cofibrations or of proofs
+-- (D3).
 
-claim : (A : Type 0) (a b : A) (i : 𝕀) → [i = 0 ∨ i = 1] → Path A [i = 0 ↦ a | i = 1 ↦ b] a
-claim = λ A a b (i : 𝕀). λ [i = 0 ∨ i = 1]. ⟨_⟩ a
+claim : (A : Type 0) (a : 𝕀 → A) (i : 𝕀) → [i = 0 ∨ i = 1] → A
+claim = λ A a (i : 𝕀). λ [i = 0 ∨ i = 1]. a [i = 0 ↦ 0 | i = 1 ↦ 1]

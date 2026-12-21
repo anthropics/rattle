@@ -2,32 +2,25 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rotates {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+mod Shifts {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.lanes_theory.specs.Lane use lane
-from Rattle.machine.types use Width
+from Rattle.machine.specs.Sizes use width
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Walk.Told.Rotates use source_byte
+from RattleLemmas.Widths use bits
 from std.Path use ◌≡◌
 
-abbrev pub walk-lanes-shifting-rotates-sources : goal.walk-lanes-shifting-rotates-sources-given {0}
-walk-lanes-shifting-rotates-sources = record {
-  loop-j = λ now.
-      loops.Ranged now.j-initial (λ at. now.j-initial ≤ now.j-end → at ≤ now.j-end) now.j
-        λ j-at.
-          (now.all < 2 ^ (j-at * 8))
-          × ((i : ℕ) → i < j-at → lane Width.W8 now.all i ≡ source_byte now.args.width now.bytes i);
-}
-
-abbrev pub walk-lanes-shifting-rotates-through : goal.walk-lanes-shifting-rotates-through-given {0}
-walk-lanes-shifting-rotates-through = record {
-  loop-j = λ now.
-      loops.Ranged now.j-initial (λ at. now.j-initial ≤ now.j-end → at ≤ now.j-end) now.j
-        λ j-at.
-          (now.all < 2 ^ (j-at * 8))
-          × ((i : ℕ)
-              → i < j-at
-              → lane Width.W8 now.all i
-                ≡ lane Width.W8 now.args.first (lane Width.W8 now.args.then i % 8));
+abbrev pub walk-lanes-shifting-shifts-as_powers :
+    goal.walk-lanes-shifting-shifts-as_powers-given {0}
+walk-lanes-shifting-shifts-as_powers = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.i-end)
+          × (now.powers < 2 ^ (i-at * bits (width now.line.w)))
+          × ((j : ℕ)
+              → j < i-at
+              → (lane now.line.w now.k.lo j < bits (width now.line.w))
+                × (lane now.line.w now.powers j ≡ 2 ^ lane now.line.w now.k.lo j));
 }

@@ -3,9 +3,13 @@
 
 load("//tests:defs.bzl", "program_test")
 
+# Don't regenerate an output with the compiler that it tests.
 program_test(
-    name = "tags",
-    # It owes goals, and has no proofs.
-    proved = False,
+    name = "discriminants",
+    srcs = ["main.rt"],
+    const_eval = True,
+    optimize_too = True,
+    output = "main.stdout",
+    root = "main.rt",
     deps = ["//library/std"],
 )

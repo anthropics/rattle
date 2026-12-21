@@ -1,256 +1,327 @@
--- Copyright (c) 2024 Yoh Tanimoto. All rights reserved.
+-- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yoh Tanimoto
+-- Authors: Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # Compactly supported bounded continuous functions
+-- # Cocompact continuous maps
 --
--- The two-sided ideal of compactly supported bounded continuous functions taking values in a metric
--- space, with the uniform distance.
+-- The type of *cocompact continuous maps* are those which tend to the cocompact filter on the
+-- codomain along the cocompact filter on the domain. When the domain and codomain are Hausdorff,
+-- this is equivalent to many other conditions, including that preimages of compact sets are
+-- compact.
 
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Base.Encode use the
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Basic.Nonempty.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Instances.Parts.Data use basics, sets
-use mathlib.Order.Filter.Extr.IsMaxOn
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, Distrib-to_mul,
-    MulZeroClass-to_mul, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing-to_non_unital_non_assoc_ring,
-    Pi-has_mul, Pi-has_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, #◌
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedRing, NonUnitalNormedRing-to_non_unital_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, Real-has_le, Real-has_lt, Real-has_mul,
-    Real-has_nat_cast, Real-has_zero, Real-is_ordered_add_monoid, Real-lattice, Real-linear_order,
-    Real-normed_add_comm_group, Real-partial_order, Real-preorder,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_norm, norm-zero, norm_nonneg, ℝ, ‖◌‖
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Topology use continuous_maps, sets
+use mathlib.Logic.Equiv.Set.Equiv
+use mathlib.Order.Filter.Tendsto.Tendsto
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, SMul, ap, by_em, enc, fun_ext⁻, in_all, in_ex, nonempty_elim, obtain,
-    of_eq-true, or_elim, refl, sym, ↔_mp, ∀₂ᵖ, ∃, ∃ᵖ, 𝟘, ↥◌, ◌*◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌,
-    ◌≤ᵖ◌, ⟦◌⟧
+    Coded, CoeFun, El-coded, El-mere, Enc, Mere, back, by_prf, codes, obtain, out_eq, refl, subst,
+    Π_coded, Σ_coded, Ω, Ω_coded, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, DistribLattice-to_lattice,
-    Lattice-to_semilattice_inf, Le-le-refl, Nontrivial, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set, distrib_lattice_of_linear_order, eq-top_iff, exists_ne,
-    implies_true, le_antisymm, lt-or-ge, lt_of_le_of_lt, lt_of_lt_of_le, not-le_of_gt, set_of, ⊤
+    FunLike, Inhabited, Injective, Set, compl-compl, id, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousMap-fun_like-coe, IsCompact, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_uniform_space, Real-pseudo_metric_space, TopologicalSpace,
-    UniformSpace-to_topological_space, closed_ici_topology, dist, dist_self, map-Continuous, ◌→ᶜ◌
-from mathlib.RingTheory.TwoSidedIdeal.Basic use
-    TwoSidedIdeal, TwoSidedIdeal-coded, TwoSidedIdeal-partial_order, TwoSidedIdeal-set_like,
-    TwoSidedIdeal-set_like-sort
-from mathlib.RingTheory.TwoSidedIdeal.Lattice use
-    TwoSidedIdeal-complete_lattice, TwoSidedIdeal-has_top
-from mathlib.Topology.Algebra.Support use
-    HasCompactSupport, HasCompactSupportᵖ, image-eq-zero_of_not_mem-tsupport, tsupport,
-    tsupport-eq-empty_iff
-from mathlib.Topology.ContinuousMap.Bounded.Basic use
-    BoundedContinuousFunction-bounded_continuous_map_class, BoundedContinuousFunction-coded,
-    BoundedContinuousFunction-fun_like, BoundedContinuousFunction-fun_like-coe,
-    BoundedContinuousMapClass-to_continuous_map_class, ◌→ᵇ◌
-from mathlib.Topology.ContinuousMap.Bounded.Normed use
-    BoundedContinuousFunction-has_norm, BoundedContinuousFunction-non_unital_ring,
-    BoundedContinuousFunction-seminormed_add_comm_group
-use mathlib.Topology.Defs.Filter.CompactSpace
-mod BoundedContinuousFunction where
-  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      coe-zero, const_apply, continuous
-  pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
-      dist-le-two-norm', norm-coe-le-norm, norm-eq-zero_of_empty, norm-le
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      const
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
-      of_normed_add_comm_group
-mod Continuous where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+    ContinuousMapClass, IsClosed, IsCompact, T2Space, Tendsto, Tendstoᵖ, TopologicalSpace,
+    cocompact, map-Continuous, to_continuous_map, ◌→ᶜ◌
+use mathlib.Topology.Continuous.IsClosed
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
+from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
 mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const
-mod HasCompactSupport where
-  pub from mathlib.Topology.Algebra.Support.HasCompactSupport use
-      add, is_compact, mul_left, mul_right, neg, zero
-mod IsClosed where
-  pub from mathlib.Topology.Algebra.Support.IsClosed use tsupport
-  pub from mathlib.Topology.Basic.IsClosed use univ
-  pub from mathlib.Topology.Closure.IsClosed use closure-eq
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use Continuous-to_fun, coded
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use has_membership
+  pub from mathlib.Order.Filter.Map.Filter use mem-map
+  pub from mathlib.Topology.Compactness.Compact.Filter use mem-cocompact, mem-cocompact'
+pub mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use continuous
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
 mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use of_IsClosed-subset
-  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMaxOn
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use image, of_IsClosed-subset
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+mod Path where
+  pub from mathlib.Base.Plain.Path use shut
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, not-Nonempty_iff_eq-empty, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-mod TwoSidedIdeal where
-  pub from mathlib.RingTheory.TwoSidedIdeal.Basic.TwoSidedIdeal use mem-mk', mk'
-  pub from mathlib.RingTheory.TwoSidedIdeal.Lattice.TwoSidedIdeal use mem-top
+  pub from mathlib.Data.Set.Image.Set use
+      image-preimage-subset, preimage-image-preimage, preimage_mono
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Basic use id
 
--- The two-sided ideal of compactly supported functions.
-unfoldable pub compactly_supported {ℓ κ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ (γ : Type κ) ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄
-    ⦃rγ : NonUnitalNormedRing γ⦄
-    → TwoSidedIdeal (α →ᵇ γ)
-unfolding BoundedContinuousFunction.const BoundedContinuousFunction.of_normed_add_comm_group
-    ContinuousMap.const DFunLike.coe Set ◌∈ᵖ◌
-compactly_supported α γ =
-    TwoSidedIdeal.mk' (set_of λ z. HasCompactSupportᵖ ⟦ z ⟧) HasCompactSupport.zero
-      (λ _ _. HasCompactSupport.add) (λ _. HasCompactSupport.neg)
-      (λ x _. HasCompactSupport.mul_left {f = ⟦ x ⟧})
-      λ _ y. HasCompactSupport.mul_right {f' = ⟦ y ⟧}
+-- ### Cocompact continuous maps
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄
-    ⦃rγ : NonUnitalNormedRing γ⦄ where
-  pub mem-compactly_supported : {f : α →ᵇ γ} → f ∈ compactly_supported α γ ↔ HasCompactSupport ⟦ f ⟧
-  unfolding Set compactly_supported ◌∈ᵖ◌
-  mem-compactly_supported {f} = TwoSidedIdeal.mem-mk' _ _ _ _ _ _ f
+-- A *cocompact continuous map* is a continuous function between topological spaces which tends to
+-- the cocompact filter along the cocompact filter. Functions for which preimages of compact sets
+-- are compact always satisfy this property, and the converse holds for cocompact continuous maps
+-- when the codomain is Hausdorff (see `CocompactMap.Tendsto-of_forall_preimage` and
+-- `CocompactMap.IsCompact-preimage`).
+--
+-- Cocompact maps thus generalize proper maps, with which they correspond when the codomain is
+-- Hausdorff.
+pub record CocompactMap {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃tα : TopologicalSpace α⦄
+    ⦃tβ : TopologicalSpace β⦄ : Type (ℓ ⊔ κ) where
+  pub to_continuous_map : α →ᶜ β
+  pub open to_continuous_map use *
+  -- The cocompact filter on `α` tends to the cocompact filter on `β` under the function
+  pub cocompact_tendsto'' : Tendsto to_continuous_map.to_fun (cocompact α) (cocompact β)
 
-  pub exist_norm-eq : ⦃c : Nonempty α⦄ {f : α →ᵇ γ} (h : f ∈ compactly_supported α γ)
-      → ∃ λ (x : α). ‖ ⟦ f ⟧ x ‖ ≡ ‖ f ‖
-  unfolding HasCompactSupportᵖ
-  exist_norm-eq ⦃c⦄ {f} h =
-      by_em (Set.Nonempty (tsupport ⟦ f ⟧))
-        (λ hs.
-          obtain
-            (IsCompact.exists_IsMaxOn (mem-compactly_supported.0 h) hs
-              (Continuous.continuous_on (Continuous.norm {E = γ} (map-Continuous f))))
-            λ x p. ∣ (x,
-              le_antisymm (BoundedContinuousFunction.norm-coe-le-norm f x) (
-                (BoundedContinuousFunction.norm-le {f = f} (norm_nonneg (⟦ f ⟧ x))).1 λ y.
-                  by_em (y ∈ tsupport ⟦ f ⟧) (IsMaxOn.iff.0 p.1 y) λ hy.
-                    simp (image-eq-zero_of_not_mem-tsupport hy, the (norm-zero {E = γ}))
-                      (norm_nonneg (⟦ f ⟧ x)))) ∣₁)
-        λ hs.
-          let hf0 : f ≡ 𝟘 = (DFunLike.ext'_iff {α = α} {β = λ _. γ}).1 (
-            rw BoundedContinuousFunction.coe-zero
-              (tsupport-eq-empty_iff.0 (Set.not-Nonempty_iff_eq-empty.0 hs))) in
-          nonempty_elim c λ x. ∣ (x,
-            rw hf0 (
-              ap (λ (z : γ). ‖ z ‖) (fun_ext⁻ BoundedContinuousFunction.coe-zero x)
-              ∙ the (norm-zero {E = γ})
-              ∙ sym (the (norm-zero {E = α →ᵇ γ})))) ∣₁
+pub mod CocompactMap where
+  instance pub coded {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄
+      → Coded (CocompactMap α β)
+  coded = hlevel (codes, ContinuousMap.coded)
 
-  pub norm-lt_iff_of_compactly_supported :
-      {f : α →ᵇ γ} (h : f ∈ compactly_supported α γ) {M : ℝ} (M0 : 𝟘 < M)
-      → ‖ f ‖ < M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖ < M)
-  norm-lt_iff_of_compactly_supported {f} h M0 =
-      (λ hn x. lt_of_le_of_lt (BoundedContinuousFunction.norm-coe-le-norm f x) hn,
-        λ hx.
-          or_elim (IsEmpty.or-Nonempty α)
-            (λ he. rw (BoundedContinuousFunction.norm-eq-zero_of_empty f ⦃empα = he⦄) M0)
-            λ he. obtain (exist_norm-eq ⦃c = he⦄ h) λ x e. rw (← e) (hx x))
-
-  pub norm-lt_iff_of_Nonempty-compactly_supported :
-      ⦃c : Nonempty α⦄ {f : α →ᵇ γ} (h : f ∈ compactly_supported α γ) {M : ℝ}
-      → ‖ f ‖ < M ↔ ((x : α) → ‖ ⟦ f ⟧ x ‖ < M)
-  norm-lt_iff_of_Nonempty-compactly_supported {f} h {M} =
-      or_elim (lt-or-ge 𝟘 M) (norm-lt_iff_of_compactly_supported h) λ hM.
-        (λ h1. absurd (not-le_of_gt (lt_of_lt_of_le h1 hM) (norm_nonneg f)),
-          λ h1. absurd (
-            not-le_of_gt (lt_of_lt_of_le (h1 (Classical.arbitrary α)) hM)
-              (norm_nonneg (⟦ f ⟧ (Classical.arbitrary α)))))
-
-  pub compactly_supported-eq-top_of_IsCompact :
-      (h : IsCompact {X = α} Set.univ) → compactly_supported α γ ≡ ⊤
-  unfolding HasCompactSupportᵖ ◌≤ᵖ◌
-  compactly_supported-eq-top_of_IsCompact h = eq-top_iff.1 (
-      in_all λ x. in_all λ _. enc (
-        (mem-compactly_supported).1
-          (IsCompact.of_IsClosed-subset h (IsClosed.tsupport ⟦ x ⟧) (Set.subset-univ _))))
-
-  pub compactly_supported-eq-top : ⦃cptα : CompactSpace α⦄ → compactly_supported α γ ≡ ⊤
-  compactly_supported-eq-top = compactly_supported-eq-top_of_IsCompact CompactSpace.IsCompact-univ
-
-  pub compactly_supported-eq-top_iff :
-      ⦃ntγ : Nontrivial γ⦄ → compactly_supported α γ ≡ ⊤ ↔ IsCompact {X = α} Set.univ
-  unfolding tsupport
-  compactly_supported-eq-top_iff =
-      (λ h. obtain (exists_ne (𝟘 {α = γ})) λ x hx.
-          rw (BoundedContinuousFunction.const_apply α x, Function.support-const hx,
-              IsClosed.closure-eq IsClosed.univ)
-            at
-            (HasCompactSupport.is_compact (
-              (mem-compactly_supported {f = BoundedContinuousFunction.const α x}).0
-                (rw h (TwoSidedIdeal.mem-top _)))),
-        compactly_supported-eq-top_of_IsCompact)
-
-  mod _ (g : α → γ) (hg₁ : Continuous g) (hg₂ : HasCompactSupport g) where
-    pub of_compact_support-map-bounded' : El (∃ᵖ λ (C : ℝ). ∀₂ᵖ λ (x y : α). dist (g x) (g y) ≤ᵖ C)
-    unfolding HasCompactSupportᵖ
-    of_compact_support-map-bounded' =
-        or_elim (Set.eq-empty-or-Nonempty (tsupport g))
-          (λ hs. in_ex 𝟘 (
-            of_eq-true
-              (simp (tsupport-eq-empty_iff.0 hs, dist_self 𝟘, Std.le_reflᵖ 𝟘, implies_true α))))
-          λ hs.
-            obtain
-              (IsCompact.exists_IsMaxOn hg₂ hs (Continuous.continuous_on (Continuous.norm hg₁)))
-              λ z p. in_ex (# 2 * ‖ g z ‖) (
-                enc (
-                  BoundedContinuousFunction.dist-le-two-norm' {f = g} λ x.
-                    by_em (x ∈ tsupport g) (IsMaxOn.iff.0 p.1 x) λ hx.
-                      simp (image-eq-zero_of_not_mem-tsupport hx, the (norm-zero {E = γ}))
-                        (norm_nonneg (g z))))
-
-    -- A compactly supported continuous function is automatically bounded. This constructor gives
-    -- an object of `α →ᵇ γ` from `g : α → γ` and these assumptions.
-    unfoldable pub of_compact_support : α →ᵇ γ
-    of_compact_support = record {
-      to_continuous_map = record { to_fun = g; continuous_to_fun' = hg₁ };
-      map_bounded'' =
-          unfold HasCompactSupportᵖ in
-          or_elim (Set.eq-empty-or-Nonempty (tsupport g))
-            (λ hs. in_ex 𝟘 (
-              of_eq-true
-                (simp (tsupport-eq-empty_iff.0 hs, dist_self 𝟘, Std.le_reflᵖ 𝟘, implies_true α))))
-            λ hs.
-              obtain
-                (IsCompact.exists_IsMaxOn hg₂ hs (Continuous.continuous_on (Continuous.norm hg₁)))
-                λ z p. in_ex (# 2 * ‖ g z ‖) (
-                  enc (
-                    BoundedContinuousFunction.dist-le-two-norm' {f = g} λ x.
-                      by_em (x ∈ tsupport g) (IsMaxOn.iff.0 p.1 x) λ hx.
-                        simp (image-eq-zero_of_not_mem-tsupport hx, the (norm-zero {E = γ}))
-                          (norm_nonneg (g z))));
-    }
-
-    pub of_compact_support-mem : of_compact_support ∈ compactly_supported α γ
-    unfolding DFunLike.coe of_compact_support
-    of_compact_support-mem = mem-compactly_supported.1 hg₂
-
-    pub of_compact_support-eq_1 : of_compact_support ≡ record {
-      to_continuous_map = record { to_fun = g; continuous_to_fun' = hg₁ };
-      map_bounded'' = of_compact_support-map-bounded';
-    }
-    unfolding of_compact_support
-    of_compact_support-eq_1 = refl
-
-pub mod Subtype where
-  instance abbrev pub has_smul_compactly_supported {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃rγ : NonUnitalNormedRing γ⦄
-      → SMul (α →ᶜ γ) (↥ (compactly_supported α γ))
-  has_smul_compactly_supported = record {
-    smul = λ g f.
-        (of_compact_support (⟦ g ⟧ * ⟦ f.0 ⟧)
-            (Continuous.mul (ContinuousMap.continuous g) (BoundedContinuousFunction.continuous f.0))
-            (HasCompactSupport.mul_left {f = ⟦ g ⟧} (↔_mp mem-compactly_supported f.1)),
-          unfold DFunLike.coe in
-            mem-compactly_supported.1 (
-              rw of_compact_support-eq_1
-                (HasCompactSupport.mul_left (mem-compactly_supported.0 f.1))));
+  abbrev pub mk {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      (to_continuous_map : α →ᶜ β)
+      (cocompact_tendsto' : Tendsto to_continuous_map.to_fun (cocompact α) (cocompact β))
+      → CocompactMap α β
+  mk to_continuous_map cocompact_tendsto' = record {
+    to_continuous_map = to_continuous_map;
+    cocompact_tendsto'' = cocompact_tendsto';
   }
 
-pub from Subtype use has_smul_compactly_supported as Subtype-has_smul_compactly_supported
+  pub cocompact-Tendsto' {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ (f : CocompactMap α β)
+      → Tendsto f.to_fun (cocompact α) (cocompact β)
+  cocompact-Tendsto' f = f.cocompact_tendsto''
+
+pub from CocompactMap use coded as CocompactMap-coded
+
+-- `CocompactMapClass F α β` states that `F` is a type of cocompact continuous maps.
+pub record CocompactMapClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ)
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ μ) where
+  pub to_continuous_map_class : ContinuousMapClass F α β
+  pub open to_continuous_map_class use *
+  -- The cocompact filter on `α` tends to the cocompact filter on `β` under the function
+  pub cocompact_tendsto' : (f : F) → Tendsto ⟦ f ⟧⟨ flF ⟩ (cocompact α) (cocompact β)
+
+abbrev pub CocompactMapClassᵖ {ℓ κ μ} :
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+    ⦃flF : FunLike F α β⦄
+    → Ω
+CocompactMapClassᵖ F α β = ⟪ CocompactMapClass F α β ⟫
+
+pub mod CocompactMapClass where
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ where
+    instance abbrev pub encodes : Enc (CocompactMapClass F α β)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (CocompactMapClass F α β)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        ⦃to_continuous_map_class : ContinuousMapClass F α β⦄
+        (cocompact_tendsto : (f : F) → Tendsto ⟦ f ⟧⟨ flF ⟩ (cocompact α) (cocompact β))
+        → CocompactMapClass F α β
+    mk ⦃to_continuous_map_class⦄ cocompact_tendsto = record {
+      to_continuous_map_class = to_continuous_map_class;
+      cocompact_tendsto' = cocompact_tendsto;
+    }
+
+pub from CocompactMapClass use encodes as CocompactMapClass-encodes, mere as CocompactMapClass-mere
+
+instance pub CocompactMapClass-to_continuous_map_class {ℓ κ μ} :
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+    ⦃a : FunLike F α β⦄ ⦃i : CocompactMapClass F α β⦄
+    → ContinuousMapClass F α β
+CocompactMapClass-to_continuous_map_class ⦃i⦄ = i.to_continuous_map_class
+
+pub cocompact-Tendsto {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄
+    ⦃i : CocompactMapClass F α β⦄ (f : F)
+    → Tendsto ⟦ f ⟧⟨ a ⟩ (cocompact α) (cocompact β)
+cocompact-Tendsto ⦃i⦄ = i.cocompact_tendsto'
+
+pub mod CocompactMapClass where
+  -- Turn an element of a type `F` satisfying `CocompactMapClass F α β` into an actual
+  -- `CocompactMap`.
+  unfoldable pub to_cocompact_map {ℓ κ μ} :
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃flF : FunLike F α β⦄ ⦃cmF : CocompactMapClass F α β⦄ (f : F)
+      → CocompactMap α β
+  to_cocompact_map {α} {β} ⦃cmF⦄ f =
+      let x : α →ᶜ β = to_continuous_map f in
+      record { to_continuous_map = x; cocompact_tendsto'' = cmF.cocompact_tendsto' f }
+
+pub mod CocompactMap where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ where
+    pub fun_like-coe-Injective : Injective λ (f : CocompactMap α β). f.to_fun
+    fun_like-coe-Injective = Injective.fold λ f g h.
+        let e : f.to_continuous_map ≡ g.to_continuous_map =
+          Path.shut
+            λ i. record { to_fun = h i; continuous_to_fun' = rw (back h i) f.continuous_to_fun' } in
+        λ i. record {
+          to_continuous_map = e i;
+          cocompact_tendsto'' = rw (back e i) f.cocompact_tendsto'';
+        }
+
+    instance abbrev pub fun_like : FunLike (CocompactMap α β) α β
+    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
+
+    instance pub cocompact_map_class : CocompactMapClass (CocompactMap α β) α β
+    unfolding DFunLike.coe
+    cocompact_map_class =
+        CocompactMapClass.mk
+          ⦃to_continuous_map_class = ContinuousMapClass.mk
+            λ f. ContinuousMap.Continuous-to_fun (CocompactMap.to_continuous_map f)⦄
+          λ f. f.cocompact_tendsto''
+
+    instance abbrev pub fun_like-coe : CoeFun (CocompactMap α β)
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+
+    pub coe-to_continuous_map : {f : CocompactMap α β} → ⟦ f.to_continuous_map ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-to_continuous_map = refl
+
+    pub ext : {f g : CocompactMap α β} (h : (x : α) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
+
+    pub ext_iff : {f g : CocompactMap α β} → f ≡ g ↔ ((x : α) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
+    ext_iff = grind ext
+
+    -- Copy of a `CocompactMap` with a new `to_fun` equal to the old one.
+    unfoldable pub copy : (f : CocompactMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → CocompactMap α β
+    copy f f' h = record {
+      to_continuous_map = record {
+        to_fun = f';
+        continuous_to_fun' = unfold DFunLike.coe in rw (out_eq h) f.continuous_to_fun';
+      };
+      cocompact_tendsto'' = unfold DFunLike.coe in rw (out_eq h) f.cocompact_tendsto'';
+    }
+
+    pub coe-copy : (f : CocompactMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    unfolding copy DFunLike.coe
+    coe-copy f f' h = refl
+
+    pub copy-eq : (f : CocompactMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    unfolding copy DFunLike.coe
+    copy-eq f f' h = DFunLike.ext' (out_eq h)
+
+    pub coe-mk : (f : α →ᶜ β) (h : Tendsto ⟦ f ⟧ (cocompact α) (cocompact β))
+        → ⟦ mk f (unfold DFunLike.coe in h) ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-mk f h = refl
+
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
+    -- The identity as a cocompact continuous map.
+    unfoldable pub id : CocompactMap α α
+    id = record {
+      to_continuous_map = ContinuousMap.id α;
+      cocompact_tendsto'' = unfold ContinuousMap.id in Tendsto.id;
+    }
+
+    pub coe-id : ⟦ id ⟧ ≡ Root.id
+    unfolding id ContinuousMap.id DFunLike.coe
+    coe-id = refl
+
+  instance abbrev pub inhabited {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Inhabited (CocompactMap α α)
+  inhabited {α} = record { default = id α }
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄
+      (f : CocompactMap β γ) (g : CocompactMap α β) where
+    -- The composition of cocompact continuous maps, as a cocompact continuous map.
+    unfoldable pub comp : CocompactMap α γ
+    comp = record {
+      to_continuous_map = ContinuousMap.comp f.to_continuous_map (to_continuous_map g);
+      cocompact_tendsto'' =
+          unfold DFunLike.coe in
+          Tendsto.comp (cocompact-Tendsto {β = γ} f) (cocompact-Tendsto {β = β} g);
+    }
+
+    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    unfolding comp DFunLike.coe
+    coe-comp = refl
+
+    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+    unfolding comp DFunLike.coe
+    comp_apply a = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub comp_assoc {μ ν} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃tδ : TopologicalSpace δ⦄
+        (f : CocompactMap γ δ) (g : CocompactMap β γ) (h : CocompactMap α β)
+        → comp (comp f g) h ≡ comp f (comp g h)
+    unfolding comp DFunLike.coe
+    comp_assoc f g h = refl
+
+    mod _ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ where
+      pub id-comp : (f : CocompactMap α β) → comp (id β) f ≡ f
+      unfolding comp id ContinuousMap.id DFunLike.coe
+      id-comp f = ext λ _. refl
+
+      pub comp-id : (f : CocompactMap α β) → comp f (id α) ≡ f
+      unfolding comp id ContinuousMap.id DFunLike.coe
+      comp-id f = ext λ _. refl
+
+      pub Tendsto-of_forall_preimage :
+          {f : α → β} (h : (s : Set β) → IsCompact s → IsCompact (f ⁻¹' s))
+          → Tendsto f (cocompact α) (cocompact β)
+      unfolding Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      Tendsto-of_forall_preimage {f} h = in_all₂ λ s hs.
+          obtain (Filter.mem-cocompact.0 hs) λ t (ht, hts). Filter.mem-map.1 (
+            Filter.mem-cocompact.1 (∣ (f ⁻¹' t, (h t ht, Set.preimage_mono hts)) ∣₁))
+
+      -- Preimages of compact closed sets are compact under a cocompact continuous map.
+      pub IsCompact-preimage_of_IsClosed :
+          (f : CocompactMap α β) {s : Set β} (hs : IsCompact s) (h's : IsClosed s)
+          → IsCompact (⟦ f ⟧ ⁻¹' s)
+      unfolding Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      IsCompact-preimage_of_IsClosed f {s} hs h's =
+          obtain
+            (Filter.mem-cocompact'.0 (
+              subst (λ t. ◌∈◌ ⦃i = Filter.has_membership⦄ (t ᶜ) (cocompact α))
+                (Set.preimage-image-preimage {s = s})
+                (Filter.mem-map.0 (
+                  cocompact-Tendsto f
+                  ⬝ (⟦ f ⟧ '' (⟦ f ⟧ ⁻¹' s)) ᶜ
+                  ⬝ Filter.mem-cocompact.1
+                      (∣ (s, (hs, Set.compl-subset-compl.1 (Set.image-preimage-subset _ s))) ∣₁)))))
+            λ _ (ht, hts).
+              IsCompact.of_IsClosed-subset ht (IsClosed.preimage (map-Continuous f) h's)
+                (rw (compl-compl _) at hts)
+
+      -- If the codomain is Hausdorff, preimages of compact sets are compact under a cocompact
+      -- continuous map.
+      pub IsCompact-preimage :
+          ⦃t2β : T2Space β⦄ (f : CocompactMap α β) {s : Set β} (hs : IsCompact s)
+          → IsCompact (⟦ f ⟧ ⁻¹' s)
+      IsCompact-preimage f hs = search (IsCompact-preimage_of_IsClosed, IsCompact.is_closed)
+
+pub from CocompactMap use
+    fun_like as CocompactMap-fun_like, cocompact_map_class as CocompactMap-cocompact_map_class,
+    fun_like-coe as CocompactMap-fun_like-coe, inhabited as CocompactMap-inhabited
+
+pub mod Homeomorph where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ (f : α ≃ₜ β) where
+    -- A homeomorphism is a cocompact map.
+    unfoldable pub to_cocompact_map : CocompactMap α β
+    to_cocompact_map = record {
+      to_continuous_map = record { to_fun = ⟦ f ⟧; continuous_to_fun' = continuous f };
+      cocompact_tendsto'' =
+          unfold DFunLike.coe symm in
+          CocompactMap.Tendsto-of_forall_preimage λ K hK.
+            let this = Equiv.image_symm_eq-preimage f.to_equiv K in
+            rw (← this) (IsCompact.image hK (continuous (symm f)));
+    }
+
+    pub to_cocompact_map-to_fun : (a : α) → ⟦ to_cocompact_map ⟧ a ≡ ⟦ f ⟧ a
+    unfolding DFunLike.coe to_cocompact_map
+    to_cocompact_map-to_fun a = refl
+
+-- ── rulesets
+pub ruleset simps = (CocompactMap.comp_apply, CocompactMap.id-comp, CocompactMap.coe-mk,
+    CocompactMap.comp-id, Homeomorph.to_cocompact_map-to_fun, CocompactMap.coe-to_continuous_map,
+    CocompactMap.comp_assoc, CocompactMap.coe-comp, CocompactMap.coe-id, CocompactMap.coe-copy)

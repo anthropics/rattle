@@ -1,16 +1,10 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Swapping takes little stack, whatever the size.
+load("//tests:defs.bzl", "program_test")
 
-const SIZE: usize = 1 << 20;
-
-#[unconfined]
-fn main() {
-    let mut first = vec![1u8; SIZE];
-    let mut second = vec![2u8; SIZE];
-    if let (Some(one), Some(other)) = (first.as_mut_array::<SIZE>(), second.as_mut_array::<SIZE>()) {
-        std::mem::swap(one, other);
-    }
-    println!("{:?} {:?} {:?} {:?}", first.first(), first.last(), second.first(), second.last());
-}
+program_test(
+    name = "lent_pairs",
+    status = 42,
+    deps = ["//library/std"],
+)

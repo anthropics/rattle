@@ -3,16 +3,12 @@
 
 //= valid
 
-trait A {
-    type X;
+trait I {
+    type Item;
 }
-impl A for bool {
-    type X = u8;
+trait II {
+    type Item;
+    type It: I<Item = Self::Item>;
 }
-fn h(x: <bool as A>::X) -> u8
-where
-    bool: A,
-{
-    x
-}
+fn h<T: II<Item = u8>>(x: <T::It as I>::Item) -> u8 { x }
 fn main() -> u8 { 0 }

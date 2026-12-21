@@ -1,518 +1,796 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What expressions mean. See `evaluate` in `Expressions.antt`.
+//! What statements and calls mean. See `Denotation.antt`.
+//!
+//! The semantics runs a nested body by recursion. A frame keeps a stack of the bodies that it is
+//! inside instead, so that another thread can run after any statement.
 
 ghost {
   from Rattle.interpreter.specs.Holding use
-    Fits, Gives, Grows, HasCount, IsPlain, Names, Owns, Suits
+    AllOwned, CanBegin, CanFollow, CanInvoke, CanRun, Fits, Gives, Grows, HaveValues, Knows, Owns,
+    Suits
 };
+ghost { from Rattle.interpreter.specs.Skipping use SearchesNext, skipping };
 ghost { from Rattle.layout.specs.Interpreting use Known };
+ghost { from Rattle.stack.specs.Machine use lifted };
+ghost { from RattleLemmas.Quantifiers use All };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
 
-use crate::denotation::context::{Context, Evaluator, or_fault};
-use crate::denotation::operands::TypedPointer;
-use crate::language::floats::{Float, FloatTy};
-use crate::language::integer::Integer;
-use crate::language::value::{Symbol, Value};
-use crate::language::{casts, operators};
+use crate::denotation::context::{Context, Evaluator, Outer, TYPE_OVERFLOW, or_abort, or_fault};
+use crate::language::value::{Callee, Pointer, Value};
 use crate::outcome::{Fault, Outcome, require};
+use crate::program::Program;
 use base::ItemId;
-use layout::{Concrete, Layout, View};
+use base::checked::to_u32;
+use layout::{Concrete, Environment};
 use mir::{
-    AbortKind, BinaryOp, Declaration, Format, FunctionRef, GenericArg, IntTy, List, Mode, Operand,
-    Place, Rvalue, Ty, UnaryOp,
+    AbortKind, Arm, Body, BulkOp, Entry, Function, FunctionRef, GenericArg, Generics, List, Local,
+    Operand, Place, Rvalue, Statement, Term, Ty, VectorOp,
 };
+use stack::{Machine, Step};
+use std::{mem, vec};
 
-/// The kinds of cast, which differ only in what they do to the value.
-#[derive(Clone, Copy)]
-enum Cast {
-    Exact,
-    Truncating,
-    Saturating,
-    Rounding(Mode),
-    Bits,
+/// The caller says what type it expects back.
+#[derive(Drop)]
+#[partial]
+pub(crate) struct Invocation {
+    pub(crate) callee: Callee,
+    pub(crate) arguments: Vec<Value>,
+    pub(crate) result: Concrete,
 }
 
-/// Reads an aggregate without copying it. No constant operand is one.
-fn in_place<level l>(context: &Context, source: Operand) -> Result<&Value, Fault>
+/// What a thread has to do after a step of its innermost frame.
+#[derive(Drop)]
+#[partial]
+pub(crate) enum Next {
+    Continue,
+    Call(Invocation),
+    Return(Value),
+}
+
+#[derive(Drop)]
+enum ScopeKind {
+    /// A function's whole body, or a branch.
+    Plain,
+    Block,
+    Loop,
+    /// The body of a `WithStorage`, with its pointer and size.
+    Storage(Pointer, u64),
+    /// The body of a `WithWitness`.
+    Witness(Outer),
+}
+
+/// A body that is being run.
+#[derive(Drop)]
+struct Scope<'a> {
+    kind: ScopeKind,
+    body: Body<'a>,
+    rest: Body<'a>,
+    /// The running statement's number, counting from 1. The body's end counts as one more.
+    position: usize,
+}
+
+#[derive(Drop)]
+#[partial]
+pub(crate) struct Frame<'a> {
+    name: &'a str,
+    /// A coroutine's first step is to find its label, and after that this is `Start`.
+    entry: Entry<'a>,
+    context: Context,
+    result: Concrete,
+    /// The innermost comes last.
+    scopes: Vec<Scope<'a>>,
+    /// Where the result of the latest call goes.
+    destination: Local,
+}
+
+fn resolve_all<level l>(
+    environment: &Environment,
+    types: List<'_, Ty>,
+) -> Result<Vec<Concrete>, layout::Error>
     logic l
-    ensures { (known : Known) → (Suits {l}) known context.now → IfOk result λ it. (Fits {l}) known it.now }
+    ensures { (known : Known) → (Knows {l}) known environment.now → IfOk result ((AllOwned {l}) known) }
 {
-    match source {
-        Operand::Copy(local) => context.local(local),
-        _ => Err(Fault::WrongType),
+    let mut resolved = Vec::with_capacity(types.len());
+    for ty in types {
+        resolved.push(environment.resolve(ty)?);
     }
+    Ok(resolved)
 }
 
-/// The usual operand of an operator, which needs no `Value` of its own.
-#[inline(always)]
-fn integer_of(context: &Context, ty: IntTy, source: Operand) -> Option<Integer> {
-    match source {
-        Operand::Copy(local) if context.lane.is_none() => match context.local(local) {
-            Ok(&Value::Int(own, integer)) if own == ty => Some(integer),
-            _ => None,
-        },
-        Operand::Constant(Ty::Int(own), bits)
-            if own == ty && (bits as u128).unbounded_shr(ty.width()) == 0 => Some(
-            Integer::from_bits(ty, bits as u128),
-        ),
-        _ => None,
+/// How code ends if some term has no value. Generic code may run out of room for its tables first.
+fn without_values(environment: &Environment, generics: &Generics<'_>) -> Outcome {
+    for index in 0..environment.len() {
+        if let Err(layout::Error::Missing(id)) = environment.lookup(index) {
+            return Outcome::Undeclared(id);
+        }
     }
-}
 
-fn listed_field<level l>(value: &Value, variant: u32, index: u32) -> Result<Value, Fault>
-    logic l
-    ensures { (known : Known) → (Fits {l}) known value.now → IfOk result ((Fits {l}) known) }
-{
-    let Value::Aggregate(_, own, fields, repeats, _) = value else {
-        return Err(Fault::WrongType);
-    };
-    require(*own == variant, Fault::WrongVariant)?;
-
-    let position = (index as usize).min(fields.len().saturating_sub(1));
-    require(
-        index as u64 - position as u64 <= *repeats,
-        Fault::IndexOutOfRange,
-    )?;
-    Ok(fields.get(position).ok_or(Fault::IndexOutOfRange)?.copy())
-}
-
-fn variant_of<level l>(value: &Value) -> Result<Value, Fault>
-    logic l
-    ensures { IfOk result (IsPlain {l}) }
-{
-    match value {
-        Value::Aggregate(_, variant, ..) => Ok(Value::u32(*variant)),
-        _ => Err(Fault::WrongType),
+    let is_too_complex = (0..environment.len()).any(|it| environment.lookup(it)
+        == Err(layout::Error::TooComplex));
+    match (is_too_complex, generics.parameter_count) {
+        (false, _) => TYPE_OVERFLOW,
+        (true, 0) => Outcome::TooComplex,
+        (true, _) => Outcome::Aborted(AbortKind::TableOverflow),
     }
 }
 
 impl Evaluator<'_> {
-    pub(crate) fn evaluate<level l>(
+    /// Code aborts as it starts unless every term has a value.
+    fn instantiate<level l>(
         &mut self,
-        context: &Context,
-        rvalue: &Rvalue<'_>,
-    ) -> Result<Value, Outcome>
+        generics: &Generics<'_>,
+        arguments: &[Concrete],
+    ) -> Result<Environment, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
+        requires { All ((Owns {l}) self.old.types) arguments.now }
+        ensures known { (Gives {l}) self.old.types self.new.types (Knows {l}) result }
+        ensures values { IfOk result (HaveValues {l}) }
     {
-        match *rvalue {
-            Rvalue::Operand(source) => self.read(context, source),
-            Rvalue::Unary(op, ty, source) => self.unary(context, op, ty, source),
-            Rvalue::Binary(op, ty, left, right) => self.binary(context, op, ty, left, right),
-            Rvalue::MulAdd(mode, ty, a, b, c) => self.mul_add(context, mode, ty, a, b, c),
-            Rvalue::Cast(from, to, source) => self.cast(context, Cast::Exact, from, to, source),
-            Rvalue::TruncatingCast(from, to, source) => self.cast(
-                context,
-                Cast::Truncating,
-                from,
-                to,
-                source,
-            ),
-            Rvalue::SaturatingCast(from, to, source) => self.cast(
-                context,
-                Cast::Saturating,
-                from,
-                to,
-                source,
-            ),
-            Rvalue::RoundingCast(mode, from, to, source) => self.cast(
-                context,
-                Cast::Rounding(mode),
-                from,
-                to,
-                source,
-            ),
-            Rvalue::BitCast(from, to, source) => self.cast(context, Cast::Bits, from, to, source),
-            Rvalue::ChooseBits(format, source) => self.choose_bits(context, format, source),
-            Rvalue::Construct(ty, variant, ref sources) => self.construct_from(
-                context, ty, variant, sources,
-            ),
-            Rvalue::Extract(source, variant, index) => self.extract(
-                in_place(context, source)?,
-                variant,
-                index,
-            ),
-            Rvalue::VariantOf(source) => Ok(variant_of(in_place(context, source)?)?),
-            Rvalue::Load(ref place) => self.load(context, place),
-            Rvalue::AddressOf(ref place) => Ok(Value::Pointer(
-                self.read_place(context, place)?.pointer,
-            )),
-            Rvalue::VariantAt(ref place) => self.variant_at(context, place),
-            Rvalue::SizeOf(ty) => Ok(Value::usize(self.layout_of(context, ty)?.size())),
-            Rvalue::AlignOf(ty) => Ok(Value::usize(self.layout_of(context, ty)?.align())),
-            Rvalue::SizeFrom(source) => Ok(Value::usize(self.layout_from(context, source)?.size())),
-            Rvalue::AlignFrom(source) => Ok(Value::usize(
-                self.layout_from(context, source)?.align(),
-            )),
-            Rvalue::ConstValue(index) => Ok(self.const_value(context.lookup(index)?)?),
-            Rvalue::IsSame(left, right) => self.is_same(context, left, right),
-            Rvalue::FunctionPointer(ref target) => self.function_pointer(context, target),
-            Rvalue::CFunctionPointer(id) => Ok(self.any_pointer(Symbol::CFunction(id))),
-            Rvalue::TablePointer(index) => Ok(self.any_pointer(Symbol::Table(context.lookup(
-                index,
-            )?))),
-            Rvalue::StaticPointer(id) => Ok(Value::Pointer(self.world.find_static(id)?)),
-            Rvalue::ThreadLocalPointer(id) => self.thread_local_pointer(id),
-            Rvalue::Intrinsic(ref name, ref sources) => self.intrinsic(context, name, sources),
-        }
-    }
-
-    /// Turns a `maybe_nan` into a `float`.
-    fn with_bits<level l>(&mut self, float: Float) -> Value
-        logic l
-        ensures { (self.new.types ≡ self.old.types) × (IsPlain {l}) result }
-    {
-        let bits = float.choose_bits(&mut self.world.choices);
-        Value::Float(Float::from_bits(FloatTy::plain(float.ty().format), bits))
-    }
-
-    pub(crate) fn gives_in<level l>(&mut self, mode: Mode, value: Value) -> Result<Value, Outcome>
-        logic l
-        requires { (Fits {l}) self.old.types value }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        if mode == Mode::AnyNan {
-            Ok(self.with_bits(value.as_float()?))
+        let instance = self.types.instantiate(generics, arguments);
+        let environment = or_fault(instance, Fault::InvalidGenericArgument)?;
+        if environment.all_have_values() {
+            Ok(environment)
         } else {
-            Ok(value)
+            Err(without_values(&environment, generics))
         }
     }
 
-    fn unary<level l>(
+    /// Adds a witness as one more generic argument, and then more terms and variables.
+    fn open<'t, level l>(
         &mut self,
-        context: &Context,
-        op: UnaryOp,
-        ty: Ty,
-        source: Operand,
-    ) -> Result<Value, Outcome>
+        context: &mut Context,
+        witness: Concrete,
+        terms: List<'t, Term<'t>>,
+        variables: List<'_, Ty>,
+    ) -> Result<Outer, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
+        requires holds { (Suits {l}) self.old.types context.old × (Owns {l}) self.old.types witness }
+        requires values { (HaveValues {l}) context.old.environment }
+        ensures holds {
+            (Gives {l}) self.old.types self.new.types
+              (λ known it. (Suits {l}) known context.new × (Knows {l}) known it.environment)
+              result
+        }
+        ensures values {
+            IfOk result λ it. (HaveValues {l}) context.new.environment × (HaveValues {l}) it.environment
+        }
     {
-        let value = self.read_as(context, ty, source)?;
-        self.gives_in(
-            operators::unary_mode(op),
-            operators::unary_value(op, &value)?,
-        )
+        let mut arguments = context.term_values();
+        arguments.push(witness);
+        let parameter_count = to_u32(arguments.len());
+        let environment = self.instantiate(
+            &Generics {
+                parameter_count,
+                terms,
+            },
+            &arguments,
+        )?;
+
+        let types = or_abort(resolve_all(&environment, variables))?;
+        self.check_layouts(&types)?;
+        Ok(context.extend(environment, &types))
+    }
+
+    fn check_layouts<level l>(&mut self, types: &[Concrete]) -> Result<(), Outcome>
+        logic l
+        requires { All ((Owns {l}) self.old.types) types.now }
+        ensures { OnOk result ((Grows {l}) self.old.types self.new.types) }
+    {
+        for ty in types {
+            self.layout(*ty)?;
+        }
+        Ok(())
+    }
+
+    fn have_types(&self, values: &[Value], types: &[Concrete]) -> bool {
+        values.len() == types.len()
+            && values
+                .iter()
+                .zip(types)
+                .all(|(value, ty)| self.has_type(value, *ty))
+    }
+}
+
+impl<'a> Frame<'a> {
+    pub(crate) fn enter<level l>(
+        evaluator: &mut Evaluator<'_>,
+        program: &'a Program,
+        invocation: Invocation,
+    ) -> Result<Self, Outcome>
+        logic l
+        requires { (CanInvoke {l}) evaluator.old.types invocation }
+        ensures { (Gives {l}) evaluator.old.types evaluator.new.types (CanRun {l}) result }
+    {
+        let Invocation {
+            callee,
+            arguments,
+            result: expected,
+        } = invocation;
+        let Callee { id, generic_args } = callee;
+        let (name, function) = program.function(id)?;
+        let Function {
+            generics,
+            parameters,
+            result: result_type,
+            variables,
+            entry,
+            body,
+        } = function;
+
+        let environment = evaluator.instantiate(&generics, &generic_args)?;
+
+        // An ill-typed call faults, even if one of the locals has no layout.
+        let result = or_fault(environment.resolve(result_type), Fault::WrongResult)?;
+        require(result == expected, Fault::WrongResult)?;
+        let mut types = or_fault(resolve_all(&environment, parameters), Fault::WrongArguments)?;
+        require(
+            evaluator.have_types(&arguments, &types),
+            Fault::WrongArguments,
+        )?;
+
+        types.extend_from_slice(&or_abort(resolve_all(&environment, variables))?);
+        evaluator.layout(result)?;
+        evaluator.check_layouts(&types)?;
+
+        let context = Context::new(environment, &types, arguments);
+        let mut frame = Frame {
+            name,
+            entry,
+            context,
+            result,
+            scopes: Vec::new(),
+            destination: 0,
+        };
+        frame.begin(ScopeKind::Plain, body);
+        Ok(frame)
+    }
+
+    /// Starts the next statement, or leaves a body that has none left.
+    #[inline(always)]
+    pub(crate) fn step<level l>(&mut self, evaluator: &mut Evaluator<'_>) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        if let Entry::Resume(tag, tag_local, label_count) = mem::replace(
+            &mut self.entry,
+            Entry::Start,
+        ) {
+            return self.resume(evaluator, tag, tag_local, label_count);
+        }
+
+        match self.next_statement() {
+            Some(statement) => self.run_statement(evaluator, statement),
+            None => self.finish_body(evaluator),
+        }
+    }
+
+    /// Takes the value that a callee returned.
+    pub(crate) fn finish_call<level l>(
+        &mut self,
+        evaluator: &Evaluator<'_>,
+        value: Value,
+    ) -> Result<(), Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.now.types self.old × (Fits {l}) evaluator.now.types value }
+        ensures { OnOk result ((CanRun {l}) evaluator.now.types self.new) }
+    {
+        Ok(evaluator.write(&mut self.context, self.destination, value)?)
     }
 
     #[inline(always)]
-    fn binary<level l>(
-        &mut self,
-        context: &Context,
-        op: BinaryOp,
-        ty: Ty,
-        left: Operand,
-        right: Operand,
-    ) -> Result<Value, Outcome>
+    fn next_statement<level l>(&mut self) -> Option<Statement<'a>>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
+        ensures { (known : Known) → (CanRun {l}) known self.old → (CanRun {l}) known self.new }
     {
-        if let Ty::Int(own) = ty
-            && let Some(a) = integer_of(context, own, left)
-            && let Some(b) = integer_of(context, own, right)
-        {
-            return Ok(operators::int_binary(op, own, a, b)?);
+        let scope = self.scopes.last_mut()?;
+        scope.position = scope.position.saturating_add(1);
+        scope.rest.next()
+    }
+
+    #[inline(always)]
+    fn run_statement<level l>(
+        &mut self,
+        evaluator: &mut Evaluator<'_>,
+        statement: Statement<'a>,
+    ) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
         }
-
-        let left = self.read_as(context, ty, left)?;
-        let right = self.read(context, right)?;
-        self.gives_in(
-            operators::binary_mode(op),
-            operators::binary_value(op, &left, &right)?,
-        )
-    }
-
-    fn mul_add<level l>(
-        &mut self,
-        context: &Context,
-        mode: Mode,
-        ty: Ty,
-        a: Operand,
-        b: Operand,
-        c: Operand,
-    ) -> Result<Value, Outcome>
-        logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
     {
-        let a = self.read_as(context, ty, a)?.as_float()?;
-        let b = self.read(context, b)?.as_float()?;
-        let c = self.read(context, c)?.as_float()?;
-        self.gives_in(mode, operators::mul_add_value(mode, a, b, c)?)
-    }
-
-    fn cast<level l>(
-        &mut self,
-        context: &Context,
-        kind: Cast,
-        from: Ty,
-        to: Ty,
-        source: Operand,
-    ) -> Result<Value, Outcome>
-        logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        let to = self.as_scalar(context.concrete(to)?)?;
-        let value = self.read_as(context, from, source)?;
-        match kind {
-            Cast::Exact => Ok(casts::cast_value(to, &value)?),
-            Cast::Truncating => Ok(casts::truncated_value(to, &value)?),
-            Cast::Saturating => Ok(casts::saturated_value(to, &value)?),
-            Cast::Rounding(mode) => self.gives_in(mode, casts::rounded_value(mode, to, &value)?),
-            Cast::Bits => Ok(casts::reinterpreted_value(to, &value)?),
+        match statement {
+            Statement::Assign(target, rvalue) => self.assign(evaluator, target, rvalue),
+            Statement::Store(place, source) => {
+                evaluator.store(&self.context, &place, source)?;
+                Ok(Next::Continue)
+            }
+            Statement::Vector(target, op) => self.vector(evaluator, target, op),
+            Statement::Bulk(target, op, sources) => self.bulk(evaluator, target, op, sources),
+            Statement::Call(target, name, arguments) => self.call(
+                evaluator, target, name, arguments,
+            ),
+            Statement::ReadConstant(target, source, trait_id, index) => self.read_constant(
+                evaluator, target, source, trait_id, index,
+            ),
+            Statement::WithStorage(target, ty, body) => self.with_storage(
+                evaluator, target, ty, body,
+            ),
+            Statement::WithWitness(table, trait_id, terms, variables, body) => {
+                let witness = evaluator.read_witness(&self.context, table, trait_id)?;
+                let outer = evaluator.open(&mut self.context, witness, terms, variables)?;
+                Ok(self.begin(ScopeKind::Witness(outer), body))
+            }
+            Statement::Cond(condition, on_true, on_false) => self.cond(
+                evaluator, condition, on_true, on_false,
+            ),
+            Statement::Switch(source, arms, otherwise) => self.switch(
+                evaluator, source, arms, otherwise,
+            ),
+            Statement::Block(body) => Ok(self.begin(ScopeKind::Block, body)),
+            Statement::Loop(body) => Ok(self.begin(ScopeKind::Loop, body)),
+            Statement::Exit(depth) => self.exit(evaluator, depth),
+            Statement::Return(source) => self.return_value(evaluator, source),
+            Statement::Label(_) => Ok(Next::Continue),
+            Statement::Abort(kind) => Err(Outcome::Aborted(kind)),
+            Statement::Unreachable => Err(Outcome::Faulted(Fault::Unreachable)),
         }
     }
 
-    fn choose_bits<level l>(
+    #[inline(always)]
+    fn finish_with<level l>(
         &mut self,
-        context: &Context,
-        format: Format,
-        source: Operand,
-    ) -> Result<Value, Outcome>
+        evaluator: &Evaluator<'_>,
+        target: Local,
+        value: Value,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        let float = self
-            .read_as(context, Ty::MaybeNan(format), source)?
-            .as_float()?;
-        Ok(self.with_bits(float))
-    }
-
-    fn construct_from<level l>(
-        &mut self,
-        context: &Context,
-        ty: Ty,
-        variant: u32,
-        sources: &List<'_, Operand>,
-    ) -> Result<Value, Outcome>
-        logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        let ty = context.concrete(ty)?;
-        let fields = self.read_all(context, sources)?;
-        self.construct(ty, variant, fields)
-    }
-
-    fn extract<level l>(
-        &mut self,
-        value: &Value,
-        variant: u32,
-        index: u32,
-    ) -> Result<Value, Outcome>
-        logic l
-        requires { (Fits {l}) self.old.types value.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        if let Value::Aggregate(ty, own, fields, _, _) = value
-            && fields.is_empty()
-        {
-            require(*own == variant, Fault::WrongVariant)?;
-            return self.omitted_field(*ty, *own, index);
+        requires { (CanRun {l}) evaluator.now.types self.old × (Fits {l}) evaluator.now.types value }
+        ensures {
+            IfOk result λ it. (CanRun {l}) evaluator.now.types self.new × (CanFollow {l}) evaluator.now.types it
         }
-        Ok(listed_field(value, variant, index)?)
+    {
+        evaluator.write(&mut self.context, target, value)?;
+        Ok(Next::Continue)
     }
 
-    /// Only a value of no size leaves out its fields, so each is read from no bytes.
-    fn omitted_field<level l>(
+    #[inline(always)]
+    fn assign<level l>(
         &mut self,
-        ty: Concrete,
-        variant: u32,
-        index: u32,
-    ) -> Result<Value, Outcome>
+        evaluator: &mut Evaluator<'_>,
+        target: Local,
+        rvalue: Rvalue<'_>,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Owns {l}) self.old.types ty × (count : ℕ) × (HasCount {l}) self.old.types ty variant count }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
     {
-        require(self.layout(ty)?.size() == 0, Fault::IndexOutOfRange)?;
-        self.types.has_shape(ty);
-
-        let found = self.types.field(ty, variant, index as u64);
-        let (_, field) = found.ok_or(Fault::IndexOutOfRange)?;
-        self.decode(field, &[])
+        let value = evaluator.evaluate(&self.context, &rvalue)?;
+        self.finish_with(evaluator, target, value)
     }
 
-    pub(crate) fn load_value<level l>(&mut self, place: TypedPointer) -> Result<Value, Outcome>
-        logic l
-        requires { (Owns {l}) self.old.types place.ty }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        let layout = self.layout(place.ty)?;
-        self.prepare_read(place.pointer, layout.size())?;
-        let bytes = self.world.load(
-            place.pointer,
-            layout.size(),
-            place.needed_align(layout.align()),
-        )?;
-        self.decode(place.ty, &bytes)
-    }
-
-    pub(crate) fn store_value<level l>(
+    fn vector<level l>(
         &mut self,
-        place: TypedPointer,
-        value: &Value,
-    ) -> Result<(), Outcome>
+        evaluator: &mut Evaluator<'_>,
+        target: Local,
+        op: VectorOp<'_>,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Owns {l}) self.old.types place.ty × (Fits {l}) self.old.types value.now }
-        ensures { OnOk result ((Grows {l}) self.old.types self.new.types) }
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
     {
-        let layout = self.layout(place.ty)?;
-        let bytes = self.encode(place.ty, value)?;
-        Ok(
-            self.world
-                .store(place.pointer, place.needed_align(layout.align()), &bytes)?,
-        )
+        let ty = self.context.local_type(target)?;
+        let value = evaluator.vector(&mut self.context, ty, &op)?;
+        self.finish_with(evaluator, target, value)
     }
 
-    fn load<level l>(&mut self, context: &Context, place: &Place<'_>) -> Result<Value, Outcome>
-        logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        let place = self.read_place(context, place)?;
-        self.load_value(place)
-    }
-
-    /// A place with no layout aborts before the source is read.
-    pub(crate) fn store<level l>(
+    fn bulk<level l>(
         &mut self,
-        context: &Context,
-        place: &Place<'_>,
-        source: Operand,
-    ) -> Result<(), Outcome>
+        evaluator: &mut Evaluator<'_>,
+        target: Local,
+        op: BulkOp,
+        sources: List<'_, Operand>,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { OnOk result ((Grows {l}) self.old.types self.new.types) }
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
     {
-        let place = self.read_place(context, place)?;
-        self.layout(place.ty)?;
-        let value = self.read(context, source)?;
-        self.store_value(place, &value)
+        let operands = evaluator.read_all(&self.context, &sources)?;
+        let value = evaluator.bulk(op, &operands)?;
+        self.finish_with(evaluator, target, value)
     }
 
-    /// This reads only the tag.
-    fn variant_at<level l>(
+    fn call<level l>(
         &mut self,
-        context: &Context,
-        place: &Place<'_>,
-    ) -> Result<Value, Outcome>
+        evaluator: &mut Evaluator<'_>,
+        target: Local,
+        name: FunctionRef<'_>,
+        arguments: List<'_, Operand>,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
     {
-        let place = self.read_place(context, place)?;
-        self.layout(place.ty)?;
-        self.check_has_shape(place.ty)?;
+        let callee = evaluator.read_callee(&self.context, &name)?;
+        let arguments = evaluator.read_all(&self.context, &arguments)?;
+        let result = self.context.local_type(target)?;
 
-        let tag = self.types.tag(place.ty);
-        self.prepare_read(place.pointer, tag.size())?;
-        let align = place.needed_align(tag.size().clamp(1, 8));
-        let bytes = self
-            .world
-            .load(place.pointer.offset_by(tag.offset())?, tag.size(), align)?;
-        Ok(Value::u32(self.read_variant(place.ty, &bytes)?))
+        self.destination = target;
+        Ok(Next::Call(Invocation {
+            callee,
+            arguments,
+            result,
+        }))
     }
 
-    fn layout_of<level l>(&mut self, context: &Context, ty: Ty) -> Result<Layout, Outcome>
-        logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { OnOk result ((Grows {l}) self.old.types self.new.types) }
-    {
-        self.layout(context.concrete(ty)?)
-    }
-
-    /// Unlike `layout_of`, this faults on a type with no layout.
-    fn layout_from<level l>(
+    fn read_constant<level l>(
         &mut self,
-        context: &Context,
+        evaluator: &mut Evaluator<'_>,
+        target: Local,
         source: GenericArg,
-    ) -> Result<Layout, Outcome>
+        trait_id: ItemId,
+        index: u32,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { OnOk result ((Grows {l}) self.old.types self.new.types) }
-    {
-        let ty = self.read_generic(context, source)?;
-        or_fault(self.types.layout(ty), Fault::NoLayout)
-    }
-
-    pub(crate) fn const_value<level l>(&self, argument: Concrete) -> Result<Value, Fault>
-        logic l
-        requires { (Owns {l}) self.now.types argument }
-        ensures { IfOk result (IsPlain {l}) }
-    {
-        match self.types.view(argument) {
-            View::Const(number) => Ok(Value::usize(number)),
-            _ => Err(Fault::InvalidGenericArgument),
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
         }
+    {
+        let witness = evaluator.read_generic(&self.context, source)?;
+        let ty = self.context.local_type(target)?;
+        let value = evaluator.load_constant(ty, witness, trait_id, index)?;
+        self.finish_with(evaluator, target, value)
     }
 
-    fn is_same<level l>(
+    fn with_storage<level l>(
         &mut self,
-        context: &Context,
-        left: GenericArg,
-        right: GenericArg,
-    ) -> Result<Value, Outcome>
+        evaluator: &mut Evaluator<'_>,
+        target: Local,
+        ty: Ty,
+        body: Body<'a>,
+    ) -> Result<Next, Outcome>
         logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
     {
-        let left = self.read_any(context, left)?;
-        let right = self.read_any(context, right)?;
-        Ok(Value::Bool(left == right))
-    }
-
-    fn any_pointer<level l>(&mut self, symbol: Symbol) -> Value
-        logic l
-        requires { (Names {l}) self.old.types symbol }
-        ensures { (self.new.types ≡ self.old.types) × (IsPlain {l}) result }
-    {
-        Value::Pointer(self.types.any_pointer(symbol, &mut self.world.choices))
-    }
-
-    /// A C pointer is a bare code address, so no Rattle pointer can be made from it.
-    fn function_pointer<level l>(
-        &mut self,
-        context: &Context,
-        target: &FunctionRef<'_>,
-    ) -> Result<Value, Outcome>
-        logic l
-        requires { (Suits {l}) self.old.types context.now }
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        require(
-            !matches!(target, FunctionRef::IndirectC(_)),
-            Fault::InvalidFunctionPointer,
-        )?;
-        let callee = self.read_callee(context, target)?;
-        Ok(self.any_pointer(Symbol::Function(callee)))
-    }
-
-    fn thread_local_pointer<level l>(&mut self, id: ItemId) -> Result<Value, Outcome>
-        logic l
-        ensures { (Gives {l}) self.old.types self.new.types (Fits {l}) result }
-    {
-        let Some(Declaration::ThreadLocal(item)) = self.types.declaration(id) else {
-            return Err(Outcome::Faulted(Fault::UnknownItem(id)));
-        };
-        let context = self.item_context(item.terms.clone())?;
-        let layout = or_fault(
-            self.types.layout(context.concrete(item.ty)?),
-            Fault::NoLayout,
-        )?;
-
-        match self
+        let layout = evaluator.layout(self.context.concrete(ty)?)?;
+        let Some(pointer) = evaluator
             .world
-            .find_thread_local(id, layout.size(), layout.align())
+            .allocate_stack(layout.size(), layout.align())
+        else {
+            return Err(Outcome::Aborted(AbortKind::StackOverflow));
+        };
+
+        evaluator.write(&mut self.context, target, Value::Pointer(pointer))?;
+        Ok(self.begin(ScopeKind::Storage(pointer, layout.size()), body))
+    }
+
+    #[inline(always)]
+    fn cond<level l>(
+        &mut self,
+        evaluator: &mut Evaluator<'_>,
+        condition: Operand,
+        on_true: Body<'a>,
+        on_false: Body<'a>,
+    ) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        let holds = evaluator.read(&self.context, condition)?.as_bool()?;
+        Ok(self.begin(ScopeKind::Plain, if holds { on_true } else { on_false }))
+    }
+
+    fn switch<level l>(
+        &mut self,
+        evaluator: &mut Evaluator<'_>,
+        source: Operand,
+        arms: List<'a, Arm<'a>>,
+        otherwise: Body<'a>,
+    ) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        let (ty, integer) = evaluator.read(&self.context, source)?.as_int()?;
+        Ok(self.begin(
+            ScopeKind::Plain,
+            choose_arm(integer.to_bits(ty), arms, otherwise),
+        ))
+    }
+
+    #[inline(always)]
+    fn begin<level l>(&mut self, kind: ScopeKind, body: Body<'a>) -> Next
+        logic l
+        ensures {
+            (known : Known)
+            → (CanRun {l}) known self.old
+            → (CanBegin {l}) known kind
+            → (CanRun {l}) known self.new × (CanFollow {l}) known result
+        }
+    {
+        let rest = body.clone();
+        self.scopes.push(Scope {
+            kind,
+            body,
+            rest,
+            position: 0,
+        });
+        Next::Continue
+    }
+
+    fn innermost(&self) -> Option<&ScopeKind> {
+        Some(&self.scopes.last()?.kind)
+    }
+
+    /// Leaves the innermost body. Its storage is freed however it is left.
+    fn leave<level l>(&mut self, evaluator: &mut Evaluator<'_>) -> Result<(), Fault>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            OnOk result
+              ((evaluator.new.types ≡ evaluator.old.types) × (CanRun {l}) evaluator.new.types self.new)
+        }
+    {
+        if let Some(&ScopeKind::Storage(pointer, size)) = self.innermost() {
+            evaluator.world.free_stack(pointer, size)?;
+        }
+        if let Some(scope) = self.scopes.pop()
+            && let ScopeKind::Witness(outer) = scope.kind
         {
-            Some(pointer) => Ok(Value::Pointer(pointer)),
-            None => Err(Outcome::Aborted(AbortKind::StackOverflow)),
+            self.context.retract(outer);
+        }
+        Ok(())
+    }
+
+    /// A loop goes round again, and any other body is left. A function's has to end by returning.
+    fn finish_body<level l>(&mut self, evaluator: &mut Evaluator<'_>) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        require(self.scopes.len() > 1, Fault::MissingReturn)?;
+
+        if let Some(ScopeKind::Loop) = self.innermost()
+            && let Some(scope) = self.scopes.pop()
+        {
+            return Ok(self.begin(ScopeKind::Loop, scope.body.clone()));
+        }
+        self.leave(evaluator)?;
+        Ok(Next::Continue)
+    }
+
+    /// The position of an enclosing block or loop, counting from 0 for the innermost.
+    fn exit_target(&self, depth: u32) -> Result<usize, Fault> {
+        let mut remaining = depth;
+        for position in (0..self.scopes.len()).rev() {
+            if matches!(
+                self.scopes[position].kind,
+                ScopeKind::Block | ScopeKind::Loop
+            ) {
+                if remaining == 0 {
+                    return Ok(position);
+                }
+                remaining -= 1;
+            }
+        }
+        Err(Fault::InvalidExit)
+    }
+
+    fn exit<level l>(&mut self, evaluator: &mut Evaluator<'_>, depth: u32) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        let target = self.exit_target(depth)?;
+        for _ in target.saturating_add(1)..self.scopes.len() {
+            self.leave(evaluator)?;
+        }
+        self.finish_body(evaluator)
+    }
+
+    fn return_value<level l>(
+        &mut self,
+        evaluator: &mut Evaluator<'_>,
+        source: Operand,
+    ) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        let value = evaluator.read(&self.context, source)?;
+        require(evaluator.has_type(&value, self.result), Fault::WrongResult)?;
+
+        for _ in 0..self.scopes.len() {
+            self.leave(evaluator)?;
+        }
+        Ok(Next::Return(value))
+    }
+
+    /// Resuming at a tag with no label aborts. See `Coroutine.antt`.
+    fn resume<level l>(
+        &mut self,
+        evaluator: &mut Evaluator<'_>,
+        tag: Place<'_>,
+        tag_local: Local,
+        label_count: u32,
+    ) -> Result<Next, Outcome>
+        logic l
+        requires { (CanRun {l}) evaluator.old.types self.old }
+        ensures {
+            (Gives {l}) evaluator.old.types evaluator.new.types
+              (λ known it. (CanRun {l}) known self.new × (CanFollow {l}) known it)
+              result
+        }
+    {
+        self.assign(evaluator, tag_local, Rvalue::Load(tag))?;
+        let (ty, integer) = self.context.local(tag_local)?.as_int()?;
+
+        let label = integer.to_bits(ty);
+        if label < label_count as u128 && self.skip_to(label) {
+            Ok(Next::Continue)
+        } else {
+            Err(Outcome::Aborted(AbortKind::UserAbort))
         }
     }
+
+    /// Skips to the first such label in the innermost body. One inside a `WithStorage` isn't found.
+    #[inline(never)]
+    fn skip_to<level l>(&mut self, label: u128) -> bool
+        logic l
+        ensures { (known : Known) → (CanRun {l}) known self.old → (CanRun {l}) known self.new }
+    {
+        stack::run(self, Label(label))
+    }
+
+    fn search_next<level l>(&mut self, mut untried: Untried<'a>) -> SkipStep<'a>
+        logic l
+        ensures { (SearchesNext {l}) self.old untried self.new result }
+    {
+        match untried.bodies.next() {
+            Some((kind, body)) => {
+                self.begin(kind, body);
+                Step::Call(untried.label, untried)
+            }
+            None => Step::Tail(untried.label),
+        }
+    }
+
+    pub(crate) fn name(&self) -> &'a str {
+        self.name
+    }
+
+    /// The running statement's number in each body that it is inside, counting from 1.
+    pub(crate) fn path(&self) -> Vec<usize> {
+        self.scopes.iter().map(|scope| scope.position).collect()
+    }
+
+    pub(crate) fn statement(&self) -> Option<Statement<'a>> {
+        let scope = self.scopes.last()?;
+        scope.body.clone().nth(scope.position.checked_sub(1)?)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Label(u128);
+
+/// The bodies of a statement that haven't been searched for the label.
+#[derive(Drop)]
+struct Untried<'a> {
+    label: Label,
+    bodies: vec::IntoIter<(ScopeKind, Body<'a>)>,
+}
+
+type SkipStep<'a> = Step<Label, Untried<'a>, bool>;
+
+impl<'a, level l> Machine<l, Label> for Frame<'a> {
+    type Frame = Untried<'a>;
+
+    type Value = bool;
+
+    ghost contract = { lifted (skipping {l}) };
+
+    fn start(&mut self, label: Label) -> SkipStep<'a> {
+        match self.next_statement() {
+            Some(Statement::Label(own)) if own as u128 == label.0 => Step::Done(true),
+            Some(statement) => self.search_next(Untried {
+                label,
+                bodies: resumable_bodies(statement).into_iter(),
+            }),
+            None => Step::Done(false),
+        }
+    }
+
+    fn resume(&mut self, untried: Untried<'a>, is_found: bool) -> SkipStep<'a> {
+        if is_found {
+            return Step::Done(true);
+        }
+        self.scopes.pop();
+        self.search_next(untried)
+    }
+}
+
+fn resumable_bodies<level l>(statement: Statement<'_>) -> Vec<(ScopeKind, Body<'_>)>
+    logic l
+    ensures { (known : Known) → All (λ it. (CanBegin {l}) known it.0) result }
+{
+    match statement {
+        Statement::Block(body) => vec![(ScopeKind::Block, body)],
+        Statement::Loop(body) => vec![(ScopeKind::Loop, body)],
+        Statement::Cond(_, on_true, on_false) =>
+            vec![(ScopeKind::Plain, on_true), (ScopeKind::Plain, on_false),],
+        Statement::Switch(_, arms, otherwise) => {
+            let mut bodies = Vec::new();
+            for Arm { keys: _, body } in arms {
+                bodies.push((ScopeKind::Plain, body));
+            }
+            bodies.push((ScopeKind::Plain, otherwise));
+            bodies
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The first arm whose keys include these bits.
+fn choose_arm<'a>(bits: u128, arms: List<'a, Arm<'a>>, otherwise: Body<'a>) -> Body<'a> {
+    for Arm { keys, body } in arms {
+        for key in keys {
+            if key == bits {
+                return body;
+            }
+        }
+    }
+    otherwise
 }

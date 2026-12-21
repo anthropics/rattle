@@ -1,251 +1,217 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the jumps so far go, and which labels and loops are still to be finished.
+-- Data whose values, words and variables exist. This holds after a decline too.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Shape use has_label
-from Rattle.flat.specs.Open use unaimed
-from Rattle.flat.types use builder-Builder as Builder, builder-Target as Target
-from Rattle.flat_ir.specs.Program use is_jump_to, is_label, is_loop, is_loop_end, nothing
-from Rattle.flat_ir.types use Op
-from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Calls use words_in
+from Rattle.flat.specs.Internal.Existing use IsIndexed, ScopeExists, StaysIndexed, no_number
+from Rattle.flat.specs.Internal.Types use IsType, is_scalar, is_sized
+from Rattle.flat.types use
+    calls-Callee as Callee, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
+    data-Type as Written-Type
+from Rattle.flat_ir.specs.Program use lasting
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.x64_backend.types use signature-Passing as Passing
+from RattleLists.Greatest use greatest
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-pub record Running : Type 0 where
-  pub label : ℕ
-  pub start : ℕ
+-- ## One datum
 
-pub record Flow : Type 0 where
-  pub is_open : (label : ℕ) → Bool  -- it may still be bound
-  pub since : (label : ℕ) → ℕ  -- no jump to it is earlier
-  pub is_unused : (label : ℕ) → Bool  -- its entry is as new, if it is open
-  pub loops : List Running  -- innermost first
+abbrev pub word_count : Written-Type → ℕ
+word_count ty = (ty.size + 7) / 8
 
-abbrev pub AreNested : List Running → Type 0
-AreNested [] = Unit
-AreNested (first ∷ rest) = ((it : Running) → IsIn it rest → it.start < first.start) × AreNested rest
+abbrev pub unless_none : (at needed : ℕ) → ℕ
+unless_none at needed = cond (eqb at no_number) 0 needed
 
--- What the invariant reads of a builder.
-pub record Written : Type 0 where
-  pub op : ℕ → Op
-  pub size : ℕ
-  pub jumps : (label : ℕ) → ℕ
-  pub first : (label : ℕ) → ℕ
-  pub labels : ℕ
+abbrev pub values_needed_by : Datum → ℕ
+values_needed_by it = elim it.ty.form [
+  | Form.Words ↦ 0
+  | Form.Memory ↦ unless_none it.at (suc it.at)
+  | _ ↦ suc it.at
+]
 
-mod _ (code : Written) where
-  abbrev pub IsJump : (label at : ℕ) → Type 0
-  IsJump label at = is_jump_to label (code.op at) ≡ true
+abbrev pub words_needed_by : Datum → ℕ
+words_needed_by it = elim it.ty.form [
+  | Form.Words ↦ unless_none it.at (it.at + word_count it.ty)
+  | _ ↦ 0
+]
 
-  abbrev pub IsLabel : (label at : ℕ) → Type 0
-  IsLabel label at = is_label label (code.op at) ≡ true
+-- As a variable, it has a room or else variables.
+abbrev pub rooms_needed_by : Datum → ℕ
+rooms_needed_by it = elim it.ty.form [ Form.Memory ↦ suc it.at | _ ↦ 0 ]
 
-  abbrev pub IsStart : (label at : ℕ) → Type 0
-  IsStart label at = is_loop label (code.op at) ≡ true
+abbrev pub variables_needed_by : Datum → ℕ
+variables_needed_by it = elim it.ty.form [ Form.Memory ↦ 0 | _ ↦ it.at + word_count it.ty ]
 
-  abbrev pub IsEnd : (label at : ℕ) → Type 0
-  IsEnd label at = is_loop_end label (code.op at) ≡ true
+abbrev pub misfits : Datum → ℕ
+misfits it = cond (is_sized it.ty.form it.ty.size) 0 1
 
-  abbrev pub IsBound : (label at : ℕ) → Type 0
-  IsBound label at = IsLabel label at ⊎ IsStart label at
+-- It has a word for each that goes this way.
+abbrev pub can_go : Passing → Written-Type → Bool
+can_go Passing.Nothing ty = eqb ty.size 0
+can_go Passing.Address _ = true
+can_go Passing.TwoWords ty = ltb 8 ty.size && leb ty.size 16
+can_go (Passing.ManyWords count) ty =
+    ltb 16 ty.size && leb ty.size 56 && eqb count ((ty.size + 7) / 8)
+can_go _ ty = ltb 0 ty.size && leb ty.size 8
 
-  abbrev pub LastsPast : (loop at : ℕ) → Type 0
-  LastsPast loop at = (end : ℕ) → IsEnd loop end → at < end
+abbrev pub CanGo : Passing → Written-Type → Type 0
+CanGo way ty = can_go way ty ≡ true
 
-  mod _ (flow : Flow) where
-    pub record IsOpen (label : ℕ) : Type 0 where
-      pub exists : label < code.labels
-      pub is_free : (at : ℕ) → ¬ IsBound label at
-      pub is_past : flow.since label ≤ code.size
-      pub is_few : code.jumps label ≤ code.size
-      pub if_unused :
-          flow.is_unused label ≡ true → (code.first label ≡ 2 ^ 32 - 1) × (code.jumps label ≡ 0)
-      pub counts : (from : ℕ)
-          → IsJump label from
-          → (flow.since label ≤ from)
-            × (0 < code.jumps label)
-            × (code.jumps label ≡ 1 → (other : ℕ) → IsJump label other → other ≡ from)
+-- Only a result comes in many words.
+abbrev pub can_pass : Passing → Written-Type → Bool
+can_pass (Passing.ManyWords _) _ = false
+can_pass way ty = can_go way ty
 
-    pub record FlowsIn : Type 0 where
-      pub are_inside : (at : ℕ)
-          → has_label (code.op at).kind ≡ true
-          → (at < code.size) × ((code.op at).c < code.labels)
-      pub are_open : (label : ℕ) → flow.is_open label ≡ true → IsOpen label
-      pub binds_once :
-          (label first second : ℕ) → IsBound label first → IsBound label second → first ≡ second
-      pub will_land : (label from : ℕ)
-          → IsJump label from
-          → (flow.is_open label ≡ true) ⊎ ((at : ℕ) × IsBound label at)
-      pub go_forward : (label from to : ℕ) → IsJump label from → IsLabel label to → from < to
-      pub stay_inside : (label start from : ℕ)
-          → IsStart label start
-          → IsJump label from
-          → (start < from) × LastsPast label from
-      pub one_way_in : (outer start label from to : ℕ)
-          → IsStart outer start
-          → IsJump label from × IsLabel label to
-          → (start < to) × LastsPast outer to
-          → start < from
-      pub are_running : (it : Running)
-          → IsIn it flow.loops
-          → IsStart it.label it.start × ((end : ℕ) → ¬ IsEnd it.label end)
-      pub are_aimed : (it : Running) → IsIn it flow.loops → code.first it.label < 2 ^ 32 - 1
-      pub are_nested : AreNested flow.loops
-      pub will_end : (label start : ℕ)
-          → IsStart label start
-          → IsIn (record { label = label; start = start }) flow.loops
-            ⊎ ((end : ℕ) × IsEnd label end)
-      pub ends_once : (label end : ℕ)
-          → IsEnd label end
-          → (start : ℕ) × IsStart label start
-            × (start < end)
-            × ((other : ℕ) → IsEnd label other → other ≡ end)
-      pub nest : (outer inner start end inner_start : ℕ)
-          → IsStart outer start × IsEnd outer end
-          → IsStart inner inner_start
-          → start < inner_start
-          → (end < inner_start) ⊎ ((inner_end : ℕ) × IsEnd inner inner_end × (inner_end < end))
+abbrev pub CanPass : Passing → Written-Type → Type 0
+CanPass way ty = can_pass way ty ≡ true
 
-abbrev pub written : List Op → List Target → Written
-written ops targets = record {
-  op = λ at. get_or ops at nothing;
-  size = length ops;
-  jumps = λ label. (get_or targets label unaimed).jumps;
-  first = λ label. (get_or targets label unaimed).first;
-  labels = length targets;
-}
+-- What `scalar` looks at: a datum of another form is dropped.
+abbrev pub as_scalar : Datum → Datum
+as_scalar it =
+    cond (is_scalar it.ty.form) it (record { ty = record { form = Form.Words; size = 0 }; at = 0 })
 
-unfoldable pub Flows : List Op → List Target → Flow → Type 0
-Flows ops targets = FlowsIn (written ops targets)
+abbrev pub IsInPlace : Datum → Type 0
+IsInPlace it = (is_scalar it.ty.form ≡ false) × ¬ (it.at ≡ no_number)
 
--- ## Changes
+abbrev pub needed_by_callee : Callee → ℕ
+needed_by_callee (Callee.Function _ descriptor) = suc descriptor
+needed_by_callee (Callee.Code code) = suc code
+needed_by_callee (Callee.Descriptor descriptor) = suc descriptor
 
-abbrev pub finished : Flow
-finished = record { is_open = λ _. false; since = λ _. 0; is_unused = λ _. false; loops = [] }
+abbrev pub needed_to_send : Op → ℕ
+needed_to_send op = suc (max op.a op.b)
 
-abbrev pub opening : (label position : ℕ) (is_unused : Bool) → Flow → Flow
-opening label position is_unused flow = record flow {
-  is_open = λ other. eqb other label || flow.is_open other;
-  since = λ other. cond (eqb other label) position (flow.since other);
-  is_unused = λ other. cond (eqb other label) is_unused (flow.is_unused other);
-}
+abbrev pub stays_behind : Op → ℕ
+stays_behind op = elim op.kind [ Kind.Outgoing ↦ 0 | _ ↦ 1 ]
 
-abbrev pub closing : (label : ℕ) → Flow → Flow
-closing label flow = record flow { is_open = λ other. not (eqb other label) && flow.is_open other }
+abbrev pub needed_to_come : Passing → (first : ℕ) → ℕ
+needed_to_come Passing.Nothing _ = 0
+needed_to_come Passing.TwoWords first = first + 2
+needed_to_come (Passing.ManyWords count) first = first + count
+needed_to_come _ first = first + 1
 
-abbrev pub entering : (label start : ℕ) → Flow → Flow
-entering label start flow = record (closing label flow) {
-  loops = record { label = label; start = start } ∷ flow.loops;
-}
+-- ## Lists
 
-abbrev pub MayJump : Flow → (label : ℕ) → Type 0
-MayJump flow label =
-    ((flow.is_open label ≡ true) × (flow.is_unused label ≡ false))
-    ⊎ ((it : Running) × IsIn it flow.loops × (it.label ≡ label))
+abbrev pub values_needed_by_second : {A : Type 0} → A × Datum → ℕ
+values_needed_by_second it = values_needed_by it.1
 
-abbrev pub MayReach : Flow → (labels : List ℕ) → Type 0
-MayReach flow labels = (label : ℕ) → IsIn label labels → MayJump flow label
+abbrev pub words_needed_by_second : {A : Type 0} → A × Datum → ℕ
+words_needed_by_second it = words_needed_by it.1
 
--- It was made inside each loop that is running.
-pub record IsOwn (flow : Flow) (label : ℕ) : Type 0 where
-  pub is_open : flow.is_open label ≡ true
-  pub is_used : flow.is_unused label ≡ false
-  pub is_inside : (it : Running) → IsIn it flow.loops → it.start < flow.since label
+abbrev pub second_misfits : {A : Type 0} → A × Datum → ℕ
+second_misfits it = misfits it.1
 
-mod _ (b : Builder) where
-  abbrev pub HasFlow : Flow → Type 0
-  HasFlow = Flows b.ops b.targets
+abbrev pub values_needed_by_argument : Datum × Passing → ℕ
+values_needed_by_argument it = values_needed_by it.0
 
-  abbrev pub IsJumpIn : (label from : ℕ) → Type 0
-  IsJumpIn = IsJump (written b.ops b.targets)
+abbrev pub words_needed_by_argument : Datum × Passing → ℕ
+words_needed_by_argument it = words_needed_by it.0
 
-  -- No jump to it comes from outside a loop that is running.
-  abbrev pub MayBind : Flow → (label : ℕ) → Type 0
-  MayBind flow label =
-      (flow.is_open label ≡ true)
-      × ((it : Running) (from : ℕ) → IsIn it flow.loops → IsJumpIn label from → it.start < from)
+abbrev pub argument_misfits : Datum × Passing → ℕ
+argument_misfits it = misfits it.0 + cond (can_pass it.1 it.0.ty) 0 1
 
-  abbrev pub MayStart : Flow → (label : ℕ) → Type 0
-  MayStart flow label = (flow.is_open label ≡ true) × ((from : ℕ) → ¬ IsJumpIn label from)
+-- How many words the first arguments come in.
+unfoldable pub words_below : List (Datum × Passing) → (count : ℕ) → ℕ
+words_below _ zero = 0
+words_below [] (suc _) = 0
+words_below (first ∷ rest) (suc count) = words_in first.1 + words_below rest count
 
-  abbrev pub Restarted : Type 0
-  Restarted =
-      (flow : Flow)
-      → flow.loops ≡ []
-      → ((label : ℕ)
-          → flow.is_open label ≡ true
-          → (label < length b.targets) × (flow.since label ≡ 0))
-      → HasFlow flow
+-- One if new rooms last.
+abbrev pub lasting_rooms : Lowerer → ℕ
+lasting_rooms l = cond (eqb l.inner lasting) 1 0
 
-mod _ (old new : Builder) where
-  abbrev pub KeepsFlowIf : (Allows : Flow → Type 0) → Type 0
-  KeepsFlowIf Allows = (flow : Flow) → Allows flow → HasFlow old flow → HasFlow new flow
+mod _ (l : Lowerer) where
+  abbrev pub ValuesExist : List ℕ → Type 0
+  ValuesExist values = greatest suc values ≤ length l.b.ops
 
-  abbrev pub KeepsFlow : Type 0
-  KeepsFlow = (flow : Flow) → HasFlow old flow → HasFlow new flow
+  -- All but the type, which `in_memory` leaves out.
+  abbrev pub PartsExist : Datum → Type 0
+  PartsExist it = (values_needed_by it ≤ length l.b.ops) × (words_needed_by it ≤ length l.words)
 
-  abbrev pub Opens : (label : ℕ) → Type 0
-  Opens label =
-      (label ≡ length old.targets)
-      × ((flow : Flow) (is_unused : Bool)
-          → HasFlow old flow
-          → HasFlow new (opening label (length old.ops) is_unused flow))
+  -- Fields can be taken from it.
+  abbrev pub WholeExists : Datum → Type 0
+  WholeExists it = PartsExist it × (words_needed_by (record it { at = 0 }) ≤ 16)
 
-  abbrev pub JumpsTo : (label : ℕ) → Type 0
-  JumpsTo label = KeepsFlowIf λ flow. MayJump flow label
+  abbrev pub DatumExists : Datum → Type 0
+  DatumExists it = PartsExist it × IsType it.ty
 
-  abbrev pub Passes : (labels : List ℕ) → Type 0
-  Passes labels = KeepsFlowIf λ flow. MayReach flow labels
+  abbrev pub ScalarExists : Datum → Type 0
+  ScalarExists it = (it.at < length l.b.ops) × (is_scalar it.ty.form ≡ true) × IsType it.ty
 
-  abbrev pub PassesOwn : (labels : List ℕ) (label : ℕ) → Type 0
-  PassesOwn labels label = KeepsFlowIf λ flow. MayReach flow labels × MayJump flow label
+  abbrev pub WordExists : Datum → (index : ℕ) → Type 0
+  WordExists it index =
+      (it.ty.form ≡ Form.Words) × (8 * index < it.ty.size) × (words_needed_by it ≤ length l.words)
 
-  abbrev pub OpensOwn : (label : ℕ) → Type 0
-  OpensOwn label =
-      (label ≡ length old.targets)
-      × ((flow : Flow) → HasFlow old flow → HasFlow new (opening label (length old.ops) false flow))
+  abbrev pub BytesExist : Datum → (offset width : ℕ) → Type 0
+  BytesExist it offset width =
+      (it.ty.form ≡ Form.Words)
+      × ((0 < width) × (width ≤ 8) × (offset + width ≤ it.ty.size))
+      × (words_needed_by it ≤ length l.words)
 
-  -- Tests of keys so far. `taken` is a label of their own, if it isn't `next`.
-  abbrev pub Tries : (taken next : ℕ) → Type 0
-  Tries taken next =
-      ((taken ≡ next) × JumpsTo next)
-      ⊎ ((taken ≡ length old.targets)
-          × ((flow : Flow)
-              → MayJump flow next
-              → HasFlow old flow
-              → HasFlow new (opening taken (length old.ops) false flow)))
+  abbrev pub CalleeExists : Callee → Type 0
+  CalleeExists callee = needed_by_callee callee ≤ length l.b.ops
 
-  abbrev pub ClosesOwn : (label : ℕ) → Type 0
-  ClosesOwn label =
-      (flow : Flow) → IsOwn flow label → HasFlow old flow → HasFlow new (closing label flow)
+  abbrev pub HasStaged : Type 0
+  HasStaged =
+      (greatest needed_to_send l.outgoing ≤ length l.b.ops) × (greatest stays_behind l.outgoing ≡ 0)
 
-  abbrev pub Closes : (label : ℕ) → Type 0
-  Closes label =
-      (flow : Flow) → MayBind old flow label → HasFlow old flow → HasFlow new (closing label flow)
+  abbrev pub HasCome : Passing → (first : ℕ) → Type 0
+  HasCome way first = needed_to_come way first ≤ length l.b.ops
 
-  abbrev pub Ignores : (label : ℕ) → Type 0
-  Ignores label =
-      (flow : Flow)
-      → (flow.is_open label ≡ true) × (flow.is_unused label ≡ true)
-      → HasFlow old flow
-      → new ≡ old
+  abbrev pub HomeExists : Datum → Type 0
+  HomeExists it =
+      (rooms_needed_by it ≤ length l.b.ops)
+      × (variables_needed_by it ≤ length l.b.variables)
+      × IsType it.ty
 
-  abbrev pub Enters : (label : ℕ) → Type 0
-  Enters label =
-      (flow : Flow)
-      → MayStart old flow label
-      → HasFlow old flow
-      → HasFlow new (entering label (length old.ops) flow)
+  abbrev pub ListedExist : Type 0
+  ListedExist =
+      ValuesExist l.words
+      × (l.result_address < length l.b.ops)
+      × (greatest values_needed_by_second l.fields ≤ length l.b.ops)
+      × (greatest words_needed_by_second l.fields ≤ length l.words)
+      × (greatest second_misfits l.fields ≡ 0)
+      × ScopeExists l.b l.inner
 
-  abbrev pub Leaves : (label : ℕ) → Type 0
-  Leaves label =
-      (flow : Flow) (start : ℕ) (outer : List Running)
-      → flow.loops ≡ record { label = label; start = start } ∷ outer
-      → HasFlow old flow
-      → HasFlow new (record flow { loops = outer })
+  abbrev pub IsBacked : Type 0
+  IsBacked = IsIndexed l.b × ListedExist
+
+  -- Their types are right, and each can go its way.
+  abbrev pub ArgumentsFit : Type 0
+  ArgumentsFit = greatest argument_misfits l.arguments ≡ 0
+
+  abbrev pub ArgumentsExist : Type 0
+  ArgumentsExist =
+      (greatest values_needed_by_argument l.arguments ≤ length l.b.ops)
+      × (greatest words_needed_by_argument l.arguments ≤ length l.words)
+      × ArgumentsFit
+
+mod _ (old new : Lowerer) where
+  abbrev pub StaysBacked : Type 0
+  StaysBacked =
+      IsBacked new
+      × StaysIndexed old.b new.b
+      × (length old.words ≤ length new.words)
+      × (lasting_rooms old ≤ lasting_rooms new)
+
+  abbrev pub StaysListed : Type 0
+  StaysListed = StaysBacked × (new.arguments ≡ old.arguments) × (new.outgoing ≡ old.outgoing)
+
+  abbrev pub StagesExisting : Type 0
+  StagesExisting = StaysBacked × (new.arguments ≡ old.arguments) × HasStaged new
+
+  -- For a function that may take the arguments.
+  abbrev pub SpendsExisting : Type 0
+  SpendsExisting = StaysBacked × ArgumentsExist new
+
+  abbrev pub StaysListedWith : (value : ℕ) → Type 0
+  StaysListedWith value = StaysListed × (value < length new.b.ops)
+
+  abbrev pub YieldsExisting : Datum → Type 0
+  YieldsExisting it = StaysListed × DatumExists new it

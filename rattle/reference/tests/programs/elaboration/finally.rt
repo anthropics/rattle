@@ -1,42 +1,31 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= 02 03 02 03 02 03 01 04 98 07 06 08 06 07 06 08 06 05 returns 0
+//= 99 03 02 01 06 99 05 04 99 returns 0
 
 mod support;
 use support::*;
 
-async fn a(p: L) -> u32 {
-    do {
-        let k = L(7);
-        Pause(false).await;
-        5
-    } finally {
-        let z = L(8);
-        say(p.get());
-    }
-}
-fn r() -> L {
-    let o = L(1);
-    let mut i = 0u32;
-    loop {
-        do {
-            let k = L(2);
-            i += 1;
-            if i == 1 {
-                continue;
-            }
-            if i == 3 {
-                return L(4);
-            }
-        } finally {
-            let z = L(3);
+fn t() {
+    match L(1) {
+        a if let Some(b) = Some(L(2))
+            && let 3 = L(3).get() =>
+        {
+            end()
         }
+        _ => {}
     }
+    match E::A(L(4), L(5)) {
+        E::A(a, _) if a.get() == 0 => {}
+        E::A(_, b)
+            if let Some(c) = Some(L(6))
+                && b.get() == 0 => {}
+        E::A(ref a, b) if (|| a.get() + b.get())() == 9 => end(),
+        _ => {}
+    }
+    end();
 }
 fn main() -> u8 {
-    r();
-    run(1, a(L(6)));
-    run(2, a(L(6)));
+    t();
     0
 }

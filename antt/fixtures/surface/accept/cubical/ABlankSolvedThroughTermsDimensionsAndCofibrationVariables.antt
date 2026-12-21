@@ -1,32 +1,22 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The blank stands under a term, a dimension and a cofibration binder, and is met at three variables bound after it. Its solution names
--- all three, and a dimension of the context. Each must go to its own λ of the solution (s5 §5.3).
-data B : Type 0 where
-  tt ff : B
+-- reject/cubical/ABlankThatIsDecidedOnlyThroughAVinThatWaits.antt with the blank written out.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  ze : N
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-data Eq (A : Type 0) (x : A) : A → Type 0 where
-  rfl : Eq A x x
+abbrev Fib : (A C : Type 0) (f : A → C) (c : C) → Type 0
+Fib A C f c = (a : A) × Path C (f a) c
 
-abbrev Sq : Type 0
-Sq = (i j : 𝕀) → B [ ]
+abbrev Contr : (C : Type 0) → Type 0
+Contr C = (c : C) × ((x : C) → Path C x c)
 
-abbrev eqB : (c d : B) → Eq B c d → N
-eqB c d e = ze
+abbrev Eqv : (A C : Type 0) → Type 0
+Eqv A C = (f : A → C) × ((c : C) → Contr (Fib A C f c))
 
-abbrev lamB : (B → N) → N
-lamB f = ze
-
-abbrev lamI : (𝕀 → N) → N
-lamI f = ze
-
-abbrev lamC : (𝔽 → N) → N
-lamC f = ze
-
-abbrev row : (i j : 𝕀) (φ ψ : 𝔽) (h : B → B → B) (s : Sq) (pf : 𝔽 → B) → N
-row i j φ ψ h s pf =
-  let c : B → 𝕀 → 𝔽 → B = λ a b d. _ in lamB (λ z. lamI (λ m. lamC (λ χ. eqB (c z m χ) (h (h z (pf χ)) (s m i)) rfl)))
+abbrev w : (e : Eqv ℕ ℕ) (a : ℕ) (i : 𝕀) → (v : V i ℕ ℕ e) × Path ℕ (vproj i v e) (e.0 a)
+w e a i = (vin i a (e.0 a), λ l. e.0 a)

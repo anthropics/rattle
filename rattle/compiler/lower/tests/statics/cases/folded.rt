@@ -1,84 +1,187 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Statics that need no run of the interpreter.
+//! Prints what statics are folded to, and the MIR of the calls that a fold takes for constructors.
 
-pub struct Node {
-    next: &'static Node,
-    number: u8,
-}
+use base::ItemId;
+use driver::Session;
+use elaborate::Elaborated;
+use engine::Mode;
+use files::Disk;
+use known::{Listing, Source, admit_unproved};
+use lower::{Context, Lowered};
+use mir::{Constant, Declaration, List, Term};
+use pool::Pool;
+use std::thread::Builder;
+use types::{ItemKind, Tested};
 
-pub static ITSELF: Node = Node {
-    next: &ITSELF,
-    number: 1,
-};
+const CONSTRUCTORS: [&str; 3] = [
+    "RefDyn-a-D::from_sized",
+    "MutDyn-a-D::from_sized",
+    "ffi::function::new",
+];
 
-pub static FIRST: Node = Node {
-    next: &SECOND,
-    number: 2,
-};
-
-pub static SECOND: Node = Node {
-    next: &FIRST,
-    number: 3,
-};
-
-pub trait Shape {
-    fn area(&self) -> u8;
-}
-
-impl Shape for Node {
-    fn area(&self) -> u8 {
-        self.number
+fn main() {
+    let thread = Builder::new()
+        .stack_size(limits::WORKER_STACK_BYTES)
+        .spawn(|| run());
+    match thread {
+        Ok(thread) => thread.join(),
+        Err(_) => println!("can't start a thread"),
     }
 }
 
-pub static OBJECT: &(dyn Shape + Sync) = &ITSELF;
+fn run() {
+    let pool = Pool::new(1);
+    let mut core = open("core", "../../../../library/core/src/lib.rt", None, &pool);
+    print_constructors(&mut core, &pool);
 
-fn twice<T: Copy>(value: T) -> (T, T) {
-    (value, value)
+    let mut cases = open("cases", "cases/folded.rt", Some(&mut core), &pool);
+    println!("accepted: {}", cases.check(&pool).is_ok());
+    for module in cases.modules() {
+        for (id, _) in cases.items_in(module.id()) {
+            if let Ok(Some((bodies, _))) = cases.try_typed_bodies(id) {
+                print_statics(&cases, &bodies);
+            }
+        }
+    }
 }
 
-pub static FUNCTION: fn(u8) -> (u8, u8) = twice::<u8>;
-
-extern "C" fn from_c(value: u64) -> u64 {
-    value
+fn open(name: &str, root: &str, below: Option<&mut Session>, pool: &Pool) -> Session {
+    let (mut interfaces, mut layouts) = (Vec::new(), Vec::new());
+    if let Some(below) = below {
+        interfaces.push(below.interface(pool).ok().expect("it has an interface"));
+        layouts.push(below.codegen_interface(pool).ok().expect("it has layouts"));
+    }
+    let mut session = Session::new(
+        Mode::OneShot,
+        name,
+        limits::CompilationConfig::default(),
+        limits::EffortConfig::default(),
+        interfaces,
+        &layouts,
+    );
+    session.omit_library();
+    session.load(&Disk, root, pool).ok().expect("it loads");
+    session
 }
 
-pub static C_FUNCTION: extern "C" fn(u64) -> u64 = from_c;
+fn print_constructors(core: &mut Session, pool: &Pool) {
+    let mut lines = Vec::new();
+    for batch in core.check(pool).ok().expect("core is accepted") {
+        for named in batch.functions() {
+            let name = named.name().as_str();
+            if CONSTRUCTORS.iter().any(|end| name.ends_with(end)) {
+                lines.push((String::from(name), named.item().clone()));
+            }
+        }
+    }
 
-pub static GRID: [[u16; 2]; 3] = [[7; 2]; 3];
-
-pub static ROWS: &[[u8; 2]] = &[[1, 2], [3, 4]];
-
-pub static NO_ROWS: [[u8; 2]; 0] = [[1; 2]; 0];
-
-pub static WIDE: u128 = 0x1_0000_0000_0000_0002;
-
-pub static LENT: &[u8] = {
-    let whole: &mut [u8] = unsafe { &mut *(4096 as *mut [u8; 2]) };
-    whole
-};
-
-pub struct Loud(u8);
-
-impl Drop for Loud {
-    fn drop(&mut self) {}
+    for (name, packed) in &lines {
+        let function = packed.get();
+        println!("== {name}");
+        println!(
+            "{} parameters, terms {}",
+            function.generics.parameter_count,
+            terms(core, &[], function.generics.terms)
+        );
+        println!(
+            "{:?} -> {:?}, variables {:?}",
+            function.parameters, function.result, function.variables
+        );
+        for statement in function.body {
+            println!("  {statement:?}");
+        }
+    }
 }
 
-pub static MOVED: Option<Loud> = {
-    let loud = Loud(5);
-    Some(loud)
-};
+fn print_statics(session: &Session, item: &Elaborated) {
+    let mut sources = Vec::new();
+    for (id, body) in item.bodies() {
+        if body.coroutine().is_none() {
+            sources.push((*id, Source::Function(body.function())));
+        }
+    }
+    let mut tested = Tested::new(session.items());
+    let (mut marks, mut listing) = (tested.marks(), Listing::new());
+    let admitted = admit_unproved(
+        &mut tested,
+        &mut marks,
+        &mut listing,
+        item.items(),
+        &sources,
+    )
+    .expect("admitted");
 
-pub struct Wrapper<T>(T);
-
-pub trait Counted {
-    const COUNTS: [u8; 2];
+    for &(id, body) in &admitted.bodies {
+        if let known::Body::Function(initializer) = body
+            && is_value(session, item.items(), id)
+        {
+            let mut out = Lowered::new();
+            let outcome = Context::static_item(initializer, id, true, &mut out);
+            println!("== {} {outcome:?}", name(session, item.items(), id));
+            for (_, declared) in out.declarations() {
+                if let Declaration::Static(it) = declared.get() {
+                    println!(
+                        "{:?}, terms {}",
+                        it.ty,
+                        terms(session, item.items(), it.terms)
+                    );
+                    println!("{}", constant(session, item.items(), it.initial));
+                }
+            }
+        }
+    }
 }
 
-impl<T> Counted for Wrapper<T> {
-    const COUNTS: [u8; 2] = [1, 2];
+fn find<'a>(session: &'a Session, local: &'a [types::Item], id: ItemId) -> Option<&'a types::Item> {
+    local
+        .iter()
+        .find(|it| it.id() == id)
+        .or(session.items().find(id))
 }
 
-pub static SUM: u8 = 1 + 2;
+fn is_value(session: &Session, local: &[types::Item], id: ItemId) -> bool {
+    matches!(
+        find(session, local, id),
+        Some(it) if it.constant().is_some() || matches!(it.kind(), ItemKind::Static(_))
+    )
+}
+
+fn name(session: &Session, local: &[types::Item], id: ItemId) -> String {
+    match find(session, local, id) {
+        Some(it) => String::from(it.path().as_str()),
+        None => String::from("built-in"),
+    }
+}
+
+fn terms(session: &Session, local: &[types::Item], all: List<'_, Term<'_>>) -> String {
+    let mut texts = Vec::new();
+    for term in all {
+        texts.push(match term {
+            Term::Named(id, arguments) | Term::Impl(id, arguments) =>
+                format!("{}{arguments:?}", name(session, local, id)),
+            other => format!("{other:?}"),
+        });
+    }
+    texts.join(", ")
+}
+
+fn constant(session: &Session, local: &[types::Item], it: Constant<'_>) -> String {
+    match it {
+        Constant::Aggregate(ty, variant, fields) => {
+            let mut texts = Vec::new();
+            for field in fields {
+                texts.push(constant(session, local, field));
+            }
+            format!("{ty:?}.{variant}({})", texts.join(", "))
+        }
+        Constant::Repeat(ty, count, element) => format!(
+            "{ty:?}[{}; {count}]",
+            constant(session, local, element.get())
+        ),
+        Constant::Function(id, arguments) => format!("{}{arguments:?}", name(session, local, id)),
+        Constant::Static(id, offset) => format!("&{}+{offset}", name(session, local, id)),
+        other => format!("{other:?}"),
+    }
+}

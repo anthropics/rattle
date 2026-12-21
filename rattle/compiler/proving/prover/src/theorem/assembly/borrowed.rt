@@ -1,272 +1,201 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The structs that a crate's `asm fn`s borrow.
+//! Says which instruction of an `asm fn` doesn't assemble, and why.
 //!
-//! This isn't trusted. A stub's proof works out each layout again, so the checks here only explain a refusal.
+//! One that has no form may do nothing in the author's goals, so this doesn't wait for their proof.
 
-use antt::{Module, Term};
-use base::{ItemId, ItemPath};
-use descriptions::{AsmType, struct_part};
-use quote::cite;
-use statements::{Library, Summaries};
-use std::collections::BTreeMap;
-use types::{DataRef, FloatTy, FunctionRef, Head, IntTy, ProofView, Scalar};
+use super::{code_of, location_within};
+use crate::Error;
+use crate::target::for_the_build;
+use antt::{Location, Module, Term};
+use base::{ItemPath, Name};
+use descriptions::{AsmFunction, assembly_library};
+use goals::linking;
+use quote::{cite, quote_bool};
+use statements::{Named, apply_all, logic};
 
-#[derive(Clone, Copy)]
-struct Extent {
-    size: u64,
-    align: u64,
+// A refusal is the number `position * CAUSES + cause`. Positions count from 1, so 0 is none.
+const NO_FORM: u64 = 0;
+const NEEDS_AVX512: u64 = 1;
+const MISSING_LABEL: u64 = 2;
+const REPEATED_LABEL: u64 = 3;
+const CAUSES: u64 = 4;
+
+pub(super) const DOES_NOT_COMPUTE: &str = "this function's machine code doesn't assemble, since antt can't compute it
+all that computes the code has to be an `abbrev`";
+
+#[never_panics]
+pub(super) fn library(krate: &str) -> ItemPath {
+    assembly_library(krate).child("refusals")
 }
 
-/// Why a struct can't be borrowed.
-type Reason = &'static str;
+/// It checks that no function has a refusal.
+#[never_panics]
+pub(super) fn checks(krate: &str, functions: &[AsmFunction]) -> Module {
+    let mut checks = Module::new();
+    checks.take_level();
+    define_cause(&mut checks);
+    define_step(krate, &mut checks);
 
-const NOT_NUMBERS: Reason =
-    "a field holds something other than `bool`s and numbers of up to 64 bits";
-
-const PADDED: Reason = "it has padding; fill that with a field, or reorder the fields";
-
-#[derive(Drop)]
-pub struct Borrowed {
-    library: ItemPath,
-    extents: BTreeMap<ItemId, Extent>,
+    for it in functions {
+        let has_none = cite("std", "Path", "◌≡◌")
+            .apply(first_refusal(krate, it))
+            .apply(Term::Number(0));
+        checks.define_opaque(
+            &format!("{}-has-none", it.name.as_str()),
+            for_the_build(has_none),
+            linking("refl"),
+            Some(location_of(it)),
+        );
+    }
+    checks
 }
 
-impl Borrowed {
-    #[never_panics]
-    pub fn new(library: ItemPath) -> Self {
-        Borrowed {
-            library,
-            extents: BTreeMap::new(),
-        }
-    }
+/// Why an instruction is refused, if it is.
+#[never_panics]
+fn define_cause(checks: &mut Module) {
+    let exists = cite("RattleAssembly", "Forms", "exists").apply(Term::Innermost(0));
+    let of_operation = cond(exists, Term::Number(NEEDS_AVX512), Term::Number(NO_FORM));
+    let cases = Named::new()
+        .with("label", Term::lambda("_", Term::Number(REPEATED_LABEL)))
+        .with("jump", Term::lambda("_", Term::Number(MISSING_LABEL)))
+        .with(
+            "jump_if",
+            Term::lambda("_", Term::lambda("_", Term::Number(MISSING_LABEL))),
+        )
+        .with("ret", Term::Number(NO_FORM))
+        .with("perform", Term::lambda("operation", of_operation));
 
-    #[never_panics]
-    pub fn contains(&self, id: ItemId) -> bool {
-        self.extents.contains_key(&id)
-    }
+    let machine = ItemPath::root("RattleAssembly").child("Machine");
+    let cause = Term::Cases(machine, Box::new(cases.into_fields()));
+    checks.define(
+        "cause",
+        Term::pi("_", instruction(), logic("ℕ")),
+        cause,
+        None,
+    );
+}
 
-    /// Defines the `kind` and the `view` of each struct in the parameters, after those in its fields.
-    #[never_panics]
-    pub fn add(
-        &mut self,
-        function: FunctionRef<'_>,
-        summaries: &Summaries,
-        goals: &mut Module,
-    ) -> Result<(), String> {
-        for parameter in function.signature().parameters() {
-            if let Ok(whole) = AsmType::of_parameter(parameter)
-                && let Some(ty) = whole.as_struct()
-            {
-                self.add_struct(ty, summaries, goals)?;
-            }
-        }
-        Ok(())
-    }
+/// The first refusal from the instruction `it` on, where `later` gives the first after it.
+#[never_panics]
+fn define_step(krate: &str, checks: &mut Module) {
+    let can_encode = cite("RattleAssembly", "Encoding", "can_encode")
+        .apply(variable("has_avx512"))
+        .apply(variable("code"))
+        .apply(variable("it"));
+    let step = cond(
+        can_encode,
+        variable("later").apply(plus(variable("here"), Term::Number(CAUSES))),
+        plus(
+            variable("here"),
+            Term::global(&library(krate), "cause").apply(variable("it")),
+        ),
+    );
 
-    /// This ends, since name resolution has refused a struct that holds itself.
-    #[never_panics]
-    fn add_struct(
-        &mut self,
-        whole: DataRef<'_>,
-        summaries: &Summaries,
-        goals: &mut Module,
-    ) -> Result<(), String> {
-        let mut pending = vec![(whole, false)];
-        while let Some((ty, is_ready)) = pending.pop() {
-            if let Err(reason) = self.visit(ty, is_ready, summaries, &mut pending, goals) {
-                return Err(refusal(whole, ty, reason));
-            }
-        }
-        Ok(())
-    }
-
-    #[never_panics]
-    fn visit<'a>(
-        &mut self,
-        ty: DataRef<'a>,
-        is_ready: bool,
-        summaries: &Summaries,
-        pending: &mut Vec<(DataRef<'a>, bool)>,
-        goals: &mut Module,
-    ) -> Result<(), Reason> {
-        if self.contains(ty.id()) {
-            return Ok(());
-        }
-
-        let fields = fields_of(ty, summaries)?;
-        if is_ready {
-            let extent = self.laid_out(ty, &fields)?;
-            self.define(ty, &fields, goals)?;
-            self.extents.insert(ty.id(), extent);
-            return Ok(());
-        }
-
-        pending.push((ty, true));
-        for field in &fields {
-            if let Some(inner) = field.as_struct() {
-                pending.push((inner, false));
-            }
-        }
-        Ok(())
-    }
-
-    #[never_panics]
-    fn laid_out(&self, ty: DataRef<'_>, fields: &[AsmType<'_>]) -> Result<Extent, Reason> {
-        let (mut size, mut align) = (0u64, ty.get().align() as u64);
-        for field in fields {
-            let own = self.extent_of(field).ok_or(NOT_NUMBERS)?;
-            if !size.is_multiple_of(own.align) {
-                return Err(PADDED);
-            }
-            size = size.saturating_add(own.size);
-            align = align.max(own.align);
-        }
-
-        if size.is_multiple_of(align) {
-            Ok(Extent { size, align })
-        } else {
-            Err(PADDED)
-        }
-    }
-
-    #[never_panics]
-    fn extent_of(&self, ty: &AsmType<'_>) -> Option<Extent> {
-        let Extent { mut size, align } = match ty.element.head() {
-            Head::Named(id) => *self.extents.get(&id)?,
-            Head::Scalar(it) => scalar_extent(it)?,
-            _ => return None,
-        };
-        for length in &ty.lengths {
-            size = size.saturating_mul(*length);
-        }
-        Some(Extent {
-            size,
-            align: align.saturating_mul(ty.lanes),
-        })
-    }
-
-    #[never_panics]
-    fn define(
-        &self,
-        ty: DataRef<'_>,
-        fields: &[AsmType<'_>],
-        goals: &mut Module,
-    ) -> Result<(), Reason> {
-        let mut later = None;
-        for field in fields.iter().rev() {
-            let kind = field.kind(&self.library).ok().ok_or(NOT_NUMBERS)?;
-            let view = field.view(&self.library);
-            later = Some(match later {
-                Some((kinds, views)) => (
-                    of_body("field").apply(kind).apply(kinds),
-                    of_views("of_field").apply(view).apply(views),
-                ),
-                None => (
-                    of_body("last_field").apply(kind),
-                    of_views("of_last_field").apply(view),
-                ),
-            });
-        }
-        let (kind, views) = later.ok_or("it has no fields")?;
-
-        let name = struct_part(ty, "kind");
-        goals.define(&name, of_body("Kind"), kind, None);
-
-        let view = of_views("of_struct")
-            .apply(Term::global(&self.library, &name))
-            .apply(views)
-            .apply(Library::Contracts.cite(ty.item(), "Value"))
-            .apply(from_tuple(ty, fields.len()));
-        let sort = of_views("View").apply(Term::global(&self.library, &name));
-        goals.define(&struct_part(ty, "view"), sort, view, None);
-        Ok(())
-    }
+    let parameters = Named::new()
+        .with("has_avx512", logic("Bool"))
+        .with("code", cite("std", "List", "List").apply(instruction()))
+        .with("it", instruction())
+        .with("later", Term::pi("_", logic("ℕ"), logic("ℕ")))
+        .with("here", logic("ℕ"));
+    let body = parameters.lambdas(step);
+    checks.define("step", parameters.into_pis(logic("ℕ")), body, None);
 }
 
 #[never_panics]
-fn refusal(whole: DataRef<'_>, part: DataRef<'_>, reason: Reason) -> String {
-    let (outer, inner) = (whole.item().name(), part.item().name());
-    if whole.id() == part.id() {
-        format!("an `asm fn` can't borrow `{outer}`, since {reason}")
-    } else {
-        format!("an `asm fn` can't borrow the `{inner}` in `{outer}`, since {reason}")
-    }
+fn first_refusal(krate: &str, function: &AsmFunction) -> Term {
+    let name = function.name.as_str();
+    let step = Term::global(&library(krate), "step")
+        .apply(quote_bool(function.has_avx512))
+        .apply(code_of(krate, name));
+    cite("std", "List", "foldr")
+        .apply(step)
+        .apply(Term::lambda("_", Term::Number(0)))
+        .apply(code_of(krate, name))
+        .apply(Term::Number(CAUSES))
 }
 
+/// Words the errors of `checks`.
 #[never_panics]
-fn fields_of<'a>(ty: DataRef<'a>, summaries: &Summaries) -> Result<Vec<AsmType<'a>>, Reason> {
-    let (definition, generics) = (ty.get(), ty.item().generics());
-    let Some((variant, types)) = ty.variants().pop() else {
-        return Err("it isn't a struct");
-    };
-
-    if definition.is_enum() {
-        return Err("it isn't a struct");
-    }
-    if !generics.parameters().is_empty()
-        || !generics.lifetimes().is_empty()
-        || !generics.levels().is_empty()
+pub(super) fn explain(mut errors: Vec<Error>, functions: &[AsmFunction]) -> Vec<Error> {
+    if errors
+        .iter()
+        .any(|error| !misses_the_code(error, functions))
     {
-        return Err("it is generic");
-    }
-    if variant.has_hidden_fields() {
-        return Err("it has a field that is private to another crate");
-    }
-    if matches!(definition.proof_view(), ProofView::Custom) {
-        return Err("it has an `impl Owns`");
-    }
-    if summaries.of_type(ty.id()).is_some() {
-        return Err("it has a ghost field");
-    }
-    if types.len() > 1 && !definition.has_repr() && !definition.is_transparent() {
-        return Err("its fields may lie in any order; add `#[repr(C)]`");
+        errors.retain(|error| !misses_the_code(error, functions));
     }
 
-    let mut fields = Vec::new();
-    for field in &types {
-        fields.push(AsmType::new(*field).ok().ok_or(NOT_NUMBERS)?);
+    let mut explained = Vec::new();
+    for error in errors {
+        if let Error::Antt(antt::Error::Rejected { location, message }) = &error
+            && let Some(function) = functions.iter().find(|it| location_of(it) == *location)
+        {
+            let text = match refusal_in(message) {
+                Some(refusal) => describe(refusal),
+                None => format!("{DOES_NOT_COMPUTE}\n{message}"),
+            };
+            explained.push(Error::NoRule(function.location, text));
+        } else {
+            explained.push(error);
+        }
     }
-    Ok(fields)
+    explained
 }
 
-/// `λ fields. make fields.0 fields.1.0 fields.1.1`
+/// It only follows from an error below the code's module.
 #[never_panics]
-fn from_tuple(ty: DataRef<'_>, count: usize) -> Term {
-    let mut made = Library::Contracts.cite(ty.item(), &format!("make-{}", ty.item().name()));
-    for index in 0..count {
-        let mut field = Term::Innermost(0);
-        for _earlier in 0..index {
-            field = Term::project(field, "1");
-        }
-        if index.saturating_add(1) < count {
-            field = Term::project(field, "0");
-        }
-        made = made.apply(field);
-    }
-    Term::lambda("fields", made)
-}
-
-#[never_panics]
-fn scalar_extent(scalar: Scalar) -> Option<Extent> {
-    let size = match scalar {
-        Scalar::Bool | Scalar::Int(IntTy::U8 | IntTy::I8) => 1,
-        Scalar::Int(IntTy::U16 | IntTy::I16) => 2,
-        Scalar::Int(IntTy::U32 | IntTy::I32) | Scalar::Float(FloatTy::Binary32) => 4,
-        Scalar::Int(IntTy::U64 | IntTy::I64 | IntTy::Usize | IntTy::Isize)
-        | Scalar::Float(FloatTy::Binary64) => 8,
-        _ => return None,
+fn misses_the_code(error: &Error, functions: &[AsmFunction]) -> bool {
+    let Error::Antt(antt::Error::Undefined { location, .. }) = error else {
+        return false;
     };
-    Some(Extent { size, align: size })
+    functions.iter().any(|it| location_of(it) == *location)
+}
+
+/// A check that fails gives no values, but its message shows what the equation computes to.
+#[never_panics]
+fn refusal_in(message: &str) -> Option<u64> {
+    let (equation, _) = message.split_once(" 0` (expected)")?;
+    let (_, number) = equation.rsplit_once("ℕ ")?;
+    number.parse::<u64>().ok()
 }
 
 #[never_panics]
-fn of_body(name: &str) -> Term {
-    cite("RattleAssembly", "Body", name)
+fn describe(refusal: u64) -> String {
+    let cause = match refusal % CAUSES {
+        NEEDS_AVX512 => "needs AVX-512, which the processor after `for` lacks",
+        MISSING_LABEL => "jumps to a label that isn't placed",
+        REPEATED_LABEL => "is a label that is placed again later",
+        _ => "has no form with these operands",
+    };
+    let position = refusal / CAUSES;
+    format!(
+        "this function's machine code doesn't assemble: instruction {position} {cause}\ninstructions count from 1, and labels count too"
+    )
 }
 
 #[never_panics]
-fn of_views(name: &str) -> Term {
-    cite("RattleSwapping", "Views", name)
+fn location_of(function: &AsmFunction) -> Location {
+    location_within(function, 3)
+}
+
+#[never_panics]
+fn instruction() -> Term {
+    cite("RattleAssembly", "Machine", "Instruction")
+}
+
+#[never_panics]
+fn variable(name: &str) -> Term {
+    Term::Variable(Name::new(name))
+}
+
+#[never_panics]
+fn cond(test: Term, if_true: Term, if_false: Term) -> Term {
+    apply_all(cite("std", "Bool", "cond"), vec![test, if_true, if_false])
+}
+
+#[never_panics]
+fn plus(a: Term, b: Term) -> Term {
+    let numbers = ItemPath::root("Prim").child("Native").child("Nat");
+    Term::global(&numbers, "◌+◌").apply(a).apply(b)
 }

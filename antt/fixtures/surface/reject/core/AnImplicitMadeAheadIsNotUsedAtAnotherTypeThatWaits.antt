@@ -1,38 +1,31 @@
--- expect: reject [TypeMismatch] f
--- message: `R 0 (dbl 1) ?0` ≟ `R 0 0 (λ y. y)`: does not hold
+-- expect: reject [CannotInfer] used
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The written `{n = dbl k}` against `zero` must wait for the blank `k`, so `{x}`, at `F (dbl ?k)`, is not solved by `λ y. y : F zero`. `e` decides `k` as `suc zero`, and the comparison fails.
--- Solved at once, `λ y. y` would go into the next argument's type, and `use 2 (λ y. y)` would eliminate a λ.
--- The same text with `k` decided as `zero`: accept/core/AnImplicitMadeAheadIsNotUsedAtAnotherTypeThatWaitsTwin.antt.
+-- also: [ImplicitNotDetermined] a_dimension
+-- also: [ImplicitNotDetermined] Tree
+-- code: implicit-argument-that-is-never-inferred a_dimension
+-- code: implicit-argument-that-is-never-inferred Tree
+-- A use need not write an instance argument, so its type determines no implicit argument. And what is never inferred can be no instance argument either
+-- (docs/elaborator/s4-bidirectional-rules.md §4.11).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+record Pointed (A : Type 0) : Type 0 where
+  point : A
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+only_there : {A : Type 0} ⦃o : Pointed A⦄ → ℕ
+only_there = zero
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+instance pointed : Pointed ℕ
+pointed = record { point = zero }
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+used : ℕ
+used = only_there
 
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
+a_dimension : ⦃i : 𝕀⦄ → ℕ
+a_dimension = zero
 
-data R : (m n : ℕ) → F n → Type 0 where
-  r : (m n : ℕ) (x : F n) → R m n x
-
-abbrev g : {m : ℕ} → F m → {n : ℕ} → {x : F n} → Vec ℕ («use» n x) → R m n x
-g a v = r _ _ _
-
-abbrev f : ℕ
-f = let k : ℕ = _ in let w : R zero zero (λ y. y) = g (λ y. y) {n = dbl k} nil in let e : Eq ℕ k (suc zero) = rfl in zero
+data Tree : Type 0 where
+  leaf : Tree
+  node : ⦃t : Tree⦄ → Tree

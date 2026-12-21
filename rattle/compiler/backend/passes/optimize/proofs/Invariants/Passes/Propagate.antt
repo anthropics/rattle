@@ -2,50 +2,27 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Propagate {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Lanes
-pub mod Lending
-pub mod Unnamed
-pub mod Turns
-pub mod Rvalues
-pub mod Rebuilding
-pub mod Places
-pub mod Facts
-pub mod Elements
-pub mod Bodies
+mod Bodies {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Propagating.Facts use facts_of, forget_all
-from Rattle.mir_optimizer.specs.Propagating.Propagation use arms_left, taken_by, taken_from
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use FactsIn, IfFactsIn
-from Rattle.mir_optimizer.specs.Traversal.Scoping use Lists, below
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsEvent use Event
-from RattleLanguage.Options use find
-from native.Bool use eqb
-from std.List use List, ◌++◌
-from std.Path use ◌≡◌
+from Rattle.mir_optimizer.specs.Steps.Propagating use Finishes, Ready, at
+from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies
+from RattleLanguage.Proofs.Options use All
+from RattleMirOptimizer.Propagate use IsOrFaults
 
-abbrev pub passes-propagate-forget : goal.passes-propagate-forget-given {0}
-passes-propagate-forget = record {
-  locals = λ now. record {
-    learns :
-        (later : List Event) × (now.facts.old.events ≡ later ++ now.args.facts.old.events)
-        × (forget_all now.locals (facts_of now.facts.old.events)
-            ≡ forget_all now.args.locals (facts_of now.args.facts.old.events));
-    count : now.facts.old.count ≡ now.args.facts.old.count;
-    left : Lists (below now.args.facts.old.count) now.locals;
-    typed : IfFactsIn now.args.facts.old λ count. FactsIn count now.facts.old;
-  };
+abbrev pub passes-propagate-bodies-impl-Propagator-statements :
+    goal.passes-propagate-bodies-impl-Propagator-statements-given {0}
+passes-propagate-bodies-impl-Propagator-statements = record {
+  statements = λ now.
+      Ready now.self.old now.terms.old (body_of now.body)
+      × Finishes (at now.args.self.old now.args.terms.old now.args.out.old) (body_of now.args.body)
+          (at now.self.old now.terms.old now.out.old) (body_of now.body);
 }
 
-abbrev pub passes-propagate-has_key : goal.passes-propagate-has_key-given {0}
-passes-propagate-has_key = record {
-  keys = λ now. find (eqb now.bits) now.keys ≡ find (eqb now.bits) now.args.keys;
-}
-
-abbrev pub passes-propagate-taken : goal.passes-propagate-taken-given {0}
-passes-propagate-taken = record {
+abbrev pub passes-propagate-bodies-end_like : goal.passes-propagate-bodies-end_like-given {0}
+passes-propagate-bodies-end_like = record {
   arms = λ now.
-      taken_from now.arm (arms_left now.branch) now.bits
-      ≡ taken_by (arms_left now.args.branch) now.bits;
+      All (IsOrFaults (body_of now.first.now)) (arm_bodies now.others)
+      → All (IsOrFaults (body_of now.first.now)) (arm_bodies now.args.others);
 }

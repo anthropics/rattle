@@ -1,6 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+unsafe extern "Rattle" {
+    pub safe fn quiet() -> u8
+        always io { ⊥ }
+        ensures io { result ≡ 8 };
 
-rattle_library(name = "declares")
+    pub safe fn halve(value: u8) -> u8
+        spec {
+            λ run. total (λ _ _. no_effects) (λ _ _. ⊤) run (λ _ value result. result ≡ value / 2)
+        };
+}

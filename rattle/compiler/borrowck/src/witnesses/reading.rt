@@ -1,163 +1,163 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the items say of bounds and witnesses.
+//! A witness that an item stores may repeat its parts very often, as one of the body's own may. While it is
+//! read, a part that is asked of the same origins again is not read again.
 
-ghost {
-  from Rattle.borrowck.specs.Internal.Known.Reading use
-    ArePartsOf, IsAskedAt, IsHomeOf, IsWitnessIn, asked_of_impl
-};
-ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Fits, IsWritten };
-ghost { from Rattle.borrowck.specs.Internal.Known.Witnesses use IsTraitOf };
-ghost { from Rattle.known.specs.Scopes use CanRead, IsDeclaredIn, reach, seen };
-ghost { from Rattle.known.specs.Witnesses use IsBound };
-ghost { from Rattle.known.specs.World use Describes, IsImpl, IsTrait, IsUsable };
-ghost {
-  from Rattle.types.specs.Checks.Kinds use
-    IsPlain, asked_at, impl_shows, part_shows, shows, trait_in
-};
-ghost { from Rattle.types.specs.Table use Has };
-ghost { from Rattle.types.types use table-Ty as Ty };
-ghost { from RattleLemmas.Options use IfSome, IsSome };
-ghost { from RattleLemmas.Tests use IsFalse };
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasEvidence };
+ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Shows };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::context::{Home, Scope, homes};
-use crate::regions::Instance;
-use crate::witnesses::Written;
-use base::ItemId;
-use types::{Head, Impl, Item, ItemKind, Parameter, Part, Ty};
+use crate::ids::{EvidenceId, OriginId, key};
+use crate::regions::terms::Term;
+use crate::regions::{Instance, Regions, Relations};
+use base::{Id, ItemId};
+use limits::MAX_UNSHARED_ORIGINS;
+use std::collections::HashMap;
 
-/// The bound of a parameter that is a witness.
-#[inline]
-pub fn asked_bound(scope: &Scope<'_>, item: &Item, parameter: u32) -> Option<Ty>
-    requires { IsUsable (reach scope.now) item.now }
-    ensures bound { IfSome result (IsAskedAt (seen scope.now) item.now parameter) }
-    ensures none { result ≡ None → asked_at item.now parameter ≡ None }
-{
-    match item.generics().parameters().get(parameter as usize)? {
-        Parameter::Witness(bound) => Some(*bound),
-        _ => None,
-    }
+/// When a witness began to be read.
+#[derive(Clone, Copy)]
+pub struct Start {
+    pub origin: OriginId,
+    skipped: u32,
 }
 
-/// The bound of a trait's part that is a witness.
-pub fn bound_of_part<'a>(scope: &Scope<'a>, trait_id: ItemId, index: u32) -> (Home<'a>, Ty)
-    requires known { IsTrait (reach scope.now) trait_id }
-    requires part { IsSome (part_shows (seen scope.now) trait_id index) }
-    ensures reads { CanRead scope.now result.0 result.1 × IsDeclaredIn result.0 }
-    ensures home { IsHomeOf (seen scope.now) trait_id result.0 }
-    ensures bound { IsBound (seen scope.now) result.0.table.now result.0.generics.now 0 result.1 }
-    ensures shows {
-        trait_in result.0.table.now result.1 ≡ part_shows (seen scope.now) trait_id index
-    }
-{
-    let (item, it) = scope.items.trait_item(trait_id);
-    let Part::Witness(bound) = it.parts()[index as usize] else {
-        unreachable!()
-    };
-    (scope.home_of(item), bound)
-}
-
-/// The bound that an impl of a trait implements.
-pub fn header_of<'a>(scope: &Scope<'a>, id: ItemId) -> (Home<'a>, Ty)
-    requires known { IsImpl (reach scope.now) id }
-    requires of_trait { IsSome (impl_shows (seen scope.now) id) }
-    ensures reads { CanRead scope.now result.0 result.1 × IsDeclaredIn result.0 }
-    ensures home { IsHomeOf (seen scope.now) id result.0 }
-    ensures bound { IsBound (seen scope.now) result.0.table.now result.0.generics.now 0 result.1 }
-    ensures shows { trait_in result.0.table.now result.1 ≡ impl_shows (seen scope.now) id }
-{
-    header_in(scope, id, scope.items.item(id))
-}
-
-/// The same, of an impl that has been looked up.
-#[inline]
-pub fn header_in<'a>(scope: &Scope<'a>, id: ItemId, item: &'a Item) -> (Home<'a>, Ty)
-    requires known { IsImpl (reach scope.now) id }
-    requires of_trait { IsSome (impl_shows (seen scope.now) id) }
-    requires found { Describes (reach scope.now) id item.now }
-    ensures reads { CanRead scope.now result.0 result.1 × IsDeclaredIn result.0 }
-    ensures home { IsHomeOf (seen scope.now) id result.0 }
-    ensures bound { IsBound (seen scope.now) result.0.table.now result.0.generics.now 0 result.1 }
-    ensures shows { trait_in result.0.table.now result.1 ≡ impl_shows (seen scope.now) id }
-{
-    let ItemKind::Impl(it) = item.kind() else {
-        unreachable!()
-    };
-    (scope.home_of(item), it.implements().unwrap())
-}
-
-/// What an impl gives for a part of its trait that is a witness.
-pub fn witness_of_impl<'a>(scope: &Scope<'a>, id: ItemId, index: u32) -> (Home<'a>, Ty)
-    requires known { IsImpl (reach scope.now) id }
-    requires part { IsSome (asked_of_impl (seen scope.now) id index) }
-    ensures reads { CanRead scope.now result.0 result.1 × IsDeclaredIn result.0 }
-    ensures home { IsHomeOf (seen scope.now) id result.0 }
-    ensures shows {
-        shows (seen scope.now) result.0.table.now result.0.generics.now result.1
-        ≡ asked_of_impl (seen scope.now) id index
-    }
-{
-    let (item, it) = scope.items.impl_item(id);
-    (scope.home_of(item), find_witness(it, index))
-}
-
-fn find_witness(it: &Impl, index: u32) -> Ty
-    requires { (found : Ty) × IsWitnessIn it.now index found }
-    ensures { IsWitnessIn it.now index result }
-{
-    for &(part, witness) in it.witnesses() {
-        if part == index {
-            return witness;
+impl Start {
+    #[inline]
+    pub fn now(relations: &Relations) -> Self {
+        Start {
+            origin: relations.tables.next_origin(),
+            skipped: relations.stored.skipped,
         }
     }
-    unreachable!()
+
+    /// How many origins it would have added since, had each part been read again.
+    #[inline]
+    pub fn origins_since(self, relations: &Relations) -> u32 {
+        let next = relations.tables.next_origin().index();
+        let skipped = relations.stored.skipped.wrapping_sub(self.skipped);
+        next.saturating_sub(self.origin.index())
+            .saturating_add(skipped)
+    }
 }
 
-/// The arguments that a witness is written with.
+/// Evidence for a part, and the regions of the `Self` that it was read for.
+#[derive(Clone, Copy)]
+pub struct Found {
+    pub evidence: EvidenceId,
+    pub subject: Regions,
+}
+
+/// A part of a witness, in one reading of it.
+#[derive(Clone, Copy)]
+pub struct Part {
+    key: u64,
+    start: Start,
+}
+
+#[derive(Drop)]
+pub struct Stored {
+    readings: u32,
+    /// The row that each part has among the tables, and at least as many origins as reading it took.
+    found: HashMap<u64, (Id<key::Row>, u32)>,
+    in_order: Vec<Part>,
+    /// The origins that weren't added. Only differences count, and only up to the limit for sharing.
+    skipped: u32,
+}
+
+impl Stored {
+    pub fn new() -> Self {
+        Stored {
+            readings: 0,
+            found: HashMap::new(),
+            in_order: Vec::new(),
+            skipped: 0,
+        }
+    }
+
+    #[inline]
+    pub fn clear(&mut self) {
+        self.readings = 0;
+        self.forget(0);
+    }
+
+    /// After the last number, nothing more is shared.
+    #[inline]
+    pub fn new_reading(&mut self) -> u32 {
+        let Some(next) = self.readings.checked_add(1) else {
+            return 0;
+        };
+        self.readings = next;
+        next
+    }
+
+    pub fn skip(&mut self, origins: u32) {
+        self.skipped = self
+            .skipped
+            .wrapping_add(origins.min(MAX_UNSHARED_ORIGINS + 1));
+    }
+
+    /// Those that were read since this origin was added.
+    #[inline]
+    pub fn forget(&mut self, since: u32) {
+        while let Some(&part) = self.in_order.last()
+            && part.start.origin.index() >= since
+        {
+            self.in_order.pop();
+            self.found.remove(&part.key);
+        }
+    }
+}
+
+/// Under an open `for<..>`, a witness shows something else at each use.
 #[inline]
-pub fn written_in<'a>(
-    scope: &Scope<'_>,
-    home: Home<'a>,
-    witness: Ty,
-    within: Instance,
-) -> Written<'a>
-    requires reads { CanRead scope.now home witness }
-    requires fits { Fits within home witness }
-    ensures reads { IsWritten scope.now result }
-    ensures parts { ArePartsOf home witness within result }
-{
-    Written {
-        home,
-        within,
-        lifetimes: homes::lifetimes(home, witness, &within),
-        terms: homes::parts(home, witness, &within),
-    }
+pub fn is_stored(instance: &Instance) -> bool {
+    instance.reading > 0 && instance.binder.is_empty()
 }
 
-pub fn trait_of<'a>(scope: &Scope<'a>, home: Home<'_>, bound: Ty) -> &'a Item
-    requires reads { CanRead scope.now home bound }
-    requires bound {
-        (missing : ℕ) × IsBound (seen scope.now) home.table.now home.generics.now missing bound
+#[inline]
+pub fn part_at(relations: &Relations, term: &Term<'_>) -> Option<Part> {
+    if !is_stored(&term.instance) {
+        return None;
     }
-    ensures found { IsTraitOf (seen scope.now) home.table.now bound result.now }
-    ensures known { IsTrait (reach scope.now) result.now.path.id }
-    ensures describes { Describes (reach scope.now) result.now.path.id result.now }
-    ensures count { 1 < length result.now.generics.parameters }
-{
-    let Head::Bound { trait_id, .. } = scope.head(home, bound) else {
-        unreachable!()
-    };
-    scope.items.item(trait_id)
+    Some(Part {
+        key: term.instance.reading as u64 * 0x1_0000_0000 + term.ty.index() as u64,
+        start: Start::now(relations),
+    })
 }
 
-pub fn is_on_family(scope: &Scope<'_>, bound: Ty) -> bool
-    requires has { Has scope.now.table.now bound }
-    requires bound { IsBound (seen scope.now) scope.now.table.now scope.now.generics.now 0 bound }
+/// What was last read for the part, if that was for the same `Self`, and how many origins it took.
+pub fn last_read(
+    relations: &Relations,
+    part: Part,
+    trait_id: ItemId,
+    subject: Regions,
+) -> Option<(EvidenceId, u32)>
+    requires { subject.end ≤ relations.now.tables.regions }
     ensures {
-        IsFalse result → IfSome (trait_in scope.now.table.now bound) (IsPlain (seen scope.now))
+        IfSome result λ it.
+          HasEvidence relations.now.tables it.0 × Shows relations.now.tables it.0 (Some trait_id)
     }
 {
-    let item = trait_of(scope, scope.home(), bound);
-    item.generics().inherited() > 0
+    let &(row, origins) = relations.stored.found.get(&part.key)?;
+    let found = relations.tables.stored(row)?;
+    if relations.tables.evidence(found.evidence).trait_id == trait_id
+        && relations.are_same(found.subject, subject)
+    {
+        return Some((found.evidence, origins));
+    }
+    None
+}
+
+pub fn note_read(relations: &mut Relations, part: Part, evidence: EvidenceId, subject: Regions)
+    requires {
+        HasEvidence relations.old.tables evidence × (subject.end ≤ relations.old.tables.regions)
+    }
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    let added = part.start.origins_since(relations);
+    let origins = relations.kept.with_saved(added);
+    let row = relations.tables.push_stored(Found { evidence, subject });
+    relations.stored.found.insert(part.key, (row, origins));
+    relations.stored.in_order.push(part);
 }

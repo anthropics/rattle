@@ -1,57 +1,73 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call varies a field in each of its first two arguments, and each argument's comparison with its pattern must wait for a blank of its own, `m` and `n`. Each comparison has a
--- run of its own, for which the member read off that argument waits. The call's own term waits for both, one stand-in inside the other. The call's type
--- mentions both members, as in accept/clauses/ACallsTypeThatMentionsAMemberReadOffDoesNotWaitForItself.antt.
--- The same text with `n` decided so that the second argument's comparison fails: reject/clauses/MembersReadOffTwoArgumentsWaitEachForItsOwnTwin.antt.
+-- Whether a type mentions a variable is decided up to conversion (matches §6.5, §7.2), and at a
+-- type with η two different variables can be convertible: any two elements of a record without fields are equal. In each
+-- function below the match on the equation solves `n` (in `r`, the unifier's second equation stands at a function type), and
+-- the type of a later argument NAMES it, in a position whose type is such a record, a function or a path into one, or
+-- becomes one only when a parameter is put in or a definition unfolded. None of those types mentions it, so that argument
+-- stays where it is. The short answer "it comes to a neutral on the variable" (`Walker::stuck_on`) must not be given here:
+-- crates/antt-elab/src/tests/lower.rs `a_type_stuck_on_a_variable_changes_with_it_by_conversion_too` runs conversion behind it
+-- over this folder.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data Eq' (A : Type 0) (x : A) : (x' : A) → Type 0 where
+  rfl' : Eq' A x x
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+abbrev K2 : Type 0 → ℕ → Type 0
+K2 A n = A
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+record ⊤ : Type 0 where
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+data D (u : ⊤) : Type 0 where
+  dn : D u
+  dc : D u → D u
 
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
+-- the variable itself, at the record
+abbrev atUnit : (n : ⊤) → Eq' ⊤ (record {}) n → ℕ → D n → ℕ → ℕ
+atUnit n rfl' zero t a = a
+atUnit n rfl' (suc m) t a = atUnit n rfl' m t a
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
+-- a neutral on it with a frame, at the record
+abbrev applied : (n : ℕ → ⊤) → Eq' (ℕ → ⊤) (λ _. record {}) n → ℕ → D (n zero) → ℕ → ℕ
+applied n rfl' zero t a = a
+applied n rfl' (suc m) t a = applied n rfl' m t a
 
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
+data DA (A : Type 0) (a : A) : Type 0 where
+  da : DA A a
 
-data P : Type 0 where
-  mk : (a : ℕ) → F a → P
+-- the declared type of the position is a parameter: the record once that is put in
+abbrev atParameter : (n : ⊤) → Eq' ⊤ (record {}) n → ℕ → DA ⊤ n → ℕ → ℕ
+atParameter n rfl' zero t a = a
+atParameter n rfl' (suc m) t a = atParameter n rfl' m t a
 
-abbrev useP : P → ℕ
-useP (mk a y) = «use» a y
+-- … and only after a definition is unfolded
+abbrev atAlias : (n : ⊤) → Eq' ⊤ (record {}) n → ℕ → DA (K2 ⊤ zero) n → ℕ → ℕ
+atAlias n rfl' zero t a = a
+atAlias n rfl' (suc m) t a = atAlias n rfl' m t a
 
-abbrev add : ℕ → ℕ → ℕ
-add zero b = b
-add (suc a) b = suc (add a b)
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev vapp : {n k : ℕ} → Vec ℕ n → Vec ℕ k → Vec ℕ (add n k)
-vapp nil w = w
-vapp (cons x xs) w = cons x (vapp xs w)
+data DP (p : Path ⊤ (record {}) (record {})) : Type 0 where
+  dp : DP p
 
-abbrev gv2 : (p : P) → (q : P) → ℕ → Vec ℕ (useP p) → Vec ℕ (useP q) → Vec ℕ (add (useP p) (useP q))
-gv2 (mk zero g) q k v w = vapp v w
-gv2 (mk (suc a) y) (mk zero h) k v w = vapp v w
-gv2 (mk (suc a) y) (mk (suc b) z) zero v w = vapp v w
-gv2 (mk (suc a) y) (mk (suc b) z) (suc k) v w = let m : ℕ = _ in let n : ℕ = _ in let r : Vec ℕ (add (useP (mk (suc a) y)) (useP (mk (suc b) z))) = gv2 (mk (sel m a) (pty m a y)) (mk (sel n b) (pty n b z)) k v w in let e1 : Eq ℕ m zero = rfl in let e2 : Eq ℕ n zero = rfl in r
+-- at an extension type into the record
+abbrev atPath : (n : Path ⊤ (record {}) (record {})) → Eq' (Path ⊤ (record {}) (record {})) (λ _. record {}) n → ℕ → DP n → ℕ → ℕ
+atPath n rfl' zero t a = a
+atPath n rfl' (suc m) t a = atPath n rfl' m t a
+
+data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
+
+data G : (n : ℕ) → (Fin n → ⊤) → Type 0 where
+  g0 : G zero (λ _. record {})
+  gs : (n : ℕ) → (f : Fin (suc n) → ⊤) → G (suc n) f
+
+-- the second index equation is the compiler's own transport over the first, at a function type into the record
+abbrev r : (f : Fin (suc zero) → ⊤) → G (suc zero) f → ℕ → ℕ
+r f (gs m h) zero = m
+r f (gs m h) (suc k) = r f (gs m h) k

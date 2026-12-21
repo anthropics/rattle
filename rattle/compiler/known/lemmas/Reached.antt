@@ -1,134 +1,74 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What has been reached stays so while more items are tested.
+-- What the answers say of the rows, and what later steps keep.
 
-from Prim.Native.Nat use ℕ
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.types use statement-Callee as Callee
-from Rattle.known.specs.Calls use IsReached, SeesCallee, SeesMethod
-from Rattle.known.specs.Entries use IsFrom
-from Rattle.known.specs.Lemmas.Kinded use is_of_sort
-from Rattle.known.specs.Lemmas.Typed use found_is_item
-from Rattle.known.specs.World use IsImpl, IsItem, IsSound, is_reached, reach_of
-from Rattle.known.types use items-Known as Known
-from Rattle.types.specs.Checks.Locals use IsSeenWorld
-from Rattle.types.specs.Checks.Members use HasMembersSeen, IsMemberSeen
-from Rattle.types.specs.Checks.Tested use AreTested, NamesSeen, StayMarked, is_marked, is_seen
-from Rattle.types.specs.Closure.Closed use IsClosed
-from Rattle.types.specs.Closure.Mentions use members_of, sort_of
-from Rattle.types.specs.Internal.Marks use marks_of
-from Rattle.types.specs.Layout.Lookup use Items, item_at
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.known.specs.Lemmas.Counts use
+    count_gives, count_reaches, count_within, counts, is_found, passes, role_is
+from Rattle.known.specs.Roles use IsFor, Role, Rows, answer, filled, witness
+from Rattle.types.specs.Checks.Kinds use World
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Checks.Growing.Views use
-    IsSeenWorld-from_locals, NamesSeen-weaker, stay_seen
-from Rattle.types.specs.Lemmas.Checks.Marking use IsMemberSeen-more
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Types.WellFormed.WellFormedTested use Tested
-from Rattle.types.specs.Views use world_of
-from Rattle.types.types use closed-Sort as Sort
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Options use IsSome
-from RattleLemmas.Proofs.Options use IfSome_weaken
-from RattleLemmas.Proofs.Quantifiers use All-nil
-from RattleLemmas.Quantifiers use All
-from RattleLemmas.Tests use IsTrue
-from std.Bool use Bool
-from std.List use List, []
-from std.Option use some as Some
-from std.Path use ◌∙◌, ◌≡◌
+from Rattle.types.specs.Lemmas.Options use IsSomeAnd-more
+from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
+from RattleLemmas.Options use IsSome, IsSomeAnd
+from RattleLemmas.Proofs.Tests use eqb_of_eq
+from RattleLists.Cases use same_or_not
+from RattleLists.Elements use is_below
+from native.List use get_elem?, length
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use Option, none as None, some as Some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (items : Items) (marks : List Bool) where
-  pub is_sound : (local : List Header)
-      → IsClosed items
-      → IsSeenWorld items marks local
-      → IsSound items marks local
-  unfolding IsSound
-  is_sound _ closed world = (closed, world)
+pub role_at :
+    (rows : Rows) (id : ℕ) (role : Role) → IsFor rows id role → get_elem? rows.roles id ≡ Some role
+unfolding answer
+role_at _ _ role has = role_is role _ (passes _ 0 1 has).0
 
-  pub crate_is_sound : IsClosed items → AreTested items marks → IsSound items marks []
-  crate_is_sound closed tested = is_sound [] closed (
-      IsSeenWorld-from_locals items marks []
-        (record { first = All-nil _; each = All-nil _; reached = All-nil _ }) tested)
+pub is_for_at :
+    (rows : Rows) (id : ℕ) (role : Role) → get_elem? rows.roles id ≡ Some role → IsFor rows id role
+unfolding answer
+is_for_at _ _ role found = counts _ 1 (is_found role _ found)
 
-  pub seen_is_reached : (local : List Header) (id : ℕ)
-      → IsTrue (is_seen items marks local id)
-      → IsTrue (is_reached items marks local id)
-  unfolding is_reached
-  seen_is_reached _ _ seen = seen
+-- ## Arguments for generics
 
-  marked_is_reached :
-      (id : ℕ) → IsTrue (is_marked items marks id) → IsTrue (is_reached items marks [] id)
-  unfolding is_reached
-  marked_is_reached id marked = grind_qf
+pub filled_within :
+    (rows : Rows) (start : ℕ) (wanted : List (Option ℕ)) → filled rows start wanted ≤ length wanted
+unfolding answer
+filled_within rows start wanted = within (filled rows start wanted) omega
+  where
+    within : (count : ℕ) → count ≤ filled rows start wanted → count ≤ length wanted
+    within zero _ = omega
+    within (suc count) below = count_within rows.roles wanted start count below
 
-  pub members_are_reached : (impl : Header)
-      → HasMembersSeen (is_marked items marks) (world_of items []) impl
-      → HasMembersSeen (is_reached items marks []) (world_of items []) impl
-  members_are_reached impl seen =
-      let IsReached = IsMemberSeen (is_reached items marks []) (world_of items []) in
-      IfSome_weaken _ {Q = λ trait. All (IsReached trait) (members_of impl.kind)} seen
-        λ trait each at default within.
-          IsMemberSeen-more _ _ marked_is_reached _ trait _ (each at default within)
+pub filled_gives : (rows : Rows) (start : ℕ) (wanted : List (Option ℕ)) (index trait : ℕ)
+    → index < filled rows start wanted
+    → get_elem? wanted index ≡ Some (Some trait)
+    → IsFor rows (start + index) (witness (Some trait))
+filled_gives rows start wanted index trait below asks =
+    is_for_at rows _ _
+      (count_gives rows.roles wanted start index trait (unfold answer in below) asks)
 
-  pub marked_is_impl : (id : ℕ) (item : Header)
-      → world_of items [] id ≡ Some item
-      → sort_of item.kind ≡ Sort.Impl
-      → IsTrue (is_marked items marks id)
-      → IsImpl (reach_of items marks []) id
-  marked_is_impl id item found sort marked =
-      is_of_sort _ id Sort.Impl (λ _. ⊤) (rw found (sort, tt)) (marked_is_reached id marked)
+-- A type asks for nothing.
+pub fills_each : (rows : Rows) (start : ℕ) (wanted : List (Option ℕ)) (count : ℕ)
+    → count ≤ length wanted
+    → ((index trait : ℕ)
+        → index < count
+        → get_elem? wanted index ≡ Some (Some trait)
+        → IsFor rows (start + index) (witness (Some trait)))
+    → count ≤ filled rows start wanted
+fills_each rows start wanted count within each =
+    unfold answer in
+    count_reaches rows.roles wanted start count within λ index trait below asks.
+      role_at rows (start + index) (witness (Some trait)) (each index trait below asks)
 
-mod _ (items : Items) (local : List Header) (old new : List Bool)
-    (stay : StayMarked items old new) where
-  pub stay_reached :
-      (id : ℕ) → IsTrue (is_reached items old local id) → IsTrue (is_reached items new local id)
-  unfolding is_reached
-  stay_reached = stay_seen items local old new stay
-
-  pub names_stay : (table : Table)
-      → NamesSeen (is_seen items old local) table
-      → NamesSeen (is_reached items new local) table
-  names_stay =
-      NamesSeen-weaker _ _ λ id seen. stay_reached id (seen_is_reached items old local id seen)
-
-  SeesMethod-kept : (trait index : ℕ)
-      → SeesMethod (reach_of items old local) trait index
-      → SeesMethod (reach_of items new local) trait index
-  SeesMethod-kept trait _ sees = (stay_reached trait sees.0, IfSome_weaken _ sees.1 stay_reached)
-
-  pub SeesCallee-kept : (callee : Callee)
-      → SeesCallee (reach_of items old local) callee
-      → SeesCallee (reach_of items new local) callee
-  SeesCallee-kept (Callee.Function id _) = stay_reached id
-  SeesCallee-kept (Callee.Method _ trait index _) = SeesMethod-kept trait index
-  SeesCallee-kept (Callee.DynMethod _ trait index _) = SeesMethod-kept trait index
-  SeesCallee-kept (Callee.Indirect _) = λ sees. sees
-
-  pub IsReached-kept : (body : Function)
-      → IsReached (reach_of items old local) body
-      → IsReached (reach_of items new local) body
-  IsReached-kept body is = record {
-    table = NamesSeen-weaker _ _ stay_reached body.table is.table;
-    scope = is.scope;
-    callees = λ at default within. SeesCallee-kept _ (is.callees at default within);
-  }
-
-pub IsFrom-earlier : (old new : Tested) (local : List Header) (known : Known)
-    → new.items.now ≡ old.items.now
-    → StayMarked old.items.now (marks_of old) (marks_of new)
-    → IsFrom new local known
-    → IsFrom old local known
-IsFrom-earlier old new local known same stay from = record {
-  items = from.items ∙ same;
-  own = from.own;
-  kept = λ id marked. (rw same at from.kept) id (stay id marked);
-}
-
-pub marked_is_item : (items : Items) (marks : List Bool) (id : ℕ)
-    → IsTrue (is_marked items marks id)
-    → IsSome (item_at items id)
-    → IsItem (reach_of items marks []) id
-unfolding is_reached world_of
-marked_is_item items marks id marked there =
-    found_is_item (reach_of items marks []) id (λ _. ⊤) (grind only there) (grind only marked)
+pub fills_like : (rows : Rows) (start : ℕ) (wanted other : List (Option ℕ)) (count : ℕ)
+    → count ≤ length other
+    → ((index : ℕ) → index < count → get_elem? other index ≡ get_elem? wanted index)
+    → count ≤ filled rows start wanted
+    → count ≤ filled rows start other
+fills_like rows start wanted other count within same before =
+    fills_each rows start other count within λ index trait below asks.
+      filled_gives rows start wanted index trait (omega only (below, before))
+        (sym (same index below) ∙ asks)

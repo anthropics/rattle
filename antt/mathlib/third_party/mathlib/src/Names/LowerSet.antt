@@ -1,143 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LowerSet`.
+-- What the library has under `Lp`.
 
-pub from mathlib.Algebra.Order.UpperLower.LowerSet use
-    Iic-one, Iic-zero, add_action, add_comm_monoid, add_comm_semigroup, coe-add, coe-div, coe-mul,
-    coe-sub, comm_monoid, comm_semigroup, has_add, has_div, has_mul, has_one, has_smul, has_sub,
-    has_vadd, has_zero, mul_action, one-mul, zero-add
-pub from mathlib.Order.Birkhoff.LowerSet use SupIrred-Iic, SupIrred-iff_of_Finite
-pub from mathlib.Order.Defs.Unbundled use LowerSet
-pub from mathlib.Order.Defs.Unbundled.LowerSet use coded, lower', mk
-pub from mathlib.Order.UpperLower.Closure.LowerSet use
-    Iic-sup-erase, coe-erase, coe-sdiff, erase-eq, erase-le, erase-lt, erase-sup-Iic, erase_idem,
-    i_sup-Iic, lower_closure, lower_closure-sup-sdiff, sdiff-eq_left, sdiff-le_left, sdiff-lt_left,
-    sdiff-singleton, sdiff-sup-lower_closure, sdiff_idem
-unfoldable pub from mathlib.Order.UpperLower.Closure.LowerSet use erase, sdiff
-pub from mathlib.Order.UpperLower.CompleteLattice.LowerSet use
-    carrier-eq-coe, coe-Nonempty, coe-bot, coe-compl, coe-eq-empty, coe-eq-emptyᵖ, coe-eq-univ,
-    coe-i_inf, coe-i_inf₂, coe-i_sup, coe-i_sup₂, coe-inf, coe-map, coe-map_apply,
-    coe-map_symm_apply, coe-mk, coe-s_inf, coe-s_sup, coe-ssubset-coe, coe-subset-coe, coe-sup,
-    coe-top, compl-bot, compl-compl, compl-i_inf, compl-i_inf₂, compl-i_sup, compl-i_sup₂,
-    compl-inf, compl-le-compl, compl-map, compl-s_inf, compl-s_sup, compl-sup, compl-top,
-    complete_lattice, complete_linear_order, completely_distrib_lattice, disjoint_coe, ext, ext_iff,
-    has_bot, has_max, has_min, has_top, inf_set, inhabited, linear_order, lower, map-map, map_refl,
-    mem-compl_iff, mem-i_inf_iff, mem-i_inf₂_iff, mem-i_sup_iff, mem-i_sup₂_iff, mem-inf_iff,
-    mem-map, mem-mk, mem-s_inf_iff, mem-s_sup_iff, mem-sup_iff, mem-top, mk-le-mk, mk-lt-mk,
-    not_mem-bot, partial_order, set_like, sup_set, symm_map, total_le
-unfoldable pub from mathlib.Order.UpperLower.CompleteLattice.LowerSet use compl, map
-pub from mathlib.Order.UpperLower.Hom.LowerSet use
-    coe-iic_inf_hom, coe-iics_inf_hom, iic_inf_hom_apply, iics_inf_hom_apply
-unfoldable pub from mathlib.Order.UpperLower.Hom.LowerSet use iic_inf_hom, iics_inf_hom
-pub from mathlib.Order.UpperLower.Principal.LowerSet use
-    Iic, Iic-Injective, Iic-StrictMono, Iic-i_inf, Iic-i_inf₂, Iic-inf, Iic-le, Iic-ne-Iic,
-    Iic-ne-bot, Iic-s_inf, Iic-top, Iic_inj, Iic_injᵖ, Iio, Iio-StrictMono, Iio-bot, Iio-eq-bot,
-    Ioi-le-Ici, bot-lt-Iic, coe-Iic, coe-Iio, map-Iic, map-Iio, mem-Iic_iff, mem-Iio_iff
-pub from mathlib.Order.UpperLower.Prod.LowerSet use
-    Disjoint-prod, Ici-prod-Ici, Iic-prod, bot-prod, coe-prod, has_sprod, inf-prod, mem-prod,
-    prod-bot, prod-eq-bot, prod-inf, prod-inf-prod, prod-le-prod_iff, prod-sup, prod_mono,
-    prod_mono_left, prod_mono_right, prod_self_le-prod_self, prod_self_lt-prod_self, sup-prod,
-    top-prod-top
-unfoldable pub from mathlib.Order.UpperLower.Prod.LowerSet use prod
+pub from mathlib.Analysis.Distribution.TemperedDistribution.Lp use
+    ker-to_tempered_distribution_clm-eq-bot, to_tempered_distribution-smul-eq,
+    to_tempered_distribution-to_lp-eq, to_tempered_distribution_apply,
+    to_tempered_distribution_clm_apply
+unfoldable pub from mathlib.Analysis.Distribution.TemperedDistribution.Lp use
+    to_tempered_distribution, to_tempered_distribution_clm
+pub from mathlib.Analysis.Fourier.LpSpace.Lp use
+    continuous_fourier, continuous_fourier_inv, fourier-to_tempered_distribution-eq, fourier_add,
+    fourier_inv-to_tempered_distribution-eq, fourier_inv_add, fourier_inv_smul, fourier_pair,
+    fourier_pair_inv, fourier_smul, fourier_transform, fourier_transform_inv, inner-fourier-eq,
+    norm-fourier-eq
+unfoldable pub from mathlib.Analysis.Fourier.LpSpace.Lp use fourier_transformₗᵢ
+pub from mathlib.Analysis.Normed.Lp.SmoothApprox.Lp use Dense-HasCompactSupport-ContDiff
+pub from mathlib.MeasureTheory.Function.AeEqOfIntegral.Lp use
+    ae-eq-zero_of_forall_set_integral-eq-zero, ae-eq_of_forall_set_integral-eq
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.AeMeasurable.Lp use
+    induction_StronglyMeasurable, induction_StronglyMeasurable_aux
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Unique.Lp use
+    ae-eq-zero_of_forall_set_integral-eq-zero', ae-eq_of_forall_set_integral-eq'
+pub from mathlib.MeasureTheory.Function.ContinuousMapDense.Lp use
+    bounded_continuous_function-Dense, bounded_continuous_function-topological_closure
+pub from mathlib.MeasureTheory.Function.Holder.Lp use
+    add-smul, coe_fn-lp_smul, has_hsmul_subtype_ae_eq_fun_mem_add_subgroup, neg-smul, neg-smul-neg,
+    norm-smul-le, smul-add, smul-neg, smul-zero, smul_assoc, smul_comm, smul_def, zero-smul
+pub from mathlib.MeasureTheory.Function.LpOrder.Lp use
+    add_left_mono, coe_fn-abs, coe_fn-inf, coe_fn-le, coe_fn-sup, coe_fn_nonneg, has_solid_norm,
+    is_ordered_add_monoid, lattice, order_closed_topology
+unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.Basic use Lp
+pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use
+    Continuous-neg_part, Continuous-pos_part, Isometry-comp_measure_preserving,
+    LipschitzWith-pos_part, add_comm_group, aestrongly_measurable, antitone, coe-lp_submodule,
+    coe-mk, coe-nnnorm, coe-pos_part, coe_fn-add, coe_fn-comp_measure_preserving, coe_fn-finset_sum,
+    coe_fn-fun-finset_sum, coe_fn-linear_combination, coe_fn-lp_to_lp_of_measure_le_smul, coe_fn-mk,
+    coe_fn-neg, coe_fn-neg_part, coe_fn-neg_part-eq-max, coe_fn-pos_part, coe_fn-smul, coe_fn-star,
+    coe_fn-sub, coe_fn-zero, comp_measure_preserving-comp, comp_measure_preserving-comp_apply,
+    comp_measure_preserving-id, comp_measure_preserving-id_apply, comp_measure_preserving-iterate,
+    comp_measure_preserving-val, comp_measure_preservingₗ_apply,
+    comp_measure_preservingₗᵢ_apply_coe, const-mem-Lp, const-smul-mem-Lp, dist-edist,
+    dist-eq-e_lp_norm-neg-add, dist-eq-norm, dist_def, e_lp_norm-lt-top, e_lp_norm-ne-top,
+    edist-dist, edist-eq-e_lp_norm-neg-add, edist-to_lp-to_lp, edist-to_lp-zero, edist_def,
+    enorm-exponent-zero, enorm-to_lp, enorm_def, eq-zero_iff_ae-eq-zero, ext, ext_iff, has_dist,
+    has_edist, has_module, has_nnnorm, has_norm, has_star_subtype_ae_eq_fun_mem_add_subgroup,
+    involutive_star, is_bounded_smul, is_central_scalar, is_scalar_tower,
+    lp_to_lp_of_measure_le_smulₗ-smul-MemLp, meas-ge-le-mul-pow-enorm, mem-Lp_iff_MemLp,
+    mem-Lp_iff_e_lp_norm-lt-top, mem-Lp_of_ae-le, mem-Lp_of_ae-le-mul, mem-Lp_of_ae-nnnorm_bound,
+    mem-Lp_of_ae_bound, mem-Lp_of_nnnorm-ae-le, mem-Lp_of_nnnorm-ae-le-mul, mem_lp, metric_by_norm,
+    mul-meas-ge-le-pow-enorm, mul-meas-ge-le-pow-enorm', nnnorm-eq-zero_iff, nnnorm-exponent-zero,
+    nnnorm-le-mul-nnnorm_of_ae-le-mul, nnnorm-le_of_ae_bound, nnnorm-neg, nnnorm-to_lp, nnnorm-zero,
+    nnnorm_def, norm-comp_measure_preserving, norm-eq-zero_iff, norm-exponent-zero,
+    norm-le-mul-norm_of_ae-le-mul, norm-le-norm_of_ae-le, norm-le_of_ae_bound,
+    norm-lp_to_lp_of_measure_le_smul-le, norm-lp_to_lp_of_measure_le_smulₗ_apply_le,
+    norm-measure-zero, norm-neg, norm-to_lp, norm-zero, norm_def, normed_add_comm_group,
+    normed_space, pow-mul-meas-ge-le-enorm, smul_comm_class, strongly_measurable, to_lp-coe_fn,
+    to_lp-comp_measure_preserving, trivial_star
+unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use
+    Openᵖ, at_infinity, comp_measure_preserving, comp_measure_preservingₗ,
+    comp_measure_preservingₗᵢ, entourages, lp_submodule, lp_to_lp_of_measure_le_smul,
+    lp_to_lp_of_measure_le_smulₗ, neg_part, pos_part
+pub from mathlib.MeasureTheory.Function.LpSpace.Complete.Lp use
+    CauchySeq-Lp_iff_CauchySeq-e_lp_norm, CompleteSpace-lp_of_cauchy_complete_e_lp_norm,
+    MemLp-of_cauchy_Tendsto, Tendsto-Lp_iff_Tendsto-e_lp_norm, Tendsto-Lp_iff_Tendsto-e_lp_norm',
+    Tendsto-Lp_iff_Tendsto-e_lp_norm'', Tendsto-Lp_of_Tendsto-e_lp_norm,
+    ae-Tendsto_of_cauchy_e_lp_norm, ae-Tendsto_of_cauchy_e_lp_norm', cauchy_Tendsto_of_Tendsto,
+    cauchy_complete_e_lp_norm, complete_space, e_lp_norm'-lim-eq-lintegral-liminf,
+    e_lp_norm'-lim-le-liminf-e_lp_norm', e_lp_norm-exponent-top-lim-eq-ess_sup-liminf,
+    e_lp_norm-exponent-top-lim-le-liminf-e_lp_norm-exponent-top, e_lp_norm-le_of_ae-Tendsto,
+    e_lp_norm-lim-le-liminf-e_lp_norm
+pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousCompMeasurePreserving.Lp use
+    comp_measure_preserving-Continuous
+pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.Lp use
+    mem-bounded_continuous_function_iff
+unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.Lp use
+    bounded_continuous_function
+pub from mathlib.MeasureTheory.Function.LpSpace.DomAct.Continuous.Lp use
+    continuous_smul_dom_mul_act, continuous_vadd_dom_add_act
+pub from mathlib.MeasureTheory.Function.LpSpace.Indicator.Lp use
+    coe_fn-const, const-val, const_l_apply, constₗ_apply,
+    indicator_const_lp-comp_measure_preserving, norm-const, norm-const', norm-const-le,
+    norm-const_l-le
+unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.Indicator.Lp use const, const_l, constₗ
+pub from mathlib.MeasureTheory.Function.LpSpace.InfiniteSum.Lp use HasSum-coe_fn-tsum, coe_fn-tsum
+pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp use
+    induction, simple_func-DenseRange-coe_simple_func_nonneg_to_lp_nonneg,
+    simple_func-add-to_simple_func, simple_func-aemeasurable, simple_func-aestrongly_measurable,
+    simple_func-coe-indicator_const, simple_func-coe-smul, simple_func-coe_fn-le,
+    simple_func-coe_fn-zero, simple_func-coe_fn_nonneg, simple_func-dense, simple_func-dense_range,
+    simple_func-eq', simple_func-exists_simple_func_nonneg_ae-eq, simple_func-induction,
+    simple_func-is_bounded_smul, simple_func-is_dense_embedding, simple_func-is_dense_inducing,
+    simple_func-is_uniform_embedding, simple_func-is_uniform_inducing, simple_func-measurable,
+    simple_func-mem_lp, simple_func-module, simple_func-neg-to_simple_func, simple_func-norm-to_lp,
+    simple_func-norm-to_simple_func, simple_func-normed_space, simple_func-smul,
+    simple_func-smul-to_simple_func, simple_func-strongly_measurable,
+    simple_func-sub-to_simple_func, simple_func-to_lp-add, simple_func-to_lp-eq-mk,
+    simple_func-to_lp-eq-to_lp, simple_func-to_lp-neg, simple_func-to_lp-smul,
+    simple_func-to_lp-sub, simple_func-to_lp-to_simple_func, simple_func-to_lp-zero,
+    simple_func-to_simple_func-eq-to_fun, simple_func-to_simple_func-indicator_const,
+    simple_func-to_simple_func-to_lp, simple_func-uniform_continuous,
+    simple_func-zero-to_simple_func
+unfoldable pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp use
+    simple_func, simple_func-coe_simple_func_nonneg_to_lp_nonneg, simple_func-coe_to_lp,
+    simple_func-indicator_const, simple_func-to_simple_func
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Lp.Lp use fin_strongly_measurable
+pub from mathlib.MeasureTheory.Integral.Bochner.Set.Lp use to_lp-restrict-add, to_lp-restrict-smul
+pub from mathlib.MeasureTheory.Measure.SeparableMeasure.Lp use second_countable_topology
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.UpperLower.LowerSet.coe-add,
-    mathlib.Algebra.Order.UpperLower.LowerSet.coe-div,
-    mathlib.Algebra.Order.UpperLower.LowerSet.coe-mul,
-    mathlib.Algebra.Order.UpperLower.LowerSet.coe-sub, mathlib.Order.Birkhoff.LowerSet.SupIrred-Iic,
-    mathlib.Order.Birkhoff.LowerSet.SupIrred-iff_of_Finite,
-    mathlib.Order.UpperLower.Closure.LowerSet.coe-erase,
-    mathlib.Order.UpperLower.Closure.LowerSet.coe-sdiff,
-    mathlib.Order.UpperLower.Closure.LowerSet.erase-eq,
-    mathlib.Order.UpperLower.Closure.LowerSet.erase-lt,
-    mathlib.Order.UpperLower.Closure.LowerSet.erase_idem,
-    mathlib.Order.UpperLower.Closure.LowerSet.i_sup-Iic,
-    mathlib.Order.UpperLower.Closure.LowerSet.lower_closure,
-    mathlib.Order.UpperLower.Closure.LowerSet.sdiff-eq_left,
-    mathlib.Order.UpperLower.Closure.LowerSet.sdiff-lt_left,
-    mathlib.Order.UpperLower.Closure.LowerSet.sdiff-singleton,
-    mathlib.Order.UpperLower.Closure.LowerSet.sdiff_idem,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.carrier-eq-coe,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-Nonempty,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-bot,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-compl,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-eq-empty,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-eq-emptyᵖ,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-eq-univ,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-i_inf,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-i_sup,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-inf,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-map_apply,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-map_symm_apply,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-mk,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-s_inf,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-s_sup,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-ssubset-coe,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-subset-coe,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-sup,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.coe-top,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-bot,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-compl,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-i_inf,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-i_sup,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-inf,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-le-compl,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-map,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-s_inf,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-s_sup,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-sup,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.compl-top,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.disjoint_coe,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.lower,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.map-map,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.map_refl,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-compl_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-i_inf_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-i_sup_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-inf_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-map,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-mk,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-s_inf_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-s_sup_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-sup_iff,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mem-top,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mk-le-mk,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.mk-lt-mk,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.not_mem-bot,
-    mathlib.Order.UpperLower.CompleteLattice.LowerSet.symm_map,
-    mathlib.Order.UpperLower.Hom.LowerSet.coe-iic_inf_hom,
-    mathlib.Order.UpperLower.Hom.LowerSet.coe-iics_inf_hom,
-    mathlib.Order.UpperLower.Hom.LowerSet.iic_inf_hom_apply,
-    mathlib.Order.UpperLower.Hom.LowerSet.iics_inf_hom_apply,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic-i_inf,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic-inf,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic-le,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic-ne-bot,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic-s_inf,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic-top,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic_inj,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iic_injᵖ,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iio-bot,
-    mathlib.Order.UpperLower.Principal.LowerSet.Iio-eq-bot,
-    mathlib.Order.UpperLower.Principal.LowerSet.bot-lt-Iic,
-    mathlib.Order.UpperLower.Principal.LowerSet.coe-Iic,
-    mathlib.Order.UpperLower.Principal.LowerSet.coe-Iio,
-    mathlib.Order.UpperLower.Principal.LowerSet.map-Iic,
-    mathlib.Order.UpperLower.Principal.LowerSet.map-Iio,
-    mathlib.Order.UpperLower.Principal.LowerSet.mem-Iic_iff,
-    mathlib.Order.UpperLower.Principal.LowerSet.mem-Iio_iff,
-    mathlib.Order.UpperLower.Prod.LowerSet.Disjoint-prod,
-    mathlib.Order.UpperLower.Prod.LowerSet.Ici-prod-Ici,
-    mathlib.Order.UpperLower.Prod.LowerSet.bot-prod,
-    mathlib.Order.UpperLower.Prod.LowerSet.coe-prod,
-    mathlib.Order.UpperLower.Prod.LowerSet.inf-prod,
-    mathlib.Order.UpperLower.Prod.LowerSet.mem-prod,
-    mathlib.Order.UpperLower.Prod.LowerSet.prod-bot,
-    mathlib.Order.UpperLower.Prod.LowerSet.prod-eq-bot,
-    mathlib.Order.UpperLower.Prod.LowerSet.prod-inf,
-    mathlib.Order.UpperLower.Prod.LowerSet.prod-sup,
-    mathlib.Order.UpperLower.Prod.LowerSet.prod_self_le-prod_self,
-    mathlib.Order.UpperLower.Prod.LowerSet.prod_self_lt-prod_self,
-    mathlib.Order.UpperLower.Prod.LowerSet.sup-prod,
-    mathlib.Order.UpperLower.Prod.LowerSet.top-prod-top)
+pub ruleset simps =
+    (mathlib.Analysis.Distribution.TemperedDistribution.Lp.to_tempered_distribution-to_lp-eq,
+      mathlib.Analysis.Distribution.TemperedDistribution.Lp.to_tempered_distribution_apply,
+      mathlib.Analysis.Distribution.TemperedDistribution.Lp.to_tempered_distribution_clm_apply,
+      mathlib.Analysis.Fourier.LpSpace.Lp.inner-fourier-eq,
+      mathlib.Analysis.Fourier.LpSpace.Lp.norm-fourier-eq,
+      mathlib.MeasureTheory.Function.Holder.Lp.neg-smul,
+      mathlib.MeasureTheory.Function.Holder.Lp.smul-neg,
+      mathlib.MeasureTheory.Function.Holder.Lp.smul-zero,
+      mathlib.MeasureTheory.Function.Holder.Lp.zero-smul,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.coe-nnnorm,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.comp_measure_preserving-id,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.comp_measure_preserving-val,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.comp_measure_preservingₗ_apply,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.comp_measure_preservingₗᵢ_apply_coe,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.edist-to_lp-to_lp,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.edist-to_lp-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.enorm-exponent-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.enorm-to_lp,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.nnnorm-exponent-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.nnnorm-neg,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.nnnorm-to_lp,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.nnnorm-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.norm-comp_measure_preserving,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.norm-exponent-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.norm-measure-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.norm-neg,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.norm-to_lp,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.norm-zero,
+      mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.to_lp-coe_fn,
+      mathlib.MeasureTheory.Function.LpSpace.Indicator.Lp.const-val,
+      mathlib.MeasureTheory.Function.LpSpace.Indicator.Lp.const_l_apply,
+      mathlib.MeasureTheory.Function.LpSpace.Indicator.Lp.constₗ_apply,
+      mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp.simple_func-coe-indicator_const)
+
+pub ruleset fun_prop = (mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.aestrongly_measurable,
+    mathlib.MeasureTheory.Function.LpSpace.Basic.Lp.strongly_measurable,
+    mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp.simple_func-aemeasurable,
+    mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp.simple_func-measurable,
+    mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp.simple_func-uniform_continuous)

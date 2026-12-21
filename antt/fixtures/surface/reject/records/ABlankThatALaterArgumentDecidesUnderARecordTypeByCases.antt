@@ -1,39 +1,40 @@
--- expect: reject [Unsolved] p
+-- expect: reject [Unsolved] test
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As core/ABlankThatALaterArgumentDecidesUnderATypeByCases, with a projection for the application: a RIGHT program that antt does not admit.
-data B : Type 0 where
+-- A right program that antt refuses as unsolved: `b` can only be `tt`. The boundary of `f1`'s value, `gw ?b ≡ w tt`, cannot be decided until `b` is, so a metavariable stands for that value
+-- (docs/elaborator/s5 §5.3). Only `f2`, whose type reads `f1` at `1`, that is `w ?b`, would decide `b`, and it is stuck on what stands for `f1`. A field whose type binds no implicit
+-- behaves so; one whose type binds an implicit, as here, does too.
+-- With `b` written out: accept/records/ABlankThatOnlyALaterFieldDecidesThroughAFieldThatWaitsTwin.antt.
+pub data B : Type 0 where
   tt ff : B
 
 pub data N : Type 0 where
   ze : N
   su : N → N
 
-data Eq (x : N) : N → Type 0 where
-  rfl : Eq x x
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev g : N → N
-g x = ze
+pub data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-pub record R : Type 0 where
-  pub fst : N
-  pub snd : N
+pub data W : Type 0 where
+  w : B → W
 
-abbrev U : B → Type 0
-U tt = R
-U ff = N
+abbrev gw : B → W
+gw tt = w tt
+gw ff = w ff
 
-abbrev pr1 : R → N
-pr1 r = r.fst
+abbrev pathOf : (b : B) → Path W (gw b) (w b)
+pathOf tt = λ _. w tt
+pathOf ff = λ _. w ff
 
-abbrev pr2 : R → N
-pr2 r = r.fst
+pub data Sg : N → Type 0 where
+  sg : (k : N) → Sg k
 
-data Q (r : R) : Type 0 where
-  mq : Q r
+pub record Rc : Type 0 where
+  pub f1 : {k : N} → Sg k → (i : 𝕀) → W [ i = 0 ↦ w tt ]
+  pub f2 : Eq W (f1 (sg ze) 1) (w tt)
 
-abbrev sh : (r : R) → Eq (g (pr1 r)) (g (pr2 r)) → Q r → N
-sh r q h = ze
-
-abbrev p : (k : (b : B) → U b) → Q (k tt) → N
-p k h = sh (k _) rfl h
+abbrev test : Rc
+test = let b : B = _ in record { f1 = λ e i. pathOf b i ; f2 = rfl }

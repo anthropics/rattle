@@ -1,11 +1,13 @@
-error: a borrowed value doesn't live long enough
-  --> named_impl_lifetime.rt:21:1
-   |
-21 | }
-   | ^
-note: the borrow is at named_impl_lifetime.rt:20:21
-   |
-20 |     keep::<Forever>(&local)
-   |                     ^^^^^^
+error: no bound in scope has an associated type `Itme`
+ --> names.rt:6:39
+  |
+6 | fn misspelled<I: Iterator<Item: Copy, Itme: Send> + Clone>() {}
+  |                                       ^^^^
 
-found 1 error
+error: `Item` could mean more than one thing
+  --> names.rt:18:22
+   |
+18 | fn ambiguous<T: Both<Item = u8>>() {}
+   |                      ^^^^
+
+found 2 errors

@@ -1,19 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//tests:defs.bzl", "PANICKED", "program_test")
+void too_soon(void);
 
-cc_library(
-    name = "callers",
-    srcs = ["callers.c"],
-    alwayslink = True,
-)
-
-program_test(
-    name = "early",
-    cc_deps = [":callers"],
-    interpret = False,
-    proved = False,
-    status = PANICKED,
-)
+__attribute__((constructor)) static void before_main(void) { too_soon(); }

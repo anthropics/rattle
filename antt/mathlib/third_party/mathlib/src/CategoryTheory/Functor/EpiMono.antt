@@ -1,704 +1,900 @@
--- Copyright (c) 2022 Markus Himmel. All rights reserved.
+-- Copyright (c) 2021 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Preservation and reflection of monomorphisms and epimorphisms
+-- # Representably flat functors
 --
--- We provide classes that state that a functor preserves or reflects monomorphisms or
--- epimorphisms.
+-- We define representably flat functors as functors such that the category of structured arrows
+-- over `X` is cofiltered for each `X`. This concept is also known as flat functors as in [Elephant]
+-- Remark C2.3.7, and this name is suggested by Mike Shulman in
+-- https://golem.ph.utexas.edu/category/2011/06/flat_functors_and_morphisms_of.html to avoid
+-- confusion with other notions of flatness (e.g. see the notion of flat type-valued
+-- functor in the file `mathlib.CategoryTheory.Functor.TypeValuedFlat`).
+--
+-- This definition is equivalent to left exact functors (functors that preserves finite limits) when
+-- `C` has all finite limits.
+--
+-- ## Main results
+--
+-- * `flat_of_PreservesFiniteLimits`: If `F : 𝒞 ⥤ 𝒟` preserves finite limits and `C` has all finite
+--   limits, then `F` is flat.
+-- * `PreservesFiniteLimits.of_flat`: If `F : 𝒞 ⥤ 𝒟` is flat, then it preserves all finite limits.
+-- * `PreservesFiniteLimits.iff_flat`: If `C` has all finite limits,
+--   then `F` is flat iff `F` is left exact.
+-- * `lan_preserves_finite_limits_of_flat`: If `F : 𝒞 ⥤ 𝒟` is a flat functor between small
+--   categories, then the left Kan extension along Fᵒᵖ between presheaves of sets preserves all
+--   finite limits.
+-- * `flat_iff_lan_flat`: If `C`, `D` are small and `C` has all finite limits, then `F` is flat iff
+--   the left Kan extension along Fᵒᵖ, from presheaves of types on C to presheaves of types on D, is
+--   flat.
+-- * `PreservesFiniteLimits.iff_lan-PreservesFiniteLimits`: If `C`, `D` are small and `C` has all
+--   finite limits, then `F` preserves finite limits iff the left Kan extension along Fᵒᵖ, from
+--   presheaves of types on C to presheaves of types on D, does.
 
-use mathlib.Basic.Nonempty.Nonempty
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
 from mathlib.CategoryTheory.Adjunction.Basic use
-    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence, ◌⊣◌
-use mathlib.CategoryTheory.Adjunction.Basic.Equivalence
-from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, Epi, Epi-encodes, Mono, Mono-encodes, cancel_Epi,
-    cancel_Mono, epi_comp, ◌≫◌, ◌⟶⟨◌⟩◌
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
+from mathlib.CategoryTheory.Adjunction.Comma use
+    mk_initial_of_left_adjoint, mk_terminal_of_right_adjoint
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Epi
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.EpiMono use
-    IsSplitEpi, IsSplitEpi-epi, IsSplitMono, IsSplitMono-encodes, IsSplitMono-mono, SplitEpi,
-    SplitEpi-coded, SplitEpiCategory, SplitMono, SplitMono-coded, SplitMonoCategory,
-    is_split_epi_map, is_split_mono_map
-use mathlib.CategoryTheory.EpiMono.IsSplitEpi
-use mathlib.CategoryTheory.EpiMono.IsSplitMono
-use mathlib.CategoryTheory.EpiMono.SplitEpi
-use mathlib.CategoryTheory.EpiMono.SplitEpiCategory
-use mathlib.CategoryTheory.EpiMono.SplitMono
-use mathlib.CategoryTheory.EpiMono.SplitMonoCategory
-from mathlib.CategoryTheory.Equivalence use
-    Functor-IsEquivalence-faithful, Functor-IsEquivalence-full, Functor-is_equivalence_inv
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded, Functor-map, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌≅ᶠ◌, ◌⟹◌, ◌⥤ᶜ◌
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.LiftingProperties.Adjunction.CommSq
-from mathlib.CategoryTheory.LiftingProperties.Basic use
-    HasLiftingProperty, HasLiftingProperty-encodes
-use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
-use mathlib.CategoryTheory.Limits.Shapes.StrongEpi as ShapesStrongEpi
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
-    StrongEpi, StrongEpi-epi, StrongMono, StrongMono-mono, strong_epi_of_is_iso
-use mathlib.CategoryTheory.Limits.Shapes.StrongEpi.StrongEpi
-use mathlib.CategoryTheory.Limits.Shapes.StrongEpi.StrongMono
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+    CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow, StructuredArrow-category,
+    StructuredArrowᶜ, costructured_arrow_op_equivalence, structured_arrow_op_equivalence
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
+from mathlib.CategoryTheory.Elements use
+    Elementsᶜ, Functor-Elements-category, Functor-Elements-coded
+from mathlib.CategoryTheory.Filtered.Basic use
+    IsCofiltered, IsCofiltered-to_is_cofiltered_or_empty, IsFiltered,
+    is_filtered_op_of_is_cofiltered
+use mathlib.CategoryTheory.Filtered.Basic.IsCofilteredOrEmpty
+from mathlib.CategoryTheory.FinCategory.Basic use FinCategory
+from mathlib.CategoryTheory.Functor.KanExtension.Pointwise use
+    Functor-HasPointwiseLeftKanExtension-encodes,
+    Functor-LeftExtension-IsPointwiseLeftKanExtensionAt-unwrap-cast, Functor-has_left_kan_extension
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Bicones use
+    BiconeHom, CategoryTheory-Bicone-coded, bicone_category, bicone_fin_category, bicone_mk
+from mathlib.CategoryTheory.Limits.Bicones.CategoryTheory use Bicone as CategoryTheory-Bicone
+from mathlib.CategoryTheory.Limits.Comma use StructuredArrow-creates_limits_of_shape
+from mathlib.CategoryTheory.Limits.ConcreteCategory.Basic use
+    Types-preserves_colimits_of_size_forget_type_fun,
+    Types-preserves_limits_of_size_forget_type_fun, Types-reflects_limits_of_size_forget_type_fun
+use mathlib.CategoryTheory.Limits.Creates.HasLimitsOfShape
+from mathlib.CategoryTheory.Limits.FilteredColimitCommutesFiniteLimit use
+    filtered_colim_preserves_finite_limits
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use functor_category_has_limits_of_size
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Opposites use has_finite_limits_opposite
+from mathlib.CategoryTheory.Limits.Preserves.Filtered use
+    PreservesColimits-preserves_filtered_colimits, PreservesFilteredColimits,
+    PreservesFilteredColimitsOfSize-preserves_filtered_colimits
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteColimits, PreservesFiniteLimits, PreservesLimits-preserves_finite_limits,
+    preserves_limits_of_shape_of_preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Preserves.FunctorCategory use
+    whiskering_left_preserves_limits_of_shape
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    HasFiniteColimits, HasFiniteLimits, has_finite_limits_of_has_limits,
+    has_limits_of_shape_of_has_finite_limits
+use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit, Types-has_colimits_of_size
+use mathlib.CategoryTheory.Limits.Types.Colimits.Types
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limits_of_size
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
 from mathlib.CategoryTheory.Products.Basic use evaluation
-from mathlib.CategoryTheory.Retract use Retract
-use mathlib.CategoryTheory.Retract.Retract
-from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, Quiver-Hom-unwrap-cast
-use mathlib.Core.Data.Function.Injective
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, ap, by_prf, dec, enc, in_all, in_all₄, in_eq, out_eq, sym,
-    Π_encodes, Ω, →_encodes, ⇓, ≡_encodes, ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Injectiveᵖ
-from std.Equiv use ◌≃◌
-pub mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      hom_equiv, hom_equiv', hom_equiv-counit, hom_equiv-counit-symm_eq_unit_comp,
-      hom_equiv_naturality_left, hom_equiv_naturality_left-apply_comp-map, of_is_left_adjoint,
-      of_is_right_adjoint
-  pub from mathlib.CategoryTheory.LiftingProperties.Adjunction.Adjunction use HasLiftingProperty-iff
+    Coded, Enc, Mere, PUnit, U, ap, by_prf, dec, enc, in_all, in_all₃, in_eq, in_ex, in_refl,
+    in_true, nonempty_elim, out_eq, recode, refl, sym, Ω, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use FunLike, Opposite-coded, ◌ᵒᵖ₀
+from mathlib.Prelude.Category use
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, Comma-coded, ConcreteCategory, Cone, Cone-coded, Discrete-coded,
+    Functor-category, Functor-coded, Functor-is_equivalence_refl, HasColimit-encodes, HasColimits,
+    HasColimitsOfShape, HasLimits, IsLimit, PreservesLimits, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ReflectsLimits, SmallCategory,
+    TypeCat-Fun-concrete_category, colim, colimit-is_colimit, comp_preserves_limits_of_shape,
+    discrete_category, has_colimit_of_has_colimits_of_shape, has_colimits_of_shape_of_has_colimits,
+    op_op_equivalence, reflects_limits_of_shape_of_reflects_limits, types, whisker-eq, ι-colim_map,
+    𝟭, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+
+mod CategoryTheory where
+  pub mod IsConnected where
+    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use of_equivalent
+
+mod Cone where
+  pub from mathlib.CategoryTheory.Limits.ConeCategory.Cone use to_structured_arrow
+  pub from mathlib.CategoryTheory.Limits.Cones.Cone use extend, postcompose, w
+
+pub mod CostructuredArrow where
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+      hom, left, map_nat_iso, pre, pre_equivalence, proj
+
+mod Equivalence where
+  pub from mathlib.CategoryTheory.Equivalence.Equivalence use symm
+  pub from mathlib.CategoryTheory.Opposites.Equivalence use op
+
 pub mod Functor where
   pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint, IsRightAdjoint
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence, inv
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp-map, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, map-Injective, map-preimage, preimage, preimage-map
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_hom, is_iso_inv
-  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app
-mod Mono where
-  pub from mathlib.CategoryTheory.Category.Basic.Mono use comp', intro, mk, of_Mono, of_Mono_fac
-  pub from mathlib.CategoryTheory.EpiMono.Mono use comp_iff_of_IsIso
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Adjunction.Functor use
+      is_pointwise_left_kan_extension_left_kan_extension_unit, lan, lan_unit-naturality
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use
+      HasLeftKanExtension, left_kan_extension, left_kan_extension_unit
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor use has_left_kan_extension
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, Initial
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left-app, whiskering_left
+
+  pub mod Elements where
+    pub from mathlib.CategoryTheory.Elements.Functor.Elements use structured_arrow_equivalence
+
+  pub mod Final where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use mk
+
+  pub mod Initial where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use mk
+
+  pub mod LeftExtension where
+    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.LeftExtension use mk
+    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension use
+        cocone_at-ι-app
+
+mod IsCofiltered where
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsCofiltered use
+      cone, eq, eq_condition, eq_hom, iff_of_Equivalence, min, min_to_left, min_to_right, mk,
+      nonempty, of_Equivalence, of_HasFiniteLimits, of_IsFiltered-op, of_IsInitial,
+      op_iff_IsFiltered
+  pub from mathlib.CategoryTheory.Filtered.Connected.IsCofiltered use is_connected
+
+mod IsFiltered where
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use
+      of_Equivalence, of_IsCofiltered-op, of_IsTerminal
+  pub from mathlib.CategoryTheory.Filtered.Connected.IsFiltered use is_connected
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, congr_app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality_assoc
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod PreservesFiniteColimits where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Opposites.PreservesFiniteColimits use of_op
+
+pub mod PreservesFiniteLimits where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits use
+      of_preserves_finite_limits_of_size
+  pub from mathlib.CategoryTheory.Limits.Preserves.Opposites.PreservesFiniteLimits use op
+
+mod PreservesLimit where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit use mk
+  pub from mathlib.CategoryTheory.Limits.Preserves.FunctorCategory.PreservesLimit use
+      of_lan-PreservesLimit
+
+mod PreservesLimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.FunctorCategory.Basic.PreservesLimitsOfShape use
+      of_evaluation
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape use mk, of_nat_iso
+
+pub mod StructuredArrow where
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
+      hom, hom-eq_iff, hom_ext, hom_mk, map_nat_iso, mk, pre, pre_equivalence, proj, w
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow.Hom use right, w
+
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
+
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
-pub mod Functor where
-  -- A functor preserves monomorphisms if it maps monomorphisms to monomorphisms.
-  pub record PreservesMonomorphisms {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-    -- A functor preserves monomorphisms if it maps monomorphisms to monomorphisms.
-    pub preserves' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → Mono (F $₁ f)
+-- A functor `F : 𝒞 ⥤ 𝒟` is representably flat if the comma category `StructuredArrowᶜ X F` is
+-- cofiltered for each `X : D`.
+pub record RepresentablyFlat {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
+  pub cofiltered : (X : D) → IsCofiltered (StructuredArrowᶜ X F)
 
-  abbrev pub PreservesMonomorphismsᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
-  PreservesMonomorphismsᵖ F = ⟪ PreservesMonomorphisms F ⟫
+abbrev pub RepresentablyFlatᵖ {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
+    → Ω
+RepresentablyFlatᵖ F = ⟪ RepresentablyFlat F ⟫
 
-  pub mod PreservesMonomorphisms where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (PreservesMonomorphisms F)
-      encodes = by_prf λ x _ _. x
-
-      pub mk : (preserves : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → Mono (F $₁ f))
-          → PreservesMonomorphisms F
-      mk preserves = record { preserves' = preserves }
-
-    pub preserves {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : PreservesMonomorphisms F⦄ {X Y : C}
-        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
-        → Mono (F $₁ f)
-    preserves ⦃i⦄ {X} {Y} f ⦃monof⦄ = dec (enc i.preserves' ⬝ X ⬝ Y ⬝ f ⬝ enc monof)
-
-  from PreservesMonomorphisms use encodes as PreservesMonomorphisms-encodes
-
-  -- A functor preserves epimorphisms if it maps epimorphisms to epimorphisms.
-  pub record PreservesEpimorphisms {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-    -- A functor preserves epimorphisms if it maps epimorphisms to epimorphisms.
-    pub preserves' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi f → Epi (F $₁ f)
-
-  abbrev pub PreservesEpimorphismsᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
-  PreservesEpimorphismsᵖ F = ⟪ PreservesEpimorphisms F ⟫
-
-  pub mod PreservesEpimorphisms where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (PreservesEpimorphisms F)
-      encodes = by_prf λ x _ _. x
-
-      pub mk :
-          (preserves : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi f → Epi (F $₁ f)) → PreservesEpimorphisms F
-      mk preserves = record { preserves' = preserves }
-
-    pub preserves {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : PreservesEpimorphisms F⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        ⦃epif : Epi f⦄
-        → Epi (F $₁ f)
-    preserves ⦃i⦄ {X} {Y} f ⦃epif⦄ = dec (enc i.preserves' ⬝ X ⬝ Y ⬝ f ⬝ enc epif)
-
-  from PreservesEpimorphisms use encodes as PreservesEpimorphisms-encodes
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-      (F : 𝒞 ⥤ 𝒟) where
-    pub map_mono :
-        ⦃pmF : PreservesMonomorphisms F⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ → Mono (F $₁ f)
-    map_mono ⦃pmF⦄ {X} {Y} f ⦃monof⦄ = pmF.preserves' Y X f monof
-
-    pub map_epi :
-        ⦃peF : PreservesEpimorphisms F⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ → Epi (F $₁ f)
-    map_epi ⦃peF⦄ {X} {Y} f ⦃epif⦄ = peF.preserves' X Y f epif
-
-  -- A functor reflects monomorphisms if morphisms that are mapped to monomorphisms are themselves
-  -- monomorphisms.
-  pub record ReflectsMonomorphisms {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-    -- A functor reflects monomorphisms if morphisms that are mapped to monomorphisms are themselves
-    -- monomorphisms.
-    pub reflects' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono (F $₁ f) → Mono f
-
-  abbrev pub ReflectsMonomorphismsᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
-  ReflectsMonomorphismsᵖ F = ⟪ ReflectsMonomorphisms F ⟫
-
-  pub mod ReflectsMonomorphisms where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (ReflectsMonomorphisms F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (ReflectsMonomorphisms F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (reflects : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono (F $₁ f) → Mono f) → ReflectsMonomorphisms F
-      mk reflects = record { reflects' = reflects }
-
-    pub reflects {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : ReflectsMonomorphisms F⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → Mono (F $₁ f)
-        → Mono f
-    reflects ⦃i⦄ {X} {Y} f h = dec (enc i.reflects' ⬝ X ⬝ Y ⬝ f ⬝ enc h)
-
-  from ReflectsMonomorphisms use
-      encodes as ReflectsMonomorphisms-encodes, mere as ReflectsMonomorphisms-mere
-
-  -- A functor reflects epimorphisms if morphisms that are mapped to epimorphisms are themselves
-  -- epimorphisms.
-  pub record ReflectsEpimorphisms {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-    -- A functor reflects epimorphisms if morphisms that are mapped to epimorphisms are themselves
-    -- epimorphisms.
-    pub reflects' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi (F $₁ f) → Epi f
-
-  abbrev pub ReflectsEpimorphismsᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
-  ReflectsEpimorphismsᵖ F = ⟪ ReflectsEpimorphisms F ⟫
-
-  pub mod ReflectsEpimorphisms where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (ReflectsEpimorphisms F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (ReflectsEpimorphisms F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (reflects : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi (F $₁ f) → Epi f) → ReflectsEpimorphisms F
-      mk reflects = record { reflects' = reflects }
-
-    pub reflects {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : ReflectsEpimorphisms F⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → Epi (F $₁ f)
-        → Epi f
-    reflects ⦃i⦄ {X} {Y} f h = dec (enc i.reflects' ⬝ X ⬝ Y ⬝ f ⬝ enc h)
-
-  from ReflectsEpimorphisms use
-      encodes as ReflectsEpimorphisms-encodes, mere as ReflectsEpimorphisms-mere
-
+pub mod RepresentablyFlat where
   mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
-    pub Mono-of_Mono-map :
-        ⦃rmF : ReflectsMonomorphisms F⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} (h : Mono (F $₁ f)) → Mono f
-    Mono-of_Mono-map h = search ReflectsMonomorphisms.reflects
+      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} where
+    instance abbrev pub encodes : Enc (RepresentablyFlat F)
+    encodes = by_prf λ x _ _. x
 
-    pub Epi-of_Epi-map :
-        ⦃reF : ReflectsEpimorphisms F⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (h : Epi (F $₁ f)) → Epi f
-    Epi-of_Epi-map h = search ReflectsEpimorphisms.reflects
+    instance pub mere : Mere (RepresentablyFlat F)
+    mere = Root.mere λ x _ _. x
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟) (G : 𝒟 ⥤ ℰ) where
-    pub preserves_epimorphisms_comp :
-        ⦃peF : PreservesEpimorphisms F⦄ ⦃peG : PreservesEpimorphisms G⦄
-        → PreservesEpimorphisms (F ⋙ G)
-    preserves_epimorphisms_comp = PreservesEpimorphisms.mk (dec (
-          in_all₄ λ X Y f h.
-            let m : Epi ((F ⋙ G) $₁ f) =
-              rw (comp-map F G f) (map_epi G (F $₁ f) ⦃epif = map_epi F f ⦃epif = dec h⦄⦄) in
-            enc m))
+    pub mk : (cofiltered : (X : D) → IsCofiltered (StructuredArrowᶜ X F)) → RepresentablyFlat F
+    mk cofiltered = record { cofiltered = cofiltered }
 
-    pub preserves_monomorphisms_comp :
-        ⦃pmF : PreservesMonomorphisms F⦄ ⦃pmG : PreservesMonomorphisms G⦄
-        → PreservesMonomorphisms (F ⋙ G)
-    preserves_monomorphisms_comp = PreservesMonomorphisms.mk (dec (
-          in_all₄ λ X Y f h.
-            let m : Mono ((F ⋙ G) $₁ f) =
-              rw (comp-map F G f) (map_mono G (F $₁ f) ⦃monof = map_mono F f ⦃monof = dec h⦄⦄) in
-            enc m))
+pub from RepresentablyFlat use encodes as RepresentablyFlat-encodes, mere as RepresentablyFlat-mere
 
-    pub reflects_monomorphisms_comp :
-        ⦃rmF : ReflectsMonomorphisms F⦄ ⦃rmG : ReflectsMonomorphisms G⦄
-        → ReflectsMonomorphisms (F ⋙ G)
-    reflects_monomorphisms_comp =
-        ReflectsMonomorphisms.mk (dec (in_all₄ λ X Y f h. enc (go X Y f (dec h))))
-      where
-        go : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono ((F ⋙ G) $₁ f) → Mono f
-        go X Y f h = Mono-of_Mono-map F (Mono-of_Mono-map G h)
+instance pub RepresentablyFlat-cofiltered {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : RepresentablyFlat F⦄ (X : D)
+    → IsCofiltered (StructuredArrowᶜ X F)
+RepresentablyFlat-cofiltered ⦃i⦄ = i.cofiltered
 
-    pub reflects_epimorphisms_comp :
-        ⦃reF : ReflectsEpimorphisms F⦄ ⦃reG : ReflectsEpimorphisms G⦄ → ReflectsEpimorphisms (F ⋙ G)
-    reflects_epimorphisms_comp =
-        ReflectsEpimorphisms.mk (dec (in_all₄ λ X Y f h. enc (go X Y f (dec h))))
-      where
-        go : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi ((F ⋙ G) $₁ f) → Epi f
-        go X Y f h = Epi-of_Epi-map F (Epi-of_Epi-map G h)
+-- A functor `F : 𝒞 ⥤ 𝒟` is representably coflat if the comma category `CostructuredArrowᶜ F X` is
+-- filtered for each `X : D`.
+pub record RepresentablyCoflat {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
+  pub filtered : (X : D) → IsFiltered (CostructuredArrowᶜ F X)
 
-  pub mod PreservesEpimorphisms where
-    pub of_preserves_of_reflects {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-        (G : 𝒟 ⥤ ℰ) ⦃peFG : PreservesEpimorphisms (F ⋙ G)⦄ ⦃reG : ReflectsEpimorphisms G⦄
-        → PreservesEpimorphisms F
-    of_preserves_of_reflects F G =
-        mk (dec (in_all₄ λ X Y f e. enc (Epi-of_Epi-map G (map_epi (F ⋙ G) f ⦃epif = dec e⦄))))
+abbrev pub RepresentablyCoflatᵖ {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
+    → Ω
+RepresentablyCoflatᵖ F = ⟪ RepresentablyCoflat F ⟫
 
-  pub mod PreservesMonomorphisms where
-    pub of_preserves_of_reflects {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-        (G : 𝒟 ⥤ ℰ) ⦃pmFG : PreservesMonomorphisms (F ⋙ G)⦄ ⦃rmG : ReflectsMonomorphisms G⦄
-        → PreservesMonomorphisms F
-    of_preserves_of_reflects F G =
-        mk (dec (in_all₄ λ X Y f e. enc (Mono-of_Mono-map G (map_mono (F ⋙ G) f ⦃monof = dec e⦄))))
+pub mod RepresentablyCoflat where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} where
+    instance abbrev pub encodes : Enc (RepresentablyCoflat F)
+    encodes = by_prf λ x _ _. x
 
-  pub mod ReflectsMonomorphisms where
-    pub of_preserves_of_reflects {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-        (G : 𝒟 ⥤ ℰ) ⦃pmG : PreservesMonomorphisms G⦄ ⦃rmFG : ReflectsMonomorphisms (F ⋙ G)⦄
-        → ReflectsMonomorphisms F
-    of_preserves_of_reflects F G = mk (dec
-          (in_all₄ λ X Y f e. enc (Mono-of_Mono-map (F ⋙ G) (map_mono G (F $₁ f) ⦃monof = dec e⦄))))
+    instance pub mere : Mere (RepresentablyCoflat F)
+    mere = Root.mere λ x _ _. x
 
-  pub mod ReflectsEpimorphisms where
-    pub of_preserves_of_reflects {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-        (G : 𝒟 ⥤ ℰ) ⦃peG : PreservesEpimorphisms G⦄ ⦃reFG : ReflectsEpimorphisms (F ⋙ G)⦄
-        → ReflectsEpimorphisms F
-    of_preserves_of_reflects F G = mk (dec
-          (in_all₄ λ X Y f e. enc (Epi-of_Epi-map (F ⋙ G) (map_epi G (F $₁ f) ⦃epif = dec e⦄))))
+    pub mk : (filtered : (X : D) → IsFiltered (CostructuredArrowᶜ F X)) → RepresentablyCoflat F
+    mk filtered = record { filtered = filtered }
 
-  pub mod PreservesMonomorphisms where
-    pub of_nat_trans {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃pmF : PreservesMonomorphisms F⦄ (f : G ⟹ F)
-        ⦃monof : (X : C) → Mono ((⇓ f).app X)⦄
-        → PreservesMonomorphisms G
-    of_nat_trans {F} {G} f ⦃monof⦄ = mk (dec (
-          in_all₄ λ X Y π hπ.
-            let m =
-              Mono.of_Mono (G $₁ π) ((⇓ f).app Y)
-                ⦃monogf = rw (NatTrans.naturality (⇓ f) π)
-                  (Mono.comp' (monof X) (map_mono F π ⦃monof = dec hπ⦄))⦄ in
-            enc m))
+pub from RepresentablyCoflat use
+    encodes as RepresentablyCoflat-encodes, mere as RepresentablyCoflat-mere
 
-  pub mod PreservesEpimorphisms where
-    pub of_nat_trans {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃peF : PreservesEpimorphisms F⦄ (f : F ⟹ G)
-        ⦃epif : (X : C) → Epi ((⇓ f).app X)⦄
-        → PreservesEpimorphisms G
-    of_nat_trans {C} ⦃𝒞⦄ {D} ⦃𝒟⦄ {F} {G} f =
-        mk (dec (in_all₄ λ X Y π hπ. enc (pres X Y π (dec hπ))))
-      where
-        ec : {A B E : D} (a : A ⟶⟨ 𝒟 ⟩ B) (b : B ⟶⟨ 𝒟 ⟩ E) ⦃ha : Epi a⦄ ⦃hb : Epi b⦄ → Epi (a ≫ b)
-        ec a b = Epi.intro λ Z g h e.
-            (cancel_Epi b).0
-              ((cancel_Epi a).0 (sym (Category.assoc a b g) ∙ e ∙ Category.assoc a b h))
+instance pub RepresentablyCoflat-filtered {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : RepresentablyCoflat F⦄ (X : D)
+    → IsFiltered (CostructuredArrowᶜ F X)
+RepresentablyCoflat-filtered ⦃i⦄ = i.filtered
 
-        pres : (X Y : C) (π : X ⟶⟨ 𝒞 ⟩ Y) → Epi π → Epi (G $₁ π)
-        pres X Y π hπ =
-            Epi.of_Epi ((⇓ f).app X) (G $₁ π)
-              ⦃epifg = rw (← NatTrans.naturality (⇓ f) π)
-                (ec (F $₁ π) ((⇓ f).app Y) ⦃ha = map_epi F π ⦃epif = hπ⦄⦄)⦄
+pub mod RepresentablyFlat where
+  instance pub of_is_right_adjoint {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃raF : Functor.IsRightAdjoint F⦄
+      → RepresentablyFlat F
+  of_is_right_adjoint F = mk λ X.
+      IsCofiltered.of_IsInitial _
+        (mk_initial_of_left_adjoint F (Adjunction.of_is_right_adjoint F) X)
 
-  pub mod PreservesMonomorphisms where
-    pub of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃pmF : PreservesMonomorphisms F⦄ (α : F ≅ᶠ G)
-        → PreservesMonomorphisms G
-    of_iso α =
-        of_nat_trans α.inv ⦃monof = λ X. IsIso.mono_of_iso _ ⦃isof = NatIso.inv_app_is_iso α X⦄⦄
+pub from RepresentablyFlat use of_is_right_adjoint as RepresentablyFlat-of_is_right_adjoint
 
-  pub mod PreservesEpimorphisms where
-    pub of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃peF : PreservesEpimorphisms F⦄ (α : F ≅ᶠ G)
-        → PreservesEpimorphisms G
-    of_iso α =
-        of_nat_trans α.hom ⦃epif = λ X. IsIso.epi_of_iso _ ⦃isof = NatIso.hom_app_is_iso α X⦄⦄
+pub mod RepresentablyCoflat where
+  instance pub of_is_left_adjoint {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃laF : Functor.IsLeftAdjoint F⦄
+      → RepresentablyCoflat F
+  of_is_left_adjoint F = mk λ X.
+      IsFiltered.of_IsTerminal _
+        (mk_terminal_of_right_adjoint _ (Adjunction.of_is_left_adjoint F) X)
 
-  pub mod PreservesMonomorphisms where
-    pub iso_iff {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (α : F ≅ᶠ G)
-        → PreservesMonomorphisms F ↔ PreservesMonomorphisms G
-    iso_iff α = search of_iso
+pub from RepresentablyCoflat use of_is_left_adjoint as RepresentablyCoflat-of_is_left_adjoint
 
-  pub mod PreservesEpimorphisms where
-    pub iso_iff {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (α : F ≅ᶠ G)
-        → PreservesEpimorphisms F ↔ PreservesEpimorphisms G
-    iso_iff α = search of_iso
+pub mod RepresentablyFlat where
+  pub id {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → RepresentablyFlat (𝟭 𝒞)
+  id = of_is_right_adjoint _
 
-  pub mod ReflectsMonomorphisms where
-    pub of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃rmF : ReflectsMonomorphisms F⦄ (α : F ≅ᶠ G)
-        → ReflectsMonomorphisms G
-    of_iso {F} {G} α = mk (dec (
-          in_all₄ λ X Y f h.
-            let m = Mono-of_Mono-map F (
-              Mono.of_Mono (F $₁ f) ((⇓ α.hom).app Y)
-                ⦃monogf = rw (NatTrans.naturality (⇓ α.hom) f) (
-                  (Mono.comp_iff_of_IsIso ((⇓ α.hom).app X) ⦃isog = Iso.is_iso_hom (Iso.app α X)⦄
-                      (G $₁ f)).1
-                    (dec h))⦄) in
-            enc m))
+pub mod RepresentablyCoflat where
+  pub id {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ → RepresentablyCoflat (𝟭 𝒞)
+  id = of_is_left_adjoint _
 
-  pub mod ReflectsEpimorphisms where
-    pub of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} ⦃reF : ReflectsEpimorphisms F⦄ (α : F ≅ᶠ G)
-        → ReflectsEpimorphisms G
-    of_iso {F} {G} α = mk λ Y X f h.
-        Epi-of_Epi-map F
-          let a = Iso.app α Y in
-            let b = Iso.app α X in
-            let s = a.hom ≫ (G $₁ f) in
-            let e : F $₁ f ≡ (s ≫ b.inv) = rw (← NatTrans.naturality (⇓ α.hom) f, Category.assoc,
-              Iso.hom-inv-id-app α X, Category.comp-id) in
-            rw e (
-              epi_comp s
-                ⦃epif = epi_comp a.hom
-                  ⦃epif = StrongEpi-epi ⦃i = strong_epi_of_is_iso a.hom ⦃isof = Iso.is_iso_hom a⦄⦄⦄
-                  (G $₁ f) ⦃epig = h⦄⦄
-                b.inv
-                ⦃epig = StrongEpi-epi ⦃i = strong_epi_of_is_iso b.inv ⦃isof = Iso.is_iso_inv b⦄⦄⦄)
+pub mod RepresentablyFlat where
+  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
+      (G : 𝒟 ⥤ ℰ) ⦃rfF : RepresentablyFlat F⦄ ⦃rfG : RepresentablyFlat G⦄
+      → RepresentablyFlat (F ⋙ G)
+  unfolding CategoryStruct-comp
+  comp ⦃𝒞⦄ {E} F G = mk λ X.
+      IsCofiltered.mk
+        ⦃to_is_cofiltered_or_empty = IsCofilteredOrEmpty.mk
+          (λ A B.
+            let T = StructuredArrow.pre X F G in
+            let S = StructuredArrowᶜ X G in
+            let kl = IsCofiltered.min_to_left S (T.obj A) (T.obj B) in
+            let kr = IsCofiltered.min_to_right S (T.obj A) (T.obj B) in
+            let U = IsCofiltered.min S (T.obj A) (T.obj B) in
+            let A' : StructuredArrow U.right F = StructuredArrow.mk (⇓ kl).right in
+            let B' : StructuredArrow U.right F = StructuredArrow.mk (⇓ kr).right in
+            let P = StructuredArrowᶜ U.right F in
+            let V = IsCofiltered.min P A' B' in
+            in_ex (StructuredArrow.mk (StructuredArrow.hom U ≫ G $₁ StructuredArrow.hom V)) (
+              in_ex (go U V A kl (IsCofiltered.min_to_left P A' B'))
+                (in_ex (go U V B kr (IsCofiltered.min_to_right P A' B')) in_true)))
+          λ A B f g.
+            let T = StructuredArrow.pre X F G in
+            let e = IsCofiltered.eq_hom (T $₁ f) (T $₁ g) in
+            let U = IsCofiltered.eq (T $₁ f) (T $₁ g) in
+            let A' : StructuredArrow U.right F = StructuredArrow.mk (⇓ e).right in
+            let B' : StructuredArrow U.right F = StructuredArrow.mk (⇓ (e ≫ T $₁ f)).right in
+            let f' : A' ⟶⟨ StructuredArrowᶜ U.right F ⟩ B' =
+              StructuredArrow.hom_mk (⇓ f).right in_refl in
+            let g' : A' ⟶⟨ StructuredArrowᶜ U.right F ⟩ B' = StructuredArrow.hom_mk (⇓ g).right (
+              in_eq (sym
+                (ap StructuredArrow.Hom.right (IsCofiltered.eq_condition (T $₁ f) (T $₁ g))))) in
+            let V = IsCofiltered.eq f' g' in
+            in_ex (StructuredArrow.mk (StructuredArrow.hom U ≫ G $₁ StructuredArrow.hom V)) (
+              in_ex (go U V A e (IsCofiltered.eq_hom f' g')) (
+                in_eq (
+                  StructuredArrow.hom_ext _ _
+                    (ap StructuredArrow.Hom.right (IsCofiltered.eq_condition f' g')))))⦄
+        ⦃nonempty = nonempty_elim (IsCofiltered.nonempty ⦃𝒞 = StructuredArrowᶜ X G⦄) λ Y.
+          nonempty_elim (IsCofiltered.nonempty ⦃𝒞 = StructuredArrowᶜ Y.right F⦄) λ A.
+            Nonempty.intro (StructuredArrow.mk
+              (StructuredArrow.hom Y ≫ G $₁ StructuredArrow.hom A))⦄
+    where
+      go :
+          {X : E} (U : StructuredArrow X G) (V : StructuredArrow U.right F)
+          (A : StructuredArrow X (F ⋙ G))
+          (k : U ⟶⟨ StructuredArrowᶜ X G ⟩ (StructuredArrow.pre X F G).obj A)
+          (l : V ⟶⟨ StructuredArrowᶜ U.right F ⟩ StructuredArrow.mk (⇓ k).right)
+          → StructuredArrow.mk (StructuredArrow.hom U ≫ G $₁ StructuredArrow.hom V)
+            ⟶⟨ StructuredArrowᶜ X (F ⋙ G) ⟩ A
+      go U V A k l = StructuredArrow.hom_mk (⇓ l).right (
+          in_eq (
+            Category.assoc _ _ _
+            ∙ ap (λ z. StructuredArrow.hom U ≫ z)
+                (sym (Functor.map-comp G _ _) ∙ ap (λ z. G $₁ z) (StructuredArrow.w l))
+            ∙ StructuredArrow.w k))
 
-  pub mod ReflectsMonomorphisms where
-    pub iso_iff {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (α : F ≅ᶠ G)
-        → ReflectsMonomorphisms F ↔ ReflectsMonomorphisms G
-    iso_iff α = search of_iso
+  -- Being a representably flat functor is closed under natural isomorphisms.
+  pub of_iso {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃rfF : RepresentablyFlat F⦄ {G : 𝒞 ⥤ 𝒟} (α : F ≅ᶠ G)
+      → RepresentablyFlat G
+  of_iso α = mk λ X. IsCofiltered.of_Equivalence (StructuredArrow.map_nat_iso α)
 
-  pub mod ReflectsEpimorphisms where
-    pub iso_iff {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (α : F ≅ᶠ G)
-        → ReflectsEpimorphisms F ↔ ReflectsEpimorphisms G
-    iso_iff α = search of_iso
-
-  pub mod PreservesMonomorphisms where
-    pub of_Adjunction {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj : G ⊣ F)
-        → PreservesMonomorphisms F
-    of_Adjunction {C} ⦃𝒞⦄ {D} ⦃𝒟⦄ {F} adj = mk (dec (in_all₄ λ X Y f h. enc (go X Y f (dec h))))
-      where
-        go : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → Mono (F $₁ f)
-        go X Y f hf = Mono.mk λ Z g h H. enc (go2 Z g h H)
-          where
-            go2 : (Z : D) (g h : Z ⟶⟨ 𝒟 ⟩ F.obj X) → g ≫ F $₁ f ≡ h ≫ F $₁ f → g ≡ h
-            go2 Z g h H = (Equiv.apply_eq_iff_eq (Adjunction.hom_equiv' adj X Z)).0 (
-                (cancel_Mono f ⦃monof = hf⦄).0 (
-                  rw (Adjunction.hom_equiv_naturality_left-apply_comp-map,
-                      Adjunction.hom_equiv_naturality_left-apply_comp-map)
-                    at (ap (λ k. ⟦ Adjunction.hom_equiv' adj Y Z ⟧ k) H)))
-
-  pub mod PreservesEpimorphisms where
-    pub of_Adjunction {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj : F ⊣ G)
-        → PreservesEpimorphisms F
-    of_Adjunction {C} ⦃𝒞⦄ {D} ⦃𝒟⦄ {F} adj = mk (dec (in_all₄ λ X Y f h. enc (go X Y f (dec h))))
-      where
-        go : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi f → Epi (F $₁ f)
-        go X Y f hf = Epi.mk λ Z g h H. enc (go2 Z g h H)
-          where
-            go2 : (Z : D) (g h : F.obj Y ⟶⟨ 𝒟 ⟩ Z) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
-            go2 Z g h H = (Equiv.apply_eq_iff_eq (Adjunction.hom_equiv adj Y Z)).0 (
-                (cancel_Epi f ⦃epif = hf⦄).0 (
-                  rw (Adjunction.hom_equiv_naturality_left adj f g,
-                      Adjunction.hom_equiv_naturality_left adj f h)
-                    at (ap (λ k. ⟦ Adjunction.hom_equiv adj X Z ⟧ k) H)))
-
+pub mod RepresentablyCoflat where
   mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
       ⦃𝒟 : Category {μ, ν} D⦄ where
-    instance pub preserves_monomorphisms_of_is_right_adjoint :
-        (F : 𝒞 ⥤ 𝒟) ⦃raF : IsRightAdjoint F⦄ → PreservesMonomorphisms F
-    preserves_monomorphisms_of_is_right_adjoint F =
-        PreservesMonomorphisms.of_Adjunction (Adjunction.of_is_right_adjoint F)
+    pub of_iso :
+        {F : 𝒞 ⥤ 𝒟} ⦃rcF : RepresentablyCoflat F⦄ {G : 𝒞 ⥤ 𝒟} (α : F ≅ᶠ G) → RepresentablyCoflat G
+    of_iso α = mk λ X. IsFiltered.of_Equivalence (CostructuredArrow.map_nat_iso α)
 
-    instance pub preserves_epimorphisms_of_is_left_adjoint :
-        (F : 𝒞 ⥤ 𝒟) ⦃laF : IsLeftAdjoint F⦄ → PreservesEpimorphisms F
-    preserves_epimorphisms_of_is_left_adjoint F =
-        PreservesEpimorphisms.of_Adjunction (Adjunction.of_is_left_adjoint F)
+    pub op_iff : (F : 𝒞 ⥤ 𝒟) → RepresentablyCoflat (Functor.op F) ↔ RepresentablyFlat F
+    op_iff F =
+        (λ h. RepresentablyFlat.mk λ X.
+            IsCofiltered.of_IsFiltered-op _
+              ⦃filC = IsFiltered.of_Equivalence ⦃filC = h.filtered (X ᵒᵖ₀)⦄
+                (Equivalence.symm (structured_arrow_op_equivalence F X))⦄,
+          λ h. mk λ X.
+            IsFiltered.of_IsCofiltered-op _
+              ⦃cofC = IsCofiltered.of_Equivalence
+                ⦃cofC = IsCofiltered.of_Equivalence ⦃cofC = h.cofiltered X.unop⦄
+                  (Equivalence.symm (op_op_equivalence _))⦄
+                (Equivalence.op (structured_arrow_op_equivalence F X.unop))⦄)
 
-    instance pub reflects_epimorphisms_of_faithful :
-        (F : 𝒞 ⥤ 𝒟) ⦃faiF : Faithful F⦄ → ReflectsEpimorphisms F
-    unfolding Injectiveᵖ
-    reflects_epimorphisms_of_faithful F =
-        ReflectsEpimorphisms.mk (dec (in_all₄ λ X Y f m. let k = r X Y f (dec m) in enc k))
-      where
-        r : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi (F $₁ f) → Epi f
-        r X Y f m = Epi.intro λ Z g h e. out_eq (
-            map-Injective F
-            ⬝ g
-            ⬝ h
-            ⬝ in_eq (
-                (cancel_Epi (F $₁ f) ⦃epif = m⦄).0
-                  (sym (map-comp F f g) ∙ ap (Functor-map F) e ∙ map-comp F f h)))
+pub mod RepresentablyFlat where
+  pub op_iff {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
+      → RepresentablyFlat (Functor.op F) ↔ RepresentablyCoflat F
+  op_iff F =
+      (λ h. RepresentablyCoflat.mk λ X.
+          IsFiltered.of_IsCofiltered-op _
+            ⦃cofC = IsCofiltered.of_Equivalence ⦃cofC = h.cofiltered (X ᵒᵖ₀)⦄
+              (Equivalence.symm (costructured_arrow_op_equivalence F X))⦄,
+        λ h. mk λ X.
+          IsCofiltered.of_IsFiltered-op _
+            ⦃filC = IsFiltered.of_Equivalence
+              ⦃filC = IsFiltered.of_Equivalence ⦃filC = h.filtered X.unop⦄
+                (Equivalence.symm (op_op_equivalence _))⦄
+              (Equivalence.op (costructured_arrow_op_equivalence F X.unop))⦄)
 
-    instance pub reflects_monomorphisms_of_faithful :
-        (F : 𝒞 ⥤ 𝒟) ⦃faiF : Faithful F⦄ → ReflectsMonomorphisms F
-    unfolding Injectiveᵖ
-    reflects_monomorphisms_of_faithful F =
-        ReflectsMonomorphisms.mk (dec (in_all₄ λ X Y f m. let k = r X Y f (dec m) in enc k))
-      where
-        r : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono (F $₁ f) → Mono f
-        r X Y f m = Mono.intro λ Z g h e. out_eq (
-            map-Injective F
-            ⬝ g
-            ⬝ h
-            ⬝ in_eq (
-                (cancel_Mono (F $₁ f) ⦃monof = m⦄).0
-                  (sym (map-comp F g f) ∙ ap (Functor-map F) e ∙ map-comp F h f)))
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
+  pub representably_coflat_op : ⦃rfF : RepresentablyFlat F⦄ → RepresentablyCoflat (Functor.op F)
+  representably_coflat_op ⦃rfF⦄ = (RepresentablyCoflat.op_iff F).1 rfF
 
-    pub is_split_epi_app :
-        {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) ⦃sef : IsSplitEpi f⦄ (X : C) → IsSplitEpi ((⇓ f).app X)
-    is_split_epi_app f X = is_split_epi_map f ((evaluation 𝒞 𝒟).obj X)
+  pub representably_flat_op : ⦃rcF : RepresentablyCoflat F⦄ → RepresentablyFlat (Functor.op F)
+  representably_flat_op ⦃rcF⦄ = (RepresentablyFlat.op_iff F).1 rcF
 
-    pub is_split_mono_app :
-        {F G : 𝒞 ⥤ 𝒟} (f : G ⟹ F) ⦃smf : IsSplitMono f⦄ (X : C) → IsSplitMono ((⇓ f).app X)
-    is_split_mono_app f X = is_split_mono_map f ((evaluation 𝒞 𝒟).obj X)
+pub mod RepresentablyCoflat where
+  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
+      (G : 𝒟 ⥤ ℰ) ⦃rcF : RepresentablyCoflat F⦄ ⦃rcG : RepresentablyCoflat G⦄
+      → RepresentablyCoflat (F ⋙ G)
+  comp F G = (RepresentablyFlat.op_iff (F ⋙ G)).0 (
+      RepresentablyFlat.comp (Functor.op F) (Functor.op G) ⦃rfF = representably_flat_op F⦄
+        ⦃rfG = representably_flat_op G⦄)
 
-  pub mod PreservesEpimorphisms where
-    pub of_retract {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (r : Retract (𝒞 ⥤ᶜ 𝒟) G F)
-        ⦃peF : PreservesEpimorphisms F⦄
-        → PreservesEpimorphisms G
-    of_retract r =
-        of_nat_trans r.r
-          ⦃epif = λ X.
-            IsSplitEpi.epi _ ⦃hf = is_split_epi_app r.r ⦃sef = Retract.is_split_epi_r r⦄ X⦄⦄
+pub Final-of_RepresentablyFlat {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃h : RepresentablyFlat F⦄
+    → Functor.Final F
+Final-of_RepresentablyFlat F = Functor.Final.mk λ d. IsCofiltered.is_connected _
 
-  pub mod PreservesMonomorphisms where
-    pub of_retract {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (r : Retract (𝒞 ⥤ᶜ 𝒟) G F)
-        ⦃pmF : PreservesMonomorphisms F⦄
-        → PreservesMonomorphisms G
-    of_retract r =
-        of_nat_trans r.i
-          ⦃monof = λ X.
-            IsSplitMono.mono _ ⦃hf = is_split_mono_app r.i ⦃smf = Retract.is_split_mono_i r⦄ X⦄⦄
+pub mod Initial where
+  pub of_RepresentablyCoflat {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃h : RepresentablyCoflat F⦄
+      → Functor.Initial F
+  of_RepresentablyCoflat F = Functor.Initial.mk λ d. IsFiltered.is_connected _
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y : C} where
-    -- If `F` is a fully faithful functor, split epimorphisms are preserved and reflected by `F`.
-    unfoldable pub split_epi_equiv :
-        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄ → SplitEpi f ≃ SplitEpi (F $₁ f)
-    split_epi_equiv f =
-        Equiv.mk (λ f. SplitEpi.map f F)
-          (λ s. record {
-            section_ = preimage F s.section_;
-            id' = in_eq (
-                Injective.unfold (map-Injective F) _ _
-                  (rw (map-comp, map-preimage, map-id) (SplitEpi.id s)));
-          })
-          (in_all λ x. in_eq (SplitEpi.ext
-              (ap (λ x. preimage F x) (SplitEpi.map-section_ x F) ∙ preimage-map _)))
-          (in_all λ _. in_eq (SplitEpi.ext (simp (SplitEpi.map-section_, map-preimage))))
+pub flat_of_PreservesFiniteLimits {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ ⦃flC : HasFiniteLimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟) ⦃pflF : PreservesFiniteLimits F⦄
+    → RepresentablyFlat F
+flat_of_PreservesFiniteLimits F = RepresentablyFlat.mk λ X.
+    let instance hl =
+      HasFiniteLimits.of_HasFiniteLimits_of_size {ℓ ⊔ ν, κ, κ} (StructuredArrow X F) λ j.
+        let instance c = j.coded in
+        λ 𝒥 fJ.
+          let instance a = 𝒥 in
+          let instance b = fJ in
+          HasLimitsOfShape.of_HasLimitsOfShape-CreatesLimitsOfShape (StructuredArrow.proj X F) in
+    IsCofiltered.of_HasFiniteLimits _
 
-    -- If `F` is a fully faithful functor, split monomorphisms are preserved and reflected by `F`.
-    unfoldable pub split_mono_equiv :
-        (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄ → SplitMono f ≃ SplitMono (F $₁ f)
-    split_mono_equiv f =
-        Equiv.mk (λ f. SplitMono.map f F)
-          (λ s. record {
-            retraction = preimage F s.retraction;
-            id' = in_eq (
-                Injective.unfold (map-Injective F) _ _
-                  (rw (map-comp, map-preimage, map-id) (SplitMono.id s)));
-          })
-          (in_all λ s. in_eq (SplitMono.ext
-              (ap (preimage F) (SplitMono.map-retraction s F) ∙ preimage-map s.retraction)))
-          (in_all
-            λ x. in_eq (SplitMono.ext (SplitMono.map-retraction _ F ∙ map-preimage F x.retraction)))
+pub coflat_of_PreservesFiniteColimits {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ ⦃fcC : HasFiniteColimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟)
+    ⦃pfcF : PreservesFiniteColimits F⦄
+    → RepresentablyCoflat F
+coflat_of_PreservesFiniteColimits F =
+    (RepresentablyFlat.op_iff F).0
+      (flat_of_PreservesFiniteLimits (Functor.op F) ⦃pflF = PreservesFiniteLimits.op F⦄)
 
-    pub IsSplitEpi-iff :
-        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄ → IsSplitEpi (F $₁ f) ↔ IsSplitEpi f
-    IsSplitEpi-iff f =
-        (λ h. IsSplitEpi.mk' (
-            ⟦ Equiv.symm (split_epi_equiv f) ⟧
-              (Nonempty.some (IsSplitEpi.exists_SplitEpi ⦃i = h⦄))),
-          λ h.
-            IsSplitEpi.mk'
-              (⟦ split_epi_equiv f ⟧ (Nonempty.some (IsSplitEpi.exists_SplitEpi ⦃i = h⦄))))
+pub mod PreservesFiniteLimitsOfFlat {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {J : Type κ} ⦃cJ : Coded J⦄
+    ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄ where
+  -- (Implementation). Given a limit cone `c : Cone K` and a cone `s : Cone (K ⋙ F)` with `F`
+  -- representably flat, `s` can factor through `Functor.map_cone F c`.
+  unfoldable pub lift :
+      {K : 𝒥 ⥤ 𝒞} (F : 𝒞 ⥤ 𝒟) ⦃rfF : RepresentablyFlat F⦄ {c : Cone K} (hc : IsLimit c)
+      (s : Cone (K ⋙ F))
+      → s.pt ⟶⟨ 𝒟 ⟩ F.obj c.pt
+  lift {K} F hc s =
+      StructuredArrow.hom
+        (IsCofiltered.cone (Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F)).pt
+      ≫ F
+        $₁ hc.lift (
+            (Cone.postcompose (⇑ (record {
+              app = λ x. 𝟙⟨ 𝒞 ⟩ (
+                  ((Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F)
+                      ⋙ StructuredArrow.proj s.pt F).obj
+                    x);
+              naturality' =
+                  enc
+                    {P = (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
+                      → ((Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F)
+                              ⋙ StructuredArrow.proj s.pt F)
+                            $₁ f
+                          ≫ 𝟙⟨ 𝒞 ⟩ (
+                              ((Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F)
+                                  ⋙ StructuredArrow.proj s.pt F).obj
+                                Y)
+                        ≐ 𝟙⟨ 𝒞 ⟩ (
+                            ((Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F)
+                                ⋙ StructuredArrow.proj s.pt F).obj
+                              X)
+                          ≫ K $₁ f}
+                    λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
+            }))).obj
+              (Functor.map_cone (StructuredArrow.proj s.pt F)
+                (IsCofiltered.cone (Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F))))
 
-    pub IsSplitMono-iff :
-        (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄ → IsSplitMono (F $₁ f) ↔ IsSplitMono f
-    IsSplitMono-iff f =
-        (λ h. IsSplitMono.mk' (
-            ⟦ Equiv.symm (split_mono_equiv f) ⟧
-              (Nonempty.some (IsSplitMono.exists_SplitMono ⦃i = h⦄))),
-          λ h.
-            IsSplitMono.mk'
-              (⟦ split_mono_equiv f ⟧ (Nonempty.some (IsSplitMono.exists_SplitMono ⦃i = h⦄))))
+  pub fac :
+      {K : 𝒥 ⥤ 𝒞} (F : 𝒞 ⥤ 𝒟) ⦃rfF : RepresentablyFlat F⦄ {c : Cone K} (hc : IsLimit c)
+      (s : Cone (K ⋙ F)) (x : J)
+      → lift F hc s ≫ (⇓ (Functor.map_cone F c).π).app x ≡ (⇓ s.π).app x
+  unfolding lift
+  fac {K} F hc s x =
+      unfold CategoryStruct-comp in
+      let cone = IsCofiltered.cone (Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F) in
+      simp (Category.assoc cone.pt.hom, ← Functor.map-comp F, IsLimit.fac hc,
+          Category.comp-id (StructuredArrow.Hom.right ((⇓ cone.π).app x)),
+          StructuredArrow.w ((⇓ cone.π).app x))
+        refl
 
-    pub Mono-map_iff_Mono :
-        (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃hF₁ : PreservesMonomorphisms F⦄ ⦃hF₂ : ReflectsMonomorphisms F⦄
-        → Mono (F $₁ f) ↔ Mono f
-    Mono-map_iff_Mono f = (Mono-of_Mono-map F, λ h. map_mono F f ⦃monof = h⦄)
+  pub uniq :
+      (F : 𝒞 ⥤ 𝒟) ⦃rfF : RepresentablyFlat F⦄ {K : 𝒥 ⥤ 𝒞} {c : Cone K} (hc : IsLimit c)
+      (s : Cone (K ⋙ F)) (f₁ f₂ : s.pt ⟶⟨ 𝒟 ⟩ F.obj c.pt)
+      (h₁ : (j : J) → f₁ ≫ (⇓ (Functor.map_cone F c).π).app j ≡ (⇓ s.π).app j)
+      (h₂ : (j : J) → f₂ ≫ (⇓ (Functor.map_cone F c).π).app j ≡ (⇓ s.π).app j)
+      → f₁ ≡ f₂
+  unfolding CategoryStruct-comp CategoryStruct-id
+  uniq F {K} {c} hc s f₁ f₂ h₁ h₂ =
+      sym (StructuredArrow.Hom.w g₁) ∙ ap (λ g. c₀.pt.hom ≫ F $₁ g) e ∙ StructuredArrow.Hom.w g₂
+    where
+      G : 𝒥 ⥤ StructuredArrowᶜ s.pt F
+      G = Cone.to_structured_arrow s ⋙ StructuredArrow.pre s.pt K F
 
-    pub Epi-map_iff_Epi :
-        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃hF₁ : PreservesEpimorphisms F⦄ ⦃hF₂ : ReflectsEpimorphisms F⦄
-        → Epi (F $₁ f) ↔ Epi f
-    Epi-map_iff_Epi f = (Epi-of_Epi-map F, λ h. map_epi F f ⦃epif = h⦄)
+      cn : (f : s.pt ⟶⟨ 𝒟 ⟩ F.obj c.pt)
+          → ((j : J) → f ≫ (⇓ (Functor.map_cone F c).π).app j ≡ (⇓ s.π).app j)
+          → Cone G
+      cn f h = record {
+        pt = StructuredArrow.mk f;
+        π = ⇑ record {
+          app = λ j. StructuredArrow.hom_mk ((⇓ c.π).app j) (in_eq (h j));
+          naturality' = in_all₃ λ X Y u.
+              in_eq ((StructuredArrow.hom-eq_iff _ _).1 (Category.id-comp _ ∙ sym (Cone.w c u)));
+        };
+      }
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
-    -- If `F : 𝒞 ⥤ 𝒟` is an equivalence of categories and `C` is a `SplitEpiCategory`,
-    -- then `D` also is.
-    pub split_epi_category_imp_of_is_equivalence :
-        ⦃seC : SplitEpiCategory 𝒞⦄ ⦃equF : IsEquivalence F⦄ → SplitEpiCategory 𝒟
-    split_epi_category_imp_of_is_equivalence = SplitEpiCategory.mk λ X Y f h.
-        (IsSplitEpi-iff (inv F) f).0
-          (IsSplitEpi.of_Epi ((inv F) $₁ f) ⦃epif = map_epi (inv F) f ⦃epif = h⦄⦄)
+      c₀ : Cone ⦃𝒥 = bicone_category J⦄ (bicone_mk J (cn f₁ h₁) (cn f₂ h₂))
+      c₀ = IsCofiltered.cone ⦃𝒥 = bicone_category J⦄ (bicone_mk J (cn f₁ h₁) (cn f₂ h₂))
 
-    -- If `F : 𝒞 ⥤ 𝒟` is an equivalence of categories and `C` is a `SplitMonoCategory`,
-    -- then `D` also is.
-    pub split_mono_category_imp_of_is_equivalence :
-        ⦃smC : SplitMonoCategory 𝒞⦄ ⦃equF : IsEquivalence F⦄ → SplitMonoCategory 𝒟
-    split_mono_category_imp_of_is_equivalence = SplitMonoCategory.mk (dec (
-          in_all₄ λ X Y f m. enc (
-            (IsSplitMono-iff (inv F) f).0
-              (IsSplitMono.of_Mono _ ⦃monof = map_mono (inv F) f ⦃monof = dec m⦄⦄))))
+      g₁ : c₀.pt ⟶⟨ StructuredArrowᶜ s.pt F ⟩ StructuredArrow.mk f₁
+      g₁ = (⇓ c₀.π).app CategoryTheory-Bicone.left
 
-pub from Functor.PreservesMonomorphisms use encodes as Functor-PreservesMonomorphisms-encodes
-pub from Functor.PreservesEpimorphisms use encodes as Functor-PreservesEpimorphisms-encodes
-pub from Functor.ReflectsMonomorphisms use
-    encodes as Functor-ReflectsMonomorphisms-encodes, mere as Functor-ReflectsMonomorphisms-mere
-pub from Functor.ReflectsEpimorphisms use
-    encodes as Functor-ReflectsEpimorphisms-encodes, mere as Functor-ReflectsEpimorphisms-mere
-pub from Functor use
-    preserves_monomorphisms_of_is_right_adjoint as Functor-preserves_monomorphisms_of_is_right_adjoint,
-    preserves_epimorphisms_of_is_left_adjoint as Functor-preserves_epimorphisms_of_is_left_adjoint,
-    reflects_epimorphisms_of_faithful as Functor-reflects_epimorphisms_of_faithful,
-    reflects_monomorphisms_of_faithful as Functor-reflects_monomorphisms_of_faithful
+      g₂ : c₀.pt ⟶⟨ StructuredArrowᶜ s.pt F ⟩ StructuredArrow.mk f₂
+      g₂ = (⇓ c₀.π).app CategoryTheory-Bicone.right
 
-pub mod Adjunction where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ where
-    pub StrongEpi-map_of_StrongEpi :
-        {F : 𝒞 ⥤ 𝒟} {F' : 𝒟 ⥤ 𝒞} {A B : C} (adj : F ⊣ F') (f : A ⟶⟨ 𝒞 ⟩ B)
-        ⦃pmF' : Functor.PreservesMonomorphisms F'⦄ ⦃peF : Functor.PreservesEpimorphisms F⦄
-        ⦃sef : StrongEpi f⦄
-        → StrongEpi (F $₁ f)
-    StrongEpi-map_of_StrongEpi {F} {F'} adj f = StrongEpi.mk (Functor.map_epi F f) λ X Y z hz.
-        let m = Functor.map_mono F' z ⦃monof = hz⦄ in
-        (HasLiftingProperty-iff adj f z).1 (search ShapesStrongEpi.StrongEpi-llp)
+      r₁ : c₀.pt.right ⟶⟨ 𝒞 ⟩ c.pt
+      r₁ = StructuredArrow.Hom.right g₁
 
-    pub StrongMono-map_of_StrongMono :
-        {F : 𝒞 ⥤ 𝒟} {F' : 𝒟 ⥤ 𝒞} {A B : C} (adj : F' ⊣ F) (f : B ⟶⟨ 𝒞 ⟩ A)
-        ⦃peF' : Functor.PreservesEpimorphisms F'⦄ ⦃pmF : Functor.PreservesMonomorphisms F⦄
-        ⦃smf : StrongMono f⦄
-        → StrongMono (F $₁ f)
-    StrongMono-map_of_StrongMono {F} {F'} adj f = StrongMono.mk (Functor.map_mono F f) (
-        dec (
-          in_all₄ λ X Y z e.
-            let instance ep = Functor.map_epi F' z ⦃epif = dec e⦄ in
-            let h : HasLiftingProperty z (F $₁ f) = HasLiftingProperty.mk λ u' v' sq.
-              (CommSq.left_adjoint-HasLift_iff sq adj).0 (
-                mathlib.CategoryTheory.LiftingProperties.Basic.sq_has_lift_of_has_lifting_property _
-                  _ _ ⦃hip = ShapesStrongEpi.StrongMono-rlp (F' $₁ z)⦄) in
-            enc h))
+      r₂ : c₀.pt.right ⟶⟨ 𝒞 ⟩ c.pt
+      r₂ = StructuredArrow.Hom.right g₂
 
-    pub strong_epi_map_of_is_equivalence :
-        {F : 𝒞 ⥤ 𝒟} {A B : C} ⦃equF : Functor.IsEquivalence F⦄ (f : A ⟶⟨ 𝒞 ⟩ B) ⦃h : StrongEpi f⦄
-        → StrongEpi (F $₁ f)
-    strong_epi_map_of_is_equivalence {F} f =
-        StrongEpi-map_of_StrongEpi (Equivalence.to_adjunction (Functor.as_equivalence F)) f
+      eq : (j : J) → g₁ ≫ (⇓ (cn f₁ h₁).π).app j ≡ g₂ ≫ (⇓ (cn f₂ h₂).π).app j
+      eq j =
+          Cone.w ⦃𝒥 = bicone_category J⦄ c₀ {j = CategoryTheory-Bicone.left}
+            {j' = CategoryTheory-Bicone.diagram j} (⇑ (BiconeHom.left j))
+          ∙ sym (
+              Cone.w ⦃𝒥 = bicone_category J⦄ c₀ {j = CategoryTheory-Bicone.right}
+                {j' = CategoryTheory-Bicone.diagram j} (⇑ (BiconeHom.right j)))
 
-    pub strong_mono_map_of_is_equivalence :
-        {F : 𝒞 ⥤ 𝒟} {A B : C} ⦃equF : Functor.IsEquivalence F⦄ (f : B ⟶⟨ 𝒞 ⟩ A) ⦃h : StrongMono f⦄
-        → StrongMono (F $₁ f)
-    strong_mono_map_of_is_equivalence {F} f =
-        StrongMono-map_of_StrongMono (Equivalence.to_adjunction' (Functor.as_equivalence F)) f
+      er : (j : J) → r₁ ≫ (⇓ c.π).app j ≡ r₂ ≫ (⇓ c.π).app j
+      er j = ap StructuredArrow.Hom.right (eq j)
 
-    pub mono_coe_equiv_hom_obj_hom_equiv :
-        {F : 𝒞 ⥤ 𝒟} {F' : 𝒟 ⥤ 𝒞} (adj : F ⊣ F') {X : C} {Y : D} (f : F.obj X ⟶⟨ 𝒟 ⟩ Y) ⦃hf : Mono f⦄
-        ⦃rmF : Functor.ReflectsMonomorphisms F⦄
-        → Mono (⟦ hom_equiv adj X Y ⟧ f)
-    mono_coe_equiv_hom_obj_hom_equiv {F} adj {X} {Y} f = Functor.Mono-of_Mono-map F (
-        Mono.of_Mono_fac (
-          sym (hom_equiv-counit adj X Y (⟦ hom_equiv adj X Y ⟧ f))
-          ∙ Equiv.symm_apply_apply (hom_equiv adj X Y) f))
+      e : r₁ ≡ r₂
+      e =
+          IsLimit.uniq hc (Cone.extend c r₁) r₁ (λ j. refl)
+          ∙ sym (IsLimit.uniq hc (Cone.extend c r₁) r₂ λ j. sym (er j))
 
-    pub epi_hom_equiv_of_reflects_epi :
-        {F : 𝒞 ⥤ 𝒟} {F' : 𝒟 ⥤ 𝒞} (adj : F' ⊣ F) {X : C} {Y : D} (f : Y ⟶⟨ 𝒟 ⟩ F.obj X) ⦃hf : Epi f⦄
-        ⦃reF : Functor.ReflectsEpimorphisms F⦄
-        → Epi (⟦ hom_equiv' adj X Y ⟧ f)
-    epi_hom_equiv_of_reflects_epi {F} adj {X} {Y} f = Functor.Epi-of_Epi-map F (
-        Epi.of_Epi_fac (
-          sym (hom_equiv-counit-symm_eq_unit_comp adj X Y (⟦ hom_equiv' adj X Y ⟧ f))
-          ∙ Equiv.symm_apply_apply (hom_equiv' adj X Y) f))
+pub mod PreservesFiniteLimits where
+  -- Representably flat functors preserve finite limits.
+  pub of_flat {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃rfF : RepresentablyFlat F⦄
+      → PreservesFiniteLimits F
+  of_flat F = of_preserves_finite_limits_of_size F λ J.
+      let instance cJ = J.coded in
+      λ 𝒥 x. PreservesLimitsOfShape.mk ⦃𝒥 = 𝒥⦄ λ _. PreservesLimit.mk ⦃𝒥 = 𝒥⦄ λ _ hc.
+        Nonempty.intro (record {
+          lift = PreservesFiniteLimitsOfFlat.lift ⦃𝒥 = 𝒥⦄ ⦃finJ = x⦄ F hc;
+          fac' = recode (PreservesFiniteLimitsOfFlat.fac ⦃𝒥 = 𝒥⦄ ⦃finJ = x⦄ F hc);
+          uniq' = λ s m h. in_eq (
+              PreservesFiniteLimitsOfFlat.uniq ⦃𝒥 = 𝒥⦄ ⦃finJ = x⦄ F hc s m _ h
+                (PreservesFiniteLimitsOfFlat.fac ⦃𝒥 = 𝒥⦄ ⦃finJ = x⦄ F hc s));
+        })
+
+pub mod PreservesFiniteColimits where
+  -- Representably coflat functors preserve finite colimits.
+  pub of_coflat {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃rcF : RepresentablyCoflat F⦄
+      → PreservesFiniteColimits F
+  of_coflat F =
+      of_op F ⦃pflF = PreservesFiniteLimits.of_flat (Functor.op F) ⦃rfF = representably_flat_op F⦄⦄
+
+pub mod PreservesFiniteLimits where
+  -- If `C` is finitely complete, then `F : 𝒞 ⥤ 𝒟` is representably flat iff it preserves
+  -- finite limits.
+  pub iff_flat {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃flC : HasFiniteLimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟)
+      → RepresentablyFlat F ↔ PreservesFiniteLimits F
+  iff_flat F = search (flat_of_PreservesFiniteLimits, of_flat)
+
+pub mod PreservesFiniteColimits where
+  -- If `C` is finitely cocomplete, then `F : 𝒞 ⥤ 𝒟` is representably coflat iff it preserves
+  -- finite colimits.
+  pub iff_coflat {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃fcC : HasFiniteColimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟)
+      → RepresentablyCoflat F ↔ PreservesFiniteColimits F
+  iff_coflat F = (λ h. of_coflat F ⦃rcF = h⦄, λ h. coflat_of_PreservesFiniteColimits F ⦃pfcF = h⦄)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : SmallCategory C⦄
+    ⦃𝒟 : SmallCategory D⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃ℰ : Category {κ, ℓ} E⦄ where
+  pub lan_evaluation_iso_colim-naturality-lan-has_left_kan_extension :
+      (F : 𝒞 ⥤ 𝒟) ⦃cosFE : (X : D) → HasColimitsOfShape (CostructuredArrowᶜ F X) ℰ⦄ (F' : 𝒞 ⥤ ℰ)
+      → Functor.HasLeftKanExtension F F'
+  lan_evaluation_iso_colim-naturality-lan-has_left_kan_extension F F' =
+      Functor.has_left_kan_extension F F'
+        ⦃plkeLF = dec (
+          in_all λ Y. enc (has_colimit_of_has_colimits_of_shape (CostructuredArrow.proj F Y ⋙ F')))⦄
+
+  -- (Implementation)
+  -- The evaluation of `Functor.lan F` at `X` is the colimit over the costructured arrows over `X`.
+  unfoldable pub lan_evaluation_iso_colim :
+      (F : 𝒞 ⥤ 𝒟) (X : D) ⦃cosFE : (X : D) → HasColimitsOfShape (CostructuredArrowᶜ F X) ℰ⦄
+      → Functor.lan F ℰ ⦃lkeL = lan_evaluation_iso_colim-naturality-lan-has_left_kan_extension F⦄
+          ⋙ (evaluation 𝒟 ℰ).obj X
+        ≅ᶠ (Functor.whiskering_left (CostructuredArrowᶜ F X) 𝒞 ℰ).obj (CostructuredArrow.proj F X)
+          ⋙ colim (CostructuredArrowᶜ F X) ℰ
+  lan_evaluation_iso_colim F X =
+      NatIso.of_components
+        (λ G.
+          IsColimit.cocone_point_unique_up_to_iso
+            (⇓ (
+              Functor.is_pointwise_left_kan_extension_left_kan_extension_unit F G
+                ⦃plkeLF = dec (
+                  in_all λ Y.
+                    enc (has_colimit_of_has_colimits_of_shape (CostructuredArrow.proj F Y ⋙ G)))⦄
+                X))
+            (colimit-is_colimit (CostructuredArrow.proj F X ⋙ G)))
+        λ G₁ G₂ φ.
+          let lk : (F' : 𝒞 ⥤ ℰ) → Functor.HasLeftKanExtension F F' = λ F'.
+            Functor.has_left_kan_extension F F'
+              ⦃plkeLF = dec (
+                in_all λ Y.
+                  enc (has_colimit_of_has_colimits_of_shape (CostructuredArrow.proj F Y ⋙ F')))⦄ in
+          let P₁ = ⇓ (
+            Functor.is_pointwise_left_kan_extension_left_kan_extension_unit F G₁
+              ⦃plkeLF = dec (
+                in_all λ Y.
+                  enc (has_colimit_of_has_colimits_of_shape (CostructuredArrow.proj F Y ⋙ G₁)))⦄
+              X) in
+          let P₂ = ⇓ (
+            Functor.is_pointwise_left_kan_extension_left_kan_extension_unit F G₂
+              ⦃plkeLF = dec (
+                in_all λ Y.
+                  enc (has_colimit_of_has_colimits_of_shape (CostructuredArrow.proj F Y ⋙ G₂)))⦄
+              X) in
+          let E₁ =
+            Functor.LeftExtension.mk (Functor.left_kan_extension F G₁ ⦃lkeLF = lk G₁⦄)
+              (Functor.left_kan_extension_unit F G₁ ⦃lkeLF = lk G₁⦄) in
+          let E₂ =
+            Functor.LeftExtension.mk (Functor.left_kan_extension F G₂ ⦃lkeLF = lk G₂⦄)
+              (Functor.left_kan_extension_unit F G₂ ⦃lkeLF = lk G₂⦄) in
+          let Q₁ = colimit-is_colimit (CostructuredArrow.proj F X ⋙ G₁) in
+          let Q₂ = colimit-is_colimit (CostructuredArrow.proj F X ⋙ G₂) in
+          in_eq (
+            IsColimit.hom_ext P₁ λ T.
+              let h₂ =
+                rw (NatTrans.comp-app, NatTrans.comp-app) at
+                  (NatTrans.congr_app (out_eq (Functor.lan_unit-naturality F ⦃lkeL = lk⦄ G₁ G₂ φ))
+                    (CostructuredArrow.left T)) in
+              eq-whisker (Functor.LeftExtension.cocone_at-ι-app E₁ X T) _
+              ∙ Category.assoc _ _ _
+              ∙ whisker-eq _ (
+                  NatTrans.naturality_assoc (⇓ (Functor.lan F ℰ ⦃lkeL = lk⦄ $₁ φ))
+                    (CostructuredArrow.hom T) _)
+              ∙ sym (Category.assoc _ _ _)
+              ∙ eq-whisker (sym h₂) _
+              ∙ Category.assoc _ _ _
+              ∙ whisker-eq _ (
+                  sym (Category.assoc _ _ _)
+                  ∙ eq-whisker (sym (Functor.LeftExtension.cocone_at-ι-app E₂ X T)) _
+                  ∙ IsColimit.comp-cocone_point_unique_up_to_iso-hom P₂ Q₂ T)
+              ∙ sym (
+                  IsColimit.comp-cocone_point_unique_up_to_iso-hom_assoc P₁ Q₁ T _
+                  ∙ ι-colim_map {F = CostructuredArrow.proj F X ⋙ G₂}
+                      {G = CostructuredArrow.proj F X ⋙ G₁} _ T
+                  ∙ eq-whisker (Functor.whisker_left-app (CostructuredArrow.proj F X) φ T) _))
+
+  pub lan_preserves_finite_limits_of_flat-has_left_kan_extension :
+      ⦃colE : HasColimits ℰ⦄ (F : 𝒞 ⥤ 𝒟) (F' : 𝒞 ᵒᵖᶜ ⥤ ℰ)
+      → Functor.HasLeftKanExtension (Functor.op F) F'
+  lan_preserves_finite_limits_of_flat-has_left_kan_extension F F' =
+      Functor.has_left_kan_extension (Functor.op F) F'
+        ⦃plkeLF = dec (
+          in_all λ Y. enc (has_colimit_of_has_colimits_of_shape
+              (CostructuredArrow.proj (Functor.op F) Y ⋙ F')))⦄
+
+mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : SmallCategory C⦄
+    ⦃𝒟 : SmallCategory D⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃ℰ : Category {κ, ℓ} E⦄ {FE : E → E → Type μ}
+    ⦃cFE : (a a' : E) → Coded (FE a a')⦄ {CE : E → Type ℓ} ⦃cCE : (a : E) → Coded (CE a)⦄
+    ⦃flFE : (X Y : E) → FunLike (FE X Y) (CE X) (CE Y)⦄ ⦃conEFE : ConcreteCategory ℰ FE CE⦄
+    ⦃limE : HasLimits ℰ⦄ ⦃colE : HasColimits ℰ⦄ ⦃rlE : ReflectsLimits forget⟨ conEFE ⟩⦄
+    ⦃pfcE : PreservesFilteredColimits forget⟨ conEFE ⟩⦄
+    ⦃plE : PreservesLimits forget⟨ conEFE ⟩⦄ where
+  -- If `F : 𝒞 ⥤ 𝒟` is a representably flat functor between small categories, then the left Kan
+  -- extension along Fᵒᵖ, which takes presheaves over `C` to presheaves over `D`, preserves finite
+  -- limits.
+  pub lan_preserves_finite_limits_of_flat : (F : 𝒞 ⥤ 𝒟) ⦃rfF : RepresentablyFlat F⦄
+      → PreservesFiniteLimits (
+          Functor.lan
+            (Functor.op F)
+            ℰ
+            ⦃lkeL = lan_preserves_finite_limits_of_flat-has_left_kan_extension E F⦄)
+  lan_preserves_finite_limits_of_flat F =
+      PreservesFiniteLimits.of_preserves_finite_limits_of_size {ℓ ⊔ κ, ℓ, ℓ ⊔ κ, ℓ, ℓ} _ λ j.
+        let instance code₁ = j.coded in
+        λ 𝒥 finJ.
+          let instance a = 𝒥 in
+          let instance b = finJ in
+          PreservesLimitsOfShape.of_evaluation _ j.carrier λ K.
+            let instance fil =
+              IsFiltered.of_Equivalence (structured_arrow_op_equivalence F K.unop) in
+            PreservesLimitsOfShape.of_nat_iso
+              (Iso.symm (lan_evaluation_iso_colim E (Functor.op F) K))
+              ⦃plosJF = comp_preserves_limits_of_shape _ _
+                ⦃plosJF = whiskering_left_preserves_limits_of_shape j.carrier _⦄
+                ⦃plosJG = filtered_colim_preserves_finite_limits {FC = FE} {CC = CE}⦄⦄
+
+  pub lan_flat_of_flat : (F : 𝒞 ⥤ 𝒟) ⦃rfF : RepresentablyFlat F⦄
+      → RepresentablyFlat (
+          Functor.lan
+            (Functor.op F)
+            ℰ
+            ⦃lkeL = lan_preserves_finite_limits_of_flat-has_left_kan_extension E F⦄)
+  lan_flat_of_flat F =
+      flat_of_PreservesFiniteLimits _ ⦃pflF = lan_preserves_finite_limits_of_flat F⦄
+
+  pub lan_preserves_finite_limits_of_preserves_finite_limits :
+      ⦃flC : HasFiniteLimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟) ⦃pflF : PreservesFiniteLimits F⦄
+      → PreservesFiniteLimits (
+          Functor.lan
+            (Functor.op F)
+            ℰ
+            ⦃lkeL = lan_preserves_finite_limits_of_flat-has_left_kan_extension E F⦄)
+  lan_preserves_finite_limits_of_preserves_finite_limits F =
+      lan_preserves_finite_limits_of_flat F ⦃rfF = flat_of_PreservesFiniteLimits F⦄
+
+pub mod PreservesFiniteLimits where
+  pub iff_lan-PreservesFiniteLimits-has_left_kan_extension {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : SmallCategory C⦄
+      ⦃𝒟 : SmallCategory D⦄ (F : 𝒞 ⥤ 𝒟) (F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝)
+      → Functor.HasLeftKanExtension (Functor.op F) F'
+  iff_lan-PreservesFiniteLimits-has_left_kan_extension F F' =
+      Functor.has_left_kan_extension (Functor.op F) F'
+        ⦃plkeLF = dec
+          (in_all λ Y. enc (Types.has_colimit (CostructuredArrow.proj (Functor.op F) Y ⋙ F')))⦄
+
+pub flat_iff_lan_flat {ℓ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : SmallCategory C⦄
+    ⦃𝒟 : SmallCategory D⦄ ⦃flC : HasFiniteLimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟)
+    → RepresentablyFlat F
+      ↔ RepresentablyFlat (
+          Functor.lan
+            (Functor.op F)
+            ⌜ U {ℓ} ⌝
+            ⦃lkeL = PreservesFiniteLimits.iff_lan-PreservesFiniteLimits-has_left_kan_extension F⦄)
+flat_iff_lan_flat F =
+    (λ x.
+        lan_flat_of_flat U ⦃cFE = TypeCat.Fun.concrete_category-hom_coded⦄
+          ⦃cCE = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFE = _⦄
+          ⦃conEFE = TypeCat.Fun.concrete_category⦄ F ⦃rfF = x⦄,
+      λ H.
+        let this = PreservesFiniteLimits.of_flat _ ⦃rfF = H⦄ in
+        flat_of_PreservesFiniteLimits F
+          ⦃pflF = PreservesFiniteLimits.of_preserves_finite_limits_of_size F λ J.
+            let instance cJ = J.coded in
+            λ 𝒥 y.
+              PreservesLimit.of_lan-PreservesLimit F J.carrier ⦃𝒥 = 𝒥⦄
+                ⦃plosJF = preserves_limits_of_shape_of_preserves_finite_limits _ ⦃pflF = this⦄
+                  J.carrier ⦃𝒥 = 𝒥⦄ ⦃finJ = y⦄⦄⦄)
+
+pub mod PreservesFiniteLimits where
+  -- If `C` is finitely complete, then `F : 𝒞 ⥤ 𝒟` preserves finite limits iff the left Kan
+  -- extension along Fᵒᵖ, from presheaves of types on C to presheaves of types on D, preserves
+  -- finite limits.
+  pub iff_lan-PreservesFiniteLimits {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : SmallCategory C⦄
+      ⦃𝒟 : SmallCategory D⦄ ⦃flC : HasFiniteLimits 𝒞⦄ (F : 𝒞 ⥤ 𝒟)
+      → PreservesFiniteLimits F
+        ↔ PreservesFiniteLimits (
+            Functor.lan
+              (Functor.op F)
+              ⌜ U {ℓ} ⌝
+              ⦃lkeL = iff_lan-PreservesFiniteLimits-has_left_kan_extension F⦄)
+  iff_lan-PreservesFiniteLimits F =
+      (λ x.
+          lan_preserves_finite_limits_of_preserves_finite_limits U
+            ⦃cFE = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCE = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFE = _⦄
+            ⦃conEFE = TypeCat.Fun.concrete_category⦄ F ⦃pflF = x⦄,
+        λ x. of_preserves_finite_limits_of_size F λ J.
+          let instance cJ = J.coded in
+          λ 𝒥 y.
+            PreservesLimit.of_lan-PreservesLimit F J.carrier ⦃𝒥 = 𝒥⦄
+              ⦃plosJF = preserves_limits_of_shape_of_preserves_finite_limits _ ⦃pflF = x⦄ J.carrier
+                ⦃𝒥 = 𝒥⦄ ⦃finJ = y⦄⦄)
+
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃}
+    ⦃cE : Coded E⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄
+    (F : 𝒞 ⥤ 𝒟) (G : 𝒟 ⥤ ℰ) (X : E) where
+  pub final_structured_arrow_pre :
+      ⦃rfF : RepresentablyFlat F⦄ → Functor.Final (StructuredArrow.pre X F G)
+  final_structured_arrow_pre = Functor.Final.mk λ d.
+      CategoryTheory.IsConnected.of_equivalent
+        (Equivalence.symm (StructuredArrow.pre_equivalence F d))
+        ⦃conJ = IsCofiltered.is_connected _⦄
+
+  pub initial_costructured_arrow_pre :
+      ⦃rcF : RepresentablyCoflat F⦄ → Functor.Initial (CostructuredArrow.pre F G X)
+  initial_costructured_arrow_pre = Functor.Initial.mk λ d.
+      CategoryTheory.IsConnected.of_equivalent
+        (Equivalence.symm (CostructuredArrow.pre_equivalence F d))
+        ⦃conJ = IsFiltered.is_connected _⦄
+
+pub mod StructuredArrow where
+  pub is_cofiltered {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
+      (G : 𝒟 ⥤ ℰ) (X : E) ⦃rfF : RepresentablyFlat F⦄ ⦃cofXG : IsCofiltered (StructuredArrowᶜ X G)⦄
+      → IsCofiltered (StructuredArrowᶜ X (F ⋙ G))
+  unfolding CategoryStruct-comp
+  is_cofiltered ⦃𝒞⦄ F G X =
+      IsCofiltered.mk
+        ⦃to_is_cofiltered_or_empty = IsCofilteredOrEmpty.mk
+          (λ A B.
+            let T = pre X F G in
+            let kl = IsCofiltered.min_to_left (StructuredArrowᶜ X G) (T.obj A) (T.obj B) in
+            let kr = IsCofiltered.min_to_right (StructuredArrowᶜ X G) (T.obj A) (T.obj B) in
+            let U = IsCofiltered.min (StructuredArrowᶜ X G) (T.obj A) (T.obj B) in
+            let A' : StructuredArrow U.right F = mk (⇓ kl).right in
+            let B' : StructuredArrow U.right F = mk (⇓ kr).right in
+            in_ex (mk (hom U ≫ G $₁ hom (IsCofiltered.min (StructuredArrowᶜ U.right F) A' B'))) (
+              in_ex (sq kl (IsCofiltered.min_to_left (StructuredArrowᶜ U.right F) A' B')) (
+                in_ex (sq kr (IsCofiltered.min_to_right (StructuredArrowᶜ U.right F) A' B'))
+                  in_true)))
+          λ A B f g.
+            let T = pre X F G in
+            let e = IsCofiltered.eq_hom (T $₁ f) (T $₁ g) in
+            let U = IsCofiltered.eq (T $₁ f) (T $₁ g) in
+            let A' : StructuredArrow U.right F = mk (⇓ e).right in
+            let B' : StructuredArrow U.right F = mk (⇓ (e ≫ T $₁ f)).right in
+            let f' : A' ⟶⟨ StructuredArrowᶜ U.right F ⟩ B' = hom_mk (⇓ f).right in_refl in
+            let g' : A' ⟶⟨ StructuredArrowᶜ U.right F ⟩ B' =
+              hom_mk (⇓ g).right (
+                in_eq (sym
+                  (ap (λ z. (⇓ z).right) (IsCofiltered.eq_condition (T $₁ f) (T $₁ g))))) in
+            in_ex (mk (hom U ≫ G $₁ hom (IsCofiltered.eq f' g'))) (
+              in_ex (sq e (IsCofiltered.eq_hom f' g'))
+                (in_eq (hom_ext _ _ (ap (λ z. (⇓ z).right) (IsCofiltered.eq_condition f' g')))))⦄
+        ⦃nonempty = nonempty_elim (IsCofiltered.nonempty ⦃𝒞 = StructuredArrowᶜ X G⦄) λ Y.
+          nonempty_elim (IsCofiltered.nonempty ⦃𝒞 = StructuredArrowᶜ Y.right F⦄)
+            λ A. Nonempty.intro (mk (hom Y ≫ G $₁ hom A))⦄
+    where
+      sq :
+          {U : StructuredArrow X G} {V : StructuredArrow U.right F} {A : StructuredArrow X (F ⋙ G)}
+          (k : U ⟶⟨ StructuredArrowᶜ X G ⟩ (pre X F G).obj A)
+          (l : V ⟶⟨ StructuredArrowᶜ U.right F ⟩ mk (⇓ k).right)
+          → mk (hom U ≫ G $₁ hom V) ⟶⟨ StructuredArrowᶜ X (F ⋙ G) ⟩ A
+      sq {U} {V} k l = hom_mk (⇓ l).right (
+          in_eq (
+            Category.assoc (hom U) (G $₁ hom V) (G $₁ (F $₁ (⇓ l).right))
+            ∙ ap (λ z. hom U ≫ z) (sym (Functor.map-comp G _ _) ∙ ap (λ z. G $₁ z) (w l))
+            ∙ w k))
+
+pub mod CostructuredArrow where
+  pub is_filtered {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
+      (G : 𝒟 ⥤ ℰ) (X : E) ⦃rcF : RepresentablyCoflat F⦄ ⦃h : IsFiltered (CostructuredArrowᶜ G X)⦄
+      → IsFiltered (CostructuredArrowᶜ (F ⋙ G) X)
+  is_filtered F G X ⦃h⦄ = (IsCofiltered.op_iff_IsFiltered _).0 (
+      (IsCofiltered.iff_of_Equivalence (costructured_arrow_op_equivalence (F ⋙ G) X)).1 (
+        StructuredArrow.is_cofiltered (Functor.op F) (Functor.op G) (X ᵒᵖ₀)
+          ⦃rfF = representably_flat_op F⦄
+          ⦃cofXG = (IsCofiltered.iff_of_Equivalence (costructured_arrow_op_equivalence G X)).0
+            ((IsCofiltered.op_iff_IsFiltered _).1 h)⦄))
 
 pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {A B : C} where
-    pub StrongEpi-map_iff_StrongEpi_of_IsEquivalence :
-        (f : A ⟶⟨ 𝒞 ⟩ B) ⦃equF : IsEquivalence F⦄ → StrongEpi (F $₁ f) ↔ StrongEpi f
-    StrongEpi-map_iff_StrongEpi_of_IsEquivalence f =
-        (λ h.
-            (StrongEpi.iff_of_Arrow-iso
-                (Arrow.iso_of_nat_iso (as_equivalence F).unit_iso (Arrow.mk f))).1
-              (Adjunction.strong_epi_map_of_is_equivalence {F = inv F} (F $₁ f) ⦃h = h⦄),
-          λ h. Adjunction.strong_epi_map_of_is_equivalence {F = F} f ⦃h = h⦄)
-
-    pub StrongMono-map_iff_StrongMono_of_IsEquivalence :
-        (f : B ⟶⟨ 𝒞 ⟩ A) ⦃equF : IsEquivalence F⦄ → StrongMono (F $₁ f) ↔ StrongMono f
-    StrongMono-map_iff_StrongMono_of_IsEquivalence f =
-        (λ h.
-            (StrongMono.iff_of_Arrow-iso
-                (Arrow.iso_of_nat_iso (as_equivalence F).unit_iso (Arrow.mk f))).1
-              (Adjunction.strong_mono_map_of_is_equivalence {F = inv F} (F $₁ f) ⦃h = h⦄),
-          λ h. Adjunction.strong_mono_map_of_is_equivalence {F = F} f ⦃h = h⦄)
+  pub mod Elements where
+    pub is_cofiltered {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+        ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ (F : 𝒞 ⥤ 𝒟) (G : 𝒟 ⥤ ⌜ U {ℓ₅} ⌝) ⦃rfF : RepresentablyFlat F⦄
+        ⦃cofG : IsCofiltered (Elementsᶜ G)⦄
+        → IsCofiltered (Elementsᶜ (F ⋙ G))
+    is_cofiltered F G =
+        IsCofiltered.of_Equivalence
+          ⦃cofC = StructuredArrow.is_cofiltered F G ⟨ PUnit ⟩
+            ⦃cofXG = IsCofiltered.of_Equivalence (structured_arrow_equivalence G)⦄⦄
+          (Equivalence.symm (structured_arrow_equivalence (F ⋙ G)))
 
 -- ── rulesets
-pub ruleset unmarked = (Functor.map_mono, Functor.reflects_monomorphisms_comp, Functor.map_epi,
-    Adjunction.strong_epi_map_of_is_equivalence, Functor.is_split_epi_app,
-    Functor.is_split_mono_app, Adjunction.strong_mono_map_of_is_equivalence,
-    Adjunction.mono_coe_equiv_hom_obj_hom_equiv, Functor.reflects_epimorphisms_comp,
-    Functor.preserves_epimorphisms_comp, Adjunction.epi_hom_equiv_of_reflects_epi,
-    Functor.preserves_monomorphisms_comp)
-
-pub ruleset simps = (Functor.StrongEpi-map_iff_StrongEpi_of_IsEquivalence,
-    Functor.Mono-map_iff_Mono, Functor.IsSplitEpi-iff,
-    Functor.StrongMono-map_iff_StrongMono_of_IsEquivalence, Functor.IsSplitMono-iff,
-    Functor.Epi-map_iff_Epi)
+pub ruleset unmarked = (StructuredArrow.is_cofiltered, RepresentablyFlat.comp,
+    representably_flat_op, RepresentablyCoflat.comp, CostructuredArrow.is_filtered,
+    lan_preserves_finite_limits_of_flat, lan_flat_of_flat, Functor.Elements.is_cofiltered,
+    initial_costructured_arrow_pre, final_structured_arrow_pre,
+    lan_preserves_finite_limits_of_preserves_finite_limits, representably_coflat_op)

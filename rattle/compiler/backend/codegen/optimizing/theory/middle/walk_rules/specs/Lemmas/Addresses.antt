@@ -1,158 +1,100 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The equations behind folding sums into addresses. An address is a sum modulo 2 ^ 64, so each fold
--- is a step of arithmetic there.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+-- The equations behind the rules for sums and differences. All hold modulo the size's word, where a
+-- difference adds `back`.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.machine.specs.Sizes use size
 from Rattle.machine.types use Size
-from Rattle.mid.specs.Meaning use Regs, address, base_of, index_of
-from Rattle.mid.types use Addr
-from Rattle.walk_rules.specs.Lemmas.Arith use back, cancel_right, cancels
-from Rattle.walk_rules.specs.Lemmas.Products use mod_times
-from Rattle.walk_rules.specs.Lemmas.Signs use half, to_neg, to_pos
-from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌
-from RattleLemmas.Integers use extent
-from RattleLemmas.Proofs.Integers use +ℤ_comm, zero-+ℤ
-from RattleLemmas.Proofs.Widths use of_ℤ-to_ℤ
-from RattleLemmas.Widths use of_ℤ, to_ℤ, w64
-from native.Decide use dec_lt
-from native.Nat use add-mod-mod, add-mod_right, add-mul, mod-add-mod, mod-mod, mul_assoc
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp
+from Rattle.walk_rules.specs.Words use at, low
+from RattleLemmas.Widths use bits
+from native.Nat use
+    add-mod, add-mod-mod, add-mul-mod_self_right, div-add-mod', mod-add-mod, mod-lt, mod-mod,
+    suc-mul
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
--- the sum that an address is
-abbrev pub sum_of : ℕ → Regs → Addr → ℕ
-sum_of area ρ a = base_of area ρ a.base + index_of area ρ a.index + of_ℤ w64 a.disp
+abbrev pub P : Size → ℕ
+P s = 2 ^ bits (size s)
 
-pub address_is : (area : ℕ) (ρ : Regs) (a : Addr) → address area ρ a ≡ sum_of area ρ a % 2 ^ 64
-unfolding address
-address_is area ρ a = refl
+pub P_pos : (s : Size) → 0 < P s
+P_pos Size.S32 = omega
+P_pos Size.S64 = omega
 
--- ---- arithmetic modulo 2 ^ 64
-abbrev pub W : ℕ
-W = 2 ^ 64
+pub low-low : (s : Size) (x : ℕ) → low s (low s x) ≡ low s x
+low-low s x = mod-mod x (P s)
 
-abbrev pub Near : ℕ → ℕ → Type 0
-Near x y = x % W ≡ y % W
+pub low-lt : (s : Size) (x : ℕ) → low s x < P s
+low-lt s x = mod-lt x (P_pos s)
 
-pub Near-word : (x : ℕ) → Near (x % W) x
-Near-word x = mod-mod x W
+-- a number cut to the size reads the same
+pub at_low_l : (s : Size) (o : BinOp) (x y : ℕ) → at s o (low s x) y ≡ at s o x y
+at_low_l s o x y = ap (λ (a : ℕ). bin o (size s) a (low s y)) (low-low s x)
 
-pub Near-add : (x x' y : ℕ) → Near x x' → Near (x + y) (x' + y)
-Near-add x x' y e = sym (mod-add-mod x W y) ∙ ap (λ (n : ℕ). (n + y) % W) e ∙ mod-add-mod x' W y
+pub at_low_r : (s : Size) (o : BinOp) (x y : ℕ) → at s o x (low s y) ≡ at s o x y
+at_low_r s o x y = ap (λ (b : ℕ). bin o (size s) (low s x) b) (low-low s y)
 
-pub Near-mul : (x x' k : ℕ) → Near x x' → Near (x * k) (x' * k)
-Near-mul x x' k e = sym (mod_times x k W) ∙ ap (λ (n : ℕ). n * k % W) e ∙ mod_times x' k W
+-- what takes y back, modulo the word
+abbrev pub back : Size → ℕ → ℕ
+back s y = P s - low s y
 
-pub Near-same : (x y : ℕ) → x ≡ y → Near x y
-Near-same x y e = ap (λ (n : ℕ). n % W) e
+pub add_is : (s : Size) (x y : ℕ) → at s BinOp.Add x y ≡ (x + y) % P s
+unfolding bin
+add_is s x y = sym (add-mod x y (P s))
 
-pub Near-add_r : (x y y' : ℕ) → Near y y' → Near (x + y) (x + y')
-Near-add_r x y y' e = sym (add-mod-mod x y W) ∙ ap (λ (n : ℕ). (x + n) % W) e ∙ add-mod-mod x y' W
+pub sub_is : (s : Size) (x y : ℕ) → at s BinOp.Sub x y ≡ (x + back s y) % P s
+unfolding bin
+sub_is s x y =
+    let fits = low-lt s y in
+    let same : low s x + P s - low s y ≡ low s x + back s y = omega in
+    ap (λ (a : ℕ). a % P s) same ∙ mod-add-mod x (P s) (back s y)
 
-pub Near-of : (x y : ℕ) → x ≡ y % W → Near x y
-Near-of x y e = ap (λ (n : ℕ). n % W) e ∙ Near-word y
+-- adding y and what takes it back leaves a number as it was
+pub cancels : (s : Size) (a y : ℕ) → (a + back s y + y) % P s ≡ a % P s
+cancels s a y =
+    let P' = P s in
+    let split = div-add-mod' y P' in
+    let times = suc-mul (y / P') P' in
+    let fits = low-lt s y in
+    let whole : a + back s y + y ≡ a + suc (y / P') * P' = omega in
+    ap (λ (n : ℕ). n % P') whole ∙ add-mul-mod_self_right a (suc (y / P')) P'
 
--- ---- each fold: the sums of the address before and after
--- a base that is a register plus a number: the number goes to the displacement
-pub base_plus :
-    (b f by i d d' : ℕ) → Near b (f + by) → Near d' (d + by) → Near (b + i + d) (f + i + d')
-base_plus b f by i d d' p q =
-    Near-add (b + i) (f + by + i) d (Near-add b (f + by) i p)
-    ∙ Near-same _ _ omega
-    ∙ sym (Near-add_r (f + i) d' (d + by) q)
+-- two numbers are equal modulo the word if they are after adding the same
+pub cancel_right : (s : Size) (x y z : ℕ) → (x + z) % P s ≡ (y + z) % P s → x % P s ≡ y % P s
+cancel_right s x y z e =
+    let reorder : (a : ℕ) → a + z + back s z ≡ a + back s z + z = λ a. omega in
+    let leave : (a : ℕ) → ((a + z) % P s + back s z) % P s ≡ a % P s = λ a.
+      mod-add-mod (a + z) (P s) (back s z) ∙ ap (λ (n : ℕ). n % P s) (reorder a) ∙ cancels s a z in
+    sym (leave x) ∙ ap (λ (n : ℕ). (n + back s z) % P s) e ∙ leave y
 
--- a base that is a sum of two registers: the second becomes the index
-pub base_pair : (b x y d : ℕ) → Near b (x + y) → Near (b + 0 + d) (x + y * 1 + d)
-base_pair b x y d p = Near-add (b + 0) (x + y * 1) d (Near-same _ _ omega ∙ p ∙ Near-same _ _ omega)
+-- the two kinds of word, the size's and 64 bits
+pub word_mod : (s : Size) (x : ℕ) → x % 2 ^ 64 % P s ≡ x % P s
+word_mod Size.S32 x = omega
+word_mod Size.S64 x = omega
 
--- a base that is itself an address
-pub base_sum : (b B I D i d d' : ℕ)
-    → Near b (B + I + D)
-    → Near d' (d + D)
-    → Near (b + i + d) (B + (i + I) + d')
-base_sum b B I D i d d' p q =
-    Near-add (b + i) (B + I + D + i) d (Near-add b (B + I + D) i p)
-    ∙ Near-same _ _ omega
-    ∙ sym (Near-add_r (B + (i + I)) d' (d + D) q)
+-- ---- sums and differences, modulo the word
+pub add_comm : (s : Size) (x y : ℕ) → at s BinOp.Add x y ≡ at s BinOp.Add y x
+add_comm s x y = add_is s x y ∙ ap (λ (n : ℕ). n % P s) omega ∙ sym (add_is s y x)
 
--- a base and an index of factor 1 change places
-pub turned : (b i d : ℕ) → Near (b + i * 1 + d) (i + b * 1 + d)
-turned b i d = Near-same _ _ omega
+pub add-zero_word : (s : Size) (x : ℕ) → at s BinOp.Add x 0 ≡ low s x
+add-zero_word s x = add_is s x 0 ∙ ap (λ (n : ℕ). n % P s) omega
 
--- an index that is a number
-pub index_number : (B r k d d' : ℕ) → Near d' (d + r * k) → Near (B + r * k + d) (B + 0 + d')
-index_number B r k d d' q = Near-same _ _ omega ∙ sym (Near-add_r (B + 0) d' (d + r * k) q)
+-- word::add, word::neg
+abbrev pub plus : ℕ → ℕ → ℕ
+plus a b = (a + b) % 2 ^ 64
 
--- an index that is a register plus a number
-pub index_plus : (B r f by k d d' : ℕ)
-    → Near r (f + by)
-    → Near d' (d + by * k)
-    → Near (B + r * k + d) (B + f * k + d')
-index_plus B r f by k d d' p q =
-    let moved : Near (r * k) (f * k + by * k) =
-      Near-mul r (f + by) k p ∙ Near-same _ _ (add-mul f by k) in
-    Near-add (B + r * k) (B + (f * k + by * k)) d (Near-add_r B (r * k) (f * k + by * k) moved)
-    ∙ Near-same _ _ omega
-    ∙ sym (Near-add_r (B + f * k) d' (d + by * k) q)
+abbrev pub minus : ℕ → ℕ
+minus a = (2 ^ 64 - a) % 2 ^ 64
 
--- an index that is a shifted register: the shift goes to the factor
-pub index_scaled :
-    (B r x s k k' d : ℕ) → Near r (x * s) → s * k ≡ k' → Near (B + r * k + d) (B + x * k' + d)
-index_scaled B r x s k k' d p e =
-    let moved : Near (r * k) (x * k') =
-      Near-mul r (x * s) k p ∙ Near-same _ _ (mul_assoc x s k ∙ ap (λ (n : ℕ). x * n) e) in
-    Near-add (B + r * k) (B + x * k') d (Near-add_r B (r * k) (x * k') moved)
+-- word::neg takes a number back
+minus_is : (s : Size) (n : ℕ) → n < 2 ^ 64 → minus n % P s ≡ back s n % P s
+minus_is Size.S32 n word = omega
+minus_is Size.S64 n word = omega
 
--- the part of an index that stays through a loop goes to a base of its own
-pub regrouped : (B r x y k d b : ℕ)
-    → Near r (x + y)
-    → Near b (B + x * k + 0)
-    → Near (B + r * k + d) (b + y * k + d)
-regrouped B r x y k d b p q =
-    let split : Near (r * k) (x * k + y * k) =
-      Near-mul r (x + y) k p ∙ Near-same _ _ (add-mul x y k) in
-    let start : Near b (B + x * k) = q ∙ Near-same _ _ omega in
-    Near-add (B + r * k) (b + y * k) d (
-      Near-add_r B (r * k) (x * k + y * k) split
-      ∙ Near-same _ _ omega
-      ∙ sym (Near-add b (B + x * k) (y * k) start))
-
--- an address of a word and nothing else
-pub plain_word : (b : ℕ) → b < W → (b + 0 + 0) % W ≡ b
-plain_word b word = omega
-
--- ---- a displacement moved by a number: signed sums agree with sums modulo 2 ^ 64
-abbrev U : ℤ → ℕ
-U (pos n) = n
-U (negsuc n) = back Size.S64 (suc n)
-
-U_sum : (m k : ℤ) → Near (U (m +ℤ k)) (U m + U k)
-U_sum (pos _) (pos _) = refl
-U_sum (negsuc _) (negsuc _) = omega
-U_sum _ _ = grind_qf
-
-U_word : (z : ℤ) → extent z < W → Near (of_ℤ w64 z) (U z)
-U_word (pos n) small = refl
-U_word (negsuc n) small = omega
-
-mag_of : (by : ℕ) → by < W → extent (to_ℤ w64 by) < W
-mag_of by word = elim (dec_lt by (half w64)) [
-  | yes small ↦ rw (to_pos w64 by small) word
-  | no large ↦ rw (to_neg w64 by omega) omega
-]
-
-pub disp_sum : (d z : ℤ) (by : ℕ)
-    → z ≡ d +ℤ to_ℤ w64 by
-    → extent d < W
-    → extent z < W
-    → by < W
-    → Near (of_ℤ w64 z) (of_ℤ w64 d + by)
-disp_sum d z by is p q r =
-    let t = to_ℤ w64 by in
-    let t_word : of_ℤ w64 t ≡ by = of_ℤ-to_ℤ w64 by record { fits = r } in
-    let t_small : extent t < W = mag_of by r in
-    U_word z q
-    ∙ ap (λ (x : ℤ). U x % W) is
-    ∙ U_sum d t
-    ∙ Near-add (U d) (of_ℤ w64 d) (U t) (sym (U_word d p))
-    ∙ Near-add_r (of_ℤ w64 d) (U t) by (sym (U_word t t_small) ∙ ap (λ (n : ℕ). n % W) t_word)
+pub sub_number : (s : Size) (a n : ℕ) → n < 2 ^ 64 → at s BinOp.Sub a n ≡ at s BinOp.Add a (minus n)
+sub_number s a n word =
+    rw (sub_is s a n, add_is s a (minus n))
+      (sym (add-mod-mod a (back s n) (P s))
+        ∙ ap (λ (x : ℕ). (a + x) % P s) (sym (minus_is s n word))
+        ∙ add-mod-mod a (minus n) (P s))

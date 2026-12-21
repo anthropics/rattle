@@ -2,58 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Call {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.LargeLoops as loops
-from Rattle.mir.types use rvalue-Operand as Operand
+mod Chains {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.limits.specs.TheConstants use MAX_SHARED_BUFFERS
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.to_mid.crate.given {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Calls.Invoking use AllSuit
-from Rattle.to_mid.specs.Internal.Existing use
-    HasWords, HoldsFrame, Knows, Stays, greatest, named_by
-from Rattle.to_mid.specs.Internal.Shared.Calls use HandsAll
-from Rattle.to_mid.specs.Internal.Shared.Orders use in_one_word
-from Rattle.to_mid.specs.Internal.Shared.Routing use SameLocals
-from Rattle.x64_backend.specs.Meaning use passing_from
-from native.List use drop, length, take
-from std.List use List, map, ◌++◌
-from std.Path use ◌≡◌
+from Rattle.to_mid.specs.Internal.Shared.Chains use AreFilled
+from Rattle.to_mid.specs.Internal.Shared.Searching use Found, SearchesBody, SearchesLeft
+from Rattle.to_mid.specs.Internal.Shared.Wrapping use chains_of, weight
+from native.List use drop
+from std.List use [], ◌∷◌
 
-abbrev pub shared-call-pass_declared : goal.shared-call-pass_declared-given {1}
-shared-call-pass_declared = record {
-  loop-passing = λ now.
-      loops.Counted now.passing-iterator-initial now.passing-iterator λ passing-index. record {
-        main :
-            (done : List Operand) × (now.args.operands ≡ done ++ now.operands)
-            × (length done ≡ passing-index)
-            × HandsAll now.args.pass.old now.pass.old now.args.shared.old now.shared.old
-                now.arguments
-                (map (λ passing _. passing)
-                  (map passing_from (take passing-index now.parameters.now)))
-                done;
-        suit :
-            AllSuit now.args.pass.old (map passing_from (drop passing-index now.parameters.now))
-              now.operands;
-        exists :
-            Stays now.args.pass.old now.pass.old
-            × HoldsFrame now.pass.old now.shared.old
-            × HasWords now.pass.old.out now.arguments.words
-            × Knows now.pass.old (greatest named_by now.operands)
-            × SameLocals now.args.shared.old now.shared.old;
-      };
+abbrev pub shared-chains-are_few : goal.shared-chains-are_few-given {0}
+shared-chains-are_few = record {
+  loop-chain = λ now. loops.Counted now.chain-iterator-initial now.chain-iterator λ chain-index.
+      (now.count ≤ MAX_SHARED_BUFFERS)
+      × (AreFilled now.chains.now
+          → (chain-index ≤ now.count)
+            × (weight (chains_of now.chains.now)
+                ≤ 2 * now.count + weight (chains_of (drop chain-index now.chains.now))));
 }
 
-abbrev pub shared-call-pass_words : goal.shared-call-pass_words-given {1}
-shared-call-pass_words = record {
-  loop-operands = λ now. record {
-    main :
-        (done : List Operand) × (now.args.operands ≡ done ++ now.operands)
-        × HandsAll now.args.pass.old now.pass.old now.args.shared.old now.shared.old now.arguments
-            (map (λ _. in_one_word) done) done;
-    exists :
-        Stays now.args.pass.old now.pass.old
-        × HoldsFrame now.pass.old now.shared.old
-        × HasWords now.pass.old.out now.arguments.words
-        × Knows now.pass.old (greatest named_by now.operands)
-        × SameLocals now.args.shared.old now.shared.old;
-  };
+abbrev pub shared-chains-in_body : goal.shared-chains-in_body-given {0}
+shared-chains-in_body = record {
+  walk = λ now.
+      (last : Found)
+      → SearchesLeft now.layouts.now now.walk now.given now.chains.old last
+      → SearchesBody now.layouts.now [] (body_of now.args.body) now.args.chains.old last;
+}
+
+abbrev pub shared-chains-is_covered : goal.shared-chains-is_covered-given {0}
+shared-chains-is_covered = record {
+  loop-other =
+      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
 }

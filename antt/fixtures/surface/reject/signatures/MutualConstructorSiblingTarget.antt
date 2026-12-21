@@ -1,14 +1,15 @@
--- expect: reject [NotASignature] Node
+-- expect: reject [NotASignature] Chain
+-- message: takes no level arguments: inside its declaration `Node` is always at the declaration's own levels
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a `mutual` data block a constructor constructs the sort it is declared UNDER; a sibling
--- sort may be the target of its recursive fields only (docs/elaborator/s4 §4.12; as in Agda).
--- `weird` below is written under `data Node` but targets `Chain`.
+-- A constructor's target, and a recursive field's, is the sort applied to its parameters and
+-- indices; its universe levels are the declaration's own and are never written there
+-- (docs/elaborator/s4 §4.9, §4.12). Here a field of `link` targets the sibling `Node` with an
+-- explicit level argument.
 mutual
-  data Node (A : Type 0) : Type 0 where
-    leaf  : A → Node A
+  data Node {ℓ} (A : Type ℓ) : Type ℓ where
+    leaf : A → Node A
     inner : Chain A → Node A
-    weird : Chain A
-  data Chain (A : Type 0) : Type 0 where
+  data Chain {ℓ} (A : Type ℓ) : Type ℓ where
     stop : Chain A
-    link : Node A → Chain A → Chain A
+    link : Node {ℓ} A → Chain A → Chain A

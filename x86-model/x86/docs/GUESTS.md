@@ -1,235 +1,454 @@
-# Virtual machines
+# Where x86 departs from TSO
 
-This extends `CLAIM.md` and `COVERAGE.md` to code that starts virtual machines under the model. For the model running as a guest of a hypervisor outside it, see A37 to A41 in `CLAIM.md`. Numbers in parentheses are entries of `MEMORY.md`.
+This note lists ways in which Intel's or AMD's processors may behave differently from plain x86-TSO on ordinary memory. The last column of the summary names what covers each entry in the machine: a `Choice`, a fixed rule, an assumption, or a stuck state. `CLAIM.md` lists where the machine is stronger than an entry, and `COVERAGE.md` most places where it is looser.
 
-Modelled are EPT and nested paging, VPID and ASID, the virtual APIC, posted interrupts, AVIC, dirty logging, shadow VMCS, VMFUNC and #VE (`VmxControl.modelled`, `Virt/Svm/Check`). IOMMUs (VT-d, AMD-Vi) and device memory are not. SEV, TDX and system management mode are stuck (`COVERAGE.md`).
+`../README.md` has the manuals, the papers and a glossary.
 
-The claim ends for the whole machine when a guest is stuck, even in user code, and a guest can always bring that about, for example by running code that changed without synchronizing (37, 38). No intercept catches that, nor remote atomics, the hidden FMA4 of Zen 1 or an instruction that the APM lacks, such as WRMSRNS. So it does not support proofs that a host confines an untrusted guest. No theorem is specific to guests.
+## Plain x86-TSO
 
-The choices for virtual machines are the groups of `Config/Choice` from "Virtual machines" on, and `Chip/Standing` says which chips show each. This file names those that software relies on. In the comments of `Virt`, "usually" means without the choice. KVM is that of Linux 6.12 and 7.0, which run on the model, and of 7.2, which we read. Xen is 4.17, which we read. NVMM is NetBSD's hypervisor and bhyve FreeBSD's. The only test of this part here is `../../x86-examples/kvm`; kvm-unit-tests also ran on the model, edited, and some checks fail.
+The machine of Sewell et al. (CACM 2010) has one memory and one first-in first-out store buffer per logical processor.
 
-## Assumptions
+- A store joins its processor's buffer, and the oldest entry may move to memory at any time.
+- A load looks in its processor's buffer first, newest entry first, and reads memory if nothing there matches.
+- MFENCE waits for an empty buffer.
+- A locked instruction runs with no other processor reading or writing memory, and ends with an empty buffer.
 
-These hold at both levels of evidence. Under a hypervisor outside the model, which emulates VMX and SVM, they are part of A38. Numbers have gaps.
+So two things differ from simple interleaving: a load may pass an older store to another address, and a processor reads its own buffered stores before others can. The paper limits itself to aligned accesses of one size on write-back (ordinary cached) memory, with no faults, non-temporal stores, code modification or page-table changes. We narrow that further to integer instructions with at most one load followed by one store, and no string instructions. Inside this scope both manuals agree with TSO (SDM 3A §11.2.2–11.2.3, APM 2 §7.2), except possibly for entries 7 and 31.
 
-- **G1.** Beyond the accesses that the manuals describe, a processor reads and writes an active VMCS, and the other memory it leases for guests, only between instructions or in those for virtual machines, and not under its host's user code (SDM 3C §27.11 sets no such limit). What an SMI may save there (§34.14.1) is seen only within these limits.
-- **G2.** A VMRUN that flushes translations waits for older stores, as does such a VMX exit unless the host uses PAE paging. An exit on AMD serializes.
-  - On AMD any that waits reads the top entries of PAE paging only after older stores have landed. Intel may load them as MOV to CR3 does (23; SDM 3C §30.5.4), so a profile must keep `entryKeepsBuffer` for a PAE guest, and an exit to a PAE host need not wait (`pdptesPassStores`).
-  - VMRUN orders older non-temporal stores before the guest's stores (APM 2 §15.25.8).
-  - Other entries and exits need not wait (`entryKeepsBuffer`, `exitKeepsBuffer`), nor need a VMX entry that fails. All but an exit on AMD may keep prefetched code (`guestSwitchKeepsPrefetch`).
-- **G3.** Changing a paging mode or the second table's controls across an entry or exit without a flush is stuck. Turning EPT's flags off needs none. A guest's use of an APIC page is stuck after a change of `Vmcb.xAvic`, the page's address or its backing page under one ASID with no whole flush of the second table. A host that turns a guest's paging on flushes, even if another guest with the same VPID or ASID has since changed a control.
-- **G4.** Every processor of a vendor behaves as the table below says, though we saw some rows on only one of its chips. Many AMD rows rest on under ten cases.
-- **G5.** INIT in an SVM guest restores the host's PAT and SPEC_CTRL (seen on Zen 3 to 5). Recording instruction bytes for an exit has no effect on a device. Ports that a host passes to a guest belong to devices.
-- **G6.** Apart from skips that the SDM allows, those in the table below and those under a choice, a VM entry makes every check in SDM 3C §29.2 and 29.3.1, which say that later processors may drop some.
-- **G7.** On Intel:
-  - No address given to VMX sets the bits kept for the keys of trust domains (TDX; SDM 3C §29.2.1 and 35.4.2), and no processor is in SMX operation or under a monitor for system management mode.
-  - A VM entry that fails reads no device through an address in the VMCS.
-  - Where SDM 3C §29 only says canonical, the host's RIP must suit the paging mode it will run in, and other addresses the widest mode.
-  - Bit 7 of the EPT pointer, bit 11 of the pending debug exceptions and bits 61 and 62 of CR3 are accepted where their features exist. An exit loads those bits of CR3, as KVM needs (against §30.5.1).
-  - INVEPT ignores the upper half of its operand.
-  - The preemption timer runs while MWAIT waits with a hint for C0 or C1.
-- **G8.** On AMD:
-  - Dirty logging (PML) follows the APM and has not run on a chip. It logs every page it marks dirty.
-  - AVIC looks for an interrupt only at VMRUN, a doorbell, a delivery and writes to TPR, EOI, ICR, SELF IPI or CR8. HLT under the idle intercept may read IRR too (`heldEventNotIdle`).
-  - As KVM assumes, AVIC keeps nothing of its tables from one IPI to the next, reads IsRunning after setting IRR, and changes IRR atomically. A store to TPR, EOI or the low half of ICR in its page, or one that exits, acts once it has landed. Its requests, and the next instruction, come after all older stores. Other accesses to its registers, WRMSR among them, need not wait. Its steps for different targets may interleave (`accessesReorder`).
-  - A guest's time-stamp counter is exact at ratio 1. At other ratios it is the product with the ratio, rounded down, or ahead of that by at most the whole part of the ratio plus 8. So it may step back, as on Zen 3 and 5 at very small ratios. The real counter has not wrapped since it was last written, as chips scale the carry too (APM 2 §15.30.5).
-  - A processor without TLBSYNC ignores its intercept (not measured).
-  - For the IDs of the mode in use, the host fills AVIC's tables as APM 2 §15.29.5 asks, though the last index may name a later, invalid entry.
-  - With x2AVIC a doorbell takes 12 bits. Only guests under AVIC notice one.
-  - A width for guest-physical addresses in CPUID, as KVM reports to its guests, reserves no bits in a guest's tables.
-  - Without the field for the next instruction (nRIP), an injected #BP or #OF returns to the guest's RIP, as KVM assumes.
-  - After a VMLOAD of FS, GS, LDTR or TR with attributes that no other instruction loads, the host replaces them before it clears EFER.SVME or runs at level 1 or 2.
-  - An exit drops a debug trap that is due or held back. A task switch that marks a task busy does not count towards the bus-lock threshold (neither measured).
-  - A VMRUN that refuses and still saves state writes only the fields that an exit saves, and replaces the cached copy (inferred from APM 2 §15.5.1 and 15.6; no chip has saved).
-- **G9.** On Intel the table of posted-interrupt descriptors is read when it is used, and the virtual-APIC page, except PPR, is current while the guest runs, as KVM assumes. Posted requests are taken 32 at a time, and an IPI sent through the APIC-access page reads the table once its command has landed and posts after all older stores.
-- **G11.** A startup signal (SIPI) to a VMX guest that waits for one is lost only to a later INIT or startup signal.
-- **G12.** A read of a control structure, as by VMLOAD or under a port or MSR map, keeps its order among the loads of other instructions. In a guest on AMD, except for virtual VMLOAD and VMSAVE, it may pass a page walk as loads do (34), also where this text says that the structure is read when used. In a host, a load crosses such a read only to miss flags.
-- **G13.** From the last power-up or RESET of all processors, not INIT, to the start of a claim (`Chip/Claim`), software did nothing that the profile lets be stuck as `controlBlock`, such as storing to an active VMCS or leaving VMX operation with one not cleared.
-  - What a processor remembers of guests from before the start, other than active structures, copies of VMCBs and translations made without a second table, is gone after INVEPT of all contexts, or on AMD after a write to VM_HSAVE_PA and TLB control 1 (seen on Zen 3 to 5 for the save area and the last entry of a nested table, and on Intel for EPT entries). Until then an Intel guest without EPT sees none of what these steps would drop.
-  - The start files each translation of a guest under the mode and APIC page in which it was made.
-- **G14.** An instruction time-out (notify VM exit) strikes only between instructions or where the host could refuse an access, and not before the time allowed has passed since an instruction was last done.
-  - It may strike from the second exception or restart on, as in a long string instruction, and an endless chain that never lets a handler fetch is sure to time out. Other slow instructions and deliveries may too (`instructionTimesOut`).
-  - If it loses the guest, only the saved guest fields and the general registers are lost, and an entry that then fails its checks is stuck (not seen).
-- **G15.** A walk of the second table is ordered against older stores as a walk of the first is (34, 35; seen on Intel). A write that marks an entry under `refusingEntryMarked` does not complete.
+## Conventions
 
-What we take from chips for guests, where the manuals are silent or say otherwise. "Intel" is one chip of each family from Skylake to Granite Rapids:
+- **Union** is the weakest behaviour: anything either manual allows, or either vendor's chips were seen to do, less what `CLAIM.md` assumes. The machine may be weaker still.
+- **Ring 3** says whether user code can cause it. *Observable* means it shows only when a kernel acts.
+- **Machine** says how the model treats the entry, where the union does not. **Hardware** is what chips showed.
+- To *drain* is to empty the store buffer. A *serializing* instruction finishes all older instructions and drains before the next instruction is fetched.
+- A *non-temporal* store bypasses the cache through a write-combining buffer. *Fast strings* are the optimized REP MOVS and REP STOS (block copy and fill), which the kernel enables. VEX and EVEX are the AVX and AVX-512 encodings.
+- In examples, memory starts at zero, `‖` separates processors, and a *line* is 64 bytes. **MP** is a reader `r1 = y; r2 = x` with outcome `r1 = 1, r2 = 0`. **SB** is `x = 1; F; r1 = y ‖ y = 1; F; r2 = x` with outcome `r1 = r2 = 0`, where `F` is the instruction in question.
+- An entry with no **Hardware** line may have shown on chips, never shown (such as 7, 16 and 17) or not been tested (30, and 20 but for CLZERO).
 
-| Topic | Behaviour | Seen at least on |
-|---|---|---|
-| Flushes | A flush by address drops every piece of a large page (for INVLPGB and 4 MiB pages, see 36) | Intel, Zen 4 |
-| | Turning paging on drops what was cached without it | Intel, Zen 4 |
-| | INVLPGA for a guest without a second table reaches every context and global pages | Zen 4 |
-| | INVLPGB without an ASID reaches guests | Zen 4 |
-| | CR4.PCIDE, SMEP, SMAP and PKE, changed in a VMCB, act without a flush | Zen 4 |
-| Nested faults | A fault does not recur once the tables allow the access | Intel, Zen 4 |
-| | After a guest turns paging on or off, a refused fetch exits, even where linear and physical addresses differ | Intel, Zen 3 to 5 |
-| | An address too wide for the second table is not present (but see `COVERAGE.md` for a guest's table) | Granite Rapids, Zen 4 |
-| | Nested protection keys are ignored | Zen 4 |
-| | The execute trap (GMET) and shadow-stack checks (SSS) lift the need for the nested user bit, for data too (APM 2 §15.25.13 and 14 name only code and shadow stacks) | Zen 3, Zen 4 |
-| | Bit 63 of a nested entry is reserved while the host has NXE clear (against §15.25.7) | Zen 3, Zen 4 |
-| Events | An injected software interrupt does not count as a branch when only branches are stepped | Intel; two cases on AMD |
-| SVM | The port and MSR maps are read when used | Zen 4 |
-| | A code segment in SS sizes the stack by its D bit, and a 64-bit frame takes all of nRIP | Zen 3 to 5 |
-| | An injected fault other than #TS pushes RF set, and an injected software interrupt acts as INT | Zen 4 |
-| | An instruction pointer beyond the limit of CS faults before a pending event (seen for virtual events and a breakpoint) | Zen 3 to 5 |
-| | An interrupt shadow outlasts a delivery that exits | Zen 4 |
-| | VMRUN and exits are not recorded as branches | Zen 4 |
-| | ET and unused bits of CR0 count as changes for the selective intercept | Zen 3, Zen 4 |
-| | Bases and MSR addresses from a VMCB are sign-extended at the widest paging mode, but those of ES, CS, SS and DS are cut to 32 bits (Table B-2, against §15.5.1) | Zen 4 |
-| | Exits and VMSAVE save the S bit of data segments as it was loaded (§15.5.1 does not list it as observed) | Zen 3 to 5 |
-| | The guest's interrupt shadow delays the exit for an interrupt | Zen 3, Zen 4 |
-| | NMIs stay blocked over VMRUN, exits and an intercepted IRET | Zen 3, Zen 4 |
-| | VMRUN and exits end the watch of MONITOR, and a clear GIF holds virtual events back | Zen 3 to 5 |
-| | A virtual NMI ignores the blocking of physical ones | Zen 4, Zen 5 |
-| | In write-back memory, marking a descriptor accessed, or busy under LTR, does not count towards the bus-lock threshold, nor does a lock whose page faults | Zen 5 |
-| | An exit for a fault after part of an instruction's work saves RF as the instruction found it | Zen 3 to 5 |
-| AVIC | An incomplete IPI exits after the instruction, V_TPR or a clear GIF holds back delivery, a level interrupt stays in service at EOI, and a doorbell ends MWAIT | Zen 4, Zen 5 |
-| | A VMRUN that refuses writes to the page only if the event to inject was wrong | Zen 4, Zen 5; not tried with bad addresses |
-| | MOV to CR8 writes one byte of TPR and four bits of V_TPR | Zen 4, Zen 5 |
-| | The nested entry of its page gives permissions and is marked as usual; page tables are not redirected | Zen 4 |
-| VMX | VMRESUME may skip only checks that the state left by the last exit already fails, and that of the virtual TPR (against SDM 3C §29.2 and 29.3.1) | Intel |
-| | Paging controls that the host changes in the VMCS, other than those of G3, act without INVVPID | Intel |
-| | The check of a pending single step reads BTF from the register if the entry does not load DEBUGCTL (against §29.3.1.5) | Intel |
-| | HLT with a trap due shows as halted, and the trap ends the halt | Intel |
-| | STI and MOV SS delay the exit for INIT as they do other exits | Intel |
-| | An entry to 32-bit or 16-bit code accepts a shadow-stack pointer above 4 GiB (§29.3.1.4, against §29.3.2.3) | Sapphire Rapids and later |
-| | An IRET that faults reports that it unblocked NMIs even if it accessed no memory (against §30.2.3) | Intel |
-| | A return to an outer level clears the selector of any unusable segment | Intel |
-| | The return address of an injected software event has 32 bits in compatibility mode | Intel |
-| | VMWRITE faults on its memory operand before it refuses the field (against the order in chapter 33) | Intel |
-| | An absent page that is then mapped to the APIC-access page needs no flush (against §32.4.5) | Intel |
+## Summary
 
-## Not run on chips, or little
+† marks a case that the vendor's profile allows (or treats as stuck) although its manual does not clearly admit it. In the table, a choice marked (I) is in Intel's profile only, (A) in AMD's only, and any other in both. `Config/Choice` has the choices that are not about memory, and `GUESTS.md` those for guests.
 
-- Hosts on Zen 1 and 2.
-- On Intel: FRED, addresses in #VE, paging switches in guests without EPT, and 32-bit hosts.
-- On AMD: AVIC on Zen 3, random guests under AVIC, and processors without decode assists. Most kinds of doubtful state at VMRUN have under 20 cases. The flushes in the table above were mostly judged by counts of outcomes.
+| # | What can happen | Intel's manual | AMD's manual | Ring 3 | In the machine |
+|---|---|---|---|---|---|
+| | **A. One access may not be one event** | | | | |
+| 1 | A misaligned or wide access is seen half done | not for 2/4/8 B inside a line, or 16 B aligned moves | not inside an aligned 8 B, or any aligned 16 B † (Zen 1 does) | yes | `tearInLine` (A), `tearAligned16` |
+| 2 | Its pieces land in any order | yes | not stated † | yes | `tearUnpromised`, `tearInsideLine`, `storeTearsMidLine`, `loadsReorder`, `storesReorder` |
+| 3 | A vector lane or string element tears | lanes unpromised; string elements atomic in a line | lanes unpromised; elements unclear | yes | `tearUnpromised`, `tearInsideWord`, `tearIntoBytes`, `stringElementTears` (A), `gatherElementTears` |
+| 4 | A load mixes buffered and memory bytes | not stated † | yes | yes | `partialForwarding` |
+| 5 | One operand is loaded twice | broadcast, gather, LDDQU; vector arithmetic † | any x87 or vector load | yes | `repeatedLoads`, `floatOperandReloaded` |
+| 6 | A store is performed twice | fast strings; VPCOMPRESSB † | x87 and vector stores, unclear; strings † | yes | `repeatedStores`, `wideStoresRepeat` (A), `maskedStoreRestarts` (A) |
+| 7 | An overwritten store is dropped | not visibly | yes, scope unclear | yes | assumed invisible |
+| | **B. One instruction, several accesses** | | | | |
+| 8 | Accesses of one instruction reorder | yes | gather and scatter; else not stated † | yes | `accessesReorder`, `loadsReorder`, `storesReorder`, `laterFaultFirst` |
+| 9 | The lower of two overlapping scatter lanes wins | only for physical aliases | order unspecified | yes | `scatterOverlapReorders` (A); for aliases, `storesReorder` |
+| 10 | String stores reorder | yes | no † | yes | `stringStoresReorder` |
+| 11 | String loads reorder | unclear † | yes | yes | `stringLoadsReorder`; for the two operands of a repeated CMPSB, `accessesReorder` |
+| 12 | An unneeded access is made or skipped | some instructions; string targets † | also CMOV and masked lanes | yes | `bitTestByteAccess`, `shiftByZeroSkipsStore`, `unselectedLaneTranslated`, `maskedLaneFault` (A), `cmovSkipsLoad` (A), `repProbesTarget` (I) |
+| 13 | Stores survive a fault of their instruction | wide stores; more † | no † (ENTER does) | yes | `partialStoreOnFault`, `tornMoveTranslatesLate`, `tornLoadTranslatesLate`, `laterFaultFirst` |
+| | **C. Weakly ordered instructions** | | | | |
+| 14 | Non-temporal stores reorder with other stores | yes | yes | yes | `nonTemporalStoresReorder` |
+| 15 | A non-temporal store tears | beyond an aligned 8 B | beyond an aligned 8 B, perhaps within | yes | `Atomicity.nonTemporal` |
+| 16 | A non-temporal store lands inside a locked instruction | warned against | no | yes | assumed atomic |
+| 17 | A non-temporal load passes older loads | no | yes | yes | `nonTemporalLoadsReorder` (A), any value |
+| 18 | Direct stores reorder, but are atomic up to 64 B if aligned | yes | yes | yes | `Atomicity.direct` |
+| 19 | CLFLUSH does not order stores | no | yes | yes | `clflushOrdersNothing` (A) |
+| 20 | One-vendor weak instructions exist | ENQCMD, remote atomics | CLZERO, MCOMMIT | yes | CLZERO as 14; remote atomics are stuck; ENQCMD to RAM is refused; MCOMMIT stays off |
+| | **D. What empties the store buffer** | | | | |
+| 21 | A load passes SFENCE and LFENCE | yes | yes | yes | `BufferedFence.sfence`, `Fence.lfence` |
+| 22 | Fetch, RDTSC or an APIC write passes MFENCE | yes | no | yes | `mfenceOrdersDataOnly` (I) |
+| 23 | A control-register write does not drain | MOV CR8; the loads of MOV CR3 † | LMSW; MOV CR8 † | no | `cr8WriteKeepsBuffer`, `lmswKeepsBuffer` (A), `pdptesPassStores` (I) |
+| 24 | WRPKRU does not drain | yes | no † (Zen 3 to 5 do not fence) | yes | `wrpkruKeepsBuffer` |
+| 25 | Entering the kernel does not drain or refetch | INT n, SYSCALL; faults and interrupts † | SYSCALL; INT n, faults and interrupts † | yes | `deliveryKeepsBuffer`, `pageFaultKeepsBuffer`, `interruptKeepsPrefetch` (I) |
+| 26 | An MSR write does not drain | x2APIC, TSC deadline, others | x2APIC, FS and GS base, others | yes, via SENDUIPI | `apicWriteKeepsBuffer`, `segmentBaseWriteKeepsBuffer` (A), `startupUnordered`, `startupLost` |
+| 27 | OUT precedes older stores | unclear | no | if the kernel grants ports | assumed not to |
+| 28 | RDTSC is sampled out of order | yes | yes | yes | one free clock per processor |
+| 29 | A misaligned lock tears | no; may fault | no; may trap | yes | one `rmw` step; `checkSplitLock` |
+| 30 | Transactions commit atomically | yes | absent | yes | stuck |
+| 31 | A store waits forever | non-temporal; else not stated | not stated | yes | `Fair` |
+| | **E. Accesses the program did not write** | | | | |
+| 32 | An old translation is used | yes; per line † | yes; per line † | observable | `Tlb.Fill`, `rmwTranslatesTwice`, `linesTranslatedApart` |
+| 33 | A fault follows widened rights | once; entries outlive it † | no; entries outlive it † | observable | `spuriousPageFault` (I), `Tlb.noteFault`, `Tlb.afterFault` |
+| 34 | A page walk misses older stores | yes, but only a fetch faults, even after a drain | yes | observable | `walkSkipsBuffer`, `faultSkipsBuffer` (A), `earlyWalkFault` (I), `loadPassesWalk` (A) |
+| 35 | Page flags are set early, without a drain | yes; dirty apart from the write, or on a read-only entry | yes; dirty early by PREFETCHW, for masked-out lanes, and apart from the write † | observable | `markKeepsBuffer`, `markPassesStore`, `dirtyMarkedApart`, `refusingEntryMarked` (I), `pagesTranslatedTwice` |
+| 36 | An invalidation leaves entries behind | after CR4.PSE, CR4.PKE or MTRR writes; after setting CR4.SMEP † | upper levels, if so configured; after setting CR4.SMEP; Intel's cases † | no | `Walk.droppedBy`, `Step.shootdown`, `controlsKeepTlb`, `keysKeepTlb`, `invlpgbPassesIssuer` (A), `invlpgbSplits` (A), `invlpgbPassesTarget` (A), `invlpgbKeepsCode` (A), `invlpgbSkipsBystander` (A), `invlpgbSkipsOtherAsid` (A), `invlpgbSeesHighBits` (A) |
+| 37 | Old code runs after an own store | until a jump or serializing † | no † | yes | stuck: `staleOwnCode` (I), `streamedCodeMissed`; a running REP: `repOutlivesCode` |
+| 38 | Old code runs after another's store | until serializing | until serializing; 8 B patches defined | yes | `staleCode`; stuck: `patchUndefined` (I) |
+| 39 | System tables are updated without a drain | unclear † | yes | observable | `markKeepsBuffer`, `postingKeepsBuffer` |
+| | **F. Seen on hardware only** | | | | |
+| 40 | A block copy that overwrites its source through another mapping stores wrong values | not stated † | no † | via mappings | `aliasedCopyUndefined` |
+| 41 | An instruction is seen done in parts | no | no † | yes | `upperHalfApart` (A), `wideStoreHalvesApart` (A), `vmovddupReadsLess` (A), `vdppsHalvesApart` (A) |
+| 42 | A store to a monitored line does not end MWAIT | from a device, in deep states | from a device or itself; before a load of the line † | yes (MWAITX) | `MonitorTriggered` |
+| | **G. Memory types** | see section G | see section G | via mappings | stuck |
 
-## Beyond the manuals
+The model has these behaviours, which chips show and their vendor's manual does not admit:
 
-- On Intel the preemption timer ends early, as if its value were converted to ticks of the crystal clock (CPUID 15H) with 16 bits of fraction and cut to 32 bits (compare Intel erratum EMR158). We assume that no Intel processor ends it earlier, and that it loses at most one part in 2^15 where CPUID gives no ratio.
-- From Sapphire Rapids on, an exit on the APIC-access page reports a user interrupt's access as an instruction's (against SDM 3C Table 30-6).
-- On Intel, an instruction that wrote a register on the APIC-access page may read it back with no exit (against SDM 3C §32.4.2).
-- On Intel, setting a flag in one guest table may fault on another that is read-only.
-- On Zen 4, with read-only guest tables allowed (ROGPT), a guest table that is only read is marked dirty.
+- Intel: a reloaded operand of vector arithmetic (5), a repeated VPCOMPRESSB store (6), extra checks of a string target (12), early loads by MOV CR3 (23) and a fault at the second cache line of a store (32).
+- AMD: a torn aligned 16-byte load on Zen 1 (1), a repeated string store on Zen 3 (6), no drain at MOV CR8 (23) and no fence at WRPKRU on Zen 3 to 5 (24).
+- AMD, outside plain memory order: a REP that outlives its own code (37), instructions seen done in parts (41), a missed wake-up (42), and `suspendKeepsRf` (`Config/Choice`).
+- Both: pushes left by a faulting ENTER (13), stores left buffered by a fault (25), translations left by a page fault (33) and wrong aliased copies (40).
 
-## Open results that software relies on
+## A. One access may not be one event
 
-The manuals leave these open, ask software for more, or have errata against them. A profile with the choice allows other results, or is stuck; each line says what holds without it. A proof about software that relies on a line needs a profile without the choice. The software is named in parentheses where we know of one.
+### 1. Atomic accesses
+- **TSO:** every access is one indivisible event.
+- **Intel:** bytes; aligned 2, 4 and 8 bytes; unaligned 2, 4 and 8 bytes inside one line; and, with AVX, 16 bytes through MOVAPS, MOVAPD, MOVDQA and their unmasked 128-bit VEX and EVEX forms (3A §11.1.1). Section 11.2.3.1 repeats only the aligned cases. Nothing wider is promised (1 §14.9, §15.7).
+- **AMD:** any access inside an aligned 8 bytes; with AVX, any aligned 16-byte load or store (2 §7.3.2, 1 §3.9.1.3).
+- **Union:** inside an aligned 8 bytes, plus Intel's 16-byte list when AVX is enumerated.
+- **Example:** `store all-ones ‖ load`, same address and size, returning a mix of old and new bytes. At 8 bytes and offset 4, Intel forbids it and AMD allows it. With an aligned MOVUPS the manuals say the reverse.
+- **Hardware:** Zen 1 tears the aligned 16-byte operand of a 256-bit VCVTPS2PD, so the AMD profile also keeps to Intel's list.
 
-Both vendors:
+### 2. Torn pieces
+- **TSO:** not covered.
+- **Intel:** no order among the pieces, and a load need not use the order of the store (3A §11.2.3.1). Piece size is not given. The ordering rules apply to each piece against other instructions.
+- **AMD:** other processors may interleave with a misaligned access (2 §7.3.2). Section 7.2 states its rules for aligned accesses only, while Table 7-4 has no alignment condition.
+- **Union:** single bytes in any order, each ordered as usual against other instructions.
+- **Example:** `line-crossing store ‖ load high byte; load low byte` seeing new then old, and the mirror image.
+- **Machine:** without `tearInsideLine` an access is cut only at the end of a line, and a store under `storeTearsMidLine` also in its middle. Without `loadsReorder` or `storesReorder` the pieces go in rising order. The byte-wise accesses of entry 3 keep every cut and order.
 
-- `exitLosesUpperHalves`: an exit from 32-bit or 16-bit code keeps the upper halves of registers, except under `upperRspDropped`, and a VMX entry to such code loads or clears that of RSP (KVM).
-- `switchLosesRegisters`: R8 to R15 and the vector registers from 8 on outlast a guest or host that is outside long mode, but for a failed task switch (KVM, when it emulates system management mode).
-- `doubleFaultFrameFree`: an exit for #DF saves the CS and RIP of the instruction that faulted.
+### 3. Elements and lanes
+- **TSO:** not covered.
+- **Intel:** a string element is atomic if it lies in one line (3A §11.2.4). Nothing is said of vector lanes or of gather, scatter and masked elements.
+- **AMD:** 2 §7.3.2 speaks of single loads and stores; 1 §3.9.1.3 covers only instructions that do nothing but one load or store. Lanes are not mentioned.
+- **Union:** read literally, only bytes inside any multi-access instruction. We assume, relying on 2 §7.3.2, that each push and simple operand is its own access under entry 1. A lane of a wide access may tear, and so may an element of a repeated string instruction, gather or scatter, and a compressing store without a mask.
+- **Example:** `32-byte aligned store ‖ aligned 4-byte load` returning a mixed value.
+- **Machine:** without `tearInsideWord` and `tearIntoBytes`, an access is cut only at addresses that are multiples of 8, between masked lanes, and in the middle of an unmasked operand, as Zen 4 does at 64 bytes. Far pointers and 80-bit numbers that are stored in two, save areas, command blocks and unmasked compressing stores still tear into bytes.
 
-Intel:
+### 4. Partial forwarding
+- **TSO:** not covered, as sizes are uniform.
+- **Intel:** only whole forwarding is shown (3A §11.2.3.5).
+- **AMD:** a load may merge buffered bytes with memory bytes, or wait (2 §7.1.2, §7.2).
+- **Union:** bytewise merge.
+- **Example:** SB with byte stores, where `F` is a 2-byte load of the byte just stored and its neighbour. The outcome shows that `F` merged a buffered byte with a memory byte; a part that waits for the drain forbids it.
+- **Machine:** `Profile.strict` waits for the drain, so it is tighter than a bytewise TSO.
+- **Literature:** Alglave et al. (TOPLAS 2021, §5.4.3) give mixed-size axioms.
 
-- `vmxReportsFree`: undefined bits in exit qualifications and event fields are clear, an exit for a bus lock sets bit 26 of its reason, and top paging entries (PDPTEs) are saved as loaded (KVM, kvm-unit-tests). In an EPT violation bit 6 is as with mode-based execution, and bits 9 to 11 stay free.
-- `vmxOptionsReportFree`: the same for exits on a full log or a time-out. A failed access to a shadow VMCS notes its error there.
-- `failedEntryLoads`: an entry that fails its checks loads nothing (kvm-unit-tests).
-- `idleExitFieldsFree`: an exit clears some information fields that it does not use (`idleField`), but for error codes under a hypervisor, and keeps the guest-physical address. It reports a length below 16: the instruction's, if it raises a fault of `Exception.tellsLength`, or EPT or the APIC-access page refuses its access or the event that it asks for, or that event times out, which is not measured.
-- `exitAddressNarrow`: an exit from compatibility mode reports the whole address (KVM with shadow paging).
-- `listsRefusePastApic`: the lists of MSRs to load and store may name 900H to FFFH (Xen).
-- `timerOfOneStalls`: a preemption timer of 1 expires (KVM; against Intel erratum SPR61).
-- `timerFollowsCounter`: writes to the time-stamp counter do not move the preemption timer (against SDM 3C §28.5.1).
-- `exitDropsHeldStep`: an exit after MOV SS saves the delayed single step (KVM).
-- `injectedIntSteps`: a software interrupt injected after MOV SS drops a pending single step, as the instruction does without `heldStepTraps` (SDM 3C §29.7.3 asks for the same treatment).
-- `parkedInitKept`: an INIT sent to a guest that waits for its start is dropped (KVM).
-- `apicPageMissed`: guests with different VPIDs on one EPT root may differ in their APIC mode without a flush (KVM).
-- `virtualPprInPage`: under virtual-interrupt delivery, only an exit writes PPR to the page, and RDMSR of PPR clears EDX (against SDM 3C §32.1.3 and §32.5).
-- `notificationHidesRequest`: the next virtual interrupt is recognized at once after a virtual notification of user interrupts (beyond SDM 3C §32.2.3).
-- `instructionTimesOut`: only exceptions and restarts time out (G14), so a guest makes progress even if the time allowed is 0 (KVM).
-- `timeoutLosesGuest`, `timeoutLosesEvent`: an instruction time-out saves the guest and the event being delivered (KVM).
+### 5. Repeated loads
+- **TSO:** one read per operand.
+- **Intel:** an AVX-512 operand that copies one memory element to all lanes may load it several times, visibly (1 §15.6.3). The AVX2 gathers and the unaligned load LDDQU may reload or load more (their pages).
+- **AMD:** x87, MMX and vector instructions may read a location several times (2 §7.4.3); gathers too (4 §1.3.3).
+- **Union:** each use of a broadcast element is a separate load. Vector arithmetic may load twice, as below. Other cases add nothing to entry 2.
+- **Example:** `x = 1 ‖ add with a broadcast operand`, lanes disagreeing.
+- **Hardware:** around denormals, Intel parts load the operand of vector arithmetic again. The first value decides the invalid, denormal and zero-divide exceptions, and may set its overflow, underflow and inexact flags without a fault. Its flags can stay if the second load faults. The second value decides the rest, so a NaN can appear with no trap. Comparisons to flags or masks, horizontal sums and conversions to or from general registers load once.
 
-AMD, what an exit reports:
+### 6. Repeated stores
+- **TSO:** one write per store.
+- **Intel:** a fast-string store may be repeated (3A §11.2.4.1, 1 §7.3.9.3), but before any store of a later instruction. Otherwise repeats are invisible (3A §11.2.3).
+- **AMD:** x87 and vector instructions may write several times (2 §7.4.3). The text warns about uncached memory and does not say whether this shows on ordinary memory.
+- **Union:** an element may be stored again until a later instruction's ordinary store reaches memory or the buffer drains, and a copy may load its source again first. An interrupt may find elements stored beyond the registers. A 512-bit VPCOMPRESSB may store its first bytes twice. On AMD a wide store made in pieces may be made twice, and so may the first lane of a masked store; we assume the rest of AMD's case is invisible on ordinary memory.
+- **Example:** `rep stosb of 1 over x ‖ wait for x = 1; x = 2`, ending with `x = 1`.
+- **Hardware:** recent Intel parts repeat stores of long copies and fills, and copies reload the source; Ice Lake repeats those of short copies too. Skylake repeats some after an interrupt or fault, Cascade Lake after a fault, and Zen 3 one byte after a fault. Intel parts from Ice Lake on repeat up to the first half of a 512-bit VPCOMPRESSB, or fault after it. Just after the thread has slept, Zen 4 stores the first lane of a 128-bit VEX masked store and then fetches the instruction again.
 
-- `svmReportsFree` (KVM, Xen, bhyve, kvm-unit-tests):
-  - It clears undefined and reserved information, but reports a code for #TS.
-  - It copies an injected event, and does not mark the first fault that would escalate as external.
-  - It saves only R, L and D of CS, and all attributes of other segments.
-  - It records 15 instruction bytes if it can, and saves whole a branch record that VMRUN loaded with seven equal top bits.
-  - A nested fault on a guest's table does not report the SSS mark (against APM 2 §15.25.6).
-- `absentEntryUnmarked`: an absent or reserved last nested entry still reports its SSS mark.
-- `invpcidReportFree`: INVPCID reports its address and type (KVM).
-- `debugAliasResolved`: DR4 and DR5 are numbered as written (kvm-unit-tests).
-- `nestedFetchMarked`: a nested fault is marked as a fetch only if the host's tables can forbid code.
-- `trappedFetchLooksUser`: under GMET or SSS a nested fault on a kernel fetch or shadow-stack access has the user bit clear (kvm-unit-tests; against AMD errata 1218 and 1244). Zen 3 sets the bit.
-- `exitSetsRf`, `taskExitSetsRf`, `int1ExitKeepsRf`: an exit saves RF as it was, or clear for INT1. Zen 3 shows the first.
-- `debugExitKeepsControls`: an exit for #DB clears the branch controls of DEBUGCTL.
-- `shutdownLosesGuest`: an exit for a shutdown saves the guest like any other exit.
-- `nullSegmentSavedFree`: a null segment is saved as it was, without its attributes, or cleared.
+### 7. Store coalescing
+- **TSO:** every store reaches memory.
+- **Intel:** write-back stores may be combined (3A §11.2.5, §14.3) but always appear in program order (§14.10).
+- **AMD:** a store that is later overwritten may never be performed (2 §7.2). The example leaves the instructions in between open. This conflicts with the store-order rule of the same section, which ranks lower in its priority list.
+- **Union:** unresolved. Merging adjacent stores is invisible and needs no rule. Dropping a store across another store would break sequence locks, so we assume adjacent only.
+- **Example:** `x = 1; y = 1; x = 2 ‖ MP`. TSO forbids the outcome; the loose reading allows it.
 
-AMD, entering and running a guest:
+## B. One instruction, several accesses
 
-- `svmEffectsFree`:
-  - VMRUN refuses bits 63 to 52 of the nested root or, outside long mode too, of CR3, most EFER bits that the processor lacks, and vectors 28 and 29.
-  - It accepts exceptions foreign to the mode, and a user shadow stack in virtual-8086 mode.
-  - Unless it delivers an event, it clears the upper half of RSP if code and stack have 32 bits.
-  - An injected #TS pushes RF clear, and an exit resets DR7.
-  - With a filter count of zero every PAUSE exits, whatever the threshold.
-- `refusedVmrunSaves`: a VMRUN that refuses leaves the guest's state in the VMCB alone (KVM).
-- `refusedVmrunLoadsFree`: a VMRUN that refuses has loaded the guest's CR2 if only the event to inject was wrong, and keeps the mode.
-- `refusedVmrunKeepsCopy`: a VMRUN that refuses replaces the older cached copy of the VMCB, as any exit does.
-- `spareCleanBitsCount`: undefined clean bits are ignored, so fields that have no bit are always loaded (Xen).
-- `wideV86Code`: CS.D selects 32-bit code in virtual-8086 mode.
-- `iretHostNmisFree`: an IRET that unmasks virtual NMIs leaves physical ones blocked, unless it enters another task or virtual-8086 mode. Any other IRET unblocks them (KVM).
-- `heldEventNotIdle`: HLT exits as idle unless a virtual event would end the halt (against APM 2 §15.9). Under a clear GIF or a trap that is due, it may do either.
-- `wholeSaveArea`: VMRUN leaves the fields of VMSAVE in the save area alone (KVM).
-- `controlsNeedFlush`, `writeProtectNeedsFlush`: a host may change paging controls other than those of G3 without the flush that APM 2 §15.16 asks for. They act as on a bare machine, but drop no translation (KVM, Xen). TLB control 7 does not count as that flush.
-- `apicPageIgnoresAsid`: under AVIC, a processor needs no flush between two virtual processors of a guest with different ASIDs (KVM).
-- `avicFree` (KVM):
-  - AVIC writes the low byte of PPR at entry. After that it uses its own copy, and writes PPR when the copy changes.
-  - A write to TPR, CR8 or EOI weighs the request seen at the last look, not IRR, and withdraws no offer. Of these, only EOI reads ISR.
-  - It delivers the interrupt it found earlier, shows it in V_IRQ, and honours the VINTR intercept.
-  - It ignores the enable bit, and leaves TMR and ICR alone.
-  - It faults on writes to read-only MSRs. An exit after WRMSR saves the interrupt shadow and RF from before it.
-- `oddAvic`: a debug trap due at an AVIC exit is lost (KVM, when it steps a guest), and reserved values act as `Virt/Svm/Avic` says.
-- `scaledAdjustFree`: a guest reads TSC_ADJUST, taken as unsigned, times the ratio, with halves rounded up.
-- `ipiIndexCountsCluster`: with x2AVIC, an incomplete logical IPI reports the target's place in its cluster plus a quarter of the cluster's number, rounded down. Zen 5 reports the target's number.
+### 8. Order inside an instruction
+- **TSO:** the events of one instruction are separate and only partly ordered (Owens et al., TPHOLs 2009, §3.2).
+- **Intel:** no order among the accesses of an unlocked instruction (3A §11.2.3.1). Gather, scatter and VMASKMOV pages say so again.
+- **AMD:** no order for gather and scatter (4 §1.3.3); far-pointer loads are not atomic (1 §3.3.4); otherwise silent.
+- **Union:** a store follows the loads that feed it, overlapping accesses keep their order, and the rest is free. Read literally, a store may even precede an unrelated load of its own instruction. This covers CMPS, ENTER, far transfers, PUSHA, register-state saves (FSAVE, XSAVE), matrix-tile and per-lane masked moves, and shadow-stack pushes.
+- **Example:** `x = 1; y = 1 ‖ cmpsq` on `x` and `y`, with flags showing `x = 0, y = 1`. One operand assignment needs only separate events; seeing it under both needs reordering, as does MP on the two pushes of `enter 0,1`.
+- **Machine:** without `laterFaultFirst` the accesses of common user instructions may still reorder, but a fault waits for the accesses before it. Some orders are fixed (A3, N41).
+- **Hardware:** which data access faults first was fixed on each chip tested, while no mapping changed.
 
-## What a proof about KVM must still assume
+### 9. Overlapping scatter lanes
+- **TSO:** not covered.
+- **Intel:** elements that overlap, even partly, are written from low lane to high, and a fully overwritten one may be skipped. Lanes whose different addresses map to one physical location are not ordered (VPSCATTERDD).
+- **AMD:** order unspecified but repeatable on a part, with no exception for overlap (4 §1.3.3).
+- **Union:** any lane may win. This is visible to a single thread.
+- **Example:** scatter two lanes to one address and read it back.
 
-A proof about KVM must assume at least these.
+### 10. String stores
+- **TSO:** in order.
+- **Intel:** stores of one REP MOVS or REP STOS are unordered when fast strings are enabled, and ordered against all other stores. An interrupt splits the operation at an element boundary (3A §11.2.4.1).
+- **AMD:** no exception for string stores (2 §7.2).
+- **Union:** unordered.
+- **Example:** `rep stos over x then y ‖ MP`.
 
-- On AMD: no `invlpgaSparesNested`, before Linux 7.2. Only Zen 4 and 5 settle all the other rows marked (KVM).
-- On Intel: none of the three choices for time-outs and no `timerOfOneStalls`, and under `manual` no `exitKeepsBuffer`. It must also assume that INVVPID by address drops a 4 MiB page under EPT (36). A host with PAE paging also needs its exits to wait, which no profile can state (G2).
-- Guests may need `withCurrentCode`.
-- With `allow_smaller_maxphyaddr` on Intel: the guest's own entry gets no accessed or dirty flag before EPT refuses its page.
-- A guest that chooses or writes the structures of a VMCS can make its host stuck.
-- KVM is stuck if it sets bit 55 or 62 of the counters' status for a guest (MSR 391H).
-- It is also stuck where `COVERAGE.md` says: a request set in a virtual-APIC page in use, SMI intercepted on a bare processor before firmware locks it, and guests entered before the run began.
-- KVM's host is Linux, which no valid profile lets be proved correct (`CLAIM.md`).
+### 11. String loads
+- **TSO:** in order.
+- **Intel:** no exception in 3A §11.2.2, but §11.2.3.1 promises no order inside one instruction.
+- **AMD:** loads of different iterations may be reordered (2 §7.2).
+- **Union:** unordered within one execution. A comparison may load past the element that ends it, up to its count and also beyond an unmapped page; these loads can race. A copy may load before its target is translated, also in ENTER and call gates. A copy or fill may stop up to a line before an element that fails, with later targets dirty.
+- **Example:** `x = 1; y = 1 ‖ rep movs reading y then x`, copying `y = 1, x = 0`.
+- **Hardware:** seen on every Zen part, and from Sapphire Rapids on for CMPSB, which loads up to a line of its source first.
 
-A proof that the host regains control by an interrupt, or takes one that stays pending over an exit, needs a stronger premise than `Fair`. On AMD `Fair` is enough, with no bound, for a guest that does not halt, wait or shut down, if #DB and #AC exit: another processor unmaps all its memory and flushes the second table with INVLPGB, where CPUID offers that.
+### 12. Optional accesses
+- **TSO:** takes the list of accesses as given.
+- **Intel:** CMPXCHG writes back on failure. CMOV always loads. Bit tests may access the operand-sized word holding the bit. XSAVE may access components it does not save (1 §13.13). VMASKMOV never faults on unselected lanes but may set their page flags (entry 35); MASKMOVDQU may fault.
+- **AMD:** CMPXCHG always writes. CMOV may fault when false. VMASKMOV may fault on unselected lanes but does not write them.
+- **Union:** an optional access may be made or skipped. Neither manual says whether a memory shift by zero writes back, so both are allowed.
+- **Example:** `unlocked failing cmpxchg on x ‖ x = 1` ending with `x = 0`. Likewise unlocked BTS against a store to the next byte.
+- **Hardware:** unselected lanes of EVEX operands mark pages dirty and match data breakpoints on Zen 5, so both ends of any masked operand may be translated. On Ice Lake REP MOVS and STOS may fault as for a load at the next target (rarely on Skylake and Cascade Lake), and REP MOVS at the element just counted (`repProbesTarget`).
 
-## Looser than a manual
+### 13. Stores before a fault
+- **TSO:** no faults.
+- **Intel:** an x87 or vector store wider than 8 bytes may complete some pieces and then fault (3A §11.1.1, §5.10.4.4). This can happen inside one page, so pieces are translated separately and may use different cached entries. Strings and scatters keep their progress. Otherwise a fault restores the state, except for POPAD's registers (§7.5).
+- **AMD:** an interrupted instruction updates no state (2 §8.1.2), apart from strings, gathers and scatters.
+- **Union:** by the manuals, only the cases above; gather and scatter may also have done lanes above the faulting one. Silicon goes further, so we let any store issued by a multi-access instruction stay. Pieces of a wide load, lanes of a masked load and the two parts of a saved register may likewise use different translations. No source shows a partial integer store of up to 8 bytes.
+- **Example:** a 16-byte store across a mapped and an unmapped page; the handler reads the mapped half.
+- **Machine:** under every profile a task switch, or a transfer that also writes the shadow stack, may fault after some of its stores.
+- **Hardware:**
+  - A faulting ENTER or PUSHA leaves its pushes on both vendors.
+  - A masked load read its low lanes before its second page was mapped.
 
-- MSRs for branch records, samples and traces may be refused in a list, as by RDMSR and WRMSR (KVM and Xen list them).
-- The first count of the preemption timer may come at any time within its period.
-- Under a hypervisor outside the model, a blocked NMI or an interrupt in a shadow may exit, and on Intel either may come before the exit for an open window.
-- The free entries of the dirty log hold anything until an exit counts them.
-- Stack and system instructions and deliveries may exit on the APIC-access page (`apicExitsOptional`), and with `flagsBeforeStore` so may unlocked updates. ENTER's check of the new top, and the delivery of a fault that follows a write there, may do so in every profile. So may a locked instruction, and an exit for a write other than a plain store may report a bus lock. Both were seen only for locks on a page that is not write-back.
-- A guest may pair an old lookup in one table with a new one in the other.
-- VMRUN may refuse an injected interrupt with vector 29, and reserved bits of DBGEXTNCTL. A write to VM_HSAVE_PA may fault for a page outside RAM (against APM 2 §15.30.4).
-- An exit may clear the VMCB fields at 110H and 118H. If it swaps branch records on a processor without the LBR stack, it may write any word from 698H on but SPEC_CTRL; Zen 3 writes up to 6DFH.
-- On AMD the second table's dirty flag may be set without the write.
-- On Intel a notification of user interrupts that was not injected need not cause a monitor-trap exit (Granite Rapids gives none). A virtual one may clear bytes B0H to B7H of the virtual-APIC page. If one meets a breakpoint, a halted guest may stay halted until the trap. Both are seen from Sapphire Rapids on.
-- A guest that passes from 32-bit to 64-bit code may keep the upper half of RSP.
-- On AMD a masked virtual interrupt, or under V_INTR_MASKING a masked real one, need not end an MWAIT that asks to wake on masked interrupts.
-- On AMD virtual NMIs may stay masked after an IRET into a task with the trap bit.
-- On AMD an INIT that is not intercepted may end the guest before its stores have landed (`exitKeepsBuffer`), and in every profile before a single-step trap.
-- On Intel a guest's page fault drops entries under the current EPT root only (against SDM 3C §31.4.3.1).
-- INVLPGA need not reach a guest with a second table (`invlpgaSparesNested`), nor a partial INVLPGB that table.
-- On AMD a nested fault inside a task switch that is not intercepted may leave the task half loaded or its registers lost, as Zen 4 does once segments load. KVM intercepts task switches. The exit may come before the check of the new task's limit, as on Zen 3 to 5 (against APM 2 §15.14.1).
-- On Intel a processor that keeps posting interrupts can hide the host's vectors below the notification vector. Under `Fair` only the preemption timer is sure to end the guest, if MWAIT, #DB, #AC and writes to the time-stamp counter exit.
-- Under FRED an exit in the delay after STI may save it and a pending step in any pair, if they disagree.
-- On Intel an exit saves any limit and rights for an unusable segment, as SDM 3C §30.3.2 allows. Chips mostly keep those that the entry loaded, as kvm-unit-tests expects.
-- On Intel from counter version 4 on, bit 3 of a saved PERF_GLOBAL_CTRL is free if the processor has TSX_FORCE_ABORT; before that, the whole value may be saved as 0.
-- Under `virtualPprInPage`, PPR in the virtual-APIC page holds anything until the exit.
-- On Intel an exit saves any defined bits of the controls for tracing and branch records, and an entry after VMCLEAR may refuse optional ones that CPUID does not promise.
-- While EFER.SVME is set, a return to an outer level may leave a null or unreadable segment as it is. This holds in hosts too.
-- On Intel breakpoint bits that an entry loads without a trap may show in any later debug exception.
-- INS to the APIC-access page may read its port twice.
-- A VMX abort on leaving long mode may report bad top paging entries.
-- An EPT violation may report a write as a read too if the instruction depends on memory or a port to reach it, or has read the place before.
+## C. Weakly ordered instructions
+
+### 14. Non-temporal store order
+- **TSO:** stores are in order.
+- **Intel:** MOVNT* and MASKMOV stores are exempt from store order, with no direction given (3A §11.2.2; MASKMOV pages). SFENCE, MFENCE, locked and serializing instructions, interrupts, uncached accesses and XEND flush them (3A §14.3).
+- **AMD:** both directions are explicit (2 Table 7-4, notes h and j); similar flush events, and same-address order is kept (§7.1.2, §7.5.2). The instruction pages say weakly ordered against everything; note c forbids passing older loads, and we follow the table. Adds MOVNTSS and MOVNTSD.
+- **Union:** may pass, or be passed by, any non-overlapping store; never passes an older load. This is Ex86's order on write-back memory.
+- **Example:** `movnti x; y = 1 ‖ MP` and `x = 1; movnti y ‖ MP`.
+
+### 15. Non-temporal store atomicity
+- **TSO:** atomic.
+- **Intel:** a partly filled buffer leaves in aligned 8-byte chunks in any order (3A §14.3.1). The unaligned and 16-byte promises do not apply.
+- **AMD:** the 8-byte rule is unconditional in 1 §3.9.1.3 but limited to cacheable accesses in 2 §7.3.2, and non-temporal stores are not cacheable (§7.5.2).
+- **Union:** bytes on the weakest reading. We assume that a store inside an aligned 8 bytes is atomic, relying on Volume 1.
+- **Example:** `movntdq ‖ movdqa` returning one new half.
+
+### 16. Non-temporal store against a lock
+- **TSO:** no store lands inside a locked instruction.
+- **Intel:** locked instructions are atomic against everything, yet software is told not to stream into a line that holds a semaphore, and to use one size per semaphore (3A §11.1.2.2).
+- **AMD:** atomic, no such warning (2 §7.3.3).
+- **Union:** unknown. We assume atomic, as Ex86 has it.
+- **Example:** `movnti x, 10; sfence ‖ lock inc x` ending with `x = 1`.
+
+### 17. Non-temporal loads
+- **TSO:** loads are in order.
+- **Intel:** the hint of MOVNTDQA does not change the memory type, though it may act on write-back memory (its page; 4 MSR 540H); 1 §12.10.3 calls non-temporal loads weakly ordered on write-combining memory.
+- **AMD:** the load is treated as write-combining and weakly ordered, with no condition on memory type (its page). Such a load may pass older loads; the page asks for MFENCE and 2 Table 7-4 note b for LFENCE. Note c keeps later stores behind it, and we follow the table.
+- **Union:** may return a value older than an earlier load allows. It is the only data load that can pass a load of another instruction, so a store-buffer machine cannot express it without extra state.
+- **Example:** `x = 1; y = 1 ‖ MP` with MOVNTDQA as the second load.
+- **Machine:** the load is checked and made as usual, and may then return any value, even one that the processor's own older store rules out.
+- **Literature:** Ex86 leaves it out as ambiguous.
+
+### 18. Direct stores
+- **TSO:** ordinary stores.
+- **Intel:** MOVDIRI and MOVDIR64B order like non-temporal stores. The aligned store is one write, even at 64 bytes. A misaligned MOVDIRI is two writes in either order, and the 64-byte source load may tear (their pages).
+- **AMD:** the same (their pages).
+- **Union:** the same.
+- **Example:** entry 14's examples; and `movdir64b ‖ load last byte; load first byte` never seeing new then old, nor the mirror image.
+
+### 19. Cache flushes
+- **TSO:** no such instruction. Without persistence a flush is visible only as a barrier for non-temporal stores.
+- **Intel:** CLFLUSH is ordered with all stores. CLFLUSHOPT and CLWB follow only older stores to the line, fences and locked instructions (3A §11.2.2, their pages).
+- **AMD:** CLFLUSH and CLFLUSHOPT are ordered with same-line stores, fences and locks; on parts without CLFLUSHOPT, CLFLUSH is ordered only by MFENCE. CLWB follows older stores to its address (their pages).
+- **Union:** a permission check and no ordering.
+- **Example:** `movnti x; clflush z; y = 1 ‖ MP`. Intel forbids, AMD allows.
+
+### 20. One-vendor instructions
+- **Intel:** ENQCMD's 64-byte device write may pass older stores (its page). AADD, AAND, AOR and AXOR are atomic updates ordered like non-temporal stores, on write-back memory only (ISE §5.4, §5.5; not yet in the SDM).
+- **AMD:** CLZERO zeroes a line with no atomicity promise; we read it as a non-temporal store under entry 14. MCOMMIT waits for older stores to certain memory and orders as SFENCE (their pages).
+- **Union:** each exists only where its feature is enumerated, with that vendor's rule.
+- **Example:** `clzero x; y = 1 ‖ MP` with `x` starting non-zero.
+- **Machine:** AADD, AAND, AOR and AXOR are stuck once their address passes its checks.
+
+## D. What empties the store buffer
+
+### 21. SFENCE and LFENCE
+- **TSO:** both do nothing.
+- **Intel:** SFENCE orders stores only. LFENCE waits for older instructions to finish locally, not for their stores. The two together are not MFENCE (their pages, 1 §11.4.4.3).
+- **AMD:** the same for memory. LFENCE holds back execution only where configured or enumerated, and that is retirement order, not a drain (2 §7.6.4).
+- **Union:** SFENCE is a marker in the buffer. LFENCE matters only for entries 17, 26, 28 and 34. Both manuals list SFENCE among draining events (SDM 3A §14.10, APM 2 §7.5.1), but neither makes later loads wait.
+- **Example:** SB with SFENCE, LFENCE or both: allowed.
+
+### 22. MFENCE
+- **TSO:** the thread stops until its buffer is empty.
+- **Intel:** MFENCE orders loads and stores only. Instruction fetch, RDTSC and non-serializing MSR writes may pass it (MFENCE and RDTSC pages, 3A §13.12.3, though §13.5.4.1 uses MFENCE alone). Locked instructions likewise do not wait for execution (§11.2.5).
+- **AMD:** fully serializing (2 §7.6.4).
+- **Union:** later loads and stores wait for the drain; fetch, RDTSC and non-serializing MSR writes may run before it. A machine that stops the thread at MFENCE is too strong for those three. The walk of a later access may also set its flags first; neither manual rules that out for Intel, and it is untested.
+- **Example:** entries 26, 28 and 38 with MFENCE alone.
+
+### 23. Serializing instructions
+- **TSO:** not covered. These drain the buffer and refetch.
+- **Both:** CPUID, IRET, RSM, LGDT, LIDT, LLDT, LTR, INVD, WBINVD, WBNOINVD, INVLPG, INVPCID, moves to debug registers and to control registers other than CR8, and most WRMSR (SDM 3A §11.3; APM 2 §7.6.4; instruction pages). Intel covers INVPCID only indirectly, in §5.10.4.3. INVD also discards modified cache lines, so memory may revert; it is not modelled.
+- **Intel only:** SERIALIZE, LMSW, INVEPT, INVVPID.
+- **AMD only:** MFENCE, MOV CR8, INVLPGA, TLBSYNC. Reads of control registers are unclear in both.
+- **Union:** the common list, plus instructions that exist on one vendor only. MOV CR3 may load the top entries of PAE paging before it drains. HLT, MWAIT, PAUSE and SWAPGS are in neither list.
+- **Example:** SB with each instruction.
+
+### 24. WRPKRU
+- **Intel:** later accesses wait for the new rights; nothing about older stores (its page).
+- **AMD:** orders loads and stores on both sides (its page).
+- **Union:** no fence.
+- **Example:** SB with WRPKRU. AMD's manual forbids it, Intel's allows it.
+
+### 25. Control transfers that drain
+- **TSO:** not covered.
+- **Intel:** exceptions and interrupts drain (3A §14.10); refetch is not promised. After INT n, SYSCALL, SYSRET, SYSENTER, SYSEXIT, ERETS, ERETU and far transfers, later instructions may run before older stores are visible (their pages). For INT n the two statements conflict.
+- **AMD:** interrupts and exceptions are serializing (2 §7.5.1). System-call instructions are in no list.
+- **Union:** no way into the kernel drains. IRET does (23); ERETS and ERETU do not. User interrupts and UIRET neither drain nor refetch (3A ch. 9 is silent).
+- **Example:** SB with `F` entering a handler that does the load.
+- **Hardware:** after a fault the handler's load passes some older stores on parts of both vendors, against both texts. On AMD external interrupts and ordinary stores are treated the same way with little direct evidence.
+
+### 26. MSR writes that do not serialize
+- **Intel:** x2APIC registers, TSC deadline, speculation controls, PKRS and others, in an open-ended list (3A §11.3); also WRMSRNS, WRMSRLIST and UWRMSR. An interrupt sent this way may arrive before older stores unless MFENCE then LFENCE precede it (§13.12.3). The user-mode SENDUIPI updates its descriptor under a lock, and its page states no order against older stores.
+- **AMD:** x2APIC, SPEC_CTRL, PRED_CMD (2 §7.6.4), FLUSH_CMD (ch. 6), and the FS and GS base registers when enumerated (3 App. E). MFENCE suffices (2 §16.11.2).
+- **Union:** no drain for any of them, nor for the update by SENDUIPI (39). APIC accesses stay in order among themselves. Messages arrive in any order (SDM 3A §13.7) and after any delay, and a startup signal may be lost, since it is not retried (§13.6.1).
+- **Example:** `x = 1; send interrupt ‖ handler reads x = 0`.
+- **Machine:**
+  - Nothing bounds the delay, so the usual INIT, startup, startup may never start a processor, or the INIT may reset it after it has started; neither waiting nor resending prevents that.
+  - `withOrderedStartup` delivers these signals after all older ones to the same processor, but INIT may pass a startup signal. A startup signal is then lost only if it arrives before the INIT is taken (`startupLost`) or a later one replaces it, so resending until the processor answers works.
+  - One timer interrupt at a time may be on its way, also after the timer was stopped, and may take a newer vector. Bit 12 of its entry shows it, disabling the APIC completes it (or on AMD may drop it), and INIT drops it.
+- **Hardware:** on Zen 4 and 5 a load may pass a write to the APIC (A22).
+
+### 27. Port input and output
+- **Intel:** 3A §11.2.5 drains before any port access. Volume 1 Table 20-1 makes IN wait, but for OUT delays only the next instruction.
+- **AMD:** port accesses are strongly ordered with memory accesses (2 Table 7-4 note d; 1 §3.8.2).
+- **Union:** a device sees an OUT after older stores (A8). A repeated INS or OUTS is checked and drained once per run of elements, which are transferred in order; a zero count is at most checked. A misaligned access is one event, or its aligned parts or bytes in any order.
+- **Example:** `x = 1; out` with a device that then reads `x = 0` is forbidden.
+
+### 28. Timestamps
+- **TSO:** no clock.
+- **Intel:** RDTSC is unordered with other instructions but increases on each processor (3B §20.17). RDTSCP waits for older loads, not stores; later instructions may start first.
+- **AMD:** RDTSC is unordered; RDTSCP waits for older instructions to retire (their pages).
+- **Union:** the value may be sampled before older instructions or after younger ones. This shows only when clocks are compared across processors or with a timer.
+- **Example:** `t0 = rdtsc; y = 1 ‖ r = y; t1 = rdtsc` with `r = 1, t1 < t0` on synchronized clocks.
+- **Machine:** clocks that advance independently, and a timer interrupt that may arrive late, cover these outcomes. The counter is the clock plus `tscAdjust`; writes change only the latter, so the clock never goes back.
+
+### 29. Split locks
+- **TSO:** aligned only.
+- **Intel:** atomic at any alignment (3A §11.1.2.2, §11.2.3.1); may be configured to fault (§11.1.2.3) or trap (3B §20.3.1.6).
+- **AMD:** atomic (2 §7.3.3), though 1 §3.9.1.3 asks that all accesses use the same technique; may trap.
+- **Union:** one event. An unlocked misaligned reader can still tear on its own side.
+- **Example:** `xchg across a line ‖ load high byte; load low byte` never seeing new then old, nor the mirror image.
+- **Machine:** on Intel, bit 29 of MSR 33H turns a lock that crosses a line into an alignment fault. Bit 2 of DEBUGCTL makes such a lock raise a debug trap outside the kernel.
+
+### 30. Transactions
+- **Intel:** a committed RTM region is atomic and orders like a locked instruction; XBEGIN alone is no fence; an abort discards stores (1 §17.3.6). Commit is never promised. Suspended load tracking drops read atomicity.
+- **AMD:** absent.
+- **Union:** a feature, which a part has if the opcodes decode, listed or not. Always aborting describes only parts with RTM disabled, so it is not a safe default.
+- **Example:** SB with an aborted region: not forbidden by the text. With an empty committed region: forbidden.
+
+### 31. Progress
+- **TSO:** assumes each store eventually leaves the buffer.
+- **Intel:** not stated. An unfenced non-temporal store may stay invisible (1 §10.4.6.2). Locks are not fair (3A §11.1).
+- **AMD:** stores may be delayed arbitrarily (2 §7.2).
+- **Union:** a premise on runs, which excludes unfenced non-temporal stores.
+- **Example:** `x = 1; spin ‖ wait for x` terminating.
+
+## E. Accesses the program did not write
+
+Addresses are translated by walking a tree of page tables in memory. A processor caches finished translations (the TLB) and upper-level entries of the tree, and instructions such as INVLPG discard them. Each entry has a present bit, rights, and accessed and dirty flags that the processor sets.
+
+### 32. Stale translations
+- **TSO:** fixed addresses.
+- **Both:** a valid translation, or an upper-level entry, may be cached at any time without an access, kept after the table changes, and dropped at any time. Not-present entries are never cached (SDM 3A §5.10.2.3, §5.10.3.1; APM 2 §5.5.3, §7.3.1).
+- **Intel:** also admits several entries for one address, with either used (3A §5.10.2.3), and several TLBs (§5.10.2.2).
+- **Union:** the cache is a set. Eviction is a free step, and so is a fill. A cached translation grants an access only if its accessed flags were set (entry 35). After EFER.NXE or the PAT register changes, an entry may follow the old or the new value. The load and the store of an unlocked read-modify-write may be translated apart, and so may the two cache lines of one access.
+- **Example:** `invlpg a; remap a; mfence; load a` reading the old frame (after APM 2 §7.3.1, SDM 3A §14.7).
+- **Hardware:** on Intel parts, `remap a; add [a], 1` loads from one frame and stores to the other. On Skylake, Sapphire and Emerald Rapids a store whose page was taken away faulted at the start of its second line.
+
+### 33. Spurious page faults
+- **Intel:** after a page is made writable, executable or (without SMEP) user-accessible with no invalidation, one stale fault may occur, and it removes the entry (3A §5.10.4.1, §5.10.4.3).
+- **AMD:** removing a restriction needs no invalidation; current parts walk again from memory before reporting a fault (2 §5.5.3).
+- **Union:** once the change has reached memory, may fault once per processor, context, 4 KiB of addresses and kind of access (fetch or data). A fault that is raised removes the upper-level entries for its address, and the translation only for that part and kind. What was cached afresh after the failed lookup may stay, and so may a global page from another context that allows the access. A fault that is suppressed, put off or replaced by another before it is raised need not remove anything.
+- **Example:** `read a; make a writable; write a` faulting.
+- **Hardware:** after a data fault old code still runs at the address on both vendors, and after a fetch fault Zen parts still read the old frame. In a guest on Ice Lake the rest of a large page keeps its old frame. On six Intel parts, Zen 4 and Zen 5 a guest's fault removes the entry also if it exits. On Intel it does if it ends in a double fault or a shutdown, and so does a gather's fault that is put off.
+
+### 34. Page walk order
+- **Intel:** walk reads are outside the ordering examples (3A §11.2.3.1) and may pass locked and I/O instructions (§11.1.2.2, §11.2.5). A walk for a fetch may miss an older store unless serialized (§5.10.4.3). Making an entry present needs no invalidation, provided its last removal was invalidated.
+- **AMD:** an invalidation must follow the table update (2 §7.3.1); upgrades are found without one (§5.5.3).
+- **Union:** one read per level, at any time since the last invalidation, with or without own buffered stores. A walk through an entry not yet marked accessed ends at a serializing instruction. An access may fault after its own buffered store made the page present: on Intel only a fetch, on AMD any access, since the repeat walk is defined on memory. With entry 25 this includes the walks made while entering a handler.
+- **Example:** `mark present; load a` faulting.
+- **Machine:** on AMD fetches and loads may run in order while an access waits for its walk, up to a lock, MFENCE, MONITOR, a serializing instruction, some APIC accesses (A15), or the start of a fault, an interrupt or a system call from user code (`Machine/ReadAhead`). They do not stop at LFENCE, though Zen 3 to 5 do.
+  - A load may miss a flag that such a walk sets, also after a lock, a load, a software interrupt, a system call or a call gate, while the byte holds the value that the walk left. If a store has put that value there, the load may return an entry that nobody wrote and no chip has shown.
+  - If two operands of one instruction, as of CMPS, reach one frame by different pages, one may get bytes read for the other.
+  - Code read this way runs as it was read, under any of the narrowings in `CLAIM.md`.
+- **Hardware:** `y = 1; map a ‖ store a; r = y` ends with no fault and `r = 0` on Zen 3 to 5, also with a cache flush or the stack check of ENTER for the store, and on Zen 4 the frame of a fault. A guest on Zen 4 shows it for entries of either table.
+
+### 35. Accessed and dirty flags
+- **Intel:** set by locked updates (3A §11.1.2.1) that are outside the ordering examples. Accessed may be set speculatively (§5.10.2.3). On processors without CET, dirty may be set in an entry just made read-only; with CET, never in a read-only entry, though the section also says that every write sets it (§5.8). Section 14.10 could be read as draining.
+- **AMD:** atomic updates (2 Table 7-1), absent from the drain list (§7.5.1). Accessed may be speculative, dirty not, except by PREFETCHW (its page). Rarely dirty is set with no write, as for an empty mask (§5.4.2). A dirty update may walk through cached upper entries (§5.5.3).
+- **Union:** an atomic update of the entry the walk reached, possibly through stale upper entries, with no drain. It may pass a buffered store to the same entry. A write that finds either flag clear may set dirty and then translate again, so it can fault or land in another page. A12 says when it may reach the old frame. On Intel with CET, a write may mark an entry that is itself read-only only while CR0.WP is clear.
+- **Example:** SB with `F` a store to a page whose dirty flag is clear: allowed. (Accessed flags cannot tell, as they may be set early.)
+- **Hardware:** On Intel a write across two pages may mark both and then fault on the first.
+
+### 36. What invalidation clears
+- **Intel:** INVLPG clears all upper-level entries of the current context, and setting CR4.SMEP also flushes (3A §5.10.4.1). The top entries of 32-bit PAE paging are loaded into registers (§5.4.1).
+- **AMD:** INVLPG may clear only the path to the address when the kernel sets EFER.TCE. Current parts read PAE top entries on demand. Changing CR4.PSE, setting CR4.PKE or writing an MTRR also flushes (2 §5.5.3). The AMD-only INVLPGB invalidates on other processors and completes at TLBSYNC.
+- **Union:** only what both clear is surely gone (`controlsKeepTlb`, `keysKeepTlb`). INIT need not clear anything: SDM 3A §12.1 and APM 2 §5.5.3 say it does, their Tables 12-1 and 14-1 that it does not. PAE top entries are loaded when CR3 or a paging control is written, or read again at any time.
+- **Example:** change an upper entry, invalidate an unrelated address, and load through the old entry.
+- **Machine:** each processor, the issuer included, drops the translations of an INVLPGB between two instructions, at any time before the issuer's TLBSYNC ends.
+  - It need not wait for the stores that the issuer (`invlpgbPassesIssuer`) or it (`invlpgbPassesTarget`) has buffered, non-temporal stores through those translations included. Zen 3 to 5 pass the issuer's stores after INVLPGB, never older ones. Older stores of a target that is not skipped have landed when TLBSYNC ends.
+  - Under `invlpgbSplits` this may take two steps, as on Zen 3 and 4, also under `withOrderedShootdowns`. The first waits only for the issuer, and any access may still use the dropped pages of linear addresses, as accesses under way do on these chips. The second waits as above, and drops those pages, but not what was walked in between.
+  - It drops all the code it fetched early in the last step, or keeps it (`invlpgbKeepsCode`), since the manual names only translations.
+  - A processor that runs in another context than the one named need only have evicted the translations: it may keep its buffered stores, code and early reads (`invlpgbSkipsBystander`, or `invlpgbSkipsOtherAsid` under another ASID or in a guest), also under `withOrderedShootdowns`.
+  - If a context is named, global pages may stay (AMD erratum 1455). If an address is named, a 4 MiB page may stay, as on Zen 3 to 5, and with a 32-bit or 16-bit address everything may stay if any of bits 56 to 52 of RAX is set (`invlpgbSeesHighBits`). Both are against APM 3 INVLPGB. A 4 MiB page may also outlast INVVPID by address, as on Sapphire to Granite Rapids.
+
+### 37. Self-modifying code
+- **TSO:** code is fixed.
+- **Intel:** model-specific unless a jump or a serializing instruction follows (3A §11.1.3). Through a different linear address, serializing is needed (§14.6, written for older parts). Page-flag updates may escape detection (§5.8).
+- **AMD:** seen at once, by physical address (2 §7.6.1).
+- **Union:** unspecified until serializing, or a jump with the same linear address.
+- **Example:** store over the next instruction and fall into it.
+- **Machine:** under `staleOwnCode`, running the changed bytes may be stuck until the processor serializes or jumps (A21). Non-temporal stores may wait in a buffer that a fetch need not empty (SDM 3A §14.3.1, APM 2 §7.5.2): under `streamedCodeMissed` the machine makes no claim until the processor serializes.
+- **Hardware:** a repeated string instruction that is overwritten may go on.
+
+### 38. Cross-modifying code
+- **Intel:** the executing processor must see a flag and then serialize (3A §11.1.3).
+- **AMD:** the same, where MFENCE counts and a lock does not. One store inside an aligned 8 bytes may also patch live code, with listed old-and-new mixes, and stores reach the fetcher in program order (2 §7.6.1). Fetch is unordered with loads (§7.1.1).
+- **Union:** unspecified until serializing.
+- **Example:** `write code; y = 1 ‖ wait for y; jump` running old bytes.
+- **Machine:** the bytes of an instruction inside an aligned 8 are read at once. If they change during the fetch it starts again, so endless patching can starve it. Under `staleCode` old code may run, on AMD never after newer code. It may be stuck if a device, a table flag or an implicit update changed it. Under `patchUndefined` so may any byte that another changed since the processor last serialized.
+- **Hardware:** old code ran after a lock on some processors. Six Intel ones fetched the two cache lines of one instruction in either order, which `withCurrentCode` forbids. Intel lists errata for this on other parts.
+
+### 39. System tables
+- **Both:** the processor reads tables that describe segments, tasks and interrupt entry points (gates). It atomically updates their accessed and busy bits, and the in-use marks on shadow stacks (SDM 3A §11.1.2.1, 1 ch. 18; APM 2 Table 7-1, §18.6). Intel adds user-interrupt descriptors (3A ch. 9). Whether these drain on Intel is as unclear as in entry 35.
+- **Union:** those updates are atomic with no drain. We take the marks on shadow stacks, which both manuals call locked accesses, to drain. Descriptor, gate and task-segment reads and frame pushes are ordinary accesses under entries 1, 2 and 8.
+- **Example:** rewrite a 16-byte gate while another processor takes that interrupt; and SB with `F` a segment load that sets the accessed bit.
+- **Hardware:** Zen 3 to 5 may read a descriptor before the offset or stack pointer that goes with its selector, and the new stack pointer before a gate's second half, when these lie in two cache lines. They may read these early: the outer stack and the shadow frame of a far return, CS in an IRET, the second half of a descriptor for LAR and LSL, the vector of INT under VME and the padding of SAVEPREVSSP (`loadsReorder`). The machine may then read them also where they are not needed.
+
+## F. Seen on hardware only
+
+### 40. Aliased block copy
+- **TSO:** a processor's loads see its own older stores.
+- **Intel:** fast strings work on groups of elements, under conditions that depend on the two addresses (1 §7.3.9.3). Aliases are not mentioned.
+- **AMD:** a processor sees its own accesses in program order (2 §7.2), with no exception.
+- **Union:** when one frame is mapped twice and REP MOVS reads a byte that it also writes through the other address, within 64 bytes of the element's target, the element stored may be any value, unless it is copied onto itself. This is visible to a single thread.
+- **Example:** `rep movsb` of two bytes from `x` to an alias of `x + 1`, where the second byte copied is the old value of `x + 1`.
+- **Machine:** REP MOVS may mark a page dirty up to 64 bytes before it gets there, which is looser than APM 2 §5.4.2. Pointers with different tags count as two mappings (not seen on a chip).
+
+### 41. Instructions done in parts
+- **TSO:** not covered.
+- **Intel:** none of these.
+- **AMD:** not in the manual.
+- **Union:** the upper half of a 256-bit or 512-bit operand is an access of its own, which wraps at the end of a 16-bit or 32-bit address range. A 256-bit VMOVDDUP skips the lanes it does not use. A 256-bit VDPPS adds up one half first, which changes the flags it faults with.
+- **Example:** VMOVDDUP runs although the last 8 bytes of its operand are unmapped.
+
+### 42. Waking from MWAIT
+- **TSO:** not covered.
+- **Intel:** a write-back store to the line ends the wait; above C1 a device's store may not (2 MWAIT, 3A §11.10.4).
+- **AMD:** a store from another processor ends it (3 MWAIT).
+- **Union:** a wait may end at any time. It must end once another processor's plain, string or locked write changes the line, if the waiter loaded from the line after MONITOR, as both manuals tell software to do. Only a plain load counts, and only if its own buffered store does not answer it: a waiter that cleared the flag with a plain store needs MFENCE before it reads the flag.
+- **Example:** `monitor x; mwait ‖ x = 1` may wait forever; `monitor x; r = x; mwait ‖ x = 1` with `r = 0` may not.
+- **Hardware:** Zen 2 to 5 miss the store when the line was never in the waiter's cache. Losing it from the cache ends the wait.
+
+## G. Memory types (not modelled)
+
+Sources: SDM 3A §14.3, APM 2 §7.4 and Table 7-4, Ex86 Figs. 2 and 6.
+
+- **Uncached:** accesses wait for older ones, but a later cached load may pass an uncached store.
+- **Write-combining:** stores order like non-temporal stores. AMD lets such loads pass older loads and stores; Ex86 never saw that on Intel. Intel's locks may not order them, though Ex86 has them ordered.
+- **Write-through and write-protected:** ordered among themselves like write-back. AMD lets a write-through store pass a write-combining one; Ex86 forbids that on Intel, and omits write-protected.
+- **AMD only:** cache-disable (CD) and coherent write-combining (WC+).
+- A non-temporal hint is ignored on uncached memory (Intel); a direct store is not.
+- Mapping one frame with two types, or differing types across processors, is unsupported.
+
+## No difference in the manuals
+
+- Sibling hardware threads follow the same rules (SDM 3A §11.7.9; the APM makes no exception).
+- Independent stores are seen in one order by third parties, and causality holds (SDM 3A §11.2.2, APM 2 §7.2).
+- PREFETCH, CLDEMOTE and PAUSE have no effect on data. A prefetch may cache a translation and set accessed flags (entries 32, 35).
+- MOVRS and its vector and tile forms are ordinary loads (ISE ch. 6).
+- MONITOR and UMONITOR order as loads (SDM pages; the APM is silent).
+- An unlocked read-modify-write is a load and then a store, as in TSO, including the write-back of a failing CMPXCHG (entry 12).
+- CMPXCHG16B with LOCK, and Intel's CMPccXADD, are ordinary locked instructions.

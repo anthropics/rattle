@@ -1,284 +1,204 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Adapters that make one iterator of several.
+//! Adapters that yield the same items, but change when or from which end.
 
-use super::counting::excess;
-use crate::iter::{Map, hints};
+use crate::intrinsics::wrapping_add;
+use crate::iter::hints;
 use crate::marker::Model;
 
 #[derive(Clone, Drop)]
-pub struct Chain<A, B> {
-    /// Each is dropped once iteration has passed it.
-    pub(super) first: Option<A>,
-    pub(super) second: Option<B>,
+pub struct Rev<I> {
+    pub(super) iter: I,
 }
 
-impl<A, B> Model for Chain<A, B> {
-    ghost Value = { specs.iter.Chaining A B };
-    ghost Chain = { λ first second. record { first = first; second = second } };
+impl<I> Model for Rev<I> {
+    ghost Value = { I };
+    ghost Rev = { λ iter. iter };
 }
 
-impl<T, A: Iterator<Item = T> + Drop, B: Iterator<Item = T>> Iterator for Chain<A, B> {
+impl<T, I: Iterator<Item = T> + DoubleEndedIterator> Iterator for Rev<I> {
     type Item = T;
 
-    ghost next_gives = { specs.iter.Chains A-Iterator.next_gives B-Iterator.next_gives };
-    ghost remaining = { specs.remaining.chaining A-Iterator.remaining B-Iterator.remaining };
+    ghost next_gives = { I-DoubleEndedIterator.next_back_gives };
+    ghost remaining = { I-DoubleEndedIterator.remaining_back };
 
     #[inline]
     fn next(&mut self) -> Option<T> {
-        if let Some(item) = next_or_clear(&mut self.first) {
-            return Some(item);
-        }
-        match &mut self.second {
-            Some(second) => B::next(second),
-            None => None,
-        }
+        self.iter.next_back()
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::sum(hints::of_slot(&self.first), hints::of_slot(&self.second))
+        self.iter.size_hint()
+    }
+
+    fn nth(&mut self, index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        self.iter.nth_back(index)
     }
 }
 
-impl<T, A, B> DoubleEndedIterator for Chain<A, B>
-where
-    A: Iterator<Item = T> + DoubleEndedIterator + Drop,
-    B: Iterator<Item = T> + DoubleEndedIterator + Drop,
-{
-    ghost next_back_gives = {
-        specs.iter.ChainsBack A-DoubleEndedIterator.next_back_gives B-DoubleEndedIterator.next_back_gives
-    };
-    ghost remaining_back = {
-        specs.remaining.chaining_back A-DoubleEndedIterator.remaining_back B-DoubleEndedIterator.remaining_back
-    };
+impl<T, I: Iterator<Item = T> + DoubleEndedIterator> DoubleEndedIterator for Rev<I> {
+    ghost next_back_gives = { I-Iterator.next_gives };
+    ghost remaining_back = { I-Iterator.remaining };
 
     #[inline]
     fn next_back(&mut self) -> Option<T> {
-        if let Some(item) = next_back_or_clear(&mut self.second) {
-            return Some(item);
-        }
-        match &mut self.first {
-            Some(first) => A::next_back(first),
-            None => None,
-        }
+        self.iter.next()
+    }
+
+    fn nth_back(&mut self, index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        self.iter.nth(index)
     }
 }
 
-#[derive(Clone, Drop)]
-pub struct Zip<A, B> {
-    pub(super) left: A,
-    pub(super) right: B,
-}
-
-impl<A, B> Model for Zip<A, B> {
-    ghost Value = { specs.iter.Zipping A B };
-    ghost Zip = { λ left right. record { left = left; right = right } };
-}
-
-pub fn chain<A: IntoIterator, B: IntoIterator<Item = A::Item>>(first: A, second: B) -> Chain<A::IntoIter, B::IntoIter>
-    ensures first { (made : A-IntoIter) × A-IntoIterator.into_iter_gives first made × (result.first ≡ Some made) }
-    ensures second { (made : B-IntoIter) × B-IntoIterator.into_iter_gives second made × (result.second ≡ Some made) }
-{
-    Chain { first: Some(first.into_iter()), second: Some(second.into_iter()) }
-}
-
-pub fn zip<A: IntoIterator, B: IntoIterator>(left: A, right: B) -> Zip<A::IntoIter, B::IntoIter>
-    ensures left { A-IntoIterator.into_iter_gives left result.left }
-    ensures right { B-IntoIterator.into_iter_gives right result.right }
-{
-    Zip { left: left.into_iter(), right: right.into_iter() }
-}
-
-impl<T: Drop, U, A: Iterator<Item = T>, B: Iterator<Item = U>> Iterator for Zip<A, B> {
-    type Item = (T, U);
-
-    ghost next_gives = { specs.iter.Zips A-Iterator.next_gives B-Iterator.next_gives };
-    ghost remaining = { specs.remaining.zipping A-Iterator.remaining B-Iterator.remaining };
-
-    #[inline]
-    fn next(&mut self) -> Option<(T, U)> {
-        let left = self.left.next()?;
-        let right = self.right.next()?;
-        Some((left, right))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::lesser(self.left.size_hint(), self.right.size_hint())
-    }
-}
-
-impl<T, U, A, B> DoubleEndedIterator for Zip<A, B>
+impl<T, I> ExactSizeIterator for Rev<I>
 where
-    T: Drop,
-    U: Drop,
-    A: Iterator<Item = T> + DoubleEndedIterator + ExactSizeIterator,
-    B: Iterator<Item = U> + DoubleEndedIterator + ExactSizeIterator,
+    I: Iterator<Item = T> + DoubleEndedIterator + ExactSizeIterator,
 {
-    ghost next_back_gives = {
-        specs.iter.ZipsBack A-DoubleEndedIterator.next_back_gives B-DoubleEndedIterator.next_back_gives
-            A-ExactSizeIterator.len_gives B-ExactSizeIterator.len_gives
-    };
-
-    #[inline]
-    fn next_back(&mut self) -> Option<(T, U)> {
-        let (left_len, right_len) = (self.left.len(), self.right.len());
-        trim_back(&mut self.left, excess(left_len, right_len));
-        trim_back(&mut self.right, excess(right_len, left_len));
-
-        let left = self.left.next_back()?;
-        let right = self.right.next_back()?;
-        Some((left, right))
-    }
-}
-
-fn trim_back<T: Drop, I: Iterator<Item = T> + DoubleEndedIterator>(iter: &mut I, count: usize)
-    ensures { specs.iter.Trims I-DoubleEndedIterator.next_back_gives iter.old count iter.new }
-{
-    if count > 0 {
-        iter.nth_back(count - 1);
-    }
-}
-
-impl<T, U, A, B> ExactSizeIterator for Zip<A, B>
-where
-    T: Drop,
-    A: Iterator<Item = T> + ExactSizeIterator,
-    B: Iterator<Item = U> + ExactSizeIterator,
-{
-    ghost len_gives = {
-        λ it len. (left : ℕ) × (right : ℕ)
-            × A-ExactSizeIterator.len_gives it.left left
-            × B-ExactSizeIterator.len_gives it.right right
-            × (len ≡ min left right)
-    };
+    ghost len_gives = { I-ExactSizeIterator.len_gives };
 
     fn len(&self) -> usize {
-        let (left, right) = (self.left.len(), self.right.len());
-        if left < right { left } else { right }
+        self.iter.len()
     }
 }
 
-pub type FlatMap<I, C: IntoIterator, F> = Flatten<Map<I, F>, C::IntoIter>;
+pub type Peekable<I: Iterator> = Peeking<I, I::Item>;
 
-/// `U` is the iterator that each item of `I` turns into.
+/// `T` is `I::Item`, since a proof can't read a field of an associated type.
 #[derive(Clone, Drop)]
-pub struct Flatten<I, U> {
-    pub(super) iter: Option<I>,
-    pub(super) front: Option<U>,
-    pub(super) back: Option<U>,
+pub struct Peeking<I, T> {
+    pub(super) iter: I,
+    pub(super) peeked: Option<Option<T>>,
 }
 
-impl<I, U> Model for Flatten<I, U> {
-    ghost Value = { specs.iter.Flattening I U };
-    ghost Flatten = { λ iter front back. record { source = iter; front = front; back = back } };
+impl<I, T> Model for Peeking<I, T> {
+    ghost Value = { specs.iter.Peeking I T };
+    ghost Peeking = { λ iter peeked. record { source = iter; peeked = peeked } };
 }
 
-impl<C, T, I, U> Iterator for Flatten<I, U>
-where
-    C: IntoIterator<IntoIter = U, Item = T>,
-    I: Iterator<Item = C> + Drop,
-    U: Iterator<Item = T> + Drop,
-{
-    type Item = T;
-
-    ghost next_gives = {
-        specs.iter.Flattens U-Iterator.next_gives C-IntoIterator.into_iter_gives I-Iterator.next_gives
-    };
-    ghost remaining = {
-        specs.remaining.flattening I-Iterator.remaining I-Iterator.weighs U-Iterator.remaining C-IntoIterator.sized
-    };
-
-    #[partial]
-    #[never_panics]
+impl<T: Drop, I: Iterator<Item = T>> Peeking<I, T> {
     #[inline]
-    fn next(&mut self) -> Option<T>
-        total_if {
-            specs.ending.IsFinite (specs.remaining.fusing I-Iterator.remaining) self.old.source
-            × ((it : _) → I-Iterator.next-total_if this-call it)
-            × ((it : _) → U-Iterator.next-total_if this-call it)
-            × ((it : _) → C-IntoIterator.into_iter-total_if this-call it)
-            × ((it : _) → I-Drop.drop-total_if this-call it)
-            × ((it : _) → U-Drop.drop-total_if this-call it)
+    pub fn peek(&mut self) -> Option<&T>
+        ensures found {
+            specs.iter.IsAhead I-Iterator.next_gives self.old
+                (elim result [ Some item ↦ Some item.now | None ↦ None ]) self.new.source
+        }
+        ensures keeps { self.new.peeked ≡ Some (elim result [ Some item ↦ Some item.now | None ↦ None ]) }
+    {
+        if let None = self.peeked {
+            self.peeked = Some(self.iter.next());
+        }
+        let Some(Some(item)) = &self.peeked else {
+            return None;
+        };
+        Some(item)
+    }
+
+    #[inline]
+    pub fn peek_mut(&mut self) -> Option<&mut T>
+        ensures found {
+            specs.iter.IsAhead I-Iterator.next_gives self.old
+                (elim result [ Some item ↦ Some item.old | None ↦ None ]) self.new.source
+        }
+        ensures updates { self.new.peeked ≡ Some (elim result [ Some item ↦ Some item.new | None ↦ None ]) }
+    {
+        if let None = self.peeked {
+            self.peeked = Some(self.iter.next());
+        }
+        let Some(Some(item)) = &mut self.peeked else {
+            return None;
+        };
+        Some(item)
+    }
+
+    #[inline(always)]
+    pub fn next_if<P: FnOnce(&T) -> bool + Unconditional + Drop>(&mut self, predicate: P) -> Option<T>
+        ensures {
+            specs.iter.TakesIf I-Iterator.next_gives (λ x. P-FnOnce.post predicate (record { now = x }))
+                self.old result self.new
         }
     {
-        let Flatten { iter, front, back } = self;
-        loop {
-            if let Some(item) = next_or_clear(front) {
-                return Some(item);
-            }
-            match next_or_clear(iter) {
-                Some(inner) => *front = Some(inner.into_iter()),
-                None => return next_or_clear(back),
-            }
+        if predicate(self.peek()?) { Self::next(self) } else { None }
+    }
+
+    pub fn next_if_eq(&mut self, expected: &T) -> Option<T>
+    where
+        T: PartialEq,
+        ensures {
+            specs.iter.TakesIf I-Iterator.next_gives (λ x is. Lift (T-PartialEq.eq x expected.now ≡ is))
+                self.old result self.new
+        }
+    {
+        if T::eq(self.peek()?, expected) { Self::next(self) } else { None }
+    }
+}
+
+impl<T, I: Iterator<Item = T>> Iterator for Peeking<I, T> {
+    type Item = T;
+
+    ghost next_gives = { specs.iter.Peeks I-Iterator.next_gives };
+    ghost remaining = { specs.remaining.peeking I-Iterator.remaining };
+
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        match self.peeked.take() {
+            Some(peeked) => peeked,
+            None => self.iter.next(),
         }
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let started = hints::sum(hints::of_slot(&self.front), hints::of_slot(&self.back));
-        match hints::of_slot(&self.iter) {
-            (0, Some(0)) => started,
-            _ => (started.0, None),
+        match &self.peeked {
+            None => self.iter.size_hint(),
+            Some(None) => hints::exactly(0),
+            Some(Some(_)) => hints::sum(self.iter.size_hint(), hints::exactly(1)),
         }
+    }
+
+    fn nth(&mut self, index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        let first = Self::next(self);
+        if index == 0 {
+            return first;
+        }
+        first?;
+        let later = index - 1;
+        self.iter.nth(later)
     }
 }
 
-impl<C, T, I, U> DoubleEndedIterator for Flatten<I, U>
-where
-    C: IntoIterator<IntoIter = U, Item = T>,
-    I: Iterator<Item = C> + DoubleEndedIterator + Drop,
-    U: Iterator<Item = T> + DoubleEndedIterator + Drop,
-{
-    ghost next_back_gives = {
-        specs.iter.FlattensBack U-DoubleEndedIterator.next_back_gives C-IntoIterator.into_iter_gives
-            I-DoubleEndedIterator.next_back_gives
-    };
+impl<T, I: Iterator<Item = T> + DoubleEndedIterator> DoubleEndedIterator for Peeking<I, T> {
+    ghost next_back_gives = { specs.iter.PeeksBack I-DoubleEndedIterator.next_back_gives };
+    ghost remaining_back = { specs.remaining.peeking_back I-DoubleEndedIterator.remaining_back };
 
-    #[partial]
-    #[never_panics]
     #[inline]
     fn next_back(&mut self) -> Option<T> {
-        loop {
-            if let Some(item) = next_back_or_clear(&mut self.back) {
-                return Some(item);
-            }
-            match next_back_or_clear(&mut self.iter) {
-                Some(inner) => self.back = Some(inner.into_iter()),
-                None => return next_back_or_clear(&mut self.front),
-            }
+        match &mut self.peeked {
+            None => self.iter.next_back(),
+            Some(None) => None,
+            Some(peeked) => match self.iter.next_back() {
+                Some(item) => Some(item),
+                None => peeked.take(),
+            },
         }
     }
 }
 
-/// Drops the iterator once it has ended.
-#[partial]
-#[never_panics]
-#[inline]
-pub(super) fn next_or_clear<I: Iterator + Drop>(slot: &mut Option<I>) -> Option<I::Item>
-    ensures { specs.iter.Fuses I-Iterator.next_gives slot.old result slot.new }
-    total_if {
-        ((it : _) → I-Iterator.next-total_if this-call it) × ((gone : _) → I-Drop.drop-total_if this-call gone)
-    }
-{
-    if let Some(iter) = slot {
-        if let Some(item) = I::next(iter) {
-            return Some(item);
-        }
-    }
-    *slot = None;
-    None
-}
+impl<T, I: Iterator<Item = T> + ExactSizeIterator> ExactSizeIterator for Peeking<I, T> {
+    ghost len_gives = { specs.iter.HasPeekedLen I-ExactSizeIterator.len_gives };
 
-#[inline]
-pub(super) fn next_back_or_clear<I>(slot: &mut Option<I>) -> Option<I::Item>
-where
-    I: DoubleEndedIterator + Drop,
-    ensures { specs.iter.Fuses I-DoubleEndedIterator.next_back_gives slot.old result slot.new }
-{
-    if let Some(iter) = slot {
-        if let Some(item) = I::next_back(iter) {
-            return Some(item);
+    fn len(&self) -> usize {
+        match &self.peeked {
+            None => self.iter.len(),
+            Some(None) => 0,
+            Some(Some(_)) => wrapping_add(self.iter.len(), 1),
         }
     }
-    *slot = None;
-    None
 }

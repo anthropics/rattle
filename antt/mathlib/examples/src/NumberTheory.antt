@@ -1,74 +1,85 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Divisibility, primes and residues.
+-- Where the operations stop at a name, and what opens them.
 
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.DivInvMonoid use eq-inv_of_mul-eq-one_left
-from mathlib.Algebra.Ring.Parity use Odd
-from mathlib.Basic.Logic.Basic use Fact
-from mathlib.Core.Prelude use infer_instance
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
-from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.Instances.Ring use all_rings
-from mathlib.Prelude.Base use
-    obtain, or_elim, refl, ℕ, ℤ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌∣◌, ◌∨₁◌, ◌≡◌
-from mathlib.SolverAdapter.Calls use
-    by_default, by_ring, found, in_ring, nat_arith, ring_using, terms, ◌⨾◌
-from mathlib.SolverAdapter.Search.Modular use dvd_rules, mod_rules
-mod Dvd where
-  pub from mathlib.Algebra.Divisibility.Basic.Dvd use intro, «elim»
-mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use «unfold»
-mod Fact where
-  pub from mathlib.Basic.Logic.Basic.Fact use mk
-mod Int where
-  pub from mathlib.Algebra.Ring.Int.Parity.Int use Even-mul-succ_self
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-dvd-mul
-  pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use eq-two-or_odd as Prime-eq-two-or_odd
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
-  pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use dvd-mul as Prime-dvd-mul, seven as Prime-seven
-mod Odd where
-  pub from mathlib.Algebra.Ring.Parity.Odd use «unfold»
-mod ZMod where
-  pub from mathlib.FieldTheory.Finite.Basic.ZMod use pow-card
+from mathlib.Algebra.Algebra.Defs use Algebra
+from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Defs use CommGroup
+from mathlib.Algebra.Group.Hom.Defs use ◌→*◌
+from mathlib.Algebra.Group.Subgroup.Defs use Subgroup
+from mathlib.Algebra.Group.TypeTags.Basic use Additive
+from mathlib.Algebra.Group.Units.Defs use ◌ˣ
+from mathlib.Analysis.Normed.Group.Defs use NormedAddCommGroup, norm, ‖◌‖
+from mathlib.Analysis.Normed.Module.Basic use NormedSpace
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Core.Prelude use DecidableEq
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Instances.Measure use all_measure
+from mathlib.NumberTheory.NumberField.Basic use 𝓞◌
+from mathlib.NumberTheory.Zsqrtd.Basic use Zsqrtd-computes
+from mathlib.NumberTheory.Zsqrtd.GaussianInt use GaussianInt
+from mathlib.Order.Notation use ⊤
+from mathlib.Prelude.Base use Coded, refl, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌⁻¹, ◌∩◌, ◌∪◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Topology use ◌→L⟨◌⟩◌
+from mathlib.Rules.AlgebraSimps use algebra_simps
+from mathlib.SolverAdapter.Words use group_rules
+mod Additive where
+  pub from mathlib.Algebra.Group.TypeTags.Basic.Additive use of_mul·
+mod ContinuousLinearMap where
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use op_norm
+mod DFunLike where
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+mod Finset where
+  unfoldable pub from mathlib.Data.Finset.Lattice.Basic.Finset use union
+mod Multiset where
+  pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndunion
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+mod SetLike where
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
 
-pub sq_dvd : {p a : ℕ} → Nat.Prime p → p ∣ a * a → p * p ∣ a * a
-sq_dvd {p} {a} hp h =
-    let k : p ∣ a = or_elim ((Nat.Prime-dvd-mul hp).0 h) (λ x. x) λ x. x in Nat.mul-dvd-mul k k
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  pub union_val : (s t : Finset α) → (s ∪ t).val ≡ Multiset.ndunion s.val t.val
+  unfolding Finset.union
+  union_val s t = refl
 
-pub prime_mod_four : {p : ℕ} → Nat.Prime p → 2 < p → p % 4 ≡ 1 ∨₁ p % 4 ≡ 3
-prime_mod_four hp h =
-    or_elim (Nat.Prime-eq-two-or_odd hp) (λ e. absurd (omega nat_arith)) λ e. ∣ omega nat_arith ∣₁
+  pub under_union : (s t u : Finset α) → s ∪ t ≡ u → ♯ ((s ∪ t) ∩ u) ≡ ♯ (u ∩ u)
+  under_union s t u h = rw h
 
--- `∣` opens by `Dvd.elim` and closes by `Dvd.intro`.
-pub six_dvd : (a b : ℤ) → # 3 ∣ a → # 2 ∣ b → # 6 ∣ a * b
-six_dvd a b h k =
-    Dvd.elim h λ x hx. Dvd.elim k λ y hy. Dvd.intro (x * y) (rw (hx, hy) (by_ring (reify terms) tt))
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ where
+  pub top_coe : ⟦ ⊤ {α = Subgroup G} ⟧ ≡ Set.univ
+  unfolding SetLike.coe
+  top_coe = refl
 
-pub odd_sq : (n : ℤ) → Odd n → # 8 ∣ n * n - # 1
-odd_sq n h = obtain (Odd.unfold h) λ k hk.
-    obtain (Even.unfold (Int.Even-mul-succ_self k))
-      λ r hr. Dvd.intro r (ring_using (in_ring ℤ ⨾ hk ⨾ hr) (reify terms) found tt)
+  pub mul_apply : (f g : G →* G) (x : G) → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ x * ⟦ g ⟧ x
+  unfolding DFunLike.coe
+  mul_apply f g x = refl
 
--- `Fact` takes a code.
-pub words : (k : ℕ) → Fintype (ZMod (2 ^ₙ k))
-words k = infer_instance
+  pub additive_sum : (x y : G) → Additive.of_mul· x + Additive.of_mul· y ≡ Additive.of_mul· (x * y)
+  unfolding Additive DFunLike.coe
+  additive_sum x y = refl
 
-pub frobenius : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (x y : ZMod p) → x ^ p + y ^ p ≡ x + y
-frobenius x y = rw (ZMod.pow-card, ZMod.pow-card)
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+  pub in_integers : (a b : 𝓞 K) → a * 𝟘 + 𝟙 * b ≡ b
+  in_integers a b = simp algebra_simps
 
-instance seven_prime : Fact (Nat.Primeᵖ 7)
-seven_prime = Fact.mk Nat.Prime-seven
+  pub in_units : (u v w : K ˣ) → u * v ≡ w → u * v * w ≡ w * w
+  in_units u v w h = rw h
 
-inv_three : ◌≡◌ {A = ZMod 7} (# 5) ((# 3) ⁻¹)
-inv_three = eq-inv_of_mul-eq-one_left unfold ZMod in refl
+  pub in_galois_group :
+      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra K L⦄ (σ τ : L ≃ₐ⟨ K ⟩ L)
+      → (σ * τ) ⁻¹ * σ ≡ τ ⁻¹
+  in_galois_group σ τ = simp group_rules
 
--- Rewriting by `∣` and by a congruence; each entry moves one place.
-pub sq_dvd_trans : (a b c : ℤ) → a ∣ b → b * b ∣ c → a * a ∣ c
-sq_dvd_trans a b c h k = grw (h, h, dvd_rules) k
+pub gauss_re : (z w : GaussianInt) → (z + w).re ≡ z.re + w.re
+unfolding Zsqrtd-computes
+gauss_re z w = refl
 
-pub congruent : (n a b c : ℕ) → a ≡mod⟨ n ⟩ b → a * c + a ^ₙ 2 ≡mod⟨ n ⟩ b * c + b ^ₙ 2
-congruent n a b c h = grw (h, h, mod_rules)
+pub operator_norm {ℓ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : E →L⟨ ℝ ⟩ E)
+    → ‖ f ‖ ≡ ContinuousLinearMap.op_norm f
+unfolding ContinuousLinearMap.op_norm norm
+operator_norm f = refl

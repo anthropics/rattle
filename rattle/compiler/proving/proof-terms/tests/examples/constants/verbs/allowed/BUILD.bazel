@@ -1,13 +1,17 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! Constants that hold other crates' private types.
 
-program_test(
-    name = "allowed",
-    const_eval = True,
-    deps = [
-        "//compiler/proving/proof-terms/tests/examples/constants/verbs",
-        "//library/std",
-    ],
-)
+use std::net::Ipv4Addr;
+use verbs::Verb;
+
+const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 1);
+
+static ALLOWED: [Verb; 2] = [verbs::GET, verbs::other([1, 2])];
+
+fn serve(_: Ipv4Addr, _: &[Verb; 2]) {}
+
+fn main() {
+    serve(GROUP, &ALLOWED);
+}

@@ -3,12 +3,13 @@
 -- Authors: Winston Yin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Translation and scaling of integral curves
+-- # Uniform time lemma for the global existence of integral curves
 --
--- New integral curves may be constructed by translating or scaling the domain of an existing
--- integral curve.
+-- ## Main results
 --
--- This file mirrors `mathlib.Analysis.Ode.Transform`.
+-- * `exists_IsMIntegralCurve_of_IsMIntegralCurveOn`: If there exists `ε > 𝟘` such that the local
+--   integral curve at each point `x : M` is defined at least on an open interval `Set.Ioo (- ε) ε`,
+--   then every point on `M` has a global integral curve passing through it.
 --
 -- ## References
 --
@@ -16,345 +17,675 @@
 --
 -- ## Tags
 --
--- integral curve, vector field
+-- integral curve, vector field, global existence
 
-from mathlib.Algebra.Group.IsApply use one_apply_eq_self
-use mathlib.Algebra.Module.LinearMap.End.LinearMap
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
-from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivWithinAt
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Module.Defs.Semiring
+from mathlib.Algebra.Order.Group.Defs use neg-le-neg, neg-lt-neg, neg-lt_self_iff
+from mathlib.Algebra.Order.Monoid.NatCast use lt-add-one
+use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-one
+use mathlib.Analysis.Normed.Field.Basic.DenselyNormedField
+from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
+use mathlib.Analysis.Normed.Module.Basic.NormedField
+from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
+use mathlib.Analysis.Normed.Order.Lattice.HasSolidNorm
 from mathlib.Base.Real use Real-coded
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace, charted_space_self
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Bundle use T%
+from mathlib.Data.ENat.Basic use ENat-has_one
+from mathlib.Geometry.Manifold.ChartedSpace use
+    ChartedSpace, ModelProd-topological_space, charted_space_self
+from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiff
 from mathlib.Geometry.Manifold.IntegralCurve.Basic use
-    IsMIntegralCurve, IsMIntegralCurveAt, IsMIntegralCurveOn, IsMIntegralCurveOnᵖ, IsMIntegralCurveᵖ
+    IsMIntegralCurve, IsMIntegralCurveOn, IsMIntegralCurveOnᵖ, IsMIntegralCurveᵖ
+from mathlib.Geometry.Manifold.IntegralCurve.Transform use is_m_integral_curve_on-comp-add
 from mathlib.Geometry.Manifold.IsManifold.Basic use
-    ModelWithCorners, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
-    TangentSpace-continuous_smul, TangentSpace-has_module, TangentSpace-topological_space, 𝓘
+    IsManifold, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
+    TangentSpace-continuous_smul, TangentSpace-has_module, TangentSpace-topological_space,
+    tangent_space_cast, 𝓘
+use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
+use mathlib.Geometry.Manifold.IsManifold.Basic.TangentSpace
+from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary use BoundarylessManifold
+use mathlib.Geometry.Manifold.MFDeriv.Basic.HasMFDerivAt
 use mathlib.Geometry.Manifold.MFDeriv.Basic.HasMFDerivWithinAt
-from mathlib.Geometry.Manifold.MFDeriv.Defs use HasMFDerivAt, HasMFDerivWithinAt
-use mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.HasMFDerivAt
-from mathlib.Instances.Parts.Analysis use
-    algebras, complete_lattices, fields, inner_product_spaces, ordered_rings, real_numbers, sets
+from mathlib.Geometry.Manifold.MFDeriv.Defs use HasMFDerivWithinAt
+from mathlib.Geometry.Manifold.VectorBundle.Basic use FiberBundle-charted_space
+from mathlib.Geometry.Manifold.VectorBundle.Tangent use
+    TangentBundle-topological_space, TangentSpace-fiber_bundle
+from mathlib.Instances.Parts.Analysis use basics, lattices, modules, real_numbers, rings, sets
+from mathlib.Order.Bounds.Basic use not-BddAbove_iff
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Order.Interval.Set.Basic use Set-decidable_mem_ioo
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, Algebra-id, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_div_inv_monoid, GroupWithZero-to_div_inv_monoid, MulOpposite,
-    MulZeroClass-to_mul, NegZeroClass-to_zero, Pi-has_smul, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, add-sub_right_comm, div-inv-eq-mul, div-mul_cancel₀, div-pos, div_self,
-    inv-mul-eq-div, inv-ne-zero, lt-div_iff₀, mul-one, mul_assoc, neg-add_cancel_right, one-smul,
-    smul-smul, sub-add, sub-add_cancel, sub-mul, sub-neg-eq-add, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddZero-to_add, DivInvMonoid-to_div,
+    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs-lt, abs_nonneg,
+    is_left_cancel_add_of_add_left_reflect_le, neg-add_cancel, sub-eq-add-neg, sub_self, #◌, ∣◌∣
 from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedField-to_field, NormedSpace, Real-add_comm_group,
-    Real-densely_normed_field, Real-normed_add_comm_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, norm, ℝ
+    DenselyNormedField-to_nontrivially_normed_field, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_normed_space, NormedSpace,
+    Prod-normed_space, Real-decidable_lt, Real-densely_normed_field, Real-div_inv_monoid,
+    Real-field, Real-has_nat_cast, Real-normed_add_comm_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, in_all, obtain, refl, subst, subst⁻¹, sym, ℚ_coded, ∥∥₁_mere, ⊤ᵖ, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌⬝◌
+    Coded, El, El-mere, ap, by_em, dec, enc, in_all, in_and, in_eq, in_ex, in_exists, in_not, in_or,
+    max, min, obtain, out_ex, out_not, out_or, propext, sym, Ω, ∃, ∃_imp, ∃ᵖ, ∨_imp, 𝟘, 𝟙, -◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈ᵖ⟬◌⟭◌, ◌∈◌, ◌∈⟬◌⟭◌, ◌∉ᵖ◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∩◌, ◌∪◌,
+    ◌∪⟬◌⟭◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Set, Set-coded, set_of, subset_rfl, ◌•⟨◌⟩◌, ◌∘◌
+    BddAbove, ConditionallyCompleteLattice-to_sup_set,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice, EqOn, EqOnᵖ,
+    LinearOrder-to_max, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, dite,
+    ite-eq_left, ite-eq_right, le-cs_sup, le-max_left, le-max_right, le_of_lt, le_rfl, lt-min,
+    lt_of_lt_of_le, lt_trans, max-lt, min-le_left, min-le_right, not-lt, or_iff_not_imp_left, s_sup,
+    set_of, ◌∘◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-is_one_apply,
-    ContinuousLinearMap-one, TopologicalSpace, ball, ball-eq_1, dist,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌
-use mathlib.Tactic.Positivity.Basic.Positivity
+    ContinuousLinearMap-one, Filter-has_membership, Ioo-mem-nhds,
+    PseudoMetricSpace-to_uniform_space, T2Space, TopologicalSpace,
+    UniformSpace-to_topological_space, ◌=ᶠᵖ⟨◌⟩◌, ◌=ᶠ⟨◌⟩◌, 𝓝◌, 𝓝⟨◌⟩
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
 mod Cut where
   unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
 mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-mod HasFDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivWithinAt use add-const
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use id
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivWithinAt use mul-const'
-  pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.HasFDerivWithinAt use has_mfderiv_within_at
-mod Real where
-  pub from mathlib.Base.Real.Cut.Real use coded
+  pub from mathlib.Base.Exact.Aliases.Eq use mp⁰
+pub mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold, «unfold»
 pub mod IsMIntegralCurve where
-  pub from mathlib.Geometry.Manifold.IntegralCurve.Basic.IsMIntegralCurve use iff_IsMIntegralCurveOn
-pub mod IsMIntegralCurveAt where
-  pub from mathlib.Geometry.Manifold.IntegralCurve.Basic.IsMIntegralCurveAt use iff'
+  pub from mathlib.Geometry.Manifold.IntegralCurve.Basic.IsMIntegralCurve use is_m_integral_curve_on
+pub mod IsMIntegralCurveOn where
+  pub from mathlib.Geometry.Manifold.IntegralCurve.Basic.IsMIntegralCurveOn use mono
+  pub from mathlib.Geometry.Manifold.IntegralCurve.ExistUnique.IsMIntegralCurveOn use
+      Ioo-EqOn_of_ContMDiff_boundaryless
+  pub from mathlib.Geometry.Manifold.IntegralCurve.Transform.IsMIntegralCurveOn use comp-sub
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use union
+  pub from mathlib.Topology.NhdsWithin.IsOpen use nhds_within-eq
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
+mod Real where
+  pub from mathlib.Algebra.Order.Archimedean.Real.Basic.Real use add-neg-lt-s_sup
+  pub from mathlib.Analysis.Normed.Field.Basic.Real use densely_normed_field
+  pub from mathlib.Analysis.Normed.Group.Real.Real use normed_add_comm_group
+  pub from mathlib.Analysis.Normed.Order.Lattice.Real use has_solid_norm
+  pub from mathlib.Basic.Real.Basic.Real use
+      add_comm_monoid, is_ordered_add_monoid, lattice, linear_order, monoid, preorder, semiring
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use pseudo_metric_space
+  pub from mathlib.Base.Real.Cut.Real use coded
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ, wrap
+  pub from mathlib.Data.Set.Basic.Set use mem-inter, mem-union, union_comm
+  pub from mathlib.Data.Set.Defs.Set use has_membership, has_union
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
+  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_1
+  pub from mathlib.Order.Interval.Set.Basic.Set use decidable_mem_ioo
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter
+  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
+
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Ioo
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioo use subset-Ioo-union-Ioo
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use refl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
--- ### Translation lemmas
-
-pub mod IsMIntegralCurveOn where
-  pub comp-add {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {s : Set ℝ} (hγ : IsMIntegralCurveOn γ v s) (dt : ℝ)
-      → IsMIntegralCurveOn (γ ∘ (◌+ dt)) v (set_of λ t. t + dt ∈ᵖ s)
-  comp-add {E} ⦃gE⦄ {I} {γ} {s} hγ dt =
-      let p : ℝ → ℝ = ◌+ dt in
-      let S : Set ℝ = set_of λ y. y + dt ∈ᵖ s in
-      let m : (t : ℝ) → t ∈ S → p t ∈ s = λ t h. unfold Set Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ in h in
-      let J = 𝓘 ℝ ℝ in
-      let h0 = λ (t : ℝ).
-        HasFDerivWithinAt.add-const {𝕜 = ℝ} {E = ℝ} {F = ℝ} dt
-          (HasFDerivWithinAt.id {E = ℝ} ⦃gE = _⦄ ⦃tE = _⦄ t S) in
-      let i = λ (t : ℝ). ContinuousLinearMap.id ℝ (TangentSpace J t) in
-      let F : (t : ℝ) → TangentSpace J t →L⟨ ℝ ⟩ TangentSpace J (p t) =
-        λ t. unfold Set TangentSpace in i t in
-      let f : (t : ℝ) → HasMFDerivWithinAt J J p S t (F t) =
-        λ t. HasFDerivWithinAt.has_mfderiv_within_at unfold Set TangentSpace in h0 t in
-      let G = λ (t : ℝ). TangentSpace J (p t) →L⟨ ℝ ⟩ TangentSpace I (γ (p t)) in
-      let c = λ (t : ℝ) (g : G t). ContinuousLinearMap.comp-id g in
-      let d = λ (t : ℝ) (g : G t) (k : HasMFDerivWithinAt J I γ s (p t) g).
-        HasMFDerivWithinAt.comp t k (f t) subset_rfl in
-      let P = λ (t : ℝ). HasMFDerivWithinAt J I (γ ∘ p) S t in
-      unfold IsMIntegralCurveOnᵖ in in_all₂ λ t ht. subst (P t) (c t _) (d t _ (hγ ⬝ p t ⬝ m t ht))
-
-pub is_m_integral_curve_on-comp-add {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-    {v : (x : M) → TangentSpace I x} {s : Set ℝ} {dt : ℝ}
-    → IsMIntegralCurveOn (γ ∘ (◌+ dt)) v (set_of λ t. t + dt ∈ᵖ s) ↔ IsMIntegralCurveOn γ v s
-unfolding Set ◌∈ᵖ◌
-is_m_integral_curve_on-comp-add {γ} {v} {s} {dt} =
-    (λ h.
-        subst (λ f. IsMIntegralCurveOn f v s) (fun_ext λ t. ap γ (neg-add_cancel_right t dt))
-          (simp neg-add_cancel_right at (IsMIntegralCurveOn.comp-add h (- dt))),
-      λ h. IsMIntegralCurveOn.comp-add h dt)
-
-pub mod IsMIntegralCurveOn where
-  pub comp-sub {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {s : Set ℝ} {dt : ℝ}
-      → IsMIntegralCurveOn (γ ∘ (◌- dt)) v (set_of λ t. t - dt ∈ᵖ s) ↔ IsMIntegralCurveOn γ v s
-  comp-sub = is_m_integral_curve_on-comp-add
-
-pub mod IsMIntegralCurveAt where
-  pub comp-add {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {t₀ : ℝ} (hγ : IsMIntegralCurveAt γ v t₀) (dt : ℝ)
-      → IsMIntegralCurveAt (γ ∘ (◌+ dt)) v (t₀ - dt)
-  unfolding dist
-  comp-add {t₀} hγ dt = iff'.1 (
-      obtain (iff'.0 hγ) λ ε (hε, h'). ∣ (ε, (hε,
-        rw
-          (let a : ball (t₀ - dt) ε ≡ set_of λ t. t + dt ∈ᵖ ball t₀ ε = rw (ball-eq_1 (t₀ - dt) ε) (
-              simp Metric.mem-ballᵖ
-                (simp (← sub-add {α = ℝ} _) (simp (add-sub_right_comm {α = ℝ} _)))) in
-            a)
-          (IsMIntegralCurveOn.comp-add h' dt))) ∣₁)
-
-pub is_m_integral_curve_at-comp-add {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-    {v : (x : M) → TangentSpace I x} {t₀ dt : ℝ}
-    → IsMIntegralCurveAt (γ ∘ (◌+ dt)) v (t₀ - dt) ↔ IsMIntegralCurveAt γ v t₀
-is_m_integral_curve_at-comp-add {I} {γ} {v} {t₀} {dt} =
-    (λ h.
-        rw (sub-neg-eq-add, sub-add_cancel) at
-          (subst (λ f. IsMIntegralCurveAt {I = I} f v (t₀ - dt - - dt))
-            (fun_ext λ t. ap γ (neg-add_cancel_right t dt)) (IsMIntegralCurveAt.comp-add h (- dt))),
-      λ h. IsMIntegralCurveAt.comp-add h dt)
-
-pub mod IsMIntegralCurveAt where
-  pub comp-sub {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {t₀ dt : ℝ}
-      → IsMIntegralCurveAt (γ ∘ (◌- dt)) v (t₀ + dt) ↔ IsMIntegralCurveAt γ v t₀
-  comp-sub ⦃chaHM⦄ {I} {γ} {v} {t₀} {dt} = simp (sub-neg-eq-add {α = ℝ} _) at (
-      is_m_integral_curve_at-comp-add ⦃chaHM = chaHM⦄ {I = I} {γ = γ} {v = v} {t₀ = t₀} {dt = - dt})
-
-pub mod IsMIntegralCurve where
-  pub comp-add {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} (hγ : IsMIntegralCurve γ v) (dt : ℝ)
-      → IsMIntegralCurve (γ ∘ (◌+ dt)) v
-  unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  comp-add hγ dt =
-      iff_IsMIntegralCurveOn.1 (IsMIntegralCurveOn.comp-add (iff_IsMIntegralCurveOn.0 hγ) dt)
-
-pub is_m_integral_curve-comp-add {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-    {v : (x : M) → TangentSpace I x} {dt : ℝ}
-    → IsMIntegralCurve (γ ∘ (◌+ dt)) v ↔ IsMIntegralCurve γ v
-is_m_integral_curve-comp-add {γ} {v} {dt} =
-    (λ h.
-        subst (λ f. IsMIntegralCurve f v) (fun_ext λ t. ap γ (neg-add_cancel_right t dt))
-          (IsMIntegralCurve.comp-add h (- dt)),
-      λ h. IsMIntegralCurve.comp-add h dt)
-
-pub mod IsMIntegralCurve where
-  pub comp-sub {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {dt : ℝ}
-      → IsMIntegralCurve (γ ∘ (◌- dt)) v ↔ IsMIntegralCurve γ v
-  comp-sub = is_m_integral_curve-comp-add
-
--- ### Scaling lemmas
-
-pub mod IsMIntegralCurveOn where
-  pub comp-mul {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {s : Set ℝ} (hγ : IsMIntegralCurveOn γ v s) (a : ℝ)
-      → IsMIntegralCurveOn (γ ∘ (◌* a)) (a • v) (set_of λ t. t * a ∈ᵖ s)
-  comp-mul ⦃cE⦄ ⦃cH⦄ {M} ⦃cM⦄ {γ} {v} {s} hγ a =
-      unfold IsMIntegralCurveOnᵖ in
-      in_all₂ λ t ht.
-        HasMFDerivWithinAt.congr_mfderiv ⦃c𝕜 = _⦄ ⦃f𝕜 = _⦄ ⦃cE = _⦄ ⦃n𝕜E = _⦄ ⦃cH = _⦄ ⦃tH = _⦄
-          ⦃cM = _⦄ ⦃tM = _⦄ ⦃chaHM = _⦄ ⦃cE' = cE⦄ ⦃cH' = cH⦄ ⦃cM' = cM⦄
-          (HasMFDerivWithinAt.comp ⦃c𝕜 = _⦄ ⦃f𝕜 = _⦄ ⦃cE = _⦄ ⦃n𝕜E = _⦄ ⦃cH = _⦄ ⦃tH = _⦄ ⦃cM = _⦄
-            ⦃tM = _⦄ ⦃chaHM = _⦄ ⦃cE' = _⦄ ⦃n𝕜E' = _⦄ ⦃cH' = _⦄ ⦃tH' = _⦄ ⦃cM' = _⦄ ⦃tM' = _⦄
-            ⦃chaH'M' = _⦄ ⦃cE'' = cE⦄ ⦃cH'' = cH⦄ ⦃cM'' = cM⦄
-            {I = 𝓘 ℝ ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = _⦄ ℝ ⦃cE = Real.coded⦄ ⦃n𝕜E = _⦄} t
-            (hγ ⬝ _ ⬝ unfold Set ◌∈ᵖ◌ in ht)
-            (HasFDerivWithinAt.has_mfderiv_within_at ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = _⦄ ⦃cE = Real.coded⦄
-              ⦃n𝕜E = _⦄ ⦃cE' = Real.coded⦄ ⦃n𝕜E' = _⦄ (hmul t _))
-            (Set.Subset.refl ⦃cα = Real.coded⦄ _))
-          (hsr _)
-    where
-      one : ℝ →L⟨ ℝ ⟩ ℝ
-      one = 𝟙
-
-      hmul :
-          (t : ℝ) (u : Set ℝ) → HasFDerivWithinAt (◌* a) (ContinuousLinearMap.smul_right one a) u t
-      hmul t u =
-          unfold ContinuousLinearMap.smul_right Cut.one Cut.zero DFunLike.coe LinearMap.smul_right
-            MulOpposite in
-          HasFDerivWithinAt.mul-const' {𝕜 = ℝ} (HasFDerivWithinAt.id t u) a
-
-      hsr : (x : M)
-          → ContinuousLinearMap.smul_right one (v x) ∘L ContinuousLinearMap.smul_right one a
-            ≡ ContinuousLinearMap.smul_right one ((a • v) x)
-      hsr x =
-          ContinuousLinearMap.smul_right-comp-smul_right {R₁ = ℝ} one one
-          ∙ ap (ContinuousLinearMap.smul_right one)
-              (ap (◌• v x) (one_apply_eq_self a) ∙ sym (Pi.smul_apply a v x))
-
-  pub comp-mul-ne-zero {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {s : Set ℝ} {a : ℝ} (ha : a ≢ 𝟘)
-      → IsMIntegralCurveOn (γ ∘ (◌* a)) (a • v) (set_of λ t. t * a ∈ᵖ s) ↔ IsMIntegralCurveOn γ v s
-  unfolding Set ◌∈ᵖ◌
-  comp-mul-ne-zero {I} {γ} {v} {s} {a} ha =
-      (λ hγ.
-          let k : (t : ℝ) → t * a ⁻¹ * a ≡ t =
-            λ t. rw (mul_assoc t, inv-mul-eq-div, div_self ha, mul-one t) refl in
-          let e₂ : ◌•◌ (a ⁻¹) (◌•◌ a v) ≡ v = fun_ext λ x.
-            smul-smul (a ⁻¹) a (v x)
-            ∙ ap (λ (c : ℝ). c • v x) (inv-mul-eq-div a a ∙ div_self ha)
-            ∙ one-smul ℝ (v x) in
-          let T = set_of λ t. t * a ⁻¹ ∈ᵖ set_of λ t. t * a ∈ᵖ s in
-          let e₃ : T ≡ s = ap (λ f. set_of λ t. f t ∈ᵖ s) (fun_ext k) in
-          subst (λ S. IsMIntegralCurveOn {I = I} γ v S) e₃
-            (subst (λ g. IsMIntegralCurveOn {I = I} g v T) (fun_ext λ t. ap γ (k t))
-              (subst (λ w. IsMIntegralCurveOn {I = I} ((γ ∘ (◌* a)) ∘ (◌* a ⁻¹)) w T) e₂
-                (comp-mul hγ (a ⁻¹)))),
-        λ hγ. comp-mul hγ a)
-
-pub mod IsMIntegralCurveAt where
-  pub comp-mul-ne-zero {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-      {v : (x : M) → TangentSpace I x} {t₀ : ℝ} (hγ : IsMIntegralCurveAt γ v t₀) {a : ℝ}
-      (ha : a ≢ 𝟘)
-      → IsMIntegralCurveAt (γ ∘ (◌* a)) (a • v) (t₀ / a)
-  unfolding dist norm
-  comp-mul-ne-zero {γ} {v} {t₀} hγ {a} ha = iff'.1 (
-      obtain (simp iff' at hγ) λ ε (hε, h'). ∣ (ε / ∣ a ∣,
-        (div-pos hε (Positivity.abs-pos_of_ne-zero ha),
-        Eq.mpr⁰
-          (ap
-            (IsMIntegralCurveOnᵖ (γ ∘ (◌* a))
-              (a •⟨ Pi.has_smul ⦃smulαM = λ i. SMulZeroClass-to_smul⦄ ⟩ v))
-            (Set.ext λ t. rw Set.mem-of_pred-eq (
-              Iff.trans Metric.mem-ball (
-                simp Metric.mem-ball (
-                  Iff.trans (lt-div_iff₀ (Positivity.abs-pos_of_ne-zero ha))
-                    let e = abs-mul (t - t₀ / a) a in
-                      rw (← e, sub-mul {α = ℝ} _, div-mul_cancel₀ t₀ ha) Iff.rfl)))))
-          (IsMIntegralCurveOn.comp-mul h' a))) ∣₁)
-
-pub is_m_integral_curve_at-comp-mul-ne-zero {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} {γ : ℝ → M}
-    {v : (x : M) → TangentSpace I x} {t₀ a : ℝ} (ha : a ≢ 𝟘)
-    → IsMIntegralCurveAt (γ ∘ (◌* a)) (a • v) (t₀ / a) ↔ IsMIntegralCurveAt γ v t₀
-is_m_integral_curve_at-comp-mul-ne-zero {I} {γ} {v} {t₀} {a} ha =
-    (λ hγ.
-        let k : (t : ℝ) → t * a ⁻¹ * a ≡ t =
-          λ t. mul_assoc t (a ⁻¹) a ∙ ap (t *◌) (inv-mul-eq-div a a ∙ div_self ha) ∙ mul-one t in
-        let e₂ : ◌•◌ (a ⁻¹) (◌•◌ a v) ≡ v = fun_ext λ x.
-          smul-smul (a ⁻¹) a (v x)
-          ∙ ap (λ c. c • v x) (inv-mul-eq-div a a ∙ div_self ha)
-          ∙ one-smul ℝ (v x) in
-        let e₃ : t₀ / a / a ⁻¹ ≡ t₀ = div-inv-eq-mul (t₀ / a) a ∙ div-mul_cancel₀ t₀ ha in
-        subst (λ S. IsMIntegralCurveAt {I = I} γ v S) e₃
-          (subst (λ g. IsMIntegralCurveAt {I = I} g v (t₀ / a / a ⁻¹)) (fun_ext λ t. ap γ (k t))
-            (subst (λ w. IsMIntegralCurveAt {I = I} ((γ ∘ (◌* a)) ∘ (◌* a ⁻¹)) w (t₀ / a / a ⁻¹)) e₂
-              (IsMIntegralCurveAt.comp-mul-ne-zero hγ (inv-ne-zero ha)))),
-      λ hγ. IsMIntegralCurveAt.comp-mul-ne-zero hγ ha)
-
-pub mod IsMIntegralCurve where
+pub mod EqOn where
   mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
       {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners ℝ E H} where
-    pub comp-mul : {γ : ℝ → M} {v : (x : M) → TangentSpace I x} (hγ : IsMIntegralCurve γ v) (a : ℝ)
-        → IsMIntegralCurve (γ ∘ (◌* a)) (a • v)
-    unfolding Set Set.univ ◌∈ᵖ◌
-    comp-mul hγ a =
-        iff_IsMIntegralCurveOn.1 (IsMIntegralCurveOn.comp-mul (iff_IsMIntegralCurveOn.0 hγ) a)
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄
+      {I : ModelWithCorners ℝ E H} ⦃manI : IsManifold I 𝟙 M⦄ {v : (x : M) → TangentSpace I x}
+      ⦃bmIM : BoundarylessManifold I M⦄ where
+    -- This is the uniqueness theorem of integral curves applied to a real-indexed family of
+    -- integral curves with the same starting point.
+    pub of_IsMIntegralCurveOn-Ioo :
+        (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v)) {x : M} (γ : ℝ → ℝ → M)
+        (hγx : (a : ℝ) → γ a 𝟘 ≡ x)
+        (hγ : (a : ℝ) → a > 𝟘 → IsMIntegralCurveOn (γ a) v (Set.Ioo (- a) a)) {a a' : ℝ}
+        (hpos : 𝟘 < a') (hle : a' ≤ a)
+        → EqOn (γ a') (γ a) (Set.Ioo (- a') a')
+    of_IsMIntegralCurveOn-Ioo hv γ hγx hγ {a} {a'} hpos hle =
+        IsMIntegralCurveOn.Ioo-EqOn_of_ContMDiff_boundaryless
+          (Set.mem-Ioo.1 (linarith (over_field ℝ ⨾ hpos) (reify terms) found tt, hpos)) hv
+          (hγ a' hpos)
+          (IsMIntegralCurveOn.mono (hγ a (lt_of_lt_of_le hpos hle))
+            (Set.Ioo.subset-Ioo (linarith (over_field ℝ ⨾ hle) (reify terms) found tt) hle))
+          (hγx a' ∙ sym (hγx a))
 
-    pub comp-mul-ne-zero : {γ : ℝ → M} {v : (x : M) → TangentSpace I x} {a : ℝ} (ha : a ≢ 𝟘)
-        → IsMIntegralCurve (γ ∘ (◌* a)) (a • v) ↔ IsMIntegralCurve γ v
-    comp-mul-ne-zero {γ} {v} {a} ha =
-        (λ hγ.
-            let k : (t : ℝ) → t * a ⁻¹ * a ≡ t =
-              λ t. rw (mul_assoc t, inv-mul-eq-div, div_self ha, mul-one t) refl in
-            let e₂ : ◌•◌ (a ⁻¹) (◌•◌ a v) ≡ v = fun_ext λ x.
-              smul-smul (a ⁻¹) a (v x)
-              ∙ ap (λ c. c • v x) (inv-mul-eq-div a a ∙ div_self ha)
-              ∙ one-smul ℝ (v x) in
-            subst (λ g. IsMIntegralCurve {I = I} g v) (fun_ext λ t. ap γ (k t))
-              (subst (λ w. IsMIntegralCurve {I = I} ((γ ∘ (◌* a)) ∘ (◌* a ⁻¹)) w) e₂
-                (comp-mul hγ (a ⁻¹))),
-          λ hγ. comp-mul hγ a)
+    -- For a family of integral curves `γ : ℝ → ℝ → M` with the same starting point `γ 𝟘 ≡ x` such
+    -- that each `γ a` is defined on `Set.Ioo (- a) a`, the global curve γ_ext : t ↦ γ (|t| + 1) t
+    -- agrees with each `γ a` on `Set.Ioo (- a) a`. This will help us show that γ_ext is a global
+    -- integral curve.
+    pub abs-add-one_of_IsMIntegralCurveOn-Ioo :
+        (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v)) {x : M} (γ : ℝ → ℝ → M)
+        (hγx : (a : ℝ) → γ a 𝟘 ≡ x)
+        (hγ : (a : ℝ) → a > 𝟘 → IsMIntegralCurveOn (γ a) v (Set.Ioo (- a) a)) {a : ℝ}
+        → EqOn (λ t. γ (∣ t ∣ + 𝟙) t) (γ a) (Set.Ioo (- a) a)
+    unfolding Set Set.Ioo ◌∈ᵖ◌
+    abs-add-one_of_IsMIntegralCurveOn-Ioo hv γ hγx hγ {a} = fold λ t ht.
+        by_em (∣ t ∣ + 𝟙 < a)
+          (λ hlt.
+            EqOn.unfold
+              (of_IsMIntegralCurveOn-Ioo hv γ hγx hγ
+                (Right.add-pos_of_nonneg_of_pos (abs_nonneg t)
+                  (by_numbers (over_field ℝ) (reify terms) tt))
+                (le_of_lt hlt))
+              t
+              (enc (abs-lt.0 (
+                  lt-add-one ⦃h = NeZero.char_zero_one⦄
+                    ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
+                      ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
+                        ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
+                    (∣ t ∣)))))
+          λ hlt. sym (
+            EqOn.unfold
+              (of_IsMIntegralCurveOn-Ioo hv γ hγx hγ (neg-lt_self_iff.0 (lt_trans (ht ⬝₀) (ht ⬝₁)))
+                (simp (not-lt {α = ℝ} {a = _}) at hlt))
+              t ht)
 
-    -- If the vector field `v` vanishes at `x₀`, then the constant curve at `x₀`
-    -- is a global integral curve of `v`.
-    pub const : {v : (x : M) → TangentSpace I x} {x : M} (h : v x ≡ 𝟘) → IsMIntegralCurve (λ _. x) v
-    const {v} {x} h =
-        let e =
-          ContinuousLinearMap.smul_right-one-eq-to_span_singleton ℝ (v x)
-          ∙ ap (ContinuousLinearMap.to_span_singleton ℝ) h
-          ∙ ContinuousLinearMap.to_span_singleton-zero ℝ in
-        let P : (t : ℝ) → (TangentSpace (𝓘 ℝ ℝ) t →L⟨ ℝ ⟩ TangentSpace I x) → Type 0 =
-          HasMFDerivAt (𝓘 ℝ ℝ) I λ _. x in
-        let k : (t : ℝ) → P t (𝟘 ⦃i = _⦄) = HasMFDerivAt.const x in
-        unfold IsMIntegralCurveᵖ TangentSpace in in_all λ t. subst⁻¹ (P t) e (k t)
+pub mod IsMIntegralCurve where
+  -- For a family of integral curves `γ : ℝ → ℝ → M` with the same starting point `γ 𝟘 ≡ x` such
+  -- that each `γ a` is defined on `Set.Ioo (- a) a`, the function γ_ext : t ↦ γ (|t| + 1) t is a
+  -- global integral curve.
+  pub abs-add-one_of_IsMIntegralCurveOn-Ioo {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ {I : ModelWithCorners ℝ E H}
+      ⦃manI : IsManifold I 𝟙 M⦄ {v : (x : M) → TangentSpace I x} ⦃bmIM : BoundarylessManifold I M⦄
+      (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v)) {x : M} (γ : ℝ → ℝ → M)
+      (hγx : (a : ℝ) → γ a 𝟘 ≡ x)
+      (hγ : (a : ℝ) → a > 𝟘 → IsMIntegralCurveOn (γ a) v (Set.Ioo (- a) a))
+      → IsMIntegralCurve (λ t. γ (∣ t ∣ + 𝟙) t) v
+  unfolding Cut.one Cut.zero
+  abs-add-one_of_IsMIntegralCurveOn-Ioo {E} ⦃cE⦄ ⦃nE⦄ {H} ⦃cH⦄ ⦃tH⦄ {M} ⦃cM⦄ ⦃tM⦄ ⦃chaHM⦄ {v} hv γ
+        hγx hγ =
+      let k : (t : ℝ) → (- (∣ t ∣ + 𝟙) < t) × (t < ∣ t ∣ + 𝟙) =
+        λ t. abs-lt.0 (by_numbers (over_field ℝ) (reify terms) tt) in
+      let n : (t : ℝ) → Set.Ioo (- (∣ t ∣ + 𝟙)) (∣ t ∣ + 𝟙) ∈ 𝓝 t =
+        λ t. Ioo-mem-nhds (k t).0 (k t).1 in
+      let m : (t : ℝ) → t ∈ Set.Ioo (- (∣ t ∣ + 𝟙)) (∣ t ∣ + 𝟙) = λ t. Set.mem-Ioo.1 (k t) in
+      let w : (t : ℝ) → IsMIntegralCurveOn (γ (∣ t ∣ + 𝟙)) v (Set.Ioo (- (∣ t ∣ + 𝟙)) (∣ t ∣ + 𝟙)) =
+        λ t. hγ _ (
+          Right.add-pos_of_nonneg_of_pos (abs_nonneg t)
+            (by_numbers (over_field ℝ) (reify terms) tt)) in
+      let e : (t : ℝ) → (λ s. γ (∣ s ∣ + 𝟙) s) =ᶠ⟨ 𝓝 t ⟩ γ (∣ t ∣ + 𝟙) = λ t.
+        EventuallyEq.iff_exists_mem.1
+          (∣ (_, (n t, EqOn.abs-add-one_of_IsMIntegralCurveOn-Ioo hv γ hγx hγ)) ∣₁) in
+      unfold IsMIntegralCurveOnᵖ IsMIntegralCurveᵖ TangentSpace in
+      in_all λ t.
+        HasMFDerivAt.congr_of_EventuallyEq_abuse {𝕜 = ℝ} ⦃c𝕜 = _⦄
+          ⦃f𝕜 = DenselyNormedField.to_nontrivially_normed_field ⦃cα = Real.coded⦄⦄ {E = ℝ} ⦃cE = _⦄
+          ⦃n𝕜E = _⦄ {H = ℝ} ⦃cH = _⦄ ⦃tH = _⦄ {M = ℝ} ⦃cM = _⦄ ⦃tM = _⦄
+          ⦃chaHM = charted_space_self ℝ ⦃cH = Real.coded⦄ ⦃tH = _⦄⦄ {E' = E} ⦃cE' = _⦄ ⦃n𝕜E' = nE⦄
+          {H' = H} ⦃cH' = _⦄ ⦃tH' = _⦄ {M' = M} ⦃cM' = _⦄ ⦃tM' = _⦄ ⦃chaH'M' = chaHM⦄
+          (HasMFDerivWithinAt.has_mfderiv_at {𝕜 = ℝ} ⦃c𝕜 = _⦄
+            ⦃f𝕜 = DenselyNormedField.to_nontrivially_normed_field ⦃cα = Real.coded⦄⦄ {E = ℝ}
+            ⦃cE = _⦄ ⦃n𝕜E = _⦄ {H = ℝ} ⦃cH = _⦄ ⦃tH = _⦄ {M = ℝ} ⦃cM = _⦄ ⦃tM = _⦄
+            ⦃chaHM = charted_space_self ℝ ⦃cH = Real.coded⦄ ⦃tH = _⦄⦄ {E' = E} ⦃cE' = _⦄ ⦃n𝕜E' = nE⦄
+            {H' = H} ⦃cH' = _⦄ ⦃tH' = _⦄ {M' = M} ⦃cM' = _⦄ ⦃tM' = _⦄ ⦃chaH'M' = chaHM⦄
+            (w t ⬝ t ⬝ m t) (n t))
+          (e t)
+
+-- The existence of a global integral curve is equivalent to the existence of a family of local
+-- integral curves `γ : ℝ → ℝ → M` with the same starting point `γ 𝟘 ≡ x` such that each `γ a` is
+-- defined on `Ioo (- a) a`.
+pub exists_IsMIntegralCurve_iff_exists_IsMIntegralCurveOn-Ioo {ℓ κ μ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ {I : ModelWithCorners ℝ E H}
+    ⦃manI : IsManifold I 𝟙 M⦄ {v : (x : M) → TangentSpace I x} ⦃bmIM : BoundarylessManifold I M⦄
+    (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v)) (x : M)
+    → ∃ (λ (γ : ℝ → M). γ 𝟘 ≡ x × IsMIntegralCurve γ v)
+      ↔ ((a : ℝ) → ∃ λ (γ : ℝ → M). γ 𝟘 ≡ x × IsMIntegralCurveOn γ v (Set.Ioo (- a) a))
+exists_IsMIntegralCurve_iff_exists_IsMIntegralCurveOn-Ioo {v} hv x =
+    (λ x x''. obtain x λ γ (h1, h2).
+        ∣ (γ, (h1, IsMIntegralCurve.is_m_integral_curve_on h2 (Set.Ioo (- x'') x''))) ∣₁,
+      λ h.
+        let x' : (a : ℝ)
+            → Classical.choose (enc (h a)) 𝟘 ≡ x
+              × IsMIntegralCurveOn (Classical.choose (enc (h a))) v (Set.Ioo (- a) a) =
+          λ a. dec (Classical.choose_spec (enc (h a))) in
+        ∣ (λ t. Classical.choose (enc (h (∣ t ∣ + 𝟙))) t, ((x' (∣ 𝟘 ∣ + 𝟙)).0,
+          IsMIntegralCurve.abs-add-one_of_IsMIntegralCurveOn-Ioo hv
+            (λ a. Classical.choose (enc (h a))) (λ a. (x' a).0) λ a _. (x' a).1)) ∣₁)
+
+pub mod EqOn where
+  -- Let `γ` and `γ'` be integral curves defined on `Set.Ioo a b` and `Set.Ioo a' b'`, respectively.
+  -- Then, `Set.piecewise (Set.Ioo a b) γ γ'` is equal to `γ` and `γ'` in their respective domains.
+  -- `Set.piecewise-EqOn` shows the equality for `γ` by definition, while this lemma shows the
+  -- equality for `γ'` by the uniqueness of integral curves.
+  pub piecewise_of_IsMIntegralCurveOn-Ioo {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ {I : ModelWithCorners ℝ E H}
+      ⦃manI : IsManifold I 𝟙 M⦄ {γ γ' : ℝ → M} {v : (x : M) → TangentSpace I x} {t₀ : ℝ}
+      ⦃bmIM : BoundarylessManifold I M⦄ (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v))
+      {a b a' b' : ℝ} (hγ : IsMIntegralCurveOn γ v (Set.Ioo a b))
+      (hγ' : IsMIntegralCurveOn γ' v (Set.Ioo a' b')) (ht₀ : t₀ ∈ Set.Ioo a b ∩ Set.Ioo a' b')
+      (h : γ t₀ ≡ γ' t₀)
+      → EqOn (Set.piecewise (Set.Ioo a b) γ γ') γ' (Set.Ioo a' b')
+  unfolding Set Set.Ioo Set.Unwrapᵖ Set.inter Set.piecewise ◌∈ᵖ◌
+  piecewise_of_IsMIntegralCurveOn-Ioo {γ} {γ'} {t₀} hv {a} {b} {a'} {b'} hγ hγ' ht₀ h = fold λ t ht.
+      by_em (t ∈ Set.Ioo a b)
+        (λ hmem.
+          ite-eq_left hmem {e = γ' t}
+          ∙ EqOn.unfold
+              (IsMIntegralCurveOn.Ioo-EqOn_of_ContMDiff_boundaryless
+                (m t₀ (dec (ht₀ ⬝₀)) (dec (ht₀ ⬝₁))) hv
+                (IsMIntegralCurveOn.mono hγ
+                  (Set.Ioo.subset-Ioo (le-max_left a a') (min-le_left b b')))
+                (IsMIntegralCurveOn.mono hγ'
+                  (Set.Ioo.subset-Ioo (le-max_right a a') (min-le_right b b')))
+                h)
+              t (m t hmem ht))
+        λ hmem. ite-eq_right (λ x. hmem (dec x)) {t = γ t}
+    where
+      m : (x : ℝ) → x ∈ Set.Ioo a b → x ∈ Set.Ioo a' b' → x ∈ Set.Ioo (max a a') (min b b')
+      m x p q = Set.mem-Ioo.1 (max-lt (Set.mem-Ioo.0 p).0 (Set.mem-Ioo.0 q).0,
+          lt-min (Set.mem-Ioo.0 p).1 (Set.mem-Ioo.0 q).1)
+
+pub mod IsMIntegralCurveOn where
+  -- The extension of an integral curve by another integral curve is an integral curve.
+  --
+  -- If two integral curves are defined on overlapping open intervals, and they agree at a point in
+  -- their common domain, then they can be patched together to form a longer integral curve.
+  --
+  -- This is stated for manifolds without boundary for simplicity. We actually only need to assume
+  -- that the images of `γ` and `γ'` lie in the interior of the manifold.
+  pub piecewise {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ {I : ModelWithCorners ℝ E H}
+      ⦃manI : IsManifold I 𝟙 M⦄ {γ γ' : ℝ → M} {v : (x : M) → TangentSpace I x}
+      ⦃bmIM : BoundarylessManifold I M⦄ (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v))
+      {a b a' b' : ℝ} (hγ : IsMIntegralCurveOn γ v (Set.Ioo a b))
+      (hγ' : IsMIntegralCurveOn γ' v (Set.Ioo a' b')) {t₀ : ℝ}
+      (ht₀ : t₀ ∈ Set.Ioo a b ∩ Set.Ioo a' b') (h : γ t₀ ≡ γ' t₀)
+      → IsMIntegralCurveOn (Set.piecewise (Set.Ioo a b) γ γ') v (Set.Ioo a b ∪ Set.Ioo a' b')
+  unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp EqOnᵖ
+      IsMIntegralCurveOnᵖ Set.Ioo tangent_space_cast ◌∈ᵖ◌
+  piecewise ⦃cE⦄ ⦃gE⦄ ⦃nE⦄ ⦃cH⦄ ⦃tH⦄ ⦃cM⦄ ⦃tM⦄ ⦃chaHM⦄ ⦃t2M⦄ {I} ⦃manI⦄ {γ} {γ'} {v} ⦃bmIM⦄ hv {a}
+        {b} {a'} {b'} hγ hγ' {t₀} ht₀ h =
+      in_all₂ λ (t : ℝ) ht.
+        let inst_membership₁ = Set.has_membership {α = ℝ} in
+        let ioo₁ = Set.Ioo ⦃oα = Real.preorder⦄ a b in
+        let s₁ = t ∈ᵖ⟬ inst_membership₁ ⟭ ioo₁ in
+        let s₂ = Set.decidable_mem_ioo ⦃oα = Real.preorder⦄ in
+        let s₃ =
+          DenselyNormedField.to_nontrivially_normed_field ⦃cα = Real.coded⦄
+            ⦃fα = Real.densely_normed_field⦄ in
+        let to_normed_space₁ =
+          NormedField.to_normed_space ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃.to_normed_field⦄ in
+        let s₄ = Real.pseudo_metric_space.to_topological_space in
+        let s₅ =
+          𝓘 ℝ ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ℝ ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄
+            ⦃n𝕜E = to_normed_space₁⦄ in
+        let s₆ = charted_space_self ℝ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ in
+        let piecewise₁ =
+          Set.piecewise ioo₁ γ γ' ⦃ds = λ j. Set.decidable_mem_ioo ⦃oα = Real.preorder⦄⦄ in
+        let ioo₂ = Set.Ioo ⦃oα = Real.preorder⦄ a' b' in
+        let s₇ = ioo₁ ∪⟬ Set.has_union {α = ℝ} ⟭ ioo₂ in
+        let h₂ =
+          Set.piecewise-eq_1 ⦃cα = Real.coded⦄ ⦃cβ = λ _. cM⦄ ioo₁ γ γ'
+            ⦃ds = λ j. Set.decidable_mem_ioo ⦃oα = Real.preorder⦄⦄ t in
+        let to_module₁ = Semiring.to_module ⦃sR = Real.semiring⦄ in
+        let piecewise₂ =
+          Set.piecewise ioo₁ γ γ' ⦃ds = λ j. Set.decidable_mem_ioo ⦃oα = Real.preorder⦄⦄ t in
+        let left₁ =
+          IsScalarTower.left ℝ ⦃mM = Real.monoid⦄
+            ⦃actMα = (TangentSpace.has_module ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
+              ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ piecewise₂).to_mul_action⦄ in
+        let s₈ =
+          TangentSpace.continuous_smul ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = nE⦄
+            ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ piecewise₂ in
+        let s₉ =
+          𝟙
+            ⦃i = ContinuousLinearMap.one ⦃sR₁ = Real.semiring⦄ ⦃cM₁ = Real.coded⦄ ⦃tM₁ = s₄⦄
+              ⦃mM₁ = Real.add_comm_monoid⦄ ⦃modR₁M₁ = to_module₁⦄⦄ in
+        let s₁₀ =
+          HasSolidNorm.order_closed_topology ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄
+            ⦃lE = Real.lattice⦄ ⦃snE = Real.has_solid_norm⦄ ⦃oamE = Real.is_ordered_add_monoid⦄ in
+        let h₃ = λ (a b : Ω). propext {p = a} {q = b} in
+        let s₁₁ = 𝓝⟨◌⟩ ⦃tX = s₄⦄ s₇ t in
+        let inst_membership₂ = Filter.has_membership {α = ℝ} in
+        let h₄ =
+          IsOpen.nhds_within-eq ⦃cα = Real.coded⦄ ⦃tα = s₄⦄ {a = t}
+            (IsOpen.union ⦃cX = Real.coded⦄ ⦃tX = s₄⦄
+              (IsOpen.ioo ⦃cα = Real.coded⦄ ⦃tα = s₄⦄ ⦃oα = Real.linear_order⦄ ⦃octα = s₁₀⦄ {a = a}
+                {b = b})
+              (IsOpen.ioo ⦃cα = Real.coded⦄ ⦃tα = s₄⦄ ⦃oα = Real.linear_order⦄ ⦃octα = s₁₀⦄ {a = a'}
+                {b = b'}))
+            ht in
+        dite s₁ ⦃h = s₂⦄
+          (λ hmem.
+            coe 1 0
+              (i.
+                HasMFDerivWithinAt ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = Real.coded⦄
+                  ⦃n𝕜E = to_normed_space₁⦄ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ s₅ ⦃cM = Real.coded⦄
+                  ⦃tM = s₄⦄ ⦃chaHM = s₆⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄ I
+                  ⦃cM' = cM⦄ ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ piecewise₁ s₇ t
+                  let h₅ = h₂ i in
+                    let inst_module₁ =
+                      TangentSpace.has_module ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
+                        ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ h₅ in
+                    ContinuousLinearMap.smul_right ⦃cM₁ = Real.coded⦄ ⦃tM₁ = s₄⦄
+                      ⦃mM₁ = Real.add_comm_monoid⦄
+                      ⦃cM₂ = TangentSpace.coded ⦃c𝕜 = Real.coded⦄ ⦃cE = cE⦄ {I = I} {chaHM = chaHM}
+                        {x = h₅}⦄
+                      ⦃tM₂ = TangentSpace.topological_space ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄
+                        ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₅⦄
+                      ⦃mM₂ = AddCommGroup.to_add_comm_monoid
+                        ⦃i = TangentSpace.add_comm_group ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄
+                          ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₅⦄⦄
+                      ⦃cR = Real.coded⦄ ⦃cS = Real.coded⦄ ⦃modRM₁ = to_module₁⦄
+                      ⦃modRM₂ = inst_module₁⦄ ⦃modRS = to_module₁⦄ ⦃modSM₂ = inst_module₁⦄
+                      ⦃stR = left₁⦄ ⦃tS = s₄⦄ ⦃csmSM₂ = s₈⦄ s₉ (v h₅))
+              let h₅ = ite-eq_left {h = s₂} hmem ⦃cα = cM⦄ {t = γ t} {e = γ' t} in
+                coe 1 0
+                  (i.
+                    HasMFDerivWithinAt ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = Real.coded⦄
+                      ⦃n𝕜E = to_normed_space₁⦄ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ s₅ ⦃cM = Real.coded⦄
+                      ⦃tM = s₄⦄ ⦃chaHM = s₆⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄
+                      I ⦃cM' = cM⦄ ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ piecewise₁ s₇ t
+                      let h₆ = h₅ i in
+                        let inst_module₁ =
+                          TangentSpace.has_module ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
+                            ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ h₆ in
+                        ContinuousLinearMap.smul_right ⦃cM₁ = Real.coded⦄ ⦃tM₁ = s₄⦄
+                          ⦃mM₁ = Real.add_comm_monoid⦄
+                          ⦃cM₂ = TangentSpace.coded ⦃c𝕜 = Real.coded⦄ ⦃cE = cE⦄ {I = I}
+                            {chaHM = chaHM} {x = h₆}⦄
+                          ⦃tM₂ = TangentSpace.topological_space ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                            ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₆⦄
+                          ⦃mM₂ = AddCommGroup.to_add_comm_monoid
+                            ⦃i = TangentSpace.add_comm_group ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄
+                              ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₆⦄⦄
+                          ⦃cR = Real.coded⦄ ⦃cS = Real.coded⦄ ⦃modRM₁ = to_module₁⦄
+                          ⦃modRM₂ = inst_module₁⦄ ⦃modRS = to_module₁⦄ ⦃modSM₂ = inst_module₁⦄
+                          ⦃stR = left₁⦄ ⦃tS = s₄⦄ ⦃csmSM₂ = s₈⦄ s₉ (v h₆))
+                  let h₆ =
+                      Ioo-mem-nhds ⦃cα = Real.coded⦄ ⦃tα = s₄⦄ ⦃oα = Real.linear_order⦄ ⦃octα = s₁₀⦄
+                        (hmem ⬝₀) (hmem ⬝₁) in
+                    HasMFDerivWithinAt.congr_of_EventuallyEq ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                      ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄ ⦃n𝕜E = to_normed_space₁⦄
+                      ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ ⦃cM = Real.coded⦄ ⦃tM = s₄⦄ ⦃chaHM = s₆⦄
+                      ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄ ⦃cM' = cM⦄ ⦃tM' = tM⦄
+                      ⦃chaH'M' = chaHM⦄
+                      (HasMFDerivAt.has_mfderiv_within_at ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                        ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄ ⦃n𝕜E = to_normed_space₁⦄
+                        ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ ⦃cM = Real.coded⦄ ⦃tM = s₄⦄ ⦃chaHM = s₆⦄
+                        ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄ ⦃cM' = cM⦄
+                        ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ {s = s₇}
+                        (HasMFDerivWithinAt.has_mfderiv_at ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                          ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄
+                          ⦃n𝕜E = to_normed_space₁⦄ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ ⦃cM = Real.coded⦄
+                          ⦃tM = s₄⦄ ⦃chaHM = s₆⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄
+                          ⦃tH' = tH⦄ ⦃cM' = cM⦄ ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ (hγ ⬝ t ⬝ hmem) h₆))
+                      (coe 1 0
+                        (i. El (
+                          h₃ (piecewise₁ =ᶠᵖ⟨ s₁₁ ⟩ γ)
+                            (∃ᵖ λ (s : Set ℝ). s ∈ᵖ⟬ inst_membership₂ ⟭ s₁₁ ∧ᵖ EqOnᵖ piecewise₁ γ s)
+                            (let h₇ =
+                                EventuallyEq.iff_exists_mem ⦃cα = Real.coded⦄ ⦃cβ = cM⦄ {l = s₁₁}
+                                  {f = piecewise₁} {g = γ} in
+                              (λ x. in_exists (∃_imp (λ _ x. in_and x.0 x.1) (h₇.0 x)),
+                                λ x. h₇.1 (∃_imp (λ _ x. (x ⬝₀, x ⬝₁)) (out_ex x))))
+                            i))
+                        (in_ex ioo₁ (
+                          in_and (coe 1 0 (i. ioo₁ ∈⟬ inst_membership₂ ⟭ h₄ i) h₆) (
+                            in_all₂ λ (x : ℝ) ht'.
+                              coe 1 0
+                                (i.
+                                  Set.piecewise-eq_1 ⦃cα = Real.coded⦄ ⦃cβ = λ _. cM⦄ ioo₁ γ γ'
+                                    ⦃ds = λ j. Set.decidable_mem_ioo ⦃oα = Real.preorder⦄⦄ x i
+                                  ≐ γ x)
+                                (coe 1 0
+                                  (i.
+                                    ite-eq_left {h = Set.decidable_mem_ioo ⦃oα = Real.preorder⦄} ht'
+                                      ⦃cα = cM⦄ {t = γ x} {e = γ' x} i
+                                    ≐ γ x)
+                                  (in_eq {a = γ x} {b = γ x} λ _. γ x))))))
+                      (coe 1 0 (i. h₂ i ≡ γ t) (coe 1 0 (i. h₅ i ≡ γ t) λ _. γ t)))
+          λ hmem.
+            coe 1 0
+              (i.
+                HasMFDerivWithinAt ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = Real.coded⦄
+                  ⦃n𝕜E = to_normed_space₁⦄ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ s₅ ⦃cM = Real.coded⦄
+                  ⦃tM = s₄⦄ ⦃chaHM = s₆⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄ I
+                  ⦃cM' = cM⦄ ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ piecewise₁ s₇ t
+                  let h₅ = h₂ i in
+                    let inst_module₁ =
+                      TangentSpace.has_module ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
+                        ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ h₅ in
+                    ContinuousLinearMap.smul_right ⦃cM₁ = Real.coded⦄ ⦃tM₁ = s₄⦄
+                      ⦃mM₁ = Real.add_comm_monoid⦄
+                      ⦃cM₂ = TangentSpace.coded ⦃c𝕜 = Real.coded⦄ ⦃cE = cE⦄ {I = I} {chaHM = chaHM}
+                        {x = h₅}⦄
+                      ⦃tM₂ = TangentSpace.topological_space ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄
+                        ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₅⦄
+                      ⦃mM₂ = AddCommGroup.to_add_comm_monoid
+                        ⦃i = TangentSpace.add_comm_group ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄
+                          ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₅⦄⦄
+                      ⦃cR = Real.coded⦄ ⦃cS = Real.coded⦄ ⦃modRM₁ = to_module₁⦄
+                      ⦃modRM₂ = inst_module₁⦄ ⦃modRS = to_module₁⦄ ⦃modSM₂ = inst_module₁⦄
+                      ⦃stR = left₁⦄ ⦃tS = s₄⦄ ⦃csmSM₂ = s₈⦄ s₉ (v h₅))
+              let h₅ = ite-eq_right {h = s₂} (out_not hmem) ⦃cα = cM⦄ {t = γ t} {e = γ' t} in
+                coe 1 0
+                  (i.
+                    HasMFDerivWithinAt ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = Real.coded⦄
+                      ⦃n𝕜E = to_normed_space₁⦄ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ s₅ ⦃cM = Real.coded⦄
+                      ⦃tM = s₄⦄ ⦃chaHM = s₆⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄
+                      I ⦃cM' = cM⦄ ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ piecewise₁ s₇ t
+                      let h₆ = h₅ i in
+                        let inst_module₁ =
+                          TangentSpace.has_module ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
+                            ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ h₆ in
+                        ContinuousLinearMap.smul_right ⦃cM₁ = Real.coded⦄ ⦃tM₁ = s₄⦄
+                          ⦃mM₁ = Real.add_comm_monoid⦄
+                          ⦃cM₂ = TangentSpace.coded ⦃c𝕜 = Real.coded⦄ ⦃cE = cE⦄ {I = I}
+                            {chaHM = chaHM} {x = h₆}⦄
+                          ⦃tM₂ = TangentSpace.topological_space ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                            ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₆⦄
+                          ⦃mM₂ = AddCommGroup.to_add_comm_monoid
+                            ⦃i = TangentSpace.add_comm_group ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄ ⦃cE = cE⦄
+                              ⦃gE = gE⦄ ⦃n𝕜E = nE⦄ ⦃tH = tH⦄ I ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ h₆⦄⦄
+                          ⦃cR = Real.coded⦄ ⦃cS = Real.coded⦄ ⦃modRM₁ = to_module₁⦄
+                          ⦃modRM₂ = inst_module₁⦄ ⦃modRS = to_module₁⦄ ⦃modSM₂ = inst_module₁⦄
+                          ⦃stR = left₁⦄ ⦃tS = s₄⦄ ⦃csmSM₂ = s₈⦄ s₉ (v h₆))
+                  let h₆ =
+                      (let s₁₂ = ◌∉ᵖ◌ ⦃i = inst_membership₁⦄ t ioo₁ in
+                        let s₁₃ = t ∈ᵖ⟬ inst_membership₁ ⟭ ioo₂ in
+                        let s₁₄ = s₁₂ →ᵖ s₁₃ in
+                        let s₁₅ = s₁ ∨ᵖ s₁₃ in
+                        Eq.mp⁰ {β = s₁₄}
+                          (λ i.
+                            h₃ s₁₅ s₁₄
+                              (let h₇ =
+                                  or_iff_not_imp_left ⦃ma = El-mere {p = s₁}⦄
+                                    ⦃mb = El-mere {p = s₁₃}⦄ in
+                                (λ x. in_all λ (a'' : El s₁₂).
+                                    h₇.0 (∨_imp (λ x. x) (λ x. x) (out_or x)) (out_not a''),
+                                  λ x. in_or (∨_imp (λ x. x) (λ x. x) (h₇.1 λ a. x ⬝ in_not a))))
+                              i)
+                          (coe 0 1
+                            (i. El (
+                              h₃ (t ∈ᵖ⟬ inst_membership₁ ⟭ s₇) s₁₅
+                                (let h₇ = Set.mem-union ⦃cα = Real.coded⦄ t ioo₁ ioo₂ in
+                                  (λ x. in_or (∨_imp (λ x. x) (λ x. x) (h₇.0 x)),
+                                    λ x. h₇.1 (∨_imp (λ x. x) (λ x. x) (out_or x))))
+                                i))
+                            ht))
+                      ⬝ hmem in
+                    let h₇ =
+                      Ioo-mem-nhds ⦃cα = Real.coded⦄ ⦃tα = s₄⦄ ⦃oα = Real.linear_order⦄ ⦃octα = s₁₀⦄
+                        (h₆ ⬝₀) (h₆ ⬝₁) in
+                    HasMFDerivWithinAt.congr_of_EventuallyEq ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                      ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄ ⦃n𝕜E = to_normed_space₁⦄
+                      ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ ⦃cM = Real.coded⦄ ⦃tM = s₄⦄ ⦃chaHM = s₆⦄
+                      ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄ ⦃cM' = cM⦄ ⦃tM' = tM⦄
+                      ⦃chaH'M' = chaHM⦄
+                      (HasMFDerivAt.has_mfderiv_within_at ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                        ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄ ⦃n𝕜E = to_normed_space₁⦄
+                        ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ ⦃cM = Real.coded⦄ ⦃tM = s₄⦄ ⦃chaHM = s₆⦄
+                        ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄ ⦃tH' = tH⦄ ⦃cM' = cM⦄
+                        ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ {s = s₇}
+                        (HasMFDerivWithinAt.has_mfderiv_at ⦃c𝕜 = Real.coded⦄ ⦃f𝕜 = s₃⦄
+                          ⦃cE = Real.coded⦄ ⦃gE = Real.normed_add_comm_group⦄
+                          ⦃n𝕜E = to_normed_space₁⦄ ⦃cH = Real.coded⦄ ⦃tH = s₄⦄ ⦃cM = Real.coded⦄
+                          ⦃tM = s₄⦄ ⦃chaHM = s₆⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = nE⦄ ⦃cH' = cH⦄
+                          ⦃tH' = tH⦄ ⦃cM' = cM⦄ ⦃tM' = tM⦄ ⦃chaH'M' = chaHM⦄ (hγ' ⬝ t ⬝ h₆) h₇))
+                      (coe 1 0
+                        (i. El (
+                          h₃ (piecewise₁ =ᶠᵖ⟨ s₁₁ ⟩ γ')
+                            (∃ᵖ
+                              λ (s : Set ℝ). s ∈ᵖ⟬ inst_membership₂ ⟭ s₁₁ ∧ᵖ EqOnᵖ piecewise₁ γ' s)
+                            (let h₈ =
+                                EventuallyEq.iff_exists_mem ⦃cα = Real.coded⦄ ⦃cβ = cM⦄ {l = s₁₁}
+                                  {f = piecewise₁} {g = γ'} in
+                              (λ x. in_exists (∃_imp (λ _ x. in_and x.0 x.1) (h₈.0 x)),
+                                λ x. h₈.1 (∃_imp (λ _ x. (x ⬝₀, x ⬝₁)) (out_ex x))))
+                            i))
+                        (in_ex ioo₂ (
+                          in_and (coe 1 0 (i. ioo₂ ∈⟬ inst_membership₂ ⟭ h₄ i) h₇) (
+                            EqOn.piecewise_of_IsMIntegralCurveOn-Ioo ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃nE = nE⦄
+                              ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cM⦄ ⦃tM = tM⦄ ⦃chaHM = chaHM⦄ ⦃t2M = t2M⦄
+                              ⦃manI = manI⦄ {v = v} {t₀ = t₀} ⦃bmIM = bmIM⦄ hv {a = a} {b = b}
+                              {a' = a'} {b' = b'} hγ hγ' ht₀ h))))
+                      (coe 1 0 (i. h₂ i ≡ γ' t) (coe 1 0 (i. h₅ i ≡ γ' t) λ _. γ' t))
+
+-- If there exists `ε > 𝟘` such that the local integral curve at each point `x : M` is defined at
+-- least on an open interval `Ioo (- ε) ε`, then every point on `M` has a global integral curve
+-- passing through it.
+--
+-- See Lemma 9.15, [J.M. Lee (2012)][lee2012].
+pub exists_IsMIntegralCurve_of_IsMIntegralCurveOn {ℓ κ μ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ {I : ModelWithCorners ℝ E H}
+    ⦃manI : IsManifold I 𝟙 M⦄ ⦃bmIM : BoundarylessManifold I M⦄ {v : (x : M) → TangentSpace I x}
+    (hv : ContMDiff I (ModelWithCorners.tangent I) 𝟙 (T% E v)) {ε : ℝ} (hε : 𝟘 < ε)
+    (h : (x : M) → ∃ λ (γ : ℝ → M). γ 𝟘 ≡ x × IsMIntegralCurveOn γ v (Set.Ioo (- ε) ε)) (x : M)
+    → ∃ λ (γ : ℝ → M). γ 𝟘 ≡ x × IsMIntegralCurve γ v
+exists_IsMIntegralCurve_of_IsMIntegralCurveOn {M} {v} hv {ε} hε h x =
+    (exists_IsMIntegralCurve_iff_exists_IsMIntegralCurveOn-Ioo hv x).1 (fin nb)
+  where
+    P : ℝ → Ω
+    P a = ∃ᵖ λ (g : ℝ → M). (g 𝟘 ≡ᵖ x) ∧ᵖ IsMIntegralCurveOnᵖ g v (Set.Ioo (- a) a)
+
+    fin :
+        ¬ BddAbove (set_of P)
+        → (a : ℝ) → ∃ λ (g : ℝ → M). g 𝟘 ≡ x × IsMIntegralCurveOn g v (Set.Ioo (- a) a)
+    fin n a = obtain (not-BddAbove_iff.0 n a) λ y hy.
+        let q : ∃ λ (g : ℝ → M). g 𝟘 ≡ x × IsMIntegralCurveOn g v (Set.Ioo (- y) y) =
+          dec (Set.mem-of_pred.0 hy.0) in
+        obtain q λ g hg. ∣ (g, (hg.0,
+          IsMIntegralCurveOn.mono hg.1
+            (Set.Ioo.subset-Ioo (neg-le-neg (le_of_lt hy.1)) (le_of_lt hy.1)))) ∣₁
+
+    sub : (A B : Set ℝ) → ((t : ℝ) → t ∈ A → t ∈ B) → A ⊆ B
+    sub A B f = unfold ◌≤ᵖ◌ in Set.Subset.fold f
+
+    pw : (l r : ℝ) (f k : ℝ → M) (t : ℝ) → t ∈ Set.Ioo l r → Set.piecewise (Set.Ioo l r) f k t ≡ f t
+    pw l r f k t m = unfold Set.piecewise in ite-eq_left m {e = k t}
+
+    ioo : {l r t : ℝ} → l < t × t < r → t ∈ Set.Ioo l r
+    ioo p = Set.mem-Ioo.1 p
+
+    key : (a c L R : ℝ) (g g1 g2 : ℝ → M)
+        → 𝟘 < c
+        → c < a
+        → g 𝟘 ≡ x
+        → IsMIntegralCurveOn g v (Set.Ioo (- a) a)
+        → g1 𝟘 ≡ g (- c)
+        → IsMIntegralCurveOn g1 v (Set.Ioo (- ε) ε)
+        → g2 𝟘 ≡ g c
+        → IsMIntegralCurveOn g2 v (Set.Ioo (- ε) ε)
+        → - ε - c ≤ L
+        → R ≤ ε + c
+        → ∃ λ (f : ℝ → M). f 𝟘 ≡ x × IsMIntegralCurveOn f v (Set.Ioo L R)
+    key a c L R g g1 g2 hc0 hca h0 hg e1 h1 e2 h2 hL hR =
+        let ha0 : 𝟘 < a = lt_trans hc0 hca in
+        let nc : - c < 𝟘 = linarith (over_field ℝ ⨾ hc0) (reify terms) found tt in
+        let na : - a < 𝟘 = linarith (over_field ℝ ⨾ ha0) (reify terms) found tt in
+        let hl1 : - ε - c < - c = linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+        let hc2 : - c < ε - c = linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+        let k1 : IsMIntegralCurveOn (g1 ∘ (◌+ c)) v (Set.Ioo (- ε - c) (ε - c)) =
+          IsMIntegralCurveOn.mono (is_m_integral_curve_on-comp-add.1 h1) (
+            sub _ _ λ t u. Set.mem-of_pred.1 (
+              ioo (linarith (over_field ℝ ⨾ (Set.mem-Ioo.0 u).0) (reify terms) found tt,
+                linarith (over_field ℝ ⨾ (Set.mem-Ioo.0 u).1) (reify terms) found tt))) in
+        let k2 : IsMIntegralCurveOn (g2 ∘ (◌- c)) v (Set.Ioo (- ε + c) (ε + c)) =
+          IsMIntegralCurveOn.mono (IsMIntegralCurveOn.comp-sub.1 h2) (
+            sub _ _ λ t u. Set.mem-of_pred.1 (
+              ioo (linarith (over_field ℝ ⨾ (Set.mem-Ioo.0 u).0) (reify terms) found tt,
+                linarith (over_field ℝ ⨾ (Set.mem-Ioo.0 u).1) (reify terms) found tt))) in
+        let t1 : - c ∈ Set.Ioo (- a) a ∩ Set.Ioo (- ε - c) (ε - c) =
+          Set.mem-inter (ioo (neg-lt-neg hca, lt_trans nc ha0)) (ioo (hl1, hc2)) in
+        let q1 : IsMIntegralCurveOn (Set.piecewise (Set.Ioo (- a) a) g (g1 ∘ (◌+ c))) v
+            (Set.Ioo (- ε - c) a) =
+          IsMIntegralCurveOn.mono
+            (IsMIntegralCurveOn.piecewise hv hg k1 t1 (sym (ap g1 (neg-add_cancel c) ∙ e1)))
+            (rw (Set.union_comm (Set.Ioo (- a) a))
+              (Set.Ioo.subset-Ioo-union-Ioo le_rfl (lt_trans (neg-lt-neg hca) hc2) le_rfl)) in
+        let m : c ∈ Set.Ioo (- a) a = ioo (lt_trans na hc0, hca) in
+        let hnc : - ε + c < c = linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+        let hcp : c < ε + c = linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+        let t2 : c ∈ Set.Ioo (- ε - c) a ∩ Set.Ioo (- ε + c) (ε + c) =
+          Set.mem-inter (ioo (lt_trans hl1 (lt_trans nc hc0), hca)) (ioo (hnc, hcp)) in
+        let q2 : IsMIntegralCurveOn
+            (Set.piecewise (Set.Ioo (- ε - c) a) (Set.piecewise (Set.Ioo (- a) a) g (g1 ∘ (◌+ c)))
+              (g2 ∘ (◌- c)))
+            v (Set.Ioo L R) =
+          IsMIntegralCurveOn.mono
+            (IsMIntegralCurveOn.piecewise hv q1 k2 t2
+              (pw _ _ _ _ _ m ∙ sym e2 ∙ sym (ap g2 (sub_self _))))
+            (Set.Ioo.subset-Ioo-union-Ioo hL (lt_trans hnc hca) hR) in
+        let z1 : 𝟘 ∈ Set.Ioo (- ε - c) a = ioo (lt_trans hl1 nc, ha0) in
+        let z2 : 𝟘 ∈ Set.Ioo (- a) a = ioo (na, ha0) in
+        ∣ (Set.piecewise (Set.Ioo (- ε - c) a) (Set.piecewise (Set.Ioo (- a) a) g (g1 ∘ (◌+ c)))
+            (g2 ∘ (◌- c)),
+          (pw _ _ _ _ _ z1 ∙ pw _ _ _ _ _ z2 ∙ h0, q2)) ∣₁
+
+    nb : ¬ BddAbove (set_of P)
+    nb hb =
+        let m : ε ∈ set_of P = Set.mem-of_pred.1 (enc (h x)) in
+        let nh : - (ε / # 2) < 𝟘 = linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+        obtain (Real.add-neg-lt-s_sup (Set.Nonempty.fold (∣ (ε, m) ∣₁)) nh) λ a ha.
+          let q : ∃ λ (g : ℝ → M). g 𝟘 ≡ x × IsMIntegralCurveOn g v (Set.Ioo (- a) a) =
+            dec (Set.mem-of_pred.0 ha.0) in
+          obtain q λ g hg. obtain (h (g (- (s_sup (set_of P) - ε / # 2)))) λ g1 h1.
+            obtain (h (g (s_sup (set_of P) - ε / # 2))) λ g2 h2.
+              let hle : ε ≤ s_sup (set_of P) = le-cs_sup hb m in
+              let hca : s_sup (set_of P) - ε / # 2 < a =
+                rw (sub-eq-add-neg (s_sup (set_of P)) (ε / # 2)) ha.1 in
+              let hc0 : 𝟘 < s_sup (set_of P) - ε / # 2 =
+                linarith (over_field ℝ ⨾ hle ⨾ hε) (reify terms) found tt in
+              let hL : - ε - (s_sup (set_of P) - ε / # 2) ≤ - (s_sup (set_of P) + ε / # 2) =
+                linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+              let hR : s_sup (set_of P) + ε / # 2 ≤ ε + (s_sup (set_of P) - ε / # 2) =
+                linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+              not-lt.1
+                (le-cs_sup hb (
+                  Set.mem-of_pred.1 (enc (
+                    key a (s_sup (set_of P) - ε / # 2) (- (s_sup (set_of P) + ε / # 2))
+                      (s_sup (set_of P) + ε / # 2) g g1 g2 hc0 hca hg.0 hg.1 h1.0 h1.1 h2.0 h2.1 hL
+                      hR))))
+                (linarith (over_field ℝ ⨾ hε) (reify terms) found tt)

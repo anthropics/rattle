@@ -2,98 +2,126 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Config.Profile
 public import X86.State.Apic
-public import X86.State.Interrupt
-public import X86.Machine.Guest.Route
-public import X86.Machine.ApicRules
 
-/-! Which interrupts a processor may take between two instructions. CR8 holds back vectors whose
-priority class is at most its value, and a debug trap goes first. `route` holds back or diverts them
-for virtual machines.
-SDM 3A 7.8, 9.4, 13.8.3 and 13.9, APM 2 8.5.2 and 16.6. -/
+/-! How the interrupt controller takes in, offers and ends interrupts. -/
 
 @[expose] public section
 namespace X86
 
-def Regs.takes (r : Regs) (a : Apic) (x : Arrival) : Bool := r.route a.preemptionTimer x == .deliver
+def Countdown.hasDeadline : Countdown → Bool
+  | .counting _ _ _ => false
+  | .deadline time => time != 0#64
 
-def Regs.takesInterrupts (r : Regs) (a : Apic) : Bool :=
-  r.interruptFlag && r.interruptShadow == .none && !r.trapDue && r.takes a .interrupt
+def Countdown.expires (now : Nat) : Countdown → Bool
+  | .counting _ _ current => current == 1#32
+  | .deadline time => time != 0#64 && time.toNat ≤ᵇ now
 
-/-- NMIs wait after a load of SS, and after STI except with FRED or in a guest. -/
-def Regs.delaysNmi (r : Regs) : Bool :=
-  r.interruptShadow == .movSs || (r.interruptShadow == .sti && !r.cr4.fred && !r.virt.inGuest)
+/-- One step of the timer's own clock, whose rate is not specified. -/
+def Countdown.step (c : Countdown) (now : Nat) : Countdown :=
+  match c with
+  | .counting periodic initial current =>
+    if current == 0#32 then c
+    else .counting periodic initial (if periodic && c.expires now then initial else current - 1#32)
+  | .deadline _ => if c.expires now then .deadline 0#64 else c
 
-def Regs.takesNmi (r : Regs) (a : Apic) : Bool :=
-  !r.nmiBlocked && !r.delaysNmi && !r.trapDue && r.takes a .nmi
+/-- The timer will not interrupt. -/
+def Timer.silent (t : Timer) : Bool :=
+  match t.countdown with
+  | .counting _ _ current => t.masked || current == 0#32
+  | .deadline time => t.masked || time == 0#64
 
-def Regs.takesUser (r : Regs) (a : Apic) : Bool :=
-  r.cr4.uintr && r.uintr.uif && r.inUserMode && r.in64BitMode &&
-    r.interruptShadow != .movSs && !r.trapDue && r.takes a .user
+namespace Apic
 
-def Regs.masks (r : Regs) (vector : Bits 8) : Bool := Bits.ule (priorityClass vector) r.cr8
+/-- The highest requested vector, if its class beats the one in service. -/
+def deliverable (a : Apic) : Option (Bits 8) :=
+  a.irr.highest.filter fun vector =>
+    a.isr.highest.all fun busy => Bits.ult (priorityClass busy) (priorityClass vector)
 
-/-- The event is pending. Those that the controller does not hold always count. -/
-def Regs.arrived (r : Regs) (a : Apic) : Arrival → Bool
-  | .init => a.initPending
-  | .sipi => a.sipiVector.isSome
-  | .nmi => a.nmiPending
-  | .interrupt =>
-    a.extIntPending.isSome || (a.raced && a.deliverable.all r.masks) ||
-      a.deliverable.any fun v => !r.masks v && !r.postedBy v
-  | .preemption => a.preemptionTimer == .expired
-  | .doorbell =>
-    if r.virt.inVmxGuest then a.deliverable.any fun v => !r.masks v && r.postedBy v else a.doorbell
-  | .user | .virtualNmi | .owed => true
+def request (a : Apic) (vector : Bits 8) (trigger : Trigger) : Apic :=
+  { a with irr := a.irr.setBit vector.toNat true
+           tmr := a.tmr.setBit vector.toNat (trigger == .level)
+           offered := (a.deliverable.map fun v => a.offered.setBit v.toNat true).getD a.offered }
 
-/-- The event is there, and guest mode decides what it does. -/
-def Regs.diverts (r : Regs) (a : Apic) (x : Arrival) : Bool :=
-  r.route a.preemptionTimer x == .divert && r.arrived a x
+/-- Vectors below 16 name a source; any other counts as source 0. -/
+def requestNmi (a : Apic) (vector : Bits 8) : Apic :=
+  let source := if legalVector vector then 0 else vector.toNat
+  { a with nmiPending := true, nmiSources := a.nmiSources.setBit source true }
 
-inductive Accepted
-  | deliver (e : Interrupt)
-  /-- Call the handler for user interrupts. -/
-  | user
-  /-- Reset the processor. -/
-  | init
-  /-- Drop an INIT and stay in a shutdown entered inside an NMI handler. SDM 3A 7.15. -/
-  | ignoredInit
-  /-- Start a waiting processor at a page of low memory. -/
-  | sipi (page : Bits 8)
-  /-- Let guest mode handle the event. -/
-  | diverted (x : Arrival)
+def note (a : Apic) (e : ApicError) : Apic := { a with newErrors := a.newErrors.setBit e.bit true }
 
-/-- What a processor may take, with its controller afterwards. -/
-inductive Accept (p : Profile) (r : Regs) (a : Apic) : Accepted → Apic → Prop
-  | external (vector : Bits 8)
-      (ready : r.takesInterrupts a) (highest : a.deliverable = some vector)
-      (unmasked : r.masks vector = false) :
-      Accept p r a (.deliver (.external vector)) (a.dispatch vector)
-  /-- A vector of the same class that was offered earlier goes first. -/
-  | earlier (top vector : Bits 8) (allowed : p.allows .earlierVectorFirst)
-      (ready : r.takesInterrupts a) (highest : a.deliverable = some top)
-      (unmasked : r.masks top = false) (sameClass : priorityClass vector == priorityClass top)
-      (offered : (a.irr &&& a.offered).bit vector.toNat) :
-      Accept p r a (.deliver (.external vector)) (a.dispatch vector)
-  /-- A new priority masked an interrupt that was already signalled, or INIT dropped it. -/
-  | spurious (ready : r.takesInterrupts a) (masked : a.deliverable.all r.masks)
-      (raced : a.raced) :
-      Accept p r a (.deliver (.external a.spuriousVector)) { a with priorityRaced := false }
-  /-- From an external controller (ExtINT). CR8 does not apply. -/
-  | extInt (vector : Bits 8)
-      (ready : r.takesInterrupts a) (pending : a.extIntPending = some vector) :
-      Accept p r a (.deliver (.external vector)) { a with extIntPending := none }
-  | nmi (ready : r.takesNmi a) (pending : a.nmiPending) :
-      Accept p r a (.deliver (.nmi a.nmiSources)) a.afterNmi
-  | user (ready : r.takesUser a) (pending : r.uintr.pending) : Accept p r a .user a
-  | init (ready : r.takes a .init) (pending : a.initPending) :
-      Accept p r a .init a.afterInit
-  | ignoredInit (ready : r.takes a .init) (bare : r.virt.isBare) (inside : r.nmiBlocked)
-      (pending : a.initPending) : Accept p r a .ignoredInit { a with initPending := false }
-  | sipi (page : Bits 8) (ready : r.takes a .sipi)
-      (received : a.sipiVector = some page) (initialized : a.initPending = false) :
-      Accept p r a (.sipi page) a
-  | diverted (x : Arrival) (diverts : r.diverts a x) : Accept p r a (.diverted x) a
+/-- The first error since the error register was written raises an interrupt. An interrupt for a
+later error is left to `Machine.Step.deviceInterrupt`. -/
+def fail (a : Apic) (e : ApicError) : Apic :=
+  let entry := a.lvt.get .error
+  let noted := a.note e
+  if entry.masked || a.newErrors != 0#8 then noted
+  else if entry.mode == .nmi then noted.requestNmi entry.vector
+  else if legalVector entry.vector then noted.request entry.vector .edge
+  else noted.note .receivedIllegal
+
+def admit (a : Apic) (vector : Bits 8) (trigger : Trigger) : Apic :=
+  if legalVector vector then a.request vector trigger else a.fail .receivedIllegal
+
+def admitTimer (a : Apic) : Apic :=
+  match a.timerPending with
+  | some vector => admit { a with timerPending := none } vector .edge
+  | none => a
+
+/-- A disabled controller drops `fixed` interrupts. SDM 3B 25.27.1, APM 2 16.3.1. -/
+def receive (a : Apic) : ApicSignal → Apic
+  | .fixed vector trigger => if a.enabled then a.admit vector trigger else a
+  | .extInt vector => { a with extIntPending := some vector }
+  | .nmi vector => a.requestNmi vector
+  | .init => { a with initPending := true, sipiVector := none }
+  | .sipi page => { a with sipiVector := some page }
+  | .timer => a.admitTimer
+  | .doorbell => { a with doorbell := true }
+
+/-- After `priorityRaced` a spurious interrupt may come, unless the highest request waits for one in
+service. -/
+def raced (a : Apic) : Bool := a.priorityRaced && (a.deliverable.isSome || a.irr == 0#256)
+
+/-- A pending NMI or startup signal stays. SDM 3A 13.4.7.3 and 13.12.5. -/
+def afterInit (a : Apic) : Apic :=
+  { idle with
+    enabled := false, nmiPending := a.nmiPending, sipiVector := a.sipiVector
+    nmiSources := a.nmiSources, bsp := a.bsp, x2Mode := a.x2Mode
+    priorityReset := true, priorityRaced := a.priorityRaced || a.deliverable.isSome }
+
+def dispatch (a : Apic) (vector : Bits 8) : Apic :=
+  let rest := a.irr.setBit vector.toNat false
+  { a with irr := rest, isr := a.isr.setBit vector.toNat true, offered := 0#256
+           priorityRaced := a.priorityRaced && rest != 0#256 }
+
+def afterNmi (a : Apic) : Apic := { a with nmiPending := false, nmiSources := 0#16 }
+
+def eoi (a : Apic) : Apic :=
+  match a.isr.highest with
+  | some vector => { a with isr := a.isr.setBit vector.toNat false }
+  | none => a
+
+/-- What the timer signals at its next step. The error interrupt for an illegal vector is left to
+`Machine.Step.deviceInterrupt`. -/
+def timerSignal (a : Apic) (now : Nat) : Option ApicSignal :=
+  if a.timer.countdown.expires now && !a.timer.masked && legalVector a.timer.vector then
+    some .timer
+  else none
+
+/-- At most one timer interrupt is on its way: it has arrived once the next sets out. SDM 3A 13.5.1,
+APM 2 16.4. -/
+def timerStep (a : Apic) (now : Nat) : Apic :=
+  let b := { a with timer.countdown := a.timer.countdown.step now }
+  if (a.timerSignal now).isSome then { b.admitTimer with timerPending := some a.timer.vector }
+  else b
+
+end Apic
+
+def PreemptionTimer.step (now : Nat) : PreemptionTimer → PreemptionTimer
+  | .due time => if time ≤ᵇ now then .expired else .due time
+  | p => p
+
+def Apic.preemptionStep (a : Apic) (time : Nat) : Apic :=
+  { a with preemptionTimer := a.preemptionTimer.step time }
 
 end X86

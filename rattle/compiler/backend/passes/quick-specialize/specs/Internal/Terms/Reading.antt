@@ -1,127 +1,140 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each step of reading an item ensures.
+-- What is found out about types.
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mir.specs.Meaning use generic_arg_of
-from Rattle.mir.specs.Types.Items.ItemMethod use Method
-from Rattle.mir.types use rvalue-GenericArg as GenericArg, ty-Ty as Ty
-from Rattle.specializer.specs.Internal.Terms.Meaning use
-    Head, Mean, Meant, bound_by, called, meant, method_in, scope_at, valued
-from Rattle.specializer.specs.Internal.Terms.Steps use IsNode, IsPicked, IsPickedType
+from Rattle.layout.specs.Soundness use element_type, field_type
+from Rattle.specializer.specs.Internal.Lists use grown
+from Rattle.specializer.specs.Internal.Terms.Meaning use Graph, Head, closed, value_in
+from Rattle.specializer.specs.Internal.Terms.Plain use Fits
+from Rattle.specializer.specs.Internal.Terms.Steps use IfFound
 from Rattle.specializer.specs.Internal.Terms.Table use
-    HasKind, IsRecipe, IsSpan, graph_of, value_of, within
+    IsBounded, IsSpan, graph_of, no_index, value_of, within
 from Rattle.specializer.specs.Types.Terms use Terms
+from Rattle.specializer.specs.Types.TermsFieldsShapes use Shapes
 from Rattle.specializer.types use
-    table-Span as Span, terms-Kind as Kind, terms-Node as Node, terms-Recipe as Recipe
-from Rattle.specializer_rules.specs.Decoding use is_known, uses_tables
-from RattleLanguage.Options use all
+    table-Span as Span, terms-Kind as Kind, terms-fields-Shape as Shape
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Options use is_some
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete, Declarations, Environment, part_of
-from RattleSpecializer.Meaning use Each
+from RattleLanguage.Types use Concrete, Declarations, array_of, instance_of, simd_of
 from RattleTables.Table use IsIn
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
+from native.List use get_elem?, length, set
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use Option, some
+from std.Option use Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub Picks : (own indices picked : List ℕ) → Type 0
-Picks own = Each (IsPicked own)
+abbrev pub is_composite : Concrete → Bool
+is_composite (instance_of _ _) = true
+is_composite (array_of _ _) = true
+is_composite (simd_of _ _) = true
+is_composite _ = false
 
-mod _ (declarations : Declarations) (terms : Terms) where
-  abbrev pub HasRecipe : (term : ℕ) → Recipe → Type 0
-  HasRecipe term recipe =
-      (node : Node) × (get_elem? terms.nodes term ≡ some node)
-      × (recipe.parameter_count ≡ node.arguments.len)
-      × (node.payload < length terms.items)
-      × IsRecipe declarations (graph_of terms) terms.arguments terms.variants
-          (get_or terms.items node.payload 0) recipe
+mod _ (declarations : Declarations) where
+  abbrev pub HasVariants : Graph → (ty count : ℕ) → Type 0
+  HasVariants graph ty count =
+      (count ≡ 0)
+      ⊎ ((head : Head) × (definition : Mir.TypeDefinition) × (get_elem? graph ty ≡ some head)
+          × (head.kind ≡ Kind.Named)
+          × (declarations.types head.item ≡ some definition)
+          × (length definition.variants ≡ count))
 
-  -- In the witness's own environment, the entry is its part or its method.
-  abbrev pub IsListed : (witness : ℕ) → Kind → (index entry : ℕ) → Type 0
-  IsListed witness kind index entry =
-      (witness < length (graph_of terms))
-      × (entry < length (graph_of terms))
-      × ((head : Head) (own : Concrete) (arguments : List Concrete) (depth : ℕ)
-          → get_elem? (graph_of terms) witness ≡ some head
-          → head.kind ≡ Kind.Impl
-          → value_of terms witness ≡ some own
-          → bound_by (graph_of terms) witness ≡ some arguments
-          → let found = meant (scope_at declarations depth arguments) (graph_of terms) entry in
-            (kind ≡ Kind.Part → found ≡ valued (part_of declarations (depth + 1) own index))
-            × (kind ≡ Kind.Method
-                → depth ≡ declarations.limits.max_type_depth
-                → found ≡ called (method_in declarations own index [])))
+  -- `expected` is the type that MIR gives this part of `whole`, if it has such a part.
+  pub record IsPartOf (terms : Terms) (ty part : ℕ) (whole : Concrete) (expected : Option Concrete)
+      : Type 0 where
+    pub has_parts : is_composite whole ≡ true
+    pub own : Concrete
+    pub has_value : value_of terms part ≡ some own
+    pub is_expected : (it : Concrete) → expected ≡ some it → it ≡ own
+    pub has_layout :
+        is_some (layout_of declarations whole) ≡ true → is_some (layout_of declarations own) ≡ true
+    pub is_bounded :
+        IsBounded (graph_of terms) terms.shapes ty → IsBounded (graph_of terms) terms.shapes part
 
-  -- The term means this wherever the item's terms so far have these values.
-  abbrev pub MeansOwn : (term : ℕ) → ((depth : ℕ) → Environment → Option Meant) → Type 0
-  MeansOwn term meaning =
-      (depth : ℕ) (arguments : List Concrete) (environment : Environment)
-      → Mean (scope_at declarations depth arguments) (graph_of terms) terms.own
-          (map valued environment)
-      → (term < length (graph_of terms))
-        × (meant (scope_at declarations depth arguments) (graph_of terms) term
-            ≡ meaning depth environment)
+  abbrev pub IsField : (old new : Terms) (ty variant index field : ℕ) → Type 0
+  IsField old new ty variant index field =
+      (whole : Concrete)
+      → value_of new ty ≡ some whole
+      → IfFound field (IsPartOf new ty field whole (field_type declarations whole variant index))
+        × (IsBounded (graph_of old) old.shapes ty
+            → field ≡ no_index
+            → field_type declarations whole variant index ≡ none)
 
-abbrev pub IsMethod : Terms → Method → (term : ℕ) → Type 0
-IsMethod terms method term =
-    (item : ℕ) × (picked : List ℕ) × (get_elem? terms.items item ≡ some method.function)
-    × Picks terms.own method.arguments picked
-    × IsNode terms term Kind.Function item picked
+  abbrev pub IsElement : Terms → (ty element : ℕ) → Type 0
+  IsElement terms ty element =
+      (whole : Concrete)
+      → value_of terms ty ≡ some whole
+      → IfFound element (
+          IsPartOf terms ty element whole (element_type whole)
+          × (element_type whole ≡ value_of terms element))
+        × (element ≡ no_index → element_type whole ≡ none)
 
-abbrev pub AreMethods : Terms → List Method → List ℕ → Type 0
-AreMethods terms = Each (IsMethod terms)
+  abbrev pub IsSized : Graph → (ty size align : ℕ) → Type 0
+  IsSized graph ty size align =
+      (own : Concrete) × (layout : Layout) × (value_in closed graph ty ≡ some own)
+      × (layout_of declarations own ≡ some layout)
+      × (layout.size ≡ size)
+      × (layout.align ≡ align)
 
-abbrev pub IsAdded : {A : Type 0} (old added : List A) → Span → Type 0
-IsAdded old added span =
-    ((span.start ≡ length old) × (span.len ≡ length added)) × (span.start + span.len < 2 ^ 32)
+abbrev pub IsBoundedIf : Terms → (ty height : ℕ) → Type 0
+IsBoundedIf terms ty height = IfFound height (IsBounded (graph_of terms) terms.shapes ty)
 
-pub record AddsFields (own old new : List ℕ) (fields : List Ty) (span : Span) : Type 0 where
-  pub added : List ℕ
-  pub adds : new ≡ old ++ added
-  pub is_span : IsAdded old added span
-  pub each : Each (IsPickedType own) fields added
+-- It is the type's entry, and the one that is remembered, if any is.
+pub record IsShapeOf (shapes : Shapes) (ty number : ℕ) : Type 0 where
+  pub shape : Shape
+  pub is_there : get_elem? shapes.all number ≡ some shape
+  pub is_own : shape.owner ≡ ty
+  pub is_only : (other : ℕ) → get_elem? shapes.numbers ty ≡ some (Some other) → other ≡ number
+  pub is_remembered :
+      ¬ (shape.bound.height ≡ no_index) → get_elem? shapes.numbers ty ≡ some (Some number)
 
-abbrev pub IsOwnVariant : (own arguments : List ℕ) → List Ty → Span → Type 0
-IsOwnVariant own arguments fields span =
-    IsSpan span arguments × Each (IsPickedType own) fields (within arguments span)
+abbrev pub HasNoShape : Shapes → (ty : ℕ) → Type 0
+HasNoShape shapes ty = (number : ℕ) → ¬ (get_elem? shapes.numbers ty ≡ some (Some number))
 
-pub record AddsVariants (own old new : List ℕ) (old_spans new_spans : List Span)
-    (written : List (List Ty)) : Type 0 where
-  pub added : List ℕ
-  pub adds : new ≡ old ++ added
-  pub types : List Ty
-  pub are_own : Each (IsPickedType own) types added
-  pub spans : List Span
-  pub adds_spans : new_spans ≡ old_spans ++ spans
-  pub each : Each (IsOwnVariant own new) written spans
-  pub are_later : (span : Span) → IsIn span spans → length old ≤ span.start
+abbrev pub AreBounded : Terms → List ℕ → Type 0
+AreBounded terms types = (ty : ℕ) → IsIn ty types → IsBounded (graph_of terms) terms.shapes ty
 
-abbrev pub AreOwnVariants : (own old new : List ℕ) (old_spans new_spans : List Span)
-    → List (List Ty)
-    → (first second : Span) → Type 0
-AreOwnVariants own old new old_spans new_spans written first second =
-    (it : AddsVariants own old new old_spans new_spans written) × IsAdded old_spans it.spans first
-    × IsAdded old it.added second
+-- The bound of a struct or an enum with these fields.
+pub record AllFit (declarations : Declarations) (graph : Graph) (fields : List ℕ) (height room : ℕ)
+    : Type 0 where
+  pub each : (field : ℕ) (ty : Concrete)
+      → IsIn field fields
+      → value_in closed graph field ≡ some ty
+      → Fits declarations height room ty
 
-abbrev pub IsKnown : (own : List ℕ) → GenericArg → (term : ℕ) → Type 0
-IsKnown own (GenericArg.Known index) term = IsPicked own index term
-IsKnown _ _ _ = ⊥
+-- Each field of a variant has its value.
+pub record ListsFields (terms : Terms) (shape : Shape) : Type 0 where
+  pub variants : IsSpan shape.variants terms.variants
+  pub fields : IsSpan shape.fields terms.arguments
+  pub has_each : shape.fields.len ≡ shape.declared.len
+  pub fits : shape.declared.start + shape.declared.len < 2 ^ 32
+  pub are_parts : (span : Span)
+      → IsIn span (within terms.variants shape.variants)
+      → (shape.declared.start ≤ span.start)
+        × (span.start + span.len ≤ shape.declared.start + shape.declared.len)
 
-abbrev pub are_known : List GenericArg → Bool
-are_known arguments = all is_known (map generic_arg_of arguments)
+pub record StartsShape (old new : Shapes) (ty number : ℕ) : Type 0 where
+  pub blank : Shape
+  pub is_blank :
+      (blank.owner ≡ ty)
+      × (blank.variants.len ≡ 0)
+      × (blank.bound.height ≡ no_index)
+      × (blank.handle ≡ None)
+  pub starts_first : blank.variants.start ≡ 0
+  pub numbers : new.numbers ≡ set (grown old.numbers (ty + 1) None) ty (Some number)
+  pub is_last : (number ≡ length old.all) × (new.all ≡ old.all ++ [ blank ])
+  pub is_numbered : get_elem? new.numbers ty ≡ some (Some number)
+  pub others : (term found : ℕ)
+      → ¬ (term ≡ ty)
+      → let it = some (Some found) in
+        (get_elem? new.numbers term ≡ it → get_elem? old.numbers term ≡ it)
+        × (get_elem? old.numbers term ≡ it → get_elem? new.numbers term ≡ it)
 
--- A method that no table chooses has a term.
-abbrev pub is_unknown : Mir.FunctionRef → Bool
-is_unknown (Mir.method witness trait index more) = uses_tables (Mir.method witness trait index more)
-is_unknown _ = true
-
-abbrev pub IsCallee : Terms → (term : ℕ) → Type 0
-IsCallee terms term =
-    HasKind (graph_of terms) term λ kind. (kind ≡ Kind.Function) ⊎ (kind ≡ Kind.Method)
-
-abbrev pub PicksKnown : (own : List ℕ) → List GenericArg → (picked : List ℕ) → Type 0
-PicksKnown own = Each (IsKnown own)
+pub record FinishesShape (old new : Shapes) (number : ℕ) (found : Shape) : Type 0 where
+  pub is_set : (number < length old.all) × (new.all ≡ set old.all number found)
+  pub numbers :
+      (new.numbers ≡ old.numbers)
+      ⊎ ((found.bound.height ≡ no_index) × (new.numbers ≡ set old.numbers found.owner None))

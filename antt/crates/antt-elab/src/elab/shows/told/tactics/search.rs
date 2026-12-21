@@ -1,234 +1,185 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The sentences of `search`, `assumption` and `hlevel`.
+//! The sentences of tactics' notes, and of what they add to a refusal, by their codes.
 
-use super::sentences::filled;
-use super::writable;
 use super::{Fields, Maker, field};
-use crate::elab::shows::error::PartLeft;
-use crate::elab::shows::forms::simp;
-use crate::elab::shows::{Cx, Printed};
-use crate::matter::{self, Part};
+use crate::elab::shows::ElabError;
+use crate::matter::{Outstanding, Part};
 use crate::report::NoteKind;
-use antt_terms::syntax::{Ix, Tm as K, TmId};
 
-type By<'x, 't, 'a, 'g, 'v> = Maker<'x, 't, 'a, 'g, 'v>;
-
-/// What a refusal tells beside its finding: what was searched in vain, and the parts that are left.
-pub(super) fn besides(by: &mut By<'_, '_, '_, '_, '_>, fields: &Fields) {
-    if let Some(vain) = field(fields, "@vain") {
-        let term = matter::form_of(vain)
-            .and_then(|it| field(it.1, ""))
-            .unwrap_or(vain);
-        let had = (
-            std::mem::take(&mut by.unnamed),
-            std::mem::take(&mut by.printed),
-        );
-        if let (Some(shown), Some((cx, t))) = (by.term(vain), by.placed(term)) {
-            let v = cx.k.eval(by.t.st, t);
-            by.t.el.look_later_for_what_it_is_stuck_on(
-                &cx,
-                by.t.st,
-                by.at,
-                &shown.part().print(),
-                (v, t),
-            );
+/// `text` with the field of that name for each `{name}`; `{tactic}` is the call's, if there is no such field.
+pub(super) fn filled(by: &mut Maker<'_, '_, '_, '_, '_>, text: &str, fields: &Fields) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some((before, after)) = rest.split_once('{') {
+        if let Some((braced, after)) = after.strip_prefix('{').and_then(|it| it.split_once("}}")) {
+            (out, rest) = (format!("{out}{before}{{{braced}}}"), after);
+            continue;
         }
-        (by.unnamed, by.printed) = had;
-    }
-    let Some(Part::List(parts)) = field(fields, "@parts") else {
-        return;
-    };
-    for part in parts {
-        let Part::Row(it) = part else { continue };
-        let number = |name| {
-            if let Some(Part::Number(_, n)) = field(it, name) {
-                Some(*n as u32)
-            } else {
-                None
-            }
+        let Some((name, after)) = after.split_once('}') else {
+            break;
         };
-        let within = number("outside").zip(
-            field(it, "record")
-                .and_then(|it| by.placed(it))
-                .map(|it| it.1),
-        );
-        if let Some((cx, t)) = field(it, "part").and_then(|it| by.placed(it)) {
-            a_part(by, cx, (t, number("binders").unwrap_or(0)), within);
+        out += before;
+        match fields.iter().find(|it| it.0 == name) {
+            None if name == "tactic" => out += &by.tactic,
+            None if name.contains(' ') => out += &format!("{{{name}}}"),
+            part => out += &by.said(part.map_or(&Part::Absent, |it| &it.1)),
         }
+        rest = after;
     }
+    out + rest
 }
 
-fn a_part<'g, 'v>(
-    by: &mut By<'_, '_, '_, 'g, 'v>,
-    mut cx: Cx,
-    (mut part, binders): (TmId, u32),
-    within: Option<(u32, TmId)>,
-) {
-    let (el, st) = (&*by.t.el, &mut *by.t.st);
-    let (ts, mut bound, mut record, mut around) = (el.terms(), vec![], None, Vec::new());
-    for under in 0..=binders {
-        if let Some((_, it)) = within.filter(|it| it.0 == under) {
-            record = Some((under, el.shown_tm(&cx, st, it)));
-        }
-        if let (true, K::Pi(name, dom, rest)) = (under < binders, ts.get(part)) {
-            let (shown, _, print) = el.shown_tm(&cx, st, dom);
-            around.push(print);
-            let dom = cx.k.eval(st, dom);
-            cx = cx.bind_unwritten(st, name, dom);
-            bound.push((el.shown_tm(&cx, st, ts.add(K::Var(Ix(0)))).2.quoted, shown));
-            part = rest;
-        }
-    }
-    let (stated, _, print) = el.shown_tm(&cx, st, part);
-    let (within, its_print) = record.map(|(under, it)| ((under, it.0), it.2)).unzip();
-    let left = |binders, stated, within| PartLeft {
-        binders,
-        stated,
-        computed: None,
-        normal: None,
-        within,
+pub(super) fn note(by: &mut Maker<'_, '_, '_, '_, '_>, code: &str, fields: &Fields) {
+    use NoteKind::{
+        Tactic as Plain, TacticIdleEntry as IdleEntry, TacticReadByOthers as ReadByOthers,
     };
-    for (print, which) in around
-        .into_iter()
-        .zip((0..).map(Some))
-        .chain(its_print.map(|it| (it, None)))
-    {
-        let a_part = Some(Box::new((
-            left(Vec::new(), crate::message::words(""), None),
-            Some(which),
-        )));
-        by.printed.push(Printed { a_part, ..print });
+    if by.note_of_grind_or_cc(code, fields) || super::simp::note(by, code, fields) {
+        return;
     }
-    by.printed.push(Printed {
-        a_part: Some(Box::new((left(bound, stated, within), None))),
-        ..print
-    });
+    if let ("went-by-what-is-known", Some(Part::List(open))) = (code, field(fields, "open")) {
+        let one = |it: &Part| match it {
+            Part::Row(it) => {
+                let of = if field(it, "of").is_some() {
+                    "the {part} of the hypothesis `{of}`"
+                } else {
+                    "the {part} of the listed term `{entry}`"
+                };
+                let said = filled(by, of, it);
+                match field(it, "lacks") {
+                    Some(&Part::Level(k)) => format!(
+                        "{said} (it lacks {})",
+                        by.t.el.level_legend(by.t.level_meta(k)).whose
+                    ),
+                    _ => said,
+                }
+            }
+            _ => String::new(),
+        };
+        let all = Vec::from_iter(open.iter().take(4).map(one)).join(", ");
+        let more = if open.len() > 4 {
+            format!(" and {} more", open.len() - 4)
+        } else {
+            String::new()
+        };
+        let who = by.tactic.clone();
+        let said = format!(
+            "`{who}` was called while this was not yet determined: {all}{more}. It went by what is known, and passed over what hangs on the rest. With that written out the call may find another proof: write out what is meant to serve"
+        );
+        return by.note(Plain, said);
+    }
+    if let Some((kind, said)) = super::rewriting::note(by, code, fields) {
+        return by.note(kind, said);
+    }
+    if super::search::note(by, code, fields) {
+        return;
+    }
+    let (kind, text) = match code {
+        "goes-by-spelling" => (
+            Plain,
+            "the goal is well typed only because any two proofs of `⊥` or of a negation are equal (also in the law fields of a record), which `{tactic}` does not use: state it with one such proof where it has two",
+        ),
+        "stands-where-others-read" => (
+            ReadByOthers,
+            "`{tactic}` stands in a signature or an `abbrev`, so the term that it found is part of what others read. To choose the term yourself, write it in place of the call",
+        ),
+        "stands-where-others-may-unfold" => (
+            ReadByOthers,
+            "`{tactic}` stands in the body of an `unfoldable` definition, so the term that it found is part of what others read where they unfold it. To choose the term yourself, write one in place of the call",
+        ),
+        "omega-does-not-read-this-entry" => (
+            IdleEntry,
+            "`omega` does not read this entry, and went on without it",
+        ),
+        "idle-entry" => (IdleEntry, "`{tactic}` made no use of {entries}"),
+        _ => match field(fields, "@kind") {
+            Some(Part::Word(kind)) if kind == "read-by-others" => (ReadByOthers, code),
+            Some(Part::Word(_)) => (IdleEntry, code),
+            _ => (Plain, code),
+        },
+    };
+    let text = filled(by, text, fields);
+    by.note(kind, text);
 }
 
+/// The refusal with what the field `@more` adds.
+pub(super) fn added(
+    by: &mut Maker<'_, '_, '_, '_, '_>,
+    refusal: ElabError,
+    code: &str,
+    fields: &Fields,
+) -> ElabError {
+    by.t.st.m.meter.probe();
+    if let Some(advice) = super::search::advice(by, code, fields) {
+        return refusal.advise_perhaps(advice);
+    }
+    let refusal = match super::simp::added(by, refusal, code, fields) {
+        Ok(added) => return added,
+        Err(refusal) => refusal,
+    };
+    let advice = match code {
+        "one-more" => {
+            "if `n + 1` is to meet `suc n`: a native operation computes only at literals, so list the law `add-one : n + 1 ≡ suc n` of `native.Numerals` first"
+        }
+        _ if let Some(it) = super::grind_cc::advice(code) => it,
+        _ => {
+            let others = [super::rewriting::added, super::of_omega::added];
+            return (others.into_iter().try_fold(refusal, |it, added| {
+                added(by, it, code, fields).map_or_else(Ok, Err)
+            }))
+            .unwrap_or_else(|it| it);
+        }
+    };
+    refusal.advise_perhaps(filled(by, advice, fields))
+}
+
+/// A field that is a sentence.
+pub(super) fn not_yet(
+    by: &mut Maker<'_, '_, '_, '_, '_>,
+    code: &str,
+    fields: &Fields,
+) -> Option<(Outstanding, String)> {
+    if let said @ Some(_) = super::rewriting::not_yet(by, code, fields) {
+        return said;
+    }
+    if code == "about" {
+        let (code, fields) = crate::matter::form_of(field(fields, "doing")?)?;
+        let [_, about] = doing(by, code, fields)?;
+        return Some((Outstanding::WhatATacticWasDeciding, about));
+    }
+    let [what, _] = doing(by, code, fields)?;
+    Some((
+        Outstanding::WhatATacticWasDeciding,
+        format!("deciding {what}"),
+    ))
+}
+
+/// What a call is deciding (the words after "it stopped while deciding"), and what that costs and the ways round it.
 pub(super) fn doing(
-    by: &mut By<'_, '_, '_, '_, '_>,
+    by: &mut Maker<'_, '_, '_, '_, '_>,
     code: &str,
     fields: &Fields,
 ) -> Option<[String; 2]> {
-    let found = field(fields, "found")
-        .and_then(|it| by.held(it))
-        .map_or(String::new(), |it| it.message.finding());
-    let [what, about] = match code {
-        "search-proves" if fields.iter().any(|it| it.0 == "list") => [
-            "whether the hypotheses and `search`'s list `{list}` prove the goal",
-            "`search` compares the goal, and each premise that it comes to, with every hypothesis and every lemma of its list, by conversion, which unfolds what it must. Ways round it: list fewer lemmas, apply the first lemma by hand and leave its premises to `search`, or keep what grows large when unfolded abstract where the call stands",
-        ],
-        "search-proves" => [
-            "whether the hypotheses prove the goal, for `search`",
-            "`search` compares the goal, and each premise that it comes to, with every hypothesis, by conversion, which unfolds what it must. Ways round it: apply the first hypothesis by hand and leave its premises to `search`, or keep what grows large when unfolded abstract where the call stands",
-        ],
-        "search-asks-the-closure" => [
-            "whether congruence closure joins the goal's two sides, for `search`",
-            "when its searches have found nothing, `search` tries congruence closure at its own goal, which computes terms of the goal and of the equations. Ways round it: bind a hypothesis one side of which computes very long as `_`, prove the goal as a lemma without it, or make the definition that computes long abstract. What the searches had come to: ",
-        ],
-        "search-looks-for-an-empty-type" => [
-            "whether something in reach proves an empty type, for `search`",
-            "when all else has found nothing, `search` looks for a proof of an empty type that a hypothesis or a listed lemma ends in, and compares the premises of that hypothesis or lemma with what is in reach. Ways round it: bind a hypothesis that computes very long as `_`, prove the goal as a lemma without it, or make the definition that computes long abstract. What the searches had come to: ",
-        ],
-        "search-tries-a-part" => [
-            "whether a part of the goal, searched for by itself, is proved, for `search`",
-            "when it has found no proof of a goal that is a record or a pair, `search` searches for each part by itself. Ways round it: write the record or the pair out, with a call of `search` at each part, so that each has the steps of a call. What it had come to before: ",
-        ],
-        "assumption-looks" => [
-            "whether `refl` or a term at hand proves the goal, for `assumption`",
-            "`assumption` compares the ends of an equation first, and then the goal with the type of each term at hand, computing what it must. Ways round it: write the term that proves the goal in place of the call; or take `abbrev` off what computes long, or take it off the `unfolding` line",
-        ],
-        _ => return None,
-    };
-    Some([filled(by, what, fields), format!("{about}{found}")])
+    match code {
+        "in-words" => Some(["{what}", "{about}"].map(|it| filled(by, it, fields))),
+        "handing" => Some([
+            "what this call of `{tactic}` sees",
+            "Each call is handed its goal and the variables in its reach, and the declaration pays for that at each of its calls. Prove a part as a lemma of its own, with fewer variables in scope, or list what a call needs after `only`",
+        ].map(|it| filled(by, it, fields))),
+        "rw" | "rw-reading" => Some(super::rewriting::doing(by, code, fields)),
+        "omega-solving" => super::of_omega::doing(by, fields),
+        "simp-rounds" | "reify-reading-off-values" => super::simp::doing(by, code, fields),
+        _ if let Some(both) = super::grind_cc::doing(code) => Some(both.map(String::from)),
+        _ => super::search::doing(by, code, fields),
+    }
 }
 
-pub(super) fn advice(
-    by: &mut By<'_, '_, '_, '_, '_>,
-    code: &str,
-    fields: &Fields,
-) -> Option<String> {
-    Some(match code {
-        "search-looks-up" => super::simp::LOOKED_UP.into(),
-        "hlevel-a-lemma-fits-as-written" => {
-            let proof = by.term(field(fields, "proof")?)?.part().print().into_text();
-            let or = if proof.len() <= 400 {
-                format!(", or write `{proof}` in place of `hlevel`")
-            } else {
-                String::new()
-            };
-            format!(
-                "a lemma fits a call in the goal as it is written, but `hlevel` goes by what the call computes to: list the lemma applied to its arguments{or}; if an `unfolding` line or `unfold … in` makes that call compute, move `hlevel` to a definition of its own, without it"
-            )
-        }
-        _ => return None,
-    })
-}
-
-/// Whether the note is one of theirs.
-pub(super) fn note(by: &mut By<'_, '_, '_, '_, '_>, code: &str, fields: &Fields) -> bool {
-    let (kind, text) = match code {
-        "assumption-is-read-by-others" | "hlevel-is-read-by-others" => (
-            NoteKind::TacticReadByOthers,
-            format!(
-                "`{}` stands in text that others read or unfold, so the term that it found is part of what others read. To choose the term yourself, write one in place of the call",
-                code.split('-').next().unwrap_or_default()
-            ),
-        ),
-        "assumption-names-the-first-alone" => (
-            NoteKind::Tactic,
-            "`assumption` ran out of steps while it looked for more parts of the goal that nothing at hand proves, so it names the first alone".into(),
-        ),
-        "search-a-rewriting-was-stopped" => {
-            let stop = field(fields, "stop").and_then(|it| matter::Datum::of_part(it, by));
-            let Some(stop): Option<simp::RewritingStopped> = stop else { return true };
-            (NoteKind::Tactic, format!("`search`: {}", matter::Wording::of_a_clause_alone(&stop)))
-        }
-        "search-does-not-rewrite-by" => {
-            let Some(Part::List(all)) = field(fields, "entries") else { return true };
-            let one = |it: &Part| {
-                let Part::Row(it) = it else { return None };
-                let (why, its) = matter::form_of(field(it, "why")?)?;
-                let argument = field(its, "argument").map_or(String::new(), |it| by.said(it));
-                let why = match why {
-                    "NoEnds" => "its type does not show both ends of the path".into(),
-                    "LineVaries" => "its path lies over a line of types that varies".into(),
-                    "BareVariable" => "the side that would be looked for is a bare variable, which everything fits".into(),
-                    "FitsItsOwnResult" => "it fits its own result again, so rewriting by it would never end".into(),
-                    _ if field(its, "under_a_binder") == Some(&Part::Flag(true)) => format!(
-                        "the side that would be looked for shows its argument `{argument}` only under a binder, which `search` reads only in a later attempt; write that argument"
-                    ),
-                    _ => format!("the side that would be looked for does not show its argument `{argument}`, on which something after that depends"),
-                };
-                Some(format!("`{}`: {why}", by.said(field(it, "entry")?)))
-            };
-            let told = Vec::from_iter(all.iter().filter_map(one));
-            let still = if told.len() == 1 { "It is still applied as a lemma" } else { "They are still applied as lemmas" };
-            (NoteKind::Tactic, format!("`search` does not rewrite by {}. {still}", told.join("; nor by ")))
-        }
-        "search-proof-is-read-by-others" => {
-            let [proof, of, over] = ["proof", "@goal", "over"].map(|it| field(fields, it).and_then(|it| by.placed(it)));
-            let (Some((cx, proof)), Some((_, of)), Some((_, over)), Some(Part::Word(how))) = (proof, of, over, field(fields, "by")) else { return true };
-            let list = |name| if let Some(Part::List(all)) = field(fields, name) { &all[..] } else { &[] };
-            let one = |it: &Part| if let Part::List(it) = it { Some((by.placed(&it[0])?.1, by.said(&it[1]).into())) } else { None };
-            let listed = Vec::from_iter(list("listed").iter().filter_map(one));
-            let reach = list("reach").iter().filter_map(|it| if let Part::Number(_, l) = it { Some(*l as u32) } else { None }).collect();
-            let at_the_end = match &**how {
-                "Grind" => "; and last of all, where the list holds `arith`, `grind`, which found this proof",
-                "Omega" => "; but before the fields, where the list holds `omega`'s set and the goal is one of arithmetic, `omega`, which found this proof",
-                "ItsParts" => "; and at the very end, where no proof is found of a goal that is a record or a pair, each of its parts by itself, which gave this proof",
-                "Closure" => "; and at the end, for a path, congruence closure, which found this proof",
-                "AnEmptyType" => "; and at the very end a proof of an empty type, from which any goal follows: one was found here",
-                _ => "",
-            };
-            let (of, signature) = (cx.k.eval(by.t.st, of), field(fields, "signature") == Some(&Part::Flag(true)));
-            let on = writable::On { el: by.t.el, cx: &cx, reach };
-            (NoteKind::TacticReadByOthers, writable::note(&on, by.t.st, (proof, &of), (over, &listed), (signature, at_the_end)))
-        }
-        _ => return false,
-    };
-    by.note(kind, text);
-    true
+/// What an editor shows at the tactic's name.
+pub(super) fn account(by: &mut Maker<'_, '_, '_, '_, '_>, code: &str, fields: &Fields) -> String {
+    match code {
+        "rw" => super::rewriting::account(by, fields),
+        "cc-went" => by.went(fields),
+        "simp" => super::simp::account(by, fields),
+        _ => filled(by, code, fields),
+    }
 }

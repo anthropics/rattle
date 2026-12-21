@@ -1,13 +1,9 @@
-{
- "functions": [
-  "pgh"
- ],
- "verdict": "admitted",
- "rules": [
-  "3.8 rider",
-  "15.4",
-  "9.7"
- ],
- "derivation": "Δ = b; G = ℕ → (i : 𝕀) → ℕ is a pretype with head Π: n, then i (a cube with no face) are brought into Δ as Δᵍ; split b binds them again; a leaf emits e Δᵍ, which β-reduces to the hand term's body.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Bool, true, false
+
+-- spec-c-texts/X2-pretype-goal-clauses: one pattern; what is left of the type, ℕ → (i : 𝕀) → ℕ, is a pretype, so 3.8's rider (15.4) brings n and i into Δ
+abbrev pub pgh : Bool → ℕ → (i : 𝕀) → ℕ
+pgh true = λ n i. n
+pgh false = λ n i. zero

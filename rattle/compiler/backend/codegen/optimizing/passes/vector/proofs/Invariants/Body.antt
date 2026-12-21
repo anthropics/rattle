@@ -2,45 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Body {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Arith
+mod Arith {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.machine.specs.Sizes use width
 use Rattle.vector.crate.given {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Emitting.Made use Running
-from Rattle.vector.specs.Lemmas.Emitting.Ramps use ramp_line
+from Rattle.vector.specs.Groups use Shaped
+from Rattle.vector.specs.Lemmas.Emitting.Dividing use Widened
 from Rattle.vector.specs.Lemmas.RowLines.Moments use with
-from Rattle.vector.specs.Turns.Moment use way_of
-from Rattle.vector.specs.Turns.Rowed use Passed
-from Rattle.vector_theory.specs.Way use ramp_bits
+from RattleLemmas.Widths use bits, bytes
 from std.Path use ◌≡◌
 
-abbrev pub body-impl-Body-ramp : goal.body-impl-Body-ramp-given {0}
-body-impl-Body-ramp = record {
-  loop-q = λ now.
-      loops.Ranged now.q-initial (λ at. now.q-initial ≤ now.q-end → at ≤ now.q-end) now.q
-        λ q-at.
-          (q-at ≤ now.q-end)
-          × Running now.self-initial.old.e now.self.old.e q-at (
-              ramp_line now.made (way_of now.self-initial.old.trip) now.self-initial.old.trip.turns
-                now.by now.w)
-          × (now.self.old ≡ with now.self-initial.old now.self.old.e);
+abbrev pub body-arith-long_product : goal.body-arith-long_product-given {0}
+body-arith-long_product = record {
+  loop-w = λ now.
+      Shaped now.body.old.e now.now now.now.w
+      × (bits (width now.now-initial.w) ≤ bits (width now.now.w))
+      × (bits (width now.now.w) ≤ bits (width now.w))
+      × (now.body.old ≡ with now.body-initial.old now.body.old.e)
+      × Widened now.body-initial.old.e now.body.old.e now.now-initial now.now;
+  loop-w-measure = λ now. 8 - bytes (width now.now.w);
 }
 
-abbrev pub body-impl-Body-rows : goal.body-impl-Body-rows-given {0}
-body-impl-Body-rows = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (row-at ≤ now.row-end) × Passed now.self-initial.old now.self.old now.held.now 0 row-at;
-}
-
-abbrev pub body-ramp_word : goal.body-ramp_word-given {0}
-body-ramp_word = record {
-  loop-lane = λ now.
-      loops.Ranged now.lane-initial (λ at. now.lane-initial ≤ now.lane-end → at ≤ now.lane-end)
-        now.lane
-        λ lane-at.
-          (lane-at ≤ now.per)
-          × (now.bits ≡ ramp_bits (way_of now.trip) now.trip.turns now.by now.w now.q lane-at);
+abbrev pub body-arith-sign_extended : goal.body-arith-sign_extended-given {0}
+body-arith-sign_extended = record {
+  loop-w = λ now.
+      Shaped now.body.old.e now.now now.now.w
+      × (bits (width now.now-initial.w) ≤ bits (width now.now.w))
+      × (bits (width now.now.w) ≤ bits (width now.w))
+      × (now.body.old ≡ with now.body-initial.old now.body.old.e)
+      × Widened now.body-initial.old.e now.body.old.e now.now-initial now.now;
+  loop-w-measure = λ now. 8 - bytes (width now.now.w);
 }

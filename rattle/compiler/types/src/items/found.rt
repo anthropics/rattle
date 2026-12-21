@@ -1,243 +1,200 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The items that were found before, so that finding one again takes one probe.
+//! Lists of items, by a key that is a hash.
 
-ghost { from Rattle.std.specs.Collections.Hashed use referent as option_copied };
-ghost { from Rattle.types.specs.Internal.Found use Agrees, AgreesAt, IsRecalled, cell_index };
-ghost { from Rattle.types.specs.Internal.World use listing, seen };
-ghost { use Rattle.types.specs.Layout.Lookup as lookup };
-ghost { from Rattle.types.specs.Layout.Lookup use at_position, item_at, items_of, position_of };
-ghost { from RattleLemmas.Options use IfSome, IsSome };
-ghost { from std.Option use map as option_map };
+pub mod listings;
 
-use super::Items;
-use super::layered::LayeredIndex;
-use super::shared::Shared;
-use crate::{Item, Library};
-use base::{ItemId, Snapshot};
-use memo::{Memo, Suits};
-use std::marker::Model;
-use std::sync::Arc;
+ghost { from Rattle.base.specs.ItemIndex use positions };
+ghost { from RattleLemmas.Options use ForSome };
 
-/// Most crates use about as many items of their libraries as they add, and few ids should share a cell.
-const CELLS_PER_ITEM: usize = 8;
+use base::{ItemId, ItemIndex};
+use listings::SharedLists;
+use parallel::{Numbered, Shard, Table};
 
-const EXTRA_CELLS: usize = 1024;
-
-/// What decides a look-up. It has no bytes.
+/// Each list is sorted and has no repeats, so it doesn't depend on the order in which it was filled.
 #[derive(Drop)]
-pub(super) struct World {
-    libraries: Snapshot<Vec<Arc<Library>>>,
-    shared: Snapshot<Shared>,
-    added: Snapshot<Vec<Item>>,
-    by_id: Snapshot<LayeredIndex>,
-}
-
-impl World {
-    #[inline]
-    pub(super) fn of(
-        libraries: &Vec<Arc<Library>>,
-        shared: &Shared,
-        added: &Vec<Item>,
-        by_id: &LayeredIndex,
-    ) -> Self
-        ensures {
-            seen result
-            ≡ items_of libraries.now shared.now added.now by_id.now [] [] false
-        }
-    {
-        World {
-            libraries: Snapshot::of(libraries),
-            shared: Snapshot::of(shared),
-            added: Snapshot::of(added),
-            by_id: Snapshot::of(by_id),
-        }
-    }
+pub struct IdLists {
+    own: Layer,
+    /// A list here counts until `own` has its key, which starts from a copy of it.
+    below: Option<SharedLists>,
 }
 
 #[derive(Drop)]
-struct Entry {
-    id: ItemId,
-    item: Item,
-    position: usize,
+struct Layer {
+    by_key: ItemIndex,
+    lists: Vec<List>,
+    ghost in_range: {
+        (key : ℕ) → ForSome (positions by_key key) (λ position. position < length lists)
+    },
 }
 
-impl Suits<World> for Entry {
-    ghost suits = { λ world it. listing (seen world) it.id ≡ (Some it.position, Some it.item) };
-}
-
-/// The first item to be found keeps the cell. To a proof it is the items when it was made.
 #[derive(Drop)]
-pub(super) struct Cell {
-    entry: Memo<World, Entry>,
+struct List {
+    only: [ItemId; 1],
+    /// It replaces `only` once the list has changed.
+    longer: Option<Vec<ItemId>>,
 }
 
-impl Model for Cell {
-    ghost { from Rattle.types.specs.Internal.World use seen };
-    ghost { from Rattle.types.specs.Layout.Lookup use Items };
-
-    ghost Value = { Items };
-
-    ghost Cell = {
-        λ entry. seen entry
-    };
-}
-
-impl Cell {
+impl List {
     #[inline]
-    fn vacant(world: &World) -> Self
-        ensures { result ≡ seen world.now }
-    {
-        Cell {
-            entry: Memo::new(world),
+    fn ids(&self) -> &[ItemId] {
+        match &self.longer {
+            Some(ids) => ids.as_slice(),
+            None => &self.only,
         }
     }
 
-    #[inline]
-    fn recall(&self, id: ItemId) -> Recalled<'_>
-        ensures { IsRecalled self.now id result }
-    {
-        match self.entry.get() {
-            Some(entry) if entry.id == id => Recalled::Item(entry.position, &entry.item),
-            Some(_) => Recalled::Unknown,
-            None => Recalled::Vacant(self),
+    fn insert(&mut self, id: ItemId) {
+        let ids = self.lengthen();
+        if let Err(index) = ids.binary_search(&id) {
+            ids.insert(index, id);
         }
     }
 
-    fn fill(&self, id: ItemId, position: usize, item: &Item)
-        requires { listing self.now id ≡ (Some position, Some item.now) }
-    {
-        self.entry.fill(Entry {
-            id,
-            item: item.clone(),
-            position,
-        });
-    }
-}
-
-pub(super) enum Recalled<'a> {
-    Item(usize, &'a Item),
-    Vacant(&'a Cell),
-    Unknown,
-}
-
-/// Ids share the cells, which are none or a power of two.
-#[derive(Drop)]
-pub(super) struct Found {
-    cells: Vec<Cell>,
-}
-
-impl Found {
-    pub(super) fn none() -> Self
-        ensures { (items : lookup.Items) → Agrees result.cells items }
-    {
-        Found { cells: Vec::new() }
+    fn push(&mut self, id: ItemId) {
+        self.lengthen().push(id);
     }
 
-    /// For a crate that adds about this many items.
-    pub(super) fn with_room(added: usize, world: &World) -> Self
-        ensures { Agrees result.cells (seen world.now) }
-    {
-        let wanted = added
-            .saturating_mul(CELLS_PER_ITEM)
-            .saturating_add(EXTRA_CELLS);
-        let count = wanted.checked_next_power_of_two().unwrap_or(0);
-        let mut cells = Vec::with_capacity(count);
-        for _ in 0..count {
-            cells.push(Cell::vacant(world));
-        }
-        Found { cells }
-    }
-
-    #[inline]
-    pub(super) fn clear(&mut self)
-        ensures { (items : lookup.Items) → Agrees self.new.cells items }
-    {
-        if !self.cells.is_empty() {
-            self.cells = Vec::new();
-        }
-    }
-
-    /// After the id's item has changed.
-    #[inline]
-    pub(super) fn forget(&mut self, id: ItemId, world: &World)
-        ensures {
-            (other : ℕ)
-            → (other ≡ id) ⊎ AgreesAt self.old.cells (seen world.now) other
-            → AgreesAt self.new.cells (seen world.now) other
-        }
-    {
-        let index = cell_index(id, self.cells.len());
-        if index < self.cells.len() {
-            self.cells[index] = Cell::vacant(world);
-        }
-    }
-
-    #[inline]
-    pub(super) fn recall(&self, id: ItemId) -> Recalled<'_>
-        ensures {
-            (items : lookup.Items)
-            → AgreesAt self.now.cells items id
-            → IsRecalled items id result
-        }
-    {
-        match self.cells.get(cell_index(id, self.cells.len())) {
-            Some(cell) => cell.recall(id),
-            None => Recalled::Unknown,
-        }
-    }
-}
-
-#[inline]
-fn cell_index(id: ItemId, count: usize) -> usize
-    ensures { result ≡ cell_index id count }
-{
-    // The low bits of an id depend on too little of its path.
-    (id.to_bits() / 0x1_0000_0000 & (count as u64).wrapping_sub(1)) as usize
-}
-
-impl Items {
-    #[inline(never)]
-    pub(super) fn search(&self, id: ItemId) -> Option<&Item>
-        ensures { option_copied result ≡ item_at self.now id }
-    {
-        let item = self.at(self.position(id)?)?;
-        if item.id() == id { Some(item) } else { None }
+    fn remove(&mut self, id: ItemId) {
+        self.lengthen().retain(|other| *other != id);
     }
 
     #[inline(always)]
-    pub(super) fn search_listed(&self, id: ItemId) -> Option<(usize, &Item)>
-        ensures found { option_map (λ it. it.1.now) result ≡ item_at self.now id }
-        ensures listed {
-            IfSome result λ it.
-              (position_of self.now id ≡ Some it.0)
-              × IsSome (at_position self.now it.0)
-              × (it.0 < length self.now.shared + length self.now.added)
-        }
-    {
-        let position = self.position(id)?;
-        let item = self.at(position)?;
-        if item.id() == id {
-            Some((position, item))
-        } else {
-            None
+    fn lengthen(&mut self) -> &mut Vec<ItemId> {
+        let only = self.only;
+        self.longer.get_or_insert_with(|| only.to_vec())
+    }
+}
+
+impl Layer {
+    fn new() -> Self {
+        Layer {
+            by_key: ItemIndex::new(),
+            lists: Vec::new(),
         }
     }
 
-    #[inline(never)]
-    pub(super) fn search_once(&self, id: ItemId, cell: &Cell) -> Option<(usize, &Item)>
-        requires { listing cell.now id ≡ listing self.now id }
-        ensures found { option_map (λ it. it.1.now) result ≡ item_at self.now id }
-        ensures listed {
-            IfSome result λ it.
-              (position_of self.now id ≡ Some it.0)
-              × IsSome (at_position self.now it.0)
-              × (it.0 < length self.now.shared + length self.now.added)
+    fn reserve(&mut self, additional: usize) {
+        self.by_key.reserve(additional);
+        self.lists.reserve(additional);
+    }
+
+    #[inline]
+    fn get(&self, key: ItemId) -> Option<&[ItemId]> {
+        Some(self.lists[self.by_key.get(key)?].ids())
+    }
+
+    fn insert(&mut self, key: ItemId, id: ItemId) {
+        match self.by_key.get(key) {
+            Some(position) => self.lists[position].insert(id),
+            None => self.add(
+                key,
+                List {
+                    only: [id],
+                    longer: None,
+                },
+            ),
         }
-    {
-        let (position, item) = self.search_listed(id)?;
-        cell.fill(id, position, item);
-        Some((position, item))
+    }
+
+    fn push(&mut self, key: ItemId, id: ItemId) {
+        match self.by_key.get(key) {
+            Some(position) => self.lists[position].push(id),
+            None => self.insert(key, id),
+        }
+    }
+
+    fn remove(&mut self, key: ItemId, id: ItemId) {
+        if let Some(position) = self.by_key.get(key) {
+            self.lists[position].remove(id);
+        }
+    }
+
+    fn add(&mut self, key: ItemId, list: List) {
+        self.by_key.insert(key, self.lists.len());
+        self.lists.push(list);
+    }
+}
+
+impl IdLists {
+    pub fn new() -> Self {
+        IdLists {
+            own: Layer::new(),
+            below: None,
+        }
+    }
+
+    fn above(below: &SharedLists) -> Self {
+        IdLists {
+            own: Layer::new(),
+            below: Some(below.clone()),
+        }
+    }
+
+    pub fn reserve(&mut self, additional: usize) {
+        self.own.reserve(additional);
+    }
+
+    pub fn get(&self, key: ItemId) -> &[ItemId] {
+        if let Some(ids) = self.own.get(key) {
+            return ids;
+        }
+        match &self.below {
+            Some(below) => below.get(key).unwrap_or(&[]),
+            None => &[],
+        }
+    }
+
+    pub fn insert(&mut self, key: ItemId, id: ItemId) {
+        self.take_over(key);
+        self.own.insert(key, id);
+    }
+
+    /// Takes constant time, but leaves the list unsorted. So never mix it with [`Self::insert`].
+    pub fn push(&mut self, key: ItemId, id: ItemId) {
+        self.take_over(key);
+        self.own.push(key, id);
+    }
+
+    pub fn remove(&mut self, key: ItemId, id: ItemId) {
+        self.take_over(key);
+        self.own.remove(key, id);
+    }
+
+    /// Copies a shared list that is about to change.
+    #[inline]
+    fn take_over(&mut self, key: ItemId) {
+        if let Some(below) = &self.below
+            && let Some(ids) = below.get(key)
+            && self.own.get(key).is_none()
+        {
+            self.own.add(
+                key,
+                List {
+                    only: [key],
+                    longer: Some(ids.to_vec()),
+                },
+            );
+        }
+    }
+}
+
+impl Table for IdLists {
+    fn empty() -> Self {
+        IdLists::new()
+    }
+
+    fn make_room(&mut self, additional: usize) {
+        self.reserve(additional);
+    }
+}
+
+impl Shard<ItemId> for IdLists {
+    fn add_all(&mut self, entries: &[Numbered<ItemId>]) -> bool {
+        for it in entries {
+            self.insert(it.key, it.entry);
+        }
+        true
     }
 }

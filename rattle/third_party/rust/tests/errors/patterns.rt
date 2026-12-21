@@ -1,111 +1,134 @@
 // Modified by Anthropic, 2026-12-14
 // See NOTICE for its origin and license.
 
-// These are mistakes.
+//! Traits with generic associated types, and generic code that is compiled before any impl of them.
 
-fn misses_a_length(slice: &[u8]) {
-    match slice {
-        [] | [_, _, ..] => {}
+#![dialect(Rust)]
+
+pub mod linear;
+
+// A lending iterator
+
+pub trait Lend {
+    type Item<'a> where Self: 'a;
+
+    fn next(&mut self) -> Option<Self::Item<'_>>;
+
+    fn nth(&mut self, count: u8) -> Option<Self::Item<'_>> {
+        for _ in 0..count {
+            self.next();
+        }
+        self.next()
     }
 }
 
-fn copies_the_rest(slice: &[u8]) {
-    if let &[_, rest @ ..] = slice {}
-}
+pub struct Zip<A, B>(pub A, pub B);
 
-fn moves_an_element(slice: &[Box<u8>]) {
-    if let &[only] = slice {}
-}
+impl<A: Lend, B: Lend> Lend for Zip<A, B> {
+    type Item<'a> = (A::Item<'a>, B::Item<'a>) where Self: 'a;
 
-fn lends_twice(slice: &mut [u8]) {
-    if let [first, ..] = slice {
-        slice[0] = 1;
-        *first = 2;
+    fn next(&mut self) -> Option<Self::Item<'_>> {
+        Some((self.0.next()?, self.1.next()?))
     }
 }
 
-fn guard_changes_an_element(slice: &mut [Option<u8>]) {
-    match slice {
-        [Some(only)] if { slice[0] = None; true } => *only = 1,
-        _ => {}
+pub fn for_each<L: Lend, F: FnMut(L::Item<'_>)>(mut items: L, mut action: F) {
+    while let Some(item) = items.next() {
+        action(item);
     }
 }
 
-fn guard_changes_a_temporary(number: u8) {
-    match number > 0 {
-        false => {}
-        it if { it = false; false } => {}
-        true => {}
+pub fn count<L: Lend>(mut items: L) -> u8 {
+    count_hidden::<L>(&mut items)
+}
+
+fn count_hidden<L: Lend>(items: &mut dyn for<'a> Lend<Item<'a> = L::Item<'a>>) -> u8 {
+    let mut count = 0;
+    while let Some(_) = items.next() {
+        count += 1;
     }
+    count
 }
 
-fn guard_takes_a_later_alternative(pair: (&mut u8, &mut (u8,))) {
-    match pair {
-        (it, _) | (_, (it,)) if { let taken = it; return } => {}
-        _ => {}
+// A bound on one that names another
+
+pub trait Iterable {
+    type Item<'a> where Self: 'a;
+    type Iter<'a>: Iterator<Item = Self::Item<'a>> where Self: 'a;
+
+    fn iter(&self) -> Self::Iter<'_>;
+}
+
+pub fn last<C: Iterable>(collection: &C) -> Option<C::Item<'_>> {
+    let mut latest = None;
+    for item in collection.iter() {
+        latest = Some(item);
     }
+    latest
 }
 
-fn guard_lends_to_a_closure(slice: &mut [u8]) {
-    match slice {
-        [rest @ ..] if { let mut write = || rest[0] = 1; write(); true } => {}
-        _ => {}
-    }
+// A borrowed form of a key, whose type two bounds both reach
+
+pub trait Query: Copy {
+    type At<'a>: PartialEq where Self: 'a;
+
+    fn shorten<'a>(self) -> Self::At<'a> where Self: 'a;
 }
 
-const fn compares_text(text: &str) {
-    if let "a" = text {}
+pub trait Borrow<Q: Query> {
+    fn borrow<'a>(&'a self) -> Q::At<'a> where Q: 'a;
 }
 
-// These aren't supported yet.
-
-fn let_after_alternatives(pair: (u8, u8)) {
-    match pair {
-        (it, _) | (_, it) if let 1 = it && let 2 = it => {}
-        _ => {}
-    }
+pub fn matches_key<K: Borrow<Q>, Q: Query>(key: &K, query: Q) -> bool {
+    key.borrow() == query.shorten()
 }
 
-fn two_choices(left: (u8, u8), right: (u8, u8)) {
-    match (left, right) {
-        ((a, _) | (_, a), (b, _) | (_, b)) if a == b => {}
-        _ => {}
-    }
+// A method that gives a plain type of a trait that also has a generic one
+
+pub trait Tagging {
+    type Tag;
+    type Of<T>;
 }
 
-fn guard_moves_the_rest(array: [Box<u8>; 3]) {
-    match array {
-        [_, rest @ ..] if { let taken = rest; true } => {}
-        _ => {}
-    }
-}
+pub struct Tag<F: Tagging>(pub F::Tag);
 
-fn one_element_at_a_time(array: [Box<u8>; 2]) {
-    let [first, _] = array;
-    let [_, second] = array;
-}
-
-// These are mistakes too.
-
-struct Alike(u8);
-
-impl PartialEq for Alike {
-    fn eq(&self, other: &Alike) -> bool {
+impl<F: Tagging> Tag<F> {
+    pub fn is_byte(&self) -> bool where F: Tagging<Tag = u8> {
         true
     }
 }
 
-const ONE: Option<Alike> = Some(Alike(1));
+// A family of types
 
-fn written_equality(value: &Option<Alike>) {
-    if let ONE = *value {}
+pub trait Family {
+    type Of<T>;
+
+    fn wrap<T>(&self, value: T) -> Self::Of<T>;
+
+    fn get<'a, T>(&self, wrapped: &'a Self::Of<T>) -> &'a T;
 }
 
-fn loses_an_element(array: [Alike; 2]) -> Alike {
-    let [first, _] = array;
-    first
+pub struct Node<F: Family, T> {
+    value: T,
+    next: Option<F::Of<Node<F, T>>>,
 }
 
-fn assigns_one_variant(mut number: u8, value: Option<u8>) {
-    Some(number) = value;
+pub fn count_down<F: Family>(family: &F, value: u8) -> Node<F, u8> {
+    let next = if value == 0 { None } else { Some(family.wrap(count_down(family, value - 1))) };
+    Node { value, next }
+}
+
+pub fn sum<F: Family>(family: &F, node: &Node<F, u8>) -> u8 {
+    match &node.next {
+        Some(next) => node.value + sum(family, family.get(next)),
+        None => node.value,
+    }
+}
+
+pub fn wrap_twice<F: Family, T>(family: &F, value: T) -> F::Of<F::Of<T>> {
+    family.wrap(family.wrap(value))
+}
+
+pub fn round_trip<T: Copy, W>(family: &dyn Family<Of<T> = W>, value: T) -> T {
+    *family.get(&family.wrap(value))
 }

@@ -1,33 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Right`.
+-- What the library has under `RightInverse`.
 
-pub from mathlib.Algebra.Order.Group.Unbundled.Basic.Right use
-    inv-le-one_iff, inv-le_self, inv-lt-one_iff, inv-lt_self, neg-le_self, neg-lt_self, neg-neg_iff,
-    neg-pos_iff, neg_nonpos_iff, nonneg_neg_iff, one-le-inv_iff, one-lt-inv_iff, self_le-inv,
-    self_le-neg, self_lt-inv, self_lt-neg
-pub from mathlib.Algebra.Order.GroupWithZero.Basic.Right use
-    inv-pos, inv_nonneg, mul-lt-mul_of_nonneg, mul-pos, mul_nonneg, neg_of_mul-neg_left,
-    neg_of_mul-neg_right
-pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right use
-    add-lt-add, add-neg, add-neg', add-neg_of_neg_of_nonpos, add-neg_of_nonpos_of_neg, add-pos,
-    add-pos', add-pos_of_nonneg_of_pos, add-pos_of_pos_of_nonneg, add_nonneg, add_nonpos,
-    min-le-max_of_add-le-add, min-le-max_of_mul-le-mul, mul-le-one, mul-lt-mul, mul-lt-one,
-    mul-lt-one', mul-lt-one_of_le_of_lt, mul-lt-one_of_lt_of_le, one-le-mul, one-lt-mul,
-    one-lt-mul', one-lt-mul_of_le_of_lt, one-lt-mul_of_left, one-lt-mul_of_lt_of_le,
-    one-lt-mul_of_right, pos-add_of_left, pos-add_of_right
-pub from mathlib.Algebra.Order.Monoid.Unbundled.Pow.Right use
-    nsmul-neg, nsmul-neg_iff, nsmul_nonneg, nsmul_nonpos, one-le-pow_of_le, pow-le-one_of_le,
-    pow-lt-one_iff, pow-lt-one_of_lt
-pub from mathlib.Basic.Sign.Defs.Right use sign-neg
+pub from mathlib.Algebra.Group.Basic.RightInverse use inv, neg
+pub from mathlib.Core.Data.Function use RightInverse
+pub from mathlib.Core.Data.Function.RightInverse use
+    eq_1, fold, id, of_Injective_of_LeftInverse, surjective, «unfold»
+pub from mathlib.Data.Fintype.EquivFin.RightInverse use LeftInverse-of_card-le
+pub from mathlib.Data.List.Basic.RightInverse use List-map
+pub from mathlib.Data.Prod.Basic.RightInverse use prod_map
+pub from mathlib.Data.Set.Function.RightInverse use right_inv_on
+pub from mathlib.Logic.Function.Basic.RightInverse use
+    LeftInverse-of_Injective, LeftInverse-of_Surjective, comp, comp-eq-id, eq, iff_comp, injective,
+    inv_fun, left_inverse, surj_inv
+pub from mathlib.Logic.Function.Iterate.RightInverse use iterate
+pub from mathlib.Order.Filter.Map.RightInverse use Filter-comap, Filter-map
+pub from mathlib.Topology.ContinuousMap.Basic.RightInverse use
+    homeomorph_apply, homeomorph_symm_apply
+unfoldable pub from mathlib.Topology.ContinuousMap.Basic.RightInverse use homeomorph
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Group.Unbundled.Basic.Right.inv-le-one_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.inv-lt-one_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.neg-neg_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.neg-pos_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.neg_nonpos_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.nonneg_neg_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.one-le-inv_iff,
-    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.one-lt-inv_iff)
+pub ruleset simps = (mathlib.Topology.ContinuousMap.Basic.RightInverse.homeomorph_apply,
+    mathlib.Topology.ContinuousMap.Basic.RightInverse.homeomorph_symm_apply)

@@ -1,10 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub mod Types
-pub mod MachineStaticsInitializer
-pub mod MachineFreezeWanted
-pub mod MachineFreezeWaiting
-pub mod MachineFreezeFreezer
-pub mod MachineFreezeApplied
-pub mod DenotationContextEvaluator
+from Rattle.interpreter.specs.Types.Types use Types as Held0
+use Rattle.interpreter.types
+
+abbrev pub Evaluator : Type 0
+Evaluator = types.denotation-context-Evaluator Held0

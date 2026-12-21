@@ -1,194 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A method that takes `self` empties the box, and the library's `free` follows it. That isn't linked here.
---
---     fn finish(task: Box<dyn FnOnce() -> u8>) -> u8 ensures { task.post result } { task() }
-
-mod BoxedTasks {𝓁} where
-from Prim.Native.Nat use ℕ
+-- The total drop of a chain of boxes, such as an error's sources.
+mod Chains {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Objects {𝓁} use no_markers, pointer_type
-from RattleContracts.Proofs.Dyn {𝓁} use box_laws, open_object
-use RattleContracts.Steps {0, 𝓁} as small
-from RattleContracts.Steps {𝓁, 𝓁} use implementing, invoking, invoking_table, leaving
-from RattleDenotation.Expressions use method_of
+from RattleDenotation.Operations use abort
 from RattleDescriptions.Callable {𝓁} use Callable, callable
-from RattleDescriptions.Calls use Calling, Receiver, as_a_value, in_place
-from RattleDescriptions.Function {𝓁} use FunctionContract, no_lower_than
-from RattleDescriptions.Mode {𝓁} use any_effects
-from RattleDescriptions.Pointers {𝓁} use Method, dyn_source, has_dyns, self_source
-from RattleDescriptions.Prototype {𝓁} use prototype
-from RattleDescriptions.Rows {𝓁} use GenericRows, OneRowEach, calls_rows, row_for_index
-from RattleDescriptions.Use {𝓁} use Use, mir_type, ownership, partial_only
-from RattleLanguage.Syntax use
-    Function, Ty, call, copy, extract, from_table, function, generic, method, named_term, return,
-    skip, u8, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Types use instance_of, no_args
-from RattleLanguage.Value use Pointer, next_value, no_values, ptr
-from RattleLanguageTests.Layouts use struct
-from RattleMachineTests.Build use generic_fn, over, ◌≔◌
-from RattleOwnership.Formula {𝓁} use Formula, fown
-from RattleOwnership.Model use nil, pair
-from RattleOwnership.Name {𝓁} use Name, concrete_of, item, nothing
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleDescriptions.Calls use DropEnds, EndsBelow, ThisCall, in_place, promise_for
+from RattleDescriptions.Generics.Ending {𝓁} use under_promise
+from RattleDescriptions.Generics.Promise use
+    DropNeverPanics, IsPromised, Terms, depth_of, promising, stages_of, terms_of
+from RattleDescriptions.Linking.Refinement {𝓁} use consequence
+from RattleDescriptions.Mode {𝓁} use panics_only_if
+from RattleDescriptions.Prototype {𝓁} use total_calls
+from RattleLanguage.Syntax use user_abort
+from RattleLanguage.Value use Callee, Value
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Model use Model, left_of, nil, pair, right_of
+from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use SourceType, unit_source, unsigned_source
-from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting
-from RattleSep.Statements.Symbolic use by_witness
+    Setting, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Source {𝓁} use unit_source
+from RattleOwnership.Stage use AtMost, everything
+from RattleSep.Measure use as_deep
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Objects {𝓁} use DynPointer, SizedTable, by_box, free_contract
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, assoc, first, itself, mono
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use Goal
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at, same_floor
-from RattleStatements.Proofs.Goals {𝓁} use only_partial, partial_budget
-from RattleStatements.Proofs.Pointers {𝓁} use dyn_table_out
-from RattleStatements.Proofs.Refinement {𝓁} use found_row
-from RattleStatements.Proofs.Rows {𝓁} use row_declared
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use Lift
-from std.Option use none
-from std.Path use ap, refl, sym, ◌∙◌
+from RattleSpecs.Forms.Header {𝓁, 𝓁} use allowed
+from RattleSpecs.Weakening {𝓁} use MayWeaken
+from RattleStatements.Generics.Ending {𝓁} use mark_with
+from RattleStatements.Proofs.Ending {𝓁} use KeepsPromise, finds_ending, promised_floor
+from RattleStatements.Proofs.Refinement {𝓁} use Finds
+from RattleTriples.Measure use IsNoDeeper, Measure, bounded, unbounded
+from RattleTriples.Tests use T
+from RattleTypes.Stage use at_most_unbounded
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Logic use Lift, inl, inr
+from std.Option use Option, none, some
+from std.Path use refl, subst, ◌≡◌
 
-abbrev fn_once_trait : ℕ
-fn_once_trait = 800
-
-abbrev consuming : Receiver → (Self : SourceType) (post : ℕ → Type 𝓁) → Callable
-consuming receiver Self post =
-    callable receiver 0 (λ _. []) (λ _. [ Self ]) (λ _. unsigned_source u8) (Unit {𝓁})
+abbrev dropping :
+    (T : Name) (total_if : ThisCall → Model → Type 0) (never_panics_if : Model → Type 0) → Callable
+dropping T total_if never_panics_if =
+    callable (in_place true) 0 (λ _. [])
+      (λ _. [ record { name = T; Value = Model; decode = λ _ m. m } ]) (λ _. unit_source) (Unit {𝓁})
       λ _ _. record {
         requires = λ _ _. Unit {𝓁};
-        ensures = λ _ _. post;
-        total_if = λ _ _. Lift {0, 𝓁} ⊥;
-        allows = λ _ _. any_effects;
+        ensures = λ _ _ _. Unit {𝓁};
+        total_if = λ this state. Lift {0, 𝓁} (total_if this state);
+        allows = λ _ state. panics_only_if (Lift {0, 𝓁} (¬ (never_panics_if state)));
       }
 
-abbrev call_once : (post : ℕ → Type 𝓁) → Method
-call_once post = record {
-  part = 0;
-  trait = fn_once_trait;
-  index = 0;
-  contract = prototype 0 (λ tag. consuming (in_place false) (self_source tag) post) λ _ κ. (κ, tt);
-}
+-- What a `dyn`'s type says of its drop.
+abbrev any_drop : Name → Callable
+any_drop T = dropping T (λ _ _. ⊥) λ _. ⊥
 
--- ---- A stand-in for the library
+-- The library's drop of a `Box<dyn Drop>`.
+abbrev box_drop : (Boxed : Name) → Callable
+box_drop Boxed =
+    dropping Boxed (λ this box. DropEnds this (this.ends, box)) λ box. DropNeverPanics (nil, box)
 
-abbrev box_id : ℕ
-box_id = 801
+abbrev its_promise : (box : Model) → Model
+its_promise box = promise_for (in_place true) (left_of box)
 
-abbrev may_free : Name → Pointer → Formula
-may_free T p = fown (item (concrete_of T) 802 nothing) nil (ptr p)
+-- The model of a box whose payload is this one.
+abbrev wrapped : (box : Model) → Model
+wrapped box =
+    let it = terms_of (its_promise box) in
+    pair (pair (mark_with nil nil (promising (record it { calls = suc it.calls }) (some box))) nil)
+      box
 
-abbrev boxed : SourceType → SourceType
-boxed K = record K { name = DynPointer (instance_of box_id no_args) box_id [] K.name }
+-- So the outer box's table points to the drop that calls through it. That may have any measure.
+can_wrap :
+    ⦃R : Resources⦄ ⦃S : Setting⦄ {lookup : Option Callee} {measure : Measure} (Boxed : Name)
+    (box : Model)
+    → MayWeaken consequence
+    → IsPromised (its_promise box) (right_of box)
+    → let promise = its_promise (wrapped box) in
+      Finds lookup
+        (record { is_total = true; floor = promised_floor promise measure [] })
+        (box_drop Boxed)
+      → Finds lookup (total_calls []) (under_promise promise (any_drop Boxed))
+can_wrap Boxed box may is_promised finds =
+    let promise = its_promise (wrapped box) in
+    let is_unchanged : (state : Model) → IsPromised promise state → box ≡ state =
+      λ _ it. elim it.applies [ inl clash ↦ absurd (omega only clash) | inr same ↦ same ] in
+    finds_ending may promise finds (any_drop Boxed) (λ g. g) (λ _. refl)
+      λ _ this _ deep arguments _. record {
+        requires = tt;
+        ensures = λ _ _. tt;
+        is_total = λ h. record {
+          lower =
+              subst (λ state. DropEnds this (this.ends, state)) (is_unchanged _ h.lower.is_promised)
+                (record {
+                  is_promised = is_promised;
+                  depth = deep.keeps (depth_of (its_promise box)) (inr (refl, omega));
+                  locks = h.lower.locks;
+                  alive = h.lower.alive;
+                });
+        };
+        allowed = elim [
+          | abort user_abort ↦ λ _ may_panic.
+              (λ it.
+                  may_panic.lower
+                    (subst (λ state. DropNeverPanics (nil, state)) (is_unchanged _ it) is_promised),
+                record { lower = λ never. never })
+          | _ ↦ λ _ does. does
+        ];
+      }
 
--- Only its id and generics matter, since it has just rows.
-abbrev free-contract : FunctionContract
-free-contract = record {
-  id = 803;
-  is_confined = true;
-  Generics = Unit {𝓁 + 1};
-  at_generics = λ _ _. record {
-    generic_args = [];
-    constraints = [];
-    callable = consuming as_a_value unit_source λ _. Lift {0, 𝓁} ⊥;
-  };
-}
+abbrev chain : (first_rank length : ℕ) → Model
+chain rank zero =
+    let terms : Terms = record { chains = 0; calls = rank; level = 0; stages = 0 } in
+    pair (pair (mark_with nil nil (promising terms none)) nil) nil
+chain rank (suc length) = wrapped (chain rank length)
 
-abbrev free-rows : GenericRows free-contract
-free-rows D _ asked =
-    OneRowEach Name λ hidden. row_of (free_contract ⦃D = D⦄ may_free hidden asked.needs)
+stays_in_one : (rank length : ℕ)
+    → let box = chain rank length in
+      let it = terms_of (its_promise box) in
+      IsPromised (its_promise box) (right_of box)
+      × (it.chains ≡ 0)
+      × (it.level ≡ 0)
+      × AtMost (stages_of (its_promise box)) everything.stages
+stays_in_one _ zero = (record { is_one = refl; applies = inl refl }, refl, refl, refl)
+stays_in_one rank (suc length) =
+    let inner = stays_in_one rank length in
+    (record { is_one = refl; applies = inr refl }, inner.1, inner.2, inner.3)
 
--- ---- The caller
+-- Whoever drops a chain needn't know how long it is.
+any_chain_ends : (rank length : ℕ) (this : ThisCall)
+    → IsNoDeeper (bounded 1 0) this.depth
+    → 0 < this.lock_limit
+    → everything.stages ≡ this.alive.stages
+    → DropEnds this (this.ends, chain rank length)
+any_chain_ends rank length _ deep may_allocate all_alive =
+    let (is_promised, no_chains, no_locks, alive) = stays_in_one rank length in
+    record {
+      is_promised = is_promised;
+      depth = deep.keeps (depth_of (its_promise (chain rank length))) (inl (omega only no_chains));
+      locks = omega only (no_locks, may_allocate);
+      alive = subst (AtMost (stages_of (its_promise (chain rank length)))) all_alive alive;
+    }
 
-abbrev finish-contract : FunctionContract
-finish-contract = record {
-  id = 804;
-  is_confined = true;
-  Generics = Calling × (ℕ → Type 𝓁);
-  at_generics = λ _ g. record {
-    generic_args = [];
-    constraints = [ no_lower_than g.0.floor ];
-    callable = consuming as_a_value (boxed (dyn_source no_markers g.0 [ call_once g.1 ])) g.1;
-  };
-}
-
-abbrev finish-mir : Function
-finish-mir =
-    generic_fn (over 0 [ named_term box_id [] ]) [ generic 0 ] (Ty.int u8)
-      [ Ty.non_null, Ty.non_null, Ty.int u8, Ty.unit ]
-      λ task thin table result ignored.
-        thin ≔ extract (copy task) 0 0
-        ⨟ table ≔ extract (copy task) 0 1
-        ⨟ call result (method (from_table (copy table)) fn_once_trait 0 []) [ copy thin ]
-        ⨟ call ignored (function free-contract.id []) [ copy thin, copy table ]
-        ⨟ return (copy result)
-        ⨟ skip
-
-abbrev finish-uses : List Use
-finish-uses = [ has_dyns, ownership box_id λ D. pointer_type ⦃D = D⦄ (by_box may_free),
-    calls_rows partial_only free-contract free-rows,
-    mir_type box_id (struct [ Ty.non_null, Ty.non_null ]) ]
-
-finish-proof : ⦃R : Resources⦄ ⦃S : Setting⦄ → Goal finish-uses finish-mir finish-contract none
-finish-proof =
-    only_partial finish-uses finish-mir finish-contract (λ _ _ _ _ h. h.lower)
-      λ G may callees given g uses bounds _.
-        let B = partial_budget may callees given in
-        let floor = B.witnesses in
-        implementing finish-mir [] (goal_contract finish-contract none B g)
-          (known_by G callees finish-uses uses) refl refl
-          λ a τ t lasts offers. do
-            have [ "pre" ] [ "task", "requires" ] (mono (first _) itself)
-            words ← obtain "task" (
-                open_object {kind = by_box may_free}
-                  (record { defines = (uses.1).0; laws = box_laws may_free λ _ _. itself }) _ _ _ _
-                  _)
-            hidden ← obtain₁ "task" itself
-            have [ "task" ] [ "table", "task" ] itself
-            _ ← obtain "task" itself
-            have [ "task" ] [ "place", "may_free" ] itself
-            update [ "table", "alive" ] [ "table", "alive" ] (
-                dyn_table_out uses.0 no_markers g.0 [ call_once g.1 ] hidden.0 hidden.1.tag
-                  words.table τ)
-            has ← obtain₁ "table" itself
-            let once = (has.1).0
-            let row =
-                found_row once.finds B.wanted floor bounds.0.satisfied.fact.lower
-                  λ e. absurd (cc only e)
-            let resolves =
-                ap (λ w. method_of the_declarations w fn_once_trait 0 []) once.is_part ∙ row.found
-            rewriting 0 refl (sym words.are)
-            assigning refl
-            assigning refl
-            _ ←
-                invoking_table τ t 2 refl has.0.is_table (by_witness resolves) row.declared
-                  (record a.0 {
-                    models = pair hidden.1.inner nil;
-                    values = next_value (ptr words.address) no_values;
-                  },
-                    tt)
-                  ⦃calm = offers.0⦄ [ "place", "requires" ] "post" refl lasts offers
-                  (may_call_at B [] 0 0) (mono alone itself)
-            m ← obtain "post" itself
-            have [ "post" ] [ "room", "result", "ensures" ] (assoc _ _ _)
-            let sized : SizedTable (concrete_of hidden.0) words.table = record {
-              witness = has.0.witness;
-              is_table = has.0.is_table;
-              has_type = once.is_sized;
-            }
-            let frees =
-                row_declared G free-contract free-rows partial_only tt B.wanted floor floor
-                  ((uses.1).1).0 (refl, same_floor floor) tt tt (row_for_index hidden.0)
-            _ ←
-                small.invoking τ t frees (words.address, words.table, sized) ⦃calm = offers.0⦄
-                  [ "room", "may_free" ] "_" refl ⊑_static offers (may_call_at B [] 0 0) itself
-            returning refl
-            leaving [ "result", "ensures" ] refl (choosing _ m itself)
+-- Code that calls a value with some promise, such as one from a cell, can't keep that promise itself.
+no_knot : (T : Name) (promise : Model)
+    → ((state : Model) → IsPromised promise state)
+    → ¬ (
+        KeepsPromise promise
+          (dropping T (λ this _. EndsBelow promise nil this) λ _. Unit {0})
+          (any_drop T)
+          λ g. g)
+no_knot _ promise is_promised keeps =
+    let this : ThisCall = record {
+      ends = λ _. nil;
+      lock_limit = suc (terms_of promise).level;
+      alive = everything;
+      depth = depth_of promise;
+    } in
+    let follows = keeps (λ _. [], tt) this unbounded as_deep nil tt in
+    elim (follows.is_total (record {
+      lower = record {
+        is_promised = is_promised _;
+        depth = tt;
+        locks = omega;
+        alive = at_most_unbounded (stages_of promise);
+      };
+    })).lower.depth [ inl less ↦ omega only less | inr (_, fewer) ↦ omega only fewer ]

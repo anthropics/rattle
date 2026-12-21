@@ -1,720 +1,722 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The members of a type, of a definition or of a module, behind a dot.
+//! Named blocks, `mod X Γ where`: sections whose `pub` names are a table, and whose name is a row of the scope around.
+
+mod words;
 
 use super::*;
-use antt_text::names::bare;
+use crate::matter::scope::{Finding, MadeARow, WantedFor};
+use layers::{Below, Module, Takes};
 
-/// The derived definition that `word` names behind any data type's name.
-pub(super) fn derived_for_all(word: &str) -> Option<crate::ast::Derived> {
-    match word {
-        "NoConfusion" => Some(crate::ast::Derived::NoConfusion),
-        "no_confusion" => Some(crate::ast::Derived::NoConfusionFn),
-        "diag" => Some(crate::ast::Derived::Diag),
-        "Below" => Some(crate::ast::Derived::BelowTy),
-        "below" => Some(crate::ast::Derived::Below),
-        "rec_below" => Some(crate::ast::Derived::RecBelow),
-        "set_by_fields" => Some(crate::ast::Derived::IsSet),
-        "discrete_by_fields" => Some(crate::ast::Derived::Discrete),
-        _ => None,
-    }
+mod parts;
+
+/// The blocks around a declaration, outermost first, each with how many levels and terms it binds.
+type Chain = Arc<[(ModuleId, u32, u32)]>;
+
+#[derive(Default)]
+struct Block<'a, 't> {
+    module: String,
+    public: bool,
+    /// each opening: its name, its declaration and its body
+    parts: Vec<(TokIx, &'a cst::Decl, &'a [DeclId])>,
+    /// how many of them have begun
+    begun: usize,
+    /// its first line was refused, or that of a block around
+    refused: bool,
+    /// the `module _` block in which it stands
+    within: Option<DeclId>,
+    /// what all its openings declare and bring
+    names: Below<'a>,
+    blocks: TextMap<&'a str, usize>,
+    /// something in it is marked `pub`
+    shows: bool,
+    /// the type that is declared beside it under its name
+    beside: Option<DeclId>,
+    /// the place of its frame, while it is open
+    open: Option<usize>,
+    /// its frame, while it is not
+    shut: Frame<'a>,
+    header: Option<parts::Header<'t>>,
+    chain: Chain,
+    /// its row [`PARAMETERS`]
+    parameters: Option<GlobalId>,
+    /// its `pub` rows at its last end, as a place of this file sees them, which shares parameters with it in silence
+    here: Option<Arc<ModuleExports>>,
+    /// a `pub` line stands in it, or in a block to which it leads
+    passes_on: bool,
 }
 
-/// Of `ap_c` and `tail_c_d`: `c`, which may itself hold a `_`, and `d`, in canonical decimal only (`+0` and `00` are not spellings of it).
-pub(super) fn derived_for_one(word: &str) -> Option<(&str, Option<u32>)> {
-    let tail = || {
-        let (c, d) = word.strip_prefix("tail_")?.rsplit_once('_')?;
-        Some((
-            c,
-            Some(d.parse::<u32>().ok().filter(|n| n.to_string() == d)?),
-        ))
-    };
-    (word.strip_prefix("ap_").map(|c| (c, None))).or_else(tail)
+#[derive(Default)]
+pub(super) struct Blocks<'a, 't> {
+    /// each after the one around it; the first stands for the file
+    all: Vec<Block<'a, 't>>,
+    open: Vec<usize>,
+    by_module: TextMap<String, usize>,
+    /// by the name on an opening: the block, and which opening it is
+    parts: crate::hash::Map<TokIx, (usize, usize)>,
+    /// the last step of the last walk down a path was a row
+    pub(super) came_by_a_row: std::cell::Cell<bool>,
+    /// the last walk down a path came to a block by the whole path of the file's own module
+    pub(super) by_the_own_path: std::cell::Cell<bool>,
+}
+
+fn counts(chain: &[(ModuleId, u32, u32)]) -> (u32, u32) {
+    (chain.iter()).fold((0, 0), |sum, it| (sum.0 + it.1, sum.1 + it.2))
+}
+
+fn in_common(a: &Chain, b: &Chain) -> (u32, u32) {
+    let shared = a.iter().zip(&**b).take_while(|(a, b)| a.0 == b.0).count();
+    counts(&a[..shared])
 }
 
 impl<'a, 't> Scoper<'a, 't> {
-    /// For the words of a refusal at a place that reads no member (after `unfolding` and `unfold`, the value of an `open`). If what stands
-    /// before the last dot of `name` names a record or a data type here: what that is ([`OwnerBehind`]), and
-    /// what `name` is of it. `None` under a variable spelled like the first segment: in a term a member behind it is refused there too.
-    pub(super) fn member_behind<'n>(&self, name: Dotted<'n>) -> Option<(OwnerBehind<'n>, Behind)> {
-        use crate::matter::scope::OwnerKind;
-        let (m, f) = name.names.rsplit_once('.')?;
-        if !name.rooted && self.lookup_local(name.names.split('.').next()?).is_some() {
-            return None;
-        }
-        let head = match self.path_begins(name) {
-            Begins::Modules(exports, rest) => {
-                match self.asked.named(&exports, rest.rsplit_once('.')?.0)[..] {
-                    [row] => row.global,
-                    _ => return None,
+    pub(super) fn in_a_named_block(&self) -> bool {
+        !self.named.open.is_empty()
+    }
+
+    pub(super) fn in_a_private_block(&self) -> bool {
+        (self.named.open.iter()).any(|k| !self.named.all[*k].public)
+    }
+
+    fn innermost_block(&self) -> Option<&Block<'a, 't>> {
+        Some(&self.named.all[*self.named.open.last()?])
+    }
+
+    /// `X.Y.`
+    pub(super) fn path_of_the_block(&self) -> String {
+        let path = |it: &Block<'_, '_>| format!("{}.", &it.module[self.home().len() + 1..]);
+        self.innermost_block().map_or(String::new(), path)
+    }
+
+    fn home(&self) -> &str {
+        self.module_name.as_deref().unwrap_or("_")
+    }
+
+    /// Finds what the file, whose declarations are `decls`, and each of its named blocks take. The file's frame is the innermost.
+    pub(super) fn scan(&mut self, decls: &'a [DeclId]) {
+        let mut all = vec![Block::default()];
+        let mut types = TextMap::default();
+        let mut todo = Vec::from_iter(decls.iter().rev().map(|d| (*d, 0, None)));
+        while let Some((d, of, within)) = todo.pop() {
+            let (marks, it) = self.marks(d);
+            let (it, public) = (self.whole.decl(it), marks.public.is_some());
+            all[of].shows |= public;
+            let mut below = |body: &[DeclId], of, within| {
+                todo.extend(body.iter().rev().map(|d| (*d, of, within)));
+            };
+            match it {
+                cst::Decl::Module {
+                    name: Some(name),
+                    again,
+                    body,
+                    ..
+                } => {
+                    let (new, text) = (all.len(), self.text(*name));
+                    let k = match all[of].blocks.get(text) {
+                        None if again.is_empty() => new,
+                        Some(k) if all[*k].within == within => *k,
+                        _ => continue,
+                    };
+                    if k == new {
+                        let module = format!("{}.{}", self.home(), self.toks_view().text(*name));
+                        self.named.by_module.insert(module.clone(), k);
+                        all[of].blocks.insert(text, k);
+                        all.push(Block {
+                            module,
+                            public,
+                            within,
+                            ..Block::default()
+                        });
+                    }
+                    (self.named.parts).insert(*name, (k, all[k].parts.len()));
+                    all[k].parts.push((*name, it, &body.items));
+                    below(&body.items, k, None);
+                }
+                cst::Decl::Module { body, .. } => below(&body.items, of, Some(d)),
+                cst::Decl::Mutual(body) => below(&body.items, of, within),
+                _ => {
+                    let lines = self.opened_by(&[d]).into_sorted();
+                    let lines = lines.filter(|_| within.is_none() && of > 0);
+                    lines.for_each(|it| all[of].names.entry(it.0).or_default().extend(it.1));
+                    for (tok, kind, _) in self.group_names(d).into_iter().flatten() {
+                        let takes = match kind {
+                            GlobalKind::Con { .. } => Takes::Constructor,
+                            _ => Takes::Declaration,
+                        };
+                        if matches!(kind, GlobalKind::Sort | GlobalKind::Record) {
+                            types.entry((of, self.text(tok))).or_insert(d);
+                        }
+                        let name = all[of].names.entry(self.text(tok));
+                        name.or_default().push((tok, takes));
+                    }
                 }
             }
-            // (behind the whole path of the file's own module)
-            Begins::Own(rest) => match self.frames.of_the_module(rest.rsplit_once('.')?.0)? {
-                (_, Visible::Global(g)) => *g,
-                _ => return None,
-            },
-            _ if name.rooted => return None,
-            _ => match self.lookup_frames(m) {
-                Some(Visible::Global(g)) => g,
-                _ => return None,
-            },
-        };
-        let looks = self.globals.looks();
-        let generated = |found: bool| {
-            if found {
-                Behind::Generated
-            } else {
-                Behind::Nothing
+        }
+        for ((of, name), d) in types.into_sorted() {
+            if let Some(k) = all[of].blocks.get(name).copied() {
+                all[k].beside = Some(d);
             }
+        }
+        self.frames.cover(FILE, std::mem::take(&mut all[0].names));
+        self.frames
+            .name_the_blocks(std::mem::take(&mut all[0].blocks));
+        self.named.all = all;
+    }
+
+    /// Refuses the name of a block. Then its body is not read.
+    pub(super) fn check_the_name_of_a_block(&self, tok: TokIx) -> SResult<()> {
+        let (name, at) = (self.text(tok), self.span(tok));
+        if self.is_a_plugins() {
+            return self.finds(at, Finding::NamedBlockInAPluginsLibrary);
+        }
+        if let Err(why) = crate::project::check_module_segment(Unmarked::of(name).characters()) {
+            return self.err(at, why);
+        }
+        let hidden = (self.frames.means_past(name, true)).filter(|it| {
+            let asked = self.header().imports.is_asked_for(name, it.at > HEADER);
+            asked && self.may_head_a_pattern(&it.it)
+        });
+        let hidden =
+            hidden.filter(|it| matches!(*it.it, Visible::Cons(_)) || it.at < self.frames.scope());
+        if !self.named.parts.contains_key(&tok)
+            && self.frames[self.frames.scope()].blocks.contains_key(name)
+        {
+            return self.err(
+                at,
+                "a block is opened again only where it was first opened, inside the same `mod _` or outside both: move this opening there",
+            );
+        }
+        if !self.named.parts.contains_key(&tok)
+            || (self.frames.joining(name)).any(|it| !matches!(it, Visible::Global(_)))
+            || (hidden.as_ref()).is_some_and(|it| it.own || !self.is_of_the_table(it.at))
+        {
+            let name = self.named_at(tok);
+            return self.finds(at, Finding::DeclaredAlreadyInThisBlock { name });
+        }
+        if self.lookup_local(name).is_some() {
+            let name = self.named_at(tok);
+            return self.finds(at, Finding::RedeclaresAParameterOfTheModule { name });
+        }
+        if name == crate::session::PRIM_MODULE_NAME {
+            return self.err(
+                at,
+                "`Prim` is the built-in module: give this block another name",
+            );
+        }
+        let row = self.row_spelled_for(RowFor::ModuleBrought(&Unmarked::of(name)), None);
+        if let Some(made_by) = row.or(hidden.map(|_| MadeARow::AUseLineBringsIt)) {
+            let name = Self::name_spelling(name);
+            let wanted_for = WantedFor::ANamedBlock;
+            let finding = Finding::AlreadyANameOfThisModule {
+                name,
+                made_by,
+                wanted_for,
+            };
+            return self.finds(at, finding);
+        }
+        self.covers_no_library_of_a_line(tok)?;
+        self.is_no_member_beside(name, at, &[])
+    }
+
+    /// Whether the lines of the block `at` make rows of the table in hand.
+    pub(super) fn is_of_the_table(&self, at: usize) -> bool {
+        at == self.frames.scope() || at == HEADER && self.frames.join_the_file()
+    }
+
+    /// Refuses a name of a block that is spelled like a member of the type which is declared beside it, and has that name in the kernel; or of a type
+    /// that a line below the header brings beside it, unless `rows`, which a line brings, are that member.
+    pub(super) fn is_no_member_beside(
+        &self,
+        name: &str,
+        at: Span,
+        rows: &[&Import],
+    ) -> SResult<()> {
+        let scope = self.frames.scope();
+        let Some(open) = (self.innermost_block()).filter(|it| it.open == Some(scope)) else {
+            return Ok(());
         };
-        let (kind, what) = match self.globals.get(head).kind {
-            GlobalKind::Record => (
-                OwnerKind::Record,
-                generated(looks.field_of(head, f).is_some()),
+        let declared = |d| {
+            let names = self.group_names(d).unwrap_or_default();
+            let word = crate::names::before_it_gave_way(name);
+            let of = members::derived_for_one(&word).map(|it| it.0);
+            (names[1..].iter().chain(&self.fields_written(d))).any(|it| self.text(it.0) == name)
+                || names[0].1 == GlobalKind::Sort
+                    && (members::derived_for_all(&word).is_some()
+                        || names[1..].iter().any(|it| Some(self.text(it.0)) == of))
+        };
+        let around = &self.frames[self.frames.scope_of(scope - 1)].lines.imports;
+        let covers =
+            |it, row: &&Import| self.covers(it, &Import::lent_as(name.into(), row.global, None));
+        match match (open.beside, around.denotes(self.text(open.parts[0].0))) {
+            (Some(d), _) => declared(d),
+            (_, Some(Visible::Global(it))) if rows.is_empty() => self.has_member(*it, name),
+            (_, Some(Visible::Global(it))) => rows.iter().any(|row| covers(*it, row)),
+            _ => false,
+        } {
+            true => self.finds_cold(at, |s| Finding::NameInABlockIsAMembers {
+                name: Self::name_spelling(name),
+                of: Box::new(s.named_at(open.parts[0].0)),
+            }),
+            false => Ok(()),
+        }
+    }
+
+    /// The frame in which the block, or its part, that is named at `name` binds its names.
+    pub(super) fn frame_of_a_named_block(&mut self, name: TokIx) -> Frame<'a> {
+        let k = self.named.parts[&name].0;
+        Frame {
+            block: Some(k),
+            locals_base: self.locals.len(),
+            ..std::mem::take(&mut self.named.all[k].shut)
+        }
+    }
+
+    /// The innermost frame is the body of a named block, which begins.
+    pub(super) fn named_block_begins(&mut self) {
+        self.a_block_or_a_line_is_read();
+        let (at, chain) = (self.frames.top(), self.chain_now());
+        let k = self.frames[at].block.expect("a named block's");
+        let it = &mut self.named.all[k];
+        (it.open, it.begun) = (Some(at), it.begun + 1);
+        self.named.open.push(k);
+        if it.begun == 1 {
+            it.chain = chain;
+            self.frames.cover(at, it.names.clone());
+            self.frames.name_the_blocks(it.blocks.clone());
+        } else {
+            self.frames.share_again(&mut self.ops);
+        }
+    }
+
+    /// The definition [`PARAMETERS`] of the block that has just begun, if it binds more than the scope around. It is a row if something of the block is seen outside.
+    pub(super) fn parameters_of_the_block(
+        &mut self,
+        body: &[DeclId],
+        admit: &mut dyn Admit,
+    ) -> SResult<Option<Scoped>> {
+        let (k, outer) = self.named.open.split_last().expect("begun");
+        let (k, it) = (*k, &self.named.all[*k]);
+        let line = |it: &&(ModuleId, u32, u32)| it.0 == ModuleId::OF_THE_LINE;
+        let (around, theirs) = match outer.last().map(|k| &self.named.all[*k]) {
+            Some(it) => (counts(&it.chain), it.parameters),
+            None => (
+                (it.chain.first().filter(line)).map_or((0, 0), |it| (it.1, it.2)),
+                (self.made_rows.iter().find(|it| it.spelling == PARAMETERS)).map(|it| it.global),
             ),
-            GlobalKind::Sort if self.derived_named(head, f).is_some() => {
-                (OwnerKind::DataType, Behind::DerivedName)
+        };
+        let (own, name) = (counts(&it.chain), it.parts[0].0);
+        let (mut back, mut made) = (None, theirs);
+        if own != around && own.1 > 0 {
+            let (path, seen) = (self.path_of_the_block(), it.shows);
+            // (it also checks the parameters that no declaration takes)
+            if seen || !body.iter().any(|d| self.takes_the_parameters(*d)) {
+                let hint = format!("{path}module");
+                let at = self.span(name);
+                let (group, row) = self.make_the_parameters(admit, (&hint, seen), at)?;
+                (back, made) = (group, seen.then_some(row.global));
             }
-            GlobalKind::Sort if looks.con_of(head, f).is_some() => {
-                (OwnerKind::DataType, Behind::Constructor)
+        }
+        self.named.all[k].parameters = made;
+        Ok(back)
+    }
+
+    /// The table of the open block `it`, with all that it has so far. If it has the name `next`, the other rows are left out.
+    #[expect(clippy::disallowed_fields, reason = "the table is the text's own")]
+    fn so_far(&self, it: &Block<'_, '_>, next: Option<&str>, taken_at: Passes) -> ModuleExports {
+        let at = it.open.expect("an open block");
+        let (names, lines) = (&self.frames[at].names, &self.frames[at].lines);
+        let next = next.filter(|it| names.contains_key(*it) || lines.bring(it));
+        let asked = |spelling: &str| next.is_none_or(|it| it == spelling);
+        let mut rows = self.rows_declared_in(at, next);
+        let brought = (lines.used.iter()).filter(|it| it.public && asked(&it.spelling));
+        rows.extend(brought.cloned());
+        rows.extend((it.parameters).map(|it| Import::lent_as(PARAMETERS.to_string(), it, None)));
+        let modules = (lines.used_modules.iter()).filter(|it| asked(it.spelling.characters()));
+        let mut table = self.table_of(it.module.clone(), rows, modules.cloned().collect());
+        (table.takes, table.block_in) = (counts(&it.chain).0, self.home().len());
+        table.taken_at = taken_at;
+        table
+    }
+
+    /// `rows`, for a table: those for blocks of this file hold the view from outside.
+    fn rows_for_modules<'r>(&self, rows: impl Iterator<Item = &'r ModuleRow>) -> Vec<ModuleRow> {
+        let row = |row: &ModuleRow| ModuleRow {
+            table: (self.view_of_a_block(&row.table))
+                .map_or_else(|| Arc::clone(&row.table), |it| it.outside().into()),
+            ..row.clone()
+        };
+        rows.map(row).collect()
+    }
+
+    /// At the end of a scope: a `pub` definition has no private block beside it, or a path behind the name would mean its field outside.
+    pub(super) fn refuse_unlike_marks(&mut self) {
+        let at = self.frames.scope();
+        for (name, k) in self.frames[at].blocks.sorted() {
+            let own = match self.frames[at].names.get(*name) {
+                Some(Visible::Global(g)) if !self.private_globals.contains(g) => Some(*g),
+                _ => (self.rows().find(|it| it.public && it.spelling == *name)).map(|it| it.global),
+            };
+            let it = &self.named.all[*k];
+            if !it.public
+                && it.here.is_some()
+                && own.is_some_and(|g| self.globals.get(g).kind == GlobalKind::Def)
+            {
+                let why = "a `pub` definition has this block's name, so the block is `pub` too: mark it so, or rename one of the two";
+                (self.errors).extend(self.err::<()>(self.span(it.parts[0].0), why).err());
             }
-            GlobalKind::Sort => (OwnerKind::DataType, Behind::Nothing),
-            _ => return None,
-        };
-        let written = Dotted { names: m, ..name };
-        let owner = OwnerBehind {
-            kind,
-            item: head,
-            written,
-        };
-        Some((owner, what))
+        }
     }
 
-    /// What the dotted `name` is told after `unfolding` or `unfold` (`after`) if it is written like a member ([`Self::member_behind`]).
-    #[cold]
-    #[inline(never)]
-    pub(super) fn member_is_not_unfolded(
+    /// Whether `name` is a block's in the block of `table`, or in the file.
+    pub(super) fn has_a_block(&self, table: Option<&ModuleExports>, name: &str) -> bool {
+        match table {
+            Some(table) => (self.block_of(table)).is_some_and(|it| it.blocks.contains_key(name)),
+            None => self.frames[FILE].blocks.contains_key(name),
+        }
+    }
+
+    /// The file's own table, with the tables of its blocks.
+    #[expect(clippy::disallowed_fields, reason = "the table is the text's own")]
+    pub(super) fn with_the_blocks(&self, module: String) -> ModuleExports {
+        let modules = [HEADER, FILE].map(|at| &self.frames[at].lines.used_modules);
+        let modules = self.rows_for_modules(modules.into_iter().flatten());
+        let mut table = self.table_of(module, self.exports(), modules);
+        let children: Set<Unmarked<'_>> = self.declared_children().collect();
+        table.beside_a_child = (table.names.iter().map(|i| &i.spelling))
+            .filter(|it| children.contains(&Unmarked::of(it)))
+            .cloned()
+            .collect();
+        let both = |it: &Block<'_, '_>| {
+            let whole = it.here.as_ref()?.at(Passes::default(), &|_| false);
+            Some([whole.outside().into(), whole.into()])
+        };
+        table.with_blocks(self.named.all.iter().rev().filter_map(both).collect())
+    }
+
+    /// The body of the innermost block has been `read`, or given up. Its frame closes, and from now on its name is a row of the scope around.
+    #[expect(clippy::disallowed_fields, reason = "the table is the text's own")]
+    pub(super) fn named_block_ends(&mut self, read: bool) {
+        let it = self.innermost_block().expect("begun");
+        if it.begun == it.parts.len() {
+            (self.errors).extend(self.check_fixities_bound().err().filter(|_| read));
+            self.refuse_unlike_marks();
+        }
+        let k = self.named.open.pop().expect("begun");
+        let it = &self.named.all[k];
+        let all = self.so_far(it, None, Passes::same());
+        let names = Vec::from_iter(all.names.iter().filter(|it| it.public).cloned());
+        let modules = self.rows_for_modules(all.modules.iter().filter(|it| it.public));
+        let mut here = self.table_of(it.module.clone(), names, modules);
+        let lines = &self.frames[self.frames.top()].lines;
+        let left = (all.names.iter().filter(|it| !it.public)).map(|it| &*it.spelling);
+        let brought = (lines.imports.spellings()).chain(lines.qualifiers.in_words().map(|it| it.0));
+        let no_row =
+            |it: &&str| here.names.named(it).is_empty() && here.modules.spelled(it).is_none();
+        let shut = (all.modules.iter().filter(|it| !it.public)).map(|it| it.spelling.characters());
+        let left = left.chain(shut).chain(brought.filter(no_row));
+        here.hidden = LeftOut::new(left.map(String::from).collect());
+        (here.takes, here.block_in, here.taken_at) = (all.takes, all.block_in, all.taken_at);
+        let below = |it: &ModuleRow| self.block_of(&it.table).is_some_and(|it| it.passes_on);
+        let passes_on = lines.used.iter().any(|it| it.public) || here.modules.iter().any(below);
+        let (tok, public, table) = (it.parts[it.begun - 1].0, it.public, Arc::new(here));
+        let frame = self.frames.pop(&mut self.ops).expect("pushed");
+        let it = &mut self.named.all[k];
+        (it.open, it.shut, it.passes_on) = (None, frame, passes_on);
+        let again = it.here.replace(Arc::clone(&table)).is_some();
+        let (name, scope) = (self.text(tok), self.frames.scope());
+        let (spelling, lines) = (Unmarked::of(name).kept(), self.frames.lines_mut(scope));
+        lines.qualifiers.enter(&spelling, Arc::clone(&table));
+        if again {
+            lines.used_modules.retain(|it| it.spelling != spelling);
+        }
+        lines.used_modules.push(ModuleRow {
+            spelling,
+            table,
+            public,
+        });
+        self.settle_what_is_shared(name, self.span(tok), scope);
+        if passes_on {
+            self.tell_of_the_block(name, scope);
+        }
+        self.record_binding(tok, ResKind::Module);
+        self.a_block_or_a_line_is_read();
+    }
+
+    /// The block of this text whose table is `table`.
+    fn block_of(&self, table: &ModuleExports) -> Option<&Block<'a, 't>> {
+        let k =
+            (self.holds_the_block(table)).then(|| self.named.by_module.get(&table.module))??;
+        Some(&self.named.all[*k])
+    }
+
+    pub(super) fn is_open(&self, table: &ModuleExports) -> bool {
+        self.block_of(table).is_some_and(|it| it.open.is_some())
+    }
+
+    /// Whether what is declared here is declared in the block of `table`.
+    pub(super) fn declares_in(&self, table: &ModuleExports) -> bool {
+        (self.block_of(table)).is_some_and(|it| it.open == Some(self.frames.scope()))
+    }
+
+    /// Of a view of the table of a block of this text that is not open, [`Block::here`].
+    pub(super) fn view_of_a_block(&self, table: &ModuleExports) -> Option<Arc<ModuleExports>> {
+        (self.block_of(table).filter(|it| it.open.is_none())?.here).clone()
+    }
+
+    /// Whether `name` is a field that the `*` of an `open` line brings.
+    pub(super) fn came_by_a_star(&self, name: &str) -> bool {
+        matches!(self.lookup_blocks(name),
+            Some(Visible::Opened(k)) if self.opened[k as usize].came_by_a_star(self.toks))
+    }
+
+    /// The named block that `name` means before a dot; and the type that it means too, whose members come first.
+    pub(super) fn block_named(&self, name: &str) -> Option<(usize, Option<GlobalId>)> {
+        self.toks.in_blocks.get()?;
+        // (what a `*` brings yields to a path)
+        let by_a_star = self.came_by_a_star(name);
+        let (_, Module::Block(k)) = self.frames.module_past(name, by_a_star)? else {
+            return None;
+        };
+        Some((k, self.type_named(name)))
+    }
+
+    pub(super) fn first_line_is_refused(&mut self, name: TokIx) {
+        if let Some(&(k, 0)) = self.named.parts.get(&name) {
+            self.named.all[k].refused = true;
+        }
+    }
+
+    /// Else the refusal of what needs it, at `at`.
+    fn was_not_refused(&self, it: &Block<'_, '_>, at: Span) -> SResult<()> {
+        let name = crate::names::shown(self.text(it.parts[0].0));
+        match it.refused {
+            true => self.err(
+                at,
+                format!("the block `{name}` was refused at its first line, or with a block around it: mend that first"),
+            ),
+            false => Ok(()),
+        }
+    }
+
+    /// Where the block number `k` is named, if it has not begun.
+    pub(super) fn is_below(&self, k: usize) -> Option<TokIx> {
+        let it = &self.named.all[k];
+        (it.begun == 0).then(|| it.parts[0].0)
+    }
+
+    /// The line of that, for the refusal of a path at `at`; unless the block never begins.
+    pub(super) fn line_below(&self, k: usize, at: Span) -> SResult<u64> {
+        let it = &self.named.all[k];
+        self.was_not_refused(it, at)?;
+        let at = self.span(it.parts[0].0).start;
+        Ok(self.lines().line_col(self.src, at).0 as u64)
+    }
+
+    /// Refuses `use X.{name}`, where `X` is a block or a module, and a type too, whose member `name` is meant by `X.name` and is not what the block has.
+    pub(super) fn is_not_covered(
         &self,
-        name: Dotted<'_>,
-        after: crate::matter::scope::UnfoldWord,
-    ) -> Option<crate::message::Message> {
-        use crate::matter::scope::{Finding, WrittenLikeAMember};
-        let (of, what) = self.member_behind(name)?;
-        let finding = Finding::NamedToUnfoldIsWrittenLikeAMember {
-            name: Self::dotted_name(name),
-            after,
-            of: Box::new(self.owner(&of)),
-            it_is: match what {
-                Behind::Constructor => WrittenLikeAMember::AConstructor,
-                Behind::Generated => WrittenLikeAMember::Generated,
-                Behind::DerivedName => WrittenLikeAMember::ADerivedName,
-                Behind::Nothing => WrittenLikeAMember::NoMember,
-            },
-        };
-        Some(ScopeError::of(Span::default(), finding).message)
-    }
-
-    /// The message of the dotted `name` after `unfolding` or `unfold` (`after`), which leads into a module that has no definition under it.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn is_no_definition_of_its_module(
-        name: Dotted<'_>,
-        after: crate::matter::scope::UnfoldWord,
-    ) -> crate::message::Message {
-        let finding = crate::matter::scope::Finding::NamedToUnfoldIsNoDefinitionOfItsModule {
-            name: Self::dotted_name(name),
-            after,
-        };
-        ScopeError::of(Span::default(), finding).message
-    }
-
-    /// Refuses, at `at`, the field `field` of the record written `record` if this text cannot name it: the field is not
-    /// marked `pub`, and this module is neither the record's nor below it. (A record's module is known by what the
-    /// session says of its file, [`Self::with_homes`], or else by a line of this file that names the module. Where neither
-    /// tells, the field is refused.)
-    pub(super) fn field_refused(
-        &self,
-        field: GlobalId,
-        record: impl std::fmt::Display,
+        x: &str,
+        name: &str,
+        table: &ModuleExports,
         at: Span,
     ) -> SResult<()> {
-        let (e, file) = (self.globals.get(field), self.globals.file_of(field));
-        let GlobalKind::Field {
-            public: false,
-            record: of,
-            ..
-        } = e.kind
-        else {
-            return Ok(());
-        };
-        if file == self.file {
-            return Ok(());
-        }
-        let home = self.module_of_the_file(file);
-        let below = matches!(
-            (home, self.module_name.as_deref()),
-            (Some(home), Some(here)) if ModuleExports::seen_whole_from(home, here)
-        );
-        if below {
-            return Ok(());
-        }
-        let f = crate::names::label(e.name);
-        self.finds_cold(at, |s| crate::matter::scope::Finding::PrivateField {
-            field: s.item(field, f.to_string()),
-            record: Box::new(s.item(of, record.to_string())),
-            module: home.map(|home| Box::new(s.module_by_its_name(home))),
-        })
-    }
-
-    /// Whether `of`, another module's item, has a member `name`: a record's field, whether or not this file may name it; a data type's constructor, or a
-    /// definition that antt has derived for the type. It is asked where a module shares the item's spelling:
-    /// a member covers the module's name, and what the item does not have covers nothing.
-    pub(super) fn has_member(&self, of: GlobalId, name: &str) -> bool {
-        let looks = self.globals.looks();
-        match looks.get(of).kind {
-            GlobalKind::Record => self.fields_or_constructors(of).contains(name),
-            GlobalKind::Sort => {
-                self.fields_or_constructors(of).contains(name)
-                    || (self.derived_named(of, name)).is_some_and(|which| {
-                        looks.file_of(of) == self.file || looks.has_derived(of, which)
-                    })
-            }
-            _ => false,
+        let covers = |it| (self.asked.named(table, name).iter()).any(|row| self.covers(it, row));
+        match self.type_named(x).is_some_and(covers) {
+            true => self.finds_cold(at, |_| Finding::LeafIsAMemberBesideABlock {
+                name: Self::name_spelling(name),
+                of: Box::new(Self::name_spelling(x)),
+            }),
+            false => Ok(()),
         }
     }
 
-    /// The names of the fields of the record `of`, or of the constructors of the data type `of`. They are gathered once: to find one takes a walk of the
-    /// session's table, and `List.map` is asked for as often as it is written. Each call leaves the same marks: `of` and its members.
-    pub(super) fn fields_or_constructors(&self, of: GlobalId) -> Arc<TextSet<String>> {
-        let looks = self.globals.looks();
-        if let Some((rows, names)) = self.members_known.borrow().get(&of) {
-            looks.again(of, rows);
-            return Arc::clone(names);
-        }
-        let rows = match looks.get(of).kind {
-            GlobalKind::Record => looks.fields_of(of),
-            _ => looks.cons_of(of),
-        };
-        let names: TextSet<String> =
-            (rows.iter().map(|g| bare(looks.get(*g).name).to_string())).collect();
-        let names = Arc::new(names);
-        (self.members_known.borrow_mut()).insert(of, (rows, Arc::clone(&names)));
-        names
-    }
-
-    /// Whether `item` has a member that is spelled like `row`, a row of the table of a module that shares the item's spelling, and is another thing than what the
-    /// row denotes: then `Q.x` is the member, and the module's `x` is covered. A data type's constructor under its own name is one thing by
-    /// both roads. Under the name of another constructor of the type, `pub use c.D.{T.a as b}`, it is covered like anything else.
-    pub(super) fn covers(&self, item: GlobalId, row: &Import) -> bool {
-        let looks = self.globals.looks();
-        let name = row.spelling.as_str();
-        match looks.get(item).kind {
-            GlobalKind::Record => {
-                self.fields_or_constructors(item).contains(name)
-                    && looks.field_of(item, name) != Some(row.global)
-            }
-            GlobalKind::Sort => {
-                (self.derived_named(item, name)).is_some_and(|which| {
-                    looks.file_of(item) == self.file || looks.has_derived(item, which)
-                }) || (self.fields_or_constructors(item).contains(name)
-                    && looks.con_of(item, name) != Some(row.global))
-            }
-            _ => false,
-        }
-    }
-
-    /// The names of the module whose table is `table` that a member of `item` covers where the two share a spelling ([`Self::covers`]), sorted. Of a data type or a
-    /// record the table is asked for each member's name, and for nothing else: the type's own row says which members it has. A definition has none.
-    pub(super) fn covered_by(&self, item: GlobalId, table: &ModuleExports) -> Vec<String> {
-        let looks = self.globals.looks();
-        let mut members: Vec<String> = match looks.get(item).kind {
-            GlobalKind::Def | GlobalKind::Bundle => Vec::new(),
-            _ => (self.fields_or_constructors(item).sorted().cloned()).collect(),
-        };
-        for which in looks.all_derived(item) {
-            let constructors = self.fields_or_constructors(item);
-            let name_of = |c| bare(looks.get(c).name).to_string();
-            members.push(which.written(name_of, |name| constructors.contains(name)));
-        }
-        members.sort();
-        members.dedup();
-        members.retain(|name| {
-            (self.asked.named(table, name).iter()).any(|row| self.covers(item, row))
-        });
-        members
-    }
-
-    /// Which derived definition `f` names behind the name of the data sort `head` (§6.7), going by the name alone: whether the type has it is another
-    /// question ([`Looks::has_derived`]), which can be asked only of another module's type. None is named like a constructor of the type ([`crate::names::given_way`]).
-    pub(super) fn derived_named(
+    /// `name`, if it is being declared in the open block of `table`, which a path has reached by its name.
+    pub(super) fn being_declared_in(
         &self,
-        head: GlobalId,
-        written: &str,
-    ) -> Option<crate::ast::Derived> {
-        let con_named = |c: &str| self.globals.looks().con_of(head, c);
-        let f = &*crate::names::before_it_gave_way(written);
-        let which = derived_for_all(f).or_else(|| match derived_for_one(f)? {
-            (c, None) => con_named(c).map(crate::ast::Derived::Ap),
-            (c, Some(n)) => con_named(c).map(|g| crate::ast::Derived::Tail(g, n)),
-        });
-        which.filter(|_| crate::names::given_way(f, |c| con_named(c).is_some()) == written)
+        table: &ModuleExports,
+        name: &str,
+    ) -> Option<(TokIx, ResKind)> {
+        let (open, it) = (self.block_of(table)?.open?, self.lookup_pending(name)?);
+        (table.taken_at.is_same() && self.frames.scope_of(it.frame) == open)
+            .then_some((it.tok, it.kind))
     }
 
-    /// `R.f` for a record `R` (its projection function `f`)
-    /// or `Y.d` for a data sort `Y` (a definition derived for it, §6.7:
-    /// `Y.NoConfusion`, `Y.no_confusion`, `Y.diag`, `Y.ap_c`, `Y.tail_c_d`, `Y.Below`, `Y.below`,
-    /// `Y.rec_below`, `Y.set_by_fields`, `Y.discrete_by_fields`; or its constructor `d`) —
-    /// `head` being the record or sort, however it was reached (this file, an import, a module
-    /// path). `from_outside`: it was reached by the whole path of the file's own module, and a `module _` block that is still open declares it, so a
-    /// projection function or a derived definition is meant as other modules see it. `m` and `name` are for messages.
-    pub(super) fn dotted_member(
-        &mut self,
-        (head, from_outside, passes): (GlobalId, bool, Passes),
-        m: &str,
-        f: &str,
-        span: Span,
-        name: Dotted<'_>,
-    ) -> SResult<Node> {
-        use crate::matter::scope::OwnerOfMembers;
-        let no_such = |this: &Self, of_is| {
-            this.finds_cold(span, |s| crate::matter::scope::Finding::NoSuchMember {
-                written: Self::dotted_name(name),
-                of: Box::new(s.item(head, crate::names::shown(m).into_owned())),
-                of_is,
-                member: Box::new(Self::name_spelling(f)),
-            })
-            .map_err(|mut refusal: ScopeError| {
-                if this.is_bare_in_its_block(m, f) {
-                    let (m, f) = (crate::names::shown(m), crate::names::shown(f));
-                    (refusal.message).append(format!(
-                        " — here `{m}` is the type; for the `{f}` of the block write `{f}`"
-                    ));
+    /// Whether the line in hand may bring `g` under the name of the block number `k`: no member of `g` covers a name of the block, so no path behind the name changes its meaning.
+    /// What the block's lines are still to bring is held to `g` then, unless this line ends before.
+    pub(super) fn may_come_beside(&self, k: usize, g: GlobalId) -> bool {
+        let it = &self.named.all[k];
+        let frame = it.open.map_or(&it.shut, |at| &self.frames[at]);
+        let ends = self.frames.scope_of(self.lines_of) != self.lines_of;
+        let covered = |(name, takes): (&&str, &Vec<(_, Takes)>)| {
+            let covers =
+                |it: &GlobalId| self.covers(g, &Import::lent_as(name.to_string(), *it, None));
+            let declared = takes.iter().any(|it| it.1.declares());
+            let public =
+                |it: &(_, _)| matches!(it.1, Takes::Line(true, _) | Takes::Applied(true, _));
+            let brought = || (frame.lines.imports.denotes(name)).filter(|_| !declared);
+            (declared || takes.iter().any(public))
+                && match frame.names.get(*name).or_else(brought) {
+                    Some(Visible::Global(it)) => covers(it),
+                    Some(Visible::Cons(all)) if !all.is_empty() => all.iter().any(covers),
+                    _ => ends && self.has_member(g, name),
                 }
-                refusal
-            })
         };
-        match self.globals.get(head).kind {
-            GlobalKind::Record => match self.globals.looks().field_of(head, f) {
-                Some(g) => {
-                    self.field_refused(g, crate::names::shown(&m), span)?;
-                    let s = self.globals.for_the_editor(g);
-                    self.record(span, s, ResKind::Field);
-                    Ok(match from_outside {
-                        true => self.group_mut().global_from_outside(g, span),
-                        false => {
-                            let passes = self.all_given(passes, (name.names, span))?;
-                            self.group_mut().global_at(g, passes, span)
-                        }
-                    })
-                }
-                None => no_such(self, OwnerOfMembers::Record),
-            },
-            GlobalKind::Sort => {
-                let con = || self.globals.looks().con_of(head, f);
-                match self.derived_named(head, f).ok_or_else(con) {
-                    Ok(which) => {
-                        let s = self.globals.for_the_editor(head);
-                        self.record(span, s, ResKind::Def);
-                        let met = (from_outside, self.all_given(passes, (name.names, span))?);
-                        Ok(self.group_mut().derived_at(head, which, met, span))
-                    }
-                    Err(Some(c)) => {
-                        let s = self.globals.for_the_editor(c);
-                        self.record(span, s, ResKind::Con);
-                        Ok((self.group_mut()).constructor_written(vec![c], from_outside, span))
-                    }
-                    Err(None) => {
-                        let of_is = self.a_data_type_that_lacks(head, f);
-                        no_such(self, of_is)
-                    }
-                }
-            }
-            GlobalKind::Def => no_such(self, OwnerOfMembers::Definition),
-            _ => no_such(self, OwnerOfMembers::SomethingElse),
-        }
+        !self.is_a_constructor(g)
+            && !it.names.sorted().any(covered)
+            && !it.blocks.any(|name, _| self.has_member(g, name))
     }
 
-    /// The item that the file's own module has declared so far under `head`, the first name behind the module's whole path in `name`, whatever nearer name is
-    /// spelled like it; and whether a `module _` block that is still open declares it ([`Frames::of_the_module`]). Or why there is none.
-    pub(super) fn own_item(
-        &self,
-        head: &str,
-        span: Span,
-        name: Dotted<'_>,
-    ) -> SResult<(bool, Visible)> {
-        if let Some((in_an_open_block, found)) = self.frames.of_the_module(head) {
-            return Ok((in_an_open_block, found.clone()));
-        }
-        use crate::matter::scope::{Finding, NotDeclaredSoFar};
-        use fixity::Operators;
-        let brought = self.frames.means(head).is_some_and(|it| !it.own)
-            || matches!(self.lookup_blocks(head), Some(Visible::Opened(_)));
-        let has_the_part = |it: &&str| {
-            atoms::atoms(it).next() == Some(head) && self.frames.of_the_module(it).is_some()
+    /// [`Self::covered_below`] of the first name of `path`. A named block comes first, unless the name is taken in a nearer scope or the path ends in a member, and a child before the file's own declaration.
+    /// An item and a module that two lines bring under one name wait for the second.
+    pub(super) fn covered_before_a_dot(&self, path: &str) -> Option<(TokIx, Takes, usize)> {
+        let (name, rest) = path.split_once('.').unwrap_or((path, ""));
+        let below = self.covered_below(name);
+        let second = || {
+            let (at, f) = self.frames.outward().find(|it| it.1.lines.bring(name))?;
+            let &(tok, takes) = (f.below.get(name)?.iter()).find(|it| it.1 == Takes::Alias)?;
+            (!f.has_a_module(at, name)).then_some((tok, takes, at))
         };
-        let ops = self.ops_at(usize::MAX);
-        let operators = || ops.with_part(head).into_iter().map(|op| ops.name(op));
-        let in_the_file = |frame| self.frames.scope_of(frame) == FILE;
-        let why = match self.lookup_pending(head) {
-            Some(it) if !brought || in_the_file(it.frame) => NotDeclaredSoFar::BeingDeclared,
-            _ if brought => NotDeclaredSoFar::BroughtIn,
-            _ => match operators().find(has_the_part) {
-                Some(it) => NotDeclaredSoFar::PartOf {
-                    operator: Self::name_spelling(it).into(),
-                },
-                None => NotDeclaredSoFar::NothingAbove,
-            },
-        };
-        self.finds_cold(span, |_| Finding::OwnPathNamesNothingDeclared {
-            written: Self::dotted_name(name),
-            name: Self::name_spelling(head),
-            why,
-        })
-    }
-
-    /// The refusal of `name`, which has two names or more behind the item `g`, spelled `head`.
-    fn goes_on_behind_a_member<T>(
-        &self,
-        (g, head): (GlobalId, &str),
-        span: Span,
-        name: Dotted<'_>,
-    ) -> SResult<T> {
-        self.finds_cold(span, |s| {
-            crate::matter::scope::Finding::PathGoesOnBehindAMember {
-                written: Self::dotted_name(name),
-                item: s.item(g, crate::names::shown(head).into_owned()),
+        match self.frames.module(name) {
+            Some((at, Module::Block(_))) => {
+                let member = || (self.type_named(name)).is_some_and(|it| self.has_member(it, rest));
+                below.filter(|it| self.frames.scope_of(it.2) > at || member())
             }
-        })
-    }
-
-    /// What remains of the whole path of the file's own module after the module's names: an item `f` that the module has declared
-    /// so far, meant as other modules see it, or `R.f` for a member of such a record or data type. A private item too: the place is inside its module.
-    pub(super) fn own_member(
-        &mut self,
-        rest: &str,
-        span: Span,
-        name: Dotted<'_>,
-    ) -> SResult<Named> {
-        let (head, member) = match rest.split_once('.') {
-            Some((r, f)) => (r, Some(f)),
-            None => (rest, None),
-        };
-        let is_con =
-            |s: &Self, g: GlobalId| matches!(s.globals.get(g).kind, GlobalKind::Con { .. });
-        let (in_an_open_block, found) = self.own_item(head, span, name)?;
-        let constructors = match (found, member) {
-            (Visible::Global(g), Some(f)) if !is_con(self, g) => {
-                if f.contains('.') {
-                    return self.goes_on_behind_a_member((g, head), span, name);
-                }
-                self.names_the_item(g, span);
-                let of = (g, in_an_open_block, Passes::default());
-                let member = self.dotted_member(of, head, f, span, name);
-                return member.map(Named::Term);
-            }
-            (_, Some(_)) => {
-                return self.finds_cold(span, |_| {
-                    crate::matter::scope::Finding::ConstructorHasNoMembers {
-                        written: Self::dotted_name(name),
-                        constructor: Self::name_spelling(head),
-                        of_module: None,
-                    }
-                });
-            }
-            (Visible::Global(g), None) if !is_con(self, g) => {
-                self.names_the_item(g, span);
-                let (to, kind) = (self.globals.for_the_editor(g), self.global_res_kind(g));
-                self.record(span, to, kind);
-                if let Some(it) = self.tactic_at(g, to.site, span)? {
-                    return Ok(Named::Tactic(it));
-                }
-                // (Where no open block declares it, the place shares no block with it, and the bare name's node says the same. A `ruleset` takes nothing of
-                // its blocks.)
-                let n = match in_an_open_block && self.globals.get(g).kind != GlobalKind::Set {
-                    true => self.group_mut().global_from_outside(g, span),
-                    false => self.group_mut().global(g, span),
+            Some((at, Module::Table)) => below.filter(|it| it.2 >= at).or_else(second),
+            None => {
+                let child = |it: &(_, Takes, _)| {
+                    it.2 == FILE && it.1.declares() && self.own_child_named(name).is_some()
                 };
-                return Ok(Named::Term(n));
+                below.filter(|it| !child(it)).or_else(second)
             }
-            (Visible::Global(c), None) => vec![c],
-            (Visible::Cons(cs), None) => cs,
-            (Visible::Where(_) | Visible::Ambiguous(_) | Visible::Opened(_), None) => {
-                unreachable!("the module declares items alone")
-            }
-        };
-        for c in &constructors {
-            self.names_the_item(*c, span);
         }
-        for site in self.con_sites(&constructors) {
-            self.record(span, site, ResKind::Con);
-        }
-        let n = (self.group_mut()).constructor_written(constructors, in_an_open_block, span);
-        Ok(Named::Term(n))
     }
 
-    /// The refusal of the dotted `name` if a module below that of `exports` stands in its way: one that the loader looked for because the text holds this path, and
-    /// could not fetch, or that this file may not name. `rest`: what is left of `name` after the names that lead to `exports`.
-    fn barred_below(
+    /// Whether what is being declared here stands in the scope that has the nearest block `name`.
+    pub(super) fn is_declared_beside_its_block(&self, name: &str) -> bool {
+        let frame = self.frames.iter().rposition(|it| it.module.is_some());
+        let scope = self.frames.scope_of(frame.unwrap_or(FILE));
+        (self.frames.module(name)).is_some_and(|it| it.0 == scope) && !self.the_host_refuses(name)
+    }
+
+    /// The table of the block number `k`, for a path that goes on by `names`. `outside`: it began at the whole path of the file's own module.
+    pub(super) fn table_of_a_block(
         &self,
-        exports: &ModuleExports,
-        rest: &str,
-        name: Dotted<'_>,
-    ) -> Option<crate::message::Message> {
-        let (run, why) =
-            (rest.match_indices('.').map(|(cut, _)| &rest[..cut])).find_map(|run| {
-                let below = format!("{}.{run}", exports.module);
-                Some((run, self.held(&below)?.err()?))
-            })?;
-        let not_had = crate::message::NotHad {
-            mounts: self.mounts.clone(),
-            module: format!("{}.{run}", exports.module),
-            why: why.clone(),
-            said: crate::message::SaidOfAModule::ByItsName,
+        k: usize,
+        names: &[&str],
+        outside: bool,
+    ) -> Option<Arc<ModuleExports>> {
+        let at = match outside {
+            true => Passes::default(),
+            false => Passes::same(),
         };
-        Some(Self::barred(name, not_had))
+        let it = &self.named.all[k];
+        match it.open {
+            Some(_) => Some(self.so_far(it, names.first().copied(), at).into()),
+            None => Some(self.taken_at(it.here.clone()?, at)),
+        }
     }
 
-    /// The refusal of the dotted `name`: the module in `bars` stands in its way.
-    pub(super) fn barred(
-        name: Dotted<'_>,
-        bars: crate::message::NotHad,
-    ) -> crate::message::Message {
-        crate::message::Message::of(crate::matter::scope::Finding::ModuleBarsAPath {
-            name: Self::dotted_name(name),
-            bars: Box::new(bars),
-        })
+    /// The table of the block that `names` begin with, behind the file's own module or an open block: `module`.
+    pub(super) fn block_below(&self, module: &str, names: &[&str]) -> Option<Arc<ModuleExports>> {
+        let own = self.is_the_own_module(module);
+        let open = || self.named.all[*self.named.by_module.get(module)?].open;
+        let frame = &self.frames[if own { FILE } else { open()? }];
+        let k = *frame.blocks.get(names[0])?;
+        let header = || self.header().imports.denotes(names[0]).filter(|_| own);
+        let beside = (frame.names.get(names[0])).or(frame.lines.imports.denotes(names[0]));
+        if let (Some(Visible::Global(g)), [_, member]) = (beside.or_else(header), names)
+            && self.has_member(*g, member)
+        {
+            return None;
+        }
+        let outside = own || self.named.by_the_own_path.get();
+        let table = self.table_of_a_block(k, &names[1..], outside)?;
+        self.named.by_the_own_path.set(outside);
+        Some(table)
     }
 
-    /// `why`, the refusal of the dotted `name` on a line that wants a thing of one kind (`unfolding`, `unfold … in`, `open`, for its record and for its value) and finds none by it; or, if
-    /// `name` may be a path that a module bars, that finds no module or that is all a module's, what a term is told of such a path, in place of `why` or as advice behind it. A term that a
-    /// front end hands over gets no such advice: nothing is fetched for one.
-    pub(super) fn or_what_is_in_the_way(
+    /// `table`, for a line: behind the file's own path only a block with which the place shares nothing.
+    pub(super) fn for_a_line(&self, table: Arc<ModuleExports>) -> Option<Arc<ModuleExports>> {
+        if !self.named.by_the_own_path.get() {
+            return Some(table);
+        }
+        let shared = in_common(&self.block_of(&table)?.chain, &self.chain_now());
+        self.view_of_a_block(&table).filter(|_| shared == (0, 0))
+    }
+
+    fn chain_now(&self) -> Chain {
+        Chain::from_iter(self.modules.iter().map(|it| it.counted()))
+    }
+
+    /// Whether `g`, at the end of the last walk, is an item of this file that is meant as other modules see it.
+    pub(super) fn is_meant_from_outside(&self, g: GlobalId) -> bool {
+        self.named.by_the_own_path.get() && self.globals.file_of(g) == self.file
+    }
+
+    /// Whether `table` is that of a block of this file with which the place shares a parameter.
+    pub(super) fn shares_parameters_with(&self, table: &ModuleExports) -> bool {
+        (self.block_of(table)).is_some_and(|it| in_common(&it.chain, &self.chain_now()) != (0, 0))
+    }
+
+    /// How many levels the place shares with the block of `table`, to which the line at `at` gives levels, or `terms`. `None`: it is no block of this file under its name.
+    pub(super) fn shared_with_a_block(
         &self,
-        name: Dotted<'_>,
-        why: impl Into<crate::message::Message>,
-    ) -> crate::message::Message {
-        let why = why.into();
-        match (self.asked).for_what_only_a_refusal_tells(|| self.path_begins(name)) {
-            Begins::Modules(exports, rest) => match self.barred_below(&exports, rest, name) {
-                Some(barred) => barred,
-                // (the same words whether or not something else in the file has had that table fetched)
-                None => {
-                    let led_to = Some((&*exports.module, rest));
-                    match self.a_name_that_is_all_a_modules_path(name, led_to) {
-                        Some(a_module) => crate::message::Message::of(a_module),
-                        None => why,
-                    }
-                }
-            },
-            Begins::NotHad(module, rest) => self.not_had(&module, rest, name),
-            Begins::Nothing if name.rooted => self.no_path_behind_package(name),
-            Begins::Nothing => {
-                if let Some(a_module) = self.a_name_that_is_all_a_modules_path(name, None) {
-                    return crate::message::Message::of(a_module);
-                }
-                let mut why = why;
-                let path = (name.names.rsplit_once('.')).filter(|_| self.mentioned.is_some());
-                if let Some((m, f)) = path
-                    && let Some(path) = self.of_a_whole_path(m, f)
-                {
-                    let advice = crate::matter::Wording::said_by(&path);
-                    let path = Box::new(path);
-                    why.adding(
-                        || Some(crate::matter::Added::OfAWholePath { path }),
-                        |why| why.advise(advice),
-                    );
-                }
-                why
-            }
-            Begins::Type(..) | Begins::Own(_) => why,
+        table: &ModuleExports,
+        terms: bool,
+        at: Span,
+    ) -> SResult<Option<u32>> {
+        if table.block_in == 0 || table.taken_at.is_empty() || table.wants_its_terms() {
+            return Ok(None);
+        }
+        let module = self.module_had(table);
+        let Some(it) = self.block_of(table).filter(|_| table.taken_at.is_same()) else {
+            return self.finds(at, Finding::ModuleIsAppliedAlready { module });
+        };
+        if it.open.is_some() {
+            return self.finds(at, Finding::BlockIsAppliedInsideItself { module });
+        }
+        if let Some(name) = self.is_opened_again_around(&table.module) {
+            let line = self.lines().line_col(self.src, self.span(name).start).0;
+            let name = crate::names::shown(self.text(name));
+            let why = format!(
+                "`{name}` is opened again below, at line {line}, and is applied only after that: move that opening up, or this line down"
+            );
+            return self.err(at, why);
+        }
+        let shared = in_common(&it.chain, &self.chain_now());
+        match terms && shared.1 == counts(&it.chain).1 {
+            true => (self.was_not_refused(it, at))
+                .and_then(|()| self.finds(at, Finding::BlockTakesNoTerms { module })),
+            false => Ok(Some(shared.0)),
         }
     }
 
-    /// The refusal of the dotted `name`, whose walk stopped at the module `module` with `rest` left ([`Begins::NotHad`]). That `name` is all a module's path, if it is. Else why the file may not name
-    /// the child of the next name, by the tree. Else the loader's reason for `module`, or for a module above it, where the walk came there through a row and the file cannot write the module's
-    /// own path.
-    pub(super) fn not_had(
+    /// Refuses `row`, which a `pub` line among declarations has taken from `from`, if it passes terms or level parameters; or if its
+    /// item is this file's, and is applied or does not take all that is given to the block in which the line stands.
+    pub(super) fn may_be_passed_on(
         &self,
-        module: &str,
-        rest: &str,
-        name: Dotted<'_>,
-    ) -> crate::message::Message {
-        if let Some(a_module) = self.a_name_that_is_all_a_modules_path(name, Some((module, rest))) {
-            return crate::message::Message::of(a_module);
-        }
-        let next = Unmarked::of(rest);
-        let next = next.first();
-        let next = next.characters();
-        let barred = match self.by_the_tree(module, next, false) {
-            ByTheTree::Barred(why) => Some((format!("{module}.{next}"), why)),
-            _ => None,
-        };
-        let above = || {
-            std::iter::successors(Some(module), |at| Some(at.rsplit_once('.')?.0))
-                .find_map(|at| Some((at.to_string(), self.held(at)?.err()?.clone())))
-        };
-        match barred.or_else(above) {
-            Some((module, why)) => {
-                let not_had = crate::message::NotHad {
-                    mounts: self.mounts.clone(),
-                    module,
-                    why,
-                    said: crate::message::SaidOfAModule::ByItsName,
-                };
-                Self::barred(name, not_had)
+        row: &Import,
+        from: &ModuleExports,
+        at: Span,
+    ) -> SResult<()> {
+        let may = match (self.block_of(from), self.innermost_block()) {
+            _ if self.globals.file_of(row.global) != self.file => {
+                row.passes.rows().next().is_none() && row.passes.begins_below(0)
             }
-            None if self.module_name.as_deref() == Some(module) => format!(
-                "`{name}`: this term cannot reach its own module by a path. Bring the name in with a `use` line"
-            )
-            .into(),
-            None if self.stopped_at_one_of_two.get() => {
-                (self.one_of_two(&name.to_string(), module, next)).into()
-            }
-            None => format!(
-                "`{name}`: the module `{}` cannot be had here",
-                crate::names::written(&self.mounts.written(module))
-            )
-            .into(),
-        }
-    }
-
-    /// What remains of a module path after its qualifier, and after the names that denote modules ([`Self::module_path`]): an export
-    /// `f` (all constructors of that spelling together), or `R.f` for a member of an exported record or sort.
-    pub(super) fn module_member(
-        &mut self,
-        exports: &ModuleExports,
-        rest: &str,
-        span: Span,
-        name: Dotted<'_>,
-    ) -> SResult<Named> {
-        use crate::matter::scope::{Finding, Hint};
-        let (head, member) = match rest.split_once('.') {
-            Some((r, f)) => (r, Some(f)),
-            None => (rest, None),
-        };
-        if let (Some((tok, kind)), None) = (self.being_declared_in(exports, head), member) {
-            self.refuse_hidden(head, name.names, span)?;
-            self.record(span, self.site(self.span(tok)), kind);
-            let tok = crate::names::NameRef::of_name_tok(tok);
-            return Ok(Named::Term(self.group_mut().sibling(tok, span)));
-        }
-        let rows = self.asked.named(exports, head);
-        let hits: Vec<GlobalId> = rows.iter().map(|i| i.global).collect();
-        let passes = (rows.first()).map_or(Passes::default(), |row| exports.passes(row));
-        for g in &hits {
-            self.names_the_item(*g, span);
-        }
-        let is_con = |g: &GlobalId| matches!(self.globals.get(*g).kind, GlobalKind::Con { .. });
-        match (hits.as_slice(), member) {
-            ([], None)
-                if self
-                    .asked
-                    .all_of(exports)
-                    .syntax()
-                    .iter()
-                    .any(|s| s == head) =>
+            (Some(its), Some(here))
+                if !self.is_a_constructor(row.global)
+                    && row.passes.is_empty()
+                    && in_common(&its.chain, &here.chain) != counts(&here.chain) =>
             {
-                self.err(span, self.syntax_is_no_term(head, &exports.module))
+                let name = Self::name_spelling(&row.spelling);
+                return self.finds(at, Finding::BlockTakesMoreThanItPassesOn { name });
             }
-            ([], _) => {
-                let alias = (self.frames.qualifiers().into_iter())
-                    .find(|(_, e)| e.module == crate::session::AXIOM_MODULE_NAME)
-                    .map(|(q, _)| q);
-                let hidden = self.asked.hides(exports, head);
-                if let Some(barred) = self.barred_below(exports, rest, name) {
-                    return self.err(span, barred);
-                }
-                // (The same words whether or not something else in the file has had this table fetched. But where the table has a private item of that name, the author may have meant
-                // the item, and is told how it can be named.)
-                let led_to = Some((&*exports.module, rest));
-                if !hidden
-                    && let Some(a_module) = self.a_name_that_is_all_a_modules_path(name, led_to)
-                {
-                    return self.finds(span, a_module);
-                }
-                let row = self.asked.module_named(exports, &Unmarked::of(rest));
-                if let Some(block) = row.filter(|it| it.table.block_in > 0) {
-                    let (written, module) =
-                        (Self::dotted_name(name), self.module_had(&block.table));
-                    let module = Box::new(module);
-                    return self.finds(span, Finding::NameIsAModule { written, module });
-                }
-                let begun = &self.qualified.0[self.qualified.1..];
-                let known = match self.why_it_is_left_out(exports, head, span) {
-                    None if begun.iter().any(|it| it.has_part(head)) => Some(Hint::ALaterPart {
-                        part: Self::name_spelling(head),
-                    }),
-                    None => (self.of_prim(alias, &exports.module, head))
-                        .map(|hint| Hint::OfPrim { hint })
-                        .or_else(|| self.the_nearest_in(exports, head)),
-                    known => known,
-                };
-                self.finds(
-                    span,
-                    Finding::NoSuchNameBehindAModule {
-                        written: Self::dotted_name(name),
-                        name: self.named_by(head, &[]),
-                        stood_in: Box::new(self.module_led_to(exports, name, rest)),
-                        hint: known.map(Box::new),
-                    },
-                )
-                .map_err(|mut refusal: ScopeError| {
-                    // (in words, behind the finding)
-                    if let Some(covered) = self.of_a_covered_library(span, name.names) {
-                        refusal.message.append(covered);
-                    }
-                    refusal
-                })
-            }
-            ([g], Some(f)) if !is_con(g) => {
-                if f.contains('.') {
-                    return self.goes_on_behind_a_member((*g, head), span, name);
-                }
-                let outside = passes.is_empty() && self.is_meant_from_outside(*g);
-                let of = (*g, outside, passes);
-                self.dotted_member(of, head, f, span, name).map(Named::Term)
-            }
-            (_, Some(_)) => self.finds_cold(span, |s| Finding::ConstructorHasNoMembers {
-                written: Self::dotted_name(name),
-                constructor: Self::name_spelling(head),
-                of_module: Some(Box::new(s.module_led_to(exports, name, rest))),
-            }),
-            ([g], None) if !is_con(g) => {
-                let (to, kind) = (self.globals.for_the_editor(*g), self.global_res_kind(*g));
-                self.record(span, to, kind);
-                if let Some(it) = self.tactic_at(*g, to.site, span)? {
-                    return Ok(Named::Tactic(it));
-                }
-                if passes.is_empty() && self.is_meant_from_outside(*g) && kind != ResKind::Ruleset {
-                    return Ok(Named::Term(self.group_mut().global_from_outside(*g, span)));
-                }
-                let wanted = !(self.pattern_mode && exports.wants_its_terms());
-                let passes = if wanted { passes } else { Passes::default() };
-                let passes = self.all_given(passes, (name.names, span))?;
-                Ok(Named::Term(self.group_mut().global_at(*g, passes, span)))
-            }
-            (cs, None) if cs.iter().all(is_con) => {
-                if self.sees_one_of_two(exports, head) {
-                    return self.err(
-                        span,
-                        self.one_of_two(&name.to_string(), &exports.module, head),
-                    );
-                }
-                let cs = cs.to_vec();
-                for site in self.con_sites(&cs) {
-                    self.record(span, site, ResKind::Con);
-                }
-                let outside = cs.iter().any(|c| self.is_meant_from_outside(*c));
-                let named = self.group_mut().constructor_written(cs, outside, span);
-                Ok(Named::Term(named))
-            }
-            (cs, None) => self.finds_cold(span, |s| Finding::AmbiguousInAModule {
-                written: Self::dotted_name(name),
-                module: Box::new(s.module_had(exports)),
-                declarations: cs.len(),
-            }),
+            _ => row.passes.is_empty(),
+        };
+        match may {
+            true => Ok(()),
+            false => self.finds(at, Finding::PubLineInABlockGivesArguments),
         }
     }
 }

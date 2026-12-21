@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.borrowck.types use closures-ClosureBounds as ClosureBounds
-from std.List use List
+from Rattle.borrowck.specs.Types.ClosuresPassedPassedBounds use PassedBounds as Held0
+use Rattle.borrowck.types
 
-abbrev pub PassedBounds : Type 0
-PassedBounds = List ClosureBounds
+abbrev pub Context : Type 0
+Context = types.context-Context Held0

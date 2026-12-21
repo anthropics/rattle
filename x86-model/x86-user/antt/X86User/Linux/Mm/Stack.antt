@@ -1,195 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Changes to `MainStack`. An access below `low` grows the stack to its page, or is refused.
-use X86.Base.Bits
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+-- The first use of a page, and probes of whether it can be read.
 use X86.Base.Table
 use X86.Init.{
-  Bool, List, Nat, Option, [], addBits, addNat, eqBits, eqNat, min, none, some, subNat, !◌,
-  if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌==◌, ◌||◌, ◌∷◌,
+  Bool, Nat, [], addBits, addNat, eqNat, false, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌+◌, ◌||◌,
 }
 use X86.State.Regs.{UserRegs}
-use X86.State.Translation.{AccessKind}
+use X86.State.Translation.AccessKind.{read}
 use X86.Std.List
 use X86.Std.Option
-use X86User.Abi.Flags.{PROT_NONE}
-use X86User.Abi.Limits.{maxPages}
-use X86User.Linux.Choose.{choose}
-use X86User.Linux.Interface.{KernelChoice, interface}
+use X86User.Abi.Errno.{EFAULT}
+use X86User.Abi.Signal.{SIGKILL}
+use X86User.Linux.Interface.{ExitStatus, interface}
+use X86User.Linux.Interface.Chance.{countsAsMapped, failsLate}
+use X86User.Linux.Mm.Allocator.{Allocator, MmState-untouched, allocateAt}
+use X86User.Linux.Mm.Allocator.AllocResult.{granted, refused}
 use X86User.Linux.Mm.PageRange
 use X86User.Linux.Mm.PageRange.{pageOf}
-use X86User.Linux.Mm.Pages.{
-  MainStack-pages, MmState-clearBelowStack, MmState-frame, MmState-isStack, MmState-mayGrowTo,
-  MmState-rightsAt, MmState-stackFloor, MmState-triesToGrow, mappingOf,
-}
-use X86User.Linux.Monad.{M, demand, forM, getMm, modifyMm, when}
-use X86User.Linux.State.{
-  FrameRange, MainStack-limitPages, MainStack-whole, MmState, PageRange, PageState, State, UserPage,
-  UserPage-promised,
-}
-use X86User.Machine.AddressSpace.{AddressSpace, Buffer, Buffer-word32}
+use X86User.Linux.Mm.Pages.{MmState-mayGrowTo, MmState-mustFault, MmState-surelyFree, updateTotals}
+use X86User.Linux.Mm.Stack.{MmState-mustGrowTo, extendStack, growingStack}
+use X86User.Linux.Monad.{M, chance, demand, failIf, forM, getMm, modifyState, when}
+use X86User.Linux.State
+use X86User.Linux.State.{AllocRequest, MmState, PageMap-space, PageRange, State, onMm, setGroupExit}
+use X86User.Machine.AddressSpace.{AddressSpace, Buffer, Buffer-accessible}
 use X86User.Machine.Interface.{U64}
-use X86User.Machine.KernelOps.{request}
-use X86User.Machine.KernelProg.{KernelProg, KernelReq, KernelReq-ranges, pure, ◌>>=◌, ◌>>◌}
-use X86User.Machine.KernelProg.KernelReq.{peek, pin, pinLoose, pinRead, rmw, store, unpin}
+use X86User.Machine.KernelOps.{get, request}
+use X86User.Machine.KernelProg
+use X86User.Machine.KernelProg.{KernelReq, KernelReq-Ans, KernelReq-ranges, pure, ◌>>=◌, ◌>>◌}
 
--- The pages are in the stack, which is still one mapping and is not locked or sealed.
-unfoldable pub MmState-inWholeStack : (x : MmState) (p : PageRange) → Bool
-MmState-inWholeStack x p =
-    let last = x.stack.top - 1 in
-    MainStack-whole x.stack
-    && x.stack.low ≤ᵇ p.first
-    && PageRange.stop p ≤ᵇ x.stack.top
-    && MmState-isStack x last
-    && ! Table.get x.locked last
-    && ! Table.get x.sealed last
+unfoldable pub setTouched : (p : PageRange) (x : MmState) → MmState
+setTouched p x =
+    let frames =
+      List.filterMap (λ page. Option.map (λ m. m.frame) (Table.get x.pages page))
+        (PageRange.toList p) in
+    updateTotals p x
+      (record x { touched = List.foldl (λ t y. Table.set t y true) x.touched frames })
 
--- A change to these pages may split the stack at their edges.
-unfoldable pub splitStack : (p : PageRange) (x : MmState) → MmState
-splitStack p x = record x {
-  stack.seam =
-      List.foldl min x.stack.seam
-        (List.filter (λ y. x.stack.low <ᵇ y) [ p.first, PageRange.stop p ]);
-}
+-- False if the allocator refuses.
+unfoldable pub askToGrow : (A : Allocator) (page : Nat) → M Bool
+askToGrow A page = do
+  elim (← allocateAt A (λ x. AllocRequest.growStack (PageRange.span page x.stack.low))
+      (extendStack page)) [ granted _ _ ↦ pure true | refused _ _ ↦ pure false ]
 
--- Unused frames for the pages below the stack, one for each from zero up.
-unfoldable pub setAsideFrames : (x : MmState) → MmState
-setAsideFrames x =
-    let spare : FrameRange = record { first = x.nextFrame; count = x.stack.low } in
-    record x {
-      nextFrame = PageRange.stop spare;
-      immovable = spare ∷ x.immovable;
-      stack.frames = spare ∷ x.stack.frames;
-    }
+-- A process that is refused pages is killed, and has them while it ends.
+unfoldable pub chargePages : (A : Allocator) (p : PageRange) → M Unit
+chargePages A p = do
+  elim (← allocateAt A (λ _. AllocRequest.faultIn p) (setTouched p)) [
+    | granted _ _ ↦ pure tt
+    | refused _ _ ↦
+        modifyState λ x. setGroupExit (ExitStatus.killed SIGKILL) (onMm (setTouched p) x)
+  ]
 
--- If a call `removed` the lowest page, the stack starts at the next page that it still has, or is
--- empty. `low` stays, and growth is then in doubt, if an older hole or a page that `execve` loaded
--- or a call discarded comes first.
-unfoldable pub liftStack : (removed : Nat → Bool) (x : MmState) → MmState
-liftStack removed x =
-    if ! removed x.stack.low || MmState-isStack x x.stack.low
-    then x
-    else let left : Nat → Bool = λ page.
-      MmState-isStack x page || (Option.isNone (Table.get x.pages page) && ! removed page) in
-      let next = List.find? left (PageRange.toList (MainStack-pages x.stack)) in
-      let gained : Nat → FrameRange → Bool =
-        λ page y. page <ᵇ y.count && y.first + page == MmState-frame x page in
-      if Option.all (λ page. List.any x.stack.frames (gained page)) next
-      then setAsideFrames (record x { stack.low = Option.getD next x.stack.top })
-      else x
+unfoldable pub faultIn : (A : Allocator) (p : PageRange) → M Unit
+faultIn A p = when A.demandPaged do when (MmState-untouched (← getMm) p != 0) (chargePages A p)
 
--- ## Growing
+-- Fail with EFAULT if `A` does not let the stack grow to the page. If that is in doubt, Linux may
+-- find it mapped.
+unfoldable pub probeBelowStack : (A : Allocator) (page : Nat) → M Unit
+probeBelowStack A page = do
+  x ← getMm
+  when (MmState-mayGrowTo x page) do
+    when (MmState-surelyFree x page || ! (← chance countsAsMapped))
+        do failIf (! (← askToGrow A page)) EFAULT
 
--- An access surely grows the stack: the page is within the limit counted from the top, and the gap
--- below it is free or the mapping there has no rights. Growing locks the space, so a call that maps
--- higher pages comes wholly before or after.
-unfoldable pub MmState-mustGrowTo : (x : MmState) (page : Nat) → Bool
-MmState-mustGrowTo x page =
-    MmState-triesToGrow x page
-    && MmState-clearBelowStack x page
-    && x.boot.lowestPage ≤ᵇ page
-    && MmState-isStack x x.stack.low
-    && x.stack.top ≤ᵇ page + MainStack-limitPages x.stack
-    && let floor = MmState-stackFloor x in
-      floor + x.boot.guard ≤ᵇ page
-      || (Table.get x.rightsExact (floor - 1) && MmState-rightsAt x (floor - 1) == PROT_NONE)
+-- Probe a word, its pages in any order. If it is not promised, this may fail with EFAULT, and does
+-- if both ends are sure to fault or still free.
+unfoldable pub probeReadable : (A : Allocator) (a : U64) → M Unit
+probeReadable A a = do
+  let p = PageRange.around a 8
+  let upper : M Unit =
+      when (p.count != 1) do when (← chance failsLate) (probeBelowStack A (p.first + 1))
+  upper
+  probeBelowStack A p.first
+  upper
+  x ← getMm
+  when (! Buffer-accessible (record { start = a; size = 8; kind = read }) (PageMap-space x.pages))
+      do
+        let sure = λ (b : U64). MmState-mustFault x read b || MmState-surelyFree x (pageOf b)
+        failIf (sure a && sure (a + 7 # 64)) EFAULT
+        failIf (! (← chance countsAsMapped)) EFAULT
+  faultIn A p
 
--- What a page will be once the stack has it. That is not known if the lowest page is gone.
-unfoldable pub MmState-gainedPage : (x : MmState) (page : Nat) → Option UserPage
-MmState-gainedPage x page =
-    if MmState-isStack x x.stack.low
-    then Option.map
-        (λ spare. mappingOf (MmState-rightsAt x x.stack.low) (spare.first + page) PageState.normal)
-        (List.head? x.stack.frames)
-    else none
+unfoldable pub faultInRange : (A : Allocator) (x : Buffer) → M Unit
+faultInRange A x = when (x.size != 0) do
+  when (MmState-mustGrowTo (← getMm) (pageOf x.start)) do demand (← askToGrow A (pageOf x.start))
+  faultIn A (PageRange.around x.start x.size)
 
--- New pages get the rights, lock, seal and advice of the lowest one. Growing waits for calls that
--- are unmapping, so the free pages below the stack are in doubt no more.
-unfoldable pub extendStack : (page : Nat) (x : MmState) → MmState
-extendStack page x =
-    if ! MmState-mayGrowTo x page
-    then x
-    else let low = x.stack.low in
-      let gained = PageRange.span page low in
-      let settled : PageRange → PageRange = λ p.
-        if PageRange.stop p ≤ᵇ low
-        then PageRange.span p.first (min (PageRange.stop p) (MmState-stackFloor x))
-        else p in
-      record x {
-        pages = PageRange.cover gained (MmState-gainedPage x) x.pages;
-        rightsExact = PageRange.cover gained (λ _. Table.get x.rightsExact low) x.rightsExact;
-        forkAdvice = PageRange.cover gained (λ _. Table.get x.forkAdvice low) x.forkAdvice;
-        locked = PageRange.cover gained (λ _. Table.get x.locked low) x.locked;
-        sealed =
-            PageRange.cover gained (λ _. MmState-isStack x low && Table.get x.sealed low) x.sealed;
-        remapping = List.map (λ r. (r.0, settled r.1)) x.remapping;
-        mapped = x.mapped + gained.count;
-        stack.low = page;
-      }
+-- A look touches what is promised, but does not grow the stack.
+unfoldable pub faultInPeeked : (A : Allocator) → KernelReq interface State → M Unit
+faultInPeeked A (KernelReq.peek r) = do
+  when (Buffer-accessible r (State.space (← get))) (faultInRange A r)
+faultInPeeked A _ = pure tt
 
--- The pages to which the stack is sure to grow.
-unfoldable pub MmState-stackAhead : (x : MmState) → AddressSpace
-MmState-stackAhead x = Table.ofFn λ page.
-    if MmState-mustGrowTo x page
-    then Option.map UserPage-promised (MmState-gainedPage x page)
-    else none
+-- A call touches the whole of each buffer before it uses it.
+unfoldable pub faultingIn : (A : Allocator) (q : KernelReq interface State) → M (KernelReq-Ans q)
+faultingIn A q = do faultInPeeked A q; forM (faultInRange A) (KernelReq-ranges q); request q
 
--- ## Buffers below the stack
+-- What the buffers of a stay in the kernel do to the pages under them.
+unfoldable pub touchingBuffers : (A : Allocator) (c : M UserRegs) → M UserRegs
+touchingBuffers A c =
+    if A.demandPaged then KernelProg.interpret (faultingIn A) c else growingStack [] c
 
--- The stack grows any number of times, or never, as far as the page.
-unfoldable pub growTowards : (page : Nat) → M Unit
-growTowards page = do
-  when (page <ᵇ (← getMm).stack.low)
-      do forM (λ k. modifyMm (extendStack k)) (← choose (KernelChoice.growth page))
-
--- The buffer starts in a page that the stack may yet gain.
-unfoldable pub MmState-unreached : (x : MmState) (r : Buffer) → Bool
-MmState-unreached x r = r.size != 0 && MmState-mayGrowTo x (pageOf r.start)
-
--- The stack may grow to the lowest of these parts, given in rising order, before Linux finds that
--- the access faults.
-unfoldable pub growToRefused : (x : MmState) (parts : List Buffer) → M Unit
-growToRefused x parts =
-    forM (λ r. growTowards (pageOf r.start))
-      (List.ofOption (List.find? (MmState-unreached x) parts))
-
--- The buffers of a request to which the stack has yet to grow. An update there is undefined.
-unfoldable pub unreachedBuffers : KernelReq interface State → M (List Buffer)
-unreachedBuffers (peek r) = do pure (List.filter (MmState-unreached (← getMm)) [ r ])
-unreachedBuffers (rmw a _) = do
-  demand (! MmState-unreached (← getMm) (Buffer-word32 a AccessKind.write))
-  pure []
-unreachedBuffers q =
-    if List.isEmpty (KernelReq-ranges q)
-    then pure []
-    else do pure (List.filter (MmState-unreached (← getMm)) (KernelReq-ranges q))
-
--- The first byte that surely changes in a page of zeros.
-unfoldable pub firstChanged : KernelReq interface State → Option U64
-firstChanged (store a bytes) =
-    if List.all bytes (◌== 0 # 8)
-    then none
-    else some (a + Bits.ofNat 64 (List.length (List.takeWhile (◌== 0 # 8) bytes)))
-firstChanged _ = none
-
--- The stack has grown to the byte, if that was sure.
-unfoldable pub growTo : (a : U64) → M Unit
-growTo a = modifyMm λ x. if MmState-mustGrowTo x (pageOf a) then extendStack (pageOf a) x else x
-
-unfoldable pub stillHeld : (new held : List Buffer) → KernelReq interface State → List Buffer
-stillHeld new held (pinRead _) = new ++ held
-stillHeld new held (pin _) = new ++ held
-stillHeld new held (pinLoose _) = new ++ held
-stillHeld new held (unpin kept) = List.filter kept held
-stillHeld new held _ = held
-
--- Linux may use a buffer at any time while it is pinned, or never. It has used the bytes that it
--- changes. `held` has the pinned buffers that were `unreached`.
-unfoldable pub growingStack : (held : List Buffer) → M UserRegs → M UserRegs
-growingStack held (KernelProg.ask q k) = do
-  new ← unreachedBuffers q
-  let lowest = List.foldl min maxPages (List.map (λ r. pageOf r.start) (new ++ held))
-  when (! List.isEmpty (new ++ held)) (growTowards lowest)
-  when (! List.isEmpty new) (forM growTo (List.ofOption (firstChanged q)))
-  growingStack (stillHeld new held q) (k (← request q))
-growingStack held done = done
+-- What user code can use without a fault.
+unfoldable pub residentSpace : (A : Allocator) (x : State) → AddressSpace
+residentSpace A x =
+    if A.demandPaged
+    then Table.ofFn
+        (λ page. Option.filter (λ y. Table.get x.touched y.frame) (Table.get (State.space x) page))
+    else State.space x

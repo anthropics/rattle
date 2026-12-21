@@ -3,15 +3,8 @@
 
 //= valid
 
-trait B {}
 trait A {
     type X;
 }
-fn g<T: B>() {}
-fn h<U, T: A<X = U>>()
-where
-    T::X: B,
-{
-    g::<U>();
-}
+fn h<V: A<X = u8>, U: A<X = V::X>, T: A<X = U::X>>(x: T::X) -> u8 { x }
 fn main() -> u8 { 0 }

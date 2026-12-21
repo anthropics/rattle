@@ -1,204 +1,169 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where each local is mentioned for the last time. A smaller context is faster to check.
+//! Chooses the typing rules that prove a typed body, and names their goals.
+//!
+//! `README.md` has the design, and `logic/checker` defines the rules.
 
-ghost { from Rattle.body.specs.Ranges use HasPoint, HasVariable, variables_of };
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
+
+ghost { from Rattle.body.specs.Internal.Readers use HasNames };
+ghost { from Rattle.body.specs.Ranges use CanStart, IsInRange };
 ghost { from Rattle.body.specs.Reading use read };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.derivation.specs.Handles.Input use body_of };
+ghost { from Rattle.derivation.specs.Handles.Lookups use AreFor };
+ghost { from Rattle.derivation.specs.Handles.Sizes use IsOf };
+ghost { from Rattle.derivation.specs.Handles.Steps use IsBlamed };
+ghost { from Rattle.derivation.specs.Handles.Walk use IsAbout };
+ghost { from RattleLemmas.Results use IfErr, IfOk, OnOk };
 
-use crate::mentions::{Mention, push_mentions};
-use crate::operators::is_checked_operator;
-use crate::set::Set;
-use base::{Id, IdVec};
-use body::{Home, Note, Point, Ranged, Statement, Variable};
+mod changes;
+mod chooser;
+mod context;
+mod join;
+mod last_uses;
+mod lifetime;
+mod lookups;
+mod mentions;
+mod names;
+mod operators;
+mod path;
+mod set;
+mod source;
+mod step;
 
-#[derive(Clone, Copy)]
-struct Entry {
-    /// How many loops are around its scope.
-    loop_depth: usize,
-    dead_from: u32,
-    is_moved: bool,
-    /// No `await` from here on keeps it.
-    unsaved_from: u32,
+use base::Name;
+use body::{Point, Ranged};
+use borrowck::Solution;
+use chooser::{Input, choose};
+pub use context::State;
+pub use join::{Join, Part};
+pub use lifetime::Atoms;
+use lifetime::Lifetimes;
+use lookups::Lookups;
+pub use mentions::mentioned_at;
+pub use operators::is_checked_operator;
+use path::Paths;
+pub use path::Projection;
+pub use source::Source;
+pub use step::{Cause, Reason, Rule, Step};
+
+/// A statement that no rule allows is left to its author. So is each block or loop whose label, without
+/// its quote, is in `by_hand`. This fails if that takes in the whole function, or if the solution is for
+/// another body.
+pub fn derive_function(
+    source: Source<'_>,
+    solution: &Solution,
+    by_hand: &[Name],
+) -> Result<Derivation, Cause>
+    requires ranged { IsInRange source.function.now × CanStart source.function.now }
+    ensures steps { IfOk result (IsAbout source.function.now) }
+    ensures names { OnOk result (HasNames source.function.now) }
+    ensures cause { IfErr result λ it. IsBlamed source.function.now it.point }
+{
+    derive(source, solution, by_hand, false)
+}
+
+/// The same, for an `async` body. A linear one can't be canceled.
+pub fn derive_coroutine(
+    source: Source<'_>,
+    is_linear: bool,
+    solution: &Solution,
+    by_hand: &[Name],
+) -> Result<Derivation, Cause>
+    requires ranged { IsInRange source.function.now × CanStart source.function.now }
+    ensures steps { IfOk result (IsAbout source.function.now) }
+    ensures names { OnOk result (HasNames source.function.now) }
+    ensures cause { IfErr result λ it. IsBlamed source.function.now it.point }
+{
+    derive(source, solution, by_hand, !is_linear)
+}
+
+fn derive<'a>(
+    source: Source<'a>,
+    solution: &'a Solution,
+    by_hand: &'a [Name],
+    may_be_canceled: bool,
+) -> Result<Derivation, Cause>
+    requires ranged { IsInRange source.function.now × CanStart source.function.now }
+    ensures steps { IfOk result (IsAbout source.function.now) }
+    ensures names { OnOk result (HasNames source.function.now) }
+    ensures cause { IfErr result λ it. IsBlamed source.function.now it.point }
+{
+    let function = Ranged::proved(source.function());
+    let found: Option<Lookups<'a>> = Lookups::new(&source, function);
+    match &found {
+        Some(lookups) => derive_in(
+            source,
+            function,
+            lookups,
+            solution,
+            by_hand,
+            may_be_canceled,
+        ),
+        None => Err(ill_formed()),
+    }
+}
+
+fn derive_in<'a>(
+    source: Source<'a>,
+    function: Ranged<'a>,
+    lookups: &'a Lookups<'a>,
+    solution: &'a Solution,
+    by_hand: &'a [Name],
+    may_be_canceled: bool,
+) -> Result<Derivation, Cause>
+    requires starts { CanStart (read function) }
+    requires lookups { AreFor (read function) lookups.now }
+    ensures steps { IfOk result (IsAbout (read function)) }
+    ensures names { OnOk result (HasNames (read function)) }
+    ensures cause { IfErr result λ it. IsBlamed (read function) it.point }
+{
+    match &Input::new(
+        source,
+        function,
+        lookups,
+        solution,
+        by_hand,
+        may_be_canceled,
+    ) {
+        Some(input) => choose(input),
+        None => Err(ill_formed()),
+    }
+}
+
+fn ill_formed() -> Cause
+    ensures { result.point.field-0 ≡ 0 }
+{
+    Cause::new(Reason::IllFormed, Point::from_index(0))
 }
 
 #[derive(Drop)]
-pub(crate) struct LastUses {
-    variables: IdVec<Variable, Entry>,
-    /// A `prove!` may mention any variable.
-    after_clauses: u32,
-    deaths: Set<Point>,
-
-    // The state of the pass that finds them
-    next_point: u32,
-    operator_end: u32,
-    loop_ends: Vec<u32>,
+pub struct Derivation {
+    steps: Vec<Step>,
+    paths: Paths,
+    lifetimes: Lifetimes,
 }
 
-impl LastUses {
-    pub(crate) fn new(function: Ranged<'_>) -> Self
-        ensures { length result.variables ≡ variables_of (read function) }
+impl Derivation {
+    /// In the order that their statements are written.
+    pub fn steps(&self) -> &[Step]
+        ensures { result.now ≡ self.now.steps }
     {
-        let point_count = function.on_cancel().end().index();
-        let unused = Entry {
-            loop_depth: 0,
-            dead_from: 0,
-            is_moved: false,
-            unsaved_from: 0,
-        };
-        let mut uses = LastUses {
-            variables: IdVec::from_vec(vec![unused; function.variable_count() as usize]),
-            after_clauses: 0,
-            deaths: Set::new(),
-            next_point: 0,
-            operator_end: 0,
-            loop_ends: Vec::new(),
-        };
-
-        let mut mentions = Vec::new();
-        for index in 0..point_count {
-            uses.visit(function, Point::from_index(index), &mut mentions);
-        }
-        for entry in uses.variables.as_slice() {
-            if !entry.is_moved {
-                uses.deaths.insert(Point::from_index(entry.dead_from));
-            }
-        }
-        uses
+        self.steps.as_slice()
     }
 
-    /// Whether a variable that still has its value was last mentioned just before this point.
-    #[inline]
-    pub(crate) fn has_death(&self, point: Point) -> bool {
-        self.deaths.contains(point)
-    }
-
-    /// Whether an `await` may still read a local, to save it in the frame.
-    pub(crate) fn may_be_saved(&self, variable: Variable, point: Point) -> bool
-        requires { variable.field-0 < length self.now.variables }
+    fn empty(input: &Input<'_>) -> Self
+        ensures lifetimes { 0 < result.lifetimes }
+        ensures paths { IsOf (body_of input.now) result.paths }
+        ensures routes { result.paths.routes ≡ result.paths.places }
     {
-        point.index() < self.entry(variable).unsaved_from
-    }
-
-    pub(crate) fn is_dead(&self, variable: Variable, point: Point) -> bool
-        requires { variable.field-0 < length self.now.variables }
-    {
-        self.entry(variable).dead_from.max(self.after_clauses) <= point.index()
-    }
-
-    #[inline]
-    fn entry(&self, variable: Variable) -> Entry
-        requires { variable.field-0 < length self.now.variables }
-    {
-        *self.variables.at(Id::new(variable.index()))
-    }
-
-    #[inline]
-    fn set(&mut self, variable: Variable, entry: Entry)
-        requires { variable.field-0 < length self.old.variables }
-        ensures { length self.new.variables ≡ length self.old.variables }
-    {
-        *self.variables.at_mut(Id::new(variable.index())) = entry;
-    }
-
-    fn visit(&mut self, function: Ranged<'_>, point: Point, mentions: &mut Vec<Mention>)
-        requires count { length self.old.variables ≡ variables_of (read function) }
-        requires point { HasPoint (read function) point }
-        ensures { length self.new.variables ≡ length self.old.variables }
-    {
-        while matches!(self.loop_ends.last(), Some(end) if *end <= point.index()) {
-            self.loop_ends.pop();
-        }
-        if is_checked_operator(function, point) {
-            self.operator_end = function.end_of(point).index();
-        }
-        self.next_point = self.operator_end.max(point.index() + 1);
-
-        match *function.statement(point) {
-            Statement::Scope(variables, _) => {
-                self.declare(function.variables(variables));
-            }
-            Statement::Loop(body) => self.loop_ends.push(body.end().index()),
-            Statement::Note(Note::Prove(_)) => self.after_clauses = self.past_loops(0),
-            Statement::Await(it, on_cancel) => {
-                self.save(function, function.variables(it.kept));
-                self.next_point = on_cancel.end().index();
-            }
-            _ => {}
-        }
-
-        mentions.clear();
-        push_mentions(function, point, mentions);
-        self.mention_all(mentions.as_slice());
-    }
-
-    fn declare(&mut self, variables: &[Variable])
-        requires { All (λ it. it.field-0 < length self.old.variables) variables.now }
-        ensures { length self.new.variables ≡ length self.old.variables }
-    {
-        for variable in variables {
-            let entry = Entry {
-                loop_depth: self.loop_ends.len(),
-                ..self.entry(*variable)
-            };
-            self.set(*variable, entry);
-        }
-    }
-
-    fn mention_all(&mut self, mentions: &[Mention])
-        requires { All (λ it. it.variable.field-0 < length self.old.variables) mentions.now }
-        ensures { length self.new.variables ≡ length self.old.variables }
-    {
-        for mention in mentions {
-            self.mention(mention.variable, mention.is_moved);
-        }
-    }
-
-    fn save(&mut self, function: Ranged<'_>, kept: &[Variable])
-        requires count { length self.old.variables ≡ variables_of (read function) }
-        requires kept { All (HasVariable (read function)) kept.now }
-        ensures { length self.new.variables ≡ length self.old.variables }
-    {
-        for variable in kept {
-            if function.declaration(*variable).home == Home::InLocal {
-                let entry = self.entry(*variable);
-                let unsaved_from = self.past_loops(entry.loop_depth);
-                self.set(
-                    *variable,
-                    Entry {
-                        unsaved_from,
-                        ..entry
-                    },
-                );
-            }
-        }
-    }
-
-    #[inline]
-    fn mention(&mut self, variable: Variable, is_moved: bool)
-        requires { variable.field-0 < length self.old.variables }
-        ensures { length self.new.variables ≡ length self.old.variables }
-    {
-        let entry = self.entry(variable);
-        let dead_from = entry.dead_from.max(self.past_loops(entry.loop_depth));
-        self.set(
-            variable,
-            Entry {
-                dead_from,
-                is_moved,
-                ..entry
-            },
-        );
-    }
-
-    /// The first point that can't come back here, except by one of the outermost `depth` loops.
-    #[inline]
-    fn past_loops(&self, depth: usize) -> u32 {
-        if depth < self.loop_ends.len() {
-            self.loop_ends[depth]
-        } else {
-            self.next_point
+        Derivation {
+            steps: Vec::new(),
+            paths: Paths::new(&input.source()),
+            lifetimes: Lifetimes::new(),
         }
     }
 }

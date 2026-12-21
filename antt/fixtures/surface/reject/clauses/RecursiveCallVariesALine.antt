@@ -1,14 +1,23 @@
--- expect: reject [NotStructural] g
+-- expect: reject [BoundaryMismatch] forth
+-- message: on the face `i = 1` the case `forth (turn i)` gives `0`, where `1` is wanted
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An argument whose TYPE is a function from `𝕀` cannot be bound in an eliminator's motive either: a function
--- from a pretype is a pretype (docs/kernel/cubical.md, "The judgmental layer"). The clause compiler keeps it
--- outside the motive, like a cofibration (matches §5.1), so a recursive call repeats it.
--- Accepted with the type of lines, `(i : 𝕀) → ℕ [ ]`: accept/clauses/RecursiveCallVariesALineTwin.antt.
+-- At `next here` the function `forth` is `back here`, and its clause for `turn` says otherwise (matches §11.9.6).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
+  suc  : ℕ → ℕ
 
-abbrev g : ((i : 𝕀) → ℕ) → ℕ → ℕ
-g l zero = l 0
-g l (suc n) = g (λ i. n) n
+data Ring : Type 0 where
+  here : Ring
+  next : Ring → Ring
+  turn : (i : 𝕀) → Ring [ i = 0 ↦ here | i = 1 ↦ next here ]
+
+mutual
+  forth : Ring → ℕ
+  forth here     = zero
+  forth (next r) = back r
+  forth (turn i) = zero
+  back : Ring → ℕ
+  back here     = suc zero
+  back (next r) = forth r
+  back (turn i) = suc zero

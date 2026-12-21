@@ -1,80 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A contract sees a heap as its array of elements.
-from Prim.Native.Nat use ℕ, ◌-◌, ◌/◌, ◌<◌
-from Rattle.core.specs.Traits.Cmp use IsAtMost, IsTotalOrder, Ordering, Perm
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Sequences.Sorting use IsHeapFrom
-from RattleOwnership.References use MutValue
-from native.List use length, set
-from std.Bool use Bool, false
-from std.List use List, Mem, [], ◌∷◌
-from std.Logic use ◌≢◌
+-- What a `BTreeMap` holds when it is made from a list, or is extended.
+from Rattle.core.specs.Traits.Cmp use Ordering, is_eq
+from Rattle.core.specs.Traits.Iterator.Drained use kept
+from Rattle.std.specs.Collections.BTree use lookup, lookup_key
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub parent : ℕ → ℕ
-parent place = (place - 1) / 2
+abbrev pub last_of : {A : Type 0} → List A → Option A
+last_of [] = none
+last_of (first ∷ rest) = elim (last_of rest) [ some it ↦ some it | none ↦ some first ]
 
--- The heap is empty meanwhile, and gets its elements back at the end.
-pub record Peeking (A : Type 0) : Type 0 where
-  pub elements : List A
-  pub heap : MutValue (List A)
+mod _ {K V : Type 0} (cmp : K → K → Ordering) where
+  abbrev pub last_with : K → List (K × V) → Option (K × V)
+  last_with key items = last_of (kept (λ (it : K × V). is_eq (cmp key it.0)) items)
 
-abbrev pub Takes : {A : Type 0} (old : List A) → Option A → (new : List A) → Type 0
-Takes old none new = (old ≡ []) × (new ≡ [])
-Takes old (some x) new = Perm (x ∷ new) old
+  -- Of the items with equal keys, the last is there, with its own key.
+  abbrev pub HoldsLasts : (items list : List (K × V)) → Type 0
+  HoldsLasts items list =
+      (key : K)
+      → (lookup_key (cmp key) list ≡ elim (last_with key items) [ some it ↦ some it.0 | none ↦ none ])
+        × (lookup (cmp key) list ≡ elim (last_with key items) [ some it ↦ some it.1 | none ↦ none ])
 
-mod _ {A : Type 0} where
-  abbrev pub ChildrenAreAtMost : (cmp : A → A → Ordering) → List A → (place : ℕ) → A → Type 0
-  ChildrenAreAtMost cmp list place bound =
-      (child : ℕ) (x : A)
-      → 0 < child
-      → parent child ≡ place
-      → HasAt list child x
-      → IsAtMost cmp x bound
+  -- Each key that was stored still is.
+  abbrev pub KeepsStored : (old new : List (K × V)) → Type 0
+  KeepsStored old new = (key stored : K) → lookup_key (cmp key) old ≡ some stored → lookup_key (cmp key) new ≡ some stored
 
-  abbrev pub IsHeap : (cmp : A → A → Ordering) → List A → Type 0
-  IsHeap cmp list = (place : ℕ) (y : A) → HasAt list place y → ChildrenAreAtMost cmp list place y
-
-  abbrev pub IsGreatest : (cmp : A → A → Ordering) → List A → Option A → Type 0
-  IsGreatest cmp list result = (top x : A) → result ≡ some top → Mem x list → IsAtMost cmp x top
-
-  abbrev pub IsFirst : List A → A → Type 0
-  IsFirst list x = HasAt list 0 x
-
-  abbrev pub with_first : List A → A → List A
-  with_first list x = set list 0 x
-
-  -- ---- Only private functions name these
-
-  -- Its first element may be out of order, once it has been touched.
-  abbrev pub IsPeeked : (cmp : A → A → Ordering) → List A → (is_touched : Bool) → Type 0
-  IsPeeked cmp list is_touched =
-      0 < length list × IsHeapFrom cmp list 1 × (is_touched ≡ false → IsHeap cmp list)
-
-  -- It is a heap, but for whatever is at `place`.
-  abbrev pub IsHeapAround : (cmp : A → A → Ordering) → List A → (place : ℕ) → Type 0
-  IsHeapAround cmp list place =
-      ((child : ℕ) (x y : A)
-          → 0 < child
-          → child ≢ place
-          → parent child ≢ place
-          → HasAt list child x
-          → HasAt list (parent child) y
-          → IsAtMost cmp x y)
-      × ((y : A) → 0 < place → HasAt list (parent place) y → ChildrenAreAtMost cmp list place y)
-
-  -- Only the element at `place` may be greater than its parent.
-  abbrev pub IsHeapBut : (cmp : A → A → Ordering) → List A → (place : ℕ) → Type 0
-  IsHeapBut cmp list place =
-      IsHeapAround cmp list place × ((y : A) → HasAt list place y → ChildrenAreAtMost cmp list place y)
-
-  abbrev pub Raises : (cmp : A → A → Ordering) (place : ℕ) (old new : List A) → Type 0
-  Raises cmp place old new =
-      Perm new old × (IsTotalOrder cmp → IsHeapBut cmp old place → IsHeap cmp new)
-
-  abbrev pub Lowers : (cmp : A → A → Ordering) (place : ℕ) (old new : List A) → Type 0
-  Lowers cmp place old new =
-      Perm new old × (IsTotalOrder cmp → IsHeapAround cmp old 0 → IsHeapBut cmp new place)
+abbrev pub as_entries : {K : Type 0} → List K → List (K × Unit {0})
+as_entries [] = []
+as_entries (key ∷ rest) = (key, tt) ∷ as_entries rest

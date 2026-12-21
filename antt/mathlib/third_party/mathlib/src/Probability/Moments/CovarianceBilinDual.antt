@@ -1,806 +1,909 @@
--- Copyright (c) 2025 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2024 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Covariance in Banach spaces
+-- # Domain of the moment-generating function
 --
--- We define the covariance of a finite measure in a Banach space `E`,
--- as a continuous bilinear form on `Module.Dual ℝ E`.
+-- For `X` a real random variable and `μ` a finite measure, the set
+-- `set_of λ t. Integrableᵖ (λ ω. exp (t * X ω)) μ` is an interval containing zero. This is the set
+-- of points for which the moment-generating function `mgf X μ t` is well defined. We denote that
+-- set by `integrable_exp_set X μ`.
+--
+-- We prove the integrability of other functions for `t` in the interior of that interval.
 --
 -- ## Main definitions
 --
--- Let `μ` be a finite measure on a normed space `E` with the Borel σ-algebra. We then define
+-- * `integrable_exp_set`: the interval of reals for which `exp (t * X)` is integrable.
 --
--- * `StrongDual.to_lp`: the function `MemLp.to_lp` as a continuous linear map from `Dual 𝕜 E` (for
---   `RcLike 𝕜`) into the space `Lp 𝕜 p μ` for `p ≥ 𝟙`. This needs a hypothesis `MemLp id p μ` (we
---   set it to the junk value 0 if that's not the case).
--- * `covariance_bilin_dual` : covariance of a measure `μ` with ∫ ‖x‖² dμ(x) < ∞ on a Banach space,
---   as a continuous bilinear form `Dual ℝ E →L⟨ ℝ ⟩ Dual ℝ E →L⟨ ℝ ⟩ ℝ`. If the second moment of
---   `μ` is not finite, we set `covariance_bilin_dual μ ≡ 𝟘`.
+-- ## Main results
 --
--- ## Main statements
---
--- * `covariance_bilin_dual_apply` : the covariance of `μ` on `L₁, L₂ : Dual ℝ E` is equal to ∫ (L₁
---   x - ∫ L₁ dμ) (L₂ x - ∫ L₂ dμ) dμ(x).
--- * `covariance_bilin_dual_self_eq-variance`: `covariance_bilin_dual μ L L` is the variance of `L`
---   under `μ`.
---
--- ## Implementation notes
---
--- The hypothesis that `μ` has a second moment is written as `MemLp id (# 2) μ` in the code.
+-- * `Integrable.exp-mul_of_le_of_le`: if `exp (u * X)` is integrable for `u ≡ a` and
+--   `u ≡ b` then it is integrable on [a, b].
+-- * `Convex.integrable_exp_set`: `integrable_exp_set X μ` is a convex set.
+-- * `Integrable.exp-mul_of_nonpos_of_ge`: if `exp (u * X)` is integrable for `u ≤ 𝟘`
+--   then it is integrable on [u, 0].
+-- * `Integrable.rpow-abs-mul-exp_of_mem-interior-integrable_exp_set`: for `v` in the interior of
+--   the interval in which `exp (t * X)` is integrable, for all nonnegative `p : ℝ`,
+--   `∣ X ∣ ^ p * exp (v * X)` is integrable.
+-- * `MemLp.of_mem-interior-integrable_exp_set`: if 0 belongs to the interior of
+--   `integrable_exp_set X μ`, then `X` is in `ℒp` for all finite `p`.
 
-from mathlib.Algebra.Group.IsApply use zero_apply
-use mathlib.Algebra.Group.IsApply.FunLike
-from mathlib.Algebra.Order.Module.Defs use
-    IsStrictOrderedModule-to_is_ordered_module, IsStrictOrderedRing-to_is_strict_ordered_module
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.InnerProductSpace.Basic.RcLike
-use mathlib.Analysis.LocallyConvex.Bounded.NormedSpace
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.Normed.Operator.Basic use
-    ContinuousLinearMap-has_op_norm, ContinuousLinearMap-to_normed_space,
-    ContinuousLinearMap-to_seminormed_add_comm_group
-from mathlib.Analysis.Normed.Operator.BoundedLinearMaps use IsBoundedBilinearMap
-from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
-from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+from mathlib.Algebra.Order.Group.Defs use le-neg_self_iff, neg-le_self_iff
+from mathlib.Algebra.Order.Group.OrderIso use neg-le
+from mathlib.Algebra.Ring.CharZero use add_self_eq-zero, add_self_eq-zeroᵖ
+from mathlib.Analysis.Complex.Basic use Complex-normed_field
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+from mathlib.Analysis.Convex.Basic use Convex
+use mathlib.Analysis.Convex.Star.StarConvex
 from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real
-from mathlib.Basic.EnnReal.Holder use EnnReal-HolderConjugate-two_two
-use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Core.Data.Function.Function
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Instances.Parts.Analysis use
-    basics, extended_reals, monoids, orders, real_numbers, sets
-from mathlib.MeasureTheory.Constructions.BorelSpace.Metric use measurable-enorm
-from mathlib.MeasureTheory.Function.AeEqFun use AeEqFun-coded
-from mathlib.MeasureTheory.Function.EssSup use ess_sup, ess_sup_mono_ae
-use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
-from mathlib.MeasureTheory.Function.L2Space use L2-inner_product_space
-from mathlib.MeasureTheory.Function.LpSeminorm.Basic use e_lp_norm-exponent-zero
-from mathlib.MeasureTheory.Function.LpSeminorm.Defs use
-    MemLp, MemLpᵖ, e_lp_norm, e_lp_norm-eq-lintegral-rpow-enorm-to_real, e_lp_norm-exponent-top,
-    e_lp_norm_ess_sup
-from mathlib.MeasureTheory.Function.LpSpace.Basic use
-    Lp, Lp-add_comm_group, Lp-has_module, Lp-has_norm, Lp-is_scalar_tower, Lp-normed_add_comm_group,
-    Lp-normed_space
-use mathlib.MeasureTheory.Function.LpSpace.Basic.Lp
-from mathlib.MeasureTheory.Function.SpecialFunctions.Basic use EnnReal-has_measurable_pow
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_ring, Grind-Ring-to_semiring, Grind-Semiring-to_mul
+from mathlib.Core.Grind.Ring.Field use
+    Grind-Field-to_comm_ring, Grind-Field-to_div, Grind-Field-to_inv
+from mathlib.Instances.Parts.Measure use
+    add_groups, basics, groups_with_zero, lattices, measures, normed_groups, ordered_rings,
+    real_numbers, topological_rings
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
 from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
 use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral-const-mul, integral-map, integral_congr_ae, integral_mono_ae, integral_nonneg,
-    integral_undef, norm-integral-le-integral-norm, ∫∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Add use lintegral-const-mul
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral_mono, ∫⁻∂
-use mathlib.MeasureTheory.Measure.Map.Measure
-from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
+use mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Defs.Prop.Pi
-use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add, AddSubgroup-set_like,
-    AddSubgroup-set_like-sort, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Algebra-id, Algebra-to_smul, Algebra-to_smul_comm_class, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, Int-has_nat_cast, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class, IsScalarTower-right,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_zero, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulAction-to_semigroup_action, MulOne-to_mul,
-    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, MulZeroClass-to_zero, Nat-ne_zero_succ,
-    NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add,
+    AddZero-to_add, CommMagma-to_mul, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
+    Distrib-right_distrib_class, Distrib-to_mul, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
+    Field-to_semifield, HasDistribNeg-to_involutive_neg, Int-has_nat_cast, InvOneClass-to_inv,
+    InvolutiveNeg-to_neg, MulZeroClass-to_mul, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-has_add,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Ring-to_add_comm_group, Ring-to_semiring, RingHom-fun_like-coe, RingHomCompTriple-ids,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    abs_of_nonneg, add-le-add, distrib_of_semiring, inv-pos_of_pos, is_bot_zero_class, map-sub,
-    mul-inv_cancel₀, mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul_assoc,
-    mul_comm, mul_nonneg, mul_zero_class_of_semiring, one-div, pos_iff_ne-zero, pow-two,
-    sub-add_cancel, zero-add, #◌, ◌→ₗ⟨◌⟩◌
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semifield-to_comm_group_with_zero, Semifield-to_division_semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, abs-abs, abs-eq-zero, abs_nonneg,
+    abs_of_nonneg, abs_of_nonpos, add-le-add, add-mul, add-pos', add-sub-sub_cancel, add-zero,
+    add_comm, distrib_of_semiring, div-pos, half-pos, inv-div, inv-pos_of_pos, le-abs_self,
+    le-add_of_nonneg_left, le-add_of_nonneg_right, mul-le-mul_of_nonneg_left,
+    mul-le-mul_of_nonneg_right, mul-neg, mul-one, mul-zero, mul_assoc, mul_nonneg,
+    mul_nonpos_of_nonneg_of_nonpos, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
+    neg-le-abs, neg-mul, neg-neg, one-mul, pow-one, sub-eq-add-neg, sub-ne-zero, sub-neg-eq-add,
+    sub-zero, zero-add, zero-mul, zero-sub, #◌, ∣◌∣
 from mathlib.Prelude.Analysis use
-    ContinuousENorm-to_enorm, DenselyNormedField-to_nontrivially_normed_field,
-    DenselyNormedField-to_normed_field, ESeminormedAddMonoid-to_continuous_enorm,
-    EnnReal-comm_semiring, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    Complex-coded, Complex-has_mul, Complex-semiring, NnReal-semiring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_seminormed_add_group,
-    NormedAlgebra-to_algebra, NormedCommRing-to_non_unital_normed_comm_ring,
-    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedField-to_normed_space, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
-    NormedRing-to_seminormed_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
-    NormedSpace-to_module, PolynormableSpace-continuous_smul, RcLike, RcLike-inner_product_space,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-densely_normed_field,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup-to_norm, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
+    NormedDivisionRing-to_normed_ring, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, Real-add_comm_group,
     Real-div_inv_monoid, Real-field, Real-has_nat_cast, Real-normed_add_comm_group,
-    RingHomIsometric-ids, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedAddGroup-to_nnnorm,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    enorm-ne-top, inner, is_normable_space, norm-mul, norm-pos_iff, norm-sub-le, norm-zero,
-    norm_nonneg, polynormable_space_of_is_normable_space, to_real-enorm, ℝ, ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ,
-    ⟪◌，◌⟫_⟨◌⟩
+    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, enorm-one, norm, norm-mul, ℂ, ℝ, ℝ≥0, 𝟘ℝ,
+    ‖◌‖, ↑ℂ◌, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap_proof, ap₂, by_em, enc, fun_ext, in_all, in_eq, in_refl, le_of_eq_of_le,
-    le_of_le_of_eq, obtain, or_elim, out_eq, subst, sym, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
-    ◌^ₙ◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, ap, ap₂, by_em, dec, fun_ext, is_false, le_of_le_of_eq, max, min, obtain₂, of_false,
+    or_elim, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌,
+    ◌∣◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Fact, Nat-at_least_two_hadd,
-    Subsingleton, classical, dite-eq_left, dite-eq_right, diteᶜ, eq-or-ne, id, le_of_lt, le_refl,
-    le_total, le_trans, ne_of_gt, ⊤
-from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, ContinuousAdd-measurable_add,
-    ContinuousSub-measurable_sub, EnnReal-measurable_space, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-outer_measure_class, OpensMeasurableSpace, Real-borel_space,
-    Real-measurable_space, ae, ae_of_all, second_countable_topology_either_of_right, Measure⟬◌⟭
+    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, Set-has_membership,
+    le-max_left, le-max_right, le_antisymm, le_of_lt, le_refl, le_rfl, le_total, le_trans,
+    lt-min_iff, lt-or-gt_of_ne, lt_of_le_of_lt, lt_of_le_of_ne', lt_of_not-ge, min-le_left,
+    min-le_right, ne_of_gt, ne_of_ne_of_eq, set_of, smul_of_mul, sup-eq_left, sup-eq_right, sup_comm
+from mathlib.Prelude.Measure use AeMeasurable, MeasurableSpace, Measure, ae_of_all, Measure⟬◌⟭
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousAdd, ContinuousLinearMap-add_comm_group,
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
-    ContinuousLinearMap-is_add_apply, ContinuousLinearMap-zero,
-    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ,
-    IsBoundedUnderᵖ, IsCoboundedUnderᵖ, IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalAddGroup-to_continuous_sub, IsTopologicalRing-to_is_semitopological_ring,
-    MetricSpace-to_emetric_space, PseudoEMetricSpace-pseudo_metrizable_space,
-    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology, StrongDual,
-    UniformSpace-to_topological_space, closed_ici_topology,
-    separately_continuous_add_of_continuous_add, ◌→L⟨◌⟩◌
-from mathlib.Probability.Moments.Covariance use covariance
-from mathlib.Probability.Moments.Variance use covariance_self, variance
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Linarith use linarith
+    EMetricSpace-to_pseudo_emetric_space, interior, interior-subset, mem-interior_iff_mem-nhds,
+    mem-nhds_iff_exists_Ioo-subset
+use mathlib.Probability.Moments as Up
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith, nlinarith, ◌✕◌
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Vectors use vectors
-use mathlib.Tactic.Contrapose.Contrapose
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use sub-const
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id
+from mathlib.SolverAdapter.Ring use by_ring
+from std.Logic use ◌≢◌
+pub mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeMeasurable use
+      aestrongly_measurable
+  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use const-mul
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-mul, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
+  pub from mathlib.Basic.Complex.Basic.Complex use mul-re, of_real, of_real-pow
 mod Continuous where
-  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.Continuous use clm_apply
+  pub from mathlib.Analysis.SpecialFunctions.Exp.Continuous use cexp, rexp
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
-      aestrongly_measurable, comp-AeStronglyMeasurable
-  pub from mathlib.Topology.Continuous.Continuous use const, id'
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
-  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      bilinear_comp-zero_right, bilinear_comp_apply
-  pub from mathlib.Analysis.Normed.Operator.NnNorm.ContinuousLinearMap use le-op_enorm
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.ContinuousLinearMap.ContinuousLinearMap use
-      measurable
-  pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.ContinuousLinearMap use
-      integral-comp_comm
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      continuous, ext, is_zero_apply, map-zero
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      bilinear_comp, flip
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe_lmₛₗ, comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      to_bilin_form, to_linear_map₁₂
-mod EnnReal where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use
-      mul-rpow_of_nonneg, rpow-le-rpow, rpow-mul, rpow-one
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_nn_real, to_real-zero, to_real_nonneg
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-ne-top
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-mul, to_real-pos_iff, to_real_mono
-  pub from mathlib.MeasureTheory.Function.EssSup.EnnReal use ess_sup-const-mul
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real
-
-mod Filter where
-  unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
-      of_countable_inter, of_countable_union
-
-  pub mod IsBounded where
-    pub from mathlib.Order.Filter.IsBounded.Filter.IsBounded use le_of_top
-
-  pub mod IsCobounded where
-    pub from mathlib.Order.Filter.IsBounded.Filter.IsCobounded use le_of_bot
-
-mod IsBoundedBilinearMap where
-  pub from mathlib.Analysis.InnerProductSpace.Continuous.IsBoundedBilinearMap use inner
-  unfoldable pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedBilinearMap use
-      to_continuous_linear_map
-
-mod LinearMap where
-  pub from mathlib.Analysis.LocallyConvex.ContinuousOfBounded.LinearMap use
-      Continuous-of_locally_bounded
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂_of_exists
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous_of_exists_bound
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂, mk₂', mk₂'ₛₗ
-
-  pub mod BilinForm where
-    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use IsPosSemidef
-
-    pub mod IsNonneg where
-      pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm.IsNonneg use mk
-
-    pub mod IsPosSemidef where
-      pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm.IsPosSemidef use mk
-
-    pub mod IsSymm where
-      pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm.IsSymm use mk
-
-mod Measurable where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use pow-const
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-
-mod MeasurableEmbedding where
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MeasurableEmbedding use
-      MemLp-map-measure_iff
-  pub from mathlib.MeasureTheory.Group.MeasurableEquiv.MeasurableEmbedding use sub_right
-
+      comp-AeStronglyMeasurable
+  pub from mathlib.Topology.Algebra.Order.Group.Continuous use abs
+  pub from mathlib.Topology.Continuous.Continuous use id'
+pub mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use fold
+pub mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      add, aemeasurable, const-enorm, const-mul, mono, mono', norm-rpow_iff, norm_iff, «unfold»
 pub mod MemLp where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use
-      Integrable-mul, Integrable-norm-pow, Integrable-norm-rpow, integrable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use
-      const, e_lp_norm-ne-top, top-const, zero', zero_iff_AeStronglyMeasurable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.TriangleInequality.MemLp use add, sub
-  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.MemLp use
-      ContinuousLinearMap-comp, coe_fn-to_lp, to_lp, to_lp-add, to_lp-const-smul
-
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use zero_iff_AeStronglyMeasurable
 mod Nat where
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-of_nat
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat_nonneg
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_nonneg'
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+mod Positivity where
+  pub from mathlib.Algebra.Order.Field.Basic.Positivity use div_nonneg_of_nonneg_of_pos
+  pub from mathlib.Tactic.Positivity.Basic.Positivity use abs-pos_of_ne-zero
 
 mod Real where
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner_self_nonneg
+  pub from mathlib.Analysis.Complex.Exponential.Real use
+      abs-exp, exp, exp-add, exp-le-exp, exp-pos, exp-zero, exp_nonneg, le-inv-mul-exp,
+      one-le-exp_iff
   pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
   pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      mul-rpow, rpow-add, rpow-le-rpow, rpow-one, rpow_nonneg
+      abs-rpow-le-abs-rpow, abs-rpow_of_nonneg, exp-mul, mul-rpow, rpow-le-rpow, rpow-nat_cast,
+      rpow-zero, rpow_nonneg
+  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Real use
+      AeMeasurable-of_AeMeasurable-exp-mul, Measurable-exp
 
-mod Subsingleton where
-  pub from mathlib.Algebra.Notation.Defs.Subsingleton use eq-zero
-  pub from mathlib.Core.Core.Subsingleton use intro
+  pub mod Continuous where
+    pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.Real.Continuous use rpow-const
 
-pub mod StrongDual where
-  pub to_lpₗ-map-add'-continuous_add {κ} :
-      (𝕜 : Type κ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ → ContinuousAdd 𝕜
-  to_lpₗ-map-add'-continuous_add 𝕜 = IsSemitopologicalSemiring-to_continuous_add
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
 
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ where
-    pub to_lpₗ-map-smul' {κ} :
-        ⦃mE : MeasurableSpace E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ (μ : Measure E) (p : ℝ≥0∞) (h_Lp : MemLp id p μ) (c : 𝕜)
-        (L : StrongDual 𝕜 E)
-        → MemLp.to_lp ⟦ c • L ⟧ (MemLp.ContinuousLinearMap-comp h_Lp (c • L))
-          ≐ ⟦ RingHom.id 𝕜 ⟧ c • MemLp.to_lp ⟦ L ⟧ (MemLp.ContinuousLinearMap-comp h_Lp L)
-    unfolding DFunLike.coe
-    to_lpₗ-map-smul' μ p h_Lp c =
-        λ L. in_eq (MemLp.to_lp-const-smul c (MemLp.ContinuousLinearMap-comp h_Lp L))
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-    -- Linear map from the dual to `Lp` equal to `MemLp.to_lp` if `MemLp id p μ` and to 0 otherwise.
-    unfoldable pub to_lpₗ {κ} :
-        {mE : MeasurableSpace E} {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ (μ : Measure⟬ mE ⟭) (p : ℝ≥0∞)
-        → let instance imE = mE in StrongDual 𝕜 E →ₗ⟨ 𝕜 ⟩ ↥ (Lp 𝕜 p μ)
-    to_lpₗ {mE} {𝕜} μ p =
-        let instance imE = mE in
-        diteᶜ (MemLpᵖ (id {α = E}) p μ)
-          (λ h_Lp. record {
-            to_add_hom = record {
-              to_fun = λ L. MemLp.to_lp ⟦ L ⟧ (MemLp.ContinuousLinearMap-comp h_Lp L);
-              map_add'' = λ u v. in_eq (
-                  ap_proof (MemLp.to_lp {E = 𝕜} ⦃m = mE⦄ {p = p} {μ = μ})
-                    (FunLike.coe-add {α = E} {β = 𝕜} u v)
-                    (MemLp.ContinuousLinearMap-comp h_Lp (u + v))
-                  ∙ MemLp.to_lp-add (MemLp.ContinuousLinearMap-comp h_Lp u)
-                      (MemLp.ContinuousLinearMap-comp h_Lp v));
-            };
-            map_smul'' = enc (to_lpₗ-map-smul' {𝕜 = 𝕜} μ p h_Lp);
-          })
-          λ _. 𝟘
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
-  pub to_lpₗ_apply {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃mE : MeasurableSpace E⦄ {𝕜 : Type κ}
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure E}
-      {p : ℝ≥0∞} (h_Lp : MemLp id p μ) (L : StrongDual 𝕜 E)
-      → ⟦ to_lpₗ {𝕜 = 𝕜} μ p ⟧ L ≡ MemLp.to_lp ⟦ L ⟧ (MemLp.ContinuousLinearMap-comp h_Lp L)
-  unfolding DFunLike.coe to_lpₗ
-  to_lpₗ_apply {E} {𝕜} {μ} {p} h_Lp L =
-      ap {A = StrongDual 𝕜 E →ₗ⟨ 𝕜 ⟩ ↥ Lp 𝕜 p μ} (λ f. ⟦ f ⟧ L) (dite-eq_left {h = classical} h_Lp)
+pub mod Integrable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ where
+    pub exp-mul_of_le_of_le :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t a b : ℝ} (ha : Integrable (λ ω. Real.exp (a * X ω)) μ)
+        (hb : Integrable (λ ω. Real.exp (b * X ω)) μ) (hat : a ≤ t) (htb : t ≤ b)
+        → Integrable (λ ω. Real.exp (t * X ω)) μ
+    unfolding Integrableᵖ norm
+    exp-mul_of_le_of_le {X} {μ} {t} {a} {b} ha hb hat htb =
+        mono (add ha hb)
+          (by_em (a ≡ b) (λ hab. rw (← le_antisymm hat (rw hab htb)) (ha ⬝₀))
+            λ hab. AeMeasurable.aestrongly_measurable (
+              Measurable.comp-AeMeasurable Real.Measurable-exp (
+                AeMeasurable.const-mul
+                  (by_em (a ≡ 𝟘)
+                    (λ ha_zero.
+                      Real.AeMeasurable-of_AeMeasurable-exp-mul (Ne.symm (rw ha_zero at hab))
+                        (AeStronglyMeasurable.aemeasurable (hb ⬝₀)))
+                    λ ha_zero.
+                      Real.AeMeasurable-of_AeMeasurable-exp-mul ha_zero
+                        (AeStronglyMeasurable.aemeasurable (ha ⬝₀)))
+                  t)))
+          (ae_of_all μ λ ω. simp Real.abs-exp (
+            rw
+              (abs_of_nonneg (le_of_lt
+                  (add-pos' (Real.exp-pos (a * X ω)) (Real.exp-pos (b * X ω)))))
+              (or_elim (le_total 𝟘 (X ω))
+                (λ h.
+                  le_trans (Real.exp-le-exp.1 (mul-le-mul_of_nonneg_right htb h))
+                    (le-add_of_nonneg_left (Real.exp_nonneg (a * X ω))))
+                λ h.
+                  let k : t * X ω ≤ a * X ω =
+                    nlinarith (over_field ℝ ⨾ hat ✕ h) (reify terms) found tt in
+                  le_trans (Real.exp-le-exp.1 k)
+                    (le-add_of_nonneg_right (Real.exp_nonneg (b * X ω))))))
 
-  pub to_lpₗ_of_not-MemLp {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃mE : MeasurableSpace E⦄ {𝕜 : Type κ}
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure E}
-      {p : ℝ≥0∞} (h_Lp : ¬ MemLp id p μ) (L : StrongDual 𝕜 E)
-      → ⟦ to_lpₗ {𝕜 = 𝕜} μ p ⟧ L ≡ 𝟘
-  unfolding DFunLike.coe to_lpₗ
-  to_lpₗ_of_not-MemLp {E} {𝕜} {μ} {p} h_Lp L =
-      ap {A = StrongDual 𝕜 E →ₗ⟨ 𝕜 ⟩ ↥ Lp 𝕜 p μ} (λ f. ⟦ f ⟧ L) (dite-eq_right {h = classical} h_Lp)
+    mod _ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t u : ℝ} where
+      -- If `λ ω. exp (u * X ω)` is integrable at `u` and `- u`, then it is integrable on [-u, u].
+      pub exp-mul_of_abs-le :
+          (hu_int_pos : Integrable (λ ω. Real.exp (u * X ω)) μ)
+          (hu_int_neg : Integrable (λ ω. Real.exp (- u * X ω)) μ) (htu : ∣ t ∣ ≤ ∣ u ∣)
+          → Integrable (λ ω. Real.exp (t * X ω)) μ
+      exp-mul_of_abs-le hu_int_pos hu_int_neg htu =
+          exp-mul_of_le_of_le
+            (or_elim (le_total 𝟘 u)
+              (λ hu.
+                subst (λ a. Integrable (λ ω. Real.exp (- a * X ω)) μ) (sym (abs_of_nonneg hu))
+                  hu_int_neg)
+              λ hu.
+                subst (λ a. Integrable (λ ω. Real.exp (- a * X ω)) μ) (sym (abs_of_nonpos hu))
+                  (subst (λ a. Integrable (λ ω. Real.exp (a * X ω)) μ) (sym (neg-neg u))
+                    hu_int_pos))
+            (or_elim (le_total 𝟘 u)
+              (λ hu.
+                subst (λ a. Integrable (λ ω. Real.exp (a * X ω)) μ) (sym (abs_of_nonneg hu))
+                  hu_int_pos)
+              λ hu.
+                subst (λ a. Integrable (λ ω. Real.exp (a * X ω)) μ) (sym (abs_of_nonpos hu))
+                  hu_int_neg)
+            (neg-le.0 (le_trans (neg-le-abs t) htu)) (le_trans (le-abs_self t) htu)
 
-  pub norm-to_lpₗ-le {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃mE : MeasurableSpace E⦄ {𝕜 : Type κ}
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃omE : OpensMeasurableSpace E⦄ {μ : Measure E} {p : ℝ≥0∞} (L : StrongDual 𝕜 E)
-      → ‖ ⟦ to_lpₗ {𝕜 = 𝕜} μ p ⟧ L ‖ ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-  unfolding EventuallyLeᵖ IsBoundedUnderᵖ IsCoboundedUnderᵖ e_lp_norm_ess_sup
-  norm-to_lpₗ-le {E} {𝕜} {μ} {p} L =
-      by_em (MemLp id p μ)
-        (λ h.
-          subst (λ x. x ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)) (sym (nz h))
-            (by_em (p ≡ 𝟘) (c0 h) λ hp. by_em (p ≡ ⊤) (ct h) (cg h hp)))
-        λ n.
-          subst (λ x. x ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ))
-            (sym (ap (λ y. ‖ y ‖) (to_lpₗ_of_not-MemLp n L) ∙ Lp.norm-zero)) rn
+      -- If `λ ω. exp (u * X ω)` is integrable at `u ≥ 𝟘`, then it is integrable on [0, u].
+      pub exp-mul_of_nonneg_of_le :
+          ⦃fmμ : IsFiniteMeasure μ⦄ (hu : Integrable (λ ω. Real.exp (u * X ω)) μ) (h_nonneg : 𝟘 ≤ t)
+          (htu : t ≤ u)
+          → Integrable (λ ω. Real.exp (t * X ω)) μ
+      exp-mul_of_nonneg_of_le hu h_nonneg htu =
+          exp-mul_of_le_of_le
+            (rw (fun_ext λ ω. ap Real.exp (zero-mul (X ω)) ∙ Real.exp-zero)
+              (const-enorm (rw enorm-one EnnReal.one-ne-top)))
+            hu h_nonneg htu
+
+      -- If `λ ω. exp (u * X ω)` is integrable at `u ≤ 𝟘`, then it is integrable on [u, 0].
+      pub exp-mul_of_nonpos_of_ge :
+          ⦃fmμ : IsFiniteMeasure μ⦄ (hu : Integrable (λ ω. Real.exp (u * X ω)) μ) (h_nonpos : t ≤ 𝟘)
+          (htu : u ≤ t)
+          → Integrable (λ ω. Real.exp (t * X ω)) μ
+      exp-mul_of_nonpos_of_ge hu h_nonpos htu =
+          exp-mul_of_le_of_le hu
+            (rw (fun_ext λ ω. ap Real.exp (zero-mul (X ω)) ∙ Real.exp-zero)
+              (const-enorm (rw enorm-one EnnReal.one-ne-top)))
+            htu h_nonpos
+
+-- The interval of reals `t` for which `exp (t * X)` is integrable.
+unfoldable pub integrable_exp_set {ℓ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} (X : Ω₀ → ℝ) (μ : Measure⟬ m ⟭) → Set ℝ
+integrable_exp_set X μ = set_of λ t. Integrableᵖ (λ ω. Real.exp (t * X ω)) μ
+
+pub mod Integrable where
+  pub of_mem-integrable_exp_set {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t : ℝ}
+      (h : t ∈ integrable_exp_set X μ)
+      → Integrable (λ ω. Real.exp (t * X ω)) μ
+  unfolding Set integrable_exp_set ◌∈ᵖ◌
+  of_mem-integrable_exp_set h = h
+
+pub mod Convex where
+  -- `integrable_exp_set X μ` is a convex subset of `ℝ` (it is an interval).
+  pub integrable_exp_set {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀}
+      → Convex ℝ (Up.IntegrableExpMul.integrable_exp_set X μ)
+  unfolding Set Up.IntegrableExpMul.integrable_exp_set ◌∈ᵖ◌
+  integrable_exp_set {Ω₀} {X} {μ} = Convex.fold λ t₁ h₁. StarConvex.fold λ t₂ h₂ a b ha hb hab.
+      by_em (t₁ ≤ t₂) (H h₁ h₂ ha hb hab) λ l.
+        rw (add_comm {G = ℝ} _) (H h₂ h₁ hb ha (rw (add_comm b a) hab) (le_of_lt (lt_of_not-ge l)))
     where
-      rn : 𝟘 ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-      rn = mul_nonneg (norm_nonneg L) EnnReal.to_real_nonneg
+      H : {s r a b : ℝ}
+          → s ∈ Up.IntegrableExpMul.integrable_exp_set X μ
+          → r ∈ Up.IntegrableExpMul.integrable_exp_set X μ
+          → 𝟘 ≤ a
+          → 𝟘 ≤ b
+          → a + b ≡ 𝟙
+          → s ≤ r
+          → a * s + b * r ∈ Up.IntegrableExpMul.integrable_exp_set X μ
+      H {s} {r} {a} {b} h₁ h₂ ha hb hab l = dec (
+          Integrable.exp-mul_of_le_of_le {X = X} h₁ h₂
+            (_
+              ≡≤⟨ rw (← add-mul a b s, hab, one-mul s) ⟩
+                a * s + b * s ≤∎⟨ add-le-add (le_refl (a * s)) (mul-le-mul_of_nonneg_left l hb) ⟩)
+            (_
+              ≡≤⟨ refl ⟩ a * s + b * r
+              ≤≡⟨ add-le-add (mul-le-mul_of_nonneg_left l ha) (le_refl (b * r)) ⟩ a * r + b * r
+              ≡⟨ rw (← add-mul a b r, hab, one-mul r) ⟩ r ∎))
 
-      hA : MemLp id p μ → AeStronglyMeasurable id μ
-      hA h = MemLp.aestrongly_measurable h
+pub mod AeMeasurable where
+  pub of_Integrable-exp-mul {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀}
+      {u v : ℝ} (huv : u ≢ v) (hu_int : Integrable (λ ω. Real.exp (u * X ω)) μ)
+      (hv_int : Integrable (λ ω. Real.exp (v * X ω)) μ)
+      → AeMeasurable X μ
+  of_Integrable-exp-mul {u} huv hu_int hv_int =
+      by_em (u ≡ 𝟘)
+        (λ hu.
+          Real.AeMeasurable-of_AeMeasurable-exp-mul (ne_of_ne_of_eq (Ne.symm huv) hu)
+            (Integrable.aemeasurable hv_int))
+        λ hu. Real.AeMeasurable-of_AeMeasurable-exp-mul hu (Integrable.aemeasurable hu_int)
 
-      hL : MemLp id p μ → AeStronglyMeasurable ⟦ L ⟧ μ
-      hL h = Continuous.comp-AeStronglyMeasurable (ContinuousLinearMap.continuous L) (hA h)
-
-      nz : MemLp id p μ → ‖ ⟦ to_lpₗ {𝕜 = 𝕜} μ p ⟧ L ‖ ≡ EnnReal.to_real (e_lp_norm ⟦ L ⟧ p μ)
-      nz h = ap (λ y. ‖ y ‖) (to_lpₗ_apply h L) ∙ Lp.norm-to_lp _ _
-
-      c0 :
-          MemLp id p μ
-          → p ≡ 𝟘
-          → EnnReal.to_real (e_lp_norm ⟦ L ⟧ p μ) ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-      c0 h hp =
-          subst (λ x. x ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ))
-            (sym (
-              ap (λ q. EnnReal.to_real (e_lp_norm ⟦ L ⟧ q μ)) hp
-              ∙ ap EnnReal.to_real (e_lp_norm-exponent-zero (hL h))
-              ∙ EnnReal.to_real-zero))
-            rn
-
-      mo : e_lp_norm_ess_sup ⟦ L ⟧ μ ≤ ess_sup (λ x. ‖ L ‖ₑ * ‖ x ‖ₑ) μ
-      mo =
-          ess_sup_mono_ae (ae_of_all μ (ContinuousLinearMap.le-op_enorm L))
-            Filter.IsCobounded.le_of_bot Filter.IsBounded.le_of_top
-
-      ct :
-          MemLp id p μ
-          → p ≡ ⊤
-          → EnnReal.to_real (e_lp_norm ⟦ L ⟧ p μ) ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-      ct h ht =
-          let A : e_lp_norm ⟦ L ⟧ p μ ≡ e_lp_norm_ess_sup ⟦ L ⟧ μ =
-            ap (λ q. e_lp_norm ⟦ L ⟧ q μ) ht ∙ e_lp_norm-exponent-top (hL h) in
-          let B : e_lp_norm id p μ ≡ e_lp_norm_ess_sup id μ =
-            ap (λ q. e_lp_norm id q μ) ht ∙ e_lp_norm-exponent-top (hA h) in
-          let R : ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-              ≡ EnnReal.to_real (‖ L ‖ₑ * e_lp_norm_ess_sup id μ) =
-            ap₂ (λ a b. a * b) (sym (to_real-enorm L)) (ap EnnReal.to_real B)
-            ∙ sym EnnReal.to_real-mul in
-          let ne : ‖ L ‖ₑ * e_lp_norm_ess_sup id μ ≢ ∞ =
-            EnnReal.mul-ne-top (enorm-ne-top {x = L})
-              (subst (λ y. y ≢ ∞) B (MemLp.e_lp_norm-ne-top h)) in
-          subst (λ x. x ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)) (sym (ap EnnReal.to_real A))
-            (le_of_le_of_eq (EnnReal.to_real_mono ne (le_of_le_of_eq mo EnnReal.ess_sup-const-mul))
-              (sym R))
-
-      pw : (x : E)
-          → ‖ ⟦ L ⟧ x ‖ₑ ^ EnnReal.to_real p
-            ≤ ‖ L ‖ₑ ^ EnnReal.to_real p * ‖ x ‖ₑ ^ EnnReal.to_real p
-      pw x =
-          le_of_le_of_eq
-            (EnnReal.rpow-le-rpow (ContinuousLinearMap.le-op_enorm L x) EnnReal.to_real_nonneg)
-            (EnnReal.mul-rpow_of_nonneg (‖ L ‖ₑ) (‖ x ‖ₑ) EnnReal.to_real_nonneg)
-
-      ky :
-          ∫⁻∂ μ (λ x. ‖ ⟦ L ⟧ x ‖ₑ ^ EnnReal.to_real p)
-          ≤ ‖ L ‖ₑ ^ EnnReal.to_real p * ∫⁻∂ μ λ x. ‖ x ‖ₑ ^ EnnReal.to_real p
-      ky = le_of_le_of_eq (lintegral_mono (Pi.le_def.1 pw)) (
-          lintegral-const-mul (‖ L ‖ₑ ^ EnnReal.to_real p)
-            (Measurable.pow-const measurable-enorm (EnnReal.to_real p)))
-
-      qe :
-          𝟘 < EnnReal.to_real p
-          → 𝟘 ≤ 𝟙 / EnnReal.to_real p
-          → (‖ L ‖ₑ ^ EnnReal.to_real p * ∫⁻∂ μ λ x. ‖ x ‖ₑ ^ EnnReal.to_real p)
-              ^ (𝟙 / EnnReal.to_real p)
-            ≡ ‖ L ‖ₑ * ∫⁻∂ μ (λ x. ‖ x ‖ₑ ^ EnnReal.to_real p) ^ (𝟙 / EnnReal.to_real p)
-      qe h0 hn =
-          EnnReal.mul-rpow_of_nonneg (‖ L ‖ₑ ^ EnnReal.to_real p)
-            (∫⁻∂ μ λ x. ‖ x ‖ₑ ^ EnnReal.to_real p) hn
-          ∙ ap (λ y. y * ∫⁻∂ μ (λ x. ‖ x ‖ₑ ^ EnnReal.to_real p) ^ (𝟙 / EnnReal.to_real p))
-              (sym (EnnReal.rpow-mul (‖ L ‖ₑ) (EnnReal.to_real p) (𝟙 / EnnReal.to_real p))
-                ∙ ap (λ z. ‖ L ‖ₑ ^ z)
-                    (ap (λ w. EnnReal.to_real p * w) (one-div (EnnReal.to_real p))
-                      ∙ mul-inv_cancel₀ (ne_of_gt h0))
-                ∙ EnnReal.rpow-one (‖ L ‖ₑ))
-
-      cg :
-          MemLp id p μ
-          → p ≢ 𝟘
-          → p ≢ ⊤
-          → EnnReal.to_real (e_lp_norm ⟦ L ⟧ p μ) ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-      cg h hp ht =
-          let h0 : 𝟘 < EnnReal.to_real p =
-            EnnReal.to_real-pos_iff.1 (pos_iff_ne-zero.1 hp, Ne.lt-top ht) in
-          let hn : 𝟘 ≤ 𝟙 / EnnReal.to_real p =
-            subst (λ z. 𝟘 ≤ z) (sym (one-div (EnnReal.to_real p))) (le_of_lt (inv-pos_of_pos h0)) in
-          let A = e_lp_norm-eq-lintegral-rpow-enorm-to_real hp ht (hL h) in
-          let B = e_lp_norm-eq-lintegral-rpow-enorm-to_real hp ht (hA h) in
-          let R : ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)
-              ≡ EnnReal.to_real
-                  (‖ L ‖ₑ * ∫⁻∂ μ (λ x. ‖ x ‖ₑ ^ EnnReal.to_real p) ^ (𝟙 / EnnReal.to_real p)) =
-            ap₂ (λ a b. a * b) (sym (to_real-enorm L)) (ap EnnReal.to_real B)
-            ∙ sym EnnReal.to_real-mul in
-          let ne : ‖ L ‖ₑ * ∫⁻∂ μ (λ x. ‖ x ‖ₑ ^ EnnReal.to_real p) ^ (𝟙 / EnnReal.to_real p) ≢ ∞ =
-            EnnReal.mul-ne-top (enorm-ne-top {x = L})
-              (subst (λ y. y ≢ ∞) B (MemLp.e_lp_norm-ne-top h)) in
-          subst (λ x. x ≤ ‖ L ‖ * EnnReal.to_real (e_lp_norm id p μ)) (sym (ap EnnReal.to_real A))
-            (le_of_le_of_eq
-              (EnnReal.to_real_mono ne (le_of_le_of_eq (EnnReal.rpow-le-rpow ky hn) (qe h0 hn)))
-              (sym R))
-
-  pub to_lp-continuous_add {κ} : (𝕜 : Type κ) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ → ContinuousAdd 𝕜
-  to_lp-continuous_add 𝕜 = IsSemitopologicalSemiring-to_continuous_add
-
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ where
-    -- Continuous linear map from the dual to `Lp` equal to `MemLp.to_lp` if `MemLp id p μ`
-    -- and to 0 otherwise.
-    unfoldable pub to_lp {κ} :
-        {mE : MeasurableSpace E} {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃omE : OpensMeasurableSpace E ⦃h = mE⦄⦄ (μ : Measure⟬ mE ⟭)
-        (p : ℝ≥0∞) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄
-        → let instance imE = mE in StrongDual 𝕜 E →L⟨ 𝕜 ⟩ ↥ (Lp 𝕜 p μ)
-    unfolding DFunLike.coe
-    to_lp {mE} {𝕜} μ p =
-        let instance imE = mE in
-        record {
-          to_linear_map = to_lpₗ μ p;
-          cont' = LinearMap.Continuous-of_locally_bounded {σ = RingHom.id 𝕜} (to_lpₗ μ p) λ s hs.
-              (NormedSpace.image-IsVonNBounded_iff 𝕜).1 (
-                obtain ((NormedSpace.IsVonNBounded-iff' 𝕜).0 hs) λ r hxr.
-                  ∣ (r * EnnReal.to_real (e_lp_norm id p μ),
-                    λ L hL.
-                      le_trans (norm-to_lpₗ-le L)
-                        (mul-le-mul_of_nonneg_right (hxr L hL) EnnReal.to_real_nonneg)) ∣₁);
-        }
-
-    mod _ {κ} ⦃mE : MeasurableSpace E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃omE : OpensMeasurableSpace E⦄ {μ : Measure E} {p : ℝ≥0∞}
-        ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ where
-      pub to_lp_apply : (h_Lp : MemLp id p μ) (L : StrongDual 𝕜 E)
-          → ⟦ to_lp {𝕜 = 𝕜} μ p ⟧ L ≡ MemLp.to_lp ⟦ L ⟧ (MemLp.ContinuousLinearMap-comp h_Lp L)
-      unfolding DFunLike.coe to_lp
-      to_lp_apply h_Lp L = to_lpₗ_apply h_Lp L
-
-      pub to_lp_of_not-MemLp :
-          (h_Lp : ¬ MemLp id p μ) (L : StrongDual 𝕜 E) → ⟦ to_lp {𝕜 = 𝕜} μ p ⟧ L ≡ 𝟘
-      unfolding DFunLike.coe to_lp
-      to_lp_of_not-MemLp h_Lp L = to_lpₗ_of_not-MemLp h_Lp L
-
-pub uncentered_covariance_bilin_dual-inner-IsBoundedBilinearMap {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃mE : MeasurableSpace E⦄ (μ : Measure E)
-    → IsBoundedBilinearMap ℝ {F = ↥ (Lp ℝ (# 2) μ)} λ p. ⟪ p.0 ， p.1 ⟫_⟨ ℝ ⟩
-uncentered_covariance_bilin_dual-inner-IsBoundedBilinearMap μ = IsBoundedBilinearMap.inner
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ where
-  -- Continuous bilinear form with value `∫∂ μ λ x. L₁ x * L₂ x` on `(L₁, L₂)`.
-  -- This is equal to the covariance only if `μ` is centered.
-  unfoldable pub uncentered_covariance_bilin_dual :
-      {mE : MeasurableSpace E} ⦃nE : NormedSpace ℝ E⦄ ⦃omE : OpensMeasurableSpace E ⦃h = mE⦄⦄
-      (μ : Measure⟬ mE ⟭)
-      → StrongDual ℝ E →L⟨ ℝ ⟩ StrongDual ℝ E →L⟨ ℝ ⟩ ℝ
-  uncentered_covariance_bilin_dual {mE} μ =
-      let instance imE = mE in
-      ContinuousLinearMap.bilinear_comp
-        (IsBoundedBilinearMap.to_continuous_linear_map {𝕜 = ℝ} {E = ↥ (Lp ℝ (# 2) μ)}
-          {F = ↥ (Lp ℝ (# 2) μ)} {G = ℝ} {f = λ p. ⟪ p.0 ， p.1 ⟫_⟨ ℝ ⟩} IsBoundedBilinearMap.inner)
-        (StrongDual.to_lp {𝕜 = ℝ} μ (# 2)) (StrongDual.to_lp {𝕜 = ℝ} μ (# 2))
-
-  mod _ ⦃mE : MeasurableSpace E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃omE : OpensMeasurableSpace E⦄ where
-    pub uncentered_covariance_bilin_dual_apply :
-        {μ : Measure E} (h : MemLp id (# 2) μ) (L₁ L₂ : StrongDual ℝ E)
-        → ⟦ ⟦ uncentered_covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ≡ ∫∂ μ λ x. ⟦ L₁ ⟧ x * ⟦ L₂ ⟧ x
-    unfolding ContinuousLinearMap.bilinear_comp ContinuousLinearMap.coe_lmₛₗ
-        ContinuousLinearMap.comp ContinuousLinearMap.flip ContinuousLinearMap.to_linear_map₁₂
-        DFunLike.coe EventuallyEqᵖ Function.curry IsBoundedBilinearMap.to_continuous_linear_map
-        LinearMap.flip LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂_of_exists LinearMap.mk₂
-        LinearMap.mk₂' LinearMap.mk₂'ₛₗ uncentered_covariance_bilin_dual inner
-    uncentered_covariance_bilin_dual_apply h L₁ L₂ = simp (StrongDual.to_lp_apply h) (
-        integral_congr_ae (
-          Eventually.mp (MemLp.coe_fn-to_lp (MemLp.ContinuousLinearMap-comp h L₂)) (
-            Eventually.mono (MemLp.coe_fn-to_lp (MemLp.ContinuousLinearMap-comp h L₁)) λ x hxL₁.
-              in_all
-                λ hxL₂. rw (out_eq hxL₁, out_eq hxL₂, mul_comm (⟦ L₂ ⟧ x) (⟦ L₁ ⟧ x)) in_refl)))
-
-    pub uncentered_covariance_bilin_dual_of_not-MemLp :
-        {μ : Measure E} (h : ¬ MemLp id (# 2) μ) (L₁ L₂ : StrongDual ℝ E)
-        → ⟦ ⟦ uncentered_covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ≡ 𝟘
-    unfolding uncentered_covariance_bilin_dual
-    uncentered_covariance_bilin_dual_of_not-MemLp {μ} h L₁ L₂ =
-        let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
-        let B =
-          IsBoundedBilinearMap.to_continuous_linear_map
-            (uncentered_covariance_bilin_dual-inner-IsBoundedBilinearMap μ) in
-        ContinuousLinearMap.bilinear_comp_apply _ _ _ L₁ L₂
-        ∙ ap (λ u. ⟦ ⟦ B ⟧ u ⟧ (⟦ StrongDual.to_lp {𝕜 = ℝ} μ (# 2) ⟧ L₂))
-            (StrongDual.to_lp_of_not-MemLp {𝕜 = ℝ} h L₁)
-        ∙ ap (λ f. ⟦ f ⟧ (⟦ StrongDual.to_lp {𝕜 = ℝ} μ (# 2) ⟧ L₂)) (ContinuousLinearMap.map-zero B)
-        ∙ zero_apply ⦃i = ContinuousLinearMap.is_zero_apply⦄ _
-
-    pub uncentered_covariance_bilin_dual-zero :
-        uncentered_covariance_bilin_dual (𝟘 {α = Measure E}) ≡ 𝟘
-    unfolding uncentered_covariance_bilin_dual
-    uncentered_covariance_bilin_dual-zero =
-        ap (ContinuousLinearMap.bilinear_comp _ _) (
-          Subsingleton.eq-zero
-            ⦃ssα = Subsingleton.intro
-              λ f g. in_eq (ContinuousLinearMap.ext λ x. out_eq (s.all_eq' _ _))⦄
-            (StrongDual.to_lp 𝟘 (# 2)))
-        ∙ ContinuousLinearMap.bilinear_comp-zero_right
+pub mod Integrable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ where
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable, then
+    -- `λ ω. exp (t * ∣ X ∣ + v * X)` is integrable.
+    pub exp-mul-abs-add :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v : ℝ}
+        (ht_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ)
+        → Integrable (λ ω. Real.exp (t * ∣ X ω ∣ + v * X ω)) μ
+    exp-mul-abs-add {X} {μ} {t} {v} ht_int_pos ht_int_neg =
+        mono (add ht_int_pos ht_int_neg) q (ae_of_all μ λ w. l (X w))
       where
-        s : Subsingleton (↥ (Lp ℝ (# 2) (𝟘 {α = Measure E})))
-        s = Subsingleton.intro λ x y. in_eq (
-            Lp.ext_iff.1
-              unfold DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter
-                  Filter.of_countable_union ae ◌∈ᵖ◌ in
-                in_refl)
+        s : t ≢ 𝟘 → AeStronglyMeasurable X μ
+        s n = AeMeasurable.aestrongly_measurable (
+            AeMeasurable.of_Integrable-exp-mul
+              (sub-ne-zero.0 λ e. n (add_self_eq-zero.0 (sym (add-sub-sub_cancel v t t) ∙ e)))
+              ht_int_pos ht_int_neg)
 
-    pub norm-uncentered_covariance_bilin_dual-le : {μ : Measure E} (L₁ L₂ : StrongDual ℝ E)
-        → ‖ ⟦ ⟦ uncentered_covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ‖
-          ≤ ‖ L₁ ‖ * ‖ L₂ ‖ * ∫∂ μ λ x. ‖ x ‖ ^ₙ 2
-    unfolding EventuallyLeᵖ ◌≤ᵖ◌
-    norm-uncentered_covariance_bilin_dual-le {μ} L₁ L₂ =
-        by_em (MemLp id (# 2) μ)
-          (λ h. le_of_eq_of_le (ap ‖◌‖ (uncentered_covariance_bilin_dual_apply h L₁ L₂)) (
-            le_trans {α = Real} (norm-integral-le-integral-norm λ x. ⟦ L₁ ⟧ x * ⟦ L₂ ⟧ x) (
-              subst (λ t. ∫∂ μ (λ x. ‖ ⟦ L₁ ⟧ x * ⟦ L₂ ⟧ x ‖) ≤ t)
-                (integral-const-mul (‖ L₁ ‖ * ‖ L₂ ‖) λ x. ‖ x ‖ ^ₙ 2)
-                (integral_mono_ae
-                  (Integrable.norm (
-                    MemLp.Integrable-mul (MemLp.ContinuousLinearMap-comp h L₁)
-                      (MemLp.ContinuousLinearMap-comp h L₂)))
-                  (Integrable.const-mul (MemLp.Integrable-norm-pow h omega) (‖ L₁ ‖ * ‖ L₂ ‖))
-                  (ae_of_all μ pw)))))
-          λ n.
-            le_of_eq_of_le
-              (ap ‖◌‖ (uncentered_covariance_bilin_dual_of_not-MemLp n L₁ L₂) ∙ norm-zero {E = ℝ})
-              (mul_nonneg {α = Real} (mul_nonneg {α = Real} (norm_nonneg L₁) (norm_nonneg L₂))
-                (integral_nonneg {E = Real} (in_all sq)))
+        z : t ≡ 𝟘 → (a : ℝ) → (v + t) * a ≡ t * ∣ a ∣ + v * a
+        z h a = rw h (by_ring (reify terms) tt)
+
+        q : AeStronglyMeasurable (λ w. Real.exp (t * ∣ X w ∣ + v * X w)) μ
+        q =
+            by_em (t ≡ 𝟘)
+              (λ h.
+                subst (λ f. AeStronglyMeasurable f μ) (fun_ext λ w. ap Real.exp (z h (X w)))
+                  (Integrable.unfold ht_int_pos).0)
+              λ n. Continuous.comp-AeStronglyMeasurable (Continuous.rexp Continuous.id') (
+                AeStronglyMeasurable.fun-add
+                  (AeStronglyMeasurable.const-mul
+                    (Continuous.comp-AeStronglyMeasurable (Continuous.abs Continuous.id') (s n)) t)
+                  (AeStronglyMeasurable.const-mul (s n) v))
+
+        e1 : (a : ℝ) → t * a + v * a ≡ (v + t) * a
+        e1 a = by_ring (reify terms) tt
+
+        e2 : (a : ℝ) → t * - a + v * a ≡ (v - t) * a
+        e2 a = by_ring (reify terms) tt
+
+        l : (a : ℝ)
+            → ‖ Real.exp (t * ∣ a ∣ + v * a) ‖ ≤ ‖ Real.exp ((v + t) * a) + Real.exp ((v - t) * a) ‖
+        l a =
+            rw (Real.norm-eq-abs, Real.norm-eq-abs, Real.abs-exp,
+                abs_of_nonneg (le_of_lt
+                    (add-pos' (Real.exp-pos ((v + t) * a)) (Real.exp-pos ((v - t) * a)))))
+              (or_elim (le_total 𝟘 a)
+                (λ h.
+                  rw (abs_of_nonneg h, e1 a)
+                    (linarith (over_field ℝ ⨾ Real.exp-pos ((v - t) * a)) (reify terms) found tt))
+                λ h.
+                  rw (abs_of_nonpos h, e2 a)
+                    (linarith (over_field ℝ ⨾ Real.exp-pos ((v + t) * a)) (reify terms) found tt))
+
+    -- If `λ ω. exp (t * X ω)` is integrable at `t` and `- t`, then `λ ω. exp (t * ∣ X ω ∣)` is
+    -- integrable.
+    pub exp-mul-abs :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t : ℝ} (ht_int_pos : Integrable (λ ω. Real.exp (t * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp (- t * X ω)) μ)
+        → Integrable (λ ω. Real.exp (t * ∣ X ω ∣)) μ
+    exp-mul-abs {X} {μ} {t} ht_int_pos ht_int_neg =
+        rw
+          (fun_ext
+            λ ω. ap Real.exp (ap (λ s. t * ∣ X ω ∣ + s) (zero-mul (X ω)) ∙ add-zero (t * ∣ X ω ∣)))
+          at
+          (exp-mul-abs-add {X = X} {μ = μ} {t = t} {v = 𝟘}
+            (rw (fun_ext λ ω. ap (λ s. Real.exp (s * X ω)) (zero-add t)) ht_int_pos)
+            (rw (fun_ext λ ω. ap (λ s. Real.exp (s * X ω)) (zero-sub t)) ht_int_neg))
+
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable, then
+    -- `λ ω. exp (∣ t ∣ * ∣ X ∣ + v * X)` is integrable.
+    pub exp-abs-mul-abs-add :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v : ℝ}
+        (ht_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ)
+        → Integrable (λ ω. Real.exp (∣ t ∣ * ∣ X ω ∣ + v * X ω)) μ
+    exp-abs-mul-abs-add {t} {v} ht_int_pos ht_int_neg =
+        or_elim (le_total 𝟘 t)
+          (λ h. let e : ∣ t ∣ ≡ t = abs_of_nonneg h in rw e (exp-mul-abs-add ht_int_pos ht_int_neg))
+          λ h.
+            let e : ∣ t ∣ ≡ - t = abs_of_nonpos h in
+            rw e (
+              exp-mul-abs-add (rw (sub-eq-add-neg v t) at ht_int_neg)
+                (rw (← sub-neg-eq-add v t) at ht_int_pos))
+
+    -- If `λ ω. exp (t * X ω)` is integrable at `t` and `- t`, then `λ ω. exp (∣ t ∣ * ∣ X ω ∣)` is
+    -- integrable.
+    pub exp-abs-mul-abs :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t : ℝ} (ht_int_pos : Integrable (λ ω. Real.exp (t * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp (- t * X ω)) μ)
+        → Integrable (λ ω. Real.exp (∣ t ∣ * ∣ X ω ∣)) μ
+    exp-abs-mul-abs {X} {μ} {t} ht_int_pos ht_int_neg =
+        or_elim (le_total 𝟘 t) (λ h. simp (abs_of_nonneg h) (exp-mul-abs ht_int_pos ht_int_neg))
+          λ h. simp (abs_of_nonpos h) (
+            exp-mul-abs ht_int_neg
+              (subst (λ s. Integrable (λ ω. Real.exp (s * X ω)) μ) (sym (neg-neg t)) ht_int_pos))
+
+-- Auxiliary lemma for `rpow-abs-le-mul-max-exp`.
+pub rpow-abs-le-mul-max-exp_of_pos : (x : ℝ) {t p : ℝ} (hp : 𝟘 ≤ p) (ht : 𝟘 < t)
+    → ∣ x ∣ ^ p ≤ (p / t) ^ p * max (Real.exp (t * x)) (Real.exp (- t * x))
+rpow-abs-le-mul-max-exp_of_pos x {t} {p} hp ht = le_trans main (
+    mul-le-mul_of_nonneg_left hm
+      (Real.rpow_nonneg (Positivity.div_nonneg_of_nonneg_of_pos hp ht) p))
+  where
+    hm : Real.exp (t * ∣ x ∣) ≤ max (Real.exp (t * x)) (Real.exp (- t * x))
+    hm =
+        or_elim (le_total 𝟘 x) (λ hx. rw (abs_of_nonneg hx) (le-max_left _ _))
+          λ hx. rw (abs_of_nonpos hx, mul-neg t x, ← neg-mul t x) (le-max_right _ _)
+
+    heq : p ≢ 𝟘 → t / p * ∣ x ∣ * p ≡ t * ∣ x ∣
+    heq n = field_simp (in_field ℝ ⨾ n) (reify terms) found tt
+
+    pos : p ≢ 𝟘 → ∣ x ∣ ^ p ≤ (p / t) ^ p * Real.exp (t * ∣ x ∣)
+    pos n =
+        let hc = div-pos ht (lt_of_le_of_ne' hp n) in
+        rw (← inv-div t p, ← heq n, Real.exp-mul (t / p * ∣ x ∣) p,
+            ← Real.mul-rpow (le_of_lt (inv-pos_of_pos hc))
+              (le_of_lt (Real.exp-pos (t / p * ∣ x ∣))))
+          (Real.rpow-le-rpow (abs_nonneg x) (Real.le-inv-mul-exp (∣ x ∣) hc) hp)
+
+    main : ∣ x ∣ ^ p ≤ (p / t) ^ p * Real.exp (t * ∣ x ∣)
+    main =
+        by_em (p ≡ 𝟘)
+          (λ h0.
+            rw (h0, Real.rpow-zero, Real.rpow-zero, one-mul {M = ℝ})
+              (Real.one-le-exp_iff.1 (mul_nonneg (le_of_lt ht) (abs_nonneg x))))
+          pos
+
+mod _ (x : ℝ) {t p : ℝ} (hp : 𝟘 ≤ p) (ht : t ≢ 𝟘) where
+  pub rpow-abs-le-mul-max-exp :
+      ∣ x ∣ ^ p ≤ (p / ∣ t ∣) ^ p * max (Real.exp (t * x)) (Real.exp (- t * x))
+  rpow-abs-le-mul-max-exp =
+      or_elim (lt-or-gt_of_ne ht)
+        (λ h.
+          rw (abs_of_nonpos (le_of_lt h), sup_comm {α = mathlib.Base.Real.Cut.Real})
+            (rw (neg-neg t) at (
+              rpow-abs-le-mul-max-exp_of_pos x {t = - t} hp
+                (linarith (over_field ℝ ⨾ h) (reify terms) found tt))))
+        λ h. rw (abs_of_nonneg (le_of_lt h)) (rpow-abs-le-mul-max-exp_of_pos x hp h)
+
+  pub rpow-abs-le-mul-exp-abs : ∣ x ∣ ^ p ≤ (p / ∣ t ∣) ^ p * Real.exp (∣ t ∣ * ∣ x ∣)
+  rpow-abs-le-mul-exp-abs =
+      le_of_le_of_eq (rpow-abs-le-mul-max-exp_of_pos x hp (Positivity.abs-pos_of_ne-zero ht))
+        (ap ((p / ∣ t ∣) ^ p *◌) e)
+    where
+      e : max (Real.exp (∣ t ∣ * x)) (Real.exp (- ∣ t ∣ * x)) ≡ Real.exp (∣ t ∣ * ∣ x ∣)
+      e = rw (neg-mul (∣ t ∣) x) (
+          or_elim (le_total 𝟘 x)
+            (λ hx. rw (abs_of_nonneg hx) (
+              sup-eq_left.1 (Real.exp-le-exp.1 (neg-le_self_iff.1 (mul_nonneg (abs_nonneg t) hx)))))
+            λ hx.
+              rw (abs_of_nonpos hx, mul-neg {α = ℝ})
+                (sup-eq_right.1 (Real.exp-le-exp.1 (le-neg_self_iff.1
+                    (mul_nonpos_of_nonneg_of_nonpos (abs_nonneg t) hx)))))
+
+pub mod Integrable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ where
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable
+    -- then for nonnegative `p : ℝ` and any x ∈ [0, |t|),
+    -- `∣ X ∣ ^ p * exp (v * X + x * ∣ X ∣)` is integrable.
+    pub rpow-abs-mul-exp-add_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v x : ℝ}
+        (h_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (h_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ) (h_nonneg : 𝟘 ≤ x)
+        (hx : x < ∣ t ∣) {p : ℝ} (hp : 𝟘 ≤ p)
+        → Integrable (λ a. ∣ X a ∣ ^ p * Real.exp (v * X a + x * ∣ X a ∣)) μ
+    rpow-abs-mul-exp-add_of_Integrable-exp-mul {X} {μ} {t} {v} {x} h_int_pos h_int_neg h_nonneg hx
+          {p} hp =
+        mono (const-mul (exp-abs-mul-abs-add h_int_pos h_int_neg) (c ^ p))
+          (AeStronglyMeasurable.fun-mul
+            (Continuous.comp-AeStronglyMeasurable (Real.Continuous.rpow-const hp) habs)
+            (Continuous.comp-AeStronglyMeasurable (Continuous.rexp Continuous.id') (
+              AeStronglyMeasurable.fun-add (AeStronglyMeasurable.const-mul hXs v)
+                (AeStronglyMeasurable.const-mul habs x))))
+          (ae_of_all μ hle)
       where
-        sq : (x : E) → 𝟘 ≤ ‖ x ‖ ^ₙ 2
-        sq x = rw (pow-two ‖ x ‖) (mul_nonneg {α = Real} (norm_nonneg x) (norm_nonneg x))
+        c : ℝ
+        c = p / (∣ t ∣ - x)
 
-        rg : (a b c : ℝ) → a * c * (b * c) ≡ a * b * c ^ₙ 2
-        rg a b c = rw (pow-two c, mul_assoc a c (b * c), ← mul_assoc c b c, mul_comm c b,
-            mul_assoc b c c, ← mul_assoc a b (c * c))
+        hs : 𝟘 < ∣ t ∣ - x
+        hs = linarith (over_field ℝ ⨾ hx) (reify terms) found tt
 
-        pw : (x : E) → ‖ ⟦ L₁ ⟧ x * ⟦ L₂ ⟧ x ‖ ≤ ‖ L₁ ‖ * ‖ L₂ ‖ * ‖ x ‖ ^ₙ 2
-        pw x = le_of_eq_of_le (norm-mul (⟦ L₁ ⟧ x) (⟦ L₂ ⟧ x)) (
-            subst (λ t. ‖ ⟦ L₁ ⟧ x ‖ * ‖ ⟦ L₂ ⟧ x ‖ ≤ t) (rg ‖ L₁ ‖ ‖ L₂ ‖ ‖ x ‖)
-              (mul-le-mul {α = Real} (ContinuousLinearMap.le-op_norm L₁ x)
-                (ContinuousLinearMap.le-op_norm L₂ x) (norm_nonneg (⟦ L₂ ⟧ x))
-                (mul_nonneg {α = Real} (norm_nonneg L₁) (norm_nonneg x))))
+        huv : v + t ≢ v - t
+        huv e = ne_of_gt (lt_of_le_of_lt h_nonneg hx) (
+            abs-eq-zero.1 (add_self_eq-zero.0 (
+              sym (add-sub-sub_cancel v t t) ∙ ap (λ z. z - (v - t)) e ∙ by_ring (reify terms) tt)))
 
-  -- Continuous bilinear form with value ∫ (L₁ x - ∫ L₁ dμ) (L₂ x - ∫ L₂ dμ) dμ(x) on `(L₁, L₂)` if
-  -- `MemLp id (# 2) μ`. If not, we set it to zero.
-  unfoldable pub covariance_bilin_dual :
-      {mE : MeasurableSpace E} ⦃nE : NormedSpace ℝ E⦄ ⦃borelE : BorelSpace E ⦃msα = mE⦄⦄
-      (μ : Measure⟬ mE ⟭)
-      → StrongDual ℝ E →L⟨ ℝ ⟩ StrongDual ℝ E →L⟨ ℝ ⟩ ℝ
-  covariance_bilin_dual {mE} μ =
-      let instance imE = mE in uncentered_covariance_bilin_dual (Measure.map (◌- ∫∂ μ λ x. x) μ)
+        hXs : AeStronglyMeasurable X μ
+        hXs =
+            AeMeasurable.aestrongly_measurable
+              (AeMeasurable.of_Integrable-exp-mul huv h_int_pos h_int_neg)
+
+        habs : AeStronglyMeasurable (λ a. ∣ X a ∣) μ
+        habs = Continuous.comp-AeStronglyMeasurable (Continuous.abs Continuous.id') hXs
+
+        e2 : (a : Ω₀) → (∣ t ∣ - x) * ∣ X a ∣ + (v * X a + x * ∣ X a ∣) ≡ ∣ t ∣ * ∣ X a ∣ + v * X a
+        e2 a = by_ring (reify terms) tt
+
+        hle : (a : Ω₀)
+            → ‖ ∣ X a ∣ ^ p * Real.exp (v * X a + x * ∣ X a ∣) ‖
+              ≤ ‖ c ^ p * Real.exp (∣ t ∣ * ∣ X a ∣ + v * X a) ‖
+        hle a =
+            rw (Real.norm-eq-abs, Real.norm-eq-abs,
+                abs_of_nonneg (
+                  mul_nonneg (Real.rpow_nonneg (abs_nonneg (X a)) p)
+                    (le_of_lt (Real.exp-pos (v * X a + x * ∣ X a ∣)))),
+                abs_of_nonneg (
+                  mul_nonneg (Real.rpow_nonneg (Positivity.div_nonneg_of_nonneg_of_pos hp hs) p)
+                    (le_of_lt (Real.exp-pos (∣ t ∣ * ∣ X a ∣ + v * X a)))))
+              (le_of_le_of_eq
+                (mul-le-mul_of_nonneg_right
+                  (rw (abs_of_nonneg (le_of_lt hs)) at
+                    (rpow-abs-le-mul-exp-abs (X a) hp (ne_of_gt hs)))
+                  (le_of_lt (Real.exp-pos (v * X a + x * ∣ X a ∣))))
+                (rw
+                  (mul_assoc (c ^ p) (Real.exp ((∣ t ∣ - x) * ∣ X a ∣))
+                      (Real.exp (v * X a + x * ∣ X a ∣)),
+                    ← Real.exp-add)
+                  (ap (λ z. c ^ p * Real.exp z) (e2 a))))
+
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable
+    -- then for any `n : ℕ` and any x ∈ [0, |t|),
+    -- `∣ X ∣ ^ n * exp (v * X + x * ∣ X ∣)` is integrable.
+    pub pow-abs-mul-exp-add_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v x : ℝ}
+        (h_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (h_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ) (h_nonneg : 𝟘 ≤ x)
+        (hx : x < ∣ t ∣) (n : ℕ)
+        → Integrable (λ a. ∣ X a ∣ ^ n * Real.exp (v * X a + x * ∣ X a ∣)) μ
+    pow-abs-mul-exp-add_of_Integrable-exp-mul h_int_pos h_int_neg h_nonneg hx n =
+        simp Real.rpow-nat_cast at (
+          rpow-abs-mul-exp-add_of_Integrable-exp-mul h_int_pos h_int_neg h_nonneg hx
+            (Nat.cast_nonneg n))
+
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable
+    -- then for nonnegative `p : ℝ`, `∣ X ∣ ^ p * exp (v * X)` is integrable.
+    pub rpow-abs-mul-exp_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ) {p : ℝ} (hp : 𝟘 ≤ p)
+        → Integrable (λ ω. ∣ X ω ∣ ^ p * Real.exp (v * X ω)) μ
+    rpow-abs-mul-exp_of_Integrable-exp-mul {X} {μ} {v} ht ht_int_pos ht_int_neg hp =
+        subst (λ f. Integrable f μ) (fun_ext λ a. rw (zero-mul (∣ X a ∣), add-zero (v * X a)) refl)
+          (rpow-abs-mul-exp-add_of_Integrable-exp-mul ht_int_pos ht_int_neg le_rfl
+            (Positivity.abs-pos_of_ne-zero ht) hp)
+
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable, then for all `n : ℕ`,
+    -- `∣ X ∣ ^ n * exp (v * X)` is integrable.
+    pub pow-abs-mul-exp_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ) (n : ℕ)
+        → Integrable (λ ω. ∣ X ω ∣ ^ n * Real.exp (v * X ω)) μ
+    pow-abs-mul-exp_of_Integrable-exp-mul ht ht_int_pos ht_int_neg n =
+        simp Real.rpow-nat_cast at
+          (rpow-abs-mul-exp_of_Integrable-exp-mul ht ht_int_pos ht_int_neg (Nat.cast_nonneg n))
+
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable, then for all nonnegative
+    -- `p : ℝ`, `X ^ p * exp (v * X)` is integrable.
+    pub rpow-mul-exp_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ) {p : ℝ} (hp : 𝟘 ≤ p)
+        → Integrable (λ ω. X ω ^ p * Real.exp (v * X ω)) μ
+    unfolding norm
+    rpow-mul-exp_of_Integrable-exp-mul {X} {μ} {t} {v} ht ht_int_pos ht_int_neg {p} hp =
+        let hX = AeMeasurable.aestrongly_measurable (
+          AeMeasurable.of_Integrable-exp-mul {X = X} {u = v + t} {v = v - t}
+            (sub-ne-zero.0 (of_false (
+                simp
+                  (add-sub-sub_cancel {G = ℝ} _, add_self_eq-zeroᵖ {R = ℝ} {a = _}, is_false ht))))
+            ht_int_pos ht_int_neg) in
+        let E =
+          Continuous.comp-AeStronglyMeasurable (Continuous.rexp (Continuous.id' {X = ℝ}))
+            (AeStronglyMeasurable.const-mul hX v) in
+        let R = Continuous.comp-AeStronglyMeasurable (Real.Continuous.rpow-const hp) hX in
+        mono' (rpow-abs-mul-exp_of_Integrable-exp-mul {X = X} {v = v} ht ht_int_pos ht_int_neg hp)
+          (AeStronglyMeasurable.fun-mul R E)
+          (ae_of_all μ λ ω.
+            rw (norm-mul {α = ℝ} _, Real.abs-exp (v * X ω))
+              (mul-le-mul_of_nonneg_right (Real.abs-rpow-le-abs-rpow (X ω) p)
+                (le_of_lt (Real.exp-pos (v * X ω)))))
+
+    -- If `exp ((v + t) * X)` and `exp ((v - t) * X)` are integrable, then for all `n : ℕ`,
+    -- `X ^ n * exp (v * X)` is integrable.
+    pub pow-mul-exp_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t v : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp ((v + t) * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp ((v - t) * X ω)) μ) (n : ℕ)
+        → Integrable (λ ω. X ω ^ n * Real.exp (v * X ω)) μ
+    pow-mul-exp_of_Integrable-exp-mul ht ht_int_pos ht_int_neg n =
+        simp Real.rpow-nat_cast at
+          (rpow-mul-exp_of_Integrable-exp-mul ht ht_int_pos ht_int_neg (Nat.cast_nonneg n))
+
+    -- If `λ ω. exp (t * X ω)` is integrable at `t` and `- t` for `t ≢ 𝟘`, then `λ ω. ∣ X ω ∣ ^ p`
+    -- is integrable for all nonnegative `p : ℝ`.
+    pub rpow-abs_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp (t * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp (- t * X ω)) μ) {p : ℝ} (hp : 𝟘 ≤ p)
+        → Integrable (λ ω. ∣ X ω ∣ ^ p) μ
+    rpow-abs_of_Integrable-exp-mul {X} {μ} {t} ht ht_int_pos ht_int_neg {p} hp =
+        subst (λ f. Integrable f μ)
+          (fun_ext λ a. rw (zero-mul (X a), Real.exp-zero, mul-one (∣ X a ∣ ^ p)) refl)
+          (rpow-abs-mul-exp_of_Integrable-exp-mul {X = X} {v = 𝟘} ht
+            (subst (λ f. Integrable f μ) (fun_ext λ a. rw (zero-add t) refl) ht_int_pos)
+            (subst (λ f. Integrable f μ) (fun_ext λ a. rw (zero-sub t) refl) ht_int_neg) hp)
+
+    mod _ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp (t * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp (- t * X ω)) μ) where
+      -- If `λ ω. exp (t * X ω)` is integrable at `t` and `- t` for `t ≢ 𝟘`, then `λ ω. ∣ X ω ∣ ^ n`
+      -- is integrable for all `n : ℕ`. That is, all moments of `X` are finite.
+      pub pow-abs_of_Integrable-exp-mul : (n : ℕ) → Integrable (λ ω. ∣ X ω ∣ ^ n) μ
+      pow-abs_of_Integrable-exp-mul n =
+          simp Real.rpow-nat_cast at
+            (rpow-abs_of_Integrable-exp-mul ht ht_int_pos ht_int_neg (Nat.cast_nonneg n))
+
+      -- If `λ ω. exp (t * X ω)` is integrable at `t` and `- t` for `t ≢ 𝟘`, then `λ ω. X ω ^ p` is
+      -- integrable for all nonnegative `p : ℝ`.
+      pub rpow_of_Integrable-exp-mul : {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. X ω ^ p) μ
+      rpow_of_Integrable-exp-mul {p} hp =
+          let e1 : (λ ω. Real.exp (t * X ω)) ≡ (λ ω. Real.exp ((𝟘 + t) * X ω)) =
+            fun_ext λ ω. rw (zero-add t) in
+          let e2 : (λ ω. Real.exp (- t * X ω)) ≡ (λ ω. Real.exp ((𝟘 - t) * X ω)) =
+            fun_ext λ ω. rw (zero-sub t) in
+          let e : (λ ω. X ω ^ p * Real.exp (𝟘 * X ω)) ≡ (λ ω. X ω ^ p) =
+            fun_ext λ ω. rw (zero-mul (X ω), Real.exp-zero, mul-one) in
+          subst (λ f. Integrable f μ) e
+            (rpow-mul-exp_of_Integrable-exp-mul ht (subst (λ f. Integrable f μ) e1 ht_int_pos)
+              (subst (λ f. Integrable f μ) e2 ht_int_neg) hp)
+
+    -- If `λ ω. exp (t * X ω)` is integrable at `t` and `- t` for `t ≢ 𝟘`, then `λ ω. X ω ^ n` is
+    -- integrable for all `n : ℕ`.
+    pub pow_of_Integrable-exp-mul :
+        {X : Ω₀ → ℝ} {μ : Measure Ω₀} {t : ℝ} (ht : t ≢ 𝟘)
+        (ht_int_pos : Integrable (λ ω. Real.exp (t * X ω)) μ)
+        (ht_int_neg : Integrable (λ ω. Real.exp (- t * X ω)) μ) (n : ℕ)
+        → Integrable (λ ω. X ω ^ n) μ
+    pow_of_Integrable-exp-mul ht ht_int_pos ht_int_neg n =
+        simp Real.rpow-nat_cast at
+          (rpow_of_Integrable-exp-mul ht ht_int_pos ht_int_neg (Nat.cast_nonneg' n))
+
+mod _ {l u v : ℝ} (hv : v ∈ Set.Ioo l u) where
+  pub add-half-inf-sub-mem-Ioo : v + min (v - l) (u - v) / # 2 ∈ Set.Ioo l u
+  add-half-inf-sub-mem-Ioo =
+      let (a, b) = Set.mem-Ioo.0 hv in
+      let hm : 𝟘 < min (v - l) (u - v) =
+        lt-min_iff.1 (linarith (over_field ℝ ⨾ a) (reify terms) found tt,
+          linarith (over_field ℝ ⨾ b) (reify terms) found tt) in
+      let hr : min (v - l) (u - v) ≤ u - v = min-le_right (v - l) (u - v) in
+      Set.mem-Ioo.1 (linarith (over_field ℝ ⨾ a ⨾ hm) (reify terms) found tt,
+        linarith (over_field ℝ ⨾ hm ⨾ hr ⨾ b) (reify terms) found tt)
+
+  pub sub-half-inf-sub-mem-Ioo : v - min (v - l) (u - v) / # 2 ∈ Set.Ioo l u
+  sub-half-inf-sub-mem-Ioo =
+      let (a, b) = Set.mem-Ioo.0 hv in
+      let hm : 𝟘 < min (v - l) (u - v) =
+        lt-min_iff.1 (linarith (over_field ℝ ⨾ a) (reify terms) found tt,
+          linarith (over_field ℝ ⨾ b) (reify terms) found tt) in
+      let hr : min (v - l) (u - v) ≤ v - l = min-le_left (v - l) (u - v) in
+      Set.mem-Ioo.1 (linarith (over_field ℝ ⨾ hm ⨾ hr ⨾ a) (reify terms) found tt,
+        linarith (over_field ℝ ⨾ b ⨾ hm) (reify terms) found tt)
+
+pub mod AeMeasurable where
+  -- If the interior of the interval `integrable_exp_set X μ` is nonempty,
+  -- then `X` is a.e. measurable.
+  pub of_mem-interior-integrable_exp_set {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {v : ℝ}
+      (hv : v ∈ interior (integrable_exp_set X μ))
+      → AeMeasurable X μ
+  unfolding Set Set.Ioo integrable_exp_set ◌∈ᵖ◌ ◌≤ᵖ◌
+  of_mem-interior-integrable_exp_set {Ω₀} {v} hv =
+      obtain₂ (simp mem-nhds_iff_exists_Ioo-subset at (simp mem-interior_iff_mem-nhds at hv))
+        λ l u' (hvlu, hs).
+          let s = min (v - l) (u' - v) / # 2 in
+          let ht : 𝟘 < s = half-pos (
+            lt-min_iff.1 (linarith (over_field ℝ ⨾ hvlu ⬝₀) (reify terms) found tt,
+              linarith (over_field ℝ ⨾ hvlu ⬝₁) (reify terms) found tt)) in
+          of_Integrable-exp-mul
+            (sub-ne-zero.0
+              λ h. ne_of_gt ht (add_self_eq-zero.0 (rw (add-sub-sub_cancel {G = ℝ}) at h)))
+            (Set.Subset.unfold hs _ (add-half-inf-sub-mem-Ioo hvlu))
+            (Set.Subset.unfold hs _ (sub-half-inf-sub-mem-Ioo hvlu))
+
+pub mod Integrable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ}
+      {μ : Measure Ω₀} where
+    mod _ {v : ℝ} (hv : v ∈ interior (integrable_exp_set X μ)) where
+      -- If `v` belongs to the interior of the interval `integrable_exp_set X μ`,
+      -- then `∣ X ∣ ^ p * exp (v * X)` is integrable for all nonnegative `p : ℝ`.
+      pub rpow-abs-mul-exp_of_mem-interior-integrable_exp_set :
+          {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. ∣ X ω ∣ ^ p * Real.exp (v * X ω)) μ
+      unfolding Set.Subsetᵖ Set.Unwrapᵖ integrable_exp_set ◌∈ᵖ◌ ◌≤ᵖ◌
+      rpow-abs-mul-exp_of_mem-interior-integrable_exp_set hp =
+          obtain₂ (mem-nhds_iff_exists_Ioo-subset.0 (mem-interior_iff_mem-nhds.0 hv)) λ l u' h.
+            let (hvlu, hs) = h in
+            let (a, b) = Set.mem-Ioo.0 hvlu in
+            let hm : 𝟘 < min (v - l) (u' - v) =
+              lt-min_iff.1 (linarith (over_field ℝ ⨾ a) (reify terms) found tt,
+                linarith (over_field ℝ ⨾ b) (reify terms) found tt) in
+            rpow-abs-mul-exp_of_Integrable-exp-mul (ne_of_gt (half-pos hm))
+              (Set.Subset.unfold hs _ (add-half-inf-sub-mem-Ioo hvlu))
+              (Set.Subset.unfold hs _ (sub-half-inf-sub-mem-Ioo hvlu)) hp
+
+      -- If `v` belongs to the interior of the interval `integrable_exp_set X μ`,
+      -- then `∣ X ∣ ^ n * exp (v * X)` is integrable for all `n : ℕ`.
+      pub pow-abs-mul-exp_of_mem-interior-integrable_exp_set :
+          (n : ℕ) → Integrable (λ ω. ∣ X ω ∣ ^ n * Real.exp (v * X ω)) μ
+      pow-abs-mul-exp_of_mem-interior-integrable_exp_set n =
+          simp Real.rpow-nat_cast at
+            (rpow-abs-mul-exp_of_mem-interior-integrable_exp_set (Nat.cast_nonneg' n))
+
+      -- If `v` belongs to the interior of the interval `integrable_exp_set X μ`,
+      -- then `X ^ p * exp (v * X)` is integrable for all nonnegative `p : ℝ`.
+      pub rpow-mul-exp_of_mem-interior-integrable_exp_set :
+          {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. X ω ^ p * Real.exp (v * X ω)) μ
+      unfolding Set.Subsetᵖ Set.Unwrapᵖ integrable_exp_set ◌∈ᵖ◌ ◌≤ᵖ◌
+      rpow-mul-exp_of_mem-interior-integrable_exp_set hp =
+          obtain₂ (mem-nhds_iff_exists_Ioo-subset.0 (mem-interior_iff_mem-nhds.0 hv)) λ l u' h.
+            let (hvlu, hs) = h in
+            let (a, b) = Set.mem-Ioo.0 hvlu in
+            let hm : 𝟘 < min (v - l) (u' - v) =
+              lt-min_iff.1 (linarith (over_field ℝ ⨾ a) (reify terms) found tt,
+                linarith (over_field ℝ ⨾ b) (reify terms) found tt) in
+            rpow-mul-exp_of_Integrable-exp-mul (ne_of_gt (half-pos hm))
+              (Set.Subset.unfold hs _ (add-half-inf-sub-mem-Ioo hvlu))
+              (Set.Subset.unfold hs _ (sub-half-inf-sub-mem-Ioo hvlu)) hp
+
+      -- If `v` belongs to the interior of the interval `integrable_exp_set X μ`,
+      -- then `X ^ n * exp (v * X)` is integrable for all `n : ℕ`.
+      pub pow-mul-exp_of_mem-interior-integrable_exp_set :
+          (n : ℕ) → Integrable (λ ω. X ω ^ n * Real.exp (v * X ω)) μ
+      pow-mul-exp_of_mem-interior-integrable_exp_set n =
+          subst (λ f. Integrable f μ)
+            (fun_ext λ ω. ap (◌* Real.exp (v * X ω)) (Real.rpow-nat_cast (X ω) n))
+            (rpow-mul-exp_of_mem-interior-integrable_exp_set (Nat.cast_nonneg' n))
+
+    mod _ (h : 𝟘ℝ ∈ interior (integrable_exp_set X μ)) where
+      -- If 0 belongs to the interior of the interval `integrable_exp_set X μ`, then `∣ X ∣ ^ p` is
+      -- integrable for all nonnegative `p : ℝ`.
+      pub rpow-abs_of_mem-interior-integrable_exp_set :
+          {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. ∣ X ω ∣ ^ p) μ
+      rpow-abs_of_mem-interior-integrable_exp_set {p} hp =
+          let e : (λ ω. ∣ X ω ∣ ^ p * Real.exp (𝟘 * X ω)) ≡ (λ ω. ∣ X ω ∣ ^ p) =
+            fun_ext λ ω. rw (zero-mul (X ω), Real.exp-zero, mul-one {M = ℝ}) in
+          subst (λ f. Integrable f μ) e (rpow-abs-mul-exp_of_mem-interior-integrable_exp_set h hp)
+
+      -- If 0 belongs to the interior of the interval `integrable_exp_set X μ`,
+      -- then `∣ X ∣ ^ n` is integrable for all `n : ℕ`.
+      pub pow-abs_of_mem-interior-integrable_exp_set : (n : ℕ) → Integrable (λ ω. ∣ X ω ∣ ^ n) μ
+      pow-abs_of_mem-interior-integrable_exp_set n =
+          let e : (λ ω. ∣ X ω ∣ ^ n * Real.exp (𝟘 * X ω)) ≡ (λ ω. ∣ X ω ∣ ^ n) =
+            fun_ext λ ω. rw (zero-mul (X ω), Real.exp-zero, mul-one {M = ℝ}) in
+          subst (λ f. Integrable f μ) e (pow-abs-mul-exp_of_mem-interior-integrable_exp_set h n)
+
+      -- If 0 belongs to the interior of the interval `integrable_exp_set X μ`, then `X ^ p` is
+      -- integrable for all nonnegative `p : ℝ`.
+      pub rpow_of_mem-interior-integrable_exp_set :
+          {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. X ω ^ p) μ
+      rpow_of_mem-interior-integrable_exp_set {p} hp =
+          let e : (λ (ω : Ω₀). X ω ^ p * Real.exp (𝟘 * X ω)) ≡ (λ (ω : Ω₀). X ω ^ p) =
+            fun_ext λ ω. rw (zero-mul (X ω), Real.exp-zero, mul-one (X ω ^ p)) in
+          subst (λ f. Integrable f μ) e (rpow-mul-exp_of_mem-interior-integrable_exp_set h hp)
+
+      -- If 0 belongs to the interior of the interval `integrable_exp_set X μ`,
+      -- then `X ^ n` is integrable for all `n : ℕ`.
+      pub pow_of_mem-interior-integrable_exp_set : (n : ℕ) → Integrable (λ ω. X ω ^ n) μ
+      pow_of_mem-interior-integrable_exp_set n =
+          let e : (λ (ω : Ω₀). X ω ^ n * Real.exp (𝟘 * X ω)) ≡ (λ (ω : Ω₀). X ω ^ n) =
+            fun_ext λ ω. rw (zero-mul (X ω), Real.exp-zero, mul-one (X ω ^ n)) in
+          subst (λ f. Integrable f μ) e (pow-mul-exp_of_mem-interior-integrable_exp_set h n)
+
+      -- If 0 belongs to the interior of the interval `integrable_exp_set X μ`, then `X` is
+      -- integrable.
+      pub of_mem-interior-integrable_exp_set : Integrable X μ
+      of_mem-interior-integrable_exp_set =
+          let e : (λ (ω : Ω₀). X ω ^ₙ 1) ≡ X = fun_ext λ ω. pow-one (X ω) in
+          subst (λ (f : Ω₀ → ℝ). Integrable f μ) e (pow_of_mem-interior-integrable_exp_set 1)
+
+    pub cexp-mul_of_re-mem-integrable_exp_set :
+        {z : ℂ} (hX : AeMeasurable X μ) (hz : z.re ∈ integrable_exp_set X μ)
+        → Integrable (λ ω. Complex.exp (z * ↑ℂ (X ω))) μ
+    unfolding Set integrable_exp_set ◌∈ᵖ◌
+    cexp-mul_of_re-mem-integrable_exp_set {z} hX hz =
+        let hi : Integrable (λ ω. Real.exp (z.re * X ω)) μ = hz in
+        let e : (λ (ω : Ω₀). Real.exp (z.re * X ω)) ≡ (λ (ω : Ω₀). ‖ Complex.exp (z * ↑ℂ (X ω)) ‖) =
+          fun_ext λ ω.
+            sym (rw (Complex.norm-exp, Complex.mul-re, mul-zero z.im, sub-zero (z.re * X ω))) in
+        (norm_iff (
+            Continuous.comp-AeStronglyMeasurable (Continuous.cexp Continuous.id') (
+              AeStronglyMeasurable.const-mul
+                (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real
+                  (AeMeasurable.aestrongly_measurable hX))
+                z))).0
+          (subst (λ f. Integrable f μ) e hi)
 
 pub mod MemLp where
-  pub id_of_self_sub-integral {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃mE : MeasurableSpace E⦄
-      ⦃nE : NormedSpace ℝ E⦄ {μ : Measure E} {p : ℝ≥0∞} (h_Lp : MemLp (◌- ∫∂ μ λ y. y) p μ)
-      → MemLp id p μ
-  id_of_self_sub-integral {E} {μ} {p} h_Lp = rw eid (add h_Lp hc)
-    where
-      eid : id ≡ (◌- ∫∂ μ λ y. y) + λ _. ∫∂ μ λ y. y
-      eid = fun_ext λ x. sym (sub-add_cancel x (∫∂ μ λ y. y))
+  -- If 0 belongs to the interior of `integrable_exp_set X μ`, then `X` is in ℒp for all finite `p`.
+  pub of_mem-interior-integrable_exp_set {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀}
+      (h : 𝟘ℝ ∈ interior (integrable_exp_set X μ)) (p : ℝ≥0)
+      → MemLp X (↑ℝ≥0∞ p) μ
+  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.to_real WithTop.rec_top_coe
+      WithTop.untop_d norm
+  of_mem-interior-integrable_exp_set {Ω₀} h p =
+      let hX =
+        AeMeasurable.aestrongly_measurable (AeMeasurable.of_mem-interior-integrable_exp_set h) in
+      by_em (p ≡ 𝟘) (λ z. simp (z, zero_iff_AeStronglyMeasurable) hX)
+        λ z.
+          simp (← Integrable.norm-rpow_iff hX (λ e. z (EnnReal.coe_inj.0 e)) EnnReal.coe-ne-top)
+            (Integrable.rpow-abs_of_mem-interior-integrable_exp_set h (dec p.1))
 
-      tw : ◌≤◌ {α = ℝ} 𝟘 (# 2)
-      tw = Nat.of_nat_nonneg 2
+pub mod Integrable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀}
+      {z : ℂ} (hz : z.re ∈ interior (integrable_exp_set X μ)) where
+    pub cexp-mul_of_re-mem-interior-integrable_exp_set :
+        Integrable (λ ω. Complex.exp (z * ↑ℂ (X ω))) μ
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    cexp-mul_of_re-mem-interior-integrable_exp_set =
+        cexp-mul_of_re-mem-integrable_exp_set (AeMeasurable.of_mem-interior-integrable_exp_set hz)
+          (Set.Subset.unfold interior-subset z.re hz)
 
-      sb : (y c : E) → y - (y - c) ≡ c
-      sb y c = by_abel (reify vectors) tt
+    pub rpow-abs-mul-cexp_of_re-mem-interior-integrable_exp_set :
+        {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. ↑ℂ (∣ X ω ∣ ^ p) * Complex.exp (z * ↑ℂ (X ω))) μ
+    unfolding norm
+    rpow-abs-mul-cexp_of_re-mem-interior-integrable_exp_set {p} hp =
+        let hX =
+          AeMeasurable.aestrongly_measurable (AeMeasurable.of_mem-interior-integrable_exp_set hz) in
+        let e : (λ (ω : Ω₀). ‖ ↑ℂ (∣ X ω ∣ ^ p) * Complex.exp (z * ↑ℂ (X ω)) ‖)
+            ≡ (λ ω. ∣ X ω ∣ ^ p * Real.exp (z.re * X ω)) =
+          fun_ext λ ω.
+            Complex.norm-mul _ _
+            ∙ ap₂ ◌*◌
+                (Complex.norm_real _
+                  ∙ Real.abs-rpow_of_nonneg (abs_nonneg (X ω))
+                  ∙ ap (λ y. y ^ p) (abs-abs (X ω)))
+                (Complex.norm-exp _
+                  ∙ ap Real.exp (
+                      Complex.mul-re z (↑ℂ (X ω))
+                      ∙ ap (λ y. z.re * X ω - y) (mul-zero z.im)
+                      ∙ sub-zero _)) in
+        (norm_iff (
+            AeStronglyMeasurable.fun-mul
+              (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real (
+                Continuous.comp-AeStronglyMeasurable (Real.Continuous.rpow-const hp)
+                  (Continuous.comp-AeStronglyMeasurable (Continuous.abs Continuous.id') hX)))
+              (Continuous.comp-AeStronglyMeasurable (Continuous.cexp Continuous.id') (
+                AeStronglyMeasurable.const-mul
+                  (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real hX) z)))).0
+          (subst (λ f. Integrable f μ) (sym e)
+            (rpow-abs-mul-exp_of_mem-interior-integrable_exp_set hz hp))
 
-      lin : {a b d : ℝ} → a ≤ b + d → # 2 * b ≤ a → a ≤ # 2 * d
-      lin h1 h2 = linarith (over_field ℝ ⨾ h1 ⨾ h2) (reify terms) found tt
+    pub pow-abs-mul-cexp_of_re-mem-interior-integrable_exp_set :
+        (n : ℕ) → Integrable (λ ω. ↑ℂ (∣ X ω ∣) ^ n * Complex.exp (z * ↑ℂ (X ω))) μ
+    pow-abs-mul-cexp_of_re-mem-interior-integrable_exp_set n =
+        simp (Real.rpow-nat_cast, Complex.of_real-pow) at
+          (rpow-abs-mul-cexp_of_re-mem-interior-integrable_exp_set (Nat.cast_nonneg n))
 
-      lin2 : {a s b t : ℝ} → a ≤ # 2 * b → 𝟘 ≤ s → 𝟘 ≤ t → s * a ≤ # 2 * s * b + t
-      lin2 h hs ht =
-          linarith (over_field ℝ ⨾ mul-le-mul_of_nonneg_left h hs ⨾ ht) (reify terms) found tt
+    pub rpow-mul-cexp_of_re-mem-interior-integrable_exp_set :
+        {p : ℝ} (hp : 𝟘 ≤ p) → Integrable (λ ω. ↑ℂ (X ω ^ p) * Complex.exp (z * ↑ℂ (X ω))) μ
+    rpow-mul-cexp_of_re-mem-interior-integrable_exp_set {p} hp =
+        let hX =
+          AeMeasurable.aestrongly_measurable (AeMeasurable.of_mem-interior-integrable_exp_set hz) in
+        mono (rpow-abs-mul-exp_of_mem-interior-integrable_exp_set hz hp)
+          (AeStronglyMeasurable.fun-mul
+            (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real
+              (Continuous.comp-AeStronglyMeasurable (Real.Continuous.rpow-const hp) hX))
+            (Continuous.comp-AeStronglyMeasurable (Continuous.cexp Continuous.id') (
+              AeStronglyMeasurable.const-mul
+                (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real hX) z)))
+          (ae_of_all μ λ ω.
+            let h : 𝟘 ≤ ∣ X ω ∣ ^ p * Real.exp (z.re * X ω) =
+              subst (λ t. t ≤ ∣ X ω ∣ ^ p * Real.exp (z.re * X ω))
+                (zero-mul (Real.exp (z.re * X ω)))
+                (mul-le-mul_of_nonneg_right (Real.rpow_nonneg (abs_nonneg (X ω)) p)
+                  (le_of_lt (Real.exp-pos (z.re * X ω)))) in
+            let e : ‖ ↑ℂ (X ω ^ p) * Complex.exp (z * ↑ℂ (X ω)) ‖
+                ≡ ∣ X ω ^ p ∣ * Real.exp (z.re * X ω) =
+              norm-mul (↑ℂ (X ω ^ p)) (Complex.exp (z * ↑ℂ (X ω)))
+              ∙ ap₂ ◌*◌ (Complex.norm_real (X ω ^ p) ∙ Real.norm-eq-abs (X ω ^ p)) (
+                  Complex.norm-exp (z * ↑ℂ (X ω))
+                  ∙ ap Real.exp (
+                      Complex.mul-re z (↑ℂ (X ω))
+                      ∙ ap (λ t. z.re * X ω - t) (mul-zero z.im)
+                      ∙ sub-zero (z.re * X ω))) in
+            let m : ∣ X ω ^ p ∣ * Real.exp (z.re * X ω) ≤ ‖ ∣ X ω ∣ ^ p * Real.exp (z.re * X ω) ‖ =
+              subst (λ t. ∣ X ω ^ p ∣ * Real.exp (z.re * X ω) ≤ t)
+                (sym (Real.norm-eq-abs (∣ X ω ∣ ^ p * Real.exp (z.re * X ω)) ∙ abs_of_nonneg h))
+                (mul-le-mul_of_nonneg_right (Real.abs-rpow-le-abs-rpow (X ω) p)
+                  (le_of_lt (Real.exp-pos (z.re * X ω)))) in
+            subst (λ t. t ≤ ‖ ∣ X ω ∣ ^ p * Real.exp (z.re * X ω) ‖) (sym e) m)
 
-      bd : (c : E)
-          → c ≢ 𝟘
-          → (r : ℝ) → 𝟘 ≤ r
-          → (y : E) → ‖ (‖ c ‖ ^ r) ‖ ≤ # 2 * ‖ c ‖ ^ (r - 𝟙) * ‖ y ‖ + # 2 ^ r * ‖ y - c ‖ ^ r
-      bd c hc0 r hr0 y =
-          rw (Real.norm-eq-abs (‖ c ‖ ^ r), abs_of_nonneg (Real.rpow_nonneg (norm_nonneg c) r))
-            (or_elim (le_total (# 2 * ‖ y ‖) ‖ c ‖)
-              (λ h.
-                le_trans
-                  (Real.rpow-le-rpow (norm_nonneg c)
-                    (lin (le_of_eq_of_le (ap (λ z. ‖ z ‖) (sym (sb y c))) (norm-sub-le y (y - c)))
-                      h)
-                    hr0)
-                  (rw (Real.mul-rpow tw (norm_nonneg (y - c))) (
-                    rw (zero-add (# 2 ^ r * ‖ y - c ‖ ^ r)) at (
-                      add-le-add
-                        (mul_nonneg (mul_nonneg tw (Real.rpow_nonneg (norm_nonneg c) (r - 𝟙)))
-                          (norm_nonneg y))
-                        (le_refl (# 2 ^ r * ‖ y - c ‖ ^ r))))))
-              λ h.
-                rw
-                  (rw (sub-add_cancel r 𝟙, Real.rpow-one ‖ c ‖) at
-                    (Real.rpow-add (norm-pos_iff.1 hc0) (r - 𝟙) 𝟙))
-                  (lin2 h (Real.rpow_nonneg (norm_nonneg c) (r - 𝟙)) (
-                    mul_nonneg (Real.rpow_nonneg tw r) (Real.rpow_nonneg (norm_nonneg (y - c)) r))))
-
-      hc : MemLp (λ _. ∫∂ μ λ y. y) p μ
-      hc =
-          by_em (∫∂ μ (λ y. y) ≡ 𝟘) (λ hx. rw hx zero')
-            λ hx.
-              or_elim (eq-or-ne p 𝟘)
-                (λ e. rw e (zero_iff_AeStronglyMeasurable.1 AeStronglyMeasurable.const))
-                λ hp0.
-                  or_elim (eq-or-ne p ⊤) (λ e. rw e (top-const _))
-                    λ hpt. (Integrable.norm-rpow_iff AeStronglyMeasurable.const hp0 hpt).0 (
-                      Integrable.mono'
-                        (Integrable.add
-                          (Integrable.const-mul
-                            (Integrable.norm (Contrapose.contrapose₂ integral_undef hx))
-                            (# 2 * ‖ ∫∂ μ (λ y. y) ‖ ^ (EnnReal.to_real p - 𝟙)))
-                          (Integrable.const-mul (Integrable-norm-rpow h_Lp hp0 hpt)
-                            (# 2 ^ EnnReal.to_real p)))
-                        AeStronglyMeasurable.const
-                        (ae_of_all μ (
-                          bd _ hx _
-                            unfold EnnReal.to_real in NnReal.coe_nonneg (EnnReal.to_nn_real p))))
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃mE : MeasurableSpace E⦄
-    ⦃nE : NormedSpace ℝ E⦄ ⦃borelE : BorelSpace E⦄ where
-  pub covariance_bilin_dual_of_not-MemLp' :
-      {μ : Measure E} (h : ¬ MemLp (◌- ∫∂ μ λ y. y) (# 2) μ) (L₁ L₂ : StrongDual ℝ E)
-      → ⟦ ⟦ covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ≡ 𝟘
-  unfolding covariance_bilin_dual
-  covariance_bilin_dual_of_not-MemLp' h L₁ L₂ =
-      uncentered_covariance_bilin_dual_of_not-MemLp
-        (λ m. h ((MeasurableEmbedding.MemLp-map-measure_iff (MeasurableEmbedding.sub_right _)).0 m))
-        L₁ L₂
-
-  pub covariance_bilin_dual_of_not-MemLp :
-      {μ : Measure E} (h : ¬ MemLp id (# 2) μ) (L₁ L₂ : StrongDual ℝ E)
-      → ⟦ ⟦ covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ≡ 𝟘
-  covariance_bilin_dual_of_not-MemLp h L₁ L₂ =
-      covariance_bilin_dual_of_not-MemLp' (λ m. h (MemLp.id_of_self_sub-integral m)) L₁ L₂
-
-  pub covariance_bilin_dual-zero : covariance_bilin_dual (𝟘 {α = Measure E}) ≡ 𝟘
-  unfolding covariance_bilin_dual
-  covariance_bilin_dual-zero =
-      ap uncentered_covariance_bilin_dual (Measure.map-zero _)
-      ∙ uncentered_covariance_bilin_dual-zero
-
-  pub covariance_bilin_dual_comm : {μ : Measure E} (L₁ L₂ : StrongDual ℝ E)
-      → ⟦ ⟦ covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ≡ ⟦ ⟦ covariance_bilin_dual μ ⟧ L₂ ⟧ L₁
-  unfolding covariance_bilin_dual
-  covariance_bilin_dual_comm {μ} L₁ L₂ =
-      by_em (MemLp (◌- ∫∂ μ λ y. y) (# 2) μ)
-        (λ m.
-          let h' =
-            (MeasurableEmbedding.MemLp-map-measure_iff (MeasurableEmbedding.sub_right
-                  (∫∂ μ λ y. y))).1
-              m in
-          uncentered_covariance_bilin_dual_apply h' L₁ L₂
-          ∙ ap (∫∂ _) (fun_ext λ x. mul_comm _ _)
-          ∙ sym (uncentered_covariance_bilin_dual_apply h' L₂ L₁))
-        λ n.
-          covariance_bilin_dual_of_not-MemLp' n L₁ L₂
-          ∙ sym (covariance_bilin_dual_of_not-MemLp' n L₂ L₁)
-
-  pub covariance_bilin_dual_self_nonneg :
-      {μ : Measure E} (L : StrongDual ℝ E) → 𝟘 ≤ ⟦ ⟦ covariance_bilin_dual μ ⟧ L ⟧ L
-  unfolding ContinuousLinearMap.bilinear_comp ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp
-      ContinuousLinearMap.flip ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe Function.curry
-      IsBoundedBilinearMap.to_continuous_linear_map LinearMap.flip
-      LinearMap.mk_continuous_of_exists_bound LinearMap.mk_continuous_of_exists_bound₂
-      LinearMap.mk_continuous₂_of_exists LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-      covariance_bilin_dual uncentered_covariance_bilin_dual
-  covariance_bilin_dual_self_nonneg {μ} L =
-      by_em (MemLp id (# 2) μ)
-        (λ m.
-          Real.inner_self_nonneg
-            {x = ⟦ StrongDual.to_lp {𝕜 = ℝ} (Measure.map (◌- ∫∂ μ λ x. x) μ) (# 2) ⟧ L})
-        λ n. rw (covariance_bilin_dual_of_not-MemLp n L L) (Std.le_refl 𝟘)
-
-  pub IsPosSemidef-covariance_bilin_dual : {μ : Measure E}
-      → LinearMap.BilinForm.IsPosSemidef (ContinuousLinearMap.to_bilin_form
-          (covariance_bilin_dual μ))
-  unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.to_bilin_form
-      ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe
-  IsPosSemidef-covariance_bilin_dual =
-      LinearMap.BilinForm.IsPosSemidef.mk
-        (LinearMap.BilinForm.IsSymm.mk λ x y. in_eq (covariance_bilin_dual_comm x y))
-        (LinearMap.BilinForm.IsNonneg.mk covariance_bilin_dual_self_nonneg)
-
-  mod _ ⦃cplE : CompleteSpace E⦄ {μ : Measure E} ⦃fmμ : IsFiniteMeasure μ⦄
-      (h : MemLp id (# 2) μ) where
-    pub covariance_bilin_dual_apply : (L₁ L₂ : StrongDual ℝ E)
-        → ⟦ ⟦ covariance_bilin_dual μ ⟧ L₁ ⟧ L₂
-          ≡ ∫∂ μ λ x. (⟦ L₁ ⟧ x - ∫∂ μ ⟦ L₁ ⟧) * (⟦ L₂ ⟧ x - ∫∂ μ ⟦ L₂ ⟧)
-    unfolding covariance_bilin_dual
-    covariance_bilin_dual_apply L₁ L₂ =
-        let c = ∫∂ μ λ y. y in
-        rw
-          (uncentered_covariance_bilin_dual_apply
-              ((MeasurableEmbedding.MemLp-map-measure_iff (MeasurableEmbedding.sub_right c)).1
-                (MemLp.sub h (MemLp.const c)))
-              L₁ L₂,
-            integral-map (AeMeasurable.sub-const AeMeasurable.id c) (
-              AeStronglyMeasurable.fun-mul
-                (Continuous.aestrongly_measurable
-                  (Continuous.clm_apply {f = λ _. L₁} Continuous.const Continuous.id'))
-                (Continuous.aestrongly_measurable
-                  (Continuous.clm_apply {f = λ _. L₂} Continuous.const Continuous.id'))),
-            ContinuousLinearMap.integral-comp_comm L₁ (MemLp.integrable Nat.one-le-of_nat h),
-            ContinuousLinearMap.integral-comp_comm L₂ (MemLp.integrable Nat.one-le-of_nat h))
-          (ap (∫∂ μ) (fun_ext λ x. ap₂ ◌*◌ (map-sub L₁ x _) (map-sub L₂ x _)))
-
-    pub covariance_bilin_dual_apply' : (L₁ L₂ : StrongDual ℝ E)
-        → ⟦ ⟦ covariance_bilin_dual μ ⟧ L₁ ⟧ L₂
-          ≡ ∫∂ μ λ x. ⟦ L₁ ⟧ (x - ∫∂ μ λ x. x) * ⟦ L₂ ⟧ (x - ∫∂ μ λ x. x)
-    covariance_bilin_dual_apply' L₁ L₂ =
-        rw (covariance_bilin_dual_apply L₁ L₂,
-            ContinuousLinearMap.integral-comp_comm L₁ (MemLp.integrable Nat.one-le-of_nat h),
-            ContinuousLinearMap.integral-comp_comm L₂ (MemLp.integrable Nat.one-le-of_nat h))
-          (ap (∫∂ μ) (fun_ext λ x. sym (ap₂ ◌*◌ (map-sub L₁ x _) (map-sub L₂ x _))))
-
-    pub covariance_bilin_dual-eq-covariance : (L₁ L₂ : StrongDual ℝ E)
-        → ⟦ ⟦ covariance_bilin_dual μ ⟧ L₁ ⟧ L₂ ≡ covariance ⟦ L₁ ⟧ ⟦ L₂ ⟧ μ
-    unfolding covariance
-    covariance_bilin_dual-eq-covariance L₁ L₂ = covariance_bilin_dual_apply L₁ L₂
-
-    pub covariance_bilin_dual_self_eq-variance :
-        (L : StrongDual ℝ E) → ⟦ ⟦ covariance_bilin_dual μ ⟧ L ⟧ L ≡ variance ⟦ L ⟧ μ
-    covariance_bilin_dual_self_eq-variance L =
-        covariance_bilin_dual-eq-covariance L L
-        ∙ covariance_self (Measurable.aemeasurable (ContinuousLinearMap.measurable L))
-
--- ── rulesets
-pub ruleset simps = (StrongDual.to_lpₗ_apply, StrongDual.to_lpₗ_of_not-MemLp,
-    StrongDual.to_lp_of_not-MemLp, covariance_bilin_dual_of_not-MemLp,
-    covariance_bilin_dual_self_nonneg, StrongDual.to_lp_apply,
-    uncentered_covariance_bilin_dual-zero, covariance_bilin_dual-zero)
+    pub pow-mul-cexp_of_re-mem-interior-integrable_exp_set :
+        (n : ℕ) → Integrable (λ ω. ↑ℂ (X ω) ^ n * Complex.exp (z * ↑ℂ (X ω))) μ
+    pow-mul-cexp_of_re-mem-interior-integrable_exp_set n =
+        subst (λ f. Integrable f μ)
+          (fun_ext λ ω.
+            ap (◌* Complex.exp (z * Complex.of_real (X ω)))
+              (ap Complex.of_real (Real.rpow-nat_cast (X ω) n) ∙ Complex.of_real-pow (X ω) n))
+          (rpow-mul-cexp_of_re-mem-interior-integrable_exp_set (Nat.cast_nonneg n))

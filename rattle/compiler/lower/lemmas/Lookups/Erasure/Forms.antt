@@ -1,192 +1,226 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the head of an entry with a term says of its children.
+-- What a visit keeps.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.lower.specs.Internal.Erasures.Erasable use GetsTerm, IsOn, shown, shown_by
-from Rattle.lower.specs.Internal.Ready use lang_by, world_by
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Shown use gets_term, has_term, shown_is
+from Prim.Native.Nat use ℕ
+from Rattle.lower.specs.Internal.Erasures.Erasable use
+    GetsTerm, IsOn, IsSound, IsTerm, Matches, NamesTerm, OnlyMakes, StaysOn, Widens, shown_by
+from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, IsVisited
+from Rattle.lower.specs.Internal.Erasures.Interning use KeepsSetup
+from Rattle.lower.specs.Internal.Ready use HasVisited, KnowsEntry, KnowsTerm, KnowsType
 from Rattle.lower.types use
     context-Context as Context, erasure-Erased as Erased, erasure-Erasure as Erasure
-from Rattle.types.specs.Arity use least_children
-from Rattle.types.specs.Checks.Kinds use HasArguments, family_at, impl_shows
-from Rattle.types.specs.Checks.Settled use HasForm, IsSettled, is_apply, is_function
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Options use IsSomeAnd-more
-from Rattle.types.specs.Table use Has, node_at
-from Rattle.types.types use head-Head as Head, lang-LangItem as LangItem, table-Ty as Ty
-from RattleLanguage.Options use all
-from RattleLemmas.Options use IfSome, IsSomeAnd
-from RattleLemmas.Proofs.Quantifiers use All_weaken, Any-cons, Any-head
-from RattleLemmas.Quantifiers use All, Any
-from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use test_of
-from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use Bool, false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none as None, some as Some
-from std.Path use subst, ◌≡◌
+from Rattle.types.specs.Table use Has
+from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
+from RattleLemmas.Proofs.Quantifiers use All_weaken
+from RattleLemmas.Quantifiers use All
+from native.List use length
+from std.List use List
+from std.Option use Option
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-one_fails : {A : Type 0} (test : A → Bool) (list : List A)
-    → all test list ≡ false
-    → Any (λ it. test it ≡ false) list
-one_fails _ [] never = absurd (cc only never)
-one_fails test (first ∷ rest) fails = elim (test_of (test first)) [
-  | inl passes ↦
-      Any-cons (λ it. test it ≡ false) first rest (one_fails test rest (rw passes at fails))
-  | inr other ↦ Any-head (λ it. test it ≡ false) first rest other
-]
+pub KeepsSetup-refl : (it : Erasure) → KeepsSetup it it
+KeepsSetup-refl _ = record {
+  parameter_count = refl;
+  parameters = refl;
+  first_sealed = refl;
+  non_null = refl;
+  table = refl;
+}
 
--- What no witness has.
-abbrev pub ShowsNothing : Head → Type 0
-ShowsNothing (Head.Parameter _) = ⊥
-ShowsNothing (Head.Impl _) = ⊥
-ShowsNothing (Head.BuiltIn _) = ⊥
-ShowsNothing (Head.Part _) = ⊥
-ShowsNothing (Head.Apply _) = ⊥
-ShowsNothing _ = Unit
+pub KeepsSetup-trans : {first second third : Erasure}
+    → KeepsSetup first second
+    → KeepsSetup second third
+    → KeepsSetup first third
+KeepsSetup-trans one other = record {
+  parameter_count = other.parameter_count ∙ one.parameter_count;
+  parameters = other.parameters ∙ one.parameters;
+  first_sealed = other.first_sealed ∙ one.first_sealed;
+  non_null = other.non_null ∙ one.non_null;
+  table = other.table ∙ one.table;
+}
 
--- What elaboration leaves in no table.
-abbrev pub IsUnsettled : Head → Type 0
-IsUnsettled (Head.Closure _) = Unit
-IsUnsettled (Head.ImplName _) = Unit
-IsUnsettled (Head.AsyncBlock _) = Unit
-IsUnsettled (Head.Unknown _) = Unit
-IsUnsettled Head.Error = Unit
-IsUnsettled _ = ⊥
+pub Widens-refl : (it : Erasure) → Widens it it
+Widens-refl it = record {
+  setup = KeepsSetup-refl it;
+  terms = omega only;
+  types = λ _ known. known;
+  named = λ _ known. known;
+  visited = λ _ known. known;
+}
 
-mod _ (cx : Context) (table : Table) (it : Erasure) (ty : Ty) where
-  pub shows_nothing : (head : Head)
-      → (node_at table ty).head ≡ head
-      → ShowsNothing head
-      → shown_by cx table it ty ≡ None
-  unfolding shown
-  shows_nothing (Head.Parameter _) _ never = absurd never
-  shows_nothing (Head.Impl _) _ never = absurd never
-  shows_nothing (Head.BuiltIn _) _ never = absurd never
-  shows_nothing (Head.Part _) _ never = absurd never
-  shows_nothing (Head.Apply _) _ never = absurd never
-  shows_nothing _ is _ = rw is
+pub Widens-trans :
+    {first second third : Erasure} → Widens first second → Widens second third → Widens first third
+Widens-trans one other = record {
+  setup = KeepsSetup-trans one.setup other.setup;
+  terms = omega only (one.terms, other.terms);
+  types = λ ty known. other.types ty (one.types ty known);
+  named = λ ty known. other.named ty (one.named ty known);
+  visited = λ ty known. other.visited ty (one.visited ty known);
+}
 
-  pub plain_gets_term :
-      (head : Head) → (node_at table ty).head ≡ head → ShowsNothing head → GetsTerm cx table it ty
-  plain_gets_term head is plain = rw (shows_nothing head is plain)
+pub OnlyMakes-refl : (it : Erasure) → OnlyMakes it it
+OnlyMakes-refl it = record { setup = KeepsSetup-refl it; entries = refl; terms = omega only }
 
-  pub parameter_shown : (index : ℕ) (row : Erased × Option ℕ)
-      → (node_at table ty).head ≡ Head.Parameter index
-      → get_elem? it.parameters index ≡ Some row
-      → shown_by cx table it ty ≡ row.1
-  unfolding shown
-  parameter_shown _ _ is found = rw (is, found)
+pub OnlyMakes-trans : {first second third : Erasure}
+    → OnlyMakes first second
+    → OnlyMakes second third
+    → OnlyMakes first third
+OnlyMakes-trans one other = record {
+  setup = KeepsSetup-trans one.setup other.setup;
+  entries = other.entries ∙ one.entries;
+  terms = omega only (one.terms, other.terms);
+}
 
-  pub impl_shown : (id : ℕ)
-      → (node_at table ty).head ≡ Head.Impl id
-      → shown_by cx table it ty ≡ impl_shows (world_by cx) id
-  unfolding shown
-  impl_shown _ is = rw is
+pub same_entry : (old new : Erasure) (ty : Ty) (Holds : Erased → Type 0)
+    → new.entries ≡ old.entries
+    → HasEntry old ty Holds
+    → HasEntry new ty Holds
+same_entry _ _ _ _ same (erased, found, holds) = (erased, rw same found, holds)
 
-  pub built_in_shown :
-      (id : ℕ) → (node_at table ty).head ≡ Head.BuiltIn id → shown_by cx table it ty ≡ Some id
-  unfolding shown
-  built_in_shown _ is = rw is
+pub makes_widens : {old new : Erasure} → OnlyMakes old new → Widens old new
+unfolding HasVisited KnowsTerm KnowsType
+makes_widens {old} {new} makes = record {
+  setup = makes.setup;
+  terms = makes.terms;
+  types = λ ty. same_entry old new ty _ makes.entries;
+  named = λ ty. same_entry old new ty _ makes.entries;
+  visited = λ ty. same_entry old new ty _ makes.entries;
+}
 
-mod _ (cx : Context) (table : Table) (it : Erasure) (on : IsOn cx table it) (ty : Ty)
-    (has : Has table ty) where
-  abbrev parts : List Ty
-  parts = (node_at table ty).children
+pub still_visited : {old new : Erasure} (types : List Ty)
+    → Widens old new
+    → All (HasVisited old) types
+    → All (HasVisited new) types
+still_visited types widens = All_weaken _ _ widens.visited types
 
-  pub arguments_at : (head : Head)
-      → (node_at table ty).head ≡ head
-      → HasArguments (world_by cx) table on.generics head (node_at table ty).lifetimes parts
-  arguments_at head is =
-      subst
-        (λ its. HasArguments (world_by cx) table on.generics its (node_at table ty).lifetimes parts)
-        is (on.can.scope.entries ty has).arguments
+pub still_terms : {old new : Erasure} (terms : List ℕ)
+    → Widens old new
+    → All (IsTerm old) terms
+    → All (IsTerm new) terms
+still_terms _ widens each index other inside = omega only (each index other inside, widens.terms)
 
-  pub has_least :
-      (head : Head) → (node_at table ty).head ≡ head → least_children head ≤ length parts
-  has_least head is =
-      subst (λ its. least_children its ≤ length parts) is (on.can.scope.entries ty has).children
+pub still_names : {old new : Erasure} (erased : Erased)
+    → Widens old new
+    → NamesTerm old erased
+    → NamesTerm new erased
+still_names (Erased.Term _ _) widens names = omega only (names, widens.terms)
+still_names _ _ names = names
 
-  pub parameter_is_inside :
-      (index : ℕ) → (node_at table ty).head ≡ Head.Parameter index → index < length it.parameters
-  parameter_is_inside index is = omega only (arguments_at _ is, on.matches.count)
+pub still_matches : {old new : Erasure} (table : Table) (generics : Generics)
+    → KeepsSetup old new
+    → Matches table generics old
+    → Matches table generics new
+still_matches _ _ setup matches = record {
+  count = ap length setup.parameters ∙ matches.count;
+  shown = λ index row found. matches.shown index row (rw setup.parameters at found);
+}
 
-  pub apply_gets_term :
-      (index : ℕ) → (node_at table ty).head ≡ Head.Apply index → GetsTerm cx table it ty
-  unfolding IsSettled
-  apply_gets_term _ is =
-      gets_term cx table on.generics it on.matches ty ((on.can.settled ty has).0 (rw is))
+mod _ (cx : Context) (table : Table) where
+  pub same_shown : {old new : Erasure}
+      → KeepsSetup old new
+      → (ty : Ty) → shown_by cx table new ty ≡ shown_by cx table old ty
+  same_shown setup _ = rw setup.parameters
 
-  mod _ (gets : GetsTerm cx table it ty) where
-    pub form_at : (head : Head)
-        → (node_at table ty).head ≡ head
-        → HasForm (world_by cx) table on.generics (lang_by cx LangItem.Drop) head parts
-    unfolding IsSettled
-    form_at head is =
-        subst (λ its. HasForm (world_by cx) table on.generics (lang_by cx LangItem.Drop) its parts)
-          is ((on.can.settled ty has).1 (has_term cx table on.generics it on.matches ty gets))
+  pub still_gets : {old new : Erasure}
+      → KeepsSetup old new
+      → (ty : Ty) → GetsTerm cx table old ty
+      → GetsTerm cx table new ty
+  still_gets setup ty gets = rw (same_shown setup ty) gets
 
-    pub is_settled : (head : Head) → (node_at table ty).head ≡ head → ¬ (IsUnsettled head)
-    is_settled (Head.Closure _) is _ = form_at _ is
-    is_settled (Head.ImplName _) is _ = form_at _ is
-    is_settled (Head.AsyncBlock _) is _ = form_at _ is
-    is_settled (Head.Unknown _) is _ = form_at _ is
-    is_settled Head.Error is _ = form_at _ is
-    is_settled _ _ never = never
+  pub got_before : {old new : Erasure}
+      → KeepsSetup old new
+      → (ty : Ty) → GetsTerm cx table new ty
+      → GetsTerm cx table old ty
+  got_before setup ty gets = rw (← same_shown setup ty) gets
 
-    pub number_form : (n : ℕ) → (node_at table ty).head ≡ Head.Number n → length parts ≡ 0
-    number_form _ is = form_at _ is
+  pub still_on :
+      {old new : Erasure} → IsOn cx table old → OnlyMakes old new → IsSound new → IsOn cx table new
+  unfolding KnowsTerm KnowsType
+  still_on {old} {new} on makes sound =
+      let widens = makes_widens makes in
+      let back = sym makes.entries in
+      record {
+        generics = on.generics;
+        can = on.can;
+        matches = still_matches table on.generics makes.setup on.matches;
+        sound = sound;
+        parameters = rw makes.setup.parameters on.parameters;
+        entries = ap length makes.entries ∙ on.entries;
+        scalars = λ ty has scalar. widens.types ty (on.scalars ty has scalar);
+        plain = λ ty scalar. on.plain ty (same_entry new old ty _ back scalar);
+        markers = λ ty marker.
+            rw (same_shown makes.setup ty) (on.markers ty (same_entry new old ty _ back marker));
+        terms = λ ty known.
+            still_gets makes.setup ty (on.terms ty (same_entry new old ty _ back known));
+        reads = λ ty has known.
+            still_visited _ widens (on.reads ty has (same_entry new old ty _ back known));
+      }
 
-    pub maybe_uninit_form :
-        (node_at table ty).head ≡ Head.MaybeUninit
-        → (length parts ≡ 1) × All (GetsTerm cx table it) parts
-    maybe_uninit_form is =
-        let (count, each) = form_at _ is in
-        (count, All_weaken _ _ (gets_term cx table on.generics it on.matches) parts each)
+  -- Only what is sealed differs.
+  pub sealed_is_on : (it : Erasure) (first : Option ℕ)
+      → IsOn cx table it
+      → IsOn cx table (record it { first_sealed = first })
+  unfolding HasVisited KnowsTerm KnowsType
+  sealed_is_on _ _ on = record {
+    generics = on.generics;
+    can = on.can;
+    matches = record { count = on.matches.count; shown = on.matches.shown };
+    sound = record {
+      room = on.sound.room;
+      chains = on.sound.chains;
+      latest = on.sound.latest;
+      known = λ index other inside.
+          let its = on.sound.known index other inside in
+          record { ordered = its.ordered; inside = its.inside; earlier = its.earlier };
+      arguments = on.sound.arguments;
+      entries = on.sound.entries;
+      parameters = on.sound.parameters;
+    };
+    parameters = on.parameters;
+    entries = on.entries;
+    scalars = on.scalars;
+    plain = on.plain;
+    markers = on.markers;
+    terms = on.terms;
+    reads = on.reads;
+  }
 
-    pub array_form :
-        (node_at table ty).head ≡ Head.Array → (length parts ≡ 2) × All (GetsTerm cx table it) parts
-    array_form is =
-        let (count, each) = form_at _ is in
-        (count, All_weaken _ _ (gets_term cx table on.generics it on.matches) parts each)
+  pub makes_stays : {old new : Erasure}
+      → IsOn cx table old
+      → OnlyMakes old new
+      → IsSound new
+      → StaysOn cx table old new
+  makes_stays on makes sound = (still_on on makes sound, makes_widens makes)
 
-    pub part_form : (index : ℕ)
-        → (node_at table ty).head ≡ Head.Part index
-        → (length parts ≡ 1) × All (GetsTerm cx table it) parts
-    part_form _ is =
-        let (count, each) = form_at _ is in
-        (count, λ k d inside. gets_term cx table on.generics it on.matches _ (each k d inside).0)
+  pub stays_then : {first second third : Erasure}
+      → StaysOn cx table first second
+      → StaysOn cx table second third
+      → StaysOn cx table first third
+  stays_then one other = (other.0, Widens-trans one.1 other.1)
 
-    pub part_is_no_family : (index : ℕ)
-        → (node_at table ty).head ≡ Head.Part index
-        → All
-            (λ whole.
-              IfSome
-                (shown_by cx table it whole)
-                λ trait. family_at (world_by cx) trait index ≡ None)
-            parts
-    part_is_no_family _ is k d inside =
-        rw (shown_is (world_by cx) table on.generics it on.matches _)
-          ((form_at _ is).1 k d inside).1
+  pub knows_entry : {it : Erasure} → IsOn cx table it → (ty : Ty) → Has table ty → KnowsEntry it ty
+  unfolding KnowsEntry
+  knows_entry on _ has = omega only (on.entries, has)
 
-    pub apply_form : (index : ℕ)
-        → (node_at table ty).head ≡ Head.Apply index
-        → IsSomeAnd (get_elem? parts 0) (GetsTerm cx table it)
-    apply_form _ is =
-        IsSomeAnd-more _ _ _ (gets_term cx table on.generics it on.matches) (form_at _ is)
+  is_term : {it : Erasure} (on : IsOn cx table it) (ty : Ty) (erased : Erased)
+      → GetsTerm cx table it ty
+      → HasEntry it ty (λ its. its ≡ erased)
+      → IsVisited erased
+      → KnowsTerm it ty × KnowsType it ty
+  unfolding KnowsTerm KnowsType
+  is_term _ _ (Erased.Term _ _) _ (its, found, is) _ = ((its, found, rw is), (its, found, rw is))
+  is_term on ty Erased.Marker gets marker _ = absurd (cc only (rw gets at (on.markers ty marker)))
+  is_term _ _ _ _ _ never = absurd never
 
-    pub dyn_table_form : (node_at table ty).head ≡ Head.DynTable → Any (GetsTerm cx table it) parts
-    dyn_table_form is =
-        let (k, part, inside, same, its) = one_fails _ parts (form_at _ is) in
-        (k, part, inside, same, gets_term cx table on.generics it on.matches part its)
-
-    pub built_in_form : (trait : ℕ)
-        → (node_at table ty).head ≡ Head.BuiltIn trait
-        → IfSome (lang_by cx LangItem.Drop) λ id.
-          eqb id trait ≡ false
-          → IsSomeAnd (get_elem? parts 0) λ self. IsTrue (is_function (node_at table self).head)
-    built_in_form _ is = form_at _ is
+  -- A visited entry is a marker or has a term.
+  pub visited_has_term : {it : Erasure}
+      → IsOn cx table it
+      → (ty : Ty) → GetsTerm cx table it ty
+      → HasVisited it ty
+      → KnowsTerm it ty × KnowsType it ty
+  unfolding HasVisited
+  visited_has_term on ty gets (erased, found, visited) =
+      is_term on ty erased gets (erased, found, refl) visited

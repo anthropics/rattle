@@ -1,74 +1,30 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `alloc`'s boxes, with impls for this crate's types and traits.
+//! Maps, sets and queues.
 
-pub use ::alloc::boxed::*;
+pub mod binary_heap;
+pub mod btree_map;
+pub mod btree_set;
+mod focus;
+pub mod halves;
+pub(crate) mod hash_key;
+pub mod hash_map;
+pub mod hash_set;
+mod hash_table;
+pub mod linked_list;
+pub(crate) mod ord_key;
+pub mod set_operations;
+pub mod vec_deque;
 
-use crate::fmt::{self, Debug, Display, Formatter};
-use crate::string::String;
-
-/// It is in the prelude, since `alloc` has no `String`.
-pub trait IntoString {
-    ghost text: { Self → List ℕ };
-
-    fn into_string(self) -> String
-        ensures { result ≡ text self };
-}
-
-impl String {
-    pub fn into_boxed_str(self) -> BoxStr
-        ensures { result ≡ self }
-    {
-        BoxStr::from(self)
-    }
-}
-
-impl IntoString for BoxStr {
-    ghost text = { λ it. it };
-
-    fn into_string(self) -> String {
-        String::from_valid(self.into_boxed_bytes().into_vec())
-    }
-}
-
-impl Debug for BoxStr {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Debug::fmt(&self.as_ref(), f)
-    }
-}
-
-impl Display for BoxStr {
-    ghost shows = { λ it. Some (specs.fmt.exactly it) };
-
-    fn fmt_to<W: fmt::Write>(&self, f: &mut Formatter<'_, W>) -> fmt::Result {
-        f.pad(BoxStr::as_ref(self))
-    }
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad(BoxStr::as_ref(self))
-    }
-}
-
-impl From<String> for BoxStr {
-    ghost from_gives = { λ text boxed. boxed ≡ text };
-
-    fn from(text: String) -> BoxStr {
-        unsafe { BoxStr::from_utf8_unchecked(text.into_valid().into_boxed_slice()) }
-    }
-}
-
-impl From<BoxStr> for String {
-    ghost from_gives = { λ boxed text. text ≡ boxed };
-
-    fn from(boxed: BoxStr) -> String {
-        boxed.into_string()
-    }
-}
-
-impl<T: Debug> Debug for BoxSlice<T> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Debug::fmt(&self.as_ref(), f)
-    }
-}
+pub use binary_heap::BinaryHeap;
+pub use btree_map::BTreeMap;
+pub use btree_set::BTreeSet;
+pub use core::ops::Bound;
+pub use crate::alloc::AllocError as TryReserveError;
+pub use hash_key::{HashKey, HashQuery};
+pub use hash_map::HashMap;
+pub use hash_set::HashSet;
+pub use linked_list::LinkedList;
+pub use ord_key::{OrdKey, OrdQuery};
+pub use vec_deque::VecDeque;

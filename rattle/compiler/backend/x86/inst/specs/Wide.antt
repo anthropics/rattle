@@ -1,46 +1,415 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- Products and quotients of operands of n bits.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌
-from RattleLanguage.Options use only_if
-from X86.Arith.Scalar use Sign-magnitude, Sign-negative, Sign-overflows, Sign-product, negateIf
-from X86.Base.Bits use Bits, ofNat, slice, toNat, zext
-from X86.Init use eqBool, ◌!=◌
-from X86.Std.BitVec use append, udiv, umod
-from X86.Syntax.General use Sign
-from native.Bool use eqb
-from std.Bool use Bool, not, ◌||◌
-from std.Option use Option
+//! The x86-64 instructions that the compiler may emit, as data. `specs/` says what each one does
+//! and which bytes spell it.
 
-mod _ (sign : Sign) (n : ℕ) where
-  abbrev pub product : ℕ → ℕ → Bits (2 * n)
-  product a b = Sign-product sign (ofNat n a) (ofNat n b)
+#![targets("x86_64-linux")]
+#![total]
 
-  unfoldable pub low_half : ℕ → ℕ → ℕ
-  low_half a b = toNat (slice (product a b) 0 n)
+use machine::{Float, FloatUn, Reg, Scale, Size, Vreg, Width};
 
-  unfoldable pub high_half : ℕ → ℕ → ℕ
-  high_half a b = toNat (slice (product a b) n n)
+pub mod vector;
 
-  -- the product does not fit its low half
-  unfoldable pub spills : ℕ → ℕ → Bool
-  spills a b = Sign-overflows sign n (product a b)
+pub use vector::{FloatLaneOp, Lane, LaneOp, Long, Mix, PackedOp, Whole};
 
-  abbrev pub quotient : Bits (n + n) → Bits n → Bits (2 * n + 1)
-  quotient a b =
-      negateIf (Sign-negative a sign != Sign-negative b sign)
-        (udiv (Sign-magnitude sign (2 * n + 1) a) (Sign-magnitude sign (2 * n + 1) b))
+pub const RAX: Reg = Reg { n: 0 };
 
-  abbrev pub remainder : Bits (n + n) → Bits n → Bits (2 * n + 1)
-  remainder a b =
-      negateIf (Sign-negative a sign)
-        (umod (Sign-magnitude sign (2 * n + 1) a) (Sign-magnitude sign (2 * n + 1) b))
+pub const RCX: Reg = Reg { n: 1 };
 
-  -- Quotient and remainder of hi:lo by d. There is none where the division faults.
-  unfoldable pub divided : (hi lo d : ℕ) → Option (ℕ × ℕ)
-  divided hi lo d =
-      let a = append (ofNat n hi) (ofNat n lo) in
-      let b = ofNat n d in
-      only_if (not (eqb (toNat b) 0 || Sign-overflows sign n (quotient a b)))
-        (toNat (zext n (quotient a b)), toNat (zext n (remainder a b)))
+pub const RDX: Reg = Reg { n: 2 };
+
+pub const RBX: Reg = Reg { n: 3 };
+
+pub const RSP: Reg = Reg { n: 4 };
+
+pub const RBP: Reg = Reg { n: 5 };
+
+pub const RSI: Reg = Reg { n: 6 };
+
+pub const RDI: Reg = Reg { n: 7 };
+
+pub const R8: Reg = Reg { n: 8 };
+
+pub const R9: Reg = Reg { n: 9 };
+
+pub const R10: Reg = Reg { n: 10 };
+
+pub const R11: Reg = Reg { n: 11 };
+
+pub const R12: Reg = Reg { n: 12 };
+
+pub const R13: Reg = Reg { n: 13 };
+
+pub const R14: Reg = Reg { n: 14 };
+
+pub const R15: Reg = Reg { n: 15 };
+
+pub const XMM0: Vreg = Vreg { n: 0 };
+
+/// The widths that `movzx` and `movsx` extend from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Narrow {
+    N8,
+    N16,
+}
+
+/// An address. `rsp` as an index has no encoding.
+#[derive(Clone, Copy)]
+pub enum Mem {
+    Base { base: Reg, disp: i32 },
+    Indexed {
+        base: Reg,
+        index: Reg,
+        scale: Scale,
+        disp: i32,
+    },
+    Scaled { index: Reg, scale: Scale, disp: i32 },
+}
+
+/// A general register or memory: the manual's `r/m`.
+#[derive(Clone, Copy)]
+pub enum Rm {
+    Reg { reg: Reg },
+    Mem { mem: Mem },
+}
+
+/// A vector register or memory: the manual's `xmm/m`.
+#[derive(Clone, Copy)]
+pub enum Xm {
+    Xmm { xmm: Vreg },
+    Mem { mem: Mem },
+}
+
+/// A constant, which also gives its operation's width. A 64-bit operation takes 32 bits and extends their sign.
+#[derive(Clone, Copy)]
+pub enum Imm {
+    I8 { bits: u8 },
+    I16 { bits: u16 },
+    I32 { bits: u32 },
+    I64 { value: i32 },
+}
+
+/// A jump's distance, counted from the end of the instruction.
+#[derive(Clone, Copy)]
+pub enum Rel {
+    Short { by: i8 },
+    Near { by: i32 },
+}
+
+/// A condition on the flags, in the processor's numbering.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Cond {
+    O,
+    No,
+    B,
+    Ae,
+    E,
+    Ne,
+    Be,
+    A,
+    S,
+    Ns,
+    P,
+    Np,
+    L,
+    Ge,
+    Le,
+    G,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AluOp {
+    Add,
+    Or,
+    And,
+    Sub,
+    Xor,
+    Cmp,
+    Adc,
+    Sbb,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOp {
+    Not,
+    Neg,
+    /// `bswap`. No bytes decode to it on memory, or at 8 or 16 bits.
+    Swap,
+    Inc,
+    Dec,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ShiftOp {
+    Rol,
+    Shl,
+    Shr,
+    Sar,
+}
+
+/// `bt`, `bts` and `btc`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BitOp {
+    Test,
+    Set,
+    Flip,
+}
+
+/// The operations on the pair `rdx:rax`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WideOp {
+    Mul,
+    Div,
+    Idiv,
+    Imul,
+}
+
+/// What threads synchronize by: `mov` or `movzx`, `xchg`, `xadd` and `cmpxchg`, on a place in memory.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SyncOp {
+    Load,
+    Swap,
+    Add,
+    CompareSwap,
+}
+
+/// The operations on the bits of one operand.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BitsOp {
+    Popcnt,
+    Lzcnt,
+    Tzcnt,
+    Blsi,
+    Blsr,
+}
+
+/// The operations on two operands that write a third.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ThreeOp {
+    Andn,
+    Pdep,
+    Pext,
+    Shlx,
+    Shrx,
+    Sarx,
+}
+
+#[derive(Clone, Copy)]
+pub enum FloatOp {
+    Add,
+    Mul,
+    Sub,
+    Div,
+    /// Of the second operand alone. No bytes decode to `Round`.
+    Of { op: FloatUn },
+}
+
+/// An instruction that neither reads nor writes the instruction pointer. Where one has `first`, that
+/// is the register that VEX names, and without VEX it is `dst`.
+#[derive(Clone, Copy)]
+pub enum Op {
+    // moves
+    Mov { s: Size, dst: Reg, src: Rm },
+    Const { dst: Reg, value: u64 },
+    Store { w: Width, dst: Mem, src: Reg },
+    StoreImm { dst: Mem, imm: Imm },
+    Movzx { from: Narrow, dst: Reg, src: Rm },
+    Movsx {
+        from: Narrow,
+        to: Size,
+        dst: Reg,
+        src: Rm,
+    },
+    Movsxd { dst: Reg, src: Rm },
+    Lea { s: Size, dst: Reg, src: Mem },
+
+    // integer arithmetic
+    Alu {
+        op: AluOp,
+        w: Width,
+        dst: Reg,
+        src: Rm,
+    },
+    AluTo {
+        op: AluOp,
+        w: Width,
+        dst: Rm,
+        src: Reg,
+    },
+    AluImm { op: AluOp, dst: Rm, imm: Imm },
+    Test { w: Width, a: Rm, b: Reg },
+    Unary { op: UnaryOp, w: Width, dst: Rm },
+    Shift {
+        op: ShiftOp,
+        s: Size,
+        dst: Rm,
+        count: u8,
+    },
+    ShiftCl { op: ShiftOp, s: Size, dst: Rm },
+    Imul { s: Size, dst: Reg, src: Rm },
+    ImulImm {
+        s: Size,
+        dst: Reg,
+        src: Rm,
+        imm: i32,
+    },
+    Wide { op: WideOp, s: Size, src: Rm },
+    /// `cdq` and `cqo`.
+    Cdq { s: Size },
+    Set { cond: Cond, dst: Rm },
+    Cmov {
+        cond: Cond,
+        s: Size,
+        dst: Reg,
+        src: Rm,
+    },
+
+    // floats and 128-bit moves
+    FloatLoad { f: Float, dst: Vreg, src: Mem },
+    FloatStore { f: Float, dst: Mem, src: Vreg },
+    Movaps { dst: Vreg, src: Vreg },
+    VecLoad { dst: Vreg, src: Mem },
+    VecStore { dst: Mem, src: Vreg },
+    ToXmm { s: Size, dst: Vreg, src: Reg },
+    FromXmm { s: Size, dst: Reg, src: Vreg },
+    FloatArith {
+        op: FloatOp,
+        f: Float,
+        dst: Vreg,
+        first: Vreg,
+        src: Xm,
+    },
+    /// `vfmadd231`: `first * src + dst`.
+    Fma {
+        f: Float,
+        dst: Vreg,
+        first: Vreg,
+        src: Xm,
+    },
+    Ucomis { f: Float, a: Vreg, b: Xm },
+    IntToFloat {
+        f: Float,
+        s: Size,
+        dst: Vreg,
+        first: Vreg,
+        src: Rm,
+    },
+    FloatToInt {
+        f: Float,
+        s: Size,
+        dst: Reg,
+        src: Xm,
+    },
+    FloatToFloat {
+        to: Float,
+        dst: Vreg,
+        first: Vreg,
+        src: Xm,
+    },
+
+    // lanes
+    /// Only under VEX do bytes decode to memory in `src`.
+    Vector {
+        by: Whole,
+        dst: Vreg,
+        first: Vreg,
+        src: Xm,
+    },
+    /// `psll`, `psrl` and `psra`. No bytes decode to lanes of 8 bits, to `Sar` at 64 or to `Rol`.
+    /// VEX names `dst`, and without VEX it is `src`.
+    ShiftLanes {
+        op: ShiftOp,
+        w: Width,
+        dst: Vreg,
+        src: Vreg,
+        count: u8,
+    },
+    Pshufd { dst: Vreg, src: Vreg, order: u8 },
+    /// `pmovmskb`, `movmskps` and `movmskpd`. No bytes decode to lanes of 16 bits.
+    Signs { w: Width, dst: Reg, src: Vreg },
+
+    // above the baseline
+    Bits {
+        op: BitsOp,
+        s: Size,
+        dst: Reg,
+        src: Rm,
+    },
+    /// `by` is the register that VEX names.
+    Three {
+        op: ThreeOp,
+        s: Size,
+        dst: Reg,
+        src: Rm,
+        by: Reg,
+    },
+    Rorx {
+        s: Size,
+        dst: Reg,
+        src: Rm,
+        count: u8,
+    },
+    /// The product of `rdx` and `src`.
+    Mulx {
+        s: Size,
+        high: Reg,
+        low: Reg,
+        src: Rm,
+    },
+
+    // a test with a mask, and single bits
+    TestImm { a: Rm, imm: Imm },
+    /// Registers only. On memory `at` is a signed distance in bits, which may reach past the operand.
+    Bit {
+        op: BitOp,
+        s: Size,
+        dst: Reg,
+        at: Reg,
+    },
+
+    // on 256 bits
+    Long { op: Long },
+
+    MixLanes {
+        f: Mix,
+        dst: Vreg,
+        first: Vreg,
+        src: Xm,
+    },
+
+    /// `prefetcht0`.
+    Prefetch { at: Mem },
+}
+
+/// An operation on vector registers has a spelling of SSE's, one under VEX, or both. Any other is
+/// `Plain`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Coding {
+    Plain,
+    Vex,
+}
+
+#[derive(Clone, Copy)]
+pub enum Inst {
+    Op { coding: Coding, op: Op },
+    Jmp { to: Rel },
+    Jcc { cond: Cond, to: Rel },
+    JmpTo { target: Reg },
+    Call { by: i32 },
+    CallTo { target: Reg },
+    Ret,
+    /// The address `disp` bytes past the end of the instruction.
+    LeaRip { dst: Reg, disp: i32 },
+    Ud2,
+    Vzeroupper,
+    Pause,
+    Sync {
+        op: SyncOp,
+        w: Width,
+        mem: Mem,
+        reg: Reg,
+    },
+    Push { src: Reg },
+    Pop { dst: Reg },
+}

@@ -1,9 +1,19 @@
 -- expect: accept
--- theory: J6.1
+-- theory: J8.d, J8.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row J6: under φ, out_s(u) = a(*).
+-- docs/kernel/theory.md, J8 (d) and J6: x is in the extent of Bool with no face, which is the
+-- domain of out.
 
-row : (φ : 𝔽) (A : Type 0) (u : [φ] → A) (y : Sub A [φ ↦ u *]) → [φ] →
-  Path A (out_s y) (u *)
-row = λ (φ : 𝔽) A u y. λ [φ]. ⟨_⟩ u *
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+out : Sub Bool [⊥ ↦ []] → Bool
+out = λ s. out_s s
+
+x : Sub Bool [⊥ ↦ []]
+x = in_s true
+
+row : Bool
+row = out x

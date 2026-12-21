@@ -1,180 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The table is filled in place, and a roll reads it.
+-- No ray gets out past a beam's edge, so the edge is past a plane whenever a ray is.
 
-from RattleGenerated.Prelude use ThisTarget
-mod Dice ⦃this_target : ThisTarget⦄ where
 use Prim.Native.Nat as Nat
-from Rattle.core.specs.Lemmas.Numbers.Elementary.OfResults use of32
-from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts
-use Rattle.fast.crate.needs
-from Rattle.fast.crate.proofs.Rolls use counted, girth, rolled, turned
-from Rattle.fast.crate.proofs.Steps use check_all, check_lane, steps
-from Rattle.fast.specs.Dice use Filled, IsDie, IsRow, IsSphere, Shifts, part, shift
-from Rattle.fast.specs.Net use faces, get_or-throw, mixed, thrown
-from Rattle.fast.specs.Refines use ε
-from Rattle.fast.types use dice-Turns as Turns, net-ROWS
-from Rattle.lanes.specs.Lanes use axes
-from Rattle.lemmas.specs.Integers use die
-from Rattle.lemmas.specs.Lists use found_at
-from Rattle.lemmas.specs.Near use Near
-from Rattle.lemmas.specs.Prelude use
-    List, [], ap, atom, binary32, follows, inl, inr, linear, refl, sqrt, suc, whole, whole_nonneg,
-    ℕ, ℝ, ℝ_archimedean, ℝ_complete, ℝ_field, 𝟙, ◌&◌, ◌*◌, ◌-◌, ◌/◌, ◌≡◌, ◌≤±◌
-from Rattle.lemmas.specs.Reals use bit
-from Rattle.lemmas.specs.Scalars use Near-step
-from Rattle.lemmas.specs.Sines use Near-cos, Near-sin
-from Rattle.optics.specs.Light use on_sphere
-from Rattle.optics.specs.Throws use Throw, shifted
-from native.List use elements, get_elem?-eq-get_or, lengths, set
-from reals.Analysis.Pi use cos_periodic, sin_periodic, π
-from reals.Analysis.Trig use cos, cos-add, cos_size, sin, sin-add, sin_size
+from Prim.Native.Nat use ℕ
+from Rattle.fast.crate.proofs.Extremes use either_of, greater_above, lesser_below
+from Rattle.fast.crate.proofs.Geometry.Planes use arrives, inverts, one
+from Rattle.fast.specs.Beams use
+    Axis, IsBehind, IsBeside, Side, Tops, either, lower, on, outer, outward, upper, x_axis, y_axis,
+    z_axis
+from Rattle.fast.specs.Refines use Course, IsSpeed, Triple
+from Rattle.fast.specs.Shapes use IsPlace
+from Rattle.lanes.specs.Lanes use Floats, fold, minus, over, times
+from Rattle.lemmas.specs.Floats use IsFinite, rat-neg, real
+from Rattle.lemmas.specs.Linear use atom, follows, linear, min, neg, of_≡, ◌&◌, ◌≤±◌, ◌≺◌, ◌✕◌
+from Rattle.lemmas.specs.Near use Near, div_undone
+from Rattle.lemmas.specs.Prelude use lt, ≤_cases, ≤_refl, ≤_trans, ≤±-abs
+from Rattle.lemmas.specs.Reals use max_above, min_below, ◌✕±◌
+from Rattle.optics.specs.Space use max, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌≤◌
+from RattleFloats.Value use val
+from RattleIeee.Float use Float, binary32, fin
+from RattleIntegers.Integer use pos
+from reals.Field.Stable use ¬_stable
+from reals.Rational.Rat use ◌//◌
+from std.Bool use false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
 
--- ---- The table
+pub each_axis : {P : Axis → Type 0} → P x_axis → P y_axis → P z_axis → (axis : Axis) → P axis
+each_axis x _ _ x_axis = x
+each_axis _ y _ y_axis = y
+each_axis _ _ z z_axis = z
 
-pub net-thrown-loop-row-init {𝓁} : needs.net-thrown-loop-row-init-goal {𝓁}
-unfolding mixed
-net-thrown-loop-row-init _ = (omega, refl)
+mod _ (IsSane : Float → Type 0) (finite : (a : Float) → IsSane a → IsFinite a) where
+  unfolding follows
 
-pub net-thrown-loop-row-preserved {𝓁} : needs.net-thrown-loop-row-preserved-goal {𝓁}
-unfolding mixed
-net-thrown-loop-row-preserved known = (omega,
-    rw (known.bytes.is, known.loop-row.invariant.1,
-        ← found_at net-ROWS 0 known.loop-row.row known.element-value.is)
-      (ap (mixed known.args.throw) {x = suc known.loop-row.row} grind_qf))
+  pub outer_tops : (side : Side) (a b : Float)
+      → IsSane a
+      → IsSane b
+      → let c = outer side a b in IsSane c × (IsBehind side a c × IsBehind side b c)
+  outer_tops lower a b h k =
+      let order = lesser_below a b (finite a h) (finite b k) in
+      (either_of IsSane (lt a b) a b h k, linear order (reify atom))
+  outer_tops upper a b h k =
+      let order = greater_above a b (finite a h) (finite b k) in
+      (either_of IsSane (lt b a) a b h k, linear order (reify atom))
 
-pub dice-part-returns {𝓁} : needs.dice-part-returns-goal {𝓁}
-dice-part-returns known _ =
-    rw (known.mul.ensures.value, known.all.ensures.value, known.all-2.ensures.value)
-      (counted _ known.requires)
+  mod _ (side : Side) (f : Floats) (sane : (i : ℕ) → i Nat.< 8 → IsSane (f i)) where
+    record TopsAll (Among : ℕ → Type 0) (a : Float) : Type 0 where
+      0 : IsSane a
+      1 : (i : ℕ) → Among i → IsBehind side (f i) a
 
-pub dice-impl-Turns-all-returns {𝓁} : needs.dice-impl-Turns-all-returns-goal {𝓁}
-unfolding follows
-dice-impl-Turns-all-returns known lane =
-    let turn = known.part-part.ensures.value 0 in
-    let angle : Near (whole 7) (ε / 35) _ (whole 2 * π * part known.args.halves) =
-      Near-step known.get.result known.get.ensures.value
-        (check_lane known.mul.result 0 (search steps depth 9) (linear two_parts (reify atom))) in
-    let cosine = Near-cos binary32 _ angle (of32 _ _ known.sin_cos-sin.ensures.cosine) in
-    let sine = Near-sin binary32 _ angle (of32 _ _ known.sin_cos-sin.ensures.sine) in
-    (known.part-part.ensures.value lane,
-      check_lane known.all-2.result lane (search steps) (linear tt (reify atom)),
-      check_lane known.all-3.result lane (search steps) (linear tt (reify atom)))
+    alone : (j : ℕ) → j Nat.< 8 → TopsAll (λ i. i ≡ j) (f j)
+    alone j small = (sane j small, λ i is. rw is (≤_refl _))
 
-mod _ {A : Type 0} {P : A → ℕ → Type 0} {list : List A} {n : ℕ} where
-  unfolding Filled
+    both : {P Q : ℕ → Type 0} {a b : Float}
+        → TopsAll P a
+        → TopsAll Q b
+        → TopsAll (λ i. P i ⊎ Q i) (outer side a b)
+    both {a} {b} h k =
+        let (is_sane, (left, right)) = outer_tops side a b h.0 k.0 in
+        (is_sane,
+          λ i among. elim among [
+            | inl p ↦ ≤_trans _ _ _ (h.1 i p) left
+            | inr q ↦ ≤_trans _ _ _ (k.1 i q) right
+          ])
 
-  Filled-starts : n ≡ 0 → Filled n list P
-  Filled-starts is _ _ early = absurd omega
+    pub fold_tops : (i : ℕ) → i Nat.< 8 → Tops IsSane side (fold (outer side) f 0) (f i)
+    fold_tops i small =
+        let pair = λ (j : ℕ) (low : j Nat.< 4). both (alone j omega) (alone (j Nat.+ 4) omega) in
+        let all = both (both (pair 0 omega) (pair 2 omega)) (both (pair 1 omega) (pair 3 omega)) in
+        (all.0, all.1 i (omega only small))
 
-  Filled-grows :
-      {next : ℕ} {a : A} → Filled n list P → P a n → next ≡ suc n → Filled next (set list n a) P
-  Filled-grows {a} before here is k it early found = grind (before k it, elements, lengths,
-      get_elem?-eq-get_or list a, get_elem?-eq-get_or (set list n a) a)
+abbrev pub IsInside : (a b : Float) (s : ℝ) → Type 0
+IsInside a b s =
+    IsFinite a × IsFinite b × ((min (real a) (real b) ≺ s) × (s ≺ max (real a) (real b)))
 
-  Filled-ends : {count : ℕ} → Filled n list P → count Nat.≤ n → Filled count list P
-  Filled-ends all fewer k it early = all k it omega
-
-pub dice-impl-Turns-row-loop-packet-init {𝓁} : needs.dice-impl-Turns-row-loop-packet-init-goal {𝓁}
-dice-impl-Turns-row-loop-packet-init _ = Filled-starts refl
-
-pub dice-impl-Turns-row-loop-packet-preserved {𝓁} :
-    needs.dice-impl-Turns-row-loop-packet-preserved-goal {𝓁}
-dice-impl-Turns-row-loop-packet-preserved known =
-    Filled-grows known.loop-packet.invariant known.packet-row.ensures.value grind_qf
-
-pub dice-impl-Turns-row-returns {𝓁} : needs.dice-impl-Turns-row-returns-goal {𝓁}
-dice-impl-Turns-row-returns known = Filled-ends known.loop-packet.invariant omega
-
-pub dice-impl-Dice-new-loop-die-init {𝓁} : needs.dice-impl-Dice-new-loop-die-init-goal {𝓁}
-dice-impl-Dice-new-loop-die-init _ = Filled-starts refl
-
-pub dice-impl-Dice-new-loop-die-preserved {𝓁} : needs.dice-impl-Dice-new-loop-die-preserved-goal {𝓁}
-dice-impl-Dice-new-loop-die-preserved known =
-    Filled-grows known.loop-die.invariant known.row-table.ensures.value grind_qf
-
-pub dice-impl-Dice-new-invariant_of-result {𝓁} :
-    needs.dice-impl-Dice-new-invariant_of-result-goal {𝓁}
-dice-impl-Dice-new-invariant_of-result known = record {
-  is_right = Filled-ends known.loop-die.invariant omega;
-}
-
--- ---- A pixel's dice
-
-pub dice-shift-returns {𝓁} : needs.dice-shift-returns-goal {𝓁}
-dice-shift-returns known = elim known.if-is_empty.branch [
-  | inl way ↦ grind elements
-  | inr way ↦ grind (found_at known.args.noise.now [], found_at way.element-noise.value 0)
-]
+abbrev beyond : Side → Float
+beyond side = fin (either side true false) 1 (pos 5)
 
 mod _ where
-  unfolding Filled IsDie IsSphere follows on_sphere shifted
+  unfolding follows
 
-  shifts :
-      {row : List Turns} {Holds : ℕ → ℕ → Type 0} {halves : ℕ} (noise : List Throw) (pixel i : ℕ)
-      → i Nat.< 16
-      → IsRow row i
-      → (halves ≡ 2 Nat.* shift noise pixel i Nat.+ 1) × (halves Nat.< 131072)
-      → ((lane : ℕ) → Holds lane halves)
-      → Shifts row Holds (faces noise pixel i)
-  shifts noise pixel i few is_row count holds = record {
-    i = i;
-    by = shift noise pixel i;
-    small = omega;
-    is_row = is_row;
-    holds = rw (← count.0) holds;
-    wraps = λ n. rw (get_or-throw n i few);
-  }
+  -- The speed may have either sign.
+  in_between : (speed a b s : ℝ)
+      → (speed * a ≺ speed * s) × (speed * s ≺ speed * b)
+      → (min a b ≺ s) × (s ≺ max a b)
+  in_between speed a b s h =
+      (≤_cases speed 𝟘 ¬_stable (λ sign k. linear (h & sign ✕ (k & min_below a b)) (reify atom))
+          λ sign k. linear (h & sign ✕ (k & min_below a b)) (reify atom),
+        ≤_cases speed 𝟘 ¬_stable (λ sign k. linear (h & sign ✕ (k & max_above a b)) (reify atom))
+          λ sign k. linear (h & sign ✕ (k & max_above a b)) (reify atom))
 
-  pub dice-impl-Dice-die-returns {𝓁} : needs.dice-impl-Dice-die-returns-goal {𝓁}
-  dice-impl-Dice-die-returns known =
-      let row =
-        known.ranges.self-invariant.is_right _ _ known.requires known.element-self-table.is in
-      shifts known.args.noise.now known.args.pixel _ known.requires row known.shift.ensures.value
-        known.part.ensures.value
+  signs : (side : Side)
+      → let sign = either side (neg 𝟙) 𝟙 in
+        Near (whole 32) 𝟘 (beyond side) (sign * whole 32) × (sign ≤± 𝟙) × (𝟙 ≤ sign * sign)
+  unfolding val
+  signs lower = ((tt, linear (of_≡ (rat-neg (32 // 1))) (reify atom)), linear tt (reify atom),
+      linear tt (reify atom))
+  signs upper = ((tt, linear tt (reify atom)), linear tt (reify atom), linear tt (reify atom))
 
-  pub dice-impl-Dice-sphere-returns {𝓁} : needs.dice-impl-Dice-sphere-returns-goal {𝓁}
-  dice-impl-Dice-sphere-returns known =
-      let row =
-        known.ranges.self-invariant.is_right (known.args.i Nat.+ 1) _ omega
-          known.element-self-table.is in
-      (known.die.ensures.value,
-        shifts known.args.noise.now known.args.pixel _ omega row known.shift.ensures.value
-          known.all-shift.ensures.value)
-
-  pub dice-impl-Die-roll-returns {𝓁} : needs.dice-impl-Die-roll-returns-goal {𝓁}
-  dice-impl-Die-roll-returns known a it lane few =
-      let throw = it.is_row _ _ known.requires known.element-self-throws.is lane few in
-      rw (it.wraps, known.sub.ensures.value, known.only.ensures.value, known.below.ensures.value,
-          known.all.ensures.value, known.add.ensures.value)
-        (rolled _ _ (omega, it.small) throw.0 (it.holds lane))
-
-  pub dice-impl-Sphere-roll-returns {𝓁} : needs.dice-impl-Sphere-roll-returns-goal {𝓁}
-  dice-impl-Sphere-roll-returns known a b (first, second) lane few =
-      let n = 32 Nat.* lane Nat.+ known.args.packet in
-      let throw = second.is_row _ _ known.requires known.element-self-throws.is lane few in
-      let turn = second.holds lane in
-      let depth = known.roll.ensures.value a first lane few in
-      let z = 𝟙 - whole 2 * die (a n) in
-      let radius : Near 𝟙 (bit 22) (known.sqrt-radius.result lane) (sqrt (𝟙 - z * z)) =
-        rw (known.sqrt-radius.ensures.value, known.mul-5.ensures.value, known.sub.ensures.value,
-            known.mul-depth.ensures.value, known.all.ensures.value, known.all-2.ensures.value)
-          (girth (a n) (omega (first.wraps n)) depth) in
-      let angle = whole 2 * π * die (b n) in
-      let small : (thrown n second.i Nat.< 65536) × (second.by Nat.< 65536) =
-        (omega, second.small) in
-      let cosine : cos angle ≤± 𝟙 → Near 𝟙 (ε / 7) (known.sub-cos.result lane) (cos angle) =
-        rw (second.wraps, turned cos cos_periodic _ _ small, cos-add)
-          λ size.
-            check_lane known.sub-cos.result lane (search steps depth 9)
-              (linear size (reify atom)) in
-      let sine : sin angle ≤± 𝟙 → Near 𝟙 (ε / 7) (known.add-sin.result lane) (sin angle) =
-        rw (second.wraps, turned sin sin_periodic _ _ small, sin-add)
-          λ size.
-            check_lane known.add-sin.result lane (search steps depth 9)
-              (linear size (reify atom)) in
-      let x = cosine (cos_size _) in
-      let y = sine (sin_size _) in
-      check_all (axes known.mul-6.result known.mul-7.result known.sub-2.result) lane
-        (search steps depth 9) (linear (depth.1 & whole_nonneg ℝ (a n)) (reify atom))
+  pub is_past : (side : Side) (corner from toward : Triple) (ray : Course) (s : ℝ) (axis : Axis)
+      → Tops IsPlace side (on axis from) (on axis ray.from)
+      → Tops IsSpeed side (on axis toward) (on axis ray.toward)
+      → IsBeside side corner ray s axis
+      → IsInside
+          (times (minus (on axis corner) (on axis from)) (over one (on axis toward)))
+          (over (beyond side) (on axis toward))
+          s
+  is_past side corner from toward ray s axis starts moves (plane, soon, beside) =
+      let speed = on axis toward in
+      let (distance, sign, squared) = signs side in
+      let t =
+        arrives (on axis corner) (on axis from) speed (over one speed) plane starts.0
+          (inverts speed moves.0) in
+      let gone = div_undone binary32 distance speed moves.0.0 (linear moves.0.1 (reify atom)) in
+      let slow = sign ✕± ≤±-abs (real speed) & moves.0.1.1 in
+      let facts = beside & starts.1 & soon & soon.0 ✕ (moves.1 & slow) & squared in
+      (t.0, gone.0,
+        in_between (outward side (real speed)) _ _ s
+          (linear (facts & sign ✕± t.1 & sign ✕± gone.1) (reify atom)))

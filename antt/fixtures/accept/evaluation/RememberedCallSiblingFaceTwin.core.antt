@@ -1,23 +1,22 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The branch is part of a call's key. x = p @ i is a on the face i = 0 and b on the face i = 1.
--- f x is computed three times on i = 0 and then on i = 1, on the same let-bound node: there it is f b.
--- With the branch out of the key this file is refused and its twin under reject/ accepted.
-data T : Type 0 where
-  lf : T
-  nd : T → T → T
+-- The honest twin of reject/evaluation/RememberedCallSiblingFaces.
+-- One let-bound closure and one argument, called three times under i = 0 and then under i = 1. (The fault: the branch out of the key.)
+data Three : Type 0 where
+  a0 : Three
+  a1 : Three
+  a2 : Three
 
-f : T → T
-f = λ t. elim T {0} (λ _. T) lf (λ _ a _ b. nd b a) t
+op : Three → Three → Three
+op = λ x y. elim Three {0} (λ _. Three) (elim Three {0} (λ _. Three) a0 a1 a2 y) (elim Three {0} (λ _. Three) a1 a2 a0 y) (elim Three {0} (λ _. Three) a2 a0 a1 y) x
 
-g : T → T
-g = λ t. elim T {0} (λ _. T) lf (λ _ a _ b. nd b a) t
+data Id {α} (A : Type α) (x : A) : (y : A) → Type α where
+  refl : Id A x x
 
-h : (a b : T) (p : Path T a b) (Q : T → Type 0) (qq : (x : T) → Q x) (i : 𝕀) → [i = 1] → Q (g b)
-h = λ a b p Q qq (i : 𝕀).
-  let x : T = p @ i in
-  let w1 : [i = 0] → Q (g a) = λ [i = 0]. qq (f x) in
-  let w2 : [i = 0] → Q (g a) = λ [i = 0]. qq (f x) in
-  let w3 : [i = 0] → Q (g a) = λ [i = 0]. qq (f x) in
-  λ [i = 1]. qq (f x)
+thm : (p : Path Three a0 a1) → Path Three a0 a0
+thm = λ p. ⟨i⟩ let x : Three = p @ i in
+  let f : Three → Three = λ y. op x y in
+  let w0 : [i = 0] → Id {0} Three (op (f a1) (op (f a1) (f a1))) a0 = λ [i = 0]. refl in
+  let w1 : [i = 1] → Id {0} Three (f a1) a2 = λ [i = 1]. refl in
+  a0

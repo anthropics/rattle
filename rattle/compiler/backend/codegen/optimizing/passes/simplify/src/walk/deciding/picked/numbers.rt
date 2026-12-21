@@ -1,273 +1,194 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `max` and `min` take `a` where it stands in order with `b` or `b` is a NaN. Where `a` or `b` is
-//! known to be no NaN, one test says so.
+//! The greatest or the least size of some floats. With no sign they stand in the order of their
+//! words, so the choice is one of words, which lanes make.
 
-pub mod sizes;
-
-ghost { from Rattle.mid.types use FloatCond, Operand, Test-Type as Test };
+ghost { from Rattle.mid.types use Operand, Test-Type as Test };
 ghost { from Rattle.simplify.specs.Walk.Conditions use LiveTest };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of };
+ghost { from Rattle.simplify.specs.Walk.Told use HeldIn, Live, WalkOk, out_of };
+ghost { from Rattle.simplify.specs.Walk.Told.Blends use Blended, PicksAs };
 ghost {
-  from Rattle.simplify.specs.Walk.Told.Blends use
-    Against, NoNan, OneWord, PicksAs, PicksByEither, ReadAlike
+  from Rattle.simplify.specs.Walk.Told.Sizes use Grows, Shrinks, held_in, infinite, order_of, signed
 };
-ghost { from Rattle.simplify.specs.Walk.Told.Counts use Finite };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.simplify.types use walk-state-Dest as Dest };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::walk::deciding::picked::split::{Either, either_of};
-use crate::walk::state::Walk;
-use crate::walk::tables::values::{Values, def};
-use machine::Float;
-use mid::{FloatCond, Func, Inst, Operand, Reg, Test};
-use mid_func::operand::{reg, same};
+use crate::values::known;
+use crate::walk::deciding::picked::numbers::Choice;
+use crate::walk::deciding::picked::pick;
+use crate::walk::lanes::moved;
+use crate::walk::state::{Dest, Stage, Walk};
+use crate::walk::tables::value_table::Key;
+use crate::walk::tables::values::resolved;
+use ids::Class;
+use machine::{Float, Width};
+use mid::{BLOCKS, Cond, FloatCond, Inst, Operand, Reg, Test};
+use mid_func::operand::{imm, reg, same};
 
-/// `yes` where the test holds, and else `no`.
-#[derive(Clone, Copy)]
-pub struct Choice {
-    pub test: Test,
-    pub yes: Operand,
-    pub no: Operand,
-}
-
-/// Whether the low bits of the word are no NaN.
-fn is_number_word(f: Float, word: u64) -> bool
-    ensures { T result → Finite f word }
+pub fn infinite(f: Float) -> u64
+    ensures { result ≡ infinite f }
 {
     match f {
-        Float::F32 => word & 0x7fff_ffff <= 0x7f80_0000,
-        Float::F64 => word & 0x7fff_ffff_ffff_ffff <= 0x7ff0_0000_0000_0000,
+        Float::F32 => 0x7f80_0000,
+        Float::F64 => 0x7ff0_0000_0000_0000,
     }
 }
 
-/// How many selects a float is followed through.
-const MAX_DEPTH: u32 = 12;
-
-/// Whether the float is no NaN. What a test of order or of equality took was no NaN.
-fn is_number(out: &Func, v: &Values, f: Float, a: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now a }
-    ensures { T result → NoNan out.now v.now f a }
+/// The least word with a sign.
+pub fn signed(f: Float) -> u64
+    ensures { result ≡ signed f }
 {
-    let mut left = a;
-    for counter in 0..MAX_DEPTH + 1 {
-        let k = v.known_of(left);
-        if k.is_exact() {
-            return is_number_word(f, k.lo);
-        }
-        if k.hi <= sizes::infinite(f) {
-            return true;
-        }
-        let Inst::Select {
-            test: Test::Float {
-                cond,
-                f: own,
-                lhs,
-                rhs,
-            },
-            yes,
-            no,
-            ..
-        } = def(out, v, left)
-        else {
-            return false;
-        };
-        if own != f || cond == FloatCond::Ne || !(same(yes, reg(lhs)) || same(yes, reg(rhs))) {
-            return false;
-        }
-        left = no;
-    }
-    false
-}
-
-/// Whether the two are one register or one number.
-pub fn are_alike(out: &Func, v: &Values, a: Operand, b: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now a × Live out.now b }
-    ensures { T result → ReadAlike out.now v.now a b }
-{
-    let (x, y) = (v.known_of(a), v.known_of(b));
-    same(a, b) || (x.is_exact() && y.is_exact() && x.lo == y.lo)
-}
-
-/// Whether no other word compares equal to the number `a`: it is not 0, which has two, and neither
-/// word has bits above the float's.
-fn has_one_word(out: &Func, v: &Values, f: Float, a: Operand, x: Reg) -> bool
-    requires { Readable_ out.now v.now × Live out.now a × Live out.now (Operand.Reg x) }
-    ensures { T result → OneWord v.now f a x }
-{
-    let (k, other) = (v.known_of(a), v.known_of(reg(x)));
-    if !k.is_exact() {
-        return false;
-    }
     match f {
-        Float::F32 => (k.lo % (1 << 31) != 0) & (k.lo < 1 << 32) & (other.hi < 1 << 32),
-        Float::F64 => k.lo % (1 << 63) != 0,
+        Float::F32 => 1 << 31,
+        Float::F64 => 1 << 63,
     }
 }
 
-/// One test for a choice of `a` where `x` is a NaN or `low` is below `high`, and else of `x`, on the
-/// terms of `by_number`.
-fn by_number_past(
-    out: &Func,
-    v: &Values,
-    f: Float,
-    x: Reg,
-    low: Reg,
-    high: Reg,
-    a: Operand,
-) -> Option<Choice>
-    requires {
-        Readable_ out.now v.now
-        × Live out.now (Operand.Reg x)
-        × Live out.now (Operand.Reg low)
-        × Live out.now (Operand.Reg high)
-        × Live out.now a
-    }
-    ensures {
-        PicksByEither out.now v.now
-          (Test.Float FloatCond.Ne f x x)
-          (Test.Float FloatCond.Lt f low high)
-          a
-          (Operand.Reg x)
-          result
-    }
+/// Whether the select takes `yes`, which has no sign, where it is above `no`, which is no NaN.
+fn grows(w: &Walk, test: Test, yes: Operand, no: Operand) -> Option<Float>
+    requires { WalkOk w.now × Live (out_of w.now) yes × Live (out_of w.now) no }
+    ensures { IfSome result (λ f. Grows w.now f test yes no) }
 {
-    let strict = by_number(out, v, f, x, low, high, a)?;
-    if has_one_word(out, v, f, a, x) {
-        return Some(strict);
-    }
-    let test = Test::Float {
-        cond: FloatCond::Le,
-        f,
-        lhs: high,
-        rhs: low,
-    };
-    Some(Choice { test, ..strict })
-}
-
-/// One test for a choice of `a` where `x` is a NaN or `low` is not above `high`, and else of `x`,
-/// if `a` is a number and those two are `x` and a copy of `a`.
-fn by_number(
-    out: &Func,
-    v: &Values,
-    f: Float,
-    x: Reg,
-    low: Reg,
-    high: Reg,
-    a: Operand,
-) -> Option<Choice>
-    requires {
-        Readable_ out.now v.now
-        × Live out.now (Operand.Reg x)
-        × Live out.now (Operand.Reg low)
-        × Live out.now (Operand.Reg high)
-        × Live out.now a
-    }
-    ensures {
-        PicksByEither out.now v.now
-          (Test.Float FloatCond.Ne f x x)
-          (Test.Float FloatCond.Le f low high)
-          a
-          (Operand.Reg x)
-          result
-        × Against out.now v.now f x low high a result
-    }
-{
-    let other = if low.id == x.id {
-        high
-    } else if high.id == x.id {
-        low
-    } else {
+    let Test::Float { cond, f, lhs, rhs } = test else {
         return None;
     };
-    if !are_alike(out, v, a, reg(other)) || !is_number(out, v, f, a) {
+    if !same(no, reg(lhs)) || !same(yes, reg(rhs)) {
         return None;
     }
-    let test = Test::Float {
-        cond: FloatCond::Lt,
-        f,
-        lhs: high,
-        rhs: low,
-    };
-    Some(Choice {
-        test,
-        yes: reg(x),
-        no: a,
-    })
-}
-
-/// One test for a choice of `a` where `nan` or `order` holds, and else of `b`.
-fn one_test(
-    out: &Func,
-    v: &Values,
-    nan: Test,
-    order: Test,
-    a: Operand,
-    b: Operand,
-) -> Option<Choice>
-    requires {
-        Readable_ out.now v.now
-        × LiveTest out.now nan
-        × LiveTest out.now order
-        × Live out.now a
-        × Live out.now b
-    }
-    ensures { PicksByEither out.now v.now nan order a b result }
-{
-    let Test::Float {
-        cond: FloatCond::Ne,
-        f,
-        lhs: x,
-        rhs: y,
-    } = nan
-    else {
+    let (kept, size) = (w.t.values.known_of(no), w.t.values.known_of(yes));
+    if kept.hi > infinite(f) || size.hi >= signed(f) {
         return None;
-    };
-    let Test::Float {
-        cond,
-        f: own,
-        lhs: low,
-        rhs: high,
-    } = order
-    else {
-        return None;
-    };
-    if own != f || x.id != y.id || !same(b, reg(x)) {
-        return None;
-    }
-    if is_number(out, v, f, b) {
-        return Some(Choice {
-            test: order,
-            yes: a,
-            no: b,
-        });
     }
     match cond {
-        FloatCond::Le => by_number(out, v, f, x, low, high, a),
-        FloatCond::Lt => by_number_past(out, v, f, x, low, high, a),
-        FloatCond::Eq | FloatCond::Ne => None,
+        FloatCond::Lt => Some(f),
+        FloatCond::Le => Some(f),
+        _ => None,
     }
 }
 
-fn in_any_order(out: &Func, v: &Values, tests: Either, a: Operand, b: Operand) -> Option<Choice>
-    requires {
-        Readable_ out.now v.now
-        × LiveTest out.now tests.first
-        × LiveTest out.now tests.second
-        × Live out.now a
-        × Live out.now b
-    }
-    ensures { PicksByEither out.now v.now tests.first tests.second a b result }
+/// The same, where it is below.
+fn shrinks(w: &Walk, test: Test, yes: Operand, no: Operand) -> Option<Float>
+    requires { WalkOk w.now × Live (out_of w.now) yes × Live (out_of w.now) no }
+    ensures { IfSome result (λ f. Shrinks w.now f test yes no) }
 {
-    match one_test(out, v, tests.first, tests.second, a, b) {
-        Some(found) => Some(found),
-        None => one_test(out, v, tests.second, tests.first, a, b),
+    let Test::Float { cond, f, lhs, rhs } = test else {
+        return None;
+    };
+    if !same(yes, reg(lhs)) || !same(no, reg(rhs)) {
+        return None;
+    }
+    let (kept, size) = (w.t.values.known_of(no), w.t.values.known_of(yes));
+    if kept.hi > infinite(f) || size.hi >= signed(f) {
+        return None;
+    }
+    match cond {
+        FloatCond::Lt => Some(f),
+        FloatCond::Le => Some(f),
+        _ => None,
     }
 }
 
-/// The same choice by one test, if it goes by two: joined in a flag, or as a select within a
-/// select.
-pub fn shorter(w: &Walk, test: Test, yes: Operand, no: Operand) -> Option<Choice>
+/// Whether the block is in a loop that `vector` may still take.
+fn may_widen(w: &Walk) -> bool {
+    w.stage == Stage::Early && w.analyses.loops.depth[w.block.id as usize % BLOCKS] > 0
+}
+
+/// A general register that holds the word of `src`.
+fn in_general(w: &mut Walk, src: Operand) -> Reg
+    requires { WalkOk w.old × Live (out_of w.old) src }
+    ensures { HeldIn w.old w.new Dest.Fresh src (Operand.Reg result) }
+{
+    let word = resolved(w.out, &w.t.values, src);
+    let class = Class::Int;
+    let key = Key::Moved { class, src: word };
+    if let Some(Operand::Reg { reg: found }) = w.t.table.find(&w.analyses.dom, &key, w.block) {
+        return found;
+    }
+    let k = w.t.values.known_of(word);
+    let dst = w.target(Dest::Fresh);
+    w.define(Inst::Move { dst, src: word }, dst, k);
+    w.remember(key, reg(dst));
+    dst
+}
+
+fn held_in(f: Float) -> Width
+    ensures { result ≡ held_in f }
+{
+    match f {
+        Float::F32 => Width::W32,
+        Float::F64 => Width::W64,
+    }
+}
+
+/// Lanes of words compare by sign alone.
+fn order_of(f: Float) -> Cond
+    ensures { result ≡ order_of f }
+{
+    match f {
+        Float::F32 => Cond::Ugt,
+        Float::F64 => Cond::Sgt,
+    }
+}
+
+fn above(f: Float, lhs: Operand, rhs: Operand) -> Test
+    ensures { result ≡ Test.Int (order_of f) (held_in f) lhs rhs }
+{
+    let (cond, w) = (order_of(f), held_in(f));
+    Test::Int { cond, w, lhs, rhs }
+}
+
+/// The select on words.
+pub fn greater(w: &mut Walk, dst: Reg, test: Test, yes: Operand, no: Operand) -> Option<Operand>
+    requires {
+        WalkOk w.old
+        × (dst.id < (out_of w.old).nregs)
+        × LiveTest (out_of w.old) test
+        × Live (out_of w.old) yes
+        × Live (out_of w.old) no
+    }
+    ensures { Blended w.old w.new dst test yes no result }
+{
+    if !may_widen(w) {
+        return None;
+    }
+    let f = grows(w, test, yes, no)?;
+    let top = infinite(f);
+    let size = reg(in_general(w, yes));
+    let kept = reg(in_general(w, no));
+    let number = pick(w, above(f, size, imm(top)), imm(0), size);
+    let most = pick(w, above(f, number, kept), number, kept);
+    let value = reg(moved(w, Dest::Reg { reg: dst }, most));
+    w.narrow(value, known::range(0, top));
+    Some(value)
+}
+
+/// The same for the lesser, which a NaN's word never is.
+pub fn lesser(w: &mut Walk, dst: Reg, test: Test, yes: Operand, no: Operand) -> Option<Operand>
+    requires {
+        WalkOk w.old
+        × (dst.id < (out_of w.old).nregs)
+        × LiveTest (out_of w.old) test
+        × Live (out_of w.old) yes
+        × Live (out_of w.old) no
+    }
+    ensures { Blended w.old w.new dst test yes no result }
+{
+    if !may_widen(w) {
+        return None;
+    }
+    let f = shrinks(w, test, yes, no)?;
+    let top = infinite(f);
+    let size = reg(in_general(w, yes));
+    let kept = reg(in_general(w, no));
+    let least = pick(w, above(f, kept, size), size, kept);
+    let value = reg(moved(w, Dest::Reg { reg: dst }, least));
+    w.narrow(value, known::range(0, top));
+    Some(value)
+}
+
+/// A select on words of such `f64` by a signed test, which lanes of words have.
+pub fn by_sign(w: &Walk, test: Test, yes: Operand, no: Operand) -> Option<Choice>
     requires {
         WalkOk w.now
         × LiveTest (out_of w.now) test
@@ -276,24 +197,30 @@ pub fn shorter(w: &Walk, test: Test, yes: Operand, no: Operand) -> Option<Choice
     }
     ensures { PicksAs w.now test yes no result }
 {
-    if let Some(tests) = either_of(w, test) {
-        return in_any_order(w.out, &w.t.values, tests, yes, no);
-    }
-    let Inst::Select {
-        test: second,
-        yes: kept,
-        no: other,
-        ..
-    } = def(w.out, &w.t.values, no)
+    let Test::Int {
+        cond,
+        w: width,
+        lhs,
+        rhs,
+    } = test
     else {
         return None;
     };
-    if !are_alike(w.out, &w.t.values, kept, yes) {
+    let Cond::Ugt = cond else {
+        return None;
+    };
+    let (a, b) = (w.t.values.known_of(lhs), w.t.values.known_of(rhs));
+    if !may_widen(w) || a.hi.min(b.hi) != infinite(Float::F64) {
         return None;
     }
-    let tests = Either {
-        first: test,
-        second,
+    let Cond::Ugt = known::unsigned_if_positive(Cond::Sgt, width, a, b) else {
+        return None;
     };
-    in_any_order(w.out, &w.t.values, tests, yes, other)
+    let test = Test::Int {
+        cond: Cond::Sgt,
+        w: width,
+        lhs,
+        rhs,
+    };
+    Some(Choice { test, yes, no })
 }

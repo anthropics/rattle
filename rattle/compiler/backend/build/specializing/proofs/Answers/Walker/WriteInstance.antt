@@ -2,39 +2,42 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod WriteInstance {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Worker {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ImplWorkerCompileDirectly
+pub mod ImplWorkerCompile
 from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.specializing.crate.needs {𝓁} as goal
-from Rattle.specializing.specs.Lemmas.Walking use adds_nothing, after_advance
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use sym, ◌∙◌, ◌≡◌
+from Rattle.specializing.specs.Internal.Working use bench
+from Rattle.specializing.specs.Lemmas.Working use adds_made
+from Rattle.specializing.types use worker-Made as Made
+from std.Path use refl
 
-pub walker-write_instance-returns : goal.walker-write_instance-returns-goal
-walker-write_instance-returns known = elim known.match-write.branch [
-  | inl way ↦
-      let advances = rw way.in-Ok.is at known.write.ensures.advances in
-      let (same_reference, _, same_lender) = way.add.ensures.same in
-      let ended : way.borrow-add.new.session.new ≡ way.borrow-add.new.session.old =
-        way.drop-written.lower in
-      let last : known.args.session.new ≡ way.borrow-add.new.session.old =
-        sym (rw way.in-Ok.is at known.write.ensures.same_reference) ∙ sym same_reference ∙ ended in
-      rw last (record {
-        lends = rw same_lender advances.lends;
-        at = λ program working lent next.
-            let had = rw same_lender at lent in
-            way.add.ensures.adds program
-              (after_advance known.args.session.old _ known.args.worker.old program advances working
-                had)
-              next.from
-              ((rw way.in-Ok.is at known.write.ensures.gives) known.args.instance program
-                next.from.callee next.is_handed next.stands working.is_ready had);
-      })
-  | inr way ↦
-      let ended : way.in-Err.field-0.session.new ≡ way.in-Err.field-0.session.old =
-        way.drop-_idle.lower in
-      let last : known.args.session.new ≡ way.in-Err.field-0.session.old =
-        sym (rw way.in-Err.is at known.write.ensures.same_reference) ∙ ended in
-      rw (last, way.end-worker)
-        (adds_nothing _ _ _ _ (rw way.in-Err.is at known.write.ensures.advances))
-]
+pub worker-impl-Worker-add-returns-clause-adds :
+    goal.worker-impl-Worker-add-returns-clause-adds-goal
+worker-impl-Worker-add-returns-clause-adds known = bridge.but known.args.self.new (
+    simp known.end-self
+      (λ program working from gives.
+          let compiled =
+            ((simp known.end-self at
+                (bridge.beside known.args.self.new known.compile-item.ensures.compiles)).0)
+              program working in
+          let made : Made = record {
+            shown = record {
+              id = known.args.id;
+              name = known.clone.result;
+              item = known.compile-item.result.0;
+            };
+            description = known.args.description;
+            origin = known.args.origin;
+            code = known.compile-item.result.1;
+          } in
+          adds_made (bench known.args.written.new known.borrow-compile-2.new) _ program made
+            compiled.is_working
+            (record {
+              from = from;
+              becomes =
+                  λ read. compiled.becomes from.callee (gives (compiled.grows.read program read));
+            })
+            (rw known.new.ensures.value at known.push.ensures.value) refl,
+        refl))

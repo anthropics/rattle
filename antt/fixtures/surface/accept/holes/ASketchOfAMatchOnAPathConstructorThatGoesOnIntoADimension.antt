@@ -2,46 +2,22 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A sketch of a function out of a type with a path constructor that goes on into a DIMENSION, taken on the left of the `=` (`left`) or left to the body (`body`, `under`, `after`), on a type
--- with a recursive field (`rec`), and over two cubes (`two`). The dimension is bound again in each case (matches §3.8's rider), and the root's own binder stands above no case. Where a
--- face check is owed, what stands for the case's term (§16.6 (b)) is made over Γ and the binders that stand above it alone. Guards against naming the root's dimension,
--- which made each of these an internal error: "emitted a term that names the variable at level 1, which nothing above it binds".
+-- accept/clauses/ADifferenceSeenLateStartsTheSecondAttempt.antt's `late` with a hole for another clause's body. The first attempt's comparison fails late, the second attempt stands, and the sketch is
+-- accepted with its hole, as it is where the difference is seen at once. Guards against a refusal with `TypeMismatch`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data T : Type 0 where
-  pt : ℕ → T
-  nd : T → T
-  seg : (n : ℕ) (i : 𝕀) → T [ i = 0 ↦ pt n | i = 1 ↦ pt n ]
+-- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
+abbrev idw : ℕ → ℕ → ℕ
+idw zero x = x
+idw (suc b) x = x
 
-left : S¹ → (i : 𝕀) → ℕ
-left base i = zero
-left (loop j) i = ?
-
-body : S¹ → (i : 𝕀) → ℕ
-body base = λ i. zero
-body (loop j) = ?
-
-under : S¹ → (i : 𝕀) → ℕ
-under base = λ i. ?
-under (loop j) = λ i. suc ?
-
-after : S¹ → (n : ℕ) → (i : 𝕀) → ℕ
-after base = λ n i. zero
-after (loop j) = ?
-
-rec : T → (i : 𝕀) → ℕ
-rec (pt n) = λ i. n
-rec (nd t) = rec t
-rec (seg n j) = ?
-
-two : S¹ → S¹ → (i : 𝕀) → ℕ
-two base base = λ i. zero
-two base (loop k) = ?
-two (loop j) base = λ i. zero
-two (loop j) (loop k) = ?
+abbrev late : ℕ → ℕ → ℕ
+late zero zero = zero
+late zero (suc m) = ?h
+late (suc n) zero = n
+late (suc n) (suc m) = let c : ℕ = _ in let r : ℕ = late (idw c (suc (suc n))) m in let w : Eq ℕ c zero = rfl in r

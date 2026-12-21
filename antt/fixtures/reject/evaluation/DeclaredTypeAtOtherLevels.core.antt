@@ -1,16 +1,19 @@
 -- expect: reject [TypeMismatch] thm
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A data type's declared type is kept by the constant AND ITS LEVELS. At the type that was kept for level 0, p is a path from U {0},
--- and D {1} (λ p. p @ 0) would be found equal to D {1} (λ p. U {0}).
--- twin: accept/evaluation/DeclaredTypeAtOtherLevelsTwin.core.antt; broken: the result names U {0} for U {1}.
-data U {α} : Type 0 where
-  u : U
+-- A data type's declared type is kept for the task, so it is made with nothing assumed. Under the symbol S has one element; off it x is not y.
+-- twin: accept/evaluation/DeclaredTypeOffTheSymbolTwin.core.antt; broken: the last use does not assume the symbol.
+symbol υ
 
-data D {α} (f : Path (Type 0) (U {α}) (U {α}) → Type 0) : Type 0 where
-  d : D f
+δ : Type 0
+δ = {}
 
-thm : D {0} (λ p. p @ 0) → D {1} (λ p. p @ 0) → D {1} (λ p. U {0})
-thm = λ x y.
-  let first : D {0} (λ p. U {0}) = x in
-  y
+sealed S : Sub (Type 0) [Υ υ ↦ δ]
+
+data D (x : S) : Type 0 where
+  d : D x
+
+thm : (x y : S) → D x → D y
+thm = λ x y q.
+  let on : [Υ υ] → D y = λ [Υ υ]. q in
+  q

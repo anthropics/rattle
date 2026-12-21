@@ -1,19 +1,22 @@
--- expect: reject [BoundaryMismatch] both
+-- expect: reject [TypeMismatch] unpack
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: x is bound once, by a let outside the hypothesis. Under Υ υf it is looked at first, and computes. In the next
--- argument nothing is assumed, and x is stuck as before.
+-- docs/kernel/sealed.md: with no symbol assumed the method's argument has the neutral type T, which is not ℕ.
+-- twin: accept/sealed/ADeclarationsTelescopesUnderASymbol.core.antt; its `unpack`; broken: the hypothesis Υ υT
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υf
+symbol υT
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+δT : Type 0
+δT = ℕ
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+sealed T : Sub (Type 0) [Υ υT ↦ δT]
 
-both : (k : ([Υ υf] → Path ℕ (f zero) (suc (suc zero))) → Path ℕ (f zero) (suc (suc zero)) → ℕ) → ℕ
-both = λ k. let x : ℕ = f zero in k (λ [Υ υf]. ⟨_⟩ x) (⟨_⟩ x)
+data Crate : Type 0 where
+  pack : T → Crate
+
+unpack : Crate → ℕ
+unpack = λ c. elim Crate {0} (λ _. ℕ) (λ x. x) c

@@ -1,45 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FgModuleCat`.
+-- What the library has under `FiberBundle`.
 
-pub from mathlib.Algebra.Category.FgModuleCat.Abelian.FgModuleCat use
-    abelian, is_iso_coimage_image_comparison
-pub from mathlib.Algebra.Category.FgModuleCat.Basic use FgModuleCat
-pub from mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat use
-    Carrier, additive_module_cat, coded, coevaluation-evaluation, evaluation-coevaluation,
-    exact_pairing, faithful_ulift, fg_module_cat_coevaluation_apply_one, fg_module_cat_dual,
-    fg_module_cat_dual-coe, fg_module_cat_dual-obj, fg_module_cat_evaluation_apply,
-    fg_module_cat_evaluation_apply', finite_hom, finite_hom_module_cat_obj_is_fg, full_module_cat,
-    full_ulift, hom-hom-comp, hom-hom-id, hom_ext, hom_ext_iff, ihom-obj, inhabited,
-    is_monoidal_closed_module_cat_is_fg, is_monoidal_module_cat_is_fg, linear_module_cat,
-    obj-carrier, of, of_Carrier, of_hom, right_dual, right_rigid_category, tensor_obj-obj,
-    tensor_unit-obj, ulift
-unfoldable pub from mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat use
-    fg_module_cat_coevaluation, fg_module_cat_evaluation, fully_faithful_ulift, iso_to_linear_equiv
-pub from mathlib.Algebra.Category.FgModuleCat.Colimits.FgModuleCat use
-    creates_colimits_of_shape_module_cat, finite_carrier_colimit,
-    finite_carrier_sigma_obj_module_cat, forget₂_creates_colimit, has_colimits_of_shape,
-    has_finite_colimits, preserves_finite_colimits_module_cat
-pub from mathlib.Algebra.Category.FgModuleCat.EssentiallySmall.FgModuleCat use essentially_small
-pub from mathlib.Algebra.Category.FgModuleCat.Limits.FgModuleCat use
-    creates_limits_of_shape_module_cat, finite_carrier_limit, finite_carrier_pi_obj_module_cat,
-    forget₂_creates_limit, has_finite_limits, has_limits_of_shape,
-    preserves_finite_limits_module_cat
-pub mod Carrier where
-  pub from mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Carrier use coded, finite, finite'
-pub mod Iso where
-  pub from mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Iso use
-      conj-eq-conj, conj-hom-eq-conj
+pub from mathlib.Geometry.Manifold.VectorBundle.Basic.FiberBundle use
+    charted_space, charted_space', charted_space'-chart_at, charted_space-chart_at,
+    charted_space-chart_at_symm_fst, ext_chart_at, ext_chart_at-target,
+    written_in_ext_chart_at-trivialization_at, written_in_ext_chart_at-trivialization_at_symm
+pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.FiberBundle use
+    ContMDiffAt-extend, MDifferentiableAt-extend, exists_ContMDiffOn-extend,
+    exists_MDifferentiableOn-extend
+pub from mathlib.Topology.Covering.Basic.FiberBundle use is_covering_map
+pub from mathlib.Topology.FiberBundle.Basic use FiberBundle
+pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use
+    Continuous-proj, Continuous-total_space_mk, ContinuousAt-TotalSpace, ContinuousAt-section,
+    ContinuousWithinAt-TotalSpace, ContinuousWithinAt-section, IsOpenMap-proj, IsQuotientMap-proj,
+    Surjective-proj, Trivialization-mem-atlas', coded, exists_Trivialization-Icc-subset,
+    extend_apply_self, map-proj-nhds, mem-base_set-trivialization_at',
+    mem-trivialization_at-proj-source, t0_space, t1_space, t2_space, t3_space,
+    total_space_mk-IsClosedEmbedding, total_space_mk-IsEmbedding, total_space_mk-IsInducing',
+    trivialization_at-proj-fst
+unfoldable pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use extend, homeomorph_at
+pub from mathlib.Topology.FiberBundle.Constructions.FiberBundle use
+    Prod-IsInducing-diag, Prod-topological_space, prod, prod-trivialization_at',
+    prod-trivialization_atlas', pullback, pullback-trivialization_at',
+    pullback-trivialization_atlas'
+pub from mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle use
+    trivialization_at-ContinuousAlternatingMap-base_set,
+    trivialization_at-ContinuousAlternatingMap-source,
+    trivialization_at-ContinuousAlternatingMap-target,
+    trivialization_at-ContinuousAlternatingMap_apply, trivialization_at-continuous_alternating_map
 
 -- ── rulesets
-pub ruleset unmarked = (mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Carrier.finite,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.Carrier.finite',
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.finite_hom_module_cat_obj_is_fg)
+pub ruleset continuity = (mathlib.Topology.FiberBundle.Basic.FiberBundle.Continuous-proj)
 
-pub ruleset simps = (mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.fg_module_cat_dual-coe,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.fg_module_cat_evaluation_apply',
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.hom-hom-comp,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.hom-hom-id,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.ihom-obj,
-    mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat.of_Carrier)
+pub ruleset simps = (mathlib.Topology.FiberBundle.Basic.FiberBundle.extend_apply_self,
+    mathlib.Topology.FiberBundle.Basic.FiberBundle.mem-trivialization_at-proj-source,
+    mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-base_set,
+    mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
+    mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-target)
+
+pub ruleset mfld_simps =
+    (mathlib.Topology.FiberBundle.Basic.FiberBundle.mem-trivialization_at-proj-source,
+      mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-source,
+      mathlib.Topology.VectorBundle.ContinuousAlternatingMap.FiberBundle.trivialization_at-ContinuousAlternatingMap-target)

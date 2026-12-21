@@ -1,204 +1,181 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The modules of `proofs/` that the invariants import.
-//!
-//! Each one, with the files below it, becomes a library that keeps its path and comes before the invariants.
-//! So it can't cite a goal, and what is stated never depends on an answer.
-
-ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+//! The goals that aren't about a function: each impl's law, and each type's `agrees` and `facts`.
 
 use crate::Error;
-use crate::generated::answers::module_of;
-use antt::{File, Location, Project};
-use base::{ItemPath, Name};
-use goals::Library;
+use crate::generated::tactics::rule_by_shape;
+use crate::theorem::remove_missing;
+use antt::{Location, Module, Signature, Term};
+use goals::{Library, Plan, in_any_setting, linking};
+use statements::{Law, LawKind, Named, logic};
 
-/// Each comes after those that it imports, and none is below another.
-#[derive(Drop)]
-pub(super) struct Imported {
-    modules: Vec<ItemPath>,
-}
-
-#[derive(Drop)]
-struct Import {
-    module: ItemPath,
-    /// Of the file that names it.
-    location: Location,
-}
-
-/// A module, with what its file and those below it import.
-#[derive(Drop)]
-struct Reached {
-    import: Import,
-    imports: Vec<ItemPath>,
-}
-
-impl Imported {
-    pub(super) fn by(krate: &str, invariants: &[File], proofs: &[File]) -> Result<Self, Vec<Error>>
-        panics_only_if { AnttMayPanic }
-    {
-        let mut pending = Vec::new();
-        for file in invariants {
-            let later = [Library::Goals, Library::Needs];
-            pending.append(&mut imports_of(krate, file, &later, proofs)?);
-        }
-
-        let mut reached: Vec<Reached> = Vec::new();
-        while let Some(import) = pending.pop() {
-            if !is_reached(&import.module, &reached) {
-                reached.retain(|it| !is_within(&it.import.module, &import.module));
-                reached.push(follow(krate, import, proofs, &mut pending)?);
-            }
-        }
-        let modules = in_order(reached)?;
-        Ok(Imported { modules })
-    }
-
-    /// Takes their files out of `proofs`.
-    #[never_panics]
-    pub(super) fn move_to(&self, project: &mut Project, krate: &str, proofs: &mut Vec<File>) {
-        for module in &self.modules {
-            let mut files = Vec::new();
-            for file in std::mem::replace(proofs, Vec::new()) {
-                let own = module_of(krate, file.path());
-                if is_within(&own, module) {
-                    files.push(file.at(&path_below(&own, module)));
-                } else {
-                    proofs.push(file);
-                }
-            }
-            project.add_files(module.clone(), files);
+#[never_panics]
+pub fn state_goals(plan: &Plan<'_>, laws: &[Law], goals: &mut Module) {
+    for law in laws {
+        goals.set_signature(plan.signature_of(law.subject));
+        match law.kind {
+            LawKind::Copy => state_copy(plan, law, goals),
+            LawKind::Facts => state_facts(plan, law, goals),
+            LawKind::Threads => state_rule(plan, law, goals),
+            LawKind::Granted => goals.define(
+                law.name.as_str(),
+                Term::UniverseAboveLevel(1),
+                logic("IsGranted").apply(stated(plan.krate(), law, "law")),
+                Some(law.location),
+            ),
+            LawKind::Agrees => goals.define(
+                law.name.as_str(),
+                Term::Universe(1),
+                stated(plan.krate(), law, "Type"),
+                Some(law.location),
+            ),
         }
     }
-}
-
-fn follow(
-    krate: &str,
-    import: Import,
-    proofs: &[File],
-    pending: &mut Vec<Import>,
-) -> Result<Reached, Vec<Error>>
-    panics_only_if { AnttMayPanic }
-{
-    let later = [Library::Invariants, Library::Goals, Library::Needs];
-    let mut imports = Vec::new();
-    for file in proofs {
-        if is_within(&module_of(krate, file.path()), &import.module) {
-            for it in imports_of(krate, file, &later, proofs)? {
-                if !is_within(&it.module, &import.module) {
-                    imports.push(it.module.clone());
-                    pending.push(it);
-                }
-            }
-        }
-    }
-    Ok(Reached { import, imports })
-}
-
-/// The modules of `proofs` that a file names. It may name none of the `later` libraries.
-fn imports_of(
-    krate: &str,
-    file: &File,
-    later: &[Library],
-    proofs: &[File],
-) -> Result<Vec<Import>, Vec<Error>>
-    panics_only_if { AnttMayPanic }
-{
-    let (root, location, mut imports) = (Library::Proofs.path(krate), file.location(), Vec::new());
-    for written in &file.named_paths() {
-        let path = parse(written);
-        for library in later {
-            if is_within(&path, &library.path(krate)) {
-                let text = format!(
-                    "this file can't use `{written}`, since the invariants need it or a module above it; put what they need in a module that cites no goal or invariant"
-                );
-                return Err(vec![Error::NoRule(location, text)]);
-            }
-        }
-
-        if is_within(&path, &root) {
-            let module = innermost_module(krate, &path, proofs);
-            if module == root {
-                let text = format!(
-                    "the invariants need this file, so it can use only the modules below proofs/Lib.antt, and `{written}` is in none of them"
-                );
-                return Err(vec![Error::NoRule(location, text)]);
-            }
-            imports.push(Import { module, location });
-        }
-    }
-    Ok(imports)
+    goals.set_signature(Signature::plain());
 }
 
 #[never_panics]
-fn in_order(mut left: Vec<Reached>) -> Result<Vec<ItemPath>, Vec<Error>> {
-    let mut modules = Vec::new();
-    while let Some(first) = left.first() {
-        let Some(ready) = first_ready(&left) else {
-            let text = String::from(
-                "this file's imports lead to modules that import each other; the invariants take each module together with the files below it",
-            );
-            return Err(vec![Error::NoRule(first.import.location, text)]);
+fn state_copy(plan: &Plan<'_>, law: &Law, goals: &mut Module) {
+    let (name, uses) = (
+        format!("{}-uses", law.name.as_str()),
+        plan.law_uses(law.subject),
+    );
+    goals.define(
+        &name,
+        linking("Uses"),
+        plan.with_groups(uses, plan.meanings(&plan.asked_beside(law.subject), None)),
+        Some(law.location),
+    );
+
+    let goal = logic("CopyGoal")
+        .apply(Library::Goals.cite(plan.krate(), &name))
+        .apply(stated(plan.krate(), law, "law"));
+    goals.define(
+        law.name.as_str(),
+        in_any_setting(Term::UniverseAboveLevel(1)),
+        goal,
+        Some(law.location),
+    );
+}
+
+#[never_panics]
+fn state_facts(plan: &Plan<'_>, law: &Law, goals: &mut Module) {
+    let name = format!("{}-uses", law.name.as_str());
+    let meanings = plan.meanings(&plan.asked_beside(law.subject), None);
+    let uses = plan.with_groups(plan.uses_for_facts(law.subject), meanings);
+    goals.define(&name, linking("Uses"), uses, Some(law.location));
+
+    let goal = logic("LawGoal")
+        .apply(Library::Goals.cite(plan.krate(), &name))
+        .apply(logic("facts_law").apply(stated(plan.krate(), law, "law")));
+    let ty = in_any_setting(Term::UniverseAboveLevel(1));
+    goals.define(law.name.as_str(), ty, goal, Some(law.location));
+}
+
+#[never_panics]
+fn state_rule(plan: &Plan<'_>, law: &Law, goals: &mut Module) {
+    if let Some(rule) = plan.type_rule(law.subject) {
+        goals.define(
+            law.name.as_str(),
+            Term::UniverseAboveLevel(1),
+            linking("RuleIsEarned").apply(rule),
+            Some(law.location),
+        );
+    }
+}
+
+/// Checks each answer against its goal, whether or not anything uses the law.
+#[never_panics]
+pub fn cite_proofs(plan: &Plan<'_>, laws: &[Law], theorems: &mut Module) {
+    let krate = plan.krate();
+    for law in laws {
+        theorems.set_signature(plan.signature_of(law.subject));
+        let by_hand = Library::Proofs.cite(krate, &answer_to(law));
+        let (claim, proof) = match law.kind {
+            LawKind::Threads => {
+                let Some(rule) = plan.type_rule(law.subject) else {
+                    continue;
+                };
+                (
+                    Library::Goals.cite(krate, law.name.as_str()),
+                    Term::OrElse(Box::new(by_hand), Box::new(rule_by_shape(rule))),
+                )
+            }
+            LawKind::Granted => (
+                Library::Goals.cite(krate, law.name.as_str()),
+                linking("by_covering")
+                    .apply(stated(krate, law, "law"))
+                    .apply(linking("covered")),
+            ),
+            LawKind::Agrees => (
+                stated(krate, law, "Hidden"),
+                Named::new().with("it", by_hand).into_record(),
+            ),
+            _ => (
+                in_any_setting(Library::Goals.cite(krate, law.name.as_str())),
+                by_hand,
+            ),
         };
-        left.retain(|it| it.import.module != ready);
-        modules.push(ready);
+        theorems.define_opaque(law.name.as_str(), claim, proof, Some(law.location));
     }
-    Ok(modules)
+    theorems.set_signature(Signature::plain());
 }
 
-/// One that imports none of the others.
 #[never_panics]
-fn first_ready(left: &[Reached]) -> Option<ItemPath> {
-    for it in left {
-        if !it.imports.iter().any(|module| is_reached(module, left)) {
-            return Some(it.import.module.clone());
+pub fn explain_missing(mut errors: Vec<Error>, laws: &[Law]) -> Vec<Error> {
+    for law in laws {
+        let answer = answer_to(law);
+        if law.kind == LawKind::Threads && remove_errors(&mut errors, law.location, "hlevel") {
+            let text = format!(
+                "this type is `Send` or `Sync`, by an impl or by its fields, and its `impl Owns` doesn't show that every thread reads it alike\nif it stays on one thread, give it a `PhantomData<*const ()>`; otherwise add `{answer} : goals.{}` to proofs/",
+                law.name.as_str()
+            );
+            errors.push(Error::NoRule(law.location, text));
+        }
+        if law.kind == LawKind::Granted && remove_errors(&mut errors, law.location, "CoversRule") {
+            let text =
+                "this impl would let another thread have a field that its bounds don't make `Send` or `Sync`";
+            errors.push(Error::NoRule(law.location, String::from(text)));
+        }
+        if remove_missing(&mut errors, "proofs", &answer) {
+            let text = format!(
+                "this impl has a law that proofs/ doesn't answer; add `{answer} : goals.{}`",
+                law.name.as_str()
+            );
+            errors.push(Error::NoRule(law.location, text));
         }
     }
-    None
+    errors
+}
+
+/// Removes what antt rejected there with this word, and says whether there was any.
+#[never_panics]
+pub(super) fn remove_errors(errors: &mut Vec<Error>, at: Location, word: &str) -> bool {
+    let count = errors.len();
+    errors.retain(|error| !is_about(error, at, word));
+    errors.len() < count
 }
 
 #[never_panics]
-fn is_reached(module: &ItemPath, reached: &[Reached]) -> bool {
-    reached
-        .iter()
-        .any(|it| is_within(module, &it.import.module))
-}
-
-#[never_panics]
-fn innermost_module(krate: &str, path: &ItemPath, proofs: &[File]) -> ItemPath {
-    let mut found = Library::Proofs.path(krate);
-    for file in proofs {
-        let module = module_of(krate, file.path());
-        if is_within(path, &module) && is_within(&module, &found) {
-            found = module;
+fn is_about(error: &Error, at: Location, word: &str) -> bool {
+    match error {
+        Error::Antt(antt::Error::Rejected { location, message }) => {
+            *location == at && message.contains(word)
         }
+        _ => false,
     }
-    found
 }
 
 #[never_panics]
-fn is_within(path: &ItemPath, module: &ItemPath) -> bool {
-    path.names().starts_with(module.names())
+fn answer_to(law: &Law) -> String {
+    format!("{}-by_hand", law.name.as_str())
 }
 
 #[never_panics]
-fn parse(dotted: &str) -> ItemPath {
-    let mut names = Vec::new();
-    for name in dotted.split('.') {
-        names.push(Name::new(name));
-    }
-    ItemPath::new(names)
-}
-
-/// A module's file, in the library of one above it.
-#[never_panics]
-fn path_below(module: &ItemPath, library: &ItemPath) -> String {
-    let mut path = String::new();
-    for name in module.names().iter().skip(library.names().len()) {
-        path.push_str(name.as_str());
-        path.push_str("/");
-    }
-    path.push_str("Lib.antt");
-    path
+fn stated(krate: &str, law: &Law, part: &str) -> Term {
+    Term::global(
+        &statements::Library::Contracts.path(krate),
+        &format!("{}-{part}", law.name.as_str()),
+    )
 }

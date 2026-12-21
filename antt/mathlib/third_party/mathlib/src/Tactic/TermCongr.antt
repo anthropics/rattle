@@ -1,15 +1,24 @@
--- Copyright (c) 2023 Kyle Miller. All rights reserved.
+-- Copyright (c) 2025 Jovan Gerbscheid. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kyle Miller
+-- Authors: Jovan Gerbscheid
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: TermCongr
+-- # Lemmas that translated proofs rest on: ToDual
 
-from mathlib.Base.Prop use El, Ω
+from mathlib.Prelude.Base use Coded, Le, Lt, subst, sym, ◌<◌, ◌≡◌, ◌≤◌
 
--- ### Congruence holes
+pub le_of_eq_of_le'' {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {a b c : α} (h₁ : a ≡ b) (h₂ : c ≤ b) → c ≤ a
+le_of_eq_of_le'' {c} h₁ h₂ = subst (λ x. c ≤ x) (sym h₁) h₂
 
-pub mod TermCongr where
-  -- For holding onto the hole's value along with the value of either the LHS or RHS of the hole.
-  abbrev pub c_hole {ℓ} : {α : Type ℓ} (val : α) {p : Ω} (pf : El p) → α
-  c_hole val pf = val
+pub le_of_le_of_eq'' {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {a b c : α} (h₁ : b ≤ a) (h₂ : b ≡ c) → c ≤ a
+le_of_le_of_eq'' h₁ h₂ = grind
+
+pub lt_of_eq_of_lt'' {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b c : α} (h₁ : a ≡ b) (h₂ : c < b) → c < a
+lt_of_eq_of_lt'' h₁ h₂ = grind
+
+pub lt_of_lt_of_eq'' {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b c : α} (h₁ : b < a) (h₂ : b ≡ c) → c < a
+lt_of_lt_of_eq'' h₁ h₂ = grind

@@ -1,32 +1,51 @@
-# 1. Chains of `let`s
+# 2. The cost is in compiling or confirming a match
 
 *[The index](../slow-checks.md) has the looks and the words.*
 
-But for the shape below there is mostly nothing to cure: what AnTT fills in shares its repeated parts.
-Only `let`s that each bind an `elim` cost the square of their number (K 775 at 20, 33,305 at 160).
-Sixteen `let`s that bind functions, each using the one before twice, take E 665, K 79 with the implicit arguments left out, and E 645, K 72 with them written (`E1Fun`; `E1Slow`, `E1Written` and `E1Clause` bind plain values).
-But where a comparison or an `unfold … in` has to compute such a chain on variables, it doubles, and 24 links meet the step limit: make the functions definitions, which stay shut.
-Blanks, indices and types that are carried across thousands of `let`s cost the square of their number: write the arguments, or cut the proof into lemmas.
-So does a chain of `∙` over a lemma with levels left out, if one has a bound: write the levels.
-A chain of some hundred `let`s with a tactic's call in each can cost the cube of its length, since each call is handed what stands before it (a known fault): name the hypothesis that the call needs, under `only` where the tactic takes it, or cut the proof into lemmas.
-If a chain does double, report it.
-In a dear declaration a note `large solution` names what took long to write out: write those arguments.
-`antt print` binds the repeated calls of a very long term by `let`s of its own.
+**Symptom.**
+`confirmation` or `clauses` is the largest phase.
+A refusal says "56% went to confirming the compiled clauses, 36% to compiling the clauses, … that is work on this declaration's clauses".
 
-**One shape blows up: a function that grows from step to step (a known fault).**
-A rule's result type holds a λ or a record literal over its implicit arguments, and a chain of steps leaves them out:
+**Why.**
+AnTT reads a clause's right-hand side twice, and the kernel checks it twice: in the compiled function, and in the clause's equation (`elaborator/s6-what-the-kernel-is-asked.md`).
+The phase says where the cost is, not that there is something to cure.
+
+**Test.**
+Hoist the longest right-hand side, as below, and take look 1 again: its share of E and of K should fall to half.
+
+**Cure.**
 
 ```
-seq : {φ Φ : Tf} → Stmt φ → Stmt Φ → Stmt (λ Ψ. φ (Φ Ψ))   -- slow: antt writes each step's function out whole
+sum (cons x r) = add (costly term of x) (sum r)   -- before
 
-abbrev cmp : Tf → Tf → Tf   -- (a) name the composite in the rule's type, once for the library
-cmp φ Φ = λ Ψ. φ (Φ Ψ)
-seq : {φ Φ : Tf} → Stmt φ → Stmt Φ → Stmt (cmp φ Φ)
+-- hoist the term, or the whole right-hand side, into a top-level definition with only variables on its left
+seen x = costly term of x
+sum (cons x r) = add (seen x) (sum r)
 ```
 
-The cost is the square of the number of steps, but it doubles with each step whose rule names a found function or a continuation twice, as `λ x. f (f x)` or a branch does: 25 such statements of a `do` block pass 3 GB.
-By (a) it is linear (0.1 s at 1,600 steps), or the square if a `let` binds each step; in a monad, name the composite of its bind, `abbrev bindw v u = λ k s. v (λ a t. u a k t) s`: 500 binds then take under a second.
-At a limit a note names the rules of this shape that are called most and, for a short rule of the same file, the `abbrev` to write.
-(b) Or state a lemma for each branch, or for each ten steps, with its function written or named by an `abbrev`.
-No help: `let v : Tf = _` in the type's place, or a stated goal alone.
-Proofs that go backward, with the function solved from the goal, are not hit.
+| `E2Long`: one right-hand side of 64 uses of `trans` | E | K |
+|---|---|---|
+| two clauses | 2,005 | 105 |
+| a flat `elim x` (names alone under each constructor), of which the kernel is not asked again | 1,850 | 53 |
+| hoisted: the body and the function | 970 and 188 | 49 and 33 |
+| a `where` helper of the clause | 1,308 | 70 |
+| a `let` in the clause: no cure | 2,115 | 106 |
+| three clauses, one pattern nested | 2,055 | 111 |
+| `elim x` with that nested pattern | 2,123 | 112 |
+
+`E2Recursive` has the recursion above: K 101 by clauses, 48 by an `elim`, 45 and 29 hoisted.
+A call of the function by its name, on a variable that the `elim` binds, is refused: `NotStructural`.
+
+**Price.**
+It wants a signature that repeats the clause's context, and the hoisted definition is abstract (entry [0](0-where.md), "Price").
+
+**Many constructors** cost in a line: `E2Many`, K at 33 and 65 constructors, takes 213 and 438 by clauses, 60 and 106 by a flat `elim x`.
+
+**Indices written as patterns.**
+Match the value, and leave its indices as variables (`primer-pitfalls.md` §6.6).
+`E2Index`: E 2,715, K 633 with patterns; E 978, K 119 without.
+
+**Also.**
+A `refl` that computes is run twice in a clause (entry [4](4-long-run.md)); a tactic's call once (entry [9](9-tactics.md)).
+Very deep patterns at an indexed type cost up to the cube of the depth: peel them off in a helper.
+If the match is simply large, raise `--step-limit`.

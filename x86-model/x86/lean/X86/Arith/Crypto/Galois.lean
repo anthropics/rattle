@@ -2,31 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.Crypto.Aes
+public import X86.Arith.Crypto.Words
+public import X86.Arith.Lanes
 
-/-! CRC-32C and affine maps on bytes. -/
+/-! Polynomials over the field of two elements. Bit `i` of a word is the coefficient of `x ^ i`,
+so addition is exclusive or. A modulus `x ^ d + low` is given by `low`. -/
 
 @[expose] public section
 namespace X86.Insn
-variable {n : Nat}
+namespace Polynomial
 
-/-- One update of CRC-32C, RFC 3720 12.1, with no first or last complement. The lowest bit of each
-operand is its leading coefficient. -/
-def crc32c (crc : Bits 32) (input : Bits n) : Bits 32 :=
-  let message := reverseLanes 1 (Bits.zext (n + 32) crc ^^^ Bits.zext (n + 32) input)
-  reverseLanes 1 (Polynomial.reduce 0x1EDC6F41#32 message)
+variable {n d : Nat}
 
-def parityBit (x : Byte) : Bits 1 := Bits.ofNat 1 ((Bits.onePositions x).length % 2)
+def mul (a b : Bits n) : Bits (2 * n) :=
+  xorAll ((Bits.onePositions b).map fun i => Bits.zext (2 * n) a <<< i)
 
-/-- A bit matrix times a bit vector. Row `i` is byte `7 - i`. -/
-def matrixTimes (matrix : Bits 64) (x : Byte) : Byte :=
-  Bits.ofLanes 8 1 fun i => parityBit (matrix.lane 8 (7 - i) &&& x)
+def timesX (low a : Bits d) : Bits d := (a <<< 1) ^^^ (if Bits.msb a then low else 0#d)
 
-def AffineInput.apply (x : Byte) : AffineInput → Byte
-  | .plain => x
-  | .fieldInverse => Aes.inverse x
+/-- The remainder, by Horner's rule. -/
+def reduce (low : Bits d) (a : Bits n) : Bits d :=
+  (List.range n).foldr (fun i r => timesX low r ^^^ Bits.ofBool d (a.bit i)) 0#d
 
-def AffineInput.transform (input : AffineInput) (constant : Byte) (xs matrix : Bits 64) : Bits 64 :=
-  mapLanes 8 (fun x => matrixTimes matrix (input.apply x) ^^^ constant) xs
+def mulReduce (low a b : Bits d) : Bits d := reduce low (mul a b)
 
+def square (low a : Bits d) : Bits d := mulReduce low a a
+
+/-- `a ^ (2 ^ d - 2)`: the inverse if the modulus is irreducible, and zero for zero. -/
+def inverse (low a : Bits d) : Bits d :=
+  (List.range (d - 1)).foldl (fun r _ => square low (mulReduce low r a)) 1#d
+
+end Polynomial
 end X86.Insn

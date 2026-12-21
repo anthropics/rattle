@@ -1,383 +1,469 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Memory while an initializer runs: the statics as they were loaded, and then blocks on the stack.
+-- The MIR of a body returns what the body is folded to, or leaves the rest to what follows it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.body.specs.Checking use is_body, is_statement
+from Rattle.body.specs.Lowering use
+    enter, enter_all, flags, flags_of, in_order, is_owning_borrow, lower_body, lower_statement,
+    mir_ty, plain, set_flags, single, ◌+++◌
+from Rattle.body.specs.Moves use empties, fills as is_filled
+from Rattle.body.specs.Syntax use
+    Body, Declaration, Home, Place, Statement, Variable, assign, call, drop, in_frame, in_local,
+    inside, note, on_stack, return, root_of, scope, seq, skip, statements, write
+use Rattle.body.specs.Types
+from Rattle.lower.specs.Internal.Statics.Folds use Folds, Held, Returns, Steps, emptied, held_by
+from Rattle.lower.specs.Lemmas.Folding.Blocks use
+    Changes, Kept, after_allocate, after_free, kept_by_change
 from Rattle.lower.specs.Lemmas.Folding.Ending use done_first, same_done
-from RattleDenotation.Context use Context, type_layout
-from RattleDenotation.Program use Program
-from RattleLanguage.Bytes use Bytes, end_of, from_offset, is_inside, overlap, overwrite, range
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Options use all, any, bind
-from RattleLanguage.Proofs.Bytes use Agree, overwrite_inside
-from RattleLanguage.Syntax use Static, StaticId
-from RattleLanguage.Target use Target, address_space
-from RattleLanguage.Types use add_terms, part_of
-from RattleLanguage.Value use BlockId, Pointer, uninit
-from RattleLists.Cases use by_test, not_none, same_found, same_some
-from RattleLists.Elements use at_front, front_or_back, front_or_end, is_below, same_or_set
-from RattleMachine.Statics use
-    Placement, add_static, add_statics, initial_memory, position_of, value_of_constant
-from RattleMemory.Memory use
-    Block, BlockKind, Memory, access, allocate, block_id, deallocate, find_block, holds_static,
-    is_clear_of, load_bytes, new_block, pointer_into, stack, static, store_bytes, write_block
-from RattleMemory.Result use Result, assume, done, require, required, ◌>>=◌, ◌>>◌
-from RattleMemory.ThreadLocals use cleanup
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length, set
-from std.Bool use Bool, false, not, true, ◌&&◌
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from Rattle.lower.specs.Lemmas.Folding.Flags use IsFull, clears, fills, narrowed
+from Rattle.lower.specs.Lemmas.Folding.States use
+    Agrees, IsSlot, Stage, Stands, at, context, held_after_set, watch, with_freed, with_slot,
+    without_value
+from Rattle.lower.specs.Lemmas.Folding.Steps use
+    IsJoined, free_operand, gets_full, stays_full, steps
+from Rattle.lower.specs.Lemmas.Folding.Trees use
+    Before, Claim, Runs, acting, acts_on, acts_with_layout, after_found, at_once, by_action,
+    if_found, in_turn, runs_both, runs_less, runs_nothing, runs_on, runs_one, weaker
+from Rattle.lower.specs.Lemmas.Folding.Values use lowered, reads_operand
+from RattleDenotation.Context use concrete, type_layout
+from RattleDenotation.Denotation use Flow, exiting, normally, returning, write as write_local
+from RattleDenotation.Expressions use Locals, read, update
+from RattleLanguage.Bytes use range
+from RattleLanguage.Options use any, bind
+from RattleLanguage.Proofs.Options use All, bind_found, only_if_found
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use Constant
+from RattleLanguage.Value use Pointer, ptr, uninit
+from RattleLists.Cases use both_true, by_test, none_or_some, not_none, same_some
+from RattleLists.Elements use at_other
+from RattleMemory.Memory use Memory, deallocate, is_stack, new_block, pointer_into, stack
+from native.Bool use eqb
+from native.List use get_elem?, length, length-append, set
+from std.Bool use cond, false, false≢true, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} {a : A} where
-  after_require : (test : Bool) (rest : Result A) → (require test >> rest) ≡ done a → rest ≡ done a
-  after_require true _ is = is
-  after_require false _ never = absurd (cc only never)
+in_parts : {A : Type 0} (P : A → Type 0) (front back : List A)
+    → All P (front ++ back)
+    → All P front × All P back
+in_parts _ [] _ all = (tt, all)
+in_parts P (_ ∷ rest) back all =
+    let later = in_parts P rest back all.1 in ((all.0, later.0), later.1)
 
-  after_assume : (test : Bool) (rest : Result A) → (assume test >> rest) ≡ done a → rest ≡ done a
-  after_assume true _ is = is
-  after_assume false _ never = absurd (cc only never)
+pub first_in_order : (first : Option Mir.Body) (rest : List (Option Mir.Body)) (whole : Mir.Body)
+    → in_order (first ∷ rest) ≡ some whole
+    → (a : Mir.Body) × (b : Mir.Body) × (first ≡ some a)
+      × (in_order rest ≡ some b)
+      × (a +++ b ≡ whole)
+first_in_order first rest _ is =
+    let (a, has_a, more) = bind_found first _ is in
+    let (b, has_b, same) = bind_found (in_order rest) _ more in (a, b, has_a, has_b, same_some same)
 
-  pub after_required : {B : Type 0} (found : Option B) (next : B → Result A)
-      → (required found >>= next) ≡ done a
-      → (b : B) × (found ≡ some b) × (next b ≡ done a)
-  after_required (some b) _ is = (b, refl, is)
-  after_required none _ never = absurd (cc only never)
+-- ## Entering a scope
 
-set_behind : {A : Type 0} (front back : List A) (index : ℕ) (new : A)
-    → set (front ++ back) (length front + index) new ≡ front ++ set back index new
-set_behind {A} [] _ index _ = let same : length {A = A} [] + index ≡ index = omega in rw same
-set_behind (first ∷ rest) back index new =
-    let same : length (first ∷ rest) + index ≡ suc (length rest + index) = omega in
-    rw same (ap (λ it. first ∷ it) (set_behind rest back index new))
+is_emptied : (held : Held) (x y : Variable)
+    → (x ≡ y) ⊎ (held_by held y ≡ none)
+    → held_by (set held x none) y ≡ none
+is_emptied held x y why = elim (none_or_some (held_by (set held x none) y)) [
+  | inl empty ↦ empty
+  | inr (it, holds) ↦ elim (held_after_set held x y none it holds) [
+    | inl (_, never) ↦ absurd (not_none never)
+    | inr (differs, was) ↦ elim why [
+      | inl same ↦ absurd (differs (sym same))
+      | inr empty ↦ absurd (not_none (sym empty ∙ was))
+    ]
+  ]
+]
 
--- ## What each operation changes
+stays_empty : (xs : List Variable) (held : Held) (y : Variable)
+    → held_by held y ≡ none
+    → held_by (emptied held xs) y ≡ none
+stays_empty [] _ _ empty = empty
+stays_empty (x ∷ rest) held y empty = stays_empty rest _ y (is_emptied held x y (inr empty))
 
-abbrev pub IsIn : Memory → Pointer → BlockId → Block → Type 0
-IsIn memory pointer id block = (block_id pointer ≡ some id) × (get_elem? memory id ≡ some block)
+are_emptied : (xs : List Variable) (held : Held) → All (λ x. held_by (emptied held xs) x ≡ none) xs
+are_emptied [] _ = tt
+are_emptied (x ∷ rest) held =
+    (stays_empty rest _ x (is_emptied held x x (inl refl)), are_emptied rest (set held x none))
 
-mod _ (memory : Memory) (pointer : Pointer) (size : ℕ) where
-  accessed : (found : BlockId × Block)
-      → access memory pointer size ≡ done found
-      → IsIn memory pointer found.0 found.1
-  accessed found is =
-      let (id, has_id, rest) = after_required (block_id pointer) _ is in
-      let (block, has_block, last) = after_required (get_elem? memory id) _ rest in
-      let at = range pointer.address size in
-      let same : (id, block) ≡ found = same_done (
-        after_require (not (any (overlap at) block.holes)) _
-          (after_require (block.live && is_inside at block.addresses) _ last)) in
-      subst (λ (it : BlockId × Block). IsIn memory pointer it.0 it.1) same (has_id, has_block)
+others_stay : (xs : List Variable) (held : Held) (y : Variable)
+    → any (eqb y) xs ≡ false
+    → held_by (emptied held xs) y ≡ held_by held y
+others_stay [] _ _ _ = refl
+others_stay (x ∷ rest) held y unlisted =
+    others_stay rest _ y (grind_qf only unlisted)
+    ∙ rw (at_other held x y none (grind_qf only unlisted))
 
-  -- One block changes, and keeps its kind.
-  pub record Changes (later : Memory) (New : (old new : Block) → Type 0) : Type 0 where
-    pub id : BlockId
-    pub old : Block
-    pub new : Block
-    pub is_in : IsIn memory pointer id old
-    pub is_set : set memory id new ≡ later
-    pub same_kind : new.kind ≡ old.kind
-    pub is_new : New old new
+mod _ (s : Stage) where
+  abbrev pub Does : Mir.Body → Locals → Memory → Claim Flow → Type 0
+  Does = Runs (watch s) (context s) s.types
 
-  abbrev pub IsWritten : Bytes → (old new : Block) → Type 0
-  IsWritten bytes old new = new.contents ≡ overwrite (range pointer.address size) bytes old.contents
+  abbrev pub After : (more : List Statement) → Constant → Claim Flow
+  After more result (normally locals) memory =
+      (held : Held) × Folds s.lang s.library s.f s.terms held more result
+      × Agrees s (IsFull held) held locals memory
+  After _ result (returning value) memory = Stands s result value × Kept s.first memory
+  After _ _ (exiting _ _) _ = ⊥
 
-  pub after_store : (align : ℕ) (bytes : Bytes) (later : Memory)
-      → store_bytes memory pointer size align bytes ≡ done later
-      → ((size ≡ 0) × (memory ≡ later)) ⊎ Changes later (IsWritten bytes)
-  after_store align bytes later is =
-      let rest = after_require (eqb (pointer.address % align) 0) _ is in
-      by_test (eqb size 0) (λ empty. inl (grind_qf only empty, same_done (rw empty at rest)))
-        λ full.
-          let (found, has, written) =
-            done_first (access memory pointer size) (write_block memory pointer size bytes)
-              (rw full at rest) in
-          inr (record {
-            id = found.0;
-            old = found.1;
-            new = record found.1 {
-              contents = overwrite (range pointer.address size) bytes found.1.contents;
-            };
-            is_in = accessed found has;
-            is_set = same_done (after_require found.1.writable _ written);
-            same_kind = refl;
-            is_new = refl;
-          })
+  without_values :
+      {Full : Place → Type 0} {locals : Locals} {memory : Memory} (xs : List Variable) (held : Held)
+      → Agrees s Full held locals memory
+      → Agrees s Full (emptied held xs) locals memory
+  without_values [] _ agrees = agrees
+  without_values (x ∷ rest) _ agrees = without_values rest _ (without_value s agrees x)
 
-  pub after_free : (may_free : BlockKind → Bool) (later : Memory)
-      → deallocate memory pointer size may_free ≡ done later
-      → Changes later λ old new. new.contents ≡ old.contents
-  after_free may_free later is =
-      let (found, has, freed) = done_first (access memory pointer size) _ is in
-      record {
-        id = found.0;
-        old = found.1;
-        new = record found.1 { live = false };
-        is_in = accessed found has;
-        is_set =
-            same_done
-              (after_require (eqb size found.1.addresses.size && may_free found.1.kind) _ freed);
-        same_kind = refl;
-        is_new = refl;
-      }
+  mod _ (more : List Statement) (result : Constant) where
+    after_freeing :
+        {memory later : Memory} {pointer : Pointer} {size : ℕ}
+        (change : Changes memory pointer size later λ old new. new.contents ≡ old.contents)
+        → length s.first ≤ change.id
+        → (flow : Flow) → After more result flow memory
+        → Kept s.first later × After more result flow later
+    after_freeing change is_late (normally _) (held, folds, agrees) =
+        let now = with_freed s agrees change is_late in (now.kept, (held, folds, now))
+    after_freeing change is_late (returning _) (stands, kept) =
+        let now = kept_by_change s.first change is_late kept in (now, (stands, now))
+    after_freeing _ _ (exiting _ _) never = absurd never
 
-  -- Whether or not the block is still live.
-  abbrev pub Stores : Bytes → Type 0
-  Stores bytes =
-      (id : BlockId) (block : Block)
-      → IsIn memory pointer id block
-      → Agree size (from_offset pointer.address block.contents) bytes
+    abbrev Accepts : (Place → Type 0) → Held → Mir.Body → Type 0
+    Accepts Full held body =
+        (locals : Locals) (memory : Memory)
+        → Agrees s Full held locals memory
+        → Does body locals memory (After more result)
 
-  pub loads_stored : (align : ℕ) (bytes stored : Bytes)
-      → load_bytes memory pointer size align ≡ done bytes
-      → Stores stored
-      → Agree size bytes stored
-  loads_stored align bytes stored is stores i inside =
-      let full : eqb size 0 ≡ false = grind_qf only inside in
-      let rest = after_require (eqb (pointer.address % align) 0) _ is in
-      let (found, has, last) = done_first (access memory pointer size) _ (rw full at rest) in
-      let contents = from_offset pointer.address found.1.contents in
-      let at_start : i ≡ 0 + i = omega in
-      ap bytes at_start
-      ∙ sym (ap (λ (it : Bytes). it (0 + i)) (same_done last))
-      ∙ overwrite_inside (range 0 size) contents (λ _. uninit) i inside
-      ∙ stores found.0 found.1 (accessed found has) i inside
+    mod _ (Full : Place → Type 0) (held : Held) where
+      with_storage : (x : Variable) (ty : Types.Ty) (body : Mir.Body)
+          → IsSlot s x ty
+          → held_by held x ≡ none
+          → Accepts Full held body
+          → Accepts Full held (single (Mir.with_storage (at s x) (mir_ty s.lang s.f plain ty) body))
+      with_storage x ty body slot is_empty accepts locals memory agrees =
+          let its = mir_ty s.lang s.f plain ty in
+          let target = s.program.declarations.target in
+          runs_one _ _ _ _ (
+            in_turn _ (
+              by_action _ (
+                acts_on _ (concrete (context s) its) _ λ own _.
+                  acts_with_layout _ (context s) own _ λ layout _. acting _ _ (tt,
+                    λ address pointer later performed.
+                      let block = new_block stack (range address layout.size) λ _. uninit in
+                      let made = after_allocate target block layout.align memory _ performed in
+                      let start = ptr (pointer_into (length memory) address) in
+                      let inner : Agrees s Full held (update locals (at s x) start) later =
+                        subst (Agrees s Full held _) (λ i. (made i).1)
+                          (with_slot s agrees x ty block address slot is_empty refl) in
+                      let is_late : length s.first ≤ length memory =
+                        omega only
+                          (ap length agrees.kept.is, length-append s.first agrees.kept.more) in
+                      (inner.kept,
+                        λ value is_value.
+                          let is_start : start ≡ value =
+                            (λ i. ptr (made i).0) ∙ same_some is_value in
+                          rw (← is_start) (
+                            after_found _ (write_local (context s) s.types locals (at s x) start)
+                              λ changed is_written.
+                                let (_, _, fits) =
+                                  bind_found (get_elem? s.types (at s x)) _ is_written in
+                                rw (← (only_if_found _ _ fits).1) (
+                                  in_turn _ (
+                                    weaker _ (accepts _ later inner).gives λ flow last post.
+                                      in_turn _ (
+                                        by_action _ (
+                                          acts_on _ (type_layout (context s) its) _ λ at_end _.
+                                            acting _ _ (tt,
+                                              λ _ _ freed is_freed.
+                                                let own_start =
+                                                  pointer_into (length memory) address in
+                                                let (ended, has_ended, same) =
+                                                  done_first
+                                                    (deallocate last own_start at_end.size is_stack)
+                                                    _ is_freed in
+                                                let change =
+                                                  after_free last own_start _ is_stack ended
+                                                    has_ended in
+                                                let same_id = same_some change.is_in.0 in
+                                                let is : (tt, ended) ≡ (tt, freed) =
+                                                  same_done same in
+                                                let (kept, now) =
+                                                  subst
+                                                    (λ it.
+                                                      Kept s.first it × After more result flow it)
+                                                    (λ i. (is i).1)
+                                                    (after_freeing change
+                                                      (omega only (is_late, same_id)) flow post) in
+                                                (kept, λ _ _. at_once _ flow now))))))))))))
 
-pub after_allocate :
-    (target : Target) (new : Block) (align : ℕ) (memory : Memory) (made : Pointer × Memory)
-    → allocate target new align memory ≡ done made
-    → (pointer_into (length memory) new.addresses.start, memory ++ [ new ]) ≡ made
-after_allocate target new align memory _ is = same_done (
-    after_assume (all (is_clear_of new.addresses) memory) _ (
-      after_assume (ltb (end_of new.addresses) (address_space target)) _
-        (after_assume (ltb 0 new.addresses.start && eqb (new.addresses.start % align) 0) _ is)))
+      enters_one : (x : Variable) (inner body : Mir.Body)
+          → held_by held x ≡ none
+          → enter s.lang s.f plain x inner ≡ some body
+          → Accepts Full held inner
+          → Accepts Full held body
+      enters_one x inner body is_empty is accepts =
+          let (declared, has, entered) = bind_found (get_elem? s.f.variables x) _ is in
+          by_home declared has declared.home refl entered
+        where
+          by_home : (declared : Declaration)
+              → get_elem? s.f.variables x ≡ some declared
+              → (home : Home) → declared.home ≡ home
+              → elim declared.home as (λ _. Option Mir.Body) [
+                | in_local ↦ some inner
+                | on_stack ↦ some (single
+                      (Mir.with_storage (at s x) (mir_ty s.lang s.f plain declared.ty) inner))
+                | in_frame ↦ none
+              ]
+                ≡ some body
+              → Accepts Full held body
+          by_home _ _ in_local home entered =
+              subst (Accepts Full held) (same_some (rw home at entered)) accepts
+          by_home declared has on_stack home entered =
+              subst (Accepts Full held) (same_some (rw home at entered)) (
+                with_storage x declared.ty inner
+                  (record { has_type = rw has refl; in_memory = rw (has, home) refl }) is_empty
+                  accepts)
+          by_home _ _ in_frame home entered = absurd (not_none (rw home at entered))
 
-mod _ {memory later : Memory} {pointer : Pointer} {size : ℕ} where
-  pub stores_written : (bytes : Bytes)
-      → Changes memory pointer size later (IsWritten memory pointer size bytes)
-      → Stores later pointer size bytes
-  stores_written bytes it id block (has_id, has_block) i inside =
-      elim (same_or_set memory it.id id it.new {a = block} (rw it.is_set has_block)) [
-        | inl (_, same) ↦
-            ap (λ (its : Block). its.contents (pointer.address + i)) (sym same)
-            ∙ ap (λ (its : Bytes). its (pointer.address + i)) it.is_new
-            ∙ overwrite_inside (range pointer.address size) bytes it.old.contents i inside
-        | inr (differs, _) ↦ absurd (differs (same_found has_id it.is_in.0))
-      ]
+      enters : (xs : List Variable) (inner body : Mir.Body)
+          → All (λ x. held_by held x ≡ none) xs
+          → enter_all s.lang s.f plain xs inner ≡ some body
+          → Accepts Full held inner
+          → Accepts Full held body
+      enters [] _ _ _ is accepts = subst (Accepts Full held) (same_some is) accepts
+      enters (x ∷ rest) inner body are_empty is accepts =
+          let (between, entered, last) = bind_found (enter_all s.lang s.f plain rest inner) _ is in
+          enters_one x between body are_empty.0 last
+            (enters rest inner between are_empty.1 entered accepts)
 
-  pub still_stores :
-      {New : (old new : Block) → Type 0} (it : Changes memory pointer size later New)
-      (other : Pointer) (count : ℕ) (bytes : Bytes)
-      → (block_id other ≡ some it.id → it.new.contents ≡ it.old.contents)
-      → Stores memory other count bytes
-      → Stores later other count bytes
-  still_stores it other count bytes keeps stores id block (has_id, has_block) =
-      elim (same_or_set memory it.id id it.new {a = block} (rw it.is_set has_block)) [
-        | inl (same_id, same) ↦
-            let is_it = has_id ∙ ap some same_id in
-            subst (λ (its : Bytes). Agree count (from_offset other.address its) bytes)
-              (sym (keeps is_it) ∙ ap (λ (its : Block). its.contents) same)
-              (stores it.id it.old (is_it, it.is_in.1))
-        | inr (_, was) ↦ stores id block (has_id, was)
-      ]
+    then_nothing : {body : Mir.Body} {locals : Locals} {memory : Memory}
+        → Does body locals memory (After more result)
+        → Does (body +++ Mir.skip) locals memory (After more result)
+    then_nothing it = runs_on _ _ _ (
+        runs_less _ _ _ it
+          (elim [ normally _ ↦ λ _ post. runs_nothing _ _ _ post | _ ↦ λ _ post. post ]))
 
-pub stores_before :
-    (memory : Memory) (new : Block) (pointer : Pointer) (id size : ℕ) (bytes : Bytes)
-    → block_id pointer ≡ some id
-    → id < length memory
-    → Stores memory pointer size bytes
-    → Stores (memory ++ [ new ]) pointer size bytes
-stores_before memory new _ id _ _ has_id inside stores other block (has_other, has_block) =
-    let same = same_found has_other has_id in
-    stores other block
-      (has_other, sym (at_front memory [ new ] other (omega only (same, inside))) ∙ has_block)
+    in_scope : (xs : List Variable) (held : Held) (inner : Option Mir.Body) (body : Mir.Body)
+        → bind
+            (in_order [ set_flags s.lang s.f plain 0 (flags_of s.lang s.f plain xs), inner ])
+            (enter_all s.lang s.f plain xs)
+          ≡ some body
+        → ((it : Mir.Body)
+            → inner ≡ some it
+            → Accepts (IsFull (emptied held xs)) (emptied held xs) it)
+        → Accepts (IsFull held) held body
+    in_scope xs held inner body is accepts locals memory agrees =
+        let now = emptied held xs in
+        let (whole, ordered, entered) = bind_found (in_order [ _, inner ]) _ is in
+        let (clear, rest, has_clear, has_rest, same) = first_in_order _ [ inner ] whole ordered in
+        let (own, last, has_own, has_last, same_rest) = first_in_order inner [] rest has_rest in
+        enters (IsFull held) now xs whole body (are_emptied xs held) entered
+          (λ _ _ entering.
+            rw (← same, ← same_rest, ← same_some has_last)
+              (runs_both _ _ _ (clears s entering _ clear has_clear) λ next later cleared.
+                then_nothing (
+                  accepts own has_own next later (
+                    narrowed s cleared λ _ place _ (full, unlisted).
+                      (full.0, others_stay xs held (root_of place) unlisted ∙ full.1, full.2)))))
+          locals memory (without_values xs held agrees)
 
--- ## The statics stay
+    -- Sets the flags that a statement fills, and goes on.
+    goes_on : (test : Place → _) (rest : Option Mir.Body) (body : Mir.Body) (held : Held)
+        → in_order [ set_flags s.lang s.f plain 1 (flags s.lang s.f plain test), rest ] ≡ some body
+        → (length held ≡ length s.f.variables
+            → (place : Place) → test place ≡ true
+            → IsFull held place)
+        → ((it : Mir.Body) → rest ≡ some it → Accepts (IsFull held) held it)
+        → Accepts (IsFull held) held body
+    goes_on test rest body held is gets accepts _ _ agrees =
+        let (fill, tail, has_fill, has_tail, same) = first_in_order _ [ rest ] body is in
+        let (own, last, has_own, has_last, same_tail) = first_in_order rest [] tail has_tail in
+        rw (← same, ← same_tail, ← same_some has_last)
+          (runs_both _ _ _ (fills s agrees test fill has_fill) λ next later filled. then_nothing (
+            accepts own has_own next later (
+              narrowed s filled λ _ place _. elim [
+                | inl full ↦ full
+                | inr passes ↦ gets filled.count place passes
+              ])))
 
-abbrev AreOnStack : List Block → Type 0
-AreOnStack blocks =
-    (index : ℕ) (block : Block) → get_elem? blocks index ≡ some block → block.kind ≡ stack
+  abbrev IsScope : Statement → Type 0
+  IsScope statement = (xs : List Variable) × (inner : Body) × (statement ≡ scope xs inner)
 
-mod _ (first : Memory) where
-  pub record Kept (memory : Memory) : Type 0 where
-    pub more : List Block
-    pub is : first ++ more ≡ memory
-    pub on_stack : AreOnStack more
+  nothing_inside : (held : Held) (statement : Statement) (later : Held)
+      → Steps s.lang s.library s.f s.terms held statement later
+      → ¬ IsScope statement
+      → inside statement ≡ []
+  nothing_inside _ (assign _ _) _ _ _ = refl
+  nothing_inside _ (call _ _ _) _ _ _ = refl
+  nothing_inside _ (write _ _) _ _ _ = refl
+  nothing_inside _ (drop _ _) _ _ _ = refl
+  nothing_inside _ (note _) _ _ _ = refl
+  nothing_inside _ (scope xs inner) _ _ never = absurd (never (xs, inner, refl))
+  nothing_inside _ _ _ never _ = absurd never
 
-  pub kept_at_first : Kept first
-  kept_at_first = record {
-    more = [];
-    is = append-nil first;
-    on_stack = λ _ _ never. absurd (not_none never);
-  }
+  abbrev clearing : Statement → Option Mir.Body
+  clearing first = set_flags s.lang s.f plain 0 (flags s.lang s.f plain (empties first))
 
-  pub kept_by_new :
-      (memory : Memory) (new : Block) → new.kind ≡ stack → Kept memory → Kept (memory ++ [ new ])
-  kept_by_new _ new is_stack kept = record {
-    more = kept.more ++ [ new ];
-    is = sym (append_assoc first kept.more [ new ]) ∙ ap (λ it. it ++ [ new ]) kept.is;
-    on_stack = λ index block found. elim (front_or_end kept.more new index found) [
-      | inl was ↦ kept.on_stack index block was
-      | inr (_, same) ↦ subst (λ (it : Block). it.kind ≡ stack) same is_stack
-    ];
-  }
+  abbrev filling : Statement → (rest : Option Mir.Body) → List (Option Mir.Body)
+  filling first rest =
+      [ set_flags s.lang s.f plain 1 (flags s.lang s.f plain (is_filled first)), rest ]
 
-  pub kept_by_change :
-      {memory later : Memory} {pointer : Pointer} {size : ℕ} {New : (old new : Block) → Type 0}
-      (it : Changes memory pointer size later New)
-      → length first ≤ it.id
-      → Kept memory
-      → Kept later
-  kept_by_change it is_late kept =
-      elim (front_or_back first kept.more it.id {a = it.old} (rw kept.is it.is_in.1)) [
-        | inl early ↦ absurd (omega only (is_late, is_below first it.id early))
-        | inr (index, at, found) ↦ record {
-          more = set kept.more index it.new;
-          is = sym (set_behind first kept.more index it.new) ∙ rw (← at, kept.is) it.is_set;
-          on_stack = λ other block has. elim (same_or_set kept.more index other it.new has) [
-            | inl (_, same) ↦
-                subst (λ (its : Block). its.kind ≡ stack) same
-                  (it.same_kind ∙ kept.on_stack index it.old found)
-            | inr (_, was) ↦ kept.on_stack other block was
-          ];
-        }
-      ]
+  mod _ (xs : List Variable) (targets : ℕ) (first : Statement) (rest : Option Mir.Body)
+      (more : List Statement) (result : Constant) (held later : Held)
+      (fits : is_statement s.lang s.f false xs targets first ≡ true) (joined : IsJoined s first)
+      (step : Steps s.lang s.library s.f s.terms held first later) (is_plain : ¬ IsScope first)
+      (accepts : (it : Mir.Body)
+        → rest ≡ some it
+        → Accepts more result (IsFull later) later it) where
+    abbrev own : Option Mir.Body
+    own = lower_statement s.lang s.f plain first
 
-mod _ (program : Program) (placement : Placement program.declarations.target) where
-  abbrev pub AreLoaded : List Static → List Block → Type 0
-  AreLoaded [] [] = Unit
-  AreLoaded (item ∷ items) (block ∷ blocks) =
-      (block.kind ≡ static item.id)
-      × (block.addresses.start ≡ placement.of_static item.id)
-      × AreLoaded items blocks
-  AreLoaded _ _ = ⊥
+    abbrev clear : Option Mir.Body
+    clear = clearing first
 
-  mod _ (contents : Static → Context → Layout → Option Bytes) where
-    adds_one : (item : Static) (memory later : Memory)
-        → add_static program placement contents item memory ≡ done later
-        → (block : Block) × (memory ++ [ block ] ≡ later) × AreLoaded [ item ] [ block ]
-    adds_one item memory later is =
-        let declarations = program.declarations in
-        let typed = after_require (all (λ old. not (holds_static item.id old)) memory) _ is in
-        let context : Context = record {
-          declarations = declarations;
-          environment =
-              add_terms declarations.target
-                (part_of declarations declarations.limits.max_type_depth) item.terms [];
-        } in
-        let (layout, _, laid_out) = after_required (type_layout context item.type) _ typed in
-        let (bytes, _, encoded) = after_required (contents item context layout) _ laid_out in
-        let addresses = range (placement.of_static item.id) layout.size in
-        let block =
-          record (new_block (static item.id) addresses (overwrite addresses bytes λ _. uninit)) {
-            writable = item.writable;
-          } in
-        let (made, allocated, last) =
-          done_first (allocate declarations.target block layout.align memory) _ encoded in
-        (block,
-          ap (λ (it : Pointer × Memory). it.1)
-              (after_allocate declarations.target block layout.align memory made allocated)
-            ∙ same_done last,
-          (refl, refl, tt))
+    abbrev tail : List (Option Mir.Body)
+    tail = filling first rest
 
-    adds_all : (items : List Static) (memory later : Memory)
-        → add_statics program placement contents items memory ≡ done later
-        → (blocks : List Block) × (memory ++ blocks ≡ later) × AreLoaded items blocks
-    adds_all [] memory _ is = ([], append-nil memory ∙ same_done is, tt)
-    adds_all (item ∷ items) memory later is =
-        let (larger, added, rest) =
-          done_first (add_static program placement contents item memory) _ is in
-        let (block, grown, loaded) = adds_one item memory larger added in
-        let (blocks, all_grown, all_loaded) = adds_all items larger later rest in
-        (block ∷ blocks,
-          sym (append_assoc memory [ block ] blocks) ∙ ap (λ it. it ++ blocks) grown ∙ all_grown,
-          (loaded.0, loaded.1, all_loaded))
+    after_both : (body : Mir.Body)
+        → in_order tail ≡ some body
+        → Accepts more result
+            (λ place. IsFull held place × (empties first place ≡ false))
+            later body
+    after_both body is locals memory agrees =
+        goes_on more result (is_filled first) rest body later is
+          (λ count place. gets_full s held first later place count step) accepts locals memory
+          (narrowed s agrees λ flag place found (full, stays).
+            stays_full s flag place found xs targets held first later fits step is_plain stays full)
 
-  pub are_loaded : (first : Memory)
-      → initial_memory program placement ≡ done first
-      → AreLoaded program.statics first
-  are_loaded first is =
-      let (_, _, second) =
-        done_first (add_statics program placement (λ _ _ _. some λ _. uninit) program.statics []) _
-          is in
-      let (blocks, same, loaded) =
-        adds_all
-          (λ item context layout.
-            bind (value_of_constant program placement item.id context item.initial)
-              (layout.encode (placement.of_nans item.id)))
-          program.statics [] first second in
-      subst (AreLoaded program.statics) same loaded
+    clears_later : (body : Mir.Body)
+        → in_order (own ∷ clear ∷ tail) ≡ some body
+        → Accepts more result (IsFull held) held body
+    clears_later body is _ _ agrees =
+        let (a, others, has_a, has_others, same) = first_in_order own (clear ∷ tail) body is in
+        let (b, last, has_b, has_last, same_others) = first_in_order clear tail others has_others in
+        rw (← same, ← same_others)
+          (runs_both _ _ _
+            (steps s agrees xs targets first later a fits joined (λ _ full. full) step is_plain
+              has_a)
+            λ _ _ stepped. runs_both _ _ _ (clears s stepped _ b has_b) (after_both last has_last))
 
-  none_on_stack : (id : StaticId) (start : ℕ) (blocks : List Block)
-      → AreOnStack blocks
-      → find_block (holds_static id) start blocks ≡ none
-  none_on_stack _ _ [] _ = refl
-  none_on_stack id start (block ∷ rest) on_stack =
-      let fails : holds_static id block ≡ false = rw (on_stack 0 block refl) refl in
-      rw fails (none_on_stack id (start + 1) rest λ index. on_stack (suc index))
+    clears_first : (body : Mir.Body)
+        → in_order (clear ∷ own ∷ tail) ≡ some body
+        → Accepts more result (IsFull held) held body
+    clears_first body is _ _ agrees =
+        let (a, others, has_a, has_others, same) = first_in_order clear (own ∷ tail) body is in
+        let (b, last, has_b, has_last, same_others) = first_in_order own tail others has_others in
+        rw (← same, ← same_others)
+          (runs_both _ _ _ (clears s agrees _ a has_a) λ _ _ cleared.
+            runs_both _ _ _
+              (steps s cleared xs targets first later b fits joined (λ _ full. full.0) step is_plain
+                has_b)
+              (after_both last has_last))
 
-  found_among :
-      (id : StaticId) (items : List Static) (blocks more : List Block) (start : ℕ)
-      (found : BlockId × Block)
-      → AreLoaded items blocks
-      → AreOnStack more
-      → find_block (holds_static id) start (blocks ++ more) ≡ some found
-      → (position : ℕ) × (position_of id items ≡ some position)
-        × (found.0 ≡ start + position)
-        × (found.1.addresses.start ≡ placement.of_static id)
-  found_among id [] [] more start _ _ on_stack is =
-      absurd (not_none (sym (none_on_stack id start more on_stack) ∙ is))
-  found_among id (item ∷ items) (block ∷ blocks) more start found loaded on_stack is =
-      let later = found_among id items blocks more (start + 1) found loaded.2 on_stack in
-      let tests : holds_static id block ≡ eqb item.id id = rw loaded.0 refl in
-      by_test (eqb item.id id)
-        (λ here.
-          let same : (start, block) ≡ found = same_some (rw (tests ∙ here) at is) in
-          let same_id : item.id ≡ id = grind_qf only here in
-          (0, rw here refl, sym (λ i. (same i).0) ∙ omega,
-            sym (λ i. (same i).1.addresses.start) ∙ loaded.1 ∙ ap placement.of_static same_id))
-        λ there.
-          let (position, is_at, has_id, has_start) = later (rw (tests ∙ there) at is) in
-          (position + 1, rw (there, is_at) refl, omega only has_id, has_start)
-  found_among _ _ _ _ _ _ never _ _ = absurd never
+  plain_step :
+      (first : Statement) (xs : List Variable) (targets : ℕ) (rest : Option Mir.Body)
+      (following more : List Statement) (result : Constant) (held : Held)
+      → ¬ IsScope first
+      → ¬ Returns s.lang s.library s.f s.terms held first result
+      → is_statement s.lang s.f false xs targets first ≡ true
+      → All (IsJoined s) (first ∷ inside first ++ following)
+      → Folds s.lang s.library s.f s.terms held (first ∷ (inside first ++ following) ++ more) result
+      → ((later : Held)
+          → All (IsJoined s) following
+          → Folds s.lang s.library s.f s.terms later (following ++ more) result
+          → (it : Mir.Body) → rest ≡ some it
+          → Accepts more result (IsFull later) later it)
+      → (it : Mir.Body)
+      → let own = lower_statement s.lang s.f plain first in
+        in_order (
+            cond (is_owning_borrow first) [ clearing first, own ] [ own, clearing first ]
+            ++ filling first rest)
+          ≡ some it
+        → Accepts more result (IsFull held) held it
+  plain_step _ _ _ _ _ _ _ _ _ never _ _ (inl returns) _ _ _ = absurd (never returns)
+  plain_step first xs targets rest _ more result held is_plain _ fits joined
+        (inr (later, step, folds)) next it is =
+      let empty = nothing_inside held first later step is_plain in
+      let accepts = next later (rw empty at joined.1) (rw empty at folds) in
+      by_test (is_owning_borrow first)
+        (λ owns.
+          clears_first xs targets first rest more result held later fits joined.0 step is_plain
+            accepts it (rw owns at is))
+        λ lends.
+          clears_later xs targets first rest more result held later fits joined.0 step is_plain
+            accepts it (rw lends at is)
 
-  mod _ (first : Memory) (loaded : AreLoaded program.statics first) where
-    pub finds_static : (id : StaticId) (memory : Memory) (found : BlockId × Block)
-        → Kept first memory
-        → find_block (holds_static id) 0 memory ≡ some found
-        → (position_of id program.statics ≡ some found.0)
-          × (found.1.addresses.start ≡ placement.of_static id)
-    finds_static id _ found kept is =
-        let (position, is_at, has_id, has_start) =
-          found_among id program.statics first kept.more 0 found loaded kept.on_stack
-            (rw kept.is is) in
-        (is_at ∙ ap some (omega only has_id), has_start)
-
-  is_static : (own : ℕ) (items : List Static) (blocks : List Block) (index : ℕ) (block : Block)
-      → AreLoaded items blocks
-      → get_elem? blocks index ≡ some block
-      → cleanup 0 own block ≡ none
-  is_static _ [] [] _ _ _ never = absurd (not_none never)
-  is_static own (_ ∷ _) (_ ∷ _) zero _ loaded found =
-      subst (λ (it : Block). cleanup 0 own it ≡ none) (same_some found) (rw loaded.0 refl)
-  is_static own (_ ∷ items) (_ ∷ blocks) (suc index) block loaded found =
-      is_static own items blocks index block loaded.2 found
-  is_static _ _ _ _ _ never _ = absurd never
-
-  pub nothing_to_clean : (first : Memory)
-      → AreLoaded program.statics first
-      → (memory : Memory) (id : ℕ) → Kept first memory
-      → bind (get_elem? memory id) (cleanup 0 id) ≡ none
-  nothing_to_clean first loaded memory id kept = by_block (get_elem? memory id) refl
-    where
-      by_block :
-          (found : Option Block) → get_elem? memory id ≡ found → bind found (cleanup 0 id) ≡ none
-      by_block none _ = refl
-      by_block (some block) found =
-          elim (front_or_back first kept.more id {a = block} (rw kept.is found)) [
-            | inl early ↦ is_static id program.statics first id block loaded early
-            | inr (index, _, late) ↦ rw (kept.on_stack index block late) refl
-          ]
+  pub runs_body :
+      (body : Body) (xs : List Variable) (targets : ℕ) (more : List Statement) (result : Constant)
+      (held : Held)
+      → is_body s.lang s.f false xs targets body ≡ true
+      → All (IsJoined s) (statements body)
+      → Folds s.lang s.library s.f s.terms held (statements body ++ more) result
+      → (it : Mir.Body) → lower_body s.lang s.f plain body ≡ some it
+      → Accepts more result (IsFull held) held it
+  runs_body skip _ _ more result held _ _ folds _ is = λ locals memory agrees.
+      subst (λ it. Does it locals memory (After more result)) (same_some is)
+        (runs_nothing _ _ _ (held, folds, agrees))
+  runs_body (seq _ (return value) rest) xs _ more result held fits _ folds it is =
+      λ locals memory agrees.
+        let tail = filling (return value) (lower_body s.lang s.f plain rest) in
+        let (_, _, has_own, _, same) =
+          first_in_order (some (single (Mir.return (lowered s value))))
+            (clearing (return value) ∷ tail) it is in
+        let returns : Returns s.lang s.library s.f s.terms held (return value) result = elim folds [
+          | inl now ↦ now
+          | inr never ↦ absurd never.1
+        ] in
+        let reads =
+          reads_operand s agrees value result (free_operand s xs value (both_true _ _ fits).0).0
+            returns in
+        rw (← same, ← same_some has_own)
+          (runs_on _ _ _ (
+            runs_one _ _ _ _ (
+              if_found _ _ λ flow found.
+                let (its, has, is_flow) =
+                  bind_found (read (context s) locals (lowered s value)) _ found in
+                rw (← same_some is_flow) (reads its has, agrees.kept))))
+  runs_body (seq _ (scope ys inner) rest) xs targets more result held fits joined folds it is =
+      λ locals memory agrees.
+        let (fits_inner, fits_rest) = both_true _ _ fits in
+        let (joined_inner, joined_rest) =
+          in_parts (IsJoined s) (statements inner) (statements rest) joined.1 in
+        let later = statements rest ++ more in
+        let folds_inner : Folds s.lang s.library s.f s.terms (emptied held ys)
+            (statements inner ++ later) result =
+          elim folds [
+            | inl never ↦ absurd never
+            | inr (_, same, next) ↦
+                rw (← same, ← append_assoc (statements inner) (statements rest) more) next
+          ] in
+        let first = scope ys inner in
+        let tail = filling first (lower_body s.lang s.f plain rest) in
+        let (own, others, has_own, has_others, same) =
+          first_in_order (lower_statement s.lang s.f plain first) (clearing first ∷ tail) it is in
+        let (clear, last, has_clear, has_last, same_others) =
+          first_in_order (clearing first) tail others has_others in
+        rw (← same, ← same_others)
+          (runs_on _ _ _ (
+            runs_less _ _ _
+              (in_scope later result ys held _ own has_own
+                (runs_body inner (ys ++ xs) targets later result _ fits_inner joined_inner
+                  folds_inner)
+                locals memory agrees)
+              (elim [
+                | normally _ ↦ λ _ (now, folds_rest, left).
+                    runs_both _ _ _ (clears s left _ clear has_clear) λ next its cleared.
+                      goes_on more result _ _ last now has_last
+                        (λ _ _ never. absurd (false≢true never))
+                        (runs_body rest xs targets more result now fits_rest joined_rest folds_rest)
+                        next its (narrowed s cleared λ _ _ _ full. full.0)
+                | _ ↦ λ _ post. post
+              ])))
+  runs_body (seq _ first rest) xs targets more result held fits joined folds it is =
+      let (fits_first, fits_rest) =
+        both_true (is_statement s.lang s.f false xs targets first)
+          (is_body s.lang s.f false xs targets rest) fits in
+      plain_step first xs targets (lower_body s.lang s.f plain rest) (statements rest) more result
+        held (λ never. cc only never.2) (λ never. never) fits_first joined folds
+        (λ later. runs_body rest xs targets more result later fits_rest) it is

@@ -1,88 +1,136 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The invariant of a process is `Core` of its tidy form.
+-- A task as `Core` sees it, with no attempt at a wait but the last.
 
 from Prim.Native.Nat use ℕ
 from RattleFunction.Processor use Processor
-from RattleLanguage.Bytes use Range
-from RattleMachine.Thread use Thread
 from RattleMemory.Memory use ThreadId
-from RattleThreads.Buffers use Buffered, moved_memory
-from RattleThreads.Kernel use remaps, whole_pages
-from RattleThreads.Machine use Process, Task, abandoned, entered, in_kernel, withdrawn
-from RattleThreads.Proofs.Foresight use Foresight
-from RattleThreads.Proofs.Steps.Background use behaves_as
-from RattleThreads.Proofs.Steps.Invariant use
-    Core, Delay, Ghost, IsSetUp, Premises, leaving, living, unborn
-from RattleThreads.Proofs.Steps.Serving use has_entered
-from RattleThreads.Proofs.Steps.Sound use core_is_sound, remaps_alone
-from RattleThreads.Proofs.Steps.Tidy use may_spoil, spoiled_by, tidied
-from RattleThreads.Proofs.Steps.Unveil use Veiled, tidy_at, write_is_unspoiled
-from RattleThreads.Proofs.Steps.Veil use Veils, veils_move
-from native.List use get_elem?, get_elem?-eq-none
-from std.Bool use false≢true, true
-from std.Option use none-ne-some, some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from RattleThreads.Buffers use Buffered
+from RattleThreads.Kernel use Service, kernel_reads, kernel_writes, waits
+from RattleThreads.Machine use
+    Phase, Process, Task, abandoned, absent, asleep, entered, in_kernel, is_new, sleeps_at,
+    withdrawn, woken_up
+from RattleThreads.Proofs.Foresight use KeepsProphecy, phase_of
+from RattleThreads.Proofs.Steps.Veil use Spoiled
+from RattleThreads.Runs use
+    is_answered, is_being_filled, is_leaving, is_pinned, is_unmapping, is_waiting_on, service_of
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {processor : Processor} (given : Premises processor) (now : Process processor)
-    (old : Foresight) (delays : ThreadId → Delay given.protocol.Rank)
-    (ghost : Ghost processor) where
-  pub record HasCore : Type 0 where
-    pub is_set_up : IsSetUp now
-    pub clean : Buffered
-    pub veils : Veils (spoiled_by now) now.memory clean
-    pub core : Core given (tidied now old.will_retry clean) old.tags delays ghost
+abbrev pub tidy_phase : Phase → (will_retry : Bool) → Phase
+tidy_phase (asleep true) will_retry = cond will_retry entered (asleep true)
+tidy_phase (asleep false) _ = asleep true
+tidy_phase phase _ = phase
 
-mod _ {processor : Processor} (given : Premises processor) {now : Process processor}
-    {old : Foresight} {delays : ThreadId → Delay given.protocol.Rank} {ghost : Ghost processor}
-    (has : HasCore given now old delays ghost) where
-  pub veiled_of : Veiled given.build.host now old.will_retry has.clean
-  veiled_of = record {
-    veils = has.veils;
-    sound = λ id. core_is_sound given has.core id has.is_set_up;
+abbrev pub is_abandoned : Phase → Bool
+is_abandoned abandoned = true
+is_abandoned withdrawn = true
+is_abandoned _ = false
+
+mod _ {processor : Processor} where
+  abbrev pub tidy_task : Task processor → (will_retry : Bool) → Task processor
+  tidy_task (in_kernel registers service phase) will_retry =
+      in_kernel registers service (tidy_phase phase will_retry)
+  tidy_task task _ = task
+
+  abbrev pub tidied :
+      Process processor → (will_retry : ThreadId → Bool) → Buffered → Process processor
+  tidied now will_retry clean = record now {
+    tasks = λ id. tidy_task (now.tasks id) (will_retry id);
+    memory = clean;
   }
 
-  pub moves_no_junk : (id : ThreadId) {registers : processor.Registers} {part : Range} {size : ℕ}
-      → now.tasks id ≡ in_kernel registers (remaps part size) entered
-      → (new : Range)
-      → Veils
-          (spoiled_by now)
-          (moved_memory (whole_pages part) new now.memory)
-          (moved_memory (whole_pages part) new has.clean)
-  moves_no_junk id {part} is_at new =
-      let it = has_entered given id has.core (tidy_at given.build.host veiled_of id _ is_at) tt in
-      veils_move (spoiled_by now) (whole_pages part) new
-        (λ address inside.
-          write_is_unspoiled given.build.host veiled_of id _ is_at address refl
-            (remaps_alone given has.core id it.is_in it.awake it.serves address inside))
-        has.veils
+  pub stays_tidy : (task : Task processor) (old new : Bool)
+      → KeepsProphecy (phase_of task) (phase_of task) old new
+      → tidy_task task old ≡ tidy_task task new
+  stays_tidy (in_kernel registers service (asleep true)) _ _ same =
+      ap (tidy_task (in_kernel registers service (asleep true))) (sym same)
+  stays_tidy _ _ _ _ = refl
 
-  -- No call has been abandoned in the place of the next thread.
-  pub next_spoils_nothing : (address : ℕ) → ¬ (may_spoil (now.tasks now.task_count) address ≡ true)
-  next_spoils_nothing address = go (now.tasks now.task_count) refl
-    where
-      missing : (thread : Thread) → ¬ (get_elem? ghost.threads now.task_count ≡ some thread)
-      missing thread found = none-ne-some thread (
-          sym
-            (get_elem?-eq-none ghost.threads {n = now.task_count} (omega has.core.books.same_count))
-          ∙ found)
+  -- A sleeper that is woken wasn't going to retry.
+  pub woken_is_tidy : (address : ℕ) (task : Task processor) (old new : Bool)
+      → sleeps_at address task ≡ true
+      → KeepsProphecy (phase_of task) (phase_of (woken_up task)) old new
+      → (sleeps_at address (tidy_task task old) ≡ true)
+        × (woken_up (tidy_task task old) ≡ tidy_task (woken_up task) new)
+  woken_is_tidy address (in_kernel registers (waits own expected timeout) (asleep true)) _ _ is_here
+        last =
+      (ap
+            (λ it.
+              sleeps_at address
+                (tidy_task (in_kernel registers (waits own expected timeout) (asleep true)) it))
+            last
+          ∙ is_here,
+        refl)
+  woken_is_tidy _ (in_kernel _ (waits _ _ _) (asleep false)) _ _ is_here _ = (is_here, refl)
+  woken_is_tidy _ _ _ _ is_here _ = absurd (false≢true is_here)
 
-      go : (task : Task processor)
-          → now.tasks now.task_count ≡ task
-          → ¬ (may_spoil task address ≡ true)
-      go (in_kernel registers service abandoned) is_at _ =
-          elim (behaves_as given now.task_count has.core (in_kernel registers service abandoned)
-            (tidy_at given.build.host veiled_of now.task_count _ is_at)) [
-              | living (_, waiting) ↦ missing _ waiting.is_in.thread
-              | leaving _ _ _ _ never ↦ never
-              | unborn _ _ _ _ is_absent _ ↦ grind_qf only is_absent
-            ]
-      go (in_kernel registers service withdrawn) is_at _ =
-          elim (behaves_as given now.task_count has.core (in_kernel registers service withdrawn)
-            (tidy_at given.build.host veiled_of now.task_count _ is_at)) [
-              | living (_, held) ↦ missing _ held.2.is_in.thread
-              | leaving _ _ _ _ never ↦ never
-              | unborn _ _ _ _ is_absent _ ↦ grind_qf only is_absent
-            ]
-      go _ _ never = false≢true never
+  pub tidy_is_awake : (address : ℕ) (task : Task processor) (will_retry : Bool)
+      → sleeps_at address task ≡ false
+      → sleeps_at address (tidy_task task will_retry) ≡ false
+  tidy_is_awake _ (in_kernel _ (waits _ _ _) (asleep true)) true _ = refl
+  tidy_is_awake _ _ _ elsewhere = elsewhere
+
+  -- The kernel may leave junk in this byte.
+  abbrev pub may_spoil : Task processor → (address : ℕ) → Bool
+  may_spoil (in_kernel _ service phase) address =
+      is_abandoned phase && kernel_writes service address
+  may_spoil _ _ = false
+
+  pub sleeper_spoils_nothing : (address : ℕ) (task : Task processor)
+      → sleeps_at address task ≡ true
+      → may_spoil (woken_up task) ≡ may_spoil task
+  sleeper_spoils_nothing _ (in_kernel _ (waits _ _ _) (asleep _)) _ = refl
+  sleeper_spoils_nothing _ _ is_here = absurd (false≢true is_here)
+
+  pub same_answered : (task : Task processor) (will_retry : Bool)
+      → (is_answered (tidy_task task will_retry) ≡ is_answered task)
+        × (service_of (tidy_task task will_retry) ≡ service_of task)
+  same_answered (in_kernel _ _ (asleep true)) true = (refl, refl)
+  same_answered _ _ = (refl, refl)
+
+  pub same_new :
+      (task : Task processor) (will_retry : Bool) → is_new (tidy_task task will_retry) ≡ is_new task
+  same_new (in_kernel _ _ (asleep true)) true = refl
+  same_new _ _ = refl
+
+  pub was_absent : (task : Task processor) (will_retry : Bool)
+      → tidy_task task will_retry ≡ absent
+      → task ≡ absent
+  was_absent (in_kernel _ _ _) _ never = absurd (cc only never)
+  was_absent _ _ same = same
+
+  mod _ (task : Task processor) (will_retry : Bool) (address : ℕ) where
+    pub same_pinned : is_pinned (tidy_task task will_retry) address ≡ is_pinned task address
+    same_pinned =
+        ap₂
+          (λ (over : Bool) (service : Service).
+            not over && (kernel_reads service address || kernel_writes service address))
+          (same_answered task will_retry).0 (same_answered task will_retry).1
+
+    pub same_filled_bytes :
+        is_being_filled (tidy_task task will_retry) address ≡ is_being_filled task address
+    same_filled_bytes =
+        ap₂ (λ (over : Bool) (service : Service). not over && kernel_writes service address)
+          (same_answered task will_retry).0 (same_answered task will_retry).1
+
+  pub spoiler_fills : (task : Task processor) (address : ℕ)
+      → may_spoil task address ≡ true
+      → (is_being_filled task address ≡ true) × (is_pinned task address ≡ true)
+  spoiler_fills (in_kernel _ _ abandoned) _ does = (does, grind_qf only does)
+  spoiler_fills (in_kernel _ _ withdrawn) _ does = (does, grind_qf only does)
+  spoiler_fills _ _ does = absurd (false≢true does)
+
+  pub tidy_or_idle : (task : Task processor) (will_retry : Bool)
+      → (tidy_task task will_retry ≡ task)
+        ⊎ ((is_waiting_on task ≡ λ _. false)
+            × (is_unmapping task ≡ λ _. false)
+            × (is_leaving task ≡ false))
+  tidy_or_idle (in_kernel _ (waits _ _ _) (asleep _)) _ = inr (refl, refl, refl)
+  tidy_or_idle (in_kernel _ _ (asleep _)) _ = inr (refl, refl, refl)
+  tidy_or_idle _ _ = inl refl
+
+  abbrev pub spoiled_by : Process processor → Spoiled
+  spoiled_by now id = may_spoil (now.tasks id)

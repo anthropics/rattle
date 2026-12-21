@@ -1,350 +1,258 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What one thread's step means for the others, and for a thread that it spawns.
-mod Threads {𝓁} where
+-- What proofs need about `triples/src/State/Trace.antt`.
+mod Trace {𝓁} where
 from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
-from RattleAssertions.Views use ⊆_trans, ◌⊆◌
-from RattleDenotation.Operations use
-    AtomicOp, Request, RequestAnswer, atomic, await_reply, fence, find_thread_local, plain,
-    remap_pages, wait
-from RattleDenotation.Platform use Buffer, Exchange, OpenCall, SystemCall
-from RattleIntegers.Integer use ℤ
-from RattleLanguage.Bytes use Bytes, from_list, overwrite, range, read_number
-from RattleLanguage.Layout.Scalars use is_byte
-from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, load, map_pages, store, unmap_pages
-from RattleLanguage.Options use all, is_some
-from RattleLanguage.Syntax use acquire_release, seq_cst
-from RattleLanguage.Target use Target, signed_word
-from RattleLanguage.Value use Pointer, Value, byte, fits, no_provenance, uninit
-from RattleMachine.History use
-    Access, History, Message, insert_message, join, learn as acquiring, message_at_age, messages_at,
-    record_access, sees_conflicts, set_messages, view_if
-from RattleMachine.World use
-    RequestChoice, World, access_at, before_seq_cst, fill_buffers, may_write, needs_a_number,
-    perform, perform_atomic, perform_plain, plain_access, reads, refusals, send_buffers,
-    skips_nothing_fenced, start_call, written
-from RattleMemory.Memory use Memory, MemoryChoice, ThreadId, load_bytes, perform_memory, store_bytes
-from RattleMemory.Proofs.Memory use IfDone
-from RattleMemory.Result use
-    Result, assume, assumed, done, impossible, require, required, undefined, ◌>>=◌ as and_with
-from RattleMemory.ThreadLocals use own_copy
-from RattleSep.State.Bytes {𝓁} use acquiring_grows, state_acquiring
-from RattleSep.State.Log {𝓁} use accessed
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono, ⊆_refl
-from RattleTriples.Memory {𝓁} use Machine
-from RattleTriples.State {𝓁} use heap_state
-from native.Bool use eqb, leb
-from native.List use drop, get_or, length
-from std.Bool use cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, ◌∙◌, ◌≡◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Ghost {𝓁} use named, variable
+from RattleAssertions.Quantifiers use given, truth
+from RattleAssertions.Shares use Piece, Splits, to_first, to_second, whole
+from RattleDenotation.Platform use Event, Exchange, SystemRequest, replied, requested
+from RattleLanguage.Options use all
+from RattleSep.Ghost {𝓁} use agree, halve, reset
+from RattleSep.Obtaining use learn
+from RattleSep.Outside use calls_of, only_calls
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Memory {𝓁} use Machine, Protocol, logged, trace
+from RattleTriples.Outside use is_of, only_events
+from RattleTriples.State.Trace {𝓁} use IsAllowed, is_logged, log_state, logged_part, trace_state
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (target : Target) (me : ThreadId) (w : World) (t : ThreadId) (k : ℕ)
-    (was_seen : w.history.views t k ≡ true) where
-  abbrev StillSeen : {A : Type 0} → Result (A × World) → Type 0
-  StillSeen result = IfDone result λ it. it.1.history.views t k ≡ true
+pub calls_after : (entry : Event) (events : List Event)
+    → calls_of events ++ calls_of [ entry ] ≡ calls_of (events ++ [ entry ])
+calls_after _ [] = refl
+calls_after entry (replied _ call ∷ rest) = λ i. call ∷ calls_after entry rest i
+calls_after entry (_ ∷ rest) = calls_after entry rest
 
-  past : {A B : Type 0} (result : Result A) (next : A → Result (B × World))
-      → ((a : A) → StillSeen (next a))
-      → StillSeen (and_with result next)
-  past (done a) next rest = rest a
-  past undefined next rest = tt
-  past impossible next rest = tt
-
-  through : {A B : Type 0} (result : Result (A × World)) (next : A × World → Result (B × World))
-      → StillSeen result
-      → ((a : A × World) → a.1.history.views t k ≡ true → StillSeen (next a))
-      → StillSeen (and_with result next)
-  through (done a) next h rest = rest a h
-  through undefined next h rest = tt
-  through impossible next h rest = tt
-
-  recording : {B : Type 0} (new : Access) (h : History) (next : History → Result (B × World))
-      → h.views t k ≡ true
-      → ((later : History) → later.views t k ≡ true → StillSeen (next later))
-      → StillSeen (and_with (record_access me new h) next)
-  recording new h next has rest =
-      elim (sees_conflicts (h.views me) new 0 h.accesses)
-        as (λ b. StillSeen (and_with (and_with (require b) λ _. done (accessed me new h)) next)) [
-          | true ↦
-              rest (accessed me new h)
-                ((acquiring_grows me (eqb (length h.accesses)) h t).each k has)
-          | false ↦ tt
+pub same_calls : (test : SystemRequest → Bool) (events : List Event)
+    → calls_of (only_events test events) ≡ only_calls test (calls_of events)
+same_calls _ [] = refl
+same_calls test (requested thread call ∷ rest) =
+    let kept = only_events test rest in
+    elim (test call)
+      as (λ b.
+        calls_of (cond b (requested thread call ∷ kept) kept) ≡ only_calls test (calls_of rest)) [
+          | true ↦ same_calls test rest
+          | false ↦ same_calls test rest
         ]
+same_calls test (replied thread call ∷ rest) =
+    let kept = only_events test rest in
+    let later = only_calls test (calls_of rest) in
+    elim (test call.request)
+      as (λ b. calls_of (cond b (replied thread call ∷ kept) kept) ≡ cond b (call ∷ later) later) [
+        | true ↦ λ i. call ∷ same_calls test rest i
+        | false ↦ same_calls test rest
+      ]
+same_calls test (_ ∷ rest) = same_calls test rest
 
-  after_plain :
-      (o : MemoryOp) (choice : MemoryChoice o) → StillSeen (perform_plain target me o choice w)
-  after_plain o choice = past (perform_memory target o choice w.memory) _ λ result.
-      elim (plain_access o result.0)
-        as (λ access. StillSeen {A = MemoryAnswer o} (
-          and_with
-            (elim access as (λ _. Result History) [
-              | some new ↦ record_access me new w.history
-              | none ↦ done w.history
+mod _ (test : SystemRequest → Bool) (last : Event) where
+  pub one_more : (events : List Event)
+      → only_events test events ++ only_events test [ last ] ≡ only_events test (events ++ [ last ])
+  one_more [] = refl
+  one_more (head ∷ rest) =
+      elim (is_of test head)
+        as (λ b.
+          cond b (head ∷ only_events test rest) (only_events test rest) ++ only_events test [ last ]
+          ≡ cond b (head ∷ only_events test (rest ++ [ last ]))
+              (only_events test (rest ++ [ last ]))) [
+                | true ↦ λ i. head ∷ one_more rest i
+                | false ↦ one_more rest
+              ]
+
+  pub passes_last :
+      is_of test last ≡ true
+      → (events : List Event)
+      → only_events test events ++ [ last ] ≡ only_events test (events ++ [ last ])
+  passes_last e events =
+      ap (λ b. only_events test events ++ cond b [ last ] []) (sym e) ∙ one_more events
+
+  pub fails_last :
+      is_of test last ≡ false
+      → (events : List Event) → only_events test events ≡ only_events test (events ++ [ last ])
+  fails_last e events =
+      sym (append-nil (only_events test events))
+      ∙ ap (λ b. only_events test events ++ cond b [ last ] []) (sym e)
+      ∙ one_more events
+
+  pub all_with_last :
+      is_of test last ≡ true
+      → (events : List Event) → all (is_of test) events ≡ true
+      → all (is_of test) (events ++ [ last ]) ≡ true
+  all_with_last e [] _ = ap (λ b. b && true) e
+  all_with_last e (head ∷ rest) h =
+      (elim (is_of test head)
+          as (λ b.
+            (b && all (is_of test) rest) ≡ true
+            → (b && all (is_of test) (rest ++ [ last ])) ≡ true) [
+              | true ↦ all_with_last e rest
+              | false ↦ λ same. same
             ])
-            λ later. done (result.0,
-              record w {
-                memory = result.1;
-                history = later;
-                trace = refusals o result.0 w.trace;
-              }))) [ some new ↦ recording new w.history _ was_seen λ _ has. has | none ↦ was_seen ]
+        h
 
-  after_atomic : (o : AtomicOp) (p : Pointer) (size age : ℕ)
-      → StillSeen (perform_atomic target me o p size age w)
-  after_atomic o p size age = past (load_bytes w.memory p size size) _ λ current.
-      past (required (access_at p size false true)) _ λ as_read.
-        let messages = messages_at as_read.location current w.history in
-        past (message_at_age (w.history.views me) age messages) _ λ found.
-          past
-            (require
-              (not (needs_a_number o) || is_some (read_number target.endianness size found.bytes)))
-            _
-            λ _.
-              past (cond (may_write o) (store_bytes w.memory p size size current) (done w.memory)) _
-                λ _.
-                  let acquired = cond (reads o) (acquiring me found.view w.history) w.history in
-                  let has : acquired.views t k ≡ true =
-                    elim (reads o)
-                      as (λ b.
-                        (cond b (acquiring me found.view w.history) w.history).views t k ≡ true) [
-                          | true ↦ (acquiring_grows me found.view w.history t).each k was_seen
-                          | false ↦ was_seen
-                        ] in
-                  let new : Bytes → History → Message = λ xs h. record {
-                    access = length w.history.accesses;
-                    bytes = overwrite (range 0 size) xs λ _. uninit;
-                    view = h.views me;
-                    is_update = reads o;
-                  } in
-                  elim (written target.endianness o size found.bytes)
-                    as (λ result. StillSeen (elim result as (λ _. Result (Bytes × World)) [
-                      | none ↦
-                          and_with (record_access me as_read acquired)
-                            λ h. done (found.bytes, record w { history = h })
-                      | some xs ↦ and_with (insert_message found age messages) λ _.
-                          and_with (record_access me (record as_read { writes = true }) acquired)
-                            λ h. and_with (insert_message (new xs h) age messages) λ inserted.
-                              and_with
-                                (store_bytes w.memory p size size (cond (eqb age 0) xs current))
-                                λ memory. done (found.bytes,
-                                  record w {
-                                    memory = memory;
-                                    history = set_messages as_read.location inserted h;
-                                  })
-                    ])) [
-                      | none ↦ recording as_read acquired _ has λ _ still. still
-                      | some xs ↦ past (insert_message found age messages) _ λ _.
-                          recording (record as_read { writes = true }) acquired _ has
-                            λ h still. past (insert_message (new xs h) age messages) _ λ _.
-                              past (store_bytes w.memory p size size (cond (eqb age 0) xs current))
-                                _ λ _. still
-                    ]
+mod _ (narrow wide : SystemRequest → Bool)
+    (implies : (call : SystemRequest) → narrow call ≡ true → wide call ≡ true) where
+  widened : (event : Event) → is_of narrow event ≡ true → is_of wide event ≡ true
+  widened (requested _ call) = implies call
+  widened (replied _ call) = implies call.request
+  widened _ = λ same. same
 
-  mod _
-      (after_ordered : (o : AtomicOp) (p : Pointer) (size age : ℕ)
-        → StillSeen (perform_atomic target me o p size age (before_seq_cst target me o w)))
-      (after_later : (o : MemoryOp) (choice : MemoryChoice o) (later : World)
-        → later.history.views t k ≡ true
-        → StillSeen (perform_plain target me o choice later))
-      (after_reply : (call : OpenCall) (choice : List (List ℕ) × ℤ)
-        → StillSeen (perform target me (await_reply call) choice w)) where
-    after_request : (request : Request) (choice : RequestChoice request)
-        → StillSeen (perform target me request choice w)
-    after_request (plain o) choice = after_plain o choice
-    after_request (remap_pages _ _ _) none = was_seen
-    after_request (remap_pages p size new_size) (some address) =
-        through _ _ (after_plain (load p size 1) tt) λ loaded once.
-          through _ _ (after_later (unmap_pages p size) tt loaded.1 once) λ freed twice.
-            through _ _ (after_later (map_pages new_size) (some address) freed.1 twice)
-              λ mapped thrice. past (assumed mapped.0) _ λ moved.
-                through _ _ (after_later (store moved new_size 1 loaded.0) tt mapped.1 thrice)
-                  λ _ has. has
-    after_request (atomic acquire_release o p size) age =
-        through (perform_atomic target me o p size age w) _ (after_atomic o p size age) λ _ has. has
-    after_request (atomic seq_cst o p size) age =
-        past (assume (skips_nothing_fenced w p size age)) _ λ _.
-          through (perform_atomic target me o p size age (before_seq_cst target me o w)) _
-            (after_ordered o p size age) λ _ has. has
-    after_request (find_thread_local id size align) address =
-        past (own_copy target me id size align address w.memory) _ λ _. was_seen
-    after_request fence _ = (acquiring_grows me w.history.fenced w.history t).each k was_seen
-    after_request (wait p _ _) age = past (assume (skips_nothing_fenced w p 4 age)) _ λ _.
-        past (load_bytes w.memory p 4 4) _ λ current.
-          past (required (access_at p 4 false true)) _ λ new.
-            past
-              (message_at_age (join (w.history.views me) (w.history.woken p.address)) age
-                (messages_at new.location current w.history))
-              _
-              λ found.
-                past (required (read_number target.endianness 4 found.bytes)) _
-                  λ _. recording new w.history _ was_seen λ _ has. has
-    after_request (await_reply call) choice = after_reply call choice
-    after_request _ _ = was_seen
-
--- ---- System calls
-
-abbrev pub LeavesThreads : (before after : World) → Type 0
-LeavesThreads w after =
-    (w.sleepers ≡ after.sleepers) × ((t : ThreadId) → w.history.views t ⊆ after.history.views t)
-
-abbrev SleepAsIn : {A : Type 0} → World → A × World → Type 0
-SleepAsIn w it = w.sleepers ≡ it.1.sleepers
-
-then_done :
-    {A B : Type 0} (result : Result A) (next : A → Result B) (P : A → Type 0) (Q : B → Type 0)
-    → IfDone result P
-    → ((a : A) → P a → IfDone (next a) Q)
-    → IfDone (and_with result next) Q
-then_done (done a) next P Q h rest = rest a h
-then_done undefined _ _ _ _ _ = tt
-then_done impossible _ _ _ _ _ = tt
-
-any_done : {A B : Type 0} (result : Result A) (next : A → Result B) (Q : B → Type 0)
-    → ((a : A) → IfDone (next a) Q)
-    → IfDone (and_with result next) Q
-any_done (done a) next Q rest = rest a
-any_done undefined _ _ _ = tt
-any_done impossible _ _ _ = tt
-
-mod _ (target : Target) (me : ThreadId) (first : World) where
-  abbrev Leaves : {A : Type 0} → A × World → Type 0
-  Leaves it = LeavesThreads first it.1
-
-  plain_leaves : (o : MemoryOp) (choice : MemoryChoice o) (w : World)
-      → LeavesThreads first w
-      → IfDone (perform_plain target me o choice w) Leaves
-  plain_leaves o choice w h = by_result (perform_plain target me o choice w) refl (
-      any_done (perform_memory target o choice w.memory) _ (SleepAsIn {A = MemoryAnswer o} w)
-        λ result.
-          any_done
-            (elim (plain_access o result.0) as (λ _. Result History) [
-              | some new ↦ record_access me new w.history
-              | none ↦ done w.history
-            ])
-            _ (SleepAsIn {A = MemoryAnswer o} w) λ _. refl)
+  -- Two tests pick the same events, if each implies the other on these.
+  pub picks_alike : (events : List Event)
+      → all (is_of narrow) (only_events wide events) ≡ true
+      → only_events narrow events ≡ only_events wide events
+  picks_alike [] _ = refl
+  picks_alike (head ∷ rest) h =
+      by_tests (picks_alike rest) (is_of narrow head) (is_of wide head) refl (widened head) h
     where
-      by_result : (r : Result (MemoryAnswer o × World))
-          → perform_plain target me o choice w ≡ r
-          → IfDone r (SleepAsIn {A = MemoryAnswer o} w)
-          → IfDone r Leaves
-      by_result (done it) e same = (h.0 ∙ same,
-          λ t. ⊆_trans (h.1 t) (record {
-            each = λ k was_seen.
-                subst
-                  (λ (own : Result (MemoryAnswer o × World)).
-                    IfDone own λ last. last.1.history.views t k ≡ true)
-                  e (after_plain target me w t k was_seen o choice);
-          }))
-      by_result undefined _ _ = tt
-      by_result impossible _ _ = tt
+      by_tests :
+          (all (is_of narrow) (only_events wide rest) ≡ true
+            → only_events narrow rest ≡ only_events wide rest)
+          → (a b : Bool) → is_of narrow head ≡ a
+          → (a ≡ true → b ≡ true)
+          → all (is_of narrow) (cond b (head ∷ only_events wide rest) (only_events wide rest))
+            ≡ true
+          → ◌≡◌ {A = List Event}
+              (cond a (head ∷ only_events narrow rest) (only_events narrow rest))
+              (cond b (head ∷ only_events wide rest) (only_events wide rest))
+      by_tests later true true e _ passes = λ i.
+          head
+          ∷ later (ap (λ t. t && all (is_of narrow) (only_events wide rest)) (sym e) ∙ passes) i
+      by_tests later false false _ _ passes = later passes
+      by_tests _ true false _ follows _ = let clash = follows refl in absurd (cc only clash)
+      by_tests _ false true e _ passes =
+          let clash : false ≡ true =
+            ap (λ t. t && all (is_of narrow) (only_events wide rest)) (sym e) ∙ passes in
+          absurd (cc only clash)
 
-  sending_leaves : (junk : ℕ → ℕ) (buffers : List Buffer) (w : World)
-      → LeavesThreads first w
-      → IfDone (send_buffers target me junk buffers w) Leaves
-  sending_leaves _ [] w h = h
-  sending_leaves junk (buffer ∷ rest) w h =
-      let o = load buffer.start buffer.size 1 in
-      then_done (perform_plain target me o tt w) _ Leaves Leaves (plain_leaves o tt w h)
-        λ loaded still.
-          then_done (send_buffers target me junk rest loaded.1) _ Leaves Leaves
-            (sending_leaves junk rest loaded.1 still) λ _ last. last
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
+  -- ---- The log
 
-  filling_leaves : (buffers : List Buffer) (received : List (List ℕ)) (w : World)
-      → LeavesThreads first w
-      → IfDone (fill_buffers target me buffers received w) (LeavesThreads first)
-  filling_leaves [] received w h =
-      any_done (assume (eqb (length received) 0)) _ (LeavesThreads first) λ _. h
-  filling_leaves (buffer ∷ rest) received w h =
-      let new = map (λ n. byte n no_provenance) (get_or received 0 []) in
-      any_done (assume (leb (length new) buffer.size && all is_byte new)) _ (LeavesThreads first)
-        λ _.
-          any_done (load_bytes w.memory buffer.start buffer.size 1) _ (LeavesThreads first) λ old.
-            let o =
-              store buffer.start buffer.size 1
-                (overwrite (range 0 (length new)) (from_list new) old) in
-            then_done (perform_plain target me o tt w) _ Leaves (LeavesThreads first)
-              (plain_leaves o tt w h)
-              λ stored still. filling_leaves rest (drop 1 received) stored.1 still
+  abbrev pub first_log : Assertion
+  first_log = logged []
 
-  pub call_keeps :
-      (found : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ)
-      (call : OpenCall) (after : World)
-      → start_call target me found name operands junk first ≡ done (call, after)
-      → LeavesThreads first after
-  call_keeps found name operands junk _ _ e =
-      let Q = Leaves {A = OpenCall} in
-      subst (λ (r : Result (OpenCall × World)). IfDone r Q) e
-        (any_done (required found) _ Q λ row.
-          let header = load (row.header operands).start (row.header operands).size 1 in
-          then_done (perform_plain target me header tt first) _ Leaves Q
-            (plain_leaves header tt first (refl, λ _. ⊆_refl))
-            λ early so_far.
-              let o = load (row.list early.0 operands).start (row.list early.0 operands).size 1 in
-              then_done (perform_plain target me o tt early.1) _ Leaves Q
-                (plain_leaves o tt early.1 so_far)
-                λ loaded kept.
-                  any_done (required (row.footprint early.0 loaded.0 operands)) _ Q λ it.
-                    then_done (send_buffers target me junk it.sent loaded.1) _ Leaves Q
-                      (sending_leaves junk it.sent loaded.1 kept)
-                      λ sent still. any_done (require (row.accepts sent.0)) _ Q λ _. still)
+  pub logged_objective : (events : List Event) → Objective (logged events)
+  unfolding logged
+  logged_objective _ = variable_objective _ _ _ _
 
-  reply_leaves : (call : OpenCall) (choice : List (List ℕ) × ℤ)
-      → IfDone (perform target me (await_reply call) choice first) Leaves
-  reply_leaves call (received, result) =
-      let it : Exchange = record { request = call.request; received = received; result = result } in
-      then_done (fill_buffers target me call.filled received first) _ (LeavesThreads first)
-        (Leaves {A = ℤ}) (filling_leaves call.filled received first (refl, λ _. ⊆_refl))
-        λ _ last.
-          any_done (assume (fits (signed_word target) result && call.row.allows first.trace it)) _
-            (Leaves {A = ℤ}) λ _. last
+  pub trace_state_objective : (events : List Event) → Objective (trace_state events)
+  unfolding trace_state
+  trace_state_objective events = exists_objective λ _. logged_objective _
 
-  pub reply_keeps : (call : OpenCall) (choice : List (List ℕ) × ℤ) (answer : ℤ) (after : World)
-      → perform target me (await_reply call) choice first ≡ done (answer, after)
-      → LeavesThreads first after
-  reply_keeps call choice _ _ e =
-      subst (λ (r : Result (ℤ × World)). IfDone r Leaves) e (reply_leaves call choice)
+  first_name : M.log.owns (λ _ _ _. some (whole, [])) ⊢ variable M.log 0 whole []
+  unfolding variable named
+  first_name =
+      M.log.split _ _ (λ name _ _. cond (eqb name 0) none (some (whole, [])))
+        (λ name _ _.
+          elim (eqb name 0)
+            as (λ b.
+              let it : Piece (List Event) = some (whole, []) in
+              Splits it (cond b it none) (cond b none it)) [ true ↦ to_first | false ↦ to_second ])
+      ⨾ first _
 
--- ---- Any request
+  pub trace_begin :
+      IsAllowed [] → M.log.owns (λ _ _ _. some (whole, [])) ⊢ trace_state [] ∗ first_log
+  unfolding trace_state logged
+  trace_begin allowed = first_name ⨾ halve _ _ _ _ ⨾ mono (give allowed) itself
 
-still_seen : (w : World) (t : ThreadId) (r : Result (ℤ × World))
-    → IfDone r (λ it. LeavesThreads w it.1)
-    → (k : ℕ) → w.history.views t k ≡ true
-    → IfDone r λ it. it.1.history.views t k ≡ true
-still_seen _ t (done _) leaves = (leaves.1 t).each
-still_seen _ _ _ _ = λ _ _. tt
+  pub log_freely : (entry : Event) (events : List Event)
+      → is_of is_logged entry ≡ false
+      → log_state events ⊢ log_state (events ++ [ entry ])
+  log_freely entry events is_free =
+      along (λ part. given (M.Allowed part) (logged part))
+        (fails_last is_logged entry is_free events)
 
-pub views_grow :
-    (target : Target) (me : ThreadId) (request : Request) (choice : RequestChoice request)
-    (w : World) (answer : RequestAnswer request) (after : World)
-    → perform target me request choice w ≡ done (answer, after)
-    → (t : ThreadId) → w.history.views t ⊆ after.history.views t
-views_grow target me request choice w answer after e t = record {
-  each = λ k was_seen.
-      subst
-        (λ (r : Result (RequestAnswer request × World)).
-          IfDone r λ it. it.1.history.views t k ≡ true)
-        e
-        (after_request target me w t k was_seen
-          (λ o.
-            after_atomic target me (before_seq_cst target me o w) t k
-              ((acquiring_grows me (view_if (reads o) w.history.fenced) w.history t).each k
-                was_seen)
-              o)
-          (λ o chosen later still. after_plain target me later t k still o chosen)
-          (λ call reply.
-            still_seen w t (perform target me (await_reply call) reply w)
-              (reply_leaves target me w call reply) k was_seen)
-          request choice);
-}
+  pub log_agrees : (events so_far : List Event)
+      → log_state events ∗ logged so_far ⊢ truth (logged_part events ≡ so_far)
+  unfolding logged
+  log_agrees _ _ = mono (for_each λ _. itself) itself ⨾ agree _ _ _ _ _ _
 
--- ---- Spawning
+  pub log_next : {W : Assertion} (entry : Event) (events so_far : List Event)
+      → is_of is_logged entry ≡ true
+      → (M.Allowed so_far → M.Allowed (so_far ++ [ entry ]))
+      → Update W
+          (log_state events ∗ logged so_far)
+          (log_state (events ++ [ entry ]) ∗ logged (so_far ++ [ entry ]))
+  unfolding logged
+  log_next entry events so_far counts allowed = by do
+    begin [ "state", "mine" ]
+    agreed ← learn [ "state", "mine" ] (log_agrees events so_far)
+    before ← obtain "state" itself
+    update [ "state", "mine" ] [ "state", "mine" ]
+        (reset M.log 0 (logged_part events) so_far (so_far ++ [ entry ]))
+    finish [ "state", "mine" ] (
+        mono
+          (give (allowed (subst M.Allowed agreed before))
+            ⨾ along (λ part. given (M.Allowed part) (logged part))
+                (ap (λ (part : List Event). part ++ [ entry ]) (sym agreed)
+                  ∙ passes_last is_logged entry counts events))
+          itself)
 
-pub heap_spawn : ⦃R : Resources⦄ ⦃M : Machine⦄ (memory : Memory) (h : History) (me child : ThreadId)
-    → heap_state memory h ⊢ heap_state memory (acquiring child (h.views me) h)
-unfolding heap_state
-heap_spawn memory h me child =
-    mono (state_acquiring _ h child (h.views me) λ coherent. coherent.views me) itself
+  -- ---- Protocols
+
+  pub log_request :
+      {W : Assertion} (P : Protocol) (thread : ℕ) (call : SystemRequest) (events : List Event)
+      (so_far : List Exchange)
+      → P.covers call ≡ true
+      → Update W
+          (log_state events ∗ trace P so_far)
+          (log_state (events ++ [ requested thread call ]) ∗ trace P so_far)
+  unfolding trace
+  log_request P thread call events so_far covered = by do
+    begin [ "state", "mine" ]
+    z ← obtain "mine" itself
+    let entry = requested thread call
+    update [ "state", "mine" ] [ "state", "mine" ] (
+        log_next entry events z.0 (ap not (z.2.is_logged call covered))
+          (z.2.may_ask z.0 thread call covered))
+    finish [ "state", "mine" ] (
+        mono itself (
+          choosing _ (z.0 ++ [ entry ],
+              sym (calls_after entry z.0) ∙ append-nil (calls_of z.0) ∙ z.1, z.2,
+              all_with_last P.covers entry covered z.0 z.3)
+            itself))
+
+  pub log_reply :
+      {W : Assertion} (P : Protocol) (thread : ℕ) (call : Exchange) (events : List Event)
+      (so_far : List Exchange)
+      → P.covers call.request ≡ true
+      → P.Allowed (so_far ++ [ call ])
+      → Update W
+          (log_state events ∗ trace P so_far)
+          (log_state (events ++ [ replied thread call ]) ∗ trace P (so_far ++ [ call ]))
+  unfolding trace
+  log_reply P thread call events so_far covered allowed = by do
+    begin [ "state", "mine" ]
+    z ← obtain "mine" itself
+    let entry = replied thread call
+    let grown = ap (λ (calls : List Exchange). calls ++ [ call ]) z.1
+    update [ "state", "mine" ] [ "state", "mine" ] (
+        log_next entry events z.0 (ap not (z.2.is_logged call.request covered))
+          (z.2.may_hear z.0 thread call covered (subst P.Allowed (sym grown) allowed)))
+    finish [ "state", "mine" ] (
+        mono itself (
+          choosing _ (z.0 ++ [ entry ], sym (calls_after entry z.0) ∙ grown, z.2,
+              all_with_last P.covers entry covered z.0 z.3)
+            itself))
+
+  pub trace_is : (P : Protocol) (so_far : List Exchange) (events : List Event)
+      → log_state events ∗ trace P so_far ⊢ truth (only_calls P.covers (calls_of events) ≡ so_far)
+  unfolding trace
+  trace_is P so_far events = by do
+    from [ "state", "mine" ]
+    z ← obtain "mine" itself
+    agreed ← learn [ "state", "mine" ] (log_agrees events z.0)
+    let same =
+        picks_alike P.covers is_logged (λ it covered. ap not (z.2.is_logged it covered)) events
+          (ap (all (is_of P.covers)) agreed ∙ z.3)
+        ∙ agreed
+    exact [] (give (sym (same_calls P.covers events) ∙ ap calls_of same ∙ z.1))

@@ -2,46 +2,55 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod TableWord {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Witnesses {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌^◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Lines use FindsEntry
-from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use loads_filled
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleLemmas.Proofs.Widths use signed_integers
-from RattleLemmas.Widths use of_ℤ, to_ℤ, w32
-from std.Path use refl, subst, ◌≡◌
+from Rattle.flat.specs.Internal.Scalars use compared
+from Rattle.flat.specs.Lemmas.Fine.Adding use has_value
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Tables use finds_witness
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use tests_equality
+from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use first, grows, second
+from Rattle.flat.specs.Lemmas.Readers.Operating.Steps use compares
+from Rattle.mid.specs.Ops use compare
+from native.Bool use eqb
+from std.Bool use cond
+from std.Logic use inl
+from std.Option use some
+from std.Path use refl, ◌≡◌
 
-pub calls-lookups-table_word-entry-address-requires :
-    goal.calls-lookups-table_word-entry-address-requires-goal
-calls-lookups-table_word-entry-address-requires known = grind_qf
+is_test : (x y : ℕ) → compared 8 x y 4 ≡ some (cond (eqb (x % 2 ^ 64) (y % 2 ^ 64)) 1 0)
+unfolding compare
+is_test x y = grind_qf only
 
-pub calls-lookups-table_word-load-requires : goal.calls-lookups-table_word-load-requires-goal
-calls-lookups-table_word-load-requires known = grind_qf
+pub calls-lookups-are_equal-returns-clause-meaning :
+    goal.calls-lookups-are_equal-returns-clause-meaning-goal
+calls-lookups-are_equal-returns-clause-meaning known = rw known.end-l (
+    tests_equality known.args.l.old _ _ _ _ λ fine (one, other).
+      let b = known.args.l.old.b in
+      let tests =
+        known.compare.ensures.meaning (has_value b _ one.is_there) (has_value b _ other.is_there) in
+      (grows tests,
+        known.compare.ensures.fine fine
+          (record { is_condition = omega only; sides = inl ((one, other), inl refl) }),
+        λ x y. compares (first, second) 8 4 _ refl (is_test x y) tests))
 
-pub calls-lookups-table_word-returns-clause-meaning :
-    goal.calls-lookups-table_word-returns-clause-meaning-goal
-calls-lookups-table_word-returns-clause-meaning known =
-    let same : to_ℤ w32 (of_ℤ w32 known.args.offset) ≡ known.args.offset =
-      grind (usual, signed_integers) in
-    let old = known.args.l.old in
-    let middle = known.borrow-entry.new in
-    bridge.but known.args.l.new (
-      simp known.end-l
-        (loads_filled old middle known.args.table known.args.offset known.entry-address.result
-            (subst
-              (λ offset. FindsEntry old middle known.args.table offset known.entry-address.result)
-              same
-              let said =
-                  (simp known.end-l at
-                    (bridge.beside known.args.l.new known.entry-address.ensures.meaning)).0 in
-                grind_qf)
-            _ _ known.load.ensures.meaning λ fine place. known.load.ensures.fine fine (place, refl),
-          refl))
+pub calls-lookups-witness_in-returns-clause-meaning :
+    goal.calls-lookups-witness_in-returns-clause-meaning-goal
+calls-lookups-witness_in-returns-clause-meaning known =
+    finds_witness _ _ _ _ known.table_word.ensures.meaning
 
-pub calls-lookups-table_word-returns-clause-exists :
-    goal.calls-lookups-table_word-returns-clause-exists-goal
-calls-lookups-table_word-returns-clause-exists known =
-    rw known.end-l (
-      grind_qf only (known.requires, known.entry-address.ensures.exists, known.load.ensures.exists))
+pub calls-lookups-are_equal-compare-requires : goal.calls-lookups-are_equal-compare-requires-goal
+calls-lookups-are_equal-compare-requires known = grind_qf
+
+pub calls-lookups-witness_in-table_word-requires :
+    goal.calls-lookups-witness_in-table_word-requires-goal
+calls-lookups-witness_in-table_word-requires known = grind_qf
+
+pub calls-lookups-witness_in-returns-clause-exists :
+    goal.calls-lookups-witness_in-returns-clause-exists-goal
+calls-lookups-witness_in-returns-clause-exists known = known.table_word.ensures.exists
+
+pub calls-lookups-are_equal-returns-clause-exists :
+    goal.calls-lookups-are_equal-returns-clause-exists-goal
+calls-lookups-are_equal-returns-clause-exists known =
+    rw known.end-l (grind_qf only (known.requires, known.compare.ensures.exists))

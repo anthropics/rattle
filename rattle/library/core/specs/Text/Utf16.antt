@@ -1,69 +1,74 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- UTF-16, as section 3.9 of the Unicode standard defines it.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌%◌, ◌+◌, ◌-◌, ◌/◌
-from Rattle.core.specs.Text.Char use is_within
-from Rattle.core.specs.Traits.Iterator use Steps
-from Rattle.core.specs.Text.Spelling use Spelling, Spells
-from Rattle.core.specs.Text.Utf8 use IsFirst, Takes
+-- UTF-8, as section 3.9 of the Unicode standard defines it. A character is its number.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from RattleGenerated.Prelude use Err, Ok, Result
 from native.Bool use ltb
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
+from native.List use get_or, length, take
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
+abbrev pub IsScalar : ℕ → Type 0
+IsScalar c = c < 0xd800 ⊎ (0xe000 ≤ c × c < 0x11_0000)
+
+abbrev pub last_bits : ℕ → ℕ
+last_bits n = 0x80 + n % 0x40
+
+-- This means something only at a scalar value.
 abbrev pub encode : ℕ → List ℕ
-encode c = cond (ltb c 0x1_0000) [ c ] [ 0xd800 + (c - 0x1_0000) / 0x400, 0xdc00 + (c - 0x1_0000) % 0x400 ]
+encode c = cond (ltb c 0x80) [ c ] (
+    cond (ltb c 0x800) [ 0xc0 + c / 0x40, last_bits c ] (
+      cond (ltb c 0x1_0000) [ 0xe0 + c / 0x1000, last_bits (c / 0x40), last_bits c ]
+        [ 0xf0 + c / 0x4_0000, last_bits (c / 0x1000), last_bits (c / 0x40), last_bits c ]))
 
--- The source is a text's bytes.
-abbrev pub Encodes : Steps {0} (Spelling (List ℕ) ℕ) ℕ
-Encodes = Spells (Takes IsFirst) λ c units. units ≡ encode c
+abbrev pub encode_all : List ℕ → List ℕ
+encode_all [] = []
+encode_all (c ∷ rest) = encode c ++ encode_all rest
 
--- ---- Decoding. An error has the surrogate that lacks its partner.
+abbrev pub AreScalars : List ℕ → Type 0
+AreScalars [] = Unit {0}
+AreScalars (c ∷ rest) = IsScalar c × AreScalars rest
 
-abbrev pub is_high : ℕ → Bool
-is_high = is_within 0xd800 0xdbff
+abbrev pub Encodes : (characters bytes : List ℕ) → Type 0
+Encodes characters bytes = AreScalars characters × (bytes ≡ encode_all characters)
 
-abbrev pub is_low : ℕ → Bool
-is_low = is_within 0xdc00 0xdfff
+abbrev pub IsUtf8 : (bytes : List ℕ) → Type 0
+IsUtf8 bytes = (characters : List ℕ) × AreScalars characters × (bytes ≡ encode_all characters)
 
-abbrev pub alone : ℕ → Result ℕ ℕ
-alone unit = cond (is_within 0xd800 0xdfff unit) (Err unit) (Ok unit)
+-- ---- Taking a character from one end, which leaves the rest. That fails only if the text is empty.
 
-abbrev pub joined : (high low : ℕ) → ℕ
-joined high low = 0x1_0000 + (high - 0xd800) * 0x400 + (low - 0xdc00)
+abbrev pub IsFirst : (text : List ℕ) (c : ℕ) (rest : List ℕ) → Type 0
+IsFirst text c rest = IsScalar c × (text ≡ encode c ++ rest)
 
-abbrev pub decode : List ℕ → List (Result ℕ ℕ)
-decode [] = []
-decode (only ∷ []) = [ alone only ]
-decode (first ∷ second ∷ rest) =
-    cond (is_high first && is_low second) (Ok (joined first second) ∷ decode rest)
-      (alone first ∷ decode (second ∷ rest))
+abbrev pub IsLast : (text : List ℕ) (c : ℕ) (rest : List ℕ) → Type 0
+IsLast text c rest = IsScalar c × (text ≡ rest ++ encode c)
 
-pub record Decoding (S : Type 0) : Type 0 where
-  pub unread : Option ℕ
-  pub source : S
+abbrev pub HasNo : (IsEnd : List ℕ → ℕ → List ℕ → Type 0) (bytes : List ℕ) → Type 0
+HasNo IsEnd bytes = (c : ℕ) (rest : List ℕ) → ¬ (IsEnd bytes c rest)
 
-mod _ {ℓ} {S : Type 0} (steps : Steps {ℓ} S ℕ) where
-  abbrev pub IsNext : Decoding S → Option ℕ → (rest : S) → Type ℓ
-  IsNext before unit rest =
-      ((first : ℕ) × (before.unread ≡ some first) × (unit ≡ some first) × (rest ≡ before.source))
-      ⊎ ((before.unread ≡ none) × steps before.source unit rest)
+abbrev pub Takes :
+    (IsEnd : List ℕ → ℕ → List ℕ → Type 0) (text : List ℕ) → Option ℕ → (rest : List ℕ) → Type 0
+Takes IsEnd text (some c) rest = IsEnd text c rest
+Takes IsEnd text none rest = (rest ≡ text) × HasNo IsEnd text × (text ≡ [])
 
-  -- What follows a high surrogate stays unread, unless it is a low one.
-  abbrev pub Pairs : (high : ℕ) (second : Option ℕ) → Result ℕ ℕ → (unread : Option ℕ) → Type 0
-  Pairs high (some second) it unread =
-      ((is_low second ≡ true) × (it ≡ Ok (joined high second)) × (unread ≡ none))
-      ⊎ ((is_low second ≡ false) × (it ≡ Err high) × (unread ≡ some second))
-  Pairs high none it unread = (it ≡ Err high) × (unread ≡ none)
+-- ---- For the decoder's private parts
 
-  abbrev pub Decodes : Steps {ℓ} (Decoding S) (Result ℕ ℕ)
-  Decodes before (some it) after =
-      (first : ℕ) × (rest : S) × IsNext before (some first) rest
-      × (((is_high first ≡ false) × (it ≡ alone first) × (after.unread ≡ none) × (after.source ≡ rest))
-        ⊎ ((is_high first ≡ true)
-          × (second : Option ℕ) × steps rest second after.source × Pairs first second it after.unread))
-  Decodes before none after = IsNext before none after.source × (after.unread ≡ none)
+abbrev pub width : Option ℕ → ℕ
+width (some c) = length (encode c)
+width none = 0
+
+abbrev pub byte_at : List ℕ → (index : ℕ) → ℕ
+byte_at bytes index = get_or bytes index 0xff
+
+abbrev pub Spells : (first second third fourth c : ℕ) → Type 0
+Spells first second third fourth c =
+    IsScalar c × (take (length (encode c)) [ first, second, third, fourth ] ≡ encode c)
+
+abbrev pub Combines : (first second third fourth : ℕ) → Result ℕ ℕ → Type 0
+Combines first second third fourth (Ok c) = Spells first second third fourth c
+Combines first second third fourth (Err _) = (c : ℕ) → ¬ (Spells first second third fourth c)

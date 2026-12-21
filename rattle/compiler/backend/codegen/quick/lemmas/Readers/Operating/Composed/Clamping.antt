@@ -1,240 +1,339 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The programs for a saturating sum or difference of two signed numbers of 64 bits.
+-- The programs for a saturating product of two numbers of 64 bits.
 
-from Prim.Native.Nat use bit_and, bit_xor, ℕ, ◌/◌, ◌^◌
-from Rattle.assembler.specs.Machine use bit
-from Rattle.flat.specs.Internal.Composed use
-    applied, evaluate, or_limit, signed_difference, signed_sum
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Applying use is_applied
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Multiplying use
-    is_negative, keeps_both, sign, takes_sign, wraps_difference, wraps_sum
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Steps use
-    Evaluates, IsSum, is_difference, is_sum
-from Rattle.mir.types use operator-BinaryOp as BinaryOp
+from Prim.Native.Nat use bit_and, bit_or, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Composed use applied, signed_product, unsigned_product
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Applying use is_applied, is_tested
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Saturating use product_size
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Shifting use lowers
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Steps use Evaluates, counted
+from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-Mode as Mode
 from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use to_word, to_word-lt
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use fits-bit_and, fits-bit_xor, fits-wrap
-from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use
+    fits-bit_and, fits-bit_or, fits-floor_div, fits-wrap, to_bits-add, to_bits-sub, to_bits-wrap
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use
+    eqb_ℤ, floor_div, ltb_ℤ, magnitude, negative_part, negsuc, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌,
+    ◌-ℤ◌
+from RattleIntegers.Proofs.Integer use
+    eq_of_parts, integers, negative_part-negative, positive_part-negative
 from RattleLanguage.Operators use bitwise, clamp, wrap
-from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy, from_bits-to_bits, to_bits-from_bits
-from RattleLanguage.Syntax use IntTy, i64
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy, from_bits-to_bits
+from RattleLanguage.Syntax use IntTy, i64, u64
 from RattleLanguage.Value use fits, from_bits, is_signed, max_value, min_value, width
 from native.Bits use
-    bit_and-div-two-pow, bit_and-le_left, bit_and-two-pow-sub-one, bit_and-zero,
-    bit_xor-div-two-pow, bit_xor-lt-two-pow, bit_xor-zero, bit_xor_cancel_left
-from native.Nat use mod-eq_of_lt
+    bit_and-two-pow-sub-one, bit_and-zero, bit_or-zero, digit_laws, eq_of_test_bit-eq
+from native.Nat use add-mul, mod-eq_of_lt, mul-add, mul-le-mul
 from std.Bool use Bool, cond, false, not, true
-from std.List use [], ◌∷◌
 from std.Option use some
-from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev both : (a b : ℤ) → ℤ
-both = bitwise bit_and i64
+mod _ (ty : IntTy) (a b : ℤ) (left : fits ty a ≡ true) (right : fits ty b ≡ true) where
+  pub wraps_sum : applied (BinaryOp.Add Mode.Wrapping) ty a b ≡ some (wrap ty (a +ℤ b))
+  wraps_sum = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
 
-abbrev apart : (a b : ℤ) → ℤ
-apart = bitwise bit_xor i64
+  pub wraps_difference : applied (BinaryOp.Sub Mode.Wrapping) ty a b ≡ some (wrap ty (a -ℤ b))
+  wraps_difference = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
 
-word_of_both : (a b : ℤ) → to_word (both a b) ≡ bit_and (to_word a) (to_word b)
-word_of_both a b =
-    to_bits-from_bits i64 _ (omega only (bit_and-le_left (to_word a) (to_word b), to_word-lt a))
+  wraps_product : applied (BinaryOp.Mul Mode.Wrapping) ty a b ≡ some (wrap ty (a *ℤ b))
+  wraps_product = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
 
-word_of_apart : (a b : ℤ) → to_word (apart a b) ≡ bit_xor (to_word a) (to_word b)
-word_of_apart a b =
-    to_bits-from_bits i64 _ (bit_xor-lt-two-pow 64 _ _ (to_word-lt a) (to_word-lt b))
+  pub keeps_both : applied BinaryOp.BitAnd ty a b ≡ some (bitwise bit_and ty a b)
+  keeps_both = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
 
-tells_apart : (a b : ℤ)
-    → fits i64 a ≡ true
-    → fits i64 b ≡ true
-    → applied BinaryOp.BitXor i64 a b ≡ some (apart a b)
-tells_apart a b left right =
-    is_applied _ i64 a b _ (record { left = left; right = right; gives = refl })
+  keeps_either : applied BinaryOp.BitOr ty a b ≡ some (bitwise bit_or ty a b)
+  keeps_either = is_applied _ ty a b _ (record { left = left; right = right; gives = refl })
 
--- ## Signs
+has_count :
+    (answer : Bool) → (fits u64 (counted answer) ≡ true) × (fits i64 (counted answer) ≡ true)
+has_count true = (refl, refl)
+has_count false = (refl, refl)
 
-abbrev top : ℤ → ℕ
-top n = to_word n / 2 ^ 63
+abbrev pub is_negative : ℤ → Bool
+is_negative n = ltb_ℤ n (pos 0)
 
-abbrev filled : Bool → ℤ
-filled test = cond test (negsuc 0) (pos 0)
+not_negative : (n : ℕ) → is_negative (pos n) ≡ false
+not_negative _ = grind_qf only
 
-has_sign : (n : ℤ) (test : Bool) → fits i64 n ≡ true → top n ≡ bit test → sign n ≡ filled test
-has_sign (pos _) true has never = absurd (grind_qf only (has, never))
-has_sign (pos _) false has _ = ap pos (grind_qf only has)
-has_sign (negsuc _) true has _ = ap negsuc (grind_qf only has)
-has_sign (negsuc _) false has never = absurd (grind_qf only (has, never))
+below_zero : (n : ℕ) → is_negative (negsuc n) ≡ true
+below_zero _ = grind_qf only
 
-top_is : (n : ℤ) → fits i64 n ≡ true → top n ≡ bit (is_negative n)
-top_is (pos _) has = grind_qf only has
-top_is (negsuc _) has = grind_qf only has
+-- ## Without a sign
 
-top_of_two : (a b c d : ℤ)
-    → top (both (apart a b) (apart c d))
-      ≡ bit_and (bit_xor (top a) (top b)) (bit_xor (top c) (top d))
-top_of_two a b c d = rw (word_of_both (apart a b) (apart c d), word_of_apart a b, word_of_apart c d,
-    bit_and-div-two-pow 63, bit_xor-div-two-pow 63 (to_word a), bit_xor-div-two-pow 63 (to_word c))
+abbrev every_bit_if : Bool → ℤ
+every_bit_if answer = wrap u64 (pos 0 -ℤ counted answer)
 
-stands_alone : (p q r : Bool)
-    → bit_and (bit_xor (bit p) (bit q)) (bit_xor (bit p) (bit r))
-      ≡ bit (cond p (cond q false (not r)) (cond q r false))
-stands_alone true true true = refl
-stands_alone true true false = refl
-stands_alone true false true = refl
-stands_alone true false false = refl
-stands_alone false true true = refl
-stands_alone false true false = refl
-stands_alone false false true = refl
-stands_alone false false false = refl
+is_filled : (n : ℕ) → bit_or (n % 2 ^ 64) (2 ^ 64 - 1) ≡ 2 ^ 64 - 1
+is_filled _ = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
--- The first number's sign differs from both others'.
-abbrev is_alone : (a b c : ℤ) → Bool
-is_alone a b c =
-    cond (is_negative a) (cond (is_negative b) false (not (is_negative c)))
-      (cond (is_negative b) (is_negative c) false)
+stops_at_top : (product : ℕ)
+    → bitwise bit_or u64
+        (wrap u64 (pos product))
+        (every_bit_if (ltb_ℤ (pos 0) (pos (product / 2 ^ 64))))
+      ≡ clamp u64 (pos product)
+stops_at_top product =
+    let low = to_bits-wrap u64 (pos product) in
+    by_test (ltb_ℤ (pos 0) (pos (product / 2 ^ 64)))
+      (λ over.
+        let outside : fits u64 (pos product) ≡ false = grind_qf only over in
+        rw (over, outside, not_negative product)
+          (ap (λ bits. from_bits u64 (bit_or bits (2 ^ 64 - 1))) low
+            ∙ ap (from_bits u64) (is_filled product)))
+      λ short.
+        let inside : fits u64 (pos product) ≡ true = grind_qf only short in
+        rw (short, inside)
+          (ap (from_bits u64) (bit_or-zero _ ∙ low) ∙ from_bits-to_bits u64 (pos product) inside)
 
-top_if_alone : (a b c : ℤ)
-    → (fits i64 a ≡ true) × (fits i64 b ≡ true) × (fits i64 c ≡ true)
-    → top (both (apart a b) (apart a c)) ≡ bit (is_alone a b c)
-top_if_alone a b c (first, second, third) =
-    top_of_two a b a c ∙ rw (top_is a first, top_is b second, top_is c third) (stands_alone _ _ _)
+of_naturals : (m n : ℤ)
+    → fits u64 m ≡ true
+    → fits u64 n ≡ true
+    → Evaluates u64 unsigned_product m n (clamp u64 (m *ℤ n))
+of_naturals (negsuc _) _ never _ = absurd (grind_qf only never)
+of_naturals (pos _) (negsuc _) _ never = absurd (grind_qf only never)
+of_naturals (pos a) (pos b) left right =
+    let small : (a < 2 ^ 64) × (b < 2 ^ 64) = grind_qf only (left, right) in
+    let bound : a * b ≤ 2 ^ 64 * (2 ^ 64 - 1) =
+      mul-le-mul {n₂ = 2 ^ 64} {m₂ = 2 ^ 64 - 1} (omega only small.0) (omega only small.1) in
+    let high = pos (a * b / 2 ^ 64) in
+    let low = wrap u64 (pos (a * b)) in
+    let over = ltb_ℤ (pos 0) high in
+    let mask = fits-wrap u64 (pos 0 -ℤ counted over) in
+    rw (← stops_at_top (a * b)) (fits-bit_or u64 low (every_bit_if over),
+      rw (mod-eq_of_lt small.0, mod-eq_of_lt small.1, wraps_product u64 (pos a) (pos b) left right,
+        is_tested BinaryOp.Gt u64 high (pos 0) over (grind_qf only bound, refl) refl,
+        wraps_difference u64 (pos 0) (counted over) refl (has_count over).0,
+        keeps_either u64 low (every_bit_if over) (fits-wrap u64 (pos (a * b))) mask))
 
--- ## The limit
+-- ## The high word, with a sign
+
+abbrev pub sign : ℤ → ℤ
+sign n = floor_div n (2 ^ 63)
+
+abbrev if_negative : (tested n : ℤ) → ℤ
+if_negative tested n = bitwise bit_and i64 n (sign tested)
+
+owed_word : (tested n : ℤ)
+    → fits i64 tested ≡ true
+    → to_word (if_negative tested n) ≡ cond (is_negative tested) (to_word n) 0
+owed_word (pos a) n has =
+    let none : a / 2 ^ 63 ≡ 0 = grind_qf only has in
+    rw (none, not_negative a) (ap (λ bits. to_word (from_bits i64 bits)) (bit_and-zero (to_word n)))
+owed_word (negsuc a) n has =
+    let none : a / 2 ^ 63 ≡ 0 = grind_qf only has in
+    rw (none, below_zero a)
+      (ap (λ bits. to_word (from_bits i64 bits))
+          (bit_and-two-pow-sub-one 64 (to_word n) ∙ mod-eq_of_lt (to_word-lt n))
+        ∙ to_bits-wrap i64 n)
+
+-- The product of the words, by the product of the numbers.
+abbrev IsProduct : (whole : ℕ) (product : ℤ) (one other : ℕ) (both : Bool) → Type 0
+IsProduct whole product one other both =
+    whole + cond both (2 ^ 128) 0 + negative_part product
+    ≡ positive_part product + 2 ^ 64 * (one + other)
+
+on_left : (x y k : ℕ) → x + y ≡ 2 ^ 64 → x * k + y * k ≡ 2 ^ 64 * k
+on_left x y k all = sym (add-mul x y k) ∙ ap (λ it. it * k) all
+
+on_right : (x y k : ℕ) → x + y ≡ 2 ^ 64 → k * x + k * y ≡ k * 2 ^ 64
+on_right x y k all = sym (mul-add k x y) ∙ ap (λ it. k * it) all
+
+of_words : (m n : ℤ)
+    → fits i64 m ≡ true
+    → fits i64 n ≡ true
+    → IsProduct
+        (to_word m * to_word n)
+        (m *ℤ n)
+        (cond (is_negative m) (to_word n) 0)
+        (cond (is_negative n) (to_word m) 0)
+        (cond (is_negative m) (is_negative n) false)
+of_words (pos a) (pos b) left right =
+    let small : (a < 2 ^ 64) × (b < 2 ^ 64) = grind_qf only (left, right) in
+    rw (not_negative a, not_negative b, mod-eq_of_lt small.0, mod-eq_of_lt small.1) (omega only)
+of_words (negsuc a) (pos b) left right =
+    let small : (a < 2 ^ 64) × (b < 2 ^ 64) = grind_qf only (left, right) in
+    rw (below_zero a, not_negative b, mod-eq_of_lt small.0, mod-eq_of_lt small.1,
+        negative_part-negative (suc a * b), positive_part-negative (suc a * b))
+      (omega only (on_left (2 ^ 64 - suc a) (suc a) b (omega only small.0)))
+of_words (pos a) (negsuc b) left right =
+    let small : (a < 2 ^ 64) × (b < 2 ^ 64) = grind_qf only (left, right) in
+    rw (not_negative a, below_zero b, mod-eq_of_lt small.0, mod-eq_of_lt small.1,
+        negative_part-negative (a * suc b), positive_part-negative (a * suc b))
+      (omega only (on_right (2 ^ 64 - suc b) (suc b) a (omega only small.1)))
+of_words (negsuc a) (negsuc b) left right =
+    let small : (a < 2 ^ 64) × (b < 2 ^ 64) = grind_qf only (left, right) in
+    rw (below_zero a, below_zero b, mod-eq_of_lt small.0, mod-eq_of_lt small.1)
+      (omega only (small, on_left (2 ^ 64 - suc a) (suc a) (2 ^ 64 - suc b) (omega only small.0),
+        on_right (2 ^ 64 - suc b) (suc b) (suc a) (omega only small.1)))
+
+abbrev upper : ℤ → ℤ
+upper product = floor_div product (2 ^ 64)
+
+abbrev less : (x y : ℕ) → ℕ
+less x y = (x + (2 ^ 64 - y)) % 2 ^ 64
+
+upper_word : (whole : ℕ) (product : ℤ) (one other : ℕ) (both : Bool)
+    → IsProduct whole product one other both
+    → (one < 2 ^ 64) × (other < 2 ^ 64)
+    → less (less (whole / 2 ^ 64 % 2 ^ 64) one) other ≡ to_word (upper product)
+upper_word _ (pos _) _ _ true is_it small = omega only (is_it, small)
+upper_word _ (pos _) _ _ false is_it small = omega only (is_it, small)
+upper_word _ (negsuc _) _ _ true is_it small = omega only (is_it, small)
+upper_word _ (negsuc _) _ _ false is_it small = omega only (is_it, small)
+
+abbrev IsShort : ℤ → Type 0
+IsShort product = magnitude product ≤ 2 ^ 126
+
+has_upper : (product : ℤ) → IsShort product → fits i64 (upper product) ≡ true
+has_upper (pos _) short = grind_qf only short
+has_upper (negsuc _) short = grind_qf only short
+
+is_half : (n : ℤ) → fits i64 n ≡ true → magnitude n ≤ 2 ^ 63
+is_half (pos _) has = grind_qf only has
+is_half (negsuc _) has = grind_qf only has
+
+either_word : (test : Bool) (n : ℤ) → cond test (to_word n) 0 < 2 ^ 64
+either_word true n = to_word-lt n
+either_word false _ = omega only
+
+mod _ (m n : ℤ) (left : fits i64 m ≡ true) (right : fits i64 n ≡ true) where
+  is_short : IsShort (m *ℤ n)
+  is_short = rw (product_size m n) (mul-le-mul (is_half m left) (is_half n right))
+
+  abbrev unsigned_high : ℤ
+  unsigned_high = wrap i64 (pos (to_word m * to_word n / 2 ^ 64))
+
+  abbrev partly : ℤ
+  partly = wrap i64 (unsigned_high -ℤ if_negative m n)
+
+  is_upper : wrap i64 (partly -ℤ if_negative n m) ≡ upper (m *ℤ n)
+  is_upper =
+      let first : to_word partly
+          ≡ less (to_word m * to_word n / 2 ^ 64 % 2 ^ 64) (cond (is_negative m) (to_word n) 0) =
+        to_bits-wrap i64 (unsigned_high -ℤ if_negative m n)
+        ∙ to_bits-sub i64 unsigned_high (if_negative m n)
+        ∙ rw (owed_word m n left, to_bits-wrap i64 (pos (to_word m * to_word n / 2 ^ 64))) in
+      ap (from_bits i64) {y = to_word (upper (m *ℤ n))} (
+        to_bits-sub i64 partly (if_negative n m)
+        ∙ rw (owed_word n m right, first)
+            (upper_word _ (m *ℤ n) _ _ _ (of_words m n left right)
+              (either_word (is_negative m) n, either_word (is_negative n) m)))
+      ∙ from_bits-to_bits i64 (upper (m *ℤ n)) (has_upper (m *ℤ n) is_short)
+
+-- ## The result, with a sign
+
+abbrev overflows : ℤ → Bool
+overflows product = not (eqb_ℤ (upper product) (sign (wrap i64 product)))
 
 abbrev limit : ℤ → ℤ
-limit m = cond (is_negative m) (min_value i64) (max_value i64)
+limit product = wrap i64 (max_value i64 -ℤ sign (upper product))
 
-is_limit :
-    (test : Bool) → apart (filled test) (max_value i64) ≡ cond test (min_value i64) (max_value i64)
-is_limit true = refl
-is_limit false = refl
+abbrev change : ℤ → ℤ
+change product =
+    wrap i64 (wrap i64 (limit product -ℤ wrap i64 product) *ℤ counted (overflows product))
 
-gives_way : (low other : ℤ) (test : Bool)
-    → (fits i64 low ≡ true) × (fits i64 other ≡ true)
-    → apart low (both (apart low other) (filled test)) ≡ cond test other low
-gives_way low other true fit =
-    let change = apart low other in
-    ap (λ it. from_bits i64 (bit_xor (to_word low) it))
-      (word_of_both change (negsuc 0)
-        ∙ bit_and-two-pow-sub-one 64 (to_word change)
-        ∙ mod-eq_of_lt (to_word-lt change)
-        ∙ word_of_apart low other)
-    ∙ ap (from_bits i64) (bit_xor_cancel_left (to_word low) (to_word other))
-    ∙ from_bits-to_bits i64 other fit.1
-gives_way low other false fit =
-    ap (λ it. from_bits i64 (bit_xor (to_word low) it))
-      (word_of_both (apart low other) (pos 0) ∙ bit_and-zero _)
-    ∙ ap (from_bits i64) (bit_xor-zero (to_word low))
-    ∙ from_bits-to_bits i64 low fit.0
+is_outside : (product : ℤ) → IsShort product → overflows product ≡ not (fits i64 product)
+is_outside (pos _) short = grind_qf only short
+is_outside (negsuc _) short = grind_qf only short
 
-has_limit : (test : Bool) → fits i64 (cond test (min_value i64) (max_value i64)) ≡ true
-has_limit true = refl
-has_limit false = refl
+is_limit : (product : ℤ)
+    → IsShort product
+    → limit product ≡ cond (is_negative product) (min_value i64) (max_value i64)
+is_limit (pos p) short =
+    let none : p / 2 ^ 64 / 2 ^ 63 ≡ 0 = omega only short in rw (none, not_negative p)
+is_limit (negsuc p) short =
+    let none : p / 2 ^ 64 / 2 ^ 63 ≡ 0 = omega only short in rw (none, below_zero p)
 
-either_fits : (test : Bool) (a b : ℤ)
-    → (fits i64 a ≡ true) × (fits i64 b ≡ true)
-    → fits i64 (cond test a b) ≡ true
-either_fits true _ _ fit = fit.0
-either_fits false _ _ fit = fit.1
+times_count : (n : ℤ) → (n *ℤ pos 0 ≡ pos 0) × (n *ℤ pos 1 ≡ n)
+times_count n = (eq_of_parts _ _ (omega only integers), eq_of_parts _ _ (omega only integers))
 
-takes_limit : (m n low one other : ℤ) (over : Bool)
-    → (fits i64 m ≡ true) × (fits i64 low ≡ true) × (fits i64 one ≡ true) × (fits i64 other ≡ true)
-    → top (both one other) ≡ bit over
-    → evaluate i64 [ m, n, low, one, other ] other or_limit ≡ some (cond over (limit m) low)
-takes_limit m _ low one other over (has_m, has_low, has_one, has_other) is_over =
-    let joined = fits-bit_and i64 one other in
-    let has_filled = λ (test : Bool). either_fits test (negsuc 0) (pos 0) (refl, refl) in
-    let change = apart low (limit m) in
-    rw (keeps_both i64 one other has_one has_other, takes_sign (both one other) joined,
-      has_sign (both one other) over joined is_over, takes_sign m has_m,
-      has_sign m (is_negative m) has_m (top_is m has_m),
-      tells_apart (filled (is_negative m)) (max_value i64) (has_filled (is_negative m)) refl,
-      is_limit (is_negative m), tells_apart low (limit m) has_low (has_limit (is_negative m)),
-      keeps_both i64 change (filled over) (fits-bit_xor i64 low (limit m)) (has_filled over),
-      tells_apart low (both change (filled over)) has_low (fits-bit_and i64 change (filled over)),
-      gives_way low (limit m) over (has_low, has_limit (is_negative m)))
+comes_to :
+    (from to : ℤ) → fits i64 to ≡ true → wrap i64 (from +ℤ wrap i64 (wrap i64 (to -ℤ from))) ≡ to
+comes_to from to has =
+    let way = wrap i64 (wrap i64 (to -ℤ from)) in
+    let same : to_word (from +ℤ way) ≡ to_word to = omega only (to_bits-add i64 from way,
+      to_bits-wrap i64 (wrap i64 (to -ℤ from)), to_bits-wrap i64 (to -ℤ from),
+      to_bits-sub i64 to from, to_word-lt to, to_word-lt from) in
+    ap (from_bits i64) same ∙ from_bits-to_bits i64 to has
+
+is_clamped : (product : ℤ)
+    → IsShort product
+    → wrap i64 (wrap i64 product +ℤ change product) ≡ clamp i64 product
+is_clamped product short =
+    let low = wrap i64 product in
+    let (none, once) = times_count (wrap i64 (limit product -ℤ low)) in
+    let same : to_word (low +ℤ pos 0) ≡ to_word product =
+      omega only (to_bits-add i64 low (pos 0), to_bits-wrap i64 product, to_word-lt product) in
+    let With = λ (over : Bool).
+      wrap i64 (low +ℤ wrap i64 (wrap i64 (limit product -ℤ low) *ℤ counted over)) in
+    ap With (is_outside product short)
+    ∙ by_test (fits i64 product)
+        (λ inside.
+          ap (λ it. With (not it)) inside
+          ∙ ap (λ it. wrap i64 (low +ℤ wrap i64 it)) none
+          ∙ ap (from_bits i64) same
+          ∙ from_bits-to_bits i64 product inside
+          ∙ rw inside)
+        λ outside.
+          ap (λ it. With (not it)) outside
+          ∙ ap (λ it. wrap i64 (low +ℤ wrap i64 it)) once
+          ∙ comes_to low (limit product) (fits-wrap i64 (max_value i64 -ℤ sign (upper product)))
+          ∙ is_limit product short
+          ∙ rw outside
+
+pub takes_sign :
+    (n : ℤ) → fits i64 n ≡ true → applied (BinaryOp.Shr Mode.Strict) i64 n (pos 63) ≡ some (sign n)
+takes_sign n has = lowers i64 n 63 has (omega only) (omega only)
+
+of_integers : (m n : ℤ)
+    → fits i64 m ≡ true
+    → fits i64 n ≡ true
+    → Evaluates i64 signed_product m n (clamp i64 (m *ℤ n))
+of_integers m n left right =
+    let product = m *ℤ n in
+    let short = is_short m n left right in
+    let high = upper product in
+    let low = wrap i64 product in
+    let rest = wrap i64 (limit product -ℤ low) in
+    let has_sign = λ (it : ℤ). fits-floor_div i64 it (2 ^ 63) in
+    let has_high = has_upper product short in
+    let has_low = fits-wrap i64 product in
+    rw (← is_clamped product short) (fits-wrap i64 (low +ℤ change product),
+      rw (takes_sign m left, keeps_both i64 n (sign m) right (has_sign m left),
+        wraps_difference i64 (unsigned_high m n left right) (if_negative m n)
+          (fits-wrap i64 (pos (to_word m * to_word n / 2 ^ 64))) (fits-bit_and i64 n (sign m)),
+        takes_sign n right, keeps_both i64 m (sign n) left (has_sign n right),
+        wraps_difference i64 (partly m n left right) (if_negative n m)
+            (fits-wrap i64 (unsigned_high m n left right -ℤ if_negative m n))
+            (fits-bit_and i64 m (sign n))
+          ∙ ap some (is_upper m n left right),
+        wraps_product i64 m n left right, takes_sign low has_low,
+        is_tested BinaryOp.Ne i64 high (sign low) (overflows product)
+          (has_high, has_sign low has_low) refl,
+        takes_sign high has_high,
+        wraps_difference i64 (max_value i64) (sign high) refl (has_sign high has_high),
+        wraps_difference i64 (limit product) low (fits-wrap i64 (max_value i64 -ℤ sign high))
+          has_low,
+        wraps_product i64 rest (counted (overflows product)) (fits-wrap i64 (limit product -ℤ low))
+          (has_count (overflows product)).1,
+        wraps_sum i64 low (change product) has_low
+          (fits-wrap i64 (rest *ℤ counted (overflows product)))))
 
 -- ## The programs
 
-abbrev Clamps : (over : Bool) (m exact : ℤ) → Type 0
-Clamps over m exact = cond over (limit m) (wrap i64 exact) ≡ clamp i64 exact
-
-clamps : (over : Bool) (m exact : ℤ)
-    → (over ≡ not (fits i64 exact)) × (over ≡ true → is_negative m ≡ is_negative exact)
-    → Clamps over m exact
-clamps true _ exact (over, same) =
-    let outside : fits i64 exact ≡ false = grind_qf only over in rw (outside, same refl)
-clamps false _ exact (over, _) =
-    let inside : fits i64 exact ≡ true = grind_qf only over in
-    rw inside (from_bits-to_bits i64 exact inside)
-
-sum_overflows : (m n exact : ℤ)
-    → (fits i64 m ≡ true) × (fits i64 n ≡ true)
-    → IsSum m n exact
-    → let over = is_alone (wrap i64 exact) m n in
-      (over ≡ not (fits i64 exact)) × (over ≡ true → is_negative m ≡ is_negative exact)
-sum_overflows (pos _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (pos _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (pos _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (pos _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (negsuc _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (negsuc _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (negsuc _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
-sum_overflows (negsuc _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-
-difference_overflows : (m n exact : ℤ)
-    → (fits i64 m ≡ true) × (fits i64 n ≡ true)
-    → IsSum exact n m
-    → let over = is_alone m n (wrap i64 exact) in
-      (over ≡ not (fits i64 exact)) × (over ≡ true → is_negative m ≡ is_negative exact)
-difference_overflows (pos _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (pos _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (pos _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (pos _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (negsuc _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (negsuc _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (negsuc _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
-difference_overflows (negsuc _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
-
-mod _ (m n : ℤ) (left : fits i64 m ≡ true) (right : fits i64 n ≡ true) where
-  sums : Evaluates i64 signed_sum m n (clamp i64 (m +ℤ n))
-  sums =
-      let low = wrap i64 (m +ℤ n) in
-      let has_low = fits-wrap i64 (m +ℤ n) in
-      let over = is_alone low m n in
-      rw (← clamps over m (m +ℤ n) (sum_overflows m n (m +ℤ n) (left, right) (is_sum m n)))
-        (either_fits over (limit m) low (has_limit (is_negative m), has_low),
-          rw (wraps_sum i64 m n left right, tells_apart low m has_low left,
-              tells_apart low n has_low right)
-            (takes_limit m n low (apart low m) (apart low n) over
-              (left, has_low, fits-bit_xor i64 low m, fits-bit_xor i64 low n)
-              (top_if_alone low m n (has_low, left, right))))
-
-  subtracts : Evaluates i64 signed_difference m n (clamp i64 (m -ℤ n))
-  subtracts =
-      let low = wrap i64 (m -ℤ n) in
-      let has_low = fits-wrap i64 (m -ℤ n) in
-      let over = is_alone m n low in
-      rw
-        (← clamps over m (m -ℤ n)
-          (difference_overflows m n (m -ℤ n) (left, right) (is_difference m n)))
-        (either_fits over (limit m) low (has_limit (is_negative m), has_low),
-          rw (wraps_difference i64 m n left right, tells_apart m n left right,
-              tells_apart m low left has_low)
-            (takes_limit m n low (apart m n) (apart m low) over
-              (left, has_low, fits-bit_xor i64 m n, fits-bit_xor i64 m low)
-              (top_if_alone m n low (left, right, has_low))))
-
 mod _ (own : IntTy) (m n : ℤ) (left : fits own m ≡ true) (right : fits own n ≡ true)
-    (wide : width own ≡ 64) (signed : is_signed own ≡ true) where
-  same : own ≡ i64
-  same = eq_of_eqb_IntTy own i64 (rw (wide, signed))
+    (wide : width own ≡ 64) where
+  pub multiplies_unsigned :
+      is_signed own ≡ false → Evaluates own unsigned_product m n (clamp own (m *ℤ n))
+  multiplies_unsigned unsigned =
+      let same = eq_of_eqb_IntTy own u64 (rw (wide, unsigned)) in
+      subst⁻¹ (λ ty. Evaluates ty unsigned_product m n (clamp ty (m *ℤ n))) same
+        (of_naturals m n (rw same at left) (rw same at right))
 
-  pub sums_signed : Evaluates own signed_sum m n (clamp own (m +ℤ n))
-  sums_signed =
-      subst⁻¹ (λ ty. Evaluates ty signed_sum m n (clamp ty (m +ℤ n))) same
-        (sums m n (rw same at left) (rw same at right))
-
-  pub subtracts_signed : Evaluates own signed_difference m n (clamp own (m -ℤ n))
-  subtracts_signed =
-      subst⁻¹ (λ ty. Evaluates ty signed_difference m n (clamp ty (m -ℤ n))) same
-        (subtracts m n (rw same at left) (rw same at right))
+  pub multiplies_signed :
+      is_signed own ≡ true → Evaluates own signed_product m n (clamp own (m *ℤ n))
+  multiplies_signed signed =
+      let same = eq_of_eqb_IntTy own i64 (rw (wide, signed)) in
+      subst⁻¹ (λ ty. Evaluates ty signed_product m n (clamp ty (m *ℤ n))) same
+        (of_integers m n (rw same at left) (rw same at right))

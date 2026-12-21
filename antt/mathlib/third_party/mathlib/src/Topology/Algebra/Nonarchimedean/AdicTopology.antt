@@ -3,432 +3,713 @@
 -- Authors: Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Adic topology
+-- # Neighborhood bases for non-archimedean rings and modules
 --
--- Given a commutative ring `R` and an ideal `I` in `R`, this file constructs the unique
--- topology on `R` which is compatible with the ring structure and such that a set is a neighborhood
--- of zero if and only if it contains a power of `I`. This topology is non-archimedean: every
--- neighborhood of zero contains an open subgroup, namely a power of `I`.
+-- This file contains special families of filter bases on rings and modules that give rise to
+-- non-archimedean topologies.
 --
--- It also studies the predicate `IsAdic` which states that a given topological ring structure is
--- adic, proving a characterization and showing that raising an ideal to a positive power does not
--- change the associated topology.
+-- The main definition is `RingSubgroupsBasis` which is a predicate on a family of additive
+-- subgroups of a ring. The predicate ensures there is a topology `RingSubgroupsBasis.topology`
+-- which is compatible with a ring structure and admits the given family as a basis of neighborhoods
+-- of zero. In particular, the given subgroups become open subgroups (bundled in
+-- `RingSubgroupsBasis.open_add_subgroup`) and we get a non-archimedean topological ring
+-- (`RingSubgroupsBasis.nonarchimedean`).
 --
--- Finally, it defines `WithIdeal`, a class registering an ideal in a ring and providing the
--- corresponding adic topology.
---
--- ## Main definitions and results
---
--- * `Ideal.adic_basis`: the basis of submodules given by powers of an ideal.
--- * `Ideal.adic_topology`: the adic topology associated to an ideal. It has the above basis
---   for neighborhoods of zero.
--- * `Ideal.nonarchimedean`: the adic topology is non-archimedean
--- * `IsAdic.iff`: A topological ring is `J`-adic if and only if it admits the powers of `J` as
---   a basis of open neighborhoods of zero.
--- * `WithIdeal`: a class registering an ideal in a ring.
---
--- ## Implementation notes
---
--- The `I`-adic topology on a ring `R` has a contrived definition using `I ^ n • ⊤` instead of `I`.
+-- A special case of this construction is given by `SubmodulesBasis` where the subgroups are
+-- sub-modules in a commutative algebra. This important example gives rise to the adic topology
+-- (studied in its own file).
 
-from mathlib.Algebra.Algebra.Operations use Submodule-add_comm_monoid_with_one
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-mul
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_distrib_mul_action
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add, Set-mul
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
+use mathlib.Algebra.Module.LinearMap.End.DistribSMul
+from mathlib.Algebra.Module.Submodule.Pointwise use
+    Submodule-pointwise_add_comm_monoid, Submodule-pointwise_distrib_mul_action
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Instances.Parts.Topology use
-    algebras, basics, class_codes, complete_lattices, ideals, linear_maps, metric_spaces, naturals,
-    rings, sets, topological_rings
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-from mathlib.Order.Lattice.Nat use Nat-lattice
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, complete_lattices, rings, sets as sets_instances, subgroups, submodules
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_module, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, Ideal, Module, MonoidWithZero-to_monoid,
-    Nat-has_max, NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
-    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, Submodule, Submodule-smul_mem_class,
-    map-zero, pow-mul, pow-one, smul-eq-mul, ◌→+*◌, ◌≃+*◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddSemigroup-to_add, AddSubgroup, AddZero-to_add, AddZero-to_zero, Algebra, Algebra-to_module,
+    Algebra-to_smul, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    IsScalarTower-to_smul_comm_class', Module, NegZeroClass-to_neg, NegZeroClass-to_zero, Ring,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    Submodule, add-neg_cancel_comm, add-sub_cancel, add-sub_cancel_left, mul_comm, neg-add-eq-sub
 from mathlib.Prelude.Base use
-    Coded, El, ap, codes, dec, in_and, in_eq, in_ex, in_refl, in_true, logic, max, obtain, out_eq,
-    out_ex, refl, subst, subst⁻¹, suc, sym, zero, Ω, ℕ, ∃, ⊤ᵖ, 𝟘, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, Nonempty, by_prf, dec, enc, fun_ext, iff_by, in_all₃, in_and, in_ex,
+    in_refl, in_true, obtain, out_eq, out_ex, recode, refl, subst, subst⁻¹, Ω, ∃, ∃ᵖ, ∥∥₁_map, ⊤ᵖ,
+    𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, True-inhabited, le-inf_iff,
-    le-max_left, le-max_right, le_refl, nonempty_of_inhabited, ⊤, ⊥ₒ, ◌''◌, ◌⊆◌
-from mathlib.Prelude.Topology use
-    ContinuousAtᵖ, DiscreteTopology, DiscreteTopology-encodes, Filter-has_membership, IsOpen,
-    IsOpenᵖ, IsTopologicalRing, TopologicalSpace, UniformContinuous, UniformSpace, mem-nhds_iff,
-    mem_of_mem-nhds, nhds, 𝓝◌, 𝓝⟬◌⟭
+    ChainCompletePartialOrder-to_partial_order, Set, default, set_of, ◌''◌, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Prelude.Topology use Eventuallyᵖ, Filter-has_membership, TopologicalSpace, ∀ᶠ, 𝓝◌, 𝓝⟬◌⟭
+use mathlib.Tactic.Inhabit.Elab
 from mathlib.Topology.Algebra.FilterBasis use
-    AddGroupFilterBasis-is_topological_add_group, RingFilterBasis,
-    RingFilterBasis-to_add_group_filter_basis
+    AddGroupFilterBasis-has_membership, AddGroupFilterBasis-is_topological_add_group,
+    ModuleFilterBasis, RingFilterBasis, RingFilterBasis-has_membership
 use mathlib.Topology.Algebra.FilterBasis.AddGroupFilterBasis
-use mathlib.Topology.Algebra.FilterBasis.ModuleFilterBasis
-use mathlib.Topology.Algebra.Group.Basic.DiscreteTopology
-from mathlib.Topology.Algebra.Group.Neighborhood use map-add_left_nhds-zero
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.UniformContinuous
-from mathlib.Topology.Algebra.LinearTopology use IsLinearTopology
-use mathlib.Topology.Algebra.LinearTopology.IsLinearTopology
-from mathlib.Topology.Algebra.Nonarchimedean.Bases use SubmodulesRingBasis
-use mathlib.Topology.Algebra.Nonarchimedean.Bases.RingFilterBasis
-use mathlib.Topology.Algebra.Nonarchimedean.Bases.RingSubgroupsBasis
-use mathlib.Topology.Algebra.Nonarchimedean.Bases.SubmodulesRingBasis
-from mathlib.Topology.Algebra.Nonarchimedean.Basic use
-    NonarchimedeanAddGroup-to_is_topological_add_group, NonarchimedeanRing,
-    NonarchimedeanRing-to_nonarchimedean_add_group
+use mathlib.Topology.Algebra.Nonarchimedean as Up
+from mathlib.Topology.Algebra.Nonarchimedean.Basic use NonarchimedeanAddGroup, NonarchimedeanRing
+use mathlib.Topology.Algebra.Nonarchimedean.Basic.NonarchimedeanAddGroup
+use mathlib.Topology.Algebra.Nonarchimedean.Basic.NonarchimedeanRing
 from mathlib.Topology.Algebra.OpenSubgroup use OpenAddSubgroup
-use mathlib.Topology.Algebra.OpenSubgroup.OpenAddSubgroup
-use mathlib.Topology.Algebra.Ring.Basic.IsTopologicalRing
-from mathlib.Topology.Algebra.TopologicallyNilpotent use
-    IsTopologicallyNilpotent, IsTopologicallyNilpotentᵖ
-use mathlib.Topology.Order.Defs.IsOpen
-from mathlib.Topology.UniformSpace.Equiv use ◌≃ᵤ◌
+use mathlib.Topology.Neighborhoods.IsOpen
 use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
 
 mod Filter where
   pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
-  pub from mathlib.Order.Filter.Defs.Filter use ext
+  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset, univ-mem
 
   pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
-        Tendsto-iff, Tendsto-right_iff, map, mem_iff, mk
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use intro, mem_iff
 
-pub mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use zero-mem
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map-le_iff_le-comap, map-pow, map_of_equiv, map·
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
-      mul-top, pow-le-pow_right, pow-mem-pow, pow_right_mono
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
-
-mod IsTopologicalAddGroup where
-  pub from mathlib.Topology.Algebra.Group.Neighborhood.IsTopologicalAddGroup use ext
-  pub from mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup use
-      right_uniform_space
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left, succ-mul
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-succ-le-zero
+pub mod RingFilterBasis where
+  pub from mathlib.Topology.Algebra.FilterBasis.RingFilterBasis use is_topological_ring, topology
 
 mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mul-subset_iff
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_left
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, preimage-id'
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use smul-mem-smul, smul_mono_left
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded, smul-mem, to_add_subgroup
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
-  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use smul-le_self_of_tower
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+      add-mem, neg-mem, smul-mem, to_add_subgroup, zero-mem
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
 
-pub mod Ideal where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-    pub adic_basis : SubmodulesRingBasis {R = R} {A = R} λ (n : ℕ). I ^ n • ⊤
-    adic_basis =
-        SubmodulesRingBasis.intro
-          (λ i j. ∣ (max i j,
-            le-inf_iff.1 (Submodule.smul_mono_left {N = ⊤} (pow-le-pow_right (le-max_left i j)),
-              Submodule.smul_mono_left {N = ⊤} (pow-le-pow_right (le-max_right i j)))) ∣₁)
-          (λ a i. ∣ (i, Submodule.smul-le_self_of_tower a _) ∣₁)
-          λ i. ∣ (i,
-            Set.mul-subset_iff.1 λ x _ y hy. (SetLike.mem-coe {A = Ideal R}).1 (
-              subst (λ z. ◌∈◌ {γ = Submodule R R} z (I ^ i • ⊤)) (smul-eq-mul x y)
-                (Submodule.smul-mem _ x ((SetLike.mem-coe {A = Ideal R}).0 hy)))) ∣₁
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    -- The adic ring filter basis associated to an ideal `I` is made of powers of `I`.
-    abbrev pub ring_filter_basis : RingFilterBasis R
-    ring_filter_basis =
-        RingSubgroupsBasis.to_ring_filter_basis
-          (SubmodulesRingBasis.to_ring_subgroups_basis adic_basis)
+-- A family of additive subgroups on a ring `A` is a subgroups basis if it satisfies some
+-- axioms ensuring there is a topology on `A` which is compatible with the ring structure and
+-- admits this family as a basis of neighborhoods of zero.
+pub record RingSubgroupsBasis {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {ι : Type κ} ⦃rA : Ring A⦄
+    (B : ι → AddSubgroup A) : Type (ℓ ⊔ κ) where
+  -- Condition for `B` to be a filter basis on `A`.
+  pub inter' : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j)
+  -- For each set `B` in the submodule basis on `A`, there is another basis element `B'` such
+  -- that the set-theoretic product `B' * B'` is in `B`.
+  pub mul' : (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ᵖ ⟦ B i ⟧)
+  -- For any element `x : A` and any set `B` in the submodule basis on `A`,
+  -- there is another basis element `B'` such that `B' * x` is in `B`.
+  pub left_mul' : (x : A) (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ ⊆ᵖ (x *◌) ⁻¹' ⟦ B i ⟧)
+  -- For any element `x : A` and any set `B` in the submodule basis on `A`,
+  -- there is another basis element `B'` such that `x * B'` is in `B`.
+  pub right_mul' : (x : A) (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ ⊆ᵖ (◌* x) ⁻¹' ⟦ B i ⟧)
 
-    -- The adic topology associated to an ideal `I`. This topology admits powers of `I` as a basis
-    -- of neighborhoods of zero. It is compatible with the ring structure and is non-archimedean.
-    abbrev pub adic_topology : TopologicalSpace R
-    adic_topology = SubmodulesRingBasis.topology adic_basis
+abbrev pub RingSubgroupsBasisᵖ {ℓ κ} :
+    {A : Type ℓ} ⦃cA : Coded A⦄ {ι : Type κ} ⦃rA : Ring A⦄ (B : ι → AddSubgroup A) → Ω
+RingSubgroupsBasisᵖ B = ⟪ RingSubgroupsBasis B ⟫
 
-    pub nonarchimedean : NonarchimedeanRing R ⦃tR = adic_topology⦄
-    nonarchimedean =
-        RingSubgroupsBasis.nonarchimedean (SubmodulesRingBasis.to_ring_subgroups_basis adic_basis)
+pub mod RingSubgroupsBasis where
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {ι : Type κ} where
+    instance abbrev pub encodes : ⦃rA : Ring A⦄ {B : ι → AddSubgroup A} → Enc (RingSubgroupsBasis B)
+    encodes = by_prf λ x _ _. x
 
-  -- For the `I`-adic topology, the neighborhoods of zero has basis given by the powers of `I`.
-  pub HasBasis-nhds-zero_adic {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R)
-      → Filter.HasBasis (𝓝⟬ adic_topology I ⟭ 𝟘) (λ (_ : ℕ). ⊤ᵖ) λ n. ⟦ I ^ n ⟧
-  unfolding Set SetLike.coe ◌∈ᵖ◌
-  HasBasis-nhds-zero_adic {R} I =
-      let instance iI = ring_filter_basis I in
-      Filter.HasBasis.mk λ U.
-        Iff.trans
-          (Filter.HasBasis.mem_iff
-            (AddGroupFilterBasis.nhds-zero-HasBasis RingFilterBasis-to_add_group_filter_basis))
-          (λ a. obtain a λ _ (left, h'). obtain (out_ex left) λ i h.
-              let h₃ = rw (out_eq h) at h' in
-              let h₄ : ⟦ I ^ i ⟧ ⊆ U = subst (λ (J : Ideal R). ⟦ J ⟧ ⊆ U) (mul-top (I ^ i)) h₃ in
-              in_ex i (in_and in_true h₄),
-            λ a. obtain {P = λ i. Unit {0} × ⟦ I ^ i ⟧ ⊆ U} (dec a) λ (i : ℕ) (_, h'). ∣ (⟦ I ^ i ⟧,
-              (in_ex i (in_eq (ap (λ (J : Ideal R). ⟦ J ⟧) (sym (mul-top (I ^ i))))), h')) ∣₁)
+    instance pub mere : ⦃rA : Ring A⦄ {B : ι → AddSubgroup A} → Mere (RingSubgroupsBasis B)
+    mere = Root.mere λ x _ _. x
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
-    pub HasBasis-nhds_adic :
-        (x : R) → Filter.HasBasis (𝓝⟬ adic_topology I ⟭ x) (λ (_ : ℕ). ⊤ᵖ) λ n. (x +◌) '' ⟦ I ^ n ⟧
-    HasBasis-nhds_adic x =
-        rw map-add_left_nhds-zero at (Filter.HasBasis.map (λ y. x + y) (HasBasis-nhds-zero_adic I))
-
-    pub is_linear_topology : IsLinearTopology R R ⦃tM = adic_topology I⦄
-    is_linear_topology = IsLinearTopology.mk_of_HasBasis R ⦃tM = _⦄ (HasBasis-nhds-zero_adic I)
-
-    pub adic_Module-basis {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → RingFilterBasis.SubmodulesBasis {M = M} (ring_filter_basis I) λ (n : ℕ). I ^ n • ⊤
-    adic_Module-basis M =
-        RingFilterBasis.SubmodulesBasis.intro
-          (λ i j. ∣ (max i j,
-            le-inf_iff.1
-              (Submodule.smul_mono_left {N = ⊤ {α = Submodule R M}}
-                  (pow-le-pow_right (le-max_left i j)),
-                Submodule.smul_mono_left {N = ⊤ {α = Submodule R M}}
-                  (pow-le-pow_right (le-max_right i j)))) ∣₁)
-          λ m i. ∣ (SetLike.coe (I ^ i • ⊤ {α = Ideal R}),
-            (unfold Set SetLike.coe ◌∈ᵖ◌ in in_ex i in_refl,
-            unfold ◌≤ᵖ◌ in
-              Set.Subset.fold λ a ha.
-                let h : a ∈ I ^ i * ⊤ = (SetLike.mem-coe {A = Ideal R}).0 ha in
-                let h2 : a • m ∈ I ^ i • ⊤ {α = Submodule R M} =
-                  Submodule.smul-mem-smul (subst (λ x. a ∈ x) (mul-top (I ^ i)) h)
-                    Submodule.mem-top in
-                Set.mem-preimage.1 ((SetLike.mem-coe {A = Submodule R M}).1 h2))) ∣₁
-
-    -- The topology on an `R`-module `M` associated to an ideal `I`. Submodules Iⁿ M, written
-    -- `I ^ n • ⊤` form a basis of neighborhoods of zero.
-    abbrev pub adic_module_topology {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ → TopologicalSpace M
-    adic_module_topology M =
-        ModuleFilterBasis.topology ⦃tR = _⦄
-          (RingFilterBasis.module_filter_basis (ring_filter_basis I) (adic_Module-basis M))
-
-  -- The elements of the basis of neighborhoods of zero for the `I`-adic topology on `R`, seen as
-  -- open additive subgroups of `R`.
-  unfoldable pub open_add_subgroup {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) (n : ℕ)
-      → OpenAddSubgroup R ⦃tG = adic_topology I⦄
-  open_add_subgroup {R} I n = record {
-    to_add_subgroup = Submodule.to_add_subgroup (I ^ n);
-    is_open'' =
-        unfold RingSubgroupsBasis.open_add_subgroup SetLike.coe in
-        let instance iI = adic_topology I in
-        Eq.mpr⁰ (λ i. IsOpenᵖ ((ap (λ (J : Ideal R). ⟦ J ⟧) (sym (mul-top (I ^ n)))) i))
-          (OpenAddSubgroup.is_open (
-            RingSubgroupsBasis.open_add_subgroup
-              (SubmodulesRingBasis.to_ring_subgroups_basis (adic_basis I)) n));
-  }
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃H : TopologicalSpace R⦄ (J : Ideal R) where
-  unfoldable pub IsAdicᵖ : Ω
-  IsAdicᵖ = H ≡ᵖ Ideal.adic_topology J
-
-  -- Given a topology on a ring `R` and an ideal `J`, `IsAdic J` means the topology is the
-  -- `J`-adic one.
-  abbrev pub IsAdic : Type 0
-  IsAdic = El IsAdicᵖ
-
-pub mod IsAdic where
-  pub fold {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃H : TopologicalSpace R⦄ {J : Ideal R}
-      (h : H ≡ Ideal.adic_topology J)
-      → IsAdic J
-  unfolding IsAdicᵖ
-  fold h = in_eq h
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub «unfold» : ⦃H : TopologicalSpace R⦄ {J : Ideal R} (h : IsAdic J) → H ≡ Ideal.adic_topology J
-    unfolding IsAdicᵖ
-    «unfold» h = dec h
-
-    -- A topological ring is `J`-adic if and only if it admits the powers of `J` as a basis of
-    -- open neighborhoods of zero.
-    pub iff : ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ {J : Ideal R}
-        → IsAdic J
-          ↔ ((n : ℕ) → IsOpen ⟦ J ^ n ⟧)
-            × ((s : Set R) → s ∈ 𝓝 (𝟘 {α = R}) → ∃ λ (n : ℕ). ⟦ J ^ n ⟧ ⊆ s)
-    unfolding Ideal.open_add_subgroup IsAdicᵖ SetLike.coe ◌∈ᵖ◌
-    iff ⦃tR⦄ {J} =
-        (λ H.
-            let H' : tR ≐ Ideal.adic_topology J = H in
-            rw (out_eq H') (λ n. (Ideal.open_add_subgroup J n).is_open'',
-              λ _ hs.
-                simp logic at ((Filter.HasBasis.mem_iff (Ideal.HasBasis-nhds-zero_adic J)).0 hs)),
-          λ (H₁, H₂). in_eq (
-            IsTopologicalAddGroup.ext IsTopologicalRing.is_topological_add_group
-              (AddGroupFilterBasis.is_topological_add_group
-                (RingSubgroupsBasis.to_ring_filter_basis (
-                  SubmodulesRingBasis.to_ring_subgroups_basis
-                    (Ideal.adic_basis J))).to_add_group_filter_basis)
-              (Filter.ext λ s.
-                simp (Filter.HasBasis.mem_iff (Ideal.HasBasis-nhds-zero_adic J))
-                  (λ H. obtain (H₂ s H) λ n h. ∣ (n, (in_true, h)) ∣₁,
-                    λ H. obtain H λ n (_, hn).
-                      mem-nhds_iff.1 (∣ (⟦ J ^ n ⟧, (hn, (H₁ n, Ideal.zero-mem (J ^ n)))) ∣₁)))))
-
-pub is_Ideal-IsAdic-pow {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
-    ⦃trR : IsTopologicalRing R⦄ {J : Ideal R} (h : IsAdic J) {n : ℕ} (hn : 0 < n)
-    → IsAdic (J ^ n)
-unfolding Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-is_Ideal-IsAdic-pow {J} h {n} hn =
-    IsAdic.iff.1 (λ m. subst (λ x. IsOpen ⟦ x ⟧) (pow-mul J n m) ((IsAdic.iff.0 h).0 (n * m)),
-      λ V hV. obtain ((IsAdic.iff.0 h).1 V hV) λ m hm. ∣ (m,
-        Set.Subset.trans
-          ((elim n as (λ a. n ≡ a → ⟦ (J ^ n) ^ m ⟧ ⊆ ⟦ J ^ m ⟧) [
-            | zero ↦ λ h. rw h let hn' = rw h at hn in absurd (Nat.not-succ-le-zero 0 hn')
-            | suc n ↦ λ h.
-                let e : _ ≡ (J ^ (n + 1)) ^ m = pow-mul J (n + 1) m in
-                rw (h, ← e)
-                  (subst⁻¹ (λ x. ⟦ J ^ x ⟧ ⊆ ⟦ J ^ m ⟧) (Nat.succ-mul n m)
-                    (Ideal.pow-le-pow_right (Nat.le-add_left m (n * m))))
-          ])
-            refl)
-          hm) ∣₁)
-
-pub is_bot-IsAdic_iff {ℓ} :
-    {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃tA : TopologicalSpace A⦄
-    ⦃trA : IsTopologicalRing A⦄
-    → IsAdic {R = A} ⊥ₒ ↔ DiscreteTopology A
-unfolding SetLike.coe
-is_bot-IsAdic_iff {A} =
-    Iff.trans IsAdic.iff
-      (λ (h, _).
-          DiscreteTopology.iff_IsOpen-singleton-zero.1
-            (coe 0 1 (i. IsOpen ⟦ pow-one {M = Ideal A} ⊥ₒ i ⟧) (h 1)),
-        λ a. (λ n. IsOpen.discrete ⦃dtα = a⦄ ⟦ ⊥ₒ {α = Ideal A} ^ n ⟧,
-          λ U U_nhds. ∣ (1,
-            coe 1 0 (i. ⟦ pow-one {M = Ideal A} ⊥ₒ i ⟧ ⊆ U)
-              (Set.singleton-subset_iff.1 (mem_of_mem-nhds U_nhds))) ∣₁))
-
-pub mod IsAdic where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ {I : Ideal R}
-      (hI : IsAdic I) where
-    pub HasBasis-nhds-zero : Filter.HasBasis (𝓝 𝟘) (λ (_ : ℕ). ⊤ᵖ) λ n. ⟦ I ^ n ⟧
-    unfolding IsAdicᵖ
-    HasBasis-nhds-zero =
-        subst (λ t. Filter.HasBasis (nhds ⦃tX = t⦄ 𝟘) (λ (_ : ℕ). ⊤ᵖ) λ n. ⟦ I ^ n ⟧)
-          (sym (out_eq hI)) (Ideal.HasBasis-nhds-zero_adic I)
-
-    pub HasBasis-nhds : (x : R) → Filter.HasBasis (𝓝 x) (λ (_ : ℕ). ⊤ᵖ) λ n. (x +◌) '' ⟦ I ^ n ⟧
-    unfolding IsAdicᵖ
-    HasBasis-nhds x =
-        subst
-          (λ t. Filter.HasBasis (nhds ⦃tX = t⦄ x) (λ (_ : ℕ). ⊤ᵖ) λ n. (λ x'. x + x') '' ⟦ I ^ n ⟧)
-          (sym (out_eq hI)) (Ideal.HasBasis-nhds_adic I x)
-
--- The ring `R` is equipped with a preferred ideal.
-pub record WithIdeal {ℓ} (R : Type ℓ) ⦃rR : CommRing R⦄ : Type ℓ where
-  pub i : Ideal R
-
-pub mod WithIdeal where
-  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (WithIdeal R)
-  coded = hlevel (codes, Submodule.coded)
-
-  abbrev pub mk {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (i : Ideal R) → WithIdeal R
-  mk i = record { i = i }
-
-pub from WithIdeal use coded as WithIdeal-coded
-
-abbrev pub WithIdeal-i {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ ⦃i : WithIdeal R⦄ → Ideal R
-WithIdeal-i ⦃i⦄ = i.i
-
-pub mod WithIdeal where
-  instance abbrev pub topological_space {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ → TopologicalSpace R
-  topological_space R = Ideal.adic_topology WithIdeal-i
-
-  instance pub nonarchimedean_ring {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ → NonarchimedeanRing R
-  nonarchimedean_ring R ⦃wiR⦄ = RingSubgroupsBasis.nonarchimedean (
-      SubmodulesRingBasis.to_ring_subgroups_basis (Ideal.adic_basis wiR.i))
-
-  instance abbrev pub uniform_space {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ → UniformSpace R
-  uniform_space R = record (IsTopologicalAddGroup.right_uniform_space R) {
-    to_topological_space = topological_space R;
-  }
-
-  instance pub is_uniform_add_group {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ → IsUniformAddGroup R
-  is_uniform_add_group R = IsUniformAddGroup.of_AddCommGroup
-
-  instance pub is_linear_topology {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ → IsLinearTopology R R
-  is_linear_topology R = Ideal.is_linear_topology _
-
-  pub UniformContinuous-of_map-le {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃rS : CommRing S⦄ ⦃wiS : WithIdeal S⦄ {f : R →+* S}
-      (hf : Ideal.map· f WithIdeal-i ≤ WithIdeal-i)
-      → UniformContinuous ⟦ f ⟧
-  unfolding ContinuousAtᵖ Ideal.comap Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  UniformContinuous-of_map-le {S} {f} hf = UniformContinuous.of_ContinuousAt-zero f (
-      rw map-zero (
-        (Filter.HasBasis.Tendsto-iff (Ideal.HasBasis-nhds-zero_adic _)
-            (Ideal.HasBasis-nhds-zero_adic _)).1
-          λ n _. ∣ (n, (in_true,
-            dec (
-              (Ideal.map-le_iff_le-comap {S = S} {I = WithIdeal-i ^ n} {K = WithIdeal-i ^ n}).0
-                (rw (Ideal.map-pow f WithIdeal-i n) (Ideal.pow_right_mono hf n))))) ∣₁))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ where
-    -- A ring equivalence induces a uniform equivalence with respect to the adic topologies,
-    -- provided it preserves the defining ideals.
-    unfoldable pub uniform_equiv {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃wiS : WithIdeal S⦄ (e : R ≃+* S)
-        (h : Ideal.map· (RingEquiv.to_ring_hom e) WithIdeal-i ≐ WithIdeal-i)
-        → R ≃ᵤ S
-    uniform_equiv e h = record {
-      to_equiv = e.to_equiv;
-      uniform_continuous_to_fun' =
-          unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
-          UniformContinuous-of_map-le {f = RingEquiv.to_ring_hom e}
-            (rw (out_eq h) (le_refl WithIdeal-i));
-      uniform_continuous_inv_fun' =
-          unfold DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-            RingEquiv.to_ring_hom in
-          UniformContinuous-of_map-le {f = RingEquiv.to_ring_hom (RingEquiv.symm e)} (
-            simp (RingEquiv.to_ring_hom-eq-coe, ← out_eq h, Ideal.map_of_equiv)
-              (Std.le_refl WithIdeal-i));
+    pub mk :
+        ⦃rA : Ring A⦄ {B : ι → AddSubgroup A}
+        (inter : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j))
+        (mul : (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ᵖ ⟦ B i ⟧))
+        (left_mul : (x : A) (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ ⊆ᵖ (x *◌) ⁻¹' ⟦ B i ⟧))
+        (right_mul : (x : A) (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ ⊆ᵖ (◌* x) ⁻¹' ⟦ B i ⟧))
+        → RingSubgroupsBasis B
+    mk inter mul left_mul right_mul = record {
+      inter' = inter;
+      mul' = mul;
+      left_mul' = left_mul;
+      right_mul' = right_mul;
     }
 
-    pub IsTopologicallyNilpotent-of_mem :
-        {a : R} (ha : a ∈ WithIdeal-i {R = R}) → IsTopologicallyNilpotent a
-    unfolding IsTopologicallyNilpotentᵖ ◌≤ᵖ◌
-    IsTopologicallyNilpotent-of_mem {a} ha =
-        (Filter.HasBasis.Tendsto-right_iff (Ideal.HasBasis-nhds-zero_adic WithIdeal-i)).1 λ m _.
-          Eventually.at_top.1 (
-            ∣ (m,
-              λ n hn. SetLike.mem-coe.1 (dec
-                  (Ideal.pow-le-pow_right hn ⬝ (a ^ n) ⬝ Ideal.pow-mem-pow ha n))) ∣₁)
+    pub intro :
+        ⦃cι : Coded ι⦄ ⦃rA : Ring A⦄ {B : ι → AddSubgroup A}
+        (inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j)
+        (mul : (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ ⟦ B i ⟧)
+        (left_mul : (x : A) (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ ⊆ (x *◌) ⁻¹' ⟦ B i ⟧)
+        (right_mul : (x : A) (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ ⊆ (◌* x) ⁻¹' ⟦ B i ⟧)
+        → RingSubgroupsBasis B
+    intro inter mul left_mul right_mul = record {
+      inter' = recode inter;
+      mul' = recode mul;
+      left_mul' = recode left_mul;
+      right_mul' = recode right_mul;
+    }
 
-  -- The adic topology on an `R` module coming from the ideal `WithIdeal-i`.
-  abbrev pub topological_space_module {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃wiR : WithIdeal R⦄ (M : Type κ) ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → TopologicalSpace M
-  topological_space_module R M = Ideal.adic_module_topology (WithIdeal-i {R = R}) M
+    pub of_comm :
+        ⦃cι : Coded ι⦄ ⦃rA : CommRing A⦄ (B : ι → AddSubgroup A)
+        (inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j)
+        (mul : (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ ⟦ B i ⟧)
+        (left_mul : (x : A) (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ ⊆ (x *◌) ⁻¹' ⟦ B i ⟧)
+        → RingSubgroupsBasis B
+    of_comm B inter mul left_mul = intro inter mul left_mul λ x i. ∥∥₁_map (left_mul x i) λ (j, hj).
+        (j,
+          let e : (λ (y : A). x * y) ≡ (λ (y : A). y * x) = fun_ext λ y. mul_comm x y in
+            subst (λ g. ⟦ B j ⟧ ⊆ g ⁻¹' ⟦ B i ⟧) e hj)
 
-pub from WithIdeal use
-    topological_space as WithIdeal-topological_space,
-    nonarchimedean_ring as WithIdeal-nonarchimedean_ring, uniform_space as WithIdeal-uniform_space,
-    is_uniform_add_group as WithIdeal-is_uniform_add_group,
-    is_linear_topology as WithIdeal-is_linear_topology
+    pub to_ring_filter_basis-conj' : ⦃rA : Ring A⦄ {B : ι → AddSubgroup A} (x₀ : A) (U : Set A)
+        → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+              ∧ᵖ V ⊆ᵖ (λ x. x₀ + x + - x₀) ⁻¹' U)
+    unfolding Set ◌∈ᵖ◌
+    to_ring_filter_basis-conj' {B} x₀ _ a = obtain (out_ex a) λ i h.
+        subst⁻¹
+          (λ (U : Set A). El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+              ∧ᵖ V ⊆ᵖ (λ x. x₀ + x + - x₀) ⁻¹' U))
+          (out_eq h)
+          (in_ex ⟦ B i ⟧ (
+            in_and (in_ex i in_refl)
+              (simp (add-neg_cancel_comm {G = A} _, Set.preimage-id') (Std.le_refl _))))
+
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rA : Ring A⦄
+      {B : ι → AddSubgroup A} (h : RingSubgroupsBasis B) where
+    pub inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j
+    inter i j = dec (h.inter' i j)
+
+    pub mul : (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ ⟦ B i ⟧
+    mul i = dec (h.mul' i)
+
+    pub left_mul : (x : A) (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ ⊆ (x *◌) ⁻¹' ⟦ B i ⟧
+    left_mul x i = dec (h.left_mul' x i)
+
+    pub right_mul : (x : A) (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ ⊆ (◌* x) ⁻¹' ⟦ B i ⟧
+    right_mul x i = dec (h.right_mul' x i)
+
+  pub to_ring_filter_basis-nonempty {ℓ κ} :
+      {A : Type ℓ} {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rA : Ring A⦄ ⦃neι : Nonempty ι⦄
+      {B : ι → AddSubgroup A}
+      → Set.Nonempty (set_of λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+  unfolding Set Set.Nonemptyᵖ ◌∈ᵖ◌
+  to_ring_filter_basis-nonempty {ι} ⦃neι⦄ {B} =
+      let instance ineι = Elab.Tactic-nonempty_to_inhabited ι neι in
+      in_ex ⟦ B default ⟧ (in_ex default in_refl)
+
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {ι : Type κ} ⦃rA : Ring A⦄ {B : ι → AddSubgroup A} where
+    pub to_ring_filter_basis-inter-sets : (hB : RingSubgroupsBasis B) (x y : Set A)
+        → x ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → y ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (z : Set A). z ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ z ⊆ᵖ x ∩ y)
+    unfolding Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    to_ring_filter_basis-inter-sets hB _ _ a = obtain (out_ex a) λ i h. rw (out_eq h) λ a.
+        obtain (out_ex a) λ j h.
+          rw (out_eq h)
+            (obtain (out_ex (hB.inter' i j)) λ k hk. in_ex ⟦ B k ⟧ (in_and (in_ex k in_refl) hk))
+
+    pub to_ring_filter_basis-zero' :
+        (U : Set A) → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) → 𝟘 {α = A} ∈ U
+    unfolding Set ◌∈ᵖ◌
+    to_ring_filter_basis-zero' _ a =
+        obtain (out_ex a) λ i h. rw (out_eq h) (AddSubgroup.zero-mem (B i))
+
+    pub to_ring_filter_basis-add' : (U : Set A)
+        → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (V : Set A). V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V + V ⊆ᵖ U)
+    unfolding Set Set.image2 ◌∈ᵖ◌ ◌≤ᵖ◌
+    to_ring_filter_basis-add' = λ U a. obtain (out_ex a) λ i h. rw (out_eq h) (
+        in_ex ⟦ B i ⟧ (
+          in_and (in_ex i in_refl) (
+            Set.Subset.fold λ x c.
+              obtain {P = λ y. y ∈ ⟦ B i ⟧ × ∃ λ (b : A). b ∈ ⟦ B i ⟧ × y + b ≡ x} (dec c)
+                λ y (p, q).
+                  obtain q λ z (r, e). rw (← e) (dec (AddSubgroup.add-mem (B i) (dec p) (dec r))))))
+
+    pub to_ring_filter_basis-neg' : (U : Set A)
+        → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V ⊆ᵖ -◌ ⁻¹' U)
+    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    to_ring_filter_basis-neg' _ a = obtain (out_ex a) λ i h.
+        subst⁻¹
+          (λ (U : Set A). El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V ⊆ᵖ -◌ ⁻¹' U))
+          (out_eq h)
+          (in_ex ⟦ B i ⟧
+            (in_and (in_ex i in_refl) (Set.Subset.fold λ x. AddSubgroup.neg-mem (B i))))
+
+    pub to_ring_filter_basis-mul' : (hB : RingSubgroupsBasis B) (U : Set A)
+        → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (V : Set A). V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V * V ⊆ᵖ U)
+    unfolding Set ◌∈ᵖ◌
+    to_ring_filter_basis-mul' hB _ a = obtain (out_ex a) λ i h.
+        rw (out_eq h)
+          (obtain (out_ex (hB.mul' i)) λ k hk. in_ex ⟦ B k ⟧ (in_and (in_ex k in_refl) hk))
+
+    pub to_ring_filter_basis-mul_left' : (hB : RingSubgroupsBasis B) (x₀ : A) (U : Set A)
+        → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V ⊆ᵖ (x₀ *◌) ⁻¹' U)
+    unfolding Set ◌∈ᵖ◌
+    to_ring_filter_basis-mul_left' hB x₀ _ a = obtain (out_ex a) λ i h.
+        subst⁻¹
+          (λ (U : Set A). El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V ⊆ᵖ (x₀ *◌) ⁻¹' U))
+          (out_eq h)
+          (obtain (out_ex (hB.left_mul' x₀ i)) λ k hk. in_ex ⟦ B k ⟧ (in_and (in_ex k in_refl) hk))
+
+    pub to_ring_filter_basis-mul_right' : (hB : RingSubgroupsBasis B) (x₀ : A) (U : Set A)
+        → U ∈ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+        → El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V ⊆ᵖ (◌* x₀) ⁻¹' U)
+    unfolding Set ◌∈ᵖ◌
+    to_ring_filter_basis-mul_right' hB x₀ _ a = obtain (out_ex a) λ i h.
+        subst⁻¹
+          (λ (U : Set A). El (
+            ∃ᵖ λ (V : Set A).
+              V ∈ᵖ set_of (λ (U : Set A). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V ⊆ᵖ (◌* x₀) ⁻¹' U))
+          (out_eq h)
+          (obtain (out_ex (hB.right_mul' x₀ i)) λ k hk. in_ex ⟦ B k ⟧ (in_and (in_ex k in_refl) hk))
+
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rA : Ring A⦄
+      ⦃neι : Nonempty ι⦄ {B : ι → AddSubgroup A} (hB : RingSubgroupsBasis B) where
+    -- Every subgroups basis on a ring leads to a ring filter basis.
+    abbrev pub to_ring_filter_basis : RingFilterBasis A
+    to_ring_filter_basis = record {
+      to_add_group_filter_basis = record {
+        to_filter_basis = record {
+          sets = set_of λ U. ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧;
+          nonempty' = to_ring_filter_basis-nonempty {B = B};
+          inter_sets' = to_ring_filter_basis-inter-sets hB;
+        };
+        zero'' = to_ring_filter_basis-zero' {B = B};
+        add'' = to_ring_filter_basis-add' {B = B};
+        neg'' = to_ring_filter_basis-neg' {B = B};
+        conj'' = to_ring_filter_basis-conj' {B = B};
+      };
+      mul'' = to_ring_filter_basis-mul' hB;
+      mul_left'' = to_ring_filter_basis-mul_left' hB;
+      mul_right'' = to_ring_filter_basis-mul_right' hB;
+    }
+
+    pub mem-AddGroupFilterBasis_iff :
+        {V : Set A} → V ∈ to_ring_filter_basis.to_add_group_filter_basis ↔ ∃ λ (i : ι). V ≡ ⟦ B i ⟧
+    unfolding Set ◌∈ᵖ◌
+    mem-AddGroupFilterBasis_iff = iff_by refl
+
+    pub mem-AddGroupFilterBasis : (i : ι) → ⟦ B i ⟧ ∈ to_ring_filter_basis.to_add_group_filter_basis
+    mem-AddGroupFilterBasis i = (mem-AddGroupFilterBasis_iff).1 (∣ (i, refl) ∣₁)
+
+    -- The topology defined from a subgroups basis, admitting the given subgroups as a basis
+    -- of neighborhoods of zero.
+    abbrev pub topology : TopologicalSpace A
+    topology = AddGroupFilterBasis.topology (to_ring_filter_basis).to_add_group_filter_basis
+
+    pub HasBasis-nhds-zero : Filter.HasBasis (𝓝⟬ topology ⟭ 𝟘) (λ (_ : ι). ⊤ᵖ) λ i. ⟦ B i ⟧
+    unfolding Set ◌∈ᵖ◌
+    HasBasis-nhds-zero = Filter.HasBasis.intro λ _.
+        Iff.trans (Filter.HasBasis.mem_iff (AddGroupFilterBasis.nhds-zero-HasBasis _))
+          (λ a.
+              obtain a λ _ (l, h). ∥∥₁_map (out_ex l) λ (i, e). (i, (in_true, rw (out_eq e) at h)),
+            λ a. ∥∥₁_map a λ (i, (_, h)). (⟦ B i ⟧, (in_ex i in_refl, h)))
+
+    pub HasBasis-nhds :
+        (a : A) → Filter.HasBasis (𝓝⟬ topology ⟭ a) (λ (_ : ι). ⊤ᵖ) λ i. set_of λ b. b - a ∈ᵖ B i
+    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    HasBasis-nhds a = Filter.HasBasis.intro λ s.
+        Iff.trans
+          (Filter.HasBasis.mem_iff
+            (AddGroupFilterBasis.nhds-HasBasis (to_ring_filter_basis).to_add_group_filter_basis a))
+          (λ h. obtain h λ V (l, hi). obtain (out_ex l) λ i e. ∣ (i, (in_true,
+              rw
+                (let q : set_of (λ b. b - a ∈ᵖ B i) ≡ (a +◌) '' ⟦ B i ⟧ =
+                    simp (Set.image-add_left {α = A} {t = _}, neg-add-eq-sub {α = A} _) in
+                  q)
+                (rw (out_eq e) at hi))) ∣₁,
+            λ h. obtain h λ i (_, hi). ∣ (⟦ B i ⟧, (in_ex i in_refl,
+              (Set.image-subset_iff {s = ⟦ B i ⟧} {t = s} {f = a +◌}).1 (
+                dec (
+                  Set.Subset.fold λ b m. dec (
+                    Set.Subset.unfold hi (a + b)
+                      (dec (coe 1 0 (j. El (add-sub_cancel_left a b j ∈ᵖ B i)) m))))))) ∣₁)
+
+    -- Given a subgroups basis, the basis elements as open additive subgroups in the associated
+    -- topology.
+    unfoldable pub open_add_subgroup : (i : ι) → OpenAddSubgroup A ⦃tG = topology⦄
+    open_add_subgroup i =
+        let x : AddSubgroup A = B i in
+        record {
+          to_add_subgroup = x;
+          is_open'' =
+              unfold Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              (IsOpen.iff_mem-nhds ⦃tX = topology⦄).1 λ a a_in.
+                (Filter.HasBasis.mem_iff (HasBasis-nhds a)).1 (
+                  ∣ (i, (in_true,
+                    Set.Subset.fold λ b b_in.
+                      rw (AddSubsemigroup.mem-carrierᵖ, AddSubmonoid.mem-to_subsemigroupᵖ,
+                          AddSubgroup.mem-to_add_submonoidᵖ (B i) b)
+                        (simp (add-sub_cancel _) at (AddSubgroup.add-mem (B i) a_in b_in)))) ∣₁);
+        }
+
+    pub nonarchimedean : NonarchimedeanRing A ⦃tR = topology⦄
+    unfolding open_add_subgroup SetLike.coe
+    nonarchimedean =
+        NonarchimedeanRing.intro ⦃tR = _⦄
+          ⦃to_is_topological_ring = RingFilterBasis.is_topological_ring to_ring_filter_basis⦄
+          λ _ h.
+            ∥∥₁_map ((Filter.HasBasis.mem_iff HasBasis-nhds-zero).0 h)
+              λ (i, p). (open_add_subgroup i, p.1)
+
+pub from RingSubgroupsBasis use
+    encodes as RingSubgroupsBasis-encodes, mere as RingSubgroupsBasis-mere
+
+-- A family of submodules in a commutative `R`-algebra `A` is a submodules basis if it satisfies
+-- some axioms ensuring there is a topology on `A` which is compatible with the ring structure and
+-- admits this family as a basis of neighborhoods of zero.
+pub record SubmodulesRingBasis {ℓ κ μ} {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ}
+    ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ (B : ι → Submodule R A)
+    : Type (ℓ ⊔ μ) where
+  -- Condition for `B` to be a filter basis on `A`.
+  pub inter' : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j)
+  -- For any element `a : A` and any set `B` in the submodule basis on `A`,
+  -- there is another basis element `B'` such that `a • B'` is in `B`.
+  pub left_mul' : (a : A) (i : ι) → El (∃ᵖ λ (j : ι). a • B j ≤ᵖ B i)
+  -- For each set `B` in the submodule basis on `A`, there is another basis element `B'` such
+  -- that the set-theoretic product `B' * B'` is in `B`.
+  pub mul' : (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ᵖ ⟦ B i ⟧)
+
+abbrev pub SubmodulesRingBasisᵖ {ℓ κ μ} :
+    {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+    ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ (B : ι → Submodule R A)
+    → Ω
+SubmodulesRingBasisᵖ B = ⟪ SubmodulesRingBasis B ⟫
+
+pub mod SubmodulesRingBasis where
+  instance abbrev pub encodes {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ {B : ι → Submodule R A}
+      → Enc (SubmodulesRingBasis B)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ {B : ι → Submodule R A}
+      → Mere (SubmodulesRingBasis B)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ {B : ι → Submodule R A}
+      (inter : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j))
+      (left_mul : (a : A) (i : ι) → El (∃ᵖ λ (j : ι). a • B j ≤ᵖ B i))
+      (mul : (i : ι) → El (∃ᵖ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ᵖ ⟦ B i ⟧))
+      → SubmodulesRingBasis B
+  mk inter left_mul mul = record { inter' = inter; left_mul' = left_mul; mul' = mul }
+
+  pub mul {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ {B : ι → Submodule R A}
+      (h : SubmodulesRingBasis B) (i : ι)
+      → ∃ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ ⟦ B i ⟧
+  mul h i = dec (h.mul' i)
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ where
+    pub intro :
+        {B : ι → Submodule R A} (inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j)
+        (left_mul : (a : A) (i : ι) → ∃ λ (j : ι). a • B j ≤ B i)
+        (mul : (i : ι) → ∃ λ (j : ι). ⟦ B j ⟧ * ⟦ B j ⟧ ⊆ ⟦ B i ⟧)
+        → SubmodulesRingBasis B
+    intro inter left_mul mul = record {
+      inter' = recode inter;
+      left_mul' = recode left_mul;
+      mul' = recode mul;
+    }
+
+    pub inter :
+        {B : ι → Submodule R A} (h : SubmodulesRingBasis B) (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j
+    inter h = recode h.inter'
+
+    pub left_mul : {B : ι → Submodule R A} (h : SubmodulesRingBasis B) (a : A) (i : ι)
+        → ∃ λ (j : ι). a • B j ≤ B i
+    left_mul h = recode h.left_mul'
+
+    pub to_ring_subgroups_basis : {B : ι → Submodule R A} (hB : SubmodulesRingBasis B)
+        → RingSubgroupsBasis λ (i : ι). Submodule.to_add_subgroup (B i)
+    unfolding DFunLike.coe DistribSMul.to_linear_map Set Set.Subsetᵖ Set.image SetLike.coe
+        Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
+    to_ring_subgroups_basis hB =
+        RingSubgroupsBasis.of_comm _ (λ i j. ∥∥₁_map (inter hB i j) λ (k, hk). (k, hk))
+          (λ i. ∥∥₁_map (dec ((enc hB.mul') ⬝ i)) λ (j, h). (j, h))
+          λ a i.
+            ∥∥₁_map (left_mul hB a i)
+              λ (j, hj). (j, in_all₂ λ b hb. hj ⬝ (a * b) ⬝ in_ex b (in_and hb in_refl))
+
+    -- The topology associated to a basis of submodules in an algebra.
+    abbrev pub topology :
+        ⦃neι : Nonempty ι⦄ {B : ι → Submodule R A} (hB : SubmodulesRingBasis B) → TopologicalSpace A
+    topology hB = RingSubgroupsBasis.topology (to_ring_subgroups_basis hB)
+
+pub from SubmodulesRingBasis use
+    encodes as SubmodulesRingBasis-encodes, mere as SubmodulesRingBasis-mere
+
+-- A family of submodules in an `R`-module `M` is a submodules basis if it satisfies
+-- some axioms ensuring there is a topology on `M` which is compatible with the module structure and
+-- admits this family as a basis of neighborhoods of zero.
+pub record SubmodulesBasis {ℓ κ μ} {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+    {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄
+    (B : ι → Submodule R M) : Type (ℓ ⊔ μ) where
+  -- Condition for `B` to be a filter basis on `M`.
+  pub inter' : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j)
+  -- For any element `m : M` and any set `B` in the basis, `a • m` lies in `B` for all
+  -- `a` sufficiently close to `𝟘`.
+  pub smul' : (m : M) (i : ι) → ∀ᶠ (𝓝 𝟘) λ (a : R). a • m ∈ᵖ B i
+
+abbrev pub SubmodulesBasisᵖ {ℓ κ μ} :
+    {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+    ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄ (B : ι → Submodule R M)
+    → Ω
+SubmodulesBasisᵖ B = ⟪ SubmodulesBasis B ⟫
+
+pub mod SubmodulesBasis where
+  instance abbrev pub encodes {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄ {B : ι → Submodule R M}
+      → Enc (SubmodulesBasis B)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄ {B : ι → Submodule R M}
+      → Mere (SubmodulesBasis B)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄ {B : ι → Submodule R M}
+      (inter : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j))
+      (smul : (m : M) (i : ι) → ∀ᶠ (𝓝 𝟘) λ (a : R). a • m ∈ᵖ B i)
+      → SubmodulesBasis B
+  mk inter smul = record { inter' = inter; smul' = smul }
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃tR : TopologicalSpace R⦄ {B : ι → Submodule R M} (h : SubmodulesBasis B) where
+    pub inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j
+    inter i j = dec (h.inter' i j)
+
+    pub smul : (m : M) (i : ι) → ∀ᶠ (𝓝 𝟘) λ (a : R). a • m ∈ᵖ B i
+    smul = h.smul'
+
+  pub intro {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄
+      {B : ι → Submodule R M} (inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j)
+      (smul : (m : M) (i : ι) → ∀ᶠ (𝓝 𝟘) λ (a : R). a • m ∈ᵖ B i)
+      → SubmodulesBasis B
+  intro inter smul = record { inter' = recode inter; smul' = smul }
+
+  pub to_module_filter_basis-smul' {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃tR : TopologicalSpace R⦄ {B : ι → Submodule R M}
+      (U : Set M)
+      → U ∈ set_of (λ (U : Set M). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧)
+      → El (
+          ∃ᵖ λ (V : Set R).
+            V ∈ᵖ 𝓝 (𝟘 {α = R})
+            ∧ᵖ ∃ᵖ λ (W : Set M).
+              W ∈ᵖ set_of (λ (U : Set M). ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧) ∧ᵖ V • W ⊆ᵖ U)
+  unfolding Set Set.image2 ◌∈ᵖ◌ ◌≤ᵖ◌
+  to_module_filter_basis-smul' {R} {M} {B} = λ U a. obtain (out_ex a) λ i h. rw (out_eq h) (
+      in_ex Set.univ (
+        in_and (Filter.univ-mem {f = 𝓝 𝟘}) (
+          in_ex ⟦ B i ⟧ (
+            in_and (in_ex i in_refl) (
+              Set.Subset.fold λ x c.
+                obtain {P = λ r. r ∈ Set.univ {α = R} × ∃ λ (b : M). b ∈ ⟦ B i ⟧ × r • b ≡ x}
+                  (dec c)
+                  λ r (_, q).
+                    obtain q λ m (hm, e). rw (← e) (dec (Submodule.smul-mem (B i) r (dec hm))))))))
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃neι : Nonempty ι⦄ {B : ι → Submodule R M}
+      (hB : SubmodulesBasis B) where
+    -- The image of a submodules basis is a module filter basis.
+    unfoldable pub to_module_filter_basis : ModuleFilterBasis R M
+    unfolding Set Set.Nonemptyᵖ Set.Subsetᵖ Set.image2 SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    to_module_filter_basis =
+        let instance ineι = Elab.Tactic-nonempty_to_inhabited ι neι in
+        record {
+          to_add_group_filter_basis = record {
+            to_filter_basis = record {
+              sets = set_of λ U. ∃ᵖ λ (i : ι). U ≡ᵖ ⟦ B i ⟧;
+              nonempty' = in_ex ⟦ B default ⟧ (in_ex default in_refl);
+              inter_sets' = λ _ _ a. obtain (out_ex a) λ i h. rw (out_eq h) λ a.
+                  obtain (out_ex a) λ j h. rw (out_eq h) (
+                    obtain (out_ex (hB.inter' i j))
+                      λ k hk. in_ex ⟦ B k ⟧ (in_and (in_ex k in_refl) hk));
+            };
+            zero'' = λ _ a. obtain (out_ex a) λ i h. rw (out_eq h) (Submodule.zero-mem (B i));
+            add'' = λ U a. obtain (out_ex a) λ i h. rw (out_eq h) (
+                in_ex ⟦ B i ⟧ (
+                  in_and (in_ex i in_refl) (
+                    Set.Subset.fold λ x c.
+                      obtain {P = λ y. y ∈ ⟦ B i ⟧ × ∃ λ b. b ∈ ⟦ B i ⟧ × y + b ≡ x} (dec c)
+                        λ y (p, q).
+                          obtain q
+                            λ z (r, e). rw (← e) (dec (Submodule.add-mem (B i) (dec p) (dec r))))));
+            neg'' = λ U a. obtain (out_ex a) λ i h. rw (out_eq h) (
+                in_ex ⟦ B i ⟧
+                  (in_and (in_ex i in_refl) (Set.Subset.fold λ x. Submodule.neg-mem (B i))));
+            conj'' = λ x₀ U a. obtain (out_ex a) λ i h. rw (out_eq h) (
+                in_ex ⟦ B i ⟧
+                  (in_and (in_ex i in_refl) (simp add-neg_cancel_comm (Std.le_refl ⟦ B i ⟧))));
+          };
+          smul'' = to_module_filter_basis-smul' {B = B};
+          smul_left'' = in_all₃ λ x₀ U a. obtain (out_ex a) λ i h. rw (out_eq h) (
+              in_ex ⟦ B i ⟧
+                (in_and (in_ex i in_refl) (Set.Subset.fold λ m. Submodule.smul-mem (B i) x₀)));
+          smul_right'' = λ m₀ U a. obtain (out_ex a) λ i h. rw (out_eq h) (hB.smul' m₀ i);
+        }
+
+    -- The topology associated to a basis of submodules in a module.
+    abbrev pub topology : TopologicalSpace M
+    topology = AddGroupFilterBasis.topology (to_module_filter_basis).to_add_group_filter_basis
+
+    -- Given a submodules basis, the basis elements as open additive subgroups in the associated
+    -- topology.
+    unfoldable pub open_add_subgroup : (i : ι) → OpenAddSubgroup M ⦃tG = topology⦄
+    open_add_subgroup i =
+        let x : AddSubgroup M = Submodule.to_add_subgroup (B i) in
+        record {
+          to_add_subgroup = x;
+          is_open'' =
+              unfold Set Set.image SetLike.coe Up.Bases.SubmodulesBasis.to_module_filter_basis ◌∈ᵖ◌
+                ◌≤ᵖ◌ in
+              (IsOpen.iff_mem-nhds ⦃tX = topology⦄).1 λ a a_in.
+                (Filter.HasBasis.mem_iff (
+                    AddGroupFilterBasis.nhds-HasBasis
+                      (to_module_filter_basis).to_add_group_filter_basis a)).1
+                  (∣ (⟦ B i ⟧, (in_ex i in_refl,
+                    dec (
+                      Set.Subset.fold λ b h.
+                        obtain {P = λ c. c ∈ ⟦ B i ⟧ × a + c ≡ b} (dec h) λ c (p, e).
+                          rw (← e) (dec (Submodule.add-mem (B i) (dec a_in) (dec p)))))) ∣₁);
+        }
+
+    pub nonarchimedean : NonarchimedeanAddGroup M ⦃tG = topology⦄
+    unfolding SetLike.coe open_add_subgroup to_module_filter_basis ◌∈ᵖ◌
+    nonarchimedean = NonarchimedeanAddGroup.intro ⦃tG = _⦄ λ _ hU.
+        obtain ((Filter.HasBasis.mem_iff (AddGroupFilterBasis.nhds-zero-HasBasis _)).0 hU)
+          λ _ (l, h). ∥∥₁_map (out_ex l) λ (i, e). (open_add_subgroup i, rw (out_eq e) at h)
+
+pub from SubmodulesBasis use encodes as SubmodulesBasis-encodes, mere as SubmodulesBasis-mere
+
+pub mod SubmodulesRingBasis where
+  pub to_submodules_basis {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
+      ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ ⦃tR : TopologicalSpace R⦄
+      {B : ι → Submodule R A} (hB : SubmodulesRingBasis B)
+      (hsmul : (m : A) (i : ι) → ∀ᶠ (𝓝 𝟘) λ (a : R). a • m ∈ᵖ B i)
+      → SubmodulesBasis B
+  to_submodules_basis hB hsmul = record { inter' = recode (inter hB); smul' = hsmul }
+
+pub mod RingFilterBasis where
+  -- Given a ring filter basis on a commutative ring `R`, define a compatibility condition
+  -- on a family of submodules of an `R`-module `M`. This compatibility condition allows to get
+  -- a topological module structure.
+  pub record SubmodulesBasis {ℓ κ μ} {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      (BR : RingFilterBasis R) (B : ι → Submodule R M) : Type (ℓ ⊔ μ) where
+    -- Condition for `B` to be a filter basis on `M`.
+    pub inter' : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j)
+    -- For any element `m : M` and any set `B i` in the submodule basis on `M`,
+    -- there is a `U` in the ring filter basis on `R` such that `U * m` is in `B i`.
+    pub smul' : (m : M) (i : ι) → El (∃ᵖ λ (U : Set R). U ∈ᵖ BR ∧ᵖ U ⊆ᵖ (◌• m) ⁻¹' ⟦ B i ⟧)
+
+  abbrev pub SubmodulesBasisᵖ {ℓ κ μ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (BR : RingFilterBasis R) (B : ι → Submodule R M)
+      → Ω
+  SubmodulesBasisᵖ BR B = ⟪ SubmodulesBasis BR B ⟫
+
+  pub mod SubmodulesBasis where
+    instance abbrev pub encodes {ℓ κ μ} :
+        {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {BR : RingFilterBasis R} {B : ι → Submodule R M}
+        → Enc (SubmodulesBasis BR B)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ℓ κ μ} :
+        {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {BR : RingFilterBasis R} {B : ι → Submodule R M}
+        → Mere (SubmodulesBasis BR B)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ℓ κ μ} :
+        {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {BR : RingFilterBasis R} {B : ι → Submodule R M}
+        (inter : (i j : ι) → El (∃ᵖ λ (k : ι). B k ≤ᵖ B i ⊓ B j))
+        (smul : (m : M) (i : ι) → El (∃ᵖ λ (U : Set R). U ∈ᵖ BR ∧ᵖ U ⊆ᵖ (◌• m) ⁻¹' ⟦ B i ⟧))
+        → SubmodulesBasis BR B
+    mk inter smul = record { inter' = inter; smul' = smul }
+
+    pub inter {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {BR : RingFilterBasis R}
+        {B : ι → Submodule R M} (h : SubmodulesBasis BR B) (i j : ι)
+        → ∃ λ (k : ι). B k ≤ B i ⊓ B j
+    inter h i j = dec (h.inter' i j)
+
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+      pub intro :
+          {BR : RingFilterBasis R} {B : ι → Submodule R M}
+          (inter : (i j : ι) → ∃ λ (k : ι). B k ≤ B i ⊓ B j)
+          (smul : (m : M) (i : ι) → ∃ λ (U : Set R). U ∈ BR × U ⊆ (◌• m) ⁻¹' ⟦ B i ⟧)
+          → SubmodulesBasis BR B
+      intro inter smul = record { inter' = recode inter; smul' = recode smul }
+
+      pub smul :
+          ⦃BR : RingFilterBasis R⦄ {B : ι → Submodule R M} (h : SubmodulesBasis BR B) (m : M)
+          (i : ι)
+          → ∃ λ (U : Set R). U ∈ BR × U ⊆ (◌• m) ⁻¹' ⟦ B i ⟧
+      smul h m i = dec (h.smul' m i)
+
+  from SubmodulesBasis use encodes as SubmodulesBasis-encodes, mere as SubmodulesBasis-mere
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub submodules_basis_is_basis :
+        (BR : RingFilterBasis R) {B : ι → Submodule R M} (hB : SubmodulesBasis BR B)
+        → Up.Bases.SubmodulesBasis ⦃tR = topology BR⦄ B
+    unfolding Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    submodules_basis_is_basis BR hB =
+        Up.Bases.SubmodulesBasis.intro ⦃tR = topology BR⦄ (λ i j. dec (hB.inter' i j))
+          λ m i. obtain (SubmodulesBasis.smul ⦃BR = BR⦄ hB m i) λ V hV.
+            Filter.mem_of_superset {f = 𝓝⟬ topology BR ⟭ 𝟘}
+              (AddGroupFilterBasis.mem-nhds-zero BR.to_add_group_filter_basis hV.0) hV.1
+
+    -- The module filter basis associated to a ring filter basis and a compatible submodule basis.
+    -- This allows to build a topological module structure compatible with the given module
+    -- structure and the topology associated to the given ring filter basis.
+    unfoldable pub module_filter_basis :
+        ⦃neι : Nonempty ι⦄ (BR : RingFilterBasis R) {B : ι → Submodule R M}
+        (hB : SubmodulesBasis BR B)
+        → ModuleFilterBasis R M ⦃tR = topology BR⦄
+    module_filter_basis BR hB =
+        Up.Bases.SubmodulesBasis.to_module_filter_basis ⦃tR = _⦄ (submodules_basis_is_basis BR hB)
+
+pub from RingFilterBasis.SubmodulesBasis use
+    encodes as RingFilterBasis-SubmodulesBasis-encodes, mere as RingFilterBasis-SubmodulesBasis-mere

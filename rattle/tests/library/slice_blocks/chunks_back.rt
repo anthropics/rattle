@@ -1,38 +1,60 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-#![dialect(Rust)]
-
-fn mark(chunk: Option<&mut [u8]>) -> Option<usize> {
-    let chunk = chunk?;
-    chunk.iter_mut().for_each(|item| *item += 10);
-    Some(chunk.len())
-}
-
-fn main() {
-    for len in [0, 1, 3, 6, 7, 8] {
-        for index in [0, 1, 2, len, usize::MAX] {
-            let mut all = [[1u8, 2, 3, 4, 5, 6, 7, 8]; 4];
-            let items = &all[0][..len];
-            let (mut windows, mut chunks, mut exact) = (items.windows(3), items.chunks(3), items.chunks_exact(3));
-            let (mut back, mut back_exact) = (items.rchunks(3), items.rchunks_exact(3));
-            print!("{:?} {:?} ", windows.nth_back(index), windows.next_back());
-            print!("{:?} {:?} ", chunks.nth_back(index), chunks.next_back());
-            print!("{:?} {:?} ", exact.nth_back(index), exact.next_back());
-            print!("{:?} {:?} ", back.nth_back(index), back.next_back());
-            print!("{:?} {:?} ", back_exact.nth_back(index), back_exact.next_back());
-            println!("{:?} {:?}", exact.remainder(), back_exact.remainder());
-
-            let [one, two, three, four] = &mut all;
-            let mut chunks = one[..len].chunks_mut(3);
-            let mut exact = two[..len].chunks_exact_mut(3);
-            let mut back = three[..len].rchunks_mut(3);
-            let mut back_exact = four[..len].rchunks_exact_mut(3);
-            print!("{:?} {} {:?} ", mark(chunks.nth_back(index)), chunks.len(), chunks.next_back());
-            print!("{:?} {} {:?} ", mark(exact.nth_back(index)), exact.len(), exact.next_back());
-            print!("{:?} {} {:?} ", mark(back.nth_back(index)), back.len(), back.next_back());
-            print!("{:?} {} {:?} ", mark(back_exact.nth_back(index)), back_exact.len(), back_exact.next_back());
-            println!("{all:?}");
-        }
-    }
-}
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None Some([1]) None None None Some([1]) None None None [1] [1]
+Some(1) 0 None None 0 None Some(1) 0 None None 0 None [[11, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [11, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [1] [1]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [1] [1]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [1] [1]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [1] [1]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+Some([1, 2, 3]) None Some([1, 2, 3]) None Some([1, 2, 3]) None Some([1, 2, 3]) None Some([1, 2, 3]) None [] []
+Some(3) 0 None Some(3) 0 None Some(3) 0 None Some(3) 0 None [[11, 12, 13, 4, 5, 6, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+Some([4, 5, 6]) Some([3, 4, 5]) Some([4, 5, 6]) Some([1, 2, 3]) Some([4, 5, 6]) Some([1, 2, 3]) Some([1, 2, 3]) Some([4, 5, 6]) Some([1, 2, 3]) Some([4, 5, 6]) [] []
+Some(3) 1 Some([1, 2, 3]) Some(3) 1 Some([1, 2, 3]) Some(3) 1 Some([4, 5, 6]) Some(3) 1 Some([4, 5, 6]) [[1, 2, 3, 14, 15, 16, 7, 8], [1, 2, 3, 14, 15, 16, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8]]
+Some([3, 4, 5]) Some([2, 3, 4]) Some([1, 2, 3]) None Some([1, 2, 3]) None Some([4, 5, 6]) None Some([4, 5, 6]) None [] []
+Some(3) 0 None Some(3) 0 None Some(3) 0 None Some(3) 0 None [[11, 12, 13, 4, 5, 6, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8], [1, 2, 3, 14, 15, 16, 7, 8], [1, 2, 3, 14, 15, 16, 7, 8]]
+Some([2, 3, 4]) Some([1, 2, 3]) None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [] []
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+Some([5, 6, 7]) Some([4, 5, 6]) Some([7]) Some([4, 5, 6]) Some([4, 5, 6]) Some([1, 2, 3]) Some([1]) Some([2, 3, 4]) Some([2, 3, 4]) Some([5, 6, 7]) [7] [1]
+Some(1) 2 Some([4, 5, 6]) Some(3) 1 Some([1, 2, 3]) Some(1) 2 Some([2, 3, 4]) Some(3) 1 Some([5, 6, 7]) [[1, 2, 3, 4, 5, 6, 17, 8], [1, 2, 3, 14, 15, 16, 7, 8], [11, 2, 3, 4, 5, 6, 7, 8], [1, 12, 13, 14, 5, 6, 7, 8]]
+Some([4, 5, 6]) Some([3, 4, 5]) Some([4, 5, 6]) Some([1, 2, 3]) Some([1, 2, 3]) None Some([2, 3, 4]) Some([5, 6, 7]) Some([5, 6, 7]) None [7] [1]
+Some(3) 1 Some([1, 2, 3]) Some(3) 0 None Some(3) 1 Some([5, 6, 7]) Some(3) 0 None [[1, 2, 3, 14, 15, 16, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8], [1, 12, 13, 14, 5, 6, 7, 8], [1, 2, 3, 4, 15, 16, 17, 8]]
+Some([3, 4, 5]) Some([2, 3, 4]) Some([1, 2, 3]) None None None Some([5, 6, 7]) None None None [7] [1]
+Some(3) 0 None None 0 None Some(3) 0 None None 0 None [[11, 12, 13, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 15, 16, 17, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [7] [1]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [7] [1]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+Some([6, 7, 8]) Some([5, 6, 7]) Some([7, 8]) Some([4, 5, 6]) Some([4, 5, 6]) Some([1, 2, 3]) Some([1, 2]) Some([3, 4, 5]) Some([3, 4, 5]) Some([6, 7, 8]) [7, 8] [1, 2]
+Some(2) 2 Some([4, 5, 6]) Some(3) 1 Some([1, 2, 3]) Some(2) 2 Some([3, 4, 5]) Some(3) 1 Some([6, 7, 8]) [[1, 2, 3, 4, 5, 6, 17, 18], [1, 2, 3, 14, 15, 16, 7, 8], [11, 12, 3, 4, 5, 6, 7, 8], [1, 2, 13, 14, 15, 6, 7, 8]]
+Some([5, 6, 7]) Some([4, 5, 6]) Some([4, 5, 6]) Some([1, 2, 3]) Some([1, 2, 3]) None Some([3, 4, 5]) Some([6, 7, 8]) Some([6, 7, 8]) None [7, 8] [1, 2]
+Some(3) 1 Some([1, 2, 3]) Some(3) 0 None Some(3) 1 Some([6, 7, 8]) Some(3) 0 None [[1, 2, 3, 14, 15, 16, 7, 8], [11, 12, 13, 4, 5, 6, 7, 8], [1, 2, 13, 14, 15, 6, 7, 8], [1, 2, 3, 4, 5, 16, 17, 18]]
+Some([4, 5, 6]) Some([3, 4, 5]) Some([1, 2, 3]) None None None Some([6, 7, 8]) None None None [7, 8] [1, 2]
+Some(3) 0 None None 0 None Some(3) 0 None None 0 None [[11, 12, 13, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 16, 17, 18], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [7, 8] [1, 2]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]
+None None None None None None None None None None [7, 8] [1, 2]
+None 0 None None 0 None None 0 None None 0 None [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]]

@@ -1,93 +1,72 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The checks that read a file's lines know one module in each file.
+//! The order of a generated constructor's fields is checked by its name, so no file that a snippet can
+//! reach may pass it on under another.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use antt_elab::layout::layout;
-use antt_elab::token::Rw;
-use antt_elab::token::TokKind;
+use antt_elab::parse::parse;
 use antt_elab::token::lex;
+use antt_terms::StackBudget;
 
 use crate::library::Library;
+use crate::module::Definition;
+use crate::outline::unescaped;
+use crate::project::JOINER;
 use crate::report::Error;
 
-/// An error for each named module that is written inside another's file.
-pub(crate) fn modules_in_place(libraries: &[Library]) -> Vec<Error> {
+/// An error for each `pub use` that renames an item with the name of such a constructor.
+pub(crate) fn renamed_constructors(libraries: &[Library], stack: StackBudget) -> Vec<Error> {
+    let modules = || libraries.iter().flat_map(|it| it.generated().into_values());
+    let definitions = modules().flat_map(|it| &it.definitions);
+    let ordered = definitions.flat_map(Definition::constructors_of_several_fields);
+    let ordered = BTreeSet::from_iter(ordered);
+    if ordered.is_empty() {
+        return Vec::new();
+    }
+
+    let used = modules().flat_map(|it| &it.used);
+    let used = BTreeSet::from_iter(used.map(|it| it.names().join(JOINER) + JOINER));
+    let in_reach = libraries.iter().filter(|library| {
+        // A module that was split off is a library below its root.
+        let name = format!("{}{JOINER}", library.name);
+        used.iter().any(|it| name.starts_with(it))
+    });
+
     let mut errors = Vec::new();
-    let files = libraries.iter().flat_map(Library::files);
-    for (_, file) in files.filter(|(_, file)| may_have_one(&file.text)) {
-        for range in names_in(&file.text).unwrap_or_default() {
-            let message = "this module needs a file of its own";
-            errors.push(Error::in_file(file.location_id, range, message));
+    for (_, file) in in_reach.flat_map(Library::files) {
+        let renames = renames_in(&file.text, stack).unwrap_or_default();
+        for (item, range) in renames {
+            if ordered.contains(&item) {
+                let message = "a constructor can be passed on only under its declared name";
+                errors.push(Error::in_file(file.location_id, range, message));
+            }
         }
     }
     errors
 }
 
-/// It says no only if the text plainly has none, which spares most files the lexer.
-fn may_have_one(text: &str) -> bool {
-    let is_odd = |it: char| (it.is_control() || it.is_whitespace()) && !matches!(it, ' ' | '\n');
-    if !text.contains("where") {
-        return false;
-    }
-    text.contains("{-")
-        || text.contains(is_odd)
-        || text.match_indices("mod").any(|(at, _)| !is_plainly_none(text, at))
-}
-
-/// For the letters `mod`, in a text with no block comment and no space but blanks and line ends.
-fn is_plainly_none(text: &str, at: usize) -> bool {
-    let is_in_name = |it: char| it.is_ascii_alphanumeric() || it == '_';
-    let before = text[..at].rsplit('\n').next().unwrap_or_default();
-    let after = &text[at + "mod".len()..];
-    let after = after.strip_prefix("ule").unwrap_or(after);
-
-    let ends_a_name = before.strip_suffix(['-', '.']).unwrap_or(before).ends_with(is_in_name);
-    let begins_a_name = after.strip_prefix('-').unwrap_or(after).starts_with(is_in_name);
-    let is_in_comment = before.trim_start().starts_with("-- ") && !before.contains('"');
-    if ends_a_name || begins_a_name || is_in_comment {
-        return true;
-    }
-
-    let rest = after.trim_start_matches(' ');
-    if rest.starts_with("_ ") || rest.starts_with(['{', '(', '⦃']) {
-        return true;
-    }
-
-    // A name ends the line, and the next line begins another declaration.
-    let below = rest.trim_start_matches(is_in_name);
-    let next = below.trim_start_matches('\n');
-    let begins_another = next.starts_with(is_in_name) && !next.starts_with("where");
-    below.len() < rest.len() && (next.is_empty() || next.len() < below.len() && begins_another)
-}
-
-/// The name in each `mod NAME .. where` that has lines below it. With none, the line is the file's own. A
-/// file that antt can't read has none, and checking it says why.
-fn names_in(text: &str) -> Option<Vec<Range<u32>>> {
+/// Each item that the file passes on under another name, with the place of that name. A file that
+/// doesn't parse has none, and checking it says why.
+fn renames_in(text: &str, stack: StackBudget) -> Option<Vec<(String, Range<u32>)>> {
     let tokens = layout(text, lex(text).ok()?).ok()?;
-    let kind = |index: usize| tokens.toks.get(index).map_or(TokKind::Eof, |it| it.kind);
-    let ends_the_line = |index: &usize| {
-        use TokKind::{Eof, VClose, VOpen, VSep};
-        matches!(kind(*index), TokKind::Rw(Rw::Where) | VOpen | VSep | VClose | Eof)
-    };
+    let file = parse(text, &tokens, stack).ok()?;
 
     let mut found = Vec::new();
-    for index in 0..tokens.toks.len() {
-        let begins = matches!(kind(index), TokKind::Rw(Rw::Mod | Rw::Module));
-        if !begins || !matches!(kind(index + 1), TokKind::Name | TokKind::QName) {
+    for leaf in file.uses().into_iter().chain(file.uses_in_the_body()) {
+        // With no braces it names a module.
+        let passes_on_an_item = leaf.public && !leaf.groups.is_empty();
+        let Some(alias) = leaf.alias.filter(|_| passes_on_an_item) else {
             continue;
-        }
-        // A parameter's type can open a block of its own, by `do`.
-        let mut depth = 0;
-        let end = (index..tokens.toks.len()).find(|at| {
-            depth += i32::from(kind(*at).opens_bracket()) - i32::from(kind(*at).closes_bracket());
-            depth == 0 && ends_the_line(at)
-        })?;
-        if kind(end) == TokKind::Rw(Rw::Where) && kind(end + 2) != TokKind::VClose {
-            let span = tokens.toks[index + 1].span;
-            found.push(span.start..span.end);
+        };
+        let whole = unescaped(&leaf.whole(text, &tokens));
+        let item = whole.rsplit('.').next().unwrap_or_default();
+        if item != unescaped(tokens.text(text, alias)) {
+            let span = tokens.toks.get(alias.0 as usize)?.span;
+            found.push((item.to_string(), span.start..span.end));
         }
     }
     Some(found)

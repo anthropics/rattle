@@ -1,31 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A variable of a left-hand side is its binder, not its spelling (the matches specification, 4.1 and 11.1). Each `_` of `(_ → h)` is a field of its own that no text can name, so two of
--- them in one case are not one variable bound twice. With no motive written `h` is the form's own function at that field; under a motive it is the eliminator's hypothesis.
+-- `dt2` stands at `(zero , b)` and the match at `(suc zero , suc zero)`: the first components clash, so the case is impossible and needs no clause, by
+-- clauses and in an `elim` expression. The tests hold by computation.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data T : Type 0 where
-  leaf : T
-  node : T → T → T
+data Eq (A : Type 0) (x : A) : A → Type 0 where
+  rfl : Eq A x x
 
-abbrev plus : ℕ → ℕ → ℕ
-plus zero b = b
-plus (suc a) b = suc (plus a b)
+data DT : ℕ × ℕ → Type 0 where
+  dt0 : {a b : ℕ} → DT (a , b)
+  dt1 : {p : ℕ × ℕ} → DT p → DT p
+  dt2 : {b : ℕ} → DT (zero , b)
 
-abbrev leaves : T → ℕ
-leaves t = elim t [ leaf ↦ suc zero | node (_ → h) (_ → k) ↦ plus h k ]
+abbrev c : DT (suc zero , suc zero) → ℕ
+c (dt0 {a = a}) = a
+c (dt1 _) = zero
 
-abbrev leaves-by-a-motive : T → ℕ
-leaves-by-a-motive t = elim t as (λ _. ℕ) [ leaf ↦ suc zero | node (_ → h) (_ → k) ↦ plus h k ]
+abbrev f : DT (suc zero , suc zero) → ℕ
+f v = elim v [ dt0 {a = a} ↦ a | dt1 _ ↦ zero ]
 
-data Same (A : Type 0) (a : A) : A → Type 0 where
-  same : Same A a a
+tc : Eq ℕ (c dt0) (suc zero)
+tc = rfl
 
-three : Same ℕ (leaves (node leaf (node leaf leaf))) (suc (suc (suc zero)))
-three = same
-
-three-by-a-motive : Same ℕ (leaves-by-a-motive (node (node leaf leaf) leaf)) (suc (suc (suc zero)))
-three-by-a-motive = same
+tf : Eq ℕ (f (dt1 dt0)) zero
+tf = rfl

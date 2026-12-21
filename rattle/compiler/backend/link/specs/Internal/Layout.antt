@@ -1,94 +1,57 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a `Layout` knows.
+-- What a `Measure` knows.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.limits.specs.TheConstants use MAX_IMAGE_BYTES
-from Rattle.link.specs.Internal.Measure use AreSizesOf, IsMeasureOf, definitions_in
-from Rattle.link.specs.Internal.Sections use end_of, first_local, locals_end, site_at, start_of
-from Rattle.link.specs.Internal.Table use Finds, find_in
-from Rattle.link.specs.Link use CanLayOut, IsAlignment, footprint
-from Rattle.link.specs.Types.Layout use Layout
-from Rattle.link.types use
-    Pointers, ThreadLocals, layout-Owner as Owner, layout-measure-Placed as Placed,
-    layout-table-Entry as Entry, section-Site as Site
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.link.specs.Internal.Sections use IsBeside, room_for_all, section_of, size_in, total
+from Rattle.link.specs.Link use IsPlaceable, footprint
+from Rattle.link.specs.Types.LayoutMeasure use Measure
+from Rattle.link.specs.Types.SectionSizes use Sizes
+from Rattle.link.types use ThreadLocals, layout-measure-Placed as Placed, section-Section as Section
 from Rattle.object.specs.Contents use align_of
-from Rattle.object.specs.Object use Declaration, Definition, symbol_of
-from Rattle.object.types use
-    FirstLocal, LoadAddress, LocalsAlign, LocalsEnd, LocalsStart, Marker, PointersEnd,
-    PointersStart, symbol-Symbol as Symbol
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Options use IsSome, IsSomeAnd
-from RattleLemmas.Quantifiers use All, Contains
-from native.List use length
+from Rattle.object.specs.Object use Definition
+from RattleLemmas.Lists use flat_map, sum_by
+from RattleLemmas.Quantifiers use All
+from RattleOwnership.References use RefValue as Bor
+from native.List use get_or, length, take
 from std.List use List, map
-from std.Logic use ◌↔◌
-from std.Option use Option, get_or, map as option_map
 from std.Path use ◌≡◌
 
-abbrev pub find : Layout → Symbol → Option Entry
-find layout = find_in layout.table
+abbrev pub definitions_in : List Placed → List Definition
+definitions_in = map λ it. it.definition.now
 
-unfoldable pub address_in : Layout → Symbol → ℕ
-address_in layout (Marker LoadAddress) = 0
-address_in layout (Marker PointersStart) = start_of layout.sizes Pointers
-address_in layout (Marker PointersEnd) = end_of layout.sizes Pointers
-address_in layout (Marker LocalsStart) = start_of layout.sizes ThreadLocals
-address_in layout (Marker LocalsEnd) = locals_end layout.sizes
-address_in layout (Marker FirstLocal) = first_local layout.sizes
-address_in layout (Marker LocalsAlign) = layout.sizes.widest.align
-address_in layout symbol =
-    get_or (option_map (λ (entry : Entry). entry.site.address) (find layout symbol)) 0
+abbrev pub in_pieces : List (Bor (List Placed)) → List Definition
+in_pieces = flat_map λ piece. definitions_in piece.now
 
-abbrev pub HasAddress : Layout → Symbol → Type 0
-HasAddress _ (Marker _) = ⊤
-HasAddress layout symbol = IsSome (find layout symbol)
+-- The slot of an item that comes after those in `before`.
+abbrev pub slot_after : (before : List Definition) → Definition → ℕ
+slot_after before it = room_for_all (section_of it.contents) before
 
-abbrev pub padding_in : Layout → Symbol → ℕ
-padding_in layout symbol =
-    get_or (option_map (λ (entry : Entry). entry.site.padding) (find layout symbol)) 0
+pub record IsCounted (sizes : Sizes) (before : List Definition) (it : Definition) : Type 0 where
+  pub in_align : align_of it.contents ≤ sizes.align
+  pub is_beside :
+      section_of it.contents ≡ ThreadLocals
+      → IsBeside sizes.widest (slot_after before it) it.contents
 
--- The layout has the item's symbol, and room for it.
-pub record IsPlaced (layout : Layout) (it : Definition) : Type 0 where
-  pub is_found : IsSome (find layout (symbol_of it))
-  pub fits : footprint it.contents ≤ MAX_IMAGE_BYTES
-  pub padding : padding_in layout (symbol_of it) < align_of it.contents
+pub record AreSizesOf (sizes : Sizes) (definitions : List Definition) : Type 0 where
+  pub are_placeable : All IsPlaceable definitions
+  pub each : (section : Section) → size_in sizes section ≡ room_for_all section definitions
+  pub in_total : total sizes ≡ sum_by (λ it. footprint it.contents) definitions
+  pub align_is_least : (bound : ℕ)
+      → 4096 ≤ bound
+      → All (λ it. align_of it.contents ≤ bound) definitions
+      → sizes.align ≤ bound
+  pub are_counted : (k : ℕ) (default : Definition)
+      → k < length definitions
+      → IsCounted sizes (take k definitions) (get_or definitions k default)
 
-abbrev pub Provides : Layout → Declaration → Type 0
-Provides layout declaration =
-    IsSomeAnd (find layout declaration.symbol) λ entry. entry.declaration.now ≡ declaration
+pub record IsMeasureOf (sizes : Sizes) (items : List Placed) : Type 0 where
+  pub sizes_of : AreSizesOf sizes (definitions_in items)
+  pub slots : (k : ℕ) (default : Placed)
+      → k < length items
+      → let it = get_or items k default in
+        it.slot ≡ slot_after (take k (definitions_in items)) it.definition.now
 
-pub record IsLayoutOf (layout : Layout) (definitions : List Definition) : Type 0 where
-  pub can_lay_out : CanLayOut definitions
-  pub sizes_of : AreSizesOf layout.sizes definitions
-  pub finds : Finds layout.sizes (λ _. ⊤) (find layout) definitions
-  pub has_items : definitions_in layout.items ≡ definitions
-  pub is_measured : IsMeasureOf layout.sizes layout.items
-
-pub record IsSiteOf (layout : Layout) (it : Definition) (site : Site) : Type 0 where
-  pub address : site.address ≡ address_in layout (symbol_of it)
-  pub padding : site.padding ≡ padding_in layout (symbol_of it)
-
--- The item is in this slot of its section.
-pub record IsAt (layout : Layout) (item : Placed) : Type 0 where
-  pub fits : item.slot ≤ MAX_IMAGE_BYTES
-  pub is_alignment : IsAlignment (align_of item.definition.now.contents)
-  pub site :
-      IsSiteOf layout item.definition.now
-        (site_at layout.sizes item.definition.now.contents item.slot)
-
-abbrev pub IsSettled : Layout → Placed → Type 0
-IsSettled layout item = IsAt layout item × IsPlaced layout item.definition.now
-
-abbrev pub IsBetween : Layout → (first end : ℕ) → Symbol → Type 0
-IsBetween layout first end symbol =
-    IsSomeAnd (find layout symbol) λ entry. (first ≤ entry.index) × (entry.index < end)
-
-pub record Owns (layout : Layout) (owner : Owner) : Type 0 where
-  pub definitions : definitions_in owner.items.now ≡ owner.object.now.definitions
-  pub are_settled : All (IsSettled layout) owner.items.now
-  pub fits : owner.first + length owner.items.now < 2 ^ 64
-  pub in_range : (symbol : Symbol)
-      → IsBetween layout owner.first (owner.first + length owner.items.now) symbol
-        ↔ Contains (map symbol_of owner.object.now.definitions) symbol
+abbrev pub IsMeasured : Measure → Type 0
+IsMeasured it = IsMeasureOf it.sizes it.items

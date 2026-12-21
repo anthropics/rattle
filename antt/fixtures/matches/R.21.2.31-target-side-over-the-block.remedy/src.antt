@@ -2,7 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, pd, h, E, c, Fc, C3
+from fx.src use t
 
-mod _ (a : ℕ) where
-  abbrev pub t : (n w : ℕ) → E Fc n w (h a (pd n)) → ℕ
-  t n w (c f m) = f
+abbrev cl : (a f : ℕ) → Id ℕ (t a (suc f) (h a f) (c f (h a f))) f
+cl a f = refl

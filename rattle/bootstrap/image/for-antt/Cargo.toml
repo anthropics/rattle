@@ -1,15 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-# antt's program asks for mimalloc, which is in C. build_antt in ../../steps.sh gives it this instead.
+//! Gives stage 0 the image's allocator and memory functions.
 
-[package]
-name = "mimalloc"
-version = "0.1.52"
-edition = "2024"
+#[path = "../allocator.rs"]
+mod allocator;
 
-[lib]
-path = "lib.rs"
+#[path = "../memory.rs"]
+mod memory;
 
-[features]
-no_thp = []
+pub use allocator::Allocator as MiMalloc;

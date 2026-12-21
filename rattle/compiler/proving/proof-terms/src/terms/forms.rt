@@ -1,510 +1,260 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type's head, with the parts that such a head always has.
+//! Reads the terms that `statements` writes.
 
-use std::marker::Model;
-use crate::Unsupported;
 use crate::builder::Builder;
-use crate::terms::digests::{Digest, are_equal};
-use crate::terms::expr::Expr;
-use crate::terms::refusals::Flaw;
-use std::slice::from_ref;
-use std::sync::Arc;
-use types::{Access, DataRef, Head, HeadRef, ImplRef, LangItem, Level, Scalar, TraitRef};
-
-/// Each lifetime is a list of keys, unless the type is a table's.
-pub(crate) struct Instance<'a> {
-    pub(crate) head: Head,
-    /// The same, with the item that it names.
-    pub(crate) named: HeadRef<'a>,
-    pub(crate) lifetimes: Vec<Expr<'a>>,
-    /// A witness that isn't fitted yet may lack some.
-    pub(crate) levels: Vec<Option<Level>>,
-    pub(crate) parts: Vec<Type<'a>>,
-    /// For a table's type, the list that stands for the lifetimes which the function's bounds fix
-    /// (`certificate/fixed_lifetimes.rt`). Each parameter in it has the same.
-    pub(crate) fixed: Option<Expr<'a>>,
-    pub(crate) digest: Digest,
-    form: Form<'a>,
-}
-
-pub(crate) type Type<'a> = Arc<Instance<'a>>;
+use crate::terms::expr::{Binder, Braces, Expr, Exprs, Field, Node, sum};
+use antt::{Fields, Term};
+use stack::{Machine, Step};
+use types::Level;
 
 #[derive(Drop)]
-pub(crate) enum Form<'a> {
-    Reference(Access, Borrowed<'a>),
-    Slice {
-        is_mut: bool,
-        elements: Borrowed<'a>,
-    },
-    /// A `&dyn` or a `&mut dyn`.
-    Object { is_mut: bool, object: Borrowed<'a> },
-    PinnedObject(Borrowed<'a>),
-    /// The box may be pinned.
-    BoxedObject(Type<'a>),
-    Array { element: Type<'a>, length: Type<'a> },
-    Function { binds: u32, result: Type<'a> },
-    /// With its own lifetime.
-    Dyn(Expr<'a>),
-    Table { hidden: Type<'a>, object: Type<'a> },
-    Overlap(Type<'a>, Type<'a>),
-    Binding(u32, Type<'a>),
-    /// With the witness that it is a part of.
-    Part(u32, Type<'a>),
-    Apply(u32, Type<'a>),
-    Other,
+pub(crate) struct Importer<'t, 'a> {
+    exprs: &'a Exprs,
+    has_outer_ghosts: bool,
+    variables: &'t [Expr<'a>],
+    /// How many binders are around, without those of picked arguments, which go by name.
+    depth: usize,
+    /// All the variables that the term binds around here. They follow `variables`.
+    opened: Vec<Binder<'a>>,
+    /// The shared parts around here, the innermost last.
+    shared: Vec<(&'t str, Expr<'a>)>,
+    /// Whether it has met a form that it can't read.
+    is_lost: bool,
 }
 
-/// What a reference, a slice or a pointer to a `dyn` points to, and for how long.
-#[derive(Clone, Drop)]
-pub(crate) struct Borrowed<'a> {
-    pub(crate) lifetime: Expr<'a>,
-    pub(crate) target: Type<'a>,
+#[derive(Clone, Copy)]
+pub(crate) enum Part<'t> {
+    Term(&'t Term),
+    Record(&'t Fields),
+    Telescope(&'t Fields),
 }
 
-/// A type whose parts haven't been counted.
-#[derive(Drop)]
-pub(crate) struct Draft<'a> {
-    pub(crate) head: HeadRef<'a>,
-    pub(crate) lifetimes: Vec<Expr<'a>>,
-    pub(crate) levels: Vec<Option<Level>>,
-    pub(crate) parts: Vec<Type<'a>>,
+/// What waits for a part.
+#[derive(Clone, Copy)]
+pub(crate) enum Frame<'t, 'a> {
+    /// The second part comes next.
+    First(Both<'a>, Part<'t>),
+    Second(Both<'a>, Expr<'a>),
+    /// With the depth outside.
+    LambdaBody(Binder<'a>, usize),
+    Projected(&'t str),
+    /// With its name, and the term that uses it.
+    Shared(&'t str, &'t Term),
+    Sharing,
 }
 
-/// A type that waits for its parts.
-#[derive(Drop)]
-pub(crate) struct Outline<'a> {
-    pub(crate) head: HeadRef<'a>,
-    pub(crate) lifetimes: Vec<Expr<'a>>,
-    pub(crate) levels: Vec<Option<Level>>,
+/// A form with two parts.
+#[derive(Clone, Copy)]
+pub(crate) enum Both<'a> {
+    Apply,
+    Pair,
+    /// A field's value, and the record of the later fields.
+    Field(Binder<'a>),
+    /// These bind a variable in their second part.
+    Let(Binder<'a>),
+    FieldType(Binder<'a>),
 }
 
-impl<'a> Drop for Instance<'a> {
-    fn drop(&mut self) {
-        let mut pending = self.take_parts();
-        while let Some(part) = pending.pop() {
-            if let Some(mut last_use) = Arc::into_inner(part) {
-                pending.append(&mut last_use.take_parts());
-            }
-        }
+fn read_levels(levels: &[antt::Level]) -> Option<Vec<Level>> {
+    let mut all = Vec::new();
+    for level in levels {
+        all.push(read_level(level)?);
     }
+    Some(all)
 }
 
-impl<'a> Instance<'a> {
-    /// Those that its form has come twice.
-    fn take_parts(&mut self) -> Vec<Type<'a>> {
-        let mut parts = std::mem::take(&mut self.parts);
-        match std::mem::replace(&mut self.form, Form::Other) {
-            Form::Reference(_, Borrowed { target: part, .. })
-            | Form::Slice {
-                elements: Borrowed { target: part, .. },
-                ..
-            }
-            | Form::Object {
-                object: Borrowed { target: part, .. },
-                ..
-            }
-            | Form::PinnedObject(Borrowed { target: part, .. })
-            | Form::BoxedObject(part)
-            | Form::Function { result: part, .. }
-            | Form::Binding(_, part)
-            | Form::Part(_, part)
-            | Form::Apply(_, part) => parts.push(part),
-            Form::Array {
-                element: first,
-                length: second,
-            }
-            | Form::Table {
-                hidden: first,
-                object: second,
-            }
-            | Form::Overlap(first, second) => {
-                parts.push(first);
-                parts.push(second);
-            }
-            Form::Dyn(_) | Form::Other => {}
-        }
-        parts
+fn read_level(level: &antt::Level) -> Option<Level> {
+    if level.is_blank() {
+        return Some(Level::inferred(0));
     }
-
-    pub(crate) fn form(&self) -> &Form<'a> {
-        &self.form
+    let mut read = Level::number(level.constant())?;
+    if let Some(steps) = level.above_logic() {
+        read = read.max(Level::LOGIC.plus(steps)?);
     }
-
-    pub(crate) fn borrowed(&self) -> Option<&Borrowed<'a>> {
-        match &self.form {
-            Form::Reference(_, it)
-            | Form::Slice { elements: it, .. }
-            | Form::Object { object: it, .. }
-            | Form::PinnedObject(it) => Some(it),
-            _ => None,
-        }
+    for &(index, steps) in level.above_further() {
+        read = read.max(Level::declared(index)?.plus(steps)?);
     }
-
-    pub(crate) fn is_pinned_object(&self) -> bool {
-        matches!(self.form, Form::PinnedObject(_))
-    }
-
-    /// The `dyn` that it points to.
-    pub(crate) fn object(&self) -> Option<&Type<'a>> {
-        match &self.form {
-            Form::Object { object, .. } | Form::PinnedObject(object) => Some(&object.target),
-            Form::BoxedObject(object) => Some(object),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn after_first_part(&self) -> &[Type<'a>] {
-        match self.parts.as_slice() {
-            [_, others @ ..] => others,
-            none => none,
-        }
-    }
-
-    /// One that nothing has decided is the logic's.
-    pub(crate) fn decided_levels(&self) -> Vec<Level> {
-        self.levels
-            .iter()
-            .map(|it| it.unwrap_or(Level::LOGIC))
-            .collect()
-    }
-
-    /// A copy to change.
-    pub(crate) fn draft(&self) -> Draft<'a> {
-        Draft {
-            head: self.named,
-            lifetimes: self.lifetimes.clone(),
-            levels: self.levels.clone(),
-            parts: self.parts.clone(),
-        }
-    }
-
-    pub(crate) fn scalar(scalar: Scalar) -> Type<'a> {
-        plain(Head::Scalar(scalar), Vec::new())
-    }
-
-    pub(crate) fn number(value: u64) -> Type<'a> {
-        plain(Head::Number(value), Vec::new())
-    }
-
-    /// A witness has lifetimes if its bound is for all of them.
-    pub(crate) fn parameter(index: u32, lifetimes: &[Expr<'a>]) -> Type<'a> {
-        plain(Head::Parameter(index), lifetimes.to_vec())
-    }
-
-    /// The same parameter, in a table's type.
-    pub(crate) fn fixing(&self, list: Expr<'a>) -> Type<'a> {
-        completed(self.draft(), Form::Other, Some(list))
-    }
-
-    pub(crate) fn reference(access: Access, lifetime: Expr<'a>, target: &Type<'a>) -> Type<'a> {
-        let borrowed = Borrowed {
-            lifetime,
-            target: target.clone(),
-        };
-        let draft = Draft {
-            head: HeadRef::Plain(Head::Reference(access)),
-            lifetimes: vec![lifetime],
-            levels: Vec::new(),
-            parts: vec![target.clone()],
-        };
-        with_form(draft, Form::Reference(access, borrowed))
-    }
-
-    pub(crate) fn array(element: &Type<'a>, length: &Type<'a>) -> Type<'a> {
-        let form = Form::Array {
-            element: element.clone(),
-            length: length.clone(),
-        };
-        let draft = Draft {
-            head: HeadRef::Plain(Head::Array),
-            lifetimes: Vec::new(),
-            levels: Vec::new(),
-            parts: vec![element.clone(), length.clone()],
-        };
-        with_form(draft, form)
-    }
-
-    pub(crate) fn part_of(witness: &Type<'a>, index: u32) -> Type<'a> {
-        let draft = Draft {
-            head: HeadRef::Plain(Head::Part(index)),
-            lifetimes: Vec::new(),
-            levels: Vec::new(),
-            parts: vec![witness.clone()],
-        };
-        with_form(draft, Form::Part(index, witness.clone()))
-    }
-
-    pub(crate) fn witness(
-        it: ImplRef<'a>,
-        lifetimes: &[Expr<'a>],
-        levels: &[Level],
-        arguments: &[Type<'a>],
-    ) -> Type<'a> {
-        let count = it.item().generics().levels().len();
-        let draft = Draft {
-            head: HeadRef::Impl(it),
-            lifetimes: lifetimes.to_vec(),
-            levels: levels.iter().take(count).map(|it| Some(*it)).collect(),
-            parts: arguments.to_vec(),
-        };
-        with_form(draft, Form::Other)
-    }
-
-    /// A `dyn` with no bounds.
-    pub(crate) fn object_of_nothing(lifetime: Expr<'a>) -> Type<'a> {
-        let draft = Draft {
-            head: HeadRef::Plain(Head::Dyn),
-            lifetimes: vec![lifetime],
-            levels: Vec::new(),
-            parts: Vec::new(),
-        };
-        with_form(draft, Form::Dyn(lifetime))
-    }
-
-    /// A bound with no arguments but its levels.
-    pub(crate) fn plain_bound(of: TraitRef<'a>, levels: Vec<Option<Level>>) -> Type<'a> {
-        let draft = Draft {
-            head: HeadRef::Bound {
-                of,
-                binds: 0,
-                has_self: false,
-            },
-            lifetimes: Vec::new(),
-            levels,
-            parts: Vec::new(),
-        };
-        with_form(draft, Form::Other)
-    }
-
-    /// A witness's family, at its own arguments.
-    pub(crate) fn applied(
-        witness: &Type<'a>,
-        index: u32,
-        lifetimes: &[Expr<'a>],
-        own: &[Type<'a>],
-    ) -> Type<'a> {
-        let mut parts = vec![witness.clone()];
-        parts.extend_from_slice(own);
-        let draft = Draft {
-            head: HeadRef::Plain(Head::Apply(index)),
-            lifetimes: lifetimes.to_vec(),
-            levels: Vec::new(),
-            parts,
-        };
-        with_form(draft, Form::Apply(index, witness.clone()))
-    }
-}
-
-/// The first binding of the part with this index, and the value that it gives.
-pub(crate) fn binding_in<'t, 'a>(
-    parts: &'t [Type<'a>],
-    index: u32,
-) -> Option<(&'t Type<'a>, &'t Type<'a>)> {
-    for part in parts {
-        if let Form::Binding(bound, value) = part.form()
-            && *bound == index
-        {
-            return Some((part, value));
-        }
-    }
-    None
-}
-
-pub(crate) fn is_among<'a>(parts: &[Type<'a>], ty: &Type<'a>) -> bool {
-    for part in parts {
-        if are_equal(from_ref(part), from_ref(ty)) {
-            return true;
-        }
-    }
-    false
-}
-
-fn with_form<'a>(draft: Draft<'a>, form: Form<'a>) -> Type<'a> {
-    let mut fixed = None;
-    for part in &draft.parts {
-        fixed = fixed.or(part.fixed);
-    }
-    completed(draft, form, fixed)
-}
-
-fn completed<'a>(draft: Draft<'a>, form: Form<'a>, fixed: Option<Expr<'a>>) -> Type<'a> {
-    let Draft {
-        head,
-        lifetimes,
-        levels,
-        parts,
-    } = draft;
-    let digest = Digest::of(head.get(), &lifetimes, &parts);
-    Type::new(Instance {
-        head: head.get(),
-        named: head,
-        lifetimes,
-        levels,
-        parts,
-        fixed,
-        digest,
-        form,
-    })
-}
-
-fn plain<'a>(head: Head, lifetimes: Vec<Expr<'a>>) -> Type<'a> {
-    let draft = Draft {
-        head: HeadRef::Plain(head),
-        lifetimes,
-        levels: Vec::new(),
-        parts: Vec::new(),
-    };
-    with_form(draft, Form::Other)
-}
-
-/// That of the struct or enum that the head names.
-pub(crate) fn lang_of(head: HeadRef<'_>) -> Option<LangItem> {
-    match head {
-        HeadRef::Named(it) => it.item().lang(),
-        _ => None,
-    }
-}
-
-fn form_of<'a>(draft: &Draft<'a>) -> Option<Form<'a>> {
-    let lang = lang_of(draft.head);
-    Some(match (draft.head.get(), lang) {
-        (Head::Reference(access), _) => Form::Reference(access, borrowed_in(draft)?),
-        (_, Some(LangItem::RefSlice | LangItem::MutSlice)) => Form::Slice {
-            is_mut: lang == Some(LangItem::MutSlice),
-            elements: borrowed_in(draft)?,
-        },
-        (_, Some(LangItem::RefDyn | LangItem::MutDyn)) => Form::Object {
-            is_mut: lang == Some(LangItem::MutDyn),
-            object: borrowed_in(draft)?,
-        },
-        (_, Some(LangItem::PinDyn)) => Form::PinnedObject(borrowed_in(draft)?),
-        (_, Some(LangItem::BoxDyn | LangItem::PinBoxDyn)) => Form::BoxedObject(part_in(draft, 0)?),
-        (_, Some(LangItem::Table)) => Form::Table {
-            hidden: part_in(draft, 0)?,
-            object: part_in(draft, 1)?,
-        },
-        (_, Some(LangItem::Overlap)) => Form::Overlap(part_in(draft, 0)?, part_in(draft, 1)?),
-        (Head::Array, _) => Form::Array {
-            element: part_in(draft, 0)?,
-            length: part_in(draft, 1)?,
-        },
-        (Head::Function { binds, .. }, _) => Form::Function {
-            binds,
-            result: part_in(draft, 0)?,
-        },
-        (Head::Dyn, _) => Form::Dyn(*draft.lifetimes.first()?),
-        (Head::Binding(index), _) => Form::Binding(index, part_in(draft, 0)?),
-        (Head::Part(index), _) => Form::Part(index, part_in(draft, 0)?),
-        (Head::Apply(index), _) => Form::Apply(index, part_in(draft, 0)?),
-        _ => Form::Other,
-    })
-}
-
-fn part_in<'a>(draft: &Draft<'a>, index: usize) -> Option<Type<'a>> {
-    Some(draft.parts.get(index)?.clone())
-}
-
-fn borrowed_in<'a>(draft: &Draft<'a>) -> Option<Borrowed<'a>> {
-    Some(Borrowed {
-        lifetime: *draft.lifetimes.first()?,
-        target: part_in(draft, 0)?,
-    })
+    Some(read)
 }
 
 impl<'a> Builder<'a> {
-    pub(crate) fn instance(&self, draft: Draft<'a>) -> Type<'a> {
-        let Some(form) = form_of(&draft) else {
-            return self.no_type(Flaw::IllKinded);
+    pub(crate) fn import(&self, term: &Term, variables: &[Expr<'a>]) -> Expr<'a> {
+        let mut importer = Importer {
+            exprs: self.exprs,
+            has_outer_ghosts: self.has_outer_ghosts(),
+            variables,
+            depth: 0,
+            opened: Vec::new(),
+            shared: Vec::new(),
+            is_lost: false,
         };
-
-        let Draft {
-            head,
-            lifetimes,
-            mut levels,
-            parts,
-        } = draft;
-        let unwritten = statements::unwritten_level(&head);
-        levels.resize(statements::level_count(&head), None);
-        for level in &mut levels {
-            if level.is_none() && unwritten.is_fitted() {
-                *level = unwritten.in_header();
-            }
+        let read = stack::run(&mut importer, Part::Term(term));
+        if importer.is_lost {
+            self.refuse("a statement of a form that a proof can't cite");
         }
-        let draft = Draft {
-            head,
-            lifetimes,
-            levels,
-            parts,
-        };
-        self.recalled.made.only(with_form(draft, form))
-    }
-
-    pub(crate) fn formed(&self, outline: Outline<'a>, parts: Vec<Type<'a>>) -> Type<'a> {
-        let Outline {
-            head,
-            lifetimes,
-            levels,
-        } = outline;
-        self.instance(Draft {
-            head,
-            lifetimes,
-            levels,
-            parts,
-        })
-    }
-
-    /// Refuses the function, and stands in for a type.
-    pub(crate) fn no_type(&self, flaw: Flaw) -> Type<'a> {
-        self.flawed(flaw);
-        Instance::scalar(Scalar::Unit)
-    }
-
-    // Types whose form follows from how the body uses them
-
-    pub(crate) fn borrowed<'t>(&self, ty: &'t Type<'a>) -> Result<&'t Borrowed<'a>, Unsupported> {
-        self.found(ty.borrowed(), Flaw::IllTyped)
-    }
-
-    pub(crate) fn object<'t>(&self, pointer: &'t Type<'a>) -> Result<&'t Type<'a>, Unsupported> {
-        self.found(pointer.object(), Flaw::IllTyped)
-    }
-
-    /// Its hidden type and its `dyn`.
-    pub(crate) fn table<'t>(
-        &self,
-        ty: &'t Type<'a>,
-    ) -> Result<(&'t Type<'a>, &'t Type<'a>), Unsupported> {
-        match ty.form() {
-            Form::Table { hidden, object } => Ok((hidden, object)),
-            _ => Err(self.flawed(Flaw::IllTyped)),
-        }
-    }
-
-    /// Its struct or enum.
-    pub(crate) fn data(&self, ty: &Type<'a>) -> Result<DataRef<'a>, Unsupported> {
-        match ty.named {
-            HeadRef::Named(it) => Ok(it),
-            _ => Err(self.flawed(Flaw::IllTyped)),
-        }
-    }
-
-    /// Its element and its length.
-    pub(crate) fn array<'t>(
-        &self,
-        ty: &'t Type<'a>,
-    ) -> Result<(&'t Type<'a>, &'t Type<'a>), Unsupported> {
-        match ty.form() {
-            Form::Array { element, length } => Ok((element, length)),
-            _ => Err(self.flawed(Flaw::IllTyped)),
-        }
+        read
     }
 }
 
-/// It recurs through an `Arc`, so without this no clause could have it in its signature. None reads it.
-impl<'a> Model for Instance<'a> {
-    ghost Value = { Unit };
-    ghost Instance = { λ _ _ _ _ _ _ _ _. tt };
-    ghost any = { tt };
+impl<'t, 'a> Machine<Part<'t>> for Importer<'t, 'a> {
+    type Frame = Frame<'t, 'a>;
+
+    type Value = Expr<'a>;
+
+    fn start(&mut self, part: Part<'t>) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
+        let x = self.exprs;
+        match part {
+            Part::Term(term) => self.term(term),
+            Part::Record(Fields::Empty) => Step::Done(x.unit()),
+            Part::Record(Fields::Field(name, value, rest)) => Step::Call(
+                Part::Term(value),
+                Frame::First(Both::Field(x.common(name.as_str())), Part::Record(rest)),
+            ),
+            Part::Telescope(Fields::Empty) => Step::Done(x.record(Braces::Telescope, &[])),
+            Part::Telescope(Fields::Field(name, ty, rest)) => {
+                let field = Both::FieldType(x.common(name.as_str()));
+                Step::Call(Part::Term(ty), Frame::First(field, Part::Telescope(rest)))
+            }
+        }
+    }
+
+    fn resume(
+        &mut self,
+        frame: Frame<'t, 'a>,
+        part: Expr<'a>,
+    ) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
+        let x = self.exprs;
+        Step::Done(match frame {
+            Frame::First(form, second) => {
+                if let Both::Let(binder) | Both::FieldType(binder) = form {
+                    self.opened.push(binder);
+                    self.depth = sum(self.depth, 1);
+                }
+                return Step::Call(second, Frame::Second(form, part));
+            }
+            Frame::Second(Both::Let(binder), value) => {
+                self.close();
+                x.add(Node::Let(binder, value, part))
+            }
+            Frame::Second(Both::FieldType(binder), value) => {
+                self.close();
+                let rest = part;
+                let field = Field {
+                    binder,
+                    value,
+                    rest,
+                };
+                x.add(Node::Record(Braces::Telescope, Some(field)))
+            }
+            Frame::Second(Both::Apply, function) => x.apply(function, &[part]),
+            Frame::Second(Both::Pair, first) => x.pair(first, part),
+            Frame::Second(Both::Field(binder), value) => x.add(Node::Record(
+                Braces::Value,
+                Some(Field {
+                    binder,
+                    value,
+                    rest: part,
+                }),
+            )),
+            Frame::LambdaBody(binder, outer) => {
+                self.depth = outer;
+                self.opened.pop();
+                x.lambda(binder, part)
+            }
+            Frame::Projected(name) => x.field(part, name),
+            Frame::Shared(name, body) => {
+                self.shared.push((name, part));
+                return Step::Call(Part::Term(body), Frame::Sharing);
+            }
+            Frame::Sharing => {
+                self.shared.pop();
+                part
+            }
+        })
+    }
+}
+
+impl<'t, 'a> Importer<'t, 'a> {
+    /// There is none for a field, which has its own name.
+    fn innermost(&self, index: usize) -> Option<Binder<'a>> {
+        let number = self.depth.checked_sub(index)?;
+        let binder = self.exprs.common(&format!("bound-{number}"));
+        self.opened.contains(&binder).then_some(binder)
+    }
+
+    fn shared_part(&self, name: &str) -> Option<Expr<'a>> {
+        let found = self.shared.iter().rev().find(|it| it.0 == name)?;
+        Some(found.1)
+    }
+
+    fn close(&mut self) {
+        self.opened.pop();
+        self.depth = self.depth.saturating_sub(1);
+    }
+
+    fn term(&mut self, term: &'t Term) -> Step<Part<'t>, Frame<'t, 'a>, Expr<'a>> {
+        let (x, depth) = (self.exprs, self.depth);
+        let (part, frame) = match term {
+            Term::Lambda(name, body) if name.as_str().starts_with("this-picked") => {
+                self.opened.push(x.common(name.as_str()));
+                (body, Frame::LambdaBody(x.common(name.as_str()), depth))
+            }
+            Term::Lambda(_, body) => {
+                self.depth = sum(depth, 1);
+                let binder = x.common(&format!("bound-{}", self.depth));
+                self.opened.push(binder);
+                (body, Frame::LambdaBody(binder, depth))
+            }
+            Term::Let(name, value, body) if name.as_str().starts_with(statements::SHARED) => {
+                (value, Frame::Shared(name.as_str(), body))
+            }
+            Term::Let(_, value, body) => {
+                let binder = x.common(&format!("bound-{}", sum(depth, 1)));
+                (value, Frame::First(Both::Let(binder), Part::Term(body)))
+            }
+            Term::Telescope(fields) => return Step::Tail(Part::Telescope(fields)),
+            Term::Apply(function, argument) => {
+                (function, Frame::First(Both::Apply, Part::Term(argument)))
+            }
+            // So a closure's goals needn't take its generics just for these.
+            Term::Project(_, name) if name.as_str() == "outer-ghosts" && !self.has_outer_ghosts => {
+                return Step::Done(x.unit());
+            }
+            Term::Project(record, name) => (record, Frame::Projected(name.as_str())),
+            Term::Pair(first, second) => (first, Frame::First(Both::Pair, Part::Term(second))),
+            Term::Record(fields) => return Step::Tail(Part::Record(fields)),
+            _ => return Step::Done(self.leaf(term)),
+        };
+        Step::Call(Part::Term(part), frame)
+    }
+
+    fn leaf(&mut self, term: &Term) -> Expr<'a> {
+        let x = self.exprs;
+        match term {
+            Term::Global(module, name) => x.global(module, name.as_str()),
+            Term::GlobalAt(module, name, levels) if let Some(levels) = read_levels(levels) =>
+                x.global_at(module, name.as_str(), &levels),
+            Term::UniverseAt(level) if let Some(level) = read_level(level) => x.add(
+                Node::UniverseAt(level),
+            ),
+            Term::LevelNumber(level) if let Some(level) = read_level(level) => x.add(
+                Node::LevelNumber(level),
+            ),
+            Term::Local(level) if let Some(it) = self.variables.get(*level) => *it,
+            Term::Local(level)
+                if let Some(it) = self.opened.get(level.saturating_sub(self.variables.len())) =>
+                x.bound(*it),
+            Term::Innermost(index) if let Some(it) = self.innermost(*index) => x.bound(it),
+            Term::Variable(name) if let Some(it) = self.shared_part(name.as_str()) => it,
+            Term::Variable(name) => x.the(name.as_str()),
+            Term::Number(value) => x.add(Node::Number(*value)),
+            Term::WideNumber(value) => x.add(Node::WideNumber(types::WideBits::new(*value))),
+            _ => {
+                self.is_lost = true;
+                x.at(x.hole())
+            }
+        }
+    }
 }

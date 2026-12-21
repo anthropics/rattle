@@ -1,18 +1,10 @@
+#!/bin/sh
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+# Prints a crate whose one constant is the standard input, which has no quotes or backslashes.
 
-genrule(
-    name = "source",
-    srcs = ["//bazel:compiler_hashes"],
-    outs = ["src/lib.rt"],
-    cmd = "$(location quote.sh) < $< > $@",
-    tools = ["quote.sh"],
-)
-
-rattle_library(
-    name = "logic_hashes",
-    srcs = ["source"],
-    root = "source",
-)
+echo '#![dialect(Rust)]'
+printf 'pub const HASHES: &str = "'
+cat
+echo '";'

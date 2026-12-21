@@ -2,37 +2,35 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod BlockFits {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Fits {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.low_func.specs.Lemmas.Lists use table_same
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.ids.specs.Rows use rows
+use Rattle.ids.types as ids-types
 use Rattle.x64_layout.crate.needs {𝓁} as goal
-from Rattle.x64_layout.specs.Lemmas.Shaping use end_fits
-from RattleLemmas.Proofs.Tests use le_of_Passes-leb
-from RattleLemmas.Tests use Passes
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use subst, sym, ◌∙◌
+from Rattle.x64_layout.specs.Fits use row_at
+from Rattle.x64_layout.specs.Lemmas.Top use Bounded-of
+from Rattle.x64_layout_theory.specs.Lemmas.Building use left_not
+from std.Path use refl, sym
 
--- `shape::block_fits` meets its contract.
+-- The loop invariants of `shape::fits`.
 
-pub shape-block_fits-returns : goal.shape-block_fits-returns-goal
-shape-block_fits-returns known = elim known.after-if-within.branch [
-  | inl way ↦ λ _.
-      let G = known.args.f.now in
-      let T₀ = known.args.block.now.term in
-      let E = way.edges_fit.ensures.value (subst Passes (sym way.if-edges_fit.is) tt) in
-      (le_of_Passes-leb _ _
-          (rw known.within-2.ensures.value at (subst Passes (sym way.if-within.is) tt)),
-        end_fits G T₀ E λ i b x r e. elim known.after-match-term.branch [
-          | inl w ↦
-              let same = table_same (sym e ∙ w.in-Table.is) in
-              let sp =
-                rw (w.term_writes.ensures.after, w.in-Table.is) at
-                  (w.names_rsp.ensures.value λ t. subst Passes w.if-names_rsp.is t) in
-              rw (same.0, same.1, same.2, same.3)
-                (grind_qf only (w.within.ensures.value, w.if-not-within.is), grind_qf, grind_qf,
-                  sp.0, sp.1.0)
-          | inr w ↦ absurd (grind_qf only (w.in_default.is, e))
-        ])
-  | inr way ↦ elim way.not-then-within.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-]
+-- `shape::fits` meets its contract.
+
+pub shape-fits-stack_words-incoming-requires : goal.shape-fits-stack_words-incoming-requires-goal
+shape-fits-stack_words-incoming-requires known =
+    let same_0 = sym (
+      bridge.element_is known.args.sigs.now.of known.args.f.now.id.id known.element-sigs-of.value
+        (record {
+          params = record { first = 0; len = 0 };
+          results = record { first = 0; len = 0 };
+          in_line = bridge.no;
+          step = ids-types.None;
+        })
+        known.element-sigs-of.is) in
+    let S = known.args.sigs.now in
+    let G = known.args.f.now in
+    let own = known.own_fits.ensures.value (left_not known.own_fits.result grind_qf) in
+    bridge.but known.element-sigs-of.value (
+      simp same_0
+        ((own.0.1.1, Bounded-of (rows S.ats (row_at S G.id.id).params) own.1.params), refl))

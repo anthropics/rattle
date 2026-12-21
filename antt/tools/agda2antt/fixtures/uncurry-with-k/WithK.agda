@@ -1,39 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- Two shapes that Agda accepts only WITH K and that antt's clause compiler refuses (it never
--- deletes 'a = a'): the uncurrying pass must leave both with-functions as Agda has them.
--- (src/uncurry.rs's unit test reads WithK.dump; README.md says how the dump is made. fixtures/slips
--- is --without-K, where Agda itself refuses these clauses.)
-module WithK where
-
-data ℕ : Set where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-infixr 4 _,_
-record Σ′ (A : Set) (B : A → Set) : Set where
-  constructor _,_
-  field
-    fst : A
-    snd : B fst
-open Σ′
-
--- a constructor's field at two indices
-data Diag : ℕ → ℕ → Set where
-  diag : (k : ℕ) → Diag k k
-
-twice : {a : ℕ} → Σ′ ℕ (λ _ → Diag a a) → ℕ
-twice w with w
-... | u , diag k = k
-
--- a declared index that is a redex over a field that has taken its value
-id : ℕ → ℕ
-id x = x
-
-data D7 : ℕ → ℕ → Set where
-  d7 : (k : ℕ) → D7 k (id k)
-
-redex : {a : ℕ} → Σ′ ℕ (λ _ → D7 a a) → ℕ
-redex w with w
-... | u , d7 k = k
+(begin)
+(entry ["WithK._,_" 26 12767845465896456776] (type (pi hrw "A" (sort (slit 0)) (pi hrw "B" (pi vrw "_" (var 0) (sort (slit 0))) (pi vrw "fst" (var 1) (pi vrw "snd" (var 1 (arg vrw (var 0))) (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (var 3)) (arg vrw (var 2)))))))) (data-cons ["WithK.Σ′" 12 12767845465896456776] w) (fixity right "4.0"))
+(entry ["WithK.Σ′" 12 12767845465896456776] (type (pi vrw "A" (sort (slit 0)) (pi vrw "B" (pi vrw "_" (var 0) (sort (slit 0))) (sort (slit 0))))) (record ["WithK._,_" 26 12767845465896456776] (field vrw ["WithK.Σ′.fst" 22 12767845465896456776]) (field vrw ["WithK.Σ′.snd" 24 12767845465896456776])) (fixity non unrelated))
+(entry ["WithK.Σ′.fst" 22 12767845465896456776] (type (pi hrw "A" (sort (slit 0)) (pi hrw "B" (pi vrw "_" (var 0) (sort (slit 0))) (pi vrw "r" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 0))) (var 2))))) (function (clause (tel (b "A" hrw (sort (slit 0))) (b "B" hrw (pi vrw "_" (var 0) (sort (slit 0)))) (b "fst" vrw (var 1)) (b "snd" vrw (var 1 (arg vrw (var 0))))) (pats (arg hrw (pvar 3)) (arg hrw (pvar 2)) (arg vrw (pcon ["WithK._,_" 26 12767845465896456776] (arg vrw (pvar 1)) (arg vrw (pvar 0))))) (var 1))) (fixity non unrelated))
+(entry ["WithK.Σ′.snd" 24 12767845465896456776] (type (pi hrw "A" (sort (slit 0)) (pi hrw "B" (pi vrw "_" (var 0) (sort (slit 0))) (pi vrw "r" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 0))) (var 1 (arg vrw (def ["WithK.Σ′.fst" 22 12767845465896456776] (arg hrw (unknown)) (arg hrw (unknown)) (arg vrw (var 0))))))))) (function (clause (tel (b "A" hrw (sort (slit 0))) (b "B" hrw (pi vrw "_" (var 0) (sort (slit 0)))) (b "fst" vrw (var 1)) (b "snd" vrw (var 1 (arg vrw (var 0))))) (pats (arg hrw (pvar 3)) (arg hrw (pvar 2)) (arg vrw (pcon ["WithK._,_" 26 12767845465896456776] (arg vrw (pvar 1)) (arg vrw (pvar 0))))) (var 0))) (fixity non unrelated))
+(entry ["WithK.D7" 56 12767845465896456776] (type (pi vrw "_" (def ["WithK.ℕ" 2 12767845465896456776]) (pi vrw "_" (def ["WithK.ℕ" 2 12767845465896456776]) (sort (slit 0))))) (data 0 ["WithK.D7.d7" 60 12767845465896456776]) (fixity non unrelated))
+(entry ["WithK.D7.d7" 60 12767845465896456776] (type (pi vrw "k" (def ["WithK.ℕ" 2 12767845465896456776]) (def ["WithK.D7" 56 12767845465896456776] (arg vrw (var 0)) (arg vrw (def ["WithK.id" 52 12767845465896456776] (arg vrw (var 0))))))) (data-cons ["WithK.D7" 56 12767845465896456776] w) (fixity non unrelated))
+(entry ["WithK.id" 52 12767845465896456776] (type (pi vrw "_" (def ["WithK.ℕ" 2 12767845465896456776]) (def ["WithK.ℕ" 2 12767845465896456776]))) (function (clause (tel (b "x" vrw (def ["WithK.ℕ" 2 12767845465896456776]))) (pats (arg vrw (pvar 0))) (var 0))) (fixity non unrelated))
+(entry ["WithK.ℕ" 2 12767845465896456776] (type (sort (slit 0))) (data 0 ["WithK.ℕ.zero" 4 12767845465896456776] ["WithK.ℕ.suc" 6 12767845465896456776]) (fixity non unrelated))
+(entry ["WithK.ℕ.zero" 4 12767845465896456776] (type (def ["WithK.ℕ" 2 12767845465896456776])) (data-cons ["WithK.ℕ" 2 12767845465896456776] w) (fixity non unrelated))
+(entry ["WithK.ℕ.suc" 6 12767845465896456776] (type (pi vrw "_" (def ["WithK.ℕ" 2 12767845465896456776]) (def ["WithK.ℕ" 2 12767845465896456776]))) (data-cons ["WithK.ℕ" 2 12767845465896456776] w) (fixity non unrelated))
+(entry ["WithK.Diag" 28 12767845465896456776] (type (pi vrw "_" (def ["WithK.ℕ" 2 12767845465896456776]) (pi vrw "_" (def ["WithK.ℕ" 2 12767845465896456776]) (sort (slit 0))))) (data 0 ["WithK.Diag.diag" 32 12767845465896456776]) (fixity non unrelated))
+(entry ["WithK.Diag.diag" 32 12767845465896456776] (type (pi vrw "k" (def ["WithK.ℕ" 2 12767845465896456776]) (def ["WithK.Diag" 28 12767845465896456776] (arg vrw (var 0)) (arg vrw (var 0))))) (data-cons ["WithK.Diag" 28 12767845465896456776] w) (fixity non unrelated))
+(entry ["WithK.redex" 66 12767845465896456776] (type (pi hrw "a" (def ["WithK.ℕ" 2 12767845465896456776]) (pi vrw "_" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.D7" 56 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))) (def ["WithK.ℕ" 2 12767845465896456776])))) (function (clause (tel (b "a" hrw (def ["WithK.ℕ" 2 12767845465896456776])) (b "w" vrw (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.D7" 56 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))))) (pats (arg hrw (pvar 1)) (arg vrw (pvar 0))) (def ["WithK.with-70" 72 12767845465896456776] (arg hrw (var 1)) (arg vrw (var 0)) (arg vrw (var 0))))) (fixity non unrelated))
+(entry ["WithK.with-70" 72 12767845465896456776] (type (pi hrw "a" (def ["WithK.ℕ" 2 12767845465896456776]) (pi vrw "w" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.D7" 56 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))) (pi vrw "w" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.D7" 56 12767845465896456776] (arg vrw (var 2)) (arg vrw (var 2)))))) (def ["WithK.ℕ" 2 12767845465896456776]))))) (function (clause (tel (b "u" vrw (def ["WithK.ℕ" 2 12767845465896456776])) (b "k" vrw (def ["WithK.ℕ" 2 12767845465896456776])) (b "w" vrw (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.D7" 56 12767845465896456776] (arg vrw (def ["WithK.id" 52 12767845465896456776] (arg vrw (var 1)))) (arg vrw (def ["WithK.id" 52 12767845465896456776] (arg vrw (var 1)))))))))) (pats (arg hrw (pdot (def ["WithK.id" 52 12767845465896456776] (arg vrw (var 1))))) (arg vrw (pvar 0)) (arg vrw (pcon ["WithK._,_" 26 12767845465896456776] (arg vrw (pvar 2)) (arg vrw (pcon ["WithK.D7.d7" 60 12767845465896456776] (arg vrw (pvar 1))))))) (var 1))) (fixity non unrelated))
+(entry ["WithK.twice" 38 12767845465896456776] (type (pi hrw "a" (def ["WithK.ℕ" 2 12767845465896456776]) (pi vrw "_" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.Diag" 28 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))) (def ["WithK.ℕ" 2 12767845465896456776])))) (function (clause (tel (b "a" hrw (def ["WithK.ℕ" 2 12767845465896456776])) (b "w" vrw (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.Diag" 28 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))))) (pats (arg hrw (pvar 1)) (arg vrw (pvar 0))) (def ["WithK.with-42" 44 12767845465896456776] (arg hrw (var 1)) (arg vrw (var 0)) (arg vrw (var 0))))) (fixity non unrelated))
+(entry ["WithK.with-42" 44 12767845465896456776] (type (pi hrw "a" (def ["WithK.ℕ" 2 12767845465896456776]) (pi vrw "w" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.Diag" 28 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))) (pi vrw "w" (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.Diag" 28 12767845465896456776] (arg vrw (var 2)) (arg vrw (var 2)))))) (def ["WithK.ℕ" 2 12767845465896456776]))))) (function (clause (tel (b "u" vrw (def ["WithK.ℕ" 2 12767845465896456776])) (b "k" vrw (def ["WithK.ℕ" 2 12767845465896456776])) (b "w" vrw (def ["WithK.Σ′" 12 12767845465896456776] (arg vrw (def ["WithK.ℕ" 2 12767845465896456776])) (arg vrw (lam v "_" (def ["WithK.Diag" 28 12767845465896456776] (arg vrw (var 1)) (arg vrw (var 1)))))))) (pats (arg hrw (pdot (var 1))) (arg vrw (pvar 0)) (arg vrw (pcon ["WithK._,_" 26 12767845465896456776] (arg vrw (pvar 2)) (arg vrw (pcon ["WithK.Diag.diag" 32 12767845465896456776] (arg vrw (pvar 1))))))) (var 1))) (fixity non unrelated))
+(end 16)

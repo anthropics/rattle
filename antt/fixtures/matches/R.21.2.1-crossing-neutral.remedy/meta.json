@@ -1,10 +1,7 @@
-{
- "functions": [
-  "b2"
- ],
- "verdict": "admitted",
- "row": "21.2.1",
- "derivation": "q₁: Field case 2, m ≔ n₁. q₂: Binder at n₁ by J'; n₂ stands before n₁, so g n₂ lives before it.",
- "term_by": "none",
- "remedy_of": "R.21.2.1-crossing-neutral"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, E, c
+
+abbrev pub b2 : (g : ℕ → ℕ) (n₂ n₁ : ℕ) → E n₁ (g n₂) → ℕ
+b2 g n₂ n₁ (c m) = m

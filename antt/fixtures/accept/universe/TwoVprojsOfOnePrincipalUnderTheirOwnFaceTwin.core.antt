@@ -1,16 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The honest twin of reject/universe/TwoVprojsOfOnePrincipalUnderTheirOwnFace.core.antt. Under
--- i = 0 a vproj carrying ANY equivalence e1 : Equiv A B is well typed on t : V i A B e, because the
--- carried V type has computed to A and so has t's type (docs/kernel/universe.md "Unstable formers
--- as input"). It is e1.0 t. `throughASubtype` says the same of a position that is live only under
--- the face.
+-- A stuck cap is in the cap type (docs/kernel/extension-types.md, section 12).
 
-free : (A B : Type 0) (e e1 : Equiv {0} A B) (i : 𝕀) (t : V i A B e) (Q : B → Type 0)
-     → [i = 0] → Q (vproj i A B e1 t) → Q (e1.0 t)
-free = λ A B e e1 (i : 𝕀) t Q. λ [i = 0]. λ q. q
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-throughASubtype : (A B : Type 0) (e e1 : Equiv {0} A B) (i : 𝕀) (t : V i A B e)
-                → Sub B [i = 0 ↦ vproj i A B e1 t] → Sub B [i = 0 ↦ e1.0 t]
-throughASubtype = λ A B e e1 (i : 𝕀) t x. x
+row : (a b c d : ℕ) (P : Path (Type 0) (Path ℕ a b) (Path ℕ c d)) (j : 𝕀)
+  (t : hcom 0 1 (Type 0) [j = 0 ↦ z. P @ z] (Path ℕ a b))
+  → Path ℕ (cap 0 1 (Path ℕ a b) [j = 0 ↦ z. P @ z] t @ 0) a
+row = λ a b c d P (j : 𝕀) t. ⟨_⟩ a

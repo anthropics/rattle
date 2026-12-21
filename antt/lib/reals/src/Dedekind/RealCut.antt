@@ -1,61 +1,100 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- ℝ is Dedekind complete: a located cut of the reals is made by a real (HoTT book, 11.2.3).
-from reals.Dedekind use IsCut, ℝ
-from reals.Dedekind.Real use archimedean, of_cut, some_above, some_below, ℝ_field
-from reals.Field.CompleteField use rat, ◌<◌
-from reals.Field.FieldLaws use <_prop, <_trans, rat-lt
-from std.Logic use ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop, ◌↔◌, ◌⊎◌
+-- The Dedekind reals are an Archimedean ordered field (HoTT book, 11.2.1).
+from reals.Dedekind use Above, Below, IsCut, ℝ, ℝ-IsCut
+use reals.Dedekind.Add
+use reals.Dedekind.CutOrder as Order
+from reals.Dedekind.CutOrder use Below-rat, lt-rat, rat, rat-lt, ◌#◌, ◌<◌, ◌≤◌
+use reals.Dedekind.Inv
+use reals.Dedekind.Lattice
+use reals.Dedekind.Mul
+use reals.Field.CompleteField as Field
+from reals.Field.CompleteField use OrderedField, operations
+from reals.Rational.Rat use ℚ, ◌<◌ as ◌<ℚ◌
+from std.HLevel use Stable-paths→set
+from std.Logic use ∥∥₁_map, ∥∥₁_prop, ⊎_elim, ◌↔◌
+from std.Path use subst, sym
 
-pub record RealCut {ℓ} (L U : ℝ → Type ℓ) : Type (ℓ ⊔ 1) where
-  pub lower_prop : (y : ℝ) → IsProp (L y)
-  pub upper_prop : (y : ℝ) → IsProp (U y)
-  pub some_lower : ∥ ((y : ℝ) × L y) ∥₁
-  pub some_upper : ∥ ((y : ℝ) × U y) ∥₁
-  pub lower_down : (y z : ℝ) → y < z → L z → L y
-  pub lower_open : (y : ℝ) → L y → ∥ ((z : ℝ) × (y < z) × L z) ∥₁
-  pub upper_up : (y z : ℝ) → y < z → U y → U z
-  pub upper_open : (z : ℝ) → U z → ∥ ((y : ℝ) × (y < z) × U y) ∥₁
-  pub disjoint : (y : ℝ) → L y → U y → ⊥
-  pub located : (y z : ℝ) → y < z → ∥ (L y ⊎ U z) ∥₁
+pub #_irrefl : (x : ℝ) → ¬ (x # x)
+#_irrefl x = ⊎_elim (Order.<_irrefl x) (Order.<_irrefl x)
 
-mod _ (L U : ℝ → Type 0) (c : RealCut L U) where
-  restricted : IsCut (λ q. L (rat q)) λ q. U (rat q)
-  restricted = record {
-    some_lower =
-        ∥∥₁_elim c.some_lower ∥∥₁_prop
-          λ (y, l). ∥∥₁_map (some_below y) λ (q, k). (q, c.lower_down _ y k l);
-    some_upper =
-        ∥∥₁_elim c.some_upper ∥∥₁_prop
-          λ (y, u). ∥∥₁_map (some_above y) λ (q, k). (q, c.upper_up y _ k u);
-    lower_down = λ p q h l. c.lower_down _ _ ((rat-lt ℝ p q).0 h) l;
-    lower_open = λ q l. ∥∥₁_elim (c.lower_open _ l) ∥∥₁_prop λ (z, h, m).
-        ∥∥₁_map (archimedean _ _ h) λ (r, i, j). (r, (rat-lt ℝ q r).1 i, c.lower_down _ z j m);
-    upper_up = λ q r h u. c.upper_up _ _ ((rat-lt ℝ q r).0 h) u;
-    upper_open = λ r u. ∥∥₁_elim (c.upper_open _ u) ∥∥₁_prop λ (y, h, m).
-        ∥∥₁_map (archimedean _ _ h) λ (q, i, j). (q, (rat-lt ℝ q r).1 j, c.upper_up y _ i m);
-    disjoint = λ q l u. c.disjoint _ l u;
-    located = λ q r h. c.located _ _ ((rat-lt ℝ q r).0 h);
-  }
+pub ℝ_set : IsSet ℝ
+ℝ_set =
+    Stable-paths→set
+      λ x y n. Order.#_tight x y λ a. n λ e. #_irrefl x (subst (λ z. x # z) (sym e) a)
 
-  pub dedekind_complete : (x : ℝ) × ((y : ℝ) → L y ↔ (y < x)) × ((y : ℝ) → U y ↔ (x < y))
-  dedekind_complete =
-      let (x, below, above) =
-        of_cut (λ q. L (rat q)) (λ q. U (rat q)) (λ q. c.lower_prop _) (λ q. c.upper_prop _)
-          restricted in
-      (x,
-        λ y.
-          (λ l. ∥∥₁_elim (c.lower_open y l) (<_prop _ _) λ (z, h, m).
-              ∥∥₁_elim (archimedean _ _ h) (<_prop _ _)
-                λ (q, i, j). <_trans _ _ _ i ((below q).0 (c.lower_down _ z j m)),
-            λ h.
-              ∥∥₁_elim (archimedean _ _ h) (c.lower_prop y)
-                λ (q, i, j). c.lower_down _ _ i ((below q).1 j)),
-        λ y.
-          (λ u. ∥∥₁_elim (c.upper_open y u) (<_prop _ _) λ (w, h, m).
-              ∥∥₁_elim (archimedean _ _ h) (<_prop _ _)
-                λ (q, i, j). <_trans _ _ _ ((above q).0 (c.upper_up w _ i m)) j,
-            λ h.
-              ∥∥₁_elim (archimedean _ _ h) (c.upper_prop y)
-                λ (q, i, j). c.upper_up _ _ j ((above q).1 i)))
+pub rat-lt-rat : (p q : ℚ) → (p <ℚ q) ↔ (rat p < rat q)
+rat-lt-rat p q = (λ h. (rat-lt (rat q) p).0 ((Below-rat q p).1 h),
+    λ h. (Below-rat q p).0 ((rat-lt (rat q) p).1 h))
+
+instance unfoldable pub ℝ_field : OrderedField ℝ
+ℝ_field = record {
+  is_set = ℝ_set;
+  rat = rat;
+  ◌+◌ = Add.◌+◌;
+  ◌*◌ = Mul.◌*◌;
+  neg = Add.neg;
+  min = Lattice.min;
+  max = Lattice.max;
+  ◌<◌ = ◌<◌;
+  ◌≤◌ = ◌≤◌;
+  inv = Inv.inv;
+  add_assoc = Add.add_assoc;
+  add_comm = Add.add_comm;
+  add-zero = Add.add-zero;
+  add-neg = Add.add-neg;
+  mul_assoc = Mul.mul_assoc;
+  mul_comm = Mul.mul_comm;
+  mul-one = Mul.mul-one;
+  mul-add = Mul.mul-add;
+  mul-inv = Inv.mul-inv;
+  apart_of_mul = Mul.apart_of_mul;
+  rat-add = Add.rat-add;
+  rat-mul = Mul.rat-mul;
+  rat-lt = rat-lt-rat;
+  <_prop = λ x y. ∥∥₁_prop;
+  <_irrefl = Order.<_irrefl;
+  <_trans = Order.<_trans;
+  <_cotrans = Order.<_cotrans;
+  ≤_prop = Order.≤_prop;
+  ≤_iff = λ x y. (Order.not-lt_of_≤ x y, Order.≤_of_not-lt x y);
+  ≤_antisymm = Order.≤_antisymm;
+  add-lt-add = Add.add-lt-add;
+  mul-lt-mul = Mul.mul-lt-mul;
+  max-le = Lattice.max-le;
+  le-min = Lattice.le-min;
+}
+
+-- between two reals lies a rational
+pub archimedean : (x y : ℝ)
+    → Field.◌<◌ x y
+    → ∥ ((q : ℚ) × Field.◌<◌ x (Field.rat q) × Field.◌<◌ (Field.rat q) y) ∥₁
+unfolding operations ℝ_field Below Above
+archimedean x y h = ∥∥₁_map h λ (q, u, l). (q, (lt-rat x q).0 u, (rat-lt y q).0 l)
+
+pub some_below : (x : ℝ) → ∥ ((q : ℚ) × Field.◌<◌ (Field.rat q) x) ∥₁
+unfolding operations ℝ_field Below Above
+some_below x = ∥∥₁_map (ℝ-IsCut x).some_lower λ (q, l). (q, (rat-lt x q).0 l)
+
+pub some_above : (x : ℝ) → ∥ ((q : ℚ) × Field.◌<◌ x (Field.rat q)) ∥₁
+unfolding operations ℝ_field Below Above
+some_above x = ∥∥₁_map (ℝ-IsCut x).some_upper λ (q, u). (q, (lt-rat x q).0 u)
+
+-- the cut of a real, in the words of the field
+pub cut_of : (x : ℝ) (q : ℚ)
+    → (Below x q ↔ Field.◌<◌ (Field.rat q) x) × (Above x q ↔ Field.◌<◌ x (Field.rat q))
+unfolding operations ℝ_field Below Above
+cut_of x q = (rat-lt x q, lt-rat x q)
+
+-- the real of a cut, in the words of the field
+pub of_cut : (L U : ℚ → Type 0)
+    → ((q : ℚ) → IsProp (L q))
+    → ((q : ℚ) → IsProp (U q))
+    → IsCut L U
+    → (x : ℝ) × ((q : ℚ) → L q ↔ Field.◌<◌ (Field.rat q) x)
+      × ((q : ℚ) → U q ↔ Field.◌<◌ x (Field.rat q))
+unfolding operations ℝ_field Below Above
+of_cut L U l u c =
+    let x : ℝ = record { lower = λ q. (L q, l q); upper = λ q. (U q, u q); is_cut = c } in
+    (x, rat-lt x, lt-rat x)

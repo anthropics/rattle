@@ -1,217 +1,103 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Eight floats.
+//! Eight places in a table.
 
-use crate::Flags;
+use crate::{Flags, Floats};
 use core::marker::Model;
-use core::ops::{Add, Div, Mul, Neg, Sub};
-use core::simd::StdFloat;
 use core::simd::prelude::*;
 
-ghost {
-  from Rattle.lanes.specs.Lanes use Lanes, Loads, floats_of, fold, fused, put, select, woven, zip
-};
-ghost { from Rattle.lanes.specs.Lanes use greater, lesser, lt, minus, nought, over, plus, times };
-ghost { from RattleIeee.Arithmetic use sqrt };
-ghost { from RattleIeee.Float use Float, binary32, canonicalize, neg };
+ghost { from Rattle.lanes.specs.Lanes use Gathers, Lanes, Weaves, lanes_of, put, select };
 
+/// A table may have over 2³² rows, and flags are quick only on lanes of their own width.
 #[derive(Clone, Copy)]
-pub struct Floats(pub(crate) f32x8);
-
-impl Model for Floats {
-    ghost Value = { Lanes Float };
-    ghost Floats = { λ list. floats_of list };
+pub struct Indices {
+    low: u32x8,
+    high: u32x8,
 }
 
-impl Floats {
-    #[inline(always)]
-    pub fn all(x: f32) -> Floats
-        ensures { result ≡ λ _. canonicalize x }
-    {
-        Floats(f32x8::splat(x))
-    }
+const WORD: usize = 1 << 32;
 
-    #[inline(always)]
-    pub fn from_array(list: [f32; 8]) -> Floats
-        ensures { result ≡ floats_of list }
-    {
-        Floats(f32x8::from_array(list))
-    }
+impl Model for Indices {
+    ghost Value = { Lanes ℕ };
+    ghost Indices = { λ low high. λ i. lanes_of 0 low i + lanes_of 0 high i * 2 ^ 32 };
+}
 
+impl Indices {
     #[inline(always)]
-    pub fn load(list: &[f32], start: usize) -> Floats
-        requires { start + 8 ≤ length list.now }
-        ensures { Loads list.now start result }
+    pub fn all(index: usize) -> Indices
+        ensures { result ≡ λ _. index }
     {
-        Floats(f32x8::from_slice(list.split_at(start).1))
-    }
-
-    #[inline(always)]
-    pub fn get(&self, lane: usize) -> f32
-        requires { lane < 8 }
-        ensures { canonicalize result ≡ self.now lane }
-    {
-        self.0.as_array()[lane]
-    }
-
-    #[inline(always)]
-    pub fn set(&mut self, lane: usize, x: f32)
-        requires { lane < 8 }
-        ensures { self.new ≡ put self.old lane (canonicalize x) }
-    {
-        self.0.as_mut_array()[lane] = x;
-    }
-
-    /// Copies one lane to all.
-    #[inline(always)]
-    pub fn spread(&self, lane: usize) -> Floats
-        requires { lane < 8 }
-        ensures { result ≡ λ _. self.now lane }
-    {
-        Floats::all(self.get(lane))
-    }
-
-    #[inline(always)]
-    pub fn select(flags: Flags, on_true: Floats, on_false: Floats) -> Floats
-        ensures { result ≡ select flags on_true on_false }
-    {
-        Floats(flags.mask.select(on_true.0, on_false.0))
-    }
-
-    /// Zero in each lane whose flag is off.
-    #[inline(always)]
-    pub fn only(self, flags: Flags) -> Floats
-        ensures { result ≡ select flags self λ _. nought }
-    {
-        Floats::select(flags, self, Floats::all(0.0))
-    }
-
-    #[inline(always)]
-    pub fn below(self, other: Floats) -> Flags
-        ensures { result ≡ zip lt self other }
-    {
-        Flags {
-            mask: self.0.simd_lt(other.0),
+        let (low, high) = ((index % WORD) as u32, (index / WORD) as u32);
+        Indices {
+            low: Simd::splat(low),
+            high: Simd::splat(high),
         }
     }
 
     #[inline(always)]
-    pub fn is_positive(self) -> Flags
-        ensures { result ≡ λ i. lt nought (self i) }
+    pub fn from_array(list: [u32; 8]) -> Indices
+        ensures { result ≡ lanes_of 0 list }
     {
-        Floats::all(0.0).below(self)
-    }
-
-    /// The optimizer makes one instruction of this, and of `max`.
-    #[inline(always)]
-    pub fn min(self, other: Floats) -> Floats
-        ensures { result ≡ zip lesser self other }
-    {
-        Floats::select(self.below(other), self, other)
+        Indices {
+            low: Simd::from_array(list),
+            high: Simd::splat(0),
+        }
     }
 
     #[inline(always)]
-    pub fn max(self, other: Floats) -> Floats
-        ensures { result ≡ zip greater self other }
+    pub fn get(&self, lane: usize) -> usize
+        requires { lane < 8 }
+        ensures { (i : ℕ) → i % 8 ≡ lane → result ≡ self.now i }
     {
-        Floats::select(other.below(self), self, other)
+        self.low.as_array()[lane] as usize + self.high.as_array()[lane] as usize * WORD
     }
 
     #[inline(always)]
-    pub fn mul_add(self, factor: Floats, term: Floats) -> Floats
-        ensures { result ≡ fused self factor term }
+    pub fn set(&mut self, lane: usize, index: usize)
+        requires { lane < 8 }
+        ensures { (i : ℕ) → self.new i ≡ put self.old lane index i }
     {
-        Floats(self.0.mul_add(factor.0, term.0))
+        self.low.as_mut_array()[lane] = (index % WORD) as u32;
+        self.high.as_mut_array()[lane] = (index / WORD) as u32;
     }
 
     #[inline(always)]
-    pub fn sqrt(self) -> Floats
-        ensures { result ≡ λ i. sqrt binary32 (self i) }
+    pub fn select(flags: Flags, on_true: Indices, on_false: Indices) -> Indices
+        ensures { result ≡ select flags on_true on_false }
     {
-        Floats(self.0.sqrt())
+        let low = flags.mask.select(on_true.low, on_false.low);
+        Indices {
+            low,
+            high: flags.mask.select(on_true.high, on_false.high),
+        }
     }
 
+    /// Reads eight whole rows, and then transposes them.
     #[inline(always)]
-    pub fn least(self) -> Floats
-        ensures { result ≡ fold lesser self }
+    pub fn gather(&self, table: &[Floats]) -> [Floats; 8]
+        requires { (i : ℕ) → i < 8 → self.now i < length table.now }
+        ensures { Gathers table.now self.now result }
     {
-        let four = self.min(self.rotate::<4>());
-        let two = four.min(four.rotate::<2>());
-        two.spread(0).min(two.spread(1))
-    }
-
-    #[inline(always)]
-    pub fn most(self) -> Floats
-        ensures { result ≡ fold greater self }
-    {
-        let four = self.max(self.rotate::<4>());
-        let two = four.max(four.rotate::<2>());
-        two.spread(0).max(two.spread(1))
-    }
-
-    #[inline(always)]
-    fn rotate<const BY: usize>(self) -> Floats
-        ensures { result ≡ λ i. self (BY + i) }
-    {
-        Floats(self.0.rotate_elements_left::<BY>())
-    }
-
-    #[inline(always)]
-    pub(crate) fn interleave(self, other: Floats) -> (Floats, Floats)
-        ensures { (result.0 ≡ woven self other 0) × (result.1 ≡ woven self other 4) }
-    {
-        let (low, high) = self.0.interleave(other.0);
-        (Floats(low), Floats(high))
+        weave(weave(weave([
+            table[self.get(0)],
+            table[self.get(1)],
+            table[self.get(2)],
+            table[self.get(3)],
+            table[self.get(4)],
+            table[self.get(5)],
+            table[self.get(6)],
+            table[self.get(7)],
+        ])))
     }
 }
 
-impl Add for Floats {
-    type Output = Floats;
-    ghost gives = { λ a b result. result ≡ zip plus a b };
-
-    #[inline(always)]
-    fn add(self, other: Floats) -> Floats {
-        Floats(self.0 + other.0)
-    }
-}
-
-impl Sub for Floats {
-    type Output = Floats;
-    ghost gives = { λ a b result. result ≡ zip minus a b };
-
-    #[inline(always)]
-    fn sub(self, other: Floats) -> Floats {
-        Floats(self.0 - other.0)
-    }
-}
-
-impl Neg for Floats {
-    type Output = Floats;
-    ghost gives = { λ a result. result ≡ λ i. canonicalize (neg (a i)) };
-
-    #[inline(always)]
-    fn neg(self) -> Floats {
-        Floats(-self.0)
-    }
-}
-
-impl Mul for Floats {
-    type Output = Floats;
-    ghost gives = { λ a b result. result ≡ zip times a b };
-
-    #[inline(always)]
-    fn mul(self, other: Floats) -> Floats {
-        Floats(self.0 * other.0)
-    }
-}
-
-impl Div for Floats {
-    type Output = Floats;
-    ghost gives = { λ a b result. result ≡ zip over a b };
-
-    #[inline(always)]
-    fn div(self, other: Floats) -> Floats {
-        Floats(self.0 / other.0)
-    }
+/// Three of these turn rows into columns.
+#[inline(always)]
+fn weave(rows: [Floats; 8]) -> [Floats; 8]
+    ensures { Weaves rows result }
+{
+    let ((a, b), (c, d)) = (rows[0].interleave(rows[4]), rows[1].interleave(rows[5]));
+    let ((e, f), (g, h)) = (rows[2].interleave(rows[6]), rows[3].interleave(rows[7]));
+    [a, b, c, d, e, f, g, h]
 }

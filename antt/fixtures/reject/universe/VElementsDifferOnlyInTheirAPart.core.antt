@@ -1,14 +1,10 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two elements of V i A B e are equal when their projections to B are equal AND, under i = 0,
--- they are equal as elements of A (docs/kernel/universe.md "V types": the η rule compares vproj
--- and the restriction to i = 0, where V i A B e is A). The map e.0 here is constant, so vin i … u
--- b and vin i … v b have one projection b, but at i = 0 they are the distinct variables u and v.
--- Comparing the projections alone would identify them, and restricting that equation to i = 0
--- would give u ≡ v.
--- Twin: accept/universe/VElementsDifferOnlyInTheirAPartTwin.core.antt.
+-- Elements of V i A B e are equal when their projections to B are and, under i = 0, they are equal in A
+-- (docs/kernel/universe.md "V types", η). Both elements are u at i = 0. Their B parts out_s b and out_s c are
+-- e.0 u there, as vin requires, and unrelated elsewhere: at i = 1 the elements are out_s b and out_s c.
 
-bad : (A B : Type 0) (b : B) (c : (y : B) → IsContr {0} (Fiber {0} A B (λ x. b) y)) (u v : A) (i : 𝕀)
-  → Path (V i A B (record {0 = λ x. b; 1 = c})) (vin i A B (record {0 = λ x. b; 1 = c}) u b) (vin i A B (record {0 = λ x. b; 1 = c}) v b)
-bad = λ A B b c u v (i : 𝕀). ⟨_⟩ vin i A B (record {0 = λ x. b; 1 = c}) u b
+bad : (A B : Type 0) (e : Equiv {0} A B) (u : A) (i : 𝕀) (b c : Sub B [i = 0 ↦ e.0 u]) (Q : V i A B e → Type 0)
+  → Q (vin i A B e u (out_s b)) → Q (vin i A B e u (out_s c))
+bad = λ A B e u (i : 𝕀) b c Q q. q

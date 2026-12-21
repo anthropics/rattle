@@ -1,228 +1,244 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What stays when one block begins, changes or ends.
+-- The operations that read tables.
 
-from Prim.Native.Nat use max, ℕ, ◌+◌, ◌≤◌
-from Rattle.flat_ir.specs.Program use Encloses
-from Rattle.flat_ir.types use Room
-from Rattle.flat_rules.specs.Holding use Hiding
-from Rattle.flat_rules.specs.Lemmas.Reading.Lasting use has_after_values
-from Rattle.flat_rules.specs.Lemmas.Shadow use hidden_after_freeing, hidden_is_high, object_is_word
-from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use
-    AreNested, Code, HasLocals, IsForResult, IsInside, IsLent, IsSettled, LiesIn, Run, StartsIn,
-    base, reader_of, start_of, this
-from Rattle.flat_rules.specs.Reading.Moving use Facts
-from Rattle.o3_interface.specs.Lowered use MirState, Points, held_at
-from Rattle.o3_rules.specs.Lemmas.Machine.Loops use knowing_more
-from Rattle.o3_rules.specs.Lemmas.Open.Lending use each_is_hidden
-use Rattle.o3_rules.specs.Lemmas.Reading.Following
-from Rattle.o3_rules.specs.Lemmas.Reading.Scopes use left_slot
-from Rattle.o3_tracking.specs.Activation use IsOwn, setting, the_start
-from Rattle.o3_tracking.specs.Known use Known, Scope
-use Rattle.o3_tracking.specs.Reading.Statements
-from Rattle.o3_tracking.specs.Reading.Statements use At
-from Rattle.o3_tracking.specs.Reading.Storage use Owns, closed
-use Rattle.o3_tracking.specs.Shared.Loans
-from Rattle.o3_tracking.specs.Shared.Loans use AreHidden, Loan, Loans, Source, buffer, caller
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Machine use Core
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Rattle.flat_ir.specs.Meaning use is_as, number, settle_all, word
+from Rattle.flat_ir.specs.Program use
+    atomic_call, jump, kind_at, parameter_keys, place_of, result_keys
+from Rattle.flat_ir.specs.Words use digit, low_part, number_in, plain, settled, unknown
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_rules.specs.Lemmas.Accesses use digit-load_le
+from Rattle.flat_rules.specs.Lemmas.Bytes use in_low_part
+from Rattle.flat_rules.specs.Lemmas.Exit use settled_number
+from Rattle.flat_rules.specs.Lemmas.Pointing use number_is_short
+from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Calling use line_is_call
+from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Lines use atomic_is_line, line_less
+from Rattle.flat_rules.specs.Lemmas.Words use number_in-pointing, number_spelled, plain_byte
+from Rattle.flat_rules.specs.Reading.Data use IsUnder, Regs
+from Rattle.flat_rules.specs.Reading.Known use Run, operand, reader_of, this
+from Rattle.flat_rules.specs.Reading.Lines use IsLine, or_unknown, words_of
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_interface.specs.Names use atomic, atomic_load, in_register, to_symbol, word_at
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Cache use
+    filled_is_cached, word_is_fixed, word_is_low
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Serving use calls_routine
+from Rattle.o3_rules.specs.Lemmas.Reading.Calling use call_less
+from Rattle.o3_tracking.specs.Activation use Agrees, Sees
+from Rattle.o3_tracking.specs.Builtins.Waiting use IsSentToTable
+from Rattle.o3_tracking.specs.Reading.Builtins.Finding use CallsRoutine
+from Rattle.o3_tracking.specs.Reading.Calling use
+    AreWhole, AreWholeOrNone, GetsLow, IsCall, IsNumber, SendsEach, SendsFirst, callee_at
+from Rattle.o3_tracking.specs.Reading.Reader use Taken
+from Rattle.o3_tracking.specs.Words use Sent
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
 from Rattle.wide_run.specs.Run use Bytes
-from RattleFunction.Agreement use IsWellFormed, has_byte, is_private
-from RattleFunction.Frames use Frame
-from RattleFunction.Proofs.Blocks use by_test
-from RattleFunction.Proofs.Frame use Grows
-from RattleLanguage.Bytes use Range
-from RattleLanguage.Options use any
-from RattleLanguage.Syntax use Local
-from RattleLanguage.Value use BlockId
-from RattleLemmas.Memory use can_read
-from RattleMachine.Thread use Computation
-from RattleMemory.Memory use Block, Memory
-from RattleTables.Proofs.View use same_view
-from RattleTables.Table use IsIn
-from native.List use get_elem?
-from std.Bool use true
-from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.x64_refinement.specs.Instructions use Rax, Rcx, Rdi, Rdx, Rsi
+from Rattle.x64_refinement.specs.Internal.Generic use TableRoutine, routine_number
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Options use is_some
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Value use byte, no_provenance
+from RattleLists.Cases use by_test
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length, take
+from std.Bool use false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub spelling : (n : ℕ) → Mir.Bytes
+spelling n i = byte (digit n i) no_provenance
 
 mod _ (it : Run) where
-  -- ## Open objects are apart
+  -- ## Operands
 
-  mod _ {memory : Memory} {any_bytes : Bytes}
-      (valid : IsWellFormed (setting it.call) memory any_bytes) where
-    pub enclosed_is_apart : (outer inner : ℕ) (room other : Room)
-        → get_elem? it.program.objects outer ≡ some room
-        → get_elem? it.program.objects inner ≡ some other
-        → Encloses it.program.objects outer inner
-        → (start_of it outer + max 1 room.size ≤ start_of it inner)
-          ⊎ (start_of it inner + max 1 other.size ≤ start_of it outer)
-    enclosed_is_apart outer inner room other found exists encloses =
-        let apart = λ (same : it.placement.is_hidden outer ≡ it.placement.is_hidden inner).
-          it.is_running.is_placement.apart outer inner room other found exists same
-            (inl encloses) in
-        let high = hidden_is_high it.placement (base it) in
-        by_test (it.placement.is_hidden outer)
-          (λ hidden.
-            by_test (it.placement.is_hidden inner)
-              (λ too. grind_qf only (apart (hidden ∙ sym too), hidden, too))
-              λ shown. inr (
-                omega only (high outer hidden,
-                  (object_is_word it.is_running inner other exists valid).2 shown)))
-          λ shown.
-            by_test (it.placement.is_hidden inner)
-              (λ hidden. inl (
-                omega only (high inner hidden,
-                  (object_is_word it.is_running outer room found valid).2 shown)))
-              λ too. grind_qf only (apart (shown ∙ sym too), shown, too)
+  mod _ (regs : Regs) (index n : ℕ) where
+    pub is_operand :
+        number it.program it.placement regs.state 8 index ≡ some n
+        → (operand it regs index ≡ n) × n < 2 ^ 64
+    is_operand found =
+        let (own, _, reads) =
+          bind_found (word it.program it.placement regs.state index) (number_in 8) found in
+        (rw found, number_is_short 8 n own reads)
 
-    pub same_object : (objects : List ℕ) (first second : ℕ) (part other : Range)
-        → AreNested it objects
-        → IsIn first objects × IsIn second objects
-        → IsInside it part first × IsInside it other second
-        → StartsIn it part.start first × StartsIn it other.start second
-        → part.start ≡ other.start
-        → first ≡ second
-    same_object _ first second _ _ nested listed ((room, found, low, _), (other, exists, too, _))
-          (starts, begins) same =
-        let near = starts.1 room found in
-        let close = begins.1 other exists in
-        elim (nested first second listed.0 listed.1) [
-          | inl equal ↦ equal
-          | inr (inl encloses) ↦ absurd (
-              omega only (enclosed_is_apart first second room other found exists encloses, low, too,
-                near, close, same))
-          | inr (inr encloses) ↦ absurd (
-              omega only (enclosed_is_apart second first other room exists found encloses, low, too,
-                near, close, same))
-        ]
+    pub is_number :
+        (operand it regs index ≡ n) × n < 2 ^ 64
+        → number it.program it.placement regs.state 8 index ≡ some n
+    is_number (same, small) = by_number (number it.program it.placement regs.state 8 index) refl
+      where
+        by_number : (found : Option ℕ)
+            → number it.program it.placement regs.state 8 index ≡ found
+            → found ≡ some n
+        by_number none missing = absurd (omega only (rw missing at same, small))
+        by_number (some _) found = ap some (rw found at same)
 
-  -- ## What a change of one block leaves
+  pub is_not_any :
+      (regs : Regs) (index n : ℕ) → (operand it regs index ≡ n) × n < 2 ^ 64 → eqb index 0 ≡ false
+  is_not_any regs index _ (same, small) =
+      by_test (eqb index 0)
+        (λ any.
+          let first : index ≡ 0 = grind_qf only any in
+          absurd (omega only (rw first at same, small)))
+        λ other. other
 
-  -- The slots are still there, and so are the bytes that the code may read.
-  pub record KeepsMemory (known other : Known) (now later : MirState) : Type 0 where
-    pub blocks : (address : ℕ)
-        → (any (has_byte address) now.memory ≡ true)
-          × (can_read (held_at it.call.frame now address) ≡ true)
-        → (any (has_byte address) later.memory ≡ true)
-          × (can_read (held_at it.call.frame later address) ≡ true)
-    pub slots :
-        (id : BlockId) (block : Block) → known.slots id ≡ some block → other.slots id ≡ some block
-    pub new_slots : (id : BlockId) (block : Block) (address : ℕ)
-        → other.slots id ≡ some block
-        → (has_byte address block ≡ true) × (any (has_byte address) now.memory ≡ true)
-        → known.slots id ≡ some block
+  pub constant_is_number : (index n : ℕ) (op : Op)
+      → (get_elem? it.program.ops index ≡ some op) × ¬ (index ≡ 0)
+      → (op.kind ≡ Kind.Constant) × (n ≡ op.c + 2 ^ 32 * op.d) × n < 2 ^ 64
+      → is_as it.program it.placement false index ≡ true
+      → IsNumber (reader_of it) index n
+  constant_is_number index n op (found, is_later) (kind, same, small) side regs =
+      let other : eqb index 0 ≡ false = grind_qf only is_later in
+      is_operand regs index n (
+        rw (side, other, op_found it.program index op found, kind, ← same)
+          (number_in-pointing 8 n none ∙ ap some (omega only small)))
 
-  mod _ (known other : Known) (now later : MirState)
-      (stays : (address : ℕ)
-        → (the_start (this it)).top ≤ address
-        → is_private (setting it.call) now.memory address ≡ true
-        → is_private (setting it.call) later.memory address ≡ true) where
-    lies_again : (local : Local) (part : Range) (source : Source)
-        → (source ≡ Loans.memory → KeepsMemory known other now later)
-        → LiesIn it known now local part source
-        → LiesIn it other later local part source
-    lies_again _ _ Loans.memory keeps (inl each) = inl λ address inside.
-        let (has, may, whole) = each address inside in
-        let (still, held) = (keeps refl).blocks address (has, may) in
-        (still, held,
-          λ id block is_slot taken.
-            whole id block ((keeps refl).new_slots id block address is_slot (taken, has)) taken)
-    lies_again _ _ Loans.memory keeps (inr (id, block, is_slot, above, below)) =
-        inr (id, block, (keeps refl).slots id block is_slot, above, below)
-    lies_again _ _ caller _ (inl (above, below, each)) = inl (above, below,
-        λ address inside. (stays address (grind_qf only (above, inside)) (each address inside).0,
-          (each address inside).1))
-    lies_again _ _ caller _ (inr own) = inr own
-    lies_again _ _ (buffer _) _ inside = inside
+  -- ## Loads
 
-    mod _ {scope : Scope} (settled : IsSettled it scope known now) where
-      pub lent_again : (loan : Loan)
-          → other.lent_at ≡ known.lent_at
-          → AreHidden known.loans ⊎ KeepsMemory known other now later
-          → IsIn loan known.loans
-          → IsLent it other later loan
-      lent_again loan same keeps listed pointer is_home has_bytes = rw same (
-          lies_again loan.local _ loan.source
-            (λ source. elim keeps [
-              | inl hidden ↦
-                  absurd (cc only (rw source at (each_is_hidden known.loans loan hidden listed)))
-              | inr kept ↦ kept
-            ])
-            (settled.rest.lent loan listed pointer is_home has_bytes))
+  pub filled_is_under : (now : MirState) (regs : Regs) (bytes : Bytes) (at n : ℕ)
+      → Sees (this it) now
+      → Agrees (this it) now bytes
+      → now.tables.view.word at ≡ some n
+      → n < 2 ^ 64 × IsUnder (this it) it.program it.placement now regs bytes none at 8 (spelling n)
+  filled_is_under _ _ bytes at n sees agrees found =
+      let is_low = word_is_low at n sees found in
+      let same = filled_is_cached (this it) at n sees agrees found in
+      let valid = sees.well_formed in
+      (is_low.2,
+        inl
+          (λ i small. elim (word_is_fixed (this it) at n sees found i small) [
+            | inl cached ↦
+                (grind_qf only
+                    (cached, is_low.1, small, valid.image_is_apart (at + i) (grind_qf only cached)),
+                  (valid.is_mapped (at + i) (grind_qf only cached)).1)
+            | inr constant ↦
+                (grind_qf only (constant, is_low.1, small,
+                    valid.image_is_apart (at + i) (grind_qf only constant)),
+                  (valid.is_mapped (at + i) (grind_qf only constant)).1)
+          ],
+            record {
+              is_real = λ _. omega only (
+                  (valid.is_mapped (at + 7)
+                    (grind_qf only (word_is_fixed (this it) at n sees found 7 (omega only)))).1);
+              spells = λ i small.
+                  (rw (← same) (sym (digit-load_le 8 at i bytes agrees.are_bytes small)), tt);
+            }))
 
-      pub result_is_own : (address : ℕ) → IsForResult it address → IsOwn (this it) later address
-      result_is_own address is_result =
-          let own = settled.rest.result_is_own address is_result in
-          let above = settled.rest.is_placed.result_is_above is_result.0 in
-          record {
-            is_hidden = stays address (grind_qf only (above.0, is_result.1)) own.is_hidden;
-            is_seen = own.is_seen;
-            is_ours = own.is_ours;
-          }
+  mod _ (taken : Taken) (from : ℕ) (op : Op) (found : get_elem? it.program.ops from ≡ some op)
+      (is_load : (op.kind ≡ Kind.Atomic) × (op.x ≡ 0) × (op.width ≡ 8) × (op.class ≡ 8))
+      (alone : (op.b ≡ 0) × (op.c ≡ 0)) where
+    pub load_action :
+        (callee_at (reader_of it) (atomic_call op.x op.width)).action ≡ atomic atomic_load 8
+    load_action = rw (it.is_running.has_names, is_load.1, is_load.2)
 
-  pub owns_again : (known other : Known) {now later : MirState} (local size : ℕ)
-      → (other.locals local ≡ known.locals local) × (other.storage local ≡ known.storage local)
-      → Grows (setting it.call) now.memory later.memory
-      → Owns (this it) known now local size
-      → Owns (this it) other later local size
-  owns_again known _ local _ (locals, storage) grows owns = record {
-    points = rw (locals, storage) owns.points;
-    id = owns.id;
-    has_id = rw storage owns.has_id;
-    is_new = owns.is_new;
-    may_follow =
-        rw storage (Following.still_visible (this it) (known.storage local) grows owns.may_follow);
-    is_placed = rw storage owns.is_placed;
+    pub load_is_call :
+        taken.registers ≤ from
+        → IsCall
+            (reader_of it)
+            taken
+            (some from)
+            (some (suc from))
+            (atomic_call op.x op.width)
+            (AreWhole (reader_of it) [ op.a ])
+            (SendsFirst (reader_of it) [ op.a ])
+            (GetsLow (reader_of it) 8 from)
+    load_is_call early =
+        let (kind, which, width, class) = is_load in
+        let same = op_found it.program from op found in
+        call_less _ _ _ (λ _ whole. whole) (λ _ _ sends. sends)
+          (λ _ results new _ (_, got).
+            let first = get_or results 0 0 in
+            let side : is_as it.program it.placement false from ≡ true =
+              rw (same, class) (grind_qf only) in
+            let (is_it, small) = is_operand new from (first % 256 ^ 8) (
+              rw (side, got, which, width)
+                (number_spelled 8 first (low_part 8 (plain first) unknown) λ i inside.
+                  rw (in_low_part 8 i (plain first) unknown inside) (plain_byte first i none))) in
+            rw is_it (omega only, small))
+          (line_is_call it taken
+            (line_less it (AreWhole (reader_of it) [ op.a ]) (SendsFirst (reader_of it) [ op.a ]) _
+              (λ regs (whole, _).
+                let has = is_number regs op.a _ (refl, whole) in
+                let (_, is_word, _) =
+                  bind_found (word it.program it.placement regs.state op.a) (number_in 8) has in
+                rw (alone.0, alone.1) (ap is_some is_word, (refl, (refl, tt))))
+              (λ regs _ (whole, _) (_, junk, are).
+                let has = is_number regs op.a _ (refl, whole) in
+                let (own, is_word, reads) =
+                  bind_found (word it.program it.placement regs.state op.a) (number_in 8) has in
+                let first : settled 8 (or_unknown (word it.program it.placement regs.state op.a))
+                      (junk 1)
+                    ≡ operand it regs op.a =
+                  ap (λ found. settled 8 (or_unknown found) (junk 1)) is_word
+                  ∙ settled_number 8 _ (junk 1) own reads in
+                let rest = settle_all (words_of it regs [ op.b, op.c ]) λ index. junk (suc index) in
+                (rest, are ∙ ap (◌∷ rest) first))
+              (λ _ _ _ got. got)
+              (atomic_is_line it from op (found, kind) (rw (which, width, class))))
+            (early, λ loop. cc only (rw same at loop, kind)))
+
+  -- ## Routines
+
+  pub is_sent : (routine : TableRoutine) (numbers rest : List ℕ)
+      → (length numbers ≤ 4) × (length (numbers ++ rest) ≡ 16)
+      → IsSentToTable
+          (jump (to_symbol (Symbol.Runtime (Runtime.Table (routine_number routine)))) 0)
+          routine
+          (numbers ++ rest)
+          (take (length numbers) [ Rdi, Rsi, Rdx, Rcx ])
+          numbers
+  is_sent _ numbers rest (few, count) = record {
+    action = refl;
+    has_no_stack = refl;
+    count = count;
+    has_words = λ entry. in_order entry numbers few;
   }
+    where
+      in_order : (entry : Core) (first : List ℕ)
+          → length first ≤ 4
+          → map (word_at entry) (map place_of (parameter_keys 0)) ≡ first ++ rest
+          → map entry.register (take (length first) [ Rdi, Rsi, Rdx, Rcx ]) ≡ first
+      in_order _ [] _ _ = refl
+      in_order _ (_ ∷ []) _ are = cc only are
+      in_order _ (_ ∷ _ ∷ []) _ are = cc only are
+      in_order _ (_ ∷ _ ∷ _ ∷ []) _ are = cc only are
+      in_order _ (_ ∷ _ ∷ _ ∷ _ ∷ []) _ are = cc only are
+      in_order _ (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) never _ = absurd (omega only never)
 
-  pub has_without_slot :
-      (known : Known) (now : MirState) (id : BlockId) (frames : List Frame) (regs : Regs)
-      (bytes : Bytes)
-      → HasLocals it known now regs bytes
-      → HasLocals it (closed known id frames) now regs bytes
-  has_without_slot known now id _ regs _ has = record {
-    values = has.values;
-    lent = has.lent;
-    are_whole = has.are_whole;
-    aimed = has.aimed;
-    has_base = has.has_base;
-    hidden =
-        hidden_after_freeing (this it) regs.hiding now it.placement known.slots regs.state
-          has.hidden id;
-    hidden_fit = λ other part is_slot.
-        has.hidden_fit other part (left_slot known.slots id other part is_slot).0;
-    hides_old = has.hides_old;
-    has_result = has.has_result;
-  }
+  pub comes_first : (result : ℕ) (results : List ℕ) (regs : Regs)
+      → length results ≡ 8
+      → number it.program it.placement regs.state 8 result ≡ some (get_or results 0 0)
+      → Sent
+          (map place_of result_keys)
+          results
+          (in_register Rax)
+          λ word. operand it regs result ≡ word
+  comes_first _ [] _ never _ = absurd (omega only never)
+  comes_first result (first ∷ _) regs _ got = (first, refl, (is_operand regs result first got).0)
 
-  pub has_after_growing : (known : Known) (now later : MirState) (regs : Regs) (bytes : Bytes)
-      → Grows (setting it.call) now.memory later.memory × (later.tables ≡ now.tables)
-      → HasLocals it known now regs bytes
-      → HasLocals it known later regs bytes
-  has_after_growing known now _ _ bytes (grows, tables) has =
-      has_after_values it known bytes
-        (record {
-          memory = grows;
-          tables = rw tables (same_view now.tables.view);
-          hiding = λ _ _ hides. hides;
-          bases = (has.has_base, has.has_base);
-        })
-        (λ _ _ found. found) (refl, refl, refl) has
-
-  pub rehiding :
-      {points : Points (this it).mid} {tree : Computation} {now : MirState} {code : Code it}
-      {Holds : Facts} (More : Facts) (hiding : Regs → Hiding)
-      → ((regs : Regs) (bytes : Bytes)
-          → More regs bytes
-          → Holds (record regs { hiding = hiding regs }) bytes)
-      → At (reader_of it) points tree now code Holds
-      → At (reader_of it) points tree now code More
-  rehiding {code} More hiding implies at = record {
-    goes = λ is_running.
-        knowing_more it.call.frame (this it).mid _ (Statements.IsAt (reader_of it) code More)
-          (λ _ bytes (regs, is, more).
-            (record regs { hiding = hiding regs }, is, implies regs bytes more))
-          (at.goes is_running);
-  }
+  pub line_calls_routine :
+      (taken : Taken) (from to called result : ℕ) (routine : TableRoutine) (words : List (Option ℕ))
+      → (taken.registers ≤ from) × ¬ (kind_at it.program from ≡ Kind.Loop)
+      → it.call.scene.names.callee called
+        ≡ jump (to_symbol (Symbol.Runtime (Runtime.Table (routine_number routine)))) 0
+      → IsLine it from to called
+          (λ regs sent.
+            (numbers : List ℕ) × SendsEach (reader_of it) words regs numbers
+            × (rest : List ℕ) × (sent ≡ numbers ++ rest)
+            × (length sent ≡ 16))
+          (λ results now. number it.program it.placement now 8 result ≡ some (get_or results 0 0))
+          (AreWholeOrNone (reader_of it) words)
+      → CallsRoutine (reader_of it) taken (some from) (some to) routine words result
+  line_calls_routine taken _ _ called result routine words early row line =
+      calls_routine routine called words result (
+        call_less _ _ _ (λ _ whole. whole)
+          (λ _ _ (numbers, each, rest, same, count). (numbers, each,
+            λ few. rw (row, same) (is_sent routine numbers rest (few, rw same at count))))
+          (λ _ results new reply (_, got).
+            let count : length results ≡ 8 = reply.1 (rw row) ∙ rw row refl in
+            rw row (comes_first result results new count got))
+          (line_is_call it taken line early))

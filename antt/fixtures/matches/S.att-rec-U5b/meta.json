@@ -1,24 +1,12 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "rules": [
-  "4.5",
-  "5.1 no index",
-  "11.3",
-  "11.3 pool (a case's own fields)",
-  "11.4 rec",
-  "11.5 empty reach",
-  "11.7",
-  "11.8",
-  "11.10",
-  "14.1",
-  "14.2",
-  "14.3",
-  "14.5 (a copy's faces, by computation)",
-  "9.5"
- ],
- "derivation": "Plain split of x : C (no candidate at column 1). pt a: plain splits of a, then k, three leaves zero (= mp a), no node. ln a i: state a , (i ; i=0 ↦ mp a | i=1 ↦ mp a); the call descends at ln.1 with depth two: rec a above the split of a, empty reach, no equation, Δ₂ = the cube bound as P's extension type; beneath it plain splits of a' and c, each with Δ₂ = H , the cube; the call is H .1 .0 k. No step of section 7.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, C, pt, ln, lp2
+
+abbrev pub f : C → ℕ
+f (pt zero) = zero
+f (pt (suc zero)) = zero
+f (pt (suc (suc n))) = zero
+f (ln zero i) = zero
+f (ln (suc zero) i) = zero
+f (ln (suc (suc n)) i) = lp2 (f (ln n i)) zero i

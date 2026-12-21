@@ -1,100 +1,221 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2025 Fabrizio Barroero. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Johannes Hölzl, Kim Morrison, Jens Wagemaker
+-- Authors: Fabrizio Barroero
 -- Modified by Anthropic, 2026-12-13
 --
--- # Univariate monomials
+-- # `Polynomial.of_fn` and `Polynomial.to_fn`
+--
+-- In this file we introduce `Polynomial.of_fn` and `Polynomial.to_fn`, two functions that associate
+-- a polynomial to the vector of its coefficients and vice versa. We prove some basic APIs for these
+-- functions.
+--
+-- ## Main definitions
+--
+-- - `Polynomial.to_fn n` associates to a polynomial the vector of its first `n` coefficients.
+-- - `Polynomial.of_fn n` associates to a vector of length `n` the polynomial that has the entries
+--   of the vector as coefficients.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
-from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, MulOneClass-to_mul_one
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Polynomial.Basic use Polynomial-coded, Polynomial-semiring, 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Ring.Defs use
-    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring, distrib_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Basic.Finite.Defs use Infinite
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use Nat-inhabited, nonempty_of_inhabited
-from mathlib.Core.SimpLemmas use ite-eq_right_of_eq-false
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finsupp.Defs use Finsupp-fun_like-coe
-from mathlib.Data.Fintype.EquivFin use Nat-infinite
-use mathlib.Data.Fintype.EquivFin.Infinite
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one
+use mathlib.Batteries.Classes.Order.Batteries
+use mathlib.Core.Data.Function.LeftInverse
+use mathlib.Core.Data.Function.RightInverse
+from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
+from mathlib.Core.GetElem use get_elem?-neg, get_elem?-pos
+use mathlib.Data.Finsupp.Defs.Finsupp
+from mathlib.Instances.Parts.Ring use
+    basics, fins, linear_maps, lists, modules, naturals, polynomials, semirings
+use mathlib.LinearAlgebra.Pi.LinearMap
+use mathlib.Order.TypeTags.WithBot
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_zero_hom_class,
+    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Nat-has_nat_cast, Pi-Function-has_module,
+    Pi-add_comm_monoid, SMulZeroClass-to_smul, Semiring, Semiring-to_add_comm_monoid, add-zero,
+    map-zero, mul-zero, ℕ↑, ∑◌, ◌[X], ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El-mere, ap, by_em, obtain, out_eq, out_false, propext, refl, sym, ℕ, ∀ᵖ, ∃₂, ∥∥₁_mere,
-    ≡_mere, 𝟘, 𝟙, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, Fin, ap, by_em, dec, enc, fun_ext, in_eq, refl, suc, sym, zero, ℕ, 𝟘, ◌+◌, ◌<◌, ◌•◌, ◌∙◌,
+    ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Finsupp-fun_like-coe, Injective, Not-decidable, Preorder-to_lt, Surjective,
+    WithBot-bot, WithBot-coded, WithBot-decidable_eq, WithBot-decidable_lt, WithBot-preorder,
+    classical_eq, not-lt
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use is_lt'
+  pub from mathlib.Core.Prelude.Fin use mk
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
 mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use
-      card-le-card, card-le-one_iff_subset-singleton, card-singleton
-  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Algebra.BigOperators.Fin.Finset use sum-range
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-eq-empty
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+mod List where
+  pub from mathlib.Core.Data.List.Lemmas.List use get_d-eq-get_elem?-get_d
+  pub from mathlib.Core.Data.List.OfFn.List use get_elem-of_fn, length-of_fn
+  pub from mathlib.Core.GetElem.List use lawful_get_elem
+  pub from mathlib.Core.Prelude.List use length
+  pub from mathlib.Data.List.GetD.List use get_d-eq_default
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use filter, range, range-loop
+  unfoldable pub from mathlib.Core.Data.List.BasicAux.List use get_d
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+  unfoldable pub from mathlib.Data.List.ToFinsupp.List use to_finsupp
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le_of_not-lt, not-lt_of_ge
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      le_of_pred-lt, lt_iff_le-pred, one-le_iff_ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_of_lt_of_le, not-lt-zero
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
 pub mod Polynomial where
   pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C, C-mul-X-pow-eq-monomial, coeff, coeff-monomial, coeff-monomial_same, ext, induction_on',
-      monomial·, not_mem-support_iff, support, support-monomial-subset
+      coeff, coeff-of_finsupp, ext, monomial, monomial·
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-add
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      degree, degree-zero, nat_degree, nat_degree-lt_iff_degree-lt
+  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use nat_degree-le_iff_coeff-eq-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+      coeff-eq-zero_of_nat_degree-lt
+  pub from mathlib.Algebra.Polynomial.Degree.Support.Polynomial use as_sum-range'
+  unfoldable pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use lcoeff
 
 pub mod Polynomial where
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub monomial-one-eq_iff :
-        ⦃ntR : Nontrivial R⦄ {i j : ℕ} → monomial· {R = R} i 𝟙 ≡ monomial· j 𝟙 ↔ i ≡ j
-    monomial-one-eq_iff {i} {j} =
-        (λ h.
-            by_em (i ≡ j) (λ e. e)
-              λ n. absurd (
-                one-ne-zero ⦃h = NeZero.one⦄ (
-                  sym (coeff-monomial_same i 𝟙)
-                  ∙ ap (λ q. ⟦ coeff q ⟧ i) h
-                  ∙ coeff-monomial
-                  ∙ ite-eq_right_of_eq-false 𝟙 𝟘
-                      (propext (λ e. absurd (n (sym (out_eq e))), λ f. absurd (out_false f))))),
-          ap λ k. monomial· k 𝟙)
+    -- `to_fn n f` is the vector of the first `n` coefficients of the polynomial `f`.
+    unfoldable pub to_fn : (n : ℕ) → R [X] →ₗ⟨ R ⟩ (Fin n → R)
+    to_fn n = LinearMap.pi λ i. lcoeff R i.val
 
-    instance pub infinite : ⦃ntR : Nontrivial R⦄ → Infinite (R [X])
-    infinite =
-        Infinite.of_Injective (λ (i : ℕ). monomial· i 𝟙)
-          (Injective.fold λ _ _ h. simp monomial-one-eq_iff at h)
+    pub to_fn-zero : (n : ℕ) → ⟦ to_fn n ⟧ 𝟘 ≡ 𝟘
+    to_fn-zero n = map-zero _
 
-    pub card-support-le-one_iff_monomial :
-        {f : R [X]} → ♯ (support f) ≤ 1 ↔ ∃₂ λ (n : ℕ) (a : R). f ≡ monomial· n a
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    card-support-le-one_iff_monomial {f} =
-        (λ H. obtain (Finset.card-le-one_iff_subset-singleton.0 H) λ n hn. ∣ (n,
-            ∣ (⟦ coeff f ⟧ n,
+    mod _ ⦃dR : DecidableEq R⦄ where
+      -- `of_fn n v` is the polynomial whose coefficients are the entries of the vector
+      -- `v`.
+      unfoldable pub of_fn : (n : ℕ) → (Fin n → R) →ₗ⟨ R ⟩ R [X]
+      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset
+          Finsupp.zip_with List.to_finsupp
+      of_fn n = record {
+        to_add_hom = record {
+          to_fun = λ v. record { to_finsupp = record { coeff = List.to_finsupp (List.of_fn v) } };
+          map_add'' = λ x y. in_eq (
               ext λ i.
-                by_em (i ≡ n) (λ e. rw (e, coeff-monomial_same))
-                  λ hne. rw (coeff-monomial,
-                    ite-eq_right_of_eq-false (⟦ coeff f ⟧ n) 𝟘
-                      (propext (λ h. absurd (hne (sym (out_eq h))), λ b. absurd (out_false b))),
-                    not_mem-support_iff.0 λ hi. hne (Finset.mem-singleton.0 (hn ⬝ i ⬝ hi)))) ∣₁) ∣₁,
-          λ h. obtain h λ n h2. obtain h2 λ a e.
-            rw (e, ← Finset.card-singleton n) (Finset.card-le-card (support-monomial-subset n a)))
-
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ {f g : R [X] →+* S} where
-      pub RingHom-ext : (h₁ : (a : R) → ⟦ f ⟧ (𝐂 a) ≡ ⟦ g ⟧ (𝐂 a)) (h₂ : ⟦ f ⟧ 𝐗 ≡ ⟦ g ⟧ 𝐗) → f ≡ g
-      RingHom-ext h₁ h₂ = RingHom.ext λ p.
-          induction_on' {motive = λ q. ⟦ f ⟧ q ≡ ⟦ g ⟧ q} p
-            (λ p q hp hq. rw (RingHom.map-add f p q, RingHom.map-add g p q, hp, hq) refl)
-            λ n a.
-              rw (← C-mul-X-pow-eq-monomial {a = a} {n = n}, RingHom.map-mul f _ _,
-                  RingHom.map-mul g _ _, RingHom.map-pow f _ n, RingHom.map-pow g _ n, h₁ a, h₂)
+                by_em (i < n)
+                  (λ h. simp (coeff-add, coeff-of_finsupp, k h x, k h y, k h (x + y)) refl)
+                  λ h.
+                    simp (coeff-add, coeff-of_finsupp, z h x, z h y, z h (x + y), add-zero 𝟘) refl);
+        };
+        map_smul'' = in_all₂ λ x p. in_eq (
+            ext λ i.
+              by_em (i < n) (λ h. simp (coeff-of_finsupp, k h p, k h (x • p)) refl)
+                λ h. simp (coeff-of_finsupp, z h p, z h (x • p), mul-zero x) refl);
+      }
+        where
+          k : {i : ℕ} (h : i < n) (f : Fin n → R) → List.get_d (List.of_fn f) i 𝟘 ≡ f (Fin.mk i h)
+          k {i} h f =
+              rw (List.get_d-eq-get_elem?-get_d,
+                  get_elem?-pos (List.of_fn f) i (rw List.length-of_fn h),
+                  List.get_elem-of_fn {i = i} {f = f} (rw List.length-of_fn h))
                 refl
 
-      pub RingHom-ext' : (h₁ : RingHom.comp f C ≡ RingHom.comp g C) (h₂ : ⟦ f ⟧ 𝐗 ≡ ⟦ g ⟧ 𝐗) → f ≡ g
-      unfolding DFunLike.coe
-      RingHom-ext' h₁ h₂ = RingHom-ext (RingHom.congr_fun h₁) h₂
+          z : {i : ℕ} (h : ¬ (i < n)) (f : Fin n → R) → List.get_d (List.of_fn f) i 𝟘 ≡ 𝟘
+          z h f = List.get_d-eq_default (List.of_fn f) 𝟘 (rw List.length-of_fn (Nat.le_of_not-lt h))
 
-      pub RingHom-ext'_iff : f ≡ g ↔ RingHom.comp f C ≡ RingHom.comp g C × ⟦ f ⟧ 𝐗 ≡ ⟦ g ⟧ 𝐗
-      RingHom-ext'_iff = (λ h. rw (← h) (refl, refl), λ (left, right). RingHom-ext' left right)
+      pub of_fn-zero : (n : ℕ) → ⟦ of_fn n ⟧ 𝟘 ≡ 𝟘
+      of_fn-zero n = map-zero _
 
-pub from Polynomial use infinite as Polynomial-infinite
+      pub of_fn-zero' : (v : Fin 0 → R) → ⟦ of_fn 0 ⟧ v ≡ 𝟘
+      unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Fin.foldr Fin.foldr-loop Finset.empty
+          Finset.filter Finset.range List.filter List.get_d List.of_fn List.range List.range-loop
+          List.to_finsupp Multiset.filter Multiset.range Multiset.zero of_fn
+      of_fn-zero' v = refl
+
+      pub ne-zero_of_of_fn-ne-zero : {n : ℕ} {v : Fin n → R} (h : ⟦ of_fn n ⟧ v ≢ 𝟘) → n ≢ 0
+      ne-zero_of_of_fn-ne-zero {n} {v} h e = h (g n e v)
+        where
+          g : (m : ℕ) → m ≡ 0 → (w : Fin m → R) → ⟦ of_fn m ⟧ w ≡ 𝟘
+          g zero _ w =
+              ap ⟦ of_fn 0 ⟧
+                (fun_ext λ i. absurd (Nat.not-lt_of_ge (omega nat_arith) (Fin.is_lt' i)))
+              ∙ of_fn-zero 0
+          g (suc m) e w = absurd (omega nat_arith)
+
+      -- If `i < n` the `i`-th coefficient of `of_fn n v` is `v i`.
+      pub of_fn-coeff-eq-val_of_lt :
+          {n i : ℕ} (v : Fin n → R) (hi : i < n) → ⟦ coeff (⟦ of_fn n ⟧ v) ⟧ i ≡ v (Fin.mk i hi)
+      unfolding DFunLike.coe List.get_d List.to_finsupp of_fn
+      of_fn-coeff-eq-val_of_lt {i} v hi =
+          let h : i < List.length (List.of_fn v) = rw List.length-of_fn hi in
+          simp (coeff-of_finsupp, get_elem?-pos ⦃h' = List.lawful_get_elem⦄ (List.of_fn v) i h,
+              List.get_elem-of_fn h)
+            refl
+
+      -- If `n ≤ i` the `i`-th coefficient of `of_fn n v` is `𝟘`.
+      pub of_fn-coeff-eq-zero_of_ge :
+          {n i : ℕ} (v : Fin n → R) (hi : n ≤ i) → ⟦ coeff (⟦ of_fn n ⟧ v) ⟧ i ≡ 𝟘
+      unfolding DFunLike.coe List.get_d List.to_finsupp of_fn
+      of_fn-coeff-eq-zero_of_ge {i} v hi = simp (coeff-of_finsupp,
+          get_elem?-neg ⦃h' = List.lawful_get_elem⦄ (List.of_fn v) i
+            λ c. Nat.not-lt_of_ge hi (dec (rw List.length-of_fn at c)))
+
+      -- `of_fn n v` has `Polynomial.nat_degree` smaller than `n`.
+      pub of_fn-nat_degree-lt : {n : ℕ} (h : 1 ≤ n) (v : Fin n → R) → nat_degree (⟦ of_fn n ⟧ v) < n
+      unfolding Nat.pred Nat.sub
+      of_fn-nat_degree-lt h v = (Nat.lt_iff_le-pred (omega nat_arith)).1 (
+          nat_degree-le_iff_coeff-eq-zero.1
+            λ N hN. of_fn-coeff-eq-zero_of_ge v (Nat.le_of_pred-lt hN))
+
+      -- `of_fn n v` has `degree` smaller than `n`.
+      pub of_fn-degree-lt : {n : ℕ} (v : Fin n → R) → degree (⟦ of_fn n ⟧ v) < ℕ↑ n
+      unfolding WithBot.some compare_of_less_and_eq
+      of_fn-degree-lt {n} v =
+          by_em (⟦ of_fn n ⟧ v ≡ 𝟘)
+            (λ h. rw (h, degree-zero) (Batteries.compare_of_less_and_eq-eq-lt.0 refl))
+            λ h.
+              (nat_degree-lt_iff_degree-lt h).0
+                (of_fn-nat_degree-lt (Nat.one-le_iff_ne-zero.1 (ne-zero_of_of_fn-ne-zero h)) v)
+
+      pub of_fn-eq-sum-monomial :
+          {n : ℕ} (v : Fin n → R) → ⟦ of_fn n ⟧ v ≡ ∑ λ (i : Fin n). monomial· i.val (v i)
+      of_fn-eq-sum-monomial {n = zero} v =
+          rw (Finset.univ-eq-empty, Finset.sum-empty,
+              fun_ext {f = v} {g = λ _. 𝟘} λ i. absurd (Nat.not-lt-zero _ (Fin.is_lt' i)))
+            (map-zero (of_fn 0))
+      of_fn-eq-sum-monomial {n = suc m} v =
+          let h1 : 1 ≤ suc m = omega nat_arith in
+          as_sum-range' _ (suc m) (of_fn-nat_degree-lt h1 v)
+          ∙ Finset.sum-range _
+          ∙ ap (λ g. ∑ g)
+              (fun_ext λ i.
+                ap (λ x. ⟦ monomial {R = R} i.val ⟧ x) (of_fn-coeff-eq-val_of_lt v (Fin.is_lt' i)))
+
+      pub to_fn-comp-of_fn-eq-id : (n : ℕ) (v : Fin n → R) → ⟦ to_fn n ⟧ (⟦ of_fn n ⟧ v) ≡ v
+      unfolding DFunLike.coe LinearMap.pi to_fn lcoeff
+      to_fn-comp-of_fn-eq-id n v = fun_ext λ i. of_fn-coeff-eq-val_of_lt v (Fin.is_lt' i)
+
+      pub Injective-of_fn : (n : ℕ) → Injective ⟦ of_fn n ⟧
+      Injective-of_fn n = LeftInverse.injective {g = ⟦ to_fn n ⟧} (enc (to_fn-comp-of_fn-eq-id n))
+
+    pub Surjective-to_fn : (n : ℕ) → Surjective ⟦ to_fn n ⟧
+    Surjective-to_fn n =
+        let instance iR = classical_eq {α = R} in
+        RightInverse.surjective (enc (to_fn-comp-of_fn-eq-id n))
+
+    pub of_fn-comp-to_fn-eq-id_of_nat_degree-lt :
+        ⦃dR : DecidableEq R⦄ {n : ℕ} {p : R [X]} (h_deg : nat_degree p < n)
+        → ⟦ of_fn n ⟧ (⟦ to_fn n ⟧ p) ≡ p
+    unfolding DFunLike.coe LinearMap.pi to_fn lcoeff
+    of_fn-comp-to_fn-eq-id_of_nat_degree-lt {n} h_deg = ext λ i.
+        by_em (i < n) (of_fn-coeff-eq-val_of_lt _) λ ni.
+          of_fn-coeff-eq-zero_of_ge _ (not-lt.0 ni)
+          ∙ sym (coeff-eq-zero_of_nat_degree-lt (Nat.lt_of_lt_of_le h_deg (not-lt.0 ni)))
+
+-- ── rulesets
+pub ruleset simps = (Polynomial.of_fn-zero', Polynomial.of_fn-coeff-eq-zero_of_ge,
+    Polynomial.of_fn-coeff-eq-val_of_lt)

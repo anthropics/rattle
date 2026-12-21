@@ -1,9 +1,16 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""The `processor` of each crate with code for AVX-512, and of the programs above it."""
+load("//bazel:rules.bzl", "rattle_binary")
 
-PROCESSOR = select({
-    "//examples/zlib:assembly": "x86-64-v4+vbmi2+vnni+vpopcntdq",
-    "//conditions:default": "",
-})
+rattle_binary(
+    name = "reference",
+    fallback = False,
+    o3 = True,
+    whole_program = True,
+    deps = [
+        "//examples/zlib/cli",
+        "//examples/zlib/format",
+        "//library/std",
+    ],
+)

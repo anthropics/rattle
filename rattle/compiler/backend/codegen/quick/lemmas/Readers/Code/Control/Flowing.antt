@@ -1,213 +1,279 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the jumps of bodies go.
+-- What blocks and loops share: a label that their bodies may exit to.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-use Rattle.flat.specs.Internal.Code.Control
-from Rattle.flat.specs.Internal.Code.Control use
-    Arrives, BranchesWell, ClosesIfLeft, ExitsWell, JumpsOut, MayExit
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Internal.Aggregates use AimsAt
+from Rattle.flat.specs.Internal.Code.Control use Arrives, CanStart, Finishes, IsEnd, RunsBody
+from Rattle.flat.specs.Internal.Code.Lending use loans_at
 from Rattle.flat.specs.Internal.Code.Reading use
-    AchievesAiming, AreTargets, Deed, HasExit, Place, Source, State, label_of
-from Rattle.flat.specs.Internal.Flow use
-    Closes, Enters, Flow, HasFlow, JumpsTo, KeepsFlow, KeepsFlowIf, Leaves, MayJump, Opens, opening
-from Rattle.flat.specs.Lemmas.Fine.Flow.Building use flows_in, forgets, open_exists
-from Rattle.flat.specs.Lemmas.Fine.Flow.Nesting use
-    IsAbove, above_closing, above_itself, above_opening, closes_own, comes_back, opens_own,
-    own_may_jump, repeats, skips, still_may_jump
-from Rattle.flat.specs.Lemmas.Readers.Code.Achieving use still_left
+    Achieves, AreEarlier, AreLive, AreSent, AreTargets, Fact, HasExit, IsBegun, IsIdle, IsReady,
+    Landing, Source, State, both, frame_in, left_by, missing, place_of, targets_of, value_at
+from Rattle.flat.specs.Internal.Data use IsFit, code_of
+from Rattle.flat.specs.Internal.Fine use AreFine
+from Rattle.flat.specs.Lemmas.Fine.Refining use aims_nowhere
+from Rattle.flat.specs.Lemmas.Readers.Code.Achieving use
+    achieves_next, achieves_so, same_before, targets_after
+from Rattle.flat.specs.Lemmas.Readers.Code.Lending use survives
+from Rattle.flat.specs.Lemmas.Readers.Code.Living use live_at_label, none_sent, sent_past
+from Rattle.flat.specs.Lemmas.Readers.Code.Making use
+    achieves_making, has_value, sets_value, with_value
+from Rattle.flat.specs.Lemmas.Readers.Code.Straight use
+    achieves_nothing, achieves_steering, building, fits_building
+from Rattle.flat.specs.Lemmas.Readers.Code.Structure use is_listed
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Flow use
+    idles_by_binding, is_next, landing_here, lands_here, lands_nowhere, reaches_here
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Steering use
+    aims_at_binding, binding_aims_nowhere, steers_by_binding, steers_by_label
+from Rattle.flat.specs.Open use AddsLabel, Reaches
 from Rattle.flat.specs.Types.FromCodeReader use Reader
-from Rattle.flat.types use builder-Builder as Builder, data-Datum as Datum
-from RattleLists.Cases use by_test
-from RattleLists.Members use in_back
-from RattleSpecializer.Meaning use Ready, Target
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use builder-Builder as Builder
+from Rattle.flat_ir.specs.Program use is_jump_to, op_at
+from Rattle.flat_rules.specs.Lemmas.Reading.Obeying use flat_obeys
+from Rattle.flat_rules.specs.Reading.Known use Code, Run, reader_of
+from Rattle.o3_rules.specs.Lemmas.Reading.Control use Idles, Lands
+from Rattle.o3_tracking.specs.Known use Scope, lending
+from Rattle.o3_tracking.specs.Reading.Statements use Passes, run_reserved
+from Rattle.o3_tracking.specs.Reading.Within use AreUsed
+from Rattle.o3_tracking.specs.Shared.Loans use Loans
+from Rattle.specializer_rules.specs.Source use closes
+from Rattle.x64_refinement.specs.Internal.Uses use body_uses
+use RattleLanguage.Syntax as Mir
+from RattleSpecializer.Code use Op
+from RattleSpecializer.Meaning use Closes, Ready, Target, at
 from RattleTables.Table use IsIn
-from native.Bool use eqb
 from native.List use length
 from std.Bool use true
-from std.List use List, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Targets that last
+-- The label is made, and kept at the position of what it belongs to.
+abbrev pub labeled : State → Builder → (here label : ℕ) → State
+labeled old b here label =
+    both (with_value (building old b).r here (record missing { at = label })) old.s
 
-abbrev pub KeepsTargets : (old new : Reader) → List Target → Type 0
-KeepsTargets old new around =
-    (target : Target)
-    → IsIn target around
-    → (label_of new target ≡ label_of old target) × (HasExit old target.0 → HasExit new target.0)
+-- The instruction is there, and calls nothing.
+abbrev pub IsSilent : Source → (position : ℕ) → Type 0
+IsSilent source position =
+    (position < length (frame_in source).listing) × ¬ ((at (frame_in source) position).op ≡ Op.call)
 
-pub keeps_targets :
-    {source : Source} {place : Place} {old new : State} {fresh least bound : ℕ} {Did : Deed}
-    → AchievesAiming source place old new fresh least Did
-    → AreTargets old.r place.from bound place.closing place.around
-    → KeepsTargets old.r new.r place.around
-keeps_targets {place = place} achieves targets target listed =
-    let early = (targets.are_begun target (in_back place.closing _ target listed)).is_earlier in
-    (ap (λ (it : Datum). it.at) (achieves.keeps target.0 early).0,
-      still_left achieves target.0 early)
+pub ends_at : (source : Source) (op : Op) (start end : ℕ)
+    → Closes (frame_in source) op start end
+    → closes op ≡ true
+    → IsEnd source start end × IsSilent source end
+ends_at source _ _ end (is, own) is_end =
+    let inside = is_listed (frame_in source) end λ idle. cc only (rw (← is, idle) at is_end) in
+    (inr (inside, rw is is_end, own), (inside, λ never. cc only (rw (← is, never) at is_end)))
 
-pub targets_stay :
-    (old new : Reader) (around : List Target) → new.own ≡ old.own → KeepsTargets old new around
-targets_stay _ _ _ same _ _ = rw same (refl, λ left. left)
+pub with_target : {r : Reader} {here fresh : ℕ} {around : List Target} (inner : Target)
+    → IsBegun r here inner
+    → ((target : Target) → IsIn target around → target.0 < inner.0)
+    → AreTargets r here fresh [] around
+    → AreTargets r here fresh [ inner ] around
+with_target {around} inner begun are_outer targets =
+    let differs = λ (other : Target) (listed : IsIn other around) (same : other.0 ≡ inner.0).
+      let never : ⊥ = omega only (same, are_outer other listed) in never in
+    record {
+      are_begun = λ target. elim [
+        | inl same ↦ rw same begun
+        | inr listed ↦ targets.are_begun target listed
+      ];
+      have_labels = targets.have_labels;
+      differ = λ one two (is_one, is_two) same. elim is_one [
+        | inl own ↦ elim is_two [
+          | inl also ↦ own ∙ sym also
+          | inr listed ↦ absurd (differs two listed (sym same ∙ ap (λ (it : Target). it.0) own))
+        ]
+        | inr listed ↦ elim is_two [
+          | inl own ↦ absurd (differs one listed (same ∙ ap (λ (it : Target). it.0) own))
+          | inr also ↦ targets.differ one two (listed, also) same
+        ]
+      ];
+    }
 
-pub keeps_twice : (first second third : Reader) (around : List Target)
-    → KeepsTargets first second around
-    → KeepsTargets second third around
-    → KeepsTargets first third around
-keeps_twice _ _ _ _ early late target listed = ((late target listed).0 ∙ (early target listed).0,
-    λ left. (late target listed).1 ((early target listed).1 left))
+mod _ {source : Source} {around : List Target} {before : Ready} {here : ℕ} (old : State)
+    (first : Builder) (label : ℕ) (adds : AddsLabel old.r.l.b first label)
+    (can : CanStart source old.r around before here) (is_plain : IsSilent source here) where
+  abbrev fresh : ℕ
+  fresh = length old.r.l.b.targets
 
-pub same_after_landing :
-    (old new : Reader) (start label : ℕ) → Arrives old new start label → new.own ≡ old.own
-same_after_landing _ _ _ _ (inl (_, same, _)) = rw same refl
-same_after_landing _ _ _ _ (inr (_, same)) = rw same refl
+  abbrev new : State
+  new = labeled old first here label
 
-mod _ (old from to new : Reader) (around : List Target) (early : KeepsTargets old from around)
-    (late : KeepsTargets to new around) where
-  -- Of a part of the code.
-  pub may_exit_within : (flow : Flow) → MayExit old new around flow → MayExit from to around flow
-  may_exit_within _ may target listed left =
-      rw (early target listed).0 (may target listed ((late target listed).1 left))
+  pub has_label : value_at new.r here ≡ record missing { at = label }
+  has_label = has_value (building old first).r here _ (rw can.is_ready.counts.0 is_plain.0)
 
-  pub may_exit_inside : (start label : ℕ) (there : Ready) (flow : Flow)
-      → label_of from (start, there) ≡ label
-      → MayExit old new around flow × (HasExit to start → MayJump flow label)
-      → MayExit from to ((start, there) ∷ around) flow
-  may_exit_inside _ _ _ _ named (_, own) _ (inl same) left =
-      rw (same, named) (own (rw same at left))
-  may_exit_inside _ _ _ flow _ (may, _) target (inr listed) left =
-      may_exit_within flow may target listed left
+  pub achieves_label :
+      Achieves source (place_of [] around before here (suc here)) old new fresh λ _ _ _ _. Unit
+  achieves_label =
+      let one =
+        achieves_steering [] around before here fresh old can.is_ready _
+          (steers_by_label fresh old.r.l first label adds)
+          (aims_nowhere old.r.l.b first fresh (rw adds.keeps (omega only))) in
+      achieves_next can.targets one
+        (achieves_making [] around before here fresh (building old first) new
+          {Wanted = λ _ _ _ _. Unit} one.is_ready (sets_value (building old first).r here _, refl)
+          (λ never. absurd (cc only (rw has_label at never)))
+          (λ position _ range is_call.
+            let same : position ≡ here = omega only range in
+            absurd (is_plain.1 (rw same at is_call)))
+          λ _ _ _ _ _. tt)
+        λ _ _ _ _ _ _ _. tt
 
-still_may_exit : (old new : Reader) (around : List Target) (b : Builder) (flow later : Flow)
-    → HasFlow b flow
-    → IsAbove (length b.targets) flow later
-    → MayExit old new around flow
-    → MayExit old new around later
-still_may_exit _ _ _ b _ _ was above may target listed left =
-    still_may_jump b was above _ (may target listed left)
+  -- No jump goes to the label yet.
+  pub is_unused : (there : Ready) → IsFit old.r.l.b → AreSent new.r there label (suc here)
+  is_unused there fit =
+      sent_past (same_before achieves_label) there label (suc label) (suc here)
+        (aims_nowhere old.r.l.b first _ (rw adds.keeps (omega only)), omega only, omega only)
+        (none_sent old.r there label here (fit.1, omega only adds.is_next))
 
--- ## A label that is bound if something jumps to it
+  pub has_begun : (there : Ready) → AreTargets new.r (suc here) fresh [ (here, there) ] around
+  has_begun there =
+      with_target (here, there)
+        (record {
+          is_earlier = omega only;
+          has_no_value = rw has_label refl;
+          if_left =
+              λ left. absurd (cc only (left, can.is_ready.unread here (omega only, is_plain.0)));
+        })
+        (λ target listed. (can.targets.are_begun target listed).is_earlier)
+        (targets_after achieves_label can.targets)
 
-mod _ (Allows : Flow → Type 0) (Left : Type 0) (first opened filled last : Builder) (label : ℕ)
-    (lasts : (flow later : Flow)
-      → HasFlow first flow
-      → IsAbove (length first.targets) flow later
-      → Allows flow
-      → Allows later)
-    (more : length first.targets ≤ length last.targets) (opens : Opens first opened label)
-    (between : KeepsFlowIf opened filled λ flow. Allows flow × (Left → MayJump flow label)) where
-  is_never_used : ¬ Left → last ≡ filled → KeepsFlowIf first last Allows
-  is_never_used stays same flow allows was =
-      let (is_next, open_it) = opens in
-      let inside = opening label (length first.ops) true flow in
-      let above =
-        above_opening (above_itself (length first.targets) flow) label (omega only is_next) _
-          true in
-      let is_it : eqb label label ≡ true = grind_qf only in
-      let has =
-        between inside (lasts flow inside was above allows, λ left. absurd (stays left))
-          (open_it flow true was) in
-      let own = (flows_in filled.ops filled.targets inside has).are_open label (rw is_it refl) in
-      comes_back first was (above_closing above label (omega only is_next)) last more refl
-        (λ other _.
-          by_test (eqb other label)
-            (λ equal.
-              by_test (flow.is_open other)
-                (λ is_open. absurd (
-                  grind_qf only
-                    (equal, is_next, open_exists first.ops first.targets flow other was is_open)))
-                λ closed. rw (equal, closed) refl)
-            λ apart. rw apart refl)
-        (rw same (
-          forgets filled.ops filled.targets inside label
-            (λ from is_jump.
-              omega only ((own.if_unused (rw is_it refl)).1, (own.counts from is_jump).1))
-            has))
+  -- Its body may exit to it.
+  pub are_targets : (there : Ready) (b : Builder)
+      → length first.targets ≤ length b.targets
+      → AreTargets (building new b).r (suc here) (length b.targets) [] ((here, there) ∷ around)
+  are_targets there _ more =
+      let (is_fresh, exists) = is_next old.r.l.b first label adds in
+      let begun = has_begun there in
+      record {
+        are_begun = λ target listed.
+            let was = begun.are_begun target listed in
+            record {
+              is_earlier = was.is_earlier;
+              has_no_value = was.has_no_value;
+              if_left = was.if_left;
+            };
+        have_labels = λ target. elim [
+          | inl same ↦ rw (same, has_label) (omega only (exists, more))
+          | inr listed ↦ omega only (begun.have_labels target listed, is_fresh, exists, more)
+        ];
+        differ = begun.differ;
+      }
 
-  closes_if_left :
-      (Left × Closes filled last label) ⊎ (¬ Left × (last ≡ filled)) → KeepsFlowIf first last Allows
-  closes_if_left (inl (_, closes)) =
-      skips Allows first opened filled last label lasts more (opens_own first opened label opens)
-        (λ flow (allows, own). between flow (allows, λ _. own_may_jump own))
-        (closes_own filled last label closes)
-  closes_if_left (inr (stays, same)) = is_never_used stays same
+abbrev pub RunsStatement : (it : Run)
+    → Scope
+    → List Landing
+    → (after : Loans) → Mir.Statement
+    → (from to : Code it) → Type 1
+RunsStatement it scope landings after statement =
+    Passes (reader_of it) scope (targets_of landings) (left_by after landings)
+      (run_reserved (reader_of it) statement)
 
--- ## Structures
+abbrev pub Aims : Run → Reader → (start label there : ℕ) → Type 0
+Aims it r start label there =
+    HasExit r start
+    → (from : ℕ) → is_jump_to label (op_at (program_of r.l.b) from) ≡ true
+    → Reaches it.program label from there
 
-mod _ (old new : Reader) (around : List Target) where
-  -- The label is made, the code between may leave by it, and it lands.
-  pub lands_well : (first opened : Builder) (filled : Reader) (start label : ℕ)
-      → KeepsFlow old.l.b first × (length first.targets ≤ length new.l.b.targets)
-      → Opens first opened label
-      → KeepsFlowIf opened filled.l.b
-          (λ flow. MayExit old new around flow × (HasExit filled start → MayJump flow label))
-      → Arrives filled new start label × ClosesIfLeft filled new start label
-      → ExitsWell old new around
-  lands_well first opened filled start label (before, more) opens between (arrives, closes) flow may
-        was =
-      closes_if_left (MayExit old new around) (HasExit filled start) first opened filled.l.b new.l.b
-        label (still_may_exit old new around first) more opens between
-        (elim arrives [
-          | inl (left, _, _) ↦ inl (left, closes left)
-          | inr (stays, same) ↦ inr (stays, rw same refl)
-        ])
-        flow may (before flow was)
+-- Its own label is of no interest to what is around it.
+pub is_own : (here : ℕ) (there : Ready) (target : Target)
+    → IsIn target [ (here, there) ]
+    → target.0 < here
+    → IsIn target []
+is_own _ _ _ (inl is_it) below = omega only (below, ap (λ (it : Target). it.0) is_it)
+is_own _ _ _ (inr never) _ = never
 
-  pub loops_well : (opened started filled back : Builder) (label : ℕ)
-      → length old.l.b.targets ≤ length new.l.b.targets
-      → Opens old.l.b opened label × Enters opened started label
-      → KeepsFlowIf started filled (λ flow. MayExit old new around flow × MayJump flow label)
-      → JumpsTo filled back label × Leaves back new.l.b label
-      → ExitsWell old new around
-  loops_well opened started _ back label more (opens, enters) between (jumps, leaves) =
-      repeats (MayExit old new around) old.l.b opened back new.l.b label
-        (still_may_exit old new around old.l.b) more opened started (opens, λ _ was. was) enters
-        (λ flow (may, own) was. jumps flow own (between flow (may, own) was)) leaves
+abbrev pub InBody :
+    Source → List Target → Ready → (here to : ℕ) → Mir.Body → Ready → (old new : State) → Type 1
+InBody source around before here to body after old new =
+    Finishes source (length old.r.l.b.targets) old new (place_of [] around before (suc here) to)
+      after
+      λ it plan scope landings.
+        AreUsed (reader_of it) (body_uses body)
+        → RunsBody source it scope landings (loans_at (frame_in source) plan after to) body
+            (code_of old.r.l) (code_of new.r.l)
 
-  -- An arm is tested for, runs and leaves, and the code that didn't take it goes on.
-  pub takes_arm_well :
-      (Left : Type 0) (first opened tested : Builder) (ran left : Reader) (last : Builder)
-      (start done next : ℕ)
-      → length first.targets ≤ length last.targets
-      → Opens first opened next × JumpsTo opened tested next
-      → KeepsFlowIf tested ran.l.b (MayExit old new around)
-      → JumpsOut ran left start done × (HasExit left start → Left)
-      → Closes left.l.b last next
-      → KeepsFlowIf first last λ flow. MayExit old new around flow × (Left → MayJump flow done)
-  takes_arm_well Left first opened _ _ left last _ done next more (opens, tests) runs (jumps, notes)
-        closes =
-      skips (λ flow. MayExit old new around flow × (Left → MayJump flow done)) first opened left.l.b
-        last next
-        (λ flow later was above (may, out).
-          (still_may_exit old new around first flow later was above may,
-            λ is_left. still_may_jump first was above done (out is_left)))
-        more (opens_own first opened next opens)
-        (λ flow ((may, out), own) was.
-          jumps flow (λ is_left. out (notes is_left))
-            (runs flow may (tests flow (own_may_jump own) was)))
-        (closes_own left.l.b last next closes)
+-- ## The label's place
 
-pub own_after_leaving : (old left : Reader) (start label : ℕ) (around : List Target)
-    → Control.Leaves old left start label
-    → KeepsTargets old left around
-own_after_leaving old left start _ _ leaves target _ = (rw leaves.keeps refl,
-    λ was. elim (leaves.others.1 target.0) [
-      | inl same ↦ same ∙ was
-      | inr (here, is_reached) ↦ rw here (leaves.notes is_reached)
-    ])
+-- Runs that fall off the end or jump to the label go on with these loans.
+pub record Meets (it : Run) (scope : Scope) (old new : Reader) (start label : ℕ) : Type 0 where
+  pub there : ℕ
+  pub aims : Aims it old start label there
+  pub is_ahead : HasExit old start → AimsAt old.l it.program label (code_of new.l)
+  pub falls : Idles (reader_of it) scope (code_of old.l) (code_of new.l)
+  pub lands : Lands (reader_of it) scope there (code_of new.l)
 
-pub branches_then : (old middle new : Reader) (around : List Target) (start done : ℕ)
-    → KeepsTargets old middle around × KeepsTargets middle new around
-    → (HasExit middle start → HasExit new start)
-    → BranchesWell old middle around start done
-    → BranchesWell middle new around start done
-    → BranchesWell old new around start done
-branches_then old middle new around _ _ (early, late) lasts first second flow (may, out) was =
-    second flow
-      (may_exit_within old middle new new around early (targets_stay new new around refl) flow may,
-        out)
-      (first flow
-        (may_exit_within old old middle new around (targets_stay old old around refl) late flow may,
-          λ left. out (lasts left))
-        was)
+pub record Landed (source : Source) (around : List Target) (before after : Ready)
+    (start here later fresh label : ℕ) (old : State) (new : Reader) : Type 1 where
+  pub are_earlier : new.l.b.is_reached ≡ true → AreEarlier after here
+  pub are_live : AreLive new after
+  pub is_idle : IsIdle old.r.l → IsIdle new.l
+  pub achieves :
+      Achieves source
+        (place_of [ (start, after) ] around before here here)
+        old
+        (both new old.s)
+        fresh
+        λ it plan scope _. Fact (
+          Meets it
+            (lending scope (loans_at (frame_in source) plan after later))
+            old.r new start label)
+
+pub achieves_landing :
+    {source : Source} {around : List Target} (before after : Ready)
+    (start here later fresh label : ℕ) (old : State) (new : Reader)
+    → IsReady source old.r here × (fresh ≤ label)
+    → (old.r.l.b.is_reached ≡ true → AreEarlier after here)
+      × (HasExit old.r start → AreEarlier after here)
+    → AreFine old.r.l.b × AreLive old.r after × AreSent old.r after label here
+    → Arrives old.r new start label
+    → Landed source around before after start here later fresh label old new
+achieves_landing before after start here later fresh label old new (ready, is_new) (_, if_left)
+      (fine, live, sent) (inl (left, same, binds)) =
+    let one =
+      achieves_steering [ (start, after) ] _ before here fresh old ready _
+        (steers_by_binding fresh old.r.l new.l.b label is_new binds)
+        (binding_aims_nowhere fresh old.r.l new.l.b label fresh binds) in
+    rw same (record {
+      are_earlier = λ _. if_left left;
+      are_live = live_at_label old.r new.l.b after label here (binds.fine fine) (live, sent);
+      is_idle = λ idle. idle;
+      achieves = achieves_so one λ it _ _ _ context _.
+          let is_end = context.is_end.is_end in
+          let lasts =
+            survives ready (fits_building (building old new.l.b) old.r.l.b context.fits) after
+              (if_left left) later context.is_scope in
+          record {
+            holds = record {
+              there = landing_here it old.r.l new.l.b label binds is_end;
+              aims = λ _. reaches_here it old.r.l new.l.b label binds is_end context.is_open;
+              is_ahead = λ _.
+                  aims_at_binding fresh old.r.l new.l.b label it.program binds is_end
+                    context.is_open;
+              falls = idles_by_binding it old.r.l lasts new.l.b is_end label binds;
+              lands = lands_here it old.r.l new.l.b label binds is_end lasts;
+            };
+          };
+    })
+achieves_landing before after start here _ fresh _ old _ (ready, _) (if_reached, _) (_, live, _)
+      (inr (stays, same)) =
+    rw same (record {
+      are_earlier = if_reached;
+      are_live = live;
+      is_idle = λ idle. idle;
+      achieves =
+          achieves_so (achieves_nothing [ (start, after) ] _ before here fresh old ready)
+            λ it _ _ _ _ _. record {
+              holds = record {
+                there = 0;
+                aims = λ left. absurd (stays left);
+                is_ahead = λ left. absurd (stays left);
+                falls = λ _ _ _. inl (refl, λ _ _ shows. shows);
+                lands = lands_nowhere it _ _;
+              };
+            };
+    })

@@ -1,44 +1,88 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Puts the optimizer's functions in place of the crates' own, once it has checked that they fit.
+//! The new crates.
 
-#![targets("x86_64-linux")]
-#![total(derives)]
-#![never_panics]
+ghost { use Rattle.apply.specs.Internal.Replaced };
+ghost { from Rattle.apply.specs.Internal.Replaced use crate_of, rest_of };
+ghost { from RattleLanguage.Options use without };
+ghost { from std.List use map };
 
-pub mod by_id;
-mod replace;
-mod suits;
-
-ghost { from Rattle.rewrite.specs.Internal.Applied use Applies };
-ghost { from RattleLemmas.Results use IfOk };
-
-use base::ItemId;
-use codegen::Unit;
-use limits::CompilationConfig;
+use crate::by_id::{ById, find};
+use codegen::{Named, Unit};
+use mir::{PackedDeclaration, PackedFunction};
 use rewrite::Rewrite;
-use suits::Items;
 
-#[derive(Clone, Copy, Debug)]
-pub enum Misfit {
-    /// A run read another version of this item.
-    Stale(ItemId),
-    /// Two items have this id, two runs define it, or an instance took an item's id.
-    SameId(ItemId),
-    /// A run was given other limits.
-    OtherLimits,
-}
-
-/// Gives a crate for each run, and then the source's without the functions that a run changed.
-pub fn apply(
+pub(crate) fn replace(
     source: &[Unit],
     rewrites: &[Rewrite],
-    limits: CompilationConfig,
-) -> Result<Vec<Unit>, Misfit>
-    ensures { IfOk result (λ it. Applies limits source.now rewrites.now it) }
+    changed: &ById<'_, PackedFunction>,
+) -> Vec<Unit>
+    ensures { result ≡ map crate_of rewrites.now ++ map (rest_of changed.now) source.now }
 {
-    let items = Items::new(source, rewrites, limits)?;
-    suits::check_all(&items, rewrites)?;
-    Ok(replace::replace(source, rewrites, &items.changed))
+    let mut crates = crates_of(rewrites);
+    for unit in source {
+        crates.push(Unit::new(
+            unchanged(unit.functions(), changed),
+            copy_declarations(unit.declarations()),
+        ));
+    }
+    crates
+}
+
+fn crates_of(rewrites: &[Rewrite]) -> Vec<Unit>
+    ensures { result ≡ map crate_of rewrites.now }
+{
+    let mut crates = Vec::new();
+    for rewrite in rewrites {
+        crates.push(Unit::new(copy_functions(rewrite.changed()), Vec::new()));
+    }
+    crates
+}
+
+fn unchanged(
+    items: &[Named<PackedFunction>],
+    changed: &ById<'_, PackedFunction>,
+) -> Vec<Named<PackedFunction>>
+    ensures { result ≡ without (Replaced.is_listed changed.now) items.now }
+{
+    let mut kept = Vec::new();
+    for named in items {
+        if !is_listed(changed, named) {
+            kept.push(copy_function(named));
+        }
+    }
+    kept
+}
+
+fn is_listed(changed: &ById<'_, PackedFunction>, named: &Named<PackedFunction>) -> bool
+    ensures { result ≡ Replaced.is_listed changed.now named.now }
+{
+    find(changed, named.id()).is_some()
+}
+
+fn copy_functions(items: &[Named<PackedFunction>]) -> Vec<Named<PackedFunction>>
+    ensures { result ≡ items.now }
+{
+    let mut copies = Vec::new();
+    for named in items {
+        copies.push(copy_function(named));
+    }
+    copies
+}
+
+fn copy_function(named: &Named<PackedFunction>) -> Named<PackedFunction>
+    ensures { result ≡ named.now }
+{
+    Named::new(named.id(), named.name().clone(), named.item().clone())
+}
+
+fn copy_declarations(items: &[Named<PackedDeclaration>]) -> Vec<Named<PackedDeclaration>>
+    ensures { result ≡ items.now }
+{
+    let mut copies = Vec::new();
+    for named in items {
+        copies.push(Named::new(named.id(), named.name().clone(), named.item().clone()));
+    }
+    copies
 }

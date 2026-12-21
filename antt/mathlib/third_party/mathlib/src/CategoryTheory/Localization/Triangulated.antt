@@ -1,674 +1,637 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Localization of triangulated categories
+-- # Lifting of trifunctors
 --
--- If `L : 𝒞 ⥤ 𝒟` is a localization functor for a class of morphisms `W` that is compatible
--- with the triangulation on the category `C` and admits a left calculus of fractions,
--- it is shown in this file that `D` can be equipped with a pretriangulated category structure,
--- and that it is triangulated.
---
--- ## References
--- * [Jean-Louis Verdier, *Des catégories dérivées des catégories abéliennes*][verdier1996]
+-- In this file, in the context of the localization of categories, we extend the notion
+-- of lifting of functors to the case of trifunctors
+-- (see also the file `mathlib.CategoryTheory.Localization.Bifunctor` for the case of bifunctors).
+-- The main result in this file is that we can localize "associator" isomorphisms
+-- (see the definition `CategoryTheory.Localization.associator`).
 
-from mathlib.Algebra.Arithmetic.Int use ℤ#
-from mathlib.Algebra.Arithmetic.NatCast use #◌
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
-from mathlib.CategoryTheory.Localization.CalculusOfFractions use
-    MorphismProperty-HasLeftCalculusOfFractions-to_is_multiplicative
-from mathlib.CategoryTheory.Localization.CalculusOfFractions.Preadditive use
-    CategoryTheory-Localization-additive_localization'_q',
-    CategoryTheory-Localization-additive_localization_q,
-    CategoryTheory-Localization-has_zero_object,
-    CategoryTheory-Localization-has_zero_object_localization',
-    CategoryTheory-Localization-preadditive_localization,
-    CategoryTheory-Localization-preadditive_localization'
-from mathlib.CategoryTheory.Localization.Construction use
-    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-from mathlib.CategoryTheory.Localization.HasLocalization use
-    Localization'ᶜ, MorphismProperty-Localization'-category, MorphismProperty-Localization'-coded,
-    MorphismProperty-is_localization_localization'_q'
-from mathlib.CategoryTheory.Localization.Predicate use Functor-q_is_localization
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Functor.CurryingThree use Functor-faithful_prod_uncurry₃
+from mathlib.CategoryTheory.Functor.Trifunctor use
+    bifunctor_comp₁₂, bifunctor_comp₁₂_functor, bifunctor_comp₂₃, bifunctor_comp₂₃_functor
+use mathlib.CategoryTheory.Localization as Up
 from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-from mathlib.CategoryTheory.Shift.Basic use HasShift, shift_functor, ◌⇧⟨◌⟩◌
-from mathlib.CategoryTheory.Shift.Localization use
-    HasShift-localization, HasShift-localization', MorphismProperty-comm_shift_q,
-    MorphismProperty-comm_shift_q'
-from mathlib.CategoryTheory.Triangulated.Basic use
-    Pretriangulated-Triangle-coded, Pretriangulated-triangle_category, Triangleᶜ
-use mathlib.CategoryTheory.Triangulated.Functor.IsTriangulated
-from mathlib.CategoryTheory.Triangulated.Pretriangulated use
-    Pretriangulated, Pretriangulated-distinguished_triangles
-from mathlib.CategoryTheory.Triangulated.Triangulated use IsTriangulated
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Category use basics, categories, integers, morphism_classes
+    MorphismProperty-Prod-contains_identities
+from mathlib.CategoryTheory.Products.Basic use ◌×ᶜ◌
+use mathlib.Core.Data.Function.Injective
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, by_prf, dec, enc, in_eq, in_ex, obtain, obtain₂, obtain₃, out_ex,
-    recode, sym, witness₃, Ω, ℤ, ⇓, ∃, ∃₂, ∃₂ᵖ, ∃₃, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+    Coded, El, El-encodes, by_fields, in_eq, law, refl, Π_encodes, Σ_coded, Ω, ⇓, ≡_encodes, ◌∙◌,
+    ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Equivalence, HasZeroMorphisms, Preadditive,
-    Preadditive-preadditive_has_zero_morphisms, cancel_Mono, comp-zero, zero-comp, ◌$₁◌, ◌ˢᵗ,
-    ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
+    Iso-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, 𝟙ᶜ, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-
+pub mod CategoryTheory where
   pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.CalculusOfFractions.CategoryTheory.Localization use
-        EssSurj-map_arrow, exists_LeftFraction
-    pub from mathlib.CategoryTheory.Localization.CalculusOfFractions.ComposableArrows.CategoryTheory.Localization use
-        EssSurj-map_composable_arrows
-    pub from mathlib.CategoryTheory.Localization.CalculusOfFractions.Preadditive.CategoryTheory.Localization use
-        Functor-Additive_iff
+    pub from mathlib.CategoryTheory.Localization.Bifunctor.CategoryTheory.Localization use
+        Lifting₂, Lifting₂-iso
     pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        ess_surj, inverts
+        Lifting, fac, lift, lift_nat_trans, lift_nat_trans-app, nat_trans_ext
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use
-      EssSurj, obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.CurryingThree.Functor use
+      currying₃, currying₃-unit_iso-hom-app-app-app-app, currying₃-unit_iso-inv-app-app-app-app,
+      curry₃, curry₃_obj_prod_comp, fully_faithful_uncurry₃, uncurry₃
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+      FullyFaithful-preimage, map-Injective
   pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, map-zero
   pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, additive_comp
-  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift, comm_shift_iso
-  pub from mathlib.CategoryTheory.Triangulated.Functor.Functor use
-      IsTriangulated, map-distinguished, map_triangle, map_triangle_inv_rotate_iso,
-      map_triangle_rotate_iso
-  unfoldable pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      map_zero_object
+  pub from mathlib.CategoryTheory.Products.Basic.Functor use prod
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      postcompose₃, whiskering_left, whiskering_left₃, whiskering_right
 
-  pub mod Additive where
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use of_iso
-
-  pub mod IsTriangulated where
-    pub from mathlib.CategoryTheory.Triangulated.Functor.Functor.IsTriangulated use mk
+  pub mod IsLocalization where
+    pub from mathlib.CategoryTheory.Localization.Prod.Functor.IsLocalization use prod
 
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, refl, symm, trans
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-  pub from mathlib.CategoryTheory.Triangulated.Basic.Iso use
-      hom-inv-id-Triangle-hom₁, hom-inv-id-Triangle-hom₁_assoc, hom-inv-id-Triangle-hom₂_assoc,
-      hom-inv-id-Triangle-hom₃
+  pub from mathlib.CategoryTheory.Iso.Iso use symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app-app-app, inv-hom-id-app-app-app
 
 pub mod MorphismProperty where
-  pub from mathlib.CategoryTheory.Localization.CalculusOfFractions.MorphismProperty use
-      HasLeftCalculusOfFractions, map-eq_iff_postcomp
-  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
-  pub from mathlib.CategoryTheory.Localization.HasLocalization.MorphismProperty use
-      HasLocalization, Q'
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use comp-mem
-  pub from mathlib.CategoryTheory.Shift.Localization.MorphismProperty use IsCompatibleWithShift
-
-  pub mod IsInvertedBy where
-    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
-        «unfold»
-
-  pub mod LeftFraction where
-    pub from mathlib.CategoryTheory.Localization.CalculusOfFractions.MorphismProperty.LeftFraction use
-        hs, is_iso_map_s, map, map-comp-map-s, map-comp-map-s_assoc
-
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty.Localization use
-        category
-
-  pub mod RightFraction where
-    pub from mathlib.CategoryTheory.Localization.CalculusOfFractions.MorphismProperty.RightFraction use
-        exists_LeftFraction, mk
-
-mod Pretriangulated where
-  pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated use
-      Triangle, comp-hom₁, comp-hom₂, contractible_triangle, contractible_triangle_functor,
-      triangle_category
-  pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
-      contractible_distinguished, distinguished-cocone-Triangle, exists_iso_of_Arrow-iso,
-      inv-rot_of_dist_triang, isomorphic_distinguished, rot_of_dist_triang
-  pub from mathlib.CategoryTheory.Triangulated.Rotate.Pretriangulated use
-      inv_rotate, rotate, triangle_rotation
-  unfoldable pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
-      complete_distinguished_triangle_morphism
-
-  pub mod Triangle where
-    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.Triangle use
-        IsIso-of_is_isos, iso_mk, mk
-    pub from mathlib.CategoryTheory.Triangulated.Rotate.Pretriangulated.Triangle use
-        inv_rotate, rotate
-    unfoldable pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.Triangle use
-        hom_mk
-
-  pub mod TriangleMorphism where
-    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.TriangleMorphism use
-        comm₁, comm₂, comm₃
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use prod
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
+      ContainsIdentities
+  pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty use
+      IsInvertedBy, IsInvertedByᵖ
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.CategoryTheory.Functor.Trifunctor use bifunctor_comp₁₂, bifunctor_comp₂₃
 
 pub mod MorphismProperty where
-  -- Given `W` is a class of morphisms in a pretriangulated category `C`, this is the condition
-  -- that `W` is compatible with the triangulation on `C`.
-  pub record IsCompatibleWithTriangulation {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃shiftC : HasShift ℤ 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-      (W : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub to_is_compatible_with_shift : IsCompatibleWithShift W ℤ
-    pub open to_is_compatible_with_shift use *
-    pub compatible_with_triangulation' : (T₁ T₂ : Pretriangulated.Triangle 𝒞)
-        → T₁ ∈ Pretriangulated-distinguished_triangles 𝒞
-        → T₂ ∈ Pretriangulated-distinguished_triangles 𝒞
-        → (a : T₁.obj₁ ⟶⟨ 𝒞 ⟩ T₂.obj₁) (b : T₁.obj₂ ⟶⟨ 𝒞 ⟩ T₂.obj₂) → El (W T₁.obj₁ T₂.obj₁ a)
-        → El (W T₁.obj₂ T₂.obj₂ b)
-        → T₁.mor₁ ≫ b ≡ a ≫ T₂.mor₁
-        → El (
-            ∃₂ᵖ λ (c : T₁.obj₃ ⟶⟨ 𝒞 ⟩ T₂.obj₃) (_ : El (W T₁.obj₃ T₂.obj₃ c)).
-              T₁.mor₂ ≫ c ≡ᵖ b ≫ T₂.mor₂ ∧ᵖ T₁.mor₃ ≫ shift_functor 𝒞 (ℤ# 1) $₁ a ≡ᵖ c ≫ T₂.mor₃)
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃ℰ : Category {ℓ₄, ℓ₈} E⦄
+      (W₁ : MorphismProperty (𝒞₁ ˢᵗ)) (W₂ : MorphismProperty (𝒞₂ ˢᵗ))
+      (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ) where
+    unfoldable pub IsInvertedBy₃ᵖ : Ω
+    IsInvertedBy₃ᵖ =
+        IsInvertedByᵖ ⦃𝒞 = _⦄ (prod ⦃catC₂ = (𝒞₂ ×ᶜ 𝒞₃) ˢᵗ⦄ W₁ (prod W₂ W₃))
+          ((Functor.currying₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).functor.obj F)
 
-  abbrev pub IsCompatibleWithTriangulationᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-      (W : MorphismProperty (𝒞 ˢᵗ))
-      → Ω
-  IsCompatibleWithTriangulationᵖ W = ⟪ IsCompatibleWithTriangulation W ⟫
+    -- Classes of morphisms `W₁ : MorphismProperty C₁`, `W₂ : MorphismProperty C₂` and
+    -- `W₃ : MorphismProperty C₃` are said to be inverted by `F : 𝒞₁ ⥤ 𝒞₂ ⥤ 𝒞₃ ⥤ ℰ` if
+    -- `MorphismProperty.prod W₁ (prod W₂ W₃)` is inverted by the
+    -- functor `(Functor.currying₃).functor.obj F : C₁ × C₂ × 𝒞₃ ⥤ ℰ`.
+    abbrev pub IsInvertedBy₃ : Type 0
+    IsInvertedBy₃ = El IsInvertedBy₃ᵖ
 
-  pub mod IsCompatibleWithTriangulation where
-    instance abbrev pub encodes {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-        {W : MorphismProperty (𝒞 ˢᵗ)}
-        → Enc (IsCompatibleWithTriangulation W)
-    encodes = by_prf λ x _ _. x
+  pub mod IsInvertedBy₃ where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+        {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃ℰ : Category {ℓ₄, ℓ₈} E⦄
+        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+        {W₃ : MorphismProperty (𝒞₃ ˢᵗ)} {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ} where
+      pub fold :
+          (h : IsInvertedBy ⦃𝒞 = _⦄
+            (prod ⦃catC₂ = (𝒞₂ ×ᶜ 𝒞₃) ˢᵗ⦄ W₁ (prod W₂ W₃))
+            ((Functor.currying₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).functor.obj F))
+          → IsInvertedBy₃ W₁ W₂ W₃ F
+      unfolding IsInvertedBy₃ᵖ
+      fold h = h
 
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-        {W : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (IsCompatibleWithTriangulation W)
-    mere = Root.mere λ x _ _. x
+      pub «unfold» : (h : IsInvertedBy₃ W₁ W₂ W₃ F)
+          → IsInvertedBy ⦃𝒞 = _⦄
+              (prod ⦃catC₂ = (𝒞₂ ×ᶜ 𝒞₃) ˢᵗ⦄ W₁ (prod W₂ W₃))
+              ((Functor.currying₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).functor.obj F)
+      unfolding IsInvertedBy₃ᵖ
+      «unfold» h = h
 
-    pub mk {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-        {W : MorphismProperty (𝒞 ˢᵗ)} ⦃to_is_compatible_with_shift : IsCompatibleWithShift W ℤ⦄
-        (compatible_with_triangulation : (T₁ T₂ : Pretriangulated.Triangle 𝒞)
-          → T₁ ∈ Pretriangulated-distinguished_triangles 𝒞
-          → T₂ ∈ Pretriangulated-distinguished_triangles 𝒞
-          → (a : T₁.obj₁ ⟶⟨ 𝒞 ⟩ T₂.obj₁) (b : T₁.obj₂ ⟶⟨ 𝒞 ⟩ T₂.obj₂) → El (W T₁.obj₁ T₂.obj₁ a)
-          → El (W T₁.obj₂ T₂.obj₂ b)
-          → T₁.mor₁ ≫ b ≡ a ≫ T₂.mor₁
-          → El (
-              ∃₂ᵖ λ (c : T₁.obj₃ ⟶⟨ 𝒞 ⟩ T₂.obj₃) (_ : El (W T₁.obj₃ T₂.obj₃ c)).
-                T₁.mor₂ ≫ c ≡ᵖ b ≫ T₂.mor₂ ∧ᵖ T₁.mor₃ ≫ shift_functor 𝒞 (ℤ# 1) $₁ a ≡ᵖ c ≫ T₂.mor₃))
-        → IsCompatibleWithTriangulation W
-    mk ⦃to_is_compatible_with_shift⦄ compatible_with_triangulation = record {
-      to_is_compatible_with_shift = to_is_compatible_with_shift;
-      compatible_with_triangulation' = compatible_with_triangulation;
-    }
-
-    pub intro {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-        {W : MorphismProperty (𝒞 ˢᵗ)} ⦃to_is_compatible_with_shift : IsCompatibleWithShift W ℤ⦄
-        (compatible_with_triangulation : (T₁ T₂ : Pretriangulated.Triangle 𝒞)
-          → T₁ ∈ Pretriangulated-distinguished_triangles 𝒞
-          → T₂ ∈ Pretriangulated-distinguished_triangles 𝒞
-          → (a : T₁.obj₁ ⟶⟨ 𝒞 ⟩ T₂.obj₁) (b : T₁.obj₂ ⟶⟨ 𝒞 ⟩ T₂.obj₂) → El (W T₁.obj₁ T₂.obj₁ a)
-          → El (W T₁.obj₂ T₂.obj₂ b)
-          → T₁.mor₁ ≫ b ≡ a ≫ T₂.mor₁
-          → ∃₂ λ (c : T₁.obj₃ ⟶⟨ 𝒞 ⟩ T₂.obj₃) (_ : El (W T₁.obj₃ T₂.obj₃ c)).
-            T₁.mor₂ ≫ c ≡ b ≫ T₂.mor₂ × T₁.mor₃ ≫ shift_functor 𝒞 (ℤ# 1) $₁ a ≡ c ≫ T₂.mor₃)
-        → IsCompatibleWithTriangulation W
-    intro ⦃to_is_compatible_with_shift⦄ compatible_with_triangulation = record {
-      to_is_compatible_with_shift = to_is_compatible_with_shift;
-      compatible_with_triangulation' =
-          λ T₁ T₂ h h₁ a b h₂ h₃ h₄. enc (compatible_with_triangulation T₁ T₂ h h₁ a b h₂ h₃ h₄);
-    }
-
-  from IsCompatibleWithTriangulation use
-      encodes as IsCompatibleWithTriangulation-encodes, mere as IsCompatibleWithTriangulation-mere
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄
-      {W : MorphismProperty (𝒞 ˢᵗ)} ⦃i : IsCompatibleWithTriangulation W⦄ where
-    instance pub IsCompatibleWithTriangulation-to_is_compatible_with_shift :
-        IsCompatibleWithShift W ℤ
-    IsCompatibleWithTriangulation-to_is_compatible_with_shift = i.to_is_compatible_with_shift
-
-    pub compatible_with_triangulation : (T₁ T₂ : Pretriangulated.Triangle 𝒞)
-        → T₁ ∈ Pretriangulated-distinguished_triangles 𝒞
-        → T₂ ∈ Pretriangulated-distinguished_triangles 𝒞
-        → (a : T₁.obj₁ ⟶⟨ 𝒞 ⟩ T₂.obj₁) (b : T₁.obj₂ ⟶⟨ 𝒞 ⟩ T₂.obj₂) → El (W T₁.obj₁ T₂.obj₁ a)
-        → El (W T₁.obj₂ T₂.obj₂ b)
-        → T₁.mor₁ ≫ b ≡ a ≫ T₂.mor₁
-        → ∃₂ λ (c : T₁.obj₃ ⟶⟨ 𝒞 ⟩ T₂.obj₃) (_ : El (W T₁.obj₃ T₂.obj₃ c)).
-          T₁.mor₂ ≫ c ≡ b ≫ T₂.mor₂ × T₁.mor₃ ≫ shift_functor 𝒞 (ℤ# 1) $₁ a ≡ c ≫ T₂.mor₃
-    compatible_with_triangulation = recode i.compatible_with_triangulation'
-
-pub from MorphismProperty.IsCompatibleWithTriangulation use
-    encodes as MorphismProperty-IsCompatibleWithTriangulation-encodes,
-    mere as MorphismProperty-IsCompatibleWithTriangulation-mere
-pub from MorphismProperty use
-    IsCompatibleWithTriangulation-to_is_compatible_with_shift as MorphismProperty-IsCompatibleWithTriangulation-to_is_compatible_with_shift
-
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) ⦃shiftC : HasShift ℤ 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ ⦃addC : (n : ℤ) → Additive (shift_functor 𝒞 n)⦄
-      ⦃preC : Pretriangulated 𝒞⦄ ⦃shiftD : HasShift ℤ 𝒟⦄ where
-    -- Given a functor `𝒞 ⥤ 𝒟` from a pretriangulated category, this is the set of
-    -- triangles in `D` that are in the essential image of distinguished triangles of `C`.
-    unfoldable pub ess_image_dist_triang : ⦃csL : CommShift L ℤ⦄ → Set (Pretriangulated.Triangle 𝒟)
-    ess_image_dist_triang = set_of λ T.
-        ∃₂ᵖ λ (T' : Pretriangulated.Triangle 𝒞) (_ : T ≅⟨ Triangleᶜ 𝒟 ⟩ (map_triangle L).obj T').
-          T' ∈ᵖ Pretriangulated-distinguished_triangles 𝒞
-
-    pub ess_image_dist_triang-mem_of_iso :
-        ⦃csL : CommShift L ℤ⦄ {T₁ T₂ : Pretriangulated.Triangle 𝒟} (e : T₂ ≅⟨ Triangleᶜ 𝒟 ⟩ T₁)
-        (h : T₁ ∈ ess_image_dist_triang)
-        → T₂ ∈ ess_image_dist_triang
-    unfolding ess_image_dist_triang Set.Unwrapᵖ ◌∈ᵖ◌
-    ess_image_dist_triang-mem_of_iso e h =
-        obtain (out_ex h) λ T' r. obtain (out_ex r) λ e' hT'. in_ex T' (in_ex (Iso.trans e e') hT')
-
-    pub contractible_mem-ess_image_dist_triang :
-        ⦃zoD : HasZeroObject 𝒟⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ ⦃csL : CommShift L ℤ⦄ ⦃esL : EssSurj L⦄
-        ⦃pzmL : PreservesZeroMorphisms L⦄ (X : D)
-        → Pretriangulated.contractible_triangle 𝒟 X ∈ ess_image_dist_triang
-    unfolding ess_image_dist_triang map_zero_object ◌∈ᵖ◌
-    contractible_mem-ess_image_dist_triang X =
-        unfold Set in
-        dec
-          let X' = obj_preimage L X in
-            let T' = Pretriangulated.contractible_triangle 𝒞 X' in
-            let T = (Pretriangulated.contractible_triangle_functor 𝒟).obj (L.obj X') in
-            in_ex T' (
-              in_ex
-                (Iso.symm (
-                    map_iso (Pretriangulated.contractible_triangle_functor 𝒟)
-                      (obj_obj_preimage_iso L X))
-                  ≪≫ Pretriangulated.Triangle.iso_mk T ((map_triangle L).obj T') (Iso.refl 𝒟 T.obj₁)
-                      (Iso.refl 𝒟 T.obj₂) (Iso.symm (map_zero_object L))
-                      (in_eq (simp (Category.comp-id, map-id L)))
-                      (in_eq (simp (comp-zero, map-zero L _)))
-                      (in_eq (simp (map-id, Category.comp-id, map-zero L _, zero-comp))))
-                (Pretriangulated.contractible_distinguished ⦃𝒞 = 𝒞⦄ X'))
-
-    pub rotate-ess_image_dist_triang :
-        ⦃paD : Preadditive 𝒟⦄ ⦃addD : (n : ℤ) → Additive (shift_functor 𝒟 n)⦄ ⦃csL : CommShift L ℤ⦄
-        ⦃addL : Additive L⦄ (T : Pretriangulated.Triangle 𝒟)
-        → T ∈ ess_image_dist_triang ↔ Pretriangulated.Triangle.rotate T ∈ ess_image_dist_triang
-    unfolding ess_image_dist_triang Set.Unwrapᵖ ◌∈ᵖ◌
-    rotate-ess_image_dist_triang T =
-        (λ h. obtain (out_ex h) λ T' r. obtain (out_ex r) λ e' hT'.
-            in_ex (Pretriangulated.Triangle.rotate T') (
-              in_ex
-                (Iso.trans (map_iso (Pretriangulated.rotate _) e')
-                  (Iso.app (map_triangle_rotate_iso L) T'))
-                (Pretriangulated.rot_of_dist_triang T' hT')),
-          λ h. obtain (out_ex h) λ T' r. obtain (out_ex r) λ e' hT'.
-            in_ex (Pretriangulated.Triangle.inv_rotate T') (
-              in_ex
-                (Iso.trans (Iso.app (Equivalence.unit_iso (Pretriangulated.triangle_rotation _)) T)
-                  (Iso.trans (map_iso (Pretriangulated.inv_rotate _) e')
-                    (Iso.app (map_triangle_inv_rotate_iso L) T')))
-                (Pretriangulated.inv-rot_of_dist_triang T' hT')))
-
-    pub complete_distinguished-ess_image_dist_triang_morphism :
-        ⦃csL : CommShift L ℤ⦄
-        (H : (T₁' T₂' : Pretriangulated.Triangle 𝒞)
-          → T₁' ∈ Pretriangulated-distinguished_triangles 𝒞
-          → T₂' ∈ Pretriangulated-distinguished_triangles 𝒞
-          → (a : L.obj T₁'.obj₁ ⟶⟨ 𝒟 ⟩ L.obj T₂'.obj₁) (b : L.obj T₁'.obj₂ ⟶⟨ 𝒟 ⟩ L.obj T₂'.obj₂)
-          → L $₁ T₁'.mor₁ ≫ b ≡ a ≫ L $₁ T₂'.mor₁
-          → ∃ λ (φ : (map_triangle L).obj T₁' ⟶⟨ Triangleᶜ 𝒟 ⟩ (map_triangle L).obj T₂').
-            (⇓ φ).hom₁ ≡ a × (⇓ φ).hom₂ ≡ b)
-        (T₁ T₂ : Pretriangulated.Triangle 𝒟) (hT₁ : T₁ ∈ ess_image_dist_triang)
-        (hT₂ : T₂ ∈ ess_image_dist_triang) (a : T₁.obj₁ ⟶⟨ 𝒟 ⟩ T₂.obj₁) (b : T₁.obj₂ ⟶⟨ 𝒟 ⟩ T₂.obj₂)
-        (fac : T₁.mor₁ ≫ b ≡ a ≫ T₂.mor₁)
-        → ∃ λ (c : T₁.obj₃ ⟶⟨ 𝒟 ⟩ T₂.obj₃).
-          T₁.mor₂ ≫ c ≡ b ≫ T₂.mor₂ × T₁.mor₃ ≫ shift_functor 𝒟 (ℤ# 1) $₁ a ≡ c ≫ T₂.mor₃
-    unfolding ess_image_dist_triang Set ◌∈ᵖ◌
-    complete_distinguished-ess_image_dist_triang_morphism H T₁ T₂ hT₁ hT₂ a b fac =
-        obtain (out_ex hT₁) λ T₁' r₁. obtain (out_ex r₁) λ e₁ hT₁'. obtain (out_ex hT₂) λ T₂' r₂.
-          obtain (out_ex r₂) λ e₂ hT₂'.
-            let i₁ = (⇓ e₁.inv).hom₁ in
-            let i₂ = (⇓ e₁.inv).hom₂ in
-            let j₃ = (⇓ e₁.hom).hom₃ in
-            let h₁ = (⇓ e₂.hom).hom₁ in
-            let h₂ = (⇓ e₂.hom).hom₂ in
-            let k₁ = (⇓ e₂.inv).hom₁ in
-            let k₃ = (⇓ e₂.inv).hom₃ in
-            let G = map_triangle L in
-            let S = shift_functor 𝒟 (ℤ# 1) in
-            let N₂ = (G.obj T₂').mor₂ in
-            let M₁ = (G.obj T₁').mor₃ in
-            let B = b ≫ h₂ in
-            obtain
-              (H T₁' T₂' hT₁' hT₂' (i₁ ≫ (a ≫ h₁)) (i₂ ≫ B) (
-                rw (← A (L $₁ T₁'.mor₁) i₂ B, Pretriangulated.TriangleMorphism.comm₁ (⇓ e₁.inv),
-                  A i₁ T₁.mor₁ B, ← A T₁.mor₁ b h₂, fac, A a T₂.mor₁ h₂,
-                  Pretriangulated.TriangleMorphism.comm₁ (⇓ e₂.hom), A i₁ (a ≫ h₁) _, A a h₁ _)))
-              λ φ hφ.
-                let φ₁ = (⇓ φ).hom₁ in
-                let φ₃ = (⇓ φ).hom₃ in
-                let P = φ₃ ≫ k₃ in
-                let Q = S $₁ φ₁ ≫ S $₁ k₁ in
-                ∣ (j₃ ≫ P,
-                  (rw (← A T₁.mor₂ j₃ P, Pretriangulated.TriangleMorphism.comm₂ (⇓ e₁.hom),
-                    A (⇓ e₁.hom).hom₂ _ P, ← A (G.obj T₁').mor₂ φ₃ k₃,
-                    Pretriangulated.TriangleMorphism.comm₂ (⇓ φ), hφ.1, A (i₂ ≫ B) N₂ k₃,
-                    A i₂ B (N₂ ≫ k₃), Iso.hom-inv-id-Triangle-hom₂_assoc e₁, A b h₂ (N₂ ≫ k₃),
-                    ← A h₂ N₂ k₃, ← Pretriangulated.TriangleMorphism.comm₂ (⇓ e₂.hom),
-                    A T₂.mor₂ _ k₃, Iso.hom-inv-id-Triangle-hom₃ e₂, Category.comp-id T₂.mor₂),
-                  rw (A j₃ P T₂.mor₃, A φ₃ k₃ T₂.mor₃,
-                    ← Pretriangulated.TriangleMorphism.comm₃ (⇓ e₂.inv), ← A φ₃ _ (S $₁ k₁),
-                    ← Pretriangulated.TriangleMorphism.comm₃ (⇓ φ), A M₁ (S $₁ φ₁) (S $₁ k₁),
-                    ← A j₃ M₁ Q, ← Pretriangulated.TriangleMorphism.comm₃ (⇓ e₁.hom), A T₁.mor₃ _ Q,
-                    ← map-comp S φ₁ k₁, ← map-comp S _ (φ₁ ≫ k₁), hφ.0, A i₁ (a ≫ h₁) k₁, A a h₁ k₁,
-                    Iso.hom-inv-id-Triangle-hom₁_assoc e₁, Iso.hom-inv-id-Triangle-hom₁ e₂,
-                    Category.comp-id a))) ∣₁
-      where
-        A : {W X Y Z : D} (f : W ⟶⟨ 𝒟 ⟩ X) (g : X ⟶⟨ 𝒟 ⟩ Y) (h : Y ⟶⟨ 𝒟 ⟩ Z)
-            → (f ≫ g) ≫ h ≡ f ≫ g ≫ h
-        A f g h = Category.assoc f g h
-
-pub mod Triangulated where
+pub mod CategoryTheory where
   pub mod Localization where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) ⦃shiftC : HasShift ℤ 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃zoC : HasZeroObject 𝒞⦄ ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄
-        ⦃preC : Pretriangulated 𝒞⦄ ⦃shiftD : HasShift ℤ 𝒟⦄ ⦃csL : Functor.CommShift L ℤ⦄
-        (W : MorphismProperty (𝒞 ˢᵗ)) where
-      pub distinguished-cocone-Triangle :
-          ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄ {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y)
-          → ∃₃ λ (Z : D) (g : Y ⟶⟨ 𝒟 ⟩ Z) (h : Z ⟶⟨ 𝒟 ⟩ X ⇧⟨ shiftD ⟩ # 1).
-            Pretriangulated.Triangle.mk f g h ∈ Functor.ess_image_dist_triang L
-      unfolding Functor.ess_image_dist_triang Set ◌∈ᵖ◌
-      distinguished-cocone-Triangle f =
-          let this = CategoryTheory.Localization.EssSurj-map_arrow L W in
-          let e = Functor.obj_obj_preimage_iso (Functor.map_arrow L) ⦃esF = this⦄ (Arrow.mk f) in
-          obtain₃
-            (Pretriangulated.distinguished-cocone-Triangle (Arrow.hom
-                (Functor.obj_preimage (Functor.map_arrow L) ⦃esF = this⦄ (Arrow.mk f))))
-            λ Z g h H.
-              witness₃ (L.obj Z) (Arrow.Hom.right e.inv ≫ L $₁ g)
-                (L $₁ h
-                  ≫ (⇓ (Functor.comm_shift_iso L (ℤ# 1)).hom).app _
-                  ≫ shift_functor 𝒟 (ℤ# 1) $₁ Arrow.Hom.left e.hom)
-                (in_ex _ (
-                  in_ex
-                    (Pretriangulated.Triangle.iso_mk _ _
-                      (Functor.map_iso (Arrow.left_func 𝒟) (Iso.symm e))
-                      (Functor.map_iso (Arrow.right_func 𝒟) (Iso.symm e)) (Iso.refl 𝒟 _)
-                      (in_eq (sym (Arrow.Hom.w e.inv))) (in_eq (Category.comp-id _))
-                      (in_eq (
-                        Category.assoc _ _ _
-                        ∙ ap (λ k. L $₁ h ≫ k)
-                            (Category.assoc _ _ _
-                              ∙ ap (λ k. (⇓ (Functor.comm_shift_iso L (ℤ# 1)).hom).app _ ≫ k)
-                                  (sym (Functor.map-comp (shift_functor 𝒟 (ℤ# 1)) _ _)
-                                    ∙ ap (λ k. shift_functor 𝒟 (ℤ# 1) $₁ k)
-                                        (sym (Arrow.comp_left e.hom e.inv)
-                                          ∙ ap Arrow.Hom.left (Iso.hom-inv-id e)
-                                          ∙ Arrow.id_left _)
-                                    ∙ Functor.map-id (shift_functor 𝒟 (ℤ# 1)) _)
-                              ∙ Category.comp-id _)
-                        ∙ sym (Category.id-comp _))))
-                    H))
+    -- Given functors `L₁ : 𝒞₁ ⥤ 𝒟₁`, `L₂ : 𝒞₂ ⥤ 𝒟₂`, `L₃ : 𝒞₃ ⥤ 𝒟₃`, morphisms properties `W₁` on
+    -- `C₁`, `W₂` on `C₂`, `W₃` on `C₃`, and functors `F : 𝒞₁ ⥤ 𝒞₂ ⥤ 𝒞₃ ⥤ ℰ` and
+    -- `F' : 𝒟₁ ⥤ 𝒟₂ ⥤ 𝒟₃ ⥤ ℰ`, we say `Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F F'` holds if `F` is induced by
+    -- `F'`, up to an isomorphism.
+    pub record Lifting₃ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} {C₁ : Type ℓ₁}
+        ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄
+        {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₆}
+        ⦃cD₃ : Coded D₃⦄ {E : Type ℓ₇} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₈} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₉} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₀} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₁} D₁⦄
+        ⦃𝒟₂ : Category {ℓ₅, ℓ₁₂} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₃} D₃⦄ ⦃ℰ : Category {ℓ₇, ℓ₁₄} E⦄
+        (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+        (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+        (F' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₁₄) where
+      -- the isomorphism `((((Functor.whiskering_left₃ E).obj L₁).obj L₂).obj L₃).obj F' ≅ F`
+      -- expressing that `F` is induced by `F'` up to an isomorphism
+      pub iso :
+          ((((Functor.whiskering_left₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ).obj L₁).obj L₂).obj L₃).obj F' ≅ᶠ F
 
-      pub complete_distinguished-Triangle_morphism :
-          ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄
-          (T₁ T₂ : Pretriangulated.Triangle 𝒟) (hT₁ : T₁ ∈ Functor.ess_image_dist_triang L)
-          (hT₂ : T₂ ∈ Functor.ess_image_dist_triang L) (a : T₁.obj₁ ⟶⟨ 𝒟 ⟩ T₂.obj₁)
-          (b : T₁.obj₂ ⟶⟨ 𝒟 ⟩ T₂.obj₂) (fac : T₁.mor₁ ≫ b ≡ a ≫ T₂.mor₁)
-          → ∃ λ (c : T₁.obj₃ ⟶⟨ 𝒟 ⟩ T₂.obj₃).
-            T₁.mor₂ ≫ c ≡ b ≫ T₂.mor₂ × T₁.mor₃ ≫ shift_functor 𝒟 (ℤ# 1) $₁ a ≡ c ≫ T₂.mor₃
-      unfolding Pretriangulated.Triangle.hom_mk
-          Pretriangulated.complete_distinguished_triangle_morphism
-      complete_distinguished-Triangle_morphism T₁ T₂ hT₁ hT₂ a b fac =
-          Functor.complete_distinguished-ess_image_dist_triang_morphism L
-            (λ T₁' T₂' h₁ h₂ a' b' fac'.
-              let iv = CategoryTheory.Localization.inverts L W in
-              obtain (CategoryTheory.Localization.exists_LeftFraction L W a') λ α hα.
-                obtain
-                  (MorphismProperty.RightFraction.exists_LeftFraction (
-                    MorphismProperty.RightFraction.mk {W = W} α.s
-                      (MorphismProperty.LeftFraction.hs α) T₂'.mor₁))
-                  λ β hβ.
-                    let hβ' : T₂'.mor₁ ≫ β.s ≡ α.s ≫ β.f = hβ in
-                    obtain (CategoryTheory.Localization.exists_LeftFraction L W (b' ≫ L $₁ β.s))
-                      λ γ hγ.
-                        obtain₃
-                          ((MorphismProperty.map-eq_iff_postcomp L W (α.f ≫ (β.f ≫ γ.s))
-                              (T₁'.mor₁ ≫ γ.f)).0
-                            (rw (Functor.map-comp L α.f,
-                              ← MorphismProperty.LeftFraction.map-comp-map-s α L iv,
-                              Category.assoc (MorphismProperty.LeftFraction.map α L iv),
-                              ← Functor.map-comp L α.s, ← Category.assoc α.s, ← hβ',
-                              Category.assoc T₂'.mor₁, Functor.map-comp L T₂'.mor₁,
-                              ← Category.assoc (MorphismProperty.LeftFraction.map α L iv), ← hα,
-                              ← fac', Category.assoc (L $₁ T₁'.mor₁), Functor.map-comp L β.s,
-                              ← Category.assoc b', hγ,
-                              MorphismProperty.LeftFraction.map-comp-map-s γ L iv,
-                              ← Functor.map-comp L T₁'.mor₁)))
-                          λ Z₂ σ hσ fac2.
-                            let s' = β.s ≫ (γ.s ≫ σ) in
-                            obtain₃
-                              (Pretriangulated.distinguished-cocone-Triangle (β.f ≫ (γ.s ≫ σ)))
-                              λ Y₃ g h hT₃.
-                                let T = Pretriangulated.Triangle.mk (β.f ≫ (γ.s ≫ σ)) g h in
-                                let hβγσ =
-                                  MorphismProperty.comp-mem W β.s (γ.s ≫ σ)
-                                    (MorphismProperty.LeftFraction.hs β)
-                                    (MorphismProperty.comp-mem W γ.s σ
-                                      (MorphismProperty.LeftFraction.hs γ) hσ) in
-                                let comm : T₂'.mor₁ ≫ (β.s ≫ (γ.s ≫ σ)) ≡ α.s ≫ (β.f ≫ (γ.s ≫ σ)) =
-                                  rw (← Category.assoc T₂'.mor₁, hβ', Category.assoc α.s) in
-                                obtain₂
-                                  (MorphismProperty.compatible_with_triangulation {W = W} T₂' T h₂
-                                    hT₃ α.s s' (MorphismProperty.LeftFraction.hs α) hβγσ comm)
-                                  λ ψ₃ hW hψ.
-                                    let M =
-                                      Functor.map_triangle L
-                                      $₁ Pretriangulated.Triangle.hom_mk T₂' T α.s s' ψ₃
-                                          (in_eq comm) (in_eq hψ.0) (in_eq hψ.1) in
-                                    let instance i1 =
-                                      MorphismProperty.LeftFraction.is_iso_map_s {L = L} α in
-                                    let instance i2 =
-                                      MorphismProperty.IsInvertedBy.unfold iv _ _ s' hβγσ in
-                                    let instance iM =
-                                      Pretriangulated.Triangle.IsIso-of_is_isos M i1 i2
-                                        (MorphismProperty.IsInvertedBy.unfold iv _ _ ψ₃ hW) in
-                                    let c : T₁'.mor₁ ≫ (γ.f ≫ σ) ≡ α.f ≫ (β.f ≫ (γ.s ≫ σ)) =
-                                      rw (← Category.assoc T₁'.mor₁, ← fac2, Category.assoc α.f,
-                                        Category.assoc β.f) in
-                                    let X =
-                                      Functor.map_triangle L
-                                      $₁ Pretriangulated.complete_distinguished_triangle_morphism
-                                          T₁' T h₁ hT₃ α.f (γ.f ≫ σ) (in_eq c) in
-                                    let φ = X ≫ CategoryTheory.inv M in
-                                    let q =
-                                      Category.assoc X (CategoryTheory.inv M) M
-                                      ∙ ap (X ≫◌) (IsIso.inv-hom-id M)
-                                      ∙ Category.comp-id X in
-                                    let e1 : (⇓ φ).hom₁ ≫ L $₁ α.s ≡ a' ≫ L $₁ α.s =
-                                      rw (hα, MorphismProperty.LeftFraction.map-comp-map-s α L iv)
-                                        (sym (Pretriangulated.comp-hom₁ φ M)
-                                          ∙ ap (λ k. (⇓ k).hom₁) q) in
-                                    let r : L $₁ (γ.f ≫ σ) ≡ b' ≫ L $₁ (β.s ≫ (γ.s ≫ σ)) =
-                                      rw (Functor.map-comp L β.s, Functor.map-comp L γ.s,
-                                        ← Category.assoc b', hγ,
-                                        MorphismProperty.LeftFraction.map-comp-map-s_assoc γ L iv
-                                          (L $₁ σ),
-                                        Functor.map-comp L γ.f) in
-                                    ∣ (φ, ((cancel_Mono (L $₁ α.s)).0 e1,
-                                      (cancel_Mono (L $₁ s')).0 (
-                                        sym (Pretriangulated.comp-hom₂ φ M)
-                                        ∙ ap (λ k. (⇓ k).hom₂) q
-                                        ∙ r))) ∣₁)
-            T₁ T₂ hT₁ hT₂ a b fac
+    pub mod Lifting₃ where
+      instance abbrev pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} :
+          {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+          ⦃cC₃ : Coded C₃⦄ {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄
+          {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ {E : Type ℓ₇} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₈} C₁⦄
+          ⦃𝒞₂ : Category {ℓ₂, ℓ₉} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₀} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₁} D₁⦄
+          ⦃𝒟₂ : Category {ℓ₅, ℓ₁₂} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₃} D₃⦄ ⦃ℰ : Category {ℓ₇, ℓ₁₄} E⦄
+          {L₁ : 𝒞₁ ⥤ 𝒟₁} {L₂ : 𝒞₂ ⥤ 𝒟₂} {L₃ : 𝒞₃ ⥤ 𝒟₃} {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
+          {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {W₃ : MorphismProperty (𝒞₃ ˢᵗ)} {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ}
+          {F' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ}
+          → Coded (Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F F')
+      coded = by_fields _ (λ s. s.iso) (λ t. record { iso = t }) λ _. Id.refl
 
-      pub pretriangulated-contractible_distinguished :
-          ⦃zoD : HasZeroObject 𝒟⦄ ⦃paD : Preadditive 𝒟⦄ ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃addL : Functor.Additive L⦄ (X : D)
-          → Pretriangulated.contractible_triangle 𝒟 X ∈ Functor.ess_image_dist_triang L
-      pretriangulated-contractible_distinguished =
-          let this = CategoryTheory.Localization.ess_surj L W in
-          Functor.contractible_mem-ess_image_dist_triang L ⦃esL = this⦄
+    from Lifting₃ use coded as Lifting₃-coded
 
-      -- The pretriangulated structure on the localized category.
-      abbrev pub pretriangulated :
-          ⦃zoD : HasZeroObject 𝒟⦄ ⦃paD : Preadditive 𝒟⦄
-          ⦃addD : (n : ℤ) → Functor.Additive (shift_functor 𝒟 n)⦄
-          ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄ ⦃addL : Functor.Additive L⦄
-          → Pretriangulated 𝒟
-      pretriangulated = record {
-        distinguished_triangles = Functor.ess_image_dist_triang L;
-        isomorphic_distinguished' = λ _ hT₁ _ e. Functor.ess_image_dist_triang-mem_of_iso L e hT₁;
-        contractible_distinguished' = pretriangulated-contractible_distinguished;
-        distinguished_cocone_triangle' = λ _ _ f. enc (distinguished-cocone-Triangle f);
-        rotate_distinguished_triangle' = Functor.rotate-ess_image_dist_triang L;
-        complete_distinguished_triangle_morphism' = recode complete_distinguished-Triangle_morphism;
+    abbrev pub Lifting₃-iso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} :
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+        ⦃cC₃ : Coded C₃⦄ {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄
+        {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ {E : Type ℓ₇} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₈} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₉} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₀} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₁} D₁⦄
+        ⦃𝒟₂ : Category {ℓ₅, ℓ₁₂} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₃} D₃⦄ ⦃ℰ : Category {ℓ₇, ℓ₁₄} E⦄
+        (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+        (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+        (F' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) ⦃i : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F F'⦄
+        → ((((Functor.whiskering_left₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ).obj L₁).obj L₂).obj L₃).obj F' ≅ᶠ F
+    Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ F F' ⦃i⦄ = i.iso
+
+    pub mod Lifting₃ where
+      unfoldable abbrev pub uncurry-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} :
+          {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
+          ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅} ⦃cα₅ : Coded α₅⦄
+          {α₆ : Type ℓ₆} ⦃cα₆ : Coded α₆⦄ {α₇ : Type ℓ₇} ⦃cα₇ : Coded α₇⦄
+          ⦃catα₁ : Category {ℓ₁, ℓ₈} α₁⦄ ⦃catα₂ : Category {ℓ₂, ℓ₉} α₂⦄
+          ⦃catα₃ : Category {ℓ₃, ℓ₁₀} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₁₁} α₄⦄
+          ⦃catα₅ : Category {ℓ₅, ℓ₁₂} α₅⦄ ⦃catα₆ : Category {ℓ₆, ℓ₁₃} α₆⦄
+          ⦃catα₇ : Category {ℓ₇, ℓ₁₄} α₇⦄ {a₁ : catα₁ ⥤ catα₄} {a₂ : catα₂ ⥤ catα₅}
+          {a₃ : catα₃ ⥤ catα₆} {a₄ : catα₁ ⥤ catα₂ ⥤ᶜ catα₃ ⥤ᶜ catα₇}
+          {a₅ : catα₄ ⥤ catα₅ ⥤ᶜ catα₆ ⥤ᶜ catα₇}
+          (x : (Functor.uncurry₃ catα₁ catα₂ catα₃ catα₇).obj (
+              ((((Functor.whiskering_left₃ catα₁ catα₂ catα₃ catα₄ catα₅ catα₆ catα₇).obj a₁).obj
+                    a₂).obj
+                  a₃).obj
+                a₅)
+            ≅ᶠ (Functor.uncurry₃ catα₁ catα₂ catα₃ catα₇).obj a₄)
+          → let instance icatα₃ = catα₂ ×ᶜ catα₃ in
+            let instance icatα₆ = catα₅ ×ᶜ catα₆ in
+            Functor.prod a₁ (Functor.prod a₂ a₃) ⋙ (Functor.uncurry₃ catα₄ catα₅ catα₆ catα₇).obj a₅
+            ≅ᶠ (Functor.uncurry₃ catα₁ catα₂ catα₃ catα₇).obj a₄
+      unfolding CategoryStruct-comp
+      uncurry-cast x = x
+
+      abbrev pub uncurry {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} :
+          {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+          ⦃cC₃ : Coded C₃⦄ {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄
+          {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ {E : Type ℓ₇} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₈} C₁⦄
+          ⦃𝒞₂ : Category {ℓ₂, ℓ₉} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₀} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₁} D₁⦄
+          ⦃𝒟₂ : Category {ℓ₅, ℓ₁₂} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₃} D₃⦄ ⦃ℰ : Category {ℓ₇, ℓ₁₄} E⦄
+          (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+          (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+          (F' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) ⦃lifL₁ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F F'⦄
+          → let instance i = 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance j = 𝒟₂ ×ᶜ 𝒟₃ in
+            Lifting ⦃𝒞 = _⦄ ⦃𝒟 = _⦄
+              (Functor.prod L₁ (Functor.prod L₂ L₃))
+              (MorphismProperty.prod W₁ (MorphismProperty.prod W₂ W₃))
+              ((Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).obj F)
+              ((Functor.uncurry₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ).obj F')
+      uncurry ⦃𝒞₁⦄ ⦃𝒞₂⦄ ⦃𝒞₃⦄ ⦃ℰ⦄ L₁ L₂ L₃ W₁ W₂ W₃ F F' = record {
+        iso =
+            uncurry-cast {a₁ = L₁} {a₂ = L₂} {a₃ = L₃} {a₄ = F} {a₅ = F'}
+              (Functor.map_iso (Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ) (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ F F'));
       }
 
-      pub is_triangulated_functor :
-          ⦃zoD : HasZeroObject 𝒟⦄ ⦃paD : Preadditive 𝒟⦄
-          ⦃addD : (n : ℤ) → Functor.Additive (shift_functor 𝒟 n)⦄
-          ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄ ⦃addL : Functor.Additive L⦄
-          → Functor.IsTriangulated L ⦃preD = pretriangulated⦄
-      unfolding Functor.ess_image_dist_triang ◌∈ᵖ◌
-      is_triangulated_functor = Functor.IsTriangulated.mk ⦃preD = _⦄ λ T hT.
-          unfold Set in dec (in_ex T (in_ex (Iso.refl Pretriangulated.triangle_category _) hT))
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+        ⦃cC₃ : Coded C₃⦄ where
+      pub lift₃-uncurry-IsInvertedBy {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} :
+          {E : Type ℓ₇} ⦃cE : Coded E⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₈} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₉} C₂⦄
+          ⦃𝒞₃ : Category {ℓ₃, ℓ₁₀} C₃⦄ ⦃ℰ : Category {ℓ₇, ℓ₁₄} E⦄ (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+          {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+          {W₃ : MorphismProperty (𝒞₃ ˢᵗ)} (hF : MorphismProperty.IsInvertedBy₃ W₁ W₂ W₃ F)
+          → MorphismProperty.IsInvertedBy ⦃𝒞 = _⦄
+              (MorphismProperty.prod ⦃catC₂ = (𝒞₂ ×ᶜ 𝒞₃) ˢᵗ⦄ W₁ (MorphismProperty.prod W₂ W₃))
+              ((Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).obj F)
+      unfolding MorphismProperty.IsInvertedBy₃ᵖ
+      lift₃-uncurry-IsInvertedBy F hF = hF
 
-      pub is_triangulated :
-          ⦃zoD : HasZeroObject 𝒟⦄ ⦃paD : Preadditive 𝒟⦄
-          ⦃addD : (n : ℤ) → Functor.Additive (shift_functor 𝒟 n)⦄ ⦃preD : Pretriangulated 𝒟⦄
-          ⦃triC : IsTriangulated 𝒞⦄ ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄ ⦃triL : Functor.IsTriangulated L⦄
-          → IsTriangulated 𝒟
-      is_triangulated =
-          IsTriangulated.of_EssSurj-map_composable_arrows-two L
-            ⦃esF = CategoryTheory.Localization.EssSurj-map_composable_arrows L W 2⦄
+      mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄} {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₅}
+          ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ {E : Type ℓ₇} ⦃cE : Coded E⦄
+          ⦃𝒞₁ : Category {ℓ₁, ℓ₈} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₉} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₀} C₃⦄
+          ⦃𝒟₁ : Category {ℓ₄, ℓ₁₁} D₁⦄ ⦃𝒟₂ : Category {ℓ₅, ℓ₁₂} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₃} D₃⦄
+          ⦃ℰ : Category {ℓ₇, ℓ₁₄} E⦄ where
+        -- Given localization functor `L₁ : 𝒞₁ ⥤ 𝒟₁`, `L₂ : 𝒞₂ ⥤ 𝒟₂` and `L₃ : 𝒞₃ ⥤ 𝒟₃`
+        -- with respect to `W₁ : MorphismProperty C₁`, `W₂ : MorphismProperty C₂` and
+        -- `W₃ : MorphismProperty C₃` respectively, and a trifunctor `F : 𝒞₁ ⥤ 𝒞₂ ⥤ 𝒞₃ ⥤ ℰ`
+        -- which inverts `W₁`, `W₂` and `W₃`, this is the induced localized
+        -- trifunctor `𝒟₁ ⥤ 𝒟₂ ⥤ 𝒟₃ ⥤ ℰ`.
+        abbrev pub lift₃ :
+            (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ) {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+            {W₃ : MorphismProperty (𝒞₃ ˢᵗ)} (hF : MorphismProperty.IsInvertedBy₃ W₁ W₂ W₃ F)
+            (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄
+            ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄
+            ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄
+            → 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ
+        lift₃ F {W₁} {W₂} {W₃} hF L₁ L₂ L₃ =
+            let instance i𝒞₃ = 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance i𝒟₃ = 𝒟₂ ×ᶜ 𝒟₃ in
+            (Functor.curry₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ).obj (
+              lift ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ ((Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).obj F)
+                (lift₃-uncurry-IsInvertedBy {ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀, ℓ₁₁, ℓ₁₂, ℓ₁₃, ℓ₁₄} F hF)
+                (Functor.prod L₁ (Functor.prod L₂ L₃))
+                ⦃locLW = Functor.IsLocalization.prod L₁ W₁ (Functor.prod L₂ L₃)
+                  (MorphismProperty.prod W₂ W₃)
+                  ⦃locL₂W₂ = Functor.IsLocalization.prod L₂ W₂ L₃ W₃⦄⦄)
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃shiftC : HasShift ℤ 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃addC : (n : ℤ) → Functor.Additive (shift_functor 𝒞 n)⦄ ⦃preC : Pretriangulated 𝒞⦄ where
-      instance pub additive_localization_shift_functor_int :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄ (n : ℤ)
-          → Functor.Additive (shift_functor (MorphismProperty.Localization.category W) n)
-      additive_localization_shift_functor_int W n =
-          (CategoryTheory.Localization.Functor-Additive_iff (MorphismProperty.Q W) W _).1 (
-            Functor.Additive.of_iso
-              ⦃addF = Functor.additive_comp (shift_functor 𝒞 n) (MorphismProperty.Q W)⦄
-              (Functor.comm_shift_iso (MorphismProperty.Q W) n))
+        abbrev pub lifting₃_lift₃ :
+            (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ) {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+            {W₃ : MorphismProperty (𝒞₃ ˢᵗ)} (hF : MorphismProperty.IsInvertedBy₃ W₁ W₂ W₃ F)
+            (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄
+            ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄
+            ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄
+            → Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F (lift₃ F hF L₁ L₂ L₃)
+        lifting₃_lift₃ F {W₁} {W₂} {W₃} hF L₁ L₂ L₃ =
+            let instance i𝒞₃ = 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance i𝒟₃ = 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance iciW₃ = Functor.IsLocalization.prod L₂ W₂ L₃ W₃ in
+            let instance i𝒞₃' = 𝒞₁ ×ᶜ 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance i𝒟₃' = 𝒟₁ ×ᶜ 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance iciW₃' =
+              Functor.IsLocalization.prod L₁ W₁ (Functor.prod L₂ L₃)
+                (MorphismProperty.prod W₂ W₃) in
+            record {
+              iso =
+                  Iso.symm (
+                    Functor.curry₃_obj_prod_comp L₁ L₂ L₃ (
+                      lift ((Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).obj F)
+                        (lift₃-uncurry-IsInvertedBy
+                          {ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀, ℓ₁₁, ℓ₁₂, ℓ₁₃, ℓ₁₄} F hF)
+                        (Functor.prod L₁ (Functor.prod L₂ L₃))))
+                  ≪≫ Functor.map_iso (Functor.curry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ) (
+                      fac ((Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).obj F)
+                        (lift₃-uncurry-IsInvertedBy
+                          {ℓ₄, ℓ₅, ℓ₆, ℓ₇, ℓ₈, ℓ₉, ℓ₁₀, ℓ₁₁, ℓ₁₂, ℓ₁₃, ℓ₁₄} F hF)
+                        (Functor.prod L₁ (Functor.prod L₂ L₃)))
+                  ≪≫ Iso.app (Iso.symm (Functor.currying₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ).unit_iso) F;
+            }
 
-      instance abbrev pub pretriangulated_localization :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄
-          → Pretriangulated (MorphismProperty.Localization.category W)
-      pretriangulated_localization W = pretriangulated (MorphismProperty.Q W) W
+        -- The natural transformation `F₁' ⟶ F₂'` of trifunctors induced by a natural transformation
+        -- `τ : F₁ ⟶ F₂` when `Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'` and
+        -- `Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'` hold.
+        abbrev pub lift₃_nat_trans :
+            (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+            (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ))
+            ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
+            ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄ ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄ (F₁ F₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+            (F₁' F₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) ⦃lifL₁ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'⦄
+            ⦃lifL₁' : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'⦄ (τ : F₁ ⟹ F₂)
+            → F₁' ⟹ F₂'
+        lift₃_nat_trans L₁ L₂ L₃ W₁ W₂ W₃ ⦃locL₂W₂⦄ F₁ F₂ F₁' F₂' τ =
+            let instance a = 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance b = 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance c = 𝒟₁ ×ᶜ 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance d = 𝒞₁ ×ᶜ 𝒞₂ ×ᶜ 𝒞₃ in
+            let P = MorphismProperty.prod W₂ W₃ in
+            let M = Functor.prod L₂ L₃ in
+            Functor.FullyFaithful-preimage (Functor.fully_faithful_uncurry₃ _ _ _ _) (
+              lift_nat_trans (Functor.prod L₁ M) (MorphismProperty.prod W₁ P)
+                ⦃locLW = Functor.IsLocalization.prod L₁ W₁ M P
+                  ⦃locL₂W₂ = Functor.IsLocalization.prod L₂ W₂ L₃ W₃⦄⦄
+                _ _ _ _ ⦃lifL = Lifting₃.uncurry L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'⦄
+                ⦃lifL' = Lifting₃.uncurry L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'⦄
+                (Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ $₁ τ))
 
-      instance pub is_triangulated_localization :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃triC : IsTriangulated 𝒞⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄
-          → IsTriangulated (MorphismProperty.Localization.category W)
-      is_triangulated_localization W =
-          is_triangulated (MorphismProperty.Q W) W
-            ⦃triL = is_triangulated_functor (MorphismProperty.Q W) W⦄
+        pub lift₃_nat_trans-app-app-app :
+            (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+            (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ))
+            ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
+            ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄ ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄ (F₁ F₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+            (F₁' F₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) ⦃lifL₁ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'⦄
+            ⦃lifL₁' : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'⦄ (τ : F₁ ⟹ F₂) (X₁ : C₁) (X₂ : C₂) (X₃ : C₃)
+            → (⇓ (
+                  (⇓ ((⇓ (lift₃_nat_trans L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' τ)).app (L₁.obj X₁))).app
+                    (L₂.obj X₂))).app
+                (L₃.obj X₃)
+              ≡ (⇓ ((⇓ ((⇓ (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁').hom).app X₁)).app X₂)).app X₃
+                ≫ (⇓ ((⇓ ((⇓ τ).app X₁)).app X₂)).app X₃
+                ≫ (⇓ ((⇓ ((⇓ (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂').inv).app X₁)).app X₂)).app X₃
+        unfolding CategoryStruct-comp Lifting₃.uncurry-cast
+        lift₃_nat_trans-app-app-app L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' τ X₁ X₂ X₃ =
+            let instance a = 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance b = 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance c = 𝒟₁ ×ᶜ 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance d = 𝒞₁ ×ᶜ 𝒞₂ ×ᶜ 𝒞₃ in
+            let h =
+              lift_nat_trans-app (Functor.prod L₁ (Functor.prod L₂ L₃))
+                (MorphismProperty.prod W₁ (MorphismProperty.prod W₂ W₃))
+                ⦃locLW = Functor.IsLocalization.prod L₁ W₁ (Functor.prod L₂ L₃)
+                  (MorphismProperty.prod W₂ W₃) ⦃locL₂W₂ = Functor.IsLocalization.prod L₂ W₂ L₃ W₃⦄⦄
+                _ _ ((Functor.uncurry₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ).obj F₁') ((Functor.uncurry₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ).obj F₂')
+                ⦃lifL = Lifting₃.uncurry L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'⦄
+                ⦃lifL' = Lifting₃.uncurry L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'⦄
+                (Functor.uncurry₃ 𝒞₁ 𝒞₂ 𝒞₃ ℰ $₁ τ) (X₁, (X₂, X₃)) in
+            rw
+              (Functor.currying₃-unit_iso-hom-app-app-app-app F₁' (L₁.obj X₁) (L₂.obj X₂)
+                  (L₃.obj X₃),
+                Functor.currying₃-unit_iso-inv-app-app-app-app F₂' (L₁.obj X₁) (L₂.obj X₂)
+                  (L₃.obj X₃))
+              (Category.id-comp _ ∙ Category.comp-id _ ∙ h)
 
-      instance pub additive_localization'_shift_functor_int {μ} :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄
-          ⦃locW : MorphismProperty.HasLocalization {ℓ, κ, μ} W⦄ (n : ℤ)
-          → Functor.Additive (shift_functor (Localization'ᶜ W ⦃locW = locW⦄) n)
-      additive_localization'_shift_functor_int W n =
-          (CategoryTheory.Localization.Functor-Additive_iff (MorphismProperty.Q' W) W _).1 (
-            Functor.Additive.of_iso
-              ⦃addF = Functor.additive_comp (shift_functor 𝒞 n) (MorphismProperty.Q' W)⦄
-              (Functor.comm_shift_iso (MorphismProperty.Q' W) n))
+        pub nat_trans₃_ext :
+            (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+            (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ))
+            ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
+            ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄ ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄ {F₁' F₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ}
+            {τ τ' : F₁' ⟹ F₂'}
+            (h : (X₁ : C₁) (X₂ : C₂) (X₃ : C₃)
+              → (⇓ ((⇓ ((⇓ τ).app (L₁.obj X₁))).app (L₂.obj X₂))).app (L₃.obj X₃)
+                ≡ (⇓ ((⇓ ((⇓ τ').app (L₁.obj X₁))).app (L₂.obj X₂))).app (L₃.obj X₃))
+            → τ ≡ τ'
+        nat_trans₃_ext L₁ L₂ L₃ W₁ W₂ W₃ {F₁'} {F₂'} {τ} {τ'} h =
+            let instance a = 𝒟₂ ×ᶜ 𝒟₃ in
+            let instance b = 𝒞₂ ×ᶜ 𝒞₃ in
+            let instance c = 𝒟₁ ×ᶜ 𝒟₂ ×ᶜ 𝒟₃ in
+            Injective.unfold (Functor.map-Injective (Functor.uncurry₃ 𝒟₁ 𝒟₂ 𝒟₃ ℰ)) τ τ' (
+              nat_trans_ext ⦃𝒞 = _⦄ (Functor.prod L₁ (Functor.prod L₂ L₃))
+                (MorphismProperty.prod W₁ (MorphismProperty.prod W₂ W₃))
+                ⦃locLW = Functor.IsLocalization.prod L₁ W₁ (Functor.prod L₂ L₃)
+                  (MorphismProperty.prod W₂ W₃) ⦃locL₂W₂ = Functor.IsLocalization.prod L₂ W₂ L₃ W₃⦄⦄
+                λ x. h x.0 x.1.0 x.1.1)
 
-      instance abbrev pub pretriangulated_localization' {μ} :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄
-          ⦃locW : MorphismProperty.HasLocalization {ℓ, κ, μ} W⦄
-          → Pretriangulated (Localization'ᶜ W ⦃locW = locW⦄)
-      pretriangulated_localization' W = pretriangulated (MorphismProperty.Q' W) W
+        -- The natural isomorphism `F₁' ≅ F₂'` of trifunctors induced by a natural isomorphism
+        -- `e : F₁ ≅ F₂` when `Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'` and
+        -- `Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'` hold.
+        abbrev pub lift₃_nat_iso :
+            (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+            (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ))
+            ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
+            ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄ ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄ (F₁ F₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+            (F₁' F₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) ⦃lifL₁ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'⦄
+            ⦃lifL₁' : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'⦄ (e : F₁ ≅ᶠ F₂)
+            → F₁' ≅ᶠ F₂'
+        lift₃_nat_iso L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e = record {
+          hom = lift₃_nat_trans L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e.hom;
+          inv = lift₃_nat_trans L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₁ F₂' F₁' e.inv;
+          hom_inv_id' =
+              unfold law in
+              in_eq (
+                main e.hom e.inv (Iso.hom-inv-id-app-app-app e)
+                  (lift₃_nat_trans-app-app-app L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e.hom)
+                  (lift₃_nat_trans-app-app-app L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₁ F₂' F₁' e.inv));
+          inv_hom_id' =
+              unfold law in
+              in_eq (
+                main e.inv e.hom (Iso.inv-hom-id-app-app-app e)
+                  (lift₃_nat_trans-app-app-app L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₁ F₂' F₁' e.inv)
+                  (lift₃_nat_trans-app-app-app L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e.hom));
+        }
+          where
+            cancel :
+                {X Y Z W : E} (a : X ⟶⟨ ℰ ⟩ Y) (a' : Y ⟶⟨ ℰ ⟩ X) (b : Y ⟶⟨ ℰ ⟩ Z) (d : Z ⟶⟨ ℰ ⟩ Y)
+                (c : Z ⟶⟨ ℰ ⟩ W) (c' : W ⟶⟨ ℰ ⟩ Z)
+                → c ≫ c' ≡ 𝟙⟨ ℰ ⟩ Z
+                → b ≫ d ≡ 𝟙⟨ ℰ ⟩ Y
+                → a ≫ a' ≡ 𝟙⟨ ℰ ⟩ X
+                → (a ≫ b ≫ c) ≫ c' ≫ d ≫ a' ≡ 𝟙⟨ ℰ ⟩ X
+            cancel a a' b d c c' hc hb ha = rw (Category.assoc a, Category.assoc b,
+                ← Category.assoc c c', hc, Category.id-comp, ← Category.assoc b d, hb,
+                Category.id-comp, ha)
 
-      instance pub is_triangulated_localization' {μ} :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃triC : IsTriangulated 𝒞⦄
-          ⦃lcofW : MorphismProperty.HasLeftCalculusOfFractions W⦄
-          ⦃comW : MorphismProperty.IsCompatibleWithTriangulation W⦄
-          ⦃locW : MorphismProperty.HasLocalization {ℓ, κ, μ} W⦄
-          → IsTriangulated (Localization'ᶜ W ⦃locW = locW⦄)
-      is_triangulated_localization' W =
-          is_triangulated (MorphismProperty.Q' W) W
-            ⦃triL = is_triangulated_functor (MorphismProperty.Q' W) W⦄
+            main :
+                {G₁ G₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ} {G₁' G₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ}
+                ⦃l₁ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ G₁ G₁'⦄ ⦃l₂ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ G₂ G₂'⦄
+                {A : G₁' ⟹ G₂'} {B : G₂' ⟹ G₁'} (τ : G₁ ⟹ G₂) (τ' : G₂ ⟹ G₁)
+                → ((X₁ : C₁) (X₂ : C₂) (X₃ : C₃)
+                    → (⇓ ((⇓ ((⇓ τ).app X₁)).app X₂)).app X₃
+                        ≫ (⇓ ((⇓ ((⇓ τ').app X₁)).app X₂)).app X₃
+                      ≡ 𝟙⟨ ℰ ⟩ (((G₁.obj X₁).obj X₂).obj X₃))
+                → ((X₁ : C₁) (X₂ : C₂) (X₃ : C₃)
+                    → (⇓ ((⇓ ((⇓ A).app (L₁.obj X₁))).app (L₂.obj X₂))).app (L₃.obj X₃)
+                      ≡ (⇓ (
+                            (⇓ ((⇓ (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ G₁ G₁').hom).app X₁)).app
+                              X₂)).app
+                          X₃
+                        ≫ (⇓ ((⇓ ((⇓ τ).app X₁)).app X₂)).app X₃
+                        ≫ (⇓ (
+                              (⇓ ((⇓ (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ G₂ G₂').inv).app X₁)).app
+                                X₂)).app
+                            X₃)
+                → ((X₁ : C₁) (X₂ : C₂) (X₃ : C₃)
+                    → (⇓ ((⇓ ((⇓ B).app (L₁.obj X₁))).app (L₂.obj X₂))).app (L₃.obj X₃)
+                      ≡ (⇓ (
+                            (⇓ ((⇓ (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ G₂ G₂').hom).app X₁)).app
+                              X₂)).app
+                          X₃
+                        ≫ (⇓ ((⇓ ((⇓ τ').app X₁)).app X₂)).app X₃
+                        ≫ (⇓ (
+                              (⇓ ((⇓ (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ G₁ G₁').inv).app X₁)).app
+                                X₂)).app
+                            X₃)
+                → A ≫ B ≡ 𝟙ᶜ G₁'
+            main {G₁} {G₂} {G₁'} {G₂'} τ τ' h hA hB = nat_trans₃_ext L₁ L₂ L₃ W₁ W₂ W₃ λ X₁ X₂ X₃.
+                rw (NatTrans.comp-app, NatTrans.comp-app, NatTrans.comp-app, hA X₁ X₂ X₃,
+                    hB X₁ X₂ X₃, NatTrans.id-app, NatTrans.id-app, NatTrans.id-app)
+                  (cancel _ _ _ _ _ _
+                    (Iso.inv-hom-id-app-app-app (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ G₂ G₂') X₁ X₂ X₃)
+                    (h X₁ X₂ X₃)
+                    (Iso.hom-inv-id-app-app-app (Lifting₃-iso L₁ L₂ L₃ W₁ W₂ W₃ G₁ G₁') X₁ X₂ X₃))
 
-  from Localization use
-      additive_localization_shift_functor_int as Localization-additive_localization_shift_functor_int,
-      pretriangulated_localization as Localization-pretriangulated_localization,
-      is_triangulated_localization as Localization-is_triangulated_localization,
-      additive_localization'_shift_functor_int as Localization-additive_localization'_shift_functor_int,
-      pretriangulated_localization' as Localization-pretriangulated_localization',
-      is_triangulated_localization' as Localization-is_triangulated_localization'
+        mod _ (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+            (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (W₃ : MorphismProperty (𝒞₃ ˢᵗ))
+            ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
+            ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄ ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+            ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+            ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄ (F₁ F₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ ℰ)
+            (F₁' F₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₃ ⥤ᶜ ℰ) ⦃lifL₁ : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₁'⦄
+            ⦃lifL₁' : Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₂'⦄ (e : F₁ ≅ᶠ F₂) where
+          pub lift₃_nat_iso-inv :
+              (lift₃_nat_iso L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e).inv
+              ≡ lift₃_nat_trans L₁ L₂ L₃ W₁ W₂ W₃ F₂ F₁ F₂' F₁' e.inv
+          lift₃_nat_iso-inv = refl
 
-pub from Triangulated.Localization use
-    additive_localization_shift_functor_int as Triangulated-Localization-additive_localization_shift_functor_int,
-    pretriangulated_localization as Triangulated-Localization-pretriangulated_localization,
-    is_triangulated_localization as Triangulated-Localization-is_triangulated_localization,
-    additive_localization'_shift_functor_int as Triangulated-Localization-additive_localization'_shift_functor_int,
-    pretriangulated_localization' as Triangulated-Localization-pretriangulated_localization',
-    is_triangulated_localization' as Triangulated-Localization-is_triangulated_localization'
+          pub lift₃_nat_iso-hom :
+              (lift₃_nat_iso L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e).hom
+              ≡ lift₃_nat_trans L₁ L₂ L₃ W₁ W₂ W₃ F₁ F₂ F₁' F₂' e.hom
+          lift₃_nat_iso-hom = refl
 
-pub mod Functor where
-  pub dist_triang_iff {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) ⦃shiftC : HasShift ℤ 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ ⦃addC : (n : ℤ) → Additive (shift_functor 𝒞 n)⦄
-      ⦃preC : Pretriangulated 𝒞⦄ ⦃shiftD : HasShift ℤ 𝒟⦄ ⦃zoD : HasZeroObject 𝒟⦄
-      ⦃paD : Preadditive 𝒟⦄ ⦃addD : (n : ℤ) → Additive (shift_functor 𝒟 n)⦄
-      ⦃preD : Pretriangulated 𝒟⦄ ⦃csL : CommShift L ℤ⦄ ⦃esL : EssSurj (map_arrow L)⦄
-      ⦃triL : IsTriangulated L⦄ (T : Pretriangulated.Triangle 𝒟)
-      → T ∈ Pretriangulated-distinguished_triangles 𝒟 ↔ T ∈ ess_image_dist_triang L
-  unfolding ess_image_dist_triang Set.Unwrapᵖ ◌∈ᵖ◌
-  dist_triang_iff L T =
-      (λ hT.
-          let X = Arrow.mk T.mor₁ in
-          let A = map_arrow L in
-          obtain₃ (Pretriangulated.distinguished-cocone-Triangle (obj_preimage A X).hom)
-            λ Z g h mem.
-              obtain
-                (Pretriangulated.exists_iso_of_Arrow-iso T _ hT (map-distinguished L _ mem)
-                  (Iso.symm (obj_obj_preimage_iso A X)))
-                λ e _. dec (in_ex _ (in_ex e mem)),
-        λ a.
-          obtain₂ (dec a)
-            λ T₀ e hT₀. Pretriangulated.isomorphic_distinguished _ (map-distinguished L T₀ hT₀) T e)
+    pub mod Lifting₃ where
+      -- The construction `bifunctor_comp₁₂` of a trifunctor by
+      -- composition of bifunctors is compatible with localization.
+      abbrev pub bifunctor_comp₁₂
+            {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈ ℓ₁₉ ℓ₂₀} :
+          {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+          ⦃cC₃ : Coded C₃⦄ {C₁₂ : Type ℓ₄} ⦃cC₁₂ : Coded C₁₂⦄ {D₁ : Type ℓ₅} ⦃cD₁ : Coded D₁⦄
+          {D₂ : Type ℓ₆} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₇} ⦃cD₃ : Coded D₃⦄ {D₁₂ : Type ℓ₈}
+          ⦃cD₁₂ : Coded D₁₂⦄ {C : Type ℓ₉} ⦃cC : Coded C⦄ {D : Type ℓ₁₀} ⦃cD : Coded D⦄
+          ⦃𝒞₁ : Category {ℓ₁, ℓ₁₁} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₁₂} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₃} C₃⦄
+          ⦃𝒟₁ : Category {ℓ₅, ℓ₁₄} D₁⦄ ⦃𝒟₂ : Category {ℓ₆, ℓ₁₅} D₂⦄ ⦃𝒟₃ : Category {ℓ₇, ℓ₁₆} D₃⦄
+          ⦃𝒞₁₂ : Category {ℓ₄, ℓ₁₇} C₁₂⦄ ⦃𝒟₁₂ : Category {ℓ₈, ℓ₁₈} D₁₂⦄ ⦃𝒞 : Category {ℓ₉, ℓ₁₉} C⦄
+          ⦃𝒟 : Category {ℓ₁₀, ℓ₂₀} D⦄ (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (L₁₂ : 𝒞₁₂ ⥤ 𝒟₁₂)
+          (L : 𝒞 ⥤ 𝒟) (W₁ : MorphismProperty (𝒞₁ ˢᵗ)) (W₂ : MorphismProperty (𝒞₂ ˢᵗ))
+          (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (W₁₂ : MorphismProperty (𝒞₁₂ ˢᵗ)) (F₁₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₁₂)
+          (G : 𝒞₁₂ ⥤ 𝒞₃ ⥤ᶜ 𝒞) (F₁₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₁₂) (G' : 𝒟₁₂ ⥤ 𝒟₃ ⥤ᶜ 𝒟)
+          ⦃lifL₁ : Lifting₂ L₁ L₂ W₁ W₂ (F₁₂ ⋙ (Functor.whiskering_right 𝒞₂ 𝒞₁₂ 𝒟₁₂).obj L₁₂) F₁₂'⦄
+          ⦃lifL₁₂ : Lifting₂ L₁₂ L₃ W₁₂ W₃ (G ⋙ (Functor.whiskering_right 𝒞₃ 𝒞 𝒟).obj L) G'⦄
+          → Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃
+              (((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L).obj (Root.bifunctor_comp₁₂ F₁₂ G))
+              (Root.bifunctor_comp₁₂ F₁₂' G')
+      bifunctor_comp₁₂ ⦃𝒞₁⦄ ⦃𝒞₂⦄ ⦃𝒞₃⦄ ⦃𝒟₃⦄ ⦃𝒞₁₂⦄ ⦃𝒟₁₂⦄ ⦃𝒞⦄ ⦃𝒟⦄ L₁ L₂ L₃ L₁₂ L W₁ W₂ W₃ W₁₂ F₁₂ G
+            F₁₂' G' =
+          record {
+            iso =
+                Functor.map_iso
+                  ((Functor.whiskering_right 𝒞₁ (𝒞₂ ⥤ᶜ 𝒟₃ ⥤ᶜ 𝒟) (𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ 𝒟)).obj (
+                    (Functor.whiskering_right 𝒞₂ (𝒟₃ ⥤ᶜ 𝒟) (𝒞₃ ⥤ᶜ 𝒟)).obj
+                      ((Functor.whiskering_left 𝒞₃ 𝒟₃ 𝒟).obj L₃)))
+                  (Iso.app
+                    (Functor.map_iso (bifunctor_comp₁₂_functor 𝒞₁ 𝒞₂ 𝒟₃ 𝒟 𝒟₁₂) (
+                      Lifting₂-iso L₁ L₂ W₁ W₂ (F₁₂ ⋙ (Functor.whiskering_right 𝒞₂ 𝒞₁₂ 𝒟₁₂).obj L₁₂)
+                        F₁₂'))
+                    G')
+                ≪≫ Functor.map_iso ((bifunctor_comp₁₂_functor 𝒞₁ 𝒞₂ 𝒞₃ 𝒟 𝒞₁₂).obj F₁₂)
+                    (Lifting₂-iso L₁₂ L₃ W₁₂ W₃ (G ⋙ (Functor.whiskering_right 𝒞₃ 𝒞 𝒟).obj L) G');
+          }
+
+      -- The construction `bifunctor_comp₂₃` of a trifunctor by
+      -- composition of bifunctors is compatible with localization.
+      abbrev pub bifunctor_comp₂₃
+            {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈ ℓ₁₉ ℓ₂₀} :
+          {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+          ⦃cC₃ : Coded C₃⦄ {C₂₃ : Type ℓ₄} ⦃cC₂₃ : Coded C₂₃⦄ {D₁ : Type ℓ₅} ⦃cD₁ : Coded D₁⦄
+          {D₂ : Type ℓ₆} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₇} ⦃cD₃ : Coded D₃⦄ {D₂₃ : Type ℓ₈}
+          ⦃cD₂₃ : Coded D₂₃⦄ {C : Type ℓ₉} ⦃cC : Coded C⦄ {D : Type ℓ₁₀} ⦃cD : Coded D⦄
+          ⦃𝒞₁ : Category {ℓ₁, ℓ₁₁} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₁₂} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₃} C₃⦄
+          ⦃𝒟₁ : Category {ℓ₅, ℓ₁₄} D₁⦄ ⦃𝒟₂ : Category {ℓ₆, ℓ₁₅} D₂⦄ ⦃𝒟₃ : Category {ℓ₇, ℓ₁₆} D₃⦄
+          ⦃𝒞₂₃ : Category {ℓ₄, ℓ₁₇} C₂₃⦄ ⦃𝒟₂₃ : Category {ℓ₈, ℓ₁₈} D₂₃⦄ ⦃𝒞 : Category {ℓ₉, ℓ₁₉} C⦄
+          ⦃𝒟 : Category {ℓ₁₀, ℓ₂₀} D⦄ (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (L₂₃ : 𝒞₂₃ ⥤ 𝒟₂₃)
+          (L : 𝒞 ⥤ 𝒟) (W₁ : MorphismProperty (𝒞₁ ˢᵗ)) (W₂ : MorphismProperty (𝒞₂ ˢᵗ))
+          (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (W₂₃ : MorphismProperty (𝒞₂₃ ˢᵗ)) (F : 𝒞₁ ⥤ 𝒞₂₃ ⥤ᶜ 𝒞)
+          (G₂₃ : 𝒞₂ ⥤ 𝒞₃ ⥤ᶜ 𝒞₂₃) (F' : 𝒟₁ ⥤ 𝒟₂₃ ⥤ᶜ 𝒟) (G₂₃' : 𝒟₂ ⥤ 𝒟₃ ⥤ᶜ 𝒟₂₃)
+          ⦃lifL₁ : Lifting₂ L₁ L₂₃ W₁ W₂₃ (F ⋙ (Functor.whiskering_right 𝒞₂₃ 𝒞 𝒟).obj L) F'⦄
+          ⦃lifL₂ : Lifting₂ L₂ L₃ W₂ W₃ (G₂₃ ⋙ (Functor.whiskering_right 𝒞₃ 𝒞₂₃ 𝒟₂₃).obj L₂₃) G₂₃'⦄
+          → Lifting₃ L₁ L₂ L₃ W₁ W₂ W₃
+              (((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L).obj (Root.bifunctor_comp₂₃ F G₂₃))
+              (Root.bifunctor_comp₂₃ F' G₂₃')
+      bifunctor_comp₂₃ ⦃𝒞₁⦄ ⦃𝒞₂⦄ ⦃𝒞₃⦄ ⦃𝒟₁⦄ ⦃𝒞₂₃⦄ ⦃𝒟₂₃⦄ ⦃𝒞⦄ ⦃𝒟⦄ L₁ L₂ L₃ L₂₃ L W₁ W₂ W₃ W₂₃ F G₂₃ F'
+            G₂₃' =
+          record {
+            iso =
+                Functor.map_iso ((Functor.whiskering_left 𝒞₁ 𝒟₁ (𝒞₂ ⥤ᶜ 𝒞₃ ⥤ᶜ 𝒟)).obj L₁) (
+                  Functor.map_iso ((bifunctor_comp₂₃_functor 𝒟₁ 𝒞₂ 𝒞₃ 𝒟 𝒟₂₃).obj F') (
+                    Lifting₂-iso L₂ L₃ W₂ W₃ (G₂₃ ⋙ (Functor.whiskering_right 𝒞₃ 𝒞₂₃ 𝒟₂₃).obj L₂₃)
+                      G₂₃'))
+                ≪≫ Iso.app
+                    (Functor.map_iso (bifunctor_comp₂₃_functor 𝒞₁ 𝒞₂ 𝒞₃ 𝒟 𝒞₂₃) (
+                      Lifting₂-iso L₁ L₂₃ W₁ W₂₃ (F ⋙ (Functor.whiskering_right 𝒞₂₃ 𝒞 𝒟).obj L) F'))
+                    G₂₃;
+          }
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈ ℓ₁₉ ℓ₂₀ ℓ₂₁ ℓ₂₂ ℓ₂₃ ℓ₂₄}
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+        ⦃cC₃ : Coded C₃⦄ {C₁₂ : Type ℓ₄} ⦃cC₁₂ : Coded C₁₂⦄ {C₂₃ : Type ℓ₅} ⦃cC₂₃ : Coded C₂₃⦄
+        {D₁ : Type ℓ₆} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₇} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₈}
+        ⦃cD₃ : Coded D₃⦄ {D₁₂ : Type ℓ₉} ⦃cD₁₂ : Coded D₁₂⦄ {D₂₃ : Type ℓ₁₀} ⦃cD₂₃ : Coded D₂₃⦄
+        {C : Type ℓ₁₁} ⦃cC : Coded C⦄ {D : Type ℓ₁₂} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₁₃} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₁₄} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₁₅} C₃⦄ ⦃𝒟₁ : Category {ℓ₆, ℓ₁₆} D₁⦄
+        ⦃𝒟₂ : Category {ℓ₇, ℓ₁₇} D₂⦄ ⦃𝒟₃ : Category {ℓ₈, ℓ₁₈} D₃⦄ ⦃𝒞₁₂ : Category {ℓ₄, ℓ₁₉} C₁₂⦄
+        ⦃𝒞₂₃ : Category {ℓ₅, ℓ₂₀} C₂₃⦄ ⦃𝒟₁₂ : Category {ℓ₉, ℓ₂₁} D₁₂⦄
+        ⦃𝒟₂₃ : Category {ℓ₁₀, ℓ₂₂} D₂₃⦄ ⦃𝒞 : Category {ℓ₁₁, ℓ₂₃} C⦄ ⦃𝒟 : Category {ℓ₁₂, ℓ₂₄} D⦄
+        (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂) (L₃ : 𝒞₃ ⥤ 𝒟₃) (L₁₂ : 𝒞₁₂ ⥤ 𝒟₁₂) (L₂₃ : 𝒞₂₃ ⥤ 𝒟₂₃) (L : 𝒞 ⥤ 𝒟)
+        (W₁ : MorphismProperty (𝒞₁ ˢᵗ)) (W₂ : MorphismProperty (𝒞₂ ˢᵗ))
+        (W₃ : MorphismProperty (𝒞₃ ˢᵗ)) (W₁₂ : MorphismProperty (𝒞₁₂ ˢᵗ))
+        (W₂₃ : MorphismProperty (𝒞₂₃ ˢᵗ)) ⦃ciW₁ : MorphismProperty.ContainsIdentities W₁⦄
+        ⦃ciW₂ : MorphismProperty.ContainsIdentities W₂⦄
+        ⦃ciW₃ : MorphismProperty.ContainsIdentities W₃⦄ ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄
+        ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ ⦃locL₃W₃ : Functor.IsLocalization L₃ W₃⦄
+        {F₁₂ : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₁₂} {G : 𝒞₁₂ ⥤ 𝒞₃ ⥤ᶜ 𝒞} {F : 𝒞₁ ⥤ 𝒞₂₃ ⥤ᶜ 𝒞} {G₂₃ : 𝒞₂ ⥤ 𝒞₃ ⥤ᶜ 𝒞₂₃}
+        (iso : bifunctor_comp₁₂ F₁₂ G ≅ᶠ bifunctor_comp₂₃ F G₂₃) (F₁₂' : 𝒟₁ ⥤ 𝒟₂ ⥤ᶜ 𝒟₁₂)
+        (G' : 𝒟₁₂ ⥤ 𝒟₃ ⥤ᶜ 𝒟) (F' : 𝒟₁ ⥤ 𝒟₂₃ ⥤ᶜ 𝒟) (G₂₃' : 𝒟₂ ⥤ 𝒟₃ ⥤ᶜ 𝒟₂₃)
+        ⦃lifL₁ : Lifting₂ L₁ L₂ W₁ W₂ (F₁₂ ⋙ (Functor.whiskering_right 𝒞₂ 𝒞₁₂ 𝒟₁₂).obj L₁₂) F₁₂'⦄
+        ⦃lifL₁₂ : Lifting₂ L₁₂ L₃ W₁₂ W₃ (G ⋙ (Functor.whiskering_right 𝒞₃ 𝒞 𝒟).obj L) G'⦄
+        ⦃lifL₁' : Lifting₂ L₁ L₂₃ W₁ W₂₃ (F ⋙ (Functor.whiskering_right 𝒞₂₃ 𝒞 𝒟).obj L) F'⦄
+        ⦃lifL₂ : Lifting₂ L₂ L₃ W₂ W₃
+          (G₂₃ ⋙ (Functor.whiskering_right 𝒞₃ 𝒞₂₃ 𝒟₂₃).obj L₂₃)
+          G₂₃'⦄ where
+      -- The associator isomorphism obtained by localization.
+      abbrev pub associator : bifunctor_comp₁₂ F₁₂' G' ≅ᶠ bifunctor_comp₂₃ F' G₂₃'
+      associator =
+          lift₃_nat_iso L₁ L₂ L₃ W₁ W₂ W₃
+            (((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L).obj (bifunctor_comp₁₂ F₁₂ G))
+            (((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L).obj (bifunctor_comp₂₃ F G₂₃))
+            (bifunctor_comp₁₂ F₁₂' G') (bifunctor_comp₂₃ F' G₂₃')
+            ⦃lifL₁ = Lifting₃.bifunctor_comp₁₂ L₁ L₂ L₃ L₁₂ L W₁ W₂ W₃ W₁₂ F₁₂ G F₁₂' G'⦄
+            ⦃lifL₁' = Lifting₃.bifunctor_comp₂₃ L₁ L₂ L₃ L₂₃ L W₁ W₂ W₃ W₂₃ F G₂₃ F' G₂₃'⦄
+            (Functor.map_iso ((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L) iso)
+
+      pub associator-hom-app-app-app : (X₁ : C₁) (X₂ : C₂) (X₃ : C₃)
+          → (⇓ (
+                (⇓ (
+                    (⇓
+                        (Up.Trifunctor.CategoryTheory.Localization.associator L₁ L₂ L₃ L₁₂ L₂₃ L W₁
+                          W₂ W₃ W₁₂ W₂₃ {G = G} {F = F} iso F₁₂' G' F' G₂₃').hom).app
+                      (L₁.obj X₁))).app
+                  (L₂.obj X₂))).app
+              (L₃.obj X₃)
+            ≡ (⇓ (
+                  G'
+                  $₁ (⇓ (
+                        (⇓
+                            (Lifting₂-iso L₁ L₂ W₁ W₂
+                              (F₁₂ ⋙ (Functor.whiskering_right 𝒞₂ 𝒞₁₂ 𝒟₁₂).obj L₁₂)
+                              F₁₂').hom).app
+                          X₁)).app
+                      X₂)).app
+                (L₃.obj X₃)
+              ≫ (⇓ (
+                    (⇓
+                        (Lifting₂-iso L₁₂ L₃ W₁₂ W₃
+                          (G ⋙ (Functor.whiskering_right 𝒞₃ 𝒞 𝒟).obj L)
+                          G').hom).app
+                      ((F₁₂.obj X₁).obj X₂))).app
+                  X₃
+              ≫ L $₁ (⇓ ((⇓ ((⇓ iso.hom).app X₁)).app X₂)).app X₃
+              ≫ (⇓ (
+                    (⇓
+                        (Lifting₂-iso L₁ L₂₃ W₁ W₂₃
+                          (F ⋙ (Functor.whiskering_right 𝒞₂₃ 𝒞 𝒟).obj L)
+                          F').inv).app
+                      X₁)).app
+                  ((G₂₃.obj X₂).obj X₃)
+              ≫ F'.obj (L₁.obj X₁)
+                $₁ (⇓ (
+                      (⇓
+                          (Lifting₂-iso L₂ L₃ W₂ W₃
+                            (G₂₃ ⋙ (Functor.whiskering_right 𝒞₃ 𝒞₂₃ 𝒟₂₃).obj L₂₃)
+                            G₂₃').inv).app
+                        X₂)).app
+                    X₃
+      unfolding CategoryStruct-comp
+      associator-hom-app-app-app X₁ X₂ X₃ =
+          rw
+            (lift₃_nat_trans-app-app-app L₁ L₂ L₃ W₁ W₂ W₃
+              (((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L).obj (bifunctor_comp₁₂ F₁₂ G))
+              (((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L).obj (bifunctor_comp₂₃ F G₂₃))
+              (bifunctor_comp₁₂ F₁₂' G') (bifunctor_comp₂₃ F' G₂₃')
+              ⦃lifL₁ = Lifting₃.bifunctor_comp₁₂ L₁ L₂ L₃ L₁₂ L W₁ W₂ W₃ W₁₂ F₁₂ G F₁₂' G'⦄
+              ⦃lifL₁' = Lifting₃.bifunctor_comp₂₃ L₁ L₂ L₃ L₂₃ L W₁ W₂ W₃ W₂₃ F G₂₃ F' G₂₃'⦄
+              ((Functor.postcompose₃ 𝒞₁ 𝒞₂ 𝒞₃ 𝒞 𝒟).obj L $₁ iso.hom) X₁ X₂ X₃)
+            (Category.assoc _ _ _)
+
+  from Localization.Lifting₃ use coded as Localization-Lifting₃-coded
+
+pub from CategoryTheory.Localization.Lifting₃ use
+    coded as CategoryTheory-Localization-Lifting₃-coded
 
 -- ── rulesets
-pub ruleset unmarked = (Triangulated.Localization.is_triangulated_functor)
+pub ruleset unmarked =
+    (CategoryTheory.Localization.Lifting₃.uncurry, CategoryTheory.Localization.lifting₃_lift₃)
+
+pub ruleset simps = (CategoryTheory.Localization.lift₃_nat_trans-app-app-app)

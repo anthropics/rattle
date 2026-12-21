@@ -2,209 +2,357 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Finish {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.base_slices.specs.Lemmas.Items use found_at
+mod Finishing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Writing.Finished use
-    jump_bytes, no_jump, offset_of, point_in, spelled, woven
-from Rattle.flat.specs.Lemmas.Writing.Encoding.Ordering use aimed_alike, ordered_alike
-from Rattle.flat.specs.Lemmas.Writing.Encoding.Sizes use are_totaled, before_is_less, sized_next
-from Rattle.flat.specs.Lemmas.Writing.Encoding.Weaving use first_bytes, more_jumps
+from Rattle.flat.specs.Internal.Writing.Finished use IsShort
+from Rattle.flat.specs.Internal.Writing.Ordered use
+    AreAimed, AreBetween, AreEnclosed, AreInOrder, AreTables, AreWithin, FollowAtMost
+from Rattle.flat.specs.Internal.Writing.Outlined use IsLaid
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Finishing use is_encoded
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Ordering use
+    aimed_alike, finished_size, relocations_are_inside, sized_in_order, sized_starts
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Relaid use
+    laid_aimed, laid_follow, laid_in_order, laid_within, same_count, same_size
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Routing use
+    routes_aimed, routes_follow, routes_in_order
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Sizes use are_totaled
+from Rattle.flat.types use
+    encode-Jump as Jump, encode-Point as Point, encode-Reference as Reference,
+    encode-outline-Outline as Outline
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.object.specs.Code use distance
-from RattleLemmas.Lists use slice
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLists.Elements use is_item, or_is
-from native.List use drop-take, length
-from native.Numerals use add-one
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.List use length
+from std.List use List
+from std.Path use refl, ◌≡◌
 
-pub encode-finish-push_jump-returns : goal.encode-finish-push_jump-returns-goal
-encode-finish-push_jump-returns known = grind (usual, common_steps)
+mod _ {jumps : List Jump} {labels : List Point} {references : List Reference} where
+  tables_of : {size : ℕ}
+      → IsShort size (length jumps)
+      → AreInOrder jumps (length jumps) size (length labels)
+      → FollowAtMost labels (length jumps)
+      → AreAimed jumps labels (length jumps) size
+      → AreBetween labels jumps
+      → AreWithin references size (length jumps)
+      → AreEnclosed references jumps
+      → AreTables size jumps labels references
+  tables_of is_small ordered follow aimed between within enclosed = record {
+    few = omega only is_small;
+    ordered = ordered;
+    follow = follow;
+    aimed = aimed;
+    between = between;
+    within = within;
+    enclosed = enclosed;
+  }
 
-pub encode-finish-relocations-offset-requires-clause-inside :
-    goal.encode-finish-relocations-offset-requires-clause-inside-goal
-encode-finish-relocations-offset-requires-clause-inside known =
-    let it-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    let it = known.requires in
-    let found = is_item _ _ _ it-test it-item in
-    let own = it.within _ _ (rw known.as_slice.ensures.value at found) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (omega only (own, it.inside, it.is_short, it.totaled.small _ own.1), refl))
+  record Relaid (bytes : List ℕ) (new : Outline) : Type 0 where
+    tables : AreTables (length bytes) jumps labels references
+    size : length new.bytes ≡ length bytes
+    count : length new.jumps ≡ length jumps
+    is_small : IsShort (length new.bytes) (length new.jumps)
+    in_order : AreInOrder new.jumps (length new.jumps) (length new.bytes) (length new.targets)
+    follow : FollowAtMost new.targets (length new.jumps)
+    aimed : AreAimed new.jumps new.targets (length new.jumps) (length new.bytes)
+    within : AreWithin new.references (length new.bytes) (length new.jumps)
 
-pub encode-finish-relocations-offset-requires-clause-sizes :
-    goal.encode-finish-relocations-offset-requires-clause-sizes-goal
-encode-finish-relocations-offset-requires-clause-sizes known =
-    let it-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    let it = known.requires in
-    let found = is_item _ _ _ it-test it-item in
-    let own = it.within _ _ (rw known.as_slice.ensures.value at found) in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (omega only (own, it.inside, it.is_short, it.totaled.small _ own.1), refl))
+  relaid : {bytes : List ℕ} (new : Outline)
+      → IsShort (length bytes) (length jumps)
+      → IsLaid bytes jumps labels references new
+      → AreTables (length bytes) jumps labels references
+      → Relaid bytes new
+  relaid new is_small laid tables =
+      let size = same_size _ _ _ tables new refl laid in
+      let count = same_count _ _ _ tables new refl laid in
+      record {
+        tables = tables;
+        size = size;
+        count = count;
+        is_small = rw (size, count) is_small;
+        in_order = rw size (laid_in_order _ _ _ tables new refl laid);
+        follow = laid_follow _ _ _ tables new refl laid;
+        aimed = rw size (laid_aimed _ _ _ tables new refl laid);
+        within = rw size (laid_within _ _ _ tables new refl laid);
+      }
 
-pub encode-finish-relocations-loop-it-preserved :
-    goal.encode-finish-relocations-loop-it-preserved-goal
-encode-finish-relocations-loop-it-preserved known =
-    let it-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    loops.counted_step it-loop it-steps (grind (usual, common_steps))
+pub encode-impl-Encoder-finish-lay-requires : goal.encode-impl-Encoder-finish-lay-requires-goal
+encode-impl-Encoder-finish-lay-requires known =
+    let kept = known.ranges.self-invariant in
+    rw known.deref.ensures.value
+      (tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within kept.enclosed)
 
-pub encode-finish-relocations-returns : goal.encode-finish-relocations-returns-goal
-encode-finish-relocations-returns known = grind (usual, common_steps)
-
-pub encode-finish-size_jumps-size_of-size-requires-clause-grown :
-    goal.encode-finish-size_jumps-size_of-size-requires-clause-grown-goal
-encode-finish-size_jumps-size_of-size-requires-clause-grown known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let given = known.requires.near in
-    let old = known.args.jumps.old in
-    let labels = known.args.labels.now in
-    let jumps = known.loop-index.jumps in
-    let index = known.loop-index.index in
-    let so_far = index-holds in
-    let inside = known.loop-index-test.is in
-    let jump = or_is jumps index no_jump known.item-jump.ensures.value in
-    let to = or_is labels _ (point_in [] 0) known.item.ensures.value in
-    let within =
-      rw jump at
-        (ordered_alike old jumps _ (λ it _. so_far.same_jumps it) given.ordered index inside).1 in
-    let (beside, near) =
-      rw (jump, to) at
-        (aimed_alike old jumps labels _ (λ it _. so_far.same_jumps it) given.aimed index inside) in
-    let small : 6 * index < 2 ^ 31 = omega only (inside, known.requires.few) in
-    let starts = so_far.same_start ∙ known.requires.starts in
-    λ back. rw jump at (before_is_less labels jumps index small starts so_far.each _ back)
-
-pub encode-finish-size_jumps-overflow_add-before :
-    goal.encode-finish-size_jumps-overflow_add-before-goal
-encode-finish-size_jumps-overflow_add-before known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let jumps = known.loop-index.jumps in
-    let index = known.loop-index.index in
-    let so_far = index-holds in
-    let jump = or_is jumps index no_jump known.item-jump.ensures.value in
-    let totals =
-      are_totaled known.args.labels.now jumps index
-        (omega only (known.loop-index-test.is, known.requires.few))
-        (so_far.same_start ∙ known.requires.starts) so_far.each in
-    grind_qf only
-      (rw jump at (totals.small index (omega only)), known.size_of-size.ensures.value.has_form)
-
-pub encode-finish-size_jumps-loop-index-preserved :
-    goal.encode-finish-size_jumps-loop-index-preserved-goal
-encode-finish-size_jumps-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let labels = known.args.labels.now in
-          let jumps = known.loop-index.jumps in
-          let index = known.loop-index.index in
-          let jump = or_is jumps index no_jump known.item-jump.ensures.value in
-          let next = or_is jumps (index + 1) no_jump known.item_mut.ensures.value in
-          let to = or_is labels _ (point_in [] 0) known.item.ensures.value in
-          let totals =
-            are_totaled labels jumps index
-              (omega only (known.loop-index-test.is, known.requires.few))
-              (index-holds.same_start ∙ known.requires.starts) index-holds.each in
-          let small = rw jump at (totals.small index (omega only)) in
-          rw (known.item_mut.ensures.writes_back, known.end-value, ← next, add-one)
-            (sized_next labels jumps index _ (omega only known.item_mut.ensures.in_range) _
-              known.size_of-size.result index-holds
-              (rw jump (grind_qf only (small, known.size_of-size.ensures.value.has_form)))
-              (rw (jump, to) known.size_of-size.ensures.value));
+pub encode-impl-Encoder-finish-size_jumps-requires-clause-near :
+    goal.encode-impl-Encoder-finish-size_jumps-requires-clause-near-goal
+encode-impl-Encoder-finish-size_jumps-requires-clause-near known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    rw count (record {
+      bytes = length new.bytes;
+      is_short = omega only is_small;
+      ordered = ordered;
+      aimed = routes_aimed _ _ _ _ routed;
     })
 
-pub encode-finish-weave-loop-index-init : goal.encode-finish-weave-loop-index-init-goal
-unfolding woven
-encode-finish-weave-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = record { value = known.clear.ensures.empties; is_done = refl };
-}
+pub encode-impl-Encoder-finish-weave-requires-clause-totaled :
+    goal.encode-impl-Encoder-finish-weave-requires-clause-totaled-goal
+encode-impl-Encoder-finish-weave-requires-clause-totaled known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    rw count (
+      are_totaled _ _ _ is_small.1 (sized_starts _ _ _ _ _ starts ordered is_sized is_small)
+        is_sized.each)
 
-pub encode-finish-weave-loop-index-preserved : goal.encode-finish-weave-loop-index-preserved-goal
-unfolding spelled
-encode-finish-weave-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let bytes = known.args.bytes.now in
-          let jumps = known.args.jumps.now in
-          let labels = known.args.labels.now in
-          let index = known.loop-index.index in
-          let inside = known.loop-index-test.is in
-          let own = known.item-jump.result in
-          let next = known.item-after.result in
-          let jump =
-            or_is jumps index no_jump (found_at jumps index known.item-jump.ensures.value) in
-          let after =
-            rw add-one at
-              (or_is jumps _ no_jump (found_at jumps (index + 1) known.item-after.ensures.value)) in
-          let to = or_is labels _ (point_in [] 0) (found_at labels _ known.item.ensures.value) in
-          let part : known.index.result.now ≡ slice bytes known.loop-index.done own.bytes =
-            known.index.ensures.value ∙ drop-take _ _ bytes in
-          let copied : known.borrow-extend_from_slice.new ≡ woven bytes jumps labels index
-                own.bytes =
-            rw (bridge.appended known.extend_from_slice.ensures.value, part, index-holds.value,
-                index-holds.is_done)
-              (first_bytes bytes jumps labels index _) in
-          let grows = rw (jump, after) at (known.requires.totaled.grow index inside) in
-          let small = rw after at (known.requires.totaled.small (suc index) inside) in
-          let within = rw jump at (known.requires.ordered index inside).1 in
-          let size : distance own.before next.before ≡ next.before - own.before =
-            omega only (grows, small) in
-          let reach : distance (own.bytes + next.before) (offset_of jumps known.item.result)
-              ≡ known.wrapping_sub.result =
-            omega only (known.offset-target.ensures.value, known.low.ensures.value,
-              known.wrapping_sub.ensures.value, small, within, known.requires.sizes) in
-          let pushed : spelled jumps labels index
-              ≡ jump_bytes (distance own.before next.before) own.condition
-                  (distance (own.bytes + next.before) (offset_of jumps known.item.result)) =
-            rw (jump, after, to) in
-          record {
-            value =
-                rw (add-one, ← more_jumps bytes jumps labels index _ (rw jump refl), ← copied,
-                    pushed, size, reach)
-                  known.push_jump.ensures.value;
-            is_done = rw (add-one, jump);
-          };
-    })
+pub encode-impl-Encoder-finish-relocations-relocations-requires :
+    goal.encode-impl-Encoder-finish-relocations-relocations-requires-goal
+encode-impl-Encoder-finish-relocations-relocations-requires known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    record {
+      bytes = length new.bytes;
+      count = length new.jumps;
+      is_short = omega only is_small;
+      within = laid.within;
+      inside = omega only (is_sized.same_length, routed.sizes.0);
+      totaled =
+          are_totaled _ _ _ is_small.1 (sized_starts _ _ _ _ _ starts ordered is_sized is_small)
+            is_sized.each;
+    }
 
-pub encode-finish-weave-returns : goal.encode-finish-weave-returns-goal
-encode-finish-weave-returns known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let bytes = known.args.bytes.now in
-    let is_count : known.args.count ≡ known.loop-index.index = omega in
-    let part : known.index-2.result.now ≡ slice bytes known.loop-index.done (length bytes) =
-      rw (← known.len.ensures.value) (known.index-2.ensures.value ∙ drop-take _ _ bytes) in
-    rw (is_count, bridge.appended known.extend_from_slice-2.ensures.value, part, index-holds.value,
-        index-holds.is_done)
-      (first_bytes _ _ _ _ _)
+pub encode-impl-Encoder-finish-new-requires : goal.encode-impl-Encoder-finish-new-requires-goal
+encode-impl-Encoder-finish-new-requires known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    rw (bridge.appended known.extend_from_slice.ensures.value, known.new-bytes.ensures.value,
+        known.deref-3.ensures.value, known.relocations-relocations.ensures.value,
+        known.weave.ensures.value, known.deref-2.ensures.value, count)
+      (relocations_are_inside _ _ _ _ _ starts ordered is_sized is_small _ laid.within)
+
+pub encode-impl-Encoder-finish-returns-clause-encodes :
+    goal.encode-impl-Encoder-finish-returns-clause-encodes-goal
+encode-impl-Encoder-finish-returns-clause-encodes known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    rw (known.new.ensures.value, bridge.appended known.extend_from_slice.ensures.value,
+        known.new-bytes.ensures.value, known.deref-3.ensures.value,
+        known.relocations-relocations.ensures.value, known.weave.ensures.value,
+        known.deref-2.ensures.value, count)
+      λ lines wrote.
+        is_encoded _ lines _ _ _ _ new _ wrote laid.tables is_laid routed is_sized is_small
+
+pub encode-impl-Encoder-finish-returns-clause-has_bytes :
+    goal.encode-impl-Encoder-finish-returns-clause-has_bytes-goal
+encode-impl-Encoder-finish-returns-clause-has_bytes known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    rw (known.new.ensures.value, bridge.appended known.extend_from_slice.ensures.value,
+        known.new-bytes.ensures.value, known.deref-3.ensures.value, known.weave.ensures.value,
+        known.deref-2.ensures.value, count)
+      (omega only (laid.size, finished_size _ _ _ _ _ starts ordered is_sized is_small))
+
+pub encode-impl-Encoder-finish-find-requires-clause-few :
+    goal.encode-impl-Encoder-finish-find-requires-clause-few-goal
+encode-impl-Encoder-finish-find-requires-clause-few known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    rw known.len-2.ensures.value (omega only laid.is_small)
+
+pub encode-impl-Encoder-finish-find-requires-clause-ordered :
+    goal.encode-impl-Encoder-finish-find-requires-clause-ordered-goal
+encode-impl-Encoder-finish-find-requires-clause-ordered known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    rw known.len-2.ensures.value laid.in_order
+
+pub encode-impl-Encoder-finish-find-requires-clause-follow :
+    goal.encode-impl-Encoder-finish-find-requires-clause-follow-goal
+encode-impl-Encoder-finish-find-requires-clause-follow known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    laid.follow
+
+pub encode-impl-Encoder-finish-find-requires-clause-aimed :
+    goal.encode-impl-Encoder-finish-find-requires-clause-aimed-goal
+encode-impl-Encoder-finish-find-requires-clause-aimed known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    rw known.len-2.ensures.value laid.aimed
+
+pub encode-impl-Encoder-finish-size_jumps-requires-clause-inside :
+    goal.encode-impl-Encoder-finish-size_jumps-requires-clause-inside-goal
+encode-impl-Encoder-finish-size_jumps-requires-clause-inside known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    rw count (omega only routed.sizes.0)
+
+pub encode-impl-Encoder-finish-weave-requires-clause-sizes :
+    goal.encode-impl-Encoder-finish-weave-requires-clause-sizes-goal
+encode-impl-Encoder-finish-weave-requires-clause-sizes known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    rw (known.deref-2.ensures.value, count)
+      (omega only (is_sized.same_length, routed.sizes.0), omega only is_small)
+
+pub encode-impl-Encoder-finish-weave-requires-clause-ordered :
+    goal.encode-impl-Encoder-finish-weave-requires-clause-ordered-goal
+encode-impl-Encoder-finish-weave-requires-clause-ordered known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    rw (known.deref-2.ensures.value, count)
+      (sized_in_order _ _ _ _ _ starts ordered is_sized is_small)
+
+pub encode-impl-Encoder-finish-weave-requires-clause-follow :
+    goal.encode-impl-Encoder-finish-weave-requires-clause-follow-goal
+encode-impl-Encoder-finish-weave-requires-clause-follow known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in rw count (routes_follow _ _ _ _ routed)
+
+pub encode-impl-Encoder-finish-weave-requires-clause-aimed :
+    goal.encode-impl-Encoder-finish-weave-requires-clause-aimed-goal
+encode-impl-Encoder-finish-weave-requires-clause-aimed known =
+    let old = known.args.self.old in
+    let kept = known.ranges.self-invariant in
+    let new = known.borrow-lay.new in
+    let is_laid = rw known.deref.ensures.value at known.lay.ensures.value in
+    let laid = relaid new omega is_laid (
+      tables_of omega kept.in_order kept.follow kept.aimed kept.between kept.within
+        kept.enclosed) in
+    let count : known.len-count.result ≡ length new.jumps =
+      omega only (known.len-count.ensures.value, laid.count) in
+    let routed = rw known.len-2.ensures.value at known.find.ensures.value in
+    let ordered = routes_in_order _ _ _ _ routed laid.in_order in
+    let is_small = laid.is_small in
+    let is_sized = rw count at known.size_jumps.ensures.value in
+    let starts = routed.unsized 0 in
+    rw (known.deref-2.ensures.value, count)
+      (aimed_alike _ _ _ _ (λ index _. is_sized.same_jumps index) (routes_aimed _ _ _ _ routed))

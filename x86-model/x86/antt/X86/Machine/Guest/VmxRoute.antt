@@ -1,110 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
--- Which events wait, reach the guest or exit. SDM 3C 28.2, 28.4.1 and 29.7.
-use X86.Base.Bits
-use X86.Base.Bits.{Bits}
-use X86.Init.{Bool, eqBits, !◌, if◌then◌else◌, ◌!=◌, ◌&&◌, ◌==◌, ◌||◌}
-use X86.Machine.Guest.Arrival.{Arrival, Route, Route-divertIf, Route-unless}
-use X86.Machine.Guest.Arrival.Arrival.{
-  doorbell, init, interrupt, nmi, owed, preemption, sipi, user, virtualNmi,
-}
-use X86.Machine.Guest.Arrival.Route.{deliver, divert}
-use X86.State.Apic.{PreemptionTimer, eqPreemptionTimer}
-use X86.State.Mode.{Regs-trapDue}
-use X86.State.Regs.{InterruptShadow, Regs, eqInterruptShadow}
-use X86.State.Vmcs
-use X86.State.VmxControl
-use X86.State.VmxControl.{Vmcs-has, VmxControl}
-use X86.State.VmxState.{VmxGuest}
+-- What a step of the machine shows.
+use X86.Base.Lts.{Lts}
+use X86.Init.{Bool, Fin, Nat, Option, eqFin, false, none, some, true, ◌≡◌}
+use X86.Machine.Memory.{Agent, DeviceAccess, DeviceAccess-event, MemEvent}
+use X86.Machine.Platform.{PendingShootdown}
+use X86.Machine.Processor.{ProcessorEvent, ProcessorEvent-access}
+use X86.State.Apic.{ApicMessage, TimerKind}
 use X86.Std.Option
 
-unfoldable pub VmxGuest-trapDue : (g : VmxGuest) (r : Regs) → Bool
-VmxGuest-trapDue g r =
-    (Regs-trapDue r || g.stepTrap || g.breakTrap) && r.interruptShadow != InterruptShadow.movSs
+pub data Label (n : Nat) : Type 0 where
+  processor : (i : Fin n) (e : ProcessorEvent) → Label n
+  -- An internal step of the memory system, such as a store leaving a buffer.
+  memory : (a : Agent (Fin n)) → Label n
+  device : (d : Nat) (e : DeviceAccess) → Label n
+  deviceInterrupt : (m : ApicMessage) → Label n
+  -- The clock of a processor advances.
+  tick : (i : Fin n) → Label n
+  -- A timer of processor `i` counts down or fires.
+  timer : (i : Fin n) (which : TimerKind) → Label n
+  -- A processor drops translations for INVLPGB.
+  shootdown : (x : PendingShootdown n) → Label n
+  -- A step of another part of a larger system. The machine itself never takes it.
+  silent : Label n
 
--- With virtual NMIs, `nmiBlocked` is the virtual blocking.
-unfoldable pub VmxGuest-awaitsNmiWindow : (g : VmxGuest) (r : Regs) → Bool
-VmxGuest-awaitsNmiWindow g r = Vmcs-has g.vmcs VmxControl.nmiWindow && ! r.nmiBlocked
+-- The event memory serves in a step, walks and prefetches included. A store leaving a buffer is not
+-- one, nor is a shootdown.
+unfoldable pub access : {n : Nat} → Label n → Option (Agent (Fin n) × MemEvent)
+access (processor i e) = Option.map (λ x. (Agent.processor i, x)) (ProcessorEvent-access e)
+access (device d e) = some (Agent.device d, DeviceAccess-event e)
+access (memory _) = none
+access (deviceInterrupt _) = none
+access (tick _) = none
+access (timer _ _) = none
+access (shootdown _) = none
+access silent = none
 
-unfoldable pub VmxGuest-nmiWindowOpen : (g : VmxGuest) (r : Regs) → Bool
-VmxGuest-nmiWindowOpen g r =
-    VmxGuest-awaitsNmiWindow g r && r.interruptShadow == InterruptShadow.none
+unfoldable pub closed : {n : Nat} (interrupts : ApicMessage → Bool) → Label n → Bool
+closed interrupts (device _ _) = false
+closed interrupts (deviceInterrupt m) = interrupts m
+closed interrupts (processor _ _) = true
+closed interrupts (memory _) = true
+closed interrupts (tick _) = true
+closed interrupts (timer _ _) = true
+closed interrupts (shootdown _) = true
+closed interrupts silent = true
 
-unfoldable pub VmxGuest-awaitsInterruptWindow : (g : VmxGuest) → Bool
-VmxGuest-awaitsInterruptWindow g = Vmcs-has g.vmcs VmxControl.interruptWindow || g.recognized
-
-unfoldable pub VmxGuest-takesInterruptWindow : (g : VmxGuest) (r : Regs) → Bool
-VmxGuest-takesInterruptWindow g r =
-    VmxGuest-awaitsInterruptWindow g
-    && r.systemFlags.ie
-    && r.interruptShadow == InterruptShadow.none
-
--- Expired, unless a deep wait may have stopped it.
-unfoldable pub VmxGuest-timerDue : (g : VmxGuest) (timer : PreemptionTimer) → Bool
-VmxGuest-timerDue g timer = timer == PreemptionTimer.expired && Option.isNone g.deepWait
-
--- Something more urgent than the named event is due. SDM 3C 28.2.
-
-unfoldable pub VmxGuest-beforeInit : (g : VmxGuest) → Bool
-VmxGuest-beforeInit g =
-    g.injecting
-    || g.oneElement
-    || Option.isSome g.apicWrite
-    || Option.isSome g.trapExit
-    || g.lockExit
-
-unfoldable pub VmxGuest-beforeTimer : (g : VmxGuest) (r : Regs) → Bool
-VmxGuest-beforeTimer g r = VmxGuest-beforeInit g || g.mtfExit || VmxGuest-trapDue g r
-
-unfoldable pub VmxGuest-beforeNmi : (g : VmxGuest) (r : Regs) (timer : PreemptionTimer) → Bool
-VmxGuest-beforeNmi g r timer =
-    VmxGuest-beforeTimer g r || VmxGuest-timerDue g timer || VmxGuest-nmiWindowOpen g r
-
-unfoldable pub VmxGuest-beforeInterrupt : (g : VmxGuest) (r : Regs) (timer : PreemptionTimer) → Bool
-VmxGuest-beforeInterrupt g r timer =
-    VmxGuest-beforeNmi g r timer || VmxGuest-takesInterruptWindow g r
-
--- ## Routes
-
-unfoldable pub VmxGuest-unlessEarly :
-    (g : VmxGuest) (r : Regs) (timer : PreemptionTimer) (waits : Bool) → Bool
-VmxGuest-unlessEarly g r timer waits =
-    if g.exitsEarly then VmxGuest-beforeTimer g r || VmxGuest-timerDue g timer else waits
-
-unfoldable pub VmxGuest-exitsWait : (g : VmxGuest) (r : Regs) → Bool
-VmxGuest-exitsWait g r = g.delaysExits && r.interruptShadow != InterruptShadow.none
-
-unfoldable pub VmxGuest-exitDelayed : (g : VmxGuest) (r : Regs) (c : VmxControl) → Bool
-VmxGuest-exitDelayed g r c = Vmcs-has g.vmcs c && VmxGuest-exitsWait g r
-
--- SDM 3C 32.6.
-unfoldable pub VmxGuest-notifies : (g : VmxGuest) (vector : Bits 8) → Bool
-VmxGuest-notifies g vector =
-    Vmcs-has g.vmcs VmxControl.postedInterrupts
-    && Bits.zext 64 vector == Vmcs.get g.vmcs Vmcs.notificationVector
-
-module _ (g : VmxGuest) (r : Regs) (timer : PreemptionTimer) where
-  unfoldable pub VmxGuest-route : Arrival → Route
-  VmxGuest-route init = Route-unless divert (VmxGuest-beforeInit g || VmxGuest-exitsWait g r)
-  VmxGuest-route sipi = Route-unless divert (VmxGuest-beforeInit g)
-  VmxGuest-route nmi = Route-unless (Route-divertIf (Vmcs-has g.vmcs VmxControl.nmiExiting)) (
-      VmxGuest-unlessEarly g r timer (
-        VmxGuest-beforeNmi g r timer
-        || VmxGuest-exitDelayed g r VmxControl.nmiExiting
-        || (r.nmiBlocked && ! Vmcs-has g.vmcs VmxControl.virtualNmis)))
-  VmxGuest-route interrupt =
-      Route-unless (Route-divertIf (Vmcs-has g.vmcs VmxControl.interruptExiting)) (
-        VmxGuest-unlessEarly g r timer (
-          VmxGuest-beforeInterrupt g r timer
-          || VmxGuest-exitDelayed g r VmxControl.interruptExiting))
-  VmxGuest-route doorbell =
-      Route-unless (Route-divertIf (Vmcs-has g.vmcs VmxControl.interruptExiting)) (
-        VmxGuest-unlessEarly g r timer (
-          VmxGuest-beforeInterrupt g r timer
-          || VmxGuest-exitDelayed g r VmxControl.interruptExiting))
-  VmxGuest-route user = Route-unless deliver (VmxGuest-beforeInterrupt g r timer)
-  VmxGuest-route virtualNmi = Route-unless divert (! VmxGuest-nmiWindowOpen g r)
-  VmxGuest-route owed =
-      Route-unless divert (! (VmxGuest-beforeTimer g r || VmxGuest-takesInterruptWindow g r))
-  VmxGuest-route preemption = divert
+-- The system whose devices start no access and send only the messages in `interrupts`, whatever
+-- processors do with ports. Stores that devices buffered earlier may still land. A processor's
+-- counters, sensors, error reports and power feedback count as devices.
+abbrev pub Lts-closed :
+    {n : Nat} {σ : Type 0} (S : Lts (Label n) σ) (interrupts : ApicMessage → Bool) → Lts (Label n) σ
+Lts-closed S interrupts = λ s l t. S s l t × (closed interrupts l ≡ true)

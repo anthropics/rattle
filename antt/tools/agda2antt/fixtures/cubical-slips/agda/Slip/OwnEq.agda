@@ -2,29 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 {-# OPTIONS --cubical --guardedness #-}
-module Slip.OwnEq where
+module Slip.OwnPath where
 
-open import Cubical.Foundations.Prelude hiding (_≡_ ; refl)
-import Cubical.Foundations.Prelude as P
+open import Cubical.Foundations.Prelude hiding (Path)
+import Cubical.Core.Primitives as P
 open import Cubical.Data.Nat.Base
 
--- This module's own inductive equality, beside the built-in path type, for which the
--- converter writes the support module's '_≡_' by name.
-infix 4 _≡_
-data _≡_ {ℓ} {A : Type ℓ} (x : A) : A → Type ℓ where
-  refl : x ≡ x
+-- This module's own Path, an inductive family, beside the library's, which is reached short
+-- of its arguments: the converter writes the support module's 'Path' by name.
+data Path {ℓ} (A : Type ℓ) : A → A → Type ℓ where
+  nil : (a : A) → Path A a a
 
-own : suc zero + suc zero ≡ suc (suc zero)
-own = refl
+pp : (A : Type) → A → A → Type
+pp = P.Path
 
--- A path assumed: under either reading of its type this is admitted.
-to-own : (x y : ℕ) → Path ℕ x y → x ≡ x
-to-own x y p = refl
+own : Path ℕ zero zero
+own = nil zero
 
--- A path proved.
-path : Path ℕ (suc zero + suc zero) (suc (suc zero))
-path = P.refl
+-- 'pp' is the cubical path type.
+test-pp : pp ℕ zero zero ≡ (zero ≡ zero)
+test-pp = refl
 
--- 'to-own' takes a path: a constant one is a λ over the interval.
-use : suc zero ≡ suc zero
-use = to-own (suc zero) (suc zero) (λ _ → suc zero)
+loop : pp ℕ zero zero
+loop = λ _ → zero

@@ -1,147 +1,180 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `wait_for`. Its loop ends by the thread's promise in total code, and needn't end in partial code.
-
+-- What each `Send` or `Sync` type owns and lends names no thread.
 from RattleGenerated.Prelude use ThisTarget
-mod Waiting {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use debts_are_free
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use may_sleep
-from Rattle.core.specs.Lemmas.Written use fact_among
+mod Threads {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Threads.Guarded use guarded
+from Rattle.core.specs.Lemmas.Threads.Threadless {𝓁} use in_core
+from Rattle.os.specs.Guarded use lock_at, lock_of, value_of
+from Rattle.os.specs.Lemmas.Threadless {𝓁} use in_lock, in_parts
 use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Concurrency.Thread.Latch {𝓁} use flag_decodes, has_a_level
-from Rattle.std.crate.proofs.Concurrency.Thread.Levels {𝓁} use MaySleep, may_wait
-from Rattle.std.crate.proofs.Concurrency.Thread.Signals {𝓁} use check_rule, signal_ends, sleep_rule
-use Rattle.std.crate.src
-from Rattle.std.specs.Concurrency.Latch use or_lowest
-from Rattle.std.specs.Concurrency.Spawning use wait_contract
-from Rattle.std.specs.Concurrency.Thread use fdone
+from Rattle.std.specs.Concurrency.Deferred use ferased_job, ftask, job_of
+from Rattle.std.specs.Lemmas.Threadless {𝓁} use
+    arc_lends, arc_owns, blocks_lend, blocks_own, hidden_observer_lends, hidden_observer_owns,
+    hidden_owner_lends, hidden_owner_owns, in_allocation, in_count, in_std, in_token, nodes_own,
+    observer_lends, observer_owns, weak_lends, weak_owns
+from Rattle.std.specs.Concurrency.Mutex use held_in, number_in, raw_level
 use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Calls use asked_at, needs_for
-from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsThreads
-from RattleDescriptions.Use {𝓁} use of_the_host
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Operations.Reasons {𝓁} use excusing
-from RattleSep.Places.Typing use unit_typed
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
-from RattleSep.Statements.Steps {𝓁} use
-    Invariant, assigning, deciding, looping_freely, receiving, repeating, returning, rewriting,
-    unchanging
-from RattleSep.Statements.Waiting {𝓁} use staying, waiting_for
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use cases, have, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use own_floor
-from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Proofs.HostFacts {𝓁} use host_threads
-from RattleStatements.Proofs.Rows {𝓁} use each_as_asked
-from RattleTriples.Memory {𝓁} use obligations
-from RattleTriples.Obligations use no_milestone
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst, sym
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in, parameters_in
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Marking {𝓁} use sendable
+from RattleOwnership.Model use Model, right_of
+from RattleOwnership.Name {𝓁} use arg_0, arg_1
+from RattleOwnership.Slice {𝓁} use U8
+from RattleTypes.Marking {𝓁} use is_threadless, threadless
+from RattleTypes.Rules.Threadless {𝓁} use
+    as_send, by_shape, in_both, in_shared_places, in_some, in_some_name
+from std.List use List
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub thread-wait_for-rows-by_hand : goals.thread-wait_for-rows
-  thread-wait_for-rows-by_hand G B generics uses _ _ =
-      let T = generics.T.name in
-      let fact = fact_among G B.callees goals.thread-wait_for-uses uses in
-      let host = fact (of_the_host 5 SupportsThreads) refl in
-      let instance threads = host_threads host in
-      each_as_asked (λ _ _. refl) λ _.
-        implementing src.thread-wait_for [ concrete_of T ]
-          (wait_contract (types.thread-Child-name T) T (asked_at B.wanted (own_floor B)))
-          (known_by G B.callees goals.thread-wait_for-uses uses) refl refl
-          λ g _ t _ suits. do
-            let instance unlimited = suits.2
-            child ← obtain "pre" itself
-            let instance sleeping = may_sleep B.wanted child.signal.latch.flag 0 false
-            let fold = (needs_for B.wanted (own_floor B)).fold
-            let done = fdone T g.0 child.result
-            let below =
-                subst (λ level. MaySleep fold level t.owes) child.level_is
-                  (may_wait B.wanted.is_total B.wanted.may (own_floor B) g.0.level t suits)
-            have [ "pre" ] [ "waiter", "flag's block", "result's block" ] itself
-            have [ "thread" ] [ "ambient", "debts" ] itself
-            rewriting 0 refl (sym child.value_is)
-            let credits = child.signal.latch.credits
-            let owing : Invariant = record unchanging { holds = λ _. obligations t.id t.owes }
-            elim below [
-              | inl (leveled, is_below) ↦ do
-                round ←
-                    waiting_for owing (λ _. (no_milestone, credits)) tt [ "debts" ] "debts" refl
-                      itself
-                assigning refl
-                past_copies refl
-                _ ←
-                    performing [ "waiter", "news" ] "read" refl (by_intrinsic refl)
-                      (check_rule child.signal g.1 done round.1)
-                cases "read" itself do
-                  unset ← obtain "read" itself
-                  have [ "read" ] [ "reason", "waiter" ] itself
-                  receiving refl (flag_decodes unset) unset.typed
-                  assigning refl
-                  deciding true refl refl
-                  assigning refl
-                  past_copies refl
-                  _ ←
-                      performing [ "waiter", "debts" ] "woken" refl (by_intrinsic refl)
-                        (sleep_rule child.signal g.1 done t.owes (inl (leveled, is_below)))
-                  receiving refl refl unit_typed
-                  have [ "woken" ] [ "waiter", "debts" ] itself
-                  have [ "reason" ] [ "reason" ] (has_a_level child.signal.latch _ leveled)
-                  repeating (staying tt) [ "reason", "debts" ] refl
-                      (mono itself alone
-                        ⨾ excusing _ _ _ (no_milestone, credits)
-                            (or_lowest child.signal.latch.level) t.owes is_below (first _))
-                      itself refl
-                is_set ← obtain "read" itself
-                receiving refl (flag_decodes is_set) is_set.typed
-                assigning refl
-                deciding false refl refl
-                update [ "read" ] [ "done" ] (signal_ends child.signal g.1 done)
-                have [ "ambient", "debts" ] [ "thread" ] itself
-                returning refl
-                leaving [ "done", "flag's block", "result's block" ] refl (choosing _ child itself)
-              | inr (partly, clear) ↦ do
-                _ ←
-                    looping_freely partly owing (λ _. debts_are_free t clear) tt [ "debts" ] "debts"
-                      refl itself
-                have [] [ "news" ] itself
-                assigning refl
-                past_copies refl
-                _ ←
-                    performing [ "waiter", "news" ] "read" refl (by_intrinsic refl)
-                      (check_rule child.signal g.1 done [])
-                cases "read" itself do
-                  unset ← obtain "read" itself
-                  have [ "read" ] [ "reason", "waiter" ] itself
-                  receiving refl (flag_decodes unset) unset.typed
-                  assigning refl
-                  deciding true refl refl
-                  assigning refl
-                  past_copies refl
-                  _ ←
-                      performing [ "waiter", "debts" ] "woken" refl (by_intrinsic refl)
-                        (sleep_rule child.signal g.1 done t.owes (inr (partly, clear)))
-                  receiving refl refl unit_typed
-                  have [ "woken" ] [ "waiter", "debts" ] itself
-                  repeating tt [ "debts" ] refl itself itself tt
-                is_set ← obtain "read" itself
-                receiving refl (flag_decodes is_set) is_set.typed
-                assigning refl
-                deciding false refl refl
-                update [ "read" ] [ "done" ] (signal_ends child.signal g.1 done)
-                have [ "ambient", "debts" ] [ "thread" ] itself
-                returning refl
-                leaving [ "done", "flag's block", "result's block" ] refl (choosing _ child itself)
-            ]
+pub thread-JoinHandle-threads-by_hand : goals.thread-JoinHandle-threads
+thread-JoinHandle-threads-by_hand D K a =
+    let instance declarations = D in
+    (hlevel (by_shape, in_core, in_std), hlevel (by_shape, in_core, in_std),
+      hlevel (by_shape, in_core, in_std))
+
+pub thread-Joiner-threads-by_hand : goals.thread-Joiner-threads
+thread-Joiner-threads-by_hand D K a =
+    let instance declarations = D in
+    (hlevel (by_shape, in_core, in_std), hlevel (by_shape, in_core, in_std),
+      hlevel (by_shape, in_core, in_std))
+
+pub fs-file-File-threads-by_hand : goals.fs-file-File-threads
+fs-file-File-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, search (by_shape, token) depth 20,
+      search (by_shape, token) depth 20)
+
+pub io-session-StdoutSession-threads-by_hand : goals.io-session-StdoutSession-threads
+io-session-StdoutSession-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, hlevel by_shape, search (by_shape, token) depth 20)
+
+pub io-session-StdinSession-threads-by_hand : goals.io-session-StdinSession-threads
+io-session-StdinSession-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, hlevel by_shape, search (by_shape, token) depth 20)
+
+pub io-vectored-IoSlice-threads-by_hand : goals.io-vectored-IoSlice-threads
+io-vectored-IoSlice-threads-by_hand D K a =
+    let instance declarations = D in
+    let bytes = λ (κ : Lifetime) (p : Pointer) (all : List Model).
+      in_shared_places {K = K} U8 κ p all (hlevel by_shape) in
+    (hlevel (by_shape, bytes), hlevel (by_shape, bytes), hlevel (by_shape, bytes))
+
+pub thread-scoped-Scope-threads-by_hand : goals.thread-scoped-Scope-threads
+thread-scoped-Scope-threads-by_hand D K a =
+    let instance declarations = D in
+    (hlevel by_shape,
+      λ _ _ _. in_some _ _ λ z.
+        in_both _ _ (hlevel by_shape) (in_both _ _ (hlevel by_shape) (in_count z.lower.0)),
+      hlevel by_shape)
+
+pub sync-arc-Arc-threads-by_hand : goals.sync-arc-Arc-threads
+sync-arc-Arc-threads-by_hand D K a =
+    let instance declarations = D in
+    let Self = (fixed_in a).self in
+    (λ is_send is_sync. arc_owns is_send is_sync Self,
+      λ is_send is_sync. arc_lends is_send is_sync Self,
+      λ is_send is_sync _. arc_owns is_send is_sync Self)
+
+pub sync-arc-counts-Observer-threads-by_hand : goals.sync-arc-counts-Observer-threads
+sync-arc-counts-Observer-threads-by_hand D K a =
+    let instance declarations = D in
+    let Self = (fixed_in a).self in
+    (λ is_send is_sync. observer_owns is_send is_sync Self,
+      λ is_send is_sync. observer_lends is_send is_sync Self,
+      λ is_send is_sync _. observer_owns is_send is_sync Self)
+
+pub sync-arc-weak-Weak-threads-by_hand : goals.sync-arc-weak-Weak-threads
+sync-arc-weak-Weak-threads-by_hand D K a =
+    let instance declarations = D in
+    let Self = (fixed_in a).self in
+    (λ is_send is_sync. weak_owns is_send is_sync Self,
+      λ is_send is_sync. weak_lends is_send is_sync Self,
+      λ is_send is_sync _. weak_owns is_send is_sync Self)
+
+pub sync-arc-object-counts-Owner-threads-by_hand : goals.sync-arc-object-counts-Owner-threads
+sync-arc-object-counts-Owner-threads-by_hand D K a =
+    let instance declarations = D in
+    let Self = (fixed_in a).self in
+    (λ d c c' o o'. hidden_owner_owns (d, c, c', o, o') Self,
+      λ d c c' o o'. hidden_owner_lends (d, c, c', o, o') Self,
+      λ d c c' o o' _. hidden_owner_owns (d, c, c', o, o') Self)
+
+pub sync-arc-object-counts-Observer-threads-by_hand : goals.sync-arc-object-counts-Observer-threads
+sync-arc-object-counts-Observer-threads-by_hand D K a =
+    let instance declarations = D in
+    let Self = (fixed_in a).self in
+    (λ d c c' o o'. hidden_observer_owns (d, c, c', o, o') Self,
+      λ d c c' o o'. hidden_observer_lends (d, c, c', o, o') Self,
+      λ d c c' o o' _. hidden_observer_owns (d, c, c', o, o') Self)
+
+pub sync-mutex-Mutex-threads-by_hand : goals.sync-mutex-Mutex-threads
+sync-mutex-Mutex-threads-by_hand D K a =
+    let instance declarations = D in
+    let c = (fixed_in a).self in
+    (hlevel (by_shape, in_parts),
+      λ is_send _ _ β m p. in_some _ _ λ z.
+        in_lock {K = K}
+          (lock_at (raw_level (number_in (parameter_in types.sync-mutex-Mutex-head a 1) m)) β
+            (lock_of c p) z.lower.1)
+          (guarded (parameter_in types.sync-mutex-Mutex-head a 0) β z.lower.0 (value_of c p))
+          (hlevel by_shape),
+      hlevel (by_shape, in_parts))
+
+pub sync-mutex-MutexGuard-threads-by_hand : goals.sync-mutex-MutexGuard-threads
+sync-mutex-MutexGuard-threads-by_hand D K a =
+    let instance declarations = D in
+    (hlevel by_shape, hlevel by_shape,
+      λ is_sync sends m _ _.
+        in_both _ _
+          (in_some _ _ λ z. in_both _ _ (hlevel by_shape) (
+            in_both _ _ (hlevel by_shape) (
+              in_some _ _ λ y.
+                in_both _ _
+                  (in_lock {K = K}
+                    (lock_at (raw_level (held_in (right_of m)).mutex) z.lower.0 z.lower.2 y.lower.0)
+                    (guarded (parameter_in types.sync-mutex-MutexGuard-head a 1) z.lower.0 z.lower.1
+                      z.lower.3)
+                    (hlevel by_shape))
+                  (hlevel (by_shape, in_parts)))))
+          (hlevel by_shape))
+
+pub thread-scoped-deferred-Deferred-threads-by_hand : goals.thread-scoped-deferred-Deferred-threads
+thread-scoped-deferred-Deferred-threads-by_hand D K a =
+    let instance declarations = D in
+    (λ _ _ _.
+        in_both _ _
+          (in_some_name _ _ λ z.
+            as_send sendable (arg_0 (arg_1 z.0)) (ftask z.0 z.1) (hlevel by_shape) λ is_send.
+              threadless K (ftask z.0 z.1) (
+                is_threadless K (ferased_job z.0 (job_of z.1)) (
+                  in_both _ _ (hlevel by_shape) (
+                    in_both _ _ (in_allocation _ _ _) (
+                      in_both _ _ (hlevel by_shape) (
+                        in_both _ _ (hlevel by_shape)
+                          (in_both _ _ (in_count z.1.pool) (hlevel by_shape))))))))
+          (hlevel by_shape),
+      hlevel by_shape, hlevel by_shape)
+
+pub collections-linked_list-blocks-Blocks-threads-by_hand :
+    goals.collections-linked_list-blocks-Blocks-threads
+collections-linked_list-blocks-Blocks-threads-by_hand D K a =
+    let instance declarations = D in
+    (blocks_own, blocks_lend, λ is_sync sends. blocks_own (sends.each _ is_sync))
+
+pub collections-linked_list-blocks-Lent-threads-by_hand :
+    goals.collections-linked_list-blocks-Lent-threads
+collections-linked_list-blocks-Lent-threads-by_hand D K a =
+    let instance declarations = D in
+    let κ = (parameters_in types.collections-linked_list-blocks-Lent-head a).lifetime 0 in
+    let T = parameter_in types.collections-linked_list-blocks-Lent-head a 2 in
+    (λ _ links is_send. nodes_own κ T links (search by_shape depth 12), hlevel by_shape,
+      λ links is_sync sends.
+        let is_send = sends.each _ is_sync in
+        nodes_own κ T links (search (by_shape, is_send) depth 12))

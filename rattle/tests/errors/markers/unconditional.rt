@@ -1,19 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
+  --> unconditional.rt:15:28
+   |
+15 | fn alone(it: &(dyn Plain + Unconditional)) {}
+   |                            ^^^^^^^^^^^^^
 
-// On a `dyn`, `Unconditional` is only for the `Fn` traits.
+error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
+  --> unconditional.rt:17:42
+   |
+17 | fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
+   |                                          ^^^^^^^^^^^^^
 
-trait Locked {
-    ghost is_open: { Self → Type 0 } = { λ _. ⊥ };
-
-    fn enter(&self)
-        requires { is_open self.now };
-}
-
-trait Plain {}
-
-fn alone(it: &(dyn Plain + Unconditional)) {}
-
-fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
-
-fn accepted(it: &(dyn Fn() + Plain + Unconditional)) {}
+found 2 errors

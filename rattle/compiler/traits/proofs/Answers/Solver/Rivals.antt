@@ -2,79 +2,80 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rivals {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Rounds {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use common_steps
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.traits.specs.Lemmas.Lasting use goals_last, has_added
+from RattleLemmas.Proofs.Rules use common_steps, elements
+from std.Path use refl
 
-pub solver-rivals-impl-Screening-end-returns-clause-kept :
-    goal.solver-rivals-impl-Screening-end-returns-clause-kept-goal
-solver-rivals-impl-Screening-end-returns-clause-kept known = grind (usual, common_steps)
+pub solver-rounds-impl-Rounds-begin_round-returns-then-rounds_left-eq0-clause-kept :
+    goal.solver-rounds-impl-Rounds-begin_round-returns-then-rounds_left-eq0-clause-kept-goal
+solver-rounds-impl-Rounds-begin_round-returns-then-rounds_left-eq0-clause-kept known =
+    grind (usual, common_steps)
 
-pub solver-rivals-impl-Solver-a-lacks_held_impl-is_held_of_nothing-requires-clause-has :
-    goal.solver-rivals-impl-Solver-a-lacks_held_impl-is_held_of_nothing-requires-clause-has-goal
-solver-rivals-impl-Solver-a-lacks_held_impl-is_held_of_nothing-requires-clause-has known =
-    let goal-same : known.into_iter.result ≡ known.args.goals.now = grind_qf in
-    let goal-loop = known.loop-goal.invariant in
-    let goal-steps : known.loop-goal.goal-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let goal-item = loops.counted_item goal-loop goal-same goal-steps known.in-Some.field-0.now in
-    grind usual
+pub solver-rounds-impl-Rounds-begin_round-returns-clause-kept :
+    goal.solver-rounds-impl-Rounds-begin_round-returns-clause-kept-goal
+solver-rounds-impl-Rounds-begin_round-returns-clause-kept known = grind (usual, common_steps)
 
-pub solver-rivals-impl-Solver-a-lacks_held_impl-loop-goal-preserved :
-    goal.solver-rivals-impl-Solver-a-lacks_held_impl-loop-goal-preserved-goal
-solver-rivals-impl-Solver-a-lacks_held_impl-loop-goal-preserved known =
-    let goal-loop = known.loop-goal.invariant in
-    let goal-steps : known.loop-goal.goal-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step goal-loop goal-steps grind_qf
+pub solver-rounds-impl-Rounds-begin_round-returns-clause-goals :
+    goal.solver-rounds-impl-Rounds-begin_round-returns-clause-goals-goal
+solver-rounds-impl-Rounds-begin_round-returns-clause-goals known = grind (usual, common_steps)
 
-pub solver-rivals-impl-Solver-a-plain_rival-loop-id-preserved :
-    goal.solver-rivals-impl-Solver-a-plain_rival-loop-id-preserved-goal
-solver-rivals-impl-Solver-a-plain_rival-loop-id-preserved known =
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step id-loop id-steps grind_qf
+pub solver-rounds-impl-Rounds-go_past-returns-in-Failed-clause-kept :
+    goal.solver-rounds-impl-Rounds-go_past-returns-in-Failed-clause-kept-goal
+solver-rounds-impl-Rounds-go_past-returns-in-Failed-clause-kept known = grind (usual, common_steps)
 
-pub solver-rivals-require_screened-unknown_kind-requires :
-    goal.solver-rivals-require_screened-unknown_kind-requires-goal
-solver-rivals-require_screened-unknown_kind-requires known =
-    let argument-same : known.into_iter.result ≡ known.args.arguments.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    grind usual
+pub solver-rounds-impl-Rounds-go_past-returns-clause-kept :
+    goal.solver-rounds-impl-Rounds-go_past-returns-clause-kept-goal
+solver-rounds-impl-Rounds-go_past-returns-clause-kept known = grind (usual, common_steps)
 
-pub solver-rivals-require_screened-head-requires :
-    goal.solver-rivals-require_screened-head-requires-goal
-solver-rivals-require_screened-head-requires known =
-    let argument-same : known.into_iter.result ≡ known.args.arguments.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    grind usual
+pub solver-rounds-impl-Rounds-go_past-returns-clause-goals :
+    goal.solver-rounds-impl-Rounds-go_past-returns-clause-goals-goal
+solver-rounds-impl-Rounds-go_past-returns-clause-goals known = grind (usual, elements)
 
-pub solver-rivals-require_screened-loop-argument-preserved :
-    goal.solver-rivals-require_screened-loop-argument-preserved-goal
-solver-rivals-require_screened-loop-argument-preserved known =
-    let argument-same : known.into_iter.result ≡ known.args.arguments.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    loops.counted_step argument-loop argument-steps (grind (usual, common_steps))
+pub solver-rounds-impl-Solver-a-resume_rounds-solve_rounds-requires-clause-goals :
+    goal.solver-rounds-impl-Solver-a-resume_rounds-solve_rounds-requires-clause-goals-goal
+solver-rounds-impl-Solver-a-resume_rounds-solve_rounds-requires-clause-goals known =
+    rw known.go_past.ensures.same.0 (
+      known.go_past.ensures.goals known.args.inference.old.table known.requires.round
+        known.requires.goals)
+
+pub solver-rounds-impl-Solver-a-resume_rounds-returns-clause-goals :
+    goal.solver-rounds-impl-Solver-a-resume_rounds-returns-clause-goals-goal
+solver-rounds-impl-Solver-a-resume_rounds-returns-clause-goals known =
+    let given-fact =
+      known.go_past.ensures.goals known.args.inference.old.table known.requires.round
+        known.requires.goals in
+    grind_qf
+
+pub solver-rounds-impl-Solver-a-solve_rounds-returns-then-not-go_past-clause-goals :
+    goal.solver-rounds-impl-Solver-a-solve_rounds-returns-then-not-go_past-clause-goals-goal
+solver-rounds-impl-Solver-a-solve_rounds-returns-then-not-go_past-clause-goals known =
+    let (_, had, _, same, round) =
+      (simp (known.end-stack, known.end-rounds, known.end-inference) at
+        (bridge.beside known.args.stack.new known.goals.invariant)).0 in
+    let old = known.goals.inference.table in
+    let new = known.borrow-solve_within-2.new.table in
+    let grown = known.solve_within.ensures.keeps.0 in
+    let still = goals_last old new grown known.goals.rounds.round round in
+    let has =
+      (rw same at known.go_past.ensures.goals) new still
+        (has_added old new grown _ known.goals.stack _ had known.solve_within.ensures.goals) in
+    bridge.but known.args.stack.new
+      (simp (known.end-stack, known.end-rounds, known.end-inference) (has, refl))
+
+pub solver-rounds-impl-Solver-a-solve_rounds-goals-preserved-2 :
+    goal.solver-rounds-impl-Solver-a-solve_rounds-goals-preserved-2-goal
+solver-rounds-impl-Solver-a-solve_rounds-goals-preserved-2 known =
+    let (_, had, _, same, round) = known.goals.invariant in
+    let old = known.goals.inference.table in
+    let new = known.borrow-solve_within-2.new.table in
+    let grown = known.solve_within.ensures.keeps.0 in
+    let still = goals_last old new grown known.goals.rounds.round round in
+    let has =
+      (rw same at known.go_past.ensures.goals) new still
+        (has_added old new grown _ known.goals.stack _ had known.solve_within.ensures.goals) in
+    (grind, has, grind, cc, rw known.go_past.ensures.same.1 still)

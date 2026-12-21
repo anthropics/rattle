@@ -1,27 +1,20 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A pointer in a field or in a closure has the default contract.
+//! A type's fields put a lifetime in a function pointer, and nothing changes that lifetime.
 
-#[derive(Drop)]
-pub struct Stepper(fn(u8) -> u8, u8);
+use core::marker::PhantomData;
 
-pub fn beside_a_field(stepper: Stepper, step: fn(u8) -> u8) {}
+struct Handle<T>(PhantomData<fn() -> T>);
 
-fn same(byte: u8) -> u8 {
-    byte
+fn handle_of<T: Copy>(_: T) -> Handle<T> {
+    Handle(PhantomData)
 }
 
-/// Its author gives the loop's invariant, and isn't asked for the pointer's contract.
-pub fn in_a_closure(mut byte: u8) {
-    let step: fn(u8) -> u8 = same;
-    let twice = |it: u8| step(step(it));
-    while byte > 0 {
-        byte = twice(byte);
-    }
+fn of_a_literal() -> Handle<&'static str> {
+    handle_of("text")
 }
 
-/// A callee's own type is no pointer.
-pub fn beside_a_callee(step: fn(u8) -> u8, byte: u8) -> u8 {
-    same(byte)
+fn passed_on<'a>(it: Handle<&'a u8>) -> Handle<&'a u8> {
+    it
 }

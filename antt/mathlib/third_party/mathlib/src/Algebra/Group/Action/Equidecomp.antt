@@ -1,361 +1,355 @@
--- Copyright (c) 2024 Felix Weilacher. All rights reserved.
+-- Copyright (c) 2018 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Felix Weilacher
+-- Authors: Chris Hughes, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equidecompositions
+-- # Faithful group actions
 --
--- This file develops the basic theory of equidecompositions.
+-- This file provides classes for faithful actions.
 --
--- ## Main Definitions
+-- ## Notation
 --
--- Let `G` be a group acting on a space `X`, and `A B : Set X`.
+-- - `a • b` is used as notation for `smul a b`.
+-- - `a +ᵥ b` is used as notation for `vadd a b`.
 --
--- An *equidecomposition* of `A` and `B` is typically defined as a finite partition of `A` together
--- with a finite list of elements of `G` of the same size such that applying each element to the
--- matching piece of the partition yields a partition of `B`.
+-- ## Implementation details
 --
--- This yields a bijection `f : A ≃ B` where, given `a : A`, `f a ≡ γ • a` for `γ : G` the group
--- element for `a`'s piece of the partition. Reversing this is easy, and so we get an equivalent
--- (up to the choice of group elements) definition: an *Equidecomposition* of `A` and `B` is a
--- bijection `f : A ≃ B` such that for some `S : Finset G`, `f a ∈ S • a` for all `a`.
+-- More sophisticated lemmas are in `mathlib.GroupTheory.GroupAction`.
 --
--- We take this as our definition as it is easier to work with. It is implemented as an element
--- `PartialEquiv X X` with source `A` and target `B`.
+-- ## Tags
 --
--- ## Implementation Notes
---
--- * Equidecompositions are implemented as elements of `PartialEquiv X X` together with a
---   `Finset` of elements of the acting group and a proof that every point in the source is moved
---   by an element in the finset.
---
--- * The requirement that `G` be a group is relaxed where possible.
---
--- * We introduce a non-standard predicate, `Equidecomp.IsDecompOn`, to state that a function
---   satisfies the main combinatorial property of equidecompositions, even if it is not injective or
---   surjective.
+-- group action
 
 from mathlib.Algebra.Group.Action.Defs use
-    MulAction, SemigroupAction-to_smul, inv-smul-smul, mul-smul, one-smul
-from mathlib.Algebra.Group.Defs use Group, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid, InvOneClass-to_inv
+    Add-to_vadd_add_opposite, AddAction, AddAction-to_add_semigroup_action,
+    AddSemigroupAction-to_vadd, IsScalarTower, Mul-to_smul_mul_opposite, MulAction,
+    MulAction-to_semigroup_action, SemigroupAction-to_smul, VAddAssocClass, add-vadd,
+    inv-smul-eq_iff, mul-smul, neg-vadd-eq_iff, one-smul, smul-mul_assoc, smul_assoc,
+    vadd-add_assoc, vadd_assoc, vadd_of_add, zero-vadd
+from mathlib.Algebra.Group.Defs use
+    AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, Group,
+    Group-to_div_inv_monoid, Group-to_division_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionMonoid-to_involutive_inv,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubtractionMonoid-to_involutive_neg,
+    eq-inv_of_mul-eq-one_left, eq-neg_of_add-eq-zero_left, inv-inv, neg-neg
 from mathlib.Algebra.Group.Monoid use
-    Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one
-from mathlib.Algebra.Group.Pointwise.Finset.Basic use Finset-inv, Finset-mul
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Exists
+    AddMonoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one,
+    add-zero, mul-one, one-mul, zero-add
+from mathlib.Algebra.Group.Semigroup use
+    IsLeftCancelAdd, IsLeftCancelMul, IsRightCancelAdd, IsRightCancelMul, add_left_inj,
+    add_right_inj, mul_left_inj, mul_right_inj
+from mathlib.Algebra.Opposites use
+    AddOpposite-coded, MulOpposite, MulOpposite-coded, MulOpposite-has_smul, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+from mathlib.Core.Core use Subsingleton
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ
 use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Set.Operations.EqOn
-use mathlib.Data.Set.Operations.LeftInvOn
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Instances.Parts.Algebra use actions, basics, groups, readings
-from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv, PartialEquiv-coded, ◌≫ₚ◌
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-use mathlib.Logic.Function.Basic.Involutive
+from mathlib.Core.Prelude use smul_of_mul
+from mathlib.Instances.Parts.Base use encodings
 from mathlib.Prelude.Base use
-    Coded, El, SMul, back, code_of, codes, congr_fun, dec, enc, in_ex, in_exists, logicᵖ, obtain,
-    of_eq-true, of_true, refl, Ω, ∃, ∃ᵖ, ∥∥₁_map, 𝟙, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from mathlib.Prelude.Basic use
-    Bijective, EqOn, Finset, Finset-coded, Finset-set_like, Injective, Involutive, Involutiveᵖ,
-    LeftInvOn, MapsTo, Set, Set-has_inter, Set-has_le, Set-has_membership, SetLike-has_membership,
-    classical_eq, exists_eq_leftᵖ, ◌''◌, ◌*⟨◌⟩◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌｝ᶠ
-use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use coe-fn-mk
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
-      to_partial_equiv, to_partial_equiv_of_image_eq
-mod Finset where
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use
-      inv, inv-mem-inv, mul, mul-mem-mul
-  pub from mathlib.Data.Finset.Insert.Finset use mem-singletonᵖ
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-eq_self_of_subset_right, left_eq-inter, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
+    Add, Coded, Enc, Mere, Mul, SMul, VAdd, ap, by_prf, enc, fun_ext, fun_ext⁻, in_eq, mere, out_eq,
+    recode, refl, sym, Π_coded, Ω, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
+pub mod AddOpposite where
+  pub from mathlib.Algebra.Opposites.AddOpposite use unop, unop_inj
+pub mod IsScalarTower where
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk, smul_assoc
+pub mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop, unop_inj
+pub mod VAddAssocClass where
+  pub from mathlib.Algebra.Group.Action.Defs.VAddAssocClass use mk, vadd_assoc
 mod Root where
-  pub from mathlib.Prelude.Base use refl
+  pub from mathlib.Prelude.Base use mere
 
-pub mod Equidecomp where
-  mod _ {ℓ κ} {X : Type ℓ} {G : Type κ} ⦃smulGX : SMul G X⦄ (f : X → X) (A : Set X)
-      (S : Finset G) where
-    unfoldable pub IsDecompOnᵖ : Ω
-    IsDecompOnᵖ = code_of ((a : X) → a ∈ A → ∃ λ (g : G). g ∈ S × f a ≡ g • a)
+-- ### Faithful actions
 
-    -- Let `G` act on a space `X` and `A : Set X`. We say `f : X → X` is a decomposition on `A`
-    -- as witnessed by some `S : Finset G` if for all `a ∈ A`, the value `f a` can be obtained
-    -- by applying some element of `S` to `a` instead.
-    --
-    -- More familiarly, the restriction of `f` to `A` is the result of partitioning `A` into
-    -- finitely many pieces, then applying a single element of `G` to each piece.
-    abbrev pub IsDecompOn : Type 0
-    IsDecompOn = El IsDecompOnᵖ
+-- Class for faithful actions.
+pub record FaithfulVAdd {ℓ κ} (G : Type ℓ) (P : Type κ) ⦃vaddGP : VAdd G P⦄ : Type (ℓ ⊔ κ) where
+  -- Two elements `g₁` and `g₂` are equal whenever they act in the same way on all points.
+  pub eq_of_vadd_eq_vadd' : (g₁ g₂ : G) → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p) → g₁ ≐ g₂
 
--- Let `G` act on a space `X`. An `Equidecomp` with respect to `X` and `G` is a partial bijection
--- `f : PartialEquiv X X` with the property that for some set `elements : Finset G`, (which we
--- record), for each `a ∈ f.source`, `f a` can be obtained by applying some `g ∈ elements` instead.
--- We call `f` an equidecomposition of `f.source` with `f.target`.
---
--- More familiarly, `f` is the result of partitioning `f.source` into finitely many pieces,
--- then applying a single element of `G` to each to get a partition of `f.target`.
-pub record Equidecomp {ℓ κ} (X : Type ℓ) (G : Type κ) ⦃smulGX : SMul G X⦄ : Type ℓ where
-  pub to_partial_equiv : PartialEquiv X X
-  pub open to_partial_equiv use *
-  pub is_decomp_on'' : El (
-      ∃ᵖ λ (S : Finset G). Equidecomp.IsDecompOnᵖ to_partial_equiv.to_fun to_partial_equiv.source S)
+abbrev pub FaithfulVAddᵖ {ℓ κ} : (G : Type ℓ) (P : Type κ) ⦃vaddGP : VAdd G P⦄ → Ω
+FaithfulVAddᵖ G P = ⟪ FaithfulVAdd G P ⟫
 
-pub mod Equidecomp where
-  instance pub coded {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃smulGX : SMul G X⦄ → Coded (Equidecomp X G)
-  coded = hlevel (codes, PartialEquiv.coded)
+pub mod FaithfulVAdd where
+  mod _ {ℓ κ} {G : Type ℓ} {P : Type κ} ⦃vaddGP : VAdd G P⦄ where
+    instance abbrev pub encodes : Enc (FaithfulVAdd G P)
+    encodes = by_prf λ x _ _. x
 
-  pub is_decomp_on' {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄
-      (s : Equidecomp X G)
-      → ∃ λ (S : Finset G).
-        Equidecomp.IsDecompOn s.to_partial_equiv.to_fun s.to_partial_equiv.source S
-  is_decomp_on' s = dec s.is_decomp_on''
+    instance pub mere : Mere (FaithfulVAdd G P)
+    mere = Root.mere λ x _ _. x
 
-  -- A finite set of group elements witnessing that `f` is an equidecomposition.
-  unfoldable pub witness {ℓ κ} :
-      {X : Type ℓ} {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ (f : Equidecomp X G) → Finset G
-  witness f = Exists.choose f.is_decomp_on''
+    pub mk : (eq_of_vadd_eq_vadd : (g₁ g₂ : G) → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p) → g₁ ≐ g₂)
+        → FaithfulVAdd G P
+    mk eq_of_vadd_eq_vadd = record { eq_of_vadd_eq_vadd' = eq_of_vadd_eq_vadd }
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ where
-    pub is_decomp_on : (f : Equidecomp X G) → IsDecompOn f.to_fun f.source (witness f)
-    unfolding witness
-    is_decomp_on f =
-        Exists.choose_spec {p = IsDecompOnᵖ f.to_fun f.source}
-          (in_exists (∥∥₁_map (dec f.is_decomp_on'') λ (S, h). (S, h)))
+  pub intro {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃vaddGP : VAdd G P⦄
+      (eq_of_vadd_eq_vadd : (g₁ g₂ : G) → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p) → g₁ ≡ g₂)
+      → FaithfulVAdd G P
+  intro eq_of_vadd_eq_vadd = mk (recode eq_of_vadd_eq_vadd)
 
-    pub apply_mem-target : {f : Equidecomp X G} {x : X} (h : x ∈ f.source) → f.to_fun x ∈ f.target
-    apply_mem-target h = of_true (simp PartialEquiv.map-sourceᵖ)
+pub from FaithfulVAdd use encodes as FaithfulVAdd-encodes, mere as FaithfulVAdd-mere
 
-    pub to_partial_equiv-Injective : Injective λ (a : Equidecomp X G). a.to_partial_equiv
-    to_partial_equiv-Injective = Injective.fold λ a b e i. record {
-      to_partial_equiv = e i;
-      is_decomp_on'' = rw (back e i) a.is_decomp_on'';
-    }
+pub eq_of_vadd-eq-vadd {ℓ κ} :
+    {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃vaddGP : VAdd G P⦄
+    ⦃i : FaithfulVAdd G P⦄ {g₁ g₂ : G}
+    → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p)
+    → g₁ ≡ g₂
+eq_of_vadd-eq-vadd ⦃i⦄ {g₁} {g₂} h = out_eq (i.eq_of_vadd_eq_vadd' g₁ g₂ h)
 
-  pub mod IsDecompOn where
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ where
-      pub fold :
-          {f : X → X} {A : Set X} {S : Finset G}
-          (h : (a : X) → a ∈ A → ∃ λ (g : G). g ∈ S × f a ≡ g • a)
-          → IsDecompOn f A S
-      unfolding IsDecompOnᵖ
-      fold h = enc h
+-- Class for faithful actions.
+pub record FaithfulSMul {ℓ κ} (M : Type ℓ) (α : Type κ) ⦃smulMα : SMul M α⦄ : Type (ℓ ⊔ κ) where
+  -- Two elements `m₁` and `m₂` are equal whenever they act in the same way on all points.
+  pub eq_of_smul_eq_smul' : (m₁ m₂ : M) → ((a : α) → m₁ • a ≡ m₂ • a) → m₁ ≐ m₂
 
-      pub «unfold» : {f : X → X} {A : Set X} {S : Finset G} (h : IsDecompOn f A S) (a : X)
-          → a ∈ A
-          → ∃ λ (g : G). g ∈ S × f a ≡ g • a
-      unfolding IsDecompOnᵖ
-      «unfold» h = dec h
+abbrev pub FaithfulSMulᵖ {ℓ κ} : (M : Type ℓ) (α : Type κ) ⦃smulMα : SMul M α⦄ → Ω
+FaithfulSMulᵖ M α = ⟪ FaithfulSMul M α ⟫
 
-      pub mono :
-          {f f' : X → X} {A A' : Set X} {S : Finset G} (h : IsDecompOn f A S) (hA' : A' ⊆ A)
-          (hf' : EqOn f f' A')
-          → IsDecompOn f' A' S
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      mono {A} h hA' hf' = fold λ a ha.
-          let h2 : a ∈ A = dec (hA' ⬝ a ⬝ enc ha) in rw (← EqOn.unfold hf' a ha) («unfold» h a h2)
+pub mod FaithfulSMul where
+  mod _ {ℓ κ} {M : Type ℓ} {α : Type κ} ⦃smulMα : SMul M α⦄ where
+    instance abbrev pub encodes : Enc (FaithfulSMul M α)
+    encodes = by_prf λ x _ _. x
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ where
-    mod _ (f : Equidecomp X G) (A : Set X) where
-      -- The restriction of an equidecomposition as an equidecomposition.
-      unfoldable pub restr : Equidecomp X G
-      restr =
-          let x : PartialEquiv X X = PartialEquiv.restr f.to_partial_equiv A in
-          record {
-            to_partial_equiv = x;
-            is_decomp_on'' =
-                unfold PartialEquiv.IsImage.restr PartialEquiv.restr in
-                in_ex (witness f) (
-                  IsDecompOn.mono (is_decomp_on f)
-                    (PartialEquiv.source-restr-subset-source f.to_partial_equiv A)
-                    (EqOn.fold λ x. congr_fun Root.refl));
-          }
+    instance pub mere : Mere (FaithfulSMul M α)
+    mere = Root.mere λ x _ _. x
 
-      pub restr-target :
-          restr.target ≡ f.target ∩ (PartialEquiv.symm f.to_partial_equiv).to_fun ⁻¹' A
-      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr Set.inter
-      restr-target = mathlib.Prelude.Base.refl
+    pub mk : (eq_of_smul_eq_smul : (m₁ m₂ : M) → ((a : α) → m₁ • a ≡ m₂ • a) → m₁ ≐ m₂)
+        → FaithfulSMul M α
+    mk eq_of_smul_eq_smul = record { eq_of_smul_eq_smul' = eq_of_smul_eq_smul }
 
-      pub restr-to_fun : (a : X) → restr.to_fun a ≡ f.to_fun a
-      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr
-      restr-to_fun a = mathlib.Prelude.Base.refl
+  pub intro {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+      (eq_of_smul_eq_smul : (m₁ m₂ : M) → ((a : α) → m₁ • a ≡ m₂ • a) → m₁ ≡ m₂)
+      → FaithfulSMul M α
+  intro eq_of_smul_eq_smul = mk (recode eq_of_smul_eq_smul)
 
-      pub restr-source : restr.source ≡ f.source ∩ A
-      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr Set.inter
-      restr-source = mathlib.Prelude.Base.refl
+pub from FaithfulSMul use encodes as FaithfulSMul-encodes, mere as FaithfulSMul-mere
 
-      pub restr-inv_fun :
-          (a : X) → restr.inv_fun a ≡ (PartialEquiv.symm f.to_partial_equiv).to_fun a
-      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
-      restr-inv_fun a = mathlib.Prelude.Base.refl
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} where
+  pub eq_of_smul-eq-smul : ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ ⦃i : FaithfulSMul M α⦄ {m₁ m₂ : M}
+      → ((a : α) → m₁ • a ≡ m₂ • a)
+      → m₁ ≡ m₂
+  eq_of_smul-eq-smul ⦃i⦄ {m₁} {m₂} h = out_eq (i.eq_of_smul_eq_smul' m₁ m₂ h)
 
-      pub to_partial_equiv-restr : restr.to_partial_equiv ≡ PartialEquiv.restr f.to_partial_equiv A
-      unfolding restr PartialEquiv.restr
-      to_partial_equiv-restr = mathlib.Prelude.Base.refl
+  instance pub faithful_vadd_of_subsingleton :
+      ⦃vaddMα : VAdd M α⦄ ⦃ssM : Subsingleton M⦄ → FaithfulVAdd M α
+  faithful_vadd_of_subsingleton ⦃ssM⦄ = record { eq_of_vadd_eq_vadd' = λ a b _. ssM.all_eq' a b }
 
-    pub source-restr : (f : Equidecomp X G) {A : Set X} (hA : A ⊆ f.source) → (restr f A).source ≡ A
-    source-restr f hA = simp (restr-source, Set.inter-eq_self_of_subset_right)
+  instance pub faithful_smul_of_subsingleton :
+      ⦃smulMα : SMul M α⦄ ⦃ssM : Subsingleton M⦄ → FaithfulSMul M α
+  faithful_smul_of_subsingleton ⦃ssM⦄ = record { eq_of_smul_eq_smul' = λ a b _. ssM.all_eq' a b }
 
-    pub restr_of_source-subset :
-        {f : Equidecomp X G} {A : Set X} (hA : f.source ⊆ A) → restr f A ≡ f
-    restr_of_source-subset {f} {A} hA =
-        Injective.unfold to_partial_equiv-Injective _ _
-          (to_partial_equiv-restr f A ∙ PartialEquiv.restr-eq_of_source-subset hA)
+  pub smul_left_Injective' : ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ ⦃fsmMα : FaithfulSMul M α⦄
+      → Injective {β = α → α} λ (x₁ : M) x₂. x₁ • x₂
+  smul_left_Injective' = Injective.fold λ a b h. eq_of_smul-eq-smul (fun_ext⁻ h)
 
-    pub restr-univ : (f : Equidecomp X G) → restr f Set.univ ≡ f
-    restr-univ f = search (restr_of_source-subset, Set.subset-univ)
+  pub vadd_left_Injective' : ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ ⦃fvaMα : FaithfulVAdd M α⦄
+      → Injective {β = α → α} λ (x₁ : M) x₂. x₁ +ᵥ x₂
+  vadd_left_Injective' = Injective.fold λ a b h. eq_of_vadd-eq-vadd (fun_ext⁻ h)
 
-  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-      ⦃actGX : MulAction G X⦄ where
-    -- The identity function is an equidecomposition of the space with itself.
-    unfoldable pub refl : Equidecomp X G
-    refl =
-        let x : PartialEquiv X X = PartialEquiv.refl X in
-        record {
-          to_partial_equiv = x;
-          is_decomp_on'' =
-              unfold IsDecompOnᵖ Equiv.refl Equiv.to_partial_equiv
-                Equiv.to_partial_equiv_of_image_eq PartialEquiv.refl in
-              in_ex ｛ 𝟙 ｝ᶠ (
-                of_eq-true (
-                  simp (Set.mem-univᵖ, Equiv.coe-fn-mk, Finset.mem-singletonᵖ, exists_eq_leftᵖ,
-                    one-smul _, logicᵖ)));
-        }
+-- `smul_of_mul` is faithful when there is a (right) identity.
+instance pub faithful_smul_self {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃moR : MulOneClass R⦄ → FaithfulSMul R R
+faithful_smul_self R =
+    let f : (r₁ r₂ : R) → ((a : R) → r₁ • a ≡ r₂ • a) → r₁ ≡ r₂ =
+      λ r₁ r₂ h. sym (mul-one r₁) ∙ h 𝟙 ∙ mul-one r₂ in
+    FaithfulSMul.mk (recode f)
 
-    pub refl_to_partial_equiv : refl.to_partial_equiv ≡ PartialEquiv.refl X
-    unfolding refl PartialEquiv.refl
-    refl_to_partial_equiv = mathlib.Prelude.Base.refl
+-- `vadd_of_add` is faithful when there is a (right) identity.
+instance pub faithful_vadd_self {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃azR : AddZeroClass R⦄ → FaithfulVAdd R R
+faithful_vadd_self R = FaithfulVAdd.intro λ r₁ r₂ h. sym (add-zero r₁) ∙ h 𝟘 ∙ add-zero r₂
 
-  pub mod IsDecompOn where
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-        ⦃actGX : MulAction G X⦄ {g f : X → X} {B A : Set X} {T S : Finset G} (hg : IsDecompOn g B T)
-        (hf : IsDecompOn f A S) where
-      pub comp' : IsDecompOn (g ∘ f) (A ∩ f ⁻¹' B) (T *⟨ Finset.mul ⦃dα = classical_eq⦄ ⟩ S)
-      unfolding Set Set.inter ◌∈ᵖ◌
-      comp' = fold λ a ha. obtain («unfold» hf a (ha ⬝₀)) λ γ hγ.
-          obtain («unfold» hg (f a) (ha ⬝₁)) λ δ hδ.
-            ∣ (δ * γ, (Finset.mul-mem-mul ⦃dα = _⦄ hδ.0 hγ.0, rw (mul-smul δ γ a, ← hγ.1) hδ.1)) ∣₁
+-- `Mul.to_smul_mul_opposite` is faithful when there is a (left) identity.
+instance pub faithful_smul_mul_opposite {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃moR : MulOneClass R⦄ → FaithfulSMul (R ᵐᵒᵖ) R
+faithful_smul_mul_opposite R =
+    FaithfulSMul.intro λ m₁ m₂ h. MulOpposite.unop_inj.0 (sym (one-mul _) ∙ h 𝟙 ∙ one-mul _)
 
-      pub comp : (h : MapsTo f A B) → IsDecompOn (g ∘ f) A (T *⟨ Finset.mul ⦃dα = classical_eq⦄ ⟩ S)
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      comp h =
-          let s : A ⊆ f ⁻¹' B = dec (Set.Subset.fold (MapsTo.unfold h)) in
-          rw (Set.left_eq-inter.1 s) comp'
+-- `Add.to_vadd_add_opposite` is faithful when there is a (left) identity.
+instance pub faithful_vadd_add_opposite {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃azR : AddZeroClass R⦄ → FaithfulVAdd (R ᵃᵒᵖ) R
+faithful_vadd_add_opposite R =
+    FaithfulVAdd.intro λ m₁ m₂ h. AddOpposite.unop_inj.0 (sym (zero-add _) ∙ h 𝟘 ∙ zero-add _)
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-      ⦃actGX : MulAction G X⦄ (f g : Equidecomp X G) where
-    -- The composition of two equidecompositions as an equidecomposition.
-    unfoldable pub trans : Equidecomp X G
-    trans =
-        let x : PartialEquiv X X = f.to_partial_equiv ≫ₚ g.to_partial_equiv in
-        record {
-          to_partial_equiv = x;
-          is_decomp_on'' =
-              unfold PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
-                PartialEquiv.trans PartialEquiv.trans' in
-              in_ex (witness g *⟨ Finset.mul ⦃dα = classical_eq⦄ ⟩ witness f)
-                (IsDecompOn.comp' (is_decomp_on g) (is_decomp_on f));
-        }
+-- `smul_of_mul` is faithful when multiplication is right cancellative.
+instance pub faithful_smul_of_is_right_cancel_mul {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃rcmR : IsRightCancelMul R⦄ → FaithfulSMul R R
+faithful_smul_of_is_right_cancel_mul R = FaithfulSMul.intro λ r₁ r₂ h. (mul_left_inj r₁).0 (h r₁)
 
-    pub trans_to_partial_equiv : trans.to_partial_equiv ≡ f.to_partial_equiv ≫ₚ g.to_partial_equiv
-    unfolding trans PartialEquiv.trans
-    trans_to_partial_equiv = mathlib.Prelude.Base.refl
+-- `vadd_of_add` is faithful when addition is right cancellative.
+instance pub faithful_vadd_of_is_right_cancel_add {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃rcaR : IsRightCancelAdd R⦄ → FaithfulVAdd R R
+faithful_vadd_of_is_right_cancel_add R = FaithfulVAdd.intro λ r₁ r₂ h. (add_left_inj r₁).0 (h r₁)
 
-  pub mod IsDecompOn where
-    pub of_LeftInvOn {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        ⦃actGX : MulAction G X⦄ {f g : X → X} {A : Set X} {S : Finset G} (hf : IsDecompOn f A S)
-        (h : LeftInvOn g f A)
-        → IsDecompOn g (f '' A) (◌⁻¹ ⦃i = Finset.inv ⦃dα = classical_eq⦄⦄ S)
-    unfolding Set Set.image ◌∈ᵖ◌
-    of_LeftInvOn {f} {A} hf h = fold λ b hb. obtain (dec {P = ∃ λ a. a ∈ A × f a ≡ b} hb) λ a hab.
-        rw (← hab.1) (
-          obtain («unfold» hf a hab.0) λ γ hγ. ∣ (γ ⁻¹, (Finset.inv-mem-inv ⦃dα = _⦄ hγ.0,
-            rw (hγ.1, inv-smul-smul, ← hγ.1) (LeftInvOn.unfold h a hab.0))) ∣₁)
+-- `Mul.to_smul_mul_opposite` is faithful when multiplication is left cancellative
+instance pub faithful_smul_mul_opposite_of_left_cancel {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃lcmR : IsLeftCancelMul R⦄ → FaithfulSMul (R ᵐᵒᵖ) R
+faithful_smul_mul_opposite_of_left_cancel R = FaithfulSMul.intro λ m₁ m₂ h.
+    MulOpposite.unop_inj.0 ((mul_right_inj (MulOpposite.unop m₁)).0 (h (MulOpposite.unop m₁)))
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGX : MulAction G X⦄ where
-    -- The inverse function of an equidecomposition as an equidecomposition.
-    unfoldable pub symm : (f : Equidecomp X G) → Equidecomp X G
-    symm f =
-        let x : PartialEquiv X X = PartialEquiv.symm f.to_partial_equiv in
-        record {
-          to_partial_equiv = x;
-          is_decomp_on'' = in_ex (◌⁻¹ ⦃i = Finset.inv ⦃dα = classical_eq⦄⦄ (witness f)) (
-              rw
-                (let a : (PartialEquiv.symm f.to_partial_equiv).source ≡ f.to_fun '' f.source =
-                    rw PartialEquiv.image-source-eq-target
-                      (PartialEquiv.symm_source f.to_partial_equiv) in
-                  a)
-                (IsDecompOn.of_LeftInvOn (is_decomp_on f)
-                  (PartialEquiv.left_inv_on f.to_partial_equiv)));
-        }
+pub mod AddOpposite where
+  -- `Add.to_vadd_add_opposite` is faithful when addition is left cancellative
+  instance pub faithful_vadd_of_is_left_cancel_add {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃lcaR : IsLeftCancelAdd R⦄ → FaithfulVAdd (R ᵃᵒᵖ) R
+  faithful_vadd_of_is_left_cancel_add R =
+      FaithfulVAdd.intro λ m₁ m₂ h. unop_inj.0 ((add_right_inj (unop m₁)).0 (h (unop m₁)))
 
-    pub symm_to_partial_equiv :
-        (f : Equidecomp X G) → (symm f).to_partial_equiv ≡ PartialEquiv.symm f.to_partial_equiv
-    unfolding symm PartialEquiv.symm
-    symm_to_partial_equiv f = mathlib.Prelude.Base.refl
+pub from AddOpposite use
+    faithful_vadd_of_is_left_cancel_add as AddOpposite-faithful_vadd_of_is_left_cancel_add
 
-    pub map-target : {f : Equidecomp X G} {x : X} (h : x ∈ f.target) → (symm f).to_fun x ∈ f.source
-    unfolding symm
-    map-target h = of_true (simp PartialEquiv.map-targetᵖ)
+pub mod FaithfulSMul where
+  pub iff_Injective-smul-one {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃moA : MulOneClass A⦄
+      ⦃smulRA : SMul R A⦄ ⦃stR : IsScalarTower R A A⦄
+      → FaithfulSMul R A ↔ Injective {β = A} λ (r : R). r • 𝟙
+  iff_Injective-smul-one R A =
+      (λ x. Injective.fold λ r₁ _ hr.
+          let x' = x in
+          eq_of_smul-eq-smul ⦃i = x'⦄
+            λ a. rw (← one-mul a, ← smul-mul_assoc r₁ 𝟙 a, ← smul-mul_assoc, hr),
+        λ h. mk λ r₁ r₂ hr. in_eq (Injective.unfold h r₁ r₂ (hr 𝟙)))
 
-    pub left_inv : {f : Equidecomp X G} {x : X} (h : x ∈ f.source)
-        → (PartialEquiv.symm f.to_partial_equiv).to_fun (f.to_fun x) ≡ x
-    left_inv h = simp PartialEquiv.left_inv
+pub mod FaithfulVAdd where
+  pub iff_Injective-vadd-zero {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃azA : AddZeroClass A⦄
+      ⦃vaddRA : VAdd R A⦄ ⦃vaaR : VAddAssocClass R A A⦄
+      → FaithfulVAdd R A ↔ Injective {β = A} λ (r : R). r +ᵥ 𝟘
+  iff_Injective-vadd-zero R A =
+      (λ hf. Injective.fold λ r₁ r₂ hr. out_eq (
+          hf.eq_of_vadd_eq_vadd' r₁ r₂ λ a.
+            sym (ap (λ x. r₁ +ᵥ x) (zero-add a))
+            ∙ sym (vadd-add_assoc r₁ 𝟘 a)
+            ∙ ap (λ x. x + a) hr
+            ∙ vadd-add_assoc r₂ 𝟘 a
+            ∙ ap (λ x. r₂ +ᵥ x) (zero-add a)),
+        λ h. intro λ r₁ r₂ hr. Injective.unfold h r₁ r₂ (hr 𝟘))
 
-    pub right_inv : {f : Equidecomp X G} {x : X} (h : x ∈ f.target)
-        → f.to_fun ((PartialEquiv.symm f.to_partial_equiv).to_fun x) ≡ x
-    right_inv h = simp PartialEquiv.right_inv
+  pub iff {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gG : AddGroup G⦄
+      ⦃actGα : AddAction G α⦄
+      → FaithfulVAdd G α ↔ ((g : G) → ((a : α) → g +ᵥ a ≡ a) → g ≡ 𝟘)
+  iff {G} = (λ h g ha. eq_of_vadd-eq-vadd ⦃i = h⦄ λ a. ha a ∙ sym (zero-vadd G a),
+      λ h. intro λ a₁ a₂ h'.
+        let e : - a₂ ≡ - a₁ = eq-neg_of_add-eq-zero_left {a = - a₂} {b = a₁} (
+          h (- a₂ + a₁) λ a.
+            add-vadd (- a₂) a₁ a
+            ∙ (neg-vadd-eq_iff {G = G} {g = a₂} {a = a₁ +ᵥ a} {b = a}).1 (h' a)) in
+        sym (neg-neg a₁) ∙ ap (λ z. - z) (sym e) ∙ neg-neg a₂)
 
-    pub symm_symm : (f : Equidecomp X G) → symm (symm f) ≡ f
-    unfolding symm PartialEquiv.symm
-    symm_symm f = mathlib.Prelude.Base.refl
+pub mod FaithfulSMul where
+  pub iff {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄
+      → FaithfulSMul G α ↔ ((g : G) → ((a : α) → g • a ≡ a) → g ≡ 𝟙)
+  iff {G} {α} = (λ h g ha. eq_of_smul-eq-smul {α = α} ⦃i = h⦄ λ a. rw (one-smul G a) (ha a),
+      λ h. intro λ a₁ a₂ h'.
+        let e : a₂ ⁻¹ ≡ a₁ ⁻¹ =
+          eq-inv_of_mul-eq-one_left
+            (h (a₂ ⁻¹ * a₁) λ a. rw (mul-smul (a₂ ⁻¹) a₁ a) ((inv-smul-eq_iff {G = G}).1 (h' a))) in
+        sym (inv-inv a₁) ∙ ap (λ y. y ⁻¹) (sym e) ∙ inv-inv a₂)
 
-    pub symm_apply_eq : (f : Equidecomp X G) {x y : X} (hx : x ∈ f.target) (hy : y ∈ f.source)
-        → (symm f).to_fun x ≡ y ↔ x ≡ f.to_fun y
-    unfolding symm
-    symm_apply_eq f hx hy = simp PartialEquiv.symm_apply_eq Iff.rfl
+  pub tower_bot {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
+      ⦃mS : Monoid S⦄ ⦃moT : MulOneClass T⦄ ⦃smulRS : SMul R S⦄ ⦃smulRT : SMul R T⦄
+      ⦃actST : MulAction S T⦄ ⦃stR : IsScalarTower R S S⦄ ⦃stR' : IsScalarTower R T T⦄
+      ⦃stR'' : IsScalarTower R S T⦄ ⦃fsmRT : FaithfulSMul R T⦄
+      → FaithfulSMul R S
+  unfolding Injectiveᵖ
+  tower_bot R S T ⦃fsmRT⦄ =
+      let o : S = 𝟙 in
+      (iff_Injective-smul-one R S).1
+        let g : (r₁ r₂ : R) → r₁ • o ≡ r₂ • o → r₁ ≡ r₂ = λ r₁ r₂ hr.
+            Injective.unfold ((iff_Injective-smul-one R T).0 fsmRT) r₁ r₂ (
+              rw (← one-smul S 𝟙, ← smul_assoc {α = T} {M = R} {N = S} r₁,
+                  ← smul_assoc {α = T} {M = R} {N = S} r₂, hr)
+                refl) in
+          enc g
 
-    pub eq_symm_apply : (f : Equidecomp X G) {x y : X} (hx : x ∈ f.target) (hy : y ∈ f.source)
-        → y ≡ (symm f).to_fun x ↔ f.to_fun y ≡ x
-    unfolding symm
-    eq_symm_apply f hx hy = simp PartialEquiv.eq_symm_apply Iff.rfl
+pub mod FaithfulVAdd where
+  pub tower_bot {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
+      ⦃mS : AddMonoid S⦄ ⦃azT : AddZeroClass T⦄ ⦃vaddRS : VAdd R S⦄ ⦃vaddRT : VAdd R T⦄
+      ⦃actST : AddAction S T⦄ ⦃vaaR : VAddAssocClass R S S⦄ ⦃vaaR' : VAddAssocClass R T T⦄
+      ⦃vaaR'' : VAddAssocClass R S T⦄ ⦃fvaRT : FaithfulVAdd R T⦄
+      → FaithfulVAdd R S
+  tower_bot R S T ⦃fvaRT⦄ = (iff_Injective-vadd-zero R S).1 (
+      Injective.fold λ r₁ r₂ hr.
+        Injective.unfold ((iff_Injective-vadd-zero R T).0 fvaRT) r₁ r₂
+          (rw (← zero-vadd S {α = T} 𝟘, ← vadd_assoc r₁, ← vadd_assoc r₂, hr) refl))
 
-    pub symm_Involutive : Involutive symm
-    unfolding Involutiveᵖ
-    symm_Involutive = of_true (simp (symm_symm, logicᵖ))
+pub mod FaithfulSMul where
+  pub trans {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
+      ⦃mS : Monoid S⦄ ⦃moT : MulOneClass T⦄ ⦃smulRS : SMul R S⦄ ⦃stR : IsScalarTower R S S⦄
+      ⦃actST : MulAction S T⦄ ⦃stS : IsScalarTower S T T⦄ ⦃smulRT : SMul R T⦄
+      ⦃stR' : IsScalarTower R T T⦄ ⦃stR'' : IsScalarTower R S T⦄ ⦃fsmRS : FaithfulSMul R S⦄
+      ⦃fsmST : FaithfulSMul S T⦄
+      → FaithfulSMul R T
+  unfolding Injectiveᵖ
+  trans R S T ⦃fsmRS⦄ ⦃fsmST⦄ =
+      let o : T = 𝟙 in
+      (iff_Injective-smul-one R T).1
+        let g : (r₁ r₂ : R) → r₁ • o ≡ r₂ • o → r₁ ≡ r₂ = λ r₁ r₂ hr.
+            Injective.unfold ((iff_Injective-smul-one R S).0 fsmRS) r₁ r₂ (
+              Injective.unfold ((iff_Injective-smul-one S T).0 fsmST) (r₁ • 𝟙) (r₂ • 𝟙) (
+                rw (smul_assoc {α = T} {M = R} {N = S} r₁, smul_assoc {α = T} {M = R} {N = S} r₂,
+                    one-smul S)
+                  hr)) in
+          enc g
 
-    pub symm_Bijective : Bijective symm
-    symm_Bijective = search (symm_Involutive, Involutive.bijective)
+pub mod FaithfulVAdd where
+  pub trans {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
+      ⦃mS : AddMonoid S⦄ ⦃azT : AddZeroClass T⦄ ⦃vaddRS : VAdd R S⦄ ⦃vaaR : VAddAssocClass R S S⦄
+      ⦃actST : AddAction S T⦄ ⦃vaaS : VAddAssocClass S T T⦄ ⦃vaddRT : VAdd R T⦄
+      ⦃vaaR' : VAddAssocClass R T T⦄ ⦃vaaR'' : VAddAssocClass R S T⦄ ⦃fvaRS : FaithfulVAdd R S⦄
+      ⦃fvaST : FaithfulVAdd S T⦄
+      → FaithfulVAdd R T
+  trans R S T ⦃fvaRS⦄ ⦃fvaST⦄ = (iff_Injective-vadd-zero R T).1 (
+      Injective.fold λ r₁ r₂ hr. Injective.unfold ((iff_Injective-vadd-zero R S).0 fvaRS) r₁ r₂ (
+        Injective.unfold ((iff_Injective-vadd-zero S T).0 fvaST) (r₁ +ᵥ 𝟘) (r₂ +ᵥ 𝟘) (
+          rw (vadd_assoc {α = T} {M = R} {N = S} r₁, vadd_assoc {α = T} {M = R} {N = S} r₂,
+              zero-vadd S)
+            hr)))
 
-    pub refl_symm : symm (refl X G) ≡ refl X G
-    unfolding refl symm Equiv.refl Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
-        PartialEquiv.refl PartialEquiv.symm
-    refl_symm = mathlib.Prelude.Base.refl
+pub mod IsScalarTower where
+  -- Let Q / P / N / M be a tower. If Q / N / M, Q / P / M and Q / P / N are
+  -- scalar towers, then P / N / M is also a scalar tower.
+  pub to₁₂₃ {ℓ κ μ ν} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ (N : Type κ) ⦃cN : Coded N⦄ (P : Type μ) ⦃cP : Coded P⦄
+      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃smulMN : SMul M N⦄ ⦃smulMP : SMul M P⦄ ⦃smulMQ : SMul M Q⦄
+      ⦃smulNP : SMul N P⦄ ⦃smulNQ : SMul N Q⦄ ⦃smulPQ : SMul P Q⦄ ⦃fsmPQ : FaithfulSMul P Q⦄
+      ⦃stM : IsScalarTower M N Q⦄ ⦃stM' : IsScalarTower M P Q⦄ ⦃stN : IsScalarTower N P Q⦄
+      → IsScalarTower M N P
+  to₁₂₃ M N P Q = mk λ m n p. in_eq (
+      Injective.unfold (smul_left_Injective' {α = Q}) _ _ (
+        fun_ext λ q.
+          rw (smul_assoc {α = Q} (m • n), smul_assoc {α = Q} m n, smul_assoc {α = Q} m (n • p),
+              smul_assoc {α = Q} n p)
+            refl))
 
-    pub restr_refl_symm : (A : Set X) → symm (restr (refl X G) A) ≡ restr (refl X G) A
-    unfolding DFunLike.coe refl restr symm Equiv.refl Equiv.to_partial_equiv
-        Equiv.to_partial_equiv_of_image_eq PartialEquiv.IsImage.restr PartialEquiv.refl
-        PartialEquiv.restr PartialEquiv.symm Set Set.inter ◌∈ᵖ◌
-    restr_refl_symm A = mathlib.Prelude.Base.refl
+pub mod VAddAssocClass where
+  pub to₁₂₃ {ℓ κ μ ν} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ (N : Type κ) ⦃cN : Coded N⦄ (P : Type μ) ⦃cP : Coded P⦄
+      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃vaddMN : VAdd M N⦄ ⦃vaddMP : VAdd M P⦄ ⦃vaddMQ : VAdd M Q⦄
+      ⦃vaddNP : VAdd N P⦄ ⦃vaddNQ : VAdd N Q⦄ ⦃vaddPQ : VAdd P Q⦄ ⦃fvaPQ : FaithfulVAdd P Q⦄
+      ⦃vaaM : VAddAssocClass M N Q⦄ ⦃vaaM' : VAddAssocClass M P Q⦄ ⦃vaaN : VAddAssocClass N P Q⦄
+      → VAddAssocClass M N P
+  to₁₂₃ M N P Q = mk λ m n p. in_eq (
+      Injective.unfold (vadd_left_Injective' {α = Q}) _ _ (
+        fun_ext λ q.
+          rw (vadd_assoc {α = Q} (m +ᵥ n), vadd_assoc {α = Q} m n, vadd_assoc {α = Q} m (n +ᵥ p),
+              vadd_assoc {α = Q} n p)
+            refl))
 
-pub from Equidecomp use coded as Equidecomp-coded
+pub mod MulOpposite where
+  instance pub faithful_smul {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃smulαM : SMul α M⦄ ⦃fsmαM : FaithfulSMul α M⦄
+      → FaithfulSMul α (M ᵐᵒᵖ)
+  unfolding MulOpposite
+  faithful_smul ⦃fsmαM⦄ =
+      FaithfulSMul.mk λ m₁ m₂ ha. fsmαM.eq_of_smul_eq_smul' m₁ m₂ λ m. ap unop (ha (op m))
 
--- ── rulesets
-pub ruleset simps = (Equidecomp.restr-target, Equidecomp.symm_symm, Equidecomp.restr-to_fun,
-    Equidecomp.symm_to_partial_equiv, Equidecomp.refl_to_partial_equiv, Equidecomp.restr_refl_symm,
-    Equidecomp.restr-source, Equidecomp.to_partial_equiv-restr, Equidecomp.refl_symm,
-    Equidecomp.restr-inv_fun, Equidecomp.trans_to_partial_equiv, Equidecomp.restr-univ)
+pub from MulOpposite use faithful_smul as MulOpposite-faithful_smul

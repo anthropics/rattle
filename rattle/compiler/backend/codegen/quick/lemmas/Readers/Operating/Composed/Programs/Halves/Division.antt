@@ -1,288 +1,228 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The parts of a division give the words that O3's code gives.
+-- The parts of a cast to or from a float give the words that O3's code gives.
 
-from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Operating.Halves use one_word
-use Rattle.flat.specs.Internal.Operating.Halves.Division
-from Rattle.flat.specs.Internal.Operating.Halves.Division use
-    finished, is_narrow, kept_unless, left, narrow, negated, pair_at, short, sign, unless, upper,
-    wide
-from Rattle.flat.specs.Internal.Operating.Programs use HasRun, Works, over_long, tested
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
+from Rattle.flat.specs.Internal.Operating.Halves use IsAnyCast, one_word
+from Rattle.flat.specs.Internal.Operating.Halves.Division use pair_at
+from Rattle.flat.specs.Internal.Operating.Halves.Floats use
+    capped, digits, excess, exponent, marked, negated, raised, scaled, to_left, to_right,
+    unless_large, unless_nan, unless_negative
+from Rattle.flat.specs.Internal.Operating.Programs use HasRun, Works
+from Rattle.flat.specs.Internal.Scalars use IsNew, IsTypeOf, IsWordOf, bytes_of
+from Rattle.flat.specs.Internal.Types use is_float
+from Rattle.flat.specs.Lemmas.Readers.Operating.Casts use a_float_target, each_number
 from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Chaining use runs
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Arithmetic use is_word
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Results use four
-from Rattle.flat.types use builder-Builder as Builder
-from Rattle.machine.types use Size
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Division use
+    IsValue, as_split, at, is_value, same_count
+from Rattle.flat.specs.Lemmas.Readers.Operating.Targets use saturated_integer, stands_for
+from Rattle.flat.specs.Lemmas.Readers.Operating.Values use a_float_operand, holds_float
+from Rattle.flat.types use builder-Builder as Builder, data-Type as Data-Type
+from Rattle.machine.types use Float, Size, Width
 from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp
-from Rattle.mir.specs.Meaning use binary_op_of, mode_of
-from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-Mode as Mode
-from Rattle.o3_tracking.specs.Numbers use IsNumberOf, provenance_of
-from Rattle.o3_tracking.specs.Operations use binary, whole
-from Rattle.o3_words.specs.Lemmas.Long.Division.Direct use can_once, direct_is
-from Rattle.o3_words.specs.Lemmas.Long.Division.Signs use IsSameQuickly, is_divided, is_same_quickly
-from Rattle.o3_words.specs.Lemmas.Long.Operators use long_binary
-from Rattle.o3_words.specs.Lemmas.Long.Parts use AreWords, IsLong, long_bits, long_type
+from Rattle.mid.types use BinOp, Cond
+from Rattle.o3_rules.specs.Lemmas.Values.Evaluating use
+    has_no_provenance, plain_cast, plain_nearest, plain_saturated, plain_truncated
+from Rattle.o3_tracking.specs.Floats use EachCast
+from Rattle.o3_tracking.specs.Numbers use IsNumberOf
+from Rattle.o3_tracking.specs.Operations use binary, test, whole
+from Rattle.o3_words.specs.Lemmas.Long.Casts use casting_long, casting_to_long
+from Rattle.o3_words.specs.Lemmas.Long.Parts use IsLong, long_type
+from Rattle.o3_words.specs.Lemmas.Long.Shifts use tests_amount
 use Rattle.o3_words.specs.Long
-from Rattle.o3_words.specs.Long use halves
-use Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting
+from Rattle.o3_words.specs.Long use either, halves, word_type
+from Rattle.o3_words.specs.Words use is_less
 from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long, word
-from RattleIntegers.Integer use eqb_ℤ, pos, ℤ
-from RattleLanguage.Operators use binary_value, int_binary, int_result, quotient
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleIntegers.Integer use ℤ
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Value, fits, int, no_provenance
-from RattleLemmas.Widths use w64
-from RattleLemmas.Words use shift_left, shift_right
-from RattleLists.Cases use by_test
-from native.Bits use bit_and-le_left, bit_or-add-bit_and, bit_or-zero, bit_xor-mod-two-pow
-from native.Bool use eqb
-from native.List use get_or
-from native.Nat use div-eq_of_lt
+from RattleLanguage.Value use Value, fits, int
+from native.Bits use bit_and-two-pow, test_bit_def
+from native.Nat use mod-eq_of_lt
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, ap₂, refl, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- Only the low six bits of a count matter.
-same_six :
-    (n : ℕ) → binary BinOp.Xor Size.S32 n 63 % 2 ^ 64 % 64 ≡ whole BinOp.Xor n 63 % 2 ^ 64 % 64
-unfolding bin
-same_six n =
-    let low = λ (m : ℕ). bit_xor-mod-two-pow 6 m 63 in
-    let alike : n % 2 ^ 32 % 2 ^ 6 ≡ n % 2 ^ 64 % 2 ^ 6 = omega only in
-    omega only (low (n % 2 ^ 32), low (n % 2 ^ 64), ap (λ m. bit_xor m 63) alike)
+-- The bit is in the low half.
+same_test : (n : ℕ)
+    → test Cond.Eq Width.W32 (binary BinOp.And Size.S32 n 64) 0
+      ≡ test Cond.Eq Width.W64 (whole BinOp.And n 64) 0
+unfolding bin compare
+same_test n =
+    tests_amount n ∙ grind_qf only (bit_and-two-pow 6 (n % 2 ^ 64), test_bit_def (n % 2 ^ 64) 6)
 
-pub same_count : (x n : ℕ)
-    → let rest = binary BinOp.Xor Size.S32 n 63 in
-      (whole BinOp.Shr x rest ≡ whole BinOp.Shr x (whole BinOp.Xor n 63))
-      × (whole BinOp.Shl x rest ≡ whole BinOp.Shl x (whole BinOp.Xor n 63))
-unfolding bin
-same_count x n =
-    (ap (shift_right w64 (x % 2 ^ 64)) (same_six n), ap (shift_left w64 (x % 2 ^ 64)) (same_six n))
+abbrev is_negative : ℕ → Bool
+is_negative sign = is_less (word_type true) sign 0
 
-all_but_one : binary BinOp.Xor Size.S32 1 63 ≡ 62
-unfolding bin
-all_but_one = refl
-
-abbrev pub at : List ℕ → (place : ℕ) → ℕ
-at words place = get_or words place 0
-
-abbrev pub left_of : (x y quotient : Long.Halves) → Long.Halves
-left_of x y quotient =
-    let rest = Long.subtract x (Long.multiply quotient y) in
-    halves rest.low (Long.if_narrow y 0 rest.high)
-
-abbrev upper_of : (a b p q : ℕ) → ℕ
-upper_of a b p q = unless upper [ whole BinOp.Or q (tested 2 b p), a, b, p, q ]
-
-mod _ (p q : ℕ) (is_zero : q % 2 ^ 64 ≡ 0) where
-  either_is : (whole BinOp.Or p q ≡ p % 2 ^ 64) × (whole BinOp.Or q p ≡ p % 2 ^ 64)
-  unfolding bin
-  either_is = (rw is_zero (bit_or-zero (p % 2 ^ 64)),
-      omega only (is_zero, bit_or-add-bit_and (q % 2 ^ 64) (p % 2 ^ 64),
-        bit_and-le_left (q % 2 ^ 64) (p % 2 ^ 64)))
-
-upper_is : (a b p q : ℕ) → q % 2 ^ 64 ≡ 0 → upper_of a b p q ≡ Long.upper (halves a b) (halves p q)
-unfolding Long.over compare
-upper_is a b p q is_zero =
-    let again : p % 2 ^ 64 % 2 ^ 64 ≡ p % 2 ^ 64 = omega only in
-    let flag = (either_is (tested 2 b p) q is_zero).1 in
-    rw ((either_is p q is_zero).0, again)
-      (by_test (eqb (whole BinOp.Or q (tested 2 b p) % 256 ^ 8) 0) (λ long. rw long)
-        λ short. rw short (sym (div-eq_of_lt (grind_qf only (short, flag)))))
-
-pub by_width : (a b p q : ℕ)
-    → let y = halves 0 q in
-      let one = unless narrow [ q, a, b, p, upper_of a b p q ] in
-      let both = Division.natural_quotient (halves a b) (halves p q) in
-      (Long.if_narrow y one (unless wide [ tested 4 q 0, a, b, p, q ]) ≡ both.low)
-      × (Long.if_narrow y (upper_of a b p q) 0 ≡ both.high)
-unfolding Long.finished Long.if_narrow Long.leading Long.settled Long.unshifted compare
-by_width a b p q =
-    by_test (eqb (q % 2 ^ 64) 0) (λ is. rw (upper_is a b p q (grind_qf only is), is) (refl, refl))
-      λ is. rw (is, (same_count _ _).0, all_but_one) (refl, refl)
+abbrev is_below : ℕ → ℕ → Bool
+is_below = is_less (word_type false)
 
 mod _ {old new : Builder} {low last : ℕ} where
-  pub negated_runs : {s a b : ℕ}
-      → HasRun old new one_word negated [ s, a, b ] low last
+  pub to_left_runs : {a b n : ℕ}
+      → HasRun old new one_word to_left [ a, b, n ] low last
+      → Works old new
+          [ a, b, n ]
+          low last
+          (λ it. (Long.shift_left (pair_at it 0) (at it 2)).low)
+          λ it. (Long.shift_left (pair_at it 0) (at it 2)).high
+  to_left_runs ran = runs ran λ _. (rw (same_test _), rw (same_test _, (same_count _ _).0))
+
+  pub to_right_runs : {a b n : ℕ}
+      → HasRun old new one_word to_right [ a, b, n ] low last
+      → Works old new
+          [ a, b, n ]
+          low last
+          (λ it. (Long.shift_right false (pair_at it 0) (at it 2)).low)
+          λ it. (Long.shift_right false (pair_at it 0) (at it 2)).high
+  to_right_runs ran = runs ran λ _. (rw (same_test _, (same_count _ _).1), rw (same_test _))
+
+  pub excess_runs : {a b : ℕ}
+      → HasRun old new one_word excess [ a, b ] low last
+      → Works old new [ a, b ] low last (λ _. 0) λ it. Long.excess (pair_at it 0)
+  unfolding Long.excess Long.if_narrow
+  excess_runs ran = runs ran λ _. (refl, refl)
+
+  pub marked_runs : {k a b p q : ℕ}
+      → HasRun old new one_word marked [ k, a, b, p, q ] low last
+      → let differ = λ (it : List ℕ). Long.compare Cond.Ne Cond.Ne (pair_at it 1) (pair_at it 3) in
+        Works old new [ k, a, b, p, q ] low last differ λ it. whole BinOp.Or (at it 0) (differ it)
+  unfolding compare
+  marked_runs ran = runs ran λ _. (refl, refl)
+
+  pub negated_runs : {s a : ℕ}
+      → HasRun old new one_word negated [ s, a ] low last
+      → Works old new
+          [ s, a ]
+          low last
+          (λ it. whole BinOp.Sub 0 (at it 1))
+          λ it. cond (is_negative (at it 0)) (whole BinOp.Sub 0 (at it 1)) (at it 1)
+  negated_runs ran = runs ran λ _. (refl, refl)
+
+  pub unless_negative_runs : {s a b : ℕ}
+      → HasRun old new one_word unless_negative [ s, a, b ] low last
       → Works old new
           [ s, a, b ]
           low last
-          (λ it. (Long.negated_by (at it 0) (pair_at it 1)).low)
-          λ it. (Long.negated_by (at it 0) (pair_at it 1)).high
-  unfolding Long.negated_by
-  negated_runs ran = runs ran λ _. (refl, refl)
+          (λ it. (Long.with_sign false (at it 0) (pair_at it 1)).low)
+          λ it. (Long.with_sign false (at it 0) (pair_at it 1)).high
+  unfolding Long.with_sign
+  unless_negative_runs ran = runs ran λ _. (refl, refl)
 
-  pub sign_runs : {a b : ℕ}
-      → HasRun old new one_word sign [ a, b ] low last
-      → Works old new [ a, b ] low last (λ it. at it 1) λ it. whole BinOp.Xor (at it 0) (at it 1)
-  sign_runs ran = runs ran λ _. (refl, refl)
+  pub unless_large_runs : {s h a b : ℕ}
+      → HasRun old new one_word unless_large [ s, h, a, b ] low last
+      → let both =
+          λ (it : List ℕ). either (is_negative (at it 1)) (Long.extreme (at it 0)) (pair_at it 2) in
+        Works old new [ s, h, a, b ] low last (λ it. (both it).low) λ it. (both it).high
+  unfolding Long.extreme
+  unless_large_runs ran = runs ran λ _. (refl, refl)
 
-  pub short_runs : {a p q : ℕ}
-      → HasRun old new one_word short [ a, p, q ] low last
-      → Works old new
-          [ a, p, q ]
-          low last
-          (λ it. tested 2 (at it 0) (at it 1))
-          λ it. whole BinOp.Or (at it 2) (tested 2 (at it 0) (at it 1))
-  short_runs ran = runs ran λ _. (refl, refl)
+  mod _ (f : Float) where
+    pub scaled_runs : {a e : ℕ}
+        → HasRun old new one_word (scaled f) [ a, e ] low last
+        → let more = λ (it : List ℕ). whole BinOp.Shl (at it 1) (Long.fraction_bits f) in
+          Works old new [ a, e ] low last more λ it. whole BinOp.Add (at it 0) (more it)
+    scaled_runs ran = runs ran λ _. (refl, refl)
 
-  pub unless_runs : {s a : ℕ}
-      → HasRun old new one_word kept_unless [ s, a ] low last
-      → Works old new [ s, a ] low last (λ _. 0) λ it. cond (eqb (at it 0 % 256 ^ 8) 0) (at it 1) 0
-  unfolding compare
-  unless_runs ran = runs ran λ _. (refl, refl)
+    pub raised_runs : {a : ℕ}
+        → HasRun old new one_word (raised f) [ a ] low last
+        → let sign = λ (it : List ℕ). whole BinOp.Shl (at it 0) (Long.spare_bits f) in
+          Works old new [ a ] low last sign λ it. whole BinOp.Shl (sign it) 1
+    raised_runs ran = runs ran λ _. (refl, refl)
 
-  pub is_narrow_runs : {q : ℕ}
-      → HasRun old new one_word is_narrow [ q ] low last
-      → Works old new [ q ] low last (λ _. 0) λ it. tested 4 (at it 0) 0
-  is_narrow_runs ran = runs ran λ _. (refl, refl)
+    pub exponent_runs : {a : ℕ}
+        → HasRun old new one_word (exponent f) [ a ] low last
+        → let own = λ (it : List ℕ). Long.exponent_of f (at it 0) in
+          Works old new [ a ] low last own λ it. whole BinOp.Sub (Long.bias f + 127) (own it)
+    exponent_runs ran = runs ran λ _. (refl, refl)
 
-  pub finished_runs : {q n w u : ℕ}
-      → HasRun old new one_word finished [ q, n, w, u ] low last
-      → Works old new
-          [ q, n, w, u ]
-          low last
-          (λ it. Long.if_narrow (halves 0 (at it 0)) (at it 1) (at it 2))
-          λ it. Long.if_narrow (halves 0 (at it 0)) (at it 3) 0
-  unfolding Long.if_narrow
-  finished_runs ran = runs ran λ _. (refl, refl)
+    pub digits_runs : {a : ℕ}
+        → HasRun old new one_word (digits f) [ a ] low last
+        → Works old new [ a ] low last (λ _. 0) λ it. Long.digits_of f (at it 0)
+    digits_runs ran = runs ran λ _. (refl, refl)
 
-  pub left_runs : {a b p q r u : ℕ}
-      → HasRun old new one_word left [ a, b, p, q, r, u ] low last
-      → Works old new
-          [ a, b, p, q, r, u ]
-          low last
-          (λ it. (left_of (pair_at it 0) (pair_at it 2) (pair_at it 4)).low)
-          λ it. (left_of (pair_at it 0) (pair_at it 2) (pair_at it 4)).high
-  unfolding Long.if_narrow
-  left_runs ran = runs ran λ _. (refl, refl)
+    pub capped_runs : {a b e : ℕ}
+        → HasRun old new one_word (capped f) [ a, b, e ] low last
+        → let both = λ (it : List ℕ). either (is_below (at it 2) (Long.bias f)) (halves 0 0) (
+            either
+              (is_below (Long.bias f + 127) (at it 2))
+              (halves 18446744073709551615 18446744073709551615)
+              (pair_at it 0)) in
+          Works old new [ a, b, e ] low last (λ it. (both it).low) λ it. (both it).high
+    capped_runs ran = runs ran λ _. (refl, refl)
+
+    pub unless_nan_runs : {r a b : ℕ}
+        → HasRun old new one_word (unless_nan f) [ r, a, b ] low last
+        → let both = λ (it : List ℕ).
+          either (is_below (Long.infinity f) (at it 0)) (halves 0 0) (pair_at it 1) in
+          Works old new [ r, a, b ] low last (λ it. (both it).low) λ it. (both it).high
+    unless_nan_runs ran = runs ran λ _. (refl, refl)
 
 -- ## MIR's value
 
-abbrev pub IsValue : Long.Halves → Value → Type 0
-IsValue it value =
-    let n = it.low % 2 ^ 64 + 2 ^ 64 * (it.high % 2 ^ 64) in
-    IsNumberOf n value × (n < 256 ^ 16) × (provenance_of value ≡ no_provenance)
+same_type : (signed : Bool) → long signed ≡ long_type signed
+same_type true = refl
+same_type false = refl
 
-pub is_split : (signed : Bool) (a : ℤ)
-    → IsLong (halves (word a 0) (word a 1)) (some (int (long_type signed) a))
-is_split true a = ((is_word a 0, is_word a 1), omega only (Fitting.joined a))
-is_split false a = ((is_word a 0, is_word a 1), omega only (Fitting.joined a))
+same_format : (f other : Float) → bytes_of f ≡ bytes_of other → f ≡ other
+same_format Float.F32 Float.F32 _ = refl
+same_format Float.F64 Float.F64 _ = refl
+same_format _ _ never = absurd (omega only never)
 
-pub is_value : (it : Long.Halves) (value : Value)
-    → IsLong it (some value)
-    → provenance_of value ≡ no_provenance
-    → IsValue it value
-is_value it value is plain =
-    let (words, number) : AreWords it × IsNumberOf (Long.joined it) value = is in
-    let same : it.low % 2 ^ 64 + 2 ^ 64 * (it.high % 2 ^ 64) ≡ Long.joined it = omega only words in
-    rw same (number, omega only words, plain)
+word_of_float : (ty : Data-Type) (value : Value) (n : ℕ)
+    → IsTypeOf ty value × (is_float ty.form ≡ true)
+    → IsNumberOf n value
+    → IsWordOf n value
+word_of_float _ (Value.float _ _) _ _ is_number = is_number
+word_of_float _ (Value.maybe_nan _ _) _ _ is_number = is_number
+word_of_float _ _ _ ((_, is_kind, same), is_so) _ =
+    absurd (grind_qf only (is_kind, rw same at is_so))
 
-pub as_for_o3 : (signed : Bool) (operator : BinaryOp) (a b : ℤ) (value : Value)
-    → Long.covers_binary operator ≡ true
-    → (fits (long_type signed) a ≡ true) × (fits (long_type signed) b ≡ true)
-    → binary_value (binary_op_of operator) (int (long_type signed) a) (int (long_type signed) b)
-      ≡ some value
-    → provenance_of value ≡ no_provenance
-    → IsValue (Long.binary operator signed (pair_at (four a b) 0) (pair_at (four a b) 2)) value
-as_for_o3 signed operator a b value covered fit found plain =
-    let it = Long.binary operator signed (pair_at (four a b) 0) (pair_at (four a b) 2) in
-    let (words, number) : AreWords it × IsNumberOf (Long.joined it) value = rw found at (
-      long_binary signed a _ fit.0 (is_split signed a) operator (int (long_type signed) b) _ covered
-        fit.1 (is_split signed b)) in
-    let same : it.low % 2 ^ 64 + 2 ^ 64 * (it.high % 2 ^ 64) ≡ Long.joined it = omega only words in
-    rw same (number, omega only words, plain)
+each_long : (it : Long.Halves) (own : Mir.Ty) (a found : Value)
+    → EachCast (IsLong it) (IsLong it) own a
+    → IsAnyCast own a found
+    → IsValue it found
+each_long it own a found each (inl (inl is)) =
+    is_value it found (rw is at each.exact) (has_no_provenance found (rw is at (plain_cast own a)))
+each_long it own a found each (inl (inr (inl (mode, is)))) =
+    is_value it found (rw is at (each.rounding mode))
+      (has_no_provenance found (rw is at (plain_nearest mode own a)))
+each_long it own a found each (inl (inr (inr is))) =
+    is_value it found (rw is at each.truncating)
+      (has_no_provenance found (rw is at (plain_truncated own a)))
+each_long it own a found each (inr is) =
+    is_value it found (rw is at each.saturating)
+      (has_no_provenance found (rw is at (plain_saturated own a)))
 
-pub plain_result : (mode : Mir.Mode) (ty : Mir.IntTy) (n : ℤ) (value : Value)
-    → int_result mode ty n ≡ some value
-    → provenance_of value ≡ no_provenance
-plain_result Mir.strict _ _ _ found = rw (← (only_if_found _ _ found).1)
-plain_result Mir.wrapping _ _ _ found = rw (← some-injective _ _ found)
-plain_result Mir.saturating _ _ _ found = rw (← some-injective _ _ found)
-plain_result _ _ _ _ never = absurd (cc only never)
+mod _ (signed : Bool) (f : Float) (ty : Data-Type)
+    (format : (is_float ty.form ≡ true) × (ty.size ≡ bytes_of f)) where
+  pub rounds_long : (own : Mir.Ty) (n : ℤ) (found : Value)
+      → IsTypeOf ty found
+      → fits (long signed) n ≡ true
+      → IsAnyCast own (int (long signed) n) found
+      → IsNew ty found × IsWordOf (Long.to_float signed f (halves (word n 0) (word n 1))).low found
+  rounds_long own n found typed valid (inl casts) =
+      let (stands, plain) = stands_for ty own _ found typed casts in
+      let target = a_float_target ty own format.0 stands in
+      let same = same_format target.f f (sym target.width.1 ∙ format.1) in
+      let each =
+        casting_long signed f n own (rw same at target.is_type) (rw (same_type signed) at valid) in
+      ((typed, plain),
+        word_of_float ty found _ (typed, format.0)
+          (rw (as_split n) (each_number true _ own _ found each (rw (same_type signed) at casts))))
+  rounds_long own n found (kind, is_kind, same) _ (inr saturates) =
+      let (_, _, _, is) = saturated_integer own _ found saturates in
+      absurd (grind_qf only (rw (← is) at is_kind, rw same at format.0))
 
-unless_found : (test : Bool) (other : Option Value) (value : Value)
-    → cond test none other ≡ some value
-    → (test ≡ false) × (other ≡ some value)
-unless_found true _ _ never = absurd (cc only never)
-unless_found false _ _ found = (refl, found)
-
-abbrev pub GivesValue :
-    BinaryOp → (signed : Bool) (result : Long.Halves → Long.Halves → Long.Halves) → Type 0
-GivesValue operator signed result =
-    (a b : ℤ) (value : Value)
-    → (fits (long signed) a ≡ true) × (fits (long signed) b ≡ true)
-    → int_binary (binary_op_of operator) (long signed) a b ≡ some value
-    → IsValue (result (pair_at (four a b) 0) (pair_at (four a b) 2)) value
-
-pub as_split : (a : ℤ) → halves (word a 0) (word a 1) ≡ Long.split (long_bits a)
-as_split a = ap₂ halves (Fitting.halves a).0 (Fitting.halves a).1
-
-abbrev IsAsForO3 : (signed : Bool) → Long.Halves → Long.Halves → Type 0
-IsAsForO3 signed x y =
-    (Division.quotient signed x y ≡ Long.quotient signed x y)
-    × (Division.remainder signed x y ≡ Long.remainder signed x y)
-
--- The quotient isn't too large.
-is_direct : (x y : Long.Halves)
-    → Long.is_long_divisor y ≡ true
-    → IsSameQuickly x y
-    → (Division.natural_quotient x y ≡ Long.quick_quotient x y)
-      × (Division.natural_remainder x y ≡ Long.quick_remainder x y)
-unfolding Long.direct_quotient Long.direct_remainder
-is_direct x y can same =
-    let dividend = Long.unshifted x y (Long.upper x y) in
-    let fits : Long.is_under dividend (Long.if_narrow y y.low (Long.top_of y)) ≡ true =
-      grind_qf only (can_once x y true can) in
-    let (quotient, remainder) = direct_is x y can in
-    (rw fits (quotient ∙ same.0), rw fits (remainder ∙ same.1))
-
-by_sign : (signed : Bool) (x y : Long.Halves)
-    → Long.can_divide signed y ≡ true
-    → IsSameQuickly (cond signed (Long.magnitude x) x) (cond signed (Long.magnitude y) y)
-    → IsAsForO3 signed x y
-by_sign true _ _ can same =
-    let direct = is_direct _ _ can same in
-    (ap (Long.negated_by _) direct.0, ap (Long.negated_by _) direct.1)
-by_sign false x y can same = is_direct x y can same
-
--- O3's code has one more division, for integers that fit in a word.
-as_quickly : (signed : Bool) (a b : ℤ)
-    → (fits (long_type signed) a ≡ true) × (fits (long_type signed) b ≡ true)
-    → eqb_ℤ b (pos 0) ≡ false
-    → IsAsForO3 signed (halves (word a 0) (word a 1)) (halves (word b 0) (word b 1))
-as_quickly signed a b fit is_other =
-    subst₂ (IsAsForO3 signed) (sym (as_split a)) (sym (as_split b)) (
-      by_sign signed _ _ (is_divided signed a b fit.0 fit.1 is_other).can
-        (is_same_quickly signed a b fit.0 fit.1 is_other))
-
-mod _ (mode : Mode) (wraps : Long.wraps mode ≡ true) where
-  pub divides : (signed : Bool) → GivesValue (BinaryOp.Div mode) signed (Division.quotient signed)
-  divides true a b value fit found =
-      let (is_other, gives) = unless_found _ _ value found in
-      subst⁻¹ (λ it. IsValue it value) (as_quickly true a b fit is_other).0
-        (as_for_o3 true (BinaryOp.Div mode) a b value wraps fit found
-          (plain_result (mode_of mode) _ _ value gives))
-  divides false a b value fit found =
-      let (is_other, gives) = unless_found _ _ value found in
-      subst⁻¹ (λ it. IsValue it value) (as_quickly false a b fit is_other).0
-        (as_for_o3 false (BinaryOp.Div mode) a b value wraps fit found
-          (plain_result (mode_of mode) _ _ value gives))
-
-  pub leaves : (signed : Bool) → GivesValue (BinaryOp.Rem mode) signed (Division.remainder signed)
-  leaves true a b value fit found =
-      let (first, is_first, gives) = bind_found (quotient (mode_of mode) _ a b) _ found in
-      subst⁻¹ (λ it. IsValue it value)
-        (as_quickly true a b fit (unless_found _ _ first is_first).0).1
-        (as_for_o3 true (BinaryOp.Rem mode) a b value wraps fit found
-          (rw (← some-injective _ value gives)))
-  leaves false a b value fit found =
-      let (first, is_first, gives) = bind_found (quotient (mode_of mode) _ a b) _ found in
-      subst⁻¹ (λ it. IsValue it value)
-        (as_quickly false a b fit (unless_found _ _ first is_first).0).1
-        (as_for_o3 false (BinaryOp.Rem mode) a b value wraps fit found
-          (rw (← some-injective _ value gives)))
+  pub truncates_float : (a found : Value) (x : ℕ)
+      → IsTypeOf ty a × IsWordOf x a
+      → IsAnyCast (Mir.int (long signed)) a found
+      → IsValue (Long.from_float signed f (x % 256 ^ bytes_of f)) found
+  truncates_float a found x (typed, is_word) casts =
+      let operand = a_float_operand ty a x format.0 typed is_word in
+      let same = same_format operand.f f (sym operand.width.1 ∙ format.1) in
+      let whole : x % 256 ^ bytes_of f ≡ x = mod-eq_of_lt (rw same at operand.is_small) in
+      rw whole (
+        each_long (Long.from_float signed f x) _ a found
+          (casting_to_long signed f x a (rw same at operand.has_format) (holds_float a x is_word))
+          (rw (same_type signed) at casts))

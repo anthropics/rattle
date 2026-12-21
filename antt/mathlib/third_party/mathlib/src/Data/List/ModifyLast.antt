@@ -1,68 +1,74 @@
--- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
+-- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- # `List.modify_last`
+-- # Monad instances for `List`
 
-from mathlib.Prelude.Base use Coded, List, ap, refl, sym, ◌++◌, ◌≡◌
-from mathlib.Prelude.Basic use Array, List-has_append
+from mathlib.Batteries.Control.AlternativeMonad use
+    AlternativeMonad, AlternativeMonad-to_alternative, LawfulAlternative
+use mathlib.Batteries.Control.AlternativeMonad.LawfulAlternative
+from mathlib.Core.Control.Lawful.Basic use LawfulMonad, LawfulMonad-to_lawful_applicative
+use mathlib.Core.Control.Lawful.Basic.LawfulMonad
+from mathlib.Core.Prelude use List-coded, Monad, infer_instance, pure⟨◌⟩
+from mathlib.Prelude.Base use Coded, List, in_eq, refl, sym, Π_coded, ◌≡◌
 from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-mod Array where
-  pub from mathlib.Core.Data.Array.Basic.Array use to_list_append
-  pub from mathlib.Core.Data.Array.Bootstrap.Array use to_list-push, to_list_append-eq
-  pub from mathlib.Core.Prelude.Array use push
-pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use append-cons, append_assoc
-  pub from mathlib.Core.Data.List.Lemmas.List use append-ne-nil_of_right_ne-nil, cons-ne-nil
-  pub from mathlib.Core.Prelude.List use to_array
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use modify_last, modify_last-go
+
+mod Lean where
+  pub mod Functor where
+    pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
 
 pub mod List where
-  modify_last-go-concat {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) (a : α) (tl : List α) (r : Array α)
-      → modify_last-go f (tl ++ a ∷ []) r
-        ≡ Array.to_list_append r (modify_last-go f (tl ++ a ∷ []) (to_array []))
-  unfolding modify_last-go
-  modify_last-go-concat {α} f a [] r = simp Array.to_list_append-eq refl
-  modify_last-go-concat {α} f a (h ∷ l) r =
-      rw (s l r, s l _, modify_last-go-concat f a l (Array.push r h),
-          modify_last-go-concat f a l (Array.push _ h))
-        (simp (Array.to_list_append-eq, Array.to_list-push, append_assoc))
-    where
-      s : (m : List α) (q : Array α)
-          → modify_last-go f (h ∷ (m ++ a ∷ [])) q ≡ modify_last-go f (m ++ a ∷ []) (Array.push q h)
-      s [] q = refl
-      s (y ∷ z) q = refl
+  pub from mathlib.Core.Data.List.Basic.List use
+      append-nil, append_assoc, flat_map-nil, map-nil, nil-append
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      flat_map_assoc, map-append, map-eq-flat_map, map-id
+  pub from mathlib.Core.Prelude.List use append, flat_map, map
 
-  pub modify_last-concat {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) (a : α) (l : List α)
-      → modify_last f (l ++ a ∷ []) ≡ l ++ f a ∷ []
-  unfolding modify_last modify_last-go
-  modify_last-concat {α} f a [] = rw Array.to_list_append-eq refl
-  modify_last-concat {α} f a (hd ∷ tl) =
-      rw
-        (step hd (tl ++ a ∷ []) (to_array []) (append-ne-nil_of_right_ne-nil tl (cons-ne-nil a [])),
-          modify_last-go-concat f a tl (Array.push (to_array []) hd), Array.to_list_append-eq)
-        (ap (λ z. hd ∷ z) (modify_last-concat f a tl))
-    where
-      step : (h : α) (l : List α) (s : Array α)
-          → l ≢ []
-          → modify_last-go f (h ∷ l) s ≡ modify_last-go f l (Array.push s h)
-      step h [] s n = absurd (n refl)
-      step h [ x ] s n = refl
-      step h (x ∷ (y ∷ z)) s n = refl
+pub mod List where
+  instance abbrev pub monad {ℓ} : Monad {ℓ, ℓ} λ a. List a.carrier
+  monad = record {
+    to_applicative = record {
+      to_functor = Lean.Functor.of_defaults λ α β. map;
+      to_pure = record { pure = λ _ x. [ x ] };
+      to_seq = record { seq = λ _ _ f x. flat_map (λ y. map y (x tt)) f };
+      to_seq_left = record { seq_left = λ _ _ x y. flat_map (λ a. flat_map (λ _. [ a ]) (y tt)) x };
+      to_seq_right = record { seq_right = λ _ _ x y. flat_map (λ _. y tt) x };
+    };
+    to_bind = record { bind = λ _ _ l f. flat_map f l };
+  }
 
-  pub modify_last-append_of_right_ne-nil {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) (l₁ l₂ : List α)
-      → l₂ ≢ []
-      → modify_last f (l₁ ++ l₂) ≡ l₁ ++ modify_last f l₂
-  modify_last-append_of_right_ne-nil f l₁ [] h = absurd (h refl)
-  modify_last-append_of_right_ne-nil f l₁ [ hd ] h =
-      rw (modify_last-concat f hd l₁) (ap (λ z. l₁ ++ z) (sym (modify_last-concat f hd [])))
-  modify_last-append_of_right_ne-nil f l₁ (hd ∷ (hd' ∷ tl')) h =
-      rw (append-cons l₁ hd (hd' ∷ tl'),
-          modify_last-append_of_right_ne-nil f (l₁ ++ hd ∷ []) (hd' ∷ tl') (cons-ne-nil hd' tl'),
-          append_assoc)
-        (ap (λ z. l₁ ++ z)
-          (sym (modify_last-append_of_right_ne-nil f [ hd ] (hd' ∷ tl') (cons-ne-nil hd' tl'))))
+  pub pure_def {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (a : α) → pure⟨ monad.to_pure ⟩ a ≡ a ∷ []
+  pure_def a = refl
+
+  instance pub lawful_monad {ℓ} : LawfulMonad {ℓ, ℓ} λ a. List a.carrier
+  lawful_monad =
+      LawfulMonad.mk' _ ⦃cm = λ a. let instance c = a.coded in infer_instance⦄
+        (λ α. map-id ⦃cα = α.coded⦄) (λ α β x f. append-nil ⦃cα = β.coded⦄ (f x))
+        (λ α β γ x f g. flat_map_assoc ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cγ = γ.coded⦄ {f = f})
+        (λ α β x y. refl) (λ α β x y. refl) (λ α β x y. refl)
+        (λ α β f x. sym (map-eq-flat_map ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄)) λ α β f x. refl
+
+  instance abbrev pub alternative_monad {ℓ} : AlternativeMonad {ℓ, ℓ} λ a. List a.carrier
+  alternative_monad = record {
+    to_alternative = record {
+      to_applicative = monad.to_applicative;
+      failure = λ _. [];
+      or_else = λ _ l l'. append l (l' tt);
+    };
+    to_bind = monad.to_bind;
+  }
+
+  instance pub lawful_alternative {ℓ} : LawfulAlternative {ℓ, ℓ} λ a. List a.carrier
+  lawful_alternative =
+      LawfulAlternative.mk (λ α β f. in_eq (map-nil ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ {f = f}))
+        (λ α β x.
+          let instance cα = α.coded in
+          let instance cβ = β.coded in in_eq (flat_map-nil {f = λ x'. map x' x}))
+        (λ α x. in_eq (append-nil ⦃cα = α.coded⦄ x)) (λ α y. in_eq (nil-append ⦃cα = α.coded⦄ y))
+        (λ α x y z. in_eq (sym (append_assoc ⦃cα = α.coded⦄ x y z)))
+        λ α β f x y. in_eq (map-append ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄)
+
+pub from List use
+    monad as List-monad, lawful_monad as List-lawful_monad,
+    alternative_monad as List-alternative_monad, lawful_alternative as List-lawful_alternative

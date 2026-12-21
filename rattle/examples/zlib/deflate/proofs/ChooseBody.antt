@@ -1,61 +1,48 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `choose` computes its twin.
+-- Constant vectors, lane by lane, so that no check computes one through another.
 from RattleGenerated.Prelude use ThisTarget
-mod ChooseBody {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.deflate.crate.needs {𝓁} as needs
-from Rattle.deflate.specs.WidePlan use best, low, price
-from Rattle.lemmas.specs.Base use
-    List, add-zero, get_elem?, get_or, get_or-set_other, get_or-set_same, length, set, some, ℕ, ◌%◌,
-    ◌+◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌
-from Rattle.lemmas.specs.Ops use read
-from Rattle.lemmas.specs.Vectors.Zeros use is_zeros
-from RattleAssembly.Proofs.Filling use is_tabulated
+mod Counting {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.lemmas.specs.Base use eq_of_all_below, refl, sym, ℕ, ◌%◌, ◌*◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌
+from Rattle.lemmas.specs.Vectors.Bytes use joined-wrapped
+from Rattle.lemmas.specs.Vectors.Lanes use Holds
+from RattleAssembly.Proofs.Lanes use lane-joined
+from RattleAssembly.State use Size, joined, lane, size16, size32, size64, size8
+from native.Nat use mul-mod
 
-pub wide_plan-class-returns : needs.wide_plan-class-returns-goal
-wide_plan-class-returns known =
-    let zeros = known.leading_zeros-zeros.ensures.value in
-    rw (← known.odd.is, ← is_zeros zeros.of_zero zeros.above_one)
-      (omega (zeros.above_one omega, known.wrapping_sub.ensures.value,
-        known.wrapping_sub-2.ensures.value))
+abbrev pub Words : (vector : ℕ) (lanes : ℕ → ℕ) → Type 0
+Words = Holds size64 8
 
-got : (xs : List ℕ) (i : ℕ) {x : ℕ} → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
-got xs i is = (read xs i _ is).1
+pub product : {a b : ℕ} {f g : ℕ → ℕ}
+    → Words a f
+    → Words b g
+    → Words (joined size64 8 λ k. lane size64 k a * lane size64 k b) λ k. f k * g k
+product p q = record { at = λ k h. lane-joined _ k 8 _ h ∙ rw (p.at k h, q.at k h, ← mul-mod) }
 
-one_more : {xs : List ℕ} {i x : ℕ} (f : ℕ → ℕ)
-    → i < length xs
-    → x ≡ f i
-    → ((k : ℕ) → k < i → get_or xs k 0 ≡ f k)
-    → (k : ℕ) → k < i + 1
-    → get_or (set xs i x) k 0 ≡ f k
-one_more f inside new old k h = grind (old k, get_or-set_other, get_or-set_same)
+pub as_words : {f g : ℕ → ℕ}
+    → Words (joined size64 8 f) g
+    → (joined size64 8 λ k. g k % 2 ^ 64) ≡ joined size64 8 f
+as_words {f = f} p = joined-wrapped size64 8 _ f λ k h. sym (p.at k h) ∙ lane-joined size64 k 8 f h
 
-pub wide_plan-choose-places-preserved : needs.wide_plan-choose-places-preserved-goal
-wide_plan-choose-places-preserved known =
-    let keys = known.args.keys.now in
-    let prices = known.args.prices.now in
-    let i = known.places.i in
-    let is_best : best keys prices i ≡ known.max-key.result = rw (add-zero i,
-      got keys i known.element-keys.is, got keys (i + 1) known.element-keys-2.is,
-      got keys (i + 2) known.element-keys-3.is, got keys (i + 3) known.element-keys-4.is,
-      ← known.earlier.ensures.value, ← known.earlier-2.ensures.value,
-      ← known.earlier-3.ensures.value, ← known.earlier-4.ensures.value, known.max-key.ensures.value,
-      known.max.ensures.value, known.max-2.ensures.value) in
-    let len = known.max-key.result / 0x8_0000 % 16 in
-    let is_low : known.wrapping_add-low.result ≡ low keys prices i =
-      rw (is_best, got prices (48 + len) known.element-prices-3.is)
-        known.wrapping_add-low.ensures.value in
-    let is_price : known.wrapping_add-price.result ≡ price keys prices i =
-      rw (is_best, ← known.class.ensures.value,
-          got prices known.class.result known.element-prices.is,
-          got prices (32 + len) known.element-prices-2.is)
-        known.wrapping_add-price.ensures.value in
-    let old = known.places.invariant in
-    λ k h. (one_more _ omega (rw (is_low, is_price)) (λ j is_in. (old j is_in).0) k omega,
-      one_more _ omega (rw is_low) (λ j is_in. (old j is_in).1) k omega)
+abbrev bytes : ℕ
+bytes = joined size64 8 λ _. 0x0706_0504_0302_0100
 
-pub wide_plan-choose-returns : needs.wide_plan-choose-returns-goal
-wide_plan-choose-returns known =
-    (known.end-steps ∙ is_tabulated _ _ _ omega λ i h. (known.places.invariant i omega).0,
-      known.end-backs ∙ is_tabulated _ _ _ omega λ i h. (known.places.invariant i omega).1)
+abbrev widened : (size wide : Size) (count v : ℕ) → ℕ
+widened size wide count v = joined wide count λ k. lane size k v
+
+first_bytes : (k : ℕ) → k < 8 → lane size8 k bytes % 2 ^ 16 % 2 ^ 32 % 2 ^ 64 ≡ k % 2 ^ 64
+unfolding lane joined
+first_bytes = eq_of_all_below 8 _ _ refl
+
+-- Lane k has k.
+pub numbered :
+    Words
+      (widened size32 size64 8 (widened size16 size32 16 (widened size8 size16 32 bytes)))
+      λ k. k
+numbered = record {
+  at = λ k h.
+      rw (lane-joined size64 k 8 _ h, lane-joined size32 k 16 _ omega,
+          lane-joined size16 k 32 _ omega)
+        (first_bytes k h);
+}

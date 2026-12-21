@@ -3,1061 +3,884 @@
 -- Authors: Amelia Livingston
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of bialgebras over a commutative ring
+-- # The monoidal structure on the category of bialgebras
 --
--- We introduce the bundled category `BialgCat` of bialgebras over a fixed commutative ring `R`
--- along with the forgetful functors to `CoalgCat` and `AlgCat`.
---
--- This file mimics `mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat`.
+-- In `mathlib.RingTheory.Bialgebra.TensorProduct`, given two `R`-bialgebras `A`, `B`, we define a
+-- bialgebra structure on `A ⊗⟨ R ⟩ B` as well as the tensor product of two `BialgHom`s as a
+-- `BialgHom`, and the associator and left/right unitors for bialgebras as `BialgEquiv`s. In this
+-- file, we declare a `MonoidalCategory` structure on the category of bialgebras, with data fields
+-- given by the definitions in `mathlib.RingTheory.Bialgebra.TensorProduct`, and propositional
+-- fields proved by pulling back the `MonoidalCategory` structure on the category of algebras, using
+-- `Monoidal.induced`.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module, algebra_map
-from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Algebra.Basic use
+    IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class'
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right
+from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe, ◌→ₐ⟨◌⟩◌
 from mathlib.Algebra.Category.AlgCat.Basic use
     AlgCat, AlgCat-carrier, AlgCat-carrier-coded, AlgCat-category, AlgCat-coded,
     AlgCat-concrete_category, AlgCat-is_algebra, AlgCat-is_ring, ↥ᴬ◌
-use mathlib.Algebra.Category.AlgCat.Basic.AlgCat
-from mathlib.Algebra.Category.CoalgCat.Basic use
-    CoalgCat, CoalgCat-category, CoalgCat-coded, CoalgCat-concrete_category
-use mathlib.Algebra.Category.CoalgCat.Basic.CoalgCat
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
-    ↥ᴹ◌
-from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
-from mathlib.Algebra.Group.Defs.AddCommGroup use
-    to_add_comm_monoid as AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.DivInvMonoid use ZSMul, ZSMul-to_smul
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_zero,
-    AddZero-to_zero, CommMonoid-to_monoid, Monoid, Monoid-to_mul, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NPow, NSMul, NSMul-to_smul
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.Module.Defs use Module
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Algebra.Category.AlgCat.Monoidal use AlgCat-monoidal_category
+from mathlib.Algebra.Category.BialgCat.Basic use
+    BialgCat, BialgCat-carrier, BialgCat-carrier-bialgebra, BialgCat-carrier-coded,
+    BialgCat-carrier-ring, BialgCat-category, BialgCat-coded, BialgCat-concrete_category,
+    BialgCat-has_forget_to_algebra, BialgCat-has_forget_to_coalgebra, ↥ᴮᴬ◌
+use mathlib.Algebra.Category.BialgCat.Basic.BialgEquiv
+from mathlib.Algebra.Category.CoalgCat.Basic use CoalgCat, CoalgCat-category, CoalgCat-coded
+use mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv
+from mathlib.Algebra.Category.CoalgCat.Monoidal use CoalgCat-monoidal_category
+from mathlib.Algebra.Category.ModuleCat.Basic use ModuleCat-carrier, ModuleCat-carrier-coded
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
+from mathlib.Algebra.FreeMonoid.Basic use FreeAddMonoid
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Action.Defs.Monoid
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, Monoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
+use mathlib.Algebra.GroupWithZero.Defs.CommMonoidWithZero
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
+use mathlib.Algebra.Module.Equiv.Basic.LinearEquiv
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
 from mathlib.Algebra.Ring.Defs use
     CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-coded, Ring-to_add_comm_group,
-    Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
+    CommSemiring-to_semiring, Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid
+use mathlib.Algebra.Ring.Defs.CommSemiring
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩, forget⟨◌⟩
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Types.Basic as CategoryTheory
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Instances.Parts.Ring use algebras, semirings, tensor_products
-from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗⟨◌⟩◌
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂_faithful, forget₂⟨◌⟩
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Monoidal.Category use
+    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, MonoidalCategoryStruct, α_, λ_,
+    ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᵢ◌, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+use mathlib.CategoryTheory.Monoidal.Functor.Functor
+use mathlib.CategoryTheory.Monoidal.Transport.Monoidal
+from mathlib.Core.Core use Quotient
+use mathlib.Core.Prelude.List
+from mathlib.Instances.Parts.Ring use tensor_products
+from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
 from mathlib.Prelude.Base use
-    Add, Coded, El-encodes, IntCast, Mul, NatCast, Neg, One, SMul, SameCode-refl, Sub, U, U-coded,
-    Unwrap, Wrap, Zero, ap, codes, dec, enc, in_all, in_eq, in_refl, int_cast, law, nat_cast,
-    recode, refl, subst, sym, Π_encodes, Σ_coded, ⇑, ⇓, ≡_encodes, 𝟘, 𝟙, -◌, ◌*⟬◌⟭◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌,
-    ◌•⟬◌⟭◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use FunLike, Injective
+    Coded, El, El-encodes, ap, enc, in_all, in_all₃, in_eq, in_refl, refl, sym, Π_encodes, ⇓, ∀₄ᵖ,
+    𝟙, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
-    as_iso, 𝟙ᶜ, hom⟨◌⟩, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶q⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, 𝟙ᶜ, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≪≫◌, ◌≫◌, ◌⟶◌, 𝟙⟨◌⟩
 from mathlib.RingTheory.Bialgebra.Basic use
-    Bialgebra, Bialgebra-coded, Bialgebra-to_algebra, Bialgebra-to_coalgebra
-from mathlib.RingTheory.Bialgebra.Equiv use
-    BialgEquiv-bialg_equiv_class, BialgEquiv-coded, BialgEquiv-equiv_like, BialgEquiv-fun_like,
-    BialgEquivClass-to_bialg_hom_class, ◌≃ₐc⟨◌⟩◌
-from mathlib.RingTheory.Bialgebra.Hom use
-    BialgHom-bialg_hom_class, BialgHom-coded, BialgHom-fun_like, BialgHom-fun_like-coe,
-    BialgHomClass-to_coalg_hom_class, ◌→ₐc⟨◌⟩◌
-use mathlib.RingTheory.Bialgebra.Hom.BialgHom
+    Bialgebra-to_algebra, Bialgebra-to_coalgebra, CommSemiring-to_bialgebra
 use mathlib.RingTheory.Bialgebra.Hom.BialgHomClass
-from mathlib.RingTheory.Coalgebra.Basic use
-    Coalgebra, Coalgebra-to_coalgebra_struct, CoalgebraStruct
-use mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv
-from mathlib.RingTheory.Coalgebra.Hom use ◌→ₗc⟨◌⟩◌
+from mathlib.RingTheory.Bialgebra.TensorProduct use TensorProduct-bialgebra
+from mathlib.RingTheory.Coalgebra.Basic use Coalgebra-to_coalgebra_struct
 use mathlib.RingTheory.Coalgebra.Hom.CoalgHom
 from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-semiring
-pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
-pub mod BialgEquiv where
-  pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use ext, symm_apply_apply
-  unfoldable pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use symm, trans
-pub mod Bialgebra where
-  pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use coded
-pub mod Coalgebra where
-  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use comul, counit
+    Algebra-TensorProduct-algebra, Algebra-TensorProduct-left_algebra, Algebra-TensorProduct-ring,
+    Algebra-TensorProduct-semiring
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+mod AlgCat where
+  pub from mathlib.Algebra.Category.AlgCat.Basic.AlgCat use hom_ext
+  unfoldable pub from mathlib.Algebra.Category.AlgCat.Basic.AlgCat use of_hom-cast
+  unfoldable pub from mathlib.Algebra.Category.AlgCat.Monoidal.AlgCat use
+      monoidal_category_struct-cast, monoidal_category_struct-cast_left_unitor
+mod AlgEquiv where
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use of_linear_equiv, to_alg_hom
+  unfoldable pub from mathlib.Algebra.Category.AlgCat.Basic.AlgEquiv use to_algebra_iso
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use ext, fun_like
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id, of_linear_map, to_linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use mk
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use id, to_module
+  unfoldable pub from mathlib.Algebra.Category.AlgCat.Basic.Algebra use cast_alg_cat_carrier
+  unfoldable pub from mathlib.Algebra.Category.BialgCat.Basic.Algebra use cast_bialg_cat_carrier
 
-  pub mod ReflectsIsomorphisms where
-    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
+  pub mod TensorProduct where
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use ext, ext'
+    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
+        include_left, include_left_ring_hom, include_right
+    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
+        alg_equiv_of_linear_equiv_tensor_product, alg_hom_of_linear_map_tensor_product, assoc, lid,
+        map, rid
 
-pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, is_iso_hom, symm
-  pub from mathlib.CategoryTheory.Types.Basic.Iso use to_equiv
+pub mod BialgCat where
+  pub from mathlib.Algebra.Category.BialgCat.Basic.BialgCat use
+      forget₂-coalgebra-map, has_forget_to_algebra, has_forget_to_coalgebra, of, of_hom
+  unfoldable pub from mathlib.Algebra.Category.BialgCat.Basic.BialgCat use
+      carrier-coded, of_hom-cast
 
-pub mod Ring where
-  pub from mathlib.Algebra.Ring.Defs.Ring use coded
+mod BialgHom where
+  pub from mathlib.RingTheory.Bialgebra.TensorProduct.BialgHom use l_tensor, r_tensor
+  unfoldable pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use id, to_alg_hom
+
+mod Bialgebra where
+  pub mod TensorProduct where
+    unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct use
+        assoc, lid, map, rid
+
+mod CoalgCat where
+  pub from mathlib.Algebra.Category.CoalgCat.Basic.CoalgCat use category, coded, hom_ext
+  unfoldable pub from mathlib.Algebra.Category.CoalgCat.Monoidal.CoalgCat use
+      monoidal_category_struct-cast_left_unitor, monoidal_category_struct-cast_right_unitor
+
+mod Coalgebra where
+  pub mod TensorProduct where
+    unfoldable pub from mathlib.RingTheory.Coalgebra.TensorProduct.Coalgebra.TensorProduct use
+        assoc, lid, map, rid
+
+mod CoalgebraStruct where
+  unfoldable pub from mathlib.Algebra.Category.BialgCat.Basic.CoalgebraStruct use
+      cast_comul_bialg_cat, cast_counit_bialg_cat
+  unfoldable pub from mathlib.Algebra.Category.CoalgCat.BasicCasts.CoalgebraStruct use
+      cast_comul_module_cat, cast_counit_module_cat_of
+
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compr₂ₛₗ, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
+
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use is_scalar_tower
+  pub from mathlib.RingTheory.Bialgebra.TensorProduct.TensorProduct use bialgebra
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use coded, mk, tmul
+
+  pub mod AlgebraTensorModule where
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+        assoc, curry, lcurry, lift, map, mk, rid
 
 mod Root where
-  pub mod BialgEquiv where
-    pub from mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv use refl
+  pub from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory
 
-  pub mod Iso where
-    pub from mathlib.CategoryTheory.Iso.Iso use refl
-
--- The category of `R`-bialgebras.
-pub record BialgCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ : Type (ℓ ⊔ (κ + 1)) where
-  -- The underlying type.
-  pub carrier : U {κ}
-  pub inst_ring : Ring carrier.carrier
-  pub inst_bialgebra :
-      let instance i = inst_ring in Bialgebra R carrier.carrier ⦃cA = carrier.coded⦄
+  pub mod MonoidalCategory where
+    pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
+        tensor_obj, tensor_unit, left_unitor, right_unitor, associator, id-whisker_right,
+        whisker_left-id
 
 pub mod BialgCat where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (BialgCat {ℓ, κ} R)
-  coded = hlevel (codes, Ring.coded, Bialgebra.coded)
-
-pub from BialgCat use coded as BialgCat-coded
-
-unfoldable pub BialgCat-carrier {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : BialgCat {ℓ, κ} R) → Type κ
-BialgCat-carrier s = s.carrier.carrier
-
-pub mod BialgCat where
-  instance unfoldable abbrev pub carrier-coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : BialgCat {ℓ, κ} R ⦃rR = rR⦄}
-      → Coded (BialgCat-carrier ⦃rR = rR⦄ s)
-  unfolding BialgCat-carrier
-  carrier-coded {s} = s.carrier.coded
-
-unfoldable pub from BialgCat use carrier-coded as BialgCat-carrier-coded
-
-infixr 1000 ↥ᴮᴬ◌
-abbrev pub ↥ᴮᴬ◌ {ℓ κ} :
-    {R : Type ℓ} {cR : Coded R} {rR : CommRing R} (X : BialgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄)
-    → Type κ
-↥ᴮᴬ◌ {cR} {rR} X = BialgCat-carrier ⦃cR = cR⦄ ⦃rR = rR⦄ X
-
-pub mod BialgCat where
-  unfoldable abbrev pub carrier-wrap {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : BialgCat {ℓ, κ} R ⦃rR = rR⦄}
-      (x : s.carrier.carrier)
-      → ↥ᴮᴬ s
-  unfolding BialgCat-carrier
-  carrier-wrap x = x
-
-  instance abbrev pub carrier-wrap-cast {ℓ κ} :
-      {R : Type ℓ} {cR : Coded R} {rR : CommRing R} {s : BialgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄}
-      → Wrap (↥ᴮᴬ s)
-  carrier-wrap-cast {cR} {s} = record { Inner = s.carrier.carrier; fn = carrier-wrap ⦃cR = cR⦄ }
-
-pub from BialgCat use carrier-wrap-cast as BialgCat-carrier-wrap-cast
-
-pub mod IntCast where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : IntCast a.carrier.carrier)
-      → IntCast (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
-
-pub mod BialgCat where
-  unfoldable abbrev pub carrier-unwrap {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {rR : CommRing R} {s : BialgCat {ℓ, κ} R ⦃rR = rR⦄} (x : ↥ᴮᴬ s)
-      → s.carrier.carrier
-  unfolding BialgCat-carrier
-  carrier-unwrap x = x
-
-  instance abbrev pub carrier-unwrap-cast {ℓ κ} :
-      {R : Type ℓ} {cR : Coded R} {rR : CommRing R} {s : BialgCat {ℓ, κ} R ⦃cR = cR⦄ ⦃rR = rR⦄}
-      → Unwrap (↥ᴮᴬ s)
-  carrier-unwrap-cast {cR} {s} = record { Inner = s.carrier.carrier; fn = carrier-unwrap ⦃cR = cR⦄ }
-
-pub from BialgCat use carrier-unwrap-cast as BialgCat-carrier-unwrap-cast
-
-pub mod Neg where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α} where
-    abbrev pub via_carrier_bialg_cat : (x : Neg a.carrier.carrier) → Neg (↥ᴮᴬ a)
-    via_carrier_bialg_cat x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
-
-pub mod Sub where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α} where
-    abbrev pub via_carrier_bialg_cat : (x : Sub a.carrier.carrier) → Sub (↥ᴮᴬ a)
-    via_carrier_bialg_cat x = record { sub = λ a a''. ⇑ (⇓ a -⟬ x ⟭ ⇓ a'') }
-
-pub mod ZSMul where
-  abbrev pub via_carrier_bialg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : ZSMul a.carrier.carrier)
-      → ZSMul (↥ᴮᴬ a)
-  via_carrier_bialg x = record { zsmul = λ a a''. ⇑ (x.zsmul a (⇓ a'')) }
-
-pub mod NatCast where
-  abbrev pub via_bialg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : NatCast a.carrier.carrier)
-      → NatCast (↥ᴮᴬ a)
-  via_bialg_cat_carrier x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
-
-pub mod Mul where
-  abbrev pub via_carrier_bialg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Mul a.carrier.carrier)
-      → Mul (↥ᴮᴬ a)
-  via_carrier_bialg x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }
-
-pub mod NPow where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : NPow a.carrier.carrier)
-      → NPow (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record { npow = λ a a''. ⇑ (x.npow a (⇓ a'')) }
-
-pub mod One where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : One a.carrier.carrier)
-      → One (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
-
-pub mod Monoid where
-  abbrev pub via_carrier_bialg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Monoid a.carrier.carrier)
-      → Monoid (↥ᴮᴬ a)
-  via_carrier_bialg x = record {
-    to_one = One.via_carrier_bialg_cat x.to_one;
-    to_mul = Mul.via_carrier_bialg x.to_mul;
-    mul_assoc' = unfold BialgCat-carrier in x.mul_assoc';
-    one_mul' = unfold BialgCat-carrier in x.one_mul';
-    mul_one' = unfold BialgCat-carrier in x.mul_one';
-    to_npow = NPow.via_carrier_bialg_cat x.to_npow;
-    npow_zero' = unfold BialgCat-carrier in x.npow_zero';
-    npow_succ' = unfold BialgCat-carrier in x.npow_succ';
-  }
-
-pub mod Add where
-  abbrev pub via_carrier_bialg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Add a.carrier.carrier)
-      → Add (↥ᴮᴬ a)
-  via_carrier_bialg x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
-
-pub mod NSMul where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : NSMul a.carrier.carrier)
-      → NSMul (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
-
-pub mod Zero where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Zero a.carrier.carrier)
-      → Zero (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
-
-pub mod AddMonoid where
-  abbrev pub via_carrier_bialg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : AddMonoid a.carrier.carrier)
-      → AddMonoid (↥ᴮᴬ a)
-  via_carrier_bialg x = record {
-    to_zero = Zero.via_carrier_bialg_cat x.to_zero;
-    to_add = Add.via_carrier_bialg x.to_add;
-    add_assoc' = unfold BialgCat-carrier in x.add_assoc';
-    zero_add' = unfold BialgCat-carrier in x.zero_add';
-    add_zero' = unfold BialgCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_carrier_bialg_cat x.to_nsmul;
-    nsmul_zero' = unfold BialgCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold BialgCat-carrier in x.nsmul_succ';
-  }
-
-pub mod AddCommMonoid where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : AddCommMonoid a.carrier.carrier)
-      → AddCommMonoid (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record {
-    to_add_monoid = AddMonoid.via_carrier_bialg x.to_add_monoid;
-    add_comm' = unfold BialgCat-carrier in x.add_comm';
-  }
-
-pub mod Semiring where
-  abbrev pub via_carrier_bialg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Semiring a.carrier.carrier)
-      → Semiring (↥ᴮᴬ a)
-  via_carrier_bialg x = record {
-    to_add_comm_monoid = AddCommMonoid.via_carrier_bialg_cat x.to_add_comm_monoid;
-    to_monoid = Monoid.via_carrier_bialg x.to_monoid;
-    zero_mul' = unfold BialgCat-carrier in x.zero_mul';
-    mul_zero' = unfold BialgCat-carrier in x.mul_zero';
-    left_distrib' = unfold BialgCat-carrier in x.left_distrib';
-    right_distrib' = unfold BialgCat-carrier in x.right_distrib';
-    to_nat_cast = NatCast.via_bialg_cat_carrier x.to_nat_cast;
-    nat_cast_zero' = unfold BialgCat-carrier in x.nat_cast_zero';
-    nat_cast_succ' = unfold BialgCat-carrier in x.nat_cast_succ';
-  }
-
-pub mod Ring where
-  abbrev pub via_bialg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Ring a.carrier.carrier)
-      → Ring (↥ᴮᴬ a)
-  via_bialg_cat_carrier x = record {
-    to_semiring = Semiring.via_carrier_bialg x.to_semiring;
-    to_neg = Neg.via_carrier_bialg_cat x.to_neg;
-    to_sub = Sub.via_carrier_bialg_cat x.to_sub;
-    to_zsmul = ZSMul.via_carrier_bialg x.to_zsmul;
-    sub_eq_add_neg' = unfold BialgCat-carrier in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold BialgCat-carrier in x.zsmul_zero'';
-    zsmul_succ'' = unfold BialgCat-carrier in x.zsmul_succ'';
-    zsmul_neg'' = unfold BialgCat-carrier in x.zsmul_neg'';
-    neg_add_cancel' = unfold BialgCat-carrier in x.neg_add_cancel';
-    to_int_cast = IntCast.via_carrier_bialg_cat x.to_int_cast;
-    int_cast_of_nat' = unfold BialgCat-carrier in x.int_cast_of_nat';
-    int_cast_neg_succ' = unfold BialgCat-carrier in x.int_cast_neg_succ';
-  }
-
-pub mod BialgCat where
-  instance abbrev pub carrier-ring {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : BialgCat {ℓ, κ} R) → Ring (↥ᴮᴬ s)
-  carrier-ring s = Ring.via_bialg_cat_carrier s.inst_ring
-
-pub from BialgCat use carrier-ring as BialgCat-carrier-ring
-
-pub mod Algebra where
-  unfoldable abbrev pub cast_bialg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : let instance ia = a.inst_ring in α →+* a.carrier.carrier)
-      → α →+* ↥ᴮᴬ a
-  unfolding BialgCat-carrier
-  cast_bialg_cat_carrier x = x
-
-pub mod SMul where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : SMul α a.carrier.carrier)
-      → SMul α (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record { smul = λ a a''. ⇑ (a •⟬ x ⟭ ⇓ a'') }
-
-pub mod Algebra where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Algebra α a.carrier.carrier ⦃sA = a.inst_ring.to_semiring⦄)
-      → Algebra α (↥ᴮᴬ a)
-  via_carrier_bialg_cat {α} {a} x =
-      let instance ia = a.inst_ring in
-      record {
-        to_smul = SMul.via_carrier_bialg_cat x.to_smul;
-        algebra_map = cast_bialg_cat_carrier (algebra_map α a.carrier.carrier ⦃i = x⦄);
-        laws = unfold BialgCat-carrier in x.laws;
-      }
-
-pub mod CoalgebraStruct where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      {biaαa : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄
-        ⦃sA = a.inst_ring.to_semiring⦄} where
-    unfoldable abbrev pub cast_comul_bialg_cat :
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in
-          a.carrier.carrier →ₗ⟨ α ⟩ a.carrier.carrier ⊗⟨ α ⟩ a.carrier.carrier)
-        → let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in
-          let instance i = Algebra.via_carrier_bialg_cat {a = a} Bialgebra-to_algebra in
-          ↥ᴮᴬ a →ₗ⟨ α ⟩ ↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ a
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, ℓ} α} where
+    unfoldable abbrev pub monoidal_category_struct-cast :
+        (x : of α (↥ᴮᴬ a ⊗⟨ α ⟩ α) ≅ of α (↥ᴮᴬ a)) → of α (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ (of α α)) ≅ a
     unfolding BialgCat-carrier
-    cast_comul_bialg_cat x = x
+    monoidal_category_struct-cast x = x
 
-    unfoldable abbrev pub cast_counit_bialg_cat :
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in a.carrier.carrier →ₗ⟨ α ⟩ α)
-        → ◌→ₗ⟨◌⟩◌
-            (↥ᴮᴬ a)
-            α
-            ⦃modRM = Algebra.to_module ⦃algRA = Algebra.via_carrier_bialg_cat biaαa.to_algebra⦄⦄
-            α
+    unfoldable abbrev pub monoidal_category_struct-cast_left_unitor :
+        (x : of α (α ⊗⟨ α ⟩ ↥ᴮᴬ a) ≅ of α (↥ᴮᴬ a)) → of α (↥ᴮᴬ (of α α) ⊗⟨ α ⟩ ↥ᴮᴬ a) ≅ a
     unfolding BialgCat-carrier
-    cast_counit_bialg_cat x = x
+    monoidal_category_struct-cast_left_unitor x = x
 
-    abbrev pub via_bialg_cat_carrier :
-        (x : let instance ca = a.carrier.coded in
-          let instance ia = a.inst_ring in
-          let instance ibiaαa = biaαa in CoalgebraStruct α a.carrier.carrier)
-        → CoalgebraStruct α
-            (↥ᴮᴬ a)
-            ⦃modRA = Algebra.to_module ⦃algRA = Algebra.via_carrier_bialg_cat biaαa.to_algebra⦄⦄
-    via_bialg_cat_carrier x = record {
-      comul = cast_comul_bialg_cat x.comul;
-      counit = cast_counit_bialg_cat x.counit;
-    }
-
-pub mod Coalgebra where
-  abbrev pub via_bialg_cat_carrier {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      {biaαa : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = _⦄}
-      (x : let instance ca = a.carrier.coded in
-        let instance ia = a.inst_ring in
-        let instance ibiaαa = biaαa in Coalgebra α a.carrier.carrier)
-      → Coalgebra α
-          (↥ᴮᴬ a)
-          ⦃modRA = Algebra.to_module ⦃algRA = Algebra.via_carrier_bialg_cat biaαa.to_algebra⦄⦄
-  via_bialg_cat_carrier {biaαa} x = record {
-    to_coalgebra_struct =
-        CoalgebraStruct.via_bialg_cat_carrier {biaαa = biaαa} x.to_coalgebra_struct;
-    coassoc' = unfold BialgCat-carrier in x.coassoc';
-    r_tensor_counit_comp_comul' = unfold BialgCat-carrier in x.r_tensor_counit_comp_comul';
-    l_tensor_counit_comp_comul' = unfold BialgCat-carrier in x.l_tensor_counit_comp_comul';
-  }
-
-pub mod Bialgebra where
-  abbrev pub via_carrier_bialg_cat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, κ} α}
-      (x : Bialgebra α a.carrier.carrier ⦃cA = a.carrier.coded⦄ ⦃sA = a.inst_ring.to_semiring⦄)
-      → Bialgebra α (↥ᴮᴬ a)
-  via_carrier_bialg_cat x = record {
-    to_algebra = Algebra.via_carrier_bialg_cat x.to_algebra;
-    to_coalgebra = Coalgebra.via_bialg_cat_carrier {biaαa = x} x.to_coalgebra;
-    counit_one' = unfold BialgCat-carrier in x.counit_one';
-    mul_compr₂_counit' = unfold BialgCat-carrier in x.mul_compr₂_counit';
-    comul_one' = unfold BialgCat-carrier in x.comul_one';
-    mul_compr₂_comul' = unfold BialgCat-carrier in x.mul_compr₂_comul';
-  }
-
-pub mod BialgCat where
-  instance abbrev pub carrier-bialgebra {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (s : BialgCat {ℓ, κ} R) → Bialgebra R (↥ᴮᴬ s)
-  carrier-bialgebra s = Bialgebra.via_carrier_bialg_cat s.inst_bialgebra
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (X : Type κ) ⦃cX : Coded X⦄
-      ⦃rX : Ring X⦄ ⦃biaRX : Bialgebra R X⦄ where
-    -- The object in the category of `R`-bialgebras associated to an `R`-bialgebra.
-    abbrev pub of : BialgCat {ℓ, κ} R
-    of = record { carrier = ⟨ X ⟩; inst_ring = rX; inst_bialgebra = biaRX }
-
-    pub of_carrier : ⟨ ↥ᴮᴬ of ⟩ ≡ ⟨ X ⟩
+    unfoldable abbrev pub monoidal_category_struct-cast_associator :
+        {b c : BialgCat {ℓ, ℓ} α}
+        (x : of α
+            (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ b ⊗⟨ α ⟩ ↥ᴮᴬ c)
+            ⦃biaRX = TensorProduct.bialgebra α α
+              (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ b)
+              (↥ᴮᴬ c)
+              ⦃stR = TensorProduct.is_scalar_tower⦄⦄
+          ≅ of α (↥ᴮᴬ a ⊗⟨ α ⟩ (↥ᴮᴬ b ⊗⟨ α ⟩ ↥ᴮᴬ c)))
+        → of α (↥ᴮᴬ (of α (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ b)) ⊗⟨ α ⟩ ↥ᴮᴬ c)
+          ≅ of α (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ (of α (↥ᴮᴬ b ⊗⟨ α ⟩ ↥ᴮᴬ c)))
     unfolding BialgCat-carrier
-    of_carrier = refl
+    monoidal_category_struct-cast_associator x = x
 
-pub from BialgCat use carrier-bialgebra as BialgCat-carrier-bialgebra
-
-pub mod Add where
-  abbrev pub via_of_bialg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : Add α₂)
-      → Add (↥ᴮᴬ (BialgCat.of α₁ α₂))
-  via_of_bialg_cat x = record { add = λ a a'. ⇑ (⇓ a +⟬ x ⟭ ⇓ a') }
-
-pub mod NSMul where
-  abbrev pub via_of_bialg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : NSMul α₂)
-      → NSMul (↥ᴮᴬ (BialgCat.of α₁ α₂))
-  via_of_bialg_cat x = record { nsmul = λ a a'. ⇑ (x.nsmul a (⇓ a')) }
-
-pub mod Zero where
-  abbrev pub via_of_bialg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : Zero α₂)
-      → Zero (↥ᴮᴬ (BialgCat.of α₁ α₂))
-  via_of_bialg_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
-
-pub mod AddMonoid where
-  abbrev pub via_of_bialg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : AddMonoid α₂)
-      → AddMonoid (↥ᴮᴬ (BialgCat.of α₁ α₂))
-  via_of_bialg_cat x = record {
-    to_zero = Zero.via_of_bialg_cat x.to_zero;
-    to_add = Add.via_of_bialg_cat x.to_add;
-    add_assoc' = unfold BialgCat-carrier in x.add_assoc';
-    zero_add' = unfold BialgCat-carrier in x.zero_add';
-    add_zero' = unfold BialgCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_of_bialg_cat x.to_nsmul;
-    nsmul_zero' = unfold BialgCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold BialgCat-carrier in x.nsmul_succ';
+  instance abbrev pub monoidal_category_struct {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → MonoidalCategoryStruct ⌜ BialgCat {ℓ, ℓ} R ⌝
+  monoidal_category_struct R = record {
+    tensor_obj = λ X Y. of R (↥ᴮᴬ X ⊗⟨ R ⟩ ↥ᴮᴬ Y);
+    whisker_left = λ X _ _ f. of_hom (BialgHom.l_tensor (↥ᴮᴬ X) (⇓ f).to_bialg_hom');
+    whisker_right = λ _ _ f X. of_hom (BialgHom.r_tensor (↥ᴮᴬ X) (⇓ f).to_bialg_hom');
+    tensor_hom =
+        λ _ _ _ _ f g. of_hom (Bialgebra.TensorProduct.map (⇓ f).to_bialg_hom' (⇓ g).to_bialg_hom');
+    tensor_unit = of R R;
+    associator = λ X Y Z. monoidal_category_struct-cast_associator (
+        BialgEquiv.to_bialg_iso
+          ⦃biaRX = TensorProduct.bialgebra R R (↥ᴮᴬ X ⊗⟨ R ⟩ ↥ᴮᴬ Y) (↥ᴮᴬ Z)
+            ⦃stR = TensorProduct.is_scalar_tower⦄⦄
+          (Bialgebra.TensorProduct.assoc R R (↥ᴮᴬ X) (↥ᴮᴬ Y) (↥ᴮᴬ Z)));
+    left_unitor = λ X. monoidal_category_struct-cast_left_unitor (BialgEquiv.to_bialg_iso
+          (Bialgebra.TensorProduct.lid R (↥ᴮᴬ X)));
+    right_unitor = λ X. monoidal_category_struct-cast (BialgEquiv.to_bialg_iso
+          (Bialgebra.TensorProduct.rid R R (↥ᴮᴬ X)));
   }
 
-pub mod AddCommMonoid where
-  abbrev pub via_of_bialg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : AddCommMonoid α₂)
-      → AddCommMonoid (↥ᴮᴬ (BialgCat.of α₁ α₂))
-  via_of_bialg_cat x = record {
-    to_add_monoid = AddMonoid.via_of_bialg_cat x.to_add_monoid;
-    add_comm' = unfold BialgCat-carrier in x.add_comm';
-  }
-
-pub mod Module where
-  abbrev pub via_of_bialg_cat {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : Module α₁ α₂)
-      → Module α₁
-          (↥ᴮᴬ (BialgCat.of α₁ α₂))
-          ⦃mM = AddCommMonoid.via_of_bialg_cat rα₂.to_add_comm_monoid⦄
-  via_of_bialg_cat x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a a'.
-                ⇑ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇓ a');
-          };
-          mul_smul' =
-              unfold BialgCat-carrier in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold BialgCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold BialgCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold BialgCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold BialgCat-carrier in x.add_smul';
-    zero_smul' = unfold BialgCat-carrier in x.zero_smul';
-  }
-
-pub mod BialgCat where
-  unfoldable abbrev pub of_comul-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₂ ⊗⟨ α₁ ⟩ α₂)
-      → let instance i = AddCommMonoid.via_of_bialg_cat {α₁ = α₁} rα₂.to_add_comm_monoid in
-        let instance j = Module.via_of_bialg_cat (Algebra.to_module {R = α₁} {A = α₂}) in
-        ↥ᴮᴬ (of α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ᴮᴬ (of α₁ α₂) ⊗⟨ α₁ ⟩ ↥ᴮᴬ (of α₁ α₂)
+  unfoldable abbrev pub left_unitor_def-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, ℓ} α}
+      (x : Root.MonoidalCategory.tensor_obj
+          ⌜ BialgCat {ℓ, ℓ} α ⌝
+          (Root.MonoidalCategory.tensor_unit ⌜ BialgCat {ℓ, ℓ} α ⌝)
+          a
+        ≅ a)
+      → of α (α ⊗⟨ α ⟩ ↥ᴮᴬ a) ≅ of α (↥ᴮᴬ a)
   unfolding BialgCat-carrier
-  of_comul-cast x = x
+  left_unitor_def-cast x = x
 
-  pub of_comul {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
-      ⦃biaRX : Bialgebra R X⦄
-      → Coalgebra.comul {A = ↥ᴮᴬ (of R X)} ≡ of_comul-cast Coalgebra.comul
-  unfolding of_comul-cast
-  of_comul = refl
+  pub left_unitor_def {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (X : BialgCat R)
+      → left_unitor_def-cast (Root.MonoidalCategory.left_unitor ⌜ BialgCat R ⌝ X)
+        ≡ BialgEquiv.to_bialg_iso (Bialgebra.TensorProduct.lid R (↥ᴮᴬ X))
+  unfolding CoalgebraStruct.cast_counit_bialg_cat
+  left_unitor_def R X = refl
 
-  unfoldable abbrev pub of_counit-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃rα₂ : Ring α₂⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄ (x : α₂ →ₗ⟨ α₁ ⟩ α₁)
-      → ◌→ₗ⟨◌⟩◌
-          (↥ᴮᴬ (of α₁ α₂))
-          ⦃mM = AddCommMonoid.via_of_bialg_cat rα₂.to_add_comm_monoid⦄
-          α₁
-          ⦃modRM = Module.via_of_bialg_cat Algebra.to_module⦄
-          α₁
+  unfoldable abbrev pub right_unitor_def-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : BialgCat {ℓ, ℓ} α}
+      (x : Root.MonoidalCategory.tensor_obj
+          ⌜ BialgCat {ℓ, ℓ} α ⌝
+          a
+          (Root.MonoidalCategory.tensor_unit ⌜ BialgCat {ℓ, ℓ} α ⌝)
+        ≅ a)
+      → of α (↥ᴮᴬ a ⊗⟨ α ⟩ α) ≅ of α (↥ᴮᴬ a)
   unfolding BialgCat-carrier
-  of_counit-cast x = x
+  right_unitor_def-cast x = x
 
-  pub of_counit {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rX : Ring X⦄
-      ⦃biaRX : Bialgebra R X⦄
-      → Coalgebra.counit {A = ↥ᴮᴬ (of R X)} ≡ of_counit-cast Coalgebra.counit
-  unfolding of_counit-cast CoalgebraStruct.cast_counit_bialg_cat
-  of_counit = refl
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub right_unitor_def : (X : BialgCat R)
+        → right_unitor_def-cast (Root.MonoidalCategory.right_unitor ⌜ BialgCat R ⌝ X)
+          ≡ BialgEquiv.to_bialg_iso (Bialgebra.TensorProduct.rid R R (↥ᴮᴬ X))
+    unfolding CoalgebraStruct.cast_counit_bialg_cat
+    right_unitor_def X = refl
 
-  -- A structure wrapping `BialgHom` to avoid confusion between the categorical and algebraic
-  -- spellings of composition.
-  pub record Hom {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : BialgCat {ℓ, κ} R)
-      : Type κ where
-    -- The underlying `BialgHom`
-    pub to_bialg_hom' : ↥ᴮᴬ V →ₐc⟨ R ⟩ ↥ᴮᴬ W
+    pub whisker_right_def : {X₁ X₂ : BialgCat {ℓ, ℓ} R} (f : X₁ ⟶ X₂) (X : BialgCat {ℓ, ℓ} R)
+        → f ▷ X ≡ of_hom (BialgHom.r_tensor (↥ᴮᴬ X) (⇓ f).to_bialg_hom')
+    whisker_right_def f X = refl
 
-  pub mod Hom where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {V W : BialgCat {ℓ, κ} R} where
-      instance pub coded : Coded (Hom V W)
-      coded = hlevel (codes, carrier-coded, BialgHom.coded)
+    pub tensor_hom_def : {X₁ Y₁ X₂ Y₂ : BialgCat {ℓ, ℓ} R} (f : X₁ ⟶ Y₁) (g : X₂ ⟶ Y₂)
+        → f ⊗ₘ g ≡ of_hom (Bialgebra.TensorProduct.map (⇓ f).to_bialg_hom' (⇓ g).to_bialg_hom')
+    tensor_hom_def f g = refl
 
-      abbrev pub mk : (to_bialg_hom' : ↥ᴮᴬ V →ₐc⟨ R ⟩ ↥ᴮᴬ W) → Hom V W
-      mk to_bialg_hom' = record { to_bialg_hom' = to_bialg_hom' }
+    pub tensor_unit_def : Root.MonoidalCategory.tensor_unit ⌜ BialgCat R ⌝ ≡ of R R
+    tensor_unit_def = refl
 
-      pub ext : {x y : Hom V W} (to_bialg_hom' : x.to_bialg_hom' ≡ y.to_bialg_hom') → x ≡ y
-      ext to_bialg_hom' i = record { to_bialg_hom' = to_bialg_hom' i }
+    pub tensor_obj_def : (X Y : BialgCat {ℓ, ℓ} R)
+        → Root.MonoidalCategory.tensor_obj ⌜ BialgCat {ℓ, ℓ} R ⌝ X Y ≡ of R (↥ᴮᴬ X ⊗⟨ R ⟩ ↥ᴮᴬ Y)
+    tensor_obj_def X Y = refl
 
-      pub ext_iff : {x y : Hom V W} → x ≡ y ↔ x.to_bialg_hom' ≡ y.to_bialg_hom'
-      ext_iff = (ap λ z. z.to_bialg_hom', ext)
+    pub whisker_left_def : (X x y : BialgCat {ℓ, ℓ} R) (f : x ⟶ y)
+        → X ◁ f ≡ of_hom (BialgHom.l_tensor (↥ᴮᴬ X) (⇓ f).to_bialg_hom')
+    whisker_left_def X x y f = refl
 
-  from Hom use coded as Hom-coded
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub category-id-comp {κ} :
-        (X Y : BialgCat {ℓ, κ} R)
-        (f : X ⟶q⟨ Quiver.mk (λ (X Y : BialgCat {ℓ, κ} R). ⟨ Hom X Y ⟩) ⟩ Y)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-              id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-              comp =
-                  λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-            }⦄
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-                id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-                comp =
-                    λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-              }⦄
-              X)
-            f
-          ≐ f
-    unfolding BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-        CoalgHom.of_class DFunLike.coe LinearMap.of_class
-    category-id-comp x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
-
-    pub category-comp-id {κ} :
-        (X Y : BialgCat {ℓ, κ} R)
-        (f : X ⟶q⟨ Quiver.mk (λ (X Y : BialgCat {ℓ, κ} R). ⟨ Hom X Y ⟩) ⟩ Y)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-              id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-              comp =
-                  λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-            }⦄
-            f
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-                id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-                comp =
-                    λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-              }⦄
-              Y)
-          ≐ f
-    unfolding BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-        CoalgHom.of_class DFunLike.coe LinearMap.of_class
-    category-comp-id x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
-
-    pub category-assoc {κ} :
-        (W X Y Z : BialgCat {ℓ, κ} R)
-        (f : W ⟶q⟨ Quiver.mk {ℓ ⊔ (κ + 1), κ} (λ (X Y : BialgCat {ℓ, κ} R). ⟨ Hom X Y ⟩) ⟩ X)
-        (g : X ⟶q⟨ Quiver.mk {ℓ ⊔ (κ + 1), κ} (λ (X Y : BialgCat {ℓ, κ} R). ⟨ Hom X Y ⟩) ⟩ Y)
-        (h : Y ⟶q⟨ Quiver.mk {ℓ ⊔ (κ + 1), κ} (λ (X Y : BialgCat {ℓ, κ} R). ⟨ Hom X Y ⟩) ⟩ Z)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-              id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-              comp =
-                  λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-            }⦄
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-                id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-                comp =
-                    λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-              }⦄
-              f g)
-            h
-          ≐ ◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-                id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-                comp =
-                    λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-              }⦄
-              f
-              (◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-                  id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-                  comp = λ _ _ _ f g.
-                      ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-                }⦄
-                g h)
-    unfolding BialgHom.comp CategoryStruct-comp CoalgHom.comp CoalgHom.of_class DFunLike.coe
-        LinearMap.of_class
-    category-assoc x _ _ x' x'' x₃ x₄ = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
-
-    instance abbrev pub category {κ} : Category {ℓ ⊔ (κ + 1), κ} (BialgCat R)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-        id = λ X. ⇑ (Hom.mk (BialgHom.id R (↥ᴮᴬ X)));
-        comp = λ _ _ _ f g. ⇑ (Hom.mk (BialgHom.comp (⇓ g).to_bialg_hom' (⇓ f).to_bialg_hom'));
-      };
-      id_comp' = category-id-comp;
-      comp_id' = category-comp-id;
-      assoc' = category-assoc;
-    }
-
-    pub concrete_category-hom-of_hom {κ} :
-        (X Y : BialgCat {ℓ, κ} R) (f : ↥ᴮᴬ X →ₐc⟨ R ⟩ ↥ᴮᴬ Y) → f ≐ f
-    concrete_category-hom-of_hom _ _ _ = in_refl
-
-    pub concrete_category-of_hom-hom {κ} :
-        (X Y : BialgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) → ⇑ (Hom.mk (⇓ f).to_bialg_hom') ≐ f
-    concrete_category-of_hom-hom _ _ _ = in_refl
-
-    pub concrete_category-id_apply {κ} :
-        (X : BialgCat {ℓ, κ} R) (x : ↥ᴮᴬ X) → ⟦ (⇓ (𝟙⟨ category ⟩ X)).to_bialg_hom' ⟧ x ≐ x
-    unfolding BialgHom.id CategoryStruct-id DFunLike.coe
-    concrete_category-id_apply _ _ = in_refl
-
-    pub concrete_category-comp_apply {κ} :
-        (X Y Z : BialgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z) (x : ↥ᴮᴬ X)
-        → ⟦ (⇓ (f ≫ g)).to_bialg_hom' ⟧ x ≐ ⟦ (⇓ g).to_bialg_hom' ⟧ (⟦ (⇓ f).to_bialg_hom' ⟧ x)
-    unfolding BialgHom.comp CategoryStruct-comp CoalgHom.comp CoalgHom.of_class DFunLike.coe
-        LinearMap.of_class
-    concrete_category-comp_apply _ _ _ _ _ _ = in_refl
-
-    instance abbrev pub concrete_category {κ} :
-        ConcreteCategory {ℓ ⊔ (κ + 1), κ, κ, κ} category
-          (λ (x₁ x₂ : BialgCat R). ↥ᴮᴬ x₁ →ₐc⟨ R ⟩ ↥ᴮᴬ x₂)
-          ↥ᴮᴬ◌
-    concrete_category = record {
-      hom = λ _ _ f. (⇓ f).to_bialg_hom';
-      of_hom = λ _ _ f. ⇑ (Hom.mk f);
-      hom_of_hom' = concrete_category-hom-of_hom;
-      of_hom_hom' = concrete_category-of_hom-hom;
-      id_apply' = unfold law in enc (concrete_category-id_apply {κ});
-      comp_apply' = unfold law in enc (concrete_category-comp_apply {κ});
-    }
-
-  pub mod Hom where
-    -- Turn a morphism in `BialgCat` back into a `BialgHom`.
-    abbrev pub to_bialg_hom {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X Y : BialgCat {ℓ, κ} R} (f : Hom X Y)
-        → ↥ᴮᴬ X →ₐc⟨ R ⟩ ↥ᴮᴬ Y
-    to_bialg_hom f = hom⟨ concrete_category ⟩ (⇑ f)
-
-  unfoldable abbrev pub of_hom-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type κ} ⦃cα₃ : Coded α₃⦄ ⦃rα₂ : Ring α₂⦄ ⦃rα₃ : Ring α₃⦄ ⦃biaα₁α₂ : Bialgebra α₁ α₂⦄
-      ⦃biaα₁α₃ : Bialgebra α₁ α₃⦄ (x : α₂ →ₐc⟨ α₁ ⟩ α₃)
-      → ↥ᴮᴬ (of α₁ α₂) →ₐc⟨ α₁ ⟩ ↥ᴮᴬ (of α₁ α₃)
+  unfoldable abbrev pub associator_def-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a b c : BialgCat {ℓ, ℓ} α}
+      (x : Root.MonoidalCategory.tensor_obj
+          ⌜ BialgCat {ℓ, ℓ} α ⌝
+          (Root.MonoidalCategory.tensor_obj ⌜ BialgCat {ℓ, ℓ} α ⌝ a b)
+          c
+        ≅ Root.MonoidalCategory.tensor_obj
+            ⌜ BialgCat {ℓ, ℓ} α ⌝
+            a
+            (Root.MonoidalCategory.tensor_obj ⌜ BialgCat {ℓ, ℓ} α ⌝ b c))
+      → of α
+          (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ b ⊗⟨ α ⟩ ↥ᴮᴬ c)
+          ⦃biaRX = TensorProduct.bialgebra α α
+            (↥ᴮᴬ a ⊗⟨ α ⟩ ↥ᴮᴬ b)
+            (↥ᴮᴬ c)
+            ⦃stR = TensorProduct.is_scalar_tower⦄⦄
+        ≅ of α (↥ᴮᴬ a ⊗⟨ α ⟩ (↥ᴮᴬ b ⊗⟨ α ⟩ ↥ᴮᴬ c))
   unfolding BialgCat-carrier
-  of_hom-cast x = x
+  associator_def-cast x = x
 
-  -- Typecheck a `BialgHom` as a morphism in `BialgCat R`.
-  abbrev pub of_hom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ}
-      ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄ ⦃biaRX : Bialgebra R X⦄ ⦃biaRY : Bialgebra R Y⦄
-      (f : X →ₐc⟨ R ⟩ Y)
-      → of R X ⟶⟨ category ⟩ of R Y
-  of_hom f = ConcreteCategory-of_hom category ↥ᴮᴬ◌ ⦃i = concrete_category⦄ (of_hom-cast f)
+  pub associator_def {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (X Y Z : BialgCat R)
+      → associator_def-cast (Root.MonoidalCategory.associator ⌜ BialgCat R ⌝ X Y Z)
+        ≡ BialgEquiv.to_bialg_iso (Bialgebra.TensorProduct.assoc R R (↥ᴮᴬ X) (↥ᴮᴬ Y) (↥ᴮᴬ Z))
+  unfolding CoalgebraStruct.cast_counit_bialg_cat
+  associator_def R X Y Z = refl
 
-  pub mod Hom where
-    pub to_bialg_hom-Injective {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : BialgCat {ℓ, κ} R)
-        → Injective (to_bialg_hom {X = V} {Y = W})
-    to_bialg_hom-Injective V W = Injective.fold λ _ _ x i. record { to_bialg_hom' = x i }
+  pub mod MonoidalCategory where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ where
+      unfoldable abbrev pub inducing_functor_data-cast_mu_iso :
+          {a b : BialgCat {ℓ, ℓ} α}
+          (x : (forget₂⟨ has_forget_to_algebra {R = α} ⟩).obj a
+              ⊗ᶜ⟨ ⌜ ⌜ AlgCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj b
+            ≅ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj a
+              ⊗ᶜ⟨ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩
+                (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj b)
+          → (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj a
+              ⊗ᶜ⟨ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj b
+            ≅ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj
+                (Root.MonoidalCategory.tensor_obj ⌜ BialgCat {ℓ, ℓ} α ⌝ a b)
+      unfolding AlgCat-carrier BialgCat-carrier
+      inducing_functor_data-cast_mu_iso x = x
 
-  abbrev pub forget {ℓ κ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      → category {ℓ, κ} {R = R} ⥤ CategoryTheory.types {κ}
-  forget R = forget⟨ concrete_category ⟩
+      unfoldable abbrev pub inducing_functor_data-cast_epsilon_iso :
+          (x : 𝟙ᵗ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ≅ 𝟙ᵗ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ)
+          → 𝟙ᵗ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ
+            ≅ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj
+                (Root.MonoidalCategory.tensor_unit ⌜ BialgCat {ℓ, ℓ} α ⌝)
+      unfolding BialgCat-carrier
+      inducing_functor_data-cast_epsilon_iso x = x
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub hom_ext {κ} :
-        {X Y : BialgCat {ℓ, κ} R} (f g : X ⟶⟨ category ⟩ Y)
-        (h : Hom.to_bialg_hom (⇓ f) ≡ Hom.to_bialg_hom (⇓ g))
-        → f ≡ g
-    hom_ext f g h i = ⇑ (Hom.ext h i)
+    mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      pub inducing_functor_data-whisker_left-eq : (x x' x'' : BialgCat {ℓ, ℓ} R) (x₃ : x' ⟶ x'')
+          → forget₂⟨ has_forget_to_algebra ⟩ $₁ (x ◁ x₃)
+            ≐ (inducing_functor_data-cast_mu_iso (
+                Iso.refl ⌜ AlgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_algebra ⟩).obj x
+                  ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj x'))).inv
+              ≫ (forget₂⟨ has_forget_to_algebra ⟩).obj x ◁ forget₂⟨ has_forget_to_algebra ⟩ $₁ x₃
+              ≫ (inducing_functor_data-cast_mu_iso (
+                  Iso.refl ⌜ AlgCat R ⌝ (
+                    (forget₂⟨ has_forget_to_algebra ⟩).obj x
+                    ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj x''))).hom
+      unfolding AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
+          BialgHom.id BialgHom.to_alg_hom Bialgebra.TensorProduct.map CoalgHom.id CoalgHom.of_class
+          Coalgebra.TensorProduct.map RingHomClass.to_ring_hom
+      inducing_functor_data-whisker_left-eq _ _ _ _ = in_eq (
+          AlgCat.hom_ext R (
+            AlgHom.ext λ _.
+              unfold AlgCat-carrier BialgCat-carrier CategoryStruct-comp CategoryStruct-id
+                DFunLike.coe in
+              refl))
 
-    pub hom_ext_iff {κ} : {X Y : BialgCat {ℓ, κ} R} {f g : X ⟶⟨ category ⟩ Y}
-        → f ≡ g ↔ Hom.to_bialg_hom (⇓ f) ≡ Hom.to_bialg_hom (⇓ g)
-    hom_ext_iff = grind hom_ext
+      pub inducing_functor_data-whisker_right-eq :
+          (X₁ X₂ : BialgCat {ℓ, ℓ} R) (x : X₁ ⟶ X₂) (x' : BialgCat {ℓ, ℓ} R)
+          → forget₂⟨ has_forget_to_algebra ⟩ $₁ (x ▷ x')
+            ≐ (inducing_functor_data-cast_mu_iso (
+                Iso.refl ⌜ AlgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_algebra ⟩).obj X₁
+                  ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj x'))).inv
+              ≫ forget₂⟨ has_forget_to_algebra ⟩ $₁ x ▷ (forget₂⟨ has_forget_to_algebra ⟩).obj x'
+              ≫ (inducing_functor_data-cast_mu_iso (
+                  Iso.refl ⌜ AlgCat R ⌝ (
+                    (forget₂⟨ has_forget_to_algebra ⟩).obj X₂
+                    ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj x'))).hom
+      unfolding AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
+          BialgHom.id BialgHom.to_alg_hom Bialgebra.TensorProduct.map CoalgHom.id CoalgHom.of_class
+          Coalgebra.TensorProduct.map RingHomClass.to_ring_hom
+      inducing_functor_data-whisker_right-eq _ _ _ _ = in_eq (
+          AlgCat.hom_ext R (
+            AlgHom.ext λ _.
+              unfold AlgCat-carrier BialgCat-carrier CategoryStruct-comp CategoryStruct-id
+                DFunLike.coe in
+              refl))
 
-    pub to_bialg_hom-comp {κ} :
-        {X Y Z : BialgCat {ℓ, κ} R} (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
-        → Hom.to_bialg_hom (⇓ (f ≫ g))
-          ≡ BialgHom.comp (Hom.to_bialg_hom (⇓ g)) (Hom.to_bialg_hom (⇓ f))
-    unfolding BialgHom.comp CategoryStruct-comp
-    to_bialg_hom-comp f g = refl
+      pub inducing_functor_data-tensor_hom-eq :
+          (X₁ Y₁ X₂ Y₂ : BialgCat {ℓ, ℓ} R) (x : X₁ ⟶ Y₁) (x' : X₂ ⟶ Y₂)
+          → forget₂⟨ has_forget_to_algebra ⟩ $₁ (x ⊗ₘ x')
+            ≐ (inducing_functor_data-cast_mu_iso (
+                Iso.refl ⌜ AlgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_algebra ⟩).obj X₁
+                  ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj X₂))).inv
+              ≫ (forget₂⟨ has_forget_to_algebra ⟩ $₁ x ⊗ₘ forget₂⟨ has_forget_to_algebra ⟩ $₁ x')
+              ≫ (inducing_functor_data-cast_mu_iso (
+                  Iso.refl ⌜ AlgCat R ⌝ (
+                    (forget₂⟨ has_forget_to_algebra ⟩).obj Y₁
+                    ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj Y₂))).hom
+      unfolding AlgHom.comp AlgHom.id AlgHom.of_linear_map AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
+          BialgHom.to_alg_hom Bialgebra.TensorProduct.map CoalgHom.of_class
+          Coalgebra.TensorProduct.map RingHomClass.to_ring_hom
+      inducing_functor_data-tensor_hom-eq _ _ _ _ _ _ = in_eq (
+          AlgCat.hom_ext R (
+            AlgHom.ext λ _.
+              unfold AlgCat-carrier BialgCat-carrier CategoryStruct-comp CategoryStruct-id
+                DFunLike.coe in
+              refl))
 
-    pub to_bialg_hom-id {κ} :
-        {M : BialgCat {ℓ, κ} R} → Hom.to_bialg_hom (⇓ (𝟙⟨ category ⟩ M)) ≡ BialgHom.id R (↥ᴮᴬ M)
-    unfolding BialgHom.id CategoryStruct-id
-    to_bialg_hom-id = refl
-
-    abbrev pub hom_coded {κ} : (x x' : BialgCat {ℓ, κ} R) → Coded (↥ᴮᴬ x →ₐc⟨ R ⟩ ↥ᴮᴬ x')
-    hom_coded _ _ = BialgHom.coded
-
-    abbrev pub carrier_coded {κ} : (x : BialgCat {ℓ, κ} R) → Coded (↥ᴮᴬ x)
-    carrier_coded _ = carrier-coded
-
-    abbrev pub hom_fun_like {κ} :
-        (x x' : BialgCat {ℓ, κ} R) → FunLike (↥ᴮᴬ x →ₐc⟨ R ⟩ ↥ᴮᴬ x') (↥ᴮᴬ x) (↥ᴮᴬ x')
-    hom_fun_like _ _ = BialgHom.fun_like
-
-    pub has_forget_to_algebra-map-id {κ} : (X : BialgCat {ℓ, κ} R)
-        → AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ (𝟙⟨ category ⟩ X))))
-          ≐ 𝟙⟨ AlgCat.category R ⟩ (AlgCat.of R (↥ᴮᴬ X))
-    unfolding AlgCat-carrier AlgHom.id BialgHom.id BialgHom.to_alg_hom CategoryStruct-id
-    has_forget_to_algebra-map-id _ = in_refl
-
-    pub has_forget_to_algebra-map-comp {κ} :
-        (X Y Z : BialgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y) (g : Y ⟶⟨ category ⟩ Z)
-        → AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ (f ≫ g))))
-          ≐ AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ f)))
-            ≫ AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ g)))
-    unfolding AlgCat-carrier AlgHom.comp BialgHom.comp BialgHom.to_alg_hom CategoryStruct-comp
-        CoalgHom.comp CoalgHom.of_class DFunLike.coe LinearMap.of_class RingHomClass.to_ring_hom
-    has_forget_to_algebra-map-comp _ _ _ _ _ = in_refl
-
-    pub has_forget_to_algebra-forget-comp {κ} :
-        Functor.mk
-            (λ (X : BialgCat {ℓ, κ} R). AlgCat.of R (↥ᴮᴬ X))
-            (λ _ _ f. AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ f))))
-            (unfold AlgCat-carrier AlgHom.id BialgHom.id BialgHom.to_alg_hom CategoryStruct-id
-                CoalgHom.id in
-              λ _. in_refl)
-            (unfold AlgCat-carrier AlgHom.comp BialgHom.comp BialgHom.to_alg_hom CategoryStruct-comp
-                CoalgHom.comp CoalgHom.of_class DFunLike.coe LinearMap.of_class
-                RingHomClass.to_ring_hom in
-              λ _ _ _ _ _. in_refl)
-          ⋙ AlgCat.forget {ℓ, κ} R
-        ≐ forget R
-    unfolding BialgHom.to_alg_hom
-    has_forget_to_algebra-forget-comp = unfold AlgCat-carrier DFunLike.coe in in_refl
-
-    instance abbrev pub has_forget_to_algebra {κ} :
-        HasForget₂ category
-          (λ (x₁ x₂ : BialgCat {ℓ, κ} R). ↥ᴮᴬ x₁ →ₐc⟨ R ⟩ ↥ᴮᴬ x₂)
-          ↥ᴮᴬ◌
-          (AlgCat.category R)
-          (λ (x₁ x₂ : AlgCat R). ↥ᴬ x₁ →ₐ⟨ R ⟩ ↥ᴬ x₂)
-          ⦃cFD = AlgCat.hom_coded⦄
-          ↥ᴬ◌
-          ⦃cCD = AlgCat.carrier_coded⦄
-          ⦃flFD = AlgCat.hom_fun_like⦄
-    has_forget_to_algebra = record {
-      forget₂ = record {
-        obj = λ X. AlgCat.of R (↥ᴮᴬ X);
-        map = λ _ _ f. AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ f)));
-        map_id' = has_forget_to_algebra-map-id;
-        map_comp' = has_forget_to_algebra-map-comp;
-      };
-      forget_comp' = has_forget_to_algebra-forget-comp;
-    }
-
-    pub forget₂_algebra_obj {κ} :
-        (X : BialgCat {ℓ, κ} R) → (forget₂⟨ has_forget_to_algebra ⟩).obj X ≡ AlgCat.of R (↥ᴮᴬ X)
-    forget₂_algebra_obj X = refl
-
-    pub forget₂_algebra_map {κ} : (X Y : BialgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y)
-        → forget₂⟨ has_forget_to_algebra ⟩ $₁ f
-          ≡ AlgCat.of_hom (BialgHom.to_alg_hom (Hom.to_bialg_hom (⇓ f)))
-    forget₂_algebra_map X Y f = refl
-
-    instance abbrev pub has_forget_to_coalgebra {κ} :
-        HasForget₂ category
-          (λ (x₁ x₂ : BialgCat {ℓ, κ} R). ↥ᴮᴬ x₁ →ₐc⟨ R ⟩ ↥ᴮᴬ x₂)
-          ↥ᴮᴬ◌
-          ⦃cCC = carrier_coded⦄
-          CoalgCat.category
-          (λ (x₁ x₂ : CoalgCat R).
-            let instance j = x₁.inst_coalgebra in
-            let instance l = x₂.inst_coalgebra in ↥ᴹ x₁.to_module_cat →ₗc⟨ R ⟩ ↥ᴹ x₂.to_module_cat)
-          ⦃cFD = CoalgCat.hom_coded⦄
-          (λ X. ↥ᴹ X.to_module_cat)
-          ⦃flFD = CoalgCat.hom_fun_like⦄
-    has_forget_to_coalgebra = record {
-      forget₂ = record {
-        obj = λ X. CoalgCat.of R (↥ᴮᴬ X);
-        map = λ _ _ f. CoalgCat.of_hom (CoalgHom.of_class (Hom.to_bialg_hom (⇓ f)));
-        map_id' =
-            unfold BialgHom.id CategoryStruct-id CoalgHom.id CoalgHom.of_class DFunLike.coe
-              ModuleCat-carrier in
-            λ _. in_refl;
-        map_comp' =
-            unfold BialgHom.comp CategoryStruct-comp CoalgHom.of_class DFunLike.coe
-              ModuleCat-carrier in
-            λ _ _ _ _ _. in_refl;
-      };
-      forget_comp' =
-          unfold BialgHom.id CategoryStruct-id CoalgHom.id CoalgHom.of_class DFunLike.coe
-            ModuleCat-carrier in
-          in_refl;
-    }
-
-    pub forget₂-coalgebra-obj {κ} :
-        (X : BialgCat {ℓ, κ} R) → (forget₂⟨ has_forget_to_coalgebra ⟩).obj X ≡ CoalgCat.of R (↥ᴮᴬ X)
-    forget₂-coalgebra-obj X = refl
-
-    pub forget₂-coalgebra-map {κ} : (X Y : BialgCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y)
-        → forget₂⟨ has_forget_to_coalgebra ⟩ $₁ f
-          ≡ CoalgCat.of_hom (CoalgHom.of_class (Hom.to_bialg_hom (⇓ f)))
-    forget₂-coalgebra-map X Y f = refl
-
-pub from BialgCat.Hom use coded as BialgCat-Hom-coded
-pub from BialgCat use
-    category as BialgCat-category, concrete_category as BialgCat-concrete_category,
-    has_forget_to_algebra as BialgCat-has_forget_to_algebra,
-    has_forget_to_coalgebra as BialgCat-has_forget_to_coalgebra
-
-pub mod BialgEquiv where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub to_bialg_iso-inv-hom-id {κ} :
-        {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
-        ⦃biaRX : Bialgebra R X⦄ ⦃biaRY : Bialgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y)
-        → ⇓ (
-            BialgCat.of_hom (BialgHomClass.to_bialg_hom {A = Y} {B = X} (symm e))
-            ≫ BialgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = X} {B = Y} e))
-          ≐ ⇓ (𝟙⟨ BialgCat.category ⟩ (BialgCat.of R Y))
-    unfolding AddEquivClass.to_add_equiv symm BialgHom.comp BialgHom.id BialgHomClass.to_bialg_hom
-        CoalgEquiv.of_class CoalgEquiv.symm CoalgHom.comp CoalgHom.of_class EquivLike.to_equiv
-        LinearMap.of_class SemilinearEquivClass.semilinear_equiv
-    to_bialg_iso-inv-hom-id {Y} e = in_eq (BialgCat.Hom.ext (
-          DFunLike.ext {α = ↥ᴮᴬ (BialgCat.of R Y)} {β = λ _. ↥ᴮᴬ (BialgCat.of R Y)} _ _ (
-            dec
-              unfold BialgCat-carrier CategoryStruct-comp CategoryStruct-id DFunLike.coe in
-                e.right_inv')))
-
-    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
-        ⦃biaRX : Bialgebra R X⦄ ⦃biaRY : Bialgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y) where
-      -- Build an isomorphism in the category `BialgCat R` from a
-      -- `BialgEquiv`.
-      unfoldable pub to_bialg_iso : BialgCat.of R X ≅⟨ BialgCat.category ⟩ BialgCat.of R Y
-      to_bialg_iso = record {
-        hom = BialgCat.of_hom (BialgHomClass.to_bialg_hom e);
-        inv = BialgCat.of_hom (BialgHomClass.to_bialg_hom (symm e));
-        hom_inv_id' = in_eq (
-            ap ⇑ (
-              subst
-                (λ (f : X ≃ₐc⟨ R ⟩ Y).
-                  ⇓ (
-                    BialgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = X} {B = Y} f)
-                    ≫ BialgCat.of_hom (BialgHomClass.to_bialg_hom {R = R} {A = Y} {B = X} (symm e)))
-                  ≡ ⇓ (𝟙⟨ BialgCat.category {R = R} ⟩ (BialgCat.of R X)))
-                p (dec (to_bialg_iso-inv-hom-id (symm e)))));
-        inv_hom_id' = in_eq (ap ⇑ (dec (to_bialg_iso-inv-hom-id e)));
-      }
+      pub inducing_functor_data-associator-eq : (X Y Z : BialgCat R)
+          → forget₂⟨ has_forget_to_algebra ⟩
+              $₁ (Root.MonoidalCategory.associator ⌜ BialgCat R ⌝ X Y Z).hom
+            ≐ ((Iso.symm (inducing_functor_data-cast_mu_iso (
+                      Iso.refl ⌜ AlgCat R ⌝ (
+                        (forget₂⟨ has_forget_to_algebra ⟩).obj
+                          (Root.MonoidalCategory.tensor_obj ⌜ BialgCat R ⌝ X Y)
+                        ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj Z)))
+                  ≪≫ (Iso.symm (inducing_functor_data-cast_mu_iso (
+                          Iso.refl ⌜ AlgCat R ⌝ (
+                            (forget₂⟨ has_forget_to_algebra ⟩).obj X
+                            ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj Y)))
+                      ⊗ᵢ Iso.refl ⌜ AlgCat R ⌝ ((forget₂⟨ has_forget_to_algebra ⟩).obj Z)))
+                ≪≫ α_
+                    ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ
+                    ((forget₂⟨ has_forget_to_algebra ⟩).obj X)
+                    ((forget₂⟨ has_forget_to_algebra ⟩).obj Y)
+                    ((forget₂⟨ has_forget_to_algebra ⟩).obj Z)
+                ≪≫ (Iso.refl ⌜ AlgCat R ⌝ ((forget₂⟨ has_forget_to_algebra ⟩).obj X)
+                    ⊗ᵢ inducing_functor_data-cast_mu_iso (
+                        Iso.refl ⌜ AlgCat R ⌝ (
+                          (forget₂⟨ has_forget_to_algebra ⟩).obj Y
+                          ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj Z)))
+                ≪≫ inducing_functor_data-cast_mu_iso (
+                    Iso.refl ⌜ AlgCat R ⌝ (
+                      (forget₂⟨ has_forget_to_algebra ⟩).obj X
+                      ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩
+                        (forget₂⟨ has_forget_to_algebra ⟩).obj
+                          (Root.MonoidalCategory.tensor_obj ⌜ BialgCat R ⌝ Y Z)))).hom
+      unfolding AlgHom.comp AlgHom.restrict_scalars Algebra.TensorProduct.include_left
+          Algebra.TensorProduct.include_left_ring_hom Algebra.TensorProduct.include_right
+          DFunLike.coe
+      inducing_functor_data-associator-eq X Y Z = in_eq (
+          AlgCat.hom_ext R
+            unfold AlgCat-carrier AlgCat.monoidal_category_struct-cast AlgCat.of_hom-cast
+                Algebra.cast_alg_cat_carrier Algebra.cast_bialg_cat_carrier
+                inducing_functor_data-cast_mu_iso BialgCat-carrier
+                monoidal_category_struct-cast_associator of_hom-cast Quotient in
+              ext3 X Y Z
+                ((forget₂⟨ has_forget_to_algebra ⦃cR = cR⦄ ⟩).obj (
+                  mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.tensor_obj
+                    ⌜ BialgCat {ℓ, ℓ} R ⦃cR = cR⦄ ⌝ X
+                    (mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.tensor_obj
+                      ⌜ BialgCat {ℓ, ℓ} R ⦃cR = cR⦄ ⌝ Y Z)))
+                λ x y z.
+                  unfold AddCon.lift AddCon.lift_on AddCon.mk' AlgEquiv.of_linear_equiv
+                    AlgEquiv.to_alg_hom AlgEquiv.to_algebra_iso AlgHom.id AlgHom.of_linear_map
+                    AlgHom.to_linear_map Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product
+                    Algebra.TensorProduct.assoc Algebra.TensorProduct.map BialgEquiv.to_bialg_iso
+                    BialgHom.to_alg_hom BialgHomClass.to_bialg_hom Bialgebra.TensorProduct.assoc
+                    CategoryStruct-comp CategoryStruct-id Coalgebra.TensorProduct.assoc Equiv.refl
+                    FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+                    FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.compr₂ₛₗ
+                    LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂'
+                    LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
+                    LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk
+                    RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.assoc
+                    TensorProduct.AlgebraTensorModule.curry TensorProduct.AlgebraTensorModule.lcurry
+                    TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
+                    TensorProduct.AlgebraTensorModule.mk TensorProduct.curry TensorProduct.lcurry
+                    TensorProduct.lift TensorProduct.lift-equiv TensorProduct.lift_add_hom
+                    TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul in
+                  refl)
         where
-          p : symm (symm e) ≡ e
-          p = ext λ x.
-              sym (ap (DFunLike.coe (symm (symm e))) (symm_apply_apply e x))
-              ∙ symm_apply_apply (symm e) _
+          ext3 :
+              (A B C : BialgCat {ℓ, ℓ} R) (D : AlgCat {ℓ, ℓ} R)
+              {f g : (↥ᴮᴬ A ⊗⟨ R ⟩ ↥ᴮᴬ B) ⊗⟨ R ⟩ ↥ᴮᴬ C →ₐ⟨ R ⟩ ↥ᴬ D}
+              (h : (x : ↥ᴮᴬ A) (y : ↥ᴮᴬ B) (z : ↥ᴮᴬ C)
+                → ⟦ f ⟧ ((x ⊗ₜ⟨ R ⟩ y) ⊗ₜ⟨ R ⟩ z) ≡ ⟦ g ⟧ ((x ⊗ₜ⟨ R ⟩ y) ⊗ₜ⟨ R ⟩ z))
+              → f ≡ g
+          ext3 A B C D h =
+              unfold AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+                AlgEquiv.of_linear_equiv AlgEquiv.to_alg_hom AlgEquiv.to_algebra_iso AlgHom.id
+                AlgHom.of_linear_map AlgHom.to_linear_map
+                Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product
+                Algebra.TensorProduct.assoc Algebra.TensorProduct.map BialgEquiv.to_bialg_iso
+                BialgHom.to_alg_hom BialgHomClass.to_bialg_hom Bialgebra.TensorProduct.assoc
+                CategoryStruct-comp CategoryStruct-id Coalgebra.TensorProduct.assoc Equiv.refl
+                FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+                FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.compr₂ₛₗ LinearMap.flip
+                LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+                LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
+                List.foldl Quotient.lift_on' Quotient.mk RingHomClass.to_ring_hom
+                TensorProduct.AlgebraTensorModule.assoc TensorProduct.AlgebraTensorModule.curry
+                TensorProduct.AlgebraTensorModule.lcurry TensorProduct.AlgebraTensorModule.lift
+                TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
+                TensorProduct.curry TensorProduct.lcurry TensorProduct.lift TensorProduct.lift-equiv
+                TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk
+                TensorProduct.tmul in
+              Algebra.TensorProduct.ext
+                (Algebra.TensorProduct.ext (AlgHom.ext λ x. h x (𝟙 ⦃i = _⦄) (𝟙 ⦃i = _⦄))
+                  (AlgHom.ext λ y. h (𝟙 ⦃i = _⦄) y (𝟙 ⦃i = _⦄)))
+                (AlgHom.ext (h (𝟙 ⦃i = _⦄) (𝟙 ⦃i = _⦄)))
 
-      pub to_bialg_iso-hom : to_bialg_iso.hom ≡ BialgCat.of_hom (BialgHomClass.to_bialg_hom e)
-      unfolding to_bialg_iso
-      to_bialg_iso-hom = refl
+      pub inducing_functor_data-left_unitor-eq : (X : BialgCat {ℓ, ℓ} R)
+          → forget₂⟨ has_forget_to_algebra ⟩
+              $₁ (Root.MonoidalCategory.left_unitor ⌜ BialgCat R ⌝ X).hom
+            ≐ ((Iso.symm (inducing_functor_data-cast_mu_iso (
+                      Iso.refl ⌜ AlgCat R ⌝ (
+                        (forget₂⟨ has_forget_to_algebra ⟩).obj
+                          (Root.MonoidalCategory.tensor_unit ⌜ BialgCat R ⌝)
+                        ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj X)))
+                  ≪≫ (Iso.symm (inducing_functor_data-cast_epsilon_iso
+                          (Iso.refl ⌜ AlgCat R ⌝ (𝟙ᵗ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ)))
+                      ⊗ᵢ Iso.refl ⌜ AlgCat R ⌝ ((forget₂⟨ has_forget_to_algebra ⟩).obj X)))
+                ≪≫ λ_ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_algebra ⟩).obj X)).hom
+      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+          AlgEquiv.to_alg_hom AlgEquiv.to_algebra_iso AlgHom.comp AlgHom.id AlgHom.of_linear_map
+          AlgHom.restrict_scalars AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product
+          Algebra.TensorProduct.include_left Algebra.TensorProduct.include_left_ring_hom
+          Algebra.TensorProduct.include_right Algebra.TensorProduct.lid Algebra.TensorProduct.map
+          BialgEquiv.to_bialg_iso BialgHom.to_alg_hom BialgHomClass.to_bialg_hom
+          Bialgebra.TensorProduct.lid CategoryStruct-comp CategoryStruct-id
+          Coalgebra.TensorProduct.lid DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
+          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+          LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+          LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
+          List.foldl Quotient.lift_on' Quotient.mk RingHomClass.to_ring_hom
+          TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
+          TensorProduct.AlgebraTensorModule.mk TensorProduct.lid TensorProduct.lift
+          TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk TensorProduct.tmul
+      inducing_functor_data-left_unitor-eq X =
+          in_eq
+            let m : Monoid R =
+                mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero-to_monoid
+                  ⦃i = CommMonoidWithZero.to_monoid_with_zero
+                    ⦃i = CommSemiring.to_comm_monoid_with_zero⦄⦄ in
+              let a : Algebra R R = Algebra.id R in
+              AlgCat.hom_ext R
+                unfold AlgCat-carrier AlgCat.monoidal_category_struct-cast_left_unitor
+                    AlgCat.of_hom-cast Algebra.cast_alg_cat_carrier Algebra.cast_bialg_cat_carrier
+                    inducing_functor_data-cast_epsilon_iso inducing_functor_data-cast_mu_iso
+                    BialgCat-carrier monoidal_category_struct-cast_left_unitor of_hom-cast in
+                  let s = Ring-to_semiring ⦃i = X.inst_ring⦄ in
+                  let b =
+                    Bialgebra-to_algebra ⦃cR = cR⦄ ⦃cA = X.carrier.coded⦄ ⦃sA = s⦄
+                      ⦃i = X.inst_bialgebra⦄ in
+                  Algebra.TensorProduct.ext ⦃cR = cR⦄ ⦃cS = cR⦄ ⦃cA = cR⦄ ⦃cB = _⦄
+                    ⦃cC = X.carrier.coded⦄ ⦃sA = CommSemiring-to_semiring⦄ ⦃algRA = a⦄ ⦃sB = s⦄
+                    ⦃algRB = b⦄ ⦃sC = s⦄ ⦃algRC = b⦄ ⦃algSA = a⦄ ⦃algRS = a⦄ ⦃algSC = b⦄
+                    ⦃stR = IsScalarTower.left R ⦃mM = m⦄ ⦃actMα = Monoid.to_mul_action R ⦃mM = m⦄⦄⦄
+                    ⦃stR' = IsScalarTower.left R ⦃mM = m⦄
+                      ⦃actMα = (Algebra.to_module ⦃cR = cR⦄ ⦃cA = X.carrier.coded⦄ ⦃sA = s⦄
+                        ⦃algRA = b⦄).to_distrib_mul_action.to_mul_action⦄⦄
+                    refl refl
 
-      pub to_bialg_iso-inv :
-          to_bialg_iso.inv ≡ BialgCat.of_hom (BialgHomClass.to_bialg_hom (symm e))
-      unfolding to_bialg_iso
-      to_bialg_iso-inv = refl
+      pub inducing_functor_data-right_unitor-eq : (X : BialgCat R)
+          → forget₂⟨ has_forget_to_algebra ⟩
+              $₁ (Root.MonoidalCategory.right_unitor ⌜ BialgCat R ⌝ X).hom
+            ≐ ((Iso.symm (inducing_functor_data-cast_mu_iso (
+                      Iso.refl ⌜ AlgCat R ⌝ (
+                        (forget₂⟨ has_forget_to_algebra ⟩).obj X
+                        ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩
+                          (forget₂⟨ has_forget_to_algebra ⟩).obj
+                            (Root.MonoidalCategory.tensor_unit ⌜ BialgCat R ⌝))))
+                  ≪≫ (Iso.refl ⌜ AlgCat R ⌝ ((forget₂⟨ has_forget_to_algebra ⟩).obj X)
+                      ⊗ᵢ Iso.symm (inducing_functor_data-cast_epsilon_iso
+                          (Iso.refl ⌜ AlgCat R ⌝ (𝟙ᵗ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ)))))
+                ≪≫ ρ_ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_algebra ⟩).obj X)).hom
+      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgEquiv.to_alg_hom AlgEquiv.to_algebra_iso
+          AlgHom.comp AlgHom.id AlgHom.of_linear_map AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
+          Algebra.TensorProduct.rid BialgEquiv.to_bialg_iso BialgHom.to_alg_hom
+          BialgHomClass.to_bialg_hom Bialgebra.TensorProduct.rid CategoryStruct-comp
+          CategoryStruct-id Coalgebra.TensorProduct.rid DFunLike.coe Equiv.refl FreeAddMonoid.lift
+          FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+          LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+          LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
+          List.foldl Quotient.lift_on' Quotient.mk RingHomClass.to_ring_hom
+          TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
+          TensorProduct.AlgebraTensorModule.mk TensorProduct.AlgebraTensorModule.rid
+          TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk
+          TensorProduct.tmul
+      inducing_functor_data-right_unitor-eq X = in_eq (
+          AlgCat.hom_ext R
+            unfold inducing_functor_data-cast_mu_iso in
+              h ⦃cA = _⦄ ⦃rA = _⦄ ⦃aA = _⦄ _ _ λ a b. refl)
+        where
+          h :
+              {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Semiring A⦄ ⦃aA : Algebra R A⦄
+              (φ ψ : A ⊗⟨ R ⟩ R →ₐ⟨ R ⟩ A)
+              → ((a : A) (b : R) → ⟦ φ ⟧ (a ⊗ₜ⟨ R ⟩ b) ≡ ⟦ ψ ⟧ (a ⊗ₜ⟨ R ⟩ b))
+              → φ ≡ ψ
+          h φ ψ e = Algebra.TensorProduct.ext' e
 
-    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ where
-      pub to_bialg_iso_refl : ⦃rX : Ring X⦄ ⦃biaRX : Bialgebra R X⦄
-          → to_bialg_iso (Root.BialgEquiv.refl R X)
-            ≡ Root.Iso.refl BialgCat.category (BialgCat.of R X)
-      unfolding mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv.refl AddEquivClass.to_add_equiv
-          BialgCat.of_hom-cast to_bialg_iso symm BialgHom.id BialgHomClass.to_bialg_hom
-          CategoryStruct-id CoalgEquiv.of_class CoalgEquiv.refl CoalgEquiv.symm DFunLike.coe
-          Equiv.refl EquivLike.to_equiv LinearEquiv.refl SemilinearEquivClass.semilinear_equiv
-      to_bialg_iso_refl = refl
+      -- The data needed to induce a `MonoidalCategory` structure via
+      -- `monoidal_category_struct` and the forgetful functor to algebras.
+      unfoldable pub inducing_functor_data :
+          Monoidal.InducingFunctorData forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = R} ⟩
+      unfolding AlgHom.comp AlgHom.id AlgHom.of_linear_map AlgHom.to_linear_map
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
+          BialgHom.id BialgHom.to_alg_hom Bialgebra.TensorProduct.map CoalgHom.id CoalgHom.of_class
+          Coalgebra.TensorProduct.map RingHomClass.to_ring_hom
+      inducing_functor_data = record {
+        μiso = λ x x'. inducing_functor_data-cast_mu_iso (
+            Iso.refl ⌜ AlgCat R ⌝ (
+              (forget₂⟨ has_forget_to_algebra ⟩).obj x
+              ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj x'));
+        whisker_left_eq' = enc inducing_functor_data-whisker_left-eq;
+        whisker_right_eq' = enc inducing_functor_data-whisker_right-eq;
+        tensor_hom_eq' = enc inducing_functor_data-tensor_hom-eq;
+        εiso =
+            inducing_functor_data-cast_epsilon_iso (Iso.refl ⌜ AlgCat R ⌝ (𝟙ᵗ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ));
+        associator_eq' = inducing_functor_data-associator-eq;
+        left_unitor_eq' = inducing_functor_data-left_unitor-eq;
+        right_unitor_eq' = inducing_functor_data-right_unitor-eq;
+      }
 
-      pub to_bialg_iso_symm :
-          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄ ⦃biaRX : Bialgebra R X⦄
-          ⦃biaRY : Bialgebra R Y⦄ (e : X ≃ₐc⟨ R ⟩ Y)
-          → to_bialg_iso (symm e) ≡ Iso.symm (to_bialg_iso e)
-      unfolding AddEquivClass.to_add_equiv to_bialg_iso symm CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      to_bialg_iso_symm e = refl
+    unfoldable abbrev pub inducing_functor_data-ε_iso-cast {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄
+        (x : 𝟙ᵗ ⌜ ⌜ AlgCat α ⌝ ⌝ᵐ
+          ≅ (forget₂⟨ has_forget_to_algebra {R = α} ⟩).obj
+              (Root.MonoidalCategory.tensor_unit ⌜ BialgCat {ℓ, ℓ} α ⌝))
+        → 𝟙ᵗ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ≅ 𝟙ᵗ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ
+    unfolding BialgCat-carrier
+    inducing_functor_data-ε_iso-cast x = x
 
-      pub to_bialg_iso_trans :
-          {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃rX : Ring X⦄ ⦃rY : Ring Y⦄
-          ⦃rZ : Ring Z⦄ ⦃biaRX : Bialgebra R X⦄ ⦃biaRY : Bialgebra R Y⦄ ⦃biaRZ : Bialgebra R Z⦄
-          (e : X ≃ₐc⟨ R ⟩ Y) (f : Y ≃ₐc⟨ R ⟩ Z)
-          → to_bialg_iso (trans e f) ≡ to_bialg_iso e ≪≫ to_bialg_iso f
-      unfolding AddEquivClass.to_add_equiv BialgCat.of_hom-cast to_bialg_iso symm trans
-          BialgHom.comp BialgHomClass.to_bialg_hom CategoryStruct-comp CoalgEquiv.of_class
-          CoalgEquiv.symm CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe Equiv.trans
-          EquivLike.to_equiv LinearEquiv.trans LinearMap.of_class
-          SemilinearEquivClass.semilinear_equiv
-      to_bialg_iso_trans e f = refl
+    pub inducing_functor_data-ε_iso {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        → inducing_functor_data-ε_iso-cast (inducing_functor_data R).εiso
+          ≡ Iso.refl ⌜ AlgCat R ⌝ (𝟙ᵗ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ)
+    unfolding inducing_functor_data BialgCat-carrier
+    inducing_functor_data-ε_iso R = refl
 
-pub mod Iso where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- Build a `BialgEquiv` from an isomorphism in the category
-    -- `BialgCat R`.
-    unfoldable pub to_bialg_equiv {κ} :
-        {X Y : BialgCat {ℓ, κ} R} (i : X ≅⟨ BialgCat.category ⟩ Y) → ↥ᴮᴬ X ≃ₐc⟨ R ⟩ ↥ᴮᴬ Y
-    to_bialg_equiv {X} {Y} i = record {
-      to_coalg_equiv = record {
-        to_coalg_hom = (BialgCat.Hom.to_bialg_hom (⇓ i.hom)).to_coalg_hom;
-        inv_fun = ⟦ BialgCat.Hom.to_bialg_hom (⇓ i.inv) ⟧;
-        left_inv' =
-            unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-              CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
-            in_all λ x. in_eq (
-              ap (λ (x' : BialgCat.Hom X X). ⟦ BialgCat.Hom.to_bialg_hom x' ⟧ x)
-                λ j. ⇓ (hom-inv-id i j));
-        right_inv' =
-            unfold BialgHom.comp BialgHom.id CategoryStruct-comp CategoryStruct-id CoalgHom.comp
-              CoalgHom.id CoalgHom.of_class DFunLike.coe LinearMap.of_class in
-            in_all λ x. in_eq (
-              ap (λ (x' : BialgCat.Hom Y Y). ⟦ BialgCat.Hom.to_bialg_hom x' ⟧ x)
-                λ j. ⇓ (inv-hom-id i j));
-      };
-      map_mul'' = recode (BialgHom.map-mul' (BialgCat.Hom.to_bialg_hom (⇓ i.hom)));
-    }
+    unfoldable abbrev pub inducing_functor_data-μ_iso-cast {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a b : BialgCat {ℓ, ℓ} α}
+        (x : (forget₂⟨ has_forget_to_algebra {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ AlgCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj b
+          ≅ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj
+              (Root.MonoidalCategory.tensor_obj ⌜ BialgCat {ℓ, ℓ} α ⌝ a b))
+        → (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj b
+          ≅ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ AlgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = α} ⟩).obj b
+    unfolding AlgCat-carrier BialgCat-carrier
+    inducing_functor_data-μ_iso-cast x = x
 
-    mod _ {κ} {X : BialgCat {ℓ, κ} R} where
-      pub to_bialg_equiv-to_bialg_hom : {Y : BialgCat R} (i : X ≅⟨ BialgCat.category ⟩ Y)
-          → BialgHomClass.to_bialg_hom (to_bialg_equiv i) ≡ (⇓ i.hom).to_bialg_hom'
-      unfolding BialgHomClass.to_bialg_hom DFunLike.coe to_bialg_equiv
-      to_bialg_equiv-to_bialg_hom i = refl
+    pub inducing_functor_data-μ_iso {ℓ} :
+        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (x y : BialgCat R)
+        → inducing_functor_data-μ_iso-cast ((inducing_functor_data R).μiso x y)
+          ≡ Iso.refl ⌜ AlgCat R ⌝ (
+              (forget₂⟨ has_forget_to_algebra ⟩).obj x
+              ⊗ᶜ⟨ ⌜ ⌜ AlgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_algebra ⟩).obj y)
+    unfolding inducing_functor_data inducing_functor_data-μ_iso-cast
+    inducing_functor_data-μ_iso R x y = refl
 
-      pub to_bialg_equiv_refl :
-          to_bialg_equiv (Root.Iso.refl BialgCat.category X) ≡ Root.BialgEquiv.refl R (↥ᴮᴬ X)
-      unfolding mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv.refl BialgHom.id CategoryStruct-id
-          CoalgEquiv.refl DFunLike.coe to_bialg_equiv
-      to_bialg_equiv_refl = refl
+  instance abbrev pub monoidal_category {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Root.MonoidalCategory ⌜ BialgCat {ℓ, ℓ} R ⌝
+  monoidal_category R =
+      Monoidal.induced forget₂⟨ has_forget_to_algebra ⟩
+        ⦃faiF = forget₂_faithful ⦃cFC = _⦄ ⦃flFC = _⦄ ⦃cFD = _⦄ ⦃flFD = _⦄
+          ⦃forCD = has_forget_to_algebra {ℓ, ℓ} {R = R}⦄⦄
+        (BialgCat.MonoidalCategory.inducing_functor_data R)
 
-      pub to_bialg_equiv_symm : {Y : BialgCat R} (e : X ≅⟨ BialgCat.category ⟩ Y)
-          → to_bialg_equiv (symm e) ≡ BialgEquiv.symm (to_bialg_equiv e)
-      unfolding AddEquivClass.to_add_equiv BialgEquiv.symm CoalgEquiv.of_class CoalgEquiv.symm
-          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv to_bialg_equiv
-          SemilinearEquivClass.semilinear_equiv
-      to_bialg_equiv_symm e = refl
+  -- The forgetful functor from `BialgCat R` to `AlgCat R` as a monoidal functor.
+  instance abbrev pub monoidal_alg_cat {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      → Functor.Monoidal forget₂⟨ has_forget_to_algebra {ℓ, ℓ} {R = R} ⟩
+  monoidal_alg_cat R =
+      Monoidal.from_induced_monoidal forget₂⟨ has_forget_to_algebra ⟩
+        ⦃faiF = forget₂_faithful ⦃cFC = _⦄ ⦃flFC = _⦄ ⦃cFD = _⦄ ⦃flFD = _⦄
+          ⦃forCD = has_forget_to_algebra {ℓ, ℓ} {R = R}⦄⦄
+        (MonoidalCategory.inducing_functor_data R)
 
-      pub to_bialg_equiv_trans :
-          {Y Z : BialgCat R} (e : X ≅⟨ BialgCat.category ⟩ Y) (f : Y ≅⟨ BialgCat.category ⟩ Z)
-          → to_bialg_equiv (e ≪≫ f) ≡ BialgEquiv.trans (to_bialg_equiv e) (to_bialg_equiv f)
-      unfolding AddEquivClass.to_add_equiv BialgEquiv.trans BialgHom.comp CategoryStruct-comp
-          CoalgEquiv.of_class CoalgEquiv.trans CoalgHom.comp CoalgHom.of_class DFunLike.coe
-          Equiv.trans EquivLike.to_equiv to_bialg_equiv LinearEquiv.trans LinearMap.of_class
-          SemilinearEquivClass.semilinear_equiv
-      to_bialg_equiv_trans e f = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ where
+    unfoldable abbrev pub monoidal_coalg_cat-cast_ε_iso :
+        (x : 𝟙ᵗ ⌜ ⌜ CoalgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ≅ 𝟙ᵗ ⌜ ⌜ CoalgCat {ℓ, ℓ} α ⌝ ⌝ᵐ)
+        → 𝟙ᵗ ⌜ ⌜ CoalgCat {ℓ, ℓ} α ⌝ ⌝ᵐ
+          ≅ (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj (𝟙ᵗ ⌜ ⌜ BialgCat {ℓ, ℓ} α ⌝ ⌝ᵐ)
+    unfolding BialgCat-carrier
+    monoidal_coalg_cat-cast_ε_iso x = x
 
-pub mod BialgCat where
-  instance pub forget_reflects_isos {ℓ κ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      → Functor.ReflectsIsomorphisms ⦃𝒟 = _⦄ (forget {ℓ, κ} R)
-  unfolding BialgEquiv.to_bialg_iso BialgHomClass.to_bialg_hom DFunLike.coe
-  forget_reflects_isos {R} ⦃cR⦄ =
-      let instance t = CategoryTheory.types {κ} in
-      Functor.ReflectsIsomorphisms.mk λ X Y f hf.
-        let g = Hom.to_bialg_hom (⇓ f) in
-        let s = Iso.to_equiv (as_iso ⦃cC = U-coded⦄ (forget R $₁ f) ⦃isof = hf⦄) in
-        let e : ↥ᴮᴬ X ≃ₐc⟨ R ⟩ ↥ᴮᴬ Y = record {
-          to_coalg_equiv = record {
-            to_coalg_hom = g.to_coalg_hom;
-            inv_fun = Equiv.inv_fun s;
-            left_inv' = equiv_left s;
-            right_inv' = equiv_right s;
-          };
-          map_mul'' = recode (BialgHom.map-mul' g);
-        } in
-        let h = Iso.is_iso_hom (BialgEquiv.to_bialg_iso e) in
-        IsIso.intro unfold BialgCat-carrier in IsIso.out ⦃cC = coded ⦃cR = cR⦄⦄ ⦃i = h⦄
+    unfoldable abbrev pub monoidal_coalg_cat-cast_μ_iso :
+        {a b : BialgCat {ℓ, ℓ} α}
+        (x : (forget₂⟨ has_forget_to_coalgebra {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ CoalgCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj b
+          ≅ (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ CoalgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩
+              (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj b)
+        → (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ CoalgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩
+              (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj b
+          ≅ (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = α} ⟩).obj
+              (a ⊗ᶜ⟨ ⌜ ⌜ BialgCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ b)
+    unfolding BialgCat-carrier ModuleCat-carrier
+    monoidal_coalg_cat-cast_μ_iso x = x
 
-pub from BialgCat use forget_reflects_isos as BialgCat-forget_reflects_isos
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub monoidal_coalg_cat-μ_iso-hom_natural_left :
+        (X Y : BialgCat {ℓ, ℓ} R) (f : X ⟶ Y) (X' : BialgCat {ℓ, ℓ} R)
+        → forget₂⟨ has_forget_to_coalgebra ⟩ $₁ f ▷ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X'
+            ≫ (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj Y
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X'))).hom
+          ≐ (monoidal_coalg_cat-cast_μ_iso (
+              Iso.refl ⌜ CoalgCat R ⌝ (
+                (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+                ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X'))).hom
+            ≫ forget₂⟨ has_forget_to_coalgebra ⟩ $₁ (f ▷ X')
+    unfolding BialgCat-carrier BialgHom.id Bialgebra.TensorProduct.map CategoryStruct-comp
+        CategoryStruct-id CoalgHom.comp CoalgHom.of_class Coalgebra.TensorProduct.map DFunLike.coe
+        LinearMap.of_class ModuleCat-carrier
+    monoidal_coalg_cat-μ_iso-hom_natural_left _ _ _ _ = in_refl
+
+    pub monoidal_coalg_cat-μ_iso-hom_natural_right : El (
+        ∀₄ᵖ λ (X Y X' : BialgCat R) (f : X ⟶ Y).
+          (forget₂⟨ has_forget_to_coalgebra ⟩).obj X' ◁ forget₂⟨ has_forget_to_coalgebra ⟩ $₁ f
+            ≫ (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj X'
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj Y))).hom
+          ≡ᵖ (monoidal_coalg_cat-cast_μ_iso (
+              Iso.refl ⌜ CoalgCat R ⌝ (
+                (forget₂⟨ has_forget_to_coalgebra ⟩).obj X'
+                ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X))).hom
+            ≫ forget₂⟨ has_forget_to_coalgebra ⟩ $₁ (X' ◁ f))
+    unfolding BialgCat-carrier BialgHom.id Bialgebra.TensorProduct.map CategoryStruct-comp
+        CategoryStruct-id CoalgHom.comp CoalgHom.of_class Coalgebra.TensorProduct.map DFunLike.coe
+        LinearMap.of_class ModuleCat-carrier
+    monoidal_coalg_cat-μ_iso-hom_natural_right = in_all₂ λ _ _. in_all₂ λ _ _. in_refl
+
+    pub monoidal_coalg_cat-associativity : (X Y Z : BialgCat R)
+        → (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj Y))).hom
+              ▷ (forget₂⟨ has_forget_to_coalgebra ⟩).obj Z
+            ≫ (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj (X ⊗ᶜ⟨ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ ⟩ Y)
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj Z))).hom
+            ≫ forget₂⟨ has_forget_to_coalgebra ⟩ $₁ (α_ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ X Y Z).hom
+          ≐ (α_
+              ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ
+              ((forget₂⟨ has_forget_to_coalgebra ⟩).obj X)
+              ((forget₂⟨ has_forget_to_coalgebra ⟩).obj Y)
+              ((forget₂⟨ has_forget_to_coalgebra ⟩).obj Z)).hom
+            ≫ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+              ◁ (monoidal_coalg_cat-cast_μ_iso (
+                  Iso.refl ⌜ CoalgCat R ⌝ (
+                    (forget₂⟨ has_forget_to_coalgebra ⟩).obj Y
+                    ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj Z))).hom
+            ≫ (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩
+                    (forget₂⟨ has_forget_to_coalgebra ⟩).obj (Y ⊗ᶜ⟨ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ ⟩ Z)))).hom
+    unfolding BialgEquiv.to_bialg_iso BialgHomClass.to_bialg_hom Bialgebra.TensorProduct.assoc
+        CoalgEquiv.to_coalg_iso CoalgHom.of_class DFunLike.coe
+    monoidal_coalg_cat-associativity X Y Z =
+        in_eq
+          unfold BialgCat-carrier ModuleCat-carrier in
+            gen ((forget₂⟨ has_forget_to_coalgebra ⦃cR = cR⦄ ⟩).obj X)
+              ((forget₂⟨ has_forget_to_coalgebra ⦃cR = cR⦄ ⟩).obj Y)
+              ((forget₂⟨ has_forget_to_coalgebra ⦃cR = cR⦄ ⟩).obj Z)
+              (forget₂⟨ has_forget_to_coalgebra ⦃cR = cR⦄ ⟩
+                $₁ (α_ ⌜ ⌜ BialgCat R ⦃cR = cR⦄ ⌝ ⌝ᵐ X Y Z).hom)
+              (forget₂-coalgebra-map ⦃cR = cR⦄ _ _ (α_ ⌜ ⌜ BialgCat R ⦃cR = cR⦄ ⌝ ⌝ᵐ X Y Z).hom
+                ∙ CoalgCat.hom_ext ⦃cR = cR⦄ _ _ refl)
+      where
+        gen :
+            (A B D : CoalgCat {ℓ, ℓ} R)
+            (f : (A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ B) ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D
+              ⟶ A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (B ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D))
+            → f ≡ (α_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ A B D).hom
+            → 𝟙ᶜ (A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ B) ▷ D
+                ≫ 𝟙ᶜ ((A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ B) ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D)
+                ≫ f
+              ≡ (α_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ A B D).hom
+                ≫ A ◁ 𝟙ᶜ (B ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D)
+                ≫ 𝟙ᶜ (A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (B ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D))
+        gen A B D f e =
+            ap (◌≫ 𝟙ᶜ _ ≫ f)
+              (Root.MonoidalCategory.id-whisker_right (A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ B) D)
+            ∙ Category.id-comp _
+            ∙ Category.id-comp f
+            ∙ e
+            ∙ sym (
+                ap
+                  (λ k.
+                    (α_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ A B D).hom
+                    ≫ k
+                    ≫ 𝟙ᶜ (A ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (B ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D)))
+                  (Root.MonoidalCategory.whisker_left-id A (B ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ D))
+                ∙ ap ((α_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ A B D).hom ≫◌) (Category.id-comp _)
+                ∙ Category.comp-id _)
+
+    pub monoidal_coalg_cat-left_unitality : (X : BialgCat {ℓ, ℓ} R)
+        → (λ_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_coalgebra ⟩).obj X)).hom
+          ≐ (monoidal_coalg_cat-cast_ε_iso (Iso.refl ⌜ CoalgCat R ⌝ (𝟙ᵗ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ))).hom
+              ▷ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+            ≫ (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj (𝟙ᵗ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ)
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X))).hom
+            ≫ forget₂⟨ has_forget_to_coalgebra ⟩ $₁ (λ_ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ X).hom
+    unfolding BialgEquiv.to_bialg_iso BialgHomClass.to_bialg_hom Bialgebra.TensorProduct.lid
+        CoalgEquiv.to_coalg_iso CoalgHom.of_class Coalgebra.TensorProduct.lid DFunLike.coe
+        LinearMap.of_class TensorProduct.lid
+    monoidal_coalg_cat-left_unitality X =
+        let a =
+          mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.id-whisker_right_assoc
+            (𝟙ᵗ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ) ((forget₂⟨ has_forget_to_coalgebra ⟩).obj X)
+            {Z = (forget₂⟨ has_forget_to_coalgebra ⟩).obj X} in
+        let f = (λ_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_coalgebra ⟩).obj X)).hom in
+        let g = forget₂⟨ has_forget_to_coalgebra ⟩ $₁ (λ_ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ X).hom in
+        let b = Category.id-comp g in
+        let h =
+          (monoidal_coalg_cat-cast_μ_iso (
+            Iso.refl ⌜ CoalgCat R ⌝ (
+              (forget₂⟨ has_forget_to_coalgebra ⟩).obj (𝟙ᵗ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ)
+              ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X))).hom
+          ≫ g in
+        in_eq
+          unfold of_hom-cast CoalgCat.monoidal_category_struct-cast_left_unitor
+              CoalgebraStruct.cast_comul_bialg_cat CoalgebraStruct.cast_comul_module_cat
+              CoalgebraStruct.cast_counit_bialg_cat CoalgebraStruct.cast_counit_module_cat_of in
+            CoalgCat.hom_ext ⦃cR = cR⦄ f g (
+              CoalgHom.ext ⦃cR = cR⦄ ⦃cA = _⦄ ⦃cB = _⦄ ⦃mA = _⦄ ⦃modRA = _⦄ ⦃mB = _⦄ ⦃modRB = _⦄
+                ⦃coaRA = _⦄ ⦃coaRB = _⦄ λ x. refl)
+            ∙ sym b
+            ∙ sym (a h)
+
+    pub monoidal_coalg_cat-right_unitality : (X : BialgCat {ℓ, ℓ} R)
+        → (ρ_ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_coalgebra ⟩).obj X)).hom
+          ≐ (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+              ◁ (monoidal_coalg_cat-cast_ε_iso
+                  (Iso.refl ⌜ CoalgCat R ⌝ (𝟙ᵗ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ))).hom
+            ≫ (monoidal_coalg_cat-cast_μ_iso (
+                Iso.refl ⌜ CoalgCat R ⌝ (
+                  (forget₂⟨ has_forget_to_coalgebra ⟩).obj X
+                  ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⌝ ⌝ᵐ ⟩
+                    (forget₂⟨ has_forget_to_coalgebra ⟩).obj (𝟙ᵗ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ)))).hom
+            ≫ forget₂⟨ has_forget_to_coalgebra ⟩ $₁ (ρ_ ⌜ ⌜ BialgCat R ⌝ ⌝ᵐ X).hom
+    unfolding BialgCat-carrier carrier-coded FreeAddMonoid ModuleCat-carrier ModuleCat.carrier-coded
+        TensorProduct TensorProduct.coded
+    monoidal_coalg_cat-right_unitality X = in_eq (
+        CoalgCat.hom_ext ⦃cR = cR⦄ _ _ (
+          CoalgHom.ext ⦃cR = cR⦄ ⦃cA = _⦄ ⦃cB = _⦄ ⦃mA = _⦄ ⦃modRA = _⦄ ⦃mB = _⦄ ⦃modRB = _⦄
+            ⦃coaRA = _⦄ ⦃coaRB = _⦄
+            λ x.
+              unfold Algebra.cast_bialg_cat_carrier monoidal_category_struct-cast of_hom-cast
+                BialgEquiv.to_bialg_iso BialgHomClass.to_bialg_hom Bialgebra.TensorProduct.rid
+                CoalgCat.monoidal_category_struct-cast_right_unitor CoalgEquiv.to_coalg_iso
+                CoalgHom.of_class Coalgebra.TensorProduct.rid CoalgebraStruct.cast_comul_bialg_cat
+                CoalgebraStruct.cast_comul_module_cat CoalgebraStruct.cast_counit_bialg_cat
+                CoalgebraStruct.cast_counit_module_cat_of DFunLike.coe LinearMap.of_class
+                TensorProduct.AlgebraTensorModule.rid in
+              refl)
+        ∙ sym (
+            ap
+              (λ f.
+                f
+                ≫ (𝟙⟨ (CoalgCat.category ⦃cR = cR⦄) ⟩ (
+                      (forget₂⟨ (has_forget_to_coalgebra ⦃cR = cR⦄) ⟩).obj X
+                      ⊗ᶜ⟨ ⌜ ⌜ CoalgCat R ⦃cR = cR⦄ ⌝ ⌝ᵐ ⟩
+                        (forget₂⟨ (has_forget_to_coalgebra ⦃cR = cR⦄) ⟩).obj
+                          (𝟙ᵗ ⌜ ⌜ BialgCat R ⦃cR = cR⦄ ⌝ ⌝ᵐ))
+                    ≫ (forget₂⟨ (has_forget_to_coalgebra ⦃cR = cR⦄) ⟩
+                        $₁ (ρ_ ⌜ ⌜ BialgCat R ⦃cR = cR⦄ ⌝ ⌝ᵐ X).hom)))
+              (Root.MonoidalCategory.whisker_left-id ⦃cC = CoalgCat.coded ⦃cR = cR⦄⦄ _ _)
+            ∙ Category.id-comp ⦃c_obj = CoalgCat.coded ⦃cR = cR⦄⦄ _
+            ∙ Category.id-comp ⦃c_obj = CoalgCat.coded ⦃cR = cR⦄⦄ _))
+
+  -- The forgetful functor from `BialgCat R` to `CoalgCat R` as a monoidal functor.
+  instance abbrev pub monoidal_coalg_cat {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      → Functor.Monoidal forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = R} ⟩
+  monoidal_coalg_cat R = Functor.CoreMonoidal.to_monoidal (record {
+    εiso =
+        monoidal_coalg_cat-cast_ε_iso
+          (Iso.refl ⌜ CoalgCat {ℓ, ℓ} R ⌝ (𝟙ᵗ ⌜ ⌜ CoalgCat {ℓ, ℓ} R ⌝ ⌝ᵐ));
+    μiso = λ x x'. monoidal_coalg_cat-cast_μ_iso {a = x} {b = x'} (
+        Iso.refl ⌜ CoalgCat {ℓ, ℓ} R ⌝ (
+          (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = R} ⟩).obj x
+          ⊗ᶜ⟨ ⌜ ⌜ CoalgCat {ℓ, ℓ} R ⌝ ⌝ᵐ ⟩
+            (forget₂⟨ has_forget_to_coalgebra {ℓ, ℓ} {R = R} ⟩).obj x'));
+    μiso_hom_natural_left' =
+        in_all₃ λ X Y f. in_all (monoidal_coalg_cat-μ_iso-hom_natural_left R X Y f);
+    μiso_hom_natural_right' = monoidal_coalg_cat-μ_iso-hom_natural_right R;
+    associativity' = monoidal_coalg_cat-associativity R;
+    left_unitality' = monoidal_coalg_cat-left_unitality R;
+    right_unitality' = monoidal_coalg_cat-right_unitality R;
+  })
+
+pub from BialgCat use
+    monoidal_category_struct as BialgCat-monoidal_category_struct,
+    monoidal_category as BialgCat-monoidal_category, monoidal_alg_cat as BialgCat-monoidal_alg_cat,
+    monoidal_coalg_cat as BialgCat-monoidal_coalg_cat
 
 -- ── rulesets
-pub ruleset simps = (BialgCat.to_bialg_hom-id, Iso.to_bialg_equiv_symm,
-    BialgEquiv.to_bialg_iso_symm, BialgEquiv.to_bialg_iso_trans, BialgEquiv.to_bialg_iso-hom,
-    BialgCat.of_comul, BialgCat.to_bialg_hom-comp, Iso.to_bialg_equiv-to_bialg_hom,
-    Iso.to_bialg_equiv_trans, BialgCat.of_carrier, BialgEquiv.to_bialg_iso_refl, BialgCat.of_counit,
-    Iso.to_bialg_equiv_refl, BialgEquiv.to_bialg_iso-inv)
+pub ruleset simps = (BialgCat.left_unitor_def,
+    BialgCat.MonoidalCategory.inducing_functor_data-ε_iso, BialgCat.right_unitor_def,
+    BialgCat.MonoidalCategory.inducing_functor_data-μ_iso, BialgCat.associator_def)

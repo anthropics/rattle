@@ -1,17 +1,8 @@
-{
- "functions": [
-  "heads"
- ],
- "verdict": "refused",
- "derivation": "attack/walk6/p70b-heads/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "none",
- "refusal": {
-  "variant": "ParametersInTheReach",
-  "words_of_walk6s_program": [
-   "ParametersInTheReach: 11.5 premise 1: Vec A (suc m) at a₁, reach (n , m)"
-  ],
-  "fields": "not yet pinned",
-  "kind": "NotStructural",
-  "code": "match-parameter-depends-on-what-the-recursion-generalizes"
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub heads : {A : Type 0} {n m : ℕ} → Vec (Vec A (suc m)) n → Vec A n
+heads nil = nil
+heads (cons (cons x xs) rs) = cons x (heads rs)

@@ -1,16 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As CourseOfValuesTupleComponent; where the pattern has a tuple, the call writes a term for the whole of it, `tg (swap (a , b) , n)` against `((a ,
--- b) , …)`. That component is varied, and stands in the reach (matches §8.1, §11.1, §11.4, §11.5).
+-- Recursion two constructors down on the second argument, in the clauses under `loop i` as in those under `base`. Where a node stands is settled at
+-- the root first: the `rec` on the second argument stands ABOVE the split at `S¹`, and meets no face (matches §11.3, "When it is reached"; §11.10).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev swap : ℕ × ℕ → ℕ × ℕ
-swap (a , b) = (b , a)
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 
-abbrev tg : (ℕ × ℕ) × ℕ → ℕ
-tg ((a , b) , zero) = a
-tg ((a , b) , suc zero) = b
-tg ((a , b) , suc (suc n)) = tg (swap (a , b) , n)
+abbrev under : S¹ → ℕ → ℕ
+under base zero = zero
+under base (suc zero) = zero
+under base (suc (suc n)) = suc (under base n)
+under (loop i) zero = zero
+under (loop i) (suc zero) = zero
+under (loop i) (suc (suc n)) = suc (under (loop i) n)

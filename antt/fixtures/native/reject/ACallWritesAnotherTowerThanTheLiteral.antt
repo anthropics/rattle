@@ -1,17 +1,17 @@
--- expect: reject [TypeMismatch] tower
--- message: expected type `T₃ 4`, but this has type `T₃ 3`
--- code: type-of-a-term tower
+-- expect: reject [TypeMismatch] layer
+-- message: expected type `T 0`, but this has type `T 1000000000000`
+-- code: type-of-a-term layer
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The match on `d₃ x` determines `n` to be the literal 3. The recursive call writes four successors there, and a call is typed as an ordinary
--- application of the function (matches §9.7): `x : T₃ 3` does not fit `T₃ 4`.
--- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `tower`; broken: one `suc` more in the call
+-- As ACallWritesAnotherTowerThanTheLiteral, at 10^12: the call has `zero` where the match has determined the literal, and a call is typed as an
+-- ordinary application (matches §9.7): `x : T 1000000000000` does not fit `T 0`. The cost does not grow with the numeral (§7.12).
+-- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `layer`; broken: `zero` for `suc _` in the call
 from Prim.Native.Nat use ℕ, zero, suc
 
-data T₃ : ℕ → Type 0 where
-  c₃ : T₃ 3
-  d₃ : T₃ 3 → T₃ 3
+data T : ℕ → Type 0 where
+  c : T 1000000000000
+  d : T 1000000000000 → T 1000000000000
 
-abbrev tower : (n : ℕ) → T₃ n → ℕ
-tower n c₃ = 0
-tower n (d₃ x) = suc (tower (suc (suc (suc (suc zero)))) x)
+abbrev layer : (n : ℕ) → T n → ℕ
+layer n c = 0
+layer n (d x) = suc (layer zero x)

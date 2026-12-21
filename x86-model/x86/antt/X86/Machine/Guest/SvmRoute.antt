@@ -1,73 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Where events go in an SVM guest. APM 2 15.13, 15.17, 15.21 and 15.33.2.
-use X86.Base.Bits
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Init.{Bool, !◌, if◌then◌else◌, ◌&&◌, ◌==◌, ◌||◌}
-use X86.Machine.Guest.Arrival.{Arrival, Route, Route-divertIf, Route-unless}
-use X86.Machine.Guest.Arrival.Arrival.{
-  doorbell, init, interrupt, nmi, owed, preemption, sipi, user, virtualNmi,
+-- The flushes that a hypervisor asks for. SDM 3C 31.4.3.1, APM 2 15.16. INVEPT is
+-- `TlbOp.invept`.
+use X86.Base.Bits.{Bits}
+use X86.Init.{Bool, [], false, none, some, true, ◌#◌, ◌∷◌}
+use X86.State.Translation.{Asids, NestedReach, TlbFlush}
+use X86.State.Translation.Asids.{all, allButZero, only}
+use X86.State.Translation.NestedReach.{bothTables, guestTables}
+
+unfoldable pub whole : (asids : Asids) (globals : Bool) (nested : NestedReach) → TlbFlush
+whole asids globals nested = record {
+  pages = none;
+  tables = none;
+  pcid = none;
+  globals = globals;
+  widePages = true;
+  asids = asids;
+  nested = nested;
 }
-use X86.Machine.Guest.Arrival.Route.{deliver, divert}
-use X86.State.Control.{SystemFlags-ofBits}
-use X86.State.Mode.{Regs-trapDue}
-use X86.State.Regs.{InterruptShadow, Regs, eqInterruptShadow}
-use X86.State.SvmExit
-use X86.State.SvmState.{SvmGuest}
-use X86.State.Vmcb
-use X86.State.Vmcb.{
-  avicEnable, vGif, vGifEnable, vIgnTpr, vIntrMasking, vIrq, vNmi, vNmiEnable, vNmiMask,
+
+-- INVVPID, types 0 to 3.
+
+-- Chips may keep a 4 MiB page, against the manual.
+unfoldable pub invvpidAddress : (vpid : Bits 32) (la : Bits 64) → TlbFlush
+invvpidAddress vpid la = record {
+  pages = some [ la ];
+  tables = some [ la ];
+  pcid = none;
+  globals = true;
+  widePages = false;
+  asids = only vpid;
+  nested = guestTables;
 }
-use X86.Std.Option
 
-unfoldable pub SvmGuest-interruptFlag : (g : SvmGuest) (r : Regs) → Bool
-SvmGuest-interruptFlag g r =
-    if Vmcb.flag g.vmcb vIntrMasking
-    then (SystemFlags-ofBits (Vmcb.word g.host Vmcb.Save-rflags)).ie
-    else r.systemFlags.ie
+unfoldable pub invvpidContext : (vpid : Bits 32) → TlbFlush
+invvpidContext vpid = whole (only vpid) true guestTables
 
-unfoldable pub SvmGuest-acceptsEvents : (r : Regs) → Bool
-SvmGuest-acceptsEvents r =
-    r.virt.gif && r.interruptShadow == InterruptShadow.none && ! Regs-trapDue r
+unfoldable pub invvpidAll : TlbFlush
+invvpidAll = whole allButZero true guestTables
 
-unfoldable pub SvmGuest-takesVirtual : (g : SvmGuest) (r : Regs) → Bool
-SvmGuest-takesVirtual g r =
-    SvmGuest-acceptsEvents r && (! Vmcb.flag g.vmcb vGifEnable || Vmcb.flag g.vmcb vGif)
+unfoldable pub invvpidKeepGlobals : (vpid : Bits 32) → TlbFlush
+invvpidKeepGlobals vpid = whole (only vpid) false guestTables
 
-unfoldable pub SvmGuest-nmiPending : (g : SvmGuest) → Bool
-SvmGuest-nmiPending g = Vmcb.flag g.vmcb vNmiEnable && Vmcb.flag g.vmcb vNmi
+-- Entry and exit without VPIDs.
+unfoldable pub withoutVpids : TlbFlush
+withoutVpids = invvpidContext (0 # 32)
 
-unfoldable pub SvmGuest-nmiDue : (g : SvmGuest) (r : Regs) → Bool
-SvmGuest-nmiDue g r =
-    SvmGuest-nmiPending g && ! Vmcb.flag g.vmcb vNmiMask && SvmGuest-takesVirtual g r
+-- TLB control 01h, 03h and 07h.
 
-unfoldable pub SvmGuest-requested : (g : SvmGuest) → Bool
-SvmGuest-requested g =
-    if Vmcb.flag g.vmcb avicEnable then Option.isSome g.offered else Vmcb.flag g.vmcb vIrq
+unfoldable pub allAsids : TlbFlush
+allAsids = whole all true bothTables
 
-unfoldable pub SvmGuest-interruptOffered : (g : SvmGuest) → Bool
-SvmGuest-interruptOffered g =
-    if Vmcb.flag g.vmcb avicEnable
-    then Option.any (λ x. Vmcb.vTpr g.vmcb <ᵇ Bits.field x 4 4) g.offered
-    else Vmcb.flag g.vmcb vIrq
-      && (Vmcb.flag g.vmcb vIgnTpr || Vmcb.vTpr g.vmcb <ᵇ Vmcb.vIntrPrio g.vmcb)
+unfoldable pub oneAsid : (asid : Bits 32) → TlbFlush
+oneAsid asid = whole (only asid) true bothTables
 
-unfoldable pub SvmGuest-interruptDue : (g : SvmGuest) (r : Regs) → Bool
-SvmGuest-interruptDue g r =
-    SvmGuest-interruptOffered g && r.systemFlags.ie && SvmGuest-takesVirtual g r
+unfoldable pub asidKeepGlobals : (asid : Bits 32) → TlbFlush
+asidKeepGlobals asid = whole (only asid) false guestTables
 
-unfoldable pub SvmGuest-route : (g : SvmGuest) (r : Regs) → Arrival → Route
-SvmGuest-route g r init = divert
-SvmGuest-route g r nmi = Route-unless (Route-divertIf (Vmcb.intercepts g.vmcb SvmExit.nmi)) (
-    (r.nmiBlocked || r.interruptShadow == InterruptShadow.movSs) && ! g.exitsEarly
-    || Regs-trapDue r)
-SvmGuest-route g r interrupt = Route-unless (Route-divertIf (Vmcb.intercepts g.vmcb SvmExit.intr)) (
-    ! (
-      SvmGuest-interruptFlag g r && (SvmGuest-acceptsEvents r || g.exitsEarly && ! Regs-trapDue r)))
-SvmGuest-route g r sipi = deliver
-SvmGuest-route g r user = deliver
-SvmGuest-route g r preemption = deliver
-SvmGuest-route g r doorbell = Route-unless divert (! Vmcb.flag g.vmcb avicEnable)
-SvmGuest-route g r virtualNmi = Route-unless divert (! SvmGuest-nmiDue g r)
-SvmGuest-route g r owed = Route-unless divert (! SvmGuest-interruptDue g r)
+-- INVLPGA.
+
+unfoldable pub invlpga : (asid : Bits 32) (la : Bits 64) (nested : NestedReach) → TlbFlush
+invlpga asid la nested = record {
+  pages = some [ la ];
+  tables = some [ la ];
+  pcid = none;
+  globals = true;
+  widePages = true;
+  asids = only asid;
+  nested = nested;
+}

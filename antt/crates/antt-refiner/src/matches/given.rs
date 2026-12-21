@@ -1,280 +1,488 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! For display alone: what a leaf's goals list, and each hypothesis as the call whose value it is (matches 20.7a).
+//! The judgments (matches 2, 19.2). None solves a blank.
 
-use super::calls::Member;
-use super::drive::Text;
-use super::{Judge, K, X};
-use crate::told::sym;
-use crate::{Cx, El, Named};
-use antt_matches::sem::{Leaf, Sem};
-use antt_matches::state::{Nodes, Part};
-use antt_tree::finding::{self, Calls, Mark, Sym};
-use antt_tree::syntax::{BinderKind, DeclKind, Origin, Pat, PatId};
-use antt_values::hash::Set;
-use antt_values::{Kind, Name, Node, Tm, Val};
-use std::rc::Rc;
-
-/// How many parts of one argument are followed.
-const MOST_PARTS: usize = 64;
-
-/// What it takes to go back to a leaf.
-pub struct AtALeaf {
-    /// the match's context, and the one with the leaf's names
-    cx: [Cx; 2],
-    base: u32,
-    own: Vec<Option<X>>,
-    nodes: Nodes<K>,
-    live: Vec<X>,
-    block: Vec<u32>,
-}
-
-impl El<'_, '_> {
-    pub fn with_its_terms(&mut self, mut mark: Mark<Tm>, at: u32) -> Mark<Tm> {
-        let at = &*self.matches.leaves[at as usize].clone();
-        self.unless_it_stops(|el| {
-            let text = Text::aside(Default::default(), at.cx[0]);
-            let mut j = Judge::new(el, at.cx[0], &text);
-            (j.base, j.own) = (at.base, at.own.clone());
-            match &mut mark {
-                Mark::Leaf(it) => it.now = j.what_has_left(at, &it.gone),
-                Mark::Calls(it) => {
-                    let (of, most) = ((it.function, &at.block[..]), (MOST_PARTS, true));
-                    it.pairs = j.as_calls(at.cx[1], &at.nodes, of, &it.hypotheses, most);
-                }
-                _ => unreachable!("of a leaf"),
-            }
-        });
-        mark
-    }
-}
+use super::{Judge, K, V, X};
+use crate::unify::Asked;
+use crate::wait::On;
+use antt_matches::sem::*;
+use antt_values::cube::{FIELDS, INDICES};
+use antt_values::shape::referent;
+use antt_values::{
+    ConId, DefId, Kind, Lenv, Levels, Machine, Name, Node, Open, Scope, Tag, Tm, Val, View,
+};
 
 impl Judge<'_, '_, '_> {
-    /// `cx` has the leaf's names.
-    pub fn as_a_goal_lists_it(&mut self, cx: Cx, leaf: &Leaf<K>) -> Cx {
-        if !self.el.tells() {
-            return cx;
+    pub fn answer(&mut self, asked: Asked) -> Ask<bool> {
+        match asked {
+            Asked::Yes => Ok(true),
+            Asked::No => Ok(false),
+            Asked::Waits(on) => self.waits(on),
         }
-        let (lets, level) = (self.cx.depth(), |j: &Self, x: &X| j.bound(*x).level);
-        let rows = Vec::from_iter(self.el.names_of(cx).map(|it| (it.0, it.1)));
-        let terms = self.el.m.terms;
-        let is_named = |l| (rows.iter()).any(|it| it.0.is_some() && it.1.entry(terms) == Some(l));
-        let live = Vec::from_iter(leaf.live.iter().map(|x| level(self, x)));
-        let unnamed = leaf.left_out.iter().filter(|x| !is_named(level(self, x)));
-        let unnamed =
-            Vec::from_iter(unnamed.map(|x| (level(self, x), self.whose(&leaf.nodes, *x))));
-        let hypotheses = leaf.names.iter().filter(|it| it.hypothesis);
-        let named = hypotheses.filter_map(|it| {
-            let var = super::pats::var(self.el.tree, it.name);
-            rows.iter().find_map(|row| match *row {
-                (x, Named::Level(l)) if x == var && l >= lets => Some(l),
-                _ => None,
-            })
-        });
-        let tree = self.el.tree;
-        let blank = |&p: &PatId| match tree[p] {
-            Pat::Var(x) => tree[x].origin == Origin::Blank,
-            it => matches!(it, Pat::Blank | Pat::Record { rest: true, .. }),
-        };
-        let written = self.el.matches.blank_patterns.get_or_insert_with(|| {
-            let all = (0..tree.pats()).map(PatId::new).filter(blank);
-            Rc::new(all.map(|p| tree.pat_at(p)).collect())
-        });
-        let (written, live) = (written.clone(), Set::from_iter(live));
-        let gone = Vec::from_iter((self.base..lets).filter(|l| !live.contains(l)));
-        let at = self.text.clauses[leaf.clause.0 as usize].at;
-        let told = finding::Leaf {
-            own: [self.base, lets],
-            named: named.collect(),
-            blanks: (leaf.blanks.iter().filter(|it| written.contains(&it.0)))
-                .map(|(at, x)| (level(self, x), *at))
-                .collect(),
-            arguments: self.arguments_at(leaf),
-            copy_of: (!leaf.covers.is_empty()).then_some(at),
-            now: Vec::new(),
-            gone,
-            unnamed,
-        };
-        let hypotheses = Vec::from_iter(told.unnamed.iter().map(|it| it.0));
-        let member = self.member_at(at).filter(|_| !hypotheses.is_empty());
-        let block = self.el.functions_around(self.cx);
-        let here = Rc::new(AtALeaf {
-            cx: [self.cx, cx],
-            base: self.base,
-            own: self.own.clone(),
-            nodes: super::calls::lean(&leaf.nodes, &|_| false),
-            live: leaf.live.clone(),
-            block: block.iter().map(|it| it.1).collect(),
-        });
-        // (an editor's run takes the steps of the command's)
-        if self.el.tells_without_hovers() {
-            self.holds(leaf.nodes.label.rows.len() * 64 + self.own.len() * 16);
-        }
-        self.el.matches.leaves.push(here);
-        let here = self.el.matches.leaves.len() as u32 - 1;
-        let cx = self.el.mark_a_leaf(cx, Mark::Leaf(Box::new(told)), here);
-        let Some(function) = member.map(|it| it.level) else {
-            return cx;
-        };
-        let pairs = Vec::new();
-        let calls = Calls {
-            function,
-            hypotheses,
-            pairs,
-        };
-        self.el.mark_a_leaf(cx, Mark::Calls(calls), here)
     }
 
-    /// At an absurd clause.
-    pub fn as_a_block_lists_it(&mut self, cx: Cx, live: &[X]) -> Cx {
-        if !self.el.tells() {
-            return cx;
+    pub fn converts(&mut self, ty: Option<Val>, a: Val, b: Val) -> Ask<bool> {
+        self.going()?;
+        let (ty, a, b) = (ty.map(|ty| self.amb(ty)), self.amb(a), self.amb(b));
+        if a == b {
+            return Ok(true);
         }
-        let (lets, live) = (
-            self.cx.depth(),
-            Vec::from_iter(live.iter().map(|x| self.bound(*x).level)),
-        );
-        let told = finding::Leaf {
-            own: [self.base, lets],
-            gone: (self.base..lets).filter(|l| !live.contains(l)).collect(),
-            unnamed: Vec::new(),
-            named: Vec::new(),
-            blanks: Vec::new(),
-            arguments: None,
-            copy_of: None,
-            now: Vec::new(),
-        };
-        self.el.mark_cx(cx, Mark::Leaf(Box::new(told)))
-    }
-
-    fn whose(&self, nodes: &Nodes<K>, mut x: X) -> Option<Option<Sym>> {
-        while let Some(like) = self.bound(x).like {
-            x = like;
-        }
-        nodes.list.iter().find_map(|node| {
-            let field = match node.telescope.iter().find(|row| row.was == x)?.part {
-                Part::Hypothesis(k) => Part::Field(k),
-                Part::Below => return Some(Some(None)),
-                _ => return None,
-            };
-            let field = self.bound(node.telescope.iter().find(|row| row.part == field)?.was);
-            Some(field.named.then_some(Some(sym(field.name))))
-        })?
-    }
-
-    /// The function in whose clause the place lies.
-    fn member_at(&self, at: super::At) -> Option<Member> {
-        let (tree, block) = (self.el.tree, &self.el.serving(self.cx)?.block);
-        let its = |it: &&Member| match tree[it.decl].kind {
-            DeclKind::Function { clauses, .. } => {
-                (tree[clauses].iter()).any(|c| c.at.start <= at.start && at.end <= c.at.end)
+        let mut asked = self.el.ask(self.cx, ty, a, b);
+        // (a blank at an empty type is given no element, so it is waited for)
+        let m = &mut *self.el.m;
+        if asked == Asked::Yes
+            && !m.reads_empty_types
+            && m.open_in(a).max(m.open_in(b)) == Open::Terms
+        {
+            m.reads_empty_types = true;
+            if let waits @ Asked::Waits(_) = self.el.ask(self.cx, ty, a, b) {
+                asked = waits;
             }
-            _ => false,
-        };
-        (block.members.iter().find(its).cloned()).filter(|_| !self.text.local)
+            self.el.m.reads_empty_types = false;
+        }
+        self.answer(asked)
     }
 
-    /// The function at its arguments as they stand at the leaf, if none is a dimension.
-    pub fn own_call(&mut self, cx: Cx, leaf: &Leaf<K>) -> Option<Val> {
-        self.el.sketch.then_some(())?;
-        let member = self.member_at(self.text.clauses[leaf.clause.0 as usize].at)?;
-        let (label, f) = (
-            &leaf.nodes.label,
-            self.el.m.at_level(cx.k.env, member.level),
-        );
-        label.columns.iter().try_fold(f, |call, slot| {
-            let (argument, ty) = label.row(*slot).held.as_held();
-            ty.map(|_| self.el.m.app(call, argument.val))
+    /// The head form, which is not stuck on a blank.
+    pub fn head(&mut self, v: Val) -> Ask<Val> {
+        self.going()?;
+        let v = self.amb(v);
+        let v = self.el.m.former(v);
+        match self.el.m.blocker(v) {
+            Some(b) => self.waits(On::Blank(b)),
+            None => Ok(v),
+        }
+    }
+
+    pub fn one_element(&mut self, ty: Val) -> Ask<bool> {
+        let outer = std::mem::replace(&mut self.el.m.reads_empty_types, true);
+        let one = self.scope(|j| {
+            let [x, y] = [(); 2].map(|()| j.binder(ty, Hint::Nothing).1.val);
+            j.converts(Some(ty), x, y)
+        });
+        self.el.m.reads_empty_types = outer;
+        one
+    }
+
+    /// Values along a telescope that stands under `before`, each with its type.
+    pub fn typed(
+        &mut self,
+        lv: Lenv,
+        before: &[Val],
+        tele: &[Tm],
+        values: &[Val],
+    ) -> Vec<Typed<V>> {
+        let all = [before, values].concat();
+        let each = |(k, (&ty, &value)): (usize, (&Tm, &Val))| {
+            let ty = self
+                .el
+                .m
+                .later_with(Scope::empty(lv), &all[..before.len() + k], ty);
+            Typed {
+                value: value.into(),
+                ty: ty.into(),
+            }
+        };
+        tele.iter().zip(values).enumerate().map(each).collect()
+    }
+
+    pub fn type_head(&mut self, ty: Val) -> Ask<TypeHead<K>> {
+        if let Some((at, t)) = self.rest_of_a_method(ty)
+            && let Node::Pi(dom, _) = self.el.m.node(t)
+        {
+            self.going()?;
+            let dom = self.el.m.eval_in(at, dom);
+            let dom = Dom::Term(self.amb(dom).into());
+            return Ok(TypeHead::Pi { dom, cod: ty });
+        }
+        let ty = self.by_its_clauses(ty);
+        let ty = self.head(ty)?;
+        let m = &mut *self.el.m;
+        Ok(match m.view(ty) {
+            View::Type(_) => TypeHead::Universe,
+            View::Interval | View::CofSort | View::ProofSort(_) => TypeHead::Former,
+            View::Data(d, sort, lv, all) => {
+                let (params, tele, all) = (&m.data(d).params, m.tele(ty, INDICES), all.to_vec());
+                let (ps, indices) = all.split_at(params.len());
+                TypeHead::Data {
+                    sort: (d, sort),
+                    levels: m.terms.levels(lv.levels()).to_vec(),
+                    indices: self.typed(lv, ps, tele, indices),
+                    ps: self.typed(lv, &[], params, ps),
+                }
+            }
+            view @ (View::Record(..) | View::RecTy(..)) => {
+                let fields = m.terms.labels(m.labels(ty)).to_vec();
+                let (of, len) = (TeleOf::Record(ty.into()), fields.len());
+                let declared = match view {
+                    View::Record(r, lv, ps) => {
+                        let params = &m.record(r).params;
+                        Some((r, self.typed(lv, &[], params, &ps.to_vec())))
+                    }
+                    _ => None,
+                };
+                let tele = Tele { of, len };
+                TypeHead::Record {
+                    fields,
+                    tele,
+                    declared,
+                }
+            }
+            View::Pi(..) => {
+                let dom = m.pi_dom(ty);
+                let dom = match m.view(dom) {
+                    View::Interval => Dom::Dimension,
+                    View::CofSort => Dom::Cofibration(dom.into()),
+                    View::ProofSort(face) => Dom::Proof(dom.into(), face),
+                    _ => Dom::Term(dom.into()),
+                };
+                TypeHead::Pi { dom, cod: ty }
+            }
+            View::Ext(dims, ..) => TypeHead::Ext {
+                dims: dims as usize,
+            },
+            View::Sub(..) => TypeHead::Subtype,
+            _ => TypeHead::Stuck,
         })
     }
 
-    fn arguments_at(&mut self, leaf: &Leaf<K>) -> Option<Vec<(Sym, Option<u32>)>> {
-        let member = self.member_at(self.text.clauses[leaf.clause.0 as usize].at)?;
-        let DeclKind::Function { ty, .. } = self.el.tree[member.decl].kind else {
-            unreachable!("a function")
-        };
-        let (label, mut all) = (&leaf.nodes.label, Vec::new());
-        let mut columns = label.columns.iter();
-        for (kind, x) in self.el.written_binders(ty) {
-            let is = match (kind, kind != BinderKind::Cof && columns.len() > 0) {
-                (_, true) => {
-                    let row = label.row(*columns.next().expect("one is left"));
-                    let held = row.held.as_held().0.val;
-                    let bare = (self.kind(held) == Some(Kind::Var)).then(|| self.el.m.aux(held));
-                    row.own.map(|x| self.bound(x).level).or(bare)
-                }
-                (BinderKind::Implicit | BinderKind::Instance, _) => None,
-                _ => continue,
-            };
-            let name = x.map(|x| self.el.name(self.el.tree[x].name));
-            all.extend(name.filter(|it| *it != Name(0)).map(|it| (sym(it), is)));
+    /// A variable of the match, or a path of projections on one, as it stands.
+    fn as_a_component(&self, mut v: Val) -> Option<(X, Vec<Name>)> {
+        let mut path = Vec::new();
+        while self.kind(v)? == Kind::Proj {
+            path.push(Name(self.el.m.aux(v)));
+            v = self.el.m.part(v, 0);
         }
-        Some(all)
+        path.reverse();
+        let x = self
+            .own_at(self.el.m.aux(v))
+            .filter(|_| v.tag() == Tag::Var)?;
+        Some((x, path))
     }
 
-    fn what_has_left(&mut self, leaf: &AtALeaf, gone: &[u32]) -> Vec<[Tm; 2]> {
-        let (mut named, mut all, cx) = (Vec::new(), Vec::new(), leaf.cx[1]);
-        for &x in &leaf.live {
-            let ty = self.el.type_as_stated(cx.k, self.bound(x).level);
-            let ty = self.el.quote(cx, ty);
-            let names = |l: &&u32| {
-                let index = cx.index(**l);
-                self.el.m.terms.mentions(ty, index, index + 1)
-            };
-            named.extend(gone.iter().filter(names));
+    pub fn value_head(&mut self, Typed { value, ty }: Typed<V>) -> Ask<ValueHead<K>> {
+        let (v, ty) = (self.head(value.val)?, self.head(ty.val)?);
+        if let Some(written) = self.as_written(value, v, ty) {
+            return Ok(written);
         }
-        named.sort_unstable();
-        named.dedup();
-        for x in named
-            .into_iter()
-            .filter_map(|l| self.own_at(l))
-            .collect::<Vec<_>>()
+        let found = |(x, path): (X, Vec<Name>)| match path.is_empty() {
+            true => ValueHead::Variable(x),
+            false => ValueHead::Component { of: x, path },
+        };
+        if let View::CofVar(x) = self.el.m.view(v) {
+            return Ok(self.own_at(x).map_or(ValueHead::Other, ValueHead::Variable));
+        }
+        if let Some(it) = self.as_a_component(v) {
+            return Ok(found(it));
+        }
+        match self.kind(ty) {
+            Some(Kind::Data) => match self.kind(v) {
+                Some(Kind::PathCon) => {
+                    let (con, (_, fields, dims)) =
+                        (ConId(self.el.m.aux(v)), self.el.m.path_parts(v));
+                    Ok(self.path_con_head(
+                        con,
+                        ty,
+                        fields.iter().chain(dims.iter()).map(V::from).collect(),
+                    ))
+                }
+                _ if v.neutral() || v.tag() == Tag::Obj => Ok(ValueHead::Other),
+                _ => {
+                    let (con, fields) = self.el.m.as_con(v).expect("a constructor");
+                    let fields = self.fields_at(con, ty, &fields.to_vec());
+                    Ok(ValueHead::Con { con, fields })
+                }
+            },
+            Some(
+                Kind::Pi
+                | Kind::Record
+                | Kind::RecTy
+                | Kind::Ext
+                | Kind::Sub
+                | Kind::V
+                | Kind::HComType,
+            ) => Ok(self.up_to_eta(v, ty)?.map_or(ValueHead::Other, found)),
+            _ => Ok(ValueHead::Other),
+        }
+    }
+
+    /// A path constructor is a head only at dimensions of the match's own.
+    fn path_con_head(&mut self, con: ConId, ty: Val, all: Vec<V>) -> ValueHead<K> {
+        let (fields, dims) = all.split_at(self.con_decl(con).fields.len());
+        if !dims
+            .iter()
+            .all(|r| r.val.atom().is_some_and(|x| self.own_at(x).is_some()))
         {
-            let it = self.bound(x);
-            if it.class == antt_values::Binder::Term {
-                let trail = leaf.nodes.label.trail.iter();
-                let now = trail.fold(it.val, |v, rho| self.moved(v, rho));
-                let mut next = all.len();
-                all.push([it.val, now].map(|v| self.el.quote(cx, v)));
-                // (a projection is the component)
-                while let Some(&[was, now]) = all.get(next).filter(|_| next < MOST_PARTS) {
-                    if let Node::Rec(labels, parts) = self.el.m.node(now) {
-                        for (&label, &part) in self.el.m.terms.labels(labels).iter().zip(parts) {
-                            all.push([self.el.mk(Node::Proj(was, label)), part]);
+            return ValueHead::Other;
+        }
+        let typed = self.fields_at(con, ty, &super::vals(fields));
+        let types = typed
+            .iter()
+            .map(|it| it.ty)
+            .chain(std::iter::repeat(Val::INTERVAL.into()));
+        let fields = all
+            .iter()
+            .zip(types)
+            .map(|(&value, ty)| Typed { value, ty })
+            .collect();
+        ValueHead::PathCon { con, fields }
+    }
+
+    pub fn fields_at(&mut self, con: ConId, ty: Val, fields: &[Val]) -> Vec<Typed<V>> {
+        let (lv, ps) = (
+            Lenv::of(self.el.m.part(ty, 0)),
+            self.el.m.params(ty).to_vec(),
+        );
+        let tele = self.el.m.tele(ty, self.el.m.con_ref(con).at);
+        self.typed(lv, &ps, tele, fields)
+    }
+
+    /// The variable or component that `v` is by η. It heads what `v` comes to at the first part of the type that has no η.
+    fn up_to_eta(&mut self, v: Val, ty: Val) -> Ask<Option<(X, Vec<Name>)>> {
+        let depth = self.cx.depth();
+        let Some(mut spine) = self.scope(|j| j.first_part(v, ty))? else {
+            return Ok(None);
+        };
+        let mut frames = Vec::new();
+        while spine.stuck() && self.kind(spine).is_some_and(|kind| kind.tag() == Tag::Flex) {
+            frames.push(spine);
+            spine = self.el.m.part(spine, 0);
+        }
+        if spine.tag() != Tag::Var || self.el.m.aux(spine) >= depth {
+            return Ok(None);
+        }
+        frames.push(spine);
+        for candidate in frames.into_iter().rev() {
+            let Some(it) = self.as_a_component(candidate) else {
+                break;
+            };
+            let candidate = (it.1.iter()).fold(self.bound(it.0).val, |v, &f| self.el.m.proj(v, f));
+            let its = self.el.m.type_of(candidate);
+            let outer = std::mem::replace(&mut self.el.m.reads_empty_types, true);
+            let is = (self.converts(None, its, ty))
+                .and_then(|is| Ok(is && self.converts(Some(ty), v, candidate)?));
+            self.el.m.reads_empty_types = outer;
+            if is? {
+                return Ok(Some(it));
+            }
+        }
+        Ok(None)
+    }
+
+    fn first_part(&mut self, v: Val, ty: Val) -> Ask<Option<Val>> {
+        self.el.m.meter.probe();
+        let ty = self.head(ty)?;
+        let p = |j: &Self, k| j.el.m.part(ty, k);
+        let (v, ty) = match self.kind(ty) {
+            Some(Kind::Pi) => {
+                let dom = self.el.m.pi_dom(ty);
+                if self.kind(dom) == Some(Kind::ProofSort) {
+                    for s in self.el.m.clauses(self.el.m.part(dom, 0)) {
+                        let [v, ty] = [v, ty].map(|it| self.el.m.subst(it, s));
+                        let (v, ty) =
+                            (self.el.m.app(v, Val::STAR), self.el.m.pi_cod(ty, Val::STAR));
+                        if let found @ Some(_) = self.first_part(v, ty)? {
+                            return Ok(found);
                         }
                     }
-                    next += 1;
+                    return Ok(None);
                 }
+                let x = self.binder(dom, Hint::Nothing).1.val;
+                (self.el.m.app(v, x), self.el.m.pi_cod(ty, x))
             }
-        }
-        all
+            Some(Kind::Record | Kind::RecTy) => {
+                let labels = self.el.m.terms.labels(self.el.m.labels(ty));
+                for (k, &label) in labels.iter().enumerate() {
+                    let (field, its) = (self.el.m.proj(v, label), self.el.m.field_type(ty, v, k));
+                    if let found @ Some(_) = self.first_part(field, its)? {
+                        return Ok(found);
+                    }
+                }
+                return Ok(None);
+            }
+            Some(Kind::Ext) => {
+                let dims = self.fresh_dims(&vec![Hint::Nothing; self.el.m.binds(ty)]);
+                let dims = self
+                    .el
+                    .m
+                    .run_of(&Vec::from_iter(dims.iter().map(|i| i.1.val)));
+                if self.el.m.on_a_face(ty, dims).is_some() {
+                    return Ok(None);
+                }
+                (self.el.m.ext_app(v, dims, ty), self.el.m.family(ty, dims))
+            }
+            Some(Kind::Sub) if p(self, 1) == Val::TOP => return Ok(None),
+            Some(Kind::Sub) => (self.el.m.out_s(v), p(self, 0)),
+            Some(Kind::V) => (
+                self.el
+                    .m
+                    .vproj(p(self, 0), p(self, 1), p(self, 2), p(self, 3), v),
+                p(self, 2),
+            ),
+            Some(Kind::HComType) => {
+                let tubes = self.el.m.parts(ty).from(4);
+                (
+                    self.el.m.cap(p(self, 0), p(self, 1), p(self, 3), tubes, v),
+                    p(self, 3),
+                )
+            }
+            _ => return self.head(v).map(Some),
+        };
+        self.first_part(v, ty)
     }
 
-    pub fn given_as_calls(
-        &mut self,
-        cx: Cx,
-        nodes: &Nodes<K>,
-        at: super::At,
-        hypotheses: Vec<u32>,
-    ) -> Option<Calls<Tm>> {
-        let function = self.member_at(at).filter(|_| !hypotheses.is_empty())?.level;
-        let block = self.el.serving(self.cx)?.block.levels.iter();
-        let block = Vec::from_iter(block.map(|it| it.1));
-        let mut pairs = Vec::new();
-        self.apart(|j| {
-            pairs = j.as_calls(
-                cx,
-                nodes,
-                (function, &block),
-                &hypotheses,
-                (MOST_PARTS, true),
-            )
-        });
-        Some(Calls {
-            function,
-            hypotheses,
-            pairs,
-        })
+    /// The value as a neutral (matches 2.3b). `parts`: with the parts of its spine.
+    pub fn neutral(&mut self, v: Val, parts: bool) -> Ask<Option<Neutral<K>>> {
+        let (mut v, mut frames) = (self.head(v)?, Vec::new());
+        while v.stuck() && matches!(self.kind(v), Some(Kind::App | Kind::Proj | Kind::Elim)) {
+            frames.push(v);
+            v = self.el.m.part(v, 0);
+        }
+        let at_the_head = match self.kind(v) {
+            Some(Kind::Var) => match self.own_at(self.el.m.aux(v)) {
+                None => return Ok(None),
+                x => x,
+            },
+            Some(Kind::Rigid) if self.is_an_axiom(DefId(self.el.m.aux(v))) => {
+                frames.push(v);
+                None
+            }
+            _ => return Ok(None),
+        };
+        let bare =
+            |j: &Self, f: Val| j.el.m.kind(f) == Kind::Proj || f == v && j.el.m.parts(v).len() == 1;
+        let projections_only = frames.iter().all(|&f| bare(self, f));
+        let mut along_the_spine = Vec::new();
+        for frame in frames.into_iter().rev().filter(|_| parts) {
+            let (applied, skip) = match self.el.m.kind(frame) {
+                Kind::Proj => continue,
+                Kind::Elim => {
+                    let part = self.el.m.elim_part(self.el.m.part(frame, 1), None);
+                    (part, self.el.m.params(part).len())
+                }
+                _ => (frame, 0),
+            };
+            let (mut ty, args) = self.el.m.function(applied);
+            for (k, arg) in args.iter().enumerate() {
+                ty = self.head(ty)?;
+                let dom = self.el.m.pi_dom(ty);
+                let binder = matches!(dom, Val::INTERVAL | Val::COF_SORT) || arg == Val::STAR;
+                if !binder && k >= skip {
+                    along_the_spine.push(Typed {
+                        value: arg.into(),
+                        ty: dom.into(),
+                    });
+                }
+                ty = self.el.m.pi_cod(ty, arg);
+            }
+        }
+        Ok(Some(Neutral {
+            at_the_head,
+            along_the_spine,
+            projections_only,
+        }))
+    }
+
+    fn is_an_axiom(&mut self, d: DefId) -> bool {
+        self.el.looks.is_an_axiom(self.el.m.outer_id(d.0).1)
+    }
+
+    /// A call of `λ ā. let e = elim X P m̄ in λ b̄. e x b̄′` at a constructor is its case, with calls for the hypotheses (matches 2.2).
+    fn by_its_clauses(&mut self, mut ty: Val) -> Val {
+        loop {
+            ty = self.amb(ty);
+            ty = self.el.m.to_call(ty);
+            match self.by_its_clause(ty) {
+                Some(next) => ty = next,
+                None if ty.tag() == Tag::Call => ty = self.el.m.step(ty),
+                None => return ty,
+            }
+        }
+    }
+
+    fn by_its_clause(&mut self, call: Val) -> Option<Val> {
+        let m = &mut *self.el.m;
+        let View::Call(d, lv, args) = m.view(call) else {
+            return None;
+        };
+        let (terms, mut body, mut proofs) = (m.terms, m.body_text(d, lv.held())?, 0);
+        // (a sealed function's body is its holder at the proof)
+        if let Some((holder, star)) = referent(terms, body).filter(|_| m.is_sealed(d)) {
+            (body, proofs) = (
+                m.body_text(terms.def(holder)?.0, lv.held())?,
+                u32::from(star),
+            );
+        }
+        let (outer, body) = terms.lams(body);
+        let outer = outer.checked_sub(proofs)?;
+        let Node::Let(_, cases, body) = terms.node(body) else {
+            return None;
+        };
+        let ((_, 0, shared), (inner, body)) = (terms.cases(cases)?, terms.lams(body)) else {
+            return None;
+        };
+        let (e, passed) = terms.app(body)?;
+        let passed = passed.iter().map(|&x| inner.checked_sub(1 + terms.var(x)?));
+        let (passed, args) = (passed.collect::<Option<Vec<_>>>()?, args.to_vec());
+        let each_once = passed.len() == inner as usize && (0..inner).all(|k| passed.contains(&k));
+        (terms.var(e) == Some(inner) && each_once && args.len() == (outer + inner) as usize)
+            .then_some(())?;
+        let (before, rest) = args.split_at(outer as usize);
+        let on = m.force(rest[passed[0] as usize]);
+        let (c, fields) = m.as_con(on)?;
+        let (_, data, _, info) = m.con_of(c);
+        (data.sorts.len() == 1 && data.cons.iter().all(|c| c.dims == 0)).then_some(())?;
+        let mut given = Vec::new();
+        for (field, rec) in fields.iter().zip(&info.recs) {
+            given.push(field);
+            let Some(rec) = rec else {
+                continue;
+            };
+            // λ w̄ b̄′. f ā b̄, with the field at w̄ for x; under ā and the field; less the λs that η takes away
+            let kept = (1..inner)
+                .rev()
+                .take_while(|&k| passed[k as usize] == k)
+                .count() as u32;
+            let (takes, head) = (inner - 1 - kept, m.reference(Node::Def(d, lv.levels())));
+            let depth = outer + 1 + rec.doms + takes;
+            let var = |m: &mut Machine, level: u32| m.out().var(depth - 1 - level);
+            let (r, ws) = (
+                var(m, outer),
+                Vec::from_iter((0..rec.doms).map(|k| var(m, outer + 1 + k))),
+            );
+            let part = m.out().app(r, &ws);
+            let mut all = Vec::from_iter((0..outer).map(|k| var(m, k)));
+            for k in 0..inner - kept {
+                let at = passed.iter().position(|&it| it == k).expect("each once") as u32;
+                all.push(if at == 0 {
+                    part
+                } else {
+                    var(m, outer + rec.doms + at)
+                });
+            }
+            let call = m.out().app(head, &all);
+            let call = m.out().lams(rec.doms + takes, call);
+            let at = Scope::empty(Lenv::new(Levels::NONE, lv.held()));
+            given.push(m.eval_with(at, &[before, &[field]].concat(), call));
+        }
+        let method = shared[data.params.len() + 1 + m.con_ref(c).at as usize];
+        let method = m.eval_with(Scope::empty(lv), before, method);
+        given.extend(passed[1..].iter().map(|&k| rest[k as usize]));
+        Some(m.apps(method, given))
+    }
+
+    pub fn record_value(&mut self, ty: Val, fields: &[Val]) -> Val {
+        let ty = self.amb(ty);
+        let ty = self.el.m.former(ty);
+        let labels = self.el.m.labels(ty);
+        self.el.m.mk(Kind::Rec, labels.0, fields.iter().copied())
+    }
+
+    /// The type of the record's field number `earlier.len()`.
+    pub fn field_after(&mut self, ty: Val, earlier: &[Val]) -> Val {
+        self.el
+            .m
+            .entry_type(ty, FIELDS, earlier.len(), |_, k| earlier[k])
     }
 }

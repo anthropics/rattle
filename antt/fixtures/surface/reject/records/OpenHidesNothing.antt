@@ -1,22 +1,17 @@
--- expect: reject [Scope] M
+-- expect: reject [TypeMismatch] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 "record" (open): an item spelled like a VARIABLE in scope (here the module parameter M) would be hidden by
--- it everywhere below — variables are innermost —, so the open is refused rather than silently useless.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The value of an `open` line in a `where` block is held to the list, though no name of the line is used.
+data N : Type 0 where
+  z : N
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+record A : Type 0 where
+  x : N
 
-pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
-  infixl 7 ◌·◌
-  pub ε : A
-  pub ◌·◌ : A → A → A
+record B : Type 0 where
+  y : N
 
-mod _ (M : Monoid ℕ) where
-  open M use ε as M
-
-  abbrev e : ℕ
-  e = M.ε
+f : B → N
+f b = z
+  where
+    open b use x

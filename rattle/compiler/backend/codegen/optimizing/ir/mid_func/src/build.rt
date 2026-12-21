@@ -1,235 +1,231 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Building a function of Mid. A block is named first and filled later, once. A push to a full
-//! table drops the row and marks the function `full`.
+//! The widths of lanes, comparing operations on lanes, and sets of them.
 
-ghost { from Rattle.ids.specs.Rows use rows };
-ghost {
-  from Rattle.mid.specs.Grown use
-    CasesStay, Cleared, Ended, HasBegun, IsOpen, Labels, Reached, RowsGrew, RowsStay, Sized,
-    block_row, case_row, closed, fresh_row, labeled, opened, operand_row, push_row, result_row
-};
-ghost { from Rattle.mid.specs.Shape use Within };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS, LISTS, REGS };
-ghost { from Rattle.mid_func.specs.Copied use Pushed_cases };
-ghost { from native.List use set };
+ghost { from Rattle.lanes_theory.specs.Lane use units };
+ghost { from Rattle.mid_func.specs.Lanes use half_of, on_high_half, twice_of };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use ids::{Case, Class, Label, Run};
-use mid::{BLOCKS, Block, Func, INSTS, Inst, LISTS, Operand, REGS, Reg, Term};
-use support::run::EMPTY;
+use machine::{FloatUn, Width};
+use mid::{BinOp, FloatOp, Inst, LaneOp, LaneSet, Operand, VectorOp};
 
-pub fn clear(f: &mut Func)
-    requires { Sized f.old }
-    ensures { Cleared f.new }
+/// A word with 1 in each lane.
+pub fn units(w: Width) -> u64
+    ensures { result ≡ units w }
 {
-    f.nblocks = 0;
-    f.ninsts = 0;
-    f.noperands = 0;
-    f.nresults = 0;
-    f.ncases = 0;
-    f.nregs = 0;
-    f.params = EMPTY;
-    f.area = 0;
-    f.full = false;
-}
-
-pub fn fresh(f: &mut Func, class: Class) -> Reg
-    requires { Sized f.old }
-    ensures {
-        Reached f.old f.new result
-        × (f.new.full ≡ false → (f.new ≡ fresh_row f.old class) × (result.id ≡ f.old.nregs))
-        × (f.old.nregs < REGS → f.new.nregs ≡ f.old.nregs + 1)
-        × (f.new.insts ≡ f.old.insts)
-        × (f.new.ninsts ≡ f.old.ninsts)
-        × (f.old.nregs < REGS → result.id ≡ f.old.nregs)
-        × (f.new.noperands ≡ f.old.noperands)
-        × (f.new.nresults ≡ f.old.nresults)
-        × RowsStay f.old f.new
-        × (f.new.params ≡ f.old.params)
-        × (f.old.nregs < REGS → f.new ≡ fresh_row f.old class)
-    }
-{
-    if f.nregs == REGS {
-        f.full = true;
-        return Reg { id: 0 };
-    }
-    f.classes[f.nregs] = class;
-    f.nregs += 1;
-    Reg {
-        id: (f.nregs - 1) as u32,
+    match w {
+        Width::W8 => 0x0101_0101_0101_0101,
+        Width::W16 => 0x0001_0001_0001_0001,
+        Width::W32 => 0x0000_0001_0000_0001,
+        Width::W64 => 1,
     }
 }
 
-/// A new block, empty and stuck until it is filled.
-pub fn label(f: &mut Func) -> Label
-    requires { Sized f.old }
-    ensures {
-        Sized f.new
-        × (result.id < BLOCKS)
-        × (f.new.full ≡ false → (f.new ≡ labeled f.old) × (result.id ≡ f.old.nblocks))
-        × (f.new.nregs ≡ f.old.nregs)
-        × (f.new.area ≡ f.old.area)
-        × (f.old.nblocks < BLOCKS → f.new.nblocks ≡ f.old.nblocks + 1)
-        × Labels f.old f.new
-        × (f.new.ninsts ≡ f.old.ninsts)
-        × (f.new.params ≡ f.old.params)
-        × (f.new.nresults ≡ f.old.nresults)
-        × (f.old.nblocks < BLOCKS → f.new.full ≡ f.old.full)
-    }
+/// Twice the width, up to 64 bits.
+pub fn twice(w: Width) -> Width
+    ensures { result ≡ twice_of w }
 {
-    if f.nblocks == BLOCKS {
-        f.full = true;
-        return Label { id: 0 };
-    }
-    f.blocks[f.nblocks] = Block {
-        insts: EMPTY,
-        term: Term::Stuck,
-    };
-    f.nblocks += 1;
-    Label {
-        id: (f.nblocks - 1) as u32,
+    match w {
+        Width::W8 => Width::W16,
+        Width::W16 => Width::W32,
+        Width::W32 | Width::W64 => Width::W64,
     }
 }
 
-/// What is pushed from here on, until `end`, is the block's.
-pub fn start(f: &mut Func, block: Label)
-    requires { Sized f.old × (block.id < BLOCKS) }
-    ensures { Sized f.new × (f.new ≡ opened f.old block.id) × IsOpen f.new block.id }
+/// Half the width, down to 8 bits.
+pub fn half(w: Width) -> Width
+    ensures { result ≡ half_of w }
 {
-    f.blocks[block.id as usize].insts.first = f.ninsts as u32;
+    match w {
+        Width::W8 | Width::W16 => Width::W8,
+        Width::W32 => Width::W16,
+        Width::W64 => Width::W32,
+    }
 }
 
-pub fn push(f: &mut Func, inst: Inst)
-    requires { Sized f.old }
-    ensures {
-        Sized f.new
-        × (f.new.full ≡ false → (f.new ≡ push_row f.old inst) × (f.old.ninsts < INSTS))
-        × (f.new.nregs ≡ f.old.nregs)
-        × (f.new.area ≡ f.old.area)
-        × (((f.new.insts ≡ f.old.insts) × (f.new.ninsts ≡ f.old.ninsts))
-            ⊎ ((f.new.insts ≡ set f.old.insts f.old.ninsts inst)
-                × (f.new.ninsts ≡ f.old.ninsts + 1)))
-        × RowsStay f.old f.new
-        × (f.old.ninsts < INSTS → f.new ≡ push_row f.old inst)
-        × (f.new.noperands ≡ f.old.noperands)
-        × (f.new.nresults ≡ f.old.nresults)
-        × (f.new.params ≡ f.old.params)
-        × RowsGrew f.old f.new
-    }
+pub fn same_float(a: FloatOp, b: FloatOp) -> bool
+    ensures { (T result → a ≡ b) }
 {
-    if f.ninsts == INSTS {
-        f.full = true;
-        return;
+    match (a, b) {
+        (FloatOp::Add, FloatOp::Add)
+        | (FloatOp::Sub, FloatOp::Sub)
+        | (FloatOp::Mul, FloatOp::Mul)
+        | (FloatOp::Div, FloatOp::Div) => true,
+        (FloatOp::Of { op }, FloatOp::Of { op: other }) => op == other,
+        _ => false,
     }
-    f.insts[f.ninsts] = inst;
-    f.ninsts += 1;
 }
 
-pub fn end(f: &mut Func, block: Label, term: Term)
-    requires { Sized f.old × (block.id < BLOCKS) × HasBegun f.old block.id }
-    ensures {
-        Sized f.new
-        × (f.new.full ≡ false → f.new ≡ closed f.old block.id term)
-        × (f.new.full ≡ false → f.old.full ≡ false)
-        × (f.new.nregs ≡ f.old.nregs)
-        × (f.new.area ≡ f.old.area)
-        × Ended f.old f.new block.id term
-        × (f.old.full ≡ false
-            → (block_row f.old block.id).insts.first ≤ f.old.ninsts
-            → f.new ≡ closed f.old block.id term)
-        × (f.new.params ≡ f.old.params)
-    }
+pub fn same(a: LaneOp, b: LaneOp) -> bool
+    ensures { T result → a ≡ b }
 {
-    if f.full {
-        return;
+    match a {
+        LaneOp::Each { op } => match b {
+            LaneOp::Each { op: other } => op == other,
+            _ => false,
+        },
+        LaneOp::Test { cond } => match b {
+            LaneOp::Test { cond: other } => cond == other,
+            _ => false,
+        },
+        LaneOp::Float { op } => match b {
+            LaneOp::Float { op: other } => same_float(op, other),
+            _ => false,
+        },
+        LaneOp::FloatTest { cond } => match b {
+            LaneOp::FloatTest { cond: other } => cond == other,
+            _ => false,
+        },
+        LaneOp::Vector { op } => match b {
+            LaneOp::Vector { op: other } => op == other,
+            _ => false,
+        },
+        LaneOp::Pick { low, high } => match b {
+            LaneOp::Pick { low: l, high: h } => low == l && high == h,
+            _ => false,
+        },
+        LaneOp::ShiftAnd { left, count } => match b {
+            LaneOp::ShiftAnd { left: l, count: c } => left == l && count == c,
+            _ => false,
+        },
+        LaneOp::Choose { cond } => match b {
+            LaneOp::Choose { cond: other } => cond == other,
+            _ => false,
+        },
+        LaneOp::Lookup { high } => match b {
+            LaneOp::Lookup { high: h } => high == h,
+            _ => false,
+        },
+        LaneOp::Slide { skip } => match b {
+            LaneOp::Slide { skip: other } => skip == other,
+            _ => false,
+        },
+        LaneOp::FloatChoose { greater } => match b {
+            LaneOp::FloatChoose { greater: other } => greater == other,
+            _ => false,
+        },
+        LaneOp::Lowest { op } => match b {
+            LaneOp::Lowest { op: other } => same_float(op, other),
+            _ => false,
+        },
     }
-    let row = &mut f.blocks[block.id as usize];
-    row.insts.len = f.ninsts as u32 - row.insts.first;
-    row.term = term;
 }
 
-pub fn push_operand(f: &mut Func, operand: Operand)
-    requires { Sized f.old }
-    ensures {
-        Sized f.new
-        × (f.new.full ≡ false → f.new ≡ operand_row f.old operand)
-        × (f.new.nregs ≡ f.old.nregs)
-        × (f.new.area ≡ f.old.area)
-        × (f.old.noperands ≤ f.new.noperands)
-        × (f.new.noperands ≤ f.old.noperands + 1)
-        × RowsStay f.old f.new
-        × (f.new.params ≡ f.old.params)
-        × (f.new.ninsts ≡ f.old.ninsts)
-        × (f.new.insts ≡ f.old.insts)
-        × (f.new.nresults ≡ f.old.nresults)
-    }
+/// For an operation on the low half of the second word, the same on its high half.
+pub fn on_high_half(op: VectorOp) -> Option<VectorOp>
+    ensures { result ≡ on_high_half op }
 {
-    if f.noperands == LISTS {
-        f.full = true;
-        return;
+    match op {
+        VectorOp::ExtendLow => Some(VectorOp::ExtendHigh),
+        VectorOp::WidenFloatLow => Some(VectorOp::WidenFloatHigh),
+        VectorOp::IntToDoubleLow => Some(VectorOp::IntToDoubleHigh),
+        VectorOp::SpreadLow => Some(VectorOp::SpreadHigh),
+        _ => None,
     }
-    f.operands[f.noperands] = operand;
-    f.noperands += 1;
 }
 
-pub fn push_result(f: &mut Func, reg: Reg)
-    requires { Sized f.old }
-    ensures {
-        Sized f.new
-        × (f.new.full ≡ false → f.new ≡ result_row f.old reg)
-        × (f.new.nregs ≡ f.old.nregs)
-        × (f.new.area ≡ f.old.area)
-        × (f.old.nresults ≤ f.new.nresults)
-        × (f.new.nresults ≤ f.old.nresults + 1)
-        × RowsStay f.old f.new
-        × (f.new.ninsts ≡ f.old.ninsts)
-        × (f.new.insts ≡ f.old.insts)
-        × (f.new.noperands ≡ f.old.noperands)
-        × (f.new.params ≡ f.old.params)
-    }
-{
-    if f.nresults == LISTS {
-        f.full = true;
-        return;
-    }
-    f.results[f.nresults] = reg;
-    f.nresults += 1;
+pub fn is_on_high_half(op: VectorOp) -> bool {
+    op == VectorOp::ExtendHigh
+        || op == VectorOp::WidenFloatHigh
+        || op == VectorOp::IntToDoubleHigh
+        || op == VectorOp::MulLongHigh
+        || op == VectorOp::SpreadHigh
 }
 
-pub fn push_case(f: &mut Func, case: Case)
-    requires { Sized f.old }
-    ensures {
-        Sized f.new
-        × (f.new.full ≡ false → f.new ≡ case_row f.old case)
-        × CasesStay f.old f.new
-        × (f.new.nregs ≡ f.old.nregs)
-        × (f.new.area ≡ f.old.area)
-        × (f.old.ncases < LISTS → f.new ≡ case_row f.old case)
-        × RowsStay f.old f.new
-        × (f.new.params ≡ f.old.params)
-        × (f.new.ninsts ≡ f.old.ninsts)
-        × (f.new.insts ≡ f.old.insts)
-        × (f.new.nresults ≡ f.old.nresults)
-        × (f.new.noperands ≡ f.old.noperands)
+/// Whether the line works on a vector. One that only joins the halves of a word, or brings down the
+/// upper one, may cut or send a float of 32 bits.
+pub fn shows_vector(line: &Inst) -> bool {
+    match *line {
+        Inst::Lanes {
+            op: LaneOp::Vector {
+                op: VectorOp::ZipLow,
+            },
+            w: Width::W32,
+            ..
+        }
+        | Inst::Lanes {
+            op: LaneOp::Vector { op: VectorOp::Shr },
+            w: Width::W64,
+            rhs: Operand::Imm { bits: 32 },
+            ..
+        }
+        | Inst::Lanes {
+            op: LaneOp::Lowest { .. },
+            ..
+        } => false,
+        Inst::Lanes { .. } => true,
+        _ => false,
     }
-{
-    if f.ncases == LISTS {
-        f.full = true;
-        return;
-    }
-    f.cases[f.ncases] = case;
-    f.ncases += 1;
 }
 
-/// Writes a run of `f`'s cases after `out`'s, and returns where they now are.
-pub fn copy_cases(f: &Func, out: &mut Func, run: Run) -> Run
-    requires { Sized f.now × Within run f.now.ncases × Sized out.old }
-    ensures { Pushed_cases out.old out.new result (rows f.now.cases run) }
+pub const NONE: LaneSet = LaneSet { widths: [0; 8] };
+
+pub fn is_empty(set: &LaneSet) -> bool {
+    let low = set.widths[0] | set.widths[1] | set.widths[2] | set.widths[3];
+    let high = set.widths[4] | set.widths[5] | set.widths[6] | set.widths[7];
+    low | high == 0
+}
+
+/// The place of an operation on float lanes. The four ways of rounding that processors have
+/// together share one place, and rounding ties away, which only some have, takes its own.
+fn float_place(op: FloatOp) -> u32
+    ensures { result < 41 }
 {
-    let first = out.ncases;
-    for k in 0..run.len {
-        push_case(out, f.cases[(run.first + k) as usize]);
+    match op {
+        FloatOp::Add => 23,
+        FloatOp::Sub => 24,
+        FloatOp::Mul => 25,
+        FloatOp::Div => 26,
+        FloatOp::Of { op: FloatUn::Sqrt } => 27,
+        FloatOp::Of { op: FloatUn::Round } => 39,
+        FloatOp::Of {
+            op: FloatUn::Trunc | FloatUn::Floor | FloatUn::Ceil | FloatUn::RoundEven,
+        } => 40,
     }
-    support::run::from(first, out.ncases)
+}
+
+/// The operation's place among the 128 bits of a width. `Pick` takes the place after the first 11
+/// of `BinOp`, so a later one needs an arm and a free place. `ShiftAnd` takes the place after the
+/// last `Cond`, so a new variant of `Cond` moves it.
+fn place(op: LaneOp) -> u32
+    ensures { result < 128 }
+{
+    match op {
+        LaneOp::Each { op: BinOp::Deposit } => 41,
+        LaneOp::Each { op: BinOp::Extract } => 42,
+        LaneOp::Each {
+            op: BinOp::MulHighSigned,
+        } => 44,
+        LaneOp::Each { op } => op as u32,
+        LaneOp::Test { cond } => 12 + cond as u32,
+        LaneOp::Float { op } => float_place(op),
+        LaneOp::FloatTest { cond } => 28 + cond as u32,
+        LaneOp::Vector { op } => 64 + op as u32,
+        LaneOp::Pick { .. } => 11,
+        LaneOp::ShiftAnd { .. } => 22,
+        LaneOp::Choose { cond } => 53 + cond as u32,
+        LaneOp::Lookup { .. } => 33,
+        LaneOp::Slide { .. } => 34,
+        LaneOp::FloatChoose { .. } => 35,
+        LaneOp::Lowest { .. } => 36,
+    }
+}
+
+fn word(op: LaneOp, w: Width) -> usize
+    ensures { result < 8 }
+{
+    w as usize + 4 * (place(op) / 64) as usize
+}
+
+pub fn add(set: &mut LaneSet, op: LaneOp, w: Width) {
+    set.widths[word(op, w)] |= 1 << (place(op) % 64);
+}
+
+pub fn remove(set: &mut LaneSet, op: LaneOp, w: Width) {
+    set.widths[word(op, w)] &= !(1 << (place(op) % 64));
+}
+
+pub fn has(set: &LaneSet, op: LaneOp, w: Width) -> bool {
+    set.widths[word(op, w)] >> (place(op) % 64) & 1 != 0
 }

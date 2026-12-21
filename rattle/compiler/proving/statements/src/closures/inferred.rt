@@ -1,152 +1,146 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A closure's `pre` and `post`, where they are read off its body.
+//! An `FnMut` with a written `ensures` also keeps each capture that it only reads, if its next call needs that.
 //!
-//! Each member cites a definition whose body the proof generator gives later. That isn't trusted, since antt
-//! checks both the closure and its callers against it, and no other function's statement has it.
+//! This only adds to what the closure has to prove, so it is safe to go by its clauses' text.
 
-use super::Closure;
-use crate::callable::method_arguments;
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+
+use super::{Closure, clauses_of, names_in_scope, result_members};
+use crate::clauses::{conjunction, field_name, fields_of};
 use crate::names::{Named, logic};
-use crate::opaque::{opaque_types_reached, with_hidden};
-use crate::scope::implicit::signature_with;
+use crate::stating::{Stated, Written};
+use crate::summary::Wording;
 use crate::terms::{Selection, Terms};
-use crate::{Error, Flaw, Level, Library, Summaries};
-use antt::{Definition, Location, Term};
-use base::Name;
-use types::{FunctionRef, Head, ImplRef, ItemRef, KindRef, LangItem, OwnerRef};
+use crate::{Error, Flaw, Library, Summaries};
+use antt::Term;
+use base::{Name, checked};
+use syntax::Clause;
+use types::{ItemRef, KindRef};
 
-const UNLIKE: Error = Error::IllFormed(Flaw::ClosureUnlikeBody);
+/// The part of such a `call_mut` that is its `ensures` without the kept captures.
+pub const BESIDE_KEPT: &str = "ensures-beside_kept";
 
-#[derive(Clone, Copy, PartialEq)]
-#[total]
-pub enum Inferred {
-    Post,
-    PreAndPost,
+/// The shape of such a `post`, for the proof generator.
+#[derive(Drop)]
+pub struct Kept {
+    pub captures: Vec<String>,
+    /// The written clauses' fields. With none, the `post` is a product.
+    pub fields: Vec<String>,
 }
 
-/// Notes how much of a closure's contract is inferred, before it is stated. Its uses allow at most `most`.
-pub fn note_inferred(
-    closure: Closure<'_>,
-    method: ItemRef<'_>,
-    most: Inferred,
-    summaries: &mut Summaries,
-) {
-    if closure.syntax.is_some()
-        && closure.spec().is_none()
-        && !closure.has_clause("ensures")
-        && summaries.unless_failed(method.id(), is_at_logic_level(method)) == Some(true)
-    {
-        let has_none = closure.clauses().is_empty();
-        let inferred = if has_none { most } else { Inferred::Post };
-        summaries.insert_inferred_members(closure.ty.id(), inferred);
+pub(crate) fn note(summaries: &mut Summaries, closure: Closure<'_>, method: ItemRef<'_>) {
+    let (mut captures, mut fields) = (Vec::new(), Vec::new());
+    for capture in kept_captures(summaries, closure) {
+        captures.push(String::from(capture));
     }
-}
-
-/// What is inferred for an impl of one of the `Fn` traits, or for its method.
-pub fn inferred_of(summaries: &Summaries, item: ItemRef<'_>) -> Option<Inferred> {
-    match calling_impl(item)?.self_ty().head() {
-        Head::Named(closure) => summaries.inferred_members(closure),
-        _ => None,
-    }
-}
-
-pub(super) fn calling_impl<'a>(item: ItemRef<'a>) -> Option<ImplRef<'a>> {
-    let owner = match item.kind() {
-        KindRef::Impl(it) => it,
-        KindRef::Function(method) if let OwnerRef::Impl(it) = method.owner() => it,
-        _ => return None,
-    };
-    match owner.trait_of()?.item().lang()? {
-        LangItem::Fn | LangItem::FnMut | LangItem::FnOnce => Some(owner),
-        _ => None,
-    }
-}
-
-/// Only that level holds every clause of the functions that a closure may call.
-fn is_at_logic_level(method: ItemRef<'_>) -> Result<bool, Error> {
-    if let Some(owner) = calling_impl(method)
-        && let Some(bound) = owner.implements()
-    {
-        let terms = Terms::new(owner.item())?;
-        return Ok(terms.scope.own().levels_of(bound) == vec![Level::logic()]);
-    }
-    Ok(false)
-}
-
-/// The impl's member, if it is inferred.
-pub(super) fn member(
-    summaries: &Summaries,
-    terms: &mut Terms<'_>,
-    is_post: bool,
-) -> Result<Option<Term>, Error> {
-    let part = match inferred_of(summaries, terms.item) {
-        Some(_) if is_post => "post",
-        Some(Inferred::PreAndPost) => "pre",
-        _ => return Ok(None),
+    let (Ok(clauses), false) = (&clauses_of(closure, "ensures"), captures.is_empty()) else {
+        return;
     };
 
-    let methods = calling_impl(terms.item).ok_or(UNLIKE)?.methods();
-    let method = methods.first().ok_or(UNLIKE)?.item();
-    let at = method_arguments(method, terms.scope.own());
-    let cited = terms.cite(Library::Contracts, method, part, &at, Selection::Plain)?;
-    Ok(Some(cited))
-}
-
-/// A method's `pre`, its `post`, or a field of its `pre`. The body takes what a clause sees of the generics,
-/// and then what the member takes. By default it is `⊤`.
-pub fn define_inferred(
-    method: FunctionRef<'_>,
-    part: &str,
-    body: Option<Term>,
-    location: Location,
-) -> Result<Definition, Error> {
-    let item = method.item();
-    let mut terms = Terms::new(item)?;
-    let slots = terms.bind(Selection::Plain, 0)?;
-    let binders = slots.then(values_of(&mut terms, method, part == "post")?);
-
-    let sort = if part == "pre" || part == "post" {
-        Term::UniverseAboveLevel(0)
-    } else {
-        Term::UniverseOfBody
-    };
-    let body = match body {
-        Some(given) => given,
-        None => binders.lambdas(logic("Trivial")),
-    };
-    let under = opaque_types_reached(item, method.get().is_async());
-    Ok(Definition {
-        name: Name::new(&Library::Closures.name_in(item, part)),
-        ty: with_hidden(item, under, part, binders.into_pis(sort)),
-        body,
-        is_opaque: false,
-        location: Some(location),
-        signature: signature_with(item, item),
-    })
-}
-
-fn values_of<'a>(
-    terms: &mut Terms<'a>,
-    method: FunctionRef<'a>,
-    is_post: bool,
-) -> Result<Named, Error> {
-    let (own, owner) = (terms.scope.own(), calling_impl(method.item()));
-    let closure = terms.scope.evaluate(owner.ok_or(UNLIKE)?.self_ty(), &own)?;
-    let signature = terms.signature(method, &own)?;
-    let [result, _, tuple] = signature.as_slice() else {
-        return Err(UNLIKE);
-    };
-
-    let mut values = Named::new();
-    values.push("self", terms.value_type(&closure)?);
-    values.push("arguments", terms.value_type(tuple)?);
-    if is_post {
-        values.push("result", terms.value_type(result)?);
-        if method.item().name() == "call_mut" {
-            values.push("after", terms.value_type(&closure)?);
+    for (index, clause) in clauses.iter().enumerate() {
+        if clause.name().is_some() || clauses.len() > 1 {
+            fields.push(field_name(clause, index));
         }
     }
-    Ok(values)
+    summaries.insert_kept(method.id(), Kept { captures, fields });
+}
+
+/// Only a goal cites it. It takes `this-call`, the method's parameters and its result.
+pub(crate) fn define_beside_kept(written: &Written<'_>, stated: &mut Stated) -> Result<(), Error>
+    panics_only_if { AnttMayPanic }
+{
+    let (Some(closure), KindRef::Function(method), Some(_)) = (
+        written.closure,
+        written.item.kind(),
+        written.summaries.kept(written.item.id()),
+    ) else {
+        return Ok(());
+    };
+    let mut terms = Terms::new(written.item)?;
+    let (binders, own) = (terms.bind(Selection::Plain, 0)?, terms.scope.own());
+    let signature = terms.signature(method, &own)?;
+    let [result, receiver, tuple] = signature.as_slice() else {
+        return Err(Error::IllFormed(Flaw::ClosureUnlikeBody));
+    };
+    let mut values = Named::new().with("_", logic("ThisCall"));
+    values.push("_", terms.value_type(receiver)?);
+    values.push("_", terms.value_type(tuple)?);
+    values.push("_", terms.value_type(result)?);
+
+    let this = binders.len().saturating_add(1);
+    let (arguments, captures) = (this.saturating_add(1), this.saturating_add(3));
+    let names = Named::new()
+        .with("_", Term::project(Term::Local(this), "old"))
+        .then(names_in_scope(written, &terms, closure, captures, arguments)?)
+        .then(result_members(&mut terms, result)?)
+        .with("result", Term::Local(this.saturating_add(2)))
+        .with("after", Term::project(Term::Local(this), "new"));
+    let claim = logic("Raised").apply(conjunction(written, &clauses_of(closure, "ensures")?)?);
+
+    let body = values.lambdas(names.into_lets(claim));
+    let ty = values.into_pis(Term::UniverseAboveLevel(0));
+    written.define(stated, Library::Closures, BESIDE_KEPT, binders, ty, body);
+    Ok(())
+}
+
+/// Each is named in some clause, and no clause says what becomes of it.
+pub(super) fn kept_captures<'a>(summaries: &Summaries, closure: Closure<'a>) -> Vec<&'a str> {
+    let mut kept = Vec::new();
+    for variant in closure.ty.get().variants() {
+        for (index, capture) in variant.fields().iter().enumerate() {
+            if summaries.only_reads(closure.ty.id(), checked::to_u32(index))
+                && closure.has_clause("ensures")
+                && closure.reads(capture.name())
+                && !closure.reads(&format!("after.{}", capture.name()))
+            {
+                kept.push(capture.name());
+            }
+        }
+    }
+    kept
+}
+
+/// For `call_mut`'s summary.
+pub(crate) fn add_wordings(summaries: &Summaries, closure: Closure<'_>, all: &mut Vec<Wording>)
+    panics_only_if { AnttMayPanic }
+{
+    for capture in kept_captures(summaries, closure) {
+        let text = format!("after.{capture} ≡ {capture}");
+        all.push(Wording::of_term("ensures", text.as_str()));
+    }
+}
+
+/// The written `ensures` come first. If they are named, each capture `x` adds a field `keeps-x`.
+pub(super) fn with_kept(
+    written: &Written<'_>,
+    clauses: &[Clause<'_>],
+    kept: &[&str],
+    captures: usize,
+) -> Result<Term, Error> {
+    if clauses.len() > 1 || clauses.iter().any(|it| it.name().is_some()) {
+        let mut fields = fields_of(written, clauses)?;
+        for capture in kept {
+            fields.push(&format!("keeps-{capture}"), is_kept(capture, captures));
+        }
+        return Ok(Term::RecordType(Box::new(fields.into_fields())));
+    }
+
+    let mut claims = vec![conjunction(written, clauses)?];
+    for capture in kept {
+        claims.push(is_kept(capture, captures));
+    }
+
+    let mut all = claims.pop().unwrap_or(logic("⊤"));
+    while let Some(earlier) = claims.pop() {
+        all = Named::new().with("_", earlier).into_sigmas(all);
+    }
+    Ok(all)
+}
+
+fn is_kept(capture: &str, captures: usize) -> Term {
+    quote::cite("std", "Path", "◌≡◌")
+        .apply(Term::project(Term::Variable(Name::new("after")), capture))
+        .apply(Term::project(Term::Local(captures), capture))
 }

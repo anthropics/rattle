@@ -1,10 +1,8 @@
--- expect: reject [CofibrationNotEntailed] bad
+-- expect: reject [CofibrationNotEntailed] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A system of types is a type only where its faces cover the context's cofibration
--- (docs/kernel/cubical.md "The judgmental layer"; CCHM §4.2 Fig. 3's side condition): under the
--- clause i = 1 of the hypothesis the single face i = 0 does not hold.
--- Twin: cod in accept/cubical/SystemOfTypes.core.antt.
-
-bad : (A B : Type 0) (i : 𝕀) → [i = 0 ∨ i = 1] → [i = 0 ↦ A]
-bad = λ A B (i : 𝕀). λ [i = 0 ∨ i = 1]. [i = 0 ↦ B]
+-- Under a `let` a system of types is held to the same premises as anywhere (docs/kernel/cubical.md,
+-- "a system of types"): its faces must cover the context, and `i = 0` alone does not.
+-- (The accepted `let`s: accept/cubical/SystemOfTypesUnderALet.)
+t : (X : Type 0) (i : 𝕀) → (let y : Type 1 = Type 0 in [i = 0 ↦ X]) → X
+t = λ X (i : 𝕀) x. x

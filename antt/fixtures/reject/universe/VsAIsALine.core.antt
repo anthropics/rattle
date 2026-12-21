@@ -3,11 +3,10 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
 -- (docs/kernel/cubical.md, "The judgmental layer").
--- The `A` of `V r A B e` is a type in `B`'s universe.
--- Here the line `𝕀 → A` stands in that place.
--- (No equivalence to or from a pretype can be stated, so `e` is an equivalence of other types: a second
--- fault.
--- The walk refuses the `A` part, as IllSorted, before anything is typed.)
--- Accepted with `Ext (i. A) []` instead: accept/universe/VsAIsALineTwin.core.antt.
-bad : (A B : Type 0) (e : Equiv {0} B B) (i : 𝕀) → Type 0
-bad = λ A B e (i : 𝕀). V i (𝕀 → A) B e
+-- The `B` of `V r A B e` is a type.
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- (No equivalence to or from a pretype can be stated, so `e` is an equivalence of other types: the walk
+-- refuses the `B` part before anything is typed.)
+-- Accepted with `Ext (i. A) []` instead: accept/universe/VsBIsALineTwin.core.antt.
+bad : (A C : Type 0) (e : Equiv {0} C C) (i : 𝕀) → Type 0
+bad = λ A C e (i : 𝕀). V i C ((𝕀 → A) → A) e

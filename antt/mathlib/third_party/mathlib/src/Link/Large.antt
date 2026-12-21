@@ -1,69 +1,53 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Mathlib's continuity, derivative and integral, read at the ℝ of `reals`.
-from mathlib.Algebra.Module.Defs.Semiring use to_module as Semiring-to_module
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
-from mathlib.Base.Real.Cut use
-    Real-coded, Real-is_archimedean, Real-ordered_field, down, down-up, up, up-down, up-le
-from mathlib.Base.Real.Cut.Real use complete as Real-complete
-from mathlib.Basic.Real.Basic.Real use
-    add_comm_group as Real-add_comm_group, add_comm_monoid as Real-add_comm_monoid,
-    has_mul as Real-has_mul, preorder as Real-preorder, semiring as Real-semiring
-from mathlib.Core.Prelude use smul_of_mul
-from mathlib.Link.Analysis use continuous_smul, normed_field, ∫-eq, ∫ᴹ
-from mathlib.Link.Real use topology
-from mathlib.Link.Up use all, small, up-DerivAt, up-Uniform, up-∫
-from mathlib.Order.Interval.Set.Defs.Set use Icc as Set-Icc
-from mathlib.Topology.Defs.Filter use ContinuousOn
-from reals.Analysis.Continuous use Uniform
-from reals.Analysis.Integral use ∫
-from reals.Analysis.Partial use DerivAt
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use ◌≤◌
+-- Equations and orders between numerals of ℕ and ℤ, for `simp`: each fires where its test computes
+-- (on ℤ, under `unfolding Int.computes`).
+from mathlib.Algebra.Arithmetic.Int use
+    dec_le as Int-dec_le, dec_lt as Int-dec_lt, decidable_eq as Int-decidable_eq,
+    has_le as Int-has_le, has_lt as Int-has_lt
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Data use false, true, ℕ
+from mathlib.Base.Int use ℤ, ℤ_coded
+from mathlib.Base.Logic use ◌≡ᵖ◌
+from mathlib.Base.Notation use ◌<ᵖ◌, ◌<◌, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Base.Steps use in_eq
+from mathlib.Core.Prelude use decide, of_decide-eq-false, of_decide-eq-true
+from mathlib.Core.Prelude.Nat use
+    dec_le as Nat-dec_le, dec_lt as Nat-dec_lt, decidable_eq as Nat-decidable_eq
 from std.Logic use ◌↔◌
-use std.Logic.Iff
-from std.Path use ap, ap₂, subst₂, ◌∙◌, ◌≡◌
-mod Root where
-  pub from mathlib.Link.Up use small
-pub mod ContinuousOn where
-  pub from mathlib.Link.Analysis.ContinuousOn use iff_Uniform
-pub mod HasDerivAt where
-  pub from mathlib.Link.Analysis.HasDerivAt use iff
+from std.Path use ◌≡◌
 
--- For `g` on that ℝ, `small g` is the same function on Mathlib's, and `down a` the same point.
-mod _ (g : ℝ → ℝ) where
-  pub ∫-small :
-      (a b : ℝ) (h : a ≤ b) (u : Uniform a b g) → up (∫ᴹ (down a) (down b) (small g)) ≡ ∫ a b g h u
-  ∫-small =
-      let P : ℝ → ℝ → Type 1 = λ a b.
-        (h : a ≤ b) (u : Uniform a b g) → up (∫ᴹ (down a) (down b) (small g)) ≡ ∫ a b g h u in
-      all (λ a. (b : ℝ) → P a b)
-        λ a. all (P (up a)) λ b h u.
-          let h' = (up-le a b).1 h in
-          let u' = (up-Uniform a b g).1 u in
-          ap₂ (λ s t. up (∫ᴹ s t (small g))) (down-up a) (down-up b)
-          ∙ ap up (∫-eq a b _ h' u')
-          ∙ up-∫ a b g h' u' h u
+pub ℕ_eq-false : {a b : ℕ} → decide (a ≡ᵖ b) ≡ false → (a ≡ b) ↔ ⊥
+ℕ_eq-false h = (λ e. of_decide-eq-false h (in_eq e), λ x. absurd x)
 
-pub mod ContinuousOn where
-  mod _ (g : ℝ → ℝ) where
-    pub small : (a b : ℝ) → ContinuousOn (Root.small g) (Set-Icc (down a) (down b)) ↔ Uniform a b g
-    small a b =
-        subst₂ (λ u v. ContinuousOn (Root.small g) (Set-Icc (down a) (down b)) ↔ Uniform u v g)
-          (up-down a) (up-down b)
-          (Iff.trans (iff_Uniform (down a) (down b) (Root.small g))
-            (up-Uniform (down a) (down b) g))
+pub ℕ_le-true : {a b : ℕ} → decide (a ≤ᵖ b) ≡ true → a ≤ b ↔ Unit {0}
+ℕ_le-true h = (λ _. tt, λ _. of_decide-eq-true h)
 
-pub mod HasDerivAt where
-  mod _ (g : ℝ → ℝ) where
-    pub small : (d x : ℝ)
-        → HasDerivAt (Root.small g) (down d) (down x) ↔ DerivAt (λ y (k : Unit {0}). g y) x tt d
-    small d x =
-        subst₂
-          (λ u v.
-            HasDerivAt (Root.small g) (down d) (down x) ↔ DerivAt (λ y (k : Unit {0}). g y) u tt v)
-          (up-down x) (up-down d)
-          (Iff.trans (iff (Root.small g) (down d) (down x))
-            (up-DerivAt (λ y (k : Unit {0}). g y) (down x) tt (down d)))
+pub ℕ_le-false : {a b : ℕ} → decide (a ≤ᵖ b) ≡ false → a ≤ b ↔ ⊥
+ℕ_le-false h = (of_decide-eq-false h, λ x. absurd x)
+
+pub ℕ_lt-true : {a b : ℕ} → decide (a <ᵖ b) ≡ true → a < b ↔ Unit {0}
+ℕ_lt-true h = (λ _. tt, λ _. of_decide-eq-true h)
+
+pub ℕ_lt-false : {a b : ℕ} → decide (a <ᵖ b) ≡ false → a < b ↔ ⊥
+ℕ_lt-false h = (of_decide-eq-false h, λ x. absurd x)
+
+pub ℤ_eq-false : {a b : ℤ} → decide (a ≡ᵖ b) ≡ false → (a ≡ b) ↔ ⊥
+ℤ_eq-false h = (λ e. of_decide-eq-false h (in_eq e), λ x. absurd x)
+
+pub ℤ_le-true : {a b : ℤ} → decide (a ≤ᵖ b) ≡ true → a ≤ b ↔ Unit {0}
+ℤ_le-true h = (λ _. tt, λ _. of_decide-eq-true h)
+
+pub ℤ_le-false : {a b : ℤ} → decide (a ≤ᵖ b) ≡ false → a ≤ b ↔ ⊥
+ℤ_le-false h = (of_decide-eq-false h, λ x. absurd x)
+
+pub ℤ_lt-true : {a b : ℤ} → decide (a <ᵖ b) ≡ true → a < b ↔ Unit {0}
+ℤ_lt-true h = (λ _. tt, λ _. of_decide-eq-true h)
+
+pub ℤ_lt-false : {a b : ℤ} → decide (a <ᵖ b) ≡ false → a < b ↔ ⊥
+ℤ_lt-false h = (of_decide-eq-false h, λ x. absurd x)
+
+pub ruleset numerals = (ℕ_eq-false, ℕ_le-true, ℕ_le-false, ℕ_lt-true, ℕ_lt-false, ℤ_eq-false,
+    ℤ_le-true, ℤ_le-false, ℤ_lt-true, ℤ_lt-false)

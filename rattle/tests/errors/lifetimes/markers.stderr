@@ -1,43 +1,26 @@
-error: this has to work for every lifetime, and doesn't
-  --> markers.rt:16:1
-   |
-16 | #[derive(Clone, Copy)]
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this has to work for every lifetime, and doesn't
-  --> markers.rt:21:1
-   |
-21 | impl Copy for Written<'_> {}
-   | ^
+// The result's lifetime is bound by `make`, and mustn't be taken for one that the field binds.
 
-error: a lifetime may not live long enough
-  --> markers.rt:29:1
-   |
-29 | #[derive(Drop)]
-   | ^
+struct Mapper<T> {
+    map: fn(T) -> T,
+}
 
-error: a lifetime may not live long enough
-  --> markers.rt:32:27
-   |
-32 | fn lose(token: Token<'_>) {}
-   |                           ^^
+impl<T> Copy for Mapper<T> {}
 
-error: a lifetime may not live long enough
-  --> markers.rt:47:5
-   |
-47 |     send(sent);
-   |     ^^^^^^^^^^
+impl<T> Clone for Mapper<T> {
+    fn clone(&self) -> Self {
+        loop {}
+    }
+}
 
-error: a lifetime may not live long enough
-  --> markers.rt:52:5
-   |
-52 |     send(sendable);
-   |     ^^^^^^^^^^^^^^
+fn accepted<'a>(make: fn(&u8) -> Mapper<&u8>, byte: &'a u8) -> &'a u8 {
+    let map = make(byte).map;
+    map(byte)
+}
 
-error: this has to work for every lifetime, and doesn't
-  --> markers.rt:73:1
-   |
-73 | #[derive(Clone, Copy)]
-   | ^
-
-found 7 errors
+fn refused(make: fn(&u8) -> Mapper<&u8>, byte: &u8, long: &'static u8) -> &'static u8 {
+    let map = make(byte).map;
+    map(long)
+}

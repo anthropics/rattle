@@ -1,449 +1,456 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A definition's levels, and the items that it cites at them.
+//! Adds an author's imports to a snippet's scope.
+//!
+//! An import only gives a meaning to a name that has none, or adds an instance, of which antt never prefers
+//! one to another. So text that is valid without it means the same with it, or is an error.
 
-use std::ptr;
-use std::rc::Rc;
+use std::mem;
+use std::sync::Arc;
 
-use antt_elab::ast::BinderKind;
 use antt_elab::ast::GlobalId;
 use antt_elab::ast::Passes;
-use antt_elab::build::ArgPat;
-use antt_elab::build::Argument;
-use antt_elab::build::Bind;
 use antt_elab::build::Group;
-use antt_elab::build::Level;
 use antt_elab::build::Node;
-use antt_elab::build::Pat;
 use antt_elab::build::Var;
 use antt_elab::names::Name;
-use antt_elab::names::NameRef;
 use antt_elab::plugin::Refusal;
 use antt_elab::scope::GlobalKind;
+use antt_elab::scope::Import;
+use antt_elab::scope::ModuleExports;
+use antt_elab::session::entry::GuestBrings;
+use antt_elab::session::entry::GuestUse;
+use antt_elab::session::entry::Lent;
+use antt_elab::span::Handle;
 use antt_elab::span::Span;
-use antt_terms::level;
+use antt_terms::level::Level;
+use antt_terms::level::LevelParam;
 
-use super::LEVEL;
+use super::INSTANCE;
+use super::PROVERS;
 use super::Replay;
+use super::citing::fixed_levels;
 use super::name;
 use crate::HOST;
-use crate::floors::Floor;
-use crate::levels;
-use crate::module::Definition;
-use crate::module::numbers_module;
+use crate::check::BUILT_IN;
+use crate::import_line;
+use crate::import_line::APPLIED;
+use crate::import_line::Brings;
+use crate::import_line::HOLE;
+use crate::import_line::Line;
+use crate::import_line::parts;
 use crate::project::Path;
-use crate::report::UNDEFINED;
-use crate::term::Term;
+use crate::report::NO_LOCATION;
+use crate::term::Snippet;
 
-/// What a cited name stands for, wherever in the module it is.
-pub(super) struct Found<'m> {
-    id: GlobalId,
-    /// Constructors may share a name.
-    all: Vec<GlobalId>,
-    is_constructor: bool,
-    is_imported: bool,
-    is_in_folder: bool,
-    is_authors: bool,
-    /// See [`Replay::exported_at`].
-    fixed: Passes,
-    floor: Option<&'m Floor>,
+/// A variable that has to be bound around a snippet, to the arguments of an import.
+pub(super) struct Given<'t> {
+    pub(super) variable: Var<'t>,
+    pub(super) value: Node,
+    pub(super) at: Span,
 }
 
+/// A snippet's imports, each with its place and with what it gives to its module.
+type Applied<'m> = Vec<(&'m Line, Passes, Span)>;
+
 impl<'m, 't> Replay<'m, '_, '_, 't> {
-    /// A definition with further levels takes them first, so that the bound on the logic's can name them.
-    pub(super) fn new_group(
+    /// Reads the arguments of a snippet's imports. It leaves out each that gives terms and isn't used.
+    pub(super) fn apply_imports(
         &mut self,
-        own: Option<NameRef<'t>>,
-        at: Span,
-    ) -> Result<Group<'t>, Refusal> {
-        self.scope.locals.clear();
-        self.generics.clear();
-        self.numbers.clear();
-        let block = self.block.as_ref();
-        let block = block.filter(|_| !self.signature.has_no_instance);
-        if !self.module.has_level || self.signature.has_no_level {
-            return Ok(self.filling.builder().group(&[], &[]));
-        } else if let Some((logic, line)) = &self.line {
-            let levels = Vec::from_iter([*logic].into_iter().chain(own));
-            let around = Vec::from_iter([line].into_iter().chain(block));
-            return Ok(self.filling.builder().group(&levels, &around));
+        group: &mut Group<'t>,
+        snippet: &Snippet,
+    ) -> Result<(Applied<'m>, Vec<Given<'t>>), Refusal> {
+        let (imports, id) = (&self.module.authors_imports, snippet.location_id);
+        let mut lines = Vec::from_iter(imports.serving(id));
+        let has_terms = |(_, line): &(&u32, &Line)| line.terms.is_some();
+        if lines.iter().any(has_terms) {
+            let used = imports.used_by(snippet, |word| self.is_of_the_source(id, word));
+            lines.retain(|it| !has_terms(it) || used.contains_key(it.0));
         }
 
-        let mut levels = Vec::new();
-        for parameter in &self.signature.further {
-            levels.push(self.names.given(&name(&parameter.name, at)?, HOST, at)?);
-        }
-        levels.push(self.names.given(&name(LEVEL, at)?, HOST, at)?);
-        levels.extend(own);
+        let (mut applied, mut all_given) = (Vec::new(), Vec::new());
+        for (&location_id, line) in lines {
+            let (from, at) = (&line.from, self.names.place(Handle(location_id)));
+            let import = self.import(from)?;
+            if import == BUILT_IN || self.filling.takes(import).is_none() {
+                return Err(Refusal::new(at, format!("can't import `{from}`")));
+            } else if matches!(line.brings, Brings::Nothing) {
+                let message = format!("can't import `{from}`, which isn't a direct dependency's");
+                return Err(Refusal::new(at, message));
+            }
 
-        let mut group = self.filling.builder().group(&levels, block.as_slice());
-        let bounds = self.signature.further.iter().map(|it| &it.least);
-        for (index, least) in bounds.chain([&self.signature.least]).enumerate() {
-            if *least != levels::Level::default() {
-                let least = self.level(&mut group, least, at)?;
-                group.level_at_least(index as u32, least, at);
+            let Some(terms) = &line.terms else {
+                let levels = line.levels.iter().map(|it| self.level_given(it));
+                applied.push((line, Passes::new(levels.collect()), at));
+                continue;
+            };
+            let Some(parameters) = self.filling.parameters_of(import) else {
+                return Err(Refusal::new(at, format!("`{from}` takes no terms")));
+            };
+
+            let around = self.scope.clone();
+            let entered = self.enter_scope_of(line, &applied, parameters, id);
+            let value = entered.and_then(|()| self.read(group, terms));
+            self.scope = around;
+
+            let variable = Var::generated(&mut self.names, &name(APPLIED, at)?, HOST, at)?;
+            let value = value?;
+            all_given.push(Given { variable, value, at });
+            applied.push((line, variable.gives(parameters), at));
+        }
+        Ok((applied, all_given))
+    }
+
+    /// Leaves the scope where an import stands, which has its generics and the earlier imports. Nothing that is
+    /// declared around the snippet is in it, or hides anything.
+    fn enter_scope_of(
+        &mut self,
+        line: &Line,
+        earlier: &Applied<'m>,
+        parameters: GlobalId,
+        snippet: u32,
+    ) -> Result<(), Refusal> {
+        let at = self.names.place(Handle(snippet));
+        let (locals, levels) = (mem::take(&mut self.scope.locals), mem::take(&mut self.scope.levels));
+        self.bring_in(NO_LOCATION, earlier)?;
+
+        // antt would bind each by a `let` around the application, where it allows none.
+        self.scope.instances.clear();
+
+        for generic in &line.generics {
+            let (word, identity) = generic.split_once('.').unwrap_or((generic, ""));
+            let is_it = |it: &&(Name, Var<'t>)| self.generics.contains(&(it.1, identity.to_string()));
+            let level = levels.iter().find(|it| it.0.canonical() == generic);
+
+            if let Some(level) = level {
+                self.scope.levels.push(level.clone());
+            } else if let Some((_, variable)) = locals.iter().rfind(is_it) {
+                self.scope.locals.push((name(word, at)?, *variable));
+            } else {
+                let message = format!("this uses an import whose `{word}` isn't in scope here");
+                return Err(Refusal::new(at, message));
             }
         }
-        Ok(group)
-    }
 
-    /// The number of the logic's level among the definition's.
-    pub(super) fn logic(&self) -> u32 {
-        self.signature.further.len() as u32
-    }
-
-    pub(super) fn level(
-        &self,
-        group: &mut Group<'t>,
-        level: &levels::Level,
-        at: Span,
-    ) -> Result<Level, Refusal> {
-        if level.is_blank {
-            return Ok(Level::blank());
-        }
-        if level.above_further.keys().any(|&index| index >= self.logic()) {
-            let message = "a compiler bug named a level that this definition doesn't take";
-            return Err(Refusal::new(at, message.to_string()));
+        // They would see every hypothesis around the snippet.
+        for tactic in PROVERS {
+            self.scope.tactics_refused.push(name(tactic, at)?);
         }
 
-        let logic = level.above_logic.map(|steps| (self.logic(), steps));
-        let further = level
-            .above_further
-            .iter()
-            .map(|(&index, &steps)| (index, steps));
+        let module = Import::lent(&name(APPLIED, at)?, parameters, None);
+        self.scope.globals.push(module);
+        Ok(())
+    }
 
-        let mut joined = Level::num(level.constant);
-        for (index, steps) in further.chain(logic) {
-            let above = group.level_plus(Level::param(index), steps.into(), at);
-            joined = group.level_max(joined, above, at);
+    pub(super) fn bring_in(&mut self, snippet: u32, lines: &Applied<'m>) -> Result<(), Refusal> {
+        for (line, passes, at) in lines {
+            let (from, at) = ((&line.from, passes), *at);
+            match &line.brings {
+                Brings::Module(alias) => self.bring_module(snippet, from, name(alias, at)?, at)?,
+                Brings::Items(items) => {
+                    for (item, alias) in items {
+                        self.bring_item(snippet, from, (&name(item, at)?, &name(alias, at)?), at)?;
+                    }
+                }
+                Brings::Nothing => {}
+            }
         }
-        Ok(joined)
+        Ok(())
     }
 
-    pub(super) fn own_level(&self) -> Passes {
-        let logic = level::LevelParam(self.logic());
-        Passes::new(vec![Some(level::Level::param(logic, 0))])
+    /// It is none if the snippet lacks one of its names. antt then refuses a term that uses the import.
+    fn level_given(&self, written: &import_line::Level) -> Option<Level> {
+        let mut above = Vec::new();
+        for (name, steps) in &written.above {
+            let mut levels = self.scope.levels.iter();
+            let (_, index) = levels.find(|(it, _)| it.canonical() == name)?;
+            above.push((LevelParam(*index), u64::from(*steps)));
+        }
+        Level::from_summands(written.constant.into(), &above)
     }
 
-    pub(super) fn needs_level(&self, item: GlobalId) -> bool {
-        self.module.has_level && self.filling.levels_taken(item) == 1
-    }
-
-    pub(super) fn bind_numbers(
+    fn bring_module(
         &mut self,
-        group: &mut Group<'t>,
-        definition: &Definition,
+        snippet: u32,
+        (from, passes): (&Path, &Passes),
+        alias: Name,
         at: Span,
-    ) -> Result<Vec<Bind<'t>>, Refusal> {
-        let mut binders = Vec::new();
-        for (index, spelling) in &definition.numbers {
-            binders.push(Bind::Named {
-                ty: self.global(group, &numbers_module(), "ℕ", at)?,
-                name: self.bind_number(*index, spelling, at)?,
-                kind: BinderKind::Implicit,
-            });
+    ) -> Result<(), Refusal> {
+        let rename = Some(alias.clone());
+        let leaf = leaf_at(from, passes, GuestBrings::Module { rename }, at)?;
+        check_spelling(&alias, at)?;
+        let earlier = self.module_named(alias.canonical());
+        if self.is_hidden(snippet, &alias) || earlier.is_some_and(|it| leads_alike(it, &leaf)) {
+            return Ok(());
         }
-        Ok(binders)
+        if leaf.path[..] != [alias.clone()] {
+            self.check_begins_no_path(&alias, at)?;
+        }
+        if !self.meanings(alias.canonical()).is_empty() {
+            return Err(names_an_item(&alias, at));
+        }
+        self.check_unreserved(&alias, at)?;
+
+        self.scope.uses.push(leaf);
+        Ok(())
     }
 
-    pub(super) fn number_patterns(
+    fn bring_item(
         &mut self,
-        definition: &Definition,
+        snippet: u32,
+        (from, passes): (&Path, &Passes),
+        (item, alias): (&Name, &Name),
         at: Span,
-    ) -> Result<Vec<ArgPat<'t>>, Refusal> {
-        let mut patterns = Vec::new();
-        for (index, spelling) in &definition.numbers {
-            let field = self.names.given(&name(spelling, at)?, HOST, at)?;
-            let variable = self.bind_number(*index, spelling, at)?;
-            patterns.push(ArgPat::named(field, Pat::var(variable)));
+    ) -> Result<(), Refusal> {
+        let import = self.import(from)?;
+        let rows = self.filling.named(import, item).into_iter();
+        let mut rows = Vec::from_iter(rows.filter(|row| row.public).cloned());
+
+        // A tactic under another name would pass for a function.
+        for own in self.built_in().iter().flat_map(|it| &it.names) {
+            rows.retain(|row| row.global != own.global);
         }
-        Ok(patterns)
-    }
-
-    fn bind_number(&mut self, index: u32, spelling: &str, at: Span) -> Result<Var<'t>, Refusal> {
-        let var = Var::given(&mut self.names, &name(spelling, at)?, HOST, at)?;
-        self.numbers.insert(index, var);
-        Ok(var)
-    }
-
-    pub(super) fn level_number(
-        &mut self,
-        group: &mut Group<'t>,
-        level: &levels::Level,
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        let refuse = |message: &str| Err(Refusal::new(at, message.to_string()));
-        match level.above_logic {
-            Some(0) => return Ok(group.numeral_of(0, at)),
-            Some(_) => return refuse("no type is above the logic's level"),
-            None => {}
+        if rows.is_empty() {
+            let message = format!("`{from}` doesn't export an item `{item}`");
+            return Err(Refusal::new(at, message));
         }
 
-        let mut parts = Vec::new();
-        for (index, &steps) in &level.above_further {
-            let Some(var) = self.numbers.get(index) else {
-                return refuse("a compiler bug left a level without its number");
+        // Only a leaf can give an item arguments, so it takes the place of the rows.
+        let rename = Some(alias.clone());
+        let mut leaf = leaf_at(from, passes, GuestBrings::Item { rename }, at)?;
+        leaf.path.push(item.clone());
+        leaf.places.push(at);
+        let mut leaves = self.scope.uses.iter();
+        if leaves.any(|it| it.brings == leaf.brings && leads_alike(it, &leaf)) {
+            return Ok(());
+        }
+
+        // antt says why a name lacks its module's arguments only if a leaf brings it.
+        let takes = self.parameters_taken(import);
+        for row in &mut rows {
+            row.passes = fixed_levels(&row.passes).at(takes, &Passes::default());
+        }
+        let is_whole = |row: &Import| row.passes.all_given() || self.is_constructor(row.global);
+        let is_lent = passes.is_empty() && rows.iter().all(is_whole);
+
+        let earlier = self.meanings(alias.canonical());
+        for mut row in rows {
+            if is_lent && self.is_plain_instance(&row) {
+                let instance = (Lent::Global(row.global), Vec::new());
+                self.scope.instances.push(instance);
+            }
+
+            row.spelling = alias.canonical().to_string();
+            if is_lent && earlier.contains(&(row.global, row.passes.clone())) {
+                continue;
+            }
+
+            check_spelling(alias, at)?;
+            if self.is_renamed_constructor(row.global, alias) {
+                let message = "a constructor can be imported only under its declared name";
+                return Err(Refusal::new(at, message));
+            }
+            if self.is_hidden(snippet, alias) {
+                continue;
+            }
+
+            // antt tells constructors apart by their types, unless a leaf brings one.
+            let mut all = earlier.iter().map(|(other, _)| *other);
+            let may_share = is_lent && self.is_constructor(row.global);
+            let overloads = |other| may_share && self.is_constructor(other);
+            if !all.all(overloads) {
+                return Err(names_an_item(alias, at));
+            }
+            self.check_unreserved(alias, at)?;
+            self.check_begins_no_path(alias, at)?;
+            if is_lent {
+                self.scope.globals.push(row);
+            }
+        }
+
+        if !is_lent && !self.is_hidden(snippet, alias) {
+            self.scope.uses.push(leaf);
+        }
+        Ok(())
+    }
+
+    /// How many levels a module takes, and 1 if it takes terms too.
+    fn parameters_taken(&mut self, import: &str) -> (u32, u32) {
+        let has_terms = self.filling.parameters_of(import).is_some();
+        (self.filling.takes(import).unwrap_or(0), has_terms.into())
+    }
+
+    /// antt binds each instance's bare name by a `let` around the snippet. That fails if it takes a level or an
+    /// implicit argument, even where nothing uses it, and loses any argument that its module was given.
+    fn is_plain_instance(&self, row: &Import) -> bool {
+        let id = row.global;
+        if !self.filling.is_an_instance(id) || !row.passes.is_empty() {
+            return false;
+        }
+
+        let has_target = self.block.is_some() && !self.signature.has_no_instance;
+        let binders = self.filling.implicit_arguments(id).unwrap_or_default();
+        let mut binders = binders.iter().flatten();
+        binders.all(|it| has_target && it.instance && it.name == INSTANCE)
+            && self.filling.level_names(id).unwrap_or_default().is_empty()
+    }
+
+    /// A variable from which the text projects in a way that reads as a library's path.
+    pub(super) fn variable_like_a_library<'a>(&self, text: &'a str) -> Option<&'a str> {
+        let is_break = |it: char| !it.is_alphanumeric() && !matches!(it, '_' | '.');
+        let (mut alone, mut in_paths) = (Vec::new(), Vec::new());
+        for word in text.split(is_break) {
+            let mut names = word.split('.');
+            let first = names.next().unwrap_or_default();
+            let Some(below) = self.roots.get(first) else {
+                continue;
             };
-            let (number, steps) = (group.local(*var, at), u128::from(steps));
-            parts.push(if steps == 0 {
-                number
+            match names.next().unwrap_or_default() {
+                "" => alone.push(first),
+                second if below.contains(second) || first == BUILT_IN => in_paths.push(first),
+                _ => {}
+            }
+        }
+
+        let is_local = |name| self.scope.locals.iter().any(|it| it.0.canonical() == name);
+        let mut in_paths = in_paths.into_iter();
+        in_paths.find(|name| alone.contains(name) || is_local(*name))
+    }
+
+    /// A name of the source hides an import, as it does the prelude's item. It also hides an
+    /// operator that has it for a part.
+    fn is_hidden(&self, snippet: u32, alias: &Name) -> bool {
+        parts(alias.canonical()).any(|part| self.is_of_the_source(snippet, part))
+    }
+
+    fn is_of_the_source(&self, snippet: u32, word: &str) -> bool {
+        let mut locals = self.scope.locals.iter();
+        locals.any(|(local, _)| local.canonical() == word)
+            || self.module.withheld.contains(&(snippet, word.to_string()))
+    }
+
+    /// It can't be a module's name, one of antt's own, or that of an item at given arguments. An operator needs
+    /// a part that no other has, and no part that is a name, or it could take over text that already parses.
+    fn check_unreserved(&mut self, alias: &Name, at: Span) -> Result<(), Refusal> {
+        let built_in = self.built_in();
+        let mut own = built_in.iter().flat_map(|it| &it.names);
+        let mut at_levels = self.scope.uses.iter().filter_map(|it| match &it.brings {
+            GuestBrings::Item { rename } => rename.as_ref().map(Name::canonical),
+            _ => None,
+        });
+        if !alias.canonical().contains(HOLE) {
+            return if self.module_named(alias.canonical()).is_some() {
+                Err(already_in_scope(alias, "as a module", at))
+            } else if own.any(|it| it.spelling == alias.canonical()) {
+                Err(already_in_scope(alias, "as one of antt's own names", at))
+            } else if at_levels.any(|it| it == alias.canonical()) {
+                Err(names_an_item(alias, at))
             } else {
-                let plus = self.global(group, &numbers_module(), "◌+◌", at)?;
-                let steps = group.numeral_of(steps, at);
-                apply_to_both(group, plus, number, steps, at)
-            });
-        }
-        if level.above_further.values().all(|&it| it < level.constant) {
-            parts.push(group.numeral_of(u128::from(level.constant) + 1, at));
-        }
-
-        let mut parts = parts.into_iter();
-        let mut greatest = parts.next().expect("a level has a part");
-        for part in parts {
-            let Some((module, item)) = &self.module.greater_number else {
-                return refuse("nothing says how to number the greater of two levels");
+                Ok(())
             };
-            let greater = self.global(group, module, item, at)?;
-            greatest = apply_to_both(group, greater, greatest, part, at);
         }
-        Ok(greatest)
+
+        let rows = own.chain(&self.scope.globals);
+        let all = Vec::from_iter(rows.map(|it| it.spelling.as_str()).chain(at_levels));
+        let is_name = |part| all.contains(&part) || self.module_named(part).is_some();
+        let is_taken = |part| all.iter().any(|it| parts(it).any(|other| other == part));
+        if parts(alias.canonical()).any(is_name) || parts(alias.canonical()).all(is_taken) {
+            return Err(already_in_scope(alias, "by its parts", at));
+        }
+        Ok(())
     }
 
-    pub(super) fn global(
-        &mut self,
-        group: &mut Group<'t>,
-        module: &Path,
-        item: &str,
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        if let Some(sibling) = self.sibling(module, item) {
-            return Ok(group.sibling(sibling, at));
+    /// A path from a library's first name would read as one into that library.
+    fn check_begins_no_path(&self, alias: &Name, at: Span) -> Result<(), Refusal> {
+        if self.roots.contains_key(alias.canonical()) {
+            return Err(already_in_scope(alias, "as a library", at));
         }
-        let found = self.look_up(module, item, at)?;
-        self.cite(group, &found, None, at)
+        Ok(())
     }
 
-    /// The same for a node of this module, whose item is looked up only once.
-    pub(super) fn global_at(
-        &mut self,
-        group: &mut Group<'t>,
-        node: &Term,
-        (module, item): (&Path, &str),
-        written: Option<&Vec<levels::Level>>,
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        if let Some(sibling) = self.sibling(module, item) {
-            return Ok(group.sibling(sibling, at));
-        }
-        if let Some(found) = self.found.get(&ptr::from_ref(node)).cloned() {
-            return self.cite(group, &found, written, at);
-        }
-
-        let found = Rc::new(self.look_up(module, item, at)?);
-        // A later constructor of this module may share an earlier one's name.
-        if found.is_imported || !found.is_constructor {
-            self.found.insert(ptr::from_ref(node), found.clone());
-        }
-        self.cite(group, &found, written, at)
+    fn built_in(&mut self) -> Option<Arc<ModuleExports>> {
+        self.filling.import(BUILT_IN)?.clone().ok()
     }
 
-    fn sibling(&self, module: &Path, item: &str) -> Option<NameRef<'t>> {
-        let sibling = self.cycle.get(item)?;
-        (*module == self.module.path).then_some(*sibling)
-    }
-
-    fn look_up(&mut self, module: &Path, item: &str, at: Span) -> Result<Found<'m>, Refusal> {
-        let (id, all) = self.find(module, item, at)?;
-        let kind = self.filling.global(id).map(|it| &it.kind);
-        let is_constructor = matches!(kind, Some(GlobalKind::Con { .. }));
-        let own = self.module;
-        Ok(Found {
-            id,
-            all,
-            is_constructor,
-            is_imported: self.import_of(module, item).is_some(),
-            is_in_folder: own.folders.contains(module),
-            is_authors: own.authors.contains(module),
-            fixed: self.exported_at(module, &name(item, at)?),
-            floor: own.cited_floors.get(&(module.clone(), item.to_string())),
+    fn module_named(&self, wanted: &str) -> Option<&GuestUse> {
+        self.scope.uses.iter().find(|it| match &it.brings {
+            GuestBrings::Module { rename } => {
+                rename.as_ref().or(it.path.last()).map(Name::canonical) == Some(wanted)
+            }
+            _ => false,
         })
     }
 
-    fn cite(
-        &mut self,
-        group: &mut Group<'t>,
-        found: &Found<'m>,
-        written: Option<&Vec<levels::Level>>,
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        let (id, fixed) = (found.id, &found.fixed);
-        if found.is_constructor {
-            return Ok(group.constructor_ref(found.all.clone(), at));
-        }
-
-        // An item that takes only its line's level may be given another than the logic's.
-        if let Some([only]) = written.map(Vec::as_slice)
-            && found.is_in_folder
-            && self.needs_level(id)
-            && self.own_levels(id) == 0
-        {
-            let (head, level) = (group.global(id, at), self.level(group, only, at)?);
-            return Ok(group.app(head, Argument::Levels(vec![level]), at));
-        }
-
-        let is_beside = !found.is_imported && self.signature.further.is_empty();
-        let head = if !fixed.is_empty() && self.filling.levels_taken(id) > 0 {
-            group.global_at(id, fixed.at((1, 0), &self.own_level()), at)
-        } else if !is_beside && self.needs_level(id) {
-            group.global_at(id, self.own_level(), at)
-        } else {
-            group.global(id, at)
-        };
-
-        let further = self.further_levels(found, written);
-        if further.is_empty() {
-            return self.pass_numbers(group, head, found, &further, at);
-        }
-        let passed = further.iter().map(|it| self.level(group, it, at));
-        let mut passed = passed.collect::<Result<Vec<_>, _>>()?;
-        let is_complete = self.own_levels(id) == passed.len();
-        if !self.needs_level(id) && !is_complete {
-            passed.push(Level::param(self.logic()));
-        }
-        passed.extend((passed.len()..self.own_levels(id)).map(|_| Level::blank()));
-        let applied = group.app(head, Argument::Levels(passed), at);
-        self.pass_numbers(group, applied, found, &further, at)
+    /// The items in scope that have this name.
+    fn meanings(&self, spelling: &str) -> Vec<(GlobalId, Passes)> {
+        let named = self.scope.globals.iter();
+        let named = named.filter(|item| item.spelling == spelling);
+        Vec::from_iter(named.map(|item| (item.global, item.passes.clone())))
     }
 
-    /// An author's item takes the number of its level `m` if it has an implicit argument `m-number`.
-    fn pass_numbers(
-        &mut self,
-        group: &mut Group<'t>,
-        mut cited: Node,
-        found: &Found<'m>,
-        further: &[levels::Level],
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        let (id, mut taken) = (found.id, Vec::new());
-        if found.is_authors {
-            let names = self.filling.level_names(id).unwrap_or_default();
-            let own = &names[names.len() - self.own_levels(id)..];
-            let binders = self.filling.implicit_arguments(id).unwrap_or_default();
-            for binder in binders.iter().flatten().filter(|it| !it.instance) {
-                let Some(level) = binder.name.strip_suffix("-number") else {
-                    continue;
-                };
-                let given = own.iter().position(|it| it == level);
-                let given = given.and_then(|index| further.get(index)).cloned();
-                let given = given.unwrap_or_else(|| self.signature.level_named(level));
-                taken.push((binder.name.clone(), given));
-            }
-        } else if let Some(floor) = found.floor {
-            for (index, spelling) in &floor.numbers {
-                let given = further.get(*index as usize);
-                taken.extend(given.map(|it| (spelling.clone(), it.clone())));
-            }
-        }
-
-        for (spelling, level) in taken.iter().filter(|(_, level)| !level.is_blank) {
-            let field = self.names.given(&name(spelling, at)?, HOST, at)?;
-            let number = self.level_number(group, level, at)?;
-            cited = group.app(cited, Argument::Named(field, number), at);
-        }
-        Ok(cited)
+    /// Where it isn't in scope, a pattern would read it as a variable, and antt wouldn't warn.
+    fn is_renamed_constructor(&self, id: GlobalId, alias: &Name) -> bool {
+        let declared = self.filling.global(id).map(|it| it.name.as_str());
+        let declared = declared.and_then(|it| it.rsplit('.').next());
+        self.is_constructor(id) && declared != Some(alias.canonical())
     }
 
-    /// An author's item that isn't given its levels gets those of the same names.
-    fn further_levels(
-        &self,
-        found: &Found<'m>,
-        written: Option<&Vec<levels::Level>>,
-    ) -> Vec<levels::Level> {
-        let (id, is_authors) = (found.id, found.is_authors);
-        if is_authors && self.own_levels(id) == 0 {
-            Vec::new()
-        } else if let Some(floor) = found.floor {
-            let passes = || self.signature.passes_for(&floor.keys);
-            written.cloned().unwrap_or_else(passes)
-        } else if let Some(written) = written.filter(|_| is_authors || found.is_in_folder) {
-            written.clone()
-        } else if is_authors {
-            let names = self.filling.level_names(id).unwrap_or_default();
-            let own = names.iter().skip(self.filling.levels_taken(id) as usize);
-            let named = |name: &String| match name.as_str() {
-                LEVEL => levels::Level::logic(),
-                name => self.signature.level_named(name),
-            };
-            own.map(named).collect()
-        } else {
-            Vec::new()
-        }
-    }
-
-    /// How many levels it takes besides those of its module's line.
-    pub(super) fn own_levels(&self, id: GlobalId) -> usize {
-        let all = self.filling.level_names(id).map_or(0, |names| names.len());
-        all.saturating_sub(self.filling.levels_taken(id) as usize)
-    }
-
-    /// antt's name for the module that has the item, unless it is this one.
-    pub(super) fn import_of(&self, module: &Path, item: &str) -> Option<&'m String> {
-        if *module == self.module.path {
-            self.module.below.get(item)
-        } else {
-            self.module.imports.get(module)
-        }
-    }
-
-    /// The `{3}` of an item that its module exports by `pub from M {3} use item`.
-    pub(super) fn exported_at(&mut self, module: &Path, item: &Name) -> Passes {
-        let Some(import) = self.module.imports.get(module) else {
-            return Passes::default();
-        };
-        let rows = self.filling.named(import, item);
-        rows.first()
-            .map(|row| fixed_levels(&row.passes))
-            .unwrap_or_default()
-    }
-
-    /// Returns the first item of this name, and all of them. Constructors may share a name, and antt
-    /// picks one by its type.
-    pub(super) fn find(
-        &mut self,
-        module: &Path,
-        item: &str,
-        at: Span,
-    ) -> Result<(GlobalId, Vec<GlobalId>), Refusal> {
-        let name = name(item, at)?;
-        let ids: Vec<GlobalId> = match self.import_of(module, item) {
-            Some(import) => self
-                .filling
-                .named(import, &name)
-                .iter()
-                .map(|row| row.global)
-                .collect(),
-            None => self.defined.get(item).cloned().unwrap_or_default(),
-        };
-
-        let Some(&first) = ids.first() else {
-            let message = format!("`{module}` doesn't export `{name}`");
-            return Err(Refusal::new(at, message).with(UNDEFINED));
-        };
-        Ok((first, ids))
+    fn is_constructor(&self, id: GlobalId) -> bool {
+        let entry = self.filling.global(id);
+        entry.is_some_and(|entry| matches!(entry.kind, GlobalKind::Con { .. }))
     }
 }
 
-/// A module that passes an item on with its level parameter fixes none.
-pub(super) fn fixed_levels(passes: &Passes) -> Passes {
-    if passes.is_same() {
-        Passes::default()
-    } else {
-        passes.clone()
-    }
+/// A leaf for the module itself.
+fn leaf_at(
+    from: &Path,
+    passes: &Passes,
+    brings: GuestBrings,
+    at: Span,
+) -> Result<GuestUse, Refusal> {
+    let path = from.names().iter().map(|part| name(part, at));
+    let mut leaf = GuestUse::new(path.collect::<Result<_, _>>()?, false, brings);
+    leaf.applied = (!passes.is_empty()).then(|| (leaf.path.len(), passes.clone()));
+    leaf.places = vec![at; leaf.path.len()];
+    Ok(leaf)
 }
 
-fn apply_to_both(group: &mut Group<'_>, function: Node, a: Node, b: Node, at: Span) -> Node {
-    let partial = group.app(function, Argument::Explicit(a), at);
-    group.app(partial, Argument::Explicit(b), at)
+fn leads_alike(one: &GuestUse, other: &GuestUse) -> bool {
+    one.path == other.path && one.applied == other.applied
+}
+
+/// An antt name may be `n-1` or `x≤3`, which would pass for an expression. Only some clauses bind
+/// `result`, or a generated name such as `T-Shape`, and an import would pass for it in the others.
+fn check_spelling(name: &Name, at: Span) -> Result<(), Refusal> {
+    let is_in_word = |it: char| it.is_alphanumeric() || it == '_' || it == '\'';
+    let is_symbol = |it: char| !it.is_ascii_alphanumeric() && it != '_';
+    let is_plain = |part: &str| part.chars().all(is_in_word) || part.chars().all(is_symbol);
+
+    for part in parts(name.canonical()) {
+        // As in `get_elem?`.
+        let part = part.strip_suffix('?').unwrap_or(part);
+        if ["Self", "io", "result", "self"].contains(&part) {
+            return Err(already_in_scope(name, "as a name that clauses bind", at));
+        } else if !is_plain(part) {
+            let is_stray = |it| !is_in_word(it) && it != HOLE;
+            let word = name.canonical().replace(is_stray, "_");
+            let message = format!("`{name}` mixes words and symbols, so import it `as {word}`");
+            return Err(Refusal::new(at, message));
+        }
+    }
+    Ok(())
+}
+
+fn names_an_item(name: &Name, at: Span) -> Refusal {
+    already_in_scope(name, "from the prelude or another import", at)
+}
+
+fn already_in_scope(name: &Name, meaning: &str, at: Span) -> Refusal {
+    let mut message =
+        format!("`{name}` already has a meaning here, {meaning}, so import it under another name");
+    if name.canonical().contains(HOLE) {
+        message += "; or import its module `as m`, and write `m.` before the operator";
+    }
+    Refusal::new(at, message)
 }

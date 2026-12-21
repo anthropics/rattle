@@ -3,6 +3,5 @@
 
 //= invalid: a pattern misses some values
 
-enum V {}
-fn f(x: &Result<u8, V>) { match x { Ok(_) => {} } }
+fn f(x: i8) { match x { -128..=-2 => {} 0..=127 => {} } }
 fn main() -> u8 { 0 }

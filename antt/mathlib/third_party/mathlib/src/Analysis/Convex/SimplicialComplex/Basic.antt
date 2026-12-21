@@ -1,489 +1,641 @@
--- Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Bhavik Mehta
+-- Authors: Yury Kudryashov, Malo Jaffré
 -- Modified by Anthropic, 2026-12-13
 --
--- # Simplicial complexes
+-- # Slopes of convex functions
 --
--- In this file, we define simplicial complexes over `𝕜`-modules.
--- A (pre-) abstract simplicial complex is a downward-closed collection of nonempty finite sets,
--- and a simplicial complex is such a collection identified with simplices
--- closed by inclusion (of vertices) and intersection (of underlying sets)
--- whose convex hulls "glue nicely", each finite set and its convex hull corresponding respectively
--- to the vertices and the underlying set of a simplex.
+-- This file relates convexity/concavity of functions in a linearly ordered field and the
+-- monotonicity of their slopes.
 --
--- ## Main declarations
---
--- * `Geometry.SimplicialComplex 𝕜 E`: A simplicial complex in the `𝕜`-module `E`.
--- * `Geometry.SimplicialComplex.vertices`: The zero-dimensional faces of a simplicial complex.
--- * `Geometry.SimplicialComplex.facets`: The maximal faces of a simplicial complex.
---
--- ## Notation
---
--- `K ≤ L` means that the faces of `K` are faces of `L`.
---
--- ## Implementation notes
---
--- "glue nicely" usually means that the intersection of two faces (as sets in the ambient space) is
--- a face. Given that we store the vertices, not the faces, this would be a bit awkward to spell.
--- Instead, `Geometry.SimplicialComplex.inter-subset-convex_hull` is an equivalent condition which
--- works on the vertices.
+-- The main use is to show convexity/concavity from monotonicity of the derivative.
 
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Group.Defs use neg-lt-neg
+from mathlib.Algebra.Order.Module.Defs use
+    IsStrictOrderedModule-to_pos_smul_strict_mono, IsStrictOrderedRing-to_is_strict_ordered_module
 from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
-from mathlib.AlgebraicTopology.SimplicialComplex.Basic use
-    PreAbstractSimplicialComplex, PreAbstractSimplicialComplex-coded
-use mathlib.AlgebraicTopology.SimplicialComplex.Basic.PreAbstractSimplicialComplex
-from mathlib.Analysis.Convex.Hull use
-    convex_hull, convex_hull-Nonempty_iff, convex_hull-empty, convex_hull-singleton,
-    convex_hull_mono, subset-convex_hull
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Data use basics, complete_lattices, finsets, sets
-from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
-use mathlib.Order.Basic.PartialOrder
-from mathlib.Order.Closure use ClosureOperator-fun_like-coe
-use mathlib.Order.UpperLower.Relative.IsLowerSet
+from mathlib.Analysis.Convex.Basic use Convex
+use mathlib.Analysis.Convex.Basic.Convex
+from mathlib.Analysis.Convex.Function use
+    ConcaveOn, ConvexOn, StrictConcaveOn, StrictConvexOn, neg-ConvexOn_iff, neg-StrictConvexOn_iff
+use mathlib.Analysis.Convex.Function.LinearOrder
+from mathlib.Analysis.Convex.Segment use open_segment-eq-Ioo, segment-eq-Icc
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use AffineMap-has_neg, ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+use mathlib.Order.Monotone.Defs.StrictAntiOn
+use mathlib.Order.Monotone.Defs.StrictMonoOn
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, Module, Ring,
-    Ring-to_semiring
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial,
+    HasDistribNeg-to_involutive_neg, Int-has_nat_cast, InvOneClass-to_one,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class,
+    Module-to_distrib_mul_action, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg, Pi-has_neg, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_mono, PosMulStrictMono-to_pos_mul_reflect_le,
+    Ring-to_add_comm_group, Ring-to_semiring, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    distrib_of_semiring, div-pos, le_of_mul-le-mul_left, lt_of_mul-lt-mul_left,
+    mul_zero_class_of_semiring, neg-div-neg-eq, neg-le-neg_iffᵖ, neg-neg, neg-sub, smul-eq-mul,
+    sub-add_cancel, zero-lt-one
 from mathlib.Prelude.Base use
-    Coded, Min, back, codes, dec, enc, eq_self, in_all, in_and, in_false, law, obtain, obtain₂,
-    of_eq-true, out_and, out_eq, out_false, refl, suppose_not, ∀ᵖ, ∃, ∅, ∥∥₁_congr, ↥◌, ◌<ᵖ◌, ◌→ᵖ◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, U-coded, ap, dec, in_and, or_elim, refl, subst, sym, via,
+    Π_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    Bot, ChainCompletePartialOrder-to_partial_order, Disjoint, Finset, Inhabited, IsLowerSet,
-    IsRelLowerSetᵖ, OrderBot, PartialOrder, SemilatticeInf, SemilatticeInf-to_partial_order, Set,
-    classical_eq, exists_prop, le_antisymm, le_trans, not-and, not-andᵖ, not-or, not_exists,
-    not_forallᵖ, not_impᵖ, set_of, ⊥ₒ, ⋃∈, ◌⊂◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ, ｛◌｝ᶠ
-use std.Logic.Iff
-
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-singleton_right
-  pub from mathlib.Data.Finset.Empty.Finset use
-      Nonempty, Nonemptyᵖ, coe-Nonempty, coe-empty, not-Nonempty-empty, not_mem-empty
-  pub from mathlib.Data.Finset.Insert.Finset use
-      coe-singleton, mem-singleton_self, singleton-Nonempty, singleton-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-inter, inter-subset_left
-  pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use Disjoint-iff_inter-eq-empty
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use antisymm, refl
-
-mod IsRelLowerSet where
-  pub from mathlib.Order.Defs.Unbundled.IsRelLowerSet use «unfold»
-  pub from mathlib.Order.UpperLower.Relative.IsRelLowerSet use empty, inter, mono_IsLowerSet
-
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder,
+    LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, Set, Set-has_inter, Set-has_membership, StrictAntiOn,
+    StrictMonoOn, distrib_lattice_of_linear_order, eq-or-lt_of_le, le_of_lt, le_refl, le_trans,
+    lt-or-gt_of_ne, lt_trans, ne_of_gt, ne_of_lt, smul_of_mul, ◌⁻¹'◌
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use by_numbers, over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+use mathlib.Tactic.FieldSimp.Lemmas.FieldSimp
+use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
+from std.Logic use ◌≢◌
+pub mod ConcaveOn where
+  pub from mathlib.Analysis.Convex.Function.ConcaveOn use neg, «unfold»
+pub mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Function.ConvexOn use
+      comp-AffineMap, lt_right_of_left_lt, «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, eq-empty_of_subset-empty, inter-subset_left, inter-subset_right, mem-sep_iff,
-      not_mem-empty, subset-inter
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff_Nonempty-inter
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, mem-singleton_iffᵖ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      bi_union-empty, mem-bi_union, subset-bi_union_of_mem
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union₂_mono, mem-i_union₂
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-sdiff
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, diff, inter
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iciᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Iic, Ioi, Ioo
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-pub mod Geometry where
-  -- A simplicial complex in a `𝕜`-module is a collection of simplices which glue nicely together.
-  -- Note that the textbook meaning of "glue nicely" is given in
-  -- `Geometry.SimplicialComplex.Disjoint-or_exists_inter-eq-convex_hull`. It is mostly useless, as
-  -- `Geometry.SimplicialComplex.convex_hull-inter-convex_hull` is enough for all purposes.
-  pub record SimplicialComplex {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄
-      ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ : Type κ where
-    pub to_pre_abstract_simplicial_complex : PreAbstractSimplicialComplex E
-    pub open to_pre_abstract_simplicial_complex use *
-    -- the vertices in each face are affine independent
-    pub indep' : (s : Finset E)
-        → s ∈ to_pre_abstract_simplicial_complex.faces
-        → AffineIndependent 𝕜 E λ (a : ↥ s). a.0
-    pub inter_subset_convex_hull' : (s t : Finset E)
-        → s ∈ to_pre_abstract_simplicial_complex.faces
-        → t ∈ to_pre_abstract_simplicial_complex.faces
-        → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ∩ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧
-          ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ (⟦ s ⟧ ∩ ⟦ t ⟧)
+pub mod StrictConcaveOn where
+  pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use neg, «unfold»
 
-  pub mod SimplicialComplex where
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
-        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-      instance pub coded : Coded (SimplicialComplex 𝕜 E)
-      coded = hlevel (codes, PreAbstractSimplicialComplex.coded)
+pub mod StrictConvexOn where
+  pub from mathlib.Analysis.Convex.Function.StrictConvexOn use «unfold»
 
-      pub ext : {x y : SimplicialComplex 𝕜 E} (faces : x.faces ≡ y.faces) → x ≡ y
-      ext {x} {y} faces =
-          let e : x.to_pre_abstract_simplicial_complex ≡ y.to_pre_abstract_simplicial_complex =
-            Path.shut λ i. record {
-              faces = faces i;
-              is_rel_lower_set_faces' = rw (back faces i) x.is_rel_lower_set_faces';
-            } in
-          λ i. record {
-            to_pre_abstract_simplicial_complex = e i;
-            indep' = rw (back e i) x.indep';
-            inter_subset_convex_hull' = rw (back e i) x.inter_subset_convex_hull';
-          }
+mod Tactic where
+  pub mod Ring where
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-zero-add
+    pub from mathlib.Tactic.Ring.Compare.Tactic.Ring use le_congr
 
-      pub ext_iff : {x y : SimplicialComplex 𝕜 E} → x ≡ y ↔ x.faces ≡ y.faces
-      ext_iff = (λ h. rw h, ext)
+pub mod ConvexOn where
+  -- If `f : 𝕜 → 𝕜` is convex, then for any three points x < y < z the slope of the secant line of
+  -- `f` on [x, y] is less than the slope of the secant line of `f` on [y, z].
+  pub slope_mono_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : ConvexOn 𝕜 s f) {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s)
+      (hxy : x < y) (hyz : y < z)
+      → (f y - f x) / (y - x) ≤ (f z - f y) / (z - y)
+  slope_mono_adjacent {𝕜} {f} hf {x} {y} {z} hx hz hxy hyz =
+      let hc : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+      let hd1 : 𝟘 < y - x = linarith (over_field 𝕜 ⨾ hxy) (reify terms) found tt in
+      let hd2 : 𝟘 < z - y = linarith (over_field 𝕜 ⨾ hyz) (reify terms) found tt in
+      let h01 : 𝟘 < 𝟙 = zero-lt-one ⦃h = NeZero.one⦄ in
+      let hne : z - x ≢ 𝟘 = ne_of_gt hc in
+      let hab : (z - y) / (z - x) + (y - x) / (z - x) ≡ 𝟙 =
+        field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+      let hy : (z - y) / (z - x) * x + (y - x) / (z - x) * z ≡ y =
+        field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+      let key : f y ≤ (z - y) / (z - x) * f x + (y - x) / (z - x) * f z =
+        simp (smul-eq-mul {α = 𝕜}, hy) at
+          ((ConvexOn.unfold hf).1 x hx z hz ((z - y) / (z - x)) ((y - x) / (z - x))
+            (le_of_lt (div-pos hd2 hc)) (le_of_lt (div-pos hd1 hc)) hab) in
+      let E : (z - x) * ((z - y) / (z - x) * f x + (y - x) / (z - x) * f z)
+          ≡ (z - y) * f x + (y - x) * f z =
+        field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+      let F : (z - x) * f y ≤ (z - y) * f x + (y - x) * f z =
+        linarith (over_field 𝕜 ⨾ hc ✕ key ⨾ E) (reify terms) found tt in
+      let n1 : y - x ≢ 𝟘 = ne_of_gt hd1 in
+      let n2 : z - y ≢ 𝟘 = ne_of_gt hd2 in
+      let e =
+        FieldSimp.le-eq_cancel_le {f₁ = (f y - f x) * (z - y)} {f₂ = (f z - f y) * (y - x)}
+          (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+          (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+          (div-pos (div-pos h01 hd1) hd2) in
+      subst El (sym e) (linarith (over_field 𝕜 ⨾ F) (reify terms) found tt)
 
-      pub inter-subset-convex_hull : (x : SimplicialComplex 𝕜 E) {s t : Finset E}
-          → s ∈ x.faces
-          → t ∈ x.faces
-          → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ∩ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧
-            ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ (⟦ s ⟧ ∩ ⟦ t ⟧)
-      inter-subset-convex_hull x {s} {t} = x.inter_subset_convex_hull' s t
+pub mod ConcaveOn where
+  -- If `f : 𝕜 → 𝕜` is concave, then for any three points x < y < z the slope of the secant line of
+  -- `f` on [x, y] is greater than the slope of the secant line of `f` on [y, z].
+  pub slope_anti_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : ConcaveOn 𝕜 s f) {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s)
+      (hxy : x < y) (hyz : y < z)
+      → (f z - f y) / (z - y) ≤ (f y - f x) / (y - x)
+  slope_anti_adjacent {𝕜} {f} hf {x} {y} {z} hx hz hxy hyz =
+      let this : ((- f) y - (- f) x) / (y - x) ≤ ((- f) z - (- f) y) / (z - y) =
+        ConvexOn.slope_mono_adjacent (neg hf) hx hz hxy hyz in
+      LinearCombination.le_of_le this (by_numbers (over_field 𝕜) (reify terms) tt)
 
-      pub Nonempty-of_mem-faces :
-          {K : SimplicialComplex 𝕜 E} {s : Finset E} (hs : s ∈ K.faces) → Finset.Nonempty s
-      Nonempty-of_mem-faces {K} {s} hs =
-          (IsRelLowerSet.unfold
-            (PreAbstractSimplicialComplex.IsRelLowerSet-faces K.to_pre_abstract_simplicial_complex)
-            s hs).0
+pub mod StrictConvexOn where
+  -- If `f : 𝕜 → 𝕜` is strictly convex, then for any three points x < y < z the slope of the
+  -- secant line of `f` on [x, y] is strictly less than the slope of the secant line of `f` on
+  -- [y, z].
+  pub slope-StrictMono_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : StrictConvexOn 𝕜 s f) {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s)
+      (hxy : x < y) (hyz : y < z)
+      → (f y - f x) / (y - x) < (f z - f y) / (z - y)
+  slope-StrictMono_adjacent {𝕜} {f} hf {x} {y} {z} hx hz hxy hyz =
+      let hc : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+      let hd1 : 𝟘 < y - x = linarith (over_field 𝕜 ⨾ hxy) (reify terms) found tt in
+      let hd2 : 𝟘 < z - y = linarith (over_field 𝕜 ⨾ hyz) (reify terms) found tt in
+      let h01 : 𝟘 < 𝟙 = zero-lt-one ⦃h = NeZero.one⦄ in
+      let hne : z - x ≢ 𝟘 = ne_of_gt hc in
+      let hab : (z - y) / (z - x) + (y - x) / (z - x) ≡ 𝟙 =
+        field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+      let hy : (z - y) / (z - x) * x + (y - x) / (z - x) * z ≡ y =
+        field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+      let key : f y < (z - y) / (z - x) * f x + (y - x) / (z - x) * f z =
+        simp (smul-eq-mul {α = 𝕜}, hy) at
+          ((StrictConvexOn.unfold hf).1 x hx z hz (ne_of_lt (lt_trans hxy hyz)) ((z - y) / (z - x))
+            ((y - x) / (z - x)) (div-pos hd2 hc) (div-pos hd1 hc) hab) in
+      let E : (z - x) * ((z - y) / (z - x) * f x + (y - x) / (z - x) * f z)
+          ≡ (z - y) * f x + (y - x) * f z =
+        field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+      let F : (z - x) * f y < (z - y) * f x + (y - x) * f z =
+        linarith (over_field 𝕜 ⨾ hc ✕ key ⨾ E) (reify terms) found tt in
+      let n1 : y - x ≢ 𝟘 = ne_of_gt hd1 in
+      let n2 : z - y ≢ 𝟘 = ne_of_gt hd2 in
+      let e =
+        FieldSimp.lt-eq_cancel_lt {f₁ = (f y - f x) * (z - y)} {f₂ = (f z - f y) * (y - x)}
+          (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+          (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+          (div-pos (div-pos h01 hd1) hd2) in
+      subst El (sym e) (linarith (over_field 𝕜 ⨾ F) (reify terms) found tt)
 
-      pub empty-not_mem : {K : SimplicialComplex 𝕜 E} → ∅ {α = Finset E} ∉ K.faces
-      empty-not_mem {K} h = Finset.not-Nonempty-empty (Nonempty-of_mem-faces {K = K} h)
+pub mod StrictConcaveOn where
+  -- If `f : 𝕜 → 𝕜` is strictly concave, then for any three points x < y < z the slope of the
+  -- secant line of `f` on [x, y] is strictly greater than the slope of the secant line of `f` on
+  -- [y, z].
+  pub slope_anti_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : StrictConcaveOn 𝕜 s f) {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s)
+      (hxy : x < y) (hyz : y < z)
+      → (f z - f y) / (z - y) < (f y - f x) / (y - x)
+  slope_anti_adjacent {𝕜} {f} hf {x} {y} {z} hx hz hxy hyz =
+      let this : ((- f) y - (- f) x) / (y - x) < ((- f) z - (- f) y) / (z - y) =
+        StrictConvexOn.slope-StrictMono_adjacent (neg hf) hx hz hxy hyz in
+      LinearCombination.lt_of_lt this (by_numbers (over_field 𝕜) (reify terms) tt)
 
-      -- The underlying space of a simplicial complex is the union of its faces.
-      unfoldable pub space : (K : SimplicialComplex 𝕜 E) → Set E
-      space K = ⋃∈ K.faces λ (s : Finset E). ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧
+pub mod ConvexOn where
+  -- If for any three points x < y < z, the slope of the secant line of `f : 𝕜 → 𝕜` on [x, y] is
+  -- less than the slope of the secant line of `f` on [y, z], then `f` is convex.
+  pub of_slope_mono_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hs : Convex 𝕜 s)
+      (hf : (x y z : 𝕜)
+        → x ∈ s
+        → z ∈ s
+        → x < y
+        → y < z
+        → (f y - f x) / (y - x) ≤ (f z - f y) / (z - y))
+      → ConvexOn 𝕜 s f
+  of_slope_mono_adjacent {𝕜} {f} hs hf =
+      LinearOrder.ConvexOn-of_lt hs λ x hx z hz hxz a b ha hb hab.
+        let hxy : x < a * x + b * z =
+          linarith (over_field 𝕜 ⨾ hb ✕ hxz ⨾ (ap (x *◌) hab)) (reify terms) found tt in
+        let hyz : a * x + b * z < z =
+          linarith (over_field 𝕜 ⨾ ha ✕ hxz ⨾ (ap (z *◌) hab)) (reify terms) found tt in
+        let hp : 𝟘 < a * x + b * z - x = pos hxy in
+        let hq : 𝟘 < z - (a * x + b * z) = pos hyz in
+        let hd : 𝟘 < z - x = pos hxz in
+        let key : (f (a * x + b * z) - f x) / (a * x + b * z - x)
+            ≤ (f z - f (a * x + b * z)) / (z - (a * x + b * z)) =
+          hf x (a * x + b * z) z hx hz hxy hyz in
+        let e1 : (a * x + b * z - x)
+              * (z - (a * x + b * z))
+              * ((f (a * x + b * z) - f x) / (a * x + b * z - x))
+            ≡ (z - (a * x + b * z)) * (f (a * x + b * z) - f x) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt hp)) (reify terms) found tt in
+        let e2 : (a * x + b * z - x)
+              * (z - (a * x + b * z))
+              * ((f z - f (a * x + b * z)) / (z - (a * x + b * z)))
+            ≡ (a * x + b * z - x) * (f z - f (a * x + b * z)) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt hq)) (reify terms) found tt in
+        let g : (z - x) * f (a * x + b * z) ≤ (z - x) * (a * f x + b * f z) =
+          linarith
+            (over_field 𝕜
+              ⨾ hp ✕ hq ✕ key
+              ⨾ e1
+              ⨾ e2
+              ⨾ (ap (◌* (z * f x)) hab)
+              ⨾ (ap (◌* (x * f z)) hab))
+            (reify terms) found tt in
+        let r : f (a * x + b * z) ≤ a * f x + b * f z = le_of_mul-le-mul_left g hd in
+        simp smul-eq-mul r
+    where
+      pos : {u v : 𝕜} (h : u < v) → 𝟘 < v - u
+      pos h =
+          LinearCombination.lt_of_lt h
+            (Tactic.Ring.le_congr (Tactic.Ring.add-pf-zero-add _) (le_refl _) (sub-add_cancel _ _))
 
-      pub mem-space_iff : {K : SimplicialComplex 𝕜 E} {x : E}
-          → x ∈ space K ↔ ∃ λ (s : Finset E). s ∈ K.faces × x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧
-      unfolding space
-      mem-space_iff = simp (Set.mem-i_union, exists_prop, ∥∥₁_congr) Iff.rfl
+pub mod ConcaveOn where
+  -- If for any three points x < y < z, the slope of the secant line of `f : 𝕜 → 𝕜` on [x, y] is
+  -- greater than the slope of the secant line of `f` on [y, z], then `f` is concave.
+  pub of_slope_anti_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hs : Convex 𝕜 s)
+      (hf : (x y z : 𝕜)
+        → x ∈ s
+        → z ∈ s
+        → x < y
+        → y < z
+        → (f z - f y) / (z - y) ≤ (f y - f x) / (y - x))
+      → ConcaveOn 𝕜 s f
+  of_slope_anti_adjacent {𝕜} hs hf = neg-ConvexOn_iff.0 (
+      ConvexOn.of_slope_mono_adjacent hs λ x y z hx hz hxy hyz.
+        LinearCombination.le_of_le (hf x y z hx hz hxy hyz)
+          (by_numbers (over_field 𝕜) (reify terms) tt))
 
-      pub convex_hull-subset-space : {K : SimplicialComplex 𝕜 E} {s : Finset E} (hs : s ∈ K.faces)
-          → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ⊆ space K
-      unfolding space
-      convex_hull-subset-space hs = Set.subset-bi_union_of_mem hs
+pub mod StrictConvexOn where
+  -- If for any three points x < y < z, the slope of the secant line of `f : 𝕜 → 𝕜` on [x, y] is
+  -- strictly less than the slope of the secant line of `f` on [y, z], then `f` is strictly convex.
+  pub of_slope-StrictMono_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hs : Convex 𝕜 s)
+      (hf : (x y z : 𝕜)
+        → x ∈ s
+        → z ∈ s
+        → x < y
+        → y < z
+        → (f y - f x) / (y - x) < (f z - f y) / (z - y))
+      → StrictConvexOn 𝕜 s f
+  of_slope-StrictMono_adjacent {𝕜} {f} hs hf =
+      LinearOrder.StrictConvexOn-of_lt hs λ x hx z hz hxz a b ha hb hab.
+        let hxy : x < a * x + b * z =
+          linarith (over_field 𝕜 ⨾ hb ✕ hxz ⨾ (ap (x *◌) hab)) (reify terms) found tt in
+        let hyz : a * x + b * z < z =
+          linarith (over_field 𝕜 ⨾ ha ✕ hxz ⨾ (ap (z *◌) hab)) (reify terms) found tt in
+        let hp : 𝟘 < a * x + b * z - x = pos hxy in
+        let hq : 𝟘 < z - (a * x + b * z) = pos hyz in
+        let hd : 𝟘 < z - x = pos hxz in
+        let key : (f (a * x + b * z) - f x) / (a * x + b * z - x)
+            < (f z - f (a * x + b * z)) / (z - (a * x + b * z)) =
+          hf x (a * x + b * z) z hx hz hxy hyz in
+        let e1 : (a * x + b * z - x)
+              * (z - (a * x + b * z))
+              * ((f (a * x + b * z) - f x) / (a * x + b * z - x))
+            ≡ (z - (a * x + b * z)) * (f (a * x + b * z) - f x) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt hp)) (reify terms) found tt in
+        let e2 : (a * x + b * z - x)
+              * (z - (a * x + b * z))
+              * ((f z - f (a * x + b * z)) / (z - (a * x + b * z)))
+            ≡ (a * x + b * z - x) * (f z - f (a * x + b * z)) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt hq)) (reify terms) found tt in
+        let g : (z - x) * f (a * x + b * z) < (z - x) * (a * f x + b * f z) =
+          linarith
+            (over_field 𝕜
+              ⨾ hp ✕ hq ✕ key
+              ⨾ e1
+              ⨾ e2
+              ⨾ (ap (◌* (z * f x)) hab)
+              ⨾ (ap (◌* (x * f z)) hab))
+            (reify terms) found tt in
+        let r : f (a * x + b * z) < a * f x + b * f z = lt_of_mul-lt-mul_left g (le_of_lt hd) in
+        simp smul-eq-mul r
+    where
+      pos : {u v : 𝕜} (h : u < v) → 𝟘 < v - u
+      pos h =
+          LinearCombination.lt_of_lt h
+            (Tactic.Ring.le_congr (Tactic.Ring.add-pf-zero-add _) (le_refl _) (sub-add_cancel _ _))
 
-      pub subset-space :
-          {K : SimplicialComplex 𝕜 E} {s : Finset E} (hs : s ∈ K.faces) → ⟦ s ⟧ ⊆ space K
-      subset-space hs = le_trans (subset-convex_hull 𝕜 _) (convex_hull-subset-space hs)
+pub mod StrictConcaveOn where
+  -- If for any three points x < y < z, the slope of the secant line of `f : 𝕜 → 𝕜` on [x, y] is
+  -- strictly greater than the slope of the secant line of `f` on [y, z], then `f` is strictly
+  -- concave.
+  pub of_slope-StrictAnti_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hs : Convex 𝕜 s)
+      (hf : (x y z : 𝕜)
+        → x ∈ s
+        → z ∈ s
+        → x < y
+        → y < z
+        → (f z - f y) / (z - y) < (f y - f x) / (y - x))
+      → StrictConcaveOn 𝕜 s f
+  of_slope-StrictAnti_adjacent {𝕜} hs hf = neg-StrictConvexOn_iff.0 (
+      StrictConvexOn.of_slope-StrictMono_adjacent hs λ x y z hx hz hxy hyz.
+        LinearCombination.lt_of_lt (hf x y z hx hz hxy hyz)
+          (by_numbers (over_field 𝕜) (reify terms) tt))
 
-      pub convex_hull-inter-convex_hull :
-          {K : SimplicialComplex 𝕜 E} {s t : Finset E} (hs : s ∈ K.faces) (ht : t ∈ K.faces)
-          → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ∩ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧
-            ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ (⟦ s ⟧ ∩ ⟦ t ⟧)
-      convex_hull-inter-convex_hull {K} hs ht = le_antisymm (inter-subset-convex_hull K hs ht) (
-          Set.subset-inter (convex_hull_mono Set.inter-subset_left)
-            (convex_hull_mono Set.inter-subset_right))
+pub mod ConvexOn where
+  -- A function `f : 𝕜 → 𝕜` is convex iff for any three points x < y < z the slope of the secant
+  -- line of `f` on [x, y] is less than the slope of the secant line of `f` on [y, z].
+  pub iff_slope_mono_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜}
+      → ConvexOn 𝕜 s f
+        ↔ Convex 𝕜 s
+          × ((x y z : 𝕜)
+              → x ∈ s
+              → z ∈ s
+              → x < y
+              → y < z
+              → (f y - f x) / (y - x) ≤ (f z - f y) / (z - y))
+  iff_slope_mono_adjacent = (λ h. ((ConvexOn.unfold h).0, λ x y z. slope_mono_adjacent h),
+      λ h. of_slope_mono_adjacent h.0 h.1)
 
-      pub down_closed :
-          {K : SimplicialComplex 𝕜 E} {s t : Finset E} (hs : s ∈ K.faces) (hst : t ⊆ s)
-          (ht : Finset.Nonempty t)
-          → t ∈ K.faces
-      unfolding IsRelLowerSetᵖ
-      down_closed {K} {s} {t} hs hst ht = dec (
-          PreAbstractSimplicialComplex.IsRelLowerSet-faces K.to_pre_abstract_simplicial_complex
-          ⬝ s
-          ⬝ enc hs ⬝₁
-          ⬝ t
-          ⬝ enc hst
-          ⬝ enc ht)
+pub mod ConcaveOn where
+  -- A function `f : 𝕜 → 𝕜` is concave iff for any three points x < y < z the slope of the secant
+  -- line of `f` on [x, y] is greater than the slope of the secant line of `f` on [y, z].
+  pub iff_slope_anti_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜}
+      → ConcaveOn 𝕜 s f
+        ↔ Convex 𝕜 s
+          × ((x y z : 𝕜)
+              → x ∈ s
+              → z ∈ s
+              → x < y
+              → y < z
+              → (f z - f y) / (z - y) ≤ (f y - f x) / (y - x))
+  iff_slope_anti_adjacent = (λ h. ((ConcaveOn.unfold h).0, λ x y z. slope_anti_adjacent h),
+      λ h. of_slope_anti_adjacent h.0 h.1)
 
-      -- The conclusion is the usual meaning of "glue nicely" in textbooks. It turns out to be quite
-      -- unusable, as it's about faces as sets in space rather than simplices. Further, additional
-      -- structure on `𝕜` means the only choice of `u` is `s ∩ t` (but it's hard to prove).
-      pub Disjoint-or_exists_inter-eq-convex_hull :
-          {K : SimplicialComplex 𝕜 E} {s t : Finset E} (hs : s ∈ K.faces) (ht : t ∈ K.faces)
-          → Disjoint (⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧) (⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧)
-            ∨₁ ∃ λ (u : Finset E).
-              u ∈ K.faces
-              × ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ∩ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧
-                ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ u ⟧
-      Disjoint-or_exists_inter-eq-convex_hull {K} {s} {t} hs ht =
-          let instance iE = classical_eq {α = E} in
-          suppose_not λ h.
-            let h' = simp (not-or, not_exists, not-and) at h in
-            h'.1 (s ∩ t)
-              (down_closed {K = K} hs (Finset.inter-subset_left {s₂ = t}) (
-                simp (← Finset.coe-inter, Finset.coe-Nonempty) at
-                  (convex_hull-Nonempty_iff.0 (
-                    Set.Nonempty.mono (inter-subset-convex_hull K hs ht)
-                      (Set.not-Disjoint_iff_Nonempty-inter.0 h'.0)))))
-              (rw (Finset.coe-inter s t) (convex_hull-inter-convex_hull {K = K} hs ht))
+pub mod StrictConvexOn where
+  -- A function `f : 𝕜 → 𝕜` is strictly convex iff for any three points x < y < z the slope of
+  -- the secant line of `f` on [x, y] is strictly less than the slope of the secant line of `f` on
+  -- [y, z].
+  pub iff_slope-StrictMono_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜}
+      → StrictConvexOn 𝕜 s f
+        ↔ Convex 𝕜 s
+          × ((x y z : 𝕜)
+              → x ∈ s
+              → z ∈ s
+              → x < y
+              → y < z
+              → (f y - f x) / (y - x) < (f z - f y) / (z - y))
+  iff_slope-StrictMono_adjacent =
+      (λ h. ((StrictConvexOn.unfold h).0, λ x y z. slope-StrictMono_adjacent h),
+        λ h. of_slope-StrictMono_adjacent h.0 h.1)
 
-      -- Construct a simplicial complex by removing the empty face for you.
-      unfoldable pub of_erase :
-          (faces : Set (Finset E))
-          (indep : (s : Finset E) → s ∈ faces → AffineIndependent 𝕜 E λ (a : ↥ s). a.0)
-          (down_closed : IsLowerSet faces)
-          (inter_subset_convex_hull : (s : Finset E)
-            → s ∈ faces
-            → (t : Finset E) → t ∈ faces
-            → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ∩ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧
-              ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ (⟦ s ⟧ ∩ ⟦ t ⟧))
-          → SimplicialComplex 𝕜 E
-      unfolding Set Set.diff ◌∈ᵖ◌
-      of_erase faces indep down_closed inter_subset_convex_hull = record {
-        to_pre_abstract_simplicial_complex = record {
-          faces = faces ∖ ｛ ∅ ｝ˢ;
-          is_rel_lower_set_faces' =
-              rw this (IsLowerSet.IsRelLowerSet-sep Finset.Nonemptyᵖ down_closed);
-        };
-        indep' = λ s hs. indep s (hs ⬝₀);
-        inter_subset_convex_hull' = λ s t hs ht. inter_subset_convex_hull s (hs ⬝₀) t (ht ⬝₀);
-      }
-        where
-          this : faces ∖ ｛ ∅ ｝ˢ ≡ set_of λ f. f ∈ᵖ faces ∧ᵖ Finset.Nonemptyᵖ f
-          this = Set.ext λ x.
-              (λ h.
-                  let (hf, hn) = (Set.mem-sdiff {s = faces} {t = ｛ ∅ ｝ˢ} x).0 h in
-                  rw Set.mem-of_pred-eq (
-                    in_and hf (
-                      Finset.Nonempty.fold (
-                        suppose_not λ n. hn (Set.mem-singleton_iff.1 (
-                            Finset.ext λ a. (λ ha. absurd (n (∣ (a, ha) ∣₁)),
-                              λ ha. absurd (Finset.not_mem-empty a ha))))))),
-                λ h.
-                  let h' = rw Set.mem-of_pred-eq at h in
-                  (Set.mem-sdiff {s = faces} {t = ｛ ∅ ｝ˢ} x).1 (h' ⬝₀,
-                    λ e.
-                      obtain (Finset.Nonempty.unfold (h' ⬝₁))
-                        λ a ha. Finset.not_mem-empty a (rw (Set.mem-singleton_iff.0 e) at ha)))
+pub mod StrictConcaveOn where
+  -- A function `f : 𝕜 → 𝕜` is strictly concave iff for any three points x < y < z the slope of
+  -- the secant line of `f` on [x, y] is strictly greater than the slope of the secant line of `f`
+  -- on [y, z].
+  pub iff_slope-StrictAnti_adjacent {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜}
+      → StrictConcaveOn 𝕜 s f
+        ↔ Convex 𝕜 s
+          × ((x y z : 𝕜)
+              → x ∈ s
+              → z ∈ s
+              → x < y
+              → y < z
+              → (f z - f y) / (z - y) < (f y - f x) / (y - x))
+  iff_slope-StrictAnti_adjacent =
+      (λ h. ((StrictConcaveOn.unfold h).0, λ x y z. slope_anti_adjacent h),
+        λ h. of_slope-StrictAnti_adjacent h.0 h.1)
 
-      pub of_erase-faces :
-          (faces : Set (Finset E))
-          (indep : (s : Finset E) → s ∈ faces → AffineIndependent 𝕜 E λ (a : ↥ s). a.0)
-          (down_closed : IsLowerSet faces)
-          (inter_subset_convex_hull : (s : Finset E)
-            → s ∈ faces
-            → (t : Finset E) → t ∈ faces
-            → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ∩ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧
-              ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ (⟦ s ⟧ ∩ ⟦ t ⟧))
-          → (of_erase faces indep down_closed inter_subset_convex_hull).faces ≡ faces ∖ ｛ ∅ ｝ˢ
-      unfolding of_erase
-      of_erase-faces faces indep down_closed inter_subset_convex_hull = refl
+pub mod ConvexOn where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : ConvexOn 𝕜 s f) where
+    pub secant_mono_aux1 : {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s) (hxy : x < y) (hyz : y < z)
+        → (z - x) * f y ≤ (z - y) * f x + (y - x) * f z
+    secant_mono_aux1 {x} {y} {z} hx hz hxy hyz =
+        let hc : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+        let hd1 : 𝟘 < y - x = linarith (over_field 𝕜 ⨾ hxy) (reify terms) found tt in
+        let hd2 : 𝟘 < z - y = linarith (over_field 𝕜 ⨾ hyz) (reify terms) found tt in
+        let hne : z - x ≢ 𝟘 = ne_of_gt hc in
+        let hab : (z - y) / (z - x) + (y - x) / (z - x) ≡ 𝟙 =
+          field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+        let hy : (z - y) / (z - x) * x + (y - x) / (z - x) * z ≡ y =
+          field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+        let key : f y ≤ (z - y) / (z - x) * f x + (y - x) / (z - x) * f z =
+          simp (smul-eq-mul {α = 𝕜}, hy) at
+            ((ConvexOn.unfold hf).1 x hx z hz ((z - y) / (z - x)) ((y - x) / (z - x))
+              (le_of_lt (div-pos hd2 hc)) (le_of_lt (div-pos hd1 hc)) hab) in
+        let E : (z - x) * ((z - y) / (z - x) * f x + (y - x) / (z - x) * f z)
+            ≡ (z - y) * f x + (y - x) * f z =
+          field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+        linarith (over_field 𝕜 ⨾ hc ✕ key ⨾ E) (reify terms) found tt
 
-      -- Construct a simplicial complex as a subset of a given simplicial complex.
-      unfoldable pub of_subcomplex :
-          (K : SimplicialComplex 𝕜 E) (faces : Set (Finset E)) (subset : faces ⊆ K.faces)
-          (down_closed : IsLowerSet faces)
-          → SimplicialComplex 𝕜 E
-      unfolding ◌≤ᵖ◌
-      of_subcomplex K faces subset down_closed = record {
-        to_pre_abstract_simplicial_complex = record {
-          faces = faces;
-          is_rel_lower_set_faces' =
-              IsRelLowerSet.mono_IsLowerSet K.is_rel_lower_set_faces' down_closed subset;
-        };
-        indep' = λ s hs. K.indep' s (Set.Subset.unfold subset s hs);
-        inter_subset_convex_hull' = λ s t hs ht.
-            K.inter_subset_convex_hull' s t (Set.Subset.unfold subset s hs)
-              (Set.Subset.unfold subset t ht);
-      }
+    pub secant_mono_aux2 : {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s) (hxy : x < y) (hyz : y < z)
+        → (f y - f x) / (y - x) ≤ (f z - f x) / (z - x)
+    secant_mono_aux2 {x} {y} {z} hx hz hxy hyz =
+        let ha : 𝟘 < y - x = linarith (over_field 𝕜 ⨾ hxy) (reify terms) found tt in
+        let hb : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+        let hab : 𝟘 < (y - x) * (z - x) =
+          linarith (over_field 𝕜 ⨾ ha ✕ hb) (reify terms) found tt in
+        let e1 : (y - x) * (z - x) * ((f y - f x) / (y - x)) ≡ (z - x) * (f y - f x) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt ha)) (reify terms) found tt in
+        let e2 : (y - x) * (z - x) * ((f z - f x) / (z - x)) ≡ (y - x) * (f z - f x) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt hb)) (reify terms) found tt in
+        let g : (y - x) * (z - x) * ((f y - f x) / (y - x))
+            ≤ (y - x) * (z - x) * ((f z - f x) / (z - x)) =
+          linarith (over_field 𝕜 ⨾ (secant_mono_aux1 hx hz hxy hyz) ⨾ e1 ⨾ e2) (reify terms) found
+            tt in
+        le_of_mul-le-mul_left g hab
 
-      pub of_subcomplex-faces :
-          (K : SimplicialComplex 𝕜 E) (faces : Set (Finset E)) (subset : faces ⊆ K.faces)
-          (down_closed : IsLowerSet faces)
-          → (of_subcomplex K faces subset down_closed).faces ≡ faces
-      unfolding of_subcomplex
-      of_subcomplex-faces K faces subset down_closed = refl
+    pub secant_mono_aux3 : {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s) (hxy : x < y) (hyz : y < z)
+        → (f z - f x) / (z - x) ≤ (f z - f y) / (z - y)
+    secant_mono_aux3 {x} {y} {z} hx hz hxy hyz =
+        let F = secant_mono_aux1 hx hz hxy hyz in
+        let hd1 : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+        let hd2 : 𝟘 < z - y = linarith (over_field 𝕜 ⨾ hyz) (reify terms) found tt in
+        let h01 : 𝟘 < 𝟙 = by_numbers (over_field 𝕜) (reify terms) tt in
+        let n1 : z - x ≢ 𝟘 = ne_of_gt hd1 in
+        let n2 : z - y ≢ 𝟘 = ne_of_gt hd2 in
+        let e =
+          FieldSimp.le-eq_cancel_le {f₁ = (f z - f x) * (z - y)} {f₂ = (f z - f y) * (z - x)}
+            (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+            (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+            (div-pos (div-pos h01 hd1) hd2) in
+        subst El (sym e) (linarith (over_field 𝕜 ⨾ F) (reify terms) found tt)
 
-      -- ### Vertices
+    -- If `f : 𝕜 → 𝕜` is convex, then for any point `a` the slope of the secant line of `f` through
+    -- `a` and `b ≢ a` is monotone with respect to `b`.
+    pub secant_mono :
+        {a x y : 𝕜} (ha : a ∈ s) (hx : x ∈ s) (hy : y ∈ s) (hxa : x ≢ a) (hya : y ≢ a) (hxy : x ≤ y)
+        → (f x - f a) / (x - a) ≤ (f y - f a) / (y - a)
+    secant_mono {a} {x} {y} ha hx hy hxa hya hxy =
+        or_elim (eq-or-lt_of_le hxy) (λ e. rw e (le_refl ((f y - f a) / (y - a))))
+          λ hxy'.
+            or_elim (lt-or-gt_of_ne hxa)
+              (λ hxa'.
+                or_elim (lt-or-gt_of_ne hya)
+                  (λ hya'.
+                    rw (← neg-div-neg-eq (f x - f a) (x - a), neg-sub (f x) (f a), neg-sub x a,
+                        ← neg-div-neg-eq (f y - f a) (y - a), neg-sub (f y) (f a), neg-sub y a)
+                      (secant_mono_aux3 hx ha hxy' hya'))
+                  λ hya'.
+                    rw (← neg-div-neg-eq (f x - f a) (x - a), neg-sub (f x) (f a), neg-sub x a)
+                      (slope_mono_adjacent hf hx hy hxa' hya'))
+              λ hxa'. secant_mono_aux2 ha hy hxa' hxy'
 
-      -- The vertices of a simplicial complex are its zero-dimensional faces.
-      unfoldable pub vertices : (K : SimplicialComplex 𝕜 E) → Set E
-      vertices K = set_of λ x. ｛ x ｝ᶠ ∈ᵖ K.faces
+pub mod StrictConvexOn where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : StrictConvexOn 𝕜 s f) where
+    pub secant_StrictMono_aux1 : {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s) (hxy : x < y) (hyz : y < z)
+        → (z - x) * f y < (z - y) * f x + (y - x) * f z
+    secant_StrictMono_aux1 {x} {y} {z} hx hz hxy hyz =
+        let hc : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+        let hd1 : 𝟘 < y - x = linarith (over_field 𝕜 ⨾ hxy) (reify terms) found tt in
+        let hd2 : 𝟘 < z - y = linarith (over_field 𝕜 ⨾ hyz) (reify terms) found tt in
+        let hne : z - x ≢ 𝟘 = ne_of_gt hc in
+        let hab : (z - y) / (z - x) + (y - x) / (z - x) ≡ 𝟙 =
+          field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+        let hy : (z - y) / (z - x) * x + (y - x) / (z - x) * z ≡ y =
+          field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+        let key : f y < (z - y) / (z - x) * f x + (y - x) / (z - x) * f z =
+          simp (smul-eq-mul {α = 𝕜}, hy) at
+            ((StrictConvexOn.unfold hf).1 x hx z hz (ne_of_lt (lt_trans hxy hyz))
+              ((z - y) / (z - x)) ((y - x) / (z - x)) (div-pos hd2 hc) (div-pos hd1 hc) hab) in
+        let E : (z - x) * ((z - y) / (z - x) * f x + (y - x) / (z - x) * f z)
+            ≡ (z - y) * f x + (y - x) * f z =
+          field_simp (in_field 𝕜 ⨾ hne) (reify terms) found tt in
+        linarith (over_field 𝕜 ⨾ hc ✕ key ⨾ E) (reify terms) found tt
 
-      pub mem-vertices : {K : SimplicialComplex 𝕜 E} {x : E} → x ∈ vertices K ↔ ｛ x ｝ᶠ ∈ K.faces
-      unfolding vertices Set ◌∈ᵖ◌
-      mem-vertices = (λ h. h, λ h. h)
+    pub secant_StrictMono_aux2 : {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s) (hxy : x < y) (hyz : y < z)
+        → (f y - f x) / (y - x) < (f z - f x) / (z - x)
+    secant_StrictMono_aux2 {x} {y} {z} hx hz hxy hyz =
+        let ha : 𝟘 < y - x = linarith (over_field 𝕜 ⨾ hxy) (reify terms) found tt in
+        let hb : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+        let hab : 𝟘 < (y - x) * (z - x) =
+          linarith (over_field 𝕜 ⨾ ha ✕ hb) (reify terms) found tt in
+        let e1 : (y - x) * (z - x) * ((f y - f x) / (y - x)) ≡ (z - x) * (f y - f x) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt ha)) (reify terms) found tt in
+        let e2 : (y - x) * (z - x) * ((f z - f x) / (z - x)) ≡ (y - x) * (f z - f x) =
+          field_simp (in_field 𝕜 ⨾ (ne_of_gt hb)) (reify terms) found tt in
+        let g : (y - x) * (z - x) * ((f y - f x) / (y - x))
+            < (y - x) * (z - x) * ((f z - f x) / (z - x)) =
+          linarith (over_field 𝕜 ⨾ (secant_StrictMono_aux1 hx hz hxy hyz) ⨾ e1 ⨾ e2) (reify terms)
+            found tt in
+        lt_of_mul-lt-mul_left g (le_of_lt hab)
 
-      pub vertices-eq : {K : SimplicialComplex 𝕜 E} → vertices K ≡ ⋃∈ K.faces (⟦◌⟧ {F = Finset E})
-      unfolding vertices Set ◌∈ᵖ◌
-      vertices-eq {K} = Set.ext λ x. (λ h. Set.mem-bi_union h (dec (Finset.mem-singleton_self x)),
-          λ h. obtain₂ (Set.mem-i_union₂.0 h) λ s hs hx. dec (
-            down_closed {K = K} {s = s} (dec hs) (Finset.singleton-subset_iff.1 (dec hx))
-              (Finset.singleton-Nonempty x)))
+    pub secant_StrictMono_aux3 : {x y z : 𝕜} (hx : x ∈ s) (hz : z ∈ s) (hxy : x < y) (hyz : y < z)
+        → (f z - f x) / (z - x) < (f z - f y) / (z - y)
+    secant_StrictMono_aux3 {x} {y} {z} hx hz hxy hyz =
+        let F = secant_StrictMono_aux1 hx hz hxy hyz in
+        let hd1 : 𝟘 < z - x = linarith (over_field 𝕜 ⨾ hxy ⨾ hyz) (reify terms) found tt in
+        let hd2 : 𝟘 < z - y = linarith (over_field 𝕜 ⨾ hyz) (reify terms) found tt in
+        let h01 : 𝟘 < 𝟙 = by_numbers (over_field 𝕜) (reify terms) tt in
+        let n1 : z - x ≢ 𝟘 = ne_of_gt hd1 in
+        let n2 : z - y ≢ 𝟘 = ne_of_gt hd2 in
+        let e =
+          FieldSimp.lt-eq_cancel_lt {f₁ = (f z - f x) * (z - y)} {f₂ = (f z - f y) * (z - x)}
+            (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+            (field_simp (in_field 𝕜 ⨾ n1 ⨾ n2) (reify terms) found tt)
+            (div-pos (div-pos h01 hd1) hd2) in
+        subst El (sym e) (linarith (over_field 𝕜 ⨾ F) (reify terms) found tt)
 
-      pub vertices-subset-space : {K : SimplicialComplex 𝕜 E} → vertices K ⊆ space K
-      unfolding space
-      vertices-subset-space = rw vertices-eq (Set.i_union₂_mono λ x _. subset-convex_hull 𝕜 ⟦ x ⟧)
+    -- If `f : 𝕜 → 𝕜` is strictly convex, then for any point `a` the slope of the secant line of `f`
+    -- through `a` and `b` is strictly monotone with respect to `b`.
+    pub secant_StrictMono :
+        {a x y : 𝕜} (ha : a ∈ s) (hx : x ∈ s) (hy : y ∈ s) (hxa : x ≢ a) (hya : y ≢ a) (hxy : x < y)
+        → (f x - f a) / (x - a) < (f y - f a) / (y - a)
+    secant_StrictMono {a} {x} {y} ha hx hy hxa hya hxy =
+        or_elim (lt-or-gt_of_ne hxa)
+          (λ h.
+            or_elim (lt-or-gt_of_ne hya)
+              (λ k. rw (e (f x) x, e (f y) y) (secant_StrictMono_aux3 hx ha hxy k))
+              λ k. rw (e (f x) x) (slope-StrictMono_adjacent hf hx hy h k))
+          λ h. secant_StrictMono_aux2 ha hy h hxy
+      where
+        e : (b c : 𝕜) → (b - f a) / (c - a) ≡ (f a - b) / (a - c)
+        e b c = rw (← neg-div-neg-eq (b - f a), neg-sub {α = 𝕜}, neg-sub {α = 𝕜}) refl
 
-      pub vertex-mem-convex_hull_iff :
-          {K : SimplicialComplex 𝕜 E} {s : Finset E} {x : E} (hx : x ∈ vertices K)
-          (hs : s ∈ K.faces)
-          → x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ↔ x ∈ s
-      unfolding vertices Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-      vertex-mem-convex_hull_iff {K} {s} {x} hx hs =
-          let instance iE = classical_eq {α = E} in
-          (λ h. suppose_not λ H. out_false (
-              rw (← Finset.coe-inter,
-                  Finset.Disjoint-iff_inter-eq-empty.0 (Finset.Disjoint-singleton_right.1 H),
-                  Finset.coe-empty, convex_hull-empty)
-                at
-                (Set.Subset.unfold (K.inter_subset_convex_hull' s ｛ x ｝ᶠ hs (dec hx)) x (
-                  dec (
-                    in_and h (
-                      of_eq-true (
-                        simp (Finset.coe-singleton, convex_hull-singleton, Set.mem-singleton_iffᵖ,
-                          eq_self))))))),
-            λ h. Set.Subset.unfold (subset-convex_hull 𝕜 ⟦ s ⟧) x (dec h))
+pub mod StrictConcaveOn where
+  -- If `f : 𝕜 → 𝕜` is strictly concave, then for any point `a` the slope of the secant line of `f`
+  -- through `a` and `b` is strictly antitone with respect to `b`.
+  pub secant_StrictMono {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : StrictConcaveOn 𝕜 s f) {a x y : 𝕜} (ha : a ∈ s) (hx : x ∈ s)
+      (hy : y ∈ s) (hxa : x ≢ a) (hya : y ≢ a) (hxy : x < y)
+      → (f y - f a) / (y - a) < (f x - f a) / (x - a)
+  secant_StrictMono {𝕜} {f} hf {a} {x} {y} ha hx hy hxa hya hxy =
+      let key : ((- f) x - (- f) a) / (x - a) < ((- f) y - (- f) a) / (y - a) =
+        StrictConvexOn.secant_StrictMono (neg hf) ha hx hy hxa hya hxy in
+      LinearCombination.lt_of_lt key (by_numbers (over_field 𝕜) (reify terms) tt)
 
-      -- A face is a subset of another one iff its vertices are.
-      pub face-subset-face_iff :
-          {K : SimplicialComplex 𝕜 E} {s t : Finset E} (hs : s ∈ K.faces) (ht : t ∈ K.faces)
-          → ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ s ⟧ ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧ ↔ s ⊆ t
-      unfolding vertices Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      face-subset-face_iff {K} {s} hs ht =
-          (λ h. dec (
-              Set.Subset.fold λ y hy.
-                (vertex-mem-convex_hull_iff {K = K}
-                    (down_closed {K = K} hs (Finset.singleton-subset_iff.1 hy)
-                      (Finset.singleton-Nonempty y))
-                    ht).0
-                  (Set.Subset.unfold h y (Set.Subset.unfold (subset-convex_hull 𝕜 ⟦ s ⟧) y hy))),
-            λ h. convex_hull_mono h)
+pub mod ConvexOn where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ where
+    -- If `f` is convex on a set `s` in a linearly ordered field, and `f x < f y` for two points
+    -- `x < y` in `s`, then `f` is strictly monotone on `s ∩ Set.Ici y`.
+    pub strict_mono_on :
+        {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : ConvexOn 𝕜 s f) {x y : 𝕜} (hx : x ∈ s) (hxy : x < y)
+        (hxy' : f x < f y)
+        → StrictMonoOn f (s ∩ Set.Ici y)
+    unfolding Set Set.Icc Set.Ici Set.Ioi Set.Ioo Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+    strict_mono_on {s} {f} hf {x} {y} hx hxy hxy' = StrictMonoOn.fold λ u hu v hv huv.
+        let step1 : (z : 𝕜) → z ∈ s ∩ Set.Ioi y → f y < f z = λ z hz.
+          lt_right_of_left_lt hf hx (hz ⬝₀)
+            (rw (open_segment-eq-Ioo (lt_trans hxy (hz ⬝₁))) (in_and hxy (hz ⬝₁))) hxy' in
+        or_elim (eq-or-lt_of_le (hu ⬝₁))
+          (λ (h : y ≡ u). rw (← h) let huv' = rw (← h) at huv in step1 v (in_and (hv ⬝₀) huv'))
+          λ (hu2 : y < u).
+            lt_right_of_left_lt hf
+              (Set.Subset.unfold (Convex.segment-subset (ConvexOn.unfold hf).0 hx (hu ⬝₀)) y (
+                rw (segment-eq-Icc (le_trans {a = x} (le_of_lt hxy) (hu ⬝₁)))
+                  (in_and (le_of_lt hxy) (hu ⬝₁))))
+              (hv ⬝₀) (rw (open_segment-eq-Ioo (lt_trans hu2 huv)) (in_and hu2 huv))
+              (step1 u (in_and (hu ⬝₀) hu2))
 
-      -- ### Facets
+    -- If `f` is convex on a set `s` in a linearly ordered field, and `f y < f x` for two points
+    -- `x < y` in `s`, then `f` is strictly antitone on `s ∩ Set.Iic x`.
+    pub strict_anti_on :
+        {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : ConvexOn 𝕜 s f) {x y : 𝕜} (hy : y ∈ s) (hxy : x < y)
+        (hxy' : f y < f x)
+        → StrictAntiOn f (s ∩ Set.Iic x)
+    unfolding AffineMap.id DFunLike.coe Set Set.Iic Set.inter ◌∈ᵖ◌
+    strict_anti_on {s} hf {x} {y} hy hxy hxy' =
+        let g : 𝕜 →ᵃ⟨ 𝕜 ， 𝕜 ， 𝕜 ⟩ 𝕜 = - AffineMap.id 𝕜 𝕜 in
+        let m = StrictMonoOn.unfold (
+          strict_mono_on (comp-AffineMap g hf) (dec (rw (neg-neg y) hy)) (neg-lt-neg hxy)
+            (simp (neg-neg x, neg-neg y) hxy')) in
+        let mem : (c : 𝕜) → c ∈ s ∩ Set.Iic x → - c ∈ (⟦ g ⟧ᵃ ⁻¹' s) ∩ Set.Ici (- x) =
+          λ c hc. via hc (simp (neg-neg c, Set.mem-Iciᵖ, neg-le-neg_iffᵖ)) in
+        StrictAntiOn.fold λ a ha b hb hab.
+          simp (neg-neg a, neg-neg b) at (m (- b) (mem b hb) (- a) (mem a ha) (neg-lt-neg hab))
 
-      -- A facet of a simplicial complex is a maximal face.
-      unfoldable pub facets : (K : SimplicialComplex 𝕜 E) → Set (Finset E)
-      facets K = set_of λ s. s ∈ᵖ K.faces ∧ᵖ ∀ᵖ λ (t : Finset E). t ∈ᵖ K.faces →ᵖ s ⊆ᵖ t →ᵖ s ≡ᵖ t
+pub mod ConcaveOn where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ {s : Set 𝕜} {f : 𝕜 → 𝕜} (hf : ConcaveOn 𝕜 s f) {x y : 𝕜} where
+    -- If `f` is concave on a set `s` in a linearly ordered field, and `f x < f y` for two points
+    -- `x < y` in `s`, then `f` is strictly monotone on s ∩ (∞, x].
+    pub strict_mono_on :
+        (hy : y ∈ s) (hxy : x < y) (hxy' : f x < f y) → StrictMonoOn f (s ∩ Set.Iic x)
+    strict_mono_on hy hxy hxy' = StrictMonoOn.fold λ a ha b hb hab.
+        rw (neg-neg, neg-neg) at
+          (neg-lt-neg (
+            StrictAntiOn.unfold
+              (ConvexOn.strict_anti_on (neg-ConvexOn_iff.1 hf) hy hxy (neg-lt-neg hxy')) a ha b hb
+              hab))
 
-      pub mem-facets : {K : SimplicialComplex 𝕜 E} {s : Finset E}
-          → s ∈ facets K ↔ s ∈ K.faces × ((t : Finset E) → t ∈ K.faces → s ⊆ t → s ≡ t)
-      unfolding facets
-      mem-facets = (λ h. let r = Set.mem-sep_iff.0 h in (r.0, dec r.1),
-          λ (a, b). Set.mem-sep_iff.1 (a, enc b))
-
-      pub facets-subset : {K : SimplicialComplex 𝕜 E} → facets K ⊆ K.faces
-      unfolding facets Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      facets-subset = dec (Set.Subset.fold λ x hx. hx ⬝₀)
-
-      pub not_facet_iff_subface : {K : SimplicialComplex 𝕜 E} {s : Finset E} (hs : s ∈ K.faces)
-          → s ∉ facets K ↔ ∃ λ (t : Finset E). t ∈ K.faces × s ⊂ t
-      unfolding facets Set ◌<ᵖ◌ ◌∈ᵖ◌ ◌∧ᵖ◌
-      not_facet_iff_subface {K} {s} hs =
-          (λ n.
-              obtain
-                (dec {P = ∃ λ (t : Finset E). t ∈ K.faces × (s ⊆ t × s ≢ t)}
-                  ((simp (not-andᵖ, not_forallᵖ, not_impᵖ) at (enc n)) ⬝ hs))
-                λ t h. ∣ (t, (h.0,
-                  dec (
-                    in_and h.1.0
-                      (in_all λ e. in_false (h.1.1 (Finset.Subset.antisymm h.1.0 (dec e))))))) ∣₁,
-            λ q. obtain q λ t h p.
-              out_false (
-                (rw (out_eq ((out_and p).1 ⬝ t ⬝ h.0 ⬝ (h.1 ⬝₀))) at h).1 ⬝₁
-                ⬝ Finset.Subset.refl t))
-
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
-        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        (e : SimplicialComplex 𝕜 E) where
-      pub indep : {s : Finset E}
-          → s ∈ e.to_pre_abstract_simplicial_complex.faces
-          → AffineIndependent 𝕜 E λ (a : ↥ s). a.0
-      indep {s} h = e.indep' s h
-
-    -- ### The semilattice of simplicial complexes
-    --
-    -- `K ≤ L` means that `K.faces ⊆ L.faces`.
-
-    -- The complex consisting of only the faces present in both of its arguments.
-    instance abbrev pub has_min {ℓ κ} :
-        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        → Min (SimplicialComplex 𝕜 E)
-    has_min 𝕜 E = record {
-      min = λ K L. record {
-        to_pre_abstract_simplicial_complex = record {
-          faces = K.faces ∩ L.faces;
-          is_rel_lower_set_faces' =
-              IsRelLowerSet.inter K.is_rel_lower_set_faces' L.is_rel_lower_set_faces';
-        };
-        indep' = unfold Set Set.inter ◌∈ᵖ◌ in λ s hs. K.indep' s (hs ⬝₀);
-        inter_subset_convex_hull' =
-            unfold Set Set.inter ◌∈ᵖ◌ in
-            λ s t hs ht. K.inter_subset_convex_hull' s t (hs ⬝₀) (ht ⬝₀);
-      };
-    }
-
-    instance abbrev pub semilattice_inf {ℓ κ} :
-        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        → SemilatticeInf (SimplicialComplex 𝕜 E)
-    semilattice_inf 𝕜 E = record {
-      to_partial_order = PartialOrder.lift (λ K. K.faces) (Injective.fold λ _ _. ext);
-      inf = ◌⊓◌;
-      inf_le_left' = unfold Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. Set.Subset.fold λ _. ◌⬝₀;
-      inf_le_right' = unfold Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. Set.Subset.fold λ _. ◌⬝₁;
-      le_inf' =
-          unfold Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ _ _ _ p q.
-            Set.Subset.fold λ x h. in_and (Set.Subset.unfold p x h) (Set.Subset.unfold q x h);
-    }
-
-    instance abbrev pub has_bot {ℓ κ} :
-        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        → Bot (SimplicialComplex 𝕜 E)
-    has_bot 𝕜 E = record {
-      bot = record {
-        to_pre_abstract_simplicial_complex = record {
-          faces = ∅;
-          is_rel_lower_set_faces' = IsRelLowerSet.empty;
-        };
-        indep' = unfold law in λ s hs. absurd (Set.not_mem-empty s hs);
-        inter_subset_convex_hull' = unfold law in λ s _ hs. absurd (Set.not_mem-empty s hs);
-      };
-    }
-
-    instance abbrev pub order_bot {ℓ κ} :
-        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        → OrderBot (SimplicialComplex 𝕜 E)
-    order_bot 𝕜 E = record {
-      to_bot = has_bot 𝕜 E;
-      bot_le' = unfold ◌≤ᵖ◌ in λ x. Set.empty-subset x.faces;
-    }
-
-    instance abbrev pub inhabited {ℓ κ} :
-        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        → Inhabited (SimplicialComplex 𝕜 E)
-    inhabited 𝕜 E = record { default = ⊥ₒ }
-
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
-        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-      pub faces-bot : (⊥ₒ {α = SimplicialComplex 𝕜 E}).faces ≡ ∅
-      faces-bot = refl
-
-      pub space-bot : space {𝕜 = 𝕜} {E = E} ⊥ₒ ≡ ∅
-      unfolding space
-      space-bot = Set.bi_union-empty _
-
-      pub facets-bot : facets {𝕜 = 𝕜} {E = E} ⊥ₒ ≡ ∅
-      facets-bot = Set.eq-empty_of_subset-empty facets-subset
-
-  from SimplicialComplex use
-      coded as SimplicialComplex-coded, has_min as SimplicialComplex-has_min,
-      semilattice_inf as SimplicialComplex-semilattice_inf, has_bot as SimplicialComplex-has_bot,
-      order_bot as SimplicialComplex-order_bot, inhabited as SimplicialComplex-inhabited
-
-pub from Geometry.SimplicialComplex use
-    coded as Geometry-SimplicialComplex-coded, has_min as Geometry-SimplicialComplex-has_min,
-    semilattice_inf as Geometry-SimplicialComplex-semilattice_inf,
-    has_bot as Geometry-SimplicialComplex-has_bot,
-    order_bot as Geometry-SimplicialComplex-order_bot,
-    inhabited as Geometry-SimplicialComplex-inhabited
-
--- ── rulesets
-pub ruleset simps = (Geometry.SimplicialComplex.of_erase-faces)
+    -- If `f` is concave on a set `s` in a linearly ordered field, and `f y < f x` for two points
+    -- `x < y` in `s`, then `f` is strictly antitone on s ∩ [y, ∞).
+    pub strict_anti_on :
+        (hx : x ∈ s) (hxy : x < y) (hxy' : f y < f x) → StrictAntiOn f (s ∩ Set.Ici y)
+    strict_anti_on hx hxy hxy' = StrictAntiOn.fold λ a ha b hb hab.
+        let h : - (- f b) < - (- f a) = neg-lt-neg (
+          StrictMonoOn.unfold (ConvexOn.strict_mono_on (neg hf) hx hxy (neg-lt-neg hxy')) a ha b hb
+            hab) in
+        subst (λ t. f b < t) (neg-neg (f a)) (subst (λ t. t < - (- f a)) (neg-neg (f b)) h)

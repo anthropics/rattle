@@ -1,78 +1,97 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What globs bring, for many names at once.
-//!
-//! A name that only one module binds is neither hidden nor ambiguous on its way, so if it is public, it
-//! stays public just where every glob on some route is.
+//! Finds the paths by which a name could be imported, for a message.
 
-use super::globs::FEW_GLOBS;
-use super::{Binding, Names};
-use base::{ItemId, ItemIndex};
-use types::Visibility;
-use walk::Preorder;
+use super::{Binding, NAMESPACES, Names, Target};
+use crate::Definitions;
+use base::ItemId;
+use std::collections::HashSet;
 
-/// The hash of each name that two modules with a part in some glob bind. It may list too much.
-#[derive(Drop)]
-pub(crate) struct Rivals {
-    repeated: ItemIndex,
+/// A message gives at most this many.
+const SHOWN: usize = 3;
+
+/// A module, and a path that leads to it.
+type Way = (ItemId, String);
+
+impl Definitions {
+    /// The shortest paths to items of this name that all of the crate can see. A name in lower case gets
+    /// none, since it is most often a variable's.
+    pub fn paths_to(&self, name: &str) -> Vec<String> {
+        if !matches!(name.as_bytes(), [b'A'..=b'Z', ..]) {
+            return Vec::new();
+        }
+
+        let (names, mut found, mut paths) = (self.names(), HashSet::new(), Vec::new());
+        for (module, path) in &names.visible_modules() {
+            if paths.len() < SHOWN
+                && let Some(target) = names.visible_member(*module, name)
+                && found.insert(target.id())
+            {
+                paths.push(format!("{path}::{name}"));
+            }
+        }
+        paths
+    }
 }
 
 impl Names {
-    /// It is `None` where routes are short, so that following each name is as quick.
-    pub(crate) fn rivals(&self) -> Option<Rivals> {
-        if self.reexporters.len() <= FEW_GLOBS {
-            return None;
+    fn visible_member(&self, module: ItemId, name: &str) -> Option<Target> {
+        for namespace in NAMESPACES {
+            if let Ok(Some((target, visibility))) = self.member(module, name, namespace)
+                && self.can_see(self.root, visibility)
+            {
+                return Some(target);
+            }
         }
+        None
+    }
 
-        let (mut modules, mut bindings) = (ItemIndex::new(), Vec::new());
-        'globs: for &(module, from, _) in &self.globs {
-            'ends: for end in [module, from] {
-                if modules.get(end).is_none() {
-                    modules.insert(end, 0);
-                    self.push_shared(end, &mut bindings);
+    /// Those with shorter paths come first.
+    fn visible_modules(&self) -> Vec<Way> {
+        let bindings = self.modules_and_macros(0);
+        let (mut ways, mut seen, mut level) = (Vec::new(), HashSet::new(), self.roots());
+        // `std::lang` is for the compiler, and not for imports.
+        seen.insert(ItemId::root("std").child("lang"));
+
+        while !level.is_empty() {
+            let next = self.modules_in(&level, &bindings, &mut seen);
+            ways.append(&mut level);
+            level = next;
+        }
+        ways
+    }
+
+    /// `std` stands for the library's other crates.
+    fn roots(&self) -> Vec<Way> {
+        let has_std = self.dependency("std").is_some();
+        let mut roots = vec![(self.root, String::from("crate"))];
+        for krate in &self.dependencies {
+            if !(has_std && matches!(krate.as_str(), "core" | "alloc")) {
+                roots.push((krate.id(), String::from(krate.as_str())));
+            }
+        }
+        roots
+    }
+
+    fn modules_in(
+        &self,
+        level: &[Way],
+        bindings: &[&Binding],
+        seen: &mut HashSet<ItemId>,
+    ) -> Vec<Way> {
+        let mut inner = Vec::new();
+        for (parent, path) in level {
+            for binding in bindings {
+                if let Target::Module(module) = binding.target
+                    && binding.parent == *parent
+                    && self.can_see(self.root, binding.visibility)
+                    && seen.insert(module)
+                {
+                    inner.push((module, format!("{path}::{}", binding.name.as_str())));
                 }
             }
         }
-        'added: for binding in self.added() {
-            if modules.get(binding.parent).is_some() {
-                bindings.push(binding);
-            }
-        }
-
-        let (mut seen, mut repeated) = (ItemIndex::new(), ItemIndex::new());
-        'bindings: for binding in bindings {
-            let key = hash_of(binding);
-            if seen.get(key).is_some() {
-                repeated.insert(key, 0);
-            }
-            seen.insert(key, 0);
-        }
-        Some(Rivals { repeated })
+        inner
     }
-
-    /// Whether the routes of globs alone decide where this goes.
-    pub(crate) fn passes_freely(&self, rivals: &Rivals, binding: &Binding) -> bool {
-        binding.visibility == Visibility::Public
-            && (binding.name.as_str() == "_" || rivals.repeated.get(hash_of(binding)).is_none())
-            && !self.may_be_listed(binding.target.id())
-    }
-
-    /// The modules that public globs lead to.
-    pub(crate) fn opened_publicly(&self, module: ItemId) -> ItemIndex {
-        let (mut opened, mut walk) = (ItemIndex::new(), Preorder::new(module));
-        'importers: while let Some(importer) = walk.next() {
-            'globs: for &(from, visibility) in self.globs_of(importer) {
-                if visibility == Visibility::Public && opened.get(from).is_none() {
-                    opened.insert(from, 0);
-                    walk.push(from);
-                }
-            }
-        }
-        opened
-    }
-}
-
-fn hash_of(binding: &Binding) -> ItemId {
-    binding.namespace.mark(ItemId::root(binding.name.as_str()))
 }

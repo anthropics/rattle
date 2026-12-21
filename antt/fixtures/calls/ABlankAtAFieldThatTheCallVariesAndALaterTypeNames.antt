@@ -1,7 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Likewise, where the type of a later argument, `W (dep p)`, computes through the field. Guards against a refusal.
+-- The hypothesis takes the field `a` of `pc a`, beside the field recursed on, from the call. The call has a blank there, and a LATER ARGUMENT of the
+-- same call decides it as `suc a`. The blank may not be taken for the field's current value before that argument has been read. Guards against a refusal.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -29,12 +30,6 @@ data Q : Type 0 where
 data P2 : Type 0 where
   mk2 : Q → ℕ → P2
 
-abbrev dep : P2 → ℕ
-dep (mk2 (pc a) t) = a
-
-data W (n : ℕ) : Type 0 where
-  wc : ℕ → W n
-
-abbrev g : (p : P2) → ℕ → W (dep p) → ℕ
-g (mk2 (pc a) t) zero v = zero
-g (mk2 (pc a) t) (suc k) v = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in g (mk2 (pc m) t) k (let e : Eq ℕ m (suc a) = rfl in wc zero)
+abbrev f : P2 → ℕ → ℕ
+f (mk2 (pc a) zero) w = w
+f (mk2 (pc a) (suc k)) w = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in f (mk2 (pc m) k) (let e : Eq ℕ m (suc a) = rfl in w)

@@ -1,74 +1,71 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `rw` and `simp` open a call that only stands for something, to search what it unfolds to, and on the way to a rewritten place it
--- stays open in what they leave. These are texts that go wrong if such calls are shown shut again.
--- `by-rw`, `by-simp`: the place's type turns on `m`, which is rewritten, and the call's on `n`, which is
--- not; the two agree in the goal only because `size nothing` computes at either type. `λ x. Q x (uses nothing x)` is ill typed, and
--- `λ x. Q x (nothing , (x , nothing))` is not.
--- `dropped-by-rw`, `dropped-by-simp`, `two`, `two-list`: `drops` and `drops'` do not use `n`, and their own text holds an equal closed
--- value of `n`'s type, which is one value with the argument since the kernel keeps equal closed data as one. The argument then counts as one that the walk came to. In `two` and `two-list` the first step rewrites under the call
--- and leaves it open, so the second's motive is well typed. (In
--- the other order the first step finds nothing under the call, leaves it as it is written, and is refused.)
--- `both-open`: `f` and `g` have one body. Both calls are left open, and not one open and the other shut.
+-- A match on an indexed family hands its eliminator the indices and the proofs of their equations. Where that eliminator is stuck, they are no positions
+-- for `rw` (docs/elaborator/s4 §4.13, "Where it looks"): `raw` and `open-call` rewrite the `n` on the right alone. `two-indices` has two of them.
+-- `own-argument`, `earlier-argument`: what the function itself takes is a position, after them or before.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data 𝔹 : Type 0 where
-  ff : 𝔹
-  tt : 𝔹
-
-data Maybe (A : Type 0) : Type 0 where
-  nothing : Maybe A
-  just : A → Maybe A
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
 infix 4 ◌≡◌
 abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev size : {A : Type 0} → Maybe A → ℕ
-size nothing = zero
-size (just _) = suc zero
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-abbrev G : Maybe ℕ → Type 0
-G n = Maybe ℕ × (Maybe 𝔹 × Maybe (size n ≡ zero))
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
 
-abbrev uses : (n : Maybe ℕ) → Maybe 𝔹 → G n
-uses n b = (n , (b , nothing))
+abbrev vlen : {A : Type 0} {n : ℕ} → Vec A n → ℕ
+vlen nil = zero
+vlen (cons x xs) = suc (vlen xs)
 
-abbrev drops : (n : Maybe ℕ) → Maybe 𝔹 → G n
-drops n b = (nothing , (b , nothing))
+raw : (A : Type 0) (n k : ℕ) (e : n ≡ k) (x : A) (v : Vec A n) (h : suc (vlen v) ≡ suc k) → vlen (cons x v) ≡ suc n
+raw A n k e x v h = rw e h
 
-abbrev by-rw : (Q : (m : Maybe 𝔹) → Maybe ℕ × (Maybe 𝔹 × Maybe (size m ≡ zero)) → Type 0) (y : Maybe 𝔹) → nothing ≡ y → Q y (nothing , (y , nothing)) → Q nothing (uses nothing nothing)
-by-rw Q y e h = rw e h
+open-call : (A : Type 0) (n k : ℕ) (e : n ≡ k) (x : A) (v : Vec A n) (h : suc (vlen v) ≡ suc k) → suc (vlen v) ≡ suc n
+open-call A n k e x v h = rw (e, vlen) h
 
-abbrev by-simp : (Q : (m : Maybe 𝔹) → Maybe ℕ × (Maybe 𝔹 × Maybe (size m ≡ zero)) → Type 0) (y : Maybe 𝔹) → nothing ≡ y → Q y (nothing , (y , nothing)) → Q nothing (uses nothing nothing)
-by-simp Q y e h = simp e h
+by-simp : (A : Type 0) (n k : ℕ) (e : n ≡ k) (x : A) (v : Vec A n) (h : suc (vlen v) ≡ suc k) → vlen (cons x v) ≡ suc n
+by-simp A n k e x v h = simp e h
 
-abbrev dropped-by-rw : (Q : (m : Maybe 𝔹) → Maybe ℕ × (Maybe 𝔹 × Maybe (size m ≡ zero)) → Type 0) (y : Maybe 𝔹) → nothing ≡ y → Q y (nothing , (y , nothing)) → Q nothing (drops nothing nothing)
-dropped-by-rw Q y e h = rw e h
+by-simp-call : (A : Type 0) (n k : ℕ) (e : n ≡ k) (x : A) (v : Vec A n) (h : suc (vlen v) ≡ suc k) → suc (vlen v) ≡ suc n
+by-simp-call A n k e x v h = simp e h
 
-abbrev dropped-by-simp : (Q : (m : Maybe 𝔹) → Maybe ℕ × (Maybe 𝔹 × Maybe (size m ≡ zero)) → Type 0) (y : Maybe 𝔹) → nothing ≡ y → Q y (nothing , (y , nothing)) → Q nothing (drops nothing nothing)
-dropped-by-simp Q y e h = simp e h
+data D (n : ℕ) : Type 0 where
+  c0 : D n
+  cs : D n → D n
 
-abbrev G' : Maybe ℕ → Type 0
-G' n = Maybe ℕ × (𝔹 × Maybe (size n ≡ zero))
+abbrev dl : {n : ℕ} → D n → ℕ
+dl c0 = zero
+dl (cs d) = suc (dl d)
 
-abbrev drops' : (n : Maybe ℕ) → 𝔹 → G' n
-drops' n b = (nothing , (b , nothing))
+open-param : (n k : ℕ) (e : n ≡ k) (d : D n) (h : suc (dl d) ≡ suc k) → suc (dl d) ≡ suc n
+open-param n k e d h = rw (e, dl) h
 
-abbrev two : (Q : (m : Maybe 𝔹) → Maybe ℕ × (𝔹 × Maybe (size m ≡ zero)) → Type 0) (c : 𝔹) (y : Maybe 𝔹) → tt ≡ c → nothing ≡ y → Q y (nothing , (c , nothing)) → Q nothing (drops' nothing tt)
-two Q c y e1 e2 h = rw e1 (rw e2 h)
+data Grid : ℕ → ℕ → Type 0 where
+  dot : Grid zero zero
+  wider : {m n : ℕ} → Grid m n → Grid (suc m) n
 
-abbrev two-list : (Q : (m : Maybe 𝔹) → Maybe ℕ × (𝔹 × Maybe (size m ≡ zero)) → Type 0) (c : 𝔹) (y : Maybe 𝔹) → tt ≡ c → nothing ≡ y → Q y (nothing , (c , nothing)) → Q nothing (drops' nothing tt)
-two-list Q c y e1 e2 h = rw (e1, e2) h
+abbrev width : {m n : ℕ} → Grid m n → ℕ → ℕ
+width dot a = a
+width (wider g) a = suc (width g a)
 
-abbrev f : Maybe ℕ → Maybe (Maybe (Maybe ℕ))
-f n = just (just n)
+two-indices : (m n k a : ℕ) (e : n ≡ k) (g : Grid m n) (h : suc (width g a) ≡ k) → width (wider g) a ≡ n
+two-indices m n k a e g h = rw e h
 
-abbrev g : Maybe ℕ → Maybe (Maybe (Maybe ℕ))
-g n = just (just n)
+own-argument : (m n a b : ℕ) (e : a ≡ b) (g : Grid m n) → width (wider g) a ≡ suc (width g b)
+own-argument m n a b e g = rw e
 
-abbrev both-open : (P : Maybe (Maybe (Maybe ℕ)) → Maybe (Maybe (Maybe ℕ)) → Type 0) (y : Maybe ℕ) → nothing ≡ y → P (just (just y)) (just (just y)) → P (f nothing) (g nothing)
-both-open P y e h = rw e h
+abbrev from : {n : ℕ} → ℕ → Vec ℕ n → ℕ
+from a nil = a
+from a (cons x xs) = suc (from a xs)
+
+earlier-argument : (n a b x : ℕ) (e : a ≡ b) (v : Vec ℕ n) → from a (cons x v) ≡ suc (from b v)
+earlier-argument n a b x e v = rw e

@@ -1,258 +1,203 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `triples/src/State/Trace.antt`.
-mod Trace {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, ◌∗◌, ◌⊢◌
+-- The machine's side of each byte's value.
+mod Values {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Ghost {𝓁} use named, variable
-from RattleAssertions.Quantifiers use given, truth
-from RattleAssertions.Shares use Piece, Splits, to_first, to_second, whole
-from RattleDenotation.Platform use Event, Exchange, SystemRequest, replied, requested
-from RattleLanguage.Options use all
-from RattleSep.Ghost {𝓁} use agree, halve, reset
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Shares use
+    Piece, Pieces, Share, Splits, becomes, half, in_halves, stays, to_first, to_second, whole
+from RattleLanguage.Bytes use in_range
+from RattleLanguage.Value use Byte
+from RattleMachine.History use Location
 from RattleSep.Obtaining use learn
-from RattleSep.Outside use calls_of, only_calls
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use Machine, Protocol, logged, trace
-from RattleTriples.Outside use is_of, only_events
-from RattleTriples.State.Trace {𝓁} use IsAllowed, is_logged, log_state, logged_part, trace_state
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
-from std.Option use none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleSep.Quantifiers use for_all_facts
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.State.Cells {𝓁} use covered, over_change, over_join, over_split, owns_alike
+from RattleSpecs.Proofs.SepAssertion {𝓁} use comm, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    basic, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use covers
+from RattleTriples.Memory {𝓁} use Machine, over, value_piece, values_at
+from RattleTriples.State.Bytes {𝓁} use
+    Contents, Stored, absent, kept_piece, share_of, stored, values_state
+from std.Bool use Bool, cond, false, true
+from std.List use [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub calls_after : (entry : Event) (events : List Event)
-    → calls_of events ++ calls_of [ entry ] ≡ calls_of (events ++ [ entry ])
-calls_after _ [] = refl
-calls_after entry (replied _ call ∷ rest) = λ i. call ∷ calls_after entry rest i
-calls_after entry (_ ∷ rest) = calls_after entry rest
+abbrev pub replaced : Location → (new : ℕ → Stored) → Contents → Contents
+replaced l new c b a = cond (covers l b a) (new a) (c b a)
 
-pub same_calls : (test : SystemRequest → Bool) (events : List Event)
-    → calls_of (only_events test events) ≡ only_calls test (calls_of events)
-same_calls _ [] = refl
-same_calls test (requested thread call ∷ rest) =
-    let kept = only_events test rest in
-    elim (test call)
-      as (λ b.
-        calls_of (cond b (requested thread call ∷ kept) kept) ≡ only_calls test (calls_of rest)) [
-          | true ↦ same_calls test rest
-          | false ↦ same_calls test rest
-        ]
-same_calls test (replied thread call ∷ rest) =
-    let kept = only_events test rest in
-    let later = only_calls test (calls_of rest) in
-    elim (test call.request)
-      as (λ b. calls_of (cond b (replied thread call ∷ kept) kept) ≡ cond b (call ∷ later) later) [
-        | true ↦ λ i. call ∷ same_calls test rest i
-        | false ↦ same_calls test rest
-      ]
-same_calls test (_ ∷ rest) = same_calls test rest
+abbrev pub may_be_written : Share → Stored → Bool
+may_be_written whole _ = true
+may_be_written (half _) absent = false
+may_be_written (half _) (stored _ writable) = writable
 
-mod _ (test : SystemRequest → Bool) (last : Event) where
-  pub one_more : (events : List Event)
-      → only_events test events ++ only_events test [ last ] ≡ only_events test (events ++ [ last ])
-  one_more [] = refl
-  one_more (head ∷ rest) =
-      elim (is_of test head)
-        as (λ b.
-          cond b (head ∷ only_events test rest) (only_events test rest) ++ only_events test [ last ]
-          ≡ cond b (head ∷ only_events test (rest ++ [ last ]))
-              (only_events test (rest ++ [ last ]))) [
-                | true ↦ λ i. head ∷ one_more rest i
-                | false ↦ one_more rest
-              ]
+-- Memory has these bytes, and they are writable if the share is whole.
+abbrev pub Contains : Contents → Share → Location → (ℕ → Byte) → Type 0
+Contains c q l f =
+    (a : ℕ)
+    → in_range l.addresses a ≡ true
+    → c l.block a ≡ stored (f a) (may_be_written q (c l.block a))
 
-  pub passes_last :
-      is_of test last ≡ true
-      → (events : List Event)
-      → only_events test events ++ [ last ] ≡ only_events test (events ++ [ last ])
-  passes_last e events =
-      ap (λ b. only_events test events ++ cond b [ last ] []) (sym e) ∙ one_more events
+Stored-set : IsSet Stored
+Stored-set = hlevel
 
-  pub fails_last :
-      is_of test last ≡ false
-      → (events : List Event) → only_events test events ≡ only_events test (events ++ [ last ])
-  fails_last e events =
-      sym (append-nil (only_events test events))
-      ∙ ap (λ b. only_events test events ++ cond b [ last ] []) (sym e)
-      ∙ one_more events
+abbrev full_piece : Share → Byte → ℕ → Piece (Option Byte)
+full_piece q x zero = some (q, some x)
+full_piece q x (suc _) = some (whole, none)
 
-  pub all_with_last :
-      is_of test last ≡ true
-      → (events : List Event) → all (is_of test) events ≡ true
-      → all (is_of test) (events ++ [ last ]) ≡ true
-  all_with_last e [] _ = ap (λ b. b && true) e
-  all_with_last e (head ∷ rest) h =
-      (elim (is_of test head)
-          as (λ b.
-            (b && all (is_of test) rest) ≡ true
-            → (b && all (is_of test) (rest ++ [ last ])) ≡ true) [
-              | true ↦ all_with_last e rest
-              | false ↦ λ same. same
-            ])
-        h
-
-mod _ (narrow wide : SystemRequest → Bool)
-    (implies : (call : SystemRequest) → narrow call ≡ true → wide call ≡ true) where
-  widened : (event : Event) → is_of narrow event ≡ true → is_of wide event ≡ true
-  widened (requested _ call) = implies call
-  widened (replied _ call) = implies call.request
-  widened _ = λ same. same
-
-  -- Two tests pick the same events, if each implies the other on these.
-  pub picks_alike : (events : List Event)
-      → all (is_of narrow) (only_events wide events) ≡ true
-      → only_events narrow events ≡ only_events wide events
-  picks_alike [] _ = refl
-  picks_alike (head ∷ rest) h =
-      by_tests (picks_alike rest) (is_of narrow head) (is_of wide head) refl (widened head) h
-    where
-      by_tests :
-          (all (is_of narrow) (only_events wide rest) ≡ true
-            → only_events narrow rest ≡ only_events wide rest)
-          → (a b : Bool) → is_of narrow head ≡ a
-          → (a ≡ true → b ≡ true)
-          → all (is_of narrow) (cond b (head ∷ only_events wide rest) (only_events wide rest))
-            ≡ true
-          → ◌≡◌ {A = List Event}
-              (cond a (head ∷ only_events narrow rest) (only_events narrow rest))
-              (cond b (head ∷ only_events wide rest) (only_events wide rest))
-      by_tests later true true e _ passes = λ i.
-          head
-          ∷ later (ap (λ t. t && all (is_of narrow) (only_events wide rest)) (sym e) ∙ passes) i
-      by_tests later false false _ _ passes = later passes
-      by_tests _ true false _ follows _ = let clash = follows refl in absurd (cc only clash)
-      by_tests _ false true e _ passes =
-          let clash : false ≡ true =
-            ap (λ t. t && all (is_of narrow) (only_events wide rest)) (sym e) ∙ passes in
-          absurd (cc only clash)
+abbrev spare_piece : Byte → ℕ → Piece (Option Byte)
+spare_piece x zero = some (half whole, some x)
+spare_piece x (suc _) = none
 
 mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  -- ---- The log
+  pub values_alike :
+      (c d : Contents) → ((b a : ℕ) → c b a ≡ d b a) → values_state c ⊢ values_state d
+  values_alike c d e = owns_alike M.bytes _ _ λ b a k. ap (λ s. kept_piece s k) (e b a)
 
-  abbrev pub first_log : Assertion
-  first_log = logged []
+  one_value : (c : Contents) (l : Location) (f : ℕ → Byte) (a : ℕ)
+      → in_range l.addresses a ≡ true
+      → (q : Share) (s : Stored) → c l.block a ≡ s
+      → values_state c ∗ values_at q l f ⊢ truth (s ≡ stored (f a) (may_be_written q s))
+  unfolding over
+  one_value c l f a inside = by_cases
+    where
+      at_cell : (q : Share) (s : Stored)
+          → c l.block a ≡ s
+          → (k : ℕ) (u v : Share) (x y : Option Byte) → value_piece q (f a) k ≡ some (u, x)
+          → kept_piece s k ≡ some (v, y)
+          → values_state c ∗ values_at q l f ⊢ truth ((x ≡ y) × ¬ (u ≡ whole))
+      at_cell q s e k u v x y mine theirs =
+          comm _ _
+          ⨾ M.bytes.agree _ _ l.block a k u v x y
+              (covered l a (value_piece q (f a) k) inside ∙ mine)
+              (ap (λ t. kept_piece t k) e ∙ theirs)
 
-  pub logged_objective : (events : List Event) → Objective (logged events)
-  unfolding logged
-  logged_objective _ = variable_objective _ _ _ _
+      by_cases : (q : Share) (s : Stored)
+          → c l.block a ≡ s
+          → values_state c ∗ values_at q l f ⊢ truth (s ≡ stored (f a) (may_be_written q s))
+      by_cases q absent e =
+          at_cell q absent e 0 _ _ _ _ refl refl ⨾ for_each λ h. let clash = h.0 in absurd cc
+      by_cases whole (stored x false) e =
+          at_cell whole _ e 1 _ _ _ _ refl refl ⨾ for_each λ h. absurd (h.1 refl)
+      by_cases whole (stored x true) e =
+          at_cell whole _ e 0 _ _ _ _ refl refl ⨾ for_each λ h. let agreed = h.0 in give cc
+      by_cases (half q) (stored x w) e =
+          at_cell (half q) _ e 0 _ _ _ _ refl refl ⨾ for_each λ h. let agreed = h.0 in give cc
 
-  pub trace_state_objective : (events : List Event) → Objective (trace_state events)
-  unfolding trace_state
-  trace_state_objective events = exists_objective λ _. logged_objective _
+  pub values_contain : (c : Contents) (q : Share) (l : Location) (f : ℕ → Byte)
+      → values_state c ∗ values_at q l f ⊢ truth (Contains c q l f)
+  values_contain c q l f =
+      for_all_facts
+        (λ (z : (a : ℕ) × (in_range l.addresses a ≡ true)).
+          c l.block z.0 ≡ stored (f z.0) (may_be_written q (c l.block z.0)))
+        (λ _. Stored-set _ _) (λ z. one_value c l f z.0 z.1 q _ refl)
+      ⨾ for_each λ h. give λ a inside. h (a, inside)
 
-  first_name : M.log.owns (λ _ _ _. some (whole, [])) ⊢ variable M.log 0 whole []
-  unfolding variable named
-  first_name =
-      M.log.split _ _ (λ name _ _. cond (eqb name 0) none (some (whole, [])))
-        (λ name _ _.
-          elim (eqb name 0)
-            as (λ b.
-              let it : Piece (List Event) = some (whole, []) in
-              Splits it (cond b it none) (cond b none it)) [ true ↦ to_first | false ↦ to_second ])
-      ⨾ first _
+  abbrev elsewhere : Contents → Location → Pieces (Option Byte)
+  elsewhere c l b a k = cond (covers l b a) none (kept_piece (c b a) k)
 
-  pub trace_begin :
-      IsAllowed [] → M.log.owns (λ _ _ _. some (whole, [])) ⊢ trace_state [] ∗ first_log
-  unfolding trace_state logged
-  trace_begin allowed = first_name ⨾ halve _ _ _ _ ⨾ mono (give allowed) itself
+  inside_or_not : (new old : Stored) (k : ℕ) (b : Bool)
+      → Splits
+          (kept_piece (cond b new old) k)
+          (cond b none (kept_piece old k))
+          (cond b (kept_piece new k) none)
+  inside_or_not new old k true = to_second
+  inside_or_not new old k false = to_first
 
-  pub log_freely : (entry : Event) (events : List Event)
-      → is_of is_logged entry ≡ false
-      → log_state events ⊢ log_state (events ++ [ entry ])
-  log_freely entry events is_free =
-      along (λ part. given (M.Allowed part) (logged part))
-        (fails_last is_logged entry is_free events)
+  take_out : (c : Contents) (l : Location) (new : ℕ → Stored)
+      → ((a : ℕ) → in_range l.addresses a ≡ true → c l.block a ≡ new a)
+      → values_state c ⊢ M.bytes.owns (elsewhere c l) ∗ over M.bytes l λ a. kept_piece (new a)
+  unfolding over
+  take_out c l new e =
+      values_alike c (replaced l new c) (λ b a. already b a (covers l b a) refl)
+      ⨾ M.bytes.split _ _ _ λ b a k. inside_or_not (new a) (c b a) k (covers l b a)
+    where
+      already : (b a : ℕ) (t : Bool) → covers l b a ≡ t → c b a ≡ cond t (new a) (c b a)
+      already b a false _ = refl
+      already b a true h =
+          let parts : (b ≡ l.block) × (in_range l.addresses a ≡ true) = grind only h in
+          ap (λ i. c i a) parts.0 ∙ e a parts.1
 
-  pub log_agrees : (events so_far : List Event)
-      → log_state events ∗ logged so_far ⊢ truth (logged_part events ≡ so_far)
-  unfolding logged
-  log_agrees _ _ = mono (for_each λ _. itself) itself ⨾ agree _ _ _ _ _ _
+  put_back : (c : Contents) (l : Location) (new : ℕ → Stored)
+      → M.bytes.owns (elsewhere c l) ∗ over M.bytes l (λ a. kept_piece (new a))
+        ⊢ values_state (replaced l new c)
+  unfolding over
+  put_back c l new = M.bytes.join _ _ _ λ b a k. inside_or_not (new a) (c b a) k (covers l b a)
 
-  pub log_next : {W : Assertion} (entry : Event) (events so_far : List Event)
-      → is_of is_logged entry ≡ true
-      → (M.Allowed so_far → M.Allowed (so_far ++ [ entry ]))
-      → Update W
-          (log_state events ∗ logged so_far)
-          (log_state (events ++ [ entry ]) ∗ logged (so_far ++ [ entry ]))
-  unfolding logged
-  log_next entry events so_far counts allowed = by do
+  both_sides : (x : Byte) (w : Bool) (k : ℕ)
+      → Splits
+          (full_piece (share_of w) x k)
+          (kept_piece (stored x w) k)
+          (value_piece (share_of w) x k)
+  both_sides x w zero = in_halves
+  both_sides x true (suc k) = to_second
+  both_sides x false (suc k) = in_halves
+
+  spare_half : (x : Byte) (w : Bool) (k : ℕ)
+      → Splits (full_piece whole x k) (full_piece (share_of w) x k) (cond w none (spare_piece x k))
+  spare_half x true k = to_first
+  spare_half x false zero = in_halves
+  spare_half x false (suc k) = to_first
+
+  pub values_remove : (c : Contents) (l : Location) (f : ℕ → Byte)
+      → Update emp
+          (values_state c ∗ values_at whole l f)
+          (values_state (replaced l (λ _. absent) c))
+  values_remove c l f = by do
     begin [ "state", "mine" ]
-    agreed ← learn [ "state", "mine" ] (log_agrees events so_far)
-    before ← obtain "state" itself
-    update [ "state", "mine" ] [ "state", "mine" ]
-        (reset M.log 0 (logged_part events) so_far (so_far ++ [ entry ]))
-    finish [ "state", "mine" ] (
-        mono
-          (give (allowed (subst M.Allowed agreed before))
-            ⨾ along (λ part. given (M.Allowed part) (logged part))
-                (ap (λ (part : List Event). part ++ [ entry ]) (sym agreed)
-                  ∙ passes_last is_logged entry counts events))
-          itself)
+    has ← learn [ "state", "mine" ] (values_contain c whole l f)
+    have [ "state" ] [ "rest", "kept" ] (take_out c l (λ a. stored (f a) true) has)
+    have [ "kept", "mine" ] [ "all" ] (
+        over_join _ _ (λ a. full_piece whole (f a)) (λ a. kept_piece (stored (f a) true))
+          (λ a. value_piece whole (f a)) λ a. both_sides (f a) true)
+    update [ "all" ] [ "all" ] (
+        basic (
+          over_change _ _ (λ a. full_piece whole (f a)) (λ _. kept_piece absent)
+            λ a. elim [ zero ↦ becomes | suc _ ↦ stays ]))
+    finish [ "rest", "all" ] (put_back c l λ _. absent)
 
-  -- ---- Protocols
+  pub values_insert : (c : Contents) (l : Location) (f : ℕ → Byte) (w : Bool)
+      → ((a : ℕ) → in_range l.addresses a ≡ true → c l.block a ≡ absent)
+      → Update emp
+          (values_state c)
+          (values_state (replaced l (λ a. stored (f a) w) c) ∗ values_at (share_of w) l f)
+  values_insert c l f w free = by do
+    begin [ "state" ]
+    have [ "state" ] [ "rest", "all" ] (take_out c l (λ _. absent) free)
+    update [ "all" ] [ "all" ] (
+        basic (
+          over_change _ _ (λ _. kept_piece absent) (λ a. full_piece whole (f a))
+            λ a. elim [ zero ↦ becomes | suc _ ↦ stays ]))
+    have [ "all" ] [ "all", "_" ] (
+        over_split _ _ (λ a. full_piece whole (f a)) (λ a. full_piece (share_of w) (f a))
+          (λ a k. cond w none (spare_piece (f a) k)) λ a. spare_half (f a) w)
+    have [ "all" ] [ "kept", "mine" ] (
+        over_split _ _ (λ a. full_piece (share_of w) (f a)) (λ a. kept_piece (stored (f a) w))
+          (λ a. value_piece (share_of w) (f a)) λ a. both_sides (f a) w)
+    have [ "rest", "kept" ] [ "state" ] (put_back c l λ a. stored (f a) w)
+    finish [ "state", "mine" ] itself
 
-  pub log_request :
-      {W : Assertion} (P : Protocol) (thread : ℕ) (call : SystemRequest) (events : List Event)
-      (so_far : List Exchange)
-      → P.covers call ≡ true
-      → Update W
-          (log_state events ∗ trace P so_far)
-          (log_state (events ++ [ requested thread call ]) ∗ trace P so_far)
-  unfolding trace
-  log_request P thread call events so_far covered = by do
-    begin [ "state", "mine" ]
-    z ← obtain "mine" itself
-    let entry = requested thread call
-    update [ "state", "mine" ] [ "state", "mine" ] (
-        log_next entry events z.0 (ap not (z.2.is_logged call covered))
-          (z.2.may_ask z.0 thread call covered))
-    finish [ "state", "mine" ] (
-        mono itself (
-          choosing _ (z.0 ++ [ entry ],
-              sym (calls_after entry z.0) ∙ append-nil (calls_of z.0) ∙ z.1, z.2,
-              all_with_last P.covers entry covered z.0 z.3)
-            itself))
-
-  pub log_reply :
-      {W : Assertion} (P : Protocol) (thread : ℕ) (call : Exchange) (events : List Event)
-      (so_far : List Exchange)
-      → P.covers call.request ≡ true
-      → P.Allowed (so_far ++ [ call ])
-      → Update W
-          (log_state events ∗ trace P so_far)
-          (log_state (events ++ [ replied thread call ]) ∗ trace P (so_far ++ [ call ]))
-  unfolding trace
-  log_reply P thread call events so_far covered allowed = by do
-    begin [ "state", "mine" ]
-    z ← obtain "mine" itself
-    let entry = replied thread call
-    let grown = ap (λ (calls : List Exchange). calls ++ [ call ]) z.1
-    update [ "state", "mine" ] [ "state", "mine" ] (
-        log_next entry events z.0 (ap not (z.2.is_logged call.request covered))
-          (z.2.may_hear z.0 thread call covered (subst P.Allowed (sym grown) allowed)))
-    finish [ "state", "mine" ] (
-        mono itself (
-          choosing _ (z.0 ++ [ entry ], sym (calls_after entry z.0) ∙ grown, z.2,
-              all_with_last P.covers entry covered z.0 z.3)
-            itself))
-
-  pub trace_is : (P : Protocol) (so_far : List Exchange) (events : List Event)
-      → log_state events ∗ trace P so_far ⊢ truth (only_calls P.covers (calls_of events) ≡ so_far)
-  unfolding trace
-  trace_is P so_far events = by do
-    from [ "state", "mine" ]
-    z ← obtain "mine" itself
-    agreed ← learn [ "state", "mine" ] (log_agrees events z.0)
-    let same =
-        picks_alike P.covers is_logged (λ it covered. ap not (z.2.is_logged it covered)) events
-          (ap (all (is_of P.covers)) agreed ∙ z.3)
-        ∙ agreed
-    exact [] (give (sym (same_calls P.covers events) ∙ ap calls_of same ∙ z.1))
+  pub values_write : (c : Contents) (l : Location) (f g : ℕ → Byte)
+      → Update emp
+          (values_state c ∗ values_at whole l f)
+          (values_state (replaced l (λ a. stored (g a) true) c) ∗ values_at whole l g)
+  values_write c l f g =
+      values_remove c l f
+      ▸ values_insert (replaced l (λ _. absent) c) l g true (λ a inside.
+        let here : covers l l.block a ≡ true = grind in ap (λ t. cond t absent (c l.block a)) here)
+      ▸ entailed (
+          mono
+            (values_alike (replaced l (λ a. stored (g a) true) (replaced l (λ _. absent) c))
+              (replaced l (λ a. stored (g a) true) c)
+              λ b a. again (stored (g a) true) (c b a) (covers l b a))
+            itself)
+    where
+      again : (new old : Stored) (t : Bool) → cond t new (cond t absent old) ≡ cond t new old
+      again new old true = refl
+      again new old false = refl

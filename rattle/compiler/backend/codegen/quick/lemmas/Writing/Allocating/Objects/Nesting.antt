@@ -1,266 +1,346 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loop that places the objects of one area by their scopes.
+-- The placement that the three areas give.
 
-from Prim.Native.Nat use max, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use max, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.flat.specs.Internal.Writing.Objects use
-    AreNested, AreTidy, IsArea, IsNested, LeavesNone, is_aside, is_hidden_in, offset_in, room_at
-from Rattle.flat.specs.Internal.Writing.Scan use Changes
+    AreBetween, AreLaid, AreNarrow, AreStacked, AreTidy, IsArea, IsEnough, IsLasting, IsNested,
+    end_at, is_aside, is_hidden_in, offset_in, room_at, shadow
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Objects.Aligning use
+    aligns_difference, aligns_word, by_divisor, divides_sixteen
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Objects.Nesting use still_hides
 from Rattle.flat.specs.Lemmas.Writing.Allocating.Objects.Scopes use
-    by_enclosure, scope_is_earlier, side_inside, side_outside
-from Rattle.flat.specs.Lemmas.Writing.Allocating.Objects.Stacking use sets_offset
-from Rattle.flat_ir.specs.Program use Encloses, lasting, shared
+    inner_exists, is_inside, room_is, side_under
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Objects.Shadows use shadow_holds
+from Rattle.flat.types use allocate-Allocator as Allocator
+from Rattle.flat_ir.specs.Program use
+    Encloses, IsPlacement, Placement, end_of, lasting, outermost, shared
 from Rattle.flat_ir.types use Room
-from RattleLemmas.Proofs.Lists.Appending use get_or-push, length-push
-from RattleLemmas.Proofs.Tests use not-eqb_of_ne
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleLemmas.Proofs.Tests use trichotomy
 from RattleLists.Cases use same_or_not, test_of
 from native.Bool use eqb
-from native.List use get_or, get_or-append, length, length-set, set
-from std.Bool use Bool, false, true, true≢false
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.List use get_elem?, get_elem?-eq-get_or, length
+from std.Bool use Bool, cond, false, true, true≢false
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-same_or_other : (one other : Bool) → (one ≡ other) ⊎ ¬ (one ≡ other)
-same_or_other true true = inl refl
-same_or_other false false = inl refl
-same_or_other true false = inr λ never. grind_qf only never
-same_or_other false true = inr λ never. grind_qf only never
-
-old_or_new : {count : ℕ} (P : ℕ → Type 0)
-    → ((object : ℕ) → object < count → P object)
-    → P count
-    → (object : ℕ) → object < count + 1
-    → P object
-old_or_new {count} P old here object below = elim (same_or_not object count) [
-  | inl same ↦ subst P (sym same) here
-  | inr other ↦ old object (omega only (below, other))
-]
+still_between :
+    {objects : List Room} {marks others offsets later : List ℕ} {aside : Bool}
+    {from to low high : ℕ}
+    → AreBetween objects marks aside from to offsets
+    → (low ≤ from) × (to ≤ high)
+    → ((object : ℕ)
+        → object < length objects
+        → IsNested objects others aside object
+        → IsNested objects marks aside object × (offset_in later object ≡ offset_in offsets object))
+    → AreBetween objects others aside low high later
+still_between {objects} are (above, under) stays = record {
+  are_placed = λ object below nested.
+      let (was, same) = stays object below nested in
+      let (starts, even, ends) = are.are_placed object below was in
+      rw same (omega only (starts, above), even, omega only (ends, under));
+  are_apart = λ outer inner encloses exists nested also.
+      let (was, same) = stays outer exists nested in
+      let (too, alike) = stays inner (inner_exists objects encloses) also in
+      rw (same, alike) (are.are_apart outer inner encloses exists was too);
+}
 
 mod _ (objects : List Room) (marks : List ℕ) where
-  pub leaves_none : {aside : Bool} {count : ℕ}
-      → LeavesNone objects marks aside count
-      → (is_hidden_in marks count ≡ false
-          → ¬ ((room_at objects count).outer ≡ lasting)
-          → is_aside objects count ≡ aside)
-      → LeavesNone objects marks aside (count + 1)
-  leaves_none = old_or_new _
-
-  mod _ {aside : Bool} {first size count : ℕ} {offsets ends : List ℕ}
-      (are : AreNested objects marks aside first size offsets ends count) where
-    pub end_is_small : (object : ℕ) → object < count → get_or ends object 0 < 2 ^ 32
-    end_is_small object below = elim (same_or_other (is_aside objects object) aside) [
-      | inl same ↦ omega only ((are.ends_fit object below same).1, are.bounds.1)
-      | inr other ↦ omega only (are.ends_tell object below other)
-    ]
-
-    -- Where the next object may start.
-    pub record IsBase (base : ℕ) : Type 0 where
-      follows :
-          (room_at objects count).outer < count → get_or ends (room_at objects count).outer 0 ≡ base
-      tells : ¬ (is_aside objects count ≡ aside) → base ≡ 0xffffffff
-      fits : is_aside objects count ≡ aside → (first ≤ base) × (base ≤ size)
-
-    pub after_scope :
-        (room_at objects count).outer < count → IsBase (get_or ends (room_at objects count).outer 0)
-    after_scope earlier =
-        let same = side_inside objects count earlier in
-        record {
-          follows = λ _. refl;
-          tells = λ other. are.ends_tell _ earlier (rw same at other);
-          fits = λ is. are.ends_fit _ earlier (rw same at is);
-        }
-
-    mod _ (later : count ≤ (room_at objects count).outer) where
-      pub at_first : eqb (room_at objects count).outer shared ≡ aside → IsBase first
-      at_first is = record {
-        follows = λ never. absurd (omega only (never, later));
-        tells = λ other. absurd (other (side_outside objects count later ∙ is));
-        fits = λ _. (omega only, are.bounds.0);
-      }
-
-      pub in_other_area : ¬ (eqb (room_at objects count).outer shared ≡ aside) → IsBase 0xffffffff
-      in_other_area other = record {
-        follows = λ never. absurd (omega only (never, later));
-        tells = λ _. refl;
-        fits = λ is. absurd (other (sym (side_outside objects count later) ∙ is));
-      }
-
-    mod _ {base : ℕ} (is_base : IsBase base) where
-      pub is_in_area : ¬ (base ≡ 0xffffffff) → is_aside objects count ≡ aside
-      is_in_area has_place = elim (same_or_other (is_aside objects count) aside) [
-        | inl same ↦ same
-        | inr other ↦ absurd (has_place (is_base.tells other))
-      ]
-
-      pub base_is_small : ¬ (base ≡ 0xffffffff) → base < 2 ^ 31
-      base_is_small has_place = omega only ((is_base.fits (is_in_area has_place)).1, are.bounds.1)
-
-      pub is_left : base ≡ 0xffffffff → ¬ (IsNested objects marks aside count)
-      is_left none nested = omega only (none, (is_base.fits nested.side).1, are.bounds.1)
-
-      mod _ (new : List ℕ) (end : ℕ) where
-        old_end :
-            (object : ℕ) → object < count → get_or (ends ++ [ end ]) object 0 ≡ get_or ends object 0
-        old_end object below = get_or-append ends [ end ] 0 object (rw are.lengths.1 below)
-
-        new_end : get_or (ends ++ [ end ]) count 0 ≡ end
-        new_end = get_or-push ends end 0 count are.lengths.1
-
-        nests_more : (value more : ℕ)
-            → length new ≡ length offsets
-            → Changes (offset_in offsets) (offset_in new) count value
-            → (size ≤ more) × (more < 2 ^ 31)
-            → (base ≤ end) × (end ≤ max base more)
-            → (¬ (IsNested objects marks aside count)
-                → (value ≡ offset_in offsets count) × (end ≡ base))
-            → (IsNested objects marks aside count
-                → (base ≤ value)
-                  × (value % (room_at objects count).align ≡ 0)
-                  × (value + max 1 (room_at objects count).size ≡ end))
-            → AreNested objects marks aside first more new (ends ++ [ end ]) (count + 1)
-        nests_more value more as_long (here, elsewhere) (larger, small) (grows, fits) stays placed =
-            let same =
-              λ (object : ℕ) (below : object < count). elsewhere object (omega only below) in
-            record {
-              lengths = (as_long ∙ are.lengths.0, omega only (length-push ends end, are.lengths.1));
-              bounds = (omega only (are.bounds.0, larger), small);
-              others = λ object why. elim (same_or_not object count) [
-                | inl is ↦ elim why [
-                  | inl never ↦ absurd (omega only (is, never))
-                  | inr other ↦
-                      rw is
-                        (here ∙ (stays (rw is at other)).0 ∙ are.others count (inl (omega only)))
-                ]
-                | inr differs ↦
-                    elsewhere object differs
-                    ∙ are.others object
-                        (elim why [ inl later ↦ inl (omega only later) | inr other ↦ inr other ])
-              ];
-              ends_tell =
-                  old_or_new _
-                    (λ object below. rw (old_end object below) (are.ends_tell object below))
-                    λ other. new_end ∙ (stays λ nested. other nested.side).1 ∙ is_base.tells other;
-              ends_fit =
-                  old_or_new _
-                    (λ object below is.
-                      let (low, high) = are.ends_fit object below is in
-                      rw (old_end object below) (low, omega only (high, larger)))
-                    λ is.
-                      let (low, high) = is_base.fits is in
-                      rw new_end (omega only (low, grows), omega only (high, fits, larger));
-              ends_grow =
-                  old_or_new _
-                    (λ object below inside.
-                      rw (old_end object below, old_end _ (omega only (below, inside)))
-                        (are.ends_grow object below inside))
-                    λ inside. omega only (new_end, old_end _ inside, is_base.follows inside, grows);
-              are_placed =
-                  old_or_new _
-                    (λ object below nested.
-                      rw (same object below, old_end object below)
-                        (are.are_placed object below nested))
-                    λ nested.
-                      let (low, even, ends_there) = placed nested in
-                      rw (here, new_end)
-                        (omega only ((is_base.fits nested.side).0, low), even, ends_there);
-              follow_outer =
-                  old_or_new _
-                    (λ object below nested inside.
-                      rw (same object below, old_end _ (omega only (below, inside)))
-                        (are.follow_outer object below nested inside))
-                    λ nested inside.
-                      omega only
-                        (here, old_end _ inside, is_base.follows inside, (placed nested).0);
-            }
-
-      pub nests_nothing :
-          ¬ (IsNested objects marks aside count)
-          → AreNested objects marks aside first size offsets (ends ++ [ base ]) (count + 1)
-      nests_nothing other =
-          nests_more offsets base _ size refl (refl, λ _ _. refl) (omega only, are.bounds.1)
-            (omega only, omega only) (λ _. (refl, refl)) λ nested. absurd (other nested)
-
-      pub nests_one : (offset end : ℕ)
-          → IsNested objects marks aside count
-          → count < length offsets
-          → (base ≤ offset) × (offset % (room_at objects count).align ≡ 0)
-          → (offset + max 1 (room_at objects count).size ≡ end) × (end < 2 ^ 31)
-          → AreNested objects marks aside first
-              (max size end)
-              (set offsets count offset)
-              (ends ++ [ end ])
-              (count + 1)
-      nests_one offset end nested inside (above, even) (ends_there, fits) =
-          nests_more _ end offset _ (length-set offsets count offset)
-            (sets_offset offsets count offset inside) (omega only, omega only (fits, are.bounds.1))
-            (omega only (above, ends_there), omega only) (λ other. absurd (other nested))
-            λ _. (above, even, ends_there)
-
-  mod _ (tidy : AreTidy objects) {aside : Bool} {first size : ℕ} {offsets ends : List ℕ}
-      (are : AreNested objects marks aside first size offsets ends (length objects)) where
-    abbrev Follows : (outer inner : ℕ) → Type 0
-    Follows outer inner =
-        outer < length objects
-        → (get_or ends outer 0 ≤ get_or ends inner 0)
-          × (IsNested objects marks aside inner → get_or ends outer 0 ≤ offset_in offsets inner)
-
-    follows : {outer inner : ℕ} → Encloses objects outer inner → Follows outer inner
-    follows =
-        by_enclosure objects Follows
-          (λ inner below exists.
-            let earlier = scope_is_earlier objects tidy inner below exists in
-            (are.ends_grow inner below earlier,
-              λ nested. are.follow_outer inner below nested earlier))
-          λ _ _ _ middle early late exists. (omega only ((early exists).0, (late middle).0),
-            λ nested. omega only ((early exists).0, (late middle).1 nested))
-
-    pub is_area : (least : ℕ) → least ≤ size → IsArea objects marks aside first least size offsets
-    is_area _ above = record {
-      lengths = are.lengths.0;
-      bounds = (above, are.bounds.1);
-      others = λ object other. are.others object (inr other);
-      members = record {
-        are_placed = λ object below nested.
-            let (low, even, end) = are.are_placed object below nested in
-            (low, even, omega only (end, (are.ends_fit object below nested.side).1));
-        are_apart = λ outer _ encloses exists nested also.
-            omega only ((are.are_placed outer exists nested).2, (follows encloses exists).1 also);
-      };
+  mod _ (tidy : AreTidy objects) (calls : Bool) {least first middle top from to : ℕ}
+      {scoped nested offsets : List ℕ} (enough : IsEnough objects marks calls least)
+      (narrow : AreNarrow objects marks (length objects)) (is_first : 0 < least → first % 16 ≡ 0)
+      (low_area : IsArea objects marks false first (first + least) middle scoped)
+      (high_area : IsArea objects scoped true middle middle top nested)
+      (are_stacked : AreStacked objects nested from to offsets (length objects))
+      (ordered : (top ≤ from) × (to < 2 ^ 31)) where
+    abbrev placement : Placement
+    placement = record {
+      area = cond (eqb (first % 16) 0) (to - first) 0;
+      is_hidden = is_hidden_in marks;
+      offset = λ object.
+          cond (is_hidden_in marks object) ((shadow objects marks object + 4095) / 4096 * 4096)
+            (offset_in offsets object - first);
+      may_call = calls;
     }
 
-mod _ (objects : List Room) {marks offsets : List ℕ} {from least to : ℕ} where
-  pub still_hides : {aside : Bool}
-      → IsArea objects marks aside from least to offsets
-      → (object : ℕ) → object < length objects
-      → is_hidden_in offsets object ≡ is_hidden_in marks object
-  still_hides area object below = elim (test_of (is_hidden_in marks object)) [
-    | inl hidden ↦ rw (area.others object λ nested. true≢false (sym hidden ∙ nested.is_shown))
-    | inr shown ↦ elim (same_or_not (offset_in offsets object) 0xffffffff) [
-      | inl none ↦ rw (
-          area.others object λ nested.
-            omega only (none, (area.members.are_placed object below nested).2, area.bounds.1))
-      | inr other ↦ not-eqb_of_ne _ _ other ∙ sym shown
-    ]
-  ]
+    in_order : (first + least ≤ middle) × (middle ≤ from)
+    in_order = (low_area.bounds.0, omega only (high_area.bounds.0, ordered.0))
 
-  pub nothing_aside :
-      IsArea objects marks false from least to offsets
-      → LeavesNone objects marks false (length objects)
-      → IsArea objects offsets true to to to offsets
-  nothing_aside area none =
-      let never =
-        λ (object : ℕ) (below : object < length objects)
-            (is : IsNested objects offsets true object).
-          let shown = sym (still_hides area object below) ∙ is.is_shown in
-          true≢false (sym is.side ∙ none object below shown is.is_inside) in
-      record {
-        lengths = refl;
-        bounds = (omega only, area.bounds.1);
-        others = λ _ _. refl;
-        members = record {
-          are_placed = λ object below nested. absurd (never object below nested);
-          are_apart = λ outer _ _ exists nested _. absurd (never outer exists nested);
-        };
+    still_lasts : (object : ℕ) → IsLasting objects marks object → IsLasting objects nested object
+    still_lasts object (shown, lasts) =
+        (rw (high_area.others object λ is. is.is_inside lasts,
+              low_area.others object λ is. is.is_inside lasts)
+            shown,
+          lasts)
+
+    stays_nested : {aside : Bool} (object : ℕ)
+        → IsNested objects marks aside object
+        → offset_in offsets object ≡ offset_in nested object
+    stays_nested object is = are_stacked.others object (inr λ lasts. is.is_inside lasts.1)
+
+    scopes : AreBetween objects marks false first middle offsets
+    scopes =
+        still_between low_area.members (omega only, omega only)
+          λ object _ is. (is,
+            stays_nested object is
+              ∙ high_area.others object λ other. true≢false (sym other.side ∙ is.side))
+
+    rooms : AreBetween objects marks true middle top offsets
+    rooms =
+        still_between high_area.members (omega only, omega only)
+          λ object below is.
+            (record {
+              is_shown = still_hides objects low_area object below ∙ is.is_shown;
+              is_inside = is.is_inside;
+              side = is.side;
+            },
+              stays_nested object is)
+
+    either_area : (aside : Bool) → AreBetween objects marks aside first from offsets
+    either_area false = still_between scopes (omega only, in_order.1) λ _ _ is. (is, refl)
+    either_area true = still_between rooms (omega only in_order.0, ordered.0) λ _ _ is. (is, refl)
+
+    is_nested : (object : ℕ)
+        → is_hidden_in marks object ≡ false
+        → ¬ ((room_at objects object).outer ≡ lasting)
+        → IsNested objects marks (is_aside objects object) object
+    is_nested _ shown inside = record { is_shown = shown; is_inside = inside; side = refl }
+
+    -- Where a visible object lies: below `from` if it is nested, and above if it lasts.
+    record Lies (object : ℕ) : Type 0 where
+      inside : (first ≤ offset_in offsets object) × (end_at objects offsets object ≤ to)
+      aligned : offset_in offsets object % (room_at objects object).align ≡ 0
+      low : ¬ ((room_at objects object).outer ≡ lasting) → end_at objects offsets object ≤ from
+      high : (room_at objects object).outer ≡ lasting → from ≤ offset_in offsets object
+
+    lies : (object : ℕ) → object < length objects → is_hidden_in marks object ≡ false → Lies object
+    lies object below shown = elim (same_or_not (room_at objects object).outer lasting) [
+      | inl lasts ↦
+          let (low, even, high) =
+            are_stacked.are_placed object below (still_lasts object (shown, lasts)) in
+          let is_tidy = tidy.1 object below in
+          record {
+            inside = (omega only (low, in_order), high);
+            aligned = aligns_word _ _ is_tidy.align (is_tidy.words lasts).0 even;
+            low = λ other. absurd (other lasts);
+            high = λ _. low;
+          }
+      | inr other ↦
+          let (low, even, high) =
+            (either_area _).are_placed object below (is_nested object shown other) in
+          record {
+            inside = (low, omega only (high, are_stacked.bounds.0));
+            aligned = even;
+            low = λ _. high;
+            high = λ lasts. absurd (other lasts);
+          }
+    ]
+
+    visible_offset : (object : ℕ)
+        → object < length objects
+        → is_hidden_in marks object ≡ false
+        → offset_in offsets object ≡ first + placement.offset object
+    visible_offset object below shown = rw shown (omega only (lies object below shown).inside.0)
+
+    abbrev AreApart : (first second : ℕ) → Type 0
+    AreApart one other =
+        (placement.offset one + max 1 (room_at objects one).size ≤ placement.offset other)
+        ⊎ (placement.offset other + max 1 (room_at objects other).size ≤ placement.offset one)
+
+    hidden_before : (one other : ℕ)
+        → one < other
+        → is_hidden_in marks one ≡ true
+        → is_hidden_in marks other ≡ true
+        → placement.offset one + max 1 (room_at objects one).size ≤ placement.offset other
+    hidden_before one other earlier hidden also =
+        rw (hidden, also) (omega only (shadow_holds objects marks one other earlier hidden))
+
+    hidden_apart : (one other : ℕ)
+        → ¬ (one ≡ other)
+        → is_hidden_in marks one ≡ true
+        → is_hidden_in marks other ≡ true
+        → AreApart one other
+    hidden_apart one other differ hidden also = elim (trichotomy one other) [
+      | inl same ↦ absurd (differ same)
+      | inr (inl earlier) ↦ inl (hidden_before one other earlier hidden also)
+      | inr (inr later) ↦ inr (hidden_before other one later also hidden)
+    ]
+
+    mod _ (one other : ℕ) (exists : one < length objects) (too : other < length objects)
+        (shown : is_hidden_in marks one ≡ false) (also : is_hidden_in marks other ≡ false) where
+      shown_apart :
+          (end_at objects offsets one ≤ offset_in offsets other)
+            ⊎ (end_at objects offsets other ≤ offset_in offsets one)
+          → AreApart one other
+      shown_apart (inl before) =
+          inl (omega only (before, visible_offset one exists shown, visible_offset other too also))
+      shown_apart (inr after) =
+          inr (omega only (after, visible_offset one exists shown, visible_offset other too also))
+
+      lasting_apart : (room_at objects one).outer ≡ lasting → ¬ (one ≡ other) → AreApart one other
+      lasting_apart lasts differ =
+          let is = still_lasts one (shown, lasts) in
+          shown_apart (elim (same_or_not (room_at objects other).outer lasting) [
+            | inl both ↦ elim (trichotomy one other) [
+              | inl same ↦ absurd (differ same)
+              | inr (inl earlier) ↦
+                  inl (
+                    are_stacked.are_apart one other earlier too is (still_lasts other (also, both)))
+              | inr (inr later) ↦
+                  inr (
+                    are_stacked.are_apart other one later exists (still_lasts other (also, both))
+                      is)
+            ]
+            | inr nests ↦
+                inr
+                  (omega only ((lies other too also).low nests, (lies one exists shown).high lasts))
+          ])
+
+      scopes_apart : Encloses objects one other → AreApart one other
+      scopes_apart encloses =
+          let within = is_inside objects tidy encloses exists in
+          elim (same_or_not (room_at objects one).outer lasting) [
+            | inl lasts ↦ lasting_apart lasts (omega only within.earlier)
+            | inr nests ↦ shown_apart (inl (
+                  (either_area _).are_apart one other encloses exists (is_nested one shown nests)
+                    (record { is_shown = also; is_inside = within.nests; side = within.side })))
+          ]
+
+      areas_apart :
+          Encloses objects shared one × Encloses objects outermost other → AreApart one other
+      areas_apart (high, low) =
+          let (nests, side) = side_under objects tidy high (omega only) (omega only) in
+          let (is_inside, other_side) = side_under objects tidy low (omega only) (omega only) in
+          let (above, _, _) =
+            rooms.are_placed one exists
+              (record { is_shown = shown; is_inside = nests; side = side }) in
+          let (_, _, under) =
+            scopes.are_placed other too
+              (record { is_shown = also; is_inside = is_inside; side = other_side }) in
+          shown_apart (inr (omega only (above, under)))
+
+    has_area :
+        (object : ℕ) → object < length objects → is_hidden_in marks object ≡ false → first % 16 ≡ 0
+    has_area object below shown = is_first (enough.is_needed object below shown)
+
+    area_fits : (first + placement.area ≤ to) × (0 < placement.area → first % 16 ≡ 0)
+    area_fits = (grind_qf only (in_order, are_stacked.bounds.0), λ positive. grind_qf only positive)
+
+    enough_area : least ≤ placement.area
+    enough_area = grind_qf only (is_first, in_order, are_stacked.bounds.0)
+
+    -- Hidden objects are all apart, so only visible ones need a reason.
+    are_apart : (one other : ℕ) (room second : Room)
+        → get_elem? objects one ≡ some room
+        → get_elem? objects other ≡ some second
+        → is_hidden_in marks one ≡ is_hidden_in marks other
+        → ¬ (one ≡ other)
+        → (one < length objects
+            → other < length objects
+            → is_hidden_in marks one ≡ false
+            → is_hidden_in marks other ≡ false
+            → AreApart one other)
+        → (end_of objects placement one room ≤ placement.offset other)
+          ⊎ (end_of objects placement other second ≤ placement.offset one)
+    are_apart one other room second found also alike differ visible =
+        rw (← room_is objects one room found, ← room_is objects other second also)
+          (elim (test_of (is_hidden_in marks one)) [
+            | inl hidden ↦ hidden_apart one other differ hidden (sym alike ∙ hidden)
+            | inr shown ↦
+                visible (index_in_bounds objects one room found)
+                  (index_in_bounds objects other second also) shown (sym alike ∙ shown)
+          ])
+
+    is_placement : IsPlacement objects placement
+    is_placement = record {
+      is_small = omega only (area_fits.0, ordered.1);
+      aligned = λ object room found.
+          let below = index_in_bounds objects object room found in
+          let divides = (tidy.1 object below).align in
+          rw (← room_is objects object room found) (elim (test_of (is_hidden_in marks object)) [
+            | inl hidden ↦ rw hidden (
+                by_divisor (λ n. (shadow objects marks object + 4095) / 4096 * 4096 % n ≡ 0)
+                  (omega only, omega only, omega only, omega only, omega only, omega only,
+                    omega only)
+                  _ divides)
+            | inr shown ↦
+                let there = lies object below shown in
+                rw shown (
+                  aligns_difference first _ _ divides (narrow object below shown)
+                    (has_area object below shown) there.inside.0 there.aligned)
+          ]);
+      narrow = λ object room found shown.
+          let below = index_in_bounds objects object room found in
+          rw (← room_is objects object room found)
+            (divides_sixteen _ (tidy.1 object below).align (narrow object below shown));
+      shadowed = λ object hidden. rw hidden (omega only);
+      inside = λ object room found.
+          let below = index_in_bounds objects object room found in
+          rw (← room_is objects object room found) (elim (test_of (is_hidden_in marks object)) [
+            | inl hidden ↦ rw hidden (
+                omega only
+                  (shadow_holds objects marks object _ below hidden, enough.shades, enough_area))
+            | inr shown ↦
+                let (low, high) = (lies object below shown).inside in
+                rw (shown, has_area object below shown) (omega only (low, high))
+          ]);
+      apart = λ one other room second found also alike why.
+          let same = room_is objects one room found in
+          let exists = index_in_bounds objects one room found in
+          let differ : ¬ (one ≡ other) = elim why [
+            | inl encloses ↦ omega only (is_inside objects tidy encloses exists).earlier
+            | inr (_, differ) ↦ differ
+          ] in
+          are_apart one other room second found also alike differ λ exists too shown also.
+            elim why [
+              | inl encloses ↦ scopes_apart one other exists too shown also encloses
+              | inr (lasts, _) ↦
+                  lasting_apart one other exists too shown also (rw same lasts) differ
+            ];
+      aside = λ one other room second found also alike (high, low).
+          let side = (side_under objects tidy high (omega only) (omega only)).1 in
+          let other_side = (side_under objects tidy low (omega only) (omega only)).1 in
+          let differ = λ (same : one ≡ other). true≢false (sym side ∙ rw same other_side) in
+          are_apart one other room second found also alike differ
+            λ exists too shown also. areas_apart one other exists too shown also (high, low);
+    }
+
+mod _ (objects : List Room) (calls : Bool) (old new : Allocator) {least middle top from : ℕ}
+    {scoped nested : List ℕ} where
+  pub are_laid :
+      AreTidy objects × (length old.offsets ≡ length objects)
+      → IsEnough objects old.offsets calls least
+      → AreNarrow objects old.offsets (length objects)
+      → (old.frame_size ≤ new.first) × (0 < least → new.first % 16 ≡ 0)
+      → IsArea objects old.offsets false new.first (new.first + least) middle scoped
+      → IsArea objects scoped true middle middle top nested
+      → AreStacked objects nested from new.frame_size new.offsets (length objects)
+      → (top ≤ from) × (new.frame_size < 2 ^ 31)
+      → new ≡ record old {
+        frame_size = new.frame_size;
+        first = new.first;
+        offsets = new.offsets;
+        waiting = new.waiting;
       }
+      → AreLaid objects calls old new
+  are_laid (tidy, as_long) enough narrow (above, even) low high stacked ordered rest = record {
+    rest = rest;
+    placement =
+        placement objects old.offsets tidy calls enough narrow even low high stacked ordered;
+    is_placement =
+        is_placement objects old.offsets tidy calls enough narrow even low high stacked ordered;
+    hides = λ _. refl;
+    may_call = refl;
+    offsets = λ object below shown.
+        get_elem?-eq-get_or new.offsets 0xffffffff
+          (omega only (below, as_long, low.lengths, high.lengths, stacked.lengths))
+        ∙ ap some (
+            visible_offset objects old.offsets tidy calls enough narrow even low high stacked
+              ordered object below shown);
+    above = above;
+    area = area_fits objects old.offsets tidy calls enough narrow even low high stacked ordered;
+  }

@@ -1,117 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A number's length in binary, the zeros that it ends in, and exponents as differences.
+-- The fraction that a finite float stands for, and the fractions that `round` leaves as they are.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleIeee.Float use down, up
-from RattleIeee.Round use climb, count_trailing_zeros, minus, size, span, under
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleSep.Proofs.Ieee.Numbers use lt_of_pow-lt, ltb→lt, pow-add, pow_mono, pow_pos, shr_lt
-from RattleTriples.Tests use T
-from native.Bits use lt-two-pow_self
-from native.Nat use div-eq_of_eq-mul_left, div-lt_iff_lt-mul, div-mul-le_self, mul-le-mul_right
-from std.Bool use Bool, false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, sym, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIeee.Arithmetic use closest
+from RattleIeee.Float use Float, Format, down, emax, fin, inf, low, nan, prec, up
+from RattleIeee.Round use count_trailing_zeros, minus, odd, round, units
+from RattleSep.Proofs.Ieee.Class use prec-le-emax, prec_pos
+from RattleSep.Proofs.Ieee.Digits use minus_val, size-le, zeros_divide, zeros_of_shifted
+from RattleSep.Proofs.Ieee.Kept use drop, kept
+from RattleSep.Proofs.Ieee.Nearest use closest_whole
+from RattleSep.Proofs.Ieee.Numbers use is_true, lt→ltb, pow-add, pow-lt, pow_pos, shl_lt
+from native.Nat use
+    add_comm, eq-or-lt_of_le, eq_of_mul-eq-mul_right, le_dest, mul-div_cancel, mul-pos
+from std.Bool use Bool
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- n has z digits: it needs no more, and the leading one is set.
-abbrev HasSize : ℕ → ℕ → Type 0
-HasSize n z = (n < 2 ^ z) × (0 < z → 2 ^ z ≤ 2 * n)
+-- x is finite, has the sign s, and its magnitude is a / c.
+abbrev pub HasValue : Float → Bool → ℕ → ℕ → Type 0
+HasValue (nan _ _ _) _ _ _ = ⊥
+HasValue (inf _) _ _ _ = ⊥
+HasValue (fin sign m e) s a c = (sign ≡ s) × (m * up e * c ≡ a * down e)
 
--- Count what stands above the lowest s digits, then add s.
-size_above : (n s z : ℕ) → (0 < s → 2 ^ s ≤ n) → HasSize (n / 2 ^ s) z → HasSize n (s + z)
-size_above n s z reaches (enough, leading) =
-    (omega only ((div-lt_iff_lt-mul (pow_pos s)).0 enough, pow-add 2 s z),
-      λ any. grind_qf only (any, reaches, pow-add 2 s z, div-mul-le_self n (2 ^ s),
-        λ (some : 0 < z). mul-le-mul_right (2 ^ s) (leading some)))
+pub odd_sign : (d : ℕ) (s : Bool) (q k l : ℕ) → HasValue (odd d s q k l) s (q * 2 ^ k) (2 ^ l)
+odd_sign _ _ zero _ _ = (refl, omega only)
+odd_sign d _ (suc q) k l =
+    let zeros = count_trailing_zeros d (suc q) in
+    let below = down (minus (k + zeros) l) in
+    (refl,
+      omega only (minus_val (suc q / 2 ^ zeros) (k + zeros) l,
+        ap (λ (power : ℕ). suc q / 2 ^ zeros * power * below) (pow-add 2 k zeros),
+        ap (λ (whole : ℕ). whole * 2 ^ k * below) (zeros_divide d (suc q))))
 
-span-HasSize : (k n : ℕ) → n < 2 ^ (2 ^ k) → HasSize n (span k n)
-span-HasSize zero zero _ = omega
-span-HasSize zero (suc zero) _ = omega
-span-HasSize zero (suc (suc _)) never = absurd omega
-span-HasSize (suc k) n within =
-    size_above n _ _ grind_qf (span-HasSize k _ (shr_lt (2 ^ k) _ grind_qf))
+pub odd_of_shifted : (d : ℕ) (s : Bool) (m i k l : ℕ)
+    → m % 2 ≡ 1
+    → i < d
+    → odd d s (m * 2 ^ i) k l ≡ fin s m (minus (k + i) l)
+odd_of_shifted d _ m i _ _ is_odd short =
+    let positive : 0 < m = omega only is_odd in
+    grind_qf only (mul-pos positive (pow_pos i), zeros_of_shifted d m i is_odd short,
+      mul-div_cancel m (pow_pos i))
 
--- The climb stops at a passed test, or after d steps.
-climb_holds : (d : ℕ) (b : Bool) (j n : ℕ)
-    → (T b → n < 2 ^ (2 ^ j))
-    → n < 2 ^ (2 ^ (j + d))
-    → n < 2 ^ (2 ^ climb d b j n)
-climb_holds zero _ j n _ last = grind_qf
-climb_holds (suc d) true _ _ here _ = here tt
-climb_holds (suc d) false j n _ last = climb_holds d _ (suc j) n (ltb→lt n _) grind_qf
+pub units_val : (f : Format) (s : Bool) (q k : ℕ)
+    → q * 2 ^ k < 2 ^ (low f + suc (emax f))
+    → HasValue (units f s q k) s (q * 2 ^ k) (2 ^ low f)
+units_val f s q k in_range =
+    rw (is_true _ (lt→ltb _ _ in_range)) (odd_sign (suc (prec f)) s q k (low f))
 
-size-HasSize : (n : ℕ) → HasSize n (size n)
-size-HasSize n =
-    span-HasSize _ n
-      (climb_holds n _ 0 n (ltb→lt n 2) (grind_qf (lt-two-pow_self n, lt-two-pow_self (2 ^ n))))
+-- A value a / c is also any fraction equal to it.
+same_value : (x : Float) (s : Bool) (a c num den : ℕ)
+    → 0 < c
+    → num * c ≡ a * den
+    → HasValue x s a c
+    → HasValue x s num den
+same_value (nan _ _ _) _ _ _ _ _ _ _ never = never
+same_value (inf _) _ _ _ _ _ _ _ never = never
+same_value (fin _ m e) _ _ c num den positive same (sign, value) = (sign,
+    eq_of_mul-eq-mul_right c positive (m * up e * den) (num * down e)
+      (omega only (ap (◌* den) value, ap (◌* down e) same)))
 
-pub size-lt : (n : ℕ) → n < 2 ^ size n
-size-lt n = (size-HasSize n).0
+-- Where n / den is q * 2 ^ j and q has at most p digits, only zeros are dropped.
+nothing_lost : (p n den q j : ℕ)
+    → 0 < den
+    → q < 2 ^ p
+    → n ≡ q * 2 ^ j * den
+    → kept p n den * 2 ^ drop p n den ≡ q * 2 ^ j
+nothing_lost p n den q j positive short exact =
+    let k = drop p n den in
+    let fewer : k ≤ j =
+      rw (exact, mul-div_cancel _ positive) (omega only (size-le _ _ (shl_lt p j short))) in
+    let (spare, sum) = le_dest fewer in
+    let split : q * 2 ^ spare * 2 ^ k ≡ q * 2 ^ j =
+      omega only (ap (q *◌) (pow-add 2 k spare), ap (λ (i : ℕ). q * 2 ^ i) sum) in
+    let multiple : n ≡ q * 2 ^ spare * (den * 2 ^ k) = omega only (exact, ap (◌* den) split) in
+    let digits : closest n (den * 2 ^ k) ≡ q * 2 ^ spare =
+      ap (λ (whole : ℕ). closest whole (den * 2 ^ k)) multiple
+      ∙ closest_whole (q * 2 ^ spare) (den * 2 ^ k) (mul-pos positive (pow_pos k)) in
+    rw digits split
 
-pub size_reaches : (n j : ℕ) → j < size n → 2 ^ j ≤ n
-size_reaches n j below = omega only (pow_mono below, (size-HasSize n).1 (omega only below))
+-- num / den is q * 2 ^ j times the smallest value.
+pub round_exact : (f : Format) (s : Bool) (num den q j : ℕ)
+    → 0 < den
+    → q < 2 ^ prec f
+    → q * 2 ^ j < 2 ^ (low f + suc (emax f))
+    → num * 2 ^ low f ≡ q * 2 ^ j * den
+    → HasValue (round f s num den) s num den
+round_exact f s num den q j positive short in_range exact =
+    let n = num * 2 ^ low f in
+    let whole = nothing_lost (prec f) n den q j positive short exact in
+    same_value _ s _ (2 ^ low f) num den (pow_pos (low f)) (omega only (exact, ap (◌* den) whole))
+      (units_val f s (kept (prec f) n den) (drop (prec f) n den) (rw whole in_range))
 
-pub size-le : (n j : ℕ) → n < 2 ^ j → size n ≤ j
-size-le n j within = grind_qf only (within, size_reaches n j)
-
-pub size-gt : (n j : ℕ) → 2 ^ j ≤ n → j < size n
-size-gt n j reaches = lt_of_pow-lt j (size n) (omega only (reaches, size-lt n))
-
-pub size_mono : (a b : ℕ) → a ≤ b → size a ≤ size b
-size_mono a b ordered = size-le a (size b) (omega only (ordered, size-lt b))
-
-pub size_exact : (n j : ℕ) → 2 ^ j ≤ n → n < 2 ^ suc j → size n ≡ suc j
-size_exact n j reaches within = omega only (size-gt n j reaches, size-le n (suc j) within)
-
-zeros-even :
-    (d n : ℕ) → n % 2 ≡ 0 → count_trailing_zeros (suc d) n ≡ suc (count_trailing_zeros d (n / 2))
-zeros-even d n = ap λ r. under r (count_trailing_zeros d (n / 2))
-
-zeros-odd : (d n : ℕ) → n % 2 ≡ 1 → count_trailing_zeros (suc d) n ≡ 0
-zeros-odd d n = ap λ r. under r (count_trailing_zeros d (n / 2))
-
--- n is m followed by t zeros. If n is not 0 and has at most d digits, those are all its zeros.
-abbrev Splits : ℕ → ℕ → ℕ → Type 0
-Splits d n t = (m : ℕ) × (n ≡ m * 2 ^ t) × (0 < n → n < 2 ^ d → m % 2 ≡ 1)
-
-parity : (n : ℕ) → (n % 2 ≡ 0) ⊎ (n % 2 ≡ 1)
-parity _ = omega
-
-zeros-Splits : (d n : ℕ) → Splits d n (count_trailing_zeros d n)
-zeros-Splits zero n = (n, omega, λ some within. absurd omega)
-zeros-Splits (suc d) n = elim (parity n) [
-  | inl even ↦
-      let half = zeros-Splits d (n / 2) in
-      simp (zeros-even d n even)
-        (half.0, omega only (even, half.1), λ some within. half.2 omega omega)
-  | inr odd ↦ simp (zeros-odd d n odd) (n, omega, λ _ _. odd)
-]
-
-mod _ (d n : ℕ) where
-  without_zeros : n / 2 ^ count_trailing_zeros d n ≡ (zeros-Splits d n).0
-  without_zeros = div-eq_of_eq-mul_left (pow_pos _) (zeros-Splits d n).1
-
-  pub zeros_divide : n / 2 ^ count_trailing_zeros d n * 2 ^ count_trailing_zeros d n ≡ n
-  zeros_divide = rw without_zeros (sym (zeros-Splits d n).1)
-
-  pub odd_after_zeros : 0 < n → n < 2 ^ d → n / 2 ^ count_trailing_zeros d n % 2 ≡ 1
-  odd_after_zeros = rw without_zeros (zeros-Splits d n).2
-
-pub zeros_of_shifted : (d m i : ℕ) → m % 2 ≡ 1 → i < d → count_trailing_zeros d (m * 2 ^ i) ≡ i
-zeros_of_shifted zero _ _ _ never = absurd omega
-zeros_of_shifted (suc d) m zero odd _ = zeros-odd d _ omega
-zeros_of_shifted (suc d) m (suc i) odd below =
-    let half : m * 2 ^ suc i / 2 ≡ m * 2 ^ i = omega in
-    rw (zeros-even d (m * 2 ^ suc i) omega, half, zeros_of_shifted d m i odd omega)
-
-pub minus_val : (m a l : ℕ) → m * up (minus a l) * 2 ^ l ≡ m * 2 ^ a * down (minus a l)
-minus_val m a l = grind_qf (pow-add 2 (a - l) l, pow-add 2 a (suc (l - suc a)))
-
-pub down-minus : (a l : ℕ) → down (minus a l) ≤ 2 ^ l
-down-minus a l = grind_qf (pow_pos l, pow_mono {i = suc (l - suc a)} {j = l})
-
-pub as_minus : (l : ℕ) (e : ℤ) → down e ≤ 2 ^ l → (j : ℕ) × (minus j l ≡ e)
-as_minus l (pos k) _ = (l + k, grind_qf)
-as_minus l (negsuc k) within = (l - suc k, grind_qf (lt_of_pow-lt k l omega))
+pub round_whole : (f : Format) (s : Bool) (n : ℕ) → n ≤ 2 ^ prec f → HasValue (round f s n 1) s n 1
+round_whole f s n small =
+    let (q, j, short, same) = shifted in
+    let scaled : q * 2 ^ (j + low f) ≡ n * 2 ^ low f =
+      omega only (ap (q *◌) (pow-add 2 j (low f)), ap (◌* 2 ^ low f) same) in
+    let under : n < 2 ^ suc (emax f) =
+      omega only (small, pow-lt {i = prec f} {j = suc (emax f)} (omega only (prec-le-emax f))) in
+    round_exact f s n 1 q (j + low f) omega short
+      (rw (scaled, add_comm (low f)) (shl_lt (suc (emax f)) (low f) under)) (omega only scaled)
+  where
+    shifted : (q j : ℕ) × (q < 2 ^ prec f) × (q * 2 ^ j ≡ n)
+    shifted = elim (eq-or-lt_of_le small) [
+      | inl top ↦ (1, prec f, pow-lt (prec_pos f), omega only top)
+      | inr below ↦ (n, 0, below, omega only)
+    ]

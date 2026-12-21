@@ -1,646 +1,359 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `lay_out` lays a type out, and fails only if MIR gives it no layout.
+-- The changes that give a link a block.
 
-from Prim.Native.Nat use max, suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLanguage.Layout use layout_of, layout_within
-from RattleLanguage.Syntax use TypeId
-from RattleLanguage.Types use Concrete, GenericArgs, from_args, instance_of
-from RattleTableRuntime.Contents use depth_limit
-from RattleTableRuntime.Language use
-    Statement, lay_out, lay_out_named, next_in_slots, scan_fields, variable
-from RattleTableRuntime.Layouts use go_inside
-from RattleTableRuntime.Meaning use
-    Caller, InFunctionFrame, Memory, Postcondition, Runs, in_cache, in_scratch, with_scratch
-from RattleTableRuntime.Proofs.Rules use Returns, counts, enter
-from RattleTableRuntime.Proofs.Shapes.BuiltIn use IsNext, is_next, lay_out_built_in_spec
-from RattleTableRuntime.Proofs.Shapes.Drafts use Words, frames_in, with_words, ◌&◌
-from RattleTableRuntime.Proofs.Shapes.Fills use fill_layout_spec
-from RattleTableRuntime.Proofs.Shapes.Headers use
-    IsOwnType, Updates, fails_outside, fails_shallower, is_built, is_generic, read_info_spec,
-    still_own
-from RattleTableRuntime.Proofs.Shapes.Members use
-    AreLaidOut, IsOpen, is_inner_field, own_type, still_open
-from RattleTableRuntime.Proofs.Shapes.Named use draft_named_spec
-from RattleTableRuntime.Proofs.Shapes.Opening use
-    HasSlotTypes, KeepsOuter, by_frames, in_item, opens_all, still_slot_types
-from RattleTableRuntime.Proofs.Shapes.Rows use has_header
-from RattleTableRuntime.Proofs.Steps.Recipes use TypeAt, address_part, address_part_is, unit_fits
-from RattleTableRuntime.Proofs.Tables use table_fits
-from RattleTableRuntime.Protocol use IsCache
-from RattleTableRuntime.Runtime use Calls, Tries
-from RattleTableRuntime.Scratch use ring_size, type_ring
-from RattleTables.Format use depth_unit, first_address, max_depth
-from RattleTables.Metadata use HasLayout, all_fields, digit_of
-from RattleTables.Prepared use IsLaidOut
-from RattleTables.Proofs.Growing use still_laid_out
-from RattleTables.Proofs.Lists use element_at
-from RattleTables.Proofs.View use same_view, ◌then◌
-from RattleTables.Stored use Tables
-from RattleTables.View use Extends, Represents, View
-from native.Bool use eqb
-from native.Decide use dec_lt, ℕ_discrete
-from native.List use get_elem?, length
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLanguage.Bytes use end_of
+from RattleTableRuntime.Keys use count_above, count_below, unit_in
+from RattleTableRuntime.Proofs.Changes use filled, keeps_view, same_or_not
+from RattleTableRuntime.Proofs.Words use link_is_inside, points_from, same_link, unit_fits
+from RattleTableRuntime.Protocol use
+    Grows, IsBlock, IsCache, IsHead, IsLink, IsWord, Points, a_root, end_of_block, heap, of_block,
+    word_of
+from RattleTables.Encoding use IsLinked, past
+from RattleTables.Executable use Executable, number_at
+from RattleTables.Format use
+    argument_count_unit, const_head, depth_unit, first_address, first_argument, layout_slots,
+    marked, maybe_uninit_head, method_count_unit, part_count_unit, simd_head, vtable_flag,
+    word_count_unit
+from RattleTables.Proofs.Lists use inspect
+from RattleTables.Proofs.View use same_view
+from RattleTables.Stored use Block, Tables
+from RattleTables.Table use or_zero, word_at
+from RattleTables.View use View
+from native.Bool use eqb, leb
 from std.Bool use cond
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, transport, ◌∙◌, ◌≡◌
 
-here : (index at value other : ℕ) → index ≡ at → cond (eqb index at) value other ≡ value
-here _ _ _ _ same = grind_qf only same
+pub first_word : (address : ℕ) → address ≡ word_at address 0
+first_word _ = omega
 
-elsewhere : (index at value other : ℕ) → ¬ (index ≡ at) → cond (eqb index at) value other ≡ other
-elsewhere _ _ _ _ differs = grind_qf only differs
+pub less_mark : (head seen : ℕ) → seen ≡ head + marked → head ≡ seen - marked
+less_mark _ _ same = omega
 
--- The end of a turn of `lay_out`, which both kinds of type reach.
-abbrev descend : Statement
-descend = go_inside (variable 1) (variable 2) (variable 3) (variable 4) (variable 6)
+pub too_large : (n : ℕ) → n < 2 ^ 47 → ¬ (marked ≤ n)
+too_large _ small = omega
 
-mod _ (caller : Caller) (may_run_out : caller.MayRunOut) where
-  next_in_slots_spec :
-      {tables : Tables} {words : Words} {room : ℕ} (table first : ℕ) (ty : Concrete)
-      → 1 < room
-      → IsCache caller.is_linked tables
-      → (¬ (first ≡ 0) → HasSlotTypes caller tables.view table ty)
-      → (layout_of caller.executable.program.declarations ty ≡ none → caller.MayAbort)
-      → Updates caller tables words room next_in_slots [ table, first ] λ n later.
-        ¬ (n ≡ 0)
-        → HasSlotTypes caller later table ty
-          × IsNext caller.executable.program.declarations later ty n
-  next_in_slots_spec {tables} {words} table first ty deep is_cache if_resumed fails = record {
-    next = λ done. enter caller (omega only deep) (refl,
-        λ _ any_index any_inner any_n.
-          (λ _. done 0 tables is_cache (same_view _) λ positive. absurd (positive refl),
-            λ resumed.
-              let it = if_resumed resumed in
-              let few = (unit_fits caller.is_linked _ _ it.has_counts.1).2 in
-              (_, in_cache it.has_head,
-                counts (max it.fields first - first)
-                  (λ _.
-                    ℕ
-                    × ℕ
-                    × (now : Tables) × IsCache caller.is_linked now
-                    × Extends tables.view now.view)
-                  (λ _ state. ([ table, first, address_part it.head, any_index, state.0, state.1 ],
-                    with_words state.2 words))
-                  (any_inner, any_n, tables, is_cache, same_view _)
-                  (λ _ _ _ limit. (_, it.has_counts.1, (omega only, limit)))
-                  (λ i (last_inner, _, now, now_cache, grows) inside _ again.
-                    let (operand, has_operand, if_slot) = it.each (first + i) (omega only inside) in
-                    (omega only (inside, few), (_, it.has_counts.0, (_, has_operand, (omega only,
-                      (λ is_slot.
-                        let (address, inner, has_word, represents, is_inner) = if_slot is_slot in
-                        (omega only, (_, in_cache (grows.word _ _ has_word),
-                          (read_info_spec caller address inner (omega only deep) now_cache
-                              (grows.table_at _ _ represents)
-                              λ lacks. fails (
-                                fails_outside caller.executable.program.declarations is_inner
-                                  lacks)).next
-                            λ n later later_cache step _.
-                              (λ _.
-                                  (omega only (inside, few,
-                                      table_fits caller.is_linked is_cache represents),
-                                    done _ later later_cache (grows then step) λ _.
-                                      (still_slot_types caller (grows then step) it,
-                                        is_next caller address (first + i + 1) later_cache
-                                          ((grows then step).table_at _ _ represents) is_inner _
-                                          (refl, omega only (inside, few)))),
-                                λ _. again (address, n, later, later_cache, grows then step)))),
-                      λ _. again (last_inner, operand, now, now_cache, grows)))))))
-                  λ state. done 0 state.2 state.3 state.4 λ positive. absurd (positive refl))));
-  }
+pub as_sum : (executable : Executable) (table used below : ℕ)
+    → table ≡ heap executable + 8 * (used + below)
+    → table < 2 ^ 47
+    → heap executable + (used + below) * 8 < 2 ^ 64 × (table ≡ heap executable + (used + below) * 8)
+as_sum _ _ _ _ same small = (omega, omega)
 
-  mod _ {id : TypeId} {recipe : ℕ} (at : TypeAt caller.is_linked id recipe)
-      (arguments : GenericArgs)
-      (right_count : length (from_args arguments) ≡ at.definition.generics.parameter_count) where
-    -- The deepest of the first `count` fields nests this deeply.
-    record IsDeepest (view : View) (depth count : ℕ) : Type 0 where
-      laid_out : AreLaidOut caller at arguments view depth count
-      not_before : (limit : ℕ)
-          → limit < depth
-          → layout_within caller.executable.program.declarations
-              (suc limit)
-              (instance_of id arguments)
-            ≡ none
-      fits : depth < 2 ^ 16
+pub is_now_filled : (view : View) (address n : ℕ) → (filled address n view).word address ≡ some n
+is_now_filled _ _ _ = grind_qf
 
-    scan_fields_spec : {tables : Tables} {words : Words} {room : ℕ}
-        → 1 < room
-        → IsCache caller.is_linked tables
-        → IsOpen caller at arguments tables.view (frames_in words)
-        → (layout_of caller.executable.program.declarations (instance_of id arguments) ≡ none
-            → caller.MayAbort)
-        → Updates caller tables words room scan_fields [ recipe ] λ n later.
-          (depth_unit ≤ n
-            → IsNext caller.executable.program.declarations later (instance_of id arguments) n)
-          × (n < depth_unit → IsDeepest later n (length (all_fields at.definition.variants)))
-    scan_fields_spec {tables} {words} {room} deep is_cache opened fails = record {
-      next = λ done. enter caller (omega only deep) (refl,
-          λ _ any_index any_inner any_n.
-            let header = has_header caller at in
-            let fields = all_fields at.definition.variants in
-            counts (length fields)
-              (λ i.
-                ℕ
-                × ℕ
-                × (depth : ℕ) × (now : Tables) × IsCache caller.is_linked now
-                × Extends tables.view now.view
-                × IsDeepest now.view depth i)
-              (λ _ state.
-                ([ recipe, state.2, any_index, state.0, state.1 ], with_words state.3 words))
-              (any_inner, any_n, 0, tables, is_cache, same_view _,
-                record {
-                  laid_out = λ _ _ before. absurd (omega only before);
-                  not_before = λ _ before. absurd (omega only before);
-                  fits = omega only;
-                })
-              (λ _ _ _ limit. (_, header.fields, limit))
-              (λ i (_, _, depth, now, now_cache, grows, so_far) inside _ again.
-                let (declared, listed) = element_at fields i inside in
-                let field = opened.field i declared listed in
-                let inner = own_type caller at arguments declared in
-                let is_inner =
-                  is_inner_field caller at arguments right_count i declared inner listed
-                    field.has_type in
-                (_, header.variants, (_, field.has_operand,
-                  field.fetches (room - 1) now words (omega only deep) now_cache grows refl _
-                    λ address represents.
-                      (read_info_spec caller address inner (omega only deep) now_cache represents
-                          λ lacks. fails (
-                            fails_outside caller.executable.program.declarations is_inner
-                              lacks)).next
-                        λ n later later_cache step info.
-                          (λ _.
-                              (omega only (inside, header.are_few,
-                                  table_fits caller.is_linked now_cache represents),
-                                done _ later later_cache (grows then step)
-                                  (λ _.
-                                      is_next caller address (i + 1) later_cache
-                                        (step.table_at _ _ represents) is_inner _
-                                        (refl, omega only (inside, header.are_few)),
-                                    λ low. absurd (omega only low))),
-                            λ filled.
-                              let (own, is_info) = info.1 filled in
-                              (omega only, (omega only,
-                                again (address, n, max depth (n / 2 ^ 32 % 2 ^ 16), later,
-                                  later_cache, grows then step,
-                                  record {
-                                    fits = omega only so_far.fits;
-                                    laid_out = λ other one before found. elim (ℕ_discrete other i) [
-                                      | yes same ↦
-                                          subst
-                                            (λ ty.
-                                              (table : ℕ) × (it : IsLaidOut caller.executable
-                                                later.view table (own_type caller at arguments ty))
-                                              × digit_of it.1.info 32 16
-                                                ≤ max depth (n / 2 ^ 32 % 2 ^ 16))
-                                            (some-injective declared one (
-                                              sym listed
-                                              ∙ ap (get_elem? fields) (sym same)
-                                              ∙ found))
-                                            (address, (step.table_at _ _ represents, own),
-                                              omega only is_info)
-                                      | no differs ↦
-                                          let (table, it, shallow) =
-                                            so_far.laid_out other one (omega only (before, differs))
-                                              found in
-                                          let still = still_laid_out step caller.executable it in
-                                          (table, still,
-                                            omega only (shallow,
-                                              some-injective still.1.info it.1.info
-                                                (sym still.1.words.1 ∙ step.word _ _ it.1.words.1)))
-                                    ];
-                                    not_before = λ limit low. elim (dec_lt limit depth) [
-                                      | yes earlier ↦ so_far.not_before limit earlier
-                                      | no deeper ↦ is_inner.fails limit (
-                                          own.depth.not_before limit
-                                            (omega only (low, deeper, is_info)))
-                                    ];
-                                  })))))))
-              λ state.
-                done _ state.3 state.4 state.5
-                  (λ high. absurd (omega only (high, state.6.fits)), λ _. state.6));
-    }
+abbrev pub below_by : (head methods words : ℕ) → ℕ
+below_by head methods words = cond (leb vtable_flag head) methods (
+    cond (leb first_address (head % depth_unit)) words (
+      cond (leb (head % depth_unit) maybe_uninit_head) layout_slots
+        (cond (eqb (head % depth_unit) const_head) 0 1)))
 
-  lay_out_named_spec :
-      {tables : Tables} {words : Words} {room table : ℕ} {ty : Concrete} {Then : Postcondition}
-      (own : IsOwnType caller tables.view table ty) (next : ℕ)
-      → 14 < room
-      → IsCache caller.is_linked tables
-      → first_address ≤ address_part own.n
-      → (¬ (next ≡ 0) → HasSlotTypes caller tables.view table ty)
-      → (layout_of caller.executable.program.declarations ty ≡ none → caller.MayAbort)
-      → ((n : ℕ) (later : Tables) (new : Words)
-          → IsCache caller.is_linked later
-          → Extends tables.view later.view
-          → KeepsOuter words new
-          → (2 ^ 48 ≤ n → HasSlotTypes caller later.view table ty)
-          → IsNext caller.executable.program.declarations later.view ty n
-          → Then n (with_words later new))
-      → Calls caller room lay_out_named [ table, next ] (with_words tables words) Then
-  lay_out_named_spec {words} {room} {table} {ty} own next deep is_cache high if_resumed fails done =
-      elim own.form [
-        | is_built _ _ low _ ↦ absurd (omega only (low, high))
-        | is_generic id arguments at _ has_recipe generic right_count same ↦
-            let lacking =
-              λ (lacks : layout_of caller.executable.program.declarations (instance_of id arguments)
-                  ≡ none).
-                fails (ap (layout_of caller.executable.program.declarations) same ∙ lacks) in
-            let named = subst (IsOwnType caller _ table) same own in
-            enter caller (omega only deep) (refl,
-              λ _ _ _.
-                (next_in_slots_spec table next ty (omega only deep) is_cache if_resumed fails).next
-                  λ n first first_cache a found.
-                    (λ positive.
-                        done n first words first_cache a (record { same = λ _ _. refl })
-                          (λ _. (found positive).0) λ _. (found positive).1 positive,
-                      λ _.
-                        let (_, has_position, fits, opens) =
-                          opens_all caller at arguments right_count has_recipe may_run_out
-                            first_cache words table (a.table_at _ _ named.represents) (room - 1)
-                            (omega only deep) generic lacking in
-                        (_, in_cache (a.word _ _ own.has_word),
-                          in_item caller refl & in_item caller refl & (_, has_position, (fits,
-                            opens _ λ _ second new second_cache b kept opened slots.
-                              (scan_fields_spec at arguments right_count {words = new}
-                                  (omega only deep) second_cache opened lacking).next
-                                λ depth third third_cache c scanned.
-                                  (λ large.
-                                      done depth third new third_cache ((a then b) then c) kept
-                                        (λ _. subst⁻¹ (HasSlotTypes caller third.view table) same (
-                                          still_slot_types caller c
-                                            (slots own.n ((a then b).word _ _ own.has_word) refl)))
-                                        (subst⁻¹
-                                          (λ one.
-                                            IsNext caller.executable.program.declarations third.view
-                                              one depth)
-                                          same (scanned.0 large)),
-                                    λ small.
-                                      let it = scanned.1 small in
-                                      let grows = (a then b) then c in
-                                      (omega only caller.is_linked.depth_fits, (omega only small,
-                                        (λ too_deep. lacking (
-                                          it.not_before (depth_limit caller.executable)
-                                            (omega only too_deep)),
-                                        λ shallow. (omega only small, (λ _. may_run_out,
-                                          λ low.
-                                            draft_named_spec caller at arguments right_count
-                                              third_cache (frames_in new)
-                                              (still_open caller at arguments c opened) depth
-                                              (omega only shallow) it.laid_out it.not_before lacking
-                                              {words = new} (omega only deep) refl
-                                              (still_own caller grows named)
-                                              λ fourth last fourth_cache d alike complete.
-                                                (omega only small, (_,
-                                                  (has_header caller at).fields,
-                                                  (fill_layout_spec caller may_run_out
-                                                      (omega only (deep, shallow, low,
-                                                        (has_header caller at).are_few))
-                                                      fourth_cache
-                                                      (still_own caller (grows then d) named)
-                                                      complete).next
-                                                    λ result fifth fifth_cache e is_zero.
-                                                      done result fifth last fifth_cache
-                                                        ((grows then d) then e)
-                                                        (by_frames kept last alike)
-                                                        (λ large.
-                                                          absurd (omega only (large, is_zero)))
-                                                        λ positive.
-                                                          absurd (positive is_zero))))))))))))))
-      ]
+abbrev pub above_by : (head arguments parts : ℕ) → ℕ
+above_by head arguments parts =
+    cond (leb vtable_flag head) 1 (
+      cond (leb first_address (head % depth_unit)) arguments (
+        cond (leb (head % depth_unit) simd_head) 2 (cond (leb (head % depth_unit) const_head) 1 0)))
+    + cond (leb vtable_flag head) parts 0
 
-  mod _ (goal : ℕ) (whole : Concrete) where
-    -- The table's type is that many levels inside the goal's. `next` is the field to go on from.
-    record IsOnPath (view : View) (level table next : ℕ) : Type 0 where
-      ty : Concrete
-      represents : Represents view table ty
-      fails : (limit : ℕ)
-          → layout_within caller.executable.program.declarations limit ty ≡ none
-          → layout_within caller.executable.program.declarations (limit + level) whole ≡ none
-      at_top : level ≡ 0 → (table ≡ goal) × (ty ≡ whole)
-      if_resumed : ¬ (next ≡ 0) → HasSlotTypes caller view table ty
+mod _ (head low a b : ℕ) (is_low : low ≡ head % depth_unit) where
+  pub below_cases :
+      (vtable_flag ≤ head → below_by head a b ≡ a)
+      × (head < vtable_flag → first_address ≤ low → below_by head a b ≡ b)
+      × (head < vtable_flag → low ≤ 3 → below_by head a b ≡ 5)
+      × (head < vtable_flag → low ≡ 4 → below_by head a b ≡ 0)
+      × (head < vtable_flag → low < first_address → 3 < low → ¬ (low ≡ 4) → below_by head a b ≡ 1)
+  below_cases = (λ p. grind_qf only p, λ p q. grind_qf only (is_low, p, q),
+      λ p q. grind_qf only (is_low, p, q), λ p q. grind_qf only (is_low, p, q),
+      λ p q r s. grind_qf only (is_low, p, q, r, s))
 
-    still_on_path : {old new : View} {level table next : ℕ}
-        → Extends old new
-        → IsOnPath old level table next
-        → IsOnPath new level table next
-    still_on_path grows it = record {
-      ty = it.ty;
-      represents = grows.table_at _ _ it.represents;
-      fails = it.fails;
-      at_top = it.at_top;
-      if_resumed = λ resumed. still_slot_types caller grows (it.if_resumed resumed);
-    }
+  pub above_cases :
+      (vtable_flag ≤ head → above_by head a b ≡ b + 1)
+      × (head < vtable_flag → first_address ≤ low → above_by head a b ≡ a)
+      × (head < vtable_flag → low ≤ 2 → above_by head a b ≡ 2)
+      × (head < vtable_flag → 2 < low → low ≤ 4 → above_by head a b ≡ 1)
+      × (head < vtable_flag → low < first_address → 4 < low → above_by head a b ≡ 0)
+  above_cases = (λ p. grind_qf only p, λ p q. grind_qf only (is_low, p, q),
+      λ p q. grind_qf only (is_low, p, q), λ p q r. grind_qf only (is_low, p, q, r),
+      λ p q r. grind_qf only (is_low, p, q, r))
 
-    abbrev IsEntry : View → (level word : ℕ) → Type 0
-    IsEntry view level word = IsOnPath view level (address_part word) (word / 2 ^ 48)
+mod _ (block_at : ℕ → Option Block) (new : ℕ) (added : Block) where
+  which_block : (table : ℕ) (block : Block)
+      → cond (eqb table new) (some added) (block_at table) ≡ some block
+      → ((new ≡ table) × (added ≡ block)) ⊎ (block_at table ≡ some block)
+  which_block table _ has = elim (same_or_not new table) [
+    | inl same ↦ inl (same, grind_qf only (same, has))
+    | inr differs ↦ inr (grind_qf only (differs, has))
+  ]
 
-    record Walk (base : View) (before : Words) : Type 0 where
-      tables : Tables
-      words : Words
-      table : ℕ
-      next : ℕ
-      level : ℕ
-      oldest : ℕ
-      inner : ℕ
-      is_cache : IsCache caller.is_linked tables
-      grows : Extends base tables.view
-      kept : (index : ℕ) → InFunctionFrame index → words index ≡ before index
-      on_path : IsOnPath tables.view level table next
-      bounds : oldest ≤ level × level ≤ oldest + ring_size × level ≤ max_depth
-      ring : (own : ℕ)
-          → oldest ≤ own × own < level
-          → IsEntry tables.view own (words (own % 16 + type_ring))
+  at_own : cond (eqb new new) (some added) (block_at new) ≡ some added
+  at_own = grind_qf
 
-  pub lays_out :
-      {tables : Tables} {words : Words} {room : ℕ} {Then : Postcondition} (goal : ℕ)
-      (whole : Concrete)
-      → 15 < room
-      → IsCache caller.is_linked tables
-      → Represents tables.view goal whole
-      → (layout_of caller.executable.program.declarations whole ≡ none → caller.MayAbort)
-      → ((later : Tables) (new : Words)
-          → IsCache caller.is_linked later
-          → Extends tables.view later.view
-          → IsLaidOut caller.executable later.view goal whole
-          → ((index : ℕ) → InFunctionFrame index → new index ≡ words index)
-          → Then goal (with_words later new))
-      → Calls caller room lay_out [ goal ] (with_words tables words) Then
-  lays_out {tables} {words} goal whole deep is_cache represents fails done =
-      let top : IsOnPath goal whole tables.view 0 goal 0 = record {
-        ty = whole;
-        represents = represents;
-        at_top = λ _. (refl, refl);
-        if_resumed = λ resumed. absurd (resumed refl);
-        fails = λ limit.
-            fails_shallower caller.executable.program.declarations whole (limit + 0) limit
-              (omega only);
-      } in
-      enter caller (omega only deep) (refl,
-        λ _ _ _ _ any_turn any_inner.
-          counts (2 ^ 62) (λ _. Walk goal whole tables.view words)
-            (λ _ it. ([ goal, it.table, it.next, it.level, it.oldest, any_turn, it.inner ],
-              with_words it.tables it.words))
-            (record {
-              tables = tables;
-              words = words;
-              table = goal;
-              next = 0;
-              level = 0;
-              oldest = 0;
-              inner = any_inner;
-              is_cache = is_cache;
-              grows = same_view _;
-              kept = λ _ _. refl;
-              on_path = top;
-              bounds = omega only;
-              ring = λ _ among. absurd (omega only among);
+  at_other : (table : ℕ)
+      → table < new
+      → cond (eqb table new) (some added) (block_at table) ≡ block_at table
+  at_other _ less = grind_qf only less
+
+mod _ (executable : Executable) (tables : Tables) where
+  pub new_counter : (used announced : ℕ) (block_at : ℕ → Option Block) (n : ℕ)
+      → announced * 2 ^ 32 + used ≡ n
+      → (other : ℕ)
+      → word_of executable
+          (record tables { used = used; announced = announced; block_at = block_at })
+          other
+        ≡ cond (eqb other executable.cache.start) n (word_of executable tables other)
+  new_counter _ _ _ _ same _ = grind_qf only same
+
+  pub new_mark : (link head : ℕ)
+      → ¬ (link ≡ executable.cache.start)
+      → tables.view.word link ≡ none
+      → (other : ℕ)
+      → word_of executable
+          (record tables { mark = λ it. cond (eqb it link) (some head) (tables.mark it) })
+          other
+        ≡ cond (eqb other link) (head + marked) (word_of executable tables other)
+  new_mark _ _ not_first empty _ = grind_qf only (not_first, empty)
+
+mod _ {executable : Executable} (linked : IsLinked executable) where
+  pub unit_in_fits : (address index : ℕ) → unit_in executable address index < 2 ^ 16
+  unit_in_fits address index = elim (inspect (number_at executable 2 (past address index))) [
+    | inl lacks ↦ subst⁻¹ (λ it. or_zero it < 2 ^ 16) lacks omega
+    | inr (n, has) ↦ subst⁻¹ (λ it. or_zero it < 2 ^ 16) has (unit_fits linked _ n has)
+  ]
+
+  pub counts_fit :
+      (head : ℕ) → count_below executable head < 2 ^ 17 × count_above executable head < 2 ^ 17
+  counts_fit head =
+      let fits = unit_in_fits (head % depth_unit) in
+      bounded _ _ _ _ (fits method_count_unit) (fits word_count_unit) (fits argument_count_unit)
+        (fits part_count_unit)
+    where
+      bounded : (a b c d : ℕ)
+          → a < 2 ^ 16
+          → b < 2 ^ 16
+          → c < 2 ^ 16
+          → d < 2 ^ 16
+          → below_by head a b < 2 ^ 17 × above_by head c d < 2 ^ 17
+      bounded _ _ _ _ a b c d = (grind_qf only (a, b), grind_qf only (c, d))
+
+  mod _ {tables : Tables} (is_cache : IsCache linked tables) where
+    pub data LinkState (link seen : ℕ) : Type 0 where
+      is_empty :
+          seen ≡ 0 → tables.mark link ≡ none → tables.view.word link ≡ none → LinkState link seen
+      is_marked : (head : ℕ)
+          → seen ≡ head + marked
+          → tables.mark link ≡ some head
+          → tables.view.word link ≡ none
+          → LinkState link seen
+      is_filled :
+          0 < seen × seen < 2 ^ 47
+          → tables.view.word link ≡ some seen
+          → Points linked tables link seen
+          → LinkState link seen
+
+    pub link_state :
+        (link : ℕ) → IsLink linked tables link → LinkState link (word_of executable tables link)
+    link_state link is_link =
+        let not_first : ¬ (link ≡ executable.cache.start) =
+          omega only (link_is_inside linked is_cache link is_link) in
+        elim (inspect (tables.view.word link)) [
+          | inr (n, has) ↦
+              let points = points_from linked is_cache link n is_link has in
+              let fits = (is_cache.blocks n points.0 points.1).fits in
+              subst (LinkState link) (grind_qf only (not_first, has))
+                let it : LinkState link n =
+                    is_filled (omega only fits.0, omega only (fits.2, linked.is_placed.cache_fits))
+                      has points in
+                  it
+          | inl empty ↦ elim (inspect (tables.mark link)) [
+            | inl unmarked ↦ is_empty (grind_qf only (not_first, empty, unmarked)) unmarked empty
+            | inr (head, has) ↦ is_marked head (grind_qf only (not_first, empty, has)) has empty
+          ]
+        ]
+
+    pub link_is_word : (link table : ℕ)
+        → IsLink linked tables link
+        → Points linked tables link table
+        → IsWord linked tables link table
+    link_is_word _ _ (inl root) points = a_root root points
+    link_is_word link _ (inr (other, block, has, child)) points =
+        of_block other block has (omega only child, omega only child)
+          (omega only (child, (is_cache.blocks other block has).fits.1))
+          (record {
+            if_head = λ same. absurd (omega only (child, same));
+            if_link = λ _. points;
+            if_key = λ low _. absurd (omega only (child, low));
+            if_own = λ outside. absurd (omega only (child, outside));
+          })
+
+    pub marks_link : (link head : ℕ)
+        → IsLink linked tables link
+        → IsHead executable head
+        → tables.mark link ≡ none
+        → Grows linked tables (record tables {
+          mark = λ other. cond (eqb other link) (some head) (tables.mark other);
+        })
+    marks_link link head is_link is_head unmarked =
+        let kept : (other own : ℕ)
+            → tables.mark other ≡ some own
+            → cond (eqb other link) (some head) (tables.mark other) ≡ some own =
+          λ _ _ has. grind_qf only (unmarked, has) in
+        keeps_view linked is_cache _ _ _ _
+          (record { extends = same_view _; mark = kept; block_at = λ _ _ has. has })
+          is_cache.counter_fits is_cache.has_announced
+          (λ other own has. elim (same_or_not link other) [
+            | inl same ↦
+                let also : head ≡ own = grind_qf only (same, has) in
+                (subst (IsLink linked tables) same is_link, subst (IsHead executable) also is_head)
+            | inr differs ↦ is_cache.marks other own (grind_qf only (differs, has))
+          ])
+          (λ table block has.
+            let it = is_cache.blocks table block has in
+            record { is_marked = kept _ _ it.is_marked; fits = it.fits; state = it.state })
+          is_cache.are_apart
+
+    is_counted :
+        tables.announced ≡ 0
+        → (table : ℕ) (block : Block) → tables.block_at table ≡ some block
+        → end_of_block executable table block ≤ heap executable + 8 * tables.used
+          × (tables.view.word block.link ≡ some table)
+    is_counted quiet table block has =
+        let it = is_cache.blocks table block has in
+        elim it.state [
+          | inl done ↦ done
+          | inr pending ↦ absurd (
+              omega only (quiet, pending.1,
+                link_is_inside linked is_cache block.link (is_cache.marks _ _ it.is_marked).0))
+        ]
+
+    pub announces : (index head : ℕ)
+        → tables.announced ≡ 0
+        → index < 2 ^ 32
+        → tables.mark (executable.cache.start + 8 * index) ≡ some head
+        → (let last =
+              tables.used
+              + count_below executable head
+              + first_argument
+              + count_above executable head in
+            heap executable + 8 * last ≤ end_of executable.cache × last < 2 ^ 32)
+        → (block_at : ℕ → Option Block) × Grows linked tables
+            (record tables { announced = index; block_at = block_at })
+    announces index head quiet small has_mark room =
+        let link = executable.cache.start + 8 * index in
+        elim (inspect (tables.view.word link)) [
+          | inr (n, has) ↦
+              let points = points_from linked is_cache link n (is_cache.marks _ _ has_mark).0 has in
+              (tables.block_at,
+                keeps_view linked is_cache _ _ _ _
+                  (record { extends = same_view _; mark = λ _ _ it. it; block_at = λ _ _ it. it })
+                  (is_cache.counter_fits.0, small) (λ _. (n, points.0, points.1, points.2))
+                  is_cache.marks
+                  (λ table block own.
+                    let it = is_cache.blocks table block own in
+                    record {
+                      is_marked = it.is_marked;
+                      fits = it.fits;
+                      state = inl (is_counted quiet table block own);
+                    })
+                  is_cache.are_apart)
+          | inl empty ↦
+              let new = heap executable + 8 * (tables.used + count_below executable head) in
+              let added : Block = record { head = head; link = link } in
+              let block_at : ℕ → Option Block =
+                λ other. cond (eqb other new) (some added) (tables.block_at other) in
+              let either = which_block tables.block_at new added in
+              let other_link : (table : ℕ) (block : Block)
+                  → tables.block_at table ≡ some block
+                  → ¬ (block.link ≡ link) =
+                λ table block own same.
+                  let wrong =
+                    sym empty
+                    ∙ ap tables.view.word (sym same)
+                    ∙ (is_counted quiet table block own).1 in
+                  grind_qf only wrong in
+              (block_at,
+                keeps_view linked is_cache _ _ _ _
+                  (record {
+                    extends = same_view _;
+                    mark = λ _ _ it. it;
+                    block_at = λ table block own.
+                        (at_other tables.block_at new added table
+                          (omega only (is_counted quiet table block own).0))
+                        ∙ own;
+                  })
+                  (is_cache.counter_fits.0, small)
+                  (λ _. (new, added, at_own tables.block_at new added, refl)) is_cache.marks
+                  (λ table block has. elim (either table block has) [
+                    | inr own ↦
+                        let it = is_cache.blocks table block own in
+                        record {
+                          is_marked = it.is_marked;
+                          fits = it.fits;
+                          state = inl (is_counted quiet table block own);
+                        }
+                    | inl same ↦
+                        transport
+                          (λ i.
+                            IsBlock linked
+                              (record tables { announced = index; block_at = block_at }) (same.0 i)
+                              (same.1 i))
+                          (record {
+                            is_marked = has_mark;
+                            fits = (omega only quiet, omega only linked.cache_fits.0,
+                                omega only room, omega only room);
+                            state = inr (refl, refl);
+                          })
+                  ])
+                  λ a b first second one two less. elim (either a first one) [
+                    | inr own ↦ elim (either b second two) [
+                      | inr also ↦ is_cache.are_apart a b first second own also less
+                      | inl same ↦
+                          subst
+                            (λ (it : Block).
+                              end_of_block executable a first + 8 * count_below executable it.head
+                                ≤ b
+                              × ¬ (first.link ≡ it.link))
+                            same.1 (omega only (same.0, (is_counted quiet a first own).0),
+                              other_link a first own)
+                    ]
+                    | inl same ↦ absurd (elim (either b second two) [
+                      | inl also ↦ omega only (less, same.0, also.0)
+                      | inr own ↦ omega only (less, same.0, (is_counted quiet b second own).0)
+                    ])
+                  ])
+        ]
+
+    pub counts_block : (table used : ℕ) (block : Block)
+        → tables.block_at table ≡ some block
+        → block.link ≡ executable.cache.start + 8 * tables.announced
+        → tables.view.word block.link ≡ some table
+        → tables.used ≤ used
+          × used < 2 ^ 32
+          × end_of_block executable table block ≤ heap executable + 8 * used
+        → Grows linked tables (record tables { used = used; announced = 0 })
+    counts_block table used block has is_announced is_placed more =
+        keeps_view linked is_cache _ _ _ _
+          (record { extends = same_view _; mark = λ _ _ it. it; block_at = λ _ _ it. it })
+          (more.1, omega) (λ any. absurd (omega only any)) is_cache.marks
+          (λ other own has_own.
+            let it = is_cache.blocks other own has_own in
+            record {
+              is_marked = it.is_marked;
+              fits = it.fits;
+              state = inl (elim it.state [
+                | inl done ↦ (omega only (done.0, more.0), done.1)
+                | inr pending ↦
+                    let same =
+                      same_link linked is_cache has has_own (is_announced ∙ sym pending.1) in
+                    let also : block ≡ own = grind_qf only (same, has, has_own) in
+                    transport
+                      (λ i.
+                        end_of_block executable (same i) (also i) ≤ heap executable + 8 * used
+                        × (tables.view.word (also i).link ≡ some (same i)))
+                      (more.2, is_placed)
+              ]);
             })
-            (λ _ _ _ limit. limit)
-            (λ turn it _ Again again.
-              let ty = it.on_path.ty in
-              let bounds = it.bounds in
-              let lacking = λ (lacks : layout_of caller.executable.program.declarations ty ≡ none).
-                fails (
-                  fails_shallower caller.executable.program.declarations whole
-                    (suc (depth_limit caller.executable))
-                    (suc (depth_limit caller.executable) + it.level) (omega only)
-                    (it.on_path.fails (suc (depth_limit caller.executable)) lacks)) in
-              (read_info_spec caller it.table ty (omega only deep) it.is_cache it.on_path.represents
-                  lacking).next
-                λ n now now_cache step info.
-                  let grows = it.grows then step in
-                  (λ filled.
-                      (λ at_top.
-                          let same = it.on_path.at_top at_top in
-                          done now it.words now_cache grows (grows.table_at _ _ represents,
-                              subst
-                                (HasLayout caller.executable.program.declarations now.view.word
-                                  goal)
-                                same.1
-                                (subst
-                                  (λ one.
-                                    HasLayout caller.executable.program.declarations now.view.word
-                                      one ty)
-                                  same.0 (info.1 filled).0))
-                            it.kept,
-                        λ lower.
-                          (λ in_ring.
-                              let index = (it.level - 1) % 16 + type_ring in
-                              (omega only lower, (omega only, (_,
-                                in_scratch index (record { is_below = omega only }) refl refl,
-                                (omega only,
-                                again (record {
-                                  tables = now;
-                                  words = it.words;
-                                  table = address_part (it.words index);
-                                  next = it.words index / 2 ^ 48;
-                                  level = it.level - 1;
-                                  oldest = it.oldest;
-                                  inner = n;
-                                  is_cache = now_cache;
-                                  grows = grows;
-                                  kept = it.kept;
-                                  bounds = omega only (bounds, in_ring);
-                                  on_path =
-                                      still_on_path goal whole step
-                                        (it.ring (it.level - 1) (omega only in_ring));
-                                  ring = λ own among.
-                                      still_on_path goal whole step
-                                        (it.ring own (omega only among));
-                                }))))),
-                            λ _.
-                              let fits = table_fits caller.is_linked is_cache represents in
-                              let same : (address_part goal ≡ goal) × (goal / 2 ^ 48 ≡ 0) =
-                                omega only (fits, address_part_is goal) in
-                              (omega only,
-                                again (record {
-                                  tables = now;
-                                  words = it.words;
-                                  table = address_part goal;
-                                  next = goal / 2 ^ 48;
-                                  level = 0;
-                                  oldest = 0;
-                                  inner = n;
-                                  is_cache = now_cache;
-                                  grows = grows;
-                                  kept = it.kept;
-                                  bounds = omega only;
-                                  ring = λ _ among. absurd (omega only among);
-                                  on_path =
-                                      subst⁻¹ (IsOnPath goal whole now.view 0 (address_part goal))
-                                        same.1
-                                        (subst⁻¹ (λ one. IsOnPath goal whole now.view 0 one 0)
-                                          same.0 (still_on_path goal whole grows top));
-                                })))),
-                    λ empty.
-                      let own = info.0 empty in
-                      let Rest : Postcondition = λ inner after.
-                        Runs caller (Calls caller 0) (Tries caller 0) (λ _ _. ⊥) descend Again
-                          [ goal, it.table, it.next, it.level, it.oldest, turn, inner ] after in
-                      let rest : (inner : ℕ) (later : Tables) (new : Words)
-                          → IsCache caller.is_linked later
-                          → Extends now.view later.view
-                          → KeepsOuter it.words new
-                          → (2 ^ 48 ≤ inner → HasSlotTypes caller later.view it.table ty)
-                          → IsNext caller.executable.program.declarations later.view ty inner
-                          → Rest inner (with_words later new) =
-                        λ inner later new later_cache more kept slots found.
-                          let ring : (own : ℕ)
-                              → it.oldest ≤ own × own < it.level
-                              → IsEntry goal whole later.view own (new (own % 16 + type_ring)) =
-                            λ level among.
-                              subst⁻¹ (IsEntry goal whole later.view level)
-                                (kept.same (level % 16 + type_ring) (inr (omega only)))
-                                (still_on_path goal whole (step then more) (it.ring level among)) in
-                          (λ positive.
-                              let (is_word, child, has_child, is_inner) = found positive in
-                              let fits =
-                                table_fits caller.is_linked it.is_cache it.on_path.represents in
-                              let word = inner - address_part inner + it.table in
-                              let written =
-                                (with_scratch caller (it.level % 16 + type_ring) word
-                                  (with_words later new)).scratch_word in
-                              let goes_down =
-                                λ (oldest : ℕ)
-                                    (within : it.oldest ≤ oldest
-                                      × oldest ≤ it.level + 1
-                                      × it.level + 1 ≤ oldest + 16
-                                      × it.level + 1 ≤ max_depth).
-                                  again (record {
-                                    tables = later;
-                                    words = written;
-                                    table = address_part inner;
-                                    next = 0;
-                                    level = it.level + 1;
-                                    oldest = oldest;
-                                    inner = inner;
-                                    is_cache = later_cache;
-                                    grows = grows then more;
-                                    bounds = omega only within;
-                                    kept = λ index inside.
-                                        elsewhere index (it.level % 16 + type_ring) word (new index)
-                                          (omega only inside)
-                                        ∙ kept.same index (inl inside)
-                                        ∙ it.kept index inside;
-                                    on_path = record {
-                                      ty = child;
-                                      represents =
-                                          ap later.view.table_at (address_part_is inner)
-                                          ∙ has_child;
-                                      at_top = λ wrong. absurd (omega only wrong);
-                                      if_resumed = λ resumed. absurd (resumed refl);
-                                      fails = λ limit lacks.
-                                          fails_shallower caller.executable.program.declarations
-                                            whole (limit + (it.level + 1)) (suc limit + it.level)
-                                            (omega only)
-                                            (it.on_path.fails (suc limit)
-                                              (is_inner.fails limit lacks));
-                                    };
-                                    ring = λ level among. elim (ℕ_discrete it.level level) [
-                                      | yes same ↦
-                                          let is_own : written (level % 16 + type_ring) ≡ word =
-                                            here (level % 16 + type_ring)
-                                              (it.level % 16 + type_ring) word _
-                                              (omega only same) in
-                                          let is_table : address_part word ≡ it.table =
-                                            omega only
-                                              (fits, address_part_is inner, address_part_is word) in
-                                          subst⁻¹ (IsEntry goal whole later.view level) is_own (
-                                            subst (λ one. IsEntry goal whole later.view one word)
-                                              same
-                                              (subst⁻¹
-                                                (λ one.
-                                                  IsOnPath goal whole later.view it.level one
-                                                    (word / 2 ^ 48))
-                                                is_table
-                                                (record {
-                                                  ty = ty;
-                                                  represents =
-                                                      (step then more).table_at _ _
-                                                        it.on_path.represents;
-                                                  fails = it.on_path.fails;
-                                                  at_top = it.on_path.at_top;
-                                                  if_resumed = λ resumed. slots (
-                                                      omega only
-                                                        (resumed, fits, address_part_is inner));
-                                                })))
-                                      | no other ↦
-                                          subst⁻¹ (IsEntry goal whole later.view level)
-                                            (elsewhere (level % 16 + type_ring)
-                                              (it.level % 16 + type_ring) word _
-                                              (omega only (among, within, other)))
-                                            (ring level (omega only (among, within, other)))
-                                    ];
-                                  }) in
-                              (omega only, (omega only, (omega only (address_part_is inner),
-                                (omega only (is_word, fits, address_part_is inner),
-                                (record {
-                                  is_below = omega only;
-                                  if_trying = λ inside. absurd (omega only inside);
-                                },
-                                (omega only bounds, (omega only caller.is_linked.depth_fits,
-                                (omega only bounds,
-                                (λ too_deep. fails (
-                                  fails_shallower caller.executable.program.declarations whole
-                                    (suc (depth_limit caller.executable)) (1 + it.level)
-                                    (omega only too_deep)
-                                    (it.on_path.fails 1 (is_inner.fails 0 refl))),
-                                λ _. (omega only bounds, (λ _. may_run_out,
-                                  λ low. (omega only bounds,
-                                    (λ full. (omega only bounds,
-                                      goes_down (it.oldest + 1) (omega only (bounds, low, full))),
-                                    λ roomy.
-                                      goes_down it.oldest
-                                        (omega only (bounds, low, roomy))))))))))))))),
-                            λ _. again (record {
-                              tables = later;
-                              words = new;
-                              table = it.table;
-                              next = it.next;
-                              level = it.level;
-                              oldest = it.oldest;
-                              inner = inner;
-                              is_cache = later_cache;
-                              grows = grows then more;
-                              kept = λ index inside.
-                                  kept.same index (inl inside) ∙ it.kept index inside;
-                              on_path = still_on_path goal whole (step then more) it.on_path;
-                              bounds = bounds;
-                              ring = ring;
-                            })) in
-                      (_, in_cache own.has_word,
-                        (λ low.
-                          lay_out_built_in_spec caller {Then = Rest} own (omega only deep)
-                            may_run_out now_cache low lacking
-                            λ inner later new later_cache more alike small.
-                              rest inner later new later_cache more
-                                (by_frames {old = it.words} (record { same = λ _ _. refl }) new
-                                  alike)
-                                λ large. absurd (omega only (large, small)),
-                        λ high.
-                          lay_out_named_spec {Then = Rest} own it.next (omega only deep) now_cache
-                            high
-                            (λ resumed.
-                              still_slot_types caller step (it.on_path.if_resumed resumed))
-                            lacking rest))))
-            λ _. may_run_out)
-
-pub lay_out_spec : (caller : Caller) {room : ℕ} {memory : Memory} (table : ℕ) (ty : Concrete)
-    → 17 ≤ room
-    → caller.MayRunOut
-    → IsCache caller.is_linked memory.tables
-    → Represents memory.tables.view table ty
-    → (layout_of caller.executable.program.declarations ty ≡ none → caller.MayAbort)
-    → Returns caller room lay_out [ table ] memory λ result after.
-      (result ≡ table)
-      × IsLaidOut caller.executable after.tables.view table ty
-      × ((i : ℕ) → InFunctionFrame i → after.scratch_word i ≡ memory.scratch_word i)
-lay_out_spec caller {memory} table ty deep may_run_out is_cache represents fails Then done =
-    lays_out caller may_run_out {tables = memory.tables} {words = memory.scratch_word} {Then = Then}
-      table ty (omega only deep) is_cache represents fails
-      λ later new later_cache grows laid_out kept.
-        done table (with_words later new) (record { is_cache = later_cache; extends = grows })
-          (refl, laid_out, kept)
+          is_cache.are_apart

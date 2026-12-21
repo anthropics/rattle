@@ -1,131 +1,112 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Opening another crate's struct that has private fields.
-//!
-//! We know only their names. The logic knows their types too, so each gets a row with no laws to speak of.
+//! A function whose proof knows what its future hides, and a method that only passes its call on.
 
 use crate::builder::Builder;
-use crate::certificate::laws::Described;
-use crate::handles::Place;
+use crate::callees::recursion::replaced;
 use crate::ownership::values::Typed;
-use crate::terms::expr::{Expr, count};
-use crate::terms::instances::Type;
-use base::Name;
-use types::Head;
+use crate::terms::expr::{Braces, Expr, Exprs, Node};
+use crate::terms::rewrite::Rewrite;
 
 impl<'a> Builder<'a> {
-    pub(crate) fn private_fields(&self, head: Head) -> &'a [Name] {
-        match head {
-            Head::Named(id) => self.plan.summaries().private_fields(id),
-            _ => &[],
+    /// A definition's type or body, with a future's outline as the instance of `X-Hidden`.
+    pub(crate) fn at_pick(&self, term: Expr<'a>) -> Expr<'a> {
+        match self.outline_for(term) {
+            Some(outline) => with_instance(self.exprs, outline, term),
+            None => term,
         }
     }
 
-    /// Goals have a struct's fields only if its value is a record of them.
-    pub(crate) fn is_closed_to_us(&self, place: Place<'a>) -> bool {
-        let head = self.named_at(place);
-        let is_known =
-            matches!(head.get(), Head::Named(id) if self.plan.summaries().knows_private_fields(id));
-        self.has_hidden_fields(head) && (self.has_constructors(head) || !is_known)
+    /// Whether it is a method of a closure that is a function's path.
+    pub(crate) fn is_forwarder(&self) -> bool {
+        self.referent_of(self.own).is_some()
     }
 
-    /// Each has all of the struct's lifetimes. `schemes` has those of the public fields.
-    pub(crate) fn add_private_schemes(&mut self, whole: &Type<'a>, schemes: &mut Vec<Expr<'a>>) {
-        let (x, mut positions) = (self.exprs, Vec::new());
-        for lifetime in &self.all_lifetimes(whole) {
-            positions.push(self.position_of(*lifetime));
-        }
-
-        for _ in self.private_fields(whole.head) {
-            let number = self.add_private_row(whole, count(schemes.len()));
-            schemes.push(x.call("scheme", &[x.number(number), x.list(&positions)]));
-        }
-    }
-
-    pub(crate) fn private_type_name(&self, whole: &Type<'a>, index: u32) -> Expr<'a> {
+    /// A forwarder ends when its callee does, and may do what its callee may.
+    pub(crate) fn same_guarantee(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
         let x = self.exprs;
-        x.call(
-            "type_of_field",
-            &[
-                x.the("declarations"),
-                self.description(whole),
-                self.type_name(whole),
-                x.number(index),
-            ],
+        if let Some((callee, own)) = x.split(claim, "DoesNoMore")
+            && self.is_forwarder()
+        {
+            let operation = [x.the("operation")];
+            let done = self
+                .as_passed(x.apply(callee, &operation))
+                .forward(x, x.the("does"));
+            let allowed = self.as_passed(x.apply(own, &operation)).backward(x, done);
+            return Some(x.call("as_typed", &[claim, self.for_each_operation(allowed)]));
+        }
+
+        let (premise, conclusion) = x.split(claim, "Entails")?;
+        if !self.is_forwarder() {
+            return None;
+        }
+        let of_callee = self.as_passed(premise).forward(x, x.the("holds"));
+        let proof = x.function(
+            &["holds"],
+            self.as_passed(conclusion).backward(x, of_callee),
+        );
+        Some(x.call("entailment", &[premise, conclusion, proof]))
+    }
+
+    /// A callee's `requires`, where that is the function's own.
+    pub(crate) fn same_requirement(&self, claim: Typed<'a>) -> Expr<'a> {
+        let (x, required) = (self.exprs, self.exprs.the("required"));
+        if !self.is_forwarder() {
+            return required;
+        }
+        let own = self.own_clause("requires", None);
+        claim.backward(
+            x,
+            self.as_passed(own.term)
+                .forward(x, own.forward(x, required)),
         )
     }
 
-    /// None of its lifetimes may vary.
-    pub(crate) fn describe_private(&self, whole: &Type<'a>, index: u32) -> Described<'a> {
-        let (x, mut rest) = (self.exprs, self.exprs.the("varies"));
-        let (mut variances, mut sources, mut moving) = (Vec::new(), Vec::new(), Vec::new());
-        for (position, lifetime) in self.all_lifetimes(whole).into_iter().enumerate() {
-            variances.push(x.library("unvarying"));
-            sources.push((lifetime, self.at_position("from", position)));
-            moving.push((lifetime, x.on(x.field(rest, "0"))));
-            rest = x.field(rest, "1");
-        }
-
-        let (from, between) = (
-            self.private_type_name(&self.with_lifetimes(whole, &sources), index),
-            self.private_type_name(&self.with_lifetimes(whole, &moving), index),
-        );
-        let is_subtype = Typed {
-            term: x.call("Subtype", &[from, from]),
-            path: x.call("Subtype", &[from, between]),
-        };
-        let subtypes = is_subtype.forward(x, x.call("sub_refl", &[from]));
-
-        let name = x.function(&["regions"], self.private_type_name(whole, index));
-        Described {
-            info: x.call("unnamed_type", &[x.list(&variances)]),
-            meaning: x.call("type_meaning", &[name]),
-            laws: x.call(
-                "unseen_laws",
-                &[
-                    x.list(&variances),
-                    name,
-                    x.constantly(x.refl()),
-                    x.function(&["from", "to", "varies"], subtypes),
-                ],
-            ),
-        }
-    }
-
-    /// A struct with these public fields, and the private ones of `old`.
-    pub(crate) fn struct_like(
-        &self,
-        place: Place<'a>,
-        old: Typed<'a>,
-        fields: &[Typed<'a>],
-    ) -> Typed<'a> {
-        let (x, private) = (self.exprs, self.private_fields(self.head_of(place)));
-        if private.is_empty() {
-            return self.struct_of(place, fields);
-        }
-
-        let mut named = Vec::new();
-        for (index, field) in fields.iter().enumerate() {
-            named.push((self.field_name(place, 0, count(index)), *field));
-        }
-        for name in private {
-            named.push((String::from(name.as_str()), old.field(x, name.as_str())));
-        }
-        Typed::record(x, &named)
-    }
-
-    pub(crate) fn differ_in_private(&self, place: Place<'a>, values: &[Typed<'a>]) -> bool {
-        let (x, [first, others @ ..]) = (self.exprs, values) else {
-            return false;
-        };
-        for name in self.private_fields(self.head_of(place)) {
-            for other in others {
-                if x.field(other.term, name.as_str()) != x.field(first.term, name.as_str()) {
-                    return true;
-                }
+    /// Its path takes a claim about the function's arguments to one about those that it passes on. Each
+    /// `&mut Self` is known to end as the borrow of its field does.
+    pub(crate) fn as_passed(&self, claim: Expr<'a>) -> Typed<'a> {
+        let (x, mut moving) = (self.exprs, Vec::new());
+        for entry in self.state.entries() {
+            if let [only] = self.asked.parts.of(entry)
+                && x.text(entry.binder.name).starts_with("end-")
+                && let Node::Apply(equation, _) = x.node(only.ty)
+                && let Node::Apply(_, last) = x.node(equation)
+                && let Node::Project(reference, _) = x.node(last)
+            {
+                let typed = x.call(
+                    "entailment",
+                    &[only.ty, only.ty, x.function(&["it"], x.the("it"))],
+                );
+                let new = x.on(x.apply(typed, &[x.known(entry, None)]));
+                moving.push((
+                    reference,
+                    x.value(&[("old", x.field(reference, "old")), ("new", new)]),
+                ));
             }
         }
-        false
+        Typed {
+            term: claim,
+            path: replaced(x, claim, &moving),
+        }
     }
+}
+
+/// A declared record can't be inside a `let`, so the `let` goes in each of its parts.
+fn with_instance<'a>(x: &'a Exprs, instance: Expr<'a>, term: Expr<'a>) -> Expr<'a> {
+    let mut rewrite = Rewrite::of(x, term);
+    while let Some(part) = rewrite.next() {
+        match x.node(part) {
+            Node::Lambda(..) | Node::Pi(..) | Node::Record(Braces::Declared, _) => rewrite.enter(),
+            Node::InstancePi(..) => rewrite.enter_last(),
+            Node::Opened(_)
+            | Node::Universe(_)
+            | Node::UniverseAboveLevel(_)
+            | Node::UniverseOfBody
+            | Node::OwnUniverse
+            | Node::UniverseAboveBothLevels => rewrite.put(part),
+            _ => rewrite.put(x.add(Node::LetInstance(instance, part))),
+        }
+    }
+    rewrite.result()
 }

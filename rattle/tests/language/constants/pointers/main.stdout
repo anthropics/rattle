@@ -1,11 +1,13 @@
-(4, 5)
-5
-1
-2
-3
-3
-Some(2)
-Some((4, 5))
-[9, 9, 9, 9, 9, 9, 9, 9, 9]
-18446744073709551615
-4
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "promoted_forms",
+    srcs = ["main.rt"],
+    const_eval = True,
+    proved = False,
+    root = "main.rt",
+    deps = ["//library/std"],
+)

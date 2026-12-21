@@ -2,28 +2,27 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Witness {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Signature {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mir.specs.Meaning use ty_of
 use Rattle.x64_backend.crate.given {𝓁} as goal
-from Rattle.x64_backend.specs.Emits use Emits
-from Rattle.x64_backend.specs.Statements.Witness use WritesDetours
-from Rattle.x64_refinement.specs.Internal.Witness use AllocateFrom
+from Rattle.x64_backend.specs.Inputs use passing_for
+from Rattle.x64_backend.specs.Meaning use passing_from
+from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
+from native.List use length
+from std.List use map, ◌++◌
+from std.Path use ◌≡◌
 
-abbrev pub scopes-witness-impl-Codegen-a-allocate_from :
-    goal.scopes-witness-impl-Codegen-a-allocate_from-given {0}
-scopes-witness-impl-Codegen-a-allocate_from = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Emits now.args.self.old now.self.old λ plan. AllocateFrom plan now.args.first index-at;
+abbrev pub signature-impl-Signature-new : goal.signature-impl-Signature-new-given {0}
+signature-impl-Signature-new = record {
+  loop-ty = λ now.
+      let passing = passing_for (shapes_of now.layouts.now) in
+      map passing_from now.passed ++ map passing (map ty_of now.ty-iterator)
+      ≡ map passing (map ty_of now.args.parameters);
 }
 
-abbrev pub scopes-witness-impl-Codegen-a-detours :
-    goal.scopes-witness-impl-Codegen-a-detours-given {0}
-scopes-witness-impl-Codegen-a-detours = record {
-  loop-count = λ now.
-      WritesDetours now.args.scopes.now now.args.saved now.args.self.old now.self.old now.count
-        now.inside;
+abbrev pub signature-impl-Signatures-a-position :
+    goal.signature-impl-Signatures-a-position-given {0}
+signature-impl-Signatures-a-position = record {
+  loop-low = λ now. now.low ≤ now.high × now.high ≤ length now.self.now.sorted;
 }

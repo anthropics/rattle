@@ -1,9 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+macro_rules! one { () => { 1 }; }
 
-program_test(
-    name = "modules",
-    deps = ["//library/std"],
-)
+first! { { pub mod below; } else {} }

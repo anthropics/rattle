@@ -1,7 +1,10 @@
--- expect: reject [IllSorted] p
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/raw-terms.md, sections 2 and 5; docs/kernel/core.md: [φ] is a binder sort, and neither a type nor a pretype. A closed proof of ⊥
--- would make every system total and every boundary hold.
+-- docs/kernel/interface.md, `add_assumed_definition`: the door checks that the type is a type or a pretype.
 
-axiom p : [⊥]
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+axiom bad : Path ℕ zero ℕ

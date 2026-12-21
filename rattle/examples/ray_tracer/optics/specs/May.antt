@@ -1,43 +1,59 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Nondeterminism. A step of the spec is the set of all that it may give.
+-- A pixel is the mean of an evenly spread set of paths.
 
+use Prim.Native.Nat as Nat
 from Prim.Native.Nat use ℕ
-from native.List use get_elem?, length
-from std.List use List
-from std.Logic use ◌⊎◌
-from std.Option use some
+from Rattle.optics.specs.Light use Dice, after, black, on_sphere, radiance
+from Rattle.optics.specs.May use May, each, only, ◌>>=◌
+from Rattle.optics.specs.Solids use aim
+from Rattle.optics.specs.Space use
+    In, Vec, abs, fixed, point, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⊕◌, ◌⊛◌
+from Rattle.optics.specs.Throws use Pattern, Throw, shifted
+from Rattle.optics.types use Color, Scene
+from native.List use length
+from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 
-infix 40 ◌∈◌
-infixr 20 ◌or◌
-infixl 10 ◌>>=◌ ◌>>◌
-abbrev pub May {ℓ} : Type ℓ → Type (ℓ ⊔ 2)
-May A = A → Type 1
+-- Light has no upper limit, so the curve light / (light + 1/32) maps it to a tone below 1.
+-- Slack: the byte may be rounded either way.
+unfoldable pub develop : (light : ℝ) → May ℕ
+develop light byte =
+    (tone : ℝ) × (tone * (light + 𝟙 / 32) ≡ light) × (abs (whole byte - whole 255 * tone) < 𝟙)
 
-abbrev pub ◌∈◌ {ℓ κ} : {A : Type ℓ} → A → (A → Type κ) → Type κ
-a ∈ set = set a
+abbrev pub sum : List Throw → (Throw → May Vec) → May Vec
+sum [] term = only black
+sum (throw ∷ rest) term = do only ((← term throw) ⊕ (← sum rest term))
 
-abbrev pub only {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-only a b = a ≡ b
+mod _ (ε : ℝ) (scene : Scene) where
+  -- Two dice pick a place in the pixel, two a place on the sun, and three steer each bounce.
+  -- The first ray has less slack, since a pixel is small.
+  unfoldable pub sample : (bounces x y : ℕ) → Dice → May Vec
+  sample bounces x y dice = do
+    let right = point scene.camera.right ⊛ ((whole x + dice 0) / scene.width)
+    let down = point scene.camera.down ⊛ ((whole y + dice 1) / scene.height)
+    let sun = point scene.sun.center ⊕ on_sphere (dice 2) (dice 3) ⊛ fixed scene.sun.radius
+    ray ← aim (ε / 4) (point scene.camera.eye) (point scene.camera.corner ⊕ right ⊕ down)
+    radiance ε scene sun bounces (after 4 dice) ray
 
-abbrev pub any {ℓ} : (A : Type ℓ) → A → Type 0
-any A _ = Unit
+  unfoldable pub pixel : (pattern : List Throw) (at : ℕ) → May Color
+  pixel pattern at = do
+    let bounces : ℕ = 4
+    total ← sum pattern λ throw.
+        sample bounces (at Nat.% scene.width) (at Nat./ scene.width)
+          λ i. (whole (shifted scene.noise at throw i) + 𝟙 / 2) / 65536
+    let mean = total ⊛ (𝟙 / length pattern)
+    only {A = Color}
+        (record { red = (← develop mean.x); green = (← develop mean.y); blue = (← develop mean.z) })
 
-abbrev pub ◌or◌ {ℓ} : {A : Type ℓ} → May A → May A → May A
-◌or◌ one other a = (a ∈ one) ⊎ (a ∈ other)
+-- The pictures that take no more slack than the tolerance.
+unfoldable pub picture : (tolerance : ℝ) → Pattern → Scene → May (List Color)
+picture tolerance pattern scene = do
+  ε ← In 𝟘 tolerance
+  each (scene.width Nat.* scene.height) (pixel ε scene pattern.throws)
 
--- In a `do` block, `a ← set` or `(← set)` picks any member,
-abbrev pub ◌>>=◌ {i j k l} :
-    {A : Type i} {B : Type j} → (A → Type k) → (A → B → Type l) → B → Type (i ⊔ k ⊔ l)
-◌>>=◌ {A} set rest b = (a : A) × (a ∈ set) × (b ∈ rest a)
-
--- and a line with no arrow is a condition that the picks have to meet.
-abbrev pub ◌>>◌ {j k l} : {B : Type j} → Type k → (B → Type l) → B → Type (k ⊔ l)
-◌>>◌ Condition rest b = Condition × (b ∈ rest)
-
--- A list with one pick from each set. ∥ P ∥₁ says that P holds, and forgets its proof.
-unfoldable pub each : {A : Type 0} (count : ℕ) → (ℕ → May A) → May (List A)
-each {A} count set picks =
-    (length picks ≡ count) × ((i : ℕ) (a : A) → get_elem? picks i ≡ some a → ∥ a ∈ set i ∥₁)
+-- How a contract writes its tolerance.
+infix 70 ◌÷◌
+abbrev pub ◌÷◌ : ℕ → ℕ → ℝ
+a ÷ b = whole a / b

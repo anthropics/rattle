@@ -1,9 +1,8 @@
--- expect: reject [RewriteMotiveIllTyped] dep
+-- expect: reject [RewriteNeedsPath] term
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A place on which the type of something beside it depends is left alone (docs/elaborator/s4 §4.13): rewriting the
--- `n + zero` of `P (n + zero) v` would leave `v : W (n + zero)` at another type. Here there is no other place, so the
--- form is refused, and shows the line of types that the kernel refuses.
+-- A `ruleset`'s name is no term (docs/elaborator/s4 §4.13 "Named sets"): it is a row of the elaborator's table, with
+-- nothing in the kernel.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -31,5 +30,7 @@ abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
 +-suc zero k = refl
 +-suc (suc n) k = ap suc (+-suc n k)
 
-abbrev dep : (W : ℕ → Type 0) (P : (m : ℕ) → W m → Type 0) (n : ℕ) (v : W (n + zero)) → P (n + zero) v → P (n + zero) v
-dep W P n v h = simp +-zero h
+ruleset Nat·simp = (+-zero, +-suc)
+
+abbrev term : ℕ
+term = Nat·simp

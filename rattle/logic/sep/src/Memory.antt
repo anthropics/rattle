@@ -1,166 +1,203 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `triples/src/Memory.antt`.
-mod Memory {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Ghost {𝓁} use variable
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use Piece, Share, Splits, half, in_halves, to_first, to_second
-from RattleAssertions.Views use ◌⊆◌
-from RattleLanguage.Value use BlockId, Byte, Pointer
-from RattleMachine.History use Location, View, join
-from RattleMemory.Memory use block_id
-from RattleSep.Derived {𝓁} use seen_twice
-from RattleSep.Ghost {𝓁} use agree, halve, rejoin
-from RattleSep.Obtaining use learn
-from RattleSep.Outside use Exchange
-from RattleSep.State.Cells {𝓁} use over_agree, over_join, over_split
+-- What proofs need about `triples/src/Milestones.antt`.
+mod Milestones {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update, never
+from RattleAssertions.Ghost {𝓁} use supply
+from RattleAssertions.Quantifiers use exists, truth
+from RattleAssertions.Shares use half, whole
+from RattleMemory.Memory use ThreadId
+from RattleSep.Derived {𝓁} use anything
+from RattleSep.Ghost {𝓁} use agree, change, exclusive, halve, next_name
+from RattleSep.Quantifiers use for_all_facts
+from RattleSep.Script {𝓁} use both_twice, ◌▸◌
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, assoc, assoc', first, itself, mono, rotate, ⊆_left, ⊆_right, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use seen_both
-from RattleSpecs.Proofs.SepObtaining use obtain
+    add_emp, along, applied, assoc, assuming, both_objective, comm, emp_objective, first, forget,
+    itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
+from RattleSpecs.Proofs.SepMilestones {𝓁} use reached_objective
 from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use covers, located
-from RattleTriples.Memory {𝓁} use
-    Machine, Protocol, address_at, byte_at, span_at, unseen_pieces, untouched, value_piece
-from RattleTriples.Permissions use Permissions
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+from RattleSpecs.Proofs.SepScript {𝓁} use basic, entailed
+from RattleTriples.Memory {𝓁} use Machine, all_joined, obligations
+from RattleTriples.Milestones {𝓁} use
+    credit, farewell, free, gone, heard, mint, posted, public, reached, receipt, visible
+from RattleTriples.Obligations use
+    Futex, Milestone, News, Obligation, Precedes, Tells, are_joined, is_kept, is_leaving,
+    is_noticed, is_visible, next_pair, no_milestone, owner_of, pair_at
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
 from std.Option use none, some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub every_call : (Allowed : List Exchange → Type 𝓁) → Protocol
-every_call Allowed = record { covers = λ _. true; Allowed = Allowed }
+along_row :
+    (d i t left : ℕ) → pair_at i ≡ (t, left + d) → (j : ℕ) × i + d ≤ j × (pair_at j ≡ (t + d, left))
+along_row zero i t left e =
+    let a : t ≡ t + 0 = omega in let b : left + 0 ≡ left = omega in (i, omega, e ∙ λ k. (a k, b k))
+along_row (suc d) i t left e =
+    let a : left + suc d ≡ suc (left + d) = omega in
+    let b : suc t + d ≡ t + suc d = omega in
+    let (j, later, is) = along_row d (suc i) (suc t) left (ap next_pair (e ∙ λ k. (t, a k))) in
+    (j, omega, is ∙ λ k. (b k, left))
 
-abbrev pub no_permissions : Permissions
-no_permissions = record { exits = false; calls = λ _. false; detaches = false }
+row_start : (row : ℕ) → (i : ℕ) × row ≤ i × (pair_at i ≡ (0, row))
+row_start zero = (0, omega, refl)
+row_start (suc row) =
+    let (i, late, is) = row_start row in
+    let a : row ≡ 0 + row = omega in
+    let (j, later, ends) = along_row row i 0 0 (is ∙ λ k. (0, a k)) in
+    (suc j, omega, ap next_pair (ends ∙ λ k. (sym a k, 0)))
+
+pub name_for : (me : ThreadId) (least : ℕ) → (name : ℕ) × least ≤ name × (owner_of name ≡ me)
+unfolding owner_of
+name_for me least =
+    let (i, late, is) = row_start (least + me) in
+    let (j, later, found) = along_row me i 0 least is in
+    let a : 0 + me ≡ me = omega in (j, omega, ap (λ (p : ℕ × ℕ). p.0) found ∙ a)
+
+pub by_precedence {ℓ} : (P : Futex → Type ℓ)
+    → ((f : Futex) → ((g : Futex) → Precedes g f → P g) → P f)
+    → (f : Futex) → P f
+by_precedence P step f = below_level (suc f.level) f omega
+  where
+    in_level : (level : ℕ)
+        → ((g : Futex) → g.level < level → P g)
+        → (place : ℕ) (g : Futex) → g.level ≤ level
+        → g.place < place
+        → P g
+    in_level level below zero g low early = absurd omega
+    in_level level below (suc place) g low early = step g λ h. elim [
+      | inl less ↦ below h omega
+      | inr tie ↦ let (equal, less) = tie in in_level level below place h omega omega
+    ]
+
+    below_level : (level : ℕ) (g : Futex) → g.level < level → P g
+    below_level zero g less = absurd omega
+    below_level (suc level) g less = in_level level (below_level level) (suc g.place) g omega omega
 
 mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  -- ---- Shares of memory
+  abbrev pub credit_below : ℕ → Assertion
+  credit_below n = exists λ (z : (i : ℕ) × i < n). credit z.0
 
-  once_seen : (c : Piece Bool) (a b : Bool)
-      → (a ≡ true → b ≡ true)
-      → Splits (cond a none c) (cond b none c) (cond a none (cond b c none))
-  once_seen c false false h = to_first
-  once_seen c false true h = to_second
-  once_seen c true true h = to_first
-  once_seen c true false h = let clash = h refl in absurd cc
+  -- A program starts with as many as it asks for, so a static's lock can name a bound.
+  abbrev pub first_credits : ℕ → Assertion
+  first_credits zero = emp
+  first_credits (suc n) = credit n ∗ first_credits n
 
-  pub untouched_later :
-      {V W : View} (q : Share) (l : Location) → V ⊆ W → untouched q l V ⊢ untouched q l W
-  untouched_later {V} {W} q l later =
-      over_split _ _ (unseen_pieces q V) (unseen_pieces q W)
-        (λ _ k. cond (V k) none (cond (W k) (some (q, false)) none))
-        (λ _ k. once_seen (some (q, false)) (V k) (W k) (later.each k))
-      ⨾ first _
+  -- ---- Laws
 
-  value_halves : (q : Share) (x : Byte) (k : ℕ)
-      → Splits (value_piece q x k) (value_piece (half q) x k) (value_piece (half q) x k)
-  value_halves q x zero = in_halves
-  value_halves q x (suc k) = in_halves
+  pub spend_credit : {W : Assertion} (i : ℕ) (m : Milestone) → Update W (credit i) (posted i m)
+  unfolding credit posted
+  spend_credit i m = basic (change _ _ _ (some m)) ▸ entailed (choosing _ whole itself)
 
-  unseen_halves : (q : Share) (b : Bool)
-      → Splits {X = Bool}
-          (cond b none (some (q, false)))
-          (cond b none (some (half q, false)))
-          (cond b none (some (half q, false)))
-  unseen_halves q true = to_first
-  unseen_halves q false = in_halves
+  pub unspent : (i : ℕ) (m : Milestone) → credit i ∗ posted i m ⊢ never
+  unfolding credit posted
+  unspent i m = comm _ _ ⨾ for_each_beside _ _ λ q. comm _ _ ⨾ exclusive _ _ _ _ _
 
-  pub span_split : (q : Share) (l : Location) (f : ℕ → Byte)
-      → span_at q l f ⊢ span_at (half q) l f ∗ span_at (half q) l f
-  unfolding span_at
-  span_split q l f = by do
-    from [ "values", "rest" ]
-    V ← obtain "rest" itself
-    have [ "rest" ] [ "rights", "seen", "copy" ] (mono itself (seen_twice _))
-    have [ "values" ] [ "a", "b" ] (
-        over_split _ _ (λ a. value_piece q (f a)) (λ a. value_piece (half q) (f a))
-          (λ a. value_piece (half q) (f a)) λ a. value_halves q (f a))
-    have [ "rights" ] [ "c", "d" ] (
-        over_split _ _ (unseen_pieces q V) (unseen_pieces (half q) V) (unseen_pieces (half q) V)
-          λ _ k. unseen_halves q (V k))
-    have [ "a", "c", "seen" ] [ "one" ] itself
-    exact [ "one", "b", "d", "copy" ]
-        (mono (mono itself (choosing _ V itself)) (mono itself (choosing _ V itself)))
+  pub posted_twice : (i : ℕ) (m : Milestone) → posted i m ⊢ posted i m ∗ posted i m
+  unfolding posted
+  posted_twice i m =
+      for_each λ q. halve _ _ _ _ ⨾ mono (choosing _ (half q) itself) (choosing _ (half q) itself)
 
-  pub span_join : (q : Share) (l : Location) (f : ℕ → Byte)
-      → span_at (half q) l f ∗ span_at (half q) l f ⊢ span_at q l f
-  unfolding span_at
-  span_join q l f =
-      assoc _ _ _
-      ⨾ by do
-        from [ "a", "c", "b", "d" ]
-        U ← obtain "c" itself
-        V ← obtain "d" itself
-        let W = join U V
-        have [ "c" ] [ "c", "seen" ] (mono (untouched_later (half q) l (⊆_left U V)) itself)
-        have [ "d" ] [ "d", "more" ] (mono (untouched_later (half q) l (⊆_right U V)) itself)
-        have [ "a", "b" ] [ "values" ] (
-            over_join _ _ (λ a. value_piece q (f a)) (λ a. value_piece (half q) (f a))
-              (λ a. value_piece (half q) (f a)) λ a. value_halves q (f a))
-        have [ "c", "d" ] [ "rights" ] (
-            over_join _ _ (unseen_pieces q W) (unseen_pieces (half q) W) (unseen_pieces (half q) W)
-              λ _ k. unseen_halves q (W k))
-        exact [ "values", "rights", "seen", "more" ]
-            (mono itself (choosing _ W (mono itself (seen_both _ _))))
+  pub posted_agree : (i : ℕ) (m n : Milestone) → posted i m ∗ posted i n ⊢ truth (m ≡ n)
+  unfolding posted
+  posted_agree i m n =
+      for_each_beside _ _ λ p.
+        comm _ _ ⨾ for_each_beside _ _ λ q. comm _ _ ⨾ agree _ _ _ _ _ _ ⨾ for_each λ e. give cc
 
-  address_halves :
-      (q : Share) (a : ℕ) → address_at q a ⊢ address_at (half q) a ∗ address_at (half q) a
-  unfolding address_at
-  address_halves q a =
-      for_each λ f. halve _ _ _ _ ⨾ mono (choosing _ f itself) (choosing _ f itself)
+  pub draw_credit : mint ⊢ mint ∗ exists credit
+  unfolding credit
+  draw_credit =
+      for_each
+        λ n. next_name _ _ _ ⨾ comm _ _ ⨾ mono (choosing _ (suc n) itself) (choosing _ n itself)
 
-  address_whole :
-      (q : Share) (a : ℕ) → address_at (half q) a ∗ address_at (half q) a ⊢ address_at q a
-  unfolding address_at
-  address_whole q a = by do
-    from [ "a", "b" ]
-    f ← obtain "a" itself
-    g ← obtain "b" itself
-    e ← learn [ "a", "b" ] (agree _ _ _ _ _ _)
-    exact [ "a", "b" ]
-        (mono (along (variable M.addresses a (half q)) e) itself ⨾ choosing _ g (rejoin _ _ _ _))
+  pub draw_first : (n : ℕ) → supply M.credits none 0 ⊢ supply M.credits none n ∗ first_credits n
+  unfolding credit
+  draw_first zero = add_emp ⨾ comm _ _
+  draw_first (suc n) = draw_first n ⨾ mono (next_name _ _ _ ⨾ comm _ _) itself ⨾ assoc _ _ _
 
-  pub byte_split : (q : Share) (p : Pointer) (x : Byte)
-      → byte_at q p x ⊢ byte_at (half q) p x ∗ byte_at (half q) p x
-  unfolding byte_at
-  byte_split q p x = for_each λ z.
-      mono (span_split _ _ _) (address_halves q p.address)
-      ⨾ assoc _ _ _
-      ⨾ mono itself (rotate _ _ _)
-      ⨾ assoc' _ _ _
-      ⨾ mono (choosing _ z itself) (choosing _ z itself)
+  pub visible_less : (m n : ℕ) → m ≤ n → visible n ⊢ visible m
+  unfolding visible
+  visible_less zero n h = forget
+  visible_less (suc m) zero h = absurd omega
+  visible_less (suc m) (suc n) h =
+      for_each λ z. let above = z.2 in (choosing _) (z.0, z.1, omega) itself
 
-  pub byte_span : {id : BlockId} (q : Share) (p : Pointer) (x : Byte)
-      → block_id p ≡ some id
-      → byte_at q p x ⊢ span_at q (located id p.address 1) (λ _. x) ∗ address_at q p.address
-  unfolding byte_at
-  byte_span {id} q p x e = for_each λ z.
-      let both = sym z.1 ∙ e in
-      let same_block : z.0 ≡ id = cc in
-      mono (along (λ b. span_at q (located b p.address 1) λ _. x) same_block) itself
+  pub nothing_visible : emp ⊢ visible 0
+  unfolding visible
+  nothing_visible = itself
 
-  pub byte_join : (q : Share) (p : Pointer) (x : Byte)
-      → byte_at (half q) p x ∗ byte_at (half q) p x ⊢ byte_at q p x
-  unfolding byte_at
-  byte_join q p x = for_each_beside _ _ λ z.
-      mono itself (byte_span (half q) p x z.1)
-      ⨾ assoc _ _ _
-      ⨾ mono itself (rotate _ _ _)
-      ⨾ assoc' _ _ _
-      ⨾ choosing _ z (mono (span_join _ _ _) (address_whole q p.address))
+  pub farewell_twice : (o : Obligation) → farewell o ⊢ farewell o ∗ farewell o
+  unfolding farewell
+  farewell_twice o =
+      for_each λ q. halve _ _ _ _ ⨾ mono (choosing _ (half q) itself) (choosing _ (half q) itself)
 
-  pub byte_agree :
-      (q r : Share) (p : Pointer) (x y : Byte) → byte_at q p x ∗ byte_at r p y ⊢ truth (x ≡ y)
-  unfolding byte_at span_at
-  byte_agree q r p x y = for_each_beside _ _ λ z.
-      let l = located z.0 p.address 1 in
-      let here : covers l z.0 p.address ≡ true = grind in
-      mono (first _ ⨾ first _) (byte_span r p y z.1 ⨾ first _ ⨾ first _)
-      ⨾ over_agree _ l l (λ _. value_piece q x) (λ _. value_piece r y) z.0 p.address 0 here here
-          refl refl
-      ⨾ for_each λ h. let e = h.0 in give cc
+  pub farewell_gone : (o : Obligation) → farewell o ⊢ gone o
+  unfolding gone
+  farewell_gone o = on_right _
+
+  pub reached_twice : (m : Milestone) → reached m ⊢ reached m ∗ reached m
+  unfolding gone visible all_joined
+  reached_twice (is_kept o) =
+      either
+        ((for_each λ i. M.retired.twice _ _ ⨾ mono (choosing _ i itself) (choosing _ i itself))
+          ⨾ mono (on_left _) (on_left _))
+        (farewell_twice o ⨾ mono (on_right _) (on_right _))
+  reached_twice (is_leaving t) =
+      for_each λ z. farewell_twice z.0 ⨾ mono (choosing _ z itself) (choosing _ z itself)
+  reached_twice are_joined =
+      for_each λ q. halve _ _ _ _ ⨾ mono (choosing _ (half q) itself) (choosing _ (half q) itself)
+  reached_twice (is_visible zero) = add_emp
+  reached_twice (is_visible (suc n)) = for_each λ z.
+      halve _ _ _ _
+      ⨾ mono (choosing _ (z.0, half z.1, z.2) itself) (choosing _ (z.0, half z.1, z.2) itself)
+  reached_twice (is_noticed i m) = posted_twice _ _
+  reached_twice no_milestone = anything
+
+  pub public_twice : (n : ℕ) (m : Milestone) → public n m ⊢ public n m ∗ public n m
+  public_twice n m =
+      for_each λ i. posted_twice _ _ ⨾ mono (choosing _ i itself) (choosing _ i itself)
+
+  pub receipt_twice : (o : Obligation) → receipt o ⊢ receipt o ∗ receipt o
+  receipt_twice o =
+      either (public_twice _ _ ⨾ mono (on_left _) (on_left _))
+        (for_each λ sole. add_emp ⨾ mono (give sole ⨾ on_right _) (give sole ⨾ on_right _))
+
+  pub credit_objective : (i : ℕ) → Objective (credit i)
+  unfolding credit
+  credit_objective i = variable_objective _ _ _ _
+
+  pub heard_twice : (news : News) → heard news ⊢ heard news ∗ heard news
+  heard_twice [] = add_emp
+  heard_twice (m ∷ rest) = both_twice (reached_twice m) (heard_twice rest)
+
+  pub heard_objective : (news : News) → Objective (heard news)
+  heard_objective [] = emp_objective
+  heard_objective (m ∷ rest) = both_objective (reached_objective m) (heard_objective rest)
+
+  pub heard_one : (news : News) (m : Milestone) → Tells news m → heard news ⊢ reached m
+  heard_one [] m h = absurd h
+  heard_one (head ∷ rest) m (inl e) = first _ ⨾ along reached e
+  heard_one (head ∷ rest) m (inr h) = second _ ⨾ heard_one rest m h
+
+  -- What P refutes wasn't in the news.
+  pub not_heard : (P : Assertion) (news : News) (m : Milestone)
+      → reached m ∗ P ⊢ never
+      → heard news ∗ P ⊢ truth (¬ (Tells news m))
+  not_heard P news m e =
+      for_all_facts (λ (_ : Tells news m). ⊥) (λ _. hlevel)
+        λ h. mono (heard_one news m h) itself ⨾ e
+
+  pub free_mono : {P Q : Assertion} (me : ThreadId) → P ⊢ Q → free me P ⊢ free me Q
+  free_mono me e = mono itself (assuming _ _ _ (applied _ ⨾ e))
+
+  pub freed : {P : Assertion} (me : ThreadId) → free me P ⊢ P
+  freed me = comm _ _ ⨾ applied _
+
+  pub freely : {P : Assertion} (me : ThreadId) (F : Assertion)
+      → obligations me [] ∗ F ⊢ P
+      → obligations me [] ∗ F ⊢ free me P
+  freely me F e = mono itself (assuming _ _ _ (comm _ _ ⨾ e))

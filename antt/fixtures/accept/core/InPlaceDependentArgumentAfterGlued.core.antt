@@ -1,24 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Sanity twin of reject/core/InPlace*: the same prelude and a well-typed dependent use.
-data Bool : Type 0 where
-  tt : Bool
-  ff : Bool
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-record R : Type 0 where
-  fst : ℕ
-  snd : ℕ
-
-G : Bool → Type 0
-G = λ b. elim Bool {1} (λ _. Type 0) (ℕ → ℕ) R b
-
-K : Bool → Bool
-K = λ b. b
-
-ok : (h : (b : Bool) → G b → Type 0) → h (K tt) (λ n. n) → h tt (λ n. n)
-ok = λ h a. a
+-- Two types of lines. Their codomains are `P` at `g` at seventy arguments: sixty-nine times `f` against `λ y. f y` (η),
+-- and last `r i` on both sides, at the dimension that the two types bind. So the two types are one, and `w` fits.
+good : (A : Type 0) → (g : (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → A → A) → (f : A → A) → (r : (i : 𝕀) → A) → (P : A → Type 0) → ((i : 𝕀) → P (g f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f (r i))) → (i : 𝕀) → P (g (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (r i))
+good = λ A g f r P w. w

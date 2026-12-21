@@ -3,1235 +3,1329 @@
 -- Authors: Leonardo de Moura, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalence between product types
+-- # Equivalences and sets
 --
--- In this file we continue the work on equivalences begun in `mathlib.Logic.Equiv.Defs`,
--- focusing on product types.
+-- In this file we provide lemmas linking equivalences to sets.
 --
--- ## Main definitions
+-- Some notable definitions are:
 --
---   - `Equiv.prod_congr ea eb : α₁ × β₁ ≃ α₂ × β₂`: combine two equivalences `ea : α₁ ≃ α₂` and
---     `eb : β₁ ≃ β₂` using `Prod.map`.
+-- * `Equiv.of_injective`: an injective function is equivalent to its range.
+-- * `Set.equiv_of_eq`: two equal sets are equivalent as types.
+-- * `Equiv.Set.union`: a disjoint union of sets is equivalent to their `Sum`.
 --
--- ## Tags
---
--- equivalence, congruence, bijective map
+-- This file is separate from `mathlib.Logic.Equiv.Basic` such that we do not require the full
+-- lattice structure on sets before defining what an equivalence is.
 
-from mathlib.Base.Std.Lifts use PLift
-from mathlib.Basic.FunLike.Basic use DFunLike, FunLike, ⟦◌⟧⟨◌⟩
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-use mathlib.Basic.FunLike.Equiv.EquivLike
-from mathlib.Basic.IsEmpty.Defs use
-    Empty-is_empty, PEmpty-is_empty, Prod-is_empty_left, Prod-is_empty_right
-from mathlib.Basic.Unique use Unique, Unique-inhabited
-from mathlib.Batteries.Logic use eq_rec_constant
-from mathlib.Core.ByCases use dite-eq-ite
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Primitives use the_unique
+from mathlib.Base.Solve use connectives
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.FunLike.Equiv use EquivLike, EquivLike-inv, ⟦◌⟧ᵉ⟨◌⟩
+from mathlib.Basic.IsEmpty.Defs use IsEmpty-subsingleton
+use mathlib.Core.Classical.Classical
 from mathlib.Core.Core use
-    Prod-subsingleton, Sigma, Subsingleton, dite-eq_left, dite-eq_right, eq_rec-heq, ite-eq_left,
-    ite-eq_right
+    Sigma, dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right, not-not_intro
 use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Function
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjectiveᵖ
+use mathlib.Core.Grind.Lemmas.Grind
 from mathlib.Core.Prelude use
-    Bool-decidable_eq, DecidableEq, DecidablePred, Empty-coded, PEmpty-coded, PLift-coded,
-    Trans-trans, default, dite, id, infer_instance, if◌then◌else◌, ◌∘◌, （◌，◌）
-use mathlib.Core.Prelude.PLift
+    Decidable, DecidableEq, DecidablePred, Not-decidable, Trans-trans, dite, funextˢ⁰, id, ◌∘◌, ◌⊆◌,
+    ⟮◌∶◌，◌⟯, ⟮◌，◌⟯, （◌，◌）
 use mathlib.Core.Prelude.PUnit
+use mathlib.Core.PropLemmas.Exists
 from mathlib.Core.SimpLemmas use
-    dite-eq_left_of_eq-true, dite_congr, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, ite_self
+    and_assoc, dite-eq_left_of_eq-true, dite-eq_right_of_eq-false, ite-eq_left_of_eq-true,
+    ite-eq_right_of_eq-false
+from mathlib.Data.Set.Basic use Set-Elem-is_empty
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use
+    Set, Set-has_empty_collection, Set-has_insert, Set-has_inter, Set-has_le, Set-has_membership,
+    Set-has_sdiff, Set-has_union, set_of, ◌''◌, ｛◌｝ˢ, 𝒫◌
+from mathlib.Data.Set.Operations use BijOn, InjOn, Set-has_compl, ◌×ˢ◌, ◌⁻¹'◌
+use mathlib.Data.Set.Operations.InjOn
+use mathlib.Data.Set.Operations.MapsTo
 from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like, Equiv-equiv_like-coe, Equiv-has_trans
+use mathlib.Logic.Equiv as Up
+from mathlib.Logic.Equiv.Defs use
+    Equiv-coded, Equiv-equiv_like, Equiv-equiv_like-coe, Equiv-has_trans
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.Basic use Subtype-preorder
+from mathlib.Order.BooleanAlgebra.Basic use
+    BooleanAlgebra-to_generalized_boolean_algebra,
+    GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
+    GeneralizedBooleanAlgebra-to_order_bot
+use mathlib.Order.BooleanAlgebra.Basic.Disjoint
+from mathlib.Order.BooleanAlgebra.Defs use GeneralizedBooleanAlgebra-to_sdiff
+from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
+from mathlib.Order.Defs.Lattice use Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.PartialOrder use Preorder
+from mathlib.Order.Disjoint use Disjoint
+from mathlib.Order.Heyting.Basic use GeneralizedCoheytingAlgebra-to_lattice
+from mathlib.Order.Monotone.Defs use
+    Antitone, Antitoneᵖ, Monotone, StrictAnti, StrictAntiᵖ, StrictMono, StrictMonoᵖ
+use mathlib.Order.Monotone.Defs.Antitone
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.Monotone.Defs.StrictAnti
+use mathlib.Order.Monotone.Defs.StrictMono
+from mathlib.Order.Notation use ◌ᶜ
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Empty, Option, PEmpty, PUnit, Subtype, ap, ap₂, by_em, dec, enc, eq_self,
-    false, fun_ext, in_all, in_and, in_eq, in_not, in_refl, in_true, logicᵖ, none, of_true, out_eq,
-    out_false, out_not, path_j, propext, refl, some, suppose_not, sym, true, Π_coded, Π_coded', Ω,
-    ¬ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟨◌⟩
-from mathlib.SolverAdapter.Logic use prop, tauto
+    Coded, El, El-prop, Empty, H, Mere, Nonempty, PEmpty, PUnit, Subtype, Sum, ap, by_em, dec, enc,
+    eqv, fun_ext, iff_by, in_all, in_all₄, in_and, in_eq, in_ex, in_false, in_left, in_not, in_refl,
+    in_right, in_true, insert, law, logic, no_confusion_of_nat, obtain, or_elim, or_inl, or_inr,
+    out_eq, out_ex, out_false, out_not, out_or, path_j, propext, refl, subst, sym, the_unique_spec,
+    Ω, ↔-true, ↔_mpr, ∀ᵖ, ∅, ⊤ᵖ, ⊥ᵖ, ↥◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-pub mod DFunLike where
-  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+use std.Logic.Iff
+pub mod BijOn where
+  pub from mathlib.Data.Set.Function.BijOn use bijective, maps_to
 mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
-  pub from mathlib.Core.SimpLemmas.Eq use mpr_not
+  pub from mathlib.Base.Primitives.Eq use rec⁰
+  pub from mathlib.Core.Core.Eq use mpr
 pub mod Equiv where
+  pub from mathlib.Data.Set.Function.Equiv use bij_on
+  pub from mathlib.Logic.Equiv.Basic.Equiv use
+      of_fiber_equiv-map, subtype_equiv_apply, subtype_subtype_equiv_subtype_inter, swap,
+      swap_apply_def
   pub from mathlib.Logic.Equiv.Defs.Equiv use
-      Perm, apply_symm_apply, equiv_empty, equiv_pempty, ext, has_trans, mk, symm, symm_apply_apply
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use
-      Sigma-Equiv-Prod, equiv_punit, of_unique, plift, sigma_congr_right, trans
-mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Core.Data.Prod.Prod use swap
-  pub from mathlib.Core.Ext.Prod use ext
-mod Sigma where
+      LeftInverse-symm, RightInverse-symm, apply_symm_apply, bijective, eq_symm_apply, equiv_empty,
+      equiv_pempty, ext, has_trans, injective, left_inv, mk, of_bijective, right_inv, surjective,
+      symm, symm_apply_apply, symm_apply_eq, trans_apply
+  pub from mathlib.Logic.Equiv.Prod.Equiv use
+      pi_equiv_pi_subtype_prod, pi_equiv_pi_subtype_prod_symm_apply, prod_assoc_apply,
+      prod_assoc_symm_apply, subtype_prod-Equiv-Prod
+  pub from mathlib.Logic.Equiv.Sum.Equiv use
+      sum_assoc, sum_compl_symm_apply_neg, sum_compl_symm_apply_of_neg, sum_compl_symm_apply_of_pos,
+      sum_compl_symm_apply_pos, sum_congr_apply
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
+      of_fiber_equiv, subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use sigma_congr_right, trans
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_assoc
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sigma_fiber_equiv, sum_compl, sum_congr
+pub mod EquivLike where
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use apply_inv_apply, inv_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
+mod False where
+  pub from mathlib.Base.Lemmas.False use «elim»
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use eq_iff', fold, «unfold»
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+  pub from mathlib.Data.Set.Image.Injective use
+      image-Injective, mem-Set-image, preimage-Surjective, preimage-image
+mod IsEmpty where
+  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use subsingleton
+mod LeftInverse where
+  pub from mathlib.Core.Data.Function.LeftInverse use injective
+  pub from mathlib.Data.Set.Image.LeftInverse use image-image, preimage-preimage
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-univ_of_forall, inter_comm, mem-union, union-eq_self_of_subset_left, union_comm
+  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff
+  pub from mathlib.Data.Set.Image.Set use
+      eq-preimage_iff_image-eq, image-compl-eq, image-eq-image, image-subset-image_iff,
+      image-subset_iff, mem-image_iff_of_inverse, preimage-eq_iff_eq-image, preimage-image-eq,
+      preimage-of_pred-eq
+  pub from mathlib.Data.Set.Inclusion.Set use inclusion
+  pub from mathlib.Data.Set.Insert.Set use
+      mem-insert_iff, mem-singleton, mem-singleton_iff, union-singleton
+  pub from mathlib.Data.Set.Operations.Set use
+      apply_range_splitting, mem-compl_iff, mem-image_of_mem, mem-preimage, mem-prod, mem-range,
+      mem-range_self, mem-sdiff, mem-univ, mem-univ-pi, range_splitting
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      inter-union-sdiff, sdiff-subset, union-sdiff_self
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+      Unwrapᵖ, diff, image, insert, inter, powerset, singleton, union, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod, range
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_right
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+pub mod Sigma where
   pub from mathlib.Core.Core.Sigma use mk
-  pub from mathlib.Core.Ext.Sigma use ext
-pub mod Sum where
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Subtype use mk, property
+  pub from mathlib.Data.Subtype.Subtype use coe_eta, val-Injective
+  pub from mathlib.Order.Monotone.Defs.Subtype use StrictMono-coe, mono_coe
+
+mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use coded
+  pub from mathlib.Core.Core.Sum use inl-at, inr-at
+  pub from mathlib.Core.Data.Sum.Basic.Sum use map-inl, map-inr
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-ne-inr, inr-ne-inl
+  unfoldable pub from mathlib.Core.Core.Sum use ctor_idx
   unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map
-mod Unique where
-  pub from mathlib.Basic.Unique.Unique use default_eq, eq_default
+
+mod Surjective where
+  pub from mathlib.Data.Set.Image.Surjective use image-preimage, preimage-subset-preimage_iff
+  pub from mathlib.Logic.Function.Basic.Surjective use forall
 
 mod Root where
+  pub from mathlib.Data.Set.Defs use Set
+  pub from mathlib.Prelude.Base use insert
+
   pub mod Equiv where
     pub from mathlib.Logic.Equiv.Defs.Equiv use refl
 
+  pub mod Set where
+    pub from mathlib.Data.Set.Operations.Set use
+        range, mem-preimage, mem-prod, mem-image_of_mem, mem-compl_iff, pi, range_splitting,
+        mem-range_self, mem-range, mem-univ-pi, mem-sdiff
+    pub from mathlib.Data.Set.Defs.Set use univ, ext
+    pub from mathlib.Data.Set.Image.Set use
+        image-subset_iff, image-compl-eq, image-subset-image_iff, image-eq-image,
+        preimage-eq_iff_eq-image, eq-preimage_iff_image-eq, preimage-of_pred-eq, preimage-image-eq
+    pub from mathlib.Data.Set.Basic.Set use mem-union, union-eq_self_of_subset_left
+    pub from mathlib.Data.Set.Insert.Set use union-singleton, mem-insert_iff, mem-singleton_iff
+    pub from mathlib.Order.BooleanAlgebra.Set.Set use union-sdiff_self, sdiff-subset
+    pub from mathlib.Data.Set.Inclusion.Set use inclusion
+
+    pub mod Disjoint where
+      pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+      pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_right
+
+pub mod EquivLike where
+  pub range-eq-univ {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃elE : EquivLike E α β⦄ (e : E)
+      → Set.range ⟦ e ⟧ᵉ⟨ elE ⟩ ≡ Set.univ
+  unfolding DFunLike.coe to_equiv Set.Unwrapᵖ Set.range Surjectiveᵖ ◌∈ᵖ◌
+  range-eq-univ e = Set.eq-univ_of_forall λ x. Equiv.surjective (to_equiv e) ⬝ x
+
+pub mod Set where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s t : Set α} (h : s ≐ t) where
+    -- The subtypes corresponding to equal sets are equivalent.
+    --
+    -- See also `Finset.equiv_of_eq`.
+    unfoldable pub equiv_of_eq : ↥ s ≃ ↥ t
+    equiv_of_eq = Equiv.subtype_equiv_prop (in_eq (ap (λ (s : Set α) x. x ∈ᵖ s) (out_eq h)))
+
+    pub equiv_of_eq_apply-mem_target : (a : Subtype λ (a : α). a ∈ᵖ s) → a.0 ∈ t
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe
+    equiv_of_eq_apply-mem_target a =
+        (subst (λ (x : α → Ω). a.0 ∈ s ↔ El (x (⟦ mathlib.Logic.Equiv.Defs.Equiv.refl α ⟧ a.0)))
+            (λ i x. x ∈ᵖ out_eq h i) Iff.rfl).0
+          a.1
+
+    pub equiv_of_eq_apply :
+        (a : Subtype λ (a : α). a ∈ᵖ s) → ⟦ equiv_of_eq ⟧ a ≡ (a.0, equiv_of_eq_apply-mem_target a)
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Equiv.subtype_equiv
+        Equiv.subtype_equiv_prop equiv_of_eq
+    equiv_of_eq_apply a = refl
+
+    pub equiv_of_eq_symm_apply-mem_source : (b : Subtype λ (b : α). b ∈ᵖ t) → b.0 ∈ s
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe
+    equiv_of_eq_symm_apply-mem_source b =
+        (subst
+            (λ (x : α → Ω).
+              ⟦ Equiv.symm (mathlib.Logic.Equiv.Defs.Equiv.refl α) ⟧ b.0 ∈ s
+              ↔ El (x (
+                  ⟦ mathlib.Logic.Equiv.Defs.Equiv.refl α ⟧
+                    (⟦ Equiv.symm (mathlib.Logic.Equiv.Defs.Equiv.refl α) ⟧ b.0))))
+            (λ i x. x ∈ᵖ out_eq h i) Iff.rfl).1
+          (rw Equiv.apply_symm_apply b.1)
+
+    pub equiv_of_eq_symm_apply : (b : Subtype λ (b : α). b ∈ᵖ t)
+        → ⟦ Equiv.symm equiv_of_eq ⟧ b ≡ (b.0, equiv_of_eq_symm_apply-mem_source b)
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Equiv.subtype_equiv
+        Equiv.subtype_equiv_prop equiv_of_eq
+    equiv_of_eq_symm_apply b = refl
+
+  pub StrictMono-equiv_of_eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (h : s ≐ t)
+      → StrictMono ⟦ equiv_of_eq h ⟧
+  unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Equiv.subtype_equiv
+      Equiv.subtype_equiv_prop equiv_of_eq Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+  StrictMono-equiv_of_eq h = StrictMono.fold λ a b x. x
+
+pub mod Equiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β) where
+    pub range-eq-univ : Root.Set.range ⟦ e ⟧ ≡ Root.Set.univ
+    range-eq-univ = EquivLike.range-eq-univ _
+
+    pub image_symm_eq-preimage : (s : Root.Set β) → ⟦ symm e ⟧ '' s ≡ ⟦ e ⟧ ⁻¹' s
+    unfolding DFunLike.coe
+    image_symm_eq-preimage s = mathlib.Data.Set.Defs.Set.ext λ x.
+        Iff.trans (mathlib.Data.Set.Image.Set.mem-image_iff_of_inverse (right_inv e) (left_inv e))
+          (Iff.symm mathlib.Data.Set.Operations.Set.mem-preimage)
+
+  pub image-eq-preimage_symm {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β) (s : Root.Set α)
+      → ⟦ e ⟧ '' s ≡ ⟦ symm e ⟧ ⁻¹' s
+  unfolding DFunLike.coe
+  image-eq-preimage_symm e s = image_symm_eq-preimage (symm e) s
+
+pub mod Set where
+  pub mem-image-equiv {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {S : Set α} {f : α ≃ β} {x : β}
+      → x ∈ ⟦ f ⟧ '' S ↔ ⟦ Equiv.symm f ⟧ x ∈ S
+  mem-image-equiv {S} {f} {x} =
+      Iff.trans (ext_iff.0 (Equiv.image-eq-preimage_symm f S) x) mem-preimage
+
+pub mod Equiv where
+  pub symm_image-subset {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β) (s : Root.Set α)
+      (t : Root.Set β)
+      → ⟦ symm e ⟧ '' t ⊆ s ↔ t ⊆ ⟦ e ⟧ '' s
+  symm_image-subset e s t = grind (image-eq-preimage_symm, Root.Set.image-subset_iff)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β)
+      (s : Root.Set α) where
+    pub subset_symm_image : (t : Root.Set β) → s ⊆ ⟦ symm e ⟧ '' t ↔ ⟦ e ⟧ '' s ⊆ t
+    unfolding DFunLike.coe
+    subset_symm_image t = Iff.symm (symm_image-subset (symm e) t s)
+
+    pub symm_image-image : ⟦ symm e ⟧ '' (⟦ e ⟧ '' s) ≡ s
+    symm_image-image = search (LeftInverse.image-image, LeftInverse-symm)
+
+pub mod Set where
+  pub mem-image-equivᵖ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {S : Set α} {f : α ≃ β} {x : β}
+      → x ∈ᵖ ⟦ f ⟧ '' S ≡ ⟦ Equiv.symm f ⟧ x ∈ᵖ S
+  mem-image-equivᵖ = propext mem-image-equiv
+
 pub mod Equiv where
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- `PProd α β` is equivalent to `α × β`
-    unfoldable pub PProd-Equiv-Prod : α × β ≃ α × β
-    PProd-Equiv-Prod =
-        mk (λ x. (x.0, x.1)) (λ x. (x.0, x.1)) (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub PProd-Equiv-Prod_apply : (x : α × β) → ⟦ PProd-Equiv-Prod ⟧ x ≡ (x.0, x.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod
-    PProd-Equiv-Prod_apply x = refl
-
-    pub PProd-Equiv-Prod_symm_apply : (x : α × β) → ⟦ symm PProd-Equiv-Prod ⟧ x ≡ (x.0, x.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod
-    PProd-Equiv-Prod_symm_apply x = refl
-
-    mod _ {μ ν} {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ (e₁ : α ≃ β)
-        (e₂ : γ ≃ δ) where
-      -- Product of two equivalences, in terms of `PProd`. If `α ≃ β` and `γ ≃ δ`, then
-      -- `PProd α γ ≃ PProd β δ`.
-      unfoldable pub pprod_congr : α × γ ≃ β × δ
-      pprod_congr =
-          mk (λ x. (⟦ e₁ ⟧ x.0, ⟦ e₂ ⟧ x.1)) (λ x. (⟦ symm e₁ ⟧ x.0, ⟦ symm e₂ ⟧ x.1))
-            (in_all λ x. in_eq (rw (symm_apply_apply e₁ x.0, symm_apply_apply e₂ x.1)))
-            (in_all λ x. in_eq (rw (apply_symm_apply e₁ x.0, apply_symm_apply e₂ x.1)))
-
-      pub pprod_congr_symm_apply :
-          (x : β × δ) → ⟦ symm pprod_congr ⟧ x ≡ (⟦ symm e₁ ⟧ x.0, ⟦ symm e₂ ⟧ x.1)
-      unfolding DFunLike.coe pprod_congr
-      pprod_congr_symm_apply x = refl
-
-      pub pprod_congr_apply : (x : α × γ) → ⟦ pprod_congr ⟧ x ≡ (⟦ e₁ ⟧ x.0, ⟦ e₂ ⟧ x.1)
-      unfolding DFunLike.coe pprod_congr
-      pprod_congr_apply x = refl
-
-  mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ {α₂ : Type μ}
-      ⦃cα₂ : Coded α₂⦄ {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ (ea : α₁ ≃ α₂) (eb : β₁ ≃ β₂) where
-    -- Combine two equivalences using `PProd` in the domain and `Prod` in the codomain.
-    unfoldable pub pprod_prod : α₁ × β₁ ≃ α₂ × β₂
-    pprod_prod = trans (pprod_congr ea eb) PProd-Equiv-Prod
-
-    pub pprod_prod_symm_apply :
-        (a : α₂ × β₂) → ⟦ symm pprod_prod ⟧ a ≡ (⟦ symm ea ⟧ a.0, ⟦ symm eb ⟧ a.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod pprod_congr pprod_prod trans
-    pprod_prod_symm_apply a = refl
-
-    pub pprod_prod_apply : (a : α₁ × β₁) → ⟦ pprod_prod ⟧ a ≡ (⟦ ea ⟧ a.0, ⟦ eb ⟧ a.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod pprod_congr pprod_prod trans
-    pprod_prod_apply a = refl
-
-  mod _ {ℓ κ μ ν} {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {β₂ : Type κ} ⦃cβ₂ : Coded β₂⦄ {α₁ : Type μ}
-      ⦃cα₁ : Coded α₁⦄ {β₁ : Type ν} ⦃cβ₁ : Coded β₁⦄ (ea : α₁ ≃ α₂) (eb : β₁ ≃ β₂) where
-    -- Combine two equivalences using `PProd` in the codomain and `Prod` in the domain.
-    unfoldable pub prod_pprod : α₁ × β₁ ≃ α₂ × β₂
-    prod_pprod = symm (pprod_prod (symm ea) (symm eb))
-
-    pub prod_pprod_apply : (a : α₁ × β₁) → ⟦ prod_pprod ⟧ a ≡ (⟦ ea ⟧ a.0, ⟦ eb ⟧ a.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod pprod_congr pprod_prod prod_pprod trans
-    prod_pprod_apply a = refl
-
-    pub prod_pprod_symm_apply :
-        (a : α₂ × β₂) → ⟦ symm prod_pprod ⟧ a ≡ (⟦ symm ea ⟧ a.0, ⟦ symm eb ⟧ a.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod pprod_congr pprod_prod prod_pprod trans
-    prod_pprod_symm_apply a = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- `PProd α β` is equivalent to `PLift α × PLift β`
-    unfoldable pub pprod_equiv_prod_plift : α × β ≃ PLift α × PLift β
-    pprod_equiv_prod_plift = pprod_prod (symm plift) (symm plift)
-
-    pub pprod_equiv_prod_plift_symm_apply :
-        (a : PLift α × PLift β) → ⟦ symm pprod_equiv_prod_plift ⟧ a ≡ (a.0.lower, a.1.lower)
-    unfolding DFunLike.coe PProd-Equiv-Prod pprod_congr pprod_equiv_prod_plift pprod_prod plift
-        trans
-    pprod_equiv_prod_plift_symm_apply a = refl
-
-    pub pprod_equiv_prod_plift_apply :
-        (a : α × β) → ⟦ pprod_equiv_prod_plift ⟧ a ≡ (PLift.up a.0, PLift.up a.1)
-    unfolding DFunLike.coe PProd-Equiv-Prod pprod_congr pprod_equiv_prod_plift pprod_prod plift
-        trans
-    pprod_equiv_prod_plift_apply a = refl
-
-  mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ}
-      ⦃cβ₁ : Coded β₁⦄ {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ (e₁ : α₁ ≃ α₂) (e₂ : β₁ ≃ β₂) where
-    pub prod_congr-left_inv :
-        (x : α₁ × β₁) → Prod.map ⟦ symm e₁ ⟧ ⟦ symm e₂ ⟧ (Prod.map ⟦ e₁ ⟧ ⟦ e₂ ⟧ x) ≐ x
-    prod_congr-left_inv = of_true (simp (symm_apply_apply, logicᵖ))
-
-    pub prod_congr-right_inv :
-        (x : α₂ × β₂) → Prod.map ⟦ e₁ ⟧ ⟦ e₂ ⟧ (Prod.map ⟦ symm e₁ ⟧ ⟦ symm e₂ ⟧ x) ≐ x
-    prod_congr-right_inv = of_true (simp (apply_symm_apply, logicᵖ))
-
-    -- Product of two equivalences. If `α₁ ≃ α₂` and `β₁ ≃ β₂`, then `α₁ × β₁ ≃ α₂ × β₂`. This is
-    -- `Prod.map` as an equivalence.
-    unfoldable pub prod_congr : α₁ × β₁ ≃ α₂ × β₂
-    prod_congr =
-        mk (Prod.map ⟦ e₁ ⟧ ⟦ e₂ ⟧) (Prod.map ⟦ symm e₁ ⟧ ⟦ symm e₂ ⟧) (in_all prod_congr-left_inv)
-          (in_all prod_congr-right_inv)
-
-    pub prod_congr_apply : ⟦ prod_congr ⟧ ≡ Prod.map ⟦ e₁ ⟧ ⟦ e₂ ⟧
-    unfolding DFunLike.coe prod_congr
-    prod_congr_apply = refl
-
-  pub prod_congr_symm {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ} ⦃cβ₁ : Coded β₁⦄
-      {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ (e₁ : α₁ ≃ α₂) (e₂ : β₁ ≃ β₂)
-      → symm (prod_congr e₁ e₂) ≡ prod_congr (symm e₁) (symm e₂)
-  unfolding DFunLike.coe prod_congr
-  prod_congr_symm e₁ e₂ = refl
-
-  -- Type product is commutative up to an equivalence: `α × β ≃ β × α`. This is `Prod.swap` as an
-  -- equivalence.
-  unfoldable pub prod_comm {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ → α × β ≃ β × α
-  prod_comm α β = mk Prod.swap Prod.swap (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ where
-    pub coe-prod_comm : ⟦ prod_comm α β ⟧ ≡ Prod.swap
-    unfolding DFunLike.coe prod_comm
-    coe-prod_comm = refl
-
-    pub prod_comm_symm : symm (prod_comm α β) ≡ prod_comm β α
-    unfolding prod_comm
-    prod_comm_symm = refl
-
-    pub prod_comm_trans_prod_comm : trans (prod_comm α β) (prod_comm β α) ≡ Root.Equiv.refl (α × β)
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_comm trans
-    prod_comm_trans_prod_comm = refl
-
-    -- Type product is associative up to an equivalence.
-    unfoldable pub prod_assoc {μ} : (γ : Type μ) ⦃cγ : Coded γ⦄ → (α × β) × γ ≃ α × (β × γ)
-    prod_assoc γ =
-        mk (λ p. (p.0.0, (p.0.1, p.1))) (λ p. ((p.0, p.1.0), p.1.1)) (in_all λ ((_, _), _). in_refl)
-          (in_all λ (_, (_, _)). in_refl)
-
-    pub prod_assoc_symm_apply {μ} : (γ : Type μ) ⦃cγ : Coded γ⦄ (p : α × (β × γ))
-        → ⟦ symm (prod_assoc γ) ⟧ p ≡ ((p.0, p.1.0), p.1.1)
-    unfolding DFunLike.coe prod_assoc
-    prod_assoc_symm_apply γ p = refl
-
-    pub prod_assoc_apply {μ} :
-        (γ : Type μ) ⦃cγ : Coded γ⦄ (p : (α × β) × γ) → ⟦ prod_assoc γ ⟧ p ≡ (p.0.0, (p.0.1, p.1))
-    unfolding DFunLike.coe prod_assoc
-    prod_assoc_apply γ p = refl
-
-    -- Four-way commutativity of the product of types. The name matches `mul-mul-mul_comm`.
-    unfoldable pub prod_prod_prod_comm {μ ν} :
-        (γ : Type μ) ⦃cγ : Coded γ⦄ (δ : Type ν) ⦃cδ : Coded δ⦄
-        → (α × β) × (γ × δ) ≃ (α × γ) × (β × δ)
-    prod_prod_prod_comm γ δ =
-        mk (λ abcd. ((abcd.0.0, abcd.1.0), (abcd.0.1, abcd.1.1)))
-          (λ acbd. ((acbd.0.0, acbd.1.0), (acbd.0.1, acbd.1.1))) (in_all λ _. in_refl)
-          (in_all λ _. in_refl)
-
-  pub prod_comm_apply {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (x : α × β)
-      → ⟦ prod_comm α β ⟧ x ≡ Prod.swap x
-  unfolding DFunLike.coe prod_comm
-  prod_comm_apply x = refl
-
-  mod _ {ℓ κ μ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ (γ : Type μ)
-      ⦃cγ : Coded γ⦄ where
-    pub prod_prod_prod_comm_apply {ν} : (δ : Type ν) ⦃cδ : Coded δ⦄ (abcd : (α × β) × (γ × δ))
-        → ⟦ prod_prod_prod_comm α β γ δ ⟧ abcd ≡ ((abcd.0.0, abcd.1.0), (abcd.0.1, abcd.1.1))
-    unfolding DFunLike.coe prod_prod_prod_comm
-    prod_prod_prod_comm_apply δ abcd = refl
-
-    pub prod_prod_prod_comm_symm {ν} : (δ : Type ν) ⦃cδ : Coded δ⦄
-        → symm (prod_prod_prod_comm α β γ δ) ≡ prod_prod_prod_comm α γ β δ
-    unfolding prod_prod_prod_comm
-    prod_prod_prod_comm_symm δ = refl
-
-    -- `γ`-valued functions on `α × β` are equivalent to functions `α → β → γ`.
-    unfoldable pub curry : (α × β → γ) ≃ (α → β → γ)
-    curry =
-        mk Function.curry Function.uncurry (enc (Function.uncurry-curry {α = α} {β = β} {φ = γ}))
-          (enc (Function.curry-uncurry {α = α} {β = β} {φ = γ}))
-
-    pub curry_apply : ⟦ curry ⟧ ≡ Function.curry
-    unfolding DFunLike.coe curry Function.curry
-    curry_apply = refl
-
-    pub curry_symm_apply : ⟦ symm curry ⟧ ≡ Function.uncurry
-    unfolding DFunLike.coe curry Function.uncurry
-    curry_symm_apply = refl
-
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-    -- `PUnit` is a right identity for type product up to an equivalence.
-    unfoldable pub prod_punit {κ} : α × PUnit {κ} ≃ α
-    prod_punit = mk (λ p. p.0) (λ a. (a, PUnit.unit)) (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub prod_punit_symm_apply {κ} : (a : α) → ⟦ symm (prod_punit {κ}) ⟧ a ≡ (a, PUnit.unit)
-    unfolding DFunLike.coe prod_punit
-    prod_punit_symm_apply a = refl
-
-    pub prod_punit_apply {κ} : (p : α × PUnit {κ}) → ⟦ prod_punit {κ} ⟧ p ≡ p.0
-    unfolding DFunLike.coe prod_punit
-    prod_punit_apply p = refl
-
-    -- `PUnit` is a left identity for type product up to an equivalence.
-    unfoldable pub punit_prod {κ} : PUnit {κ} × α ≃ α
-    punit_prod =
-        Trans-trans ⦃i = has_trans⦄ {a = ⟨ PUnit × α ⟩} {b = ⟨ α × PUnit ⟩} {c = ⟨ α ⟩}
-          (prod_comm PUnit α) prod_punit
-
-    pub punit_prod_symm_apply {κ} : (a : α) → ⟦ symm (punit_prod {κ}) ⟧ a ≡ (PUnit.unit, a)
-    unfolding DFunLike.coe prod_comm prod_punit punit_prod trans
-    punit_prod_symm_apply a = refl
-
-    pub punit_prod_apply {κ} : (a : PUnit {κ} × α) → ⟦ punit_prod {κ} ⟧ a ≡ a.1
-    unfolding DFunLike.coe prod_comm prod_punit punit_prod trans
-    punit_prod_apply a = refl
-
-    -- `PUnit` is a right identity for dependent type product up to an equivalence.
-    unfoldable pub sigma_punit {κ} : Sigma (λ (_ : α). PUnit {κ}) ≃ α
-    sigma_punit =
-        mk (λ p. p.fst) (λ a. Sigma.mk a PUnit.unit) (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub sigma_punit_symm_apply_snd {κ} : (a : α) → (⟦ symm (sigma_punit {κ}) ⟧ a).snd ≡ PUnit.unit
-    sigma_punit_symm_apply_snd a = refl
-
-    pub sigma_punit_apply {κ} : (p : Sigma λ (_ : α). PUnit {κ}) → ⟦ sigma_punit {κ} ⟧ p ≡ p.fst
-    unfolding DFunLike.coe sigma_punit
-    sigma_punit_apply p = refl
-
-    pub sigma_punit_symm_apply_fst {κ} : (a : α) → (⟦ symm (sigma_punit {κ}) ⟧ a).fst ≡ a
-    unfolding DFunLike.coe sigma_punit
-    sigma_punit_symm_apply_fst a = refl
-
-    -- Any `Unique` type is a right identity for type product up to equivalence.
-    unfoldable pub prod_unique {κ} : (β : Type κ) ⦃cβ : Coded β⦄ ⦃uqβ : Unique β⦄ → α × β ≃ α
-    prod_unique β = trans (prod_congr (Root.Equiv.refl α) (equiv_punit β)) (prod_punit {0})
-
-    -- Any `Unique` type is a left identity for type product up to equivalence.
-    unfoldable pub unique_prod {κ} : (β : Type κ) ⦃cβ : Coded β⦄ ⦃uqβ : Unique β⦄ → β × α ≃ α
-    unique_prod β = trans (prod_congr (equiv_punit β) (Root.Equiv.refl α)) (punit_prod {0})
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uqβ : Unique β⦄ where
-    pub coe-prod_unique : ⟦ prod_unique α β ⟧ ≡ λ a. a.0
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_congr prod_punit prod_unique
-        trans
-    coe-prod_unique = refl
-
-    pub prod_unique_apply : (x : α × β) → ⟦ prod_unique α β ⟧ x ≡ x.0
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_congr prod_punit prod_unique
-        trans
-    prod_unique_apply x = refl
-
-    pub prod_unique_symm_apply : (x : α) → ⟦ symm (prod_unique α β) ⟧ x ≡ (x, default)
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_congr prod_punit prod_unique
-        equiv_punit of_unique trans
-    prod_unique_symm_apply x = refl
-
-    pub coe-unique_prod : ⟦ unique_prod α β ⟧ ≡ λ a. a.1
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_comm prod_congr prod_punit
-        punit_prod unique_prod trans
-    coe-unique_prod = refl
-
-    pub unique_prod_apply : (x : β × α) → ⟦ unique_prod α β ⟧ x ≡ x.1
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_comm prod_congr prod_punit
-        punit_prod unique_prod trans
-    unique_prod_apply x = refl
-
-    pub unique_prod_symm_apply : (x : α) → ⟦ symm (unique_prod α β) ⟧ x ≡ (default, x)
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_comm prod_congr prod_punit
-        punit_prod unique_prod equiv_punit of_unique trans
-    unique_prod_symm_apply x = refl
-
-  -- Any family of `Unique` types is a right identity for dependent type product up to
-  -- equivalence.
-  unfoldable pub sigma_unique {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄
-      ⦃uqβ : (a : α) → Unique (β a)⦄
-      → Sigma β ≃ α
-  sigma_unique α β = trans (sigma_congr_right λ a. equiv_punit (β a)) (sigma_punit {ℓ, 0} α)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃uqβ : (a : α) → Unique (β a)⦄ where
-      pub coe-sigma_unique : ⟦ sigma_unique α β ⟧ ≡ λ a. a.fst
-      unfolding DFunLike.coe sigma_punit sigma_unique sigma_congr_right trans
-      coe-sigma_unique = refl
-
-      pub sigma_unique_apply : (x : Sigma β) → ⟦ sigma_unique α β ⟧ x ≡ x.fst
-      unfolding DFunLike.coe sigma_punit sigma_unique sigma_congr_right trans
-      sigma_unique_apply x = refl
-
-      pub sigma_unique_symm_apply : (x : α) → ⟦ symm (sigma_unique α β) ⟧ x ≡ Sigma.mk x default
-      unfolding DFunLike.coe sigma_punit sigma_unique equiv_punit of_unique sigma_congr_right trans
-      sigma_unique_symm_apply x = refl
-
-    pub unique_sigma-fst-eq-default {κ} :
-        (β : α → Type κ) ⦃uqα : Unique α⦄ (p : Sigma β) → p.fst ≐ default
-    unique_sigma-fst-eq-default β p = in_eq (Unique.eq_default p.fst)
-
-    -- Any `Unique` type is a left identity for type sigma up to equivalence. Compare with
-    -- `unique_prod` which is non-dependent.
-    unfoldable pub unique_sigma {κ} :
-        (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄ ⦃uqα : Unique α⦄ → Sigma β ≃ β default
-    unique_sigma β =
-        mk (λ p. Eq.rec {motive = λ x _. β x} p.snd (in_eq (Unique.eq_default p.fst)))
-          (Sigma.mk {β = β} default)
-          (in_all λ x. in_eq (
-            Sigma.ext (Unique.default_eq x.fst)
-              (eq_rec-heq {φ = β} (in_eq (Unique.eq_default x.fst)) x.snd)))
-          (in_all λ x. in_eq (
-            Eq.rec_refl α cα default (λ x _. β x) x
-              (unique_sigma-fst-eq-default β (Sigma.mk default x))))
-
-    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃uqα : Unique α⦄ where
-      pub unique_sigma_apply : (x : Sigma β)
-          → ⟦ unique_sigma β ⟧ x
-            ≡ Eq.rec {motive = λ x _. β x} x.snd (in_eq (Unique.eq_default x.fst))
-      unfolding DFunLike.coe unique_sigma
-      unique_sigma_apply x = refl
-
-      pub unique_sigma_symm_apply :
-          (y : β default) → ⟦ symm (unique_sigma β) ⟧ y ≡ Sigma.mk default y
-      unfolding DFunLike.coe unique_sigma
-      unique_sigma_symm_apply y = refl
-
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-    -- `Empty` type is a right absorbing element for type product up to an equivalence.
-    unfoldable pub prod_empty : α × Empty ≃ Empty
-    prod_empty = equiv_empty (α × Empty)
-
-    -- `Empty` type is a left absorbing element for type product up to an equivalence.
-    unfoldable pub empty_prod : Empty × α ≃ Empty
-    empty_prod = equiv_empty (Empty × α)
-
-    -- `PEmpty` type is a right absorbing element for type product up to an equivalence.
-    unfoldable pub prod_pempty {κ μ} : α × PEmpty {κ} ≃ PEmpty {μ}
-    prod_pempty = equiv_pempty (α × PEmpty)
-
-    -- `PEmpty` type is a left absorbing element for type product up to an equivalence.
-    unfoldable pub pempty_prod {κ μ} : PEmpty {κ} × α ≃ PEmpty {μ}
-    pempty_prod = equiv_pempty (PEmpty × α)
-
-  mod _ {ℓ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ where
-    -- A family of equivalences `(a : α₁) → β₁ ≃ β₂` generates an equivalence
-    -- between `β₁ × α₁` and `β₂ × α₁`.
-    unfoldable pub prod_congr_left {κ μ} :
-        {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄ (e : α₁ → β₁ ≃ β₂)
-        → β₁ × α₁ ≃ β₂ × α₁
-    prod_congr_left e =
-        mk (λ ab. (⟦ e ab.1 ⟧ ab.0, ab.1)) (λ ab. (⟦ symm (e ab.1) ⟧ ab.0, ab.1))
-          (of_true (simp (symm_apply_apply, logicᵖ))) (of_true (simp (apply_symm_apply, logicᵖ)))
-
-    mod _ {κ μ} {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄ where
-      pub prod_congr_left_apply_snd :
-          (e : α₁ → β₁ ≃ β₂) (ab : β₁ × α₁) → (⟦ prod_congr_left e ⟧ ab).1 ≡ ab.1
-      unfolding DFunLike.coe prod_congr_left
-      prod_congr_left_apply_snd e ab = refl
-
-      pub prod_congr_left_apply_fst :
-          (e : α₁ → β₁ ≃ β₂) (ab : β₁ × α₁) → (⟦ prod_congr_left e ⟧ ab).0 ≡ ⟦ e ab.1 ⟧ ab.0
-      unfolding DFunLike.coe prod_congr_left
-      prod_congr_left_apply_fst e ab = refl
-
-      pub prod_congr_left_apply :
-          (e : α₁ → β₁ ≃ β₂) (b : β₁) (a : α₁) → ⟦ prod_congr_left e ⟧ (b, a) ≡ (⟦ e a ⟧ b, a)
-      unfolding DFunLike.coe prod_congr_left
-      prod_congr_left_apply e b a = refl
-
-      pub prod_congr_refl_right :
-          (e : β₁ ≃ β₂) → prod_congr e (Root.Equiv.refl α₁) ≡ prod_congr_left λ _. e
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_congr prod_congr_left
-      prod_congr_refl_right e = refl
-
-      pub prod_congr_left_symm :
-          (e : α₁ → β₁ ≃ β₂) → symm (prod_congr_left e) ≡ prod_congr_left (symm ∘ e)
-      unfolding DFunLike.coe prod_congr_left
-      prod_congr_left_symm e = refl
-
-      -- A family of equivalences `(a : α₁) → β₁ ≃ β₂` generates an equivalence
-      -- between `α₁ × β₁` and `α₁ × β₂`.
-      unfoldable pub prod_congr_right : (e : α₁ → β₁ ≃ β₂) → α₁ × β₁ ≃ α₁ × β₂
-      prod_congr_right e =
-          mk (λ ab. (ab.0, ⟦ e ab.0 ⟧ ab.1)) (λ ab. (ab.0, ⟦ symm (e ab.0) ⟧ ab.1))
-            (of_true (simp (symm_apply_apply, logicᵖ))) (of_true (simp (apply_symm_apply, logicᵖ)))
-
-      pub prod_congr_right_apply_fst :
-          (e : α₁ → β₁ ≃ β₂) (ab : α₁ × β₁) → (⟦ prod_congr_right e ⟧ ab).0 ≡ ab.0
-      unfolding DFunLike.coe prod_congr_right
-      prod_congr_right_apply_fst e ab = refl
-
-      pub prod_congr_right_apply_snd :
-          (e : α₁ → β₁ ≃ β₂) (ab : α₁ × β₁) → (⟦ prod_congr_right e ⟧ ab).1 ≡ ⟦ e ab.0 ⟧ ab.1
-      unfolding DFunLike.coe prod_congr_right
-      prod_congr_right_apply_snd e ab = refl
-
-      pub prod_congr_right_apply :
-          (e : α₁ → β₁ ≃ β₂) (a : α₁) (b : β₁) → ⟦ prod_congr_right e ⟧ (a, b) ≡ (a, ⟦ e a ⟧ b)
-      unfolding DFunLike.coe prod_congr_right
-      prod_congr_right_apply e a b = refl
-
-      pub prod_congr_refl_left :
-          (e : β₁ ≃ β₂) → prod_congr (Root.Equiv.refl α₁) e ≡ prod_congr_right λ _. e
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe prod_congr prod_congr_right
-      prod_congr_refl_left e = refl
-
-    mod _ {κ μ} {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type μ} ⦃cβ₂ : Coded β₂⦄
-        (e : α₁ → β₁ ≃ β₂) where
-      pub prod_congr_right_symm : symm (prod_congr_right e) ≡ prod_congr_right (symm ∘ e)
-      unfolding DFunLike.coe prod_congr_right
-      prod_congr_right_symm = refl
-
-      pub prod_congr_left_trans_prod_comm :
-          trans (prod_congr_left e) (prod_comm β₂ α₁) ≡ trans (prod_comm β₁ α₁) (prod_congr_right e)
-      unfolding DFunLike.coe prod_comm prod_congr_left prod_congr_right trans
-      prod_congr_left_trans_prod_comm = ext λ x. refl
-
-      pub prod_congr_right_trans_prod_comm :
-          trans (prod_congr_right e) (prod_comm α₁ β₂) ≡ trans (prod_comm α₁ β₁) (prod_congr_left e)
-      unfolding DFunLike.coe prod_comm prod_congr_left prod_congr_right trans
-      prod_congr_right_trans_prod_comm = ext λ x. refl
-
-      pub sigma_congr_right-Sigma-Equiv-Prod :
-          trans (sigma_congr_right e) (Sigma-Equiv-Prod α₁ β₂)
-          ≡ trans (Sigma-Equiv-Prod α₁ β₁) (prod_congr_right e)
-      unfolding DFunLike.coe prod_congr_right Sigma-Equiv-Prod sigma_congr_right trans
-      sigma_congr_right-Sigma-Equiv-Prod = ext λ x. refl
-
-      pub Sigma-Equiv-Prod-sigma_congr_right :
-          trans (symm (Sigma-Equiv-Prod α₁ β₁)) (sigma_congr_right e)
-          ≡ trans (prod_congr_right e) (symm (Sigma-Equiv-Prod α₁ β₂))
-      unfolding DFunLike.coe prod_congr_right Sigma-Equiv-Prod sigma_congr_right trans
-      Sigma-Equiv-Prod-sigma_congr_right = refl
-
-    mod _ {κ μ ν} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type ν}
-        ⦃cβ₂ : Coded β₂⦄ (e₁ : α₁ ≃ α₂) (e₂ : α₁ → β₁ ≃ β₂) where
-      -- A variation on `prod_congr` where the equivalence in the second component can depend
-      -- on the first component. A typical example is a shear mapping, explaining the name of this
-      -- declaration.
-      unfoldable pub prod_shear : α₁ × β₁ ≃ α₂ × β₂
-      prod_shear =
-          mk (λ x. (⟦ e₁ ⟧ x.0, ⟦ e₂ x.0 ⟧ x.1))
-            (λ y. (⟦ symm e₁ ⟧ y.0, ⟦ symm (e₂ (⟦ symm e₁ ⟧ y.0)) ⟧ y.1))
-            (of_true (simp (symm_apply_apply, logicᵖ))) (of_true (simp (apply_symm_apply, logicᵖ)))
-
-      pub prod_shear_symm_apply :
-          ⟦ symm prod_shear ⟧ ≡ λ y. (⟦ symm e₁ ⟧ y.0, ⟦ symm (e₂ (⟦ symm e₁ ⟧ y.0)) ⟧ y.1)
-      unfolding DFunLike.coe prod_shear
-      prod_shear_symm_apply = refl
-
-      pub prod_shear_apply : ⟦ prod_shear ⟧ ≡ λ x. (⟦ e₁ ⟧ x.0, ⟦ e₂ x.0 ⟧ x.1)
-      unfolding DFunLike.coe prod_shear
-      prod_shear_apply = refl
-
-  pub mod Perm where
-    mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {β₁ : Type κ} ⦃cβ₁ : Coded β₁⦄
-        ⦃dα₁ : DecidableEq α₁⦄ where
-      -- `prod_extend_right a e` extends `e : Perm β` to `Perm (α × β)` by sending `(a, b)`
-      -- to `(a, e b)` and keeping the other `(a', b)` fixed.
-      unfoldable pub prod_extend_right : α₁ → (e : Perm β₁) → Perm (α₁ × β₁)
-      prod_extend_right a e =
-          mk (λ ab. if ab.0 ≡ᵖ a then (a, ⟦ e ⟧ ab.1) else ab)
-            (λ ab. if ab.0 ≡ᵖ a then (a, ⟦ symm e ⟧ ab.1) else ab)
-            (in_all λ x. in_eq (go ⟦ e ⟧ ⟦ symm e ⟧ (symm_apply_apply e) x))
-            (in_all λ x. in_eq (go ⟦ symm e ⟧ ⟦ e ⟧ (apply_symm_apply e) x))
+    pub eq-image_iff_symm_image-eq :
+        (e : α ≃ β) (s : Root.Set α) (t : Root.Set β) → t ≡ ⟦ e ⟧ '' s ↔ ⟦ symm e ⟧ '' t ≡ s
+    eq-image_iff_symm_image-eq e s t =
+        grind (Injective.eq_iff', symm_image-image, Injective.image-Injective, injective)
+
+    pub image_symm_image : (e : α ≃ β) (s : Root.Set β) → ⟦ e ⟧ '' (⟦ symm e ⟧ '' s) ≡ s
+    unfolding DFunLike.coe
+    image_symm_image e s = symm_image-image (symm e) s
+
+    pub image-preimage : (e : α ≃ β) (s : Root.Set β) → ⟦ e ⟧ '' (⟦ e ⟧ ⁻¹' s) ≡ s
+    image-preimage e s = search (Surjective.image-preimage, surjective)
+
+    pub preimage-image : (e : α ≃ β) (s : Root.Set α) → ⟦ e ⟧ ⁻¹' (⟦ e ⟧ '' s) ≡ s
+    preimage-image e s = search (Injective.preimage-image, injective)
+
+    pub image-compl : (f : α ≃ β) (s : Root.Set α) → ⟦ f ⟧ '' s ᶜ ≡ (⟦ f ⟧ '' s) ᶜ
+    image-compl f s = search (Root.Set.image-compl-eq, bijective)
+
+    pub symm_preimage-preimage : (e : α ≃ β) (s : Root.Set β) → ⟦ symm e ⟧ ⁻¹' ⟦ e ⟧ ⁻¹' s ≡ s
+    symm_preimage-preimage e s = LeftInverse.preimage-preimage (RightInverse-symm e) s
+
+    pub preimage_symm_preimage : (e : α ≃ β) (s : Root.Set α) → ⟦ e ⟧ ⁻¹' ⟦ symm e ⟧ ⁻¹' s ≡ s
+    preimage_symm_preimage e s = search (LeftInverse.preimage-preimage, LeftInverse-symm)
+
+    pub preimage-subset : (e : α ≃ β) (s t : Root.Set β) → ⟦ e ⟧ ⁻¹' s ⊆ ⟦ e ⟧ ⁻¹' t ↔ s ⊆ t
+    preimage-subset e s t = search (Surjective.preimage-subset-preimage_iff, surjective)
+
+    pub image-subset : (e : α ≃ β) (s t : Root.Set α) → ⟦ e ⟧ '' s ⊆ ⟦ e ⟧ '' t ↔ s ⊆ t
+    image-subset e s t = search (Root.Set.image-subset-image_iff, injective)
+
+    pub image-eq_iff_eq : (e : α ≃ β) (s t : Root.Set α) → ⟦ e ⟧ '' s ≡ ⟦ e ⟧ '' t ↔ s ≡ t
+    image-eq_iff_eq e s t = search (Root.Set.image-eq-image, injective)
+
+    pub preimage-eq_iff_eq-image :
+        (e : α ≃ β) (s : Root.Set β) (t : Root.Set α) → ⟦ e ⟧ ⁻¹' s ≡ t ↔ s ≡ ⟦ e ⟧ '' t
+    preimage-eq_iff_eq-image e s t = search (Root.Set.preimage-eq_iff_eq-image, bijective)
+
+    pub preimage-eq_iff_eq-imageᵖ :
+        (e : α ≃ β) (s : Root.Set β) (t : Root.Set α) → ⟦ e ⟧ ⁻¹' s ≡ᵖ t ≡ s ≡ᵖ ⟦ e ⟧ '' t
+    preimage-eq_iff_eq-imageᵖ e s t = eqv (preimage-eq_iff_eq-image e s t)
+
+    pub eq-preimage_iff_image-eq :
+        (e : α ≃ β) (s : Root.Set α) (t : Root.Set β) → s ≡ ⟦ e ⟧ ⁻¹' t ↔ ⟦ e ⟧ '' s ≡ t
+    eq-preimage_iff_image-eq e s t = search (Root.Set.eq-preimage_iff_image-eq, bijective)
+
+    pub set_of_pred_apply_symm_eq-image-set_of_pred :
+        (e : α ≃ β) (p : α → Ω) → set_of (λ b. p (⟦ symm e ⟧ b)) ≡ ⟦ e ⟧ '' set_of p
+    set_of_pred_apply_symm_eq-image-set_of_pred e p =
+        rw (image-eq-preimage_symm, Root.Set.preimage-of_pred-eq)
+
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ {s : Root.Set α} {t : Root.Set β} {u : Root.Set γ} where
+      pub prod_assoc_preimage : ⟦ prod_assoc α β γ ⟧ ⁻¹' s ×ˢ t ×ˢ u ≡ (s ×ˢ t) ×ˢ u
+      prod_assoc_preimage = Root.Set.ext λ x.
+          simp (Root.Set.mem-preimage, prod_assoc_apply, Root.Set.mem-prod) (Iff.symm and_assoc)
+
+      pub prod_assoc_symm_preimage : ⟦ symm (prod_assoc α β γ) ⟧ ⁻¹' (s ×ˢ t) ×ˢ u ≡ s ×ˢ t ×ˢ u
+      prod_assoc_symm_preimage =
+          Root.Set.ext
+            λ x. simp (Root.Set.mem-preimage, prod_assoc_symm_apply, Root.Set.mem-prod) and_assoc
+
+      pub prod_assoc_image : ⟦ prod_assoc α β γ ⟧ '' (s ×ˢ t) ×ˢ u ≡ s ×ˢ t ×ˢ u
+      prod_assoc_image = rw image-eq-preimage_symm prod_assoc_symm_preimage
+
+      pub prod_assoc_symm_image : ⟦ symm (prod_assoc α β γ) ⟧ '' s ×ˢ t ×ˢ u ≡ (s ×ˢ t) ×ˢ u
+      unfolding prod_assoc
+      prod_assoc_symm_image = rw image-eq-preimage_symm prod_assoc_preimage
+
+    -- A set `s` in `α × β` is equivalent to the sigma-type `Sigma λ x. set_of λ y. (x, y) ∈ᵖ s`.
+    unfoldable pub set_prod_equiv_sigma :
+        (s : Root.Set (α × β)) → ↥ s ≃ Sigma λ (x : α). ↥ (set_of λ (y : β). （ x ， y ） ∈ᵖ s)
+    unfolding mathlib.Data.Set.Defs.Set ◌∈ᵖ◌
+    set_prod_equiv_sigma s =
+        mk (λ x. Sigma.mk x.0.0 (x.0.1, x.1)) (λ x. ((x.fst, x.snd.0), x.snd.1))
+          (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+    mod _ (e : α ≃ β) where
+      -- If `α` is equivalent to `β`, then `Set α` is equivalent to `Set β`.
+      --
+      -- See also `Equiv.finset_congr`.
+      unfoldable pub set_congr : Root.Set α ≃ Root.Set β
+      unfolding DFunLike.coe
+      set_congr =
+          mk (⟦ e ⟧ ''◌) (⟦ symm e ⟧ ''◌) (enc (symm_image-image e))
+            (enc (symm_image-image (symm e)))
+
+      pub set_congr_apply : (s : Root.Set α) → ⟦ set_congr ⟧ s ≡ ⟦ e ⟧ '' s
+      unfolding DFunLike.coe set_congr mathlib.Data.Set.Defs.Set.image
+      set_congr_apply s = refl
+
+      pub set_congr_symm_apply : (t : Root.Set β) → ⟦ symm set_congr ⟧ t ≡ ⟦ symm e ⟧ '' t
+      unfolding DFunLike.coe set_congr mathlib.Data.Set.Defs.Set.image
+      set_congr_symm_apply t = refl
+
+      pub image-symm_apply_mem : (s : Root.Set α) (y : ↥ (⟦ e ⟧ '' s)) → ⟦ symm e ⟧ y.0 ∈ s
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.image ◌∈ᵖ◌
+      image-symm_apply_mem s y =
+          let (val, property) = y in
+          obtain {P = λ a. a ∈ s × ⟦ e ⟧ a ≡ val} (dec property) λ (a : α) (m, right).
+            Eq.rec⁰
+              {motive = λ val right.
+                ⟦ symm e ⟧ (⟮◌，◌⟯ {p = ◌∈ᵖ ⟦ e ⟧ '' s} val (in_ex a (in_and m right))).0 ∈ᵖ s}
+              (simp symm_apply_apply m) right
+
+      pub image-apply_mem-image : (s : Root.Set α) (x : ↥ s) → ⟦ e ⟧ x.0 ∈ ⟦ e ⟧ '' s
+      image-apply_mem-image s x = simp (Up.Set.Set.mem-image-equiv, symm_apply_apply) x.1
+
+      -- A set is equivalent to its image under an equivalence.
+      unfoldable pub image : (s : Root.Set α) → ↥ s ≃ ↥ (⟦ e ⟧ '' s)
+      image s =
+          mk (λ x. (⟦ e ⟧ x.0, simp (Up.Set.Set.mem-image-equiv, symm_apply_apply) x.1))
+            (λ y. (⟦ symm e ⟧ y.0, Up.Set.Set.mem-image-equiv.0 y.1))
+            (in_all λ x. in_eq (Subtype.ext (symm_apply_apply e x.0)))
+            (in_all λ y. in_eq (Subtype.ext (apply_symm_apply e y.0)))
+
+      pub image_symm_apply_coe :
+          (s : Root.Set α) (y : ↥ (⟦ e ⟧ '' s)) → (⟦ symm (image s) ⟧ y).0 ≡ ⟦ symm e ⟧ y.0
+      unfolding DFunLike.coe image
+      image_symm_apply_coe s y = refl
+
+      pub image_apply_coe : (s : Root.Set α) (x : ↥ s) → (⟦ image s ⟧ x).0 ≡ ⟦ e ⟧ x.0
+      unfolding DFunLike.coe image
+      image_apply_coe s x = refl
+
+    mod _ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {e : α ≃ β} (s : Root.Set α) where
+      pub image-Monotone : (hs : Monotone ⟦ e ⟧) → Monotone ⟦ image e s ⟧
+      unfolding DFunLike.coe image ◌≤ᵖ◌
+      image-Monotone hs = Monotone.fold λ a b. Monotone.unfold hs a.0 b.0
+
+      pub image-Antitone : (hs : Antitone ⟦ e ⟧) → Antitone ⟦ image e s ⟧
+      unfolding Antitoneᵖ DFunLike.coe image ◌≤ᵖ◌
+      image-Antitone hs = Antitone.comp-Monotone {γ = β} hs (Subtype.mono_coe _)
+
+      pub image-StrictMono : (hs : StrictMono ⟦ e ⟧) → StrictMono ⟦ image e s ⟧
+      unfolding DFunLike.coe image StrictMonoᵖ ◌<ᵖ◌
+      image-StrictMono hs = StrictMono.comp {γ = β} hs (Subtype.StrictMono-coe _)
+
+      pub image-StrictAnti : (hs : StrictAnti ⟦ e ⟧) → StrictAnti ⟦ image e s ⟧
+      unfolding DFunLike.coe image StrictAntiᵖ ◌<ᵖ◌
+      image-StrictAnti hs = StrictAnti.comp-StrictMono {γ = β} hs (Subtype.StrictMono-coe _)
+
+  pub mod Set where
+    mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
+      -- `univ α` is equivalent to `α`.
+      unfoldable pub univ : ↥ (Root.Set.univ {α = α}) ≃ α
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.univ ◌∈ᵖ◌
+      univ = mk (λ s. s.0) (λ a. (a, in_true)) (in_all λ (_, _). in_refl) (in_all λ _. in_refl)
+
+      pub univ_symm_apply : (a : α)
+          → ⟦ symm univ ⟧ a
+            ≡ (a, unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.univ ◌∈ᵖ◌ in in_true)
+      unfolding DFunLike.coe univ
+      univ_symm_apply a = refl
+
+      pub univ_apply : (s : Subtype λ (x : α). x ∈ᵖ Root.Set.univ {α = α}) → ⟦ univ ⟧ s ≡ s.0
+      unfolding DFunLike.coe univ
+      univ_apply s = refl
+
+      -- An empty set is equivalent to the `Empty` type.
+      unfoldable pub empty : ↥ (∅ {α = Root.Set α}) ≃ Empty
+      empty = equiv_empty (↥ (∅ {α = Root.Set α}))
+
+      -- An empty set is equivalent to a `PEmpty` type.
+      unfoldable pub pempty {κ} : ↥ (∅ {α = Root.Set α}) ≃ PEmpty {κ}
+      pempty = equiv_pempty (↥ (∅ {α = Root.Set α}))
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      -- If sets `s` and `t` are separated by a decidable predicate, then `s ∪ t` is equivalent to
+      -- `↥ s ⊎ ↥ t`.
+      unfoldable pub union' :
+          {s t : Root.Set α} (p : α → Ω) ⦃dp : DecidablePred p⦄ (hs : (x : α) → x ∈ s → El (p x))
+          (ht : (x : α) → x ∈ t → ¬ El (p x))
+          → ↥ (s ∪ t) ≃ ↥ s ⊎ ↥ t
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.union ◌∈ᵖ◌
+      union' {s} {t} p hs ht =
+          mk f g
+            (in_all λ x.
+              by_em (El (p x.0)) (λ h. in_eq (rw (dite-eq_left h) refl))
+                λ n. in_eq (rw (dite-eq_right n) refl))
+            (in_all λ o. in_eq (r o))
         where
-          go : (f g : β₁ → β₁)
-              → ((y : β₁) → g (f y) ≡ y)
-              → (x : α₁ × β₁)
-              → (if (if x.0 ≡ᵖ a then (a, f x.1) else x).0 ≡ᵖ a
-                  then (a, g (if x.0 ≡ᵖ a then (a, f x.1) else x).1)
-                  else if x.0 ≡ᵖ a then (a, f x.1)
-                  else x)
-                ≡ x
-          go f g k x =
-              by_em (El (x.0 ≡ᵖ a))
-                (λ h.
-                  rw (ite-eq_left h, ite-eq_left in_refl, k) (ap (λ y. (y, x.1)) (sym (out_eq h))))
-                λ n. rw (ite-eq_right n, ite-eq_right n) refl
+          f : ↥ (s ∪ t) → ↥ s ⊎ ↥ t
+          f x =
+              dite (p x.0)
+                (λ hp. Sum.inl (x.0, or_elim (out_or x.1) (λ a. a) λ b. absurd (ht _ b hp)))
+                λ hp. Sum.inr (x.0, or_elim (out_or x.1) (λ a. absurd (out_not hp (hs _ a))) λ b. b)
 
-      pub prod_extend_right_apply_eq :
-          (a : α₁) (e : Perm β₁) (b : β₁) → ⟦ prod_extend_right a e ⟧ (a, b) ≡ (a, ⟦ e ⟧ b)
-      unfolding DFunLike.coe prod_extend_right
-      prod_extend_right_apply_eq a e b = ite-eq_left in_refl {e = (a, b)}
+          g : ↥ s ⊎ ↥ t → ↥ (s ∪ t)
+          g o = elim o as (λ _. ↥ (s ∪ t)) [
+            | Sum.inl x ↦ (x.0, in_left x.1)
+            | Sum.inr x ↦ (x.0, in_right x.1)
+          ]
 
-      pub prod_extend_right_apply_ne : (e : Perm β₁) {a a' : α₁} (h : a' ≢ a) (b : β₁)
-          → ⟦ prod_extend_right a e ⟧ (a', b) ≡ (a', b)
-      unfolding DFunLike.coe prod_extend_right
-      prod_extend_right_apply_ne e {a} h b = ite-eq_right (λ q. h (out_eq q)) {t = （ a ， ⟦ e ⟧ b ）}
+          r : (o : ↥ s ⊎ ↥ t) → f (g o) ≡ o
+          r (Sum.inl x) = rw (dite-eq_left (hs _ x.1)) refl
+          r (Sum.inr x) = rw (dite-eq_right (ht _ x.1)) refl
 
-      pub eq_of_prod_extend_right-ne :
-          {e : Perm β₁} {a a' : α₁} {b : β₁} (h : ⟦ prod_extend_right a e ⟧ (a', b) ≢ (a', b))
-          → a' ≡ a
-      eq_of_prod_extend_right-ne {e} {b} h = suppose_not λ n. h (prod_extend_right_apply_ne e n b)
+      mod _ {s t : Root.Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (H : Disjoint s t) where
+        -- If sets `s` and `t` are disjoint, then `s ∪ t` is equivalent to `↥ s ⊎ ↥ t`.
+        unfoldable pub union : ↥ (s ∪ t) ≃ ↥ s ⊎ ↥ t
+        union = union' (◌∈ᵖ s) (λ _. id) λ x xt xs. Root.Set.Disjoint.left.0 H x xs xt
 
-      pub fst-prod_extend_right :
-          (a : α₁) (e : Perm β₁) (ab : α₁ × β₁) → (⟦ prod_extend_right a e ⟧ ab).0 ≡ ab.0
-      unfolding DFunLike.coe prod_extend_right
-      fst-prod_extend_right a e ab =
-          by_em (ab.0 ≡ a)
-            (λ h. rw (ite-eq_left_of_eq-true _ _ (propext (λ _. in_true, λ _. in_eq h))) (sym h))
-            λ n.
-              rw
-                (ite-eq_right_of_eq-false _ _
-                  (propext (λ q. absurd (n (out_eq q)), λ f. absurd (out_false f))))
-                refl
+        pub union_apply_left : {a : ↥ (s ∪ t)} (ha : a.0 ∈ s) → ⟦ union ⟧ a ≡ Sum.inl (a.0, ha)
+        unfolding DFunLike.coe union union'
+        union_apply_left {a} ha = dite-eq_left {h = dαs a.0} ha
 
-  mod _ {ℓ κ μ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄
-      (γ : α → Type μ) ⦃cγ : (a : α) → Coded (γ a)⦄ where
-    -- The type of functions to a product `β × γ` is equivalent to the type of pairs of functions
-    -- `α → β` and `α → γ`.
-    unfoldable pub arrow_prod_equiv_prod_arrow :
-        ((i : α) → β i × γ i) ≃ ((i : α) → β i) × ((i : α) → γ i)
-    arrow_prod_equiv_prod_arrow =
-        mk (λ f. (λ c. (f c).0, λ c. (f c).1)) (λ p c. (p.0 c, p.1 c)) (in_all λ _. in_refl)
-          (in_all λ _. in_refl)
+        pub union_apply_right : {a : ↥ (s ∪ t)} (ha : a.0 ∈ t) → ⟦ union ⟧ a ≡ Sum.inr (a.0, ha)
+        unfolding DFunLike.coe union union'
+        union_apply_right {a} ha =
+            dite-eq_right {h = dαs a.0}
+              λ h. mathlib.Data.Set.Disjoint.Set.Disjoint.left.0 H a.0 h ha
 
-    pub arrow_prod_equiv_prod_arrow_symm_apply : (p : ((i : α) → β i) × ((i : α) → γ i)) (c : α)
-        → ⟦ symm arrow_prod_equiv_prod_arrow ⟧ p c ≡ (p.0 c, p.1 c)
-    unfolding DFunLike.coe arrow_prod_equiv_prod_arrow
-    arrow_prod_equiv_prod_arrow_symm_apply p c = refl
+        pub union_symm_apply_left : (a : ↥ s)
+            → ⟦ symm union ⟧ (Sum.inl a)
+              ≡ (a.0, unfold law in simp (Root.Set.mem-union, ↔-true a.1, logic) tt)
+        unfolding DFunLike.coe union union'
+        union_symm_apply_left a = refl
 
-    pub arrow_prod_equiv_prod_arrow_apply :
-        (f : (i : α) → β i × γ i) → ⟦ arrow_prod_equiv_prod_arrow ⟧ f ≡ (λ c. (f c).0, λ c. (f c).1)
-    unfolding DFunLike.coe arrow_prod_equiv_prod_arrow
-    arrow_prod_equiv_prod_arrow_apply f = refl
+        pub union_symm_apply_right : (a : ↥ t)
+            → ⟦ symm union ⟧ (Sum.inr a)
+              ≡ (a.0, unfold law in simp (Root.Set.mem-union, ↔-true a.1, logic) tt)
+        unfolding DFunLike.coe union union'
+        union_symm_apply_right a = refl
 
-  pub sum_pi_equiv_prod_pi-left_inv {ℓ κ μ} :
-      {ι : Type ℓ} {ι' : Type κ} (π : ι ⊎ ι' → Type μ) ⦃cπ : (a : ι ⊎ ι') → Coded (π a)⦄
-      (f : (i : ι ⊎ ι') → π i)
-      → (λ t. elim t as π [
-        | Sum.inl i ↦
-            (（◌，◌） {α = (i : ι) → π (Sum.inl i)} {β = (i' : ι') → π (Sum.inr i')}
-                (λ i. f (Sum.inl i))
-                λ i'. f (Sum.inr i')).0
-              i
-        | Sum.inr i' ↦
-            (（◌，◌） {α = (i : ι) → π (Sum.inl i)} {β = (i' : ι') → π (Sum.inr i')}
-                (λ i. f (Sum.inl i))
-                λ i'. f (Sum.inr i')).1
-              i'
-      ])
-        ≐ f
-  sum_pi_equiv_prod_pi-left_inv {ι} {ι'} π f = in_eq (fun_ext go)
-    where
-      go : (t : ι ⊎ ι')
-          → elim t as π [ Sum.inl i ↦ f (Sum.inl i) | Sum.inr i' ↦ f (Sum.inr i') ] ≡ f t
-      go (Sum.inl i) = refl
-      go (Sum.inr i) = refl
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ where
-    mod _ {μ} (π : ι ⊎ ι' → Type μ) ⦃cπ : (a : ι ⊎ ι') → Coded (π a)⦄ where
-      -- The type of dependent functions on a sum type `ι ⊎ ι'` is equivalent to the type of pairs
-      -- of functions on `ι` and on `ι'`. This is a dependent version of
-      -- `Equiv.sum_arrow_equiv_prod_arrow`.
-      unfoldable pub sum_pi_equiv_prod_pi :
-          ((i : ι ⊎ ι') → π i) ≃ ((i : ι) → π (Sum.inl i)) × ((i' : ι') → π (Sum.inr i'))
-      sum_pi_equiv_prod_pi =
-          mk (λ f. (λ i. f (Sum.inl i), λ i'. f (Sum.inr i')))
-            (λ g t. elim t as π [ Sum.inl i ↦ g.0 i | Sum.inr i' ↦ g.1 i' ])
-            (in_all (sum_pi_equiv_prod_pi-left_inv π)) (in_all λ _. in_refl)
-
-      pub sum_pi_equiv_prod_pi_apply : (f : (i : ι ⊎ ι') → π i)
-          → ⟦ sum_pi_equiv_prod_pi ⟧ f ≡ (λ i. f (Sum.inl i), λ i'. f (Sum.inr i'))
-      unfolding DFunLike.coe sum_pi_equiv_prod_pi
-      sum_pi_equiv_prod_pi_apply f = refl
-
-      pub sum_pi_equiv_prod_pi_symm_apply :
-          (g : ((i : ι) → π (Sum.inl i)) × ((i' : ι') → π (Sum.inr i'))) (t : ι ⊎ ι')
-          → ⟦ symm sum_pi_equiv_prod_pi ⟧ g t
-            ≡ elim t as π [ Sum.inl i ↦ g.0 i | Sum.inr i' ↦ g.1 i' ]
-      unfolding DFunLike.coe sum_pi_equiv_prod_pi
-      sum_pi_equiv_prod_pi_symm_apply g t = refl
-
-    -- The equivalence between a product of two dependent functions types and a single dependent
-    -- function type. Basically a symmetric version of `sum_pi_equiv_prod_pi`.
-    unfoldable pub prod_pi_equiv_sum_pi {μ} :
-        (π : ι → Type μ) ⦃cπ : (a : ι) → Coded (π a)⦄ (π' : ι' → Type μ)
-        ⦃cπ' : (a : ι') → Coded (π' a)⦄
-        → ((i : ι) → π i) × ((i' : ι') → π' i')
-          ≃ ((i : ι ⊎ ι') → (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) i).carrier)
-    unfolding Sum.elim
-    prod_pi_equiv_sum_pi π π' =
-        symm ⦃cα = Π_coded ⦃b = λ i. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) i).coded⦄⦄ (
-          sum_pi_equiv_prod_pi (λ a. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) a).carrier)
-            ⦃cπ = λ a. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) a).coded⦄)
-
-  unfoldable abbrev pub cast_inl {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄
-      (x : ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-        ≃ ((i : α₁) → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-          × ((i' : α₂)
-              → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier))
-      → ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-        ≃ ((i : α₁) → α₃ i) × ((i : α₂) → α₄ i)
-  unfolding Sum.elim
-  cast_inl x = x
-
-pub mod Sum where
-  unfoldable abbrev pub elim-cast_to_inr_fun {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄ {a : α₂} (x : α₄ a)
-      → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (inr a)).carrier
-  unfolding Sum.elim
-  elim-cast_to_inr_fun x = x
-
-  unfoldable abbrev pub elim-cast_to_inl_fun {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄ {a : α₁} (x : α₃ a)
-      → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (inl a)).carrier
-  unfolding Sum.elim
-  elim-cast_to_inl_fun x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_sum_pi_equiv {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄
-      (x : ((i : α₁) → α₃ i) × ((i : α₂) → α₄ i)
-        ≃ ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier))
-      → ((i : α₁) → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-          × ((i' : α₂)
-              → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier)
-        ≃ ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-  unfolding Sum.elim
-  cast_sum_pi_equiv x = x
-
-  abbrev pub via_prod_pi_equiv_sum_pi {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄
-      (x : FunLike
-        (((i : α₁) → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-            × ((i' : α₂)
-                → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier)
-          ≃ ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier))
-        (((i : α₁) → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-          × ((i' : α₂)
-              → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier))
-        ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier))
-      → DFunLike
-          (((i : α₁) → α₃ i) × ((i : α₂) → α₄ i)
-            ≃ ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier))
-          (((i : α₁) → α₃ i) × ((i : α₂) → α₄ i))
-          λ _. (i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier
-  via_prod_pi_equiv_sum_pi {α₃} {α₄} x = record {
-    coe' = λ a a'.
-        x.coe' (cast_sum_pi_equiv a) (λ i. Sum.elim-cast_to_inl_fun {α₃ = α₃} {α₄ = α₄} (a'.0 i),
-          λ i'. Sum.elim-cast_to_inr_fun {α₃ = α₃} {α₄ = α₄} (a'.1 i'));
-    coe_injective' = unfold Sum.elim in x.coe_injective';
-  }
-
-pub mod Sum where
-  unfoldable abbrev pub elim-cast_elim {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄ {a : α₂}
-      (x : (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (inr a)).carrier)
-      → α₄ a
-  unfolding Sum.elim
-  elim-cast_elim x = x
-
-  unfoldable abbrev pub elim-cast_from_inl_fun {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄ {a : α₁}
-      (x : (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (inl a)).carrier)
-      → α₃ a
-  unfolding Sum.elim
-  elim-cast_from_inl_fun x = x
-
-pub mod Equiv where
-  pub prod_pi_equiv_sum_pi_apply {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (π : ι → Type μ)
-      ⦃cπ : (a : ι) → Coded (π a)⦄ (π' : ι' → Type μ) ⦃cπ' : (a : ι') → Coded (π' a)⦄
-      (a : ((i : ι) → (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inl i)).carrier)
-        × ((i' : ι') → (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inr i')).carrier))
-      (i : ι ⊎ ι')
-      → let instance cs = λ (x : ι ⊎ ι'). (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) x).coded in
-        ⟦ prod_pi_equiv_sum_pi π π' ⟧
-          (λ j. Sum.elim-cast_from_inl_fun (a.0 j), λ i. Sum.elim-cast_elim (a.1 i))
-          i
-        ≡ ⟦ symm (cast_inl (
-                sum_pi_equiv_prod_pi λ a.
-                  (Sum.elim
-                    (λ a. ⟨ π a ⟩)
-                    (λ a. ⟨ π' a ⟩)
-                    a).carrier)) ⟧⟨ DFunLike.via_prod_pi_equiv_sum_pi EquivLike.to_fun_like ⟩
-            (λ j. Sum.elim-cast_from_inl_fun (a.0 j), λ i. Sum.elim-cast_elim (a.1 i))
-            i
-  unfolding prod_pi_equiv_sum_pi
-  prod_pi_equiv_sum_pi_apply π π' a i = refl
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_sum_elim_pi_equiv {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄
-      (x : ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-        ≃ ((i : α₁) → α₃ i) × ((i : α₂) → α₄ i))
-      → ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-        ≃ ((i : α₁) → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-          × ((i' : α₂)
-              → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier)
-  unfolding Sum.elim
-  cast_sum_elim_pi_equiv x = x
-
-  abbrev pub via_sum_pi_equiv_prod {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : α₁ → Type μ} ⦃cα₃ : (a : α₁) → Coded (α₃ a)⦄
-      {α₄ : α₂ → Type μ} ⦃cα₄ : (a : α₂) → Coded (α₄ a)⦄
-      (x : FunLike
-        (((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-          ≃ ((i : α₁)
-              → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-            × ((i' : α₂)
-                → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier))
-        ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-        (((i : α₁) → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inl i)).carrier)
-          × ((i' : α₂)
-              → (Sum.elim (λ (a : α₁). ⟨ α₃ a ⟩) (λ (a : α₂). ⟨ α₄ a ⟩) (Sum.inr i')).carrier)))
-      → DFunLike
-          (((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-            ≃ ((i : α₁) → α₃ i) × ((i : α₂) → α₄ i))
-          ((i : α₁ ⊎ α₂) → (Sum.elim (λ a. ⟨ α₃ a ⟩) (λ a. ⟨ α₄ a ⟩) i).carrier)
-          λ _. ((i : α₁) → α₃ i) × ((i : α₂) → α₄ i)
-  via_sum_pi_equiv_prod {α₃} {α₄} x = record {
-    coe' = λ a a'.
-        (λ j.
-            Sum.elim-cast_from_inl_fun {α₃ = α₃} {α₄ = α₄}
-              ((x.coe' (cast_sum_elim_pi_equiv a) a').0 j),
-          λ i. Sum.elim-cast_elim {α₃ = α₃} {α₄ = α₄} ((x.coe' (cast_sum_elim_pi_equiv a) a').1 i));
-    coe_injective' = unfold Sum.elim in x.coe_injective';
-  }
-
-pub mod Equiv where
-  pub prod_pi_equiv_sum_pi_symm_apply {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ (π : ι → Type μ)
-      ⦃cπ : (a : ι) → Coded (π a)⦄ (π' : ι' → Type μ) ⦃cπ' : (a : ι') → Coded (π' a)⦄
-      (a : (i : ι ⊎ ι') → (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) i).carrier)
-      → let instance ccπ' =
-          Π_coded'
-            (ι ⊎ ι')
-            (λ i. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) i).carrier)
-            Sum.coded
-            λ i. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) i).coded in
-        let instance ccπ'' =
-          Π_coded' ι
-            (λ i. (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inl i)).carrier)
-            cι
-            λ i. (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inl i)).coded in
-        let instance ccπ''' =
-          Π_coded' ι'
-            (λ i'. (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inr i')).carrier)
-            cι'
-            λ i'. (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inr i')).coded in
-        （◌，◌）
-          {α = (i : ι) → (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inl i)).carrier}
-          {β = (i' : ι')
-            → (Sum.elim (λ (a : ι). ⟨ π a ⟩) (λ (a : ι'). ⟨ π' a ⟩) (Sum.inr i')).carrier}
-          (λ i. Sum.elim-cast_to_inl_fun ((⟦ symm (prod_pi_equiv_sum_pi π π') ⟧ a).0 i))
-          (λ i'. Sum.elim-cast_to_inr_fun ((⟦ symm (prod_pi_equiv_sum_pi π π') ⟧ a).1 i'))
-        ≡ (λ i. Sum.elim-cast_to_inl_fun (
-              (⟦ cast_inl (
-                    sum_pi_equiv_prod_pi
-                      (λ a. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) a).carrier)
-                      ⦃cπ = λ a.
-                        (Sum.elim
-                          (λ a. ⟨ π a ⟩)
-                          (λ a. ⟨ π' a ⟩)
-                          a).coded⦄) ⟧⟨ DFunLike.via_sum_pi_equiv_prod EquivLike.to_fun_like ⟩
-                  a).0
-                i),
-            λ i'. Sum.elim-cast_to_inr_fun (
-              (⟦ cast_inl (
-                    sum_pi_equiv_prod_pi
-                      (λ a. (Sum.elim (λ a. ⟨ π a ⟩) (λ a. ⟨ π' a ⟩) a).carrier)
-                      ⦃cπ = λ a.
-                        (Sum.elim
-                          (λ a. ⟨ π a ⟩)
-                          (λ a. ⟨ π' a ⟩)
-                          a).coded⦄) ⟧⟨ DFunLike.via_sum_pi_equiv_prod EquivLike.to_fun_like ⟩
-                  a).1
-                i'))
-  unfolding cast_inl prod_pi_equiv_sum_pi sum_pi_equiv_prod_pi
-  prod_pi_equiv_sum_pi_symm_apply π π' a = refl
-
-  mod _ {ℓ κ μ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ (γ : Type μ)
-      ⦃cγ : Coded γ⦄ where
-    -- The type of functions on a sum type `α ⊎ β` is equivalent to the type of pairs of functions
-    -- on `α` and on `β`.
-    unfoldable pub sum_arrow_equiv_prod_arrow : (α ⊎ β → γ) ≃ (α → γ) × (β → γ)
-    unfolding Sum.elim
-    sum_arrow_equiv_prod_arrow =
-        mk (λ f. (f ∘ Sum.inl, f ∘ Sum.inr)) (λ p. Sum.elim p.0 p.1)
-          (in_all λ _. in_eq (fun_ext (elim [ Sum.inl _ ↦ refl | Sum.inr _ ↦ refl ])))
-          (in_all λ (_, _). in_refl)
-
-    -- Type product is right distributive with respect to type sum up to an equivalence.
-    unfoldable pub sum_prod_distrib : (α ⊎ β) × γ ≃ α × γ ⊎ β × γ
-    unfolding Sum.elim Sum.map
-    sum_prod_distrib =
-        mk (λ p. Sum.map (λ x. (x, p.1)) (λ x. (x, p.1)) p.0)
-          (λ s. Sum.elim (Prod.map Sum.inl id) (Prod.map Sum.inr id) s)
-          (dec (in_all λ (p : (α ⊎ β) × γ). in_eq (l p.0 p.1))) (dec (in_all λ s. in_eq (r s)))
-      where
-        l : (s : α ⊎ β) (c : γ)
-            → Sum.elim
-                (Prod.map Sum.inl id)
-                (Prod.map Sum.inr id)
-                (Sum.map (λ x. (x, c)) (λ x. (x, c)) s)
-              ≡ (s, c)
-        l (Sum.inl a) c = refl
-        l (Sum.inr b) c = refl
-
-        r : (s : (α × γ) ⊎ (β × γ))
-            → Sum.map
-                (λ x. (x, (Sum.elim (Prod.map Sum.inl id) (Prod.map Sum.inr id) s).1))
-                (λ x. (x, (Sum.elim (Prod.map Sum.inl id) (Prod.map Sum.inr id) s).1))
-                (Sum.elim (Prod.map Sum.inl id) (Prod.map Sum.inr id) s).0
-              ≡ s
-        r (Sum.inl p) = refl
-        r (Sum.inr p) = refl
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ where
-    pub sum_arrow_equiv_prod_arrow_apply_fst :
-        (f : α ⊎ β → γ) (a : α) → (⟦ sum_arrow_equiv_prod_arrow α β γ ⟧ f).0 a ≡ f (Sum.inl a)
-    unfolding DFunLike.coe sum_arrow_equiv_prod_arrow
-    sum_arrow_equiv_prod_arrow_apply_fst f a = refl
-
-    pub sum_arrow_equiv_prod_arrow_apply_snd :
-        (f : α ⊎ β → γ) (b : β) → (⟦ sum_arrow_equiv_prod_arrow α β γ ⟧ f).1 b ≡ f (Sum.inr b)
-    unfolding DFunLike.coe sum_arrow_equiv_prod_arrow
-    sum_arrow_equiv_prod_arrow_apply_snd f b = refl
-
-    pub sum_arrow_equiv_prod_arrow_symm_apply_inl : (f : α → γ) (g : β → γ) (a : α)
-        → ⟦ symm (sum_arrow_equiv_prod_arrow α β γ) ⟧ (f, g) (Sum.inl a) ≡ f a
-    unfolding DFunLike.coe sum_arrow_equiv_prod_arrow
-    sum_arrow_equiv_prod_arrow_symm_apply_inl f g a = refl
-
-    pub sum_arrow_equiv_prod_arrow_symm_apply_inr : (f : α → γ) (g : β → γ) (b : β)
-        → ⟦ symm (sum_arrow_equiv_prod_arrow α β γ) ⟧ (f, g) (Sum.inr b) ≡ g b
-    unfolding DFunLike.coe sum_arrow_equiv_prod_arrow
-    sum_arrow_equiv_prod_arrow_symm_apply_inr f g b = refl
-
-    pub sum_prod_distrib_apply_left :
-        (a : α) (c : γ) → ⟦ sum_prod_distrib α β γ ⟧ (Sum.inl a, c) ≡ Sum.inl (a, c)
-    unfolding DFunLike.coe sum_prod_distrib Sum.map
-    sum_prod_distrib_apply_left a c = refl
-
-    pub sum_prod_distrib_apply_right :
-        (b : β) (c : γ) → ⟦ sum_prod_distrib α β γ ⟧ (Sum.inr b, c) ≡ Sum.inr (b, c)
-    unfolding DFunLike.coe sum_prod_distrib Sum.map
-    sum_prod_distrib_apply_right b c = refl
-
-    pub sum_prod_distrib_symm_apply_left :
-        (a : α × γ) → ⟦ symm (sum_prod_distrib α β γ) ⟧ (Sum.inl a) ≡ (Sum.inl a.0, a.1)
-    unfolding DFunLike.coe sum_prod_distrib Sum.elim
-    sum_prod_distrib_symm_apply_left a = refl
-
-    pub sum_prod_distrib_symm_apply_right :
-        (b : β × γ) → ⟦ symm (sum_prod_distrib α β γ) ⟧ (Sum.inr b) ≡ (Sum.inr b.0, b.1)
-    unfolding DFunLike.coe sum_prod_distrib Sum.elim
-    sum_prod_distrib_symm_apply_right b = refl
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄
-      (β : Type μ) ⦃cβ : Coded β⦄ where
-    -- The product of an indexed sum of types (formally, a `Sigma`-type `Sigma λ i. α i`) by a type
-    -- `β` is equivalent to the sum of products `Sigma λ i. (α i × β)`.
-    unfoldable pub sigma_prod_distrib : Sigma α × β ≃ Sigma λ (i : ι). α i × β
-    sigma_prod_distrib =
-        mk (λ p. Sigma.mk p.0.fst (p.0.snd, p.1)) (λ p. (Sigma.mk p.fst p.snd.0, p.snd.1))
-          (in_all λ x. in_eq (
-            (let a : (x : Sigma α × β)
-                    → (Sigma.mk x.0.fst (（ x.0.snd ， x.1 ）).0, (（ x.0.snd ， x.1 ）).1) ≡ x =
-                  λ x. dec (
-                    tauto {H = (Sigma.mk x.0.fst (（ x.0.snd ， x.1 ）).0, (（ x.0.snd ， x.1 ）).1) ≡ᵖ x}
-                      in_refl (reify prop) tt) in
-                a)
-              x))
-          (in_all λ x. in_eq refl)
-
-    pub sigma_prod_distrib_apply :
-        (p : Sigma α × β) → ⟦ sigma_prod_distrib ⟧ p ≡ Sigma.mk p.0.fst (p.0.snd, p.1)
-    unfolding DFunLike.coe sigma_prod_distrib
-    sigma_prod_distrib_apply p = refl
-
-    pub sigma_prod_distrib_symm_apply : (p : Sigma λ (i : ι). α i × β)
-        → ⟦ symm sigma_prod_distrib ⟧ p ≡ (Sigma.mk p.fst p.snd.0, p.snd.1)
-    unfolding DFunLike.coe sigma_prod_distrib
-    sigma_prod_distrib_symm_apply p = refl
-
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-    -- The product `Bool × α` is equivalent to `α ⊎ α`.
-    unfoldable pub bool_prod_equiv_sum : Bool × α ≃ α ⊎ α
-    unfolding Sum.elim
-    bool_prod_equiv_sum =
-        mk (λ p. if p.0 ≡ᵖ true then Sum.inr p.1 else Sum.inl p.1)
-          (Sum.elim (（◌，◌） false) (（◌，◌） true)) (in_all λ p. in_eq (l p.0 p.1))
-          (in_all λ s. in_eq (r s))
-      where
-        l : (b : Bool) (a : α)
-            → Sum.elim (（◌，◌） false) (（◌，◌） true) (if b ≡ᵖ true then Sum.inr a else Sum.inl a)
-              ≡ (b, a)
-        l false a = refl
-        l true a = refl
-
-        r : (s : α ⊎ α)
-            → (if (Sum.elim (（◌，◌） false) (（◌，◌） true) s).0 ≡ᵖ true
-                then Sum.inr (Sum.elim (（◌，◌） false) (（◌，◌） true) s).1
-                else Sum.inl (Sum.elim (（◌，◌） false) (（◌，◌） true) s).1)
-              ≡ s
-        r (Sum.inl a) = refl
-        r (Sum.inr a) = refl
-
-    pub bool_prod_equiv_sum_symm_apply :
-        (a : α ⊎ α) → ⟦ symm bool_prod_equiv_sum ⟧ a ≡ Sum.elim (（◌，◌） false) (（◌，◌） true) a
-    unfolding DFunLike.coe bool_prod_equiv_sum Sum.elim
-    bool_prod_equiv_sum_symm_apply a = refl
-
-    pub bool_prod_equiv_sum_apply : (p : Bool × α)
-        → ⟦ bool_prod_equiv_sum ⟧ p ≡ (if p.0 ≡ᵖ true then Sum.inr p.1 else Sum.inl p.1)
-    unfolding DFunLike.coe bool_prod_equiv_sum
-    bool_prod_equiv_sum_apply p = refl
-
-    -- The function type `Bool → α` is equivalent to `α × α`.
-    unfoldable pub bool_arrow_equiv_prod : (Bool → α) ≃ α × α
-    bool_arrow_equiv_prod =
-        mk (λ f. (f false, f true)) (λ p b. if b ≡ᵖ true then p.1 else p.0)
-          (in_all λ x. in_eq (
-            fun_ext λ b. elim b as (λ z. (if z ≡ᵖ true then x true else x false) ≡ x z) [
-              | false ↦ refl
-              | true ↦ refl
-            ]))
-          (in_all λ _. in_refl)
-
-    pub bool_arrow_equiv_prod_apply :
-        (f : Bool → α) → ⟦ bool_arrow_equiv_prod ⟧ f ≡ (f false, f true)
-    unfolding DFunLike.coe bool_arrow_equiv_prod
-    bool_arrow_equiv_prod_apply f = refl
-
-    pub bool_arrow_equiv_prod_symm_apply : (p : α × α) (b : Bool)
-        → ⟦ symm bool_arrow_equiv_prod ⟧ p b ≡ (if b ≡ᵖ true then p.1 else p.0)
-    unfolding DFunLike.coe bool_arrow_equiv_prod
-    bool_arrow_equiv_prod_symm_apply p b = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- A subtype of a `Sigma`-type defined by componentwise conditions
-    -- is equivalent to a `Sigma`-type of subtypes.
-    unfoldable pub subtype_sigma_equiv_sigma {κ} :
-        {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {p : α → Ω} {q : (i : α) → β i → Ω}
-        → Subtype (λ (c : Sigma β). p c.fst ∧ᵖ q c.fst c.snd)
-          ≃ Sigma λ (i : Subtype p). Subtype (q i.0)
-    subtype_sigma_equiv_sigma =
-        mk (λ x. Sigma.mk (x.0.fst, x.1 ⬝₀) (x.0.snd, x.1 ⬝₁))
-          (λ x. (Sigma.mk x.fst.0 x.snd.0, in_and x.fst.1 x.snd.1)) (in_all λ _. in_refl)
-          (in_all λ _. in_refl)
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
-      -- A subtype of a product defined by componentwise conditions
-      -- is equivalent to a product of subtypes.
-      unfoldable pub subtype_prod-Equiv-Prod :
-          {p : α → Ω} {q : β → Ω} → Subtype (λ (c : α × β). p c.0 ∧ᵖ q c.1) ≃ Subtype p × Subtype q
-      subtype_prod-Equiv-Prod =
-          mk (λ x. ((x.0.0, x.1 ⬝₀), (x.0.1, x.1 ⬝₁))) (λ x. ((x.0.0, x.1.0), in_and x.0.1 x.1.1))
-            (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-      -- A subtype of a `Prod` that depends only on the first component is equivalent to the
-      -- corresponding subtype of the first type times the second type.
-      unfoldable pub prod_subtype_fst_equiv_subtype_prod :
-          {p : α → Ω} → Subtype (λ (s : α × β). p s.0) ≃ Subtype p × β
-      prod_subtype_fst_equiv_subtype_prod =
-          mk (λ x. ((x.0.0, x.1), x.0.1)) (λ x. ((x.0.0, x.1), x.0.1)) (in_all λ _. in_refl)
+      -- A singleton set is equivalent to a `PUnit` type.
+      unfoldable pub singleton {κ} : (a : α) → ↥ ｛ a ｝ˢ ≃ PUnit {κ}
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.singleton ◌∈ᵖ◌
+      singleton a =
+          mk (λ _. PUnit.unit) (λ _. (a, mathlib.Data.Set.Insert.Set.mem-singleton a))
+            (in_all λ (_, h). in_eq (
+              path_j
+                (λ (x : α) h.
+                  ⟮ a ∶ (◌∈ᵖ (｛ a ｝ˢ)) ， mathlib.Data.Set.Insert.Set.mem-singleton a ⟯
+                  ≡ (x, in_eq (sym h)))
+                refl (sym (out_eq h))))
             (in_all λ _. in_refl)
 
-      -- A subtype of a `Prod` is equivalent to a sigma type whose fibers are subtypes.
-      unfoldable pub subtype_prod-Equiv-sigma_subtype :
-          (p : α → β → Ω) → Subtype (λ (x : α × β). p x.0 x.1) ≃ Sigma λ (a : α). Subtype (p a)
-      subtype_prod-Equiv-sigma_subtype p =
-          mk (λ x. Sigma.mk x.0.0 (x.0.1, x.1)) (λ x. ((x.fst, x.snd.0), x.snd.1))
-            (of_true (simp logicᵖ)) (of_true (simp logicᵖ))
+      -- If `a ∉ s`, then `insert a s` is equivalent to `s ⊎ PUnit`.
+      unfoldable pub insert :
+          {s : Root.Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ {a : α} (H : a ∉ s)
+          → ↥ (Root.insert a s) ≃ ↥ s ⊎ PUnit {ℓ}
+      insert {s} {a} H =
+          Trans-trans ⦃i = has_trans⦄ {a = ⟨ ↥ (Root.insert a s) ⟩} {b = ⟨ ↥ s ⊎ ↥ ｛ a ｝ˢ ⟩}
+            {c = ⟨ ↥ s ⊎ PUnit ⟩}
+            (Trans-trans ⦃i = has_trans⦄ {a = ⟨ ↥ (Root.insert a s) ⟩} {b = ⟨ ↥ (s ∪ ｛ a ｝ˢ) ⟩}
+              {c = ⟨ ↥ s ⊎ ↥ ｛ a ｝ˢ ⟩}
+              (Up.Set.Set.equiv_of_eq (in_eq (rw Root.Set.union-singleton)))
+              (union (↔_mpr Root.Set.Disjoint.singleton_right H)))
+            (sum_congr (Root.Equiv.refl (↥ s)) (singleton a))
 
-    mod _ {κ} (p : α → Ω) (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄ ⦃dp : DecidablePred p⦄ where
-      -- The type `(i : α) → β i` can be split as a product by separating the indices in `α`
-      -- depending on whether they satisfy a predicate `p` or not.
-      unfoldable pub pi_equiv_pi_subtype_prod :
-          ((i : α) → β i) ≃ ((i : Subtype p) → β i.0) × ((i : Subtype λ (x : α). ¬ᵖ p x) → β i.0)
-      pi_equiv_pi_subtype_prod =
-          mk (λ f. (λ x. f x.0, λ x. f x.0)) (λ f x. dite (p x) (λ h. f.0 (x, h)) λ h. f.1 (x, h))
-            (in_all λ f. in_eq (fun_ext λ x. dite-eq-ite {a = f x} {b = f x} ∙ ite_self (f x)))
-            (in_all λ x. in_eq (
-              ap₂ （◌，◌）
-                (fun_ext λ y. dite-eq_left y.1 {t = λ h. x.0 (y.0, h)} {e = λ h. x.1 (y.0, h)})
-                (fun_ext λ y.
-                  dite-eq_right (out_not y.1) {t = λ h. x.0 (y.0, h)} {e = λ h. x.1 (y.0, h)})))
+      mod _ {s : Root.Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ {a : α} (H : a ∉ s) where
+        pub insert_symm_apply_inl : (b : ↥ s)
+            → ⟦ symm (insert H) ⟧ (Sum.inl b) ≡ (b.0,
+                unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.insert ◌∈ᵖ◌ in
+                  in_right b.1)
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe insert union union' subtype_equiv
+            subtype_equiv_prop sum_congr trans Up.Set.Set.equiv_of_eq Sum.map
+        insert_symm_apply_inl b = refl
 
-      pub pi_equiv_pi_subtype_prod_apply :
-          (f : (i : α) → β i) → ⟦ pi_equiv_pi_subtype_prod ⟧ f ≡ (λ x. f x.0, λ x. f x.0)
-      unfolding DFunLike.coe pi_equiv_pi_subtype_prod
-      pi_equiv_pi_subtype_prod_apply f = refl
+        pub insert_symm_apply_inr : (b : PUnit {ℓ})
+            → ⟦ symm (insert H) ⟧ (Sum.inr b) ≡ (a,
+                unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.insert ◌∈ᵖ◌ in
+                  in_left in_refl)
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe insert singleton union union'
+            subtype_equiv subtype_equiv_prop sum_congr trans Up.Set.Set.equiv_of_eq Sum.map
+        insert_symm_apply_inr b = refl
 
-      pub pi_equiv_pi_subtype_prod_symm_apply :
-          (f : ((i : Subtype p) → β i.0) × ((i : Subtype λ (x : α). ¬ᵖ p x) → β i.0)) (x : α)
-          → ⟦ symm pi_equiv_pi_subtype_prod ⟧ f x ≡ dite (p x) (λ h. f.0 (x, h)) λ h. f.1 (x, h)
-      unfolding DFunLike.coe pi_equiv_pi_subtype_prod
-      pi_equiv_pi_subtype_prod_symm_apply f x = refl
+        pub insert_apply_left :
+            ⟦ insert H ⟧ (a,
+              unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.insert ◌∈ᵖ◌ in
+                in_left in_refl)
+            ≡ Sum.inr PUnit.unit
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe insert singleton union union'
+            subtype_equiv subtype_equiv_prop sum_congr trans mathlib.Data.Set.Defs.Set
+            Up.Set.Set.equiv_of_eq Sum.map
+        insert_apply_left = (eq_symm_apply (insert H)).0 refl
 
-    mod _ {κ} ⦃dα : DecidableEq α⦄ (i : α) (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄ where
-      pub pi_split_at-left_inv : (f : (j : α) → β j)
-          → (λ j.
-              dite
-                (j ≡ᵖ i)
-                (λ h.
-                  Eq.rec {motive = λ x _. β x}
-                    (（◌，◌） {β = (j : Subtype λ (j : α). j ≢ᵖ i) → β j.0} (f i) λ j. f j.0).0
-                    (in_eq (sym (out_eq h))))
-                λ h.
-                  (（◌，◌） {β = (j : Subtype λ (j : α). j ≢ᵖ i) → β j.0} (f i) λ j. f j.0).1 (j, h))
-            ≐ f
-      pi_split_at-left_inv f = in_eq (
-          fun_ext λ j.
-            by_em (El (j ≡ᵖ i)) (λ h. rw (dite-eq_left h) (go j (sym (dec h))))
-              λ n. rw (dite-eq_right n) refl)
+        pub insert_apply_right : (b : ↥ s)
+            → ⟦ insert H ⟧ (b.0,
+                unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.insert ◌∈ᵖ◌ in
+                  in_right b.1)
+              ≡ Sum.inl b
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe insert union union' subtype_equiv
+            subtype_equiv_prop sum_congr trans mathlib.Data.Set.Defs.Set Up.Set.Set.equiv_of_eq
+            Sum.map
+        insert_apply_right b = (eq_symm_apply (insert H)).0 refl
+
+      mod _ (s : Root.Set α) ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ where
+        -- If `s : Set α` is a set with decidable membership, then `s ⊎ s ᶜ` is equivalent to `α`.
+        --
+        -- See also `Equiv.sum_compl`.
+        unfoldable pub sum_compl : ↥ s ⊎ ↥ (s ᶜ) ≃ α
+        unfolding mathlib.Data.Set.Defs.Set ◌∈ᵖ◌
+        sum_compl = Equiv.sum_compl (◌∈ᵖ s)
+
+        pub sum_compl_apply_inl : (x : ↥ s) → ⟦ sum_compl ⟧ (Sum.inl x) ≡ x.0
+        unfolding DFunLike.coe sum_compl Equiv.sum_compl Sum.elim
+        sum_compl_apply_inl x = refl
+
+        pub sum_compl_apply_inr : (x : ↥ (s ᶜ)) → ⟦ sum_compl ⟧ (Sum.inr x) ≡ x.0
+        unfolding DFunLike.coe sum_compl Equiv.sum_compl Sum.elim
+        sum_compl_apply_inr x = refl
+
+      mod _ {s : Root.Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ where
+        pub sum_compl_symm_apply_of_mem :
+            {x : α} (hx : x ∈ s) → ⟦ symm (sum_compl s) ⟧ x ≡ Sum.inl (x, hx)
+        unfolding sum_compl
+        sum_compl_symm_apply_of_mem hx = search sum_compl_symm_apply_of_pos
+
+        pub sum_compl_symm_apply_of_not_mem : {x : α} (hx : El (x ∉ᵖ s))
+            → ⟦ symm (sum_compl s) ⟧ x ≡ Sum.inr (x, unfold mathlib.Data.Set.Defs.Set ◌∈ᵖ◌ in hx)
+        unfolding sum_compl
+        sum_compl_symm_apply_of_not_mem hx = sum_compl_symm_apply_of_neg hx
+
+        pub sum_compl_symm_apply : (x : ↥ s) → ⟦ symm (sum_compl s) ⟧ x.0 ≡ Sum.inl x
+        unfolding sum_compl
+        sum_compl_symm_apply x = simp sum_compl_symm_apply_pos
+
+        pub sum_compl_symm_apply_compl : (x : ↥ (s ᶜ)) → ⟦ symm (sum_compl s) ⟧ x.0 ≡ Sum.inr x
+        unfolding sum_compl
+        sum_compl_symm_apply_compl x = simp sum_compl_symm_apply_neg
+
+      mod _ {s t : Root.Set α} (h : s ⊆ t) ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ where
+        -- `sum_diff_subset s t` is the natural equivalence between `s ⊎ (t ∖ s)` and `t`,
+        -- where `s` and `t` are two sets.
+        unfoldable pub sum_diff_subset : ↥ s ⊎ ↥ (t ∖ s) ≃ ↥ t
+        sum_diff_subset =
+            Trans-trans ⦃i = has_trans⦄ {a = ⟨ ↥ s ⊎ ↥ (t ∖ s) ⟩} {b = ⟨ ↥ (s ∪ t ∖ s) ⟩}
+              {c = ⟨ ↥ t ⟩} (symm (union (Disjoint.sdiff_self_right {y = t})))
+              (Up.Set.Set.equiv_of_eq (in_eq
+                  (Root.Set.union-sdiff_self ∙ Root.Set.union-eq_self_of_subset_left h)))
+
+        pub sum_diff_subset_apply_inl :
+            (x : ↥ s) → ⟦ sum_diff_subset ⟧ (Sum.inl x) ≡ Root.Set.inclusion h x
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe sum_diff_subset union union'
+            subtype_equiv subtype_equiv_prop trans Up.Set.Set.equiv_of_eq
+        sum_diff_subset_apply_inl x = refl
+
+        pub sum_diff_subset_apply_inr : (x : ↥ (t ∖ s))
+            → ⟦ sum_diff_subset ⟧ (Sum.inr x) ≡ Root.Set.inclusion Root.Set.sdiff-subset x
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe sum_diff_subset union union'
+            subtype_equiv subtype_equiv_prop trans Up.Set.Set.equiv_of_eq
+        sum_diff_subset_apply_inr x = refl
+
+        pub sum_diff_subset_symm_apply_of_mem :
+            {x : ↥ t} (hx : x.0 ∈ s) → ⟦ symm sum_diff_subset ⟧ x ≡ Sum.inl (x.0, hx)
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe sum_diff_subset union union'
+            subtype_equiv subtype_equiv_prop trans Up.Set.Set.equiv_of_eq
+        sum_diff_subset_symm_apply_of_mem {x} hx =
+            Injective.unfold (injective sum_diff_subset) _ _
+              (apply_symm_apply sum_diff_subset x ∙ Subtype.ext refl)
+
+        pub sum_diff_subset_symm_apply_of_not_mem : {x : ↥ t} (hx : x.0 ∉ s)
+            → ⟦ symm sum_diff_subset ⟧ x
+              ≡ Sum.inr (x.0,
+                  unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.diff ◌∈ᵖ◌ in
+                    in_and x.1 (in_not hx))
+        sum_diff_subset_symm_apply_of_not_mem {x} hx =
+            Injective.unfold (injective sum_diff_subset) _ _
+              (apply_symm_apply _ x ∙ sym (sum_diff_subset_apply_inr _ ∙ Subtype.ext refl))
+
+      -- If `s` is a set with decidable membership, then the sum of `s ∪ t` and `s ∩ t` is
+      -- equivalent to `↥ s ⊎ ↥ t`.
+      unfoldable pub union_sum_inter : (s t : Root.Set α) ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄
+          → ↥ (s ∪ t) ⊎ ↥ (s ∩ t) ≃ ↥ s ⊎ ↥ t
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.diff
+          mathlib.Data.Set.Defs.Set.inter ◌∈ᵖ◌
+      union_sum_inter s t =
+          trans
+            (trans
+              (trans
+                (trans
+                  (Eq.mpr
+                    (in_eq (
+                      ap
+                        (λ (x : mathlib.Data.Set.Defs.Set α).
+                          ⟨ ↥ (s ∪ t) ⊎ ↥ (s ∩ t) ≃ ↥ x ⊎ ↥ (s ∩ t) ⟩)
+                        mathlib.Order.BooleanAlgebra.Set.Set.union-sdiff_self))
+                    (mathlib.Logic.Equiv.Defs.Equiv.refl _))
+                  (sum_congr (union {s = s} {t = t ∖ s} (Disjoint.sdiff_self_right {y = t}))
+                    (mathlib.Logic.Equiv.Defs.Equiv.refl _)))
+                (sum_assoc _ _ _))
+              (sum_congr (mathlib.Logic.Equiv.Defs.Equiv.refl _) (
+                symm (
+                  union' {s = t ∖ s} {t = s ∩ t} (◌∉ᵖ s) (λ _. ◌⬝₁)
+                    λ _ hx x. not-not_intro (hx ⬝₀) (out_not x)))))
+            (Eq.mpr
+              (in_eq (
+                ap (λ (x : mathlib.Data.Set.Defs.Set α). ⟨ ↥ s ⊎ ↥ x ≃ ↥ s ⊎ ↥ t ⟩)
+                  {x = t ∖ s ∪ s ∩ t} {y = t}
+                  (rw (mathlib.Data.Set.Basic.Set.union_comm, mathlib.Data.Set.Basic.Set.inter_comm,
+                    mathlib.Order.BooleanAlgebra.Set.Set.inter-union-sdiff))))
+              (mathlib.Logic.Equiv.Defs.Equiv.refl _))
+
+    -- If a function `f` is injective on a set `s`, then `s` is equivalent to `f '' s`.
+    unfoldable pub image_of_inj_on {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (s : Root.Set α)
+        (H : InjOn f s)
+        → ↥ s ≃ ↥ (f '' s)
+    unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.image ◌∈ᵖ◌
+    image_of_inj_on f s H =
+        mk (λ p. (f p.0, Root.Set.mem-image_of_mem f {x = p.0} {a = s} p.1))
+          (λ p. (Classical.choose p.1, Classical.choose_spec p.1 ⬝₀))
+          (in_all λ (val, h). in_eq (Subtype.ext (
+              InjOn.unfold H _
+                (Classical.choose_spec (Root.Set.mem-image_of_mem f {x = val} {a = s} h) ⬝₀) val h
+                (dec
+                  (Classical.choose_spec (Root.Set.mem-image_of_mem f {x = val} {a = s} h) ⬝₁)))))
+          (in_all λ (_, h). in_eq (Subtype.ext (dec (Classical.choose_spec h ⬝₁))))
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      -- Given an equivalence `e₀` between sets `s : Set α` and `t : Set β`, the set of equivalences
+      -- `e : α ≃ β` such that `⟦ e ⟧ x.0 ≡ (⟦ e₀ ⟧ x).0` for each `x : ↥ s` is equivalent to the
+      -- set of equivalences between `s ᶜ` and `t ᶜ`.
+      unfoldable pub compl {κ} :
+          {β : Type κ} ⦃cβ : Coded β⦄ {s : Root.Set α} {t : Root.Set β}
+          ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ ⦃dβt : DecidablePred λ (x : β). x ∈ᵖ t⦄
+          (e₀ : ↥ s ≃ ↥ t)
+          → Subtype (λ (e : α ≃ β). ∀ᵖ λ (x : ↥ s). ⟦ e ⟧ x.0 ≡ᵖ (⟦ e₀ ⟧ x).0) ≃ (↥ (s ᶜ) ≃ ↥ (t ᶜ))
+      compl {β} {s} {t} ⦃dαs⦄ e₀ =
+          mk (λ e. subtype_equiv e.0 (h e))
+            (λ e₁. (trans (trans (symm (sum_compl s)) (sum_congr e₀ e₁)) (sum_compl t),
+              in_all λ x. in_eq (
+                rw (trans_apply, trans_apply, sum_compl_symm_apply, sum_congr_apply, Sum.map-inl,
+                  sum_compl_apply_inl))))
+            (in_all λ e. in_eq (Subtype.ext (
+                ext λ x.
+                  by_em (x ∈ s)
+                    (λ hx.
+                      rw (trans_apply, trans_apply,
+                          sum_compl_symm_apply_of_mem {α = α} ⦃cα = cα⦄ ⦃dαs = dαs⦄ hx,
+                          sum_congr_apply, Sum.map-inl, sum_compl_apply_inl)
+                        (sym (out_eq (e.1 ⬝ (x, hx)))))
+                    λ hx. rw (trans_apply, trans_apply,
+                      sum_compl_symm_apply_of_not_mem {α = α} ⦃cα = cα⦄ {s = s} ⦃dαs = dαs⦄ {x = x}
+                        (in_not hx),
+                      sum_congr_apply, Sum.map-inr, sum_compl_apply_inr, subtype_equiv_apply))))
+            (in_all λ e₁. in_eq (
+              ext λ x. Subtype.ext (
+                rw (subtype_equiv_apply, trans_apply, trans_apply, sum_compl_symm_apply_compl,
+                  sum_congr_apply, Sum.map-inr, sum_compl_apply_inr))))
         where
-          go : (j : α) (e : i ≡ j) → Eq.rec {motive = λ x _. β x} (f i) (in_eq e) ≡ f j
-          go j e =
-              path_j (λ j' e'. Eq.rec {motive = λ x _. β x} (f i) (in_eq e') ≡ f j')
-                (Eq.rec_refl α cα i (λ x _. β x) (f i) in_refl) e
+          f : (e : Subtype λ (e : α ≃ β). ∀ᵖ λ (x : ↥ s). ⟦ e ⟧ x.0 ≡ᵖ (⟦ e₀ ⟧ x).0) (a : α)
+              → a ∈ s ↔ ⟦ e.0 ⟧ a ∈ t
+          f e a = (λ ha. subst (λ z. z ∈ t) (sym (out_eq (e.1 ⬝ (a, ha)))) (⟦ e₀ ⟧ (a, ha)).1,
+              λ hb.
+                let y = ⟦ symm e₀ ⟧ (⟦ e.0 ⟧ a, hb) in
+                subst (λ z. z ∈ s)
+                  (Injective.unfold (injective e.0) _ _
+                    (out_eq (e.1 ⬝ y) ∙ ap (λ z. z.0) (apply_symm_apply e₀ (⟦ e.0 ⟧ a, hb))))
+                  y.1)
 
-      pub pi_split_at-right_inv : (f : β i × ((j : Subtype λ (j : α). j ≢ᵖ i) → β j.0))
-          → (dite
-                (i ≡ᵖ i)
-                (λ h. Eq.rec {motive = λ x _. β x} f.0 (in_eq (sym (out_eq h))))
-                λ h. f.1 (i, h),
-              λ j.
-                dite
-                  (j.0 ≡ᵖ i)
-                  (λ h. Eq.rec {motive = λ x _. β x} f.0 (in_eq (sym (out_eq h))))
-                  λ h. f.1 (j.0, h))
-            ≐ f
-      pi_split_at-right_inv f = in_eq (
-          Prod.ext
-            (dite-eq_left_of_eq-true {dc = infer_instance} (eq_self i)
-              ∙ Eq.rec_refl α cα i (λ x _. β x) f.0 _)
-            (fun_ext λ j.
-              dite-eq_right (λ h. dec {P = ¬ (j.0 ≡ i)} j.1 (dec h))
-                {t = λ x. Eq.rec {motive = λ x' x''. β x'} f.0 (in_eq (sym (dec x)))}
-                {e = λ x. f.1 (j.0, x)}))
+          h : (e : Subtype λ (e : α ≃ β). ∀ᵖ λ (x : ↥ s). ⟦ e ⟧ x.0 ≡ᵖ (⟦ e₀ ⟧ x).0) (a : α)
+              → a ∈ s ᶜ ↔ ⟦ e.0 ⟧ a ∈ t ᶜ
+          h e a =
+              Iff.trans (Root.Set.mem-compl_iff s a)
+                (Iff.trans (Iff.not (f e a)) (Iff.symm (Root.Set.mem-compl_iff t _)))
 
-      -- A product of types can be split as the binary product of one of the types and the product
-      -- of all the remaining types.
-      unfoldable pub pi_split_at : ((j : α) → β j) ≃ β i × ((j : Subtype λ (j : α). j ≢ᵖ i) → β j.0)
-      pi_split_at =
-          mk (λ f. (f i, λ j. f j.0))
-            (λ f j.
-              dite (j ≡ᵖ i) (λ h. Eq.rec {motive = λ x _. β x} f.0 (in_eq (sym (out_eq h))))
-                λ h. f.1 (j, h))
-            (in_all pi_split_at-left_inv) (in_all pi_split_at-right_inv)
+      -- The set product of two sets is equivalent to the type product of their underlying types.
+      unfoldable pub prod {κ} :
+          {β : Type κ} ⦃cβ : Coded β⦄ (s : Root.Set α) (t : Root.Set β) → ↥ (s ×ˢ t) ≃ ↥ s × ↥ t
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.prod ◌∈ᵖ◌
+      prod s t = subtype_prod-Equiv-Prod
 
-      pub pi_split_at_apply : (f : (j : α) → β j) → ⟦ pi_split_at ⟧ f ≡ (f i, λ j. f j.0)
-      unfolding DFunLike.coe pi_split_at
-      pi_split_at_apply f = refl
+      -- The set `Set.pi Set.univ s` is equivalent to `(a : α) → ↥ (s a)`.
+      unfoldable pub univ_pi {κ} :
+          {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (s : (a : α) → Root.Set (β a))
+          → ↥ (Root.Set.pi Root.Set.univ s) ≃ ((a : α) → ↥ (s a))
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.pi ◌∈ᵖ◌
+      univ_pi s =
+          mk (λ f a. (f.0 a, f.1 ⬝ a ⬝ mathlib.Data.Set.Operations.Set.mem-univ a))
+            (λ f. (λ a. (f a).0, in_all₂ λ a _. (f a).1)) (in_all λ _. in_refl)
+            (in_all λ _. in_refl)
 
-      pub pi_split_at_symm_apply : (f : β i × ((j : Subtype λ (j : α). j ≢ᵖ i) → β j.0)) (j : α)
-          → ⟦ symm pi_split_at ⟧ f j
-            ≡ dite
-                (j ≡ᵖ i)
-                (λ h. Eq.rec {motive = λ x _. β x} f.0 (in_eq (sym (out_eq h))))
-                λ h. f.1 (j, h)
-      unfolding DFunLike.coe pi_split_at
-      pi_split_at_symm_apply f j = refl
+      mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (s : (a : α) → Root.Set (β a)) where
+        pub univ_pi_apply_coe :
+            (f : ↥ (Root.Set.pi Root.Set.univ s)) (a : α) → (⟦ univ_pi s ⟧ f a).0 ≡ f.0 a
+        unfolding DFunLike.coe univ_pi
+        univ_pi_apply_coe f a = refl
 
-    mod _ {κ} ⦃dα : DecidableEq α⦄ (i : α) (β : Type κ) ⦃cβ : Coded β⦄ where
-      -- A product of copies of a type can be split as the binary product of one copy and the
-      -- product of all the remaining copies.
-      unfoldable pub fun_split_at : (α → β) ≃ β × (Subtype (λ (j : α). j ≢ᵖ i) → β)
-      fun_split_at = pi_split_at i λ _. β
+        pub univ_pi_symm_apply_coe :
+            (f : (a : α) → ↥ (s a)) (a : α) → (⟦ symm (univ_pi s) ⟧ f).0 a ≡ (f a).0
+        unfolding DFunLike.coe univ_pi
+        univ_pi_symm_apply_coe f a = refl
 
-      pub fun_split_at_symm_apply : (f : β × (Subtype (λ (j : α). j ≢ᵖ i) → β)) (j : α)
-          → ⟦ symm fun_split_at ⟧ f j
-            ≡ dite (j ≡ᵖ i) (λ _. f.0) λ h. f.1 (j, in_not (Eq.mpr_not refl (out_not h)))
-      unfolding DFunLike.coe fun_split_at pi_split_at ◌≡ᵖ◌
-      fun_split_at_symm_apply f j =
-          dite_congr {c = j ≡ᵖ i} {db = infer_instance} {u = λ _. f.0} refl
-            (λ h. eq_rec_constant f.0 (in_eq (sym (out_eq h)))) λ _. refl
+      mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (s : Root.Set α) (H : Injective f) where
+        -- If `f` is an injective function, then `s` is equivalent to `f '' s`.
+        unfoldable pub image : ↥ s ≃ ↥ (f '' s)
+        image = image_of_inj_on f s (Injective.inj_on H)
 
-      pub fun_split_at_apply : (f : α → β) → ⟦ fun_split_at ⟧ f ≡ (f i, λ j. f j.0)
-      unfolding DFunLike.coe fun_split_at pi_split_at
-      fun_split_at_apply f = refl
+        pub image_apply : (p : ↥ s) → ⟦ image ⟧ p ≡ (f p.0, Root.Set.mem-image_of_mem f p.1)
+        unfolding DFunLike.coe image image_of_inj_on
+        image_apply p = refl
 
--- If `α` is a subsingleton, then it is equivalent to `α × α`.
-unfoldable pub subsingleton_prod_self_equiv {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ssα : Subsingleton α⦄ → α × α ≃ α
-subsingleton_prod_self_equiv =
-    Equiv.mk (λ p. p.0) (λ a. (a, a)) (in_all λ x. in_eq (Subsingleton.elim (x.0, x.0) x))
-      (in_all λ x. in_eq (Subsingleton.elim (（ x ， x ）).0 x))
+        pub image_symm_apply : (x : α) (h : f x ∈ f '' s)
+            → ⟦ symm image ⟧ (f x, h) ≡ (x, (Injective.mem-Set-image H).0 h)
+        image_symm_apply x h =
+            (symm_apply_eq image).1
+              (sym (image_apply (Subtype.mk x ((Injective.mem-Set-image H).0 h))))
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  -- (1 + α) × β = β + α × β
-  unfoldable pub option_prod_equiv : Option α × β ≃ β ⊎ α × β
-  option_prod_equiv = Equiv.mk f g (in_all λ x. l x.0 x.1) (in_all r)
-    where
-      f : Option α × β → β ⊎ α × β
-      f x = elim x.0 as (λ _. β ⊎ α × β) [ none ↦ Sum.inl x.1 | some a ↦ Sum.inr (a, x.1) ]
+      pub image_symm_preimage {κ} :
+          {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (hf : Injective f) (u s : Root.Set α)
+          → (λ (x : ↥ (f '' s)). (⟦ symm (image f s hf) ⟧ x).0) ⁻¹' u ≡ (λ a. a.0) ⁻¹' (f '' u)
+      image_symm_preimage {f} hf u s = Root.Set.ext λ x.
+          let hx : f (⟦ symm (image f s hf) ⟧ x).0 ≡ x.0 =
+            ap (λ z. z.0)
+              (sym (image_apply f s hf (⟦ symm (image f s hf) ⟧ x))
+                ∙ apply_symm_apply (image f s hf) x) in
+          let k : f (⟦ symm (image f s hf) ⟧ x).0 ∈ f '' u ↔ x ∈ (λ a. a.0) ⁻¹' (f '' u) =
+            rw hx (Iff.symm Root.Set.mem-preimage) in
+          Iff.trans Root.Set.mem-preimage (Iff.trans (Iff.symm (Injective.mem-Set-image hf)) k)
 
-      g : β ⊎ α × β → Option α × β
-      g x = elim x as (λ _. Option α × β) [
-        | Sum.inl val ↦ (none, val)
-        | Sum.inr val ↦ Prod.map some id val
-      ]
+      -- The set `set_of λ x. x ∈ᵖ s ∧ᵖ t x` is equivalent to the set of `x : s` such that `t x`.
+      unfoldable pub sep : (s : Root.Set α) (t : α → Ω)
+          → ↥ (set_of λ (x : α). x ∈ᵖ s ∧ᵖ t x) ≃ ↥ (set_of λ (x : ↥ s). t x.0)
+      unfolding mathlib.Data.Set.Defs.Set ◌∈ᵖ◌
+      sep s t = symm (subtype_subtype_equiv_subtype_inter (◌∈ᵖ s) t)
 
-      l : (o : Option α) (b : β) → g (f (o, b)) ≐ (o, b)
-      l none b = in_eq refl
-      l (some a) b = in_eq refl
+      pub powerset-right_inv :
+          (S : Root.Set α) (x : Root.Set (↥ S)) → (λ s. s.0) ⁻¹' ((λ s. s.0) '' x) ≐ x
+      powerset-right_inv S _ =
+          in_eq
+            (Root.Set.ext λ _. iff_by (simp (Root.Set.preimage-image-eq _ Subtype.val-Injective)))
 
-      r : (x : β ⊎ α × β) → f (g x) ≐ x
-      r (Sum.inl b) = in_eq refl
-      r (Sum.inr p) = in_eq refl
+      -- The set `𝒫 S = set_of λ x. x ⊆ᵖ S` is equivalent to the type `Set S`.
+      unfoldable pub powerset : (S : Root.Set α) → ↥ 𝒫 S ≃ Root.Set (↥ S)
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.image
+          mathlib.Data.Set.Defs.Set.powerset ◌∈ᵖ◌ ◌≤ᵖ◌
+      powerset S =
+          mk (λ x. (λ s. s.0) ⁻¹' x.0)
+            (λ x. ((λ s. s.0) '' x,
+              mathlib.Data.Set.Defs.Set.Subset.fold λ a a'.
+                obtain {P = λ a''. a'' ∈ x × a''.0 ≡ a} (dec a')
+                  λ (a : Subtype λ (x : α). x ∈ᵖ S) (_, right). rw (← right) a.1))
+            (in_all λ x. in_eq (Subtype.ext (
+                mathlib.Data.Set.Defs.Set.ext λ y.
+                  (λ h.
+                      obtain {P = λ (w : ↥ S). w ∈ (λ (a : ↥ S). a.0) ⁻¹' x.0 × w.0 ≡ y} (dec h)
+                        λ (w : ↥ S) (hw, e). rw (← e) hw,
+                    λ h. dec (
+                      in_ex (y, mathlib.Data.Set.Defs.Set.Subset.unfold x.1 y h)
+                        (in_and h in_refl))))))
+            (in_all (powerset-right_inv S))
 
-  pub option_prod_equiv-mk-none : (b : β) → ⟦ option_prod_equiv ⟧ (none, b) ≡ Sum.inl b
-  unfolding DFunLike.coe option_prod_equiv
-  option_prod_equiv-mk-none b = refl
+      mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (s : Root.Set (↥ (Root.Set.range f))) where
+        -- If `s` is a set in `Set.range f`, then its image under `Set.range_splitting f` is in
+        -- bijection (via `f`) with `s`.
+        unfoldable pub range_splitting_image_equiv : ↥ (Root.Set.range_splitting f '' s) ≃ ↥ s
+        unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.image ◌∈ᵖ◌
+        range_splitting_image_equiv =
+            mk
+              (λ x. ((f x.0, mathlib.Data.Set.Operations.Set.mem-range_self x.0),
+                obtain (out_ex x.1) λ y h. subst (◌∈ s) (k y (out_eq (h ⬝₁))) (h ⬝₀)))
+              (λ x. (mathlib.Data.Set.Operations.Set.range_splitting f x.0,
+                in_ex x.0 (in_and x.1 in_refl)))
+              (in_all λ x. obtain (out_ex x.1) λ y h. in_eq (Subtype.ext (
+                  ap (mathlib.Data.Set.Operations.Set.range_splitting f) (sym (k y (out_eq (h ⬝₁))))
+                  ∙ out_eq (h ⬝₁))))
+              (in_all λ x. in_eq (Subtype.ext (
+                  Subtype.ext {p = ◌∈ᵖ mathlib.Data.Set.Operations.Set.range f}
+                    (mathlib.Data.Set.Operations.Set.apply_range_splitting f x.0))))
+          where
+            k : {b : α} (y : ↥ mathlib.Data.Set.Operations.Set.range f)
+                → mathlib.Data.Set.Operations.Set.range_splitting f y ≡ b
+                → y ≡ (f b, mathlib.Data.Set.Operations.Set.mem-range_self b)
+            k y e =
+                Subtype.ext {p = ◌∈ᵖ mathlib.Data.Set.Operations.Set.range f}
+                  (sym (mathlib.Data.Set.Operations.Set.apply_range_splitting f y) ∙ ap f e)
 
-  pub option_prod_equiv-mk-some :
-      (a : α) (b : β) → ⟦ option_prod_equiv ⟧ (some a, b) ≡ Sum.inr (a, b)
-  unfolding DFunLike.coe option_prod_equiv
-  option_prod_equiv-mk-some a b = refl
+        pub range_splitting_image_equiv_apply_coe-coe : (x : ↥ (Root.Set.range_splitting f '' s))
+            → (⟦ range_splitting_image_equiv ⟧ x).0.0 ≡ f x.0
+        unfolding DFunLike.coe range_splitting_image_equiv
+        range_splitting_image_equiv_apply_coe-coe x = refl
 
-  pub option_prod_equiv_symm_inl :
-      (b : β) → ⟦ Equiv.symm option_prod_equiv ⟧ (Sum.inl b) ≡ (none, b)
-  unfolding DFunLike.coe option_prod_equiv
-  option_prod_equiv_symm_inl b = refl
+        pub range_splitting_image_equiv_symm_apply_coe :
+            (x : ↥ s) → (⟦ symm range_splitting_image_equiv ⟧ x).0 ≡ Root.Set.range_splitting f x.0
+        unfolding Classical.choose DFunLike.coe range_splitting_image_equiv
+        range_splitting_image_equiv_symm_apply_coe x = refl
 
-  pub option_prod_equiv_symm_inr :
-      (p : α × β) → ⟦ Equiv.symm option_prod_equiv ⟧ (Sum.inr p) ≡ Prod.map some id p
-  unfolding DFunLike.coe option_prod_equiv
-  option_prod_equiv_symm_inr p = refl
+    mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ where
+      -- Equivalence between the range of `Sum.inl : α → α ⊎ β` and `α`.
+      unfoldable pub range_inl : ↥ (Root.Set.range (Sum.inl-at {α = α} {β = β})) ≃ α
+      range_inl =
+          mk f (λ x. (Sum.inl x, Root.Set.mem-range_self x))
+            (in_all λ x. in_eq (Subtype.ext (g x.0 x.1))) (in_all λ _. in_refl)
+        where
+          no : (b : β) → Sum.inr-at {α = α} b ∈ Root.Set.range (Sum.inl-at {α = α} {β = β}) → ⊥
+          no b h = obtain (Root.Set.mem-range.0 h) λ y e. Sum.inl-ne-inr e
+
+          f : ↥ Root.Set.range (Sum.inl-at {α = α} {β = β}) → α
+          f x =
+              (elim x.0 as (λ x. x ∈ Root.Set.range Sum.inl-at → α) [
+                | Sum.inl x ↦ λ _. x
+                | Sum.inr b ↦ λ h. False.elim (in_false (no b h))
+              ])
+                x.1
+
+          g : (a : Sum α β) (h : a ∈ Root.Set.range Sum.inl-at) → Sum.inl (f (a, h)) ≡ a
+          g (Sum.inl x) h = refl
+          g (Sum.inr b) h = absurd (no b h)
+
+      pub range_inl_symm_apply_coe : (x : α) → (⟦ symm range_inl ⟧ x).0 ≡ Sum.inl x
+      unfolding DFunLike.coe range_inl
+      range_inl_symm_apply_coe x = refl
+
+      pub range_inr-inl-not-mem-range_inr :
+          (val : α) (h : Sum.inl-at {β = β} val ∈ Root.Set.range (Sum.inr-at {α = α} {β = β})) → ⊥
+      unfolding mathlib.Data.Set.Defs.Set.Unwrapᵖ mathlib.Data.Set.Operations.Set.range Sum.ctor_idx
+          ◌∈ᵖ◌
+      range_inr-inl-not-mem-range_inr val h =
+          obtain (out_ex h) λ y e. out_false (no_confusion_of_nat Sum.ctor_idx (out_eq e))
+
+      -- Equivalence between the range of `Sum.inr : β → α ⊎ β` and `β`.
+      unfoldable pub range_inr : ↥ (Root.Set.range (Sum.inr-at {α = α} {β = β})) ≃ β
+      range_inr =
+          mk g (λ x. (Sum.inr x, Root.Set.mem-range_self x))
+            (in_all λ x. in_eq (Subtype.ext (l x.0 x.1))) (in_all λ _. in_refl)
+        where
+          no : (v : α) → Sum.inl-at {β = β} v ∈ Root.Set.range (Sum.inr-at {α = α} {β = β}) → ⊥
+          no v h = obtain (Root.Set.mem-range.0 h) λ y e. Sum.inr-ne-inl e
+
+          g : ↥ Root.Set.range (Sum.inr-at {α = α} {β = β}) → β
+          g x =
+              (elim x.0 as (λ x. x ∈ Root.Set.range Sum.inr-at → β) [
+                | Sum.inl v ↦ λ h. False.elim (in_false (no v h))
+                | Sum.inr x ↦ λ _. x
+              ])
+                x.1
+
+          l : (a : Sum α β) (h : a ∈ Root.Set.range Sum.inr-at) → Sum.inr (g (a, h)) ≡ a
+          l (Sum.inl v) h = absurd (no v h)
+          l (Sum.inr y) _ = refl
+
+      pub range_inr_symm_apply_coe : (x : β) → (⟦ symm range_inr ⟧ x).0 ≡ Sum.inr x
+      unfolding DFunLike.coe range_inr
+      range_inr_symm_apply_coe x = refl
+
+    pub range_inl_apply_inl {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ (x : α)
+        → ⟦ range_inl α β ⟧ (Sum.inl x, Root.Set.mem-range_self x) ≡ x
+    unfolding DFunLike.coe range_inl
+    range_inl_apply_inl β x = refl
+
+    pub range_inr_apply_inr {ℓ κ} : (α : Type ℓ) ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (x : β)
+        → ⟦ range_inr α β ⟧ (Sum.inr x, Root.Set.mem-range_self x) ≡ x
+    unfolding DFunLike.coe range_inr
+    range_inr_apply_inr α x = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) where
+    mod _ (f_inv : Nonempty α → β → α) (hf : (h : Nonempty α) → LeftInverse (f_inv h) f) where
+      pub of_left_inverse-right_inv :
+          RightInverse
+            (λ (b : ↥ (Root.Set.range f)).
+              f_inv
+                (unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌ in
+                  Exists.nonempty {p = λ y. f y ≡ b.0} (dec b.1))
+                b.0)
+            λ a. (f a,
+              unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌ in
+                in_ex a in_refl)
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌
+      of_left_inverse-right_inv = in_all λ (b, property). obtain (out_ex property) λ a ha. in_eq (
+          Subtype.ext (
+            grind only
+              (let a' : f_inv (Nonempty.intro a) b ≡ a =
+                    rw (← out_eq ha) (dec (hf (Nonempty.intro a) ⬝ a)) in
+                  a',
+                out_eq ha, El-prop)))
+
+      -- If `f : α → β` has a left-inverse when `α` is nonempty, then `α` is equivalent to the range
+      -- of `f`.
+      --
+      -- While awkward, the `Nonempty α` hypothesis on `f_inv` and `hf` allows this to be used when
+      -- `α` is empty too. This hypothesis is absent on analogous definitions on stronger `Equiv`s
+      -- like `LinearEquiv.of_left_inverse` and `RingEquiv.of_left_inverse` as their class
+      -- assumptions are already sufficient to ensure non-emptiness.
+      unfoldable pub of_left_inverse : α ≃ ↥ (Root.Set.range f)
+      unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌
+      of_left_inverse =
+          mk (λ a. (f a, in_ex a in_refl))
+            (λ b. f_inv (Exists.nonempty {p = λ y. f y ≡ b.0} (dec b.1)) b.0)
+            (in_all λ a. hf (Nonempty.intro a) ⬝ a) of_left_inverse-right_inv
+
+      pub of_left_inverse_symm_apply : (b : ↥ (Root.Set.range f))
+          → ⟦ symm of_left_inverse ⟧ b
+            ≡ f_inv
+                (unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌ in
+                  Exists.nonempty {p = λ y. f y ≡ b.0} (dec b.1))
+                b.0
+      unfolding DFunLike.coe of_left_inverse
+      of_left_inverse_symm_apply b = refl
+
+      pub of_left_inverse_apply_coe : (a : α) → (⟦ of_left_inverse ⟧ a).0 ≡ f a
+      unfolding DFunLike.coe of_left_inverse
+      of_left_inverse_apply_coe a = refl
+
+    -- If `f : α → β` has a left-inverse, then `α` is equivalent to the range of `f`.
+    --
+    -- Note that if `α` is empty, no such `f_inv` exists and so this definition can't be used,
+    -- unlike the stronger but less convenient `of_left_inverse`.
+    abbrev pub of_left_inverse' :
+        (f_inv : β → α) (hf : LeftInverse f_inv f) → α ≃ ↥ (Root.Set.range f)
+    of_left_inverse' f_inv hf = of_left_inverse (λ _. f_inv) λ _. hf
+
+  pub of_injective-preimage_unique {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} (f : α → β) (hf : Injective f) (b : ↥ (Root.Set.range f)) (x x' : α)
+      → f x ≡ b.0
+      → f x' ≡ b.0
+      → x ≐ x'
+  unfolding Injectiveᵖ
+  of_injective-preimage_unique f hf b = λ x x' h k. hf ⬝ x ⬝ x' ⬝ in_eq (h ∙ sym k)
+
+  -- If `f : α → β` is an injective function, then domain `α` is equivalent to the range of `f`.
+  unfoldable pub of_injective {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (hf : Injective f)
+      → α ≃ ↥ (Root.Set.range f)
+  unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌
+  of_injective {α} f hf =
+      mk (λ a. (f a, in_ex a in_refl))
+        (λ b. the_unique (λ a. f a ≡ᵖ b.0) b.1 (enc (of_injective-preimage_unique f hf b)))
+        (in_all λ a. in_eq (
+          Injective.unfold hf
+            (the_unique (λ a'. f a' ≡ᵖ f a) (in_ex a in_refl)
+              (in_all₄ λ x x' h k. in_eq (Injective.unfold hf x x' (out_eq h ∙ sym (out_eq k)))))
+            a
+            (dec (
+              the_unique_spec (λ (y : α). f y ≡ᵖ f a) (in_ex a in_refl)
+                (in_all₄ λ x x' h k. in_eq (Injective.unfold hf x x' (dec h ∙ sym (out_eq k))))))))
+        (in_all λ b. in_eq (Subtype.ext (dec (
+            the_unique_spec (λ (a : α). f a ≡ᵖ b.0) b.1
+              (in_all₄ λ x x' h k. in_eq (Injective.unfold hf x x' (out_eq h ∙ sym (out_eq k))))))))
+
+  pub of_injective_apply-mem-range {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} (f : α → β) (a : α) → f a ∈ Root.Set.range f
+  unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌
+  of_injective_apply-mem-range f a = in_ex a in_refl
+
+  pub of_injective_apply {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (hf : Injective f) (a : α)
+      → ⟦ of_injective f hf ⟧ a ≡ (f a,
+          unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌ in
+            in_ex a in_refl)
+  unfolding DFunLike.coe of_injective
+  of_injective_apply f hf a = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {f : α → β} (hf : Injective f) where
+      pub apply_of_injective_symm :
+          (b : ↥ (Root.Set.range f)) → f (⟦ symm (of_injective f hf) ⟧ b) ≡ b.0
+      apply_of_injective_symm b =
+          sym (ap (λ z. z.0) (of_injective_apply f hf (⟦ symm (of_injective f hf) ⟧ b)))
+          ∙ Subtype.ext_iff.0 (apply_symm_apply (of_injective f hf) b)
+
+      pub of_injective_symm_apply : (a : α)
+          → ⟦ symm (of_injective f hf) ⟧ (f a,
+              unfold mathlib.Data.Set.Defs.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌ in
+                in_ex a in_refl)
+            ≡ a
+      of_injective_symm_apply a =
+          Injective.unfold (injective (of_injective f hf)) _ a
+            (apply_symm_apply (of_injective f hf) _ ∙ sym (of_injective_apply f hf a))
+
+      pub coe-of_injective_symm : ⟦ symm (of_injective f hf) ⟧ ≡ Root.Set.range_splitting f
+      unfolding DFunLike.coe of_injective
+      coe-of_injective_symm = fun_ext λ x. Injective.unfold hf _ _ (
+          ap (λ z. z.0) (apply_symm_apply (of_injective f hf) x)
+          ∙ sym (mathlib.Data.Set.Operations.Set.apply_range_splitting f x))
+
+      pub self_comp-of_injective_symm : f ∘ ⟦ symm (of_injective f hf) ⟧ ≡ λ s. s.0
+      unfolding DFunLike.coe
+      self_comp-of_injective_symm = grind (Up.Set.Equiv.apply_of_injective_symm, funextˢ⁰)
+
+    pub Injective-of_left_inverse :
+        {f : α → β} (f_inv : Nonempty α → β → α) (hf : (h : Nonempty α) → LeftInverse (f_inv h) f)
+        → Injective f
+    Injective-of_left_inverse f_inv hf =
+        or_elim (IsEmpty.or-Nonempty α)
+          (λ x.
+            Injective.fold
+              λ x' x'' _. Subsingleton.elim ⦃h = IsEmpty.subsingleton ⦃empα = x⦄⦄ x' x'')
+          λ h. LeftInverse.injective {g = f_inv h} (hf h)
+
+    pub of_left_inverse-eq-of_injective :
+        (f : α → β) (f_inv : Nonempty α → β → α) (hf : (h : Nonempty α) → LeftInverse (f_inv h) f)
+        → of_left_inverse f f_inv hf ≡ of_injective f (Injective-of_left_inverse f_inv hf)
+    of_left_inverse-eq-of_injective f f_inv hf = ext λ x.
+        Subtype.ext
+          (of_left_inverse_apply_coe f f_inv hf x ∙ sym (ap (λ z. z.0) (of_injective_apply f _ x)))
+
+    pub of_left_inverse'-eq-of_injective : (f : α → β) (f_inv : β → α) (hf : LeftInverse f_inv f)
+        → of_left_inverse' f f_inv hf ≡ of_injective f (LeftInverse.injective {g = f_inv} hf)
+    of_left_inverse'-eq-of_injective f f_inv hf = ext λ x. Subtype.ext (
+        of_left_inverse_apply_coe f (λ _. f_inv) (λ _. hf) x
+        ∙ sym (ap (λ z. z.0) (of_injective_apply f _ x)))
+
+  pub mod Set where
+    pub forall_iff {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β)
+        {p : Root.Set α → Type μ} ⦃mp : (a : Root.Set α) → Mere (p a)⦄
+        → ((a : Root.Set α) → p a) ↔ ((a : Root.Set β) → p (⟦ e ⟧ ⁻¹' a))
+    forall_iff e = Surjective.forall (Injective.preimage-Surjective (injective e))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub preimage-pi_equiv_pi_subtype_prod_symm_pi {κ} :
+        {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄
+        (s : (i : α) → Root.Set (β i))
+        → ⟦ symm (pi_equiv_pi_subtype_prod p β) ⟧ ⁻¹' Root.Set.pi Root.Set.univ s
+          ≡ Root.Set.pi Root.Set.univ (λ i. s i.0) ×ˢ Root.Set.pi Root.Set.univ λ i. s i.0
+    preimage-pi_equiv_pi_subtype_prod_symm_pi {β} p s = Root.Set.ext λ x.
+        (λ h.
+            let H = Root.Set.mem-univ-pi.0 (Root.Set.mem-preimage.0 h) in
+            Root.Set.mem-prod.1
+              (Root.Set.mem-univ-pi.1 λ i.
+                  rw (pi_equiv_pi_subtype_prod_symm_apply p β x i.0,
+                      dite-eq_left_of_eq-true (tru (p i.0) i.1))
+                    at (H i.0),
+                Root.Set.mem-univ-pi.1 λ i.
+                  rw (pi_equiv_pi_subtype_prod_symm_apply p β x i.0,
+                      dite-eq_right_of_eq-false (fls (p i.0) (out_not i.1)))
+                    at (H i.0)),
+          λ h.
+            let hh = Root.Set.mem-prod.0 h in
+            Root.Set.mem-preimage.1 (
+              Root.Set.mem-univ-pi.1 λ i.
+                by_em (El (p i))
+                  (λ hp.
+                    rw (pi_equiv_pi_subtype_prod_symm_apply p β x i,
+                        dite-eq_left_of_eq-true (tru (p i) hp))
+                      (Root.Set.mem-univ-pi.0 hh.0 (Subtype.mk i hp)))
+                  λ hn.
+                    rw (pi_equiv_pi_subtype_prod_symm_apply p β x i,
+                        dite-eq_right_of_eq-false (fls (p i) hn))
+                      (Root.Set.mem-univ-pi.0 hh.1 (Subtype.mk i (in_not hn)))))
+      where
+        tru : (c : Ω) → El c → c ≡ ⊤ᵖ
+        tru c hc = propext (λ _. in_true, λ _. hc)
+
+        fls : (c : Ω) → ¬ El c → c ≡ ⊥ᵖ
+        fls c hc = propext (λ h. absurd (hc h), λ f. absurd (out_false f))
+
+    -- `sigma_preimage_equiv f` for `f : α → β` is the natural equivalence between
+    -- the type of all preimages of points under `f` and the total space `α`.
+    unfoldable pub sigma_preimage_equiv {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) → Sigma (λ (b : β). ↥ (f ⁻¹' ｛ b ｝ˢ)) ≃ α
+    unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.singleton ◌∈ᵖ◌
+    sigma_preimage_equiv f = sigma_fiber_equiv f
+
+pub mod Sigma where
+  unfoldable abbrev pub cast_set {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : Type κ} {a : α₁ → α₂} (x : Sigma λ (b : α₂). ↥ (a ⁻¹' ｛ b ｝ˢ))
+      → Sigma λ (y : α₂). Subtype λ (x : α₁). a x ≡ᵖ y
+  unfolding Set Set.singleton ◌∈ᵖ◌
+  cast_set x = x
+
+pub mod Equiv where
+  pub sigma_preimage_equiv_symm_apply_fst {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (x : α)
+      → (Sigma.cast_set (⟦ symm (sigma_preimage_equiv f) ⟧ x)).fst ≡ f x
+  unfolding DFunLike.coe sigma_preimage_equiv sigma_fiber_equiv Sigma.cast_set
+  sigma_preimage_equiv_symm_apply_fst f x = refl
+
+  unfoldable abbrev pub sigma_preimage_equiv_apply-cast {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : Type κ} {a : α₁ → α₂} (x : Sigma λ (y : α₂). Subtype λ (x : α₁). a x ≡ᵖ y)
+      → Sigma λ (b : α₂). ↥ (a ⁻¹' ｛ b ｝ˢ)
+  unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.singleton ◌∈ᵖ◌
+  sigma_preimage_equiv_apply-cast x = x
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub sigma_preimage_equiv_apply : (f : α → β) (x : Sigma λ (y : β). Subtype λ (x : α). f x ≡ᵖ y)
+        → ⟦ sigma_preimage_equiv f ⟧ (sigma_preimage_equiv_apply-cast x) ≡ x.snd.0
+    unfolding DFunLike.coe sigma_preimage_equiv sigma_fiber_equiv
+    sigma_preimage_equiv_apply f x = refl
+
+    pub sigma_preimage_equiv_symm_apply_snd-coe :
+        (f : α → β) (x : α) → (Sigma.cast_set (⟦ symm (sigma_preimage_equiv f) ⟧ x)).snd.0 ≡ x
+    unfolding DFunLike.coe sigma_preimage_equiv sigma_fiber_equiv Sigma.cast_set
+    sigma_preimage_equiv_symm_apply_snd-coe f x = refl
+
+    -- A family of equivalences between preimages of points gives an equivalence between domains.
+    unfoldable pub of_preimage_equiv {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ}
+        (e : (c : γ) → ↥ (f ⁻¹' ｛ c ｝ˢ) ≃ ↥ (g ⁻¹' ｛ c ｝ˢ))
+        → α ≃ β
+    unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.singleton ◌∈ᵖ◌
+    of_preimage_equiv e = of_fiber_equiv e
+
+  unfoldable abbrev pub cast_preimage_singleton {ℓ κ μ} :
+      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} {a : α₁ → α₃} {b : α₂ → α₃} {c : α₃}
+      (x : ↥ (a ⁻¹' ｛ c ｝ˢ) ≃ ↥ (b ⁻¹' ｛ c ｝ˢ))
+      → Subtype (λ (a' : α₁). a a' ≡ᵖ c) ≃ Subtype λ (b' : α₂). b b' ≡ᵖ c
+  unfolding mathlib.Data.Set.Defs.Set mathlib.Data.Set.Defs.Set.singleton ◌∈ᵖ◌
+  cast_preimage_singleton x = x
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {f : α → γ} {g : β → γ} (e : (c : γ) → ↥ (f ⁻¹' ｛ c ｝ˢ) ≃ ↥ (g ⁻¹' ｛ c ｝ˢ)) where
+    pub of_preimage_equiv_apply : (a : α)
+        → ⟦ of_preimage_equiv e ⟧ a
+          ≡ (⟦ sigma_congr_right (λ (c : γ). cast_preimage_singleton (e c)) ⟧
+              (⟦ symm (sigma_fiber_equiv f) ⟧ a)).snd.0
+    unfolding DFunLike.coe of_preimage_equiv of_fiber_equiv sigma_congr_right sigma_fiber_equiv
+        trans
+    of_preimage_equiv_apply a = refl
+
+    pub of_preimage_equiv_symm_apply : (a : β)
+        → ⟦ symm (of_preimage_equiv e) ⟧ a
+          ≡ (⟦ symm (sigma_congr_right λ (c : γ). cast_preimage_singleton (e c)) ⟧
+              (⟦ symm (sigma_fiber_equiv g) ⟧ a)).snd.0
+    unfolding DFunLike.coe of_preimage_equiv of_fiber_equiv sigma_congr_right sigma_fiber_equiv
+        trans
+    of_preimage_equiv_symm_apply a = refl
+
+    pub of_preimage_equiv-map : (a : α) → g (⟦ of_preimage_equiv e ⟧ a) ≡ f a
+    unfolding of_preimage_equiv
+    of_preimage_equiv-map a = grind of_fiber_equiv-map
+
+pub mod BijOn where
+  -- If a function is a bijection between two sets `s` and `t`, then it induces an
+  -- equivalence between the types `↥ s` and `↥ t`.
+  unfoldable pub equiv {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Set α} {t : Set β} (f : α → β)
+      (h : BijOn f s t)
+      → ↥ s ≃ ↥ t
+  equiv {s} {t} f h = Equiv.of_bijective (MapsTo.restrict f s t (maps_to h)) (bijective h)
+
+-- The composition of an updated function with an equiv on a subtype can be expressed as an
+-- updated function.
+pub dite-comp-equiv-update {ℓ κ μ ν} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄ {γ : Type ν}
+    ⦃cγ : Coded γ⦄ {p : α → Ω} ⦃elE : EquivLike E (Subtype p) β⦄ (e : E) (v : β → γ) (w : α → γ)
+    (j : β) (x : γ) ⦃dβ : DecidableEq β⦄ ⦃dα : DecidableEq α⦄ ⦃dp : (j : α) → Decidable (p j)⦄
+    → (λ i. dite (p i) (λ h. Function.update v j x (⟦ e ⟧ᵉ⟨ elE ⟩ (i, h))) λ _. w i)
+      ≡ Function.update
+          (λ i. dite (p i) (λ h. v (⟦ e ⟧ᵉ⟨ elE ⟩ (i, h))) λ _. w i)
+          (EquivLike-inv {α = Subtype p} e j).0
+          x
+dite-comp-equiv-update {α} {β} {p} ⦃elE⦄ e v w j x ⦃dp⦄ = fun_ext λ i.
+    let f = EquivLike-inv {α = Subtype p} e in
+    let s = f j in
+    dite (p i)
+      (λ h.
+        let hT : p i ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
+        let a = ⟦ e ⟧ᵉ⟨ elE ⟩ (i, h) in
+        let D = dite-eq_left_of_eq-true {dc = dp i} hT ∙ Function.update_apply v j x a in
+        dite (i ≡ᵖ s.0)
+          (λ hi.
+            D
+            ∙ ite-eq_left
+                (in_eq (
+                  subst (λ y. (hy : El (p y)) → ⟦ e ⟧ᵉ⟨ elE ⟩ (y, hy) ≡ j) (sym (out_eq hi))
+                    (λ hy. rw (Subtype.coe_eta s hy) (EquivLike.apply_inv_apply e j)) h))
+                {e = v a}
+            ∙ sym (
+                Function.update_apply _ _ x i
+                ∙ ite-eq_left hi {t = x}
+                    {e = dite (p i) (λ h'. v (⟦ e ⟧ᵉ⟨ elE ⟩ (i, h'))) λ _. w i}))
+          λ ni.
+            D
+            ∙ ite-eq_right
+                (λ q. out_not ni (
+                  in_eq (
+                    ap (λ z. z.0)
+                      (sym (EquivLike.inv_apply_apply {β = β} e (i, h)) ∙ ap f (out_eq q)))))
+                {t = x}
+            ∙ sym (
+                Function.update_apply _ _ x i
+                ∙ ite-eq_right (out_not ni) {t = x}
+                ∙ dite-eq_left_of_eq-true {dc = dp i} hT))
+      λ n.
+        let hF : p i ≡ ⊥ᵖ = propext (λ h. absurd (out_not n h), λ f. absurd (out_false f)) in
+        Grind.dite-cond-eq-false' {dc = dp i} hF refl
+        ∙ sym (
+            Function.update_apply _ _ x i
+            ∙ ite-eq_right
+                (λ q. out_not n (subst (λ y. El (p y)) (sym (out_eq q)) (Subtype.property s)))
+                {t = x}
+            ∙ Grind.dite-cond-eq-false' {dc = dp i} hF refl)
+
+pub mod Equiv where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {a b : α} {s : Root.Set α} where
+    pub swap-BijOn_self : (hs : a ∈ s ↔ b ∈ s) → BijOn ⟦ swap a b ⟧ s s
+    swap-BijOn_self hs = grind only (connectives, swap_apply_def, bij_on (swap a b), hs)
+
+    pub swap-BijOn_exchange :
+        (ha : a ∈ s) (hb : b ∉ s) → BijOn ⟦ swap a b ⟧ s (insert b (s ∖ ｛ a ｝ˢ))
+    swap-BijOn_exchange ha hb = bij_on (swap a b) λ x. rw (swap_apply_def a b x) (
+        by_em (x ≡ a)
+          (λ h.
+            rw (ite-eq_left_of_eq-true b _ (t x a h), h)
+              (Iff.trans Root.Set.mem-insert_iff (λ _. ha, λ _. or_inl refl)))
+          λ n. rw (ite-eq_right_of_eq-false b _ (f x a n)) (
+            by_em (x ≡ b)
+              (λ h.
+                rw (ite-eq_left_of_eq-true a x (t x b h), h)
+                  (Iff.trans Root.Set.mem-insert_iff
+                    (λ o.
+                        or_elim o (λ e. absurd (hb (subst (λ z. z ∈ s) e ha)))
+                          λ p.
+                            absurd
+                              (((Root.Set.mem-sdiff a).0 p).1 (Root.Set.mem-singleton_iff.1 refl)),
+                      λ q. absurd (hb q))))
+              λ m. rw (ite-eq_right_of_eq-false a x (f x b m)) (
+                Iff.trans Root.Set.mem-insert_iff
+                  (λ o. or_elim o (λ e. absurd (m e)) λ p. ((Root.Set.mem-sdiff x).0 p).0,
+                    λ q.
+                      or_inr
+                        ((Root.Set.mem-sdiff x).1 (q, λ r. n (Root.Set.mem-singleton_iff.0 r)))))))
+      where
+        t : (x y : α) → x ≡ y → (x ≡ᵖ y) ≡ ⊤ᵖ
+        t x y h = propext (λ _. in_true, λ _. in_eq h)
+
+        f : (x y : α) → x ≢ y → (x ≡ᵖ y) ≡ ⊥ᵖ
+        f x y n = propext (λ e. absurd (n (out_eq e)), λ e. absurd (out_false e))
 
 -- ── rulesets
-pub ruleset simps = (Equiv.prod_shear_symm_apply, Equiv.coe-sigma_unique,
-    Equiv.sigma_prod_distrib_apply, Equiv.fun_split_at_symm_apply, Equiv.prod_shear_apply,
-    Equiv.sigma_punit_symm_apply_snd, Equiv.bool_prod_equiv_sum_symm_apply,
-    Equiv.prod_assoc_symm_apply, Equiv.fun_split_at_apply,
-    Equiv.sum_arrow_equiv_prod_arrow_symm_apply_inr, option_prod_equiv_symm_inr,
-    Equiv.punit_prod_symm_apply, Equiv.pprod_congr_symm_apply, Equiv.sigma_punit_apply,
-    Equiv.coe-unique_prod, Equiv.prod_prod_prod_comm_symm, Equiv.coe-prod_unique,
-    Equiv.prod_pprod_apply, Equiv.sum_prod_distrib_apply_left,
-    Equiv.sum_prod_distrib_symm_apply_left, Equiv.prod_congr_right_apply_fst,
-    Equiv.pprod_prod_symm_apply, option_prod_equiv-mk-some, Equiv.pi_equiv_pi_subtype_prod_apply,
-    Equiv.prod_congr_right_trans_prod_comm, Equiv.prod_congr_left_apply_snd,
-    Equiv.pprod_equiv_prod_plift_symm_apply, Equiv.prod_assoc_apply, Equiv.prod_congr_symm,
-    Equiv.punit_prod_apply, Equiv.prod_pi_equiv_sum_pi_apply, Equiv.prod_congr_apply,
-    Equiv.prod_punit_symm_apply, Equiv.prod_congr_right_apply, Equiv.prod_congr_left_apply_fst,
-    Equiv.PProd-Equiv-Prod_apply, Equiv.sigma_unique_symm_apply, Equiv.bool_arrow_equiv_prod_apply,
-    Equiv.curry_apply, Equiv.prod_pi_equiv_sum_pi_symm_apply, Equiv.coe-prod_comm,
-    option_prod_equiv-mk-none, Equiv.pprod_congr_apply, Equiv.PProd-Equiv-Prod_symm_apply,
-    Equiv.sum_pi_equiv_prod_pi_apply, Equiv.sum_arrow_equiv_prod_arrow_apply_snd,
-    Equiv.Perm.prod_extend_right_apply_eq, Equiv.unique_prod_symm_apply,
-    Equiv.sum_prod_distrib_symm_apply_right, option_prod_equiv_symm_inl,
-    Equiv.pi_equiv_pi_subtype_prod_symm_apply, Equiv.bool_arrow_equiv_prod_symm_apply,
-    Equiv.pi_split_at_apply, Equiv.curry_symm_apply, Equiv.prod_pprod_symm_apply,
-    Equiv.sum_prod_distrib_apply_right, Equiv.pprod_prod_apply, Equiv.prod_comm_apply,
-    Equiv.sum_arrow_equiv_prod_arrow_apply_fst, Equiv.prod_congr_right_apply_snd,
-    Equiv.sigma_prod_distrib_symm_apply, Equiv.prod_prod_prod_comm_apply,
-    Equiv.prod_unique_symm_apply, Equiv.prod_congr_right_symm,
-    Equiv.sum_arrow_equiv_prod_arrow_symm_apply_inl, Equiv.bool_prod_equiv_sum_apply,
-    Equiv.prod_comm_trans_prod_comm, Equiv.unique_sigma_symm_apply, Equiv.pi_split_at_symm_apply,
-    Equiv.Perm.fst-prod_extend_right, Equiv.sum_pi_equiv_prod_pi_symm_apply,
-    Equiv.pprod_equiv_prod_plift_apply, Equiv.arrow_prod_equiv_prod_arrow_symm_apply,
-    Equiv.prod_congr_left_apply, Equiv.prod_comm_symm, Equiv.arrow_prod_equiv_prod_arrow_apply,
-    Equiv.prod_punit_apply, Equiv.prod_congr_left_symm, Equiv.prod_congr_left_trans_prod_comm)
+pub ruleset simps = (Equiv.prod_assoc_symm_preimage, Equiv.symm_image-image,
+    Equiv.Set.sum_compl_symm_apply_compl, Equiv.Set.insert_apply_left, Equiv.Set.insert_apply_right,
+    Equiv.set_congr_apply, Equiv.Set.sum_diff_subset_apply_inr, Equiv.Set.sum_compl_apply_inr,
+    EquivLike.range-eq-univ, Set.equiv_of_eq_apply, Equiv.Set.univ_symm_apply,
+    Equiv.prod_assoc_preimage, Equiv.of_left_inverse_symm_apply, Set.mem-image-equiv,
+    Set.mem-image-equivᵖ, Set.equiv_of_eq_symm_apply, Equiv.image-eq_iff_eq,
+    Equiv.Set.insert_symm_apply_inl, Equiv.of_injective_apply, Equiv.Set.image_apply,
+    Equiv.Set.sum_compl_symm_apply, Equiv.Set.range_splitting_image_equiv_apply_coe-coe,
+    Equiv.image-preimage, Equiv.Set.image_symm_apply, Equiv.preimage-image, Equiv.symm_image-subset,
+    Equiv.subset_symm_image, Equiv.of_left_inverse_apply_coe, Equiv.Set.range_inr_symm_apply_coe,
+    Equiv.Set.sum_compl_apply_inl, Equiv.Set.union_symm_apply_left,
+    Equiv.sigma_preimage_equiv_symm_apply_fst, Equiv.sigma_preimage_equiv_apply,
+    Equiv.Set.univ_apply, Equiv.symm_preimage-preimage, Equiv.Set.sum_diff_subset_apply_inl,
+    Equiv.set_congr_symm_apply, Equiv.Set.range_splitting_image_equiv_symm_apply_coe,
+    Equiv.preimage_symm_preimage, Equiv.Set.insert_symm_apply_inr, Equiv.of_injective_symm_apply,
+    Equiv.Set.range_inr_apply_inr, Equiv.of_preimage_equiv_apply,
+    Equiv.of_preimage_equiv_symm_apply, Equiv.Set.univ_pi_apply_coe,
+    Equiv.Set.univ_pi_symm_apply_coe, Equiv.Set.range_inl_symm_apply_coe,
+    Equiv.Set.union_symm_apply_right, Equiv.image_symm_apply_coe, Equiv.image_symm_image,
+    Equiv.self_comp-of_injective_symm, Equiv.Set.range_inl_apply_inl, Equiv.image_apply_coe)

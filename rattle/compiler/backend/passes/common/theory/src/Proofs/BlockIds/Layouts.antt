@@ -1,294 +1,455 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Encoding and decoding don't look at ids.
+-- Linux's system calls touch only what their operands and their loads point to.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌/◌, ◌^◌
-from RattleIeee.Float use Format
-from RattleLanguage.Bytes use
-    Bytes, Range, byte_number, byte_provenance, digits, from_list, from_offset, in_order,
-    number_bytes, overwrite, read_digits, read_number, read_provenance, same_provenance, to_list
-from RattleLanguage.Floats use float_size, some_nan
-from RattleLanguage.Layout use layout_of, layout_within
-from RattleLanguage.Layout.Scalars use
-    Layout, Niche, if_outside, is_byte, maybe_uninit_layout, pattern_bytes, pointer_layout,
-    restricted, scalar_layout
-from RattleLanguage.Layout.Shapes use
-    Field, Shape, aggregate_layout, decode_fields, encode_fields, field_range, read_variant,
-    tag_of_variant, with_tag
-from RattleLanguage.Options use all, bind
-from RattleLanguage.Proofs.EveryLayout use of_every_layout
-from RattleLanguage.Proofs.Layout use shape_is_good
-from RattleLanguage.Proofs.Options use All, all_at
-from RattleLanguage.Proofs.Usable.Layouts use is_proper_within
-from RattleLanguage.Syntax use Ty, bool, int, non_null, raw_pointer, unit
-from RattleLanguage.Target use Endianness, Target, big_endian, little_endian, word_bytes
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use
-    BlockId, Byte, Provenance, Value, Values, aggregate, any_bytes, bool, byte, float, int,
-    maybe_nan, next_value, no_provenance, no_values, ptr, to_bits, to_block, uninit, unit, width
-from RattleMirOptimizer.BlockIds use KeepsApart, in_byte, in_provenance, in_value, in_values
-from RattleMirOptimizer.Proofs.BlockIds.Options use
-    Alike, Moved, both_none, by_test, either_way, equal, if_found, moves_to, same, unmoved, via,
-    ◌>>=◌
+from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.String use String
+from RattleCallTable.Abi.Sysno use Sysno
+from RattleCallTable.Linux.External.Signature use Extent, Param, Result
+from RattleDenotation.Platform use Buffer, Footprint, SystemCall
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Bytes, Range, from_offset, range
+from RattleLanguage.Options use all, bind, find, only_if
+from RattleLanguage.Proofs.Options use All, bind_found, find_found
+from RattleLanguage.Syntax use u32, u64, u8
+from RattleLanguage.Value use Pointer, Value, int, ptr
+from RattleLinux.Attributes use attribute_header, spread
+from RattleLinux.Messages use Header, besides_list, header_at, header_in, message, message_footprint
+from RattleLinux.Proofs use
+    Indirect, Row, as_computed, attribute_row, by_attribute, by_header, by_list, call_of, computed,
+    indirect_call, indirect_calls, kinds_of, last_calls, message_flags, rows
+from RattleLinux.SystemCalls use
+    address_at, exit_operands, is_joined, linux_calls, may_take, report, same_name
+from RattleLinux.Translation use
+    Kind, add_operand, add_operands, add_or_skip, any_bytes, buffer_at, input, is_missing,
+    keeps_apart, may_be_null, narrow, no_load, number_at, output, path, updated, wide
+from RattleLinux.Vectored use
+    Position, at_cursor, at_offset, buffers_in, list_at, list_footprint, may_list, options_in,
+    pointer_in, vectored, vectored_footprint, with_flags
+from RattleMirOptimizer.BlockIds use
+    CallsIgnoreIds, KeepsApart, in_buffer, in_footprint, in_pointer, in_value, map_some
+from RattleMirOptimizer.Proofs.BlockIds.Layouts use digits_stay, read_provenance_moves
+use RattleMirOptimizer.Proofs.BlockIds.Options
+from RattleMirOptimizer.Proofs.BlockIds.Options use Moved, equal, moved_path, moves_to, via, ◌>>=◌
 from RattleMirOptimizer.Proofs.BlockIds.Renumbering use in_bytes
-from native.List use get_elem?, length-map
-from std.Bool use cond
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, fun_ext, refl, ◌∙◌, ◌≡◌
+from native.Bool use eqb, leb
+from native.List use get_elem?, length, length-map
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-pub record Blind (f : BlockId → BlockId) (layout : Layout) : Type 0 where
-  pub encodes : (nans : ℕ) (value : Value)
-      → Moved (in_bytes f) (layout.encode nans value) (layout.encode nans (in_value f value))
-  pub decodes :
-      (bytes : Bytes) → Moved (in_value f) (layout.decode bytes) (layout.decode (in_bytes f bytes))
+abbrev IgnoresIds : SystemCall → Type 0
+IgnoresIds row =
+    (f : ℕ → ℕ)
+    → KeepsApart f
+    → (operands : List Value)
+    → let moved = map (in_value f) operands in
+      (row.header moved ≡ in_buffer f (row.header operands))
+      × ((header : Bytes)
+          → row.list (in_bytes f header) moved ≡ in_buffer f (row.list header operands))
+      × ((header list : Bytes)
+          → row.footprint (in_bytes f header) (in_bytes f list) moved
+            ≡ map_some (in_footprint f) (row.footprint header list operands))
 
-mod _ (f : BlockId → BlockId) where
-  pub overwrite_moves : (r : Range) (new old : Bytes)
-      → overwrite r (in_bytes f new) (in_bytes f old) ≡ in_bytes f (overwrite r new old)
-  overwrite_moves r new old = fun_ext λ i. grind_qf
+value_at : (change : Value → Value) (values : List Value) (index : ℕ)
+    → get_elem? (map change values) index ≡ map_some change (get_elem? values index)
+value_at change (_ ∷ rest) (suc index) = value_at change rest index
+value_at _ _ _ = refl
 
-  number_stays : (b : Byte) → byte_number (in_byte f b) ≡ byte_number b
-  number_stays uninit = refl
-  number_stays _ = refl
+mod _ (f : ℕ → ℕ) where
+  abbrev Follows : (new old : Option Footprint) → Type 0
+  Follows new old = new ≡ map_some (in_footprint f) old
 
-  pub digits_stay :
-      (size : ℕ) (bytes : Bytes) → read_digits size (in_bytes f bytes) ≡ read_digits size bytes
-  digits_stay zero _ = refl
-  digits_stay (suc size) bytes = rw (number_stays (bytes 0), digits_stay size λ i. bytes (suc i))
+  both_go_on :
+      {new : Option Footprint} (old : Option Footprint) (a b : Footprint → Option Footprint)
+      → Follows new old
+      → ((it : Footprint) → Follows (a (in_footprint f it)) (b it))
+      → Follows (bind new a) (bind old b)
+  both_go_on none a _ same _ = ap (λ it. bind it a) same
+  both_go_on (some old) a _ same rest = ap (λ it. bind it a) same ∙ rest old
 
-  pub read_number_stays : (order : Endianness) (size : ℕ) (bytes : Bytes)
-      → read_number order size (in_bytes f bytes) ≡ read_number order size bytes
-  read_number_stays little_endian size bytes = digits_stay size bytes
-  read_number_stays big_endian size bytes = digits_stay size (in_order big_endian size bytes)
+  both_test :
+      (test : Bool) (it : Footprint) → Follows (only_if test (in_footprint f it)) (only_if test it)
+  both_test true _ = refl
+  both_test false _ = refl
 
-  digits_move :
-      (n : ℕ) (p : Provenance) (i : ℕ) → digits n (in_provenance f p) i ≡ in_byte f (digits n p i)
-  digits_move _ _ zero = refl
-  digits_move n p (suc i) = digits_move (n / 256) p i
+  mod _ (operands : List Value) where
+    abbrev moved : List Value
+    moved = map (in_value f) operands
 
-  number_moves : (order : Endianness) (size n : ℕ) (p : Provenance)
-      → number_bytes order size n (in_provenance f p) ≡ in_bytes f (number_bytes order size n p)
-  number_moves little_endian _ n p = fun_ext λ i. digits_move n p i
-  number_moves big_endian size n p = fun_ext λ i. digits_move n p (size - 1 - i)
+    abbrev AddsAlike : Kind → Value → Footprint → Type 0
+    AddsAlike kind value it =
+        Follows (add_operand moved kind (in_value f value) (in_footprint f it))
+          (add_operand operands kind value it)
 
-  from_list_moves :
-      (list : List Byte) (i : ℕ) → from_list (map (in_byte f) list) i ≡ in_byte f (from_list list i)
-  from_list_moves [] _ = refl
-  from_list_moves (_ ∷ _) zero = refl
-  from_list_moves (_ ∷ rest) (suc i) = from_list_moves rest i
+    same_number : (found : Option Value) (index : ℕ)
+        → get_elem? operands index ≡ found
+        → number_at moved index ≡ number_at operands index
+    same_number (some (int _ (pos _))) index same = rw (value_at (in_value f) operands index, same)
+    same_number _ index same = rw (value_at (in_value f) operands index, same)
 
-  to_list_moves : (size : ℕ) (bytes : Bytes)
-      → to_list size (in_bytes f bytes) ≡ map (in_byte f) (to_list size bytes)
-  to_list_moves zero _ = refl
-  to_list_moves (suc size) bytes =
-      ap (λ rest. in_byte f (bytes 0) ∷ rest) (to_list_moves size λ i. bytes (suc i))
+    same_buffer : (start : Pointer) (extent : Extent)
+        → buffer_at moved (in_pointer f start) extent
+          ≡ map_some (in_buffer f) (buffer_at operands start extent)
+    same_buffer _ (Extent.items index _) = rw (same_number _ index refl) grind_qf
+    same_buffer _ _ = grind_qf
 
-  are_bytes_stays : (list : List Byte) → all is_byte (map (in_byte f) list) ≡ all is_byte list
-  are_bytes_stays [] = refl
-  are_bytes_stays (uninit ∷ rest) = are_bytes_stays rest
-  are_bytes_stays (byte _ _ ∷ rest) = rw (are_bytes_stays rest)
+    adds_a_buffer : (found : Option Buffer) (extent : Extent) (start : Pointer) (it : Footprint)
+        → buffer_at operands start extent ≡ found
+        → AddsAlike (input extent true) (ptr start) it
+          × AddsAlike (output extent true) (ptr start) it
+          × AddsAlike (updated extent any_bytes) (ptr start) it
+    adds_a_buffer (some buffer) extent start it same =
+        (rw (same_buffer start extent, same, map-append (in_buffer f) it.sent [ buffer ]),
+          rw (same_buffer start extent, same, map-append (in_buffer f) it.filled [ buffer ]),
+          rw (same_buffer start extent, same, map-append (in_buffer f) it.sent [ buffer ],
+            map-append (in_buffer f) it.filled [ buffer ]))
+    adds_a_buffer none extent start _ same = (rw (same_buffer start extent, same),
+        rw (same_buffer start extent, same), rw (same_buffer start extent, same))
 
-  provenance_moves :
-      (b : Byte) → byte_provenance (in_byte f b) ≡ in_provenance f (byte_provenance b)
-  provenance_moves uninit = refl
-  provenance_moves _ = refl
+    adds_one : (kind : Kind) (value : Value) (it : Footprint) → AddsAlike kind value it
+    adds_one narrow (int u32 (pos _)) _ = refl
+    adds_one wide (int u64 (pos _)) _ = refl
+    adds_one (input extent _) (ptr start) it = (adds_a_buffer _ extent start it refl).0
+    adds_one (output extent _) (ptr start) it = (adds_a_buffer _ extent start it refl).1
+    adds_one (updated extent _) (ptr start) it = (adds_a_buffer _ extent start it refl).2
+    adds_one _ _ _ = refl
 
-mod _ (f : BlockId → BlockId) (apart : KeepsApart f) where
-  sameness_stays : (p q : Provenance)
-      → same_provenance (in_provenance f p) (in_provenance f q) ≡ same_provenance p q
-  sameness_stays (to_block a) (to_block b) = apart a b
-  sameness_stays _ no_provenance = refl
-  sameness_stays _ _ = refl
+    same_if_missing :
+        (kind : Kind) (value : Value) → is_missing kind (in_value f value) ≡ is_missing kind value
+    same_if_missing (input _ false) (ptr _) = refl
+    same_if_missing (output _ false) (ptr _) = refl
+    same_if_missing (updated _ any_bytes) (ptr _) = refl
+    same_if_missing _ _ = refl
 
-  pub read_provenance_moves : (size : ℕ) (bytes : Bytes)
-      → read_provenance size (in_bytes f bytes) ≡ in_provenance f (read_provenance size bytes)
-  read_provenance_moves size bytes = simp (provenance_moves f, sameness_stays) grind_qf
-
-  mod _ (target : Target) where
-    read_alike : (size : ℕ) (bytes : Bytes)
-        → Moved unmoved
-            (read_number target.endianness size bytes)
-            (read_number target.endianness size (in_bytes f bytes))
-    read_alike size bytes = equal (read_number_stays f target.endianness size bytes)
-
-    number_alike : (size n : ℕ)
-        → let bytes = some (number_bytes target.endianness size n no_provenance) in
-          Moved (in_bytes f) bytes bytes
-    number_alike size n = moves_to (number_moves f target.endianness size n no_provenance)
-
-    pattern_alike : (format : Format) (bits : ℕ)
-        → Moved (in_bytes f) (pattern_bytes target format bits) (pattern_bytes target format bits)
-    pattern_alike format bits = either_way _ (number_alike (float_size format) bits) both_none
-
-    pointer_is_blind : (lowest : ℕ) → Blind f (pointer_layout target lowest)
-    pointer_is_blind lowest = record {
-      encodes = λ _. elim [
-        | ptr p ↦
-            either_way _
-              (moves_to
-                (number_moves f target.endianness (word_bytes target) p.address p.provenance))
-              both_none
-        | _ ↦ both_none
-      ];
-      decodes = λ bytes. do
-        address ← via (read_alike (word_bytes target) bytes)
-        either_way _
-            (moves_to (
-              ap (λ it. ptr (record { address = address; provenance = it }))
-                (read_provenance_moves (word_bytes target) bytes)))
-            both_none;
-    }
-
-    pub scalar_is_blind : (ty : Ty) → elim (scalar_layout target ty) as (λ _. Type 0) [
-      | some layout ↦ Blind f layout
-      | none ↦ Unit
-    ]
-    scalar_is_blind unit = record {
-      encodes = λ _. elim [ unit ↦ moves_to refl | _ ↦ both_none ];
-      decodes = λ _. moves_to refl;
-    }
-    scalar_is_blind bool = record {
-      encodes = λ _. elim [ bool b ↦ number_alike 1 (cond b 1 0) | _ ↦ both_none ];
-      decodes = λ bytes. via (read_alike 1 bytes) >>= λ _. either_way _ (moves_to refl) both_none;
-    }
-    scalar_is_blind (int ty) = record {
-      encodes = λ _. elim [
-        | int _ n ↦ either_way _ (number_alike (width ty / 8) (to_bits ty n)) both_none
-        | _ ↦ both_none
-      ];
-      decodes = λ bytes. via (read_alike (width ty / 8) bytes) >>= λ _. moves_to refl;
-    }
-    scalar_is_blind (Ty.float format) = record {
-      encodes = λ _. elim [
-        | float _ bits ↦ either_way _ (pattern_alike format bits) both_none
-        | _ ↦ both_none
-      ];
-      decodes = λ bytes. via (read_alike (float_size format) bytes) >>= λ _. moves_to refl;
-    }
-    scalar_is_blind (Ty.maybe_nan format) = record {
-      encodes = λ nans. elim [
-        | maybe_nan _ (some bits) ↦
-            either_way _ (either_way _ both_none (pattern_alike format bits)) both_none
-        | maybe_nan _ none ↦ either_way _ (pattern_alike format (some_nan format nans)) both_none
-        | _ ↦ both_none
-      ];
-      decodes = λ bytes. via (read_alike (float_size format) bytes) >>= λ _. moves_to refl;
-    }
-    scalar_is_blind raw_pointer = pointer_is_blind 0
-    scalar_is_blind non_null = pointer_is_blind 1
-    scalar_is_blind _ = tt
-
-    maybe_uninit_is_blind :
-        (ty : Concrete) (inner : Layout) → Blind f (maybe_uninit_layout ty inner)
-    maybe_uninit_is_blind ty inner = record {
-      encodes = λ _. elim [
-        | any_bytes _ list ↦
-            either_way _
-              (by_test (rw (length-map, are_bytes_stays f list))
-                (moves_to (fun_ext (from_list_moves f list))))
-              both_none
-        | _ ↦ both_none
-      ];
-      decodes = λ bytes. moves_to (ap (any_bytes ty) (to_list_moves f inner.size bytes));
-    }
-
-    outside_alike : (gap : Niche) (bytes : Bytes)
-        → Moved
-            (in_bytes f)
-            (if_outside target gap bytes)
-            (if_outside target gap (in_bytes f bytes))
-    outside_alike gap bytes = do
-      _ ← via (read_alike gap.bytes.size (from_offset gap.bytes.start bytes))
-      either_way _ (moves_to refl) both_none
-
-    fields_encode : (nans : ℕ) (fields : List Field) (values : Values)
-        → All (λ (field : Field). Blind f field.layout) fields
-        → Moved
-            (in_bytes f)
-            (encode_fields nans fields values)
-            (encode_fields nans fields (in_values f values))
-    fields_encode _ [] no_values _ = moves_to refl
-    fields_encode nans (field ∷ fields) (next_value value values) each = do
-      first ← via (each.0.encodes (nans / 256 ^ field.offset) value)
-      rest ← via (fields_encode nans fields values each.1)
-      moves_to (overwrite_moves f (field_range field) first rest)
-    fields_encode _ _ _ _ = both_none
-
-    fields_decode : (fields : List Field) (bytes : Bytes)
-        → All (λ (field : Field). Blind f field.layout) fields
-        → Moved (in_values f) (decode_fields fields bytes) (decode_fields fields (in_bytes f bytes))
-    fields_decode [] _ _ = moves_to refl
-    fields_decode (field ∷ fields) bytes each = do
-      _ ← via (each.0.decodes (from_offset field.offset bytes))
-      _ ← via (fields_decode fields bytes each.1)
-      moves_to refl
-
-    tag_alike : (ty : Concrete) (shape : Shape) (variant : ℕ) (bytes : Bytes) (tag : Option ℕ)
-        → Moved
-            (in_bytes f)
-            (with_tag target ty shape variant bytes tag)
-            (with_tag target ty shape variant (in_bytes f bytes) tag)
-    tag_alike _ shape _ bytes (some n) = moves_to (
-        ap (λ it. overwrite shape.tag it (in_bytes f bytes))
-          (number_moves f target.endianness shape.tag.size n no_provenance)
-        ∙ overwrite_moves f shape.tag
-            (number_bytes target.endianness shape.tag.size n no_provenance) bytes)
-    tag_alike _ _ _ _ none = either_way _ (moves_to refl) both_none
-
-    pub variant_alike : (shape : Shape) (bytes : Bytes)
-        → Moved unmoved
-            (read_variant shape target bytes)
-            (read_variant shape target (in_bytes f bytes))
-    variant_alike shape bytes = via (read_alike shape.tag.size bytes) >>= λ _. same
-
-    shape_is_blind : (ty : Concrete) (shape : Shape)
-        → All (All λ (field : Field). Blind f field.layout) shape.variants
-        → Blind f (aggregate_layout target ty shape)
-    shape_is_blind ty shape each = record {
-      encodes = λ nans. elim [
-        | aggregate _ variant values ↦
-            either_way _
-              (for_variant variant λ fields blind. do
-                bytes ← via (fields_encode nans fields values blind)
-                tag_alike ty shape variant bytes (tag_of_variant shape variant))
-              both_none
-        | _ ↦ both_none
-      ];
-      decodes = λ bytes. do
-        variant ← via (variant_alike shape (from_offset shape.tag.start bytes))
-        for_variant variant
-            λ fields blind. via (fields_decode fields bytes blind) >>= λ _. moves_to refl;
-    }
+    adds_or_skips : (kind : Kind) (value : Value) (it : Footprint)
+        → Follows
+            (add_or_skip moved kind (in_value f value) (in_footprint f it))
+            (add_or_skip operands kind value it)
+    adds_or_skips kind value it = by_test (is_missing kind value) refl
       where
-        for_variant : {B : Type 0} {R : B → B → Type 0} {k l : List Field → Option B} (variant : ℕ)
-            → ((fields : List Field)
-                → All (λ (field : Field). Blind f field.layout) fields
-                → Alike R (k fields) (l fields))
-            → Alike R
-                (bind (get_elem? shape.variants variant) k)
-                (bind (get_elem? shape.variants variant) l)
-        for_variant variant next =
-            if_found _
-              λ fields found. next fields (all_at _ shape.variants variant fields each found)
+        by_test : (test : Bool)
+            → is_missing kind value ≡ test
+            → Follows
+                (add_or_skip moved kind (in_value f value) (in_footprint f it))
+                (add_or_skip operands kind value it)
+        by_test true same = rw (same_if_missing kind value, same)
+        by_test false same =
+            rw (same_if_missing kind value, same)
+              (adds_one kind value (record it {
+                arguments = cond (may_be_null kind) (it.arguments ++ [ 1 ]) it.arguments;
+              }))
 
-  pub layout_is_blind : (declarations : Declarations) (ty : Concrete) (layout : Layout)
-      → layout_of declarations ty ≡ some layout
-      → Blind f layout
-  layout_is_blind declarations = of_every_layout declarations (Blind f) (record {
-    of_scalar = scalar_is_blind declarations.target;
-    of_maybe_uninit = λ ty inner _. maybe_uninit_is_blind declarations.target ty inner;
-    of_shape = λ depth ty shape each found _.
-        shape_is_blind declarations.target ty shape
-          (shape_is_good (Blind f) declarations (layout_within declarations depth) each
-            (is_proper_within declarations depth) ty shape found).1;
-    of_restricted = λ _ _ bounds plain _ _ blind.
-        let gap = (restricted declarations.target (some bounds) plain).niche in
-        record {
-          encodes = λ nans value.
-              via (blind.encodes nans value) >>= outside_alike declarations.target gap;
-          decodes = λ bytes. via (outside_alike declarations.target gap bytes) >>= blind.decodes;
-        };
-    with_niche = λ _ _ blind. record { encodes = blind.encodes; decodes = blind.decodes };
-  })
+    adds_all : (kinds : List Kind) (values : List Value) (index : ℕ) (it : Footprint)
+        → Follows
+            (add_operands moved index kinds (map (in_value f) values) (in_footprint f it))
+            (add_operands operands index kinds values it)
+    adds_all [] _ index it =
+        rw (length-map operands (in_value f)) (both_test (eqb (length operands) index) it)
+    adds_all (path ∷ kinds) (value ∷ values) index it =
+        let kind = input (Extent.items index 1) false in
+        both_go_on (add_operand operands kind value it)
+          (add_operands moved (suc index) kinds (map (in_value f) values))
+          (add_operands operands (suc index) kinds values) (adds_one kind value it)
+          (adds_all kinds values (suc index))
+    adds_all (kind ∷ kinds) (value ∷ values) index it =
+        both_go_on (add_or_skip operands kind value it)
+          (add_operands moved index kinds (map (in_value f) values))
+          (add_operands operands index kinds values) (adds_or_skips kind value it)
+          (adds_all kinds values index)
+    adds_all (path ∷ _) [] _ _ = refl
+    adds_all _ [] _ _ = refl
+
+abbrev ranges_of : List Buffer → List Range
+ranges_of = map λ (it : Buffer). range it.start.address it.size
+
+same_ranges :
+    (f : ℕ → ℕ) (buffers : List Buffer) → ranges_of (map (in_buffer f) buffers) ≡ ranges_of buffers
+same_ranges _ [] = refl
+same_ranges f (first ∷ rest) = ap (range first.start.address first.size ∷◌) (same_ranges f rest)
+
+same_address : (f : ℕ → ℕ) (operands : List Value) (index : ℕ)
+    → address_at (map (in_value f) operands) index ≡ address_at operands index
+same_address f (_ ∷ rest) (suc index) = same_address f rest index
+same_address _ (ptr _ ∷ _) zero = refl
+same_address _ _ _ = refl
+
+if_joined : (f : ℕ → ℕ) (test : Bool) {new : Option Footprint} (old : Option Footprint)
+    → Follows f new old
+    → Follows f (cond test new none) (cond test old none)
+if_joined _ true _ follows = follows
+if_joined _ false _ _ = refl
+
+row_ignores_ids : (row : Row) → IgnoresIds (call_of row)
+row_ignores_ids row f _ operands =
+    let empty : Footprint = record { arguments = []; sent = []; filled = [] } in
+    let kinds = kinds_of row in
+    let test = λ (it : Footprint) (filled : List Range).
+      keeps_apart kinds filled && may_take (row.name, row.call) it.arguments in
+    let check = λ (it : Footprint). only_if (test it (ranges_of it.filled)) it in
+    (refl, λ _. refl,
+      λ _ _.
+        let moved = map (in_value f) operands in
+        (λ i.
+          cond (is_joined row.call λ index. same_address f operands index i)
+            (bind (add_operands moved (length kinds) kinds moved empty) check) none)
+        ∙ if_joined f (is_joined row.call (address_at operands))
+            (bind (add_operands operands (length kinds) kinds operands empty) check)
+            (both_go_on f (add_operands operands (length kinds) kinds operands empty) check check
+              (adds_all f operands kinds operands (length kinds) empty)
+              λ it.
+                ap (λ filled. only_if (test it filled) (in_footprint f it))
+                  (same_ranges f it.filled)
+                ∙ both_test f (test it (ranges_of it.filled)) it))
+
+exit_ignores_ids : (f : ℕ → ℕ) (operands : List Value)
+    → exit_operands (map (in_value f) operands) ≡ map_some (in_footprint f) (exit_operands operands)
+exit_ignores_ids _ [ int u8 (pos _) ] = refl
+exit_ignores_ids _ _ = refl
+
+mod _ (f : ℕ → ℕ) (apart : KeepsApart f) where
+  pointer_moves :
+      (bytes : Bytes) → Moved (in_pointer f) (pointer_in bytes) (pointer_in (in_bytes f bytes))
+  pointer_moves bytes = do
+    address ← via (equal (digits_stay f 8 bytes))
+    moves_to λ i. record { address = address; provenance = read_provenance_moves f apart 8 bytes i }
+
+  buffers_move : (count : ℕ) (list : Bytes)
+      → Moved (map (in_buffer f)) (buffers_in count list) (buffers_in count (in_bytes f list))
+  buffers_move zero _ = moves_to refl
+  buffers_move (suc count) list = do
+    start ← via (pointer_moves list)
+    size ← via (equal (digits_stay f 8 (from_offset 8 list)))
+    rest ← via (buffers_move count (from_offset 16 list))
+    moves_to refl
+
+  sizes_stay : (buffers : List Buffer)
+      → map (λ (it : Buffer). it.size) (map (in_buffer f) buffers)
+        ≡ map (λ (it : Buffer). it.size) buffers
+  sizes_stay [] = refl
+  sizes_stay (first ∷ rest) = ap (first.size ∷◌) (sizes_stay rest)
+
+  tests_stay : (fills : Bool) (list : Buffer) (buffers : List Buffer)
+      → all (may_list fills list) (map (in_buffer f) buffers) ≡ all (may_list fills list) buffers
+  tests_stay _ _ [] = refl
+  tests_stay fills list (first ∷ rest) =
+      ap (may_list fills list first &&◌) (tests_stay fills list rest)
+
+  listed_moves :
+      (fills : Bool) (descriptor : ℕ) (start : Pointer) (count : ℕ) (options : List ℕ)
+      (list : Bytes)
+      → list_footprint fills descriptor (in_pointer f start) count options (in_bytes f list)
+        ≡ map_some (in_footprint f) (list_footprint fills descriptor start count options list)
+  listed_moves fills descriptor start count options list = moved_path {g = in_footprint f} do
+    buffers ← via (buffers_move count list)
+    Options.by_test (ap (leb count 1024 &&◌) (tests_stay fills (list_at start count) buffers))
+        (moves_to (by_side fills buffers))
+    where
+      made : Bool → List Buffer → Footprint
+      made side buffers = record {
+        arguments = descriptor ∷ count ∷ options ++ map (λ (it : Buffer). it.size) buffers;
+        sent = cond side [] buffers;
+        filled = cond side buffers [];
+      }
+
+      by_side : (side : Bool) (buffers : List Buffer)
+          → made side (map (in_buffer f) buffers) ≡ in_footprint f (made side buffers)
+      by_side true buffers = rw (sizes_stay buffers)
+      by_side false buffers = rw (sizes_stay buffers)
+
+  options_stay : (fills : Bool) (position : Position) (values : List Value)
+      → options_in fills position (map (in_value f) values) ≡ options_in fills position values
+  options_stay _ at_cursor [] = refl
+  options_stay _ at_offset [ int u64 (pos _) ] = refl
+  options_stay _ with_flags [ int u64 (pos _), int u64 (pos zero), int u32 (pos _) ] = refl
+  options_stay _ _ _ = refl
+
+  footprint_moves : (fills : Bool) (position : Position) (operands : List Value) (list : Bytes)
+      → vectored_footprint fills position (in_bytes f list) (map (in_value f) operands)
+        ≡ map_some (in_footprint f) (vectored_footprint fills position list operands)
+  footprint_moves fills position (int u32 (pos descriptor) ∷ ptr start ∷ int u64 (pos count) ∷ rest)
+        list =
+      ap moved (options_stay fills position rest) ∙ for_any (options_in fills position rest)
+    where
+      moved : Option (List ℕ) → Option Footprint
+      moved found =
+          bind found
+            λ it. list_footprint fills descriptor (in_pointer f start) count it (in_bytes f list)
+
+      for_any : (found : Option (List ℕ))
+          → moved found
+            ≡ map_some
+                (in_footprint f)
+                (bind found λ it. list_footprint fills descriptor start count it list)
+      for_any none = refl
+      for_any (some options) = listed_moves fills descriptor start count options list
+  footprint_moves _ _ _ _ = refl
+
+  list_moves : (fills : Bool) (position : Position) (operands : List Value) (header : Bytes)
+      → (vectored fills position).list (in_bytes f header) (map (in_value f) operands)
+        ≡ in_buffer f ((vectored fills position).list header operands)
+  list_moves _ _ (_ ∷ ptr _ ∷ int _ (pos _) ∷ _) _ = refl
+  list_moves _ _ _ _ = refl
+
+  abbrev in_header : Header → Header
+  in_header it = record it {
+    address = map_some (in_buffer f) it.address;
+    list = in_pointer f it.list;
+  }
+
+  unless_null : (is_null : Bool) (it : Buffer)
+      → cond is_null none (some (in_buffer f it))
+        ≡ map_some (in_buffer f) (cond is_null none (some it))
+  unless_null true _ = refl
+  unless_null false _ = refl
+
+  header_moves : (bytes : Bytes) → Moved in_header (header_in bytes) (header_in (in_bytes f bytes))
+  header_moves bytes = do
+    start ← via (pointer_moves bytes)
+    size ← via (equal (digits_stay f 4 (from_offset 8 bytes)))
+    list ← via (pointer_moves (from_offset 16 bytes))
+    count ← via (equal (digits_stay f 8 (from_offset 24 bytes)))
+    _ ← via (equal (digits_stay f 8 (from_offset 32 bytes)))
+    _ ← via (equal (digits_stay f 8 (from_offset 40 bytes)))
+    Options.by_test refl (
+        moves_to λ i. record {
+          address = unless_null (eqb start.address 0) (record { start = start; size = size }) i;
+          list = in_pointer f list;
+          count = count;
+        })
+
+  others_move : (start : Pointer) (fills : Bool) (flags : ℕ) (address : Option Buffer)
+      → in_footprint f (besides_list start fills flags address)
+        ≡ besides_list (in_pointer f start) fills flags (map_some (in_buffer f) address)
+  others_move _ false _ none = refl
+  others_move _ true _ none = refl
+  others_move _ _ _ _ = refl
+
+  mod _ (fills : Bool) (may_pass : ℕ → Bool) where
+    mod _ (descriptor flags : ℕ) where
+      abbrev with_others :
+          (start : Pointer) → Header → (list : Bytes) (more : Footprint) → Option Footprint
+      with_others start it list more =
+          bind (list_footprint fills descriptor it.list it.count more.arguments list) λ own.
+            only_if (may_pass flags && all (may_list true (header_at start)) own.filled)
+              (record own { sent = own.sent ++ more.sent; filled = own.filled ++ more.filled })
+
+      both_move : (start : Pointer) (it : Header) (list : Bytes) (more : Footprint)
+          → Moved (in_footprint f) (with_others start it list more) (
+              with_others
+                (in_pointer f start)
+                (in_header it)
+                (in_bytes f list)
+                (in_footprint f more))
+      both_move start it list more = do
+        own ← via (
+            Options.from_path {g = in_footprint f}
+              (list_footprint fills descriptor it.list it.count more.arguments list)
+              (listed_moves fills descriptor it.list it.count more.arguments list))
+        Options.by_test (ap (may_pass flags &&◌) (tests_stay true (header_at start) own.filled)) (
+            moves_to (
+              rw (map-append (in_buffer f) own.sent more.sent,
+                map-append (in_buffer f) own.filled more.filled)))
+
+    message_moves : (operands : List Value) (header list : Bytes)
+        → message_footprint fills may_pass
+            (in_bytes f header)
+            (in_bytes f list)
+            (map (in_value f) operands)
+          ≡ map_some (in_footprint f) (message_footprint fills may_pass header list operands)
+    message_moves [ int u32 (pos descriptor), ptr start, int u32 (pos flags) ] header list =
+        moved_path {g = in_footprint f} do
+          it ← via (header_moves header)
+          let more = besides_list start fills flags it.address
+          subst
+              (λ moved. Moved (in_footprint f) (with_others descriptor flags start it list more) (
+                with_others descriptor flags (in_pointer f start) (in_header it) (in_bytes f list)
+                  moved))
+              (others_move start fills flags it.address)
+              (both_move descriptor flags start it list more)
+    message_moves _ _ _ = refl
+
+    start_moves : (operands : List Value)
+        → (message fills may_pass).header (map (in_value f) operands)
+          ≡ in_buffer f ((message fills may_pass).header operands)
+    start_moves (_ ∷ ptr _ ∷ _) = refl
+    start_moves _ = refl
+
+  abbrev list_of : Option Header → Buffer
+  list_of found = elim found [ some it ↦ list_at it.list it.count | none ↦ no_load ]
+
+  its_list_moves :
+      {old new : Option Header} → Moved in_header old new → list_of new ≡ in_buffer f (list_of old)
+  its_list_moves Options.both_none = refl
+  its_list_moves (Options.both_some it) = ap (λ own. list_of (some own)) it.path
+
+  attribute_moves : (operands : List Value)
+      → attribute_header (map (in_value f) operands) ≡ in_buffer f (attribute_header operands)
+  attribute_moves (_ ∷ _ ∷ _ ∷ _ ∷ ptr _ ∷ _) = refl
+  attribute_moves _ = refl
+
+  spread_moves : (header : Bytes) (operands : List Value)
+      → Moved
+          (map (in_value f))
+          (spread header operands)
+          (spread (in_bytes f header) (map (in_value f) operands))
+  spread_moves header (_ ∷ _ ∷ _ ∷ _ ∷ ptr _ ∷ int u64 (pos _) ∷ _) = do
+    _ ← via (pointer_moves header)
+    _ ← via (equal (digits_stay f 8 (from_offset 8 header)))
+    Options.by_test refl (moves_to refl)
+  spread_moves _ _ = Options.both_none
+
+  after_spreading : {old new : Option (List Value)} (row : Row) (header list : Bytes)
+      → Moved (map (in_value f)) old new
+      → bind new ((call_of row).footprint (in_bytes f header) (in_bytes f list))
+        ≡ map_some (in_footprint f) (bind old ((call_of row).footprint header list))
+  after_spreading _ _ _ Options.both_none = refl
+  after_spreading {old = some operands} row header list (Options.both_some it) =
+      ap ((call_of row).footprint header list) it.path
+      ∙ (row_ignores_ids row f apart operands).2 header list
+
+indirect_ignores_ids : (call : Indirect) → IgnoresIds (indirect_call call)
+indirect_ignores_ids (by_list it) f apart operands =
+    (refl, list_moves f apart it.0 it.1 operands, λ _. footprint_moves f apart it.0 it.1 operands)
+indirect_ignores_ids (by_header fills) f apart operands =
+    (start_moves f apart fills (message_flags fills) operands,
+      λ header. its_list_moves f apart (header_moves f apart header),
+      message_moves f apart fills (message_flags fills) operands)
+indirect_ignores_ids (by_attribute fills) f apart operands = (attribute_moves f apart operands,
+    λ _. refl,
+    λ header list.
+      after_spreading f apart (attribute_row fills) header list
+        (spread_moves f apart header operands))
+
+last_ignore_ids :
+    (among : List Indirect) → All (λ (it : String × SystemCall). IgnoresIds it.1) (last_calls among)
+last_ignore_ids [] = (λ f _ operands. (refl, λ _. refl, λ _ _. exit_ignores_ids f operands), tt)
+last_ignore_ids (it ∷ rest) = (indirect_ignores_ids it, last_ignore_ids rest)
+
+all_ignore_ids : (among : List Row)
+    → All
+        (λ (it : String × SystemCall). IgnoresIds it.1)
+        (map (λ (it : Row). (it.name, call_of it)) among ++ last_calls indirect_calls)
+all_ignore_ids [] = last_ignore_ids indirect_calls
+all_ignore_ids (first ∷ rest) = (row_ignores_ids first, all_ignore_ids rest)
+
+report_ignores_ids : IgnoresIds report
+report_ignores_ids = row_ignores_ids (record {
+  name = "write";
+  call = Sysno.write;
+  number = 1;
+  result = Result.wide;
+  params = [ Param.inCounted 1, Param.long ];
+})
+
+pub linux_ignores_ids : CallsIgnoreIds linux_calls
+linux_ignores_ids f apart name row operands found =
+    let is_named = λ (it : String × SystemCall). same_name it.0 name in
+    let (entry, listed, is) =
+      bind_found (find is_named computed) (λ it. some it.1) (as_computed name ∙ found) in
+    subst IgnoresIds (some-injective entry.1 row is)
+      (find_found (λ (it : String × SystemCall). IgnoresIds it.1) is_named computed entry
+        (report_ignores_ids, all_ignore_ids rows) listed).0
+      f apart operands

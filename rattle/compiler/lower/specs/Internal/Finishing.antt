@@ -1,36 +1,48 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Why a walk through nested bodies finds all that it has left to write.
+-- What the code for drop flags tests and keeps.
 
-from Rattle.body.specs.Ranges use HasKeys, HasVariable, IsInside
-from Rattle.body.specs.Storage use within
-from Rattle.body.types use
-    handle-Arm as Arm, handle-Arms as Arms, handle-Body as Body, walk-Walk as Walk
-from Rattle.lower.specs.Internal.Placing use CanUse
-from Rattle.lower.specs.Internal.Ready use EndsInside, body_in
-from Rattle.lower.types use emitter-Emitter as Emitter, emitter-Open as Open, emitter-Part as Part
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Quantifiers use All
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Internal.Paths use is_indexed
+from Rattle.body.specs.Meaning use place_of
+from Rattle.body.specs.Storage use stored
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use place-Place as Place, place-Places as Places
+from Rattle.lower.specs.Internal.Emitting use reached
+from Rattle.lower.specs.Internal.Scene use Scene, place, tables
+from Rattle.lower.types use emitter-flags-Reach as Reach
+from Rattle.types.types use table-Ty as Ty
+from RattleLanguage.Options use any
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, false, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
-mod _ (it : Emitter) where
-  pub record HasArms (arms : Arms) (otherwise : Body) : Type 0 where
-    pub listed : IsInside (body_in it).tables.arms arms.field-0
-    pub inside :
-        All (λ (arm : Arm). EndsInside it arm.body) (within (body_in it).tables.arms arms.field-0)
-    pub last : EndsInside it otherwise
+abbrev pub TestsIndexed : Places → Place → Bool → Type 0
+TestsIndexed places at result =
+    (number : Ty → ℕ) (f : Function)
+    → places ≡ f.tables.places
+    → result ≡ is_indexed (place_of number (stored f.tables) at)
 
-  abbrev pub CanComplete : Part → Type 0
-  CanComplete (Part.Storage x) = HasVariable (body_in it) x
-  CanComplete (Part.OnTrue condition on_false) = CanUse it condition × EndsInside it on_false
-  CanComplete (Part.OnFalse condition _) = CanUse it condition
-  CanComplete (Part.Arm arm switch) =
-      HasKeys (body_in it) arm × HasArms switch.arms switch.otherwise
-  CanComplete _ = ⊤
+abbrev pub TestsReach : Places → (from : Place) → Reach → (flagged : Place) → Bool → Type 0
+TestsReach places from reach flagged result =
+    (s : Scene)
+    → places ≡ s.function.tables.places
+    → from.field-0 < length (tables s).places
+    → is_indexed (place s flagged) ≡ false
+    → result ≡ reached reach (place s from) (place s flagged)
 
-  abbrev pub CanClose : Open × Body → Type 0
-  CanClose (Open.Scope, rest) = EndsInside it rest
-  CanClose (Open.Part part _, rest) = EndsInside it rest × CanComplete part
+-- Strictly increasing, from `least` on.
+abbrev pub IsAscending : (least : ℕ) → List ℕ → Type 0
+IsAscending _ [] = Unit
+IsAscending least (first ∷ rest) = (least ≤ first) × IsAscending (first + 1) rest
 
-  abbrev pub CanFinish : Walk Open → Type 0
-  CanFinish walk = EndsInside it walk.rest × All CanClose walk.open
+abbrev pub has : List ℕ → ℕ → Bool
+has flags flag = any (eqb flag) flags
+
+abbrev pub AddsInOrder : (old new : List ℕ) (flag : ℕ) → Type 0
+AddsInOrder old new flag =
+    IsAscending 0 old
+    → IsAscending 0 new × ((other : ℕ) → has new other ≡ (has old other || eqb other flag))

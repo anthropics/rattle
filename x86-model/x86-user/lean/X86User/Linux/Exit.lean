@@ -2,116 +2,128 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.Children
-public import X86User.Linux.Robust
+public import X86User.Linux.Descriptors
 
-/-! The end of a thread or process. -/
+/-! What world calls show and change of the attributes in `Linux/Attr`. -/
 
 @[expose] public section
 namespace X86.User.Linux
 
-variable {α : Type}
+/-- What a call that succeeds does. A value of `none` is not known. -/
+inductive AttrUse
+  | gets (a : Attr) (shown : Option AttrValue)
+  | sets (a : Attr) (new : Option AttrValue)
 
-def setTidAddress (i : Nat) (a : U64) : M U64 := do
-  pure ((← getModifyState (updateTask i fun t => { t with clearChildTid := a })).task i).tid
+/-- A call, its reply and the values before it. -/
+structure CallView where
+  arg : Nat → Nat
+  result : Option AttrValue
+  output : (arg : Nat) → Option AttrValue
+  old : Attr → Option AttrValue
 
-/-- The last mask is kept, unless a call that waits under another mask was cut short or the thread
-was told to end. -/
-def removeTask (i : Nat) (x : State) : State :=
-  let id := (x.task i).tid
-  let stack := (x.task i).altStack.size
-  let last := (x.tasks.filter (·.thread == i)).map fun t =>
-    (t.tid, if t.savedMask.isNone && !x.dying then some t.blocked else none)
-  { x with tasks := x.tasks.filter (·.thread != i), picked := none
-           ending := x.tasks.filter (·.thread == i) ++ x.ending.filter (·.thread != i)
-           lastMasks := last ++ x.lastMasks.filter (·.1 != id)
-           lastStacks := stack :: x.lastStacks.filter (· != stack)
-           pending := x.pending.filter fun g => g.processDirected || g.target != id }
+namespace CallView
+open Attr AttrUse
+variable (c : CallView)
 
-def unpinAndDrain : M Unit := do
-  request (.unpin fun _ => false)
-  drain
+def forgets (a : Attr) : AttrUse := sets a none
 
-/-- The last user of the space may leave alone the word to clear, which shows if it is shared. A
-dying process counts as leaving a private word, unless it `endsLate` or `vfork` made it. With
-no other thread and no shared mapping no one can see the store, so a bad word is passed over. -/
-def leavesWord (x : State) (t : KernelTask) : M Bool :=
-  let key := FutexKey.shared t.clearChildTid
-  let last := (x.current :: x.sharers).all fun y => y.dying || y.tasks.isEmpty
-  let prompt := x.dying && !x.endsLate && !x.inVfork
-  let unseen := x.sharers.isEmpty && x.tasks.all (·.thread == t.thread) && !x.files.any (·.shared)
-  if last && x.sharedAt key.address.toNat 4 then chance .lastUser
-  else pure ((prompt && x.isInternalFutex key) || (unseen && !x.validKey key))
+def setsTo (a : Attr) (n : Nat) : AttrUse := sets a (some [n])
 
-/-- What Linux does to memory at the end of a thread. It ignores a fault on the word to clear. In a
-`dying` process no waiter returns with a lock. -/
-def releaseThreadMemory (t : KernelTask) (dying : Bool) : M Unit := do
-  exitRobustList t
-  when (!dying) (releasePiLocks t.thread)
-  when (t.clearChildTid != 0#64) do
-    let x ← get
-    when (!(← leavesWord x t)) do
-      growToRefused x.mm [.word32 t.clearChildTid .write]
-      when (!x.mustFault .write t.clearChildTid || t.clearChildTid.field 0 2 != 0)
-        (store32 t.clearChildTid 0#32)
-      wakeOne (.shared t.clearChildTid)
+def onlyIf (b : Bool) (uses : List AttrUse) : List AttrUse := if b then uses else []
 
-/-- The state without the current process, unless it is the last. -/
-def dropProcess (x : State) : State := ((x.focus x.spacesLeft fun _ => true).map pruneCache).getD x
+/-- The argument is not -1. -/
+def given (arg : Nat) : Bool := c.arg arg != 0xFFFFFFFF
 
-/-- A process ends with its last thread, and the run with the last process. -/
-def threadEnd (i : Nat) (status : ExitStatus) (x : State) : ThreadEnd interface State :=
-  let left :=
-    { removeTask i x with threads := x.threads.filter (· != i), family := x.familyWithout i }
-  let final := x.groupExit.getD status
-  let root := if x.isRoot then some final else x.rootStatus
-  if !left.threads.isEmpty then ⟨left, some .threadExited, none⟩
-  else
-    ⟨{ dropProcess left with rootStatus := root }, some (.finished final),
-      if x.alone then root else none⟩
+def givenOr (arg : Nat) (a : Attr) : Option AttrValue :=
+  if c.given arg then some [c.arg arg] else c.old a
 
-/-- If the first process is alone, the run ends without waiting for its other threads. -/
-def processEnd (i : Nat) (status : ExitStatus) (x : State) : ThreadEnd interface State :=
-  let ending := setGroupExit status x
-  if x.isRoot && x.alone then ⟨x, none, ending.groupExit⟩ else threadEnd i status ending
+/-- The call leaves the new value or the old, so they must agree to be known. -/
+def either (a : Attr) (new : Option AttrValue) : Option AttrValue :=
+  new.filter fun _ => new == c.old a
 
-/-- The world takes a last look at what was stored in files. -/
-def syncFiles : M Unit := do
-  when (← get).writesFiles (askEvenIfDying .syncAtExit)
+/-- The argument is a number that the caller has in none of these. -/
+def foreign (k : IdKind) (held : List (IdKind → Attr)) (arg : Nat) : Bool :=
+  c.given arg && held.all fun a => (c.old (a k)).any (· != [c.arg arg])
 
-def syncAndExit (i : Nat) (status : ExitStatus) : M α := do
-  syncFiles
-  .exit (.thread (processEnd i status))
+def setIds (k : IdKind) (real effective saved file : Option AttrValue) : List AttrUse :=
+  [sets (realId k) real, sets (effectiveId k) effective, sets (savedId k) saved,
+   sets (fileId k) file]
 
-def exitThread (i : Nat) (status : ExitStatus) : M α := do
-  unpinAndDrain
-  let x ← getModifyState (removeTask i)
-  releaseThreadMemory (x.task i) x.dying
-  if (removeTask i x).tasks.isEmpty then syncAndExit i status
-  else .exit (.thread (threadEnd i status))
+/-- A privileged caller sets all four. -/
+def setId (k : IdKind) : List AttrUse :=
+  let id := some [c.arg 0]
+  let other := fun a => if c.foreign k [realId, savedId] 0 then id else c.either a id
+  setIds k (other (realId k)) id (other (savedId k)) id
 
-/-- Files may be written, other processes are left, or the end of a thread in `tasks` touches memory
-or may cut a call. -/
-def State.exitObservable (x : State) : Bool :=
-  x.writesFiles || !x.alone
-    || x.tasks.any fun t => t.clearChildTid != 0#64 || t.robustList != 0#64 || t.exposed
+def setReId (k : IdKind) : List AttrUse :=
+  let id := c.givenOr 1 (effectiveId k)
+  let saved :=
+    if c.given 0 || c.foreign k [realId] 1 then id
+    else if c.given 1 && (c.old (realId k)).isNone then c.either (savedId k) id
+    else c.old (savedId k)
+  setIds k (c.givenOr 0 (realId k)) id saved id
 
-/-- The world may hear of the end before any thread does. -/
-def endProcess (i : Nat) (status : ExitStatus) : M α := do
-  unpinAndDrain
-  when (← chance .endHeard) (notify (.ending (some status)))
-  let x ← getModifyState fun y => if y.dying then y else setGroupExit status y
-  if x.dying then exitThread i status
-  else
-    releaseThreadMemory (x.task i) (dying := true)
-    syncAndExit i status
+def setResId (k : IdKind) : List AttrUse :=
+  let id := c.givenOr 1 (effectiveId k)
+  setIds k (c.givenOr 0 (realId k)) id (c.givenOr 2 (savedId k))
+    (if c.given 1 then id else c.either (fileId k) id)
 
-/-- If `exitObservable`, threads end one by one, each when it would next leave the kernel. The first
-caller ends the process, unless it is already dying. -/
-def exitGroup (i : Nat) (status : ExitStatus) : M α := do
-  let x ← get
-  if x.dying then exitThread i status
-  else if x.exitObservable then endProcess i status
-  else .exit (.thread fun y => processEnd i status { y with groupExit := none })
+def getResId (k : IdKind) : List AttrUse :=
+  [gets (realId k) (c.output 0), gets (effectiveId k) (c.output 1), gets (savedId k) (c.output 2)]
+
+/-- It may change nothing. -/
+def setFsId (k : IdKind) : List AttrUse :=
+  gets (fileId k) c.result
+    :: onlyIf (c.given 0) [sets (fileId k) (c.either (fileId k) (some [c.arg 0]))]
+
+def newUserNs (kinds : Nat) : List AttrUse :=
+  onlyIf (kinds &&& CLONE_NEWUSER.toNat != 0) (creds.map forgets)
+
+/-- Which attributes may change depends only on the arguments. -/
+def uses : Sysno → List AttrUse
+  | .getuid => [gets (realId .user) c.result]
+  | .getgid => [gets (realId .group) c.result]
+  | .geteuid => [gets (effectiveId .user) c.result]
+  | .getegid => [gets (effectiveId .group) c.result]
+  | .getresuid => c.getResId .user
+  | .getresgid => c.getResId .group
+  | .setuid => c.setId .user
+  | .setgid => c.setId .group
+  | .setreuid => c.setReId .user
+  | .setregid => c.setReId .group
+  | .setresuid => c.setResId .user
+  | .setresgid => c.setResId .group
+  | .setfsuid => c.setFsId .user
+  | .setfsgid => c.setFsId .group
+  | .getgroups => [gets groupCount c.result]
+  | .setgroups => [setsTo groupCount (c.arg 0)]
+  | .unshare => newUserNs (c.arg 0)
+  | .setns => newUserNs (if c.arg 1 == 0 then CLONE_NEWUSER.toNat else c.arg 1)
+  | _ => []
+
+end CallView
+
+def State.attr (x : State) (i : Nat) (a : Attr) : Option AttrValue := (x.task i).attrs.lookup a
+
+def setAttr (i : Nat) (a : Attr) (v : Option AttrValue) : State → State :=
+  updateTask i fun t => { t with attrs := v.toList.map (fun w => (a, w)) ++ t.attrs.without [a] }
+
+def AttrUse.apply (i : Nat) (x : State) : AttrUse → Option State
+  | .gets a shown =>
+    let old := x.attr i a
+    admitIf (fun u => u.all fun v => old.all (· == v)) shown
+      (setAttr i a (old.or (shown.filter fun v => a.lasts x.boot.settings v)) x)
+  | .sets a new => some (setAttr i a new x)
+
+def applyAll (i : Nat) : List AttrUse → State → Option State
+  | [], x => some x
+  | first :: rest, x => (first.apply i x).bind (applyAll i rest)
+
+/-- `asked` knows only the arguments. -/
+def usingAttrs (i : Nat) (call : Sysno) (asked : CallView)
+    (output : SyscallReply → Nat → Option AttrValue) (c : M SyscallReply) : M SyscallReply :=
+  c.interpret (onReply fun a y =>
+    let seen := { asked with result := some [a.result.toNat], output := output a, old := y.attr i }
+    applyAll i (if isErrno a.result then [] else seen.uses call) y)
 
 end X86.User.Linux

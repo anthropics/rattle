@@ -1,113 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Tokens as numbers, and walks over the input.
+from RattleGenerated.Prelude use ThisTarget
+mod Tokens {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.lemmas.specs.Base use ap, length, lengths, refl, take, take-length, ◌∙◌, ◌≡◌
+use Rattle.lean_blocks.crate.needs {𝓁} as needs
+from Rattle.lean_blocks.crate.proofs.BlockLaws use is_deflated, no_blocks, padded, padded_within
+from Rattle.lean_blocks.crate.proofs.TokenLaws use
+    Stands, no_walk, span-nil, span-snoc, stands, walk_on
+from Rattle.lean_blocks.specs use Stream, copy, deflate_bound, one, token
 
-from Rattle.lean_blocks.specs use All
-from Rattle.lean_blocks.specs.Tokens use
-    Fits, IsAt, IsToken, Item, Walks, copy, item, one, span, token, width
-from Rattle.lemmas.specs.Base use
-    List, [], ap, drop, get_or-drop, get_or-take, length, lengths, no_ltb, refl, subst, suc, sym,
-    take, yes_ltb, zero, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌∙◌, ◌∷◌, ◌≡◌, ◌≤◌
-from Rattle.lemmas.specs.Ops use read
-from Rattle.lemmas.specs.TableLaws use distance_bounds
-from Rattle.lemmas.specs.Words use pick_no, pick_yes
+pub store-write_stored-requires-clause-open : needs.store-write_stored-requires-clause-open-goal
+store-write_stored-requires-clause-open known = rw known.new-sink.ensures.value.1 no_blocks
 
--- ---- one token
+pub store-finish-requires : needs.store-finish-requires-goal
+store-finish-requires known =
+    rw known.align.ensures.value (padded known.borrow-write_stored.new.bits)
 
-pub item-token : (i : Item) → Fits i → item (token i) ≡ i
-unfolding item
-item-token (one a) fits = pick_yes _ _ _ (yes_ltb fits)
-item-token (copy len k d) fits =
-    let t = token (copy len k d) in
-    let bounds = distance_bounds k fits.2 in
-    let x : t % 512 - 253 ≡ len = omega in
-    let y : t / 2 ^ 24 - 1 ≡ k = omega in
-    let z : t / 512 % 32768 + 1 ≡ d = omega in
-    pick_no _ _ _ (no_ltb {a = t} {b = 256} omega) ∙ λ j. copy (x j) (y j) (z j)
+pub store-returns : needs.store-returns-goal
+store-returns known =
+    let all = known.borrow-write_stored.new.bits in
+    let done = known.finish.ensures.value in
+    let is = done.2 ∙ ap (λ (s : Stream). s.bits) known.align.ensures.value in
+    let short =
+      padded_within all done.0 (deflate_bound (length known.args.input.now)) is
+        (omega (ap length known.new-sink.ensures.value.1)) in
+    let held : take known.finish.result known.args.out.new ≡ done.0 = grind_qf done.1 in
+    (rw held (
+        is_deflated _ all done.0
+          (rw (known.len.ensures.value, take-length) at known.write_stored.ensures.blocks) is),
+      omega done.1.0)
 
--- The token t stands for the n bytes at `from`.
-abbrev pub Stands : (input : List ℕ) (from t n : ℕ) → Type 0
-Stands input from t n = IsToken t × IsAt input from (item t) × (width (item t) ≡ n)
+literal_token : (known : needs.impl-Tokens-a-literal-at-push-requires)
+    → let a = known.args in Stands a.self.old.input a.self.old.at a.byte 1
+literal_token known =
+    let a = known.args in
+    stands a.self.old.input a.self.old.at _ (one a.byte) refl known.ranges.byte known.requires
 
-pub stands : (input : List ℕ) (from t : ℕ) (i : Item)
-    → t ≡ token i
-    → Fits i
-    → IsAt input from i
-    → Stands input from t (width i)
-stands input from t i is fits there =
-    subst (λ j. (Fits j × (token j ≡ t)) × IsAt input from j × (width j ≡ width i))
-      (sym (ap item is ∙ item-token i fits)) ((fits, sym is), there, refl)
+repeat_token : (known : needs.impl-Tokens-a-repeat-at-push-requires)
+    → let a = known.args in
+      Stands a.self.old.input a.self.old.at
+        (token (copy a.len known.distance_symbol-far.result a.distance))
+        a.len
+repeat_token known =
+    let next = known.requires in
+    let far = known.distance_symbol-far in
+    stands _ _ _ (copy known.args.len far.result known.args.distance) refl
+      (next.long.0, next.long.1, far.ensures.bound, far.ensures.holds) next
 
-stays_inside :
-    (input : List ℕ) (from : ℕ) (i : Item) → IsAt input from i → from + width i ≤ length input
-stays_inside input from (one a) h = omega (read input from a h)
-stays_inside input from (copy len k d) h = h.inside
+pub impl-Tokens-a-new-invariant_of-result : needs.impl-Tokens-a-new-invariant_of-result-goal
+impl-Tokens-a-new-invariant_of-result known = record {
+  walks = rw known.with_capacity.ensures.value (no_walk known.args.input.now 0 omega);
+}
 
--- ---- spans
+pub impl-Tokens-a-new-returns : needs.impl-Tokens-a-new-returns-goal
+impl-Tokens-a-new-returns known = grind_qf span-nil
 
-mod _ where
-  unfolding span
+pub impl-Tokens-a-push-invariant_of-self : needs.impl-Tokens-a-push-invariant_of-self-goal
+impl-Tokens-a-push-invariant_of-self known = record {
+  walks =
+      rw known.push.ensures.value (
+        walk_on _ _ _ known.invariant_of-self.walks (rw known.fields_of-self.is at known.requires));
+}
 
-  pub span-nil : span [] ≡ 0
-  span-nil = refl
+pub impl-Tokens-a-push-returns : needs.impl-Tokens-a-push-returns-goal
+impl-Tokens-a-push-returns known = grind_qf (span-snoc known.fields_of-self.all known.args.token)
 
-  pub span-cons : (t : ℕ) (ts : List ℕ) → span (t ∷ ts) ≡ width (item t) + span ts
-  span-cons t ts = refl
+pub impl-Tokens-a-literal-push-requires : needs.impl-Tokens-a-literal-push-requires-goal
+impl-Tokens-a-literal-push-requires known = ((literal_token known).0, (literal_token known).1)
 
-pub span-append : (xs ys : List ℕ) → span (xs ++ ys) ≡ span xs + span ys
-span-append [] ys = omega span-nil
-span-append (x ∷ xs) ys = omega (span-cons x (xs ++ ys), span-cons x xs, span-append xs ys)
+pub impl-Tokens-a-literal-returns : needs.impl-Tokens-a-literal-returns-goal
+impl-Tokens-a-literal-returns known = grind_qf (literal_token known.at-push-requires).2
 
-pub span-snoc : (ts : List ℕ) (t : ℕ) → span (ts ++ [ t ]) ≡ span ts + width (item t)
-span-snoc ts t = omega (span-append ts [ t ], span-cons t [], span-nil)
+pub impl-Tokens-a-repeat-push-requires : needs.impl-Tokens-a-repeat-push-requires-goal
+impl-Tokens-a-repeat-push-requires known = ((repeat_token known).0, (repeat_token known).1)
 
--- ---- walks
+pub impl-Tokens-a-repeat-returns : needs.impl-Tokens-a-repeat-returns-goal
+impl-Tokens-a-repeat-returns known = grind_qf (repeat_token known.at-push-requires).2
 
-mod _ (input : List ℕ) where
-  unfolding Walks
+pub impl-Tokens-a-follow-finish-requires : needs.impl-Tokens-a-follow-finish-requires-goal
+impl-Tokens-a-follow-finish-requires known =
+    rw known.align.ensures.value (padded known.borrow-write_planned.new.bits)
 
-  moved : {a b : ℕ} (ts : List ℕ) → a ≡ b → Walks input a ts → Walks input b ts
-  moved ts = subst λ n. Walks input n ts
+pub impl-Tokens-a-follow-returns : needs.impl-Tokens-a-follow-returns-goal
+impl-Tokens-a-follow-returns known fits =
+    let done = known.finish.ensures.value in
+    let held : take known.finish.result known.args.out.new ≡ done.0 = grind_qf done.1 in
+    rw (held, known.fields_of-self.is)
+      (is_deflated _ _ done.0 (rw take-length at known.write_planned.ensures.blocks)
+        (done.2 ∙ ap (λ (s : Stream). s.bits) known.align.ensures.value))
 
-  pub no_walk : (from : ℕ) → from ≤ length input → Walks input from []
-  no_walk from h = h
-
-  pub walk_inside : (from : ℕ) (ts : List ℕ) → Walks input from ts → from + span ts ≤ length input
-  walk_inside from [] w = omega (w, span-nil)
-  walk_inside from (t ∷ ts) w = omega (walk_inside (from + width (item t)) ts w.2, span-cons t ts)
-
-  pub walk_tokens : (from : ℕ) (ts : List ℕ) → Walks input from ts → All IsToken ts
-  walk_tokens from [] w i h = absurd omega
-  walk_tokens from (t ∷ ts) w zero h = w.0
-  walk_tokens from (t ∷ ts) w (suc i) h = walk_tokens (from + width (item t)) ts w.2 i omega
-
-  pub walk_join : (from : ℕ) (xs ys : List ℕ)
-      → Walks input from xs
-      → Walks input (from + span xs) ys
-      → Walks input from (xs ++ ys)
-  walk_join from [] ys v w = moved ys (omega span-nil) w
-  walk_join from (x ∷ xs) ys v w =
-      (v.0, v.1, walk_join (from + width (item x)) xs ys v.2 (moved ys (omega (span-cons x xs)) w))
-
-  pub walk_split : (from : ℕ) (xs ys : List ℕ)
-      → Walks input from (xs ++ ys)
-      → Walks input from xs × Walks input (from + span xs) ys
-  walk_split from [] ys w = (omega (walk_inside from ys w), moved ys (omega span-nil) w)
-  walk_split from (x ∷ xs) ys w =
-      let parts = walk_split (from + width (item x)) xs ys w.2 in
-      ((w.0, w.1, parts.0), moved ys (omega (span-cons x xs)) parts.1)
-
-  pub walk_on : (t : ℕ) (ts : List ℕ)
-      → Walks input 0 ts
-      → IsToken t × IsAt input (span ts) (item t)
-      → Walks input 0 (ts ++ [ t ])
-  walk_on t ts w s =
-      walk_join 0 ts [ t ] w (moved [ t ] omega (s.0, s.1, stays_inside input _ (item t) s.1))
-
-mod _ (P : ℕ → Type 0) (n : ℕ) (xs : List ℕ) (all : All P xs) where
-  pub all-take : All P (take n xs)
-  all-take i h = subst P (sym (get_or-take n xs i 0 (omega lengths))) (all i (omega lengths))
-
-  pub all-drop : All P (drop n xs)
-  all-drop i h = subst P (sym (get_or-drop n xs i 0)) (all (n + i) (omega lengths))
+pub code_lengths-code_lengths-2-requires : needs.code_lengths-code_lengths-2-requires-goal
+code_lengths-code_lengths-2-requires known = omega (lengths, ap length known.index-3.ensures.value)

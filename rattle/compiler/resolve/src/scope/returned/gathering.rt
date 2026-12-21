@@ -1,242 +1,104 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Gathering what written bounds promise, with one promise for each trait.
+//! The lifetimes that bound a returned `impl Trait`.
 
-ghost { from Rattle.resolve.specs.Scopes use IsReady, items_of };
-ghost { from Rattle.resolve.specs.Terms use AreBounds, ArePromises, HasTrait, IsBound };
-ghost { from Rattle.types.specs.Ranges use Grows, HasAll, HasBoth };
-ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Results use IfOk };
+ghost { from Rattle.resolve.specs.Terms use HaveTheirTraits };
+ghost { from Rattle.types.specs.Closure.Closed use HasItsTraits };
 
-use crate::Error;
-use crate::definitions::supertraits::{Parts, Visit, check_routes};
-use crate::scope::bound::sharing::are_identical;
-use crate::scope::family::has_same;
-use crate::scope::returned::{CANNOT_PROMISE, Promise, mentions, position_of};
-use crate::scope::{Fact, Scope};
-use crate::terms::{Arguments, Rebinding, TraitBound, trait_arguments};
-use types::proved::Inference;
-use types::{Head, LangItem, Lifetime, Ty};
+use crate::scope::impl_types_in;
+use syntax::{Bound, Type};
+use types::{Item, ItemKind, Lifetime, Receiver, Table, Ty};
 
-impl<'a> Scope<'a> {
-    /// Those of these bounds that are on `ty`, their supertraits, and any implicit `Drop`.
-    pub(crate) fn promises(
-        &self,
-        types: &mut Inference,
-        ty: Ty,
-        bounds: &[TraitBound],
-    ) -> Result<Vec<Promise>, Error>
-        requires ready { IsReady self.now types.old }
-        requires has { Has types.old.table ty }
-        requires bounds { AreBounds (items_of self.now) types.old.table bounds.now }
-        ensures keeps { Grows types.old.table types.new.table }
-        ensures has { IfOk result (λ it. ArePromises (items_of self.now) types.new.table it) }
+/// Lets callers rely on the promise, unless a `use<..>` left its lifetime out. The first item is the type.
+pub(crate) fn record_promised(
+    items: &mut Vec<Item>,
+    promised: Option<Lifetime>,
+    captured: &[Lifetime],
+)
+    ensures {
+        (known : _) → HaveTheirTraits known items.old → HaveTheirTraits known items.new
+    }
+{
+    if let Some(lifetime) = promised
+        && (lifetime == Lifetime::Static || captured.contains(&lifetime))
+        && !items.is_empty()
     {
-        let mut all = Vec::new();
-        for &bound in bounds {
-            if is_on(types, bound.ty, ty) {
-                let promise = self.without_binder(types, bound, 0);
-                self.add_promise(types, promise, &mut all)?;
-            }
-        }
+        let recorded = with_promised(&items[0], lifetime);
+        items[0] = recorded;
+    }
+}
 
-        // In the library, a `Copy` type has the `Drop` that serves them all.
-        if position_of(&all, self.items().lang(LangItem::Copy)).is_some() {
-            if let Some(drop) = self.drop_of_copy() {
-                let bound = self.plain_bound(types, ty, drop)?;
-                self.add_promise(types, Promise::new(bound, 0), &mut all)?;
-            } else if let Some(position) = position_of(&all, self.items().lang(LangItem::Drop)) {
-                all.remove(position);
+fn with_promised(item: &Item, promised: Lifetime) -> Item
+    ensures { (items : _) → HasItsTraits items item.now → HasItsTraits items result }
+{
+    let mut draft = item.draft();
+    draft.set_promised(promised);
+    item.edited(draft)
+}
+
+/// `written` is the function's result, and `position` says which of its returned types is meant.
+pub fn promised_lifetimes(function: &Item, written: Type<'_>, position: usize) -> Vec<Lifetime> {
+    let mut all = Vec::new();
+    if let Some(&(_, bounds)) = impl_types_in(written).get(position) {
+        for index in 0..bounds.len() {
+            if let Bound::Lifetime(name) = bounds.element(index) {
+                all.extend(named_in_result(function, name.as_str()));
             }
-            if let Some(clone) = self.implicit_clone() {
-                let bound = self.plain_bound(types, ty, clone)?;
-                self.add_promise(types, Promise::new(bound, 0), &mut all)?;
-            }
-        } else if let Some(drop) = self.implicit_drop() {
-            let bound = self.plain_bound(types, ty, drop)?;
-            self.add_promise(types, Promise::new(bound, 0), &mut all)?;
         }
-        Ok(all)
+    }
+    all
+}
+
+fn named_in_result(function: &Item, written: &str) -> Option<Lifetime> {
+    let (name, declared) = (written.strip_prefix("'")?, function.generics().lifetimes());
+    if name == "static" {
+        return Some(Lifetime::Static);
+    } else if name == "_" {
+        return elided_in_result(function);
     }
 
-    /// Each supertrait comes before its trait.
-    fn add_promise(
-        &self,
-        types: &mut Inference,
-        promise: Promise,
-        all: &mut Vec<Promise>,
-    ) -> Result<(), Error>
-        requires ready { IsReady self.now types.old }
-        requires promise {
-            Has types.old.table promise.bound × HasTrait (items_of self.now) promise.trait_id
+    for index in 0..declared.len() {
+        if declared[index].as_str() == name {
+            return Some(Lifetime::Declared(u32::try_from(index).ok()?));
         }
-        requires all { ArePromises (items_of self.now) types.old.table all.old }
-        ensures keeps { Grows types.old.table types.new.table }
-        ensures all { ArePromises (items_of self.now) types.new.table all.new }
-    {
-        check_routes(self.items(), promise.trait_id)?;
-        let mut walk = Parts::new(promise, 0..self.part_count(promise.trait_id)?);
-        while let Some(visit) = walk.next() {
-            match visit {
-                Visit::Part(outer, index) => {
-                    let fact = Fact::new(outer.shown(), types.leaf(Head::Error));
-                    if self.definitions.supertrait(fact.trait_id, index).is_some()
-                        && let Some(part) = self.part_fact(types, fact, index)
-                    {
-                        let inner = self.without_binder(types, part.shown(), outer.lifetime_count);
-                        walk.enter(index, inner, 0..self.part_count(inner.trait_id)?);
-                    }
+    }
+    None
+}
+
+/// It is `None` unless that is the receiver's lifetime, or the parameters' only one.
+fn elided_in_result(function: &Item) -> Option<Lifetime> {
+    let (table, ItemKind::Function(signature)) = (function.table(), function.kind()) else {
+        return None;
+    };
+    let ty = signature.ty();
+    if !table.has(ty) {
+        return None;
+    }
+
+    let inputs = table.children_at(ty).get(1..)?;
+    let first = *inputs.first()?;
+    if matches!(signature.receiver(), Some(Receiver::Reference(_))) && table.has(first) {
+        return table.lifetimes_at(first).first().copied();
+    }
+    only_lifetime(table, inputs.to_vec())
+}
+
+fn only_lifetime(table: &Table, mut pending: Vec<Ty>) -> Option<Lifetime> {
+    let mut found = None;
+    while let Some(ty) = pending.pop() {
+        if !table.has(ty) {
+            return None;
+        }
+        pending.extend_from_slice(table.children_at(ty));
+        for &lifetime in table.lifetimes_at(ty) {
+            if matches!(lifetime, Lifetime::Declared(_)) {
+                if found.is_some() && found != Some(lifetime) {
+                    return None;
                 }
-                Visit::End(inner, _) => self.merge_promise(types, inner, all)?,
+                found = Some(lifetime);
             }
         }
-        self.merge_promise(types, promise, all)
     }
-
-    fn merge_promise(
-        &self,
-        types: &Inference,
-        promise: Promise,
-        all: &mut Vec<Promise>,
-    ) -> Result<(), Error>
-        requires promise {
-            Has types.now.table promise.bound × HasTrait (items_of self.now) promise.trait_id
-        }
-        requires all { ArePromises (items_of self.now) types.now.table all.old }
-        ensures { ArePromises (items_of self.now) types.now.table all.new }
-    {
-        let Some(position) = position_of(all, Some(promise.trait_id)) else {
-            all.push(promise);
-            return Ok(());
-        };
-
-        // One impl stands for both, so it has to promise all that each does, lifetimes included.
-        let (earlier, declared) = (all[position], self.lifetimes.len());
-        if promises_all_of(types, earlier.bound, promise.bound, declared) {
-            return Ok(());
-        }
-        if !promises_all_of(types, promise.bound, earlier.bound, declared) {
-            return Err(CANNOT_PROMISE);
-        }
-        all[position] = promise;
-        Ok(())
-    }
-
-    /// An impl is for every choice of its lifetimes, so those of a `for` become its last. It has
-    /// `earlier` of them from the bounds that this is a supertrait of.
-    pub(super) fn without_binder(
-        &self,
-        types: &mut Inference,
-        bound: TraitBound,
-        earlier: u32,
-    ) -> Promise
-        requires ready { IsReady self.now types.old }
-        requires bound { IsBound (items_of self.now) types.old.table bound }
-        ensures keeps { Grows types.old.table types.new.table }
-        ensures has {
-            Has types.new.table result.bound × HasTrait (items_of self.now) result.trait_id
-        }
-    {
-        let Head::Bound {
-            trait_id,
-            binds,
-            ..
-        } = types.head(bound.ty)
-        else {
-            return Promise::new(bound, earlier);
-        };
-        let first = u32::try_from(self.lifetimes.len())
-            .unwrap_or(u32::MAX)
-            .saturating_add(earlier);
-        Promise::new(
-            bound.like(declare_bound(types, bound.ty, 0, first).make(
-                types,
-                Head::Bound {
-                    trait_id,
-                    binds: 0,
-                    has_self: true,
-                },
-            )),
-            earlier.saturating_add(binds),
-        )
-    }
-}
-
-fn is_on(types: &Inference, bound: Ty, hidden: Ty) -> bool
-    requires { HasBoth types.now.table bound hidden }
-{
-    matches!(types.children(bound).first(), Some(&ty) if types.head(ty) == types.head(hidden))
-}
-
-/// A type's arguments, with the lifetimes of the binder at `depth` numbered from `first`.
-fn declare_bound(types: &mut Inference, ty: Ty, depth: u32, first: u32) -> Arguments
-    requires { Has types.old.table ty }
-    ensures keeps { Grows types.old.table types.new.table }
-    ensures has { HasAll types.new.table result.terms }
-{
-    let (old, mut new) = (Arguments::of(types, ty), Arguments::new());
-    let declare = Rebinding::Declare(first);
-    new.lifetimes = declare.apply_to_lifetimes(old.lifetimes.as_slice(), depth);
-    new.levels = base::SmallVec::from_slice(old.levels.as_slice());
-    for &part in old.terms.as_slice() {
-        new.push(declare.apply(types, part, depth));
-    }
-    new
-}
-
-/// Whether a bound has another's arguments, and fixes each part that the other fixes, as it does.
-fn promises_all_of(types: &Inference, bound: Ty, other: Ty, declared: usize) -> bool
-    requires { HasBoth types.now.table bound other }
-{
-    let (own, wanted) = (trait_arguments(types, bound), trait_arguments(types, other));
-    if !has_lifetimes_of(types, bound, other, declared)
-        || types.levels(bound) != types.levels(other)
-        || !are_identical(types, own, wanted)
-    {
-        return false;
-    }
-    for &part in types.children(other) {
-        if !has_same(types, types.children(bound), part) {
-            return false;
-        }
-    }
-    true
-}
-
-/// Those after the function's own are from a `for`. One that the bound names once may be any other.
-pub(super) fn has_lifetimes_of(types: &Inference, bound: Ty, other: Ty, declared: usize) -> bool
-    requires { HasBoth types.now.table bound other }
-{
-    let (own, wanted) = (types.lifetimes(bound), types.lifetimes(other));
-    if own.len() != wanted.len() {
-        return false;
-    }
-    for index in 0..own.len() {
-        let (from, to) = (own[index], wanted[index]);
-        if from != to
-            && !(is_after(from, declared)
-                && is_after(to, declared)
-                && names_once(types, bound, from))
-        {
-            return false;
-        }
-    }
-    true
-}
-
-fn is_after(lifetime: Lifetime, declared: usize) -> bool {
-    matches!(lifetime, Lifetime::Declared(index) if index as usize >= declared)
-}
-
-fn names_once(types: &Inference, bound: Ty, lifetime: Lifetime) -> bool
-    requires { Has types.now.table bound }
-{
-    for &part in types.children(bound) {
-        if mentions(types, part, lifetime, 0, &[]) {
-            return false;
-        }
-    }
-    let own = types.lifetimes(bound);
-    own.iter().filter(|it| **it == lifetime).count() == 1
+    found
 }

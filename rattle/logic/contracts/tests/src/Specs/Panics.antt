@@ -1,354 +1,202 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A triple says when its function may panic, and generic code passes that condition on.
-mod Panics {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp
-from RattleAssertions.Quantifiers use given, truth
+-- A function with no clauses may exit, and a spec may be any predicate on the run.
+mod Plain {𝓁} where
+from Prim.Native.String use String
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌⊢◌
+from RattleAssertions.Quantifiers use truth
+from RattleContracts.Ambient {𝓁} use with_no_statics
 from RattleContracts.Crate {𝓁} use
-    Crate, Exports, Implements, Sees, crate, declares, known_from, no_exports
+    Crate, EachHasItsSpec, Implements, crate, declares, item_in, no_exports, specs_of
+from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain
 from RattleContracts.Main {𝓁} use
-    Executable, IsAdequate, guarantee_for, incorrect, main_call, program_for
+    Executable, InExecutable, IsAdequate, is_granted, main_call, program_for
 from RattleContracts.Proofs.Spec {0, 𝓁} use EachMeetsItsSpec, by_conjuncts, by_specs, with_specs
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_by, leaving
-from RattleContracts.Theorem {𝓁} use FromExports, apart, no_more, ◌&◌
-from RattleContracts.Witness {𝓁} use offers_enter, Covers
-from RattleContractsTests.Specs.Library {𝓁} use
-    panicking, Application, applying, by_id, quietly_to_byte, seven, step_signature
-from RattleContractsTests.Specs.LibraryProof {𝓁} use result_in, result_out, twice
+from RattleContracts.Steps {0, 𝓁} use implementing
+from RattleContracts.Theorem {𝓁} use no_more
+from RattleContractsTests.Specs.Library {𝓁} use by_id, freely, to_byte
 from RattleContractsTests.Support.Harness {𝓁} use
-    HasARun, IsPlain, executable, may_call_below, passes, plain_main, plain_proof
+    call_as_on_linux, executable, passes, plain_main, plain_proof
+from RattleContractsTests.Support.Hosted {𝓁} use HostedProof, hosted_on, is_hosted
+from RattleContractsTests.Support.Io {𝓁} use exit_rule, exits_freely
+from RattleContractsTests.Support.Platform {𝓁} use AsOnLinux, CallsLinux, linux_exits
 from RattleContractsTests.Support.Targets use Chip, little64
-from RattleContractsTests.Support.Twins use ends_badly, may_end
-from RattleLanguage.Syntax use
-    Function, Statement, Ty, arm, assign, call, constant, construct, copy, extract, function,
-    function_pointer, otherwise, return, seq, skip, switch, u32, u8, user_abort, variant_of
-from RattleLanguage.Types use Concrete, instance_of, no_args
-from RattleLanguage.Value use Callee, Value, aggregate, next_value, no_values, ptr
-from RattleLanguageTests.Layouts use enum
-from RattleMachine.Machine use aborted
-from RattleMachineTests.Build use fn
-from RattleOwnership.Formula {𝓁} use Formula, fdeclared, ftrue
-from RattleOwnership.Formula.Binders use fgiven, ftruth
-from RattleOwnership.Needs use Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleContractsTests.Support.Twins use may_end
+from RattleDenotation.Denotation use denotation
+from RattleDenotation.Platform use Event, SystemCall, requested
+from RattleLanguage.Syntax use Function, Intrinsic, Ty, constant, intrinsic, isize, seq, skip, u8
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Callee, Value
+from RattleMachine.Machine use MayEnd, stopped
+from RattleMachineTests.Build use fn, ◌≔◌
+from RattleOwnership.Formula {𝓁} use ftrue
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Declared, by_permission
 from RattleOwnership.Values use int_type
-from RattleSep.Statements.Effects {𝓁} use pointing_to
+from RattleSep.Conclusion use Guarantee
+from RattleSep.Script {𝓁} use refute
+from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
+from RattleSep.Statements.Features use HasSystemCalls
 from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Steps {𝓁} use aborting, assigning, returning, switching
-from RattleSep.Statements.Symbolic use by_pointer, directly
+from RattleSep.Triple {𝓁} use frame
+from RattleSpecs.Accounts use Account
+from RattleSpecs.Ambient {𝓁} use Globals
 from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Crate {𝓁} use FoundHasSpec
+from RattleSpecs.Exports {0, 𝓁} use Written, written_specs
 from RattleSpecs.Forms.Header {0, 𝓁} use
-    Conjunct, Header, a_triple, contract_at, header, read_off, says
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, give₁, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use obtain₁, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleSpecs.Spec {𝓁} use Run, partially, totally, triple
-from RattleTriples.Measure use Measure, above, no_calls
-from std.Bool use Bool, false, true
-from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, ◌∙◌, ◌≡◌
+    Header, all_conjuncts, contract_at, header, read_off, row_for, run_of, says
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, assoc', first, forget, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
+from RattleSpecs.Spec {𝓁} use Run, Spec, partially
+from RattleTriples.Memory {𝓁} use Granted
+from RattleTriples.Permissions use usual_permissions
+from std.List use List, [], ◌∷◌
+from std.Option use Option
+from std.Path use refl, ◌≡◌
 
--- ---- Triples whose fold has no list of operations, with a condition on panics
+--     fn quits() -> u8 { exit(0) }
+abbrev quits : Function
+quits = fn [] (Ty.int u8) [ isize ] λ done.
+    seq (done ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (Ty.int u8) 0 ]) skip
 
-abbrev a_triple_that_panics :
-    {In Out : Type 0} (Ghost : Type 0) (needs : In → Ghost → Needs)
-    (condition : In → Ghost → Type 0) (pre : In → Ghost → Formula)
-    (post : In → Ghost → Out → Formula)
-    → Conjunct In Out
-a_triple_that_panics Ghost needs condition pre post =
-    a_triple (Ghost × Bool) (λ a g. panicking g.1 (needs a g.0))
-      (λ a g. fgiven (condition a g.0 → g.1 ≡ true) (pre a g.0)) λ a g. post a g.0
+abbrev no_clauses : Header
+no_clauses = header (to_byte [] (Unit {0}) (λ _. []) λ _. ftrue) []
 
-abbrev pub only_when : ⦃R : Resources⦄ ⦃S : Setting⦄ {Out : Type 0}
-    → Needs
-    → (condition : Type 0) → Assertion
-    → Run Out
-    → (Out → Assertion)
-    → Type (𝓁 + 2)
-only_when kind condition pre run post =
-    (may : Bool) → triple (panicking may kind).fold (given (condition → may ≡ true) pre) run post
+pub data QuitsSpec : Callee → Header → Type (𝓁 + 1) where
+  quits_spec : QuitsSpec (by_id 0) no_clauses
 
--- ---- The library's specs
---
---     pub fn unwrap(x: Option<u8>) -> u8 spec { λ run. partial (x ≡ none) ⊤ run (λ r. x ≡ some r) }
-
-abbrev pub option : Concrete
-option = instance_of 0 no_args
-
-abbrev pub as_value : Option Value → Value
-as_value none = aggregate option 0 no_values
-as_value (some byte) = aggregate option 1 (next_value byte no_values)
-
-abbrev unwrap_at : (In : Type 0) (x : In → Option Value) → Header
-unwrap_at In x =
-    header (quietly_to_byte [ option ] In (λ a. [ as_value (x a) ]) λ _. ftrue)
-      [ a_triple_that_panics Needs (λ _ kind. kind) (λ a _. x a ≡ none) (λ _ _. ftrue)
-          λ a _ result. ftruth (x a ≡ some result) ]
-
-abbrev unwrap_header : Header
-unwrap_header = unwrap_at (Option Value) λ x. x
-
-abbrev gives_back_unless : (Fails : Value → Type 0) → Needs → Header
-gives_back_unless Fails kind =
-    header step_signature
-      [ a_triple_that_panics (Unit {0}) (λ _ _. kind) (λ x _. Fails x) (λ _ _. ftrue)
-          λ x _ result. ftruth (result ≡ x) ]
-
--- `twice(f, x)` panics only if `f(x)` may.
-abbrev twice_header : (Fails : Value → Type 0) → Header
-twice_header Fails =
-    header (applying λ _. ftrue)
-      [ a_triple_that_panics
-          ((own : Needs) × (inner : Needs) × ((may : Bool)
-              → Covers (panicking may own) (panicking may inner)))
-          (λ _ g. g.0) (λ a _. Fails a.x)
-          (λ a g. fdeclared a.f (row_of (contract_at (gives_back_unless Fails g.1) 0)) ftrue)
-          λ a _ result. ftruth (result ≡ a.x) ]
-
-pub data LibrarySpecs : Callee → Header → Type (𝓁 + 1) where
-  unwrap_spec : LibrarySpecs (by_id 1) unwrap_header
-  twice_spec : (Fails : Value → Type 0) → LibrarySpecs (by_id 2) (twice_header Fails)
-
-as_written : ⦃R : Resources⦄ ⦃S : Setting⦄ (x : Option Value) (run : Run Value) (m : Measure)
-    → says unwrap_header.conjuncts x run
-    → let post = λ (result : Value). truth (x ≡ some result) in
-      only_when partially (x ≡ none) (given (run.thread.owes ≡ []) emp) run post
-      × only_when (totally m) (x ≡ none) emp run post
-as_written x run m spec =
-    (λ may.
-        strengthen
-          (mono itself
-            (for_each λ allowed. for_each λ clear. choosing _ clear (choosing _ allowed itself)))
-          (spec.0 (partially, may)),
-      λ may. spec.0 (totally m, may))
-
--- ---- Its code and proofs
-
-abbrev pub unwrap : Function
-unwrap = fn [ Ty.named 0 ] (Ty.int u8) [ Ty.int u32, Ty.int u8 ] λ x variant byte.
-    seq (assign variant (variant_of (copy x))) (
-      seq
-        (switch (copy variant) (
-          arm [ 1 ] (seq (assign byte (extract (copy x) 1 0)) (seq (return (copy byte)) skip))
-            (otherwise (seq (Statement.abort user_abort) skip))))
-        skip)
-
-abbrev pub with_option : Exports
-with_option = record no_exports { types = [ (0, enum [ [], [ Ty.int u8 ] ]) ] }
-
-abbrev library : Crate
-library = crate (with_specs with_option λ _. LibrarySpecs) [ (1, unwrap), (2, twice) ]
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (self : Sees library.exports) where
-  abbrev unwrapping : Option Value → Contract
-  unwrapping x = contract_at (unwrap_at (Unit {0}) λ _. x) 0
-
-  by_cases : (x : Option Value) → Implements unwrap [] (row_of (unwrapping x))
-  by_cases none = implementing unwrap [] (unwrapping none) (known_from self) refl refl λ _ τ t _ _.
-      do allowed ← obtain "pre" (second _); assigning refl; switching refl; aborting (allowed refl)
-  by_cases (some byte) =
-      implementing unwrap [] (unwrapping (some byte)) (known_from self) refl refl λ _ τ t _ _. do
-        assigning refl
-        switching refl
-        assigning refl
-        returning refl
-        leaving [] refl (result_in (λ result. some byte ≡ some result) byte refl)
-
-  unwrap_meets : Implements unwrap [] (row_of (contract_at unwrap_header 0))
-  unwrap_meets z = by_cases z.picked.0 (record {
-    picked = (tt, z.picked.1);
-    token = z.token;
-    thread = z.thread;
-    lasts = z.lasts;
-    suits = z.suits;
-  })
-
-  twice_meets :
-      (Fails : Value → Type 0) → Implements twice [] (row_of (contract_at (twice_header Fails) 0))
-  twice_meets Fails =
-      implementing twice [] (contract_at (twice_header Fails) 0) nothing_known refl refl
-        λ g τ t _ offers. do
-          let a = g.0
-          let may = g.1.1
-          let covers = g.1.0.2 may
-          let step = contract_at (gives_back_unless Fails g.1.0.1) 0
-          let calm = offers_enter (panicking may g.1.0.1) t (covers.offers t offers)
-          allowed ← obtain "pre" (second _)
-          known ← obtain₁ "pre" itself
-          y ←
-              invoking_by {c = step} _ _ (by_pointer a.points) known (a.x, (tt, may)) ⦃calm = calm⦄
-                [] "y" refl ⊑_static (covers.offers t offers) covers.fold
-                (add_emp ⨾ mono itself (give allowed))
-          once ← obtain "y" (result_out (λ result. result ≡ a.x) y)
-          z ←
-              invoking_by {c = step} _ _ (by_pointer a.points) known (y, (tt, may)) ⦃calm = calm⦄ []
-                "z" refl ⊑_static (covers.offers t offers) covers.fold
-                (add_emp ⨾ mono itself (give λ fails. allowed (subst Fails once fails)))
-          again ← obtain "z" (result_out (λ result. result ≡ y) z)
-          returning refl
-          leaving [] refl (result_in (λ result. result ≡ a.x) z (again ∙ once))
-
-  library_meets : EachMeetsItsSpec LibrarySpecs library.functions
-  library_meets _ _ unwrap_spec = by_conjuncts unwrap [] unwrap_header (λ _. unwrap_meets, tt)
-  library_meets _ _ (twice_spec Fails) =
-      by_conjuncts twice [] (twice_header Fails) (λ _. twice_meets Fails, tt)
-
-library_proved : FromExports [ library.exports ] library
-library_proved R S _ self =
-    by_specs ⦃R = R⦄ ⦃S = S⦄ with_option (λ _. LibrarySpecs) library.functions
-      λ _. library_meets ⦃R = R⦄ ⦃S = S⦄ self
-
--- ---- A later crate, in two versions
---
---     fn step(x: u8) -> u8 { unwrap(Some(x)) }     // or unwrap(None)
---     fn main() -> u8 { twice(step, 7) }
-
-abbrev step : (present : Bool) → Function
-step present = fn [ Ty.int u8 ] (Ty.int u8) [ Ty.named 0 ] λ x wrapped.
-    seq
-      (assign wrapped (elim present [
-        | true ↦ construct (Ty.named 0) 1 [ copy x ]
-        | false ↦ construct (Ty.named 0) 0 []
-      ]))
-      (seq (call x (function 1 []) [ copy wrapped ]) (seq (return (copy x)) skip))
-
-abbrev main : Function
-main = fn [] (Ty.int u8) [ Ty.non_null, Ty.int u8 ] λ f x.
-    seq (assign f (function_pointer (function 3 [])))
-      (seq (call x (function 2 []) [ copy f, constant (Ty.int u8) 7 ]) (seq (return (copy x)) skip))
-
-abbrev step_measure : Measure
-step_measure = above no_calls
-
-abbrev main_kind : Needs
-main_kind = totally (above (above step_measure))
-
-abbrev step_header : (present : Bool) → Header
-step_header present = gives_back_unless (λ _. present ≡ false) (totally step_measure)
-
-abbrev main_header : (present : Bool) → Header
-main_header present =
-    header (quietly_to_byte [] (Unit {0}) (λ _. []) λ _. ftrue)
-      [ a_triple_that_panics (Unit {0}) (λ _ _. main_kind) (λ _ _. present ≡ false) (λ _ _. ftrue)
-          λ _ _ result. ftruth (result ≡ seven) ]
-
-pub data AppSpecs (present : Bool) : Callee → Header → Type (𝓁 + 1) where
-  main_spec : AppSpecs present (by_id 0) (main_header present)
-  step_spec : AppSpecs present (by_id 3) (step_header present)
-
-abbrev app : (present : Bool) → Crate
-app present = crate (with_specs no_exports λ _. AppSpecs present) [ (0, main), (3, step present) ]
-
-one_deeper : (m : Measure) (may : Bool)
-    → Covers (panicking may (totally (above m))) (panicking may (totally m))
-one_deeper m may = record {
-  fold = may_call_below (panicking may (totally m)).fold;
-  offers = λ _ h. h;
+abbrev program : Crate → Chip → Executable
+program it chip = record (executable chip [ it ] 0 (int_type u8) partially.fold λ _. Unit {0}) {
+  permissions = usual_permissions;
 }
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (sees : Sees library.exports) where
-  step_meets :
-      (present : Bool) → Implements (step present) [] (row_of (contract_at (step_header present) 0))
-  step_meets true =
-      implementing (step true) [] (contract_at (step_header true) 0) (known_from sees) refl refl
-        λ g τ t _ _. do
-          let may = g.1.1
-          assigning refl
-          y ←
-              invoking {c = contract_at unwrap_header 0} _ _
-                (declares sees (read_off unwrap_spec 0 refl)) (some g.0, (totally no_calls, may)) []
-                "y" refl ⊑_static _ (one_deeper no_calls may).fold
-                (add_emp ⨾ mono itself (give λ (clash : some g.0 ≡ none). absurd (cc only clash)))
-          found ← obtain "y" (result_out (λ result. some g.0 ≡ some result) y)
-          returning refl
-          leaving [] refl (result_in (λ result. result ≡ g.0) y (cc only found))
-  step_meets false =
-      implementing (step false) [] (contract_at (step_header false) 0) (known_from sees) refl refl
-        λ g τ t _ _. do
-          let may = g.1.1
-          allowed ← obtain "pre" (second _)
-          assigning refl
-          y ←
-              invoking {c = contract_at unwrap_header 0} _ _
-                (declares sees (read_off unwrap_spec 0 refl)) (none, (totally no_calls, may)) [] "y"
-                refl ⊑_static _ (one_deeper no_calls may).fold
-                (add_emp ⨾ mono itself (give λ _. allowed refl))
-          clash ← obtain "y" (result_out (λ result. none ≡ some result) y)
-          absurd (cc only clash)
+abbrev has_exit : Declarations → Globals → Guarantee {𝓁} → (String → Option SystemCall) → Type 0
+has_exit _ _ = CallsLinux "exit_group"
 
-  mod _ (present : Bool) (self : Sees (app present).exports) where
-    main_meets : Implements main [] (row_of (contract_at (main_header present) 0))
-    main_meets =
-        implementing main [] (contract_at (main_header present) 0) nothing_known refl refl
-          λ g τ t _ _. do
-            let may = g.1.1
-            let Fails = λ (_ : Value). present ≡ false
-            allowed ← obtain "pre" (second _)
-            f ← pointing_to refl refl tt directly
-            let a : Application = record { pointer = ptr f.0; x = seven; f = by_id 3; points = f.1 }
-            _ ←
-                invoking {c = contract_at (twice_header Fails) 0} _ _
-                  (declares sees (read_off (twice_spec Fails) 0 refl)) (a,
-                    ((totally (above step_measure), totally step_measure, one_deeper step_measure),
-                    may))
-                  [] "x" refl ⊑_static _ (one_deeper (above step_measure) may).fold
-                  (add_emp
-                    ⨾ mono itself
-                        (give₁ (declares self (read_off step_spec 0 refl)) ⨾ give allowed))
-            returning refl
-            leaving [ "x" ] refl itself
+abbrev only_an_exit : List Event
+only_an_exit = [ requested 0 (record { name = "exit_group"; arguments = [ 0 ]; sent = [] }) ]
 
-    app_meets : EachMeetsItsSpec (AppSpecs present) (app present).functions
-    app_meets _ _ main_spec = by_conjuncts main [] (main_header present) (λ _. main_meets, tt)
-    app_meets _ _ step_spec =
-        by_conjuncts (step present) [] (step_header present) (λ _. step_meets present, tt)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (can_exit : AsOnLinux "exit_group") where
+  quits_meets : ⦃has_calls : HasSystemCalls⦄
+      → Granted usual_permissions
+      → Implements quits [] (row_of (contract_at no_clauses 0))
+  quits_meets granted =
+      implementing quits [] (contract_at no_clauses 0) nothing_known refl refl λ _ _ _ _ _.
+        performing [] "gone" refl (by_intrinsic refl)
+          (strengthen (exits_freely 0 granted refl)
+            (exit_rule (linux_exits can_exit λ _. granted.calls _ refl) 0))
+          λ _. refute [ "gone" ] itself
 
-app_proved : (present : Bool) → FromExports [ library.exports, (app present).exports ] (app present)
-app_proved present R S _ sees self =
-    by_specs ⦃R = R⦄ ⦃S = S⦄ no_exports (λ _. AppSpecs present) (app present).functions
-      λ _. app_meets ⦃R = R⦄ ⦃S = S⦄ sees present self
+  each_meets : ⦃has_calls : HasSystemCalls⦄ → EachMeetsItsSpec QuitsSpec [ (0, quits) ]
+  each_meets _ _ quits_spec =
+      by_conjuncts quits [] no_clauses (λ granted _. quits_meets granted, tt)
 
--- ---- The programs
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  linked : (it : Crate) (chip : Chip)
+      → InExecutable (program it chip)
+      → Declared (by_id 0) (row_for no_clauses.signature (contract_at no_clauses 0))
+      → RunsMain (program it chip)
+  linked it chip inside row =
+      plain_main {c = contract_at no_clauses 0}
+        (by_permission usual_permissions (row_of (contract_at no_clauses 0)) row
+          (is_granted (program it chip) inside λ _ _. refl))
+        (λ _. (tt, tt)) (λ _. refl) (λ _. ((refl, tt), add_emp)) λ _ _. forget ⨾ give tt
 
-abbrev program : (present may_panic : Bool) → Chip → Executable
-program present may chip =
-    executable chip [ library, app present ] 0 (int_type u8) (panicking may main_kind).fold
-      λ result. result ≡ seven
+-- ---- With no clauses
 
-correct : (present may : Bool)
-    → (present ≡ false → may ≡ true)
-    → (chip : Chip) → IsPlain (program present may chip)
-    → IsAdequate (program present may chip)
-correct present may allowed chip checks = passes (program present may chip) (record {
-  checks = checks;
+abbrev by_default : Crate
+by_default = crate (with_specs no_exports λ _. QuitsSpec) [ (0, quits) ]
+
+pub default_may_exit : HostedProof has_exit [] by_default
+default_may_exit R S os _ met =
+    let instance calls = os.calls in
+    by_specs ⦃R = R⦄ ⦃S = S⦄ no_exports (λ _. QuitsSpec) [ (0, quits) ]
+      λ _. each_meets ⦃R = R⦄ ⦃S = S⦄ met.0
+
+pub default_is_correct : (chip : Chip) → IsAdequate (program by_default chip)
+default_is_correct chip = passes (program by_default chip) (record {
+  checks = refl;
   proof = λ ⦃R⦄ ⦃S⦄ inside.
-      plain_proof inside refl (apart (inside.sees.0 & no_more) library_proved,
-          (apart (inside.sees.0 & inside.sees.1.0 & no_more) (app_proved present), tt))
-        (plain_main {c = contract_at (main_header present) 0}
-          (declares inside.sees.1.0 (read_off main_spec 0 refl)) (λ _. (tt, (tt, may))) (λ _. refl)
-          (λ _. ((tt, tt), add_emp ⨾ mono itself (give allowed)))
-          λ _. result_out λ result. result ≡ seven);
+      plain_proof inside refl
+        (hosted_on (is_hosted inside refl) has_exit (with_no_statics inside.ambient)
+            (call_as_on_linux inside "exit_group" refl) no_more default_may_exit,
+          tt)
+        (linked by_default chip inside (declares inside.sees.0 (read_off quits_spec 0 refl)));
 })
 
-pub some_never_panics : (chip : Chip) → IsAdequate (program true false chip)
-some_never_panics chip = correct true false (λ clash. cc only clash) chip refl
+default_exits :
+    let e = program by_default little64 in MayEnd (program_for e) (main_call e) stopped only_an_exit
+default_exits = may_end _ _ [] refl
 
-some_runs : HasARun (program true false)
-some_runs = refl
+-- ---- With two conjuncts that are neither rows nor facts about the tree alone
+--
+--     spec { λ run. (∀ frame. partial frame run (λ _. frame)) × ∀ t v r. run.exit t v r ⊢ v ≡ r }
 
-pub none_may_panic : (chip : Chip) → IsAdequate (program false true chip)
-none_may_panic chip = correct false true (λ _. refl) chip refl
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev keeps_any_frame : Spec Value
+  keeps_any_frame run = (F : Assertion) → freely F run λ _. F
 
-pub none_does_panic : ¬ (IsAdequate (program false false little64))
-none_does_panic =
-    let e = program false false little64 in
-    incorrect e (
-      ends_badly (program_for e) (main_call e) (guarantee_for e) (aborted user_abort) []
-        (may_end (program_for e) (main_call e) [] refl) λ clash. cc only clash.lower)
+  abbrev is_its_own_model : Run Value → Type (𝓁 + 1)
+  is_its_own_model run =
+      (after : Account) (v result : Value) → run.exit after v result ⊢ truth (v ≡ result)
+
+  abbrev as_written : Spec Value
+  as_written run =
+      says (all_conjuncts no_clauses) tt run × keeps_any_frame run × is_its_own_model run
+
+  framed : (run : Run Value) → freely emp run (λ _. emp) → keeps_any_frame run
+  framed run it F =
+      weaken
+        (strengthen
+          (mono itself (for_each λ clear. add_emp ⨾ mono (choosing _ clear itself) itself)
+            ⨾ assoc' _ _ _)
+          (frame F it))
+        λ _. for_each_beside _ _ λ result. choosing _ result (mono (first _) itself)
+
+abbrev written : (f : Callee) (h : Header) → QuitsSpec f h → Written h
+written _ _ quits_spec = record {
+  spec = λ R S _. as_written ⦃R = R⦄ ⦃S = S⦄;
+  includes = λ _ _ _ _ all. all.0;
+}
+
+abbrev with_more : Crate
+with_more = crate (record no_exports { specs = written_specs QuitsSpec written }) [ (0, quits) ]
+
+meets_more : ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃has_calls : HasSystemCalls⦄
+    → AsOnLinux "exit_group"
+    → EachHasItsSpec (specs_of with_more.exports) with_more.functions
+meets_more ⦃R⦄ ⦃S⦄ can_exit f it = by_cases f it.0 it.1
+  where
+    by_cases : (g : Callee) (h : Header) (has : QuitsSpec g h)
+        → FoundHasSpec
+            (item_in with_more.functions g.id)
+            g.generic_args
+            ((specs_of with_more.exports).export g (h, has))
+    by_cases _ _ quits_spec = λ record { lower = z }.
+        let said = each_meets can_exit (by_id 0) no_clauses quits_spec z.0 z.1 z.2 in
+        (said,
+          framed (run_of no_clauses.signature (denotation S.declarations quits []) z.0 z.1 z.2)
+            (said.0 tt),
+          λ _ _ _. for_each λ _. second _ ⨾ second _)
+
+pub more_is_correct : (chip : Chip) → IsAdequate (program with_more chip)
+more_is_correct chip = passes (program with_more chip) (record {
+  checks = refl;
+  proof = λ ⦃R⦄ ⦃S⦄ inside.
+      plain_proof inside refl
+        (hosted_on (is_hosted inside refl) has_exit (with_no_statics inside.ambient)
+            (call_as_on_linux inside "exit_group" refl) no_more
+            λ R S os _ met _. let instance calls = os.calls in meets_more ⦃R = R⦄ ⦃S = S⦄ met.0,
+          tt)
+        (linked with_more chip inside (declares inside.sees.0 (read_off quits_spec 0 refl)));
+})
+
+more_exits :
+    let e = program with_more little64 in MayEnd (program_for e) (main_call e) stopped only_an_exit
+more_exits = may_end _ _ [] refl

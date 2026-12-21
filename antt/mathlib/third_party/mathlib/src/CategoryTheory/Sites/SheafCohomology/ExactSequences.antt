@@ -1,382 +1,818 @@
--- Copyright (c) 2026 Brian Nugent. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Brian Nugent
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Long exact sequence for sheaf cohomology
+-- # The Mayer-Vietoris exact sequence in sheaf cohomology
 --
--- We obtain the long exact sequence on sheaf cohomology coming from a short exact sequence
--- of sheaves. We also show it is functorial. In practice, it is often best to work with
--- cohomology as a Type (the long sequence necessarily takes values in the category `AddCommGrpCat`,
--- so the objects in it are really `AddCommGrpCat.of (H F n)`). To do this, you can use the lemmas
--- `Sheaf.H.long_sequence_exact₁`, `Sheaf.H.long_sequence_exact₂` and
--- `Sheaf.H.long_sequence_exact₃`
+-- Let `C` be a category equipped with a Grothendieck topology `J`.
+-- Let `S : GrothendieckTopology.MayerVietorisSquare J` be a Mayer-Vietoris square for `J`.
+-- Let `F` be an abelian sheaf on `(C, J)`.
 --
--- ## Main definitions
+-- In this file, we obtain a long exact Mayer-Vietoris sequence:
 --
--- * `Sheaf.H.δ`: Given a short exact sequence of sheaves `S`,
---   this is the connecting homomorphism Hⁿ(S.X₃) ⟶ Hⁿ⁺¹(S.X₁).
--- * `Sheaf.H.long_sequence`: Given a short exact sequence of sheaves `S`, this
---   is the long exact sequence:
---   Hⁿ(S.X₁) ⟶ Hⁿ(S.X₂) ⟶ Hⁿ(S.X₃) ⟶ Hⁿ⁺¹(S.X₁) ⟶ Hⁿ⁺¹(S.X₂) ⟶ Hⁿ⁺¹(S.X₃)
---
--- * `Sheaf.H.long_sequence_hom`: Given a morphism of short exact sequences of sheaves
---   `f : S₁ ⟶ S₂`, this is the induced morphism between their long exact sequences. On each object,
---   it is just `Sheaf.H.map` applied to the corresponding morphism in `f`. E.g. the
---   first morphism is `Sheaf.H.map` applied to `f.τ₁`.
--- * `Sheaf.H.long_sequence_functor`: This is the functor that sends a short exact sequence to its
---   long exact sequence on cohomology and sends morphisms to `Sheaf.H.long_sequence_hom`.
+-- ... ⟶ H^n(S.X₄, F) ⟶ H^n(S.X₂, F) ⊞ H^n(S.X₃, F) ⟶ H^n(S.X₁, F) ⟶ H^{n + 1}(S.X₄, F) ⟶ ...
 
 use mathlib.Algebra.Arithmetic.NatPrelude as Nat
 from mathlib.Algebra.Category.Grp.Abelian use AddCommGrpCat-abelian
 from mathlib.Algebra.Category.Grp.Basic use
     AddCommGrpCat, AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-str
-use mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-from mathlib.Algebra.Group.ULift use ULift-add_comm_group
+from mathlib.Algebra.Category.Grp.Biproducts use AddCommGrpCat-has_binary_biproducts
+from mathlib.Algebra.Category.Grp.Preadditive use
+    AddCommGrpCat-add_comm_group_hom, AddCommGrpCat-has_neg_hom, AddCommGrpCat-has_zero_hom
 from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic use
     Abelian-Ext-add_comm_group, Abelian-Ext-coded, HasExt
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplexᶜ
-from mathlib.Algebra.Homology.ShortComplex.ShortExact use
-    ShortComplex-ShortExact-encodes, ShortExactSequence
-from mathlib.Base.Std.Lifts use ULift
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Notation.Prod use Prod-has_add
+from mathlib.Base.Data use ℕ_coded
+use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
 from mathlib.CategoryTheory.ComposableArrows.Basic use ComposableArrows
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsTerminal
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+    HasBinaryBiproducts-has_binary_biproduct, biprod-desc, biprod-fst, biprod-inl, biprod-inl-desc,
+    biprod-inr, biprod-inr-desc, biprod-lift, biprod-lift-fst, biprod-lift-snd, biprod-snd, ◌⊞⟨◌⟩◌
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.CategoryTheory.Preadditive.Biproducts use biprod-lift-desc
 from mathlib.CategoryTheory.Sites.Abelian use sheaf_is_abelian
-from mathlib.CategoryTheory.Sites.ConstantSheaf use constant_sheaf
 from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
 from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ
 use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
-from mathlib.CategoryTheory.Sites.Sheafification use HasSheafify, has_weak_sheafify_of_has_sheafify
+use mathlib.CategoryTheory.Sites.SheafCohomology.Basic.Sheaf
+from mathlib.CategoryTheory.Sites.Sheafification use
+    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify, presheaf_to_sheaf
+use mathlib.CategoryTheory.Square.Square
+from mathlib.CategoryTheory.Yoneda use yoneda
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Ext.Prod
 from mathlib.Instances.Parts.Limits use
-    add_groups, additive_categories, basics, categories, class_codes, module_categories, naturals,
+    add_groups, additive_categories, basics, categories, module_categories, monoid_homs, naturals,
     orders
 from mathlib.Order.Fin.Basic use Fin-partial_order
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddEquiv-equiv_like-coe, AddMonoidHom-fun_like-coe, Int-add_comm_group, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, ◌→+◌
+    AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_one, AddZero-to_add, Prod-add_comm_group,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, add_comm, sub-eq-add-neg,
+    sub-eq-zero, zero-add, ◌→+◌, ◌≃+◌
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, dec, in_eq, in_not, in_refl, obtain, refl, suppose_not, sym, ℕ, ℤ, ⇓, ∃, 𝟘, ↥₁◌,
-    ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+    Coded, U, ap, ap₂, in_eq, out_eq, refl, sym, ℕ, ⇑, ⇓, 𝟘, -◌, ↥₁◌, ◌+◌, ◌-◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ, Functor-has_zero_morphisms,
-    HasZeroMorphisms-zero, ObjectProperty-FullSubcategory-has_zero_morphisms, 𝟙ˡ, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌,
-    ◌ᵒᵖᶜ, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ, types, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ,
+    ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌
 from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
 mod Abelian where
+  pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian use
+      Ext, ext_functor, ext_functor-map-app
+
   pub mod Ext where
     pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
-        comp, comp_assoc_of_second_deg-zero, comp_assoc_of_third_deg-zero, mk₀, postcomp
+        biprod_add_equiv, biprod_add_equiv_apply_fst, biprod_add_equiv_apply_snd,
+        biprod_add_equiv_symm_apply, coded, comp, comp-add, mk₀, mk₀-comp-mk₀_assoc, mk₀-neg,
+        neg-comp, precomp
     pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExactSequences.Abelian.Ext use
-        covariant_sequence-Exact, covariant_sequence_exact₁, covariant_sequence_exact₂,
-        covariant_sequence_exact₃
+        contravariant_sequence, contravariant_sequence-Exact
     unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
         bilinear_comp
-    unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExactSequences.Abelian.Ext use
-        covariant_sequence
+
+mod AddCommGrpCat where
+  pub from mathlib.Algebra.Category.Grp.Adjunctions.AddCommGrpCat use free
+  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
+      carrier-unwrap-cast, carrier_coded, coded, comp_apply, concrete_category, ext, id_apply, of,
+      of_hom
+  pub from mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat use
+      biprod-Iso-Prod, biprod-Iso-Prod-inv-comp-desc, biprod-Iso-Prod-inv-comp-fst_apply,
+      biprod-Iso-Prod-inv-comp-snd_apply
+  pub from mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat use hom-add_apply, hom-neg
+  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
+      carrier-unwrap, carrier-wrap
+  unfoldable pub from mathlib.Algebra.Category.Grp.BiproductsCasts.AddCommGrpCat use
+      biprod-Iso-Prod-inv-comp-desc-cast
+
+mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use apply_symm_apply, injective, symm
+  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddEquiv use to_add_comm_grp_iso
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use to_add_monoid_hom
 
 mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp_apply, ext
+  pub from mathlib.Algebra.Group.Hom.Basic.AddMonoidHom use neg_apply
+  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddMonoidHom use cast_of_add_comm_grp
+  unfoldable pub from mathlib.Algebra.Category.Grp.Biproducts.AddMonoidHom use cast_biprod_hom
   unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use flip
+  unfoldable pub from mathlib.Algebra.Group.Prod.AddMonoidHom use fst, snd
 
 mod ComposableArrows where
   pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows use Exact
-  pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use hom_ext₅, mk₅
-  unfoldable pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use hom_mk₅
+  pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use
+      iso_mk₅, map', mk₅, obj'
 
   pub mod Exact where
-    pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows.Exact use exact, sc
+    pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows.Exact use of_iso
 
-pub mod Sheaf where
-  pub from mathlib.CategoryTheory.Sites.SheafCohomology.Basic.Sheaf use H
+  pub mod IsComplex where
+    pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows.IsComplex use zero
 
-  pub mod H where
-    pub from mathlib.CategoryTheory.Sites.SheafCohomology.Basic.Sheaf.H use
-        equiv₀, equiv₀_naturality, map-comp_apply, map-id_apply
-    unfoldable pub from mathlib.CategoryTheory.Sites.SheafCohomology.Basic.Sheaf.H use map
+mod DFunLike where
+  unfoldable pub from mathlib.Algebra.Category.Grp.Biproducts.DFunLike use cast_prod_to_biprod_hom
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip-obj-map
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right, whiskering_right
+
+pub mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.MayerVietorisSquare.GrothendieckTopology use
+      MayerVietorisSquare
+
+  pub mod MayerVietorisSquare where
+    pub from mathlib.CategoryTheory.ComposableArrows.Basic.GrothendieckTopology.MayerVietorisSquare use
+        sequence_iso-three-le-five, sequence_iso-two-le-five, sequence_iso-zero-le-five
+    pub from mathlib.CategoryTheory.Sites.MayerVietorisSquare.GrothendieckTopology.MayerVietorisSquare use
+        short_complex, short_complex-ShortExact, short_complex-g
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, refl, symm
+
+mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op
+  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.Quiver use
+      Hom-cast_from_add_comm_grp_cat_of
 
 mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk, zero
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact, short_exact
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comm₁₂, comm₂₃
-    unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comp, id
-
   pub mod ShortExact where
     pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExtClass.ShortComplex.ShortExact use
-        ext_class, ext_class_naturality
+        ext_class
 
-pub mod Sheaf where
-  pub mod H where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-        ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃extJ : HasExt {ℓ ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ, ν} (Sheafᶜ J ⌜ AddCommGrpCat ⌝)⦄ where
-      -- Given a short exact sequence of sheaves `S`, this is the connecting homomorphism
-      -- Hⁿ(S.X₃) ⟶ Hⁿ⁺¹(S.X₁).
-      unfoldable pub δ :
-          {S : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)} (hS : ShortComplex.ShortExact S)
-          (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
-          → H S.X₃ ⦃extJ = extJ⦄ n₀ →+ H S.X₁ ⦃extJ = extJ⦄ n₁
-      δ hS n₀ n₁ h =
-          Abelian.Ext.postcomp (ShortComplex.ShortExact.ext_class hS)
-            ((constant_sheaf J ⌜ AddCommGrpCat ⌝).obj (AddCommGrpCat.of (ULift ℤ))) h
+pub mod GrothendieckTopology where
+  pub mod MayerVietorisSquare where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        ⦃wsJ : HasWeakSheafify J ⌜ U {κ} ⌝⦄ ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {κ} ⌝⦄
+        ⦃extJ : HasExt {ℓ ⊔ (κ + 1), ℓ ⊔ κ, μ} (Sheafᶜ J ⌜ AddCommGrpCat {κ} ⌝)⦄
+        (S : MayerVietorisSquare J) (F : Sheaf J ⌜ AddCommGrpCat {κ} ⌝) where
+      -- The sum of two restriction maps in sheaf cohomology.
+      unfoldable pub to_biprod : (n : ℕ)
+          → Sheaf.H' F n S.X₄ ⟶ Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃
+      to_biprod n =
+          biprod-lift (Sheaf.cohomology_presheaf F n $₁ S.f₂₄ ᵒᵖ₁)
+            (Sheaf.cohomology_presheaf {ℓ, κ, μ} F n $₁ S.f₃₄ ᵒᵖ₁)
 
-      pub δ_naturality :
-          (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁) {S₁ S₂ : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)}
-          (h₁ : ShortComplex.ShortExact S₁) (h₂ : ShortComplex.ShortExact S₂)
-          (f : S₁ ⟶⟨ ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat ⌝) ⟩ S₂) (x : H S₁.X₃ n₀)
-          → ⟦ δ h₂ n₀ n₁ h ⟧ (⟦ map {ℓ, κ, μ, ν} (⇓ f).τ₃ n₀ ⟧ x)
-            ≡ ⟦ map {ℓ, κ, μ, ν} (⇓ f).τ₁ n₁ ⟧ (⟦ δ h₁ n₀ n₁ h ⟧ x)
-      unfolding Abelian.Ext.bilinear_comp AddMonoidHom.flip AddMonoidHom.mk' DFunLike.coe δ map
-      δ_naturality n₀ n₁ h h₁ h₂ f x =
-          Abelian.Ext.comp_assoc_of_second_deg-zero x (Abelian.Ext.mk₀ (⇓ f).τ₃)
-            (ShortComplex.ShortExact.ext_class h₂) h
-          ∙ ap (λ y. Abelian.Ext.comp x y h)
-              (sym (ShortComplex.ShortExact.ext_class_naturality h₁ h₂ f))
-          ∙ sym (
-              Abelian.Ext.comp_assoc_of_third_deg-zero x (ShortComplex.ShortExact.ext_class h₁)
-                (Abelian.Ext.mk₀ (⇓ f).τ₁) h)
-
-      -- This is the long exact sequence:
-      -- Hⁿ(S.X₁) ⟶ Hⁿ(S.X₂) ⟶ Hⁿ(S.X₃) ⟶ Hⁿ⁺¹(S.X₁) ⟶ Hⁿ⁺¹(S.X₂) ⟶ Hⁿ⁺¹(S.X₃).
-      abbrev pub long_sequence :
-          {S : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat {μ} ⌝)} (hS : ShortComplex.ShortExact S)
-          (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
-          → ComposableArrows ⌜ AddCommGrpCat {ν} ⌝ 5
-      long_sequence {S} hS n₀ n₁ h =
-          ComposableArrows.mk₅ (AddCommGrpCat.of_hom (map S.f n₀))
-            (AddCommGrpCat.of_hom (map S.g n₀)) (AddCommGrpCat.of_hom (δ hS n₀ n₁ h))
-            (AddCommGrpCat.of_hom (map S.f n₁)) (AddCommGrpCat.of_hom (map S.g n₁))
-
-      pub long_sequence-Exact :
-          {S : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)} (hS : ShortComplex.ShortExact S)
-          (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
-          → ComposableArrows.Exact (long_sequence hS n₀ n₁ h)
-      unfolding Abelian.Ext.covariant_sequence δ map
-      long_sequence-Exact hS n₀ n₁ h = Abelian.Ext.covariant_sequence-Exact _ hS n₀ n₁ h
-
-      -- The induced homomorphism of long exact equences obtained by applying `Sheaf.H.map`
-      -- everywhere.
-      abbrev pub long_sequence_hom :
-          (n₀ n₁ : ℕ) {S₁ S₂ : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)}
-          (h₁ : ShortComplex.ShortExact S₁) (h₂ : ShortComplex.ShortExact S₂)
-          (f : S₁ ⟶⟨ ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat ⌝) ⟩ S₂) (h : n₀ + 1 ≐ n₁)
-          → long_sequence h₁ n₀ n₁ h ⟹ long_sequence h₂ n₀ n₁ h
-      long_sequence_hom n₀ n₁ h₁ h₂ f h =
-          ComposableArrows.hom_mk₅ (AddCommGrpCat.of_hom (map (⇓ f).τ₁ n₀))
-            (AddCommGrpCat.of_hom (map (⇓ f).τ₂ n₀)) (AddCommGrpCat.of_hom (map (⇓ f).τ₃ n₀))
-            (AddCommGrpCat.of_hom (map (⇓ f).τ₁ n₁)) (AddCommGrpCat.of_hom (map (⇓ f).τ₂ n₁))
-            (AddCommGrpCat.of_hom (map (⇓ f).τ₃ n₁))
-            (in_eq (sq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))) n₀))
-            (in_eq (sq (sym (ShortComplex.Hom.comm₂₃ (⇓ f))) n₀))
-            (in_eq (sym (
-                sym (AddCommGrpCat.of_hom-comp _ _)
-                ∙ ap AddCommGrpCat.of_hom (
-                    AddMonoidHom.ext λ x.
-                      AddMonoidHom.comp_apply _ _ x
-                      ∙ δ_naturality n₀ n₁ h h₁ h₂ f x
-                      ∙ sym (AddMonoidHom.comp_apply _ _ x))
-                ∙ AddCommGrpCat.of_hom-comp _ _)))
-            (in_eq (sq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))) n₁))
-            (in_eq (sq (sym (ShortComplex.Hom.comm₂₃ (⇓ f))) n₁))
+      pub to_biprod_apply : {n : ℕ} (y : ↥₁ (Sheaf.H' {ℓ, κ, μ} F n S.X₄))
+          → ⟦ to_biprod n ⟧ y
+            ≡ ⟦ (AddCommGrpCat.biprod-Iso-Prod
+                  ((Sheaf.cohomology_presheaf {ℓ, κ, μ} F n).obj (S.X₂ ᵒᵖ₀))
+                  ((Sheaf.cohomology_presheaf {ℓ, κ, μ} F n).obj (S.X₃ ᵒᵖ₀))).inv ⟧
+                (⇑ (⟦ Sheaf.cohomology_presheaf {ℓ, κ, μ} F n $₁ S.f₂₄ ᵒᵖ₁ ⟧ y,
+                  ⟦ Sheaf.cohomology_presheaf {ℓ, κ, μ} F n $₁ S.f₃₄ ᵒᵖ₁ ⟧ y))
+      unfolding to_biprod
+      to_biprod_apply y = gen _ _ y
         where
-          sq :
-              {A B D E : Sheaf J ⌜ AddCommGrpCat ⌝}
-              {a : A ⟶⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat ⌝) (Presheaf.IsSheafᵖ J) ⟩ B}
-              {b : B ⟶⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat ⌝) (Presheaf.IsSheafᵖ J) ⟩ E}
-              {c : A ⟶⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat ⌝) (Presheaf.IsSheafᵖ J) ⟩ D}
-              {d : D ⟶⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat ⌝) (Presheaf.IsSheafᵖ J) ⟩ E}
-              (e : a ≫ b ≡ c ≫ d) (n : ℕ)
-              → AddCommGrpCat.of_hom (map a n) ≫ AddCommGrpCat.of_hom (map b n)
-                ≡ AddCommGrpCat.of_hom (map c n) ≫ AddCommGrpCat.of_hom (map ⦃extJ = extJ⦄ d n)
-          sq {a = a} {b = b} {c = c} {d = d} e n =
-              sym (AddCommGrpCat.of_hom-comp _ _)
-              ∙ ap AddCommGrpCat.of_hom (
-                  AddMonoidHom.ext λ x.
-                    AddMonoidHom.comp_apply _ _ x
-                    ∙ sym (map-comp_apply a b x)
-                    ∙ ap (λ m. ⟦ map ⦃extJ = extJ⦄ m n ⟧ x) e
-                    ∙ map-comp_apply c d x
-                    ∙ sym (AddMonoidHom.comp_apply _ _ x))
-              ∙ AddCommGrpCat.of_hom-comp _ _
+          hi : (G H : AddCommGrpCat {μ}) (x : ↥₁ (G ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ H))
+              → ⟦ (AddCommGrpCat.biprod-Iso-Prod G H).inv ⟧
+                  (⟦ (AddCommGrpCat.biprod-Iso-Prod G H).hom ⟧ x)
+                ≡ x
+          hi G H x =
+              Iso.hom-inv-id_apply (AddCommGrpCat.biprod-Iso-Prod G H)
+                ⦃conCF = AddCommGrpCat.concrete_category⦄ x
 
-      pub long_sequence_hom-id :
-          (n₀ n₁ : ℕ) {S₁ : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)}
-          (h₁ : ShortComplex.ShortExact S₁) (h : n₀ + 1 ≐ n₁)
-          → long_sequence_hom n₀ n₁ h₁ h₁ (𝟙⟨ ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat ⌝) ⟩ S₁) h
-            ≡ 𝟙ˡ (long_sequence h₁ n₀ n₁ h)
-      unfolding CategoryStruct-id ComposableArrows.hom_mk₅ DFunLike.coe ShortComplex.Hom.id
-      long_sequence_hom-id n₀ n₁ h₁ h =
-          ComposableArrows.hom_ext₅
-            (AddCommGrpCat.hom_ext
-              (AddMonoidHom.ext λ x. unfold AddCommGrpCat-carrier in map-id_apply ⦃cC = cC⦄ x))
-            (AddCommGrpCat.hom_ext
-              (AddMonoidHom.ext λ x. unfold AddCommGrpCat-carrier in map-id_apply ⦃cC = cC⦄ x))
-            (AddCommGrpCat.hom_ext
-              (AddMonoidHom.ext λ x. unfold AddCommGrpCat-carrier in map-id_apply ⦃cC = cC⦄ x))
-            (AddCommGrpCat.hom_ext
-              (AddMonoidHom.ext λ x. unfold AddCommGrpCat-carrier in map-id_apply ⦃cC = cC⦄ x))
-            (AddCommGrpCat.hom_ext
-              (AddMonoidHom.ext λ x. unfold AddCommGrpCat-carrier in map-id_apply ⦃cC = cC⦄ x))
-            (AddCommGrpCat.hom_ext
-              (AddMonoidHom.ext λ x. unfold AddCommGrpCat-carrier in map-id_apply ⦃cC = _⦄ x))
+          cf : (G H : AddCommGrpCat {μ}) (x : ↥₁ G × ↥₁ H)
+              → ⟦ biprod-fst ⌜ AddCommGrpCat {μ} ⌝ {X = G} {Y = H} ⟧
+                  (⟦ (AddCommGrpCat.biprod-Iso-Prod G H).inv ⟧ (⇑ x))
+                ≡ x.0
+          cf G H x =
+              let h = AddCommGrpCat.biprod-Iso-Prod-inv-comp-fst_apply G H x in
+              unfold AddCommGrpCat-carrier AddMonoidHom.cast_biprod_hom
+                DFunLike.cast_prod_to_biprod_hom in
+              h
 
-      pub long_sequence_hom-comp :
-          (n₀ n₁ : ℕ) {S₁ S₂ : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)}
-          (h₁ : ShortComplex.ShortExact S₁) (h₂ : ShortComplex.ShortExact S₂)
-          (f : S₁ ⟶⟨ ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat ⌝) ⟩ S₂)
-          {S₃ : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat ⌝)} (h₃ : ShortComplex.ShortExact S₃)
-          (g : S₂ ⟶⟨ ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat ⌝) ⟩ S₃) (h : n₀ + 1 ≐ n₁)
-          → long_sequence_hom n₀ n₁ h₁ h₂ f h ≫ long_sequence_hom n₀ n₁ h₂ h₃ g h
-            ≡ long_sequence_hom n₀ n₁ h₁ h₃ (f ≫ g) h
-      unfolding CategoryStruct-comp ComposableArrows.hom_mk₅ DFunLike.coe ShortComplex.Hom.comp
-      long_sequence_hom-comp n₀ n₁ h₁ h₂ f h₃ g h =
-          ComposableArrows.hom_ext₅
-            (AddCommGrpCat.hom_ext (
-              AddMonoidHom.ext
-                λ x. unfold AddCommGrpCat-carrier in sym (map-comp_apply ⦃cC = cC⦄ _ _ x)))
-            (AddCommGrpCat.hom_ext (
-              AddMonoidHom.ext
-                λ x. unfold AddCommGrpCat-carrier in sym (map-comp_apply ⦃cC = cC⦄ _ _ x)))
-            (AddCommGrpCat.hom_ext (
-              AddMonoidHom.ext
-                λ x. unfold AddCommGrpCat-carrier in sym (map-comp_apply ⦃cC = cC⦄ _ _ x)))
-            (AddCommGrpCat.hom_ext (
-              AddMonoidHom.ext
-                λ x. unfold AddCommGrpCat-carrier in sym (map-comp_apply ⦃cC = cC⦄ _ _ x)))
-            (AddCommGrpCat.hom_ext (
-              AddMonoidHom.ext
-                λ x. unfold AddCommGrpCat-carrier in sym (map-comp_apply ⦃cC = cC⦄ _ _ x)))
-            (AddCommGrpCat.hom_ext (
-              AddMonoidHom.ext
-                λ x. unfold AddCommGrpCat-carrier in sym (map-comp_apply ⦃cC = _⦄ _ _ x)))
+          cs : (G H : AddCommGrpCat {μ}) (x : ↥₁ G × ↥₁ H)
+              → ⟦ biprod-snd ⌜ AddCommGrpCat {μ} ⌝ {X = G} {Y = H} ⟧
+                  (⟦ (AddCommGrpCat.biprod-Iso-Prod G H).inv ⟧ (⇑ x))
+                ≡ x.1
+          cs G H x =
+              let h = AddCommGrpCat.biprod-Iso-Prod-inv-comp-snd_apply G H x in
+              unfold AddCommGrpCat-carrier AddMonoidHom.cast_biprod_hom
+                DFunLike.cast_prod_to_biprod_hom in
+              h
 
-    -- The long exact sequence of cohomology is functorial
-    abbrev pub long_sequence_functor {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {J : GrothendieckTopology 𝒞}
-        ⦃sheJ : HasSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃extJ : let instance i𝒞 = 𝒞 in
-          HasExt {ℓ ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ, ν} (Sheafᶜ J ⌜ AddCommGrpCat {μ} ⌝)⦄
-        (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
-        → let instance i𝒞 = 𝒞 in
-          FullSubcategoryᶜ
-            (ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat {μ} ⌝))
-            (ShortComplex.short_exact (Sheafᶜ J ⌜ AddCommGrpCat {μ} ⌝))
-          ⥤ ⌜ Fin (5 + 1) ⌝ₛ
-          ⥤ᶜ ⌜ AddCommGrpCat {ν} ⌝
-    long_sequence_functor {C} 𝒞 {J} ⦃sheJ⦄ ⦃extJ⦄ n₀ n₁ h =
-        let instance i𝒞 = 𝒞 in
-        record {
-          obj =
-              λ S. long_sequence ⦃sheJ = sheJ⦄ ⦃extJ = extJ⦄ {S = S.obj} (dec S.property') n₀ n₁ h;
-          map = λ S₁ S₂ f.
-              long_sequence_hom ⦃sheJ = sheJ⦄ n₀ n₁ (dec S₁.property') (dec S₂.property') (⇓ f).hom
-                h;
-          map_id' =
-              unfold CategoryStruct-id in
-              λ X. in_eq (long_sequence_hom-id n₀ n₁ (dec X.property') (dec h));
-          map_comp' =
-              unfold CategoryStruct-comp in
-              λ X Y Z f g. in_eq (sym (
-                  long_sequence_hom-comp n₀ n₁ (dec X.property') (dec Y.property') (⇓ f).hom
-                    (dec Z.property') (⇓ g).hom h));
-        }
+          p :
+              {G H W Z : AddCommGrpCat {μ}} {a : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ G}
+              {b : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ H}
+              (π : G ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ H ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Z)
+              {c : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Z} (e : biprod-lift a b ≫ π ≡ c) (y : ↥₁ W)
+              → ⟦ π ⟧ (
+                  ⟦ (AddCommGrpCat.biprod-Iso-Prod G H).inv ⟧
+                    (⟦ (AddCommGrpCat.biprod-Iso-Prod G H).hom ⟧ (⟦ biprod-lift a b ⟧ y)))
+                ≡ ⟦ c ⟧ y
+          p {a} {b} π e y =
+              ap (λ z. ⟦ π ⟧ z) (hi _ _ _)
+              ∙ sym (
+                  ConcreteCategory.comp_apply ⦃a = _⦄ ⦃i = AddCommGrpCat.concrete_category⦄
+                    (biprod-lift a b) π y)
+              ∙ ap (λ g. ⟦ g ⟧ y) e
 
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-        ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃extJ : HasExt {ℓ ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ, ν} (Sheafᶜ J ⌜ AddCommGrpCat ⌝)⦄ where
-      mod _ (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁) where
-        pub long_sequence_functor-obj : (S : ShortExactSequence (Sheafᶜ J ⌜ AddCommGrpCat ⌝))
-            → (long_sequence_functor 𝒞 ⦃extJ = extJ⦄ n₀ n₁ h).obj S
-              ≡ long_sequence {S = S.obj} (dec S.property') n₀ n₁ h
-        long_sequence_functor-obj S = refl
+          k :
+              {G H W : AddCommGrpCat {μ}} (a : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ G)
+              (b : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ H) (y : ↥₁ W)
+              → ⟦ (AddCommGrpCat.biprod-Iso-Prod G H).hom ⟧ (⟦ biprod-lift a b ⟧ y)
+                ≡ ⇑ (⟦ a ⟧ y, ⟦ b ⟧ y)
+          k {G} {H} a b y =
+              let f0 = biprod-lift-fst a b in
+              let f1 = biprod-lift-snd a b in
+              unfold AddCommGrpCat-carrier in
+              Prod.ext ⦃cα = AddCommGrpCat.carrier_coded G⦄ ⦃cβ = AddCommGrpCat.carrier_coded H⦄
+                (sym (cf G H _) ∙ p _ f0 y) (sym (cs G H _) ∙ p _ f1 y)
 
-        pub long_sequence_functor-map :
-            {S₁ S₂ : ShortExactSequence (Sheafᶜ J ⌜ AddCommGrpCat ⌝)}
-            (f : S₁
-              ⟶⟨ FullSubcategoryᶜ
-                  (ShortComplexᶜ (Sheafᶜ J ⌜ AddCommGrpCat ⌝))
-                  (ShortComplex.short_exact (Sheafᶜ J ⌜ AddCommGrpCat ⌝)) ⟩
-                S₂)
-            → long_sequence_functor 𝒞 ⦃extJ = extJ⦄ n₀ n₁ h $₁ f
-              ≡ long_sequence_hom n₀ n₁ (dec S₁.property') (dec S₂.property') (⇓ f).hom h
-        long_sequence_functor-map f = refl
+          gen :
+              {G H W : AddCommGrpCat {μ}} (a : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ G)
+              (b : W ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ H) (y : ↥₁ W)
+              → ⟦ biprod-lift a b ⟧ y
+                ≡ ⟦ (AddCommGrpCat.biprod-Iso-Prod G H).inv ⟧ (⇑ (⟦ a ⟧ y, ⟦ b ⟧ y))
+          gen {G} {H} a b y = rw (← k a b y) (sym (hi G H _))
 
-      mod _ {S : ShortComplex (Sheafᶜ J ⌜ AddCommGrpCat {μ} ⌝)}
-          (hS : ShortComplex.ShortExact S) where
-        pub long_sequence-Exact₁' : (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
-            → ShortComplex.Exact (
-                ShortComplex.mk {ν + 1, ν}
-                  (AddCommGrpCat.of_hom (δ hS n₀ n₁ h))
-                  (AddCommGrpCat.of_hom (map S.f n₁))
-                  ((long_sequence-Exact hS n₀ n₁ h).zero' 2 (Nat.le_of_ble-eq-true refl)))
-        long_sequence-Exact₁' n₀ n₁ h =
-            ComposableArrows.Exact.exact (long_sequence-Exact hS n₀ n₁ h) 2
-              (suppose_not λ a. omega only (nat_arith, in_not a))
+      -- The difference of two restriction maps in sheaf cohomology.
+      unfoldable pub from_biprod : (n : ℕ)
+          → Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃ ⟶ Sheaf.H' F n S.X₁
+      from_biprod n =
+          biprod-desc (Sheaf.cohomology_presheaf F n $₁ S.f₁₂ ᵒᵖ₁)
+            (- Sheaf.cohomology_presheaf {ℓ, κ, μ} F n $₁ S.f₁₃ ᵒᵖ₁)
 
-        pub long_sequence-Exact₂' : (n : ℕ)
-            → ShortComplex.Exact (
-                ShortComplex.mk
-                  (AddCommGrpCat.of_hom (map S.f n))
-                  (AddCommGrpCat.of_hom (map S.g n))
-                  (in_eq (ShortComplex.zero (
-                      ComposableArrows.Exact.sc
-                        (long_sequence-Exact ⦃extJ = extJ⦄ hS n (n + 1) in_refl)
-                        0
-                        (Nat.le_of_ble-eq-true refl)))))
-        long_sequence-Exact₂' n =
-            (long_sequence-Exact hS n (n + 1) in_refl).exact' 0 (omega only nat_arith)
+      pub to_biprod-from_biprod : (n : ℕ) → to_biprod n ≫ from_biprod n ≡ 𝟘
+      unfolding from_biprod to_biprod
+      to_biprod-from_biprod n =
+          let P = Sheaf.cohomology_presheaf {ℓ, κ, μ} F n in
+          biprod-lift-desc
+          ∙ ap (λ z. P $₁ S.f₂₄ ᵒᵖ₁ ≫ P $₁ S.f₁₂ ᵒᵖ₁ + z)
+              (Preadditive.comp-neg (P $₁ S.f₃₄ ᵒᵖ₁) (P $₁ S.f₁₃ ᵒᵖ₁))
+          ∙ sym (sub-eq-add-neg (P $₁ S.f₂₄ ᵒᵖ₁ ≫ P $₁ S.f₁₂ ᵒᵖ₁) (P $₁ S.f₃₄ ᵒᵖ₁ ≫ P $₁ S.f₁₃ ᵒᵖ₁))
+          ∙ sub-eq-zero.1 (
+              sym (Functor.map-comp P (S.f₂₄ ᵒᵖ₁) (S.f₁₂ ᵒᵖ₁))
+              ∙ ap (P $₁◌) (
+                  unfold CategoryStruct-comp in
+                  ap (Quiver.Hom-op ⦃quiV = _⦄) (Square.fac S.to_square))
+              ∙ Functor.map-comp P (S.f₃₄ ᵒᵖ₁) (S.f₁₃ ᵒᵖ₁))
 
-        pub long_sequence-Exact₃' : (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
-            → ShortComplex.Exact (
-                ShortComplex.mk {ν + 1, ν}
-                  (AddCommGrpCat.of_hom (map S.g n₀))
-                  (AddCommGrpCat.of_hom (δ hS n₀ n₁ h))
-                  ((long_sequence-Exact hS n₀ n₁ h).zero' 1 (Nat.le_of_ble-eq-true refl)))
-        long_sequence-Exact₃' n₀ n₁ h =
-            ComposableArrows.Exact.exact (long_sequence-Exact hS n₀ n₁ h) 1
-              (suppose_not λ a. omega only (nat_arith, in_not a))
+      pub to_biprod-from_biprod_assoc : (n : ℕ) {Z : AddCommGrpCat {μ}} (h : Sheaf.H' F n S.X₁ ⟶ Z)
+          → to_biprod n ≫ from_biprod n ≫ h ≡ 𝟘 ≫ h
+      to_biprod-from_biprod_assoc n h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (to_biprod-from_biprod n) h
 
-        pub long_sequence_exact₁ :
-            {n₁ : ℕ} (x₁ : H S.X₁ n₁) (hx₁ : ⟦ map ⦃extJ = extJ⦄ S.f n₁ ⟧ x₁ ≡ 𝟘) {n₀ : ℕ}
-            (h : n₀ + 1 ≐ n₁)
-            → ∃ λ (x₃ : H S.X₃ n₀). ⟦ δ ⦃extJ = extJ⦄ hS n₀ n₁ h ⟧ x₃ ≡ x₁
-        unfolding Abelian.Ext.bilinear_comp AddMonoidHom.flip AddMonoidHom.mk' DFunLike.coe δ map
-        long_sequence_exact₁ x₁ hx₁ h = Abelian.Ext.covariant_sequence_exact₁ _ hS x₁ hx₁ h
+      pub from_biprod-biprod-Iso-Prod-inv_apply :
+          {n : ℕ} (y₁ : ↥₁ (Sheaf.H' {ℓ, κ, μ} F n S.X₂)) (y₂ : ↥₁ (Sheaf.H' {ℓ, κ, μ} F n S.X₃))
+          → ⟦ from_biprod n ⟧ (
+              ⟦ (AddCommGrpCat.biprod-Iso-Prod {μ} (Sheaf.H' F n S.X₂) (Sheaf.H' F n S.X₃)).inv ⟧
+                (⇑ (y₁, y₂)))
+            ≡ ⟦ Sheaf.cohomology_presheaf {ℓ, κ, μ} F n $₁ S.f₁₂ ᵒᵖ₁ ⟧ y₁
+              - ⟦ Sheaf.cohomology_presheaf {ℓ, κ, μ} F n $₁ S.f₁₃ ᵒᵖ₁ ⟧ y₂
+      unfolding from_biprod
+      from_biprod-biprod-Iso-Prod-inv_apply {n} y₁ y₂ =
+          let f = (AddCommGrpCat.biprod-Iso-Prod (Sheaf.H' F n S.X₂) (Sheaf.H' F n S.X₃)).inv in
+          let a = Sheaf.cohomology_presheaf F n $₁ S.f₁₂ ᵒᵖ₁ in
+          let b = Sheaf.cohomology_presheaf F n $₁ S.f₁₃ ᵒᵖ₁ in
+          sym (AddCommGrpCat.comp_apply f (biprod-desc a (- b)) (⇑ (y₁, y₂)))
+          ∙ ap
+              (λ (φ : AddCommGrpCat.of (↥₁ (Sheaf.H' F n S.X₂) × ↥₁ (Sheaf.H' F n S.X₃))
+                  ⟶ Sheaf.H' F n S.X₁).
+                ⟦ φ ⟧ (⇑ (y₁, y₂)))
+              (AddCommGrpCat.biprod-Iso-Prod-inv-comp-desc a (- b))
+          ∙ AddCommGrpCat.hom-add_apply _ _ _
+          ∙ ap₂ (λ u v. u + v)
+              (AddCommGrpCat.comp_apply _ _ _
+                ∙ unfold AddCommGrpCat-carrier AddMonoidHom.fst AddMonoidHom.mk' DFunLike.coe in
+                  refl)
+              (AddCommGrpCat.comp_apply _ _ _
+                ∙ let h1 =
+                    ap (λ (φ : ↥₁ (Sheaf.H' F n S.X₃) →+ ↥₁ (Sheaf.H' F n S.X₁)). ⟦ φ ⟧ y₂)
+                      (AddCommGrpCat.hom-neg b)
+                    ∙ AddMonoidHom.neg_apply _ _ in
+                  unfold AddCommGrpCat-carrier AddCommGrpCat.biprod-Iso-Prod-inv-comp-desc-cast
+                    AddMonoidHom.mk' AddMonoidHom.snd DFunLike.coe in
+                  h1)
+          ∙ sym (sub-eq-add-neg _ _)
 
-        pub long_sequence_exact₂ :
-            {n : ℕ} (x₂ : H S.X₂ ⦃extJ = extJ⦄ n) (hx₂ : ⟦ map ⦃extJ = extJ⦄ S.g n ⟧ x₂ ≡ 𝟘)
-            → ∃ λ (x₁ : H S.X₁ n). ⟦ map ⦃extJ = extJ⦄ S.f n ⟧ x₁ ≡ x₂
-        unfolding Abelian.Ext.bilinear_comp AddMonoidHom.flip AddMonoidHom.mk' DFunLike.coe map
-        long_sequence_exact₂ x₂ hx₂ = Abelian.Ext.covariant_sequence_exact₂ _ hS x₂ hx₂
+      pub biprod_add_equiv_symm_biprod-Iso-Prod-hom-to_biprod_apply :
+          {n : ℕ} (x : ↥₁ (Sheaf.H' F n S.X₄))
+          → ⟦ AddEquiv.symm (
+                Abelian.Ext.biprod_add_equiv
+                  (Sheafᶜ J ⌜ AddCommGrpCat ⌝)
+                  ⦃extC = extJ⦄
+                  {X₁ = ((Functor.op (
+                      yoneda 𝒞
+                      ⋙ (Functor.whiskering_right (𝒞 ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                          AddCommGrpCat.free
+                      ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝)).obj
+                    (S.X₂ ᵒᵖ₀)).unop}
+                  {X₂ = ((Functor.op (
+                      yoneda 𝒞
+                      ⋙ (Functor.whiskering_right (𝒞 ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                          AddCommGrpCat.free
+                      ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝)).obj
+                    (S.X₃ ᵒᵖ₀)).unop}
+                  {Y = F}
+                  {n = n}) ⟧
+              (⇓
+                  (⇓ (
+                    ⟦ (AddCommGrpCat.biprod-Iso-Prod {μ}
+                        (Sheaf.H' F n S.X₂)
+                        (Sheaf.H' F n S.X₃)).hom ⟧
+                      (⟦ to_biprod n ⟧ x))).0,
+                ⇓
+                  (⇓ (
+                    ⟦ (AddCommGrpCat.biprod-Iso-Prod {μ}
+                        (Sheaf.H' F n S.X₂)
+                        (Sheaf.H' F n S.X₃)).hom ⟧
+                      (⟦ to_biprod n ⟧ x))).1)
+            ≡ Abelian.Ext.comp (Abelian.Ext.mk₀ (short_complex S).g) (⇓ x) (in_eq (zero-add n))
+      biprod_add_equiv_symm_biprod-Iso-Prod-hom-to_biprod_apply {n} x =
+          let i = AddCommGrpCat.biprod-Iso-Prod {μ} (Sheaf.H' F n S.X₂) (Sheaf.H' F n S.X₃) in
+          let P =
+            AddCommGrpCat.of
+              (↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₂) × ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₃)) in
+          let h =
+            ap
+              (λ (y : ↥₁ (Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃)).
+                ⇓ ⦃d = AddCommGrpCat.carrier-unwrap-cast {s = P}⦄ (⟦ i.hom ⟧ y))
+              (to_biprod_apply x)
+            ∙ ap (λ (w : ↥₁ P). ⇓ ⦃d = AddCommGrpCat.carrier-unwrap-cast {s = P}⦄ w)
+                (Iso.inv-hom-id_apply i {F = λ a b. ↥₁ a →+ ↥₁ b} {carrier = ↥₁◌} pr)
+            ∙ e in
+          let z = in_eq (zero-add n) in
+          let g = short_complex-g S in
+          Injective.unfold (AddEquiv.injective (Abelian.Ext.biprod_add_equiv _)) _ _ (
+            AddEquiv.apply_symm_apply _ _
+            ∙ Prod.ext
+                (ap
+                    (λ (q : ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₂)
+                        × ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₃)).
+                      ⇓
+                        ⦃d = AddCommGrpCat.carrier-unwrap-cast
+                          {s = Sheaf.H' ⦃extJ = extJ⦄ F n S.X₂}⦄
+                        q.0)
+                    h
+                  ∙ key S.f₂₄ x
+                  ∙ sym (
+                      Abelian.Ext.biprod_add_equiv_apply_fst _
+                      ∙ Abelian.Ext.mk₀-comp-mk₀_assoc _ _ _
+                      ∙ ap (λ f. Abelian.Ext.comp (Abelian.Ext.mk₀ f) (⇓ x) z)
+                          (ap (biprod-inl _ ≫◌) g ∙ biprod-inl-desc _ _)))
+                (ap
+                    (λ (q : ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₂)
+                        × ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₃)).
+                      ⇓
+                        ⦃d = AddCommGrpCat.carrier-unwrap-cast
+                          {s = Sheaf.H' ⦃extJ = extJ⦄ F n S.X₃}⦄
+                        q.1)
+                    h
+                  ∙ key S.f₃₄ x
+                  ∙ sym (
+                      Abelian.Ext.biprod_add_equiv_apply_snd _
+                      ∙ Abelian.Ext.mk₀-comp-mk₀_assoc _ _ _
+                      ∙ ap (λ f. Abelian.Ext.comp (Abelian.Ext.mk₀ f) (⇓ x) z)
+                          (ap (biprod-inr _ ≫◌) g ∙ biprod-inr-desc _ _))))
+        where
+          key : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (y : ↥₁ Sheaf.H' ⦃extJ = extJ⦄ F n Y)
+              → ⇓ ⦃d = AddCommGrpCat.carrier-unwrap-cast {s = Sheaf.H' ⦃extJ = extJ⦄ F n X}⦄
+                  (⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ f ᵒᵖ₁ ⟧ y)
+                ≡ Abelian.Ext.comp
+                    (Abelian.Ext.mk₀ (
+                      presheaf_to_sheaf J ⌜ AddCommGrpCat {κ} ⌝
+                      $₁ Functor.whisker_right (yoneda 𝒞 $₁ f) AddCommGrpCat.free))
+                    (⇓ y)
+                    (in_eq (zero-add n))
+          key {X} {Y} f y =
+              ap
+                (λ (g : Sheaf.H' ⦃extJ = extJ⦄ F n Y
+                    ⟶⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' ⦃extJ = extJ⦄ F n X).
+                  ⇓ ⦃d = AddCommGrpCat.carrier-unwrap-cast {s = Sheaf.H' ⦃extJ = extJ⦄ F n X}⦄
+                    (⟦ g ⟧ y))
+                (Functor.flip-obj-map {ℓ, κ, ℓ ⊔ (κ + 1), ℓ ⊔ κ, μ + 1, μ}
+                    (Functor.op (
+                        yoneda 𝒞
+                        ⋙ (Functor.whiskering_right (𝒞 ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat {κ} ⌝).obj
+                            AddCommGrpCat.free
+                        ⋙ presheaf_to_sheaf J ⌜ AddCommGrpCat {κ} ⌝)
+                      ⋙ Abelian.ext_functor
+                          (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ AddCommGrpCat {κ} ⌝) (Presheaf.IsSheafᵖ J))
+                          ⦃extC = extJ⦄ n)
+                    F (f ᵒᵖ₁)
+                  ∙ Abelian.ext_functor-map-app n _ F)
+              ∙ unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk'
+                  DFunLike.coe in
+                refl
 
-        pub long_sequence_exact₃ :
-            {n₀ : ℕ} (x₃ : H S.X₃ ⦃extJ = extJ⦄ n₀) {n₁ : ℕ} (h : n₀ + 1 ≐ n₁)
-            (hx₃ : ⟦ δ ⦃extJ = extJ⦄ hS n₀ n₁ h ⟧ x₃ ≡ 𝟘)
-            → ∃ λ (x₂ : H S.X₂ n₀). ⟦ map ⦃extJ = extJ⦄ S.g n₀ ⟧ x₂ ≡ x₃
-        unfolding Abelian.Ext.bilinear_comp AddMonoidHom.flip AddMonoidHom.mk' DFunLike.coe δ map
-        long_sequence_exact₃ x₃ h hx₃ = Abelian.Ext.covariant_sequence_exact₃ _ hS x₃ h hx₃
+          pr :
+              ↥₁ AddCommGrpCat.of
+                (↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₂) × ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₃))
+          pr = ⇑ (⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ S.f₂₄ ᵒᵖ₁ ⟧ x,
+              ⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ S.f₃₄ ᵒᵖ₁ ⟧ x)
 
-        pub long_sequence-equiv₀_exact₃ :
-            {T : C} (hT : IsTerminal 𝒞 T) (x₃ : ↥₁ (S.X₃.obj.obj (T ᵒᵖ₀)))
-            (hx₃ : ⟦ δ ⦃extJ = extJ⦄ hS 0 1 in_refl ⟧
-                (⟦ AddEquiv.symm (equiv₀ ⦃extJ = extJ⦄ S.X₃ hT) ⟧ x₃)
-              ≡ 𝟘)
-            → ∃ λ (x₂ : ↥₁ (S.X₂.obj.obj (T ᵒᵖ₀))). ⟦ (⇓ (⇓ S.g).hom).app (T ᵒᵖ₀) ⟧ x₂ ≡ x₃
-        long_sequence-equiv₀_exact₃ hT x₃ hx₃ =
-            obtain (long_sequence_exact₃ _ in_refl hx₃) λ (y : H S.X₂ 0) hy.
-              ∣ (⟦ equiv₀ ⦃extJ = extJ⦄ S.X₂ hT ⟧ y,
-                equiv₀_naturality hT S.g y
-                  ∙ ap ⟦ equiv₀ ⦃extJ = extJ⦄ S.X₃ hT ⟧ hy
-                  ∙ AddEquiv.apply_symm_apply (equiv₀ S.X₃ hT) x₃) ∣₁
+          e :
+              ⇓
+                ⦃d = AddCommGrpCat.carrier-unwrap-cast
+                  {s = AddCommGrpCat.of
+                    (↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₂) × ↥₁ (Sheaf.H' ⦃extJ = extJ⦄ F n S.X₃))}⦄
+                (⇑ (⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ S.f₂₄ ᵒᵖ₁ ⟧ x,
+                  ⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ S.f₃₄ ᵒᵖ₁ ⟧ x))
+              ≡ (⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ S.f₂₄ ᵒᵖ₁ ⟧ x,
+                  ⟦ Sheaf.cohomology_presheaf ⦃extJ = extJ⦄ F n $₁ S.f₃₄ ᵒᵖ₁ ⟧ x)
+          e = unfold AddCommGrpCat-carrier in refl
+
+      pub mk₀-f-comp-biprod_add_equiv_symm_biprod-Iso-Prod-hom :
+          {n : ℕ} (x : ↥₁ (Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃))
+          → Abelian.Ext.comp
+              (Abelian.Ext.mk₀ (short_complex S).f)
+              (⟦ AddEquiv.symm (
+                  Abelian.Ext.biprod_add_equiv
+                    (Sheafᶜ J ⌜ AddCommGrpCat ⌝)
+                    ⦃extC = extJ⦄
+                    {X₁ = (presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝).obj
+                      ((yoneda 𝒞).obj S.X₂ ⋙ AddCommGrpCat.free)}
+                    {X₂ = (presheaf_to_sheaf J ⌜ AddCommGrpCat ⌝).obj
+                      ((yoneda 𝒞).obj S.X₃ ⋙ AddCommGrpCat.free)}
+                    {Y = F}
+                    {n = n}) ⟧
+                (⇓
+                    (⇓ (
+                      ⟦ (AddCommGrpCat.biprod-Iso-Prod {μ}
+                          (Sheaf.H' F n S.X₂)
+                          (Sheaf.H' F n S.X₃)).hom ⟧
+                        x)).0,
+                  ⇓
+                    (⇓ (
+                      ⟦ (AddCommGrpCat.biprod-Iso-Prod {μ}
+                          (Sheaf.H' F n S.X₂)
+                          (Sheaf.H' F n S.X₃)).hom ⟧
+                        x)).1))
+              (in_eq (zero-add n))
+            ≡ ⇓ (⟦ from_biprod n ⟧ x)
+      mk₀-f-comp-biprod_add_equiv_symm_biprod-Iso-Prod-hom {n} x =
+          let I = AddCommGrpCat.biprod-Iso-Prod {μ} (Sheaf.H' F n S.X₂) (Sheaf.H' F n S.X₃) in
+          let y : ↥₁ (Sheaf.H' F n S.X₂) × ↥₁ (Sheaf.H' F n S.X₃) = ⇓ (⟦ I.hom ⟧ x) in
+          let c =
+            presheaf_to_sheaf J ⌜ AddCommGrpCat {κ} ⌝
+            $₁ Functor.whisker_right (yoneda 𝒞 $₁ S.f₁₃) AddCommGrpCat.free in
+          let H = ↥₁ (Sheaf.H' F n S.X₁) in
+          let φ : ↥₁ (Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃) → H =
+            λ z. ⟦ from_biprod n ⟧ z in
+          let e0 : ⟦ I.hom ⟧ x ≡ ⇑ (y.0, y.1) = sym (W (⟦ I.hom ⟧ x)) in
+          ap (λ q. Abelian.Ext.comp (Abelian.Ext.mk₀ (short_complex S).f) q (in_eq (zero-add n)))
+            (Abelian.Ext.biprod_add_equiv_symm_apply (⇓ y.0, ⇓ y.1))
+          ∙ Abelian.Ext.comp-add _ _ _ (in_eq (zero-add n))
+          ∙ ap₂ ◌+◌
+              (Abelian.Ext.mk₀-comp-mk₀_assoc _ _ _
+                ∙ ap (λ f. Abelian.Ext.comp (Abelian.Ext.mk₀ f) (⇓ y.0) (in_eq (zero-add n)))
+                    (biprod-lift-fst _ _))
+              (Abelian.Ext.mk₀-comp-mk₀_assoc _ _ _
+                ∙ ap (λ f. Abelian.Ext.comp (Abelian.Ext.mk₀ f) (⇓ y.1) (in_eq (zero-add n)))
+                    (biprod-lift-snd _ _)
+                ∙ ap (λ q. Abelian.Ext.comp q (⇓ y.1) (in_eq (zero-add n))) (Abelian.Ext.mk₀-neg c)
+                ∙ Abelian.Ext.neg-comp (Abelian.Ext.mk₀ c) (⇓ y.1) (in_eq (zero-add n)))
+          ∙ sym (sub-eq-add-neg _ _)
+          ∙ (unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp AddMonoidHom.mk'
+                DFunLike.coe in
+              refl)
+          ∙ sym (ap (λ (z : H). ⇓ z) (from_biprod-biprod-Iso-Prod-inv_apply y.0 y.1))
+          ∙ ap (λ z. ⇓ (φ z))
+              (ap
+                  (λ (w : ↥₁ (AddCommGrpCat.of (↥₁ (Sheaf.H' F n S.X₂) × ↥₁ (Sheaf.H' F n S.X₃)))).
+                    ⟦ I.inv ⟧ w)
+                  (sym e0)
+                ∙ sym (AddCommGrpCat.comp_apply I.hom I.inv x)
+                ∙ ap
+                    (λ (f : Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃
+                        ⟶ Sheaf.H' F n S.X₂ ⊞⟨ ⌜ AddCommGrpCat {μ} ⌝ ⟩ Sheaf.H' F n S.X₃).
+                      ⟦ f ⟧ x)
+                    (Iso.hom-inv-id I)
+                ∙ AddCommGrpCat.id_apply _ x)
+        where
+          W : {A B : AddCommGrpCat {μ}} (w : ↥₁ (AddCommGrpCat.of (↥₁ A × ↥₁ B)))
+              → AddCommGrpCat.carrier-wrap {s = AddCommGrpCat.of (↥₁ A × ↥₁ B)}
+                  ((AddCommGrpCat.carrier-unwrap w).0, (AddCommGrpCat.carrier-unwrap w).1)
+                ≡ w
+          W w =
+              unfold AddCommGrpCat-carrier AddCommGrpCat.carrier-unwrap
+                AddCommGrpCat.carrier-wrap in
+              refl
+
+    pub δ-one-add-eq : (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁) → 1 + n₀ ≐ n₁
+    δ-one-add-eq n₀ n₁ h = in_eq (omega only (nat_arith, out_eq h))
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        ⦃wsJ : HasWeakSheafify J ⌜ U {κ} ⌝⦄ ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {κ} ⌝⦄ where
+      mod _ {μ} ⦃extJ : HasExt {ℓ ⊔ (κ + 1), ℓ ⊔ κ, μ} (Sheafᶜ J ⌜ AddCommGrpCat {κ} ⌝)⦄
+          (S : MayerVietorisSquare J) (F : Sheaf J ⌜ AddCommGrpCat {κ} ⌝) (n₀ n₁ : ℕ)
+          (h : n₀ + 1 ≐ n₁) where
+        -- The connecting homomorphism of the Mayer-Vietoris long exact sequence
+        -- in sheaf cohomology.
+        unfoldable pub δ : Sheaf.H' {ℓ, κ, μ} F n₀ S.X₁ ⟶ Sheaf.H' F n₁ S.X₄
+        δ = AddCommGrpCat.of_hom (
+            Abelian.Ext.precomp
+              (ShortComplex.ShortExact.ext_class ⦃extC = extJ⦄ (short_complex-ShortExact S)) F
+              (δ-one-add-eq n₀ n₁ h))
+
+        -- The Mayer-Vietoris long exact sequence of an abelian sheaf `F : Sheaf J AddCommGrpCat`
+        -- for a Mayer-Vietoris square `S : MayerVietorisSquare J`.
+        abbrev pub sequence : ComposableArrows ⌜ AddCommGrpCat {μ} ⌝ 5
+        sequence =
+            ComposableArrows.mk₅ (to_biprod S F n₀) (from_biprod S F n₀) δ (to_biprod S F n₁)
+              (from_biprod S F n₁)
+
+      pub sequence_iso-comm_map-two-three {μ} :
+          ⦃extJ : HasExt {(κ + 1) ⊔ ℓ, κ ⊔ ℓ, μ} (Sheafᶜ J ⌜ AddCommGrpCat ⌝)⦄
+          (S : MayerVietorisSquare J) (F : Sheaf J ⌜ AddCommGrpCat ⌝) (n₀ n₁ : ℕ) (h : n₀ + 1 ≐ n₁)
+          → ComposableArrows.map'
+                (sequence S F n₀ n₁ h)
+                2 3
+                (Nat.le_of_ble-eq-true refl)
+                (Nat.le_of_ble-eq-true refl)
+              ≫ (Iso.refl
+                  ⌜ AddCommGrpCat {μ} ⌝
+                  (ComposableArrows.obj' (sequence S F n₀ n₁ h) 3 (Nat.le_of_ble-eq-true refl))).hom
+            ≐ (Iso.refl
+                ⌜ AddCommGrpCat {μ} ⌝
+                (ComposableArrows.obj' (sequence S F n₀ n₁ h) 2 (Nat.le_of_ble-eq-true refl))).hom
+              ≫ ComposableArrows.map'
+                  (Abelian.Ext.contravariant_sequence
+                    (short_complex-ShortExact S)
+                    F n₀ n₁
+                    (δ-one-add-eq n₀ n₁ h))
+                  2 3
+                  (Nat.le_of_ble-eq-true refl)
+                  (Nat.le_of_ble-eq-true refl)
+      unfolding δ
+      sequence_iso-comm_map-two-three S F n₀ n₁ h =
+          in_eq (Category.comp-id _ ∙ sym (Category.id-comp _))
+
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+        {a₁ : GrothendieckTopology catα} ⦃h₁ : HasWeakSheafify a₁ ⌜ U {κ} ⌝⦄
+        ⦃shea₁ : HasSheafify a₁ ⌜ AddCommGrpCat {κ} ⌝⦄
+        ⦃h₂ : HasExt {ℓ ⊔ (κ + 1), ℓ ⊔ κ, μ} (Sheafᶜ a₁ ⌜ AddCommGrpCat {κ} ⌝)⦄
+        {a₂ : MayerVietorisSquare a₁} {a₃ : Sheaf a₁ ⌜ AddCommGrpCat {κ} ⌝} {a₄ a₅ : ℕ}
+        {h₃ : a₄ + 1 ≐ a₅} where
+      unfoldable abbrev pub sequence_iso-cast_ext_iso_three :
+          (x : (Abelian.Ext
+                (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)
+                ⦃extC = h₂⦄
+                ((Functor.op (
+                    yoneda catα
+                    ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                        AddCommGrpCat.free
+                    ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                  (a₂.X₂ ᵒᵖ₀)).unop
+                a₃ a₅
+              × Abelian.Ext
+                  (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)
+                  ⦃extC = h₂⦄
+                  ((Functor.op (
+                      yoneda catα
+                      ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                          AddCommGrpCat.free
+                      ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                    (a₂.X₃ ᵒᵖ₀)).unop
+                  a₃ a₅)
+            ≃+ Abelian.Ext
+                (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)
+                ⦃extC = h₂⦄
+                (((Functor.op (
+                      yoneda catα
+                      ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                          AddCommGrpCat.free
+                      ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                    (a₂.X₂ ᵒᵖ₀)).unop
+                  ⊞⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝ ⟩
+                    ((Functor.op (
+                        yoneda catα
+                        ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                            AddCommGrpCat.free
+                        ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                      (a₂.X₃ ᵒᵖ₀)).unop)
+                a₃ a₅)
+          → ↥₁ (
+              AddCommGrpCat.of
+                (↥₁ (Sheaf.H' ⦃extJ = h₂⦄ a₃ a₅ a₂.X₂) × ↥₁ (Sheaf.H' ⦃extJ = h₂⦄ a₃ a₅ a₂.X₃)))
+            ≃+ ↥₁ (
+                ComposableArrows.obj' {n = 5}
+                  (Abelian.Ext.contravariant_sequence ⦃extC = h₂⦄
+                    (short_complex-ShortExact a₂)
+                    a₃ a₄ a₅
+                    (δ-one-add-eq a₄ a₅ h₃))
+                  4
+                  (Nat.le_of_ble-eq-true refl))
+      unfolding AddCommGrpCat-carrier
+      sequence_iso-cast_ext_iso_three x = x
+
+      unfoldable abbrev pub sequence_iso-cast_add_equiv_obj_one :
+          (x : (Abelian.Ext
+                (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)
+                ⦃extC = h₂⦄
+                ((Functor.op (
+                    yoneda catα
+                    ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                        AddCommGrpCat.free
+                    ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                  (a₂.X₂ ᵒᵖ₀)).unop
+                a₃ a₄
+              × Abelian.Ext
+                  (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)
+                  ⦃extC = h₂⦄
+                  ((Functor.op (
+                      yoneda catα
+                      ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                          AddCommGrpCat.free
+                      ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                    (a₂.X₃ ᵒᵖ₀)).unop
+                  a₃ a₄)
+            ≃+ Abelian.Ext
+                (Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝)
+                ⦃extC = h₂⦄
+                (((Functor.op (
+                      yoneda catα
+                      ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                          AddCommGrpCat.free
+                      ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                    (a₂.X₂ ᵒᵖ₀)).unop
+                  ⊞⟨ Sheafᶜ a₁ ⌜ AddCommGrpCat ⌝ ⟩
+                    ((Functor.op (
+                        yoneda catα
+                        ⋙ (Functor.whiskering_right (catα ᵒᵖᶜ) ⌜ U {κ} ⌝ ⌜ AddCommGrpCat ⌝).obj
+                            AddCommGrpCat.free
+                        ⋙ presheaf_to_sheaf a₁ ⌜ AddCommGrpCat ⌝)).obj
+                      (a₂.X₃ ᵒᵖ₀)).unop)
+                a₃ a₄)
+          → ↥₁ (
+              AddCommGrpCat.of
+                (↥₁ (Sheaf.H' ⦃extJ = h₂⦄ a₃ a₄ a₂.X₂) × ↥₁ (Sheaf.H' ⦃extJ = h₂⦄ a₃ a₄ a₂.X₃)))
+            ≃+ ↥₁ (
+                ComposableArrows.obj' {n = 5}
+                  (Abelian.Ext.contravariant_sequence ⦃extC = h₂⦄
+                    (short_complex-ShortExact a₂)
+                    a₃ a₄ a₅
+                    (δ-one-add-eq a₄ a₅ h₃))
+                  1
+                  (Nat.le_of_ble-eq-true refl))
+      unfolding AddCommGrpCat-carrier
+      sequence_iso-cast_add_equiv_obj_one x = x
+
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        ⦃wsJ : HasWeakSheafify J ⌜ U {κ} ⌝⦄ ⦃sheJ : HasSheafify J ⌜ AddCommGrpCat {κ} ⌝⦄
+        ⦃extJ : HasExt {ℓ ⊔ (κ + 1), ℓ ⊔ κ, μ} (Sheafᶜ J ⌜ AddCommGrpCat {κ} ⌝)⦄
+        (S : MayerVietorisSquare J) (F : Sheaf J ⌜ AddCommGrpCat {κ} ⌝) (n₀ n₁ : ℕ) where
+      pub sequence_iso-comm_map-zero-one : (h : n₀ + 1 ≐ n₁)
+          → ComposableArrows.map'
+                (sequence S F n₀ n₁ h)
+                0 1
+                (Nat.le_of_ble-eq-true refl)
+                (Nat.le_of_ble-eq-true refl)
+              ≫ (AddCommGrpCat.biprod-Iso-Prod {μ} (Sheaf.H' F n₀ S.X₂) (Sheaf.H' F n₀ S.X₃)
+                  ≪≫ AddEquiv.to_add_comm_grp_iso (
+                      sequence_iso-cast_add_equiv_obj_one {a₂ = S} {h₃ = h} (
+                        AddEquiv.symm (Abelian.Ext.biprod_add_equiv
+                          (Sheafᶜ J ⌜ AddCommGrpCat {κ} ⌝))))).hom
+            ≐ (Iso.refl
+                ⌜ AddCommGrpCat {μ} ⌝
+                (ComposableArrows.obj' (sequence S F n₀ n₁ h) 0 (Nat.le_of_ble-eq-true refl))).hom
+              ≫ ComposableArrows.map'
+                  (Abelian.Ext.contravariant_sequence
+                    (short_complex-ShortExact S)
+                    F n₀ n₁
+                    (δ-one-add-eq n₀ n₁ h))
+                  0 1
+                  (Nat.le_of_ble-eq-true refl)
+                  (Nat.le_of_ble-eq-true refl)
+      unfolding Abelian.Ext.bilinear_comp AddEquiv.to_add_comm_grp_iso AddEquiv.to_add_monoid_hom
+          AddMonoidHom.mk' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+      sequence_iso-comm_map-zero-one h = in_eq (
+          AddCommGrpCat.ext λ x.
+            let e = biprod_add_equiv_symm_biprod-Iso-Prod-hom-to_biprod_apply S F x in
+            unfold Quiver.Hom-cast_from_add_comm_grp_cat_of in e)
+
+      pub sequence_iso-comm_map-one-two : (h : n₀ + 1 ≐ n₁)
+          → ComposableArrows.map'
+                (sequence S F n₀ n₁ h)
+                1 2
+                (Nat.le_of_ble-eq-true refl)
+                (Nat.le_of_ble-eq-true refl)
+              ≫ (Iso.refl
+                  ⌜ AddCommGrpCat {μ} ⌝
+                  (ComposableArrows.obj' (sequence S F n₀ n₁ h) 2 (Nat.le_of_ble-eq-true refl))).hom
+            ≐ (AddCommGrpCat.biprod-Iso-Prod {μ} (Sheaf.H' F n₀ S.X₂) (Sheaf.H' F n₀ S.X₃)
+                ≪≫ AddEquiv.to_add_comm_grp_iso (
+                    sequence_iso-cast_add_equiv_obj_one {a₂ = S} {h₃ = h} (
+                      AddEquiv.symm (Abelian.Ext.biprod_add_equiv
+                        (Sheafᶜ J ⌜ AddCommGrpCat {κ} ⌝))))).hom
+              ≫ ComposableArrows.map'
+                  (Abelian.Ext.contravariant_sequence
+                    (short_complex-ShortExact S)
+                    F n₀ n₁
+                    (δ-one-add-eq n₀ n₁ h))
+                  1 2
+                  (Nat.le_of_ble-eq-true refl)
+                  (Nat.le_of_ble-eq-true refl)
+      unfolding Abelian.Ext.bilinear_comp AddEquiv.to_add_comm_grp_iso AddEquiv.to_add_monoid_hom
+          AddMonoidHom.mk' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+      sequence_iso-comm_map-one-two h = in_eq (
+          AddCommGrpCat.ext λ x.
+            let e = mk₀-f-comp-biprod_add_equiv_symm_biprod-Iso-Prod-hom S F x in
+            unfold Quiver.Hom-cast_from_add_comm_grp_cat_of in sym e)
+
+      pub sequence_iso-comm_map-three-four : (h : n₀ + 1 ≐ n₁)
+          → ComposableArrows.map'
+                (sequence S F n₀ n₁ h)
+                3 4
+                (Nat.le_of_ble-eq-true refl)
+                (Nat.le_of_ble-eq-true refl)
+              ≫ (AddCommGrpCat.biprod-Iso-Prod {μ} (Sheaf.H' F n₁ S.X₂) (Sheaf.H' F n₁ S.X₃)
+                  ≪≫ AddEquiv.to_add_comm_grp_iso (
+                      sequence_iso-cast_ext_iso_three {a₂ = S} {h₃ = h} (
+                        AddEquiv.symm (Abelian.Ext.biprod_add_equiv
+                          (Sheafᶜ J ⌜ AddCommGrpCat {κ} ⌝))))).hom
+            ≐ (Iso.refl
+                ⌜ AddCommGrpCat {μ} ⌝
+                (ComposableArrows.obj' (sequence S F n₀ n₁ h) 3 (Nat.le_of_ble-eq-true refl))).hom
+              ≫ ComposableArrows.map'
+                  (Abelian.Ext.contravariant_sequence
+                    (short_complex-ShortExact S)
+                    F n₀ n₁
+                    (δ-one-add-eq n₀ n₁ h))
+                  3 4
+                  (Nat.le_of_ble-eq-true refl)
+                  (Nat.le_of_ble-eq-true refl)
+      unfolding Abelian.Ext.bilinear_comp AddEquiv.to_add_comm_grp_iso AddEquiv.to_add_monoid_hom
+          AddMonoidHom.mk' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+      sequence_iso-comm_map-three-four h = in_eq (
+          AddCommGrpCat.ext λ x.
+            let e = biprod_add_equiv_symm_biprod-Iso-Prod-hom-to_biprod_apply S F x in
+            unfold Quiver.Hom-cast_from_add_comm_grp_cat_of in e)
+
+      -- Comparison isomorphism from the Mayer-Vietoris sequence and the
+      -- contravariant sequence of `Ext`-groups.
+      unfoldable pub sequence_iso : (h : n₀ + 1 ≐ n₁)
+          → sequence {ℓ, κ, μ} S F n₀ n₁ h
+            ≅ᶠ Abelian.Ext.contravariant_sequence
+                (short_complex-ShortExact S)
+                F n₀ n₁
+                (δ-one-add-eq n₀ n₁ h)
+      unfolding Abelian.Ext.bilinear_comp AddCommGrpCat-carrier AddEquiv.to_add_comm_grp_iso
+          AddEquiv.to_add_monoid_hom AddMonoidHom.mk' CategoryStruct-comp CategoryStruct-id
+          DFunLike.coe δ
+      sequence_iso h =
+          ComposableArrows.iso_mk₅ ⦃cC = AddCommGrpCat.coded⦄ (Iso.refl _ _)
+            (AddCommGrpCat.biprod-Iso-Prod _ _
+              ≪≫ AddEquiv.to_add_comm_grp_iso (
+                  sequence_iso-cast_add_equiv_obj_one ⦃cα = cC⦄ ⦃h₂ = extJ⦄ {a₂ = S} {a₃ = F}
+                    {a₄ = n₀} {h₃ = h}
+                    (AddEquiv.symm ⦃cM = Abelian.Ext.coded ⦃cC = _⦄⦄ ⦃cN = _⦄ ⦃addM = _⦄ ⦃addN = _⦄
+                      (Abelian.Ext.biprod_add_equiv ⦃cC = _⦄ _ ⦃abC = _⦄ ⦃extC = extJ⦄))))
+            (Iso.refl _ _) (Iso.refl _ _)
+            (AddCommGrpCat.biprod-Iso-Prod _ _
+              ≪≫ AddEquiv.to_add_comm_grp_iso (
+                  sequence_iso-cast_ext_iso_three ⦃cα = cC⦄ ⦃h₂ = extJ⦄ {a₂ = S} {a₃ = F} {a₄ = n₀}
+                    {h₃ = h}
+                    (AddEquiv.symm ⦃cM = Abelian.Ext.coded ⦃cC = _⦄⦄ ⦃cN = _⦄ ⦃addM = _⦄ ⦃addN = _⦄
+                      (Abelian.Ext.biprod_add_equiv ⦃cC = _⦄ _ ⦃abC = _⦄ ⦃extC = extJ⦄))))
+            (Iso.refl _ _) (sequence_iso-comm_map-zero-one h) (sequence_iso-comm_map-one-two h)
+            (sequence_iso-comm_map-two-three ⦃cC = cC⦄ S F n₀ n₁ h)
+            (sequence_iso-comm_map-three-four h)
+            (in_eq (
+              AddCommGrpCat.ext
+                λ x. sym (mk₀-f-comp-biprod_add_equiv_symm_biprod-Iso-Prod-hom ⦃cC = cC⦄ S F x)))
+
+      pub sequence-Exact :
+          (h : n₀ + 1 ≐ n₁) → ComposableArrows.Exact (sequence {ℓ, κ, μ} S F n₀ n₁ h)
+      sequence-Exact h = ComposableArrows.Exact.of_iso (Iso.symm (sequence_iso h)) (
+          Abelian.Ext.contravariant_sequence-Exact (short_complex-ShortExact S) _ n₀ n₁
+            (in_eq (add_comm 1 n₀ ∙ (out_eq h))))
+
+      pub δ-to_biprod : (h : n₀ + 1 ≐ n₁) → δ {ℓ, κ, μ} S F n₀ n₁ h ≫ to_biprod {ℓ, κ, μ} S F n₁ ≡ 𝟘
+      δ-to_biprod h =
+          ComposableArrows.IsComplex.zero (sequence-Exact h).to_is_complex' 2 (omega nat_arith)
+
+      pub δ-to_biprod_assoc :
+          (h₁ : n₀ + 1 ≐ n₁) {Z : AddCommGrpCat {μ}}
+          (h₂ : Sheaf.H' F n₁ S.X₂ ⊞⟨ ⌜ AddCommGrpCat ⌝ ⟩ Sheaf.H' F n₁ S.X₃ ⟶ Z)
+          → δ S F n₀ n₁ h₁ ≫ to_biprod S F n₁ ≫ h₂ ≡ 𝟘 ≫ h₂
+      δ-to_biprod_assoc h₁ h₂ =
+          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (δ-to_biprod h₁) h₂
+
+      pub from_biprod-δ :
+          (h : n₀ + 1 ≐ n₁) → from_biprod {ℓ, κ, μ} S F n₀ ≫ δ {ℓ, κ, μ} S F n₀ n₁ h ≡ 𝟘
+      from_biprod-δ h =
+          ComposableArrows.IsComplex.zero (sequence-Exact h).to_is_complex' 1 (omega nat_arith)
+
+      pub from_biprod-δ_assoc :
+          (h₁ : n₀ + 1 ≐ n₁) {Z : AddCommGrpCat {μ}} (h₂ : Sheaf.H' F n₁ S.X₄ ⟶ Z)
+          → from_biprod S F n₀ ≫ δ S F n₀ n₁ h₁ ≫ h₂ ≡ 𝟘 ≫ h₂
+      from_biprod-δ_assoc h₁ h₂ =
+          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (from_biprod-δ h₁) h₂
 
 -- ── rulesets
-pub ruleset simps = (Sheaf.H.long_sequence_hom-comp, Sheaf.H.long_sequence_hom-id)
+pub ruleset simps = (GrothendieckTopology.MayerVietorisSquare.δ-to_biprod,
+    GrothendieckTopology.MayerVietorisSquare.δ-to_biprod_assoc,
+    GrothendieckTopology.MayerVietorisSquare.from_biprod-δ,
+    GrothendieckTopology.MayerVietorisSquare.to_biprod-from_biprod,
+    GrothendieckTopology.MayerVietorisSquare.to_biprod-from_biprod_assoc,
+    GrothendieckTopology.MayerVietorisSquare.from_biprod-δ_assoc)

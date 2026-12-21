@@ -1,1064 +1,471 @@
--- Copyright (c) 2019 Kim Morrison. All rights reserved.
+-- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Bhavik Mehta
+-- Authors: Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Initial and terminal objects in a category.
+-- # Kernel pairs
 --
--- In this file we define the predicates `IsTerminal` and `IsInitial` as well as the class
--- `InitialMonoClass`.
+-- This file defines what it means for a parallel pair of morphisms `a b : R ⟶ X` to be the kernel
+-- pair for a morphism `f`. Some properties of kernel pairs are given, namely allowing one to
+-- transfer between the kernel pair of `f₁ ≫ f₂` to the kernel pair of `f₁`.
+-- It is also proved that if `f` is a coequalizer of some pair, and `a`,`b` is a kernel pair for `f`
+-- then it is a coequalizer of `a`,`b`.
 --
--- The classes `HasTerminal` and `HasInitial` and the associated notations for terminal and initial
--- objects are defined in `mathlib.CategoryTheory.Limits.Shapes.Terminal`.
+-- ## Implementation
 --
--- ## References
--- * [Stacks: Initial and final objects](https://stacks.math.columbia.edu/tag/002B)
+-- The definition is essentially just a wrapper for `IsLimit (PullbackCone.mk _ _ _)`, but the
+-- constructions given here are useful, yet awkward to present in that language, so a basic API
+-- is developed here.
 
-use mathlib.Aesop.BuiltinRules.Aesop
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.Opposite.Opposite
-use mathlib.Basic.Unique.Unique
-from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct-to_quiver, Epi, Mono, Mono-encodes,
-    mono_comp, ⌜◌⌝ₛ, ◌≫◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.Category.Preorder use
-    Preorder-small_category, unique_from_bot, unique_to_top
-from mathlib.CategoryTheory.Discrete.Basic use Discrete, Discrete-coded, discrete_category
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EpiMono use
-    IsSplitEpi, IsSplitEpi-epi, IsSplitMono, IsSplitMono-mono, IsSplitMono-of_iso
-use mathlib.CategoryTheory.EpiMono.IsSplitEpi
-use mathlib.CategoryTheory.EpiMono.IsSplitMono
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⥤◌
-from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌⥤ᶜ◌
-from mathlib.CategoryTheory.Iso use IsIso, ◌≅⟨◌⟩◌
-use mathlib.CategoryTheory.Iso.CategoryTheory
+from mathlib.CategoryTheory.CommSq use CommSq
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Cones use
-    Cocone, Cocone-category, Cocone-coded, Cone, Cone-category, Cone-coded
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.CoconeMorphism
-use mathlib.CategoryTheory.Limits.Cones.Cone
-use mathlib.CategoryTheory.Limits.Cones.ConeMorphism
-from mathlib.CategoryTheory.Limits.IsLimit use
-    IsColimit, IsColimit-coded, IsColimit-subsingleton, IsLimit, IsLimit-coded, IsLimit-subsingleton
-from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
-from mathlib.CategoryTheory.Opposites use Category-opposite, ◌ᵒᵖᶜ
-from mathlib.CategoryTheory.PEmpty use Discrete-is_empty, equivalence_of_is_empty
-from mathlib.Combinatorics.Quiver.Basic use
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    Cofork, WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback, pullback, pullback-condition, pullback-fst, pullback-hom_ext, pullback-lift,
+    pullback-lift-fst, pullback-lift-snd, pullback-map, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
+    IsPullback, IsPullback-encodes, IsPullbackᵖ
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use IsRegularEpi, RegularEpi
+use mathlib.CategoryTheory.Limits.Shapes.RegularMono.RegularEpi
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
 use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics, class_codes
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, PEmpty, ap, ap_proof, by_prf, dec, enc, eq_self, fun_ext, in_all, in_all₃,
-    in_eq, in_false, in_refl, law, logicᵖ, of_true, out_eq, refl, subst, sym, via, Ω, ⇑, ⇓, ◌∙◌,
-    ◌≐◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Injectiveᵖ, IsEmpty, Opposite-coded, OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top,
-    PEmpty-coded, PEmpty-is_empty, Preorder, Preorder-to_le, Unique, Unique-coded,
-    Unique-subsingleton, default, eq_iff_true_of_Subsingleton, eq_iff_true_of_Subsingletonᵖ, ⊤, ⊥ₒ,
-    ◌ᵒᵖ, ◌ᵒᵖ₀
-from std.Equiv use ◌≃◌
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.PEmpty.Functor use empty
-pub mod IsColimit where
-  pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use
-      coded, hom_ext, of_iso_colimit, uniq, whisker_equivalence_equiv
-  unfoldable pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use
-      cocone_point_unique_up_to_iso, desc_cocone_morphism, unique_up_to_iso
-pub mod IsIso where
-  pub from mathlib.CategoryTheory.Iso.IsIso use
-      comp-inv-eq, comp-inv-eqᵖ, eq-comp-inv, eq-inv-comp, intro, inv-comp-eq, inv-comp-eqᵖ
-pub mod IsLimit where
-  pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
-      coded, hom_ext, of_iso_limit, uniq, whisker_equivalence_equiv
-  unfoldable pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
-      cone_point_unique_up_to_iso, lift_cone_morphism, unique_up_to_iso
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use mk-naturality_symm
-mod Quiver where
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op, Hom-unop
+    Coded, El, El-encodes, El-prop, Subtype, ap, dec, enc, eq_self, in_all, in_all₃, in_eq, in_refl,
+    law, logic, out_and, out_eq, refl, subst, sym, ×_encodes, Π_encodes, Ω, →_encodes, ∃, ≡_encodes,
+    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use Inhabited, Option-coded, Subsingleton
+from mathlib.Prelude.Category use
+    Category, Category-to_category_struct, Functor-coded, HasLimit-encodes, IsColimit, IsIso,
+    IsIso-id, Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, WalkingPair-coded, cancel_Mono, ◌≫◌,
+    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+mod IsPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
+      of_horiz_IsIso, paste_vert
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
+      cone, cone-fst, cone-snd, dec, is_limit, mk, of_HasPullback, to_comm_sq
+pub mod IsRegularEpi where
+  pub from mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularEpi use get_struct
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+mod PullbackCone where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.PullbackCone use is_limit_mk_id_id
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone use
+      condition, condition_assoc, equalizer_ext, fst, is_limit_aux, mk, snd
+
+  pub mod IsLimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone.IsLimit use
+        hom_ext, lift, lift', lift-fst, lift-snd
+
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback
 
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  pub as_empty_cone-naturality {κ} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) (X' Y : Discrete (PEmpty {0})) (f : X' ⟶ₛ Y)
-      → (Functor.const ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒞).obj X $₁ f
-          ≫ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false Y.as'))
-        ≐ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X'.as')) ≫ Functor.empty 𝒞 $₁ f
-  as_empty_cone-naturality X =
-      λ X _ _. simp Category.id-comp (absurd (Aesop.BuiltinRules-PEmpty-false X.as'))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) where
+  abbrev pub IsKernelPairᵖ : (R ⟶⟨ 𝒞 ⟩ X) → (b : R ⟶⟨ 𝒞 ⟩ X) → Ω
+  IsKernelPairᵖ a b = IsPullbackᵖ a b f f
 
-  -- Construct a cone for the empty diagram given an object.
-  abbrev pub as_empty_cone {κ} :
-      (𝒞 : Category {ℓ, κ} C) (X : C) → Cone ⦃𝒞 = 𝒞⦄ (Functor.empty {ℓ, κ, 0} 𝒞)
-  as_empty_cone 𝒞 X = record {
-    pt = X;
-    π = ⇑ (record {
-      app = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
-      naturality' = enc (as_empty_cone-naturality ⦃𝒞 = 𝒞⦄ X);
-    });
-  }
+  -- `IsKernelPair f a b` expresses that `(a, b)` is a kernel pair for `f`, i.e. `a ≫ f ≡ b ≫ f`
+  -- and the square
+  --   R → X
+  --   ↓   ↓
+  --   X → Y
+  -- is a pullback square.
+  -- This is just an abbreviation for `IsPullback a b f f`.
+  abbrev pub IsKernelPair : (R ⟶⟨ 𝒞 ⟩ X) → (b : R ⟶⟨ 𝒞 ⟩ X) → Type 0
+  IsKernelPair a b = El (IsKernelPairᵖ a b)
 
-  pub as_empty_cocone-naturality {κ} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) (X' Y : Discrete (PEmpty {0})) (f : Y ⟶ₛ X')
-      → False.elim (in_false (Aesop.BuiltinRules-PEmpty-false Y.as'))
-          ≫ (Functor.const ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒞).obj X $₁ f
-        ≐ Functor.empty 𝒞 $₁ f ≫ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X'.as'))
-  as_empty_cocone-naturality X X' = absurd (Aesop.BuiltinRules-PEmpty-false X'.as')
+pub mod IsKernelPair {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {R X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {a b : R ⟶⟨ 𝒞 ⟩ X} where
+    pub fold : (h : IsPullback a b f f) → IsKernelPair f a b
+    fold h = enc h
 
-  -- Construct a cocone for the empty diagram given an object.
-  abbrev pub as_empty_cocone {κ} :
-      (𝒞 : Category {ℓ, κ} C) (X : C) → Cocone ⦃𝒞 = 𝒞⦄ (Functor.empty {ℓ, κ, 0} 𝒞)
-  as_empty_cocone 𝒞 X =
-      let instance i𝒞 = 𝒞 in
-      record {
-        pt = X;
-        ι = ⇑ (record {
-          app = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
-          naturality' =
-              enc
-                {P = (X' Y : Discrete (PEmpty {0})) (f : X' ⟶ₛ Y)
-                  → Functor.empty 𝒞 $₁ f
-                      ≫ Discrete.cases_on {motive = λ x. (Functor.empty 𝒞).obj x ⟶⟨ 𝒞 ⟩ X} Y
-                          (λ as'. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false as')))
-                    ≡ Discrete.cases_on {motive = λ x. (Functor.empty 𝒞).obj x ⟶⟨ 𝒞 ⟩ X} X'
-                        (λ as'. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false as')))
-                      ≫ (Functor.const ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒞).obj X $₁ f}
-                λ _ _. dec (in_all (
-                    NatTrans.mk-naturality_symm ⦃𝒟 = 𝒞⦄
-                      {F = (Functor.const ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒞).obj X} {G = Functor.empty 𝒞}
-                      (λ X'.
-                        Discrete.cases_on {motive = λ x. (Functor.empty 𝒞).obj x ⟶⟨ 𝒞 ⟩ X} X'
-                          λ as'. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false as')))
-                      (as_empty_cocone-naturality ⦃𝒞 = 𝒞⦄ X)));
-        });
-      }
+    pub «unfold» : (h : IsKernelPair f a b) → IsPullback a b f f
+    «unfold» h = dec h
 
-  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) where
-    pub as_empty_cone-pt : (as_empty_cone 𝒞 X).pt ≡ X
-    as_empty_cone-pt = refl
+  -- The data expressing that `(a, b)` is a kernel pair is subsingleton.
+  instance pub subsingleton :
+      {R X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (a b : R ⟶⟨ 𝒞 ⟩ X) → Subsingleton (IsKernelPair f a b)
+  subsingleton f a b = Subsingleton.intro λ P Q. in_refl
 
-    pub as_empty_cocone-pt : (as_empty_cocone 𝒞 X).pt ≡ X
-    as_empty_cocone-pt = refl
+  -- If `f` is a monomorphism, then `(𝟙ᶜ _, 𝟙ᶜ _)` is a kernel pair for `f`.
+  pub id_of_Mono :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → IsKernelPair f (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X)
+  id_of_Mono f =
+      enc (IsPullback.mk (CommSq.mk in_refl) (Nonempty.intro (PullbackCone.is_limit_mk_id_id f)))
 
-    pub as_empty_cocone-ι-app : (X₁ : Discrete PEmpty)
-        → (⇓ (as_empty_cocone 𝒞 X).ι).app X₁
-          ≡ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X₁.as'))
-    as_empty_cocone-ι-app X₁ = refl
+  instance abbrev pub inhabited :
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Inhabited (IsKernelPair f (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
+  inhabited f = record { default = id_of_Mono f }
 
-    pub as_empty_cone-π-app : (X₁ : Discrete PEmpty)
-        → (⇓ (as_empty_cone 𝒞 X).π).app X₁
-          ≡ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X₁.as'))
-    as_empty_cone-π-app X₁ = refl
+  mod _ {R X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {a b : R ⟶⟨ 𝒞 ⟩ X} {S : C} (k : IsKernelPair f a b)
+      (p q : S ⟶⟨ 𝒞 ⟩ X) (w : p ≫ f ≐ q ≫ f) where
+    -- Given a pair of morphisms `p`, `q` to `X` which factor through `f`, they factor through any
+    -- kernel pair of `f`.
+    unfoldable pub lift : S ⟶⟨ 𝒞 ⟩ R
+    lift = PullbackCone.IsLimit.lift (IsPullback.is_limit (dec {P = IsPullback a b f f} k)) p q w
 
-  -- `X` is terminal if the cone it induces on the empty diagram is limiting.
-  abbrev pub IsTerminal {κ} : (𝒞 : Category {ℓ, κ} C) (X : C) → Type (ℓ ⊔ κ)
-  IsTerminal 𝒞 X = IsLimit ⦃𝒞 = 𝒞⦄ (as_empty_cone 𝒞 X)
+    pub lift-fst : lift ≫ a ≡ p
+    unfolding lift
+    lift-fst =
+        let h = dec k in
+        ap (λ g. lift ≫ g) (sym (IsPullback.cone-fst h))
+        ∙ PullbackCone.IsLimit.lift-fst (IsPullback.is_limit h) p q w
 
-pub mod IsTerminal where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X : C} → Coded (IsTerminal 𝒞 X)
-  coded {𝒞} = IsLimit.coded ⦃𝒞 = 𝒞⦄
+    pub lift-fst_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → lift ≫ a ≫ h ≡ p ≫ h
+    lift-fst_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lift-fst h
 
--- `X` is initial if the cocone it induces on the empty diagram is colimiting.
-abbrev pub IsInitial {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → Type (ℓ ⊔ κ)
-IsInitial 𝒞 X = IsColimit ⦃𝒞 = 𝒞⦄ (as_empty_cocone 𝒞 X)
+    pub lift-snd : lift ≫ b ≡ q
+    unfolding lift
+    lift-snd =
+        let h = dec k in
+        ap (λ g. lift ≫ g) (sym (IsPullback.cone-snd h))
+        ∙ PullbackCone.IsLimit.lift-snd (IsPullback.is_limit h) p q w
 
-pub mod IsInitial where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X : C} → Coded (IsInitial 𝒞 X)
-  coded {𝒞} = IsColimit.coded ⦃𝒞 = 𝒞⦄
+    pub lift-snd_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → lift ≫ b ≫ h ≡ q ≫ h
+    lift-snd_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lift-snd h
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : ⌜ Discrete (PEmpty {0}) ⌝ₛ ⥤ 𝒞)
-    (Y : C) where
-  pub is_terminal_equiv_unique-naturality : (X Y' : Discrete PEmpty) (f : X ⟶ₛ Y')
-      → (Functor.const ⌜ Discrete PEmpty ⌝ₛ 𝒞).obj Y $₁ f
-          ≫ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false Y'.as'))
-        ≐ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as')) ≫ F $₁ f
-  is_terminal_equiv_unique-naturality _ = of_true (simp (Category.id-comp, IsEmpty.forall_iffᵖ))
+  -- Given a pair of morphisms `p`, `q` to `X` which factor through `f`, they factor through any
+  -- kernel pair of `f`.
+  unfoldable pub lift' :
+      {R X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {a b : R ⟶⟨ 𝒞 ⟩ X} {S : C} (k : IsKernelPair f a b)
+      (p q : S ⟶⟨ 𝒞 ⟩ X) (w : p ≫ f ≐ q ≫ f)
+      → Subtype λ (t : S ⟶⟨ 𝒞 ⟩ R). t ≫ a ≡ᵖ p ∧ᵖ t ≫ b ≡ᵖ q
+  lift' {a} {b} k p q w = (lift k p q w,
+      enc {P = lift k p q w ≫ a ≐ p × lift k p q w ≫ b ≐ q} (
+        grind only (lift-fst k _ _ (in_eq (dec ⦃d = ≡_encodes⦄ w)), eq_self,
+          lift-snd k _ _ (in_eq (dec ⦃d = ≡_encodes⦄ w)), logic, El-prop)))
 
-  -- An object `Y` is terminal iff for every `X` there is a unique morphism `X ⟶ Y`.
-  unfoldable pub is_terminal_equiv_unique :
-      IsLimit {F = F} (
-        Cone.mk Y (
-          ⇑ (
-            NatTrans-mk
-              (λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as')))
-              (enc is_terminal_equiv_unique-naturality))))
-      ≃ ((X : C) → Unique (X ⟶⟨ 𝒞 ⟩ Y))
-  is_terminal_equiv_unique =
-      Equiv.mk
-        (λ t X. record {
-          to_inhabited = record { default = t.lift (cn X) };
-          uniq' = λ f.
-              in_eq (IsLimit.uniq t (cn X) f λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as'));
-        })
-        (λ u. record {
-          lift = λ s. (u s.pt).to_inhabited.default;
-          fac' = λ s j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-          uniq' = λ s x _. in_eq (Unique.uniq (u s.pt) x);
-        })
-        (in_all λ t. in_eq (Subsingleton.elim _ _)) (in_all λ u. in_eq refl)
-    where
-      cn : C → Cone ⦃𝒥 = discrete_category PEmpty⦄ F
-      cn X = record {
-        pt = X;
-        π = ⇑ (record {
-          app = λ j. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false j.as'));
-          naturality' = in_all₃ λ j _ _. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-        });
-      }
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : ⌜ Discrete (PEmpty {0}) ⌝ₛ ⥤ 𝒞)
-    (Y : C) where
-  pub is_initial_equiv_unique-naturality : (X Y' : Discrete PEmpty) (f : Y' ⟶ₛ X)
-      → False.elim (in_false (Aesop.BuiltinRules-PEmpty-false Y'.as'))
-          ≫ (Functor.const ⌜ Discrete PEmpty ⌝ₛ 𝒞).obj Y $₁ f
-        ≐ F $₁ f ≫ False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'))
-  is_initial_equiv_unique-naturality =
-      dec (in_all λ X. in_all₂ λ Y' f. absurd (Aesop.BuiltinRules-PEmpty-false X.as'))
-
-  -- An object `X` is initial iff for every `Y` there is a unique morphism `X ⟶ Y`.
-  unfoldable pub is_initial_equiv_unique :
-      IsColimit {F = F} (
-        Cocone.mk Y (
-          ⇑ (
-            NatTrans-mk
-              (λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as')))
-              (enc
-                {P = (X Y' : Discrete PEmpty) (f : X ⟶ₛ Y')
-                  → F $₁ f
-                      ≫ Discrete.cases_on {motive = λ x. F.obj x ⟶⟨ 𝒞 ⟩ Y} Y'
-                          (λ as'. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false as')))
-                    ≡ Discrete.cases_on {motive = λ x. F.obj x ⟶⟨ 𝒞 ⟩ Y} X
-                        (λ as'. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false as')))
-                      ≫ (Functor.const ⌜ Discrete PEmpty ⌝ₛ 𝒞).obj Y $₁ f}
-                λ _ _. dec (in_all (
-                    NatTrans.mk-naturality_symm {F = (Functor.const ⌜ Discrete PEmpty ⌝ₛ 𝒞).obj Y}
-                      {G = F}
-                      (λ X.
-                        Discrete.cases_on {motive = λ x. F.obj x ⟶⟨ 𝒞 ⟩ Y} X
-                          λ as'. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false as')))
-                      is_initial_equiv_unique-naturality))))))
-      ≃ ((X : C) → Unique (Y ⟶⟨ 𝒞 ⟩ X))
-  is_initial_equiv_unique =
-      Equiv.mk
-        (λ t X. record {
-          to_inhabited = record {
-            default = t.desc (record {
-              pt = X;
-              ι = ⇑ (record {
-                app = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
-                naturality' =
-                    in_all₃ λ X _ _. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
-              });
-            });
-          };
-          uniq' = λ f. in_eq (
-              IsColimit.hom_ext t
-                λ j. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false j.as')));
-        })
-        (λ u. record {
-          desc = λ s. let instance is = (u s.pt).to_inhabited in default;
-          fac' = λ _ j. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false j.as'));
-          uniq' = λ s x _. in_eq (Unique.uniq (u s.pt) x);
-        })
-        (in_all λ t. in_eq (Subsingleton.elim _ _)) (in_all λ u. in_eq refl)
-
-pub mod IsTerminal where
-  -- An object `X` is terminal if for every `Y` there is a unique morphism `Y ⟶ X`
-  -- (as an instance).
-  unfoldable pub of_unique {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C)
-      ⦃h : (Y : C) → Unique (Y ⟶⟨ 𝒞 ⟩ X)⦄
-      → IsTerminal 𝒞 X
-  of_unique 𝒞 X ⦃h⦄ = record {
-    lift = λ s. let instance is = (h s.pt).to_inhabited in default;
-    fac' = λ _ x. absurd (elim x.as' [ ]);
-    uniq' =
-        λ s. let instance is = (h s.pt).to_inhabited in λ m _. in_eq (Subsingleton.elim m default);
-  }
-
-pub mod IsInitial where
-  -- An object `X` is initial if for every `Y` there is a unique morphism `X ⟶ Y`
-  -- (as an instance).
-  unfoldable pub of_unique {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C)
-      ⦃h : (Y : C) → Unique (X ⟶⟨ 𝒞 ⟩ Y)⦄
-      → IsInitial 𝒞 X
-  of_unique 𝒞 X ⦃h⦄ = record {
-    desc = λ s. let instance is = (h s.pt).to_inhabited in default;
-    fac' = λ _ x. absurd (elim x.as' [ ]);
-    uniq' =
-        λ s. let instance is = (h s.pt).to_inhabited in λ m _. in_eq (Subsingleton.elim m default);
-  }
-
-pub mod IsTerminal where
-  -- An object `X` is terminal if for every `Y` there is a unique morphism `Y ⟶ X`
-  -- (as explicit arguments).
-  unfoldable pub of_unique_hom {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (h : (Y : C) → Y ⟶⟨ 𝒞 ⟩ X)
-      (uniq : (Y : C) (m : Y ⟶⟨ 𝒞 ⟩ X) → m ≐ h Y)
-      → IsTerminal 𝒞 X
-  of_unique_hom ⦃𝒞⦄ {X} h uniq =
-      of_unique 𝒞 X ⦃h = λ Y. record { to_inhabited = record { default = h Y }; uniq' = uniq Y }⦄
-
-pub mod IsInitial where
-  -- An object `X` is initial if for every `Y` there is a unique morphism `X ⟶ Y`
-  -- (as explicit arguments).
-  unfoldable pub of_unique_hom {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (h : (Y : C) → X ⟶⟨ 𝒞 ⟩ Y)
-      (uniq : (Y : C) (m : X ⟶⟨ 𝒞 ⟩ Y) → m ≐ h Y)
-      → IsInitial 𝒞 X
-  of_unique_hom ⦃𝒞⦄ {X} h uniq =
-      of_unique 𝒞 X ⦃h = λ Y. record { to_inhabited = record { default = h Y }; uniq' = uniq Y }⦄
-
--- If `α` is a preorder with top, then `⊤` is a terminal object.
-unfoldable pub is_terminal_top {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃oα' : OrderTop α⦄ → IsTerminal ⌜ α ⌝ₛ ⊤
-is_terminal_top {α} = IsTerminal.of_unique ⌜ α ⌝ₛ ⊤
-
--- If `α` is a preorder with bot, then `⊥ₒ` is an initial object.
-unfoldable pub is_initial_bot {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃oα' : OrderBot α⦄ → IsInitial ⌜ α ⌝ₛ ⊥ₒ
-is_initial_bot {α} = IsInitial.of_unique ⌜ α ⌝ₛ ⊥ₒ
-
-pub mod IsTerminal where
-  -- Transport a term of type `IsTerminal` across an isomorphism.
-  unfoldable pub of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y Z : C} (hY : IsTerminal 𝒞 Y)
-      (i : Y ≅⟨ 𝒞 ⟩ Z)
-      → IsTerminal 𝒞 Z
-  of_iso hY i = IsLimit.of_iso_limit hY (record {
-    hom =
-        ⇑ (record { hom = i.hom; w' = in_all λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as') });
-    inv =
-        ⇑ (record { hom = i.inv; w' = in_all λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as') });
-    hom_inv_id' = in_eq (
-        ConeMorphism.ext _ _
-          (simp (Cone.category-id-hom, Cone.category-comp-hom, Iso.hom-inv-id) refl));
-    inv_hom_id' = in_eq (
-        ConeMorphism.ext _ _
-          (simp (Cone.category-id-hom, Cone.category-comp-hom, Iso.inv-hom-id) refl));
-  })
-
-pub mod IsInitial where
-  -- Transport a term of type `IsInitial` across an isomorphism.
-  unfoldable pub of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y Z : C} (hY : IsInitial 𝒞 Y)
-      (i : Y ≅⟨ 𝒞 ⟩ Z)
-      → IsInitial 𝒞 Z
-  of_iso hY i = IsColimit.of_iso_colimit hY (record {
-    hom =
-        ⇑ (record { hom = i.hom; w' = in_all λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as') });
-    inv =
-        ⇑ (record { hom = i.inv; w' = in_all λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as') });
-    hom_inv_id' = in_eq (
-        CoconeMorphism.ext _ _
-          (simp (Cocone.category-id-hom, Cocone.category-comp-hom, Iso.hom-inv-id)));
-    inv_hom_id' = in_eq (
-        CoconeMorphism.ext _ _
-          (simp (Cocone.category-id-hom, Cocone.category-comp-hom, Iso.inv-hom-id)));
-  })
-
-pub mod IsTerminal where
-  -- If `X` and `Y` are isomorphic, then `X` is terminal iff `Y` is.
-  unfoldable pub equiv_of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y)
-      → IsTerminal 𝒞 X ≃ IsTerminal 𝒞 Y
-  equiv_of_iso e =
-      Equiv.mk (λ h. of_iso h e) (λ h. of_iso h (Iso.symm e))
-        (in_all λ x. in_eq (Subsingleton.elim (of_iso (of_iso x e) (Iso.symm e)) x))
-        (in_all λ x. in_eq (Subsingleton.elim (of_iso (of_iso x (Iso.symm e)) e) x))
-
-pub mod IsInitial where
-  -- If `X` and `Y` are isomorphic, then `X` is initial iff `Y` is.
-  unfoldable pub equiv_of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y)
-      → IsInitial 𝒞 X ≃ IsInitial 𝒞 Y
-  equiv_of_iso e =
-      Equiv.mk (λ h. of_iso h e) (λ h. of_iso h (Iso.symm e))
-        (in_all λ x. in_eq (Subsingleton.elim (of_iso (of_iso x e) (Iso.symm e)) x))
-        (in_all λ x. in_eq (Subsingleton.elim (of_iso (of_iso x (Iso.symm e)) e) x))
-
-pub mod IsTerminal where
-  -- Give the morphism to a terminal object from any other.
-  unfoldable pub from {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (t : IsTerminal 𝒞 X) (Y : C)
-      → Y ⟶⟨ 𝒞 ⟩ X
-  from ⦃𝒞⦄ t Y = t.lift (as_empty_cone 𝒞 Y)
-
-pub mod IsInitial where
-  unfoldable pub to {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (t : IsInitial 𝒞 X) (Y : C)
-      → X ⟶⟨ 𝒞 ⟩ Y
-  to ⦃𝒞⦄ t Y = t.desc (as_empty_cocone 𝒞 Y)
-
-pub mod IsTerminal where
-  -- Any two morphisms to a terminal object are equal.
-  pub hom_ext {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (t : IsTerminal 𝒞 X)
-      (f g : Y ⟶⟨ 𝒞 ⟩ X)
-      → f ≡ g
-  hom_ext t f g = IsLimit.hom_ext t λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as')
-
-pub mod IsInitial where
-  -- Any two morphisms from an initial object are equal.
-  pub hom_ext {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (t : IsInitial 𝒞 X)
-      (f g : X ⟶⟨ 𝒞 ⟩ Y)
-      → f ≡ g
-  hom_ext t f g = IsColimit.hom_ext t λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as')
-
-pub mod IsTerminal where
-  pub comp_from {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z : C} (t : IsTerminal 𝒞 Z) {X Y : C}
-      (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → f ≫ IsTerminal.from t Y ≡ IsTerminal.from t X
-  comp_from t f = search hom_ext
-
-pub mod IsInitial where
-  pub to_comp {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z : C} (t : IsInitial 𝒞 Z) {X Y : C}
-      (f : Y ⟶⟨ 𝒞 ⟩ X)
-      → to t Y ≫ f ≡ to t X
-  to_comp t f = hom_ext t _ _
-
-pub mod IsTerminal where
-  pub from_self {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (t : IsTerminal 𝒞 X)
-      → IsTerminal.from t X ≡ 𝟙⟨ 𝒞 ⟩ X
-  from_self t = search hom_ext
-
-pub mod IsInitial where
-  pub to_self {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (t : IsInitial 𝒞 X)
-      → to t X ≡ 𝟙⟨ 𝒞 ⟩ X
-  to_self t = hom_ext t _ _
-
-pub mod IsTerminal where
-  -- Any morphism from a terminal object is split mono.
-  pub IsSplitMono-from {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (t : IsTerminal 𝒞 X)
-      (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → IsSplitMono f
-  IsSplitMono-from {Y} t f =
-      IsSplitMono.mk' (record { retraction = IsTerminal.from t Y; id' = in_eq (hom_ext t _ _) })
-
-pub mod IsInitial where
-  -- Any morphism to an initial object is split epi.
-  pub IsSplitEpi-to {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (t : IsInitial 𝒞 X)
-      (f : Y ⟶⟨ 𝒞 ⟩ X)
-      → IsSplitEpi f
-  IsSplitEpi-to {Y} t f = IsSplitEpi.mk' (record { section_ = to t Y; id' = in_eq (hom_ext t _ _) })
-
-pub mod IsTerminal where
-  -- Any morphism from a terminal object is mono.
-  pub Mono-from {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (t : IsTerminal 𝒞 X)
-      (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → Mono f
-  Mono-from t f = IsSplitMono.mono f ⦃hf = IsSplitMono-from t f⦄
-
-pub mod IsInitial where
-  -- Any morphism to an initial object is epi.
-  pub Epi-to {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (t : IsInitial 𝒞 X)
-      (f : Y ⟶⟨ 𝒞 ⟩ X)
-      → Epi f
-  Epi-to t f = IsSplitEpi.epi f ⦃hf = IsSplitEpi-to t f⦄
-
-pub mod IsTerminal where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T T' : C} (hT : IsTerminal 𝒞 T)
-      (hT' : IsTerminal 𝒞 T') where
-    -- If `T` and `T'` are terminal, they are isomorphic.
-    unfoldable pub unique_up_to_iso : T ≅⟨ 𝒞 ⟩ T'
-    unique_up_to_iso = record {
-      hom = IsTerminal.from hT' T;
-      inv = IsTerminal.from hT T';
-      hom_inv_id' = in_eq (rw (comp_from, from_self));
-      inv_hom_id' = in_eq (rw (comp_from, from_self));
-    }
-
-    pub unique_up_to_iso-inv : unique_up_to_iso.inv ≡ IsTerminal.from hT T'
-    unfolding IsTerminal.from unique_up_to_iso
-    unique_up_to_iso-inv = refl
-
-pub mod IsInitial where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T T' : C} (hT : IsInitial 𝒞 T)
-      (hT' : IsInitial 𝒞 T') where
-    -- If `I` and `I'` are initial, they are isomorphic.
-    unfoldable pub unique_up_to_iso : T ≅⟨ 𝒞 ⟩ T'
-    unique_up_to_iso = record {
-      hom = to hT T';
-      inv = to hT' T;
-      hom_inv_id' = in_eq (to_comp hT _ ∙ to_self hT);
-      inv_hom_id' = in_eq (to_comp hT' _ ∙ to_self hT');
-    }
-
-    pub unique_up_to_iso-hom : unique_up_to_iso.hom ≡ to hT T'
-    unfolding to unique_up_to_iso
-    unique_up_to_iso-hom = refl
-
-pub mod IsTerminal where
-  pub unique_up_to_iso-hom {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T T' : C} (hT : IsTerminal 𝒞 T)
-      (hT' : IsTerminal 𝒞 T')
-      → (unique_up_to_iso hT hT').hom ≡ IsTerminal.from hT' T
-  unfolding IsTerminal.from unique_up_to_iso
-  unique_up_to_iso-hom hT hT' = refl
-
-pub mod IsInitial where
-  pub unique_up_to_iso-inv {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T T' : C} (hT : IsInitial 𝒞 T)
-      (hT' : IsInitial 𝒞 T')
-      → (unique_up_to_iso hT hT').inv ≡ to hT' T
-  unfolding to unique_up_to_iso
-  unique_up_to_iso-inv hT hT' = refl
-
-mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  mod _ {μ ν} {F₁ : ⌜ Discrete (PEmpty {μ}) ⌝ₛ ⥤ 𝒞} {F₂ : ⌜ Discrete (PEmpty {ν}) ⌝ₛ ⥤ 𝒞} where
-    -- Being terminal is independent of the empty diagram, its universe, and the cone over it,
-    -- as long as the cone points are isomorphic.
-    unfoldable pub is_limit_change_empty_cone :
-        {c₁ : Cone F₁} (hl : IsLimit c₁) (c₂ : Cone F₂) (hi : c₁.pt ≅⟨ 𝒞 ⟩ c₂.pt) → IsLimit c₂
-    is_limit_change_empty_cone {c₁} hl c₂ hi = record {
-      lift = λ c. hl.lift (cone c) ≫ hi.hom;
-      fac' = λ _ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-      uniq' = λ c f _.
-          rw
-            (← IsLimit.uniq ⦃𝒥 = discrete_category PEmpty⦄ {t = c₁} _ (cone c) (f ≫ hi.inv)
-              (of_true (simp (Category.assoc, IsEmpty.forall_iffᵖ))))
-            (in_eq (simp (Category.assoc, Iso.inv-hom-id, Category.comp-id)));
-    }
+  mod _ {R X Y Z : C} {a b : R ⟶⟨ 𝒞 ⟩ X} {f₁ : X ⟶⟨ 𝒞 ⟩ Y} {f₂ : Y ⟶⟨ 𝒞 ⟩ Z} where
+    -- If `(a, b)` is a kernel pair for `f₁ ≫ f₂` and `a ≫ f₁ ≡ b ≫ f₁`, then `(a, b)` is a kernel
+    -- pair for just `f₁`. That is, to show that `(a, b)` is a kernel pair for `f₁` it suffices to
+    -- only show the square commutes, rather than to additionally show it's a pullback.
+    pub cancel_right :
+        (comm : a ≫ f₁ ≡ b ≫ f₁) (big_k : IsKernelPair (f₁ ≫ f₂) a b) → IsKernelPair f₁ a b
+    cancel_right comm big_k = enc (
+        IsPullback.mk sq (
+          Nonempty.intro (
+            PullbackCone.is_limit_aux t L (λ s. in_eq (ap (λ x. L s ≫ x) (ta ∙ sym ca) ∙ fk s))
+              (λ s. in_eq (ap (λ x. L s ≫ x) (tb ∙ sym cb) ∙ gk s))
+              λ s m hm. in_eq (
+                IsLimit.hom_ext (IsPullback.is_limit k) (
+                  PullbackCone.equalizer_ext (IsPullback.cone k)
+                    (ap (λ x. m ≫ x) (ca ∙ sym ta) ∙ hm WalkingCospan.left ∙ sym (fk s))
+                    (ap (λ x. m ≫ x) (cb ∙ sym tb) ∙ hm WalkingCospan.right ∙ sym (gk s)))))))
       where
-        cone : Cone F₂ → Cone F₁
-        cone c = record {
-          pt = c.pt;
-          π = ⇑ (record {
-            app = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
-            naturality' = of_true (simp (Category.id-comp, IsEmpty.forall_iffᵖ));
-          });
-        }
+        k : IsPullback a b (f₁ ≫ f₂) (f₁ ≫ f₂)
+        k = dec big_k
 
-    -- Being initial is independent of the empty diagram, its universe, and the cocone over it,
-    -- as long as the cocone points are isomorphic.
-    unfoldable pub is_colimit_change_empty_cocone :
-        {c₁ : Cocone F₁} (hl : IsColimit c₁) (c₂ : Cocone F₂) (hi : c₁.pt ≅⟨ 𝒞 ⟩ c₂.pt)
-        → IsColimit c₂
-    is_colimit_change_empty_cocone hl c₂ hi = record {
-      desc = λ c.
-          hi.inv
-          ≫ hl.desc (record {
-            pt = c.pt;
-            ι = ⇑ (record {
-              app = λ X. False.elim (in_false (Aesop.BuiltinRules-PEmpty-false X.as'));
-              naturality' = in_all λ X. absurd (Aesop.BuiltinRules-PEmpty-false X.as');
-            });
-          });
-      fac' = λ s j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-      uniq' = λ c f _. in_eq (
-          sym (Category.id-comp f)
-          ∙ rw (← Iso.inv-hom-id hi, Category.assoc)
-              (ap (hi.inv ≫◌)
-                (IsColimit.uniq hl _ _ λ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as'))));
-    }
+        sq : CommSq a b f₁ f₁
+        sq = CommSq.mk (in_eq comm)
 
-  mod _ {μ ν} {F₁ : ⌜ Discrete (PEmpty {μ}) ⌝ₛ ⥤ 𝒞} {F₂ : ⌜ Discrete (PEmpty {ν}) ⌝ₛ ⥤ 𝒞} where
-    -- Replacing an empty cone in `IsLimit` by another with the same cone point
-    -- is an equivalence.
-    unfoldable pub is_limit_empty_cone_equiv :
-        (c₁ : Cone F₁) (c₂ : Cone F₂) (h : c₁.pt ≅⟨ 𝒞 ⟩ c₂.pt) → IsLimit c₁ ≃ IsLimit c₂
-    is_limit_empty_cone_equiv c₁ c₂ h =
-        Equiv.mk (λ hl. is_limit_change_empty_cone hl c₂ h)
-          (λ hl. is_limit_change_empty_cone hl c₁ (Iso.symm h))
-          (in_all λ _. in_eq (of_true (simp eq_iff_true_of_Subsingletonᵖ)))
-          (in_all λ _. in_eq (of_true (simp eq_iff_true_of_Subsingletonᵖ)))
+        t : PullbackCone f₁ f₁
+        t = PullbackCone.mk a b (in_eq (CommSq.w sq))
 
-    -- Replacing an empty cocone in `IsColimit` by another with the same cocone point
-    -- is an equivalence.
-    unfoldable pub is_colimit_empty_cocone_equiv :
-        (c₁ : Cocone F₁) (c₂ : Cocone F₂) (h : c₁.pt ≅⟨ 𝒞 ⟩ c₂.pt) → IsColimit c₁ ≃ IsColimit c₂
-    is_colimit_empty_cocone_equiv c₁ c₂ h =
-        Equiv.mk (λ hl. is_colimit_change_empty_cocone hl c₂ h)
-          (λ hl. is_colimit_change_empty_cocone hl c₁ (Iso.symm h))
-          (in_all λ t. in_eq ((eq_iff_true_of_Subsingleton _ _).1 tt))
-          (in_all λ x. in_eq ((eq_iff_true_of_Subsingleton _ _).1 tt))
+        s' : PullbackCone f₁ f₁ → PullbackCone (f₁ ≫ f₂) (f₁ ≫ f₂)
+        s' s =
+            PullbackCone.mk (PullbackCone.fst s) (PullbackCone.snd s)
+              (in_eq (PullbackCone.condition_assoc s f₂))
 
-  -- If `F` is an empty diagram, then a cone over `F` is limiting iff the cone point is terminal.
-  unfoldable pub is_limit_equiv_is_terminal_of_is_empty {μ ν} :
-      {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ ⦃empJ : IsEmpty J⦄ {F : 𝒥 ⥤ 𝒞}
-      (c : Cone F)
-      → IsLimit c ≃ IsTerminal 𝒞 c.pt
-  is_limit_equiv_is_terminal_of_is_empty ⦃𝒥⦄ c =
-      Equiv.trans
-        (IsLimit.whisker_equivalence_equiv 𝒞 (equivalence_of_is_empty ⌜ Discrete PEmpty ⌝ₛ 𝒥))
-        (is_limit_empty_cone_equiv
-          (Cone.whisker (equivalence_of_is_empty ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒥).functor c)
-          (as_empty_cone 𝒞 c.pt)
-          (Iso.refl 𝒞
-            (Cone.whisker (equivalence_of_is_empty ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒥).functor c).pt))
+        L : (s : PullbackCone f₁ f₁) → s.pt ⟶⟨ 𝒞 ⟩ t.pt
+        L s = (IsPullback.is_limit k).lift (s' s)
 
-pub mod IsColimit where
-  -- If `F` is an empty diagram,
-  -- then a cocone over `F` is colimiting iff the cocone point is initial.
-  unfoldable pub Equiv-is_initial_of_is_empty {ℓ κ μ ν} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃𝒥 : Category {μ, ν} J⦄ ⦃empJ : IsEmpty J⦄ {F : 𝒥 ⥤ 𝒞} (c : Cocone F)
-      → IsColimit c ≃ IsInitial 𝒞 c.pt
-  Equiv-is_initial_of_is_empty C ⦃𝒞⦄ ⦃𝒥⦄ c =
-      Equiv.trans (whisker_equivalence_equiv 𝒞 (equivalence_of_is_empty ⌜ Discrete PEmpty ⌝ₛ 𝒥)) (
-        is_colimit_empty_cocone_equiv C
-          (Cocone.whisker (equivalence_of_is_empty ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒥).functor c)
-          (as_empty_cocone 𝒞 c.pt)
-          (Iso.refl 𝒞
-            (Cocone.whisker (equivalence_of_is_empty ⌜ Discrete (PEmpty {0}) ⌝ₛ 𝒥).functor c).pt))
+        ta : PullbackCone.fst t ≡ a
+        ta = refl
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  -- An initial object is terminal in the opposite category.
-  unfoldable pub terminal_op_of_initial : {X : C} (t : IsInitial 𝒞 X) → IsTerminal (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀)
-  terminal_op_of_initial t = record {
-    lift = λ s. (IsInitial.to t s.pt.unop) ᵒᵖ₁;
-    fac' = λ _ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-    uniq' = λ x x' _. in_eq (
-        Injective.unfold (Quiver.Hom-unop_inj ⦃quiC = 𝒞.to_quiver⦄) x' _
-          (IsInitial.hom_ext t (x' ᵘⁿᵒᵖ₁) _));
-  }
+        tb : PullbackCone.snd t ≡ b
+        tb = refl
 
-  -- A terminal object is initial in the opposite category.
-  unfoldable pub initial_op_of_terminal : {X : C} (t : IsTerminal 𝒞 X) → IsInitial (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀)
-  initial_op_of_terminal t = record {
-    desc = λ s. (IsTerminal.from t s.pt.unop) ᵒᵖ₁;
-    fac' = λ _ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-    uniq' =
-        unfold Injectiveᵖ in
-        dec (in_all₃ λ x x' _. Quiver.Hom-unop_inj ⬝ x' ⬝ _ ⬝ in_eq (IsTerminal.hom_ext t _ _));
-  }
+        ca : PullbackCone.fst (IsPullback.cone k) ≡ a
+        ca = refl
 
-  -- An initial object in the opposite category is terminal in the original category.
-  unfoldable pub terminal_unop_of_initial :
-      {X : C ᵒᵖ} (t : IsInitial (𝒞 ᵒᵖᶜ) X) → IsTerminal 𝒞 X.unop
-  terminal_unop_of_initial t = record {
-    lift = λ s. (IsInitial.to t (s.pt ᵒᵖ₀)) ᵘⁿᵒᵖ₁;
-    fac' = λ _ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-    uniq' =
-        λ x x' _. in_eq (Injective.unfold Quiver.Hom-op_inj x' _ (IsInitial.hom_ext t (x' ᵒᵖ₁) _));
-  }
+        cb : PullbackCone.snd (IsPullback.cone k) ≡ b
+        cb = refl
 
-  -- A terminal object in the opposite category is initial in the original category.
-  unfoldable pub initial_unop_of_terminal :
-      {X : C ᵒᵖ} (t : IsTerminal (𝒞 ᵒᵖᶜ) X) → IsInitial 𝒞 X.unop
-  initial_unop_of_terminal t = record {
-    desc = λ s. (IsTerminal.from t (s.pt ᵒᵖ₀)) ᵘⁿᵒᵖ₁;
-    fac' = λ _ j. absurd (Aesop.BuiltinRules-PEmpty-false j.as');
-    uniq' =
-        unfold Injectiveᵖ in
-        dec (in_all₃ λ s m _. Quiver.Hom-op_inj ⬝ _ ⬝ _ ⬝ in_eq (IsTerminal.hom_ext t _ _));
-  }
+        fk : (s : PullbackCone f₁ f₁)
+            → L s ≫ PullbackCone.fst (IsPullback.cone k) ≡ PullbackCone.fst s
+        fk s = IsLimit.fac (IsPullback.is_limit k) (s' s) WalkingCospan.left ∙ refl
 
--- A category is an `InitialMonoClass` if the canonical morphism of an initial object is a
--- monomorphism. In practice, this is most useful when given an arbitrary morphism out of the chosen
--- initial object, see `initial-mono_from`.
--- Given a terminal object, this is equivalent to the assumption that the unique morphism from
--- initial to terminal is a monomorphism, which is the second of Freyd's axioms for an AT category.
-pub record InitialMonoClass {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type (ℓ ⊔ κ) where
-  -- The map from the (any as stated) initial object to any other object is a
-  -- monomorphism
-  pub is_initial_mono_from' :
-      (I X : C) (hI : IsInitial 𝒞 I) → Mono ⦃𝒞 = 𝒞⦄ (IsInitial.to ⦃𝒞 = 𝒞⦄ hI X)
+        gk : (s : PullbackCone f₁ f₁)
+            → L s ≫ PullbackCone.snd (IsPullback.cone k) ≡ PullbackCone.snd s
+        gk s = IsLimit.fac (IsPullback.is_limit k) (s' s) WalkingCospan.right
 
-abbrev pub InitialMonoClassᵖ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-InitialMonoClassᵖ 𝒞 = ⟪ InitialMonoClass 𝒞 ⟫
+    -- If `(a, b)` is a kernel pair for `f₁ ≫ f₂` and `f₂` is mono, then `(a, b)` is a kernel pair
+    -- for just `f₁`. The converse of `IsKernelPair.comp_of_Mono`.
+    pub cancel_right_of_Mono :
+        ⦃monof₂ : Mono f₂⦄ (big_k : IsKernelPair (f₁ ≫ f₂) a b) → IsKernelPair f₁ a b
+    cancel_right_of_Mono big_k =
+        cancel_right
+          ((cancel_Mono f₂).0 (
+            Category.assoc a f₁ f₂
+            ∙ CommSq.w (IsPullback.to_comm_sq (dec big_k))
+            ∙ sym (Category.assoc b f₁ f₂)))
+          big_k
 
-pub mod InitialMonoClass where
-  instance abbrev pub encodes {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (InitialMonoClass 𝒞)
-  encodes = by_prf λ x _ _. x
+    -- If `(a, b)` is a kernel pair for `f₁` and `f₂` is mono, then `(a, b)` is a kernel pair for
+    -- `f₁ ≫ f₂`. The converse of `cancel_right_of_Mono`.
+    pub comp_of_Mono :
+        ⦃monof₂ : Mono f₂⦄ (small_k : IsKernelPair f₁ a b) → IsKernelPair (f₁ ≫ f₂) a b
+    comp_of_Mono small_k = enc (
+        IsPullback.mk sq (
+          Nonempty.intro (
+            PullbackCone.is_limit_aux t L (λ s. in_eq (ap (λ x. L s ≫ x) (ta ∙ sym ca) ∙ fk s))
+              (λ s. in_eq (ap (λ x. L s ≫ x) (tb ∙ sym cb) ∙ gk s))
+              λ s m hm. in_eq (
+                IsLimit.hom_ext (IsPullback.is_limit k) (
+                  PullbackCone.equalizer_ext (IsPullback.cone k)
+                    (ap (λ x. m ≫ x) (ca ∙ sym ta) ∙ hm WalkingCospan.left ∙ sym (fk s))
+                    (ap (λ x. m ≫ x) (cb ∙ sym tb) ∙ hm WalkingCospan.right ∙ sym (gk s)))))))
+      where
+        k : IsPullback a b f₁ f₁
+        k = dec small_k
 
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (InitialMonoClass 𝒞)
-  mere = Root.mere λ x _ _. x
+        sq : CommSq a b (f₁ ≫ f₂) (f₁ ≫ f₂)
+        sq = CommSq.mk (in_eq (CommSq.w_assoc k.to_comm_sq' f₂))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub mk : (is_initial_mono_from : (I X : C) (hI : IsInitial 𝒞 I) → Mono (IsInitial.to hI X))
-        → InitialMonoClass 𝒞
-    mk is_initial_mono_from = record { is_initial_mono_from' = is_initial_mono_from }
+        t : PullbackCone (f₁ ≫ f₂) (f₁ ≫ f₂)
+        t = PullbackCone.mk a b (in_eq (CommSq.w sq))
 
-    pub IsInitial-Mono_from :
-        ⦃i : InitialMonoClass 𝒞⦄ {I : C} (X : C) (hI : IsInitial 𝒞 I) → Mono (IsInitial.to hI X)
-    IsInitial-Mono_from ⦃i⦄ {I} X hI = dec (enc i.is_initial_mono_from' ⬝ I ⬝ X ⬝ hI)
+        w : (s : PullbackCone (f₁ ≫ f₂) (f₁ ≫ f₂))
+            → PullbackCone.fst s ≫ f₁ ≡ PullbackCone.snd s ≫ f₁
+        w s =
+            (cancel_Mono f₂).0
+              (Category.assoc _ _ _ ∙ PullbackCone.condition s ∙ sym (Category.assoc _ _ _))
 
-pub from InitialMonoClass use encodes as InitialMonoClass-encodes, mere as InitialMonoClass-mere
+        L : (s : PullbackCone (f₁ ≫ f₂) (f₁ ≫ f₂)) → s.pt ⟶⟨ 𝒞 ⟩ t.pt
+        L s = lift small_k (PullbackCone.fst s) (PullbackCone.snd s) (in_eq (w s))
 
-pub mod IsInitial where
-  pub Mono-from {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imC : InitialMonoClass 𝒞⦄ {I X : C}
-      (hI : IsInitial 𝒞 I) (f : I ⟶⟨ 𝒞 ⟩ X)
-      → Mono f
-  Mono-from {X} hI f =
-      subst Mono (sym (hom_ext hI f (to hI X))) (InitialMonoClass.IsInitial-Mono_from X hI)
+        ta : PullbackCone.fst t ≡ a
+        ta = refl
 
-pub mod InitialMonoClass where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : C} where
-    -- To show a category is an `InitialMonoClass` it suffices to give an initial object such that
-    -- every morphism out of it is a monomorphism.
-    pub of_IsInitial :
-        (hI : IsInitial 𝒞 I) (h : (X : C) → Mono (IsInitial.to hI X)) → InitialMonoClass 𝒞
-    of_IsInitial hI h = mk λ I' X hI'.
-        rw
-          (IsInitial.hom_ext hI' (IsInitial.to hI' X)
-            ((IsInitial.unique_up_to_iso hI' hI).hom ≫ IsInitial.to hI X))
-          let instance ii = Iso.is_iso_hom (IsInitial.unique_up_to_iso hI' hI) in
-            mono_comp _ _ ⦃monof = h X⦄
+        tb : PullbackCone.snd t ≡ b
+        tb = refl
 
-    -- To show a category is an `InitialMonoClass` it suffices to show the unique morphism from an
-    -- initial object to a terminal object is a monomorphism.
-    pub of_IsTerminal : {T : C} (hI : IsInitial 𝒞 I) (hT : IsTerminal 𝒞 T)
-        → Mono (IsInitial.to hI T)
-        → InitialMonoClass 𝒞
-    of_IsTerminal hI hT h =
-        of_IsInitial hI
-          λ X. Mono.of_Mono_fac {f = IsTerminal.from hT X} ⦃monoh = h⦄ (IsInitial.hom_ext hI _ _)
+        ca : PullbackCone.fst (IsPullback.cone k) ≡ a
+        ca = refl
 
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-    ⦃𝒥 : Category {μ, ν} J⦄ {X : J} where
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given an initial object of `J`, construct a cone for `J`.
-  -- In `limit_of_diagram_initial` we show it is a limit cone.
-  abbrev pub cone_of_diagram_initial : (tX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) → Cone F
-  cone_of_diagram_initial tX F = record {
-    pt = F.obj X;
-    π = record {
-      out = record {
-        app = λ j. F $₁ IsInitial.to tX j;
-        naturality' =
-            unfold law in
-            enc
-              {P = (j j' : J) (k : j ⟶⟨ 𝒥 ⟩ j')
-                → (Functor.const 𝒥 𝒞).obj (F.obj X) $₁ k ≫ F $₁ IsInitial.to tX j'
-                  ≐ F $₁ IsInitial.to tX j ≫ F $₁ k}
-              λ j j' k.
-                rw (← Functor.map-comp, Category.id-comp,
-                    IsInitial.hom_ext tX (IsInitial.to tX j ≫ k) (IsInitial.to tX j'))
-                  in_refl;
-      };
-    };
-  }
+        cb : PullbackCone.snd (IsPullback.cone k) ≡ b
+        cb = refl
 
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given a terminal object of `J`, construct a cocone for `J`.
-  -- In `colimit_of_diagram_terminal` we show it is a colimit cocone.
-  abbrev pub cocone_of_diagram_terminal : (tX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) → Cocone F
-  cocone_of_diagram_terminal tX F = record {
-    pt = F.obj X;
-    ι = record {
-      out = record {
-        app = λ j. F $₁ IsTerminal.from tX j;
-        naturality' =
-            unfold law in
-            enc
-              {P = (X' Y : J) (f : X' ⟶⟨ 𝒥 ⟩ Y)
-                → F $₁ f ≫ F $₁ IsTerminal.from tX Y
-                  ≡ F $₁ IsTerminal.from tX X' ≫ (Functor.const 𝒥 𝒞).obj (F.obj X) $₁ f}
-              λ _ _. dec (in_all (
-                  NatTrans.mk-naturality_symm {F = (Functor.const 𝒥 𝒞).obj (F.obj X)} {G = F}
-                    (λ j. F $₁ IsTerminal.from tX j)
-                    λ j j' k. in_eq (
-                      rw (Category.comp-id, ← Functor.map-comp,
-                          IsTerminal.hom_ext tX (k ≫ IsTerminal.from tX j) (IsTerminal.from tX j'))
-                        refl)));
-      };
-    };
-  }
+        fk : (s : PullbackCone (f₁ ≫ f₂) (f₁ ≫ f₂))
+            → L s ≫ PullbackCone.fst (IsPullback.cone k) ≡ PullbackCone.fst s
+        fk s = ap (λ x. L s ≫ x) ca ∙ lift-fst small_k _ _ (in_eq (w s))
 
-  pub cone_of_diagram_initial-pt :
-      (tX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) → (cone_of_diagram_initial tX F).pt ≡ F.obj X
-  cone_of_diagram_initial-pt tX F = refl
+        gk : (s : PullbackCone (f₁ ≫ f₂) (f₁ ≫ f₂))
+            → L s ≫ PullbackCone.snd (IsPullback.cone k) ≡ PullbackCone.snd s
+        gk s = ap (λ x. L s ≫ x) cb ∙ lift-snd small_k _ _ (in_eq (w s))
 
-  pub cone_of_diagram_initial-π-app : (tX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) (j : J)
-      → (⇓ (cone_of_diagram_initial tX F).π).app j ≡ F $₁ IsInitial.to tX j
-  cone_of_diagram_initial-π-app tX F j = refl
+  mod _ {R X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {a b : R ⟶⟨ 𝒞 ⟩ X} (k : IsKernelPair f a b) where
+    -- If `(a, b)` is the kernel pair of `f`, and `f` is a coequalizer morphism for some parallel
+    -- pair, then `f` is a coequalizer morphism of `a` and `b`.
+    unfoldable pub to_coequalizer : (r : RegularEpi f)
+        → IsColimit (Cofork.of_π f (in_eq (CommSq.w (dec {P = IsPullback a b f f} k).to_comm_sq')))
+    to_coequalizer r =
+        Cofork.IsColimit.mk _ (λ s. Cofork.IsColimit.desc r.is_colimit (Cofork.π s) (p s))
+          (λ s. in_eq (Cofork.IsColimit.π-desc' r.is_colimit _ (p s)))
+          λ s m w. in_eq (
+            Cofork.IsColimit.hom_ext r.is_colimit
+              (w ∙ sym (Cofork.IsColimit.π-desc' r.is_colimit _ (p s))))
+      where
+        p : (s : Cofork a b) → r.left ≫ Cofork.π s ≐ r.right ≫ Cofork.π s
+        p s =
+            let c = PullbackCone.mk r.left r.right (in_eq (RegularEpi.w r)) in
+            let L = IsPullback.is_limit (dec k) in
+            let ht : L.lift c ≫ a ≡ r.left = IsLimit.fac L c WalkingCospan.left in
+            let kt : L.lift c ≫ b ≡ r.right = IsLimit.fac L c WalkingCospan.right in
+            in_eq (rw (← ht, Category.assoc, Cofork.condition s, ← Category.assoc, kt) refl)
 
-  pub cocone_of_diagram_terminal-pt :
-      (tX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) → (cocone_of_diagram_terminal tX F).pt ≡ F.obj X
-  cocone_of_diagram_terminal-pt tX F = refl
+    -- If `(a, b)` is the kernel pair of `f`, and `f` is a regular epimorphism, then
+    -- `f` is a coequalizer morphism of `a` and `b`.
+    unfoldable pub to_coequalizer' : ⦃ref : IsRegularEpi f⦄
+        → IsColimit (Cofork.of_π f (in_eq (CommSq.w (dec {P = IsPullback a b f f} k).to_comm_sq')))
+    to_coequalizer' = to_coequalizer (IsRegularEpi.get_struct f)
 
-  pub cocone_of_diagram_terminal-ι-app : (tX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) (j : J)
-      → (⇓ (cocone_of_diagram_terminal tX F).ι).app j ≡ F $₁ IsTerminal.from tX j
-  cocone_of_diagram_terminal-ι-app tX F j = refl
+  pullback_aux :
+      {W P Q V : C} {m : W ⟶⟨ 𝒞 ⟩ P} {m₁ : P ⟶⟨ 𝒞 ⟩ Q} {n : W ⟶⟨ 𝒞 ⟩ Q} {p : Q ⟶⟨ 𝒞 ⟩ V}
+      {q : P ⟶⟨ 𝒞 ⟩ V}
+      → m ≫ m₁ ≡ n
+      → m₁ ≫ p ≡ q
+      → m ≫ q ≡ n ≫ p
+  pullback_aux {m} hm hp = ap (m ≫◌) (sym hp) ∙ sym (Category.assoc _ _ _) ∙ eq-whisker hm _
 
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given an initial object of `J`, show the cone
-  -- `cone_of_diagram_initial` is a limit.
-  unfoldable pub limit_of_diagram_initial :
-      (tX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) → IsLimit (cone_of_diagram_initial tX F)
-  limit_of_diagram_initial tX F = record {
-    lift = λ S. (⇓ S.π).app X;
-    fac' = λ _ _. in_eq (simp Cone.w);
-    uniq' = λ _ _ w.
-        rw (← w X, IsInitial.hom_ext tX (IsInitial.to tX X) (𝟙⟨ 𝒥 ⟩ X))
-          (in_eq (simp (Functor.map-id, Category.comp-id)));
-  }
+  -- If `a₁ a₂ : A ⟶ Y` is a kernel pair for `g : Y ⟶ Z`, then a₁ ×_Z X and a₂ ×_Z X (A ×_Z X ⟶ Y
+  -- ×_Z X) is a kernel pair for Y ×_Z X ⟶ X.
+  pub pullback :
+      {X Y Z A : C} {g : Y ⟶⟨ 𝒞 ⟩ Z} {a₁ a₂ : A ⟶⟨ 𝒞 ⟩ Y} (h : IsKernelPair g a₁ a₂)
+      (f : X ⟶⟨ 𝒞 ⟩ Z) ⦃pulfg : HasPullback f g⦄ ⦃pulfa₁ : HasPullback f (a₁ ≫ g)⦄
+      → IsKernelPair
+          (pullback-fst f g)
+          (pullback-map f
+            (a₁ ≫ g)
+            f g
+            (𝟙⟨ 𝒞 ⟩ X)
+            a₁
+            (𝟙⟨ 𝒞 ⟩ Z)
+            (unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+            (𝒞.comp_id' A Z (a₁ ≫ g)))
+          (pullback-map f
+            (a₁ ≫ g)
+            f g
+            (𝟙⟨ 𝒞 ⟩ X)
+            a₂
+            (𝟙⟨ 𝒞 ⟩ Z)
+            (unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+            (coe 0 1
+              (i. (a₁ ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ out_eq (IsPullback.dec a₁ a₂ g g h).w' i)
+              (𝒞.comp_id' A Z (a₁ ≫ g))))
+  pullback {X} {Z} {A} {g} {a₁} {a₂} h f = enc (
+      IsPullback.mk (CommSq.mk (in_eq (m₁f ∙ sym m₂f))) (
+        Nonempty.intro (
+          PullbackCone.is_limit_aux _ L (λ s. in_eq (F1 s)) (λ s. in_eq (F2 s))
+            λ s m hm. in_eq (
+              pullback-hom_ext (pullback_aux (hm WalkingCospan.left) m₁f ∙ sym (Lf s)) (
+                PullbackCone.IsLimit.hom_ext (IsPullback.is_limit hk)
+                  (Category.assoc _ _ _
+                    ∙ pullback_aux (hm WalkingCospan.left) m₁s
+                    ∙ sym (lift-fst h _ _ _))
+                  (Category.assoc _ _ _
+                    ∙ pullback_aux (hm WalkingCospan.right) m₂s
+                    ∙ sym (lift-snd h _ _ _))
+                ∙ sym (Ls s))))))
+    where
+      hk : IsPullback a₁ a₂ g g
+      hk = dec h
 
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given a terminal object of `J`, show the cocone
-  -- `cocone_of_diagram_terminal` is a colimit.
-  unfoldable pub colimit_of_diagram_terminal :
-      (tX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) → IsColimit (cocone_of_diagram_terminal tX F)
-  colimit_of_diagram_terminal tX F = record {
-    desc = λ s. (⇓ s.ι).app X;
-    fac' = λ s j. in_eq (Cocone.w s (IsTerminal.from tX j));
-    uniq' = λ _ _ w.
-        rw (← w X, IsTerminal.hom_ext tX (IsTerminal.from tX X) (𝟙⟨ 𝒥 ⟩ X))
-          (in_eq (simp (Functor.map-id, Category.id-comp)));
-  }
+      m₁ : Root.pullback f (a₁ ≫ g) ⟶⟨ 𝒞 ⟩ Root.pullback f g
+      m₁ =
+          pullback-map f (a₁ ≫ g) f g (𝟙⟨ 𝒞 ⟩ X) a₁ (𝟙⟨ 𝒞 ⟩ Z)
+            (in_eq (rw (Category.comp-id, Category.id-comp))) (in_eq (Category.comp-id _))
 
-pub mod IsColimit where
-  pub IsIso-ι-app_of_IsTerminal {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃𝒥 : Category {μ, ν} J⦄ {F : 𝒥 ⥤ 𝒞} {c : Cocone F} (hc : IsColimit c) (X : J)
-      (hX : IsTerminal 𝒥 X)
-      → IsIso ((⇓ c.ι).app X)
-  unfolding cocone_point_unique_up_to_iso desc_cocone_morphism unique_up_to_iso
-      colimit_of_diagram_terminal
-  IsIso-ι-app_of_IsTerminal {F} hc X hX =
-      Iso.is_iso_inv (cocone_point_unique_up_to_iso hc (colimit_of_diagram_terminal hX F))
+      m₂ : Root.pullback f (a₁ ≫ g) ⟶⟨ 𝒞 ⟩ Root.pullback f g
+      m₂ =
+          pullback-map f (a₁ ≫ g) f g (𝟙⟨ 𝒞 ⟩ X) a₂ (𝟙⟨ 𝒞 ⟩ Z)
+            (in_eq (rw (Category.comp-id, Category.id-comp)))
+            (in_eq (Category.comp-id _ ∙ CommSq.w hk.to_comm_sq'))
 
-pub mod IsLimit where
-  pub IsIso-π-app_of_IsInitial {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃𝒥 : Category {μ, ν} J⦄ {F : 𝒥 ⥤ 𝒞} {c : Cone F} (hc : IsLimit c) (X : J) (hX : IsInitial 𝒥 X)
-      → IsIso ((⇓ c.π).app X)
-  unfolding cone_point_unique_up_to_iso lift_cone_morphism unique_up_to_iso limit_of_diagram_initial
-  IsIso-π-app_of_IsInitial {F} hc X hX =
-      Iso.is_iso_hom (cone_point_unique_up_to_iso hc (limit_of_diagram_initial hX F))
+      m₁f : m₁ ≫ pullback-fst f g ≡ pullback-fst f (a₁ ≫ g)
+      m₁f = pullback-lift-fst _ _ _ ∙ Category.comp-id _
 
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-    ⦃𝒥 : Category {μ, ν} J⦄ {X : J} where
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given a terminal object of `J`, construct a cone for `J`,
-  -- provided that the morphisms in the diagram are isomorphisms.
-  -- In `limit_of_diagram_terminal` we show it is a limit cone.
-  abbrev pub cone_of_diagram_terminal :
-      (hX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)⦄
-      → Cone F
-  cone_of_diagram_terminal hX F ⦃isoF⦄ = record {
-    pt = F.obj X;
-    π = record {
-      out = record {
-        app = λ x. CategoryTheory.inv (F $₁ IsTerminal.from hX x);
-        naturality' =
-            unfold law in
-            enc
-              {P = (X' Y : J) (f : X' ⟶⟨ 𝒥 ⟩ Y)
-                → (Functor.const 𝒥 𝒞).obj (F.obj X) $₁ f
-                    ≫ CategoryTheory.inv (F $₁ IsTerminal.from hX Y)
-                  ≐ CategoryTheory.inv (F $₁ IsTerminal.from hX X') ≫ F $₁ f}
-              λ i j f. in_eq (
-                simp (Category.id-comp,
-                  ap_proof (λ (x : F.obj i ⟶⟨ 𝒞 ⟩ F.obj X) x'. CategoryTheory.inv x ⦃I = x'⦄)
-                    {b = F $₁ (f ≫ IsTerminal.from hX j)}
-                    (rw (IsTerminal.hom_ext hX (IsTerminal.from hX i) (f ≫ IsTerminal.from hX j)))
-                    (isoF i X (IsTerminal.from hX i)),
-                  IsIso.eq-inv-comp, IsIso.comp-inv-eq, ← Functor.map-comp));
-      };
-    };
-  }
+      m₂f : m₂ ≫ pullback-fst f g ≡ pullback-fst f (a₁ ≫ g)
+      m₂f = pullback-lift-fst _ _ _ ∙ Category.comp-id _
 
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given an initial object of `J`, construct a cocone for `J`,
-  -- provided that the morphisms in the diagram are isomorphisms.
-  -- In `colimit_of_diagram_initial` we show it is a colimit cocone.
-  abbrev pub cocone_of_diagram_initial :
-      (hX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : j ⟶⟨ 𝒥 ⟩ i) → IsIso (F $₁ f)⦄
-      → Cocone F
-  cocone_of_diagram_initial hX F = record {
-    pt = F.obj X;
-    ι = record {
-      out = record {
-        app = λ x. CategoryTheory.inv (F $₁ IsInitial.to hX x);
-        naturality' =
-            unfold law in
-            enc
-              {P = (X' Y : J) (f : X' ⟶⟨ 𝒥 ⟩ Y)
-                → F $₁ f ≫ CategoryTheory.inv (F $₁ IsInitial.to hX Y)
-                  ≡ CategoryTheory.inv (F $₁ IsInitial.to hX X')
-                    ≫ (Functor.const 𝒥 𝒞).obj (F.obj X) $₁ f}
-              λ _ _. dec (in_all (
-                  NatTrans.mk-naturality_symm {F = (Functor.const 𝒥 𝒞).obj (F.obj X)} {G = F}
-                    (λ x. CategoryTheory.inv (F $₁ IsInitial.to hX x))
-                    λ X' Y f. in_eq (
-                      rw Category.comp-id (
-                        (IsIso.eq-comp-inv _).1 (
-                          (IsIso.inv-comp-eq _).1 (
-                            rw (← Functor.map-comp,
-                                IsInitial.hom_ext hX (IsInitial.to hX Y ≫ f) (IsInitial.to hX X'))
-                              refl))))));
-      };
-    };
-  }
+      m₁s : m₁ ≫ pullback-snd f g ≡ pullback-snd f (a₁ ≫ g) ≫ a₁
+      m₁s = pullback-lift-snd _ _ _
 
-  pub cone_of_diagram_terminal-pt :
-      (hX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)⦄
-      → (cone_of_diagram_terminal hX F).pt ≡ F.obj X
-  cone_of_diagram_terminal-pt hX F = refl
+      m₂s : m₂ ≫ pullback-snd f g ≡ pullback-snd f (a₁ ≫ g) ≫ a₂
+      m₂s = pullback-lift-snd _ _ _
 
-  pub cocone_of_diagram_initial-ι-app :
-      (hX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : j ⟶⟨ 𝒥 ⟩ i) → IsIso (F $₁ f)⦄ (x : J)
-      → (⇓ (cocone_of_diagram_initial hX F).ι).app x ≡ CategoryTheory.inv (F $₁ IsInitial.to hX x)
-  cocone_of_diagram_initial-ι-app hX F x = refl
+      hl : (s : PullbackCone (pullback-fst f g) (pullback-fst f g)) → s.pt ⟶⟨ 𝒞 ⟩ A
+      hl s =
+          lift h (PullbackCone.fst s ≫ pullback-snd f g) (PullbackCone.snd s ≫ pullback-snd f g) (
+            in_eq (
+              rw (Category.assoc, Category.assoc, ← pullback-condition, ← Category.assoc,
+                ← Category.assoc, PullbackCone.condition s)))
 
-  pub cone_of_diagram_terminal-π-app :
-      (hX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)⦄ (x : J)
-      → (⇓ (cone_of_diagram_terminal hX F).π).app x ≡ CategoryTheory.inv (F $₁ IsTerminal.from hX x)
-  cone_of_diagram_terminal-π-app hX F x = refl
+      L : (s : PullbackCone (pullback-fst f g) (pullback-fst f g))
+          → s.pt ⟶⟨ 𝒞 ⟩ Root.pullback f (a₁ ≫ g)
+      L s = pullback-lift (PullbackCone.fst s ≫ pullback-fst f g) (hl s) (
+          in_eq (
+            rw (Category.assoc, pullback-condition)
+              (sym (lift-fst_assoc h _ _ _ g ∙ Category.assoc _ _ _))))
 
-  pub cocone_of_diagram_initial-pt :
-      (hX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : j ⟶⟨ 𝒥 ⟩ i) → IsIso (F $₁ f)⦄
-      → (cocone_of_diagram_initial hX F).pt ≡ F.obj X
-  cocone_of_diagram_initial-pt hX F = refl
+      Lf : (s : PullbackCone (pullback-fst f g) (pullback-fst f g))
+          → L s ≫ pullback-fst f (a₁ ≫ g) ≡ PullbackCone.fst s ≫ pullback-fst f g
+      Lf s = pullback-lift-fst _ _ _
 
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given a terminal object of `J` and that the morphisms in the
-  -- diagram are isomorphisms, show the cone `cone_of_diagram_terminal` is a limit.
-  unfoldable pub limit_of_diagram_terminal :
-      (hX : IsTerminal 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)⦄
-      → IsLimit (cone_of_diagram_terminal hX F)
-  limit_of_diagram_terminal hX F = record {
-    lift = λ S. (⇓ S.π).app X;
-    fac' = λ s j. in_eq (of_true (
-          simp (IsIso.comp-inv-eqᵖ (F $₁ IsTerminal.from hX j) {f = (⇓ s.π).app X},
-            Cone.w s (IsTerminal.from hX j), eq_self ((⇓ s.π).app X))));
-    uniq' = λ _ _ x. via (x X) (simp (IsIso.comp-inv-eqᵖ, Cone.w));
-  }
+      Ls : (s : PullbackCone (pullback-fst f g) (pullback-fst f g))
+          → L s ≫ pullback-snd f (a₁ ≫ g) ≡ hl s
+      Ls s = pullback-lift-snd _ _ _
 
-  -- From a functor `F : 𝒥 ⥤ 𝒞`, given an initial object of `J` and that the morphisms in the
-  -- diagram are isomorphisms, show the cone `cocone_of_diagram_initial` is a colimit.
-  unfoldable pub colimit_of_diagram_initial :
-      (hX : IsInitial 𝒥 X) (F : 𝒥 ⥤ 𝒞) ⦃isoF : (i j : J) (f : j ⟶⟨ 𝒥 ⟩ i) → IsIso (F $₁ f)⦄
-      → IsColimit (cocone_of_diagram_initial hX F)
-  colimit_of_diagram_initial hX F = record {
-    desc = λ s. (⇓ s.ι).app X;
-    fac' = of_true (simp (Cocone.w, IsIso.inv-comp-eqᵖ, logicᵖ));
-    uniq' = λ _ _ x. via (x X) (simp (IsIso.inv-comp-eqᵖ, Cocone.w));
-  }
+      F1 : (s : PullbackCone (pullback-fst f g) (pullback-fst f g)) → L s ≫ m₁ ≡ PullbackCone.fst s
+      F1 s =
+          pullback-hom_ext (Category.assoc _ _ _ ∙ ap (L s ≫◌) m₁f ∙ Lf s)
+            (Category.assoc _ _ _ ∙ pullback_aux (Ls s) (sym m₁s) ∙ lift-fst h _ _ _)
 
-pub mod IsIso where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
-    -- Any morphism between terminal objects is an isomorphism.
-    pub of_IsTerminal : (hX : IsTerminal 𝒞 X) (hY : IsTerminal 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso f
-    of_IsTerminal hX hY f =
-        intro (∣ (IsTerminal.from hX Y, (IsTerminal.hom_ext hX _ _, IsTerminal.hom_ext hY _ _)) ∣₁)
+      F2 : (s : PullbackCone (pullback-fst f g) (pullback-fst f g)) → L s ≫ m₂ ≡ PullbackCone.snd s
+      F2 s =
+          pullback-hom_ext
+            (Category.assoc _ _ _ ∙ ap (L s ≫◌) m₂f ∙ Lf s ∙ PullbackCone.condition s)
+            (Category.assoc _ _ _ ∙ pullback_aux (Ls s) (sym m₂s) ∙ lift-snd h _ _ _)
 
-    -- Any morphism between initial objects is an isomorphism.
-    pub of_IsInitial : (hY : IsInitial 𝒞 Y) (hX : IsInitial 𝒞 X) (f : Y ⟶⟨ 𝒞 ⟩ X) → IsIso f
-    of_IsInitial hY hX f =
-        intro (∣ (IsInitial.to hX Y, (IsInitial.hom_ext hY _ _, IsInitial.hom_ext hX _ _)) ∣₁)
+  mod _ {R X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {a : R ⟶⟨ 𝒞 ⟩ X} where
+    pub Mono-of_IsIso-fst : {b : R ⟶⟨ 𝒞 ⟩ X} (h : IsKernelPair f a b) ⦃isoa : IsIso a⦄ → Mono f
+    Mono-of_IsIso-fst {b} h =
+        let hp = dec h in
+        let l = IsPullback.is_limit {g = f} hp in
+        let s = PullbackCone.IsLimit.lift' l (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) (in_eq (rw Category.id-comp)) in
+        let (h₁, h₂) = out_and s.1 in
+        let c = IsPullback.cone {fst = a} {snd = b} {f = f} hp in
+        let e1 = IsPullback.cone-fst hp in
+        let sa : s.0 ≡ CategoryTheory.inv a =
+          (IsIso.eq-comp-inv a).1 (sym (ap (s.0 ≫◌) e1) ∙ out_eq h₁)
+          ∙ Category.id-comp (CategoryTheory.inv a) in
+        let k : PullbackCone.snd c ≡ a =
+          (IsIso.inv-comp-eq a).0 (sym (ap (◌≫ PullbackCone.snd c) sa) ∙ out_eq h₂)
+          ∙ Category.comp-id a in
+        Mono.intro λ Z g₁ g₂ e.
+          let t = PullbackCone.IsLimit.lift' l g₁ g₂ (in_eq e) in
+          let (p, q) = out_and t.1 in
+          sym (out_eq p) ∙ ap (t.0 ≫◌) e1 ∙ ap (t.0 ≫◌) (sym k) ∙ out_eq q
 
-pub mod IsInitial where
-  -- An initial object is terminal in the opposite category.
-  unfoldable pub op {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (hX : IsInitial 𝒞 X)
-      → IsTerminal (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀)
-  op C ⦃𝒞⦄ hX =
-      IsTerminal.of_unique_hom (λ x. (to hX x.unop) ᵒᵖ₁)
-        λ x x'. in_eq (
-          Injective.unfold (Quiver.Hom-unop_inj ⦃quiC = 𝒞.to_quiver⦄) x' _
-            (hom_ext hX (x' ᵘⁿᵒᵖ₁) _))
+    pub Mono-of_eq-fst-snd' : (h : IsKernelPair f a a) → Mono f
+    Mono-of_eq-fst-snd' h = Mono.mk (dec
+          (in_all₃ λ Z g₁ g₂. in_all λ e. in_eq (sym (lift-fst h g₁ g₂ e) ∙ lift-snd h g₁ g₂ e)))
 
-pub mod IsTerminal where
-  -- A terminal object is initial in the opposite category.
-  unfoldable pub op {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (hX : IsTerminal 𝒞 X)
-      → IsInitial (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀)
-  unfolding Injectiveᵖ
-  op C hX =
-      IsInitial.of_unique_hom (λ x. (IsTerminal.from hX x.unop) ᵒᵖ₁)
-        (dec (
-          in_all λ x. in_all λ x'. in_eq (out_eq (
-              Quiver.Hom-unop_inj
-              ⬝ x'
-              ⬝ Quiver.Hom-op (IsTerminal.from hX x.unop)
-              ⬝ in_eq (hom_ext hX _ _)))))
+    pub Mono-of_eq-fst-snd : {b : R ⟶⟨ 𝒞 ⟩ X} (h : IsKernelPair f a b) (e : a ≡ b) → Mono f
+    Mono-of_eq-fst-snd h e = Mono-of_eq-fst-snd' (subst (IsKernelPair f a) (sym e) h)
 
-pub mod IsInitial where
-  -- An initial object in the opposite category is terminal in the original category.
-  unfoldable pub unop {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C ᵒᵖ} (hX : IsInitial (𝒞 ᵒᵖᶜ) X)
-      → IsTerminal 𝒞 X.unop
-  unop C hX =
-      IsTerminal.of_unique_hom (λ x. (to hX (x ᵒᵖ₀)) ᵘⁿᵒᵖ₁)
-        λ x x'. in_eq (Injective.unfold Quiver.Hom-op_inj x' _ (hom_ext hX (x' ᵒᵖ₁) _))
+    pub IsIso-of_Mono : {b : R ⟶⟨ 𝒞 ⟩ X} (h : IsKernelPair f a b) ⦃monof : Mono f⦄ → IsIso a
+    IsIso-of_Mono {b} h =
+        let P =
+          IsPullback.is_limit (dec {P = IsPullback (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) f f} (id_of_Mono f)) in
+        let Q = IsPullback.is_limit (dec {P = IsPullback a b f f} h) in
+        let e : (IsLimit.cone_point_unique_up_to_iso P Q).inv ≫ 𝟙⟨ 𝒞 ⟩ X ≡ a =
+          IsLimit.cone_point_unique_up_to_iso-inv-comp P Q WalkingCospan.left in
+        subst IsIso (rw Category.comp-id at e)
+          (Iso.is_iso_inv (IsLimit.cone_point_unique_up_to_iso P Q))
 
-pub mod IsTerminal where
-  -- A terminal object in the opposite category is initial in the original category.
-  unfoldable pub unop {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C ᵒᵖ} (hX : IsTerminal (𝒞 ᵒᵖᶜ) X)
-      → IsInitial 𝒞 X.unop
-  unfolding Injectiveᵖ
-  unop C hX =
-      IsInitial.of_unique_hom (λ x. (IsTerminal.from hX (x ᵒᵖ₀)) ᵘⁿᵒᵖ₁)
-        (dec (
-          in_all λ x. in_all λ x'. in_eq (out_eq (
-              Quiver.Hom-op_inj
-              ⬝ x'
-              ⬝ Quiver.Hom-unop (IsTerminal.from hX (Opposite.op x))
-              ⬝ in_eq (hom_ext hX _ _)))))
+    pub of_IsIso_of_Mono : ⦃isoa : IsIso a⦄ ⦃monof : Mono f⦄ → IsKernelPair f a a
+    of_IsIso_of_Mono =
+        let s : IsPullback a a (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) =
+          IsPullback.of_horiz_IsIso (CommSq.mk in_refl) in
+        let t : IsPullback (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) f f = dec (id_of_Mono f) in
+        let r = rw (Category.comp-id a, Category.id-comp f) at (IsPullback.paste_vert s t) in enc r
 
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {X : D} where
-    -- The constant functor returning a specific terminal object is indeed terminal.
-    unfoldable pub is_terminal_const :
-        (hX : IsTerminal 𝒟 X) → IsTerminal (𝒞 ⥤ᶜ 𝒟) ((const 𝒞 𝒟).obj X)
-    is_terminal_const hX =
-        let instance i𝒞 = 𝒞 in
-        IsTerminal.of_unique_hom
-          (λ Y. ⇑ (record {
-            app = λ Z. IsTerminal.from hX (Y.obj Z);
-            naturality' =
-                enc
-                  {P = (X' Y' : C) (f : X' ⟶⟨ 𝒞 ⟩ Y')
-                    → Y $₁ f ≫ IsTerminal.from hX (Y.obj Y')
-                      ≐ IsTerminal.from hX (Y.obj X') ≫ (const 𝒞 𝒟).obj X $₁ f}
-                  λ _ _ _. in_eq (simp (IsTerminal.comp_from, Category.comp-id));
-          }))
-          λ Y m. in_eq (NatTrans.ext' (fun_ext λ Z. IsTerminal.hom_ext hX _ _))
+  -- The kernel pair provided by `HasPullback f f` fits into an `IsKernelPair`.
+  pub of_HasPullback : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulf : HasPullback f f⦄
+      → IsKernelPair f (pullback-fst f f) (pullback-snd f f)
+  of_HasPullback f = enc (IsPullback.of_HasPullback f f)
 
-    -- The constant functor returning a specific initial object is indeed initial.
-    unfoldable pub is_initial_const : (hX : IsInitial 𝒟 X) → IsInitial (𝒞 ⥤ᶜ 𝒟) ((const 𝒞 𝒟).obj X)
-    is_initial_const hX =
-        let instance i𝒞 = 𝒞 in
-        IsInitial.of_unique_hom
-          (λ Y. ⇑ (record {
-            app = λ Z. IsInitial.to hX (Y.obj Z);
-            naturality' = in_all₃ λ _ _ _. in_eq (IsInitial.hom_ext hX _ _);
-          }))
-          λ Y m. in_eq (NatTrans.ext' (fun_ext λ Z. IsInitial.hom_ext hX _ _))
+pub from IsKernelPair use
+    subsingleton as IsKernelPair-subsingleton, inhabited as IsKernelPair-inhabited
 
-  mod _ {ℓ κ μ ν} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {X : D} where
-    pub is_initial_const_to_app : (hX : IsInitial 𝒟 X) (F : 𝒞 ⥤ 𝒟) (Y : C)
-        → (⇓ (IsInitial.to (is_initial_const 𝒞 hX) F)).app Y ≡ IsInitial.to hX (F.obj Y)
-    unfolding is_initial_const IsInitial.of_unique IsInitial.of_unique_hom IsInitial.to
-    is_initial_const_to_app hX F Y = refl
-
-    pub is_terminal_const_from_app : (hX : IsTerminal 𝒟 X) (F : 𝒞 ⥤ 𝒟) (Y : C)
-        → (⇓ (IsTerminal.from (is_terminal_const 𝒞 hX) F)).app Y ≡ IsTerminal.from hX (F.obj Y)
-    unfolding is_terminal_const IsTerminal.from IsTerminal.of_unique IsTerminal.of_unique_hom
-    is_terminal_const_from_app hX F Y = refl
+pub mod IsRegularEpi where
+  pub exists_of_IsKernelPair {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (π : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃reπ : IsRegularEpi π⦄ {Z : C} {fst snd : Z ⟶⟨ 𝒞 ⟩ X} (h : IsKernelPair π fst snd) {W : C}
+      (f : X ⟶⟨ 𝒞 ⟩ W) (w : fst ≫ f ≡ snd ≫ f)
+      → ∃ λ (g : Y ⟶⟨ 𝒞 ⟩ W). π ≫ g ≡ f
+  exists_of_IsKernelPair π {fst} {snd} h f w =
+      let p =
+        Cofork.IsColimit.π-desc {t = Cofork.of_π f (in_eq w)} (IsKernelPair.to_coequalizer' h) in
+      ∣ ((IsKernelPair.to_coequalizer' h).desc (Cofork.of_π f (in_eq w)),
+        rw (Cofork.π-of_π π (in_eq (CommSq.w (dec {P = IsPullback fst snd π π} h).to_comm_sq')),
+            Cofork.π-of_π f (in_eq w))
+          at p) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (IsTerminal.comp_from, IsTerminal.from_self, IsInitial.to_comp,
-    IsInitial.to_self, IsTerminal.unique_up_to_iso-inv, IsInitial.unique_up_to_iso-hom,
-    Functor.is_initial_const_to_app, Functor.is_terminal_const_from_app,
-    IsTerminal.unique_up_to_iso-hom, IsInitial.unique_up_to_iso-inv)
+pub ruleset simps = (IsKernelPair.lift-fst, IsKernelPair.lift-snd, IsKernelPair.lift-snd_assoc,
+    IsKernelPair.lift-fst_assoc)

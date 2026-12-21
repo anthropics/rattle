@@ -1,61 +1,52 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A value written out in constructors is nested as deep as it is long, and the converter recurses
-//! as deep as a term is nested. This runs the built program, since the room is made in `main`.
+//! 'port' runs Agda and then writes modules, whose 'use' paths begin with the name that antt-project.json gives
+//! the library. This runs the built program, since the order of the two is `main`'s.
 
+use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-/// 'big = suc (suc … zero)', twenty thousand deep: on the main thread's 8 MiB the program ended with
-/// "has overflowed its stack".
+/// With no project file beside the output folder, 'port' says so and Agda is never started: a dump of a large
+/// library takes long, and its end is no time to learn that a file was missing from the start.
 #[test]
-fn a_numeral_twenty_thousand_deep_is_emitted() {
-    const DEPTH: usize = 20_000;
-    let dir = std::env::temp_dir().join(format!("agda2antt-deep-{}", std::process::id()));
+fn port_asks_for_the_project_file_before_it_runs_agda() {
+    let dir = std::env::temp_dir().join(format!("agda2antt-first-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("deep.agda-lib"), "name: deep\ninclude: .\n").unwrap();
-    // (the converter finds a name's module by that module's source file)
-    std::fs::write(dir.join("Deep.agda"), "").unwrap();
-    // (and the antt library's name in the project file beside the output folder)
-    let project = r#"{"name": "deep"}"#;
+    std::fs::write(dir.join("l.agda-lib"), "name: l\ninclude: .\n").unwrap();
+    std::fs::write(dir.join("M.agda"), "").unwrap();
+    // a stand-in for Agda, which leaves a mark when it is started
+    let (agda, mark) = (dir.join("agda"), dir.join("agda-was-started"));
+    let script = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", mark.display());
+    std::fs::write(&agda, script).unwrap();
+    std::fs::set_permissions(&agda, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let port = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_agda2antt"))
+            .arg("port")
+            .arg("--agda")
+            .arg(&agda)
+            .arg("--library")
+            .arg(dir.join("l.agda-lib"))
+            .arg("--work")
+            .arg(dir.join("work"))
+            .arg("--out")
+            .arg(dir.join("src"))
+            .arg("M")
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (ok, said) = port();
+    assert!(!ok && said.contains("antt-project.json"), "{said}");
+    assert!(!mark.exists(), "Agda was started: {said}");
+    // (the control: with the file there the stand-in is started, so the mark would have shown it)
+    let project = r#"{"name": "l"}"#;
     std::fs::write(dir.join("antt-project.json"), project).unwrap();
-    let (nat, zero, suc) = (
-        r#"["Deep.ℕ" 2 1]"#,
-        r#"["Deep.ℕ.zero" 4 1]"#,
-        r#"["Deep.ℕ.suc" 6 1]"#,
-    );
-    let big = format!(
-        "{}(con {zero}){}",
-        format!("(con {suc} (arg vrw ").repeat(DEPTH),
-        "))".repeat(DEPTH)
-    );
-    let dump = format!(
-        "(begin)\n\
-         (entry {nat} (type (sort (slit 0))) (data 0 {zero} {suc}) (fixity non unrelated))\n\
-         (entry {zero} (type (def {nat})) (data-cons {nat} w) (fixity non unrelated))\n\
-         (entry {suc} (type (pi vrw \"_\" (def {nat}) (def {nat}))) (data-cons {nat} w) (fixity non unrelated))\n\
-         (entry [\"Deep.big\" 8 1] (type (def {nat})) (function (clause (tel) (pats) {big})) (fixity non unrelated) (principal -))\n\
-         (end 4)\n"
-    );
-    std::fs::write(dir.join("Deep.dump"), dump).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_agda2antt"))
-        .args(["emit", "--agda", "/nonexistent/agda", "--library"])
-        .arg(dir.join("deep.agda-lib"))
-        .arg("--work")
-        .arg(dir.join("work"))
-        .arg("--out")
-        .arg(dir.join("src"))
-        .arg(dir.join("Deep.dump"))
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{:?}\n{stderr}", out.status);
-    let text = std::fs::read_to_string(dir.join("src/Deep.antt")).unwrap();
-    assert_eq!(
-        text.matches("suc").count(),
-        DEPTH + 1,
-        "one more in the data declaration"
-    );
+    let (ok, said) = port();
+    assert!(!ok && mark.exists(), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }

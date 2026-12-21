@@ -1,191 +1,158 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `keep`'s tree comes to.
+-- What the samples share: they aren't generic, and pass words in registers.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.flat_tests.specs.Lemmas.Reading.Plain use stores
-from Rattle.flat_tests.specs.Samples use keep
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.flat_ir.specs.Meaning use word_for
+from Rattle.flat_ir.specs.Program use Placement, Program, is_among, parameter_keys, place_of
+use Rattle.flat_ir.specs.Words as Flat
+from Rattle.flat_rules.specs.Holding use Hiding
+from Rattle.flat_rules.specs.Lemmas.Accesses use StandsFor, plain_stands
+from Rattle.flat_rules.specs.Lemmas.Bytes use in_low_part
+from Rattle.flat_rules.specs.Lemmas.Entry use direct_signature, has_no_arguments, incoming_word
+from Rattle.flat_rules.specs.Running use IsRunning, reading
+from Rattle.flat_tests.specs.Lemmas.Settling use came
+from Rattle.o3_interface.specs.Boundary use entry_words
+from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_refinement_tests.specs.Lemmas.SubtractLowered use plain
-from Rattle.o3_refinement_tests.specs.Lemmas.Trees use finishes, returns_value
-from Rattle.o3_rules.specs.Lemmas.Function.Functions use whole_body
-from RattleDenotation.Context use has_type, performs
-from RattleDenotation.Denotation use
-    Flow, and_then, finish_with, or_fault, returned_value, returning, run_action, run_body, write
-from RattleDenotation.Expressions use
-    Locals, begin_storage, end_storage, evaluate, store_action, update
-from RattleDenotation.Operations use Call, Op, on_memory
+from Rattle.o3_rules.specs.Lemmas.Machine.Entering use IsTyped
+from Rattle.o3_tracking.specs.Activation use Activation, Describes, Public
+from Rattle.o3_tracking.specs.Words use Has, Received
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_refinement.specs.Convention use direct_passing, in_word, type_of, word_bytes
+from Rattle.x64_refinement.specs.Internal.Frame use an_int
+from Rattle.x64_refinement.specs.Lemmas.Values use
+    Represents, eq_of_same_type, represents_of_holds, scalar_of
+from Rattle.x64_refinement.specs.Linking use Linking, signature_in
+from RattleDenotation.Context use Context, has_type, performs
+from RattleDenotation.Denotation use Flow, context_of, normally, run_action, run_statement
+from RattleDenotation.Expressions use Locals, holds_of, read, store_action
+from RattleDenotation.Operations use Builtin, Call, Op
+from RattleFunction.Function use CallSite, routine_of
+from RattleFunction.Processor use Setting
 from RattleIntegers.Integer use ℤ
-from RattleLanguage.Bytes use Bytes, digits, read_digits
-use RattleLanguage.MemoryOp
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Syntax use
-    Body, Place, Ty, assign, copy, deref, load, local_types, return, skip, store, u64, ◌⨾◌
+from RattleLanguage.Bytes use digits
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Syntax use Body, Function, Operand, Place, Ty, store, u64
 from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use
-    Pointer, Value, fits, from_bits, int, no_provenance, ptr, to_bits, unit
-from RattleMachine.Thread use Computation
-from RattleTrees.Node use fault, op, ◌⊕◌
-from RattleTrees.Proofs.Tree use bind_assoc, fault-bind, node-bind, pure-bind
+from RattleLanguage.Types use Concrete, Declarations, scalar
+from RattleLanguage.Value use Pointer, Provenance, Value, fits, has_nan, int, ptr, unit
+from RattleTrees.Node use op, ◌⊕◌
+from RattleTrees.Proofs.Tree use bind_assoc, node-bind, pure-bind
 from RattleTrees.Tree use Tree, node, pure, ◌>>=◌
-from native.List use get_elem?
 from std.Bool use false, true
-from std.List use [], ◌∷◌
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub place : Place
-place = deref (copy 1) (Ty.int u64)
+abbrev pub plain_function : (parameters variables : List Ty) → Body → Function
+plain_function parameters variables body = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = parameters;
+  result = Ty.int u64;
+  variables = variables;
+  body = body;
+}
 
-abbrev pub giving : Body
-giving = return (copy 2) ⨾ skip
+-- ## Values
 
-abbrev pub loading : Body
-loading = assign 2 (load place) ⨾ giving
+pub is_u64 : (context : Context) (value : Value)
+    → has_type context value (Ty.int u64) ≡ true
+    → (n : ℤ) × (value ≡ int u64 n) × (fits u64 n ≡ true)
+is_u64 _ (int u64 n) is = (n, refl, grind_qf only is)
+is_u64 _ (int _ _) never = absurd (cc only never)
+is_u64 _ _ never = absurd (cc only never)
 
-abbrev pub image : ℤ → Bytes
-image a = digits (to_bits u64 a) no_provenance
+pub is_pointer : (context : Context) (value : Value)
+    → has_type context value Ty.raw_pointer ≡ true
+    → (pointer : Pointer) × (value ≡ ptr pointer)
+is_pointer _ (ptr pointer) _ = (pointer, refl)
+is_pointer _ _ never = absurd (cc only never)
 
-abbrev pub decode : Bytes → Option Value
-decode bytes = bind (read_digits 8 bytes) λ bits. some (int u64 (from_bits u64 bits))
+-- ## Calls
 
-mod _ (declarations : Declarations) (a : ℤ) where
-  abbrev pub outer : Locals
-  outer = get_elem? [ int u64 a ]
+mod _ (declarations : Declarations) (parameters variables : List Ty) (body : Body) where
+  pub is_plain : (arguments : List Concrete) (context : Context)
+      → context_of declarations (plain_function parameters variables body) arguments ≡ some context
+      → plain declarations ≡ context
+  is_plain arguments context found =
+      let f = plain_function parameters variables body in
+      some-injective _ context (
+        sym (
+          ap (context_of declarations f)
+            (has_no_arguments declarations f arguments context refl found))
+        ∙ found)
 
-  abbrev pub run : Body → Locals → Tree (Op ⊕ Call) Flow
-  run = run_body (plain declarations) (local_types keep)
+mod _ (linking : Linking) (it : Setting) (site : CallSite) (parameters variables : List Ty)
+    (body : Body)
+    (typed : IsTyped it.program.declarations (plain_function parameters variables body) site) where
+  pub returns_u64 : site.result_type ≡ scalar (Ty.int u64)
+  returns_u64 = sym (eq_of_same_type _ _ (only_if_found _ tt typed.checks).0)
 
-  abbrev pub finally : Flow → Computation
-  finally flow = and_then (run skip) flow >>= λ last.
-      or_fault (returned_value (plain declarations) (Ty.int u64) last)
+  pub has_signature :
+      site.way ≡ 0
+      → signature_in linking it (routine_of site) site.arguments ≡ record {
+        parameters =
+            map (λ value. direct_passing it.program.declarations (type_of value)) site.arguments;
+        result = in_word;
+      }
+  has_signature is_direct =
+      direct_signature linking it site is_direct (
+        has_no_arguments _ (plain_function parameters variables body) _ typed.context refl
+          typed.has_context)
+      ∙ rw returns_u64
 
-  abbrev pub ending : Value → Flow → Tree (Op ⊕ Call) Flow
-  ending pointer flow =
-      run_action (end_storage (plain declarations) (Ty.int u64) pointer) >>= λ _. pure flow
+pub pointer_in_word : (declarations : Declarations)
+    → declarations.target ≡ x86_64
+    → direct_passing declarations (scalar Ty.raw_pointer) ≡ in_word
+pointer_in_word _ is_for_x86 = rw is_for_x86
 
-  abbrev pub scope : Value → Tree (Op ⊕ Call) Flow
-  scope pointer =
-      or_fault (write (plain declarations) (local_types keep) outer 1 pointer) >>= λ inner.
-      run (store place (copy 0) ⨾ loading) inner >>= ending pointer
+pub incoming_value :
+    {call : Activation} {program : Program} {placement : Placement} (now : MirState) (bytes : Bytes)
+    (key : ℕ) (value : Value)
+    → let this = reading call program placement in
+      IsRunning call program placement
+      → is_among (parameter_keys program.stack_parameters) key ≡ true
+      → scalar_of value ≡ some (an_int u64)
+      → Received call.scene.names.parameters
+          (entry_words call.frame)
+          (place_of key)
+          (λ word. Has this now bytes value (word_bytes word))
+      → (n : ℕ) × (word_for (parameter_keys program.stack_parameters) (entry_words call.frame) key
+          ≡ some n)
+        × Represents (Public this now) n value
+incoming_value {call} {program} {placement} now bytes key value running listed is_word received =
+    let this = reading call program placement in
+    let (n, found, small, has) =
+      incoming_word key (λ word. Has this now bytes value (word_bytes word)) running listed
+        received in
+    (n, found,
+      represents_of_holds _ call.scene.host.is_linked.is_for_x86 (Describes this now) now.memory n
+        value _ is_word small has)
 
-  abbrev pub allocated : Pointer → Computation
-  allocated pointer = scope (ptr pointer) >>= finally
+pub came_stands :
+    (this : Activation) (hiding : Hiding) (now : MirState) (n : ℕ) (provenance : Provenance)
+    → Public this now provenance
+    → StandsFor this hiding now 8 (digits n provenance) (came n)
+came_stands this hiding now n provenance is_public i inside =
+    rw (in_low_part 8 i (Flat.plain n) Flat.unknown inside)
+      (plain_stands this hiding now 8 n provenance is_public i inside)
 
-  pub allocates :
-      declarations.target ≡ x86_64
-      → whole_body (plain declarations) keep outer
-        ≡ node (op (inl (on_memory (MemoryOp.allocate_stack 8 8))) allocated)
-  allocates is_for_x86 =
-      let o = on_memory (MemoryOp.allocate_stack 8 8) in
-      let acts : begin_storage (plain declarations) (Ty.int u64)
-          ≡ performs o λ pointer. some (ptr pointer) =
-        rw is_for_x86 in
-      let next = λ (pointer : Value). scope pointer >>= finally in
-      bind_assoc _ _ _
-      ∙ bind_assoc _ scope finally
-      ∙ ap (λ it. run_action it >>= next) acts
-      ∙ node-bind _ next
-      ∙ λ i. node (op (inl o) λ pointer. pure-bind (ptr pointer) next i)
+-- ## Trees
 
-  mod _ (pointer : Pointer) where
-    abbrev pub inner : Locals
-    inner = update outer 1 (ptr pointer)
-
-    abbrev pub after : Flow → Computation
-    after flow = ending (ptr pointer) flow >>= finally
-
-    abbrev pub stored_then : Computation
-    stored_then = run loading inner >>= after
-
-    abbrev pub assigned : Value → Computation
-    assigned value = finish_with (plain declarations) (local_types keep) inner 2 value >>= λ flow.
-        and_then (run giving) flow >>= after
-
-    abbrev pub decoded : Bytes → Computation
-    decoded bytes = or_fault (decode bytes) >>= assigned
-
-    pub stores_first :
-        declarations.target ≡ x86_64
-        → fits u64 a ≡ true
-        → (0 < pointer.address) × (pointer.address < 2 ^ 64)
-        → allocated pointer
-          ≡ node (op (inl (on_memory (MemoryOp.store pointer 8 8 (image a)))) λ _. stored_then)
-    stores_first is_for_x86 small is_word =
-        let context = plain declarations in
-        let o = on_memory (MemoryOp.store pointer 8 8 (image a)) in
-        let is_typed : has_type context (ptr pointer) Ty.non_null ≡ true =
-          rw is_for_x86 (grind_qf only is_word) in
-        let acts : store_action context inner place (copy 0) 0 ≡ performs o λ _. some unit =
-          rw (is_for_x86, small) in
-        let body = λ (locals : Locals).
-          run (store place (copy 0) ⨾ loading) locals >>= ending (ptr pointer) in
-        ap (λ test. or_fault (only_if test inner) >>= body >>= finally) is_typed
-        ∙ ap (λ t. t >>= finally) (pure-bind inner body)
-        ∙ bind_assoc _ (ending (ptr pointer)) finally
-        ∙ bind_assoc _ (and_then (run loading)) after
-        ∙ stores context (local_types keep) inner place (copy 0) o
-            (λ flow. and_then (run loading) flow >>= after) refl acts
-
-    pub loads :
-        declarations.target ≡ x86_64
-        → stored_then ≡ node (op (inl (on_memory (MemoryOp.load pointer 8 8))) decoded)
-    loads is_for_x86 =
-        let context = plain declarations in
-        let acts : evaluate context inner (load place)
-            ≡ performs (on_memory (MemoryOp.load pointer 8 8)) decode =
-          rw is_for_x86 in
-        bind_assoc _ (and_then (run giving)) after
-        ∙ bind_assoc _ (finish_with context (local_types keep) inner 2) _
-        ∙ ap (λ it. run_action it >>= assigned) acts
-        ∙ node-bind _ assigned
-
-    mod _ (bytes : Bytes) where
-      pub faults_unless_number : read_digits 8 bytes ≡ none → decoded bytes ≡ node fault
-      faults_unless_number missing =
-          ap
-            (λ found.
-              or_fault (bind found λ bits. some (int u64 (from_bits u64 bits))) >>= assigned)
-            missing
-          ∙ fault-bind assigned
-
-      mod _ (bits : ℕ) (reads : read_digits 8 bytes ≡ some bits) where
-        assigns : decoded bytes ≡ assigned (int u64 (from_bits u64 bits))
-        assigns =
-            ap
-              (λ found.
-                or_fault (bind found λ own. some (int u64 (from_bits u64 own))) >>= assigned)
-              reads
-            ∙ pure-bind _ assigned
-
-        pub faults_unless_fits : fits u64 (from_bits u64 bits) ≡ false → decoded bytes ≡ node fault
-        faults_unless_fits is_not = assigns ∙ rw is_not (fault-bind _)
-
-        pub frees :
-            fits u64 (from_bits u64 bits) ≡ true
-            → decoded bytes
-              ≡ node (
-                  op
-                    (inl (on_memory (MemoryOp.free_stack pointer 8)))
-                    λ _. pure (int u64 (from_bits u64 bits)))
-        frees fitting =
-            let context = plain declarations in
-            let value = int u64 (from_bits u64 bits) in
-            let is_typed : has_type context value (Ty.int u64) ≡ true = rw fitting in
-            let then = λ (flow : Flow). and_then (run giving) flow >>= after in
-            let last = λ (_ : Value). pure (returning value) >>= finally in
-            assigns
-            ∙ ap (λ t. t >>= then)
-                (finishes context (local_types keep) inner 2 (Ty.int u64) value refl is_typed)
-            ∙ pure-bind _ then
-            ∙ returns_value context (local_types keep) (update inner 2 value) after skip (copy 2)
-                value refl
-            ∙ bind_assoc _ _ finally
-            ∙ node-bind _ last
-            ∙ ap (λ t. node (op (inl (on_memory (MemoryOp.free_stack pointer 8))) λ _. t))
-                (pure-bind unit last
-                  ∙ pure-bind (returning value) finally
-                  ∙ pure-bind (returning value) _
-                  ∙ ap (λ test. or_fault (only_if test value)) is_typed)
+mod _ (context : Context) (types : List Ty) (locals : Locals) where
+  pub stores :
+      {A : Type 0} (place : Place) (source : Operand) (o : Builtin)
+      (next : Flow → Tree (Op ⊕ Call) A)
+      → holds_of (read context locals source) has_nan ≡ false
+      → store_action context locals place source 0 ≡ performs o (λ _. some unit)
+      → (run_statement context types (store place source) locals >>= next)
+        ≡ node (op (inl o) λ _. next (normally locals))
+  stores place source o next has_none acts = rw has_none (
+      ap (λ t. t >>= next) (pure-bind 0 _)
+      ∙ bind_assoc _ _ next
+      ∙ ap (λ a. run_action a >>= λ _. pure (normally locals) >>= next) acts
+      ∙ node-bind _ _
+      ∙ ap (λ t. node (op (inl o) λ _. t)) (pure-bind unit _ ∙ pure-bind (normally locals) next))

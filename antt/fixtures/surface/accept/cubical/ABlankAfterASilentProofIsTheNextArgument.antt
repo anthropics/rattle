@@ -1,22 +1,22 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The proof of a face that holds is never written (docs/elaborator/s4 §4.5), so a `_` after it is the next argument, as it is through an abbreviation.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The blank is a function from 𝔽, made beside two cofibration variables of the context, and is met at one bound after it: a further
+-- application. Its solution names that one (s5 §5.3).
+data B : Type 0 where
+  tt ff : B
 
-data D : ℕ → Type 0 where
-  d : D (suc zero)
+data N : Type 0 where
+  ze : N
 
-abbrev g : (i : 𝕀) → [ i = 0 ] → (n : ℕ) → D n → ℕ
-g i n y = n
+data Eq (A : Type 0) (x : A) : A → Type 0 where
+  rfl : Eq A x x
 
-abbrev g0 : (n : ℕ) → D n → ℕ
-g0 = g 0
+abbrev eqB : (c d : B) → Eq B c d → N
+eqB c d e = ze
 
-direct : Path ℕ (g 0 _ d) (suc zero)
-direct = λ _. suc zero
+abbrev lamC : (𝔽 → N) → N
+lamC f = ze
 
-same : Path ℕ (g 0 _ d) (g0 _ d)
-same = λ _. suc zero
+abbrev row : (φ ψ : 𝔽) (pf : 𝔽 → B) → N
+row φ ψ pf = let c : 𝔽 → B = _ in lamC (λ χ. eqB (c χ) (pf χ) rfl)

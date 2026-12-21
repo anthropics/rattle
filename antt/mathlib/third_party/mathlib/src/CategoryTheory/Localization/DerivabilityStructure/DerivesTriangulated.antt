@@ -1,182 +1,242 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Triangulated derived functors using derivability structures
+-- # Functorial resolutions give derivability structures
 --
--- This file provides lemmas in order to show that derived functors are triangulated
--- when they are "derived" by a left or right derivability structure whose underlying
--- functor is triangulated.
+-- In this file, we provide a constructor for right derivability structures.
+-- We assume that `Φ : LocalizerMorphism W₁ W₂` is given by
+-- a fully faithful functor `Φ.functor : 𝒞₁ ⥤ 𝒞₂` and that we have a resolution
+-- functor `ρ : 𝒞₂ ⥤ 𝒞₁` with a natural transformation `i : 𝟭 C₂ ⟶ ρ ⋙ Φ.functor`
+-- such that `W₂ (i.app X₂)` for any `X₂ : C₂`. If we assume
+-- that `W₁` is induced by `W₂`, that `W₂` is multiplicative and has
+-- the two-out-of-three property, then `Φ` is a right derivability structure.
 
-from mathlib.Algebra.Group.Int.Defs use Int-add_monoid
-use mathlib.Basic.Nonempty.Classical
 from mathlib.CategoryTheory.Comma.Arrow use Arrow-category
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+use mathlib.CategoryTheory.IsConnected.CategoryTheory
+use mathlib.CategoryTheory.IsConnected.Zigzag
 from mathlib.CategoryTheory.Localization.LocalizerMorphism use LocalizerMorphism
 from mathlib.CategoryTheory.Localization.Resolution use
-    LocalizerMorphism-LeftResolution-coded, LocalizerMorphism-RightResolution-coded
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
-from mathlib.CategoryTheory.Shift.Basic use HasShift, shift_functor
-use mathlib.CategoryTheory.Shift.CommShift.NatTrans
-from mathlib.CategoryTheory.Triangulated.Pretriangulated use Pretriangulated
+    LocalizerMorphism-HasRightResolutions-encodes, LocalizerMorphism-RightResolution-category,
+    LocalizerMorphism-RightResolution-coded, RightResolutionᶜ
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+    MorphismProperty, MorphismProperty-Respects-to_respects_left,
+    MorphismProperty-complete_boolean_algebra
+from mathlib.CategoryTheory.MorphismProperty.Composition use
+    MorphismProperty-HasTwoOutOfThreeProperty-to_has_of_precomp_property,
+    MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition,
+    MorphismProperty-IsMultiplicative-to_contains_identities,
+    MorphismProperty-respects_of_is_stable_under_composition
+use mathlib.CategoryTheory.NatTrans.NatTrans
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, ap₂, enc, in_eq, nonempty_elim, obtain, obtain₃, out_ex, refl, sym,
-    witness₂, witness₃, Π_encodes, ℤ, ℤ_coded, ∥∥₁_mere, ◌∙◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, dec, in_all, in_all₄, in_and, in_eq, out_eq, refl, sym, Π_coded, Ω_coded, ⇑, ⇓, ◌≐◌,
+    ◌≡◌, ◌≤ᵖ◌
+from mathlib.Prelude.Basic use
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteSemilatticeInf-to_partial_order, PartialOrder-to_preorder, Preorder-to_le
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Comma-coded, Functor-coded, IsIso-encodes, Preadditive,
-    Quiver-Hom-unwrap-cast, ◌$₁◌, ◌ˢᵗ, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟹◌, ◌⥤◌
-
-mod CategoryTheory where
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        iso_of_hom, iso_of_hom-hom
-
+    Category, Category-to_category_struct, Comma-coded, Functor-category, Functor-coded,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⋙◌, ◌⟹◌, ◌⥤◌
 mod Functor where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.Derived.LeftDerived.Functor use IsLeftDerivedFunctor
-  pub from mathlib.CategoryTheory.Functor.Derived.RightDerived.Functor use IsRightDerivedFunctor
-  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift
-  pub from mathlib.CategoryTheory.Triangulated.Functor.Functor use
-      IsTriangulated, map-distinguished, map_triangle
-  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
-
-  pub mod CommShift where
-    pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use comp
-
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mem-ess_image
-
-  pub mod IsTriangulated where
-    pub from mathlib.CategoryTheory.Functor.Derived.LeftDerivedTriangulated.Functor.IsTriangulated use
-        of_RightExtension
-    pub from mathlib.CategoryTheory.Functor.Derived.RightDerivedTriangulated.Functor.IsTriangulated use
-        of_LeftExtension
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+      Faithful, Full, map-preimage, preimage
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      full_whiskering_right_obj, whisker_left, whiskering_right
 
 pub mod LocalizerMorphism where
   pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Basic.LocalizerMorphism use
-      IsLeftDerivabilityStructure, IsRightDerivabilityStructure
-  pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Derives.LocalizerMorphism use
-      Derives
-  pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism use arrow
+      IsRightDerivabilityStructure
+  pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism use
+      IsLocalizedEquivalence, arrow
   pub from mathlib.CategoryTheory.Localization.Resolution.LocalizerMorphism use
-      HasLeftResolutions, HasRightResolutions, LeftResolution, RightResolution
+      HasRightResolutions, RightResolution
 
-  pub mod Derives where
-    pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Derives.LocalizerMorphism.Derives use
-        IsIso-of_IsRightDerivedFunctor, is_iso'
+  pub mod IsLocalizedEquivalence where
+    pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism.IsLocalizedEquivalence use
+        of_unit_of_unit
+
+  pub mod IsRightDerivabilityStructure where
+    pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Constructor.LocalizerMorphism.IsRightDerivabilityStructure use
+        mk'
+
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image, inverse_image_iff
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
+      HasTwoOutOfThreeProperty, IsMultiplicative, comp-mem, precomp_iff
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use arrow
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Pretriangulated where
-  pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
-      distinguished-cocone-Triangle
-
-  pub mod Triangle where
-    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.Triangle use mk
-
 pub mod LocalizerMorphism where
-  pub mod Derives where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-        {H : Type ℓ₃} ⦃cH : Coded H⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃ℋ : Category {ℓ₃, ℓ₇} H⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        ⦃zoC₁ : HasZeroObject 𝒞₁⦄ ⦃shiftC₁ : HasShift ℤ 𝒞₁⦄ ⦃paC₁ : Preadditive 𝒞₁⦄
-        ⦃zoC₂ : HasZeroObject 𝒞₂⦄ ⦃shiftC₂ : HasShift ℤ 𝒞₂⦄ ⦃paC₂ : Preadditive 𝒞₂⦄
-        ⦃zoH : HasZeroObject ℋ⦄ ⦃shiftH : HasShift ℤ ℋ⦄ ⦃paH : Preadditive ℋ⦄
-        ⦃zoD₂ : HasZeroObject 𝒟₂⦄ ⦃shiftD₂ : HasShift ℤ 𝒟₂⦄ ⦃paD₂ : Preadditive 𝒟₂⦄
-        ⦃addC₁ : (n : ℤ) → Functor.Additive (shift_functor 𝒞₁ n)⦄
-        ⦃addC₂ : (n : ℤ) → Functor.Additive (shift_functor 𝒞₂ n)⦄
-        ⦃addH : (n : ℤ) → Functor.Additive (shift_functor ℋ n)⦄
-        ⦃addD₂ : (n : ℤ) → Functor.Additive (shift_functor 𝒟₂ n)⦄ ⦃preC₁ : Pretriangulated 𝒞₁⦄
-        ⦃preC₂ : Pretriangulated 𝒞₂⦄ ⦃preH : Pretriangulated ℋ⦄ ⦃preD₂ : Pretriangulated 𝒟₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} ⦃csΦ : Functor.CommShift Φ.functor ℤ⦄
-        ⦃triΦ : Functor.IsTriangulated Φ.functor⦄ {F : 𝒞₂ ⥤ ℋ} ⦃csF : Functor.CommShift F ℤ⦄
-        ⦃triF : Functor.IsTriangulated F⦄ (hF : Derives Φ F) {L : 𝒞₂ ⥤ 𝒟₂}
-        ⦃locLW₂ : Functor.IsLocalization L W₂⦄ ⦃csL : Functor.CommShift L ℤ⦄
-        ⦃triL : Functor.IsTriangulated L⦄ ⦃esL : Functor.EssSurj (Functor.map_arrow L)⦄ where
-      pub IsTriangulated-of_IsRightDerivedFunctor :
-          ⦃rdsΦ : IsRightDerivabilityStructure Φ⦄ ⦃rrΦ : HasRightResolutions (arrow Φ)⦄
-          {RF : 𝒟₂ ⥤ ℋ} ⦃csRF : Functor.CommShift RF ℤ⦄ (α : F ⟹ L ⋙ RF)
-          ⦃csα : NatTrans.CommShift α ℤ ⦃csF₂A = Functor.CommShift.comp L RF⦄⦄
-          ⦃rdfRF : Functor.IsRightDerivedFunctor RF α W₂⦄
-          → Functor.IsTriangulated RF
-      unfolding Functor.ess_image MorphismProperty.arrow
-      IsTriangulated-of_IsRightDerivedFunctor ⦃rrΦ⦄ {RF} α ⦃rdfRF⦄ =
-          Functor.IsTriangulated.of_LeftExtension RF {L = L} α λ _ _ f.
-            obtain (out_ex (Functor.EssSurj.mem-ess_image (Functor.map_arrow L) (Arrow.mk f))) λ φ.
-              let instance iφ = rrΦ.out ⬝ φ in
-              let R = Classical.arbitrary (RightResolution (arrow Φ) φ) in
-              λ e. nonempty_elim e λ eφ.
-                obtain₃ (Pretriangulated.distinguished-cocone-Triangle (Arrow.hom R.X₁)) λ _ g h hT.
-                  let T = Pretriangulated.Triangle.mk (Arrow.hom R.X₁) g h in
-                  witness₂ ((Functor.map_triangle Φ.functor).obj T)
-                    (Functor.map-distinguished Φ.functor T hT)
-                    (witness₃
-                      (enc (IsIso-of_IsRightDerivedFunctor {Φ = Φ} hF α T.obj₁ ⦃rdfRF = rdfRF⦄))
-                      (enc (IsIso-of_IsRightDerivedFunctor {Φ = Φ} hF α T.obj₂ ⦃rdfRF = rdfRF⦄))
-                      (enc (IsIso-of_IsRightDerivedFunctor {Φ = Φ} hF α T.obj₃ ⦃rdfRF = rdfRF⦄))
-                      (Nonempty.intro (
-                        Iso.symm (
-                          let w = R.w in
-                          let hw = R.hw' in
-                          let a = Arrow.Hom.left w in
-                          let b = Arrow.Hom.right w in
-                          Arrow.iso_mk (CategoryTheory.Localization.iso_of_hom L W₂ a (hw ⬝₀))
-                            (CategoryTheory.Localization.iso_of_hom L W₂ b (hw ⬝₁))
-                            (in_eq (
-                              ap₂ ◌≫◌ (CategoryTheory.Localization.iso_of_hom-hom L W₂ a (hw ⬝₀))
-                                refl
-                              ∙ sym (Functor.map-comp L a (Φ.functor $₁ Arrow.hom R.X₁))
-                              ∙ ap (λ x. L $₁ x) (Arrow.w_mk_right w)
-                              ∙ Functor.map-comp L (Arrow.hom φ) b
-                              ∙ ap₂ ◌≫◌ refl (
-                                  sym
-                                    (CategoryTheory.Localization.iso_of_hom-hom L W₂ b (hw ⬝₁))))))
-                        ≪≫ eφ)))
+  pub mod HasRightResolutions where
+    pub arrow_of_functorial_resolutions {ℓ κ μ ν} :
+        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
+        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+        (Φ : LocalizerMorphism W₁ W₂) {ρ : 𝒞₂ ⥤ 𝒞₁} (i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor)
+        (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+        → HasRightResolutions (arrow Φ)
+    unfolding MorphismProperty.arrow
+    arrow_of_functorial_resolutions Φ {ρ} i hi = dec (
+        in_all λ f. Nonempty.intro (record {
+          X₁ = Arrow.mk (ρ $₁ Arrow.hom f);
+          w =
+              Arrow.hom_mk ((⇓ i).app f.left) ((⇓ i).app f.right)
+                (in_eq (sym (NatTrans.naturality (⇓ i) _)));
+          hw' = in_and (hi f.left) (hi f.right);
+        }))
 
-      pub IsTriangulated-of_IsLeftDerivedFunctor :
-          ⦃ldsΦ : IsLeftDerivabilityStructure Φ⦄ ⦃lrΦ : HasLeftResolutions (arrow Φ)⦄ {LF : 𝒟₂ ⥤ ℋ}
-          ⦃csLF : Functor.CommShift LF ℤ⦄ (α : L ⋙ LF ⟹ F)
-          ⦃csα : NatTrans.CommShift α ℤ ⦃csF₁A = Functor.CommShift.comp L LF⦄⦄
-          ⦃ldfLF : Functor.IsLeftDerivedFunctor LF α W₂⦄
-          → Functor.IsTriangulated LF
-      unfolding Functor.ess_image MorphismProperty.arrow
-      IsTriangulated-of_IsLeftDerivedFunctor ⦃lrΦ⦄ {LF} α ⦃ldfLF⦄ =
-          Functor.IsTriangulated.of_RightExtension LF {L = L} α λ _ _ f.
-            obtain (out_ex (Functor.EssSurj.mem-ess_image (Functor.map_arrow L) (Arrow.mk f))) λ φ.
-              let instance iφ = lrΦ.out ⬝ φ in
-              let R = Classical.arbitrary (LeftResolution (arrow Φ) φ) in
-              λ e. nonempty_elim e λ eφ.
-                obtain₃ (Pretriangulated.distinguished-cocone-Triangle (Arrow.hom R.X₁)) λ _ g h hT.
-                  let T = Pretriangulated.Triangle.mk (Arrow.hom R.X₁) g h in
-                  witness₂ ((Functor.map_triangle Φ.functor).obj T)
-                    (Functor.map-distinguished Φ.functor T hT)
-                    (witness₃ (enc (is_iso' {Φ = Φ} hF α T.obj₁ ⦃ldfLF = ldfLF⦄))
-                      (enc (is_iso' {Φ = Φ} hF α T.obj₂ ⦃ldfLF = ldfLF⦄))
-                      (enc (is_iso' {Φ = Φ} hF α T.obj₃ ⦃ldfLF = ldfLF⦄))
-                      (Nonempty.intro (
-                        (let w = R.w in
-                          let hw = R.hw' in
-                          let a = Arrow.Hom.left w in
-                          let b = Arrow.Hom.right w in
-                          Arrow.iso_mk (CategoryTheory.Localization.iso_of_hom L W₂ a (hw ⬝₀))
-                            (CategoryTheory.Localization.iso_of_hom L W₂ b (hw ⬝₁))
-                            (in_eq (
-                              ap₂ ◌≫◌ (CategoryTheory.Localization.iso_of_hom-hom L W₂ a (hw ⬝₀))
-                                refl
-                              ∙ sym (Functor.map-comp L a (Arrow.hom φ))
-                              ∙ ap (λ x. L $₁ x) (Arrow.w w)
-                              ∙ Functor.map-comp L (Φ.functor $₁ Arrow.hom R.X₁) b
-                              ∙ ap₂ ◌≫◌ refl (
-                                  sym
-                                    (CategoryTheory.Localization.iso_of_hom-hom L W₂ b (hw ⬝₁))))))
-                        ≪≫ eφ)))
+  mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
+      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
+      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {ρ : 𝒞₂ ⥤ 𝒞₁} where
+    -- If `Φ : LocalizerMorphism W₁ W₂` corresponds to a class `W₁` that is
+    -- the inverse image of `W₂` by the functor `Φ.functor` and that we
+    -- have functorial right resolutions, then this is a morphism of localizers
+    -- in the other direction.
+    unfoldable pub functorial_right_resolutions-localizer_morphism_inv :
+        {i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor}
+        (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+        (hW₁ : W₁ ≐ MorphismProperty.inverse_image W₂ Φ.functor)
+        ⦃tootpW₂ : MorphismProperty.HasTwoOutOfThreeProperty W₂⦄
+        → LocalizerMorphism W₂ W₁
+    functorial_right_resolutions-localizer_morphism_inv {i} hi hW₁ = record {
+      functor = ρ;
+      map' =
+          unfold ◌≤ᵖ◌ in
+          rw (out_eq hW₁) (
+            in_all₄ λ X Y f hf.
+              let this = NatTrans.naturality (⇓ i) f in
+              simp MorphismProperty.inverse_image_iff (
+                (MorphismProperty.precomp_iff W₂ {W' = W₂} ((⇓ i).app X) (Φ.functor $₁ ρ $₁ f)
+                    (hi X)).0
+                  (rw (← this) (MorphismProperty.comp-mem W₂ f ((⇓ i).app Y) hf (hi Y)))));
+    }
+
+    pub functorial_right_resolutions-localizer_morphism_inv-functor :
+        {i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor}
+        (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+        (hW₁ : W₁ ≐ MorphismProperty.inverse_image W₂ Φ.functor)
+        ⦃tootpW₂ : MorphismProperty.HasTwoOutOfThreeProperty W₂⦄
+        → (functorial_right_resolutions-localizer_morphism_inv {i = i} hi hW₁).functor ≡ ρ
+    unfolding functorial_right_resolutions-localizer_morphism_inv
+    functorial_right_resolutions-localizer_morphism_inv-functor hi hW₁ = refl
+
+    -- If `Φ : LocalizerMorphism W₁ W₂` corresponds to a class `W₁` that is
+    -- induced by `W₂` via the fully faithful functor `Φ.functor` and we
+    -- have functorial right resolutions given by a functor `ρ : 𝒞₂ ⥤ 𝒞₁`, then
+    -- this is the natural transformation `𝟭 C₁ ⟶ Φ.functor ⋙ ρ` induced
+    -- by `i : 𝟭 C₂ ⟶ ρ ⋙ Φ.functor`.
+    unfoldable pub functorial_right_resolutions-ι :
+        (i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor) ⦃fullΦ : Functor.Full Φ.functor⦄
+        ⦃faiΦ : Functor.Faithful Φ.functor⦄
+        → 𝟭 𝒞₁ ⟹ Φ.functor ⋙ ρ
+    functorial_right_resolutions-ι i =
+        Functor.preimage ((Functor.whiskering_right 𝒞₁ 𝒞₁ 𝒞₂).obj Φ.functor)
+          ⦃fullF = Functor.full_whiskering_right_obj {F = Φ.functor}⦄
+          (Functor.whisker_left Φ.functor i)
+
+    pub functorial_right_resolutions-Φ-functor-map-ι-app :
+        {i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor} ⦃fullΦ : Functor.Full Φ.functor⦄
+        ⦃faiΦ : Functor.Faithful Φ.functor⦄ (X₁ : C₁)
+        → Φ.functor $₁ (⇓ (functorial_right_resolutions-ι i)).app X₁ ≡ (⇓ i).app (Φ.functor.obj X₁)
+    unfolding functorial_right_resolutions-ι
+    functorial_right_resolutions-Φ-functor-map-ι-app {i} ⦃fullΦ⦄ X₁ j =
+        (⇓ (
+            Functor.map-preimage ((Functor.whiskering_right 𝒞₁ 𝒞₁ 𝒞₂).obj Φ.functor)
+              ⦃fullF = Functor.full_whiskering_right_obj ⦃fullF = fullΦ⦄⦄ {X = 𝟭 𝒞₁}
+              {Y = Φ.functor ⋙ ρ} (Functor.whisker_left Φ.functor i) j)).app
+          X₁
+
+    pub functorial_right_resolutions-W₁-ι-app :
+        {i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor}
+        (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+        (hW₁ : W₁ ≡ MorphismProperty.inverse_image W₂ Φ.functor) ⦃fullΦ : Functor.Full Φ.functor⦄
+        ⦃faiΦ : Functor.Faithful Φ.functor⦄ (X₁ : C₁)
+        → El (
+            W₁
+              ((𝟭 𝒞₁).obj X₁)
+              ((Φ.functor ⋙ ρ).obj X₁)
+              ((⇓ (functorial_right_resolutions-ι i)).app X₁))
+    functorial_right_resolutions-W₁-ι-app hi hW₁ X₁ = rw hW₁ (
+        (MorphismProperty.inverse_image_iff W₂ Φ.functor _).1
+          (rw (functorial_right_resolutions-Φ-functor-map-ι-app X₁) (hi (Φ.functor.obj X₁))))
+
+  pub mod IsLocalizedEquivalence where
+    pub of_functorial_right_resolutions {ℓ κ μ ν} :
+        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
+        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+        (Φ : LocalizerMorphism W₁ W₂) {ρ : 𝒞₂ ⥤ 𝒞₁} (i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor)
+        (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+        (hW₁ : W₁ ≡ MorphismProperty.inverse_image W₂ Φ.functor) ⦃fullΦ : Functor.Full Φ.functor⦄
+        ⦃faiΦ : Functor.Faithful Φ.functor⦄ ⦃tootpW₂ : MorphismProperty.HasTwoOutOfThreeProperty W₂⦄
+        → IsLocalizedEquivalence Φ
+    unfolding functorial_right_resolutions-localizer_morphism_inv
+    of_functorial_right_resolutions Φ i hi hW₁ =
+        let Ψ =
+          functorial_right_resolutions-localizer_morphism_inv {Φ = Φ} {i = i} hi (in_eq hW₁) in
+        of_unit_of_unit Φ Ψ (functorial_right_resolutions-ι {Φ = Φ} i) i
+          (functorial_right_resolutions-W₁-ι-app hi hW₁) hi
+
+  pub IsConnected-RightResolution_of_functorial_resolutions {ℓ κ μ ν} :
+      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
+      ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+      (Φ : LocalizerMorphism W₁ W₂) {ρ : 𝒞₂ ⥤ 𝒞₁} (i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor)
+      (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+      (hW₁ : W₁ ≡ MorphismProperty.inverse_image W₂ Φ.functor) ⦃fullΦ : Functor.Full Φ.functor⦄
+      ⦃faiΦ : Functor.Faithful Φ.functor⦄ ⦃tootpW₂ : MorphismProperty.HasTwoOutOfThreeProperty W₂⦄
+      ⦃mulW₂ : MorphismProperty.IsMultiplicative W₂⦄ (X₂ : C₂)
+      → CategoryTheory.IsConnected (RightResolutionᶜ Φ X₂)
+  IsConnected-RightResolution_of_functorial_resolutions {W₂} Φ {ρ} i hi hW₁ X₂ =
+      let ι = functorial_right_resolutions-ι {Φ = Φ} i in
+      let R₁ : RightResolution Φ X₂ = record { X₁ = ρ.obj X₂; w = (⇓ i).app X₂; hw' = hi X₂ } in
+      let r : RightResolution Φ X₂ → RightResolution Φ X₂ = λ R. record {
+        X₁ = ρ.obj (Φ.functor.obj R.X₁);
+        w = R.w ≫ (⇓ i).app (Φ.functor.obj R.X₁);
+        hw' =
+            MorphismProperty.comp-mem W₂ R.w ((⇓ i).app (Φ.functor.obj R.X₁)) R.hw'
+              (hi (Φ.functor.obj R.X₁));
+      } in
+      record {
+        to_is_preconnected = Zigzag.is_preconnected λ R₀ R₄.
+            Zigzag.trans {j₂ = r R₄}
+              (Zigzag.trans {j₂ = R₁}
+                (Zigzag.trans {j₂ = r R₀}
+                  (Zigzag.of_hom (⇑ (record {
+                    f = (⇓ ι).app R₀.X₁;
+                    comm' = in_eq (simp functorial_right_resolutions-Φ-functor-map-ι-app);
+                  })))
+                  (Zigzag.of_inv (⇑ (record {
+                    f = ρ $₁ R₀.w;
+                    comm' = in_eq (sym (NatTrans.naturality (⇓ i) R₀.w));
+                  }))))
+                (Zigzag.of_hom (⇑ (record {
+                  f = ρ $₁ R₄.w;
+                  comm' = in_eq (sym (NatTrans.naturality (⇓ i) R₄.w));
+                }))))
+              (Zigzag.of_inv (⇑ (record {
+                f = (⇓ ι).app R₄.X₁;
+                comm' = in_eq (simp functorial_right_resolutions-Φ-functor-map-ι-app);
+              })));
+        is_nonempty = Nonempty.intro R₁;
+      }
+
+  pub mod IsRightDerivabilityStructure where
+    pub of_functorial_resolutions {ℓ κ μ ν} :
+        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
+        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+        (Φ : LocalizerMorphism W₁ W₂) {ρ : 𝒞₂ ⥤ 𝒞₁} (i : 𝟭 𝒞₂ ⟹ ρ ⋙ Φ.functor)
+        (hi : (X₂ : C₂) → El (W₂ ((𝟭 𝒞₂).obj X₂) ((ρ ⋙ Φ.functor).obj X₂) ((⇓ i).app X₂)))
+        (hW₁ : W₁ ≡ MorphismProperty.inverse_image W₂ Φ.functor) ⦃fullΦ : Functor.Full Φ.functor⦄
+        ⦃faiΦ : Functor.Faithful Φ.functor⦄ ⦃tootpW₂ : MorphismProperty.HasTwoOutOfThreeProperty W₂⦄
+        ⦃mulW₂ : MorphismProperty.IsMultiplicative W₂⦄
+        → IsRightDerivabilityStructure Φ
+    of_functorial_resolutions Φ i hi hW₁ =
+        mk' Φ ⦃conΦ = IsConnected-RightResolution_of_functorial_resolutions Φ i hi hW₁⦄
+          ⦃rrΦ = HasRightResolutions.arrow_of_functorial_resolutions Φ i hi⦄
+          ⦃leΦ = IsLocalizedEquivalence.of_functorial_right_resolutions Φ i hi hW₁⦄
+
+-- ── rulesets
+pub ruleset simps = (LocalizerMorphism.functorial_right_resolutions-Φ-functor-map-ι-app)

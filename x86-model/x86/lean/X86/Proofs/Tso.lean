@@ -2,287 +2,273 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Proofs.Words
-public import X86.Theory.Theorems
+public import X86.Theory.Tso
+public import X86.Proofs.Bytes
 
-/-! The reference, read cell by cell, is the machine of `Words`. -/
+/-! A word-level machine with atomic updates, and its agreement with `Tso`. A locked sequence
+happens at once when its read is made. -/
 
 @[expose] public section
-namespace X86
-open Words
-variable {π : Type} [DecidableEq π] {cells : Cells} {F : Nat → Nat} {p : Profile}
+namespace X86.Words
+variable {π : Type} [DecidableEq π]
 
-theorem distinct_iff {loc : Loc} : distinct loc = true ↔ loc.Nodup := by
-  induction loc <;> simp_all [distinct]
+/-- A `CellAccess` with its values as numbers. -/
+inductive WordAccess
+  | read (a v : Nat)
+  | write (a v : Nat)
+  | update (a old new : Nat)
+  | fence
 
-theorem Cells.mem_flatten {a x} (h : x ∈ cells.loc a) : x ∈ cells.flatten := by
-  induction cells generalizing a with
-  | nil => cases h
-  | cons c _ ih =>
-    cases a
-    · exact List.mem_append_left _ h
-    · exact List.mem_append_right _ (ih h)
+def WordAccess.toTso : WordAccess → List TsoEvent
+  | .read a v => [.read a v]
+  | .write a v => [.write a v]
+  | .update a old new => [.lock, .read a old, .write a new, .unlock]
+  | .fence => [.fence]
 
-theorem Cells.apart (d : cells.disjoint = true) (a) :
-    (cells.loc a).Nodup ∧ ∀ b x, x ∈ cells.loc a → x ∈ cells.loc b → a = b := by
-  induction cells generalizing a with
-  | nil => exact ⟨.nil, nofun⟩
-  | cons c cells ih =>
-    obtain ⟨first, rest, both⟩ := List.nodup_append.1 (distinct_iff.1 d)
-    replace ih := ih (distinct_iff.2 rest)
-    cases a with
-    | zero =>
-      refine ⟨first, fun b x h k => ?_⟩
-      cases b
-      · rfl
-      · exact absurd rfl (both x h x (mem_flatten (cells := cells) k))
-    | succ a =>
-      refine ⟨(ih a).1, fun b x h k => ?_⟩
-      cases b
-      · exact absurd rfl (both x k x (mem_flatten (cells := cells) h))
-      · exact congrArg _ ((ih a).2 _ x h k)
+abbrev Write := Nat × Nat
+abbrev Accesses (π : Type) := Agent π → List WordAccess
 
-theorem Cells.holds_iff {t : Contents} {a} {v : (cells.loc a).Value} :
-    t.holds ((cells.loc a).place v) = true ↔ v.toNat = cells.values t a :=
-  (Contents.holds_place rfl).trans BitVec.toNat_eq
+def put (mem : Nat → Nat) (w : Write) : Nat → Nat := fun x => if x == w.1 then w.2 else mem x
+def flush (mem : Nat → Nat) (b : List Write) : Nat → Nat := b.foldl put mem
+def upd {α : Type} (f : Agent π → α) (i : Agent π) (a : α) : Agent π → α :=
+  fun j => if j = i then a else f j
 
-theorem Cells.value_outside (t : Contents) {bytes : Bytes} {a}
-    (h : ∀ x ∈ cells.loc a, x ∉ bytes.loc) : cells.values (t.write bytes) a = cells.values t a :=
-  congrArg BitVec.toNat <| Contents.read_congr _ fun x hx => by
-    rw [Contents.get_write, written_outside (h x hx)]
+abbrev Queues (π : Type) := Agent π → List Write
 
-theorem Cells.values_write (d : cells.disjoint = true) (t : Contents) (a)
-    (v : (cells.loc a).Value) :
-    cells.values (t.write ((cells.loc a).place v)) = put (cells.values t) (a, v.toNat) := by
-  funext b
-  by_cases e : b = a
-  · subst e
-    simp only [put, values, t.read_write_place rfl (apart d b).1 v, beq_self_eq_true, if_true]
-  · rw [value_outside t fun x hx hb => e ((apart d b).2 a x hx (by rwa [Loc.place_loc] at hb))]
-    simp [put, e]
+/-- The accesses take memory to `F` with empty buffers. -/
+inductive Run (F : Nat → Nat) : (Nat → Nat) → Queues π → Accesses π → Prop
+  | nil {q g} : (∀ i, q i = []) → (∀ i, g i = []) → Run F F q g
+  | read {m q g i a r} : g i = .read a (flush m (q i) a) :: r → Run F m q (upd g i r) → Run F m q g
+  | write {m q g i a v r} : g i = .write a v :: r →
+      Run F m (upd q i (q i ++ [(a, v)])) (upd g i r) → Run F m q g
+  | update {m q g i a v r} : g i = .update a (m a) v :: r → q i = [] →
+      Run F (put m (a, v)) q (upd g i r) → Run F m q g
+  | fence {m q g i r} : g i = .fence :: r → q i = [] → Run F m q (upd g i r) → Run F m q g
+  | dequeue {m q g i x r} : q i = x :: r → Run F (put m x) (upd q i r) g → Run F m q g
 
-namespace Words
+theorem upd_self {α : Type} {f : Agent π → α} {i a} (h : f i = a) : upd f i a = f := by
+  funext j; by_cases c : j = i <;> simp [upd, c, h]
 
-/-- A buffer and its word-level form. If `B`, it may also hold entries without bytes. -/
-inductive Lines (cells : Cells) (B : Prop) : List Ex86Entry → List Write → Prop
-  | nil : Lines cells B [] []
-  | cons {l q} (a) (v : (cells.loc a).Value) : Lines cells B l q →
-      Lines cells B (.write ((cells.loc a).place v) :: l) ((a, v.toNat) :: q)
-  | other {e l q} : B → e.bytes = [] → Lines cells B l q → Lines cells B (e :: l) q
+theorem upd_upd {α : Type} (f : Agent π → α) (i a b) : upd (upd f i a) i b = upd f i b := by
+  funext j; by_cases c : j = i <;> simp [upd, c]
 
-variable {B : Prop} {l : List Ex86Entry} {w : List Write}
+theorem upd_cons {α : Type} (f : Agent π → List α) (i x l j) :
+    upd f i (x :: l) j = if j = i then x :: upd f i l j else upd f i l j := by
+  by_cases c : j = i <;> simp [upd, c]
 
-theorem Lines.append {l' w'} (h : Lines cells B l w) (h' : Lines cells B l' w') :
-    Lines cells B (l ++ l') (w ++ w') := by
-  induction h with
-  | nil => exact h'
-  | cons a v _ ih => exact .cons a v ih
-  | other b o _ ih => exact .other b o ih
+theorem Run.drain {F m} {q : Queues π} {g} (i) (h : Run F (flush m (q i)) (upd q i []) g) :
+    Run F m q g := by
+  generalize e : q i = l at h
+  induction l generalizing m q with
+  | nil => simpa [flush, upd_self e] using h
+  | cons x l ih => exact .dequeue e (ih (by simp [upd]) (by simpa [flush, upd_upd] using h))
 
-theorem Lines.values (d : cells.disjoint = true) (h : Lines cells B l w) (t : Contents) :
-    cells.values (t.write (l.flatMap Ex86Entry.bytes)) = flush (cells.values t) w := by
-  induction h generalizing t with
+theorem flush_lookup (m) (b : List Write) (a) : flush m b a = (b.reverse.lookup a).getD (m a) := by
+  induction b generalizing m with
   | nil => rfl
-  | cons a v _ ih =>
-    exact (congrArg _ List.foldl_append).trans ((ih _).trans (Cells.values_write d t a v ▸ rfl))
-  | other _ o _ ih => rw [List.flatMap_cons, o]; exact ih t
+  | cons w b ih =>
+    have := ih (put m w)
+    simp only [flush] at this
+    simp only [flush, List.foldl_cons, this, List.reverse_cons, List.lookup_append]
+    cases b.reverse.lookup a <;> cases c : a == w.1 <;> simp only [put, List.lookup, c] <;> rfl
 
-/-- An entry that leaves has no bytes or is first in the word-level buffer. -/
-theorem Lines.remove {older newer : List Ex86Entry} {e} (h : Lines cells B (older ++ e :: newer) w)
-    (ready : older.all (e.passes p) = true) : (e.bytes = [] ∧ Lines cells B (older ++ newer) w) ∨
-      ∃ a, ∃ v : (cells.loc a).Value, ∃ r, w = (a, v.toNat) :: r ∧
-        e = .write ((cells.loc a).place v) ∧ Lines cells B (older ++ newer) r := by
-  induction older generalizing w with
-  | nil =>
-    cases h with
-    | cons a v h => exact .inr ⟨a, v, _, rfl, rfl, h⟩
-    | other _ o h => exact .inl ⟨o, h⟩
-  | cons o older ih =>
-    have ⟨passes, rest⟩ := Bool.and_eq_true_iff.1 ready
-    cases h with
-    | cons a v h =>
-      obtain ⟨o, h⟩ | ⟨_, _, _, _, x, _⟩ := ih h rest
-      · exact .inl ⟨o, .cons a v h⟩
-      · cases x ▸ passes
-    | other b y h =>
-      obtain ⟨o, h⟩ | ⟨_, _, _, e, x, h⟩ := ih h rest
-      · exact .inl ⟨o, .other b y h⟩
-      · exact .inr ⟨_, _, _, e, x, .other b y h⟩
+theorem lookup_none {b : List Write} {a} : b.reverse.lookup a = none ↔ b.lookup a = none := by
+  simp [List.lookup_eq_none_iff]
 
-abbrev Program (π : Type) (cells : Cells) := Agent π → List (CellAccess cells)
+variable {F : Nat → Nat}
 
-def word : CellAccess cells → WordAccess
-  | .read a v => .read a v.toNat
-  | .write a v => .write a v.toNat
-  | .rmw a old new => .update a old.toNat new.toNat
-  | .fence | .drain => .fence
+def Allows (F : Nat → Nat) (t : Tso π) (ev : Agent π → List TsoEvent) : Prop :=
+  ∃ h u, Tso.lts.Trace t h u ∧ u.mem = F ∧ ∀ i, u.buffer.get i = [] ∧ eventsOf i h = ev i
 
-def words (g : Program π cells) : Accesses π := fun i => (g i).map word
+theorem eventsOf_cons {α : Type} (i j : Agent π) (e : α) (h) :
+    eventsOf j ((i, e) :: h) = if j = i then e :: eventsOf j h else eventsOf j h := by
+  by_cases c : j = i
+  · simp [eventsOf, c]
+  · simp [eventsOf, c, Ne.symm c]
 
-variable {g : Program π cells} {s t : Ex86 π} {q : Queues π} {i : Agent π} {e : MemEvent}
-  {h : List (Agent π × MemEvent)}
+theorem Allows.event {t t' : Tso π} {i e ev ev'} (s : t.Step i (some e) t') (h : Allows F t' ev')
+    (eq : ∀ j, ev j = if j = i then e :: ev' j else ev' j) : Allows F t ev := by
+  obtain ⟨h, u, tr, hm, hh⟩ := h
+  exact ⟨_, u, .event s tr, hm, fun j => by simp [eventsOf_cons, hh, eq]⟩
 
-theorem words_upd {r} : words (upd g i r) = upd (words g) i (r.map word) := by
-  funext j
-  by_cases c : j = i <;> simp [words, upd, c]
+theorem Allows.silent {t t' : Tso π} {i ev} (s : Tso.Step t i none t') (h : Allows F t' ev) :
+    Allows F t ev := h.imp fun _ x => x.imp fun _ x => ⟨.silent s x.1, x.2⟩
 
-omit [DecidableEq π] in
-theorem events_words : events (words g) i = (g i).flatMap CellAccess.toTso := by
-  rw [events, words, List.flatMap_map]
-  exact congrArg (List.flatMap · _) (funext fun x => by cases x <;> rfl)
+theorem readStep (t : Tso π) (i a) (u : t.unblocked i = true) :
+    Tso.Step t i (some (.read a (flush t.mem (t.buffer.get i) a))) t := by
+  rw [flush_lookup]
+  cases h : (t.buffer.get i).reverse.lookup a
+  · exact .readMemory u (lookup_none.1 h)
+  · exact .readBuffer u h
 
-def Queued (cells : Cells) (B : Prop) (b : Table (Agent π) (List Ex86Entry)) (q : Queues π) :
-    Prop :=
-  ∀ i, Lines cells B (b.get i) (q i)
+def events (g : Accesses π) (i : Agent π) : List TsoEvent := (g i).flatMap WordAccess.toTso
 
-theorem Queued.set {b} (h : Queued cells B b q) (x : Lines cells B l w) :
-    Queued cells B (b.set i l) (upd q i w) := fun j => by
-  by_cases c : j = i <;> simp [upd, Table.get_set', c, h j, x]
+theorem Allows.access {t t' : Tso π} {g : Accesses π} {i e x r} (s : t.Step i (some e) t')
+    (hg : g i = x :: r) (one : x.toTso = [e]) (h : Allows F t' (events (upd g i r))) :
+    Allows F t (events g) :=
+  h.event s fun j => by by_cases c : j = i <;> simp [events, upd, c, hg, one]
 
-theorem Lines.empty (h : Lines cells B l w) (e : l = []) : w = [] := by
-  cases h <;> first | rfl | cases e
+theorem Run.toTso {m} {q : Queues π} {g} (h : Run F m q g) (b : Table (Agent π) (List Write))
+    (hq : ∀ i, q i = b.get i) : Allows F ⟨m, b, none⟩ (events g) := by
+  have set {q : Queues π} {b : Table (Agent π) (List Write)} (hq : ∀ i, q i = b.get i) (i l j) :
+      upd q i l j = (b.set i l).get j := by simp [upd, Table.get_set', hq]
+  induction h generalizing b with
+  | nil e hg => exact ⟨[], _, .nil, rfl, fun i => ⟨hq i ▸ e i, by simp [eventsOf, events, hg]⟩⟩
+  | read hg _ ih => exact (ih b hq).access (readStep _ _ _ rfl) (hq _ ▸ hg) rfl
+  | write hg _ ih => exact (ih _ (hq _ ▸ set hq _ _)).access .write hg rfl
+  | fence hg e _ ih => exact (ih b hq).access (.fence (hq _ ▸ e)) hg rfl
+  | dequeue e _ ih => exact (ih _ (set hq _ _)).silent (.propagate rfl (hq _ ▸ e))
+  | @update m q g i a v r hg e _ ih =>
+    have hb : b.get i = [] := hq i ▸ e
+    have own {m b} : Tso.unblocked ⟨m, b, some i⟩ i = true := by simp [Tso.unblocked]
+    let E := events (upd g i r)
+    refine .event (ev' := upd E i (.read a (m a) :: .write a v :: .unlock :: E i)) (i := i)
+      (.lock rfl) ?_ fun j => by
+        by_cases c : j = i <;> simp [E, events, upd, c, hg, WordAccess.toTso]
+    refine .event (.readMemory own (by simp [hb])) ?_ (upd_cons E i _ _)
+    refine .event .write ?_ (upd_cons E i _ _)
+    refine .silent (.propagate (a := a) (v := v) (rest := []) own (by simp [Table.get_set', hb])) ?_
+    refine .event (ev' := E) (i := i) (.unlock rfl (by simp [Table.get_set'])) ?_
+      fun j => by by_cases c : j = i <;> simp [upd, c]
+    exact ih _ fun j => by by_cases c : j = i <;> simp [Table.get_set', c, hq j, e]
 
-theorem Lines.drained (h : Lines cells False l w) (e : w = []) : l = [] := by
-  cases h <;> first | rfl | contradiction
+/-- How far the lock holder has got, as its remaining events, program and unissued write. -/
+inductive Phase : List TsoEvent → List WordAccess → List Write → Prop
+  | locked {a o v r} : Phase (.read a o :: .write a v :: .unlock :: r.flatMap WordAccess.toTso)
+      (.update a o v :: r) []
+  | read {a v r} : Phase (.write a v :: .unlock :: r.flatMap WordAccess.toTso) r [(a, v)]
+  | written {r} : Phase (.unlock :: r.flatMap WordAccess.toTso) r []
 
-/-- The word-level machine can run `g` from `s` and end with `F`. -/
-def Runs (F : Nat → Nat) (g : Program π cells) (s : Ex86 π) : Prop :=
-  ∀ q, Queued cells True s.buffer q → Run F (cells.values s.contents) q (words g)
+structure Ahead (t : Tso π) (h : List (Agent π × TsoEvent)) (m : Nat → Nat) (q : Queues π)
+    (g : Accesses π) : Prop where
+  others : ∀ i, t.owner ≠ some i →
+    q i = t.buffer.get i ∧ eventsOf i h = (g i).flatMap WordAccess.toTso
+  free : t.owner = none → m = t.mem
+  held : ∀ i, t.owner = some i →
+    q i = [] ∧ ∃ x, Phase (eventsOf i h) (g i) x ∧ m = flush t.mem (t.buffer.get i ++ x)
 
-theorem Runs.idle (step : s.Serve i e t) (idle : e.idle = true) (ih : Runs F g t) : Runs F g s := by
-  cases step with
-  | enqueue x =>
-    have none : x.bytes = [] := by
-      rcases x with _ | ⟨_ | _⟩ | ⟨_ | _⟩ | _ | _ <;> first | rfl | cases idle
-    intro q hq
-    have := hq.set (i := i) ((hq i).append (.other trivial none .nil))
-    exact ih q (by rwa [upd_self (List.append_nil _).symm] at this)
-  | rmw => cases idle
-  | _ => exact ih
+/-- Agents other than `i` are unchanged. -/
+def Frame (i : Agent π) (t t' : Tso π) (h h' : List (Agent π × TsoEvent)) (q q' : Queues π)
+    (g g' : Accesses π) : Prop :=
+  ∀ j, j ≠ i → t'.buffer.get j = t.buffer.get j ∧ eventsOf j h' = eventsOf j h ∧ q' j = q j ∧
+    g' j = g j
 
-variable (d : cells.disjoint = true)
-include d
+namespace Ahead
+variable {t t' : Tso π} {h h' m m' q q' g g'} {i : Agent π} (inv : Ahead t h m q g)
+  (frame : Frame i t t' h h' q q' g g')
+include inv frame
 
-theorem Runs.internal (step : s.Internal p i t) (ih : Runs F g t) : Runs F g s := fun q hq => by
-  obtain ⟨older, e, newer, a, b⟩ | ⟨older, e, newer, a, b⟩ := step
-  · obtain ⟨o, h⟩ | ⟨_, _, _, hx, rfl, h⟩ := (a ▸ hq i).remove b <;> have := ih _ (hq.set h)
-    · rwa [o, upd_self rfl] at this
-    · exact .dequeue hx (Cells.values_write d .. ▸ this)
-  · obtain ⟨⟨⟩, -⟩ | ⟨_, _, _, _, ⟨⟩, _⟩ := (a ▸ hq i).remove b
-    exact ih q hq
+theorem other {j} (ne : j ≠ i) (o : t.owner ≠ some j) :
+    q' j = t'.buffer.get j ∧ eventsOf j h' = (g' j).flatMap WordAccess.toTso := by
+  obtain ⟨a, b, c, d⟩ := frame j ne
+  rw [a, b, c, d]
+  exact inv.others j o
 
-theorem Runs.access {x r} (hx : g i = x :: r) (step : s.Serve i x.toMemory t)
-    (ih : Runs F (upd g i r) t) : Runs F g s := fun q hq => by
-  replace hx : words g i = word x :: r.map word := congrArg _ hx
-  rw [Runs, words_upd] at ih
-  generalize he : x.toMemory = e at step
-  cases step with
-  | load _ cur =>
-    cases x <;> cases he
-    rw [Cells.holds_iff, (hq i).values d] at cur
-    exact .read (by rw [← cur]; exact hx) (ih q hq)
-  | enqueue y =>
-    cases x <;> cases y <;> cases he
-    exact .write hx (ih _ (hq.set ((hq i).append (.cons _ _ .nil))))
-  | rmw _ empty cur =>
-    cases x <;> cases he
-    rw [Loc.oldBytes_change, Cells.holds_iff] at cur
-    rw [Loc.newBytes_change] at ih
-    exact .update (cur ▸ hx) ((hq i).empty empty) (Cells.values_write d .. ▸ ih q hq)
-  | mfence empty | drain empty =>
-    cases x <;> cases he
-    exact .fence hx ((hq i).empty empty) (ih q hq)
-  | lfence => cases x <;> cases he
+/-- A step that leaves memory and the lock alone, by an agent without the lock. -/
+theorem beside (o : t.owner ≠ some i) (owner : t'.owner = t.owner) (mem : t'.mem = t.mem)
+    (own : q' i = t'.buffer.get i ∧ eventsOf i h' = (g' i).flatMap WordAccess.toTso) :
+    Ahead t' h' m q' g' := by
+  refine ⟨fun j oj => if c : j = i then c ▸ own else inv.other frame c (owner ▸ oj),
+    fun f => mem ▸ inv.free (owner ▸ f), fun j oj => ?_⟩
+  obtain ⟨a, b, c, d⟩ := frame j fun e => o (owner ▸ e ▸ oj)
+  rw [a, b, c, d, mem]
+  exact inv.held j (owner ▸ oj)
 
-theorem toWords (trace : (ex86Memory p).Trace s h t) (done : ∀ i, t.buffer.get i = [])
-    (hg : Performs h g) : Runs (cells.values t.contents) g s := by
-  induction trace generalizing g with
-  | nil =>
-    exact fun q hq => .nil (fun i => (hq i).empty (done i)) fun i => by
-      simpa [eventsOf, words] using hg i
-  | silent step _ ih => exact (ih done hg).internal d step
-  | @event _ _ _ i e _ step _ ih =>
-    cases idle : e.idle
-    · have := hg i
-      simp only [eventsOf_cons, if_true, List.filter_cons, idle, Bool.not_false] at this
-      obtain ⟨x, r, hx, rfl, hr⟩ := List.map_eq_cons_iff.1 this.symm
-      refine (ih done fun j => ?_).access d hx step
-      by_cases c : j = i
-      · simp [upd, c, hr]
-      · simpa [eventsOf_cons, upd, c] using hg j
-    · refine (ih done fun j => ?_).idle step idle
-      by_cases c : j = i <;> simpa [eventsOf_cons, c, idle] using hg j
+theorem unlocked (o : ∀ j, t.owner = some j → j = i) (owner : t'.owner = none) (mem : m' = t'.mem)
+    (own : q' i = t'.buffer.get i ∧ eventsOf i h' = (g' i).flatMap WordAccess.toTso) :
+    Ahead t' h' m' q' g' :=
+  ⟨fun j _ => if c : j = i then c ▸ own else inv.other frame c fun e => c (o j e),
+   fun _ => mem, fun _ oj => nomatch owner.symm.trans oj⟩
 
-omit d
+theorem locked (o : ∀ j, t.owner = some j → j = i) (owner : t'.owner = some i) (empty : q' i = [])
+    {x} (phase : Phase (eventsOf i h') (g' i) x) (mem : m' = flush t'.mem (t'.buffer.get i ++ x)) :
+    Ahead t' h' m' q' g' :=
+  ⟨fun j oj => inv.other frame (fun c => oj (c ▸ owner)) fun e => oj (o j e ▸ owner),
+   fun f => (nomatch owner.symm.trans f),
+   fun _ oj => Option.some.inj (owner.symm.trans oj) ▸ ⟨empty, x, phase, mem⟩⟩
 
-/-- The reference can make the accesses `g` and end idle with the values `F`. -/
-def Reaches (p : Profile) (F : Nat → Nat) (s : Ex86 π) (g : Program π cells) : Prop :=
-  ∃ h last, (ex86Memory p).Trace s h (.idle last) ∧ cells.values last = F ∧ Performs h g
+end Ahead
 
-theorem Reaches.access {x r} (hg : g i = x :: r) (step : s.Serve i x.toMemory t)
-    (h : Reaches p F t (upd g i r)) : Reaches p F s g := by
-  obtain ⟨h, u, trace, a, ph⟩ := h
-  have : x.toMemory.idle = false := by cases x <;> rfl
-  refine ⟨_, u, .event step trace, a, fun j => ?_⟩
-  by_cases c : j = i <;> simpa [eventsOf_cons, upd, c, hg, this] using ph j
+theorem head_toTso {e l} {g : List WordAccess} (h : e :: l = g.flatMap WordAccess.toTso) :
+    ∃ x r, g = x :: r ∧ e :: l = x.toTso ++ r.flatMap WordAccess.toTso := by
+  cases g
+  · simp at h
+  · exact ⟨_, _, rfl, h⟩
 
-theorem ofWords (d : cells.disjoint = true) {m G} (r : Run F m q G) (hG : words g = G)
-    (hm : cells.values s.contents = m) (hq : Queued cells False s.buffer q) : Reaches p F s g := by
-  induction r generalizing s g with
-  | nil e hg =>
-    obtain ⟨mem, buffer⟩ := s
-    cases Table.ext buffer (.const []) fun i => (hq i).drained (e i)
-    refine ⟨[], mem, .nil, hm, fun i => ?_⟩
-    rw [List.map_eq_nil_iff.1 ((congrFun hG i).trans (hg i))]
-    rfl
-  | @dequeue _ q _ i x r e _ ih =>
-    have := e ▸ hq i
-    generalize a : s.buffer.get i = l at this
-    cases this with
-    | other b => cases b
-    | cons _ _ rest =>
-      obtain ⟨h, u, trace, ph⟩ := ih (s := ⟨_, _⟩) hG (hm ▸ Cells.values_write d ..) (hq.set rest)
-      exact ⟨h, u, .silent (Ex86.Internal.propagate [] _ _ a rfl) trace, ph⟩
-  | read hg _ ih =>
-    subst hm hG
-    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
-    cases x <;> injection e
-    rename_i a v
-    subst a
-    exact .access hx (.load _ (by rw [Cells.holds_iff, (hq _).values d, v])) (ih words_upd rfl hq)
-  | write hg _ ih =>
-    subst hG
-    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
-    cases x <;> cases e
-    exact .access hx (.enqueue (.write _))
-      (ih words_upd hm (hq.set ((hq _).append (.cons _ _ .nil))))
-  | fence hg empty _ ih =>
-    subst hG
-    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
-    cases x <;> cases e
-    · exact .access hx (.mfence ((hq _).drained empty)) (ih words_upd hm hq)
-    · exact .access hx (.drain ((hq _).drained empty)) (ih words_upd hm hq)
-  | update hg empty _ ih =>
-    subst hm hG
-    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
-    cases x <;> injection e
-    rename_i a old new
-    subst a new
-    refine .access hx (.rmw _ ((hq _).drained empty) ?_) (ih words_upd ?_ hq)
-    · rwa [Loc.oldBytes_change, Cells.holds_iff]
-    · rw [Loc.newBytes_change]; exact Cells.values_write d ..
+theorem ofTso {t u : Tso π} {h} (tr : Tso.lts.Trace t h u)
+    (done : ∀ i, u.buffer.get i = []) {m q g} (inv : Ahead t h m q g) : Run u.mem m q g := by
+  induction tr generalizing m q g with
+  | @nil t =>
+    have o : ∀ i, t.owner ≠ some i := fun i o => by obtain ⟨_, _, p, _⟩ := inv.held i o; cases p
+    rw [inv.free (Option.eq_none_iff_forall_ne_some.2 o)]
+    refine .nil (fun i => by simp [(inv.others i (o i)).1, done]) fun i => ?_
+    have := (inv.others i (o i)).2
+    cases e : g i with
+    | nil => rfl
+    | cons x r => cases x <;> simp [e, eventsOf, WordAccess.toTso] at this
+  | @silent t _ _ i h s _ ih =>
+    replace ih := @ih done
+    cases s with
+    | @propagate a v rest u hb =>
+      have only : ∀ j, t.owner = some j → j = i := fun j o => by simpa [Tso.unblocked, o] using u
+      cases o : t.owner with
+      | none =>
+        have ⟨hq, hev⟩ := inv.others i (o ▸ nofun)
+        refine .dequeue (i := i) (hq.trans hb)
+          (ih (inv.unlocked (fun j c => by simp [upd, Table.get_set', c]) only o
+            (by rw [inv.free o]; rfl) ⟨by simp [upd, Table.get_set'], hev⟩))
+      | some k =>
+        obtain rfl := only k o
+        obtain ⟨e, x, p, hm⟩ := inv.held k o
+        exact ih (inv.locked (fun j c => by simp [Table.get_set', c]) only o e p
+          (by rw [hm, hb, Table.get_set', if_pos rfl]; rfl))
+  | @event t t' _ i e h s _ ih =>
+    replace ih := @ih done
+    have rd : ∀ a v, e = .read a v →
+        t' = t ∧ t.unblocked i = true ∧ v = flush t.mem (t.buffer.get i) a := by
+      rintro a v rfl
+      cases s with
+      | readMemory u l => exact ⟨rfl, u, by simp [flush_lookup, lookup_none.2 l]⟩
+      | readBuffer u l => exact ⟨rfl, u, by simp [flush_lookup, l]⟩
+    by_cases o : t.owner = some i
+    · have only : ∀ j, t.owner = some j → j = i := fun j oj => Option.some.inj (oj.symm.trans o)
+      obtain ⟨e0, x, p, hm⟩ := inv.held i o
+      simp only [eventsOf_cons, if_true] at p
+      generalize hev : eventsOf i h = ev at p
+      generalize hg : g i = gi at p
+      cases p with
+      | @locked a old v r =>
+        obtain ⟨rfl, _, rfl⟩ := rd _ _ rfl
+        simp only [List.append_nil] at hm
+        exact .update (hm ▸ hg) e0 (ih (inv.locked (fun j c => by simp [upd, eventsOf_cons, c])
+          only o e0 (x := [(a, v)]) (by simpa [hev, upd] using Phase.read) (by simp [hm, flush])))
+      | read =>
+        cases s
+        exact ih (inv.locked (fun j c => by simp [eventsOf_cons, Table.get_set', c]) only o e0
+          (by rw [hev, hg]; exact .written) (by simpa [Table.get_set'] using hm))
+      | written =>
+        cases s with
+        | unlock _ hb =>
+          exact ih (inv.unlocked (fun j c => by simp [eventsOf_cons, c]) only rfl
+            (by simpa [hb, flush] using hm) ⟨by simp [e0, hb], hg ▸ hev⟩)
+    · obtain ⟨hq, hev⟩ := inv.others i o
+      simp only [eventsOf_cons, if_true] at hev
+      obtain ⟨x, r, hg, hx⟩ := head_toTso hev
+      have still (hx : eventsOf i h = r.flatMap WordAccess.toTso) : Ahead t h m q (upd g i r) :=
+        inv.beside (fun j c => by simp [upd, eventsOf_cons, c]) o rfl rfl ⟨hq, by simp [upd, hx]⟩
+      cases x <;> simp only [WordAccess.toTso, List.cons_append, List.nil_append,
+        List.cons.injEq] at hx <;> obtain ⟨rfl, hx⟩ := hx
+      · obtain ⟨rfl, u, rfl⟩ := rd _ _ rfl
+        have : t'.owner = none := by cases c : t'.owner <;> simp_all [Tso.unblocked]
+        exact .read (hq ▸ inv.free this ▸ hg) (ih (still hx))
+      · cases s
+        exact .write hg (ih (inv.beside (fun j c => by simp [upd, eventsOf_cons, Table.get_set', c])
+          o rfl rfl (by simp [upd, Table.get_set', hq, hx])))
+      · cases s with
+        | lock f =>
+          exact .drain i (ih (inv.locked (fun j c => by simp [upd, eventsOf_cons, c]) (f ▸ nofun)
+            rfl (by simp [upd]) (hx ▸ hg ▸ Phase.locked) (by simp [hq, inv.free f])))
+      · cases s with
+        | fence hb => exact .fence hg (hq.trans hb) (ih (still hx))
 
-end Words
-
-theorem ex86IsTso : Theorems.Ex86IsTso := by
-  refine fun _ _ _ cells g initial _ d => ⟨?_, ?_⟩
-  · rintro ⟨_, _, trace, rfl, ph⟩
-    obtain ⟨h, u, t, mem, ev⟩ :=
-      (toWords d trace (fun _ => rfl) ph _ fun _ => .nil).toTso (.const []) fun _ => rfl
-    exact ⟨h, u, t, mem, fun i => ⟨(ev i).1, (ev i).2.trans events_words⟩⟩
-  · rintro ⟨h, u, t, rfl, ph⟩
-    exact ofWords d (ofTso t (fun i => (ph i).1)
-      ⟨fun i _ => ⟨rfl, (ph i).2.trans events_words.symm⟩, fun _ => rfl, nofun⟩)
-      rfl rfl fun _ => .nil
-
-end X86
+end X86.Words

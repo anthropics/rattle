@@ -1,138 +1,258 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An instruction that makes an indivisible access runs under the rights for that access.
+-- The steps of operations that write or synchronize. The first settles the words.
 
-from Prim.Native.Nat use ℕ, ◌%◌
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Reg, Size, Width
-from Rattle.o3_bytes.specs.Behaves use Makes
-from Rattle.x64.specs.Exec use exec, meaning, narrow
-from Rattle.x64.specs.Operand use sn, ss, sz
-from Rattle.x64.specs.State use Core, address
-from Rattle.x64.types use Coding, Inst, Mem-Type as Mem, Narrow, Op-Type as Op, Rm, SyncOp
-from Rattle.x86_processor.specs.Instruction use is_code
-from Rattle.x86_processor.specs.Lemmas.Attempt use permission_allows, permissions
-from Rattle.x86_processor.specs.Lemmas.Execute use
-    Accesses, by_extension, by_move, by_store, by_update
-from RattleFunction.Processor use Access, Image, atomic, reads, updates, writes
-from RattleLanguage.Bytes use Range, in_range, range
-from RattleLemmas.Instructions use perform
-from RattleLemmas.Memory use Permission, allowed, can_read, can_write
-from RattleLemmas.Processor use at, set_mem
-from RattleLemmas.Proofs.Memory use allowed_of_each
-from RattleLemmas.Proofs.Tests use true_of_Passes
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use Width as W, bytes
-from X86.Base.Size use Size32Down-size, bytes as Size-bytes
-from std.Bool use Bool, false, true
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use suc, ℕ, ◌^◌, ◌≤◌
+from Rattle.flat_emission.specs.Lemmas.Moves use
+    float_is_unmarked, operand_is_unmarked, part_is_unmarked
+from Rattle.flat_emission.specs.Lemmas.Onward use is_nil
+from Rattle.flat_ir.specs.Lemmas.Equations use atomic_step, copy_step, move_is_step, store_step
+from Rattle.flat_ir.specs.Meaning use
+    Move, State, about_to_send, act, address, after_call, copies, copying, fits_vector, giving,
+    goes, halts, hidden_offset, is_as, is_float_value, mark_of, or_stuck, perform, settle_all, step,
+    storing, value, word, writes
+from Rattle.flat_ir.specs.Operators use is_width
+from Rattle.flat_ir.specs.Program use atomic_call, op_at, third
+from Rattle.flat_ir.specs.Words use Word, is_marked, low_part, number_in, plain, target_of, unknown
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_machine.specs.Internal.Shows use Setup, Shows, Waiting
+from Rattle.wide_run.specs.Run use Act, Junk, Mem, call, go, load, store, stuck
+from Rattle.x64.specs.State use Core
+from RattleLanguage.Options use is_some, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from native.Bool use eqb, leb, of_all_below
+from native.List use get_or
+from std.Bool use cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub range_of : Access → Range
-range_of (reads word) = word
-range_of (writes word) = word
-range_of (updates word) = word
+after : {A B Goal : Type 0} (first : Option A) (rest : A → Option B) {b : B}
+    → (first >>= rest) ≡ some b
+    → ((a : A) → first ≡ some a → rest a ≡ some b → Goal)
+    → Goal
+after first rest found then =
+    let (a, is_first, is_rest) = bind_found first rest found in then a is_first is_rest
 
-mod _ where
-  unfolding Size-bytes
+has_no_target : (it : Word) → is_marked 8 it ≡ false → target_of it ≡ none
+has_no_target it unmarked =
+    let each = of_all_below 8 (λ index. not (is_some (it index).mark)) (grind_qf only unmarked) in
+    let first : (it 0).mark ≡ none = grind_qf only (each 0 omega) in rw first refl
 
-  size_is : (s : Size) → Size-bytes (ss s) ≡ bytes (size s)
-  size_is Size.S32 = refl
-  size_is Size.S64 = refl
+mod _ (it : Setup) {waiting : Waiting} {core : Core} {now : State}
+    (shows : Shows it waiting core now) where
+  abbrev op : Op
+  op = op_at it.program now.position
 
-  narrow_is : (n : Narrow) → Size-bytes (Size32Down-size (sn n)) ≡ bytes (narrow n)
-  narrow_is Narrow.N8 = refl
-  narrow_is Narrow.N16 = refl
+  pub is_not_hidden :
+      (at width : ℕ) → hidden_offset it.program it.placement now op.a at width ≡ none
+  is_not_hidden _ _ = rw (by_value _ refl) refl
+    where
+      by_value : (found : Option Word)
+          → value it.program it.placement now op.a ≡ found
+          → mark_of it.program it.placement now op.a ≡ none
+      by_value none found = rw found refl
+      by_value (some own) found =
+          rw found (has_no_target own (operand_is_unmarked it shows op.a own (inl refl) found))
 
-  pub width_is : (w : Width) → Size-bytes (sz w) ≡ bytes (width w)
-  width_is Width.W8 = refl
-  width_is _ = refl
+  word_is_unmarked : (index : ℕ) (own : Word)
+      → (op.a ≡ index) ⊎ (op.b ≡ index) ⊎ (third op ≡ index)
+      → word it.program it.placement now index ≡ some own
+      → is_marked 8 own ≡ false
+  word_is_unmarked index own is_read found =
+      after (only_if (is_as it.program it.placement false index) tt) _ found
+        λ _ _ is_value. operand_is_unmarked it shows index own is_read is_value
 
-mod _ (image : Image) (start count : ℕ) where
-  abbrev Allows : (Permission → Bool) → (Range → Access) → Type 0
-  Allows can kind =
-      allowed can (permissions image (atomic (kind (range start count)))) count start ≡ true
+  -- ## Stores and copies
 
-  allows : (can : Permission → Bool) (kind : Range → Access)
-      → ((at : ℕ)
-          → in_range (range start count) at ≡ true
-          → Passes (can (permissions image (atomic (kind (range start count))) at)))
-      → Allows can kind
-  allows can _ each =
-      true_of_Passes _ (allowed_of_each can _ count start λ k inside. each _ (grind_qf only inside))
+  pub record IsHalfOn (later : State) : Type 0 where
+    pub first : now.sent ≡ none → is_some later.sent ≡ true
+    pub second : is_some now.sent ≡ true → (later.position ≡ suc now.position) × (later.sent ≡ none)
 
-  may_read : Allows can_read reads
-  may_read =
-      allows can_read reads
-        λ at inside. rw (inside, (permission_allows false (is_code image at) true).0) grind_qf
+  abbrev Halves : Move → Type 0
+  Halves halts = Unit
+  Halves (goes then) = (junk : Junk) → IsHalfOn (then junk)
+  Halves (writes _ _ _ later) = IsHalfOn later
+  Halves (copies _ _ _ later) = IsHalfOn later
+  Halves _ = ⊥
 
-  may_write : Allows can_write writes
-  may_write = allows can_write writes λ _ inside. rw inside tt
+  by_sent : (own : Move) (first : Option Move) (second : List ℕ → Option Move)
+      → (now.sent ≡ none → first ≡ some own → Halves own)
+      → ((words : List ℕ) → now.sent ≡ some words → second words ≡ some own → Halves own)
+      → (sent : Option (List ℕ)) → now.sent ≡ sent
+      → (elim sent [ none ↦ first | some words ↦ second words ]) ≡ some own
+      → Halves own
+  by_sent _ _ _ early _ none unsent = early unsent
+  by_sent _ _ _ _ late (some words) sent = late words sent
 
-  may_update : Allows can_read updates × Allows can_write updates
-  may_update = (allows can_read updates λ _ inside. rw inside tt,
-      allows can_write updates λ _ inside. rw inside tt)
+  settles : (words : Junk → List ℕ) (own : Move)
+      → now.sent ≡ none
+      → some (goes λ junk. about_to_send it.program it.placement now junk (words junk)) ≡ some own
+      → Halves own
+  settles _ own unsent same =
+      subst Halves (some-injective _ own same)
+        λ _. record { first = λ _. refl; second = λ sent. absurd (cc only (rw unsent at sent)) }
 
-abbrev pub GoesOn : Inst → Core → Type 0
-GoesOn it core = (after : Core) × ((next : ℕ) → exec it next core ≡ some (at next after))
+  finishes : (words : List ℕ) (later : State)
+      → now.sent ≡ some words
+      → (later.position ≡ suc now.position) × (later.sent ≡ none)
+      → IsHalfOn later
+  finishes _ _ sent is_next = record {
+    first = λ unsent. absurd (cc only (sent, unsent));
+    second = λ _. is_next;
+  }
 
-mod _ (core : Core) (m : Mem) (r : Reg) where
-  unfolding exec perform meaning
+  stores : (own : Move)
+      → op.kind ≡ Kind.Store
+      → storing it.program it.placement now op ≡ some own
+      → Halves own
+  stores own kind found =
+      let is_float = is_float_value it.program it.placement op.c in
+      let test = cond is_float (fits_vector op.width) (is_width op.width) in
+      after (only_if test tt) _ found λ _ fits found.
+        after (address it.program it.placement now op) _ found λ at _ found.
+          after (value it.program it.placement now op.c) _ found λ stored is_value found.
+            let passes = (only_if_found test tt fits).0 in
+            let sides : (op.width ≤ 8) ⊎ ((is_float ≡ true) × (op.width ≤ 16)) =
+              grind_qf only passes in
+            let unmarked : is_marked op.width stored ≡ false = elim sides [
+              | inl narrow ↦
+                  part_is_unmarked op.width 8 stored narrow
+                    (operand_is_unmarked it shows op.c stored (inr (inr (rw kind refl))) is_value)
+              | inr (float, wide) ↦
+                  part_is_unmarked op.width 16 stored wide (
+                    float_is_unmarked it shows op.c stored (inr (inr (rw kind refl))) float
+                      is_value)
+            ] in
+            let cases : (leb (2 ^ 63) at ≡ true) ⊎ (leb (2 ^ 63) at ≡ false) = grind_qf in
+            elim cases [
+              | inl high ↦ absurd (cc only (rw (high, is_not_hidden at op.width) at found))
+              | inr low ↦
+                  by_sent own _ _ (settles _ own)
+                    (λ words sent same.
+                      subst Halves (some-injective _ own same) (finishes words _ sent (refl, refl)))
+                    now.sent refl (rw (low, unmarked) at found)
+            ]
 
-  abbrev May : (Permission → Bool) → W → Type 0
-  May can w = allowed can core.perm (bytes w) (address core.gpr m) ≡ true
+  does_copy : (own : Move) → copying it.program it.placement now op ≡ some own → Halves own
+  does_copy own found = after (word it.program it.placement now op.a) _ found λ to is_to found.
+      after (word it.program it.placement now op.b) _ found λ from is_from found.
+        by_sent own _ _ (settles _ own)
+          (λ words sent found. after (number_in 8 to) _ found λ _ _ found.
+            after (number_in 8 from) _ found λ _ _ found.
+              subst Halves (only_if_found _ _ found).1 (finishes words _ sent (refl, refl)))
+          now.sent refl
+          (rw (word_is_unmarked op.a to (inl refl) is_to,
+              word_is_unmarked op.b from (inr (inl refl)) is_from)
+            at found)
 
-  moves : (s : Size)
-      → May can_read (size s)
-      → GoesOn (Inst.Op Coding.Plain (Op.Mov s r (Rm.Mem m))) core
-  moves _ may = rw may (_, λ _. refl)
+  halves : (symbol : ℕ → ℕ) (own : Move)
+      → (op.kind ≡ Kind.Store) ⊎ (op.kind ≡ Kind.Copy)
+      → step it.program it.placement now symbol op ≡ some own
+      → Halves own
+  halves _ own (inl kind) found = stores own kind (sym (store_step _ _ now _ op kind) ∙ found)
+  halves _ own (inr kind) found = does_copy own (sym (copy_step _ _ now _ op kind) ∙ found)
 
-  extends : (n : Narrow)
-      → May can_read (narrow n)
-      → GoesOn (Inst.Op Coding.Plain (Op.Movzx n r (Rm.Mem m))) core
-  extends _ may = rw may (_, λ _. refl)
+  abbrev pub GoesHalfOn : Act State → Type 0
+  GoesHalfOn action =
+      (action ≡ stuck)
+      ⊎ (then : Junk → State) × (later : Mem) × (action ≡ go then later)
+        × ((junk : Junk) → IsHalfOn (then junk))
 
-  stores :
-      (w : Width) → May can_write (width w) → GoesOn (Inst.Op Coding.Plain (Op.Store w m r)) core
-  stores _ may = rw may (_, λ _. refl)
+  by_memory : (later : State)
+      → IsHalfOn later
+      → (found : Option Mem)
+      → GoesHalfOn (or_stuck (found >>= λ after. some (go (λ _. later) after)))
+  by_memory _ _ none = inl refl
+  by_memory later half (some after) = inr (λ _. later, after, refl, λ _. half)
 
-  mod _ (w : Width) (aligned : address core.gpr m % bytes (width w) ≡ 0)
-      (may_load : May can_read (width w)) where
-    loads : GoesOn (Inst.Sync SyncOp.Load w m r) core
-    loads = rw (aligned, may_load) (_, λ _. refl)
+  performs : (memory : Mem) (own : Move) → Halves own → GoesHalfOn (perform own memory)
+  performs _ halts _ = inl refl
+  performs memory (goes then) each = inr (then, memory, refl, each)
+  performs memory (writes size at bits later) half =
+      by_memory later half (store memory size at bits)
+  performs memory (copies size from to later) half =
+      by_memory later half (load memory size from >>= store memory size to)
+  performs _ _ never = absurd never
 
-    updates_by : (o : SyncOp) → May can_write (width w) → GoesOn (Inst.Sync o w m r) core
-    updates_by SyncOp.Load _ = loads
-    updates_by _ may = rw (aligned, may_load, may) (_, λ _. refl)
+  pub write_step : (memory : Mem)
+      → (op.kind ≡ Kind.Store) ⊎ (op.kind ≡ Kind.Copy)
+      → GoesHalfOn (act it.program it.placement now memory)
+  write_step memory kind =
+      elim (move_is_step it.program it.placement now memory.space.symbol shows.goes_on) [
+        | inl stops ↦ inl (rw stops refl)
+        | inr (steps, _) ↦ performs memory _ (halves memory.space.symbol _ kind steps)
+      ]
 
-mod _ (image : Image) (core : Core) where
-  abbrev pub under : Access → Core
-  under access = record core { perm = permissions image (atomic access) }
+  -- ## Atomics
 
-  accesses_run :
-      (it : Inst) (access : Access) → Accesses core.gpr it access → GoesOn it (under access)
-  accesses_run _ access (by_move {s} {r} {m} _) =
-      moves (under access) m r s (rw (← size_is s) (may_read image _ _))
-  accesses_run _ access (by_extension {n} {r} {m} _) =
-      extends (under access) m r n (rw (← narrow_is n) (may_read image _ _))
-  accesses_run _ access (by_store {w} {r} {m} _) =
-      stores (under access) m r w (rw (← width_is w) (may_write image _ _))
-  accesses_run _ access (by_update {o} {w} {r} {m} _ aligned) =
-      let may = may_update image (address core.gpr m) (Size-bytes (sz w)) in
-      updates_by (under access) m r w (rw (← width_is w) aligned) (rw (← width_is w) may.0) o
-        (rw (← width_is w) may.1)
+  abbrev pub sending : Junk → List ℕ → State
+  sending = about_to_send it.program it.placement now
 
-  pub makes_run : (it : Inst) (access : Access)
-      → Makes core it access
-      → (range_of access).start % (range_of access).size ≡ 0
-      → GoesOn it (under access)
-  makes_run (Inst.Sync SyncOp.Load w m r) access is aligned =
-      loads (under access) m r w (rw is at aligned) (rw is (may_read image _ _))
-  makes_run it access makes _ = accesses_run it access makes
+  abbrev pub answered : State → (results : List ℕ) → State
+  answered state results =
+      giving it.program it.placement state (after_call it.program it.placement state)
+        (cond (eqb op.x 1) unknown (low_part op.width (plain (get_or results 0 0)) unknown))
 
-pub makes_with_bytes : (core : Core) (seen : ℕ → ℕ) (it : Inst) (access : Access)
-    → Makes core it access
-    → Makes (set_mem core seen) it access
-makes_with_bytes _ _ (Inst.Sync SyncOp.Load _ _ _) _ makes = makes
-makes_with_bytes _ _ _ _ makes = makes
+  pub record Syncs (memory : Mem) : Type 0 where
+    pub words : Junk → List ℕ
+    pub is_small : op.x ≤ 4
+    pub class : op.class ≡ 8
+    pub sends_nothing : now.outgoing ≡ []
+    pub parts :
+        (pointer first second : Word) × (word it.program it.placement now op.a ≡ some pointer)
+        × (word it.program it.placement now op.b ≡ some first)
+        × (word it.program it.placement now op.c ≡ some second)
+        × (words ≡ settle_all [ pointer, first, second ])
+    pub first :
+        act it.program it.placement now memory ≡ go (λ junk. sending junk (words junk)) memory
+    pub second : (junk : Junk) (other : Mem)
+        → let state = sending junk (words junk) in
+          state.gives_up ≡ false
+          → (act it.program it.placement state other ≡ stuck)
+            ⊎ (act it.program it.placement state other
+                ≡ call (atomic_call op.x op.width) (words junk) λ results _. answered state results)
+
+  pub sync_step : (memory : Mem)
+      → op.kind ≡ Kind.Atomic
+      → now.sent ≡ none
+      → (act it.program it.placement now memory ≡ stuck) ⊎ Syncs memory
+  sync_step memory kind unsent =
+      elim (move_is_step it.program it.placement now memory.space.symbol shows.goes_on) [
+        | inl stops ↦ inl (rw stops refl)
+        | inr (steps, takes) ↦
+            let test = is_width op.width && leb op.x 4 && eqb op.class 8 in
+            let found = sym (atomic_step _ _ now _ op kind) ∙ steps in
+            after (only_if test tt) _ found λ _ fits found.
+              after (word it.program it.placement now op.a) _ found λ pointer has_a found.
+                after (word it.program it.placement now op.b) _ found λ first has_b found.
+                  after (word it.program it.placement now op.c) _ found λ second has_c found.
+                    let valid = (only_if_found test tt fits).0 in
+                    let clean_a = word_is_unmarked op.a pointer (inl refl) has_a in
+                    let clean_b = word_is_unmarked op.b first (inr (inl refl)) has_b in
+                    let clean_c = word_is_unmarked op.c second (inr (inr (rw kind refl))) has_c in
+                    inr (record {
+                      words = settle_all [ pointer, first, second ];
+                      is_small = grind_qf only valid;
+                      class = grind_qf only valid;
+                      sends_nothing = is_nil now.outgoing (grind_qf only (rw kind at takes));
+                      parts = (pointer, first, second, has_a, has_b, has_c, refl);
+                      first =
+                          ap (λ own. perform own memory) (sym (some-injective _ _ found))
+                          ∙ rw (clean_a, clean_b, clean_c, unsent) refl;
+                      second = λ junk other goes_on.
+                          let state = sending junk (settle_all [ pointer, first, second ] junk) in
+                          elim (move_is_step it.program it.placement state other.space.symbol
+                            goes_on) [
+                              | inl stops ↦ inl (rw stops refl)
+                              | inr (then, _) ↦
+                                  let same =
+                                    rw (valid, has_a, has_b, has_c, clean_a, clean_b, clean_c) at
+                                      (sym (atomic_step _ _ state _ op kind) ∙ then) in
+                                  inr
+                                    (ap (λ own. perform own other) (sym (some-injective _ _ same)))
+                            ];
+                    })
+      ]

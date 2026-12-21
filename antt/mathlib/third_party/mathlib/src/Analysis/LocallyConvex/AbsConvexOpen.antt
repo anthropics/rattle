@@ -3,268 +3,487 @@
 -- Authors: Moritz Doll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Absolutely convex open sets
---
--- A set `s` in a commutative monoid `E` equipped with a topology is said to be an absolutely convex
--- open set if it is absolutely convex and open. When `E` is a topological additive group, the
--- topology coincides with the topology induced by the family of seminorms arising as gauges of
--- absolutely convex open neighborhoods of zero.
+-- # Balanced Core and Balanced Hull
 --
 -- ## Main definitions
 --
--- * `AbsConvexOpenSets`: sets which are absolutely convex and open
--- * `gauge_seminorm_family`: the seminorm family induced by all open absolutely convex
---   neighborhoods of zero.
+-- * `balanced_core`: The largest balanced subset of a set `s`.
+-- * `balanced_hull`: The smallest balanced superset of a set `s`.
 --
 -- ## Main statements
 --
--- * `with_gauge_seminorm_family`: the topology of a locally convex space is induced by the family
---   `gauge_seminorm_family`.
--- * `LocallyConvexSpace.to_polynormable_space`: a locally convex space is polynormable
+-- * `balanced_core-eq-i_inter`: Characterization of the balanced core as an intersection over
+--   subsets.
+-- * `nhds-basis-IsClosed-Balanced`: The closed balanced sets form a basis of the neighborhood
+--   filter.
+--
+-- ## Implementation details
+--
+-- The `balanced_hull` is defined as the `ClosureOperator` associated to the predicate `Balanced 𝕜`,
+-- i.e., as the intersection over all balanced sets containing `s`. The `ClosureOperator` API then
+-- provides most of the main results about the hull, e.g., `subset-balanced_hull` and
+-- `Balanced.balanced_hull-subset_of_subset`.
+--
+-- On the other hand, `balanced_core 𝕜 s` is defined directly as the union of all balanced subsets
+-- of `s`. This is exactly the `ClosureOperator` of `Balanced 𝕜` on the order dual `(Set E) ᵒᵈ`.
+--
+-- Under slightly stronger assumptions, the hull can be described as the union over `r • s`, for `r`
+-- the scalars with `‖ r ‖ ≤ 𝟙`; this is `balanced_hull-eq-i_union`. Likewise, the core can be
+-- characterized as an intersection, this is `balanced_core-eq-i_inter`.
+--
+-- ## References
+--
+-- * [Bourbaki, *Topological Vector Spaces*][bourbaki1987]
+--
+-- ## Tags
+--
+-- balanced
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
-from mathlib.Algebra.Order.Hom.GroupNorm use AddGroupSeminormClass-to_zero_hom_class
-from mathlib.Algebra.Order.Star.Basic use is_ordered_module
-from mathlib.Analysis.Convex.Basic use Convex
-use mathlib.Analysis.Convex.Basic.Convex
-from mathlib.Analysis.Convex.Gauge use
-    gauge_seminorm, gauge_seminorm-to_fun, set_of_pred-gauge-lt-one-eq_self_of_IsOpen
 use mathlib.Analysis.LocallyConvex as Up
-from mathlib.Analysis.LocallyConvex.AbsConvex use AbsConvexᵖ, nhds-HasBasis-AbsConvex-IsOpen
-use mathlib.Analysis.LocallyConvex.AbsConvex.AbsConvex
-from mathlib.Analysis.LocallyConvex.Basic use Balanced
-use mathlib.Analysis.LocallyConvex.Basic.Absorbent
-use mathlib.Analysis.LocallyConvex.Basic.Balanced
-use mathlib.Analysis.LocallyConvex.WithSeminorms.SeminormFamily
-use mathlib.Analysis.LocallyConvex.WithSeminorms.WithSeminorms
-from mathlib.Analysis.Normed.Module.Seminorm.Basic use
-    Seminorm-add_group_seminorm_class, Seminorm-coded, Seminorm-fun_like, Seminorm-fun_like-coe
-use mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Base.Notation use Unwrap, Wrap, ◌≢◌
-use mathlib.Core.Prelude.Subtype
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complete_lattices, fields, inner_product_spaces, ordered_modules, real_field,
-    sets
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul
+from mathlib.Analysis.LocallyConvex.Basic use Balanced, Balancedᵖ
+from mathlib.Analysis.Normed.Field.Basic use
+    NormedDivisionRing, NormedDivisionRing-to_division_ring, NormedDivisionRing-to_norm,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
+    NormedDivisionRing-to_normed_ring, norm-inv
+from mathlib.Analysis.Normed.Group.Basic use norm-pos_iff, norm-zero, norm_nonneg
+use mathlib.Analysis.Normed.Group.Basic.NormedAddGroup
+from mathlib.Analysis.Normed.Group.Defs use
+    NormedAddCommGroup-to_normed_add_group, NormedAddGroup-to_norm,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_add_group,
+    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space, ‖◌‖
+from mathlib.Analysis.Normed.MulAction use NormMulClass-to_norm_smul_class, norm-smul
+from mathlib.Analysis.Normed.Ring.Basic use
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormOneClass,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_seminormed_ring, SeminormedRing,
+    SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_ring, norm-mul, norm-mul-le,
+    norm-one
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Real.Basic use
+    Real-field, Real-has_le, Real-has_lt, Real-has_one, Real-is_ordered_ring,
+    Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder, Real-ring,
+    Real-zero_le_one_class, ℝ
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, groups_with_zero, metric_spaces, modules, ordered_rings, pointwise,
+    rings, sets
+from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
+use mathlib.Order.Closure.ClosureOperator
+use mathlib.Order.Filter.Bases.Basic.Tendsto
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, Algebra-to_smul, DivisionRing-to_nontrivial,
-    DivisionRing-to_ring, Field-to_comm_ring, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    IsOrderedAddMonoid-to_add_left_mono, IsScalarTower, Module, Monoid-to_semigroup,
-    MonoidWithZero-to_monoid, NegZeroClass-to_zero, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, abs_of_pos,
-    map-zero, mul-one, one-pos, sub_self
-from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, NonUnitalSeminormedRing-to_seminormed_add_comm_group,
-    NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedField-to_field,
-    NormedField-to_norm, PolynormableSpace, RcLike, RcLike-star_module_real,
-    RcLike-to_is_ordered_add_monoid, RcLike-to_partial_order, RcLike-to_star_ordered_ring,
-    RcLike-to_star_ring, RcLike-to_zero_le_one_class, Real-field, Real-normed_field, Real-rc_like,
-    SeminormFamily, SeminormedRing, SeminormedRing-to_pseudo_metric_space, WithSeminorms, ℝ, ℝ↑, ‖◌‖
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddZero-to_zero,
+    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field-to_semifield, InvOneClass-to_inv, Module,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero, Real-floor_ring, SMulZeroClass-to_smul,
+    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, inv-le-one_of_one-le₀, mul-le_of_le-one_left, mul-lt-mul',
+    one-le-inv₀, one-le-mul_of_one-le_of_one-le, one-mul, one-ne-zero, one-pos, one-smul, smul-smul,
+    smul-zero, smul_assoc, zero-le-one, zero-lt-one, zero-smul
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, SMul, Subtype, ap, in_and, obtain, obtain₂, out_and, subst, sym, 𝟘, 𝟙, ◌*◌,
-    ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    Coded, El, SMul, dec, decode, enc, in_all, in_and, in_eq, in_ex, le_of_eq_of_le, obtain,
+    obtain₂, or_elim, out_and, out_eq, out_ex, out_not, subst, sym, witness₂, ∀ᵖ, ∃, ∅, ∥∥₁_congr,
+    𝟘, 𝟙, ◌*◌, ◌+◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, PartialOrder, Set, exists_true_iff_Nonempty,
-    ne_of_gt, subset_refl
+    ChainCompletePartialOrder-to_partial_order, Monotoneᵖ, Set, and_assoc, eq-or-ne, exists_prop,
+    ge_of_eq, id, le_antisymm, le_of_eq, le_refl, le_trans, lt_of_lt_of_le, set_of, subset_antisymm,
+    subset_rfl, ⋂◌, ⋃₀◌, ⋃◌, ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Filter-has_membership, IsOpen, IsOpenᵖ, IsTopologicalAddGroup, TopologicalSpace, 𝓝◌
-from mathlib.Topology.Algebra.Module.LocallyConvex use LocallyConvexSpace
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+    Filter-has_membership, IsClosed, IsClosedᵖ, IsOpen, IsOpenᵖ, NeBot, Prod-topological_space,
+    TopologicalSpace, mem_of_mem-nhds, nhds-basis_opens', 𝓝≠◌, 𝓝◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.MulAction use
+    ContinuousSMul, ContinuousSMul-continuous_const_smul, continuous-smul
+use mathlib.Topology.Closure.Topology
+use mathlib.Topology.Continuous.Continuous
+from mathlib.Topology.NhdsWithin use nhds_within-HasBasis
+from mathlib.Topology.Separation.Regular use RegularSpace
+use std.Logic.Iff
+pub mod Balanced where
+  pub from mathlib.Analysis.LocallyConvex.Basic.Balanced use
+      add, closure, fold, s_inter, s_union, smul-mem, «unfold»
 
 mod Filter where
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use to_HasBasis
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis, basis_sets
+  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_mem
+  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
 
-mod IsOpen where
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
+        and-IsClosed, mem_of_mem, self, to_HasBasis
+    pub from mathlib.Topology.Constructions.SumProd.Filter.HasBasis use prod-nhds
+
+pub mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use empty, i_inter
+  pub from mathlib.Topology.Separation.Regular.IsClosed use nhds-basis
+
+mod IsClosedMap where
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsClosedMap use smul_of_ne-zero
+  pub from mathlib.Topology.Defs.Basic.IsClosedMap use «unfold»
+
+pub mod IsOpen where
   pub from mathlib.Topology.Algebra.ConstMulAction.IsOpen use smul₀
-  pub from mathlib.Topology.Basic.IsOpen use bi_inter-Finset
-  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Basic.IsOpen use bi_union
+
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-univ
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
+      add-subset-add, zero-mem-zero, zero-subset
+  pub from mathlib.Algebra.Group.Pointwise.Set.Lattice.Set use smul-Set-i_union₂
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use smul-Set_mono
+  pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use
+      mem-inv-smul-Set_iff₀, mem-smul-Set_iff_inv-smul-mem₀, subset-smul-Set_iff₀, zero-smul-Set
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, eq-empty_of_subset-empty, subset_def
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-subset, subset-s_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      i_union₂-subset, i_union₂_mono', mem-i_inter₂, mem-i_union₂, subset-i_inter₂
+  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-s_union
+  pub from mathlib.Topology.Algebra.ConstMulAction.Set use smul-mem-nhds-zero_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, image, inter, singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfoldable pub from mathlib.Order.SetNotation.Set use s_inter
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
--- The type of absolutely convex open sets.
-unfoldable pub AbsConvexOpenSets {ℓ κ} :
-    (𝕜 : Type ℓ) (E : Type κ) ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-    ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-    → Type κ
-AbsConvexOpenSets 𝕜 E = Subtype λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ AbsConvexᵖ 𝕜 s
+mod Root where
+  pub mod Balanced where
+    pub from mathlib.Analysis.LocallyConvex.Basic.Balanced use zero
 
-pub mod AbsConvexOpenSets where
-  instance unfoldable abbrev pub coded {ℓ κ} :
-      {𝕜 : Type ℓ} {E : Type κ} ⦃cE : Coded E⦄ {tE : TopologicalSpace E} {mE : AddCommMonoid E}
-      {r𝕜 : SeminormedRing 𝕜} {smul𝕜E : SMul 𝕜 E} {o𝕜 : PartialOrder 𝕜}
-      → Coded (AbsConvexOpenSets 𝕜 E ⦃tE = tE⦄ ⦃mE = mE⦄ ⦃r𝕜 = r𝕜⦄ ⦃smul𝕜E = smul𝕜E⦄ ⦃o𝕜 = o𝕜⦄)
-  unfolding AbsConvexOpenSets
-  coded = Subtype.coded
+-- The largest balanced subset of `s`.
+unfoldable pub balanced_core {ℓ κ} :
+    (𝕜 : Type ℓ) {E : Type κ} ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ (s : Set E) → Set E
+balanced_core 𝕜 s = ⋃₀ (set_of λ t. Balancedᵖ 𝕜 t ∧ᵖ t ⊆ᵖ s)
 
-  unfoldable abbrev pub unwrap {ℓ κ} :
-      {𝕜 : Type ℓ} {E : Type κ} {tE : TopologicalSpace E} {mE : AddCommMonoid E}
-      {r𝕜 : SeminormedRing 𝕜} {smul𝕜E : SMul 𝕜 E} {o𝕜 : PartialOrder 𝕜}
-      (x : AbsConvexOpenSets 𝕜 E ⦃tE = tE⦄ ⦃mE = mE⦄ ⦃r𝕜 = r𝕜⦄ ⦃smul𝕜E = smul𝕜E⦄ ⦃o𝕜 = o𝕜⦄)
-      → let instance itE = tE in
-        let instance imE = mE in
-        let instance ir𝕜 = r𝕜 in
-        let instance ismul𝕜E = smul𝕜E in
-        let instance io𝕜 = o𝕜 in
-        Subtype λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ AbsConvexᵖ 𝕜 s
-  unfolding AbsConvexOpenSets
-  unwrap x = x
+-- The smallest balanced superset of `s`.
+unfoldable pub balanced_hull {ℓ κ} :
+    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄
+    → ClosureOperator (Set E)
+unfolding Set.s_inter
+balanced_hull 𝕜 = ClosureOperator.of_complete_pred (Balancedᵖ 𝕜) λ _. Balanced.s_inter
 
-  mod _ {ℓ κ} {𝕜 : Type ℓ} {E : Type κ} ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-      ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ where
-    unfoldable abbrev pub wrap :
-        (x : Subtype λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ AbsConvexᵖ 𝕜 s)
-        → AbsConvexOpenSets 𝕜 E
-    unfolding AbsConvexOpenSets
-    wrap x = x
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄ (s : Set E) where
+  pub balanced_core-subset : balanced_core 𝕜 s ⊆ s
+  unfolding Set balanced_core ◌∈ᵖ◌ ◌∧ᵖ◌
+  balanced_core-subset = Set.s_union-subset λ t' ht. (out_and ht).1
 
-    instance abbrev pub wrap-cast : Wrap (AbsConvexOpenSets 𝕜 E)
-    wrap-cast = record {
-      Inner = Subtype λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ AbsConvexᵖ 𝕜 s;
-      fn = wrap;
-    }
+  pub balanced_core-balanced : Balanced 𝕜 (balanced_core 𝕜 s)
+  unfolding Set balanced_core ◌∈ᵖ◌ ◌∧ᵖ◌
+  balanced_core-balanced = Balanced.s_union λ t ht. (out_and ht).0
 
-    instance abbrev pub unwrap-cast : Unwrap (AbsConvexOpenSets 𝕜 E)
-    unwrap-cast = record {
-      Inner = Subtype λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ AbsConvexᵖ 𝕜 s;
-      fn = unwrap;
-    }
+pub mod Balanced where
+  -- The balanced core of `t` is maximal in the sense that it contains any balanced subset
+  -- `s` of `t`.
+  pub subset-balanced_core_of_subset {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+      ⦃smul𝕜E : SMul 𝕜 E⦄ {s t : Set E} (hs : Balanced 𝕜 s) (h : s ⊆ t)
+      → s ⊆ balanced_core 𝕜 t
+  unfolding Set balanced_core ◌∈ᵖ◌ ◌∧ᵖ◌
+  subset-balanced_core_of_subset hs h = Set.subset-s_union_of_mem (in_and hs h)
 
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      (s : AbsConvexOpenSets 𝕜 E) where
-    pub coe-zero-mem : 𝟘 {α = E} ∈ (unwrap s).0
-    coe-zero-mem = (out_and (Subtype.property (unwrap s))).0
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄ where
+  pub balanced_core_mono : {s t : Set E} (hst : s ⊆ t) → balanced_core 𝕜 s ⊆ balanced_core 𝕜 t
+  balanced_core_mono {s} hst =
+      Balanced.subset-balanced_core_of_subset (balanced_core-balanced s)
+        (le_trans (balanced_core-subset s) hst)
 
-    pub coe-IsOpen : IsOpen (unwrap s).0
-    coe-IsOpen = (out_and (out_and (Subtype.property (unwrap s))).1).0
+  pub balanced_core-empty : balanced_core 𝕜 {E = E} ∅ ≡ ∅
+  balanced_core-empty = search (balanced_core-subset, Set.eq-empty_of_subset-empty)
 
-    pub coe-nhds : (unwrap s).0 ∈ 𝓝 (𝟘 {α = E})
-    coe-nhds = search (Up.AbsConvexOpen.AbsConvexOpenSets.coe-IsOpen,
-        Up.AbsConvexOpen.AbsConvexOpenSets.coe-zero-mem, IsOpen.mem-nhds)
+  pub mem-balanced_core_iff :
+      {s : Set E} {x : E} → x ∈ balanced_core 𝕜 s ↔ ∃ λ (t : Set E). Balanced 𝕜 t × (t ⊆ s × x ∈ t)
+  unfolding Set balanced_core ◌∈ᵖ◌
+  mem-balanced_core_iff = simp Set.mem-s_union (simp (and_assoc, decode, ∥∥₁_congr) Iff.rfl)
 
-    pub coe-Balanced : Balanced 𝕜 (unwrap s).0
-    unfolding AbsConvexᵖ
-    coe-Balanced = (out_and (out_and (out_and (Subtype.property (unwrap s))).1).1).0
+  pub smul-balanced_core-subset :
+      (s : Set E) {a : 𝕜} (ha : ‖ a ‖ ≤ 𝟙) → a • balanced_core 𝕜 s ⊆ balanced_core 𝕜 s
+  unfolding Balancedᵖ
+  smul-balanced_core-subset s {a} ha = balanced_core-balanced s ⬝ a ⬝ ha
 
-    pub coe-Convex : Convex 𝕜 (unwrap s).0
-    unfolding AbsConvexᵖ
-    coe-Convex = (out_and (out_and (out_and (Subtype.property (unwrap s))).1).1).1
+pub mod Balanced where
+  pub balanced_core-eq {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+      ⦃smul𝕜E : SMul 𝕜 E⦄ {s : Set E} (h : Balanced 𝕜 s)
+      → balanced_core 𝕜 s ≡ s
+  balanced_core-eq {s} h =
+      le_antisymm (balanced_core-subset s) (subset-balanced_core_of_subset h subset_rfl)
 
-  instance pub nonempty {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      → Nonempty (AbsConvexOpenSets 𝕜 E)
-  unfolding AbsConvexOpenSets
-  nonempty 𝕜 E = exists_true_iff_Nonempty.0 (
-      ∣ ((Set.univ,
-          in_and (Set.mem-univ 𝟘)
-            (in_and IsOpen.univ (AbsConvex.fold (Balanced.univ, Convex.univ)))),
-        tt) ∣₁)
+pub balanced_hull-balanced {ℓ κ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄ (s : Set E)
+    → Balanced 𝕜 (⟦ balanced_hull 𝕜 {E = E} ⟧ s)
+unfolding Balancedᵖ ClosureOperator.of_complete_pred ClosureOperator.of_pred balanced_hull
+balanced_hull-balanced {𝕜} s = ClosureOperator.IsClosed-closure (balanced_hull 𝕜) s
 
-pub from AbsConvexOpenSets use
-    wrap-cast as AbsConvexOpenSets-wrap-cast, unwrap-cast as AbsConvexOpenSets-unwrap-cast
-unfoldable pub from AbsConvexOpenSets use coded as AbsConvexOpenSets-coded
-pub from AbsConvexOpenSets use nonempty as AbsConvexOpenSets-nonempty
+pub subset-balanced_hull {ℓ κ} :
+    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄ {s : Set E}
+    → s ⊆ ⟦ balanced_hull 𝕜 {E = E} ⟧ s
+subset-balanced_hull 𝕜 = ClosureOperator.le-closure _ _
 
--- The family of seminorms defined by the gauges of absolute convex open sets.
-unfoldable pub gauge_seminorm_family {ℓ κ} :
-    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : AddCommGroup E⦄
-    ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃modE : Module ℝ E⦄ ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄
-    ⦃csmE : ContinuousSMul ℝ E⦄
-    → SeminormFamily 𝕜 E (AbsConvexOpenSets 𝕜 E)
-unfolding AbsConvexOpenSets
-gauge_seminorm_family 𝕜 E s =
-    gauge_seminorm (AbsConvexOpenSets.coe-Balanced s)
-      (Convex.lift ℝ (AbsConvexOpenSets.coe-Convex s))
-      (Absorbent.nhds-zero (AbsConvexOpenSets.coe-nhds s))
+pub mod Balanced where
+  -- The balanced hull of `s` is minimal in the sense that it is contained in any balanced superset
+  -- `t` of `s`.
+  pub balanced_hull-subset_of_subset {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+      ⦃smul𝕜E : SMul 𝕜 E⦄ {s t : Set E} (ht : Balanced 𝕜 t) (h : s ⊆ t)
+      → ⟦ balanced_hull 𝕜 {E = E} ⟧ s ⊆ t
+  unfolding Balancedᵖ ClosureOperator.of_complete_pred ClosureOperator.of_pred balanced_hull
+  balanced_hull-subset_of_subset ht h = ClosureOperator.closure-min h ht
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃modE : Module ℝ E⦄
-    ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ where
-  pub gauge_seminorm_family-ball : (s : AbsConvexOpenSets 𝕜 E)
-      → Seminorm.ball (gauge_seminorm_family 𝕜 E s) 𝟘 𝟙 ≡ (AbsConvexOpenSets.unwrap s).0
-  unfolding gauge_seminorm_family
-  gauge_seminorm_family-ball s =
-      let c = Convex.lift ℝ (AbsConvexOpenSets.coe-Convex s) in
-      rw Seminorm.ball-zero-eq (
-        simp
-          (gauge_seminorm-to_fun (AbsConvexOpenSets.coe-Balanced s) c
-            (Absorbent.nhds-zero (AbsConvexOpenSets.coe-nhds s)))
-          (set_of_pred-gauge-lt-one-eq_self_of_IsOpen c (AbsConvexOpenSets.coe-zero-mem s)
-            (AbsConvexOpenSets.coe-IsOpen s)))
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ where
+  pub balanced_hull_mono : ⦃smul𝕜E : SMul 𝕜 E⦄ {s t : Set E} (hst : s ⊆ t)
+      → ⟦ balanced_hull 𝕜 {E = E} ⟧ s ⊆ ⟦ balanced_hull 𝕜 {E = E} ⟧ t
+  unfolding Monotoneᵖ
+  balanced_hull_mono {s} {t} hst = ClosureOperator.monotone (balanced_hull 𝕜) ⬝ s ⬝ t ⬝ hst
 
-  -- The topology of a locally convex space is induced by the gauge seminorm family.
-  pub with_gauge_seminorm_family :
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
-      → WithSeminorms (gauge_seminorm_family 𝕜 E)
-  unfolding AbsConvexOpenSets
-  with_gauge_seminorm_family = SeminormFamily.WithSeminorms-of_HasBasis _ (
-      Filter.HasBasis.to_HasBasis (nhds-HasBasis-AbsConvex-IsOpen 𝕜 E)
-        (λ s hs. ∣ (s,
-          (subst (λ u. u ∈ SeminormFamily.basis_sets (gauge_seminorm_family 𝕜 E))
-            (gauge_seminorm_family-ball (s, hs))
-            (SeminormFamily.basis_sets-singleton-mem (gauge_seminorm_family 𝕜 E) (s, hs)
-              (one-pos ⦃h = NeZero.char_zero_one⦄)),
-          subset_refl _)) ∣₁)
-        λ t ht. obtain₂ ((SeminormFamily.basis_sets_iff _).0 ht) λ i r h. ∣ (t,
-          (subst (λ u. El (𝟘 ∈ᵖ u ∧ᵖ IsOpenᵖ u ∧ᵖ AbsConvexᵖ 𝕜 u))
-            (sym (h.1 ∙ Seminorm.ball-Finset-sup-eq-i_inter (gauge_seminorm_family 𝕜 E) i 𝟘 h.0))
-            (in_and
-              (Set.mem-i_inter₂.1 λ j _. (Seminorm.mem-ball _).1 (
-                subst (λ v. v < r)
-                  (sym (
-                    ap (λ v. ⟦ gauge_seminorm_family 𝕜 E j ⟧ v) (sub_self 𝟘)
-                    ∙ map-zero (gauge_seminorm_family 𝕜 E j)))
-                  h.0))
-              (in_and (IsOpen.bi_inter-Finset λ S _. o S r h.0) (
-                AbsConvex.fold (Balanced.i_inter₂ λ _ _. Seminorm.Balanced-ball-zero _ _,
-                  Convex.i_inter₂ λ _ _.
-                    Convex.of_nonneg_surjective_algebra_map 𝕜
-                      (unfold ◌≤ᵖ◌ in
-                        Set.Subset.fold λ z hz. (Set.mem-image _ _ _).1 (
-                          obtain (RcLike.nonneg_iff_exists_of_real.0 (Set.mem-Ici.0 hz)) λ x hx.
-                            ∣ (x, (Set.mem-Ici.1 hx.0, rw RcLike.algebra_map-eq-of_real hx.1)) ∣₁))
-                      (Seminorm.Convex-ball _ _ _))))),
-          subset_refl _)) ∣₁)
+  pub balanced_core-zero-mem :
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} (hs : 𝟘 {α = E} ∈ s)
+      → 𝟘 {α = E} ∈ balanced_core 𝕜 s
+  balanced_core-zero-mem hs =
+      mem-balanced_core_iff.1
+        (∣ (𝟘, (Root.Balanced.zero, (Set.zero-subset.1 hs, Set.zero-mem-zero))) ∣₁)
+
+  pub balanced_core-Nonempty_iff : ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+      → Set.Nonempty (balanced_core 𝕜 s) ↔ 𝟘 {α = E} ∈ s
+  unfolding Set.Nonemptyᵖ
+  balanced_core-Nonempty_iff {s} =
+      (λ h. Set.zero-subset.0 (
+          le_trans (ge_of_eq (Set.zero-smul-Set {α = 𝕜} h)) (
+            le_trans
+              (Balanced.unfold (balanced_core-balanced s) 𝟘
+                (le_of_eq_of_le (norm-zero {E = 𝕜}) zero-le-one))
+              (balanced_core-subset s))),
+        λ h. in_ex 𝟘 (balanced_core-zero-mem h))
+
+pub mod Balanced where
+  pub zero-mem {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} (hs : Balanced 𝕜 s)
+      (hs_nonempty : Set.Nonempty s)
+      → 𝟘 {α = E} ∈ s
+  zero-mem {𝕜} hs hs_nonempty =
+      (balanced_core-Nonempty_iff {𝕜 = 𝕜}).0 (rw (balanced_core-eq hs) hs_nonempty)
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+    -- The balanced hull of `s` is the union of the sets `r • s`, for `r` a scalar with `‖ r ‖ ≤ 𝟙`.
+    pub balanced_hull-eq-i_union : ⦃no𝕜 : NormOneClass 𝕜⦄ (s : Set E)
+        → ⟦ balanced_hull 𝕜 {E = E} ⟧ s ≡ ⋃ λ (r : 𝕜). ⋃ λ (_ : ‖ r ‖ ≤ 𝟙). r • s
+    unfolding Set.Subsetᵖ Set.image ◌≤ᵖ◌
+    balanced_hull-eq-i_union s =
+        subset_antisymm
+          (Balanced.balanced_hull-subset_of_subset
+            (Balanced.fold λ (a : 𝕜) ha. rw Set.smul-Set-i_union₂ (
+              simp (Set.mem-i_union₂, decode)
+                λ _ a'. obtain₂ a' λ r hr hx.
+                  witness₂ (a • r)
+                    (le_trans {a = ‖ a * r ‖} (norm-mul-le a r) (
+                      le_trans {a = ‖ a ‖ * ‖ r ‖}
+                        (mul-le_of_le-one_left {b = ‖ r ‖} (norm_nonneg r) ha) hr))
+                    (rw (← smul_assoc a r s) at hx)))
+            (Set.Subset.fold λ x hx. Set.mem-i_union₂.1 (
+              witness₂ 𝟙 (le_of_eq (norm-one {α = 𝕜}))
+                unfold Set ◌∈ᵖ◌ in in_ex x (in_and hx (in_eq (one-smul 𝕜 x))))))
+          (Set.i_union₂-subset λ (r : 𝕜) hr.
+            le_trans {a = r • s} (Set.smul-Set_mono {a = r} (subset-balanced_hull 𝕜))
+              (Balanced.unfold (balanced_hull-balanced s) r hr))
+
+    pub mem-balanced_hull_iff : ⦃no𝕜 : NormOneClass 𝕜⦄ {s : Set E} {x : E}
+        → x ∈ ⟦ balanced_hull 𝕜 {E = E} ⟧ s ↔ ∃ λ (r : 𝕜). ‖ r ‖ ≤ 𝟙 × x ∈ r • s
+    mem-balanced_hull_iff =
+        simp (balanced_hull-eq-i_union, Set.mem-i_union, exists_prop, ∥∥₁_congr) Iff.rfl
+
+    pub balanced_hull-add-subset : {s t : Set E}
+        → ⟦ balanced_hull 𝕜 {E = E} ⟧ (s + t)
+          ⊆ ⟦ balanced_hull 𝕜 {E = E} ⟧ s + ⟦ balanced_hull 𝕜 {E = E} ⟧ t
+    unfolding Balancedᵖ ClosureOperator.of_complete_pred ClosureOperator.of_pred balanced_hull ∀ᵖ
+    balanced_hull-add-subset {s} {t} =
+        ClosureOperator.closure_binop_le (balanced_hull 𝕜) (λ _ _ _ _. Set.add-subset-add)
+          (λ a b. Balanced.add) s t
+
+  pub i_inter-smul-subset :
+      ⦃r𝕜 : NormedDivisionRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (s : Set E)
+      → ⋂ (λ (r : 𝕜). ⋂ λ (_ : 𝟙 ≤ ‖ r ‖). r • s) ⊆ s
+  i_inter-smul-subset s =
+      sub λ x hx. rw (one-smul 𝕜 s) at (Set.mem-i_inter₂.0 hx 𝟙 (ge_of_eq (norm-one {α = 𝕜})))
     where
-      n : (r : ℝ) → 𝟘 < r → ℝ↑ {K = 𝕜} r ≢ 𝟘
-      n r hr = RcLike.of_real-ne-zero.1 (ne_of_gt hr)
+      sub : {A B : Set E} → ((x : E) → x ∈ A → x ∈ B) → A ⊆ B
+      sub f = subst El (sym Set.subset_def) (in_all λ x. in_all (f x))
 
-      q : (r : ℝ) → 𝟘 < r → r ≡ ‖ ℝ↑ {K = 𝕜} r ‖ * 𝟙
-      q r hr = sym (mul-one _ ∙ rw (RcLike.norm-of_real {K = 𝕜}) (abs_of_pos hr))
+pub mod Balanced where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} where
+    -- Any balanced subset of `s` is contained in `⋂ λ (r : 𝕜). ⋂ λ (_ : 𝟙 ≤ ‖ r ‖). r • s`.
+    pub subset-i_inter-smul :
+        {t : Set E} (ht : Balanced 𝕜 t) (h : t ⊆ s) → t ⊆ ⋂ λ (r : 𝕜). ⋂ λ (_ : 𝟙 ≤ ‖ r ‖). r • s
+    unfolding ◌≤ᵖ◌
+    subset-i_inter-smul ht h = dec (
+        Set.Subset.fold λ x hx. Set.mem-i_inter₂.1 λ r hr.
+          (Set.mem-smul-Set_iff_inv-smul-mem₀ {α = 𝕜}
+              (norm-pos_iff.0 (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (dec hr))) _
+              _).1
+            (Set.Subset.unfold h _
+              (smul-mem ht (rw norm-inv (inv-le-one_of_one-le₀ {G₀ = ℝ} hr)) hx)))
 
-      o : (S : AbsConvexOpenSets 𝕜 E) (r : ℝ)
-          → 𝟘 < r
-          → IsOpen (Seminorm.ball (gauge_seminorm_family 𝕜 E S) 𝟘 r)
-      o S r hr =
-          subst IsOpen
-            (ap (λ u. ℝ↑ {K = 𝕜} r • u) (sym (gauge_seminorm_family-ball S))
-              ∙ Seminorm.smul-ball-zero (n r hr)
-              ∙ ap (Seminorm.ball (gauge_seminorm_family 𝕜 E S) 𝟘) (sym (q r hr)))
-            (IsOpen.smul₀ (AbsConvexOpenSets.coe-IsOpen S) (n r hr))
+    -- If `s` contains the origin, then `⋂ λ (r : 𝕜). ⋂ λ (_ : 𝟙 ≤ ‖ r ‖). r • s` is balanced; by
+    -- `balanced_core-eq-i_inter` it is then the balanced core of `s`.
+    pub i_inter-smul : (hs : 𝟘 {α = E} ∈ s) → Balanced 𝕜 (⋂ λ (r : 𝕜). ⋂ λ (_ : 𝟙 ≤ ‖ r ‖). r • s)
+    unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+    i_inter-smul hs = fold λ a ha. dec (
+        Set.Subset.fold λ x a'.
+          obtain {P = λ y. y ∈ ⋂ (λ (r : 𝕜). ⋂ λ (_ : El (𝟙 ≤ᵖ ‖ r ‖)). r • s) × a • y ≡ x} (dec a')
+            λ y (hy, e). rw (← e) (
+              or_elim (eq-or-ne a 𝟘)
+                (λ h.
+                  rw (h, zero-smul 𝕜 y)
+                    (Set.mem-i_inter₂.1 λ r _. dec (in_ex 𝟘 (in_and hs (in_eq (smul-zero r))))))
+                λ h. Set.mem-i_inter₂.1 λ r hr.
+                  let h'' : 𝟙 ≤ ‖ a ⁻¹ • r ‖ =
+                    rw (norm-smul (a ⁻¹) r, norm-inv {α = 𝕜})
+                      (one-le-mul_of_one-le_of_one-le {b = ‖ r ‖}
+                        ((one-le-inv₀ (norm-pos_iff.1 h)).1 ha) (dec hr)) in
+                  (Set.mem-inv-smul-Set_iff₀ h _ _).0 (
+                    subst (λ (t : Set E). y ∈ t) (smul_assoc (a ⁻¹) r s)
+                      (Set.mem-i_inter₂.0 hy (a ⁻¹ • r) h''))))
 
-pub mod LocallyConvexSpace where
-  -- Any locally convex real or complex vector space is polynormable.
-  pub to_polynormable_space {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : AddCommGroup E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃modE : Module ℝ E⦄ ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄
-      ⦃csmE : ContinuousSMul ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
-      → PolynormableSpace 𝕜 E
-  to_polynormable_space = WithSeminorms.to_polynormable_space with_gauge_seminorm_family
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
+    ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+  pub balanced_core-eq-i_inter :
+      {s : Set E} (hs : 𝟘 {α = E} ∈ s) → balanced_core 𝕜 s ≡ ⋂ λ (r : 𝕜). ⋂ λ (_ : 𝟙 ≤ ‖ r ‖). r • s
+  balanced_core-eq-i_inter {s} hs =
+      le_antisymm (Balanced.subset-i_inter-smul (balanced_core-balanced s) (balanced_core-subset s))
+        (Balanced.subset-balanced_core_of_subset (Balanced.i_inter-smul hs) (i_inter-smul-subset s))
+
+  pub subset-balanced_core :
+      {s t : Set E} (ht : 𝟘 {α = E} ∈ t) (hst : (a : 𝕜) → ‖ a ‖ ≤ 𝟙 → a • s ⊆ t)
+      → s ⊆ balanced_core 𝕜 t
+  subset-balanced_core ht hst = rw (balanced_core-eq-i_inter ht) (
+      Set.subset-i_inter₂ λ a ha.
+        (Set.subset-smul-Set_iff₀ {a = a}
+            (norm-pos_iff.0 (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) ha))).1
+          (hst (a ⁻¹) (rw (norm-inv a) (inv-le-one_of_one-le₀ ha))))
+
+  pub balanced_core-mem-nhds-zero :
+      ⦃tE : TopologicalSpace E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃h : NeBot (𝓝≠ (𝟘 {α = 𝕜}))⦄
+      {U : Set E} (hU : U ∈ 𝓝 (𝟘 {α = E}))
+      → balanced_core 𝕜 U ∈ 𝓝 (𝟘 {α = E})
+  unfolding Set Set.image Set.inter Set.prod Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+  balanced_core-mem-nhds-zero {U} hU =
+      obtain
+        (Tendsto.basis_left
+          (Continuous.tendsto' (continuous-smul {M = 𝕜} {X = E}) (𝟘, 𝟘) 𝟘 (smul-zero {M = 𝕜} 𝟘))
+          (Filter.HasBasis.prod-nhds NormedAddGroup.nhds-zero-basis-norm-lt
+            (Filter.basis_sets (𝓝 𝟘)))
+          U hU)
+        λ i hi.
+          obtain {α = 𝕜}
+            (Set.Nonempty.unfold (
+              Filter.Nonempty-of_mem {f = 𝓝≠ (𝟘 {α = 𝕜})} (
+                Filter.HasBasis.mem_of_mem
+                  (nhds_within-HasBasis NormedAddGroup.nhds-zero-basis-norm-lt (｛ 𝟘 ｝ˢ ᶜ))
+                  (hi.0 ⬝₀))))
+            λ y hy.
+              Filter.mem_of_superset {α = E} {f = 𝓝◌ (𝟘 {α = E})} {x = y • i.1}
+                ((Set.smul-mem-nhds-zero_iff λ e. out_not (hy ⬝₁) (in_eq e)).1 (hi.0 ⬝₁))
+                (subset-balanced_core {t = U} (mem_of_mem-nhds hU) λ a ha. rw (smul-smul a y i.1) (
+                  Set.Subset.fold λ x hx. obtain (out_ex hx) λ z hz.
+                    let hc : ‖ a * y ‖ < i.0 =
+                      rw (norm-mul, ← one-mul i.0)
+                        (mul-lt-mul' ha (hy ⬝₀) (norm_nonneg y)
+                          (one-pos ⦃h = NeZero.char_zero_one⦄)) in
+                    rw (← out_eq (hz ⬝₁)) (MapsTo.unfold hi.1 (a * y, z) (in_and hc (hz ⬝₀)))))
+
+-- ### Topological properties
+
+pub mod IsOpen where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+    pub balanced_hull :
+        ⦃tE : TopologicalSpace E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄ {s : Set E} (hs : IsOpen s)
+        (hzero : 𝟘 {α = E} ∈ s)
+        → IsOpen (⟦ Up.BalancedCoreHull.balanced_hull 𝕜 {E = E} ⟧ s)
+    unfolding Set ◌∈ᵖ◌
+    balanced_hull {s} hs hzero =
+        let this =
+          subset_antisymm
+            (Set.i_union₂_mono' {ι' = 𝕜} {κ = λ r. El (‖ r ‖ ≤ᵖ 𝟙)} λ r hr.
+              or_elim (eq-or-ne r 𝟘)
+                (λ h. rw h (
+                  witness₂ 𝟙
+                    (in_and (rw norm-one (le_refl 𝟙)) (enc (one-ne-zero {α = 𝕜} ⦃h = NeZero.one⦄)))
+                    (simp (Set.zero-smul-Set {α = 𝕜} {s = s} (Set.Nonempty.fold (∣ (𝟘, hzero) ∣₁)),
+                        one-smul 𝕜 {α = Set E} _, Set.zero-subset)
+                      hzero)))
+                λ hr_ne. witness₂ r (in_and hr (enc hr_ne)) (le_refl (r • s)))
+            (Set.i_union₂_mono' λ i j. witness₂ i (j ⬝₀) (le_refl (i • s))) in
+        rw (balanced_hull-eq-i_union, this)
+          (IsOpen.bi_union λ r hr. IsOpen.smul₀ {c = r} hs (dec (hr ⬝₁)))
+
+pub mod IsClosed where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+    pub balanced_core :
+        ⦃tE : TopologicalSpace E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {U : Set E} (hU : IsClosed U)
+        → IsClosed (Up.BalancedCoreHull.balanced_core 𝕜 U)
+    balanced_core {U} hU =
+        or_elim (Set.eq-empty-or-Nonempty (Up.BalancedCoreHull.balanced_core 𝕜 U))
+          (λ h. rw h IsClosed.empty)
+          λ h. rw (balanced_core-eq-i_inter (balanced_core-Nonempty_iff.0 h)) (
+            IsClosed.i_inter λ _. IsClosed.i_inter λ ha.
+              let ha' = lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) ha in
+              IsClosedMap.unfold
+                (IsClosedMap.smul_of_ne-zero (simp (norm-pos_iff {E = 𝕜} {a = _}) at ha')) U hU)
+
+mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
+    ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+    ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃h : NeBot (𝓝≠ (𝟘 {α = 𝕜}))⦄ where
+  pub nhds-basis-Balanced :
+      Filter.HasBasis (𝓝 (𝟘 {α = E})) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Balancedᵖ 𝕜 s) id
+  nhds-basis-Balanced = Filter.HasBasis.self.1 λ t ht. ∣ (balanced_core 𝕜 t,
+      (balanced_core-mem-nhds-zero ht, (balanced_core-balanced t, balanced_core-subset t))) ∣₁
+
+  -- The open balanced sets form a basis of the neighborhood filter of the origin: the balanced hull
+  -- of an open neighborhood of `𝟘` is again open.
+  pub nhds-basis-IsOpen-Balanced :
+      Filter.HasBasis
+        (𝓝 (𝟘 {α = E}))
+        (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ IsOpenᵖ s ∧ᵖ Balancedᵖ 𝕜 s)
+        id
+  unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred balanced_hull
+  nhds-basis-IsOpen-Balanced =
+      Filter.HasBasis.and-IsClosed {c = balanced_hull 𝕜} (nhds-basis_opens' 𝟘) nhds-basis-Balanced
+        λ t hs hso. IsOpen.balanced_hull hso (mem_of_mem-nhds hs)
+
+  -- The closed balanced sets form a basis of the neighborhood filter of the origin: the closure of
+  -- a balanced neighborhood of `𝟘` is again balanced.
+  pub nhds-basis-IsClosed-Balanced : ⦃regE : RegularSpace E⦄
+      → Filter.HasBasis
+          (𝓝 (𝟘 {α = E}))
+          (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ IsClosedᵖ s ∧ᵖ Balancedᵖ 𝕜 s)
+          id
+  unfolding ClosureOperator.mk₂ ClosureOperator.of_pred DFunLike.coe Topology.closure_operator
+  nhds-basis-IsClosed-Balanced =
+      Filter.HasBasis.to_HasBasis
+        (Filter.HasBasis.and-IsClosed {c = Topology.closure_operator E} nhds-basis-Balanced
+          (IsClosed.nhds-basis 𝟘) λ _ _. Balanced.closure)
+        (λ s hs. ∣ (s, (in_and (hs ⬝₀) (in_and (hs ⬝₁ ⬝₁) (hs ⬝₁ ⬝₀)), Set.Subset.rfl)) ∣₁)
+        λ s hs. ∣ (s, (in_and (hs ⬝₀) (in_and (hs ⬝₁ ⬝₁) (hs ⬝₁ ⬝₀)), Set.Subset.rfl)) ∣₁
 
 -- ── rulesets
-pub ruleset unmarked = (LocallyConvexSpace.to_polynormable_space)
+pub ruleset gcongr = (balanced_core_mono, balanced_hull_mono)
+
+pub ruleset grw_rules = (balanced_core_mono, balanced_hull_mono)

@@ -1,102 +1,81 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- More leeway keeps a refinement.
+-- When one whole program is another with some calls specialized and some functions rewritten.
+--
+-- Nothing here says what to specialize. A generic function stays as it is, so any code may call it,
+-- and it calls the rewritten functions under their old names.
 
+from RattleBehavior.Behavior use Allows, Behavior, HangingCalls, IsSafe, Source
+from RattleBehavior.Budget use RuntimeConfig
 from RattleDenotation.Operations use Invocation
-from RattleDenotation.Program use Program
+from RattleDenotation.Program use Program, no_foreign_code
+from RattleInstances.Program use IsAmong
 from RattleLanguage.Syntax use Function, FunctionId
-from RattleLanguage.Value use Callee, Value
+from RattleLanguage.Value use Callee
+from RattleMirOptimizer.BlockIds use CallsIgnoreIds, HasNoIds
 from RattleMirOptimizer.Copying use Instances
-from RattleMirOptimizer.Proofs.Hiding.Relation use
-    Hides, Keeps, Relation, Secrets, both_abort, both_act, both_call, both_choose, both_free,
-    both_hide, both_load, both_return, both_store, repeats_for_call, source_acts, source_calls,
-    source_chooses, source_faults, source_frees, source_loads, source_reloads, source_stores,
-    source_stores_nothing, source_takes
+from RattleMirOptimizer.Foreign use IsTame
+from RattleMirOptimizer.Inlined use Functions, origin, with_functions
+from RattleMirOptimizer.Proofs.Copying use CallsInstance
 from RattleMirOptimizer.Proofs.Optimized.Derived use Improves
-from RattleMirOptimizer.Proofs.Refinement.Expected use Expectation
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Leeway, Root, Setting
-from RattleSpecializer.Specialized use IsVersion
-from std.Option use some
+from RattleMirOptimizer.Proofs.Refinement.Relation use Leeway
+from RattleTables.Table use IsIn
+from std.List use List, []
+from std.Logic use ◌⊎◌
+from std.Option use none, some
 from std.Path use ◌≡◌
 
-abbrev pub within : (Invocation → Code Value) → Expectation → Leeway → Setting
-within enters Expects leeway = record {
-  enters = enters;
-  Offers = λ _ _. ⊥;
-  leeway = leeway;
-  Expects = Expects;
-}
+-- A call may go to an instance in place of its callee.
+abbrev pub calling : Instances → Leeway
+calling instances = record { Replaces = CallsInstance instances; Stands = λ _ _. ⊥ }
 
-mod _ {less more : Leeway}
-    (replaces : (new old : Invocation) → less.Replaces new old → more.Replaces new old) where
-  mod _ {enters : Invocation → Code Value} {E : Expectation} {A B : Type 0} {Q : Relation A B}
-      {R : Relation (Code A) (Code B)} where
-    keeps_wider : {now : Secrets} {n : Root A} {m : Root B}
-        → Keeps (within enters E less) Q R now n m
-        → Keeps (within enters E more) Q R now n m
-    keeps_wider (source_faults w n) = source_faults w n
-    keeps_wider (both_return w a b q) = both_return w a b q
-    keeps_wider (both_act w o t s k h) = both_act w o t s k h
-    keeps_wider (both_choose w i j t s pick h) = both_choose w i j t s pick h
-    keeps_wider (both_call w i j t s r k h) = both_call w i j t s (replaces i j r) k h
-    keeps_wider (repeats_for_call w i t old s h) = repeats_for_call w i t old s h
-    keeps_wider (both_abort w i t kind s h) = both_abort w i t kind s h
-    keeps_wider (source_chooses w n i s c h) = source_chooses w n i s c (keeps_wider h)
-    keeps_wider (source_acts w n o s p k h) =
-        source_acts w n o s p k λ it x a b e y. keeps_wider (h it x a b e y)
-    keeps_wider (source_calls w n i s h) = source_calls w n i s (keeps_wider h)
-    keeps_wider (source_takes _ _ _ _ _ never _) = absurd never
-    keeps_wider (source_frees w n p size s h) = source_frees w n p size s (keeps_wider h)
-    keeps_wider (source_reloads w n p size align c s r h) =
-        source_reloads w n p size align c s r λ y. keeps_wider (h y)
-    keeps_wider (source_stores_nothing w n p align bytes s h) =
-        source_stores_nothing w n p align bytes s (keeps_wider h)
-    keeps_wider (both_hide w size align t s h) = both_hide w size align t s h
-    keeps_wider (both_free w p size t s h) = both_free w p size t s h
-    keeps_wider (source_loads w n id c address size align s p h) =
-        source_loads w n id c address size align s p λ y. keeps_wider (h y)
-    keeps_wider (source_stores w n id c address size align bytes s p h) =
-        source_stores w n id c address size align bytes s p (keeps_wider h)
-    keeps_wider (both_load w id c address size align t s p q h) =
-        both_load w id c address size align t s p q h
-    keeps_wider (both_store w id c address size align bytes t s p q h) =
-        both_store w id c address size align bytes t s p q h
+-- The function isn't generic, and does what this callee of the source does.
+abbrev pub IsVersion : (source : Program) → Instances → Callee → Function → Type 1
+IsVersion source instances = Improves source (calling instances)
 
-  pub hides_wider :
-      {enters : Invocation → Code Value} {E : Expectation} {A B : Type 0} {Q : Relation A B}
-      {now : Secrets} {t : Code A} {s : Code B}
-      → Hides (within enters E less) Q now t s
-      → Hides (within enters E more) Q now t s
-  hides_wider it = record {
-    Related = it.Related;
-    start = it.start;
-    keeps = λ later t s r. keeps_wider (it.keeps later t s r);
-  }
+-- An instance has a new id, and stands for a callee of the source.
+pub record AreInstances (source : Program) (instances : Instances) : Type 0 where
+  pub are_new :
+      (id : FunctionId) (callee : Callee) → instances id ≡ some callee → source.functions id ≡ none
+  pub are_unused : (id : FunctionId) (callee : Callee)
+      → instances id ≡ some callee
+      → source.foreign id ≡ no_foreign_code id
+  pub of_the_source :
+      (id : FunctionId) (callee : Callee) → instances id ≡ some callee → instances callee.id ≡ none
+  pub is_tame : IsTame source.foreign
 
-  pub improves_wider : {source : Program} {callee : Callee} {f : Function}
-      → Improves source less callee f
-      → Improves source more callee f
-  improves_wider it = record {
-    old = it.old;
-    old_terms = it.old_terms;
-    new_terms = it.new_terms;
-    is_old = it.is_old;
-    old_starts = it.old_starts;
-    new_starts = it.new_starts;
-    refines = λ values result. record {
-      from = λ known h. hides_wider ((it.refines values result).from known h);
-    };
-  }
+pub record AreSpecialized (source : Program) (functions : Functions) : Type 1 where
+  pub instances : Instances
+  pub are_instances : AreInstances source instances
+  pub changed : List FunctionId
+  pub others : (id : FunctionId)
+      → IsIn id changed ⊎ ((instances id ≡ none) × (functions id ≡ source.functions id))
+  pub versions : (id : FunctionId)
+      → IsIn id changed
+      → (f : Function) × (functions id ≡ some f)
+        × IsVersion source instances (origin (instances id) id) f
 
-abbrev pub AreAmong : (fewer more : Instances) → Type 0
-AreAmong fewer more =
-    (id : FunctionId) (callee : Callee) → fewer id ≡ some callee → more id ≡ some callee
+-- The new program declares an instance only for the callee that it is a version of.
+abbrev pub DeclaresAmong : Instances → (Callee → List FunctionId) → Type 0
+DeclaresAmong instances declared =
+    (callee : Callee) (id : FunctionId) → IsAmong id (declared callee) → instances id ≡ some callee
 
--- So each thread may go by the instances that it has named.
-pub still_version : {source : Program} {fewer more : Instances} {callee : Callee} {f : Function}
-    → AreAmong fewer more
-    → IsVersion source fewer callee f
-    → IsVersion source more callee f
-still_version among = improves_wider λ _ _ (id, callee, values, result, p, q, r).
-    (id, callee, values, result, among id callee p, q, r)
+-- The backend's premise carries over to the new program, and its conclusion carries back.
+abbrev pub SpecializingComposes : Type 1
+SpecializingComposes =
+    (config : RuntimeConfig) (source : Program) (functions : Functions) (main : Invocation)
+    → AreSpecialized source functions
+    → HasNoIds main
+    → CallsIgnoreIds source.system_calls
+    → let old : Source = record { program = source; main = main; config = config } in
+      let new : Source = record {
+        program = with_functions source functions;
+        main = main;
+        config = config;
+      } in
+      IsSafe old
+      → IsSafe new
+        × ((may_hang : HangingCalls) (behavior : Behavior)
+            → Allows new may_hang behavior
+            → Allows old may_hang behavior)

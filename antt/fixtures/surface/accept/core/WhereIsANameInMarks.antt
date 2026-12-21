@@ -1,29 +1,26 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `«where»` is a name like `«in»`: of a definition, a field, a variable and a function of a `where` block.
--- What antt lifts out of `f` is `f.@where.g`, so none of these meets it.
+-- docs/elaborator/s4 §4.5 "A check waits for its type", condition (1). A λ's variable stands as a type in an annotation, and the variable's own type
+-- is an implicit argument that something later in the call decides. "Is `X` a type?" has no answer yet, so the check around it waits, as one does
+-- that projects from such a variable. Guards against a refusal that recorded no metavariable, so that the declaration ended there.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
 
-record R : Type 0 where
-  «where» : ℕ
+abbrev app : {A B : Type 1} → (A → B) → A → B
+app f a = f a
 
-abbrev «where» : ℕ → ℕ
-«where» n = g n
-  where
-    g : ℕ → ℕ
-    g m = suc m
+-- a later argument decides {A}
+abbrev later : Type 0
+later = app (λ X. let f : X → X = λ x. x in ℕ) ℕ
 
-abbrev f : R → ℕ
-f r = «where» r.where
-  where
-    «where» : ℕ → ℕ
-    «where» «in» = «in»
+-- as with the binder annotated
+abbrev annotated : Type 0
+annotated = app (λ (X : Type 0). let f : X → X = λ x. x in ℕ) ℕ
 
-by_a_variable : («where» : ℕ) → Id ℕ (f (record { «where» = «where» })) «where»
-by_a_variable «where» = refl
+-- the expected type decides it, at the end of the spine
+abbrev only : {A : Type 1} → (A → Type 0) → A → Type 0
+only f = f
 
-at_the_top : Id ℕ («where» zero) (suc zero)
-at_the_top = refl
+abbrev expected : Type 0 → Type 0
+expected = only (λ X. let f : X → X = λ x. x in X)

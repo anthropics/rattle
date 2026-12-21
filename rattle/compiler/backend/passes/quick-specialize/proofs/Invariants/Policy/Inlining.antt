@@ -2,21 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Inlining {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
+mod Survey {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-use Rattle.specializer.specs.Internal.Terms.Steps as Terms
 from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub policy-inlining-cost_of : goal.policy-inlining-cost_of-given {0}
-policy-inlining-cost_of = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          (now.b.old.store ≡ now.args.b.old.store)
-          × Terms.Steps now.args.b.old.terms now.b.old.terms (λ _. Unit)
-          × (length now.args.b.old.terms.nodes ≤ length now.b.old.terms.nodes);
+abbrev pub policy-survey-impl-Survey-add_callees :
+    goal.policy-survey-impl-Survey-add_callees-given {0}
+policy-survey-impl-Survey-add_callees = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. length now.self.old.marks ≡ length now.args.self.old.marks;
+}
+
+abbrev pub policy-survey-impl-Survey-close : goal.policy-survey-impl-Survey-close-given {0}
+policy-survey-impl-Survey-close = record {
+  choosing = λ now.
+      loops.Ranged now.index-initial
+        (λ at. now.index-initial ≤ now.choosing-end → at ≤ now.choosing-end) now.index
+        λ choosing-at. now.leader < length now.self.old.marks;
+  marking = λ now.
+      loops.Ranged now.index-initial
+        (λ at. now.index-initial ≤ now.marking-end → at ≤ now.marking-end) now.index
+        λ marking-at. record {
+          marks : length now.self.old.marks ≡ length now.args.self.old.marks;
+          «open» : now.self.old.«open» ≡ now.args.self.old.«open»;
+        };
+}
+
+abbrev pub policy-survey-impl-Survey-find_cycles :
+    goal.policy-survey-impl-Survey-find_cycles-given {0}
+policy-survey-impl-Survey-find_cycles = record {
+  loop-self = λ now. length now.self.old.marks ≡ length now.args.self.old.marks;
 }

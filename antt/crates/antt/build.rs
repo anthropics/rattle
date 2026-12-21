@@ -1,20 +1,10 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Asks the linker for a build id in the `antt` executable on Linux: the cache tells builds apart
-//! by it (`antt_elab::artifact::kernel_id`). Most C
-//! compiler drivers ask for one by default; this makes it a property of the tree.
-//!
-//! Also refuses a release build under another workspace's profile.
-
-fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
-    let release = std::env::var("PROFILE").as_deref() == Ok("release");
-    assert!(
-        !release || std::path::Path::new("../../Cargo.toml").exists(),
-        "antt's own Cargo.toml is not in use, so this build would lack overflow checks in the crates for large numbers. In antt's folder, put `tools/workspace/run` before the cargo command."
-    );
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
-        println!("cargo:rustc-link-arg-bins=-Wl,--build-id=sha1");
-    }
-}
+# A hash table is not walked in table order. One copy of this file stands in each of
+# the six crates the rule covers (antt-bytes, antt-cli, antt-formats, antt-text, antt-elab, antt): clippy reads the nearest clippy.toml
+# at or above a crate's manifest and does not merge it with any other.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its iteration order is an accident: use antt_text::hashed::Map (TextMap for keys a text chooses), or a BTreeMap where a walk in order is the point" },
+    { path = "std::collections::HashSet", reason = "its iteration order is an accident: use antt_text::hashed::Set (TextSet for keys a text chooses), or a BTreeSet where a walk in order is the point" },
+]

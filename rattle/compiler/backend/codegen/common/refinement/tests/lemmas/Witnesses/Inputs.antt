@@ -1,98 +1,66 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function with no generics has an input for the compiler, with layouts that are right for it.
+-- Mid's loads and stores, beside the assembler's.
 
-from Rattle.layout.specs.Layouts use IsFor
-from Rattle.layout.specs.Lemmas.Functions use loaded_is_for
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Internal.Grammar use binary_op, int_ty, mode, operand, rvalue, statement, ty
-from Rattle.mir.specs.Internal.Nesting use nested
-from Rattle.mir.specs.Internal.Parser use byte, items, one_of, return, u32, ◌>>=◌
-from Rattle.mir.specs.Items use function_of
-from Rattle.mir.specs.Types.Items.ItemFunction use Function as Source-Function
-from Rattle.mir.specs.Types.Items.ItemGenerics use Generics
-from Rattle.mir.types use item-Entry as Entry, ty-IntTy as IntTy, ty-Ty as Ty
-from Rattle.o3_interface.specs.Compiled use Input
-from Rattle.o3_refinement_tests.specs.Called use no_declarations
-from Rattle.o3_refinement_tests.specs.Subtract use subtract
-from RattleLanguage.Syntax use Function, FunctionId
-from std.Bool use false, true
-from std.List use List as Vec, [], ◌∷◌
-from std.Option use none, none as None
-from std.Path use refl, subst⁻¹, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Machine use load
+from Rattle.assembler_theory.specs.Lemmas.Words use load-eq
+from Rattle.wide_run.specs.Run use AreBytes, Bytes
+from Rattle.x64_refinement.specs.Convention use word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-load
+from RattleFunction.Proofs.Blocks use by_equality, by_test
+from RattleLemmas.Memory use Permission, allowed, load_bytes, store_bytes
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-no_items : {A : Type 0} → Vec A
-no_items = []
+pub allowed_at : (can : Permission → Bool) (perm : ℕ → Permission) (size start : ℕ)
+    → allowed can perm size start ≡ true
+    → (address : ℕ) → start ≤ address
+    → address < start + size
+    → can (perm address) ≡ true
+unfolding allowed
+allowed_at _ _ zero _ _ _ high low = absurd (omega only (high, low))
+allowed_at can perm (suc size) start all address high low =
+    by_equality address start
+      (λ same. subst⁻¹ (λ it. can (perm it) ≡ true) same (grind_qf only all))
+      λ differs.
+        allowed_at can perm size (suc start) (grind_qf only all) address
+          (omega only (high, differs)) (omega only low)
 
-abbrev no_layouts : Layouts
-no_layouts = record {
-  environment = [];
-  terms_have_values = true;
-  table = record {
-    nodes = [];
-    kept = record { memo = record { entries = []; positions = [] }; shared = [] };
-    spares = record {
-      environments = no_items;
-      variants = no_items;
-      fields = no_items;
-      tags = no_items;
-    };
-    budget = record { spent = 0; has_run_out = false; skipped = 0 };
-    held = record {
-      bounds = no_items;
-      counted_in = no_items;
-      request = 1;
-      counted = 0;
-      pending = no_items;
-    };
-    unknown = None;
-  };
-  seen = no_items;
-}
+pub load_le-load : (size address : ℕ) (bytes : Bytes)
+    → AreBytes bytes
+    → load_bytes bytes size address ≡ load size address bytes
+load_le-load size address bytes are_bytes = load-eq bytes are_bytes size address
 
-abbrev no_generics : Generics
-no_generics = record { parameter_count = 0; terms = [] }
+pub byte_of_load : (size address i : ℕ) (bytes : Bytes)
+    → AreBytes bytes
+    → i < size
+    → word_bytes (load_bytes bytes size address) i ≡ bytes (address + i)
+byte_of_load size address i bytes are_bytes inside =
+    ap (λ it. word_bytes it i) (load_le-load size address bytes are_bytes)
+    ∙ word_bytes-load size address i bytes inside
+    ∙ omega only (are_bytes (address + i))
 
-are_for_plain : IsFor no_layouts no_declarations (record { parameter_count = 0; terms = [] })
-are_for_plain =
-    loaded_is_for no_layouts no_declarations no_generics [] (λ _ _ never. absurd (cc only never))
-      refl
-      (λ _ _ _. record {
-        entries = λ _ (_, never). absurd (cc only never);
-        items = λ _ (_, never). absurd (cc only never);
-      })
-      λ _ _ _. (record { each = tt },
-        record { agrees = λ _ agrees _. agrees; values = λ _ _ _ all_values. all_values })
+pub store_le-load_le : (size address : ℕ) (bytes : Bytes)
+    → AreBytes bytes
+    → (it : ℕ) → store_bytes bytes size address (load_bytes bytes size address) it ≡ bytes it
+unfolding store_bytes
+store_le-load_le size address bytes are_bytes it =
+    let stored = word_bytes (load_bytes bytes size address) (it - address) in
+    by_test (leb address it && ltb it (address + size))
+      (λ inside.
+        ap (λ b. cond b stored (bytes it)) inside
+        ∙ byte_of_load size address (it - address) bytes are_bytes (grind_qf only inside)
+        ∙ ap bytes (grind_qf only inside))
+      (ap λ b. cond b stored (bytes it))
 
-abbrev pub HasInput : Function → Type 0
-HasInput f =
-    (input : Input) × (function_of input.function ≡ f)
-    × IsFor input.layouts no_declarations f.generics
-    × ((id : FunctionId) → input.known id ≡ none)
-
-pub has_input : (function : Source-Function)
-    → (function_of function).generics ≡ record { parameter_count = 0; terms = [] }
-    → HasInput (function_of function)
-has_input function is_plain =
-    (record { id = 0; function = function; layouts = no_layouts; known = λ _. none }, refl,
-      subst⁻¹ (IsFor no_layouts no_declarations) is_plain are_for_plain, λ _. refl)
-
-abbrev packed_subtract : Source-Function
-packed_subtract = record {
-  generics = record { parameter_count = 0; terms = [] };
-  parameters = [ Ty.Int IntTy.U64, Ty.Int IntTy.U64 ];
-  result = Ty.Int IntTy.U64;
-  variables = [ Ty.Int IntTy.U64 ];
-  entry = Entry.Start;
-  body = record { count = 2; bytes = [ 0, 2, 2, 1, 1, 6, 3, 0, 0, 0, 1, 13, 0, 2 ] };
-}
-
-is_subtract : function_of packed_subtract ≡ subtract
-unfolding body_of nested items statement rvalue one_of byte ◌>>=◌ return u32 binary_op mode ty
-    int_ty operand
-is_subtract = refl
-
-pub subtract_has_input : HasInput subtract
-subtract_has_input = rw (← is_subtract) (has_input packed_subtract refl)
+pub all_allowed : (can : Permission → Bool) (perm : ℕ → Permission) (size start : ℕ)
+    → ((address : ℕ) → start ≤ address → address < start + size → can (perm address) ≡ true)
+    → allowed can perm size start ≡ true
+unfolding allowed
+all_allowed _ _ zero _ _ = refl
+all_allowed can perm (suc size) start each =
+    rw (each start omega omega)
+      (all_allowed can perm size (suc start) λ address above below. each address omega omega)

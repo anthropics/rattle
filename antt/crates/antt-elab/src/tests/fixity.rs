@@ -1,1084 +1,661 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Mixfix resolution tests (spec §2.4) over a synthetic operator table, without the scope
-//! checker: a tiny tokenizer classifies space-separated words as name parts, sections,
-//! operands or the built-in items, and the resulting tree is printed as an S-expression.
+//! `from a.b use c`, `use a.b t` and `open r use c`: each beside the form with brackets that means the same.
 
-use crate::ast::*;
-use crate::cst::Assoc;
-use crate::fixity::*;
-use crate::scope::ScopeErrorKind;
+use super::sexp;
+use crate::cst::{Cst, Decl, UseLeaf};
+use crate::session::{CheckOptions, MemoryModules, check_modules};
 use crate::span::Span;
-use crate::token::TokIx;
+use crate::token::{Rw, TokKind, Tokens};
+use antt_terms::StackBudget;
 
-/// An operator of the synthetic table.
-#[derive(Clone, Debug)]
-struct Operator {
-    name: String,
-    head: Head,
-    fixity: Option<Fixity>,
+const ANY: StackBudget = StackBudget::UNLIMITED;
+
+/// A text with no brackets, and the text with brackets that it turns from.
+const TWINS: [(&str, &str); 27] = [
+    (
+        "from M use a, b as c, N.d, syntax ⟦◌⟧\nx = ⟦ ( ⟧",
+        "use M.{a, b as c, N.d, syntax ⟦◌⟧}\nx = ⟦ ( ⟧",
+    ),
+    (
+        "unfoldable pub from a.b use c as d",
+        "unfoldable pub use a.b.{c as d}",
+    ),
+    ("from M x {ℓ} y use a", "use (M x {ℓ} y).{a}"),
+    ("from M {0, 1} use a", "use (M {0, 1}).{a}"),
+    ("pub from M .. use f", "pub use (M ..).{f}"),
+    ("from Basic use *", "use Basic.*"),
+    ("pub from a.«in» use *", "pub use a.«in».*"),
+    ("from package.a.b use *", "use package.a.b.*"),
+    ("from M use * as x", "use M.* as x"),
+    ("from M use N.*, «*», T.«*»", "use M.{N.*, *, T.«*»}"),
+    ("from M use\nx = y", "use M.{}\nx = y"),
+    ("from M x use\nx = y", "use (M x).{}\nx = y"),
+    ("from package.M use a", "use package.M.{a}"),
+    ("from package.M x use a", "use (package.M x).{a}"),
+    ("use M x y", "use (M x y)"),
+    ("pub use package.M x y as N", "pub use (package.M x y) as N"),
+    ("use M ..\nuse M .. as N", "use (M ..)\nuse (M ..) as N"),
+    ("use M\nuse a.b as N", "use M\nuse a.b as N"),
+    (
+        "from from from use from, syntax\nfrom : T",
+        "use (from from).{from, syntax}\nfrom : T",
+    ),
+    (
+        "from P use syntax quote {◌} as q (◌), a\nx = q ( { )",
+        "use P.{syntax quote {◌} as q (◌), a}\nx = q ( { )",
+    ),
+    (
+        "from P use syntax ⟦◌⟧\nfrom M ⟦ (f {x = y}) use a\nuse M ⟧\nx = ⟦ ( ⟧",
+        "use P.{syntax ⟦◌⟧}\nuse (M ⟦ (f {x = y})).{a}\nuse (M ⟧)\nx = ⟦ ( ⟧",
+    ),
+    (
+        "x = y\nfrom M x use a\nuse M x as N\nmod _ where\n  from M x use b\n  use M {0}",
+        "x = y\nuse (M x).{a}\nuse (M x) as N\nmod _ where\n  use (M x).{b}\n  use (M {0})",
+    ),
+    ("mod _ where from M x use b", "mod _ where use (M x).{b}"),
+    (
+        "open r use a, b as c, f.d, f.{g, h.{i}}, 0 as z, «*», f.*\nx = M.y",
+        "open r use {a, b as c, f.d, f.{g, h.{i}}, 0 as z, *, f.*}\nx = M.y",
+    ),
+    (
+        "f = a.b where open r.s use a, f.d\ng = a.b",
+        "f = a.b where open r.s use {a, f.d}\ng = a.b",
+    ),
+    (
+        "record R : T where\n  f : S\n  pub open f use a, g.b\n  h : M.S\n  open h use *",
+        "record R : T where\n  f : S\n  pub open f use {a, g.b}\n  h : M.S\n  open h use *",
+    ),
+    ("open f\n    from use from", "open f\n    from use {from}"),
+];
+
+#[track_caller]
+fn parsed(text: &str) -> (Tokens, Cst) {
+    crate::parse_file(text, ANY).unwrap_or_else(|e| panic!("{text}: {}", e.render(text)))
 }
 
-/// The table given extensionally: operator `OpId(i)` is `ops[i]`, and candidates come in list
-/// order — the tests choose the order; the scope checker's table gives them by name.
-struct Table {
-    ops: Vec<Operator>,
-    patterns: Vec<Vec<PatElem>>,
-}
-
-impl Table {
-    fn new(ops: Vec<Operator>) -> Table {
-        let patterns = ops.iter().map(|o| pattern(&o.name)).collect();
-        Table { ops, patterns }
-    }
-}
-
-impl Operators for Table {
-    fn answer_beneath(&self, depth: u32) -> u32 {
-        depth
-    }
-
-    fn name(&self, op: OpId) -> &str {
-        &self.ops[op.0 as usize].name
-    }
-
-    fn pattern(&self, op: OpId) -> &[PatElem] {
-        &self.patterns[op.0 as usize]
-    }
-
-    fn info(&self, op: OpId) -> OpInfo {
-        let o = &self.ops[op.0 as usize];
-        OpInfo {
-            head: o.head.clone(),
-            fixity: o.fixity,
-            declarable: Declarable::Declaration,
-        }
-    }
-
-    fn starting_with(&self, led: bool, part: &str) -> impl Iterator<Item = OpId> + '_ {
-        let part = part.to_string();
-        self.patterns
-            .iter()
-            .enumerate()
-            .filter_map(move |(i, pat)| {
-                let first = if led {
-                    matches!(pat.first(), Some(PatElem::Hole))
-                        .then(|| pat.get(1))
-                        .flatten()
-                } else {
-                    pat.first()
-                };
-                (first == Some(&PatElem::Part(part.clone()))).then_some(OpId(i as u32))
-            })
-    }
-
-    fn with_part(&self, part: &str) -> Vec<OpId> {
-        (0..self.ops.len() as u32)
-            .map(OpId)
-            .filter(|&id| self.pattern(id).contains(&PatElem::Part(part.to_string())))
-            .collect()
-    }
-}
-
-fn ops() -> Vec<Operator> {
-    let mk = |name: &str, fx: Option<(Assoc, u32)>, k: u32| Operator {
-        name: name.into(),
-        head: Head::global(GlobalId(k)),
-        fixity: fx.map(|(assoc, level)| Fixity { assoc, level }),
+/// All that the tree says of a text, but for places.
+#[track_caller]
+fn told(text: &str) -> String {
+    let (toks, cst) = parsed(text);
+    let word = |t| (toks.text(text, t), toks.kind(t));
+    let leaf = |it: &UseLeaf| {
+        let groups = Vec::from_iter(it.groups.iter().map(|t| word(*t)));
+        let marks = (it.public, it.unfoldable, it.syntax);
+        let last = |at: &Span| (at.text(text).rsplit('.').next()).map(crate::token::name_spelled);
+        let places = Vec::from_iter(it.places(text, &toks).iter().map(last));
+        let asked = (it.rooted(text, &toks), it.glob(text, &toks));
+        assert_eq!(it.places(text, &toks).last(), Some(&toks.span(it.path)));
+        let places = (places.len(), &places[..places.len() - 1]);
+        let names = (word(it.path), it.alias.map(word), it.whole(text, &toks));
+        format!("{groups:?} {names:?} {marks:?} {asked:?} {places:?}")
     };
-    vec![
-        mk("◌+◌", Some((Assoc::Left, 6)), 0),
-        mk("◌*◌", Some((Assoc::Left, 7)), 1),
-        mk("◌∷◌", Some((Assoc::Right, 5)), 2),
-        mk("if◌then◌else◌", Some((Assoc::Non, 0)), 3),
-        mk("[[◌]]", None, 4),
-        mk("-◌", Some((Assoc::Non, 8)), 5),
-        mk("◌!", Some((Assoc::Left, 9)), 6),
-        mk("◌≡◌", Some((Assoc::Non, 4)), 7),
-        mk("◌⊢◌", Some((Assoc::Non, 3)), 8),
-        mk("◌⊢◌∶◌", Some((Assoc::Non, 3)), 9),
-        mk("◌∘◌", None, 10), // an infix operator with no fixity in scope
-        mk("¬◌", Some((Assoc::Non, 8)), 11),
-    ]
+    let applied = cst.decls.iter().filter_map(|d| match d {
+        Decl::Use(line) => line.applied.as_ref().map(|it| {
+            let (first, last) = cst.expr_toks(it.whole);
+            let words = Vec::from_iter((first.0..=last.0).map(|k| word(crate::token::TokIx(k))));
+            let levels = it.levels.as_ref().map(Vec::len);
+            format!(
+                "{words:?} {levels:?} {:?} {}",
+                it.rest.map(word),
+                line.in_the_body
+            )
+        }),
+        _ => None,
+    });
+    let syntax = (toks.syntax.iter()).map(|it| format!("{} {} {}", it.module, it.export, it.open));
+    let leaves = [cst.uses(), cst.uses_in_the_body()].map(|all| all.iter().map(leaf).collect());
+    let all: [Vec<String>; 2] = leaves;
+    let rest = Vec::from_iter(applied.chain(syntax));
+    format!("{}\n{all:#?}\n{rest:#?}", sexp::file(text, &toks, &cst))
 }
 
-/// Words: lowercase identifiers are operands; `×`; `{x=e}` a named
-/// argument; `[r]` a restriction; anything else must be a part or a section of an operator.
-fn items(ast: &mut Ast, ops: &[Operator], src: &str) -> Vec<SeqItem> {
-    let all_parts: Vec<String> = ops
-        .iter()
-        .flat_map(|o| pattern(&o.name))
-        .filter_map(|e| {
-            if let PatElem::Part(s) = e {
-                Some(s)
-            } else {
-                None
-            }
-        })
-        .collect();
-    let mut out = Vec::new();
-    for (k, w) in src.split_whitespace().enumerate() {
-        let span = Span::new(k * 10, k * 10 + w.len());
-        if w == "×" {
-            out.push(SeqItem::Times(span));
-        } else if w == "{x=e}" {
-            let t = ast.push(span, Tm::Head(Head::Placeholder));
-            out.push(SeqItem::Named(
-                super::clauses_depth::braces(TokIx(k as u32)),
-                t,
-                span,
-            ));
-        } else if w == "[r]" {
-            out.push(SeqItem::Restrict(Vec::new(), span));
-        } else if let Some((i, kept)) = ops
-            .iter()
-            .enumerate()
-            .find_map(|(i, o)| section_of(w, &o.name).map(|k| (i, k)))
-        {
-            out.push(SeqItem::Section {
-                op: OpId(i as u32),
-                kept,
-                span,
-            });
-        } else if all_parts.iter().any(|p| p == w) {
-            out.push(SeqItem::Part {
-                text: w.into(),
-                span,
-            });
-        } else {
-            // an operand named by its word: the word's index encoded as a "global"
-            let t = ast.push(span, Tm::Head(Head::global(GlobalId(1000 + k as u32))));
-            out.push(SeqItem::Operand(t));
-        }
+#[track_caller]
+fn turned(text: &str) -> String {
+    let new = crate::fmt::with_the_new_imports((text, None), ANY, &Default::default(), None);
+    // (with no plug-in at hand, a use of syntax is read by its pair alone)
+    new.unwrap_or_else(|_| {
+        let (toks, cst) = parsed(text);
+        Some(crate::fmt::uses::with_no_brackets(text, &toks, &cst, None).text)
+    })
+    .expect(text)
+}
+
+fn words(text: &str) -> Vec<&str> {
+    text.split_whitespace().collect()
+}
+
+#[test]
+fn each_form_has_the_tree_of_its_twin() {
+    for (new, old) in TWINS {
+        assert_eq!(told(new), told(old), "{new}");
+        let (scanned, parsed) = crate::session::header_scanned_and_parsed(new, ANY);
+        assert_eq!(Some(scanned), parsed, "{new}");
+        assert_eq!((turned(old), turned(new)), (new.into(), new.into()));
     }
-    out
 }
 
-fn show(ast: &Ast, words: &[&str], ops: &[Operator], t: TmRef) -> String {
-    show_to(ast, words, ops, t, usize::MAX)
-}
-
-/// `show`, with subterms more than `depth` nodes down printed as `…`.
-fn show_to(ast: &Ast, words: &[&str], ops: &[Operator], t: TmRef, depth: usize) -> String {
-    if depth == 0 {
-        return "…".into();
-    }
-    let show = |ast: &Ast, words: &[&str], ops: &[Operator], t: TmRef| {
-        show_to(ast, words, ops, t, depth - 1)
-    };
-    let name = |h: &Head| match h {
-        Head::Global(GlobalId(k), _) if *k >= 1000 => words[*k as usize - 1000].to_string(),
-        Head::Global(GlobalId(k), _) => ops[*k as usize].name.clone(),
-        Head::Placeholder => "_".into(),
-        h => format!("{h:?}"),
-    };
-    match ast.get(t) {
-        Tm::Head(h) => name(h),
-        Tm::App(f, Arg::Explicit(a)) => format!(
-            "({} {})",
-            show(ast, words, ops, *f),
-            show(ast, words, ops, *a)
+#[test]
+fn a_list_goes_on_over_indented_lines_and_may_end_in_a_comma() {
+    for (new, old) in [
+        (
+            "from M\n  x\n  use\n  a\n  , b,\nx = y",
+            "use (M x).{a, b}\nx = y",
         ),
-        Tm::App(f, Arg::Named(_, a)) => {
-            format!(
-                "({} {{x={}}})",
-                show(ast, words, ops, *f),
-                show(ast, words, ops, *a)
-            )
-        }
-        Tm::App(f, Arg::Levels(_)) => format!("({} {{ℓ}})", show(ast, words, ops, *f)),
-        Tm::OpApp { op, args, .. } => {
-            let args: Vec<String> = args
-                .iter()
-                .map(|a| a.map_or("□".into(), |a| show(ast, words, ops, a)))
-                .collect();
-            format!("[{} {}]", name(op), args.join(" "))
-        }
-        Tm::Proj(e, _) => format!("{}.f", show(ast, words, ops, *e)),
-        Tm::ProjN(e, k, _) => format!("{}.{k}", show(ast, words, ops, *e)),
-        Tm::Sub(e, _) => format!("{}[r]", show(ast, words, ops, *e)),
-        Tm::Times(bs) => {
-            let cs: Vec<String> = bs.iter().map(|b| show(ast, words, ops, b.ty)).collect();
-            format!("(× {})", cs.join(" "))
-        }
-        other => format!("{other:?}"),
-    }
-}
-
-fn res(src: &str) -> String {
-    res_with(ops(), src)
-}
-
-fn res_with(ops: Vec<Operator>, src: &str) -> String {
-    let mut ast = Ast::default();
-    let its = items(&mut ast, &ops, src);
-    let words: Vec<&str> = src.split_whitespace().collect();
-    let n = words.len();
-    let table = Table::new(ops.clone());
-    match resolve(
-        &mut ast,
-        &table,
-        its,
-        Span::new(0, n * 10),
-        antt_terms::StackBudget::UNLIMITED,
-    ) {
-        Ok(r) => show(&ast, &words, &ops, r.tm),
-        Err(e) => format!("ERR {}", e.message.finding()),
-    }
-}
-
-/// Two findings that no text draws from the scope checker's table, in which one spelling is one operator and whose stack is the session's: as data, every field.
-#[test]
-fn what_only_a_table_given_by_hand_draws_has_its_fields() {
-    use crate::matter::{Matter, resource_limit, scope};
-    let refused = |ops: Vec<Operator>, src: &str, stack| {
-        let mut ast = Ast::default();
-        let its = items(&mut ast, &ops, src);
-        let whole = Span::new(0, src.split_whitespace().count() * 10);
-        match resolve(&mut ast, &Table::new(ops), its, whole, stack) {
-            Ok(_) => panic!("not refused: {src}"),
-            Err(e) => e,
-        }
-    };
-    let twice = vec![
-        mk("◌+◌", Some((Assoc::Left, 6)), 0),
-        mk("◌+◌", Some((Assoc::Left, 6)), 1),
-    ];
-    let e = refused(twice, "a + b", antt_terms::StackBudget::UNLIMITED);
-    let Some(Matter::Scope(found)) = e.message.matter() else {
-        panic!("{}", e.message.finding())
-    };
-    let scope::Finding::AmbiguousOperator { candidates } = &**found else {
-        panic!("{}", e.message.finding())
-    };
-    let spelled: Vec<_> = candidates
-        .iter()
-        .map(|c| (c.whole(), c.spelled()))
-        .collect();
-    assert_eq!(spelled, [(None, "◌+◌"), (None, "◌+◌")]);
-    assert_eq!((e.span, e.kind), (Span::new(10, 11), ScopeErrorKind::Scope));
-    assert_eq!(e.message.finding(), "ambiguous operator: `◌+◌` or `◌+◌`");
-    // (a right-associative chain, read one level an operator, under a budget of 2 MiB, of which one is the margin; the thread has more)
-    let e = std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(move || {
-            let stack = antt_terms::StackBudget::at_thread_entry(2 << 20);
-            refused(ops(), &format!("{}x", "x ∷ ".repeat(100_000)), stack)
-        })
-        .expect("a thread")
-        .join()
-        .expect("no panic");
-    let Some(Matter::ResourceLimit(found)) = e.message.matter() else {
-        panic!("{}", e.message.finding())
-    };
-    let resource_limit::Finding::OperatorsNestTooDeep { stack_mib } = **found else {
-        panic!("{}", e.message.finding())
-    };
-    assert_eq!((stack_mib, e.kind), (2, ScopeErrorKind::ResourceLimit));
-    assert_eq!(
-        e.message.finding(),
-        "deep nesting: resolving the operators in this needs more than the 2 MiB of stack the checker runs with — they nest deeper than the reader can follow (a limit of this build of the checker, not a judgment about the input; inputs close to it may pass on one build and not another)"
-    );
-}
-
-#[test]
-fn precedence_and_associativity() {
-    assert_eq!(res("a + b * c"), "[◌+◌ a [◌*◌ b c]]");
-    assert_eq!(res("a * b + c"), "[◌+◌ [◌*◌ a b] c]");
-    assert_eq!(res("a + b + c"), "[◌+◌ [◌+◌ a b] c]");
-    assert_eq!(res("x ∷ y ∷ zs"), "[◌∷◌ x [◌∷◌ y zs]]");
-    assert_eq!(res("a + b ∷ xs"), "[◌∷◌ [◌+◌ a b] xs]");
-    // juxtaposition binds tightest and associates left
-    assert_eq!(res("f x y + g z"), "[◌+◌ ((f x) y) (g z)]");
-}
-
-#[test]
-fn spine_items() {
-    assert_eq!(res("f {x=e} y {x=e}"), "(((f {x=_}) y) {x=_})");
-    assert_eq!(
-        res("f x [r]"),
-        "((f x))[r]".replace("((f x))[r]", "(f x)[r]")
-    );
-    assert_eq!(res("a + b [r]"), "[◌+◌ a b[r]]");
-    assert_eq!(res("A × B × C"), "(× A B C)");
-    // × is infixr 2, looser than ≡ at 4
-    assert_eq!(res("a ≡ b × c"), "(× [◌≡◌ a b] c)");
-}
-
-#[test]
-fn prefix_postfix_closed() {
-    assert_eq!(res("- a + b"), "[◌+◌ [-◌ a] b]");
-    assert_eq!(res("a + - b"), "[◌+◌ a [-◌ b]]");
-    assert_eq!(res("a ! !"), "[◌! [◌! a]]");
-    assert_eq!(res("a ! + b"), "[◌+◌ [◌! a] b]");
-    assert_eq!(res("[[ a + b ]]"), "[[[◌]] [◌+◌ a b]]");
-    // a closed operator is an atom, so it can be an argument
-    assert_eq!(res("f [[ a ]] x"), "((f [[[◌]] a]) x)");
-    // a prefix operator is not an argument without parentheses
-    assert!(res("f - a").starts_with("ERR"), "{}", res("f - a"));
-    assert_eq!(res("¬ ¬ a"), "[¬◌ [¬◌ a]]");
-}
-
-#[test]
-fn internal_holes_and_closest_operator() {
-    assert_eq!(res("if a then b else c"), "[if◌then◌else◌ a b c]");
-    assert_eq!(
-        res("if a then b else c + d"),
-        "[if◌then◌else◌ a b [◌+◌ c d]]"
-    );
-    assert_eq!(
-        res("if a then if b then c else d else e"),
-        "[if◌then◌else◌ a [if◌then◌else◌ b c d] e]"
-    );
-    // the inner `if` takes the only `else`; the outer one is then missing its `else`
-    assert!(
-        res("if a then if b then c else d").contains("expected `else`"),
-        "{}",
-        res("if a then if b then c else d")
-    );
-    assert!(
-        res("if a then b").contains("expected `else`"),
-        "{}",
-        res("if a then b")
-    );
-    assert!(res("a then b").starts_with("ERR"), "{}", res("a then b"));
-    // an empty argument place says whose it is and what ends it; after a first name part alone at
-    // the end of the sequence, also how a variable of that name is written
-    assert_eq!(
-        res("if"),
-        "ERR an operand is missing here: `if` is the first name part of `if◌then◌else◌`, which wants \
-         one before `then`; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name"
-    );
-    assert_eq!(
-        res("if a b"),
-        "ERR expected `then` to continue `if◌then◌else◌` begun here; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name"
-    );
-    // right after a first name part, a part that begins no operand and wants one before it — a led
-    // part, an enclosing open operator's next part — leaves the place as empty as the end does
-    for (src, part) in [("[[ + a ]]", "+"), ("if [[ then a else b", "then")] {
-        assert_eq!(
-            res(src),
-            format!(
-                "ERR an operand is missing before `{part}`: `[[` is the first name part of `[[◌]]`, \
-                 which wants one before `]]`; if a variable `[[` was meant, write `([[)` for an existing one, or give a new one another name"
-            )
-        );
-    }
-    // any other part there is itself the likelier slip and keeps its own message
-    for (src, part) in [("f [[ then a", "then"), ("if else a", "else")] {
-        assert_eq!(
-            res(src),
-            format!(
-                "ERR `{part}` is a name part of `if◌then◌else◌` and cannot stand here; if a variable of \
-                 that name is meant, rename it or write `({part})`"
-            )
-        );
-    }
-    assert_eq!(
-        res("[[ [[ ]] ]]"),
-        "ERR an operand is missing here: `[[◌]]` wants one before `]]`"
-    );
-    assert_eq!(
-        res("[[ ]]"),
-        "ERR an operand is missing here: `[[◌]]` wants one before `]]`"
-    );
-    assert_eq!(
-        res("if a then else c"),
-        "ERR an operand is missing here: `if◌then◌else◌` wants one before `else`"
-    );
-    assert_eq!(
-        res_with(
-            vec![
-                mk("if◌so◌", Some((Assoc::Non, 0)), 0),
-                mk("if◌then◌else◌", Some((Assoc::Non, 0)), 1)
-            ],
-            "if"
+        ("pub\n  from M use a,\n b\nx = y", "pub use M.{a, b}\nx = y"),
+        ("from M (f\n  x\n) use a", "use (M (f x)).{a}"),
+        ("use M\n  x\n  as N\nx = y", "use (M x) as N\nx = y"),
+        (
+            "from P use syntax ⟦◌⟧,\n⟦ ( ⟧ = y",
+            "use P.{syntax ⟦◌⟧}\n⟦ ( ⟧ = y",
         ),
-        "ERR an operand is missing here: `if` is the first name part of `if◌so◌` / `if◌then◌else◌`, \
-         which want one before `so` / `then`; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name"
-    );
-    for src in ["a ⟦ ⟧", "a ⟦"] {
-        assert_eq!(
-            res_with(vec![mk("◌⟦◌⟧", Some((Assoc::Left, 9)), 0)], src),
-            "ERR an operand is missing here: `◌⟦◌⟧` wants one before `⟧`"
-        );
+        ("from P use syntax\n◌+◌ = y", "use P.{syntax}\n◌+◌ = y"),
+        (
+            "open r use a,\n  f.b,\nM.c + x = y",
+            "open r use {a, f.b}\nM.c + x = y",
+        ),
+        (
+            "open (f\n  x\n) use a.b\n! x = M.y",
+            "open (f x) use {a.b}\n! x = M.y",
+        ),
+        (
+            "open do\n    x\n    use a.b",
+            "open do\n    x\n    use {a.b}",
+        ),
+    ] {
+        assert_eq!(told(new), told(old), "{new}");
+        let (scanned, parsed) = crate::session::header_scanned_and_parsed(new, ANY);
+        assert_eq!(Some(scanned), parsed, "{new}");
     }
 }
 
 #[test]
-fn shared_first_parts_and_ambiguity() {
-    // `◌⊢◌` and `◌⊢◌∶◌` share `⊢`: told apart by whether `∶` follows
-    assert_eq!(res("g ⊢ t ∶ a"), "[◌⊢◌∶◌ g t a]");
-    assert_eq!(res("g ⊢ t"), "[◌⊢◌ g t]");
-    assert!(
-        res("a ≡ b ≡ c").contains("non-associative"),
-        "{}",
-        res("a ≡ b ≡ c")
-    );
-    assert!(res("f ∘ g").contains("no fixity"), "{}", res("f ∘ g"));
-}
-
-#[test]
-fn sections() {
-    assert_eq!(res("x ∷◌"), "[◌∷◌ x □]");
-    assert_eq!(res("◌∷ xs"), "[◌∷◌ □ xs]");
-    assert_eq!(res("f x ∷◌"), "[◌∷◌ (f x) □]");
-}
-
-/// `×` chains are assembled after the climb from the resulting term (fixity.rs `Link`): a chain
-/// standing inside an operator's argument, inside a closed operator that is itself a component,
-/// or under a loose prefix operator is reached and built like one at the top.
-#[test]
-fn times_chains_inside_operator_arguments() {
-    assert_eq!(res("[[ a × b ]] × c"), "(× [[[◌]] (× a b)] c)");
-    assert_eq!(res("[[ a × b × c ]]"), "[[[◌]] (× a b c)]");
+fn which_tokens_stand_for_the_brackets() {
+    let text = "from M x y use a, b,\nuse M x as N\nfrom M use *\nfrom M use\nopen r use a, f.b\n";
+    let (toks, cst) = parsed(text);
+    let word = |t| toks.written(text, t);
+    let of = |d: &Decl| match d {
+        Decl::Use(line) => {
+            let applied = (line.applied.iter()).flat_map(|it| [it.open, it.close]);
+            let group = match line.tree {
+                crate::cst::UseTree::Group {
+                    dot, open, close, ..
+                } => vec![dot, open, close],
+                _ => Vec::new(),
+            };
+            let ends = <[_; 2]>::from(line.span_tokens());
+            Vec::from_iter(applied.chain(group).chain(ends).map(word)).join(" ")
+        }
+        Decl::Open(line) => [line.using.open, line.using.close].map(word).join(" "),
+        _ => unreachable!("no other line"),
+    };
     assert_eq!(
-        res("if a × b then c else d × e × f"),
-        "[if◌then◌else◌ (× a b) c (× d e f)]"
-    );
-    assert_eq!(
-        res("f x × [[ a ≡ b × c ]] y"),
-        "(× (f x) ([[[◌]] (× [◌≡◌ a b] c)] y))"
-    );
-    let loose = vec![
-        mk("~◌", Some((Assoc::Non, 1)), 0),
-        mk("◌!", Some((Assoc::Left, 9)), 1),
-    ];
-    assert_eq!(res_with(loose, "~ a ! × b"), "[~◌ (× [◌! a] b)]");
-}
-
-/// The highest level that can be declared. One more than it is no `u32`: a right- or
-/// non-associative operator there once wrapped "above its level" round to 0 in a release build,
-/// so that it took any left operand, and panicked in a build that checks for overflow.
-#[test]
-fn the_highest_level_has_nothing_above_it() {
-    let top = |assoc| {
-        vec![
-            mk("◌⊕◌", Some((assoc, u32::MAX)), 0),
-            mk("◌+◌", Some((Assoc::Left, 6)), 1),
+        Vec::from_iter(cst.decls.iter().map(of)),
+        [
+            "M y use use , from ,",
+            "M x use N",
+            "from *",
+            "use use use from use",
+            "use b"
         ]
-    };
-    for assoc in [Assoc::Left, Assoc::Right, Assoc::Non] {
-        assert_eq!(res_with(top(assoc), "a ⊕ b"), "[◌⊕◌ a b]");
-        assert_eq!(res_with(top(assoc), "a + b ⊕ c"), "[◌+◌ a [◌⊕◌ b c]]");
-    }
-    assert_eq!(
-        res_with(top(Assoc::Right), "a ⊕ b ⊕ c"),
-        "[◌⊕◌ a [◌⊕◌ b c]]"
     );
-    assert_eq!(res_with(top(Assoc::Left), "a ⊕ b ⊕ c"), "[◌⊕◌ [◌⊕◌ a b] c]");
-    assert!(res_with(top(Assoc::Non), "a ⊕ b ⊕ c").starts_with("ERR non-associative operators"));
 }
 
-fn mk(name: &str, fx: Option<(Assoc, u32)>, k: u32) -> Operator {
-    Operator {
-        name: name.into(),
-        head: Head::global(GlobalId(k)),
-        fixity: fx.map(|(assoc, level)| Fixity { assoc, level }),
+#[test]
+fn elsewhere_from_is_a_name() {
+    for text in [
+        "from : T\nfrom = x",
+        "from {ℓ} : T\nfrom x (c y) = x\nfrom package.a.c = y\nuse M x",
+        "pub from : T\nuse M x",
+        "record R : T where\n  from : S\n  open from use a",
+        "data D : T where\n  from to : D",
+        "f = λ from. from\ng from = record {\n  from = from }",
+        "f = do\n  from x\n  from ← y\n  from",
+        "f = g\n  from\nuse M x",
+        "x =\n  from zero\n    where open r use {from}",
+        "x = do\n  from zero\n  where\n    open r use {from}",
+        "use P.{syntax ⟦◌⟧}\nmodule (x :\n  from ⟦ use ⟧)\ny : T",
+        "use P.{syntax ⟦◌⟧}\nmod A (x :\n  from ⟦ use ⟧) where\ny =\n  from ⟦ use ⟧",
+        "f r =\n  from a where open r use {a}",
+        "f r from = k a\n  from\n   where open r use {a}",
+        "f r = let y = a in\n  from y\n   where open r use {a}",
+        "mod _ (x : T) where\n f =\n  from x\n use (M x).{a}",
+        "data D :\n  from T where\nuse (M x).{a}",
+        "use M.{\n  from,\n  to\n}\nuse N",
+        "use from\nuse from as x\nuse M.{from as x}",
+        "open r use {\n  from\n}\nopen s use a",
+        "«from» x = y",
+    ] {
+        let from = TokKind::Rw(Rw::From);
+        assert!(parsed(text).0.toks.iter().all(|t| t.kind != from), "{text}");
     }
 }
 
 #[test]
-fn review_regressions() {
-    // rule (i) with several candidates: every open candidate's next part ends the hole
-    let angle = vec![
-        mk("⟨◌∣◌⟩", None, 0),
-        mk("⟨◌⟩", None, 1),
-        mk("◌∣◌", Some((Assoc::Left, 5)), 2),
-        mk("⟨◌,◌⟩", None, 3),
-    ];
-    assert_eq!(res_with(angle.clone(), "⟨ a ∣ b ⟩"), "[⟨◌∣◌⟩ a b]");
-    assert_eq!(res_with(angle, "⟨ a , b ⟩"), "[⟨◌,◌⟩ a b]");
-    // a non-associative operator followed by a non-led part does not panic
-    assert!(
-        res("if a ≡ b then c else d").starts_with("[if◌then◌else◌"),
-        "{}",
-        res("if a ≡ b then c else d")
-    );
-    // postfix next to its longer sibling: told apart by whether an operand follows
-    let bang = vec![
-        mk("◌!", Some((Assoc::Left, 9)), 0),
-        mk("◌!◌", Some((Assoc::Left, 9)), 1),
-        mk("◌!◌>", Some((Assoc::Left, 9)), 2),
-        mk("◌>◌", Some((Assoc::Non, 4)), 3),
-        mk("◌+◌", Some((Assoc::Left, 6)), 4),
-    ];
-    assert_eq!(res_with(bang.clone(), "a !"), "[◌! a]");
-    assert_eq!(res_with(bang.clone(), "a ! b"), "[◌!◌ a b]");
-    assert_eq!(res_with(bang.clone(), "a ! !"), "[◌! [◌! a]]");
-    // stops do not leak from an abandoned longer candidate
-    assert_eq!(res_with(bang, "a ! + b > c"), "[◌>◌ [◌+◌ [◌! a] b] c]");
-    // the shorter candidate after a would-be hole is re-read at the right level
-    let turn = vec![
-        mk("◌⊢◌", Some((Assoc::Left, 3)), 0),
-        mk("◌⊢◌∶◌", Some((Assoc::Left, 3)), 1),
-        mk("◌,◌", Some((Assoc::Right, 1)), 2),
-    ];
-    assert_eq!(res_with(turn.clone(), "g ⊢ a , b"), "[◌,◌ [◌⊢◌ g a] b]");
-    assert_eq!(res_with(turn, "g ⊢ t ⊢ u"), "[◌⊢◌ [◌⊢◌ g t] u]");
-    // × does not flatten through parentheses (words here cannot nest, so check via a Σ chain)
-    assert_eq!(res("A × B × C"), "(× A B C)");
-    // a loose prefix operator cannot begin a tighter operator's operand; nor mixed associativity
-    let mixed = vec![
-        mk("◌+◌", Some((Assoc::Left, 6)), 0),
-        mk("◌∸◌", Some((Assoc::Right, 6)), 1),
-        mk("~◌", Some((Assoc::Non, 1)), 2),
-        mk("◌*◌", Some((Assoc::Left, 7)), 3),
-    ];
-    assert!(
-        res_with(mixed.clone(), "a + b ∸ c").contains("associativity"),
-        "{}",
-        res_with(mixed.clone(), "a + b ∸ c")
-    );
-    assert!(
-        res_with(mixed.clone(), "a ∸ b + c").contains("associativity"),
-        "{}",
-        res_with(mixed.clone(), "a ∸ b + c")
-    );
-    assert!(
-        res_with(mixed.clone(), "a * ~ b").contains("parenthesize"),
-        "{}",
-        res_with(mixed.clone(), "a * ~ b")
-    );
-    assert_eq!(res_with(mixed, "~ a + b"), "[~◌ [◌+◌ a b]]");
-    // a prefix application as an argument says what to do
-    assert!(
-        res("f ¬ a").contains("must be parenthesized to be an argument"),
-        "{}",
-        res("f ¬ a")
-    );
-    // a closed operator and a prefix one may share a first part
-    let bars = vec![mk("∣◌∣", None, 0), mk("∣◌⟫◌", Some((Assoc::Non, 8)), 1)];
-    assert_eq!(res_with(bars.clone(), "∣ a ∣"), "[∣◌∣ a]");
-    assert_eq!(res_with(bars, "∣ a ⟫ b"), "[∣◌⟫◌ a b]");
+fn what_is_refused() {
+    for (text, code, at) in [
+        ("from M use {a}", "brace-on-a-from-line", "{"),
+        ("from M use a, N.{b}", "brace-on-a-from-line", "{"),
+        ("from M use *, a", "star-beside-more", "*"),
+        ("from M use a, *", "star-beside-more", "*"),
+        ("from M x use *", "star-beside-more", "*"),
+        ("open r use a, *", "star-beside-more", "*"),
+        ("open r use *", "expected-and-found", "*"),
+        ("open r use\nx = y", "expected-and-found", ""),
+        ("from M, N use a", "expected-and-found", ","),
+        ("from (M x) use a", "expected-and-found", "("),
+        ("from M use (from N use a)", "expected-and-found", "("),
+        ("from M use from N use a", "cannot-continue", "N"),
+        ("from M use a b", "cannot-continue", "b"),
+        ("from M ? use a", "hole-given-to-a-module", "?"),
+        ("use M ?", "hole-given-to-a-module", "?"),
+        ("use M x.{a}", "module-applied-in-another-form", "."),
+        ("from M x .. use a", "module-applied-in-another-form", ".."),
+        (
+            "from M use package.a",
+            "package-elsewhere-in-a-header",
+            "package.a",
+        ),
+        (
+            "x = y\nfrom M use a",
+            "header-line-below-a-declaration",
+            "from",
+        ),
+        ("x = y where from M x use a", "not-in-a-where-block", "from"),
+        (
+            "abbrev from M use a",
+            "marks-before-what-takes-none",
+            "from",
+        ),
+        ("from M .. use a\nx = y", "two-dots-beside-more", ".."),
+        ("from M t use a\nx = @", "unexpected-character", "@"),
+        (
+            "from package.package use M",
+            "package-after-use-package",
+            "p",
+        ),
+        (
+            "from M t use\nuse N t as P\nx = @",
+            "unexpected-character",
+            "@",
+        ),
+        // (the parser's refusal goes before the lexer's, which lacks the syntax)
+        (
+            "use P {syntax ⟦◌⟧}\nx = ⟦ \" ⟧",
+            "expected-and-found",
+            "⟦◌⟧",
+        ),
+    ] {
+        let e = crate::parse_file(text, ANY).expect_err(text);
+        let said = e.message.matter().map_or("", |it| it.code());
+        assert_eq!((said, e.span.text(text)), (code, at), "{text}");
+    }
 }
 
 #[test]
-fn review_regressions_2() {
-    // a led section keeping an internal hole; a led section of a three-hole operator
-    let eq = vec![
-        mk("◌≡⟨◌⟩◌", Some((Assoc::Right, 2)), 0),
-        mk("◌⊢◌∶◌", Some((Assoc::Non, 3)), 1),
-    ];
-    assert_eq!(res_with(eq.clone(), "x ≡⟨◌⟩ y"), "[◌≡⟨◌⟩◌ x □ y]");
-    assert_eq!(res_with(eq, "g ⊢◌∶ a"), "[◌⊢◌∶◌ g □ a]");
-    // DN's left-operand rule: a complete operator application below a postfix's level
-    let post = vec![
-        mk("◌⊢◌", Some((Assoc::Non, 3)), 0),
-        mk("◌!", Some((Assoc::Left, 9)), 1),
-        mk("◌⊢◌!", Some((Assoc::Non, 3)), 2),
-    ];
-    assert!(
-        res_with(post.clone(), "a ⊢ b ! !").starts_with("ERR"),
-        "{}",
-        res_with(post.clone(), "a ⊢ b ! !")
-    );
-    // a postfix operator chains left whatever its declared associativity
-    let pf = vec![
-        mk("◌!", Some((Assoc::Non, 9)), 0),
-        mk("◌+◌", Some((Assoc::Left, 6)), 1),
-    ];
-    assert_eq!(res_with(pf.clone(), "n ! !"), "[◌! [◌! n]]");
-    assert_eq!(res_with(pf, "n ! + n"), "[◌+◌ [◌! n] n]");
-    // so it does where an infix operator shares its first part
-    for assoc in [Assoc::Right, Assoc::Non] {
-        let shared = vec![
-            mk("◌!", Some((assoc, 5)), 0),
-            mk("◌!◌", Some((assoc, 5)), 1),
-            mk("◌∷◌", Some((Assoc::Right, 5)), 2),
-            mk("¬◌", Some((Assoc::Non, 5)), 3),
-            mk("◌+◌", Some((Assoc::Left, 5)), 4),
-            mk("◌⊢◌", Some((Assoc::Right, 4)), 5),
-            mk("◌⊢◌∎", Some((Assoc::Right, 4)), 6),
-        ];
-        for refused in ["a ∷ b !", "a ! ∷ b", "¬ a !", "a + b ! c", "a ⊢ b ⊢ c ∎"] {
-            let said = res_with(shared.clone(), refused);
-            assert!(said.contains("associativity"), "{refused}: {said}");
-        }
-        assert_eq!(res_with(shared.clone(), "a ! !"), "[◌! [◌! a]]");
-        assert_eq!(res_with(shared.clone(), "a + b !"), "[◌! [◌+◌ a b]]");
-        assert_eq!(res_with(shared, "a ⊢ b ⊢ c"), "[◌⊢◌ a [◌⊢◌ b c]]");
+fn a_file_as_read_has_the_word_package() {
+    for text in [
+        "from package.M use a",
+        "use (package.M x)",
+        "use package.M x",
+    ] {
+        let read = crate::plugin::file_as_read(text, crate::token::Guests::NONE).expect(text);
+        assert!(read.iter().any(|it| it.text == "package.M"), "{text}");
     }
-    // a hole that cannot be read falls back to the complete candidate
-    let neg = vec![mk("¬◌", Some((Assoc::Non, 8)), 0), mk("¬◌¬", None, 1)];
-    assert_eq!(res_with(neg, "¬ ¬ a"), "[¬◌ [¬◌ a]]");
 }
 
-/// `names` as a table: a name, and for one with a fixity `l`, `r` or `n` and the level, `◌+◌:l6`.
-fn table(names: &str) -> Vec<Operator> {
-    let one = |(word, k): (&str, u32)| {
-        let Some((name, fixity)) = word.split_once(':') else {
-            return mk(word, None, k);
-        };
-        let assoc = match &fixity[..1] {
-            "l" => Assoc::Left,
-            "r" => Assoc::Right,
-            _ => Assoc::Non,
-        };
-        mk(
-            name,
-            Some((assoc, fixity[1..].parse().expect("a level"))),
-            k,
+#[test]
+fn a_hosts_tree_has_the_forms_with_brackets_alone() {
+    for text in ["from M use a", "M x", "M .."] {
+        let all = Span::new(0, text.len());
+        assert!(crate::plugin::use_tree_at(text, all, ANY).is_err());
+        let end = crate::plugin::use_tree_end(text, 0).expect("an end");
+        assert_eq!(&text[..end], words(text)[0]);
+    }
+}
+
+#[test]
+fn a_hosts_line_has_either_form() {
+    use crate::plugin::{import_line_at, use_tree_at};
+    let all = |text: &str| Span::new(0, text.len());
+    let said = |leaves: Vec<crate::session::entry::GuestUse>| {
+        Vec::from_iter(
+            (leaves.into_iter())
+                .map(|it| (it.path, it.rooted, it.brings, it.places.len(), it.applied)),
         )
     };
-    names.split_whitespace().zip(0..).map(one).collect()
-}
-
-/// A text whose reading asks for a fixity that is not in scope is refused, and not read another way. It stands where the longer operator's next part is not among the items that follow.
-#[test]
-fn no_reading_turns_on_a_missing_fixity() {
-    let none =
-        |op: &str| format!("ERR `{op}` is used as an operator but no fixity for it is in scope");
-    let holds = |names: &str, texts: &[(&str, &str)]| {
-        for (text, wanted) in texts {
-            let said = res_with(table(names), text);
-            assert!(said.starts_with(wanted), "{names}: {text}: {said}");
-        }
+    let line = |text: &str| said(import_line_at(text, all(text), ANY).expect(text));
+    let place = crate::fmt::Place {
+        column: 8,
+        indent: 0,
     };
-    // whether an operand begins behind `!` is asked of the level of `-◌`
-    let bang = "◌!:l5 ◌!◌:l5 ◌-◌:l4";
-    holds(&format!("{bang} -◌:r8"), &[("a ! - b", "[◌!◌ a [-◌ b]]")]);
-    holds(&format!("{bang} -◌:r3"), &[("a ! - b", "[◌-◌ [◌! a] b]")]);
-    let minus = none("-◌");
-    holds(
-        &format!("{bang} -◌ ◌?:l5 ⟦◌⟧ ⟦◌⟧◌⟫"),
-        &[
-            ("a ! - b", &minus),
-            ("⟦ a ! - b ⟧", &minus),
-            ("⟦ a ⟧ - b ⟫", &minus),
-            ("a - b", "[◌-◌ a b]"),
-            ("a ? - b", "[◌-◌ [◌? a] b]"),
-            ("⟦ a ⟧ - b", "[◌-◌ [⟦◌⟧ a] b]"),
-            ("⟦ a ⟧ - ⟦ b ⟧ c ⟫", &minus),
-            ("a - b !", "[◌-◌ a [◌! b]]"),
-        ],
-    );
-    // the place of `~◌!` is read first, and meets `⊕`
-    let wave = "⟨◌⟩ ⟨◌⊕◌⟩ ~◌:r2 ~◌! ◌!:l1 ¬◌:r8 ¬◌¬";
-    holds(
-        &format!("{wave} ◌⊕◌:l6"),
-        &[("⟨ ~ a ⊕ b ! ⟩", "[⟨◌⟩ [~◌! [◌⊕◌ a b]]]")],
-    );
-    let plus = none("◌⊕◌");
-    holds(
-        &format!("{wave} ◌⊕◌"),
-        &[
-            ("⟨ ~ a ⊕ b ! ⟩", &plus),
-            ("⟨ ~ ~ a ⊕ b ! ⟩", &plus),
-            // (the place of `¬◌¬` is empty, and the second reading meets it)
-            ("⟨ ~ ¬ ¬ a ⊕ b ! ⟩", &plus),
-            ("⟨ ~ a ⊕ b ⟩", "[⟨◌⊕◌⟩ [~◌ a] b]"),
-            ("⟨ ~ a ⊕ b ⟩ !", &plus),
-            ("⟨ ~ a ! ⊕ b ⟩", "[⟨◌⊕◌⟩ [~◌! a] b]"),
-            ("⟨ a ! ⊕ ~ b ⟩", "[⟨◌⊕◌⟩ [◌! a] [~◌ b]]"),
-        ],
-    );
-    // two that begin alike and have no one fixity
-    let two = [("⟨ ~ a ⊕ b ! ⟩", "ERR `◌⊕◌` and `◌⊕◌∎` share")];
-    holds(&format!("{wave} ◌⊕◌ ◌⊕◌∎:l6"), &two);
-    holds(&format!("{wave} ◌⊕◌:l7 ◌⊕◌∎:l6"), &two);
-    holds(
-        "⟦◌⟧ ⟦◌⟧◌⟫ ◌⟫:l9 ◌-◌:l4 -◌:r8 -◌of◌:r7",
-        &[("⟦ a ⟧ - b ⟫", "ERR `-◌` and `-◌of◌` share")],
-    );
-    // where the place of `~◌%◌` ends turns on which of two levels is meant
-    let wave = "⟪◌⟫ ~◌:r2 ~◌%◌:r2 -◌%◌:r7 ◌-◌:l4";
-    let (text, read) = ("⟪ ~ a ! - b % c ⟫", "[⟪◌⟫ [~◌%◌ [◌-◌ [◌! a] b] c]]");
-    holds(&format!("{wave} ⟪◌!◌⟫ ◌!:l9 ◌!◌:l9"), &[(text, read)]);
-    let share = "ERR `◌!` and `◌!◌` share";
-    holds(&format!("{wave} ⟪◌!◌⟫ ◌!:l5 ◌!◌:l9"), &[(text, share)]);
-    let more = "⟪◌-◌⟫ ◌!:l9 ◌!◌:l9 ◌%◌:l4";
-    holds(&format!("{wave} {more} -◌:r7"), &[(text, read)]);
-    let share = "ERR `-◌%◌` and `-◌` share";
-    holds(&format!("{wave} {more} -◌:r12"), &[(text, share)]);
-    let more = "⟦◌⟧ ⟦◌⟧◌:r9 ◌⟧◌:l4 ⟪◌⟦◌⟫ ◌!:l3 ◌!◌:l3";
-    let text = "⟪ ~ a ! ⟦ a ⟧ - b % c ⟫";
-    let read = "[⟪◌⟫ [~◌%◌ [◌!◌ a [◌-◌ [⟦◌⟧ a] b]] c]]";
-    holds(&format!("{wave} ⟦◌⊳◌:r9 {more}"), &[(text, read)]);
-    let share = "ERR `⟦◌⊳◌` and `⟦◌⟧◌` share";
-    holds(&format!("{wave} ⟦◌⊳◌:r5 {more}"), &[(text, share)]);
-}
-
-/// The refusal says how the part is had as another operator's, where one has it behind an operand.
-#[test]
-fn a_refusal_for_a_missing_fixity_names_the_other_operator() {
-    let wave = "⟨◌⟩ ⟨◌⊕◌⟩ ~◌:r2 ~◌! ◌⊕◌";
-    for (names, text, other) in [
-        ("◌!:l9 ◌!◌:l9 ◌-◌:l6 -◌", "t ! - u", Some(("-", "◌-◌"))),
-        ("◌!:l9 ◌!◌:l9 ◌-◌:l6 -◌", "- u", None),
-        ("◌!:l9 ◌!◌:l9 ◌-◌:l6 -◌", "t - - u", None),
-        ("◌!:l9 ◌!◌:l9 -◌", "t ! - u", None),
-        ("∣◌∣ ◌-◌:l6 -◌", "∣ - t ∣", None),
-        ("∣◌∣ ◌-◌:l6 -◌", "∣ ∣ - t ∣ ∣", None),
+    for (tree, new) in [
         (
-            "∣◌∣ ◌!:l9 ◌!◌:l9 ◌-◌:l6 -◌",
-            "∣ t ∣ ! - u",
-            Some(("-", "◌-◌")),
+            "a.b.{c, N.{d as e, *}, syntax ⟦◌⟧}",
+            "from a.b use c, N.d as e, N.«*», syntax ⟦◌⟧",
         ),
-        (wave, "a ⊕ b", None),
-        (wave, "⟨ ~ ~ a ⊕ b ! ⟩", Some(("⊕", "⟨◌⊕◌⟩"))),
+        ("package.a.*", "from package.a use *"),
+        ("a.b as N", "use a.b as N"),
+        ("from.{from}", "from from use from"),
+        ("a.{}", "from a use"),
+        ("a.{N.{}}", "use a.{N.{}}"),
+        ("a.{b, -- one\nc}", "from a use\n    b,  -- one\n    c"),
     ] {
-        let (mut ast, ops) = (Ast::default(), table(names));
-        let its = items(&mut ast, &ops, text);
-        let (whole, stack) = (Span::new(0, 200), antt_terms::StackBudget::UNLIMITED);
-        let read = resolve(&mut ast, &Table::new(ops), its, whole, stack);
-        let said = read.err().expect("refused").message.to_string();
-        let way = other.map_or("is meant as a part of".into(), |(part, other)| {
-            format!("if `{part}` is meant as a part of `{other}`")
-        });
-        assert_eq!(said.matches(&way).count(), other.iter().len(), "{said}");
+        let old = said(use_tree_at(tree, all(tree), ANY).expect(tree));
+        assert_eq!(
+            (line(new), line(&format!("use {tree}"))),
+            (old.clone(), old)
+        );
+        let turned = crate::fmt::import_line_of_a_tree(tree, all(tree), place, 100, ANY);
+        assert_eq!(turned.as_deref(), Ok(new));
+        let again = crate::fmt::format_import_line(new, all(new), place, 100, ANY);
+        assert_eq!(again.as_deref(), Ok(new));
+    }
+    let read = |text: &str| crate::plugin::import_line_as_read(text, all(text), ANY).expect(text);
+    assert_eq!(read("from a use b,"), read("from a\nuse b -- c"));
+    assert_ne!(read("from package.a use b"), read("from a use b"));
+    let levels = [2, 3].map(|n| Some(antt_terms::level::Level::constant(n)));
+    let given = Some((2, crate::ast::Passes::new(levels.into())));
+    for text in [
+        "from a.b {2, (1 ⊔ 2) + 1}\nuse c",
+        "use (a.b {2, 3}).{c}",
+        "use a.b {2, 3} as c",
+    ] {
+        assert_eq!(line(text)[0].4, given, "{text}");
+    }
+    for (text, at) in [
+        ("from a x y use c", "x y"),
+        ("use a {ℓ}", "{ℓ}"),
+        ("use a ..", ".."),
+        ("use a {99999999}", "{99999999}"),
+        ("from a {1} use", "a"),
+        ("pub use a", "pub"),
+        ("a.{b}", "a"),
+        ("use a\nuse b", "use"),
+        ("from a", ""),
+        ("", ""),
+    ] {
+        let e = import_line_at(text, all(text), ANY).expect_err(text);
+        assert_eq!(e.at.text(text), at, "{text}");
     }
 }
 
-/// Drawn tables, each with operators that begin alike, and drawn texts: what is read while fixities are missing or clash is read so, or refused, whatever fixities are then declared.
 #[test]
-fn a_fixity_that_is_declared_later_gives_no_other_reading() {
-    const ALIKE: [&str; 10] = [
-        "1◌ 1◌2",
-        "1◌ 1◌2◌",
-        "◌1 ◌1◌",
-        "◌1◌ ◌1◌2",
-        "◌1◌ ◌1◌2◌",
-        "◌1 ◌1◌2",
-        "1◌2 1◌2◌",
-        "1◌2 1◌2◌3",
-        "1◌2◌ 1◌2◌3◌",
-        "◌1 ◌1◌ ◌1◌2",
+fn cut_and_doubtful_texts_are_read_alike_by_the_scan_and_the_parser() {
+    let pieces = [
+        "from", "use", "*", ",", "{", "}", "(", ")", "\n", "\n  ", "=", "..", "pub", "{-",
     ];
-    const MORE: [&str; 5] = ["1◌", "◌1", "◌1◌", "1◌2", "1◌2◌3"];
-    let seed = std::cell::Cell::new(77u32);
-    let draw = |below: usize| {
-        let mut x = seed.get();
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        seed.set(x);
-        x as usize % below
+    let cuts = TWINS.iter().flat_map(|(text, _)| {
+        let places = text.char_indices().map(|it| it.0);
+        places.flat_map(move |at| {
+            let put = pieces.map(|it| format!("{} {it} {}", &text[..at], &text[at..]));
+            (put.into_iter()).chain([text[..at].to_string(), text[at..].to_string()])
+        })
+    });
+    let deeper = (1..3_000).map(|k| format!("{}from x\n", " ".repeat(k)));
+    let long = ["from x\n", "from (\n", "from (use {\n", "where from "].map(|it| it.repeat(20_000));
+    for text in cuts
+        .chain(long)
+        .chain([format!("f =\n{}", deeper.collect::<String>())])
+    {
+        let (scanned, parsed) = crate::session::header_scanned_and_parsed(&text, ANY);
+        assert!(parsed.is_none_or(|it| it.paths == scanned.paths), "{text}");
+        if let (Ok(once), false) = (crate::fmt::format(&text, ANY), text.contains('◌')) {
+            assert_eq!(crate::fmt::format(&once, ANY).as_ref(), Ok(&once), "{text}");
+        }
+    }
+}
+
+#[track_caller]
+fn laid(text: &str, width: usize) -> String {
+    let lay = |text| crate::fmt::format_among(text, ANY, &Default::default(), &[], width);
+    let once = lay(text).expect("it parses");
+    assert_eq!(lay(&once).expect("it parses"), once, "{text}");
+    once
+}
+
+#[test]
+fn the_formatter_keeps_the_form_that_is_written() {
+    for (text, width, is) in [
+        (
+            "from B use z\nuse A.{y}\nfrom A use N.c, b,\nfrom A use a\npub from A use d\nuse A.*\nfrom C use *\nuse B\n",
+            100,
+            "use A.{y}\nfrom A use a, b\npub from A use d\nuse A.*\nfrom A.N use c\nuse B\nfrom B use z\nfrom C use *\n",
+        ),
+        (
+            "from A use T.«*», N.*\n",
+            100,
+            "from A.N use *\nfrom A.T use «*»\n",
+        ),
+        (
+            "from Aaa use bbb, ccc, ddd as eee, fff, ggg\n",
+            20,
+            "from Aaa use\n    bbb, ccc,\n    ddd as eee, fff,\n    ggg\n",
+        ),
+        (
+            "from  package.M  x use b ,a,\nuse M  x (y) as  N\nfrom M use\n",
+            100,
+            "from package.M x use b, a\nuse M x (y) as N\nfrom M use\n",
+        ),
+        (
+            "from Mmm aaa bbb ccc ddd eee use f\nuse Mmm aaa bbb ccc ddd eee as N\n",
+            20,
+            "from Mmm aaa bbb ccc\n    ddd eee use f\nuse Mmm aaa bbb ccc\n    ddd eee as N\n",
+        ),
+        (
+            "from M use a, -- one\n  b, -- two\nx = y\n",
+            100,
+            "from M use\n    a,  -- one\n    b  -- two\n\nx = y\n",
+        ),
+        (
+            "open r use a ,f . {b,},\n".replace(" . ", ".").as_str(),
+            100,
+            "open r use a, f.{b}\n",
+        ),
+        (
+            "open r use aaa, f.{bbb, ccc}, g.ddd as e\n",
+            20,
+            "open r use\n    aaa,\n    f.{bbb, ccc},\n    g.ddd as e\n",
+        ),
+    ] {
+        assert_eq!(laid(text, width), is);
+    }
+}
+
+#[test]
+fn the_turn_flattens_groups_keeps_comments_and_leaves_what_has_no_other_form() {
+    for (text, is) in [
+        (
+            "use (M x).{N.{a, b as c, *, T.{d,},}, e}\n",
+            "from M x use N.a, N.b as c, N.«*», N.T.d, e\n",
+        ),
+        (
+            "unfoldable pub use A.{N.{a as b}, c}\n",
+            "unfoldable pub from A use c\nunfoldable pub from A.N use a as b\n",
+        ),
+        (
+            "use A.{\n  -- one\n  a, -- two\n  b,\n} -- three\n",
+            "from A use\n    -- one\n    a,  -- two\n    b  -- three\n",
+        ),
+        ("use (M x\n)as N\n", "use M x as N\n"),
+        ("open r use{ -x, y }\n", "open r use -x, y\n"),
+        ("use A.{N.{}, c}\n", "use A.{N.{}, c}\n"),
+        (
+            "use (M coe r s (i. A) let x = y in x).{a}\n",
+            "use (M coe r s (i. A) let x = y in x).{a}\n",
+        ),
+    ] {
+        assert_eq!(laid(&turned(text), 100), is);
+    }
+}
+
+#[test]
+fn the_turn_keeps_what_is_brought_wherever_a_comment_stands() {
+    let nested = [
+        "use (M x).{N.{a, T.{d,},}, N.{e}, *}\nx = y",
+        "use c.{M.{K.{k}}, b as g}",
+        "module (x : T)\nopen r use {*.0 as x, *.{a, b}, *,}",
+    ];
+    for old in TWINS.iter().map(|it| it.1).chain(nested) {
+        let ends = |t: &crate::token::Token| [t.span.start as usize, t.span.end as usize];
+        let starts = Vec::from_iter(parsed(old).0.toks.iter().flat_map(ends));
+        for (at, put) in starts
+            .iter()
+            .flat_map(|at| [" -- c\n ", "-- c\n ", "\n", " {- c -} "].map(|it| (*at, it)))
+        {
+            let text = format!("{}{put}{}", &old[..at], &old[at..]);
+            // (the column of a path is counted behind its `package.`, which no `from` line allows for)
+            let read = crate::parse_file(&text, ANY).ok();
+            let Some((toks, cst)) = read.filter(|_| !text.contains("\npackage.")) else {
+                continue;
+            };
+            let new = crate::fmt::uses::with_no_brackets(&text, &toks, &cst, Some("M")).text;
+            let brought = crate::fmt::uses::brought_and_comments;
+            let (now, was) = (parsed(&new), brought(&text, &toks, &cst));
+            assert_eq!(brought(&new, &now.0, &now.1), was, "{text}\n{new}");
+        }
+    }
+}
+
+#[test]
+fn the_turn_writes_mod_and_moves_no_block() {
+    let text = "module {a} (x : T) -- one\nuse A\n\nmodule _ where use (M (do x\n                          y)).{a}\n               f = g\n";
+    let laid = laid(text, 100);
+    let turn = |text, own, laid| {
+        crate::fmt::with_the_new_imports((text, own), ANY, &Default::default(), laid).expect(text)
     };
-    fn text(names: &[String], depth: usize, draw: &dyn Fn(usize) -> usize) -> String {
-        if depth == 0 || draw(4) == 0 {
-            return "a".into();
-        }
-        let pieces = pattern(&names[draw(names.len())]).into_iter();
-        let pieces = pieces.map(|it| match it {
-            PatElem::Part(part) => part,
-            PatElem::Hole => text(names, depth - 1, draw),
-        });
-        Vec::from_iter(pieces).join(" ")
+    for moves in [text, "module _ where f = g do a\n                      b\n"] {
+        assert_eq!(turn(moves, None, None), None);
     }
-    let fixity = || format!(":{}{}", ["l", "r", "n"][draw(3)], draw(7));
-    let (mut read, mut refused) = (0, 0);
-    for _ in 0..1500 {
-        let shapes = [
-            ALIKE[draw(10)],
-            ALIKE[draw(10)],
-            MORE[draw(5)],
-            MORE[draw(5)],
-        ];
-        let shapes = shapes.map(|it| {
-            let part = |it: String, of| it.replace(of, ["p", "q", "r", "s"][draw(4)]);
-            ['1', '2', '3'].into_iter().fold(it.to_string(), part)
-        });
-        let mut names = Vec::from_iter(shapes.join(" ").split(' ').map(String::from));
-        names.sort();
-        names.dedup();
-        // (those that begin alike share a fixity; all of one beginning lack theirs, or one does)
-        let begins = |name: &str| {
-            name.starts_with('◌') as usize * 4
-                + (name.trim_start_matches('◌').as_bytes()[0] - b'p') as usize
-        };
-        let (declared, lacks, alone) = (
-            [(); 8].map(|()| fixity()),
-            &names[draw(names.len())],
-            draw(2) == 0,
-        );
-        let with = |missing: &str, alone: bool| {
-            let line = names.iter().map(|name| {
-                match name == lacks || !alone && begins(name) == begins(lacks) {
-                    true => format!("{name}{missing}"),
-                    false => format!("{name}{}", declared[begins(name)]),
-                }
-            });
-            Vec::from_iter(line).join(" ")
-        };
-        let (its_own, another) = (&declared[begins(lacks)], fixity());
-        let needs_one = |name: &String| name.trim_matches('◌') != name;
-        let has_to_share =
-            |name: &String| name != lacks && begins(name) == begins(lacks) && needs_one(name);
-        let later = (0..6).map(|_| fixity()).chain([its_own.clone()]);
-        let later = Vec::from_iter(later.map(|it| with(&it, alone)));
-        let mut pairs = vec![(with("", alone), later)];
-        if its_own[2..] != another[2..] && needs_one(lacks) && names.iter().any(has_to_share) {
-            let mended = vec![with(its_own, true), with(&another, false)];
-            pairs.push((with(&another, true), mended));
-        }
-        for text in (0..30).map(|_| text(&names, 2 + draw(2), &draw)) {
-            for (first, later) in &pairs {
-                let at_first = res_with(table(first), &text);
-                if at_first.starts_with("ERR") {
-                    refused += 1;
-                    continue;
-                }
-                read += 1;
-                for later in later {
-                    let then = res_with(table(later), &text);
-                    assert!(
-                        then == at_first || then.starts_with("ERR"),
-                        "{first}, then {later}: {text}: {at_first}, then {then}"
-                    );
-                }
-            }
-        }
-    }
-    assert!(
-        read > 5000 && refused > 5000,
-        "{read} read, {refused} refused"
-    );
-}
-
-/// Where declared levels give the place of a longer operator no reading, the shorter one is read.
-#[test]
-fn a_clash_of_levels_in_a_longer_operators_place_leaves_the_shorter_one() {
-    let wave = "⟨◌⟩ ⟨◌⊕◌⟩ ~◌:r2 ~◌! ◌!:l1 ◌⊕◌:l6 ◌⊗◌:r6";
-    let bars = "∣◌∣ ∣◌∣◌∣ -◌:r6 ◌-◌:l6 ◌+◌:l6";
-    for (names, text, wanted) in [
-        (wave, "⟨ ~ a ⊕ b ⊗ c ! ⟩", "[⟨◌⊕◌⟩ [~◌ a] [◌! [◌⊗◌ b c]]]"),
-        (wave, "~ a ⊕ b ⊗ c !", "ERR operators of one"),
-        (bars, "∣ a ∣ - b + ∣ c ∣", "[◌+◌ [◌-◌ [∣◌∣ a] b] [∣◌∣ c]]"),
+    for (text, is) in [
+        (
+            "use A.{\n  a,  b,\n  N.{\n    c\n  },\n}\n",
+            "from A use\n  a,  b,\n    N.c\n",
+        ),
+        ("use(M x\n).{ -a }  -- one\n", "from M x\n use -a  -- one\n"),
+        (
+            "use A.{ }\nuse ( M x ) as N\n",
+            "from A use\nuse M x as N\n",
+        ),
+        ("open r use {\n  a, -- one\n}\n", "open r use\n  a -- one\n"),
+        (
+            "use c.{M.{K.{k -- one\n  }}, M.b as g}\n",
+            "from c use M.K.k -- one\n   , M.b as g\n",
+        ),
+        (
+            "mod _ where\n  use (M x\n  ).{f\n  }\n",
+            "mod _ where\n  from M x\n   use f\n",
+        ),
     ] {
-        let said = res_with(table(names), text);
-        assert!(said.starts_with(wanted), "{text}: {said}");
+        assert_eq!(turned(text), is);
+    }
+    let block = "use A\n\nmod _ where\n  from M (do x; y) use a\n\n  f = g\n";
+    for (own, line) in [
+        (Some("in"), "mod «in» {a} (x : T) where  -- one\n"),
+        (None, "module {a} (x : T)  -- one\n"),
+    ] {
+        let new = turn(&laid, own, Some((&[], 100)));
+        assert_eq!(new, Some(format!("{line}{block}")));
     }
 }
 
-#[test]
-fn shared_prefix_chains_are_not_exponential() {
-    // `◌⊢◌` complete and `◌⊢◌∶◌` longer, sharing `⊢`: a long `⊢` chain is read once per position
-    let turn = vec![
-        mk("◌⊢◌", Some((Assoc::Left, 3)), 0),
-        mk("◌⊢◌∶◌", Some((Assoc::Left, 3)), 1),
-    ];
-    let chain = format!("g{}", " ⊢ a".repeat(200));
-    let t0 = super::OnCpu::start();
-    let r = res_with(turn.clone(), &chain);
-    assert!(r.starts_with("[◌⊢◌ [◌⊢◌"), "{}", &r[..60.min(r.len())]);
-    assert!(
-        t0.elapsed() < std::time::Duration::from_secs(2),
-        "[needs a calm machine] {:?}",
-        t0.elapsed()
-    );
-    // the memo changes cost, not results: the `∶` goes to the nearest open `⊢` (closest
-    // operator wins), the earlier ones are the shorter operator, left-nested
-    assert_eq!(
-        res_with(turn.clone(), "g ⊢ a ⊢ b ⊢ c ∶ d"),
-        "[◌⊢◌∶◌ [◌⊢◌ [◌⊢◌ g a] b] c d]"
-    );
-    assert_eq!(
-        res_with(turn.clone(), "g ⊢ a ∶ b ⊢ c"),
-        "[◌⊢◌ [◌⊢◌∶◌ g a b] c]"
-    );
-    let chain2 = format!("g{} ∶ c", " ⊢ a".repeat(200));
-    let r = res_with(turn, &chain2);
-    assert!(
-        !r.starts_with("ERR") || r.contains("parenthesize"),
-        "{}",
-        &r[..80.min(r.len())]
-    );
-}
-
-/// Long operator chains from flat source resolve in time and memory linear in their length. The test guards against a
-/// packrat memo that stores, per expression read, a copy of the operator uses recorded during
-/// it — on a chain every enclosing read's copy contains its sub-reads', so `antt check` of a
-/// 32,000-element `z ∷ … ∷ []` takes 29 s and 20 GB — and against flattening a `×` chain by copying
-/// the rest of the chain at every step, 70,000 components exhausting a 32 GiB cap (release
-/// build); the uses are a tree the memo refers into and a chain's components
-/// are assembled once. Three right-nested shapes — an
-/// `infixr` chain, the built-in `×` chain, a run of prefix operators — a left-nested one, and a
-/// prefix run whose every operator first reads the `×` chain after it greedily and abandons it, and an
-/// `infixr` chain that is refused at its far end by a finding that lists 300 operators, which the memo keeps at every level (shared: copied, it would take the chain's length times the list),
-/// and a chain of brackets, each of which begins a longer operator whose last part never comes,
-/// each resolved at 40,000 and at 160,000 operators on a thread with the checker's 1 GiB stack
-/// (the climb recurses once per operator; the budget would refuse, not overflow, if it ran out):
-/// four times the length may cost at most ten times the processor time (best of three; at these
-/// lengths an operator's cost rises by a third at most, below them up to threefold for `×`), the
-/// result is the chain it should be with one recorded use per operator written, and — where the
-/// system reports it (Linux) — the process's peak resident memory grows by less than 2 GiB
-/// across the 160,000 runs, stack included, where the copies would need tens. Each shape is resolved
-/// in a process of its own ([`one_shape_of_long_chain`]), so that the peak is that shape's: in
-/// the test binary's own process the high-water mark counts whatever test runs beside this one.
-/// One chain shape is still quadratic and deliberately absent: a left-associative operator
-/// sharing its first name part with a longer one (`review_regressions`' `turn` table), each of
-/// whose uses first reads the rest of the chain as the longer
-/// operator's hole.
-#[test]
-fn long_operator_chains_are_linear() {
-    for (shape, ..) in LONG_CHAINS {
-        let out = std::process::Command::new(std::env::current_exe().expect("this binary"))
-            .args(["--exact", "tests::fixity::one_shape_of_long_chain"])
-            .args(["--ignored", "--nocapture"])
-            .env("ANTT_LONG_CHAIN", shape)
-            // (under it glibc writes over every block that it hands out, so room that a growing
-            // list has reserved and never used counts as resident)
-            .env_remove("MALLOC_PERTURB_")
-            .output()
-            .expect("the process starts");
-        let said = String::from_utf8_lossy(&out.stdout);
-        // (a process that ran no test ends well too: it has to say that it resolved the shape)
-        let resolved = said
-            .lines()
-            .find(|l| l.starts_with(&format!("resolved {shape}:")));
-        assert!(
-            out.status.success() && resolved.is_some(),
-            "the process that resolves {shape} ended with {}, and {} a line `resolved {shape}: …`:\n{said}\n{}",
-            out.status,
-            if resolved.is_some() {
-                "printed"
-            } else {
-                "did not print"
-            },
-            String::from_utf8_lossy(&out.stderr)
-        );
-        println!("{}", resolved.expect("asked above"));
-    }
-}
-
-/// (shape, the top of the expected term, recorded uses at 160,000)
-const LONG_CHAINS: [(&str, &str, usize); 7] = [
-    ("cons", "[◌∷◌ z [◌∷◌ z [◌∷◌ z [◌∷◌ z [◌∷◌ … …]]]]]", 160_000),
-    ("times", "(× ×160001)", 0),
-    ("prefix", "[¬◌ [¬◌ [¬◌ [¬◌ [¬◌ …]]]]]", 160_000),
-    ("plus", "[◌+◌ [◌+◌ [◌+◌ [◌+◌ [◌+◌ … …] a] a] a] a]", 160_000),
-    ("greedy", "(× ×80002)", 80_001),
-    ("refused", "ERR name-part-cannot-stand-here ×300", 0),
+const MODULES: [(&str, &str); 6] = [
     (
-        "brackets",
-        "[◌-◌ [◌-◌ [◌-◌ [◌-◌ [◌-◌ … …] [⟦◌⟧ …]] [⟦◌⟧ a]] [⟦◌⟧ a]] [⟦◌⟧ a]]",
-        80_000,
+        "L.Base",
+        "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nunfoldable pub * : ℕ\n* = zero\n\npub record Two : Type 0 where\n  pub a : ℕ\n  pub * : ℕ\n\npub record Four : Type 0 where\n  pub l : Two\n  pub open l use {a as x}\n  pub r : Two\n",
+    ),
+    (
+        "L.Own",
+        "use L.Base.{ℕ}\nmodule {ℓ} (j : ℕ)\n\npub f : ℕ\nf = j\n\npub data D : Type ℓ where\n  d : D\n",
+    ),
+    (
+        "L.Face",
+        "mod In\npub use (L.Own ..).{f}\nunfoldable pub use L.Base.{* as star}\npub use In.*\n",
+    ),
+    ("L.Face.In", "pub data I : Type 0 where\n  i : I\n"),
+    ("L.Up", "module {κ}\n\npub data U : Type κ where\n  u : U\n"),
+    (
+        "L.App",
+        "use L.Base.{ℕ, zero, *, Four}\nuse (L.Own {0} zero).{f, D.{d}}\nuse (L.Face {0} zero) as F\nuse (L.Up {1}).{U}\nuse (L.Up {2}) as V\n\npub g : U → V.U → ℕ\ng _ _ = f\n\nmodule _ (n : ℕ) (p : Four) where\n  use (L.Own {1} n).{f as h}\n  open p use {l.{a}, r.{a as b, * as c}}\n\n  pub k : ℕ\n  k = h\n\n  pub m : ℕ\n  m = c\n\npub o : L.Face.I → ℕ\no _ = F.f\n",
     ),
 ];
 
-/// Not a test by itself: the process that [`long_operator_chains_are_linear`] starts. It resolves
-/// the shape of [`LONG_CHAINS`] that `ANTT_LONG_CHAIN` names and holds it to that test's bounds.
-/// Without that variable it does nothing.
-#[test]
-#[ignore = "long_operator_chains_are_linear runs it, in a process of its own"]
-fn one_shape_of_long_chain() {
-    let Ok(named) = std::env::var("ANTT_LONG_CHAIN") else {
-        return;
-    };
-    const STACK: usize = antt_terms::STACK_BYTES;
-    /// the operator table and the words: the unit tests' table, plus for `greedy` a closed
-    /// `¬◌□` beside the prefix `¬◌`, so that every `¬` first reads everything after it as the
-    /// longer operator's hole and abandons that — each abandoned read leaving a `×` chain head of
-    /// its own over the one tail the memo serves them all (assembling every head, rather than the
-    /// ones the result reaches, was quadratic here)
-    fn chain(shape: &str, n: usize) -> (Vec<Operator>, String) {
-        let mut table = ops();
-        let words = match shape {
-            "cons" => format!("{}nil", "z ∷ ".repeat(n)),
-            "times" => format!("a{}", " × a".repeat(n)),
-            "prefix" => format!("{}a", "¬ ".repeat(n)),
-            "plus" => format!("a{}", " + a".repeat(n)),
-            "greedy" => {
-                table.push(mk("¬◌□", None, 12));
-                format!("{}a{} × ¬ a □", "¬ ".repeat(n / 2), " × a".repeat(n / 2))
-            }
-            "refused" => {
-                table.extend(
-                    (0..300).map(|k| mk(&format!("q{k}◌⊛◌"), Some((Assoc::Non, 1)), 12 + k)),
-                );
-                format!("{}⊛", "z ∷ ".repeat(n))
-            }
-            "brackets" => {
-                table = self::table("⟦◌⟧ ⟦◌⟧◌⟫ ◌-◌:l6 -◌:r8");
-                format!("a{}", " - ⟦ a ⟧".repeat(n / 4))
-            }
-            _ => unreachable!(),
-        };
-        (table, words)
-    }
-    /// (seconds taken, uses recorded, the first characters of the printed result)
-    fn run(shape: &'static str, n: usize) -> (std::time::Duration, usize, String) {
-        std::thread::Builder::new()
-            .stack_size(STACK)
-            .spawn(move || {
-                let stack = antt_terms::StackBudget::at_thread_entry(STACK);
-                let (ops, src) = chain(shape, n);
-                let mut ast = Ast::default();
-                let its = items(&mut ast, &ops, &src);
-                let words: Vec<&str> = src.split_whitespace().collect();
-                let table = Table::new(ops.clone());
-                let started = super::OnCpu::start();
-                let r = resolve(&mut ast, &table, its, Span::new(0, words.len() * 10), stack);
-                let took = started.elapsed();
-                let r = match r {
-                    Ok(r) => r,
-                    // (of a refusal, its code and how many operators it lists)
-                    Err(e) => match e.message.matter() {
-                        Some(crate::matter::Matter::Scope(found)) => match &**found {
-                            crate::matter::scope::Finding::PartCannotStandHere {
-                                operators,
-                                ..
-                            } => {
-                                let code = e.message.matter().expect("matched").code();
-                                return (took, 0, format!("ERR {code} ×{}", operators.len()));
-                            }
-                            _ => panic!("{shape} ×{n}: {}", e.message.finding()),
-                        },
-                        _ => panic!("{shape} ×{n}: {}", e.message.finding()),
-                    },
-                };
-                // only the top of the tree is compared (and a `×` chain by its length)
-                let shown = match ast.get(r.tm) {
-                    Tm::Times(bs) => format!("(× ×{})", bs.len()),
-                    _ => show_to(&ast, &words, &ops, r.tm, 5),
-                };
-                (took, r.uses.len(), shown)
-            })
-            .unwrap()
-            .join()
-            .unwrap_or_else(|_| panic!("{shape} ×{n}: the thread died"))
-    }
-    let chains = LONG_CHAINS.into_iter().filter(|c| c.0 == named);
-    for (shape, head, uses_expected) in chains {
-        let (n, large_n) = (40_000, 160_000);
-        let small = (0..3).map(|_| run(shape, n).0).min().expect("three runs");
-        let peak_before = peak_resident_kib();
-        let (large, uses, shown) = (0..3)
-            .map(|_| run(shape, large_n))
-            .min_by_key(|r| r.0)
-            .expect("three runs");
-        let mut grew = "an amount that this system does not report".to_string();
-        if let (Some(before), Some(after)) = (peak_before, peak_resident_kib()) {
-            assert!(
-                after.saturating_sub(before) < 2 << 20,
-                "{shape} ×{large_n}: peak resident memory grew by {} MiB",
-                after.saturating_sub(before) >> 10
-            );
-            grew = format!("{} MiB", after.saturating_sub(before) >> 10);
-        }
-        assert_eq!(shown, head, "{shape} ×{large_n}");
-        assert_eq!(uses, uses_expected, "{shape} ×{large_n}: recorded uses");
-        assert!(
-            large < small * 10,
-            "[needs a calm machine] {shape}: {n} operators took {small:?} but {large_n} took {large:?} — more than 10×, so not linear"
-        );
-        println!(
-            "\nresolved {shape}: {small:?} at {n}, {large:?} at {large_n}; the peak grew by {grew}"
-        );
-    }
+fn modules(turn: bool) -> MemoryModules {
+    let text = |it| if turn { turned(it) } else { String::from(it) };
+    MemoryModules((MODULES.iter().map(|it| (it.0.to_string(), text(it.1)))).collect())
 }
 
-/// The process's high-water resident set size (`VmHWM`), where `/proc` reports it.
-fn peak_resident_kib() -> Option<usize> {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()?
-        .lines()
-        .find_map(|l| l.strip_prefix("VmHWM:"))?
-        .trim()
-        .strip_suffix("kB")?
-        .trim()
-        .parse()
-        .ok()
+#[test]
+fn a_turned_library_has_the_same_items() {
+    let hashes = |turn: bool| {
+        antt_terms::with_large_stack(move |stack| {
+            let options = CheckOptions {
+                session_wanted: true,
+                ..CheckOptions::on(stack)
+            };
+            let c = check_modules(&["L.App".to_string()], &mut modules(turn), options);
+            let c = c.expect("the session opens");
+            for m in &c.modules {
+                let errors = Vec::from_iter(m.decls.iter().flat_map(|d| &d.errors));
+                assert!(
+                    m.stopped.is_none() && errors.is_empty(),
+                    "{:?} {errors:?}",
+                    m.stopped
+                );
+            }
+            let items = crate::items::KernelItems::of(&c.globals);
+            ["g", "k", "m", "o"].map(|name| {
+                let hash = items.hash_of_all_beneath(&c.table, &format!("L.App.{name}"));
+                hash.expect("an item")
+            })
+        })
+    };
+    assert_eq!(hashes(true), hashes(false));
+}
+
+#[test]
+fn an_advised_line_is_read_as_the_line_that_brings_its_names() {
+    use crate::message::Import;
+    let names = [
+        "*",
+        "N.*",
+        "from",
+        "use",
+        "as",
+        "syntax",
+        "mod",
+        "-x",
+        "x-",
+        "!",
+        "◌*◌",
+        "◌，◌",
+        "N.use",
+    ];
+    let paths = ["M", "from", "use", "a.as", "package.M"].map(|it| (it, Import::module(it)));
+    let applied = ["(a.b {0} from)", "( a.b (x) )", "(a.b ..)"];
+    let applied = applied.map(|it| ("a.b", Import::module("a.b").by_the_path_as_written(it)));
+    for (path, module) in paths.into_iter().chain(applied) {
+        for (a, b) in names.iter().flat_map(|a| names.map(|b| (*a, b))) {
+            let both = Import {
+                names: vec![a.into(), b.into()],
+                ..module.clone()
+            };
+            let renamed = Import {
+                names: vec![a.into()],
+                ..module
+                    .clone()
+                    .name_as(b.rsplit('.').next().expect("a name"))
+            };
+            for (line, brings) in [(both, vec![a, b]), (renamed, vec![a])] {
+                let text = crate::names::use_line(&line.marked(true, true)) + "\nuse Z\n";
+                let (toks, cst) = parsed(&text);
+                let read = |it: &UseLeaf| (it.whole(&text, &toks), it.glob(&text, &toks));
+                let meant = brings.iter().map(|it| (format!("{path}.{it}"), false));
+                let meant = Vec::from_iter(meant.chain([("Z".into(), false)]));
+                assert_eq!(Vec::from_iter(cst.uses().iter().map(read)), meant, "{text}");
+                laid(&text, 12);
+            }
+        }
+    }
 }

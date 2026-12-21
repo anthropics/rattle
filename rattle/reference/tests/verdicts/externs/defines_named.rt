@@ -1,9 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: nothing visible has this name
+//= invalid: a definition isn't as declared
 
 #[unsafe(defines(declared::add))]
-fn add(a: u32, b: u32) -> u32 { a + b }
-
-fn one() -> u32 { add(1, 0) }
+fn add(a: u32, _b: u16) -> u32 { a }

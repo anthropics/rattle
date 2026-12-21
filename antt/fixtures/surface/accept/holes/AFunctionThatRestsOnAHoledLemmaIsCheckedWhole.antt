@@ -1,24 +1,35 @@
 -- expect: accept-with-holes
 -- flags: --allow-holes
--- message: len -> step
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The primer's tip (docs/primer.md): the hole is a lemma of its own, which takes the clause's variables and the
--- recursive call's result. `len` holds no hole: its clauses are checked, the kernel admits it with its body, and it only rests on `step`.
+-- message: useH -> h
+-- message: useK -> k
+-- message: useP -> p
+-- A hole where a type is written in a definition's BODY (a `let`'s annotation, a λ binder's, the line of a `coe`) is
+-- an ordinary hole. The signature stands on its own, so under the flag the definition is admitted BY it, with no body
+-- (docs/elaborator/s5-metavariables.md §5.7 "As built"): just what a hole at a term does (`t`). The level of the universe at which such a hole
+-- stands is a metavariable that belongs to the hole. It is no obligation of its own, and the kernel is given nothing that mentions it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Q : ℕ → Type 0 where
-  q : (k : ℕ) → Q k
+abbrev h : ℕ
+h = let y : ? = zero in y
 
-data W : ℕ → Type 0 where
-  w0 : W zero
-  ws : {m : ℕ} → W m → ((k : ℕ) → Q k) → W (suc m)
+abbrev k : ℕ → ℕ
+k = λ (x : ?). x
 
-abbrev step : (m : ℕ) → W m → ℕ → ℕ
-step m x r = ?
+abbrev p : ℕ → ℕ
+p a = coe 0 1 (i. ?) a
 
-abbrev len : (n : ℕ) → W n → ℕ
-len n w0 = zero
-len n (ws {m} x mk) = step m x (len m x)
+abbrev t : ℕ
+t = let y : ℕ = ? in y
+
+abbrev useH : ℕ
+useH = suc h
+
+abbrev useK : ℕ
+useK = k zero
+
+abbrev useP : ℕ
+useP = p zero

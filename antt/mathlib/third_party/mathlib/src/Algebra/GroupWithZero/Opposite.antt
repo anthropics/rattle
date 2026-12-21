@@ -1,258 +1,141 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2020 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Opposites of groups with zero
+-- # Pi instances for groups with zero
+--
+-- This file defines monoid with zero, group with zero, and related structure instances for pi
+-- types.
 
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_inv, DivInvMonoid-to_monoid
-from mathlib.Algebra.Group.Monoid use Monoid-to_mul, Monoid-to_one
-from mathlib.Algebra.Group.Opposite use
-    AddOpposite-div_inv_monoid, AddOpposite-monoid, AddOpposite-mul_one_class,
-    AddOpposite-semigroup, MulOpposite-div_inv_monoid, MulOpposite-monoid,
-    MulOpposite-mul_one_class, MulOpposite-semigroup
+from mathlib.Algebra.Group.Hom.Defs use MulHom-fun_like-coe, ◌→ₙ*◌
+from mathlib.Algebra.Group.Monoid use Monoid-to_mul
+from mathlib.Algebra.Group.Pi.Basic use Pi-comm_monoid, Pi-monoid, Pi-mul_one_class, Pi-semigroup
 from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero,
-    GroupWithZero-to_nontrivial, IsCancelMulZero, IsCancelMulZero-to_is_left_cancel_mul_zero,
-    IsCancelMulZero-to_is_right_cancel_mul_zero, IsLeftCancelMulZero, IsRightCancelMulZero,
-    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZero-to_zero, MulZeroClass, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
-    NoZeroDivisors, SemigroupWithZero, SemigroupWithZero-to_mul_zero_class,
-    SemigroupWithZero-to_semigroup, eq-zero-or-eq-zero_of_mul-eq-zero, inv-zero, mul-inv_cancel₀,
-    mul-zero, mul_left_cancel₀, mul_right_cancel₀, zero-mul
-use mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero
-use mathlib.Algebra.GroupWithZero.Defs.IsLeftCancelMulZero
-use mathlib.Algebra.GroupWithZero.Defs.IsRightCancelMulZero
-use mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors
-from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
-from mathlib.Algebra.Opposites use
-    AddOpposite-coded, AddOpposite-has_mul, AddOpposite-has_zero, AddOpposite-nontrivial,
-    MulOpposite, MulOpposite-coded, MulOpposite-has_mul, MulOpposite-has_zero,
-    MulOpposite-nontrivial, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-from mathlib.Algebra.Regular.Defs use IsLeftRegular, IsRightRegular
-from mathlib.Base.Notation use ◌≢◌
+    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
+    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, SemigroupWithZero, SemigroupWithZero-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup, mul-zero, zero-mul
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_mul, Pi-has_zero
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Prelude use DecidableEq
 from mathlib.Instances.Parts.Base use encodings
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Base use
-    Coded, Mul, Zero, ap, dec, enc, in_eq, or_elim, or_inl, or_inr, refl, ∥∥₁_mere, 𝟘, 𝟙, ◌*◌, ◌⁻¹,
-    ◌↔◌, ◌∨₁◌, ◌≡◌
-use std.Logic.Or
-pub mod AddOpposite where
-  pub from mathlib.Algebra.Group.Opposite.AddOpposite use
-      div_inv_monoid, monoid, mul_one_class, semigroup
-  pub from mathlib.Algebra.Opposites.AddOpposite use has_mul, has_zero, nontrivial, unop-Injective
-  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, unop
-mod Injective where
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use
-      is_cancel_mul_zero, is_left_cancel_mul_zero, is_right_cancel_mul_zero
-  pub from mathlib.Core.Data.Function.Injective use comp, fold, ne, «unfold»
-pub mod MulOpposite where
-  pub from mathlib.Algebra.Group.Opposite.MulOpposite use
-      div_inv_monoid, monoid, mul_one_class, semigroup
-  pub from mathlib.Algebra.Opposites.MulOpposite use
-      has_mul, has_zero, nontrivial, op, op-Injective, unop, unop-Injective
+    Coded, fun_ext, in_eq, law, recode, refl, sym, Π_coded, 𝟘, ◌*◌, ◌≡◌, ⟦◌⟧
+pub mod MulHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MulHom use map-mul
+pub mod Pi where
+  pub from mathlib.Algebra.Group.Pi.Basic.Pi use comm_monoid, monoid, mul_one_class, semigroup
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use apply_single, single-op₂
+  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use has_mul, has_zero
+  unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
 
-pub mod MulOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub mul_zero_class : ⦃mzα : MulZeroClass α⦄ → MulZeroClass (α ᵐᵒᵖ)
-    mul_zero_class = record {
-      to_mul = has_mul;
-      to_zero = has_zero;
-      zero_mul' =
-          unfold MulOpposite in
-          λ x. in_eq (Injective.unfold (unop-Injective {α = α}) _ 𝟘 (mul-zero (unop x)));
-      mul_zero' =
-          unfold MulOpposite in
-          λ x. in_eq (Injective.unfold (unop-Injective {α = α}) _ 𝟘 (zero-mul (unop x)));
+pub mod Pi where
+  instance abbrev pub mul_zero_class {ℓ κ} :
+      {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mzα : (i : ι) → MulZeroClass (α i)⦄
+      → MulZeroClass ((i : ι) → α i)
+  mul_zero_class = record {
+    to_mul = has_mul;
+    to_zero = has_zero;
+    zero_mul' = unfold law in λ a. in_eq (fun_ext λ x. zero-mul (a x));
+    mul_zero' = unfold law in λ a. in_eq (fun_ext λ x. mul-zero (a x));
+  }
+
+pub from Pi use mul_zero_class as Pi-mul_zero_class
+
+pub mod MulHom where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mzα : (i : ι) → MulZeroClass (α i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) where
+    -- The multiplicative homomorphism including a single `MulZeroClass`
+    -- into a dependent family of `MulZeroClass`es, as functions supported at a point.
+    --
+    -- This is the `MulHom` version of `Pi.single`.
+    unfoldable pub single : α i →ₙ* ((i : ι) → α i)
+    single = record {
+      to_fun = Pi.single {M = α} i;
+      map_mul'' = recode (Pi.single-op₂ {M = α} {N = α} (λ _ x₁ x₂. x₁ * x₂) (λ _. zero-mul 𝟘) i);
     }
 
-    instance abbrev pub mul_zero_one_class : ⦃mzoα : MulZeroOneClass α⦄ → MulZeroOneClass (α ᵐᵒᵖ)
+    pub single_apply : (x : α i) (j : ι) → ⟦ single ⟧ x j ≡ Pi.single {M = α} i x j
+    unfolding DFunLike.coe Function.update single Pi.single
+    single_apply x j = refl
+
+pub mod Pi where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mzα : (i : ι) → MulZeroClass (α i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) where
+    pub single-mul : (x y : α i) → single {M = α} i (x * y) ≡ single i x * single i y
+    unfolding DFunLike.coe MulHom.single
+    single-mul x y = MulHom.map-mul (MulHom.single i) x y
+
+    pub single-mul_left_apply : (j : ι) (a : α i) (f : (i : ι) → α i)
+        → single {M = α} i (a * f i) j ≡ single {M = α} i a j * f j
+    single-mul_left_apply j a f = sym (apply_single (λ k b. b * f k) (λ k. zero-mul (f k)) i a j)
+
+    pub single-mul_right_apply : (j : ι) (f : (i : ι) → α i) (a : α i)
+        → single {M = α} i (f i * a) j ≡ f j * single {M = α} i a j
+    single-mul_right_apply j f a = sym (apply_single (λ k b. f k * b) (λ k. mul-zero (f k)) i a j)
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mzα : (i : ι) → MulZeroClass (α i)⦄ ⦃dι : DecidableEq ι⦄ {i : ι} {f : (i : ι) → α i}
+      (a : α i) where
+    pub single-mul_left : single i (a * f i) ≡ single i a * f
+    single-mul_left = fun_ext λ j. single-mul_left_apply i j a f
+
+    pub single-mul_right : single i (f i * a) ≡ f * single i a
+    single-mul_right = fun_ext λ j. single-mul_right_apply i j f a
+
+  mod _ {ℓ κ} {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+    instance abbrev pub mul_zero_one_class :
+        ⦃mzoα : (i : ι) → MulZeroOneClass (α i)⦄ → MulZeroOneClass ((i : ι) → α i)
     mul_zero_one_class = record {
-      to_mul_one_class = mul_one_class;
-      to_zero = (mul_zero_class).to_zero;
-      zero_mul' = (mul_zero_class).zero_mul';
-      mul_zero' = (mul_zero_class).mul_zero';
+      to_mul_one_class = record {
+        to_one = (mul_one_class {f = α}).to_one;
+        to_mul = (mul_zero_class {α = α}).to_mul;
+        one_mul' = (mul_one_class {f = α}).one_mul';
+        mul_one' = (mul_one_class {f = α}).mul_one';
+      };
+      to_zero = (mul_zero_class {α = α}).to_zero;
+      zero_mul' = (mul_zero_class {α = α}).zero_mul';
+      mul_zero' = (mul_zero_class {α = α}).mul_zero';
+    }
+
+    instance abbrev pub monoid_with_zero :
+        ⦃mα : (i : ι) → MonoidWithZero (α i)⦄ → MonoidWithZero ((i : ι) → α i)
+    monoid_with_zero = record {
+      to_monoid = monoid;
+      to_zero = (mul_zero_class {α = α}).to_zero;
+      zero_mul' = (mul_zero_class {α = α}).zero_mul';
+      mul_zero' = (mul_zero_class {α = α}).mul_zero';
+    }
+
+  mod _ {ℓ κ} {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+    instance abbrev pub comm_monoid_with_zero :
+        ⦃mα : (i : ι) → CommMonoidWithZero (α i)⦄ → CommMonoidWithZero ((i : ι) → α i)
+    comm_monoid_with_zero = record {
+      to_comm_monoid = record {
+        to_monoid = monoid_with_zero.to_monoid;
+        mul_comm' = comm_monoid.mul_comm';
+      };
+      to_zero = monoid_with_zero.to_zero;
+      zero_mul' = monoid_with_zero.zero_mul';
+      mul_zero' = monoid_with_zero.mul_zero';
     }
 
     instance abbrev pub semigroup_with_zero :
-        ⦃sgα : SemigroupWithZero α⦄ → SemigroupWithZero (α ᵐᵒᵖ)
+        ⦃sgα : (i : ι) → SemigroupWithZero (α i)⦄ → SemigroupWithZero ((i : ι) → α i)
     semigroup_with_zero = record {
       to_semigroup = semigroup;
-      to_zero = (mul_zero_class).to_zero;
-      zero_mul' = (mul_zero_class).zero_mul';
-      mul_zero' = (mul_zero_class).mul_zero';
+      to_zero = (mul_zero_class {α = α}).to_zero;
+      zero_mul' = (mul_zero_class {α = α}).zero_mul';
+      mul_zero' = (mul_zero_class {α = α}).mul_zero';
     }
 
-    instance abbrev pub monoid_with_zero : ⦃mα : MonoidWithZero α⦄ → MonoidWithZero (α ᵐᵒᵖ)
-    monoid_with_zero = record {
-      to_monoid = monoid;
-      to_zero = (mul_zero_one_class).to_zero;
-      zero_mul' = (mul_zero_one_class).zero_mul';
-      mul_zero' = (mul_zero_one_class).mul_zero';
-    }
-
-    instance abbrev pub group_with_zero : ⦃gα : GroupWithZero α⦄ → GroupWithZero (α ᵐᵒᵖ)
-    group_with_zero = record {
-      to_monoid_with_zero = monoid_with_zero;
-      to_inv = div_inv_monoid.to_inv;
-      to_div = div_inv_monoid.to_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = div_inv_monoid.div_eq_mul_inv';
-      zpow_zero'' = div_inv_monoid.zpow_zero'';
-      zpow_succ'' = div_inv_monoid.zpow_succ'';
-      zpow_neg'' = div_inv_monoid.zpow_neg'';
-      to_nontrivial = nontrivial;
-      inv_zero' = unfold MulOpposite in in_eq (Injective.unfold unop-Injective (𝟘 ⁻¹) 𝟘 inv-zero);
-      mul_inv_cancel' =
-          unfold MulOpposite in
-          λ _ hx. in_eq (
-            Injective.unfold unop-Injective _ 𝟙 (inv-mul_cancel₀ (Injective.ne unop-Injective hx)));
-    }
-
-    instance pub no_zero_divisors :
-        ⦃zeroα : Zero α⦄ ⦃mulα : Mul α⦄ ⦃nzdα : NoZeroDivisors α⦄ → NoZeroDivisors (α ᵐᵒᵖ)
-    unfolding MulOpposite
-    no_zero_divisors = NoZeroDivisors.mk (dec (enc h))
-      where
-        h : (a b : α ᵐᵒᵖ) → a * b ≡ 𝟘 → a ≡ 𝟘 ∨₁ b ≡ 𝟘
-        h a b H =
-            or_elim (eq-zero-or-eq-zero_of_mul-eq-zero (ap unop H))
-              (λ hy. or_inr (Injective.unfold unop-Injective b 𝟘 hy))
-              λ hx. or_inl (Injective.unfold unop-Injective a 𝟘 hx)
-
-    instance pub is_right_cancel_mul_zero :
-        ⦃mulα : Mul α⦄ ⦃zeroα : Zero α⦄ ⦃lcmzα : IsLeftCancelMulZero α⦄
-        → IsRightCancelMulZero (α ᵐᵒᵖ)
-    unfolding MulOpposite
-    is_right_cancel_mul_zero = IsRightCancelMulZero.mk h
-      where
-        h : (a : α ᵐᵒᵖ) → a ≢ 𝟘 → IsRightRegular a
-        h a ha = Injective.fold λ b c e.
-            Injective.unfold unop-Injective b c
-              (mul_left_cancel₀ (λ h0. ha (Injective.unfold unop-Injective a 𝟘 h0)) (ap unop e))
-
-    instance pub is_left_cancel_mul_zero :
-        ⦃mulα : Mul α⦄ ⦃zeroα : Zero α⦄ ⦃rcmzα : IsRightCancelMulZero α⦄
-        → IsLeftCancelMulZero (α ᵐᵒᵖ)
-    unfolding MulOpposite
-    is_left_cancel_mul_zero = IsLeftCancelMulZero.mk h
-      where
-        h : (a : α ᵐᵒᵖ) → a ≢ 𝟘 → IsLeftRegular a
-        h a ha = Injective.fold λ b c e.
-            Injective.unfold unop-Injective b c
-              (mul_right_cancel₀ (λ h0. ha (Injective.unfold unop-Injective a 𝟘 h0)) (ap unop e))
-
-    instance pub is_cancel_mul_zero :
-        ⦃mulα : Mul α⦄ ⦃zeroα : Zero α⦄ ⦃cmzα : IsCancelMulZero α⦄ → IsCancelMulZero (α ᵐᵒᵖ)
-    is_cancel_mul_zero = IsCancelMulZero.mk
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃zeroα : Zero α⦄ where
-    pub IsLeftCancelMulZero-iff : IsLeftCancelMulZero (α ᵐᵒᵖ) ↔ IsRightCancelMulZero α
-    unfolding MulOpposite
-    IsLeftCancelMulZero-iff =
-        (λ h.
-            Injective.is_right_cancel_mul_zero (λ x. op (op x))
-              (Injective.comp op-Injective op-Injective) refl (λ x y. refl)
-              ⦃rcmzM₀' = is_right_cancel_mul_zero ⦃lcmzα = h⦄⦄,
-          λ h. is_left_cancel_mul_zero ⦃rcmzα = h⦄)
-
-    pub IsRightCancelMulZero-iff : IsRightCancelMulZero (α ᵐᵒᵖ) ↔ IsLeftCancelMulZero α
-    unfolding MulOpposite
-    IsRightCancelMulZero-iff =
-        (λ h.
-            Injective.is_left_cancel_mul_zero _ (Injective.comp op-Injective op-Injective) refl
-              (λ _ _. refl) ⦃lcmzM₀' = is_left_cancel_mul_zero ⦃rcmzα = h⦄⦄,
-          λ h. is_right_cancel_mul_zero ⦃lcmzα = h⦄)
-
-    pub IsCancelMulZero-iff : IsCancelMulZero (α ᵐᵒᵖ) ↔ IsCancelMulZero α
-    unfolding MulOpposite
-    IsCancelMulZero-iff =
-        (λ h.
-            Injective.is_cancel_mul_zero _ (Injective.comp op-Injective op-Injective) refl
-              (λ _ _. refl) ⦃cmzM₀' = is_cancel_mul_zero ⦃cmzα = h⦄⦄,
-          λ h. is_cancel_mul_zero ⦃cmzα = h⦄)
-
-pub from MulOpposite use
-    mul_zero_class as MulOpposite-mul_zero_class,
-    mul_zero_one_class as MulOpposite-mul_zero_one_class,
-    semigroup_with_zero as MulOpposite-semigroup_with_zero,
-    monoid_with_zero as MulOpposite-monoid_with_zero,
-    group_with_zero as MulOpposite-group_with_zero,
-    no_zero_divisors as MulOpposite-no_zero_divisors,
-    is_right_cancel_mul_zero as MulOpposite-is_right_cancel_mul_zero,
-    is_left_cancel_mul_zero as MulOpposite-is_left_cancel_mul_zero,
-    is_cancel_mul_zero as MulOpposite-is_cancel_mul_zero
-
-pub mod AddOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub mul_zero_class : ⦃mzα : MulZeroClass α⦄ → MulZeroClass (α ᵃᵒᵖ)
-    mul_zero_class = record {
-      to_mul = has_mul;
-      to_zero = has_zero;
-      zero_mul' =
-          unfold op unop in λ x. in_eq (Injective.unfold unop-Injective _ 𝟘 (zero-mul (unop x)));
-      mul_zero' =
-          unfold op unop in λ x. in_eq (Injective.unfold unop-Injective _ 𝟘 (mul-zero (unop x)));
-    }
-
-    instance abbrev pub mul_zero_one_class : ⦃mzoα : MulZeroOneClass α⦄ → MulZeroOneClass (α ᵃᵒᵖ)
-    mul_zero_one_class = record {
-      to_mul_one_class = mul_one_class;
-      to_zero = mul_zero_class.to_zero;
-      zero_mul' = mul_zero_class.zero_mul';
-      mul_zero' = mul_zero_class.mul_zero';
-    }
-
-    instance abbrev pub semigroup_with_zero :
-        ⦃sgα : SemigroupWithZero α⦄ → SemigroupWithZero (α ᵃᵒᵖ)
-    semigroup_with_zero = record {
-      to_semigroup = semigroup;
-      to_zero = mul_zero_class.to_zero;
-      zero_mul' = mul_zero_class.zero_mul';
-      mul_zero' = mul_zero_class.mul_zero';
-    }
-
-    instance abbrev pub monoid_with_zero : ⦃mα : MonoidWithZero α⦄ → MonoidWithZero (α ᵃᵒᵖ)
-    monoid_with_zero = record {
-      to_monoid = monoid;
-      to_zero = mul_zero_one_class.to_zero;
-      zero_mul' = mul_zero_one_class.zero_mul';
-      mul_zero' = mul_zero_one_class.mul_zero';
-    }
-
-    instance pub no_zero_divisors :
-        ⦃zeroα : Zero α⦄ ⦃mulα : Mul α⦄ ⦃nzdα : NoZeroDivisors α⦄ → NoZeroDivisors (α ᵃᵒᵖ)
-    unfolding op unop
-    no_zero_divisors = NoZeroDivisors.mk (dec (enc h))
-      where
-        h : (a b : α ᵃᵒᵖ) → a * b ≡ 𝟘 → a ≡ 𝟘 ∨₁ b ≡ 𝟘
-        h a b H = Or.imp (ap op) (ap op) (eq-zero-or-eq-zero_of_mul-eq-zero (ap unop H))
-
-    instance abbrev pub group_with_zero : ⦃gα : GroupWithZero α⦄ → GroupWithZero (α ᵃᵒᵖ)
-    group_with_zero = record {
-      to_monoid_with_zero = monoid_with_zero;
-      to_inv = div_inv_monoid.to_inv;
-      to_div = div_inv_monoid.to_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = div_inv_monoid.div_eq_mul_inv';
-      zpow_zero'' = div_inv_monoid.zpow_zero'';
-      zpow_succ'' = div_inv_monoid.zpow_succ'';
-      zpow_neg'' = div_inv_monoid.zpow_neg'';
-      to_nontrivial = nontrivial;
-      inv_zero' = unfold op unop in in_eq (Injective.unfold unop-Injective (𝟘 ⁻¹) 𝟘 inv-zero);
-      mul_inv_cancel' =
-          unfold op unop in
-          λ _ hx. in_eq (
-            Injective.unfold unop-Injective _ 𝟙 (mul-inv_cancel₀ (Injective.ne unop-Injective hx)));
-    }
-
-pub from AddOpposite use
-    mul_zero_class as AddOpposite-mul_zero_class,
-    mul_zero_one_class as AddOpposite-mul_zero_one_class,
-    semigroup_with_zero as AddOpposite-semigroup_with_zero,
-    monoid_with_zero as AddOpposite-monoid_with_zero,
-    no_zero_divisors as AddOpposite-no_zero_divisors, group_with_zero as AddOpposite-group_with_zero
+pub from Pi use
+    mul_zero_one_class as Pi-mul_zero_one_class, monoid_with_zero as Pi-monoid_with_zero,
+    comm_monoid_with_zero as Pi-comm_monoid_with_zero, semigroup_with_zero as Pi-semigroup_with_zero
 
 -- ── rulesets
-pub ruleset simps = (MulOpposite.IsRightCancelMulZero-iff, MulOpposite.IsLeftCancelMulZero-iff,
-    MulOpposite.IsCancelMulZero-iff)
+pub ruleset simps = (MulHom.single_apply)

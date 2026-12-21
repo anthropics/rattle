@@ -1,17 +1,22 @@
 -- expect: accept
+-- nf: atOne
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- reject/hits/EmptyOwedArgumentBeneathPendingCube by its remedy: `g (merid a i) x = elim x [ ]`. A clause of names whose whole body is `elim x [ ]`
--- is a split of the function's own tree with no case, and meets the faces of `merid`'s cube by its type (matches §3.8, §4.8, §14.6).
-data ⊥ : Type 0 where
-data Bool : Type 0 where
-  true false : Bool
-data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-data J : Type 0 where
-  ja jb : J
-abbrev g : Susp Bool → ⊥ → J
-g north x = ja
-g south x = jb
-g (merid a i) x = elim x [ ]
+-- A face transported between INDICES (Cavallo–Harper Fig. 2's fcoe; the core twin is
+-- fixtures/accept/indexed-families/FcoeInBoundary.core.antt): a higher constructor of an indexed
+-- family may prescribe a face that is a boundary term moved along a line in the index — here the
+-- loop `glue n q x` at `E n` runs from `x` to `x` carried around the loop `q` at `n`. The line of
+-- `fcoe r s (z. E ē) m` is THIS family at some indices (docs/kernel/hits.md "Faces"); along
+-- anything else it is refused. `atOne` is the far end by computation: the formal coercion, a
+-- value (no regularity).
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data E : ℕ → Type 0 where
+  pt   : (n : ℕ) → E n
+  glue : (n : ℕ) (q : (i : 𝕀) → ℕ [ i = 0 ↦ n | i = 1 ↦ n ]) (x : E n) (i : 𝕀) → E n
+           [ i = 0 ↦ x | i = 1 ↦ fcoe 0 1 (z. E (q z)) x ]
+
+abbrev atOne : (n : ℕ) (q : (i : 𝕀) → ℕ [ i = 0 ↦ n | i = 1 ↦ n ]) (x : E n) → E n
+atOne n q x = glue n q x 1

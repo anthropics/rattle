@@ -1,108 +1,199 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddCommGroup`.
+-- What the library has under `AddCommGrpCat`.
 
-unfoldable pub from mathlib.Algebra.Colimit.Module.AddCommGroup use DirectLimit
-pub from mathlib.Algebra.Field.ModEq.AddCommGroup use
-    div-ModEq-div, mul-ModEq-mul_left, mul-ModEq-mul_right
-pub from mathlib.Algebra.Group.Basic.AddCommGroup use to_grind_int_module
-pub from mathlib.Algebra.Group.Defs use AddCommGroup
-pub from mathlib.Algebra.Group.Defs.AddCommGroup use
-    add_comm, coded, mk, of_defaults, to_add_cancel_comm_monoid, to_add_comm_monoid,
-    to_division_add_comm_monoid
-pub from mathlib.Algebra.Group.Ext.AddCommGroup use ext, ext_iff, to_add_group-Injective
-pub from mathlib.Algebra.Group.InjSurj.AddCommGroup use along
-pub from mathlib.Algebra.Group.ModEq.AddCommGroup use
-    ModEq, add-ModEq_left, add-ModEq_right, add-nsmul-ModEq, add-zsmul-ModEq, map-ModEq_iff,
-    mod_eq-neg, mod_eq-nsmul_cases, mod_eq-sub, neg-ModEq-neg, not-ModEq_iff_ne-add-zsmul,
-    nsmul-ModEq-nsmul, nsmul-add-ModEq, self_ModEq-zero, sub-ModEq-zero, sub-ModEq_iff_ModEq-add,
-    sub-ModEq_iff_ModEq-add', zsmul-ModEq-zero, zsmul-ModEq-zsmul, zsmul-add-ModEq
-unfoldable pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEqᵖ
-pub from mathlib.Algebra.Group.Subgroup.Basic.AddCommGroup use normalizer-eq-top
-pub from mathlib.Algebra.Module.NatInt.AddCommGroup use
-    int_is_scalar_tower, to_int_module, unique_int_module
-pub from mathlib.Algebra.Module.ZMod.AddCommGroup use zmod_module
-pub from mathlib.Algebra.Order.Group.Lattice.AddCommGroup use to_distrib_lattice
-pub from mathlib.Algebra.Order.ToIntervalMod.AddCommGroup use
-    Tfae-ModEq, not-ModEq_iff_to_ico_div-eq-to_ioc_div, not-ModEq_iff_to_ico_mod-eq-to_ioc_mod
-pub from mathlib.Data.Int.ModEq.AddCommGroup use int_cast-ModEq-int_cast, int_cast-ModEq-int_cast'
-pub from mathlib.Data.Nat.ModEq.AddCommGroup use nat_cast-ModEq-nat_cast
-pub from mathlib.GroupTheory.Descent.AddCommGroup use
-    Fg-of_descent, Fg-of_descent', Finite-torsion_of_descent, Finite-torsion_of_descent'
-pub from mathlib.GroupTheory.Divisible.AddCommGroup use
-    divisible_by_int_of_smul_top_eq_top, smul-top-eq-top_of_DivisibleBy_int
-pub from mathlib.GroupTheory.FiniteAbelian.Basic.AddCommGroup use
-    Finite-of_Fg-IsAddTorsion, equiv-DirectSum-ZMod_of_Finite, equiv-DirectSum-ZMod_of_Finite',
-    equiv_free_prod-DirectSum-ZMod
-pub from mathlib.GroupTheory.Nilpotent.AddCommGroup use is_nilpotent, nilpotency_class_nonpos
-pub from mathlib.GroupTheory.QuotientGroup.ModEq.AddCommGroup use not-ModEq_iff_ne-mod-zmultiples
-pub from mathlib.GroupTheory.QuotientGroup.Simple.AddCommGroup use IsSimpleAddGroup-iff_IsCoatom
-pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.AddCommGroup use IsSimple-iff_Prime-card
-pub from mathlib.GroupTheory.Subgroup.Center.AddCommGroup use center-eq-top
-pub from mathlib.GroupTheory.Torsion.AddCommGroup use
-    IsAddTorsion-quotient-range-nsmul_add_monoid_hom, IsAddTorsionFree-iff_torsion-eq-bot,
-    comap-torsion_of_Injective, free_rank-eq-zero, free_rank-eq-zero_iff,
-    free_rank-eq-zero_of_Finite, free_rank-ge_of_Surjective, free_rank_congr, free_rank_def,
-    le-comap-torsion, map-torsion-le, mem-primary_component, mem-primary_component_iff_add_order_of,
-    mem-torsion, torsion-eq-top_iff, torsion-eq-torsion-AddSubmonoid, torsion-sum
-unfoldable pub from mathlib.GroupTheory.Torsion.AddCommGroup use
-    free_rank, primary_component, torsion
-pub mod DirectLimit where
-  pub from mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit use
-      add_comm_group, add_comm_monoid, congr_apply_of, congr_symm_apply_of, directed_system,
-      hom_ext, hom_ext_iff, induction_on, inhabited, lift-Injective, lift-comp_of, lift_of,
-      lift_of', map-comp, map-id, map_apply_of, of-zero_exact, of_f, unique
-  unfoldable pub from mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit use
-      coded, congr, lift, map, of, unwrap, wrap
-pub mod ModEq where
-  pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use
-      add, add-nsmul, add-zsmul, add_iff_left, add_iff_right, add_left, add_left_cancel,
-      add_left_cancel', add_right, add_right_cancel, add_right_cancel', comm, commᵖ, fold, has_refl,
-      has_symm, iff_eq-add-zsmul, iff_nsmul, iff_nsmulᵖ, iff_zsmul, iff_zsmul', iff_zsmul'ᵖ,
-      is_trans, map, neg, neg', nsmul, nsmul-add, nsmul_cancel, nsmul_cases, of_neg, of_neg',
-      of_nsmul, of_zsmul, refl, rfl, sub, sub_iff_add-ModEq, sub_iff_add-ModEq', sub_iff_left,
-      sub_iff_right, sub_left, sub_left_cancel, sub_left_cancel', sub_right, sub_right_cancel,
-      sub_right_cancel', symm, trans, «unfold», zero, zero_iff_eq-zsmul, zsmul, zsmul-add,
-      zsmul_cancel
-  pub from mathlib.Algebra.Order.ToIntervalMod.AddCommGroup.ModEq use
-      iff_forall_not_mem-Ioo-mod, iff_to_ico_div-eq-to_ioc_div-add-one,
-      iff_to_ico_mod-add-period-eq-to_ioc_mod, iff_to_ico_mod-eq_left, iff_to_ico_mod-eq_leftᵖ,
-      iff_to_ico_mod-ne-to_ioc_mod, iff_to_ioc_mod-eq_right, to_ico_mod-eq-to_ico_mod,
-      to_ico_mod-eq_left, to_ico_mod-eq_right
-  pub from mathlib.Data.Int.ModEq.AddCommGroup.ModEq use iff_int_mod_eq, int_cast, of_int_cast
-  pub from mathlib.Data.Nat.ModEq.AddCommGroup.ModEq use iff_nat_mod_eq, nat_cast
-  pub from mathlib.GroupTheory.QuotientGroup.ModEq.AddCommGroup.ModEq use
-      iff_eq-mod-zmultiples, iff_eq-mod-zmultiplesᵖ
+pub from mathlib.Algebra.Category.Grp.Ab.AddCommGrpCat use
+    ab4, ab4_star, ab5, has_filtered_colimits, has_separator, is_grothendieck_abelian
+pub from mathlib.Algebra.Category.Grp.Abelian.AddCommGrpCat use abelian, normal_epi, normal_mono
+pub from mathlib.Algebra.Category.Grp.Adjunctions.AddCommGrpCat use
+    free, free-map, free-map-coe, free-obj, free-obj-coe, is_left_adjoint_free,
+    is_right_adjoint_forget, preserves_monomorphisms_free
+unfoldable pub from mathlib.Algebra.Category.Grp.Adjunctions.AddCommGrpCat use adj
+pub from mathlib.Algebra.Category.Grp.Basic use AddCommGrpCat
+pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
+    Hom, Injective-of_Mono, Int-hom_ext, Int-hom_ext_iff, as_hom-Injective, as_hom-hom_apply,
+    category, coded, coe-comp, coe-id, coe_of, comp_apply, concrete_category, ext, ext_iff,
+    forget_reflects_isos, forget₂-CommMonCat-map-of_hom, forget₂-add_grp-map-of_hom, forget₂-map,
+    full_add_grp, has_forget_to_add_comm_mon_cat, has_forget_to_add_group, has_zero_hom', hom-comp,
+    hom-id, hom-neg_apply, hom-of_hom, hom_ext, hom_ext_iff, id_apply, inhabited, neg-hom_apply, of,
+    of_hom, of_hom-Injective, of_hom-comp, of_hom-hom, of_hom-id, of_hom_apply, ulift_functor,
+    ulift_functor-map, ulift_functor-obj, zero_apply
+unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use
+    as_hom, carrier-coded, carrier-unwrap, carrier-wrap, fully_faihtful_forget₂_to_add_grp
+pub from mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat use
+    binary_product_limit_cone, binary_product_limit_cone-cone-pt,
+    binary_product_limit_cone-cone-π-app_left, binary_product_limit_cone-cone-π-app_right,
+    binary_product_limit_cone-is_limit-lift, biprod-Iso-Prod-inv-comp-desc,
+    biprod-Iso-Prod-inv-comp-desc_apply, biprod-Iso-Prod-inv-comp-fst,
+    biprod-Iso-Prod-inv-comp-fst_apply, biprod-Iso-Prod-inv-comp-snd,
+    biprod-Iso-Prod-inv-comp-snd_apply, biproduct_iso_pi-inv-comp-π,
+    biproduct_iso_pi-inv-comp-π_apply, has_binary_biproducts, has_finite_biproducts
+unfoldable pub from mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat use
+    biprod-Iso-Prod, biproduct_iso_pi
+pub from mathlib.Algebra.Category.Grp.CartesianMonoidal.AddCommGrpCat use
+    braided_category, braided_forget_add_monoid_hom_carrier, cartesian_monoidal_category,
+    tensor_obj-eq, μ-forget_apply
+pub from mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat use
+    HasColimit-of_Small-quot, has_colimit, has_colimits_of_shape, has_colimits_of_size
+unfoldable pub from mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat use cokernel-Iso-Quotient
+pub from mathlib.Algebra.Category.Grp.EnoughInjectives.AddCommGrpCat use enough_injectives
+pub from mathlib.Algebra.Category.Grp.EpiMono.AddCommGrpCat use
+    Epi-iff_Surjective, Epi-iff_range-eq-top, Mono-iff_Injective, Mono-iff_ker-eq-bot,
+    forget_comm_grp_preserves_epi, forget_comm_grp_preserves_mono, ker-eq-bot_of_Mono,
+    range-eq-top_of_Epi
+pub from mathlib.Algebra.Category.Grp.EquivalenceGroupAddGroup.AddCommGrpCat use
+    to_comm_grp, to_comm_grp-map, to_comm_grp-obj-coe
+pub from mathlib.Algebra.Category.Grp.ForgetCorepresentable.AddCommGrpCat use
+    forget_is_corepresentable, ulift_zmultiples_add_equiv_apply,
+    ulift_zmultiples_add_equiv_symm_apply_hom_apply
+unfoldable pub from mathlib.Algebra.Category.Grp.ForgetCorepresentable.AddCommGrpCat use
+    coyoneda_obj_iso_forget, ulift_zmultiples_add_equiv
+pub from mathlib.Algebra.Category.Grp.Images.AddCommGrpCat use
+    image, image-fac, image-lift_fac, mono_factorization, mono_ι
+unfoldable pub from mathlib.Algebra.Category.Grp.Images.AddCommGrpCat use
+    factor_thru_image, image-Iso-range, image-lift, image-ι, is_image
+pub from mathlib.Algebra.Category.Grp.Injective.AddCommGrpCat use
+    Injective-as_module_iff, injective_of_divisible
+pub from mathlib.Algebra.Category.Grp.IsFinite.AddCommGrpCat use
+    is_serre_class_is_finite, prop_is_finite_iff
+unfoldable pub from mathlib.Algebra.Category.Grp.IsFinite.AddCommGrpCat use is_finite
+pub from mathlib.Algebra.Category.Grp.Kernels.AddCommGrpCat use cokernel_cocone, kernel_cone
+unfoldable pub from mathlib.Algebra.Category.Grp.Kernels.AddCommGrpCat use
+    cokernel_is_colimit, kernel_is_limit
+pub from mathlib.Algebra.Category.Grp.LargeColimits.AddCommGrpCat use
+    HasColimit-iff_Small-quot, IsColimit-iff_Bijective-desc
+pub from mathlib.Algebra.Category.Grp.LeftExactFunctor.AddCommGrpCat use
+    left_exact_functor_forget_equivalence-braided_category,
+    left_exact_functor_forget_equivalence-cartesian_monoidal_category,
+    left_exact_functor_forget_equivalence-inverse,
+    left_exact_functor_forget_equivalence-inverse_aux,
+    left_exact_functor_forget_equivalence-preserves_finite_limits
+unfoldable pub from mathlib.Algebra.Category.Grp.LeftExactFunctor.AddCommGrpCat use
+    left_exact_functor_forget_equivalence, left_exact_functor_forget_equivalence-unit_iso,
+    left_exact_functor_forget_equivalence-unit_iso_aux
+pub from mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat use
+    Kernel-Iso-ker-hom-comp-subtype, Kernel-Iso-ker-inv-comp-ι, add_comm_group_obj,
+    forget_creates_limit, forget_creates_limits_of_shape, forget_creates_limits_of_size,
+    forget_preserves_limits, forget_preserves_limits_of_shape, forget_preserves_limits_of_size,
+    forget₂_add_comm_mon_preserves_limits_of_shape, forget₂_add_comm_mon_preserves_limits_of_size,
+    forget₂_add_group_preserves_limit, forget₂_add_group_preserves_limits,
+    forget₂_add_group_preserves_limits_of_shape, forget₂_add_group_preserves_limits_of_size,
+    has_limit, has_limits, has_limits_of_shape, has_limits_of_size, limit_add_comm_group,
+    limit_cone, reflects_isomorphisms_add_grp
+unfoldable pub from mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat use
+    Kernel-Iso-ker, forget₂_add_comm_mon_preserves_limits_aux, kernel_iso_ker_over,
+    limit_cone_is_limit
+pub from mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat use
+    add_comm_group_hom, has_add_hom, has_neg_hom, has_smul_int_hom, has_smul_nat_hom, has_sub_hom,
+    has_zero_hom, hom-add, hom-add_apply, hom-neg, hom-nsmul, hom-sub, hom-zero, hom-zsmul,
+    hom_add_equiv_apply, hom_add_equiv_symm_apply_hom, preadditive
+unfoldable pub from mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat use hom_add_equiv
+pub from mathlib.Algebra.Category.Grp.Subobject.AddCommGrpCat use well_powered_add_comm_grp
+pub from mathlib.Algebra.Category.Grp.Ulift.AddCommGrpCat use
+    creates_colimits_of_size_ulift_functor, creates_limits_of_size_ulift_functor,
+    faithful_ulift_functor, full_ulift_functor, preserves_colimits_of_size_ulift_functor,
+    ulift_functor_additive, ulift_functor_preserves_limit, ulift_functor_preserves_limits_of_shape,
+    ulift_functor_preserves_limits_of_size
+unfoldable pub from mathlib.Algebra.Category.Grp.Ulift.AddCommGrpCat use
+    ulift_functor_fully_faithful
+pub from mathlib.Algebra.Category.Grp.Yoneda.AddCommGrpCat use
+    coyoneda, coyoneda-map-app, coyoneda-obj-map, coyoneda-obj-obj-coe,
+    coyoneda_forget-hom-app-app-hom_apply_hom, coyoneda_forget-inv-app-app-hom_apply, coyoneda_type,
+    coyoneda_type-map-app, coyoneda_type-obj-map, coyoneda_type-obj-obj-coe
+unfoldable pub from mathlib.Algebra.Category.Grp.Yoneda.AddCommGrpCat use coyoneda_forget
+pub from mathlib.Algebra.Category.Grp.Zero.AddCommGrpCat use
+    IsZero-iff_Subsingleton, IsZero-of_Subsingleton, IsZero-of_iff_Subsingleton,
+    Subsingleton-of_IsZero, has_zero_object
+pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use
+    IsLocallyInjective, IsLocallySurjective, WEqualsLocallyBijective
+unfoldable pub from mathlib.CategoryTheory.Preadditive.Yoneda.Basic.AddCommGrpCat use
+    preadditive_coyoneda_iso
+
+pub mod Colimits where
+  pub from mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits use
+      colimit_cocone, colimit_cocone-pt, colimit_cocone-ι-app, quot_to_quot_ulift-ι,
+      quot_ulift_to_quot-ι, relations, to_cocone, to_cocone-pt-coe, to_cocone-ι-app
+  unfoldable pub from mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits use
+      Quot, colimit_cocone_is_colimit, is_colimit_of_bijective_desc, quot_quot_ulift_add_equiv,
+      quot_to_quot_ulift, quot_ulift_to_quot
+
+  pub mod Quot where
+    pub from mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.Quot use
+        AddMonoidHom-ext, add_comm_group, desc-colimit_cocone, desc-quot_quot_ulift_add_equiv,
+        desc-to_cocone-desc, desc-to_cocone-desc-app, map-ι, small, ι-desc
+    unfoldable pub from mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.Quot use
+        coded, desc, unwrap, wrap, ι
+
+pub mod FilteredColimits where
+  pub from mathlib.Algebra.Category.Grp.FilteredColimits.AddCommGrpCat.FilteredColimits use
+      G, colimit, colimit_add_comm_group, colimit_cocone, forget_preserves_filtered_colimits,
+      forget₂_add_group_preserves_filtered_colimits
+  unfoldable pub from mathlib.Algebra.Category.Grp.FilteredColimits.AddCommGrpCat.FilteredColimits use
+      colimit_cocone_is_colimit
+
+pub mod Forget₂ where
+  pub from mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat.Forget₂ use creates_limit
+
+pub mod HasLimit where
+  pub from mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.HasLimit use
+      lift-hom_apply, product_limit_cone, product_limit_cone-cone-pt-coe, product_limit_cone-cone-π,
+      product_limit_cone-is_limit-lift
+  pub from mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat.HasLimit use iff_Small-sections
+  unfoldable pub from mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.HasLimit use lift
+
+pub mod Hom where
+  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.Hom use coded, ext, ext_iff, hom
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit.lift-comp_of,
-    mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit.lift_of,
-    mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit.lift_of',
-    mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit.map-id,
-    mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit.map_apply_of,
-    mathlib.Algebra.Colimit.Module.AddCommGroup.DirectLimit.of_f,
-    mathlib.Algebra.Field.ModEq.AddCommGroup.div-ModEq-div,
-    mathlib.Algebra.Field.ModEq.AddCommGroup.mul-ModEq-mul_left,
-    mathlib.Algebra.Field.ModEq.AddCommGroup.mul-ModEq-mul_right,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq.add_iff_left,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq.add_iff_right,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq.refl,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq.sub_iff_left,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq.sub_iff_right,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq.zero,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.add-ModEq_left,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.add-ModEq_right,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.mod_eq-neg,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.neg-ModEq-neg,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.nsmul-ModEq-nsmul,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.self_ModEq-zero,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.sub-ModEq-zero,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.zsmul-ModEq-zero,
-    mathlib.Algebra.Group.ModEq.AddCommGroup.zsmul-ModEq-zsmul,
-    mathlib.Data.Int.ModEq.AddCommGroup.ModEq.iff_int_mod_eq,
-    mathlib.Data.Int.ModEq.AddCommGroup.int_cast-ModEq-int_cast,
-    mathlib.Data.Int.ModEq.AddCommGroup.int_cast-ModEq-int_cast',
-    mathlib.Data.Nat.ModEq.AddCommGroup.ModEq.iff_nat_mod_eq,
-    mathlib.Data.Nat.ModEq.AddCommGroup.nat_cast-ModEq-nat_cast,
-    mathlib.GroupTheory.Torsion.AddCommGroup.mem-primary_component)
+pub ruleset simps = (mathlib.Algebra.Category.Grp.Adjunctions.AddCommGrpCat.free-obj-coe,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.as_hom-hom_apply,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.coe-comp,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.coe-id,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.forget₂-CommMonCat-map-of_hom,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.forget₂-add_grp-map-of_hom,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.forget₂-map,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.hom-comp,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.hom-id,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.of_hom-comp,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.of_hom-hom,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.of_hom-id,
+    mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.zero_apply,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.HasLimit.lift-hom_apply,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.HasLimit.product_limit_cone-cone-pt-coe,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.binary_product_limit_cone-cone-π-app_left,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.binary_product_limit_cone-cone-π-app_right,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.binary_product_limit_cone-is_limit-lift,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.biprod-Iso-Prod-inv-comp-fst,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.biprod-Iso-Prod-inv-comp-snd,
+    mathlib.Algebra.Category.Grp.Biproducts.AddCommGrpCat.biproduct_iso_pi-inv-comp-π,
+    mathlib.Algebra.Category.Grp.CartesianMonoidal.AddCommGrpCat.μ-forget_apply,
+    mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.Quot.desc-colimit_cocone,
+    mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.Quot.map-ι,
+    mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.Quot.ι-desc,
+    mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.colimit_cocone-ι-app,
+    mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.to_cocone-pt-coe,
+    mathlib.Algebra.Category.Grp.Colimits.AddCommGrpCat.Colimits.to_cocone-ι-app,
+    mathlib.Algebra.Category.Grp.EquivalenceGroupAddGroup.AddCommGrpCat.to_comm_grp-obj-coe,
+    mathlib.Algebra.Category.Grp.ForgetCorepresentable.AddCommGrpCat.ulift_zmultiples_add_equiv_apply,
+    mathlib.Algebra.Category.Grp.ForgetCorepresentable.AddCommGrpCat.ulift_zmultiples_add_equiv_symm_apply_hom_apply,
+    mathlib.Algebra.Category.Grp.IsFinite.AddCommGrpCat.prop_is_finite_iff,
+    mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat.Kernel-Iso-ker-hom-comp-subtype,
+    mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat.Kernel-Iso-ker-inv-comp-ι,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-add,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-neg,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-nsmul,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-sub,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-zero,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom-zsmul,
+    mathlib.Algebra.Category.Grp.Preadditive.AddCommGrpCat.hom_add_equiv_apply,
+    mathlib.Algebra.Category.Grp.Yoneda.AddCommGrpCat.coyoneda-obj-obj-coe,
+    mathlib.Algebra.Category.Grp.Yoneda.AddCommGrpCat.coyoneda_forget-hom-app-app-hom_apply_hom,
+    mathlib.Algebra.Category.Grp.Yoneda.AddCommGrpCat.coyoneda_forget-inv-app-app-hom_apply,
+    mathlib.Algebra.Category.Grp.Yoneda.AddCommGrpCat.coyoneda_type-obj-obj-coe)
+
+pub ruleset unmarked =
+    (mathlib.Algebra.Category.Grp.FilteredColimits.AddCommGrpCat.FilteredColimits.colimit_add_comm_group,
+      mathlib.Algebra.Category.Grp.LeftExactFunctor.AddCommGrpCat.left_exact_functor_forget_equivalence-preserves_finite_limits,
+      mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat.add_comm_group_obj,
+      mathlib.Algebra.Category.Grp.Limits.AddCommGrpCat.limit_add_comm_group)

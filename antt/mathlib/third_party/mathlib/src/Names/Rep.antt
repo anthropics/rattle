@@ -1,324 +1,370 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Rep`.
+-- What the library has under `Representation`.
 
-pub from mathlib.RepresentationTheory.Coinduced.Rep use
-    coind, coind', coind'_ext, coind'_ext_iff, coind_functor, coind_functor', coind_functor'-map,
-    coind_functor'-obj, coind_functor-map, coind_functor-obj,
-    coind_functor_iso-hom-app-hom-to_fun-hom-to_fun, coind_functor_iso-inv-app-hom-to_fun-coe,
-    coind_map, coind_v_equiv_apply, coind_v_equiv_symm_apply_coe, is_left_adjoint_res_functor,
-    is_right_adjoint_coind_functor, preserves_epimorphisms_subtype_mem,
-    preserves_projective_objects_subtype_mem, res_coind_adjunction, res_coind_hom_equiv_apply,
-    res_coind_hom_equiv_symm_apply, res_coind_to_hom-hom_apply_coe
-unfoldable pub from mathlib.RepresentationTheory.Coinduced.Rep use
-    coind_functor_iso, coind_iso, coind_map', coind_v_equiv, res_coind_hom_equiv, res_coind_to_hom
-pub from mathlib.RepresentationTheory.Coinvariants.Rep use
-    additive_coinvariants_tensor, additive_module_cat_coinvariants_functor,
-    coinvariants_adjunction-counit-app, coinvariants_adjunction-hom_equiv_apply_hom,
-    coinvariants_adjunction-hom_equiv_symm_apply_hom, coinvariants_adjunction-unit-app,
-    coinvariants_functor, coinvariants_functor-hom_ext, coinvariants_functor-hom_ext_iff,
-    coinvariants_functor-map-hom, coinvariants_functor-obj-carrier, coinvariants_mk-app-hom,
-    coinvariants_short_complex, coinvariants_short_complex-ShortExact,
-    coinvariants_short_complex-X₁, coinvariants_short_complex-X₂, coinvariants_short_complex-X₃,
-    coinvariants_short_complex-f, coinvariants_short_complex-g, coinvariants_tensor,
-    coinvariants_tensor-hom_ext, coinvariants_tensor-hom_ext_iff, coinvariants_tensor_free_l_equiv,
-    coinvariants_tensor_free_l_equiv_apply, coinvariants_tensor_free_l_equiv_symm_apply,
-    coinvariants_tensor_free_to_finsupp-mk-tmul-single, coinvariants_tensor_mk,
-    coinvariants_tensor_mk_apply, desc, epi_module_cat_app_coinvariants_mk,
-    finsupp_to_coinvariants_tensor_free-single, is_left_adjoint_coinvariants_functor,
-    linear_coinvariants_tensor, linear_module_cat_coinvariants_functor,
-    preserves_zero_morphisms_coinvariants, quotient_to_coinvariants,
-    quotient_to_coinvariants_functor, quotient_to_coinvariants_functor-map-hom-to_linear_map,
-    quotient_to_coinvariants_functor-obj-V, to_coinvariants, to_coinvariants_ker,
-    to_coinvariants_mk_q
-unfoldable pub from mathlib.RepresentationTheory.Coinvariants.Rep use
-    coinvariants_adjunction, coinvariants_mk, coinvariants_tensor_free_to_finsupp,
-    finsupp_to_coinvariants_tensor_free
-pub from mathlib.RepresentationTheory.FinGroupCharZero.Rep use injective, projective
-pub from mathlib.RepresentationTheory.FiniteIndex.Rep use
-    coind_res_adjunction-counit-app, coind_res_adjunction-hom_equiv_apply,
-    coind_res_adjunction-hom_equiv_symm_apply, coind_res_adjunction-unit-app,
-    coind_to_ind-ind_to_coind, coind_to_ind_apply, coind_to_ind_of_support-subset-orbit,
-    ind_coind_iso-hom-hom-to_linear_map, ind_coind_iso-inv-hom-to_linear_map, ind_coind_nat_iso,
-    ind_coind_nat_iso-hom-app, ind_coind_nat_iso-inv-app, ind_to_coind, ind_to_coind-coind_to_ind,
-    ind_to_coind_aux-fst-mul-inv, ind_to_coind_aux-mul-fst, ind_to_coind_aux-mul-snd,
-    ind_to_coind_aux-snd-mul-inv, ind_to_coind_aux_comm, ind_to_coind_aux_of_not-rel,
-    ind_to_coind_aux_self, is_left_adjoint_subtype_mem, is_right_adjoint_subtype_mem,
-    res_ind_adjunction-counit-app, res_ind_adjunction-hom_equiv_apply,
-    res_ind_adjunction-hom_equiv_symm_apply, res_ind_adjunction-unit-app
-unfoldable pub from mathlib.RepresentationTheory.FiniteIndex.Rep use
-    coind_res_adjunction, coind_to_ind, ind_coind_iso, ind_to_coind_aux, res_ind_adjunction
-pub from mathlib.RepresentationTheory.Homological.GroupHomology.Basic.Rep use
-    IsZero-Tor-succ_of_Projective, Tor, Tor-map, Tor-obj, tor_iso
-pub from mathlib.RepresentationTheory.Homological.Resolution.Rep use
-    bar_complex, bar_complex-d-comp-diagonal_succ_iso_free-inv-eq, bar_complex-d-single,
-    bar_complex-d_def, bar_resolution-complex, standard_complex,
-    standard_complex-QuasiIso-forget₂-ε_to_single₀, standard_complex-d-comp-ε,
-    standard_complex-d-eq, standard_complex-d-single, standard_complex-d_apply,
-    standard_complex-d_of, standard_complex-forget₂_to_module_cat,
-    standard_complex-forget₂_to_module_cat_homotopy_equiv-f_0_eq,
-    standard_complex-quasi_iso_nat_ε_to_single₀, standard_complex-x_projective,
-    standard_complex-ε_to_single₀-comp-eq
-unfoldable pub from mathlib.RepresentationTheory.Homological.Resolution.Rep use
-    bar_complex-d, bar_complex-iso_standard_complex, bar_resolution, bar_resolution-ext_iso,
-    standard_complex-comp_forget_augmented_iso, standard_complex-d,
-    standard_complex-forget₂_to_module_cat_homotopy_equiv, standard_complex-x_iso,
-    standard_complex-ε, standard_complex-ε_to_single₀, standard_resolution,
-    standard_resolution-ext_iso
-pub from mathlib.RepresentationTheory.Homological.TateCohomology.Basic.Rep use
-    comp-eq-zero, d-comp-tate_norm, norm-comp-d-eq-zero, norm-comp-d-eq-zero_apply,
-    norm-comp-d-eq-zero_assoc, tate_norm-comp-d, tate_norm-eq
-unfoldable pub from mathlib.RepresentationTheory.Homological.TateCohomology.Basic.Rep use tate_norm
-pub from mathlib.RepresentationTheory.Induced.Rep use
-    coinvariants_tensor_ind_hom-mk-tmul-ind_v_mk, coinvariants_tensor_ind_inv-mk-tmul-ind_mk,
-    coinvariants_tensor_ind_iso-hom, coinvariants_tensor_ind_iso-inv,
-    coinvariants_tensor_ind_nat_iso-hom-app, coinvariants_tensor_ind_nat_iso-inv-app, ind,
-    ind_functor, ind_functor-map, ind_functor-obj, ind_res_hom_equiv_apply,
-    ind_res_hom_equiv_symm_apply, is_left_adjoint_ind_functor, is_right_adjoint_res_functor
-unfoldable pub from mathlib.RepresentationTheory.Induced.Rep use
-    coinvariants_tensor_ind_hom, coinvariants_tensor_ind_inv, coinvariants_tensor_ind_iso,
-    coinvariants_tensor_ind_nat_iso, ind_map, ind_res_adjunction, ind_res_hom_equiv
-pub from mathlib.RepresentationTheory.Invariants.Rep use
-    additive_module_cat_invariants_functor, invariants_adjunction-counit-app,
-    invariants_adjunction-hom_equiv_apply_hom, invariants_adjunction-hom_equiv_symm_apply_hom,
-    invariants_adjunction-unit-app, invariants_functor, invariants_functor-map-hom,
-    invariants_functor-obj-carrier, is_right_adjoint_invariants,
-    linear_module_cat_invariants_functor, preserves_zero_morphisms_invariants,
-    quotient_to_invariants, quotient_to_invariants_functor, to_invariants
-unfoldable pub from mathlib.RepresentationTheory.Invariants.Rep use invariants_adjunction
-pub from mathlib.RepresentationTheory.Rep.Basic use Rep
-pub from mathlib.RepresentationTheory.Rep.Basic.Rep use
-    Epi-iff_Surjective, Hom, IsTrivial, IsTrivialᵖ, IsZero-iff, Mono-iff_Injective, abelian,
-    action_to_rep, action_to_rep-is_intertwining', action_to_rep-map, action_to_rep-map-comp,
-    action_to_rep-map-id, action_to_rep-obj-V, action_to_rep-obj-ρ,
-    action_to_rep-rep_to_action-hom-inv-id-is_intertwining,
-    action_to_rep-rep_to_action-inv-hom-id-is_intertwining, add-comp, add-hom, add_comm_group_hom,
-    additive_forget₂, apply_as_hom_apply, apply_as_hom_comm, apply_as_hom_comm_apply,
-    apply_as_hom_comm_assoc, binary_bicone, braided_category, category, coded, comp-add, comp-smul,
-    comp_apply, concrete_category, diagonal, diagonal_one_iso_left_regular,
-    epi_module_cat_to_module_cat_hom, faithful_module_cat, finsupp, finsupp-V, finsupp_tensor_left,
-    finsupp_tensor_right, forget-map, forget-obj, forget_nat_iso_action_forget,
-    forget₂-ModuleCat-map, forget₂-ModuleCat-obj, free, free_ext, free_lift, free_lift_l_equiv,
-    has_add_hom, has_binary_biproducts, has_colimits, has_forget_to_module_cat, has_limits,
-    has_neg_hom, has_smul_hom, has_smul_int_hom, has_smul_nat_hom, has_sub_hom, has_zero_hom,
-    has_zero_object, hom-Bijective, hom-Injective, hom-Surjective, hom-braiding, hom-comp,
-    hom-comp-to_linear_map, hom-hom-associator, hom-hom-left_unitor, hom-hom-right_unitor, hom-id,
-    hom-inv-associator, hom-inv-left_unitor, hom-inv-right_unitor, hom-inv_apply, hom-of_hom,
-    hom-tensor_hom, hom-whisker_left, hom-whisker_right, hom_comm_apply, hom_equiv_apply,
-    hom_equiv_def, hom_equiv_symm_apply, hom_ext, hom_ext_iff, hom_linear_equiv, id_apply, ihom,
-    ihom-coev-app-hom, ihom-coev-app-hom-cast-smul_comm_class, ihom-ev-app-hom, ihom-map,
-    ihom-obj-V, ihom-obj-ρ, ihom-obj-ρ_apply, ihom-obj-ρ_def, inhabited, inv-hom_apply,
-    is_equivalence_action_to_rep, is_equivalence_rep_to_action, is_trivial,
-    is_trivial_obj_module_cat_trivial_functor, is_trivial_trivial, is_trivial_v,
-    lax_monoidal_action_type_linearization, left_regular, left_regular_hom,
-    left_regular_hom-hom-single, left_regular_hom_equiv, left_regular_hom_equiv_symm_single,
-    left_regular_tensor_trivial_iso_free, linear, linear_forget₂, linearization, linearization-map,
-    linearization-obj-V, linearization-obj-ρ, linearization_of_mul_action_iso,
-    linearization_trivial_iso, mk_iso-comp-eq-id, mk_iso-hom, mk_iso-hom-hom,
-    mk_iso-hom-hom-to_linear_map, mk_iso-hom-hom_apply, mk_iso-inv, mk_iso-inv-hom-to_linear_map,
-    mk_iso-inv-hom_apply, mk_q-hom-to_fun, module_hom, mono_module_cat_to_module_cat_hom,
-    monoidal_action_type_linearization, monoidal_category, monoidal_closed, monoidal_linear,
-    monoidal_preadditive, neg-hom, norm_apply, norm_comm, norm_comm_apply, norm_comm_assoc,
-    norm_nat_trans-as_hom-app, nsmul-hom, of, of_V, of_algebra_aut_on_units, of_distrib_mul_action,
-    of_distrib_mul_action-ρ_apply_apply, of_hom, of_hom-add, of_hom-comp, of_hom-hom, of_hom-id,
-    of_hom-neg, of_hom-nsmul, of_hom-smul, of_hom-sub, of_hom-sum, of_hom-zero, of_hom-zsmul,
-    of_hom_apply, of_mul_action, of_mul_action_subsingleton_iso_trivial, of_mul_distrib_mul_action,
-    of_mul_distrib_mul_action-ρ_apply_apply, of_tensor, of_ρ,
-    oplax_monoidal_action_type_linearization, preadditive, preserves_colimits_forget,
-    preserves_limits_forget, quotient, reflects_colimits_of_size_module_cat,
-    reflects_isomorphisms_forget, reflects_limits_of_size_module_cat, rep_to_action,
-    rep_to_action-map-hom, rep_to_action-obj, rep_to_action-obj-V-carrier, rep_to_action-obj-ρ,
-    smul-comp, smul-hom, sub-hom, subrepresentation, subtype-hom-to_fun, sum-hom,
-    symmetric_category, tensor-V, tensor-ρ, tensor_hom_equiv_apply, tensor_hom_equiv_symm_apply,
-    tensor_unit-V, tensor_unit-ρ, to_additive_apply, to_additive_symm_apply, trivial, trivial-V,
-    trivial-ρ, trivial-ρ_apply, trivial_functor, trivial_functor-map-hom, trivial_functor-obj-V,
-    zero-hom, zsmul-hom, δ-hom, δ_def, ε-hom, ε_def, η-hom, η_def, μ-hom, μ_def, ρ-mul
-unfoldable pub from mathlib.RepresentationTheory.Rep.Basic.Rep use
-    Prod-Iso-product, V-coded, V-unwrap, V-wrap, action_to_rep-rep_to_action, apply_as_hom,
-    binary_bicone_is_bilimit, hom_equiv, mk_iso, mk_q, norm, norm_nat_trans, of_algebra_aut,
-    rep_iso_action, rep_to_action-action_to_rep, subtype, tensor_hom_equiv, to_additive
-pub from mathlib.RepresentationTheory.Rep.Iso.Rep use
-    diagonal_hom_equiv, diagonal_succ_iso_free, diagonal_succ_iso_tensor_trivial,
-    diagonal_succ_projective, enough_projectives, free_projective, is_equivalence_module_cat,
-    is_equivalence_module_cat_monoid_algebra, left_regular_projective, of_module_monoid_algebra,
-    of_module_monoid_algebra-obj-coe, of_module_monoid_algebra-obj-ρ,
-    to_Module-MonoidAlgebra-map_aux, to_module_monoid_algebra, trivial_projective_of_subsingleton,
-    unit-iso_comm
-unfoldable pub from mathlib.RepresentationTheory.Rep.Iso.Rep use
-    counit_iso, counit_iso_add_equiv, equivalence_module_monoid_algebra,
-    to_module_monoid_algebra_map, unit_iso, unit_iso_add_equiv
-pub from mathlib.RepresentationTheory.Rep.Res.Rep use
-    Full-res, IsZero-res_iff, ShortExact-res, additive_res_functor, coe-res-obj-ρ',
-    faithful_res_functor, lift_hom_of_surj, lift_hom_of_surj-to_linear_map, linear_res_functor,
-    of_quotient, preserves_colimits_res_functor, preserves_limits_res_functor, res, res-id,
-    res-map-Exact, res-obj-V, res-obj-ρ, res_functor, res_map, res_map-hom-to_linear_map,
-    res_map-hom_apply, res_of_quotient_iso
+pub from mathlib.RepresentationTheory.Action.Representation use
+    linearize-single, linearize_apply, linearize_diagonal_equiv, linearize_map-single,
+    linearize_map-to_linear_map, linearize_trivial_def, linearize_trivial_iso_apply,
+    linearize_trivial_iso_symm_apply
+unfoldable pub from mathlib.RepresentationTheory.Action.Representation use
+    linearize, linearize_map, linearize_of_mul_action_iso, linearize_trivial_iso
+pub from mathlib.RepresentationTheory.Basic use Representation
+pub from mathlib.RepresentationTheory.Basic.Representation use
+    IsTrivial, IsTrivialᵖ, apply_Bijective, apply_eq_of_coe-eq, apply_sub-id-partial_sum-eq,
+    as_algebra_hom-of_mul_action-smul-eq-mul, as_algebra_hom-single, as_algebra_hom-single-one,
+    as_algebra_hom_def, as_algebra_hom_of, as_group_hom_apply, as_module_equiv-map-smul,
+    as_module_equiv_symm_map-rho, as_module_equiv_symm_map-smul, coded, coeff-of_mul_action,
+    coeff_of_left_regular_of_generator, diagonal, direct_sum_apply, dual_apply,
+    dual_tensor_hom_comm, finsupp-single, finsupp_apply, free, free-AsModule-free,
+    free-single-single, has_hmul_monoid_algebra_as_module, has_module_as_module, inv_apply_eq_iff,
+    inv_self_apply, is_scalar_tower_monoid_algebra_as_module, is_trivial_trivial,
+    ker-left_regular-norm-eq, left_regular, left_regular-norm-eq-zero_iff, left_regular-norm_apply,
+    lin_hom_apply, norm-comp_self, norm-of_distrib_mul_action-eq, norm-of_mul_distrib_mul_action-eq,
+    norm_self_apply, of_distrib_mul_action_apply_apply, of_module-AsModule-act,
+    of_module-as_algebra_hom_apply_apply, of_mul_action-single, of_mul_action_def,
+    of_mul_action_self_as_module_equiv_apply, of_mul_action_self_as_module_equiv_symm_apply,
+    of_mul_distrib_mul_action_apply_apply, of_quotient-coe_apply, prod_apply_apply, quotient_apply,
+    self_comp-norm, self_inv_apply, self_norm_apply, single-smul, smul-of_module-AsModule,
+    smul-one-tprod-AsModule, smul-tprod-one-AsModule, subrepresentation_apply, tprod_apply,
+    trivial_apply
+unfoldable pub from mathlib.RepresentationTheory.Basic.Representation use
+    AsModule, as_algebra_hom, as_group_hom, as_module_equiv, direct_sum, dual, finsupp,
+    finsupp_l_equiv_free_as_module, free_as_module_basis, lin_hom, norm, of_distrib_mul_action,
+    of_module, of_module', of_mul_action, of_mul_action_self_as_module_equiv,
+    of_mul_distrib_mul_action, of_quotient, prod, quotient, subrepresentation, tprod, trivial
+pub from mathlib.RepresentationTheory.Character.Representation use
+    IsIntegral-character, card-inv-mul-sum-char-eq-finrank,
+    card-inv-mul-sum-char-mul-char-eq-finrank, char-conj, char-dual, char-iso, char-lin_hom,
+    char-mul_comm, char-one, char-tensor, char_orthonormal
+unfoldable pub from mathlib.RepresentationTheory.Character.Representation use character
+pub from mathlib.RepresentationTheory.Coinduced.Representation use
+    coe-coind_v, coind'_apply_apply, coind_apply, coind_map-coe_apply, coind_map-coe_apply_apply,
+    mem-coind_v
+unfoldable pub from mathlib.RepresentationTheory.Coinduced.Representation use
+    coind, coind', coind_map, coind_v
+pub from mathlib.RepresentationTheory.Coinvariants.Representation use
+    coinvariants_finsupp_l_equiv_apply, coinvariants_finsupp_l_equiv_symm_apply,
+    coinvariants_to_finsupp-mk-single, coinvariants_tprod_left_regular_l_equiv_apply,
+    coinvariants_tprod_left_regular_l_equiv_symm_apply, finsupp_to_coinvariants-single-mk,
+    is_trivial_to_coinvariants, of_coinvariants_tprod_left_regular-mk-tmul-single,
+    quotient_to_coinvariants, to_coinvariants-mk, to_coinvariants_ker, to_coinvariants_mk_q
+unfoldable pub from mathlib.RepresentationTheory.Coinvariants.Representation use
+    Coinvariants, coinvariants_finsupp_l_equiv, coinvariants_to_finsupp,
+    coinvariants_tprod_left_regular_l_equiv, finsupp_to_coinvariants,
+    of_coinvariants_tprod_left_regular, to_coinvariants
+pub from mathlib.RepresentationTheory.Equiv.Representation use
+    diagonal_one_equiv_left_regular_apply_single, diagonal_one_equiv_left_regular_symm_apply_single,
+    finsupp_tensor_left_apply_tmul, finsupp_tensor_left_apply_tmul_apply,
+    finsupp_tensor_left_symm_apply_single, finsupp_tensor_right_apply_tmul,
+    finsupp_tensor_right_apply_tmul_apply, finsupp_tensor_right_symm_apply_single,
+    free_lift-single-single, free_lift-to_linear_map, free_lift_l_equiv_apply,
+    free_lift_l_equiv_symm_apply, left_regular_map_equiv_apply,
+    left_regular_map_equiv_symm_apply_to_fun, left_regular_map_equiv_symm_single,
+    left_regular_tensor_trivial_iso_free_apply_single-tmul-single,
+    left_regular_tensor_trivial_iso_free_symm_apply_single-single,
+    of_mul_action_subsingleton_equiv_trivial_apply,
+    of_mul_action_subsingleton_equiv_trivial_symm_apply
+unfoldable pub from mathlib.RepresentationTheory.Equiv.Representation use
+    diagonal_one_equiv_left_regular, finsupp_tensor_left, finsupp_tensor_right, free_lift,
+    free_lift_l_equiv, left_regular_map_equiv, left_regular_tensor_trivial_iso_free,
+    of_mul_action_subsingleton_equiv_trivial
+pub from mathlib.RepresentationTheory.Induced.Representation use IndV, ind_apply, ind_mk
+unfoldable pub from mathlib.RepresentationTheory.Induced.Representation use ind
+pub from mathlib.RepresentationTheory.Intertwining.Representation use
+    Equiv, IntertwiningMap, IsIntertwiningMap, IsIntertwiningMapᵖ
+pub from mathlib.RepresentationTheory.Invariants.Representation use
+    IsProj-average_map, average_map-id, average_map_invariant, invariants-eq-inter,
+    invariants-eq-top, is_trivial_to_invariants_comp, le-comap-invariants,
+    lin_hom-invariants_equiv_rep_hom_apply, lin_hom-invariants_equiv_rep_hom_symm_apply_coe,
+    lin_hom-mem-invariants_iff_comm, mem-invariants, mem-invariants_iff_of_forall_mem-zpowers,
+    mem-lin_hom-invariants_iff_is_intertwining, quotient_to_invariants, quotient_to_invariants_lift,
+    to_invariants
+unfoldable pub from mathlib.RepresentationTheory.Invariants.Representation use
+    average_map, invariants, invariants-Equiv-IntertwiningMap, lin_hom-invariants_equiv_fd_rep_hom,
+    lin_hom-invariants_equiv_rep_hom
+pub from mathlib.RepresentationTheory.Irreducible.Representation use
+    IsIrreducible, IsIrreducibleᵖ, IsSimpleModule-iff_IsIrreducible-of_module
+pub from mathlib.RepresentationTheory.Rep.Basic.Representation use
+    equiv_of_iso-inv_fun, equiv_of_iso-to_fun
+unfoldable pub from mathlib.RepresentationTheory.Rep.Basic.Representation use equiv_of_iso
+pub from mathlib.RepresentationTheory.Semisimple.Representation use
+    IsSemisimpleModule-iff_IsSemisimpleRepresentation-of_module, IsSemisimpleRepresentation,
+    IsSemisimpleRepresentationᵖ
+pub from mathlib.RepresentationTheory.Stabilizer.Representation use
+    le-stabilizer-add, le-stabilizer-smul, le-stabilizer-sum, mem-stabilizer, stabilizer-conj,
+    stabilizer-zero
+unfoldable pub from mathlib.RepresentationTheory.Stabilizer.Representation use stabilizer
+pub from mathlib.RepresentationTheory.Submodule.Representation use
+    as_algebra_hom-mem_of_forall_mem, invt_submodule-Nontrivial-iff, invt_submodule-bot-mem,
+    invt_submodule-bounded_order, invt_submodule-coe-bot, invt_submodule-coe-top,
+    invt_submodule-nontrivial_subtype_submodule, invt_submodule-top-mem, mem-invt_submodule
+unfoldable pub from mathlib.RepresentationTheory.Submodule.Representation use
+    invt_submodule, map_submodule
+pub mod AsModule where
+  pub from mathlib.RepresentationTheory.Basic.Representation.AsModule use
+      add_comm_group, add_comm_group_free, add_comm_monoid, finite, inhabited, module_monoid_algebra
+  unfoldable pub from mathlib.RepresentationTheory.Basic.Representation.AsModule use
+      coded, unwrap, wrap
+pub mod Coinvariants where
+  pub from mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants use
+      add_comm_group, finite, has_module, hom_ext, hom_ext_iff, induction_on, le-comap-ker,
+      lift-comp-mk, lift-mk, map-comp, map-comp-mk, map-id, map-mk, mem-ker_of_eq, mk-Surjective,
+      mk-eq-zero, mk-eq_iff, mk-inv-tmul, mk-tmul-inv, mk_self_apply, sub-mem-ker
+  unfoldable pub from mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants use
+      coded, ker, lift, map, mk, unwrap, wrap
+pub mod Equiv where
+  pub from mathlib.RepresentationTheory.Intertwining.Representation.Equiv use
+      apply_symm_apply, coded, coe-inv_fun, coe-to_intertwining_map, coe-to_linear_map, coe_symm,
+      conj_apply_self, dual_tensor_hom-inv_fun, dual_tensor_hom-to_fun, equiv_like, ext, ext_iff,
+      left_inv, linear_equiv_class, mk_apply, mk_symm, refl_apply, right_inv, symm_apply_apply,
+      symm_trans, to_intertwining_map-mk', to_intertwining_map_refl, to_intertwining_map_trans,
+      to_linear_equiv, to_linear_equiv-Injective, to_linear_equiv-mk',
+      to_linear_equiv-to_linear_map, to_linear_equiv_apply, to_linear_equiv_inj, to_linear_map-mk',
+      to_linear_map_refl, to_linear_map_symm, to_linear_map_trans, trans_apply, trans_symm
+  unfoldable pub from mathlib.RepresentationTheory.Intertwining.Representation.Equiv use
+      dual_tensor_hom, mk, refl, symm, trans
 pub mod FiniteCyclicGroup where
-  pub from mathlib.RepresentationTheory.Homological.FiniteCyclic.Rep.FiniteCyclicGroup use
-      chain_complex_functor, chain_complex_functor-map-f, chain_complex_functor-obj,
-      left_regular-range-apply_as_hom-sub-eq-ker-linear_combination,
-      left_regular-range-apply_as_hom-sub-eq-ker-norm,
-      left_regular-range-norm-eq-ker-apply_as_hom-sub, module_cat_chain_complex,
-      module_cat_cochain_complex, norm_hom_comp_sub, resolution, resolution-QuasiIso,
-      resolution-complex, resolution-π-f, resolution_π, sub_comp_norm_hom
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FiniteCyclic.Rep.FiniteCyclicGroup use
-      group_cohomology_iso₀, group_cohomology_π_even, group_cohomology_π_even-eq-zero_iff,
-      group_cohomology_π_even-eq_iff, group_cohomology_π_odd, group_cohomology_π_odd-eq-zero_iff,
-      group_cohomology_π_odd-eq_iff, hom_resolution_iso-hom-f-hom_apply,
-      hom_resolution_iso-inv-f-hom_apply_hom-to_fun
-  pub from mathlib.RepresentationTheory.Homological.GroupHomology.FiniteCyclic.Rep.FiniteCyclicGroup use
-      coinvariants_tensor_resolution_iso-hom-f-hom_apply,
-      coinvariants_tensor_resolution_iso-inv-f-hom_apply, group_homology_iso₀,
-      group_homology_π_even, group_homology_π_even-eq-zero_iff, group_homology_π_even-eq_iff,
-      group_homology_π_odd, group_homology_π_odd-eq-zero_iff, group_homology_π_odd-eq_iff
-  unfoldable pub from mathlib.RepresentationTheory.Homological.FiniteCyclic.Rep.FiniteCyclicGroup use
-      resolution-π
-  unfoldable pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FiniteCyclic.Rep.FiniteCyclicGroup use
-      group_cohomology-Iso-Even, group_cohomology-Iso-Odd, hom_resolution_iso
-  unfoldable pub from mathlib.RepresentationTheory.Homological.GroupHomology.FiniteCyclic.Rep.FiniteCyclicGroup use
-      coinvariants_tensor_resolution_iso, group_homology-Iso-Even, group_homology-Iso-Odd
-pub mod Hom where
-  pub from mathlib.RepresentationTheory.Rep.Basic.Rep.Hom use
-      coded, ext, ext_iff, hom, to_module_cat_hom
-pub mod MonoidalClosed where
-  pub from mathlib.RepresentationTheory.Rep.Basic.Rep.MonoidalClosed use
-      linear_hom_equiv-hom, linear_hom_equiv_comm-hom, linear_hom_equiv_comm_symm_hom,
-      linear_hom_equiv_symm_hom
-  unfoldable pub from mathlib.RepresentationTheory.Rep.Basic.Rep.MonoidalClosed use
-      linear_hom_equiv, linear_hom_equiv_comm
+  pub from mathlib.RepresentationTheory.Homological.FiniteCyclic.Representation.FiniteCyclicGroup use
+      coinvariants_ker-eq-range, coinvariants_ker-left_regular-eq-ker
+  unfoldable pub from mathlib.RepresentationTheory.Homological.FiniteCyclic.Representation.FiniteCyclicGroup use
+      coinvariants_equiv
+pub mod IndV where
+  pub from mathlib.RepresentationTheory.Induced.Representation.IndV use
+      coded, hom_ext, hom_ext_iff, mk
+pub mod IntertwiningMap where
+  pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use
+      IsIntertwiningMap-of_mem-center, add-comp, add-to_linear_map, add_comm_group, add_comm_monoid,
+      algebra, algebra_map_apply, central_algebra_mul_apply, central_algebra_mul_hom_apply, coded,
+      coe-add, coe-fst, coe-id, coe-mk, coe-mul, coe-neg, coe-nsmul, coe-of_bijective, coe-one,
+      coe-smul, coe-snd, coe-sub, coe-to_linear_map, coe-zero, coe-zsmul, comp-add, comp-smul,
+      comp-to_linear_map, comp-zero, comp_apply, comp_def, coprod-inl-inr, ext, ext_iff, finite,
+      fst-Surjective, fst-comp-inl, fst-comp-inr, fst-prod, fst_apply, fun_like, has_add,
+      has_module, has_mul, has_nat_cast, has_neg, has_one, has_pow, has_smul_int, has_smul_nat,
+      has_smul_scalar, has_smul_scalar-is_intertwining', has_sub, has_zero, id_apply,
+      is_intertwining, is_intertwining', is_intertwining_assoc, ker-to_submodule, l_tensor-add,
+      l_tensor-comp-r_tensor, l_tensor-id, l_tensor-smul, l_tensor-zero, l_tensor_apply,
+      linear_map_class, mem-ker, mem-range, mk, monoid, mul_apply, of_class-eq-to_linear_map,
+      prod-comp, r_tensor-add, r_tensor-comp-l_tensor, r_tensor-id, r_tensor-smul, r_tensor-zero,
+      r_tensor_apply, range-inl, range-inr, range-to_submodule, semigroup, semiring, smul-comp,
+      smul_apply, snd-Surjective, snd-comp-inl, snd-comp-inr, snd-prod, snd_apply,
+      sub-to_linear_map, sum_apply, tensor-add_left, tensor-add_right, tensor-smul_left,
+      tensor-smul_right, tensor_apply, to_fun-Injective, to_linear_map-Injective, to_linear_map-id,
+      to_linear_map-l_tensor, to_linear_map-mk, to_linear_map-r_tensor, to_linear_map-smul,
+      to_linear_map-sum, to_linear_map-tensor, to_linear_map_apply, to_linear_mapl_apply, zero-comp,
+      zero-to_linear_map
+  pub from mathlib.RepresentationTheory.Stabilizer.Representation.IntertwiningMap use stabilizer-le
+  unfoldable pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use
+      central_algebra_mul, central_algebra_mul_hom, central_mul, coe_fn_add_monoid_hom, comp,
+      equiv_alg_end, equiv_linear_map_as_module, fst, id, inl, inr, ker, l_tensor, llcomp,
+      of_bijective, prod, r_tensor, range, snd, tensor, to_linear_mapl
+pub mod IsIntertwiningMap where
+  pub from mathlib.RepresentationTheory.Intertwining.Representation.IsIntertwiningMap use
+      encodes, iff, intro, is_intertwining, mere, mk
+pub mod IsIrreducible where
+  pub from mathlib.RepresentationTheory.Irreducible.Representation.IsIrreducible use
+      Bijective-or-eq-zero, Injective-or-eq-zero, Surjective-or-eq-zero,
+      algebra_map-IntertwiningMap-Bijective_of_IsAlgClosed, finrank-IntertwiningMap_self,
+      finrank-eq-one_of_IsMulCommutative, iff_IsSimpleModule-AsModule,
+      is_simple_module_monoid_algebra_as_module, subsingleton_intertwining_map
+pub mod IsSemisimpleRepresentation where
+  pub from mathlib.RepresentationTheory.Semisimple.Representation.IsSemisimpleRepresentation use
+      iff_IsSemisimpleModule-AsModule
+pub mod IsTrivial where
+  pub from mathlib.RepresentationTheory.Basic.Representation.IsTrivial use
+      apply, def, encodes, intro, mere, mk, out
+pub mod LinearizeMonoidal where
+  pub from mathlib.RepresentationTheory.Action.Representation.LinearizeMonoidal use
+      assoc_comp-δ, coeff-μ-tmul, l_tensor-comp-δ, left_unitor-δ, r_tensor-comp-δ, right_unitor-δ,
+      δ-μ, δ_apply_single, ε-one, ε-to_linear_map, ε-η, η-single, η-to_linear_map, η-ε,
+      μ-comp-l_tensor, μ-comp-r_tensor, μ-comp_assoc, μ-left_unitor, μ-right_unitor,
+      μ-to_linear_map, μ-δ, μ_apply_single-single
+  unfoldable pub from mathlib.RepresentationTheory.Action.Representation.LinearizeMonoidal use
+      δ, ε, η, μ
+pub mod TensorProduct where
+  pub from mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct use
+      assoc_apply, assoc_symm_to_linear_map, comm_apply, comm_comp-l_tensor, comm_comp-r_tensor,
+      comm_symm, lid_apply, lid_symm_apply, rid_apply, rid_symm_apply, to_linear_map-lid,
+      to_linear_map-rid, to_linear_map_assoc, to_linear_map_comm
+  unfoldable pub from mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct use
+      assoc, comm, lid, rid
 
 -- ── rulesets
 pub ruleset simps =
-    (mathlib.RepresentationTheory.Coinduced.Rep.coind_functor_iso-hom-app-hom-to_fun-hom-to_fun,
-      mathlib.RepresentationTheory.Coinduced.Rep.coind_functor_iso-inv-app-hom-to_fun-coe,
-      mathlib.RepresentationTheory.Coinduced.Rep.coind_v_equiv_apply,
-      mathlib.RepresentationTheory.Coinduced.Rep.coind_v_equiv_symm_apply_coe,
-      mathlib.RepresentationTheory.Coinduced.Rep.res_coind_hom_equiv_apply,
-      mathlib.RepresentationTheory.Coinduced.Rep.res_coind_hom_equiv_symm_apply,
-      mathlib.RepresentationTheory.Coinduced.Rep.res_coind_to_hom-hom_apply_coe,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_adjunction-counit-app,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_adjunction-hom_equiv_apply_hom,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_adjunction-hom_equiv_symm_apply_hom,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_adjunction-unit-app,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_functor-map-hom,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_functor-obj-carrier,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_mk-app-hom,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_short_complex-f,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_tensor_free_l_equiv_apply,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_tensor_free_l_equiv_symm_apply,
-      mathlib.RepresentationTheory.Coinvariants.Rep.coinvariants_tensor_free_to_finsupp-mk-tmul-single,
-      mathlib.RepresentationTheory.Coinvariants.Rep.finsupp_to_coinvariants_tensor_free-single,
-      mathlib.RepresentationTheory.Coinvariants.Rep.quotient_to_coinvariants_functor-map-hom-to_linear_map,
-      mathlib.RepresentationTheory.Coinvariants.Rep.quotient_to_coinvariants_functor-obj-V,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.coind_res_adjunction-counit-app,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.coind_res_adjunction-unit-app,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.coind_to_ind_apply,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_coind_iso-hom-hom-to_linear_map,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_coind_iso-inv-hom-to_linear_map,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_coind_nat_iso-hom-app,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_coind_nat_iso-inv-app,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_to_coind_aux-fst-mul-inv,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_to_coind_aux-mul-fst,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_to_coind_aux-mul-snd,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_to_coind_aux-snd-mul-inv,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.ind_to_coind_aux_self,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.res_ind_adjunction-counit-app,
-      mathlib.RepresentationTheory.FiniteIndex.Rep.res_ind_adjunction-unit-app,
-      mathlib.RepresentationTheory.Homological.FiniteCyclic.Rep.FiniteCyclicGroup.resolution-π-f,
-      mathlib.RepresentationTheory.Homological.GroupCohomology.FiniteCyclic.Rep.FiniteCyclicGroup.hom_resolution_iso-hom-f-hom_apply,
-      mathlib.RepresentationTheory.Homological.GroupCohomology.FiniteCyclic.Rep.FiniteCyclicGroup.hom_resolution_iso-inv-f-hom_apply_hom-to_fun,
-      mathlib.RepresentationTheory.Homological.GroupHomology.FiniteCyclic.Rep.FiniteCyclicGroup.coinvariants_tensor_resolution_iso-hom-f-hom_apply,
-      mathlib.RepresentationTheory.Homological.GroupHomology.FiniteCyclic.Rep.FiniteCyclicGroup.coinvariants_tensor_resolution_iso-inv-f-hom_apply,
-      mathlib.RepresentationTheory.Homological.Resolution.Rep.bar_resolution-complex,
-      mathlib.RepresentationTheory.Homological.Resolution.Rep.standard_complex-d_of,
-      mathlib.RepresentationTheory.Homological.TateCohomology.Basic.Rep.comp-eq-zero,
-      mathlib.RepresentationTheory.Homological.TateCohomology.Basic.Rep.norm-comp-d-eq-zero,
-      mathlib.RepresentationTheory.Homological.TateCohomology.Basic.Rep.norm-comp-d-eq-zero_assoc,
-      mathlib.RepresentationTheory.Induced.Rep.coinvariants_tensor_ind_iso-hom,
-      mathlib.RepresentationTheory.Induced.Rep.coinvariants_tensor_ind_iso-inv,
-      mathlib.RepresentationTheory.Induced.Rep.coinvariants_tensor_ind_nat_iso-hom-app,
-      mathlib.RepresentationTheory.Induced.Rep.coinvariants_tensor_ind_nat_iso-inv-app,
-      mathlib.RepresentationTheory.Induced.Rep.ind_res_hom_equiv_apply,
-      mathlib.RepresentationTheory.Induced.Rep.ind_res_hom_equiv_symm_apply,
-      mathlib.RepresentationTheory.Invariants.Rep.invariants_adjunction-counit-app,
-      mathlib.RepresentationTheory.Invariants.Rep.invariants_adjunction-hom_equiv_apply_hom,
-      mathlib.RepresentationTheory.Invariants.Rep.invariants_adjunction-hom_equiv_symm_apply_hom,
-      mathlib.RepresentationTheory.Invariants.Rep.invariants_adjunction-unit-app,
-      mathlib.RepresentationTheory.Invariants.Rep.invariants_functor-map-hom,
-      mathlib.RepresentationTheory.Invariants.Rep.invariants_functor-obj-carrier,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.action_to_rep-obj-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.action_to_rep-obj-ρ,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.MonoidalClosed.linear_hom_equiv-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.MonoidalClosed.linear_hom_equiv_comm-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.rep_to_action-obj-V-carrier,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.apply_as_hom_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.finsupp-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-braiding,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-comp,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-hom-associator,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-hom-left_unitor,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-hom-right_unitor,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-id,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-inv-associator,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-inv-left_unitor,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-inv-right_unitor,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-tensor_hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-whisker_left,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom-whisker_right,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom_equiv_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom_equiv_def,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.hom_equiv_symm_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.ihom-coev-app-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.ihom-ev-app-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.ihom-obj-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.ihom-obj-ρ,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.ihom-obj-ρ_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.linearization-obj-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.linearization-obj-ρ,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-hom-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-hom-hom-to_linear_map,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-hom-hom_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-inv,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-inv-hom-to_linear_map,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_iso-inv-hom_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.mk_q-hom-to_fun,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.norm_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.norm_nat_trans-as_hom-app,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_distrib_mul_action-ρ_apply_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_hom-comp,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_hom-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_hom-id,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_hom-zero,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_mul_distrib_mul_action-ρ_apply_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.of_tensor,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.subtype-hom-to_fun,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.tensor-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.tensor-ρ,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.tensor_hom_equiv_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.tensor_hom_equiv_symm_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.tensor_unit-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.tensor_unit-ρ,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.to_additive_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.to_additive_symm_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.trivial-ρ_apply,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.trivial_functor-map-hom,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.trivial_functor-obj-V,
-      mathlib.RepresentationTheory.Rep.Basic.Rep.zero-hom,
-      mathlib.RepresentationTheory.Rep.Res.Rep.lift_hom_of_surj-to_linear_map,
-      mathlib.RepresentationTheory.Rep.Res.Rep.res-obj-ρ,
-      mathlib.RepresentationTheory.Rep.Res.Rep.res_map-hom-to_linear_map,
-      mathlib.RepresentationTheory.Rep.Res.Rep.res_map-hom_apply)
-
-pub ruleset unmarked = (mathlib.RepresentationTheory.Coinduced.Rep.is_left_adjoint_res_functor,
-    mathlib.RepresentationTheory.Coinduced.Rep.is_right_adjoint_coind_functor,
-    mathlib.RepresentationTheory.Coinduced.Rep.preserves_projective_objects_subtype_mem,
-    mathlib.RepresentationTheory.FiniteIndex.Rep.is_left_adjoint_subtype_mem,
-    mathlib.RepresentationTheory.FiniteIndex.Rep.is_right_adjoint_subtype_mem,
-    mathlib.RepresentationTheory.Induced.Rep.is_left_adjoint_ind_functor,
-    mathlib.RepresentationTheory.Induced.Rep.is_right_adjoint_res_functor,
-    mathlib.RepresentationTheory.Rep.Basic.Rep.epi_module_cat_to_module_cat_hom,
-    mathlib.RepresentationTheory.Rep.Basic.Rep.mono_module_cat_to_module_cat_hom,
-    mathlib.RepresentationTheory.Rep.Iso.Rep.enough_projectives,
-    mathlib.RepresentationTheory.Rep.Iso.Rep.free_projective)
+    (mathlib.RepresentationTheory.Action.Representation.LinearizeMonoidal.ε-to_linear_map,
+      mathlib.RepresentationTheory.Action.Representation.LinearizeMonoidal.η-to_linear_map,
+      mathlib.RepresentationTheory.Action.Representation.LinearizeMonoidal.μ-to_linear_map,
+      mathlib.RepresentationTheory.Action.Representation.linearize_apply,
+      mathlib.RepresentationTheory.Action.Representation.linearize_map-single,
+      mathlib.RepresentationTheory.Action.Representation.linearize_map-to_linear_map,
+      mathlib.RepresentationTheory.Basic.Representation.as_algebra_hom-of_mul_action-smul-eq-mul,
+      mathlib.RepresentationTheory.Basic.Representation.as_algebra_hom-single,
+      mathlib.RepresentationTheory.Basic.Representation.as_module_equiv-map-smul,
+      mathlib.RepresentationTheory.Basic.Representation.as_module_equiv_symm_map-rho,
+      mathlib.RepresentationTheory.Basic.Representation.coeff-of_mul_action,
+      mathlib.RepresentationTheory.Basic.Representation.direct_sum_apply,
+      mathlib.RepresentationTheory.Basic.Representation.dual_apply,
+      mathlib.RepresentationTheory.Basic.Representation.finsupp-single,
+      mathlib.RepresentationTheory.Basic.Representation.inv_self_apply,
+      mathlib.RepresentationTheory.Basic.Representation.lin_hom_apply,
+      mathlib.RepresentationTheory.Basic.Representation.norm-comp_self,
+      mathlib.RepresentationTheory.Basic.Representation.norm-of_distrib_mul_action-eq,
+      mathlib.RepresentationTheory.Basic.Representation.norm-of_mul_distrib_mul_action-eq,
+      mathlib.RepresentationTheory.Basic.Representation.norm_self_apply,
+      mathlib.RepresentationTheory.Basic.Representation.of_distrib_mul_action_apply_apply,
+      mathlib.RepresentationTheory.Basic.Representation.of_module-AsModule-act,
+      mathlib.RepresentationTheory.Basic.Representation.of_module-as_algebra_hom_apply_apply,
+      mathlib.RepresentationTheory.Basic.Representation.of_mul_action-single,
+      mathlib.RepresentationTheory.Basic.Representation.of_mul_action_self_as_module_equiv_apply,
+      mathlib.RepresentationTheory.Basic.Representation.of_mul_action_self_as_module_equiv_symm_apply,
+      mathlib.RepresentationTheory.Basic.Representation.of_mul_distrib_mul_action_apply_apply,
+      mathlib.RepresentationTheory.Basic.Representation.of_quotient-coe_apply,
+      mathlib.RepresentationTheory.Basic.Representation.prod_apply_apply,
+      mathlib.RepresentationTheory.Basic.Representation.quotient_apply,
+      mathlib.RepresentationTheory.Basic.Representation.self_comp-norm,
+      mathlib.RepresentationTheory.Basic.Representation.self_inv_apply,
+      mathlib.RepresentationTheory.Basic.Representation.self_norm_apply,
+      mathlib.RepresentationTheory.Basic.Representation.single-smul,
+      mathlib.RepresentationTheory.Basic.Representation.subrepresentation_apply,
+      mathlib.RepresentationTheory.Basic.Representation.tprod_apply,
+      mathlib.RepresentationTheory.Basic.Representation.trivial_apply,
+      mathlib.RepresentationTheory.Character.Representation.char-conj,
+      mathlib.RepresentationTheory.Character.Representation.char-dual,
+      mathlib.RepresentationTheory.Character.Representation.char-lin_hom,
+      mathlib.RepresentationTheory.Character.Representation.char-one,
+      mathlib.RepresentationTheory.Character.Representation.char-tensor,
+      mathlib.RepresentationTheory.Coinduced.Representation.coe-coind_v,
+      mathlib.RepresentationTheory.Coinduced.Representation.coind'_apply_apply,
+      mathlib.RepresentationTheory.Coinduced.Representation.coind_apply,
+      mathlib.RepresentationTheory.Coinduced.Representation.coind_map-coe_apply_apply,
+      mathlib.RepresentationTheory.Coinduced.Representation.mem-coind_v,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.lift-comp-mk,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.lift-mk,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.map-comp,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.map-comp-mk,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.map-id,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.map-mk,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.mk-inv-tmul,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.mk-tmul-inv,
+      mathlib.RepresentationTheory.Coinvariants.Representation.Coinvariants.mk_self_apply,
+      mathlib.RepresentationTheory.Coinvariants.Representation.coinvariants_finsupp_l_equiv_apply,
+      mathlib.RepresentationTheory.Coinvariants.Representation.coinvariants_finsupp_l_equiv_symm_apply,
+      mathlib.RepresentationTheory.Coinvariants.Representation.coinvariants_to_finsupp-mk-single,
+      mathlib.RepresentationTheory.Coinvariants.Representation.coinvariants_tprod_left_regular_l_equiv_apply,
+      mathlib.RepresentationTheory.Coinvariants.Representation.coinvariants_tprod_left_regular_l_equiv_symm_apply,
+      mathlib.RepresentationTheory.Coinvariants.Representation.finsupp_to_coinvariants-single-mk,
+      mathlib.RepresentationTheory.Coinvariants.Representation.of_coinvariants_tprod_left_regular-mk-tmul-single,
+      mathlib.RepresentationTheory.Coinvariants.Representation.to_coinvariants-mk,
+      mathlib.RepresentationTheory.Equiv.Representation.diagonal_one_equiv_left_regular_apply_single,
+      mathlib.RepresentationTheory.Equiv.Representation.diagonal_one_equiv_left_regular_symm_apply_single,
+      mathlib.RepresentationTheory.Equiv.Representation.finsupp_tensor_left_apply_tmul_apply,
+      mathlib.RepresentationTheory.Equiv.Representation.finsupp_tensor_left_symm_apply_single,
+      mathlib.RepresentationTheory.Equiv.Representation.finsupp_tensor_right_apply_tmul_apply,
+      mathlib.RepresentationTheory.Equiv.Representation.finsupp_tensor_right_symm_apply_single,
+      mathlib.RepresentationTheory.Equiv.Representation.free_lift-single-single,
+      mathlib.RepresentationTheory.Equiv.Representation.free_lift-to_linear_map,
+      mathlib.RepresentationTheory.Equiv.Representation.free_lift_l_equiv_apply,
+      mathlib.RepresentationTheory.Equiv.Representation.free_lift_l_equiv_symm_apply,
+      mathlib.RepresentationTheory.Equiv.Representation.left_regular_map_equiv_apply,
+      mathlib.RepresentationTheory.Equiv.Representation.left_regular_map_equiv_symm_apply_to_fun,
+      mathlib.RepresentationTheory.Equiv.Representation.left_regular_tensor_trivial_iso_free_apply_single-tmul-single,
+      mathlib.RepresentationTheory.Equiv.Representation.left_regular_tensor_trivial_iso_free_symm_apply_single-single,
+      mathlib.RepresentationTheory.Equiv.Representation.of_mul_action_subsingleton_equiv_trivial_apply,
+      mathlib.RepresentationTheory.Equiv.Representation.of_mul_action_subsingleton_equiv_trivial_symm_apply,
+      mathlib.RepresentationTheory.Induced.Representation.ind_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.apply_symm_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.coe-to_intertwining_map,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.coe-to_linear_map,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.dual_tensor_hom-inv_fun,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.dual_tensor_hom-to_fun,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.mk_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.mk_symm,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.refl_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.symm_apply_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.symm_trans,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.to_intertwining_map_refl,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.to_intertwining_map_trans,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.to_linear_map-mk',
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.to_linear_map_refl,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.to_linear_map_trans,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.trans_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.Equiv.trans_symm,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.algebra_map_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.central_algebra_mul_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.central_algebra_mul_hom_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-add,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-fst,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-id,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-mk,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-mul,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-neg,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-nsmul,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-of_bijective,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-one,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-smul,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-snd,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-sub,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-to_linear_map,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-zero,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coe-zsmul,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.comp-to_linear_map,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.comp-zero,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.comp_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.coprod-inl-inr,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.fst-comp-inl,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.fst-comp-inr,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.fst-prod,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.fst_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.id_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.ker-to_submodule,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.l_tensor-add,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.l_tensor-id,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.l_tensor-smul,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.l_tensor-zero,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.l_tensor_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.mem-ker,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.mem-range,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.mul_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.of_class-eq-to_linear_map,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.r_tensor-add,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.r_tensor-id,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.r_tensor-smul,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.r_tensor-zero,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.r_tensor_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.range-to_submodule,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.snd-comp-inl,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.snd-comp-inr,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.snd-prod,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.snd_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.tensor-add_left,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.tensor-add_right,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.tensor-smul_left,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.tensor-smul_right,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.tensor_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.to_linear_map-id,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.to_linear_map-l_tensor,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.to_linear_map-r_tensor,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.to_linear_map-tensor,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.to_linear_mapl_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap.zero-comp,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.assoc_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.assoc_symm_to_linear_map,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.comm_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.lid_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.lid_symm_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.rid_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.rid_symm_apply,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.to_linear_map-lid,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.to_linear_map-rid,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.to_linear_map_assoc,
+      mathlib.RepresentationTheory.Intertwining.Representation.TensorProduct.to_linear_map_comm,
+      mathlib.RepresentationTheory.Invariants.Representation.lin_hom-invariants_equiv_rep_hom_apply,
+      mathlib.RepresentationTheory.Invariants.Representation.lin_hom-invariants_equiv_rep_hom_symm_apply_coe,
+      mathlib.RepresentationTheory.Invariants.Representation.mem-invariants,
+      mathlib.RepresentationTheory.Invariants.Representation.mem-lin_hom-invariants_iff_is_intertwining,
+      mathlib.RepresentationTheory.Irreducible.Representation.IsIrreducible.finrank-IntertwiningMap_self,
+      mathlib.RepresentationTheory.Rep.Basic.Representation.equiv_of_iso-inv_fun,
+      mathlib.RepresentationTheory.Rep.Basic.Representation.equiv_of_iso-to_fun,
+      mathlib.RepresentationTheory.Stabilizer.Representation.mem-stabilizer,
+      mathlib.RepresentationTheory.Submodule.Representation.invt_submodule-bot-mem,
+      mathlib.RepresentationTheory.Submodule.Representation.invt_submodule-top-mem)

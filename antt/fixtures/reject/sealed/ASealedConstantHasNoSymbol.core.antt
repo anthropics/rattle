@@ -1,8 +1,7 @@
--- expect: reject [ExpectedCofibration] claim
+-- expect: reject [InvalidSeal] c
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": after Υ stands the name of a declared symbol. f unfolds under Υ υf, the symbol in its type; there is no Υ f.
--- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: Υ stands before the sealed constant
+-- docs/kernel/sealed.md, departure 3: a telescope that ends in a subtype (the paper's form for `unfold … in`, §4.3) is not built.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -15,5 +14,4 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : [Υ f] → Path ℕ (f zero) (suc (suc zero))
-claim = λ [Υ f]. ⟨_⟩ suc (suc zero)
+sealed c : (n : ℕ) → Sub ℕ [Υ υf ↦ n]

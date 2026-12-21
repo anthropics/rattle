@@ -1,590 +1,1633 @@
 === 01/antt-project.json
-{"name": "unify", "src": "src", "native-extensions": ["nat"], "axioms": ["unify.Base.ax"]}
-=== 01/src/Base.antt
-pub data ℕ : Type 0 where
+{"name": "cycles", "src": ".", "axioms": ["cycles.Cc1.s", "cycles.Cc1.k", "cycles.Cc1.fn", "cycles.Cc1.usef", "cycles.Cc1.g", "cycles.Cc2.s", "cycles.Cc2.k", "cycles.Cc2.fn", "cycles.Cc2.usef", "cycles.Cc2.g", "cycles.Cc3.s", "cycles.Cc3.k", "cycles.Cc3.fn", "cycles.Cc3.usef", "cycles.Cc3.g", "cycles.Cc4.s", "cycles.Cc4.k", "cycles.Cc4.fn", "cycles.Cc4.usef", "cycles.Cc4.g", "cycles.Cc5.s", "cycles.Cc5.k", "cycles.Cc5.fn", "cycles.Cc5.usef", "cycles.Cc5.g", "cycles.Cc6.s", "cycles.Cc6.k", "cycles.Cc6.fn", "cycles.Cc6.usef", "cycles.Cc6.g", "cycles.Cc7.s", "cycles.Cc7.k", "cycles.Cc7.fn", "cycles.Cc7.usef", "cycles.Cc7.g", "cycles.Cc8.s", "cycles.Cc8.k", "cycles.Cc8.fn", "cycles.Cc8.usef", "cycles.Cc8.g", "cycles.Cc9.s", "cycles.Cc9.k", "cycles.Cc9.fn", "cycles.Cc9.usef", "cycles.Cc9.g", "cycles.Cc10.s", "cycles.Cc10.k", "cycles.Cc10.fn", "cycles.Cc10.usef", "cycles.Cc10.g", "cycles.Cc11.s", "cycles.Cc11.k", "cycles.Cc11.fn", "cycles.Cc11.usef", "cycles.Cc11.g", "cycles.Cc12.s", "cycles.Cc12.k", "cycles.Cc12.fn", "cycles.Cc12.usef", "cycles.Cc12.g", "cycles.Cc13.s", "cycles.Cc13.k", "cycles.Cc13.fn", "cycles.Cc13.usef", "cycles.Cc13.g", "cycles.Cc14.s", "cycles.Cc14.k", "cycles.Cc14.fn", "cycles.Cc14.usef", "cycles.Cc14.g", "cycles.Cc15.s", "cycles.Cc15.k", "cycles.Cc15.fn", "cycles.Cc15.usef", "cycles.Cc15.g", "cycles.Cc16.s", "cycles.Cc16.k", "cycles.Cc16.fn", "cycles.Cc16.usef", "cycles.Cc16.g", "cycles.Cc17.s", "cycles.Cc17.k", "cycles.Cc17.fn", "cycles.Cc17.usef", "cycles.Cc17.g", "cycles.Cc18.s", "cycles.Cc18.k", "cycles.Cc18.fn", "cycles.Cc18.usef", "cycles.Cc18.g", "cycles.Cc19.s", "cycles.Cc19.k", "cycles.Cc19.fn", "cycles.Cc19.usef", "cycles.Cc19.g", "cycles.Cc20.s", "cycles.Cc20.k", "cycles.Cc20.fn", "cycles.Cc20.usef", "cycles.Cc20.g", "cycles.Cc21.s", "cycles.Cc21.k", "cycles.Cc21.fn", "cycles.Cc21.usef", "cycles.Cc21.g", "cycles.Cc22.s", "cycles.Cc22.k", "cycles.Cc22.fn", "cycles.Cc22.usef", "cycles.Cc22.g", "cycles.Cc23.s", "cycles.Cc23.k", "cycles.Cc23.fn", "cycles.Cc23.usef", "cycles.Cc23.g", "cycles.Cc24.s", "cycles.Cc24.k", "cycles.Cc24.fn", "cycles.Cc24.usef", "cycles.Cc24.g", "cycles.Cc25.s", "cycles.Cc25.k", "cycles.Cc25.fn", "cycles.Cc25.usef", "cycles.Cc25.g", "cycles.Cc26.s", "cycles.Cc26.k", "cycles.Cc26.fn", "cycles.Cc26.usef", "cycles.Cc26.g", "cycles.Cc27.s", "cycles.Cc27.k", "cycles.Cc27.fn", "cycles.Cc27.usef", "cycles.Cc27.g", "cycles.Cc28.s", "cycles.Cc28.k", "cycles.Cc28.fn", "cycles.Cc28.usef", "cycles.Cc28.g", "cycles.Cc29.s", "cycles.Cc29.k", "cycles.Cc29.fn", "cycles.Cc29.usef", "cycles.Cc29.g", "cycles.Cc30.s", "cycles.Cc30.k", "cycles.Cc30.fn", "cycles.Cc30.usef", "cycles.Cc30.g", "cycles.Cc31.s", "cycles.Cc31.k", "cycles.Cc31.fn", "cycles.Cc31.usef", "cycles.Cc31.g", "cycles.Cc32.s", "cycles.Cc32.k", "cycles.Cc32.fn", "cycles.Cc32.usef", "cycles.Cc32.g", "cycles.Cc33.s", "cycles.Cc33.k", "cycles.Cc33.fn", "cycles.Cc33.usef", "cycles.Cc33.g", "cycles.Cc34.s", "cycles.Cc34.k", "cycles.Cc34.fn", "cycles.Cc34.usef", "cycles.Cc34.g", "cycles.Cc35.s", "cycles.Cc35.k", "cycles.Cc35.fn", "cycles.Cc35.usef", "cycles.Cc35.g", "cycles.Cc36.s", "cycles.Cc36.k", "cycles.Cc36.fn", "cycles.Cc36.usef", "cycles.Cc36.g", "cycles.Cc37.s", "cycles.Cc37.k", "cycles.Cc37.fn", "cycles.Cc37.usef", "cycles.Cc37.g", "cycles.Cc38.s", "cycles.Cc38.k", "cycles.Cc38.fn", "cycles.Cc38.usef", "cycles.Cc38.g", "cycles.Cc39.s", "cycles.Cc39.k", "cycles.Cc39.fn", "cycles.Cc39.usef", "cycles.Cc39.g", "cycles.Cc40.s", "cycles.Cc40.k", "cycles.Cc40.fn", "cycles.Cc40.usef", "cycles.Cc40.g"]}
+=== 01/Cc1.antt
+data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pub data Bool : Type 0 where
+data Bool : Type 0 where
   true : Bool
   false : Bool
 
-pub data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+record Unit : Type 0 where
 
-pub data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-pub data Ring : Type 0 where
-  here : Ring
-  round : (i : 𝕀) → Ring [ i = 0 ↦ here | i = 1 ↦ here ]
-
-pub data Quo : Type 0 where
-  cls : ℕ → Quo
-  glue : (a b : ℕ) (i : 𝕀) → Quo [ i = 0 ↦ cls a | i = 1 ↦ cls b ]
-
-pub data One : Type 0 where
-  one : One
-
-pub data Two (a b : ℕ) : Type 0 where
-  two : Two a b
-
-pub data Pair : Type 0 where
-  pair : ℕ → ℕ → Pair
-
-pub record Pt : Type 0 where
-  pub x : ℕ
-  pub y : ℕ
-
-pub record Sig : Type 0 where
-  pub n : ℕ
-  pub v : Vec ℕ n
-
-abbrev pub U : Type 0
-U = Unit {0}
-
-abbrev pub Line : Type 0
-Line = (i : 𝕀) → ℕ [ ]
-
-abbrev pub K : ℕ → ℕ → ℕ
-K a b = a
-
-abbrev pub idn : ℕ → ℕ
-idn a = a
-
-abbrev pub idm : ℕ → ℕ
-idm a = a
-
-abbrev pub s : ℕ → ℕ
-s n = suc n
-
-abbrev pub pred : ℕ → ℕ
-pred zero = zero
-pred (suc n) = n
-
-abbrev pub nil_or : ℕ → ℕ
-nil_or zero = zero
-nil_or (suc n) = zero
-
-abbrev pub dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev pub add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-
-abbrev pub cond : Bool → ℕ → ℕ → ℕ
-cond true a b = a
-cond false a b = b
-
-abbrev pub and : Bool → Bool → Bool
-and true y = y
-and false y = false
-
-abbrev pub len : List ℕ → ℕ
-len nil = zero
-len (cons a l) = suc (len l)
-
-abbrev pub app : List ℕ → List ℕ → List ℕ
-app nil k = k
-app (cons a l) k = cons a (app l k)
-
-abbrev pub take : ℕ → List ℕ → List ℕ
-take zero l = nil
-take (suc n) nil = nil
-take (suc n) (cons a l) = cons a (take n l)
-
-abbrev pub get_or : List ℕ → ℕ → ℕ → ℕ
-get_or nil i d = d
-get_or (cons a l) zero d = a
-get_or (cons a l) (suc i) d = get_or l i d
-
-abbrev pub vlen : (n : ℕ) → Vec ℕ n → ℕ
-vlen _ vnil = zero
-vlen _ (vcons a v) = suc (vlen _ v)
-
-abbrev pub wind : Ring → ℕ
-wind here = zero
-wind (round i) = zero
-
-abbrev pub F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev pub T : Bool → Type 0
-T true = U
-T false = ℕ
-
-abbrev pub Drops : ℕ → Type 0
-Drops n = ℕ
-
-pub data D (n : ℕ) (x : F n) : Type 0 where
-  d : D n x
-
-abbrev pub first : ℕ × ℕ → ℕ
-first p = p.0
-
-abbrev pub both : ℕ → ℕ → ℕ × ℕ
-both a b = (a, b)
-
-abbrev pub at : (ℕ → ℕ) → ℕ → ℕ
-at f a = f a
-
-abbrev pub feed : ℕ → (ℕ → ℕ) → ℕ
-feed a = λ g. g a
-
-abbrev pub through : (U → ℕ) → (ℕ → U) → ℕ → ℕ
-through g f a = g (f a)
-
-abbrev pub glued : ℕ → ℕ → 𝕀 → Quo
-glued a b i = glue a b i
-
-abbrev pub to_unit : Bool → U
-to_unit true = tt
-to_unit false = tt
-
-abbrev pub pick : Bool → ℕ → ℕ
-pick true = λ a. suc a
-pick false = λ a. zero
-
-abbrev pub ph {ℓ} : ℕ
-ph = zero
-
-unfoldable pub shut : ℕ → ℕ
-shut n = zero
-
-unfoldable pub shut_id : ℕ → ℕ
-shut_id n = n
-
-unfoldable pub shut_s : ℕ → ℕ
-shut_s n = suc n
-
-pub shut_l : ℕ → List ℕ
-shut_l n = nil
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
 -- axiom
-axiom pub ax : ℕ → ℕ
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
 
-abbrev pub idf {ℓ} : {A : Type ℓ} → A → A
-idf a = a
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
 
-abbrev pub id0 : {A : Type 0} → A → A
-id0 a = a
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let n : ℕ = _ in let t : K n = _ in let e : Is n t = is in let f : Is t 3 = is in n
+=== 01/Cc10.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-abbrev pub drop0 : {A : Type 0} → A → ℕ
-drop0 a = zero
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-abbrev pub apply : {A B : Type 0} → (A → B) → A → B
-apply f a = f a
-=== 01/src/BesideAHole.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+record Unit : Type 0 where
 
-abbrev Fst : ℕ → ℕ → Type 0
-Fst a b = F a
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-ft : {m : ℕ} → Fst m 2 → ℕ
-ft _ = zero
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
--- has-holes
-in_a_pair_that_waits : (i : 𝕀) → ℕ
-in_a_pair_that_waits i =
-    let h : ℕ = ? in
-    let u : Fst h _ → ℕ = λ v. ft v in
-    zero
-=== 01/src/Bounds.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
 
-abbrev same {ℓ} : Type ℓ → Type ℓ → ℕ
-same A B = zero
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
 
-record Up {ℓ} (A : Type ℓ) : Type (ℓ + 1) where
-
-record Join {ℓ κ} (A : Type ℓ) (B : Type κ) : Type (ℓ ⊔ κ) where
-
-abbrev above {ℓ (h ≥ ℓ)} : Type ℓ → Type h
-above A = Unit {h}
-
-abbrev raise {ℓ (h ≥ ℓ)} : Type ℓ → Type h → ℕ
-raise A B = zero
-
-bound_met_first {κ μ} : ℕ
-bound_met_first =
-    let At = Join (Type 0) (Unit {μ}) in
-    let A = above (Type 0) in
-    let e = raise (Up At) (Up A) in
-    let e = same At A in
-    zero
-
-bound_met_last {κ μ} : ℕ
-bound_met_last =
-    let At = Join (Type 0) (Unit {μ}) in
-    let A = above (Type 0) in
-    let e = same At A in
-    let e = raise (Up At) (Up A) in
-    zero
-
-two_bounds {κ μ} : ℕ
-two_bounds =
-    let A = above (Unit {κ}) in
-    let B = above (Unit {μ}) in
-    let e = same A B in
-    let e = same A (Join (Unit {κ}) (Unit {μ})) in
-    zero
-
-between {κ μ} : ℕ
-between =
-    let A = Unit in
-    let e = same A (Join A (Type 0)) in
-    let e = raise A (Type 0) in
-    zero
-
-between_bounded {κ μ} : ℕ
-between_bounded =
-    let A = above (Unit {κ}) in
-    let e = same (Join A (Type κ)) A in
-    let e = same (Type κ) (Join A (Type κ)) in
-    zero
-=== 01/src/Cycle.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
-
-data Tg (A : Type 0) (x : A) : Type 0 where
-  tg : Tg A x
-
-abbrev untg : {m : ℕ} → Tg ℕ m → ℕ
-untg {m = m} _ = m
-
-f : {m : ℕ} → (h : Tg ℕ m → ℕ) → Id ℕ m (suc (h tg)) → ℕ
-f _ _ = zero
-
--- rejected CannotInfer type-depends-on-the-term-itself
-through_the_goal : ℕ
-through_the_goal =
-    let A : Type 0 = _ in
-    let p : A = _ in
-    let e : ℕ = f (let (a, b) = p in untg) refl in
-    let q : Id (Type 0) A (ℕ × ℕ) = refl in
-    let q : Id A p ((1, 2)) = refl in
-    zero
-
--- rejected CannotInfer type-depends-on-the-term-itself
-through_a_variable : ℕ
-through_a_variable =
-    let A : Type 0 = _ in
-    let p : A = _ in
-    let e : ℕ = f (λ t. let (a, b) = p in untg t) refl in
-    let q : Id (Type 0) A (ℕ × ℕ) = refl in
-    let q : Id A p ((1, 2)) = refl in
-    zero
-
-abbrev use_f : (n : ℕ) → F n → ℕ
-use_f zero h = h 1
-use_f (suc n) x = x
-=== 01/src/Fit.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
-
-abbrev from2 : {X Y : Type 0} → ((X → Y) → ℕ) → ℕ
-from2 f = zero
-
-abbrev fam_i : {B : (i : 𝕀) → Type 0} → ((i : 𝕀) → B i) → ℕ
-fam_i f = zero
-
--- rejected TypeMismatch type-of-a-term
-off_its_face : (i : 𝕀) → (h : ([ i = 0 ∨ i = 1 ] → [ i = 0 ↦ ℕ | i = 1 ↦ Bool ]) → ℕ) → ℕ
-off_its_face i h =
-    let e : ℕ = from2 h in
-    zero
-
-family_over_a_dimension : (q : Line) → (h : (i : 𝕀) → Vec ℕ (q i)) → ℕ
-family_over_a_dimension q h =
-    let e : ℕ = fam_i h in
-    zero
-=== 01/src/FormBesideAHole.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
-
--- rejected CannotInfer unfold-in-mentions-something-open
-its_own_blank : ℕ
-its_own_blank =
-    let h : ℕ = ? in
-    let m : ℕ = unfold shut in _ in
-    zero
-
--- rejected CannotInfer unfold-in-mentions-something-open
-a_later_blank : ℕ
-a_later_blank =
-    let h : ℕ = ? in
-    let m : ℕ = _ in
-    let e : Id ℕ m m = unfold shut in refl in
-    zero
-=== 01/src/FormNumber.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
-
-unfoldable up : ℕ → ℕ
-unfolding shut
-up n = shut n
-
-nested : ℕ
-nested =
-    let e : ℕ = unfold up in (let z : ℕ = unfold shut in shut 3 in suc z) in
-    e
-=== 01/src/Home.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
-
-Ks : ℕ → ℕ
-Ks x = x
-
-record Em : Type 0 where
-
-abbrev em : Em
-em = record {}
-
-data Eq {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
-  rf : Eq a a
-
-under_lets : (x : ℕ) (P : ℕ → Type 0) (Q : Em → Type 0) → ℕ
-under_lets x P Q =
-    let h : ℕ = Ks x in
-    let e : Eq {A = Type 0} (P h → Q em) (P (Ks x) → Q em) = unfold Ks in rf in
-    h
-
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
 -- unsolved
-told_after_eta : (φ : 𝔽) → ℕ
-told_after_eta φ =
-    let h : ℕ = _ in
-    let n : ℕ → ℕ = _ in
-    let e : [ φ ] → Eq {A = ℕ → ℕ} (K h) n = rf in
-    h
-=== 01/src/LastWord.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+t : ℕ
+t = let a : ℕ = _ in let s : (i : 𝕀) → (ℕ [ i = 0 ↦ a ]) = λ i. _ in let e : (i : 𝕀) → Is a (s i) = λ i. is in a
+=== 01/Cc11.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
--- rejected CannotInfer tuple-pattern-at-an-open-type
-along_a_line : ℕ
-along_a_line =
-    let L : (i : 𝕀) → Type 0 [ ] = _ in
-    let f : (i : 𝕀) → L i → ℕ = λ i (a, b). add a b in
-    zero
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
--- rejected CannotInfer tuple-pattern-at-an-open-type
-along_a_path : ℕ
-along_a_path =
-    let L : Path (Type 0) (ℕ × ℕ) (ℕ × ℕ) = _ in
-    let f : (i : 𝕀) → L i → ℕ = λ i (a, b). add a b in
-    zero
+record Unit : Type 0 where
 
--- rejected CannotInfer tuple-pattern-at-an-open-type
-applied : ℕ
-applied =
-    let G : ℕ → Type 0 = _ in
-    let f : (x : ℕ) → G x → ℕ = λ x (a, b). add a b in
-    zero
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-a_field : ℕ
-a_field =
-    let p : (A : Type 0) × A = _ in
-    let f : p.0 → ℕ = λ (a, b). add a b in
-    let e : Id p.0 p.1 ((1, 2)) = refl in
-    zero
-=== 01/src/LateUnderAForm.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let a : ℕ = _ in let s : (i : 𝕀) → (ℕ [ i = 0 ↦ a ]) = λ i. _ in let e : (i : 𝕀) → Is (s i) a = λ i. is in let f : Is a 1 = is in a
+=== 01/Cc12.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let A : Type 0 = _ in let x : A = _ in let e : Id (Type 0) A (Box A x) = refl in 0
+=== 01/Cc13.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let A : Type 0 = _ in let x : A = _ in let e : Id (Type 0) A (Tag 0) = refl in let f : Is x (tag 0) = is in 0
+=== 01/Cc14.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let r : (n : ℕ) × K n = _ in let e : Is r.0 r.1 = is in let f : Is r.1 4 = is in r.0
+=== 01/Cc15.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let r : (n : ℕ) × K n = _ in let e : Is r.0 (g r.1) = is in r.0
+=== 01/Cc16.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let r : (n : ℕ) × Tag n = _ in let e : Is r (r.0, tag r.0) = is in r.0
+=== 01/Cc17.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let r : ℕ × ℕ = _ in let e : Is r (0, r.0) = is in r.1
+=== 01/Cc18.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let r : ℕ × ℕ = _ in let e : Is r (r.1, r.0) = is in r.1
+=== 01/Cc19.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
 -- rejected TypeMismatch comparison-failed-after-waiting
-fails_late_under_a_form : ℕ
-fails_late_under_a_form =
-    let m : ℕ = _ in
-    let e : Id ℕ m 1 = unfold shut in refl in
-    let q : Id ℕ m 2 = refl in
-    zero
-=== 01/src/Lib.antt
-mod Base
-mod PastAProof
-mod Fit
-mod Shown
-mod Bounds
-mod Cycle
-mod Repeated
-mod OneElement
-mod LastWord
-mod FormNumber
-mod Steps
-mod Home
-mod LateUnderAForm
-mod WherePlace
-mod SystemAtACofibration
-mod FormBesideAHole
-mod LookUpBesideAHole
-mod BesideAHole
-mod ReadAKanRule
-=== 01/src/LookUpBesideAHole.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+t : ℕ
+t = let r : ℕ × ℕ = _ in let e : Is r (suc r.1, r.0) = is in r.1
+=== 01/Cc2.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-record Cl (A : Type 0) : Type 0 where
-  tag : ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-abbrev cl_at : {A : Type 0} ⦃c : Cl A⦄ → A → ℕ
-cl_at ⦃c⦄ a = c.tag
-=== 01/src/OneElement.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
-=== 01/src/PastAProof.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+record Unit : Type 0 where
 
-shp : (φ : 𝔽) → ℕ → ℕ → [ φ ] → ℕ
-shp φ n m = n
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-Bx : (φ : 𝔽) → (ℕ → [ φ ] → ℕ) → Type 0
-Bx φ p = ℕ
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let n : ℕ = _ in let t : K n = _ in let e : Is n (g t) = is in let f : Is t 3 = is in n
+=== 01/Cc20.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
 -- unsolved
-false_face : ℕ
-false_face =
-    let n : ℕ = _ in
-    let e : Bx (0 = 1) (shp (0 = 1) n) → Bx (0 = 1) (shp (0 = 1) 3) = λ x. x in
-    zero
+t : ℕ
+t = let f : ℕ → ℕ = _ in let e : Is f (λ x. f x) = is in 0
+=== 01/Cc21.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let f : ℕ → ℕ = _ in let e : Is f (λ x. suc (f x)) = is in 0
+=== 01/Cc22.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
 -- unsolved
-variable : (φ : 𝔽) → (h : ℕ → ℕ → [ φ ] → ℕ) → ℕ
-variable φ h =
-    let n : ℕ = _ in
-    let e : Bx φ (h n) → Bx φ (h 3) = λ x. x in
-    zero
+t : ℕ
+t = let f : ℕ → ℕ = _ in let h : ℕ → ℕ = _ in let e : Is f (λ x. h x) = is in let d : Is h (λ x. f x) = is in 0
+=== 01/Cc23.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-later : (φ : 𝔽) → (u : ℕ [ φ ↦ 3 ]) → (h : ℕ → ℕ → [ φ ] → ℕ) → ℕ
-later φ u h =
-    let n : ℕ = _ in
-    let e : Bx φ (h n) → Bx φ (h 3) = λ x. x in
-    let q : Id ℕ n u = refl in
-    zero
-=== 01/src/ReadAKanRule.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-abbrev KT : Type 0 → ℕ → Type 0
-KT A n = A
+record Unit : Type 0 where
 
-along_a_composite_type : (k : 𝕀) → (f : ℕ) → ℕ
-along_a_composite_type k f =
-    let m : hcom 0 1 ℕ [ k = 0 ↦ _. ℕ ] = _ in
-    let q : (x : ℕ) → Id (hcom 0 1 ℕ [ k = 0 ↦ _. ℕ ]) m (coe 0 1 (i. KT (hcom 0 i ℕ [ k = 0 ↦ _. ℕ ]) x) f) = λ x. refl in
-    zero
-=== 01/src/Repeated.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-under_a_case : (b : ℕ) → (xs : List ℕ) → ℕ
-under_a_case b xs =
-    let m : ℕ → List ℕ = _ in
-    let e : Id ℕ (len (m b)) (len xs) = refl in
-    zero
-=== 01/src/Shown.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let a : ℕ = _ in let b : ℕ = _ in let c : ℕ = _ in let e : Is a (g b) = is in let d : Is b (g c) = is in let f : Is c (g a) = is in 0
+=== 01/Cc24.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let a : ℕ = _ in let b : ℕ = _ in let e : Is a (idx b (tag b)) = is in let d : Is b (idx a (tag a)) = is in 0
+=== 01/Cc25.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let a : ℕ = _ in let x : K a = coe 0 1 (i. K a) 3 in let e : Is a x = is in a
+=== 01/Cc26.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let A : 𝕀 → Type 0 = λ i. _ in let x : A 1 = coe 0 1 (i. A i) _ in let e : (i : 𝕀) → Id (Type 0) (A i) (Box (A 1) x) = λ i. refl in 0
+=== 01/Cc27.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected CannotInfer no-type-is-known-here
+t : ℕ
+t = let a : ℕ = _ in let e : Is a (hcom 0 1 ℕ [ ] a) = is in a
+=== 01/Cc28.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
 -- unsolved
-under_eta : ℕ
-under_eta =
-    let m : (x : 𝕀) → ℕ → Type 0 = λ x. _ in
-    let e : Id (ℕ → Type 0) (m 1) (λ z. U) = refl in
-    zero
-=== 01/src/Steps.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+t : ℕ
+t = let a : ℕ = _ in let e : Is a (elim a [ zero ↦ 0 | suc k ↦ k ]) = is in a
+=== 01/Cc29.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
--- rejected Scope already-a-name-of-this-module
-first : (a : ℕ) → ℕ
-first a =
-    let p : Sig = record { n = 1; v = vcons a vnil } in
-    zero
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-second : (a : ℕ) → ℕ
-second a =
-    let p : (n : ℕ) × Vec ℕ n = (1, vcons a vnil) in
-    zero
+record Unit : Type 0 where
 
-third : (a : ℕ) → ℕ
-third a =
-    let p : Vec ℕ 2 = vcons a (vcons a vnil) in
-    zero
-=== 01/src/SystemAtACofibration.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-G : 𝔽 → Type 0
-G _ = ℕ
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
-in_a_form : (i j : 𝕀) → (φ : 𝔽) → ℕ
-in_a_form i j φ =
-    let e : [ φ ∨ i = 1 ] → G (j = j) → G (j = j) = unfold shut_id in λ w. w in
-    zero
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
 
-in_a_solution : (i : 𝕀) → (φ : 𝔽) → (by : (ψ : 𝔽) → ([ ψ ] → ℕ) → ℕ) → (kc : 𝔽 → ℕ) → ℕ
-in_a_solution i φ by kc =
-    let m : (j : 𝕀) → ℕ = λ j. _ in
-    let e : (y : 𝕀) → Id ℕ (m y) (by (φ ∨ i = 1) (kc (y = y))) = λ y. refl in
-    zero
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
 
-a_dimension : (i : 𝕀) → (φ : 𝔽) → (by : (ψ : 𝔽) → ([ ψ ] → ℕ) → ℕ) → (q : (j : 𝕀) → ℕ) → ℕ
-a_dimension i φ by q =
-    let m : (j k : 𝕀) → ℕ = λ j k. _ in
-    let e : (y z : 𝕀) → Id ℕ (m z y) (by (y = 0 ∨ z = 1) (q y)) = λ y z. refl in
-    zero
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let a : ℕ = _ in let e : Is (elim a [ zero ↦ 0 | suc k ↦ k ]) a = is in let f : Is a 0 = is in a
+=== 01/Cc3.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-in_a_let : (i j : 𝕀) → (φ : 𝔽) → (h : (k : 𝕀) → [ φ ∨ i = 1 ] → G (k = k) → ℕ) → ℕ
-in_a_let i j φ h =
-    let e = λ (x : ℕ). drop0 {A = ℕ} x in
-    let g : (k : 𝕀) → ([ φ ∨ i = 1 ] → G (k = k) → ℕ) → ℕ = λ k w. zero in
-    let z = g j in
-    zero
-=== 01/src/WherePlace.antt
-use unify.Base.{ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply}
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
--- rejected CannotInfer not-determined-by-the-where-block
-two_open : ℕ
-two_open = zero
-  where
-    g : ℕ
-    g = let m : ℕ = _ in let n : ℕ = _ in add m n
-=== 02/antt-project.json
-{"name": "small", "src": "."}
-=== 02/Lib.antt
-data N : Type 0 where
-  z : N
-  s : N → N
-data Tag (n : N) : Type 0 where
-  tag : Tag n
-data Is {A : Type 0} (a : A) : Type 0 where
-  is : Is a
-abbrev dbl : N → N
-dbl z = z
-dbl (s n) = s (s (dbl n))
-abbrev ex : N → N
-ex z = s z
-ex (s n) = dbl (ex n)
-abbrev last : N → N → N
-last z m = m
-last (s n) m = last n m
-abbrev T : N → Type 0
-T z = N
-T (s n) = T n
-abbrev idn : N → N
-idn n = n
-weigh : {n : N} → Tag n → N
-weigh p = z
-abbrev h : Tag (idn z) → N → N → N
-h p z a = last (ex 22) a
-h p (s n) a = h p n (weigh p)
+record Unit : Type 0 where
 
-a_share_spent_before_a_case : (g : N → T (ex 15)) (p q : Tag z) (b : N) (a : N) → N
-a_share_spent_before_a_case g p q b a =
-  let d : N = _ in
-  let c : N = _ in
-  let e : Is (h p d a) → Is (h p b a) = λ x. x in
-  let i : Is (g (h q c a)) → Is (g (h q b a)) = λ x. x in
-  let k : Is c → Is b = λ x. x in
-  let j : Is d → Is b = λ x. x in
-  z
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
 
-short : (g : N → T (ex 4)) (p q : Tag z) (b : N) (a : N) → N
-short g p q b a =
-  let d : N = _ in
-  let c : N = _ in
-  let e : Is (h p d a) → Is (h p b a) = λ x. x in
-  let i : Is (g (h q c a)) → Is (g (h q b a)) = λ x. x in
-  let k : Is c → Is b = λ x. x in
-  let j : Is d → Is b = λ x. x in
-  z
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let n : ℕ = _ in let t : K n = _ in let e : Is n (g t) = is in n
+=== 01/Cc30.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let F : ℕ → Type 0 = λ n. _ in let x : F 0 = _ in let e : (n : ℕ) → Id (Type 0) (F n) (Box (F 0) x) = λ n. refl in 0
+=== 01/Cc31.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let a : ℕ = _ in let y : Tag a = _ in let b : ℕ = usef a y in let z : Tag b = _ in let e : Is a (usef b z) = is in 0
+=== 01/Cc32.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let p : Path ℕ _ _ = _ in let q : Path ℕ (p 1) (p 0) = _ in let e : (i : 𝕀) → Is (p i) (q i) = λ i. is in 0
+=== 01/Cc33.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let p : Path ℕ _ _ = _ in let e : Is p (λ i. p i) = is in 0
+=== 01/Cc34.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let s : ℕ [ 0 = 0 ↦ _ ] = _ in let e : Is s 2 = is in s
+=== 01/Cc35.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- has-holes
+t : ℕ
+t = let a : ℕ = ? in let b : K a = _ in let e : Is b a = is in b
+=== 01/Cc36.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- has-holes
+t : ℕ
+t = let a : ℕ = _ in let h : K a = ? in let e : Is a h = is in a
+=== 01/Cc37.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let a : ℕ = _ in let h : Tag a = ? in let e : Is a (usef a h) = is in a
+=== 01/Cc38.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected CannotInfer match-needs-what-is-still-open
+t : ℕ
+t = let a : ℕ = _ in let w : Tag a → ℕ = λ t. elim t [ tag m ↦ m ] in let t : Tag a = _ in let e : Is a (w t) = is in 0
+=== 01/Cc39.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let A : Type 0 = _ in let f : A → A = λ x. x in let e : Id (Type 0) A (A → A) = refl in 0
+=== 01/Cc4.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- rejected TypeMismatch index-of-a-constructor
+t : ℕ
+t = let n : ℕ = _ in let t : Tag n = _ in let e : Is n (usef n t) = is in n
+=== 01/Cc40.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let A : Type 0 = _ in let x : A = _ in let y : A → ℕ = _ in let e : Id (Type 0) A (Tag (y x)) = refl in 0
+=== 01/Cc5.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let a : ℕ = _ in let p : Path ℕ a 0 = _ in let e : Is a (p 1) = is in a
+=== 01/Cc6.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let a : ℕ = _ in let p : Path ℕ a 0 = _ in let e : Is a (p 0) = is in a
+=== 01/Cc7.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let a : ℕ = _ in let p : Path ℕ a 0 = _ in let e : (i : 𝕀) → Is a (p i) = λ i. is in a
+=== 01/Cc8.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+-- unsolved
+t : ℕ
+t = let a : 𝕀 → ℕ = λ i. _ in let p : Path ℕ (a 0) (a 1) = _ in let e : (i : 𝕀) → Is (a i) (p i) = λ i. is in a 0
+=== 01/Cc9.antt
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record Unit : Type 0 where
+
+data Box (A : Type 0) (a : A) : Type 0 where
+  box : Box A a
+
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
+
+-- axiom
+axiom s : (A : Type 0) → ℕ → A
+-- axiom
+axiom k : ℕ → Unit
+-- axiom
+axiom fn : ℕ → ℕ
+
+data Is {A : Type 0} (a : A) : A → Type 0 where
+  is : Is a a
+
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+idx : (n : ℕ) → Tag n → ℕ
+idx n t = n
+-- axiom
+axiom usef : (n : ℕ) → Tag n → ℕ
+abbrev K : ℕ → Type 0
+K n = ℕ
+-- axiom
+axiom g : ℕ → ℕ
+t : ℕ
+t = let a : 𝕀 → ℕ = λ i. _ in let p : Path ℕ (a 0) (a 1) = _ in let e : (i : 𝕀) → Is (p i) (a i) = λ i. is in let f : (i : 𝕀) → Is (a i) 2 = λ i. is in a 0
+=== 01/Lib.antt
+pub mod Cc1
+pub mod Cc2
+pub mod Cc3
+pub mod Cc4
+pub mod Cc5
+pub mod Cc6
+pub mod Cc7
+pub mod Cc8
+pub mod Cc9
+pub mod Cc10
+pub mod Cc11
+pub mod Cc12
+pub mod Cc13
+pub mod Cc14
+pub mod Cc15
+pub mod Cc16
+pub mod Cc17
+pub mod Cc18
+pub mod Cc19
+pub mod Cc20
+pub mod Cc21
+pub mod Cc22
+pub mod Cc23
+pub mod Cc24
+pub mod Cc25
+pub mod Cc26
+pub mod Cc27
+pub mod Cc28
+pub mod Cc29
+pub mod Cc30
+pub mod Cc31
+pub mod Cc32
+pub mod Cc33
+pub mod Cc34
+pub mod Cc35
+pub mod Cc36
+pub mod Cc37
+pub mod Cc38
+pub mod Cc39
+pub mod Cc40

@@ -1,725 +1,485 @@
--- Copyright (c) 2025 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2015 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne, Markus Himmel, Lorenzo Luccioli, Alessio Rondelli, Etienne Marion
+-- Authors: Jeremy Avigad, Robert Y. Lewis, Johannes Hölzl, Mario Carneiro, Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Covering numbers
+-- # Metric spaces
 --
--- We define covering numbers of sets in a pseudo-metric space, which are minimal cardinalities of
--- `ε`-covers of sets by closed balls.
--- We also define the packing number, which is the maximal cardinality of an `ε`-separated set.
+-- This file defines metric spaces and shows some of their basic properties.
 --
--- We prove inequalities between these covering and packing numbers.
+-- Many definitions and theorems expected on metric spaces are already introduced on uniform spaces
+-- and topological spaces. This includes open and closed sets, compactness, completeness, continuity
+-- and uniform continuity.
 --
 -- ## Main definitions
 --
--- * `Metric.external_covering_number`: the external covering number of a set `A` for radius `ε` is
---   the minimal cardinality (in `ℕ∞`) of an `ε`-cover.
--- * `Metric.covering_number`: the covering number (or internal covering number) of a set `A` for
---   radius `ε` is the minimal cardinality (in `ℕ∞`) of an `ε`-cover contained in `A`.
--- * `Metric.packing_number`: the packing number of a set `A` for radius `ε` is the maximal
---   cardinality of an `ε`-separated set in `A`.
+-- * `MetricSpace α`: A pseudometric space with the guarantee `dist x y ≡ 𝟘 → x ≡ y`.
+-- * `MetricSpace.of_dist_topology`: Construct a metric space from a compatible topology and
+--   distance.
+-- * `MetricSpace.replace_uniformity`, `MetricSpace.replace_topology`,
+--   `MetricSpace.replace_bornology`: Tools to construct a metric space on a type with a
+--   pre-existing uniformity, topology, or bornology in such a way that these structures are
+--   preserved.
 --
--- We define sets achieving these minimal/maximal cardinalities when they exist:
--- * `Metric.minimal_cover`: a finite internal `ε`-cover of a set `A` by closed balls with minimal
---   cardinality.
--- * `Metric.maximal_separated_set`: a finite `ε`-separated subset of a set `A` with maximal
---   cardinality.
+-- ## Main results
 --
--- ## Main statements
+-- * `dist-eq-zero`, `dist-pos`, `eq_of_forall_dist-le`, `eq_of_nndist-eq-zero`: core
+--   characterizations of equality via distance.
 --
--- We have the following inequalities between covering and packing numbers:
--- * `Metric.external_covering_number-le-covering_number`: external covering number ≤ covering
---   number.
--- * `Metric.packing_number-two-mul-le-external_covering_number`: packing number for `# 2 * ε` ≤
---   external covering number for `ε`.
--- * `Metric.covering_number-le-packing_number`: covering number ≤ packing number.
--- * `Metric.covering_number-two-mul-le-external_covering_number`: covering number for `# 2 * ε` ≤
---   external covering number for `ε`.
+-- ## Implementation notes
+-- A lot of elementary properties don't require `eq_of_dist-eq-zero`, hence are stated and proven
+-- for `PseudoMetricSpace`s in `mathlib.Topology.MetricSpace.Pseudo.Defs`.
 --
--- The covering number is not monotone for set inclusion (because the cover must be contained
--- in the set), but we have the following inequality:
--- * `Metric.covering_number-subset-le`: if `A ⊆ B`, then
---   `Metric.covering_number ε A ≤ Metric.covering_number (ε / # 2) B`.
+-- ## Tags
 --
--- ## References
---
--- * [R. Vershynin, *High-dimensional probability*][vershynin2018high]
+-- metric, pseudometric space, dist
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Hom.Ring use
-    OrderRingHom-coded, OrderRingHom-fun_like, OrderRingHom-order_hom_class
-use mathlib.Algebra.Order.SuccPred.Basic.Order
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
+from mathlib.Base.Encode use the
+from mathlib.Basic.EnnReal.Basic use EnnReal-has_zero
 use mathlib.Basic.EnnReal.Basic.EnnReal
-use mathlib.Basic.Rel.Cover.SetRel
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Grind.Lemmas.Grind
-use mathlib.Core.SimpLemmas.Eq
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Instances.Parts.Topology use
-    basics, cardinals, complete_lattices, extended_naturals, extended_real_line, metric_spaces,
-    ordered_rings, semirings, sets
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Hom.Basic.OrderHomClass
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.NnReal.Defs use NnReal-has_zero
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Basic.Real.Basic use Real-field, ℝ, 𝟘ℝ
+use mathlib.Core.Core.Subsingleton
+from mathlib.Instances.Parts.Ring use
+    basics, complete_lattices, filters, finiteness, ordered_rings, real_field, sets, type_tags
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Bounds.Basic use i_inf-top
+from mathlib.Order.Filter.Basic use Filter-complete_lattice, Filter-unique
+from mathlib.Order.Filter.Defs use Filter, Filter-coded, 𝓟◌
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero,
-    DivisionSemiring-to_semiring, Semifield-to_division_semiring, add-le-add, nonpos_iff_eq-zero,
-    two-mul, zero-le, #◌
-from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-comm_semiring, NnReal-semifield, ℝ≥0, ↑ℝ≥0∞◌
+    AddMonoid-to_add_zero_class, Field-to_semifield, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    add-zero, mul_zero_class_of_semiring
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, ap, by_em, dec, enc, eq_self, iff_by, in_all, in_all₃, in_and,
-    in_ex, in_exists, in_true, insert, le_of_le_of_eq, logicᵖ, obtain, obtain₃, of_eq-true, of_true,
-    or_elim, out_eq, out_ex, out_false, propext, refl, subst, suppose_not, sym, Ω, ∀ᵖ, ∃, ∃ᵖ, ∅,
-    ∥∥₁_congr, ∥∥₁_map, ⊥ᵖ, 𝟘, 𝟙, ↥◌, ◌*◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, Empty, PUnit, ap, back, codes, enc, eq-true, eq_comm, eqv, in_eq, in_refl, law,
+    or_elim, out_eq, refl, sym, ∀ᵖ, ∃ᵖ, 𝟘, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌>◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set, InjOn,
-    LinearOrder-to_decidable_eq, LinearOrder-to_partial_order, Not-decidable,
-    SemilatticeInf-to_partial_order, Set, dite, exists_eq, exists_eq_right_rightᵖ, exists_eq_rightᵖ,
-    exists_propᵖ, forall_eqᵖ, i_inf-Subtype, i_inf-and, i_inf-const_mono, i_inf-eq-topᵖ,
-    i_inf-i_inf-eq_left, i_inf-le, i_inf-le_of_le, i_inf-lt-topᵖ, i_inf-pos, i_inf_mono, i_inf₂-le,
-    i_sup-Subtype, i_sup-and, i_sup-i_sup-eq_left, i_sup-le_iff, i_sup-le_iffᵖ, i_sup-pos,
-    imp_selfᵖ, le-i_inf, le-i_inf_iff, le-i_inf_iffᵖ, le-i_sup_of_le, le-i_sup₂_of_le, le-top,
-    le_antisymm, le_of_eq, le_refl, le_rfl, le_trans, not-le, not-lt, not-not, not_forallᵖ,
-    not_iff_not, ⊤, ◌''◌, ◌≤⟨◌⟩◌, ◌⊆ᵖ◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace,
-    PseudoEMetricSpace-to_uniform_space, edist, edist_comm, edist_self, edist_triangle
-from mathlib.SolverAdapter.Field use by_semifield
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-use mathlib.Topology.MetricSpace as Up
-from mathlib.Topology.MetricSpace.Isometry use Isometry
+    Empty-coded, Empty-is_empty, Empty-subsingleton, OrderDual, OrderDual-coded,
+    Prod-is_empty_right, Prod-subsingleton, Set, eq_of_le_of_forall_lt_imp_le_of_dense,
+    i_inf_congr_Prop, le_antisymm_iff, le_refl, lt-or-eq_of_le, not-le, set_of, ⊤, ◌ᵒᵈ, ⨅◌, ｛◌｝ˢ
+from mathlib.Topology.Bornology.Basic use Bornology
+from mathlib.Topology.Defs.Basic use IsOpen, TopologicalSpace
+from mathlib.Topology.MetricSpace.Pseudo.Defs use
+    Additive-pseudo_metric_space, Dist, Dist-dist, Multiplicative-pseudo_metric_space,
+    OrderDual-pseudo_metric_space, PseudoMetricSpace, PseudoMetricSpace-coded,
+    PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_dist, PseudoMetricSpace-to_nndist,
+    PseudoMetricSpace-to_pseudo_emetric_space, closed_ball, dist, dist-nndist, dist_nonneg,
+    dist_self, nndist, sphere
+use mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace
+from mathlib.Topology.UniformSpace.Basic use Empty-uniform_space, PUnit-uniform_space
+from mathlib.Topology.UniformSpace.Defs use UniformSpace, uniformity-ne_bot, 𝓤◌, 𝓤⟬◌⟭
+use mathlib.Topology.UniformSpace.Defs.UniformSpace
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.ENat.Cardinal use to_enat
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use mk-le_of_Injective
-mod ENat where
-  pub from mathlib.Data.ENat.Lattice.ENat use
-      exists_eq-i_inf, exists_eq-i_sup_of_lt-top, i_inf-eq-zero, i_inf-eq-zeroᵖ, i_sup-eq-zero
-  pub from mathlib.Order.SuccPred.ENat.ENat use lt-add-one_iff
-  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.ENat use card
-mod InjOn where
-  pub from mathlib.Data.Set.Card.InjOn use encard-image
-  pub from mathlib.Data.Set.Function.InjOn use mono
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-pub mod Isometry where
-  pub from mathlib.Topology.MetricSpace.Cover.Isometry use IsCover-image_iff
-  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use injective
-
+pub mod Additive where
+  pub from mathlib.Algebra.Group.TypeTags.Basic.Additive use of_mul·, to_mul·
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Additive use pseudo_metric_space
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Bornology use of_dist
+mod Dist where
+  pub from mathlib.Topology.MetricSpace.DefsCasts.Dist use via_additive, via_multiplicative
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Dist use via_order_dual
+pub mod Empty where
+  pub from mathlib.Topology.UniformSpace.Basic.Empty use uniform_space
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use eq-top_of_NeBot, principal-univ
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comk
 pub mod Metric where
-  pub from mathlib.Topology.EMetricSpace.Diam.Metric use ediam, ediam-singleton
-  pub from mathlib.Topology.MetricSpace.Cover.Metric use IsCover
-  pub from mathlib.Topology.MetricSpace.Cover.Metric.IsCover use refl as IsCover-refl
-  pub from mathlib.Topology.MetricSpace.MetricSeparated.Metric use IsSeparated
-  unfoldable pub from mathlib.Topology.MetricSpace.Cover.Metric use IsCoverᵖ
-  unfoldable pub from mathlib.Topology.MetricSpace.MetricSeparated.Metric use IsSeparatedᵖ
-
-  pub mod IsCover where
-    pub from mathlib.Topology.MetricSpace.Cover.Metric.IsCover use
-        anti, empty_rightᵖ, emptyᵖ, mono_radius, singleton_of_ediam-le, zero
-
-  pub mod IsSeparated where
-    pub from mathlib.Topology.MetricSpace.MetricSeparated.Metric.IsSeparated use
-        empty, insert_of_not_mem, of_Subsingleton, of_Subsingletonᵖ, zeroᵖ
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      closed_ball-eq-empty, sphere-subset-closed_ball
+pub mod Multiplicative where
+  pub from mathlib.Algebra.Group.TypeTags.Basic.Multiplicative use of_add·, to_add·
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Multiplicative use pseudo_metric_space
+pub mod OrderDual where
+  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.OrderDual use pseudo_metric_space
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+pub mod PUnit where
+  pub from mathlib.Topology.UniformSpace.Basic.PUnit use uniform_space
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, not-Infiniteᵖ
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, eq-empty-or-Nonempty, mem-empty_iff_false, not-Nonempty_iff_eq-empty,
-      subset-empty_iffᵖ, subset_def
-  pub from mathlib.Data.Set.Card.Set use
-      encard-empty, encard-eq-top_iffᵖ, encard-eq-zero, encard-eq-zeroᵖ, encard-image-le,
-      encard-insert_of_not_mem, encard-le-encard, encard-lt-top_iff, encard-lt-top_iffᵖ,
-      encard-ne-top_iff, encard-singleton
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff, range-subset_iff, subset-preimage-image
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-subset, singleton-Nonempty, singleton-ne-empty, singleton-subset_iff,
-      singleton-subset_iffᵖ
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-range, range
-  unfoldable pub from mathlib.Data.Set.Card.Set use encard
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use eq
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton, univ
 
   pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use empty, singleton
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use anti, empty, singleton
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Data.Subtype.Basic.Subtype use existsᵖ
+mod Root where
+  unfoldable pub from mathlib.Topology.MetricSpace.Pseudo.Defs use dist
+
+-- A metric space is a type endowed with a `ℝ`-valued distance `dist` satisfying
+-- `dist x y ≡ 𝟘 ↔ x ≡ y`, commutativity `dist x y ≡ dist y x`, and the triangle inequality
+-- `dist x z ≤ dist x y + dist y z`.
+--
+-- See pseudometric spaces (`PseudoMetricSpace`) for the similar class with the
+-- `dist x y ≡ 𝟘 ↔ x ≡ y` assumption weakened to `dist x x ≡ 𝟘`.
+--
+-- Any metric space is a T1 topological space and a uniform space (see `TopologicalSpace`,
+-- `T1Space`, `UniformSpace`), where the topology and uniformity come from the metric.
+--
+-- We make the uniformity/topology part of the data instead of deriving it from the metric.
+pub record MetricSpace {ℓ} (α : Type ℓ) : Type ℓ where
+  pub to_pseudo_metric_space : PseudoMetricSpace α
+  pub open to_pseudo_metric_space use *
+  pub eq_of_dist_eq_zero' :
+      let instance i = to_pseudo_metric_space in (x y : α) → dist x y ≡ 𝟘 → x ≐ y
+
+pub mod MetricSpace where
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (MetricSpace α)
+  coded = hlevel (codes, PseudoMetricSpace.coded)
+
+  abbrev pub mk {ℓ} :
+      {α : Type ℓ} ⦃to_pseudo_metric_space : PseudoMetricSpace α⦄
+      (eq_of_dist_eq_zero : (x y : α) → dist x y ≡ 𝟘 → x ≐ y)
+      → MetricSpace α
+  mk ⦃to_pseudo_metric_space⦄ eq_of_dist_eq_zero = record {
+    to_pseudo_metric_space = to_pseudo_metric_space;
+    eq_of_dist_eq_zero' = eq_of_dist_eq_zero;
+  }
+
+  mod _ {ℓ} {α : Type ℓ} (x : MetricSpace α) where
+    abbrev pub via_order_dual : MetricSpace (α ᵒᵈ)
+    via_order_dual = record {
+      to_pseudo_metric_space = PseudoMetricSpace.via_order_dual x.to_pseudo_metric_space;
+      eq_of_dist_eq_zero' = unfold OrderDual in x.eq_of_dist_eq_zero';
+    }
+
+    abbrev pub via_additive : MetricSpace (Additive α)
+    via_additive = record {
+      to_pseudo_metric_space = PseudoMetricSpace.via_additive x.to_pseudo_metric_space;
+      eq_of_dist_eq_zero' = unfold Additive in x.eq_of_dist_eq_zero';
+    }
+
+    abbrev pub via_multiplicative : MetricSpace (Multiplicative α)
+    via_multiplicative = record {
+      to_pseudo_metric_space = PseudoMetricSpace.via_multiplicative x.to_pseudo_metric_space;
+      eq_of_dist_eq_zero' = unfold Multiplicative in x.eq_of_dist_eq_zero';
+    }
+
+  abbrev pub of_defaults {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃distα : Dist α⦄ (dist_self : (x : α) → Dist-dist x x ≐ 𝟘)
+      (dist_comm : (x y : α) → Dist-dist x y ≐ Dist-dist y x)
+      (dist_triangle : (x y z : α) → Dist-dist x z ≤ Dist-dist x y + Dist-dist y z)
+      (eq_of_dist_eq_zero : (x y : α) → Dist-dist x y ≡ 𝟘 → x ≐ y)
+      → MetricSpace α
+  of_defaults dist_self dist_comm dist_triangle eq_of_dist_eq_zero = record {
+    to_pseudo_metric_space = PseudoMetricSpace.of_defaults dist_self dist_comm dist_triangle;
+    eq_of_dist_eq_zero' = unfold dist in eq_of_dist_eq_zero;
+  }
+
+pub from MetricSpace use coded as MetricSpace-coded
+
+instance abbrev pub MetricSpace-to_pseudo_metric_space {ℓ} :
+    {α : Type ℓ} ⦃i : MetricSpace α⦄ → PseudoMetricSpace α
+MetricSpace-to_pseudo_metric_space ⦃i⦄ = i.to_pseudo_metric_space
+
+pub mod MetricSpace where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub eq_of_dist-eq-zero : ⦃i : MetricSpace α⦄ {x y : α} → dist x y ≡ 𝟘 → x ≡ y
+    eq_of_dist-eq-zero ⦃i⦄ {x} {y} h = out_eq (enc i.eq_of_dist_eq_zero' ⬝ x ⬝ y ⬝ in_eq h)
+
+    -- Two metric space structures with the same distance coincide.
+    pub ext : {m m' : MetricSpace α} (h : m.to_dist ≡ m'.to_dist) → m ≡ m'
+    ext {m} {m'} h =
+        let e : m.to_pseudo_metric_space ≡ m'.to_pseudo_metric_space = PseudoMetricSpace.ext h in
+        λ i. record {
+          to_pseudo_metric_space = e i;
+          eq_of_dist_eq_zero' = rw (back e i) m.eq_of_dist_eq_zero';
+        }
+
+    pub ext_iff : {m m' : MetricSpace α} → m ≡ m' ↔ m.to_dist ≡ m'.to_dist
+    ext_iff = (ap λ z. z.to_dist, ext)
+
+    -- Construct a metric space structure whose underlying topological space structure agrees with a
+    -- pre-existing topology which is compatible with a given distance function.
+    abbrev pub of_dist_topology :
+        ⦃tα : TopologicalSpace α⦄ (dist : α → α → ℝ) (dist_self : (x : α) → dist x x ≐ 𝟘)
+        (dist_comm : (x y : α) → dist x y ≐ dist y x)
+        (dist_triangle : (x y z : α) → dist x z ≤ dist x y + dist y z)
+        (H : (s : Set α)
+          → IsOpen s ↔ (
+              (x : α) → x ∈ s → El (∃ᵖ λ (ε : ℝ). ε >ᵖ 𝟘 ∧ᵖ ∀ᵖ λ (y : α). dist x y <ᵖ ε →ᵖ y ∈ᵖ s)))
+        (eq_of_dist_eq_zero : (x y : α) → dist x y ≡ 𝟘 → x ≐ y)
+        → MetricSpace α
+    of_dist_topology dist dist_self dist_comm dist_triangle H eq_of_dist_eq_zero = record {
+      to_pseudo_metric_space =
+          PseudoMetricSpace.of_dist_topology dist dist_self dist_comm dist_triangle H;
+      eq_of_dist_eq_zero' = unfold Root.dist in eq_of_dist_eq_zero;
+    }
+
+mod _ {ℓ} {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃metγ : MetricSpace γ⦄ {x y : γ} where
+  pub eq_of_dist-eq-zero : dist x y ≡ 𝟘 → x ≡ y
+  eq_of_dist-eq-zero h = search MetricSpace.eq_of_dist-eq-zero
+
+  pub dist-eq-zero : dist x y ≡ 𝟘 ↔ x ≡ y
+  dist-eq-zero = (eq_of_dist-eq-zero, λ e. rw e (dist_self y))
+
+  pub zero-eq-dist : 𝟘 ≡ dist x y ↔ x ≡ y
+  zero-eq-dist = grind (eq_comm, dist-eq-zero)
+
+  pub dist-ne-zero : dist x y ≢ 𝟘 ↔ x ≢ y
+  dist-ne-zero = (λ n e. n (dist-eq-zero.1 e), λ n e. n (dist-eq-zero.0 e))
+
+  pub dist-le-zero : dist x y ≤ 𝟘 ↔ x ≡ y
+  dist-le-zero = (λ h. eq_of_dist-eq-zero (le_antisymm_iff.1 (h, dist_nonneg {α = γ})),
+      λ e. (le_antisymm_iff.0 (dist-eq-zero.1 e)).0)
+
+  pub dist-pos : 𝟘 < dist x y ↔ x ≢ y
+  dist-pos = (λ h e. not-le.1 h (dist-le-zero.1 e), λ n. not-le.0 λ le. n (dist-le-zero.0 le))
+
+  pub eq_of_forall_dist-le : (h : (ε : ℝ) → ε > 𝟘 → dist x y ≤ ε) → x ≡ y
+  eq_of_forall_dist-le h =
+      eq_of_dist-eq-zero (eq_of_le_of_forall_lt_imp_le_of_dense (dist_nonneg {α = γ}) h)
+
+  pub dist-eq-zeroᵖ : dist x y ≡ᵖ 𝟘 ≡ x ≡ᵖ y
+  dist-eq-zeroᵖ = eqv dist-eq-zero
+
+  -- Deduce the equality of points from the vanishing of the nonnegative distance
+  pub eq_of_nndist-eq-zero : nndist x y ≡ 𝟘 → x ≡ y
+  unfolding NnReal.mk NnReal.to_real dist nndist
+  eq_of_nndist-eq-zero h = dist-eq-zero.0 (NnReal.eq_iff.0 h)
+
+  -- Characterize the equality of points as the vanishing of the nonnegative distance
+  pub nndist-eq-zero : nndist x y ≡ 𝟘 ↔ x ≡ y
+  unfolding NnReal.mk NnReal.to_real
+  nndist-eq-zero =
+      Iff.trans NnReal.eq_iff
+        (λ h. dist-eq-zero.0 (dist-nndist x y ∙ h), λ e. sym (dist-nndist x y) ∙ dist-eq-zero.1 e)
+
+  pub zero-eq-nndist : 𝟘 ≡ nndist x y ↔ x ≡ y
+  unfolding NnReal.mk NnReal.to_real dist nndist
+  zero-eq-nndist = Iff.trans NnReal.eq_iff zero-eq-dist
 
 pub mod Metric where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
-    -- The external covering number of a set `A` in `X` for radius `ε` is the minimal cardinality
-    -- (in `ℕ∞`) of an `ε`-cover by points in `X` (not necessarily in `A`).
-    unfoldable pub external_covering_number : (ε : ℝ≥0) (A : Set X) → ℕ∞
-    external_covering_number ε A = ⨅ λ (C : Set X). ⨅ λ (_ : IsCover ε A C). Set.encard C
+  mod _ {ℓ} {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃metγ : MetricSpace γ⦄ where
+    pub closed_ball-zero : {x : γ} → closed_ball x 𝟘 ≡ ｛ x ｝ˢ
+    unfolding Set.Unwrapᵖ Set.singleton closed_ball ◌∈ᵖ◌
+    closed_ball-zero = Set.ext λ z. (λ h. in_eq (dist-le-zero.0 h), λ h. dist-le-zero.1 (out_eq h))
 
-    -- The covering number (or internal covering number) of a set `A` for radius `ε` is
-    -- the minimal cardinality (in `ℕ∞`) of an `ε`-cover contained in `A`.
-    unfoldable pub covering_number : (ε : ℝ≥0) (A : Set X) → ℕ∞
-    covering_number ε A = ⨅ λ (C : Set X). ⨅ λ (_ : C ⊆ A). ⨅ λ (_ : IsCover ε A C). Set.encard C
+    pub sphere-zero : {x : γ} → sphere x 𝟘 ≡ ｛ x ｝ˢ
+    unfolding Set.Unwrapᵖ Set.singleton sphere ◌∈ᵖ◌ ◌≡ᵖ◌
+    sphere-zero =
+        Set.ext
+          λ z. (λ h. in_eq (dist-eq-zero.0 (out_eq h)), λ h. in_eq (dist-eq-zero.1 (out_eq h)))
 
-    -- The packing number of a set `A` for radius `ε` is the maximal cardinality (in `ℕ∞`)
-    -- of an `ε`-separated set in `A`.
-    unfoldable pub packing_number : (ε : ℝ≥0) (A : Set X) → ℕ∞
-    packing_number ε A =
-        ⨆ λ (C : Set X). ⨆ λ (_ : C ⊆ A). ⨆ λ (_ : IsSeparated (↑ℝ≥0∞ ε) C). Set.encard C
+    pub Subsingleton-closed_ball : (x : γ) {r : ℝ} (hr : r ≤ 𝟘) → Set.Subsingleton (closed_ball x r)
+    Subsingleton-closed_ball x hr =
+        or_elim (lt-or-eq_of_le hr) (λ lt. rw (closed_ball-eq-empty.1 lt) Set.Subsingleton.empty)
+          λ e. rw (e, closed_ball-zero) Set.Subsingleton.singleton
 
-    pub external_covering_number-empty : (ε : ℝ≥0) → external_covering_number ε ∅ ≡ 𝟘
-    unfolding external_covering_number
-    external_covering_number-empty ε =
-        simp (IsCover.emptyᵖ, i_inf-pos (of_eq-true refl), ENat.i_inf-eq-zero, Set.encard-eq-zero,
-            ∥∥₁_congr)
-          exists_eq
+    pub Subsingleton-sphere : (x : γ) {r : ℝ} (hr : r ≤ 𝟘) → Set.Subsingleton (sphere x r)
+    Subsingleton-sphere x hr =
+        grind (Subsingleton-closed_ball, sphere-subset-closed_ball, Set.Subsingleton.anti)
 
-    pub covering_number-empty : (ε : ℝ≥0) → covering_number ε ∅ ≡ 𝟘
-    unfolding covering_number
-    covering_number-empty ε = simp (Set.subset-empty_iffᵖ, IsCover.emptyᵖ,
-        i_inf-pos (of_eq-true refl), i_inf-i_inf-eq_left, Set.encard-empty)
+pub mod MetricSpace where
+  mod _ {ℓ} {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃U : UniformSpace γ⦄ (m : MetricSpace γ)
+      (H : 𝓤⟬ U ⟭
+        ≐ 𝓤⟬ (PseudoMetricSpace.to_pseudo_emetric_space
+            ⦃metα = m.to_pseudo_metric_space⦄).to_uniform_space ⟭) where
+    -- Build a new metric space from an old one where the bundled uniform structure is provably
+    -- equal to some given uniform structure.
+    abbrev pub replace_uniformity : MetricSpace γ
+    replace_uniformity = record {
+      to_pseudo_metric_space = PseudoMetricSpace.replace_uniformity m.to_pseudo_metric_space H;
+      eq_of_dist_eq_zero' = m.eq_of_dist_eq_zero';
+    }
 
-    pub packing_number-empty : (ε : ℝ≥0) → packing_number ε ∅ ≡ 𝟘
-    unfolding packing_number
-    packing_number-empty ε = simp (Set.subset-empty_iffᵖ, i_sup-i_sup-eq_left,
-        IsSeparated.of_Subsingletonᵖ Set.Subsingleton.empty, Set.encard-empty,
-        i_sup-pos (of_eq-true refl))
+    pub replace_uniformity-eq : replace_uniformity ≡ m
+    replace_uniformity-eq = ext refl
 
-    pub external_covering_number-eq-zero :
-        {A : Set X} {ε : ℝ≥0} → external_covering_number ε A ≡ 𝟘 ↔ A ≡ ∅
-    unfolding external_covering_number
-    external_covering_number-eq-zero = iff_by (
-        simp (ENat.i_inf-eq-zeroᵖ, Set.encard-eq-zeroᵖ, exists_propᵖ, exists_eq_rightᵖ,
-          IsCover.empty_rightᵖ))
+  mod _ {ℓ} {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃U : TopologicalSpace γ⦄ (m : MetricSpace γ)
+      (H : U ≐ m.to_topological_space) where
+    pub replace_topology-uniformity-eq :
+        𝓤⟬ UniformSpace.replace_topology m.to_uniform_space H ⟭
+        ≐ 𝓤⟬ (PseudoMetricSpace.to_pseudo_emetric_space
+            ⦃metα = m.to_pseudo_metric_space⦄).to_uniform_space ⟭
+    unfolding mathlib.Topology.UniformSpace.Defs.uniformity
+    replace_topology-uniformity-eq = in_refl
 
-    pub external_covering_number-pos_iff :
-        {A : Set X} {ε : ℝ≥0} → 𝟘 < external_covering_number ε A ↔ Set.Nonempty A
-    external_covering_number-pos_iff = not_iff_not.0 (
-        simp (not-lt {α = ℕ∞} {a = _}, nonpos_iff_eq-zero, external_covering_number-eq-zero,
-            Set.not-Nonempty_iff_eq-empty)
-          Iff.rfl)
+    -- Build a new metric space from an old one where the bundled topological structure is provably
+    -- equal to some given topological structure.
+    abbrev pub replace_topology : MetricSpace γ
+    replace_topology = replace_uniformity ⦃U = _⦄ m replace_topology-uniformity-eq
 
-    pub covering_number-eq-zero : {A : Set X} {ε : ℝ≥0} → covering_number ε A ≡ 𝟘 ↔ A ≡ ∅
-    unfolding covering_number Set Set.Subsetᵖ ∀ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌ ◌≤ᵖ◌
-    covering_number-eq-zero = iff_by (
-        simp (ENat.i_inf-eq-zeroᵖ, Set.encard-eq-zeroᵖ, exists_propᵖ, IsCover.empty_rightᵖ,
-          exists_eq_right_rightᵖ, logicᵖ))
+    pub replace_topology-eq : replace_topology ≡ m
+    replace_topology-eq = ext refl
 
-    pub covering_number-pos_iff : {A : Set X} {ε : ℝ≥0} → 𝟘 < covering_number ε A ↔ Set.Nonempty A
-    covering_number-pos_iff = not_iff_not.0 (
-        simp (not-lt {α = ℕ∞} {a = _}, nonpos_iff_eq-zero, covering_number-eq-zero,
-            Set.not-Nonempty_iff_eq-empty)
-          Iff.rfl)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Build a new metric space from an old one where the bundled bornology structure is provably
+    -- equal to some given bornology structure.
+    abbrev pub replace_bornology :
+        ⦃B : Bornology α⦄ (m : MetricSpace α)
+        (H : (s : Set α) → Bornology.IsBounded s ↔ Bornology.IsBounded ⦃borα = m.to_bornology⦄ s)
+        → MetricSpace α
+    replace_bornology ⦃B⦄ m H = record {
+      to_pseudo_metric_space =
+          record (PseudoMetricSpace.replace_bornology m.to_pseudo_metric_space H) {
+            to_bornology = B;
+          };
+      eq_of_dist_eq_zero' = m.eq_of_dist_eq_zero';
+    }
 
-    pub packing_number-eq-zero : {A : Set X} {ε : ℝ≥0} → packing_number ε A ≡ 𝟘 ↔ A ≡ ∅
-    unfolding packing_number
-    packing_number-eq-zero =
-        simp (ENat.i_sup-eq-zero, Set.encard-eq-zero)
-          (λ h. suppose_not λ h'.
-              obtain (Set.Nonempty.unfold (simp (← Set.Nonempty.iff_ne-empty) at h')) λ x hx.
-                Set.singleton-ne-empty x (
-                  h ｛ x ｝ˢ (simp Set.singleton-subset_iffᵖ hx)
-                    (IsSeparated.of_Subsingleton Set.Subsingleton.singleton)),
-            λ h. of_true (
-              simp (h, Set.subset-empty_iffᵖ, forall_eqᵖ,
-                IsSeparated.of_Subsingletonᵖ Set.Subsingleton.empty, eq_self, imp_selfᵖ)))
+    pub replace_bornology-eq :
+        ⦃m : MetricSpace α⦄ ⦃B : Bornology α⦄
+        (H : (s : Set α) → Bornology.IsBounded ⦃borα = B⦄ s ↔ Bornology.IsBounded ⦃borα = _⦄ s)
+        → replace_bornology ⦃B = B⦄ m H ≡ m
+    replace_bornology-eq H = ext refl
 
-    pub packing_number-pos_iff : {A : Set X} {ε : ℝ≥0} → 𝟘 < packing_number ε A ↔ Set.Nonempty A
-    packing_number-pos_iff = not_iff_not.0 (
-        simp (not-lt {α = ℕ∞} {a = _}, nonpos_iff_eq-zero, packing_number-eq-zero,
-            Set.not-Nonempty_iff_eq-empty)
-          Iff.rfl)
+pub mod Empty where
+  pub metric_space-dist-triangle : Empty → Empty → Empty → 𝟘ℝ ≤ 𝟘 + 𝟘
+  metric_space-dist-triangle _ _ _ = rw (add-zero 𝟘ℝ) (le_refl 𝟘)
 
-    pub external_covering_number-le-covering_number :
-        (ε : ℝ≥0) (A : Set X) → external_covering_number ε A ≤ covering_number ε A
-    unfolding covering_number external_covering_number
-    external_covering_number-le-covering_number ε A = dec (
-        simp (le-i_inf_iffᵖ,
-            λ (i : Set X).
-              le-i_inf_iffᵖ {ι = El (i ⊆ᵖ A)} {f = λ _. ⨅ λ (_ : IsCover ε A i). Set.encard i}
-                {a = ⨅ λ (C : Set X). ⨅ λ (_ : IsCover ε A C). Set.encard C},
-            λ (i : Set X).
-              le-i_inf_iffᵖ {ι = IsCover ε A i} {f = λ _. Set.encard i}
-                {a = ⨅ λ (C : Set X). ⨅ λ (_ : IsCover ε A C). Set.encard C})
-          (in_all₃ λ C _. i_inf₂-le {κ = IsCover ε A} C))
+  pub metric_space-dist_comm : Empty → Empty → 𝟘ℝ ≐ 𝟘
+  metric_space-dist_comm _ _ = in_refl
 
-  pub mod IsCover where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {A C : Set X}
-        {ε : ℝ≥0} where
-      pub external_covering_number-le-encard :
-          (hC : IsCover ε A C) → external_covering_number ε A ≤ Set.encard C
-      unfolding external_covering_number
-      external_covering_number-le-encard hC = i_inf₂-le C hC
+  instance abbrev pub metric_space : MetricSpace Empty
+  metric_space = record {
+    to_pseudo_metric_space = record {
+      to_dist = record { dist = λ _ _. 𝟘 };
+      dist_self' = unfold dist in λ _. in_refl;
+      dist_comm' = unfold dist in metric_space-dist_comm;
+      dist_triangle' = unfold dist in metric_space-dist-triangle;
+      edist = λ _ _. 𝟘;
+      edist_dist' = unfold NnReal.mk NnReal.to_real dist in λ _ _. in_eq (EnnReal.coe-NnReal-eq 𝟘);
+      to_uniform_space = uniform_space;
+      uniformity_dist' =
+          unfold dist in
+          in_eq
+            (Subsingleton.elim (𝓤 Empty) (⨅ λ (ε : ℝ). ⨅ λ (_ : ε > 𝟘). 𝓟 (set_of λ _. 𝟘 <ᵖ ε)));
+      to_bornology = Bornology.of_dist (λ _ _. 𝟘) metric_space-dist_comm metric_space-dist-triangle;
+      cobounded_sets' = unfold Filter.comk Set ◌∈ᵖ◌ dist in in_refl;
+    };
+    eq_of_dist_eq_zero' = unfold law in λ x y _. in_eq (Subsingleton.elim x y);
+  }
 
-      pub covering_number-le-encard :
-          (h_subset : C ⊆ A) (hC : IsCover ε A C) → covering_number ε A ≤ Set.encard C
-      unfolding covering_number
-      covering_number-le-encard h_subset hC =
-          le_trans (i_inf₂-le C h_subset) (i_inf-le (λ _. Set.encard C) hC)
+pub from Empty use metric_space as Empty-metric_space
 
-  pub mod IsSeparated where
-    pub encard-le-packing_number {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {A C : Set X} {ε : ℝ≥0}
-        (h_subset : C ⊆ A) (hC : IsSeparated (↑ℝ≥0∞ ε) C)
-        → Set.encard C ≤ packing_number ε A
-    unfolding packing_number
-    encard-le-packing_number {C} h_subset hC = le-i_sup₂_of_le C h_subset (le-i_sup_of_le hC le_rfl)
+pub mod PUnit where
+  pub metric_space-dist_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → 𝟘ℝ ≐ 𝟘
+  metric_space-dist_comm _ _ = in_refl
 
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
-    pub external_covering_number-le-encard_self :
-        {ε : ℝ≥0} (A : Set X) → external_covering_number ε A ≤ Set.encard A
-    external_covering_number-le-encard_self {ε} A =
-        IsCover.external_covering_number-le-encard (IsCover-refl ε A)
+  pub metric_space-dist-triangle {ℓ} : PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → 𝟘ℝ ≤ 𝟘 + 𝟘
+  metric_space-dist-triangle _ _ _ = rw (add-zero 𝟘ℝ) (le_refl 𝟘)
 
-    pub covering_number-le-encard_self : {ε : ℝ≥0} (A : Set X) → covering_number ε A ≤ Set.encard A
-    covering_number-le-encard_self {ε} A =
-        IsCover.covering_number-le-encard (Std.le_refl A) (IsCover-refl ε A)
+  pub metric_space-uniformity-dist {ℓ} :
+      𝓤 (PUnit {ℓ}) ≐ ⨅ λ (ε : ℝ). ⨅ λ (_ : ε > 𝟘). 𝓟 (set_of λ _. 𝟘 <ᵖ ε)
+  unfolding Set.univ
+  metric_space-uniformity-dist = in_eq (
+      simp (Filter.eq-top_of_NeBot (𝓤 PUnit),
+        λ (ε : ℝ).
+          i_inf_congr_Prop {α = Filter (PUnit {ℓ} × PUnit {ℓ})} {f₁ = λ _. 𝓟 (set_of λ _. 𝟘 <ᵖ ε)}
+            {f₂ = λ _. ⊤} (Iff.rfl {A = El (ε >ᵖ 𝟘)}) λ x. simp (eq-true x, Filter.principal-univ),
+        λ (ε : ℝ). i_inf-top {α = Filter (PUnit {ℓ} × PUnit {ℓ})} {ι = El (𝟘 <ᵖ ε)},
+        the (i_inf-top {α = Filter (PUnit {ℓ} × PUnit {ℓ})})))
 
-    pub packing_number-le-encard_self : {ε : ℝ≥0} (A : Set X) → packing_number ε A ≤ Set.encard A
-    unfolding packing_number
-    packing_number-le-encard_self {ε} A = dec (
-        simp (i_sup-le_iffᵖ,
-            λ (i : Set X).
-              i_sup-le_iffᵖ {ι = El (i ⊆ᵖ A)}
-                {f = λ _. ⨆ λ (_ : IsSeparated (↑ℝ≥0∞ ε) i). Set.encard i} {a = Set.encard A},
-            λ (i : Set X).
-              i_sup-le_iffᵖ {ι = IsSeparated (↑ℝ≥0∞ ε) i} {f = λ _. Set.encard i}
-                {a = Set.encard A})
-          (in_all₃ λ x hC _. Set.encard-le-encard (dec hC)))
+  instance abbrev pub metric_space {ℓ} : MetricSpace (PUnit {ℓ})
+  metric_space = record {
+    to_pseudo_metric_space = record {
+      to_dist = record { dist = λ _ _. 𝟘 };
+      dist_self' = unfold dist in λ _. in_refl;
+      dist_comm' = unfold dist in metric_space-dist_comm;
+      dist_triangle' = unfold dist in metric_space-dist-triangle;
+      edist = λ _ _. 𝟘;
+      edist_dist' = unfold NnReal.mk NnReal.to_real dist in λ _ _. in_eq (EnnReal.coe-NnReal-eq 𝟘);
+      to_uniform_space = uniform_space;
+      uniformity_dist' = unfold dist in metric_space-uniformity-dist;
+      to_bornology = Bornology.of_dist (λ _ _. 𝟘) metric_space-dist_comm metric_space-dist-triangle;
+      cobounded_sets' = unfold Filter.comk Set ◌∈ᵖ◌ dist in in_refl;
+    };
+    eq_of_dist_eq_zero' = unfold law in λ x y _. in_eq (Subsingleton.elim x y);
+  }
 
-    pub external_covering_number_anti : {A : Set X} {ε δ : ℝ≥0} (h : ε ≤ δ)
-        → external_covering_number δ A ≤ external_covering_number ε A
-    unfolding external_covering_number
-    external_covering_number_anti h = i_inf_mono λ _. i_inf-const_mono (IsCover.mono_radius h)
+pub from PUnit use metric_space as PUnit-metric_space
 
-    pub covering_number_anti :
-        {A : Set X} {ε δ : ℝ≥0} (h : ε ≤ δ) → covering_number δ A ≤ covering_number ε A
-    unfolding covering_number
-    covering_number_anti h =
-        i_inf_mono λ _. i_inf_mono λ _. i_inf-const_mono (IsCover.mono_radius h)
+-- ### `Additive`, `Multiplicative`
+--
+-- The distance on those type synonyms is inherited without change.
 
-    pub external_covering_number_mono_Set : {A B : Set X} {ε : ℝ≥0} (h : A ⊆ B)
-        → external_covering_number ε A ≤ external_covering_number ε B
-    unfolding external_covering_number
-    external_covering_number_mono_Set {A} {B} {ε} h = dec (
-        simp le-i_inf_iffᵖ
-          (in_all₂ λ C hC. i_inf-le_of_le C (i_inf-le_of_le (IsCover.anti h hC) le_rfl)))
+pub mod Additive where
+  instance abbrev pub has_dist {ℓ} : {X : Type ℓ} ⦃distX : Dist X⦄ → Dist (Additive X)
+  has_dist ⦃distX⦄ = Dist.via_additive distX
 
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃metE : EMetricSpace E⦄ (A : Set E) where
-    pub external_covering_number-zero : external_covering_number 𝟘 A ≡ Set.encard A
-    unfolding external_covering_number
-    external_covering_number-zero =
-        le_antisymm (external_covering_number-le-encard_self A)
-          (le-i_inf λ _. le-i_inf λ hC₁. Set.encard-le-encard (simp IsCover.zero at hC₁))
+pub from Additive use has_dist as Additive-has_dist
 
-    pub covering_number-zero : covering_number 𝟘 A ≡ Set.encard A
-    covering_number-zero = le_antisymm (covering_number-le-encard_self A) (
-        rw (← Up.CoveringNumbers.Metric.external_covering_number-zero)
-          (external_covering_number-le-covering_number 𝟘 A))
+pub mod Multiplicative where
+  instance abbrev pub has_dist {ℓ} : {X : Type ℓ} ⦃distX : Dist X⦄ → Dist (Multiplicative X)
+  has_dist ⦃distX⦄ = Dist.via_multiplicative distX
 
-    pub packing_number-zero : packing_number 𝟘 A ≡ Set.encard A
-    unfolding packing_number
-    packing_number-zero = le_antisymm (packing_number-le-encard_self A) (
-        le-i_sup_of_le {α = ℕ∞} A (
-          simp (Std.le_reflᵖ {α = Set E}, Std.le_reflᵖ {α = ℕ∞}, IsSeparated.zeroᵖ,
-              i_sup-pos (of_eq-true refl))
-            in_true))
+pub from Multiplicative use has_dist as Multiplicative-has_dist
 
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
-    pub covering_number-eq-one_of_ediam-le :
-        {A : Set X} {ε : ℝ≥0} (h_nonempty : Set.Nonempty A) (hA : ediam A ≤ ↑ℝ≥0∞ ε)
-        → covering_number ε A ≡ 𝟙
-    unfolding Set.Nonemptyᵖ
-    covering_number-eq-one_of_ediam-le {A} {ε} h_nonempty hA =
-        le_antisymm
-          (obtain (out_ex h_nonempty) λ a ha.
-            _
-            ≤⟨ IsCover.covering_number-le-encard (simp Set.singleton-subset_iff ha)
-                (IsCover.singleton_of_ediam-le hA ha) ⟩
-              Set.encard ｛ a ｝ˢ ≤∎⟨ rw Set.encard-singleton (Std.le_refl 𝟙) ⟩)
-          (grind only (Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄ {x = covering_number ε A},
-            covering_number-pos_iff, h_nonempty))
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃distX : Dist X⦄ where
+  pub dist-of_mul : (a b : X) → dist (Additive.of_mul· a) (Additive.of_mul· b) ≡ dist a b
+  unfolding Additive DFunLike.coe
+  dist-of_mul a b = refl
 
-    pub external_covering_number-eq-one_of_ediam-le :
-        {A : Set X} {ε : ℝ≥0} (h_nonempty : Set.Nonempty A) (hA : ediam A ≤ ↑ℝ≥0∞ ε)
-        → external_covering_number ε A ≡ 𝟙
-    external_covering_number-eq-one_of_ediam-le {A} {ε} h_nonempty hA =
-        le_antisymm
-          (le_of_le_of_eq (external_covering_number-le-covering_number ε A)
-            (covering_number-eq-one_of_ediam-le h_nonempty hA))
-          ((Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1
-            (external_covering_number-pos_iff.1 h_nonempty))
+  pub dist-of_add :
+      (a b : X) → dist (Multiplicative.of_add· a) (Multiplicative.of_add· b) ≡ dist a b
+  unfolding DFunLike.coe Multiplicative
+  dist-of_add a b = refl
 
-    pub external_covering_number-le-one_of_ediam-le :
-        {A : Set X} {ε : ℝ≥0} (hA : ediam A ≤ ↑ℝ≥0∞ ε) → external_covering_number ε A ≤ 𝟙
-    external_covering_number-le-one_of_ediam-le {A} hA =
-        or_elim (Set.eq-empty-or-Nonempty A)
-          (λ h_eq_empty. rw (external_covering_number-eq-zero.1 h_eq_empty) zero-le)
-          λ h_nonempty. le_of_eq (external_covering_number-eq-one_of_ediam-le h_nonempty hA)
+  pub dist-to_mul : (a b : Additive X) → dist (Additive.to_mul· a) (Additive.to_mul· b) ≡ dist a b
+  unfolding DFunLike.coe dist
+  dist-to_mul a b = refl
 
-    pub covering_number-le-one_of_ediam-le :
-        {A : Set X} {ε : ℝ≥0} (hA : ediam A ≤ ↑ℝ≥0∞ ε) → covering_number ε A ≤ 𝟙
-    covering_number-le-one_of_ediam-le {A} hA =
-        or_elim (Set.eq-empty-or-Nonempty A)
-          (λ h_eq_empty. rw (covering_number-eq-zero.1 h_eq_empty) zero-le)
-          λ h_nonempty. le_of_eq (covering_number-eq-one_of_ediam-le h_nonempty hA)
+  pub dist-to_add : (a b : Multiplicative X)
+      → dist (Multiplicative.to_add· a) (Multiplicative.to_add· b) ≡ dist a b
+  unfolding DFunLike.coe dist
+  dist-to_add a b = refl
 
-    pub covering_number-singleton : (ε : ℝ≥0) (x : X) → covering_number ε ｛ x ｝ˢ ≡ 𝟙
-    covering_number-singleton ε x =
-        covering_number-eq-one_of_ediam-le (Set.singleton-Nonempty x) (rw ediam-singleton zero-le)
+pub mod Additive where
+  instance abbrev pub metric_space {ℓ} :
+      {X : Type ℓ} ⦃metX : MetricSpace X⦄ → MetricSpace (Additive X)
+  metric_space ⦃metX⦄ = record {
+    to_pseudo_metric_space = pseudo_metric_space;
+    eq_of_dist_eq_zero' = (MetricSpace.via_additive metX).eq_of_dist_eq_zero';
+  }
 
-    pub external_covering_number-singleton :
-        (ε : ℝ≥0) (x : X) → external_covering_number ε ｛ x ｝ˢ ≡ 𝟙
-    external_covering_number-singleton ε x =
-        external_covering_number-eq-one_of_ediam-le (Set.singleton-Nonempty x)
-          (rw ediam-singleton zero-le)
+pub from Additive use metric_space as Additive-metric_space
 
-    pub packing_number-singleton : (ε : ℝ≥0) (x : X) → packing_number ε ｛ x ｝ˢ ≡ 𝟙
-    unfolding packing_number
-    packing_number-singleton ε x =
-        le_antisymm
-          (le_of_le_of_eq (packing_number-le-encard_self ｛ x ｝ˢ) (rw Set.encard-singleton))
-          (le-i_sup_of_le ｛ x ｝ˢ (
-            le-i_sup_of_le (Std.le_refl ｛ x ｝ˢ) (
-              le-i_sup_of_le (IsSeparated.of_Subsingleton Set.Subsingleton.singleton)
-                (rw Set.encard-singleton (Std.le_refl 𝟙)))))
+pub mod Multiplicative where
+  instance abbrev pub metric_space {ℓ} :
+      {X : Type ℓ} ⦃metX : MetricSpace X⦄ → MetricSpace (Multiplicative X)
+  metric_space ⦃metX⦄ = record {
+    to_pseudo_metric_space = pseudo_metric_space;
+    eq_of_dist_eq_zero' = (MetricSpace.via_multiplicative metX).eq_of_dist_eq_zero';
+  }
 
-    pub exists_Set-encard-eq-covering_number : {A : Set X} {ε : ℝ≥0} (h : covering_number ε A ≢ ⊤)
-        → ∃ λ (C : Set X).
-          C ⊆ A × (Set.Finite C × (IsCover ε A C × Set.encard C ≡ covering_number ε A))
-    unfolding covering_number
-    exists_Set-encard-eq-covering_number {A} {ε} h =
-        obtain₃
-          (dec (
-            simp (i_inf-eq-topᵖ,
-                λ (i : Set X).
-                  i_inf-eq-topᵖ {ι = El (i ⊆ᵖ A)} {s = λ _. ⨅ λ (_ : IsCover ε A i). Set.encard i},
-                λ (i : Set X). i_inf-eq-topᵖ {ι = IsCover ε A i} {s = λ _. Set.encard i},
-                Set.encard-eq-top_iffᵖ, not_forallᵖ, Set.not-Infiniteᵖ)
-              at (enc h)))
-          λ (C' : Set X) hC'_subset hC'_cover hC'_fin.
-            let this : Nonempty (Subtype λ (s : Set X). s ⊆ᵖ A ∧ᵖ IsCoverᵖ ε A s) =
-              Nonempty.intro (C', in_and hC'_subset hC'_cover) in
-            let h' = ENat.exists_eq-i_inf ⦃neι = this⦄ λ x. Set.encard x.0 in
-            obtain h' λ C hC. ∣ (C.0, (dec (C.1 ⬝₀),
-              (Set.encard-lt-top_iff.0 (dec (
-                  simp (hC, i_inf-lt-topᵖ, Set.encard-lt-top_iffᵖ, Subtype.existsᵖ, exists_propᵖ)
-                    (in_ex C' (in_and (in_and hC'_subset hC'_cover) hC'_fin)))),
-              (C.1 ⬝₁, rw hC (simp i_inf-Subtype (simp i_inf-and)))))) ∣₁
+pub from Multiplicative use metric_space as Multiplicative-metric_space
 
-    -- A finite internal `ε`-cover of a set `A` by closed balls with minimal cardinality.
-    -- It is defined as the empty set if no such finite cover exists.
-    unfoldable pub minimal_cover : (ε : ℝ≥0) (A : Set X) → Set X
-    minimal_cover ε A =
-        dite (covering_number ε A ≢ᵖ ⊤)
-          (λ h. Exists.choose (enc (exists_Set-encard-eq-covering_number {A = A} {ε = ε} (dec h))))
-          λ _. ∅
+-- ### Order dual
+--
+-- The distance on this type synonym is inherited without change.
 
-    pub minimal_cover-subset : {A : Set X} {ε : ℝ≥0} → minimal_cover ε A ⊆ A
-    unfolding minimal_cover
-    minimal_cover-subset {A} {ε} =
-        by_em (El (covering_number ε A ≢ᵖ ⊤))
-          (λ h.
-            rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. h)) refl)
-              (sp (enc (exists_Set-encard-eq-covering_number {A = A} {ε = ε} (dec h))) ⬝₀))
-          λ n.
-            rw
-              (Grind.dite-cond-eq-false' {α = Set X}
-                (propext (λ x. absurd (n x), λ e. absurd (out_false e))) refl)
-              (Eq.mpr_prop Set.subset_def
-                (in_all λ x. in_all λ hx. absurd ((Set.mem-empty_iff_false x).0 hx)))
-      where
-        sp : {p : Set X → Ω} (e : El (∃ᵖ p)) → El (p (Exists.choose e))
-        sp {p} e = Exists.choose_spec {p = p} (dec e)
+pub mod OrderDual where
+  instance abbrev pub has_dist {ℓ} : {X : Type ℓ} ⦃distX : Dist X⦄ → Dist (X ᵒᵈ)
+  has_dist ⦃distX⦄ = Dist.via_order_dual distX
 
-    pub Finite-minimal_cover : {A : Set X} {ε : ℝ≥0} → Set.Finite (minimal_cover ε A)
-    unfolding minimal_cover
-    Finite-minimal_cover {A} {ε} =
-        by_em (El (covering_number ε A ≢ᵖ ⊤))
-          (λ h.
-            rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. h)) refl)
-              (sp (enc (exists_Set-encard-eq-covering_number {A = A} {ε = ε} (dec h))) ⬝₁ ⬝₀))
-          λ n.
-            rw
-              (Grind.dite-cond-eq-false' {α = Set X}
-                (propext (λ x. absurd (n x), λ e. absurd (out_false e))) refl)
-              Set.Finite.empty
-      where
-        sp : {p : Set X → Ω} (e : El (∃ᵖ p)) → El (p (Exists.choose e))
-        sp {p} e = Exists.choose_spec {p = p} (dec e)
+pub from OrderDual use has_dist as OrderDual-has_dist
 
-    pub encard-minimal_cover : {A : Set X} {ε : ℝ≥0} (h : covering_number ε A ≢ ⊤)
-        → Set.encard (minimal_cover ε A) ≡ covering_number ε A
-    unfolding minimal_cover
-    encard-minimal_cover h =
-        rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. enc h)) refl) (
-          out_eq (
-            Exists.choose_spec
-              (in_exists
-                (∥∥₁_map (exists_Set-encard-eq-covering_number h) λ (C, c). (C, enc c))) ⬝₁ ⬝₁ ⬝₁))
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃distX : Dist X⦄ where
+  pub dist-to_dual : (a b : X) → dist (OrderDual.to_dual· a) (OrderDual.to_dual· b) ≡ dist a b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  dist-to_dual a b = refl
 
-    pub exists_Set-encard-eq-packing_number : {A : Set X} {ε : ℝ≥0} (h : packing_number ε A ≢ ⊤)
-        → ∃ λ (C : Set X).
-          C ⊆ A × (Set.Finite C × (IsSeparated (↑ℝ≥0∞ ε) C × Set.encard C ≡ packing_number ε A))
-    unfolding packing_number
-    exists_Set-encard-eq-packing_number {A} {ε} h =
-        let this : Nonempty (Subtype λ (s : Set X). s ⊆ᵖ A ∧ᵖ IsSeparatedᵖ (↑ℝ≥0∞ ε) s) =
-          Nonempty.intro
-            (∅, in_and (Set.empty-subset A) (IsSeparated.of_Subsingleton Set.Subsingleton.empty)) in
-        obtain
-          (simp i_sup-and at (
-            simp i_sup-Subtype at (
-              ENat.exists_eq-i_sup_of_lt-top ⦃neι = this⦄ {f = λ i. Set.encard i.0}
-                (simp i_sup-Subtype (simp i_sup-and (Ne.lt-top h))))))
-          λ C hC. ∣ (C.0, (dec (C.1 ⬝₀), (Set.encard-ne-top_iff.0 (rw hC h), (C.1 ⬝₁, rw hC)))) ∣₁
+  pub dist-of_dual : (a b : X ᵒᵈ) → dist (OrderDual.of_dual· a) (OrderDual.of_dual· b) ≡ dist a b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  dist-of_dual a b = refl
 
-    -- A finite `ε`-separated subset of a set `A` with maximal cardinality.
-    -- It is defined as the empty set if no such finite subset exists.
-    unfoldable pub maximal_separated_set : (ε : ℝ≥0) (A : Set X) → Set X
-    maximal_separated_set ε A =
-        dite (packing_number ε A ≢ᵖ ⊤)
-          (λ h. Exists.choose (enc (exists_Set-encard-eq-packing_number {A = A} {ε = ε} (dec h))))
-          λ _. ∅
+pub mod OrderDual where
+  instance abbrev pub metric_space {ℓ} : {X : Type ℓ} ⦃metX : MetricSpace X⦄ → MetricSpace (X ᵒᵈ)
+  metric_space ⦃metX⦄ = record {
+    to_pseudo_metric_space = pseudo_metric_space;
+    eq_of_dist_eq_zero' = (MetricSpace.via_order_dual metX).eq_of_dist_eq_zero';
+  }
 
-    pub maximal_separated_set-subset : {A : Set X} {ε : ℝ≥0} → maximal_separated_set ε A ⊆ A
-    unfolding maximal_separated_set
-    maximal_separated_set-subset {A} {ε} =
-        by_em (El (packing_number ε A ≢ᵖ ⊤))
-          (λ h.
-            rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. h)) refl)
-              (sp (enc (exists_Set-encard-eq-packing_number {A = A} {ε = ε} (dec h))) ⬝₀))
-          λ n.
-            rw
-              (Grind.dite-cond-eq-false' {α = Set X}
-                (propext (λ x. absurd (n x), λ e. absurd (out_false e))) refl)
-              (Eq.mpr_prop Set.subset_def
-                (in_all λ x. in_all λ hx. absurd ((Set.mem-empty_iff_false x).0 hx)))
-      where
-        sp : {p : Set X → Ω} (e : El (∃ᵖ p)) → El (p (Exists.choose e))
-        sp {p} e = Exists.choose_spec {p = p} (dec e)
-
-  pub mod IsCover where
-    pub minimal_cover {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {A : Set X} {ε : ℝ≥0}
-        (h : covering_number ε A ≢ ⊤)
-        → IsCover ε A (Metric.minimal_cover ε A)
-    unfolding Metric.minimal_cover
-    minimal_cover {X} h =
-        rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. enc h)) refl) (
-          Exists.choose_spec
-            (in_exists
-              (∥∥₁_map (exists_Set-encard-eq-covering_number h) λ (C, c). (C, enc c))) ⬝₁ ⬝₁ ⬝₀)
-
-  pub mod IsSeparated where
-    pub maximal_separated_set {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {A : Set X} {ε : ℝ≥0}
-        → IsSeparated (↑ℝ≥0∞ ε) (Metric.maximal_separated_set ε A)
-    unfolding Metric.maximal_separated_set
-    maximal_separated_set {X} {A} {ε} =
-        by_em (El (packing_number ε A ≢ᵖ ⊤))
-          (λ h.
-            rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. h)) refl)
-              (sp (enc (exists_Set-encard-eq-packing_number {A = A} {ε = ε} (dec h))) ⬝₁ ⬝₁ ⬝₀))
-          λ n.
-            rw
-              (Grind.dite-cond-eq-false' {α = Set X}
-                (propext (λ x. absurd (n x), λ e. absurd (out_false e))) refl)
-              empty
-      where
-        sp : {p : Set X → Ω} (e : El (∃ᵖ p)) → El (p (Exists.choose e))
-        sp {p} e = Exists.choose_spec {p = p} (dec e)
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {A : Set X} where
-    pub encard-maximal_separated_set : {ε : ℝ≥0} (h : packing_number ε A ≢ ⊤)
-        → Set.encard (maximal_separated_set ε A) ≡ packing_number ε A
-    unfolding maximal_separated_set
-    encard-maximal_separated_set h =
-        rw (Grind.dite-cond-eq-true' {α = Set X} (propext (λ _. in_true, λ _. enc h)) refl) (
-          out_eq (
-            Exists.choose_spec
-              (in_exists
-                (∥∥₁_map (exists_Set-encard-eq-packing_number h) λ (C, c). (C, enc c))) ⬝₁ ⬝₁ ⬝₁))
-
-    pub encard-le_of_IsSeparated :
-        {C : Set X} {ε : ℝ≥0} (h_subset : C ⊆ A) (h_sep : IsSeparated (↑ℝ≥0∞ ε) C)
-        (h : packing_number ε A ≢ ⊤)
-        → Set.encard C ≤ Set.encard (maximal_separated_set ε A)
-    unfolding packing_number
-    encard-le_of_IsSeparated {C} h_subset h_sep h = rw (encard-maximal_separated_set h) (
-        le-i_sup_of_le C
-          (le-i_sup_of_le h_subset (le-i_sup_of_le h_sep (Std.le_refl (Set.encard C)))))
-
-  pub mod IsCover where
-    -- The maximal separated set is a cover.
-    pub maximal_separated_set {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {A : Set X} {ε : ℝ≥0}
-        (h : packing_number ε A ≢ ⊤)
-        → IsCover ε A (Metric.maximal_separated_set ε A)
-    unfolding IsCoverᵖ Set SetRel.IsCoverᵖ ◌∈ᵖ◌
-    maximal_separated_set {X} {A} {ε} h = in_all₂ λ x hA. suppose_not λ h'.
-        let M = Metric.maximal_separated_set ε A in
-        let g : (y : X) → y ∈ M → ¬ (edist x y ≤ ↑ℝ≥0∞ ε) =
-          λ y hy hle. h' (in_ex y (in_and hy hle)) in
-        let hx : x ∉ M = λ hm. g x hm (rw (edist_self x) zero-le) in
-        let S : IsSeparated (↑ℝ≥0∞ ε) (insert x M) =
-          (IsSeparated.insert_of_not_mem hx).1
-            (IsSeparated.maximal_separated_set, λ y hy. not-le.0 (g y hy)) in
-        let b : Set.encard (insert x M) ≤ Set.encard M =
-          encard-le_of_IsSeparated (Set.insert-subset hA maximal_separated_set-subset) S h in
-        not-le.1 ((ENat.lt-add-one_iff (rw (encard-maximal_separated_set h) h)).1 (Std.le_refl _))
-          (rw (Set.encard-insert_of_not_mem hx) at b)
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
-    -- The packing number of a set `A` for radius `# 2 * ε` is at most the external covering number
-    -- of `A` for radius `ε`.
-    pub packing_number-two-mul-le-external_covering_number :
-        (ε : ℝ≥0) (A : Set X) → packing_number (# 2 * ε) A ≤ external_covering_number ε A
-    unfolding ENat.card external_covering_number packing_number IsCoverᵖ IsSeparatedᵖ Set.encard
-        SetRel.IsCoverᵖ
-    packing_number-two-mul-le-external_covering_number ε A = le-i_inf_iff.1 λ C.
-        le-i_inf_iff.1
-          λ hC. i_sup-le_iff.1 λ D. i_sup-le_iff.1 λ hDA. i_sup-le_iff.1 (key C D hC hDA)
-      where
-        key : (C D : Set X)
-            → IsCover ε A C
-            → El (D ⊆ᵖ A)
-            → IsSeparated (↑ℝ≥0∞ (# 2 * ε)) D
-            → Set.encard D ≤ Set.encard C
-        key C D hC hDA hD =
-            let G : (x : ↥ D) → ∃ λ (y : X). El (y ∈ᵖ C ∧ᵖ edist x.0 y ≤ᵖ ↑ℝ≥0∞ ε) = λ x.
-              ∥∥₁_map (out_ex (hC ⬝ x.0 ⬝ Set.Subset.unfold (unfold ◌≤ᵖ◌ in hDA) x.0 x.1))
-                λ (y, hy). (y, in_and (hy ⬝₀) unfold Set ◌∈ᵖ◌ in hy ⬝₁) in
-            let f : ↥ D → ↥ C =
-              λ x. (Exists.choose (in_exists (G x)), Exists.choose_spec (in_exists (G x)) ⬝₀) in
-            let hf : (x : ↥ D) → edist x.0 (f x).0 ≤ ↑ℝ≥0∞ ε =
-              λ x. Exists.choose_spec (in_exists (G x)) ⬝₁ in
-            Monotone.unfold (OrderHomClass.mono Cardinal.to_enat) _ _ (
-              Cardinal.mk-le_of_Injective {f = f} (
-                Injective.fold λ x y hxy. Subtype.ext (
-                  Set.Pairwise.eq hD x.1 y.1
-                    let le : edist x.0 y.0 ≤ ↑ℝ≥0∞ (# 2 * ε) =
-                        rw (two-mul {α = ℝ≥0}, EnnReal.coe-add)
-                          (le_trans (edist_triangle x.0 (f x).0 y.0) (
-                            add-le-add (hf x) (
-                              subst (λ t. t ≤ ↑ℝ≥0∞ ε)
-                                (sym (edist_comm (f x).0 y.0 ∙ ap (λ z. edist y.0 z.0) hxy))
-                                (hf y)))) in
-                      not-lt.1 le)))
-
-    pub covering_number-le-packing_number :
-        (ε : ℝ≥0) (A : Set X) → covering_number ε A ≤ packing_number ε A
-    covering_number-le-packing_number ε A =
-        by_em (packing_number ε A ≢ ⊤)
-          (λ h_top. rw (← encard-maximal_separated_set h_top) (
-            IsCover.covering_number-le-encard maximal_separated_set-subset
-              (IsCover.maximal_separated_set h_top)))
-          λ h_top. simp (simp not-not at h_top) le-top
-
-    pub covering_number-two-mul-le-external_covering_number :
-        (ε : ℝ≥0) (A : Set X) → covering_number (# 2 * ε) A ≤ external_covering_number ε A
-    covering_number-two-mul-le-external_covering_number ε A =
-        or_elim (Set.eq-empty-or-Nonempty A)
-          (λ h. rw (h, covering_number-empty, external_covering_number-empty) (Std.le_refl 𝟘))
-          λ _.
-            le_trans (covering_number-le-packing_number (# 2 * ε) A)
-              (packing_number-two-mul-le-external_covering_number ε A)
-
-    pub covering_number-subset-le :
-        {A B : Set X} {ε : ℝ≥0} (h : A ⊆ B) → covering_number ε A ≤ covering_number (ε / # 2) B
-    covering_number-subset-le {A} {B} {ε} h = le_trans (covering_number-le-packing_number ε A) (
-        rw
-          (ap (λ t. packing_number t A)
-            let e : ε ≡ # 2 * (ε / # 2) = by_semifield (reify terms) tt in e)
-          (le_trans (packing_number-two-mul-le-external_covering_number (ε / # 2) A) (
-            le_trans (external_covering_number_mono_Set h)
-              (external_covering_number-le-covering_number (ε / # 2) B))))
-
-pub mod Isometry where
-  -- The covering number of the image of a set under an injective isometry is equal to the covering
-  -- number of the set. See `Isometry.covering_number-image` for the version in an `EMetricSpace`,
-  -- in which injectivity is a consequence of being an isometry.
-  pub covering_number-image' {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {A : Set X} {ε : ℝ≥0} {f : X → Y} (hf : Isometry f)
-      (hf_inj : InjOn f A)
-      → Metric.covering_number ε (f '' A) ≡ Metric.covering_number ε A
-  unfolding Metric.covering_number
-  covering_number-image' {X} {Y} {A} {ε} {f} hf hf_inj =
-      le_antisymm
-        (le-i_inf_iff.1 λ C. le-i_inf_iff.1 λ hs. le-i_inf_iff.1 λ hc.
-          le_trans (i_inf-le _ (f '' C)) (
-            le_trans (i_inf-le _ (s1 C hs))
-              (le_trans (i_inf-le _ ((IsCover-image_iff hf C).1 hc)) (Set.encard-image-le f C))))
-        (le-i_inf_iff.1 λ C. le-i_inf_iff.1 λ hs. le-i_inf_iff.1 λ hc.
-          le_trans (i_inf-le _ (Set.range λ a. a.0)) (
-            le_trans (i_inf-le _ (hsub C)) (
-              le_trans
-                (i_inf-le _ (
-                  (IsCover-image_iff hf (Set.range λ a. a.0)).0
-                    (subst (Metric.IsCover ε (f '' A)) (sym (eq_c C hs)) hc)))
-                (subst
-                  (λ z. Set.encard (Set.range {ι = Subtype λ x. x ∈ᵖ A ∧ᵖ f x ∈ᵖ C} λ a. a.0) ≤ z)
-                  (sym (InjOn.encard-image (InjOn.mono (hsub C) hf_inj))
-                    ∙ ap Set.encard (eq_c C hs))
-                  (le_refl _)))))
-    where
-      s1 : (C : Set X) → C ⊆ A → f '' C ⊆ f '' A
-      s1 C hs = Set.image-subset_iff.1 (le_trans hs (Set.subset-preimage-image f A))
-
-      hsub : (C : Set Y) → Set.range {ι = Subtype λ x. x ∈ᵖ A ∧ᵖ f x ∈ᵖ C} (λ a. a.0) ⊆ A
-      hsub C = Set.range-subset_iff.1 λ a. a.1 ⬝₀
-
-      eq_c : (C : Set Y)
-          → C ⊆ f '' A
-          → f '' Set.range {ι = Subtype λ x. x ∈ᵖ A ∧ᵖ f x ∈ᵖ C} (λ a. a.0) ≡ C
-      eq_c C hs = Set.ext λ y.
-          (λ h. obtain ((Set.mem-image f _ y).0 h) λ x p.
-              obtain (Set.mem-range.0 p.0) λ a ea. subst (λ z. z ∈ C) (ap f ea ∙ p.1) (a.1 ⬝₁),
-            λ h. obtain ((Set.mem-image f A y).0 (Set.Subset.unfold (unfold ◌≤ᵖ◌ in hs) y h)) λ x p.
-              (Set.mem-image f _ y).1 (
-                ∣ (x,
-                  (Set.mem-range.1 (∣ ((x, in_and p.0 (subst (λ z. z ∈ C) (sym p.1) h)), refl) ∣₁),
-                  p.1)) ∣₁))
-
-  -- The covering number of the image of a set under an injective isometry is equal to
-  -- the covering number of the set.
-  -- See `covering_number-image'` for the version in a `PseudoEMetricSpace` and not
-  -- an `EMetricSpace`, for which an additional injectivity assumption is needed.
-  pub covering_number-image {ℓ κ} :
-      {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃metY : PseudoEMetricSpace Y⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃metX : EMetricSpace X⦄ {ε : ℝ≥0} {f : X → Y} (hf : Isometry f) {A : Set X}
-      → Metric.covering_number ε (f '' A) ≡ Metric.covering_number ε A
-  covering_number-image hf = covering_number-image' hf (Injective.inj_on (injective hf))
+pub from OrderDual use metric_space as OrderDual-metric_space
 
 -- ── rulesets
-pub ruleset simps = (Metric.external_covering_number-eq-zero,
-    Metric.external_covering_number-pos_iff, Metric.covering_number-eq-zero,
-    Metric.packing_number-empty, Metric.packing_number-zero, Metric.covering_number-pos_iff,
-    Metric.covering_number-singleton, Metric.external_covering_number-singleton,
-    Metric.external_covering_number-zero, Metric.covering_number-zero,
-    Metric.packing_number-eq-zero, Metric.external_covering_number-empty,
-    Metric.packing_number-pos_iff, Metric.covering_number-empty, Metric.packing_number-singleton)
+pub ruleset simps = (dist-eq-zero, dist-eq-zeroᵖ, Metric.sphere-zero, dist-of_mul, dist-of_dual,
+    zero-eq-dist, zero-eq-nndist, nndist-eq-zero, dist-le-zero, dist-pos, dist-to_mul, dist-of_add,
+    Metric.closed_ball-zero, dist-to_add, dist-to_dual)

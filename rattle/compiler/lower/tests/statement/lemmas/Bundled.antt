@@ -1,79 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A `dyn First + Drop + Second` is opened in the order in which its bundle is built.
+-- The samples have the declarations that are written out, and MIR's type checker takes them.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-use Rattle.body.specs.Types
-from Rattle.lower.specs.BuiltIn use bundle_id
-from Rattle.lower.specs.Lemmas.Enclosing.Bundles use AreInOrder
-from Rattle.lower.specs.Opens use Witness, opening_with
-from Rattle.lower.specs.Terms use Listing, bundle_of, is_marker, number, shows
-from Rattle.lower_statement_tests.specs.Build use entry, ty
-from Rattle.lower_statement_tests.specs.Crate use drop_trait
+from Prim.Native.Nat use ℕ
+from Rattle.body.specs.Erasure use term_index
+from Rattle.body.specs.Types use Term
+from Rattle.lower.specs.Items use header_with, listing, listing_for, type_with, typed, whole_table
+from Rattle.lower.specs.Lang use lang_of
+from Rattle.lower.specs.Order use reads, visit
+from Rattle.lower.specs.Terms use is_marker, number, shows, term_of
+from Rattle.lower.specs.Typing use bound_to, kinds_for
+from Rattle.lower_statement_tests.specs.Build use ty
+from Rattle.lower_statement_tests.specs.Crate use box_type, drop_trait, show_item
+from Rattle.lower_statement_tests.specs.Declared use shape, shape_item, tags
 from Rattle.lower_statement_tests.specs.Sample use known
-from Rattle.types.specs.Layout.Storage use Table, no_levels
+from Rattle.types.specs.Discriminants use discriminant_at
+from Rattle.types.specs.Items use find
+from Rattle.types.specs.Layout.Lookup use Items
 from Rattle.types.specs.Table use node_at
-from Rattle.types.types use
-    head-Head as Head, item-Generics as Generics, item-parameters-Parameter as Parameter
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Option use none, none as None
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.types use table-Ty as Ty
+use RattleIntegers.Integer
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Declarations
+from RattleLemmas.Lists use flat_map
+from RattleTypeCheck.Headers use Headers, Kind, a_type, a_witness
+from RattleTypeCheck.Items use signature_ok, type_ok
+from native.Bool use eqb
+from std.Bool use cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use none, some, some as Some
 from std.Path use refl, ◌≡◌
 
-abbrev first_trait : ℕ
-first_trait = drop_trait + 100
-
-abbrev second_trait : ℕ
-second_trait = drop_trait + 200
-
--- `T`, its three witnesses in the order of the bounds, the bounds, and the bundle.
-abbrev table : Table
-table = record {
-  entries = [ entry (Head.Parameter 0) 0 0, entry (Head.Parameter 1) 0 0,
-      entry (Head.Parameter 2) 0 0, entry (Head.Parameter 3) 0 0,
-      entry (Head.Bound true 0 first_trait) 0 1, entry (Head.Bound true 0 drop_trait) 0 1,
-      entry (Head.Bound true 0 second_trait) 0 1, entry Head.DynTable 0 4 ];
-  children = [ ty 0, ty 2, ty 1, ty 3 ];
-  lifetimes = [];
-  levels = no_levels;
+abbrev mir_shape : Mir.TypeDefinition
+mir_shape = record {
+  generics = record { parameter_count = 2; terms = [ Mir.named_term box_type [ 0 ] ] };
+  variants = [ [ Mir.generic 0, Mir.int Mir.u8 ], [ Mir.generic 2 ], [] ];
+  repr = record Mir.default_repr {
+    discriminants = [ Integer.negsuc 1, Integer.negsuc 0, Integer.pos 5 ];
+    tag = some Mir.i8;
+  };
+  hides_niche = false;
 }
 
-abbrev generics : Generics
-generics = record {
-  lifetimes = [];
-  parameters = [ Parameter.«Type» [ b'T' ], Parameter.Witness (ty 4), Parameter.Witness (ty 5),
-      Parameter.Witness (ty 6) ];
-  outlives = [];
-  defaults = [];
-  inherited = 0;
-  imported = [];
-  unwritten = [];
-  maybe_sized = [];
-  levels = record { bound = None };
-  const_types = [];
+abbrev drops : (self : ℕ) → Kind
+drops self = a_witness drop_trait [ record { path = [ 0 ]; term = self } ]
+
+abbrev kinds_of : Items → Header → List Kind
+kinds_of items item =
+    let uses = whole_table known item in
+    let term : Ty → ℕ = λ its.
+      term_index (lang_of known item.table) (typed known item uses [])
+        (number known item.generics item.table (listing known item uses []) its) in
+    flat_map (kinds_for (find items) known item.table term) item.generics.parameters
+
+abbrev declarations : Declarations
+declarations = record {
+  target = x86_64;
+  limits = record { max_type_depth = 128 };
+  types = λ id. some (record mir_shape {
+    generics = record { parameter_count = 1; terms = [] };
+    variants = [];
+    repr = Mir.default_repr;
+  });
+  impls = λ _. none;
+  any_trait = drop_trait;
+  thread_locals = λ _. none;
 }
 
-abbrev listing : Listing
-listing = record { used = [ ty 7 ]; spare = []; unused = [ ty 4, ty 5, ty 6 ] }
-
-abbrev witnesses : List Witness
-witnesses = [ (first_trait, 1), (drop_trait, 2), (second_trait, 3) ]
+abbrev headers : (shape_kinds : List Kind) → Headers
+headers shape_kinds = record {
+  functions = λ _. none;
+  traits = λ _. some (record {
+    generics = record { parameter_count = 1; terms = [] };
+    parts = [ a_type ];
+    methods = [];
+  });
+  type_kinds = λ id. cond (eqb id box_type) [ a_type ] shape_kinds;
+  impl_kinds = λ _. [];
+  is_static = λ _. false;
+}
 
 mod _ where
-  unfolding number shows is_marker node_at
+  unfolding listing_for reads visit number shows is_marker term_of node_at discriminant_at bound_to
 
-  pub bundle_is_built :
-      bundle_of known generics table listing (ty 7) ≡ Types.dyn_table (bundle_id 4) 0 [ 2, 1, 3 ]
-  bundle_is_built = refl
+  pub shape_counts_on :
+      map (discriminant_at shape_item.table shape) [ 0, 1, 2 ] ≡ map (λ it. Some it) tags
+  shape_counts_on = refl
 
-  pub bundle_is_opened :
-      opening_with drop_trait 0 witnesses
-      ≡ record { trait = bundle_id 4; ty = 0; whole = none; parts = [ 2, 1, 3 ] }
-  bundle_is_opened = refl
+  pub shape_is_declared :
+      (spare : Term) → type_with known shape_item shape tags [ spare ] ≡ mir_shape
+  shape_is_declared _ = refl
 
-  pub tables_are_in_order :
-      AreInOrder known generics table listing drop_trait
-        [ ty 2, ty 1, ty 3 ]
-        [ first_trait, drop_trait, second_trait ]
-  tables_are_in_order = refl
+  pub show_has_a_header : header_with known show_item [ ty 7, ty 2, ty 2 ] [] ≡ record {
+    generics = record { parameter_count = 4; terms = [] };
+    parameters = [ Mir.generic 2, Mir.generic 2 ];
+    result = Mir.unit;
+    variables = [];
+    body = Mir.skip;
+  }
+  show_has_a_header = refl
+
+  mod _ (items : Items) where
+    pub shape_has_kinds : kinds_of items shape_item ≡ [ a_type, drops 0 ]
+    shape_has_kinds = refl
+
+    pub show_has_kinds : kinds_of items show_item ≡ [ a_type, a_type, a_type, drops 0 ]
+    show_has_kinds = refl
+
+shape_passes : type_ok declarations (headers [ a_type, drops 0 ]) 40 mir_shape ≡ true
+shape_passes = refl
+
+-- The marker's witness would be one kind too many.
+a_marker_has_no_kind :
+    type_ok declarations (headers [ a_type, drops 0, drops 0 ]) 40 mir_shape ≡ false
+a_marker_has_no_kind = refl
+
+show_passes :
+    signature_ok declarations (headers []) (record {
+      scope = record {
+        generics = record { parameter_count = 4; terms = [ Mir.type_term Mir.unit ] };
+        kinds = [ a_type, a_type, a_type, drops 0 ];
+      };
+      parameters = [ Mir.generic 2, Mir.generic 2 ];
+      result = Mir.unit;
+    })
+    ≡ true
+show_passes = refl

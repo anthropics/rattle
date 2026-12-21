@@ -1,162 +1,383 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The logarithms of `f32`, and its inverses of the hyperbolic functions.
+-- The methods of `f32` meet their clauses, whether or not the short path finds the result.
 from RattleGenerated.Prelude use ThisTarget
-mod Log {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Links use found
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Log.Meets use
-    DecidesAll, acosh_decides, asinh_decides, atanh_decides, ln_1p_decides, ln_decides,
-    log10_decides, log2_decides
-from Rattle.core.crate.proofs.Numbers.Elementary.Results use
-    acosh_meets, asinh_meets, atanh_meets, canonical-acosh, canonical-asinh, canonical-atanh,
-    canonical-ln_1p, ln_1p_meets, ln_meets, log10_meets, log2_meets
+mod Methods {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.crate.proofs.Numbers.Elementary.Results as R
+from Rattle.core.crate.proofs.Numbers.Elementary.Results use narrows
+from Rattle.core.crate.proofs.Numbers.Elementary.Narrow.Exp {𝓁} use agrees
 use Rattle.core.specs.Numbers.Elementary as It
-use Rattle.core.specs.Numbers.Elementary.Models.NarrowLog as Model
-from Rattle.core.specs.Numbers.Elementary.Models.NarrowLogTable use
-    exponents, logarithms, reciprocals
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use abs
+use Rattle.core.specs.Numbers.Elementary.Models.Arc as Arc
+use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
+use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
+use Rattle.core.specs.Numbers.Elementary.Models.Power as Power
+from Rattle.core.specs.Numbers.Elementary.Models.Settled use IsOnly
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
 use Rattle.core.crate.needs {𝓁} as needs
-from RattleFloats.Ieee use Float, binary32, canonicalize, fin, fits, inf, lt, nan
+from RattleFloats.Ieee use Float, canonicalize
 from RattleSep.Proofs.Ieee.Fits use fits_widens
-from native.Bits use digit_laws, eq_of_test_bit-eq, mul-two-pow-bit_or
-from reals.Rational.Dec use T
-from std.Bool use false≢true, true
-from std.Path use ap, ap₂, refl, subst, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, subst, sym, ◌∙◌, ◌≡◌
 
-any_nan : (o : Float → It.Outcome) (estimate : Float → Float)
-    → ((x : Float) → T (fits binary32 x) → DecidesAll (o x) (estimate x))
-    → (x : Float) → o (canonicalize x) ≡ o x
-    → T (fits binary32 x)
-    → DecidesAll (o x) (estimate (canonicalize x))
-unfolding fits
-any_nan o estimate decides (nan s q p) same _ =
-    subst (λ it. DecidesAll it (estimate (canonicalize (nan s q p)))) same
-      (decides (canonicalize (nan s q p)) tt)
-any_nan _ _ decides (inf s) _ fit = decides (inf s) fit
-any_nan _ _ decides (fin s m e) _ fit = decides (fin s m e) fit
+-- Widening may change a NaN's bits, on which no outcome depends.
+any_nan : (o : Float → It.Outcome)
+    → ((x : Float) → o (canonicalize x) ≡ o x)
+    → (x wide result : Float) → canonicalize wide ≡ canonicalize x
+    → It.Near32 (o wide) result
+    → It.Near32 (o x) result
+any_nan o alike x wide result same =
+    subst (λ it. It.Near32 it result) (sym (alike wide) ∙ ap o same ∙ alike x)
 
-unless_nan : (x : Float) → lt (abs (canonicalize x)) Model.huge ≡ true → canonicalize x ≡ x
-unless_nan (nan _ _ _) never = absurd (false≢true never)
-unless_nan (inf _) _ = refl
-unless_nan (fin _ _ _) _ = refl
+any_nans : (o : Float → Float → It.Outcome)
+    → ((x y : Float) → o (canonicalize x) (canonicalize y) ≡ o x y)
+    → (x y a b result : Float) → canonicalize a ≡ canonicalize x
+    → canonicalize b ≡ canonicalize y
+    → It.Near32 (o a b) result
+    → It.Near32 (o x y) result
+any_nans o alike x y a b result first second =
+    subst (λ it. It.Near32 it result) (sym (alike a b) ∙ ap₂ o first second ∙ alike x y)
 
-filled : (bits : ℕ) → bits < 2 ^ 32 → bit_or bits 0xff800000 ≡ 0xff800000 + bits % 2 ^ 23
-filled bits few =
-    let joined = λ (top : ℕ). mul-two-pow-bit_or 23 top (bits % 2 ^ 23) omega in
-    let same : bit_or (bits % 2 ^ 32) ((2 ^ 9 - 1) * 2 ^ 23)
-        ≡ bit_or ((2 ^ 9 - 1) * 2 ^ 23) (bits % 2 ^ 23) =
-      over bits 9 23 in
-    ap (λ b. bit_or b 0xff800000) {x = bits} {y = bits % 2 ^ 32} (omega only few)
-    ∙ same
-    ∙ joined 511
-    ∙ omega
-  where
-    over : (a n k : ℕ)
-        → bit_or (a % 2 ^ (n + k)) ((2 ^ n - 1) * 2 ^ k) ≡ bit_or ((2 ^ n - 1) * 2 ^ k) (a % 2 ^ k)
-    over a n k = eq_of_test_bit-eq _ _ λ i. simp digit_laws grind_qf
+pub num-elementary-narrow-exp_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-exp_by_f64-returns-clause-near-goal
+num-elementary-narrow-exp_by_f64-returns-clause-near it =
+    any_nan It.exp R.canonical-exp it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-exp it.widen.result) it.exp.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-narrow-log-reduce_narrow-reduce_significand-power-requires :
-    needs.num-elementary-narrow-log-reduce_narrow-reduce_significand-power-requires-goal
-num-elementary-narrow-log-reduce_narrow-reduce_significand-power-requires it =
-    omega only (it.filled.is ∙ filled _ it.ranges.bits, it.nearest.is)
+pub num-elementary-narrow-impl-f32-3-exp-return_if_found!returns-in-Some-clause-near :
+    needs.num-elementary-narrow-impl-f32-3-exp-return_if_found!returns-in-Some-clause-near-goal
+num-elementary-narrow-impl-f32-3-exp-return_if_found!returns-in-Some-clause-near it =
+    (agrees {wide = Exp.exp64 it.args.self! } (R.kept-exp it.args.self!)
+      (R.exp_meets _ (fits_widens _ it.ranges.self!.0))
+      (subst (IsOnly (It.exp it.args.self!)) it.return_if_found!in-Some.is
+        it.return_if_found!exp.ensures.value)).0
 
-pub num-elementary-narrow-log-reduce_narrow-returns :
-    needs.num-elementary-narrow-log-reduce_narrow-returns-goal
-num-elementary-narrow-log-reduce_narrow-returns it =
-    let sum = it.filled.is ∙ filled _ it.ranges.bits in
-    let fraction = it.args.bits % 2 ^ 23 in
-    let shrunk : it.filled.result * 2 ^ 29 ≡ fraction * 2 ^ 29 + 0x1ff0000000000000 =
-      omega only sum in
-    let nearest : it.nearest.result ≡ (fraction + 2 ^ 15) / 2 ^ 16 =
-      omega only (sum, it.nearest.is) in
-    let parts =
-      it.reduce_significand-power.ensures.value ∙ ap₂ Model.reduce_significand shrunk nearest in
-    unfold Model.reduce_narrow Model.reduce in
-    λ i. (Ops.◌+◌ (it.exponent.ensures.value i) (parts i).0, (parts i).1)
+pub num-elementary-narrow-impl-f32-3-exp-return_if_found!returns-in-Some-clause-same :
+    needs.num-elementary-narrow-impl-f32-3-exp-return_if_found!returns-in-Some-clause-same-goal
+num-elementary-narrow-impl-f32-3-exp-return_if_found!returns-in-Some-clause-same it _ =
+    (agrees {wide = Exp.exp64 it.args.self! } (R.kept-exp it.args.self!)
+      (R.exp_meets _ (fits_widens _ it.ranges.self!.0))
+      (subst (IsOnly (It.exp it.args.self!)) it.return_if_found!in-Some.is
+        it.return_if_found!exp.ensures.value)).1
 
-pub num-elementary-narrow-log-reduce_wide-returns :
-    needs.num-elementary-narrow-log-reduce_wide-returns-goal
-num-elementary-narrow-log-reduce_wide-returns it = unfold Model.reduce_wide Model.reduce in grind_qf
+pub num-elementary-narrow-exp2_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-exp2_by_f64-returns-clause-near-goal
+num-elementary-narrow-exp2_by_f64-returns-clause-near it =
+    any_nan It.exp2 R.canonical-exp2 it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-exp2 it.widen.result) it.exp2.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-narrow-log-natural-returns : needs.num-elementary-narrow-log-natural-returns-goal
-num-elementary-narrow-log-natural-returns it = unfold Model.natural in grind_qf
+pub num-elementary-narrow-impl-f32-3-exp2-return_if_found!returns-in-Some-clause-near :
+    needs.num-elementary-narrow-impl-f32-3-exp2-return_if_found!returns-in-Some-clause-near-goal
+num-elementary-narrow-impl-f32-3-exp2-return_if_found!returns-in-Some-clause-near it =
+    (agrees {wide = Exp.exp2 it.args.self! } (R.kept-exp2 it.args.self!)
+      (R.exp2_meets _ (fits_widens _ it.ranges.self!.0))
+      (subst (IsOnly (It.exp2 it.args.self!)) it.return_if_found!in-Some.is
+        it.return_if_found!exp2.ensures.value)).0
 
-pub num-elementary-narrow-log-binary-returns : needs.num-elementary-narrow-log-binary-returns-goal
-num-elementary-narrow-log-binary-returns it = unfold Model.binary in grind_qf
+pub num-elementary-narrow-impl-f32-3-exp2-return_if_found!returns-in-Some-clause-same :
+    needs.num-elementary-narrow-impl-f32-3-exp2-return_if_found!returns-in-Some-clause-same-goal
+num-elementary-narrow-impl-f32-3-exp2-return_if_found!returns-in-Some-clause-same it _ =
+    (agrees {wide = Exp.exp2 it.args.self! } (R.kept-exp2 it.args.self!)
+      (R.exp2_meets _ (fits_widens _ it.ranges.self!.0))
+      (subst (IsOnly (It.exp2 it.args.self!)) it.return_if_found!in-Some.is
+        it.return_if_found!exp2.ensures.value)).1
 
-pub num-elementary-narrow-log-ln_of-returns : needs.num-elementary-narrow-log-ln_of-returns-goal
-num-elementary-narrow-log-ln_of-returns it = unfold Model.ln_of in grind_qf
+pub num-elementary-narrow-exp_m1_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-exp_m1_by_f64-returns-clause-near-goal
+num-elementary-narrow-exp_m1_by_f64-returns-clause-near it =
+    any_nan It.exp_m1 R.canonical-exp_m1 it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-exp_m1 it.widen.result) it.exp_m1.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-tables-narrow_log-exponent-returns :
-    needs.num-elementary-tables-narrow_log-exponent-returns-goal
-num-elementary-tables-narrow_log-exponent-returns it =
-    unfold Model.exponent in
-    it.new.ensures.value
-    ∙ ap canonicalize (found exponents it.args.top _ Model.one it.element-value-exponents.is)
+pub num-elementary-narrow-impl-f32-2-exp_m1-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-exp_m1-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-exp_m1-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Exp.exp_m1 it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-exp_m1 it.args.self!) (R.exp_m1_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
 
-pub num-elementary-tables-narrow_log-mark-returns :
-    needs.num-elementary-tables-narrow_log-mark-returns-goal
-num-elementary-tables-narrow_log-mark-returns it =
-    let j = it.args.j in
-    let a =
-      it.new.ensures.value
-      ∙ ap canonicalize (found reciprocals j _ Model.one it.element-value-reciprocals.is) in
-    let b =
-      it.new-2.ensures.value
-      ∙ ap canonicalize (found logarithms j _ Model.one it.element-value-logarithms.is) in
-    unfold Model.mark in λ i. (a i, b i)
+pub num-elementary-narrow-sinh_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-sinh_by_f64-returns-clause-near-goal
+num-elementary-narrow-sinh_by_f64-returns-clause-near it =
+    any_nan It.sinh R.canonical-sinh it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-sinh it.widen.result) it.sinh.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-narrow-log-ln-returns : needs.num-elementary-narrow-log-ln-returns-goal
-num-elementary-narrow-log-ln-returns it clear =
-    let x = it.args.x in
-    let (number, alike) = ln_decides x it.ranges.x.0 in
-    let decides = alike _ (ln_meets x (fits_widens x it.ranges.x.0)) in unfold Model.ln in grind_qf
+pub num-elementary-narrow-impl-f32-2-sinh-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-sinh-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-sinh-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Exp.sinh it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-sinh it.args.self!) (R.sinh_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
 
-pub num-elementary-narrow-log-log2-returns : needs.num-elementary-narrow-log-log2-returns-goal
-num-elementary-narrow-log-log2-returns it clear =
-    let x = it.args.x in
-    let (number, alike) = log2_decides x it.ranges.x.0 in
-    let decides = alike _ (log2_meets x (fits_widens x it.ranges.x.0)) in
-    unfold Model.log2 in grind_qf
+pub num-elementary-narrow-cosh_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-cosh_by_f64-returns-clause-near-goal
+num-elementary-narrow-cosh_by_f64-returns-clause-near it =
+    any_nan It.cosh R.canonical-cosh it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-cosh it.widen.result) it.cosh.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-narrow-log-log10-returns : needs.num-elementary-narrow-log-log10-returns-goal
-num-elementary-narrow-log-log10-returns it clear =
-    let x = it.args.x in
-    let (number, alike) = log10_decides x it.ranges.x.0 in
-    let decides = alike _ (log10_meets x (fits_widens x it.ranges.x.0)) in
-    unfold Model.log10 Model.ln in grind_qf
+pub num-elementary-narrow-impl-f32-2-cosh-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-cosh-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-cosh-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Exp.cosh it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-cosh it.args.self!) (R.cosh_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
 
-pub num-elementary-narrow-log-ln_1p-returns : needs.num-elementary-narrow-log-ln_1p-returns-goal
-num-elementary-narrow-log-ln_1p-returns it clear =
-    let x = it.args.x in
-    let (number, alike) =
-      any_nan It.ln_1p Model.ln_1p ln_1p_decides x (canonical-ln_1p x) it.ranges.x.0 in
-    let decides = alike _ (ln_1p_meets x (fits_widens x it.ranges.x.0)) in
-    unfold Model.ln_1p in grind_qf
+pub num-elementary-narrow-tanh_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-tanh_by_f64-returns-clause-near-goal
+num-elementary-narrow-tanh_by_f64-returns-clause-near it =
+    any_nan It.tanh R.canonical-tanh it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-tanh it.widen.result) it.tanh.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-narrow-log-asinh-returns : needs.num-elementary-narrow-log-asinh-returns-goal
-num-elementary-narrow-log-asinh-returns it clear =
-    let x = it.args.x in
-    let (number, alike) =
-      any_nan It.asinh Model.asinh asinh_decides x (canonical-asinh x) it.ranges.x.0 in
-    let decides = alike _ (asinh_meets x (fits_widens x it.ranges.x.0)) in
-    let plain = unless_nan it.widen-wide.result in unfold Model.asinh in grind_qf
+pub num-elementary-narrow-impl-f32-2-tanh-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-tanh-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-tanh-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Exp.tanh it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-tanh it.args.self!) (R.tanh_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
 
-pub num-elementary-narrow-log-acosh-returns : needs.num-elementary-narrow-log-acosh-returns-goal
-num-elementary-narrow-log-acosh-returns it clear =
-    let x = it.args.x in
-    let (number, alike) =
-      any_nan It.acosh Model.acosh acosh_decides x (canonical-acosh x) it.ranges.x.0 in
-    let decides = alike _ (acosh_meets x (fits_widens x it.ranges.x.0)) in
-    unfold Model.acosh in grind_qf
+pub num-elementary-narrow-ln_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-ln_by_f64-returns-clause-near-goal
+num-elementary-narrow-ln_by_f64-returns-clause-near it =
+    any_nan It.ln R.canonical-ln it.args.x! it.widen.result it.narrow.result it.widen.ensures.value
+      (narrows _ _ _ (R.kept-ln it.widen.result) it.ln.ensures.near it.narrow.ensures.value)
 
-pub num-elementary-narrow-log-atanh-returns : needs.num-elementary-narrow-log-atanh-returns-goal
-num-elementary-narrow-log-atanh-returns it clear =
-    let x = it.args.x in
-    let (number, alike) =
-      any_nan It.atanh Model.atanh atanh_decides x (canonical-atanh x) it.ranges.x.0 in
-    let decides = alike _ (atanh_meets x (fits_widens x it.ranges.x.0)) in
-    unfold Model.atanh in grind_qf
+pub num-elementary-narrow-impl-f32-2-ln-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-ln-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-ln-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.ln64 it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-ln it.args.self!) (R.ln_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-log2_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-log2_by_f64-returns-clause-near-goal
+num-elementary-narrow-log2_by_f64-returns-clause-near it =
+    any_nan It.log2 R.canonical-log2 it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-log2 it.widen.result) it.log2.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-log2-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-log2-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-log2-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.log2 it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-log2 it.args.self!) (R.log2_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-log10_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-log10_by_f64-returns-clause-near-goal
+num-elementary-narrow-log10_by_f64-returns-clause-near it =
+    any_nan It.log10 R.canonical-log10 it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-log10 it.widen.result) it.log10.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-log10-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-log10-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-log10-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.log10 it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-log10 it.args.self!) (R.log10_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-ln_1p_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-ln_1p_by_f64-returns-clause-near-goal
+num-elementary-narrow-ln_1p_by_f64-returns-clause-near it =
+    any_nan It.ln_1p R.canonical-ln_1p it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-ln_1p it.widen.result) it.ln_1p.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-ln_1p-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-ln_1p-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-ln_1p-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.ln_1p it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-ln_1p it.args.self!) (R.ln_1p_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-asinh_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-asinh_by_f64-returns-clause-near-goal
+num-elementary-narrow-asinh_by_f64-returns-clause-near it =
+    any_nan It.asinh R.canonical-asinh it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-asinh it.widen.result) it.asinh.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-asinh-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-asinh-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-asinh-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.asinh it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-asinh it.args.self!) (R.asinh_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-acosh_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-acosh_by_f64-returns-clause-near-goal
+num-elementary-narrow-acosh_by_f64-returns-clause-near it =
+    any_nan It.acosh R.canonical-acosh it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-acosh it.widen.result) it.acosh.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-acosh-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-acosh-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-acosh-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.acosh it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-acosh it.args.self!) (R.acosh_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-atanh_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-atanh_by_f64-returns-clause-near-goal
+num-elementary-narrow-atanh_by_f64-returns-clause-near it =
+    any_nan It.atanh R.canonical-atanh it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-atanh it.widen.result) it.atanh.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-atanh-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-atanh-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-atanh-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Log.atanh it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-atanh it.args.self!) (R.atanh_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-sin_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-sin_by_f64-returns-clause-near-goal
+num-elementary-narrow-sin_by_f64-returns-clause-near it =
+    any_nan It.sin R.canonical-sin it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-sin it.widen.result) it.sin.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-sin-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-sin-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-sin-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Trig.sin it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-sin it.args.self!) (R.sin_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-cos_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-cos_by_f64-returns-clause-near-goal
+num-elementary-narrow-cos_by_f64-returns-clause-near it =
+    any_nan It.cos R.canonical-cos it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-cos it.widen.result) it.cos.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-cos-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-cos-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-cos-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Trig.cos it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-cos it.args.self!) (R.cos_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-tan_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-tan_by_f64-returns-clause-near-goal
+num-elementary-narrow-tan_by_f64-returns-clause-near it =
+    any_nan It.tan R.canonical-tan it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-tan it.widen.result) it.tan.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-tan-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-tan-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-tan-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Trig.tan it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-tan it.args.self!) (R.tan_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-asin_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-asin_by_f64-returns-clause-near-goal
+num-elementary-narrow-asin_by_f64-returns-clause-near it =
+    any_nan It.asin R.canonical-asin it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-asin it.widen.result) it.asin.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-asin-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-asin-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-asin-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Arc.asin it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-asin it.args.self!) (R.asin_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-acos_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-acos_by_f64-returns-clause-near-goal
+num-elementary-narrow-acos_by_f64-returns-clause-near it =
+    any_nan It.acos R.canonical-acos it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-acos it.widen.result) it.acos.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-acos-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-acos-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-acos-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Arc.acos it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-acos it.args.self!) (R.acos_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-atan_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-atan_by_f64-returns-clause-near-goal
+num-elementary-narrow-atan_by_f64-returns-clause-near it =
+    any_nan It.atan R.canonical-atan it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-atan it.widen.result) it.atan.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-atan-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-atan-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-atan-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Arc.atan it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-atan it.args.self!) (R.atan_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-cbrt_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-cbrt_by_f64-returns-clause-near-goal
+num-elementary-narrow-cbrt_by_f64-returns-clause-near it =
+    any_nan It.cbrt R.canonical-cbrt it.args.x! it.widen.result it.narrow.result
+      it.widen.ensures.value
+      (narrows _ _ _ (R.kept-cbrt it.widen.result) it.cbrt.ensures.near it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-2-cbrt-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-2-cbrt-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-2-cbrt-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Power.cbrt it.args.self!) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-cbrt it.args.self!) (R.cbrt_meets _ (fits_widens _ it.ranges.self!.0)) grind_qf
+
+pub num-elementary-narrow-atan2_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-atan2_by_f64-returns-clause-near-goal
+num-elementary-narrow-atan2_by_f64-returns-clause-near it =
+    any_nans It.atan2 R.canonical-atan2 it.args.x! it.args.y! it.widen.result it.widen-2.result
+      it.narrow.result it.widen.ensures.value it.widen-2.ensures.value
+      (narrows _ _ _ (R.kept-atan2 it.widen.result it.widen-2.result) it.atan2.ensures.near
+        it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-4-atan2-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-4-atan2-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-4-atan2-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Arc.atan2 it.args.self! it.args.other!)
+      it.return_if_clear!nearest-then-is_clear.result (R.kept-atan2 it.args.self! it.args.other!)
+      (R.atan2_meets _ _ (fits_widens _ it.ranges.self!.0) (fits_widens _ it.ranges.other!.0))
+      grind_qf
+
+pub num-elementary-narrow-hypot_by_f64-returns-clause-near :
+    needs.num-elementary-narrow-hypot_by_f64-returns-clause-near-goal
+num-elementary-narrow-hypot_by_f64-returns-clause-near it =
+    any_nans It.hypot R.canonical-hypot it.args.x! it.args.y! it.widen.result it.widen-2.result
+      it.narrow.result it.widen.ensures.value it.widen-2.ensures.value
+      (narrows _ _ _ (R.kept-hypot it.widen.result it.widen-2.result) it.hypot.ensures.near
+        it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-4-hypot-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-4-hypot-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-4-hypot-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Power.hypot it.args.self! it.args.other!)
+      it.return_if_clear!nearest-then-is_clear.result (R.kept-hypot it.args.self! it.args.other!)
+      (R.hypot_meets _ _ (fits_widens _ it.ranges.self!.0) (fits_widens _ it.ranges.other!.0))
+      grind_qf
+
+pub num-elementary-narrow-any_power-returns-clause-near :
+    needs.num-elementary-narrow-any_power-returns-clause-near-goal
+num-elementary-narrow-any_power-returns-clause-near it =
+    any_nans It.powf R.canonical-powf it.args.x it.args.y it.widen.result it.widen-2.result
+      it.narrow.result it.widen.ensures.value it.widen-2.ensures.value
+      (narrows _ _ _ (R.kept-powf it.widen.result it.widen-2.result) it.powf.ensures.near
+        it.narrow.ensures.value)
+
+pub num-elementary-narrow-impl-f32-powf-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-impl-f32-powf-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-impl-f32-powf-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Power.powf it.args.self it.args.other)
+      it.return_if_clear!nearest-then-is_clear.result (R.kept-powf it.args.self it.args.other)
+      (R.powf_meets _ _ (fits_widens _ it.ranges.self.0) (fits_widens _ it.ranges.other.0)) grind_qf
+
+pub num-elementary-narrow-any_power-return_if_clear!returns-then-is_clear-clause-near :
+    needs.num-elementary-narrow-any_power-return_if_clear!returns-then-is_clear-clause-near-goal
+num-elementary-narrow-any_power-return_if_clear!returns-then-is_clear-clause-near it =
+    narrows _ (Power.powf it.args.x it.args.y) it.return_if_clear!nearest-then-is_clear.result
+      (R.kept-powf it.args.x it.args.y)
+      (R.powf_meets _ _ (fits_widens _ it.ranges.x.0) (fits_widens _ it.ranges.y.0)) grind_qf
+
+pub num-elementary-narrow-impl-f32-sin_cos-returns-then-is_clear-clause-sine :
+    needs.num-elementary-narrow-impl-f32-sin_cos-returns-then-is_clear-clause-sine-goal
+num-elementary-narrow-impl-f32-sin_cos-returns-then-is_clear-clause-sine it =
+    narrows _ (Trig.sin it.args.self) it.nearest.result (R.kept-sin it.args.self)
+      (R.sin_meets _ (fits_widens _ it.ranges.self.0)) grind_qf
+
+pub num-elementary-narrow-impl-f32-sin_cos-returns-then-is_clear-clause-cosine :
+    needs.num-elementary-narrow-impl-f32-sin_cos-returns-then-is_clear-clause-cosine-goal
+num-elementary-narrow-impl-f32-sin_cos-returns-then-is_clear-clause-cosine it =
+    narrows _ (Trig.cos it.args.self) it.nearest-then-is_clear.result (R.kept-cos it.args.self)
+      (R.cos_meets _ (fits_widens _ it.ranges.self.0)) grind_qf

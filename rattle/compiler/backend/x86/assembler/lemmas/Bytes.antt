@@ -1,86 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loads and stores of the machine's bytes.
+-- Loaded code, with and without stubs.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Machine use load, stored
-from RattleLanguage.Bytes use is_inside
-from native.Nat use div-add-mod, div-div-eq-div-mul, mul_assoc, pow-succ'
-from std.Logic use ◌⊎◌
-from std.Path use ap, refl, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Loaded use
+    Arrives, Detours, HasText, IsLoaded, Linked, linked_bytes, routed, through
+from Rattle.object.specs.Code use AreInside, Code, has_near, is_near, relocate, width
+from Rattle.object.specs.Lemmas.Relocate use inside_rest, length-relocate
+from Rattle.object.types use
+    Address, Near, relocation-Field as Field, relocation-Relocation as Relocation,
+    symbol-Symbol as Symbol
+from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-tail
+from RattleLemmas.Quantifiers use All
+from native.List use get_or, length
+from std.Bool use false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, ◌≡◌
 
-pub low_bytes-suc : (count n : ℕ) → n % 256 ^ suc count ≡ n % 256 + 256 * (n / 256 % 256 ^ count)
-low_bytes-suc count n = rw (pow-succ' 256 count) (split (256 ^ count))
-  where
-    split : (m : ℕ) → n % (256 * m) ≡ n % 256 + 256 * (n / 256 % m)
-    split m =
-        let whole = rw (mul_assoc, ← div-div-eq-div-mul n 256 m) at (div-add-mod n (256 * m)) in
-        omega only (whole, div-add-mod (n / 256) m)
+pub width-through : (gap : Option ℕ) (field : Field) → width (through gap field) ≡ width field
+width-through none _ = refl
+width-through (some _) Near = refl
+width-through (some _) _ = refl
 
-stored-outside : (count address word : ℕ) (memory : ℕ → ℕ) (a : ℕ)
-    → (a < address) ⊎ (address + count ≤ a)
-    → stored count address word memory a ≡ memory a
-unfolding stored
-stored-outside zero address word memory a is_outside = refl
-stored-outside (suc count) address word memory a is_outside =
-    grind_qf only (is_outside, stored-outside count (address + 1) (word / 256) memory a omega)
+through-far : (gap : Option ℕ) (field : Field) → is_near field ≡ false → through gap field ≡ field
+through-far none _ _ = refl
+through-far (some _) Near never = absurd (cc only never)
+through-far (some _) (Address _) never = absurd (cc only never)
+through-far (some _) _ _ = refl
 
--- Only these bytes differ.
-pub record Writes (address size : ℕ) (old new : ℕ → ℕ) : Type 0 where
-  pub keeps : (a : ℕ) → (a < address) ⊎ (address + size ≤ a) → new a ≡ old a
+mod _ (detours : Detours) (base : ℕ) where
+  pub inside_routed : (relocations : List (Relocation Symbol)) (size : ℕ)
+      → AreInside relocations size
+      → AreInside (map (routed detours base) relocations) size
+  inside_routed [] _ _ _ _ is_index = absurd omega
+  inside_routed (r ∷ _) _ inside zero _ _ =
+      omega only (inside 0 r omega, width-through (detours (base + r.offset)) r.field)
+  inside_routed (r ∷ rest) size inside (suc k) default is_index =
+      inside_routed rest size (inside_rest r rest size inside) k default omega
 
-pub stored_writes : (count address word : ℕ) (memory : ℕ → ℕ)
-    → Writes address count memory (stored count address word memory)
-stored_writes count address word memory = record {
-  keeps = stored-outside count address word memory;
-}
+  pub length-linked_bytes : (image : Linked) (code : Code)
+      → AreInside code.relocations (length code.bytes)
+      → length (linked_bytes image detours base code) ≡ length code.bytes
+  length-linked_bytes image code inside =
+      length-relocate image.address base _ code.bytes (inside_routed code.relocations _ inside)
 
-pub load_cong : (count a b : ℕ) (old new : ℕ → ℕ)
-    → ((i : ℕ) → i < count → new (b + i) % 256 ≡ old (a + i) % 256)
-    → load count b new ≡ load count a old
-unfolding load
-load_cong zero a b old new same = refl
-load_cong (suc count) a b old new same =
-    let rest =
-      load_cong count (a + 1) (b + 1) old new λ i is_inside. grind_qf only (same (suc i) omega) in
-    grind_qf only (same 0 omega, rest)
+  pub arrive_apart : (image : Linked) (first rest : List (Relocation Symbol))
+      → All (Arrives image detours base) (first ++ rest)
+      → All (Arrives image detours base) first × All (Arrives image detours base) rest
+  arrive_apart image [] _ all = (All-nil (Arrives image detours base), all)
+  arrive_apart image (r ∷ first) rest all =
+      let Does = Arrives image detours base in
+      let later = arrive_apart image first rest (All-tail Does r (first ++ rest) all) in
+      (All-cons Does r first (All-head Does r (first ++ rest) all) later.0, later.1)
 
-pub load_unchanged : {address size : ℕ} {old new : ℕ → ℕ} (count a : ℕ)
-    → Writes address size old new
-    → (a + count ≤ address) ⊎ (address + size ≤ a)
-    → load count a new ≡ load count a old
-load_unchanged {old} {new} count a changes is_apart =
-    load_cong count a a old new λ i is_inside. ap (◌% 256) (changes.keeps (a + i) omega)
+  none_routed : (relocations : List (Relocation Symbol))
+      → has_near relocations ≡ false
+      → map (routed detours base) relocations ≡ relocations
+  none_routed [] _ = refl
+  none_routed (r ∷ rest) far = λ i.
+      record r { field = through-far (detours (base + r.offset)) r.field (grind_qf only far) i }
+      ∷ none_routed rest (grind_qf only far) i
 
-pub load-stored : (count address word : ℕ) (memory : ℕ → ℕ)
-    → load count address (stored count address word memory) ≡ word % 256 ^ count
-unfolding load stored
-load-stored zero address word memory = omega
-load-stored (suc count) address word memory =
-    let high = stored count (address + 1) (word / 256) memory in
-    let rest =
-      load_cong count (address + 1) (address + 1) high (stored (suc count) address word memory)
-        λ i _. grind_qf in
-    grind_qf only
-      (rest, load-stored count (address + 1) (word / 256) memory, low_bytes-suc count word)
+pub all_direct : (base : ℕ) (relocations : List (Relocation Symbol))
+    → map (routed (λ _. none) base) relocations ≡ relocations
+all_direct _ [] = refl
+all_direct base (r ∷ rest) = ap (r ∷◌) (all_direct base rest)
 
-pub load-lt : (count address : ℕ) (memory : ℕ → ℕ) → load count address memory < 256 ^ count
-unfolding load
-load-lt zero address memory = omega
-load-lt (suc count) address memory = omega (load-lt count (address + 1) memory, pow-succ' 256 count)
+pub one_is_near : (relocations : List (Relocation Symbol)) (k : ℕ) (default : Relocation Symbol)
+    → k < length relocations
+    → is_near (get_or relocations k default).field ≡ true
+    → has_near relocations ≡ true
+one_is_near [] _ _ is_index _ = absurd omega
+one_is_near (_ ∷ _) zero _ _ near = grind_qf only near
+one_is_near (_ ∷ rest) (suc k) default is_index near =
+    grind_qf only (one_is_near rest k default omega near)
 
-pub load-one : (address : ℕ) (memory : ℕ → ℕ) → load 1 address memory ≡ memory address % 256
-unfolding load
-load-one address memory = omega
+mod _ {image : Linked} {base : ℕ} (code : Code) where
+  pub loaded_directly :
+      (image.start ≤ base) × (base + length code.bytes ≤ image.end)
+      → HasText image.text base (relocate image.address base code.relocations code.bytes)
+      → (has_near code.relocations ≡ true → image.end < image.start + 2 ^ 31)
+      → IsLoaded image base code
+  loaded_directly is_inside has_text is_small = record {
+    detours = λ _. none;
+    is_inside = is_inside;
+    has_text =
+        subst⁻¹ (λ all. HasText image.text base (relocate image.address base all code.bytes))
+          (all_direct base code.relocations) has_text;
+    reaches = λ k default is_index near before_end. omega only (is_inside, before_end,
+        is_small (one_is_near code.relocations k default is_index near),
+        image.has_symbol (get_or code.relocations k default).target);
+  }
 
--- Storing what was loaded copies the bytes.
-pub stored-load : (count from to : ℕ) (memory : ℕ → ℕ) (i : ℕ)
-    → i < count
-    → stored count to (load count from memory) memory (to + i) % 256 ≡ memory (from + i) % 256
-unfolding load stored
-stored-load zero from to memory i is_inside = absurd omega
-stored-load (suc count) from to memory zero is_inside = grind_qf
-stored-load (suc count) from to memory (suc i) is_inside =
-    let high : load (suc count) from memory / 256 ≡ load count (from + 1) memory = omega in
-    grind_qf only (high, stored-load count (from + 1) (to + 1) memory i omega)
+  pub has_plain_text :
+      IsLoaded image base code
+      → has_near code.relocations ≡ false
+      → HasText image.text base (relocate image.address base code.relocations code.bytes)
+  has_plain_text loaded far =
+      subst (λ all. HasText image.text base (relocate image.address base all code.bytes))
+        (none_routed loaded.detours base code.relocations far) loaded.has_text

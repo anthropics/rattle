@@ -1,20 +1,50 @@
-# Stack depth
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-This checks that a program's stack is bounded, whatever its input. It reads the program's MIR and its baseline objects, and runs nothing. So its sizes hold only for a proved program with `baseline = True`. A dev build's frames, and O3's, may be larger, and an unproved baseline build has the library's code at O3. It refuses those programs, unless `as_baseline = True` says that a baseline build's sizes will do.
+"""A test that a program's stack is bounded."""
 
-```python
-load("//tools/stack-depth:defs.bzl", "stack_test")
+load("//bazel:rules.bzl", "CrateInfo")
 
-rattle_binary(name = "app", baseline = True)
+_LevelInfo = provider(doc = "How a program is built.", fields = ["is_all_baseline"])
 
-stack_test(name = "stack_test", program = ":app", recursion = "recursion.txt", stack_size = 8 << 20)
-```
+def _level_impl(_target, ctx):
+    # An unproved baseline build links the library's code at O3.
+    attributes = ctx.rule.attr
+    return [_LevelInfo(is_all_baseline = getattr(attributes, "baseline", False) and getattr(attributes, "proved", False))]
 
-- **It follows instances,** from `main`, the statics and each thread's entry. So a generic function is in a cycle only at the types whose methods lead back to it. Drops, derives, closures and tail calls are ordinary calls in MIR.
-- **A call through a pointer may reach any function whose address is taken,** and a call through a `dyn` may reach that method of every type that becomes such a `dyn`.
-- **Every cycle has to be listed whole.** A line has a bound and then the cycle's functions, as the errors print them. The bound is how often the cycle's frames can be on one stack, and a `#` line above says why. If another function joins the cycle, the line no longer matches.
-- **The deepest stack has to fit in `stack_size`,** the size that a spawn asks for, which doesn't include thread locals or the runtime's reserve. It adds up frames along the deepest chain of calls, and prints that chain.
+_level = aspect(implementation = _level_impl)
 
-It trusts the list's bounds, and doesn't notice a new call among one line's functions. It counts a deferred closure as called by `defer`, so it assumes that the closure starts within 4 KiB of the caller of `defer`, or of a thread's start. It assumes that foreign code fits in the reserve and calls no export by name, and it refuses `with_witness`. It has no spec, so nothing proves its answers.
+def _stack_test_impl(ctx):
+    if not ctx.attr.program[_LevelInfo].is_all_baseline and not ctx.attr.as_baseline:
+        fail("%s isn't proved with `baseline = True`, so its frames may be larger than those that this measures; set `as_baseline` to accept that" % ctx.attr.program.label)
 
-`compiler/cli/tests/recursion` checks the compiler and the formatter with it.
+    crate = ctx.attr.program[CrateInfo]
+    mir, objects = crate.mir.to_list(), crate.unoptimized_objects.to_list()
+    words = [ctx.executable._tool.short_path, ctx.attr.program.label.name, str(ctx.attr.stack_size)]
+    words += [file.short_path for file in [ctx.file.recursion] + mir] + ["--"] + [file.short_path for file in objects]
+
+    command = " ".join(words)
+    if ctx.attr.error:
+        command = "! %s 2> $TEST_TMPDIR/errors && grep -F 'error: %s' $TEST_TMPDIR/errors" % (command, ctx.attr.error)
+
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(script, "#!/bin/sh\n%s\n" % command, is_executable = True)
+    files = [ctx.executable._tool, ctx.file.recursion] + mir + objects
+    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files))]
+
+_stack_test = rule(
+    implementation = _stack_test_impl,
+    attrs = {
+        "as_baseline": attr.bool(doc = "Whether to measure a program that is built otherwise as if it had only baseline code."),
+        "error": attr.string(doc = "If set, the check has to fail with an error that starts with this text."),
+        "program": attr.label(providers = [CrateInfo], aspects = [_level], mandatory = True),
+        "recursion": attr.label(doc = "The list of its cycles.", allow_single_file = True, mandatory = True),
+        "stack_size": attr.int(doc = "In bytes.", mandatory = True),
+        "_tool": attr.label(default = "//tools/stack-depth:stack_depth", executable = True, cfg = "target"),
+    },
+    test = True,
+)
+
+def stack_test(**kwargs):
+    """Checks that the program has only the listed cycles of calls, and that its frames fit its stack."""
+    _stack_test(**dict(kwargs, size = "medium"))

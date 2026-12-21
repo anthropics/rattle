@@ -1,53 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Transport along an equation of numbers that COMPUTES. In antt a coercion in an indexed family does
--- not reduce away, not even along a constant line.
--- So where `P` is such a family, `subst P p d`
--- along a PATH `p` stays a coercion around `d`, and each match on it pays. A recursion that matches it
--- beside another value at the same index meets the default step limit from size 2 on.
--- The identity family `Id` has no such cost: its J computes at `refl`. `to_id` turns a path between two
--- numbers into an `Id` proof by recursion on the NUMBERS, and never looks into the path. At closed
--- numbers it is therefore `Prim.refl`, and `id_subst P (to_id p) d` is `d`. Identity's `path_to_id` is no
--- substitute: it is itself a coercion in `Id`, and costs more than the path did.
---
--- What this does not do. While either number contains a variable, `suc n` too, `to_id` is stuck, and
--- not one layer of the transported value computes, where a match on `subst P p d` does see `d`'s
--- outer constructor. And `to_id` walks both numbers: to check a transport over the index N in a constant
--- family takes 76 kernel steps for each unit of N, where `subst` takes 33.
-from std.Identity use id_ap, id_subst
-from std.Nat use add_comm, suc, suc-ne-zero, suc_inj, zero, zero-add, ℕ, ◌+◌
-from std.Path use sym, ◌≡◌
+-- Set truncation (HoTT Book §6.9; cubical Agda's HITs.SetTruncation): the set that A generates
+-- freely. A point for each point of A, made a set by hub and spokes (`HubSpoke`).
+from std.Circle use S¹
+from std.Equiv use Iso
+from std.HLevel use Π_set
+from std.HubSpoke use hub_spoke→set, prop_spoke, rec_hub, rec_spoke, set_hub, set_spoke
+from std.Path use refl, ◌≡◌
 
-abbrev pub to_id : {m n : ℕ} → m ≡ n → Id ℕ m n
-to_id {m = zero} {n = zero} p = Prim.refl
-to_id {m = zero} {n = suc n} p = absurd (suc-ne-zero n (sym p))
-to_id {m = suc m} {n = zero} p = absurd (suc-ne-zero m p)
-to_id {m = suc m} {n = suc n} p = id_ap suc (to_id {m = m} {n = n} (suc_inj p))
+pub data ∥◌∥₂ {ℓ} (A : Type ℓ) : Type ℓ where
+  ∣◌∣₂ : A → ∥ A ∥₂
+  hub : (S¹ → ∥ A ∥₂) → ∥ A ∥₂
+  spoke : (s : S¹) (f : S¹ → ∥ A ∥₂) → hub f ≡ f s
 
--- The examples. `Le` is the family of row 5.30, and `trans` matches two derivations at each layer.
-data Le : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → Le zero n
-  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
+unfoldable pub ∥∥₂_set {ℓ} : {A : Type ℓ} → IsSet ∥ A ∥₂
+∥∥₂_set {A = A} = hub_spoke→set ∥ A ∥₂ hub spoke
 
-abbrev rfl≤ : (n : ℕ) → Le n n
-rfl≤ zero = z≤
-rfl≤ (suc n) = s≤ (rfl≤ n)
+unfoldable pub ∥∥₂_elim {ℓ κ} : {A : Type ℓ} (P : ∥ A ∥₂ → Type κ)
+    → ((x : ∥ A ∥₂) → IsSet (P x))
+    → ((a : A) → P ∣ a ∣₂)
+    → (x : ∥ A ∥₂) → P x
+∥∥₂_elim P setP c ∣ a ∣₂ = c a
+∥∥₂_elim {A = A} P setP c (hub f) = set_hub ∥ A ∥₂ hub spoke P f λ s. ∥∥₂_elim P setP c (f s)
+∥∥₂_elim {A = A} P setP c (spoke s f i) =
+    set_spoke ∥ A ∥₂ hub spoke P setP s f (λ s. ∥∥₂_elim P setP c (f s)) i
 
-abbrev trans : {a b c : ℕ} → Le a b → Le b c → Le a c
-trans z≤ q = z≤
-trans (s≤ p) (s≤ q) = s≤ (trans p q)
+unfoldable pub ∥∥₂_elim_prop {ℓ κ} : {A : Type ℓ} (P : ∥ A ∥₂ → Type κ)
+    → ((x : ∥ A ∥₂) → IsProp (P x))
+    → ((a : A) → P ∣ a ∣₂)
+    → (x : ∥ A ∥₂) → P x
+∥∥₂_elim_prop P propP c ∣ a ∣₂ = c a
+∥∥₂_elim_prop {A = A} P propP c (hub f) =
+    set_hub ∥ A ∥₂ hub spoke P f λ s. ∥∥₂_elim_prop P propP c (f s)
+∥∥₂_elim_prop {A = A} P propP c (spoke s f i) =
+    prop_spoke ∥ A ∥₂ hub spoke P propP s f (λ s. ∥∥₂_elim_prop P propP c (f s)) i
 
--- at closed numbers `to_id` is `refl`, whatever the path
-example_refl : Id (Id ℕ 5 5) (to_id (add_comm 2 3)) Prim.refl
-example_refl = Prim.refl
+unfoldable pub ∥∥₂_rec {ℓ κ} : {A : Type ℓ} {B : Type κ} → IsSet B → (A → B) → ∥ A ∥₂ → B
+unfolding rec_spoke
+∥∥₂_rec setB f ∣ a ∣₂ = f a
+∥∥₂_rec {A = A} setB f (hub g) = rec_hub ∥ A ∥₂ setB g λ s. ∥∥₂_rec setB f (g s)
+∥∥₂_rec {A = A} setB f (spoke s g i) = rec_spoke ∥ A ∥₂ setB s g (λ s. ∥∥₂_rec setB f (g s)) i
 
--- so the transported derivation is the derivation
-example_moved : Id (Le 5 5) (id_subst (Le 5) (to_id (add_comm 2 3)) (rfl≤ 5)) (rfl≤ 5)
-example_moved = Prim.refl
+-- with the element first, as `Logic`'s `∥∥₁_elim` and `∥∥₁_map` have it, so that A is known when f is read
+unfoldable pub ∥∥₂_rec_on {ℓ κ} : {A : Type ℓ} {B : Type κ} → ∥ A ∥₂ → IsSet B → (A → B) → B
+∥∥₂_rec_on x setB f = ∥∥₂_rec setB f x
 
--- and the cost of a recursion through it stays linear in its size. With `subst` along the path this
--- one meets the default step limit from size 2 on.
-example_trans :
-    Id (Le 8 8) (trans (rfl≤ 8) (id_subst (Le 8) (to_id (zero-add 8)) (rfl≤ (zero + 8)))) (rfl≤ 8)
-example_trans = Prim.refl
+unfoldable pub ∥∥₂_rec₂ {ℓ ℓ' κ} :
+    {A : Type ℓ} {B : Type ℓ'} {C : Type κ} → IsSet C → (A → B → C) → ∥ A ∥₂ → ∥ B ∥₂ → C
+∥∥₂_rec₂ setC f = ∥∥₂_rec (Π_set λ _. setC) λ a. ∥∥₂_rec setC (f a)
+
+unfoldable pub ∥∥₂_map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → ∥ A ∥₂ → ∥ B ∥₂
+∥∥₂_map f = ∥∥₂_rec ∥∥₂_set λ a. ∣ f a ∣₂
+
+unfoldable pub ∥∥₂_map_on {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → ∥ A ∥₂ → (A → B) → ∥ B ∥₂
+∥∥₂_map_on x f = ∥∥₂_map f x
+
+-- a set is its own truncation
+unfoldable pub set_trunc_iso {ℓ} : {A : Type ℓ} → IsSet A → Iso A ∥ A ∥₂
+unfolding ∥∥₂_rec
+set_trunc_iso setA = record {
+  fun = λ a. ∣ a ∣₂;
+  inv = ∥∥₂_rec setA λ a. a;
+  rinv = ∥∥₂_elim_prop (λ x. ∣ ∥∥₂_rec setA (λ a. a) x ∣₂ ≡ x) (λ x. ∥∥₂_set _ _) λ a. refl;
+  linv = λ a. refl;
+}

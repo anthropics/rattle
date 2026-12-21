@@ -2,45 +2,43 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Unheld {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Ids.Tables use Grows
+from Rattle.borrowck.specs.Faults use KeepsFault
+from Rattle.borrowck.specs.Ids.Closures use InheritsFrom
+from Rattle.borrowck.specs.Ids.Rows use StartBelow
 use Rattle.goal_lemmas.specs.Loops as loops
+from RattleLemmas.Quantifiers use All
+from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub regions-unheld-impl-Relations-held_like :
-    goal.regions-unheld-impl-Relations-held_like-given {0}
-regions-unheld-impl-Relations-held_like = record {
-  loop-rest = λ now.
-      Grows now.self-initial.old.tables now.self.old.tables × (now.rest.end ≡ now.rest-initial.end);
+abbrev pub impl-Scratch-check_all : goal.impl-Scratch-check_all-given {0}
+impl-Scratch-check_all = record {
+  loop-order = λ now.
+      (now.order ≡ now.order-initial)
+      × All (InheritsFrom now.inherited) now.closures
+      × KeepsFault now.self-initial.old.walk.relations.tables now.self.old.walk.relations.tables
+      × StartBelow now.solutions.old (length now.bodies.now);
 }
 
-abbrev pub regions-unheld-impl-Unheld-add : goal.regions-unheld-impl-Unheld-add-given {0}
-regions-unheld-impl-Unheld-add = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Unit;
+abbrev pub impl-Scratch-check_bounds : goal.impl-Scratch-check_bounds-given {0}
+impl-Scratch-check_bounds = record {
+  loop-bound = λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
+      (now.self.old.walk ≡ now.self-initial.old.walk)
+      × (now.passed.old.regions.end ≤ now.self.old.walk.relations.tables.regions)
+      × (now.passed.old.inherited ≡ now.passed-initial.old.inherited)
+      × InheritsFrom now.passed.old.inherited now.passed.old;
 }
 
-abbrev pub regions-unheld-impl-Unheld-add_copy : goal.regions-unheld-impl-Unheld-add_copy-given {0}
-regions-unheld-impl-Unheld-add_copy = record { loop-self = λ now. Unit }
-
-abbrev pub regions-unheld-impl-Unheld-add_uncaptured :
-    goal.regions-unheld-impl-Unheld-add_uncaptured-given {0}
-regions-unheld-impl-Unheld-add_uncaptured = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Unit;
+abbrev pub impl-Scratch-report : goal.impl-Scratch-report-given {0}
+impl-Scratch-report = record {
+  loop-span = λ now. loops.Counted now.span-iterator-initial now.span-iterator λ span-index. Unit;
 }
 
-abbrev pub regions-unheld-is_among : goal.regions-unheld-is_among-given {0}
-regions-unheld-is_among = record {
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
+abbrev pub read_errors : goal.read_errors-given {0}
+read_errors = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
-
-abbrev pub regions-unheld-may_capture : goal.regions-unheld-may_capture-given {0}
-regions-unheld-may_capture = record { loop-pending = λ now. Unit }

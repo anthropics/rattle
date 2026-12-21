@@ -1,61 +1,99 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is checked of the jobs, and what is kept of their results.
+-- What a worker promises, in terms of the theory's `Derived`.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.codegen.specs.Internal.Index use Every
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.mir.specs.Bodies use Body as Packed, body_of
 from Rattle.mir.specs.Items use function_of
-from Rattle.mir_optimizer.specs.Terms use IsInstance, Knows
-from Rattle.mir_optimizer.specs.Types.WavesJobs use Jobs
-from Rattle.mir_optimizer.specs.Waves.Jobs use IsJob
-from Rattle.mir_optimizer.types use
-    waves-jobs-Job as Job, waves-node-Done as Done, waves-output-Refusal as Refusal
-from Rattle.rewrite.specs.Internal.Rewrite use Describes, Item, has_id
-from RattleLanguage.Syntax use FunctionId
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.specs.Types.Items.ItemFunction use Function as WrittenFunction
+from Rattle.mir_optimizer.specs.Copies use AreInstances, context_in
+from Rattle.mir_optimizer.specs.Terms use Fits, IsClosed, IsInstance, Known, Learns
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use IsTypedDraft
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
+from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
+from Rattle.mir_optimizer.specs.Types.Draft use Draft
+from RattleDenotation.Context use Context
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Body, Function, FunctionId, local_types
+from RattleLanguage.Types use Declarations
 from RattleLanguage.Value use Callee
-from RattleTables.Table use IsIn
+from RattleMirOptimizer.Copying use CopiesAt, Host, Instances, Starts
+from RattleMirOptimizer.Inlined use Functions, origin
+from RattleMirOptimizer.Optimized use Derived
 from native.List use length
-from std.Bool use Bool, false, true
-from std.List use List
-from std.Logic use ◌⊎◌
+from std.List use List, [], map
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub AreIds : List Item → (ids : ℕ → Bool) → Type 0
-AreIds items ids = (id : FunctionId) → ids id ≡ has_id items id
+-- The functions that may be inlined.
+abbrev pub Offering : Type 1
+Offering = FunctionId → WrittenFunction → Type 0
 
-abbrev pub LeavesOut : (known : ℕ → Bool) (all others : List ℕ) → Type 0
-LeavesOut known all others = (id : FunctionId) → IsIn id all → (known id ≡ true) ⊎ IsIn id others
+abbrev pub nothing : Offering
+nothing _ _ = ⊥
 
-abbrev pub IsNew : (sources changed : ℕ → Bool) → FunctionId → Type 0
-IsNew sources changed id = (sources id ≡ false) × (changed id ≡ true)
+abbrev pub with_declarations : Program → Declarations → Program
+with_declarations program declarations = record program { declarations = declarations }
 
-abbrev pub IsChecked : (sources changed : ℕ → Bool) → Job → Type 0
-IsChecked sources changed job = job.is_instance ≡ true → IsNew sources changed job.id
+pub record AreOffered (Offers : Offering) (source : Program) (instances : Instances) : Type 0 where
+  pub functions : Functions
+  pub has_offers :
+      (id : FunctionId) (f : WrittenFunction) → Offers id f → functions id ≡ some (function_of f)
+  pub are_derived : (id : FunctionId) (f : Function)
+      → functions id ≡ some f
+      → Derived source instances (origin (instances id) id) f
 
-abbrev pub AreChecked : Jobs → (changed : ℕ → Bool) → Type 0
-AreChecked jobs changed =
-    (node : ℕ) (job : Job) → IsJob jobs node job → IsChecked (has_id jobs.sources) changed job
+-- In any program with these declarations, `new` stands for whatever `old` does.
+pub record Derives (Offers : Offering) (declarations : Declarations) (old new : Function)
+    : Type 0 where
+  pub derives : (program : Program) (instances : Instances) (callee : Callee)
+      → let source = with_declarations program declarations in
+        AreOffered Offers source instances
+        → Derived source instances callee old
+        → Derived source instances callee new
 
-abbrev pub NamesNode : Jobs → Refusal → Type 0
-NamesNode jobs (Refusal.Node node) = node < length jobs.jobs
+-- `new` is `old` at the instance's generic arguments, optimized.
+abbrev pub Optimizes :
+    Offering
+    → (before after : Known) (old : Function) (term : ℕ) (new : Function) (calls : List (ℕ × ℕ))
+    → Type 0
+Optimizes Offers before after old term new called =
+    (host : Host)
+    → let c = context_in host in
+      Fits c after
+      → IsClosed c
+      → AreInstances host called
+      → Fits c before
+        × ((callee : Callee)
+            → IsInstance c term callee
+            → (first : Function) × CopiesAt host.program host.instances old callee.generic_args
+                first []
+              × Derives Offers c.declarations first new)
 
-pub record IsKept (done : List Done) (named : List ℕ) (item : Item) : Type 0 where
-  pub result : Done
-  pub is_listed : IsIn result done
-  pub has_id : result.id ≡ item.id
-  pub has_function : result.source.function ≡ item.item
-  pub has_names : Every (λ id. IsIn id named) result.named
+pub record IsDraft (f : Function) (draft : Draft) (own : Body) : Type 0 where
+  pub locals : map ty_of draft.locals ≡ local_types f
+  pub parameters : length f.parameters ≡ draft.parameter_count
+  pub result : ty_of draft.result ≡ f.result
+  pub body : own ≡ f.body
 
-pub record Gathers (done : List Done) (changed : List Item) (named : List ℕ) : Type 0 where
-  pub are_kept : Every (IsKept done named) changed
+-- The draft has its parameters and its terms, and the passes can walk the body.
+abbrev pub IsReady : Draft → Packed → Type 0
+IsReady draft body =
+    (draft.parameter_count ≤ length draft.locals)
+    × IsScoped (length draft.locals) (body_of body)
+    × IsTame 0 (body_of body)
+    × IsTypedDraft draft (body_of body)
 
-pub record DescribesJob (jobs : Jobs) (it : Item) : Type 0 where
-  pub node : ℕ
-  pub job : Job
-  pub is_job : IsJob jobs node job
-  pub has_id : job.id ≡ it.id
-  pub is_instance : job.is_instance ≡ true
-  pub describes : Knows jobs.terms.now λ c. (callee : Callee)
-      → IsInstance c job.instance callee
-      → Describes c.declarations (function_of it.item) callee
+-- The drafts share their terms, and so their context.
+abbrev pub IsDerived : Offering → Context → (first : Function) → Draft → Packed → Type 0
+IsDerived Offers c first draft body =
+    (f : Function) × IsDraft f draft (body_of body)
+    × Derives Offers c.declarations first f
+    × Starts c.declarations f [] c.environment
+
+-- Some more passes have run.
+abbrev pub Advances : Offering → (old new : Draft × Packed) → Type 0
+Advances Offers old new = Learns old.0.terms new.0.terms λ c.
+    (first : Function) → IsDerived Offers c first old.0 old.1 → IsDerived Offers c first new.0 new.1

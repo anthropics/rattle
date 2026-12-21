@@ -1,82 +1,206 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An item's typed body.
+-- Building a typed body, one statement after another.
+--
+-- A local holds a value only on its way somewhere. Whatever has to wait is stored in a drop scope.
 
 use Rattle.body.specs.Syntax as Code
 from Rattle.body.specs.Syntax use Variable
-from RattleReference.Elaboration.Builder use
-    Build, DropScope, end_of_body, move_to, new_builder, new_local, store, variable_scope
-from RattleReference.Elaboration.Calls use passed_by_address
-from RattleReference.Elaboration.Derives use derived_body
-from RattleReference.Elaboration.Expressions use elaborator
-from RattleReference.Elaboration.Functions use
-    FunctionPlan, build_coroutine, build_function, run_body
-from RattleReference.Elaboration.Jumps use in_block, in_new
-from RattleReference.Elaboration.Places use Place, body_variable, deref_place, is_owning
-from RattleReference.Encoding.Tables use Encoder, for_mir
-from RattleReference.Names.Items use Item, a_constant, a_function, lang
-from RattleReference.Names.Queries use declaration_of, parameter_types, result_of
+from Rattle.body.specs.Types use Table
+from Rattle.limits.specs.TheConstants use TUPLE_WIDTH
+from RattleReference.Elaboration.Places use Place, Use, body_variable, root_key
+from RattleReference.Encoding.Tables use Encoder, empty_table
+from RattleReference.Names.Items use Id, Items
 from RattleReference.Prelude use
-    List, Option, Result, distinct, lift, map, none, not, numbered, only_if, pair_up, pure, some,
-    starting_from, try_map, if◌then◌else◌, ◌&&◌, ◌==◌, ◌>>=◌, ◌>>◌
+    Action, Bool, List, Option, [], find, get, is_some, map, modify, none, not, pure, reverse, skip,
+    some, starting_from, take, unwrap_or, ℕ, if◌then◌else◌, ◌++◌, ◌+◌, ◌>>=◌, ◌>>◌, ◌∷◌
 from RattleReference.Traits.Environments use ParamEnv
-from RattleReference.Traits.Solving use normalize_fully
-from RattleReference.Types use Ty, fuel, reference_ty, same, unit
-from RattleReference.Typing.Tree use TypedFunction
+from RattleReference.Tries use Trie, at, change, empty, hash
+from RattleReference.Types use Ty, fold, of_named, of_trait, same, unit
 
-pub data Elaborated : Type 0 where
-  plain : Code.Function → Elaborated
-  asynchronous : Code.Coroutine → Elaborated
+abbrev pub DropScope : Type 0
+DropScope = ℕ
 
-pub record Bodies : Type 0 where
-  pub own : Elaborated
-  pub closures : List (Ty × Code.Function)
-  pub env : ParamEnv  -- with what those closures hold
+pub data ScopeKind : Type 0 where
+  temporary_scope : ScopeKind
+  variable_scope : ScopeKind  -- it holds variables or operands, and temporaries pass it by
 
--- A parameter that is passed by address stays where it is.
-abbrev receive : DropScope → Variable × Ty → Build Place
-receive scope (x, τ) = store scope τ x >>= λ it. pure (if is_owning τ then deref_place it else it)
+pub data JumpTarget : Type 0 where
+  unlabeled end_of top_of : ℕ → JumpTarget
+  end_of_body : JumpTarget
 
--- Of a function or a constant. A derived method has no typed tree.
-abbrev pub elaborate_with : Encoder → ParamEnv → Item → Option TypedFunction → Result Bodies
-elaborate_with encoder env owner tree = do
-  declared ← try_map (parameter_types owner) (normalize_fully env)
-  let parameters =
-      pair_up (λ τ. elim [ some access ↦ reference_ty access τ | none ↦ τ ]) declared
-        (passed_by_address env.items owner.id)
-  let (written, frame) : Ty × Option Ty = elim owner.kind [
-    | a_function f ↦ (f.result, only_if f.is_async (result_of owner f))
-    | a_constant τ _ ↦ (τ, none)
-    | _ ↦ (unit, none)
-  ]
-  result ← normalize_fully env written
-  let declared = declaration_of env.items owner
-  let body : DropScope → Build Variable = λ scope. elim tree [
-    | some typed ↦
-        let run = λ (arguments : List (Build Place)).
-          run_body ⦃inner = elaborator fuel⦄ typed.parameters arguments typed.body in
-        if declared.parent == lang env.items "drop" && not declared.is_final
-        then (do
-          x ← new_local result
-          let self : List (Build Place) =
-              map (λ τ. pure (deref_place (body_variable 0 τ))) parameters
-          in_block end_of_body x (in_new variable_scope (run self) >>= move_to x)
-          derived_body declared parameters result scope)
-        else run (map (receive scope) (numbered parameters)) scope
-    | none ↦ derived_body declared parameters result scope
-  ]
-  let plan : FunctionPlan = record { parameters = parameters; result = result; body = body }
-  let build : Build Elaborated = elim frame [
-    | some τ ↦ do pure (asynchronous (← build_coroutine (← lift (normalize_fully env τ)) plan))
-    | none ↦ do pure (plain (← build_function plan))
-  ]
-  (own, after) ← starting_from (new_builder encoder env owner.id none) build
-  pure (record {
-    own = own;
-    closures = distinct (λ a b. same a.0 b.0) after.output.closures;
-    env = after.env;
-  })
+pub data Enclosing : Type 0 where
+  a_scope : ScopeKind → DropScope → Enclosing
+  a_target : JumpTarget → (result : Variable) → Enclosing
+  a_finally : Code.Body → Enclosing
 
-abbrev pub elaborate : ParamEnv → Item → Option TypedFunction → Result Bodies
-elaborate = elaborate_with for_mir
+pub record Declared : Type 0 where
+  pub type : Ty
+  pub scope : Option DropScope  -- none for a local
+
+-- What the last pass over this body found. `Functions.until_stable` says why there are several.
+pub record Draft : Type 0 where
+  pub variables : List Declared
+  pub moves : List (Place × Use)
+  pub moves_by_root : Trie (Place × Use)
+
+pub record Output : Type 0 where
+  pub table : Table
+  pub entries : Trie (Ty × ℕ)  -- only for speed
+  pub variables : List Declared  -- latest first, as are the next two
+  pub by_scope : Trie (Variable × Ty)
+  pub statements : List Code.Statement
+  pub variable_count : ℕ
+  pub scope_count : ℕ
+  pub flagged : List Code.Place
+  pub awaits : List (List Variable)  -- what each keeps
+  pub closures : List (Ty × Code.Function)  -- latest first
+
+pub record Builder : Type 0 where
+  pub encoder : Encoder
+  pub env : ParamEnv
+  pub owner : Id
+  pub draft : Option Draft
+  pub enclosing : List Enclosing  -- innermost first
+  pub meanings : Trie (Place × Place)  -- where each source variable, or each capture, is now
+  pub uses : List (Place × Use)  -- latest first
+  pub unboxed : List (Variable × Ty)  -- each box moved out of so far, by the variable that it is in
+  pub output : Output
+  pub answers : Trie (Ty × Bool)  -- whether some bounds hold, only for speed
+
+abbrev pub new_builder : Encoder → ParamEnv → (owner : Id) → Option Draft → Builder
+new_builder encoder env owner draft = record {
+  encoder = encoder;
+  env = env;
+  owner = owner;
+  draft = draft;
+  enclosing = [];
+  meanings = empty;
+  uses = [];
+  unboxed = [];
+  answers = empty;
+  output = record {
+    table = empty_table env.items owner;
+    entries = empty;
+    variables = [];
+    by_scope = empty;
+    variable_count = 0;
+    scope_count = 0;
+    statements = [];
+    flagged = [];
+    awaits = [];
+    closures = [];
+  };
+}
+
+abbrev pub Build : Type 0 → Type 0
+Build = Action Builder
+
+abbrev pub Steps : Type 0
+Steps = Build Unit
+
+abbrev pub all_items : Build Items
+all_items = do pure (← get).env.items
+
+abbrev pub last_draft : Build Draft
+last_draft = do
+  pure (unwrap_or (← get).draft (record { variables = []; moves = []; moves_by_root = empty }))
+
+-- The moves out of any part of a place's variable.
+abbrev pub moves_near : Place → Build (List (Place × Use))
+moves_near place = do pure (at (← last_draft).moves_by_root (root_key place))
+
+-- The first pass has no table, since it doesn't yet know what each closure holds.
+abbrev pub in_table : {A : Type 0} (in_first_pass : A) → (ParamEnv → Id → Action Table A) → Build A
+in_table in_first_pass action = get >>= λ now.
+    if not (is_some now.draft) then pure in_first_pass else do
+      (a, table) ← starting_from now.output.table (action now.env now.owner)
+      modify λ it. record it { output.table = table }
+      pure a
+
+-- Equal types have the same key, and most others don't.
+abbrev pub type_key : Ty → ℕ
+type_key = fold λ top below. hash (elim top [ of_named id ↦ id | of_trait id ↦ id | _ ↦ 1 ] ∷ below)
+
+abbrev pub entry_of : Ty → Build ℕ
+entry_of τ = get >>= λ now.
+    elim (find (λ (it : Ty × ℕ). same it.0 τ) (at now.output.entries (type_key τ))) [
+      | some it ↦ pure it.1
+      | none ↦ do
+        index ← in_table 0 λ env owner. now.encoder.entry env owner τ
+        modify (λ it. record it {
+          output.entries = change ((τ, index) ∷◌) it.output.entries (type_key τ);
+        })
+            >> pure index
+    ]
+
+abbrev pub nowhere : Code.Site
+nowhere = record { start = 0; length = 0; name = "" }
+
+abbrev pub to_body : List Code.Statement → Code.Body
+to_body [] = Code.skip
+to_body (first ∷ rest) = Code.seq nowhere first (to_body rest)
+
+abbrev pub emit : Code.Statement → Steps
+emit last = modify λ it. record it { output.statements = last ∷ it.output.statements }
+
+-- Gives its statements instead of emitting them.
+abbrev pub apart :
+    {A : Type 0} → (List Enclosing → List Enclosing) → Build A → Build (A × Code.Body)
+apart enter inner = do
+  before ← get
+  modify λ it. record it { output.statements = []; enclosing = enter it.enclosing }
+  a ← inner
+  after ← get
+  modify
+      λ it. record it { output.statements = before.output.statements; enclosing = before.enclosing }
+  pure (a, to_body (reverse after.output.statements))
+
+abbrev pub as_body : Steps → Build Code.Body
+as_body inner = do pure (← apart (λ outer. outer) inner).1
+
+abbrev pub new_variable : Option DropScope → Ty → Build Variable
+new_variable scope τ = do
+  let x = (← get).output.variable_count
+  modify λ it. record it {
+    output.variables = record { type = τ; scope = scope } ∷ it.output.variables;
+    output.variable_count = x + 1;
+    output.by_scope = elim scope [
+      | some own ↦ change ((x, τ) ∷◌) it.output.by_scope own
+      | none ↦ it.output.by_scope
+    ];
+  }
+  pure x
+
+abbrev pub new_local : Ty → Build Variable
+new_local = new_variable none
+
+abbrev pub compute : Ty → Code.Rvalue → Build Variable
+compute τ value = new_local τ >>= λ x. emit (Code.assign x value) >> pure x
+
+abbrev pub move_to : (destination source : Variable) → Steps
+move_to destination source = emit (Code.assign destination (Code.operand (Code.move source)))
+
+abbrev pub unreachable : Ty → Build Variable
+unreachable τ = emit Code.unreachable >> new_local τ
+
+abbrev pub constant : Ty → (bits : ℕ) → Build Variable
+constant τ bits = do compute τ (Code.operand (Code.constant (← entry_of τ) bits))
+
+abbrev pub aggregate : Ty → (variant : ℕ) → List Variable → Build Variable
+aggregate τ variant fields =
+    if same τ unit
+    then constant unit 0
+    else compute τ (Code.construct variant (map Code.move fields))
+
+abbrev pub pack : (tuple : Ty) (inner : List Ty) → List Variable → Build Variable
+pack τ [] fields = aggregate τ 0 fields
+pack τ (rest ∷ inner) fields = do
+  aggregate τ 0 (take TUPLE_WIDTH fields ++ [ (← pack rest inner (skip TUPLE_WIDTH fields)) ])
+
+abbrev pub store : DropScope → Ty → (value : Variable) → Build Place
+store scope τ value = do
+  x ← new_variable (some scope) τ
+  emit (Code.write (Code.variable x) (Code.move value))
+  pure (body_variable x τ)

@@ -1,113 +1,139 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Splitting and joining lists of digits.
+-- Lemmas on floats that `RattleSep.Proofs.Ieee` and `RattleFloats` lack.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleDenotation.Vectors use bitmask
-from RattleLemmas.Bits use count_trailing_zeros
-from RattleLemmas.Digits use from_le_bytes, of_digits, to_digits, to_le_bytes
-from RattleLemmas.Lists use prefix_length
-from RattleLemmas.Proofs.Bits.Counting use count_trailing_zeros_even, count_trailing_zeros_odd
-from RattleLemmas.Proofs.Numbers use mod-mul, mul-add-div_of_lt, mul-add-mod_of_lt
-from RattleLemmas.Widths use Width, bits, w128, w16, w32, w64, w8
-from native.Bits use two-pow-le-two-pow
-from native.Bool use eqb
-from native.List use length
-from native.Nat use
-    div-div-eq-div-mul, div-one, mod-eq_of_lt, mod-lt, mod-mod, mod-one, mul-add, mul_assoc,
-    mul_comm, one-le-pow, pow-suc, pow-succ', pow-zero, suc-add, zero-add
-from std.Bool use Bool, cond, not
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIeee.Arithmetic use
+    Rounding, add, div, mul, mul_add, ratio_round_half_up, sqrt, sub, to_whole
+from RattleIeee.Bits use hid, nan_bits, of_bits, ones, to_bits, top
+from RattleIeee.Compare use ne
+from RattleIeee.Convert use rounded
+from RattleIeee.Float use Float, Format, binary32, binary64, fin, inf, is_nan, nan
+from RattleLemmas.Floats use convert, convert_nan, convert_value, from_int, other_format, quieted
+from RattleLemmas.Proofs.Tests use false_of_not, true_of_Passes
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use Width, bits, to_ℤ, width_of
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt
+from RattleSep.Proofs.Ieee.Class use
+    IsFinite, NotNan, NotZero, finite_no_nan, finite_not_infinite, fits, is_zero
+from RattleSep.Proofs.Ieee.Fits use of_int-fits, rounded-fits
+from RattleSep.Proofs.Ieee.Nan use
+    is_nan-add, is_nan-div, is_nan-mul, is_nan-mul_add, is_nan-sqrt, is_nan-sub, is_nan-to_whole
+from RattleSep.Proofs.Ieee.Nearest use div_mono
+from native.Bool use ltb
+from std.Bool use Bool, false, not, ◌||◌
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-pub length-to_digits : (base count n : ℕ) → length (to_digits base count n) ≡ count
-length-to_digits _ zero _ = refl
-length-to_digits base (suc count) _ = ap suc (length-to_digits base count _)
+pub ratio_round_half_up_mono : (a b c d : ℕ)
+    → 0 < b
+    → 0 < d
+    → a * d ≤ c * b
+    → ratio_round_half_up a b ≤ ratio_round_half_up c d
+ratio_round_half_up_mono a b c d b_positive d_positive ordered =
+    div_mono (2 * a + b) (2 * b) (2 * c + d) (2 * d) omega omega omega
 
-mod _ (base : ℕ) where
-  pub to_digits-add : (low high n : ℕ)
-      → to_digits base (low + high) n ≡ to_digits base low n ++ to_digits base high (n / base ^ low)
-  to_digits-add zero high n = rw (zero-add high, pow-zero base, div-one n)
-  to_digits-add (suc low) high n = rw (suc-add low high, to_digits-add low high (n / base),
-      pow-succ' base low, div-div-eq-div-mul n base)
+-- ## NaNs
 
-  pub of_digits-append : (low high : List ℕ)
-      → of_digits base (low ++ high) ≡ of_digits base low + base ^ length low * of_digits base high
-  of_digits-append [] _ = rw (pow-zero base) omega
-  of_digits-append (_ ∷ low) high =
-      rw (of_digits-append low high, mul-add base, pow-succ' base, mul_assoc base) omega
+of_false : {test : Bool} → test ≡ false → Passes (not test)
+of_false fails = rw fails tt
 
-  pub map-mod-to_digits :
-      (count n : ℕ) → map (λ digit. digit % base) (to_digits base count n) ≡ to_digits base count n
-  map-mod-to_digits zero _ = refl
-  map-mod-to_digits (suc count) n = rw (mod-mod n base, map-mod-to_digits count (n / base))
+to_false : (test : Bool) → Passes (not test) → test ≡ false
+to_false test fails = false_of_not test (true_of_Passes _ fails)
 
-mod _ (base : ℕ) (positive : 0 < base) where
-  mod-pow-suc : (n count : ℕ) → n % base ^ suc count ≡ n / base % base ^ count * base + n % base
-  mod-pow-suc n count =
-      rw (pow-suc base count) (mod-mul n (one-le-pow count base positive) positive)
+pub NotZero_of_ne : (x zero : Float) → Passes (is_zero zero) → Passes (ne x zero) → NotZero x
+unfolding is_zero
+NotZero_of_ne _ (nan _ _ _) never _ = absurd never
+NotZero_of_ne _ (inf _) never _ = absurd never
+NotZero_of_ne (nan _ _ _) (fin _ _ _) _ _ = tt
+NotZero_of_ne (inf _) (fin _ _ _) _ _ = tt
+NotZero_of_ne (fin _ _ _) (fin _ _ _) no_digits differs =
+    of_false (grind_qf only (true_of_Passes _ no_digits, true_of_Passes _ differs))
 
-  pub to_digits-mod :
-      (count more n : ℕ) → to_digits base count (n % base ^ (count + more)) ≡ to_digits base count n
-  to_digits-mod zero _ _ = refl
-  to_digits-mod (suc count) more n =
-      let high = n / base % base ^ (count + more) in
-      let small = mod-lt n positive in
-      rw (suc-add count more, mod-pow-suc n (count + more), mul-add-mod_of_lt high small,
-        mul-add-div_of_lt high small, to_digits-mod count more (n / base))
+mod _ (format : Format) (x y : Float) where
+  pub NotNan-add : NotNan x → IsFinite y → NotNan (add format x y)
+  NotNan-add left right = of_false (
+      grind_qf only (is_nan-add format x y, to_false _ left, to_false _ (finite_no_nan y right),
+        to_false _ (finite_not_infinite y right)))
 
-  pub of_digits-to_digits :
-      (count n : ℕ) → of_digits base (to_digits base count n) ≡ n % base ^ count
-  of_digits-to_digits zero n = rw (pow-zero base, mod-one n)
-  of_digits-to_digits (suc count) n =
-      rw (of_digits-to_digits count (n / base), mod-pow-suc n count)
-        (omega (mul_comm base (n / base % base ^ count)))
+  pub NotNan-div : IsFinite x → NotNan y → NotZero y → NotNan (div format x y)
+  NotNan-div left right nonzero = of_false (
+      grind_qf only (is_nan-div format x y, to_false _ (finite_no_nan x left),
+        to_false _ (finite_not_infinite x left), to_false _ right, to_false _ nonzero))
 
-pub from_le_bytes-to_le_bytes :
-    (width : Width) (n : ℕ) → n < 2 ^ bits width → from_le_bytes width (to_le_bytes width n) ≡ n
-from_le_bytes-to_le_bytes w8 n fits = of_digits-to_digits 256 omega 1 n ∙ mod-eq_of_lt fits
-from_le_bytes-to_le_bytes w16 n fits = of_digits-to_digits 256 omega 2 n ∙ mod-eq_of_lt fits
-from_le_bytes-to_le_bytes w32 n fits = of_digits-to_digits 256 omega 4 n ∙ mod-eq_of_lt fits
-from_le_bytes-to_le_bytes w64 n fits = of_digits-to_digits 256 omega 8 n ∙ mod-eq_of_lt fits
-from_le_bytes-to_le_bytes w128 n fits = of_digits-to_digits 256 omega 16 n ∙ mod-eq_of_lt fits
+  -- A NaN spreads, so where a result isn't one, no operand is.
 
--- ## A bit for each flag
+  neither : (is_nan x || is_nan y) ≡ false → NotNan x × NotNan y
+  neither fails = (of_false (grind_qf only fails), of_false (grind_qf only fails))
 
-pub bitmask-append :
-    (low high : List Bool) → bitmask (low ++ high) ≡ bitmask low + 2 ^ length low * bitmask high
-bitmask-append [] _ = omega
-bitmask-append (_ ∷ low) high = rw (bitmask-append low high, pow-succ' 2, mul_assoc 2) omega
+  pub NotNan_of_add : NotNan (add format x y) → NotNan x × NotNan y
+  NotNan_of_add result = neither (grind_qf only (is_nan-add format x y, to_false _ result))
 
-pub bitmask-lt : (flags : List Bool) → bitmask flags < 2 ^ length flags
-bitmask-lt [] = omega
-bitmask-lt (flag ∷ rest) = grind_qf (bitmask-lt rest, pow-suc 2 (length rest))
+  pub NotNan_of_sub : NotNan (sub format x y) → NotNan x × NotNan y
+  NotNan_of_sub result = neither (grind_qf only (is_nan-sub format x y, to_false _ result))
 
-pub bitmask-mod : (flags : List Bool) (width : ℕ)
-    → length flags ≤ width
-    → bitmask flags % 2 ^ width ≡ bitmask flags
-bitmask-mod flags width few =
-    mod-eq_of_lt (omega (bitmask-lt flags, two-pow-le-two-pow _ width few))
+  pub NotNan_of_mul : NotNan (mul format x y) → NotNan x × NotNan y
+  NotNan_of_mul result = neither (grind_qf only (is_nan-mul format x y, to_false _ result))
 
-mod _ {A : Type 0} (test : A → Bool) where
-  count_trailing_zeros-bitmask_within : (width : ℕ) (xs : List A)
-      → length xs ≤ width
-      → let flags = bitmask (map test xs) in
-        cond (eqb flags 0) (length xs) (count_trailing_zeros width flags)
-        ≡ prefix_length (λ x. not (test x)) xs
-  count_trailing_zeros-bitmask_within _ [] _ = refl
-  count_trailing_zeros-bitmask_within zero (_ ∷ _) never = absurd (omega only never)
-  count_trailing_zeros-bitmask_within (suc width) (x ∷ rest) few =
-      let flags = bitmask (map test (x ∷ rest)) in
-      grind_qf only (count_trailing_zeros-bitmask_within width rest omega,
-        count_trailing_zeros_odd width flags, count_trailing_zeros_even width flags)
+  pub NotNan_of_div : NotNan (div format x y) → NotNan x × NotNan y
+  NotNan_of_div result = neither (grind_qf only (is_nan-div format x y, to_false _ result))
 
-  -- The trailing zeros of a word of tests count the elements before the first that passes.
-  pub count_trailing_zeros-bitmask : (xs : List A) (count : ℕ)
-      → length xs ≡ count
-      → count ≤ 64
-      → let flags = bitmask (map test xs) in
-        cond (eqb flags 0) count (count_trailing_zeros 64 flags)
-        ≡ prefix_length (λ x. not (test x)) xs
-  count_trailing_zeros-bitmask xs count is_count few =
-      rw is_count at (count_trailing_zeros-bitmask_within 64 xs omega)
+  pub NotNan_of_mul_add :
+      (z : Float) → NotNan (mul_add format x y z) → NotNan x × NotNan y × NotNan z
+  NotNan_of_mul_add z result =
+      let no_cause = sym (is_nan-mul_add format x y z) ∙ to_false _ result in
+      let (first, second) = neither (grind_qf only no_cause) in
+      (first, second, of_false (grind_qf only no_cause))
+
+pub NotNan_of_sqrt : (format : Format) (x : Float) → NotNan (sqrt format x) → NotNan x
+NotNan_of_sqrt format x result = of_false (grind_qf only (is_nan-sqrt format x, to_false _ result))
+
+pub NotNan_of_to_whole : (rounding : Rounding) (format : Format) (x : Float)
+    → NotNan (to_whole rounding format x)
+    → NotNan x
+NotNan_of_to_whole rounding format x result = rw (is_nan-to_whole rounding format x) at result
+
+-- ## Bit patterns
+
+-- Without its sign, a NaN's pattern is any that is above infinity's.
+pub nan_bits_by_magnitude : (format : Format) (pattern : ℕ)
+    → nan_bits format pattern ≡ ltb (ones format * hid format) (pattern % top format)
+nan_bits_by_magnitude binary32 _ = grind_qf
+nan_bits_by_magnitude binary64 _ = grind_qf
+
+pub is_zero-of_bits : (format : Format) → Passes (is_zero (of_bits format 0))
+unfolding is_zero
+is_zero-of_bits binary32 = tt
+is_zero-of_bits binary64 = tt
+
+pub to_bits-lt-width_of : (format : Format) (x : Float)
+    → Passes (fits format x)
+    → to_bits format x < 2 ^ bits (width_of format)
+to_bits-lt-width_of binary32 = to_bits-lt binary32
+to_bits-lt-width_of binary64 = to_bits-lt binary64
+
+pub quieted-lt : (format : Format) (pattern : ℕ)
+    → pattern < 2 ^ bits (width_of format)
+    → quieted format pattern < 2 ^ bits (width_of format)
+quieted-lt binary32 _ below = grind_qf
+quieted-lt binary64 _ below = grind_qf
+
+pub from_int-lt : (format : Format) (width : Width) (word : ℕ)
+    → from_int format width word < 2 ^ bits (width_of format)
+unfolding from_int
+from_int-lt format width word = to_bits-lt-width_of format _ (of_int-fits format (to_ℤ width word))
+
+convert_nan-lt :
+    (target : Format) (pattern : ℕ) → convert_nan target pattern < 2 ^ bits (width_of target)
+convert_nan-lt binary32 _ = grind_qf
+convert_nan-lt binary64 _ = grind_qf
+
+pub convert-lt :
+    (target : Format) (pattern : ℕ) → convert target pattern < 2 ^ bits (width_of target)
+unfolding convert
+convert-lt target pattern =
+    elim (of_bits (other_format target) pattern)
+      as (λ x. convert_value target pattern x < 2 ^ bits (width_of target)) [
+        | nan _ _ _ ↦ quieted-lt target _ (convert_nan-lt target pattern)
+        | number ↦ to_bits-lt-width_of target (rounded target number) (rounded-fits target number)
+      ]

@@ -1,320 +1,802 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `NumberField`.
+-- What the library has under `ObjectProperty`.
 
-pub from mathlib.Instances.NumberFields.NumberField use mere'
-pub from mathlib.NumberTheory.Height.NumberField.NumberField use
-    Finite-set_of_pred-log_height₁-le, Finite-set_of_pred-mul_height-Nat-le,
-    Finite-set_of_pred-mul_height₁-le, Finite-set_of_pred-prod-InfinitePlace-i_sup-le,
-    abs_norm-mul-finprod-FinitePlace-eq-one, admissible_abs_values,
-    count-multiset_infinite_place-eq-mult, exists_Nat-le-mul_height₁,
-    exists_Nat-ne-zero_exists_integer-mul-eq-and-abs_norm-span-eq-pow, log_height₁-eq,
-    mem-multiset_infinite_place, mul_height-eq, mul_height₁-eq, nat_denominator-le-mul_height₁,
-    northcott_real_mul_height₁, pow-total_weight-sub-one-eq, prod-arch_abs_val-eq,
-    prod-nonarch_abs_val-eq, sum-arch_abs_val-eq, sum-nonarch_abs_val-eq, total_weight-eq-finrank,
-    total_weight-eq-sum-mult, total_weight-pos
-unfoldable pub from mathlib.NumberTheory.Height.NumberField.NumberField use
-    abs_log_height₁, abs_mul_height₁, multiset_infinite_place
-pub from mathlib.NumberTheory.NumberField.AdeleRing.NumberField use IdeleClassGroup, IdeleGroup
-pub from mathlib.NumberTheory.NumberField.Basic use NumberField
-pub from mathlib.NumberTheory.NumberField.Basic.NumberField use
-    encodes, finite_dimensional, integral_basis-repr_apply, integral_basis_apply, is_algebraic,
-    mem-span-integral_basis, mere, mk, of_RingEquiv, of_intermediate_field, of_module-Finite,
-    of_subfield, of_tower, ring_of_integers_algebra
-unfoldable pub from mathlib.NumberTheory.NumberField.Basic.NumberField use integral_basis
-pub from mathlib.NumberTheory.NumberField.CanonicalEmbedding.Basic.NumberField use
-    canonical_embedding-Injective, mixed_embedding-Injective
-pub from mathlib.NumberTheory.NumberField.ClassNumber.NumberField use
-    class_number-eq-one_iff, class_number-ne-zero, class_number-pos,
-    exists_Ideal_in_class_of_norm-le
-unfoldable pub from mathlib.NumberTheory.NumberField.ClassNumber.NumberField use class_number
-pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.NumberField use
-    IsFinitePlace, is_rank_one_discrete_with_zero
-unfoldable pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.NumberField use
-    IsFinitePlaceᵖ
-pub from mathlib.NumberTheory.NumberField.DedekindZeta.NumberField use
-    Tendsto-sub-one-mul-dedekind_zeta-nhds_gt, dedekind_zeta-residue-ne-zero,
-    dedekind_zeta-residue-pos, dedekind_zeta-residue_def
-unfoldable pub from mathlib.NumberTheory.NumberField.DedekindZeta.NumberField use
-    dedekind_zeta_residue
-pub from mathlib.NumberTheory.NumberField.Discriminant.Basic.NumberField use
-    Finite-of_discr_bdd, abs-discr-ge, abs-discr-ge', abs-discr-ge_of_IsTotallyComplex,
-    abs-discr-gt-two, abs-discr-rpow-ge_of_IsTotallyComplex, discr-eq-basis_matrix-det-sq,
-    exists_ne-zero-mem-RingOfIntegers_of_norm-le-mul-sqrt-discr,
-    exists_ne-zero-mem_ideal_of_norm-le-mul-sqrt-discr,
-    hermite_theorem-Finite-of_Finite_generating_Set,
-    hermite_theorem-Finite-of_discr_bdd_of_IsComplex,
-    hermite_theorem-Finite-of_discr_bdd_of_IsComplex-number_field,
-    hermite_theorem-Finite-of_discr_bdd_of_IsReal, hermite_theorem-bound_of_disc_bdd,
-    hermite_theorem-minkowski_bound-lt-bound_of_disc_bdd,
-    hermite_theorem-nat_degree-le-rank_of_discr_bdd, hermite_theorem-rank-le-rank_of_discr_bdd,
-    hermite_theorem-rank_of_discr_bdd, root_discr_def, root_discr_rat, sign-discr
-unfoldable pub from mathlib.NumberTheory.NumberField.Discriminant.Basic.NumberField use root_discr
-pub from mathlib.NumberTheory.NumberField.Discriminant.Defs.NumberField use
-    coe-discr, discr, discr-eq-discr, discr-eq-discr_of_AlgEquiv, discr-eq-discr_of_RingEquiv,
-    discr-ne-zero, discr_rat
-pub from mathlib.NumberTheory.NumberField.Discriminant.Different.NumberField use
-    IsCoprime-different_ideal_of_IsCoprime-discr, LinearDisjoint-of_IsGalois-IsCoprime-discr,
-    abs_norm-different_ideal, discr-dvd-discr, discr-mem-different_ideal,
-    nat_abs-discr-eq-abs_norm-different_ideal-mul-nat_abs-discr-pow,
-    nat_abs-discr-eq-nat_abs-discr-pow-mul-nat_abs-discr-pow, not-dvd-discr_iff_IsUnramifiedIn,
-    not-dvd-discr_iff_forall_LiesOver, not-dvd-discr_iff_forall_mem
-pub from mathlib.NumberTheory.NumberField.EquivReindex.NumberField use
-    basis_matrix, basis_matrix-eq-embeddings_matrix_reindex,
-    canonical_embedding-eq-basis_matrix-mul_vec, conj-basis_matrix, det_of_basis_matrix_non_zero,
-    equiv_reindex, inverse-basis_matrix-mul_vec-eq-repr, invertible_matrix_ring
-pub from mathlib.NumberTheory.NumberField.ExistsRamified.NumberField use
-    exists_not-IsUnramifiedAt-Int_of_IsGalois, exists_not-IsUnramifiedAt_int,
-    exists_not-IsUnramifiedIn, finrank-eq-one_of_Unramified
-pub from mathlib.NumberTheory.NumberField.FractionalIdeal.NumberField use
-    FractionalIdeal-rank, basis_of_fractional_ideal_apply,
-    det-basis_of_fractional_ideal-eq-abs_norm, finite_int_subtype_mem_submodule_ring,
-    free_int_subtype_mem_submodule_ring, is_localized_module_fractional_ideal,
-    mem-span-basis_of_fractional_ideal
-unfoldable pub from mathlib.NumberTheory.NumberField.FractionalIdeal.NumberField use
-    basis_of_fractional_ideal, fractional_ideal_basis
-pub from mathlib.NumberTheory.NumberField.House.NumberField use
-    exists_conjugate_one-le-norm, house-Nat-mul, house-add-le,
-    house-basis-repr-norm-le-const-mul-house, house-c₂, house-eq-sup',
-    house-exists_ne-zero-Int-vec-house-le, house-int_cast, house-mul-le, house-pow, house-prod-le,
-    house-sum-le-sum-house, house_nonneg, norm-embedding-le-house, norm-norm-le-norm-mul-house-pow,
-    one-le-house_of_IsIntegral
-unfoldable pub from mathlib.NumberTheory.NumberField.House.NumberField use
-    house, house-a', house-asiegel, house-c, house-c₁, house-new_basis, house-sup_of_basis, house-ξ
-pub from mathlib.NumberTheory.NumberField.Ideal.Basic.NumberField use
-    torsion_order-dvd-abs_norm-sub-one, torsion_order-dvd-abs_norm-sub-one'
-pub from mathlib.NumberTheory.NumberField.InfinitePlace.Basic.NumberField use
-    IsInfinitePlace, IsPrimitive-element_of_InfinitePlace-lt, adjoin-eq-top_of_InfinitePlace-lt
-unfoldable pub from mathlib.NumberTheory.NumberField.InfinitePlace.Basic.NumberField use
-    IsInfinitePlaceᵖ
-pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField use place_apply
-unfoldable pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField use place
-pub from mathlib.NumberTheory.NumberField.InfinitePlace.TotallyRealComplex.NumberField use
-    is_algebraic_subfield, is_totally_real_i_sup, is_totally_real_maximal_real_subfield,
-    is_totally_real_rat, is_totally_real_subtype_mem, is_totally_real_subtype_mem_subfield,
-    is_totally_real_subtype_mem_subfield_top, is_totally_real_sup,
-    maximal_real_subfield-eq-top_iff_IsTotallyReal, mem-maximal_real_subfield_iff,
-    nr_complex_places-eq-zero_iff, nr_real_places-eq-zero_iff
-unfoldable pub from mathlib.NumberTheory.NumberField.InfinitePlace.TotallyRealComplex.NumberField use
-    maximal_real_subfield
-pub from mathlib.NumberTheory.NumberField.ProductFormula.NumberField use prod-abs-eq-one
-pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField use IsUnit-iff_norm
-pub mod CmExtension where
-  pub from mathlib.NumberTheory.NumberField.CmField.NumberField.CmExtension use
-      algebra_map-equiv_maximal_real_subfield_symm_apply, eq-maximal_real_subfield,
-      equiv_maximal_real_subfield_apply
-  unfoldable pub from mathlib.NumberTheory.NumberField.CmField.NumberField.CmExtension use
-      equiv_maximal_real_subfield
-
-pub mod ComplexEmbedding where
-  pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding use
-      Disjoint-unmixed_embeddings_over-mixed_embeddings_over, Extension, Involutive-conjugate,
-      IsConj, IsMixed, IsMixedᵖ, IsReal, IsRealᵖ, IsUnmixed, IsUnmixedᵖ, LiesOver, LiesOverᵖ,
-      conjugate, conjugate-coe-eq, conjugate-comp, exists_comp_symm_eq_of_comp-eq, is_conj_symm,
-      lift-algebra_map_apply, lift-comp-algebra_map, order_of-IsConj-two_of_ne-one, place-conjugate,
-      union-unmixed_embeddings_over-mixed_embeddings_over
-  unfoldable pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding use
-      IsConjᵖ, lift, mixed_embeddings_over, unmixed_embeddings_over
-
-  pub mod Extension where
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.Extension use
-        coded, comp-eq, conjugate-comp-ne, not-IsReal_of_not-IsReal
-
-  pub mod IsConj where
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.IsConj use
-        IsReal-comp, apply_apply, comp, eq, ext, ext_iff, fold, ne-one_iff, one_iff, symm, «unfold»
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Ramification.NumberField.ComplexEmbedding.IsConj use
-        IsUnramified-mk_iff, coe-stabilizer-mk
-
-  pub mod IsMixed where
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.IsMixed use
-        fold, «unfold»
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Ramification.NumberField.ComplexEmbedding.IsMixed use
-        mk-IsRamified
-
-  pub mod IsReal where
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.IsReal use
-        coe-embedding_apply, comp, comp_iff, conjugate_iff, fold, iff, is_conj_gal-one, «unfold»
-    unfoldable pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.IsReal use
-        embedding
-
-  pub mod IsUnmixed where
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.IsUnmixed use
-        IsReal-iff_IsReal, fold, «unfold»
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Ramification.NumberField.ComplexEmbedding.IsUnmixed use
-        mk-IsUnramified
-
-  pub mod LiesOver where
-    pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.LiesOver use
-        encodes, iff, intro, mere, mk, over, over_apply
-
-pub mod Embeddings where
-  pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.Embeddings use
-      Finite-of_norm-le, card, coeff_bdd_of_norm-le, fintype_ring_hom, nonempty_ring_hom,
-      nonempty_ring_hom_of_is_alg_closed, pow-eq-one_of_norm-eq-one, pow-eq-one_of_norm-le-one,
-      range-eval-eq-root_set-minpoly
-
-pub mod FiniteAdeleRing where
-  pub from mathlib.NumberTheory.NumberField.FiniteAdeleRing.NumberField.FiniteAdeleRing use
-      HasFiniteMulSupport-norm, HasProd-zero_of_not-IsUnit, coe-norm-eq-inv-abs-norm, has_norm,
-      norm-eq-finprod_of_IsUnit, norm-eq-finprod_of_unit, norm-eq-zero_of_not-IsUnit, norm_def,
-      tprod-eq-zero_of_not-IsUnit, tprod-norm-eq-finprod_of_IsUnit, tprod-norm-eq-finprod_of_unit,
-      unit_embedding-norm-eq-inv-abs-norm, unit_embedding-norm_apply,
-      unit_embedding-norm_apply_eq-finprod-FinitePlace
-
-pub mod HeightOneSpectrum where
-  pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.NumberField.HeightOneSpectrum use
-      IsNonarchimedean-adic_abv, abs_norm-ne-zero, adic_abv-add-le-max, adic_abv-int_cast-le-one,
-      adic_abv-nat_cast-le-one, adic_abv_def, embedding-mul-abs_norm, finite_adic_completion_ring,
-      normed_field_valued_adic_completion, one-lt-abs_norm, one-lt-abs_norm_nn_real,
-      rank_one-hom'_def, rank_one_adic_completion, rank_one_with_zero,
-      to_nn_real_valued_eq-adic_abv, two-le-abs_norm_nn_real
-  unfoldable pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.NumberField.HeightOneSpectrum use
-      adic_abv
-
-pub mod Ideal where
-  pub from mathlib.NumberTheory.NumberField.Ideal.Asymptotics.NumberField.Ideal use
-      Tendsto-norm-le-and-mk-eq-div-at_top, Tendsto-norm-le-div-at_top, Tendsto-norm-le-div-at_top₀
-  pub from mathlib.NumberTheory.NumberField.Ideal.KummerDedekind.NumberField.Ideal use
-      LiesOver-primes_over_span_equiv_monic_factors_mod_symm,
-      inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply,
-      inertia_deg-primes_over_span_equiv_monic_factors_mod_symm_apply',
-      primes_over_span_equiv_monic_factors_mod_aux-mem_factors_iff,
-      primes_over_span_equiv_monic_factors_mod_symm_apply,
-      primes_over_span_equiv_monic_factors_mod_symm_apply-mem_factors,
-      primes_over_span_equiv_monic_factors_mod_symm_apply_eq-span,
-      ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply,
-      ramification_idx-primes_over_span_equiv_monic_factors_mod_symm_apply'
-  unfoldable pub from mathlib.NumberTheory.NumberField.Ideal.Asymptotics.NumberField.Ideal use
-      tendsto_norm_le_and_mk_eq_div_at_top_aux₂
-  unfoldable pub from mathlib.NumberTheory.NumberField.Ideal.KummerDedekind.NumberField.Ideal use
-      primes_over_span_equiv_monic_factors_mod, primes_over_span_equiv_monic_factors_mod_aux
-
-pub mod IdeleClassGroup where
-  pub from mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleClassGroup use
-      coded, of_adic_completion_apply, of_completion_apply
-  unfoldable pub from mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleClassGroup use
-      of_adic_completion, of_completion
-
-pub mod IdeleGroup where
-  pub from mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup use
-      coded, principal_subgroup, val-inv-of_adic_completion_apply, val-inv-of_completion_apply,
-      val-inv-unit_embedding_apply, val-of_adic_completion_apply, val-of_completion_apply,
-      val-unit_embedding_apply
-  unfoldable pub from mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup use
-      of_adic_completion, of_completion, unit_embedding
-
-pub mod IsFinitePlace where
-  pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.NumberField.IsFinitePlace use
+pub from mathlib.CategoryTheory.Abelian.OrthogonalClosed.ObjectProperty use
+    is_closed_under_extensions_left_orthogonal, is_closed_under_extensions_right_orthogonal,
+    left_orthogonal-right_orthogonal-eq_self, left_orthogonal-right_orthogonal-le,
+    right_orthogonal-cokernel-s_sup
+pub from mathlib.CategoryTheory.Abelian.SerreClass.Basic.ObjectProperty use
+    IsSerreClass, IsSerreClass-to_contains_zero, IsSerreClass-to_is_closed_under_extensions,
+    IsSerreClass-to_is_closed_under_quotients, IsSerreClass-to_is_closed_under_subobjects,
+    IsSerreClassᵖ, is_serre_class_inverse_image, is_serre_class_is_zero, is_serre_class_top,
+    prop_X₂_of_Exact, prop_iff_of_ShortExact
+pub from mathlib.CategoryTheory.Abelian.SerreClass.Localization.ObjectProperty use
+    epi_mod_serre-iso_mod_serre-image-ι, exists_comp-iso_mod_serre-eq-zero_iff,
+    exists_comp-mono_mod_serre-eq-zero_iff, exists_epi_mod_serre-comp-eq-zero_iff,
+    exists_iso_mod_serre-comp-eq-zero_iff, mono_mod_serre-iso_mod_serre-factor_thru_image
+pub from mathlib.CategoryTheory.Abelian.SerreClass.MorphismProperty.ObjectProperty use
+    epi_mod_serre-zero_iff, epi_mod_serre_iff, epi_mod_serre_of_Epi, epimorphisms-le-epi_mod_serre,
+    has_two_out_of_three_property_iso_mod_serre, is_multiplicative_epi_mod_serre,
+    is_multiplicative_iso_mod_serre, is_multiplicative_mono_mod_serre,
+    is_stable_under_base_change_epi_mod_serre, is_stable_under_base_change_iso_mod_serre,
+    is_stable_under_base_change_mono_mod_serre, is_stable_under_cobase_change_epi_mod_serre,
+    is_stable_under_cobase_change_iso_mod_serre, is_stable_under_cobase_change_mono_mod_serre,
+    is_stable_under_retracts_epi_mod_serre, is_stable_under_retracts_iso_mod_serre,
+    is_stable_under_retracts_mono_mod_serre, iso_mod_serre-IsInvertedBy_iff, iso_mod_serre-zero_iff,
+    iso_mod_serre_iff, iso_mod_serre_iff_of_Epi, iso_mod_serre_iff_of_Mono, iso_mod_serre_of_Epi,
+    iso_mod_serre_of_IsIso, iso_mod_serre_of_Mono, isomorphisms-le-iso_mod_serre,
+    le-kernel_of_iso_mod_serre-IsInvertedBy, mono_mod_serre-zero_iff, mono_mod_serre_iff,
+    mono_mod_serre_of_Mono, monomorphisms-le-mono_mod_serre
+unfoldable pub from mathlib.CategoryTheory.Abelian.SerreClass.MorphismProperty.ObjectProperty use
+    epi_mod_serre, iso_mod_serre, mono_mod_serre
+pub from mathlib.CategoryTheory.Abelian.Subcategory.ObjectProperty use
+    PreservesEpimorphisms-ι_of_IsNormalMonoCategory, PreservesMonomorphisms-ι_of_IsNormalEpiCategory
+pub from mathlib.CategoryTheory.EqToHom.ObjectProperty use eq_to_hom-hom
+pub from mathlib.CategoryTheory.Equivalence.ObjectProperty use
+    full_subcategory_congr, full_subcategory_congr-counit_iso, full_subcategory_congr-functor,
+    full_subcategory_congr-inverse, full_subcategory_congr-unit_iso
+pub from mathlib.CategoryTheory.EssentialImage.ObjectProperty use map-top
+pub from mathlib.CategoryTheory.Galois.FullSubcategory.ObjectProperty use
+    IsGaloisSubcategory, IsGaloisSubcategory-is_closed_under_colimits_of_shape_discrete,
+    IsGaloisSubcategory-is_closed_under_colimits_of_shape_single_obj,
+    IsGaloisSubcategory-is_closed_under_limits_of_shape_discrete_p_empty,
+    IsGaloisSubcategory-is_closed_under_limits_of_shape_walking_cospan,
+    IsGaloisSubcategory-is_closed_under_subobjects, IsGaloisSubcategory-preserves_epimorphisms,
+    IsGaloisSubcategoryᵖ, is_closed_under_colimits_of_shape_single_obj
+pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty use
+    IsCodetecting, IsCoseparating, IsDetecting, IsGroupoid-of_IsCodetecting-bot,
+    IsGroupoid-of_IsDetecting-bot, IsSeparating, IsThin-of_IsCoseparating-bot,
+    IsThin-of_IsSeparating-bot, coproduct_from, coproduct_from_family, product_to,
+    product_to_family, ι_coproduct_from, π_product_to
+unfoldable pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty use
+    IsCodetectingᵖ, IsCoseparatingᵖ, IsDetectingᵖ, IsSeparatingᵖ
+pub from mathlib.CategoryTheory.Generator.StrongGenerator.ObjectProperty use IsStrongGenerator
+unfoldable pub from mathlib.CategoryTheory.Generator.StrongGenerator.ObjectProperty use
+    IsStrongGeneratorᵖ
+pub from mathlib.CategoryTheory.Limits.Final.ObjectProperty use Initial-ι
+pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.ObjectProperty use hom_mk-zero, zero-hom
+pub from mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty use
+    GaloisConnection-is_colocal, GaloisConnection-is_local, IsLocalization-is_colocal,
+    IsLocalization-is_local, has_two_out_of_three_property_is_colocal,
+    has_two_out_of_three_property_is_local, is_colocal-eq-inverse_image-isomorphisms,
+    is_colocal-hom_equiv_apply, is_colocal_adj_counit-app, is_colocal_iff_IsIso,
+    is_colocal_iff_IsIso-map, is_colocal_of_IsIso, is_local-eq-inverse_image-isomorphisms,
+    is_local-hom_equiv_apply, is_local_adj_unit-app, is_local_iff_IsIso, is_local_iff_IsIso-map,
+    is_local_of_IsIso, is_multiplicative_is_colocal, is_multiplicative_is_local,
+    iso_closure-is_colocal, iso_closure-is_local, le-is_colocal-is_colocal, le-is_colocal_iff,
+    le-is_local-is_local, le-is_local_iff, respects_iso_is_colocal, respects_iso_is_local
+unfoldable pub from mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty use
+    is_colocal, is_colocal-hom_equiv, is_local, is_local-hom_equiv
+pub from mathlib.CategoryTheory.Localization.BousfieldTransfiniteComposition.ObjectProperty use
+    is_stable_under_transfinite_composition_is_local,
+    is_stable_under_transfinite_composition_of_shape_is_local
+pub from mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty use
+    ContainsUnit, ContainsUnitᵖ, IsMonoidal, IsMonoidal-to_contains_unit, IsMonoidal-to_tensor_le,
+    IsMonoidalClosed, IsMonoidalClosedᵖ, IsMonoidalᵖ, TensorLe, TensorLeᵖ, associator_def,
+    braided_full_subcategory_ι, braided_full_subcategory_ι_of_le, full_braided_subcategory,
+    full_monoidal_closed_subcategory, full_monoidal_subcategory, full_symmetric_subcategory,
+    ihom-map-hom, ihom-obj, left_unitor_def, monoidal_full_subcategory_ι, monoidal_ι, prop_ihom,
+    prop_tensor, prop_unit, right_unitor_def, tensor_hom_def, tensor_obj-obj, tensor_unit-obj,
+    whisker_left_def, whisker_right_def, ι-δ, ι-ε, ι-η, ι-μ, ι_of_le-δ, ι_of_le-ε, ι_of_le-η,
+    ι_of_le-μ
+pub from mathlib.CategoryTheory.MorphismProperty.LocalEpi.ObjectProperty use
+    has_of_postcomp_property_local_epi_is_local, has_of_precomp_property_local_epi,
+    is_local-le-local_epi, is_multiplicative_local_epi, is_stable_under_cobase_change_local_epi,
+    local_epi-Antitone, local_epi-ess_image, local_epi-iso_closure,
+    local_epi-mem-range-eq-inverse_image-epimorphisms, local_epi-mem-range_iff_Epi,
+    local_epi-of_Epi, local_epi-top-eq-epimorphisms, local_epi-top_apply_iff,
+    respects_iso_local_epi, respects_local_epi_is_local
+unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LocalEpi.ObjectProperty use local_epi
+pub from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
+    Is, Isᵖ, Nonempty, Nonemptyᵖ, OfObjᴰ, StrictMapᴰ, coded, exists_prop_of_Nonempty, is_iff,
+    is_iffᵖ, is_of_prop, le_def, map_monotone, nonempty, nonempty_map, nonempty_pair,
+    nonempty_strict_map, not-le_iff_exists, of_obj-le_iff, of_obj-mk, of_obj-rec,
+    of_obj-subtype_val, of_obj_apply, of_obj_applyᵖ, of_obj_iff, pair_iff, prop_arbitrary,
+    prop_inverse_image_iff, prop_inverse_image_iffᵖ, prop_map-obj, prop_map_iff, prop_of_is,
+    singleton, singleton-le_iff, singleton_iff, singleton_iffᵖ, strict_map-le-map, strict_map-mk,
+    strict_map-obj, strict_map-of_obj, strict_map-rec, strict_map-singleton, strict_map_iff,
+    strict_map_monotone
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
+    arbitrary, inverse_image, map, of_obj, pair, strict_map
+pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+    IsClosedUnderIsomorphisms, IsClosedUnderIsomorphismsᵖ,
+    is_closed_under_isomorphisms_inverse_image, is_closed_under_isomorphisms_iso_closure,
+    is_closed_under_isomorphisms_map, iso_closure-eq_self, iso_closure-le_iff,
+    iso_closure-strict_map, le-iso_closure, map-iso_closure, monotone_iso_closure,
+    nonempty_iso_closure, prop_iff_of_IsIso, prop_iff_of_iso, prop_iso_closure,
+    prop_iso_closure_iff, prop_of_IsIso, prop_of_iso
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+    iso_closure
+pub from mathlib.CategoryTheory.ObjectProperty.ClosureShift.ObjectProperty use
+    is_stable_under_shift_limits_closure, is_stable_under_shift_retract_closure
+pub from mathlib.CategoryTheory.ObjectProperty.ColimitsCardinalClosure.ObjectProperty use
+    colimits_cardinal_closure-le, essentially_small_colimits_cardinal_closure,
+    is_closed_under_colimits_of_shape_colimits_cardinal,
+    is_closed_under_isomorphisms_colimits_cardinal_closure,
+    is_stable_under_retracts_colimits_cardinal_closure, le-colimits_cardinal_closure
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsCardinalClosure.ObjectProperty use
+    colimits_cardinal_closure
+pub from mathlib.CategoryTheory.ObjectProperty.ColimitsClosure.ObjectProperty use
+    colimit_closure, colimits_closure-bot, colimits_closure-eq-unop-limits_closure,
+    colimits_closure-eq_self, colimits_closure-fold, colimits_closure-iso_closure,
+    colimits_closure-le, colimits_closure-of_colimit_presentation, colimits_closure-of_iso_closure,
+    colimits_closure-of_mem, colimits_closure-top, colimits_closure-unfold,
+    colimits_closure_monotone, essentially_small_colimits_closure,
+    is_closed_under_colimits_of_shape_colimit_closure,
+    is_closed_under_colimits_of_shape_colimits_closure,
+    is_closed_under_isomorphisms_colimits_closure, le-colimits_closure, nonempty_colimits_closure
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsClosure.ObjectProperty use
+    colimits_closure
+pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+    ColimitOfShape, IsClosedUnderColimitsOfShape, IsClosedUnderColimitsOfShapeᵖ,
+    StrictColimitsOfShapeᴰ, colimits_of_shape-IsEmpty_iff, colimits_of_shape-bot,
+    colimits_of_shape-eq-unop-limits_of_shape, colimits_of_shape-iso_closure, colimits_of_shape-le,
+    colimits_of_shape-le_of_Final, colimits_of_shape-op, colimits_of_shape_congr,
+    colimits_of_shape_monotone, is_closed_under_colimits_of_shape_bot,
+    is_closed_under_colimits_of_shape_i_inf, is_closed_under_colimits_of_shape_op,
+    is_closed_under_colimits_of_shape_op_op, is_closed_under_colimits_of_shape_top,
+    is_closed_under_colimits_of_shape_unop, is_closed_under_colimits_of_shape_unop_opposite,
+    is_closed_under_isomorphisms_colimits, is_closed_under_limits_of_shape_op,
+    is_closed_under_limits_of_shape_opposite_op, is_closed_under_limits_of_shape_unop,
+    is_closed_under_limits_of_shape_unop_op, is_stable_under_retracts,
+    iso_closure-strict_colimits_of_shape, limits_of_shape-IsEmpty_iff,
+    limits_of_shape-eq-unop-colimits_of_shape, limits_of_shape-op, prop_colimit, prop_of_IsColimit,
+    small_strict_colimits, strict_colimits_of_shape-bot, strict_colimits_of_shape-cases_on,
+    strict_colimits_of_shape-colimit, strict_colimits_of_shape-le-colimits_of_shape,
+    strict_colimits_of_shape-rec, strict_colimits_of_shape_monotone
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+    colimits_of_shape, strict_colimits_of_shape
+pub from mathlib.CategoryTheory.ObjectProperty.Comma.ObjectProperty use
+    comma_iff, essentially_small_comma_comma, is_closed_under_isomorphisms_comma_comma,
+    is_stable_under_retracts_comma_comma, small_comma_comma
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Comma.ObjectProperty use comma
+pub from mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty use
+    is_closed_under_isomorphisms_bot, is_closed_under_isomorphisms_i_inf,
+    is_closed_under_isomorphisms_i_sup, is_closed_under_isomorphisms_max,
+    is_closed_under_isomorphisms_min, is_closed_under_isomorphisms_top, iso_closure-i_sup,
+    iso_closure-sup, ne-bot_iff_exists, nonempty_sup_left, nonempty_sup_right, nonempty_top,
+    not-Nonempty_iff_eq-bot, prop_i_sup_iff, prop_i_sup_iffᵖ, prop_inf_iff, prop_sup_iff, ι-map-top
+pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty use
+    ContainsZero, ContainsZeroᵖ, contains_zero_inverse_image, contains_zero_is_zero,
+    contains_zero_iso_closure, contains_zero_map, contains_zero_min_right,
+    contains_zero_opposite_op, contains_zero_top, contains_zero_unop, exists_prop_of_ContainsZero,
+    nonempty_of_contains_zero, prop_of_IsZero, prop_zero
+pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty use
+    IsClosedUnderQuotients, IsClosedUnderQuotientsᵖ, IsClosedUnderSubobjects,
+    IsClosedUnderSubobjectsᵖ, is_closed_under_isomorphisms,
+    is_closed_under_isomorphisms_of_subobjects, is_closed_under_quotients_i_sup,
+    is_closed_under_quotients_inverse_image, is_closed_under_quotients_is_zero,
+    is_closed_under_quotients_opposite_op, is_closed_under_quotients_top,
+    is_closed_under_quotients_unop, is_closed_under_subobjects_i_sup,
+    is_closed_under_subobjects_inverse_image, is_closed_under_subobjects_is_zero,
+    is_closed_under_subobjects_opposite_op, is_closed_under_subobjects_top,
+    is_closed_under_subobjects_unop, prop_X₁_of_ShortExact, prop_X₃_of_ShortExact, prop_of_Epi,
+    prop_of_Mono
+pub from mathlib.CategoryTheory.ObjectProperty.Equivalence.ObjectProperty use
+    EssSurj-ι_of_le_iff, IsEquivalence-ι, IsEquivalence-ι_of_le_iff, is_equivalence_ι_iso_closure,
+    top_equivalence, top_equivalence-counit_iso, top_equivalence-functor, top_equivalence-inverse,
+    top_equivalence-unit_iso
+pub from mathlib.CategoryTheory.ObjectProperty.Extensions.ObjectProperty use
+    IsClosedUnderExtensions, IsClosedUnderExtensionsᵖ, is_closed_under_extensions_inverse_image,
+    is_closed_under_extensions_is_zero, is_closed_under_extensions_opposite_op,
+    is_closed_under_extensions_top, is_closed_under_extensions_unop, prop_X₂_of_ShortExact,
+    prop_biprod
+pub from mathlib.CategoryTheory.ObjectProperty.FiniteLimits.ObjectProperty use
+    IsClosedUnderFiniteColimits, IsClosedUnderFiniteColimits-is_closed_under_colimits_of_shape,
+    IsClosedUnderFiniteColimitsᵖ, IsClosedUnderFiniteLimits,
+    IsClosedUnderFiniteLimits-is_closed_under_limits_of_shape, IsClosedUnderFiniteLimitsᵖ
+pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty use
+    IsClosedUnderBinaryCoproducts, IsClosedUnderBinaryCoproductsᵖ, IsClosedUnderBinaryProducts,
+    IsClosedUnderBinaryProductsᵖ, IsClosedUnderFiniteCoproducts, IsClosedUnderFiniteCoproductsᵖ,
+    IsClosedUnderFiniteProducts, IsClosedUnderFiniteProductsᵖ, binary_coproducts_closure,
+    binary_coproducts_closure-le_iff, binary_products_closure, binary_products_closure-le_iff,
+    is_closed_under_colimits_of_shape_discrete, is_closed_under_colimits_of_shape_pempty,
+    is_closed_under_limits_of_shape_discrete, is_closed_under_limits_of_shape_pempty,
+    nonempty_of_is_closed_under_colimits, nonempty_of_is_closed_under_limits, prop_coprod,
+    prop_coproduct, prop_initial, prop_of_IsColimit-BinaryCofan, prop_of_IsColimit-Cofan,
+    prop_of_IsInitial, prop_of_IsLimit-BinaryFan, prop_of_IsLimit-Fan, prop_of_IsTerminal,
+    prop_prod, prop_product, prop_terminal
+pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+    FullSubcategory, IsIso-hom_iff, faithful_full_subcategory_lift, faithful_ι, faithful_ι_of_le,
+    full_full_subcategory_lift, full_ι, full_ι_of_le, fully_faithful_ι, hom-inv, hom_ext,
+    hom_ext_iff, hom_mk, hom_mk-Surjective, hom_mk-hom, is_iso_hom_full_subcategory,
+    iso_hom-inv-id-hom, iso_hom-inv-id-hom_assoc, iso_inv-hom-id-hom, iso_inv-hom-id-hom_assoc,
+    iso_mk, iso_mk-hom, iso_mk-inv, lift, lift-map, lift-obj-obj, prop_ι-obj, ι, ι-map, ι-obj,
+    ι-obj-lift-map, ι-obj-lift-obj, ι_of_le, ι_of_le-map, ι_of_le-obj-obj
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+    fully_faithful_ι_of_le, lift_comp_ι_iso, lift_comp_ι_of_le_iso, ι_of_le_comp_ι_iso
+pub from mathlib.CategoryTheory.ObjectProperty.FunctorCategory.PreservesLimits.ObjectProperty use
+    congr_preserves_colimit, congr_preserves_colimits_of_shape, congr_preserves_limit,
+    congr_preserves_limits_of_shape, is_closed_under_colimits_of_shape_preserves_colimit,
+    is_closed_under_colimits_of_shape_preserves_colimits,
+    is_closed_under_colimits_of_shape_preserves_finite_limits,
+    is_closed_under_colimits_of_shape_preserves_limits,
+    is_closed_under_finite_colimits_preserves_colimits,
+    is_closed_under_finite_limits_preserves_colimits,
+    is_closed_under_isomorphisms_preserves_colimit, is_closed_under_isomorphisms_preserves_colimits,
+    is_closed_under_isomorphisms_preserves_finite_colimits,
+    is_closed_under_isomorphisms_preserves_finite_limits,
+    is_closed_under_isomorphisms_preserves_limit, is_closed_under_isomorphisms_preserves_limits,
+    is_closed_under_limits_of_shape_preserves_colimits, preserves_colimit, preserves_colimit_iff,
+    preserves_colimits_of_shape, preserves_colimits_of_shape-eq-i_sup,
+    preserves_colimits_of_shape_iff, preserves_finite_colimits, preserves_finite_colimits_iff,
+    preserves_finite_limits, preserves_finite_limits_iff, preserves_limit, preserves_limit_iff,
+    preserves_limits_of_shape, preserves_limits_of_shape-eq-i_sup, preserves_limits_of_shape_iff
+pub from mathlib.CategoryTheory.ObjectProperty.HasCardinalLt.ObjectProperty use
+    HasCardinalLt, HasCardinalLtᵖ
+pub from mathlib.CategoryTheory.ObjectProperty.HasFiniteResolution.Basic.ObjectProperty use
+    HasFiniteResolutionOfLengthᴰ, has_finite_resolution-eq_of_IsClosedUnderQuotients,
+    has_finite_resolution-is, has_finite_resolution-is_closed_under_isomorphisms,
+    has_finite_resolution-le, has_finite_resolution-map-exact_functor,
+    has_finite_resolution-monotone, has_finite_resolution-of_ShortExact, has_finite_resolution_iff,
+    has_finite_resolution_of_length-is_closed_under_isomorphisms,
+    has_finite_resolution_of_length-le-has_finite_resolution,
+    has_finite_resolution_of_length-map-exact_functor, has_finite_resolution_of_length-monotone,
+    has_finite_resolution_of_length-property,
+    has_finite_resolution_of_length-property_of_IsClosedUnderQuotients,
+    has_finite_resolution_of_length-rec, has_finite_resolution_of_length-succ,
+    has_finite_resolution_of_length-zero
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.HasFiniteResolution.Basic.ObjectProperty use
+    has_finite_resolution, has_finite_resolution_of_length
+pub from mathlib.CategoryTheory.ObjectProperty.HasFiniteResolution.Projective.ObjectProperty use
+    has_finite_resolution_of_length-has_projective_dimension_le,
+    has_finite_resolution_of_length-iff_HasProjectiveDimensionLe
+pub from mathlib.CategoryTheory.ObjectProperty.Ind.ObjectProperty use
+    ind_iff_exists, ind_iff_of_Equivalence, ind_ind, ind_inverse_image-eq_of_IsEquivalence,
+    ind_inverse_image-le, is_closed_under_isomorphisms_ind,
+    is_closed_under_limits_of_shape_ind_discrete, le_ind, nonempty_ind, of_EssentiallySmall_index
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Ind.ObjectProperty use ind
+pub from mathlib.CategoryTheory.ObjectProperty.InheritedFromHom.ObjectProperty use
+    InheritedFromSource, InheritedFromSourceᵖ, InheritedFromTarget, InheritedFromTargetᵖ,
+    of_hom_of_source, of_hom_of_target
+pub from mathlib.CategoryTheory.ObjectProperty.IsClosedUnderCardinalFilteredColimits.ObjectProperty use
+    IsClosedUnderCardinalFilteredColimits, IsClosedUnderCardinalFilteredColimitsᵖ
+pub from mathlib.CategoryTheory.ObjectProperty.Kernels.ObjectProperty use
+    HasColimit-parallel_pair-comp-ι, HasLimit-parallel_pair-comp-ι, IsClosedUnderCokernels,
+    IsClosedUnderCokernelsᵖ, IsClosedUnderKernels, IsClosedUnderKernelsᵖ, creates_cokernels,
+    creates_kernels, is_closed_under_cokernels, is_closed_under_kernels, preserves_cokernels-ι,
+    preserves_kernels-ι, prop_cokernel, prop_kernel, prop_of_IsColimit-CokernelCofork,
+    prop_of_IsLimit-KernelFork
+pub from mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty use
+    essentially_small_limits_closure, is_closed_under_isomorphisms_limits_closure,
+    is_closed_under_limits_of_shape_limit_closure, is_closed_under_limits_of_shape_limits_closure,
+    is_essentially_small-limits_closure, iso_closure-strict_limits_closure_iter-eq-limits_closure,
+    le-limits_closure, le-strict_limits_closure_iter, le-strict_limits_closure_step, limit_closure,
+    limits_closure-bot, limits_closure-eq_self, limits_closure-fold, limits_closure-iso_closure,
+    limits_closure-le, limits_closure-of_iso_closure, limits_closure-of_limit_presentation,
+    limits_closure-of_mem, limits_closure-rec, limits_closure-top, limits_closure-unfold,
+    limits_closure_monotone, nonempty_limits_closure, nonempty_strict_limits_closure_iter,
+    nonempty_strict_limits_closure_step, small_strict_limits_closure_iter,
+    strict_limits_closure_iter, strict_limits_closure_iter-le-limits_closure,
+    strict_limits_closure_step-strict_limits_closure_iter-eq_self,
+    strict_limits_closure_step_monotone
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty use
+    limits_closure, strict_limits_closure_step
+pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+    IsClosedUnderLimitsOfShape, IsClosedUnderLimitsOfShapeᵖ, LimitOfShape, StrictLimitsOfShapeᴰ,
+    essentially_small_limits, is_closed_under_isomorphisms_limits,
+    is_closed_under_limits_of_shape_bot, is_closed_under_limits_of_shape_i_inf,
+    is_closed_under_limits_of_shape_top, iso_closure-strict_limits_of_shape, limits_of_shape-bot,
+    limits_of_shape-iso_closure, limits_of_shape-le, limits_of_shape-le_of_Initial,
+    limits_of_shape_congr, limits_of_shape_monotone, prop_limit, prop_of_IsLimit, prop_pi,
+    small_strict_limits, strict_limits_of_shape-bot, strict_limits_of_shape-cases_on,
+    strict_limits_of_shape-le-limits_of_shape, strict_limits_of_shape-limit,
+    strict_limits_of_shape-rec, strict_limits_of_shape_monotone
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+    limits_of_shape, strict_limits_of_shape
+pub from mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty use
+    is_closed_under_isomorphisms_opposite_op, is_closed_under_isomorphisms_unop,
+    nonempty_opposite_op, nonempty_unop, op-inf, op-iso_closure, op-of_obj, op-singleton, op-sup,
+    op-unop, op_equivalence, op_equivalence-counit_iso, op_equivalence-functor,
+    op_equivalence-inverse, op_equivalence-unit_iso, op_iff, op_injective, op_injective_iff,
+    op_monotone, op_monotone_iff, unop-inf, unop-iso_closure, unop-of_obj, unop-op, unop-singleton,
+    unop-sup, unop_iff, unop_injective, unop_injective_iff, unop_monotone, unop_monotone_iff
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty use
+    op, subtype_op_equiv, unop
+pub from mathlib.CategoryTheory.ObjectProperty.Orthogonal.ObjectProperty use
+    Antitone-left_orthogonal, Antitone-right_orthogonal, contains_zero_left_orthogonal,
+    contains_zero_right_orthogonal, gc-right_orthogonal-left_orthogonal,
+    is_closed_under_isomorphisms_left_orthogonal, is_closed_under_isomorphisms_right_orthogonal,
+    le-left_orthogonal-right_orthogonal, le-left_orthogonal_iff_le-right_orthogonal,
+    le-right_orthogonal-left_orthogonal, left_orthogonal-op,
+    left_orthogonal-right_orthogonal-left_orthogonal, left_orthogonal-unop, left_orthogonal_iff,
+    right_orthogonal-left_orthogonal-right_orthogonal, right_orthogonal-op, right_orthogonal-unop,
+    right_orthogonal_iff
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Orthogonal.ObjectProperty use
+    left_orthogonal, right_orthogonal
+pub from mathlib.CategoryTheory.ObjectProperty.OrthogonalLimits.ObjectProperty use
+    is_closed_under_colimits_of_shape_left_orthogonal,
+    is_closed_under_limits_of_shape_right_orthogonal, is_closed_under_quotients_left_orthogonal,
+    is_closed_under_subobjects_right_orthogonal
+pub from mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty use
+    IsStableUnderRetracts, IsStableUnderRetractsᵖ, essentially_small_retract_closure,
+    is_stable_under_retracts_bot, is_stable_under_retracts_retract_closure,
+    is_stable_under_retracts_top, le-retract_closure, monotone_retract_closure,
+    nonempty_retract_closure, prop_of_Retract, prop_retract_closure, prop_retract_closure_iff,
+    retract_closure-bot, retract_closure-eq_self, retract_closure-iso_closure,
+    retract_closure-le_iff, retract_closure-retract_closure, retract_closure-top
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty use retract_closure
+pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use
+    IsStableUnderShift, IsStableUnderShift-is_stable_under_shift_by, IsStableUnderShiftBy,
+    IsStableUnderShiftByᵖ, IsStableUnderShiftᵖ, comm_shift_lift, comm_shift_lift_comp_ι_iso_hom,
+    comm_shift_ι, has_shift, is_closed_under_isomorphisms_shift,
+    is_closed_under_isomorphisms_shift_closure, is_stable_under_shift_bot,
+    is_stable_under_shift_by_bot, is_stable_under_shift_by_iso_closure,
+    is_stable_under_shift_by_min, is_stable_under_shift_by_shift_closure,
+    is_stable_under_shift_by_top, is_stable_under_shift_i_sup_shift,
+    is_stable_under_shift_inverse_image, is_stable_under_shift_iso_closure,
+    is_stable_under_shift_min, is_stable_under_shift_shift_closure, is_stable_under_shift_top,
+    le-shift, le-shift_closure, monotone_shift_closure, nonempty_shift, nonempty_shift_closure,
+    prop_shift_closure_iff, prop_shift_iff, prop_shift_iff_of_IsStableUnderShift, shift-i_sup,
+    shift-shift, shift-sup, shift-zero, shift_closure-bot, shift_closure-eq-i_sup,
+    shift_closure-eq_self, shift_closure-le_iff, shift_closure-top
+unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use
+    shift, shift_closure
+pub from mathlib.CategoryTheory.ObjectProperty.ShiftAdditive.ObjectProperty use
+    additive_full_subcategory_shift_functor
+pub from mathlib.CategoryTheory.ObjectProperty.SiteLocal.ObjectProperty use
+    IsLocal, IsLocal-to_is_closed_under_isomorphisms, IsLocalᵖ, iff_of_Presieve,
+    iff_of_ZeroHypercover, of_Presieve, of_ZeroHypercover
+pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use
+    EssentiallySmall, EssentiallySmallᵖ, Small, Smallᵖ, essentially_small,
+    essentially_small_ess_image, essentially_small_i_sup, essentially_small_iso_closure,
+    essentially_small_map, essentially_small_max, essentially_small_opposite_op,
+    essentially_small_top, essentially_small_unop, exists_Equivalence_iff, small, small_i_sup,
+    small_max, small_min, small_min_right, small_op, small_opposite_op, small_pair,
+    small_strict_map, small_unop, small_unop_of_op
+pub from mathlib.CategoryTheory.ObjectProperty.Subobject.ObjectProperty use prop_subobject_s_sup
+pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.ObjectProperty use
+    IsCardinalFilteredGenerator, IsCardinalFilteredGeneratorᵖ
+pub from mathlib.CategoryTheory.Presentable.Finite.ObjectProperty use
+    is_finitely_presentable-eq-is_cardinal_presentable
+unfoldable pub from mathlib.CategoryTheory.Presentable.Finite.ObjectProperty use
+    is_finitely_presentable
+pub from mathlib.CategoryTheory.Presentable.LocallyPresentable.ObjectProperty use
+    le-is_cardinal_presentable
+pub from mathlib.CategoryTheory.Presentable.StrongGenerator.ObjectProperty use
+    colimits_cardinal_closure-le-is_cardinal_presentable,
+    is_cardinal_filtered_costructured_arrow_colimits_cardinal_closure_ι,
+    is_filtered_costructured_arrow_colimits_cardinal_closure_ι
+pub from mathlib.CategoryTheory.Sites.Point.Conservative.ObjectProperty use
+    IsConservativeFamilyOfPoints, IsConservativeFamilyOfPointsᵖ
+pub from mathlib.CategoryTheory.Triangulated.Generators.ObjectProperty use
+    IsClassicalTriangulatedGenerator, IsStrongTriangulatedGenerator,
+    is_stable_under_retracts_triang_envelope, is_stable_under_shift_triang_envelope_int,
+    is_triangulated_closed₂_triang_envelope, is_triangulated_triang_envelope, le-triang_envelope,
+    le-triang_envelope_iter, monotone'_triang_envelope_iter, monotone_triang_envelope,
+    monotone_triang_envelope_iter, nonempty_triang_envelope, prop_triang_envelope_iff,
+    triang_envelope-le_iff, triang_envelope_iter, triang_envelope_iter-add,
+    triang_envelope_iter-add', triang_envelope_iter-le-triang_envelope, triang_envelope_iter-succ,
+    triang_envelope_iter-succ', triang_envelope_iter-zero
+unfoldable pub from mathlib.CategoryTheory.Triangulated.Generators.ObjectProperty use
+    IsClassicalTriangulatedGeneratorᵖ, IsStrongTriangulatedGeneratorᵖ, triang_envelope
+pub from mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty use
+    IsVerdierLeftLocalizing, IsVerdierLeftLocalizing-fac', IsVerdierLeftLocalizingᵖ,
+    IsVerdierRightLocalizing, IsVerdierRightLocalizing-fac', IsVerdierRightLocalizingᵖ,
+    additive_localized_functor, additive_localized_functor', comm_shift_full_subcategory,
+    faithful_localized_functor, full_localized_functor,
+    inverse_image-op_equivalence-inverse-tr_w-inverse_image-ι-op,
+    is_localized_fully_faithful_of_left, is_localized_fully_faithful_of_verdier_right,
+    is_triangulated_full_subcategory, is_verdier_left_localizing_opposite_op,
+    is_verdier_left_localizing_unop, is_verdier_right_localizing_opposite_op,
+    is_verdier_right_localizing_unop, tr_w-inverse_image-ι_iff, triangulated_localizer_morphism
+pub from mathlib.CategoryTheory.Triangulated.Opposite.Subcategory.ObjectProperty use
+    is_stable_under_shift_opposite_op_int, is_stable_under_shift_unop_int,
+    is_triangulated_closed₂_opposite_op, is_triangulated_closed₂_unop, is_triangulated_opposite_op,
+    is_triangulated_unop, tr_w-op, tr_w-op_iff, tr_w_of_op, tr_w_of_unop
+pub from mathlib.CategoryTheory.Triangulated.Orthogonal.ObjectProperty use
+    is_colocal-tr_w, is_local-tr_w, is_stable_under_shift_left_orthogonal,
+    is_stable_under_shift_right_orthogonal, is_triangulated_closed₂_left_orthogonal,
+    is_triangulated_closed₂_right_orthogonal, is_triangulated_left_orthogonal,
+    is_triangulated_right_orthogonal, left_orthogonal-map-Bijective_of_IsTriangulated,
+    right_orthogonal-map-Bijective_of_IsTriangulated
+pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty use
+    IsTriangulated, IsTriangulated-to_contains_zero, IsTriangulated-to_is_stable_under_shift,
+    IsTriangulated-to_is_triangulated_closed₂, IsTriangulatedClosed₁, IsTriangulatedClosed₁ᵖ,
+    IsTriangulatedClosed₂, IsTriangulatedClosed₂ᵖ, IsTriangulatedClosed₃, IsTriangulatedClosed₃ᵖ,
+    IsTriangulatedᵖ, contains_identities_tr_w, distinguished-cocone-Triangle,
+    distinguished-cocone-Triangle₁, distinguished-cocone-Triangle₂, ext_of_IsTriangulatedClosed₁,
+    ext_of_IsTriangulatedClosed₂, ext_of_IsTriangulatedClosed₃, ext_of_is_triangulated_closed₁',
+    ext_of_is_triangulated_closed₂', ext_of_is_triangulated_closed₃', extension_product-bot_left,
+    extension_product-bot_right, extension_product-iso_closure_left,
+    extension_product-iso_closure_right, extension_product-le_of_IsTriangulatedClosed₂,
+    extension_product-le_of_is_triangulated_closed₂',
+    extension_product-retract_closure-retract_closure-le, extension_product_assoc,
+    extension_product_iff, extension_product_iter-add, extension_product_iter-add',
+    extension_product_iter-bot, extension_product_iter-le_of_IsTriangulatedClosed₂,
+    extension_product_iter-le_of_is_triangulated_closed₂',
+    extension_product_iter-retract_closure-le, extension_product_iter-succ,
+    extension_product_iter-succ', extension_product_iter-top, extension_product_iter-zero,
+    has_left_calculus_of_fractions_tr_w, has_right_calculus_of_fractions_tr_w,
+    inverse_image-tr_w-is_inverted, inverse_image-tr_w_iff, is_closed_under_binary_products,
+    is_closed_under_finite_products, is_closed_under_isomorphisms_extension_product,
+    is_compatible_with_shift_tr_w_int, is_compatible_with_triangulation_tr_w,
+    is_multiplicative_tr_w, is_stable_under_finite_products_tr_w,
+    is_stable_under_shift_extension_product_int, is_stable_under_shift_extension_product_iter,
+    is_stable_under_shift_extension_product_iter', is_triangulated_closed₁,
+    is_triangulated_closed₂_iso_closure, is_triangulated_closed₂_min, is_triangulated_closed₃,
+    is_triangulated_ess_image, is_triangulated_full_subcategory_ι, is_triangulated_inverse_image,
+    is_triangulated_iso_closure, is_triangulated_lift, is_triangulated_map,
+    is_triangulated_min_left, is_triangulated_min_right, le-extension_product_iter,
+    le-extension_product_left, le-extension_product_right, monotone'_extension_product_iter,
+    monotone_extension_product_iter, monotone_extension_product_left,
+    monotone_extension_product_right, nonempty_extension_product, nonempty_extension_product_iter,
+    respects_iso_tr_w, retract_closure-extension_product-retract_closure-retract_closure,
+    retract_closure-extension_product_iter-retract_closure, smul-mem-tr_w_iff, tr_w-iso_closure,
+    tr_w-mk, tr_w-mk', tr_w-shift, tr_w-unshift, tr_w_iff, tr_w_iff', tr_w_iff_of_distinguished,
+    tr_w_iff_of_distinguished', tr_w_monotone, tr_w_of_IsIso
+unfoldable pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty use
+    extension_product, extension_product_iter, tr_w
+pub from mathlib.CategoryTheory.Triangulated.TStructure.Induced.ObjectProperty use
+    HasInducedTStructure, HasInducedTStructureᵖ, has_induced_tstructure_min,
+    mem_of_has_inducted_tstructure, t_structure-IsGe_iff, t_structure-IsLe_iff
+unfoldable pub from mathlib.CategoryTheory.Triangulated.TStructure.Induced.ObjectProperty use
+    t_structure
+pub mod ColimitOfShape where
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape use
+      coded, colimit-to_colimit_presentation, colimits_of_shape, of_iso-to_colimit_presentation,
+      of_le-to_colimit_presentation, prop, prop_diag-obj, reindex-to_colimit_presentation,
+      to_costructured_arrow, to_costructured_arrow-map, to_costructured_arrow-obj
+  pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.ObjectProperty.ColimitOfShape use
+      is_cardinal_presentable
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape use
+      colimit, of_iso, of_le, reindex
+pub mod ContainsUnit where
+  pub from mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.ContainsUnit use
+      encodes, mere, mk, prop_unit
+pub mod ContainsZero where
+  pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty.ContainsZero use
+      encodes, exists_zero, intro, mere, mk
+pub mod EssentiallySmall where
+  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.EssentiallySmall use
+      encodes, exists_Small, exists_Small-le, exists_Small-le', exists_eq-iso_closure-of_obj, intro,
+      mere, mk, of_Functor, of_le, op_iff, unop_iff
+pub mod FullSubcategory where
+  pub from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.ObjectProperty.FullSubcategory use
+      category_with_weak_equivalences
+  pub from mathlib.CategoryTheory.Abelian.Subcategory.ObjectProperty.FullSubcategory use
+      abelian, is_normal_epi_category, is_normal_mono_category
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
+      concrete_category
+  pub from mathlib.CategoryTheory.ConcreteCategory.Forget.ObjectProperty.FullSubcategory use
+      has_forget₂
+  pub from mathlib.CategoryTheory.Enriched.Ordinary.Basic.ObjectProperty.FullSubcategory use
+      enriched_ordinary_category
+  pub from mathlib.CategoryTheory.Limits.Indization.LocallySmall.ObjectProperty.FullSubcategory use
+      locally_small
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.ObjectProperty.FullSubcategory use
+      has_zero_morphisms
+  pub from mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.FullSubcategory use
+      monoidal_category_struct, monoidal_linear, monoidal_preadditive
+  pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty.FullSubcategory use
+      has_zero_object
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.FullSubcategory use
+      has_finite_coproducts, has_finite_products
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+      category, coded, comp-hom, comp-hom_assoc, ext, ext_iff, id-hom, mk, nonempty, property
+  pub from mathlib.CategoryTheory.ObjectProperty.Kernels.ObjectProperty.FullSubcategory use
+      has_cokernels, has_kernels
+  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.FullSubcategory use
+      essentially_small, essentially_small_of_locally_small, small
+  pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.FullSubcategory use
+      is_triangulated, pretriangulated
+pub mod HasCardinalLt where
+  pub from mathlib.CategoryTheory.ObjectProperty.HasCardinalLt.ObjectProperty.HasCardinalLt use
+      fold, i_sup, subtype-of_obj, sup, «unfold»
+pub mod HasInducedTStructure where
+  pub from mathlib.CategoryTheory.Triangulated.TStructure.Induced.ObjectProperty.HasInducedTStructure use
+      encodes, exists_Triangle-zero-one, iff, intro, mere, mk, mk'
+pub mod InheritedFromSource where
+  pub from mathlib.CategoryTheory.ObjectProperty.InheritedFromHom.ObjectProperty.InheritedFromSource use
+      encodes, has_min, isomorphisms_of_is_closed_under_isomorphisms, mere, mk, of_le, op
+pub mod InheritedFromTarget where
+  pub from mathlib.CategoryTheory.ObjectProperty.InheritedFromHom.ObjectProperty.InheritedFromTarget use
+      encodes, has_min, isomorphisms_of_is_closed_under_isomorphisms, mere, mk, of_le, op
+pub mod Is where
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Is use encodes, mere, mk, prop
+pub mod IsCardinalFilteredGenerator where
+  pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.ObjectProperty.IsCardinalFilteredGenerator use
+      EssentiallySmall-IsPresentable, IsPresentable-eq-retract_closure, encodes,
+      exists_colimits_of_shape, has_cardinal_filtered_generator, intro, is_strong_generator,
+      iso_closure, iso_closure_iff, le-is_cardinal_presentable, mere, mk, mk', of_le-iso_closure,
+      presentable
+  pub from mathlib.CategoryTheory.Presentable.EssentiallyLarge.ObjectProperty.IsCardinalFilteredGenerator use
+      essentially_large-top
+pub mod IsClassicalTriangulatedGenerator where
+  pub from mathlib.CategoryTheory.Triangulated.Generators.ObjectProperty.IsClassicalTriangulatedGenerator use
       fold, iff, «unfold»
-
-pub mod IsInfinitePlace where
-  pub from mathlib.NumberTheory.NumberField.InfinitePlace.Basic.NumberField.IsInfinitePlace use
-      fold, iff, «unfold»
-
-pub mod LiesOver where
-  pub from mathlib.NumberTheory.NumberField.Completion.LiesOverInstances.NumberField.LiesOver use
-      Continuous-completion_map, algebra_completion, completion_map-coe, continuous_smul_completion,
-      is_scalar_tower_completion
-  unfoldable pub from mathlib.NumberTheory.NumberField.Completion.LiesOverInstances.NumberField.LiesOver use
-      completion_map
-
-pub mod Set where
-  pub from mathlib.NumberTheory.NumberField.DirichletDensity.NumberField.Set use
-      HasDirichletDensity, dirichlet_density-empty,
-      dirichlet_density-eq-zero_of_not-HasDirichletDensity, dirichlet_density-le-one,
-      dirichlet_density_nonneg, prime_ideal_zeta_sum-le-card_of_Finite, prime_ideal_zeta_sum_def,
-      prime_ideal_zeta_sum_nonneg
-  unfoldable pub from mathlib.NumberTheory.NumberField.DirichletDensity.NumberField.Set use
-      HasDirichletDensityᵖ, dirichlet_density, prime_ideal_zeta_sum
-
-  pub mod HasDirichletDensity where
-    pub from mathlib.NumberTheory.NumberField.DirichletDensity.NumberField.Set.HasDirichletDensity use
-        dirichlet_density-eq, empty, fold, le-one, nonneg, «unfold»
-
-pub mod Units where
-  pub from mathlib.NumberTheory.NumberField.Cyclotomic.Basic.NumberField.Units use
-      dvd-torsion_order_of_IsPrimitiveRoot
-  pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units use
-      Even-torsion_order, coe-Injective, coe-coe, coe-mul, coe-ne-zero, coe-neg-one, coe-one,
-      coe-pow, coe-zpow, coe_htc, complex_embedding-Injective, complex_embedding_apply,
-      complex_embedding_inj, finite_subtype_units_ring, is_cyclic_subtype_units_ring,
-      map-complex_embedding-torsion, mem-torsion, ne_zero_nat_torsion_order,
-      nonempty_subtype_units_ring, norm, pos_at_place, pow-torsion_order-eq-one,
-      roots_of_unity-eq-one, roots_of_unity-eq-torsion, sum-mult-mul-log,
-      torsion-eq-one-or-neg-one_of_Odd-finrank, torsion_order-eq-two_of_Odd-finrank,
-      torsion_order-ne-zero, torsion_order-pos
-  pub from mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units use
-      closure-fund_system-sup-torsion-eq-top, dirichlet_unit_theorem-LogSpace,
-      dirichlet_unit_theorem-LogSpace-coded, dirichlet_unit_theorem-exists_unit,
-      dirichlet_unit_theorem-log-le_of_log_embedding-le,
-      dirichlet_unit_theorem-log_embedding-eq-zero_iff, dirichlet_unit_theorem-log_embedding-ker,
-      dirichlet_unit_theorem-log_embedding_component,
-      dirichlet_unit_theorem-log_embedding_component_le,
-      dirichlet_unit_theorem-map-log_embedding-sup-torsion,
-      dirichlet_unit_theorem-mult-log-place-eq-zero, dirichlet_unit_theorem-seq-ne-zero,
-      dirichlet_unit_theorem-seq-norm-le, dirichlet_unit_theorem-seq_decreasing,
-      dirichlet_unit_theorem-seq_next, dirichlet_unit_theorem-sum-log_embedding_component,
-      dirichlet_unit_theorem-unit_lattice-inter-ball-Finite,
-      dirichlet_unit_theorem-unit_lattice-span-eq-top, discrete_unit_lattice,
-      exist_unique_eq-mul-prod, fg, finite_int_additive_quotient_units_ring,
-      finite_int_additive_units_ring, finrank-eq, finrank-eq-rank, finrank-mod_torsion,
-      free_int_additive_quotient_units_ring, fun-eq-repr, fund_system-mk, log_embedding-fund_system,
-      log_embedding_equiv_apply, log_embedding_quot-Injective, log_embedding_quot_apply,
-      unit_lattice-rank, zlattice_unit_lattice
-  pub from mathlib.NumberTheory.NumberField.Units.Regulator.NumberField.Units use
-      FiniteIndex-iff_sup-torsion-FiniteIndex, IsMaxRank, IsMaxRankᵖ, abs-det-eq-abs-det,
-      basis_of_is_max_rank-fund_system, basis_of_is_max_rank_apply,
-      finrank-mul-reg_of_family-eq-det, finrank-mul-regulator-eq-det,
-      reg_of_family-div-reg_of_family, reg_of_family-div-regulator, reg_of_family-eq-det,
-      reg_of_family-eq-det', reg_of_family-eq-zero, reg_of_family-ne-zero,
-      reg_of_family-ne-zero_iff, reg_of_family-pos, reg_of_family_of_IsMaxRank, regulator-eq-det,
-      regulator-eq-det', regulator-eq-reg_of_family-fund_system, regulator-ne-zero, regulator-pos,
-      span-basis_of_is_max_rank
-  unfoldable pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units use
-      complex_embedding, torsion, torsion_order
-  unfoldable pub from mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units use
-      basis_mod_torsion, basis_unit_lattice, dirichlet_unit_theorem-seq, dirichlet_unit_theorem-w₀,
-      fund_system, log_embedding, log_embedding_equiv, log_embedding_quot, rank, unit_lattice
-  unfoldable pub from mathlib.NumberTheory.NumberField.Units.Regulator.NumberField.Units use
-      basis_of_is_max_rank, equiv_fin_rank, reg_of_family, regulator
-
-  pub mod IsMaxRank where
-    pub from mathlib.NumberTheory.NumberField.Units.Regulator.NumberField.Units.IsMaxRank use
-        fold, fund_system, iff_closure-FiniteIndex, «unfold»
+pub mod IsClosedUnderBinaryCoproducts where
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderBinaryCoproducts use
+      closed_under_isomorphisms
+pub mod IsClosedUnderBinaryProducts where
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderBinaryProducts use
+      closed_under_isomorphisms
+pub mod IsClosedUnderCardinalFilteredColimits where
+  pub from mathlib.CategoryTheory.ObjectProperty.IsClosedUnderCardinalFilteredColimits.ObjectProperty.IsClosedUnderCardinalFilteredColimits use
+      encodes, has_cardinal_filtered_colimits, is_cardinal_accessible_full_subcategory_ι,
+      is_cardinal_closed_under_colimits_of_shape, is_cardinal_closed_under_colimits_of_shape',
+      is_closed_under_isomorphisms, mere, mk
+pub mod IsClosedUnderCokernels where
+  pub from mathlib.CategoryTheory.ObjectProperty.Kernels.ObjectProperty.IsClosedUnderCokernels use
+      cokernels-le, encodes, iff, mere, mk
+pub mod IsClosedUnderColimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.FullSubcategory.ObjectProperty.IsClosedUnderColimitsOfShape use
+      of_PreservesColimitsOfShape-ι
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsCardinalClosure.ObjectProperty.IsClosedUnderColimitsOfShape use
+      colimits_cardinal_closure
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderColimitsOfShape use
+      encodes, iff, iff_of_Equivalence, iff_op, iff_unop, inverse_image, inverse_image_iff, mere,
+      mk, mk', of_Equivalence, op_iff_op, op_iff_unop
+pub mod IsClosedUnderExtensions where
+  pub from mathlib.CategoryTheory.ObjectProperty.Extensions.ObjectProperty.IsClosedUnderExtensions use
+      encodes, mere, mk, op_iff, prop_X₂_of_ShortExact, unop_iff
+pub mod IsClosedUnderFiniteColimits where
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteLimits.ObjectProperty.IsClosedUnderFiniteColimits use
+      encodes, has_finite_colimits_full_subcategory, is_closed_under_finite_coproducts, mere, mk,
+      preserves_finite_colimits_full_subcategory_ι
+pub mod IsClosedUnderFiniteCoproducts where
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderFiniteCoproducts use
+      encodes, is_closed_under_colimits_of_shape, mere, mk, mk', of_IsClosedUnderColimitsOfShape
+pub mod IsClosedUnderFiniteLimits where
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteLimits.ObjectProperty.IsClosedUnderFiniteLimits use
+      encodes, has_finite_limits_full_subcategory, is_closed_under_finite_products, mere, mk,
+      preserves_finite_limits_full_subcategory_ι
+pub mod IsClosedUnderFiniteProducts where
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteProducts.ObjectProperty.IsClosedUnderFiniteProducts use
+      encodes, is_closed_under_limits_of_shape, mere, mk, mk', of_IsClosedUnderLimitsOfShape
+pub mod IsClosedUnderIsomorphisms where
+  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
+      encodes, iff_iso_closure-eq_self, mk, of_iso
+  pub from mathlib.CategoryTheory.ObjectProperty.InheritedFromHom.ObjectProperty.IsClosedUnderIsomorphisms use
+      of_InheritedFromSource, of_InheritedFromTarget
+  pub from mathlib.Instances.Mere.Limits.ObjectProperty.IsClosedUnderIsomorphisms use mere
+pub mod IsClosedUnderKernels where
+  pub from mathlib.CategoryTheory.ObjectProperty.Kernels.ObjectProperty.IsClosedUnderKernels use
+      encodes, iff, kernels-le, mere, mk
+pub mod IsClosedUnderLimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.FullSubcategory.ObjectProperty.IsClosedUnderLimitsOfShape use
+      of_PreservesLimitsOfShape-ι
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
+      iff_op, iff_unop, op_iff_op, op_iff_unop
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
+      encodes, iff, iff_of_Equivalence, inverse_image, inverse_image_iff, mere, mk, mk',
+      of_Equivalence
+pub mod IsClosedUnderQuotients where
+  pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty.IsClosedUnderQuotients use
+      encodes, mere, mk, op_iff, prop_of_Epi, unop_iff
+pub mod IsClosedUnderSubobjects where
+  pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty.IsClosedUnderSubobjects use
+      encodes, mere, mk, op_iff, prop_of_Mono, unop_iff
+pub mod IsCodetecting where
+  pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty.IsCodetecting use
+      IsIso-iff_of_Epi, bot_of_IsGroupoid, fold, iff_IsCoseparating, is_coseparating, of_le, op_iff,
+      «unfold», unop_iff
+pub mod IsConservativeFamilyOfPoints where
+  pub from mathlib.CategoryTheory.Sites.Point.Conservative.ObjectProperty.IsConservativeFamilyOfPoints use
+      JointlyReflectIsomorphisms-type, W_iff, encodes, jointly_faithful,
+      jointly_reflect_IsLocallySurjective, jointly_reflect_epimorphisms,
+      jointly_reflect_isomorphisms, jointly_reflect_monomorphisms, jointly_reflect_of_arrows-mem,
+      jointly_reflect_of_arrows-mem_of_Small, mere, mk, mk'
+  pub from mathlib.CategoryTheory.Sites.Point.IsMonoidalW.ObjectProperty.IsConservativeFamilyOfPoints use
+      IsMonoidal-W
+  pub from mathlib.CategoryTheory.Sites.Point.Over.ObjectProperty.IsConservativeFamilyOfPoints use
+      over
+pub mod IsCoseparating where
+  pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty.IsCoseparating use
+      Epi-iff, Mono-product_to, bot_of_IsThin, fold, iff_Mono, is_codetecting, mk_of_exists_Mono,
+      mk_of_exists_limits_of_shape, of_Equivalence, of_le, op_iff, strict_map-right_adjoint,
+      «unfold», unop_iff
+pub mod IsDetecting where
+  pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty.IsDetecting use
+      IsIso-iff_of_Mono, bot_of_IsGroupoid, fold, iff_IsSeparating, is_separating, of_le, op_iff,
+      «unfold», unop_iff
+pub mod IsGaloisSubcategory where
+  pub from mathlib.CategoryTheory.Galois.FullSubcategory.ObjectProperty.IsGaloisSubcategory use
+      encodes, mere, mk
+pub mod IsLocal where
+  pub from mathlib.CategoryTheory.ObjectProperty.SiteLocal.ObjectProperty.IsLocal use
+      component, encodes, inf, mere, mk, mk_of_ZeroHypercover, of_le, top
+pub mod IsMonoidal where
+  pub from mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.IsMonoidal use
+      encodes, mere, mk
+pub mod IsMonoidalClosed where
+  pub from mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.IsMonoidalClosed use
+      encodes, mere, mk, prop_ihom
+pub mod IsSeparating where
+  pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty.IsSeparating use
+      Epi-coproduct_from, IsSeparator-coproduct, Mono-iff, bot_of_IsThin, fold, iff_Epi,
+      is_detecting, mk_of_exists_Epi, mk_of_exists_colimits_of_shape, of_Equivalence, of_le, op_iff,
+      strict_map-left_adjoint, «unfold», unop_iff
+pub mod IsSerreClass where
+  pub from mathlib.CategoryTheory.Abelian.SerreClass.Basic.ObjectProperty.IsSerreClass use
+      encodes, mere, mk
+pub mod IsStableUnderRetracts where
+  pub from mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty.IsStableUnderRetracts use
+      contains_zero, encodes, is_closed_under_isomorphisms, mere, mk, of_Bicone,
+      of_BinaryBicone_left, of_BinaryBicone_right, of_Retract, of_biprod_left, of_biprod_right,
+      of_biproduct
+pub mod IsStableUnderShift where
+  pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.IsStableUnderShift use
+      encodes, iff_shift_closure-eq_self, mk
+  pub from mathlib.Instances.Mere.Commutative.ObjectProperty.IsStableUnderShift use mere
+pub mod IsStableUnderShiftBy where
+  pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.IsStableUnderShiftBy use
+      encodes, le-shift, mere, mk
+pub mod IsStrongGenerator where
+  pub from mathlib.CategoryTheory.Generator.StrongGenerator.ObjectProperty.IsStrongGenerator use
+      ExtremalEpi-coproduct_from, IsIso-of_Mono, Subobject-eq-top, exists_of_Mono-not-IsIso,
+      exists_of_Subobject-ne-top, fold, iff, iff_exists_ExtremalEpi, is_separating,
+      mk_of_exists_ExtremalEpi, mk_of_exists_colimits_of_shape, «unfold»
+  pub from mathlib.CategoryTheory.Presentable.StrongGenerator.ObjectProperty.IsStrongGenerator use
+      IsDense-colimits_cardinal_closure-ι
+pub mod IsStrongTriangulatedGenerator where
+  pub from mathlib.CategoryTheory.Triangulated.Generators.ObjectProperty.IsStrongTriangulatedGenerator use
+      fold, iff, is_classical_triangulated_generator, «unfold»
+pub mod IsTriangulated where
+  pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.IsTriangulated use
+      encodes, mk
+  pub from mathlib.Instances.Mere.Commutative.ObjectProperty.IsTriangulated use mere
+pub mod IsTriangulatedClosed₁ where
+  pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.IsTriangulatedClosed₁ use
+      encodes, ext₁', mere, mk, mk'
+pub mod IsTriangulatedClosed₂ where
+  pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.IsTriangulatedClosed₂ use
+      encodes, ext₂', mere, mk, mk', of_IsTriangulatedClosed₃
+pub mod IsTriangulatedClosed₃ where
+  pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.IsTriangulatedClosed₃ use
+      encodes, ext₃', mere, mk, mk'
+pub mod IsVerdierLeftLocalizing where
+  pub from mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.IsVerdierLeftLocalizing use
+      encodes, fac, iff, intro, mere, mk, op_iff
+  unfoldable pub from mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.IsVerdierLeftLocalizing use
+      fully_faithful
+pub mod IsVerdierRightLocalizing where
+  pub from mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.IsVerdierRightLocalizing use
+      encodes, fac, iff, intro, mere, mk, op_iff
+  unfoldable pub from mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.IsVerdierRightLocalizing use
+      fully_faithful
+pub mod LimitOfShape where
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.LimitOfShape use
+      coded, limits_of_shape, of_iso-to_limit_presentation, of_le-to_limit_presentation, prop,
+      prop_diag-obj, reindex-to_limit_presentation, to_structured_arrow, to_structured_arrow-map,
+      to_structured_arrow-obj
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.LimitOfShape use
+      limit, of_iso, of_le, reindex
+pub mod Nonempty where
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Nonempty use
+      encodes, exists_prop, iff, intro, mere, mk, mono, of_lt, of_prop
+  pub from mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty.Nonempty use
+      i_sup, iff_ne-bot
+pub mod SerreClassLocalization where
+  pub from mathlib.CategoryTheory.Abelian.SerreClass.Localization.ObjectProperty.SerreClassLocalization use
+      Epi-iff, Epi-map-Tfae, Epi-map_iff, IsIso-map_iff, IsZero-obj_iff, Mono-iff, Mono-map-Tfae,
+      Mono-map_iff, PreservesFiniteColimits-comp_iff, PreservesFiniteLimits-comp_iff, abelian,
+      ess_image-whiskering_left, exact_functor-comp_iff, faithful_exact_functor_whiskering_left,
+      full_exact_functor_whiskering_left, has_coequalizers, has_cokernels, has_equalizers,
+      has_finite_products, has_kernels, has_left_calculus_of_fractions_iso_mod_serre,
+      has_right_calculus_of_fractions, has_zero_object, inverse_image-epimorphisms,
+      inverse_image-isomorphisms, inverse_image-monomorphisms, is_normal_epi_category,
+      is_normal_mono_category, map-comp-eq-zero_iff_of_Epi-Mono, map-eq-zero_iff,
+      preserves_cokernel, preserves_epimorphisms, preserves_finite_colimits,
+      preserves_finite_limits, preserves_kernel, preserves_monomorphisms, whiskering_left-obj-obj
+  unfoldable pub from mathlib.CategoryTheory.Abelian.SerreClass.Localization.ObjectProperty.SerreClassLocalization use
+      fully_faithful_whiskering_left, whiskering_left
+pub mod Small where
+  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.Small use
+      exists_eq-of_obj, of_le, op_iff, unop_iff
+pub mod TensorLe where
+  pub from mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.TensorLe use
+      encodes, mere, mk, prop_tensor
 
 -- ── rulesets
 pub ruleset simps =
-    (mathlib.NumberTheory.Height.NumberField.NumberField.mem-multiset_infinite_place,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleClassGroup.of_adic_completion_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleClassGroup.of_completion_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup.val-inv-of_adic_completion_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup.val-inv-of_completion_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup.val-inv-unit_embedding_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup.val-of_adic_completion_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup.val-of_completion_apply,
-      mathlib.NumberTheory.NumberField.AdeleRing.NumberField.IdeleGroup.val-unit_embedding_apply,
-      mathlib.NumberTheory.NumberField.Basic.NumberField.integral_basis-repr_apply,
-      mathlib.NumberTheory.NumberField.Basic.NumberField.integral_basis_apply,
-      mathlib.NumberTheory.NumberField.CmField.NumberField.CmExtension.algebra_map-equiv_maximal_real_subfield_symm_apply,
-      mathlib.NumberTheory.NumberField.CmField.NumberField.CmExtension.equiv_maximal_real_subfield_apply,
-      mathlib.NumberTheory.NumberField.DirichletDensity.NumberField.Set.dirichlet_density-empty,
-      mathlib.NumberTheory.NumberField.House.NumberField.house-int_cast,
-      mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.IsReal.coe-embedding_apply,
-      mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.conjugate-coe-eq,
-      mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.conjugate-comp,
-      mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.lift-algebra_map_apply,
-      mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.ComplexEmbedding.lift-comp-algebra_map,
-      mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField.place_apply,
-      mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units.complex_embedding_apply,
-      mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units.complex_embedding_inj,
-      mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units.norm,
-      mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units.dirichlet_unit_theorem-log_embedding_component,
-      mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units.log_embedding_equiv_apply,
-      mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units.log_embedding_quot_apply,
-      mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units.unit_lattice-rank,
-      mathlib.NumberTheory.NumberField.Units.Regulator.NumberField.Units.basis_of_is_max_rank_apply)
+    (mathlib.CategoryTheory.Abelian.SerreClass.Localization.ObjectProperty.SerreClassLocalization.whiskering_left-obj-obj,
+      mathlib.CategoryTheory.Abelian.SerreClass.MorphismProperty.ObjectProperty.epi_mod_serre-zero_iff,
+      mathlib.CategoryTheory.Abelian.SerreClass.MorphismProperty.ObjectProperty.iso_mod_serre-zero_iff,
+      mathlib.CategoryTheory.Abelian.SerreClass.MorphismProperty.ObjectProperty.mono_mod_serre-zero_iff,
+      mathlib.CategoryTheory.EqToHom.ObjectProperty.eq_to_hom-hom,
+      mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty.is_colocal-hom_equiv_apply,
+      mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty.is_local-hom_equiv_apply,
+      mathlib.CategoryTheory.MorphismProperty.LocalEpi.ObjectProperty.local_epi-top_apply_iff,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.of_obj-subtype_val,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.of_obj_apply,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.of_obj_applyᵖ,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.pair_iff,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.prop_inverse_image_iff,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.prop_inverse_image_iffᵖ,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.singleton-le_iff,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.singleton_iff,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.singleton_iffᵖ,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.strict_map-of_obj,
+      mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.strict_map-singleton,
+      mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.iso_closure-strict_map,
+      mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.map-iso_closure,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsClosure.ObjectProperty.colimits_closure-bot,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsClosure.ObjectProperty.colimits_closure-top,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsClosure.ObjectProperty.le-colimits_closure,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape.colimit-to_colimit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape.of_iso-to_colimit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape.of_le-to_colimit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape.reindex-to_colimit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.colimits_of_shape-bot,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.colimits_of_shape-iso_closure,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.iso_closure-strict_colimits_of_shape,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.strict_colimits_of_shape-bot,
+      mathlib.CategoryTheory.ObjectProperty.Comma.ObjectProperty.comma_iff,
+      mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty.prop_i_sup_iff,
+      mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty.prop_i_sup_iffᵖ,
+      mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty.ι-map-top,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory.comp-hom,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory.id-hom,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.hom-inv,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.iso_hom-inv-id-hom,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.iso_hom-inv-id-hom_assoc,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.iso_inv-hom-id-hom,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.iso_inv-hom-id-hom_assoc,
+      mathlib.CategoryTheory.ObjectProperty.HasFiniteResolution.Basic.ObjectProperty.has_finite_resolution_iff,
+      mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty.le-limits_closure,
+      mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty.le-strict_limits_closure_step,
+      mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty.limits_closure-bot,
+      mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty.limits_closure-top,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.LimitOfShape.of_iso-to_limit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.LimitOfShape.of_le-to_limit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.LimitOfShape.reindex-to_limit_presentation,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.iso_closure-strict_limits_of_shape,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.limits_of_shape-bot,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.limits_of_shape-iso_closure,
+      mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.strict_limits_of_shape-bot,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op-inf,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op-of_obj,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op-singleton,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op-sup,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op-unop,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op_iff,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.op_monotone_iff,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop-inf,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop-of_obj,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop-op,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop-singleton,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop-sup,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop_iff,
+      mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty.unop_monotone_iff,
+      mathlib.CategoryTheory.ObjectProperty.Orthogonal.ObjectProperty.left_orthogonal-right_orthogonal-left_orthogonal,
+      mathlib.CategoryTheory.ObjectProperty.Orthogonal.ObjectProperty.right_orthogonal-left_orthogonal-right_orthogonal,
+      mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty.retract_closure-bot,
+      mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty.retract_closure-retract_closure,
+      mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty.retract_closure-top,
+      mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.shift-zero,
+      mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.shift_closure-bot,
+      mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.shift_closure-top,
+      mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.EssentiallySmall.op_iff,
+      mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.EssentiallySmall.unop_iff,
+      mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.Small.op_iff,
+      mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.Small.unop_iff,
+      mathlib.CategoryTheory.Triangulated.Generators.ObjectProperty.triang_envelope_iter-zero,
+      mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.extension_product-bot_left,
+      mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.extension_product-bot_right,
+      mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.extension_product_iter-bot,
+      mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.extension_product_iter-top,
+      mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty.extension_product_iter-zero)
 
 pub ruleset unmarked =
-    (mathlib.NumberTheory.NumberField.FractionalIdeal.NumberField.is_localized_module_fractional_ideal)
+    (mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory.concrete_category,
+      mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.braided_full_subcategory_ι_of_le,
+      mathlib.CategoryTheory.Monoidal.Subcategory.ObjectProperty.monoidal_full_subcategory_ι,
+      mathlib.CategoryTheory.ObjectProperty.ColimitsCardinalClosure.ObjectProperty.is_closed_under_colimits_of_shape_colimits_cardinal,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.full_ι_of_le,
+      mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.is_iso_hom_full_subcategory,
+      mathlib.CategoryTheory.ObjectProperty.InheritedFromHom.ObjectProperty.InheritedFromSource.op,
+      mathlib.CategoryTheory.ObjectProperty.InheritedFromHom.ObjectProperty.InheritedFromTarget.op,
+      mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.comm_shift_lift,
+      mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.comm_shift_lift_comp_ι_iso_hom,
+      mathlib.CategoryTheory.ObjectProperty.ShiftAdditive.ObjectProperty.additive_full_subcategory_shift_functor,
+      mathlib.CategoryTheory.ObjectProperty.SiteLocal.ObjectProperty.IsLocal-to_is_closed_under_isomorphisms,
+      mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.additive_localized_functor,
+      mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.comm_shift_full_subcategory,
+      mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.faithful_localized_functor,
+      mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.full_localized_functor,
+      mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.additive_localized_functor',
+      mathlib.CategoryTheory.Triangulated.LocalizingSubcategory.ObjectProperty.is_triangulated_full_subcategory)

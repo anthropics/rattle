@@ -3,33 +3,12 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The nearby text that is well typed.
 
-symbol υa
-
 axiom A : Type 0
 
-axiom a : A
+axiom Q : (T : Type 0) → T → Type 0
 
-axiom f : (i : 𝕀) → A
+data Bx (X : Type 0) : Type 0 where
+  bx : X → Bx X
 
-axiom g : (i j : 𝕀) → A
-
-axiom P : A → Type 0
-
-axiom Q : (x : A) → P x → Type 0
-
-axiom k3 : A → A → A → A
-
-axiom F : (i : 𝕀) → Type 0
-
-axiom e : (i : 𝕀) → Equiv {0} (F i) (F i)
-
-sealed c : Sub A [Υ υa ↦ a]
-
-data D (x : A) : Type 0 where
-  mk : D x
-
-idP : (x : A) → P x → P x
-idP = λ x y. y
-
-t : (i j : 𝕀) (x : P (f i)) (y : P (f 1)) → [i = 0 ∨ i = 1] → P (f 0) → P (f 0)
-t = λ (i j : 𝕀) x y. λ [i = 0 ∨ i = 1]. λ u. [i = 0 ↦ idP (f 0) (idP (f 0) x) | i = 1 ↦ idP (f 0) (idP (f 0) u)]
+t : (l : 𝕀 → A) → (i j : 𝕀) → Q (Bx A) (hcom 0 1 (Bx A) [i = 0 ∧ ((i = 0 ∧ j = 0) ∨ (i = 0 ∧ j = 1)) ↦ k. bx (l k)] (bx (l 0))) → Q (Bx A) (bx (hcom 0 1 A [i = 0 ∧ (j = 0 ∨ j = 1) ↦ k. l k] (l 0)))
+t = λ l (i j : 𝕀) x. x

@@ -1,1534 +1,340 @@
--- Copyright (c) 2024 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Vector fields in manifolds
+-- # Whitney embedding theorem
 --
--- We study functions of the form `V : (x : M) → TangentSpace I x` on a manifold, i.e.,
--- vector fields.
+-- In this file we prove a version of the Whitney embedding theorem: for any compact real manifold
+-- `M`, for sufficiently large `n` there exists a smooth embedding M → ℝ^n.
 --
--- We define the pullback of a vector field under a map, `VectorField.mpullback I I' f V x`, as the
--- inverse of `mfderiv I I' f x` applied to `V (f x)` (together with the same notion within a set).
--- Note that the pullback uses the junk-value pattern: if the derivative of the map is not
--- invertible, then pullback is given the junk value zero.
+-- ## Tags
 --
--- See `mathlib.Geometry.Manifold.VectorField.LieBracket` for the Lie bracket of two vector
--- fields.
---
--- We prefix the notions with the letter m to distinguish the manifold notions from the vector space
--- notions.
---
--- The fact that the Lie bracket of two smooth vector fields is smooth is
--- `ContMDiffAt.mlie_bracket-vector_field`.
---
--- Note that a smoothness assumption for a vector field is written by seeing the vector field as the
--- function y ↦ (y, V y) from `M` to its tangent bundle.
+-- partition of unity, smooth bump function, whitney theorem
 
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-use mathlib.Algebra.Group.Units.Defs.AddUnits
-use mathlib.Algebra.GroupWithZero.Defs.CommMonoidWithZero
-use mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero
-from mathlib.Algebra.Order.Monoid.WithTop use WithTop-canonically_ordered_add
-from mathlib.Algebra.Order.Ring.WithTop use WithTop-is_ordered_ring, WithTop-semiring
-use mathlib.Algebra.Ring.Defs.CommSemiring
-use mathlib.Algebra.Ring.Defs.NonAssocSemiring
-use mathlib.Algebra.Ring.Defs.Semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.Calculus.FDeriv.Symmetric use
-    le-min_smoothness, min_smoothness, min_smoothness-Monotone
-from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Module.Submodule.Ker.LinearMap
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
+use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
+from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, finrank-EuclideanSpace-Fin
+from mathlib.Analysis.Normed.Lp.PiLp use
+    PiLp-emetric_space, PiLp-normed_add_comm_group, PiLp-normed_space, PiLp-topological_space
+from mathlib.Analysis.Normed.Lp.WithLp use WithLp-module_finite
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Unique.Unique
-from mathlib.Data.Bundle use Bundle-TotalSpace-coded, T%
-from mathlib.Data.ENat.Basic use ENat-nontrivial
-from mathlib.Data.ENat.Defs use ENat-inhabited, ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Data.ENat.Monoid use ENat-no_zero_divisors
-from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ModelProd-topological_space, charted_space_self
-from mathlib.Geometry.Manifold.ContMDiff.Defs use
-    ContMDiff, ContMDiffAt, ContMDiffAtᵖ, ContMDiffOn, ContMDiffWithinAt, ContMDiffWithinAtᵖ,
-    ContMDiffᵖ
-use mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContDiffAt
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.ENat.Basic use ENat-has_zero
+use mathlib.Data.ENat.Basic.ENat
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_top
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Prod.Basic.Prod
+use mathlib.Data.Set.Defs.Set
+use mathlib.Geometry.Manifold.BumpFunction.SmoothBumpFunction
+from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace, chart_at, charted_space_self
+use mathlib.Geometry.Manifold.ContMDiff.Atlas.ContMDiffOn
+from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiff
+from mathlib.Geometry.Manifold.ContMDiffMap use
+    ContMDiffMap, ContMDiffMap-fun_like-coe, ContMDiffMap-wrap-cast
+use mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap
+from mathlib.Geometry.Manifold.Diffeomorph use Diffeomorph-equiv_like-coe
+use mathlib.Geometry.Manifold.Diffeomorph.Diffeomorph
+from mathlib.Geometry.Manifold.Instances.Real use 𝓡
 from mathlib.Geometry.Manifold.IsManifold.Basic use
-    IsManifold, IsManifold-one_of_two, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group,
-    TangentSpace-coded, TangentSpace-has_module, TangentSpace-topological_space,
-    TangentSpace-unwrap-cast, TangentSpace-wrap-cast, is_manifold_model_space,
-    tangent_space_cast_model, 𝓘
+    IsManifold, IsManifold-le_infty, IsManifold-of_some_enat_top_of_le_infty, IsManifold-one_of_two,
+    IsManifold-two_of_three, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group,
+    TangentSpace-coded, TangentSpace-has_module, TangentSpace-topological_space, tangent_space_cast,
+    𝓘
 use mathlib.Geometry.Manifold.IsManifold.Basic.IsManifold
-use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
-use mathlib.Geometry.Manifold.IsManifold.Basic.NormedSpace
-from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use
-    ext_chart_at, ext_chart_at-source-mem-nhds, ext_chart_at-target-subset-range,
-    ext_chart_at_to_inv, mem-ext_chart_at-target
-use mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace
-from mathlib.Geometry.Manifold.MFDeriv.Atlas use
-    IsInvertible-mfderiv-ext_chart_at, IsInvertible-mfderiv_within-ext_chart_at_symm,
-    mfderiv_within-ext_chart_at_symm_comp-mfderiv-ext_chart_at'
-from mathlib.Geometry.Manifold.MFDeriv.Basic use mfderiv_within-comp, mfderiv_within-univ
-from mathlib.Geometry.Manifold.MFDeriv.Defs use
-    MDifferentiable, MDifferentiableAt, MDifferentiableAtᵖ, MDifferentiableOn,
-    MDifferentiableWithinAt, MDifferentiableWithinAtᵖ, UniqueMDiffOn, UniqueMDiffWithinAt, mfderiv,
-    mfderiv_within
-from mathlib.Geometry.Manifold.MFDeriv.NormedSpace use mfderiv_within-eq-fderiv_within
-from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions use mfderiv-id, mfderiv_within-id
-from mathlib.Geometry.Manifold.VectorBundle.Basic use FiberBundle-charted_space
-use mathlib.Geometry.Manifold.VectorBundle.Basic.ContMDiffVectorBundle
-from mathlib.Geometry.Manifold.VectorBundle.Tangent use
-    TangentBundle-topological_space, TangentSpace-cont_mdiff_vector_bundle_top,
-    TangentSpace-fiber_bundle, TangentSpace-vector_bundle, in_tangent_coordinates
-use mathlib.Geometry.Manifold.VectorBundle.Tangent.TangentBundle
-use mathlib.Geometry.Manifold.VectorBundle.Tangent.TangentSpace
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at
+use mathlib.Geometry.Manifold.MFDeriv.Atlas.MDifferentiable
+from mathlib.Geometry.Manifold.MFDeriv.Basic use mfderiv-comp
+use mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt
+from mathlib.Geometry.Manifold.MFDeriv.Defs use mfderiv
+use mathlib.Geometry.Manifold.MFDeriv.FDeriv.DifferentiableAt
+from mathlib.Geometry.Manifold.PartitionOfUnity use SmoothBumpCovering
 from mathlib.Instances.Parts.Analysis use
-    basics, continuous_linear_maps, extended_naturals, fields, linear_ordered_monoids, modules,
-    normed_spaces, orders, sets, with_ends
+    add_groups, basics, function_orders, modules, normed_products, pairs, submodules
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-finite_dimensional_pi'
 use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Order.Filter.Basic.Eventually
 use mathlib.Order.Filter.Defs.Filter
-use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddUnits,
-    AddUnits-coded, AddZero-to_zero, CanonicallyOrderedCommMonoid-to_unique_add_units,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, Field-to_comm_ring,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_is_ordered_add_monoid, Nat-has_le,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-has_add, Pi-has_neg, Pi-has_smul, Pi-has_zero,
-    Pi-smul', SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SemilinearMapClass-to_mul_action_semi_hom_class, SubNegMonoid-to_add_monoid, le_self_add,
-    map-add, map-neg, map-zero, one-add-one-eq-two, one-ne-zero, self_le-add_left, #◌, #⟨◌⟩
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddZero-to_zero, CommSemiring-to_semiring, DivisionRing-to_ring, Field-to_division_ring,
+    Field-to_semifield, Monoid-to_semigroup, Nat-ne_zero_succ, NegZeroClass-to_zero,
+    Pi-add_comm_group, Pi-add_comm_monoid, Prod-add_comm_group, Ring-to_add_comm_group,
+    Ring-to_semiring, RingHomCompTriple-ids, RingHomInvPair-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, one-smul
 from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field, NormedSpace,
-    Prod-normed_space, SeminormedAddCommGroup-to_pseudo_metric_space
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    InnerProductSpace-to_normed_space, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_module,
+    PolynormableSpace-continuous_smul, RcLike-to_densely_normed_field, Real-densely_normed_field,
+    Real-division_ring, Real-inner_product_space_real, Real-monoid, Real-normed_add_comm_group,
+    Real-rc_like, Real-ring, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, fact_one_le_two_ennreal, is_normable_space,
+    polynormable_space_of_is_normable_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, fun_ext, in_all, in_eq, refl, subst, sym, ℕ, ⇑, ⇓, 𝟘, 𝟙, -◌, ◌+◌, ◌•◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, Fin, U, ap, fun_ext⁻, in_eq, in_refl, in_true, logic, nonempty_elim, obtain₂, out_eq,
+    refl, subst, sym, witness₂, ℕ, ↔-false, ↔_mpr, ⇑, ∃₂, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    AtLeastTwo, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order, CompleteLinearOrder-to_completely_distrib_lattice,
-    CompletelyDistribLattice-to_complete_lattice, MapsTo, MapsToᵖ, Nat-dec_le, Set, WithTop,
-    WithTop-nontrivial, WithTop-partial_order, classical_eq, id, le-top, le_trans, lt_of_lt_of_le,
-    ne_of_gt, nonempty_of_inhabited, of_decide-eq-true, set_of, ⊤, ↑⊤◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
+    Fin-fintype, Finite, Finite-of_fintype, Fintype, InjOn, Injective, Nat-at_least_two_hadd, Set,
+    Set-has_membership, bot_unique, le_of_eq, le_trans, ⊤, ⊥ₒ, ↑⊤◌, ◌∘◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, EventuallyEqᵖ, Eventuallyᵖ, Filter-has_membership, TopologicalSpace, nhds_within,
-    nhds_within_mono, ∀ᶠ, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝⟨◌⟩
-use mathlib.Tactic.Positivity.Core.Positivity
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-from mathlib.Topology.FiberBundle.Basic use
-    mem_trivialization_atlas_trivialization_at, trivialization_at
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.NhdsWithin use
-    mem-nhds_within_of_mem-nhds, nhds_within-le-nhds, nhds_within-le_iff, self_mem-nhds_within
-from mathlib.Topology.VectorBundle.Basic use trivialization_linear
-from std.Logic use ◌≢◌
-
-mod Bundle where
-  pub from mathlib.Data.Bundle.Bundle use TotalSpace
-
-  pub mod TotalSpace where
-    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk'
-    pub from mathlib.Geometry.Manifold.VectorBundle.Basic.Bundle.TotalSpace use is_manifold
-
-  pub mod Trivialization where
-    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use IsOpen-base_set
-    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
-        continuous_linear_equiv_at
-
-pub mod ContMDiff where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use fold, «unfold»
-
-pub mod ContMDiffAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use comp-ContMDiffWithinAt
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffAt use mdifferentiable_at
-
-pub mod ContMDiffOn where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use fold, «unfold»
-
-pub mod ContMDiffWithinAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Atlas.ContMDiffWithinAt use
-      ext_chart_at_symm_range_self
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffWithinAt use comp, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt use
-      congr_of_EventuallyEq_of_mem, continuous_within_at, iff_ContMDiffWithinAt-nhds_within, mono,
-      mono_of_mem-nhds_within, of_le, univ
-  pub from mathlib.Geometry.Manifold.ContMDiffMFDeriv.ContMDiffWithinAt use mfderiv_within-const
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffWithinAt use mdifferentiable_within_at
-  pub from mathlib.Geometry.Manifold.VectorBundle.Hom.ContMDiffWithinAt use
-      clm_apply_of_in_coordinates
-
-mod ContinuousAt where
-  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.ContinuousAt use ext_chart_at
-  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
-
+    CompactSpace, ContinuousLinearMap-fun_like-coe, EMetricSpace-metrizable_space, EventuallyEqᵖ,
+    IsClosedEmbedding, MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space, T2Space,
+    TopologicalSpace, TopologicalSpace-t2_space_of_metrizable_space,
+    UniformSpace-to_topological_space, ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe
+use mathlib.Topology.Basic.IsClosed
+from mathlib.Topology.Compactness.SigmaCompact use CompactSpace-sigma_compact
+from mathlib.Topology.OpenPartialHomeomorph.Defs use ⟦◌⟧ʰ
+use mathlib.Topology.Separation.Hausdorff.Continuous
+from mathlib.Topology.UniformSpace.Real use Real-complete_space
+mod ContMDiff where
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use comp
+  pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiff use
+      pi-module_iff, prod_mk-space
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use continuous
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiff use mdifferentiable_at
+mod ContinuousLinearEquiv where
+  pub from mathlib.Analysis.Calculus.FDeriv.Equiv.ContinuousLinearEquiv use differentiable_at
+  pub from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.ContinuousLinearEquiv use mfderiv-eq
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use injective
+  pub from mathlib.Topology.Algebra.Module.FiniteDimension.ContinuousLinearEquiv use of_finrank_eq
+  unfoldable pub from mathlib.Geometry.Manifold.Diffeomorph.ContinuousLinearEquiv use to_diffeomorph
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      to_continuous_linear_map
 mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp_assoc, continuous_semilinear_map_class
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use
-      IsInvertible, inverse, inverse-comp-equiv, inverse-equiv-comp, inverse-id
-  pub from mathlib.Topology.VectorBundle.Basic.ContinuousLinearMap use
-      in_coordinates, in_coordinates-eq
+  pub from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.ContinuousLinearMap use
+      has_mfderiv_at
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, id
+      comp
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+      fst, proj
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+mod HasMFDerivAt where
+  pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.HasMFDerivAt use ext_chart_at
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.HasMFDerivAt use
+      comp, congr_of_EventuallyEq, unique
+mod InjOn where
+  pub from mathlib.Data.Set.Function.InjOn use univ
+  pub from mathlib.Data.Set.Operations.InjOn use fold, «unfold»
 
-  pub mod IsInvertible where
-    pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap.IsInvertible use
-        comp, equiv, inverse-comp_apply_of_left, inverse-comp_apply_of_right
-    pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContinuousLinearMap.IsInvertible use
-        ContDiffAt-map-inverse
-
-mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use top-ne-one
-  pub from mathlib.Data.ENat.Defs.ENat use coded
-  pub from mathlib.Data.ENat.Monoid.ENat use comm_semiring
-
-mod FiberBundle where
-  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.FiberBundle use charted_space
-  pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use mem-base_set-trivialization_at'
-
-pub mod MDifferentiable where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiable use fold, «unfold»
-
-pub mod MDifferentiableAt where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt use
-      comp-MDifferentiableWithinAt
-
-pub mod MDifferentiableOn where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiableOn use fold, «unfold»
-
-pub mod MDifferentiableWithinAt where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableWithinAt use
-      comp, congr_of_EventuallyEq_of_mem, mfderiv_within_mono, mono, of_IsInvertible-mfderiv_within
-  pub from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiableWithinAt use id
-  pub from mathlib.Geometry.Manifold.VectorBundle.MDifferentiable.MDifferentiableWithinAt use
-      clm_apply_of_in_coordinates
-
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use mono_left
-  pub from mathlib.Data.Set.Operations.MapsTo use preimage
-  pub from mathlib.Topology.NhdsWithin.MapsTo use preimage-mem-nhds_within
+mod Module where
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use pi
+    pub from mathlib.RingTheory.Finiteness.Prod.Module.Finite use prod
 
 mod Nat where
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
 
   pub mod Subtype where
     unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+mod OpenPartialHomeomorph where
+  pub mod MDifferentiable where
+    pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.OpenPartialHomeomorph.MDifferentiable use
+        ker-mfderiv-eq-bot
 
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
+pub mod SmoothBumpCovering where
+  pub from mathlib.Geometry.Manifold.PartitionOfUnity.SmoothBumpCovering use
+      EventuallyEq-one, apply_ind, exists_IsSubordinate, fintype, ind, mem-chart_at_ind_source,
+      mem-ext_chart_at-source_of_eq-one, mem-ext_chart_at_ind_source
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_left, inter-subset_right, mem-inter_iff, univ-inter
-  pub from mathlib.Data.Set.Insert.Set use insert-eq_of_mem, subset-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-univ, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, univ, wrap
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod UniqueMDiffOn where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.UniqueMDiffOn use univ
-  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.UniqueMDiffOn use «unfold»
-  pub from mathlib.Geometry.Manifold.MFDeriv.UniqueDifferential.UniqueMDiffOn use
-      UniqueMDiffOn-target-inter
-
-pub mod VectorField where
-  pub from mathlib.Analysis.Calculus.VectorField.VectorField use pullback, pullback_within-univ
-  unfoldable pub from mathlib.Analysis.Calculus.VectorField.VectorField use pullback_within
-
-mod WithTop where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use one-eq-coe
-  pub from mathlib.Algebra.Order.Ring.WithTop.WithTop use
-      is_ordered_ring, mul_zero_one_class, semiring
-
-mod Root where
-  pub from mathlib.Prelude.Basic use id
-
-pub mod VectorField where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄
-        ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄
-        ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-        ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M')
-        (V : (x : M') → TangentSpace I' x) where
-      -- ### Pullback of vector fields in manifolds
-
-      -- The pullback of a vector field under a map between manifolds, within a set `s`. If the
-      -- derivative of the map within `s` is not invertible, then pullback is given the junk value
-      -- zero.
-      unfoldable pub mpullback_within : (s : Set M) (x : M) → TangentSpace I x
-      mpullback_within s x = ⟦ ContinuousLinearMap.inverse (mfderiv_within I I' f s x) ⟧ (V (f x))
-
-      -- The pullback of a vector field under a map between manifolds. If the derivative of the map
-      -- is not invertible, then pullback is given the junk value zero.
-      unfoldable pub mpullback : (x : M) → TangentSpace I x
-      mpullback x = ⟦ ContinuousLinearMap.inverse (mfderiv I I' f x) ⟧ (V (f x))
-
-    mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-        ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-        {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M} where
-      pub mpullback_within_apply : {x : M} {V : (x : M') → TangentSpace I' x}
-          → mpullback_within I I' f V s x
-            ≡ ⟦ ContinuousLinearMap.inverse (mfderiv_within I I' f s x) ⟧ (V (f x))
-      unfolding mpullback_within
-      mpullback_within_apply = refl
-
-      pub mpullback_within-const-smul_apply : {x : M} {V : (x : M') → TangentSpace I' x} {c : 𝕜}
-          → mpullback_within I I' f (c • V) s x ≡ c • mpullback_within I I' f V s x
-      unfolding DFunLike.coe mpullback_within
-      mpullback_within-const-smul_apply {x} {V} {c} =
-          map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄
-            (ContinuousLinearMap.inverse (mfderiv_within I I' f s x)) c (V (f x))
-
-      pub mpullback_within-smul_apply : {x : M} {V : (x : M') → TangentSpace I' x} {g : M' → 𝕜}
-          → mpullback_within I I' f (g • V) s x ≡ g (f x) • mpullback_within I I' f V s x
-      unfolding DFunLike.coe mpullback_within
-      mpullback_within-smul_apply {x} {V} {g} =
-          map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄
-            (ContinuousLinearMap.inverse (mfderiv_within I I' f s x)) (g (f x)) (V (f x))
-
-      pub mpullback_within-const-smul : {V : (x : M') → TangentSpace I' x} {c : 𝕜}
-          → mpullback_within I I' f (c • V) s ≡ c • mpullback_within I I' f V s
-      unfolding DFunLike.coe mpullback_within
-      mpullback_within-const-smul {V} {c} = fun_ext λ x.
-          map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄
-            (ContinuousLinearMap.inverse (mfderiv_within I I' f s x)) c (V (f x))
-
-      pub mpullback_within-smul : {V : (x : M') → TangentSpace I' x} {g : M' → 𝕜}
-          → mpullback_within I I' f (g • V) s ≡ g ∘ f • mpullback_within I I' f V s
-      unfolding DFunLike.coe mpullback_within
-      mpullback_within-smul {V} {g} = fun_ext λ x.
-          map-smul
-            ⦃mahF = ContinuousLinearMap.continuous_semilinear_map_class.to_mul_action_semi_hom_class⦄
-            (ContinuousLinearMap.inverse (mfderiv_within I I' f s x)) (g (f x)) (V (f x))
-
-      pub mpullback_within-add_apply : {x : M} {V V₁ : (x : M') → TangentSpace I' x}
-          → mpullback_within I I' f (V + V₁) s x
-            ≡ mpullback_within I I' f V s x + mpullback_within I I' f V₁ s x
-      unfolding mpullback_within
-      mpullback_within-add_apply = map-add _ _ _
-
-      pub mpullback_within-add : {V V₁ : (x : M') → TangentSpace I' x}
-          → mpullback_within I I' f (V + V₁) s
-            ≡ mpullback_within I I' f V s + mpullback_within I I' f V₁ s
-      unfolding mpullback_within
-      mpullback_within-add = fun_ext λ x. map-add _ _ _
-
-      pub mpullback_within-zero : mpullback_within I I' f 𝟘 s ≡ 𝟘
-      unfolding mpullback_within
-      mpullback_within-zero =
-          fun_ext λ x.
-            map-zero ⦃zhF = mathlib.Algebra.Group.Hom.Defs.AddMonoidHomClass-to_zero_hom_class⦄ _
-
-      pub mpullback_within-neg_apply : {x : M} {V : (x : M') → TangentSpace I' x}
-          → mpullback_within I I' f (- V) s x ≡ - mpullback_within I I' f V s x
-      unfolding mpullback_within
-      mpullback_within-neg_apply = map-neg _ _
-
-      pub mpullback_within-neg : {V : (x : M') → TangentSpace I' x}
-          → mpullback_within I I' f (- V) s ≡ - mpullback_within I I' f V s
-      unfolding mpullback_within
-      mpullback_within-neg = fun_ext λ x. map-neg _ _
-
-  pub mpullback_within-id {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M}
-      {V : (x : M) → TangentSpace I x} (h : UniqueMDiffWithinAt I s x)
-      → mpullback_within I I id V s x ≡ V x
-  unfolding ContinuousLinearMap.id DFunLike.coe mpullback_within
-  mpullback_within-id h = rw (mfderiv_within-id h, ContinuousLinearMap.inverse-id) refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄
-      ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} where
-    pub mpullback_apply : {x : M} {V : (x : M') → TangentSpace I' x}
-        → mpullback I I' f V x ≡ ⟦ ContinuousLinearMap.inverse (mfderiv I I' f x) ⟧ (V (f x))
-    unfolding mpullback
-    mpullback_apply = refl
-
-    pub mpullback-const-smul_apply : {x : M} {V : (x : M') → TangentSpace I' x} {c : 𝕜}
-        → mpullback I I' f (c • V) x ≡ c • mpullback I I' f V x
-    unfolding DFunLike.coe mpullback
-    mpullback-const-smul_apply {x} {V} {c} =
-        map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄
-          (ContinuousLinearMap.inverse (mfderiv I I' f x)) c (V (f x))
-
-    pub mpullback-const-smul : {V : (x : M') → TangentSpace I' x} {c : 𝕜}
-        → mpullback I I' f (c • V) ≡ c • mpullback I I' f V
-    unfolding DFunLike.coe mpullback
-    mpullback-const-smul {V} {c} = fun_ext λ x.
-        map-smul
-          ⦃mahF = ContinuousLinearMap.continuous_semilinear_map_class.to_mul_action_semi_hom_class⦄
-          (ContinuousLinearMap.inverse (mfderiv I I' f x)) c (V (f x))
-
-    pub mpullback-smul_apply : {x : M} {V : (x : M') → TangentSpace I' x} {g : M' → 𝕜}
-        → mpullback I I' f (g • V) x ≡ g (f x) • mpullback I I' f V x
-    unfolding DFunLike.coe mpullback
-    mpullback-smul_apply {x} {V} {g} =
-        map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄
-          (ContinuousLinearMap.inverse (mfderiv I I' f x)) (g (f x)) (V (f x))
-
-    pub mpullback-smul : {V : (x : M') → TangentSpace I' x} {g : M' → 𝕜}
-        → mpullback I I' f (g • V) ≡ g ∘ f • mpullback I I' f V
-    unfolding DFunLike.coe mpullback
-    mpullback-smul {V} {g} = fun_ext λ x.
-        map-smul
-          ⦃mahF = ContinuousLinearMap.continuous_semilinear_map_class.to_mul_action_semi_hom_class⦄
-          (ContinuousLinearMap.inverse (mfderiv I I' f x)) (g (f x)) (V (f x))
-
-    pub mpullback-add_apply : {x : M} {V V₁ : (x : M') → TangentSpace I' x}
-        → mpullback I I' f (V + V₁) x ≡ mpullback I I' f V x + mpullback I I' f V₁ x
-    unfolding mpullback
-    mpullback-add_apply = map-add _ _ _
-
-    pub mpullback-add : {V V₁ : (x : M') → TangentSpace I' x}
-        → mpullback I I' f (V + V₁) ≡ mpullback I I' f V + mpullback I I' f V₁
-    unfolding mpullback
-    mpullback-add = fun_ext λ x. map-add _ _ _
-
-    pub mpullback-neg_apply : {x : M} {V : (x : M') → TangentSpace I' x}
-        → mpullback I I' f (- V) x ≡ - mpullback I I' f V x
-    unfolding mpullback
-    mpullback-neg_apply {x} {V} = map-neg (ContinuousLinearMap.inverse (mfderiv I I' f x)) (V (f x))
-
-    pub mpullback-neg :
-        {V : (x : M') → TangentSpace I' x} → mpullback I I' f (- V) ≡ - mpullback I I' f V
-    mpullback-neg = fun_ext λ x. mpullback-neg_apply
-
-    pub mpullback_within-univ :
-        {V : (x : M') → TangentSpace I' x} → mpullback_within I I' f V Set.univ ≡ mpullback I I' f V
-    unfolding mpullback mpullback_within
-    mpullback_within-univ = fun_ext λ x. rw mfderiv_within-univ refl
-
-    pub mpullback-zero : mpullback I I' f 𝟘 ≡ 𝟘
-    mpullback-zero = rw (← mpullback_within-univ, mpullback_within-zero)
-
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        {E' : Type μ} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {f : E → E'} {V : E' → E'} where
-      pub mpullback_within-eq-pullback_within : {s : Set E}
-          → mpullback_within (𝓘 𝕜 E) (𝓘 𝕜 E') f (λ x. ⇑ (V x)) s ≡ λ x.
-              ⇑ (pullback_within 𝕜 f V s x)
-      unfolding ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
-          ContinuousLinearMap.comp NormedSpace.from_tangent_space mpullback_within pullback_within
-          tangent_space_cast_model
-      mpullback_within-eq-pullback_within = fun_ext λ x. rw mfderiv_within-eq-fderiv_within refl
-
-      pub mpullback-eq-pullback :
-          mpullback (𝓘 𝕜 E) (𝓘 𝕜 E') f (λ x. ⇑ (V x)) ≡ λ x. ⇑ (pullback 𝕜 f V x)
-      mpullback-eq-pullback =
-          rw (← mpullback_within-univ, mpullback_within-eq-pullback_within, pullback_within-univ)
-
-    pub mpullback-id {κ μ ν} :
-        {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ν} ⦃cM : Coded M⦄
-        ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H}
-        {V : (x : M) → TangentSpace I x}
-        → mpullback I I id V ≡ V
-    unfolding ContinuousLinearMap.id DFunLike.coe mpullback
-    mpullback-id = fun_ext λ x. rw (mfderiv-id, ContinuousLinearMap.inverse-id) refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-      {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄
-      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {H'' : Type ℓ₈} ⦃cH'' : Coded H''⦄
-      ⦃tH'' : TopologicalSpace H''⦄ {E'' : Type ℓ₉} ⦃cE'' : Coded E''⦄
-      ⦃gE'' : NormedAddCommGroup E''⦄ ⦃n𝕜E'' : NormedSpace 𝕜 E''⦄ {M'' : Type ℓ₁₀}
-      ⦃cM'' : Coded M''⦄ ⦃tM'' : TopologicalSpace M''⦄ ⦃chaH''M'' : ChartedSpace H'' M''⦄
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {I'' : ModelWithCorners 𝕜 E'' H''} {g : M' → M''} {f : M → M'}
-      {V : (x : M'') → TangentSpace I'' x} {s : Set M} {t : Set M'} {x₀ : M} where
-    pub mpullback_within-comp_of_left :
-        (hf : MDifferentiableWithinAt I I' f s x₀) (h : MapsTo f s t)
-        (hu : UniqueMDiffWithinAt I s x₀)
-        (hg' : ContinuousLinearMap.IsInvertible (mfderiv_within I' I'' g t (f x₀)))
-        → mpullback_within I I'' (g ∘ f) V s x₀
-          ≡ mpullback_within I I' f (mpullback_within I' I'' g V t) s x₀
-    unfolding MapsToᵖ Set Set.Subsetᵖ mpullback_within ◌∈ᵖ◌ ◌≤ᵖ◌
-    mpullback_within-comp_of_left hf h hu hg' =
-        let hg = MDifferentiableWithinAt.of_IsInvertible-mfderiv_within hg' in
-        rw (mfderiv_within-comp _ hg hf h hu)
-          (ContinuousLinearMap.IsInvertible.inverse-comp_apply_of_left hg')
-
-    pub mpullback_within-comp_of_right :
-        (hg : MDifferentiableWithinAt I' I'' g t (f x₀)) (h : MapsTo f s t)
-        (hu : UniqueMDiffWithinAt I s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀))
-        → mpullback_within I I'' (g ∘ f) V s x₀
-          ≡ mpullback_within I I' f (mpullback_within I' I'' g V t) s x₀
-    unfolding MapsToᵖ Set Set.Subsetᵖ mpullback_within ◌∈ᵖ◌ ◌≤ᵖ◌
-    mpullback_within-comp_of_right hg h hu hf' =
-        let hf = MDifferentiableWithinAt.of_IsInvertible-mfderiv_within hf' in
-        rw (mfderiv_within-comp _ hg hf h hu,
-          ContinuousLinearMap.IsInvertible.inverse-comp_apply_of_right hf')
-
-pub mod MDifferentiableWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄
-      ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} where
-    -- ### Regularity of pullback of vector fields
+pub mod SmoothBumpCovering where
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ {H : Type μ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ ⦃ftι : Fintype ι⦄ {I : ModelWithCorners ℝ E H}
+      ⦃manI : IsManifold I (↑⊤ ⊤) M⦄ where
+    -- ### Whitney embedding theorem
     --
-    -- In this paragraph, we assume that the model space is complete, to ensure that the set of
-    -- invertible linear maps is open and that inversion is a smooth map there. Otherwise, the
-    -- pullback of vector fields could behave wildly, even at points where the derivative of the map
-    -- is invertible.
+    -- In this section we prove a version of the Whitney embedding theorem: for any compact real
+    -- manifold `M`, for sufficiently large `n` there exists a smooth embedding M → ℝ^n.
 
-    -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-    -- differentiable. Version within a set at a point.
-    pub mpullback_within-vector_field-inter :
-        {s : Set M} {x₀ : M} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-        (hV : MDifferentiableWithinAt I' (ModelWithCorners.tangent I') (T% E' V) t (f x₀))
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : # 2 ≤ n)
-        → MDifferentiableWithinAt I
-            (ModelWithCorners.tangent I)
-            (T% E (VectorField.mpullback_within I I' f V s))
-            (s ∩ f ⁻¹' t)
-            x₀
-    unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
-        VectorField.mpullback_within in_tangent_coordinates
-    mpullback_within-vector_field-inter {s} {x₀} {V} {n} ⦃manI⦄ ⦃manI'⦄ hV hf hf' hx₀ hs hmn =
-        clm_apply_of_in_coordinates {F₁ = E'} {F₂ = E} {E₁ = TangentSpace I'} {E₂ = TangentSpace I}
-          ⦃tF₁E₁ = TangentBundle.topological_space ⦃manI = j'⦄⦄
-          ⦃tF₂E₂ = TangentBundle.topological_space ⦃manI = j⦄⦄
-          ⦃fbF₁E₁ = TangentSpace.fiber_bundle ⦃manI = j'⦄⦄
-          ⦃vb𝕜 = TangentSpace.vector_bundle ⦃manI = j'⦄⦄
-          ⦃fbF₂E₂ = TangentSpace.fiber_bundle ⦃manI = j⦄⦄
-          ⦃vb𝕜' = TangentSpace.vector_bundle ⦃manI = j⦄⦄ {b₁ = f} {b₂ = mathlib.Prelude.Basic.id}
-          {ϕ = λ x. ContinuousLinearMap.inverse (mfderiv_within I I' f s x)} {v = λ x. V (f x)}
-          (mono Set.inter-subset_left hϕ)
-          (let instance l = IsManifold.one_of_two {M = M'} {I = I'} in
-            let instance tb = TangentBundle.topological_space ⦃manI = l⦄ in
-            let instance fb = TangentSpace.fiber_bundle ⦃manI = l⦄ in
-            comp ⦃tM'' = tb⦄ x₀ {g = λ x. Bundle.TotalSpace.mk' {E = TangentSpace I'} E' x (V x)} hV
-              (mono Set.inter-subset_left (ContMDiffWithinAt.mdifferentiable_within_at hf hn))
-              Set.inter-subset_right)
-          id
-      where
-        j : IsManifold ⦃c𝕜 = _⦄ I (𝟙 {α = WithTop ℕ∞}) M
-        j = IsManifold.one_of_two
+    -- Smooth embedding of `M` into `ι → E × ℝ`.
+    unfoldable pub embedding_pi_tangent : {s : Set M} (f : SmoothBumpCovering ι I M s)
+        → ContMDiffMap I (𝓘 ℝ (ι → E × ℝ)) M (ι → E × ℝ) (↑⊤ ⊤)
+    embedding_pi_tangent f =
+        ⇑
+          (λ x i. (SmoothBumpFunction.to_fun (f.to_fun i) x • (ext_chart_at I (f.c i)).to_fun x,
+              SmoothBumpFunction.to_fun (f.to_fun i) x),
+            ↔_mpr ContMDiff.pi-module_iff λ i.
+              ContMDiff.prod_mk-space
+                (SmoothBumpFunction.ContMDiff-smul (f.to_fun i) ContMDiffOn.ext_chart_at)
+                (SmoothBumpFunction.cont_mdiff (f.to_fun i)))
 
-        j' : IsManifold ⦃c𝕜 = _⦄ I' (𝟙 {α = WithTop ℕ∞}) M'
-        j' = IsManifold.one_of_two
+    embedding_pi_tangent-coe : {s : Set M} (f : SmoothBumpCovering ι I M s)
+        → ⟦ embedding_pi_tangent f ⟧ ≡ λ x i.
+            (SmoothBumpFunction.to_fun (f.to_fun i) x • (ext_chart_at I (f.c i)).to_fun x,
+              SmoothBumpFunction.to_fun (f.to_fun i) x)
+    unfolding ContMDiffMap DFunLike.coe embedding_pi_tangent
+    embedding_pi_tangent-coe f = refl
 
-        hne : 𝟙 {α = WithTop ℕ∞} ≢ 𝟘
-        hne =
-            one-ne-zero
-              ⦃h = NeZero.one
-                ⦃mzoM₀ = WithTop.mul_zero_one_class ⦃dα = classical_eq⦄
-                  ⦃mzoα = MonoidWithZero.to_mul_zero_one_class
-                    ⦃i = CommMonoidWithZero.to_monoid_with_zero
-                      ⦃i = CommSemiring.to_comm_monoid_with_zero⦄⦄⦄⦄⦄
+    embedding_pi_tangent-InjOn :
+        {s : Set M} (f : SmoothBumpCovering ι I M s) → InjOn ⟦ embedding_pi_tangent f ⟧ s
+    embedding_pi_tangent-InjOn f = InjOn.fold λ x hx y _ h.
+        let j = ind f x hx in
+        let a = apply_ind f x hx in
+        let e = ext_chart_at I (f.c j) in
+        let (h₁, h₂) = Prod.mk_inj.0 (rw (embedding_pi_tangent-coe f) at (fun_ext⁻ h j)) in
+        let h₃ = rw a at h₂ in
+        InjOn.unfold (PartialEquiv.inj_on e) x (mem-ext_chart_at_ind_source f x hx) y
+          (mem-ext_chart_at-source_of_eq-one f (sym h₃))
+          (rw (← h₃, a, one-smul ℝ {α = E} _, one-smul ℝ {α = E} _) at h₁)
 
-        hn : n ≢ 𝟘
-        hn =
-            let am =
-              (NonAssocSemiring.to_add_comm_monoid_with_one {α = ℕ∞}
-                ⦃i = Semiring.to_non_assoc_semiring {α = ℕ∞}
-                  ⦃i = ENat.comm_semiring.to_semiring⦄⦄).to_add_monoid in
-            ne_of_gt (
-              lt_of_lt_of_le
-                (Positivity.pos_of_IsNat
-                  ⦃sA = WithTop.semiring ⦃dα = classical_eq⦄
-                    ⦃ssα = Unique.subsingleton {α = AddUnits ℕ∞ ⦃mα = am⦄}
-                      ⦃cα = AddUnits.coded ⦃cα = ENat.coded⦄ ⦃mα = am⦄⦄⦄⦄
-                  ⦃orA = WithTop.is_ordered_ring ⦃dα = classical_eq⦄⦄
-                  (NormNum.IsNat.of_nat (WithTop ℕ∞) refl) refl)
-                hmn)
+    embedding_pi_tangent-Injective :
+        (f : SmoothBumpCovering ι I M Set.univ) → Injective ⟦ embedding_pi_tangent f ⟧
+    embedding_pi_tangent-Injective f = InjOn.univ.0 (embedding_pi_tangent-InjOn f)
 
-        h2 :
-            MDifferentiableWithinAt I
-              (𝓘 𝕜 (E' →L⟨ 𝕜 ⟩ E))
-              (λ x. ContinuousLinearMap.inverse (
-                in_tangent_coordinates I I' ⦃manI = j⦄ ⦃manI' = j'⦄ Root.id f
-                  (mfderiv_within I I' f s)
-                  x₀ x))
-              s x₀
-        h2 =
-            let tb = TangentBundle.topological_space ⦃manI = j⦄ in
-            let tb' = TangentBundle.topological_space ⦃manI = j'⦄ in
-            let fb = TangentSpace.fiber_bundle ⦃manI = j⦄ in
-            let fb' = TangentSpace.fiber_bundle ⦃manI = j'⦄ in
-            MDifferentiableAt.comp-MDifferentiableWithinAt x₀
-              (ContMDiffAt.mdifferentiable_at
-                (ContDiffAt.cont_mdiff_at (ContinuousLinearMap.IsInvertible.ContDiffAt-map-inverse (
-                    subst (λ L. ContinuousLinearMap.IsInvertible L)
-                      (sym (
-                        ContinuousLinearMap.in_coordinates-eq ⦃tFE = tb⦄ ⦃tF'E' = tb'⦄ ⦃fbFE = fb⦄
-                          ⦃vb𝕜₁ = TangentSpace.vector_bundle ⦃manI = j⦄⦄ ⦃fbF'E' = fb'⦄
-                          ⦃vb𝕜₂ = TangentSpace.vector_bundle ⦃manI = j'⦄⦄
-                          (FiberBundle.mem-base_set-trivialization_at' ⦃tFE = tb⦄ ⦃i = fb⦄ x₀)
-                          (FiberBundle.mem-base_set-trivialization_at' ⦃tFE = tb'⦄ ⦃i = fb'⦄
-                            (f x₀))))
-                      (ContinuousLinearMap.IsInvertible.comp ContinuousLinearMap.IsInvertible.equiv
-                        (ContinuousLinearMap.IsInvertible.comp hf'
-                          ContinuousLinearMap.IsInvertible.equiv)))))
-                hne)
-              (ContMDiffWithinAt.mdifferentiable_within_at
-                (ContMDiffWithinAt.mfderiv_within-const {m = 𝟙} ⦃Is = j⦄ ⦃manI' = j'⦄ hf
-                  (rw (one-add-one-eq-two {R = WithTop ℕ∞}) hmn) hx₀ hs)
-                hne)
+  unfoldable abbrev pub comp-embedding_pi_tangent-mfderiv-cast_to_pi {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃gα₂ : NormedAddCommGroup α₂⦄
+      ⦃nα₂ : NormedSpace ℝ α₂⦄ ⦃h : FiniteDimensional ℝ α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      ⦃tα₃ : TopologicalSpace α₃⦄ {α₄ : Type ν} ⦃cα₄ : Coded α₄⦄ ⦃tα₄ : TopologicalSpace α₄⦄
+      ⦃chaα₃α₄ : ChartedSpace α₃ α₄⦄ ⦃t2α₄ : T2Space α₄⦄ {ftα₁ : Fintype α₁}
+      {a : ModelWithCorners ℝ α₂ α₃} ⦃mana : IsManifold a (↑⊤ ⊤) α₄⦄ {b : Set α₄}
+      {c : SmoothBumpCovering α₁ a α₄ b} {d : α₄}
+      (x : let instance iftα₁ = ftα₁ in
+        TangentSpace a d →L⟨ ℝ ⟩ TangentSpace (𝓘 ℝ (α₁ → α₂ × ℝ)) (⟦ embedding_pi_tangent c ⟧ d))
+      → TangentSpace a d →L⟨ ℝ ⟩ (α₁ → α₂ × ℝ)
+  unfolding Set TangentSpace
+  comp-embedding_pi_tangent-mfderiv-cast_to_pi x = x
 
-        A :
-            (trivialization_at E
-              (TangentSpace I)
-              ⦃tFE = TangentBundle.topological_space ⦃manI = j⦄⦄
-              x₀).base_set
-            ∈ nhds_within x₀ s
-        A = mem-nhds_within_of_mem-nhds (
-            IsOpen.mem-nhds
-              (Bundle.Trivialization.IsOpen-base_set
-                ⦃tZ = TangentBundle.topological_space ⦃manI = j⦄⦄
-                (trivialization_at E (TangentSpace I)
-                  ⦃tFE = TangentBundle.topological_space ⦃manI = j⦄⦄ x₀))
-              (FiberBundle.mem-base_set-trivialization_at'
-                ⦃tFE = TangentBundle.topological_space ⦃manI = j⦄⦄
-                ⦃i = TangentSpace.fiber_bundle ⦃manI = j⦄⦄ x₀))
+  unfoldable abbrev pub comp-embedding_pi_tangent-mfderiv-cast {ℓ κ μ ν} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃gα₂ : NormedAddCommGroup α₂⦄
+      ⦃nα₂ : NormedSpace ℝ α₂⦄ ⦃h₁ : FiniteDimensional ℝ α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      ⦃tα₃ : TopologicalSpace α₃⦄ {α₄ : Type ν} ⦃cα₄ : Coded α₄⦄ ⦃tα₄ : TopologicalSpace α₄⦄
+      ⦃chaα₃α₄ : ChartedSpace α₃ α₄⦄ {a : ModelWithCorners ℝ α₂ α₃} {b : Set α₄}
+      {c : SmoothBumpCovering α₁ a α₄ b} {d : α₄} {h₂ : d ∈ b}
+      (x : TangentSpace a d →L⟨ ℝ ⟩ TangentSpace a (⟦ chart_at α₃ (c.c (ind c d h₂)) ⟧ʰ d))
+      → TangentSpace a d →L⟨ ℝ ⟩ α₂
+  unfolding Set TangentSpace
+  comp-embedding_pi_tangent-mfderiv-cast x = x
 
-        B :
-            f
-              ⁻¹' (trivialization_at E'
-                  (TangentSpace I')
-                  ⦃tFE = TangentBundle.topological_space ⦃manI = j'⦄⦄
-                  (f x₀)).base_set
-            ∈ nhds_within x₀ s
-        B =
-            ContinuousWithinAt.preimage-mem-nhds_within (ContMDiffWithinAt.continuous_within_at hf)
-              (IsOpen.mem-nhds
-                (Bundle.Trivialization.IsOpen-base_set
-                  ⦃tZ = TangentBundle.topological_space ⦃manI = j'⦄⦄
-                  (trivialization_at E' (TangentSpace I')
-                    ⦃tFE = TangentBundle.topological_space ⦃manI = j'⦄⦄ (f x₀)))
-                (FiberBundle.mem-base_set-trivialization_at'
-                  ⦃tFE = TangentBundle.topological_space ⦃manI = j'⦄⦄
-                  ⦃i = TangentSpace.fiber_bundle ⦃manI = j'⦄⦄ (f x₀)))
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ {H : Type μ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄ ⦃ftι : Fintype ι⦄ {I : ModelWithCorners ℝ E H}
+      ⦃manI : IsManifold I (↑⊤ ⊤) M⦄ {s : Set M} (f : SmoothBumpCovering ι I M s) (x : M)
+      (hx : x ∈ s) where
+    comp-embedding_pi_tangent-mfderiv :
+        (ContinuousLinearMap.fst ℝ E ℝ ∘L ContinuousLinearMap.proj (ind f x hx))
+          ∘L comp-embedding_pi_tangent-mfderiv-cast_to_pi
+              (mfderiv I (𝓘 ℝ (ι → E × ℝ)) ⟦ embedding_pi_tangent f ⟧ x)
+        ≡ comp-embedding_pi_tangent-mfderiv-cast {c = f}
+            (mfderiv I I ⟦ chart_at H (f.c (ind f x hx)) ⟧ʰ x)
+    unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
+        ContinuousLinearMap.fst ContinuousLinearMap.proj Cut.one Cut.zero DFunLike.coe EventuallyEqᵖ
+        Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+    comp-embedding_pi_tangent-mfderiv =
+        let j = ind f x hx in
+        let e = embedding_pi_tangent f in
+        let L = ContinuousLinearMap.fst ℝ E ℝ ∘L ContinuousLinearMap.proj j in
+        let r =
+          HasMFDerivAt.unique
+            (HasMFDerivAt.comp x (ContinuousLinearMap.has_mfderiv_at L) (
+              MDifferentiableAt.has_mfderiv_at (
+                ContMDiff.mdifferentiable_at (ContMDiffMap.cont_mdiff e)
+                  (simp (WithTop.coe-eq-zero, ↔-false ENat.top-ne-zero, logic) tt))))
+            (HasMFDerivAt.congr_of_EventuallyEq
+              (HasMFDerivAt.ext_chart_at
+                ⦃manI = IsManifold.one_of_two ⦃manI = IsManifold.two_of_three⦄⦄
+                (mem-chart_at_ind_source f x hx))
+              (Eventually.mono (EventuallyEq-one f x hx) λ y hy.
+                coe 1 0
+                  (k. ⟦ L ⟧ (embedding_pi_tangent-coe f k y) ≐ (ext_chart_at I (f.c j)).to_fun y)
+                  (rw (out_eq hy, one-smul ℝ ((ext_chart_at I (f.c j)).to_fun y)) in_refl))) in
+        unfold comp-embedding_pi_tangent-mfderiv-cast_to_pi tangent_space_cast in r
 
-        K : (x : M)
-            → f x
-              ∈ (trivialization_at E'
-                  (TangentSpace I')
-                  ⦃tFE = TangentBundle.topological_space ⦃manI = j'⦄⦄
-                  (f x₀)).base_set
-            → x ∈ (trivialization_at E
-                (TangentSpace I)
-                ⦃tFE = TangentBundle.topological_space ⦃manI = j⦄⦄
-                x₀).base_set
-            → in_tangent_coordinates I' I ⦃manI = j'⦄ ⦃manI' = j⦄ f Root.id
-                (λ y. ContinuousLinearMap.inverse (mfderiv_within I I' f s y))
-                x₀ x
-              ≡ ContinuousLinearMap.inverse (
-                  in_tangent_coordinates I I' ⦃manI = j⦄ ⦃manI' = j'⦄ Root.id f
-                    (mfderiv_within I I' f s)
-                    x₀ x)
-        K x h'x hx =
-            let instance tb = TangentBundle.topological_space ⦃manI = j⦄ in
-            let instance fb = TangentSpace.fiber_bundle ⦃manI = j⦄ in
-            let instance vb = TangentSpace.vector_bundle ⦃manI = j⦄ in
-            let instance tb' = TangentBundle.topological_space ⦃manI = j'⦄ in
-            let instance fb' = TangentSpace.fiber_bundle ⦃manI = j'⦄ in
-            let instance vb' = TangentSpace.vector_bundle ⦃manI = j'⦄ in
-            let e1 =
-              ContinuousLinearMap.in_coordinates-eq ⦃tFE = tb'⦄ ⦃tF'E' = tb⦄ ⦃fbFE = fb'⦄
-                ⦃vb𝕜₁ = vb'⦄ ⦃fbF'E' = fb⦄ ⦃vb𝕜₂ = vb⦄ h'x hx in
-            let e2 =
-              ContinuousLinearMap.in_coordinates-eq ⦃tFE = tb⦄ ⦃tF'E' = tb'⦄ ⦃fbFE = fb⦄ ⦃vb𝕜₁ = vb⦄
-                ⦃fbF'E' = fb'⦄ ⦃vb𝕜₂ = vb'⦄ hx h'x in
-            let C =
-              Bundle.Trivialization.continuous_linear_equiv_at 𝕜 ⦃tFE = tb⦄ ⦃fbFE = fb⦄
-                (trivialization_at E (TangentSpace I) ⦃tFE = tb⦄ x₀) ⦃linRe = _⦄ x hx in
-            let L = ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm (
-                Bundle.Trivialization.continuous_linear_equiv_at 𝕜 ⦃tFE = tb'⦄ ⦃fbFE = fb'⦄
-                  (trivialization_at E' (TangentSpace I') ⦃tFE = tb'⦄ (f x₀)) (f x) h'x)) in
-            e1
-            ∙ sym (
-                ContinuousLinearMap.comp_assoc (ContinuousLinearEquiv.to_continuous_linear_map C)
-                  (ContinuousLinearMap.inverse (mfderiv_within I I' f s x)) L)
-            ∙ ap
-                (λ g.
-                  (ContinuousLinearEquiv.to_continuous_linear_map g
-                    ∘L ContinuousLinearMap.inverse (mfderiv_within I I' f s x))
-                  ∘L L)
-                (sym (ContinuousLinearEquiv.symm_symm C))
-            ∙ sym (
-                ap ContinuousLinearMap.inverse e2
-                ∙ ContinuousLinearMap.inverse-equiv-comp
-                ∙ ap
-                    (λ g.
-                      g
-                      ∘L ContinuousLinearEquiv.to_continuous_linear_map (
-                        ContinuousLinearEquiv.symm (
-                          Bundle.Trivialization.continuous_linear_equiv_at 𝕜 ⦃tFE = tb'⦄
-                            ⦃fbFE = fb'⦄ (trivialization_at E' (TangentSpace I') ⦃tFE = tb'⦄ (f x₀))
-                            (f x) h'x)))
-                    ContinuousLinearMap.inverse-comp-equiv)
+    embedding_pi_tangent-ker-mfderiv :
+        LinearMap.ker (mfderiv I (𝓘 ℝ (ι → E × ℝ)) ⟦ embedding_pi_tangent f ⟧ x).to_linear_map ≡ ⊥ₒ
+    unfolding ContinuousLinearMap.comp
+    embedding_pi_tangent-ker-mfderiv =
+        let e2 =
+          OpenPartialHomeomorph.MDifferentiable.ker-mfderiv-eq-bot
+            (MDifferentiable.chart {I = I}
+              ⦃manI = IsManifold.one_of_two ⦃manI = IsManifold.two_of_three⦄⦄ (f.c (ind f x hx)))
+            (mem-chart_at_ind_source f x hx) in
+        let e3 : LinearMap.ker
+              (comp-embedding_pi_tangent-mfderiv-cast
+                (mfderiv I I ⟦ chart_at H (f.c (ind f x hx)) ⟧ʰ x)).to_linear_map
+            ≡ ⊥ₒ =
+          unfold comp-embedding_pi_tangent-mfderiv-cast tangent_space_cast in e2 in
+        let e = ap (λ L. LinearMap.ker L.to_linear_map) comp-embedding_pi_tangent-mfderiv ∙ e3 in
+        let r = bot_unique (
+          le_trans ⦃oα = mathlib.Order.Defs.PartialOrder.PartialOrder-to_preorder⦄
+            (LinearMap.ker-le-ker-comp _ _)
+            (le_of_eq ⦃oα = mathlib.Order.Defs.PartialOrder.PartialOrder-to_preorder⦄ e)) in
+        unfold comp-embedding_pi_tangent-mfderiv-cast_to_pi tangent_space_cast in r
 
-        hϕ :
-            MDifferentiableWithinAt I
-              (𝓘 𝕜 (E' →L⟨ 𝕜 ⟩ E))
-              (in_tangent_coordinates I' I ⦃manI = j'⦄ ⦃manI' = j⦄ f Root.id
-                (λ x. ContinuousLinearMap.inverse (mfderiv_within I I' f s x))
-                x₀)
-              s x₀
-        hϕ =
-            congr_of_EventuallyEq_of_mem h2
-              (unfold EventuallyEqᵖ Eventuallyᵖ Set Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ in
-                Filter.mp_mem {f = nhds_within x₀ s} A (
-                  Filter.mp_mem {f = nhds_within x₀ s} B
-                    (Filter.univ-mem' {f = nhds_within x₀ s} λ x. enc (K x))))
-              hx₀
+    embedding_pi_tangent-Injective-mfderiv :
+        Injective ⟦ mfderiv I (𝓘 ℝ (ι → E × ℝ)) ⟦ embedding_pi_tangent f ⟧ x ⟧
+    unfolding DFunLike.coe
+    embedding_pi_tangent-Injective-mfderiv = LinearMap.ker-eq-bot.0 embedding_pi_tangent-ker-mfderiv
 
-    pub mpullback_within-vector_field-inter_of_eq :
-        {s : Set M} {x₀ : M} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} {t : Set M'}
-        {y₀ : M'} ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-        (hV : MDifferentiableWithinAt I' (ModelWithCorners.tangent I') (T% E' V) t y₀)
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : # 2 ≤ n) (h : y₀ ≡ f x₀)
-        → MDifferentiableWithinAt I
-            (ModelWithCorners.tangent I)
-            (T% E (VectorField.mpullback_within I I' f V s))
-            (s ∩ f ⁻¹' t)
-            x₀
-    mpullback_within-vector_field-inter_of_eq hV hf hf' hx₀ hs hmn h =
-        mpullback_within-vector_field-inter (rw h at hV) hf hf' hx₀ hs hmn
+  -- Baby version of the **Whitney weak embedding theorem**: if `M` admits a finite covering by
+  -- supports of bump functions, then for some `n` it can be immersed into the `n`-dimensional
+  -- Euclidean space.
+  pub exists_immersion_euclidean {ℓ κ μ ν} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+      {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+      ⦃t2M : T2Space M⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {I : ModelWithCorners ℝ E H}
+      ⦃manI : IsManifold I (↑⊤ ⊤) M⦄ (f : SmoothBumpCovering ι I M Set.univ)
+      → ∃₂ λ (n : ℕ) (e : M → EuclideanSpace ℝ (Fin n)).
+        ContMDiff I (𝓡 n) (↑⊤ ⊤) e × (Injective e × ((x : M) → Injective ⟦ mfderiv I (𝓡 n) e x ⟧))
+  unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.to_diffeomorph
+      ContinuousLinearMap.comp Cut.one Cut.zero DFunLike.coe Nat.pow Nat.pred Nat.sub Set.Unwrapᵖ
+      Set.univ ◌∈ᵖ◌
+  exists_immersion_euclidean {E} {M} {ι} ⦃cι⦄ f = nonempty_elim (Nonempty.fintype ι) λ fι.
+      let instance fι' = fι in
+      let fd : FiniteDimensional ℝ (ι → E × ℝ) = Module.Finite.pi ⦃h = λ _. Module.Finite.prod⦄ in
+      let instance fd' = fd in
+      let g = embedding_pi_tangent f in
+      let eEF = ContinuousLinearEquiv.of_finrank_eq (in_eq (sym finrank-EuclideanSpace-Fin)) in
+      let ie = ContinuousLinearEquiv.injective eEF in
+      witness₂ (finrank ℝ (ι → E × ℝ)) (⟦ eEF ⟧ ∘ ⟦ g ⟧)
+        (ContMDiff.comp (Diffeomorph.cont_mdiff (ContinuousLinearEquiv.to_diffeomorph eEF))
+            (ContMDiffMap.cont_mdiff g),
+          (Injective.comp (ContinuousLinearEquiv.injective eEF) (embedding_pi_tangent-Injective f),
+          λ x.
+            subst (λ L. Injective ⟦ L ⟧)
+              (sym (
+                mfderiv-comp x
+                  (DifferentiableAt.mdifferentiable_at
+                    (ContinuousLinearEquiv.differentiable_at eEF))
+                  (ContMDiff.mdifferentiable_at (ContMDiffMap.cont_mdiff g)
+                    λ e. ENat.top-ne-zero (WithTop.coe-eq-zero.0 e))))
+              (Injective.comp
+                (subst (λ L. Injective ⟦ L ⟧)
+                  (sym (ContinuousLinearEquiv.mfderiv-eq eEF {x = ⟦ g ⟧ x}))
+                  unfold TangentSpace in ie)
+                (embedding_pi_tangent-Injective-mfderiv f x in_true))))
 
-    -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-    -- differentiable. Version within a set at a point, but with full pullback.
-    pub mpullback-vector_field-preimage :
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-        (hV : MDifferentiableWithinAt I' (ModelWithCorners.tangent I') (T% E' V) t (f x₀))
-        (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-        (hmn : # 2 ≤ n)
-        → MDifferentiableWithinAt I
-            (ModelWithCorners.tangent I)
-            (T% E (VectorField.mpullback I I' f V))
-            (f ⁻¹' t)
-            x₀
-    unfolding ContMDiffAtᵖ
-    mpullback-vector_field-preimage {x₀} {t} hV hf hf' hmn =
-        grind only (VectorField.mpullback_within-univ, Set.univ-inter (f ⁻¹' t),
-          mpullback_within-vector_field-inter hV hf (rw (← mfderiv_within-univ) at hf')
-            (Set.mem-univ x₀) UniqueMDiffOn.univ hmn)
-
-    -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-    -- differentiable. Version within a set at a point, but with full pullback.
-    pub mpullback-vector_field-preimage_of_eq :
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} {t : Set M'} {y₀ : M'}
-        ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-        (hV : MDifferentiableWithinAt I' (ModelWithCorners.tangent I') (T% E' V) t y₀)
-        (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-        (hmn : # 2 ≤ n) (hy₀ : y₀ ≡ f x₀)
-        → MDifferentiableWithinAt I
-            (ModelWithCorners.tangent I)
-            (T% E (VectorField.mpullback I I' f V))
-            (f ⁻¹' t)
-            x₀
-    mpullback-vector_field-preimage_of_eq hV hf hf' hmn hy₀ =
-        mpullback-vector_field-preimage (rw hy₀ at hV) hf hf' hmn
-
-pub mod MDifferentiableOn where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄
-      ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} where
-    -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-    -- differentiable. Version on a set.
-    pub mpullback_within-vector_field-inter :
-        {s : Set M} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-        (hV : MDifferentiableOn I' (ModelWithCorners.tangent I') (T% E' V) t)
-        (hf : ContMDiffOn I I' n f s)
-        (hf' : (x : M)
-          → x ∈ s ∩ f ⁻¹' t
-          → ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x))
-        (hs : UniqueMDiffOn I s) (hmn : # 2 ≤ n)
-        → MDifferentiableOn I
-            (ModelWithCorners.tangent I)
-            (T% E (VectorField.mpullback_within I I' f V s))
-            (s ∩ f ⁻¹' t)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    mpullback_within-vector_field-inter {s} hV hf hf' hs hmn = fold ⦃tM' = _⦄ λ x hx.
-        let a : x ∈ s = hx ⬝₀ in
-        MDifferentiableWithinAt.mpullback_within-vector_field-inter
-          (MDifferentiableOn.unfold ⦃tM' = _⦄ hV _ (hx ⬝₁)) (ContMDiffOn.unfold hf x a) (hf' x hx) a
-          hs hmn
-
-    -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-    -- differentiable. Version on a set, but with full pullback
-    pub mpullback-vector_field-preimage :
-        {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-        (hV : MDifferentiableOn I' (ModelWithCorners.tangent I') (T% E' V) t)
-        (hf : ContMDiff I I' n f)
-        (hf' : (x : M) → x ∈ f ⁻¹' t → ContinuousLinearMap.IsInvertible (mfderiv I I' f x))
-        (hmn : # 2 ≤ n)
-        → MDifferentiableOn I
-            (ModelWithCorners.tangent I)
-            (T% E (VectorField.mpullback I I' f V))
-            (f ⁻¹' t)
-    unfolding Set ◌∈ᵖ◌
-    mpullback-vector_field-preimage hV hf hf' hmn = fold ⦃tM' = _⦄ λ x hx.
-        MDifferentiableWithinAt.mpullback-vector_field-preimage
-          (MDifferentiableOn.unfold ⦃tM' = _⦄ hV _ hx) (ContMDiff.unfold hf x) (hf' x hx) hmn
-
-pub mod MDifferentiableAt where
-  -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-  -- differentiable. Version at a point.
-  pub mpullback-vector_field {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} {x₀ : M} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞}
-      ⦃manI : IsManifold I (# 2) M⦄ ⦃manI' : IsManifold I' (# 2) M'⦄
-      (hV : MDifferentiableAt I' (ModelWithCorners.tangent I') (T% E' V) (f x₀))
-      (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-      (hmn : # 2 ≤ n)
-      → MDifferentiableAt I (ModelWithCorners.tangent I) (T% E (VectorField.mpullback I I' f V)) x₀
-  unfolding ChartedSpace.LiftPropAtᵖ MDifferentiableAtᵖ MDifferentiableWithinAtᵖ Set Set.univ ◌∈ᵖ◌
-  mpullback-vector_field hV hf hf' hmn =
-      MDifferentiableWithinAt.mpullback-vector_field-preimage hV hf hf' hmn
-
-pub mod MDifferentiable where
-  -- The pullback of a differentiable vector field by a C^n function with `# 2 ≤ n` is
-  -- differentiable.
-  pub mpullback-vector_field {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} {V : (x : M') → TangentSpace I' x} {n : WithTop ℕ∞} ⦃manI : IsManifold I (# 2) M⦄
-      ⦃manI' : IsManifold I' (# 2) M'⦄
-      (hV : MDifferentiable I' (ModelWithCorners.tangent I') (T% E' V)) (hf : ContMDiff I I' n f)
-      (hf' : (x : M) → ContinuousLinearMap.IsInvertible (mfderiv I I' f x)) (hmn : # 2 ≤ n)
-      → MDifferentiable I (ModelWithCorners.tangent I) (T% E (VectorField.mpullback I I' f V))
-  mpullback-vector_field {f} hV hf hf' hmn = fold ⦃tM' = _⦄ λ x.
-      MDifferentiableAt.mpullback-vector_field (MDifferentiable.unfold ⦃tM' = _⦄ hV (f x))
-        (ContMDiff.unfold hf x) (hf' x) hmn
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄
-      ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ ⦃cplE : CompleteSpace E⦄ where
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point.
-    pub mpullback_within-vector_field-inter :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t (f x₀))
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V s))
-            (s ∩ f ⁻¹' t)
-            x₀
-    unfolding VectorField.mpullback_within in_tangent_coordinates
-    mpullback_within-vector_field-inter {I} {I'} {f} {s} {x₀} {V} {m} {t} ⦃manI⦄ ⦃manI'⦄ hV hf hf'
-          hx₀ hs hmn =
-        let instance a1 = TangentBundle.topological_space {M = M} {I = I} ⦃manI = manI⦄ in
-        let instance a2 = TangentBundle.topological_space {M = M'} {I = I'} ⦃manI = manI'⦄ in
-        let hx : x₀ ∈ (trivialization_at E (TangentSpace I) ⦃tFE = a1⦄ x₀).base_set =
-          FiberBundle.mem-base_set-trivialization_at' {F = E} ⦃tFE = a1⦄ x₀ in
-        let hy : f x₀ ∈ (trivialization_at E' (TangentSpace I') ⦃tFE = a2⦄ (f x₀)).base_set =
-          FiberBundle.mem-base_set-trivialization_at' {F = E'} ⦃tFE = a2⦄ (f x₀) in
-        let h0 : ContinuousLinearMap.IsInvertible (
-            ContinuousLinearMap.in_coordinates E (TangentSpace I) ⦃tFE = a1⦄ E' (TangentSpace I')
-              ⦃tF'E' = a2⦄ x₀ x₀ (f x₀) (f x₀) (mfderiv_within I I' f s x₀)) =
-          rw (ContinuousLinearMap.in_coordinates-eq ⦃tFE = a1⦄ ⦃tF'E' = a2⦄ hx hy) (
-            ContinuousLinearMap.IsInvertible.comp ContinuousLinearMap.IsInvertible.equiv
-              (ContinuousLinearMap.IsInvertible.comp hf' ContinuousLinearMap.IsInvertible.equiv)) in
-        let hpt : (x : M)
-            → x ∈ (trivialization_at E (TangentSpace I) ⦃tFE = a1⦄ x₀).base_set
-            → f x ∈ (trivialization_at E' (TangentSpace I') ⦃tFE = a2⦄ (f x₀)).base_set
-            → ContinuousLinearMap.in_coordinates E' (TangentSpace I') ⦃tFE = a2⦄ E (TangentSpace I)
-                ⦃tF'E' = a1⦄ (f x₀) (f x) x₀ x
-                (ContinuousLinearMap.inverse (mfderiv_within I I' f s x))
-              ≡ ContinuousLinearMap.inverse (
-                  ContinuousLinearMap.in_coordinates E (TangentSpace I) ⦃tFE = a1⦄ E'
-                    (TangentSpace I') ⦃tF'E' = a2⦄ x₀ x (f x₀) (f x) (mfderiv_within I I' f s x)) =
-          λ x p q.
-            let D = mfderiv_within I I' f s x in
-            let e1 =
-              Bundle.Trivialization.continuous_linear_equiv_at 𝕜 ⦃tFE = a1⦄
-                (trivialization_at E (TangentSpace I) ⦃tFE = a1⦄ x₀) x p in
-            let e2 =
-              Bundle.Trivialization.continuous_linear_equiv_at 𝕜 ⦃tFE = a2⦄
-                (trivialization_at E' (TangentSpace I') ⦃tFE = a2⦄ (f x₀)) (f x) q in
-            ContinuousLinearMap.in_coordinates-eq ⦃tFE = a2⦄ ⦃tF'E' = a1⦄ q p
-            ∙ sym (
-                ap ContinuousLinearMap.inverse
-                  (ContinuousLinearMap.in_coordinates-eq ⦃tFE = a1⦄ ⦃tF'E' = a2⦄ p q)
-                ∙ ContinuousLinearMap.inverse-equiv-comp {e = e2}
-                ∙ ap
-                    (λ (g : TangentSpace I' (f x) →L⟨ 𝕜 ⟩ E).
-                      g
-                      ∘L ContinuousLinearEquiv.to_continuous_linear_map
-                          (ContinuousLinearEquiv.symm e2))
-                    (ContinuousLinearMap.inverse-comp-equiv {f = D}
-                      ∙ ap
-                          (λ (k : TangentSpace I x ≃L⟨ 𝕜 ⟩ E).
-                            ContinuousLinearEquiv.to_continuous_linear_map k
-                            ∘L ContinuousLinearMap.inverse D)
-                          (ContinuousLinearEquiv.symm_symm e1))
-                ∙ ContinuousLinearMap.comp_assoc {σ₁₃ = RingHom.id 𝕜}
-                    (ContinuousLinearEquiv.to_continuous_linear_map e1)
-                    (ContinuousLinearMap.inverse D)
-                    (ContinuousLinearEquiv.to_continuous_linear_map
-                      (ContinuousLinearEquiv.symm e2))) in
-        let hϕ : ContMDiffWithinAt I (𝓘 𝕜 (E' →L⟨ 𝕜 ⟩ E)) m
-            (λ x.
-              ContinuousLinearMap.in_coordinates E' (TangentSpace I') ⦃tFE = a2⦄ E (TangentSpace I)
-                ⦃tF'E' = a1⦄ (f x₀) (f x) x₀ x
-                (ContinuousLinearMap.inverse (mfderiv_within I I' f s x)))
-            s x₀ =
-          congr_of_EventuallyEq_of_mem
-            (ContMDiffAt.comp-ContMDiffWithinAt x₀
-              (ContDiffAt.cont_mdiff_at
-                (ContinuousLinearMap.IsInvertible.ContDiffAt-map-inverse h0))
-              (mfderiv_within-const ⦃Is = manI⦄ ⦃manI' = manI'⦄ hf hmn hx₀ hs))
-            (unfold EventuallyEqᵖ Eventuallyᵖ in
-              Filter.mp_mem
-                (mem-nhds_within_of_mem-nhds (
-                  IsOpen.mem-nhds
-                    (Bundle.Trivialization.IsOpen-base_set ⦃tZ = a1⦄
-                      (trivialization_at E (TangentSpace I) ⦃tFE = a1⦄ x₀))
-                    hx))
-                (Filter.mp_mem
-                  (ContinuousWithinAt.preimage-mem-nhds_within (continuous_within_at hf) (
-                    IsOpen.mem-nhds
-                      (Bundle.Trivialization.IsOpen-base_set ⦃tZ = a2⦄
-                        (trivialization_at E' (TangentSpace I') ⦃tFE = a2⦄ (f x₀)))
-                      hy))
-                  (Filter.univ-mem' λ x.
-                    unfold Set ◌∈ᵖ◌ in
-                    in_all λ h1.
-                      unfold Set ◌∈ᵖ◌ in in_all λ h2. unfold Set ◌∈ᵖ◌ in in_eq (hpt x h2 h1))))
-            hx₀ in
-        let hv : ContMDiffWithinAt I (ModelWithCorners.tangent I') ⦃tM' = a2⦄ m
-            (λ x. Bundle.TotalSpace.mk' E' (f x) (V (f x))) (s ∩ f ⁻¹' t) x₀ =
-          comp ⦃tM'' = a2⦄ x₀ hV (mono (of_le hf (le_trans le_self_add hmn)) Set.inter-subset_left)
-            (MapsTo.mono_left (MapsTo.preimage f t) Set.inter-subset_right) in
-        clm_apply_of_in_coordinates ⦃tF₁E₁ = a2⦄ ⦃tF₂E₂ = a1⦄ {b₂ = Root.id}
-          (mono hϕ Set.inter-subset_left) hv id
-
-    pub mpullback_within-vector_field-inter_of_eq :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'} {y₀ : M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t y₀)
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (h : f x₀ ≡ y₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V s))
-            (s ∩ f ⁻¹' t)
-            x₀
-    mpullback_within-vector_field-inter_of_eq hV hf hf' hx₀ hs hmn h =
-        let hV' = rw (← h) at hV in
-        mpullback_within-vector_field-inter ⦃manI = _⦄ ⦃manI' = _⦄ hV' hf hf' hx₀ hs hmn
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point.
-    pub mpullback_within-vector_field_of_mem :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t (f x₀))
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (hst : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V s))
-            s x₀
-    mpullback_within-vector_field_of_mem ⦃manI⦄ ⦃manI'⦄ hV hf hf' hx₀ hs hmn hst =
-        mono_of_mem-nhds_within ⦃tM' = _⦄
-          (mpullback_within-vector_field-inter ⦃manI = manI⦄ ⦃manI' = manI'⦄ hV hf hf' hx₀ hs hmn)
-          (Filter.inter-mem self_mem-nhds_within hst)
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point.
-    pub mpullback_within-vector_field_of_mem_of_eq :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'} {y₀ : M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t y₀)
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (hst : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x₀) (hy₀ : f x₀ ≡ y₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V s))
-            s x₀
-    mpullback_within-vector_field_of_mem_of_eq hV hf hf' hx₀ hs hmn hst hy₀ =
-        let hV' = rw (← hy₀) at hV in
-        mpullback_within-vector_field_of_mem ⦃manI = _⦄ ⦃manI' = _⦄ hV' hf hf' hx₀ hs hmn hst
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point.
-    pub mpullback_within-vector_field :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t (f x₀))
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (hst : MapsTo f s t)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V s))
-            s x₀
-    mpullback_within-vector_field hV hf hf' hx₀ hs hmn hst =
-        mpullback_within-vector_field_of_mem ⦃manI = _⦄ ⦃manI' = _⦄ hV hf hf' hx₀ hs hmn
-          (MapsTo.preimage-mem-nhds_within hst)
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point.
-    pub mpullback_within-vector_field_of_eq :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'} {y₀ : M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t y₀)
-        (hf : ContMDiffWithinAt I I' n f s x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (hst : MapsTo f s t) (h : f x₀ ≡ y₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V s))
-            s x₀
-    mpullback_within-vector_field_of_eq hV hf hf' hx₀ hs hmn hst h =
-        let hV' = rw (← h) at hV in
-        mpullback_within-vector_field ⦃manI = _⦄ ⦃manI' = _⦄ hV' hf hf' hx₀ hs hmn hst
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point, with a set used for the pullback possibly larger.
-    pub mpullback_within-vector_field' :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄ {u : Set M}
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t (f x₀))
-        (hf : ContMDiffWithinAt I I' n f u x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f u x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (hst : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x₀) (hu : s ⊆ u)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V u))
-            s x₀
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set VectorField.mpullback_within ◌∈ᵖ◌
-    mpullback_within-vector_field' {I} {I'} {f} {s} {x₀} {V} {m} {n} ⦃manI⦄ ⦃manI'⦄ {u} hV hf hf'
-          hx₀ hs hmn hst hu =
-        congr_of_EventuallyEq_of_mem ⦃tM' = _⦄
-          (mpullback_within-vector_field_of_mem ⦃manI = manI⦄ ⦃manI' = manI'⦄ hV
-            (ContMDiffWithinAt.mono hf hu)
-            (subst ContinuousLinearMap.IsInvertible (sym (mono x₀ hx₀ (of_le hf hn))) hf') hx₀ hs
-            hmn hst)
-          ev hx₀
-      where
-        hn : 𝟙 ≤ n
-        hn = le_trans (self_le-add_left 𝟙 m) hmn
-
-        mono : (y : M)
-            → y ∈ s
-            → ContMDiffWithinAt I I' 𝟙 f u y
-            → mfderiv_within I I' f s y ≡ mfderiv_within I I' f u y
-        mono y hy hc =
-            MDifferentiableWithinAt.mfderiv_within_mono
-              (mdifferentiable_within_at hc (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-              (UniqueMDiffOn.unfold hs y hy) hu
-
-        Y : ∀ᶠ (𝓝⟨ u ⟩ x₀) λ y. ContMDiffWithinAtᵖ I I' 𝟙 f u y
-        Y =
-            simp
-              (Set.insert-eq_of_mem {s = u}
-                (Set.Subset.unfold {s₁ = s} {s₂ = u} (unfold ◌≤ᵖ◌ in hu) x₀ hx₀))
-              at
-              ((iff_ContMDiffWithinAt-nhds_within ⦃manI = manI⦄ ⦃manI' = manI'⦄
-                  λ e. ENat.top-ne-one (WithTop.one-eq-coe.0 e)).0
-                (of_le hf hn))
-
-        ev :
-            (λ (x : M). Bundle.TotalSpace.mk' E x (VectorField.mpullback_within I I' f V u x))
-            =ᶠ⟨ 𝓝⟨ s ⟩ x₀ ⟩ λ (x : M).
-                Bundle.TotalSpace.mk' E x (VectorField.mpullback_within I I' f V s x)
-        ev = Filter.mp_mem {f = 𝓝⟨ s ⟩ x₀} (Filter.le_def.0 (nhds_within_mono x₀ hu) _ Y) (
-            Filter.mp_mem {f = 𝓝⟨ s ⟩ x₀} self_mem-nhds_within (
-              Filter.univ-mem' {f = 𝓝⟨◌⟩ s x₀} λ y. in_all₂ λ hy h'y. in_eq (
-                ap (λ L. Bundle.TotalSpace.mk' E y (⟦ ContinuousLinearMap.inverse L ⟧ (V (f y))))
-                  (sym (mono y hy h'y)))))
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point, with a set used for the pullback possibly larger.
-    pub mpullback_within-vector_field_of_eq' :
-        {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} {s : Set M}
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'} {y₀ : M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄ {u : Set M}
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t y₀)
-        (hf : ContMDiffWithinAt I I' n f u x₀)
-        (hf' : ContinuousLinearMap.IsInvertible (mfderiv_within I I' f u x₀)) (hx₀ : x₀ ∈ s)
-        (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n) (hst : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x₀) (hu : s ⊆ u)
-        (hy₀ : f x₀ ≡ y₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback_within I I' f V u))
-            s x₀
-    mpullback_within-vector_field_of_eq' hV hf hf' hx₀ hs hmn hst hu hy₀ =
-        let hV' = rw (← hy₀) at hV in
-        mpullback_within-vector_field' ⦃manI = _⦄ ⦃manI' = _⦄ hV' hf hf' hx₀ hs hmn hst hu
-
-pub mod ContMDiffOn where
-  -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-  -- with `m + 𝟙 ≤ n` is C^m.
-  -- Version on a set.
-  pub mpullback_within-vector_field-inter {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} {s : Set M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-      ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-      (hV : ContMDiffOn I' (ModelWithCorners.tangent I') m (T% E' V) t)
-      (hf : ContMDiffOn I I' n f s)
-      (hf' : (x : M)
-        → x ∈ s ∩ f ⁻¹' t
-        → ContinuousLinearMap.IsInvertible (mfderiv_within I I' f s x))
-      (hs : UniqueMDiffOn I s) (hmn : m + 𝟙 ≤ n)
-      → ContMDiffOn I
-          (ModelWithCorners.tangent I)
-          m
-          (T% E (VectorField.mpullback_within I I' f V s))
-          (s ∩ f ⁻¹' t)
-  unfolding Set Set.inter ◌∈ᵖ◌
-  mpullback_within-vector_field-inter {f} ⦃manI⦄ ⦃manI'⦄ hV hf hf' hs hmn = fold ⦃tM' = _⦄ λ x h.
-      ContMDiffWithinAt.mpullback_within-vector_field-inter ⦃manI = manI⦄ ⦃manI' = manI'⦄
-        (ContMDiffOn.unfold ⦃tM' = _⦄ hV (f x) (dec (h ⬝₁))) (ContMDiffOn.unfold hf x (dec (h ⬝₀)))
-        (hf' x h) (dec (h ⬝₀)) hs hmn
-
-pub mod ContMDiffWithinAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄
-      ⦃tH' : TopologicalSpace H'⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {f : M → M'} where
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point, but with full pullback.
-    pub mpullback-vector_field-preimage :
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t (f x₀))
-        (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-        (hmn : m + 𝟙 ≤ n)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback I I' f V))
-            (f ⁻¹' t)
-            x₀
-    mpullback-vector_field-preimage {x₀} {V} ⦃manI⦄ ⦃manI'⦄ hV hf hf' hmn =
-        rw
-          (VectorField.mpullback_within-univ ⦃chaHM = chaHM⦄ ⦃n𝕜E' = n𝕜E'⦄ ⦃chaH'M' = chaH'M'⦄
-              {I = I} {I' = I'} {f = f} {V = V},
-            Set.univ-inter)
-          at
-          (mpullback_within-vector_field-inter ⦃manI = manI⦄ ⦃manI' = manI'⦄ hV
-            (simp (← univ) at hf)
-            (rw
-              (← mfderiv_within-univ ⦃chaHM = chaHM⦄ ⦃n𝕜E' = n𝕜E'⦄ ⦃chaH'M' = chaH'M'⦄ {I = I}
-                {I' = I'} {f = f})
-              at hf')
-            (Set.mem-univ x₀) UniqueMDiffOn.univ hmn)
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point, but with full pullback.
-    pub mpullback-vector_field-preimage_of_eq :
-        {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'} {y₀ : M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t y₀)
-        (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-        (hmn : m + 𝟙 ≤ n) (hy₀ : y₀ ≡ f x₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback I I' f V))
-            (f ⁻¹' t)
-            x₀
-    mpullback-vector_field-preimage_of_eq hV hf hf' hmn hy₀ =
-        let hV' = rw hy₀ at hV in
-        mpullback-vector_field-preimage ⦃manI = _⦄ ⦃manI' = _⦄ hV' hf hf' hmn
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point, but with full pullback.
-    pub mpullback-vector_field_of_mem-nhds_within :
-        {s : Set M} {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t (f x₀))
-        (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-        (hmn : m + 𝟙 ≤ n) (hst : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback I I' f V))
-            s x₀
-    mpullback-vector_field_of_mem-nhds_within hV hf hf' hmn hst =
-        mono_of_mem-nhds_within ⦃tM' = TangentBundle.topological_space ⦃manI = _⦄⦄ ⦃chaH'M' = _⦄
-          (mpullback-vector_field-preimage ⦃manI = _⦄ ⦃manI' = _⦄ hV hf hf' hmn) hst
-
-    -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-    -- with `m + 𝟙 ≤ n` is C^m.
-    -- Version within a set at a point, but with full pullback.
-    pub mpullback-vector_field_of_mem-nhds_within_of_eq :
-        {s : Set M} {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-        {y₀ : M'} ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-        (hV : ContMDiffWithinAt I' (ModelWithCorners.tangent I') m (T% E' V) t y₀)
-        (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-        (hmn : m + 𝟙 ≤ n) (hst : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x₀) (hy₀ : y₀ ≡ f x₀)
-        → ContMDiffWithinAt I
-            (ModelWithCorners.tangent I)
-            m
-            (T% E (VectorField.mpullback I I' f V))
-            s x₀
-    mpullback-vector_field_of_mem-nhds_within_of_eq hV hf hf' hmn hst hy₀ =
-        let hV' = rw hy₀ at hV in
-        mpullback-vector_field_of_mem-nhds_within ⦃manI = _⦄ ⦃manI' = _⦄ hV' hf hf' hmn hst
-
-pub mod ContMDiffOn where
-  -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-  -- with `m + 𝟙 ≤ n` is C^m.
-  -- Version on a set, but with full pullback
-  pub mpullback-vector_field-preimage {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} {t : Set M'}
-      ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-      (hV : ContMDiffOn I' (ModelWithCorners.tangent I') m (T% E' V) t) (hf : ContMDiff I I' n f)
-      (hf' : (x : M) → x ∈ f ⁻¹' t → ContinuousLinearMap.IsInvertible (mfderiv I I' f x))
-      (hmn : m + 𝟙 ≤ n)
-      → ContMDiffOn I
-          (ModelWithCorners.tangent I)
-          m
-          (T% E (VectorField.mpullback I I' f V))
-          (f ⁻¹' t)
-  unfolding ContMDiffᵖ Set ◌∈ᵖ◌
-  mpullback-vector_field-preimage {f} ⦃manI⦄ ⦃manI'⦄ hV hf hf' hmn = fold ⦃tM' = _⦄ λ x h.
-      ContMDiffWithinAt.mpullback-vector_field-preimage ⦃manI = manI⦄ ⦃manI' = manI'⦄
-        (ContMDiffOn.unfold ⦃tM' = _⦄ hV (f x) (dec h)) (hf ⬝ x) (hf' x h) hmn
-
-pub mod ContMDiffAt where
-  -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-  -- with `m + 𝟙 ≤ n` is C^m.
-  -- Version at a point.
-  pub mpullback-vector_field-preimage {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} {x₀ : M} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞}
-      ⦃manI : IsManifold I 𝟙 M⦄ ⦃manI' : IsManifold I' 𝟙 M'⦄
-      (hV : ContMDiffAt I' (ModelWithCorners.tangent I') m (T% E' V) (f x₀))
-      (hf : ContMDiffAt I I' n f x₀) (hf' : ContinuousLinearMap.IsInvertible (mfderiv I I' f x₀))
-      (hmn : m + 𝟙 ≤ n)
-      → ContMDiffAt I (ModelWithCorners.tangent I) m (T% E (VectorField.mpullback I I' f V)) x₀
-  unfolding ContMDiffAtᵖ Set Set.univ ◌∈ᵖ◌
-  mpullback-vector_field-preimage ⦃manI⦄ ⦃manI'⦄ hV hf hf' hmn =
-      ContMDiffWithinAt.mpullback-vector_field-preimage ⦃manI = manI⦄ ⦃manI' = manI'⦄ hV hf hf' hmn
-
-pub mod ContMDiff where
-  -- The pullback of a C^m vector field by a C^n function with invertible derivative and
-  -- with `m + 𝟙 ≤ n` is C^m.
-  pub mpullback-vector_field {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {E' : Type ℓ₆} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      {f : M → M'} {V : (x : M') → TangentSpace I' x} {m n : WithTop ℕ∞} ⦃manI : IsManifold I 𝟙 M⦄
-      ⦃manI' : IsManifold I' 𝟙 M'⦄ (hV : ContMDiff I' (ModelWithCorners.tangent I') m (T% E' V))
-      (hf : ContMDiff I I' n f)
-      (hf' : (x : M) → ContinuousLinearMap.IsInvertible (mfderiv I I' f x)) (hmn : m + 𝟙 ≤ n)
-      → ContMDiff I (ModelWithCorners.tangent I) m (T% E (VectorField.mpullback I I' f V))
-  mpullback-vector_field {f} ⦃manI⦄ ⦃manI'⦄ hV hf hf' hmn = fold ⦃tM' = _⦄ λ x.
-      ContMDiffAt.mpullback-vector_field-preimage ⦃manI = manI⦄ ⦃manI' = manI'⦄
-        (ContMDiff.unfold ⦃tM' = _⦄ hV (f x)) (ContMDiff.unfold hf x) (hf' x) hmn
-
-pub mod VectorField where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ν} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
-    pub ContMDiffWithinAt-mpullback_within-ext_chart_at_symm :
-        ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {m n : WithTop ℕ∞}
-        ⦃manI : IsManifold I 𝟙 M⦄ {V : (x : M) → TangentSpace I x}
-        (hV : ContMDiffWithinAt I (ModelWithCorners.tangent I) m (T% E V) s x)
-        (hs : UniqueMDiffOn I s) (hx : x ∈ s) (hmn : m + 𝟙 ≤ n)
-        → ContMDiffWithinAt
-            (𝓘 𝕜 E)
-            (ModelWithCorners.tangent (𝓘 𝕜 E))
-            m
-            (T% E (
-              mpullback_within
-                (𝓘 𝕜 E)
-                I
-                (PartialEquiv.symm (ext_chart_at I x)).to_fun
-                V
-                (Set.range (ModelWithCorners.to_fun' I))))
-            ((ext_chart_at I x).target ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s)
-            ((ext_chart_at I x).to_fun x)
-    ContMDiffWithinAt-mpullback_within-ext_chart_at_symm {x} ⦃manI⦄ hV hs hx hmn =
-        ContMDiffWithinAt.mpullback_within-vector_field_of_eq' ⦃manI = _⦄ ⦃manI' = manI⦄ hV
-          (ContMDiffWithinAt.ext_chart_at_symm_range_self x)
-          (IsInvertible-mfderiv_within-ext_chart_at_symm ⦃manI = manI⦄ (mem-ext_chart_at-target x))
-          ((Set.mem-inter_iff _ _ _).1
-            (mem-ext_chart_at-target x, Set.mem-preimage.1 (rw (ext_chart_at_to_inv x) hx)))
-          (UniqueMDiffOn.UniqueMDiffOn-target-inter ⦃manI = manI⦄ hs x) hmn
-          (MapsTo.preimage-mem-nhds_within
-            (MapsTo.mono_left (MapsTo.preimage _ _) Set.inter-subset_right))
-          (Set.Subset.trans Set.inter-subset_left (ext_chart_at-target-subset-range x))
-          (ext_chart_at_to_inv x)
-
-    pub Eventually-ContMDiffWithinAt-mpullback_within-ext_chart_at_symm :
-        ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} {m n : WithTop ℕ∞}
-        ⦃manI : IsManifold I 𝟙 M⦄ {V : (x : M) → TangentSpace I x}
-        (hV : ContMDiffWithinAt I (ModelWithCorners.tangent I) m (T% E V) s x)
-        (hs : UniqueMDiffOn I s) (hx : x ∈ s) (hmn : m + 𝟙 ≤ n) (hm : m ≢ ↑⊤ ⊤)
-        → ∀ᶠ (𝓝⟨ s ⟩ x) λ y.
-          ContMDiffWithinAtᵖ
-            (𝓘 𝕜 E)
-            (ModelWithCorners.tangent (𝓘 𝕜 E))
-            m
-            (T% E (
-              mpullback_within
-                (𝓘 𝕜 E)
-                I
-                (PartialEquiv.symm (ext_chart_at I x)).to_fun
-                V
-                (Set.range (ModelWithCorners.to_fun' I))))
-            ((ext_chart_at I x).target ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s)
-            ((ext_chart_at I x).to_fun y)
-    unfolding Eventuallyᵖ Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub ◌∈ᵖ◌ ◌≤ᵖ◌
-    Eventually-ContMDiffWithinAt-mpullback_within-ext_chart_at_symm {I} {s} {x} {m} {n} ⦃manI⦄ hV hs
-          hx hmn hm =
-        let instance mi1 = mathlib.Geometry.Manifold.IsManifold.Basic.is_manifold_model_space in
-        let instance t = TangentBundle.topological_space {M = E} {I = 𝓘 𝕜 E} ⦃manI = mi1⦄ in
-        let instance cb =
-          TangentSpace.cont_mdiff_vector_bundle_top {M = E} ⦃manI = mi1⦄
-            ⦃manI' = mathlib.Geometry.Manifold.IsManifold.Basic.is_manifold_model_space⦄ in
-        let h0 = ContMDiffWithinAt-mpullback_within-ext_chart_at_symm ⦃manI = manI⦄ hV hs hx hmn in
-        let T =
-          nhds_within_mono ((ext_chart_at I x).to_fun x) (Set.subset-insert _ _)
-          ⬝ _
-          ⬝ (ContMDiffWithinAt.iff_ContMDiffWithinAt-nhds_within ⦃tM' = _⦄ {n = m}
-                ⦃manI = mathlib.Geometry.Manifold.IsManifold.Basic.is_manifold_model_space⦄
-                ⦃manI' = Bundle.TotalSpace.is_manifold {n = m} E (TangentSpace (𝓘 𝕜 E)) ⦃tFE = _⦄
-                  ⦃cmdvbn = ContMDiffVectorBundle.of_le ⦃tFE = t⦄ {m = m}
-                    (le-top {α = WithTop ℕ∞} {a = m}) ⦃h = cb⦄⦄
-                  ⦃manIB = mathlib.Geometry.Manifold.IsManifold.Basic.is_manifold_model_space⦄⦄
-                hm).0
-              h0 in
-        let A =
-          ContinuousWithinAt.preimage-mem-nhds_within''
-            (ContinuousAt.continuous_within_at (ContinuousAt.ext_chart_at {I = I} x)) T refl in
-        let r = nhds_within-le_iff.1 B ⬝ _ ⬝ A in unfold Set in r
-      where
-        mem : (y : M)
-            → y ∈ (ext_chart_at ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I x).source
-            → y ∈ s
-            → y ∈ (ext_chart_at I x).to_fun
-                ⁻¹' ((ext_chart_at I x).target
-                    ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s)
-        mem y h'y hy =
-            let sy : (PartialEquiv.symm (ext_chart_at I x)).to_fun ((ext_chart_at I x).to_fun y)
-                ∈ s =
-              rw (PartialEquiv.left_inv (ext_chart_at I x) h'y) hy in
-            Set.mem-preimage.1 (
-              (Set.mem-inter_iff ((ext_chart_at I x).to_fun y) (ext_chart_at I x).target
-                  ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s)).1
-                (PartialEquiv.map-source (ext_chart_at I x) h'y, Set.mem-preimage.1 sy))
-
-        B :
-            (ext_chart_at I x).to_fun
-              ⁻¹' ((ext_chart_at I x).target ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s)
-            ∈ 𝓝⟨ s ⟩ x
-        B = Filter.mp_mem {f = 𝓝⟨ s ⟩ x} self_mem-nhds_within (
-            Filter.mp_mem {f = 𝓝⟨ s ⟩ x}
-              (nhds_within-le-nhds ⬝ _ ⬝ ext_chart_at-source-mem-nhds {I = I} x)
-              (Filter.univ-mem' {f = 𝓝⟨ s ⟩ x}
-                λ y. unfold PartialEquiv.symm Set ext_chart_at in in_all₂ (mem y)))
-
-    pub EventuallyEq-mpullback-mpullback_within-ext_chart_at :
-        {I : ModelWithCorners 𝕜 E H} {s : Set M} {x : M} ⦃manI : IsManifold I 𝟙 M⦄
-        (V : (x : M) → TangentSpace I x)
-        → (λ a. ⇓ (V a)) =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ λ a. ⇓ (
-            mpullback I
-              (𝓘 𝕜 E)
-              (ext_chart_at I x).to_fun
-              (mpullback_within
-                (𝓘 𝕜 E)
-                I
-                (PartialEquiv.symm (ext_chart_at I x)).to_fun
-                V
-                (Set.range (ModelWithCorners.to_fun' I)))
-              a)
-    unfolding ContinuousLinearMap.id EventuallyEqᵖ Eventuallyᵖ ◌≤ᵖ◌
-    EventuallyEq-mpullback-mpullback_within-ext_chart_at {I} {x} ⦃manI⦄ V =
-        nhds_within-le-nhds
-        ⬝ set_of (λ x'.
-          ⇓ (V x')
-          ≡ᵖ ⇓ (
-              mpullback I (𝓘 𝕜 E) (ext_chart_at I x).to_fun
-                (mpullback_within (𝓘 𝕜 E) I (PartialEquiv.symm (ext_chart_at I x)).to_fun V
-                  (Set.range (ModelWithCorners.to_fun' I)))
-                x'))
-        ⬝ Filter.mp_mem (ext_chart_at-source-mem-nhds {I = I} x) (
-            Filter.univ-mem' λ y.
-              unfold Set ◌∈ᵖ◌ in
-              in_all λ hy.
-                let A = PartialEquiv.left_inv (ext_chart_at I x) hy in
-                unfold DFunLike.coe in
-                in_eq (
-                  ⇓ (V y)
-                  ≡⟨ simp ContinuousLinearMap.inverse-id ⟩
-                    ⇓ (
-                      ⟦ ContinuousLinearMap.inverse (ContinuousLinearMap.id 𝕜 (TangentSpace I y)) ⟧
-                        (V y))
-                  ≡⟨ sym (
-                      rw mpullback_apply (
-                        rw mpullback_within_apply (
-                          rw
-                            (← ContinuousLinearMap.IsInvertible.inverse-comp_apply_of_right
-                              (IsInvertible-mfderiv-ext_chart_at ⦃manI = manI⦄ hy))
-                            (rw
-                              (mfderiv_within-ext_chart_at_symm_comp-mfderiv-ext_chart_at'
-                                ⦃manI = manI⦄ hy)
-                              unfold TangentSpace in rw A refl)))) ⟩
-                    ⇓
-                      (mpullback I (𝓘 𝕜 E) (ext_chart_at I x).to_fun
-                        (mpullback_within (𝓘 𝕜 E) I (PartialEquiv.symm (ext_chart_at I x)).to_fun V
-                          (Set.range (ModelWithCorners.to_fun' I)))
-                        y) ∎))
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-  instance pub is_manifold_of_min_smoothness :
-      {n : ℕ} ⦃altn : AtLeastTwo n⦄ ⦃manI : IsManifold I (min_smoothness 𝕜 (ℕ↑ n)) M⦄
-      → IsManifold I (ℕ↑ n) M
-  is_manifold_of_min_smoothness = IsManifold.of_le (le-min_smoothness {𝕜 = 𝕜})
-
-  instance pub is_manifold_one_of_min_smoothness :
-      ⦃manI : IsManifold I (min_smoothness 𝕜 𝟙) M⦄ → IsManifold I 𝟙 M
-  is_manifold_one_of_min_smoothness = IsManifold.of_le (le-min_smoothness {𝕜 = 𝕜})
-
-  instance pub is_manifold_min_smoothness_two :
-      ⦃manI : IsManifold I (min_smoothness 𝕜 (# 3)) M⦄ → IsManifold I (min_smoothness 𝕜 (# 2)) M
-  is_manifold_min_smoothness_two = IsManifold.of_le (
-      Monotone.unfold min_smoothness-Monotone _ _
-        ((Nat.cast-le {n = 3}).1 (dec (of_decide-eq-true refl))))
-
-  instance pub is_manifold_min_smoothness_one :
-      ⦃manI : IsManifold I (min_smoothness 𝕜 (# 2)) M⦄ → IsManifold I (min_smoothness 𝕜 𝟙) M
-  is_manifold_min_smoothness_one ⦃manI⦄ =
-      IsManifold.of_le
-        (Monotone.unfold min_smoothness-Monotone 𝟙 (#⟨ WithTop ℕ∞ ⟩ 2)
-          (simp Nat.cast-le (of_decide-eq-true refl)))
-        ⦃manI = manI⦄
-
-  -- The same in one step each, because a look-up doesn't chain instances of one class.
-  instance abbrev pub is_manifold_one_of_min_smoothness_two :
-      ⦃manI : IsManifold I (min_smoothness 𝕜 (# 2)) M⦄ → IsManifold I 𝟙 M
-  is_manifold_one_of_min_smoothness_two ⦃manI⦄ =
-      is_manifold_one_of_min_smoothness ⦃manI = is_manifold_min_smoothness_one ⦃manI = manI⦄⦄
-
-  instance abbrev pub is_manifold_one_of_min_smoothness_three :
-      ⦃manI : IsManifold I (min_smoothness 𝕜 (# 3)) M⦄ → IsManifold I 𝟙 M
-  is_manifold_one_of_min_smoothness_three ⦃manI⦄ =
-      is_manifold_one_of_min_smoothness_two ⦃manI = is_manifold_min_smoothness_two ⦃manI = manI⦄⦄
-
--- ── rulesets
-pub ruleset simps = (VectorField.mpullback-id, VectorField.mpullback_within-univ,
-    VectorField.mpullback_within-zero, VectorField.mpullback-zero)
+-- Baby version of the Whitney weak embedding theorem: if `M` admits a finite covering by
+-- supports of bump functions, then for some `n` it can be embedded into the `n`-dimensional
+-- Euclidean space.
+pub exists_embedding_euclidean_of_compact {ℓ κ μ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+    ⦃fdE : FiniteDimensional ℝ E⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type μ}
+    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ ⦃t2M : T2Space M⦄
+    ⦃cptM : CompactSpace M⦄ {I : ModelWithCorners ℝ E H} ⦃manI : IsManifold I (↑⊤ ⊤) M⦄
+    → ∃₂ λ (n : ℕ) (e : M → EuclideanSpace ℝ (Fin n)).
+      ContMDiff I (𝓡 n) (↑⊤ ⊤) e
+      × (IsClosedEmbedding e × ((x : M) → Injective ⟦ mfderiv I (𝓡 n) e x ⟧))
+exists_embedding_euclidean_of_compact {M} {I} =
+    obtain₂ (SmoothBumpCovering.exists_IsSubordinate I IsClosed.univ λ (_ : M) _. Filter.univ-mem)
+      λ (ι : U).
+        let instance cι = ι.coded in
+        λ f.
+          let instance if' = SmoothBumpCovering.fintype f in
+          λ _.
+            obtain₂ (SmoothBumpCovering.exists_immersion_euclidean f)
+              λ n e (hsmooth, (hinj, hinj_mfderiv)). witness₂ n e (hsmooth,
+                (Continuous.is_closed_embedding (ContMDiff.continuous hsmooth) hinj, hinj_mfderiv))

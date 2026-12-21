@@ -2,86 +2,92 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Encoder {𝓁} ⦃this_target : ThisTarget⦄ where
+mod File {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.encoding.crate.needs {𝓁} as goal
-from Rattle.encoding.specs.Lemmas.Primitives use Writes-raw_bytes, Writes-repeat, Writes-text
-from Rattle.encoding.specs.Lemmas.Rules use Writes-bind, Writes-return, formats
-from Rattle.encoding.specs.Primitives use
-    byte_string, list_of, long_byte_string, repeat, short_byte_string
+from Rattle.encoding.specs.File use checksum_of, payload_of, read_all, read_file
+from Rattle.encoding.specs.Lemmas.Primitives use read_all-Writes, read_file-Writes, read_file-append
+from Rattle.encoding.specs.Lemmas.Sharing use payload_in_file
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
-from native.List use length, take_of_length-le
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use drop
+from std.Path use ◌≡◌
 
-pub encoder-impl-Encoder-write_bytes-returns : goal.encoder-impl-Encoder-write_bytes-returns-goal
-unfolding byte_string
-encoder-impl-Encoder-write_bytes-returns known = grind formats
+pub file-checksum-returns : goal.file-checksum-returns-goal
+unfolding checksum_of
+file-checksum-returns known = grind
 
-pub encoder-impl-Encoder-write_list-loop-item-init :
-    goal.encoder-impl-Encoder-write_list-loop-item-init-goal
-unfolding repeat
-encoder-impl-Encoder-write_list-loop-item-init generics known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = Writes-return [] refl refl;
-}
+pub file-from_bytes-returns-in_err-strip_checksum :
+    goal.file-from_bytes-returns-in_err-strip_checksum-goal
+unfolding read_file
+file-from_bytes-returns-in_err-strip_checksum generics known = grind
 
-pub encoder-impl-Encoder-write_list-loop-item-preserved :
-    goal.encoder-impl-Encoder-write_list-loop-item-preserved-goal
-encoder-impl-Encoder-write_list-loop-item-preserved generics known =
-    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
-    let item-loop = known.loop-item.invariant in
-    let item-holds = item-loop.holds in
-    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let item-test = loops.counted_inside item-loop item-same item-steps in
-    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
-    loops.counted_step item-loop item-steps (
-      rw (take_next-get_or known.args.items.now item-loop.index known.in-Some.field-0.now item-test,
-          ← item-item)
-        (Writes-repeat _ item-loop.index item-holds known.encode.ensures.value))
+pub file-from_bytes-returns : goal.file-from_bytes-returns-goal
+unfolding read_file
+file-from_bytes-returns generics known = grind
 
-pub encoder-impl-Encoder-write_list-returns : goal.encoder-impl-Encoder-write_list-returns-goal
-unfolding list_of
-encoder-impl-Encoder-write_list-returns generics known =
-    let item-same : known.into_iter.result ≡ known.args.items.now = grind_qf in
-    let item-loop = known.loop-item.invariant in
-    let item-holds = item-loop.holds in
-    let item-fits = loops.counted_fits item-loop item-same in
-    let item-steps : known.loop-item.item-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let item-test = loops.counted_ended item-loop item-same item-steps in
-    let items = known.args.items.now in
-    let finished : item-loop.index ≡ length items = omega in
-    Writes-bind (repeat generics.T-Encode.format)
-      (rw known.len.ensures.value at known.write_len.ensures.value)
-      (rw (← known.end-self, finished, take_of_length-le items {i = length items} omega) at
-        item-holds)
+pub file-from_shared_bytes-returns-in_err-payload :
+    goal.file-from_shared_bytes-returns-in_err-payload-goal
+unfolding read_file
+file-from_shared_bytes-returns-in_err-payload generics known = grind
 
-pub encoder-impl-Encoder-write_long_bytes-returns :
-    goal.encoder-impl-Encoder-write_long_bytes-returns-goal
-unfolding long_byte_string
-encoder-impl-Encoder-write_long_bytes-returns known = grind formats
+pub file-from_shared_bytes-sharing-requires : goal.file-from_shared_bytes-sharing-requires-goal
+file-from_shared_bytes-sharing-requires generics known =
+    let rest : known.split_at.result.1.now ≡ drop known.args.start known.args.file.now = grind_qf in
+    let found =
+      rw rest at (rw known.in_ok-payload.is at known.strip_checksum-payload.ensures.value) in
+    let within = payload_in_file _ _ _ known.requires found in
+    rw known.len.ensures.value ((omega, within.0))
 
-pub encoder-impl-Encoder-write_byte-returns : goal.encoder-impl-Encoder-write_byte-returns-goal
-encoder-impl-Encoder-write_byte-returns known =
-    Writes-raw_bytes [ known.args.byte ] known.args.self.old (grind usual)
+pub file-from_shared_bytes-returns : goal.file-from_shared_bytes-returns-goal
+unfolding read_file
+file-from_shared_bytes-returns generics known =
+    let rest : known.split_at.result.1.now ≡ drop known.args.start known.args.file.now = grind_qf in
+    let found =
+      rw rest at (rw known.in_ok-payload.is at known.strip_checksum-payload.ensures.value) in
+    let within = payload_in_file _ _ _ known.requires found in
+    rw (← found) (
+      rw (rw known.len.ensures.value at known.sharing.ensures.value, within.1) at
+        known.read_all.ensures.value)
 
-pub encoder-impl-Encoder-write_raw-returns : goal.encoder-impl-Encoder-write_raw-returns-goal
-encoder-impl-Encoder-write_raw-returns known =
-    Writes-raw_bytes known.args.bytes.now known.args.self.old (grind usual)
+pub file-from_shared_payload-returns : goal.file-from_shared_payload-returns-goal
+file-from_shared_payload-returns generics known =
+    let all : known.sharing.result ≡ known.args.payload.now = grind (usual, common_steps) in
+    rw all at known.read_all.ensures.value
 
-pub encoder-impl-Encoder-write_short_bytes-returns :
-    goal.encoder-impl-Encoder-write_short_bytes-returns-goal
-unfolding short_byte_string
-encoder-impl-Encoder-write_short_bytes-returns known = grind formats
+pub file-list_from_bytes-returns-in_err-strip_checksum :
+    goal.file-list_from_bytes-returns-in_err-strip_checksum-goal
+unfolding read_all read_file
+file-list_from_bytes-returns-in_err-strip_checksum generics known = grind
 
-pub encoder-impl-Encoder-write_str-returns : goal.encoder-impl-Encoder-write_str-returns-goal
-encoder-impl-Encoder-write_str-returns known =
-    Writes-text (rw known.as_bytes.ensures.same at known.write_short_bytes.ensures.value)
-      known.as_bytes.ensures.is_utf8
+pub file-list_from_bytes-returns-in_err-items : goal.file-list_from_bytes-returns-in_err-items-goal
+unfolding read_all read_file
+file-list_from_bytes-returns-in_err-items generics known = grind
+
+pub file-list_from_bytes-returns : goal.file-list_from_bytes-returns-goal
+unfolding read_all read_file
+file-list_from_bytes-returns generics known = grind
+
+pub file-list_to_bytes-returns : goal.file-list_to_bytes-returns-goal
+file-list_to_bytes-returns generics known = grind (usual,
+    read_file-Writes (rw known.with_room-out.ensures.value at known.write_list.ensures.value))
+
+pub file-read_all-returns-in_err-value : goal.file-read_all-returns-in_err-value-goal
+unfolding read_all
+file-read_all-returns-in_err-value generics known = grind
+
+pub file-read_all-returns : goal.file-read_all-returns-goal
+unfolding read_all
+file-read_all-returns generics known = grind
+
+pub file-strip_checksum-returns : goal.file-strip_checksum-returns-goal
+unfolding payload_of
+file-strip_checksum-returns known = grind
+
+pub file-to_bytes-returns : goal.file-to_bytes-returns-goal
+file-to_bytes-returns generics known =
+    grind (usual, read_file-append known.to_payload-file.ensures.value)
+
+pub file-to_payload-returns : goal.file-to_payload-returns-goal
+file-to_payload-returns generics known =
+    cc (read_all-Writes (rw known.new-out.ensures.value at known.encode.ensures.value))

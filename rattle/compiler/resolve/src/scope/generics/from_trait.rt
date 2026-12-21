@@ -1,269 +1,168 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bounds that an impl's method gets from its trait's.
+//! The generics that a scope takes from an item, or a member from its owner's scope.
 
 ghost { from Rattle.resolve.specs.Scopes use Declares, IsReady, Stays, items_of };
-ghost { from Rattle.resolve.specs.Terms use HasSubject, HasSubjects, HasTrait, IsFact };
-ghost { from Rattle.types.specs.Closure.Closed use HasItsTraits };
-ghost { from Rattle.types.specs.Ranges use Grows, HasAll };
-ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.resolve.specs.Terms use Adds, HasTrait };
+ghost { from Rattle.types.specs.Closure.Closed use HasItsTraits, Knows };
+ghost { from Rattle.types.specs.Known use IsIn, Keeps };
+ghost { from Rattle.types.specs.Closure.Mentions use outliving };
+ghost { from Rattle.types.specs.Ranges use HasAll };
+ghost { from Rattle.types.specs.Table use Has, HasAny };
 
-use crate::scope::{Bounds, Elision, Fact, Scope, Subject};
-use crate::terms::{Arguments, TraitBound, are_same};
-use base::checked;
-use syntax::Bound;
+use crate::scope::impl_trait::copy_all;
+use crate::scope::level::Levels;
+use crate::scope::{Generic, Scope, identity};
+use crate::terms::Arguments;
+use base::{ItemId, SmallVec, checked};
 use types::proved::Inference;
-use types::{Head, Item, LangItem, Lifetime, Outlives, Table, Ty};
+use types::{Item, Outlives, Parameter, Table, Ty};
 
 impl<'a> Scope<'a> {
-    /// A caller passes the witnesses that the trait lists, so this takes those in place of the written
-    /// bounds. It gives `None` unless each written one is among them.
-    pub(crate) fn assume_from_trait(
+    ghost { from Rattle.resolve.specs.Scopes use Declares, IsReady, Stays, items_of };
+
+    /// Takes an item's parameters as the first of this scope's.
+    pub(crate) fn inherit(&mut self, types: &mut Inference, item: &'a Item)
+        requires given { IsReady self.old types.old }
+        requires names { HasItsTraits (items_of self.old) item.now }
+        ensures keeps { Declares self.old self.new types.old types.new }
+        ensures known {
+            IsIn (items_of self.old) item.now → Keeps (items_of self.old) types.old types.new
+        }
+    {
+        let (table, generics) = (item.own_table(), item.generics());
+        self.levels = Levels::inherited(generics);
+        self.maybe_sized.extend_from_slice(generics.maybe_sized());
+        for name in generics.lifetimes() {
+            self.add_lifetime(name.as_str());
+        }
+
+        let own = identity(
+            types,
+            generics.lifetimes().len(),
+            generics.levels().len(),
+            generics.parameters().len(),
+        );
+        for index in 0..generics.parameters().len() {
+            self.inherit_parameter(types, &own, item, index);
+        }
+        for &outlives in generics.outlives() {
+            self.inherit_outlives(types, &own, table, outlives);
+        }
+        self.inherited = checked::to_u32(self.parameters.len());
+    }
+
+    fn inherit_parameter(
         &mut self,
         types: &mut Inference,
-        declared: &'a Item,
-        written: &Bounds<'a>,
-    ) -> Option<()>
-        requires ready { IsReady self.old types.old }
-        requires written { HasSubjects types.old.table written.now }
-        requires names { HasItsTraits (items_of self.old) declared.now }
-        ensures { Declares self.old self.new types.old types.new }
-    {
-        let mut arguments = self.arguments_in_trait(types, declared)?;
-        self.take_parameters_of(types, declared, &mut arguments);
-
-        let mut named = Vec::new();
-        for &(subject, bound) in written.as_slice() {
-            self.find_written(types, subject, bound, &mut named)?;
-        }
-        self.note_unwritten(types, &named);
-        Some(())
-    }
-
-    /// Up to the method's own witnesses. The borrow checker reports any lifetime that is wrong.
-    fn arguments_in_trait(&self, types: &mut Inference, declared: &Item) -> Option<Arguments>
-        requires { IsReady self.now types.old }
-        ensures keeps { Grows types.old.table types.new.table }
-        ensures has { IfSome result (λ it. HasAll types.new.table it.terms) }
-    {
-        let mut arguments = self.arguments_for_trait(types)?;
-        let count = declared.generics().lifetimes().len();
-        arguments
-            .lifetimes
-            .extend_from_slice(&vec![Lifetime::Static; count]);
-        if arguments.terms.len() == declared.generics().written_count().saturating_add(1) {
-            Some(arguments)
-        } else {
-            None
-        }
-    }
-
-    /// In an impl's method, its parameters so far as the trait's method takes them.
-    pub(crate) fn arguments_for_trait(&self, types: &mut Inference) -> Option<Arguments>
-        requires { IsReady self.now types.old }
-        ensures keeps { Grows types.old.table types.new.table }
-        ensures has { IfSome result (λ it. HasAll types.new.table it.terms) }
-    {
-        let outer = *self.facts_where(types, true).as_slice().first()?;
-        let of_impl = types.lifetimes(outer.witness).len();
-        let own = self
-            .own_arguments(types)
-            .after(of_impl, self.inherited as usize);
-
-        let mut arguments = Arguments::of_trait(types, outer.bound, outer.witness);
-        arguments.extend(own.terms.as_slice());
-        arguments
-            .lifetimes
-            .extend_from_slice(own.lifetimes.as_slice());
-        Some(arguments)
-    }
-
-    /// Assumes the witnesses that `arguments` lacks.
-    fn take_parameters_of(
-        &mut self,
-        types: &mut Inference,
-        declared: &'a Item,
-        arguments: &mut Arguments,
+        own: &Arguments,
+        item: &'a Item,
+        index: usize,
     )
         requires ready { IsReady self.old types.old }
-        requires arguments { HasAll types.old.table arguments.old.terms }
-        requires names { HasItsTraits (items_of self.old) declared.now }
+        requires own { HasAll types.old.table own.now.terms }
+        requires declared { index < length item.now.generics.parameters }
+        requires names { HasItsTraits (items_of self.old) item.now }
         ensures keeps { Declares self.old self.new types.old types.new }
-        ensures arguments { HasAll types.new.table arguments.new.terms }
+        ensures known {
+            Knows (items_of self.old) item.now.table → Adds (items_of self.old) types.old types.new
+        }
     {
-        let parameters = declared.generics().parameters();
-        for index in arguments.terms.len()..parameters.len() {
-            if let Some(bound) = self.items().parameter_bound(declared, index) {
-                self.assume_instance(types, declared.table(), bound, arguments);
+        if let Some(bound) = self.items().parameter_bound(item, index) {
+            if item.generics().is_unwritten(index) {
+                let unused = own.apply_bound(types, item.table(), bound);
+                self.add_witness(types, unused);
+                return;
             }
+            return self.assume_declared(types, own, item.table(), bound);
+        }
+        match &item.generics().parameters()[index] {
+            Parameter::Type(name) => self.parameters.push(Generic::Type(name.as_str())),
+            Parameter::Const(name) => {
+                let ty = item.generics().const_type(index);
+                self.parameters.push(Generic::Const(name.as_str(), ty));
+            }
+            Parameter::Witness(_) => {}
         }
     }
 
-    /// Assumes that what each of these references points to outlives it.
-    pub(crate) fn assume_borrows(&mut self, types: &mut Inference, inputs: &[Ty])
-        requires ready { IsReady self.old types.old }
-        requires inputs { HasAll types.old.table inputs.now }
-        ensures { Declares self.old self.new types.old types.new }
-    {
-        for &input in inputs {
-            if self.is_reference(types.head(input))
-                && let &[lifetime] = types.lifetimes(input)
-            {
-                let target = types.child(input, 0);
-                self.cover(types);
-                self.outlives.push(Outlives::Type(target, lifetime));
-            }
-        }
-    }
-
-    fn is_reference(&self, head: Head) -> bool {
-        match head {
-            Head::Named(id) => {
-                let items = self.items();
-                Some(id) == items.lang(LangItem::RefSlice)
-                    || Some(id) == items.lang(LangItem::MutSlice)
-            }
-            _ => matches!(head, Head::Reference(_)),
-        }
-    }
-
-    fn assume_instance(
+    pub(crate) fn assume_declared(
         &mut self,
         types: &mut Inference,
+        own: &Arguments,
         from: &Table,
-        declared: (base::ItemId, Ty),
-        arguments: &mut Arguments,
+        declared: (ItemId, Ty),
     )
         requires ready { IsReady self.old types.old }
-        requires arguments { HasAll types.old.table arguments.old.terms }
-        requires own { HasTrait (items_of self.old) declared.0 × Has from.now declared.1 }
+        requires own { HasAll types.old.table own.now.terms }
+        requires declared { HasTrait (items_of self.old) declared.0 × Has from.now declared.1 }
         ensures keeps { Declares self.old self.new types.old types.new }
-        ensures arguments { HasAll types.new.table arguments.new.terms }
+        ensures known {
+            Knows (items_of self.old) from.now → Adds (items_of self.old) types.old types.new
+        }
     {
-        let ty = self.copy_type(types, arguments, from, declared.1);
-        let bound = TraitBound {
-            trait_id: declared.0,
-            ty,
-        };
-        arguments.push(types.leaf(Head::Parameter(checked::to_u32(self.parameters.len()))));
+        let bound = own.apply_bound(types, from, declared);
         self.assume(types, bound);
     }
 
-    /// Adds the parameter that shows a written bound. One that a supertrait shows would let the body
-    /// use more than it wrote.
-    fn find_written(
+    fn inherit_outlives(
         &mut self,
         types: &mut Inference,
-        subject: Subject<'a>,
-        written: Bound<'a>,
-        named: &mut Vec<u32>,
-    ) -> Option<()>
+        own: &Arguments,
+        from: &Table,
+        outlives: Outlives,
+    )
         requires ready { IsReady self.old types.old }
-        requires subject { HasSubject types.old.table subject }
+        requires own { HasAll types.old.table own.now.terms }
+        requires declared { HasAny from.now (outliving outlives) }
+        ensures keeps { Declares self.old self.new types.old types.new }
+        ensures known {
+            Knows (items_of self.old) from.now → Adds (items_of self.old) types.old types.new
+        }
+    {
+        let Outlives::Type(declared, shorter) = outlives else {
+            return self.outlives.push(outlives);
+        };
+        let ty = own.apply(types, from, declared);
+        self.cover(types);
+        self.outlives.push(Outlives::Type(ty, shorter));
+    }
+
+    /// Takes an item's parameters as this scope's own.
+    pub(crate) fn adopt(&mut self, types: &mut Inference, item: &'a Item)
+        requires given { IsReady self.old types.old }
+        requires names { HasItsTraits (items_of self.old) item.now }
         ensures { Declares self.old self.new types.old types.new }
     {
-        let Bound::Trait {
-            is_optional: false,
-            lifetimes,
-            path,
-        } = written
-        else {
-            return self.assume_bound(types, subject, written).ok();
-        };
-
-        self.recover(Elision::Forbidden);
-        let bound = self
-            .trait_bound(types, subject, path, Some(lifetimes))
-            .ok()?;
-        let fact = self.exact_fact(types, bound)?;
-        match types.head(fact.witness) {
-            Head::Parameter(index) => named.push(index),
-            Head::Part(_) => return None,
-            _ => {}
-        }
-        Some(())
+        self.inherit(types, item);
+        self.inherited = 0;
     }
 
-    fn note_unwritten(&mut self, types: &Inference, named: &[u32])
-        requires { IsReady self.old types.now }
-        ensures { Stays self.old self.new }
+    pub(crate) fn for_member(&self) -> Scope<'a>
+        ensures { Stays self.now result }
     {
-        let mut unwritten = Vec::new();
-        for index in self.inherited..checked::to_u32(self.parameters.len()) {
-            if let Some(fact) = self.fact_of_parameter(types, index)
-                && !named.contains(&index)
-                && !self.is_implicit(types, fact, &unwritten)
-                && !self.is_clone_of_copy(types, fact, named)
-            {
-                unwritten.push(index);
-            }
-        }
-        self.unwritten = unwritten;
+        let mut member = self.with_its_types();
+        member.inherit_levels(self);
+        member
     }
 
-    /// Whether the settings add this bound to a written `Copy`.
-    fn is_clone_of_copy(&self, types: &Inference, fact: Fact, named: &[u32]) -> bool
-        requires ready { IsReady self.now types.now }
-        requires fact { IsFact (items_of self.now) types.now.table fact }
+    fn with_its_types(&self) -> Scope<'a>
+        ensures { Stays self.now result }
     {
-        let shown = Some(fact.trait_id);
-        if self.implicit_clone() != shown && self.drop_of_copy() != shown {
-            return false;
-        }
-        for &index in named {
-            if let Some(other) = self.fact_of_parameter(types, index)
-                && self.items().lang(LangItem::Copy) == Some(other.trait_id)
-                && are_same(
-                    types,
-                    types.child(other.bound, 0),
-                    types.child(fact.bound, 0),
-                )
-            {
-                return true;
-            }
-        }
-        false
+        let mut member = Scope::new(self.definitions, self.module);
+        member.type_count = self.type_count;
+        member.self_ty = self.self_ty;
+        member.awaits_self = self.awaits_self;
+        member.own_name = self.own_name;
+        member.lifetimes = SmallVec::from_slice(self.lifetimes.as_slice());
+        member.witnesses = SmallVec::from_slice(self.witnesses.as_slice());
+        member.parameters = SmallVec::from_slice(self.parameters.as_slice());
+        member.facts = SmallVec::from_slice(self.facts.as_slice());
+        member.impl_types = copy_all(&self.impl_types);
+        member.returned = self.returned.to_vec();
+        member.outlives = self.outlives.to_vec();
+        member.inherited = checked::to_u32(self.parameters.len());
+        member
     }
-
-    /// Whether the settings give a bound, though the body lacks the `unwritten` witnesses.
-    fn is_implicit(&self, types: &Inference, fact: Fact, unwritten: &[u32]) -> bool
-        requires { IsFact (items_of self.now) types.now.table fact }
-    {
-        for &index in unwritten {
-            if types.contains(fact.bound, Head::Parameter(index)) {
-                return false;
-            }
-        }
-
-        let (id, subject) = (Some(fact.trait_id), types.child(fact.bound, 0));
-        (id == self.implicit_drop() || id == self.implicit_unconditional())
-            && matches!(types.head(subject), Head::Parameter(_) | Head::Part(_))
-    }
-
-    /// Apart from their lifetimes.
-    pub(crate) fn has_same_bounds(&self, types: &Inference, other: &Scope<'a>) -> bool
-        requires { IsReady self.now types.now × IsReady other.now types.now }
-    {
-        let (own, others) = (self.facts(), other.facts());
-        if own.len() != others.len() {
-            return false;
-        }
-        for index in 0..own.len() {
-            if !are_same(types, own[index].bound, others[index].bound) {
-                return false;
-            }
-        }
-        true
-    }
-}
-
-/// How many parameters a member adds to its trait's or its impl's.
-pub(crate) fn own_count(member: &Item) -> usize {
-    let generics = member.generics();
-    generics
-        .parameters()
-        .len()
-        .saturating_sub(generics.inherited() as usize)
 }

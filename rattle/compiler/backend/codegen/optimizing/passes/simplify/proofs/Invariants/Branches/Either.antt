@@ -2,71 +2,102 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Either {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Ends {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Write
+pub mod Shape
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Grown use Sized
-from Rattle.mid.specs.TheConstants use BLOCKS
+from Rattle.mid_func.specs.Filled use Room
 use Rattle.simplify.crate.given {𝓁} as goal
-from native.List use length
+from Rattle.simplify.specs.Kept use Kept
 from std.Path use ◌≡◌
 
-abbrev pub branches-either-add_checks : goal.branches-either-add_checks-given {0}
-branches-either-add_checks = record {
+abbrev pub branches-ends-count_ends : goal.branches-ends-count_ends-given {0}
+branches-ends-count_ends = record {
   loop-b = λ now.
       loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.out.old × (length now.origins.old ≡ BLOCKS);
+        λ b-at. Unit;
 }
 
-abbrev pub branches-either-add_numbers : goal.branches-either-add_numbers-given {0}
-branches-either-add_numbers = record {
+abbrev pub branches-ends-impl-Group-add : goal.branches-ends-impl-Group-add-given {0}
+branches-ends-impl-Group-add = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub branches-ends-impl-Group-pays : goal.branches-ends-impl-Group-pays-given {0}
+branches-ends-impl-Group-pays = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub branches-ends-impl-Tables-find_crossings :
+    goal.branches-ends-impl-Tables-find_crossings-given {0}
+branches-ends-impl-Tables-find_crossings = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Unit;
   loop-b = λ now.
       loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.out.old × (length now.origins.old ≡ BLOCKS);
+        λ b-at. Room now.list;
 }
 
-abbrev pub branches-either-add_tests : goal.branches-either-add_tests-given {0}
-branches-either-add_tests = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Sized now.out.old × (length now.origins.old ≡ BLOCKS);
-}
-
-abbrev pub branches-either-copy_row : goal.branches-either-copy_row-given {0}
-branches-either-copy_row = record {
+abbrev pub branches-ends-impl-Tables-find_group :
+    goal.branches-ends-impl-Tables-find_group-given {0}
+branches-ends-impl-Tables-find_group = record {
   loop-counter = λ now.
       loops.Ranged now.counter-initial
         (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Sized now.out.old × (length now.origins.old ≡ BLOCKS);
+        λ counter-at. Unit;
 }
 
-abbrev pub branches-either-finds_ties : goal.branches-either-finds_ties-given {0}
-branches-either-finds_ties = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub branches-ends-impl-Tables-note_reads :
+    goal.branches-ends-impl-Tables-note_reads-given {0}
+branches-ends-impl-Tables-note_reads = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
 
-abbrev pub branches-either-mark_ends : goal.branches-either-mark_ends-given {0}
-branches-either-mark_ends = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-  loop-b-2 = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-2-at. Unit;
-}
-
-abbrev pub branches-either-search : goal.branches-either-search-given {0}
-branches-either-search = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
-}
-
-abbrev pub branches-either-writer : goal.branches-either-writer-given {0}
-branches-either-writer = record {
+abbrev pub branches-ends-impl-Tables-note_rows : goal.branches-ends-impl-Tables-note_rows-given {0}
+branches-ends-impl-Tables-note_rows = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+        λ row-at. Room now.list.old;
+}
+
+abbrev pub branches-ends-impl-Tables-note_writes :
+    goal.branches-ends-impl-Tables-note_writes-given {0}
+branches-ends-impl-Tables-note_writes = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub branches-ends-impl-Tables-some_group_pays :
+    goal.branches-ends-impl-Tables-some_group_pays-given {0}
+branches-ends-impl-Tables-some_group_pays = record {
+  loop-g = λ now.
+      loops.Ranged now.g-initial (λ at. now.g-initial ≤ now.g-end → at ≤ now.g-end) now.g
+        λ g-at. Unit;
+}
+
+abbrev pub branches-ends-join : goal.branches-ends-join-given {0}
+branches-ends-join = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Kept now.f-initial.old now.f.old × (now.f.old.nblocks ≡ now.b-end);
+}
+
+abbrev pub branches-ends-search : goal.branches-ends-search-given {0}
+branches-ends-search = record {
+  loop-bucket = λ now.
+      loops.Ranged now.bucket-initial
+        (λ at. now.bucket-initial ≤ now.bucket-end → at ≤ now.bucket-end) now.bucket
+        λ bucket-at. Unit;
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Unit;
 }

@@ -1,164 +1,162 @@
--- Copyright (c) 2025 Stefan Kebekus. All rights reserved.
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Stefan Kebekus
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Conversion from WithTop to Base Type
---
--- For types α that are instances of `Zero`, we provide a convenient conversion, `WithTop.untop₀`,
--- that maps elements `a : WithTop α` to `α`, by mapping `⊤` to zero.
---
--- For settings where `α` has additional structure, we provide a large number of lemmas, akin to
--- those that already exist for `ENat.to_nat`.
+-- # Class expressing `𝟘 ≤ 𝟙`.
 
-from mathlib.Algebra.Order.AddGroupWithTop use WithTop-LinearOrderedAddCommGroup-has_neg
-from mathlib.Algebra.Order.Ring.WithTop use WithTop-mul_zero_class
-use mathlib.Data.Nat.Cast.Defs.Nat
-use mathlib.Data.Option.NAry.Option
-from mathlib.Instances.Parts.Data use encodings, lattices, rings, with_ends
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass, MulZeroClass, MulZeroClass-to_mul, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    neg-zero, ℕ↑
+from mathlib.Algebra.Arithmetic.Int use
+    has_le as Int-has_le, has_one_of_of_nat as Int-has_one_of_of_nat,
+    has_zero_of_of_nat as Int-has_zero_of_of_nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Algebra.Arithmetic.NatZero use has_one_of_of_nat, has_zero_of_of_nat
+from mathlib.Algebra.Arithmetic.Rat use
+    decidable_le, has_le, has_one_of_of_nat as Rat-has_one_of_of_nat,
+    has_zero_of_of_nat as Rat-has_zero_of_of_nat, ℚ
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_one, Pi-has_zero
+from mathlib.Algebra.Notation.Prod use Prod-has_one, Prod-has_zero
+from mathlib.Basic.Logic.Basic use Fact
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+from mathlib.Core.Prelude use of_decide-eq-true
+from mathlib.Instances.Parts.Order use orders
+from mathlib.Order.Basic use Prod-has_le
+from mathlib.Order.Defs.PartialOrder use PartialOrder, lt_of_le_of_ne
+from mathlib.Order.Defs.Prop use Pi-has_le
 from mathlib.Prelude.Base use
-    Add, Coded, Zero, enc, eqv, none, obtain, refl, some, sym, ℕ, ≡_mere, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+◌,
-    ◌↔◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊓◌, ◌⊔◌
-from mathlib.Prelude.Basic use
-    AtLeastTwo, DecidableEq, LinearOrder, PartialOrder, SemilatticeInf-to_min, WithTop,
-    WithTop-can_lift, WithTop-partial_order, le-top, le_refl, top-le_iff, ⊤, ↑⊤◌
-use mathlib.Tactic.Lift.CanLift
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod WithTop where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use coe_nonneg
-  pub from mathlib.Algebra.Order.Ring.WithTop.WithTop use untop_d-zero-mul
-  pub from mathlib.Order.WithBot.WithTop use
-      coe-le-coe, coe-ne-top, ne-top_iff_exists, untop_d-eq_self_iff
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map, map₂, untop_d
+    Coded, Enc, Le, Mere, One, Zero, by_prf, eq-true, in_all, refl, Ω, ℕ, ℤ, ∀ᵖ, ⊤ᵖ, 𝟘, 𝟙, ◌<ᵖ◌,
+    ◌<◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟪◌⟫
+pub mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use le_of_lt, zero-lt-one
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le_of_lt, zero-lt-one
+pub mod Prod where
+  pub from mathlib.Order.Basic.Prod use mk-le-mk
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod WithTop where
-  -- Conversion from `WithTop α` to `α`, mapping `⊤` to zero.
-  unfoldable pub untop₀ {ℓ} : {α : Type ℓ} ⦃zeroα : Zero α⦄ → WithTop α → α
-  untop₀ a = untop_d 𝟘 a
+-- Class for expressing that the `𝟘` of a type is less or equal to its `𝟙`.
+pub record ZeroLeOneClass {ℓ} (α : Type ℓ) ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄
+    : Type 0 where
+  -- Zero is less than or equal to one.
+  pub zero_le_one' : 𝟘 {α = α} ≤ 𝟙
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub untop₀-eq-zero : ⦃zeroα : Zero α⦄ {a : WithTop α} → untop₀ a ≡ 𝟘 ↔ a ≡ 𝟘 ∨₁ a ≡ ⊤
-    unfolding WithTop untop₀ some
-    untop₀-eq-zero = simp untop_d-eq_self_iff Iff.rfl
+abbrev pub ZeroLeOneClassᵖ {ℓ} : (α : Type ℓ) ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄ → Ω
+ZeroLeOneClassᵖ α = ⟪ ZeroLeOneClass α ⟫
 
-    pub untop₀-eq-zeroᵖ : ⦃zeroα : Zero α⦄ {a : WithTop α} → untop₀ a ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘 ∨ᵖ a ≡ᵖ ⊤
-    untop₀-eq-zeroᵖ {a} = eqv (untop₀-eq-zero {a = a})
+pub mod ZeroLeOneClass where
+  mod _ {ℓ} {α : Type ℓ} ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄ where
+    instance abbrev pub encodes : Enc (ZeroLeOneClass α)
+    encodes = by_prf λ x _ _. x
 
-    pub untop₀-top : ⦃zeroα : Zero α⦄ → untop₀ {α = α} ⊤ ≡ 𝟘
-    unfolding untop₀ rec_top_coe untop_d
-    untop₀-top = refl
+    instance pub mere : Mere (ZeroLeOneClass α)
+    mere = Root.mere λ x _ _. x
 
-    pub untop₀-zero : ⦃zeroα : Zero α⦄ → untop₀ {α = α} 𝟘 ≡ 𝟘
-    unfolding untop₀ rec_top_coe untop_d
-    untop₀-zero = refl
+    pub mk : (zero_le_one : 𝟘 {α = α} ≤ 𝟙) → ZeroLeOneClass α
+    mk zero_le_one = record { zero_le_one' = zero_le_one }
 
-    pub untop₀-coe : ⦃zeroα : Zero α⦄ (a : α) → untop₀ (↑⊤ a) ≡ a
-    unfolding untop₀ rec_top_coe untop_d
-    untop₀-coe a = refl
+  pub zero-le-one {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄
+      ⦃i : ZeroLeOneClass α⦄
+      → 𝟘 {α = α} ≤ 𝟙
+  zero-le-one ⦃i⦄ = i.zero_le_one'
 
-    pub coe-untop₀_of_ne-top : ⦃zeroα : Zero α⦄ {a : WithTop α} (ha : a ≢ ⊤) → ↑⊤ (untop₀ a) ≡ a
-    unfolding untop₀ rec_top_coe untop_d
-    coe-untop₀_of_ne-top ha = obtain (ne-top_iff_exists.0 ha) λ b hb. rw (← hb) refl
+pub from ZeroLeOneClass use encodes as ZeroLeOneClass-encodes, mere as ZeroLeOneClass-mere
 
-    pub untop_d-add : ⦃addα : Add α⦄ {a b : WithTop α} {c : α} (ha : a ≢ ⊤) (hb : b ≢ ⊤)
-        → untop_d c (a + b) ≡ untop_d c a + untop_d c b
-    unfolding Option.map₂ map₂ rec_top_coe untop_d
-    untop_d-add {a} {b} ha hb =
-        obtain {P = λ a'. ↑⊤ a' ≡ a} (CanLift.prf {cond = λ x. ¬ᵖ (x ≡ᵖ ⊤)} a (enc ha)) λ (_ : α) h.
-          rw (← h) (
-            obtain {P = λ b'. ↑⊤ b' ≡ b} (CanLift.prf {cond = λ x. ¬ᵖ (x ≡ᵖ ⊤)} b (enc hb))
-              λ (_ : α) h. rw (← h))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ where
+  -- `zero-le-one` with the type argument implicit.
+  pub zero-le-one : 𝟘 {α = α} ≤ 𝟙
+  zero-le-one = ZeroLeOneClass.zero-le-one
 
-    pub untop₀-add : ⦃azα : AddZeroClass α⦄ {a b : WithTop α} (ha : a ≢ ⊤) (hb : b ≢ ⊤)
-        → untop₀ (a + b) ≡ untop₀ a + untop₀ b
-    unfolding untop₀
-    untop₀-add ha hb = simp untop_d-add
+  pub zero-le-oneᵖ : 𝟘 {α = α} ≤ᵖ 𝟙 ≡ ⊤ᵖ
+  zero-le-oneᵖ = eq-true zero-le-one
 
-    pub untop₀-nat_cast : ⦃mα : AddMonoidWithOne α⦄ (n : ℕ) → untop₀ {α = α} (ℕ↑ n) ≡ ℕ↑ n
-    unfolding untop₀ rec_top_coe untop_d
-    untop₀-nat_cast n = refl
+pub mod ZeroLeOneClass where
+  instance pub fact_zero_le_one {ℓ} :
+      {α : Type ℓ} ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄ ⦃zloα : ZeroLeOneClass α⦄
+      → Fact (𝟘 {α = α} ≤ᵖ 𝟙)
+  fact_zero_le_one = search zero-le-one
 
-    pub untop₀-one : ⦃mα : AddMonoidWithOne α⦄ → untop₀ {α = α} 𝟙 ≡ 𝟙
-    untop₀-one = rw (← Nat.cast-one {R = WithTop α}, ← Nat.cast-one) (untop₀-nat_cast 1)
+pub from ZeroLeOneClass use fact_zero_le_one as ZeroLeOneClass-fact_zero_le_one
 
-    pub untop₀-of_nat :
-        ⦃mα : AddMonoidWithOne α⦄ (n : ℕ) ⦃altn : AtLeastTwo n⦄ → untop₀ (ℕ↑ n) ≡ ℕ↑ {R = α} n
-    unfolding untop₀ rec_top_coe untop_d
-    untop₀-of_nat n = refl
+-- `zero-le-one` with the type argument explicit.
+pub zero-le-one' {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃leα : Le α⦄
+    ⦃zloα : ZeroLeOneClass α⦄
+    → 𝟘 {α = α} ≤ 𝟙
+zero-le-one' α = zero-le-one
 
-    pub untop₀-neg : ⦃gα : AddCommGroup α⦄ (a : WithTop α) → untop₀ (- a) ≡ - untop₀ a
-    unfolding WithTop untop₀ map rec_top_coe untop_d
-    untop₀-neg none = sym neg-zero
-    untop₀-neg (mathlib.Prelude.Base.some a) = refl
+pub mod Prod where
+  instance pub zero_le_one_class {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄
+      ⦃leR : Le R⦄ ⦃zloR : ZeroLeOneClass R⦄ ⦃zeroS : Zero S⦄ ⦃oneS : One S⦄ ⦃leS : Le S⦄
+      ⦃zloS : ZeroLeOneClass S⦄
+      → ZeroLeOneClass (R × S)
+  zero_le_one_class = ZeroLeOneClass.mk (mk-le-mk.1 (zero-le-one, zero-le-one))
 
-    pub untop₀-mul : ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithTop α)
-        → untop₀ (a * b) ≡ untop₀ a * untop₀ b
-    unfolding untop₀
-    untop₀-mul a b = simp untop_d-zero-mul
+pub from Prod use zero_le_one_class as Prod-zero_le_one_class
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ where
-    -- Elements of ordered additive commutative groups are nonnegative iff their untop₀ is
-    -- nonnegative.
-    pub untop₀_nonneg : ⦃oα : PartialOrder α⦄ {a : WithTop α} → 𝟘 ≤ untop₀ a ↔ 𝟘 ≤ a
-    unfolding WithTop untop₀ rec_top_coe untop_d
-    untop₀_nonneg {a = none} = (λ _. le-top, λ _. le_refl 𝟘)
-    untop₀_nonneg {a = mathlib.Prelude.Base.some x} = Iff.symm coe_nonneg
+pub mod Pi where
+  instance pub zero_le_one_class {ℓ κ} :
+      {ι : Type ℓ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃zeroR : (i : ι) → Zero (R i)⦄
+      ⦃oneR : (i : ι) → One (R i)⦄ ⦃leR : (i : ι) → Le (R i)⦄
+      ⦃zloR : (i : ι) → ZeroLeOneClass (R i)⦄
+      → ZeroLeOneClass ((i : ι) → R i)
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  zero_le_one_class {R} = ZeroLeOneClass.mk (in_all λ i. zero-le-one {α = R i})
 
-    pub le_of_untop₀-le-untop₀ :
-        ⦃oα : PartialOrder α⦄ {a b : WithTop α} (ha : a ≢ ⊤) (h : untop₀ a ≤ untop₀ b) → a ≤ b
-    unfolding WithTop untop₀ rec_top_coe some untop_d
-    le_of_untop₀-le-untop₀ {a = none} ha h = absurd (ha refl)
-    le_of_untop₀-le-untop₀ {a = mathlib.Prelude.Base.some x} {b = none} ha h = le-top
-    le_of_untop₀-le-untop₀ {a = mathlib.Prelude.Base.some x} {b = mathlib.Prelude.Base.some y} ha
-          h =
-        coe-le-coe.1 h
+pub from Pi use zero_le_one_class as Pi-zero_le_one_class
 
-    pub untop₀-le-untop₀ :
-        ⦃oα : PartialOrder α⦄ {a b : WithTop α} (hb : b ≢ ⊤) (h : a ≤ b) → untop₀ a ≤ untop₀ b
-    unfolding WithTop untop₀ rec_top_coe some untop_d
-    untop₀-le-untop₀ {b = none} hb h = absurd (hb refl)
-    untop₀-le-untop₀ {a = none} {b = mathlib.Prelude.Base.some y} hb h =
-        absurd (coe-ne-top (top-le_iff.0 h))
-    untop₀-le-untop₀ {a = mathlib.Prelude.Base.some x} {b = mathlib.Prelude.Base.some y} hb h =
-        coe-le-coe.0 h
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃oα : PartialOrder α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ where
+  -- See `zero-lt-one'` for a version with the type explicit.
+  pub zero-lt-one : 𝟘 {α = α} < 𝟙
+  zero-lt-one = search (zero-le-one, lt_of_le_of_ne, NeZero.ne')
 
-    pub untop₀-le-untop₀_iff : ⦃oα : PartialOrder α⦄ {a b : WithTop α} (ha : a ≢ ⊤) (hb : b ≢ ⊤)
-        → untop₀ a ≤ untop₀ b ↔ a ≤ b
-    unfolding WithTop untop₀ rec_top_coe some untop_d
-    untop₀-le-untop₀_iff {a = none} ha hb = absurd (ha refl)
-    untop₀-le-untop₀_iff {a = mathlib.Prelude.Base.some x} {b = none} ha hb = absurd (hb refl)
-    untop₀-le-untop₀_iff {a = mathlib.Prelude.Base.some x} {b = mathlib.Prelude.Base.some y} ha hb =
-        Iff.symm coe-le-coe
+  pub zero-lt-oneᵖ : 𝟘 {α = α} <ᵖ 𝟙 ≡ ⊤ᵖ
+  zero-lt-oneᵖ = eq-true zero-lt-one
 
-    pub untop₀-max : ⦃oα : LinearOrder α⦄ {a b : WithTop α} (ha : a ≢ ⊤) (hb : b ≢ ⊤)
-        → untop₀ (a ⊔ b) ≡ untop₀ a ⊔ untop₀ b
-    unfolding Option.map₂ WithTop untop₀ map₂ rec_top_coe untop_d
-    untop₀-max {a = none} ha hb = absurd (ha refl)
-    untop₀-max {a = mathlib.Prelude.Base.some x} {b = none} ha hb = absurd (hb refl)
-    untop₀-max {a = mathlib.Prelude.Base.some x} {b = mathlib.Prelude.Base.some y} ha hb = refl
+pub mod ZeroLeOneClass where
+  instance pub fact_zero_lt_one {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃oα : PartialOrder α⦄
+      ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
+      → Fact (𝟘 {α = α} <ᵖ 𝟙)
+  fact_zero_lt_one {α} = search (zero-lt-one {α = α})
 
-    pub untop₀-min : ⦃oα : LinearOrder α⦄ {a b : WithTop α} (ha : a ≢ ⊤) (hb : b ≢ ⊤)
-        → untop₀ (a ⊓ b) ≡ untop₀ a ⊓ untop₀ b
-    unfolding untop₀ rec_top_coe untop_d
-    untop₀-min {a} {b} ha hb =
-        obtain {P = λ a'. ↑⊤ a' ≡ a} (CanLift.prf {cond = λ x. ¬ᵖ (x ≡ᵖ ⊤)} a (enc ha)) λ (_ : α) h.
-          rw (← h) (
-            obtain {P = λ b'. ↑⊤ b' ≡ b} (CanLift.prf {cond = λ x. ¬ᵖ (x ≡ᵖ ⊤)} b (enc hb))
-              λ (_ : α) h. rw (← h))
+pub from ZeroLeOneClass use fact_zero_lt_one as ZeroLeOneClass-fact_zero_lt_one
+
+-- See `zero-lt-one` for a version with the type implicit.
+pub zero-lt-one' {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃oα : PartialOrder α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
+    → 𝟘 {α = α} < 𝟙
+zero-lt-one' α = zero-lt-one
+
+pub one-pos {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃oneα : One α⦄ ⦃oα : PartialOrder α⦄
+    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
+    → 𝟘 {α = α} < 𝟙
+one-pos = zero-lt-one
+
+pub mod Nat where
+  instance pub zero_le_one_class : ZeroLeOneClass ℕ
+  zero_le_one_class = search (le_of_lt, zero-lt-one)
+
+pub from Nat use zero_le_one_class as Nat-zero_le_one_class
+
+pub mod Int where
+  instance pub zero_le_one_class : ZeroLeOneClass ℤ
+  zero_le_one_class = search (zero-lt-one, le_of_lt)
+
+pub from Int use zero_le_one_class as Int-zero_le_one_class
+
+pub mod Rat where
+  instance pub zero_le_one_class : ZeroLeOneClass ℚ
+  unfolding reals.Rational.Rat.leb reals.Rational.Rat.◌//◌
+  zero_le_one_class = ZeroLeOneClass.mk (of_decide-eq-true refl)
+
+pub from Rat use zero_le_one_class as Rat-zero_le_one_class
 
 -- ── rulesets
-pub ruleset simps = (WithTop.untop₀-zero, WithTop.untop₀-eq-zero, WithTop.untop₀-eq-zeroᵖ,
-    WithTop.untop_d-add, WithTop.untop₀-add, WithTop.untop₀-min, WithTop.untop₀-nat_cast,
-    WithTop.untop₀-one, WithTop.untop₀-coe, WithTop.untop₀-le-untop₀, WithTop.untop₀-top,
-    WithTop.untop₀-neg, WithTop.untop₀_nonneg, WithTop.untop₀-max, WithTop.untop₀-mul,
-    WithTop.untop₀-of_nat)
-
-pub ruleset gcongr = (WithTop.untop₀-le-untop₀)
-
-pub ruleset grw_rules = (WithTop.untop₀-le-untop₀)
+pub ruleset simps = (zero-le-one, zero-le-oneᵖ, zero-lt-one, zero-lt-oneᵖ)

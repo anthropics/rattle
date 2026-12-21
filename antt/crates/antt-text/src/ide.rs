@@ -1,414 +1,733 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The core text format as a language-server front end (`antt_ide::FrontEnd`; `docs/tooling.md`).
-//! What it knows: every token the lexer sees, classified by how the scopes resolved the
-//! identifiers; for a top-level name — definition, sort, constructor (known by its sort, `X.c`:
-//! the spelling that is unique, `docs/kernel/signatures.md` "Names"), record — where it is
-//! declared and its declared type; the first error of the file, at the offending term. What it
-//! does not: binding sites and types of LOCAL variables, and types "under the current
-//! substitution" — those are the elaborator's resolution table and info tree
-//! (`docs/elaborator` §3.3, §7.3) and arrive with its front end.
+//! Tokens. The lexer also knows the two whitespace-sensitive rules of the format: a projection
+//! `t.f` has no white space around the dot and a binder's dot has some after it, and a
+//! declaration starts at a line that begins in column 0 (handled by [`blocks`]).
 
-use crate::hashed::{Map, TextMap};
-use crate::lexer::{Piece, Tok, blocks, lex_with_comments, piece};
-use crate::pool::{Pool, Schedule};
-use crate::scope::RefKind;
-use crate::{FrontErrorKind, Session};
-use antt_ide::{Analysis, DefSite, Diagnostic, FrontEnd, Hover, Severity, Span, Token, TokenKind};
-use std::collections::BTreeMap;
+use crate::ast::Span;
+pub use crate::invisible_table::Invisible;
+use crate::invisible_table::{INVISIBLE, UNICODE_VERSION};
+use crate::{FrontError, FrontErrorKind};
 
-/// The core text front end. Handles `.core.antt` files — the core format's extension (kernel
-/// fixtures included), the surface language owning plain `.antt` (`docs/elaborator` §7.4 names
-/// `antt explain`'s loadable output so). The extension alone decides; a fixture's `-- expect:`
-/// header pins its verdict and says nothing about the file type. The two front ends' claims are
-/// disjoint, so the order the binary asks in does not matter. Files are checked on `pool`: the
-/// language server is the one long-lived process, so its pool's threads serve every analysis of
-/// every document for the editor session's whole life.
-pub struct CoreText {
-    pool: Pool,
-    /// the stack budget of the thread analyses run on (the pool's helpers take their own)
-    stack: antt_terms::StackBudget,
-    open: Box<Opens>,
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Tok {
+    Ident(String),
+    /// `x@k`, written with no white space: the name `x` past `k` nearer bindings of its spelling.
+    Marked(String, u32),
+    /// `.f` written immediately after the preceding token.
+    Proj(String),
+    Num(u32),
+    /// `\nat 5`, without the backslash: a native extension's name, a space, and a literal as that extension writes it.
+    Lit(String),
+    LParen,
+    RParen,
+    LBrace,
+    RBrace,
+    Colon,
+    Semi,
+    Comma,
+    Eq,
+    Arrow,
+    Lambda,
+    Dot,
+    Max,
+    Plus,
+    Bar,
+    Hole,
+    // ---- the cubical forms ----
+    LBrack,
+    RBrack,
+    At,
+    MapsTo,
+    And,
+    Or,
+    Top,
+    Bot,
+    LAngle,
+    RAngle,
+    Star,
+    KwI,
+    KwCof,
+    /// `Υ`, before the name of a definition: its proposition symbol.
+    KwSym,
+    KwExt,
+    KwPathP,
+    KwPath,
+    KwCoe,
+    KwFCoe,
+    KwTCoe,
+    KwHCom,
+    KwV,
+    KwVIn,
+    KwVProj,
+    KwBox,
+    KwCap,
+    KwInS,
+    KwOutS,
+    KwSub,
+    /// `×` — the positional record type former (the surface language's Σ notation).
+    Times,
+    /// A word reserved for a later stage's syntax.
+    Reserved(String),
+    KwLet,
+    KwIn,
+    KwThe,
+    KwType,
+    KwRecord,
+    KwSealed,
+    KwSymbol,
+    KwAxiom,
 }
 
-/// Makes the session of one analysis out of fresh tables, with the kernel that decides behind them.
-pub type Opens = dyn Fn(antt_terms::Globals) -> Session;
-
-impl CoreText {
-    /// The front end, checking on `pool`'s threads as well as the caller's (`Pool::new(0)`: the
-    /// caller's alone), the caller's checks probing `stack` — its thread's budget, which
-    /// `antt_terms::with_large_stack` hands over (`StackBudget::UNLIMITED` to probe nothing).
-    pub fn on(pool: Pool, stack: antt_terms::StackBudget, open: Box<Opens>) -> CoreText {
-        CoreText { pool, stack, open }
-    }
-}
-
-impl FrontEnd for CoreText {
-    fn name(&self) -> &str {
-        "core"
-    }
-    fn handles(&self, path: &str, text: &str) -> bool {
-        let _ = text;
-        path.ends_with(".core.antt")
-    }
-    fn analyze(&self, _path: &str, text: &str) -> Box<dyn Analysis> {
-        Box::new(analyze(text, &self.pool, self.stack, &self.open))
-    }
-}
-
-/// Everything precomputed: the session is dropped, the answers are plain data.
-pub struct CoreAnalysis {
-    tokens: Vec<Token>,
-    /// occurrence span → the top-level name it refers to
-    refs: Vec<(Span, String)>,
-    /// name → declaration site, and name → declared type (printed)
-    sites: TextMap<String, Span>,
-    types: TextMap<String, String>,
-    diagnostics: Vec<Diagnostic>,
-    /// why the analysis could not begin or could not go on ([`Analysis::refused`])
-    refused: Option<String>,
-}
-
-pub fn analyze(
-    text: &str,
-    pool: &Pool,
-    stack: antt_terms::StackBudget,
-    open: &Opens,
-) -> CoreAnalysis {
-    let arena = antt_terms::syntax::ArenaCapacity::for_this_process();
-    analyze_in(text, pool, stack, arena, open)
-}
-
-impl CoreAnalysis {
-    /// The analysis that could not begin or could not go on: one `ResourceLimit` diagnostic at the
-    /// top of the text saying why, and no other answer ([`Analysis::refused`] says the same).
-    fn only(text: &str, message: String) -> CoreAnalysis {
-        CoreAnalysis {
-            tokens: Vec::new(),
-            refs: Vec::new(),
-            sites: TextMap::default(),
-            types: TextMap::default(),
-            diagnostics: vec![Diagnostic {
-                span: Span::visible(text, 0, 0),
-                severity: Severity::Error,
-                kind: FrontErrorKind::ResourceLimit.name(),
-                message: message.clone(),
-                related: Vec::new(),
-            }],
-            refused: Some(message),
+impl Tok {
+    pub fn describe(&self) -> String {
+        match self {
+            Tok::Ident(x) => format!("identifier `{x}`"),
+            Tok::Marked(x, k) => format!("marked name `{x}@{k}`"),
+            Tok::Proj(f) => format!("projection `.{f}`"),
+            Tok::Num(n) => format!("number {n}"),
+            Tok::Lit(_) => "native literal (as an argument it stands in parentheses)".into(),
+            Tok::LParen => "`(`".into(),
+            Tok::RParen => "`)`".into(),
+            Tok::LBrace => "`{`".into(),
+            Tok::RBrace => "`}`".into(),
+            Tok::Colon => "`:`".into(),
+            Tok::Semi => "`;`".into(),
+            Tok::Comma => "`,`".into(),
+            Tok::Eq => "`=`".into(),
+            Tok::Arrow => "`→`".into(),
+            Tok::Lambda => "`λ`".into(),
+            Tok::Dot => "`.`".into(),
+            Tok::Max => "`⊔`".into(),
+            Tok::Plus => "`+`".into(),
+            Tok::Hole => "`?`".into(),
+            Tok::Bar => "`|`".into(),
+            Tok::LBrack => "`[`".into(),
+            Tok::RBrack => "`]`".into(),
+            Tok::At => "`@`".into(),
+            Tok::MapsTo => "`↦`".into(),
+            Tok::And => "`∧`".into(),
+            Tok::Or => "`∨`".into(),
+            Tok::Top => "`⊤`".into(),
+            Tok::Bot => "`⊥`".into(),
+            Tok::LAngle => "`⟨`".into(),
+            Tok::RAngle => "`⟩`".into(),
+            Tok::Star => "`*`".into(),
+            Tok::KwI => "`𝕀`".into(),
+            Tok::KwCof => "`𝔽`".into(),
+            Tok::KwSym => "`Υ`".into(),
+            Tok::KwExt => "`Ext`".into(),
+            Tok::KwPathP => "`PathP`".into(),
+            Tok::KwPath => "`Path`".into(),
+            Tok::KwCoe => "`coe`".into(),
+            Tok::KwFCoe => "`fcoe`".into(),
+            Tok::KwTCoe => "`tcoe`".into(),
+            Tok::KwHCom => "`hcom`".into(),
+            Tok::KwV => "`V`".into(),
+            Tok::KwVIn => "`vin`".into(),
+            Tok::KwVProj => "`vproj`".into(),
+            Tok::KwBox => "`box`".into(),
+            Tok::KwCap => "`cap`".into(),
+            Tok::KwInS => "`in_s`".into(),
+            Tok::KwOutS => "`out_s`".into(),
+            Tok::KwSub => "`Sub`".into(),
+            Tok::Times => "`×`".into(),
+            Tok::Reserved(w) => format!("`{w}` (a word reserved for a later stage)"),
+            Tok::KwLet => "`let`".into(),
+            Tok::KwIn => "`in`".into(),
+            Tok::KwThe => "`the`".into(),
+            Tok::KwType => "`Type`".into(),
+            Tok::KwRecord => "`record`".into(),
+            Tok::KwSealed => "`sealed`".into(),
+            Tok::KwSymbol => "`symbol`".into(),
+            Tok::KwAxiom => "`axiom`".into(),
         }
     }
 }
 
-/// [`analyze`] on a session whose term arena has the capacity `arena`.
-pub fn analyze_in(
-    text: &str,
-    pool: &Pool,
-    stack: antt_terms::StackBudget,
-    arena: antt_terms::syntax::ArenaCapacity,
-    open: &Opens,
-) -> CoreAnalysis {
-    // Check the file on a fresh session, on `pool` and this thread. The kernel needs its large
-    // stack; the language server already runs us on it (antt's `lsp` subcommand), and so does
-    // every test through `with_large_stack`; the pool's threads have their own. `stack` is this
-    // thread's budget: a definition too deep for it is a diagnostic, not a dead server.
-    let limits = antt_terms::store::Limits::on(stack).with_arena(arena);
-    let mut session = match antt_terms::Globals::try_with_limits(limits) {
-        Ok(globals) => open(globals),
-        // nothing was checked: the one thing to show is why
-        Err(why) => return CoreAnalysis::only(text, crate::not_analyzed(arena, &why)),
-    };
-    // (the arena can fill outside any item's check, while the text is loaded: that unwinds past
-    // the session, which is not read again, and the file's one answer is why)
-    let loaded =
-        antt_terms::store::catch_resource_limit(|| session.load_on(text, pool, Schedule::Fifo));
-    let outcome = match loaded {
-        Ok(outcome) => outcome,
-        Err(limit) => return CoreAnalysis::only(text, crate::analysis_stopped(&limit, arena)),
-    };
-    let diagnostics = match &outcome {
-        Ok(_) => Vec::new(),
-        Err(e) => {
-            let (s, en) = e.span.unwrap_or((0, 0));
-            vec![Diagnostic {
-                span: Span::visible(text, s, en),
-                severity: Severity::Error,
-                kind: match e.kind {
-                    FrontErrorKind::Kernel(k) => format!("{k:?}"),
-                    k => k.name().to_owned(),
-                },
-                message: crate::with_editor_note(
-                    crate::names::one_line(&e.message).into_owned(),
-                    arena,
-                ),
-                related: Vec::new(),
-            }]
-        }
-    };
-    // resolved occurrences (also those of a rejected item, up to the error)
-    let mut kinds: BTreeMap<(u32, u32), RefKind> = BTreeMap::new();
-    let mut refs: Vec<(Span, String)> = Vec::new();
-    for r in session.refs() {
-        let span = Span::new(r.span.start, r.span.end);
-        kinds.insert((span.start, span.end), r.kind);
-        if let Some(t) = r.target {
-            refs.push((span, t));
-        }
+/// Identifier characters: any character a text may hold that is not white space, one of the
+/// reserved punctuation marks or the backslash. So `ℕ`, `is-equiv`, `x'`, `α₁` are all identifiers.
+pub(crate) fn is_ident_char(c: char) -> bool {
+    c != ' ' && c != '\n' && c != '\\' && !is_forbidden(c) && !PUNCTUATION.contains(c)
+}
+
+/// The number that `word` is, if it is made of ASCII digits alone; `None` if it is not. A number has one spelling, wherever it stands: `0`, or digits that do not begin
+/// with `0`, and it fits 32 bits (docs/listing.md, "A number has one spelling too"). `Err`: the words of the lexical error for any other such word.
+fn number(word: &str) -> Result<Option<u32>, String> {
+    if word.is_empty() || !word.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(None);
     }
-    refs.sort_by_key(|(s, _)| s.start);
-    refs.dedup_by_key(|(s, _)| s.start);
-    // declaration sites and types of every admitted top-level name
-    let mut sites = TextMap::default();
-    let mut types = TextMap::default();
-    let mut site_kind: Map<(u32, u32), TokenKind> = Map::new();
-    // (one type too deep to print costs that name's hover its type, and the analysis nothing else)
-    let type_of = |name: &str| match session.type_of_name(name, stack) {
-        Ok(t) => Some(t),
-        Err(e) if e.kind == antt_terms::ErrorKind::ResourceLimit => {
-            Some(crate::session::TOO_DEEP.to_string())
-        }
-        Err(_) => None,
-    };
-    for name in refs
-        .iter()
-        .map(|(_, n)| n.clone())
-        .collect::<std::collections::BTreeSet<_>>()
-    {
-        if let Some(s) = session.site(&name) {
-            sites.insert(name.clone(), Span::new(s.start, s.end));
-        }
-        if let Some(t) = type_of(&name) {
-            types.insert(name.clone(), t);
-        }
+    let as_a_name = || format!("For a name with these digits, write `\"{word}\"`");
+    const LIMIT: &str = "a number is less than 4294967296";
+    if word.len() > 1 && word.starts_with('0') {
+        let plain = match word.trim_start_matches('0') {
+            "" => "0",
+            rest => rest,
+        };
+        // (no number is proposed that is itself too large)
+        return Err(match plain.parse::<u32>() {
+            Ok(_) => format!(
+                "the number {word} begins with a zero: write `{plain}`. {}",
+                as_a_name()
+            ),
+            Err(_) => format!(
+                "the number {word} begins with a zero, and is too large: {LIMIT}. {}",
+                as_a_name()
+            ),
+        });
     }
-    // every declared name gets its site recorded even if nothing refers to it yet, so that the
-    // declaration itself is colored by what it declares
-    for (name, kind) in declared_names(&session) {
-        if let Some(s) = session.site(&name) {
-            let span = Span::new(s.start, s.end);
-            sites.entry(name.clone()).or_insert(span);
-            site_kind.insert((span.start, span.end), kind);
-            types
-                .entry(name.clone())
-                .or_insert_with(|| type_of(&name).unwrap_or_default());
+    match word.parse::<u32>() {
+        Ok(n) => Ok(Some(n)),
+        Err(_) => Err(format!(
+            "the number {word} is too large: {LIMIT}. {}",
+            as_a_name()
+        )),
+    }
+}
+
+/// The token of a word that is no name and no number.
+pub(crate) fn keyword(word: &str) -> Option<Tok> {
+    Some(match word {
+        "let" => Tok::KwLet,
+        "in" => Tok::KwIn,
+        "the" => Tok::KwThe,
+        "Type" => Tok::KwType,
+        "record" => Tok::KwRecord,
+        "sealed" => Tok::KwSealed,
+        "symbol" => Tok::KwSymbol,
+        "axiom" => Tok::KwAxiom,
+        // `+` is an identifier character (Agda's `+_comm`); alone it is the level operator
+        "+" => Tok::Plus,
+        // reserved words: no text may use them as names
+        "data" | "where" | "elim" | "com" => Tok::Reserved(word.to_string()),
+        // the cubical forms
+        "𝕀" => Tok::KwI,
+        "𝔽" => Tok::KwCof,
+        "Υ" => Tok::KwSym,
+        "*" => Tok::Star,
+        "Ext" => Tok::KwExt,
+        "PathP" => Tok::KwPathP,
+        "Path" => Tok::KwPath,
+        "coe" => Tok::KwCoe,
+        "fcoe" => Tok::KwFCoe,
+        "tcoe" => Tok::KwTCoe,
+        "hcom" => Tok::KwHCom,
+        // the universe
+        "V" => Tok::KwV,
+        "vin" => Tok::KwVIn,
+        "vproj" => Tok::KwVProj,
+        "box" => Tok::KwBox,
+        "cap" => Tok::KwCap,
+        "in_s" => Tok::KwInS,
+        "out_s" => Tok::KwOutS,
+        "Sub" => Tok::KwSub,
+        _ => return None,
+    })
+}
+
+/// The reserved punctuation marks: each ends a word. What each begins, [`piece`] says.
+pub const PUNCTUATION: &str = "(){}:;,.=→λ×⊔?|[]@↦∧∨⊤⊥⟨⟩\"";
+
+/// Why a reader cannot count on seeing `c` where it stands, if they cannot: its class in the
+/// generated table (`invisible_table.rs`, which says what each class is).
+pub fn invisible(c: char) -> Option<Invisible> {
+    if c.is_ascii() {
+        return None;
+    }
+    let c = u32::from(c);
+    let at = INVISIBLE.partition_point(|&(_, last, _)| last < c);
+    match INVISIBLE.get(at) {
+        Some(&(first, _, class)) if first <= c => Some(class),
+        _ => None,
+    }
+}
+
+/// True if `c` may not appear anywhere in antt text, core or surface, code or comment. People review
+/// antt text by eye, so a text holds only what a reader sees: the space, the newline, and
+/// characters that are neither control characters, nor other white space, nor [`invisible`].
+pub fn is_forbidden(c: char) -> bool {
+    match c.is_ascii() {
+        true => c != '\n' && c.is_ascii_control(),
+        false => c.is_control() || c.is_whitespace() || invisible(c).is_some(),
+    }
+}
+
+/// The error message for `c`, if it [`is_forbidden`]: which character, why it is refused, and what
+/// to do.
+pub fn forbidden(c: char) -> Option<String> {
+    if !is_forbidden(c) {
+        return None;
+    }
+    let code = u32::from(c);
+    Some(match (c, invisible(c)) {
+        ('\t', _) => "tab character (U+0009): write spaces".into(),
+        ('\r', _) => "carriage return (U+000D): use LF line endings".into(),
+        ('\u{FEFF}', _) => "byte-order mark (U+FEFF): save the file as UTF-8 without a BOM, or delete it if it is not the file's first character".into(),
+        (_, Some(Invisible::Format)) => format!(
+            "format control U+{code:04X}: it can change how the text around it is drawn, and may draw nothing itself; delete it"
+        ),
+        (_, Some(Invisible::Ignorable)) => {
+            format!("invisible character U+{code:04X}: displays draw nothing for it; delete it")
         }
+        (_, Some(Invisible::Blank)) => format!(
+            "blank character U+{code:04X}: it has no glyph of its own but is not white space; write a space, or delete it"
+        ),
+        (_, Some(Invisible::PrivateUse)) => format!(
+            "private-use code point U+{code:04X}: what is drawn for it depends on the font; use an assigned character"
+        ),
+        (_, Some(Invisible::Unassigned)) => format!(
+            "U+{code:04X} is not a character in Unicode {UNICODE_VERSION}, the version antt reads text by; use one that is (for a character of a later version, see tools/invisible-characters/README.md in antt's source)"
+        ),
+        (_, Some(Invisible::RightToLeft)) => format!(
+            "right-to-left character U+{code:04X}: displays lay out such characters, and the numbers and symbols next to them, from right to left, so a line can read in another order than it is written; use a left-to-right character (mathematics' ℵ ℶ ℷ ℸ are U+2135..2138)"
+        ),
+        (_, None) if c.is_control() => {
+            format!("control character U+{code:04X}: it is not drawn; delete it")
+        }
+        (_, None) => {
+            format!("whitespace character U+{code:04X}: only space and newline are allowed")
+        }
+    })
+}
+
+/// Which character `c` is, if it [`is_forbidden`]: the first clause of [`forbidden`]'s message,
+/// without the advice, which is about text (for a caller that meets `c` elsewhere: in a file's name).
+pub fn forbidden_what(c: char) -> Option<String> {
+    let message = forbidden(c)?;
+    let clause = message.split([':', ';']).next().unwrap_or(&message);
+    Some(clause.to_string())
+}
+
+/// Refuses `src` at the first character of it that [`is_forbidden`]. The whole text is read, which
+/// the lexer does not do: it passes over what a comment holds.
+pub fn check_characters(src: &str) -> Result<(), FrontError> {
+    match src.char_indices().find(|&(_, c)| is_forbidden(c)) {
+        None => Ok(()),
+        Some((at, c)) => Err(FrontError {
+            kind: FrontErrorKind::Parse,
+            message: forbidden(c).expect("it is forbidden"),
+            pos: Some(line_col(src, at)),
+            span: Some((at, at + c.len_utf8())),
+            definition: None,
+            limit: None,
+        }),
     }
-    // record fields are colored where they are declared but enter no name-keyed map: two
-    // records, or a record and a definition, may use the same field name
-    for s in session.field_sites() {
-        site_kind.insert((s.start as u32, s.end as u32), TokenKind::Field);
-    }
-    // tokens, block by block from the lexer, comments included (a block that fails to lex falls
-    // back to a comment-only scan, so that at least its comments stay gray); identifiers
-    // classified by the resolution recorded for their span. Text before the first block is
-    // comment or blank, or the load was refused for it.
-    let blks = blocks(text);
-    let mut tokens = comment_tokens(text, 0, blks.first().map_or(text.len(), |b| b.0));
-    for (start, block) in blks {
-        let end = start + block.len();
-        let toks = match lex_with_comments(text, start, end) {
-            Ok(lexed) => {
-                tokens.extend(
-                    lexed
-                        .comments
-                        .into_iter()
-                        .map(|c| comment_token(text, c.start, c.end)),
-                );
-                lexed.tokens
-            }
-            Err(_) => {
-                tokens.extend(comment_tokens(text, start, end));
+}
+
+/// Where the block comment that opens at `open` ends: the offset just past the `-}` that closes
+/// it, or `None` if `src` ends first. `src[open..]` starts with `{-`. Block comments nest, as in the
+/// surface language: a `{-` inside one opens another, which needs its own `-}`. The two characters
+/// of an opener are used up by it, so `{-}` opens a comment and does not close it.
+pub(crate) fn block_comment_end(src: &str, open: usize) -> Option<usize> {
+    assert!(
+        src[open..].starts_with("{-"),
+        "asked where a block comment ends from a place where none opens"
+    );
+    // (by bytes: all three characters are ASCII, and no byte of a longer character is)
+    let bytes = src.as_bytes();
+    let (mut depth, mut i) = (0usize, open);
+    while i + 1 < bytes.len() {
+        match (bytes[i], bytes[i + 1]) {
+            (b'{', b'-') => depth += 1,
+            (b'-', b'}') if depth == 1 => return Some(i + 2),
+            (b'-', b'}') => depth -= 1,
+            _ => {
+                i += 1;
                 continue;
             }
-        };
-        for (tok, sp) in toks {
-            let span = Span::new(sp.start, sp.end);
-            let kind = match tok {
-                // (a marked global's reference is noted at the name alone, without `@k`)
-                Tok::Ident(_) | Tok::Marked(..) => match (kinds.get(&(span.start, span.end)))
-                    .or_else(|| {
-                        kinds.get(&(
-                            span.start,
-                            (sp.start + text[sp.start..sp.end].rfind('@')?) as u32,
-                        ))
-                    }) {
-                    Some(RefKind::Local) => TokenKind::Variable,
-                    Some(RefKind::Def) => TokenKind::Definition,
-                    Some(RefKind::Con) => TokenKind::Constructor,
-                    Some(RefKind::Sort) => TokenKind::DataType,
-                    Some(RefKind::Record) => TokenKind::Record,
-                    Some(RefKind::Proj) => TokenKind::Projection,
-                    Some(RefKind::LevelParam) => TokenKind::Level,
-                    Some(RefKind::Hole) => TokenKind::Hole,
-                    None => match site_kind.get(&(span.start, span.end)) {
-                        Some(k) => *k,
-                        // binders, field names in telescopes, names past the first error
-                        None => TokenKind::Variable,
+        }
+        i += 2;
+    }
+    None
+}
+
+/// What one piece of a core text is. Most are a token, or the white space or a comment between
+/// tokens; a dot and the quoted name that touches it are two pieces and one token, and an unclosed
+/// quote or comment, a stray dot and a character that can start nothing are the lexer's errors.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Piece {
+    /// one space or newline
+    Space,
+    /// `-- …` to the end of its line, or `{- … -}`
+    Comment,
+    /// a `{-` that nothing closes: it runs to the end of the text
+    UnclosedComment,
+    /// `?`, `?0`
+    Hole,
+    /// `"…"`, closed on the line it starts on
+    Quoted,
+    /// a `"` with no second one on its line: it runs to the end of the line
+    UnclosedQuote,
+    /// `\nat 5`, `\string "…"`: a backslash, a word, one space, and a word that begins with a digit or a quoted text with its escapes
+    Literal,
+    /// `.f`, the dot touching what stands before it
+    Projection,
+    /// one of the reserved punctuation marks, a binder's dot and the dot before a quoted field's
+    /// name among them
+    Punctuation,
+    /// a dot that neither ends a binder's names nor begins a projection
+    StrayDot,
+    /// a run of identifier characters: a name, a keyword or a number
+    Word,
+    /// one character that can start nothing
+    Other,
+}
+
+/// The piece of `src` that starts at `i`, and where it ends. `i` is where a piece starts: the start
+/// of the text, of a line outside any comment, or the end of the piece before.
+///
+/// This is the ONE place that says where a token or a comment starts and ends. The lexer, the cut
+/// of a file into declarations ([`blocks`]) and the editor's scan for comments all walk a text by
+/// it, so they cannot disagree on whether a `--` or a `{-` opens a comment: it does where a piece
+/// starts, and not inside a word (`a--b`), a quoted name (`"{-"`) or a projection (`x.--`). No piece
+/// but a block comment runs over a line's end.
+pub(crate) fn piece(src: &str, i: usize) -> (Piece, usize) {
+    let rest = &src[i..];
+    let c = rest.chars().next().expect("a piece starts inside the text");
+    let run = |from: &str, keep: fn(char) -> bool| -> usize {
+        (from.chars().take_while(|&c| keep(c)))
+            .map(char::len_utf8)
+            .sum()
+    };
+    let line = || rest.find('\n').unwrap_or(rest.len());
+    match c {
+        ' ' | '\n' => (Piece::Space, i + 1),
+        _ if rest.starts_with("--") => (Piece::Comment, i + line()),
+        _ if rest.starts_with("{-") => match block_comment_end(src, i) {
+            Some(end) => (Piece::Comment, end),
+            None => (Piece::UnclosedComment, src.len()),
+        },
+        '?' => (Piece::Hole, i + 1 + run(&rest[1..], |c| c.is_ascii_digit())),
+        // (one scan, which stops at the closing quote: a printed body is one long line of quoted
+        // names, and looking for the line's end at each of them would be quadratic in it)
+        '"' => match rest[1..].find(['"', '\n']) {
+            Some(len) if rest.as_bytes()[1 + len] == b'"' => (Piece::Quoted, i + 2 + len),
+            Some(len) => (Piece::UnclosedQuote, i + 1 + len),
+            None => (Piece::UnclosedQuote, src.len()),
+        },
+        '\\' => {
+            let ext = run(&rest[1..], is_ident_char);
+            let text = rest[1 + ext..].strip_prefix(' ').filter(|_| ext > 0);
+            let len = text.and_then(
+                |text| match text.starts_with(|c: char| c.is_ascii_digit()) {
+                    true => Some(run(text, is_ident_char)),
+                    false => crate::quoted::extent(text),
+                },
+            );
+            match len {
+                Some(len) => (Piece::Literal, i + 2 + ext + len),
+                None => (Piece::Other, i + 1),
+            }
+        }
+        // `t.f`: the dot touches what stands before it and an identifier follows immediately (a
+        // quoted one is a piece of its own, which the lexer joins to the dot).
+        // (the previous CHARACTER, not byte: a name's last UTF-8 byte can be 0x85, which read as
+        // a char of its own is a Unicode space)
+        // A dot that ends a binder's names has white space after it: a space, the line's or the
+        // text's end, a block comment. A dot that is neither is stray.
+        '.' => {
+            let touching = (src[..i].chars().next_back()).is_some_and(|p| !p.is_whitespace());
+            let after = &rest[1..];
+            match run(after, is_ident_char) {
+                len if touching && len > 0 => (Piece::Projection, i + 1 + len),
+                _ if touching && after.starts_with('"') => (Piece::Punctuation, i + 1),
+                _ if after.is_empty() || after.starts_with([' ', '\n']) => {
+                    (Piece::Punctuation, i + 1)
+                }
+                _ if after.starts_with("{-") => (Piece::Punctuation, i + 1),
+                _ => (Piece::StrayDot, i + 1),
+            }
+        }
+        _ if is_ident_char(c) => (Piece::Word, i + run(rest, is_ident_char)),
+        _ if PUNCTUATION.contains(c) => (Piece::Punctuation, i + c.len_utf8()),
+        _ => (Piece::Other, i + c.len_utf8()),
+    }
+}
+
+/// Lex the block `full[base..end]` of the file `full` (spans are absolute offsets into `full`).
+/// `base` is 0 or the start of a line outside any comment, as a block's start is.
+pub fn lex(full: &str, base: usize, end: usize) -> Result<Vec<(Tok, Span)>, FrontError> {
+    lex_with_comments(full, base, end).map(|l| l.tokens)
+}
+
+/// Tokens with their spans, and the spans of the comments between them.
+pub struct Lexed {
+    pub tokens: Vec<(Tok, Span)>,
+    pub comments: Vec<Span>,
+}
+
+/// [`lex`], also returning the spans of the comments it skipped (for the editor: comments are
+/// trivia to the parser but tokens to a highlighter).
+pub fn lex_with_comments(full: &str, base: usize, end: usize) -> Result<Lexed, FrontError> {
+    let mut comments: Vec<Span> = Vec::new();
+    let src = &full[..end];
+    let mut out: Vec<(Tok, Span)> = Vec::new();
+    let mut i = base;
+    let err = |at: usize, msg: String| FrontError {
+        kind: FrontErrorKind::Parse,
+        message: msg,
+        pos: Some(line_col(full, at)),
+        span: Some((at, at + full[at..].chars().next().map_or(1, char::len_utf8))),
+        definition: None,
+        limit: None,
+    };
+    while i < src.len() {
+        let (piece, end) = piece(src, i);
+        let (start, text) = (i, &src[i..end]);
+        let span = Span { start, end };
+        i = end;
+        let tok = match piece {
+            Piece::Space => continue,
+            Piece::Comment => {
+                comments.push(span);
+                continue;
+            }
+            Piece::UnclosedComment => {
+                return Err(err(
+                    start,
+                    "unterminated block comment (comments nest: each `{-` inside one needs its own `-}`)"
+                        .into(),
+                ));
+            }
+            // a hole, optionally numbered as the printer writes metas: ?, ?0, ?17
+            Piece::Hole => Tok::Hole,
+            Piece::UnclosedQuote => {
+                return Err(err(
+                    start,
+                    if src[start + 1..].contains('"') {
+                        "a quoted name must end on the line it starts on".into()
+                    } else {
+                        "a quoted name is not closed before the end of the text".into()
                     },
-                },
-                // `.c` of `X.c`, a constructor written by its sort, and `.X` of `Prim.X`, a
-                // builtin by its module, resolved as what they are
-                Tok::Proj(_) => match kinds.get(&(span.start, span.end)) {
-                    Some(RefKind::Con) => TokenKind::Constructor,
-                    Some(RefKind::Def) => TokenKind::Definition,
-                    _ => TokenKind::Projection,
-                },
-                Tok::Num(_) | Tok::Lit(..) => TokenKind::Number,
-                Tok::Hole => TokenKind::Hole,
-                Tok::Reserved(_)
-                | Tok::KwI
-                | Tok::KwCof
-                | Tok::KwSym
-                | Tok::KwSealed
-                | Tok::KwSymbol
-                | Tok::KwAxiom
-                | Tok::KwExt
-                | Tok::KwPathP
-                | Tok::KwPath
-                | Tok::KwCoe
-                | Tok::KwFCoe
-                | Tok::KwTCoe
-                | Tok::KwHCom
-                | Tok::KwInS
-                | Tok::KwOutS
-                | Tok::KwSub
-                | Tok::KwType
-                | Tok::KwLet
-                | Tok::KwIn
-                | Tok::KwThe
-                | Tok::KwRecord
-                | Tok::KwV
-                | Tok::KwVIn
-                | Tok::KwVProj
-                | Tok::KwBox
-                | Tok::KwCap
-                | Tok::Lambda => TokenKind::Keyword,
-                Tok::Top | Tok::Bot => TokenKind::Cofibration,
-                // punctuation and operators: left to the editor's grammar
-                _ => continue,
-            };
-            tokens.push(Token { span, kind });
+                ));
+            }
+            // a QUOTED name: what stands up to the next double quote spells one identifier, whatever
+            // delimiters or keyword it would otherwise be ([`crate::names`]: how a surface module's
+            // qualified and operator names — `"Core.Path.refl"`, `"◌×'◌"` — travel through this
+            // format). Touching a preceding dot it is a projection, `x."f"`.
+            Piece::Quoted => {
+                let name = &text[1..text.len() - 1];
+                if let Some((k, message)) = name
+                    .char_indices()
+                    .find_map(|(k, c)| Some((k, forbidden(c)?)))
+                {
+                    return Err(err(start + 1 + k, message));
+                }
+                // (`""` is the empty name; `\u{H}` a character that cannot stand for itself)
+                let name = crate::names::of_pieces(name)
+                    .map_err(|(k, message)| err(start + 1 + k, message))?;
+                if matches!(out.last(), Some((Tok::Dot, dot)) if dot.end == start) {
+                    out.pop();
+                    out.push((
+                        Tok::Proj(name.into_owned()),
+                        Span {
+                            start: start - 1,
+                            end,
+                        },
+                    ));
+                    continue;
+                }
+                Tok::Ident(name.into_owned())
+            }
+            Piece::Literal => Tok::Lit(text[1..].into()),
+            // (a word after a dot is kept as it is written, `r.in`. A word of digits alone is held to the one spelling that a number has)
+            Piece::Projection => {
+                number(&text[1..]).map_err(|message| err(start + 1, message))?;
+                Tok::Proj(text[1..].to_string())
+            }
+            Piece::StrayDot => {
+                let words = "a dot must be followed by white space (it ends a binder's names: `λ x. t`) or, with no white space on either side, by a field's name (a projection: `t.f`)".to_string();
+                return Err(err(start, words));
+            }
+            Piece::Punctuation => match text.chars().next().expect("a piece is not empty") {
+                '(' => Tok::LParen,
+                ')' => Tok::RParen,
+                '{' => Tok::LBrace,
+                '}' => Tok::RBrace,
+                ':' => Tok::Colon,
+                ';' => Tok::Semi,
+                ',' => Tok::Comma,
+                '=' => Tok::Eq,
+                '→' => Tok::Arrow,
+                'λ' => Tok::Lambda,
+                '⊔' => Tok::Max,
+                '|' => Tok::Bar,
+                '[' => Tok::LBrack,
+                ']' => Tok::RBrack,
+                '@' => Tok::At,
+                '↦' => Tok::MapsTo,
+                '∧' => Tok::And,
+                '∨' => Tok::Or,
+                '⊤' => Tok::Top,
+                '⊥' => Tok::Bot,
+                '⟨' => Tok::LAngle,
+                '⟩' => Tok::RAngle,
+                '×' => Tok::Times,
+                '.' => Tok::Dot,
+                c => unreachable!("`{c}` is no punctuation"),
+            },
+            // a MARK: `@` with a name's last character (or closing quote) right before it and a digit right
+            // after it. `x@k` is one token, the name `x` past `k` nearer bindings of its spelling
+            // (docs/listing.md, "What a name means in core text"). Everywhere else `@` is the
+            // extension application's.
+            Piece::Word
+                if text.starts_with(|c: char| c.is_ascii_digit())
+                    && matches!(&out[..], [.., (Tok::Ident(_), x), (Tok::At, at)]
+                        if x.end == at.start && at.end == start) =>
+            {
+                let written = !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit());
+                let Some(k) = text.parse::<u32>().ok().filter(|_| written) else {
+                    return Err(err(
+                        start,
+                        format!(
+                            "after `@` a mark has a number from 1 to 4294967295, as one writes it, not `{text}` (an extension application is written with spaces: `p @ r`)"
+                        ),
+                    ));
+                };
+                out.pop();
+                let Some((Tok::Ident(x), name)) = out.pop() else {
+                    unreachable!("matched above")
+                };
+                out.push((
+                    Tok::Marked(x, k),
+                    Span {
+                        start: name.start,
+                        end,
+                    },
+                ));
+                continue;
+            }
+            Piece::Word => {
+                let word = text;
+                match keyword(word) {
+                    Some(tok) => tok,
+                    None => match number(word).map_err(|message| err(start, message))? {
+                        Some(n) => Tok::Num(n),
+                        None => Tok::Ident(word.to_string()),
+                    },
+                }
+            }
+            Piece::Other => {
+                let c = text.chars().next().expect("a piece is not empty");
+                let unexpected = || {
+                    match c {
+                    '\\' => "a backslash begins a native literal, `\\nat 5` or `\\string \"x\"` (with one space, on one line), or, in a quoted name, an escape, `\"a\\u{22}b\"`".into(),
+                    _ => format!("unexpected character `{c}`"),
+                }
+                };
+                return Err(err(start, forbidden(c).unwrap_or_else(unexpected)));
+            }
+        };
+        out.push((tok, span));
+    }
+    Ok(Lexed {
+        tokens: out,
+        comments,
+    })
+}
+
+/// The line starts of one source text, for converting byte offsets to 1-based (line, column)
+/// pairs — columns counted in characters — and back. Building it is one pass over the text;
+/// each query is then a binary search plus a scan of the one line it lands on. Anything that
+/// positions many offsets in the same text builds one map and queries it — a session builds one
+/// per text it loads and every clause's parser shares it (the parser splits a `data` block's
+/// constructors at line starts, token by token); the free functions [`line_col`] and
+/// [`offset_of`] below build a map per call, which is right for the one-off position of an
+/// error and quadratic in a loop.
+pub struct LineMap<'a> {
+    src: &'a str,
+    /// Byte offset of the first character of each line; line 1 starts at 0.
+    starts: Vec<usize>,
+}
+
+impl<'a> LineMap<'a> {
+    pub fn new(src: &'a str) -> LineMap<'a> {
+        let mut starts = vec![0];
+        starts.extend(
+            src.bytes()
+                .enumerate()
+                .filter_map(|(i, b)| (b == b'\n').then_some(i + 1)),
+        );
+        LineMap { src, starts }
+    }
+
+    /// 1-based line of a byte offset (an offset past the end is clamped to it).
+    pub fn line(&self, off: usize) -> usize {
+        let off = off.min(self.src.len());
+        match self.starts.binary_search(&off) {
+            Ok(i) => i + 1,
+            Err(i) => i,
         }
     }
-    tokens.sort_by_key(|t| t.span.start);
-    CoreAnalysis {
-        tokens,
-        refs,
-        sites,
-        types,
-        diagnostics,
-        refused: None,
+
+    /// 1-based line and column (in characters) of a byte offset. Never panics: an offset past
+    /// the end counts as the end, and one inside a multi-byte character as that character's first
+    /// byte. (The text is sliced here, and the offset may not belong to this text: its file can
+    /// have changed on disk since the span was taken, or the span can come from a cache file
+    /// someone rewrote.)
+    pub fn line_col(&self, off: usize) -> (usize, usize) {
+        let mut off = off.min(self.src.len());
+        while !self.src.is_char_boundary(off) {
+            off -= 1;
+        }
+        let line = self.line(off);
+        let col = self.src[self.starts[line - 1]..off].chars().count() + 1;
+        (line, col)
+    }
+
+    /// The byte offset of 1-based (line, column); a column past the line's end is its end, a
+    /// line past the last is `None`.
+    pub fn offset_of(&self, line: usize, col: usize) -> Option<usize> {
+        if line == 0 || col == 0 || line > self.starts.len() {
+            return None;
+        }
+        let start = self.starts[line - 1];
+        let end = match self.starts.get(line) {
+            Some(next) => next - 1, // the line's own '\n'
+            None => self.src.len(),
+        };
+        Some(
+            self.src[start..end]
+                .char_indices()
+                .nth(col - 1)
+                .map_or(end, |(i, _)| start + i),
+        )
     }
 }
 
-/// Every top-level name the session admitted, with the color of its kind.
-fn declared_names(session: &Session) -> Vec<(String, TokenKind)> {
-    let g = session.globals();
-    let mut out = Vec::new();
-    for d in g.defs().iter().flatten() {
-        out.push((d.name.to_string(), TokenKind::Definition));
-    }
-    for d in g.datas().iter().flatten() {
-        for s in &d.sorts {
-            out.push((s.name.to_string(), TokenKind::DataType));
-        }
-        // a constructor by its sort, `X.c` — the key its site and its references carry
-        // (`Session::site`): unique, which its bare name need not be
-        for c in &d.cons {
-            let q = format!("{}.{}", d.sorts[c.sort as usize].name, c.name);
-            out.push((q, TokenKind::Constructor));
-        }
-    }
-    for r in g.records().iter().flatten() {
-        out.push((r.name.to_string(), TokenKind::Record));
-    }
-    out
+/// The byte offset of 1-based (line, column), as [`LineMap::offset_of`]; for a one-off query.
+pub fn offset_of(src: &str, line: usize, col: usize) -> Option<usize> {
+    LineMap::new(src).offset_of(line, col)
 }
 
-/// The fallback for text the lexer did not tokenize (before the first block; a block with a
-/// lexical error): the comments within `lo..hi`, found by the lexer's own walk, which goes on past
-/// what the lexer stops at. `lo` is where a piece starts. Only comments come out of it, so nothing
-/// it emits can overlap a real token.
-fn comment_tokens(text: &str, lo: usize, hi: usize) -> Vec<Token> {
-    let mut out = Vec::new();
-    let mut i = lo;
-    while i < hi {
-        let (piece, end) = piece(&text[..hi], i);
-        if matches!(piece, Piece::Comment | Piece::UnclosedComment) {
-            out.push(comment_token(text, i, end));
+/// 1-based line and column (in characters) of a byte offset, as [`LineMap::line_col`]; for a
+/// one-off query such as an error's position — in a loop, build one [`LineMap`].
+pub fn line_col(src: &str, off: usize) -> (usize, usize) {
+    LineMap::new(src).line_col(off)
+}
+
+/// Split a file into declaration blocks: a block starts at each piece that begins a line and is
+/// not white space or a comment, and runs until the next such piece. The pieces are the lexer's
+/// own ([`piece`]). Returns `(byte offset, text)` pairs.
+pub fn blocks(src: &str) -> Vec<(usize, &str)> {
+    let mut starts = Vec::new();
+    let mut i = 0;
+    while i < src.len() {
+        let (piece, end) = piece(src, i);
+        let trivia = matches!(
+            piece,
+            Piece::Space | Piece::Comment | Piece::UnclosedComment
+        );
+        if !trivia && (i == 0 || src.as_bytes()[i - 1] == b'\n') {
+            starts.push(i);
         }
         i = end;
     }
+    let mut out = Vec::with_capacity(starts.len());
+    for (k, &s) in starts.iter().enumerate() {
+        let e = starts.get(k + 1).copied().unwrap_or(src.len());
+        out.push((s, &src[s..e]));
+    }
     out
-}
-
-/// A comment token over `start..end`, less a trailing carriage return (a CRLF file's line
-/// comment ends before the `\r`, which the editor counts as part of the line break).
-fn comment_token(text: &str, start: usize, mut end: usize) -> Token {
-    if end > start && text.as_bytes()[end - 1] == b'\r' {
-        end -= 1;
-    }
-    Token {
-        span: Span::new(start, end),
-        kind: TokenKind::Comment,
-    }
-}
-
-impl CoreAnalysis {
-    fn ref_at(&self, offset: u32) -> Option<&(Span, String)> {
-        // refs are sorted and disjoint: the last one starting at or before the offset; the
-        // caret just past a name's last character still counts as on it
-        let k = self.refs.partition_point(|(s, _)| s.start <= offset);
-        let r = self.refs.get(k.checked_sub(1)?)?;
-        (offset <= r.0.end).then_some(r)
-    }
-    /// A declaration site under the cursor also answers (hovering a name where it is declared).
-    fn site_at(&self, offset: u32) -> Option<(Span, &str)> {
-        // (two names' spans do not so much as touch, so at most one fits)
-        self.sites
-            .least(|_, s| s.start <= offset && offset <= s.end)
-            .map(|(n, s)| (*s, n.as_str()))
-    }
-}
-
-impl Analysis for CoreAnalysis {
-    fn diagnostics(&self) -> Vec<Diagnostic> {
-        self.diagnostics.clone()
-    }
-    fn refused(&self) -> Option<String> {
-        self.refused.clone()
-    }
-    fn tokens(&self) -> Vec<Token> {
-        self.tokens.clone()
-    }
-    fn definition(&self, offset: u32) -> Vec<DefSite> {
-        let name = match self.ref_at(offset) {
-            Some((_, n)) => Some(n.as_str()),
-            None => self.site_at(offset).map(|s| s.1),
-        };
-        name.and_then(|n| self.sites.get(n))
-            .map(|s| DefSite::ThisFile(*s))
-            .into_iter()
-            .collect()
-    }
-    fn hover(&self, offset: u32) -> Option<Hover> {
-        let (span, name) = match self.ref_at(offset) {
-            Some((s, n)) => (*s, n.as_str()),
-            None => self.site_at(offset)?,
-        };
-        let ty = self.types.get(name).filter(|t| !t.is_empty())?;
-        Some(Hover {
-            span,
-            declared: format!("{} : {ty}", crate::names::stated(name)),
-            instantiated: None,
-            context: None,
-            doc: None,
-            declared_names: Vec::new(),
-            instantiated_names: Vec::new(),
-            // (this front end prints a type under no cap)
-            declared_cut: None,
-            instantiated_cut: None,
-        })
-    }
 }

@@ -2,73 +2,237 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Blocks {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.common.specs.Lemmas.Blocks use headed, unloaded
-from Rattle.common.specs.Lemmas.Room use block_fails, stream_fails
-from Rattle.format.specs.Parser use and_then
-from Rattle.lemmas.specs.Base use and_mask, refl, take, ◌∙◌, ◌≡◌
-from Rattle.lemmas.specs.Chained.Bits use pick
-from Rattle.lemmas.specs.Fuel use block_follows
-from Rattle.lemmas.specs.Num use ahead, length-ahead
-from Rattle.lemmas.specs.Steps use
-    block_dynamic, block_fixed, block_no_header, block_reserved, inflate_at, stream_short
+mod Fill {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.common.specs.Codes use Listed, lengths_of
+from Rattle.format.specs.Tables use distance_bases, length_bases
+from Rattle.lemmas.specs.Base use
+    add_comm, get_or, inl, inr, joined_lt, le_refl, mod-eq_of_lt, mod-mod-pow, ◌%◌, ◌*◌, ◌+◌, ◌<◌,
+    ◌^◌, ◌∙◌, ◌≡◌
+from Rattle.lemmas.specs.Counts use below_rises
+from Rattle.lemmas.specs.Look use At-mod
+from Rattle.lemmas.specs.Ops use ops, read
 use Rattle.inflate.crate.needs {𝓁} as needs
+from Rattle.inflate.crate.proofs.Lemmas.Entries use sound_set, whole_literal
+from Rattle.inflate.crate.proofs.Lemmas.Fill use
+    is_run, length_small, listed_at, one_more_run, two_fields, whole_match, whole_pair
+from Rattle.inflate.specs.Entries use Entry
 
-pub block-returns-else-header-clause-gives : needs.block-returns-else-header-clause-gives-goal
-block-returns-else-header-clause-gives known = grind block_no_header
+-- ---- put_literals
 
-pub block-returns-then-kind-eq1-clause-gives : needs.block-returns-then-kind-eq1-clause-gives-goal
-block-returns-then-kind-eq1-clause-gives known = grind block_fixed
+pub tables-put_literals-loop-k-init : needs.tables-put_literals-loop-k-init-goal
+tables-put_literals-loop-k-init known =
+    let bits = known.args.bits in
+    let first = known.requires.canonical.first in
+    grind (ops, first bits omega omega, first (bits + 1) omega omega,
+      below_rises (lengths_of known.args.code.now) bits (bits + 1) omega)
 
-pub block-returns-then-kind-ne2-clause-gives : needs.block-returns-then-kind-ne2-clause-gives-goal
-block-returns-then-kind-ne2-clause-gives known =
-    let three : known.args.kind ≡ 3 = omega in rw three (block_reserved _ _)
+literal : (known : needs.tables-put_literals-at-in_bounds-code-sorted)
+    → Listed known.args.code.now known.args.bits known.loop-k.k
+literal known = known.requires.canonical.listed _ _ omega omega omega (omega read)
 
-pub block-returns-clause-gives : needs.block-returns-clause-gives-goal
-block-returns-clause-gives known = grind block_dynamic
+pub tables-put_literals-in_bounds-code-sorted : needs.tables-put_literals-in_bounds-code-sorted-goal
+tables-put_literals-in_bounds-code-sorted known = (literal known).inside
 
-pub decode-blocks-init : needs.decode-blocks-init-goal
-unfolding ahead
-decode-blocks-init known = (unloaded _ 0 omega, grind, refl, omega)
+pub tables-put_literals-in_bounds-steps : needs.tables-put_literals-in_bounds-steps-goal
+tables-put_literals-in_bounds-steps known =
+    omega (read, (literal known.at-in_bounds-code-sorted).fits)
 
-pub decode-returns-then-count-lt3 : needs.decode-returns-then-count-lt3-goal
-decode-returns-then-count-lt3 known =
-    known.blocks.invariant.2 ∙ stream_short _ _ (omega length-ahead)
+pub tables-put_literals-in_bounds-totals : needs.tables-put_literals-in_bounds-totals-goal
+tables-put_literals-in_bounds-totals known =
+    omega (read, (literal known.at-in_bounds-code-sorted).fits)
 
-pub decode-returns-in_err-bits : needs.decode-returns-in_err-bits-goal
-decode-returns-in_err-bits known =
-    let filled = known.fill-bits.ensures in
-    rw (known.end-window, known.blocks.invariant.2, ← filled.stays,
-        headed _ filled.reads known.if-count-lt3.is known.head.is,
-        ← (known.skip.ensures.reads _ _ filled.reads).1)
-      (block_fails _ _ (rw known.in_err-bits.is at known.block-bits.ensures.gives))
+pub tables-put_literals-loop-k-preserved : needs.tables-put_literals-loop-k-preserved-goal
+tables-put_literals-loop-k-preserved known =
+    let (ends, keeps) = known.loop-k.invariant in
+    let listed = literal known.at-in_bounds-code-sorted in
+    (grind (ops, ends.literal),
+      λ ds old.
+        sound_set (Entry _ ds) _ _ _ _ _ _ omega (omega read)
+          (λ x e. rw known.literals-steps.ensures.value (
+            inr (
+              whole_literal _ ds _ _ x known.requires.canonical.code
+                (listed_at _ _ x listed known.element-code-sorted.is known.element-code-words.is
+                  (e ∙ known.at.is))
+                (omega read))))
+          (keeps ds old))
 
-pub decode-returns-then-head-eq1 : needs.decode-returns-then-head-eq1-goal
-unfolding and_then pick
-decode-returns-then-head-eq1 known =
-    grind_qf
-      (headed (take known.blocks.end known.blocks.window) known.fill-bits.ensures.reads
-          known.if-count-lt3.is known.head.is,
-        and_mask known.head.result 1)
+-- ---- put_lengths
 
-pub decode-blocks-preserved : needs.decode-blocks-preserved-goal
-unfolding and_then pick
-decode-blocks-preserved known =
-    grind_qf
-      (headed (take known.blocks.end known.blocks.window) known.fill-bits.ensures.reads
-          known.if-count-lt3.is known.head.is,
-        and_mask known.head.result 1)
+symbol_at : (known : needs.tables-put_lengths-at-in_bounds-code-sorted)
+    → Listed known.args.code.now known.args.bits known.symbols.k
+symbol_at known = known.requires.canonical.listed _ _ omega omega omega (omega read)
 
-pub decode-blocks-smaller : needs.decode-blocks-smaller-goal
-decode-blocks-smaller known =
-    let gives = rw known.in_ok-bits.is at known.block-bits.ensures.gives in
-    omega (block_follows _ _ _ _ gives.2, length-ahead)
+pub tables-put_lengths-in_bounds-code-sorted : needs.tables-put_lengths-in_bounds-code-sorted-goal
+tables-put_lengths-in_bounds-code-sorted known = (symbol_at known).inside
 
-pub inflate-returns-in_err-bits : needs.inflate-returns-in_err-bits-goal
-inflate-returns-in_err-bits known =
-    rw known.end-out (stream_fails _ _ (rw known.in_err-bits.is at known.decode-bits.ensures.value))
+pub tables-put_lengths-in_bounds-steps : needs.tables-put_lengths-in_bounds-steps-goal
+tables-put_lengths-in_bounds-steps known =
+    omega (read, (symbol_at known.at-in_bounds-code-sorted).fits)
 
-pub inflate-returns : needs.inflate-returns-goal
-inflate-returns known =
-    let gives = rw known.in_ok-bits.is at known.decode-bits.ensures.value in
-    rw (known.end-out, known.byte.ensures.value) (inflate_at _ _ _ omega gives.2, gives.1, omega)
+pub tables-put_lengths-in_bounds-totals : needs.tables-put_lengths-in_bounds-totals-goal
+tables-put_lengths-in_bounds-totals known =
+    omega (read, (symbol_at known.at-in_bounds-code-sorted).fits)
+
+pub tables-put_lengths-entry-step-requires : needs.tables-put_lengths-entry-step-requires-goal
+unfolding length_bases
+tables-put_lengths-entry-step-requires known = rw known.lengths.ensures.value.0 omega
+
+pub tables-put_lengths-prove : needs.tables-put_lengths-prove-goal
+unfolding length_bases
+tables-put_lengths-prove known =
+    let symbol : 257 + known.entry-step.result.0.count ≡ known.element-code-sorted.value = omega in
+    let listed = symbol_at known.at-in_bounds-code-sorted in
+    record {
+      known = omega;
+      at =
+          rw (symbol, known.entry-step.ensures.before, known.at.is)
+            (listed_at _ _ _ listed known.element-code-sorted.is known.element-code-words.is
+              (mod-eq_of_lt (omega read)));
+      counts = grind_qf;
+    }
+
+pub tables-put_lengths-overflow_add-totals : needs.tables-put_lengths-overflow_add-totals-goal
+tables-put_lengths-overflow_add-totals known = omega (length_small known.prove)
+
+pub tables-put_lengths-overflow_add-base : needs.tables-put_lengths-overflow_add-base-goal
+tables-put_lengths-overflow_add-base known = omega (length_small known.prove)
+
+pub tables-put_lengths-runs-preserved : needs.tables-put_lengths-runs-preserved-goal
+tables-put_lengths-runs-preserved known = rw known.count.is (
+    one_more_run _ _ _ _ known.if-count-lt32.is
+      (is_run known.prove _ _ known.requires.canonical.code (grind ops) known.if-extra-low.is
+        known.if-base.is (grind ops))
+      known.runs.invariant)
+
+pub tables-put_lengths-symbols-preserved : needs.tables-put_lengths-symbols-preserved-goal
+tables-put_lengths-symbols-preserved known =
+    let (least, runs, keeps) = known.symbols.invariant in
+    let fits = (symbol_at known.at-in_bounds-code-sorted).fits in
+    elim known.after-if-symbol.branch [
+      | inl put ↦
+          let long = put.prove in
+          rw (put.runs-is, put.count-is, put.steps-is, put.totals-is) (omega, put.runs.invariant,
+              λ ds old.
+                sound_set (Entry _ ds) _ _ _ _ _ _ omega (omega read)
+                  (λ x e. inl (
+                    inr (omega,
+                      record {
+                        known = long.known;
+                        at =
+                            At-mod _ _ _ _ x long.at
+                              (grind_qf (mod-mod-pow x known.args.bits _ (le_refl _)));
+                        counts = grind_qf;
+                      })))
+                  (keeps ds old))
+      | inr same ↦
+          rw (same.runs-is, same.count-is, same.steps-is, same.totals-is) (omega, runs, keeps)
+    ]
+
+-- ---- put_pairs
+
+later : (known : needs.tables-put_pairs-at-in_bounds-code-words)
+    → Listed known.args.code.now known.args.b known.second.j
+later known = known.requires.canonical.listed _ _ omega omega omega omega
+
+pub tables-put_pairs-in_bounds-code-words : needs.tables-put_pairs-in_bounds-code-words-goal
+tables-put_pairs-in_bounds-code-words known = (later known).inside
+
+earlier : (known : needs.tables-put_pairs-at-in_bounds-code-words-2)
+    → Listed known.args.code.now known.args.a known.first.i
+earlier known = known.requires.canonical.listed _ _ omega omega omega omega
+
+pub tables-put_pairs-in_bounds-code-words-2 : needs.tables-put_pairs-in_bounds-code-words-2-goal
+tables-put_pairs-in_bounds-code-words-2 known = (earlier known).inside
+
+pub tables-put_pairs-overflow_add-at : needs.tables-put_pairs-overflow_add-at-goal
+tables-put_pairs-overflow_add-at known = grind (ops, (later known.at-in_bounds-code-words).fits,
+    (earlier known.at-in_bounds-code-words-2).fits)
+
+pub tables-put_pairs-in_bounds-steps : needs.tables-put_pairs-in_bounds-steps-goal
+tables-put_pairs-in_bounds-steps known = grind (ops, (later known.at-in_bounds-code-words).fits,
+    (earlier known.at-in_bounds-code-words-2).fits)
+
+pub tables-put_pairs-in_bounds-totals : needs.tables-put_pairs-in_bounds-totals-goal
+tables-put_pairs-in_bounds-totals known = grind (ops, (later known.at-in_bounds-code-words).fits,
+    (earlier known.at-in_bounds-code-words-2).fits)
+
+pub tables-put_pairs-first-preserved : needs.tables-put_pairs-first-preserved-goal
+tables-put_pairs-first-preserved known =
+    let (least, keeps) = known.first.invariant in
+    let high_listed = later known.at-in_bounds-code-words in
+    let low_listed = earlier known.at-in_bounds-code-words-2 in
+    let record { a = a; b = b; .. } = known.args in
+    let u = known.element-code-sorted-2 in
+    let v = known.element-code-sorted in
+    let low = known.element-code-words-2 in
+    let high = known.element-code-words in
+    let first : u.value < 256 = omega (read, known.requires.ends.0.literal known.first.i) in
+    let second : v.value < 256 = omega (read, known.requires.ends.1.literal known.second.j) in
+    let shifted : v.value * 256 % 2 ^ 16 ≡ v.value * 256 = omega in
+    let at : known.at.result ≡ high.value * 2 ^ a + low.value = grind ops in
+    (omega,
+      λ ds old.
+        sound_set (Entry _ ds) _ _ _ _ _ _ omega (grind ops)
+          (λ x e.
+            let (is_low, is_high) =
+              two_fields x low.value a high.value b (omega read) (rw (add_comm b a) (e ∙ at)) in
+            rw (known.literals-steps.ensures.value, shifted)
+              (inr (
+                whole_pair _ ds _ a _ b x known.requires.canonical.code
+                  (listed_at _ _ _ low_listed u.is low.is is_low)
+                  (listed_at _ _ _ high_listed v.is high.is is_high) first second omega)))
+          (keeps ds old))
+
+-- ---- put_matches
+
+distance : (known : needs.tables-put_matches-at-in_bounds-back-sorted)
+    → Listed known.args.back.now known.rest.result known.j-2.result
+distance known = known.requires.canonical.listed _ _ omega omega (omega read) omega
+
+pub tables-put_matches-in_bounds-back-sorted : needs.tables-put_matches-in_bounds-back-sorted-goal
+tables-put_matches-in_bounds-back-sorted known = (distance known).inside
+
+joined : (known : needs.tables-put_matches-at-in_bounds-back-sorted)
+    → let run = known.args.run in
+      get_or known.args.back.now.words known.j-2.result 0 * 2 ^ run.bits + run.word
+      < 2 ^ known.args.bits
+joined known = grind_qf (joined_lt _ _ _ _ known.requires.fits.1 (distance known).fits)
+
+pub tables-put_matches-overflow_add-at : needs.tables-put_matches-overflow_add-at-goal
+tables-put_matches-overflow_add-at known = grind (ops, joined known.at-in_bounds-back-sorted)
+
+pub tables-put_matches-in_bounds-steps : needs.tables-put_matches-in_bounds-steps-goal
+tables-put_matches-in_bounds-steps known = grind (ops, joined known.at-in_bounds-back-sorted)
+
+pub tables-put_matches-in_bounds-totals : needs.tables-put_matches-in_bounds-totals-goal
+tables-put_matches-in_bounds-totals known = grind (ops, joined known.at-in_bounds-back-sorted)
+
+pub tables-put_matches-entry-step-requires : needs.tables-put_matches-entry-step-requires-goal
+unfolding distance_bases
+tables-put_matches-entry-step-requires known = rw known.distances.ensures.value.0 omega
+
+pub tables-put_matches-loop-j-preserved : needs.tables-put_matches-loop-j-preserved-goal
+tables-put_matches-loop-j-preserved known =
+    let (most, keeps) = known.loop-j.invariant in
+    let fits = joined known.at-in_bounds-back-sorted in
+    let run = known.args.run in
+    let bits : known.rest.result + run.bits ≡ known.args.bits = omega in
+    elim known.if-symbol-lt30.branch [
+      | inl put ↦
+          let high = put.element-back-words in
+          let at : put.at.result ≡ high.value * 2 ^ run.bits + run.word = grind ops in
+          rw (put.steps-is, put.totals-is) (omega,
+              λ ls is old.
+                sound_set (Entry ls _) _ _ _ _ _ _ omega (grind ops)
+                  (λ x e.
+                    let (is_low, is_high) =
+                      two_fields x _ _ high.value known.rest.result is.fits (rw bits (e ∙ at)) in
+                    inr (
+                      whole_match ls _ run _ _ x put.entry-step.result.0 _ is is_low
+                        known.requires.canonical.code
+                        (listed_at _ _ _ (distance known.at-in_bounds-back-sorted)
+                          known.element-back-sorted.is high.is is_high)
+                        omega grind_qf omega omega omega))
+                  (keeps ls is old))
+      | inr same ↦ rw (same.steps-is, same.totals-is) (omega, keeps)
+    ]

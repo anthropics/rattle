@@ -1,183 +1,49 @@
-#!/usr/bin/env python3
-# DerivedCoreProperties-15.1.0.txt
-# Date: 2023-08-07, 15:21:24 GMT
-# © 2023 Unicode®, Inc.
-# Unicode and the Unicode Logo are registered trademarks of Unicode, Inc. in the U.S. and other countries.
-# For terms of use, see https://www.unicode.org/terms_of_use.html
-#
-# Unicode Character Database
-#   For documentation, see https://www.unicode.org/reports/tr44/
-# Modified by Anthropic, 2026-12-13
+License for the Verified Software Toolchain (VST)
 
-"""Writes crates/antt-text/src/invisible_table.rs: the characters no antt text may hold because a
-reader cannot count on seeing them where they stand.
+Verified Software Toolchain copyright 2007-2022 by Andrew W. Appel,
+Lennart Beringer, Robert Dockins, Josiah Dodds, Aquinas Hobor,
+Gordon Stewart, Qinxiang Cao, Qinshi Wang, and other contributors.
 
-    python3 tools/invisible-characters/invisible_characters.py            # write the table
-    python3 tools/invisible-characters/invisible_characters.py --check    # fail if it is stale
+All parts of the VST opam distribution, (make target "vst"),
+(including msl, sepcomp, veric, floyd, concurrency) and the VST test suite
+(including progs, progs64, sha, hmacdrbg, hmacfcf, aes) are
+licensed by the BSD 2-clause license (below).
 
-People review antt text by eye, so a text must not hold what a reader cannot see, or what is drawn
-out of its place. The table gives every code point of the classes below, as sorted ranges. README.md, beside this file,
-says where the data comes from and how to move to a later Unicode version. No network is needed.
-"""
+The github repo contains certain subdirectories, not distributed
+in the opam package, that are licensed differently:
 
-import pathlib
-import sys
-import unicodedata
+- The "compcert" subdirectory is Copyright (c) 2004-2013 by INRIA,
+and licensed according to the terms in "compcert/LICENSE";
+basically, those files are dual licensed with a proprietary license
+and an open-source license.
 
-# The Unicode version of every list in this file and of the Python that runs it.
-UNICODE = "15.1.0"
+- The "compcert_new" subdirectory is Copyright (c) 2004-2013 by INRIA,
+and contains some files that are not dual-licensed; therefore you should
+not use compcert_new unless you satisfy the terms of the CompCert license.
 
-# Default_Ignorable_Code_Point of DerivedCoreProperties.txt, merged into 17 ranges: 4,174 code points.
-DEFAULT_IGNORABLE = [
-    (0x00AD, 0x00AD),
-    (0x034F, 0x034F),
-    (0x061C, 0x061C),
-    (0x115F, 0x1160),
-    (0x17B4, 0x17B5),
-    (0x180B, 0x180F),
-    (0x200B, 0x200F),
-    (0x202A, 0x202E),
-    (0x2060, 0x206F),
-    (0x3164, 0x3164),
-    (0xFE00, 0xFE0F),
-    (0xFEFF, 0xFEFF),
-    (0xFFA0, 0xFFA0),
-    (0xFFF0, 0xFFF8),
-    (0x1BCA0, 0x1BCA3),
-    (0x1D173, 0x1D17A),
-    (0xE0000, 0xE0FFF),
-]
+- The hub submodules (including fcf, InteractionTrees, paco, etc.)
+are licensed by the terms of their own LICENSE files,
+and are not part of the VST opam distribution.
 
-# Characters with no ink of their own that no Unicode property singles out. Kept by hand.
-BLANK = {
-    0x2800: "BRAILLE PATTERN BLANK",
-    0xFFFC: "OBJECT REPLACEMENT CHARACTER",
-    0x13441: "EGYPTIAN HIEROGLYPH FULL BLANK",
-    0x13442: "EGYPTIAN HIEROGLYPH HALF BLANK",
-    0x16FE4: "KHITAN SMALL SCRIPT FILLER",
-    0x1D159: "MUSICAL SYMBOL NULL NOTEHEAD",
-}
+----------------- BSD License for VST ----------------------------
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
 
-TABLE = (
-    pathlib.Path(__file__).absolute().parents[2]  # (of the link in tools/)
-    / "crates/antt-text/src/invisible_table.rs"
-)
+1. Redistribution of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
 
-# The classes in the order they are tried: (variant, what the generated file says of it).
-CLASSES = [
-    (
-        "Format",
-        "General_Category Cf: it acts on how the text around it is drawn. Most draw nothing.",
-    ),
-    (
-        "Unassigned",
-        "General_Category Cn: no character in this version (noncharacters included).",
-    ),
-    (
-        "PrivateUse",
-        "General_Category Co: what it draws, if anything, is the font's choice.",
-    ),
-    (
-        "Ignorable",
-        "Default_Ignorable_Code_Point, and in none of the classes above: drawn as nothing.",
-    ),
-    ("Blank", "It has no glyph of its own, though it is not white space."),
-    (
-        "RightToLeft",
-        "Bidi_Class R, AL or AN: drawn from right to left, with whatever stands between two of them.",
-    ),
-]
+2. Redistribution in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
 
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS "AS IS" AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR THE CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH .
 
-def class_of(code):
-    """The class of a code point, or None for one a text may hold as far as this table goes."""
-    category = unicodedata.category(chr(code))
-    if category in ("Cf", "Cn", "Co"):
-        return {"Cf": "Format", "Cn": "Unassigned", "Co": "PrivateUse"}[category]
-    if any(first <= code <= last for first, last in DEFAULT_IGNORABLE):
-        return "Ignorable"
-    if code in BLANK:
-        return "Blank"
-    if unicodedata.bidirectional(chr(code)) in ("R", "AL", "AN"):
-        return "RightToLeft"
-    return None
-
-
-def ranges():
-    """Maximal runs of code points of one class, in order. Surrogates are no Rust char: a run ends
-    before them and none starts in them."""
-    found = []
-    for code in range(0x110000):
-        cls = None if 0xD800 <= code <= 0xDFFF else class_of(code)
-        if cls is None:
-            continue
-        if found and found[-1][1] == code - 1 and found[-1][2] == cls:
-            found[-1][1] = code
-        else:
-            found.append([code, code, cls])
-    return found
-
-
-def render():
-    lines = [
-        "// Generated by tools/invisible-characters/invisible_characters.py. Do not edit: change the",
-        "// tool and run it again (the devloop runs it with --check). Sources: that folder's README.md.",
-        "//",
-        "// This file holds data only and names nothing outside itself, so that a crate that may not",
-        "// depend on antt-text can include!() it.",
-        "",
-        "/// The Unicode version the table is made from.",
-        f'pub const UNICODE_VERSION: &str = "{UNICODE}";',
-        "",
-        "/// Why a reader cannot count on seeing a character where it stands.",
-        "#[derive(Clone, Copy, PartialEq, Eq, Debug)]",
-        "pub enum Invisible {",
-    ]
-    for variant, says in CLASSES:
-        lines += [f"    /// {says}", f"    {variant},"]
-    lines += [
-        "}",
-        "",
-        "/// `(first, last, class)`: every code point from `first` to `last` is of that class. Sorted, and",
-        "/// no two ranges overlap. A code point in no range is in none of the classes.",
-        "pub const INVISIBLE: &[(u32, u32, Invisible)] = &[",
-    ]
-    lines += [
-        f"    (0x{first:04X}, 0x{last:04X}, Invisible::{cls}),"
-        for first, last, cls in ranges()
-    ]
-    lines += ["];", ""]
-    return "\n".join(lines)
-
-
-def main(argv):
-    if argv not in ([], ["--check"]):
-        sys.exit(__doc__)
-    if unicodedata.unidata_version != UNICODE:
-        sys.exit(
-            f"invisible_characters.py: this Python's unicodedata is Unicode {unicodedata.unidata_version}, "
-            f"and {TABLE.name} is made from {UNICODE}.\n"
-            "Nothing was checked or written. Run a Python whose unicodedata.unidata_version is "
-            f"{UNICODE} (CPython 3.13). If this machine's Python is newer for good, move the table to "
-            "its version as tools/invisible-characters/README.md says, in a change of its own."
-        )
-    for code, name in BLANK.items():
-        assert unicodedata.name(chr(code)) == name, f"U+{code:04X} is not {name}"
-    assert sum(last - first + 1 for first, last in DEFAULT_IGNORABLE) == 4174
-    # (the notice above the first blank line stays)
-    old = TABLE.read_text(encoding="utf-8") if TABLE.exists() else ""
-    first = old.partition("\n\n")[0]
-    said = all(line.startswith("//") for line in first.split("\n"))
-    text = (first + "\n\n") * (said and "// Modified by" in first) + render()
-    if not argv:
-        TABLE.write_text(text, encoding="utf-8")
-        print(f"wrote {TABLE}")
-    elif not TABLE.exists() or TABLE.read_text(encoding="utf-8") != text:
-        sys.exit(
-            f"{TABLE} is not what tools/invisible-characters/invisible_characters.py writes. "
-            "It is generated: undo any edit to it, or run the tool without --check and commit the result."
-        )
-
-
-if __name__ == "__main__":
-    main(sys.argv[1:])

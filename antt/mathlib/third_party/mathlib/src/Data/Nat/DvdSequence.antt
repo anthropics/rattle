@@ -1,140 +1,77 @@
--- Copyright (c) 2026 Thomas Browning. All rights reserved.
+-- Copyright (c) 2022 Stuart Presnell. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
+-- Authors: Stuart Presnell
 -- Modified by Anthropic, 2026-12-13
 --
--- # Divisibility sequences
---
--- A sequence `f : ℕ → ℕ` is a *divisibility sequence* if it satisfies `f a ∣ f b` whenever `a ∣ b`.
---
--- A sequence `f : ℕ → ℕ` is a *strong divisibility sequence* if `gcd (f a) (f b) ≡ f (gcd a b)`.
---
--- This file defines divisibility sequences and strong divisibility sequences, and provides some
--- basic API for these definitions.
---
--- ## Main definitions
---
--- * `IsDvdSequence`: A function `f` is a divisibility sequence if `a ∣ b` implies `f a ∣ f b`.
--- * `Nat.IsStrongDvdSequence`: A function `f : ℕ → ℕ` is a strong divisibility sequence if `f`
---   satisfies `gcd (f a) (f b) ≡ f (gcd a b)`.
+-- # A recursion principle based on even and odd numbers.
 
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Divisibility.Basic use dvd_refl
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, Monoid-to_mul_action, SMulCommClass, mul-smul-mul_comm,
-    smul_comm_class_of_is_scalar_tower
-from mathlib.Algebra.Group.Action.Pi use Function-has_smul, Pi-smul'
-from mathlib.Algebra.Group.Monoid use
-    CommMonoid, CommMonoid-to_monoid, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_mul
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_mul
-from mathlib.Core.Prelude use id, ◌∘◌
-from mathlib.Instances.Parts.Algebra use actions, basics, monoids, readings
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_lt as Nat-has_lt, has_mul as Nat-has_mul
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Core.Classical.Exists
+from mathlib.Core.Prelude use Nat-decidable_eq
 from mathlib.Prelude.Base use
-    Coded, Dvd, El, SMul, code_of, dec, enc, obtain, refl, Ω, ℕ, ◌*◌, ◌•◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌
+    Coded, dec, enc, false, in_eq, or_inl, sym, true, ℕ, ∃_encodes, ∨_encodes, ≡_encodes, ◌*◌, ◌+◌,
+    ◌<◌, ◌≡◌
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-eq_left, gcd-eq_left_iff_dvd, gcd_self
-mod Root where
-  pub from mathlib.Core.Prelude use id
-
-pub smul-dvd-smul {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
-    ⦃smulαβ : SMul α β⦄ ⦃stα : IsScalarTower α β β⦄ ⦃stα' : IsScalarTower α α β⦄
-    ⦃scα : SMulCommClass α β β⦄ {a b : α} {c d : β} (hab : a ∣ b) (hcd : c ∣ d)
-    → a • c ∣ b • d
-unfolding ◌∣ᵖ◌
-smul-dvd-smul {α} {β} {a} {b} {c} {d} hab hcd =
-    let h1 : ∥ ((x : α) × (b ≡ a * x)) ∥₁ = dec hab in
-    let h2 : ∥ ((y : β) × (d ≡ c * y)) ∥₁ = dec hcd in
-    obtain h1 λ x hx. obtain h2 λ y hy.
-      let w : ∥ ((z : β) × (b • d ≡ a • c * z)) ∥₁ =
-        ∣ (x • y, rw (hx, hy) (mul-smul-mul_comm a x c y)) ∣₁ in
-      enc w
-
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃dvdα : Dvd α⦄ ⦃dvdβ : Dvd β⦄ (f : α → β) where
-  unfoldable pub IsDvdSequenceᵖ : Ω
-  IsDvdSequenceᵖ = code_of ((a b : α) → a ∣ b → f a ∣ f b)
-
-  -- A function `f : α → β` is a divisibility sequence if `a ∣ b` implies `f a ∣ f b`.
-  abbrev pub IsDvdSequence : Type 0
-  IsDvdSequence = El IsDvdSequenceᵖ
-
-pub mod IsDvdSequence where
-  pub fold {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dvdα : Dvd α⦄ ⦃dvdβ : Dvd β⦄
-      {f : α → β} (h : (a b : α) → a ∣ b → f a ∣ f b)
-      → IsDvdSequence f
-  unfolding IsDvdSequenceᵖ
-  fold h = enc h
-
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-    pub id : ⦃dvdα : Dvd α⦄ → IsDvdSequence (Root.id {α = α})
-    id = fold λ a b h. h
-
-    pub const {κ} : {β : Type κ} ⦃cβ : Coded β⦄ ⦃dvdα : Dvd α⦄ ⦃mβ : Monoid β⦄ (b : β)
-        → IsDvdSequence λ (_ : α). b
-    const b = fold λ x y _. dvd_refl b
-
-  pub «unfold» {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dvdα : Dvd α⦄ ⦃dvdβ : Dvd β⦄
-      {f : α → β} (h : IsDvdSequence f) (a b : α)
-      → a ∣ b
-      → f a ∣ f b
-  unfolding IsDvdSequenceᵖ
-  «unfold» h = dec h
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub smul' {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dvdα : Dvd α⦄ ⦃mβ : Monoid β⦄ ⦃mγ : Monoid γ⦄
-        ⦃smulβγ : SMul β γ⦄ ⦃stβ : IsScalarTower β γ γ⦄ ⦃stβ' : IsScalarTower β β γ⦄
-        ⦃scβ : SMulCommClass β γ γ⦄ {f : α → β} {g : α → γ} (hf : IsDvdSequence f)
-        (hg : IsDvdSequence g)
-        → IsDvdSequence (f • g)
-    smul' hf hg = fold λ a b hab. smul-dvd-smul («unfold» hf a b hab) («unfold» hg a b hab)
-
-    pub mul :
-        ⦃dvdα : Dvd α⦄ ⦃mβ : CommMonoid β⦄ {f g : α → β} (hf : IsDvdSequence f)
-        (hg : IsDvdSequence g)
-        → IsDvdSequence (f * g)
-    mul hf hg = smul' hf hg
-
-    pub smul {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dvdα : Dvd α⦄ ⦃mβ : Monoid β⦄ ⦃mγ : Monoid γ⦄
-        ⦃smulβγ : SMul β γ⦄ ⦃stβ : IsScalarTower β γ γ⦄ ⦃stβ' : IsScalarTower β β γ⦄
-        ⦃scβ : SMulCommClass β γ γ⦄ {f : α → γ} (b : β) (hg : IsDvdSequence f)
-        → IsDvdSequence (b • f)
-    smul b hg = smul' (const α b) hg
-
-    pub comp {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dvdα : Dvd α⦄ ⦃dvdβ : Dvd β⦄ ⦃dvdγ : Dvd γ⦄ {f : α → β}
-        {g : β → γ} (hf : IsDvdSequence f) (hg : IsDvdSequence g)
-        → IsDvdSequence (g ∘ f)
-    comp hf hg = fold λ a b h. «unfold» hg _ _ («unfold» hf a b h)
+  pub from mathlib.Algebra.Ring.Parity.Nat use even_or_odd'
+  pub from mathlib.Core.Wf.Nat use strong_rec_on
+  pub from mathlib.Data.Nat.BinaryRec.Nat use binary_rec, binary_rec-eq, binary_rec-zero
+  unfoldable pub from mathlib.Data.Nat.BinaryRec.Nat use bit
+mod Or where
+  pub from mathlib.Core.PropLemmas.Or use by_cases
 
 pub mod Nat where
-  unfoldable pub IsStrongDvdSequenceᵖ : (f : ℕ → ℕ) → Ω
-  IsStrongDvdSequenceᵖ f = code_of ((a b : ℕ) → gcd (f a) (f b) ≡ f (gcd a b))
+  -- Recursion principle on even and odd numbers: if we have `P 0`, and for all `i : ℕ` we can
+  -- extend from `P i` to both `P (2 * i)` and `P (2 * i + 1)`, then we have `P n` for all `n : ℕ`.
+  -- This is nothing more than a wrapper around `Nat.binary_rec`.
+  unfoldable pub even_odd_rec {ℓ} :
+      {P : ℕ → Type ℓ} ⦃cP : (a : ℕ) → Coded (P a)⦄ (h0 : P 0) (h_even : (n : ℕ) → P n → P (2 * n))
+      (h_odd : (n : ℕ) → P n → P (2 * n + 1)) (n : ℕ)
+      → P n
+  unfolding bit
+  even_odd_rec {P} h0 h_even h_odd n =
+      binary_rec {motive = P} h0
+        (λ x x' x''. elim x as (λ x. P (bit x x')) [ false ↦ h_even x' x'' | true ↦ h_odd x' x'' ])
+        n
 
-  -- A function `f : ℕ → ℕ` is a strong divisibility sequence if `gcd (f a) (f b) ≡ f (gcd a b)`.
-  abbrev pub IsStrongDvdSequence : (f : ℕ → ℕ) → Type 0
-  IsStrongDvdSequence f = El (IsStrongDvdSequenceᵖ f)
+  mod _ {ℓ} {P : ℕ → Type ℓ} ⦃cP : (a : ℕ) → Coded (P a)⦄ (h0 : P 0)
+      (h_even : (i : ℕ) → P i → P (2 * i)) (h_odd : (i : ℕ) → P i → P (2 * i + 1)) where
+    pub even_odd_rec-zero : even_odd_rec h0 h_even h_odd 0 ≡ h0
+    unfolding even_odd_rec
+    even_odd_rec-zero = simp binary_rec-zero
 
-  pub mod IsStrongDvdSequence where
-    pub «unfold» : {f : ℕ → ℕ} (h : IsStrongDvdSequence f) (a b : ℕ) → gcd (f a) (f b) ≡ f (gcd a b)
-    unfolding IsStrongDvdSequenceᵖ
-    «unfold» h = dec h
+    pub even_odd_rec_even : (H : h_even 0 h0 ≡ h0) (n : ℕ)
+        → even_odd_rec h0 h_even h_odd (2 * n) ≡ h_even n (even_odd_rec h0 h_even h_odd n)
+    unfolding even_odd_rec bit
+    even_odd_rec_even H n = binary_rec-eq {motive = P} false n (or_inl H)
 
-    pub is_dvd_sequence : {f : ℕ → ℕ} (hf : IsStrongDvdSequence f) → IsDvdSequence f
-    is_dvd_sequence hf =
-        IsDvdSequence.fold
-          λ a b hab. gcd-eq_left_iff_dvd.0 (rw (gcd-eq_left hab) at («unfold» hf a b))
+    pub even_odd_rec_odd : (H : h_even 0 h0 ≡ h0) (n : ℕ)
+        → even_odd_rec h0 h_even h_odd (2 * n + 1) ≡ h_odd n (even_odd_rec h0 h_even h_odd n)
+    unfolding even_odd_rec bit
+    even_odd_rec_odd H n = binary_rec-eq {motive = P} true n (or_inl H)
 
-    pub fold : {f : ℕ → ℕ} (h : (a b : ℕ) → gcd (f a) (f b) ≡ f (gcd a b)) → IsStrongDvdSequence f
-    unfolding IsStrongDvdSequenceᵖ
-    fold h = enc h
+  -- Strong recursion principle on even and odd numbers: if for all `i : ℕ` we can prove `P (2 * i)`
+  -- from `P j` for all `j < 2 * i` and we can prove `P (2 * i + 1)` from `P j` for all
+  -- `j < 2 * i + 1`, then we have `P n` for all `n : ℕ`.
+  unfoldable pub even_odd_strong_rec {ℓ} :
+      {P : ℕ → Type ℓ} (h_even : (n : ℕ) → ((k : ℕ) → k < 2 * n → P k) → P (2 * n))
+      (h_odd : (n : ℕ) → ((k : ℕ) → k < 2 * n + 1 → P k) → P (2 * n + 1)) (n : ℕ)
+      → P n
+  even_odd_strong_rec {P} h_even h_odd n = strong_rec_on {motive = P} n λ m ih.
+      Or.by_cases (Exists.choose_spec (enc (even_or_odd' m)))
+        (λ h.
+          Eq.rec {motive = λ x _. ((k : ℕ) → k < x → P k) → P x}
+            (h_even (Exists.choose (enc (even_or_odd' m)))) (in_eq (sym (dec h)))
+            (Eq.rec {motive = λ x _. (k : ℕ) → k < x → P k}
+              (Eq.rec {motive = λ x _. (k : ℕ) → k < x → P k} ih h) (in_eq (sym (dec h)))))
+        λ h.
+          Eq.rec {motive = λ x _. ((k : ℕ) → k < x → P k) → P x}
+            (h_odd (Exists.choose (enc (even_or_odd' m)))) (in_eq (sym (dec h)))
+            (Eq.rec {motive = λ x _. (k : ℕ) → k < x → P k}
+              (Eq.rec {motive = λ x _. (k : ℕ) → k < x → P k} ih h) (in_eq (sym (dec h))))
 
-    pub id : IsStrongDvdSequence Root.id
-    id = fold λ a b. refl
-
-    pub const : (n : ℕ) → IsStrongDvdSequence λ _. n
-    const n = fold λ a b. gcd_self n
+-- ── rulesets
+pub ruleset simps = (Nat.even_odd_rec_even, Nat.even_odd_rec_odd, Nat.even_odd_rec-zero)

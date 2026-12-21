@@ -1,9 +1,12 @@
--- expect: reject [InvalidSignature] D
+-- expect: reject [BoundaryMismatch] byLet
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The same face twice — in either orientation: j = i is the face i = j — says nothing new: the
--- overlap is the whole face, so two terms for it are one term or a disagreement; refused
--- (docs/kernel/hits.md; docs/kernel/extension-types.md §7).
-data D : Type 0 where
-  pt : D
-  sq : (i j : 𝕀) → D [i = j ↦ pt | j = i ↦ pt]
+-- The false twin of accept/hits/EliminatedPathConstructorBoundBeforeTheFace.
+-- The value restricted to i = 0 is `a`, not `c`.
+data I2 : Type 0 where
+  l : I2
+  r : I2
+  seg : (i : 𝕀) → I2 [i = 0 ↦ l | i = 1 ↦ r]
+
+byLet {κ} : (P : I2 → Type κ) → (a : P l) → (b : P r) → (s : Ext (i. P (seg i)) [i = 0 ↦ a | i = 1 ↦ b]) → (c : P l) → (i : 𝕀) → Sub (P (seg i)) [i = 0 ↦ c]
+byLet = λ P a b s c (i : 𝕀). let y : P (seg i) = elim I2 {κ} P a b s (seg i) in in_s y

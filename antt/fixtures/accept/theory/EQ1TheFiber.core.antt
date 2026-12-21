@@ -1,10 +1,9 @@
 -- expect: accept
--- theory: EQ1
+-- theory: EQ2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-universe.md, row EQ1: Fiber, applied, is a type at its one level parameter and
--- equals its body (δ, β).
+-- docs/kernel/theory-universe.md, row EQ2: IsContr, applied, equals its body. The contraction goes
+-- TO the center: Path C c' c (theory.md, D17).
 
-row {α} : (A B : Type α) → (f : A → B) → (b : B) → Path (Type α) (Prim.Fiber {α} A B f b)
-  ((a : A) × Path B (f a) b)
-row = λ A B f b. ⟨_⟩ Prim.Fiber {α} A B f b
+row {α} : (C : Type α) → Path (Type α) (Prim.IsContr {α} C) ((c : C) × ((c' : C) → Path C c' c))
+row = λ C. ⟨_⟩ Prim.IsContr {α} C

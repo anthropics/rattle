@@ -3,7 +3,9 @@
 
 //= valid
 
-trait A {}
-impl<T> A for (T, T) {}
-impl<T> A for (T, Option<T>) {}
+trait N {}
+fn g<T: N>() {}
+trait A<U: N> {
+    fn f(&self) { g::<U>() }
+}
 fn main() -> u8 { 0 }

@@ -1,38 +1,42 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Limits and colimits indexed by preorders
+-- # Limits and colimits indexed by `Fin`
 --
--- In this file, we obtain the following very basic results
--- about limits and colimits indexed by a preordered type `J`:
--- * a least element in `J` implies the existence of all limits indexed by `J`
--- * a greatest element in `J` implies the existence of all colimits indexed by `J`
+-- In this file, we show that `#' 0 : Fin (n + 1)` is an initial object and `Fin.last n` is a
+-- terminal object. This allows to compute limits and colimits indexed by `Fin (n + 1)`, see
+-- `limit_of_diagram_initial` and `colimit_of_diagram_terminal` in the file
+-- `mathlib.CategoryTheory.Limits.Shapes.IsTerminal`.
 
-from mathlib.Base.Sets.Iter use Coded
+from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
+from mathlib.CategoryTheory.Category.Basic use ⌜◌⌝ₛ
 from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preorder use Preorder-has_initial, Preorder-has_terminal
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    has_colimit_of_domain_has_terminal, has_limit_of_domain_has_initial
-from mathlib.Prelude.Basic use OrderBot, OrderTop, Preorder, Preorder-to_le
-from mathlib.Prelude.Category use Category, HasColimitsOfShape, HasLimitsOfShape, ⌜◌⌝ₛ
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use
+    IsInitial, IsTerminal, is_initial_bot, is_terminal_top
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Order.Fin.Basic use Fin-coheyting_algebra, Fin-heyting_algebra, Fin-partial_order
+from mathlib.Prelude.Algebra use Fin-has_of_nat, Nat-has_add, Nat-ne_zero_succ
+from mathlib.Prelude.Base use #', El-encodes, Fin, Π_encodes, ℕ, ≡_encodes, ◌+◌
+from mathlib.Prelude.Basic use
+    CoheytingAlgebra-to_order_top, Fin-coded, HeytingAlgebra-to_order_bot, OrderTop-to_top,
+    PartialOrder-to_preorder, Preorder-to_le, ⊤
+pub mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use last
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
 
-pub mod Preorder where
-  instance pub has_limits_of_shape {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Type μ) ⦃cJ : Coded J⦄
-      ⦃oJ : Preorder J⦄ ⦃oJ' : OrderBot J⦄
-      → HasLimitsOfShape ⌜ J ⌝ₛ 𝒞
-  has_limits_of_shape C J = HasLimitsOfShape.mk λ _. has_limit_of_domain_has_initial
+pub mod Fin where
+  -- `#' 0` is an initial object in `Fin n` when `n ≢ 0`.
+  unfoldable pub is_initial_zero : (n : ℕ) ⦃nzn : NeZero n⦄ → IsInitial ⌜ Fin n ⌝ₛ (#' 0)
+  is_initial_zero n = is_initial_bot
 
-  instance pub has_colimits_of_shape {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Type μ) ⦃cJ : Coded J⦄
-      ⦃oJ : Preorder J⦄ ⦃oJ' : OrderTop J⦄
-      → HasColimitsOfShape ⌜ J ⌝ₛ 𝒞
-  has_colimits_of_shape C J = HasColimitsOfShape.mk λ _. has_colimit_of_domain_has_terminal
+  unfoldable abbrev pub is_terminal_last-cast :
+      {a : ℕ} (x : IsTerminal ⌜ Fin (a + 1) ⌝ₛ ⊤) → IsTerminal ⌜ Fin (a + 1) ⌝ₛ (last a)
+  unfolding Nat.pred Nat.sub
+  is_terminal_last-cast x = x
 
-pub from Preorder use
-    has_limits_of_shape as Preorder-has_limits_of_shape,
-    has_colimits_of_shape as Preorder-has_colimits_of_shape
+  -- `Fin.last n` is a terminal object in `Fin (n + 1)`.
+  unfoldable pub is_terminal_last : (n : ℕ) → IsTerminal ⌜ Fin (n + 1) ⌝ₛ (last n)
+  is_terminal_last n = is_terminal_last-cast is_terminal_top

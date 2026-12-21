@@ -1,90 +1,62 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A stored block, by its bytes.
+-- Bounds on the tables, by computing.
 
-from Rattle.format.specs.Bits use bits
-from Rattle.format.specs.Bytes use little_endian
+from Rattle.format.specs.Tables use distance_base, distance_extra, length_base, length_extra
 from Rattle.lemmas.specs.Base use
-    List, [], ap, append-nil, ap₂, drop, length, no_eqb, none, refl, some, sym, yes_eqb, ℕ, ◌%◌,
-    ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌==◌, ◌^◌, ◌∙◌, ◌≡◌, ◌≢◌, ◌≤◌
-from Rattle.lemmas.specs.BitLaws use
-    Bytes, bits-append, bytes_of-bits, length-bits, with_bits-append, with_bits_short,
-    with_number-lsb, with_number_short
-from Rattle.lemmas.specs.Chained.Bits use bytes_of, pick, with_bits, with_number
-from Rattle.lemmas.specs.Chained.Deflate use Decoded, stored_block
-from Rattle.lemmas.specs.LittleEndian use bits-little_endian
-from Rattle.lemmas.specs.Num use ahead, ahead-bytes, ahead-drop, length-ahead
-from Rattle.lemmas.specs.Readers use number_both
-from Rattle.lemmas.specs.Words use pick_no, pick_yes
+    List, get_or, leb, length, of_all_below, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from Rattle.lemmas.specs.Chained.Deflate use run_extra, run_least, run_value
 
-abbrev content : (out : List ℕ) (len nlen : ℕ) → List ℕ → Decoded
-content out len nlen r =
-    pick (len + nlen == 2 ^ 16 - 1)
-      (with_bits {X = List ℕ × List ℕ} (len * 8) r λ xs u. some (out ++ bytes_of len xs, u)) none
+lengths_fit : (k : ℕ)
+    → k < 29
+    → (leb 3 (length_base k)
+        && leb (length_base k + 2 ^ length_extra k) 259
+        && leb (length_extra k) 5)
+      ≡ true
+unfolding length_base length_extra
+lengths_fit = of_all_below 29 _ refl
 
-abbrev aligned : (bs out : List ℕ) → Decoded
-aligned bs out = with_number 16 bs λ len r. with_number 16 r (content out len)
+pub length_bounds : (k : ℕ)
+    → k ≤ 28
+    → (3 ≤ length_base k) × (length_base k + 2 ^ length_extra k ≤ 259) × (length_extra k ≤ 5)
+length_bounds k h = grind_qf (lengths_fit k omega)
 
--- the block whose LEN is at the start of the bytes d
-pub stored : (d out : List ℕ) → Decoded
-stored d out = aligned (bits d) out
+distances_fit : (k : ℕ)
+    → k < 30
+    → (leb 1 (distance_base k)
+        && leb (distance_base k + 2 ^ distance_extra k) 32769
+        && leb (distance_extra k) 13)
+      ≡ true
+unfolding distance_base distance_extra
+distances_fit = of_all_below 30 _ refl
 
-skipped :
-    (bs d out : List ℕ) → drop (length bs % 8) bs ≡ bits d → stored_block bs out ≡ stored d out
-unfolding stored_block stored
-skipped bs d out = ap λ l. aligned l out
+pub distance_bounds : (k : ℕ)
+    → k ≤ 29
+    → (1 ≤ distance_base k)
+      × (distance_base k + 2 ^ distance_extra k ≤ 32769)
+      × (distance_extra k ≤ 13)
+distance_bounds k h = grind_qf (distances_fit k omega)
 
-pub stored_ahead : (s : List ℕ) (at : ℕ) (out : List ℕ)
-    → at ≤ length s * 8
-    → stored_block (ahead s at) out ≡ stored (drop ((at + 7) / 8) s) out
-stored_ahead s at out h =
-    let next : at + length (ahead s at) % 8 ≡ (at + 7) / 8 * 8 = omega (length-ahead s at) in
-    skipped _ _ out (ahead-drop s at _ ∙ ap (ahead s) next ∙ ahead-bytes s ((at + 7) / 8))
+-- ---- a symbol of the code length alphabet
 
-pub stored_short : (d out : List ℕ) → length d < 4 → stored d out ≡ none
-unfolding stored
-stored_short d out h =
-    let K : ℕ → List ℕ → Decoded = λ len r. with_number 16 r (content out len) in
-    number_both (λ x _. x ≡ none) refl 16 (bits d) K K
-      λ len r l. with_number_short 16 r (content out len) (omega (length-bits d))
+mod _ (s : ℕ) (acc : List ℕ) where
+  unfolding run_extra run_least run_value
 
-mod _ (len nlen : ℕ) (d r out : List ℕ)
-    (is : d ≡ little_endian 2 len ++ (little_endian 2 nlen ++ r)) (small : len < 2 ^ 16)
-    (small' : nlen < 2 ^ 16) where
-  headed : stored d out ≡ content out len nlen (bits r)
-  unfolding stored
-  headed =
-      ap (λ l. aligned l out)
-        (ap bits is
-          ∙ bits-append (little_endian 2 len) (little_endian 2 nlen ++ r)
-          ∙ ap₂ (λ (p q : List ℕ). p ++ q) (bits-little_endian 2 len)
-              (bits-append (little_endian 2 nlen) r
-                ∙ ap (λ (p : List ℕ). p ++ bits r) (bits-little_endian 2 nlen)))
-      ∙ with_number-lsb 16 len _ _ small
-      ∙ with_number-lsb 16 nlen (bits r) (content out len) small'
+  pub run_of_length : s < 16 → (run_extra s ≡ 0) × (run_least s ≡ 1) × (run_value s acc ≡ s)
+  run_of_length = grind_qf
 
-  pub stored_mismatch : len + nlen ≢ 65535 → stored d out ≡ none
-  stored_mismatch h = headed ∙ pick_no _ _ _ (no_eqb h)
+  pub run_of_16 :
+      s ≡ 16
+      → (run_extra s ≡ 2) × (run_least s ≡ 3) × (run_value s acc ≡ get_or acc (length acc - 1) 0)
+  run_of_16 = grind_qf
 
-  pub stored_cut : len + nlen ≡ 65535 → length r < len → stored d out ≡ none
-  stored_cut h cut =
-      headed
-      ∙ pick_yes _ _ _ (yes_eqb h)
-      ∙ with_bits_short (len * 8) (bits r) _ (omega (length-bits r))
+  pub run_of_17 : s ≡ 17 → (run_extra s ≡ 3) × (run_least s ≡ 3) × (run_value s acc ≡ 0)
+  run_of_17 = grind_qf
 
-  pub stored_whole : (xs rest : List ℕ)
-      → len + nlen ≡ 65535
-      → r ≡ xs ++ rest
-      → length xs ≡ len
-      → Bytes xs
-      → stored d out ≡ some (out ++ xs, bits rest)
-  stored_whole xs rest h parts long bytes =
-      let K : List ℕ → List ℕ → Decoded = λ ys u. some (out ++ bytes_of len ys, u) in
-      let count : len * 8 ≡ length (bits xs) = omega (length-bits xs) in
-      headed
-      ∙ pick_yes _ _ _ (yes_eqb h)
-      ∙ ap₂ (λ n l. with_bits n l K) count (ap bits parts ∙ bits-append xs rest)
-      ∙ with_bits-append (bits xs) (bits rest) K
-      ∙ ap {B = Decoded} (λ l. some (out ++ l, bits rest))
-          (ap₂ bytes_of (sym long) (sym (append-nil (bits xs))) ∙ bytes_of-bits xs [] bytes)
+  pub run_of_18 : 18 ≤ s → (run_extra s ≡ 7) × (run_least s ≡ 11) × (run_value s acc ≡ 0)
+  run_of_18 = grind_qf
+
+pub run_least_pos : (s : ℕ) → 1 ≤ run_least s
+unfolding run_least
+run_least_pos s = grind_qf

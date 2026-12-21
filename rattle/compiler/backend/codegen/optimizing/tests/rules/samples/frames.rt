@@ -3,62 +3,61 @@
 
 #![dialect(Rust)]
 
-use core::sync::atomic::{AtomicU64, Ordering};
-
-macro_rules! turn {
-    ($($a:ident $b:ident)*) => {
-        $($a = $a.rotate_left(5) ^ $b;)*
-    };
+pub fn after_compare(count: u64, a: u64, b: u64) -> u64 {
+    count.wrapping_add((a < b) as u64)
 }
 
-macro_rules! fold {
-    ($table:ident; $($by:literal)*) => {
-        $(
-            $table[20 + $by] ^= $table[40 - $by].rotate_left($by);
-            $table[21 + $by] ^= $table[42 - $by].rotate_left($by);
-            $table[22 + $by] ^= $table[44 - $by].rotate_left($by);
-            $table[23 + $by] ^= $table[46 - $by].rotate_left($by);
-            $table[24 + $by] ^= $table[48 - $by].rotate_left($by);
-            $table[25 + $by] ^= $table[50 - $by].rotate_left($by);
-            $table[26 + $by] ^= $table[52 - $by].rotate_left($by);
-            $table[27 + $by] ^= $table[54 - $by].rotate_left($by);
-        )*
-    };
+pub fn takes_carry(count: u64, a: u64, b: u64, c: u64) -> u64 {
+    let once = count.wrapping_add((a < b) as u64);
+    once.wrapping_add((b < c) as u64)
 }
 
-pub fn spread(call: fn(&mut [u64; 128]), turns: u64, from: &[u64; 10]) -> [u64; 10] {
-    let mut table = [0; 128];
-    let [
-        mut a,
-        mut b,
-        mut c,
-        mut d,
-        mut e,
-        mut f,
-        mut g,
-        mut h,
-        mut i,
-        mut j,
-    ] = *from;
-    for word in 0..turns {
-        table[0] = word;
-        turn!(a b b c c d d e e f f g g h h i i j j a);
-        call(&mut table);
+pub fn scaled_sum(base: u64, index: u64) -> u64 {
+    base.wrapping_add(index << 3)
+}
+
+pub fn and_not(a: u64, b: u64) -> u64 {
+    a & !b
+}
+
+pub fn clear_lowest(a: u64) -> u64 {
+    a & a.wrapping_sub(1)
+}
+
+pub fn keep_lowest(a: u64) -> u64 {
+    a & a.wrapping_neg()
+}
+
+pub fn test_mask(flags: &u32, call: fn() -> u64) -> u64 {
+    if *flags & 0x30 != 0 { call() } else { 0 }
+}
+
+pub fn test_bit(set: u64, at: u32, call: fn() -> u64) -> u64 {
+    if set.wrapping_shr(at) & 1 != 0 {
+        call()
+    } else {
+        0
     }
-    [a, b, c, d, e, f, g, h, i, j]
 }
 
-pub fn base(call: fn(&mut [u64; 64]), word: u64) {
-    let mut table = [word; 64];
-    call(&mut table);
-    fold!(table; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20);
-    call(&mut table);
+pub fn order_of_keys(a: u128, b: u128) -> bool {
+    a < b
 }
 
-pub fn aimed(cells: &[AtomicU64; 4], turns: u64, call: fn(u64) -> u64) -> u64 {
-    let mut sum = 0;
-    for turn in 0..turns {
-        sum ^= cells[1].load(Ordering::Acquire) ^ call(turn);
-    }
-    sum
+pub fn magnitude(x: i64) -> i64 {
+    x.wrapping_abs()
+}
+
+pub fn checked_sum(kept: i64, dying: i64, call: fn(i64) -> i64) -> i64 {
+    (kept + dying) ^ call(kept)
+}
+
+pub fn update(word: &mut u64, by: u64) {
+    *word ^= by;
+}
+
+pub fn newer_term(words: &mut [u64; 3], low: u64, a: u64, b: u64, more: u64) {
+    let (sum, carry) = low.overflowing_add(a.wrapping_mul(b));
+    let (high, carry) = words[1].carrying_add(more, carry);
+    *words = [sum, high, words[2].wrapping_add(carry as u64)];
 }

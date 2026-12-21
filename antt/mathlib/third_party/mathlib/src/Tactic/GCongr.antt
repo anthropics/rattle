@@ -1,19 +1,18 @@
 -- Copyright (c) 2023 Mario Carneiro, Heather Macbeth. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Heather Macbeth, Jovan Gerbscheid, Yury Kudryashov
+-- Authors: Mario Carneiro, Heather Macbeth, Jovan Gerbscheid
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: GCongr
+-- # Lemmas that translated proofs rest on: GCongr, Core
 
-pub mod Core
+from mathlib.Order.Defs.Unbundled use IsTrans
+use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Prelude.Base use Coded, El, Ω
 
 pub mod GCongr where
-  -- A version of `And.imp` with an extra hypothesis `a` in the `b → d` hypothesis.
-  pub and_mono {ℓ κ μ ν} :
-      {a : Type ℓ} {b : Type κ} {c : Type μ} {d : Type ν} (h₁ : a → c) (h₂ : a → b → d)
-      → a × b
-      → c × d
-  and_mono h₁ h₂ h = search
-
--- ── rulesets
-pub ruleset gcongr = (GCongr.and_mono)
+  pub rel_imp_rel {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃transαr : IsTrans α r⦄ {a b c d : α}
+      (h₁ : El (r c a)) (h₂ : El (r b d))
+      → El (r a b)
+      → El (r c d)
+  rel_imp_rel h₁ h₂ h = grind IsTrans.trans

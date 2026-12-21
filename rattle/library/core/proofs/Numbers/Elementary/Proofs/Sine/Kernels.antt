@@ -1,147 +1,251 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the tracker's tests give, at a small angle, at a mark and for a quotient.
+-- An angle as a mark and a rest, and its sine from those.
 
+use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, ◌≤±◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Code use
-    PassesSmall, from_marks, mark_atoms, quotient_atoms, quotient_setting, when_small
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Marks use Marked
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values use nonzero
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.TrigSeries use
+    sin-turns, turned, turned-mod
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, sized, ◌≤±◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Series use
+    at_square, cosine_series, ratio_series, taylor_cosine, taylor_sine
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Table use
+    Row, angle_near, angle_of, quarter, sum_of, widest
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values use
+    Approx, nearby, no_smaller, of_angle, opposite, plus, product_size, same_real, times
 from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
-from RattleFloats.Ieee use Float
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.Tracking use accurate
-from RattleFloats.Proofs.Using use scale_of
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
-from RattleFloats.Tracked use AllGood, AllHold, Are, Asks, InRange, Scale, Sized, weight
-from RattleFloats.Tracking use Atom, Claim, Step, accepts, run
+from RattleFloats.Proofs.Real use rat-add, rat-mul
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
+use RattleFloats.Solve.Real as S
+from RattleFloats.Solve.Real use of_≡, to_≡
 from RattleFloats.Value use val
-from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, inv, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatFacts use mul-inv_of_pos
-from reals.Rational.RatLaws use mul-inv, nat_mono, ℚ_algebra
-from reals.Solver.Order use abs-mul, abs_nonneg, abs_of_nonneg, ≤_refl
-use reals.Solver.Poly as P
-from reals.Solver.Poly use Expr, var
-from reals.Solver.Ring use eval, value-norm
-from std.List use List, [], ◌∷◌
+from reals.Analysis.Pi use π/2
+from reals.Analysis.Trig use cos_size, sin, sin-add, sin_size
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use rat, whole, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌
+from reals.Rational.Rat use abs, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use nat-add, nat-mul, ℚ_algebra
+from reals.Solver.Order use abs-mul, abs_nonneg
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- Sizes, as the tracker states them
+-- The angle is about d past this many steps, but for whole turns.
+pub record Past (θ : ℝ) (steps : ℕ) (d e : ℚ) : Type 0 where
+  pub on : ℕ
+  pub back : ℕ
+  pub counts : N.◌%◌ (N.◌+◌ steps back) 128 ≡ N.◌%◌ on 128
+  pub near : Approx d (θ -ℝ angle_of (nat on - nat back)) e
 
-abbrev pub Between : (least most w a : ℚ) → Type 0
-Between least most w a = 𝟘 ≤ least × 𝟘 ≤ most × least * w ≤ abs a × abs a ≤ most * w
+angle-add : (a b c : ℚ) → a + b ≡ c → angle_of c ≡ angle_of a +ℝ angle_of b
+angle-add a b c is = to_≡ (
+    S.lin (S.multiple π/2 (of_≡ (ap rat (sym is) ∙ rat-add a b))) (reify atom) unfold follows in tt)
 
-pub the_scale : (a : ℚ) → Between 𝟙 𝟙 (abs a * 𝟙 * 𝟙 * 𝟙) a
-the_scale a = lin tt (reify atom) unfold follows in tt
+pub at_start : (x : ℚ) → Past (rat x) 0 x 𝟘
+at_start x = record {
+  on = 0;
+  back = 0;
+  counts = omega;
+  near = record { is = S.lin tt (reify atom) unfold follows in tt };
+}
 
-pub up_to : (c a : ℚ) → abs a ≤ c → Between 𝟘 c (𝟙 * 𝟙 * 𝟙) a
-up_to c a h = lin (abs_nonneg ℚ_algebra a & h) (reify atom) unfold follows in tt
+pub less_near : {θ : ℝ} {steps : ℕ} {d e f : ℚ} → Past θ steps d e → e ≤ f → Past θ steps d f
+less_near it more = record {
+  on = it.on;
+  back = it.back;
+  counts = it.counts;
+  near = nearby it.near (lin more (reify atom) unfold follows in tt);
+}
 
-pub weighed : {c w a : ℚ} → 𝟘 ≤ c × abs a ≤ c * w → Between 𝟘 c w a
-weighed {c} {w} {a} h = lin (abs_nonneg ℚ_algebra a & h) (reify atom) unfold follows in tt
+pub further : {θ : ℝ} {before after : ℕ} {d e r f : ℚ} (on back : ℕ)
+    → Past θ before d e
+    → N.◌%◌ (N.◌+◌ after back) 128 ≡ N.◌%◌ (N.◌+◌ before on) 128
+    → nat on - nat back ≤± nat (2 ^ 134)
+    → r - (d - (nat on - nat back) * (1 // 32 * quarter)) ≤± f - e - 1 // (2 ^ 126)
+    → Past θ after r f
+further {θ} on back it counts size near =
+    let sum =
+      angle-add (nat it.on - nat it.back) (nat on - nat back)
+        (nat (N.◌+◌ it.on on) - nat (N.◌+◌ it.back back))
+        (lin (nat-add it.on on & nat-add it.back back) (reify atom) unfold follows in tt) in
+    let earlier = it.counts in
+    record {
+      on = N.◌+◌ it.on on;
+      back = N.◌+◌ it.back back;
+      counts = omega only (counts, earlier);
+      near =
+          same_real
+            (nearby (plus it.near (opposite (angle_near _ _ size)))
+              (lin near (reify atom) unfold follows in tt))
+            (to_≡ (S.lin (of_≡ sum) (reify atom) unfold follows in tt));
+    }
 
-pub unweighed : (c a t : ℚ) → abs a ≤ c * (t * 𝟙 * 𝟙 * 𝟙) → a ≤± c * t
-unweighed c a t h = of_abs _ _ (lin h (reify atom) unfold follows in tt)
+periodic : (turns : ℕ) (r : ℝ) → sin (r +ℝ angle_of (nat (N.◌*◌ 128 turns))) ≡ sin r
+periodic turns r =
+    let k = N.◌*◌ 4 turns in
+    let steps : rat {R = ℝ} (nat (N.◌*◌ 128 turns)) ≡ rat (nat 32) *ℝ whole k =
+      ap rat (ap nat {y = N.◌*◌ 32 k} omega ∙ nat-mul 32 k) ∙ rat-mul _ _ in
+    ap sin {y = r +ℝ whole k *ℝ π/2}
+      (to_≡ (S.lin (S.multiple π/2 (of_≡ steps)) (reify atom) unfold follows in tt))
+    ∙ sin-turns k r
+    ∙ turned-mod k r
+    ∙ ap (λ n. turned n r) {y = 0} omega
 
-pub plainly : (c a : ℚ) → abs a ≤ c * (𝟙 * 𝟙 * 𝟙) → a ≤± c
-plainly c a h = of_abs _ _ (lin h (reify atom) unfold follows in tt)
+pub from_mark : {θ : ℝ} {steps : ℕ} {d e : ℚ}
+    → Past θ steps d e
+    → (rest : ℝ) × Approx d rest e × (sin (angle_of (nat (N.◌%◌ steps 128)) +ℝ rest) ≡ sin θ)
+from_mark {θ} {steps} it =
+    let on = it.on in
+    let back = it.back in
+    let j = N.◌%◌ steps 128 in
+    let a = N.◌*◌ 128 (N.◌/◌ on 128) in
+    let b = N.◌*◌ 128 (N.◌/◌ (N.◌+◌ j back) 128) in
+    let counts = it.counts in
+    let same : nat (N.◌+◌ (N.◌+◌ j back) a) ≡ nat (N.◌+◌ on b) = ap nat (omega only counts) in
+    let first = angle-add (nat j) (nat a) _ refl in
+    let second = angle-add (nat on - nat back) (nat b) (nat j + nat a) (
+      lin (same & nat-add (N.◌+◌ j back) a & nat-add j back & nat-add on b) (reify atom)
+        unfold follows in tt) in
+    (_, it.near,
+      sym (periodic (N.◌/◌ on 128) _)
+        ∙ ap sin {y = θ +ℝ angle_of (nat b)}
+            (to_≡ (S.lin (of_≡ first & of_≡ second) (reify atom) unfold follows in tt))
+        ∙ periodic (N.◌/◌ (N.◌+◌ j back) 128) θ)
 
--- ---- Running a test
+-- ---- Sizes
 
-pub at_small : (most : ℚ) (inverse : ℕ) (code : List Step) (it : Claim) (x : Float)
-    → PassesSmall most inverse code it
-    → Good x
-    → 𝟘 < abs (val x) × 𝟙 ≤ abs (val x) * nat inverse × abs (val x) ≤ most
-    → Asks [ (abs (val x), inv (abs (val x))) ] code [ x ]
-    → AllGood (run code [ x ])
-      × AllHold [ (abs (val x), inv (abs (val x))) ] [ val x ] (run code [ x ]) [ it ]
-unfolding eval
-at_small most inverse code it x passes G range =
-    accurate (when_small most inverse) _ [ var 0 ] code [ it ] passes
-      [ (abs (val x), inv (abs (val x))) ] [ val x ] [ x ]
-      (scale_of _ _ (abs (val x)) range.0 (≤_refl ℚ_algebra _) range.2 range.1
-          (nat_mono 0 inverse omega),
-        tt)
-      refl (the_scale _, tt) tt ((G, refl), tt)
+-- The rest d is within δ of the scale μ, and r is nearly all of it.
+pub record Rest (θ : ℝ) (steps : ℕ) (d r μ δ : ℚ) : Type 0 where
+  pub past : Past θ steps d (δ * μ)
+  pub range : 1 // (2 ^ 63) ≤ μ × μ ≤ widest
+  pub size : abs r ≤ μ
+  pub main : d - r ≤± 1 // 1000 * μ
+  pub tight : N.◌%◌ steps 32 ≡ 0 → μ ≤ abs r
 
-abbrev pub scales : (t μ : ℚ) → List Scale
-scales t μ = [ (t, inv t), (μ, inv μ) ]
+abbrev pub quarter_past : ℝ → ℝ
+quarter_past θ = θ +ℝ whole 1 *ℝ π/2
 
-pub by_first : (c a t μ : ℚ) → abs a ≤ c * weight (scales t μ) [ (1, 0) ] → a ≤± c * t
-by_first c a t μ h = of_abs _ _ (lin h (reify atom) unfold follows in tt)
+pub quarter_further : {θ : ℝ} {steps : ℕ} {d e : ℚ} (more : ℕ)
+    → Past θ steps d e
+    → N.◌%◌ more 128 ≡ N.◌%◌ (N.◌+◌ steps 32) 128
+    → Past (quarter_past θ) more d e
+quarter_further more it same =
+    let on = it.on in
+    let back = it.back in
+    let counts = it.counts in
+    let sum =
+      angle-add (nat on - nat back) (nat 32) (nat (N.◌+◌ on 32) - nat back)
+        (lin (nat-add on 32) (reify atom) unfold follows in tt) in
+    record {
+      on = N.◌+◌ on 32;
+      back = back;
+      counts = omega only (counts, same);
+      near = same_real it.near (to_≡ (S.lin (of_≡ sum) (reify atom) unfold follows in tt));
+    }
 
-pub at_mark :
-    {j : ℕ} {s c : Double} {r t μ : ℚ} (most : ℚ) (last : Atom) (es : List Expr) (code : List Step)
-    (claims : List Claim)
-    → T (accepts (from_marks most) (mark_atoms last) es code claims)
-    → Marked j s c r t μ
-    → μ ≤ most
-    → (x : ℚ) (xs : List Float) → Sized (scales t μ) last x
-    → let ρ = [ val s.0, val s.1, val c.0, val c.1, r, x ] in
-      Are ρ es xs
-      → Asks (scales t μ) code xs
-      → AllGood (run code xs) × AllHold (scales t μ) ρ (run code xs) claims
-at_mark {j} {s} {c} {r} {t} {μ} most last es code claims passes here small x xs size =
-    let first : InRange (record { most = 𝟙; inverse = nat (2 ^ 63) }) (t, inv t) =
-      scale_of _ t (1 // (2 ^ 63)) (lin tt (reify atom) unfold follows in tt)
-        (lin here.range (reify atom) unfold follows in tt) here.range.2
-        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
-    let second : InRange (record { most = most; inverse = nat (2 ^ 63) }) (μ, inv μ) =
-      scale_of _ μ (1 // (2 ^ 63)) (lin tt (reify atom) unfold follows in tt) here.range.0 small
-        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
-    let slope : abs (val c.0) ≤ t * inv μ =
-      lin (here.sizes.1 ✕ second.1 & multiple (abs (val c.0)) second.2) (reify atom)
+pub for_cosine : {θ : ℝ} {steps : ℕ} {d r μ δ : ℚ} (more : ℕ)
+    → Rest θ steps d r μ δ
+    → N.◌%◌ more 128 ≡ N.◌%◌ (N.◌+◌ steps 32) 128
+    → Rest (quarter_past θ) more d r μ δ
+for_cosine more it same = record {
+  past = quarter_further more it.past same;
+  range = it.range;
+  size = it.size;
+  main = it.main;
+  tight = λ none. it.tight (omega only (none, same));
+}
+
+-- The result's scale t is the size of the mark's sine, or of the rest where that is 0.
+pub record Marked (j : ℕ) (s c : Double) (r t μ : ℚ) : Type 0 where
+  pub entries : Row j s c
+  pub range : 1 // (2 ^ 63) ≤ μ × μ ≤ t × t ≤ 𝟙
+  pub sizes : abs (val s.0) ≤ t × abs (val c.0) * μ ≤ t × abs r ≤ μ
+  pub line : t ≤ nat 2 * abs (val c.0 * r + val s.0)
+  pub leads : (val s.0 ≡ 𝟘) ⊎ (t ≤ abs (val s.0) × val c.0 * r ≤± 4998 // 10000 * t)
+
+pub marked : {θ : ℝ} {steps : ℕ} {d r μ δ : ℚ} (s c : Double)
+    → Rest θ steps d r μ δ
+    → Row (N.◌%◌ steps 128) s c
+    → (t : ℚ) × Marked (N.◌%◌ steps 128) s c r t μ
+marked {θ} {steps} {d} {r} {μ} s c it entries = elim entries.shape [
+  | inl (at_root, none, one) ↦
+      let all_of_it = it.tight (omega only at_root) in
+      let line =
+        no_smaller (val c.0 * r + val s.0) (val c.0 * r) 𝟘
+          (lin (of_abs _ _ none) (reify atom) unfold follows in tt) in
+      let some : 𝟘 ≤ μ = lin it.range (reify atom) unfold follows in tt in
+      (μ,
+        record {
+          entries = entries;
+          range = lin it.range (reify atom) unfold follows in tt;
+          sizes =
+              lin (none & some & entries.cosine.most ✕ some & it.size) (reify atom)
+                unfold follows in tt;
+          line =
+              lin
+                (line
+                  & abs-mul ℚ_algebra (val c.0) r
+                  & one ✕ abs_nonneg ℚ_algebra r
+                  & all_of_it
+                  & some)
+                (reify atom) unfold follows in tt;
+          leads = inl (lin (of_abs _ _ none) (reify atom) unfold follows in tt);
+        })
+  | inr (large, ratio) ↦
+      let reach : abs (val c.0) * μ ≤ 4998 // 10000 * abs (val s.0) =
+        lin (ratio & it.range.1 ✕ abs_nonneg ℚ_algebra (val c.0)) (reify atom)
+          unfold follows in tt in
+      let product : val c.0 * r ≤± 4998 // 10000 * abs (val s.0) =
+        lin (reach & product_size (sized (val c.0)) (of_abs _ _ it.size)) (reify atom)
+          unfold follows in tt in
+      let line =
+        no_smaller (val c.0 * r + val s.0) (val s.0) (4998 // 10000 * abs (val s.0))
+          (lin product (reify atom) unfold follows in tt) in
+      (abs (val s.0),
+        record {
+          entries = entries;
+          range = lin (it.range & large & entries.sine.most) (reify atom) unfold follows in tt;
+          sizes = lin (reach & large & it.size) (reify atom) unfold follows in tt;
+          line = lin (line & large) (reify atom) unfold follows in tt;
+          leads = inr (lin tt (reify atom) unfold follows in tt, product);
+        })
+]
+
+-- ---- The sine
+
+-- E stands for cos d, and O for sin d / d.
+pub encloses : {θ : ℝ} {steps : ℕ} {d r t μ δ : ℚ} {s c : Double} (E O φ ψ : ℚ)
+    → Rest θ steps d r μ δ
+    → Marked (N.◌%◌ steps 128) s c r t μ
+    → 𝟘 ≤ δ
+    → E - at_square cosine_series d ≤± φ
+    → O - at_square ratio_series d ≤± ψ
+    → Approx
+        (sum_of s * E + sum_of c * (d * O))
+        (sin θ)
+        ((1 // (2 ^ 65) + 103 // 100 * (δ + φ + ψ)) * t)
+encloses {θ} {steps} {d} {r} {t} {μ} {δ} {s} {c} E O φ ψ it here some even odd =
+    let (rest, near, is) = from_mark it.past in
+    let sine = here.entries.sine in
+    let cosine = here.entries.cosine in
+    let size : d ≤± 1001 // 1000 * μ =
+      lin (it.main & of_abs _ _ it.size) (reify atom) unfold follows in tt in
+    let small : 1001 // 1000 * μ ≤ 79 // 100 = lin it.range (reify atom) unfold follows in tt in
+    let scale : 𝟘 ≤ t = lin here.range (reify atom) unfold follows in tt in
+    let first : sum_of s ≤± 1001 // 1000 * t =
+      lin (sized (val s.0) & of_abs _ _ sine.low_part & here.sizes.0 & scale) (reify atom)
         unfold follows in tt in
-    accurate _ _ es code claims passes (scales t μ) [ val s.0, val s.1, val c.0, val c.1, r, x ] xs
-      (first, (second, tt)) refl (weighed (lin here.sizes.0 (reify atom) unfold follows in tt),
-        (weighed
-          (lin (here.sizes.0 & here.entries.sine.low_part) (reify atom) unfold follows in tt),
-        (weighed (lin slope (reify atom) unfold follows in tt),
-        (weighed (lin (slope & here.entries.cosine.low_part) (reify atom) unfold follows in tt),
-        (weighed (lin here.sizes.2 (reify atom) unfold follows in tt), (size, tt))))))
-      tt
-
-abs-inv : (b : ℚ) → 𝟘 < abs b → abs (inv b) ≡ inv (abs b)
-abs-inv b positive =
-    let one =
-      sym (abs-mul ℚ_algebra b (inv b))
-      ∙ ap abs (mul-inv b (nonzero _ b positive (lin tt (reify atom) unfold follows in tt)))
-      ∙ abs_of_nonneg ℚ_algebra 𝟙 (lin tt (reify atom) unfold follows in tt) in
-    lin (multiple (abs (inv b)) (mul-inv_of_pos _ positive) & multiple (inv (abs b)) one)
-      (reify atom) unfold follows in tt
-
-abbrev pub AreParts : (high low : ℚ) → Type 0
-AreParts high low = 1 // (2 ^ 70) ≤ abs high × abs high ≤ nat 9 × abs low ≤ 1 // 800 * abs high
-
-pub at_quotient :
-    {a b c d : ℚ} (es : List Expr) (code : List Step) (claims : List Claim) (xs : List Float)
-    → T (accepts quotient_setting quotient_atoms es code claims)
-    → AreParts a b
-    → AreParts c d
-    → let ρ = [ a, b, c, d, inv c ] in
-      let ss = scales (abs a) (abs c) in
-      Are ρ es xs → Asks ss code xs → AllGood (run code xs) × AllHold ss ρ (run code xs) claims
-unfolding eval
-at_quotient {a} {b} {c} {d} es code claims xs passes above below =
-    let positive : 𝟘 < abs c = lin below (reify atom) unfold follows in tt in
-    accurate _ _ es code claims passes (scales (abs a) (abs c)) [ a, b, c, d, inv c ] xs
-      (in_range _ above.0 above.1, (in_range _ below.0 below.1, tt)) refl
-      (weighed (lin tt (reify atom) unfold follows in tt),
-        (weighed (lin above (reify atom) unfold follows in tt),
-        (weighed (lin tt (reify atom) unfold follows in tt),
-        (weighed (lin below (reify atom) unfold follows in tt),
-        (weighed (lin (abs-inv _ positive) (reify atom) unfold follows in tt), tt)))))
-      (mul-inv _ (nonzero _ _ positive (lin tt (reify atom) unfold follows in tt))
-          ∙ sym (value-norm ℚ_algebra [ a, b, c, d, inv c ] (P.lit 1 1)),
-        tt)
-  where
-    in_range : (t : ℚ)
-        → 1 // (2 ^ 70) ≤ t
-        → t ≤ nat 9
-        → InRange (record { most = nat 9; inverse = nat (2 ^ 70) }) (t, inv t)
-    in_range t least most =
-        scale_of _ t _ (lin tt (reify atom) unfold follows in tt) least most
-          (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+    let second : sum_of c ≤± 1001 // 1000 * abs (val c.0) =
+      lin (sized (val c.0) & of_abs _ _ cosine.low_part) (reify atom) unfold follows in tt in
+    let line : sum_of c * d ≤± 1003 // 1000 * t =
+      lin (product_size second size & here.sizes.1 & scale) (reify atom) unfold follows in tt in
+    let taylor =
+      plus (times sine.near first (of_angle 1 near (taylor_cosine d _ size small)) (cos_size rest))
+        (times cosine.near second (of_angle 0 near (taylor_sine d _ size small)) (sin_size rest)) in
+    let widths : 𝟘 ≤ φ × 𝟘 ≤ ψ = lin (even & odd) (reify atom) unfold follows in tt in
+    let fits_well = product_size first even & product_size line odd & widths ✕ scale in
+    let reduces_well = some ✕ here.sizes.1 & some ✕ scale ✕ it.range.1 & some ✕ scale in
+    nearby (same_real taylor (sym (sin-add _ rest) ∙ is)) (
+      lin (fits_well & reduces_well & here.sizes.0 & here.sizes.1 & here.range) (reify atom)
+        unfold follows in tt)

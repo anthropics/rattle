@@ -2,157 +2,151 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Ssa {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Trivial
-pub mod Steady
-pub mod Roles
-pub mod Rename
-pub mod Dominated
-pub mod Check
-pub from Rattle.simplify.crate.invariants.Ssa.Check {𝓁} use
-    ssa-check-are_written, ssa-check-begin, ssa-check-block_is_ssa, ssa-check-climb,
-    ssa-check-edges_fit, ssa-check-holds, ssa-check-is_tree, ssa-check-write_all,
-    ssa-check-writes_phis
-pub from Rattle.simplify.crate.invariants.Ssa.Dominated {𝓁} use
-    ssa-dominated-dominated, ssa-dominated-fill_entries, ssa-dominated-writers
-pub from Rattle.simplify.crate.invariants.Ssa.Rename {𝓁} use
-    ssa-rename-impl-Renamer-enter_block, ssa-rename-impl-Renamer-fresh_names,
-    ssa-rename-impl-Renamer-havoc_live_in, ssa-rename-impl-Renamer-place_phis,
-    ssa-rename-impl-Renamer-read_phis, ssa-rename-impl-Renamer-rename_block,
-    ssa-rename-impl-Renamer-write_phi_inputs, ssa-rename-propose_names, ssa-rename-propose_word
-pub from Rattle.simplify.crate.invariants.Ssa.Roles {𝓁} use
-    ssa-roles-impl-Roles-copy, ssa-roles-impl-Roles-follow_blocks
-pub from Rattle.simplify.crate.invariants.Ssa.Steady {𝓁} use
-    ssa-steady-impl-Marks-clear, ssa-steady-impl-Marks-pass_params, ssa-steady-propose
-pub from Rattle.simplify.crate.invariants.Ssa.Trivial {𝓁} use
-    ssa-trivial-drop_phis, ssa-trivial-note_inputs, ssa-trivial-propose_kept, ssa-trivial-search,
-    ssa-trivial-write_block
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.equation_func.specs.Views use StateOk, entry_rows
+mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.TheConstants use BLOCKS
-from Rattle.mid.types use Func
-from Rattle.mid_flow.specs.Entries use EntriesFound
-from Rattle.mid_flow.specs.Flow use len_at, rank_at
-from Rattle.mid_flow.specs.Tree use InOrder
+from Rattle.ids.types use Label
+from Rattle.mid.specs.Edges use edge_count
+from Rattle.mid.specs.Graph use graph, line_of
+from Rattle.mid.types use Inst, Reg-Type as Reg
+from Rattle.mid_flow.types use dom-Dom as Dom
+from Rattle.mid_func.specs.Filled use Room
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Ssa use Lists, Renaming
-from Rattle.simplify.specs.Kept use Good
-from Rattle.simplify.specs.View use Analyzed
+from Rattle.simplify.specs.Checks.Forming use
+    Counts, CountsIn, Done, EdgesOk, Fresh, Kind, LineOk, Listed, Marks, Path, Ranked, Rooted, Tree,
+    Up, Wrote, entered_at, home_of, is_written, nth, place, rank_of
+from Rattle.simplify.specs.TheConstants use ssa-roles-PHIS as PHIS
+from Rattle.simplify.specs.View use phi_of
 from Rattle.simplify.types use
-    analyses-Analyses as Analyses, link-Link as Link, ssa-Tables as Tables
-from native.List use get_or, length
-from std.List use List
+    ssa-check-Tables as Tables, ssa-roles-Role as Role, ssa-roles-Roles as Roles
+from Rattle.walk_theory.specs.Formed use StartsFrom
+from native.List use drop, get_or, take
+from std.Bool use false, true
+from std.List use map
+from std.Option use none
 from std.Path use ◌≡◌
 
-abbrev pub ssa-build : goal.ssa-build-given {0}
-ssa-build = record {
-  loop-n = λ now.
-      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
-        λ n-at.
-          Renaming now.r.f.now now.r.out.old now.r.analyses.now now.r.t.old now.r.roles.old
-          × (now.r.f.now ≡ now.f.now)
-          × (now.r.out.new ≡ now.r-initial.out.new)
-          × (now.r.roles.new ≡ now.r-initial.roles.new)
-          × (now.r.t.new ≡ now.r-initial.t.new)
-          × (now.r.analyses.now ≡ now.r-initial.analyses.now)
-          × (now.n-end ≡ now.r-initial.analyses.now.live.count);
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          Renaming now.r.f.now now.r.out.old now.r.analyses.now now.r.t.old now.r.roles.old
-          × (now.r.f.now ≡ now.f.now)
-          × StateOk now.eq.old.state
-          × (now.eq.old.entries.len ≤ entry_rows)
-          × (now.r.out.new ≡ now.r-initial.out.new)
-          × (now.r.roles.new ≡ now.r-initial.roles.new)
-          × (now.r.t.new ≡ now.r-initial.t.new)
-          × (now.r.analyses.now ≡ now.r-initial.analyses.now)
-          × (now.i-end ≡ now.r-initial.analyses.now.graph.norder);
-}
+abbrev pub Seen : Dom → Roles → Tables → ℕ → ℕ → Type 0
+Seen d roles t b r = (phi_of roles r ≡ none) × (is_written t r ≡ true) × Up d (home_of t r) b
 
-abbrev pub Kept : Analyses → Tables → Tables → Type 0
-Kept a t₀ t =
-    (f : Func)
-    → Analyzed a f
-    → Lists t₀ f.nblocks f.nregs 0
-    → f.nblocks ≤ BLOCKS
-    → Lists t f.nblocks f.nregs 0
-
-abbrev pub ssa-find_frontiers : goal.ssa-find_frontiers-given {0}
-ssa-find_frontiers = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. (1 ≤ i-at) × Kept now.a.now now.t-initial.old now.t.old;
+abbrev pub ssa-check-are_written : goal.ssa-check-are_written-given {0}
+ssa-check-are_written = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at.
-          (k-at ≤ len_at now.a.now.graph now.b.id) × Kept now.a.now now.t-initial.old now.t.old;
-  loop-runner =
-      λ now. InOrder now.a.now.graph now.runner.id × Kept now.a.now now.t-initial.old now.t.old;
-  loop-runner-measure = λ now. rank_at now.a.graph now.runner.id;
+          let d = now.d.now in
+          (k-at ≤ now.list.now.len)
+          × ((j : ℕ)
+              → j < k-at
+              → Seen d now.roles.now now.t.now now.b.id
+                  (get_or now.list.now.regs j (record { id = 0 })).id);
 }
 
-abbrev pub ssa-find_writers : goal.ssa-find_writers-given {0}
-ssa-find_writers = record {
-  loop-n = λ now.
-      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
-        λ n-at.
-          (n-at ≤ now.a.now.live.count)
-          × ((f : Func)
-              → Good f
-              → Analyzed now.a.now f
-              → EntriesFound now.a.now.live now.a.now.graph f
-              → Lists now.t-initial.old f.nblocks f.nregs 0
-              → Lists now.t.old f.nblocks f.nregs n-at);
-  loop-word = λ now.
-      loops.Ranged now.word-initial (λ at. now.word-initial ≤ now.word-end → at ≤ now.word-end)
-        now.word
-        λ word-at.
-          (f : Func)
-          → Good f
-          → Analyzed now.a.now f
-          → EntriesFound now.a.now.live now.a.now.graph f
-          → Lists now.t-initial.old f.nblocks f.nregs now.a.now.live.count
-          → Lists now.t.old f.nblocks f.nregs now.a.now.live.count;
-}
+-- what holds of each register once it is cleared
+abbrev pub Begun : Roles → Tables → ℕ → Type 0
+Begun roles t x =
+    (is_written t x ≡ false)
+    × ((v : Label) (h : Reg) (n : ℕ) → get_or roles.of x Role.Value ≡ Role.Phi v h n → n < PHIS)
+    × Kind roles t x
 
-abbrev pub ssa-note_word : goal.ssa-note_word-given {0}
-ssa-note_word = record {
-  loop-link = λ now.
-      (now.link < now.a.now.live.entries.nuses)
-      × ((f : Func)
-          → Analyzed now.a.now f
-          → Lists now.t-initial.old f.nblocks f.nregs now.a.now.live.count
-          → Lists now.t.old f.nblocks f.nregs now.a.now.live.count);
-  loop-link-measure = λ now. now.link;
-}
-
-abbrev pub ssa-note_writers : goal.ssa-note_writers-given {0}
-ssa-note_writers = record {
-  loop-left = λ now.
-      (nb nr : ℕ)
-      → Lists now.t-initial.old nb nr now.live.now.count
-      → now.block.id < nb
-      → Lists now.t.old nb nr now.live.now.count;
-  loop-left-measure = λ now. now.left;
-}
-
-abbrev pub Ends : List Link → ℕ → Type 0
-Ends t n = (x : ℕ) → x < n → get_or t x Link.End ≡ Link.End
-
-abbrev pub Zeros : Tables → Type 0
-Zeros t = (t.nlisted ≡ 0) × (t.nphis ≡ 0) × (t.nlog ≡ 0)
-
-abbrev pub ssa-reset : goal.ssa-reset-given {0}
-ssa-reset = record {
+abbrev pub ssa-check-begin : goal.ssa-check-begin-given {0}
+ssa-check-begin = record {
   loop-b = λ now.
       loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          (b-at ≤ now.f.now.nblocks)
-          × Zeros now.t.old
-          × Ends now.t.old.frontier b-at
-          × Ends now.t.old.phis_of b-at
-          × (length now.t.old.queued ≡ BLOCKS)
-          × (length now.t.old.queue ≡ BLOCKS);
+        λ b-at. (b-at ≤ now.f.now.nblocks) × ((l : ℕ) → l < b-at → entered_at now.t.old l ≡ 0);
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at.
+          (r-at ≤ now.f.now.nregs)
+          × ((x : ℕ) → x < r-at → Begun now.roles.now now.t.old x)
+          × ((l : ℕ) → l < now.f.now.nblocks → entered_at now.t.old l ≡ 0);
+}
+
+abbrev pub ssa-check-block_is_ssa : goal.ssa-check-block_is_ssa-given {0}
+ssa-check-block_is_ssa = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.block.now.insts.len)
+          × Room now.list.old
+          × ((n : ℕ)
+              → Tree now.d.now n now.f.now.nblocks
+              → Listed now.d.now n now.b.id
+              → Marks now.f.now now.roles.now now.d.now n now.t-initial.old
+                  (place now.d.now now.b.id) 0
+              → Marks now.f.now now.roles.now now.d.now n now.t.old (place now.d.now now.b.id) k-at
+                × ((j : ℕ) → j < k-at → LineOk now.f.now now.roles.now now.d.now n now.b.id j)
+                × Ranked now.f.now now.roles.now now.b.id k-at (rank_of now.reached))
+          × ((l : ℕ) → entered_at now.t.old l ≡ entered_at now.t-initial.old l);
+}
+
+abbrev pub ssa-check-climb : goal.ssa-check-climb-given {0}
+ssa-check-climb = record {
+  loop-t = λ now. Path now.d.now now.t.old now.at × (now.depth ≤ now.t.old.depth);
+  loop-t-measure = λ now. now.t.depth;
+}
+
+abbrev pub ssa-check-edges_fit : goal.ssa-check-edges_fit-given {0}
+ssa-check-edges_fit = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ edge_count now.term.now)
+          × (now.t.old.homes ≡ now.t-initial.old.homes)
+          × EdgesOk now.f.now now.roles.now now.analyses.now.dom now.analyses.now.graph.norder
+              now.t-initial.old now.b.id k-at
+          × CountsIn now.f.now now.analyses.now.dom now.analyses.now.graph now.t.old
+              (place now.analyses.now.dom now.b.id) now.term.now k-at;
+}
+
+abbrev pub ssa-check-holds : goal.ssa-check-holds-given {0}
+ssa-check-holds = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.analyses.now.graph.norder)
+          × Room now.list
+          × Marks now.f.now now.roles.now now.analyses.now.dom now.analyses.now.graph.norder
+              now.t.old i-at 0
+          × ((j : ℕ)
+              → j < i-at
+              → Done now.f.now now.roles.now now.analyses.now.dom now.analyses.now.graph.norder
+                  (nth now.analyses.now.dom j))
+          × Counts now.f.now now.analyses.now.dom now.analyses.now.graph now.t.old i-at;
+}
+
+abbrev pub ssa-check-is_tree : goal.ssa-check-is_tree-given {0}
+ssa-check-is_tree = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.n)
+          × Path now.d.now now.t.old i-at
+          × Rooted now.d.now i-at now.nblocks
+          × (0 < i-at → 0 < now.t.old.depth);
+}
+
+abbrev pub ssa-check-write_all : goal.ssa-check-write_all-given {0}
+ssa-check-write_all = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.results.len)
+          × Wrote now.t-initial.old now.t.old
+              (map (λ (x : Reg). x.id) (take k-at (drop now.results.first now.f.now.results)))
+              now.b.id (Fresh now.roles.now now.t-initial.old);
+}
+
+abbrev pub ssa-check-writes_phis : goal.ssa-check-writes_phis-given {0}
+ssa-check-writes_phis = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.insts.len)
+          × ((j : ℕ)
+              → j < k-at
+              → (to r : ℕ)
+              → StartsFrom (graph now.f.now) (phi_of now.roles.now) to
+                  (line_of now.f.now (get_or now.f.now.insts (now.insts.first + j) Inst.Nop)) r
+              → (is_written now.t.now r ≡ true) × (home_of now.t.now r ≡ now.from.id));
 }

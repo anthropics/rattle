@@ -1,64 +1,131 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Taking `Send` and `Sync` on trust, where only a function's body could show them.
+//! Telling apart a trait's impls for one head, without matching each of them.
 //!
-//! Each such answer is a built-in witness with no parts. Whoever asks for trust has to test those, as the
-//! crate `held` does.
+//! A type's *spine* is its head, that of its first child, and so on. An impl is also filed by the
+//! spines of its `Self` and of its trait's first argument.
 
-use crate::solver::Solver;
-use base::ItemId;
-use types::{Head, Item, ItemKind, Items, Origin};
+use crate::impls::{key_of, key_of_spine};
+use base::{ItemId, SmallVec};
+use limits::MAX_SPINE_HEADS;
+use types::proved::Inference;
+use types::{Head, Table, Ty};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Trust {
-    Nothing,
-    /// The futures and the returned `impl Trait`s of the item's own crate.
-    Hidden,
-    /// Those, and each parameter and associated type.
-    Parameters,
+#[derive(Drop)]
+pub(crate) struct Spine {
+    heads: SmallVec<Head>,
+    /// Whether any type could come next.
+    is_open: bool,
 }
 
-impl Trust {
-    /// An impl stores the witnesses of its associated types, so they are tested with it.
-    pub(crate) fn in_header(item: &Item) -> Trust {
-        match item.kind() {
-            ItemKind::Impl(_) => Trust::Hidden,
-            _ => Trust::Nothing,
+impl Spine {
+    pub(crate) fn open() -> Self {
+        Spine {
+            heads: SmallVec::new(),
+            is_open: true,
         }
     }
-}
 
-/// Whether it is a future or a returned `impl Trait` of this item's crate.
-pub fn is_hidden_in(items: &Items, item: &Item, head: Head) -> bool {
-    if let Head::Named(id) = head {
-        return matches!(items.find(id), Some(named) if is_hidden(named) && named.krate() == item.krate());
-    }
-    matches!(head, Head::AsyncBlock(_))
-}
-
-fn is_hidden(item: &Item) -> bool {
-    matches!(item.kind(), ItemKind::Type(it) if matches!(it.origin(), Origin::Coroutine(_) | Origin::Opaque(_)))
-}
-
-impl Solver<'_> {
-    /// A returned type that promises the marker has an impl of it.
-    pub(crate) fn trusts(&self, marker: ItemId, head: Head) -> bool {
-        match (self.trust, head) {
-            (Trust::Nothing, _) => false,
-            (_, Head::Parameter(_) | Head::Part(_)) => self.trust == Trust::Parameters,
-            _ => {
-                is_hidden_in(self.items, self.item, head)
-                    && !self.impls.has_for_head(self.items, marker, head)
+    pub(crate) fn written(table: &Table, start: Option<&Ty>) -> Self {
+        let (mut spine, mut next) = (Spine::open(), start);
+        while let Some(&ty) = next {
+            if !table.has(ty) || !spine.add(table.head_at(ty)) {
+                return spine;
             }
+            next = table.children_at(ty).first();
+        }
+        spine.is_open = false;
+        spine
+    }
+
+    pub(crate) fn inferred(inference: &Inference, start: Option<&Ty>) -> Self {
+        let (mut spine, mut next) = (Spine::open(), start);
+        while let Some(&ty) = next {
+            if !inference.table().has(ty) || !spine.add(inference.head(ty)) {
+                return spine;
+            }
+            next = inference.children(ty).first();
+        }
+        spine.is_open = false;
+        spine
+    }
+
+    /// It takes only the heads that fit nothing but themselves.
+    fn add(&mut self, head: Head) -> bool {
+        let is_taken = self.heads.len() < MAX_SPINE_HEADS
+            && matches!(
+                head,
+                Head::Named(_) | Head::Reference(_) | Head::Scalar(_) | Head::Tuple | Head::Array
+            );
+        if is_taken {
+            self.heads.push(head);
+        }
+        is_taken
+    }
+
+    /// An impl goes under each start of its spine, and under the whole again if that is open.
+    pub(crate) fn file(&self, root: Branch, id: ItemId, entries: &mut Vec<(ItemId, ItemId)>) {
+        let mut branch = root;
+        for &head in self.heads.as_slice() {
+            branch = branch.below(head);
+            entries.push((branch.key(), id));
+        }
+        if self.is_open {
+            entries.push((branch.below(OPEN).key(), id));
         }
     }
 
-    pub fn set_trust(&mut self, trust: Trust)
-        ensures {
-            (self.new.items.now ≡ self.old.items.now) × (self.new.assumed ≡ self.old.assumed)
+    /// Each impl that could fit is under one of these. There are none if the spine is empty.
+    pub(crate) fn keys(&self, root: Branch) -> SmallVec<ItemId> {
+        let (mut branch, mut keys) = (root, SmallVec::new());
+        for &head in self.heads.as_slice() {
+            keys.push(branch.below(OPEN).key());
+            branch = branch.below(head);
         }
-    {
-        self.trust = trust;
+        if !keys.is_empty() {
+            keys.push(branch.key());
+        }
+        keys
+    }
+}
+
+/// No spine has these heads.
+pub(crate) const OPEN: Head = Head::Parameter(0);
+
+pub(crate) const IN_SELF: Head = Head::Never;
+
+pub(crate) const IN_ARGUMENT: Head = Head::Dyn;
+
+/// A trait, with a hash of some heads.
+#[derive(Clone, Copy)]
+pub(crate) struct Branch {
+    trait_id: ItemId,
+    /// Whether the first head is a function pointer's.
+    is_function: bool,
+    hash: u64,
+}
+
+impl Branch {
+    pub(crate) fn new(trait_id: ItemId, head: Head) -> Self {
+        let root = Branch {
+            trait_id,
+            is_function: matches!(head, Head::Function { .. }),
+            hash: 0,
+        };
+        root.below(head)
+    }
+
+    pub(crate) fn below(self, head: Head) -> Self {
+        let mixed = key_of(ItemId::from_bits(self.hash), head).to_bits();
+        Branch {
+            trait_id: self.trait_id,
+            is_function: self.is_function,
+            hash: mixed.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+        }
+    }
+
+    pub(crate) fn key(self) -> ItemId {
+        key_of_spine(self.trait_id, self.is_function, self.hash)
     }
 }

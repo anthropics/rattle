@@ -1,440 +1,797 @@
--- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2023 Alex Keizer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Alex Keizer
 -- Modified by Anthropic, 2026-12-13
 --
--- # The type `List.Vector`
+-- # Normalization lemmas for `map` and `List.Vector.map_accumr` on vectors
 --
--- The type `List.Vector` represents lists with fixed length.
+--   This file establishes a set of normalization lemmas for `map`/`List.Vector.map_accumr`
+--   operations on vectors
 
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Core.Core use Subtype-decidable_eq
-from mathlib.Core.Data.List.Basic use List-has_append, List-has_membership
-from mathlib.Core.Data.Order.Lemmas use Std-refl_le
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.GetElem use GetElem, get_elem, ◌⟬◌⟭'◌
-from mathlib.Core.GrindInstances.Ring.Nat use Grind-is_preorder_nat
-from mathlib.Core.Prelude use
-    DecidableEq, HAppend, HAppend-happend, List-coded, List-decidable_eq, Nat-has_min,
-    Subtype-coded, decide
-use mathlib.Core.Prelude.Eq
+from mathlib.Base.Steps use in_all₂
+use mathlib.Core.Core.Subtype
+from mathlib.Data.Vector.Defs use List-Vector-coded
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, List, Subtype, Unwrap, Wrap, ap, dec, in_eq, in_refl, law, min,
-    no_confusion_of_nat, out_eq, out_false, refl, suc, sym, zero, Ω, ℕ, ⇑, ⇓, ≡_encodes, ◌++◌, ◌+◌,
-    ◌-◌, ◌<ᵖ◌, ◌<◌, ◌∈◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
-from mathlib.Solve.Omega use nat_arith
+    Coded, El, List, Mere, ap, ap₂, dec, fun_ext, in_all, in_and, in_eq, in_refl, law, obtain,
+    out_eq, refl, suc, sym, via, Ω, ℕ, ∀ᵖ, ∀₂ᵖ, ∃, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌
+from mathlib.Prelude.Basic use
+    List-has_membership, Set, Set-has_membership, and_impᵖ, flip, forall_apply_eq_imp_iff₂ᵖ,
+    forall_exists_indexᵖ
 from std.List use [], ◌∷◌
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast, succ
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use mk
-pub mod List where
-  pub from mathlib.Core.Data.List.Attach.List use length-pmap
-  pub from mathlib.Core.Data.List.Basic.List use
-      erase_idx, length-append, length-replicate, replicate, zip_with
-  pub from mathlib.Core.Data.List.Erase.List use length-erase_idx_of_lt
-  pub from mathlib.Core.Data.List.Lemmas.List use eq-nil_of_length-eq-zero, length-map
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use length-take, length-zip_with
-  pub from mathlib.Core.Data.List.TakeDrop.List use length-drop
-  pub from mathlib.Core.Prelude.List use get, length, map
-  pub from mathlib.Data.List.Defs.List use
-      length-map_accumr, length-map_accumr₂, map_accumr, map_accumr₂
-  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use drop, take
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_left_cancel_iff, sub-add-min_cancel
-  pub from mathlib.Algebra.Arithmetic.NatMinMax use min-eq_left
-  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use decidable_eq, ext
-  pub from mathlib.Core.Prelude.Subtype use cases_on, coded, property
 
 pub mod List where
-  -- `Vector α n` is the type of lists of length `n` with elements of type `α`.
-  unfoldable pub Vector {ℓ} : (α : Type ℓ) (n : ℕ) → Type ℓ
-  Vector α n = Subtype λ (l : List α). length l ≡ᵖ n
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-mapᵖ
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use zip_with
+  unfoldable pub from mathlib.Data.List.Defs.List use map_accumr, map_accumr₂
+  unfoldable pub from mathlib.Data.Vector.Defs.List use Vector
 
   pub mod Vector where
-    instance unfoldable abbrev pub coded {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} → Coded (Vector α n)
-    unfolding Vector
-    coded = Subtype.coded
+    pub from mathlib.Data.Vector.Basic.List.Vector use to_list-map
+    pub from mathlib.Data.Vector.Defs.List.Vector use to_list
+    pub from mathlib.Data.Vector.Snoc.List.Vector use
+        map-snoc, map_accumr-snoc, map_accumr₂-snoc, map₂-snoc, rev_induction_on, rev_induction_on₂,
+        snoc
+    unfoldable pub from mathlib.Data.Vector.Defs.List.Vector use
+        map, map_accumr, map_accumr₂, map₂, nil, pmap
 
-    unfoldable abbrev pub unwrap {ℓ} :
-        {α : Type ℓ} {n : ℕ} (x : Vector α n) → Subtype λ (l : List α). List.length l ≡ᵖ n
-    unfolding Vector
-    unwrap x = x
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
 
-    instance abbrev pub decidable_eq {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {n : ℕ} → DecidableEq (Vector α n)
-    decidable_eq a b = record {
-      decide = decide (unwrap a ≡ᵖ unwrap b);
-      reflects_decide' =
-          unfold Vector in (Subtype.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
-    }
+mod Root where
+  pub mod Unit where
+    pub from mathlib.Core.Prelude.Unit use unit
 
-    -- The empty vector with elements of type `α`
-    unfoldable pub nil {ℓ} : {α : Type ℓ} → Vector α 0
-    unfolding Vector
-    nil = ([], in_refl)
+-- ## Fold nested `List.Vector.map_accumr`s into one
 
-    mod _ {ℓ} {α : Type ℓ} {n : ℕ} where
-      unfoldable abbrev pub wrap : (x : Subtype λ (l : List α). List.length l ≡ᵖ n) → Vector α n
-      unfolding Vector
-      wrap x = x
+pub mod List where
+  pub mod Vector where
+    pub map_accumr-map_accumr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+        {σ₁ : Type ℓ₄} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type ℓ₅} ⦃cσ₂ : Coded σ₂⦄ {n : ℕ} {s₁ : σ₁} {s₂ : σ₂}
+        (xs : Vector α n) (f₁ : β → σ₁ → σ₁ × γ) (f₂ : α → σ₂ → σ₂ × β)
+        → map_accumr f₁ (map_accumr f₂ xs s₂).1 s₁
+          ≡ ((map_accumr
+                (λ (x : α) (s : σ₁ × σ₂).
+                  (((f₁ (f₂ x s.1).1 s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 s.0).1))
+                xs
+                (s₁, s₂)).0.0,
+              (map_accumr
+                (λ (x : α) (s : σ₁ × σ₂).
+                  (((f₁ (f₂ x s.1).1 s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 s.0).1))
+                xs
+                (s₁, s₂)).1)
+    unfolding map_accumr nil List.map_accumr
+    map_accumr-map_accumr {α} {σ₁} {σ₂} {s₁} {s₂} xs f₁ f₂ = dec (
+        rev_induction_on
+          {C = λ _ v. El (
+            ∀₂ᵖ λ (a : σ₁) (b : σ₂).
+              map_accumr f₁ (map_accumr f₂ v b).1 a
+              ≡ᵖ ((map_accumr
+                    (λ (x : α) (s : σ₁ × σ₂).
+                      (((f₁ (f₂ x s.1).1 s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 s.0).1))
+                    v (a, b)).0.0,
+                  (map_accumr
+                    (λ (x : α) (s : σ₁ × σ₂).
+                      (((f₁ (f₂ x s.1).1 s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 s.0).1))
+                    v (a, b)).1))}
+          xs (in_all₂ λ _ _. in_refl)
+          (λ _ ys x ih. in_all₂ λ a b. in_eq (
+            ap (λ p. map_accumr f₁ p.1 a) (map_accumr-snoc ys {f = f₂})
+            ∙ map_accumr-snoc (map_accumr f₂ ys (f₂ x b).0).1 {f = f₁}
+            ∙ ap (λ B. (B.0, snoc B.1 (f₁ (f₂ x b).1 a).1))
+                (out_eq (ih ⬝ (f₁ (f₂ x b).1 a).0 ⬝ (f₂ x b).0))
+            ∙ sym (
+                ap (λ P. (P.0.0, P.1))
+                  (map_accumr-snoc ys
+                    {f = λ (x : α) (s : σ₁ × σ₂).
+                      (((f₁ (f₂ x s.1).1 s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 s.0).1)}))))
+        ⬝ s₁
+        ⬝ s₂)
 
-      instance abbrev pub wrap-cast : Wrap (Vector α n)
-      wrap-cast = record { Inner = Subtype λ (l : List α). List.length l ≡ᵖ n; fn = wrap }
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+        ⦃cγ : Coded γ⦄ where
+      pub map_accumr-map {ν} :
+          {σ₁ : Type ν} ⦃cσ₁ : Coded σ₁⦄ {n : ℕ} (xs : Vector α n) (f₁ : β → σ₁ → σ₁ × γ) {s : σ₁}
+          (f₂ : α → β)
+          → map_accumr f₁ (map f₂ xs) s ≡ map_accumr (λ x s. f₁ (f₂ x) s) xs s
+      unfolding map map_accumr nil List.map_accumr
+      map_accumr-map {σ₁} xs f₁ {s} f₂ = dec (
+          rev_induction_on
+            {C = λ _ v.
+              El (∀ᵖ λ (s : σ₁). map_accumr f₁ (map f₂ v) s ≡ᵖ map_accumr (λ x. f₁ (f₂ x)) v s)}
+            xs (in_all λ _. in_refl)
+            (λ _ ys x ih. in_all λ s. in_eq (
+              ap (λ v. map_accumr f₁ v s) (map-snoc ys)
+              ∙ map_accumr-snoc (map f₂ ys) {f = f₁}
+              ∙ ap (λ B. (B.0, snoc B.1 (f₁ (f₂ x) s).1)) (out_eq (ih ⬝ (f₁ (f₂ x) s).0))
+              ∙ sym (map_accumr-snoc ys {f = λ x. f₁ (f₂ x)})))
+          ⬝ s)
 
-      instance abbrev pub unwrap-cast : Unwrap (Vector α n)
-      unwrap-cast = record { Inner = Subtype λ (l : List α). List.length l ≡ᵖ n; fn = unwrap }
+      pub map-map_accumr {ν} :
+          {σ₂ : Type ν} ⦃cσ₂ : Coded σ₂⦄ {n : ℕ} (xs : Vector α n) (f₂ : α → σ₂ → σ₂ × β) {s : σ₂}
+          (f₁ : β → γ)
+          → map f₁ (map_accumr f₂ xs s).1 ≡ (map_accumr (λ x s. ((f₂ x s).0, f₁ (f₂ x s).1)) xs s).1
+      unfolding map map_accumr nil List.map_accumr
+      map-map_accumr xs f₂ {s} f₁ = dec (
+          rev_induction_on
+            {C = λ _ v. El (
+              ∀ᵖ λ s.
+                map f₁ (map_accumr f₂ v s).1
+                ≡ᵖ (map_accumr (λ x s. ((f₂ x s).0, f₁ (f₂ x s).1)) v s).1)}
+            xs (in_all λ _. in_refl)
+            (λ _ ys x ih. in_all λ s. in_eq (
+              ap (λ p. map f₁ p.1) (map_accumr-snoc ys {f = f₂})
+              ∙ map-snoc (map_accumr f₂ ys (f₂ x s).0).1
+              ∙ ap (λ v. snoc v (f₁ (f₂ x s).1)) (out_eq (ih ⬝ (f₂ x s).0))
+              ∙ ap (λ p. p.1) (sym (map_accumr-snoc ys {f = λ x s. ((f₂ x s).0, f₁ (f₂ x s).1)}))))
+          ⬝ s)
 
-      -- If `a : α` and `l : Vector α n`, then `cons a l` is the vector of length
-      -- `n + 1` whose first element is a and with l as the rest of the list.
-      unfoldable pub cons : α → Vector α n → Vector α (suc n)
-      unfolding Vector
-      cons a b = (a ∷ b.0, in_eq (ap suc (out_eq b.1)))
-
-      -- The length of a vector.
-      abbrev pub length : (x : Vector α n) → ℕ
-      length x = n
-
-      -- The first element of a vector with length at least `1`.
-      unfoldable pub head : Vector α (suc n) → α
-      unfolding Vector
-      head a =
-          (elim a.0 as (λ x. List.length x ≐ suc n → α) [
-            | [] ↦ λ property. False.elim (cc only (sym (out_eq property)))
-            | a ∷ _ ↦ λ _. a
-          ])
-            a.1
-
-    -- The head of a vector obtained by prepending is the element prepended.
-    pub head-cons {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} (a : α) (v : Vector α n) → head (cons a v) ≡ a
-    unfolding cons head
-    head-cons a v = refl
-
-    -- The tail of a vector, with an empty vector having empty tail.
-    unfoldable pub tail {ℓ} : {α : Type ℓ} {n : ℕ} → Vector α n → Vector α (n - 1)
-    unfolding Vector Nat.pred Nat.sub
-    tail {α} {n} a =
-        elim a.0 as (λ x. List.length x ≐ n → Vector α (n - 1)) [
-          | [] ↦ λ property. ([], in_eq (ap Nat.pred (out_eq property)))
-          | _ ∷ v ↦ λ property. (v, in_eq (ap Nat.pred (out_eq property)))
-        ]
-          a.1
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} where
-      -- The tail of a vector obtained by prepending is the vector prepended to.
-      pub tail-cons : (a : α) (v : Vector α n)
-          → tail (cons a v) ≡ wrap ((unwrap v).0, unfold Nat.pred Nat.sub in (unwrap v).1)
-      unfolding cons tail
-      tail-cons a v = refl
-
-      -- Prepending the head of a vector to its tail gives the vector.
-      pub cons-head-tail : (v : Vector α (suc n))
-          → cons (head v) (tail v) ≡ wrap ((unwrap v).0, unfold Nat.pred Nat.sub in (unwrap v).1)
-      unfolding cons head tail
-      cons-head-tail v = go v.0 v.1
+      pub map-map : {n : ℕ} (xs : Vector α n) (f₁ : β → γ) (f₂ : α → β)
+          → map f₁ (map f₂ xs) ≡ map (λ x. f₁ (f₂ x)) xs
+      unfolding Vector map
+      map-map xs f₁ f₂ = Subtype.ext (go xs.0)
         where
-          go : (l : List α) (h : El (List.length l ≡ᵖ suc n))
-              → cons (head (l, h)) (tail (l, h)) ≡ (l, h)
-          go [] h = absurd (out_false (no_confusion_of_nat (λ m. m) (out_eq h)))
-          go (a ∷ l) h = refl
+          go : (l : List α) → List.map f₁ (List.map f₂ l) ≡ List.map (λ x. f₁ (f₂ x)) l
+          go [] = refl
+          go (a ∷ l) = ap₂ ◌∷◌ refl (go l)
 
-    -- The list obtained from a vector.
-    unfoldable pub to_list {ℓ} : {α : Type ℓ} {n : ℕ} (v : Vector α n) → List α
-    unfolding Vector
-    to_list v = v.0
+      pub map-pmap :
+          {n : ℕ} (xs : Vector α n) {p : α → Ω} (f₁ : β → γ) (f₂ : (a : α) → El (p a) → β)
+          (H : (x : α) → x ∈ to_list xs → El (p x))
+          → map f₁ (pmap f₂ xs H) ≡ pmap (λ x hx. f₁ (f₂ x hx)) xs H
+      unfolding Vector map pmap List.pmap
+      map-pmap xs {p} f₁ f₂ H = Subtype.ext (go xs.0 _)
+        where
+          go : (l : List α) (H : (x : α) → x ∈ l → El (p x))
+              → List.map f₁ (List.pmap f₂ l H) ≡ List.pmap (λ x hx. f₁ (f₂ x hx)) l H
+          go [] H = refl
+          go (a ∷ l) H = ap₂ ◌∷◌ refl (go l _)
 
-    mod _ {ℓ} {α : Type ℓ} {n : ℕ} (l : Vector α n) where
-      pub get-length-eq : n ≐ List.length (unwrap l).0
-      unfolding Vector
-      get-length-eq = in_eq (sym (dec l.1))
+      pub pmap-map :
+          {n : ℕ} (xs : Vector α n) {p : β → Ω} (f₁ : (b : β) → El (p b) → γ) (f₂ : α → β)
+          (H : (x : β) → x ∈ to_list (map f₂ xs) → El (p x))
+          → pmap f₁ (map f₂ xs) H
+            ≡ pmap
+                (λ x. f₁ (f₂ x))
+                xs
+                unfold law in
+                  via H (
+                    simp (to_list-map, mem-mapᵖ, forall_exists_indexᵖ, and_impᵖ,
+                      forall_apply_eq_imp_iff₂ᵖ))
+      unfolding Vector map pmap List.pmap
+      pmap-map xs {p} f₁ f₂ H = Subtype.ext (go xs.0 _ _)
+        where
+          go :
+              (l : List α) (H : (x : β) → x ∈ List.map f₂ l → El (p x))
+              (H' : (x : α) → x ∈ l → El (p (f₂ x)))
+              → List.pmap f₁ (List.map f₂ l) H ≡ List.pmap (λ x. f₁ (f₂ x)) l H'
+          go [] H H' = refl
+          go (a ∷ l) H H' = ap₂ ◌∷◌ refl (go l _ _)
 
-      -- nth element of a vector, indexed by a `Fin` type.
-      unfoldable pub get : (i : Fin n) → α
-      unfolding Vector
-      get i = List.get l.0 (Fin.cast (in_eq (sym (dec l.1))) i)
+    pub map_accumr₂-map_accumr_left {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+        {ζ : Type ℓ₄} ⦃cζ : Coded ζ⦄ {σ₁ : Type ℓ₅} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type ℓ₆} ⦃cσ₂ : Coded σ₂⦄
+        {n : ℕ} {s₁ : σ₁} {s₂ : σ₂} (xs : Vector α n) (ys : Vector β n) (f₁ : γ → β → σ₁ → σ₁ × ζ)
+        (f₂ : α → σ₂ → σ₂ × γ)
+        → map_accumr₂ f₁ (map_accumr f₂ xs s₂).1 ys s₁
+          ≡ ((map_accumr₂
+                (λ (x : α) (y : β) (s : σ₁ × σ₂).
+                  (((f₁ (f₂ x s.1).1 y s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 y s.0).1))
+                xs ys
+                (s₁, s₂)).0.0,
+              (map_accumr₂
+                (λ (x : α) (y : β) (s : σ₁ × σ₂).
+                  (((f₁ (f₂ x s.1).1 y s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 y s.0).1))
+                xs ys
+                (s₁, s₂)).1)
+    unfolding map_accumr map_accumr₂ nil List.map_accumr List.map_accumr₂
+    map_accumr₂-map_accumr_left {α} {β} {ζ} {σ₁} {σ₂} {s₁} {s₂} xs ys f₁ f₂ =
+        dec
+          let F : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × ζ =
+              λ x y s. (((f₁ (f₂ x s.1).1 y s.0).0, (f₂ x s.1).0), (f₁ (f₂ x s.1).1 y s.0).1) in
+            rev_induction_on₂
+              {C = λ _ v w. El (
+                ∀₂ᵖ λ a b.
+                  map_accumr₂ f₁ (map_accumr f₂ v b).1 w a
+                  ≡ᵖ ((map_accumr₂ F v w (a, b)).0.0, (map_accumr₂ F v w (a, b)).1))}
+              xs ys (in_all₂ λ _ _. in_refl)
+              (λ _ v w x y ih. in_all₂ λ a b. in_eq (
+                ap (λ p. map_accumr₂ f₁ p.1 (snoc w y) a) (map_accumr-snoc v {f = f₂})
+                ∙ map_accumr₂-snoc (map_accumr f₂ v (f₂ x b).0).1 w f₁ (f₂ x b).1 y
+                ∙ ap (λ p. (p.0, snoc p.1 (f₁ (f₂ x b).1 y a).1))
+                    (out_eq (ih ⬝ (f₁ (f₂ x b).1 y a).0 ⬝ (f₂ x b).0))
+                ∙ sym (ap (λ p. (p.0.0, p.1)) (map_accumr₂-snoc v w F x y))))
+            ⬝ s₁
+            ⬝ s₂
 
-    mod _ {ℓ κ} {α₁ : Type ℓ} {a b : ℕ} {α₂ : Vector α₁ a → Vector α₁ b → Type κ} where
-      unfoldable abbrev pub has_happend-cast :
-          {c : Vector α₁ b} {d : List α₁} {h : List.length d ≐ a} (x : α₂ (⇑ (d, h)) (⇑ (⇓ c)))
-          → α₂ (⇑ (d, h)) c
-      unfolding Vector
-      has_happend-cast x = x
+    pub map₂-map_left {ℓ κ μ ν} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+        {ζ : Type ν} ⦃cζ : Coded ζ⦄ {n : ℕ} (xs : Vector α n) (ys : Vector β n) (f₁ : γ → β → ζ)
+        (f₂ : α → γ)
+        → map₂ f₁ (map f₂ xs) ys ≡ map₂ (λ x y. f₁ (f₂ x) y) xs ys
+    unfolding map map₂ nil zip_with
+    map₂-map_left xs ys f₁ f₂ = dec (
+        rev_induction_on₂ xs ys in_refl λ _ v w x y ih. in_eq (
+          ap (λ u. map₂ f₁ u (snoc w y)) (map-snoc v)
+          ∙ map₂-snoc (map f₂ v) w
+          ∙ ap (λ u. snoc u (f₁ (f₂ x) y)) (out_eq ih)
+          ∙ sym (map₂-snoc v w)))
 
-      unfoldable abbrev pub has_happend-cast_append_val :
-          {c : Vector α₁ a} {d : Vector α₁ b} (x : α₂ (⇑ (⇓ c)) d) → α₂ c d
-      unfolding Vector
-      has_happend-cast_append_val x = x
+    pub map_accumr₂-map_accumr_right {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+        {ζ : Type ℓ₄} ⦃cζ : Coded ζ⦄ {σ₁ : Type ℓ₅} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type ℓ₆} ⦃cσ₂ : Coded σ₂⦄
+        {n : ℕ} {s₁ : σ₁} {s₂ : σ₂} (xs : Vector α n) (ys : Vector β n) (f₁ : α → γ → σ₁ → σ₁ × ζ)
+        (f₂ : β → σ₂ → σ₂ × γ)
+        → map_accumr₂ f₁ xs (map_accumr f₂ ys s₂).1 s₁
+          ≡ ((map_accumr₂
+                (λ (x : α) (y : β) (s : σ₁ × σ₂).
+                  (((f₁ x (f₂ y s.1).1 s.0).0, (f₂ y s.1).0), (f₁ x (f₂ y s.1).1 s.0).1))
+                xs ys
+                (s₁, s₂)).0.0,
+              (map_accumr₂
+                (λ (x : α) (y : β) (s : σ₁ × σ₂).
+                  (((f₁ x (f₂ y s.1).1 s.0).0, (f₂ y s.1).0), (f₁ x (f₂ y s.1).1 s.0).1))
+                xs ys
+                (s₁, s₂)).1)
+    unfolding map_accumr₂ nil List.map_accumr₂
+    map_accumr₂-map_accumr_right {α} {β} {ζ} {σ₁} {σ₂} {s₁} {s₂} xs ys f₁ f₂ =
+        dec
+          let F : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × ζ =
+              λ x y s. (((f₁ x (f₂ y s.1).1 s.0).0, (f₂ y s.1).0), (f₁ x (f₂ y s.1).1 s.0).1) in
+            rev_induction_on₂
+              {C = λ _ v w. El (
+                ∀₂ᵖ λ a b.
+                  map_accumr₂ f₁ v (map_accumr f₂ w b).1 a
+                  ≡ᵖ ((map_accumr₂ F v w (a, b)).0.0, (map_accumr₂ F v w (a, b)).1))}
+              xs ys (in_all₂ λ _ _. in_refl)
+              (λ _ v w x y ih. in_all₂ λ a b. in_eq (
+                ap (λ p. map_accumr₂ f₁ (snoc v x) p.1 a) (map_accumr-snoc w)
+                ∙ map_accumr₂-snoc v (map_accumr f₂ w (f₂ y b).0).1 f₁ x (f₂ y b).1
+                ∙ ap (λ p. (p.0, snoc p.1 (f₁ x (f₂ y b).1 a).1))
+                    (out_eq (ih ⬝ (f₁ x (f₂ y b).1 a).0 ⬝ (f₂ y b).0))
+                ∙ sym (ap (λ p. (p.0.0, p.1)) (map_accumr₂-snoc v w F x y))))
+            ⬝ s₁
+            ⬝ s₂
 
-    abbrev pub has_happend-cases_pair {ℓ κ} :
-        {α : Type ℓ} {n m : ℕ} (motive : Vector α n → Vector α m → Type κ) (x : Vector α n)
-        (y : Vector α m)
-        (h₁ : (l₁ : List α) (h₁ : List.length l₁ ≐ n) (l₂ : List α) (h₂ : List.length l₂ ≐ m)
-          → motive (wrap (l₁, h₁)) (wrap (l₂, h₂)))
-        → motive x y
-    has_happend-cases_pair motive x y h₁ =
-        has_happend-cast_append_val {α₂ = motive}
-          (has_happend-cast {α₂ = motive} (h₁ (unwrap x).0 (unwrap x).1 (unwrap y).0 (unwrap y).1))
+    pub map₂-map_right {ℓ κ μ ν} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+        {ζ : Type ν} ⦃cζ : Coded ζ⦄ {n : ℕ} (xs : Vector α n) (ys : Vector β n) (f₁ : α → γ → ζ)
+        (f₂ : β → γ)
+        → map₂ f₁ xs (map f₂ ys) ≡ map₂ (λ x y. f₁ x (f₂ y)) xs ys
+    unfolding map₂ nil zip_with
+    map₂-map_right xs ys f₁ f₂ = dec (
+        rev_induction_on₂ {C = λ _ v w. map₂ f₁ v (map f₂ w) ≐ map₂ (λ x y. f₁ x (f₂ y)) v w} xs ys
+          in_refl λ _ v w x y ih. in_eq (rw (map-snoc, map₂-snoc, map₂-snoc, out_eq ih)))
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {n m : ℕ} where
-      instance abbrev pub has_happend : HAppend (Vector α n) (Vector α m) (Vector α (n + m))
-      has_happend = record {
-        happend = λ x x'.
-            has_happend-cases_pair (λ _ _. Vector α (n + m)) x x'
-              λ l₁ h₁ l₂ h₂. wrap (l₁ ++ l₂,
-                in_eq (simp (length-append, out_eq h₁, out_eq h₂, Nat.add_left_cancel_iff)));
-      }
+    pub map_accumr-map_accumr₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+        {ζ : Type ℓ₄} ⦃cζ : Coded ζ⦄ {σ₁ : Type ℓ₅} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type ℓ₆} ⦃cσ₂ : Coded σ₂⦄
+        {n : ℕ} {s₁ : σ₁} {s₂ : σ₂} (xs : Vector α n) (ys : Vector β n) (f₁ : γ → σ₁ → σ₁ × ζ)
+        (f₂ : α → β → σ₂ → σ₂ × γ)
+        → map_accumr f₁ (map_accumr₂ f₂ xs ys s₂).1 s₁
+          ≡ ((map_accumr₂
+                (λ (x : α) (y : β) (s : σ₁ × σ₂).
+                  (((f₁ (f₂ x y s.1).1 s.0).0, (f₂ x y s.1).0), (f₁ (f₂ x y s.1).1 s.0).1))
+                xs ys
+                (s₁, s₂)).0.0,
+              (map_accumr₂
+                (λ (x : α) (y : β) (s : σ₁ × σ₂).
+                  (((f₁ (f₂ x y s.1).1 s.0).0, (f₂ x y s.1).0), (f₁ (f₂ x y s.1).1 s.0).1))
+                xs ys
+                (s₁, s₂)).1)
+    unfolding map_accumr map_accumr₂ nil List.map_accumr List.map_accumr₂
+    map_accumr-map_accumr₂ {α} {β} {ζ} {σ₁} {σ₂} {s₁} {s₂} xs ys f₁ f₂ =
+        dec
+          let F : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × ζ =
+              λ x y s. (((f₁ (f₂ x y s.1).1 s.0).0, (f₂ x y s.1).0), (f₁ (f₂ x y s.1).1 s.0).1) in
+            rev_induction_on₂
+              {C = λ _ v w. El (
+                ∀₂ᵖ λ a b.
+                  map_accumr f₁ (map_accumr₂ f₂ v w b).1 a
+                  ≡ᵖ ((map_accumr₂ F v w (a, b)).0.0, (map_accumr₂ F v w (a, b)).1))}
+              xs ys (in_all₂ λ _ _. in_refl)
+              (λ _ v w x y ih. in_all₂ λ a b. in_eq (
+                ap (λ p. map_accumr f₁ p.1 a) (map_accumr₂-snoc v w f₂ x y)
+                ∙ map_accumr-snoc (map_accumr₂ f₂ v w (f₂ x y b).0).1 {f = f₁}
+                ∙ ap (λ p. (p.0, snoc p.1 (f₁ (f₂ x y b).1 a).1))
+                    (out_eq (ih ⬝ (f₁ (f₂ x y b).1 a).0 ⬝ (f₂ x y b).0))
+                ∙ sym (ap (λ p. (p.0.0, p.1)) (map_accumr₂-snoc v w F x y))))
+            ⬝ s₁
+            ⬝ s₂
 
-      pub append_def : HAppend-happend ⦃i = has_happend⦄ ≡ λ x x'.
-          has_happend-cases_pair
-            (λ _ _. Vector α (n + m))
-            x x'
-            λ l₁ h₁ l₂ h₂. wrap (l₁ ++ l₂,
-              unfold law in
-                in_eq (simp (length-append, out_eq h₁, out_eq h₂, Nat.add_left_cancel_iff)))
-      append_def = refl
+    pub map-map₂ {ℓ κ μ ν} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+        {ζ : Type ν} ⦃cζ : Coded ζ⦄ {n : ℕ} (xs : Vector α n) (ys : Vector β n) (f₁ : γ → ζ)
+        (f₂ : α → β → γ)
+        → map f₁ (map₂ f₂ xs ys) ≡ map₂ (λ x y. f₁ (f₂ x y)) xs ys
+    unfolding map map₂ nil zip_with
+    map-map₂ xs ys f₁ f₂ = dec (
+        rev_induction_on₂ xs ys in_refl λ _ v w x y ih. in_eq (
+          ap (map f₁) (map₂-snoc v w)
+          ∙ map-snoc (map₂ f₂ v w)
+          ∙ ap (λ u. snoc u (f₁ (f₂ x y))) (out_eq ih)
+          ∙ sym (map₂-snoc v w)))
 
-    abbrev pub elim-cases_length_eq {ℓ κ} :
-        {α : Type ℓ} (l : List α) (motive : (n : ℕ) → List.length l ≐ n → Type κ) (n : ℕ)
-        (h : List.length l ≐ n) (h₁ : Unit {0} → motive (List.length l) in_refl)
-        → motive n h
-    elim-cases_length_eq l motive n h h₁ = Eq.cases_on {motive = motive} h (h₁ tt)
+    mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+      mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ {σ₁ : Type ℓ₄} ⦃cσ₁ : Coded σ₁⦄
+          {σ₂ : Type ℓ₅} ⦃cσ₂ : Coded σ₂⦄ {φ : Type ℓ₆} ⦃cφ : Coded φ⦄ {n : ℕ} {s₁ : σ₁} {s₂ : σ₂}
+          (xs : Vector α n) (ys : Vector β n) where
+        pub map_accumr₂-map_accumr₂_left_left :
+            (f₁ : γ → α → σ₁ → σ₁ × φ) (f₂ : α → β → σ₂ → σ₂ × γ)
+            → map_accumr₂ f₁ (map_accumr₂ f₂ xs ys s₂).1 xs s₁
+              ≡ ((map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ (f₂ x y x'.1).1 x x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ (f₂ x y x'.1).1 x x'.0).1))
+                    xs ys
+                    (s₁, s₂)).0.0,
+                  (map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ (f₂ x y x'.1).1 x x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ (f₂ x y x'.1).1 x x'.0).1))
+                    xs ys
+                    (s₁, s₂)).1)
+        unfolding map_accumr₂ nil List.map_accumr₂
+        map_accumr₂-map_accumr₂_left_left f₁ f₂ =
+            let g : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × φ = λ x y p.
+              (((f₁ (f₂ x y p.1).1 x p.0).0, (f₂ x y p.1).0), (f₁ (f₂ x y p.1).1 x p.0).1) in
+            dec (
+              rev_induction_on₂
+                {C = λ _ v w. El (
+                  ∀₂ᵖ λ a b.
+                    map_accumr₂ f₁ (map_accumr₂ f₂ v w b).1 v a
+                    ≡ᵖ ((map_accumr₂ g v w (a, b)).0.0, (map_accumr₂ g v w (a, b)).1))}
+                xs ys (in_all₂ λ _ _. in_refl)
+                (λ m v w x y ih. in_all₂ λ a b.
+                  let c = f₂ x y b in
+                  let d = f₁ c.1 x a in
+                  let h : σ₁ × Vector φ m → σ₁ × Vector φ (suc m) = λ p. (p.0, snoc p.1 d.1) in
+                  let k : (σ₁ × σ₂) × Vector φ (suc m) → σ₁ × Vector φ (suc m) =
+                    λ X. (X.0.0, X.1) in
+                  in_eq (
+                    ap (λ z. map_accumr₂ f₁ z.1 (snoc v x) a) (map_accumr₂-snoc v w f₂ x y)
+                    ∙ map_accumr₂-snoc (map_accumr₂ f₂ v w c.0).1 v f₁ c.1 x
+                    ∙ ap h (out_eq (ih ⬝ d.0 ⬝ c.0))
+                    ∙ ap k (sym (map_accumr₂-snoc v w g x y))))
+              ⬝ s₁
+              ⬝ s₂)
 
-    -- Elimination rule for `Vector`.
-    unfoldable pub «elim» {ℓ κ} :
-        {α : Type ℓ} {C : (n : ℕ) → Vector α n → Type κ}
-        (H : (l : List α) → C (List.length l) (wrap (l, in_refl))) {n : ℕ} (v : Vector α n)
-        → C n v
-    unfolding Vector
-    «elim» {C} H {n} v = elim-cases_length_eq v.0 (λ n h. C n (v.0, h)) n v.1 λ _. H v.0
+        pub map_accumr₂-map_accumr₂_left_right :
+            (f₁ : γ → β → σ₁ → σ₁ × φ) (f₂ : α → β → σ₂ → σ₂ × γ)
+            → map_accumr₂ f₁ (map_accumr₂ f₂ xs ys s₂).1 ys s₁
+              ≡ ((map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ (f₂ x y x'.1).1 y x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ (f₂ x y x'.1).1 y x'.0).1))
+                    xs ys
+                    (s₁, s₂)).0.0,
+                  (map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ (f₂ x y x'.1).1 y x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ (f₂ x y x'.1).1 y x'.0).1))
+                    xs ys
+                    (s₁, s₂)).1)
+        unfolding map_accumr₂ nil List.map_accumr₂
+        map_accumr₂-map_accumr₂_left_right f₁ f₂ =
+            let g : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × φ = λ x y p.
+              (((f₁ (f₂ x y p.1).1 y p.0).0, (f₂ x y p.1).0), (f₁ (f₂ x y p.1).1 y p.0).1) in
+            dec (
+              rev_induction_on₂
+                {C = λ _ v w. El (
+                  ∀₂ᵖ λ a b.
+                    map_accumr₂ f₁ (map_accumr₂ f₂ v w b).1 w a
+                    ≡ᵖ ((map_accumr₂ g v w (a, b)).0.0, (map_accumr₂ g v w (a, b)).1))}
+                xs ys (in_all₂ λ _ _. in_refl)
+                (λ m v w x y ih. in_all₂ λ a b.
+                  let c = f₂ x y b in
+                  let d = f₁ c.1 y a in
+                  let h : σ₁ × Vector φ m → σ₁ × Vector φ (suc m) = λ p. (p.0, snoc p.1 d.1) in
+                  let k : (σ₁ × σ₂) × Vector φ (suc m) → σ₁ × Vector φ (suc m) =
+                    λ X. (X.0.0, X.1) in
+                  in_eq (
+                    ap (λ z. map_accumr₂ f₁ z.1 (snoc w y) a) (map_accumr₂-snoc v w f₂ x y)
+                    ∙ map_accumr₂-snoc (map_accumr₂ f₂ v w c.0).1 w f₁ c.1 y
+                    ∙ ap h (out_eq (ih ⬝ d.0 ⬝ c.0))
+                    ∙ ap k (sym (map_accumr₂-snoc v w g x y))))
+              ⬝ s₁
+              ⬝ s₂)
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
-        -- Map a vector under a function.
-        unfoldable pub map : {n : ℕ} (f : α → β) → Vector α n → Vector β n
-        unfolding Vector
-        map {n} f a = (List.map f a.0,
-            coe 1 0
-              (i. (coe 0 1 (j. List.length (List.map f a.0) ≡ out_eq a.1 j) (length-map f)) i ≐ n)
-              in_refl)
+        pub map_accumr₂-map_accumr₂_right_left :
+            (f₁ : α → γ → σ₁ → σ₁ × φ) (f₂ : α → β → σ₂ → σ₂ × γ)
+            → map_accumr₂ f₁ xs (map_accumr₂ f₂ xs ys s₂).1 s₁
+              ≡ ((map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ x (f₂ x y x'.1).1 x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ x (f₂ x y x'.1).1 x'.0).1))
+                    xs ys
+                    (s₁, s₂)).0.0,
+                  (map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ x (f₂ x y x'.1).1 x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ x (f₂ x y x'.1).1 x'.0).1))
+                    xs ys
+                    (s₁, s₂)).1)
+        unfolding map_accumr₂ nil List.map_accumr₂
+        map_accumr₂-map_accumr₂_right_left f₁ f₂ =
+            let g : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × φ = λ x y p.
+              (((f₁ x (f₂ x y p.1).1 p.0).0, (f₂ x y p.1).0), (f₁ x (f₂ x y p.1).1 p.0).1) in
+            dec (
+              rev_induction_on₂
+                {C = λ _ v w. El (
+                  ∀₂ᵖ λ a b.
+                    map_accumr₂ f₁ v (map_accumr₂ f₂ v w b).1 a
+                    ≡ᵖ ((map_accumr₂ g v w (a, b)).0.0, (map_accumr₂ g v w (a, b)).1))}
+                xs ys (in_all₂ λ _ _. in_refl)
+                (λ m v w x y ih. in_all₂ λ a b.
+                  let c = f₂ x y b in
+                  let d = f₁ x c.1 a in
+                  let h : σ₁ × Vector φ m → σ₁ × Vector φ (suc m) = λ p. (p.0, snoc p.1 d.1) in
+                  let k : (σ₁ × σ₂) × Vector φ (suc m) → σ₁ × Vector φ (suc m) =
+                    λ X. (X.0.0, X.1) in
+                  in_eq (
+                    ap (λ z. map_accumr₂ f₁ (snoc v x) z.1 a) (map_accumr₂-snoc v w f₂ x y)
+                    ∙ map_accumr₂-snoc v (map_accumr₂ f₂ v w c.0).1 f₁ x c.1
+                    ∙ ap h (out_eq (ih ⬝ d.0 ⬝ c.0))
+                    ∙ ap k (sym (map_accumr₂-snoc v w g x y))))
+              ⬝ s₁
+              ⬝ s₂)
 
-        -- A `nil` vector maps to a `nil` vector.
-        pub map-nil : (f : α → β) → map f nil ≡ nil
-        unfolding map nil
-        map-nil f = refl
+        pub map_accumr₂-map_accumr₂_right_right :
+            (f₁ : β → γ → σ₁ → σ₁ × φ) (f₂ : α → β → σ₂ → σ₂ × γ)
+            → map_accumr₂ f₁ ys (map_accumr₂ f₂ xs ys s₂).1 s₁
+              ≡ ((map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ y (f₂ x y x'.1).1 x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ y (f₂ x y x'.1).1 x'.0).1))
+                    xs ys
+                    (s₁, s₂)).0.0,
+                  (map_accumr₂
+                    (λ (x : α) (y : β) (x' : σ₁ × σ₂). (((f₁ y (f₂ x y x'.1).1 x'.0).0,
+                        (f₂ x y x'.1).0),
+                      (f₁ y (f₂ x y x'.1).1 x'.0).1))
+                    xs ys
+                    (s₁, s₂)).1)
+        unfolding map_accumr₂ nil List.map_accumr₂
+        map_accumr₂-map_accumr₂_right_right f₁ f₂ =
+            let g : α → β → σ₁ × σ₂ → (σ₁ × σ₂) × φ = λ x y p.
+              (((f₁ y (f₂ x y p.1).1 p.0).0, (f₂ x y p.1).0), (f₁ y (f₂ x y p.1).1 p.0).1) in
+            dec (
+              rev_induction_on₂
+                {C = λ _ v w. El (
+                  ∀₂ᵖ λ a b.
+                    map_accumr₂ f₁ w (map_accumr₂ f₂ v w b).1 a
+                    ≡ᵖ ((map_accumr₂ g v w (a, b)).0.0, (map_accumr₂ g v w (a, b)).1))}
+                xs ys (in_all₂ λ _ _. in_refl)
+                (λ m v w x y ih. in_all₂ λ a b.
+                  let c = f₂ x y b in
+                  let d = f₁ y c.1 a in
+                  let h : σ₁ × Vector φ m → σ₁ × Vector φ (suc m) = λ p. (p.0, snoc p.1 d.1) in
+                  let k : (σ₁ × σ₂) × Vector φ (suc m) → σ₁ × Vector φ (suc m) =
+                    λ X. (X.0.0, X.1) in
+                  in_eq (
+                    ap (λ z. map_accumr₂ f₁ (snoc w y) z.1 a) (map_accumr₂-snoc v w f₂ x y)
+                    ∙ map_accumr₂-snoc w (map_accumr₂ f₂ v w c.0).1 f₁ y c.1
+                    ∙ ap h (out_eq (ih ⬝ d.0 ⬝ c.0))
+                    ∙ ap k (sym (map_accumr₂-snoc v w g x y))))
+              ⬝ s₁
+              ⬝ s₂)
 
-        -- `map` is natural with respect to `cons`.
-        pub map-cons :
-            {n : ℕ} (f : α → β) (a : α) (v : Vector α n) → map f (cons a v) ≡ cons (f a) (map f v)
-        unfolding cons map
-        map-cons f a v = refl
+      -- ## Bisimulations
+      -- We can prove two applications of `List.Vector.map_accumr` equal by providing a bisimulation
+      -- relation that relates the initial states.
+      --
+      -- That is, by providing a relation `R : σ₁ → σ₁ → Ω` such that `R s₁ s₂` implies that `R`
+      -- also relates any pair of states reachable by applying `f₁` to `s₁` and `f₂` to `s₂`, with
+      -- any possible input values.
 
-        -- Map a vector under a partial function.
-        unfoldable pub pmap : {n : ℕ} {p : α → Ω} (f : (a : α) → El (p a) → β) (v : Vector α n)
-            → ((x : α) → x ∈ to_list v → El (p x))
-            → Vector β n
-        unfolding to_list
-        pmap f v h = (List.pmap f v.0 h,
-            coe 0 1 (i. List.length (List.pmap f v.0 h) ≐ out_eq v.1 i)
-              (in_eq (length-pmap {H = h})))
+      pub map_accumr_bisim {ℓ₃ ℓ₄ ℓ₅} :
+          {σ₁ : Type ℓ₃} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type ℓ₄} ⦃cσ₂ : Coded σ₂⦄ {n : ℕ} {xs : Vector α n}
+          {f₁ : α → σ₁ → σ₁ × β} {f₂ : α → σ₂ → σ₂ × β} {s₁ : σ₁} {s₂ : σ₂} (R : σ₁ → σ₂ → Type ℓ₅)
+          ⦃mR : (a : σ₁) (a' : σ₂) → Mere (R a a')⦄ (h₀ : R s₁ s₂)
+          (hR : (s : σ₁) (q : σ₂) (a : α)
+            → R s q
+            → R (f₁ a s).0 (f₂ a q).0 × (f₁ a s).1 ≡ (f₂ a q).1)
+          → R (map_accumr f₁ xs s₁).0 (map_accumr f₂ xs s₂).0
+            × (map_accumr f₁ xs s₁).1 ≡ (map_accumr f₂ xs s₂).1
+      unfolding Vector map_accumr List.map_accumr
+      map_accumr_bisim {σ₁} {σ₂} {xs} {f₁} {f₂} {s₁} {s₂} R h₀ hR =
+          let g = go xs.0 s₁ s₂ h₀ in (g.0, Subtype.ext g.1)
+        where
+          go : (l : List α) (a : σ₁) (b : σ₂)
+              → R a b
+              → R (List.map_accumr f₁ l a).0 (List.map_accumr f₂ l b).0
+                × (List.map_accumr f₁ l a).1 ≡ (List.map_accumr f₂ l b).1
+          go [] a b h = (h, refl)
+          go (x ∷ l) a b h =
+              let i = go l a b h in let r = hR _ _ x i.0 in (r.0, ap₂ (λ u v. u ∷ v) r.1 i.1)
 
-        pub pmap-nil :
-            {p : α → Ω} (f : (a : α) → El (p a) → β) (hp : (x : α) → x ∈ to_list nil → El (p x))
-            → pmap f nil hp ≡ nil
-        unfolding nil pmap List.pmap
-        pmap-nil f hp = refl
+    pub map_accumr_bisim_tail {ℓ κ μ ν} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ₁ : Type μ} ⦃cσ₁ : Coded σ₁⦄
+        {σ₂ : Type ν} ⦃cσ₂ : Coded σ₂⦄ {n : ℕ} {xs : Vector α n} {f₁ : α → σ₁ → σ₁ × β}
+        {f₂ : α → σ₂ → σ₂ × β} {s₁ : σ₁} {s₂ : σ₂}
+        (h : ∃ λ (R : σ₁ → σ₂ → Ω).
+          El (R s₁ s₂)
+          × ((s : σ₁) (q : σ₂) (a : α)
+              → El (R s q)
+              → El (R (f₁ a s).0 (f₂ a q).0) × (f₁ a s).1 ≡ (f₂ a q).1))
+        → (map_accumr f₁ xs s₁).1 ≡ (map_accumr f₂ xs s₂).1
+    map_accumr_bisim_tail h =
+        obtain h λ R (h₀, hR). (map_accumr_bisim (λ a a'. El (R a a')) h₀ hR).1
 
-        -- Mapping two vectors under a curried function of two variables.
-        unfoldable pub map₂ {μ} : {φ : Type μ} ⦃cφ : Coded φ⦄ {n : ℕ} (f : α → β → φ)
-            → Vector α n
-            → Vector β n
-            → Vector φ n
-        unfolding Vector
-        map₂ {n} f a b = (zip_with f a.0 b.0,
-            in_eq (rw (length-zip_with, out_eq a.1, out_eq b.1, Nat.min-eq_left (Std.le_refl n))))
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
+        ⦃cγ : Coded γ⦄ {σ₁ : Type ℓ₄} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type ℓ₅} ⦃cσ₂ : Coded σ₂⦄ {n : ℕ}
+        {xs : Vector α n} {ys : Vector β n} {f₁ : α → β → σ₁ → σ₁ × γ} {f₂ : α → β → σ₂ → σ₂ × γ}
+        {s₁ : σ₁} {s₂ : σ₂} where
+      pub map_accumr₂_bisim {ℓ₆} :
+          (R : σ₁ → σ₂ → Type ℓ₆) ⦃mR : (a : σ₁) (a' : σ₂) → Mere (R a a')⦄ (h₀ : R s₁ s₂)
+          (hR : (s : σ₁) (q : σ₂) (a : α) (b : β)
+            → R s q
+            → R (f₁ a b s).0 (f₂ a b q).0 × (f₁ a b s).1 ≡ (f₂ a b q).1)
+          → R (map_accumr₂ f₁ xs ys s₁).0 (map_accumr₂ f₂ xs ys s₂).0
+            × (map_accumr₂ f₁ xs ys s₁).1 ≡ (map_accumr₂ f₂ xs ys s₂).1
+      unfolding Vector map_accumr₂ List.map_accumr₂
+      map_accumr₂_bisim R h₀ hR = let g = go xs.0 ys.0 s₁ s₂ h₀ in (g.0, Subtype.ext g.1)
+        where
+          go : (l : List α) (l' : List β) (a : σ₁) (b : σ₂)
+              → R a b
+              → R (List.map_accumr₂ f₁ l l' a).0 (List.map_accumr₂ f₂ l l' b).0
+                × (List.map_accumr₂ f₁ l l' a).1 ≡ (List.map_accumr₂ f₂ l l' b).1
+          go [] l' a b h = (h, refl)
+          go (x ∷ l) [] a b h = (h, refl)
+          go (x ∷ l) (y ∷ l') a b h =
+              let i = go l l' a b h in let r = hR _ _ x y i.0 in (r.0, ap₂ (λ u v. u ∷ v) r.1 i.1)
 
-      -- Vector obtained by repeating an element.
-      unfoldable pub replicate : (n : ℕ) → α → Vector α n
-      unfolding Vector
-      replicate n a = (List.replicate n a, in_eq length-replicate)
+      pub map_accumr₂_bisim_tail :
+          (h : ∃ λ (R : σ₁ → σ₂ → Ω).
+            El (R s₁ s₂)
+            × ((s : σ₁) (q : σ₂) (a : α) (b : β)
+                → El (R s q)
+                → El (R (f₁ a b s).0 (f₂ a b q).0) × (f₁ a b s).1 ≡ (f₂ a b q).1))
+          → (map_accumr₂ f₁ xs ys s₁).1 ≡ (map_accumr₂ f₂ xs ys s₂).1
+      map_accumr₂_bisim_tail h =
+          obtain h λ R (h₀, hR). (map_accumr₂_bisim (λ a a'. El (R a a')) h₀ hR).1
 
-      -- Drop `i` elements from a vector of length `n`; we can have `i > n`.
-      unfoldable pub drop : {n : ℕ} (i : ℕ) → Vector α n → Vector α (n - i)
-      unfolding Vector
-      drop {n} i a = (List.drop i a.0,
-          coe 1 0
-            (j.
-              (coe 0 1 (k. List.length (List.drop i a.0) ≡ out_eq a.1 k - i) length-drop) j ≐ n - i)
-            in_refl)
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+      -- ## Redundant state optimization
+      --
+      -- The following section is a collection of equations to simplify, or even get rid of,
+      -- redundant accumulation state
 
-      -- Take `i` elements from a vector of length `n`; we can have `i > n`.
-      unfoldable pub take : {n : ℕ} (i : ℕ) → Vector α n → Vector α (min i n)
-      unfolding Vector
-      take {n} i a = (List.take i a.0,
-          coe 1 0
-            (j.
-              (coe 0 1 (k. List.length (List.take i a.0) ≡ min i (out_eq a.1 k)) length-take) j
-              ≐ min i n)
-            in_refl)
+      pub map-eq-map_accumr : {n : ℕ} {xs : Vector α n} {f : α → β}
+          → map f xs ≡ (map_accumr (λ (x : α) (_ : Unit {0}). (tt, f x)) xs tt).1
+      map-eq-map_accumr {xs} {f} = dec (
+          rev_induction_on
+            {C = λ _ v'. map f v' ≐ (map_accumr (λ x _. (Root.Unit.unit, f x)) v' Root.Unit.unit).1}
+            xs (unfold map map_accumr nil List.map_accumr in in_refl)
+            λ _ v' x ih. in_eq (rw (map-snoc v', map_accumr-snoc v', out_eq ih) refl))
 
-      -- Remove the element at position `i` from a vector of length `n`.
-      unfoldable pub erase_idx : {n : ℕ} (i : Fin n) → Vector α n → Vector α (n - 1)
-      unfolding Vector
-      erase_idx {n} i a = (List.erase_idx a.0 i.val,
-          coe 1 0
-            (j. length-erase_idx_of_lt (coe 1 0 (k. i.val < out_eq a.1 k) (Fin.is_lt i)) j ≐ n - 1)
-            (coe 1 0 (j. out_eq a.1 j - 1 ≐ n - 1) in_refl))
+      -- If there is a set of states that is closed under `f`, and such that `f` produces that same
+      -- output for all states in this set, then the state is not actually needed. Hence, we can
+      -- rewrite `List.Vector.map_accumr` into just `List.Vector.map`.
+      pub map_accumr-eq-map {μ} :
+          {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ} {xs : Vector α n} {f : α → σ → σ × β} {s₀ : σ}
+          (S : Set σ) (h₀ : s₀ ∈ S) (closure : (a : α) (s : σ) → s ∈ S → (f a s).0 ∈ S)
+          (out' : (a : α) (s s' : σ) → s ∈ S → s' ∈ S → (f a s).1 ≡ (f a s').1)
+          → (map_accumr f xs s₀).1 ≡ map (λ x. (f x s₀).1) xs
+      map_accumr-eq-map {s₀} S h₀ closure out' = rw map-eq-map_accumr (
+          map_accumr_bisim_tail
+            (∣ (λ s _. s ∈ᵖ S, (h₀, λ s q a hs. (closure a s hs, out' a s s₀ hs h₀))) ∣₁))
 
-    -- Vector of length `n` from a function on `Fin n`.
-    unfoldable pub of_fn {ℓ} : {α : Type ℓ} {n : ℕ} → (Fin n → α) → Vector α n
-    of_fn {n = zero} _ = nil
-    of_fn {n = suc n'} f' = cons (f' (#' 0)) (of_fn {n = n'} λ i. f' (Fin.succ i))
+      pub map₂-eq-map_accumr₂ {μ} :
+          {γ : Type μ} ⦃cγ : Coded γ⦄ {n : ℕ} {xs : Vector α n} {ys : Vector β n} {f : α → β → γ}
+          → map₂ f xs ys ≡ (map_accumr₂ (λ (x : α) (y : β) (_ : Unit {0}). (tt, f x y)) xs ys tt).1
+      map₂-eq-map_accumr₂ {xs} {ys} {f} = dec (
+          rev_induction_on₂
+            {C = λ _ v' w'.
+              map₂ f v' w'
+              ≐ (map_accumr₂ (λ x y _. (Root.Unit.unit, f x y)) v' w' Root.Unit.unit).1}
+            xs ys (unfold map_accumr₂ map₂ nil List.map_accumr₂ zip_with in in_refl)
+            λ _ v' w' x y ih. in_eq (
+              rw (map₂-snoc v' w', map_accumr₂-snoc v' w' (λ x y _. (Root.Unit.unit, f x y)) x y,
+                  out_eq ih)
+                refl))
 
-    -- Create a vector from another with a provably equal length.
-    unfoldable pub congr {ℓ} : {α : Type ℓ} {n m : ℕ} (h : n ≐ m) → Vector α n → Vector α m
-    unfolding Vector
-    congr h a = (a.0, coe 0 1 (i. List.length a.0 ≐ out_eq h i) a.1)
+      -- If there is a set of states that is closed under `f`, and such that `f` produces that same
+      -- output for all states in this set, then the state is not actually needed. Hence, we can
+      -- rewrite `List.Vector.map_accumr₂` into just `List.Vector.map₂`.
+      pub map_accumr₂-eq-map₂ {μ ν} :
+          {γ : Type μ} ⦃cγ : Coded γ⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ {n : ℕ} {xs : Vector α n}
+          {ys : Vector β n} {f : α → β → σ → σ × γ} {s₀ : σ} (S : Set σ) (h₀ : s₀ ∈ S)
+          (closure : (a : α) (b : β) (s : σ) → s ∈ S → (f a b s).0 ∈ S)
+          (out' : (a : α) (b : β) (s s' : σ) → s ∈ S → s' ∈ S → (f a b s).1 ≡ (f a b s').1)
+          → (map_accumr₂ f xs ys s₀).1 ≡ map₂ (λ x₁ x₂. (f x₁ x₂ s₀).1) xs ys
+      map_accumr₂-eq-map₂ {s₀} S h₀ closure out' = rw map₂-eq-map_accumr₂ (
+          map_accumr₂_bisim_tail
+            (∣ (λ s _. s ∈ᵖ S, (h₀, λ s q a b hs. (closure a b s hs, out' a b s s₀ hs h₀))) ∣₁))
 
-    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {σ : Type μ}
-        ⦃cσ : Coded σ⦄ where
-      -- Runs a function over a vector returning the intermediate results and a
-      -- final result.
-      unfoldable pub map_accumr : {n : ℕ} (f : α → σ → σ × β) → Vector α n → σ → σ × Vector β n
-      unfolding Vector
-      map_accumr {n} f a b = Subtype.cases_on {motive = λ _. σ × Vector β n} a λ val property.
-          let res : σ × List β = List.map_accumr f val b in
-          (res.0, (res.1, in_eq (rw (length-map_accumr, out_eq property))))
+      -- If an accumulation function `f`, given an initial state `s`, produces `s` as its output
+      -- state for all possible input bits, then the state is redundant and can be optimized out.
+      pub map_accumr-eq-map_of_constant_state {μ} :
+          {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ} {xs : Vector α n} (f : α → σ → σ × β) (s : σ)
+          (h : (a : α) → (f a s).0 ≡ s)
+          → map_accumr f xs s ≡ (s, map (λ x. (f x s).1) xs)
+      map_accumr-eq-map_of_constant_state {xs} f s h = dec (
+          rev_induction_on {C = λ _ v'. map_accumr f v' s ≐ (s, map (λ x. (f x s).1) v')} xs
+            (unfold map map_accumr nil List.map_accumr in in_refl)
+            λ _ v' x ih. in_eq (rw (map_accumr-snoc v', h x, out_eq ih, map-snoc v') refl))
 
-      -- Runs a function over a pair of vectors returning the intermediate results and a
-      -- final result.
-      unfoldable pub map_accumr₂ {ν} : {φ : Type ν} ⦃cφ : Coded φ⦄ {n : ℕ} (f : α → β → σ → σ × φ)
-          → Vector α n
-          → Vector β n
-          → σ
-          → σ × Vector φ n
-      unfolding Vector
-      map_accumr₂ {φ} {n} f a b c =
-          Subtype.cases_on {motive = λ _. σ × Vector φ n} a λ val property.
-            Subtype.cases_on {motive = λ _. σ × Vector φ n} b λ val' property'.
-              let res : σ × List φ = List.map_accumr₂ f val val' c in
-              (res.0, (res.1,
-                in_eq (
-                  rw (length-map_accumr₂, out_eq property, out_eq property',
-                    Nat.min-eq_left (Std.le_refl n)))))
+      -- If an accumulation function `f`, given an initial state `s`, produces `s` as its output
+      -- state for all possible input bits, then the state is redundant and can be optimized out.
+      pub map_accumr₂-eq-map₂_of_constant_state {μ ν} :
+          {γ : Type μ} ⦃cγ : Coded γ⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ {n : ℕ} {xs : Vector α n}
+          {ys : Vector β n} (f : α → β → σ → σ × γ) (s : σ) (h : (a : α) (b : β) → (f a b s).0 ≡ s)
+          → map_accumr₂ f xs ys s ≡ (s, map₂ (λ x y. (f x y s).1) xs ys)
+      map_accumr₂-eq-map₂_of_constant_state {xs} {ys} f s h = dec (
+          rev_induction_on₂ {C = λ _ v w. map_accumr₂ f v w s ≐ (s, map₂ (λ x y. (f x y s).1) v w)}
+            xs ys (unfold map_accumr₂ map₂ nil List.map_accumr₂ zip_with in in_refl)
+            λ _ v w x y ih.
+              in_eq (rw (map_accumr₂-snoc v w f x y, h x y, out_eq ih, map₂-snoc v w) refl))
 
-    -- ### Shift Primitives
+      -- If an accumulation function `f`, produces the same output bits regardless of accumulation
+      -- state, then the state is redundant and can be optimized out.
+      pub map_accumr-eq-map_of_unused_state {μ} :
+          {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ} {xs : Vector α n} (f : α → σ → σ × β) (f' : α → β)
+          (s : σ) (h : (a : α) (s : σ) → (f a s).1 ≡ f' a)
+          → (map_accumr f xs s).1 ≡ map f' xs
+      map_accumr-eq-map_of_unused_state {xs} f f' s h =
+          map_accumr-eq-map Set.univ (Set.mem-univ s) (λ _ _ _. Set.mem-univ _)
+            (λ a s₁ s' _ _. h a s₁ ∙ sym (h a s'))
+          ∙ ap (λ g. map g xs) (fun_ext λ x. h x s)
 
-    -- `shift_left_fill v i` is the vector obtained by left-shifting `v` `i` times and
-    -- padding with the `fill` argument. If `length v < i` then this will return
-    -- `replicate n fill`.
-    unfoldable pub shift_left_fill {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} (v : Vector α n) (i : ℕ) (fill : α) → Vector α n
-    shift_left_fill {n} v i fill =
-        congr (in_eq (Nat.sub-add-min_cancel n i))
-          (HAppend-happend (drop i v) (replicate (min n i) fill))
+      -- If an accumulation function `f`, produces the same output bits regardless of accumulation
+      -- state, then the state is redundant and can be optimized out.
+      pub map_accumr₂-eq-map₂_of_unused_state {μ ν} :
+          {γ : Type μ} ⦃cγ : Coded γ⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ {n : ℕ} {xs : Vector α n}
+          {ys : Vector β n} (f : α → β → σ → σ × γ) (f' : α → β → γ) (s : σ)
+          (h : (a : α) (b : β) (s : σ) → (f a b s).1 ≡ f' a b)
+          → (map_accumr₂ f xs ys s).1 ≡ map₂ (λ x y. (f x y s).1) xs ys
+      map_accumr₂-eq-map₂_of_unused_state f f' s h =
+          map_accumr₂-eq-map₂ Set.univ (Set.mem-univ s) (λ _ _ _ _. Set.mem-univ _)
+            λ a b s₁ s' _ _. h a b s₁ ∙ sym (h a b s')
 
-    pub shift_right_fill-min-add-min : {n : ℕ} (i : ℕ) → min n i + min (n - i) n ≐ n
-    shift_right_fill-min-add-min i = in_eq (omega only nat_arith)
+      -- If `f` takes a pair of states, but always returns the same value for both elements of the
+      -- pair, then we can simplify to just a single element of state.
+      pub map_accumr_redundant_pair {μ} :
+          {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ} {s : σ} {xs : Vector α n}
+          (f : α → σ × σ → (σ × σ) × β) (h : (x : α) (s : σ) → (f x (s, s)).0.0 ≡ (f x (s, s)).0.1)
+          → (map_accumr f xs (s, s)).1
+            ≡ (map_accumr (λ x s. ((f x (s, s)).0.0, (f x (s, s)).1)) xs s).1
+      map_accumr_redundant_pair f h = map_accumr_bisim_tail (
+          ∣ (λ p q. (p.1 ≡ᵖ q) ∧ᵖ (p.0 ≡ᵖ q), (in_and in_refl in_refl,
+            λ p q a hp.
+              let e : p ≡ (q, q) = ap₂ (λ x y. (x, y)) (out_eq (hp ⬝₁)) (out_eq (hp ⬝₀)) in
+              rw e (in_and (in_eq (sym (h a q))) in_refl, refl))) ∣₁)
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- `shift_right_fill v i` is the vector obtained by right-shifting `v` `i` times and
-      -- padding with the `fill` argument. If `length v < i` then this will return
-      -- `replicate n fill`.
-      unfoldable pub shift_right_fill : {n : ℕ} (v : Vector α n) (i : ℕ) (fill : α) → Vector α n
-      shift_right_fill {n} v i fill =
-          congr (shift_right_fill-min-add-min i)
-            (HAppend-happend (replicate (min n i) fill) (take (n - i) v))
+      mod _ {μ ν} {γ : Type μ} ⦃cγ : Coded γ⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ {n : ℕ} {s : σ}
+          {xs : Vector α n} {ys : Vector β n} where
+        -- If `f` takes a pair of states, but always returns the same value for both elements of the
+        -- pair, then we can simplify to just a single element of state.
+        pub map_accumr₂_redundant_pair :
+            (f : α → β → σ × σ → (σ × σ) × γ)
+            (h : (x : α) (y : β) (s : σ) → (f x y (s, s)).0.0 ≐ (f x y (s, s)).0.1)
+            → (map_accumr₂ f xs ys (s, s)).1
+              ≡ (map_accumr₂ (λ x y s. ((f x y (s, s)).0.0, (f x y (s, s)).1)) xs ys s).1
+        map_accumr₂_redundant_pair f h = map_accumr₂_bisim_tail (
+            ∣ (λ p q. (p.1 ≡ᵖ q) ∧ᵖ (p.0 ≡ᵖ q), (in_and in_refl in_refl,
+              λ p q a b hp.
+                let e : p ≡ (q, q) = ap₂ (λ x y. (x, y)) (out_eq (hp ⬝₁)) (out_eq (hp ⬝₀)) in
+                rw e (in_and (in_eq (sym (out_eq (h a b q)))) in_refl, refl))) ∣₁)
 
-      -- ### Basic Theorems
+        -- ## Unused input optimizations
 
-      -- Vector is determined by the underlying list.
-      pub eq : {n : ℕ} (a1 a2 : Vector α n) → to_list a1 ≡ to_list a2 → a1 ≡ a2
-      unfolding Vector to_list
-      eq a1 a2 h = Subtype.ext h
+        -- If `f` returns the same output and next state for every value of its first argument, then
+        -- the vector `xs` is ignored, and we can rewrite `List.Vector.map_accumr₂` into
+        -- `List.Vector.map_accumr`.
+        pub map_accumr₂_unused_input_left :
+            (f : α → β → σ → σ × γ) (f' : β → σ → σ × γ)
+            (h : (a : α) (b : β) (s : σ) → f a b s ≡ f' b s)
+            → map_accumr₂ f xs ys s ≡ map_accumr f' ys s
+        map_accumr₂_unused_input_left f f' h = dec (
+            rev_induction_on₂
+              {C = λ _ v w. El (∀ᵖ λ (s : σ). map_accumr₂ f v w s ≡ᵖ map_accumr f' w s)} xs ys
+              (unfold map_accumr map_accumr₂ nil List.map_accumr List.map_accumr₂ in
+                in_all λ _. in_refl)
+              (λ _ v w x y ih. in_all λ s. in_eq (
+                rw
+                  (map_accumr₂-snoc v w f x y, h x y s, out_eq (ih ⬝ (f' y s).0), map_accumr-snoc w)
+                  refl))
+            ⬝ s)
 
-      -- A vector of length `0` is a `nil` vector.
-      pub eq-nil : (v : Vector α 0) → v ≡ nil
-      unfolding nil to_list
-      eq-nil v = eq v nil (eq-nil_of_length-eq-zero (out_eq (Subtype.property v)))
+        -- If `f` returns the same output and next state for every value of its second argument,
+        -- then the vector `ys` is ignored, and we can rewrite `List.Vector.map_accumr₂` into
+        -- `List.Vector.map_accumr`.
+        pub map_accumr₂_unused_input_right :
+            (f : α → β → σ → σ × γ) (f' : α → σ → σ × γ)
+            (h : (a : α) (b : β) (s : σ) → f a b s ≡ f' a s)
+            → map_accumr₂ f xs ys s ≡ map_accumr f' xs s
+        map_accumr₂_unused_input_right f f' h = dec (
+            rev_induction_on₂
+              {C = λ _ v w. El (∀ᵖ λ (s : σ). map_accumr₂ f v w s ≡ᵖ map_accumr f' v s)} xs ys
+              (unfold map_accumr map_accumr₂ nil List.map_accumr List.map_accumr₂ in
+                in_all λ _. in_refl)
+              (λ _ v w x y ih. in_all λ s. in_eq (
+                rw
+                  (map_accumr₂-snoc v w f x y, h x y s, out_eq (ih ⬝ (f' x s).0), map_accumr-snoc v)
+                  refl))
+            ⬝ s)
 
-      -- Vector of length from a list `v`
-      -- with witness that `v` has length `n` maps to `v` under `to_list`.
-      pub to_list-mk : {n : ℕ} (v : List α) (P : List.length v ≐ n) → to_list (wrap (v, P)) ≡ v
-      unfolding to_list
-      to_list-mk v P = refl
+      -- ## Commutativity
 
-      -- A nil vector maps to a nil list.
-      pub to_list-nil : to_list (nil {α = α}) ≡ []
-      unfolding nil to_list
-      to_list-nil = refl
+      pub map₂_comm :
+          {n : ℕ} (xs ys : Vector α n) (f : α → α → β) (comm : (a₁ a₂ : α) → f a₁ a₂ ≡ f a₂ a₁)
+          → map₂ f xs ys ≡ map₂ f ys xs
+      unfolding Vector map₂ zip_with
+      map₂_comm (l, p) (m, q) f comm = Subtype.ext (go l m)
+        where
+          go : (a b : List α) → zip_with f a b ≡ zip_with f b a
+          go [] [] = refl
+          go [] (y ∷ b) = refl
+          go (x ∷ a) [] = refl
+          go (x ∷ a) (y ∷ b) = ap₂ (λ c t. c ∷ t) (comm x y) (go a b)
 
-      -- The length of the list to which a vector of length `n` maps is `n`.
-      pub to_list-length : {n : ℕ} (v : Vector α n) → List.length (to_list v) ≡ n
-      unfolding Vector to_list
-      to_list-length v = out_eq (Subtype.property v)
+    pub map_accumr₂_comm {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ}
+        {s : σ} (xs ys : Vector α n) (f : α → α → σ → σ × γ)
+        (comm : (a₁ a₂ : α) (s : σ) → f a₁ a₂ s ≡ f a₂ a₁ s)
+        → map_accumr₂ f xs ys s ≡ map_accumr₂ f ys xs s
+    unfolding Vector map_accumr₂ List.map_accumr₂
+    map_accumr₂_comm {α} {σ} {s} (l, p) (m, q) f comm =
+        let e = go l m s in ap₂ (λ a b. (a, b)) (ap (λ r. r.0) e) (Subtype.ext (ap (λ r. r.1) e))
+      where
+        go : (a b : List α) (c : σ) → List.map_accumr₂ f a b c ≡ List.map_accumr₂ f b a c
+        go [] [] c = refl
+        go [] (y ∷ b) c = refl
+        go (x ∷ a) [] c = refl
+        go (x ∷ a) (y ∷ b) c =
+            let e = go a b c in
+            ap₂ (λ r z. (z.0, z.1 ∷ r.1)) e
+              (comm x y (List.map_accumr₂ f a b c).0 ∙ ap (λ t. f y x t.0) e)
 
-      -- `to_list` of `cons` of a vector and an element is
-      -- the `cons` of the list obtained by `to_list` and the element
-      pub to_list-cons : {n : ℕ} (a : α) (v : Vector α n) → to_list (cons a v) ≡ a ∷ to_list v
-      unfolding cons to_list
-      to_list-cons a v = refl
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+        ⦃cγ : Coded γ⦄ where
+      -- ## Argument Flipping
 
-      -- Appending of vectors corresponds under `to_list` to appending of lists.
-      pub to_list-append : {n m : ℕ} (v : Vector α n) (w : Vector α m)
-          → to_list {n = n + m} (HAppend-happend v w) ≡ to_list v ++ to_list w
-      unfolding to_list
-      to_list-append v w = refl
+      pub map₂-flip : {n : ℕ} (xs : Vector α n) (ys : Vector β n) (f : α → β → γ)
+          → map₂ f xs ys ≡ map₂ (flip f) ys xs
+      unfolding Vector map₂ zip_with flip
+      map₂-flip (l, p) (m, q) f = Subtype.ext (go l m)
+        where
+          go : (a : List α) (b : List β) → zip_with f a b ≡ zip_with (flip f) b a
+          go [] [] = refl
+          go [] (y ∷ b) = refl
+          go (x ∷ a) [] = refl
+          go (x ∷ a) (y ∷ b) = ap (λ t. f x y ∷ t) (go a b)
 
-      -- `drop` of vectors corresponds under `to_list` to `drop` of lists.
-      pub to_list-drop : {n m : ℕ} (v : Vector α m) → to_list (drop n v) ≡ List.drop n (to_list v)
-      unfolding drop to_list List.drop
-      to_list-drop v = refl
-
-      -- `take` of vectors corresponds under `to_list` to `take` of lists.
-      pub to_list-take : {n m : ℕ} (v : Vector α m) → to_list (take n v) ≡ List.take n (to_list v)
-      unfolding take to_list List.take
-      to_list-take v = refl
-
-    instance abbrev pub has_get_elem {ℓ} :
-        {α : Type ℓ} {n : ℕ} → GetElem (Vector α n) ℕ α λ _ i. i <ᵖ n
-    has_get_elem = record { get_elem = λ x i h. get x (Fin.mk i h) }
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} (v : Vector α n) (i : ℕ) where
-      pub get_elem_def : {hi : i < n}
-          → get_elem {valid = λ _ i. i <ᵖ n} v i hi
-            ≡ to_list v ⟬ i ⟭' unfold law in rw to_list-length hi
-      unfolding get to_list
-      get_elem_def = refl
-
-      pub to_list-get_elem : {hi : i < List.length (to_list v)}
-          → to_list v ⟬ i ⟭' hi
-            ≡ get_elem {valid = λ _ i. i <ᵖ n} v i unfold law in rw to_list-length at hi
-      unfolding get to_list
-      to_list-get_elem = refl
-
-  from Vector use
-      coded as Vector-coded, decidable_eq as Vector-decidable_eq, wrap-cast as Vector-wrap-cast,
-      unwrap-cast as Vector-unwrap-cast, has_happend as Vector-has_happend,
-      has_get_elem as Vector-has_get_elem
-
-unfoldable pub from List.Vector use coded as List-Vector-coded
-pub from List.Vector use
-    decidable_eq as List-Vector-decidable_eq, wrap-cast as List-Vector-wrap-cast,
-    unwrap-cast as List-Vector-unwrap-cast, has_happend as List-Vector-has_happend,
-    has_get_elem as List-Vector-has_get_elem
+      pub map_accumr₂-flip {ν} :
+          {σ : Type ν} ⦃cσ : Coded σ⦄ {n : ℕ} {s : σ} (xs : Vector α n) (ys : Vector β n)
+          (f : α → β → σ → σ × γ)
+          → map_accumr₂ f xs ys s ≡ map_accumr₂ (flip f) ys xs s
+      unfolding Vector map_accumr₂ List.map_accumr₂ flip
+      map_accumr₂-flip {σ} {s} (l, p) (m, q) f =
+          let e = go l m s in ap₂ (λ a b. (a, b)) (ap (λ r. r.0) e) (Subtype.ext (ap (λ r. r.1) e))
+        where
+          go : (a : List α) (b : List β) (c : σ)
+              → List.map_accumr₂ f a b c ≡ List.map_accumr₂ (flip f) b a c
+          go [] [] c = refl
+          go [] (y ∷ b) c = refl
+          go (x ∷ a) [] c = refl
+          go (x ∷ a) (y ∷ b) c =
+              let e = go a b c in ap₂ (λ r z. (z.0, z.1 ∷ r.1)) e (ap (λ t. f x y t.0) e)
 
 -- ── rulesets
-pub ruleset simps = (List.Vector.to_list-length, List.Vector.tail-cons, List.Vector.pmap-nil,
-    List.Vector.map-cons, List.Vector.to_list-append, List.Vector.to_list-mk,
-    List.Vector.to_list-cons, List.Vector.to_list-nil, List.Vector.cons-head-tail,
-    List.Vector.to_list-take, List.Vector.to_list-drop, List.Vector.head-cons, List.Vector.map-nil)
+pub ruleset simps = (List.Vector.map-map_accumr, List.Vector.map_accumr-map_accumr,
+    List.Vector.map_accumr-map, List.Vector.map-map,
+    List.Vector.map_accumr₂-eq-map₂_of_constant_state, List.Vector.map_accumr₂-map_accumr_right,
+    List.Vector.map_accumr₂-map_accumr₂_right_right, List.Vector.map_accumr₂_unused_input_left,
+    List.Vector.map_accumr₂-map_accumr₂_left_left, List.Vector.map₂-map_left,
+    List.Vector.map_accumr₂_unused_input_right, List.Vector.map-map₂,
+    List.Vector.map_accumr₂_redundant_pair, List.Vector.map_accumr-eq-map_of_unused_state,
+    List.Vector.map_accumr-eq-map_of_constant_state, List.Vector.map₂-map_right,
+    List.Vector.map_accumr₂-eq-map₂_of_unused_state, List.Vector.map_accumr_redundant_pair,
+    List.Vector.map_accumr₂-map_accumr₂_left_right, List.Vector.map_accumr₂-map_accumr₂_right_left,
+    List.Vector.map_accumr₂-map_accumr_left, List.Vector.map_accumr-map_accumr₂)

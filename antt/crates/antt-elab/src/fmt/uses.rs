@@ -1,436 +1,558 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! One form for the header's `use` lines: a flat line for each path, the lines and their names sorted (spec §7.5). It is for lines whose order the checker does not go by.
+//! What somebody who comes to antt from another proof assistant or programming language is apt to write, and antt's way of saying it.
+//! (One spelling, `arith`, is antt's own: its hint is the line that brings it.)
+//!
+//! A refusal that stands at such a spelling goes on with the hint: a name that is not in scope (`scope/plain_names.rs`, `not_in_scope_at`), a syntax
+//! error (`parse.rs`, `written_so_elsewhere`). A hint is a true sentence about antt whatever the author meant, and is only ever added
+//! to a refusal, so it moves no verdict. A name in a term that the file binds or declares elsewhere is the file's own, and gets none (but for a `b` with a quoted text right behind it).
 
-use crate::cst::{Cst, Decl, FieldDecl, UseDecl, UseLeaf, UseTree, UsingItem, UsingList};
-use crate::hash::{TextMap, TextSet};
-use crate::span::Span;
-use crate::token::{Rw, TokIx, TokKind, Token, Tokens, Trivium};
-use std::collections::BTreeMap;
+/// The spellings, each group with antt's way: a clause with no capital and no full stop, which shows what to write.
+/// (`tests/habits.rs` has a text for each but four, which does as the hint says and is admitted.)
+pub(crate) const WAYS: &[(&[&str], &str)] = &[
+    (&["->"], "a function type is written with `→`, `A → B`"),
+    (
+        &["=>", "⇒"],
+        "a function type is written `A → B`, a function `λ x. e`, and a case of a match `p ↦ e`",
+    ),
+    (&["fun"], "a function is written `λ x. e`"),
+    (&["λx"], "a `λ` stands apart from its binders, `λ x. e`"),
+    (
+        &["\\"],
+        "a backslash begins no form: a function is written `λ x. e`",
+    ),
+    (
+        &["∀", "forall", "Π"],
+        "a dependent function type is its binder and an arrow, `(x : A) → B`, and `∀` stands only in a cofibration",
+    ),
+    (
+        &[
+            "Set", "Set₀", "Set₁", "Set₂", "Prop", "Sort", "Type*", "Type₀", "Type₁", "Type₂",
+        ],
+        "a universe is written `Type 0`, `Type 1` or `Type ℓ`, and a proposition is a type",
+    ),
+    (
+        &["Level", "universe", "Universe"],
+        "a level is no term: a declaration names its levels in braces after its own name, `f {ℓ} : Type ℓ → Type ℓ`",
+    ),
+    (
+        &["lsuc", "lzero", "ℓ-suc", "ℓ-zero", "ℓ-max"],
+        "a level is a numeral, a level's name, `(ℓ + 1)` or `(ℓ ⊔ κ)`",
+    ),
+    (
+        &[
+            "by",
+            "Proof",
+            "Qed",
+            "exact",
+            "intro",
+            "intros",
+            "apply",
+            "refine",
+            "reflexivity",
+        ],
+        "there is no proof script: a proof is a term, and `rw`, `simp` and `search` are terms too",
+    ),
+    (
+        &["begin", "calc", "≡⟨⟩"],
+        "there is no proof script; a chain of equations has no opening word and needs a proof at each step, as a path library's `a ≡⟨ p ⟩ b ≡⟨ refl ⟩ c ∎`",
+    ),
+    (
+        &["sorry", "admit", "Admitted", "undefined"],
+        "what is not yet written is a hole, `?`",
+    ),
+    (
+        &["match", "case", "cases", "induction", "destruct"],
+        "a match inside a term is written `elim e [ p ↦ a | q ↦ b ]`, and a function matches by its clauses",
+    ),
+    (
+        &["with", "..."],
+        "there is no `with`: hand the value to a function of a `where` block and match there, or write `elim e [ p ↦ a | q ↦ b ]`; to change a field of `r`, write `record r { f = v }`",
+    ),
+    (
+        &["rewrite"],
+        "`rw e t` rewrites the goal by `e`, and `t` proves what is left",
+    ),
+    (
+        &["arith"],
+        "`from Prim.Native.Nat.Arith use arith` brings it; in an antt file only `search` needs it",
+    ),
+    (
+        &[
+            "decide",
+            "linarith",
+            "lia",
+            "tauto",
+            "congruence",
+            "simp_all",
+            "aesop",
+        ],
+        "`omega` proves linear arithmetic on ℕ, and `grind` adds equations, cases and listed lemmas",
+    ),
+    (
+        &["only"],
+        "the word goes right after a tactic's name, `cc only (p, q)`, and as a function's argument the call stands in parentheses; `rw`, `rw⁻¹`, `simp`, `grw`, `reify` and `first_of` do not take it: leave it out there",
+    ),
+    (
+        &["[x]"],
+        "the brackets of a list, a system or `elim`'s cases need spaces inside, `[ a, b ]`, and a tactic's list stands in parentheses, `rw (a, b) t`",
+    ),
+    (
+        &["←x"],
+        "`←` stands apart from what follows it: `rw (← e) t` in a tactic's list, `f (← t)` in a statement of a `do` block",
+    ),
+    (
+        &["Σ", "Σ[", "∃", "∃[", "exists", "Sigma"],
+        "a dependent pair type is written `(x : A) × B`",
+    ),
+    (
+        &["∧", "/\\"],
+        "`∧` joins cofibrations: the conjunction of two propositions is their pair type, `A × B`",
+    ),
+    (
+        &["&&"],
+        "a library's `a && b` joins two `Bool`s: for two propositions, write their pair type, `A × B`",
+    ),
+    (
+        &["∨", "\\/"],
+        "`∨` joins cofibrations: a sum of types is a data type, as a library's `A ⊎ B`",
+    ),
+    (
+        &["||"],
+        "a library's `a || b` joins two `Bool`s: to say that one of two propositions holds, write a library's `A ∨₁ B`",
+    ),
+    (
+        &["⟨", "⟩"],
+        "a tuple is written `(a , b)`, and a value of a declared record `record { f = a }`",
+    ),
+    (
+        &[":="],
+        "a definition is written `f x = e`, under its signature `f : A`, and a local one `let x = e in t`",
+    ),
+    (
+        &["::"],
+        "a signature has one colon, `f : A`, and a list's constructor is the library's to name, as `x ∷ xs`",
+    ),
+    (
+        &["=="],
+        "an equation as a type is a path type, `(i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]`, a library's `a ≡ b`",
+    ),
+    (
+        &["·", "⋅", "•"],
+        "a path library's `p ∙ q` joins two paths, and its dot is another character, U+2219; a left-out operand is written `◌`, as in `(◌+ 1)`",
+    ),
+    (
+        &["!=", "≠"],
+        "that two things differ is the negation of a path type, `¬ (a ≡ b)` with a library's `◌≡◌`",
+    ),
+    (
+        &["<=", ">=", ">"],
+        "a comparison comes from a library: write `a ≤ b` or `a < b`, the smaller side first, so `a > b` is `b < a`",
+    ),
+    (
+        &[
+            "def",
+            "theorem",
+            "lemma",
+            "example",
+            "Definition",
+            "Theorem",
+            "Lemma",
+            "Example",
+            "Fixpoint",
+            "Corollary",
+            "Proposition",
+            "noncomputable",
+            "protected",
+            "partial",
+        ],
+        "a definition has no keyword: write its signature, `f : A`, and under it its clauses, `f x = e`",
+    ),
+    (
+        &["inductive", "Inductive", "newtype"],
+        "a data type is written `data T : Type 0 where`, with a line `c : A → T` for each constructor",
+    ),
+    (
+        &["structure", "Structure", "Record", "class", "Class"],
+        "a record type is written `record R : Type 0 where`, with a line `f : A` for each field",
+    ),
+    (
+        &["Instance"],
+        "an instance is a definition whose signature is marked, `instance m : Monoid A`; it fills an argument that is bound as `⦃m : Monoid A⦄ → B`",
+    ),
+    (
+        &["postulate", "Axiom", "Parameter", "Hypothesis", "constant"],
+        "what one declaration assumes is taken as an argument, `(h : A) → B`; a name with a type and no definition is written `axiom f : A`, and every check lists it",
+    ),
+    (
+        &[
+            "variable",
+            "variables",
+            "Variable",
+            "Variables",
+            "Context",
+            "section",
+            "Section",
+        ],
+        "what several declarations share is the parameter of a block, `mod _ (x : A) where`",
+    ),
+    (
+        &["private", "abstract", "opaque"],
+        "leave the word out and unindent its block: a declaration is private unless it is marked `pub`, and a definition is opaque unless it is marked `abbrev`",
+    ),
+    (
+        &["end", "End"],
+        "a block has no closing word: it ends where its indentation ends, as that of `mod _ (x : A) where`",
+    ),
+    (
+        &["namespace"],
+        "names are grouped by module: a block, `mod A where` with its declarations indented below it, or a file of its own, `A.antt`, which the line `mod A` of the module above it names",
+    ),
+    (
+        &["import", "Require", "Import"],
+        "another module's names are brought by a line of the file's header, `from M use a, b`",
+    ),
+    (
+        &["notation"],
+        "an operator is a name with a `◌` for each operand, `◌+◌`, used in its places once a line `infixl 6 ◌+◌` gives its fixity",
+    ),
+    (
+        &["field"],
+        "a record's fields stand right under its `where`, a line `f : A` each",
+    ),
+    (
+        &["constructor"],
+        "a record has no constructor of its own: its value is written `record { f = a }`",
+    ),
+    (
+        &["/-", "-/", "//", "/*", "*/"],
+        "a comment is written `-- …` to the end of the line, or `{- … -}`",
+    ),
+    (
+        &["$", "|>", "<|"],
+        "the language has no application operator: write parentheses, `f (g x)`",
+    ),
+    (
+        &["5u32"],
+        "a numeral has no suffix: write `5`, and the type expected where it stands gives its meaning",
+    ),
+    (
+        &["-5"],
+        "a numeral has no sign: at the `ℤ` of `native.Int` write `neg_of_nat 5`, at that of `std.Int` `neg_ℤ (pos 5)`",
+    ),
+    (
+        &["'a'"],
+        "single quotes make no character: write a byte as `b'a'`, with one ASCII character or an escape such as `\\xe9`; any other character as its number, or `\"a\"` where a `Char` is expected",
+    ),
+    (
+        &["b\"a\""],
+        "there is no byte string: write its bytes as a list, with the library's `List` `b'a' ∷ b'b' ∷ []`",
+    ),
+    (
+        &["fst", "snd", "proj₁", "proj₂", "π₁", "π₂"],
+        "a component of a tuple is written `p.0`, `p.1`, and a field of a record `r.f`",
+    ),
+    (
+        &["<-"],
+        "the arrow is written `←`: `a ← e` and `f (← t)` in a `do` block, `rw (← e) t` in a tactic's list",
+    ),
+    (
+        &["←"],
+        "`←` marks an entry inside a tactic's parentheses, `rw (← e) t`, and binds in a `do` block, `a ← e`",
+    ),
+    (
+        &["have", "show", "suffices", "obtain", "assert", "pose"],
+        "to name a step, write `let h : A = e in t`",
+    ),
+    (
+        &["the"],
+        "there is no type ascription: write `let x : A = e in t`",
+    ),
+    (
+        &["()"],
+        "the element of `Unit` is `tt`; there is no absurd pattern: name the argument and match on it with no case, `f zero i = elim i [ ]`; a function out of an empty type is `elim [ ]`",
+    ),
+    (
+        &["⊤", "True"],
+        "the type with one element is `Unit {0}`, and its element `tt`",
+    ),
+    (
+        &["False", "Empty", "Void", "⊥-elim", "exfalso"],
+        "the empty type is `⊥`, and `absurd : ⊥ → A` maps out of it",
+    ),
+    (
+        &["isProp", "isSet", "is_prop", "is_set"],
+        "the prelude writes `IsProp` and `IsSet`",
+    ),
+    (
+        &["i0", "i1"],
+        "the ends of the interval are written `0` and `1`",
+    ),
+    (
+        &["~"],
+        "the interval has no reversal and no connections: a dimension is `0`, `1` or a variable, and a path is reversed by a library's `sym p`",
+    ),
+    (
+        &["hcomp", "hfill"],
+        "a composition is written `hcom r s a [ φ ↦ k. t ]`, over a line of types `com r s (k. A) a [ φ ↦ k. t ]`, and with a variable for `s` it is its own filler",
+    ),
+    (
+        &["transp"],
+        "a coercion along a line of types is written `coe r s (k. A) a`",
+    ),
+    (
+        &["Partial", "PartialP", "IsOne"],
+        "the type of a partial element is written `[ φ ] → A`, and the proof of `φ` is never written",
+    ),
+    (
+        &["Glue", "glue", "unglue"],
+        "univalence goes by `V r A B e`, with `vin r a b` and `vproj r v e`",
+    ),
+];
 
-/// A text with some stretches written otherwise.
-pub(crate) struct Rewritten {
-    pub(crate) text: String,
-    /// what was replaced, each with the place of what stands for it in `text`
-    edits: Vec<(Span, Span)>,
-}
+/// Spellings that a library may declare too, so that an import may be all that is missing: the hint is told as a guess, after "if no import is missing, ".
+pub(crate) const NAMES: &[(&[&str], &str)] = &[
+    (
+        &["rfl", "cong", "congrArg", "symm", "trans"],
+        "write `refl` for `rfl`, `ap f p` for `cong`, `sym p` for `symm` and `p ∙ q` for `trans` (`std.Path`)",
+    ),
+    (
+        &["if"],
+        "write `elim c [ true ↦ a | false ↦ b ]`, `cond c a b` (`std.Bool`) or, on a decision, `ite d a b` (`std.Logic`), because `if` is no keyword",
+    ),
+    (
+        &["id", "∘"],
+        "write `λ x. x` or `λ x. f (g x)`, because `std` has no `id` or `∘`",
+    ),
+    (&["≥"], "write `b ≤ a` for `a ≥ b`"),
+    (&["I"], "write `𝕀` for the interval"),
+];
 
-impl Rewritten {
-    /// Whether `new`, the tokens of `text`, are those of the old text where nothing was replaced, in the same blocks. (But for the empty block of a `where` that was added.)
-    pub(crate) fn keeps_the_rest(&self, (src, old): (&str, &Tokens), new: &Tokens) -> bool {
-        let rest = |text, toks: &Tokens, side: fn(&(Span, Span)) -> Span| {
-            let replaced = |t: &Token| {
-                let k = (self.edits).partition_point(|it| side(it).end <= t.span.start);
-                (self.edits.get(k)).is_some_and(|it| side(it).start < t.span.end)
-            };
-            let added = |t: &Token| t.kind == TokKind::Rw(Rw::Where) && replaced(t);
-            let stays = |&(k, t): &(usize, &Token)| match t.kind.is_virtual() {
-                true => !toks.toks[k.saturating_sub(2)..k].iter().any(added),
-                false => !replaced(t),
-            };
-            let all = toks.toks.iter().enumerate().filter(stays);
-            Vec::from_iter(all.map(|(_, t)| (t.kind, t.span.text(text))))
-        };
-        rest(src, old, |it| it.0) == rest(&self.text, new, |it| it.1)
-    }
+/// Two of antt's own signs, for the refusal that says only that the sign cannot continue a signature or a clause: what a sign so
+/// placed may have meant, and antt's way.
+pub(crate) const STRAYS: &[(&str, &str)] = &[
+    (",", "a tuple stands in parentheses, `(a , b)`"),
+    (
+        "=",
+        "a definition stands on a line of its own under its signature, `f x = e`, and an equation as a type is a path type, a library's `a ≡ b`",
+    ),
+];
 
-    /// Where `at`, a place in `text`, came from.
-    pub(crate) fn back(&self, at: Span) -> Span {
-        let before = self.edits.partition_point(|(_, new)| new.start <= at.start);
-        match before.checked_sub(1).map(|k| self.edits[k]) {
-            None => at,
-            Some((old, new)) if at.start < new.end => old,
-            Some((old, new)) => Span {
-                start: at.start - new.end + old.end,
-                end: at.end - new.end + old.end,
-            },
-        }
-    }
-}
+// (declared among the data of the parser's findings, since a note holds one)
+pub(crate) use crate::matter::parse::Slip;
 
-/// `src` with its imports in the forms `from a.b use c`, `use a.b t` and `open r use c`, in place, comments kept, and `mod` for `module` (on the file's own line only if `own`, the module's
-/// last name, is given). A line stays if an inner group is empty or brings syntax, or its arguments need the parentheses.
-// TODO: delete this once every file has the new forms
-pub(crate) fn with_no_brackets(
-    src: &str,
-    toks: &Tokens,
-    cst: &Cst,
-    own: Option<&str>,
-) -> Rewritten {
-    let mut edits = Vec::new();
-    for list in lists_of_opens(cst).filter(|it| it.open != it.kw) {
-        edits.push(gone(src, toks.span(list.open)));
-        edits.extend(without_the_closer(src, toks, list.close));
-        let mut first =
-            Vec::from_iter((list.items.iter()).map(|it| *it.under.first().unwrap_or(&it.name)));
-        first.dedup();
-        let stars = first.into_iter().filter(|t| toks.written(src, *t) == "*");
-        edits.extend(stars.map(|t| (toks.span(t), "«*»".to_string())));
-    }
-    for d in &cst.decls {
-        match d {
-            Decl::Use(line) => edits.extend(in_its_new_form(src, toks, line).into_iter().flatten()),
-            Decl::Module { kw, .. } if toks.kind(*kw) == TokKind::Rw(Rw::Mod) => {}
-            Decl::Module { kw, body, .. } if d.is_the_module_line() => {
-                let Some(own) = own.map(crate::names::written) else {
-                    continue;
-                };
-                let end = toks.span(TokIx(body.kw.0 - 1)).end as usize;
-                edits.push((toks.span(*kw), format!("mod {own}")));
-                edits.push((Span::at(end), " where".to_string()));
-            }
-            Decl::Module { kw, .. } => edits.push((toks.span(*kw), "mod".to_string())),
-            _ => {}
-        }
-    }
-    edits.sort_by_key(|it| (it.0.start, it.0.end));
-    let (mut text, mut made, mut from) = (String::new(), Vec::new(), 0);
-    for (at, new) in edits {
-        let (start, end) = (from.max(at.start as usize), from.max(at.end as usize));
-        // (two brackets that touch leave one space)
-        let spaced = start == from && from > 0 && text.ends_with(' ');
-        text += &src[from..start];
-        let begins = text.len();
-        text += if new == " " && spaced { "" } else { &new };
-        // (right behind a name `--` begins no comment)
-        if src[end..].starts_with("--") && !text.ends_with(char::is_whitespace) {
-            text.push(' ');
-        }
-        made.push((Span::new(start, end), Span::new(begins, text.len())));
-        from = end;
-    }
-    text += &src[from..];
-    Rewritten { text, edits: made }
-}
+/// The slips, each with antt's way, worded as in [`WAYS`].
+pub(crate) const SLIPS: &[(Slip, &str)] = &[
+    (
+        Slip::Ascription,
+        "there is no type ascription: write `let x : A = e in t`",
+    ),
+    (
+        Slip::BindersBeforeTheColon,
+        "a signature's binders stand after its colon, `f : (x : A) → B`, and its clauses name them, `f x = e`",
+    ),
+    (
+        Slip::LetOfTwo,
+        "a `let` has one binding, `let x : A = a in t`: for two, write `let x = a in let y = b in t`",
+    ),
+    (
+        Slip::LetWithNoIn,
+        "a `let` goes on with `in` and the term that uses it, `let x = a in t`; only a statement of a `do` block has no `in`",
+    ),
+    (
+        Slip::InEndsAStatement,
+        "a statement `let x = a` of a `do` block holds for the rest of the block, and has no `in`: take that word out",
+    ),
+    (
+        Slip::CommaInAName,
+        "a name cannot hold a `,`, and `]` is a reserved word: take other signs, such as `C⟦◌∣◌⟧`",
+    ),
+    (
+        Slip::SeveralInABrace,
+        "a record's value is written `record { f = a; g = b }`, and `r` with fields changed `record r { f = a; g = b }`; implicit arguments stand one to a brace, `f {x = a} {y = b}`",
+    ),
+    (
+        Slip::SeveralNamesBeforeAColon,
+        "a field or a signature has one name before its colon: write `x : A` and `y : A` apart (only constructors may share a colon); a signature's binders stand after the colon, `f : (x : A) → B`",
+    ),
+    (
+        Slip::LetOfAFunction,
+        "the name that a `let` binds takes no arguments there: write `let f : A → B = λ x. e in t`",
+    ),
+    (
+        Slip::BracesAfterALambda,
+        "implicit binders stand one to a brace, with no type, `λ {x} {y}. e`, and a function by cases is written `elim [ p ↦ a | q ↦ b ]`",
+    ),
+    (
+        Slip::InstanceBracketsAfterALambda,
+        "instance binders stand one to a pair of brackets, with no type, `λ ⦃x⦄ ⦃y⦄. e`",
+    ),
+    (
+        Slip::InstanceOfAnotherForm,
+        "`instance` marks one definition, on its signature's line: `instance m : T`, and then `m = record { … }`; it opens no block and marks no field",
+    ),
+    (
+        Slip::UnnamedInInstanceBrackets,
+        "an instance argument goes by its name: `⦃x : A⦄ → B` binds it, and `f ⦃x = e⦄` gives it",
+    ),
+    (
+        Slip::TwoBraces,
+        "an instance argument stands in `⦃ ⦄`, `⦃x : A⦄ → B`, `f ⦃x = e⦄`",
+    ),
+    (
+        Slip::LeadingBar,
+        "no bar begins a clause or a constructor's line: a clause is written `f p = e`, a constructor's line `c : A → T`",
+    ),
+    (
+        Slip::DataWithNoType,
+        "a data type is written `data T : Type 0 where`, with a line `c : A → T` for each constructor",
+    ),
+    (
+        Slip::CommaInARecord,
+        "the fields of a record's value are parted by `;`, `record { f = a; g = b }`, and so are those of a record type with no name, `record { f : A; g : B }`",
+    ),
+    (
+        Slip::Copattern,
+        "there are no copatterns and no dot patterns: a record's value is written whole, `p = record { f = a; g = b }`, and an argument that the types force is `_`",
+    ),
+    (
+        Slip::ColonSetTight,
+        "a `:` that touches a name is read as a part of that name: write `x : A`",
+    ),
+    (
+        Slip::PastedMark,
+        "`‹private a.R.f›` is how antt prints a field that only the module `a` and the modules below it can name, and it cannot be pasted back; to name the field here, mark it `pub` in the record's declaration",
+    ),
+    (
+        Slip::FunctionTypeInTheMiddle,
+        "a function type that is an argument or an operand stands in parentheses, `f ((x : A) → B)`",
+    ),
+    (
+        Slip::Section,
+        "a section has a `◌` where an operand is left out, `(a +◌)`, `(◌+ a)`",
+    ),
+    (
+        Slip::CallAfterElim,
+        "what `elim` takes apart is a name or stands in parentheses, `elim (f x) [ p ↦ a | q ↦ b ]`",
+    ),
+    (
+        Slip::CallAsACap,
+        "the cap of `hcom` or `com` is a name or stands in parentheses, `hcom 0 1 (f x) [ i = 0 ↦ j. a ]`",
+    ),
+    (
+        Slip::UnnamedInBraces,
+        "an implicit argument goes by its name, also as a pattern, one to a brace, `f {A} {n = suc k} = e`, and level arguments are parted by commas, `{ℓ, κ}`",
+    ),
+    (
+        Slip::AsInARecordsValue,
+        "`as` stands only in a record's type: a value or a pattern gives the field by its label, `record { x = e }`",
+    ),
+    (
+        Slip::DottedLabelInALiteral,
+        "a dotted label stands only in an update, `record r { p.x = e }`: a record's value or pattern nests, `record { p = record { x = e } }`",
+    ),
+    (
+        Slip::BareNumber,
+        "a number that is meant as a name is written in marks, `«0»`",
+    ),
+    (
+        Slip::EmptyParenthesesAfterAName,
+        "a call has no `()`: `f x` applies `f` to `x`, a name with no argument stands alone, and Rust's `s.len()` is `s.len` or `len s`",
+    ),
+    (
+        Slip::OrPattern,
+        "if this is an or-pattern: antt has none; write a case or a clause for each constructor, or let a last one take the rest, `elim e [ p ↦ a | _ ↦ b ]`",
+    ),
+    (
+        Slip::AsPattern,
+        "if this is an as-pattern: antt has none; write the pattern alone, `f (suc m) = e`, and name the matched value in the body, `let n = suc m in e`",
+    ),
+];
 
-fn lists_of_opens(cst: &Cst) -> impl Iterator<Item = &UsingList> {
-    cst.decls.iter().flat_map(|d| match d {
-        Decl::Open(line) => vec![&line.using],
-        Decl::Record(record) => {
-            Vec::from_iter(record.fields.items.iter().filter_map(|f| match f {
-                FieldDecl::Field { opened, .. } => opened.as_ref()?.list.as_ref(),
-                FieldDecl::Fixity(_) => None,
-            }))
-        }
-        _ => Vec::new(),
-    })
-}
+/// Those of the table's spellings that open a form of their own where they come from. antt reads one as a name and what follows as its
+/// arguments, and may refuse only further on: so a syntax error is told of one that stands before it.
+pub(crate) const OPENERS: &[&str] = &[
+    "fun", "\\", "forall", "∀", "Π", "match", "case", "have", "exists", "∃", "∃[", "Σ[", ":=",
+    "=>", "lsuc", "ℓ-suc", "ℓ-max", "λx",
+];
 
-/// What each import brings, line by line and whatever its form, and the comments.
-pub(crate) fn brought_and_comments(src: &str, toks: &Tokens, cst: &Cst) -> Vec<String> {
-    let text = |t: TokIx| toks.text(src, t);
-    let leaf = |it: &UseLeaf| {
-        let glob = it.glob(src, toks);
-        let form = (it.syntax, it.rooted(src, toks), glob, it.groups.is_empty());
-        (it.whole(src, toks), it.alias.map(text), form)
+/// A name that begins with a backslash is read as the backslash (but `\/` is a spelling of its own), one that begins with a `λ` and a
+/// letter as `λx`, one that begins with a `←` as `←x`, and as `[x]` one that begins with `[←`, or with a `[` and a letter if it ends
+/// with a `]`. (`[zero`, the first case of an `elim` set tight, has a note of its own.) Digits and then one of Rust's integer types are
+/// read as `5u32`, a minus and digits as `-5`, and a character of Rust's, `'x'`, or a `b'…'` that is no byte, as `'a'`.
+fn read(spelling: &str) -> &str {
+    let a_list = |rest: &str| {
+        rest.starts_with('←') || (rest.starts_with(char::is_alphabetic) && rest.ends_with(']'))
     };
-    let lines = cst.decls.iter().filter_map(|d| {
-        let Decl::Use(line) = d else { return None };
-        let given =
-            (line.applied.as_ref()).map(|it| (text(cst.expr_toks(it.whole).1), it.rest.is_some()));
-        let ends = [line.leaves(false, false), line.empty_groups()];
-        let ends = ends.map(|all| Vec::from_iter(all.iter().map(leaf)));
-        Some(format!("{given:?} {ends:?}"))
-    });
-    let field = |it: &UsingItem| {
-        let path = it.under.iter().chain([&it.name]).map(|t| text(*t));
-        (Vec::from_iter(path), text(it.local()))
+    let integer_types = [
+        "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
+    ];
+    let after_digits = spelling.trim_start_matches(|c: char| c.is_ascii_digit());
+    let quoted = (spelling.strip_prefix('b').unwrap_or(spelling)).strip_prefix('\'');
+    let quoted = quoted.and_then(|rest| rest.strip_suffix('\''));
+    let a_character = |it: &str| match spelling.starts_with('b') {
+        // (`b''` and `b'''` are `b` with primes)
+        true => !it.trim_matches('\'').is_empty(),
+        false => it != "'" && it.chars().count() == 1 || it.starts_with('\\'),
     };
-    let lists = lists_of_opens(cst).map(|it| Vec::from_iter(it.items.iter().map(field)));
-    let comments = toks.trivia.iter().filter_map(|it| match it {
-        Trivium::Comment(at) => Some(at.text(src).to_string()),
-        Trivium::Blank(_) => None,
-    });
-    (lines
-        .chain(lists.map(|it| format!("{it:?}")))
-        .chain(comments))
-    .collect()
-}
-
-/// The edit that removes the bracket at `at`, with the spaces or the line that it leaves over.
-fn gone(src: &str, at: Span) -> (Span, String) {
-    let start = src[..at.start as usize].trim_end_matches(' ').len();
-    let end = src.len() - src[at.end as usize..].trim_start_matches(' ').len();
-    let heads = src[..start].ends_with('\n');
-    let ends = end == src.len() || src[end..].starts_with('\n');
-    let (start, new) = match (heads, ends) {
-        (true, true) => (start - 1, ""),
-        // (a closer may stand at its block's column: a space keeps the rest a continuation line)
-        (true, false) if at.text(src).ends_with([')', '}']) => (at.start as usize, " "),
-        (true, false) => (at.start as usize, ""),
-        (false, false) if !src[end..].starts_with('}') => (start, " "),
-        (false, _) => (start, ""),
-    };
-    (Span::new(start, end), new.to_string())
-}
-
-/// The edits that give `line` its new form, if it has one.
-fn in_its_new_form(src: &str, toks: &Tokens, line: &UseDecl) -> Option<Vec<(Span, String)>> {
-    let mut edits = Vec::new();
-    let (mut put, mut go) = (Vec::<(TokIx, String)>::new(), Vec::new());
-    let parenthesized = |it: &&crate::cst::Applied| toks.kind(it.open) == TokKind::LParen;
-    if let Some(it) = line.applied.as_ref().filter(parenthesized) {
-        if !it.fits_a_from_line(toks) {
-            return None;
-        }
-        go.extend([it.open, it.close].map(|t| toks.span(t)));
-    }
-    let leaves = line.leaves(false, false);
-    match &line.tree {
-        _ if line.from.is_some() => return None,
-        UseTree::Leaf { path, .. } if line.applied.is_none() => {
-            let module = toks.written(src, *path).strip_suffix(".*")?;
-            put.extend([(line.kw, "from".into()), (*path, format!("{module} use *"))]);
-        }
-        UseTree::Leaf { .. } => {}
-        UseTree::Group { dot, open, .. } => {
-            let inner = |it: &UseLeaf| it.syntax && it.groups.len() > 1;
-            if leaves.iter().any(inner)
-                || line.empty_groups().iter().any(|it| !it.groups.is_empty())
-            {
-                return None;
-            }
-            let word = if go.is_empty() { " use" } else { "use" };
-            put.extend([(line.kw, "from".into()), (*dot, word.into())]);
-            go.push(toks.span(*open));
-        }
-    }
-    for leaf in leaves.iter().filter(|it| !it.groups.is_empty()) {
-        let own = match toks.written(src, leaf.path) {
-            "*" => "«*»",
-            own => own,
-        };
-        let inner = leaf.groups[1..].iter().map(|t| toks.written(src, *t));
-        put.push((leaf.path, Vec::from_iter(inner.chain([own])).join(".")));
-    }
-    for tree in &line.below {
-        if let UseTree::Group { path, open, .. } = tree {
-            go.push(toks.span(*path).join(toks.span(*open)));
-        }
-    }
-    let changes = |(t, new): &(TokIx, String)| toks.written(src, *t) != new;
-    edits.extend((put.into_iter().filter(changes)).map(|(t, new)| (toks.span(t), new)));
-    edits.extend(go.into_iter().map(|at| gone(src, at)));
-    for tree in line.below.iter().chain([&line.tree]) {
-        if let UseTree::Group { close, .. } = tree {
-            edits.extend(without_the_closer(src, toks, *close));
-        }
-    }
-    Some(edits)
-}
-
-/// The edits that remove a list's closing brace, with the comma before it, and with the line's end before it if no comment stands there.
-fn without_the_closer(src: &str, toks: &Tokens, close: TokIx) -> Vec<(Span, String)> {
-    let before = TokIx(close.0 - 1);
-    let comma = (toks.kind(before) == TokKind::Comma).then(|| (toks.span(before), String::new()));
-    let brace = match super::binders::no_comment_between(toks, before.0, close.0) {
-        true => {
-            let (start, end) = (toks.span(before).end, toks.span(close).end);
-            (Span { start, end }, String::new())
-        }
-        false => gone(src, toks.span(close)),
-    };
-    comma.into_iter().chain([brace]).collect()
-}
-
-/// `None`: the lines have that form. A line stays as and where it is if it applies a module or begins with a name that such a line brings, if it brings syntax, or has an empty group or a comment.
-/// It parts the runs that are sorted, as a `mod` or `module` line does, and a comment that stands by itself.
-pub(crate) fn in_one_form(src: &str, toks: &Tokens, cst: &Cst) -> Option<Rewritten> {
-    // (each leaf with whether its line begins with `from`)
-    let mut runs: Vec<(TokIx, TokIx, Vec<_>)> = Vec::new();
-    let applied = names_of_applied_modules(src, toks, cst);
-    cst.each_header_line(|public, unfoldable, d| {
-        let Decl::Use(line) = d else { return };
-        let (first, last) = with_its_marks(toks, line);
-        let leaves = line.leaves(public, unfoldable);
-        // (`T._` and `T.?x` have no flat form)
-        let odd = |leaf: &UseLeaf| {
-            let name = last_name(toks.text(src, leaf.path));
-            leaf.syntax || name == "_" || name.starts_with('?')
-        };
-        if line.applied.is_some()
-            || applied.contains(first_name(src, toks, line))
-            || !line.empty_groups().is_empty()
-            || leaves.iter().any(odd)
-            || has_a_comment(src, toks, (first, last))
+    match spelling {
+        "\\/" => spelling,
+        _ if crate::token::Numeral::is(spelling) => spelling,
+        // (a brace ends the name in `b'\u{41}'`)
+        _ if quoted.is_some_and(a_character) || spelling == "b'\\u" => "'a'",
+        _ if after_digits.len() < spelling.len() && integer_types.contains(&after_digits) => "5u32",
+        _ if (spelling.strip_prefix('-')).is_some_and(crate::token::Numeral::is) => "-5",
+        _ if spelling.starts_with('\\') => "\\",
+        _ if spelling
+            .strip_prefix('←')
+            .is_some_and(|rest| !rest.is_empty()) =>
         {
-            return;
+            "←x"
         }
-        let leaves = Vec::from_iter(leaves.into_iter().map(|it| (it, line.from.is_some())));
-        let parts = |k| toks.kind(TokIx(k)) == TokKind::VSep;
-        let follows = |run: &&mut (TokIx, TokIx, _)| {
-            (run.1.0 + 1..first.0).all(parts) && !toks.leading(first).iter().any(is_a_comment)
-        };
-        match runs.last_mut().filter(follows) {
-            Some(run) => {
-                run.1 = last;
-                run.2.extend(leaves);
-            }
-            None => runs.push((first, last, leaves)),
+        _ if spelling.strip_prefix('[').is_some_and(a_list) => "[x]",
+        _ if spelling
+            .strip_prefix('λ')
+            .is_some_and(|rest| rest.starts_with(char::is_alphabetic)) =>
+        {
+            "λx"
         }
-    });
-    let (mut text, mut edits, mut from) = (String::new(), Vec::new(), 0);
-    for (first, last, leaves) in runs {
-        let old = toks.span(first).join(toks.span(last));
-        let words = |text: &str| {
-            text.split_whitespace()
-                .collect::<String>()
-                .replace(",}", "}")
-        };
-        let written = words(old.text(src));
-        // (a long path over thousands of groups would be written out for each)
-        let path = |it: &UseLeaf| {
-            it.groups
-                .iter()
-                .map(|t| toks.written(src, *t).len())
-                .sum::<usize>()
-        };
-        let nested = (leaves.iter().map(|it| &it.0))
-            .filter(|it| it.groups.len() > 1 || toks.kind(it.path) == TokKind::QName);
-        if nested.map(path).sum::<usize>() > 32 * written.len() {
-            continue;
-        }
-        let new = sorted(src, toks, &leaves);
-        let a_blank = (first.0 + 1..=last.0).any(|k| !toks.leading(TokIx(k)).is_empty());
-        if !a_blank && written == words(&new.concat()) {
-            continue;
-        }
-        text += &src[from..old.start as usize];
-        let start = text.len();
-        let before = src[..old.start as usize].rsplit('\n').next().unwrap_or("");
-        text += &new.join(&format!("\n{}", " ".repeat(before.chars().count())));
-        edits.push((old, Span::new(start, text.len())));
-        from = old.end as usize;
+        _ => spelling,
     }
-    text += &src[from..];
-    (!edits.is_empty()).then_some(Rewritten { text, edits })
 }
 
-fn first_name<'s>(src: &'s str, toks: &'s Tokens, line: &UseDecl) -> &'s str {
-    antt_text::show::first_name(toks.text(src, line.tree.span_tokens().0))
+/// antt's way of saying what `spelling` says elsewhere, if the table has it. (Out of line: only refusals ask it, and some are made in
+/// functions that go as deep as the text is nested, whose frames are to stay small.)
+#[cold]
+#[inline(never)]
+pub(crate) fn way(spelling: &str) -> Option<&'static str> {
+    (WAYS.iter())
+        .find(|(spellings, _)| spellings.contains(&read(spelling)))
+        .map(|(_, way)| *way)
 }
 
-fn last_name(path: &str) -> &str {
-    path.rsplit('.').next().expect("a path has a name")
+/// [`way`], of one of the [`OPENERS`] alone.
+pub(crate) fn way_of_an_opener(spelling: &str) -> Option<&'static str> {
+    way(spelling).filter(|_| OPENERS.contains(&read(spelling)))
 }
 
-/// The names that lines which apply a module bring, and those that lines bring which begin with one of them. The checker reads such lines in their order.
-fn names_of_applied_modules<'s>(src: &'s str, toks: &'s Tokens, cst: &Cst) -> TextSet<&'s str> {
-    let (mut behind, mut todo) = (TextMap::<&str, Vec<&str>>::default(), Vec::new());
-    for d in &cst.decls {
-        let Decl::Use(line) = d else { continue };
-        let leaves = line.leaves(false, false);
-        let names = leaves
-            .iter()
-            .map(|it| last_name(toks.text(src, it.local())));
-        match line.applied {
-            Some(_) => todo.extend(names),
-            None => (behind.entry(first_name(src, toks, line)).or_default()).extend(names),
-        }
-    }
-    let mut all = TextSet::default();
-    while let Some(name) = todo.pop() {
-        if all.insert(name) {
-            todo.extend(behind.remove(name).into_iter().flatten());
-        }
-    }
-    all
+/// The hint of [`NAMES`] for `spelling`.
+#[cold]
+pub(crate) fn way_of_a_name(spelling: &str) -> Option<&'static str> {
+    (NAMES.iter())
+        .find(|(spellings, _)| spellings.contains(&spelling))
+        .map(|(_, way)| *way)
 }
 
-fn with_its_marks(toks: &Tokens, line: &UseDecl) -> (TokIx, TokIx) {
-    let (mut first, last) = line.span_tokens();
-    let a_mark = |k| matches!(toks.kind(TokIx(k)), TokKind::Rw(Rw::Pub | Rw::Unfoldable));
-    while first.0 > 0 && a_mark(first.0 - 1) {
-        first.0 -= 1;
-    }
-    (first, last)
+/// The hint of [`SLIPS`] for `slip`.
+pub(crate) fn of_a_slip(slip: Slip) -> &'static str {
+    let found = SLIPS.iter().find(|(s, _)| *s == slip);
+    found.expect("every slip has its hint: a test walks them").1
 }
 
-fn is_a_comment(it: &Trivium) -> bool {
-    matches!(it, Trivium::Comment(_))
-}
-
-/// Whether a comment stands in the line, behind it, indented below it, or right above it. (One that opens the file is the file's, up to a blank line.)
-fn has_a_comment(src: &str, toks: &Tokens, (first, last): (TokIx, TokIx)) -> bool {
-    let column = |at: u32| at as usize - src[..at as usize].rfind('\n').map_or(0, |it| it + 1);
-    let next = (last.0 + 1..toks.len() as u32).map(TokIx);
-    let next = next.into_iter().find(|k| !toks.kind(*k).is_virtual());
-    let below = match next.and_then(|k| toks.leading(k).iter().find(|it| is_a_comment(it))) {
-        Some(Trivium::Comment(at)) => column(at.start) > column(toks.span(first).start),
-        _ => false,
-    };
-    let above = toks.leading(first);
-    let opens_the_file = (0..first.0).all(|k| toks.kind(TokIx(k)).is_virtual())
-        && (above.iter().skip_while(|it| !is_a_comment(it))).all(is_a_comment);
-    below
-        || above.last().is_some_and(is_a_comment) && !opens_the_file
-        || (first.0..=last.0).map(TokIx).any(|k| {
-            toks.trailing(k).iter().any(is_a_comment)
-                || k > first && toks.leading(k).iter().any(is_a_comment)
-        })
-}
-
-/// The lines that bring `leaves`: of one path the module's line, then its items', operators last, then its glob. They are ordered and told apart by the names as they are read, whatever escapes are written.
-/// A leaf keeps the form of its line.
-fn sorted(src: &str, toks: &Tokens, leaves: &[(UseLeaf, bool)]) -> Vec<String> {
-    let mut lines = BTreeMap::<_, (String, bool, BTreeMap<_, String>)>::new();
-    for (leaf, from) in leaves {
-        let star = leaf.star_apart(src, toks);
-        let parts = (leaf.groups.iter().chain([&leaf.path])).chain(&star);
-        let written = Vec::from_iter(parts.map(|t| toks.written(src, *t))).join(".");
-        let read = leaf.whole(src, toks);
-        let alias = leaf.alias.map(|it| toks.text(src, it));
-        let tail =
-            (leaf.alias).map_or(String::new(), |it| format!(" as {}", toks.written(src, it)));
-        let begins = [
-            (leaf.unfoldable, "unfoldable "),
-            (leaf.public, "pub "),
-            (!from, "use "),
-            (*from, "from "),
-            (leaf.rooted(src, toks), "package."),
-        ];
-        let begins: String = begins.iter().filter(|it| it.0).map(|it| it.1).collect();
-        let key = |path: &str, kind: u8, alias| {
-            let names = Vec::from_iter(path.split('.').map(String::from));
-            let marks = begins.len() - usize::from(*from);
-            (names, kind, alias, marks, *from, begins.clone())
-        };
-        let above = |whole: &'_ str| whole.rsplit_once('.').map_or("", |it| it.0).to_string();
-        let glob = leaf.glob(src, toks);
-        if glob || leaf.groups.is_empty() {
-            let key = match glob {
-                true => key(&above(&read), 2, alias),
-                false => key(&read, 0, alias),
-            };
-            let line = match from {
-                true => format!("{begins}{} use *{tail}", above(&written)),
-                false => format!("{begins}{written}{tail}"),
-            };
-            lines.entry(key).or_insert((line, *from, BTreeMap::new()));
-            continue;
-        }
-        let name = last_name(&read);
-        // (behind a dot it may have stood without the escape that it needs alone)
-        let shown = match toks.written(src, leaf.path) {
-            alone if !alone.contains('.') => alone.into(),
-            _ if *from && name == "*" => "«*»".into(),
-            _ => crate::names::written(name),
-        };
-        let head = format!("{begins}{}", above(&written));
-        let line = lines.entry(key(&above(&read), 1, None));
-        let line = line.or_insert((head, *from, BTreeMap::new()));
-        let an_operator = antt_text::atoms::has_a_hole(name);
-        (line.2.entry((an_operator, name.to_string(), alias))).or_insert(format!("{shown}{tail}"));
-    }
-    let line = |(head, from, items): (String, bool, BTreeMap<_, String>)| {
-        let items = Vec::from_iter(items.into_values()).join(", ");
-        match (items.is_empty(), from) {
-            (true, _) => head,
-            (false, true) => format!("{head} use {items}"),
-            // (`{-` would open a comment)
-            (false, false) => format!("{head}.{{ {items} }}"),
-        }
-    };
-    lines.into_values().map(line).collect()
+/// The hint of [`STRAYS`] for the sign `spelling`.
+pub(crate) fn way_of_a_stray(spelling: &str) -> Option<&'static str> {
+    (STRAYS.iter())
+        .find(|(sign, _)| *sign == spelling)
+        .map(|(_, way)| *way)
 }

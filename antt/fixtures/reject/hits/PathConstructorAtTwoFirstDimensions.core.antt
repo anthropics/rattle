@@ -1,12 +1,13 @@
--- expect: reject [TypeMismatch] row
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two applications of a path constructor are equal at equal dimensions, the first too (docs/kernel/theory.md, J9).
--- twin: accept/hits/PathConstructorAtTwoFirstDimensionsTwin.core.antt; broken: the first dimension
+-- A path constructor at (i, j) and at (i, k) gives two points for generic j and k (docs/kernel/theory-data.md, N3, N4:
+-- its dimensions are arguments, and its only equations are on its faces; here i = 0).
+-- Accepted where j = k: accept/hits/PathConstructorAtTwoSecondDimensionsTwin.core.antt.
 
-data T : Type 0 where
-  b : T
-  sq : (i : 𝕀) → (j : 𝕀) → T
+data Sq : Type 0 where
+  pt : Sq
+  surf : (i j : 𝕀) → Sq [i = 0 ↦ pt]
 
-row : (i j k : 𝕀) (P : T → Type 0) → P (sq i k) → P (sq j k)
-row = λ (i j k : 𝕀) P x. x
+bad : (i j k : 𝕀) → Path Sq (surf i j) (surf i k)
+bad = λ (i j k : 𝕀). ⟨_⟩ surf i j

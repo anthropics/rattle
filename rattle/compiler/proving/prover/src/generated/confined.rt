@@ -1,58 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Words the refusals that come of confinement.
+//! Orders items so that no long one begins last.
 
-use crate::error::Error;
-use antt::Location;
-use base::Name;
-use goals::{Callee, Offer, Plan};
+use super::SolvedItem;
+use limits::CHUNKS_PER_SHARE;
+use pool::Pool;
 
-/// A confined function that uses an unconfined one has no proof, so that isn't the generator's fault.
+/// Groups the items' positions into few enough tasks that the pool hands them out one at a time.
 #[never_panics]
-pub fn explain_confined(errors: Vec<Error>, plan: &Plan<'_>) -> Vec<Error> {
-    let mut explained = Vec::new();
-    for error in errors {
-        let found = match &error {
-            Error::Unsupported(location, name, _) | Error::GeneratorBug(location, name, _) =>
-                confinement_error(plan, *location, name),
-            _ => None,
-        };
-        explained.push(found.unwrap_or(error));
+pub fn heaviest_first(items: &[&SolvedItem<'_>], pool: &Pool) -> Vec<Vec<usize>> {
+    let (mut weighed, mut total) = (Vec::new(), 0usize);
+    for (position, item) in items.iter().enumerate() {
+        let weight = weight_of(item);
+        total = total.saturating_add(weight);
+        weighed.push((usize::MAX.saturating_sub(weight), position, weight));
     }
-    explained
+    weighed.sort_unstable();
+
+    let count = pool
+        .threads()
+        .saturating_mul(CHUNKS_PER_SHARE)
+        .saturating_mul(2);
+    let most = total.checked_div(count).unwrap_or(total);
+    let (mut tasks, mut task, mut filled) = (Vec::new(), Vec::new(), 0usize);
+    for (_, position, weight) in weighed {
+        task.push(position);
+        filled = filled.saturating_add(weight);
+        if filled > most {
+            tasks.push(std::mem::replace(&mut task, Vec::new()));
+            filled = 0;
+        }
+    }
+    tasks.push(task);
+    tasks
 }
 
-#[never_panics]
-fn confinement_error(plan: &Plan<'_>, location: Location, name: &Name) -> Option<Error> {
-    for function in plan.functions().values() {
-        let Some(Callee { summary: own, .. }) = plan.callee(function.id()) else {
-            continue;
-        };
-        let does_io = own.has_io && function.goal_name(Offer::Io).as_str() == name.as_str();
-        if !does_io && function.name() != name.as_str() {
-            continue;
-        }
+/// What any body costs, as so many of its points would.
+const POINTS_FOR_A_BODY: usize = 32;
 
-        for it in function.uses() {
-            if let Some(
-                Callee {
-                    function: callee,
-                    summary,
-                },
-            ) = plan.callee(it.id())
-                && summary.is_plain
-                && summary.is_unconfined
-            {
-                let path = callee.item().get().path().as_str();
-                if does_io && !summary.has_io {
-                    return Some(Error::UnspecifiedIo(location, Name::new(path)));
-                }
-                if !does_io && !own.is_unconfined {
-                    return Some(Error::Confined(location, Name::new(path)));
-                }
+#[never_panics]
+fn weight_of(item: &SolvedItem<'_>) -> usize {
+    let mut points = 1usize;
+    for (_, body) in item.item.bodies() {
+        let own = body.function().body();
+        let count = own.end().index().saturating_sub(own.start().index()) as usize;
+        points = points.saturating_add(count.saturating_add(POINTS_FOR_A_BODY));
+    }
+    points
+}
+
+/// Puts what the tasks gave back in the items' order.
+#[never_panics]
+pub fn in_order<T: Drop>(done: Vec<Vec<(usize, T)>>, count: usize) -> Vec<Option<T>> {
+    let mut all = Vec::new();
+    for _ in 0..count {
+        all.push(None);
+    }
+    for task in done {
+        for (position, it) in task {
+            if let Some(place) = all.get_mut(position) {
+                *place = Some(it);
             }
         }
     }
-    None
+    all
 }

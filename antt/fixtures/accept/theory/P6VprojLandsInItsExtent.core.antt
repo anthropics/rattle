@@ -1,9 +1,12 @@
 -- expect: accept
--- theory: P6.e, P6.5, P6.6
+-- theory: P7.β
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P6: vproj(t) : {tm B ∣ r = 0 ↪ e.0(t), r = 1 ↪ t}.
+-- docs/kernel/theory.md, row P7: cap(box(u, u₀)) = u₀, at generic r, s and φ.
 
-row {α} : (r : 𝕀) (A : [r = 0] → Type α) (B : Type α) (e : [r = 0] → Prim.Equiv {α} (A *) B)
-  (t : V r (A *) B (e *)) → Sub B [r = 0 ∨ r = 1 ↦ [r = 0 ↦ (e *).0 t | r = 1 ↦ t]]
-row = λ (r : 𝕀) A B e t. in_s (vproj r (A *) B (e *) t)
+row {α} : (r s : 𝕀) (φ : 𝔽) (b : (z : 𝕀) → [z = r ∨ φ] → Type α)
+  (u : [φ] → b s *) (c : Sub (b r *) [φ ↦ coe s r (z. b z *) (u *)]) → Path (b r *)
+  (cap r s (b r *) [φ ↦ z. b z *]
+    (box r s (b r *) [φ ↦ (z. b z *) (u *)] (out_s c)))
+  (out_s c)
+row = λ (r s : 𝕀) (φ : 𝔽) b u c. ⟨_⟩ out_s c

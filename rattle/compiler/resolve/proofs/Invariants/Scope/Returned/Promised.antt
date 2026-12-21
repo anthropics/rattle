@@ -2,32 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Promised {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Search {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ByRule
+pub mod ByImpl
+pub mod Assumed
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    scope-returned-promised-named_in_result-given, scope-returned-promised-only_lifetime-given,
-    scope-returned-promised-promised_lifetimes-given
+    scope-search-impl-Copies-copy-given, scope-search-impl-Scope-a-is_own_blanket-given
+from Rattle.types.specs.Table use Has
+from Rattle.walk.specs.Postorder use AllNodes
 
-abbrev pub scope-returned-promised-named_in_result :
-    scope-returned-promised-named_in_result-given {0}
-scope-returned-promised-named_in_result = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub scope-search-impl-Copies-copy : scope-search-impl-Copies-copy-given {0}
+scope-search-impl-Copies-copy = record {
+  loop-walk = λ now. AllNodes (Has now.types.now.table) now.walk.schedule;
 }
 
-abbrev pub scope-returned-promised-only_lifetime : scope-returned-promised-only_lifetime-given {0}
-scope-returned-promised-only_lifetime = record {
-  loop-pending = λ now. Unit;
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-}
-
-abbrev pub scope-returned-promised-promised_lifetimes :
-    scope-returned-promised-promised_lifetimes-given {0}
-scope-returned-promised-promised_lifetimes = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub scope-search-impl-Scope-a-is_own_blanket :
+    scope-search-impl-Scope-a-is_own_blanket-given {0}
+scope-search-impl-Scope-a-is_own_blanket = record {
+  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index. Unit;
 }

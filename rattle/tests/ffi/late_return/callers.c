@@ -1,58 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// Suspends a call on a coroutine, and resumes it only as its thread ends.
+//! A call that is suspended as its thread ends keeps its thread locals until it returns.
 
-#include <pthread.h>
-#include <semaphore.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <ucontext.h>
+use std::thread;
 
-typedef uint64_t (*Callback)(void);
+type Callback = extern "C" fn() -> u64;
 
-static ucontext_t scheduler, coroutine;
-static char stack[32768];
-static Callback body;
-static uint64_t result, dropped;
-static sem_t finished;
+unsafe extern "C" {
+    safe fn start_here(callback: Callback);
 
-uint64_t add_to_dropped(uint64_t amount) { return dropped += amount; }
+    safe fn start_on_new_thread(callback: Callback);
 
-void suspend(void) { swapcontext(&coroutine, &scheduler); }
+    safe fn suspend();
 
-static void run(void) { result = body(); }
+    safe fn wait_for_result() -> u64;
 
-static void resume(void *unused) {
-    swapcontext(&scheduler, &coroutine);
-    sem_post(&finished);
+    safe fn add_to_dropped(amount: u64) -> u64;
 }
 
-void start_here(Callback callback) {
-    pthread_key_t key;
-    if (pthread_key_create(&key, resume) || pthread_setspecific(key, &finished)) abort();
+struct Reported(u64);
 
-    body = callback;
-    getcontext(&coroutine);
-    coroutine.uc_stack = (stack_t){.ss_sp = stack, .ss_size = sizeof stack};
-    coroutine.uc_link = &scheduler;
-    makecontext(&coroutine, run, 0);
-    swapcontext(&scheduler, &coroutine);
+impl Drop for Reported {
+    fn drop(&mut self) {
+        add_to_dropped(self.0);
+    }
 }
 
-static void *start(void *callback) {
-    start_here(callback);
-    return NULL;
+access::thread_local! {
+    static PLAIN: u64 = 0;
+
+    static REPORTED: Option<Reported> = None;
 }
 
-void start_on_new_thread(Callback callback) {
-    pthread_t thread;
-    if (pthread_create(&thread, NULL, start, callback) || pthread_join(thread, NULL)) abort();
+extern "C" fn keep_plain() -> u64 {
+    PLAIN.replace(7);
+    suspend();
+    PLAIN.replace(0)
 }
 
-uint64_t wait_for_result(void) {
-    while (sem_wait(&finished)) {}
-    return result;
+/// Returns what was dropped while it was suspended.
+extern "C" fn keep_reported() -> u64 {
+    REPORTED.replace(Some(Reported(5)));
+    suspend();
+    add_to_dropped(0)
 }
 
-__attribute__((constructor)) static void before_main(void) { sem_init(&finished, 0, 0); }
+fn main() -> u8 {
+    thread::spawn(|| start_here(keep_plain)).join();
+    if wait_for_result() != 7 {
+        return 1;
+    }
+
+    start_on_new_thread(keep_plain);
+    if wait_for_result() != 7 {
+        return 2;
+    }
+
+    // On a thread that C started, the drops wait for the call.
+    start_on_new_thread(keep_reported);
+    if wait_for_result() == 0 && add_to_dropped(0) == 5 {
+        0
+    } else {
+        3
+    }
+}

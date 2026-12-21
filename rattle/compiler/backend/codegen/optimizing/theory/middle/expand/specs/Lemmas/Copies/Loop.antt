@@ -1,112 +1,136 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A loop that counts a register down to 0, doing one line each time round: the shape of a long
--- copy.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand_theory.specs.Expanded use Flows, steps, there
-from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Graph use Code, Graph, branch, plain
-from Rattle.mid.specs.Meaning use Regs, State, apply, effect, finish, goto, state, step, test, write
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp, Cond, Inst, Operand, Reg-Type as Reg, Test-Type as Test
-from Rattle.wide_run.specs.Run use Mem, go, stuck as wide_run-specs-Run-stuck
-from RattleLemmas.Memory use update
-from RattleLemmas.Proofs.Memory use update_same
-from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb, false_unless_Passes
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use cond, false, not, true
-from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+-- A copy in pieces: what the bytes are when part of the range has moved.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.wide_run.specs.Run use AreBytes, Bytes
+from RattleLemmas.Memory use load_bytes, store_bytes
+from RattleLemmas.Proofs.Memory use store_bytes_inside, store_bytes_outside
+from native.Decide use dec_lt
+from native.Nat use add-zero, div-div-eq-div-mul, mul_comm, pow-suc
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub more : Reg → Test
-more i = Test.Int Cond.Ne Width.W64 (Operand.Reg i) (Operand.Imm 0)
+-- the byte that a load reads at place k of its number
+pub load_digit :
+    (m : Bytes) → AreBytes m → (n a k : ℕ) → k < n → load_bytes m n a / 256 ^ k % 256 ≡ m (a + k)
+unfolding load_bytes
+load_digit m bytes zero a k l = absurd omega
+load_digit m bytes (suc n) a zero l = let first = bytes a in rw (add-zero a) omega
+load_digit m bytes (suc n) a (suc k) l =
+    let rest = load_bytes m n (suc a) in
+    let first = bytes a in
+    let down : (m a + 256 * rest) / 256 ≡ rest = omega in
+    let sum : a + suc k ≡ suc a + k = omega in
+    ap (λ (x : ℕ). (m a + 256 * rest) / x % 256) (pow-suc 256 k ∙ mul_comm (256 ^ k) 256)
+    ∙ ap (λ (x : ℕ). x % 256) (sym (div-div-eq-div-mul (m a + 256 * rest) 256 (256 ^ k)))
+    ∙ ap (λ (x : ℕ). x / 256 ^ k % 256) down
+    ∙ load_digit m bytes n (suc a) k omega
+    ∙ ap m (sym sum)
 
-abbrev pub bump : Reg → ℕ → Inst
-bump i by = Inst.Bin BinOp.Add Size.S64 i (Operand.Reg i) (Operand.Imm by)
+-- the range from lo up to hi has moved, of the copy from `from` to `to`, and the rest is as it was
+pub record Partly (at b : Bytes) (to from lo hi : ℕ) : Type 0 where
+  pub moved : (x : ℕ) → to + lo ≤ x → x < to + hi → b x ≡ at (from + (x - to))
+  pub others : (x : ℕ) → (x < to + lo) ⊎ (to + hi ≤ x) → b x ≡ at x
 
--- the block of the loop, which is numbered b and leaves for `next`
-abbrev pub body : Inst → Reg → ℕ → ℕ → ℕ → Code
-body piece i by b next = ([ plain piece, plain (bump i by) ], branch (more i) b next)
+mod _ (at b : Bytes) (to from lo hi p s : ℕ) (bytes : AreBytes b)
+    (h : Partly at b to from lo hi) where
+  abbrev after : Bytes
+  after = store_bytes b s (to + p) (load_bytes b s (from + p))
 
--- the counter's value with j turns to go
-pub record Counter (val : ℕ → ℕ) (by limit : ℕ) : Type 0 where
-  pub word : (j : ℕ) → j ≤ limit → val j < 2 ^ 64
-  pub down : (j : ℕ) → j < limit → (val (suc j) + by % 2 ^ 64) % 2 ^ 64 ≡ val j
-  pub end : val 0 ≡ 0
-  pub left : (j : ℕ) → j < limit → ¬ (val (suc j) ≡ 0)
+  -- a byte of the piece, whose source has not moved
+  piece_byte :
+      ((k : ℕ) → k < s → (from + p + k < to + lo) ⊎ (to + hi ≤ from + p + k))
+      → (x : ℕ) → to + p ≤ x
+      → x < to + p + s
+      → after x ≡ at (from + (x - to))
+  piece_byte unread x low high =
+      let k = x - (to + p) in
+      let place : to + p + k ≡ x = omega in
+      let source : from + p + k ≡ from + (x - to) = omega in
+      ap after (sym place)
+      ∙ store_bytes_inside b s (to + p) _ k omega
+      ∙ load_digit b bytes s (from + p) k omega
+      ∙ h.others _ (unread k omega)
+      ∙ ap at source
 
-tested : (i : Reg) (ρ : Regs) (v : ℕ) → ρ i.id ≡ v → v < 2 ^ 64 → test ρ (more i) ≡ not (eqb v 0)
-unfolding compare
-tested i ρ v e word = let low : v % 2 ^ 64 ≡ v = omega in rw (e, low)
+  -- the piece lies just above what has moved
+  pub move_up :
+      p ≡ hi
+      → lo ≤ hi
+      → ((k : ℕ) → k < s → (from + p + k < to + lo) ⊎ (to + hi ≤ from + p + k))
+      → Partly at after to from lo (hi + s)
+  move_up is ordered unread = record {
+    moved = λ x low high. elim (dec_lt x (to + p)) [
+      | yes below ↦ store_bytes_outside b s (to + p) _ x (inl below) ∙ h.moved x low omega
+      | no above ↦ piece_byte unread x omega omega
+    ];
+    others = λ x out. elim out [
+      | inl below ↦ store_bytes_outside b s (to + p) _ x (inl omega) ∙ h.others x (inl below)
+      | inr above ↦ store_bytes_outside b s (to + p) _ x (inr omega) ∙ h.others x (inr omega)
+    ];
+  }
 
-mod _ (G : Graph) (area : ℕ) (piece : Inst) (i : Reg) (by b next : ℕ) (after : Code) (val : ℕ → ℕ)
-    (limit : ℕ) (c : Counter val by limit)
-    (here : get_elem? G.blocks b ≡ some (body piece i by b next))
-    (there' : get_elem? G.blocks next ≡ some after) (P : ℕ → Regs → Mem → Type 0)
-    (turn : (j : ℕ) (ρ : Regs) (m : Mem)
-      → P (suc j) ρ m
-      → (m' : Mem) × (effect area ρ m piece ≡ some (write m'))
-        × (ρ i.id ≡ val (suc j))
-        × (j < limit)
-        × P j (update ρ i.id (val j)) m') where
-  abbrev pub Left : State → Mem → Type 0
-  Left t m = (t.lines ≡ after.0) × (t.end ≡ after.1) × (t.area ≡ area) × P 0 t.regs m
+  -- the piece lies just below what has moved
+  pub move_down :
+      p + s ≡ lo
+      → lo ≤ hi
+      → ((k : ℕ) → k < s → (from + p + k < to + lo) ⊎ (to + hi ≤ from + p + k))
+      → Partly at after to from p hi
+  move_down is ordered unread = record {
+    moved = λ x low high. elim (dec_lt x (to + lo)) [
+      | yes below ↦ piece_byte unread x low omega
+      | no above ↦ store_bytes_outside b s (to + p) _ x (inr omega) ∙ h.moved x omega high
+    ];
+    others = λ x out. elim out [
+      | inl below ↦ store_bytes_outside b s (to + p) _ x (inl below) ∙ h.others x (inl omega)
+      | inr above ↦ store_bytes_outside b s (to + p) _ x (inr omega) ∙ h.others x (inr above)
+    ];
+  }
 
-  abbrev end : Code
-  end = ([], branch (more i) b next)
+-- the piece lies just above what has moved, and takes what was read before anything moved
+pub put_up : (at b : Bytes) (to from hi s : ℕ)
+    → AreBytes at
+    → Partly at b to from 0 hi
+    → Partly at (store_bytes b s (to + hi) (load_bytes at s (from + hi))) to from 0 (hi + s)
+put_up at b to from hi s bytes h = record {
+  moved = λ x low high. elim (dec_lt x (to + hi)) [
+    | yes below ↦ store_bytes_outside b s (to + hi) _ x (inl below) ∙ h.moved x low below
+    | no above ↦
+        let k = x - (to + hi) in
+        let place : to + hi + k ≡ x = omega in
+        let source : from + hi + k ≡ from + (x - to) = omega in
+        ap (store_bytes b s (to + hi) (load_bytes at s (from + hi))) (sym place)
+        ∙ store_bytes_inside b s (to + hi) _ k omega
+        ∙ load_digit at bytes s (from + hi) k omega
+        ∙ ap at source
+  ];
+  others = λ x out. elim out [
+    | inl below ↦ store_bytes_outside b s (to + hi) _ x (inl omega) ∙ h.others x (inl below)
+    | inr above ↦ store_bytes_outside b s (to + hi) _ x (inr omega) ∙ h.others x (inr omega)
+  ];
+}
 
-  -- one line and the count, from P (suc j) to P j
-  turned : (j : ℕ) (ρ : Regs) (m : Mem) (p : P (suc j) ρ m) (Q : State → Mem → Type 0)
-      → Flows G Q (state end (update ρ i.id (val j)) area) (turn j ρ m p).0
-      → Flows G Q (state (body piece i by b next) ρ area) m
-  unfolding step effect bin
-  turned j ρ m p Q k =
-      let (m', wrote, at, below, p') = turn j ρ m p in
-      let word = c.word (suc j) below in
-      let value : (ρ i.id % 2 ^ 64 + by % 2 ^ 64) % 2 ^ 64 ≡ val j = omega (c.down j below) in
-      let ρ₁ = update ρ i.id (val j) in
-      let counted : step G [ plain (bump i by) ] end.1 ρ area m' ≡ go (λ z'. state end ρ₁ area) m' =
-        rw value refl in
-      steps _ m' (ap (apply ([ plain (bump i by) ], end.1) ρ area m) wrote)
-        λ z. steps _ m' counted λ z'. k
+-- nothing has moved
+pub at_rest : (at : Bytes) (to from lo : ℕ) → Partly at at to from lo lo
+at_rest at to from lo = record { moved = λ x low high. absurd omega; others = λ x out. refl }
 
-  -- leaving the block's end for block l
-  leaves : (ρ : Regs) (m : Mem) (l : ℕ) (x : Code)
-      → cond (test ρ (more i)) b next ≡ l
-      → get_elem? G.blocks l ≡ some x
-      → step G [] end.1 ρ area m ≡ go (λ z. state x ρ area) m
-  unfolding step finish
-  leaves ρ m l x pick found =
-      ap (goto G ρ area m) (ap some pick)
-      ∙ ap
-          (λ (o : Option Code). elim o [
-            | none ↦ wide_run-specs-Run-stuck
-            | some y ↦ go (λ z. state y ρ area) m
-          ])
-          found
-
-  pub loop : (j : ℕ) (ρ : Regs) (m : Mem)
-      → P (suc j) ρ m
-      → Flows G Left (state (body piece i by b next) ρ area) m
-  loop zero ρ m p =
-      let ρ₁ = update ρ i.id (val 0) in
-      let zeroed = c.end in
-      let stop : test ρ₁ (more i) ≡ false =
-        tested i ρ₁ (val 0) (update_same ρ i.id (val 0)) (c.word 0 omega) ∙ rw zeroed refl in
-      turned zero ρ m p Left (
-        steps _ _ (leaves ρ₁ _ next after (rw stop refl) there')
-          λ z. there (refl, refl, refl, (turn zero ρ m p).4))
-  loop (suc j) ρ m p =
-      let ρ₁ = update ρ i.id (val (suc j)) in
-      let below = (turn (suc j) ρ m p).3 in
-      let going : eqb (val (suc j)) 0 ≡ false =
-        false_unless_Passes _ λ t. c.left j omega (eq_of_Passes-eqb _ _ t) in
-      let again : test ρ₁ (more i) ≡ true =
-        tested i ρ₁ (val (suc j)) (update_same ρ i.id (val (suc j))) (c.word (suc j) omega)
-        ∙ rw going refl in
-      turned (suc j) ρ m p Left (
-        steps _ _ (leaves ρ₁ _ b (body piece i by b next) (rw again refl) here)
-          λ z. loop j ρ₁ _ (turn (suc j) ρ m p).4)
+-- all of it has moved
+pub all_moved : (at b : Bytes) (to from n : ℕ)
+    → AreBytes at
+    → Partly at b to from 0 n
+    → b ≡ store_bytes at n to (load_bytes at n from)
+all_moved at b to from n bytes h = fun_ext λ x. elim (dec_lt x to) [
+  | yes below ↦ h.others x (inl omega) ∙ sym (store_bytes_outside at n to _ x (inl below))
+  | no above ↦ elim (dec_lt x (to + n)) [
+    | yes inside ↦
+        let k = x - to in
+        let place : to + k ≡ x = omega in
+        h.moved x omega inside
+        ∙ sym (
+            ap (store_bytes at n to (load_bytes at n from)) (sym place)
+            ∙ store_bytes_inside at n to _ k omega
+            ∙ load_digit at bytes n from k omega)
+    | no outside ↦ h.others x (inr omega) ∙ sym (store_bytes_outside at n to _ x (inr omega))
+  ]
+]

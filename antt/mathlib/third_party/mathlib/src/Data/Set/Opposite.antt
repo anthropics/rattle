@@ -1,116 +1,236 @@
--- Copyright (c) 2022 Markus Himmel. All rights reserved.
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Jeremy Avigad, Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- # The opposite of a set
---
--- The opposite of a set `s` is simply the set obtained by taking the opposite of each member of
--- `s`.
+-- # Order structures and monotonicity lemmas for `Set`
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Core.Prelude use ⟮◌，◌⟯
+from mathlib.Core.PropLemmas use and_congr
+from mathlib.Data.Set.Basic use Set-distrib_lattice
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use
+    Set, Set-coded, Set-has_inter, Set-has_membership, Set-has_union, set_of
+from mathlib.Order.Basic use Prop-partial_order, Subtype-linear_order, Subtype-preorder
+use mathlib.Order.Basic.Subtype
+from mathlib.Order.Defs.Lattice use
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
+    SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt
+from mathlib.Order.Lattice use distrib_lattice_of_linear_order
+from mathlib.Order.Monotone.Basic use
+    not-Monotone-not-Antitone_iff_exists_le-le, not-Monotone-not-Antitone_iff_exists_lt-lt
+from mathlib.Order.Monotone.Defs use
+    Antitone, AntitoneOn, Monotone, MonotoneOn, StrictAnti, StrictAntiOn, StrictMono, StrictMonoOn
+use mathlib.Order.Monotone.Defs.StrictAnti
+use mathlib.Order.Monotone.Defs.StrictAntiOn
+use mathlib.Order.Monotone.Defs.StrictMono
+use mathlib.Order.Monotone.Defs.StrictMonoOn
 from mathlib.Prelude.Base use
-    Coded, ap, enc, in_all, in_eq, in_refl, out_eq, refl, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Opposite-coded, Set, Set-Elem-sort, Set-has_membership, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌⁻¹'◌,
-    ｛◌｝ˢ
-from std.Equiv use ◌≃◌
+    Coded, El-coded, in_all, obtain, Π_coded, Σ_coded, Ω, Ω_coded, ∀ᵖ, ∃, ∥∥₁_mere, ↥◌, ◌<◌, ◌→ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 use std.Logic.Iff
-pub mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+pub mod Antitone where
+  pub from mathlib.Order.Lattice.Antitone use inf, sup
+  pub from mathlib.Order.Monotone.Defs.Antitone use fold, «unfold»
+pub mod AntitoneOn where
+  pub from mathlib.Order.Lattice.AntitoneOn use inf, sup
+  pub from mathlib.Order.Monotone.Defs.AntitoneOn use fold, «unfold»
+pub mod Monotone where
+  pub from mathlib.Order.Lattice.Monotone use inf, sup
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
+pub mod MonotoneOn where
+  pub from mathlib.Order.Lattice.MonotoneOn use inf, sup
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, «unfold»
 
 pub mod Set where
-  -- The opposite of a set `s` is the set obtained by taking the opposite of each member of `s`.
-  unfoldable pub op {ℓ} : {α : Type ℓ} (s : Set α) → Set (α ᵒᵖ)
-  op s = (λ a. a.unop) ⁻¹' s
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
 
-  -- The unop of a set `s` is the set obtained by taking the unop of each member of `s`.
-  unfoldable pub unop {ℓ} : {α : Type ℓ} (s : Set (α ᵒᵖ)) → Set α
-  unop s = ◌ᵒᵖ₀ ⁻¹' s
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub mem-op : {s : Set α} {a : α ᵒᵖ} → a ∈ op s ↔ a.unop ∈ s
-    unfolding Set op ◌∈ᵖ◌
-    mem-op = Iff.rfl
+pub mod Set where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {s : Set α} {f : α → β} where
+      pub MonotoneOn-iff_Monotone : MonotoneOn f s ↔ Monotone λ (a : ↥ s). f a.0
+      MonotoneOn-iff_Monotone =
+          (λ h.
+              Monotone.fold λ a b hab. MonotoneOn.unfold h a.0 a.1 b.0 b.1 (Subtype.mk-le-mk.0 hab),
+            λ h.
+              MonotoneOn.fold
+                λ a ha b hb hab. Monotone.unfold h ⟮ a ， ha ⟯ ⟮ b ， hb ⟯ (Subtype.mk-le-mk.1 hab))
 
-    pub op-mem-op : {s : Set α} {a : α} → a ᵒᵖ₀ ∈ op s ↔ a ∈ s
-    unfolding Set op ◌∈ᵖ◌
-    op-mem-op = Iff.rfl
+      pub AntitoneOn-iff_Antitone : AntitoneOn f s ↔ Antitone λ (a : ↥ s). f a.0
+      AntitoneOn-iff_Antitone =
+          (λ h.
+              Antitone.fold λ a b hab. AntitoneOn.unfold h a.0 a.1 b.0 b.1 (Subtype.mk-le-mk.0 hab),
+            λ h.
+              AntitoneOn.fold
+                λ a ha b hb hab. Antitone.unfold h ⟮ a ， ha ⟯ ⟮ b ， hb ⟯ (Subtype.mk-le-mk.1 hab))
 
-    pub mem-unop : {s : Set (α ᵒᵖ)} {a : α} → a ∈ unop s ↔ a ᵒᵖ₀ ∈ s
-    unfolding Set unop ◌∈ᵖ◌
-    mem-unop = Iff.rfl
+      pub StrictMonoOn-iff_StrictMono : StrictMonoOn f s ↔ StrictMono λ (a : ↥ s). f a.0
+      StrictMonoOn-iff_StrictMono =
+          (λ h.
+              StrictMono.fold
+                λ a b hab. StrictMonoOn.unfold h a.0 a.1 b.0 b.1 (Subtype.mk-lt-mk.0 hab),
+            λ h.
+              StrictMonoOn.fold
+                λ a ha b hb hab. StrictMono.unfold h ⟮ a ， ha ⟯ ⟮ b ， hb ⟯ (Subtype.mk-lt-mk.1 hab))
 
-    pub unop-mem-unop : {s : Set (α ᵒᵖ)} {a : α ᵒᵖ} → a.unop ∈ unop s ↔ a ∈ s
-    unfolding Set unop ◌∈ᵖ◌
-    unop-mem-unop = Iff.rfl
+      pub StrictAntiOn-iff_StrictAnti : StrictAntiOn f s ↔ StrictAnti λ (a : ↥ s). f a.0
+      StrictAntiOn-iff_StrictAnti =
+          (λ h.
+              StrictAnti.fold
+                λ a b hab. StrictAntiOn.unfold h a.0 a.1 b.0 b.1 (Subtype.mk-lt-mk.0 hab),
+            λ h.
+              StrictAntiOn.fold
+                λ a ha b hb hab. StrictAnti.unfold h ⟮ a ， ha ⟯ ⟮ b ， hb ⟯ (Subtype.mk-lt-mk.1 hab))
 
-    pub op-unop : (s : Set α) → unop (op s) ≡ s
-    unfolding Set op unop ◌∈ᵖ◌
-    op-unop s = refl
+    mod _ ⦃oα : LinearOrder α⦄ ⦃oβ : LinearOrder β⦄ {s : Set α} {f : α → β} where
+      -- A function between linear orders which is neither monotone nor antitone makes a dent
+      -- upright or downright.
+      pub not-MonotoneOn-not-AntitoneOn_iff_exists_le-le :
+          ¬ MonotoneOn f s × ¬ AntitoneOn f s
+          ↔ ∃ λ (a : α).
+            a ∈ s
+            × ∃ λ (b : α).
+              b ∈ s
+              × ∃ λ (c : α).
+                c ∈ s × (a ≤ b × (b ≤ c × (f a < f b × f c < f b ∨₁ f b < f a × f b < f c)))
+      not-MonotoneOn-not-AntitoneOn_iff_exists_le-le =
+          Iff.trans
+            (Iff.trans (Iff.and (Iff.not MonotoneOn-iff_Monotone) (Iff.not AntitoneOn-iff_Antitone))
+              not-Monotone-not-Antitone_iff_exists_le-le)
+            (fwd, bwd)
+        where
+          fwd :
+              ∃ (λ a. ∃ λ b. ∃ λ (c : ↥ s).
+                a ≤ b × (b ≤ c × (f a.0 < f b.0 × f c.0 < f b.0 ∨₁ f b.0 < f a.0 × f b.0 < f c.0)))
+              → ∃ λ a.
+                a ∈ s
+                × ∃ λ b.
+                  b ∈ s
+                  × ∃ λ c.
+                    c ∈ s × (a ≤ b × (b ≤ c × (f a < f b × f c < f b ∨₁ f b < f a × f b < f c)))
+          fwd h = obtain h λ a h1. obtain h1 λ b h2. obtain h2 λ c hc. ∣ (a.0, (a.1,
+              ∣ (b.0, (b.1,
+                ∣ (c.0, (c.1, (Subtype.mk-le-mk.0 hc.0, (Subtype.mk-le-mk.0 hc.1.0,
+                  hc.1.1)))) ∣₁)) ∣₁)) ∣₁
 
-    pub unop-op : (s : Set (α ᵒᵖ)) → op (unop s) ≡ s
-    unfolding Set op unop ◌∈ᵖ◌
-    unop-op s = refl
+          bwd :
+              ∃ (λ a.
+                a ∈ s
+                × ∃ λ b.
+                  b ∈ s
+                  × ∃ λ c.
+                    c ∈ s × (a ≤ b × (b ≤ c × (f a < f b × f c < f b ∨₁ f b < f a × f b < f c))))
+              → ∃ λ a. ∃ λ b. ∃ λ (c : ↥ s).
+                a ≤ b × (b ≤ c × (f a.0 < f b.0 × f c.0 < f b.0 ∨₁ f b.0 < f a.0 × f b.0 < f c.0))
+          bwd h = obtain h λ a h1. obtain h1.1 λ b h2. obtain h2.1 λ c h3. ∣ (⟮ a ， h1.0 ⟯,
+              ∣ (⟮ b ， h2.0 ⟯,
+                ∣ (⟮ c ， h3.0 ⟯, (Subtype.mk-le-mk.1 h3.1.0, (Subtype.mk-le-mk.1 h3.1.1.0,
+                  h3.1.1.1))) ∣₁) ∣₁) ∣₁
 
-    -- The members of the opposite of a set are in bijection with the members of the set itself.
-    unfoldable pub op_equiv_self : (s : Set α) → ↥ (op s) ≃ ↥ s
-    unfolding Set op ◌∈ᵖ◌
-    op_equiv_self s =
-        Equiv.mk (λ x. (x.0.unop, x.1)) (λ x. (x.0 ᵒᵖ₀, x.1)) (in_all λ _. in_refl)
-          (in_all λ _. in_refl)
+      -- A function between linear orders which is neither monotone nor antitone makes a dent
+      -- upright or downright.
+      pub not-MonotoneOn-not-AntitoneOn_iff_exists_lt-lt :
+          ¬ MonotoneOn f s × ¬ AntitoneOn f s
+          ↔ ∃ λ (a : α).
+            a ∈ s
+            × ∃ λ (b : α).
+              b ∈ s
+              × ∃ λ (c : α).
+                c ∈ s × (a < b × (b < c × (f a < f b × f c < f b ∨₁ f b < f a × f b < f c)))
+      not-MonotoneOn-not-AntitoneOn_iff_exists_lt-lt =
+          Iff.trans (and_congr (Iff.not MonotoneOn-iff_Monotone) (Iff.not AntitoneOn-iff_Antitone))
+            (Iff.trans not-Monotone-not-Antitone_iff_exists_lt-lt
+              (λ h. obtain h λ a h1. obtain h1 λ b h2. obtain h2 λ c (p, (q, r)). ∣ (a.0, (a.1,
+                  ∣ (b.0, (b.1,
+                    ∣ (c.0, (c.1, (Subtype.mk-lt-mk.0 p, (Subtype.mk-lt-mk.0 q, r)))) ∣₁)) ∣₁)) ∣₁,
+                λ h. obtain h λ a (ha, h1). obtain h1 λ b (hb, h2). obtain h2 λ c (hc, (p, (q, r))).
+                  ∣ (⟮ a ， ha ⟯,
+                    ∣ (⟮ b ， hb ⟯,
+                      ∣ (⟮ c ， hc ⟯, (Subtype.mk-lt-mk.1 p, (Subtype.mk-lt-mk.1 q, r))) ∣₁) ∣₁) ∣₁))
 
-    pub op_equiv_self_symm_apply_coe :
-        (s : Set α) (x : ↥ s) → (⟦ Equiv.symm (op_equiv_self s) ⟧ x).0 ≡ x.0 ᵒᵖ₀
-    unfolding DFunLike.coe op_equiv_self
-    op_equiv_self_symm_apply_coe s x = refl
+-- ### Monotone lemmas for sets
 
-    pub op_equiv_self_apply_coe : (s : Set α) (x : ↥ (op s)) → (⟦ op_equiv_self s ⟧ x).0 ≡ x.0.unop
-    unfolding DFunLike.coe op_equiv_self
-    op_equiv_self_apply_coe s x = refl
+pub mod Monotone where
+  pub inter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      (hf : Monotone f) (hg : Monotone g)
+      → Monotone λ (x : β). f x ∩ g x
+  inter hf hg = inf hf hg
 
-    -- Taking opposites as an equivalence of powersets.
-    unfoldable pub op_equiv : Set α ≃ Set (α ᵒᵖ)
-    op_equiv = Equiv.mk op unop (enc op-unop) (enc unop-op)
+pub mod MonotoneOn where
+  pub inter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      {s : Set β} (hf : MonotoneOn f s) (hg : MonotoneOn g s)
+      → MonotoneOn (λ x. f x ∩ g x) s
+  inter hf hg = inf hf hg
 
-    pub op_equiv_apply : (s : Set α) → ⟦ op_equiv ⟧ s ≡ op s
-    unfolding DFunLike.coe op_equiv
-    op_equiv_apply s = refl
+pub mod Antitone where
+  pub inter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      (hf : Antitone f) (hg : Antitone g)
+      → Antitone λ (x : β). f x ∩ g x
+  inter hf hg = inf hf hg
 
-    pub op_equiv_symm_apply : (s : Set (α ᵒᵖ)) → ⟦ Equiv.symm op_equiv ⟧ s ≡ unop s
-    unfolding DFunLike.coe op_equiv
-    op_equiv_symm_apply s = refl
+pub mod AntitoneOn where
+  pub inter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      {s : Set β} (hf : AntitoneOn f s) (hg : AntitoneOn g s)
+      → AntitoneOn (λ x. f x ∩ g x) s
+  inter hf hg = inf hf hg
 
-    pub singleton-op : (x : α) → op ｛ x ｝ˢ ≡ ｛ x ᵒᵖ₀ ｝ˢ
-    singleton-op x = ext λ y. Iff.trans mem-op (
-        Iff.trans mem-singleton_iff
-          (Iff.trans (ap Opposite.op, ap λ a. a.unop) (Iff.symm mem-singleton_iff)))
+pub mod Monotone where
+  pub union {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      (hf : Monotone f) (hg : Monotone g)
+      → Monotone λ (x : β). f x ∪ g x
+  union hf hg = sup hf hg
 
-    pub singleton-unop : (x : α ᵒᵖ) → unop ｛ x ｝ˢ ≡ ｛ x.unop ｝ˢ
-    singleton-unop x = ext λ y. Iff.trans mem-unop (
-        Iff.trans mem-singleton_iff
-          (Iff.trans (ap λ a. a.unop, ap Opposite.op) (Iff.symm mem-singleton_iff)))
+pub mod MonotoneOn where
+  pub union {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      {s : Set β} (hf : MonotoneOn f s) (hg : MonotoneOn g s)
+      → MonotoneOn (λ x. f x ∪ g x) s
+  union hf hg = sup hf hg
 
-    pub singleton-op-unop : (x : α) → unop ｛ x ᵒᵖ₀ ｝ˢ ≡ ｛ x ｝ˢ
-    unfolding Set unop singleton ◌∈ᵖ◌
-    singleton-op-unop x = ext λ y.
-        (λ h. in_eq (Injective.unfold Opposite.op-Injective y x (out_eq h)),
-          λ h. in_eq (ap Opposite.op (out_eq h)))
+pub mod Antitone where
+  pub union {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      (hf : Antitone f) (hg : Antitone g)
+      → Antitone λ (x : β). f x ∪ g x
+  union hf hg = sup hf hg
 
-    pub singleton-unop-op : (x : α ᵒᵖ) → op ｛ x.unop ｝ˢ ≡ ｛ x ｝ˢ
-    unfolding Set op singleton ◌∈ᵖ◌
-    singleton-unop-op x = ext λ y.
-        (λ h. in_eq (Injective.unfold Opposite.unop-Injective y x (out_eq h)),
-          λ h. in_eq (ap (λ (a : α ᵒᵖ). a.unop) (out_eq h)))
+pub mod AntitoneOn where
+  pub union {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : β → Set α}
+      {s : Set β} (hf : AntitoneOn f s) (hg : AntitoneOn g s)
+      → AntitoneOn (λ x. f x ∪ g x) s
+  union hf hg = sup hf hg
 
--- ── rulesets
-pub ruleset simps = (Set.mem-unop, Set.op_equiv_self_symm_apply_coe, Set.mem-op,
-    Set.singleton-op-unop, Set.op-unop, Set.unop-op, Set.op_equiv_apply,
-    Set.op_equiv_self_apply_coe, Set.op-mem-op, Set.unop-mem-unop, Set.singleton-op,
-    Set.singleton-unop-op, Set.op_equiv_symm_apply, Set.singleton-unop)
+pub mod Set where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      {p : α → β → Ω} where
+    pub Monotone-of_pred :
+        (hp : (b : β) → Monotone λ (a : α). p a b) → Monotone λ (a : α). set_of (p a)
+    unfolding Unwrapᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    Monotone-of_pred hp =
+        Monotone.fold λ a a' h. Subset.fold λ x hx. Monotone.unfold (hp x) a a' h ⬝ hx
+
+    pub Antitone-of_pred :
+        (hp : (b : β) → Antitone λ (a : α). p a b) → Antitone λ (a : α). set_of (p a)
+    unfolding Subsetᵖ Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    Antitone-of_pred hp = Antitone.fold λ a b h. in_all₂ λ x hx. Antitone.unfold (hp x) a b h ⬝ hx
+
+  -- Quantifying over a set is antitone in the set
+  pub Antitone-bforall {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {P : α → Ω} → Antitone λ (s : Set α). ∀ᵖ λ (x : α). x ∈ᵖ s →ᵖ P x
+  unfolding Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+  Antitone-bforall =
+      Antitone.fold λ s t hst. in_all λ k. in_all λ x. in_all λ hx. k ⬝ x ⬝ (hst ⬝ x ⬝ hx)

@@ -1,16 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: only a `const fn` can be called here, and no thread local can be used
+  --> in_constants.rt:13:33
+   |
+13 | const ADDRESS: usize = unsafe { addr(&raw const BYTE) };
+   |                                 ^^^^^^^^^^^^^^^^^^^^^
 
-use core::operations::{addr, atomic_load, field_offset, size_of, transmute};
+error: only a `const fn` can be called here, and no thread local can be used
+  --> in_constants.rt:14:29
+   |
+14 | const LOADED: u8 = unsafe { atomic_load(&raw const BYTE) };
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-struct Pair(u8, u8);
+error: in `offset_of!`, each name has to be a field of the one before, with no pointer between
+  --> in_constants.rt:15:47
+   |
+15 | const NO_FIELD: usize = unsafe { field_offset(&BYTE as *const u8) };
+   |                                               ^^^^^^^^^^^^^^^^^^
 
-static BYTE: u8 = 0;
+error: in `offset_of!`, each name has to be a field of the one before, with no pointer between
+  --> in_constants.rt:16:51
+   |
+16 | const LOADED_FIELD: usize = unsafe { field_offset((*(0 as *const (*const u8,))).0) };
+   |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-const SIZE: usize = unsafe { size_of::<Pair>() } + core::mem::offset_of!(Pair, 1);
-const SIGNED: i8 = unsafe { transmute(255u8) };
-
-const ADDRESS: usize = unsafe { addr(&raw const BYTE) };
-const LOADED: u8 = unsafe { atomic_load(&raw const BYTE) };
-const NO_FIELD: usize = unsafe { field_offset(&BYTE as *const u8) };
-const LOADED_FIELD: usize = unsafe { field_offset((*(0 as *const (*const u8,))).0) };
+found 4 errors

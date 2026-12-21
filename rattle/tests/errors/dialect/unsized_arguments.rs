@@ -1,51 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
+  --> unsized_arguments.rs:42:11
+   |
+42 |     stand.bars()
+   |           ^^^^
 
-//! A `?Sized` parameter can't be a slice or text, and a plain mismatch isn't blamed on that.
+error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
+  --> unsized_arguments.rs:46:14
+   |
+46 |     rehearse(syllables, 3)
+   |              ^^^^^^^^^
 
-struct Note {
-    beats: u32,
-}
+error: expected `OnStand<&_>`, found `Option<&[Note]>`
+  --> unsized_arguments.rs:50:14
+   |
+50 |     rehearse(encore, 2)
+   |              ^^^^^^
 
-trait Melody {
-    fn beats(&self) -> u32;
-}
-
-impl Melody for [Note] {
-    fn beats(&self) -> u32 {
-        self.iter().map(|note| note.beats).sum()
-    }
-}
-
-impl Melody for str {
-    fn beats(&self) -> u32 {
-        self.split(' ').count() as u32
-    }
-}
-
-struct OnStand<Sheet> {
-    sheet: Sheet,
-}
-
-impl<Tune: Melody + ?Sized> OnStand<&Tune> {
-    fn bars(&self) -> u32 {
-        self.sheet.beats().div_ceil(4)
-    }
-}
-
-fn rehearse<Tune: Melody + ?Sized>(stand: OnStand<&Tune>, times: u32) -> u32 {
-    stand.bars() * times
-}
-
-fn written_out(notes: &[Note]) -> u32 {
-    let stand = OnStand { sheet: notes };
-    stand.bars()
-}
-
-fn hummed(syllables: OnStand<&str>) -> u32 {
-    rehearse(syllables, 3)
-}
-
-fn off_the_stand(encore: Option<&[Note]>) -> u32 {
-    rehearse(encore, 2)
-}
+found 3 errors

@@ -2,69 +2,92 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Bits
-public import X86.Base.Table
-public import X86.Base.Size
-
-/-! Addresses, and values laid out in memory. -/
+public import X86.Base.Prelude
 
 @[expose] public section
 namespace X86
 
-abbrev PAddr := Nat
+/-- An `n`-bit word. The model uses the functions below, negation, literals such as `5#64`, and
+`+ - * / % &&& ||| ^^^ ~~~ <<< >>> ++ == !=`. -/
+abbrev Bits (n : Nat) := BitVec n
 
-abbrev pageBytes : Nat := 4096
+abbrev Byte := Bits 8
 
-/-- The size of a cache line. -/
-abbrev lineBytes : Nat := 64
+namespace Bits
+variable {n m : Nat}
 
-/-- The address of each byte of an access. Data accesses list the lowest byte first. -/
-abbrev Loc := List PAddr
+abbrev toNat (x : Bits n) : Nat := BitVec.toNat x
 
-/-- A value as wide as a location. -/
-abbrev Loc.Value (loc : Loc) := Bits (8 * loc.length)
+abbrev ofNat (n v : Nat) : Bits n := BitVec.ofNat n v
 
-/-- Bytes with their addresses. -/
-abbrev Bytes := List (PAddr × Byte)
+def ofBool (n : Nat) (b : Bool) : Bits n := ofNat n (if b then 1 else 0)
 
-/-- One byte of a read-modify-write. -/
-structure ByteUpdate where
-  addr : PAddr
-  (old new : Byte)
+def allOnes (n : Nat) : Bits n := BitVec.allOnes n
 
-abbrev Contents := Table PAddr Byte
+def bit (x : Bits n) (i : Nat) : Bool := BitVec.getLsbD x i
 
-variable {n : Nat}
+def msb (x : Bits n) : Bool := bit x (n - 1)
 
-def overlap (l m : Loc) : Bool := l.any (m.contains ·)
+/-- The two's-complement value. -/
+def toInt (x : Bits n) : Int := BitVec.toInt x
 
-def Loc.place (loc : Loc) (v : Bits n) : Bytes := loc.zipIdx.map fun x => (x.1, v.lane 8 x.2)
+def ofInt (n : Nat) (v : Int) : Bits n := BitVec.ofInt n v
 
-def Loc.change (loc : Loc) (old new : Bits n) : List ByteUpdate :=
-  loc.zipIdx.map fun x => ⟨x.1, old.lane 8 x.2, new.lane 8 x.2⟩
+def ult (x y : Bits n) : Bool := toNat x <ᵇ toNat y
 
-def Bytes.loc (bytes : Bytes) : Loc := bytes.map (·.1)
+def ule (x y : Bits n) : Bool := toNat x ≤ᵇ toNat y
 
-def oldBytes (changes : List ByteUpdate) : Bytes := changes.map fun c => (c.addr, c.old)
+def slt (x y : Bits n) : Bool := toInt x <ᵇ toInt y
 
-def newBytes (changes : List ByteUpdate) : Bytes := changes.map fun c => (c.addr, c.new)
+def sle (x y : Bits n) : Bool := toInt x ≤ᵇ toInt y
 
-/-- The byte at `a` after writing `bytes` over `b`. -/
-def byteAfter (a : PAddr) (b : Byte) (bytes : Bytes) : Byte :=
-  bytes.foldl (fun b x => if a == x.1 then x.2 else b) b
+/-- Shift right, filling with the sign bit. -/
+def sshiftRight (x : Bits n) (k : Nat) : Bits n := BitVec.sshiftRight x k
 
-def Contents.holds (t : Contents) (bytes : Bytes) : Bool := bytes.all fun x => t.get x.1 == x.2
+/-- Zero-extend or truncate. -/
+def zext (m : Nat) (x : Bits n) : Bits m := BitVec.setWidth m x
 
-def Contents.write (t : Contents) (bytes : Bytes) : Contents :=
-  bytes.foldl (fun t x => t.set x.1 x.2) t
+/-- Sign-extend or truncate. -/
+def sext (m : Nat) (x : Bits n) : Bits m := BitVec.signExtend m x
 
-def Contents.read (t : Contents) (n : Nat) (loc : Loc) : Bits n := Bits.ofBytes n (loc.map t.get)
+/-- The `len` bits of `x` starting at bit `lo`. -/
+def slice (x : Bits n) (lo len : Nat) : Bits len := zext len (x >>> lo)
 
-/-- Bits `width - 1` to 63 are all equal, as in a linear address of `width` bits. -/
-abbrev canonicalAt (width : Nat) (la : Bits 64) : Bool :=
-  la >>> (width - 1) == 0#64 || ~~~la >>> (width - 1) == 0#64
+def field (x : Bits n) (lo len : Nat) : Nat := toNat (slice x lo len)
 
-def Size32Up.wrap (width : Size32Up) (x : Bits 64) : Bits 64 :=
-  Bits.zext 64 (Bits.zext width.size.bits x)
+/-- `x` with `y` written at bit `lo`. -/
+def splice (x : Bits n) (lo : Nat) (y : Bits m) : Bits n :=
+  x ^^^ (zext n (slice x lo m ^^^ y) <<< lo)
 
+def setBit (x : Bits n) (i : Nat) (b : Bool) : Bits n := splice x i (ofBool 1 b)
+
+/-- The word with the listed bits, and zero elsewhere. -/
+def ofFlags (n : Nat) (bits : List (Nat × Bool)) : Bits n :=
+  List.foldl (fun x p => setBit x p.1 p.2) (0#n) bits
+
+/-- Element `i` of `x`, seen as a vector of `w`-bit elements. -/
+def lane (x : Bits n) (w i : Nat) : Bits w := slice x (w * i) w
+
+/-- The word whose `w`-bit elements are `xs`, lowest first. -/
+def ofList (n : Nat) {w : Nat} (xs : List (Bits w)) : Bits n :=
+  ofNat n (List.foldr (fun x v => toNat x + 2 ^ w * v) 0 xs)
+
+def ofLanes (n w : Nat) (f : Nat → Bits w) : Bits n := ofList n (List.map f (List.range (n / w)))
+
+/-- Little-endian bytes. -/
+def toBytes (x : Bits n) : List Byte := List.map (lane x 8) (List.range (n / 8))
+
+def ofBytes (n : Nat) (bs : List Byte) : Bits n := ofList n bs
+
+def subsetOf (x y : Bits 64) : Bool := x &&& ~~~y == 0#64
+
+def onePositions (x : Bits n) : List Nat := (List.range n).filter (bit x)
+
+/-- Move the low bits of `x` to the positions set in `mask`. -/
+def pdep (x mask : Bits n) : Bits n :=
+  ofFlags n ((onePositions mask).zipIdx.map fun p => (p.1, x.bit p.2))
+
+def pext (x mask : Bits n) : Bits n := ofList n ((onePositions mask).map (x.lane 1))
+
+end Bits
 end X86

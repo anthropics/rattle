@@ -1,207 +1,238 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `a >> b`
+//! `a - b`
 
-#[lang = "shr"]
+use crate::intrinsics::{choose_bits, overflowing_sub, rounding_cast};
+use crate::num::MaybeNan;
+
+#[lang = "sub"]
 #[default_in_dyn]
-pub trait Shr<Other = Self> {
+pub trait Sub<Other = Self> {
     type Output;
 
     ghost gives: { Self → Other → Self-Output → Type 0 } = { λ _ _ _. ⊤ };
 
-    fn shr(self, other: Other) -> Self::Output
+    fn sub(self, other: Other) -> Self::Output
         ensures { gives self other result };
 }
 
-impl Shr<u64> for u8 {
+impl Sub for u8 {
     type Output = u8;
 
-    ghost gives = { specs.operators.ShiftsRight 8 };
+    ghost gives = { λ a b result. b ≤ a × (result ≡ a - b) };
 
     #[inline]
-    const fn shr(self, other: u64) -> u8
-        panics_only_if { 8 ≤ other }
+    const fn sub(self, other: u8) -> u8
+        panics_only_if { self < other }
     {
-        if other >= 8 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        if other > self {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        self - other
     }
 }
 
-impl Shr<u64> for u16 {
+impl Sub for u16 {
     type Output = u16;
 
-    ghost gives = { specs.operators.ShiftsRight 16 };
+    ghost gives = { λ a b result. b ≤ a × (result ≡ a - b) };
 
     #[inline]
-    const fn shr(self, other: u64) -> u16
-        panics_only_if { 16 ≤ other }
+    const fn sub(self, other: u16) -> u16
+        panics_only_if { self < other }
     {
-        if other >= 16 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        if other > self {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        self - other
     }
 }
 
-impl Shr<u64> for u32 {
+impl Sub for u32 {
     type Output = u32;
 
-    ghost gives = { specs.operators.ShiftsRight 32 };
+    ghost gives = { λ a b result. b ≤ a × (result ≡ a - b) };
 
     #[inline]
-    const fn shr(self, other: u64) -> u32
-        panics_only_if { 32 ≤ other }
+    const fn sub(self, other: u32) -> u32
+        panics_only_if { self < other }
     {
-        if other >= 32 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        if other > self {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        self - other
     }
 }
 
-impl Shr<u64> for u64 {
+impl Sub for u64 {
     type Output = u64;
 
-    ghost gives = { specs.operators.ShiftsRight 64 };
+    ghost gives = { λ a b result. b ≤ a × (result ≡ a - b) };
 
     #[inline]
-    const fn shr(self, other: u64) -> u64
-        panics_only_if { 64 ≤ other }
+    const fn sub(self, other: u64) -> u64
+        panics_only_if { self < other }
     {
-        if other >= 64 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        if other > self {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        self - other
     }
 }
 
-impl Shr<u64> for usize {
+impl Sub for usize {
     type Output = usize;
 
-    ghost gives = { specs.operators.ShiftsRight usize_bits };
+    ghost gives = { λ a b result. b ≤ a × (result ≡ a - b) };
 
     #[inline]
-    const fn shr(self, other: u64) -> usize
-        panics_only_if { usize_bits ≤ other }
+    const fn sub(self, other: usize) -> usize
+        panics_only_if { self < other }
     {
-        if other >= 32 && (other >= 64 || !0usize == 0xffff_ffff) {
-            crate::panicking::abort("attempt to shift right with overflow");
+        if other > self {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        self - other
     }
 }
 
-impl Shr<u64> for i8 {
+impl Sub for i8 {
     type Output = i8;
 
-    ghost gives = { specs.operators.ShiftsSignedRight 8 };
+    ghost gives = { λ a b result. result ≡ a -ℤ b };
 
     #[inline]
-    const fn shr(self, other: u64) -> i8
-        panics_only_if { 8 ≤ other }
+    const fn sub(self, other: i8) -> i8
+        panics_only_if { ¬ specs.int.Fits 8 (self -ℤ other) }
     {
-        if other >= 8 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        let (difference, overflows): (i8, bool) = overflowing_sub(self, other);
+        if overflows {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        difference
     }
 }
 
-impl Shr<u64> for i16 {
+impl Sub for i16 {
     type Output = i16;
 
-    ghost gives = { specs.operators.ShiftsSignedRight 16 };
+    ghost gives = { λ a b result. result ≡ a -ℤ b };
 
     #[inline]
-    const fn shr(self, other: u64) -> i16
-        panics_only_if { 16 ≤ other }
+    const fn sub(self, other: i16) -> i16
+        panics_only_if { ¬ specs.int.Fits 16 (self -ℤ other) }
     {
-        if other >= 16 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        let (difference, overflows): (i16, bool) = overflowing_sub(self, other);
+        if overflows {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        difference
     }
 }
 
-impl Shr<u64> for i32 {
+impl Sub for i32 {
     type Output = i32;
 
-    ghost gives = { specs.operators.ShiftsSignedRight 32 };
+    ghost gives = { λ a b result. result ≡ a -ℤ b };
 
     #[inline]
-    const fn shr(self, other: u64) -> i32
-        panics_only_if { 32 ≤ other }
+    const fn sub(self, other: i32) -> i32
+        panics_only_if { ¬ specs.int.Fits 32 (self -ℤ other) }
     {
-        if other >= 32 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        let (difference, overflows): (i32, bool) = overflowing_sub(self, other);
+        if overflows {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        difference
     }
 }
 
-impl Shr<u64> for i64 {
+impl Sub for i64 {
     type Output = i64;
 
-    ghost gives = { specs.operators.ShiftsSignedRight 64 };
+    ghost gives = { λ a b result. result ≡ a -ℤ b };
 
     #[inline]
-    const fn shr(self, other: u64) -> i64
-        panics_only_if { 64 ≤ other }
+    const fn sub(self, other: i64) -> i64
+        panics_only_if { ¬ specs.int.Fits 64 (self -ℤ other) }
     {
-        if other >= 64 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        let (difference, overflows): (i64, bool) = overflowing_sub(self, other);
+        if overflows {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        difference
     }
 }
 
-impl Shr<u64> for isize {
+impl Sub for isize {
     type Output = isize;
 
-    ghost gives = { specs.operators.ShiftsSignedRight usize_bits };
+    ghost gives = { λ a b result. result ≡ a -ℤ b };
 
     #[inline]
-    const fn shr(self, other: u64) -> isize
-        panics_only_if { usize_bits ≤ other }
+    const fn sub(self, other: isize) -> isize
+        panics_only_if { ¬ specs.int.Fits usize_bits (self -ℤ other) }
     {
-        if other >= 32 && (other >= 64 || !0usize == 0xffff_ffff) {
-            crate::panicking::abort("attempt to shift right with overflow");
+        let (difference, overflows): (isize, bool) = overflowing_sub(self, other);
+        if overflows {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        difference
     }
 }
 
-impl Shr<u64> for u128 {
+impl Sub for f32 {
+    type Output = f32;
+
+    ghost gives = { specs.float_operators.IsDifference specs.floats.binary32 };
+
+    #[inline]
+    const fn sub(self, other: f32) -> f32 {
+        choose_bits(rounding_cast::<_, MaybeNan<f32>>(self) - rounding_cast(other))
+    }
+}
+
+impl Sub for f64 {
+    type Output = f64;
+
+    ghost gives = { specs.float_operators.IsDifference specs.floats.binary64 };
+
+    #[inline]
+    const fn sub(self, other: f64) -> f64 {
+        choose_bits(rounding_cast::<_, MaybeNan<f64>>(self) - rounding_cast(other))
+    }
+}
+
+impl Sub for u128 {
     type Output = u128;
 
-    ghost gives = { specs.operators.ShiftsRight 128 };
+    ghost gives = { λ a b result. b ≤ a × (result ≡ a - b) };
 
     #[inline]
-    const fn shr(self, other: u64) -> u128
-        panics_only_if { 128 ≤ other }
+    const fn sub(self, other: u128) -> u128
+        panics_only_if { self < other }
     {
-        if other >= 128 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        if other > self {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        self - other
     }
 }
 
-impl Shr<u64> for i128 {
+impl Sub for i128 {
     type Output = i128;
 
-    ghost gives = { specs.operators.ShiftsSignedRight 128 };
+    ghost gives = { λ a b result. result ≡ a -ℤ b };
 
     #[inline]
-    const fn shr(self, other: u64) -> i128
-        panics_only_if { 128 ≤ other }
+    const fn sub(self, other: i128) -> i128
+        panics_only_if { ¬ specs.int.Fits 128 (self -ℤ other) }
     {
-        if other >= 128 {
-            crate::panicking::abort("attempt to shift right with overflow");
+        let (result, overflows) = self.overflowing_sub(other);
+        if overflows {
+            crate::panicking::abort("attempt to subtract with overflow");
         }
-        self >> other
+        result
     }
 }

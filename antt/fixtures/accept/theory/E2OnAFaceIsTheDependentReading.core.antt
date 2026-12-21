@@ -1,26 +1,19 @@
 -- expect: accept
--- theory: E2, B5ᴰ
+-- theory: E2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, 19.3 "E2 on a face": where a face's equation holds, the eliminator on
--- the constructor is the dependent reading of the face's term at the eliminator's own hypotheses.
--- Here the term is a composite (B5). (Under each tube the com's line is written restricted to that
--- tube. It need not be: theory.md, D22.)
+-- docs/kernel/theory-data.md, row E2 at a constructor with one face: its method is an element of an
+-- extension type with that one face (Meth).
 
-data T : Type 0 where
-  b : T
-  l : (i : 𝕀) → T [i = 0 ↦ b | i = 1 ↦ b]
-  s : (i j k : 𝕀) → T [i = 0 ↦ hcom 0 k T [j = 0 ↦ z. b | j = 1 ↦ z. l z] b]
+data Tr (A : Type 0) : Type 0 where
+  inc : A → Tr A
+  sq : (x y : Tr A) (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
+  ln : (a : A) (i : 𝕀) → Tr A
+  half : (a : A) (i : 𝕀) → Tr A [i = 0 ↦ inc a]
 
-MS : (P : T → Type 0) (mb : P b) (ml : PathP (i. P (l i)) mb mb) → Type 0
-MS = λ P mb ml. Ext (i j k. P (s i j k))
-  [i = 0 ↦ hcom 0 k (P (hcom 0 k T [j = 0 ↦ z. b | j = 1 ↦ z. l z] b))
-    [j = 0 ↦ z. coe z k (w. P b) mb | j = 1 ↦ z. coe z k (w. P (l w)) (ml @ z)]
-    (coe 0 k (w. P (hcom 0 w T [j = 0 ↦ z. b | j = 1 ↦ z. l z] b)) mb)]
-
-row : (P : T → Type 0) (mb : P b) (ml : PathP (i. P (l i)) mb mb) (ms : MS P mb ml) (j k : 𝕀) → Path
-  (P (s 0 j k)) (elim T {0} P mb ml ms (hcom 0 k T [j = 0 ↦ z. b | j = 1 ↦ z. l z] b))
-  (hcom 0 k (P (hcom 0 k T [j = 0 ↦ z. b | j = 1 ↦ z. l z] b))
-    [j = 0 ↦ z. coe z k (w. P b) mb | j = 1 ↦ z. coe z k (w. P (l w)) (ml @ z)]
-    (coe 0 k (w. P (hcom 0 w T [j = 0 ↦ z. b | j = 1 ↦ z. l z] b)) mb))
-row = λ P mb ml ms (j k : 𝕀). ⟨_⟩ elim T {0} P mb ml ms (s 0 j k)
+row : (A : Type 0) (P : Tr A → Type 0) (mi : (a : A) → P (inc a))
+  (ms : (x : Tr A) (hx : P x) (y : Tr A) (hy : P y) → PathP (i. P (sq A x y i)) hx hy)
+  (ml : (a : A) → Ext (i. P (ln A a i)) []) (mh : (a : A) → Ext (i. P (half A a i)) [i = 0 ↦ mi a])
+  (a : A) (i : 𝕀) → Path (P (half A a i)) (elim Tr {0} A P mi ms ml mh (half A a i))
+  (mh a @ i)
+row = λ A P mi ms ml mh a (i : 𝕀). ⟨_⟩ elim Tr {0} A P mi ms ml mh (half A a i)

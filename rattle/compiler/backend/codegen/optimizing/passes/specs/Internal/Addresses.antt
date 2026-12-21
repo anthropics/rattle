@@ -1,120 +1,148 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Addresses that are computed again at each call that passes them.
+-- What the rebuilt tables hold. They only grow, so each claim is of any function that completes them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.mid.specs.Graph use Code, Graph, Line, call, plain
-from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
-from Rattle.simplify_theory.specs.Carried use Low, Reads
-from Rattle.simplify_theory.specs.Uses use All, OfReg, end_inputs, of_addr, output
-from native.List use get_elem?
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Run
+from Rattle.mid.specs.Graph use Line, end_of, line_of
+from Rattle.mid.specs.Grown use block_row, no_block
+from Rattle.mid.specs.TheConstants use INSTS, LISTS, REGS
+from Rattle.mid.types use Block-Type as Block, Func, Inst, Operand
+from Rattle.o3_passes.specs.Internal.Addresses use IsRecomputed, Passes, Recomputes, SetsPlanned
+from Rattle.o3_passes.specs.Internal.Surveying use lines_in, plan_of
+from Rattle.o3_passes.types use addresses-Rebuilt as Rebuilt, addresses-Written as Written
+from native.List use get_or, length, take
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
-abbrev pub computing : (register : ℕ) → Addr → Inst
-computing register address = Inst.Lea (record { id = register }) address
+abbrev pub StartsWith : {A : Type 0} (table items : List A) → Type 0
+StartsWith table items = take (length items) table ≡ items
 
--- It holds of each register that the address reads.
-abbrev pub OfParts : (ℕ → Type 0) → Addr → Type 0
-OfParts P address = All (OfReg P) (of_addr address [])
+abbrev pub SameStart : {A : Type 0} (count : ℕ) (one other : List A) → Type 0
+SameStart count one other = take count one ≡ take count other
 
--- For each register that only ever gets one address, that address.
-abbrev pub Plan : Type 0
-Plan = (register : ℕ) → Option Addr
+abbrev pub registers_in : Rebuilt → ℕ
+registers_in it = length it.classes
 
-mod _ (plan : Plan) where
-  abbrev pub IsUnplanned : (register : ℕ) → Type 0
-  IsUnplanned register = plan register ≡ none
+-- The rows of the tables that grow with each call.
+abbrev pub rows_in : Rebuilt → ℕ
+rows_in it = length it.instructions + length it.operands + length it.classes
 
-  -- It holds of each register that a planned address reads.
-  abbrev pub OfRead : (ℕ → Type 0) → Type 0
-  OfRead P = (register : ℕ) (address : Addr) → plan register ≡ some address → OfParts P address
+pub record HasRoom (it : Rebuilt) : Type 0 where
+  pub instructions : length it.instructions ≤ INSTS
+  pub operands : length it.operands ≤ LISTS
+  pub registers : registers_in it ≤ REGS
 
-  abbrev pub IsUnread : (register : ℕ) → Type 0
-  IsUnread register = OfRead λ read. ¬ (read ≡ register)
+pub record Completes (source : Func) (it : Rebuilt) (whole : Func) : Type 0 where
+  pub instructions : StartsWith whole.insts it.instructions
+  pub operands : StartsWith whole.operands it.operands
+  pub results : SameStart source.nresults whole.results source.results
 
-  -- No line writes what a planned address reads.
-  abbrev pub Respects : Line → Type 0
-  Respects (plain it) =
-      (register : ℕ)
-      → output it ≡ some register
-      → IsUnread register
-        × ((address : Addr) → plan register ≡ some address → it ≡ computing register address)
-  Respects (call _ _ results) = All (λ result. IsUnplanned result × IsUnread result) results
+pub record Adds (old new : Rebuilt) (added : List Inst) (passed : List Operand) : Type 0 where
+  pub instructions : new.instructions ≡ old.instructions ++ added
+  pub operands : new.operands ≡ old.operands ++ passed
+  pub registers : registers_in old ≤ registers_in new
+  pub blocks : new.blocks ≡ old.blocks
 
-  -- The lines put addresses in new registers, from `fresh` on, and the call takes those.
-  pub data Passes
-      : (fresh : ℕ) (old : List Operand) → List Line → (new : List Operand) → Type 0 where
-    no_more : {fresh : ℕ} → Passes fresh [] [] []
-    as_it_is : {fresh : ℕ} {old new : List Operand} {lines : List Line} (it : Operand)
-        → Passes fresh old lines new
-        → Passes fresh (it ∷ old) lines (it ∷ new)
-    computed :
-        {fresh : ℕ} {old new : List Operand} {lines : List Line} (from to : Reg) (address : Addr)
-        → plan from.id ≡ some address
-        → fresh ≤ to.id
-        → Passes (suc to.id) old lines new
-        → Passes fresh
-            (Operand.Reg from ∷ old)
-            (plain (computing to.id address) ∷ lines)
-            (Operand.Reg to ∷ new)
+mod _ (written : List Written) where
+  -- These arguments are passed, and `Passes` takes up the rest where they end.
+  pub record PassesSome (arguments passed operands : List Operand) (old new : Rebuilt)
+      : Type 0 where
+    pub added : List Inst
+    pub adds : Adds old new added operands
+    pub passes : (whole : Func) (later others : List Operand) (lines : List Line)
+        → Passes (plan_of written) (registers_in new) later lines others
+        → Passes
+            (plan_of written)
+            (registers_in old)
+            (arguments ++ later)
+            (map (line_of whole) added ++ lines)
+            (passed ++ others)
 
-  -- The source's registers are below `count`.
-  mod _ (count : ℕ) where
-    pub data Recomputes : List Line → List Line → Type 0 where
-      ends : Recomputes [] []
-      stays : {old new : List Line} (it : Inst)
-          → Recomputes old new
-          → Recomputes (plain it ∷ old) (plain it ∷ new)
-      calls :
-          {old new before : List Line} {passed : List Operand} (callee : ℕ)
-          (arguments : List Operand) (results : List ℕ)
-          → Passes count arguments before passed
-          → Recomputes old new
-          → Recomputes
-              (call callee arguments results ∷ old)
-              (before ++ call callee passed results ∷ new)
+  abbrev pub PassesOne : (argument passed : Operand) (old new : Rebuilt) → Type 0
+  PassesOne argument passed = PassesSome [ argument ] [ passed ] []
 
-    -- The lines set each planned register from `first` on.
-    pub data SetsPlanned : (first : ℕ) → List Line → Type 0 where
-      all_set : {first : ℕ} → count ≤ first → SetsPlanned first []
-      skips : {first : ℕ} {lines : List Line}
-          → IsUnplanned first
-          → SetsPlanned (suc first) lines
-          → SetsPlanned first lines
-      sets : {first : ℕ} {lines : List Line} (address : Addr)
-          → plan first ≡ some address
-          → SetsPlanned (suc first) lines
-          → SetsPlanned first (plain (computing first address) ∷ lines)
+  pub record PassesAll (arguments : List Operand) (run : Run) (old new : Rebuilt) : Type 0 where
+    pub passed : List Operand
+    pub passes : PassesSome arguments passed passed old new
+    pub first : run.first ≡ length old.operands
+    pub len : run.len ≡ length passed
 
-    -- Only the entry sets them, so that a read before the register's own line sees the address too.
-    abbrev pub first_set : (block : ℕ) → ℕ
-    first_set zero = 0
-    first_set (suc _) = count
+  -- The registers below `next` are set.
+  pub record OpensTo (count next : ℕ) (old new : Rebuilt) : Type 0 where
+    pub added : List Inst
+    pub adds : Adds old new added []
+    pub sets : (whole : Func) (lines : List Line)
+        → SetsPlanned (plan_of written) count next lines
+        → SetsPlanned (plan_of written) count 0 (map (line_of whole) added ++ lines)
 
-    pub record IsRecomputed (block : ℕ) (old new : Code) : Type 0 where
-      pub opening : List Line
-      pub lines : List Line
-      pub is : new ≡ (opening ++ lines, old.1)
-      pub opens : SetsPlanned (first_set block) opening
-      pub recomputes : Recomputes old.0 lines
+  abbrev pub Opens : (count : ℕ) (old new : Rebuilt) → Type 0
+  Opens count = OpensTo count count
 
-    pub record IsPlanned (code : Code) : Type 0 where
-      pub lines_are_low : All (Low count) code.0
-      pub end_is_low : Reads count (end_inputs code.1)
-      pub respects : All Respects code.0
+mod _ (source : Func) (written : List Written) where
+  pub record RewritesLines (lines : List Line) (old new : Rebuilt) : Type 0 where
+    pub added : List Inst
+    pub operands : List Operand
+    pub adds : Adds old new added operands
+    pub recomputes : (whole : Func) (later others : List Line)
+        → Completes source new whole
+        → Recomputes (plan_of written) source.nregs later others
+        → Recomputes
+            (plan_of written)
+            source.nregs
+            (lines ++ later)
+            (map (line_of whole) added ++ others)
 
-pub record Recomputed (old new : Graph) : Type 0 where
-  pub plan : Plan
-  pub count : ℕ
-  pub area : new.area ≡ old.area
-  pub parameters : new.params ≡ old.params
-  pub parameters_are_unplanned : All (IsUnplanned plan) old.params
-  pub read_are_unplanned : OfRead plan λ read. (read < count) × IsUnplanned plan read
-  pub blocks : (block : ℕ) (code : Code)
-      → get_elem? old.blocks block ≡ some code
-      → IsPlanned plan count code
-        × (changed : Code) × (get_elem? new.blocks block ≡ some changed)
-        × IsRecomputed plan count block code changed
+  abbrev pub Rewrites : Inst → (old new : Rebuilt) → Type 0
+  Rewrites it = RewritesLines [ line_of source it ]
+
+  pub record IsRebuilt (index : ℕ) (block : Block) (tables : Rebuilt) : Type 0 where
+    pub end : block.term ≡ (block_row source index).term
+    pub lines : (whole : Func)
+        → Completes source tables whole
+        → let end = end_of source block.term in
+          IsRecomputed
+            (plan_of written)
+            source.nregs index
+            (lines_in source (block_row source index), end)
+            (lines_in whole block, end)
+
+  pub record Closes (index : ℕ) (old new : Rebuilt) : Type 0 where
+    pub block : Block
+    pub added : List Inst
+    pub operands : List Operand
+    pub has_block : new.blocks ≡ old.blocks ++ [ block ]
+    pub adds : Adds old (record new { blocks = old.blocks }) added operands
+    pub is_rebuilt : IsRebuilt index block new
+
+  -- The first `count` blocks are rebuilt.
+  pub record IsFilledTo (count : ℕ) (tables : Rebuilt) : Type 0 where
+    pub blocks : length tables.blocks ≡ count
+    pub operands : StartsWith tables.operands (take source.noperands source.operands)
+    pub registers : source.nregs ≤ registers_in tables
+    pub each :
+        (index : ℕ) → index < count → IsRebuilt index (get_or tables.blocks index no_block) tables
+
+pub record HasStarted (source : Func) (it : Rebuilt) : Type 0 where
+  pub blocks : it.blocks ≡ []
+  pub operands : it.operands ≡ take source.noperands source.operands
+  pub registers : registers_in it ≡ source.nregs
+  pub instructions : it.instructions ≡ []
+
+pub record IsWrittenTo (it : Rebuilt) (out : Func) : Type 0 where
+  pub blocks : take out.nblocks out.blocks ≡ it.blocks
+  pub instructions : StartsWith out.insts it.instructions
+  pub counted : out.ninsts ≤ INSTS
+  pub operands : StartsWith out.operands it.operands
+
+pub record HasRest (source old new : Func) : Type 0 where
+  pub results : SameStart source.nresults new.results source.results
+  pub cases : SameStart source.ncases new.cases source.cases
+  pub parameters : new.params ≡ source.params
+  pub area : new.area ≡ source.area
+  pub full : new.full ≡ source.full
+  pub blocks : (new.nblocks ≡ old.nblocks) × (new.blocks ≡ old.blocks)
+  pub instructions : new.insts ≡ old.insts
+  pub counted : new.ninsts ≡ old.ninsts
+  pub operands : new.operands ≡ old.operands

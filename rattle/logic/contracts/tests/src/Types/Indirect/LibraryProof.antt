@@ -1,143 +1,126 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The library's derivations, for every fold. No other crate imports this file.
-mod LibraryProof {𝓁} where
+-- The crates, linked at a total fold. Every fair run of each program ends, with no panic,
+-- and returns 7 unless it runs out of room.
+mod Whole {𝓁} where
+from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Bounds {𝓁} use the_method
-from RattleContracts.Crate {𝓁} use Crate, Implements, Proved, Sees, crate, known_from
-from RattleContracts.Opaque {𝓁} use at_cost, covers_directly, supported
-from RattleContracts.Safe {𝓁} use by_typing
-from RattleContracts.Safe.Borrows {𝓁} use building, copying_ref
-from RattleContracts.Safe.Control {𝓁} use concluding, dropping, evaluating, giving_back
-from RattleContracts.Safe.Indirect {𝓁} use
-    applying_method, applying_pointer, opening_object, taking_apart
-from RattleContracts.Safe.Places {𝓁} use moving_in, storage_dead, storage_live
-from RattleContracts.Safe.TypingContext {𝓁} use no_rows, rewritten, row, ◌plus◌
-from RattleContracts.Thread {𝓁} use MayEnter
-from RattleContracts.Witness {𝓁} use Covers, offers_enter
-from RattleContractsTests.Types.Indirect.Code use
-    by_object_code, by_pointer_code, discard_code, run_code, value_trait
-from RattleContractsTests.Types.Indirect.Library {𝓁} use
-    Arguments, by_object_contract, by_object_declared, by_pointer_contract, by_pointer_declared,
-    discard_contract, discard_declared, library_exports, reader_body, reader_shape, run_contract,
-    run_declared, value_contract, valued
-from RattleContractsTests.Types.Lender.Library {𝓁} use Runs
-from RattleContractsTests.Types.Objects.DynBoxInterface {𝓁} use DynBox, dyn_box_exports
-from RattleContractsTests.Types.Objects.DynBoxRules {𝓁} use applying_box, box_drops
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use fown
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model, listed, nil
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Needs use Dropping, Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleContracts.Crate {𝓁} use declares
+from RattleContracts.Main {𝓁} use Executable, ExecutableProof, InExecutable, IsAdequate
+from RattleContracts.Theorem {𝓁} use apart, apart_where, no_more, ◌&◌
+from RattleContractsTests.Memory.Heap.Box {𝓁} use box_crate, box_defined, box_proved, public_boxes
+from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use
+    allocator_seen, an_allocator, box_inside_seen
+from RattleContractsTests.Support.Harness {𝓁} use
+    HasARun, has_depth, passes, plain_main, plain_proof, portable
+from RattleContractsTests.Support.Hosted {𝓁} use hosted, is_hosted
+from RattleContractsTests.Support.Targets use HasDepth, ValidTarget, as_target, with_an_os
+from RattleContractsTests.Termination.SimpleHeap {𝓁} use
+    allocator_proved, has_allocator, simple_allocator
+from RattleContractsTests.Types.Indirect.App {𝓁} use
+    AppDeclares, app, app_proved, box_main_declared, box_needs, object_main_declared,
+    pointer_main_declared, reader_needs, returns_seven
+from RattleContractsTests.Types.Indirect.Library {𝓁} use byte_type
+from RattleContractsTests.Types.Indirect.LibraryProof {𝓁} use library, library_cost, library_proved
+from RattleContractsTests.Types.Objects.DynBox {𝓁} use dyn_boxes, dyn_boxes_proved
+from RattleContractsTests.Types.Objects.Glue {𝓁} use glue, glue_proved
+from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use callee
+from RattleOwnership.Model use number
+from RattleOwnership.Needs use Needs
+from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Objects {𝓁} use fn_pointer_type, named_contract
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleTriples.Measure use Cost
-from RattleTypes.Lifetime use ⊑_meet
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
+from RattleSpecs.Termination use returns
+from RattleSpecs.Witness {𝓁} use any_caller
+from RattleTriples.Measure use Measure, no_calls
 from std.List use [], ◌∷◌
-from std.Path use refl
+from std.Path use refl, ◌≡◌
 
-abbrev pub library_cost : Cost
-library_cost m = m
+abbrev leaf : Needs
+leaf = any_caller (returns no_calls)
 
-abbrev pub library : (heap : Needs) → Crate
-library heap =
-    crate (library_exports library_cost heap)
-      [ (320, by_pointer_code), (321, by_object_code), (322, run_code), (323, discard_code) ]
+abbrev pub returning_seven : (main : ℕ) → Needs → ValidTarget → Executable
+returning_seven main needs target =
+    portable (with_an_os target) [ simple_allocator leaf, glue, box_crate leaf, dyn_boxes leaf,
+        library leaf, app leaf library_cost ]
+      main byte_type needs.fold λ v. scalar_model v ≡ number 7
 
-calls : (needs : Needs) → Covers (at_cost library_cost needs) needs
-calls needs = covers_directly (supported library_cost needs)
+abbrev pub with_pointer : ValidTarget → Executable
+with_pointer = returning_seven 333 (reader_needs leaf library_cost)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (heap : Needs)
-    (pointers : Defines 10 fn_pointer_type) (objects : Sees (dyn_box_exports heap))
-    (this : Sees (library_exports library_cost heap)) where
-  by_pointer_meets : (needs : Needs)
-      → Implements by_pointer_code [] (row_of (by_pointer_contract library_cost needs))
-  by_pointer_meets needs =
-      by_typing by_pointer_code [] (by_pointer_contract library_cost needs) (known_from this) refl
-        refl [ "f", "x" ]
-        λ g τ t lasts suits. do
-          let offers = (calls needs).offers t suits
-          let instance calm : MayEnter needs.fold t = offers_enter needs t offers
-          let picked : (named_contract (reader_shape needs) reader_body nil).Ghost =
-              (λ _. g.0, listed [ g.1 ], (g.3, tt))
-          copying_ref (row "x") [ "x", "again" ]
-          building (Arguments g.0) 0 [ g.1 ] [ g.3 ] (row "x" plus no_rows) refl "x"
-          _ ←
-              applying_pointer pointers (row "f") picked refl refl lasts offers (calls needs).fold
-                (row "x") "_"
-          building (Arguments g.0) 0 [ g.1 ] [ g.3 ] (row "again" plus no_rows) refl "x"
-          _ ←
-              applying_pointer pointers (row "f") picked refl refl lasts offers (calls needs).fold
-                (row "x") "result"
-          _ ← taking_apart (this.defines {id = 321} refl) (row "result") "result"
-          giving_back refl
-          concluding refl (row "result")
+abbrev pub with_object : ValidTarget → Executable
+with_object = returning_seven 334 (reader_needs leaf library_cost)
 
-  by_object_meets : (needs : Needs)
-      → Implements by_object_code [] (row_of (by_object_contract library_cost needs))
-  by_object_meets needs =
-      by_typing by_object_code [] (by_object_contract library_cost needs) (known_from this) refl
-        refl [ "d" ]
-        λ g τ t lasts suits. do
-          z ←
-              opening_object valued (this.defines {id = 320} refl) 0 (row "d") refl
-                [ "self", "table" ]
-          let offers = (calls needs).offers t suits
-          let hidden = z.0.hidden
-          let value =
-              the_method hidden.witness value_trait 0 (value_contract hidden.type needs) z.1.1.0
-          evaluating refl refl
-          evaluating refl refl
-          v ←
-              applying_method {c = value_contract hidden.type needs} 2 value_trait 0 []
-                (row "table") refl value (hidden.model, g.0, z.0.address)
-                ⦃calm = offers_enter needs t offers⦄ refl (⊑_meet lasts ⊑_static) offers
-                (calls needs).fold (row "self" plus no_rows) [ "result" ]
-          giving_back refl
-          concluding refl (rewritten (λ m. fown Byte m v) z.1.0.fact.lower (row "result"))
+abbrev pub with_boxes : ValidTarget → Executable
+with_boxes = returning_seven 335 (box_needs leaf library_cost)
 
-  run_meets : (r : Runs heap) (β : Lifetime) (Post : Name) (d : Dropping)
-      → Implements run_code [] (row_of (run_contract library_cost r β Post d))
-  run_meets r β Post d =
-      by_typing run_code [] (run_contract library_cost r β Post d) (known_from this) refl refl
-        [ "f", "n" ]
-        λ g τ t lasts suits. do
-          _ ←
-              applying_box objects (λ _. g.0) (r.both g.1) (row "f" plus row "n") refl
-                (r.covers g.1) refl lasts ((calls (r.both g.1)).offers t suits)
-                (calls (r.both g.1)).fold "post"
-          giving_back refl
-          concluding refl (row "post")
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (target : ValidTarget) (main : ℕ) (m : Measure)
+    → AppDeclares leaf library_cost
+        (callee main [])
+        (row_of (returns_seven (any_caller (returns m))))
+    → InExecutable (returning_seven main (any_caller (returns m)) target)
+    → ExecutableProof (returning_seven main (any_caller (returns m)) target)
+proof target main m declared inside =
+    let (heap, (glues, (own_boxes, (objects, (functions, (this, _)))))) = inside.sees in
+    let allocator = has_allocator leaf heap in
+    let of_glue = apart (glues & no_more) λ R S runtime glues.
+      glue_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ runtime.fn_pointers glues in
+    let of_box =
+      hosted (is_hosted inside refl) (own_boxes & allocator_seen allocator & no_more)
+        λ R S os runtime own_boxes allocator.
+          let instance mapping = os.mapping in
+          box_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ own_boxes
+            (an_allocator allocator) in
+    let boxes = public_boxes leaf own_boxes in
+    let of_library = apart (objects & functions & no_more) λ R S runtime objects functions.
+      library_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ leaf runtime.fn_pointers objects
+        functions in
+    let of_app =
+      apart_where (HasDepth 1) (has_depth inside 1 refl)
+        (glues & boxes & objects & functions & this & no_more)
+        λ R S runtime met glues boxes objects functions this.
+          app_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ leaf library_cost runtime.fn_pointers
+            glues boxes objects functions this met.0 in
+    plain_proof inside refl
+      (hosted (is_hosted inside refl) no_more
+          λ R S os _. let instance mapping = os.mapping in allocator_proved ⦃R = R⦄ ⦃S = S⦄ leaf,
+        (of_glue, (of_box,
+        (apart
+          (allocator_seen allocator
+            & boxes
+            & box_inside_seen (box_defined leaf own_boxes)
+            & objects
+            & no_more)
+          λ R S _ allocator boxes box_inside objects.
+            dyn_boxes_proved ⦃R = R⦄ ⦃S = S⦄ (an_allocator allocator) boxes
+              (box_inside.defines refl) objects,
+        (of_library, (of_app, tt))))))
+      (plain_main (declares this declared) (λ _. tt) (λ _. refl) (λ _. (_, itself)) λ _ _. itself)
 
-  discard_meets : (K : Name) (β : Lifetime) (d : Dropping)
-      → ((m : Model) → Covers (d.needs m) heap)
-      → Implements discard_code [] (row_of (discard_contract library_cost K β d))
-  discard_meets K β d frees =
-      by_typing discard_code [] (discard_contract library_cost K β d) (known_from this) refl refl
-        [ "f" ]
-        λ g τ t lasts suits. do
-          let offers = (calls (d.needs g.0)).offers t suits
-          _ ← storage_live refl [ "place", "storage" ]
-          moving_in (DynBox K β d) g.0 refl (row "f" plus row "place") "f"
-          _ ←
-              dropping _ (DynBox K β d) β d ⦃calm = offers_enter (d.needs g.0) t offers⦄
-                (box_drops objects K β d frees) (row "f") refl lasts offers
-                (calls (d.needs g.0)).fold [ "place", "ends" ]
-          storage_dead refl (row "place" plus row "storage")
-          giving_back refl
-          concluding refl (row "ends")
+pub pointer_correct : (target : ValidTarget) → IsAdequate (with_pointer target)
+pointer_correct target =
+    passes (with_pointer target)
+      (record { checks = refl; proof = proof target 333 _ pointer_main_declared })
 
-  pub library_proved : Proved (library heap)
-  library_proved _ _ (by_pointer_declared needs) = by_pointer_meets needs
-  library_proved _ _ (by_object_declared needs) = by_object_meets needs
-  library_proved _ _ (run_declared r β Post d) = run_meets r β Post d
-  library_proved _ _ (discard_declared K β d frees) = discard_meets K β d frees
+pub object_correct : (target : ValidTarget) → IsAdequate (with_object target)
+object_correct target =
+    passes (with_object target)
+      (record { checks = refl; proof = proof target 334 _ object_main_declared })
+
+pub boxes_correct : (target : ValidTarget) → IsAdequate (with_boxes target)
+boxes_correct target =
+    passes (with_boxes target)
+      (record { checks = refl; proof = proof target 335 _ box_main_declared })
+
+pointer_runs : HasARun λ chip. with_pointer (as_target chip)
+pointer_runs = refl
+
+object_runs : HasARun λ chip. with_object (as_target chip)
+object_runs = refl
+
+boxes_run : HasARun λ chip. with_boxes (as_target chip)
+boxes_run = refl

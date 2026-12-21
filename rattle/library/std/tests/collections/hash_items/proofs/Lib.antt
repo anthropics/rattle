@@ -1,36 +1,123 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.hash_items.crate.needs {𝓁} as needs
-from Rattle.core.specs.Traits.Iterator use Lifted, YieldsFirst, YieldsFirstRef
-from Rattle.core.specs.Lemmas.Traits.Hash use default_hasher
-from Rattle.core.specs.Lemmas.Traits.Iterator use collects_all, drains_first_by
-from Rattle.std.specs.Lemmas.Hashed use first_key, first_keys_in_map, first_keys_in_set
-from native.List use length, lengths
-from std.List use map-id
-from std.Path use ap, sym, ◌∙◌
+//! Callers that rely on what a hash map's iterators promise, and on which key is stored.
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use core::hash::Hash;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub has_every_key-returns : needs.has_every_key-returns-goal
-has_every_key-returns it =
-    let drains = collects_all (Lifted YieldsFirstRef) it.keys.result _ it.collect-keys.ensures.value in
-    grind (lengths, ap length (drains_first_by {𝓁} _ it.keys.result it.collect-keys.result drains))
+ghost { from Rattle.std.specs.Lemmas.Hashed use first_key };
 
-pub first_in_map-returns : needs.first_in_map-returns-goal
-first_in_map-returns g it =
-    let (xs, drains, keys) =
-      first_keys_in_map g.K-Eq.laws (Lifted YieldsFirst) it.into_iter.result _ default_hasher it.collect-map.ensures.value in
-    it.remove_entry.ensures.key default_hasher ∙ keys it.args.sought.now
-    ∙ ap (first_key (λ entry. entry.0) (g.K-PartialEq.eq it.args.sought.now))
-        (sym (map-id xs) ∙ drains_first_by {𝓁} _ _ xs drains ∙ it.into_iter.ensures.value)
+#[partial]
+pub fn has_every_key(map: &HashMap<u8, u8>) -> bool
+    ensures { result ≡ true }
+{
+    let keys: Vec<&u8> = map.keys().collect();
+    keys.len() == map.iter().len()
+}
 
-pub first_in_set-returns : needs.first_in_set-returns-goal
-first_in_set-returns g it =
-    let (xs, drains, keys) =
-      first_keys_in_set g.K-Eq.laws (Lifted YieldsFirst) it.into_iter.result _ default_hasher it.collect-set.ensures.value in
-    (it.take.ensures.value default_hasher).0 ∙ keys it.args.sought.now
-    ∙ ap (first_key (λ key. key) (g.K-PartialEq.eq it.args.sought.now))
-        (sym (map-id xs) ∙ drains_first_by {𝓁} _ _ xs drains ∙ it.into_iter.ensures.value)
+pub fn is_drained(map: &mut HashMap<u8, u8>) -> bool
+    ensures { result ≡ true }
+{
+    let before = map.iter().len();
+    map.drain().len() == before && map.is_empty()
+}
+
+// ---- A call of `len` tells a proof that the items are finite.
+
+#[total]
+pub fn has_zero(map: &HashMap<u8, u8>) -> bool {
+    let mut values = map.values();
+    values.len() != 0 && values.any(|value| *value == 0)
+}
+
+#[total]
+pub fn mixed(map: &HashMap<u8, u8>) -> u8 {
+    let entries = map.iter();
+    if entries.len() == 0 { 0 } else { entries.fold(0, |so_far, (key, value)| so_far ^ *key ^ *value) }
+}
+
+#[total]
+pub fn are_even(set: HashSet<u8>) -> bool {
+    let mut keys = set.into_iter();
+    keys.len() == 0 || keys.all(|key| key % 2 == 0)
+}
+
+#[total]
+pub fn has_late_zero(map: BTreeMap<u8, u8>) -> bool {
+    let values = map.into_values();
+    values.len() != 0 && values.rev().any(|value| value == 0)
+}
+
+// ---- Of two equal keys, the stored one comes back.
+
+pub fn first_stays<K: Hash + Eq + Drop>(first: K, second: K, sought: &K) -> Option<(K, u8)>
+    requires { (K-PartialEq.eq second first ≡ true) × (K-PartialEq.eq sought.now first ≡ true) }
+    ensures { result ≡ Some (first, 2) }
+{
+    let mut map = HashMap::new();
+    map.insert(first, 1);
+    map.insert(second, 2);
+    map.remove_entry(sought)
+}
+
+pub fn replaced<K: Hash + Eq + Drop>(first: K, second: K, sought: &K) -> (Option<K>, Option<K>)
+    requires { (K-PartialEq.eq second first ≡ true) × (K-PartialEq.eq sought.now first ≡ true) }
+    ensures { result ≡ (Some first, Some second) }
+{
+    let mut set = HashSet::new();
+    set.insert(first);
+    let old = set.replace(second);
+    (old, set.take(sought))
+}
+
+pub fn is_shown(key: u8) -> bool
+    ensures { result ≡ true }
+{
+    let mut map = HashMap::new();
+    map.insert(key, 1);
+    map.reserve(9);
+    let Some((stored, _)) = map.get_key_value(&key) else { return false };
+    *stored == key && *map.entry(key).key() == key
+}
+
+#[partial]
+pub fn outlasts_more<K: Hash + Eq + Drop>(first: K, more: Vec<(K, u8)>, sought: &K) -> Option<K>
+    requires { K-PartialEq.eq sought.now first ≡ true }
+    ensures { result ≡ Some first }
+{
+    let mut map = HashMap::new();
+    Extend::extend_one(&mut map, (first, 1));
+    map.extend(more);
+    Some(map.remove_entry(sought)?.0)
+}
+
+#[partial]
+pub fn outlasts_copies<K: Hash + Eq + Copy>(first: K, more: &[K], sought: &K) -> Option<K>
+    requires { K-PartialEq.eq sought.now first ≡ true }
+    ensures { result ≡ Some first }
+{
+    let mut set: HashSet<K> = HashSet::new();
+    Extend::extend_one(&mut set, &first);
+    set.extend(more);
+    set.take(sought)
+}
+
+#[partial]
+pub fn first_in_map<K: Hash + Eq + Drop>(entries: Vec<(K, u8)>, sought: &K) -> Option<(K, u8)>
+    ensures {
+        elim result [ Some it ↦ Some it.0 | None ↦ None ]
+        ≡ first_key (λ it. it.0) (K-PartialEq.eq sought.now) entries
+    }
+{
+    let mut map: HashMap<K, u8> = entries.into_iter().collect();
+    map.remove_entry(sought)
+}
+
+#[partial]
+pub fn first_in_set<K: Hash + Eq + Drop>(keys: Vec<K>, sought: &K) -> Option<K>
+    ensures { result ≡ first_key (λ it. it) (K-PartialEq.eq sought.now) keys }
+{
+    let mut set: HashSet<K> = keys.into_iter().collect();
+    set.take(sought)
+}

@@ -1,133 +1,193 @@
 #!/usr/bin/env python3
 # Modified by Anthropic, 2026-12-13
 
-"""Generate the per-case benchmark files for the cross-system comparison (bench/cross/README.md).
+"""Generate smalltt's ELABORATION benchmarks for antt and the per-test files for the other systems
+(bench/cross/README.md, the gen_elab.py entry): the stlc_small and stlc_lessimpl families as one
+copy and at 5k and 10k lines (96/192 and 40/80 copies of one block, as smalltt's GenTestFiles
+makes them), the asymptotics file's vecTest, and depth series of its two metavariable-sharing
+tests, pairTest and idTest (id applied to itself n times), up to smalltt's sizes. Every antt
+definition but the tests is an `abbrev`, so that it unfolds as in the other systems. antt's blocks are
+stlc_small.antt.block and stlc_lessimpl.antt.block beside this script
+(surface language, implicits solved by the elaborator; a '§' marks where the copy number goes).
+For Lean, Agda and smalltt the stlc files are Kovács's own, used whole (this only copies them
+into OUT so that one directory holds a run's inputs); asymptotics is used whole for Lean and
+Agda (only vecTest is live in their copies) and cut to one test per file for smalltt. Its
+nine-definition prelude stays in the vecTest and pairTest figures for every system alike (base.*
+is one declaration). Not generated: stlc (the variant with implicit function types inside the
+Church algebra), which needs first-class implicit Π — absent from antt by design (decision (B)).
 
-One case = the shared prelude of a benchmark + exactly one test definition, for each system, so
-that (whole-process time of the case file) − (whole-process time of the prelude alone) is the cost
-of that one definition in that system, start-up and prelude checking canceled out. This is the
-same thing smalltt's tables measure (its author uncommented one line at a time); doing it by file
-generation makes the run scriptable and the inputs auditable.
-
-Usage: gen.py SMALLTT_BENCH_DIR OUT_DIR
-  SMALLTT_BENCH_DIR  smalltt's bench/ directory (conv_eval.lean and conv_eval.agda are taken
-                     from it verbatim up to their first test section, so the Lean and Agda
-                     programs are András Kovács's own, not re-typed here)
-  OUT_DIR            receives antt/, lean/, agda/, smalltt/ with base.* and one file per case
+Usage: gen_elab.py SMALLTT_BENCH_DIR OUT_DIR      (keep OUT_DIR outside the antt source tree)
 """
 
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+COPIES = {
+    "stlc_small": {"": 1, "5k": 96, "10k": 192},
+    "stlc_lessimpl": {"": 1, "5k": 40, "10k": 80},
+}
+PAIR_DEPTHS = [
+    8,
+    10,
+    12,
+    14,
+    16,
+    30,
+]  # 30 is smalltt's size
+ID_DEPTHS = [
+    14,
+    16,
+    18,
+    20,
+    22,
+    40,
+]  # 40 is smalltt's size
+VEC_LEN = 960
 
-NAT = ["1M", "5M", "10M"]
-TREE = [15, 18, 19, 20, 21, 22, 23]
+ANTT_ASYMP_PRELUDE = """-- smalltt bench/asymptotics (András Kovács) in the shape of his LEAN file: Church naturals,
+-- Church length-indexed vectors whose algebra takes the length explicitly (smalltt's uses an
+-- implicit function type there, which antt does not have), level-polymorphic Church pairs;
+-- element/argument types and every length index are solved by the elaborator.
+abbrev CNat : Type 1
+CNat = (N : Type 0) → (N → N) → N → N
 
+abbrev czero : CNat
+czero = λ N s z. z
 
-def cases():
-    out = []
-    for n in NAT:
-        out.append(
-            (
-                f"convn{n}",
-                {
-                    "antt": f"convn{n} : Eq {{3}} Nat n{n} n{n}b\nconvn{n} = refl {{3}} Nat n{n}\n",
-                    "lean": f"def convn{n} : CEq n{n} n{n}b := crefl\n",
-                    "agda": f"convn{n} : Eq n{n} n{n}b; convn{n} = refl\n",
-                    "smalltt": f"convn{n} : Eq n{n} n{n}b = refl\n",
-                },
-            )
-        )
-    for k in TREE:
-        out.append(
-            (
-                f"convt{k}",
-                {
-                    "antt": f"convt{k} : Eq {{2}} Tree t{k} t{k}b\nconvt{k} = refl {{2}} Tree t{k}\n",
-                    "lean": f"def convt{k} : CEq t{k} t{k}b := crefl\n",
-                    "agda": f"convt{k} : Eq t{k} t{k}b; convt{k} = refl\n",
-                    "smalltt": f"convt{k} : Eq t{k} t{k}b = refl\n",
-                },
-            )
-        )
-    for k in TREE:
-        # Forcing a complete Church tree by folding conjunction over it, decided by conversion
-        # against true. The Agda file routes the Church boolean through a two-constructor data
-        # type (toIBool) to make Agda compute it; Lean's forceTree already lands in its Bool; in
-        # antt and smalltt converting the Church boolean against true forces the same fold.
-        out.append(
-            (
-                f"forcet{k}",
-                {
-                    "antt": f"forcet{k} : Eq {{1}} Bool (forceTree t{k}) true\nforcet{k} = refl {{1}} Bool true\n",
-                    # Lean: `decide +kernel` has the kernel alone evaluate the boolean (one evaluation, no
-                    # elaborator-side defeq); the _rfl variant below is what one writes first and costs an
-                    # elaborator-side conversion (Meta.isDefEq) on top of the kernel's re-check.
-                    "lean": f"theorem forcet{k} : forceTree t{k} = true := by decide +kernel\n",
-                    "agda": f"forcet{k} : Eq (toIBool (forceTree t{k})) itrue; forcet{k} = refl\n",
-                    "smalltt": f"forcet{k} : Eq (forceTree t{k}) true = refl\n",
-                },
-            )
-        )
-    for k in TREE:
-        out.append(
-            (
-                f"forcet{k}_rfl",
-                {
-                    "lean": f"theorem forcet{k} : forceTree t{k} = true := rfl\n",
-                },
-            )
-        )
-    return out
+abbrev csuc : CNat → CNat
+csuc a = λ N s z. s (a N s z)
+
+abbrev Vec : Type 0 → CNat → Type 1
+Vec A n = (W : CNat → Type 0) → ((m : CNat) → A → W m → W (csuc m)) → W czero → W n
+
+abbrev nil : {A : Type 0} → Vec A czero
+nil = λ W c z. z
+
+abbrev cons : {A : Type 0} {n : CNat} → A → Vec A n → Vec A (csuc n)
+cons x xs = λ W c z. c _ x (xs W c z)
+
+abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
+Pair A B = (P : Type ℓ) → (A → B → P) → P
+
+abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
+dup a = λ P p. p a a
+
+data Unit : Type 0 where
+  tt : Unit
+"""
 
 
-def prelude(bench_dir, name, marker):
-    with open(os.path.join(bench_dir, name), encoding="utf-8") as f:
-        src = f.read()
+def antt_vec(n):
+    # smalltt synthesizes vecTest's (and pairTest's) type; antt wants a signature, so the term is
+    # let-bound (synthesized, as in smalltt) inside a definition of type Unit — here and in antt_pair
+    return f"\nvecTest : Unit\nvecTest =\n  let v = {'(cons tt ' * n}nil{')' * n} in\n  tt\n"
+
+
+def antt_pair(d):
+    s = f"\npairTest{d} : Unit\npairTest{d} =\n  let x0 = dup tt in\n"
+    for i in range(1, d + 1):
+        s += f"  let x{i} = dup x{i - 1} in\n"
+    return s + "  tt\n"
+
+
+def antt_id(n):
+    return f"\nidTest{n} : {{A : Type 0}} → A → A\nidTest{n} = {' '.join(['id'] * n)}\n"
+
+
+ANTT_ID_PRELUDE = "abbrev id {ℓ} : {A : Type ℓ} → A → A\nid x = x\n\ndata Unit : Type 0 where\n  tt : Unit\n"
+
+
+def cut(path, marker):
+    src = open(path, encoding="utf-8").read()
     i = src.index(marker)
-    # cut at the start of the comment line holding the marker
-    i = src.rfind("\n", 0, i) + 1
-    return src[:i]
+    return src[: src.rfind("\n", 0, i) + 1], src
 
 
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    bench_dir, out_dir = sys.argv[1], sys.argv[2]
-    preludes = {
-        "antt": (
-            open(
-                os.path.join(HERE, "conv_eval.prelude.core.antt"), encoding="utf-8"
-            ).read(),
-            ".core.antt",
-        ),
-        "lean": (prelude(bench_dir, "conv_eval.lean", "-- Nat conversion"), ".lean"),
-        "agda": (prelude(bench_dir, "conv_eval.agda", "-- Nat conversion"), ".agda"),
-        # smalltt's own file times every case in one load through its [elabtime] annotations;
-        # the per-case files are for the subtraction method, same as the others
-        "smalltt": (prelude(bench_dir, "conv_eval.stt", "-- Warmup"), ".stt"),
-    }
-    for sys_name, (pre, ext) in preludes.items():
-        d = os.path.join(out_dir, sys_name)
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "base" + ext), "w", encoding="utf-8") as f:
-            f.write(pre)
-        for cid, bodies in cases():
-            if sys_name not in bodies:
-                continue
-            with open(os.path.join(d, cid + ext), "w", encoding="utf-8") as f:
-                f.write(pre + "\n" + bodies[sys_name])
-    # and antt's all-in-one file, for antt check --timings (per-item kernel time, no subtraction)
+    bench, out = sys.argv[1:]
+    for d in ("antt", "lean", "agda", "smalltt"):
+        os.makedirs(os.path.join(out, d), exist_ok=True)
+    # (antt checks a surface file only as a module of a library)
     with open(
-        os.path.join(out_dir, "antt", "all.core.antt"), "w", encoding="utf-8"
+        os.path.join(out, "antt", "antt-project.json"), "w", encoding="utf-8"
     ) as f:
-        f.write(
-            preludes["antt"][0]
-            + "\n"
-            + "".join(b["antt"] for _, b in cases() if "antt" in b)
-        )
-    print(" ".join(c for c, _ in cases()))
+        f.write('{"name": "cross", "src": "."}\n')
+    # stlc families
+    for fam, sizes in COPIES.items():
+        block = open(os.path.join(HERE, fam + ".antt.block"), encoding="utf-8").read()
+        for tag, k in sizes.items():
+            with open(
+                os.path.join(out, "antt", f"{fam}{tag}.antt"), "w", encoding="utf-8"
+            ) as f:
+                for i in range(k):
+                    f.write(block.replace("§", "" if i == 0 else str(i)) + "\n")
+            for d, ext in (("lean", ".lean"), ("agda", ".agda"), ("smalltt", ".stt")):
+                src = os.path.join(bench, f"{fam}{tag}{ext}")
+                if os.path.exists(src):
+                    shutil.copy(src, os.path.join(out, d, f"{fam}{tag}{ext}"))
+    # a near-empty program per system ("base"): process start-up and library load, which
+    # summarize.py subtracts from every case
+    with open(os.path.join(out, "antt", "base.antt"), "w", encoding="utf-8") as f:
+        f.write("data Unit : Type 0 where\n  tt : Unit\n")
+    with open(os.path.join(out, "lean", "base.lean"), "w", encoding="utf-8") as f:
+        f.write("def unit0 : Unit := ()\n")
+    with open(os.path.join(out, "agda", "base.agda"), "w", encoding="utf-8") as f:
+        f.write("data Unit0 : Set where\n  tt0 : Unit0\n")
+    with open(os.path.join(out, "smalltt", "base.stt"), "w", encoding="utf-8") as f:
+        f.write("Unit0 : U = (X : U) → X → X\n")
+    # asymptotics: vecTest everywhere; pairTest for antt (a depth series) and smalltt (his depth 30)
+    with open(os.path.join(out, "antt", "vecTest.antt"), "w", encoding="utf-8") as f:
+        f.write(ANTT_ASYMP_PRELUDE + antt_vec(VEC_LEN))
+    for d in PAIR_DEPTHS:
+        with open(
+            os.path.join(out, "antt", f"pairTest{d}.antt"), "w", encoding="utf-8"
+        ) as f:
+            f.write(ANTT_ASYMP_PRELUDE + antt_pair(d))
+    for d in ID_DEPTHS:
+        with open(
+            os.path.join(out, "antt", f"idTest{d}.antt"), "w", encoding="utf-8"
+        ) as f:
+            f.write(ANTT_ID_PRELUDE + antt_id(d))
+    # the library's root names every case as a module
+    cases = sorted(
+        f[: -len(".antt")]
+        for f in os.listdir(os.path.join(out, "antt"))
+        if f.endswith(".antt") and f != "Lib.antt"
+    )
+    with open(os.path.join(out, "antt", "Lib.antt"), "w", encoding="utf-8") as f:
+        f.writelines(f"mod {c}\n" for c in cases)
+    shutil.copy(
+        os.path.join(bench, "asymptotics.lean"),
+        os.path.join(out, "lean", "vecTest.lean"),
+    )  # only vecTest is live in it
+    shutil.copy(
+        os.path.join(bench, "asymptotics.agda"),
+        os.path.join(out, "agda", "vecTest.agda"),
+    )  # likewise
+    # smalltt's asymptotics file has all three tests live: cut it into prelude + one test
+    pre, src = cut(os.path.join(bench, "asymptotics.stt"), "idTest [elabtime]")
+    # the LIVE vecTest line (a commented variant precedes it)
+    vec = src[src.index("\nvecTest [elabtime]") + 1 :].replace(
+        "vecTest [elabtime]", "vecTest", 1
+    )
+    with open(os.path.join(out, "smalltt", "vecTest.stt"), "w", encoding="utf-8") as f:
+        f.write(pre + vec)
+    pair = src[
+        src.index("\npairTest [elabtime]") + 1 : src.index("-- vecTest [elabtime]")
+    ].replace(" [elabtime]", "")
+    with open(
+        os.path.join(out, "smalltt", "pairTest30.stt"), "w", encoding="utf-8"
+    ) as f:
+        f.write(pre + pair)
+    print(
+        "stlc_small{,5k,10k} stlc_lessimpl{,5k,10k} vecTest pairTest{%s} idTest{%s} (antt); "
+        "originals copied for lean/agda/smalltt"
+        % (",".join(map(str, PAIR_DEPTHS)), ",".join(map(str, ID_DEPTHS)))
+    )
 
 
 if __name__ == "__main__":

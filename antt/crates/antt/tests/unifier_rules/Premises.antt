@@ -1,662 +1,776 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Which premises are followed, and what an undecided one does.
+-- Blanks at record types, at types with one element, and under eliminators.
 from unify.Base use ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply
-from Prim.Derive use Π_prop, Σ_prop, Σ_set, prop→set, path_prop, ⊥_prop
 
-abbrev want : (X : Type 0) ⦃c : X⦄ → X
-want X ⦃c⦄ = c
+abbrev drop {ℓ} : Unit {ℓ} → ℕ
+drop u = zero
 
-record A (X : Type 0) : Type 0 where
-  tag : ℕ
+abbrev wants : {u : U} {v : ℕ → U} → ℕ
+wants = zero
 
-record Sg (X : Type 0) (Y : X → Type 0) : Type 0 where
-  fst : X
-  snd : Y fst
+abbrev by : (x : Bool) → (Bool → T x) → Bool → T x
+by x g true = g false
+by x g false = g true
 
-instance abbrev a_nat : A ℕ
-a_nat = record { tag = 1 }
+abbrev size : (A : Type 0) → List A → ℕ
+size A nil = zero
+size A (cons a l) = suc (size A l)
 
-instance abbrev a_vec : {n : ℕ} → A (Vec ℕ n)
-a_vec = record { tag = 2 }
+abbrev suc_of : Pair → ℕ
+suc_of (pair a b) = suc a
 
-instance abbrev a_list : {X : Type 0} ⦃c : A X⦄ → A (List X)
-a_list ⦃c⦄ = record { tag = suc c.tag }
+abbrev left_of : Pair → ℕ
+left_of (pair a b) = a
 
-instance abbrev a_sigma : {X : Type 0} {Y : X → Type 0} ⦃c : A X⦄ ⦃k : (x : X) → A (Y x)⦄ → A ((x : X) × Y x)
-a_sigma ⦃c⦄ = record { tag = c.tag }
+abbrev down : ℕ → ℕ
+down zero = zero
+down (suc n) = down n
 
-instance abbrev a_sg : {X : Type 0} {Y : X → Type 0} ⦃k : (x : X) → A (Y x)⦄ → A (Sg X Y)
-a_sg = record { tag = 5 }
+abbrev cond_n : ℕ → ℕ → ℕ → ℕ
+cond_n zero a b = a
+cond_n (suc n) a b = suc b
 
-instance abbrev a_pi : {X : Type 0} {Y : X → Type 0} ⦃k : (x : X) → A (Y x)⦄ → A ((x : X) → Y x)
-a_pi = record { tag = 6 }
+abbrev sel : Bool → ℕ → ℕ → ℕ
+sel true a b = a
+sel false a b = suc b
 
-Shut : Type 0 → Type 0
-Shut X = X
+abbrev tl : List ℕ → List ℕ
+tl nil = nil
+tl (cons a l) = l
 
-instance abbrev a_shut : {X : Type 0} ⦃c : A X⦄ → A (Shut X)
-a_shut ⦃c⦄ = record { tag = c.tag }
+abbrev tl_len : List ℕ → ℕ
+tl_len l = len (tl l)
 
-abbrev Twice : Type 0 → Type 0
-Twice X = List (List X)
+data Wr : Type 0 where
+  wr : Ring → Wr
 
-record B (X : Type 0) : Type 0 where
-  tag : ℕ
+abbrev un_wr : Wr → ℕ
+un_wr (wr r) = wind r
 
-record G (X : Type 0) : Type 0 where
-  tag : ℕ
+record RB : Type 0 where
+  body : ℕ
+  dp : Bool
 
-instance abbrev g_grows : {X : Type 0} ⦃c : G (List X)⦄ → G X
-g_grows ⦃c⦄ = record { tag = c.tag }
-
-record N (X : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev b_open_then_none : {X : Type 0} ⦃g : G X⦄ ⦃n : N X⦄ → B (List X)
-b_open_then_none = record { tag = 1 }
-
-instance abbrev b_none_then_open : {X : Type 0} ⦃n : N X⦄ ⦃g : G X⦄ → B (Vec X 1)
-b_none_then_open = record { tag = 1 }
-
-record H (X : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev h_self : {X : Type 0} ⦃c : H X⦄ → H X
-h_self ⦃c⦄ = c
-
-instance abbrev h_nat : H ℕ
-h_nat = record { tag = 4 }
-
-record K2 (X : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev k_list : {X : Type 0} ⦃c : H X⦄ → K2 (List X)
-k_list ⦃c⦄ = record { tag = c.tag }
-
-instance abbrev k_aside : ⦃c : H ℕ⦄ → K2 Pair
-k_aside ⦃c⦄ = record { tag = c.tag }
-
-record UC (u : U) : Type 0 where
-  tag : ℕ
-
-record PC (p : U × U) : Type 0 where
-  tag : ℕ
-
-record FC (f : ℕ → U) : Type 0 where
-  tag : ℕ
-
-some_unit : ℕ → U
-some_unit n = tt
-
-record R2 (X Y : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev r_swap : {X Y : Type 0} ⦃c : R2 Y X⦄ → R2 (List X) Y
-r_swap ⦃c⦄ = record { tag = suc c.tag }
-
-instance abbrev r_end : R2 ℕ ℕ
-r_end = record { tag = zero }
-
-record R3 (X Y : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev r_twice : {X Y : Type 0} ⦃c : R3 Y Y⦄ → R3 (List X) Y
-r_twice ⦃c⦄ = record { tag = suc c.tag }
-
-instance abbrev r_base : {X : Type 0} ⦃c : A X⦄ → R3 X X
-r_base = record { tag = zero }
-
-record Fn (X : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev f_brings : {X : Type 0} ⦃c : (ℕ → ℕ) → A X⦄ → Fn (List X)
-f_brings = record { tag = 1 }
-
-instance abbrev f_binds : {X : Type 0} ⦃c : Bool → A X⦄ → Fn (Vec X 1)
-f_binds = record { tag = 1 }
-
-record Car : Type 1 where
-  T0 : Type 0
-
-abbrev lists : Car → Car
-lists c = record { T0 = List c.T0 }
-
-instance abbrev pi_prop : {X : Type 0} {Y : X → Type 0} ⦃h : (x : X) → IsProp (Y x)⦄ → IsProp ((x : X) → Y x)
-pi_prop ⦃h⦄ = Π_prop h
-
-instance abbrev sigma_set : {X : Type 0} {Y : X → Type 0} ⦃s : IsSet X⦄ ⦃h : (x : X) → IsSet (Y x)⦄ → IsSet ((x : X) × Y x)
-sigma_set ⦃s⦄ ⦃h⦄ = Σ_set s h
-
-instance abbrev empty_prop : IsProp ⊥
-empty_prop = ⊥_prop
-
-record W2 (X : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev w_self_none : {X : Type 0} ⦃c : W2 X⦄ ⦃n : N X⦄ → W2 X
-w_self_none ⦃c⦄ = c
-
-record K3 (X : Type 0) : Type 0 where
-  tag : ℕ
-
-instance abbrev k3_list : {X : Type 0} ⦃c : W2 X⦄ → K3 (List X)
-k3_list = record { tag = 1 }
-
-instance abbrev k3_any : {X : Type 0} ⦃g : G X⦄ ⦃c : W2 ℕ⦄ → K3 (Vec X 1)
-k3_any = record { tag = 1 }
-
-abbrev Endo : Type 0 → Type 0
-Endo X = X → X
-
-record Mo (m : Type 0 → Type 0) : Type 0 where
-  tag : ℕ
-
-record Pre (X : Type 0) : Type 0 where
-  tag : ℕ
-
-record Cont (X : Type 0) ⦃p : Pre X⦄ (Y : Type 0) : Type 0 where
-  run : (Y → X) → X
-
-instance abbrev pre_list : {X : Type 0} ⦃c : A X⦄ → Pre (List X)
-pre_list = record { tag = 1 }
-
-instance abbrev mo_cont : {X : Type 0} ⦃p : Pre X⦄ → Mo (λ Y. Cont X Y)
-mo_cont = record { tag = 1 }
-
-instance abbrev mo_pair : {X : Type 0} ⦃p : Pre X⦄ → Mo (λ Y. X × Y)
-mo_pair = record { tag = 2 }
-
-abbrev Wp : (X : Type 0) ⦃c : A X⦄ → Type 0 → Type 0
-Wp X = Cont (List X)
-
-record De (X : Type 0) : Type 0 where
-  tag : ℕ
-
-Mem : ℕ → List ℕ → Type 0
-Mem x l = U
-
-abbrev all : List ℕ → (ℕ → Bool) → Bool
-all nil p = true
-all (cons a l) p = and (p a) (all l p)
-
-abbrev is_one : ℕ → Bool
-is_one zero = false
-is_one (suc n) = elim n [ zero ↦ true | suc k ↦ false ]
-
-data Sl : Type 0 where
-  s1 : ℕ → Sl
-  s2 : ℕ → Sl
-  s3 : Sl
-
-abbrev any : {X : Type 0} → List X → (X → Bool) → Bool
-any nil p = false
-any (cons a l) p = elim (p a) [ true ↦ true | false ↦ any l p ]
-
-rooted : ℕ → ℕ → ℕ → Bool
-rooted a b c = true
-
-abbrev rooted_a : ℕ → ℕ → ℕ → Bool
-rooted_a a b zero = true
-rooted_a a b (suc c) = rooted_a b a c
-
-abbrev And : Type 0 → Type 0 → Type 0
-And X Y = X × Y
-
-instance abbrev de_all : {l : List ℕ} {p : ℕ → Type 0} ⦃a : (x : ℕ) → De (p x)⦄ → De ((x : ℕ) → Mem x l → p x)
-de_all = record { tag = 1 }
-
-instance abbrev de_and : {p q : Type 0} ⦃a : De p⦄ ⦃b : De q⦄ → De (p × q)
-de_and = record { tag = 1 }
-
-instance abbrev de_id : {X : Type 0} {x y : X} ⦃a : A X⦄ → De (Id X x y)
-de_id = record { tag = 1 }
-
-instance abbrev de_bool : {x y : Bool} → De (Path Bool x y)
-de_bool = record { tag = 1 }
-
-record Fits (g : ℕ) (l : List ℕ) (k : List Sl) : Type 0 where
-  closed : (t : ℕ) → Mem t l → And (Id ℕ g 1) (Path Bool (any k (elim [ s1 b ↦ is_one (add b g) | _ ↦ false ])) true)
-  outer : (t : ℕ) → Mem t l → (w : ℕ) → Mem w l → Path Bool (elim t as (λ _. Bool) [ zero ↦ is_one (add w g) | suc j ↦ is_one (add j w) ]) true
-  inner : (t : ℕ) → Mem t l → (w : ℕ) → Mem w l → Path Bool (elim w as (λ _. Bool) [ zero ↦ is_one t | suc j ↦ elim j as (λ _. ℕ → Bool) [ zero ↦ λ z. false | suc i ↦ λ z. is_one (add z t) ] g ]) true
-
-abbrev clause : {Y X : Type 0} → (Y → X) → ⦃c : De X⦄ → ℕ
-clause f ⦃c⦄ = c.tag
-
-record Ur (X : Type 0) : Type 0 where
-  ra : A X
-
-record Pc (X : Type 0) : Type 0 where
-  tag : ℕ
-
-record Ra (X : Type 0) : Type 0 where
-  pc : Pc X
-
-record Ua (X : Type 0) : Type 0 where
-  ra : Ra X
-
-instance abbrev ra_pc : {X : Type 0} ⦃self : Ra X⦄ → Pc X
-ra_pc ⦃self⦄ = self.pc
-
-instance abbrev ua_ra : {X : Type 0} ⦃self : Ua X⦄ → Ra X
-ua_ra ⦃self⦄ = self.ra
-
-record Sp (X : Type 0) ⦃c : Pc X⦄ : Type 0 where
-  holds : X → Bool
-
-instance abbrev pre_sp : {X : Type 0} ⦃c : Pc X⦄ → Pre (Sp X)
-pre_sp ⦃c⦄ = record { tag = c.tag }
-
-record Mo2 (m : Type 0 → Type 0) : Type 0 where
-  tag : ℕ
-
-mod _ {X : Type 0} ⦃p : Pre X⦄ where
-  instance abbrev mo2_cont : Mo2 (λ Y. Cont X Y)
-  mo2_cont = record { tag = 1 }
-
-abbrev Swp : (X : Type 0) ⦃c : Pc X⦄ → Type 0 → Type 0
-Swp X = Cont (Sp X)
-
-record Pd : Type 1 where
-  car : Type 0
-  pt : car
-
-Over : {z : Pd} → (z.car → Id z.car z.pt z.pt) → Type 0
-Over {z} f = z.car
-
-instance ra_over : (z : Pd) (f : z.car → Id z.car z.pt z.pt) ⦃h : Ra z.car⦄ → Ra (Over {z = z} f)
-unfolding Over
-ra_over z f ⦃h⦄ = h
-
-ra_at : {X : Type 0} ⦃h : Ra X⦄ → X → ℕ
-ra_at x = zero
-
-record H3 (n : ℕ) (X : Type 0) (m : ℕ) : Type 0 where
-  tag : ℕ
-
-instance h3 : {n m : ℕ} {X : Type 0} ⦃a : (x : ℕ) → H3 n X x⦄ → H3 (suc n) X m
-h3 = record { tag = zero }
-
-record H4 (n : ℕ) (X : Type 0) (m : ℕ) : Type 0 where
-  tag : ℕ
-
-instance h4 : {n m : ℕ} {X : Type 0} ⦃a : (x : ℕ) → H4 n X x⦄ → H4 (suc n) (List X) m
-h4 = record { tag = zero }
-
-record H5 (n : ℕ) (X : Type 0) (m : ℕ) : Type 0 where
-  tag : ℕ
-
-instance h5 : {n m : ℕ} {X : Type 0} ⦃a : H5 n X m⦄ → H5 (suc n) X m
-h5 = record { tag = zero }
+abbrev fire : RB → RB
+fire b = record b { dp = elim b.dp [ true ↦ false | false ↦ false ] }
 
 -- admit
-k5_sigma : ℕ
-k5_sigma =
-    let u = want (A ((n : ℕ) × Vec ℕ n)) in
+d1_split : ℕ
+d1_split =
+    let p : ℕ × ℕ = _ in
+    let e : Id ℕ p.0 1 = refl in
+    let e : Id ℕ p.1 2 = refl in
+    zero
+
+-- refuse Unsolved
+d1_half : ℕ
+d1_half =
+    let p : ℕ × ℕ = _ in
+    let e : Id ℕ p.0 1 = refl in
     zero
 
 -- admit
-k5_sigma_deep : ℕ
-k5_sigma_deep =
-    let u = want (A ((n : ℕ) × List (Vec ℕ n))) in
+d1_declared : ℕ
+d1_declared =
+    let p : Pt = _ in
+    let e : Id ℕ p.x 1 = refl in
+    let e : Id ℕ p.y 2 = refl in
     zero
 
 -- admit
-k5_sigma_nested : ℕ
-k5_sigma_nested =
-    let u = want (A (List ((n : ℕ) × List ((m : ℕ) × List (Vec ℕ (add n m)))))) in
+d1_dependent : ℕ
+d1_dependent =
+    let p : Sig = _ in
+    let e : Id ℕ p.n zero = refl in
+    let e : Id (Vec ℕ zero) p.v vnil = refl in
     zero
 
 -- admit
-k5_family_argument : ℕ
-k5_family_argument =
-    let u = want (A (Sg ℕ (λ n. List (Vec ℕ n)))) in
+d1_nested : ℕ
+d1_nested =
+    let p : (ℕ × ℕ) × ℕ = _ in
+    let e : Id ℕ p.0.1 1 = refl in
+    let e : Id ℕ p.1 2 = refl in
+    let e : Id ℕ p.0.0 3 = refl in
     zero
 
 -- admit
-k5_family_variable : (Y : ℕ → Type 0) ⦃k : (n : ℕ) → A (Y n)⦄ → ℕ
-k5_family_variable Y = let u = want (A (Sg ℕ Y)) in zero
+d1_applied : ℕ
+d1_applied =
+    let f : ℕ → ℕ × ℕ = _ in
+    let e : (x : ℕ) → Id ℕ ((f x).0) x = λ x. refl in
+    let e : (x : ℕ) → Id ℕ ((f x).1) zero = λ x. refl in
+    zero
 
--- admit
-k5_family_under_lists : (Y : ℕ → Type 0) ⦃k : (n : ℕ) → A (Y n)⦄ → ℕ
-k5_family_under_lists Y = let u = want (A (List (Sg ℕ (λ n. List (Y n))))) in zero
-
--- admit
-k5_function : ℕ
-k5_function =
-    let u = want (A (Bool → List ℕ)) in
+-- refuse Unsolved
+d1_applied_to_a_term : ℕ
+d1_applied_to_a_term =
+    let f : ℕ → ℕ × ℕ = _ in
+    let e : Id ℕ ((f zero).0) zero = refl in
+    let e : (x : ℕ) → Id ℕ ((f x).1) zero = λ x. refl in
     zero
 
 -- admit
-k5_functions : ℕ
-k5_functions =
-    let u = want (A (Bool → (n : ℕ) → List (Vec ℕ n))) in
+d1_applied_to_a_term_later : ℕ
+d1_applied_to_a_term_later =
+    let f : ℕ → ℕ × ℕ = _ in
+    let e : Id ℕ ((f zero).0) zero = refl in
+    let e : (x : ℕ) → Id (ℕ × ℕ) (f x) ((x, x)) = λ x. refl in
     zero
 
 -- admit
-k5_sealed : ℕ
-k5_sealed =
-    let u = want (A (Shut (List ℕ))) in
+d1_applied_to_a_dimension : (q : Line) → ℕ
+d1_applied_to_a_dimension q =
+    let f : (i : 𝕀) → ℕ × ℕ = _ in
+    let e : (i : 𝕀) → Id ℕ ((f i).0) (q i) = λ i. refl in
+    let e : (i : 𝕀) → Id ℕ ((f i).1) zero = λ i. refl in
+    zero
+
+-- refuse Unsolved forced
+d1_after_a_path : ℕ
+d1_after_a_path =
+    let p : (i : 𝕀) → (ℕ × ℕ) [ ] = _ in
+    let e : (i : 𝕀) → Id ℕ ((p i).0) 1 = λ i. refl in
+    let e : (i : 𝕀) → Id ℕ ((p i).1) 2 = λ i. refl in
     zero
 
 -- admit
-k5_sealed_opened : ℕ
-unfolding Shut
-k5_sealed_opened =
-    let u = want (A (Shut (List ℕ))) in
+d1_type_comes_later : ℕ
+d1_type_comes_later =
+    let A : Type 0 = _ in
+    let p : A = _ in
+    let e : Id (Type 0) A (ℕ × ℕ) = refl in
+    let e : Id ℕ (first p) 1 = refl in
+    let e : Id ℕ p.1 2 = refl in
     zero
 
 -- admit
-k5_behind_an_alias : ℕ
-k5_behind_an_alias =
-    let u = want (A (Twice (Twice ℕ))) in
+d1_then_whole : (q : ℕ × ℕ) → ℕ
+d1_then_whole q =
+    let p : ℕ × ℕ = _ in
+    let e : Id ℕ p.0 q.0 = refl in
+    let e : Id (ℕ × ℕ) p q = refl in
     zero
 
 -- admit
-k5_by_a_field : ℕ
-k5_by_a_field =
-    let u = want (A (lists (lists (record { T0 = ℕ }))).T0) in
+d1_two_blanks : ℕ
+d1_two_blanks =
+    let p : ℕ × ℕ = _ in
+    let q : ℕ × ℕ = _ in
+    let e : Id ℕ p.0 q.1 = refl in
+    let e : Id ℕ p.1 q.0 = refl in
+    let e : Id (ℕ × ℕ) q ((1, 2)) = refl in
     zero
 
 -- admit
-k5_by_a_field_variable : (c : Car) ⦃k : A c.T0⦄ → ℕ
-k5_by_a_field_variable c = let u = want (A (lists (lists c)).T0) in zero
-
--- admit
-k4_open_then_none : ⦃b : B (List ℕ)⦄ → ℕ
-k4_open_then_none = let u = want (B (List ℕ)) in zero
-
--- admit
-k4_none_then_open : ⦃b : B (Vec ℕ 1)⦄ → ℕ
-k4_none_then_open = let u = want (B (Vec ℕ 1)) in zero
-
--- admit
-k5_itself_below : ℕ
-k5_itself_below =
-    let u = want (K2 (List ℕ)) in
+d1_field_applied : ℕ
+d1_field_applied =
+    let p : (ℕ → ℕ) × ℕ = _ in
+    let e : (x : ℕ) → Id ℕ (p.0 x) (suc x) = λ x. refl in
+    let e : Id ℕ p.1 2 = refl in
     zero
 
 -- admit
-k5_itself_alone_below : ⦃k : K2 (List Bool)⦄ → ℕ
-k5_itself_alone_below = let u = want (K2 (List Bool)) in zero
-
--- admit
-k5_itself_aside : ℕ
-k5_itself_aside =
-    let u = want (K2 Pair) in
+d2_literal : ℕ
+d2_literal =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((1, 2)) = refl in
     zero
 
 -- admit
-k4_units : (u v : U) ⦃c : UC u⦄ → ℕ
-k4_units u v = let w = want (UC v) in zero
+d2_own_field : ℕ
+d2_own_field =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((zero, p.0)) = refl in
+    zero
 
--- refuse ImplicitRequired
-k4_units_two : (u v : U) ⦃c : UC u⦄ ⦃k : UC v⦄ → ℕ
-k4_units_two u v = let w = want (UC v) in zero
-
--- refuse ImplicitRequired
-k4_units_sealed : (v : U) ⦃c : UC (some_unit 1)⦄ ⦃k : UC v⦄ → ℕ
-k4_units_sealed v = let w = want (UC v) in zero
-
--- refuse ImplicitRequired
-k4_unit_pairs : (p q : U × U) ⦃c : PC p⦄ ⦃k : PC q⦄ → ℕ
-k4_unit_pairs p q = let w = want (PC q) in zero
-
--- refuse ImplicitRequired
-k4_unit_functions : (f g : ℕ → U) ⦃c : FC f⦄ ⦃k : FC g⦄ → ℕ
-k4_unit_functions f g = let w = want (FC g) in zero
-
--- admit
-k5_keeps_one : ℕ
-k5_keeps_one =
-    let u = want (R2 (List ℕ) (List ℕ)) in
+-- refuse Unsolved
+d2_eta : ℕ
+d2_eta =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((p.0, p.1)) = refl in
     zero
 
 -- admit
-k5_keeps_twice : ℕ
-k5_keeps_twice =
-    let u = want (R3 (List Bool) ℕ) in
+d2_eta_later : ℕ
+d2_eta_later =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((p.0, p.1)) = refl in
+    let e : Id (ℕ × ℕ) p ((1, 2)) = refl in
+    zero
+
+-- refuse TypeMismatch
+d2_no_solution : ℕ
+d2_no_solution =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((zero, suc p.1)) = refl in
+    zero
+
+-- refuse Unsolved
+d2_swap : ℕ
+d2_swap =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((p.1, p.0)) = refl in
     zero
 
 -- admit
-k5_brings_a_function : ℕ
-k5_brings_a_function =
-    let u = want (Fn (List (List ℕ))) in
+d2_swap_later : ℕ
+d2_swap_later =
+    let p : ℕ × ℕ = _ in
+    let e : Id (ℕ × ℕ) p ((p.1, p.0)) = refl in
+    let e : Id ℕ p.1 1 = refl in
     zero
 
 -- admit
-k5_brings_a_function_leaf : ℕ
-k5_brings_a_function_leaf =
-    let u = want (Fn (List ℕ)) in
+d2_scope_in_a_field : (k : ℕ → U) → ℕ
+d2_scope_in_a_field k =
+    let p : ℕ × U = _ in
+    let e : (x : ℕ) → Id (ℕ × U) p ((1, k x)) = λ x. refl in
     zero
 
 -- admit
-k5_binds_a_value : ℕ
-k5_binds_a_value =
-    let u = want (Fn (Vec (List ℕ) 1)) in
+d3_unit : ℕ
+d3_unit =
+    let u : U = _ in
     zero
 
 -- admit
-k5_prop : ℕ
-k5_prop =
-    let u = want (IsProp (ℕ → ⊥)) in
+d3_units : ℕ
+d3_units =
+    let u : U × (U × U) = _ in
     zero
 
 -- admit
-k5_prop_deep : ℕ
-k5_prop_deep =
-    let u = want (IsProp (ℕ → Bool → ⊥)) in
+d3_function : ℕ
+d3_function =
+    let u : ℕ → U = _ in
     zero
 
 -- admit
-k5_prop_family : (P : ℕ → Type 0) ⦃h : (n : ℕ) → IsProp (P n)⦄ → ℕ
-k5_prop_family P = let u = want (IsProp ((n : ℕ) → Bool → P n)) in zero
-
--- admit
-k5_set : (X : Type 0) (Y : X → Type 0) ⦃s : IsSet X⦄ ⦃h : (x : X) → IsSet (Y x)⦄ → ℕ
-k5_set X Y = let u = want (IsSet ((x : X) × ((y : X) × Y y))) in zero
-
--- admit
-k5_path : (f g : ℕ → ⊥) → Path (ℕ → ⊥) f g
-k5_path f g = want (Path (ℕ → ⊥) f g)
-
--- admit
-k1_where_each : Bool → ℕ
-k1_where_each true = let e : Id ℕ (want (N ℕ)).tag 9 = refl in zero
-  where
-    instance w : N ℕ
-    w = record { tag = 9 }
-k1_where_each false = let e : Id ℕ (want (N ℕ)).tag 8 = refl in zero
-  where
-    instance w : N ℕ
-    w = record { tag = 8 }
-
--- refuse ImplicitRequired
-k1_where_other_clause : Bool → ℕ
-k1_where_other_clause true = (want (N ℕ)).tag
-  where
-    instance w : N ℕ
-    w = record { tag = 9 }
-k1_where_other_clause false = (want (N ℕ)).tag
-
--- refuse ImplicitRequired
-k1_where_above : ℕ
-k1_where_above = v
-  where
-    v : ℕ
-    v = (want (N ℕ)).tag
-    instance w : N ℕ
-    w = record { tag = 9 }
-
--- refuse ImplicitRequired
-k1_let_scope : ℕ
-k1_let_scope =
-    let a : ℕ = (let instance c : N ℕ = record { tag = 1 } in (want (N ℕ)).tag) in
-    let b = want (N ℕ) in
-    zero
-
--- refuse ImplicitRequired
-k1_let_shadow : ℕ
-k1_let_shadow =
-    let instance c : N ℕ = record { tag = 1 } in
-    let instance c : N ℕ = record { tag = 2 } in
-    let b = want (N ℕ) in
-    zero
-
--- refuse ImplicitRequired
-k3_face_changes : (X : (i : 𝕀) → (Type 0) [ i = 0 ↦ ℕ ]) (i : 𝕀) ⦃c : A (X i)⦄ → [ i = 0 ] → ℕ
-k3_face_changes X i = (want (A (X i))).tag
-
--- admit
-k3_off_the_face : (X : (i : 𝕀) → (Type 0) [ i = 0 ↦ ℕ ]) (i : 𝕀) ⦃c : A (X i)⦄ → ℕ
-k3_off_the_face X i = (want (A (X i))).tag
-
--- admit
-k5_itself_then_none : ⦃k : K3 (List ℕ)⦄ → ℕ
-k5_itself_then_none = let u = want (K3 (List ℕ)) in zero
-
--- admit
-k5_down_in_normal_form : ⦃k : K3 (Vec (Endo ℕ) 1)⦄ → ℕ
-k5_down_in_normal_form = let u = want (K3 (Vec (Endo ℕ) 1)) in zero
-
--- admit
-k5_not_down : ⦃k : K3 (Vec Bool 1)⦄ → ℕ
-k5_not_down = let u = want (K3 (Vec Bool 1)) in zero
-
--- admit
-k5_short_former : (X : Type 0) ⦃c : A X⦄ → ℕ
-k5_short_former X = let u = want (Mo (Wp X)) in zero
-
--- admit
-k5_under_a_lambda : (X : Type 0) ⦃c : A X⦄ → ℕ
-k5_under_a_lambda X = let u = want (Mo (λ Y. List X × Y)) in zero
-
--- admit
-k5_binders_and : (g : ℕ) (l : List ℕ) → ℕ
-k5_binders_and g l =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Id ℕ t g))) in
+d3_line : ℕ
+d3_line =
+    let u : (i : 𝕀) → U = _ in
     zero
 
 -- admit
-k5_binders_cases : (g : ℕ) (l : List ℕ) → ℕ
-k5_binders_cases g l =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Path Bool (all l (elim [ zero ↦ true | suc k ↦ is_one (add k t) ])) true))) in
+d3_partial : (φ : 𝔽) → ℕ
+d3_partial φ =
+    let u : [ φ ] → U = _ in
     zero
 
 -- admit
-k5_binders_lambda : (g : ℕ) (l : List ℕ) → ℕ
-k5_binders_lambda g l =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Path Bool (all l (λ z. is_one (add z t))) true))) in
+d3_field_function : ℕ
+d3_field_function =
+    let u : (ℕ → U) × U = _ in
     zero
 
 -- admit
-k5_binders_elim : (g : ℕ) (l : List ℕ) → ℕ
-k5_binders_elim g l =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Id ℕ (elim t as (λ _. ℕ) [ zero ↦ g | suc k ↦ add k t ]) g))) in
+d3_type_comes_later : ℕ
+d3_type_comes_later =
+    let A : Type 0 = _ in
+    let u : A = _ in
+    let e : Id (Type 0) A U = refl in
     zero
 
 -- admit
-k5_binders_twice : (g : ℕ) (l : List ℕ) → ℕ
-k5_binders_twice g l =
-    let u = want (De ((t : ℕ) → Mem t l → (w : ℕ) → Mem w l → And (Id ℕ g w) (Id ℕ (cond (is_one t) w g) t))) in
+d3_type_computes_later : ℕ
+d3_type_computes_later =
+    let b : Bool = _ in
+    let u : T b = _ in
+    let e : Id Bool b true = refl in
     zero
 
 -- admit
-k5_binders_closed_cases : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_closed_cases g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Path Bool (any k (elim [ s1 b ↦ is_one (add b g) | _ ↦ false ])) true))) in
+d3_met_at_terms : ℕ
+d3_met_at_terms =
+    let u : ℕ → U = _ in
+    let e : Id U (u zero) tt = refl in
     zero
 
 -- admit
-k5_binders_closed_cases_and : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_closed_cases_and g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (And (Id ℕ t g) (Path Bool (any k (elim [ s1 b ↦ is_one (add b g) | _ ↦ false ])) true)))) in
+d3_half : ℕ
+d3_half =
+    let p : ℕ × U = _ in
+    let e : Id ℕ p.0 1 = refl in
+    zero
+
+-- refuse Unsolved forced
+d3_path : ℕ
+d3_path =
+    let p : Path U tt tt = _ in
+    zero
+
+-- refuse Unsolved forced
+d3_total : ℕ
+d3_total =
+    let p : (i : 𝕀) → ℕ [ i = i ↦ zero ] = _ in
+    zero
+
+-- refuse Unsolved
+d3_data : ℕ
+d3_data =
+    let u : One = _ in
+    zero
+
+-- refuse Unsolved
+d3_singleton : ℕ
+d3_singleton =
+    let u : Id ℕ 1 1 = _ in
+    zero
+
+-- refuse Unsolved
+d3_from_empty : ℕ
+d3_from_empty =
+    let u : ⊥ → ℕ = _ in
+    zero
+
+-- refuse Unsolved
+d3_on_a_face : (A : (i : 𝕀) → (Type 0) [ i = 0 ↦ U ]) (i : 𝕀) → ℕ
+d3_on_a_face A i =
+    let u : A i = _ in
+    let e : [ i = 0 ] → Id U u tt = refl in
+    zero
+
+-- refuse Unsolved
+d3_level : ℕ
+d3_level =
+    let n : ℕ = drop tt in
     zero
 
 -- admit
-k5_binders_short_call : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_short_call g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Path Bool (all l (rooted t g)) true))) in
+a4_omitted : ℕ
+a4_omitted =
+    let n : ℕ = wants in
     zero
 
 -- admit
-k5_binders_short_abbrev : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_short_abbrev g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (Path Bool (all l (rooted_a t g)) true))) in
+e1_length : (xs : List ℕ) → ℕ
+e1_length xs =
+    let l : List ℕ = _ in
+    let e : Id ℕ (len l) (len xs) = refl in
     zero
 
 -- admit
-k5_binders_open_cases : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_open_cases g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (And (Id ℕ t g) (Path Bool (any k (elim [ s1 b ↦ is_one (add b t) | s2 b ↦ false | s3 ↦ true ])) true)))) in
+e1_either_side : (xs : List ℕ) → ℕ
+e1_either_side xs =
+    let l : List ℕ = _ in
+    let e : Id ℕ (len xs) (len l) = refl in
     zero
 
 -- admit
-k5_binders_let : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_let g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (And (Id ℕ t g) (let z = add t g in Id ℕ z z)))) in
+e1_and : (x y : Bool) → ℕ
+e1_and x y =
+    let a : Bool = _ in
+    let e : Id Bool (and a y) (and x y) = refl in
     zero
 
--- refuse ImplicitRequired
-k5_binders_record : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_binders_record g l k =
-    let u = want (De ((t : ℕ) → Mem t l → And (Id ℕ g 1) (And (Id ℕ t g) (Id Pt (record { x = t; y = g }) (record { x = g; y = t }))))) in
-    zero
-
--- admit
-k5_cases_closed : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_cases_closed g l k =
-    let u = clause {Y = Fits g l k} (λ h. h.closed) in
+-- refuse Unsolved
+e1_and_both : (x y : Bool) → ℕ
+e1_and_both x y =
+    let a : Bool = _ in
+    let b : Bool = _ in
+    let e : Id Bool (and a b) (and x y) = refl in
     zero
 
 -- admit
-k5_cases_outer : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_cases_outer g l k =
-    let u = clause {Y = Fits g l k} (λ h. h.outer) in
+e1_and_both_later : (x y : Bool) → ℕ
+e1_and_both_later x y =
+    let a : Bool = _ in
+    let b : Bool = _ in
+    let e : Id Bool (and a b) (and x y) = refl in
+    let e : Id Bool a true = refl in
     zero
 
 -- admit
-k5_cases_inner : (g : ℕ) (l : List ℕ) (k : List Sl) → ℕ
-k5_cases_inner g l k =
-    let u = clause {Y = Fits g l k} (λ h. h.inner) in
+e1_add : (a m : ℕ) → ℕ
+e1_add a m =
+    let n : ℕ = _ in
+    let e : Id ℕ (add n m) (add a m) = refl in
+    zero
+
+-- refuse Unsolved
+e1_add_both : (a b : ℕ) → ℕ
+e1_add_both a b =
+    let n : ℕ = _ in
+    let m : ℕ = _ in
+    let e : Id ℕ (add n m) (add a b) = refl in
+    zero
+
+-- refuse Unsolved
+e1_a_case_fits : (a m : ℕ) → ℕ
+e1_a_case_fits a m =
+    let n : ℕ = _ in
+    let e : Id ℕ (add n (add a m)) (add a m) = refl in
     zero
 
 -- admit
-k5_short_former_chain : (X : Type 0) ⦃c : Ua X⦄ → ℕ
-k5_short_former_chain X = let u = want (Mo2 (Swp X)) in zero
+e1_a_case_fits_later : (a m : ℕ) → ℕ
+e1_a_case_fits_later a m =
+    let n : ℕ = _ in
+    let e : Id ℕ (add n (add a m)) (add a m) = refl in
+    let e : Id ℕ n zero = refl in
+    zero
+
+-- refuse Unsolved
+e1_variable : (m : ℕ) → ℕ
+e1_variable m =
+    let n : ℕ = _ in
+    let e : Id ℕ (add n m) m = refl in
+    zero
+
+-- refuse Unsolved
+e1_pred : (a : ℕ) → ℕ
+e1_pred a =
+    let n : ℕ = _ in
+    let e : Id ℕ (pred n) (pred a) = refl in
+    zero
 
 -- admit
-k5_short_former_chain2 : (X : Type 0) ⦃c : Ua X⦄ → ℕ
-k5_short_former_chain2 X = let u = want (Mo (Swp X)) in zero
+e1_pred_later : (a : ℕ) → ℕ
+e1_pred_later a =
+    let n : ℕ = _ in
+    let e : Id ℕ (pred n) (pred a) = refl in
+    let e : Id ℕ n (suc (pred a)) = refl in
+    zero
 
 -- admit
-k5_field_of_a_part : (z : Pd) ⦃m : Ua z.car⦄ (f : z.car → Id z.car z.pt z.pt) → Over f → ℕ
-k5_field_of_a_part z f a = let c : Over f = a in ra_at c
+e1_constant_cases : (a : ℕ) → ℕ
+e1_constant_cases a =
+    let n : ℕ = _ in
+    let e : Id ℕ (nil_or n) (nil_or a) = refl in
+    zero
 
 -- admit
-k5_field_of_a_part_respelled : (z : Pd) ⦃m : Ua z.car⦄ (f : z.car → Id z.car z.pt z.pt) → Over f → ℕ
-k5_field_of_a_part_respelled z f a = ra_at a
+e1_applied : (g : ℕ → List ℕ) → ℕ
+e1_applied g =
+    let f : ℕ → List ℕ = _ in
+    let e : (x : ℕ) → Id ℕ (len (f x)) (len (g x)) = λ x. refl in
+    zero
+
+-- refuse Unsolved
+e1_not_a_pattern : (g : ℕ → List ℕ) → ℕ
+e1_not_a_pattern g =
+    let f : ℕ → List ℕ = _ in
+    let e : Id ℕ (len (f 1)) (len (g 1)) = refl in
+    zero
+
+-- refuse TypeMismatch
+e1_scope : (g : ℕ → List ℕ) → ℕ
+e1_scope g =
+    let l : List ℕ = _ in
+    let e : (x : ℕ) → Id ℕ (len l) (len (g x)) = λ x. refl in
+    zero
 
 -- admit
-k5_binds_one_step : (X : Type 0) ⦃a : (x : ℕ) → H3 zero X x⦄ → ℕ
-k5_binds_one_step X = let u = want (H3 1 X 5) in zero
+e1_folded : (xs ys : List ℕ) → ℕ
+e1_folded xs ys =
+    let l : List ℕ = _ in
+    let e : Id ℕ (len l) (len (app xs ys)) = refl in
+    zero
 
 -- admit
-k5_binds_beside_a_kept : (X : Type 0) ⦃a : (x : ℕ) → H3 zero X x⦄ → ℕ
-k5_binds_beside_a_kept X = let u = want (H3 2 X 5) in zero
+e1_sealed : ℕ
+e1_sealed =
+    let l : List ℕ = _ in
+    let e : Id ℕ (len l) (len (shut_l 1)) = refl in
+    zero
+
+-- refuse TypeMismatch
+e1_other_methods : (b : Bool) → ℕ
+e1_other_methods b =
+    let a : Bool = _ in
+    let e : Id ℕ (cond a 1 2) (cond b 2 1) = refl in
+    zero
 
 -- admit
-k5_binds_beside_a_kept_entered : (X : Type 0) ⦃a : (x : ℕ) → H3 zero X x⦄ → ℕ
-k5_binds_beside_a_kept_entered X = let u = want ((x : ℕ) → H3 2 X x) in zero
+e1_methods_solved : (b : Bool) (y : ℕ) → ℕ
+e1_methods_solved b y =
+    let a : Bool = _ in
+    let n : ℕ = _ in
+    let e : Id ℕ (cond a (suc n) y) (cond b 2 y) = refl in
+    zero
+
+-- refuse Unsolved
+e1_method_open : (b : Bool) (y : ℕ) → ℕ
+e1_method_open b y =
+    let a : Bool = _ in
+    let n : ℕ = _ in
+    let e : Id ℕ (cond a n y) (cond b zero y) = refl in
+    zero
 
 -- admit
-k5_binds_none_kept : (X : Type 0) ⦃a : (x : ℕ) → H4 zero X x⦄ → ℕ
-k5_binds_none_kept X = let u = want (H4 2 (List (List X)) 5) in zero
+e1_method_open_later : (b : Bool) (y : ℕ) → ℕ
+e1_method_open_later b y =
+    let a : Bool = _ in
+    let n : ℕ = _ in
+    let e : Id ℕ (cond a n y) (cond b zero y) = refl in
+    let e : Id Bool a true = refl in
+    zero
 
 -- admit
-k5_binds_none_kept_entered : (X : Type 0) ⦃a : (x : ℕ) → H4 zero X x⦄ → ℕ
-k5_binds_none_kept_entered X = let u = want ((x : ℕ) → H4 2 (List (List X)) x) in zero
+e1_method_comes : (b : Bool) (y : ℕ) → ℕ
+e1_method_comes b y =
+    let a : Bool = _ in
+    let n : ℕ = _ in
+    let e : Id ℕ (cond a n y) (cond b zero y) = refl in
+    let e : Id ℕ n zero = refl in
+    zero
+
+-- refuse Unsolved
+e1_both_open : ℕ
+e1_both_open =
+    let l : List ℕ = _ in
+    let k : List ℕ = _ in
+    let e : Id ℕ (len l) (len k) = refl in
+    let e : Id (List ℕ) k (cons 1 nil) = refl in
+    zero
 
 -- admit
-k5_entered_variable_kept : (X : Type 0) ⦃a : (x : ℕ) → H5 zero X x⦄ → ℕ
-k5_entered_variable_kept X = let u = want ((x : ℕ) → H5 2 X x) in zero
+e1_both_open_later : ℕ
+e1_both_open_later =
+    let l : List ℕ = _ in
+    let k : List ℕ = _ in
+    let e : Id ℕ (len l) (len k) = refl in
+    let e : Id (List ℕ) k (cons 1 nil) = refl in
+    let e : Id (List ℕ) l (cons 2 nil) = refl in
+    zero
+
+-- admit
+e1_both_open_then_rigid : (xs : List ℕ) → ℕ
+e1_both_open_then_rigid xs =
+    let l : List ℕ = _ in
+    let k : List ℕ = _ in
+    let e : Id ℕ (len l) (len k) = refl in
+    let e : Id (List ℕ) k xs = refl in
+    zero
+
+-- refuse Unsolved
+e1_at_a_unit : (x : Bool) → ℕ
+e1_at_a_unit x =
+    let b : Bool = _ in
+    let e : Id U (to_unit b) (to_unit x) = refl in
+    zero
+
+-- admit
+e1_at_a_unit_later : (x : Bool) → ℕ
+e1_at_a_unit_later x =
+    let b : Bool = _ in
+    let e : Id U (to_unit b) (to_unit x) = refl in
+    let e : Id Bool b true = refl in
+    zero
+
+-- admit
+e1_at_a_function : (x : Bool) → ℕ
+e1_at_a_function x =
+    let b : Bool = _ in
+    let e : Id (ℕ → ℕ) (pick b) (pick x) = refl in
+    zero
+
+-- admit
+e1_types : (x : Bool) → ℕ
+e1_types x =
+    let b : Bool = _ in
+    let e : Id (Type 0) (T b) (T x) = refl in
+    zero
+
+-- admit
+e1_at_a_stuck_type : (x : Bool) (g : Bool → T x) (y : Bool) → ℕ
+e1_at_a_stuck_type x g y =
+    let b : Bool = _ in
+    let e : Id (T x) (by x g b) (by x g y) = refl in
+    zero
+
+-- admit
+e1_empty : (x : ⊥) → ℕ
+e1_empty x =
+    let z : ⊥ = _ in
+    let e : Id ℕ (absurd z) (absurd x) = refl in
+    zero
+
+-- refuse Unsolved
+e1_higher : (x : Ring) → ℕ
+e1_higher x =
+    let r : Ring = _ in
+    let e : Id ℕ (wind r) (wind x) = refl in
+    zero
+
+-- refuse Unsolved
+e1_indexed : (m : ℕ) (w : Vec ℕ m) → ℕ
+e1_indexed m w =
+    let v : Vec ℕ m = _ in
+    let e : Id ℕ (vlen m v) (vlen m w) = refl in
+    zero
+
+-- admit
+e1_parameter : (xs : List Bool) → ℕ
+e1_parameter xs =
+    let A : Type 0 = _ in
+    let l : List A = _ in
+    let e : Id ℕ (size A l) (size Bool xs) = refl in
+    zero
+
+-- admit
+e2_take : (m : ℕ) (xs : List ℕ) → ℕ
+e2_take m xs =
+    let n : ℕ = _ in
+    let l : List ℕ = _ in
+    let e : Id (List ℕ) (take n l) (take m xs) = refl in
+    zero
+
+-- admit
+e2_get : (i : ℕ) (xs : List ℕ) → ℕ
+e2_get i xs =
+    let l : List ℕ = _ in
+    let e : Id ℕ (get_or l i zero) (get_or xs i zero) = refl in
+    zero
+
+-- refuse Unsolved
+e2_get_at : (xs : List ℕ) → ℕ
+e2_get_at xs =
+    let l : List ℕ = _ in
+    let e : Id ℕ (get_or l 1 zero) (get_or xs 1 zero) = refl in
+    zero
+
+-- admit
+e2_get_at_later : (xs : List ℕ) → ℕ
+e2_get_at_later xs =
+    let l : List ℕ = _ in
+    let e : Id ℕ (get_or l 1 zero) (get_or xs 1 zero) = refl in
+    let e : Id (List ℕ) l (cons 7 (cons (get_or xs 1 zero) nil)) = refl in
+    zero
+
+-- admit
+e2_nested : (a : ℕ) → ℕ
+e2_nested a =
+    let n : ℕ = _ in
+    let e : Id ℕ (nil_or (nil_or n)) (nil_or (nil_or a)) = refl in
+    zero
+
+-- refuse Unsolved
+e2_nested_pred : (a : ℕ) → ℕ
+e2_nested_pred a =
+    let n : ℕ = _ in
+    let e : Id ℕ (nil_or (pred n)) (nil_or (pred a)) = refl in
+    zero
+
+-- refuse TypeMismatch
+e2_append : (xs ys : List ℕ) → ℕ
+e2_append xs ys =
+    let l : List ℕ = _ in
+    let e : Id ℕ (len (app l ys)) (len (app xs (app xs ys))) = refl in
+    zero
+
+-- admit
+e2_append_fits_later : (xs ys : List ℕ) → ℕ
+e2_append_fits_later xs ys =
+    let l : List ℕ = _ in
+    let k : List ℕ = _ in
+    let e : Id ℕ (len (app l k)) (len (app xs ys)) = refl in
+    let e : Id (List ℕ) l nil = refl in
+    let e : Id (List ℕ) k (app xs ys) = refl in
+    zero
+
+-- admit
+e2_field : (a : Pair) → ℕ
+e2_field a =
+    let p : Pair = _ in
+    let e : Id ℕ (nil_or (suc_of p)) (nil_or (suc_of a)) = refl in
+    zero
+
+-- refuse Unsolved
+e2_field_fits : (a : Pair) → ℕ
+e2_field_fits a =
+    let p : Pair = _ in
+    let e : Id ℕ (left_of p) (left_of a) = refl in
+    zero
+
+-- refuse Unsolved
+e2_endless : (a : ℕ) → ℕ
+e2_endless a =
+    let n : ℕ = _ in
+    let e : Id ℕ (down n) (down a) = refl in
+    zero
+
+-- admit
+e2_beside_a_cofibration : (φ : 𝔽) (m : ℕ) (xs : List ℕ) → ℕ
+e2_beside_a_cofibration φ m xs =
+    let n : ℕ = _ in
+    let l : List ℕ = _ in
+    let e : Id (List ℕ) (take n l) (take m xs) = refl in
+    zero
+
+-- admit
+e2_beside_a_dimension : (i : 𝕀) (m : ℕ) (xs : List ℕ) → ℕ
+e2_beside_a_dimension i m xs =
+    let n : ℕ = _ in
+    let l : List ℕ = _ in
+    let e : Id (List ℕ) (take n l) (take m xs) = refl in
+    zero
+
+-- admit
+e1_repeated_frame : (c : Bool) (g : ℕ → ℕ) → ℕ
+e1_repeated_frame c g =
+    let m : (ℕ → ℕ) → Bool = _ in
+    let e : (y : ℕ) → Id ℕ (cond (m g) y zero) (cond c y zero) = λ y. refl in
+    zero
+
+-- admit
+e1_repeated_type : (c : Bool) (p : ℕ) → ℕ
+e1_repeated_type c p =
+    let m : ℕ → ℕ → Bool = λ x. _ in
+    let e : Id (Type 0) (T (m p p)) (T c) = refl in
+    zero
+
+-- refuse Unsolved forced
+e1_twice : (a : ℕ) → ℕ
+e1_twice a =
+    let n : ℕ = _ in
+    let e : Id ℕ (add n n) (add a a) = refl in
+    zero
+
+-- admit
+e2_other_at_a_repeat : (a b : ℕ) → ℕ
+e2_other_at_a_repeat a b =
+    let f : ℕ → ℕ = _ in
+    let e : (y : ℕ) → Id ℕ (cond_n y (add (f a) b) y) (cond_n (f y) (add (f a) b) y) = λ y. refl in
+    zero
+
+-- refuse Unsolved
+e1_case_open_inside : (x : Bool) (y : ℕ) → ℕ
+e1_case_open_inside x y =
+    let b : Bool = _ in
+    let n : ℕ = _ in
+    let e : Id ℕ (sel b (sel x n y) y) (sel x (sel x 1 y) y) = refl in
+    zero
+
+-- refuse Unsolved
+e1_case_unknown_inside : (xs : List ℕ) (g : List ℕ → ℕ) → ℕ
+e1_case_unknown_inside xs g =
+    let l : List ℕ = _ in
+    let e : Id ℕ (tl_len l) (tl_len xs) = refl in
+    zero
+
+-- refuse Unsolved
+e1_at_an_open_type : (y : Bool) → ℕ
+e1_at_an_open_type y =
+    let cf : ℕ → ℕ → Bool = _ in
+    let e : (x : ℕ) → Id Bool (cf x x) true = λ x. refl in
+    let b : Bool = _ in
+    let u : (g : Bool → T (cf zero zero)) → ℕ = λ g. let e : Id (T (cf zero zero)) (by (cf zero zero) g b) (by (cf zero zero) g y) = refl in zero in
+    zero
+
+-- refuse Unsolved
+e2_inner_higher : (q : Wr) → ℕ
+e2_inner_higher q =
+    let p : Wr = _ in
+    let e : Id ℕ (un_wr p) (un_wr q) = refl in
+    zero
+
+-- admit
+d2_under_a_call_later : (n : ℕ) → ℕ
+d2_under_a_call_later n =
+    let y : RB = _ in
+    let e : Id RB y (fire y) = refl in
+    let r : Id RB y (record { body = n; dp = false }) = refl in
+    zero

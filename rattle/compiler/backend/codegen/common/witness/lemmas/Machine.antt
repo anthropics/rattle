@@ -1,259 +1,277 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With nothing paged out, each request of an instruction that may run has an answer.
+-- The processor as the outermost call of linked code begins. It returns to a trap.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.o3_interface.specs.Compiled use IsVersion3
-from Rattle.o3_witness.specs.Witness use IsLive
-from Rattle.x86_processor.specs.Instruction use
-    Attempt, GetsTo, Host, IsAllowed, IsOrdinary, IsSafe, MayRun, Progress, Registers, Translates,
-    at_first, begins, chooses, continues, control_state, fences, fetches, flushes, grants,
-    grants_write, loads, modifies, physical, picks, retires, saves, stores, translates
-from RattleFunction.Processor use Cpu, Image, Rights, plain
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Follows use core_of
+from Rattle.assembler.specs.Lemmas.Bytes use load-stored, load_cong, stored_writes
+from Rattle.assembler.specs.Lemmas.Running use symbol_is_low
+from Rattle.assembler.specs.Machine use Core, register_number, stored, wrap
+from Rattle.assembler_theory.specs.Lemmas.Chip use x86_chip
+from Rattle.o3_interface.specs.Boundary use IsCalled, return_address
+from Rattle.o3_interface.specs.Frame use IsSane
+from Rattle.o3_witness.specs.Lemmas.Linking.Layout use
+    cache_address, cache_bytes, stack_address, stack_bytes
+from Rattle.o3_witness.specs.Lemmas.Linking.Listing use tested_bytes
+from Rattle.o3_witness.specs.Witness use IsRunnable, IsSmall, Link
+from Rattle.object.specs.Code use Code, are_inside
+from Rattle.object.specs.Lemmas.Relocate use of_are_inside
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Convention use reserved_stack
+from Rattle.x64_refinement.specs.Instructions use R14, R15, Rbx, Rdi, Register, Rsi, Rsp
+from Rattle.x86_processor.specs.Instruction use Host, Registers, is_kernel_entry
+from RattleDenotation.Program use Program
+from RattleFunction.Processor use Cpu
+from RattleLanguage.Bytes use Range, end_of, in_range
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use FunctionId
 from RattleX86Words.Proofs.Words use toNat-ofNat_of_lt
-from X86.Base.Address use Contents
-from X86.Base.Bits use Bits, ofNat, toNat
+from X86.Base.Bits use ofNat, toNat
 use X86.Base.Table
-from X86.Chip.Claim.Evidence use manual
-use X86.Config.Feature
-from X86.Machine.Prog use Exit, Prog
-from X86.Machine.Request use Req
 use X86.Proofs.Unfold
-from X86.State.Control use SystemFlags-ofBits
-from X86.State.Interrupt use Exception
-use X86.State.Mxcsr
-from X86.State.Regs use HiddenRegs-initial, Regs, UserRegs
-use X86.State.Segment
-from X86.State.Segment use Selector-ofBits
-use X86.State.Tiles
-from X86.State.Translation use
-    Access as PageAccess, AccessKind, PageFaultCause, Privilege, Translation
-use X86.State.X87
-from X86.Std.BitVec use toNat_lt
-use X86.Std.Fin
-from X86User.Exec.PlainHost use plainCpu, plainHost, plainLeaves, plainModel, plainVendor
-from X86User.Exec.SystemRegs use UserConfig-systemRegs
-from X86User.Machine.Entry use inBreakpointGate, nullDataSegments, readsBreakpointGate
-from X86User.Machine.UserConfig use Supports, idtBase
-from X86User.Proofs.Interp use UserConfig-userMode
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from X86.State.Regs use Gpr, Gpr-ofNumber
+from native.Bool use ltb
+from native.List use length
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- ## A machine
+-- The registers that a call gives a meaning.
+record Given : Type 0 where
+  first : ℕ
+  second : ℕ
+  stack : ℕ
+  thread : ℕ
+  limit : ℕ
 
-pub has_baseline :
-    Supports
-      (plainHost 0 manual).config
-      [ Feature.cmov, Feature.sse, Feature.sse2, Feature.syscall ]
-unfolding Unfold.all plainVendor plainModel plainLeaves plainCpu plainHost
-has_baseline _ = refl
+abbrev word_in : Given → Gpr → ℕ
+word_in it Gpr.rdi = it.first
+word_in it Gpr.rsi = it.second
+word_in it Gpr.rsp = it.stack
+word_in it Gpr.r14 = it.thread
+word_in it Gpr.r15 = it.limit
+word_in _ _ = 0
 
-unfoldable pub plain_machine : Host
-plain_machine = record {
-  config = (plainHost 0 manual).config;
-  has_baseline = has_baseline;
-  uses_avx512 = false;
-  has_avx512 = λ never. absurd (false≢true never);
+registers_for : (pc : ℕ) → Given → Registers
+registers_for pc it = record {
+  rip = ofNat 64 pc;
+  gpr = Table.ofFn λ r. ofNat 64 (word_in it r);
+  flags = record {
+    cf = false;
+    pf = false;
+    af = false;
+    zf = false;
+    sf = false;
+    of = false;
+    df = false;
+  };
+  vec = Table.const (ofNat 512 0);
+  mask = Table.const (ofNat 64 0);
+  resumes = false;
 }
 
-pub is_version_3 : IsVersion3 plain_machine
-unfolding Unfold.all plain_machine plainVendor plainModel plainLeaves plainCpu plainHost
-is_version_3 = record { has_features = λ _. refl; enables_avx = refl }
+abbrev word_of : Registers → Register → ℕ
+word_of registers r = toNat (Table.get registers.gpr (Gpr-ofNumber (register_number r)))
 
--- ## An attempt
+record HasGiven (pc : ℕ) (it : Given) (registers : Registers) : Type 0 where
+  rip : registers.rip ≡ ofNat 64 pc
+  copies_forward : registers.flags.df ≡ false
+  rdi : word_of registers Rdi ≡ toNat (ofNat 64 it.first)
+  rsi : word_of registers Rsi ≡ toNat (ofNat 64 it.second)
+  rsp : word_of registers Rsp ≡ toNat (ofNat 64 it.stack)
+  r14 : word_of registers R14 ≡ toNat (ofNat 64 it.thread)
+  r15 : word_of registers R15 ≡ toNat (ofNat 64 it.limit)
+  rbx : word_of registers Rbx ≡ 0
 
--- The other registers are as Linux starts a process.
-abbrev pub in_process : Registers → UserRegs
-in_process registers = record {
-  gpr = registers.gpr;
-  rip = registers.rip;
-  flags = registers.flags;
-  systemFlags = record (SystemFlags-ofBits (ofNat 64 0x202)) { rf = true };
-  es = Segment.null (ofNat 2 0);
-  cs = Segment.flatCode64 (Selector-ofBits (ofNat 16 0x33)) (ofNat 2 3);
-  ss = Segment.flatData (Selector-ofBits (ofNat 16 0x2b)) (ofNat 2 3);
-  ds = Segment.null (ofNat 2 0);
-  fs = Segment.null (ofNat 2 0);
-  gs = Segment.null (ofNat 2 0);
-  vec = registers.vec;
-  mask = registers.mask;
-  x87 = X87.initial;
-  mxcsr = Mxcsr.initial;
-  tiles = Tiles.initial;
-  pkru = ofNat 32 0;
-  ssp = ofNat 64 0;
+has_given : (pc : ℕ) (it : Given) → HasGiven pc it (registers_for pc it)
+unfolding registers_for Unfold.all
+has_given _ _ = record {
+  rip = refl;
+  copies_forward = refl;
+  rdi = refl;
+  rsi = refl;
+  rsp = refl;
+  r14 = refl;
+  r15 = refl;
+  rbx = refl;
 }
 
-abbrev pub on_host : Host → Registers → Regs
-on_host host registers = record {
-  user = in_process registers;
-  system = UserConfig-systemRegs host.config 0;
-  hidden = HiddenRegs-initial;
+stored_is_byte : (count address word other : ℕ) → stored count address word (λ _. 0) other < 256
+unfolding stored
+stored_is_byte zero _ _ _ = omega
+stored_is_byte (suc count) address word other =
+    grind_qf only (stored_is_byte count (address + 1) (word / 256) other)
+
+-- ## Code that passes a test is small
+
+pub is_small : (code : Code)
+    → all (λ n. ltb n 256) code.bytes
+        && ltb (length code.bytes) (2 ^ 20)
+        && are_inside code.relocations (length code.bytes)
+      ≡ true
+    → IsSmall code
+is_small code passes = record {
+  are_bytes = tested_bytes code.bytes (grind_qf only passes);
+  is_short = grind_qf only passes;
+  are_inside = of_are_inside code.relocations _ (grind_qf only passes);
 }
 
-pub is_ordinary :
-    (registers : Registers) → registers.flags.df ≡ false → IsOrdinary (in_process registers)
-unfolding Unfold.all nullDataSegments
-is_ordinary _ copies_forward = record {
-  is_64_bit = (refl, refl);
-  is_flat = refl;
-  has_no_thread_segment = refl;
-  copies_forward = copies_forward;
-  has_no_traps = (refl, refl);
-  has_default_floats = refl;
-  has_default_keys = refl;
-}
+-- ## The first state
 
-abbrev pub contents_of : (bytes : ℕ → ℕ) → Contents
-contents_of bytes = Table.ofFn λ address. ofNat 8 (bytes address)
+abbrev or_else : Option ℕ → ℕ → ℕ
+or_else (some n) _ = n
+or_else none n = n
 
-pub is_identity : (address : ℕ) → physical (λ page. page) address ≡ address
-is_identity _ = omega
+-- How much of the stack a program may use.
+mod _ {machine : Host} {program : Program} {id : FunctionId} {code : Code}
+    (it : Link machine program id code) where
+  abbrev pub is_stack : (address : ℕ) → Bool
+  is_stack = in_range it.x86.setting.stack
 
-pub has_byte : (bytes : ℕ → ℕ) (address : ℕ)
-    → bytes address < 256
-    → toNat (Table.get (contents_of bytes) (physical (λ page. page) address)) ≡ bytes address
-has_byte bytes address is_byte =
-    rw (is_identity address, Table.get_ofFn) (toNat-ofNat_of_lt 8 _ is_byte)
+  abbrev pub core : Cpu Registers → Core
+  core = core_of (x86_chip it.x86.machine)
 
-pub record CanAttempt (image : Image) (rights : Rights) (cpu : Cpu Registers) : Type 0 where
-  pub copies_forward : cpu.registers.flags.df ≡ false
-  pub has_bytes : (address : ℕ) → cpu.bytes address < 256
-  pub is_mapped : (address : ℕ)
-      → grants image rights AccessKind.read address ≡ true
-      → 64 ≤ address × address + 64 < 2 ^ 47
-  pub has_image : (address n : ℕ)
-      → image.bytes address ≡ some n
-      → (cpu.bytes address ≡ n) × (grants_write rights address ≡ false)
+  pub record HasBounds : Type 0 where
+    pub stack_start : it.x86.setting.stack.start ≡ stack_address
+    pub stack_size : it.x86.setting.stack.size ≡ stack_bytes
+    pub cache_start : it.x86.setting.image.table_space.start ≡ cache_address
+    pub cache_size : it.x86.setting.image.table_space.size ≡ cache_bytes
+    pub no_cache_words : it.x86.setting.image.cache_words.size ≡ 0
 
--- Each page is present, at its own address.
-abbrev pub unpaged : (host : Host) {image : Image} {rights : Rights} {cpu : Cpu Registers}
-    → CanAttempt image rights cpu
-    → Attempt host image rights cpu
-unpaged host {cpu} can = record {
-  core = Fin.first host.config.lastCore;
-  start = on_host host cpu.registers;
-  has_registers = refl;
-  resumes = λ _. refl;
-  is_ordinary =
-      (is_ordinary cpu.registers can.copies_forward, UserConfig-userMode host.config 0, refl);
-  may_page = false;
-  frame_of = λ page. page;
-  contents = contents_of cpu.bytes;
-  has_bytes = λ address granted. (has_byte cpu.bytes address (can.has_bytes address),
-      (can.is_mapped address granted).0, (can.is_mapped address granted).1);
-  has_image = λ address n found _. can.has_image address n found;
-  has_no_aliases = λ a b _ _ same. omega only same;
-}
+  pub has_bounds : HasBounds
+  has_bounds = record {
+    stack_start = ap (λ (part : Range). part.start) it.has_stack;
+    stack_size = ap (λ (part : Range). part.size) it.has_stack;
+    cache_start = ap (λ (part : Range). part.start) it.has_cache;
+    cache_size = ap (λ (part : Range). part.size) it.has_cache;
+    no_cache_words = ap (λ (part : Range). part.size) it.has_no_cache_words;
+  }
 
--- ## Translating
+  pub image_is_mapped : (address : ℕ)
+      → is_some (it.x86.setting.image.bytes address) ≡ true
+      → (4096 ≤ address) × (address < cache_address)
+  image_is_mapped address = by_byte _ refl
+    where
+      by_byte : (found : Option ℕ)
+          → it.x86.setting.image.bytes address ≡ found
+          → is_some found ≡ true
+          → (4096 ≤ address) × (address < cache_address)
+      by_byte (some n) is _ = omega only (it.image_is_low address n is)
+      by_byte none _ never = absurd (cc only never)
 
--- Only the breakpoint's gate is missing.
-abbrev pub beside_gate : Bits 64 → PageAccess → (found : ℕ) → Translation
-beside_gate address record { kind = AccessKind.read; privilege = Privilege.implicit; .. } found =
-    cond (inBreakpointGate address) (Translation.pageFault PageFaultCause.notPresent)
-      (Translation.ok found)
-beside_gate _ _ found = Translation.ok found
+  pub is_sane : (cpu : Cpu Registers)
+      → IsRunnable it.x86.setting.image is_stack cpu
+      → IsSane it.x86.setting cpu.bytes
+  is_sane _ runnable = record {
+    has_bytes = runnable.has_bytes;
+    has_image = λ address n found. (runnable.has_image address n found).0;
+    image_is_apart = λ address found. grind_qf only (image_is_mapped address found, has_bounds);
+    stack_is_mapped = λ address inside. grind_qf only (inside, has_bounds);
+  }
 
-gate_is_high : (address : Bits 64) → inBreakpointGate address ≡ true → 2 ^ 47 ≤ toNat address
-unfolding inBreakpointGate idtBase
-gate_is_high _ inside = grind_qf only inside
+  abbrev trap : ℕ
+  trap = it.linked.address (Symbol.Runtime Runtime.Overflow) + 2
 
-pub translates_beside_gate :
-    {host : Host} {image : Image} {rights : Rights} {cpu : Cpu Registers}
-    (attempt : Attempt host image rights cpu) (address : Bits 64) (access : PageAccess) (found : ℕ)
-    → found ≡ physical attempt.frame_of (toNat address)
-    → Translates attempt address access (beside_gate address access found)
-unfolding readsBreakpointGate
-translates_beside_gate attempt address
-      record { kind = AccessKind.read; privilege = Privilege.implicit; width = width } found same =
-    by_gate (inBreakpointGate address) refl
-  where
-    by_gate : (is_gate : Bool)
-        → inBreakpointGate address ≡ is_gate
-        → Translates attempt address
-            (record { kind = AccessKind.read; privilege = Privilege.implicit; width = width })
-            (cond is_gate (Translation.pageFault PageFaultCause.notPresent) (Translation.ok found))
-    by_gate true inside = λ granted.
-        absurd (omega only (gate_is_high address inside, (attempt.has_bytes _ granted).2))
-    by_gate false outside = (λ _. same, λ reads. cc only (outside, reads.0))
-translates_beside_gate _ _ record { kind = AccessKind.read; .. } _ same =
-    (λ _. same, λ reads. cc only reads.0)
-translates_beside_gate _ _ _ _ same = (λ _. same, λ reads. cc only reads.1)
+  pub traps : is_kernel_entry it.x86.setting.image trap ≡ true
+  traps =
+      let next : trap + 1 ≡ it.linked.address (Symbol.Runtime Runtime.Overflow) + 3 = omega only in
+      let low = it.x86.is_linked.has_code _ _ (it.abort_traps.byte 2 (omega only)) in
+      let high =
+        rw (← next) at (it.x86.is_linked.has_code _ _ (it.abort_traps.byte 3 (omega only))) in
+      rw (low.0, low.1, high.0, high.1)
 
--- ## Retiring
+  -- Its two arguments are these words, and all other memory is zero.
+  pub record Start (first second : ℕ) : Type 0 where
+    pub cpu : Cpu Registers
+    pub is_at : toNat cpu.registers.rip ≡ it.linked.address (Symbol.Function id)
+    pub is_called : IsCalled it.x86.setting (core cpu)
+    pub is_outermost : (core cpu).register Rsp + 8 ≡ end_of it.x86.setting.stack
+    pub returns_to_trap :
+        return_address (core cpu) ≡ it.linked.address (Symbol.Runtime Runtime.Overflow) + 2
+    pub has_first : (core cpu).register Rdi ≡ first
+    pub has_second : (core cpu).register Rsi ≡ second
+    pub has_zero : (core cpu).register Rbx ≡ 0
+    pub is_runnable : IsRunnable it.x86.setting.image is_stack cpu
+    pub is_zero :
+        (address : ℕ) → cache_address ≤ address → address < stack_address → cpu.bytes address ≡ 0
 
-abbrev pub under_way : Prog Regs → Regs → Contents → Bool → Progress
-under_way rest saved contents has_accessed = record {
-  rest = rest;
-  saved = saved;
-  contents = contents;
-  has_accessed = has_accessed;
-}
+  abbrev last_word : ℕ
+  last_word = stack_address + stack_bytes - 8
 
-mod _ {host : Host} {image : Image} {rights : Rights} {cpu : Cpu Registers}
-    (attempt : Attempt host image rights cpu) (is_present : attempt.may_page ≡ false)
-    (is_safe : (now : Progress) → GetsTo attempt now → IsSafe attempt now) where
-  abbrev Ends : Type 0
-  Ends = (now : Progress) × (last : Regs) × GetsTo attempt now × (now.rest ≡ Prog.ret last)
+  first_bytes : (address : ℕ) → ℕ
+  first_bytes address =
+      or_else (it.x86.setting.image.bytes address) (stored 8 last_word trap (λ _. 0) address)
 
-  ends : (rest : Prog Regs) (saved : Regs) (contents : Contents) (has_accessed : Bool)
-      → GetsTo attempt (under_way rest saved contents has_accessed)
-      → IsAllowed attempt rest
-      → Ends
-  ends (Prog.ret last) _ _ _ gets _ = (_, last, gets, refl)
-  ends (Prog.exit (Exit.raise (Exception.pageFault _ _ _))) _ _ _ _ allowed =
-      absurd (cc only (is_present, allowed.1))
-  ends (Prog.ask (Req.any _) next) _ _ _ gets _ =
-      let later = continues gets (picks {n = 0} omega) in
-      ends (next 0) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.choice _) next) _ _ _ gets _ =
-      let later = continues gets (chooses {taken = false} λ never. absurd (cc only never)) in
-      ends (next false) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.translate address access) next) _ _ _ gets _ =
-      let later =
-        continues gets (translates (translates_beside_gate attempt address access _ refl)) in
-      ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.fetch _) next) _ _ _ gets _ =
-      let later = continues gets fetches in ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.load _) next) _ _ _ gets _ =
-      let later = continues gets loads in ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.store _ _) next) _ _ _ gets _ =
-      let later = continues gets stores in ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.rmw _ _ _) next) _ _ _ gets _ =
-      let later = continues gets modifies in ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.fence _) next) _ _ _ gets _ =
-      let later = continues gets fences in ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.persist _) next) _ _ _ gets _ =
-      let later = continues gets saves in ends (next _) _ _ _ later (is_safe _ later).1
-  ends (Prog.ask (Req.changeTlb _) next) _ _ _ gets _ =
-      let later = continues gets flushes in ends (next _) _ _ _ later (is_safe _ later).1
-  ends _ _ _ _ _ never = absurd never
+  above_image : (address : ℕ)
+      → cache_address ≤ address
+      → first_bytes address ≡ stored 8 last_word trap (λ _. 0) address
+  unfolding first_bytes
+  above_image address is_above = grind_qf only (image_is_mapped address, is_above)
 
-  can_end : Ends
-  can_end = ends _ _ _ _ begins (is_safe _ begins).1
+  are_bytes : (address : ℕ) → first_bytes address < 256
+  unfolding first_bytes
+  are_bytes address = by_byte _ refl
+    where
+      by_byte : (found : Option ℕ)
+          → it.x86.setting.image.bytes address ≡ found
+          → or_else found (stored 8 last_word trap (λ _. 0) address) < 256
+      by_byte (some n) is = (it.image_is_low address n is).2
+      by_byte none _ = stored_is_byte 8 last_word trap address
 
-pub is_live : (machine : Host) → IsLive machine
-unfolding MayRun control_state
-is_live machine image readable writable cpu are_mapped has_code runnable may_run =
-    let can : CanAttempt image (plain readable writable) cpu = record {
-      copies_forward = runnable.copies_forward;
-      has_bytes = runnable.has_bytes;
-      is_mapped = λ address granted. grind_qf only (granted, are_mapped address, has_code address);
-      has_image = runnable.has_image;
-    } in
-    let attempt = unpaged machine can in
-    let is_safe = λ (now : Progress). may_run.1 cpu attempt now at_first in
-    let (now, last, gets, is_done) = can_end attempt refl is_safe in
-    let kept = subst (IsAllowed attempt) is_done (is_safe now gets).1 in
-    (_, retires attempt now last at_first gets is_done,
+  has_image :
+      (address n : ℕ) → it.x86.setting.image.bytes address ≡ some n → first_bytes address ≡ n
+  unfolding first_bytes
+  has_image _ _ found = rw found
+
+  pub start : (first second : ℕ) → first < 2 ^ 64 → second < 2 ^ 64 → Start first second
+  start first second first_fits second_fits =
+      let entry = it.linked.address (Symbol.Function id) in
+      let given : Given = record {
+        first = first;
+        second = second;
+        stack = last_word;
+        thread = wrap it.x86.setting.thread_pointer;
+        limit = stack_address + reserved_stack it.x86.setting.program;
+      } in
+      let cpu : Cpu Registers = record {
+        registers = registers_for entry given;
+        bytes = first_bytes;
+      } in
+      let has = has_given entry given in
+      let rsp : (core cpu).register Rsp ≡ last_word =
+        has.rsp ∙ toNat-ofNat_of_lt 64 _ (omega only) in
+      let has_room : reserved_stack it.x86.setting.program < stack_bytes = omega only in
+      let limit = has.r15 ∙ toNat-ofNat_of_lt 64 _ (omega only has_room) in
+      let returns : return_address (core cpu) ≡ trap = rw rsp (
+        load_cong 8 last_word last_word _ first_bytes
+          (λ i _. ap (◌% 256) (above_image (last_word + i) (omega only)))
+        ∙ load-stored 8 last_word trap (λ _. 0)
+        ∙ omega only it.abort_traps.in_user_space) in
       record {
-        copies_forward = ap (λ (it : Regs). it.user.flags.df) kept ∙ runnable.copies_forward;
-        has_bytes = λ address. grind_qf only (runnable.has_bytes address,
-            toNat_lt (Table.get now.contents (physical (λ page. page) address)));
-        has_image = λ address n found.
-            let before = runnable.has_image address n found in (rw before.1 before.0, before.1);
-      })
+        cpu = cpu;
+        is_at =
+            ap toNat has.rip
+            ∙ toNat-ofNat_of_lt 64 _ (omega only (symbol_is_low it.linked (Symbol.Function id)));
+        is_called = record {
+          can_return = omega only (returns, it.abort_traps.in_user_space);
+          is_aligned = omega only rsp;
+          has_thread_pointer = has.r14 ∙ toNat-ofNat_of_lt 64 _ (omega only);
+          has_limit = omega only (limit, has_bounds);
+          is_above_limit = omega only (limit, rsp, has_room);
+        };
+        is_outermost = omega only (rsp, has_bounds);
+        returns_to_trap = returns;
+        has_first = has.rdi ∙ toNat-ofNat_of_lt 64 _ first_fits;
+        has_second = has.rsi ∙ toNat-ofNat_of_lt 64 _ second_fits;
+        has_zero = has.rbx;
+        is_runnable = record {
+          copies_forward = has.copies_forward;
+          has_bytes = are_bytes;
+          has_image = λ address n found. (has_image address n found,
+              grind_qf only (it.image_is_low address n found, has_bounds));
+        };
+        is_zero = λ address high low.
+            above_image address high
+            ∙ (stored_writes 8 last_word trap λ _. 0).keeps address (omega only low);
+      }

@@ -1,17 +1,11 @@
--- expect: reject [NotASignature] T
--- message: write `fcoe r s (z. X p̄ ē) m`
--- code: coe-in-a-face T
+-- expect: reject [NotASignature] S
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A face moves a boundary term between indices by `fcoe` (docs/kernel/hits.md "Faces"). `coe` at an indexed family is another
--- term, `fcoe` after `tcoe`, and the grammar of faces does not have it.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-data T : ℕ → Type 0 where
-  pt : (n : ℕ) → T n
-  e : (a b : ℕ) (q : Path ℕ a b) (x : T a) (y : T b) → Path (T b) (coe 0 1 (i. T (q i)) x) y
+-- A `com` is never a face: a face's type is the constructor's own target, so a composite of
+-- boundary terms there is homogeneous — an `hcom` — and a change of index is an `fcoe` along the
+-- family around a boundary term (docs/kernel/hits.md "Faces"). Twin (an hcom face accepted):
+-- fixtures/surface/accept/hits/GlobularTorus.antt.
+data S : Type 0 where
+  base : S
+  loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
+  bad  : (i j : 𝕀) → S [ j = 0 ↦ com 0 1 (k. S) (loop i) [ i = 0 ↦ k. base | i = 1 ↦ k. base ] ]

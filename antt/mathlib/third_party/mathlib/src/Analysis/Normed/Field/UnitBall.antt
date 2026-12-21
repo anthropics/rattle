@@ -1,764 +1,414 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2024 Salvatore Mercuri. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Heather Macbeth
+-- Authors: Salvatore Mercuri
 -- Modified by Anthropic, 2026-12-13
 --
--- # Algebraic structures on unit balls and spheres
+-- # WithAbs for fields
 --
--- In this file we define algebraic structures (`Semigroup`, `CommSemigroup`, `Monoid`,
--- `CommMonoid`, `Group`, `CommGroup`) on `ball 𝟘 𝟙`, `closed_ball 𝟘 𝟙`, and `sphere 𝟘 𝟙`. In each
--- case we use the weakest possible class assumption on `𝕜`, from `NonUnitalSeminormedRing` to
--- `NormedField`.
+-- This extends the `WithAbs` mechanism to fields, providing a type synonym for a field which
+-- depends on an absolute value. This is useful when dealing with several absolute values on the
+-- same field.
+--
+-- In particular this allows us to define the completion of a field at a given absolute value.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Monoid.MulOneClass
-use mathlib.Algebra.Group.Monoid.NPow
-use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-from mathlib.Algebra.Group.Subsemigroup.Defs use
-    MulMemClass-to_semigroup, Subsemigroup, Subsemigroup-coded, Subsemigroup-mul_mem_class,
-    Subsemigroup-set_like, mul-mem
-use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
-from mathlib.Algebra.Group.Units.Defs use Units-computes
-use mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero
-use mathlib.Algebra.GroupWithZero.Defs.SemigroupWithZero
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.Normed.Group.BallSphere use
-    Set-Elem-involutive_neg_ball, Set-Elem-involutive_neg_closed_ball,
-    Set-Elem-involutive_neg_sphere
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Order.AbsoluteValue.Basic use AbsoluteValue, AbsoluteValue-fun_like-coe
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Analysis.Normed.Field.Basic.NormedDivisionRing
+use mathlib.Analysis.Normed.Group.Uniform.AddMonoidHomClass
 from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Analysis.Normed.Ring.WithAbs use
+    WithAbs, WithAbs-algebra, WithAbs-algebra_left, WithAbs-coded, WithAbs-comm_ring,
+    WithAbs-comm_semiring, WithAbs-has_module, WithAbs-is_scalar_tower_mid, WithAbs-module_left,
+    WithAbs-normed_ring, WithAbs-semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Instances.Parts.Data use basics, monoids, sets
+from mathlib.Instances.Parts.Analysis use
+    basics, fields, modules, normed_fields, real_line, ring_homs
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul
 from mathlib.Prelude.Algebra use
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one,
-    CommGroup, CommGroupWithZero-to_division_comm_monoid, CommMonoid, CommMonoid-to_comm_semigroup,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemigroup,
-    CommSemigroup-to_comm_magma, CommSemigroup-to_semigroup, CommSemiring-to_semiring,
-    Distrib-to_mul, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_division_semiring, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, Group, Group-to_div_inv_monoid,
-    Group-to_division_monoid, GroupWithZero-to_division_monoid, HasDistribNeg,
-    HasDistribNeg-to_involutive_neg, Int-has_nat_cast, InvolutiveNeg-to_neg, IsCancelMulZero,
-    IsCancelMulZero-to_is_left_cancel_mul_zero, IsCancelMulZero-to_is_right_cancel_mul_zero,
-    IsLeftCancelMulZero, IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsRightCancelMulZero, Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one,
-    Monoid-to_semigroup, MonoidHom-fun_like-coe, MonoidWithZero,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, Nat-has_add, NegZeroClass-to_zero,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalRing-to_non_unital_non_assoc_ring, NonUnitalRing-to_non_unital_semiring,
-    NonUnitalSemiring-to_semigroup_with_zero, Pi-has_inv, Real-floor_ring,
-    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semigroup, Semigroup-to_mul,
-    SemigroupWithZero, SemigroupWithZero-to_mul_zero_class, SemigroupWithZero-to_semigroup,
-    Semiring-to_monoid, SubNegZeroMonoid-to_neg_zero_class, Submonoid, Submonoid-coded,
-    Submonoid-set_like, Submonoid-set_like-coe, Submonoid-set_like-sort, Submonoid-submonoid_class,
-    SubmonoidClass-has_pow, SubmonoidClass-to_mul_mem_class, SubmonoidClass-to_mul_one_class,
-    SubmonoidClass-to_one_mem_class, SubtractionMonoid-to_sub_neg_zero_monoid, Units, Units-coded,
-    Units-group, ZPow-to_pow, distrib_of_semiring, div-eq-mul-inv, div-one, inv-mul_cancel, inv-one,
-    mul-le_of_le-one_left, mul-le_of_le-one_right, mul-one, mul-zero, mul_assoc,
-    mul_zero_one_class_of_semiring, one-mem, one-mul, one-pow, one-zpow, pow-succ, pow-zero,
-    zero-le-one, zero-lt-one, zero-mul, zpow-nat_cast, zpow-neg_succ, zpow-zero, #◌, -⟨◌+1⟩, ↑ℤ◌,
-    ◌^ℤ◌, ◌ˣ, ◌→*◌
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid-to_add, AddMonoid-to_zero,
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, Algebra,
+    Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_ring, DivisionRing-to_div_inv_monoid, DivisionRing-to_nn_rat_cast,
+    DivisionRing-to_rat_cast, DivisionRing-to_ring, Field, Field-to_comm_ring, Int-has_nat_cast,
+    InvOneClass-to_inv, InvOneClass-to_one, IsScalarTower, Module, Monoid-to_mul, Monoid-to_one,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NnRat-smul_division_semiring, Rat-smul_division_ring,
+    Ring-to_add_comm_group, Ring-to_int_cast, RingEquivClass-to_non_unital_ring_hom_class,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_nat_cast, SubNegMonoid-to_sub, ZSMul-to_smul, add-sub_cancel_left, algebra_map,
+    inv-one, one-div, one-ne-zero, ◌→+*◌
 from mathlib.Prelude.Analysis use
     NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring, NonUnitalSeminormedRing,
-    NonUnitalSeminormedRing-to_non_unital_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass, NormOneClass,
-    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing, NormedDivisionRing-to_division_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
-    NormedDivisionRing-to_normed_ring, NormedField, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring,
-    NormedRing-to_seminormed_ring, Real-field, Real-has_le, Real-has_lt, Real-has_one,
-    Real-is_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder, Real-ring,
-    Real-zero_le_one_class, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, SeminormedCommRing, SeminormedCommRing-to_comm_ring,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing, SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_ring,
-    mem-ball-zero_iff, mem-closed_ball-zero_iff, mem-sphere-zero_iff_norm,
-    ne-zero_of_mem-unit-sphere, norm-div, norm-inv, norm-mul, norm-mul-le, norm-one, norm-pow,
-    norm-zpow, norm_nonneg, ℝ, 𝟙ℝ, ‖◌‖
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedDivisionRing-to_normed_ring,
+    NormedField, NormedField-to_field, NormedField-to_metric_space, NormedRing-to_norm, Real-field,
+    SeminormedRing-to_pseudo_metric_space, abs-norm, norm, norm-pow, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, Div, Inv, Pow, Zero, ap, ap₂, in_eq, in_refl, law, refl, suc, sym, ℕ, ℕ#, ℤ, ↔_mp, ↔_mpr,
-    𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌*⟬◌⟭◌, ◌+◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌^⟬◌⟭◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌,
-    ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Injective, le_of_eq, le_of_lt, le_trans, lt_of_le_of_lt, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
+    Coded, ap, ap₂, fun_ext, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∙◌, ◌≡◌,
+    ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Nat-preorder, PartialOrder
 from mathlib.Prelude.Topology use
-    ContinuousMul, IsTopologicalGroup, PseudoMetricSpace, PseudoMetricSpace-to_uniform_space,
-    Submonoid-continuous_mul, Subsemigroup-continuous_mul, Subtype-topological_space,
-    UniformSpace-to_topological_space, ball, closed_ball, continuous-Subtype-val, dist_self, sphere
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
-use mathlib.Topology.Algebra.Group.Defs.ContinuousInv
-use mathlib.Topology.Algebra.Group.Defs.IsTopologicalGroup
-use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use inv₀
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use comm_magma, comm_semigroup, group
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use
-      is_cancel_mul_zero, is_left_cancel_mul_zero, is_right_cancel_mul_zero
-  pub from mathlib.Algebra.Ring.InjSurj.Injective use has_distrib_neg
-  pub from mathlib.Core.Data.Function.Injective use eq_iff', fold, «unfold»
-pub mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use mem-ball, mem-closed_ball
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-mul, map-one, map-pow
-mod Mul where
-  pub from mathlib.Base.Notation.Classes.Mul use mk
+    CompleteSpace, EMetricSpace-to_pseudo_emetric_space, LocallyCompactSpace,
+    PseudoEMetricSpace-to_uniform_space, T1Space-t0_space, Tendsto, at_top, 𝓝◌
+use mathlib.Topology.Algebra.Algebra.Continuous
+use mathlib.Topology.Algebra.Algebra.ContinuousSMul
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.GroupCompletion use UniformSpace-Completion-is_uniform_add_group
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.UniformMulAction use
+    Ring-uniform_continuous_const_smul, UniformContinuousConstSMul, uniform_continuous-const-smul
+use mathlib.Topology.Algebra.UniformMulAction.Ring
+use mathlib.Topology.Algebra.UniformMulAction.UniformContinuousConstSMul
+from mathlib.Topology.Algebra.UniformRing use
+    UniformSpace-Completion-algebra, UniformSpace-Completion-comm_ring,
+    UniformSpace-Completion-continuous_mul, UniformSpace-Completion-ring
+use mathlib.Topology.Compactness.LocallyCompact.IsClosedEmbedding
+from mathlib.Topology.MetricSpace.Completion use UniformSpace-Completion-metric_space
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.MetricSpace.Isometry use Isometry
+from mathlib.Topology.UniformSpace.Completion use
+    UniformSpace-Completion-coded, UniformSpace-Completion-complete_space,
+    UniformSpace-Completion-uniform_space
 
-mod Set where
-  pub mod Elem where
-    pub from mathlib.Analysis.Normed.Group.BallSphere.Set.Elem use
-        involutive_neg_ball, involutive_neg_closed_ball, involutive_neg_sphere
+pub mod AbsoluteValue where
+  pub from mathlib.Analysis.Normed.Field.Basic.AbsoluteValue use to_normed_field
+  pub from mathlib.Analysis.Normed.Ring.WithAbs.AbsoluteValue use LiesOver
+  pub from mathlib.Topology.Algebra.Ring.Basic.AbsoluteValue use comp_apply
+  unfoldable pub from mathlib.Analysis.Normed.Ring.WithAbs.AbsoluteValue use under
 
-pub mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use mem-mk
-  pub from mathlib.Topology.Algebra.Monoid.Submonoid use continuous_mul
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use subtype
+  pub mod LiesOver where
+    pub from mathlib.Analysis.Normed.Ring.WithAbs.AbsoluteValue.LiesOver use under-eq
 
-pub mod Subsemigroup where
-  pub from mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup use mem-mk
-  pub from mathlib.Topology.Algebra.Monoid.Subsemigroup use continuous_mul
+mod AlgEquiv where
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use symm
+  pub from mathlib.FieldTheory.Separable.AlgEquiv use Algebra-is_separable
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, coe_prop, val-Injective
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use Algebra-ext, smul_def
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
 
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-div-eq-div-val, val-inv-eq-inv-val
-  pub from mathlib.Algebra.Group.Units.Hom.Units use val-zpow-eq-zpow-val
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use lift_right
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
+  pub mod IsSeparable where
+    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use of_equiv-equiv
 
-pub mod Subsemigroup where
-  mod _ {ℓ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ where
-    -- ### Algebraic structures on `ball 𝟘 𝟙`
+mod Equiv where
+  pub from mathlib.Algebra.Field.TransferInstance.Equiv use field
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective
+  unfoldable pub from mathlib.Algebra.Ring.TransferInstance.Equiv use ring_equiv
 
-    -- Unit ball in a non-unital seminormed ring as a bundled `Subsemigroup`.
-    unfoldable pub unit_ball : Subsemigroup 𝕜
-    unit_ball = record {
-      carrier = ball 𝟘 𝟙;
-      mul_mem'' = λ a b hx hy. mem-ball-zero_iff.1 (
-          lt_of_le_of_lt (norm-mul-le a b) (
-            lt_of_le_of_lt
-              (mul-le_of_le-one_right (norm_nonneg a) (le_of_lt (mem-ball-zero_iff.0 hy)))
-              (mem-ball-zero_iff.0 hx)));
+mod Isometry where
+  pub from mathlib.Topology.MetricSpace.Completion.Isometry use Completion-extension
+  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use
+      continuous, is_closed_embedding, uniform_continuous
+
+mod Module where
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use equiv, of_restrict_scalars-Finite
+
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use ext
+
+mod Tendsto where
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use iff_norm-sub-Tendsto-zero
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-nhds-zero_iff
+  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use inv_iff₀
+
+mod UniformContinuous where
+  pub from mathlib.Topology.Algebra.IsUniformGroup.Defs.UniformContinuous use
+      AddMonoidHom_of_Continuous
+  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp
+
+mod UniformSpace where
+  pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
+
+  pub mod Completion where
+    pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use map_ring_hom-coe
+    pub from mathlib.Topology.MetricSpace.Completion.UniformSpace.Completion use
+        Isometry-map_ring_hom
+    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
+        UniformContinuous-coe, coded, extension_unique
+    unfoldable pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
+        coe_ring_hom, extension_hom, map_ring_hom
+
+pub mod WithAbs where
+  pub from mathlib.Analysis.Normed.Ring.WithAbs.WithAbs use
+      alg_equiv, comm_ring, equiv_symm_apply, linear_equiv, norm-eq_apply_of_abs, normed_ring,
+      to_abs
+  unfoldable pub from mathlib.Analysis.Normed.Ring.WithAbs.WithAbs use equiv, map
+
+pub mod WithAbs where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    instance abbrev pub field {κ} :
+        {S : Type κ} ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ ⦃fR : Field R⦄ (v : AbsoluteValue R S)
+        → Field (WithAbs v)
+    field v =
+        let F = Equiv.field (equiv v).to_equiv in
+        record F {
+          to_comm_ring = comm_ring v;
+          div_eq_mul_inv' = unfold equiv in F.div_eq_mul_inv';
+          zpow_zero'' = unfold equiv in F.zpow_zero'';
+          zpow_succ'' = unfold equiv in F.zpow_succ'';
+          zpow_neg'' = unfold equiv in F.zpow_neg'';
+          to_nontrivial' = unfold equiv in F.to_nontrivial';
+          mul_inv_cancel' = unfold equiv in F.mul_inv_cancel';
+          inv_zero' = unfold equiv in F.inv_zero';
+          nnrat_cast_def' = unfold equiv in F.nnrat_cast_def';
+          nnqsmul_def' = unfold equiv in F.nnqsmul_def';
+          rat_cast_def' = unfold equiv in F.rat_cast_def';
+          qsmul_def' = unfold equiv in F.qsmul_def';
+        }
+
+    instance abbrev pub normed_field :
+        ⦃fR : Field R⦄ (v : AbsoluteValue R ℝ) → NormedField (WithAbs v)
+    normed_field v = record {
+      to_norm = (normed_ring v).to_norm;
+      to_field = field v;
+      to_metric_space = (normed_ring v).to_metric_space;
+      dist_eq' = (normed_ring v).dist_eq';
+      norm_mul' =
+          unfold DFunLike.coe Equiv.ring_equiv equiv norm in
+          let instance iv = AbsoluteValue.to_normed_field v in
+          let instance iv' = Equiv.field (equiv v).to_equiv in
+          (NormedDivisionRing.induced (WithAbs v) R (Equiv.ring_equiv (equiv v).to_equiv)
+            (Equiv.injective (equiv v).to_equiv)).norm_mul';
     }
 
-    pub mem-unit_ball : {x : 𝕜} → x ∈ unit_ball ↔ ‖ x ‖ < 𝟙
-    unfolding unit_ball
-    mem-unit_ball = Iff.trans (mem-mk _) mem-ball-zero_iff
-
-pub mod Metric where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    instance abbrev pub unit_ball-semigroup :
-        ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ → Semigroup (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-    unit_ball-semigroup = record {
-      to_mul = record {
-        mul = λ a b. (a.0 * b.0,
-            unfold SetLike.coe Subsemigroup.unit_ball ◌∈ᵖ◌ in
-              mul-mem {s = Subsemigroup.unit_ball 𝕜} a.1 b.1);
-      };
-      mul_assoc' = λ a b c. in_eq (Subtype.ext (mul_assoc a.0 b.0 c.0));
-    }
-
-    instance pub unit_ball-continuous_mul :
-        ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ → ContinuousMul (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-    unfolding SetLike.coe Subsemigroup.unit_ball ◌∈ᵖ◌
-    unit_ball-continuous_mul = Subsemigroup.continuous_mul (Subsemigroup.unit_ball 𝕜)
-
-    instance abbrev pub unit_ball-comm_semigroup :
-        ⦃r𝕜 : SeminormedCommRing 𝕜⦄ → CommSemigroup (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-    unit_ball-comm_semigroup = record {
-      to_semigroup = unit_ball-semigroup;
-      mul_comm' =
-          unfold SetLike.coe Subsemigroup.unit_ball ◌∈ᵖ◌ in
-          (Injective.comm_magma
-            ⦃mulM₁ = (MulMemClass.to_semigroup (Subsemigroup.unit_ball 𝕜)).to_mul⦄ (λ a. a.0)
-            Subtype.coe-Injective λ _ _. in_refl).mul_comm';
-    }
-
-    mod _ ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ where
-      pub unit_ball-has_distrib_neg-neg : (a : ↥ (ball (𝟘 {α = 𝕜}) 𝟙)) → (- a).0 ≐ - a.0
-      unfolding Subtype.map
-      unit_ball-has_distrib_neg-neg _ = in_refl
-
-      instance abbrev pub unit_ball-has_distrib_neg : HasDistribNeg (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_ball-has_distrib_neg =
-          record (Injective.has_distrib_neg (λ (s : ↥ (ball (𝟘 {α = 𝕜}) 𝟙)). s.0)
-            Subtype.coe-Injective unit_ball-has_distrib_neg-neg λ _ _. in_refl) {
-              to_involutive_neg = Set.Elem.involutive_neg_ball;
-            }
-
-      pub unit_ball-coe-mul : (x y : ↥ (ball (𝟘 {α = 𝕜}) 𝟙)) → (x * y).0 ≡ x.0 * y.0
-      unit_ball-coe-mul x y = refl
-
-    mod _ ⦃zero𝕜 : Zero 𝕜⦄ ⦃met𝕜 : PseudoMetricSpace 𝕜⦄ where
-      instance abbrev pub unit_ball-has_zero : Zero (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_ball-has_zero = record {
-        zero =
-            (𝟘, unfold law in simp (mem-ball, dist_self) (zero-lt-one ⦃h = NeZero.char_zero_one⦄));
-      }
-
-      pub unit_ball-coe-zero : (𝟘 {α = ↥ (ball (𝟘 {α = 𝕜}) 𝟙)}).0 ≡ 𝟘
-      unit_ball-coe-zero = refl
-
-      pub unit_ball-coe-eq-zero : {a : ↥ (ball (𝟘 {α = 𝕜}) 𝟙)} → a.0 ≡ 𝟘 ↔ a ≡ 𝟘
-      unit_ball-coe-eq-zero = Injective.eq_iff' Subtype.val-Injective unit_ball-coe-zero
-
-    mod _ ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ where
-      instance abbrev pub unit_ball-semigroup_with_zero : SemigroupWithZero (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_ball-semigroup_with_zero = record {
-        to_semigroup = unit_ball-semigroup;
-        to_zero = unit_ball-has_zero;
-        zero_mul' =
-            unfold SetLike.coe Subsemigroup.unit_ball ◌∈ᵖ◌ in
-            λ x. in_eq (Subtype.ext (zero-mul x.0));
-        mul_zero' =
-            unfold SetLike.coe Subsemigroup.unit_ball ◌∈ᵖ◌ in
-            λ x. in_eq (Subtype.ext (mul-zero x.0));
-      }
-
-      instance pub unit_ball-is_left_cancel_mul_zero :
-          ⦃lcmz𝕜 : IsLeftCancelMulZero 𝕜⦄ → IsLeftCancelMulZero (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_ball-is_left_cancel_mul_zero =
-          Injective.is_left_cancel_mul_zero _ Subtype.val-Injective refl λ _ _. refl
-
-      instance pub unit_ball-is_right_cancel_mul_zero :
-          ⦃rcmz𝕜 : IsRightCancelMulZero 𝕜⦄ → IsRightCancelMulZero (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_ball-is_right_cancel_mul_zero =
-          Injective.is_right_cancel_mul_zero _ Subtype.val-Injective refl λ _ _. refl
-
-      instance pub unit_ball-is_cancel_mul_zero :
-          ⦃cmz𝕜 : IsCancelMulZero 𝕜⦄ → IsCancelMulZero (↥ (ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_ball-is_cancel_mul_zero = IsCancelMulZero.mk
-
-pub from Metric use
-    unit_ball-semigroup as Metric-unit_ball-semigroup,
-    unit_ball-continuous_mul as Metric-unit_ball-continuous_mul,
-    unit_ball-comm_semigroup as Metric-unit_ball-comm_semigroup,
-    unit_ball-has_distrib_neg as Metric-unit_ball-has_distrib_neg,
-    unit_ball-has_zero as Metric-unit_ball-has_zero,
-    unit_ball-semigroup_with_zero as Metric-unit_ball-semigroup_with_zero,
-    unit_ball-is_left_cancel_mul_zero as Metric-unit_ball-is_left_cancel_mul_zero,
-    unit_ball-is_right_cancel_mul_zero as Metric-unit_ball-is_right_cancel_mul_zero,
-    unit_ball-is_cancel_mul_zero as Metric-unit_ball-is_cancel_mul_zero
-
--- ### Algebraic instances for `closed_ball 𝟘 𝟙`
-
-pub mod Subsemigroup where
-  -- Closed unit ball in a non-unital seminormed ring as a bundled `Subsemigroup`.
-  unfoldable pub unit_closed_ball {ℓ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ → Subsemigroup 𝕜
-  unit_closed_ball 𝕜 = record {
-    carrier = closed_ball 𝟘 𝟙;
-    mul_mem'' = λ a b hx hy. ↔_mpr mem-closed_ball-zero_iff (
-        le_trans (norm-mul-le a b) (
-          le_trans (mul-le_of_le-one_left (norm_nonneg b) (↔_mp mem-closed_ball-zero_iff hx))
-            (↔_mp mem-closed_ball-zero_iff hy)));
-  }
-
-pub mod Metric where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    mod _ ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ where
-      instance abbrev pub unit_closed_ball-semigroup : Semigroup (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_closed_ball-semigroup = record {
-        to_mul = record {
-          mul = λ a b. (a.0 * b.0,
-              unfold SetLike.coe Subsemigroup.unit_closed_ball ◌∈ᵖ◌ in
-                mul-mem {s = Subsemigroup.unit_closed_ball 𝕜} a.1 b.1);
-        };
-        mul_assoc' =
-            unfold SetLike.coe Subsemigroup.unit_closed_ball ◌∈ᵖ◌ in
-            λ a b c. in_eq (Subtype.ext (mul_assoc a.0 b.0 c.0));
-      }
-
-      pub unit_closed_ball-has_distrib_neg-neg :
-          (a : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)) → (- a).0 ≐ - a.0
-      unfolding Subtype.map
-      unit_closed_ball-has_distrib_neg-neg _ = in_refl
-
-      instance abbrev pub unit_closed_ball-has_distrib_neg :
-          HasDistribNeg (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_closed_ball-has_distrib_neg =
-          record (Injective.has_distrib_neg (λ (s : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)). s.0)
-            Subtype.coe-Injective unit_closed_ball-has_distrib_neg-neg λ _ _. in_refl) {
-              to_involutive_neg = Set.Elem.involutive_neg_closed_ball;
-            }
-
-      instance pub unit_closed_ball-continuous_mul : ContinuousMul (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-      unfolding SetLike.coe Subsemigroup.unit_closed_ball ◌∈ᵖ◌
-      unit_closed_ball-continuous_mul =
-          Subsemigroup.continuous_mul (Subsemigroup.unit_closed_ball 𝕜)
-
-      pub unit_closed_ball-coe-mul : (x y : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)) → (x * y).0 ≡ x.0 * y.0
-      unit_closed_ball-coe-mul x y = refl
-
-    mod _ ⦃zero𝕜 : Zero 𝕜⦄ ⦃met𝕜 : PseudoMetricSpace 𝕜⦄ where
-      pub unit_closed_ball-has_zero-zero-mem-closed_ball : 𝟘 {α = 𝕜} ∈ closed_ball (𝟘 {α = 𝕜}) 𝟙
-      unit_closed_ball-has_zero-zero-mem-closed_ball = simp (mem-closed_ball, dist_self) zero-le-one
-
-      instance abbrev pub unit_closed_ball-has_zero : Zero (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_closed_ball-has_zero = record {
-        zero = (𝟘, unit_closed_ball-has_zero-zero-mem-closed_ball);
-      }
-
-      pub unit_closed_ball-coe-zero : (𝟘 {α = ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)}).0 ≡ 𝟘
-      unit_closed_ball-coe-zero = refl
-
-      pub unit_closed_ball-coe-eq-zero : {a : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)} → a.0 ≡ 𝟘 ↔ a ≡ 𝟘
-      unit_closed_ball-coe-eq-zero =
-          Injective.eq_iff' Subtype.val-Injective unit_closed_ball-coe-zero
-
-    instance abbrev pub unit_closed_ball-semigroup_with_zero :
-        ⦃r𝕜 : NonUnitalSeminormedRing 𝕜⦄ → SemigroupWithZero (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-    unit_closed_ball-semigroup_with_zero = record {
-      to_semigroup = unit_closed_ball-semigroup;
-      to_zero = unit_closed_ball-has_zero;
-      zero_mul' =
-          unfold SetLike.coe Subsemigroup.unit_closed_ball ◌∈ᵖ◌ in
-          λ x. in_eq (Subtype.ext (zero-mul x.0));
-      mul_zero' =
-          unfold SetLike.coe Subsemigroup.unit_closed_ball ◌∈ᵖ◌ in
-          λ x. in_eq (Subtype.ext (mul-zero x.0));
-    }
-
-pub from Metric use
-    unit_closed_ball-semigroup as Metric-unit_closed_ball-semigroup,
-    unit_closed_ball-has_distrib_neg as Metric-unit_closed_ball-has_distrib_neg,
-    unit_closed_ball-continuous_mul as Metric-unit_closed_ball-continuous_mul,
-    unit_closed_ball-has_zero as Metric-unit_closed_ball-has_zero,
-    unit_closed_ball-semigroup_with_zero as Metric-unit_closed_ball-semigroup_with_zero
-
-pub mod Submonoid where
-  mod _ {ℓ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄ where
-    -- Closed unit ball in a seminormed ring as a bundled `Submonoid`.
-    unfoldable pub unit_closed_ball : Submonoid 𝕜
-    unfolding Subsemigroup.unit_closed_ball
-    unit_closed_ball = record {
-      to_subsemigroup = record {
-        carrier = closed_ball 𝟘 𝟙;
-        mul_mem'' = (Subsemigroup.unit_closed_ball 𝕜).mul_mem'';
-      };
-      one_mem'' = ↔_mpr mem-closed_ball-zero_iff (le_of_eq (norm-one {α = 𝕜}));
-    }
-
-    pub mem-unit_closed_ball : {x : 𝕜} → x ∈ unit_closed_ball ↔ ‖ x ‖ ≤ 𝟙
-    unfolding unit_closed_ball
-    mem-unit_closed_ball =
-        Iff.trans (mem-mk _) (Iff.trans (Subsemigroup.mem-mk _) mem-closed_ball-zero_iff)
-
-pub mod Metric where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄ where
-      pub unit_closed_ball-monoid-npow-zero-coe-mem :
-          (x : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)) → x.0 ∈ Submonoid.unit_closed_ball 𝕜
-      unfolding SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌
-      unit_closed_ball-monoid-npow-zero-coe-mem x = x.1
-
-      pub unit_closed_ball-monoid-npow-zero-pow-mem : (n : ℕ) (x : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-          → (⟮ x.0 ∶ (◌∈ᵖ Submonoid.unit_closed_ball 𝕜) ， (unfold SetLike.coe
-                  Submonoid.unit_closed_ball ◌∈ᵖ◌ in
-                x.1) ⟯
-              ^ n).0
-            ∈ closed_ball (𝟘 {α = 𝕜}) 𝟙
-      unfolding Submonoid.unit_closed_ball
-      unit_closed_ball-monoid-npow-zero-pow-mem n x =
-          unfold SetLike.coe ◌∈ᵖ◌ in
-          ((x.0, x.1) ^⟬ SubmonoidClass.has_pow (Submonoid.unit_closed_ball 𝕜) ⟭ n).1
-
-      pub unit_closed_ball-monoid-one-mem : 𝟙 {α = 𝕜} ∈ closed_ball (𝟘 {α = 𝕜}) 𝟙
-      unfolding SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌
-      unit_closed_ball-monoid-one-mem = one-mem (Submonoid.unit_closed_ball 𝕜)
-
-      pub unit_closed_ball-monoid-npow-zero : (x : ↥ (closed_ball (𝟘 {α = 𝕜}) (𝟙 {α = ℝ})))
-          → ◌^ₙ◌
-              ⦃i = NPow.to_pow {M = ↥ (closed_ball (𝟘 {α = 𝕜}) (𝟙 {α = ℝ}))}
-                ⦃npM = NPow.mk λ n x.
-                  ((⟮ x.0 ∶ (◌∈ᵖ Submonoid.unit_closed_ball
-                        𝕜) ， unit_closed_ball-monoid-npow-zero-coe-mem x ⟯
-                      ^ n).0,
-                    unit_closed_ball-monoid-npow-zero-pow-mem n x)⦄⦄
-              x
-              (ℕ# 0)
-            ≐ (𝟙 {α = 𝕜}, unit_closed_ball-monoid-one-mem)
-      unit_closed_ball-monoid-npow-zero x =
-          in_eq (Injective.unfold Subtype.coe-Injective _ _ (pow-zero x.0))
-
-      pub unit_closed_ball-monoid-npow-succ :
-          let l = SubmonoidClass.has_pow (Submonoid.unit_closed_ball 𝕜) in
-          (n : ℕ) (x : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-          → x
-              ^⟬ NPow.to_pow {M = ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)}
-                  ⦃npM = NPow.mk λ n x.
-                    (((x.0, unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in x.1) ^⟬ l ⟭ n).0,
-                      unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in
-                        let l' = SubmonoidClass.has_pow {M = 𝕜} (Submonoid.unit_closed_ball 𝕜) in
-                        ((x.0, x.1) ^⟬ l' ⟭ n).1)⦄ ⟭
-                (n + 1)
-            ≐ (((x.0, unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in x.1) ^⟬ l ⟭ n).0,
-                unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in
-                  let l' = SubmonoidClass.has_pow {M = 𝕜} (Submonoid.unit_closed_ball 𝕜) in
-                  ((x.0, x.1) ^⟬ l' ⟭ n).1)
-              * x
-      unit_closed_ball-monoid-npow-succ n x =
-          in_eq (Injective.unfold Subtype.coe-Injective _ _ (pow-succ x.0 n))
-
-      instance abbrev pub unit_closed_ball-monoid : Monoid (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_closed_ball-monoid = record {
-        to_one = record { one = (𝟙, unit_closed_ball-monoid-one-mem) };
-        to_mul = SemigroupWithZero.to_mul_zero_class.to_mul;
-        mul_assoc' = unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in M.mul_assoc';
-        one_mul' = unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in M.one_mul';
-        mul_one' = unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in M.mul_one';
-        to_npow = record {
-          npow = λ n x.
-              ((◌^◌ ⦃i = SubmonoidClass.has_pow (Submonoid.unit_closed_ball 𝕜)⦄
-                  ⟮ x.0 ， unit_closed_ball-monoid-npow-zero-coe-mem x ⟯ n).0,
-                unit_closed_ball-monoid-npow-zero-pow-mem n x);
-        };
-        npow_zero' = unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in M.npow_zero';
-        npow_succ' = unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in M.npow_succ';
-      }
-        where
-          M : Monoid (↥ Submonoid.unit_closed_ball 𝕜)
-          M = SubmonoidClass.to_monoid (Submonoid.unit_closed_ball 𝕜)
-
-    instance abbrev pub unit_closed_ball-comm_monoid :
-        ⦃r𝕜 : SeminormedCommRing 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄
-        → CommMonoid (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-    unit_closed_ball-comm_monoid = record {
-      to_monoid = unit_closed_ball-monoid;
-      mul_comm' =
-          unfold SetLike.coe Submonoid.unit_closed_ball ◌∈ᵖ◌ in
-          let l = SubmonoidClass.to_mul_one_class (Submonoid.unit_closed_ball 𝕜) in
-          (Injective.comm_semigroup ⦃mulM₁ = (MulOneClass.to_mul_one ⦃i = l⦄).to_mul⦄ (λ a. a.0)
-            Subtype.coe-Injective λ _ _. in_refl).mul_comm';
-    }
-
-    mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄ where
-      pub unit_closed_ball-coe-one : (𝟙 {α = ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)}).0 ≡ 𝟙
-      unit_closed_ball-coe-one = refl
-
-      pub unit_closed_ball-coe-eq-one : {a : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)} → a.0 ≡ 𝟙 ↔ a ≡ 𝟙
-      unit_closed_ball-coe-eq-one = Injective.eq_iff' Subtype.val-Injective unit_closed_ball-coe-one
-
-      pub unit_closed_ball-coe-pow :
-          (x : ↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙)) (n : ℕ) → (x ^ n).0 ≡ x.0 ^ n
-      unit_closed_ball-coe-pow x n = refl
-
-      instance abbrev pub unit_closed_ball-monoid_with_zero :
-          MonoidWithZero (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-      unit_closed_ball-monoid_with_zero = record {
-        to_monoid = unit_closed_ball-monoid;
-        to_zero = unit_closed_ball-semigroup_with_zero.to_zero;
-        zero_mul' = unit_closed_ball-semigroup_with_zero.zero_mul';
-        mul_zero' = unit_closed_ball-semigroup_with_zero.mul_zero';
-      }
-
-    instance pub unit_closed_ball-is_cancel_mul_zero :
-        ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃cmz𝕜 : IsCancelMulZero 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄
-        → IsCancelMulZero (↥ (closed_ball (𝟘 {α = 𝕜}) 𝟙))
-    unit_closed_ball-is_cancel_mul_zero =
-        Injective.is_cancel_mul_zero _ Subtype.val-Injective refl λ _ _. refl
-
-pub from Metric use
-    unit_closed_ball-monoid as Metric-unit_closed_ball-monoid,
-    unit_closed_ball-comm_monoid as Metric-unit_closed_ball-comm_monoid,
-    unit_closed_ball-monoid_with_zero as Metric-unit_closed_ball-monoid_with_zero,
-    unit_closed_ball-is_cancel_mul_zero as Metric-unit_closed_ball-is_cancel_mul_zero
-
-pub mod Submonoid where
-  mod _ {ℓ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃nm𝕜 : NormMulClass 𝕜⦄
-      ⦃no𝕜 : NormOneClass 𝕜⦄ where
-    -- ### Algebraic instances on the unit sphere
-
-    -- Unit sphere in a seminormed ring (with strictly multiplicative norm) as a bundled
-    -- `Submonoid`.
-    unfoldable pub unit_sphere : Submonoid 𝕜
-    unit_sphere = record {
-      to_subsemigroup = record {
-        carrier = sphere 𝟘 𝟙;
-        mul_mem'' = λ _ _ hx hy. mem-sphere-zero_iff_norm.1 (
-            simp (norm-mul, mem-sphere-zero_iff_norm.0 hx, mem-sphere-zero_iff_norm.0 hy,
-              mul-one {M = ℝ} _));
-      };
-      one_mem'' = mem-sphere-zero_iff_norm.1 (norm-one {α = 𝕜});
-    }
-
-    pub coe-unit_sphere : ⟦ unit_sphere ⟧ ≡ sphere 𝟘 𝟙
-    unfolding SetLike.coe unit_sphere
-    coe-unit_sphere = refl
-
-pub mod Metric where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    mod _ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ where
-      instance abbrev pub unit_sphere-has_inv : Inv (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-      unit_sphere-has_inv = record {
-        inv = λ x. (x.0 ⁻¹,
-            unfold law in
-              mem-sphere-zero_iff_norm.1 (rw (norm-inv, mem-sphere-zero_iff_norm.0 x.1, inv-one)));
-      }
-
-      pub unit_sphere-coe-inv : (x : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → (x ⁻¹).0 ≡ x.0 ⁻¹
-      unit_sphere-coe-inv x = refl
-
-      instance abbrev pub unit_sphere-has_div : Div (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-      unit_sphere-has_div = record {
-        div = λ x y. (x.0 / y.0,
-            unfold law in
-              mem-sphere-zero_iff_norm.1 (
-                rw (norm-div, mem-sphere-zero_iff_norm.0 x.1, mem-sphere-zero_iff_norm.0 y.1,
-                  div-one 𝟙ℝ)));
-      }
-
-      pub unit_sphere-coe-div : (x y : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → (x / y).0 ≡ x.0 / y.0
-      unit_sphere-coe-div x y = refl
-
-      pub unit_sphere-has_zpow-zpow-mem-sphere :
-          (x : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) (n : ℤ) → x.0 ^ n ∈ sphere (𝟘 {α = 𝕜}) 𝟙
-      unit_sphere-has_zpow-zpow-mem-sphere x n =
-          mem-sphere-zero_iff_norm.1
-            (rw (norm-zpow, mem-sphere-zero_iff_norm.0 x.1, one-zpow {α = ℝ} n))
-
-      instance abbrev pub unit_sphere-has_zpow : Pow (↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) ℤ
-      unit_sphere-has_zpow = record {
-        pow = λ x n. (x.0 ^ n, unit_sphere-has_zpow-zpow-mem-sphere x n);
-      }
-
-      pub unit_sphere-coe-zpow : (x : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) (n : ℤ) → (x ^ n).0 ≡ x.0 ^ n
-      unit_sphere-coe-zpow x n = refl
-
-    mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃nm𝕜 : NormMulClass 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄ where
-      pub unit_sphere-monoid-npow-succ :
-          let l = SubmonoidClass.has_pow {M = 𝕜} (Submonoid.unit_sphere 𝕜) in
-          (n : ℕ) (x : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-          → x
-              ^⟬ NPow.to_pow {M = ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)}
-                  ⦃npM = NPow.mk λ n x.
-                    (((x.0, unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in x.1) ^⟬ l ⟭ n).0,
-                      unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-                        let l' = SubmonoidClass.has_pow {M = 𝕜} (Submonoid.unit_sphere 𝕜) in
-                        ((x.0, x.1) ^⟬ l' ⟭ n).1)⦄ ⟭
-                (n + 1)
-            ≐ (((x.0, unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in x.1) ^⟬ l ⟭ n).0,
-                unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-                  let l' = SubmonoidClass.has_pow {M = 𝕜} (Submonoid.unit_sphere 𝕜) in
-                  ((x.0, x.1) ^⟬ l' ⟭ n).1)
-              *⟬ Mul.mk (λ (a b : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)). (a.0 * b.0,
-                  unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-                    mul-mem {s = Submonoid.unit_sphere 𝕜}
-                      {a = (⟮ a.0 ∶ (◌∈ᵖ Submonoid.unit_sphere 𝕜) ， a.1 ⟯).0}
-                      {b = (⟮ b.0 ∶ (◌∈ᵖ Submonoid.unit_sphere 𝕜) ， b.1 ⟯).0}
-                      (⟮ a.0 ∶ (◌∈ᵖ Submonoid.unit_sphere 𝕜) ， a.1 ⟯).1
-                      (⟮ b.0 ∶ (◌∈ᵖ Submonoid.unit_sphere 𝕜) ， b.1 ⟯).1)) ⟭
-                x
-      unit_sphere-monoid-npow-succ n x =
-          unfold SetLike.coe ◌∈ᵖ◌ in
-          in_eq (Injective.unfold Subtype.coe-Injective _ _ (rw pow-succ refl))
-
-      instance abbrev pub unit_sphere-monoid : Monoid (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-      unit_sphere-monoid = record {
-        to_one = record { one = (𝟙, mem-sphere-zero_iff_norm.1 (norm-one {α = 𝕜})) };
-        to_mul = record {
-          mul = λ a b. (a.0 * b.0,
-              mem-sphere-zero_iff_norm.1 (
-                rw (norm-mul, mem-sphere-zero_iff_norm.0 a.1, mem-sphere-zero_iff_norm.0 b.1)
-                  (mul-one 𝟙)));
-        };
-        mul_assoc' = λ a b c. in_eq (Subtype.ext (mul_assoc a.0 b.0 c.0));
-        one_mul' = λ a. in_eq (Subtype.ext (one-mul a.0));
-        mul_one' = λ a. in_eq (Subtype.ext (mul-one a.0));
-        to_npow = record {
-          npow = λ n x. (x.0 ^ₙ n,
-              mem-sphere-zero_iff_norm.1
-                (rw (norm-pow x.0 n, mem-sphere-zero_iff_norm.0 x.1) (one-pow n)));
-        };
-        npow_zero' = λ x. in_eq (Subtype.ext (Monoid.npow-zero x.0));
-        npow_succ' = λ n x. in_eq (Subtype.ext (Monoid.npow-succ n x.0));
-      }
-
-    instance abbrev pub unit_sphere-comm_monoid :
-        ⦃r𝕜 : SeminormedCommRing 𝕜⦄ ⦃nm𝕜 : NormMulClass 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄
-        → CommMonoid (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-    unit_sphere-comm_monoid = record {
-      to_monoid = unit_sphere-monoid;
-      mul_comm' =
-          unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-          let l = SubmonoidClass.to_mul_one_class (Submonoid.unit_sphere 𝕜) in
-          (Injective.comm_semigroup ⦃mulM₁ = (MulOneClass.to_mul_one ⦃i = l⦄).to_mul⦄ (λ a. a.0)
-            Subtype.coe-Injective λ _ _. in_refl).mul_comm';
-    }
-
-    mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃nm𝕜 : NormMulClass 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄ where
-      pub unit_sphere-coe-one : (𝟙 {α = ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)}).0 ≡ 𝟙
-      unit_sphere-coe-one = refl
-
-      pub unit_sphere-coe-mul : (x y : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → (x * y).0 ≡ x.0 * y.0
-      unit_sphere-coe-mul x y = refl
-
-      pub unit_sphere-coe-pow : (x : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) (n : ℕ) → (x ^ n).0 ≡ x.0 ^ n
-      unit_sphere-coe-pow x n = refl
-
-pub from Metric use
-    unit_sphere-has_inv as Metric-unit_sphere-has_inv,
-    unit_sphere-has_div as Metric-unit_sphere-has_div,
-    unit_sphere-has_zpow as Metric-unit_sphere-has_zpow,
-    unit_sphere-monoid as Metric-unit_sphere-monoid,
-    unit_sphere-comm_monoid as Metric-unit_sphere-comm_monoid
-
--- Monoid homomorphism from the unit sphere in a normed division ring to the group of units.
-unfoldable pub unit_sphere_to_units {ℓ} :
-    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ → ↥ (sphere (𝟘 {α = 𝕜}) 𝟙) →* 𝕜 ˣ
-unfolding DFunLike.coe SetLike.coe Submonoid.unit_sphere Submonoid.subtype Units.mk0 ◌∈ᵖ◌
-unit_sphere_to_units 𝕜 =
-    Units.lift_right (Submonoid.subtype (Submonoid.unit_sphere 𝕜))
-      (λ x. Units.mk0 x.0 (ne-zero_of_mem-unit-sphere x)) λ _. in_refl
-
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ where
-  pub unit_sphere_to_units_apply_coe :
-      (x : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → (⟦ unit_sphere_to_units 𝕜 ⟧ x).val ≡ x.0
-  unfolding DFunLike.coe Units.lift_right unit_sphere_to_units
-  unit_sphere_to_units_apply_coe x = refl
-
-  pub unit_sphere_to_units-Injective : Injective ⟦ unit_sphere_to_units 𝕜 ⟧
-  unfolding DFunLike.coe Units.lift_right unit_sphere_to_units
-  unit_sphere_to_units-Injective = Injective.fold λ x y h. Subtype.ext (ap Units.val h)
-
-pub mod Metric where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ where
-    pub unit_sphere-group-zpow-zero' : (a : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → a ^ℤ # 0 ≐ 𝟙
-    unfolding Units.lift_right unit_sphere_to_units
-    unit_sphere-group-zpow-zero' x = in_eq (
-        Injective.unfold unit_sphere_to_units-Injective _ _ (
-          Units.ext (sym (Units.val-zpow-eq-zpow-val _ (# 0)))
-          ∙ zpow-zero (⟦ unit_sphere_to_units 𝕜 ⟧ x)
-          ∙ Units.ext refl))
-
-    pub unit_sphere-group-zpow-succ' :
-        (n : ℕ) (a : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → a ^ ↑ℤ (suc n) ≐ a ^ ↑ℤ n * a
-    unfolding Units.lift_right unit_sphere_to_units Units-computes
-    unit_sphere-group-zpow-succ' n x =
-        let u = ⟦ unit_sphere_to_units 𝕜 ⟧ in
-        in_eq (
-          Injective.unfold unit_sphere_to_units-Injective _ _ (
-            Units.ext (sym (Units.val-zpow-eq-zpow-val (u x) (↑ℤ suc n)))
-            ∙ zpow-nat_cast (u x) (suc n)
-            ∙ pow-succ (u x) n
-            ∙ ap (◌* u x) (
-                sym (zpow-nat_cast (u x) n)
-                ∙ sym (Units.ext (sym (Units.val-zpow-eq-zpow-val (u x) (↑ℤ n)))))
-            ∙ Units.ext {u = u (x ^ ↑ℤ n) * u x} refl))
-
-    pub unit_sphere-group-div-eq-mul-inv : (a b : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → a / b ≐ a * b ⁻¹
-    unfolding Units.lift_right unit_sphere_to_units
-    unit_sphere-group-div-eq-mul-inv x y =
-        in_eq
-          (Injective.unfold unit_sphere_to_units-Injective _ _ (Units.ext (div-eq-mul-inv x.0 y.0)))
-
-    pub unit_sphere-group-zpow-neg' :
-        (n : ℕ) (a : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → a ^ -⟨ n +1⟩ ≐ (a ^ ↑ℤ (suc n)) ⁻¹
-    unfolding Units.lift_right unit_sphere_to_units
-    unit_sphere-group-zpow-neg' n x = in_eq (
-        Injective.unfold (unit_sphere_to_units-Injective {𝕜 = 𝕜}) _ _ (
-          rw
-            (Units.ext {u = ⟦ unit_sphere_to_units 𝕜 ⟧ (x ^ -⟨ n +1⟩)}
-                {v = ⟦ unit_sphere_to_units 𝕜 ⟧ x ^ -⟨ n +1⟩}
-                (sym (Units.val-zpow-eq-zpow-val (⟦ unit_sphere_to_units 𝕜 ⟧ x) -⟨ n +1⟩)),
-              zpow-neg_succ {G = 𝕜 ˣ} _,
-              Units.ext {α = 𝕜} {u = ⟦ unit_sphere_to_units 𝕜 ⟧ ((x ^ ↑ℤ (suc n)) ⁻¹)}
-                {v = (⟦ unit_sphere_to_units 𝕜 ⟧ (x ^ ↑ℤ (suc n))) ⁻¹} refl)
-            (sym (ap ◌⁻¹ (zpow-nat_cast _ _))
-              ∙ sym (
-                  ap ◌⁻¹ (
-                    Units.ext (sym
-                      (Units.val-zpow-eq-zpow-val (⟦ unit_sphere_to_units 𝕜 ⟧ x) (↑ℤ (suc n)))))))))
-
-    pub unit_sphere-group-inv-mul_cancel : (a : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → a ⁻¹ * a ≐ 𝟙
-    unfolding Units.lift_right unit_sphere_to_units Units-computes
-    unit_sphere-group-inv-mul_cancel a =
-        let f = ⟦ unit_sphere_to_units 𝕜 ⟧ in
-        in_eq (
-          Injective.unfold unit_sphere_to_units-Injective _ _ (
-            Units.ext {v = f (a ⁻¹) * f a} refl
-            ∙ ap (◌* f a) (Units.ext refl)
-            ∙ inv-mul_cancel (f a)
-            ∙ Units.ext refl))
-
-    instance abbrev pub unit_sphere-group : Group (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-    unit_sphere-group =
-        Injective.group ⟦ unit_sphere_to_units 𝕜 ⟧ unit_sphere_to_units-Injective
-          (in_eq (MonoidHom.map-one (unit_sphere_to_units 𝕜)))
-          (λ x y. in_eq (MonoidHom.map-mul (unit_sphere_to_units 𝕜) x y))
-          (λ x. in_eq (Units.ext (
-              unit_sphere_to_units_apply_coe (x ⁻¹)
-              ∙ unit_sphere-coe-inv x
-              ∙ sym (
-                  Units.val-inv-eq-inv-val (⟦ unit_sphere_to_units 𝕜 ⟧ x)
-                  ∙ ap (λ a. a ⁻¹) (unit_sphere_to_units_apply_coe x)))))
-          (λ x y. in_eq (Units.ext (
-              unit_sphere_to_units_apply_coe (x / y)
-              ∙ unit_sphere-coe-div x y
-              ∙ sym (
-                  Units.val-div-eq-div-val (⟦ unit_sphere_to_units 𝕜 ⟧ x)
-                    (⟦ unit_sphere_to_units 𝕜 ⟧ y)
-                  ∙ ap₂ (λ a b. a / b) (unit_sphere_to_units_apply_coe x)
-                      (unit_sphere_to_units_apply_coe y)))))
-          (λ x n. in_eq (MonoidHom.map-pow (unit_sphere_to_units 𝕜) x n))
-          λ x n. in_eq (Units.ext (
-              unit_sphere_to_units_apply_coe (x ^ n)
-              ∙ unit_sphere-coe-zpow x n
-              ∙ sym (
-                  Units.val-zpow-eq-zpow-val (⟦ unit_sphere_to_units 𝕜 ⟧ x) n
-                  ∙ ap (λ a. a ^ n) (unit_sphere_to_units_apply_coe x))))
-
-pub from Metric use unit_sphere-group as Metric-unit_sphere-group
-
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-  pub sphere-has_distrib_neg-neg :
-      ⦃r𝕜 : SeminormedRing 𝕜⦄ (a : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)) → (- a).0 ≐ - a.0
-  unfolding Subtype.map
-  sphere-has_distrib_neg-neg _ = in_refl
-
-  mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃nm𝕜 : NormMulClass 𝕜⦄ ⦃no𝕜 : NormOneClass 𝕜⦄ where
-    instance abbrev pub sphere-has_distrib_neg : HasDistribNeg (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-    sphere-has_distrib_neg =
-        record (Injective.has_distrib_neg (λ (s : ↥ (sphere (𝟘 {α = 𝕜}) 𝟙)). s.0)
-          Subtype.coe-Injective sphere-has_distrib_neg-neg λ _ _. in_refl) {
-            to_involutive_neg = Set.Elem.involutive_neg_sphere;
-          }
-
-    instance pub sphere-continuous_mul : ContinuousMul (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-    unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-    sphere-continuous_mul = Submonoid.continuous_mul (Submonoid.unit_sphere 𝕜)
-
-  instance pub sphere-is_topological_group :
-      ⦃r𝕜 : NormedDivisionRing 𝕜⦄ → IsTopologicalGroup (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-  sphere-is_topological_group =
-      IsTopologicalGroup.mk
-        ⦃to_continuous_inv = ContinuousInv.mk (
-          Continuous.Subtype-mk (Continuous.inv₀ continuous-Subtype-val ne-zero_of_mem-unit-sphere)
-            λ x.
-              let h : ‖ x.0 ⁻¹ ‖ ≡ 𝟙 =
-                rw (norm-inv x.0, mem-sphere-zero_iff_norm.0 (Subtype.coe_prop x), inv-one) in
-              mem-sphere-zero_iff_norm.1 h)⦄
-
-  instance abbrev pub sphere-comm_group :
-      ⦃f𝕜 : NormedField 𝕜⦄ → CommGroup (↥ (sphere (𝟘 {α = 𝕜}) 𝟙))
-  sphere-comm_group = record {
-    to_group = Metric.unit_sphere-group;
-    mul_comm' = Metric.unit_sphere-comm_monoid.mul_comm';
-  }
+    mod _ {κ μ} {S : Type κ} ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ ⦃fR : Field R⦄ {T : Type μ}
+        ⦃cT : Coded T⦄ ⦃fT : Field T⦄ where
+      instance pub finite_dimensional_swap :
+          (v : AbsoluteValue R S) ⦃modRT : Module R T⦄ ⦃fdRT : FiniteDimensional R T⦄
+          → FiniteDimensional (WithAbs v) T
+      finite_dimensional_swap v = Module.Finite.of_restrict_scalars-Finite R (WithAbs v) T
+
+      instance pub finite_dimensional :
+          (v : AbsoluteValue R S) ⦃modTR : Module T R⦄ ⦃fdTR : FiniteDimensional T R⦄
+          → FiniteDimensional T (WithAbs v)
+      finite_dimensional v = Module.Finite.equiv (LinearEquiv.symm (linear_equiv T v))
+
+    instance pub is_separable_swap {κ μ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ ⦃fR : Field R⦄
+        {T : Type μ} ⦃cT : Coded T⦄ ⦃fT : Field T⦄ (v : AbsoluteValue R S) ⦃algRT : Algebra R T⦄
+        ⦃sepRT : Algebra.IsSeparable R T⦄
+        → Algebra.IsSeparable (WithAbs v) T
+    unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.refl RingEquiv.to_ring_hom
+        RingHomClass.to_ring_hom equiv
+    is_separable_swap {T} v =
+        Algebra.IsSeparable.of_equiv-equiv (RingEquiv.symm (equiv v)) (RingEquiv.refl T)
+          (RingHom.ext λ _. simp equiv_symm_apply)
+
+    instance pub is_separable {κ μ} :
+        {S : Type κ} ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ ⦃fR : Field R⦄ {T : Type μ}
+        ⦃cT : Coded T⦄ ⦃fT : Field T⦄ (v : AbsoluteValue R S) ⦃algTR : Algebra T R⦄
+        ⦃sepTR : Algebra.IsSeparable T R⦄
+        → Algebra.IsSeparable T (WithAbs v)
+    is_separable {T} v = AlgEquiv.Algebra-is_separable (AlgEquiv.symm (alg_equiv T v))
+
+    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ ⦃fR : Field R⦄
+        (v : AbsoluteValue R S) where
+      pub to_abs-div : (x y : R) → to_abs v (x / y) ≡ to_abs v x / to_abs v y
+      unfolding equiv
+      to_abs-div x y = refl
+
+      pub of_abs-div : (x y : WithAbs v) → (x / y).of_abs ≡ x.of_abs / y.of_abs
+      unfolding equiv
+      of_abs-div x y = refl
+
+      pub to_abs-inv : (x : R) → to_abs v (x ⁻¹) ≡ (to_abs v x) ⁻¹
+      unfolding equiv
+      to_abs-inv x = refl
+
+      pub of_abs-inv : (x : WithAbs v) → (x ⁻¹).of_abs ≡ x.of_abs ⁻¹
+      unfolding equiv
+      of_abs-inv x = refl
+
+    pub Tendsto-one-div-one-add-pow-nhds-one :
+        ⦃fR : Field R⦄ {v : AbsoluteValue R ℝ} {a : R} (ha : ⟦ v ⟧ a < 𝟙)
+        → Tendsto (λ (n : ℕ). ⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 / (𝟙 + a ^ n))) at_top (𝓝 𝟙)
+    Tendsto-one-div-one-add-pow-nhds-one {v} {a} ha =
+        subst (λ g. Tendsto g at_top (𝓝 𝟙)) (fun_ext h2) h4
+      where
+        h0 : ‖ ⟦ RingEquiv.symm (equiv v) ⟧ a ‖ < 𝟙
+        h0 =
+            subst (λ r. r < 𝟙)
+              (sym (
+                norm-eq_apply_of_abs v (⟦ RingEquiv.symm (equiv v) ⟧ a)
+                ∙ ap (λ z. ⟦ v ⟧ z.of_abs) (equiv_symm_apply v a)))
+              ha
+
+        h1 : (n : ℕ)
+            → ‖ ⟦ RingEquiv.symm (equiv v) ⟧ a ‖ ^ n
+              ≡ ‖ ⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 + a ^ n) - 𝟙 ‖
+        h1 n = sym (
+            ap (λ z. ‖ z - 𝟙 ‖)
+              (RingEquiv.map-add (RingEquiv.symm (equiv v)) 𝟙 (a ^ n)
+                ∙ ap₂ (λ x y. x + y) (RingEquiv.map-one (RingEquiv.symm (equiv v)))
+                    (RingEquiv.map-pow (RingEquiv.symm (equiv v)) a n))
+            ∙ ap (λ z. ‖ z ‖) (add-sub_cancel_left 𝟙 (⟦ RingEquiv.symm (equiv v) ⟧ a ^ n))
+            ∙ norm-pow (⟦ RingEquiv.symm (equiv v) ⟧ a) n)
+
+        h2 : (n : ℕ)
+            → (⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 + a ^ n)) ⁻¹
+              ≡ ⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 / (𝟙 + a ^ n))
+        h2 n = sym (
+            ap (λ (z : R). ⟦ RingEquiv.symm (equiv v) ⟧ z) (one-div (𝟙 + a ^ n))
+            ∙ map-inv₀ (RingEquiv.symm (equiv v)) (𝟙 + a ^ n))
+
+        h3 : Tendsto (λ (n : ℕ). ⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 + a ^ n)) at_top (𝓝 𝟙)
+        h3 = Tendsto.iff_norm-sub-Tendsto-zero.1 (
+            subst (λ (g : ℕ → ℝ). Tendsto g at_top (𝓝 𝟘)) (fun_ext h1)
+              (Tendsto.pow-at_top-nhds-zero_iff.1
+                (subst (λ (r : ℝ). r < 𝟙) (sym (abs-norm (⟦ RingEquiv.symm (equiv v) ⟧ a))) h0)))
+
+        h4 : Tendsto (λ (n : ℕ). (⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 + a ^ n)) ⁻¹) at_top (𝓝 𝟙)
+        h4 =
+            subst
+              (λ (y : WithAbs v).
+                Tendsto (λ (n : ℕ). (⟦ RingEquiv.symm (equiv v) ⟧ (𝟙 + a ^ n)) ⁻¹) at_top (𝓝 y))
+              inv-one ((Tendsto.inv_iff₀ (one-ne-zero ⦃h = NeZero.one⦄)).1 h3)
+
+  instance pub uniform_continuous_const_smul {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {T : Type κ} ⦃cT : Coded T⦄ ⦃fT : Field T⦄
+      ⦃algRT : Algebra R T⦄ (w : AbsoluteValue T ℝ)
+      → UniformContinuousConstSMul R (WithAbs w)
+  uniform_continuous_const_smul {R} w = UniformContinuousConstSMul.mk λ r.
+      rw (fun_ext (Algebra.smul_def {A = WithAbs w} r)) (
+        uniform_continuous-const-smul ⦃smulMX = _⦄
+          ⦃i = Ring.uniform_continuous_const_smul (WithAbs w)⦄ (⟦ algebra_map R (WithAbs w) ⟧ r))
+
+  pub Isometry-map {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+      ⦃algKL : Algebra K L⦄ (v : AbsoluteValue K ℝ) (w : AbsoluteValue L ℝ)
+      ⦃lowv : AbsoluteValue.LiesOver w v⦄
+      → Isometry ⟦ map v w (algebra_map K L) ⟧
+  unfolding AbsoluteValue.under DFunLike.coe Equiv.ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom
+      RingEquiv.symm RingEquiv.to_ring_hom equiv map norm
+  Isometry-map {K} {L} v w =
+      subst (λ (t : AbsoluteValue K ℝ). Isometry ⟦ map t w (algebra_map K L) ⟧)
+        (AbsoluteValue.LiesOver.under-eq w v)
+        ((AddMonoidHomClass.Isometry-iff_norm (map (AbsoluteValue.under K w) w (algebra_map K L))).1
+          λ (x : WithAbs (AbsoluteValue.under K w)).
+            sym (AbsoluteValue.comp_apply w (FaithfulSMul.algebra_map-Injective K L) x.of_abs))
+
+pub from WithAbs use
+    field as WithAbs-field, normed_field as WithAbs-normed_field,
+    finite_dimensional_swap as WithAbs-finite_dimensional_swap,
+    finite_dimensional as WithAbs-finite_dimensional,
+    is_separable_swap as WithAbs-is_separable_swap, is_separable as WithAbs-is_separable,
+    uniform_continuous_const_smul as WithAbs-uniform_continuous_const_smul
+
+-- ### The completion of a field at an absolute value.
+
+pub mod AbsoluteValue where
+  -- The completion of a field with respect to a real absolute value.
+  abbrev pub Completion {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (v : AbsoluteValue K ℝ) → Type ℓ
+  Completion v = UniformSpace.Completion (WithAbs v)
+
+  pub mod Completion where
+    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+      abbrev pub coded : {v : AbsoluteValue K ℝ} → Coded (Completion v)
+      coded = UniformSpace.Completion.coded
+
+      -- If `w` lies over `v` with completions K_v and L_w, then there is a unique K_v-algebra
+      -- structure on L_w that forms a scalar tower with K and for which scalar multiplication by
+      -- K_v on L_w is continuous, see `AbsoluteValue.Completion.algebra_map-eq` and
+      -- `AbsoluteValue.Completion.Algebra-eq`.
+      abbrev pub algebra_of_lies_over {κ} :
+          (v : AbsoluteValue K ℝ) {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+          (w : AbsoluteValue L ℝ) ⦃lowv : LiesOver w v⦄
+          → Algebra (Completion v) (Completion w)
+      algebra_of_lies_over v {L} w = RingHom.to_algebra (
+          UniformSpace.Completion.map_ring_hom (WithAbs.map v w (algebra_map K L))
+            (Isometry.continuous (WithAbs.Isometry-map v w)))
+
+      instance pub is_scalar_tower {κ} :
+          (v : AbsoluteValue K ℝ) {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+          (w : AbsoluteValue L ℝ) ⦃lowv : LiesOver w v⦄
+          → IsScalarTower K
+              (Completion v)
+              (Completion w)
+              ⦃smulNα = (algebra_of_lies_over v w).to_smul⦄
+      unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+          RingEquiv.to_ring_hom UniformSpace.Completion.coe_ring_hom WithAbs.equiv WithAbs.map
+      is_scalar_tower v w = IsScalarTower.of_algebra_map-eq ⦃algSA = algebra_of_lies_over v w⦄ λ x.
+          sym (
+            UniformSpace.Completion.map_ring_hom-coe
+              (Isometry.continuous (WithAbs.Isometry-map v w)) (WithAbs.to_abs v x))
+
+      instance pub continuous_smul {κ} :
+          (v : AbsoluteValue K ℝ) {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+          (w : AbsoluteValue L ℝ) ⦃lowv : LiesOver w v⦄
+          → ContinuousSMul
+              (Completion v)
+              (Completion w)
+              ⦃smulMX = (algebra_of_lies_over v w).to_smul⦄
+      continuous_smul v w = ContinuousSMul.of_algebra_map _ _ ⦃algRA = algebra_of_lies_over v w⦄ (
+          Isometry.continuous (UniformSpace.Completion.Isometry-map_ring_hom
+            (WithAbs.Isometry-map v w)))
+
+      mod _ {κ} (v : AbsoluteValue K ℝ) {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+          ⦃algKL : Algebra K L⦄ (w : AbsoluteValue L ℝ) ⦃lowv : LiesOver w v⦄
+          ⦃algvw : Algebra (Completion v) (Completion w)⦄
+          ⦃stK : IsScalarTower K (Completion v) (Completion w)⦄
+          ⦃csmvw : ContinuousSMul (Completion v) (Completion w)⦄ where
+        pub algebra_map-eq :
+            algebra_map (Completion v) (Completion w)
+            ≡ UniformSpace.Completion.map_ring_hom
+                (WithAbs.map v w (algebra_map K L))
+                (Isometry.continuous (WithAbs.Isometry-map v w))
+        unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+            RingEquiv.to_ring_hom UniformSpace.Completion.coe_ring_hom
+            UniformSpace.Completion.extension_hom UniformSpace.Completion.map_ring_hom WithAbs.equiv
+            WithAbs.map
+        algebra_map-eq = DFunLike.ext' (sym (
+              UniformSpace.Completion.extension_unique
+                (UniformContinuous.comp (UniformSpace.Completion.UniformContinuous-coe (WithAbs w))
+                  (Isometry.uniform_continuous (WithAbs.Isometry-map v w)))
+                (UniformContinuous.AddMonoidHom_of_Continuous {f = algvw.algebra_map}
+                  (Continuous.algebra_map (UniformSpace.Completion (WithAbs v)) _))
+                λ a.
+                  IsScalarTower.algebra_map_apply _ (UniformSpace.Completion (WithAbs v)) _
+                    (WithAbs.of_abs a)))
+
+        pub algebra_map_apply : (x : Completion v)
+            → ⟦ algebra_map (Completion v) (Completion w) ⟧ x
+              ≡ ⟦ UniformSpace.Completion.map_ring_hom
+                    (WithAbs.map v w (algebra_map K L))
+                    (Isometry.continuous (WithAbs.Isometry-map v w)) ⟧
+                  x
+        algebra_map_apply x = ap (λ g. ⟦ g ⟧ x) algebra_map-eq
+
+        pub Algebra-eq : algvw ≡ algebra_of_lies_over v w
+        Algebra-eq = Algebra.Algebra-ext _ _ algebra_map_apply
+
+      -- If the absolute value of a normed field factors through an embedding into another normed
+      -- field that is locally compact, then the completion of the first normed field is also
+      -- locally compact.
+      pub locally_compact_space {κ} :
+          {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : NormedField L⦄ ⦃cplL : CompleteSpace L⦄
+          ⦃lcL : LocallyCompactSpace L⦄ {v : AbsoluteValue K ℝ} {f : WithAbs v →+* L}
+          (h : Isometry ⟦ f ⟧)
+          → LocallyCompactSpace (Completion v)
+      locally_compact_space h = IsClosedEmbedding.locally_compact_space (
+          Isometry.is_closed_embedding (Isometry.Completion-extension h))
+
+  from Completion use
+      is_scalar_tower as Completion-is_scalar_tower, continuous_smul as Completion-continuous_smul
+
+pub from AbsoluteValue.Completion use
+    is_scalar_tower as AbsoluteValue-Completion-is_scalar_tower,
+    continuous_smul as AbsoluteValue-Completion-continuous_smul
 
 -- ── rulesets
-pub ruleset simps = (Subsemigroup.mem-unit_ball, Metric.unit_closed_ball-coe-eq-one,
-    Metric.unit_closed_ball-coe-eq-zero, Submonoid.coe-unit_sphere, unit_sphere_to_units_apply_coe,
-    Submonoid.mem-unit_closed_ball, Metric.unit_ball-coe-eq-zero)
+pub ruleset simps = (WithAbs.to_abs-div, WithAbs.to_abs-inv, WithAbs.of_abs-inv, WithAbs.of_abs-div)

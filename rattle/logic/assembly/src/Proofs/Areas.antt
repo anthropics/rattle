@@ -1,57 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an access to whole elements does to the areas.
+-- Sums within a lane, and numbers with a bit for each lane.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from RattleAssembly.Calls use Area, Contains, address_of, element
-from RattleAssembly.Machine use Memory, read, written
-from RattleAssembly.Proofs.Lanes use joined-bytes, joined-cong, joined-lanes
-from RattleAssembly.State use bits, bytes, joined, lane, size8
-from native.Nat use mul-le-mul_left
-from std.Path use ap, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from RattleAssembly.Scalar use trailing_zeros
+from RattleAssembly.Vector use total, with_bits
+from native.Nat use pow-add
+from std.Bool use Bool, cond, false, not, true
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub is_before : (it : Area) (i j : ℕ) → i ≤ j → bytes it.size * i ≤ bytes it.size * j
-is_before it i j holds = mul-le-mul_left (bytes it.size) holds
+pub total-cong :
+    (count : ℕ) (f g : ℕ → ℕ) → ((k : ℕ) → k < count → f k ≡ g k) → total count f ≡ total count g
+total-cong zero _ _ _ = refl
+total-cong (suc count) f g same =
+    rw (total-cong count f g λ k _is_in. same k omega, same count omega)
 
-pub contains : (it : Area) (index count k : ℕ)
-    → index + count ≤ it.count
-    → k < bytes it.size * count
-    → Contains it (address_of it index + k)
-contains it index count k fits is_in = omega (is_before it _ _ fits)
+pub with_bits-cong : (count : ℕ) (f g : ℕ → Bool)
+    → ((k : ℕ) → k < count → f k ≡ g k)
+    → with_bits count f ≡ with_bits count g
+unfolding with_bits
+with_bits-cong zero _ _ _ = refl
+with_bits-cong (suc count) f g same =
+    rw (with_bits-cong count f g λ k _is_in. same k omega, same count omega)
 
-pub read-elements : (it : Area) (index count : ℕ) (m : Memory)
-    → read (address_of it index) (bytes it.size * count) m
-      ≡ joined it.size count λ k. element it m (index + k)
-read-elements it index count m =
-    joined-bytes it.size count _
-    ∙ joined-cong it.size count _ _ λ i _. joined-cong size8 (bytes it.size) _ _ λ k _. ap m omega
+pub with_bits-zero : (f : ℕ → Bool) → with_bits 0 f ≡ 0
+unfolding with_bits
+with_bits-zero _ = refl
 
-pub element-kept : (it : Area) (index address count value : ℕ) (m : Memory)
-    → ((k : ℕ)
-        → k < bytes it.size
-        → address ≤ address_of it index + k
-        → address_of it index + k < address + count
-        → ⊥)
-    → element it (written address count value m) index ≡ element it m index
-element-kept it index address count value m is_outside =
-    joined-cong size8 (bytes it.size) _ _ λ k is_in. grind_qf (is_outside k is_in)
+doubles : (n : ℕ) → 2 ^ suc n ≡ 2 ^ n * 2
+doubles n = ap (λ it. 2 ^ it) omega ∙ pow-add 2 n 1
 
-pub element-written : (it : Area) (index count i value : ℕ) (m : Memory)
-    → i < count
-    → element it (written (address_of it index) (bytes it.size * count) value m) (index + i)
-      ≡ lane it.size i value
-unfolding lane
-element-written it index count i value m is_in =
-    let scale : 8 * (bytes it.size * i) ≡ bits it.size * i = omega in
-    joined-cong size8 (bytes it.size) _ (λ k. lane size8 (bytes it.size * i + k) value)
-      (λ k is_byte.
-        byte_at (address_of it index) (bytes it.size * count) (address_of it (index + i) + k)
-          (bytes it.size * i + k) omega (omega (is_before it (i + 1) count omega)))
-    ∙ rw (joined-lanes size8 (bytes it.size * i) (bytes it.size) value, scale)
+pub with_bits-suc : (count : ℕ) (f : ℕ → Bool)
+    → with_bits (suc count) f ≡ cond (f 0) 1 0 + 2 * with_bits count λ k. f (suc k)
+unfolding with_bits
+with_bits-suc zero _ = omega
+with_bits-suc (suc count) f = rw (doubles count) (omega (with_bits-suc count f))
+
+pub with_bits-not : (count : ℕ) (f : ℕ → Bool)
+    → with_bits count (λ k. not (f k)) + with_bits count f + 1 ≡ 2 ^ count
+unfolding with_bits
+with_bits-not zero _ = refl
+with_bits-not (suc count) f = grind_qf only (with_bits-not count f, doubles count)
+
+abbrev pub IsFirst : (f : ℕ → Bool) (limit first : ℕ) → Type 0
+IsFirst f limit first =
+    ((k : ℕ) → k < first → k < limit → f k ≡ false) × (first < limit → f first ≡ true)
+
+one_later : (f : ℕ → Bool) (limit first : ℕ)
+    → f 0 ≡ false
+    → IsFirst (λ k. f (suc k)) limit first
+    → IsFirst f (suc limit) (suc first)
+one_later f limit first is_clear later = (before, λ _is_in. later.1 omega)
   where
-    byte_at : (address total a offset : ℕ)
-        → a ≡ address + offset
-        → offset < total
-        → written address total value m a ≡ lane size8 offset value
-    byte_at address total a offset is_at is_in = grind_qf
+    before : (k : ℕ) → k < suc first → k < suc limit → f k ≡ false
+    before zero _ _ = is_clear
+    before (suc k) _first _second = later.0 k omega omega
+
+-- Counting the zeros finds the first lane whose bit is set.
+pub trailing_zeros-with_bits : (count more : ℕ) (f : ℕ → Bool)
+    → IsFirst f count (trailing_zeros (count + more) (with_bits count f))
+unfolding trailing_zeros
+trailing_zeros-with_bits zero _ _ = (λ _ _ _never. absurd omega, λ _never. absurd omega)
+trailing_zeros-with_bits (suc count) more f =
+    let width : suc count + more ≡ suc (count + more) = omega in
+    rw (width, with_bits-suc count f)
+      (by_first (f 0) refl (trailing_zeros-with_bits count more λ k. f (suc k)))
+  where
+    by_first : (it : Bool)
+        → f 0 ≡ it
+        → IsFirst
+            (λ k. f (suc k))
+            count
+            (trailing_zeros (count + more) (with_bits count λ k. f (suc k)))
+        → IsFirst f
+            (suc count)
+            (trailing_zeros (suc (count + more)) (cond it 1 0 + 2 * with_bits count λ k. f (suc k)))
+    by_first true is_set _ =
+        let is_odd : (1 + 2 * with_bits count λ k. f (suc k)) % 2 ≡ 1 = omega in
+        rw is_odd (λ _ _never _. absurd omega, λ _. is_set)
+    by_first false is_clear later =
+        let rest = with_bits count λ k. f (suc k) in
+        let is_even : (0 + 2 * rest) % 2 ≡ 0 = omega in
+        let half : (0 + 2 * rest) / 2 ≡ rest = omega in
+        let next : 1 + trailing_zeros (count + more) rest
+            ≡ suc (trailing_zeros (count + more) rest) =
+          omega in
+        rw (is_even, half, next) (one_later f count _ is_clear later)

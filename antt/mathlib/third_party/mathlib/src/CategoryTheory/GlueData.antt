@@ -1,1812 +1,1318 @@
--- Copyright (c) 2021 Andrew Yang. All rights reserved.
+-- Copyright (c) 2020 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Kim Morrison, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Gluing data
+-- # The category of graded objects
 --
--- We define `GlueData` as a family of data needed to glue topological spaces, schemes, etc. We
--- provide the API to realize it as a multispan diagram, and also state lemmas about its
--- interaction with a functor that preserves certain pullbacks.
+-- For any type `β`, a `β`-graded object over some category `C` is just
+-- a function `β → C` into the objects of `C`.
+-- We put the "pointwise" category structure on these, as the non-dependent specialization of
+-- `mathlib.CategoryTheory.Pi`.
+--
+-- We describe the `GradedObject.comap` functors obtained by precomposing with functions `β → γ`.
+--
+-- As a consequence a fixed element (e.g. `𝟙`) in an additive group `β` provides a shift functor on
+-- `β`-graded objects
+--
+-- When `C` has coproducts we construct the `GradedObject.total` functor `GradedObject β C ⥤ 𝒞`,
+-- show that it is faithful, and deduce that when `C` is concrete so is `GradedObject β C`.
+--
+-- A covariant functoriality of `GradedObject β C` with respect to the index set `β` is also
+-- introduced: if `p : I → J` is a map such that `C` has coproducts indexed by `p ⁻¹' ｛ j ｝`, we
+-- have a functor `GradedObject.map 𝒞 p : GradedObject I C ⥤ GradedObject J C`.
 
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-use mathlib.CategoryTheory as Up
+pub mod Associator
+pub mod Bifunctor
+pub mod Braiding
+pub mod Monoidal
+pub mod Single
+pub mod Trifunctor
+pub mod Unitor
+from mathlib.Algebra.Arithmetic.Int use ◌•ℤ◌
+from mathlib.Algebra.Group.Basic use add-zsmul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, ZSMul-to_smul, zero-zsmul
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_semigroup, Int-add_monoid
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero, add-zero, zero-add
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddSemigroup-to_add, add_assoc, add_comm
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Category.Basic.Mono
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-mono
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
 from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom_refl, eq_to_hom_trans, eq_to_hom_trans_assoc, is_iso_eq_to_hom
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Limits.Cones.Cone
-from mathlib.CategoryTheory.Limits.Constructions.EpiMono use preserves_Mono_of_PreservesLimit
+    eq_to_hom, eq_to_hom_naturality, eq_to_hom_refl, eq_to_hom_trans
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Limits.HasLimits.ColimitCocone
 use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Preserves.Limits use
-    preserves_colimit_iso, ι-preserves_colimit_iso-hom_assoc
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks use
-    is_limit_map_cone_pullback_cone_equiv, is_limit_of_has_pullback_of_preserves_limit
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.PreservesPullback
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    HasMulticoequalizer, HasMulticoequalizer-encodes, Multicoequalizer-epi_sigma_π, MultispanIndex,
-    WalkingMultispan, WalkingMultispan-coded, WalkingMultispan-small_category, multicoequalizer
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicoequalizer
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanShape
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasCoproduct-of, ∐⟨◌⟩
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use WalkingCospan, cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-encodes, pullback, pullback-condition, pullback-condition_assoc,
-    pullback-fst, pullback-hom_ext, pullback-lift-fst, pullback-lift-snd, pullback-map,
-    pullback-map-w, pullback-snd, pullback_symmetry, pullback_symmetry-hom-comp-fst,
-    pullback_symmetry-hom-comp-fst_assoc, pullback_symmetry-hom-comp-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso use
-    pullback-inv-snd-fst_of_left_IsIso, pullback_fst_iso_of_right_iso, pullback_snd_iso_of_left_iso
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono use
-    fst-eq-snd_of_Mono-eq, has_kernel_pair_of_mono, is_iso_snd_of_mono, pullback-fst_of_mono,
-    pullback_symmetry-hom_of_Mono-eq
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use strong_mono_of_is_iso
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape use
-    Hom as WidePullbackShape-Hom
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit, Types-has_colimits_of_size
-use mathlib.CategoryTheory.Limits.Types.Colimits.Types
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.Types.Basic.Epi
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    Cofan, HasCoproduct, HasCoproduct-encodes, HasCoproducts, HasCoproductᵖ, ∐⟨◌⟩
+use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
+    HasZeroObject, HasZeroObject-zero', IsZero-encodes
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
+from mathlib.CategoryTheory.Pi.Basic use Πᶜ
+from mathlib.CategoryTheory.Shift.Basic use HasShift, has_shift_mk, shift_functor, ◌⇧⟨◌⟩◌
 use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.Option
-from mathlib.Instances.Parts.Base use basics
+from mathlib.Instances.Parts.Algebra use add_groups, basics
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, U, ap, ap₂, by_em, codes, dec, enc, eq_self, in_eq, in_not, in_refl, is_false, law,
-    none, obtain, obtain₂, out_eq, out_not, recode, refl, some, subst, sym, witness₂, ⇑, ⇓, ∃₂, ¬ᵖ◌,
-    ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≭◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-reads, Enc, Mere, U, U-coded, Zero, ap, ap₂, by_em, code_of, dec, enc, fun_ext,
+    fun_ext⁻, funext_iff, in_all, in_all₃, in_eq, in_refl, law, out_all, out_eq, recode, refl,
+    subst, sym, Π_coded, Π_coded', Π_reads, Ω, ℤ, ↔_mpr, ⇑, ⇓, 𝟘, ↥◌, ◌+◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎,
+    ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, FunLike, Surjective, classical, dite-eq_left, dite-eq_left_of_eq-true,
-    dite-eq_right, dite-eq_right_of_eq-false, diteᶜ, ⟦◌⟧⟨◌⟩, （◌，◌）
+    DecidableEq, Equiv-equiv_like-coe, Inhabited, Injectiveᵖ, Set, Set-Elem-sort,
+    Set-has_membership, default, dite, dite-eq_left, dite-eq_right, id, ◌⁻¹'◌, ◌∘◌, ｛◌｝ˢ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
-    Discrete-coded, Epi, Functor-category, Functor-coded, Functor-map, HasColimit,
-    HasColimit-encodes, HasColimits, HasLimit, HasLimit-encodes, IsIso, IsIso-encodes, IsLimit,
-    IsLimit-coded, Mono, Mono-encodes, PreservesColimit, PreservesLimit, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ReflectsLimit, TypeCat-Fun-concrete_category-coe,
-    WalkingPair, WalkingPair-coded, cancel_Mono, colimit-is_colimit, discrete_category,
-    has_colimit_comp_of_preserves_colimit, has_colimit_of_has_colimits_of_shape,
-    has_colimits_of_shape_of_has_colimits, is_colimit_of_preserves, is_limit_of_reflects, mono_comp,
-    types, types_congr_hom, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌,
-    ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete,
+    Discrete-coded, Functor-category, Functor-coded, Functor-map, HasColimit, HasColimit-encodes,
+    HasColimitsOfShape, HasColimitsOfShape-encodes, HasZeroMorphisms, HasZeroMorphisms-zero,
+    IsColimit, IsIso, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, as_iso,
+    colimit-is_colimit, comp-zero, discrete_category, has_colimit_of_has_colimits_of_shape,
+    is_split_mono_sigma_ι, whisker-eq, zero-comp, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌,
+    ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.SolverAdapter.Abel use by_abel, vectors
+from mathlib.SolverAdapter.Plain use by_default
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply, id_apply
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
+
+mod CategoryTheory where
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Pi.Basic.CategoryTheory.Pi use
+        comap, comap_comp-hom-app, comap_comp-inv-app
+    unfoldable pub from mathlib.CategoryTheory.Pi.Basic.CategoryTheory.Pi use comap_comp, comap_id
+
 mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec
+  pub from mathlib.Base.Primitives.Eq use rec_refl, rec⁰
+  unfoldable pub from mathlib.Core.Core.Eq use mpr
+
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc, map-id
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-mod HasPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPullback use symmetry
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso.HasPullback use
-      of_left_iso, of_right_iso
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      comp-inv-eq, hom-inv-id, hom-inv-id_assoc, inv-comp-eq, inv-hom-id, refl, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso, map_iso
+
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+
+pub mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use ext, hom-inv-id, inv-hom-id, is_iso_hom, symm
+
+mod Limits where
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+        hom_ext, map, map-id, ι, ι-map, ι-map_assoc
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-mod WalkingMultispan where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan use Hom
 
--- A gluing datum consists of
--- 1. An index type `J`
--- 2. An object `U i` for each `i : J`.
--- 3. An object `V i j` for each `i j : J`.
--- 4. A monomorphism `f i j : V i j ⟶ U i` for each `i j : J`.
--- 5. A transition map `t i j : V i j ⟶ V j i` for each `i j : J`.
---
--- such that
--- 6. `f i i` is an isomorphism.
--- 7. `t i i` is the identity.
--- 8. The pullback for `f i j` and `f i k` exists.
--- 9. V i j ×_{U i} V i k ⟶ V i j ⟶ V j i factors through V j k ×_{U j} V j i ⟶ V j i via some
---    morphism t' : V i j ×_{U i} V i k ⟶ V j k ×_{U j} V j i.
--- 10. `t' i j k ≫ t' j k i ≫ t' k i j ≡ 𝟙ᶜ _`.
-pub record GlueData {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type (ℓ ⊔ (κ + 1)) where
-  -- The index type `J` of a gluing datum
-  pub J : U {κ}
-  pub U as U' : J.carrier → C
-  -- For each `i j : J`, an object `V i j`
-  pub V : J.carrier × J.carrier → C
-  -- For each `i j : J`, a monomorphism `f i j : V i j ⟶ U i`
-  pub f : (i j : J.carrier) → V (i, j) ⟶⟨ 𝒞 ⟩ U' i
-  pub f_mono : (i j : J.carrier) → Mono ⦃𝒞 = 𝒞⦄ (f i j)
-  pub f_has_pullback : (i j k : J.carrier) → HasPullback ⦃𝒞 = 𝒞⦄ (f i j) (f i k)
-  pub f_id : (i : J.carrier) → IsIso ⦃𝒞 = 𝒞⦄ (f i i)
-  -- The morphism via which V i j ×_{U i} V i k ⟶ V i j ⟶ V j i factors through V j k ×_{U j} V j i
-  -- ⟶ V j i
-  pub t : (i j : J.carrier) → V (i, j) ⟶⟨ 𝒞 ⟩ V (j, i)
-  pub t_id' : (i : J.carrier) → t i i ≐ 𝟙⟨ 𝒞 ⟩ (V (i, i))
-  -- The morphism via which V i j ×_{U i} V i k ⟶ V i j ⟶ V j i factors through V j k ×_{U j} V j i
-  -- ⟶ V j i
-  pub t' : (i j k : J.carrier)
-      → pullback ⦃𝒞 = 𝒞⦄ (f i j) (f i k) ⦃pulfg = f_has_pullback i j k⦄
-        ⟶⟨ 𝒞 ⟩ pullback ⦃𝒞 = 𝒞⦄ (f j k) (f j i) ⦃pulfg = f_has_pullback j k i⦄
-  pub t_fac' :
-      let instance i𝒞 = 𝒞 in
-      (i j k : J.carrier)
-      → let instance ik = f_has_pullback i j k in
-        let instance ik' = f_has_pullback j k i in
-        t' i j k ≫ pullback-snd (f j k) (f j i) ≐ pullback-fst (f i j) (f i k) ≫ t i j
-  pub cocycle' :
-      let instance i𝒞 = 𝒞 in
-      (i j k : J.carrier)
-      → let instance ik = f_has_pullback i j k in
-        t' i j k ≫ t' j k i ≫ t' k i j ≐ 𝟙⟨ 𝒞 ⟩ (pullback (f i j) (f i k))
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
 
-pub mod GlueData where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    instance pub coded {κ} : {𝒞 : Category {ℓ, κ} C} → Coded (GlueData 𝒞)
-    coded = hlevel (codes, Quiver.Hom-coded)
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    GlueData-f_mono {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (s : GlueData 𝒞) (i j : s.J.carrier) → Mono (s.f i j)
-    GlueData-f_mono s i j = let instance code₁ = s.J.coded in dec (enc s.f_mono ⬝ i ⬝ j)
+-- A type synonym for `β → C`, used for `β`-graded objects in a category `C`.
+abbrev pub GradedObject {ℓ κ} : (β : Type ℓ) (C : Type κ) → Type (κ ⊔ ℓ)
+GradedObject β C = β → C
 
-pub from GlueData use coded as GlueData-coded
+pub mod GradedObject where
+  abbrev pub coded {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {C : Type κ} ⦃cC : Coded C⦄ → Coded (GradedObject β C)
+  coded = Π_coded
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (s : GlueData 𝒞)
-    (i : s.J.carrier) where
-  pub GlueData-f_has_pullback : (j k : s.J.carrier) → HasPullback (s.f i j) (s.f i k)
-  GlueData-f_has_pullback j k =
-      let instance code₁ = s.J.coded in dec (enc s.f_has_pullback ⬝ i ⬝ j ⬝ k)
+instance abbrev pub inhabited_graded_object {ℓ κ} :
+    (β : Type ℓ) (C : Type κ) ⦃inhC : Inhabited C⦄ → Inhabited (GradedObject β C)
+inhabited_graded_object β C = record { default = λ _. default }
 
-  pub GlueData-f_id : IsIso (s.f i i)
-  GlueData-f_id = let instance code₁ = s.J.coded in dec (enc s.f_id ⬝ i)
+-- A type synonym for `β → C`, used for `β`-graded objects in a category `C`
+-- with a shift functor given by translation by `s`.
+abbrev pub GradedObjectWithShift {ℓ κ} :
+    {β : Type ℓ} ⦃gβ : AddCommGroup β⦄ (x : β) (C : Type κ) → Type (κ ⊔ ℓ)
+GradedObjectWithShift {β} x C = GradedObject β C
 
-pub mod GlueData where
+pub mod GradedObjectWithShift where
+  abbrev pub coded {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄ {x : β} {C : Type κ} ⦃cC : Coded C⦄
+      → Coded (GradedObjectWithShift x C)
+  coded = GradedObject.coded
+
+pub mod GradedObject where
+  abbrev pub category_of_graded_objects {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (β : Type μ) ⦃cβ : Coded β⦄
+      → Category {ℓ ⊔ μ, κ ⊔ μ} (GradedObject β C)
+  category_of_graded_objects ⦃𝒞⦄ β = Πᶜ λ _. 𝒞
+
+abbrev pub GradedObjectᶜ {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (β : Type μ) ⦃cβ : Coded β⦄
+    → Category {ℓ ⊔ μ, κ ⊔ μ} (GradedObject β C)
+GradedObjectᶜ 𝒞 β = GradedObject.category_of_graded_objects ⦃𝒞 = 𝒞⦄ β
+
+pub mod GradedObject where
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ (s : GlueData 𝒞) (i : s.J.carrier) where
-      pub t-id : s.t i i ≡ 𝟙⟨ 𝒞 ⟩ (s.V (i, i))
-      t-id = out_eq (s.t_id' i)
-
-      pub t_fac : (j k : s.J.carrier)
-          → let instance ik = GlueData-f_has_pullback s i j k in
-            let instance l = GlueData-f_has_pullback s j k i in
-            s.t' i j k ≫ pullback-snd (s.f j k) (s.f j i)
-            ≡ pullback-fst (s.f i j) (s.f i k) ≫ s.t i j
-      t_fac j k = out_eq (s.t_fac' i j k)
-
-      pub cocycle : (j k : s.J.carrier)
-          → let instance ik = GlueData-f_has_pullback s i j k in
-            s.t' i j k ≫ s.t' j k i ≫ s.t' k i j ≡ 𝟙⟨ 𝒞 ⟩ (pullback (s.f i j) (s.f i k))
-      cocycle j k = out_eq (s.cocycle' i j k)
-
-      pub t_fac_assoc : (j k : s.J.carrier) {Z : C} (h : s.V (j, i) ⟶⟨ 𝒞 ⟩ Z)
-          → let instance ik = GlueData-f_has_pullback s i j k in
-            let instance l = GlueData-f_has_pullback s j k i in
-            s.t' i j k ≫ pullback-snd (s.f j k) (s.f j i) ≫ h
-            ≡ pullback-fst (s.f i j) (s.f i k) ≫ s.t i j ≫ h
-      t_fac_assoc j k h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (out_eq (s.t_fac' i j k)) h
-          ∙ Category.assoc _ _ h
-
-      pub cocycle_assoc :
-          (j k : s.J.carrier) {Z : C} (h : pullback (s.f i j) (s.f i k) ⦃pulfg = _⦄ ⟶⟨ 𝒞 ⟩ Z)
-          → s.t' i j k ≫ s.t' j k i ≫ s.t' k i j ≫ h ≡ h
-      cocycle_assoc j k h =
-          ap (λ x. s.t' i j k ≫ x) (sym (Category.assoc _ _ h))
-          ∙ sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (out_eq (s.cocycle' i j k)) h
-          ∙ Category.id-comp h
-
-    pub t'-iij : (D : GlueData 𝒞) (i j : D.J.carrier)
-        → let instance ij = GlueData-f_has_pullback D i i j in
-          D.t' i i j ≡ (pullback_symmetry (D.f i i) (D.f i j)).hom
-    t'-iij D i j =
-        Mono.right_cancellation
-          ⦃i = pullback-fst_of_mono ⦃pulfg = P⦄ ⦃monog = GlueData.GlueData-f_mono D i i⦄⦄ _ _
-          (Mono.right_cancellation ⦃i = GlueData.GlueData-f_mono D i j⦄ _ _ e2
-            ∙ sym (pullback_symmetry-hom-comp-fst (D.f i i) (D.f i j) ⦃pulfg = _⦄))
-      where
-        P : HasPullback (D.f i j) (D.f i i)
-        P = GlueData-f_has_pullback D i j i
-
-        e1 :
-            D.t' i i j ≫ pullback-snd (D.f i j) (D.f i i) ⦃pulfg = P⦄
-            ≡ pullback-fst (D.f i i) (D.f i j) ⦃pulfg = _⦄
-        e1 =
-            t_fac D i i j
-            ∙ ap (pullback-fst (D.f i i) (D.f i j) ⦃pulfg = _⦄ ≫◌) (t-id D i)
-            ∙ Category.comp-id _
-
-        e2 :
-            (D.t' i i j ≫ pullback-fst (D.f i j) (D.f i i) ⦃pulfg = P⦄) ≫ D.f i j
-            ≡ pullback-snd (D.f i i) (D.f i j) ⦃pulfg = _⦄ ≫ D.f i j
-        e2 =
-            Category.assoc _ _ _
-            ∙ ap (D.t' i i j ≫◌) (pullback-condition ⦃pulfg = P⦄)
-            ∙ sym (Category.assoc _ _ _)
-            ∙ Reassoc.eq-whisker' e1 (D.f i i)
-            ∙ pullback-condition ⦃pulfg = _⦄
-
-    pub t'-jii-is_iso : {D : GlueData 𝒞} (i j : D.J.carrier)
-        → let instance ij = GlueData-f_has_pullback D i i j in
-          IsIso (pullback-snd (D.f i i) (D.f i j))
-    t'-jii-is_iso {D} i j =
-        pullback_snd_iso_of_left_iso (D.f i i) (D.f i j) ⦃isof = GlueData-f_id D i⦄
-
-    pub t'-jii : (D : GlueData 𝒞) (i j : D.J.carrier)
-        → let instance ij = GlueData-f_has_pullback D i i j in
-          let instance k = GlueData-f_has_pullback D j i i in
-          D.t' j i i
-          ≡ pullback-fst (D.f j i) (D.f j i)
-            ≫ D.t j i
-            ≫ CategoryTheory.inv (pullback-snd (D.f i i) (D.f i j)) ⦃I = t'-jii-is_iso {D = D} i j⦄
-    t'-jii D i j =
-        (IsIso.eq-comp-inv (pullback-snd (D.f i i) (D.f i j) ⦃pulfg = _⦄)
-            ⦃isoα = pullback_snd_iso_of_left_iso (D.f i i) (D.f i j) ⦃isof = GlueData-f_id D i⦄⦄).1
-          (out_eq (D.t_fac' j i i))
-        ∙ Category.assoc _ _ _
-
-    pub t'-iji-is_iso : {D : GlueData 𝒞} (i j : D.J.carrier)
-        → let instance ij = GlueData-f_has_pullback D j i i in
-          IsIso (pullback-snd (D.f j i) (D.f j i))
-    t'-iji-is_iso {D} i j = is_iso_snd_of_mono (D.f j i) ⦃monof = GlueData.GlueData-f_mono D j i⦄
-
-    mod _ (D : GlueData 𝒞) where
-      pub t'-iji : (i j : D.J.carrier)
-          → let instance ij = GlueData-f_has_pullback D j i i in
-            let instance k = GlueData-f_has_pullback D i j i in
-            D.t' i j i
-            ≡ pullback-fst (D.f i j) (D.f i i)
-              ≫ D.t i j
-              ≫ CategoryTheory.inv
-                  (pullback-snd (D.f j i) (D.f j i))
-                  ⦃I = t'-iji-is_iso {D = D} i j⦄
-      t'-iji i j =
-          (IsIso.eq-comp-inv (pullback-snd (D.f j i) (D.f j i) ⦃pulfg = _⦄)
-              ⦃isoα = is_iso_snd_of_mono (D.f j i) ⦃monof = GlueData.GlueData-f_mono D j i⦄⦄).1
-            (out_eq (D.t_fac' i j i))
-          ∙ Category.assoc _ _ _
-
-      pub t-inv : (i j : D.J.carrier) → D.t i j ≫ D.t j i ≡ 𝟙⟨ 𝒞 ⟩ (D.V (i, j))
-      t-inv i j =
-          let instance R = D.f_has_pullback i i j in
-          let instance M = D.f_mono j i in
-          let instance F = D.f_id i in
-          let a = D.t i j in
-          let b = D.t j i in
-          let p = pullback-fst (D.f i j) (D.f i i) ⦃pulfg = D.f_has_pullback i j i⦄ in
-          let q = pullback-snd (D.f j i) (D.f j i) in
-          let r = pullback-snd (D.f i i) (D.f i j) in
-          let instance I : IsIso p = pullback_fst_iso_of_right_iso _ _ in
-          let instance K : IsIso r = pullback_snd_iso_of_left_iso _ _ in
-          let c =
-            sym (
-              ap₂ ◌≫◌ (t'-iji i j) (
-                ap₂ ◌≫◌
-                  (t'-jii D i j ∙ ap (λ z. z ≫ b ≫ CategoryTheory.inv r) (fst-eq-snd_of_Mono-eq _))
-                  (t'-iij D i j)))
-            ∙ cocycle D i j i in
-          sym (IsIso.inv-hom-id_assoc p _)
-          ∙ ap (CategoryTheory.inv p ≫◌) (
-              sym (
-                Category.assoc _ _ p
-                ∙ ap ((p ≫ a ≫ CategoryTheory.inv q) ≫◌) (
-                    Category.assoc _ _ p
-                    ∙ ap ((q ≫ b ≫ CategoryTheory.inv r) ≫◌) (pullback_symmetry-hom-comp-fst _ _)
-                    ∙ Category.assoc q _ r
-                    ∙ ap (q ≫◌) (
-                        Category.assoc b _ r ∙ ap (b ≫◌) (IsIso.inv-hom-id r) ∙ Category.comp-id b))
-                ∙ Category.assoc p _ _
-                ∙ ap (p ≫◌) (Category.assoc a _ _ ∙ ap (a ≫◌) (IsIso.inv-hom-id_assoc q b)))
-              ∙ ap (◌≫ p) c
-              ∙ Category.id-comp p)
-          ∙ IsIso.inv-hom-id p
-
-      pub t-inv_apply {μ ν} :
-          (i j : D.J.carrier) {F : C → C → Type μ} ⦃cF : (X Y : C) → Coded (F X Y)⦄
-          {carrier : C → Type ν} ⦃c_carrier : (X : C) → Coded (carrier X)⦄
-          ⦃f : (X Y : C) → FunLike (F X Y) (carrier X) (carrier Y)⦄
-          ⦃conCF : ConcreteCategory 𝒞 F carrier⦄ (x : carrier (D.V (i, j)))
-          → ⟦ hom⟨ conCF ⟩ (D.t j i) ⟧⟨ f (D.V (j, i)) (D.V (i, j)) ⟩
-              (⟦ hom⟨ conCF ⟩ (D.t i j) ⟧⟨ f (D.V (i, j)) (D.V (j, i)) ⟩ x)
-            ≡ x
-      t-inv_apply i j {F} {carrier} x =
-          sym (CategoryTheory.comp_apply {FC = F} {CC = carrier} (D.t i j) (D.t j i) x)
-          ∙ Elementwise.hom_elementwise {FC = F} {CC = carrier} (t-inv i j) x
-          ∙ CategoryTheory.id_apply ⦃𝒞 = 𝒞⦄ {FC = F} {CC = carrier} x
-
-      pub t-inv_assoc :
-          (i j : D.J.carrier) {Z : C} (h : D.V (i, j) ⟶⟨ 𝒞 ⟩ Z) → D.t i j ≫ D.t j i ≫ h ≡ h
-      t-inv_assoc i j h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (t-inv i j) h ∙ Category.id-comp h
-
-      pub t'-inv : (i j k : D.J.carrier)
-          → let instance ik = GlueData-f_has_pullback D i k j in
-            let instance l = GlueData-f_has_pullback D j k i in
-            let instance i' = GlueData-f_has_pullback D i j k in
-            D.t' i j k
-              ≫ (pullback_symmetry (D.f j k) (D.f j i)).hom
-              ≫ D.t' j i k
-              ≫ (pullback_symmetry (D.f i k) (D.f i j)).hom
-            ≡ 𝟙⟨ 𝒞 ⟩ (pullback (D.f i j) (D.f i k))
-      t'-inv i j k =
-          (cancel_Mono (pullback-fst (D.f i j) (D.f i k) ⦃pulfg = _⦄)
-              ⦃monof = pullback-fst_of_mono ⦃pulfg = _⦄ ⦃monog = GlueData.GlueData-f_mono D i k⦄⦄).0
-            (Category.assoc _ _ _
-              ∙ ap (D.t' i j k ≫◌) (
-                  Category.assoc _ _ _
-                  ∙ ap ((pullback_symmetry (D.f j k) (D.f j i) ⦃pulfg = _⦄).hom ≫◌) (
-                      Category.assoc _ _ _
-                      ∙ ap (D.t' j i k ≫◌)
-                          (pullback_symmetry-hom-comp-fst (D.f i k) (D.f i j) ⦃pulfg = _⦄)
-                      ∙ t_fac D j i k)
-                  ∙ pullback_symmetry-hom-comp-fst_assoc (D.f j k) (D.f j i) ⦃pulfg = _⦄ (D.t j i))
-              ∙ t_fac_assoc D i j k (D.t j i)
-              ∙ ap (pullback-fst (D.f i j) (D.f i k) ⦃pulfg = _⦄ ≫◌) (t-inv i j)
-              ∙ Category.comp-id _
-              ∙ sym (Category.id-comp _))
-
-      pub t_is_iso : (i j : D.J.carrier) → IsIso (D.t i j)
-      t_is_iso i j = IsIso.intro (∣ (D.t j i, (t-inv i j, t-inv j i)) ∣₁)
-
-      pub t'_is_iso : (i j k : D.J.carrier) → IsIso (D.t' i j k)
-      t'_is_iso i j k = IsIso.intro (
-          ∣ (D.t' j k i ≫ D.t' k i j, (cocycle D i j k, Category.assoc _ _ _ ∙ cocycle D j k i)) ∣₁)
-
-      pub t'-comp-eq-pullback_symmetry : (i j k : D.J.carrier)
-          → let instance ik = GlueData-f_has_pullback D i k j in
-            let instance l = GlueData-f_has_pullback D j k i in
-            D.t' j k i ≫ D.t' k i j
-            ≡ (pullback_symmetry (D.f j k) (D.f j i)).hom
-              ≫ D.t' j i k
-              ≫ (pullback_symmetry (D.f i k) (D.f i j)).hom
-      t'-comp-eq-pullback_symmetry i j k =
-          IsIso.eq-inv_of_hom-inv-id ⦃isof = t'_is_iso i j k⦄ (out_eq (D.cocycle' i j k))
-          ∙ sym (IsIso.eq-inv_of_hom-inv-id ⦃isof = t'_is_iso i j k⦄ (t'-inv i j k))
-
-      pub t'-comp-eq-pullback_symmetry_assoc :
-          (i j k : D.J.carrier) {Z : C} (h : pullback (D.f i j) (D.f i k) ⦃pulfg = _⦄ ⟶⟨ 𝒞 ⟩ Z)
-          → let instance ik = GlueData-f_has_pullback D j k i in
-            let instance l = GlueData-f_has_pullback D i k j in
-            D.t' j k i ≫ D.t' k i j ≫ h
-            ≡ (pullback_symmetry (D.f j k) (D.f j i)).hom
-              ≫ D.t' j i k
-              ≫ (pullback_symmetry (D.f i k) (D.f i j)).hom
-              ≫ h
-      t'-comp-eq-pullback_symmetry_assoc i j k h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (t'-comp-eq-pullback_symmetry i j k) h
-          ∙ Category.assoc _ _ h
-          ∙ ap (λ q. (pullback_symmetry (D.f j k) (D.f j i) ⦃pulfg = _⦄).hom ≫ q)
-              (Category.assoc _ _ h)
-
-      -- (Implementation) The disjoint union of `U i`.
-      abbrev pub sigma_opens : ⦃copD : HasCoproduct ⦃cβ = D.J.coded⦄ 𝒞 D.U⦄ → C
-      sigma_opens = ∐⟨◌⟩ ⦃cβ = D.J.coded⦄ 𝒞 D.U
-
-      -- (Implementation) The diagram to take colimit of.
-      abbrev pub diagram : MultispanIndex (MultispanShape.prod D.J.carrier ⦃cι = D.J.coded⦄) 𝒞
-      diagram = record {
-        left = D.V;
-        right = D.U;
-        fst = λ x. D.f x.0 x.1;
-        snd = λ x. D.t x.0 x.1 ≫ D.f x.1 x.0;
-      }
-
-      pub diagram-fst : (i j : D.J.carrier) → diagram.fst (i, j) ≡ D.f i j
-      diagram-fst i j = refl
-
-      pub diagram-snd : (i j : D.J.carrier) → diagram.snd (i, j) ≡ D.t i j ≫ D.f j i
-      diagram-snd i j = refl
-
-      pub diagram_left : diagram.left ≡ D.V
-      diagram_left = refl
-
-      pub diagram_right : diagram.right ≡ D.U
-      diagram_right = refl
-
-    mod _ (D : GlueData 𝒞) ⦃mulD : HasMulticoequalizer (diagram D)⦄ where
-      -- The glued object given a family of gluing data.
-      abbrev pub glued : C
-      glued = multicoequalizer (diagram D)
-
-      -- The map `D.U i ⟶ glued D` for each `i`.
-      abbrev pub ι : (i : D.J.carrier) → D.U i ⟶⟨ 𝒞 ⟩ glued
-      ι i = Multicoequalizer.π (diagram D) i
-
-      pub glue_condition : (i j : D.J.carrier) → D.t i j ≫ D.f j i ≫ ι j ≡ D.f i j ≫ ι i
-      glue_condition i j =
-          sym (Category.assoc _ _ _) ∙ sym (Multicoequalizer.condition (diagram D) (i, j))
-
-      pub glue_condition_apply {μ ν} :
-          (i j : D.J.carrier) {F : C → C → Type μ} ⦃cF : (X Y : C) → Coded (F X Y)⦄
-          {carrier : C → Type ν} ⦃c_carrier : (X : C) → Coded (carrier X)⦄
-          ⦃f : (X Y : C) → FunLike (F X Y) (carrier X) (carrier Y)⦄
-          ⦃conCF : ConcreteCategory 𝒞 F carrier⦄ (x : carrier (D.V (i, j)))
-          → ⟦ hom⟨ conCF ⟩ (ι j) ⟧⟨ f (D.U j) glued ⟩ (
-              ⟦ hom⟨ conCF ⟩ (D.f j i) ⟧⟨ f (D.V (j, i)) (D.U j) ⟩
-                (⟦ hom⟨ conCF ⟩ (D.t i j) ⟧⟨ f (D.V (i, j)) (D.V (j, i)) ⟩ x))
-            ≡ ⟦ hom⟨ conCF ⟩ (ι i) ⟧⟨ f (D.U i) glued ⟩
-                (⟦ hom⟨ conCF ⟩ (D.f i j) ⟧⟨ f (D.V (i, j)) (D.U i) ⟩ x)
-      glue_condition_apply i j ⦃conCF⦄ x =
-          simp (CategoryTheory.comp_apply ⦃conCFC = conCF⦄) at
-            (Elementwise.hom_elementwise ⦃conCFC = conCF⦄ (glue_condition i j) x)
-
-      pub v_pullback_cone-w : (i j : D.J.carrier) → D.f i j ≫ ι i ≐ (D.t i j ≫ D.f j i) ≫ ι j
-      v_pullback_cone-w i j = in_eq (rw (Category.assoc, Up.GlueData.GlueData.glue_condition))
-
-      -- The pullback cone spanned by `V i j ⟶ U i` and `V i j ⟶ U j`.
-      -- This will often be a pullback diagram.
-      abbrev pub v_pullback_cone : (i j : D.J.carrier) → PullbackCone (ι i) (ι j)
-      v_pullback_cone i j =
-          PullbackCone.mk (D.f i j) (D.t i j ≫ D.f j i)
-            (in_eq (rw (Category.assoc, Up.GlueData.GlueData.glue_condition)))
-
-    -- The projection `∐⟨ 𝒞 ⟩ D.U ⟶ glued D` given by the colimit.
-    unfoldable pub π :
-        (D : GlueData 𝒞) ⦃colC : HasColimits 𝒞⦄ ⦃mulD : HasMulticoequalizer (diagram D)⦄
-        → sigma_opens D ⟶⟨ 𝒞 ⟩ glued D
-    π D = Multicoequalizer.sigma_π (diagram D)
-
-    instance pub π_epi :
-        (D : GlueData 𝒞) ⦃colC : HasColimits 𝒞⦄ ⦃mulD : HasMulticoequalizer (diagram D)⦄ → Epi (π D)
-    unfolding π
-    π_epi D = Multicoequalizer.epi_sigma_π (diagram D)
-
-  pub types-π-Surjective-has_multicoequalizer {ℓ} :
-      (D : GlueData ⌜ U {ℓ} ⌝) → HasMulticoequalizer (diagram D)
-  types-π-Surjective-has_multicoequalizer D =
-      recode (Types.has_colimit (MultispanIndex.multispan (diagram D)))
-
-  pub types-π-Surjective {ℓ} : (D : GlueData ⌜ U {ℓ} ⌝)
-      → let instance iD = types-π-Surjective-has_multicoequalizer D in Surjective ⟦ π D ⟧
-  types-π-Surjective D =
-      (Epi.iff_Surjective ⦃cX = _⦄ ⦃cY = _⦄ (π D ⦃mulD = _⦄)).0 (π_epi D ⦃mulD = _⦄)
-
-  pub types-ι-JointlySurjective {ℓ} : (D : GlueData ⌜ U {ℓ} ⌝) (x : (glued D ⦃mulD = _⦄).carrier)
-      → let instance iD = types-π-Surjective-has_multicoequalizer D in
-        ∃₂ λ (i : D.J.carrier) (y : (D.U i).carrier). ⟦ ι D i ⟧ y ≡ x
-  unfolding CategoryStruct-comp DFunLike.coe π
-  types-ι-JointlySurjective D x =
-      let instance c1 = D.J.coded in
-      obtain
-        (Surjective.unfold ⦃cα = (sigma_opens D).coded⦄ ⦃cβ = (glued D ⦃mulD = _⦄).coded⦄
-          (types-π-Surjective D) x)
-        λ x' hx. obtain₂ (Types.jointly_surjective' x') λ j y hy. witness₂ j.as' y (
-          types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄
-            (sym (Multicoequalizer.ι-sigma_π (diagram D) ⦃mulI = _⦄ j.as')) y
-          ∙ ap
-              (λ z.
-                ⟦ π D
-                    ⦃mulD = mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.HasMulticoequalizer.of⦄ ⟧
-                  z)
-              hy
-          ∙ hx)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {C' : Type μ} ⦃cC' : Coded C'⦄
-      ⦃𝒞' : Category {μ, κ} C'⦄ (D : GlueData 𝒞) (F : 𝒞 ⥤ 𝒞') where
-    mod _ ⦃plDF : (i j k : D.J.carrier) → PreservesLimit (cospan (D.f i j) (D.f i k)) F⦄ where
-      pub has_pullback_map_f : (i j k : D.J.carrier) → HasPullback (F $₁ D.f i j) (F $₁ D.f i k)
-      has_pullback_map_f i j k =
-          let h : HasLimit (cospan (F $₁ D.f i j) (F $₁ D.f i k)) = HasLimit.mk' (
-            Nonempty.intro (record {
-              cone = _;
-              is_limit =
-                  is_limit_of_has_pullback_of_preserves_limit F (D.f i j) (D.f i k)
-                    ⦃pulfg = GlueData-f_has_pullback D i j k⦄;
-            })) in
-          record { out = enc h }
-
-      -- A functor that preserves the pullbacks of `f i j` and `f i k` can map a family of glue
-      -- data.
-      abbrev pub map_glue_data : GlueData 𝒞'
-      map_glue_data = record {
-        J = D.J;
-        U = λ i. F.obj (D.U i);
-        V = λ i. F.obj (D.V i);
-        f = λ i j. F $₁ D.f i j;
-        f_mono =
-            unfold law in
-            λ x x'. preserves_Mono_of_PreservesLimit F (D.f x x') ⦃monof = D.f_mono x x'⦄;
-        f_has_pullback = has_pullback_map_f;
-        f_id = λ x. Functor.map_is_iso F (D.f x x) ⦃isof = GlueData-f_id D x⦄;
-        t = λ i j. F $₁ D.t i j;
-        t_id' = λ i. in_eq (rw (t-id, out_eq (F.map_id' (D.V (i, i)))));
-        t' = λ i j k.
-            let instance ik = has_pullback_map_f i j k in
-            let instance ik' = has_pullback_map_f j k i in
-            let instance ik'' = GlueData-f_has_pullback D i j k in
-            let instance ik₃ = GlueData-f_has_pullback D j k i in
-            (PreservesPullback.iso F (D.f i j) (D.f i k)).inv
-            ≫ F $₁ D.t' i j k
-            ≫ (PreservesPullback.iso F (D.f j k) (D.f j i)).hom;
-        t_fac' =
-            unfold law in
-            λ i j k.
-              let instance a = GlueData-f_has_pullback D i j k in
-              let instance b = GlueData-f_has_pullback D j k i in
-              let instance c = has_pullback_map_f i j k in
-              let instance d = has_pullback_map_f j k i in
-              let hs : (PreservesPullback.iso F (D.f j k) (D.f j i)).hom
-                    ≫ pullback-snd (F $₁ D.f j k) (F $₁ D.f j i)
-                  ≡ F $₁ pullback-snd (D.f j k) (D.f j i) =
-                PreservesPullback.iso-hom-snd F _ _ in
-              let hf : (PreservesPullback.iso F (D.f i j) (D.f i k)).hom
-                    ≫ pullback-fst (F $₁ D.f i j) (F $₁ D.f i k)
-                  ≡ F $₁ pullback-fst (D.f i j) (D.f i k) =
-                PreservesPullback.iso-hom-fst F _ _ in
-              in_eq (
-                Category.assoc _ _ _
-                ∙ (Iso.inv-comp-eq (PreservesPullback.iso F (D.f i j) (D.f i k))).1 (
-                    Category.assoc _ _ _
-                    ∙ ap (F $₁ D.t' i j k ≫◌) hs
-                    ∙ sym (Functor.map-comp F _ _)
-                    ∙ ap (F $₁◌) (out_eq (D.t_fac' i j k))
-                    ∙ Functor.map-comp F _ _
-                    ∙ ap (◌≫ F $₁ D.t i j) (sym hf)
-                    ∙ Category.assoc _ _ _));
-        cocycle' =
-            unfold law in
-            λ i j k.
-              let instance ik = has_pullback_map_f i j k in
-              let instance ik' = has_pullback_map_f j k i in
-              let instance ik'' = has_pullback_map_f k i j in
-              let instance ik₃ = GlueData-f_has_pullback D i j k in
-              let instance ik₄ = GlueData-f_has_pullback D j k i in
-              let instance ik₅ = GlueData-f_has_pullback D k i j in
-              in_eq
-                let iso₁ = PreservesPullback.iso F (D.f i j) (D.f i k) in
-                  let inv₁ = iso₁.inv in
-                  let iso₂ = PreservesPullback.iso F (D.f j k) (D.f j i) in
-                  let hom₁ = iso₂.hom in
-                  let t_hom = F $₁ D.t' i j k ≫ hom₁ in
-                  let inv₂ = iso₂.inv in
-                  let hom₂ = iso₁.hom in
-                  let pullback₁ = pullback (F $₁ D.f i j) (F $₁ D.f i k) in
-                  let t_comp = D.t' j k i ≫ D.t' k i j in
-                  let map_t_hom = F $₁ t_comp ≫ hom₂ in
-                  let inv_t_hom = inv₂ ≫ map_t_hom in
-                  (λ l.
-                    (inv₁ ≫ t_hom)
-                    ≫ let iso₃ = PreservesPullback.iso F (D.f k i) (D.f k j) in
-                      let hom₃ = iso₃.hom in
-                      let s₅ = F $₁ D.t' j k i ≫ hom₃ in
-                      let s₆ = F $₁ D.t' k i j ≫ hom₂ in
-                      let inv_t_comp = iso₃.inv ≫ s₆ in
-                      ((inv₂ ≫ s₅) ≫ inv_t_comp
-                          ≡⟨ Category.assoc inv₂ s₅ inv_t_comp ⟩ inv₂ ≫ s₅ ≫ inv_t_comp
-                          ≡⟨ (λ i₄.
-                              inv₂
-                              ≫ (Category.assoc (F $₁ D.t' j k i) hom₃ inv_t_comp
-                                    ∙ ap (◌≫◌ (F $₁ D.t' j k i)) (Iso.hom-inv-id_assoc iso₃ _)
-                                    ∙ sym (Functor.map-comp_assoc F (D.t' j k i) (D.t' k i j) hom₂))
-                                  i₄) ⟩
-                            inv_t_hom ∎)
-                        l)
-                  ∙ Category.assoc inv₁ t_hom inv_t_hom
-                  ∙ let s₅ = t_hom ≫ inv_t_hom in
-                    ◌∙◌
-                      (λ l.
-                        inv₁
-                        ≫ (s₅
-                              ≡⟨ Category.assoc (F $₁ D.t' i j k) hom₁ inv_t_hom ⟩
-                                let s₆ = hom₁ ≫ inv_t_hom in
-                                F $₁ D.t' i j k ≫ s₆
-                                ≡⟨ ap (◌≫◌ (F $₁ D.t' i j k)) (Iso.hom-inv-id_assoc iso₂ _) ⟩
-                                  F $₁ D.t' i j k ≫ map_t_hom
-                                ≡⟨ sym (Functor.map-comp_assoc F (D.t' i j k) t_comp hom₂) ⟩
-                                  F $₁ (D.t' i j k ≫ t_comp) ≫ hom₂
-                                ≡⟨ (λ i₄.
-                                    (ap (Functor-map F) (out_eq (D.cocycle' i j k))
-                                        ∙ Functor.map-id F (pullback (D.f i j) (D.f i k)))
-                                      i₄
-                                    ≫ hom₂) ⟩
-                                  𝟙⟨ 𝒞' ⟩ (F.obj (pullback (D.f i j) (D.f i k))) ≫ hom₂
-                                ≡⟨ (Category.id-comp _) ⟩ hom₂ ∎)
-                            l)
-                      (Iso.inv-hom-id iso₁);
-      }
-
-      pub map_glue_data-U : (i : D.J.carrier) → map_glue_data.U i ≡ F.obj (D.U i)
-      map_glue_data-U i = refl
-
-      pub map_glue_data-J : map_glue_data.J ≡ D.J
-      map_glue_data-J = refl
-
-      pub map_glue_data-t : (i j : D.J.carrier) → map_glue_data.t i j ≡ F $₁ D.t i j
-      map_glue_data-t i j = refl
-
-      pub map_glue_data-f : (i j : D.J.carrier) → map_glue_data.f i j ≡ F $₁ D.f i j
-      map_glue_data-f i j = refl
-
-      pub map_glue_data-V : (i : D.J.carrier × D.J.carrier) → map_glue_data.V i ≡ F.obj (D.V i)
-      map_glue_data-V i = refl
-
-      pub map_glue_data-t' : (i j k : D.J.carrier)
-          → let instance ik = GlueData-f_has_pullback D i j k in
-            let instance l = GlueData-f_has_pullback D j k i in
-            map_glue_data.t' i j k
-            ≡ (PreservesPullback.iso F (D.f i j) (D.f i k) ⦃pulGf = _⦄).inv
-              ≫ F $₁ D.t' i j k
-              ≫ (PreservesPullback.iso F (D.f j k) (D.f j i) ⦃pulGf = _⦄).hom
-      map_glue_data-t' i j k = refl
-
-      -- The diagram of the image of a `GlueData` under a functor `F` is naturally isomorphic to the
-      -- original diagram of the `GlueData` via `F`.
-      unfoldable pub diagram_iso :
-          MultispanIndex.multispan (diagram D) ⋙ F
-          ≅ᶠ MultispanIndex.multispan (diagram map_glue_data)
-      diagram_iso = NatIso.of_components app λ X Y f. go f.out
-        where
-          app : (x : WalkingMultispan (MultispanShape.prod D.J.carrier ⦃cι = D.J.coded⦄))
-              → (MultispanIndex.multispan (diagram D) ⋙ F).obj x
-                ≅⟨ 𝒞' ⟩ (MultispanIndex.multispan (diagram map_glue_data)).obj x
-          app x =
-              elim x
-                as (λ x.
-                  (MultispanIndex.multispan (diagram D) ⋙ F).obj x
-                  ≅⟨ 𝒞' ⟩ (MultispanIndex.multispan (diagram map_glue_data)).obj x) [
-                    | WalkingMultispan.left a ↦
-                        Iso.refl 𝒞'
-                          ((MultispanIndex.multispan (diagram D) ⋙ F).obj (WalkingMultispan.left a))
-                    | WalkingMultispan.right a ↦
-                        Iso.refl 𝒞' (
-                          (MultispanIndex.multispan (diagram D) ⋙ F).obj (WalkingMultispan.right a))
-                  ]
-
-          go :
-              {X Y : WalkingMultispan (MultispanShape.prod D.J.carrier ⦃cι = D.J.coded⦄)}
-              (f : WalkingMultispan.Hom X Y)
-              → (MultispanIndex.multispan (diagram D) ⋙ F) $₁ ⇑ f ≫ (app Y).hom
-                ≐ (app X).hom ≫ MultispanIndex.multispan (diagram map_glue_data) $₁ ⇑ f
-          go (WalkingMultispan.Hom.id (WalkingMultispan.left a)) =
-              in_eq (Category.comp-id _ ∙ Functor.map-id F _ ∙ sym (Category.id-comp _))
-          go (WalkingMultispan.Hom.id (WalkingMultispan.right a)) =
-              in_eq (Category.comp-id _ ∙ Functor.map-id F _ ∙ sym (Category.id-comp _))
-          go (WalkingMultispan.Hom.fst a) = in_eq (Category.comp-id _ ∙ sym (Category.id-comp _))
-          go (WalkingMultispan.Hom.snd a) =
-              in_eq (Category.comp-id _ ∙ Functor.map-comp F _ _ ∙ sym (Category.id-comp _))
-
-      pub diagram_iso-app_left : (i : D.J.carrier × D.J.carrier)
-          → Iso.app diagram_iso (WalkingMultispan.left i)
-            ≡ Iso.refl 𝒞' ((MultispanIndex.multispan (diagram D) ⋙ F).obj (WalkingMultispan.left i))
-      unfolding CategoryStruct-id diagram_iso
-      diagram_iso-app_left i = refl
-
-      pub diagram_iso-app_right : (i : D.J.carrier)
-          → Iso.app diagram_iso (WalkingMultispan.right i)
-            ≡ Iso.refl 𝒞'
-                ((MultispanIndex.multispan (diagram D) ⋙ F).obj (WalkingMultispan.right i))
-      unfolding CategoryStruct-id diagram_iso
-      diagram_iso-app_right i = refl
-
-      pub diagram_iso-hom-app_left : (i : D.J.carrier × D.J.carrier)
-          → (⇓ diagram_iso.hom).app (WalkingMultispan.left i)
-            ≡ 𝟙⟨ 𝒞' ⟩ ((MultispanIndex.multispan (diagram D) ⋙ F).obj (WalkingMultispan.left i))
-      unfolding CategoryStruct-id diagram_iso
-      diagram_iso-hom-app_left i = refl
-
-      pub diagram_iso-hom-app_right : (i : D.J.carrier)
-          → (⇓ diagram_iso.hom).app (WalkingMultispan.right i)
-            ≡ 𝟙⟨ 𝒞' ⟩ ((MultispanIndex.multispan (diagram D) ⋙ F).obj (WalkingMultispan.right i))
-      unfolding CategoryStruct-id diagram_iso
-      diagram_iso-hom-app_right i = refl
-
-      pub diagram_iso-inv-app_left : (i : D.J.carrier × D.J.carrier)
-          → (⇓ diagram_iso.inv).app (WalkingMultispan.left i)
-            ≡ 𝟙⟨ 𝒞' ⟩
-                ((MultispanIndex.multispan (diagram map_glue_data)).obj (WalkingMultispan.left i))
-      unfolding CategoryStruct-id diagram_iso
-      diagram_iso-inv-app_left i = refl
-
-      pub diagram_iso-inv-app_right : (i : D.J.carrier)
-          → (⇓ diagram_iso.inv).app (WalkingMultispan.right i)
-            ≡ 𝟙⟨ 𝒞' ⟩
-                ((MultispanIndex.multispan (diagram map_glue_data)).obj (WalkingMultispan.right i))
-      unfolding CategoryStruct-id diagram_iso
-      diagram_iso-inv-app_right i = refl
-
-    mod _ ⦃mulD : HasMulticoequalizer (diagram D)⦄
-        ⦃pcDF : PreservesColimit (MultispanIndex.multispan (diagram D)) F⦄ where
-      pub HasColimit-multispan-comp : HasColimit (MultispanIndex.multispan (diagram D) ⋙ F)
-      HasColimit-multispan-comp =
-          let hc : HasColimit (MultispanIndex.multispan (diagram D)) = dec mulD.out in
-          HasColimit.mk' (Nonempty.intro (record {
-            cocone = _;
-            is_colimit = is_colimit_of_preserves F (colimit-is_colimit _ ⦃colF = hc⦄);
-          }))
-
-      mod _ ⦃plDF : (i j k : D.J.carrier) → PreservesLimit (cospan (D.f i j) (D.f i k)) F⦄ where
-        pub HasColimit-map_glue_data-diagram : HasMulticoequalizer (diagram map_glue_data)
-        HasColimit-map_glue_data-diagram =
-            let h : HasColimit (MultispanIndex.multispan (diagram map_glue_data)) =
-              HasColimit.of_iso ⦃colF = HasColimit-multispan-comp⦄ (Iso.symm diagram_iso) in
-            record { out = enc h }
-
-        -- If `F` preserves the gluing, we obtain an iso between the glued objects.
-        unfoldable pub glued_iso :
-            F.obj (glued D) ≅⟨ 𝒞' ⟩ glued map_glue_data ⦃mulD = HasColimit-map_glue_data-diagram⦄
-        glued_iso =
-            let instance cD = D.J.coded in
-            let instance imulD =
-              dec {P = HasColimit (MultispanIndex.multispan (diagram D))} mulD.out in
-            let instance ipcDF = has_colimit_comp_of_preserves_colimit ⦃pcKF = pcDF⦄ in
-            preserves_colimit_iso F (MultispanIndex.multispan (diagram D))
-            ≪≫ HasColimit.iso_of_nat_iso ⦃colG = dec (HasColimit-map_glue_data-diagram).out⦄
-                diagram_iso
-
-        pub ι-glued_iso-hom : (i : D.J.carrier)
-            → let instance l = HasColimit-map_glue_data-diagram in
-              F $₁ ι D i ≫ glued_iso.hom ≡ ι map_glue_data i
-        unfolding CategoryStruct-comp diagram_iso glued_iso
-        ι-glued_iso-hom i =
-            rw
-              (ι-preserves_colimit_iso-hom_assoc F (MultispanIndex.multispan (diagram D))
-                  ⦃colF = dec mulD.out⦄ (WalkingMultispan.right i),
-                HasColimit.ι-iso_of_nat_iso-hom)
-              (Category.id-comp _)
-
-        pub ι-glued_iso-hom_assoc :
-            (i : D.J.carrier) {Z : C'} (h : glued map_glue_data ⦃mulD = _⦄ ⟶⟨ 𝒞' ⟩ Z)
-            → let instance l = HasColimit-map_glue_data-diagram in
-              F $₁ ι D i ≫ glued_iso.hom ≫ h ≡ ι map_glue_data i ≫ h
-        ι-glued_iso-hom_assoc i h =
-            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-glued_iso-hom i) h
-
-        pub ι-glued_iso-inv : (i : D.J.carrier)
-            → let instance l = HasColimit-map_glue_data-diagram in
-              ι map_glue_data i ≫ glued_iso.inv ≡ F $₁ ι D i
-        ι-glued_iso-inv i = (Iso.comp-inv-eq glued_iso).1 (sym (ι-glued_iso-hom i))
-
-        pub ι-glued_iso-inv_assoc : (i : D.J.carrier) {Z : C'} (h : F.obj (glued D) ⟶⟨ 𝒞' ⟩ Z)
-            → let instance l = HasColimit-map_glue_data-diagram in
-              ι map_glue_data i ≫ glued_iso.inv ≫ h ≡ F $₁ ι D i ≫ h
-        ι-glued_iso-inv_assoc i h =
-            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-glued_iso-inv i) h
-
-        -- If `F` preserves the gluing, and reflects the pullback of U i ⟶ glued and U j ⟶ glued,
-        -- then `F` reflects the fact that `v_pullback_cone D i j` is a pullback.
-        unfoldable pub v_pullback_cone_is_limit_of_map :
-            (i j : D.J.carrier) ⦃rlDi : ReflectsLimit (cospan (ι D i) (ι D j)) F⦄
-            (hc : let instance l = HasColimit-map_glue_data-diagram in
-              IsLimit (v_pullback_cone map_glue_data i j))
-            → IsLimit (v_pullback_cone D i j)
-        unfolding CategoryStruct-comp CategoryStruct-id Option.ctor_idx
-        v_pullback_cone_is_limit_of_map i j hc =
-            let instance iplDF = HasColimit-map_glue_data-diagram in
-            is_limit_of_reflects F (
-              ⟦ Equiv.symm (is_limit_map_cone_pullback_cone_equiv F (v_pullback_cone-w D i j)) ⟧ (
-                ⟦ IsLimit.postcompose_hom_equiv e
-                    (PullbackCone.mk (F $₁ D.f i j) (F $₁ (D.t i j ≫ D.f j i)) w) ⟧
-                  (IsLimit.of_iso_limit hc
-                    (Cone.ext (Iso.refl 𝒞' (v_pullback_cone map_glue_data i j).pt) π))))
-          where
-            w : F $₁ D.f i j ≫ F $₁ ι D i ≐ F $₁ (D.t i j ≫ D.f j i) ≫ F $₁ ι D j
-            w = in_eq (
-                sym (Functor.map-comp F _ _)
-                ∙ ap (λ g. F $₁ g) (out_eq (v_pullback_cone-w D i j))
-                ∙ Functor.map-comp F _ _)
-
-            comp : ⦃iplDF : HasMulticoequalizer (diagram map_glue_data)⦄ (x : WalkingCospan)
-                → (cospan (F $₁ ι D i) (F $₁ ι D j)).obj x
-                  ≅⟨ 𝒞' ⟩ (cospan (ι map_glue_data i) (ι map_glue_data j)).obj x
-            comp x =
-                let obj₁ = (cospan (F $₁ ι D i) (F $₁ ι D j)).obj in
-                let obj₂ = (cospan (ι map_glue_data i) (ι map_glue_data j)).obj in
-                (elim x as (λ t. x ≐ t → obj₁ x ≅⟨ 𝒞' ⟩ obj₂ x) [
-                  | none ↦ λ h.
-                      Eq.ndrec {a = none} {motive = λ x. obj₁ x ≅⟨ 𝒞' ⟩ obj₂ x} glued_iso
-                        (in_eq (sym (dec h)))
-                  | some val ↦ λ h.
-                      Eq.ndrec {a = some val} {motive = λ x. obj₁ x ≅⟨ 𝒞' ⟩ obj₂ x}
-                        (Iso.refl 𝒞' (obj₁ (some val))) (in_eq (sym (dec h)))
-                ])
-                  in_refl
-
-            nat :
-                ⦃iplDF : HasMulticoequalizer (diagram map_glue_data)⦄ (X Y : WalkingCospan)
-                (f : X ⟶ₛ Y)
-                → cospan (F $₁ ι D i) (F $₁ ι D j) $₁ f ≫ (comp Y).hom
-                  ≐ (comp X).hom ≫ cospan (ι map_glue_data i) (ι map_glue_data j) $₁ f
-            nat _ _ (record { out = WidePullbackShape-Hom.id none }) =
-                in_eq (Category.id-comp _ ∙ sym (Category.comp-id _))
-            nat _ _ (record { out = WidePullbackShape-Hom.id (some WalkingPair.left) }) = in_refl
-            nat _ _ (record { out = WidePullbackShape-Hom.id (some WalkingPair.right) }) = in_refl
-            nat _ _ (record { out = WidePullbackShape-Hom.term WalkingPair.left }) =
-                in_eq (ι-glued_iso-hom i ∙ sym (Category.id-comp _))
-            nat _ _ (record { out = WidePullbackShape-Hom.term WalkingPair.right }) =
-                in_eq (ι-glued_iso-hom j ∙ sym (Category.id-comp _))
-
-            e : ⦃iplDF : HasMulticoequalizer (diagram map_glue_data)⦄
-                → cospan (F $₁ ι D i) (F $₁ ι D j) ≅ᶠ cospan (ι map_glue_data i) (ι map_glue_data j)
-            e = NatIso.of_components comp nat
-
-            π : ⦃iplDF : HasMulticoequalizer (diagram map_glue_data)⦄ (j' : WalkingCospan)
-                → (⇓ (v_pullback_cone map_glue_data i j).π).app j'
-                  ≐ (Iso.refl 𝒞' (v_pullback_cone map_glue_data i j).pt).hom
-                    ≫ (⇓
-                          ((Cone.postcompose e.hom).obj
-                            (PullbackCone.mk (F $₁ D.f i j) (F $₁ (D.t i j ≫ D.f j i)) w)).π).app
-                        j'
-            π none = in_eq (sym (
-                  Category.id-comp _
-                  ∙ Category.assoc _ _ _
-                  ∙ ap (λ g. F $₁ D.f i j ≫ g) (ι-glued_iso-hom i)))
-            π (some WalkingPair.left) = in_eq (sym (Category.id-comp _ ∙ Category.comp-id _))
-            π (some WalkingPair.right) = in_eq (sym (
-                  Category.id-comp _ ∙ Category.comp-id _ ∙ Functor.map-comp F (D.t i j) (D.f j i)))
-
-  -- If there is a forgetful functor into `Type` that preserves enough (co)limits, then `ι D`
-  -- will be jointly surjective.
-  pub ι-JointlySurjective {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : GlueData 𝒞)
-      ⦃mulD : HasMulticoequalizer (diagram D)⦄ (F : 𝒞 ⥤ ⌜ U {κ} ⌝)
-      ⦃pcDF : PreservesColimit (MultispanIndex.multispan (diagram D)) F⦄
-      ⦃plDF : (i j k : D.J.carrier) → PreservesLimit (cospan (D.f i j) (D.f i k)) F⦄
-      (x : (F.obj (glued D)).carrier)
-      → ∃₂ λ (i : D.J.carrier) (y : (F.obj (D.U i)).carrier). ⟦ F $₁ ι D i ⟧ y ≡ x
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-  ι-JointlySurjective D F x =
-      let e = glued_iso D F in
-      obtain₂ (types-ι-JointlySurjective (map_glue_data D F) (⟦ e.hom ⟧ x)) λ i y eq. witness₂ i y (
-        sym (types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄ (ι-glued_iso-inv D F i) y)
-        ∙ ap (λ z. ⟦ e.inv ⟧ z) eq
-        ∙ types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄ (Iso.hom-inv-id e) x)
-
-pub from GlueData use π_epi as GlueData-π_epi
-
--- This is a variant of `GlueData` that only requires conditions on `V (i, j)` when `i ≢ j`.
--- See `GlueData.of_glue_data'`
-pub record GlueData' {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type (ℓ ⊔ (κ + 1)) where
-  -- Indexing type of a glue data.
-  pub J : U {κ}
-  pub U as U' : J.carrier → C
-  -- Objects representing the intersections.
-  pub V : (i j : J.carrier) → i ≭ j → C
-  -- The inclusion maps of the intersection into the object.
-  pub f : (i j : J.carrier) (h : i ≭ j) → V i j h ⟶⟨ 𝒞 ⟩ U' i
-  pub f_mono' :
-      let instance i𝒞 = 𝒞 in
-      let instance cJ = J.coded in (i j : J.carrier) (h : i ≢ j) → Mono (f i j (enc h))
-  pub f_has_pullback' :
-      let instance cJ = J.coded in
-      (i j k : J.carrier) (hij : i ≢ j) (hik : i ≢ k)
-      → HasPullback ⦃𝒞 = 𝒞⦄ (f i j (enc hij)) (f i k (enc hik))
-  -- The transition maps between the intersection of intersections.
-  pub t :
-      let instance cJ = J.coded in
-      (i j : J.carrier) (h : i ≭ j) → V i j h ⟶⟨ 𝒞 ⟩ V j i (enc (Ne.symm (dec {P = i ≢ j} h)))
-  -- The transition maps between the intersection of intersections.
-  pub t' :
-      let instance cJ = J.coded in
-      (i j k : J.carrier) (hij : i ≭ j) (hik : i ≭ k) (hjk : j ≭ k)
-      → pullback ⦃𝒞 = 𝒞⦄ (f i j hij) (f i k hik) ⦃pulfg = f_has_pullback' i j k (dec hij) (dec hik)⦄
-        ⟶⟨ 𝒞 ⟩
-          pullback ⦃𝒞 = 𝒞⦄
-            (f j k hjk)
-            (f j i (enc (Ne.symm (dec {P = i ≢ j} hij))))
-            ⦃pulfg = f_has_pullback' j k i (dec hjk) (Ne.symm (dec hij))⦄
-  pub t_fac' :
-      let instance i𝒞 = 𝒞 in
-      let instance cJ = J.coded in
-      (i j k : J.carrier) (hij : i ≢ j) (hik : i ≢ k)
-      → let instance ihik = f_has_pullback' i j k hij hik in
-        (hjk : j ≢ k)
-        → let instance ihjk = f_has_pullback' j k i hjk (Ne.symm hij) in
-          t' i j k (enc hij) (enc hik) (enc hjk)
-            ≫ pullback-snd (f j k (enc hjk)) (f j i (enc (Ne.symm hij)))
-          ≐ pullback-fst (f i j (enc hij)) (f i k (enc hik)) ≫ t i j (enc hij)
-  pub t_inv' :
-      let instance cJ = J.coded in
-      (i j : J.carrier) (hij : i ≢ j)
-      → t i j (enc hij) ≫⟨ 𝒞 ⟩ t j i (enc (Ne.symm hij)) ≐ 𝟙⟨ 𝒞 ⟩ (V i j (enc hij))
-  pub cocycle' :
-      let instance i𝒞 = 𝒞 in
-      let instance cJ = J.coded in
-      (i j k : J.carrier) (hij : i ≢ j) (hik : i ≢ k)
-      → let instance ihik = f_has_pullback' i j k hij hik in
-        (hjk : j ≢ k)
-        → t' i j k (enc hij) (enc hik) (enc hjk)
-            ≫ t' j k i (enc hjk) (enc (Ne.symm hij)) (enc (Ne.symm hik))
-            ≫ t' k i j (enc (Ne.symm hik)) (enc (Ne.symm hjk)) (enc hij)
-          ≐ 𝟙⟨ 𝒞 ⟩ (pullback (f i j (enc hij)) (f i k (enc hik)))
-
-pub mod GlueData' where
-  instance pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (GlueData' 𝒞)
-  coded = hlevel (codes, Quiver.Hom-coded)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (s : GlueData' 𝒞) where
-    pub f-HasPullback : (i j k : s.J.carrier) (hij : i ≢ j) (hik : i ≢ k)
-        → let instance cs = s.J.coded in HasPullback (s.f i j (enc hij)) (s.f i k (enc hik))
-    f-HasPullback = s.f_has_pullback'
-
-    pub t_fac : (i j k : s.J.carrier) (hij : i ≢ j) (hik : i ≢ k) (hjk : j ≢ k)
-        → let instance cs = s.J.coded in
-          let instance l = f-HasPullback i j k hij hik in
-          let instance i' = f-HasPullback j k i hjk (Ne.symm hij) in
-          s.t' i j k (enc hij) (enc hik) (enc hjk)
-            ≫ pullback-snd (s.f j k (enc hjk)) (s.f j i (enc (Ne.symm hij)))
-          ≡ pullback-fst (s.f i j (enc hij)) (s.f i k (enc hik)) ≫ s.t i j (enc hij)
-    t_fac i j k hij hik hjk = out_eq (s.t_fac' i j k hij hik hjk)
-
-pub from GlueData' use coded as GlueData'-coded
-
-abbrev pub GlueData'-f {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (s : GlueData' 𝒞) (i j : s.J.carrier)
-    (h : i ≢ j)
-    → let instance cs = s.J.coded in s.V i j (enc h) ⟶⟨ 𝒞 ⟩ s.U i
-GlueData'-f s i j h = let instance cs = s.J.coded in s.f i j (enc h)
-
-pub mod GlueData' where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ (s : GlueData' 𝒞) (i j : s.J.carrier) where
-      pub t-inv_assoc :
-          (hij : i ≢ j) {Z : C}
-          (h : let instance cs = s.J.coded in s.V i j (enc (Ne.symm (Ne.symm hij))) ⟶⟨ 𝒞 ⟩ Z)
-          → let instance cs = s.J.coded in s.t i j (enc hij) ≫ s.t j i (enc (Ne.symm hij)) ≫ h ≡ h
-      t-inv_assoc hij h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (out_eq (s.t_inv' i j hij)) h
-          ∙ Category.id-comp h
-
-      pub cocycle_assoc :
-          (k : s.J.carrier) (hij : i ≢ j) (hik : i ≢ k) (hjk : j ≢ k) {Z : C}
-          (h : let instance cs = s.J.coded in
-            pullback
-              (s.f i j (enc hij))
-              (s.f i k (enc (Ne.symm (Ne.symm hik))))
-              ⦃pulfg = f-HasPullback s i j k hij (Ne.symm (Ne.symm hik))⦄
-            ⟶⟨ 𝒞 ⟩ Z)
-          → let instance cs = s.J.coded in
-            s.t' i j k (enc hij) (enc hik) (enc hjk)
-              ≫ s.t' j k i (enc hjk) (enc (Ne.symm hij)) (enc (Ne.symm hik))
-              ≫ s.t' k i j (enc (Ne.symm hik)) (enc (Ne.symm hjk)) (enc hij)
-              ≫ h
-            ≡ h
-      cocycle_assoc k hij hik hjk h =
-          sym (Category.assoc _ _ h ∙ ap (◌≫◌ _) (Category.assoc _ _ h))
-          ∙ Reassoc.eq-whisker' (out_eq (s.cocycle' i j k hij hik hjk)) h
-          ∙ Category.id-comp h
-
-    mod _ (D : GlueData' 𝒞) (i j : D.J.carrier) where
-      pub f'-obj-eq-U_of_eq : (h : i ≐ j) → diteᶜ (i ≡ᵖ j) (λ _. D.U i) (λ h. D.V i j h) ≐ D.U i
-      f'-obj-eq-U_of_eq h = in_eq (dite-eq_left h {e = D.V i j})
-
-      pub f'-obj-eq-V_of_ne : (h : i ≢ j)
-          → let instance cD = D.J.coded in
-            diteᶜ (i ≡ᵖ j) (λ _. D.U i) (λ h. D.V i j h) ≐ D.V i j (enc h)
-      f'-obj-eq-V_of_ne h =
-          let instance cD = D.J.coded in
-          in_eq (dite-eq_right (λ x. h (dec x)) {t = λ _. D.U i} {e = D.V i j})
-
-      -- (Implementation detail) the constructed `f` from a `GlueData'`.
-      abbrev pub f' : diteᶜ (i ≡ᵖ j) (λ _. D.U i) (λ h. D.V i j h) ⟶⟨ 𝒞 ⟩ D.U i
-      f' =
-          diteᶜ (i ≡ᵖ j)
-            (λ h.
-              eq_to_hom (𝒞 ˢᵗ)
-                (in_eq (dite-eq_left {h = classical} h {t = λ _. D.U i} {e = λ h. D.V i j h})))
-            λ h.
-              eq_to_hom (𝒞 ˢᵗ) (
-                in_eq
-                  (dite-eq_right {h = classical} (out_not h) {t = λ _. D.U i} {e = λ h. D.V i j h}))
-              ≫ D.f i j h
-
-pub mono_f' {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : GlueData' 𝒞) (i j : D.J.carrier)
-    → Mono (GlueData'.f' D i j)
-mono_f' ⦃𝒞⦄ D i j =
-    let instance cD = D.J.coded in
-    let s = diteᶜ (i ≡ᵖ j) (λ _. D.U i) (D.V i j) ⟶⟨ 𝒞 ⟩ D.U i in
-    by_em (i ≡ j)
-      (λ h.
-        subst Mono (sym (dite-eq_left {h = classical} (in_eq h)))
-          (strong_mono_of_is_iso _
-            ⦃isof = is_iso_eq_to_hom (in_eq (dite-eq_left {h = classical} (in_eq h)))⦄).mono)
-      λ h. subst Mono (sym (dite-eq_right {h = classical} λ x. h (dec x))) (
-        mono_comp _
-          ⦃monog = (strong_mono_of_is_iso _
-            ⦃isof = is_iso_eq_to_hom (in_eq (dite-eq_right {h = classical} λ x. h (dec x)))⦄).mono⦄
-          _ ⦃monof = D.f_mono' i j h⦄)
-
-pub is_iso_f' {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : GlueData' 𝒞) (i : D.J.carrier)
-    → IsIso (GlueData'.f' D i i)
-is_iso_f' ⦃𝒞⦄ D i = subst IsIso (sym (dite-eq_left {h = classical} in_refl)) (is_iso_eq_to_hom _)
-
-pub has_pullback_f' {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : GlueData' 𝒞) (i j k : D.J.carrier)
-    → HasPullback (GlueData'.f' D i j) (GlueData'.f' D i k)
-has_pullback_f' {C} ⦃𝒞⦄ D i j k =
-    let instance code₁ = D.J.coded in
-    by_em (i ≡ j)
-      (λ h.
-        subst (λ j. HasPullback (GlueData'.f' D i j) (GlueData'.f' D i k)) h
-          (HasPullback.of_left_iso _ _ ⦃isof = is_iso_f' D i⦄))
-      λ nj.
-        by_em (i ≡ k)
-          (λ h.
-            subst (λ k. HasPullback (GlueData'.f' D i j) (GlueData'.f' D i k)) h
-              (HasPullback.of_right_iso _ _ ⦃isog = is_iso_f' D i⦄))
-          λ nk.
-            hp (dite-eq_right {h = classical} λ e. nj (out_eq e))
-              (dite-eq_right {h = classical} λ e. nk (out_eq e)) (D.f_has_pullback' i j k nj nk)
-  where
-    hp :
-        {X Y Z X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} {m : X' ⟶⟨ 𝒞 ⟩ Z} {n : Y' ⟶⟨ 𝒞 ⟩ Z}
-        {p : X' ≐ X} {q : Y' ≐ Y}
-        → m ≡ eq_to_hom (𝒞 ˢᵗ) p ≫ f
-        → n ≡ eq_to_hom (𝒞 ˢᵗ) q ≫ g
-        → HasPullback f g
-        → HasPullback m n
-    hp {X} {Y} {f} {g} {p} {q} a b h =
-        rw (a, b)
-          (subst (λ A. (e : A ≐ X) → HasPullback (eq_to_hom (𝒞 ˢᵗ) e ≫ f) (eq_to_hom (𝒞 ˢᵗ) q ≫ g))
-            (sym (dec p))
-            (λ e.
-              let r : eq_to_hom (𝒞 ˢᵗ) e ≡ 𝟙⟨ 𝒞 ⟩ X = eq_to_hom_refl X e in
-              rw (r, Category.id-comp f)
-                (subst (λ B. (e' : B ≐ Y) → HasPullback f (eq_to_hom (𝒞 ˢᵗ) e' ≫ g)) (sym (dec q))
-                  (λ e'.
-                    let r' : eq_to_hom (𝒞 ˢᵗ) e' ≡ 𝟙⟨ 𝒞 ⟩ Y = eq_to_hom_refl Y e' in
-                    rw (r', Category.id-comp g) h)
-                  q))
-            p)
-
-pub mod GlueData' where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : GlueData' 𝒞) where
-    pub t''-U-eq : (i j : D.J.carrier) (hij : i ≐ j) → D.U i ≐ D.U j
-    t''-U-eq i j hij = in_eq (ap D.U (out_eq ⦃c = D.J.coded⦄ hij))
-
-    pub t''-dite_congr_left : (i j k : D.J.carrier) (hij : i ≐ j)
-        → diteᶜ (i ≡ᵖ k) (λ _. D.U i) (λ h. D.V i k h) ≐ diteᶜ (j ≡ᵖ k) (λ _. D.U j) λ h. D.V j k h
-    t''-dite_congr_left i j k hij = in_eq (
-        ap (λ (x : D.J.carrier). diteᶜ (x ≡ᵖ k) (λ _. D.U x) (D.V x k))
-          (out_eq ⦃c = D.J.coded⦄ hij))
-
-    pub t''-pullback_snd-IsIso : (i j k : D.J.carrier) (hik : i ≐ k)
-        → let instance ik = has_pullback_f' D j k i in IsIso (pullback-snd (f' D j k) (f' D j i))
-    t''-pullback_snd-IsIso i j k hik =
-        rw (← out_eq ⦃c = D.J.coded⦄ hik) (is_iso_snd_of_mono (f' D j i) ⦃monof = mono_f' D j i⦄)
-
-    pub t''-f'-eq-f : (i j : D.J.carrier) (hij : i ≢ j)
-        → let instance cD = D.J.coded in
-          f' D i j ≫ eq_to_hom (𝒞 ˢᵗ) {X = D.U i} {Y = D.U i} in_refl
-          ≐ eq_to_hom (𝒞 ˢᵗ) (
-              in_eq (
-                dite-eq_right {c = i ≡ᵖ j} {h = classical}
-                  (λ x. hij (dec x))
-                  {t = λ _. D.U i}
-                  {e = λ h. D.V i j h}))
-            ≫ D.f i j (enc hij)
-    t''-f'-eq-f i j hij =
-        let instance cD = D.J.coded in
-        in_eq (
-          ap₂ ◌≫◌ (dite-eq_right {h = classical} λ x. hij (dec x)) (eq_to_hom_refl _ in_refl)
-          ∙ Category.comp-id _)
-
-    pub t''-dite-swap : (i j : D.J.carrier) (hij : i ≐ j)
-        → diteᶜ (i ≡ᵖ j) (λ _. D.U i) (λ h. D.V i j h) ≐ diteᶜ (j ≡ᵖ i) (λ _. D.U j) λ h. D.V j i h
-    t''-dite-swap i j hij = rw (← out_eq ⦃c = D.J.coded⦄ hij) in_refl
-
-    pub t''-eq₁ : (i j k : D.J.carrier) (hij : i ≐ j)
-        → f' D i k ≫ eq_to_hom (𝒞 ˢᵗ) (unfold law in rw (← out_eq ⦃c = D.J.coded⦄ hij) in_refl)
-          ≐ eq_to_hom (𝒞 ˢᵗ) (t''-dite_congr_left i j k hij) ≫ f' D j k
-    t''-eq₁ i j k hij =
-        let instance cD = D.J.coded in
-        in_eq (
-          subst
-            (λ j'.
-              (h : i ≐ j')
-              → f' D i k ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap D.U (out_eq ⦃c = D.J.coded⦄ h)))
-                ≡ eq_to_hom (𝒞 ˢᵗ) (t''-dite_congr_left i j' k h) ≫ f' D j' k)
-            (out_eq hij)
-            (λ _.
-              ap (f' D i k ≫◌) (eq_to_hom_refl _ in_refl)
-              ∙ Category.comp-id _
-              ∙ sym (Category.id-comp _)
-              ∙ ap (◌≫ f' D i k) (sym (eq_to_hom_refl _ in_refl)))
-            hij)
-
-    pub t''-eq₂ : (i j : D.J.carrier) (hij : i ≐ j)
-        → f' D i j ≫ eq_to_hom (𝒞 ˢᵗ) (unfold law in rw (← out_eq ⦃c = D.J.coded⦄ hij) in_refl)
-          ≐ eq_to_hom (𝒞 ˢᵗ) (
-              unfold law in
-              rw (← out_eq ⦃c = D.J.coded⦄ hij) (in_eq (rw (dite-eq_left_of_eq-true (eq_self i)))))
-            ≫ f' D j i
-    t''-eq₂ i j hij =
-        let instance code₁ = D.J.coded in
-        in_eq (
-          ap (◌≫ eq_to_hom (𝒞 ˢᵗ) (t''-U-eq i j hij)) (dite-eq_left {h = classical} hij)
-          ∙ sq _ _ _ _
-          ∙ sym (
-              ap (eq_to_hom (𝒞 ˢᵗ) (t''-dite-swap i j hij) ≫◌)
-                (dite-eq_left {h = classical} (in_eq (sym (dec hij))))))
-      where
-        sq : {X Y Z W : C} (p : X ≐ Y) (q : Y ≐ Z) (r : X ≐ W) (s : W ≐ Z)
-            → eq_to_hom (𝒞 ˢᵗ) p ≫ eq_to_hom (𝒞 ˢᵗ) q ≡ eq_to_hom (𝒞 ˢᵗ) r ≫ eq_to_hom (𝒞 ˢᵗ) s
-        sq p q r s =
-            sym (Category.comp-id _)
-            ∙ Category.assoc _ _ _
-            ∙ eq_to_hom_trans_assoc (dec p) (dec q) (𝟙⟨ 𝒞 ⟩ _)
-            ∙ sym (eq_to_hom_trans_assoc (dec r) (dec s) (𝟙⟨ 𝒞 ⟩ _))
-            ∙ sym (Category.assoc _ _ _)
-            ∙ Category.comp-id _
-
-    pub t''-V-eq-dite : (j k : D.J.carrier) (hjk : j ≢ k)
-        → let instance cD = D.J.coded in
-          D.V j k (enc hjk) ≐ diteᶜ (j ≡ᵖ k) (λ _. D.U j) λ h. D.V j k h
-    t''-V-eq-dite j k hjk =
-        let instance cD = D.J.coded in in_eq (simp (dite-eq_right_of_eq-false (is_false hjk)) refl)
-
-    pub t''-f-eq-f' : (j k : D.J.carrier) (hjk : j ≢ k)
-        → let instance cD = D.J.coded in
-          D.f j k (enc hjk) ≫ eq_to_hom (𝒞 ˢᵗ) in_refl
-          ≐ eq_to_hom (𝒞 ˢᵗ) (
-              in_eq (sym (
-                dite-eq_right_of_eq-false {dc = classical} {t = λ _. D.U j} {e = λ h. D.V j k h}
-                  (is_false hjk))))
-            ≫ f' D j k
-    t''-f-eq-f' j k hjk =
-        let instance cD = D.J.coded in
-        in_eq (
-          ap (GlueData'-f D j k hjk ≫◌) (eq_to_hom_refl _ in_refl)
-          ∙ Category.comp-id _
-          ∙ sym (Category.id-comp _)
-          ∙ ap (◌≫ GlueData'-f D j k hjk) (sym (eq_to_hom_refl _ in_refl))
-          ∙ sym (
-              eq_to_hom_trans_assoc (t''-V-eq-dite j k hjk)
-                (in_eq (dite-eq_right {h = classical} n {t = λ _. D.U j} {e = λ h. D.V j k h})) _)
-          ∙ ap (eq_to_hom (𝒞 ˢᵗ) (t''-V-eq-dite j k hjk) ≫◌) (
-              sym (
-                dite-eq_right {h = classical} n
-                  {t = λ h.
-                    eq_to_hom (𝒞 ˢᵗ) (
-                      in_eq (dite-eq_left {h = classical} h {t = λ _. D.U j} {e = λ h. D.V j k h}))}
-                  {e = λ h.
-                    eq_to_hom (𝒞 ˢᵗ) (
-                      in_eq (
-                        dite-eq_right {h = classical} (out_not {p = j ≡ᵖ k} h) {t = λ _. D.U j}
-                          {e = λ h. D.V j k h}))
-                    ≫ D.f j k h})))
-      where
-        n : let instance cD = D.J.coded in ¬ El (j ≡ᵖ k)
-        n e = hjk (out_eq ⦃c = D.J.coded⦄ e)
-
-    pub t''-f-eq-f'_symm : (i j : D.J.carrier) (hij : i ≢ j)
-        → let instance cD = D.J.coded in
-          D.f j i (enc (Ne.symm hij)) ≫ eq_to_hom (𝒞 ˢᵗ) in_refl
-          ≐ eq_to_hom (𝒞 ˢᵗ) (
-              in_eq (sym (
-                dite-eq_right_of_eq-false {dc = classical} {t = λ _. D.U j} {e = λ h. D.V j i h}
-                  (is_false (Ne.symm hij)))))
-            ≫ f' D j i
-    t''-f-eq-f'_symm i j hij =
-        let instance cD = D.J.coded in
-        let hnc : ¬ El (j ≡ᵖ i) = λ h. hij (sym (out_eq h)) in
-        let r = dite-eq_right hnc {t = λ _. D.U j} {e = D.V j i} in
-        let e : f' D j i ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq r) ≫ D.f j i (in_not hnc) =
-          dite-eq_right {h = classical} hnc in
-        let y : eq_to_hom (𝒞 ˢᵗ) (in_eq refl) ≡ 𝟙⟨ 𝒞 ⟩ (D.U j) = rw eq_to_hom_refl in
-        let z : eq_to_hom (𝒞 ˢᵗ) in_refl ≡ 𝟙⟨ 𝒞 ⟩ (D.U j) = y in
-        let z' : eq_to_hom (𝒞 ˢᵗ) (in_eq (sym r ∙ r)) ≡ 𝟙⟨ 𝒞 ⟩ (D.V j i (in_not hnc)) =
-          rw eq_to_hom_refl in
-        let k =
-          ap (λ m. D.f j i (in_not hnc) ≫ m) z
-          ∙ Category.comp-id (D.f j i (in_not hnc))
-          ∙ sym (Category.id-comp (D.f j i (in_not hnc)))
-          ∙ ap (λ m. m ≫ D.f j i (in_not hnc)) (sym z') in
-        in_eq (
-          k
-          ∙ sym (eq_to_hom_trans_assoc (in_eq (sym r)) (in_eq r) (D.f j i (in_not hnc)))
-          ∙ ap (λ m. eq_to_hom (𝒞 ˢᵗ) (in_eq (sym r)) ≫ m) (sym e))
-
-    -- (Implementation detail) the constructed `t'` from a `GlueData'`.
-    unfoldable pub t'' : (i j k : D.J.carrier)
-        → pullback (f' D i j) (f' D i k) ⦃pulfg = has_pullback_f' D i j k⦄
-          ⟶⟨ 𝒞 ⟩ pullback (f' D j k) (f' D j i) ⦃pulfg = has_pullback_f' D j k i⦄
-    t'' i j k =
-        let instance ik = has_pullback_f' D i j k in
-        let instance ik' = has_pullback_f' D j k i in
-        let instance cD = D.J.coded in
-        diteᶜ (i ≡ᵖ j)
-          (λ hij.
-            (pullback_symmetry (f' D i j) (f' D i k)).hom
-            ≫ pullback-map (f' D i k) (f' D i j)
-                ⦃pulf₁f₂ = HasPullback.symmetry (f' D i j) (f' D i k)⦄ (f' D j k) (f' D j i)
-                (eq_to_hom (𝒞 ˢᵗ) (
-                  in_eq (
-                    ap (λ (x : D.J.carrier). diteᶜ (x ≡ᵖ k) (λ _. D.U x) (D.V x k))
-                      (out_eq ⦃c = D.J.coded⦄ hij))))
-                (eq_to_hom (𝒞 ˢᵗ) (in_eq (rw (← out_eq hij))))
-                (eq_to_hom (𝒞 ˢᵗ) (in_eq (ap D.U (out_eq hij))))
-                (let instance cD = D.J.coded in
-                  in_eq (
-                    subst
-                      (λ j'.
-                        (h : i ≐ j')
-                        → f' D i k ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap D.U (out_eq ⦃c = D.J.coded⦄ h)))
-                          ≡ eq_to_hom (𝒞 ˢᵗ) (t''-dite_congr_left i j' k h) ≫ f' D j' k)
-                      (out_eq hij)
-                      (λ _.
-                        ap (f' D i k ≫◌) (eq_to_hom_refl _ in_refl)
-                        ∙ Category.comp-id _
-                        ∙ sym (Category.id-comp _)
-                        ∙ ap (◌≫ f' D i k) (sym (eq_to_hom_refl _ in_refl)))
-                      hij))
-                (t''-eq₂ i j hij))
-          λ hij.
-            diteᶜ (i ≡ᵖ k)
-              (λ hik.
-                pullback-fst (f' D i j) (f' D i k)
-                ≫ eq_to_hom (𝒞 ˢᵗ) {X = diteᶜ (i ≡ᵖ j) (λ _. D.U i) λ h. D.V i j h}
-                    {Y = D.V i j hij}
-                    (in_eq (
-                      dite-eq_right {h = classical} (out_not {p = i ≡ᵖ j} hij) {t = λ _. D.U i}
-                        {e = λ h. D.V i j h}))
-                ≫ D.t i j hij
-                ≫ eq_to_hom (𝒞 ˢᵗ) (
-                    in_eq (sym (
-                      dite-eq_right {c = j ≡ᵖ i} {h = classical}
-                        (λ x. Ne.symm {a = i} {b = j} (dec hij) (dec x)) {t = λ _. D.U j}
-                        {e = D.V j i})))
-                ≫ CategoryTheory.inv (pullback-snd (f' D j k) (f' D j i))
-                    ⦃I = t''-pullback_snd-IsIso i j k hik⦄)
-              λ hik.
-                let instance ihik = D.f_has_pullback' i j k (dec hij) (dec hik) in
-                diteᶜ (j ≡ᵖ k)
-                  (λ hjk.
-                    pullback-fst (f' D i j) (f' D i k)
-                    ≫ eq_to_hom (𝒞 ˢᵗ) {X = diteᶜ (i ≡ᵖ j) (λ _. D.U i) λ h. D.V i j h}
-                        {Y = D.V i j hij}
-                        (in_eq (
-                          dite-eq_right {h = classical} (out_not {p = i ≡ᵖ j} hij) {t = λ _. D.U i}
-                            {e = λ h. D.V i j h}))
-                    ≫ D.t i j hij
-                    ≫ eq_to_hom (𝒞 ˢᵗ) (
-                        in_eq (sym (
-                          dite-eq_right {c = j ≡ᵖ i} {h = classical}
-                            (λ x. Ne.symm {a = i} {b = j} (dec hij) (dec x)) {t = λ _. D.U j}
-                            {e = D.V j i})))
-                    ≫ CategoryTheory.inv (pullback-snd (f' D j k) (f' D j i))
-                        ⦃I = pullback_snd_iso_of_left_iso (f' D j k) (f' D j i)
-                          ⦃isof = coe 1 0
-                            (l. IsIso (
-                              dite-eq_left_of_eq-true
-                                {α = diteᶜ (j ≡ᵖ k) (λ _. D.U j) (λ h. D.V j k h) ⟶⟨ 𝒞 ⟩ D.U j}
-                                {dc = classical}
-                                {t = λ h. eq_to_hom (𝒞 ˢᵗ) (f'-obj-eq-U_of_eq D j k h)}
-                                {e = λ h.
-                                  eq_to_hom (𝒞 ˢᵗ)
-                                    (f'-obj-eq-V_of_ne D j k λ x. out_not {p = j ≡ᵖ k} h (in_eq x))
-                                  ≫ D.f j k h}
-                                (coe 0 1 (i₄. j ≡ᵖ k ≡ eq_self k i₄) λ i. out_eq hjk i ≡ᵖ k) l))
-                            let h₁ =
-                                f'-obj-eq-U_of_eq D j k (coe 1 0 (l. out_eq hjk l ≐ k) in_refl) in
-                              let eq_to_hom₁ = eq_to_hom (𝒞 ˢᵗ) h₁ in
-                              IsIso.dec eq_to_hom₁ (IsIso.enc eq_to_hom₁ (is_iso_eq_to_hom h₁))⦄⦄)
-                  λ hjk.
-                    pullback-map (f' D i j) (f' D i k) (D.f i j hij) (D.f i k hik)
-                      (eq_to_hom (𝒞 ˢᵗ) (
-                        in_eq (
-                          dite-eq_right {h = classical} (out_not {p = i ≡ᵖ j} hij) {t = λ _. D.U i}
-                            {e = λ h. D.V i j h})))
-                      (eq_to_hom (𝒞 ˢᵗ) (
-                        in_eq (
-                          dite-eq_right {h = classical} (out_not {p = i ≡ᵖ k} hik) {t = λ _. D.U i}
-                            {e = λ h. D.V i k h})))
-                      (eq_to_hom (𝒞 ˢᵗ) in_refl) (t''-f'-eq-f i j (dec hij))
-                      (t''-f'-eq-f i k (dec hik))
-                    ≫ D.t' i j k hij hik hjk
-                    ≫ pullback-map (D.f j k hjk) (D.f j i (enc (Ne.symm {a = i} {b = j} (dec hij))))
-                        ⦃pulf₁f₂ = D.f_has_pullback' j k i (dec hjk) (Ne.symm (dec hij))⦄ (f' D j k)
-                        (f' D j i)
-                        (eq_to_hom (𝒞 ˢᵗ) (
-                          in_eq (sym (
-                            dite-eq_right {h = classical} (out_not {p = j ≡ᵖ k} hjk)
-                              {t = λ _. D.U j} {e = λ h. D.V j k h}))))
-                        (eq_to_hom (𝒞 ˢᵗ) (
-                          in_eq (sym (
-                            dite-eq_right {c = j ≡ᵖ i} {h = classical}
-                              (λ x. Ne.symm {a = i} {b = j} (dec hij) (dec x)) {t = λ _. D.U j}
-                              {e = D.V j i}))))
-                        (eq_to_hom (𝒞 ˢᵗ) in_refl) (t''-f-eq-f' j k (dec hjk))
-                        (t''-f-eq-f'_symm i j (dec hij))
-
-pub mod GlueData where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub of_glue_data'-dite-swap : (D : GlueData' 𝒞) (i j : D.J.carrier) (h : i ≐ j)
-        → diteᶜ
-            ((（ i ， j ）).0 ≡ᵖ (（ i ， j ）).1)
-            (λ _. D.U (（ i ， j ）).0)
-            (λ h. D.V (（ i ， j ）).0 (（ i ， j ）).1 h)
-          ≐ diteᶜ
-              ((（ j ， i ）).0 ≡ᵖ (（ j ， i ）).1)
-              (λ _. D.U (（ j ， i ）).0)
-              λ h. D.V (（ j ， i ）).0 (（ j ， i ）).1 h
-    of_glue_data'-dite-swap D i j h =
-        let instance cD = D.J.coded in
-        in_eq (
+    pub category_of_graded_objects-id {μ} : (β : Type μ) ⦃cβ : Coded β⦄ (X : β → C) (i : β)
+        → ⇓ (𝟙⟨ GradedObjectᶜ 𝒞 β ⟩ X) i ≡ 𝟙⟨ 𝒞 ⟩ (X i)
+    unfolding CategoryStruct-id
+    category_of_graded_objects-id β X i = refl
+
+    pub category_of_graded_objects-comp {μ} :
+        (β : Type μ) ⦃cβ : Coded β⦄ {X Y Z : β → C} (f : (i : β) → X i ⟶⟨ 𝒞 ⟩ Y i)
+        (g : (i : β) → Y i ⟶⟨ 𝒞 ⟩ Z i) (i : β)
+        → ⇓
+            (⇑ {F = X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y} f
+              ≫⟨ GradedObjectᶜ 𝒞 β ⟩ ⇑ {F = Y ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Z} g)
+            i
+          ≡ f i ≫ g i
+    unfolding CategoryStruct-comp
+    category_of_graded_objects-comp β f g i = refl
+
+    pub hom_ext {μ} :
+        {β : Type μ} ⦃cβ : Coded β⦄ {X Y : GradedObject β C} (f g : X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y)
+        (h : (x : β) → ⇓ f x ≡ ⇓ g x)
+        → f ≡ g
+    hom_ext f g h i = ⇑ λ x. h x i
+
+    pub hom_ext_iff {μ} :
+        {β : Type μ} ⦃cβ : Coded β⦄ {X Y : GradedObject β C} {f g : X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y}
+        → f ≡ g ↔ ((x : β) → ⇓ f x ≡ ⇓ g x)
+    hom_ext_iff {f} {g} = (λ p x. ap (λ k. ⇓ k x) p, hom_ext f g)
+
+  -- The projection of a graded object to its `i`-th component.
+  abbrev pub eval {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {β : Type μ} ⦃cβ : Coded β⦄ (b : β)
+      → GradedObjectᶜ 𝒞 β ⥤ 𝒞
+  eval 𝒞 b = record {
+    obj = λ X. X b;
+    map = λ _ _ f. ⇓ f b;
+    map_id' = unfold CategoryStruct-id in λ _. in_refl;
+    map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+  }
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {β : Type μ}
+      ⦃cβ : Coded β⦄ where
+    pub eval-obj : (b : β) (X : GradedObject β C) → (eval 𝒞 b).obj X ≡ X b
+    eval-obj b X = refl
+
+    pub eval-map :
+        (b : β) {X Y : GradedObject β C} (f : X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y) → eval 𝒞 b $₁ f ≡ ⇓ f b
+    eval-map b f = refl
+
+    -- Constructor for isomorphisms in `GradedObject`
+    unfoldable pub iso_mk :
+        (X Y : GradedObject β C) (e : (i : β) → X i ≅⟨ 𝒞 ⟩ Y i) → X ≅⟨ GradedObjectᶜ 𝒞 β ⟩ Y
+    iso_mk X Y e = record {
+      hom = ⇑ λ i. (e i).hom;
+      inv = ⇑ λ i. (e i).inv;
+      hom_inv_id' = in_eq (
+          hom_ext _ _ λ _.
+            simp (category_of_graded_objects-id, category_of_graded_objects-comp, Iso.hom-inv-id));
+      inv_hom_id' = in_eq (
+          hom_ext _ _ λ _.
+            simp (category_of_graded_objects-id, category_of_graded_objects-comp, Iso.inv-hom-id));
+    }
+
+    pub iso_mk-inv : (X Y : GradedObject β C) (e : (i : β) → X i ≅⟨ 𝒞 ⟩ Y i) (i : β)
+        → ⇓ (iso_mk X Y e).inv i ≡ (e i).inv
+    unfolding iso_mk
+    iso_mk-inv X Y e i = refl
+
+    pub iso_mk-hom : (X Y : GradedObject β C) (e : (i : β) → X i ≅⟨ 𝒞 ⟩ Y i) (i : β)
+        → ⇓ (iso_mk X Y e).hom i ≡ (e i).hom
+    unfolding iso_mk
+    iso_mk-hom X Y e i = refl
+
+    pub IsIso-of_IsIso_apply :
+        {X Y : GradedObject β C} (f : X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y) ⦃hf : (i : β) → IsIso (⇓ f i)⦄
+        → IsIso ⦃𝒞 = GradedObjectᶜ 𝒞 β⦄ f
+    unfolding iso_mk
+    IsIso-of_IsIso_apply {X} {Y} f = Iso.is_iso_hom ⦃𝒞 = _⦄ (iso_mk X Y λ i. as_iso (⇓ f i))
+
+    pub is_iso_apply_of_is_iso :
+        {X Y : GradedObject β C} (f : X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y)
+        ⦃isof : IsIso ⦃𝒞 = GradedObjectᶜ 𝒞 β⦄ f⦄ (i : β)
+        → IsIso (⇓ f i)
+    is_iso_apply_of_is_iso f i = Functor.map_is_iso ⦃𝒞 = _⦄ (eval 𝒞 i) f
+
+pub mod Iso where
+  pub hom-inv-id-eval {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J)
+      → ⇓ e.hom j ≫ ⇓ e.inv j ≡ 𝟙⟨ 𝒞 ⟩ (X j)
+  hom-inv-id-eval {J} ⦃𝒞⦄ e j =
+      rw (← GradedObject.category_of_graded_objects-comp J (⇓ e.hom) (⇓ e.inv) j,
+        hom-inv-id ⦃𝒞 = _⦄ e, GradedObject.category_of_graded_objects-id _)
+
+  pub hom-inv-id-eval-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J) {D : Type ℓ₄} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ (F : 𝒞 ⥤ 𝒟)
+      → F $₁ ⇓ e.hom j ≫ F $₁ ⇓ e.inv j ≡ 𝟙⟨ 𝒟 ⟩ (F.obj (X j))
+  hom-inv-id-eval-map {X} e j F =
+      sym (Functor.map-comp F _ _)
+      ∙ ap (Functor-map F) (hom-inv-id-eval e j)
+      ∙ Functor.map-id F (X j)
+
+  pub hom-inv-id-eval_assoc {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J) {Z : C} (h : X j ⟶⟨ 𝒞 ⟩ Z)
+      → ⇓ e.hom j ≫ ⇓ e.inv j ≫ h ≡ h
+  hom-inv-id-eval_assoc e j h =
+      sym (Category.assoc _ _ h) ∙ rw (hom-inv-id-eval e j) (Category.id-comp h)
+
+  pub hom-inv-id-eval-map_assoc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J) {D : Type ℓ₄} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ (F : 𝒞 ⥤ 𝒟) {Z : D} (h : F.obj (X j) ⟶⟨ 𝒟 ⟩ Z)
+      → F $₁ ⇓ e.hom j ≫ F $₁ ⇓ e.inv j ≫ h ≡ h
+  hom-inv-id-eval-map_assoc e j F h =
+      sym (Category.assoc _ _ h) ∙ rw (hom-inv-id-eval-map e j F) (Category.id-comp h)
+
+  pub inv-hom-id-eval {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J)
+      → ⇓ e.inv j ≫ ⇓ e.hom j ≡ 𝟙⟨ 𝒞 ⟩ (Y j)
+  inv-hom-id-eval {J} ⦃𝒞⦄ e j =
+      rw (← GradedObject.category_of_graded_objects-comp J (⇓ e.inv) (⇓ e.hom) j,
+        inv-hom-id ⦃𝒞 = _⦄ e, GradedObject.category_of_graded_objects-id _)
+
+  pub inv-hom-id-eval-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J) {D : Type ℓ₄} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ (F : 𝒞 ⥤ 𝒟)
+      → F $₁ ⇓ e.inv j ≫ F $₁ ⇓ e.hom j ≡ 𝟙⟨ 𝒟 ⟩ (F.obj (Y j))
+  inv-hom-id-eval-map {Y} e j F =
+      sym (Functor.map-comp F _ _)
+      ∙ ap (Functor-map F) (inv-hom-id-eval e j)
+      ∙ Functor.map-id F (Y j)
+
+  pub inv-hom-id-eval_assoc {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J) {Z : C} (h : Y j ⟶⟨ 𝒞 ⟩ Z)
+      → ⇓ e.inv j ≫ ⇓ e.hom j ≫ h ≡ h
+  inv-hom-id-eval_assoc e j h =
+      sym (Category.assoc _ _ h) ∙ rw (inv-hom-id-eval e j) (Category.id-comp h)
+
+  pub inv-hom-id-eval-map_assoc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+      {X Y : GradedObject J C} (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y) (j : J) {D : Type ℓ₄} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ (F : 𝒞 ⥤ 𝒟) {Z : D} (h : F.obj (Y j) ⟶⟨ 𝒟 ⟩ Z)
+      → F $₁ ⇓ e.inv j ≫ F $₁ ⇓ e.hom j ≫ h ≡ h
+  inv-hom-id-eval-map_assoc e j F h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (inv-hom-id-eval-map e j F) h
+      ∙ Category.id-comp h
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
+      {E : Type ℓ₃} ⦃cE : Coded E⦄ {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒞 : Category {ℓ₁, ℓ₅} C⦄
+      ⦃𝒟 : Category {ℓ₂, ℓ₆} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₇} E⦄ {X Y₁ : GradedObject J C}
+      (e : X ≅⟨ GradedObjectᶜ 𝒞 J ⟩ Y₁) (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ) (j : J) (Y₂ : D) where
+    pub map-hom-inv-id-eval-app :
+        (⇓ (F $₁ ⇓ e.hom j)).app Y₂ ≫ (⇓ (F $₁ ⇓ e.inv j)).app Y₂ ≡ 𝟙⟨ ℰ ⟩ ((F.obj (X j)).obj Y₂)
+    map-hom-inv-id-eval-app =
+        rw (← NatTrans.comp-app _ _ Y₂, hom-inv-id-eval-map e j F, NatTrans.id-app)
+
+    pub map-hom-inv-id-eval-app_assoc : {Z : E} (h : (F.obj (X j)).obj Y₂ ⟶⟨ ℰ ⟩ Z)
+        → (⇓ (F $₁ ⇓ e.hom j)).app Y₂ ≫ (⇓ (F $₁ ⇓ e.inv j)).app Y₂ ≫ h ≡ h
+    map-hom-inv-id-eval-app_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' map-hom-inv-id-eval-app h
+        ∙ Category.id-comp h
+
+    pub map-inv-hom-id-eval-app :
+        (⇓ (F $₁ ⇓ e.inv j)).app Y₂ ≫ (⇓ (F $₁ ⇓ e.hom j)).app Y₂ ≡ 𝟙⟨ ℰ ⟩ ((F.obj (Y₁ j)).obj Y₂)
+    map-inv-hom-id-eval-app = rw (← NatTrans.comp-app, inv-hom-id-eval-map e j F, NatTrans.id-app)
+
+    pub map-inv-hom-id-eval-app_assoc : {Z : E} (h : (F.obj (Y₁ j)).obj Y₂ ⟶⟨ ℰ ⟩ Z)
+        → (⇓ (F $₁ ⇓ e.inv j)).app Y₂ ≫ (⇓ (F $₁ ⇓ e.hom j)).app Y₂ ≫ h ≡ h
+    map-inv-hom-id-eval-app_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' map-inv-hom-id-eval-app h
+        ∙ Category.id-comp h
+
+pub mod GradedObject where
+  -- Pull back an `I`-graded object in `C` to a `J`-graded object along a function `J → I`.
+  abbrev pub comap {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {I : Type μ} ⦃cI : Coded I⦄ {J : Type ν}
+      ⦃cJ : Coded J⦄ (h : J → I)
+      → GradedObjectᶜ 𝒞 I ⥤ GradedObjectᶜ 𝒞 J
+  comap {C} 𝒞 h = CategoryTheory.Pi.comap (λ _. C) ⦃𝒞 = λ _. 𝒞⦄ h
+
+  pub eq_to_hom-proj {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+      {x x' : GradedObject I C} (h : x ≐ x') (i : I)
+      → ⇓ (eq_to_hom ((GradedObjectᶜ 𝒞 I) ˢᵗ) h) i
+        ≡ eq_to_hom (𝒞 ˢᵗ) (in_eq ((funext_iff {f = x} {g = x'}).0 (dec h) i))
+  unfolding Eq.mpr eq_to_hom
+  eq_to_hom-proj C ⦃𝒞⦄ {I} {x} {x'} h i = dec (
+      Eq.rec⁰
+        {motive = λ (x' : I → C) h.
+          ⇓ (eq_to_hom (category_of_graded_objects ⦃𝒞 = 𝒞⦄ I ˢᵗ) h) i
+          ≡ᵖ eq_to_hom (𝒞 ˢᵗ) (in_eq ((funext_iff {f = x} {g = x'}).0 (out_eq h) i))}
+        (unfold CategoryStruct-id in
+          in_eq (
+            ap (λ (f : x ⟶⟨ category_of_graded_objects I ⟩ x). ⇓ f i)
+              (Eq.rec_refl U U-coded _ (λ x _. x.carrier)
+                (𝟙⟨ category_of_graded_objects ⦃𝒞 = 𝒞⦄ I ⟩ x) _)
+            ∙ sym (Eq.rec_refl U U-coded _ (λ x _. x.carrier) (𝟙⟨ 𝒞 ⟩ (x i)) _)))
+        (out_eq h))
+
+  -- The natural isomorphism comparing between
+  -- pulling back along two propositionally equal functions.
+  unfoldable pub comap_eq {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {β : Type μ} ⦃cβ : Coded β⦄ {γ : Type μ}
+      ⦃cγ : Coded γ⦄ {f g : β → γ} (h : f ≐ g)
+      → comap 𝒞 f ≅ᶠ comap 𝒞 g
+  unfolding CategoryStruct-comp CategoryStruct-id
+  comap_eq 𝒞 h = record {
+    hom = ⇑ (record {
+      app = λ X. ⇑ λ b. eq_to_hom (𝒞 ˢᵗ) (in_eq (rw (out_eq h)));
+      naturality' = in_all₃ λ X Y f'.
+          in_eq
+            (hom_ext ⦃𝒞 = 𝒞⦄ _ _ λ b. eq_to_hom_naturality ⦃𝒞 = 𝒞⦄ (⇓ f') (fun_ext⁻ (out_eq h) b));
+    });
+    inv = ⇑ (record {
+      app = λ X. ⇑ λ b. eq_to_hom (𝒞 ˢᵗ) (in_eq (rw (out_eq h)));
+      naturality' = in_all₃ λ X Y f'. in_eq (
+          hom_ext ⦃𝒞 = 𝒞⦄ _ _
+            λ b. eq_to_hom_naturality ⦃𝒞 = 𝒞⦄ (⇓ f') (sym (fun_ext⁻ (out_eq h) b)));
+    });
+    hom_inv_id' = in_eq (
+        NatTrans.ext' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ (
+          fun_ext λ X. hom_ext ⦃𝒞 = 𝒞⦄ _ _ λ b.
+            eq_to_hom_trans ⦃𝒞 = 𝒞⦄ (in_eq (ap X (fun_ext⁻ (out_eq h) b)))
+              (in_eq (sym (ap X (fun_ext⁻ (out_eq h) b))))
+            ∙ eq_to_hom_refl ⦃catC = 𝒞 ˢᵗ⦄ _ in_refl));
+    inv_hom_id' = in_eq (
+        NatTrans.ext' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ (
+          fun_ext λ X. hom_ext ⦃𝒞 = 𝒞⦄ _ _ λ b.
+            eq_to_hom_trans ⦃𝒞 = 𝒞⦄ (in_eq (sym (ap X (fun_ext⁻ (out_eq h) b))))
+              (in_eq (ap X (fun_ext⁻ (out_eq h) b)))
+            ∙ eq_to_hom_refl ⦃catC = 𝒞 ˢᵗ⦄ _ in_refl));
+  }
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {γ : Type μ} ⦃cγ : Coded γ⦄ {f g : β → γ} (h : f ≐ g) where
+    pub comap_eq-hom-app : (X : GradedObject γ C) (b : β)
+        → ⇓ ((⇓ (comap_eq 𝒞 h).hom).app X) b ≡ eq_to_hom (𝒞 ˢᵗ) unfold law in in_eq (rw (out_eq h))
+    unfolding comap_eq eq_to_hom
+    comap_eq-hom-app X b = refl
+
+    pub comap_eq-inv-app : (X : GradedObject γ C) (b : β)
+        → ⇓ ((⇓ (comap_eq 𝒞 h).inv).app X) b ≡ eq_to_hom (𝒞 ˢᵗ) unfold law in in_eq (rw (out_eq h))
+    unfolding comap_eq eq_to_hom
+    comap_eq-inv-app X b = refl
+
+    pub comap_eq_symm : comap_eq 𝒞 (in_eq (sym (dec h))) ≡ Iso.symm (comap_eq 𝒞 h)
+    unfolding comap_eq
+    comap_eq_symm = Iso.ext refl
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {β : Type μ}
+      ⦃cβ : Coded β⦄ where
+    pub comap_eq_trans : {γ : Type μ} ⦃cγ : Coded γ⦄ {f g h : β → γ} (k : f ≐ g) (l : g ≐ h)
+        → comap_eq 𝒞 (in_eq (out_eq k ∙ dec l)) ≡ comap_eq 𝒞 k ≪≫ comap_eq 𝒞 l
+    unfolding CategoryStruct-comp
+    comap_eq_trans k l = Iso.ext (
+        NatTrans.ext' ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ (
+          fun_ext λ X. hom_ext _ _ λ b.
+            rw (comap_eq-hom-app C _ X b, comap_eq-hom-app C k X b, comap_eq-hom-app C l X b)
+              (sym (
+                eq_to_hom_trans (in_eq (ap X (fun_ext⁻ (out_eq k) b)))
+                  (in_eq (ap X (fun_ext⁻ (out_eq l) b)))))))
+
+    pub eq_to_hom_apply : {X Y : β → C} (h : X ≐ Y) (b : β)
+        → ⇓ (eq_to_hom ((Πᶜ λ _. 𝒞) ˢᵗ) h) b ≡ eq_to_hom (𝒞 ˢᵗ) unfold law in rw (out_eq h) in_refl
+    eq_to_hom_apply h b = eq_to_hom-proj C h b
+
+    pub comap_equiv-functor-unit_iso-comp : {γ : Type μ} ⦃cγ : Coded γ⦄ (e : β ≃ γ)
+        → let instance j = GradedObjectᶜ 𝒞 γ in
+          (X : GradedObject β C)
+          → comap 𝒞 ⟦ Equiv.symm e ⟧
+                $₁ (⇓
+                      (comap_eq 𝒞 {f = λ i. i}
+                          (unfold law in in_eq (fun_ext λ _. simp Equiv.symm_apply_apply))
+                        ≪≫ Iso.symm
+                            (CategoryTheory.Pi.comap_comp (λ _. C) ⟦ e ⟧ ⟦ Equiv.symm e ⟧)).hom).app
+                    X
+              ≫ (⇓
+                    (CategoryTheory.Pi.comap_comp (λ _. C) ⟦ Equiv.symm e ⟧ ⟦ e ⟧
+                      ≪≫ comap_eq 𝒞 {g = λ i. i}
+                          unfold law in in_eq (fun_ext λ _. simp Equiv.apply_symm_apply)).hom).app
+                  ((comap 𝒞 ⟦ Equiv.symm e ⟧).obj X)
+            ≐ 𝟙⟨ GradedObjectᶜ 𝒞 γ ⟩ ((comap 𝒞 ⟦ Equiv.symm e ⟧).obj X)
+    unfolding CategoryStruct-comp CategoryStruct-id CategoryTheory.Pi.comap_comp Eq.mpr comap_eq
+        eq_to_hom
+    comap_equiv-functor-unit_iso-comp e X = in_eq (
+        hom_ext _ _ λ b.
           simp
-            (dite-eq_left_of_eq-true {c = (（ i ， j ）).0 ≡ᵖ (（ i ， j ）).1}
-                (simp (out_eq h, eq_self)),
-              out_eq h,
-              dite-eq_left_of_eq-true {c = (（ j ， i ）).0 ≡ᵖ (（ j ， i ）).1}
-                (simp (out_eq h, eq_self))))
+            (comap_eq-hom-app C (in_eq (fun_ext λ x. sym (Equiv.symm_apply_apply e x))) X
+                (⟦ Equiv.symm e ⟧ b),
+              CategoryTheory.Pi.comap_comp-inv-app (λ _. C) ⟦ e ⟧ ⟦ Equiv.symm e ⟧ X
+                (⟦ Equiv.symm e ⟧ b),
+              CategoryTheory.Pi.comap_comp-hom-app (λ _. C) ⟦ Equiv.symm e ⟧ ⟦ e ⟧
+                (λ y. X (⟦ Equiv.symm e ⟧ y)) b,
+              comap_eq-hom-app C (in_eq (fun_ext (Equiv.apply_symm_apply e)))
+                (λ y. X (⟦ Equiv.symm e ⟧ y)) b,
+              Category.comp-id, Category.id-comp)
+            let P = ap X (sym (Equiv.symm_apply_apply e (⟦ Equiv.symm e ⟧ b))) in
+              let Q = ap (λ y. X (⟦ Equiv.symm e ⟧ y)) (Equiv.apply_symm_apply e b) in
+              eq_to_hom_trans (in_eq P) (in_eq Q)
+              ∙ eq_to_hom_refl (X (⟦ Equiv.symm e ⟧ b)) (in_eq (P ∙ Q)))
 
-    pub of_glue_data'-t_fac-has_pullback : {D : GlueData' 𝒞} (i j k : D.J.carrier)
-        → HasPullback (GlueData'.f' D i j) (GlueData'.f' D i k)
-    of_glue_data'-t_fac-has_pullback {D} i j k = has_pullback_f' D i j k
+  -- The equivalence between β-graded objects and γ-graded objects,
+  -- given an equivalence between β and γ.
+  abbrev pub comap_equiv {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {β : Type μ} ⦃cβ : Coded β⦄ {γ : Type μ}
+      ⦃cγ : Coded γ⦄ (e : β ≃ γ)
+      → GradedObjectᶜ 𝒞 β ≌ GradedObjectᶜ 𝒞 γ
+  comap_equiv {C} 𝒞 e = record {
+    functor = comap 𝒞 ⟦ Equiv.symm e ⟧;
+    inverse = comap 𝒞 ⟦ e ⟧;
+    unit_iso =
+        comap_eq 𝒞 (in_eq (fun_ext λ x. sym (Equiv.symm_apply_apply e x)))
+        ≪≫ Iso.symm (CategoryTheory.Pi.comap_comp (λ _. C) ⦃𝒞 = λ _. 𝒞⦄ ⟦ e ⟧ ⟦ Equiv.symm e ⟧);
+    counit_iso =
+        CategoryTheory.Pi.comap_comp (λ _. C) ⦃𝒞 = λ _. 𝒞⦄ ⟦ Equiv.symm e ⟧ ⟦ e ⟧
+        ≪≫ comap_eq 𝒞 (in_eq (fun_ext λ x. Equiv.apply_symm_apply e x));
+    functor_unit_iso_comp' = comap_equiv-functor-unit_iso-comp C ⦃𝒞 = 𝒞⦄ e;
+  }
 
-    pub of_glue_data'-t_fac-has_pullback_f' : {D : GlueData' 𝒞} (i j k : D.J.carrier)
-        → HasPullback (GlueData'.f' D j k) (GlueData'.f' D j i)
-    of_glue_data'-t_fac-has_pullback_f' {D} i j k = has_pullback_f' D j k i
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {γ : Type μ} ⦃cγ : Coded γ⦄ (e : β ≃ γ) where
+    pub comap_equiv-inverse : (comap_equiv 𝒞 e).inverse ≡ comap 𝒞 ⟦ e ⟧
+    comap_equiv-inverse = refl
 
-    pub of_glue_data'-t_fac : (D : GlueData' 𝒞)
-        → let instance cD = D.J.coded in
-          (i j k : D.J.carrier)
-          → let instance ik = of_glue_data'-t_fac-has_pullback {D = D} i j k in
-            let instance l = of_glue_data'-t_fac-has_pullback_f' {D = D} i j k in
-            GlueData'.t'' D i j k ≫ pullback-snd (GlueData'.f' D j k) (GlueData'.f' D j i)
-            ≐ pullback-fst (GlueData'.f' D i j) (GlueData'.f' D i k)
-              ≫ diteᶜ
-                  (i ≡ᵖ j)
-                  (λ h. eq_to_hom (𝒞 ˢᵗ) (of_glue_data'-dite-swap D i j h))
-                  λ h.
-                    eq_to_hom (𝒞 ˢᵗ) (
-                      in_eq (
-                        dite-eq_right {h = classical}
-                          (out_not {p = i ≡ᵖ j} h)
-                          {α = C}
-                          {t = λ _. D.U (（ i ， j ）).0}
-                          {e = λ h. D.V (（ i ， j ）).0 (（ i ， j ）).1 h}))
-                    ≫ D.t i j h
-                    ≫ eq_to_hom (𝒞 ˢᵗ) (
-                        in_eq (sym (
-                          dite-eq_right {c = j ≡ᵖ i} {h = classical}
-                            (λ a. Ne.symm (dec {P = i ≢ j} h) (dec a))
-                            {t = λ _. D.U (（ j ， i ）).0}
-                            {e = D.V j i})))
-    unfolding GlueData'.t''
-    of_glue_data'-t_fac D i j k =
-        let instance cJ = D.J.coded in
-        let instance ik = has_pullback_f' D i j k in
-        let instance ik' = has_pullback_f' D j k i in
-        by_em (El (i ≡ᵖ j))
-          (λ hij. in_eq (
-            (Reassoc.eq-whisker' (dite-eq_left {h = classical} hij) _
-              ∙ Category.assoc _ _ _
-              ∙ WL _ (
-                  MS _ _ ⦃p = _⦄ _ _ _ _ _ (GlueData'.t''-eq₁ D i j k hij)
-                    (GlueData'.t''-eq₂ D i j hij))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ Reassoc.eq-whisker' (pullback_symmetry-hom-comp-snd _ _) _)
-            ∙ WL _ (sym (dite-eq_left {h = classical} hij))))
-          λ nij.
-            by_em (El (i ≡ᵖ k))
-              (λ hik. in_eq (
-                (Reassoc.eq-whisker'
-                    (dite-eq_right {h = classical} nij ∙ dite-eq_left {h = classical} hik) _
-                  ∙ K _ _ _ _ _ ⦃I = _⦄)
-                ∙ WL _ (sym (dite-eq_right {h = classical} nij))))
-              λ nik.
-                by_em (El (j ≡ᵖ k))
-                  (λ hjk. in_eq (
-                    (Reassoc.eq-whisker'
-                        (dite-eq_right {h = classical} nij
-                          ∙ dite-eq_right {h = classical} nik
-                          ∙ dite-eq_left {h = classical} hjk)
-                        _
-                      ∙ K _ _ _ _ _ ⦃I = _⦄)
-                    ∙ WL _ (sym (dite-eq_right {h = classical} nij))))
-                  λ njk.
-                    let nij' : i ≢ j = λ e. nij (in_eq e) in
-                    let nik' : i ≢ k = λ e. nik (in_eq e) in
-                    let njk' : j ≢ k = λ e. njk (in_eq e) in
-                    in_eq (
-                      (Reassoc.eq-whisker'
-                          (dite-eq_right {h = classical} nij
-                            ∙ dite-eq_right {h = classical} nik
-                            ∙ dite-eq_right {h = classical} njk)
-                          _
-                        ∙ Category.assoc _ _ _
-                        ∙ WL _ (
-                            Category.assoc _ _ _
-                            ∙ WL _ (
-                                MS _ _ ⦃p = _⦄ _ _ _ _ _ (GlueData'.t''-f-eq-f' D j k njk')
-                                  (GlueData'.t''-f-eq-f'_symm D i j nij'))
-                            ∙ sym (Category.assoc _ _ _)
-                            ∙ Reassoc.eq-whisker' (GlueData'.t_fac D i j k nij' nik' njk') _
-                            ∙ Category.assoc _ _ _)
-                        ∙ sym (Category.assoc _ _ _)
-                        ∙ Reassoc.eq-whisker'
-                            (MF _ _ _ _ ⦃q = _⦄ _ _ _ (GlueData'.t''-f'-eq-f D i j nij')
-                              (GlueData'.t''-f'-eq-f D i k nik'))
-                            _
-                        ∙ Category.assoc _ _ _)
-                      ∙ WL _ (sym (dite-eq_right {h = classical} nij)))
-      where
-        WL : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {g h : Y ⟶⟨ 𝒞 ⟩ Z} → g ≡ h → f ≫ g ≡ f ≫ h
-        WL f p = ap (f ≫◌) p
+    pub comap_equiv-counit_iso :
+        (comap_equiv 𝒞 e).counit_iso
+        ≡ CategoryTheory.Pi.comap_comp (λ _. C) ⟦ Equiv.symm e ⟧ ⟦ e ⟧
+          ≪≫ comap_eq 𝒞 unfold law in in_eq (fun_ext λ _. simp Equiv.apply_symm_apply)
+    comap_equiv-counit_iso = refl
 
-        MS :
-            {W X Y Z S T : C} (f₁ : W ⟶⟨ 𝒞 ⟩ S) (f₂ : X ⟶⟨ 𝒞 ⟩ S) ⦃p : HasPullback f₁ f₂⦄
-            (g₁ : Y ⟶⟨ 𝒞 ⟩ T) (g₂ : Z ⟶⟨ 𝒞 ⟩ T) ⦃q : HasPullback g₁ g₂⦄ (i₁ : W ⟶⟨ 𝒞 ⟩ Y)
-            (i₂ : X ⟶⟨ 𝒞 ⟩ Z) (i₃ : S ⟶⟨ 𝒞 ⟩ T) (eq₁ : f₁ ≫ i₃ ≐ i₁ ≫ g₁) (eq₂ : f₂ ≫ i₃ ≐ i₂ ≫ g₂)
-            → pullback-map f₁ f₂ g₁ g₂ ⦃pulg₁g₂ = q⦄ i₁ i₂ i₃ eq₁ eq₂ ≫ pullback-snd g₁ g₂
-              ≡ pullback-snd f₁ f₂ ≫ i₂
-        MS f₁ f₂ ⦃p⦄ g₁ g₂ ⦃q⦄ i₁ i₂ i₃ eq₁ eq₂ =
-            pullback-lift-snd _ _ (pullback-map-w f₁ f₂ g₁ g₂ i₁ i₂ i₃ eq₁ eq₂)
+    pub comap_equiv-unit_iso :
+        (comap_equiv 𝒞 e).unit_iso
+        ≡ comap_eq 𝒞 (unfold law in in_eq (fun_ext λ _. simp Equiv.symm_apply_apply))
+          ≪≫ Iso.symm (CategoryTheory.Pi.comap_comp (λ _. C) ⟦ e ⟧ ⟦ Equiv.symm e ⟧)
+    comap_equiv-unit_iso = refl
 
-        MF :
-            {W X Y Z S T : C} (f₁ : W ⟶⟨ 𝒞 ⟩ S) (f₂ : X ⟶⟨ 𝒞 ⟩ S) ⦃p : HasPullback f₁ f₂⦄
-            (g₁ : Y ⟶⟨ 𝒞 ⟩ T) (g₂ : Z ⟶⟨ 𝒞 ⟩ T) ⦃q : HasPullback g₁ g₂⦄ (i₁ : W ⟶⟨ 𝒞 ⟩ Y)
-            (i₂ : X ⟶⟨ 𝒞 ⟩ Z) (i₃ : S ⟶⟨ 𝒞 ⟩ T) (eq₁ : f₁ ≫ i₃ ≐ i₁ ≫ g₁) (eq₂ : f₂ ≫ i₃ ≐ i₂ ≫ g₂)
-            → pullback-map f₁ f₂ g₁ g₂ ⦃pulg₁g₂ = q⦄ i₁ i₂ i₃ eq₁ eq₂ ≫ pullback-fst g₁ g₂
-              ≡ pullback-fst f₁ f₂ ≫ i₁
-        MF f₁ f₂ ⦃p⦄ g₁ g₂ ⦃q⦄ i₁ i₂ i₃ eq₁ eq₂ =
-            pullback-lift-fst _ _ (pullback-map-w f₁ f₂ g₁ g₂ i₁ i₂ i₃ eq₁ eq₂)
+    pub comap_equiv-functor : (comap_equiv 𝒞 e).functor ≡ comap 𝒞 ⟦ Equiv.symm e ⟧
+    comap_equiv-functor = refl
 
-        K :
-            {A B P Q R S : C} (x : A ⟶⟨ 𝒞 ⟩ B) (a : B ⟶⟨ 𝒞 ⟩ P) (t : P ⟶⟨ 𝒞 ⟩ Q) (b : Q ⟶⟨ 𝒞 ⟩ R)
-            (s : S ⟶⟨ 𝒞 ⟩ R) ⦃I : IsIso s⦄
-            → (x ≫ a ≫ t ≫ b ≫ CategoryTheory.inv s) ≫ s ≡ x ≫ a ≫ t ≫ b
-        K x a t b s = simp (Category.assoc, IsIso.inv-hom-id s, Category.comp-id)
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄ (s : β) where
+    pub has_shift-add-smul-eq-comp :
+        (m n : ℤ) → (◌+ (m + n) • s) ≐ (λ (b : β). b + m • s) ∘ λ (b : β). b + n • s
+    has_shift-add-smul-eq-comp m n = in_eq (fun_ext λ _. by_abel (reify vectors) tt)
 
-    dite_ne {μ ν} :
-        {α : Type μ} ⦃cα : Coded α⦄ {a b : α} (n : a ≢ b) {β : Type ν} ⦃cβ : Coded β⦄
-        {t : El (a ≡ᵖ b) → β} {e : El (¬ᵖ (a ≡ᵖ b)) → β}
-        → diteᶜ (a ≡ᵖ b) t e ≡ e (in_not λ q. n (out_eq q))
-    dite_ne n = dite-eq_right {h = classical} λ q. n (out_eq q)
+    pub has_shift-add-zero-smul-eq-id : (◌+ 𝟘 •ℤ s) ≐ id
+    has_shift-add-zero-smul-eq-id = simp (zero-zsmul, add-zero _) in_refl
 
-    comp_self₃ : {X : C} {s : X ⟶⟨ 𝒞 ⟩ X} (h : s ≡ 𝟙⟨ 𝒞 ⟩ X) → s ≫ s ≫ s ≡ 𝟙⟨ 𝒞 ⟩ X
-    comp_self₃ h = rw (h, Category.id-comp, Category.id-comp)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄ (s : β) where
+      pub has_shift-zero-add-hom-app :
+          let instance i = GradedObjectᶜ 𝒞 β in
+          (n : ℤ) (X : GradedObjectWithShift s C)
+          → (⇓
+                (comap_eq 𝒞 (has_shift-add-smul-eq-comp s 𝟘 n)
+                  ≪≫ Iso.symm (
+                      CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ}
+                        (λ (_ : β). C)
+                        (λ (b : β). b + n • s)
+                        (◌+ 𝟘 •ℤ s))).hom).app
+              X
+            ≐ eq_to_hom
+                ((GradedObjectᶜ 𝒞 β) ˢᵗ)
+                {X = (comap 𝒞 λ (b : β). b + (𝟘 + n) • s).obj X}
+                {Y = (comap 𝒞 λ (b : β). b + n • s).obj ((𝟭 (GradedObjectᶜ 𝒞 β)).obj X)}
+                (unfold law in rw (zero-add n) in_refl)
+              ≫ comap 𝒞 (λ (b : β). b + n • s)
+                $₁ (⇓
+                      (comap_eq 𝒞 {β = β} {γ = β} {f = ◌+ 𝟘 •ℤ s} {g = id}
+                          (simp (zero-zsmul, add-zero {M = β} _) in_refl)
+                        ≪≫ CategoryTheory.Pi.comap_id {μ, ℓ, κ} β λ _. C).inv).app
+                    X
+      unfolding CategoryStruct-comp CategoryStruct-id CategoryTheory.Pi.comap_comp
+          CategoryTheory.Pi.comap_id comap_eq
+      has_shift-zero-add-hom-app n X = in_eq (
+          hom_ext _ _ λ b.
+            let e : b + n • s + 𝟘 •ℤ s ≡ b + n • s = simp (zero-zsmul, add-zero) refl in
+            let r = in_eq (ap X (sym e)) in
+            gen _ (in_eq (ap (λ k. X (b + k • s)) (zero-add n))) r
+            ∙ ap (λ f. f ≫ (𝟙⟨ 𝒞 ⟩ (X (b + n • s)) ≫ eq_to_hom (𝒞 ˢᵗ) r))
+                (sym (
+                  eq_to_hom-proj C (in_eq (ap (λ k. (comap 𝒞 λ c. c + k • s).obj X) (zero-add n)))
+                    b)))
+        where
+          gen : {X Y Z : C} (p : X ≐ Z) (q : X ≐ Y) (r : Y ≐ Z)
+              → eq_to_hom (𝒞 ˢᵗ) p ≫ 𝟙⟨ 𝒞 ⟩ Z ≡ eq_to_hom (𝒞 ˢᵗ) q ≫ (𝟙⟨ 𝒞 ⟩ Y ≫ eq_to_hom (𝒞 ˢᵗ) r)
+          gen p q r =
+              Category.comp-id _
+              ∙ sym (ap (◌≫◌ (eq_to_hom (𝒞 ˢᵗ) q)) (Category.id-comp _) ∙ eq_to_hom_trans q r)
 
-    dite_self {μ ν} :
-        {α : Type μ} ⦃cα : Coded α⦄ {a : α} {β : Type ν} ⦃cβ : Coded β⦄ {t : El (a ≡ᵖ a) → β}
-        {e : El (¬ᵖ (a ≡ᵖ a)) → β}
-        → diteᶜ (a ≡ᵖ a) t e ≡ t in_refl
-    dite_self = dite-eq_left {h = classical} in_refl
+      pub has_shift-assoc_hom-app :
+          let instance icβ = GradedObjectᶜ 𝒞 β in
+          (m₁ m₂ : ℤ)
+          → let instance cm₂ =
+              Π_coded' β
+                (λ j. (((λ _. ⟨ C ⟩) ∘ (◌+ m₁ • s)) (j + m₂ • s)).carrier)
+                cβ
+                λ j. (((λ _. ⟨ C ⟩) ∘ (◌+ m₁ • s)) (j + m₂ • s)).coded in
+            (m₃ : ℤ)
+            → let instance cm₃ =
+                Π_coded' β
+                  (λ j. (((λ _. ⟨ C ⟩) ∘ (◌+ (m₁ + m₂) • s)) (j + m₃ • s)).carrier)
+                  cβ
+                  λ j. (((λ _. ⟨ C ⟩) ∘ (◌+ (m₁ + m₂) • s)) (j + m₃ • s)).coded in
+              let instance cm₃'' =
+                Π_coded' β
+                  (λ j. (((λ _. ⟨ C ⟩) ∘ (◌+ m₂ • s)) (j + m₃ • s)).carrier)
+                  cβ
+                  λ j. (((λ _. ⟨ C ⟩) ∘ (◌+ m₂ • s)) (j + m₃ • s)).coded in
+              (X : GradedObjectWithShift s C)
+              → (⇓
+                      (comap_eq 𝒞 (has_shift-add-smul-eq-comp s (m₁ + m₂) m₃)
+                        ≪≫ Iso.symm (
+                            CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ}
+                              (λ (_ : β). C)
+                              (λ (b : β). b + m₃ • s)
+                              (◌+ (m₁ + m₂) • s))).hom).app
+                    X
+                  ≫ comap 𝒞 (λ (b : β). b + m₃ • s)
+                    $₁ (⇓
+                          (comap_eq 𝒞 (
+                              in_eq (
+                                fun_ext {B = λ _. β} {f = ◌+ (m₁ + m₂) • s}
+                                  {g = (λ (b : β). b + m₁ • s) ∘ (◌+ m₂ • s)}
+                                  λ (_ : β). rw (add_comm m₁ m₂, add-zsmul, add_assoc {G = β} _)))
+                            ≪≫ Iso.symm (
+                                CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ}
+                                  (λ (_ : β). C)
+                                  (λ (b : β). b + m₂ • s)
+                                  (◌+ m₁ • s))).hom).app
+                        X
+                ≐ eq_to_hom ((GradedObjectᶜ 𝒞 β) ˢᵗ) (unfold law in rw (add_assoc m₁ m₂ m₃) in_refl)
+                  ≫ (⇓
+                        (comap_eq 𝒞 (has_shift-add-smul-eq-comp s m₁ (m₂ + m₃))
+                          ≪≫ Iso.symm (
+                              CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ}
+                                (λ (_ : β). C)
+                                (λ (b : β). b + (m₂ + m₃) • s)
+                                (◌+ m₁ • s))).hom).app
+                      X
+                  ≫ (⇓
+                        (comap_eq 𝒞 (has_shift-add-smul-eq-comp s m₂ m₃)
+                          ≪≫ Iso.symm (
+                              CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ}
+                                (λ (_ : β). C)
+                                (λ (b : β). b + m₃ • s)
+                                (◌+ m₂ • s))).hom).app
+                      ((comap 𝒞 λ (b : β). b + m₁ • s).obj X)
+      unfolding CategoryStruct-comp CategoryTheory.Pi.comap_comp comap_eq
+      has_shift-assoc_hom-app m₁ m₂ m₃ X = in_eq (
+          hom_ext _ _ λ x. simp Category.comp-id (
+            k x {A = (comap 𝒞 λ b. b + (m₁ + m₂ + m₃) • s).obj X}
+              {B = (comap 𝒞 λ b. b + (m₁ + (m₂ + m₃)) • s).obj X} _ _ refl _ _ _ _))
+        where
+          k :
+              (i : β) {A B : GradedObject β C} {b d e : C} (h : A ≐ B)
+              (f : A ⟶⟨ category_of_graded_objects β ⟩ B)
+              (hf : f ≡ eq_to_hom (category_of_graded_objects β ˢᵗ) h) (p : A i ≐ b) (q : b ≐ e)
+              (u : B i ≐ d) (v : d ≐ e)
+              → eq_to_hom (𝒞 ˢᵗ) p ≫ eq_to_hom (𝒞 ˢᵗ) q
+                ≡ ⇓ ⦃d = Quiver.Hom-unwrap-cast⦄ f i ≫ eq_to_hom (𝒞 ˢᵗ) u ≫ eq_to_hom (𝒞 ˢᵗ) v
+          k i h f hf p q u v =
+              eq_to_hom_trans p q
+              ∙ sym (
+                  ap (λ g. g ≫ (eq_to_hom (𝒞 ˢᵗ) u ≫ eq_to_hom (𝒞 ˢᵗ) v))
+                    (ap (λ g. ⇓ g i) hf ∙ eq_to_hom-proj C h i)
+                  ∙ ap (λ g. eq_to_hom (𝒞 ˢᵗ) (in_eq (funext_iff.0 (out_eq h) i)) ≫ g)
+                      (eq_to_hom_trans u v)
+                  ∙ eq_to_hom_trans (in_eq (funext_iff.0 (out_eq h) i))
+                      (in_eq (out_eq u ∙ out_eq v)))
 
-    pub of_glue_data'-cocycle : (D : GlueData' 𝒞) (i j k : D.J.carrier)
-        → let instance ik = of_glue_data'-t_fac-has_pullback {D = D} i j k in
-          GlueData'.t'' D i j k ≫ GlueData'.t'' D j k i ≫ GlueData'.t'' D k i j
-          ≐ 𝟙⟨ 𝒞 ⟩ (pullback (GlueData'.f' D i j) (GlueData'.f' D i k))
-    unfolding GlueData'.t''
-    of_glue_data'-cocycle D i j k =
-        let instance cd = D.J.coded in
-        by_em (i ≡ j)
-          (λ hij.
-            by_em (i ≡ k) (λ hik. subst (Gl i j) (sym hij ∙ hik) (subst (λ b. Gl i b b) hij (Ca i)))
-              λ hik. subst (λ b. Gl i b k) hij (Cb i k hik))
-          λ hij.
-            by_em (i ≡ k) (λ hik. subst (Gl i j) hik (Cc i j hij))
-              λ hik. by_em (j ≡ k) (λ hjk. subst (Gl i j) hjk (Cd i j hij)) (Ce i j k hij hik)
-      where
-        H : {X Y : C} → X ≐ Y → X ⟶⟨ 𝒞 ⟩ Y
-        H p = eq_to_hom (𝒞 ˢᵗ) p
+      pub has_shift-add-zero-hom-app :
+          let instance i = GradedObjectᶜ 𝒞 β in
+          (n : ℤ) (X : GradedObjectWithShift s C)
+          → (⇓
+                (comap_eq 𝒞 (has_shift-add-smul-eq-comp s n 𝟘)
+                  ≪≫ Iso.symm (
+                      CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ}
+                        (λ (_ : β). C)
+                        (λ (b : β). b + 𝟘 •ℤ s)
+                        (◌+ n • s))).hom).app
+              X
+            ≐ eq_to_hom ((GradedObjectᶜ 𝒞 β) ˢᵗ) (unfold law in rw (add-zero n) in_refl)
+              ≫ (⇓
+                    (comap_eq 𝒞 {β = β} {γ = β} {f = ◌+ 𝟘 •ℤ s} {g = id}
+                        (unfold law in simp (zero-zsmul, add-zero {M = β} _) in_refl)
+                      ≪≫ CategoryTheory.Pi.comap_id {μ, ℓ, κ} β λ _. C).inv).app
+                  ((comap 𝒞 λ (b : β). b + n • s).obj X)
+      unfolding CategoryStruct-comp CategoryStruct-id CategoryTheory.Pi.comap_comp
+          CategoryTheory.Pi.comap_id Eq.mpr comap_eq eq_to_hom
+      has_shift-add-zero-hom-app n X = in_eq (
+          hom_ext _ _ λ j.
+            simp (Category.id-comp, Category.comp-id)
+              (sym (
+                  eq_to_hom_trans (in_eq (ap (λ m. X (j + m • s)) (add-zero n)))
+                    (in_eq (ap (λ b. X (b + n • s)) (sym (ap (j +◌) (zero-zsmul s) ∙ add-zero j)))))
+                ∙ ap₂ (λ a b. a ≫ b)
+                    (sym (eq_to_hom-proj C (in_eq (ap (λ m b. X (b + m • s)) (add-zero n))) j))
+                    refl))
 
-        E : {X Y : C} (p : X ≐ Y) (q : Y ≐ X) → H p ≫ H q ≡ 𝟙⟨ 𝒞 ⟩ X
-        E {X} p q = eq_to_hom_trans p q ∙ eq_to_hom_refl X (in_eq (out_eq p ∙ out_eq q))
+      abbrev pub has_shift : HasShift ℤ (GradedObjectᶜ 𝒞 β)
+      has_shift =
+          let instance icβ = GradedObjectᶜ 𝒞 β in
+          has_shift_mk (GradedObjectWithShift s C) ℤ (record {
+            F = λ n. comap 𝒞 (◌+ n • s);
+            zero =
+                comap_eq 𝒞 (has_shift-add-zero-smul-eq-id s) ≪≫ CategoryTheory.Pi.comap_id β λ _. C;
+            add = λ m n.
+                comap_eq 𝒞 (has_shift-add-smul-eq-comp s m n)
+                ≪≫ Iso.symm
+                    (CategoryTheory.Pi.comap_comp {μ, ℓ, κ, μ, μ} (λ _. C) (◌+ n • s) (◌+ m • s));
+            assoc_hom_app' = has_shift-assoc_hom-app;
+            zero_add_hom_app' = has_shift-zero-add-hom-app;
+            add_zero_hom_app' = has_shift-add-zero-hom-app;
+          })
 
-        E' : {X Y W : C} (p : X ≐ Y) (q : Y ≐ X) (z : X ⟶⟨ 𝒞 ⟩ W) → H p ≫ H q ≫ z ≡ z
-        E' p q z = sym (Category.assoc _ _ z) ∙ ap (◌≫ z) (E p q) ∙ Category.id-comp z
+      pub shift_functor-obj_apply :
+          (X : β → C) (t : β) (n : ℤ) → (X ⇧⟨ has_shift ⟩ n) t ≡ X (t + n • s)
+      shift_functor-obj_apply X t n = refl
 
-        KH :
-            {P Q X X' : C} (m1 : P ⟶⟨ 𝒞 ⟩ Q) (m2 : Q ⟶⟨ 𝒞 ⟩ P) (r : P ⟶⟨ 𝒞 ⟩ X) (r' : Q ⟶⟨ 𝒞 ⟩ X')
-            (u : X ⟶⟨ 𝒞 ⟩ X') (u' : X' ⟶⟨ 𝒞 ⟩ X)
-            → m2 ≫ r ≡ r' ≫ u'
-            → m1 ≫ r' ≡ r ≫ u
-            → u ≫ u' ≡ 𝟙⟨ 𝒞 ⟩ X
-            → (m1 ≫ m2) ≫ r ≡ 𝟙⟨ 𝒞 ⟩ P ≫ r
-        KH m1 m2 r r' u u' h2 h1 e =
-            Category.assoc m1 m2 r
-            ∙ ap (m1 ≫◌) h2
-            ∙ sym (Category.assoc m1 r' u')
-            ∙ ap (◌≫ u') h1
-            ∙ Category.assoc r u u'
-            ∙ ap (r ≫◌) e
-            ∙ Category.comp-id r
-            ∙ sym (Category.id-comp r)
+      pub shift_functor-map_apply :
+          {X Y : GradedObjectWithShift s C} (f : X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y) (t : β) (n : ℤ)
+          → ⇓ (shift_functor (GradedObjectᶜ 𝒞 β) ⦃shiftCA = has_shift⦄ n $₁ f) t ≡ ⇓ f (t + n • s)
+      shift_functor-map_apply f t n = refl
 
-        MH : {P X : C} (m : P ⟶⟨ 𝒞 ⟩ P) (r : P ⟶⟨ 𝒞 ⟩ X) (u : X ⟶⟨ 𝒞 ⟩ X)
-            → m ≫ r ≡ r ≫ u
-            → u ≡ 𝟙⟨ 𝒞 ⟩ X
-            → m ≫ r ≡ 𝟙⟨ 𝒞 ⟩ P ≫ r
-        MH m r u h e = h ∙ ap (r ≫◌) e ∙ Category.comp-id r ∙ sym (Category.id-comp r)
+    mod _ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      instance abbrev pub has_zero_hom {μ} :
+          (β : Type μ) ⦃cβ : Coded β⦄ (X Y : GradedObject β C) → Zero (X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y)
+      has_zero_hom β X Y = record { zero = ⇑ λ _. 𝟘 }
 
-        K :
-            {X Y Z X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} {f' : X' ⟶⟨ 𝒞 ⟩ Z}
-            {g' : Y' ⟶⟨ 𝒞 ⟩ Z} ⦃h₁ : HasPullback f g⦄ ⦃h₂ : HasPullback f' g'⦄ {p₁ : X ≐ X'}
-            {p₂ : Y ≐ Y'} {p₃ : Z ≐ Z} {q₁ : X' ≐ X} {q₂ : Y' ≐ Y} {q₃ : Z ≐ Z}
-            {e₁ : f ≫ H p₃ ≐ H p₁ ≫ f'} {e₂ : g ≫ H p₃ ≐ H p₂ ≫ g'} {e₃ : f' ≫ H q₃ ≐ H q₁ ≫ f}
-            {e₄ : g' ≫ H q₃ ≐ H q₂ ≫ g}
-            → pullback-map f g f' g' (H p₁) (H p₂) (H p₃) e₁ e₂
-                ≫ pullback-map f' g' f g (H q₁) (H q₂) (H q₃) e₃ e₄
-              ≡ 𝟙⟨ 𝒞 ⟩ (pullback f g)
-        K {p₁} {p₂} {q₁} {q₂} =
-            pullback-hom_ext
-              (KH _ _ _ _ _ _ (pullback-lift-fst _ _ _) (pullback-lift-fst _ _ _) (E p₁ q₁))
-              (KH _ _ _ _ _ _ (pullback-lift-snd _ _ _) (pullback-lift-snd _ _ _) (E p₂ q₂))
+      pub zero_apply {μ} : (β : Type μ) ⦃cβ : Coded β⦄ (X Y : GradedObject β C) (b : β)
+          → ⇓ (𝟘 {α = X ⟶⟨ GradedObjectᶜ 𝒞 β ⟩ Y}) b ≡ 𝟘
+      zero_apply β X Y b = refl
 
-        MI :
-            {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} ⦃h : HasPullback f g⦄ {p₁ : X ≐ X}
-            {p₂ : Y ≐ Y} {p₃ : Z ≐ Z} {e₁ : f ≫ H p₃ ≐ H p₁ ≫ f} {e₂ : g ≫ H p₃ ≐ H p₂ ≫ g}
-            → pullback-map f g f g (H p₁) (H p₂) (H p₃) e₁ e₂ ≡ 𝟙⟨ 𝒞 ⟩ (pullback f g)
-        MI {X} {Y} {p₁} {p₂} =
-            pullback-hom_ext (MH _ _ _ (pullback-lift-fst _ _ _) (eq_to_hom_refl X p₁))
-              (MH _ _ _ (pullback-lift-snd _ _ _) (eq_to_hom_refl Y p₂))
+      instance abbrev pub has_zero_morphisms {μ} :
+          (β : Type μ) ⦃cβ : Coded β⦄ → HasZeroMorphisms (GradedObjectᶜ 𝒞 β)
+      has_zero_morphisms β = record {
+        zero = has_zero_hom β;
+        comp_zero' =
+            unfold CategoryStruct-comp in λ _ _ _ _. in_eq (hom_ext _ 𝟘 λ _. simp comp-zero);
+        zero_comp' =
+            unfold CategoryStruct-comp in λ _ _ _ _. in_eq (hom_ext _ 𝟘 λ _. simp zero-comp);
+      }
 
-        L :
-            {X Y Z : C} (F : X ⟶⟨ 𝒞 ⟩ Z) (G : Y ⟶⟨ 𝒞 ⟩ Z) ⦃iF : IsIso F⦄ ⦃h₁ : HasPullback F G⦄
-            ⦃h₂ : HasPullback G F⦄ ⦃I : IsIso (pullback-snd F G)⦄
-            → pullback-fst G F ≫ CategoryTheory.inv (pullback-snd F G) ≫ (pullback_symmetry F G).hom
-              ≡ 𝟙⟨ 𝒞 ⟩ (pullback G F)
-        L F G =
-            let a = pullback-fst G F in
-            let b = CategoryTheory.inv (pullback-snd F G) in
-            let c = (pullback_symmetry F G).hom in
-            let d = pullback-snd G F in
-            pullback-hom_ext
-              (Category.assoc a (b ≫ c) a
-                ∙ ap (a ≫◌) (
-                    Category.assoc b c a
-                    ∙ ap (b ≫◌) (pullback_symmetry-hom-comp-fst F G)
-                    ∙ IsIso.inv-hom-id (pullback-snd F G))
-                ∙ Category.comp-id a
-                ∙ sym (Category.id-comp a))
-              (Category.assoc a (b ≫ c) d
-                ∙ ap (a ≫◌) (
-                    Category.assoc b c d
-                    ∙ ap (b ≫◌) (pullback_symmetry-hom-comp-snd F G)
-                    ∙ pullback-inv-snd-fst_of_left_IsIso F G)
-                ∙ pullback-condition_assoc (CategoryTheory.inv F)
-                ∙ ap (d ≫◌) (IsIso.hom-inv-id F)
-                ∙ Category.comp-id d
-                ∙ sym (Category.id-comp d))
+    instance pub has_zero_object {μ} :
+        ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (β : Type μ) ⦃cβ : Coded β⦄
+        → HasZeroObject (GradedObjectᶜ 𝒞 β)
+    has_zero_object β =
+        let z = 𝟘 ⦃i = HasZeroObject-zero' C⦄ in
+        HasZeroObject.intro ⦃𝒞 = _⦄ (
+          ∣ (λ _. z,
+            IsZero.mk ⦃𝒞 = _⦄
+              (λ X. Nonempty.intro (record {
+                to_inhabited = record { default = ⇑ λ b. 𝟘 };
+                uniq' = λ f. in_eq (hom_ext f _ λ x. HasZeroObject.from_zero_ext _ _);
+              }))
+              λ X. Nonempty.intro (record {
+                to_inhabited = record { default = ⇑ λ b. 𝟘 };
+                uniq' = λ f. in_eq (hom_ext f _ λ x. HasZeroObject.to_zero_ext _ _);
+              })) ∣₁)
 
-        GB :
-            {P Q R Y W V₁ V₂ : C} {s : P ⟶⟨ 𝒞 ⟩ Q} {p : Q ⟶⟨ 𝒞 ⟩ Y} {e₁ : Y ⟶⟨ 𝒞 ⟩ V₁}
-            {t : V₁ ⟶⟨ 𝒞 ⟩ V₂} {e₂ : V₂ ⟶⟨ 𝒞 ⟩ W} {v q : R ⟶⟨ 𝒞 ⟩ W} ⦃iv : IsIso v⦄
-            {e₃ : W ⟶⟨ 𝒞 ⟩ V₂} {t' : V₂ ⟶⟨ 𝒞 ⟩ V₁} {w : V₁ ⟶⟨ 𝒞 ⟩ P} {r : P ⟶⟨ 𝒞 ⟩ Y} ⦃ir : IsIso r⦄
-            → s ≫ p ≡ r
-            → q ≡ v
-            → e₂ ≫ e₃ ≫ t' ≫ w ≡ t' ≫ w
-            → t ≫ t' ≫ w ≡ w
-            → e₁ ≫ w ≡ CategoryTheory.inv r
-            → s ≫ (p ≫ e₁ ≫ t ≫ e₂ ≫ CategoryTheory.inv v) ≫ (q ≫ e₃ ≫ t' ≫ w) ≡ 𝟙⟨ 𝒞 ⟩ P
-        GB {s} {p} {v} {r} h1 h2 hA hB hC = rw h2 (
-            simp Category.assoc (
-              rw (IsIso.inv-hom-id_assoc v, hA, hB, hC, ← Category.assoc s p, h1,
-                IsIso.hom-inv-id r)))
+  -- The total object of a graded object is the coproduct of the graded components.
+  unfoldable pub total {ℓ κ} :
+      (β : Type 0) ⦃cβ : Coded β⦄ {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+      ⦃copC : HasCoproducts {ℓ, κ, 0} 𝒞⦄
+      → GradedObjectᶜ 𝒞 β ⥤ 𝒞
+  total β 𝒞 ⦃copC⦄ =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = λ X.
+            ∐⟨◌⟩ 𝒞 (λ (val : β). X val)
+              ⦃copf = recode (
+                has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+                  (Discrete.functor 𝒞 λ (val : β). X val))⦄;
+        map = λ X Y f.
+            Limits.Sigma.map
+              ⦃copf = recode (
+                has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+                  (Discrete.functor 𝒞 λ (i : β). Y i))⦄
+              ⦃copg = recode (
+                has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+                  (Discrete.functor 𝒞 λ (val : β). X val))⦄
+              λ (val : β). ⇓ f val;
+        map_id' =
+            unfold CategoryStruct-id in
+            let instance i𝒞' = 𝒞 in λ _. in_eq (simp Limits.Sigma.map-id);
+        map_comp' =
+            unfold CategoryStruct-comp in
+            let instance i𝒞' = 𝒞 in
+            λ X Y Z f g. in_eq (
+              Limits.Sigma.hom_ext
+                ⦃copf = recode (
+                  has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+                    (Discrete.functor 𝒞 X))⦄
+                _ _
+                λ _. rw (Limits.Sigma.ι-map, Category.assoc, Limits.Sigma.ι-map_assoc,
+                  Limits.Sigma.ι-map));
+      }
 
-        GC :
-            {P Q R Y W V₁ V₂ : C} {p : P ⟶⟨ 𝒞 ⟩ Y} {e₁ : Y ⟶⟨ 𝒞 ⟩ V₁} {t : V₁ ⟶⟨ 𝒞 ⟩ V₂}
-            {e₂ : V₂ ⟶⟨ 𝒞 ⟩ W} {v q : R ⟶⟨ 𝒞 ⟩ W} ⦃iv : IsIso v⦄ {e₃ : W ⟶⟨ 𝒞 ⟩ V₂}
-            {t' : V₂ ⟶⟨ 𝒞 ⟩ V₁} {e₄ : V₁ ⟶⟨ 𝒞 ⟩ Y} {u : Y ⟶⟨ 𝒞 ⟩ Q} {s : Q ⟶⟨ 𝒞 ⟩ P}
-            → q ≡ v
-            → e₂ ≫ e₃ ≫ t' ≫ e₄ ≫ u ≫ s ≡ t' ≫ e₄ ≫ u ≫ s
-            → t ≫ t' ≫ e₄ ≫ u ≫ s ≡ e₄ ≫ u ≫ s
-            → e₁ ≫ e₄ ≫ u ≫ s ≡ u ≫ s
-            → p ≫ u ≫ s ≡ 𝟙⟨ 𝒞 ⟩ P
-            → (p ≫ e₁ ≫ t ≫ e₂ ≫ CategoryTheory.inv v) ≫ (q ≫ e₃ ≫ t' ≫ e₄ ≫ u) ≫ s ≡ 𝟙⟨ 𝒞 ⟩ P
-        GC {v} h2 hA hB hC hL =
-            rw h2 (simp Category.assoc (rw (IsIso.inv-hom-id_assoc v, hA, hB, hC) hL))
+  -- The `total` functor taking a graded object to the coproduct of its graded components
+  -- is faithful. To prove this, we need to know that the coprojections into the coproduct are
+  -- monomorphisms, which follows from the fact we have zero morphisms and decidable equality for
+  -- the grading.
+  instance pub faithful_total {ℓ κ} :
+      (β : Type 0) ⦃cβ : Coded β⦄ (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃copC : HasCoproducts {ℓ, κ, 0} 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      → Functor.Faithful ⦃𝒞 = _⦄ (total β 𝒞)
+  unfolding total Injectiveᵖ
+  faithful_total β C ⦃𝒞⦄ ⦃copC⦄ = Functor.Faithful.mk ⦃𝒞 = _⦄ λ X Y. in_all₃ λ f g w. in_eq (
+      hom_ext f g λ i.
+        Mono.right_cancellation
+          ⦃i = IsSplitMono.mono _
+            ⦃hf = is_split_mono_sigma_ι Y
+              ⦃colf = has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+                (Discrete.functor 𝒞 Y)⦄
+              i⦄⦄
+          _ _
+          (rw (Limits.Sigma.ι-map, Limits.Sigma.ι-map) at
+            (whisker-eq {f = total β 𝒞 $₁ f} {g = total β 𝒞 $₁ g}
+              (Limits.Sigma.ι 𝒞 (λ i. X i)
+                ⦃copf = recode (
+                  has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+                    (Discrete.functor 𝒞 X))⦄
+                i)
+              (dec w))))
 
-        GD :
-            {P R S Y W V₁ V₂ : C} {q : P ⟶⟨ 𝒞 ⟩ Y} {e₁ : Y ⟶⟨ 𝒞 ⟩ V₁} {t : V₁ ⟶⟨ 𝒞 ⟩ V₂}
-            {e₂ : V₂ ⟶⟨ 𝒞 ⟩ W} {v : R ⟶⟨ 𝒞 ⟩ W} ⦃iv : IsIso v⦄ {s : R ⟶⟨ 𝒞 ⟩ S} {p : S ⟶⟨ 𝒞 ⟩ W}
-            {e₃ : W ⟶⟨ 𝒞 ⟩ V₂} {t' : V₂ ⟶⟨ 𝒞 ⟩ V₁} {w : V₁ ⟶⟨ 𝒞 ⟩ P} {r : P ⟶⟨ 𝒞 ⟩ Y} ⦃ir : IsIso r⦄
-            → s ≫ p ≡ v
-            → q ≡ r
-            → e₂ ≫ e₃ ≫ t' ≫ w ≡ t' ≫ w
-            → t ≫ t' ≫ w ≡ w
-            → e₁ ≫ w ≡ CategoryTheory.inv r
-            → (q ≫ e₁ ≫ t ≫ e₂ ≫ CategoryTheory.inv v) ≫ s ≫ (p ≫ e₃ ≫ t' ≫ w) ≡ 𝟙⟨ 𝒞 ⟩ P
-        GD {v} {s} {p} {r} h1 h2 hA hB hC = simp Category.assoc (
-            rw (← Category.assoc s p, h1, IsIso.inv-hom-id_assoc v, hA, hB, hC, h2,
-              IsIso.hom-inv-id r))
+  -- If `X : GradedObject I C` and `p : I → J`, `map_obj_fun X p j` is the family of
+  -- objects `X i` for `i : I` such that `p i ≡ j`.
+  abbrev pub map_obj_fun {ℓ κ μ} :
+      {I : Type ℓ} {J : Type κ} {C : Type μ} (X : GradedObject I C) (p : I → J) (j : J)
+      (i : ↥ (p ⁻¹' ｛ j ｝ˢ))
+      → C
+  map_obj_fun X p j i = X i.0
 
-        GE :
-            {P₀ P₁ P₂ P₃ P₄ P₅ : C} {M₁ : P₀ ⟶⟨ 𝒞 ⟩ P₁} {T₁ : P₁ ⟶⟨ 𝒞 ⟩ P₂} {N₁ : P₂ ⟶⟨ 𝒞 ⟩ P₃}
-            {M₂ : P₃ ⟶⟨ 𝒞 ⟩ P₂} {T₂ : P₂ ⟶⟨ 𝒞 ⟩ P₄} {N₂ : P₄ ⟶⟨ 𝒞 ⟩ P₅} {M₃ : P₅ ⟶⟨ 𝒞 ⟩ P₄}
-            {T₃ : P₄ ⟶⟨ 𝒞 ⟩ P₁} {N₃ : P₁ ⟶⟨ 𝒞 ⟩ P₀}
-            → N₁ ≫ M₂ ≡ 𝟙⟨ 𝒞 ⟩ P₂
-            → N₂ ≫ M₃ ≡ 𝟙⟨ 𝒞 ⟩ P₄
-            → T₁ ≫ T₂ ≫ T₃ ≫ N₃ ≡ N₃
-            → M₁ ≫ N₃ ≡ 𝟙⟨ 𝒞 ⟩ P₀
-            → (M₁ ≫ T₁ ≫ N₁) ≫ (M₂ ≫ T₂ ≫ N₂) ≫ (M₃ ≫ T₃ ≫ N₃) ≡ 𝟙⟨ 𝒞 ⟩ P₀
-        GE {N₁} {M₂} {N₂} {M₃} k1 k2 cy k3 = simp Category.assoc (
-            rw (← Category.assoc N₁ M₂, k1, Category.id-comp, ← Category.assoc N₂ M₃, k2,
-              Category.id-comp, cy, k3))
+  abbrev pub HasMapᵖ {ℓ κ μ ν} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C)
+      (X : GradedObject I C) (p : I → J)
+      → Ω
+  HasMapᵖ {J} 𝒞 X p = code_of ((j : J) → El (HasCoproductᵖ 𝒞 (map_obj_fun X p j)))
 
-        Gl : (a b c : D.J.carrier) → Type 0
-        Gl a b c =
-            GlueData'.t'' D a b c ≫ GlueData'.t'' D b c a ≫ GlueData'.t'' D c a b
-            ≐ 𝟙⟨ 𝒞 ⟩ (
-                pullback (GlueData'.f' D a b) (GlueData'.f' D a c)
-                  ⦃pulfg = has_pullback_f' D a b c⦄)
+  -- Given `X : GradedObject I C` and `p : I → J`, `HasMap X p` is the condition that
+  -- for all `j : J`, the coproduct of all `X i` such `p i ≡ j` exists.
+  pub record HasMap {ℓ κ μ ν} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} {C : Type μ} ⦃cC : Coded C⦄
+      (𝒞 : Category {μ, ν} C) (X : GradedObject I C) (p : I → J) : Type 0 where
+    pub out : El (HasMapᵖ 𝒞 X p)
 
-        TS : (a b : D.J.carrier)
-            → GlueData'.t'' D a a b
-              ≡ (pullback_symmetry
-                  (GlueData'.f' D a a)
-                  (GlueData'.f' D a b)
-                  ⦃pulfg = has_pullback_f' D a a b⦄).hom
-        TS a b =
-            let instance cd = D.J.coded in
-            let e1 : GlueData'.t'' D a a b ≡ _ = dite_self in
-            e1
-            ∙ ap
-                (◌≫◌
-                  (pullback_symmetry (GlueData'.f' D a a) (GlueData'.f' D a b)
-                    ⦃pulfg = has_pullback_f' D a a b⦄).hom)
-                (MI ⦃h = has_pullback_f' D a b a⦄)
-            ∙ Category.comp-id _
+  pub mod HasMap where
+    mod _ {ℓ κ μ ν} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} ⦃cJ : Coded J⦄ {C : Type μ}
+        ⦃cC : Coded C⦄ {𝒞 : Category {μ, ν} C} {X : GradedObject I C} {p : I → J} where
+      pub fold : (h : (j : J) → HasCoproduct 𝒞 (map_obj_fun X p j)) → HasMap 𝒞 X p
+      fold h = record { out = enc h }
 
-        Ca : (a : D.J.carrier) → Gl a a a
-        Ca a =
-            in_eq (comp_self₃ (TS a a ∙ pullback_symmetry-hom_of_Mono-eq _ ⦃monof = mono_f' D a a⦄))
+      pub «unfold» : (h : HasMap 𝒞 X p) (j : J) → HasCoproduct 𝒞 (map_obj_fun X p j)
+      «unfold» h = dec h.out
 
-        Cb : (a c : D.J.carrier) (n : a ≢ c) → Gl a a c
-        Cb a c n =
-            let instance cd = D.J.coded in
-            let instance m = mono_f' D c a in
-            let e2 : GlueData'.t'' D a c a ≡ _ = dite_ne n ∙ dite_self in
-            let e3 : GlueData'.t'' D c a a ≡ _ =
-              dite_ne (Ne.symm n) ∙ dite_ne (Ne.symm n) ∙ dite_self in
-            in_eq (
-              ap₂ ◌≫◌ (TS a c) (ap₂ ◌≫◌ e2 e3)
-              ∙ GB ⦃ir = _⦄ (pullback_symmetry-hom-comp-fst _ _ ⦃pulfg = has_pullback_f' D a a c⦄)
-                  (fst-eq-snd_of_Mono-eq _ ⦃monof = mono_f' D c a⦄) (E' _ _ _)
-                  (GlueData'.t-inv_assoc D a c n _) (E' _ _ _))
+    mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} where
+      instance abbrev pub encodes {μ ν} :
+          {C : Type μ} ⦃cC : Coded C⦄ {𝒞 : Category {μ, ν} C} {X : GradedObject I C} {p : I → J}
+          → Enc (HasMap 𝒞 X p)
+      encodes {𝒞} {X} {p} = record {
+        code = HasMapᵖ 𝒞 X p;
+        enc = λ h. h.out;
+        dec = λ h. record { out = h };
+      }
 
-        Cc : (a b : D.J.carrier) (n : a ≢ b) → Gl a b a
-        Cc a b n =
-            let instance cd = D.J.coded in
-            let instance m = mono_f' D b a in
-            let e1 : GlueData'.t'' D a b a ≡ _ = dite_ne n ∙ dite_self in
-            let e2 : GlueData'.t'' D b a a ≡ _ =
-              dite_ne (Ne.symm n) ∙ dite_ne (Ne.symm n) ∙ dite_self in
-            in_eq (
-              ap₂ ◌≫◌ e1 (ap₂ ◌≫◌ e2 (TS a b))
-              ∙ GC (fst-eq-snd_of_Mono-eq _ ⦃monof = mono_f' D b a⦄) (E' _ _ _)
-                  (GlueData'.t-inv_assoc D a b n _) (E' _ _ _)
-                  (L _ _ ⦃iF = is_iso_f' D a⦄ ⦃h₁ = _⦄ ⦃h₂ = _⦄ ⦃I = _⦄))
+      instance pub mere {μ ν} :
+          {C : Type μ} ⦃cC : Coded C⦄ {𝒞 : Category {μ, ν} C} {X : GradedObject I C} {p : I → J}
+          → Mere (HasMap 𝒞 X p)
+      mere = Root.mere λ x _ _. x
 
-        Cd : (a b : D.J.carrier) (n : a ≢ b) → Gl a b b
-        Cd a b n =
-            let instance cd = D.J.coded in
-            let instance m = mono_f' D a b in
-            let e1 : GlueData'.t'' D a b b ≡ _ = dite_ne n ∙ dite_ne n ∙ dite_self in
-            let e3 : GlueData'.t'' D b a b ≡ _ = dite_ne (Ne.symm n) ∙ dite_self in
-            in_eq (
-              ap₂ ◌≫◌ e1 (ap₂ ◌≫◌ (TS b a) e3)
-              ∙ GD ⦃iv = _⦄ (pullback_symmetry-hom-comp-fst _ _ ⦃pulfg = has_pullback_f' D b b a⦄)
-                  (fst-eq-snd_of_Mono-eq _ ⦃monof = mono_f' D a b⦄) (E' _ _ _)
-                  (GlueData'.t-inv_assoc D a b n _) (E' _ _ _))
+      pub of_iso {μ ν} :
+          ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+          {X Y : GradedObject I C} (e : X ≅⟨ GradedObjectᶜ 𝒞 I ⟩ Y) (p : I → J)
+          ⦃mapXp : HasMap 𝒞 X p⦄
+          → HasMap 𝒞 Y p
+      of_iso ⦃𝒞⦄ {X} {Y} e p ⦃mapXp⦄ = dec (
+          in_all λ j. enc {P = HasColimit (Discrete.functor 𝒞 (map_obj_fun Y p j))} (
+            HasColimit.of_iso {F = Discrete.functor 𝒞 (map_obj_fun X p j)}
+              ⦃colF = dec (mapXp.out ⬝ j)⦄
+              (Iso.symm (Discrete.nat_iso λ x. Functor.map_iso ⦃𝒞 = _⦄ (eval 𝒞 x.as'.0) e))))
 
-        Ce : (a b c : D.J.carrier) (n : a ≢ b) (m : a ≢ c) (o : b ≢ c) → Gl a b c
-        Ce a b c n m o =
-            let instance cd = D.J.coded in
-            let e1 : GlueData'.t'' D a b c ≡ _ = dite_ne n ∙ dite_ne m ∙ dite_ne o in
-            let e2 : GlueData'.t'' D b c a ≡ _ =
-              dite_ne o ∙ dite_ne (Ne.symm n) ∙ dite_ne (Ne.symm m) in
-            let e3 : GlueData'.t'' D c a b ≡ _ =
-              dite_ne (Ne.symm m) ∙ dite_ne (Ne.symm o) ∙ dite_ne n in
-            in_eq (
-              ap₂ ◌≫◌ e1 (ap₂ ◌≫◌ e2 e3)
-              ∙ GE (K ⦃h₁ = D.f_has_pullback' b c a o (Ne.symm n)⦄ ⦃h₂ = has_pullback_f' D b c a⦄)
-                  (K ⦃h₁ = D.f_has_pullback' c a b (Ne.symm m) (Ne.symm o)⦄
-                    ⦃h₂ = has_pullback_f' D c a b⦄)
-                  (GlueData'.cocycle_assoc D a b c n m o _)
-                  (K ⦃h₁ = has_pullback_f' D a b c⦄ ⦃h₂ = D.f_has_pullback' a b c n m⦄))
+  from HasMap use encodes as HasMap-encodes, mere as HasMap-mere
 
-    -- The constructed `GlueData` of a `GlueData'`, where `GlueData'` is a variant of `GlueData`
-    -- that only requires conditions on `V (i, j)` when `i ≢ j`.
-    unfoldable pub of_glue_data' : (D : GlueData' 𝒞) → GlueData 𝒞
-    of_glue_data' D =
-        let instance cD = D.J.coded in
+  mod _ {ℓ κ μ ν} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} {C : Type μ} ⦃cC : Coded C⦄
+      (𝒞 : Category {μ, ν} C) (X : GradedObject I C) (p : I → J) where
+    -- Given `X : GradedObject I C` and `p : I → J`, `map_obj X p` is the graded object
+    -- by `J` which in degree `j` consists of the coproduct of the `X i` such that `p i ≡ j`.
+    unfoldable pub map_obj : ⦃mapXp : HasMap 𝒞 X p⦄ → GradedObject J C
+    map_obj ⦃mapXp⦄ j = ∐⟨◌⟩ 𝒞 (map_obj_fun X p j) ⦃copf = dec (mapXp.out ⬝ j)⦄
+
+    -- The canonical inclusion `X i ⟶ map_obj X p j` when `i : I` and `j : J` are such
+    -- that `p i ≡ j`.
+    unfoldable pub ι_map_obj :
+        ⦃mapXp : HasMap 𝒞 X p⦄ (i : I) (j : J) (hij : p i ≐ j) → X i ⟶⟨ 𝒞 ⟩ map_obj j
+    unfolding map_obj Set Set.singleton ◌∈ᵖ◌
+    ι_map_obj ⦃mapXp⦄ i j hij =
+        Limits.Sigma.ι 𝒞 (map_obj_fun X p j) ⦃copf = record { out = mapXp.out ⬝ j }⦄ (i, hij)
+
+    -- Given `X : GradedObject I C`, `p : I → J` and `j : J`, `CofanMapObjFun X p j` is
+    -- the type `Cofan (map_obj_fun X p j)`. The point object of such colimits cofans are
+    -- isomorphic to `map_obj X p j`, see `GradedObject.CofanMapObjFun.iso`.
+    abbrev pub CofanMapObjFun : (j : J) → Type (ℓ ⊔ μ ⊔ ν)
+    CofanMapObjFun j = Cofan 𝒞 (map_obj_fun X p j)
+
+  pub mod CofanMapObjFun where
+    abbrev pub coded {ℓ κ μ ν} :
+        {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} {C : Type μ} ⦃cC : Coded C⦄ {𝒞 : Category {μ, ν} C}
+        {X : GradedObject I C} {p : I → J} {j : J}
+        → Coded (CofanMapObjFun 𝒞 X p j)
+    coded {X} {p} {j} = Cofan.coded {f = map_obj_fun X p j}
+
+    pub mk-fiber-eq {ℓ κ μ ν} :
+        {I : Type ℓ} {J : Type κ} (p : I → J) (j : J) (x : ↥ (p ⁻¹' ｛ j ｝ˢ)) → p x.0 ≐ j
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    mk-fiber-eq p j x = x.1
+
+    -- Constructor for `CofanMapObjFun X p j`.
+    abbrev pub mk {ℓ κ μ ν} :
+        {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+        (X : GradedObject I C) (p : I → J) (j : J) (pt : C) (ι' : (i : I) → p i ≐ j → X i ⟶⟨ 𝒞 ⟩ pt)
+        → CofanMapObjFun 𝒞 X p j
+    mk X p j pt ι' = Cofan.mk pt λ x. ι' x.0 (mk-fiber-eq {ℓ, κ, μ, ν} p j x)
+
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} where
+    mod _ {μ ν} {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C) (X : GradedObject I C)
+        (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄ (j : J) where
+      -- The tautological cofan corresponding to the coproduct decomposition of
+      -- `map_obj X p j`.
+      abbrev pub cofan_map_obj : CofanMapObjFun 𝒞 X p j
+      cofan_map_obj =
+          CofanMapObjFun.mk ⦃𝒞 = 𝒞⦄ X p j (map_obj 𝒞 X p j) λ i hi. ι_map_obj 𝒞 X p i j hi
+
+      -- Given `X : GradedObject I C`, `p : I → J` and `j : J`, `map_obj X p j` satisfies
+      -- the universal property of the coproduct of those `X i` such that `p i ≡ j`.
+      unfoldable pub is_colimit_cofan_map_obj : IsColimit ⦃𝒞 = 𝒞⦄ cofan_map_obj
+      unfolding ι_map_obj
+      is_colimit_cofan_map_obj =
+          let instance i𝒞 = 𝒞 in
+          colimit-is_colimit (Discrete.functor 𝒞 (map_obj_fun X p j)) ⦃colF = dec (mapXp.out ⬝ j)⦄
+
+    mod _ {μ ν} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ where
+      pub map_obj_ext :
+          (X : GradedObject I C) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄ {A : C} {j : J}
+          (f g : map_obj 𝒞 X p j ⟶⟨ 𝒞 ⟩ A)
+          (hfg : (i : I) (hij : p i ≡ j)
+            → ι_map_obj 𝒞 X p i j (in_eq hij) ≫ f ≡ ι_map_obj 𝒞 X p i j (in_eq hij) ≫ g)
+          → f ≡ g
+      unfolding Set Set.singleton ◌∈ᵖ◌
+      map_obj_ext X p {j} f g hfg =
+          Cofan.IsColimit.hom_ext (is_colimit_cofan_map_obj 𝒞 X p j) f g λ (i, hij). hfg i (dec hij)
+
+      pub map_obj_ext_iff :
+          {X : GradedObject I C} {p : I → J} ⦃mapXp : HasMap 𝒞 X p⦄ {A : C} {j : J}
+          {f g : map_obj 𝒞 X p j ⟶⟨ 𝒞 ⟩ A}
+          → f ≡ g ↔ (
+              (i : I) (hij : p i ≡ j)
+              → ι_map_obj 𝒞 X p i j (in_eq hij) ≫ f ≡ ι_map_obj 𝒞 X p i j (in_eq hij) ≫ g)
+      map_obj_ext_iff {X} {p} {f} {g} = (λ h. rw (← h) λ _ _. refl, map_obj_ext X p f g)
+
+    -- This is the morphism `map_obj X p j ⟶ A` constructed from a family of
+    -- morphisms `X i ⟶ A` for all `i : I` such that `p i ≡ j`.
+    unfoldable pub desc_map_obj {μ ν} :
+        {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (X : GradedObject I C) (p : I → J)
+        ⦃mapXp : HasMap 𝒞 X p⦄ {A : C} {j : J} (φ : (i : I) → p i ≐ j → X i ⟶⟨ 𝒞 ⟩ A)
+        → map_obj 𝒞 X p j ⟶⟨ 𝒞 ⟩ A
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    desc_map_obj ⦃𝒞⦄ X p {j} φ =
+        Cofan.IsColimit.desc (is_colimit_cofan_map_obj 𝒞 X p j) λ x. φ x.0 x.1
+
+    mod _ {μ ν} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+        (X : GradedObject I C) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄ {A : C} {j : J}
+        (φ : (i : I) → p i ≐ j → X i ⟶⟨ 𝒞 ⟩ A) (i : I) (hi : p i ≐ j) where
+      pub ι-desc_map_obj : ι_map_obj 𝒞 X p i j hi ≫ desc_map_obj X p φ ≡ φ i hi
+      unfolding desc_map_obj ι_map_obj Set.singleton ◌∈ᵖ◌
+      ι-desc_map_obj = Cofan.IsColimit.fac (is_colimit_cofan_map_obj 𝒞 X p j) _ (i, hi)
+
+      pub ι-desc_map_obj_assoc :
+          {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z) → ι_map_obj 𝒞 X p i j hi ≫ desc_map_obj X p φ ≫ h ≡ φ i hi ≫ h
+      ι-desc_map_obj_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' ι-desc_map_obj h
+
+  pub mod CofanMapObjFun where
+    mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} where
+      pub has_map {μ ν} :
+          ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (X : GradedObject I C)
+          (p : I → J) (c : (j : J) → CofanMapObjFun 𝒞 X p j) (hc : (j : J) → IsColimit (c j))
+          → HasMap 𝒞 X p
+      has_map X p c hc = record {
+        out =
+            in_all λ j.
+              enc (HasColimit.mk' (Nonempty.intro (record { cocone = c j; is_colimit = hc j })));
+      }
+
+      -- If `c : CofanMapObjFun X p j` is a colimit cofan, this is the induced
+      -- isomorphism `c.pt ≅ map_obj X p j`.
+      unfoldable pub iso {μ ν} :
+          {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {X : GradedObject I C} {p : I → J}
+          {j : J} ⦃mapXp : HasMap 𝒞 X p⦄ {c : CofanMapObjFun 𝒞 X p j} (hc : IsColimit c)
+          → c.pt ≅⟨ 𝒞 ⟩ map_obj 𝒞 X p j
+      unfolding ι_map_obj
+      iso ⦃𝒞⦄ {X} {p} {j} hc =
+          IsColimit.cocone_point_unique_up_to_iso hc (is_colimit_cofan_map_obj 𝒞 X p j)
+
+      pub inj_iso-hom {μ ν} :
+          ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {X : GradedObject I C}
+          {p : I → J} {j : J} ⦃mapXp : HasMap 𝒞 X p⦄ {c : CofanMapObjFun 𝒞 X p j} (hc : IsColimit c)
+          (i : I) (hi : p i ≐ j)
+          → Cofan.inj c (i, unfold Set Set.singleton ◌∈ᵖ◌ in hi) ≫ (iso hc).hom
+            ≡ ι_map_obj 𝒞 X p i j hi
+      unfolding iso
+      inj_iso-hom hc i hi = IsColimit.comp-cocone_point_unique_up_to_iso-hom hc _ _
+
+    mod _ {ℓ κ μ ν} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} ⦃cJ : Coded J⦄ {C : Type μ}
+        ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ {X : GradedObject I C} {p : I → J} {j : J}
+        ⦃mapXp : HasMap 𝒞 X p⦄ {c : CofanMapObjFun 𝒞 X p j} (hc : IsColimit c) (i : I)
+        (hi : p i ≐ j) where
+      pub inj_iso-hom_assoc : {Z : C} (h : map_obj 𝒞 X p j ⟶⟨ 𝒞 ⟩ Z)
+          → Cofan.inj c (i, unfold Set Set.singleton ◌∈ᵖ◌ in hi) ≫ (iso hc).hom ≫ h
+            ≡ ι_map_obj 𝒞 X p i j hi ≫ h
+      inj_iso-hom_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (inj_iso-hom hc i hi) h
+
+      pub ι_map_obj-iso-inv :
+          ι_map_obj 𝒞 X p i j hi ≫ (iso hc).inv
+          ≡ Cofan.inj c (i, unfold Set Set.singleton ◌∈ᵖ◌ in hi)
+      unfolding iso
+      ι_map_obj-iso-inv = IsColimit.comp-cocone_point_unique_up_to_iso-inv hc _ _
+
+    pub ι_map_obj-iso-inv_assoc {ℓ κ μ ν} :
+        {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄
+        ⦃𝒞 : Category {μ, ν} C⦄ {X : GradedObject I C} {p : I → J} {j : J} ⦃mapXp : HasMap 𝒞 X p⦄
+        {c : CofanMapObjFun 𝒞 X p j} (hc : IsColimit c) (i : I) (hi : p i ≐ j) {Z : C}
+        (h : c.pt ⟶⟨ 𝒞 ⟩ Z)
+        → ι_map_obj 𝒞 X p i j hi ≫ (iso hc).inv ≫ h
+          ≡ Cofan.inj c (i, unfold Set Set.singleton ◌∈ᵖ◌ in hi) ≫ h
+    ι_map_obj-iso-inv_assoc hc i hi h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι_map_obj-iso-inv hc i hi) h
+
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} where
+    mod _ {μ ν} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+        {X Y : GradedObject I C} (φ : X ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Y) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄
+        ⦃mapYp : HasMap 𝒞 Y p⦄ where
+      -- The canonical morphism of `J`-graded objects
+      -- `map_obj X p ⟶ map_obj Y p` induced by a morphism `X ⟶ Y` of
+      -- `I`-graded objects and a map `p : I → J`.
+      unfoldable pub map_map : map_obj 𝒞 X p ⟶⟨ GradedObjectᶜ 𝒞 J ⟩ map_obj 𝒞 Y p
+      map_map = ⇑ λ j. desc_map_obj X p λ i hi. ⇓ φ i ≫ ι_map_obj 𝒞 Y p i j hi
+
+      pub ι-map_map : (i : I) (j : J) (hij : p i ≐ j)
+          → ι_map_obj 𝒞 X p i j hij ≫ ⇓ map_map j ≡ ⇓ φ i ≫ ι_map_obj 𝒞 Y p i j hij
+      unfolding map_map
+      ι-map_map i j hij = ι-desc_map_obj X p (λ i hi. ⇓ φ i ≫ ι_map_obj 𝒞 Y p i j hi) i hij
+
+      pub ι-map_map_assoc : (i : I) (j : J) (hij : p i ≐ j) {Z : C} (h : map_obj 𝒞 Y p j ⟶⟨ 𝒞 ⟩ Z)
+          → ι_map_obj 𝒞 X p i j hij ≫ ⇓ map_map j ≫ h ≡ ⇓ φ i ≫ ι_map_obj 𝒞 Y p i j hij ≫ h
+      ι-map_map_assoc i j hij h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' (ι-map_map i j hij) h
+          ∙ Category.assoc _ _ h
+
+    mod _ {μ ν} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ where
+      pub congr_map_map :
+          {X Y : GradedObject I C} (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄ ⦃mapYp : HasMap 𝒞 Y p⦄
+          (φ₁ φ₂ : X ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Y) (h : φ₁ ≡ φ₂)
+          → map_map φ₁ p ≡ map_map φ₂ p
+      congr_map_map p φ₁ φ₂ h = ap (λ φ. map_map φ p) h
+
+      pub map_map-id : (X : GradedObject I C) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄
+          → map_map (𝟙⟨ GradedObjectᶜ 𝒞 I ⟩ X) p ≡ 𝟙⟨ GradedObjectᶜ 𝒞 J ⟩ (map_obj 𝒞 X p)
+      map_map-id X p = hom_ext _ _ λ x. map_obj_ext X p _ _ λ i hij.
+          simp (ι-map_map _ p i x (in_eq hij), category_of_graded_objects-id, Category.id-comp,
+            Category.comp-id)
+
+      pub map_map-comp :
+          {X Y Z : GradedObject I C} (φ : X ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Y)
+          (ψ : Y ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Z) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄ ⦃mapYp : HasMap 𝒞 Y p⦄
+          ⦃mapZp : HasMap 𝒞 Z p⦄
+          → map_map (φ ≫⟨ GradedObjectᶜ 𝒞 I ⟩ ψ) p ≡ map_map φ p ≫⟨ GradedObjectᶜ 𝒞 J ⟩ map_map ψ p
+      unfolding CategoryStruct-comp
+      map_map-comp {X} φ ψ p = hom_ext ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cβ = cJ⦄ _ _ λ x.
+          map_obj_ext ⦃cI = cI⦄ ⦃cJ = cJ⦄ ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ X p _ _ λ i hij.
+            simp (ι-map_map ⦃𝒞 = 𝒞⦄ _ p i x (in_eq hij), Category.assoc ⦃c_obj = cC⦄ ⦃i = 𝒞⦄,
+                ι-map_map_assoc ⦃cJ = cJ⦄ ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ _ p i x (in_eq hij),
+                ι-map_map ⦃𝒞 = 𝒞⦄ _ p i x (in_eq hij))
+              refl
+
+      pub map_map-comp_assoc :
+          {X Y Z₁ : GradedObject I C} (φ : X ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Y)
+          (ψ : Y ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Z₁) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄
+          ⦃mapYp : HasMap 𝒞 Y p⦄ ⦃mapZ₁p : HasMap 𝒞 Z₁ p⦄ {Z₂ : GradedObject J C}
+          (h : map_obj 𝒞 Z₁ p ⟶⟨ GradedObjectᶜ 𝒞 J ⟩ Z₂)
+          → let instance i𝒞 = GradedObjectᶜ 𝒞 J in
+            map_map (φ ≫⟨ GradedObjectᶜ 𝒞 I ⟩ ψ) p ≫ h ≡ map_map φ p ≫ map_map ψ p ≫ h
+      map_map-comp_assoc φ ψ p h =
+          Reassoc.eq-whisker' ⦃𝒞 = category_of_graded_objects J⦄ (map_map-comp φ ψ p) h
+          ∙ Category.assoc ⦃i = category_of_graded_objects J⦄ _ _ h
+
+    mod _ {μ ν} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+        {X Y : GradedObject I C} (e : X ≅⟨ GradedObjectᶜ 𝒞 I ⟩ Y) (p : I → J) ⦃mapXp : HasMap 𝒞 X p⦄
+        ⦃mapYp : HasMap 𝒞 Y p⦄ where
+      -- The isomorphism of `J`-graded objects `map_obj X p ≅ map_obj Y p`
+      -- induced by an isomorphism `X ≅ Y` of graded objects and a map `p : I → J`.
+      unfoldable pub map_iso : map_obj 𝒞 X p ≅⟨ GradedObjectᶜ 𝒞 J ⟩ map_obj 𝒞 Y p
+      map_iso = record {
+        hom = map_map e.hom p;
+        inv = map_map e.inv p;
+        hom_inv_id' =
+            in_eq
+              (sym (map_map-comp e.hom e.inv p) ∙ rw (Iso.hom-inv-id ⦃𝒞 = _⦄ e) (map_map-id X p));
+        inv_hom_id' =
+            in_eq
+              (sym (map_map-comp e.inv e.hom p) ∙ rw (Iso.inv-hom-id ⦃𝒞 = _⦄ e) (map_map-id Y p));
+      }
+
+      pub map_iso-inv : (i : J) → ⇓ map_iso.inv i ≡ ⇓ (map_map e.inv p) i
+      unfolding map_iso map_map
+      map_iso-inv i = refl
+
+      pub map_iso-hom : (i : J) → ⇓ map_iso.hom i ≡ ⇓ (map_map e.hom p) i
+      unfolding map_iso map_map
+      map_iso-hom i = refl
+
+    pub map-map-id-has_map {μ ν} :
+        {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (p : I → J)
+        ⦃cospC : (j : J) → HasColimitsOfShape ⌜ Discrete (↥ (p ⁻¹' ｛ j ｝ˢ)) ⌝ₛ 𝒞⦄
+        (X : GradedObject I C)
+        → HasMap 𝒞 X p
+    map-map-id-has_map ⦃𝒞⦄ p X = dec (
+        in_all
+          λ j. enc (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 (map_obj_fun X p j))))
+
+    -- Given a map `p : I → J`, this is the functor `GradedObject I C ⥤ GradedObject J C` which
+    -- sends an `I`-object `X` to the graded object `map_obj X p` which in degree `j : J` is
+    -- given by the coproduct of those `X i` such that `p i ≡ j`.
+    abbrev pub map {μ ν} :
+        ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C) (p : I → J)
+        ⦃cospC : (j : J) → HasColimitsOfShape ⌜ Discrete (↥ (p ⁻¹' ｛ j ｝ˢ)) ⌝ₛ 𝒞⦄
+        → GradedObjectᶜ 𝒞 I ⥤ GradedObjectᶜ 𝒞 J
+    map {C} 𝒞 p =
+        let instance i𝒞 = 𝒞 in
         record {
-          J = D.J;
-          U = D.U;
-          V = λ ij. diteᶜ (ij.0 ≡ᵖ ij.1) (λ _. D.U ij.0) λ h. D.V ij.0 ij.1 h;
-          f = GlueData'.f' D;
-          f_mono = mono_f' D;
-          f_has_pullback = has_pullback_f' D;
-          f_id = λ i.
-              let e =
-                dite-eq_left_of_eq-true
-                  {α = diteᶜ (i ≡ᵖ i) (λ _. D.U i) (λ h. D.V i i h) ⟶⟨ 𝒞 ⟩ D.U i} {c = i ≡ᵖ i}
-                  {dc = classical}
-                  {t = λ h.
-                    eq_to_hom (𝒞 ˢᵗ) (
-                      in_eq (dite-eq_left {h = classical} h {t = λ _. D.U i} {e = λ h. D.V i i h}))}
-                  {e = λ h.
-                    eq_to_hom (𝒞 ˢᵗ) (
-                      in_eq (
-                        dite-eq_right {h = classical} (out_not h) {t = λ _. D.U i}
-                          {e = λ h. D.V i i h}))
-                    ≫ D.f i i h}
-                  (eq_self i) in
-              simp e (
-                is_iso_eq_to_hom (in_eq (
-                  dite-eq_left {h = classical} (in_refl {a = i}) {t = λ _. D.U i}
-                    {e = λ h. D.V i i h})));
-          t = λ i j.
-              diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (rw (out_eq h) refl)))
-                λ h.
-                  eq_to_hom (𝒞 ˢᵗ) (
-                    in_eq
-                      (dite-eq_right {h = classical} (out_not h) {t = λ _. D.U i} {e = D.V i j}))
-                  ≫ D.t i j h
-                  ≫ eq_to_hom (𝒞 ˢᵗ) (
-                      in_eq (sym (
-                        dite-eq_right {h = classical} (λ x. out_not h (in_eq (sym (out_eq x))))
-                          {t = λ _. D.U j} {e = D.V j i})));
-          t_id' = λ i. in_eq (
-              dite-eq_left (in_refl {a = i})
-                {t = λ x.
-                  eq_to_hom ⦃cC = cC⦄ (𝒞 ˢᵗ)
-                    {X = diteᶜ {α = C} ((（ i ， i ）).0 ≡ᵖ (（ i ， i ）).1) (λ x'. D.U (（ i ， i ）).0)
-                      λ h. D.V (（ i ， i ）).0 (（ i ， i ）).1 h}
-                    {Y = diteᶜ {α = C} ((（ i ， i ）).0 ≡ᵖ (（ i ， i ）).1) (λ x'. D.U (（ i ， i ）).0)
-                      λ h. D.V (（ i ， i ）).0 (（ i ， i ）).1 h}
-                    let instance cD = D.J.coded in
-                      in_eq (
-                        simp
-                          (dite-eq_left_of_eq-true {c = (（ i ， i ）).0 ≡ᵖ (（ i ， i ）).1}
-                              (simp (out_eq x, eq_self)),
-                            out_eq x,
-                            dite-eq_left_of_eq-true {c = (（ i ， i ）).0 ≡ᵖ (（ i ， i ）).1}
-                              (simp (out_eq x, eq_self))))}
-                {e = λ x.
-                  ◌≫◌ {ℓ, κ}
-                    (eq_to_hom ⦃cC = cC⦄ (𝒞 ˢᵗ)
-                      {X = mathlib.Core.Prelude.dite {α = C} (i ≡ᵖ i) ⦃h = classical {p = i ≡ᵖ i}⦄
-                        (λ x'. D.U (（ i ， i ）).0) λ h. D.V (（ i ， i ）).0 (（ i ， i ）).1 h}
-                      {Y = D.V (（ i ， i ）).0 (（ i ， i ）).1 (mathlib.Base.Steps.in_not (out_not x))}
-                      (in_eq (
-                        dite-eq_right {h = classical {p = i ≡ᵖ i}} (out_not x) {α = C} ⦃cα = cC⦄
-                          {t = λ x'. D.U (（ i ， i ）).0}
-                          {e = λ h. D.V (（ i ， i ）).0 (（ i ， i ）).1 h})))
-                    (◌≫◌ {ℓ, κ} (D.t i i x) (
-                      eq_to_hom ⦃cC = cC⦄ (𝒞 ˢᵗ)
-                        {X = D.V i i (
-                          mathlib.Base.Steps.in_not {p = i ≡ᵖ i}
-                            λ x'. Ne.symm (dec {P = i ≢ i} x) (dec {P = i ≡ i} x'))}
-                        {Y = mathlib.Core.Prelude.dite (i ≡ᵖ i) ⦃h = classical {p = i ≡ᵖ i}⦄
-                          (λ x'. D.U (（ i ， i ）).0) (D.V i i)}
-                        (in_eq (sym (
-                            dite-eq_right {c = i ≡ᵖ i} {h = classical {p = i ≡ᵖ i}}
-                              (λ x'. Ne.symm (dec {P = i ≢ i} x) (dec {P = i ≡ i} x')) {α = C}
-                              ⦃cα = cC⦄ {t = λ x'. D.U (（ i ， i ）).0} {e = D.V i i})))))}
-              ∙ eq_to_hom_refl _ in_refl);
-          t' = GlueData'.t'' D;
-          t_fac' = of_glue_data'-t_fac D;
-          cocycle' = of_glue_data'-cocycle D;
+          obj = λ X. map_obj 𝒞 X p ⦃mapXp = h X⦄;
+          map = λ X Y φ. map_map φ p ⦃mapXp = h X⦄ ⦃mapYp = h Y⦄;
+          map_id' = unfold law in λ _. in_eq (rw map_map-id);
+          map_comp' = unfold law in λ _ Y _ _ _. in_eq (simp (map_map-comp _ _ _ ⦃mapYp = h Y⦄));
         }
+      where
+        h : (X : GradedObject I C) → HasMap 𝒞 X p
+        h X = dec (
+            in_all λ j. enc (
+              has_colimit_of_has_colimits_of_shape ⦃𝒞 = _⦄
+                (Discrete.functor 𝒞 (map_obj_fun X p j))))
+
+    mod _ {μ ν} ⦃cJ : Coded J⦄ (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (p : I → J)
+        ⦃cospC : (j : J) → HasColimitsOfShape ⌜ Discrete (↥ (p ⁻¹' ｛ j ｝ˢ)) ⌝ₛ 𝒞⦄ where
+      pub map-obj :
+          (X : GradedObject I C) → (map 𝒞 p).obj X ≡ map_obj 𝒞 X p ⦃mapXp = map-map-id-has_map p X⦄
+      map-obj X = refl
+
+      pub map-map : {X Y : GradedObject I C} (φ : X ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Y) (i : J)
+          → let instance iY = map-map-id-has_map ⦃𝒞 = 𝒞⦄ p Y in
+            let instance iX = map-map-id-has_map ⦃𝒞 = 𝒞⦄ p X in
+            ⇓ (map 𝒞 p $₁ φ) i ≡ ⇓ (map_map ⦃𝒞 = 𝒞⦄ φ p) i
+      map-map φ i = refl
+
+  pub cofan_map_obj_comp-fiber-eq {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {J : Type ℓ₂} {K : Type ℓ₃} (q : J → K) (k : K) (j : ↥ (q ⁻¹' ｛ k ｝ˢ)) → q j.0 ≐ k
+  unfolding Set Set.singleton ◌∈ᵖ◌
+  cofan_map_obj_comp-fiber-eq q k j = j.1
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {I : Type ℓ₁} ⦃cI : Coded I⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ {K : Type ℓ₃}
+      ⦃cK : Coded K⦄ {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₄, ℓ₅} C⦄ (X : GradedObject I C)
+      (p : I → J) (q : J → K) (r : I → K) (hpqr : (i : I) → q (p i) ≐ r i) (k : K)
+      (c : (j : J) → q j ≐ k → CofanMapObjFun 𝒞 X p j) where
+    -- Given maps `p : I → J`, `q : J → K` and `r : I → K` such that `q ∘ p ≡ r`,
+    -- `X : GradedObject I C`, `k : K`, the datum of cofans `CofanMapObjFun X p j` for
+    -- all `j : J` and of a cofan for all the points of these cofans, this is a cofan of type
+    -- `CofanMapObjFun X r k`, which is a colimit (see
+    -- `GradedObject.is_colimit_cofan_map_obj_comp`) if the given cofans are.
+    abbrev pub cofan_map_obj_comp :
+        (c' : Cofan 𝒞 λ (j : ↥ (q ⁻¹' ｛ k ｝ˢ)).
+          (c j.0 (cofan_map_obj_comp-fiber-eq {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} q k j)).pt)
+        → CofanMapObjFun 𝒞 X r k
+    cofan_map_obj_comp c' = CofanMapObjFun.mk X r k c'.pt λ i hi.
+        Cofan.inj {f = map_obj_fun X p (p i)} (c (p i) (rw (out_eq (hpqr i)) hi))
+          (i, ↔_mpr (Set.mem-preimage {f = p}) (↔_mpr Set.mem-singleton_iff refl))
+        ≫ Cofan.inj c' (p i,
+            ↔_mpr (Set.mem-preimage {f = q})
+              (↔_mpr Set.mem-singleton_iff (rw (out_eq (hpqr i)) (dec hi))))
+
+    pub is_colimit_cofan_map_obj_comp-uniq :
+        (hc : (j : J) (hj : q j ≐ k) → IsColimit (c j hj))
+        (c' : Cofan 𝒞 λ (j : ↥ (q ⁻¹' ｛ k ｝ˢ)). (c j.0 unfold Set Set.singleton ◌∈ᵖ◌ in j.1).pt)
+        (hc' : IsColimit c') (s : Cofan 𝒞 (map_obj_fun X r k))
+        (m : (cofan_map_obj_comp c').pt ⟶⟨ 𝒞 ⟩ s.pt)
+        → ((j : ↥ (r ⁻¹' ｛ k ｝ˢ)) → Cofan.inj (cofan_map_obj_comp c') j ≫ m ≡ Cofan.inj s j)
+        → m ≐ Cofan.IsColimit.desc hc' λ x.
+          Cofan.IsColimit.desc (hc x.0 unfold Set Set.singleton ◌∈ᵖ◌ in x.1) λ x'.
+            Cofan.inj s (x'.0,
+              unfold Set Set.singleton ◌∈ᵖ◌ in
+                simp (Set.mem-preimage, ← out_eq (hpqr x'.0), out_eq x'.1, out_eq x.1,
+                  Set.mem-singleton_iff))
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    is_colimit_cofan_map_obj_comp-uniq hc c' hc' s m hm = in_eq (
+        Cofan.IsColimit.hom_ext hc' m _ λ x. rw (Cofan.IsColimit.fac hc') (
+          Cofan.IsColimit.hom_ext (hc x.0 x.1) _ _
+            λ x'. rw (Cofan.IsColimit.fac (hc x.0 x.1)) (go x'.0 x.0 (out_eq x'.1) x.1 x'.1 _)))
+      where
+        go :
+            (i : I) (j : J) (e : p i ≡ j) (hj : El (j ∈ᵖ (q ⁻¹' ｛ k ｝ˢ)))
+            (hi : El (i ∈ᵖ (p ⁻¹' ｛ j ｝ˢ))) (hr : El (i ∈ᵖ (r ⁻¹' ｛ k ｝ˢ)))
+            → Cofan.inj (c j hj) (i, hi) ≫ Cofan.inj c' (j, hj) ≫ m ≡ Cofan.inj s (i, hr)
+        go i j e hj hi hr =
+            subst
+              (λ j'.
+                (hj' : El (j' ∈ᵖ (q ⁻¹' ｛ k ｝ˢ))) (hi' : El (i ∈ᵖ (p ⁻¹' ｛ j' ｝ˢ)))
+                → Cofan.inj (c j' hj') (i, hi') ≫ Cofan.inj c' (j', hj') ≫ m ≡ Cofan.inj s (i, hr))
+              e (λ hj' hi'. sym (Category.assoc _ _ m) ∙ hm (i, hr)) hj hi
+
+    -- Given maps `p : I → J`, `q : J → K` and `r : I → K` such that `q ∘ p ≡ r`,
+    -- `X : GradedObject I C`, `k : K`, the cofan constructed by `cofan_map_obj_comp` is
+    -- a colimit. In other words, if we have, for all `j : J` such that `hj : q j ≡ k`, a colimit
+    -- cofan `c j hj` which computes the coproduct of the `X i` such that `p i ≡ j`, and also a
+    -- colimit cofan which computes the coproduct of the points of these `c j hj`, then the point of
+    -- this latter cofan computes the coproduct of the `X i` such that `r i ≡ k`.
+    unfoldable pub is_colimit_cofan_map_obj_comp :
+        (hc : (j : J) (hj : q j ≐ k) → IsColimit (c j hj))
+        (c' : Cofan 𝒞 λ (j : ↥ (q ⁻¹' ｛ k ｝ˢ)).
+          (c j.0 (cofan_map_obj_comp-fiber-eq {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} q k j)).pt)
+        (hc' : IsColimit c')
+        → IsColimit (cofan_map_obj_comp c')
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    is_colimit_cofan_map_obj_comp hc c' hc' =
+        Cofan.IsColimit.mk (cofan_map_obj_comp c')
+          (λ s. Cofan.IsColimit.desc hc' λ x. Cofan.IsColimit.desc (hc x.0 x.1) λ x'.
+            Cofan.inj {f = map_obj_fun X r k} s
+              (x'.0, in_eq (sym (out_eq (hpqr x'.0)) ∙ ap q (out_eq x'.1) ∙ out_eq x.1)))
+          (λ s x.
+            in_eq
+              let h₁ = in_eq (q (p x.0) ≡⟨ dec (hpqr x.0) ⟩ r x.0 ≡⟨ dec x.1 ⟩ k ∎) in
+                let h₂ =
+                  (Set.mem-preimage {f = q} {s = ｛ k ｝ˢ}).1
+                    (Set.mem-singleton_iff.1 (out_eq (hpqr x.0) ∙ dec x.1)) in
+                let h₃ = Set.mem-singleton_iff.1 refl in
+                Category.assoc
+                  (Cofan.inj {f = map_obj_fun X p (p x.0)} (c (p x.0) h₁) (x.0, in_refl))
+                  (Cofan.inj {f = λ j. (c j.0 j.1).pt} c' (p x.0, h₂))
+                  (Cofan.IsColimit.desc hc' λ x''. Cofan.IsColimit.desc (hc x''.0 x''.1) λ x'.
+                    Cofan.inj {f = map_obj_fun X r k} s (x'.0,
+                      (Set.mem-preimage {f = r} {s = ｛ k ｝ˢ}).1 (
+                        coe 0 1 (j. dec {P = q (p x'.0) ≡ r x'.0} (hpqr x'.0) j ∈ ｛ k ｝ˢ) (
+                          coe 1 0 (j. q (dec {P = p x'.0 ≡ x''.0} x'.1 j) ∈ ｛ k ｝ˢ)
+                            (coe 1 0 (j. dec {P = q x''.0 ≡ k} x''.1 j ∈ ｛ k ｝ˢ) h₃)))))
+                ∙ ap (◌≫◌ (Cofan.inj {f = map_obj_fun X p (p x.0)} (c (p x.0) h₁) (x.0, in_refl))) (
+                    Cofan.IsColimit.fac hc'
+                      (λ x''. Cofan.IsColimit.desc (hc x''.0 x''.1) λ x'.
+                        Cofan.inj {f = map_obj_fun X r k} s (x'.0,
+                          (Set.mem-preimage {f = r} {s = ｛ k ｝ˢ}).1 (
+                            coe 0 1 (j. dec {P = q (p x'.0) ≡ r x'.0} (hpqr x'.0) j ∈ ｛ k ｝ˢ) (
+                              coe 1 0 (j. q (dec {P = p x'.0 ≡ x''.0} x'.1 j) ∈ ｛ k ｝ˢ)
+                                (coe 1 0 (j. dec {P = q x''.0 ≡ k} x''.1 j ∈ ｛ k ｝ˢ) h₃)))))
+                      (p x.0, h₂))
+                ∙ Cofan.IsColimit.fac (hc (p x.0) h₂)
+                    (λ x''. Cofan.inj {f = map_obj_fun X r k} s (x''.0,
+                      (Set.mem-preimage {f = r} {s = ｛ k ｝ˢ}).1 (
+                        coe 0 1 (j. dec {P = q (p x''.0) ≡ r x''.0} (hpqr x''.0) j ∈ ｛ k ｝ˢ) (
+                          coe 1 0 (j. q (dec {P = p x''.0 ≡ p x.0} x''.1 j) ∈ ｛ k ｝ˢ)
+                            (coe 1 0 (j. dec {P = q (p x.0) ≡ k} h₂ j ∈ ｛ k ｝ˢ) h₃)))))
+                    (x.0, in_refl))
+          (is_colimit_cofan_map_obj_comp-uniq hc c' hc')
+
+  pub mod HasMap where
+    pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {I : Type ℓ₁} ⦃cI : Coded I⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ {K : Type ℓ₃} ⦃cK : Coded K⦄
+        {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₄, ℓ₅} C⦄ (X : GradedObject I C) (p : I → J)
+        ⦃mapXp : HasMap 𝒞 X p⦄ (q : J → K) (r : I → K) (hpqr : (i : I) → q (p i) ≡ r i)
+        ⦃mapXp' : HasMap 𝒞 (map_obj 𝒞 X p) q⦄
+        → HasMap 𝒞 X r
+    comp ⦃𝒞⦄ X p q r hpqr = dec (
+        in_all λ k. enc (HasColimit.mk' (Nonempty.intro (
+            ColimitCocone.mk _ (
+              is_colimit_cofan_map_obj_comp X p q r (out_all (enc hpqr)) k _
+                (λ j _. is_colimit_cofan_map_obj 𝒞 X p j) _
+                (is_colimit_cofan_map_obj 𝒞 (map_obj 𝒞 X p) q k))))))
+
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} where
+    -- The canonical inclusion `X i ⟶ map_obj X p j` when `p i ≡ j`, the zero morphism
+    -- otherwise.
+    unfoldable pub ι_map_obj_or_zero {μ ν} :
+        {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C) (X : GradedObject I C) (p : I → J)
+        ⦃dJ : DecidableEq J⦄ ⦃mapXp : HasMap 𝒞 X p⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (i : I) (j : J)
+        → X i ⟶⟨ 𝒞 ⟩ map_obj 𝒞 X p j
+    ι_map_obj_or_zero 𝒞 X p i j =
+        let instance i𝒞 = 𝒞 in dite (p i ≡ᵖ j) (λ h. ι_map_obj 𝒞 X p i j h) λ _. 𝟘
+
+    mod _ {μ ν} ⦃cJ : Coded J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ where
+      mod _ (X : GradedObject I C) (p : I → J) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃dJ : DecidableEq J⦄
+          ⦃mapXp : HasMap 𝒞 X p⦄ (i : I) (j : J) where
+        pub ι_map_obj_or_zero-eq :
+            (h : p i ≐ j) → ι_map_obj_or_zero 𝒞 X p i j ≡ ι_map_obj 𝒞 X p i j h
+        unfolding ι_map_obj_or_zero
+        ι_map_obj_or_zero-eq h = dite-eq_left h {t = ι_map_obj 𝒞 X p i j} {e = λ _. 𝟘}
+
+        pub ι_map_obj_or_zero-eq-zero : (h : p i ≢ j) → ι_map_obj_or_zero 𝒞 X p i j ≡ 𝟘
+        unfolding ι_map_obj_or_zero
+        ι_map_obj_or_zero-eq-zero h =
+            dite-eq_right (λ e. h (out_eq e)) {t = ι_map_obj _ X p i j} {e = λ x. 𝟘}
+
+      mod _ {X Y : GradedObject I C} (φ : X ⟶⟨ GradedObjectᶜ 𝒞 I ⟩ Y) (p : I → J)
+          ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃dJ : DecidableEq J⦄ ⦃mapXp : HasMap 𝒞 X p⦄
+          ⦃mapYp : HasMap 𝒞 Y p⦄ (i : I) (j : J) where
+        pub ι_map_obj_or_zero-map_map :
+            ι_map_obj_or_zero 𝒞 X p i j ≫ ⇓ (map_map φ p) j ≡ ⇓ φ i ≫ ι_map_obj_or_zero 𝒞 Y p i j
+        ι_map_obj_or_zero-map_map =
+            by_em (p i ≡ j)
+              (λ h.
+                rw (ι_map_obj_or_zero-eq X p i j (in_eq h), ι_map_obj_or_zero-eq Y p i j (in_eq h))
+                  (ι-map_map φ p i j (in_eq h)))
+              λ n. rw (ι_map_obj_or_zero-eq-zero X p i j n, ι_map_obj_or_zero-eq-zero Y p i j n,
+                zero-comp, comp-zero)
+
+        pub ι_map_obj_or_zero-map_map_assoc : {Z : C} (h : map_obj 𝒞 Y p j ⟶⟨ 𝒞 ⟩ Z)
+            → ι_map_obj_or_zero 𝒞 X p i j ≫ ⇓ (map_map φ p) j ≫ h
+              ≡ ⇓ φ i ≫ ι_map_obj_or_zero 𝒞 Y p i j ≫ h
+        ι_map_obj_or_zero-map_map_assoc h =
+            sym (Category.assoc _ _ h)
+            ∙ Reassoc.eq-whisker' ι_map_obj_or_zero-map_map h
+            ∙ Category.assoc _ _ h
+
+pub from GradedObject use
+    has_zero_hom as GradedObject-has_zero_hom,
+    has_zero_morphisms as GradedObject-has_zero_morphisms,
+    has_zero_object as GradedObject-has_zero_object, faithful_total as GradedObject-faithful_total
+pub from GradedObject.HasMap use
+    encodes as GradedObject-HasMap-encodes, mere as GradedObject-HasMap-mere
 
 -- ── rulesets
-pub ruleset unmarked = (mono_f', GlueData-f_has_pullback, GlueData.has_pullback_map_f,
-    GlueData-f_id, has_pullback_f', is_iso_f', GlueData.t'_is_iso, GlueData.t_is_iso)
+pub ruleset unmarked = (GradedObject.category_of_graded_objects,
+    GradedObject.is_iso_apply_of_is_iso, GradedObject.has_shift)
 
-pub ruleset simps = (GlueData.t-id, GlueData.ι-glued_iso-hom, GlueData.ι-glued_iso-inv,
-    GlueData.diagram_iso-inv-app_right, GlueData.ι-glued_iso-hom_assoc, GlueData.t'-iij,
-    GlueData.t-inv, GlueData.glue_condition, GlueData.diagram_iso-hom-app_left,
-    GlueData.diagram_iso-app_left, GlueData'.t-inv_assoc, GlueData.diagram_iso-hom-app_right,
-    GlueData.ι-glued_iso-inv_assoc, GlueData'.cocycle_assoc, GlueData.diagram_iso-app_right,
-    GlueData.t-inv_apply, GlueData.glue_condition_apply, GlueData.diagram_iso-inv-app_left)
+pub ruleset simps = (GradedObject.comap_eq-hom-app, GradedObject.category_of_graded_objects-comp,
+    GradedObject.category_of_graded_objects-id, Iso.hom-inv-id-eval, Iso.hom-inv-id-eval-map,
+    Iso.map-hom-inv-id-eval-app, GradedObject.CofanMapObjFun.inj_iso-hom,
+    GradedObject.CofanMapObjFun.inj_iso-hom_assoc, GradedObject.ι-desc_map_obj,
+    GradedObject.ι-map_map, GradedObject.eq_to_hom-proj, GradedObject.map_map-id,
+    GradedObject.ι-map_map_assoc, GradedObject.map_map-comp,
+    GradedObject.CofanMapObjFun.ι_map_obj-iso-inv, Iso.hom-inv-id-eval_assoc, Iso.inv-hom-id-eval,
+    Iso.inv-hom-id-eval-map, Iso.map-inv-hom-id-eval-app, Iso.map-inv-hom-id-eval-app_assoc,
+    GradedObject.iso_mk-inv, Iso.inv-hom-id-eval_assoc, GradedObject.map_iso-inv,
+    Iso.map-hom-inv-id-eval-app_assoc, GradedObject.ι-desc_map_obj_assoc,
+    GradedObject.comap_eq-inv-app, GradedObject.iso_mk-hom, GradedObject.map_iso-hom,
+    GradedObject.ι_map_obj_or_zero-map_map, GradedObject.ι_map_obj_or_zero-map_map_assoc,
+    Iso.hom-inv-id-eval-map_assoc, Iso.inv-hom-id-eval-map_assoc,
+    GradedObject.CofanMapObjFun.ι_map_obj-iso-inv_assoc)

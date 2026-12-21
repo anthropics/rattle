@@ -2,83 +2,60 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Prune {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Items {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod IdLists
+pub mod Settled
+pub mod InPlace
+pub mod Found
+pub mod Changes
 from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.base.contracts {𝓁} use
+    boxed-Boxed-read-Hidden, id-IdVec-read-Hidden, item_index-ItemIndex-read-Hidden,
+    name-Name-read-Hidden
+from Rattle.encoding.contracts {𝓁} use shared-SharedBytes-read-Hidden, words-Words-read-Hidden
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.memo.contracts {𝓁} use Memo-read-Hidden
 use Rattle.types.crate.given {𝓁} as goal
-from Rattle.types.specs.Closure.Closed use HasFields
-from Rattle.types.specs.Closure.Mentions use bound_of, outliving
-from Rattle.types.specs.Fits use HasVariants
-from Rattle.types.specs.Ranges use Grows, HasAll
-from Rattle.types.specs.Table use Has, HasAny
-from RattleLemmas.Quantifiers use AllWithin
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub item-prune-copy_all : goal.item-prune-copy_all-given {0}
-item-prune-copy_all = record {
-  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index.
-      Grows now.to-initial.old.table now.to.old.table × HasAll now.to.old.table now.copies;
+abbrev pub items-impl-Items-add_library : goal.items-impl-Items-add_library-given {0}
+items-impl-Items-add_library = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. length now.self.old.added ≡ 0;
+  loop-lang = λ now.
+      loops.Counted now.lang-iterator-initial now.lang-iterator
+        λ lang-index. length now.self.old.added ≡ 0;
 }
 
-abbrev pub item-prune-keep_fields : goal.item-prune-keep_fields-given {0}
-item-prune-keep_fields = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.to-initial.old.table now.to.old.table
-          × AllWithin (λ it. Has now.to.old.table it.ty) now.list.now 0 index-at;
+abbrev pub items-impl-Items-all_from : goal.items-impl-Items-all_from-given {0}
+items-impl-Items-all_from = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. Unit;
 }
 
-abbrev pub item-prune-keep_indexed : goal.item-prune-keep_indexed-given {0}
-item-prune-keep_indexed = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.to-initial.old.table now.to.old.table
-          × AllWithin (λ it. Has now.to.old.table it.1) now.list.now 0 index-at;
+abbrev pub items-impl-Items-edit_all :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : item_index-ItemIndex-read-Hidden⦄
+    ⦃hidden-4 : shared-SharedBytes-read-Hidden⦄ ⦃hidden-5 : words-Words-read-Hidden⦄
+    ⦃hidden-6 : Memo-read-Hidden⦄ (generics : _)
+    → goal.items-impl-Items-edit_all-given {0} generics
+items-impl-Items-edit_all generics = record {
+  loop-task = λ now. Unit;
+  loop-edited = λ now. Unit;
+  loop-index = λ now. Unit;
 }
 
-abbrev pub item-prune-keep_outlives : goal.item-prune-keep_outlives-given {0}
-item-prune-keep_outlives = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.to-initial.old.table now.to.old.table
-          × AllWithin (λ it. HasAny now.to.old.table (outliving it)) now.list.now 0 index-at;
-}
-
-abbrev pub item-prune-keep_parameters : goal.item-prune-keep_parameters-given {0}
-item-prune-keep_parameters = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.to-initial.old.table now.to.old.table
-          × AllWithin (λ it. HasAny now.to.old.table (bound_of it)) now.list.now 0 index-at;
-}
-
-abbrev pub item-prune-keep_variants : goal.item-prune-keep_variants-given {0}
-item-prune-keep_variants = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.to-initial.old.table now.to.old.table
-          × AllWithin (λ it. HasFields now.to.old.table it.fields) now.list.now 0 index-at;
-}
-
-abbrev pub item-prune-public_variant : goal.item-prune-public_variant-given {0}
-item-prune-public_variant = record {
-  loop-field = λ now.
-      loops.Counted now.field-iterator-initial now.field-iterator
-        λ field-index. HasFields now._table.now now.fields;
-}
-
-abbrev pub item-prune-public_variants : goal.item-prune-public_variants-given {0}
-item-prune-public_variants = record {
-  loop-variant = λ now.
-      loops.Counted now.variant-iterator-initial now.variant-iterator
-        λ variant-index. HasVariants now.table.now now.kept;
+abbrev pub items-impl-Items-let_go :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : item_index-ItemIndex-read-Hidden⦄
+    ⦃hidden-4 : shared-SharedBytes-read-Hidden⦄ ⦃hidden-5 : words-Words-read-Hidden⦄
+    ⦃hidden-6 : Memo-read-Hidden⦄ (generics : _)
+    → goal.items-impl-Items-let_go-given {0} generics
+items-impl-Items-let_go generics = record {
+  loop-edit = λ now. loops.Counted now.edit-iterator-initial now.edit-iterator λ edit-index. Unit;
 }

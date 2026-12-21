@@ -1,165 +1,153 @@
--- Copyright (c) 2025 Yaël Dillies, Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Joël Riou
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # (Co)kernels in functor categories
+-- # (Co)products in functor categories
+--
+-- Given `f : α → 𝒟 ⥤ 𝒞`, we prove the isomorphisms (∏ f).obj d ≅ ∏_s (f s).obj d and (∐ f).obj d ≅
+-- ∐_s (f s).obj d.
 
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Arrow use Arrow-category, Arrowᶜ
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EqToHom use eq_to_hom
+use mathlib.CategoryTheory.Functor.Basic.Functor
 use mathlib.CategoryTheory.Iso.Iso
 from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    combined_is_colimit, combined_is_limit, evaluation_jointly_reflects_colimits,
-    evaluation_jointly_reflects_limits, functor_category_has_colimit, functor_category_has_limit
+    colimit_obj_iso_colimit_comp_evaluation,
+    colimit_obj_iso_colimit_comp_evaluation-ι-app-hom_assoc,
+    colimit_obj_iso_colimit_comp_evaluation-ι-inv, evaluation_preserves_limit,
+    functor_category_has_colimit, functor_category_has_limit, has_colimit_comp_evaluation,
+    limit_obj_iso_limit_comp_evaluation, limit_obj_iso_limit_comp_evaluation-hom-π,
+    limit_obj_iso_limit_comp_evaluation-inv-π-app
 use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    WalkingParallelPair, WalkingParallelPair-coded, parallel_pair, parallel_pair-ext,
-    parallel_pair-map_left, parallel_pair-map_right, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasCokernel, HasCokernel-encodes, HasCokernels, HasCokernels-has_colimit, HasKernel,
-    HasKernel-encodes, HasKernels, HasKernels-has_limit, coker-condition, coker-π,
-    cokernel-condition, cokernel-π, cokernel_is_cokernel, ker-condition, ker-ι, kernel-condition,
-    kernel-ι, kernel_is_kernel
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct-of, HasProduct-of, ∏ᶜ⟨◌⟩, ∐⟨◌⟩
 from mathlib.CategoryTheory.Products.Basic use evaluation
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, dec, in_eq, in_refl, recode, sym, Π_encodes, ⇓, ≡_encodes, 𝟘,
-    ◌∙◌
+from mathlib.Prelude.Base use Coded, El-encodes, ap, sym, Π_encodes, ⇓, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Comma-coded, Functor-category, Functor-coded,
-    Functor-has_zero_morphisms, HasColimit, HasColimit-encodes, HasLimit, HasLimit-encodes,
-    HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, IsLimit, PreservesColimit, PreservesLimit,
-    Quiver-Hom-unwrap-cast, colimit-is_colimit, comp-zero, get_colimit_cocone, get_limit_cone,
-    limit-is_limit, zero-app, zero-comp, ◌⋙◌, ◌⟹◌, ◌⥤◌
-mod CokernelCofork where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork use
-      is_colimit_map_cocone_equiv
-  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork use of_π
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      preserves_zero_morphisms_evaluation_obj
-mod KernelFork where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.KernelFork use
-      is_limit_map_cone_equiv
-  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork use of_ι
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete,
+    Discrete-coded, Functor-category, Functor-coded, HasColimitsOfShape, HasLimitsOfShape,
+    Quiver-Hom-unwrap-cast, discrete_category, get_limit_cone, has_colimit_of_has_colimits_of_shape,
+    has_limit_comp_of_preserves_limit, has_limit_of_has_limits_of_shape, ⌜◌⌝ₛ, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌,
+    ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-  -- The kernel inclusion is itself a kernel in the functor category.
-  unfoldable pub ker_is_kernel :
-      ⦃kerC : HasKernels 𝒞⦄ → IsLimit (KernelFork.of_ι (ker-ι 𝒞) (in_eq (ker-condition C ⦃𝒞 = 𝒞⦄)))
-  unfolding ker-ι
-  ker_is_kernel =
-      let instance i𝒞 = 𝒞 in
-      evaluation_jointly_reflects_limits (KernelFork.of_ι (ker-ι 𝒞) (in_eq (ker-condition C))) λ f.
-        let instance if' =
-          Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = Arrowᶜ 𝒞⦄ f in
-        Equiv.inv_fun
-          (KernelFork.is_limit_map_cone_equiv (KernelFork.of_ι (ker-ι 𝒞) (in_eq (ker-condition C)))
-            ((evaluation (Arrowᶜ 𝒞) 𝒞).obj f))
-          (IsLimit.of_iso_limit (kernel_is_kernel (Arrow.hom f)) (
-            Fork.ext
-              (Iso.refl 𝒞
-                (Fork.of_ι (kernel-ι (Arrow.hom f))
-                  (in_eq (kernel-condition (Arrow.hom f) ∙ sym comp-zero))).pt)
-              (simp Category.id-comp in_refl)))
+mod Limits where
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use π
 
-  -- The cokernel projection is itself a cokernel in the functor category.
-  unfoldable pub coker_is_cokernel : ⦃cokC : HasCokernels 𝒞⦄
-      → IsColimit (CokernelCofork.of_π (coker-π 𝒞) (in_eq (coker-condition C ⦃𝒞 = 𝒞⦄)))
-  unfolding coker-π
-  coker_is_cokernel =
-      let instance i𝒞 = 𝒞 in
-      evaluation_jointly_reflects_colimits
-        (CokernelCofork.of_π (coker-π 𝒞) (in_eq (coker-condition C)))
-        λ f.
-          let instance if' =
-            Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = Arrowᶜ 𝒞⦄ f in
-          Equiv.inv_fun
-            (CokernelCofork.is_colimit_map_cocone_equiv
-              (CokernelCofork.of_π (coker-π 𝒞) (in_eq (coker-condition C)))
-              ((evaluation (Arrowᶜ 𝒞) 𝒞).obj f))
-            (IsColimit.of_iso_colimit (cokernel_is_cokernel (Arrow.hom f)) (
-              Cofork.ext
-                (Iso.refl 𝒞
-                  (Cofork.of_π (cokernel-π (Arrow.hom f))
-                    (in_eq (cokernel-condition (Arrow.hom f) ∙ sym zero-comp))).pt)
-                (simp Category.comp-id in_refl)))
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use ι
 
-pub mod HasKernel where
-  pub of_HasKernel-app {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-      ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {F₁ F₂ : 𝒥 ⥤ 𝒞} (f : F₁ ⟹ F₂)
-      ⦃kerf : (j : J) → HasKernel ((⇓ f).app j)⦄
-      → HasKernel f
-  of_HasKernel-app {J} ⦃𝒞⦄ f ⦃kerf⦄ =
-      let this : (j : J) → HasLimit ((Functor.flip (parallel_pair f 𝟘)).obj j) = λ j.
-        HasLimit.of_iso {F = parallel_pair ((⇓ f).app j) 𝟘} ⦃limitF = dec (kerf j).out⦄ (
-          parallel_pair-ext
-            (Iso.refl 𝒞 ((parallel_pair ((⇓ f).app j) 𝟘).obj WalkingParallelPair.zero))
-            (Iso.refl 𝒞 ((parallel_pair ((⇓ f).app j) 𝟘).obj WalkingParallelPair.one))
-            (in_eq (simp (Category.comp-id, Category.id-comp)))
-            (in_eq (simp (Category.comp-id, comp-zero)))) in
-      recode (functor_category_has_limit (parallel_pair f 𝟘) ⦃limitF = this⦄)
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+    ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {α : Type ℓ₅} ⦃cα : Coded α⦄ where
+  mod _ ⦃losαC : HasLimitsOfShape ⌜ Discrete α ⌝ₛ 𝒞⦄ (f : α → 𝒟 ⥤ 𝒞) (d : D) where
+    -- Evaluating a product of functors amounts to taking the product of the evaluations.
+    unfoldable pub pi_obj_iso : (∏ᶜ⟨ 𝒟 ⥤ᶜ 𝒞 ⟩ f).obj d ≅⟨ 𝒞 ⟩ ∏ᶜ⟨ 𝒞 ⟩ λ (s : α). (f s).obj d
+    pi_obj_iso =
+        limit_obj_iso_limit_comp_evaluation (Discrete.functor (𝒟 ⥤ᶜ 𝒞) f) d
+        ≪≫ HasLimit.iso_of_nat_iso
+            ⦃limitF = has_limit_comp_of_preserves_limit
+              ⦃plKF = evaluation_preserves_limit (Discrete.functor (𝒟 ⥤ᶜ 𝒞) f) d⦄⦄
+            (Discrete.comp_nat_iso_discrete f ((evaluation 𝒟 𝒞).obj d))
 
-pub mod HasCokernel where
-  pub of_HasCokernel-app {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-      ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {F₁ F₂ : 𝒥 ⥤ 𝒞} (f : F₁ ⟹ F₂)
-      ⦃cokf : (j : J) → HasCokernel ((⇓ f).app j)⦄
-      → HasCokernel f
-  of_HasCokernel-app {J} ⦃𝒞⦄ f ⦃cokf⦄ =
-      let this : (j : J) → HasColimit ((Functor.flip (parallel_pair f 𝟘)).obj j) = λ j.
-        HasColimit.of_iso {F = parallel_pair ((⇓ f).app j) 𝟘} ⦃colF = dec (cokf j).out⦄ (
-          parallel_pair-ext
-            (Iso.refl 𝒞 (((Functor.flip (parallel_pair f 𝟘)).obj j).obj WalkingParallelPair.zero))
-            (Iso.refl 𝒞 (((Functor.flip (parallel_pair f 𝟘)).obj j).obj WalkingParallelPair.one))
-            (in_eq (simp (Category.comp-id, Category.id-comp)))
-            (in_eq (simp (Category.comp-id, comp-zero)))) in
-      recode (functor_category_has_colimit (parallel_pair f 𝟘) ⦃colF = this⦄)
+    pub pi_obj_iso-hom-comp-π : (s : α)
+        → pi_obj_iso.hom ≫ Limits.Pi.π 𝒞 (λ s. (f s).obj d) s ≡ (⇓ (Limits.Pi.π (𝒟 ⥤ᶜ 𝒞) f s)).app d
+    unfolding Discrete.comp_nat_iso_discrete Discrete.nat_iso pi_obj_iso
+    pi_obj_iso-hom-comp-π s =
+        let F = Discrete.functor (𝒟 ⥤ᶜ 𝒞) f in
+        Category.assoc (limit_obj_iso_limit_comp_evaluation F d).hom _ _
+        ∙ ap ((limit_obj_iso_limit_comp_evaluation (Discrete.functor (◌⥤ᶜ◌ 𝒟 𝒞) f) d).hom ≫◌) (
+            HasLimit.iso_of_nat_iso-hom-π
+              (Discrete.comp_nat_iso_discrete f ((evaluation 𝒟 𝒞).obj d)) _)
+        ∙ sym (Category.assoc _ _ _)
+        ∙ ap
+            (◌≫ (
+              mathlib.CategoryTheory.Category.Basic.CategoryStruct-id 𝒞.to_category_struct (
+                (Functor.comp ⦃ℰ = 𝒞⦄ (Discrete.functor (◌⥤ᶜ◌ 𝒟 𝒞) f)
+                    ((evaluation ⦃cC = cD⦄ 𝒟 ⦃cD = cC⦄ 𝒞).obj d)).obj
+                  record { as' = s })))
+            (limit_obj_iso_limit_comp_evaluation-hom-π F _ d)
+        ∙ Category.comp-id _
 
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-    ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {F₁ F₂ : 𝒥 ⥤ 𝒞} (f : F₁ ⟹ F₂) where
-  pub evaluation-PreservesLimit_of_HasKernel-app :
-      ⦃kerf : (j : J) → HasKernel ((⇓ f).app j)⦄ (j : J)
-      → PreservesLimit (parallel_pair f 𝟘) ((evaluation 𝒥 𝒞).obj j)
-  evaluation-PreservesLimit_of_HasKernel-app ⦃kerf⦄ j =
-      let this : (j : J) → HasLimit ((Functor.flip (parallel_pair f 𝟘)).obj j) = λ j.
-        HasLimit.of_iso {F = parallel_pair ((⇓ f).app j) 𝟘} ⦃limitF = dec (kerf j).out⦄ (
-          parallel_pair-ext
-            (Iso.refl 𝒞 ((parallel_pair ((⇓ f).app j) 𝟘).obj WalkingParallelPair.zero))
-            (Iso.refl 𝒞 ((parallel_pair ((⇓ f).app j) 𝟘).obj WalkingParallelPair.one))
-            (in_eq (simp (Category.comp-id, Category.id-comp)))
-            (in_eq (simp (Category.comp-id, comp-zero)))) in
-      PreservesLimit.of_PreservesLimit-Cone
-        (combined_is_limit (parallel_pair f 𝟘)
-          λ j. get_limit_cone ((Functor.flip (parallel_pair f 𝟘)).obj j) ⦃limitF = this j⦄)
-        (limit-is_limit (parallel_pair f 𝟘 ⋙ (evaluation 𝒥 𝒞).obj j) ⦃limitF = this j⦄)
+    pub pi_obj_iso-hom-comp-π_assoc : (s : α) {Z : C} (h : (f s).obj d ⟶⟨ 𝒞 ⟩ Z)
+        → pi_obj_iso.hom ≫ Limits.Pi.π 𝒞 (λ s. (f s).obj d) s ≫ h
+          ≡ (⇓ (Limits.Pi.π (𝒟 ⥤ᶜ 𝒞) f s)).app d ≫ h
+    pi_obj_iso-hom-comp-π_assoc s h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (pi_obj_iso-hom-comp-π s) h
 
-  pub evaluation-PreservesColimit_of_HasCokernel-app :
-      ⦃cokf : (j : J) → HasCokernel ((⇓ f).app j)⦄ (j : J)
-      → PreservesColimit (parallel_pair f 𝟘) ((evaluation 𝒥 𝒞).obj j)
-  evaluation-PreservesColimit_of_HasCokernel-app ⦃cokf⦄ j =
-      let diag = (Functor.flip (parallel_pair f 𝟘)).obj in
-      let this : (j : J) → HasColimit (diag j) = λ j.
-        HasColimit.of_iso {F = parallel_pair ((⇓ f).app j) 𝟘} ⦃colF = dec (cokf j).out⦄ (
-          parallel_pair-ext (Iso.refl 𝒞 ((diag j).obj WalkingParallelPair.zero))
-            (Iso.refl 𝒞 ((diag j).obj WalkingParallelPair.one))
-            (in_eq (
-              simp (parallel_pair-map_left _, Category.comp-id, parallel_pair-map_left,
-                Category.id-comp)))
-            (in_eq (
-              simp (parallel_pair-map_right f 𝟘, Category.comp-id 𝟘,
-                  parallel_pair-map_right ((⇓ f).app j) 𝟘, comp-zero)
-                (sym (zero-app F₁ F₂ j))))) in
-      PreservesColimit.of_PreservesColimit-Cocone
-        (combined_is_colimit (parallel_pair f 𝟘) λ j. get_colimit_cocone (diag j) ⦃colF = this j⦄)
-        (colimit-is_colimit _ ⦃colF = this j⦄)
+    pub pi_obj_iso-inv-comp-π : (s : α)
+        → pi_obj_iso.inv ≫ (⇓ (Limits.Pi.π (𝒟 ⥤ᶜ 𝒞) f s)).app d ≡ Limits.Pi.π 𝒞 (λ s. (f s).obj d) s
+    unfolding CategoryStruct-comp CategoryStruct-id Discrete.comp_nat_iso_discrete Discrete.nat_iso
+        eq_to_hom get_limit_cone pi_obj_iso
+    pi_obj_iso-inv-comp-π s =
+        let F' = Discrete.functor (𝒟 ⥤ᶜ 𝒞) f in
+        let w = Discrete.comp_nat_iso_discrete f ((evaluation 𝒟 𝒞).obj d) in
+        Category.assoc _ _ _
+        ∙ ap ((HasLimit.iso_of_nat_iso w).inv ≫◌)
+            (limit_obj_iso_limit_comp_evaluation-inv-π-app F' (Discrete.mk s) d)
+        ∙ HasLimit.iso_of_nat_iso-inv-π w _
+        ∙ Category.comp-id _
+
+    pub pi_obj_iso-inv-comp-π_assoc : (s : α) {Z : C} (h : (f s).obj d ⟶⟨ 𝒞 ⟩ Z)
+        → pi_obj_iso.inv ≫ (⇓ (Limits.Pi.π (𝒟 ⥤ᶜ 𝒞) f s)).app d ≫ h
+          ≡ Limits.Pi.π 𝒞 (λ s. (f s).obj d) s ≫ h
+    pi_obj_iso-inv-comp-π_assoc s h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (pi_obj_iso-inv-comp-π s) h
+
+  mod _ ⦃cosαC : HasColimitsOfShape ⌜ Discrete α ⌝ₛ 𝒞⦄ (f : α → 𝒟 ⥤ 𝒞) (d : D) where
+    -- Evaluating a coproduct of functors amounts to taking the coproduct of the evaluations.
+    unfoldable pub sigma_obj_iso : (∐⟨ 𝒟 ⥤ᶜ 𝒞 ⟩ f).obj d ≅⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ λ (s : α). (f s).obj d
+    sigma_obj_iso =
+        let instance id = has_colimit_comp_evaluation (Discrete.functor (𝒟 ⥤ᶜ 𝒞) f) d in
+        colimit_obj_iso_colimit_comp_evaluation (Discrete.functor (𝒟 ⥤ᶜ 𝒞) f) d
+        ≪≫ HasColimit.iso_of_nat_iso (Discrete.comp_nat_iso_discrete f ((evaluation 𝒟 𝒞).obj d))
+
+    pub ι-comp-sigma_obj_iso-hom : (s : α)
+        → (⇓ (Limits.Sigma.ι (𝒟 ⥤ᶜ 𝒞) f s)).app d ≫ sigma_obj_iso.hom
+          ≡ Limits.Sigma.ι 𝒞 (λ s. (f s).obj d) s
+    unfolding Discrete.comp_nat_iso_discrete Discrete.nat_iso sigma_obj_iso
+    ι-comp-sigma_obj_iso-hom s =
+        let F = Discrete.functor (𝒟 ⥤ᶜ 𝒞) f in
+        let w = Discrete.comp_nat_iso_discrete f ((evaluation 𝒟 𝒞).obj d) in
+        let e : (sigma_obj_iso).hom ≡ _ =
+          Iso.trans_hom (colimit_obj_iso_colimit_comp_evaluation F d)
+            (HasColimit.iso_of_nat_iso w) in
+        rw e (
+          colimit_obj_iso_colimit_comp_evaluation-ι-app-hom_assoc F (Discrete.mk s) d _
+          ∙ HasColimit.ι-iso_of_nat_iso-hom w (Discrete.mk s)
+          ∙ Category.id-comp _)
+
+    pub ι-comp-sigma_obj_iso-hom_assoc :
+        (s : α) {Z : C} (h : ∐⟨ 𝒞 ⟩ (λ (s : α). (f s).obj d) ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (Limits.Sigma.ι (𝒟 ⥤ᶜ 𝒞) f s)).app d ≫ sigma_obj_iso.hom ≫ h
+          ≡ Limits.Sigma.ι 𝒞 (λ s. (f s).obj d) s ≫ h
+    ι-comp-sigma_obj_iso-hom_assoc s h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-comp-sigma_obj_iso-hom s) h
+
+    pub ι-comp-sigma_obj_iso-inv : (s : α)
+        → Limits.Sigma.ι 𝒞 (λ s. (f s).obj d) s ≫ sigma_obj_iso.inv
+          ≡ (⇓ (Limits.Sigma.ι (𝒟 ⥤ᶜ 𝒞) f s)).app d
+    unfolding Discrete.comp_nat_iso_discrete Discrete.nat_iso sigma_obj_iso
+    ι-comp-sigma_obj_iso-inv s =
+        let F = Discrete.functor (𝒟 ⥤ᶜ 𝒞) f in
+        let w = Discrete.comp_nat_iso_discrete f ((evaluation 𝒟 𝒞).obj d) in
+        let e : (sigma_obj_iso).inv ≡ _ =
+          Iso.trans_inv (colimit_obj_iso_colimit_comp_evaluation F d)
+            (HasColimit.iso_of_nat_iso w) in
+        rw e (
+          HasColimit.ι-iso_of_nat_iso-inv_assoc w (Discrete.mk s) _
+          ∙ Category.id-comp _
+          ∙ colimit_obj_iso_colimit_comp_evaluation-ι-inv F (Discrete.mk s) d)
+
+    pub ι-comp-sigma_obj_iso-inv_assoc : (s : α) {Z : C} (h : (∐⟨ 𝒟 ⥤ᶜ 𝒞 ⟩ f).obj d ⟶⟨ 𝒞 ⟩ Z)
+        → Limits.Sigma.ι 𝒞 (λ s. (f s).obj d) s ≫ sigma_obj_iso.inv ≫ h
+          ≡ (⇓ (Limits.Sigma.ι (𝒟 ⥤ᶜ 𝒞) f s)).app d ≫ h
+    ι-comp-sigma_obj_iso-inv_assoc s h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-comp-sigma_obj_iso-inv s) h
+
+-- ── rulesets
+pub ruleset simps = (pi_obj_iso-inv-comp-π, ι-comp-sigma_obj_iso-hom, ι-comp-sigma_obj_iso-inv,
+    ι-comp-sigma_obj_iso-inv_assoc, pi_obj_iso-hom-comp-π, pi_obj_iso-hom-comp-π_assoc,
+    ι-comp-sigma_obj_iso-hom_assoc, pi_obj_iso-inv-comp-π_assoc)

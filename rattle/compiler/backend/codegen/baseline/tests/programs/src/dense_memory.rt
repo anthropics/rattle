@@ -1,287 +1,279 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Storage and pointers in dense functions. Most of it never escapes.
+//! The generator's state, and how it writes locals and statements.
 
-use crate::dense::Pointer;
-use crate::generator::Generator;
-use crate::scalars::{INTEGERS, width};
-use crate::types::{Type, TypeId};
-use crate::values::{Root, place};
-use mir::Operand::{Constant, Copy};
+use crate::dense::{Dense, FIRST_DENSE_SEED};
+use crate::optimized::FIRST_O3_SEED;
+use crate::program::{Fixed, Program};
+use crate::random::Random;
+use crate::scopes::FIRST_SCOPE_SEED;
+use crate::types::{Definition, Type, TypeId};
+use base::ItemId;
 use mir::{
-    BinaryOp, Format, FunctionRef, IntTy, Intrinsic, List, Mode, Operand, Ordering, Projection,
-    Rvalue, Statement, Ty,
+    Body, BodyBuf, FunctionRef, IntTy, Intrinsic, List, Local, Operand, Place, Rvalue, Statement,
+    TermBuf, TermIndex, Ty,
 };
 
-impl Generator {
-    /// It returns the pointer that it is given.
-    pub fn escape_function(&mut self) {
-        let pointer = self.scalar(Ty::NonNull);
-        self.begin_item(0, 0);
-        self.begin_body(&[pointer], pointer);
-        self.end_body(escape_id(), Copy(0));
-    }
+pub const WORD: Ty = Ty::Int(IntTy::U64);
 
-    pub fn dense_memory(&mut self, depth: u32) {
-        if self.dense.pointers.is_empty() || self.random.one_in(6) {
-            return self.dense_storage(depth);
-        }
-        let position = self.random.below(self.dense.pointers.len() as u32) as usize;
-        let (pointer, mut path) = (self.dense.pointers[position], Vec::new());
-        let (start, root, ty) = (
-            Copy(pointer.local),
-            self.ty(pointer.ty),
-            self.part_of(pointer.ty, &mut path),
-        );
-
-        match self.random.below(12) {
-            0..=2 => self.assign_any(ty, Rvalue::Load(place(start, root, &path))),
-            3..=5 => {
-                let value = self.value(ty);
-                self.push(Statement::Store(place(start, root, &path), value));
-            }
-            6 => self.visit_place(
-                Root {
-                    pointer: start,
-                    ty: root,
-                    is_writable: true,
-                },
-                &mut path,
-                ty,
-            ),
-            7 | 8 => self.pun(pointer),
-            choice => {
-                let address =
-                    self.compute(Ty::NonNull, Rvalue::AddressOf(place(start, root, &path)));
-                match self.view(ty) {
-                    Type::Scalar(scalar) if choice == 9 && INTEGERS.contains(&scalar) => {
-                        self.dense_atomic(address, scalar)
-                    }
-                    _ => self.point(address, ty, position),
-                }
-            }
-        }
-    }
-
-    /// Sometimes gives a value straight from memory, from a local's field or from a call.
-    pub fn borrowed_value(&mut self, ty: TypeId) -> Option<Operand> {
-        let mir_ty = self.ty(ty);
-        let tries = if self.prefers_large && !matches!(self.view(ty), Type::Scalar(_)) {
-            4
-        } else {
-            self.random.below(2)
-        };
-
-        for _ in 0..tries {
-            match self.random.below(3) {
-                0 if !self.dense.pointers.is_empty() => {
-                    let (pointer, mut path) = (self.random.pick(&self.dense.pointers), Vec::new());
-                    if self.part_of(pointer.ty, &mut path) == ty {
-                        let root = self.ty(pointer.ty);
-                        return Some(self.compute(
-                            mir_ty,
-                            Rvalue::Load(place(Copy(pointer.local), root, &path)),
-                        ));
-                    }
-                }
-                1 if !self.assigned.is_empty() => {
-                    let (local, whole) = self.random.pick(&self.assigned);
-                    let used = self.used_variants(whole);
-                    let fields = self.fields(whole, used[0]);
-                    let index = self.random.below(fields.len().max(1) as u32);
-                    if used.len() == 1 && fields.get(index as usize) == Some(&ty) {
-                        return Some(
-                            self.compute(mir_ty, Rvalue::Extract(Copy(local), used[0], index)),
-                        );
-                    }
-                }
-                2 if self.calls_left > 0
-                    && !self.callees.is_empty()
-                    && self.dense.call_odds <= 10 =>
-                {
-                    let index = self.random.below(self.callees.len() as u32) as usize;
-                    if self.callees[index].result == ty && self.callees[index].type_count == 0 {
-                        self.calls_left -= 1;
-                        let mut arguments = Vec::new();
-                        for parameter in self.callees[index].parameters.clone() {
-                            arguments.push(self.value(parameter));
-                        }
-                        let callee = FunctionRef::Function(self.callees[index].id, List::new(&[]));
-                        return Some(self.call(mir_ty, callee, &arguments));
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-
-    fn dense_storage(&mut self, depth: u32) {
-        let (byte, count) = (
-            self.scalar(Ty::Int(IntTy::U8)),
-            self.random.pick(&[8, 9, 12, 16, 19]),
-        );
-        let ty = if self.random.one_in(4) {
-            self.intern(Type::Array(byte, count))
-        } else {
-            self.common_type()
-        };
-        let (value, mir_ty) = (self.value(ty), self.ty(ty));
-
-        let (local, outer) = (self.open_storage(), self.dense.pointers.len());
-        self.store(Copy(local), mir_ty, value);
-        if self.random.one_in(10) {
-            self.print_misalignment(Copy(local), mir_ty);
-        }
-        self.dense.pointers.push(Pointer {
-            local,
-            ty,
-            may_move: false,
-        });
-        for _ in 0..self.random.below(3) * depth.min(1) {
-            self.dense_memory(0);
-            self.dense_body(depth - 1);
-        }
-        if !self.random.one_in(4) {
-            let whole = self.load(Copy(local), mir_ty);
-            self.show(whole, ty);
-        }
-        self.dense.pointers.truncate(outer);
-        self.close_storage(local, mir_ty);
-    }
-
-    /// It stays out of enums, whose variants may change.
-    fn part_of(&mut self, ty: TypeId, path: &mut Vec<Projection>) -> TypeId {
-        let used = self.used_variants(ty);
-        let fields = self.fields(ty, used[0]);
-        if used.len() > 1 || fields.is_empty() || self.random.one_in(4) {
-            return ty;
-        }
-
-        let index = self.random.below(fields.len() as u32);
-        let constant = Constant(Ty::Usize, index as u64);
-        match (self.view(ty), self.random.below(6)) {
-            (Type::Array(..), 0) => {
-                path.push(Projection::Element(self.varying(fields.len() as u64)))
-            }
-            (Type::Array(..), 1) => path.push(Projection::Element(
-                self.dense_constant(Ty::Usize, index as u64),
-            )),
-            (Type::Array(..), 2) => {
-                let back = self.random.below(index + 1) as u64;
-                let back = self.dense_constant(Ty::Isize, back.wrapping_neg());
-                path.extend_from_slice(&[Projection::Element(constant), Projection::Further(back)]);
-            }
-            _ => path.push(Projection::Field(used[0], index)),
-        }
-        self.part_of(fields[index as usize], path)
-    }
-
-    /// Keeps an address in a new pointer, or in one that ends no later than its target.
-    fn point(&mut self, mut address: Operand, ty: TypeId, target: usize) {
-        let id = self.scalar(Ty::NonNull);
-        if self.random.one_in(3) {
-            address = self.through_memory(address, id, id);
-        } else if self.random.one_in(2 * self.dense.call_odds) {
-            address = self.call(
-                Ty::NonNull,
-                FunctionRef::Function(escape_id(), List::new(&[])),
-                &[address],
-            );
-        }
-
-        for position in target..self.dense.pointers.len() {
-            let other = self.dense.pointers[position];
-            if other.may_move && other.ty == ty && !self.random.one_in(3) {
-                return self.set(other.local, Rvalue::Operand(address));
-            }
-        }
-        let local = self.local(Ty::NonNull);
-        self.set(local, Rvalue::Operand(address));
-        self.dense.pointers.push(Pointer {
-            local,
-            ty,
-            may_move: true,
-        });
-    }
-
-    /// Reads or writes a scalar anywhere in an array of bytes.
-    fn pun(&mut self, pointer: Pointer) {
-        let byte = self.scalar(Ty::Int(IntTy::U8));
-        let Type::Array(element, count) = self.view(pointer.ty) else {
-            return;
-        };
-        if element != byte || count < 8 {
-            return;
-        }
-
-        for _ in 0..1 + self.random.below(4) {
-            let integer = self.random.pick(&INTEGERS);
-            let (ty, size) = self.random.pick(&[
-                (integer, width(integer) / 8),
-                (integer, width(integer) / 8),
-                (Ty::Float(Format::Binary32), 4),
-                (Ty::Float(Format::Binary64), 8),
-            ]);
-            let offset =
-                self.random.below(count - size + 1) & self.random.pick(&[u32::MAX, !3, !7]);
-            let start = self.intrinsic(
-                Ty::NonNull,
-                Intrinsic::Offset,
-                &[Copy(pointer.local), Constant(Ty::Isize, offset as u64)],
-            );
-
-            if self.random.one_in(2) {
-                let value = self.input(ty);
-                self.push(Statement::Store(
-                    place(start, ty, &[Projection::Unaligned]),
-                    value,
-                ));
-            } else {
-                let value =
-                    self.compute(ty, Rvalue::Load(place(start, ty, &[Projection::Unaligned])));
-                self.print_scalar(value, ty);
-                self.assign_scalar(ty, Rvalue::Operand(value));
-            }
-        }
-    }
-
-    fn dense_atomic(&mut self, address: Operand, ty: Ty) {
-        let order = self
-            .random
-            .pick(&[Ordering::AcquireRelease, Ordering::SeqCst]);
-        let (first, second) = (self.input(ty), self.input(ty));
-        let current = self.intrinsic(ty, Intrinsic::AtomicLoad(order, ty), &[address]);
-
-        let old = match self.random.below(5) {
-            0 => self.intrinsic(ty, Intrinsic::Swap(order, ty), &[address, first]),
-            1 => self.intrinsic(
-                ty,
-                Intrinsic::Fetch(BinaryOp::Add(Mode::Wrapping), order, ty),
-                &[address, first],
-            ),
-            2 | 3 => {
-                let expected = self.random.pick(&[current, first]);
-                self.intrinsic(
-                    ty,
-                    Intrinsic::CompareExchange(order, ty),
-                    &[address, expected, second],
-                )
-            }
-            _ => {
-                self.intrinsic(
-                    Ty::Unit,
-                    Intrinsic::AtomicStore(order, ty),
-                    &[address, first],
-                );
-                current
-            }
-        };
-        self.assign_scalar(ty, Rvalue::Operand(old));
-    }
+/// A function that later ones may call.
+#[derive(Drop)]
+pub struct Callee {
+    pub id: ItemId,
+    pub type_count: u32,
+    pub parameters: Vec<TypeId>,
+    pub result: TypeId,
+    /// If it has any, it is a coroutine, and takes a pointer to its tag last.
+    pub labels: u32,
 }
 
-fn escape_id() -> base::ItemId {
-    base::ItemId::from_bits(999)
+/// A body that is being written.
+#[derive(Drop)]
+pub struct Scope {
+    body: BodyBuf,
+    assigned: usize,
+    labels: u32,
+}
+
+#[derive(Drop)]
+pub struct Generator {
+    pub random: Random,
+    /// If not, the program needs no table at run time, which narrows down a failure.
+    pub is_generic: bool,
+    pub is_for_o3: bool,
+    pub avoids_declined: bool,
+    pub is_dense: bool,
+    pub dense: Dense,
+    /// This gives values that are too large for registers, often inside each other.
+    pub prefers_large: bool,
+    /// This gives fields of odd sizes, which share a register with their neighbors.
+    pub prefers_bytes: bool,
+    /// Whether values go into the checksum, instead of being printed.
+    pub is_quiet: bool,
+    pub has_scopes: bool,
+    /// A scope's own terms have no layout until run time, which rules out some statements.
+    pub is_in_scope: bool,
+    pub program: Program,
+    pub types: Vec<Type>,
+    pub definitions: Vec<Definition>,
+    pub callees: Vec<Callee>,
+    pub static_type: TypeId,
+    pub overflow_arguments: usize,
+    prints: u64,
+
+    // The item that is being written.
+    pub generic_count: u32,
+    pub open_types: Vec<TypeId>,
+    pub terms: TermBuf,
+    pub type_terms: Vec<(TypeId, TermIndex)>,
+    pub witness_terms: Vec<(TypeId, TermIndex)>,
+
+    // Its body, if it is a function.
+    pub locals: Vec<Ty>,
+    pub parameter_count: usize,
+    pub result: TypeId,
+    /// The locals that any statement may read or assign, starting with the parameters.
+    pub assigned: Vec<(Local, TypeId)>,
+    pub assigned_at_entry: usize,
+    scopes: Vec<Scope>,
+    pub exits: u32,
+    pub calls_left: u32,
+    pub labels: u32,
+    pub may_label: bool,
+}
+
+impl Generator {
+    pub fn new(seed: u64) -> Generator {
+        Generator {
+            random: Random::new(seed),
+            is_generic: (seed % 4 != 0) != (seed >= FIRST_DENSE_SEED),
+            is_dense: seed >= FIRST_DENSE_SEED,
+            dense: Dense::new(),
+            prefers_large: seed >= FIRST_DENSE_SEED && seed % 5 < 2,
+            is_for_o3: seed >= FIRST_O3_SEED,
+            avoids_declined: seed >= FIRST_O3_SEED && seed % 11 != 0,
+            prefers_bytes: seed >= FIRST_O3_SEED && seed % 7 < 2,
+            is_quiet: false,
+            has_scopes: seed % 4 != 0 && seed >= FIRST_SCOPE_SEED && seed < FIRST_O3_SEED,
+            is_in_scope: false,
+            program: Program {
+                functions: Vec::new(),
+                declarations: Vec::new(),
+            },
+            types: Vec::new(),
+            definitions: Vec::new(),
+            callees: Vec::new(),
+            static_type: 0,
+            overflow_arguments: 0,
+            prints: 0,
+            generic_count: 0,
+            open_types: Vec::new(),
+            terms: TermBuf::new(),
+            type_terms: Vec::new(),
+            witness_terms: Vec::new(),
+            locals: Vec::new(),
+            parameter_count: 0,
+            result: 0,
+            assigned: Vec::new(),
+            assigned_at_entry: 0,
+            scopes: Vec::new(),
+            exits: 0,
+            calls_left: 0,
+            labels: 0,
+            may_label: false,
+        }
+    }
+
+    pub fn open(&mut self) {
+        let scope = Scope {
+            body: BodyBuf::new(),
+            assigned: self.assigned.len(),
+            labels: self.labels,
+        };
+        self.scopes.push(scope);
+    }
+
+    pub fn close(&mut self) -> BodyBuf {
+        let Scope {
+            body,
+            assigned,
+            labels,
+        } = self.scopes.pop().expect("a body is open");
+
+        // Only the parameters have values at a label.
+        let kept = if labels == self.labels {
+            assigned
+        } else {
+            self.assigned_at_entry
+        };
+        self.assigned.truncate(kept);
+        body
+    }
+
+    pub fn push(&mut self, statement: Statement<'_>) {
+        let last = self.scopes.len() - 1;
+        self.scopes[last].body.push(&statement);
+    }
+
+    /// Closes a body, and runs it if the condition holds.
+    pub fn close_if(&mut self, condition: Operand) {
+        let body = self.close();
+        self.push(Statement::Cond(condition, body.as_body(), Body::empty()));
+    }
+
+    /// Opens a body in which the returned local points to storage.
+    pub fn open_storage(&mut self) -> Local {
+        self.open();
+        self.local(Ty::NonNull)
+    }
+
+    pub fn close_storage(&mut self, pointer: Local, ty: Ty) {
+        let body = self.close();
+        self.push(Statement::WithStorage(pointer, ty, body.as_body()));
+    }
+
+    pub fn local(&mut self, ty: Ty) -> Local {
+        self.locals.push(ty);
+        self.locals.len() as u32 - 1
+    }
+
+    /// Assigns to a new local.
+    pub fn compute(&mut self, ty: Ty, rvalue: Rvalue<'_>) -> Operand {
+        let local = self.local(ty);
+        self.push(Statement::Assign(local, rvalue));
+        Operand::Copy(local)
+    }
+
+    pub fn call(&mut self, ty: Ty, callee: FunctionRef<'_>, arguments: &[Operand]) -> Operand {
+        let local = self.local(ty);
+        self.push(Statement::Call(local, callee, List::new(arguments)));
+        Operand::Copy(local)
+    }
+
+    pub fn intrinsic(&mut self, ty: Ty, intrinsic: Intrinsic<'_>, operands: &[Operand]) -> Operand {
+        self.compute(ty, Rvalue::Intrinsic(intrinsic, List::new(operands)))
+    }
+
+    pub fn load(&mut self, pointer: Operand, ty: Ty) -> Operand {
+        self.compute(
+            ty,
+            Rvalue::Load(Place {
+                pointer,
+                ty,
+                projections: List::new(&[]),
+            }),
+        )
+    }
+
+    pub fn store(&mut self, pointer: Operand, ty: Ty, value: Operand) {
+        self.push(Statement::Store(
+            Place {
+                pointer,
+                ty,
+                projections: List::new(&[]),
+            },
+            value,
+        ));
+    }
+
+    /// Prints a `u64`, after a number that says which statement printed it.
+    pub fn print(&mut self, word: Operand) {
+        if let Some(hash) = self.dense.hash {
+            return self.add_to_hash(hash, word);
+        }
+        if self.is_quiet {
+            return self.add_to_checksum(word);
+        }
+
+        self.prints += 1;
+        let site = Operand::Constant(WORD, self.prints);
+        self.call(
+            Ty::Unit,
+            FunctionRef::Function(Fixed::Print.id(), List::new(&[])),
+            &[site, word],
+        );
+    }
+
+    /// One of the locals of this type that have a value.
+    pub fn find_local(&mut self, ty: TypeId) -> Option<Local> {
+        let mut found = Vec::new();
+        for &(local, own) in &self.assigned {
+            if own == ty {
+                found.push(local);
+            }
+        }
+
+        if found.is_empty() {
+            None
+        } else {
+            Some(self.random.pick(&found))
+        }
+    }
+
+    /// Lets later statements use a value, sometimes by assigning it over another.
+    pub fn keep(&mut self, value: Operand, ty: TypeId) {
+        let value = if self.is_for_o3 && !self.is_dense {
+            let mir_ty = self.ty(ty);
+            self.maybe_black_box(value, mir_ty)
+        } else {
+            value
+        };
+        let local = self.destination(ty);
+        self.push(Statement::Assign(local, Rvalue::Operand(value)));
+    }
+
+    /// A local that the next statement has to assign.
+    pub fn destination(&mut self, ty: TypeId) -> Local {
+        if let Some(local) = self.find_local(ty) {
+            if self.random.one_in(2) {
+                return local;
+            }
+        }
+
+        let mir_ty = self.ty(ty);
+        let local = self.local(mir_ty);
+        self.assigned.push((local, ty));
+        local
+    }
 }

@@ -1,604 +1,782 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2021 Anatole Dedecker. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Abhimanyu Pallavi Sudhir, Jean Lo, Calle Sönne
+-- Authors: Anatole Dedecker, Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Complex and real exponential
+-- # Calculus results on exponential in a Banach algebra
 --
--- In this file we prove that `Complex.exp` and `Real.exp` are analytic functions.
+-- In this file, we prove basic properties about the derivative of the exponential map `exp`
+-- in a Banach algebra `𝔸` over a field `𝕂`. We keep them separate from the main file
+-- `mathlib.Analysis.Normed.Algebra.Exponential` in order to minimize dependencies.
 --
--- ## Tags
+-- ## Main results
 --
--- exp, derivative
+-- We prove most results for an arbitrary field `𝕂`, and then specialize to `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ`.
+--
+-- ### General case
+--
+-- - `HasStrictFDerivAt.exp-zero_of_radius-pos` : `NormedSpace.exp` has strict Fréchet derivative
+--   `𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at zero, as long as it converges on a neighborhood of zero
+--   (see also `HasStrictDerivAt.exp-zero_of_radius-pos` for the case `𝔸 ≡ 𝕂`)
+-- - `HasStrictFDerivAt.exp_of_mem-ball` : if `𝕂` has characteristic zero and `𝔸` is commutative,
+--   then given a point `x` in the disk of convergence, `NormedSpace.exp` has strict Fréchet
+--   derivative `NormedSpace.exp x • 𝟙`, an element of `𝔸 →L⟨ 𝕂 ⟩ 𝔸`, at x (see also
+--   `HasStrictDerivAt.exp_of_mem-ball` for the case `𝔸 ≡ 𝕂`)
+-- - `HasStrictFDerivAt.exp-smul-const_of_mem-ball`: even when `𝔸` is non-commutative, if we have an
+--   intermediate algebra `𝕊` which is commutative, the function
+--   `λ (u : 𝕊). NormedSpace.exp (u • x)`, still has strict Fréchet derivative the continuous linear
+--   map u ↦ exp(t • x) • (u • x) at `t` if `t • x` is in the radius of convergence.
+--
+-- ### `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ`
+--
+-- - `HasStrictFDerivAt.exp-zero` : `NormedSpace.exp` has strict Fréchet derivative
+--   `𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at zero (see also `HasStrictDerivAt.exp-zero` for the case `𝔸 ≡ 𝕂`)
+-- - `has_strict_fderiv_at-exp` : if `𝔸` is commutative, then given any point `x`, `NormedSpace.exp`
+--   has strict Fréchet derivative `NormedSpace.exp x • 𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at x
+--   (see also `has_strict_deriv_at-exp` for the case `𝔸 ≡ 𝕂`)
+-- - `HasStrictFDerivAt.exp-smul-const`: even when `𝔸` is non-commutative, if we have an
+--   intermediate algebra `𝕊` which is commutative, the function
+--   `λ (u : 𝕊). NormedSpace.exp (u • x)` still has strict Fréchet derivative the continuous linear
+--   map u ↦ exp(t • x) • (u • x) at `t`.
+--
+-- ### Compatibility with `Real.exp` and `Complex.exp`
+--
+-- - `Complex.exp-eq-exp-ℂ` : `Complex.exp ≡ NormedSpace.exp ℂ ℂ`
+-- - `Real.exp-eq-exp-ℝ` : `Real.exp ≡ NormedSpace.exp ℝ ℝ`
 
-use mathlib.Algebra.Algebra.Basic.Algebra
-from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class as Algebra-to_smul_comm_class
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Order.SuccPred.Basic.Order
-from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticOn, AnalyticOnNhd, AnalyticWithinAt
-use mathlib.Analysis.Asymptotics.Lemmas.IsLittleO
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff, ContDiffAt, ContDiffOn, ContDiffWithinAt
-from mathlib.Analysis.Calculus.Deriv.Basic use
-    HasDerivAt, HasDerivWithinAt, HasStrictDerivAt, deriv, deriv_within
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Group.IsApply use one_apply_eq_self, smul_apply
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+use mathlib.Analysis.Analytic.Basic.AnalyticAt
+use mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasStrictDerivAt
+use mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesAt
 from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt, HasFDerivAt,
-    HasFDerivWithinAt, HasStrictFDerivAt, fderiv, fderiv_within
-from mathlib.Analysis.Calculus.IteratedDeriv.Defs use iterated_deriv, iterated_deriv-eq-iterate
-from mathlib.Analysis.Calculus.IteratedDeriv.Lemmas use iterated_deriv-comp-const-mul
-from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffWithinAt
-from mathlib.Analysis.Complex.Basic use
-    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field, Complex-rc_like,
-    NormedSpace-complex_to_real
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
+    Differentiable, DifferentiableAt, HasFDerivAt, HasStrictFDerivAt
+from mathlib.Analysis.Complex.Norm use Complex-is_absolute_value_norm, Complex-is_complete
+use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
 from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Analysis.Normed.Module.Multilinear.Curry use
+    continuous_multilinear_curry_fin0, continuous_multilinear_curry_fin1,
+    continuous_multilinear_curry_right_equiv
+use mathlib.Analysis.Normed.Module.Multilinear.Curry.ContinuousMultilinearMap
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_seminormed_add_comm_group
+from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometryEquiv-equiv_like-coe
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.ENat.Defs use ℕ∞
-use mathlib.Data.Set.Function.MapsTo
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, class_codes, extended_naturals, fields, inner_product_spaces, lattices,
-    naturals, real_numbers, with_ends
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-use mathlib.Logic.Function.Iterate.Nat
+use mathlib.Data.Fin.Tuple.Basic.Fin
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.Parts.Analysis use basics, complex_numbers, extended_reals, naturals, orders
 use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddZero-to_zero, Algebra-id, DivisionRing-to_ring, FloorRing-to_floor_semiring,
-    FloorSemiring-char_zero, NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, one-ne-zero, zero-lt-one
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id, Algebra-to_module,
+    Algebra-to_smul, Algebra-to_smul_comm_class, CharZero,
+    CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Commuteᵖ, Distrib-to_add,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, InvOneClass-to_inv, IsScalarTower,
+    IsScalarTower-left, IsScalarTower-right, IsStrictOrderedRing-to_is_ordered_ring,
+    Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    MulActionWithZero-to_smul_with_zero, MulZeroOneClass-to_mul_one_class, NegZeroClass-to_zero,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    RingHomInvPair-ids, SMulZeroClass-to_smul, SemiconjByᵖ, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-smul, distrib_of_semiring, inv-one,
+    is_bot_zero_class, mul-one, mul-sub_left_distrib, mul_zero_one_class_of_semiring, one-smul,
+    pos_of_gt, pow-one, smul-eq-mul, smul_comm_class_self, zero-add, zero-le, zero-smul, ℕ↑
 from mathlib.Prelude.Analysis use
-    Complex-add_comm_group, Complex-add_comm_monoid, Complex-char_zero, Complex-coded,
-    Complex-has_mul, Complex-has_zero, Complex-non_unital_comm_ring, Complex-semiring,
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
     NonUnitalNormedCommRing-to_non_unital_normed_ring,
     NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NormedAddCommGroup, NormedAddCommGroup-to_norm, NormedAlgebra, NormedAlgebra-to_algebra,
-    NormedAlgebra-to_normed_space, NormedDivisionRing-to_division_ring,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_norm, NormedSpace,
-    Real-add_comm_group, Real-comm_semiring, Real-densely_normed_field, Real-normed_add_comm_group,
-    Real-normed_field, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space,
-    dist-zero_right, norm-pow, normed_algebra_rat, ℂ, ℝ, ‖◌‖, ↑ℂ◌
+    NontriviallyNormedField-to_normed_field, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra,
+    NormedAlgebra-id, NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedCommRing,
+    NormedCommRing-to_comm_ring, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedRing, NormedRing-to_metric_space,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    PolynormableSpace-continuous_smul, RcLike, RcLike-char_zero_rclike, RcLike-to_complete_space,
+    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-rc_like, Real-ring,
+    RingHomIsometric-ids, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_ring, is_normable_space, normed_algebra_rat,
+    polynormable_space_of_is_normable_space, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, refl, subst, suc, sym, zero, ℕ, 𝟘, 𝟙, ◌*◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡◌
+    Coded, El, Fin, ap, ap₂, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, obtain, refl, subst,
+    sym, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    SemilatticeInf-to_partial_order, Set, Set-has_membership, WithTop, le_of_lt, ◌•⟨◌⟩◌, ◌∘◌
+    Fin-fintype, Finset-coded, Set, Set-has_membership, cast-eq, lt_of_le_of_lt,
+    nonempty_of_inhabited, set_of, smul_of_mul, ◌∘◌
 from mathlib.Prelude.Topology use
-    ContinuousLinearMap-has_smul, ContinuousLinearMap-one, StrongDual,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-from mathlib.Topology.Algebra.Monoid.SeparatelyContinuousMul use
-    to_continuous_smul as SeparatelyContinuousMul-to_continuous_smul
-from mathlib.Topology.Instances.Rat use NnRat-continuous_smul_rat_real
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-pub mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use analytic_within_at
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use comp, comp-AnalyticWithinAt
-pub mod AnalyticOnNhd where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use analytic_on, fold, «unfold»
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticOnNhd use comp-AnalyticOn
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticOnNhd use restrict_scalars
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.AnalyticOnNhd use cont_diff
+    CompleteSpace, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
+    ContinuousLinearMap-is_one_apply, ContinuousLinearMap-is_smul_apply, ContinuousLinearMap-one,
+    ContinuousMul-to_continuous_smul, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, EventuallyEqᵖ,
+    Eventuallyᵖ, Filter-at_top_ne_bot, Filter-has_membership,
+    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
+    PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_uniform_space,
+    Real-pseudo_metric_space, SeparatelyContinuousMul-to_continuous_smul, Tendsto,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
+    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeakPseudoEMetricSpace-to_edist, eball, edist,
+    edist-lt-top, separately_continuous_mul_of_continuous_mul, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasProdᵖ, HasProdᵘ, HasSumᵖ, HasSumᵘ
+use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use
+    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like-coe
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+use mathlib.Topology.EMetricSpace.Defs.Metric
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+use mathlib.Topology.MetricSpace.CauSeqFilter.CauSeq
+mod Commute where
+  pub from mathlib.Algebra.Group.Action.Defs.Commute use smul_left, smul_right
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use refl
+  pub from mathlib.Analysis.Normed.Algebra.Exponential.Commute use exp_right
 pub mod Complex where
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Complex use exp_bound_sq
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.Complex use exp-eq-exp-ℂ
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
-pub mod ContDiff where
-  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp, comp-ContDiffOn
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use cont_diff_at
-  pub from mathlib.Analysis.Complex.RealDeriv.ContDiff use Real-of_Complex
-pub mod ContDiffAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use comp, comp-ContDiffWithinAt
-  pub from mathlib.Analysis.Calculus.ContDiff.RcLike.ContDiffAt use has_strict_deriv_at'
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp_def, of_real-exp
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real_inj
+  unfoldable pub from mathlib.Analysis.Complex.Exponential.Complex use exp'
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use
+      has_fderiv_at, has_strict_fderiv_at
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      ext, id_apply, smul_right_apply
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, id, smul_right
 pub mod Differentiable where
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
-pub mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableAt use restrict_scalars
-pub mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
-pub mod DifferentiableWithinAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableWithinAt use has_deriv_within_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use has_fderiv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
 pub mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
-      deriv, differentiable_at, iff_IsLittleO-nhds-zero
-  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use
-      comp, comp-HasDerivWithinAt, comp-HasFDerivAt, comp-HasFDerivWithinAt
-  pub from mathlib.Analysis.Complex.RealDeriv.HasDerivAt use Real-of_Complex
-pub mod HasDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use deriv_within
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use differentiable_at
 pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use
-      differentiable_at, fderiv, has_fderiv_within_at
-pub mod HasFDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use
-      differentiable_within_at, fderiv_within, univ
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use iff_IsLittleO-nhds-zero, unique
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
 pub mod HasStrictDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasStrictDerivAt use comp, comp-HasStrictFDerivAt
-  pub from mathlib.Analysis.Complex.RealDeriv.HasStrictDerivAt use
-      Real-of_Complex, complex_to_real-fderiv
-mod IsBigO where
-  pub from mathlib.Analysis.Asymptotics.Basic.IsBigO use trans_IsLittleO
-  pub from mathlib.Analysis.Asymptotics.Defs.IsBigO use of_bound
-mod NormedSpace where
-  pub from mathlib.Analysis.Complex.Basic.NormedSpace use complex_to_real
-  pub from mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace use exp_analytic
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+pub mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictFDerivAt use has_strict_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasStrictFDerivAt use comp
+pub mod HasSum where
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Tendsto-sum_nat
+mod IsLittleO where
+  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use congr'
+  pub from mathlib.Analysis.Asymptotics.Ring.IsLittleO use const-mul_left
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
+      mk_continuous
+mod MultilinearMap where
+  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.MultilinearMap use
+      mk_continuous
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use mk'
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Curry.MultilinearMap use curry_right
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
 pub mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.Real use exp-eq-exp-ℝ
-  unfoldable pub from mathlib.Analysis.Complex.Exponential.Real use exp
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-
-mod Root where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
-
-  pub mod HasDerivAt where
-    pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
-        deriv, differentiable_at, iff_IsLittleO-nhds-zero
-
--- ## `Complex.exp`
-
--- The function `Complex.exp` is complex analytic.
-pub analytic_on_nhd-cexp : {u : Set ℂ} → AnalyticOnNhd ℂ Complex.exp u
-analytic_on_nhd-cexp = AnalyticOnNhd.fold λ x _.
-    subst (λ e. AnalyticAt ℂ e x) (sym Complex.exp-eq-exp-ℂ)
-      (NormedSpace.exp_analytic ⦃alg𝕂𝔸 = NormedAlgebra.id ℂ⦄ x)
-
--- The function `Complex.exp` is complex analytic.
-pub analytic_on-cexp : AnalyticOn ℂ Complex.exp Set.univ
-analytic_on-cexp = AnalyticOnNhd.analytic_on analytic_on_nhd-cexp
-
--- The function `Complex.exp` is complex analytic.
-pub analytic_at-cexp : {z : ℂ} → AnalyticAt ℂ Complex.exp z
-analytic_at-cexp {z} = AnalyticOnNhd.unfold analytic_on_nhd-cexp z (Set.mem-univ z)
-
--- The function `Complex.exp` is complex analytic.
-pub analytic_within_at-cexp : {s : Set ℂ} {x : ℂ} → AnalyticWithinAt ℂ Complex.exp s x
-analytic_within_at-cexp = AnalyticAt.analytic_within_at analytic_at-cexp
-
-pub mod AnalyticAt where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
-      {f : E → ℂ} {x : E} (fa : AnalyticAt ℂ f x) where
-    -- `exp ∘ f` is analytic
-    pub cexp : AnalyticAt ℂ (Complex.exp ∘ f) x
-    cexp = comp analytic_at-cexp fa
-
-    -- `exp ∘ f` is analytic
-    pub cexp' : AnalyticAt ℂ (λ z. Complex.exp (f z)) x
-    cexp' = cexp
-
-pub mod AnalyticWithinAt where
-  pub cexp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {x : E} {s : Set E} (fa : AnalyticWithinAt ℂ f s x)
-      → AnalyticWithinAt ℂ (λ z. Complex.exp (f z)) s x
-  cexp fa = AnalyticAt.comp-AnalyticWithinAt analytic_at-cexp fa
-
-pub mod AnalyticOnNhd where
-  -- `exp ∘ f` is analytic
-  pub cexp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {s : Set E} (fs : AnalyticOnNhd ℂ f s)
-      → AnalyticOnNhd ℂ (λ z. Complex.exp (f z)) s
-  cexp fs = fold λ z n. AnalyticAt.comp analytic_at-cexp (AnalyticOnNhd.unfold fs z n)
-
-pub mod AnalyticOn where
-  pub cexp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {s : Set E} (fs : AnalyticOn ℂ f s)
-      → AnalyticOn ℂ (λ z. Complex.exp (f z)) s
-  cexp fs = AnalyticOnNhd.comp-AnalyticOn analytic_on_nhd-cexp fs (MapsTo.univ _ _)
-
-pub mod Complex where
-  pub mod HasDerivAt where
-    -- The complex exponential is everywhere differentiable, with the derivative `exp x`.
-    pub exp : (x : ℂ) → Root.HasDerivAt Complex.exp (Complex.exp x) x
-    exp x = Root.HasDerivAt.iff_IsLittleO-nhds-zero.1 (
-        IsBigO.trans_IsLittleO
-          (IsBigO.of_bound ‖ Complex.exp x ‖ (
-            Eventually.of_mem (Metric.ball-mem-nhds 𝟘 (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
-              λ z hz.
-                rw (norm-pow z 2)
-                  (exp_bound_sq x z (le_of_lt (rw (dist-zero_right z) at (Metric.mem-ball.0 hz))))))
-          (IsLittleO.pow-id {n = 2} (simp (Order.lt-two_iff {α = ℕ}) (Std.le_refl 1))))
-
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄ where
-    pub Differentiable-exp : Differentiable 𝕜 exp
-    Differentiable-exp = Differentiable.fold λ x.
-        DifferentiableAt.restrict_scalars 𝕜
-          (Root.HasDerivAt.differentiable_at (Complex.HasDerivAt.exp x))
-
-    pub DifferentiableAt-exp : {x : ℂ} → DifferentiableAt 𝕜 exp x
-    DifferentiableAt-exp {x} = Differentiable.unfold Differentiable-exp x
-
-  pub deriv-exp : deriv exp ≡ exp
-  deriv-exp = fun_ext λ x. Root.HasDerivAt.deriv (Complex.HasDerivAt.exp x)
-
-  pub iter-deriv-exp : (n : ℕ) → (deriv ^⟨ n ⟩) exp ≡ exp
-  unfolding Nat.iterate
-  iter-deriv-exp zero = refl
-  iter-deriv-exp (suc n) =
-      Function.iterate-succ_apply deriv n exp ∙ ap (deriv ^⟨ n ⟩) deriv-exp ∙ iter-deriv-exp n
-
-  pub ContDiff-exp {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {n : WithTop ℕ∞}
-      → ContDiff 𝕜 n exp
-  ContDiff-exp = AnalyticOnNhd.cont_diff (AnalyticOnNhd.restrict_scalars analytic_on_nhd-cexp)
-
-  pub HasStrictDerivAt-exp : (x : ℂ) → HasStrictDerivAt exp (exp x) x
-  HasStrictDerivAt-exp x =
-      ContDiffAt.has_strict_deriv_at'
-        (ContDiff.cont_diff_at (ContDiff-exp ⦃alg𝕜 = NormedAlgebra.id ℂ⦄)) (HasDerivAt.exp x)
-        (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
-
-  pub HasStrictFDerivAt-exp_real : (x : ℂ)
-      → HasStrictFDerivAt ⦃mod𝕜E = NormedSpace.complex_to_real.to_module⦄
-          ⦃mod𝕜F = NormedSpace.complex_to_real.to_module⦄ exp
-          (exp x
-            •⟨ ContinuousLinearMap.has_smul ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-                ⦃scR₂ = unfold mul DFunLike.coe in Algebra.to_smul_comm_class⦄ ⟩
-              𝟙)
-          x
-  HasStrictFDerivAt-exp_real x = HasStrictDerivAt.complex_to_real-fderiv (HasStrictDerivAt-exp x)
-
-pub mod HasStrictDerivAt where
-  pub cexp {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {f : 𝕜 → ℂ} {f' : ℂ} {x : 𝕜} (hf : HasStrictDerivAt f f' x)
-      → HasStrictDerivAt (λ x. Complex.exp (f x)) (Complex.exp (f x) * f') x
-  cexp {f} {x} hf = comp x (Complex.HasStrictDerivAt-exp (f x)) hf
-
-pub mod HasDerivAt where
-  pub cexp {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {f : 𝕜 → ℂ} {f' : ℂ} {x : 𝕜} (hf : HasDerivAt f f' x)
-      → HasDerivAt (λ x. Complex.exp (f x)) (Complex.exp (f x) * f') x
-  cexp {f} {x} hf = comp x (Complex.HasDerivAt.exp (f x)) hf
-
-pub mod HasDerivWithinAt where
-  pub cexp {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {f : 𝕜 → ℂ} {f' : ℂ} {x : 𝕜} {s : Set 𝕜} (hf : HasDerivWithinAt f f' s x)
-      → HasDerivWithinAt (λ x. Complex.exp (f x)) (Complex.exp (f x) * f') s x
-  cexp {f} {x} hf = HasDerivAt.comp-HasDerivWithinAt x (Complex.HasDerivAt.exp (f x)) hf
-
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-    {f : 𝕜 → ℂ} {x : 𝕜} where
-  pub deriv_within-cexp :
-      {s : Set 𝕜} (hf : DifferentiableWithinAt 𝕜 f s x) (hxs : UniqueDiffWithinAt 𝕜 s x)
-      → deriv_within (λ x. Complex.exp (f x)) s x ≡ Complex.exp (f x) * deriv_within f s x
-  deriv_within-cexp hf hxs =
-      HasDerivWithinAt.deriv_within
-        (HasDerivWithinAt.cexp (DifferentiableWithinAt.has_deriv_within_at hf)) hxs
-
-  pub deriv-cexp : (hc : DifferentiableAt 𝕜 f x)
-      → deriv (λ x. Complex.exp (f x)) x ≡ Complex.exp (f x) * deriv f x
-  deriv-cexp hc = HasDerivAt.deriv (HasDerivAt.cexp (DifferentiableAt.has_deriv_at hc))
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+mod Tendsto where
+  pub from mathlib.Analysis.Normed.Algebra.Exponential.Tendsto use exp
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr, eventually, id
+  pub from mathlib.Topology.Algebra.MulAction.Tendsto use smul-const
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
 pub mod HasStrictFDerivAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {f' : E →L⟨ 𝕜 ⟩ ℂ} {x : E} (hf : HasStrictFDerivAt f f' x)
-      → HasStrictFDerivAt (λ x. Complex.exp (f x)) (Complex.exp (f x) • f') x
-  cexp {f} {x} hf =
-      HasStrictDerivAt.comp-HasStrictFDerivAt x (Complex.HasStrictDerivAt-exp (f x)) hf
-
-pub mod HasFDerivWithinAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {f' : E →L⟨ 𝕜 ⟩ ℂ} {x : E} {s : Set E} (hf : HasFDerivWithinAt f f' s x)
-      → HasFDerivWithinAt (λ x. Complex.exp (f x)) (Complex.exp (f x) • f') s x
-  cexp {f} {x} hf = HasDerivAt.comp-HasFDerivWithinAt x (Complex.HasDerivAt.exp (f x)) hf
-
-pub mod HasFDerivAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {f' : E →L⟨ 𝕜 ⟩ ℂ} {x : E} (hf : HasFDerivAt f f' x)
-      → HasFDerivAt (λ x. Complex.exp (f x)) (Complex.exp (f x) • f') x
-  cexp hf = HasFDerivWithinAt.univ.0 (HasFDerivWithinAt.cexp (has_fderiv_within_at hf))
-
-pub mod DifferentiableWithinAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {x : E} {s : Set E} (hf : DifferentiableWithinAt 𝕜 f s x)
-      → DifferentiableWithinAt 𝕜 (λ x. Complex.exp (f x)) s x
-  cexp hf =
-      HasFDerivWithinAt.differentiable_within_at (HasFDerivWithinAt.cexp (has_fderiv_within_at hf))
-
-pub mod DifferentiableAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {x : E} (hc : DifferentiableAt 𝕜 f x)
-      → DifferentiableAt 𝕜 (λ x. Complex.exp (f x)) x
-  cexp hc = HasFDerivAt.differentiable_at (HasFDerivAt.cexp (has_fderiv_at hc))
-
-pub mod DifferentiableOn where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {s : Set E} (hc : DifferentiableOn 𝕜 f s)
-      → DifferentiableOn 𝕜 (λ x. Complex.exp (f x)) s
-  cexp hc = fold λ x h. DifferentiableWithinAt.cexp (DifferentiableOn.unfold hc x h)
-
-pub mod Differentiable where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      (hc : Differentiable 𝕜 f)
-      → Differentiable 𝕜 λ (x : E). Complex.exp (f x)
-  cexp hc = fold λ x. DifferentiableAt.cexp (Differentiable.unfold hc x)
-
-pub mod ContDiff where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {n : WithTop ℕ∞} (h : ContDiff 𝕜 n f)
-      → ContDiff 𝕜 n λ (x : E). Complex.exp (f x)
-  cexp h = comp Complex.ContDiff-exp h
-
-pub mod ContDiffAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {x : E} {n : WithTop ℕ∞} (hf : ContDiffAt 𝕜 n f x)
-      → ContDiffAt 𝕜 n (λ x. Complex.exp (f x)) x
-  cexp {x} hf = comp x (ContDiff.cont_diff_at Complex.ContDiff-exp) hf
-
-pub mod ContDiffOn where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {s : Set E} {n : WithTop ℕ∞} (hf : ContDiffOn 𝕜 n f s)
-      → ContDiffOn 𝕜 n (λ x. Complex.exp (f x)) s
-  cexp hf = ContDiff.comp-ContDiffOn Complex.ContDiff-exp hf
-
-pub mod ContDiffWithinAt where
-  pub cexp {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra 𝕜 ℂ⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : E → ℂ}
-      {x : E} {s : Set E} {n : WithTop ℕ∞} (hf : ContDiffWithinAt 𝕜 n f s x)
-      → ContDiffWithinAt 𝕜 n (λ x. Complex.exp (f x)) s x
-  cexp {x} hf = ContDiffAt.comp-ContDiffWithinAt x (ContDiff.cont_diff_at Complex.ContDiff-exp) hf
-
-pub iterated_deriv-cexp-const-mul : (n : ℕ) (c : ℂ)
-    → iterated_deriv n (λ (s : ℂ). Complex.exp (c * s)) ≡ λ s. c ^ n * Complex.exp (c * s)
-iterated_deriv-cexp-const-mul n c =
-    iterated_deriv-comp-const-mul (Complex.ContDiff-exp ⦃alg𝕜 = NormedAlgebra.id ℂ⦄) c
-    ∙ ap (λ h x. c ^ n * h (c * x)) (iterated_deriv-eq-iterate ∙ Complex.iter-deriv-exp n)
-
--- ## `Real.exp`
-
--- The function `Real.exp` is real analytic.
-pub analytic_on_nhd-rexp : {u : Set ℝ} → AnalyticOnNhd ℝ Real.exp u
-analytic_on_nhd-rexp = rw Real.exp-eq-exp-ℝ (AnalyticOnNhd.fold λ x _. NormedSpace.exp_analytic x)
-
--- The function `Real.exp` is real analytic.
-pub analytic_on-rexp : AnalyticOn ℝ Real.exp Set.univ
-analytic_on-rexp = AnalyticOnNhd.analytic_on analytic_on_nhd-rexp
-
--- The function `Real.exp` is real analytic.
-pub analytic_at-rexp : {x : ℝ} → AnalyticAt ℝ Real.exp x
-analytic_at-rexp {x} = AnalyticOnNhd.unfold analytic_on_nhd-rexp x (Set.mem-univ x)
-
--- The function `Real.exp` is real analytic.
-pub analytic_within_at-rexp : {x : ℝ} {s : Set ℝ} → AnalyticWithinAt ℝ Real.exp s x
-analytic_within_at-rexp = AnalyticAt.analytic_within_at analytic_at-rexp
-
-pub mod AnalyticAt where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      {f : E → ℝ} {x : E} (fa : AnalyticAt ℝ f x) where
-    -- `exp ∘ f` is analytic
-    pub rexp : AnalyticAt ℝ (Real.exp ∘ f) x
-    rexp = comp analytic_at-rexp fa
-
-    -- `exp ∘ f` is analytic
-    pub rexp' : AnalyticAt ℝ (λ z. Real.exp (f z)) x
-    rexp' = rexp
-
-pub mod AnalyticWithinAt where
-  pub rexp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} {x : E} (fa : AnalyticWithinAt ℝ f s x)
-      → AnalyticWithinAt ℝ (λ z. Real.exp (f z)) s x
-  rexp fa = AnalyticAt.comp-AnalyticWithinAt analytic_at-rexp fa
-
-pub mod AnalyticOnNhd where
-  -- `exp ∘ f` is analytic
-  pub rexp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} (fs : AnalyticOnNhd ℝ f s)
-      → AnalyticOnNhd ℝ (λ z. Real.exp (f z)) s
-  rexp fs = fold λ z n. AnalyticAt.comp analytic_at-rexp (AnalyticOnNhd.unfold fs z n)
-
-pub mod AnalyticOn where
-  pub rexp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} (fs : AnalyticOn ℝ f s)
-      → AnalyticOn ℝ (λ z. Real.exp (f z)) s
-  rexp fs = AnalyticOnNhd.comp-AnalyticOn analytic_on_nhd-rexp fs (MapsTo.univ _ _)
-
-pub mod Real where
-  pub HasStrictDerivAt-exp : (x : ℝ) → HasStrictDerivAt exp (exp x) x
-  unfolding exp
-  HasStrictDerivAt-exp x = HasStrictDerivAt.Real-of_Complex (Complex.HasStrictDerivAt-exp (↑ℂ x))
-
-  pub HasDerivAt-exp : (x : ℝ) → HasDerivAt exp (exp x) x
-  unfolding exp
-  HasDerivAt-exp x = HasDerivAt.Real-of_Complex (Complex.HasDerivAt.exp (↑ℂ x))
-
-  pub ContDiff-exp : {n : WithTop ℕ∞} → ContDiff ℝ n exp
-  unfolding exp
-  ContDiff-exp = ContDiff.Real-of_Complex (Complex.ContDiff-exp ⦃alg𝕜 = NormedAlgebra.id ℂ⦄)
-
-  pub Differentiable-exp : Differentiable ℝ exp
-  Differentiable-exp = Differentiable.fold λ x. HasDerivAt.differentiable_at (HasDerivAt-exp x)
-
-  pub DifferentiableAt-exp : {x : ℝ} → DifferentiableAt ℝ exp x
-  DifferentiableAt-exp {x} = HasDerivAt.differentiable_at (HasDerivAt-exp x)
-
-  pub deriv-exp : deriv exp ≡ exp
-  deriv-exp = fun_ext λ x. HasDerivAt.deriv (HasDerivAt-exp x)
-
-  pub iter-deriv-exp : (n : ℕ) → (deriv ^⟨ n ⟩) exp ≡ exp
-  unfolding Nat.iterate
-  iter-deriv-exp zero = refl
-  iter-deriv-exp (suc n) = rw deriv-exp (iter-deriv-exp n)
-
--- Lemmas for the derivatives of the composition of `Real.exp` with a differentiable function.
-
-pub mod HasStrictDerivAt where
-  pub exp : {f : ℝ → ℝ} {f' x : ℝ} (hf : HasStrictDerivAt f f' x)
-      → HasStrictDerivAt (λ x. Real.exp (f x)) (Real.exp (f x) * f') x
-  exp {f} {x} hf = comp x (Real.HasStrictDerivAt-exp (f x)) hf
-
-pub mod HasDerivAt where
-  pub exp : {f : ℝ → ℝ} {f' x : ℝ} (hf : HasDerivAt f f' x)
-      → HasDerivAt (λ x. Real.exp (f x)) (Real.exp (f x) * f') x
-  exp {f} {x} hf = comp x (Real.HasDerivAt-exp (f x)) hf
-
-pub mod HasDerivWithinAt where
-  pub exp : {f : ℝ → ℝ} {f' x : ℝ} {s : Set ℝ} (hf : HasDerivWithinAt f f' s x)
-      → HasDerivWithinAt (λ x. Real.exp (f x)) (Real.exp (f x) * f') s x
-  exp {f} {x} hf = HasDerivAt.comp-HasDerivWithinAt x (Real.HasDerivAt-exp (f x)) hf
-
-pub deriv_within-exp :
-    {f : ℝ → ℝ} {x : ℝ} {s : Set ℝ} (hf : DifferentiableWithinAt ℝ f s x)
-    (hxs : UniqueDiffWithinAt ℝ s x)
-    → deriv_within (λ x. Real.exp (f x)) s x ≡ Real.exp (f x) * deriv_within f s x
-deriv_within-exp hf hxs =
-    HasDerivWithinAt.deriv_within
-      (HasDerivWithinAt.exp (DifferentiableWithinAt.has_deriv_within_at hf)) hxs
-
-pub deriv-exp : {f : ℝ → ℝ} {x : ℝ} (hc : DifferentiableAt ℝ f x)
-    → deriv (λ x. Real.exp (f x)) x ≡ Real.exp (f x) * deriv f x
-deriv-exp hc = HasDerivAt.deriv (HasDerivAt.exp (DifferentiableAt.has_deriv_at hc))
-
--- Lemmas for the derivatives of the composition of `Real.exp` with a differentiable function.
-
-pub mod ContDiff where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {n : WithTop ℕ∞} (hf : ContDiff ℝ n f)
-      → ContDiff ℝ n λ (x : E). Real.exp (f x)
-  exp hf = comp Real.ContDiff-exp hf
-
-pub mod ContDiffAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {x : E} {n : WithTop ℕ∞} (hf : ContDiffAt ℝ n f x)
-      → ContDiffAt ℝ n (λ x. Real.exp (f x)) x
-  exp {x} hf = comp x (ContDiff.cont_diff_at Real.ContDiff-exp) hf
-
-pub mod ContDiffOn where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} {n : WithTop ℕ∞} (hf : ContDiffOn ℝ n f s)
-      → ContDiffOn ℝ n (λ x. Real.exp (f x)) s
-  exp hf = ContDiff.comp-ContDiffOn Real.ContDiff-exp hf
-
-pub mod ContDiffWithinAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {x : E} {s : Set E} {n : WithTop ℕ∞} (hf : ContDiffWithinAt ℝ n f s x)
-      → ContDiffWithinAt ℝ n (λ x. Real.exp (f x)) s x
-  exp {x} hf = ContDiffAt.comp-ContDiffWithinAt x (ContDiff.cont_diff_at Real.ContDiff-exp) hf
-
-pub mod HasFDerivWithinAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {f' : StrongDual ℝ E} {x : E} {s : Set E} (hf : HasFDerivWithinAt f f' s x)
-      → HasFDerivWithinAt (λ x. Real.exp (f x)) (Real.exp (f x) • f') s x
-  exp {f} {x} hf = HasDerivAt.comp-HasFDerivWithinAt x (Real.HasDerivAt-exp (f x)) hf
+  -- The exponential in a Banach algebra `𝔸` over a normed field `𝕂` has strict Fréchet derivative
+  -- `𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at zero, as long as it converges on a neighborhood of zero.
+  pub exp-zero_of_radius-pos {ℓ κ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕂 : NontriviallyNormedField 𝕂⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃cz𝕂 : CharZero 𝕂⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
+      (h : 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))
+      → HasStrictFDerivAt {𝕜 = 𝕂} (NormedSpace.exp {𝔸 = 𝔸}) 𝟙 𝟘
+  unfolding ContinuousLinearMap.id ContinuousMultilinearMap.curry0
+      ContinuousMultilinearMap.curry_right DFunLike.coe Fin.snoc LinearEquiv.trans
+      LinearIsometryEquiv.of_bounds LinearIsometryEquiv.trans LinearMap.mk_continuous
+      MultilinearMap.curry_right MultilinearMap.mk' MultilinearMap.mk_continuous Nat.factorial
+      NormedSpace.exp_series continuous_multilinear_curry_fin0 continuous_multilinear_curry_fin1
+      continuous_multilinear_curry_right_equiv
+  exp-zero_of_radius-pos {𝕂} {𝔸} h = rw e at (
+      HasFPowerSeriesAt.has_strict_fderiv_at
+        (NormedSpace.HasFPowerSeriesAt-exp-zero_of_radius-pos h))
+    where
+      e : ⟦ continuous_multilinear_curry_fin1 𝕂 𝔸 𝔸 ⟧ (NormedSpace.exp_series 𝕂 𝔸 1) ≡ 𝟙
+      e = ContinuousLinearMap.ext λ x.
+          let k : ⟦ ⟦ continuous_multilinear_curry_fin1 𝕂 𝔸 𝔸 ⟧ (NormedSpace.exp_series 𝕂 𝔸 1) ⟧ x
+              ≡ ⟦ NormedSpace.exp_series 𝕂 𝔸 1 ⟧ (λ _. x) =
+            ap (λ (v' : Fin 1 → 𝔸). ⟦ NormedSpace.exp_series 𝕂 𝔸 1 ⟧ v')
+              (fun_ext λ i. cast-eq in_refl x) in
+          let n : ℕ↑ {R = 𝕂} (1 !) ≡ 𝟙 = Nat.cast-one in
+          k
+          ∙ NormedSpace.exp_series_apply_eq {𝕂 = 𝕂} x 1
+          ∙ rw (n, inv-one {G = 𝕂}, one-smul 𝕂, pow-one x) refl
 
 pub mod HasFDerivAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {f' : StrongDual ℝ E} {x : E} (hf : HasFDerivAt f f' x)
-      → HasFDerivAt (λ x. Real.exp (f x)) (Real.exp (f x) • f') x
-  exp {f} {x} hf = HasDerivAt.comp-HasFDerivAt x (Real.HasDerivAt-exp (f x)) hf
+  mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ where
+    -- The exponential in a Banach algebra `𝔸` over a normed field `𝕂` has Fréchet derivative
+    -- `𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at zero, as long as it converges on a neighborhood of zero.
+    pub exp-zero_of_radius-pos :
+        ⦃r𝔸 : NormedRing 𝔸⦄ ⦃cz𝕂 : CharZero 𝕂⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
+        (h : 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))
+        → HasFDerivAt {𝕜 = 𝕂} (NormedSpace.exp {𝔸 = 𝔸}) 𝟙 𝟘
+    exp-zero_of_radius-pos h =
+        HasStrictFDerivAt.has_fderiv_at (HasStrictFDerivAt.exp-zero_of_radius-pos h)
+
+    -- The exponential map in a commutative Banach algebra `𝔸` over a normed field `𝕂` of
+    -- characteristic zero has Fréchet derivative `NormedSpace.exp x • 𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸`
+    -- at any point `x` in the disk of convergence.
+    pub exp_of_mem-ball :
+        ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
+        ⦃cz𝕂 : CharZero 𝕂⦄ {x : 𝔸}
+        (hx : x ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)))
+        → HasFDerivAt {𝕜 = 𝕂} NormedSpace.exp (NormedSpace.exp x • 𝟙) x
+    unfolding DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Set eball ◌∈ᵖ◌
+    exp_of_mem-ball ⦃alg𝕂𝔸⦄ {x} hx =
+        let I = ContinuousLinearMap.id 𝕂 𝔸 in
+        iff_IsLittleO-nhds-zero.1 (
+          IsLittleO.congr'
+            (IsLittleO.const-mul_left
+              (iff_IsLittleO-nhds-zero.0 (exp-zero_of_radius-pos (pos_of_gt hx)))
+              (NormedSpace.exp x))
+            (Eventually.mono
+              {p = ◌∈ᵖ eball (𝟘 {α = 𝔸})
+                (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))}
+              {q = λ a.
+                NormedSpace.exp x * (NormedSpace.exp (𝟘 + a) - NormedSpace.exp 𝟘 - ⟦ I ⟧ a)
+                ≡ᵖ NormedSpace.exp (x + a) - NormedSpace.exp x - NormedSpace.exp x • ⟦ I ⟧ a}
+              {f = 𝓝 𝟘} (Metric.eball-mem-nhds (𝟘 {α = 𝔸}) (pos_of_gt hx))
+              λ a hh.
+                rw (NormedSpace.exp-add_of_mem-ball ⦃alg𝕂𝔸 = alg𝕂𝔸⦄ hx hh,
+                    NormedSpace.exp-zero {𝔸 = 𝔸}, zero-add {M = 𝔸} a, ContinuousLinearMap.id_apply,
+                    smul-eq-mul {α = 𝔸})
+                  (in_eq (by_ring (reify terms) tt)))
+            (EventuallyEq.refl (𝓝 𝟘) λ (h : 𝔸). h))
 
 pub mod HasStrictFDerivAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {f' : StrongDual ℝ E} {x : E} (hf : HasStrictFDerivAt f f' x)
-      → HasStrictFDerivAt (λ x. Real.exp (f x)) (Real.exp (f x) • f') x
-  exp {f} {x} hf = HasStrictDerivAt.comp-HasStrictFDerivAt x (Real.HasStrictDerivAt-exp (f x)) hf
+  -- The exponential map in a commutative Banach algebra `𝔸` over a normed field `𝕂` of
+  -- characteristic zero has strict Fréchet derivative `NormedSpace.exp x • 𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸`
+  -- at any point `x` in the disk of convergence.
+  pub exp_of_mem-ball {ℓ κ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕂 : NontriviallyNormedField 𝕂⦄
+      ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
+      ⦃cz𝕂 : CharZero 𝕂⦄ {x : 𝔸}
+      (hx : x ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)))
+      → HasStrictFDerivAt {𝕜 = 𝕂} NormedSpace.exp (NormedSpace.exp x • 𝟙) x
+  exp_of_mem-ball {x} hx =
+      obtain (AnalyticAt.unfold (NormedSpace.AnalyticAt-exp_of_mem-ball x hx)) λ p hp.
+        rw
+          (HasFDerivAt.unique (HasFPowerSeriesAt.has_fderiv_at hp) (HasFDerivAt.exp_of_mem-ball hx))
+          at (HasFPowerSeriesAt.has_strict_fderiv_at hp)
 
-pub mod DifferentiableWithinAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {x : E} {s : Set E} (hf : DifferentiableWithinAt ℝ f s x)
-      → DifferentiableWithinAt ℝ (λ x. Real.exp (f x)) s x
-  exp hf =
-      HasFDerivWithinAt.differentiable_within_at (HasFDerivWithinAt.exp (has_fderiv_within_at hf))
+pub mod HasStrictDerivAt where
+  -- The exponential map in a complete normed field `𝕂` of characteristic zero has strict derivative
+  -- `NormedSpace.exp x` at any point `x` in the disk of convergence.
+  pub exp_of_mem-ball {ℓ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cpl𝕂 : CompleteSpace 𝕂⦄
+      ⦃cz𝕂 : CharZero 𝕂⦄ {x : 𝕂}
+      (hx : x ∈ eball (𝟘 {α = 𝕂}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝕂)))
+      → HasStrictDerivAt NormedSpace.exp (NormedSpace.exp x) x
+  exp_of_mem-ball {x} hx =
+      subst (λ c. HasStrictDerivAt NormedSpace.exp c x)
+        (smul_apply 𝟙 (NormedSpace.exp x) 𝟙
+          ∙ ap (NormedSpace.exp x •◌) (one_apply_eq_self 𝟙)
+          ∙ smul-eq-mul _ _
+          ∙ mul-one _)
+        (HasStrictFDerivAt.has_strict_deriv_at (HasStrictFDerivAt.exp_of_mem-ball hx))
 
-pub mod DifferentiableAt where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {x : E} (hc : DifferentiableAt ℝ f x)
-      → DifferentiableAt ℝ (λ x. Real.exp (f x)) x
-  exp hc = HasFDerivAt.differentiable_at (HasFDerivAt.exp (has_fderiv_at hc))
+pub mod HasDerivAt where
+  -- The exponential map in a complete normed field `𝕂` of characteristic zero has derivative
+  -- `NormedSpace.exp x` at any point `x` in the disk of convergence.
+  pub exp_of_mem-ball {ℓ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cpl𝕂 : CompleteSpace 𝕂⦄
+      ⦃cz𝕂 : CharZero 𝕂⦄ {x : 𝕂}
+      (hx : x ∈ eball (𝟘 {α = 𝕂}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝕂)))
+      → HasDerivAt NormedSpace.exp (NormedSpace.exp x) x
+  exp_of_mem-ball hx = HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.exp_of_mem-ball hx)
 
-pub mod DifferentiableOn where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} (hc : DifferentiableOn ℝ f s)
-      → DifferentiableOn ℝ (λ x. Real.exp (f x)) s
-  exp hc = fold λ x h. DifferentiableWithinAt.exp (DifferentiableOn.unfold hc x h)
+pub mod HasStrictDerivAt where
+  -- The exponential map in a complete normed field `𝕂` of characteristic zero has strict derivative
+  -- `𝟙` at zero, as long as it converges on a neighborhood of zero.
+  pub exp-zero_of_radius-pos {ℓ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cpl𝕂 : CompleteSpace 𝕂⦄
+      ⦃cz𝕂 : CharZero 𝕂⦄ (h : 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝕂))
+      → HasStrictDerivAt (NormedSpace.exp {𝔸 = 𝕂}) 𝟙 𝟘
+  unfolding ContinuousLinearMap.id DFunLike.coe
+  exp-zero_of_radius-pos h =
+      HasStrictFDerivAt.has_strict_deriv_at (HasStrictFDerivAt.exp-zero_of_radius-pos h)
+
+pub mod HasDerivAt where
+  -- The exponential map in a complete normed field `𝕂` of characteristic zero has derivative
+  -- `𝟙` at zero, as long as it converges on a neighborhood of zero.
+  pub exp-zero_of_radius-pos {ℓ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cpl𝕂 : CompleteSpace 𝕂⦄
+      ⦃cz𝕂 : CharZero 𝕂⦄ (h : 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝕂))
+      → HasDerivAt (NormedSpace.exp {𝔸 = 𝕂}) 𝟙 𝟘
+  exp-zero_of_radius-pos h =
+      HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.exp-zero_of_radius-pos h)
+
+pub mod HasStrictFDerivAt where
+  -- The exponential in a Banach algebra `𝔸` over `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has strict Fréchet derivative
+  -- `𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at zero.
+  pub exp-zero {ℓ κ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
+      → HasStrictFDerivAt {𝕜 = 𝕂} (NormedSpace.exp {𝔸 = 𝔸}) 𝟙 𝟘
+  exp-zero {𝕂} {𝔸} = exp-zero_of_radius-pos (NormedSpace.exp_series-radius-pos 𝕂 𝔸)
+
+pub mod HasFDerivAt where
+  -- The exponential in a Banach algebra `𝔸` over `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has Fréchet derivative
+  -- `𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at zero.
+  pub exp-zero {ℓ κ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
+      → HasFDerivAt {𝕜 = 𝕂} (NormedSpace.exp {𝔸 = 𝔸}) 𝟙 𝟘
+  exp-zero = HasStrictFDerivAt.has_fderiv_at HasStrictFDerivAt.exp-zero
+
+mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄
+    ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ {x : 𝔸} where
+  -- The exponential map in a commutative Banach algebra `𝔸` over `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has strict
+  -- Fréchet derivative `NormedSpace.exp x • 𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at any point `x`.
+  pub has_strict_fderiv_at-exp : HasStrictFDerivAt {𝕜 = 𝕂} NormedSpace.exp (NormedSpace.exp x • 𝟙) x
+  unfolding Set eball ◌∈ᵖ◌
+  has_strict_fderiv_at-exp =
+      HasStrictFDerivAt.exp_of_mem-ball
+        (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top x 𝟘))
+
+  -- The exponential map in a commutative Banach algebra `𝔸` over `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has
+  -- Fréchet derivative `NormedSpace.exp x • 𝟙 : 𝔸 →L⟨ 𝕂 ⟩ 𝔸` at any point `x`.
+  pub has_fderiv_at-exp : HasFDerivAt {𝕜 = 𝕂} NormedSpace.exp (NormedSpace.exp x • 𝟙) x
+  has_fderiv_at-exp = HasStrictFDerivAt.has_fderiv_at has_strict_fderiv_at-exp
+
+mod _ {ℓ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃rc𝕂 : RcLike 𝕂⦄ {x : 𝕂} where
+  -- The exponential map in `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has strict derivative `NormedSpace.exp x`
+  -- at any point `x`.
+  pub has_strict_deriv_at-exp : HasStrictDerivAt NormedSpace.exp (NormedSpace.exp x) x
+  unfolding Set eball ◌∈ᵖ◌
+  has_strict_deriv_at-exp = HasStrictDerivAt.exp_of_mem-ball (
+      subst (λ r. El (edist x 𝟘 <ᵖ r)) (sym (NormedSpace.exp_series-radius-eq-top 𝕂 𝕂))
+        (edist-lt-top x 𝟘))
+
+  -- The exponential map in `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has derivative `NormedSpace.exp x`
+  -- at any point `x`.
+  pub has_deriv_at-exp : HasDerivAt NormedSpace.exp (NormedSpace.exp x) x
+  has_deriv_at-exp = HasStrictDerivAt.has_deriv_at has_strict_deriv_at-exp
+
+pub mod HasStrictDerivAt where
+  -- The exponential map in `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has strict derivative `𝟙` at zero.
+  pub exp-zero {ℓ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃rc𝕂 : RcLike 𝕂⦄ → HasStrictDerivAt (NormedSpace.exp {𝔸 = 𝕂}) 𝟙 𝟘
+  exp-zero {𝕂} = exp-zero_of_radius-pos (NormedSpace.exp_series-radius-pos 𝕂 𝕂)
+
+pub mod HasDerivAt where
+  -- The exponential map in `𝕂 ≡ ℝ` or `𝕂 ≡ ℂ` has derivative `𝟙` at zero.
+  pub exp-zero {ℓ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃rc𝕂 : RcLike 𝕂⦄ → HasDerivAt (NormedSpace.exp {𝔸 = 𝕂}) 𝟙 𝟘
+  exp-zero = HasStrictDerivAt.has_deriv_at HasStrictDerivAt.exp-zero
+
+pub mod Complex where
+  pub exp-eq-exp-ℂ : exp ≡ NormedSpace.exp
+  unfolding exp'
+  exp-eq-exp-ℂ = fun_ext λ x.
+      exp_def x
+      ∙ Tendsto.nhds_unique (CauSeq.Tendsto-limit (exp' x))
+          (HasSum.Tendsto-sum_nat (Summable.has_sum (NormedSpace.exp_series-div-Summable x)))
+      ∙ sym (fun_ext⁻ NormedSpace.exp-eq-tsum-div x)
+
+pub mod Real where
+  pub exp-eq-exp-ℝ : exp ≡ NormedSpace.exp
+  exp-eq-exp-ℝ = fun_ext λ x. Complex.of_real_inj.0 (
+      Complex.of_real-exp x
+      ∙ fun_ext⁻ Complex.exp-eq-exp-ℂ (↑ℂ x)
+      ∙ sym (NormedSpace.of_real-exp-ℝ-ℝ x))
+
+pub mod HasFDerivAt where
+  mod _ {ℓ κ μ} (𝕂 : Type ℓ) ⦃c𝕂 : Coded 𝕂⦄ {𝕊 : Type κ} ⦃c𝕊 : Coded 𝕊⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cz𝕂 : CharZero 𝕂⦄ ⦃r𝕊 : NormedCommRing 𝕊⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃n𝕂𝕊 : NormedSpace 𝕂 𝕊⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃alg𝕊𝔸 : Algebra 𝕊 𝔸⦄
+      ⦃csm𝕊𝔸 : ContinuousSMul 𝕊 𝔸⦄ ⦃st𝕂 : IsScalarTower 𝕂 𝕊 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸)
+      (t : 𝕊)
+      (htx : t • x
+        ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))) where
+    -- ### Derivative of exp(ux) by `u`
+    --
+    -- Note that since for `x : 𝔸` we have `NormedRing 𝔸` not `NormedCommRing 𝔸`, we cannot deduce
+    -- these results from `exp_of_mem-ball` applied to the algebra `𝔸`.
+    --
+    -- One possible solution for that would be to apply `exp_of_mem-ball` to the
+    -- commutative elemental algebra generated by x over 𝕊.
+    --
+    -- We could also go the other way around and deduce `exp_of_mem-ball` from
+    -- `HasFDerivAt.exp-smul-const_of_mem-ball` applied with 𝔸 for 𝕊, `𝟙` for `x`, and `x` for `t`.
+    -- We prove these two lemmas independently.
+    --
+    -- A last strategy would be to deduce everything from the more general non-commutative case,
+    -- (d / dt) e^{x(t)} = ∫₀¹ e^{s x(t)} ((d / dt) e^{x(t)}) e^{(1 - s) x(t)} ds but this is harder
+    -- to prove, and typically is shown by going via these results first.
+
+    pub exp-smul-const_of_mem-ball :
+        HasFDerivAt {𝕜 = 𝕂}
+          (λ u. NormedSpace.exp (u • x))
+          (NormedSpace.exp (t • x) • ContinuousLinearMap.smul_right {S = 𝕊} 𝟙 x)
+          t
+    exp-smul-const_of_mem-ball = iff_IsLittleO-nhds-zero.1 (
+        IsLittleO.congr'
+          (IsLittleO.const-mul_left (iff_IsLittleO-nhds-zero.0 D) (NormedSpace.exp (t • x))) E
+          (EventuallyEq.refl _ _))
+      where
+        pos : 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)
+        pos =
+            let h : edist (t • x) 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸) =
+              unfold Set eball ◌∈ᵖ◌ in htx in
+            lt_of_le_of_lt zero-le h
+
+        Sa : (u : 𝕊)
+            → ⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧ u ≡ u • x
+        Sa u = ContinuousLinearMap.smul_right_apply ∙ ap (λ (z : 𝕊). z • x) (one_apply_eq_self u)
+
+        Z : ⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧ 𝟘 ≡ 𝟘
+        Z = Sa 𝟘 ∙ zero-smul 𝕊 x
+
+        H :
+            HasFDerivAt NormedSpace.exp
+              (𝟙 {α = 𝔸 →L⟨ 𝕂 ⟩ 𝔸})
+              (⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧ 𝟘)
+        H =
+            subst (λ z. HasFDerivAt NormedSpace.exp (𝟙 {α = 𝔸 →L⟨ 𝕂 ⟩ 𝔸}) z) (sym Z)
+              (exp-zero_of_radius-pos pos)
+
+        C :
+            HasFDerivAt
+              (NormedSpace.exp
+                ∘ ⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧)
+              (𝟙 {α = 𝔸 →L⟨ 𝕂 ⟩ 𝔸}
+                ∘L ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x)
+              𝟘
+        C =
+            comp {f = ⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧}
+              {f' = ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x} 𝟘 H
+              (ContinuousLinearMap.has_fderiv_at
+                (ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x))
+
+        D :
+            HasFDerivAt
+              (λ (u : 𝕊). NormedSpace.exp (u • x))
+              (ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x)
+              𝟘
+        D =
+            unfold ContinuousLinearMap.comp ContinuousLinearMap.id ContinuousLinearMap.smul_right
+              DFunLike.coe LinearMap.smul_right in
+            C
+
+        T : Tendsto (λ (h : 𝕊). h • x) (𝓝◌ {X = 𝕊} 𝟘) (𝓝◌ {X = 𝔸} 𝟘)
+        T = rw (zero-smul 𝕊 x) at (Tendsto.smul-const (Tendsto.id {x = 𝓝◌ {X = 𝕊} 𝟘}) x)
+
+        Ev :
+            set_of (λ (h : 𝕊).
+              edist (h • x) 𝟘 <ᵖ FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))
+            ∈ 𝓝◌ {X = 𝕊} 𝟘
+        Ev =
+            unfold Eventuallyᵖ eball in
+            Tendsto.eventually
+              {p = λ y. edist y 𝟘 <ᵖ FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)} T
+              unfold Eventuallyᵖ eball in Metric.eball-mem-nhds 𝟘 pos
+
+        P : (h : 𝕊)
+            → edist (h • x) 𝟘 < FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)
+            → NormedSpace.exp (t • x)
+                * (NormedSpace.exp ((𝟘 + h) • x)
+                    - NormedSpace.exp (◌•◌ {M = 𝕊} 𝟘 x)
+                    - ⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧ h)
+              ≡ NormedSpace.exp ((t + h) • x)
+                - NormedSpace.exp (t • x)
+                - ⟦ NormedSpace.exp (t • x)
+                      • ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧
+                    h
+        P h hh =
+            let hy : h • x ∈ eball 𝟘 (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)) =
+              unfold Set eball ◌∈ᵖ◌ in hh in
+            ap (λ (z : 𝔸). NormedSpace.exp (t • x) * z)
+              (ap₂ (λ (a b : 𝔸). a - b)
+                (ap₂ (λ (a b : 𝔸). a - b) (ap (λ (z : 𝕊). NormedSpace.exp (z • x)) (zero-add h))
+                  (ap NormedSpace.exp (zero-smul 𝕊 x) ∙ NormedSpace.exp-zero))
+                (Sa h))
+            ∙ mul-sub_left_distrib (NormedSpace.exp (t • x)) (NormedSpace.exp (h • x) - 𝟙) (h • x)
+            ∙ ap (λ (z : 𝔸). z - NormedSpace.exp (t • x) * (h • x))
+                (mul-sub_left_distrib (NormedSpace.exp (t • x)) (NormedSpace.exp (h • x)) 𝟙
+                  ∙ ap (λ (z : 𝔸). NormedSpace.exp (t • x) * NormedSpace.exp (h • x) - z)
+                      (mul-one (NormedSpace.exp (t • x))))
+            ∙ sym (
+                ap₂ (λ (a b : 𝔸). a - NormedSpace.exp (t • x) - b)
+                  (ap NormedSpace.exp (add-smul t h x)
+                    ∙ NormedSpace.exp-add_of_Commute_of_mem-ball {𝕂 = 𝕂}
+                        (Commute.smul_right (Commute.smul_left (Commute.refl x) t) h) htx hy)
+                  (smul_apply (ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x)
+                      (NormedSpace.exp (t • x)) h
+                    ∙ ap (λ (z : 𝔸). NormedSpace.exp (t • x) • z) (Sa h)
+                    ∙ smul-eq-mul (NormedSpace.exp (t • x)) (h • x)))
+
+        E :
+            (λ (h : 𝕊).
+              NormedSpace.exp (t • x)
+              * (NormedSpace.exp ((𝟘 + h) • x)
+                  - NormedSpace.exp (◌•◌ {M = 𝕊} 𝟘 x)
+                  - ⟦ ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧ h))
+            =ᶠ⟨ 𝓝◌ {X = 𝕊} 𝟘 ⟩ λ (h : 𝕊).
+                NormedSpace.exp ((t + h) • x)
+                - NormedSpace.exp (t • x)
+                - ⟦ NormedSpace.exp (t • x)
+                      • ContinuousLinearMap.smul_right {M₁ = 𝕊} {M₂ = 𝔸} {R = 𝕂} {S = 𝕊} 𝟙 x ⟧
+                    h
+        E =
+            unfold EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌ in
+            Filter.mp_mem {α = 𝕊} {f = 𝓝◌ {X = 𝕊} 𝟘}
+              {s = set_of λ (h : 𝕊).
+                edist (h • x) 𝟘 <ᵖ FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)}
+              Ev (Filter.univ-mem' {f = 𝓝◌ {X = 𝕊} 𝟘} λ h. in_all λ hh. in_eq (P h hh))
+
+    pub exp-smul-const_of_mem-ball' :
+        HasFDerivAt
+          (λ u. NormedSpace.exp (u • x))
+          (ContinuousLinearMap.smul_right
+            (ContinuousLinearMap.smul_right (𝟙 {α = 𝕊 →L⟨ 𝕂 ⟩ 𝕊}) x)
+            (NormedSpace.exp (t • x)))
+          t
+    unfolding Commuteᵖ ContinuousLinearMap.id ContinuousLinearMap.smul_right DFunLike.coe
+        SemiconjByᵖ
+    exp-smul-const_of_mem-ball' =
+        let e : ContinuousLinearMap.smul_right
+              (ContinuousLinearMap.smul_right (𝟙 {α = 𝕊 →L⟨ 𝕂 ⟩ 𝕊}) x) (NormedSpace.exp (t • x))
+            ≡ NormedSpace.exp (t • x) • ContinuousLinearMap.smul_right {S = 𝕊} 𝟙 x =
+          ContinuousLinearMap.ext λ t'. dec (Commute.exp_right
+              (Commute.smul_right (Commute.smul_left (Commute.refl x) t') t)) in
+        rw e exp-smul-const_of_mem-ball
+
+pub mod HasStrictFDerivAt where
+  mod _ {ℓ κ μ} (𝕂 : Type ℓ) ⦃c𝕂 : Coded 𝕂⦄ {𝕊 : Type κ} ⦃c𝕊 : Coded 𝕊⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cz𝕂 : CharZero 𝕂⦄ ⦃r𝕊 : NormedCommRing 𝕊⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃n𝕂𝕊 : NormedSpace 𝕂 𝕊⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃alg𝕊𝔸 : Algebra 𝕊 𝔸⦄
+      ⦃csm𝕊𝔸 : ContinuousSMul 𝕊 𝔸⦄ ⦃st𝕂 : IsScalarTower 𝕂 𝕊 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸)
+      (t : 𝕊)
+      (htx : t • x
+        ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))) where
+    pub exp-smul-const_of_mem-ball :
+        HasStrictFDerivAt {𝕜 = 𝕂}
+          (λ u. NormedSpace.exp (u • x))
+          (NormedSpace.exp (t • x) • ContinuousLinearMap.smul_right {S = 𝕊} 𝟙 x)
+          t
+    unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right DFunLike.coe
+    exp-smul-const_of_mem-ball =
+        obtain (AnalyticAt.unfold (NormedSpace.AnalyticAt-exp_of_mem-ball (t • x) htx)) λ p hp.
+          let d₁ = comp t (HasFPowerSeriesAt.has_strict_fderiv_at hp) (
+            ContinuousLinearMap.has_strict_fderiv_at
+              (ContinuousLinearMap.smul_right (ContinuousLinearMap.id 𝕂 𝕊) x)) in
+          rw
+            (HasFDerivAt.unique (has_fderiv_at d₁)
+              (HasFDerivAt.exp-smul-const_of_mem-ball 𝕂 x t htx))
+            at d₁
+
+    pub exp-smul-const_of_mem-ball' :
+        HasStrictFDerivAt
+          (λ u. NormedSpace.exp (u • x))
+          (ContinuousLinearMap.smul_right
+            (ContinuousLinearMap.smul_right (𝟙 {α = 𝕊 →L⟨ 𝕂 ⟩ 𝕊}) x)
+            (NormedSpace.exp (t • x)))
+          t
+    unfolding Commuteᵖ ContinuousLinearMap.id ContinuousLinearMap.smul_right DFunLike.coe
+        SemiconjByᵖ
+    exp-smul-const_of_mem-ball' =
+        subst (λ f. HasStrictFDerivAt (λ (u : 𝕊). NormedSpace.exp (u • x)) f t)
+          (sym (
+            ContinuousLinearMap.ext λ t'. dec (Commute.exp_right
+                (Commute.smul_right (Commute.smul_left (Commute.refl x) t') t))))
+          exp-smul-const_of_mem-ball
+
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cz𝕂 : CharZero 𝕂⦄ ⦃r𝔸 : NormedRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (t : 𝕂) where
+    pub exp-smul-const_of_mem-ball :
+        (htx : t • x
+          ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)))
+        → HasStrictDerivAt (λ u. NormedSpace.exp (u • x)) (NormedSpace.exp (t • x) * x) t
+    exp-smul-const_of_mem-ball h =
+        subst (λ z. HasStrictDerivAt (λ (u : 𝕂). NormedSpace.exp (u • x)) z t)
+          (smul_apply (ContinuousLinearMap.smul_right {M₁ = 𝕂} {M₂ = 𝔸} {R = 𝕂} {S = 𝕂} 𝟙 x)
+              (NormedSpace.exp (t • x)) 𝟙
+            ∙ ap (λ (z : 𝔸). NormedSpace.exp (t • x) • z)
+                (ContinuousLinearMap.smul_right_apply
+                  ∙ ap (λ (z : 𝕂). z • x) (one_apply_eq_self 𝟙)
+                  ∙ one-smul 𝕂 x)
+            ∙ smul-eq-mul (NormedSpace.exp (t • x)) x)
+          (HasStrictFDerivAt.has_strict_deriv_at
+            (HasStrictFDerivAt.exp-smul-const_of_mem-ball _ x t h))
+
+    pub exp-smul-const_of_mem-ball' :
+        (htx : t • x
+          ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸)))
+        → HasStrictDerivAt (λ u. NormedSpace.exp (u • x)) (x * NormedSpace.exp (t • x)) t
+    unfolding ContinuousLinearMap.smul_right DFunLike.coe
+    exp-smul-const_of_mem-ball' htx =
+        let e : (⟦ 𝟙 {α = 𝕂 →L⟨ 𝕂 ⟩ 𝕂} ⟧ 𝟙 • x) • NormedSpace.exp (t • x)
+            ≡ x * NormedSpace.exp (t • x) =
+          ap {A = 𝕂} (λ c. (c • x) • NormedSpace.exp (t • x))
+            (one_apply_eq_self {F = 𝕂 →L⟨ 𝕂 ⟩ 𝕂} 𝟙)
+          ∙ ap (λ y. y • NormedSpace.exp (t • x)) (one-smul 𝕂 x) in
+        subst (λ v. HasStrictDerivAt (λ u. NormedSpace.exp (u • x)) v t) e
+          (HasStrictFDerivAt.has_strict_deriv_at
+            (HasStrictFDerivAt.exp-smul-const_of_mem-ball' 𝕂 x t htx))
+
+pub mod HasDerivAt where
+  mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃f𝕂 : NontriviallyNormedField 𝕂⦄ ⦃cz𝕂 : CharZero 𝕂⦄ ⦃r𝔸 : NormedRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (t : 𝕂)
+      (htx : t • x
+        ∈ eball (𝟘 {α = 𝔸}) (FormalMultilinearSeries.radius (NormedSpace.exp_series 𝕂 𝔸))) where
+    pub exp-smul-const_of_mem-ball :
+        HasDerivAt (λ u. NormedSpace.exp (u • x)) (NormedSpace.exp (t • x) * x) t
+    exp-smul-const_of_mem-ball =
+        HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.exp-smul-const_of_mem-ball x t htx)
+
+    pub exp-smul-const_of_mem-ball' :
+        HasDerivAt (λ u. NormedSpace.exp (u • x)) (x * NormedSpace.exp (t • x)) t
+    exp-smul-const_of_mem-ball' =
+        HasStrictDerivAt.has_deriv_at (HasStrictDerivAt.exp-smul-const_of_mem-ball' x t htx)
+
+pub mod HasFDerivAt where
+  mod _ {ℓ κ μ} (𝕂 : Type ℓ) ⦃c𝕂 : Coded 𝕂⦄ {𝕊 : Type κ} ⦃c𝕊 : Coded 𝕊⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝕊 : NormedCommRing 𝕊⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕂𝕊 : NormedAlgebra 𝕂 𝕊⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃alg𝕊𝔸 : Algebra 𝕊 𝔸⦄ ⦃csm𝕊𝔸 : ContinuousSMul 𝕊 𝔸⦄
+      ⦃st𝕂 : IsScalarTower 𝕂 𝕊 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (t : 𝕊) where
+    pub exp-smul-const :
+        HasFDerivAt {𝕜 = 𝕂}
+          (λ u. NormedSpace.exp (u • x))
+          (NormedSpace.exp (t • x) • ContinuousLinearMap.smul_right {S = 𝕊} 𝟙 x)
+          t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const =
+        exp-smul-const_of_mem-ball 𝕂 x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
+
+    pub exp-smul-const' :
+        HasFDerivAt
+          (λ u. NormedSpace.exp (u • x))
+          (ContinuousLinearMap.smul_right
+            (ContinuousLinearMap.smul_right (𝟙 {α = 𝕊 →L⟨ 𝕂 ⟩ 𝕊}) x)
+            (NormedSpace.exp (t • x)))
+          t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const' =
+        exp-smul-const_of_mem-ball' 𝕂 x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
+
+pub mod HasStrictFDerivAt where
+  mod _ {ℓ κ μ} (𝕂 : Type ℓ) ⦃c𝕂 : Coded 𝕂⦄ {𝕊 : Type κ} ⦃c𝕊 : Coded 𝕊⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝕊 : NormedCommRing 𝕊⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕂𝕊 : NormedAlgebra 𝕂 𝕊⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃alg𝕊𝔸 : Algebra 𝕊 𝔸⦄ ⦃csm𝕊𝔸 : ContinuousSMul 𝕊 𝔸⦄
+      ⦃st𝕂 : IsScalarTower 𝕂 𝕊 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (t : 𝕊) where
+    pub exp-smul-const :
+        HasStrictFDerivAt {𝕜 = 𝕂}
+          (λ u. NormedSpace.exp (u • x))
+          (NormedSpace.exp (t • x) • ContinuousLinearMap.smul_right {S = 𝕊} 𝟙 x)
+          t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const =
+        exp-smul-const_of_mem-ball 𝕂 x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
+
+    pub exp-smul-const' :
+        HasStrictFDerivAt
+          (λ u. NormedSpace.exp (u • x))
+          (ContinuousLinearMap.smul_right
+            (ContinuousLinearMap.smul_right (𝟙 {α = 𝕊 →L⟨ 𝕂 ⟩ 𝕊}) x)
+            (NormedSpace.exp (t • x)))
+          t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const' =
+        exp-smul-const_of_mem-ball' 𝕂 x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
+
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (t : 𝕂) where
+    pub exp-smul-const :
+        HasStrictDerivAt (λ u. NormedSpace.exp (u • x)) (NormedSpace.exp (t • x) * x) t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const =
+        exp-smul-const_of_mem-ball x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
+
+    pub exp-smul-const' :
+        HasStrictDerivAt (λ u. NormedSpace.exp (u • x)) (x * NormedSpace.exp (t • x)) t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const' =
+        exp-smul-const_of_mem-ball' x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
+
+pub mod HasDerivAt where
+  mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (t : 𝕂) where
+    pub exp-smul-const : HasDerivAt (λ u. NormedSpace.exp (u • x)) (NormedSpace.exp (t • x) * x) t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const =
+        exp-smul-const_of_mem-ball x t
+          (rw NormedSpace.exp_series-radius-eq-top (edist-lt-top (t • x) 𝟘))
+
+    pub exp-smul-const' : HasDerivAt (λ u. NormedSpace.exp (u • x)) (x * NormedSpace.exp (t • x)) t
+    unfolding Set eball ◌∈ᵖ◌
+    exp-smul-const' =
+        exp-smul-const_of_mem-ball' x t
+          (rw (NormedSpace.exp_series-radius-eq-top 𝕂 𝔸) (edist-lt-top (t • x) 𝟘))
 
 pub mod Differentiable where
-  pub exp {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      (hc : Differentiable ℝ f)
-      → Differentiable ℝ λ (x : E). Real.exp (f x)
-  exp hc = fold λ x. DifferentiableAt.exp (Differentiable.unfold hc x)
+  pub exp-smul-const {ℓ κ} :
+      (𝕂 : Type ℓ) ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸)
+      → Differentiable 𝕂 λ (t : 𝕂). NormedSpace.exp (t • x)
+  exp-smul-const 𝕂 x = fold λ t. HasDerivAt.differentiable_at (HasDerivAt.exp-smul-const x t)
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-    {x : E} where
-  pub fderiv_within-exp :
-      {s : Set E} (hf : DifferentiableWithinAt ℝ f s x) (hxs : UniqueDiffWithinAt ℝ s x)
-      → fderiv_within ℝ (λ x. Real.exp (f x)) s x ≡ Real.exp (f x) • fderiv_within ℝ f s x
-  fderiv_within-exp hf hxs =
-      HasFDerivWithinAt.fderiv_within
-        (HasFDerivWithinAt.exp (DifferentiableWithinAt.has_fderiv_within_at hf)) hxs
+pub mod DifferentiableAt where
+  pub exp-smul-const {ℓ κ} :
+      {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedRing 𝔸⦄
+      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (x : 𝔸) (r : 𝕂)
+      → DifferentiableAt 𝕂 (λ t. NormedSpace.exp (t • x)) r
+  exp-smul-const {𝕂} x r = Differentiable.differentiable_at (Differentiable.exp-smul-const 𝕂 x)
 
-  pub fderiv-exp : (hc : DifferentiableAt ℝ f x)
-      → fderiv ℝ (λ x. Real.exp (f x)) x ≡ Real.exp (f x) • fderiv ℝ f x
-  fderiv-exp hc = HasFDerivAt.fderiv (HasFDerivAt.exp (DifferentiableAt.has_fderiv_at hc))
-
-pub iterated_deriv-exp-const-mul :
-    (n : ℕ) (c : ℝ) → iterated_deriv n (λ (s : ℝ). Real.exp (c * s)) ≡ λ s. c ^ n * Real.exp (c * s)
-iterated_deriv-exp-const-mul n c =
-    iterated_deriv-comp-const-mul Real.ContDiff-exp c
-    ∙ ap (λ h x. c ^ n * h (c * x)) (iterated_deriv-eq-iterate ∙ Real.iter-deriv-exp n)
+pub mod HasSum where
+  -- If `f` has sum `a`, then `NormedSpace.exp ∘ f` has product `NormedSpace.exp a`.
+  pub exp {ℓ κ} :
+      {𝔸 : Type ℓ} ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄
+      ⦃cpl𝔸 : CompleteSpace 𝔸⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → 𝔸} {a : 𝔸} (h : HasSumᵘ f a)
+      → HasProdᵘ (NormedSpace.exp ∘ f) (NormedSpace.exp a)
+  unfolding HasProdᵖ HasSumᵖ
+  exp {f} h = Tendsto.congr (λ s. NormedSpace.exp-sum s f) (Tendsto.exp h)
 
 -- ── rulesets
-pub ruleset simps = (DifferentiableAt.exp, DifferentiableAt.cexp, Real.Differentiable-exp,
-    fderiv-exp, Complex.deriv-exp, Complex.iter-deriv-exp, iterated_deriv-cexp-const-mul,
-    Real.DifferentiableAt-exp, Complex.Differentiable-exp, Real.deriv-exp, Real.iter-deriv-exp,
-    iterated_deriv-exp-const-mul, deriv-cexp, deriv-exp, Differentiable.cexp, Differentiable.exp,
-    Complex.DifferentiableAt-exp)
-
-pub ruleset fun_prop = (DifferentiableAt.exp, analytic_on_nhd-rexp, DifferentiableAt.cexp,
-    analytic_at-rexp, DifferentiableOn.exp, analytic_on_nhd-cexp, analytic_at-cexp,
-    Complex.ContDiff-exp, AnalyticAt.cexp, AnalyticAt.cexp', Real.ContDiff-exp, ContDiffAt.exp,
-    ContDiffAt.cexp, ContDiff.exp, ContDiff.cexp, ContDiffOn.cexp, AnalyticAt.rexp,
-    AnalyticAt.rexp', ContDiffOn.exp, Differentiable.cexp, Differentiable.exp, ContDiffWithinAt.exp,
-    ContDiffWithinAt.cexp)
+pub ruleset fun_prop = (Differentiable.exp-smul-const, DifferentiableAt.exp-smul-const)

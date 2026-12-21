@@ -1,585 +1,499 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the modules of a library pass on, by their headers alone ([`crate::passes`]).
-//!
-//! No module is checked for it. The `use` lines say what a module passes on, and where they do not tell what a name means there, nothing is said of the name.
+//! Finds the modules of a library's dependencies that export a name which a file uses and does not have in scope, or asks of another module. It reads their texts, after a check that refused such a name.
+//! (The file's own library is left out: a line to one of its modules could close a cycle. Not so where the module that was asked brings the name in itself.)
 
-pub(crate) mod homes;
-
-use super::{Header, Kept, LeafForm, Map, ModuleExports, Resolve, Rows, Tree, line_of};
+use super::{Held, Map, OfFiles, first_name, passed_on_beside};
+use crate::elab::error::ElabError;
+use crate::exports::{self, What};
 use crate::hash::TextSet;
-use crate::passes::Row;
-use crate::session::{Modules, ProjectModules};
-use crate::token::may_show_a_line;
+use crate::matter::scope::FurtherOfADottedName as Further;
+use crate::matter::scope::{Finding, Guess, Hint, Unbound};
+use crate::matter::{Added, Matter, NamedItem};
+use crate::message::{Import, Message, OwnScope, WhyNot};
+use crate::nearest::folded;
+use crate::project::Project;
+use crate::session::tree::{Found, Header};
+use crate::session::{ModuleText, Modules, found};
+use crate::token::{ESCAPE_CLOSE, ESCAPE_OPEN, is_name_char};
 use antt_terms::StackBudget;
-use antt_text::show::first_name;
-use std::sync::Arc;
+use antt_text::atoms::{atoms, canonical};
 
-/// The rows by which the module `root` and those below it pass something on. A name is followed to where it is declared, through the libraries `through`. At a module of
-/// another library it is left: the table of that library says where it goes on. Of `opts`: the stack, and the directories below the cache.
-pub fn passed_on_below(
-    root: &str,
-    through: &[String],
-    resolve: &mut Resolve<'_>,
-    opts: &crate::session::CheckOptions,
-) -> Vec<Row> {
-    let mut rows = |all: bool| {
-        let mut reader = Reader::new(Some(through.to_vec()), &[], opts.limits.stack);
-        reader.tree.below = crate::session::Lower::of(&opts.cache_below);
-        let rows = reader.below(root, resolve, all);
-        (all || !reader.tree.met_a_circle).then_some(rows)
+/// The most `use` lines that one refusal gives.
+const SHOWN: usize = 3;
+/// [`exported`] skips a text of more bytes.
+const LONGEST_TEXT: usize = 1 << 20;
+
+/// A name that is missing, and what stands before its dot.
+type Missed = (String, Option<String>);
+
+/// What `message` misses. For a name in a term, `None` if the message says more, offers a name that is in scope or has the same letters, or the name looks like a variable's.
+fn missed(message: &Message) -> Option<Missed> {
+    let Matter::Scope(found) = message.matter()? else {
+        return None;
     };
-    rows(false).or_else(|| rows(true)).expect("all were read")
-}
-
-/// What the files of `project` pass on, for a run that has plug-ins for the roots `hosts` and has read `texts`.
-pub(crate) fn passed_on_beside(
-    hosts: &[String],
-    project: &crate::project::Project,
-    texts: Kept,
-) -> OfFiles {
-    let mut resolve = ProjectModules::new(project.clone(), 0);
-    *resolve.kept().expect("it keeps what it sees") = texts;
-    OfFiles {
-        reader: Reader::new(None, hosts, StackBudget::UNLIMITED),
-        resolve,
-        rows: Map::default(),
+    match &**found {
+        Finding::NotInScope { what } if matches!(what.why, Unbound::NothingMoreIsKnown) => {
+            let name = canonical(what.name.spelled());
+            let no_near_name = match &what.guess {
+                Some(Guess::DidYouMean {
+                    name: near, add, ..
+                }) => add.is_some() && folded(near.spelled()) != folded(&name),
+                guess => guess.is_none(),
+            };
+            (no_near_name && !crate::names::like_a_variable(&name) && what.option_of.is_none())
+                .then(|| (name.into_owned(), None))
+        }
+        Finding::NoSuchName { refused, leaf, .. } => match &refused.why {
+            WhyNot::NoSuchName { name, .. } if leaf.renamed.is_none() => Some((name.clone(), None)),
+            _ => None,
+        },
+        Finding::NothingBeforeTheDotIsInScope { what }
+            if matches!(what.further, Further::PerhapsABindersDot) =>
+        {
+            let [last, before] = [&what.last, &what.before].map(|it| canonical(it.spelled()));
+            Some((last.into_owned(), Some(before.into_owned())))
+        }
+        _ => None,
     }
 }
 
-/// The rows of a project's libraries of files, as [`passed_on_below`] gives them through all libraries, found by what they denote. A library's lines are indexed once, and a name is
-/// followed when somebody asks for what it may lead to.
-pub(crate) struct OfFiles {
-    reader: Reader,
-    resolve: ProjectModules,
-    /// by a module and a name: the row, of those that have been asked for
-    rows: Map<Held, Option<Row>>,
+/// The module that `message` says keeps a name to itself, with that name; and, if a `use` line asked for it, the name that the line was to bring.
+fn kept_back(message: &Message) -> Option<(Held, Option<String>)> {
+    let Matter::Scope(found) = message.matter()? else {
+        return None;
+    };
+    let (name, hint, brings) = match &**found {
+        Finding::NoSuchName { leaf, hint, .. } => {
+            let brings = leaf.renamed.as_ref().unwrap_or(&leaf.name);
+            (&leaf.name, hint, Some(brings))
+        }
+        Finding::NoSuchNameBehindAModule { name, hint, .. } => (name, hint, None),
+        _ => return None,
+    };
+    let Hint::PrivateTo { module } = &**hint.as_ref()? else {
+        return None;
+    };
+    let plain = |it: &NamedItem| canonical(it.spelled()).into_owned();
+    let held = (module.0.whole()?.to_string(), plain(name));
+    Some((held, brings.map(plain)))
 }
 
-impl OfFiles {
-    /// Reads the headers of `libraries`. `stack`: the calling thread's.
-    pub(crate) fn read(&mut self, libraries: &[String], stack: StackBudget, each: Each<'_>) {
-        self.reader.tree.stack = stack;
-        (libraries.iter()).for_each(|it| self.reader.read(it, &mut self.resolve, each));
-    }
+/// Whether [`tell_where_names_are`] may have something to say of `refusal`.
+pub fn misses_a_name(refusal: &ElabError) -> bool {
+    missed(&refusal.message).is_some() || kept_back(&refusal.message).is_some()
+}
 
-    /// Follows the lines of what has been read, before anything is asked.
-    pub(crate) fn take_the_lines(&mut self) {
-        self.reader.take_the_lines(&mut self.resolve);
-    }
+/// Whether `name` has several runs of small letters and digits, so that it may be meant in another case, or with other joints.
+fn has_words(name: &str) -> bool {
+    let words = name.split(|c: char| !c.is_lowercase() && !c.is_ascii_digit());
+    words.filter(|word| !word.is_empty()).nth(1).is_some()
+}
 
-    /// The names that may denote the module `module`, or its item `item`, in those modules of the libraries read so far of which `counts` holds. The way there is followed through
-    /// such modules alone.
-    pub(crate) fn may_denote(
-        &self,
-        (module, item): (&str, Option<&str>),
-        counts: impl Fn(&str) -> bool,
-    ) -> Vec<Held> {
-        let lines = &self.reader.lines;
-        let Some(item) = item else {
-            let rows = lines.modules.get(module).into_iter().flatten();
-            return rows.filter(|it| counts(&it.0)).cloned().collect();
+/// `name`, and those of its parts by which an operator is looked for: the first, and each that has no letter.
+fn keys(name: &str) -> impl Iterator<Item = &str> {
+    let parts = atoms(name).enumerate();
+    let parts = parts.filter(|(k, part)| *k == 0 || !part.contains(char::is_alphabetic));
+    parts.map(|it| it.1).chain([name])
+}
+
+/// A module's name, its text, and its refusals.
+pub type Reported<'r> = (&'r str, &'r str, Vec<&'r mut ElabError>);
+
+/// Adds to each refusal of a missing name in `modules` the `use` lines that would bring the name. `stack`: the calling thread's.
+pub fn tell_where_names_are(project: &Project, stack: StackBudget, modules: Vec<Reported<'_>>) {
+    let dependencies = |from: &str| {
+        let own = project.library(first_name(from));
+        let all = own.iter().flat_map(|it| &project.libraries[*it].deps);
+        let all = (all.filter(|it| Some(**it) != own)).map(|it| &project.libraries[*it]);
+        Vec::from_iter(
+            all.filter(|it| it.src().is_some())
+                .map(|it| it.name.clone()),
+        )
+    };
+    let mut files = passed_on_beside(&[], project, Default::default());
+    files.reader.through = Some(project.libraries.iter().map(|it| it.name.clone()).collect());
+    files.reader.tree.stack = stack;
+    let mut modules = modules;
+    for it in &mut modules {
+        tell_where_kept_names_are(&mut files, it, &dependencies(it.0), stack);
+    }
+    let refusals = modules.iter().flat_map(|it| &it.2);
+    let wanted = TextSet::from_iter(refusals.filter_map(|e| Some(missed(&e.message)?.0)));
+    if wanted.is_empty() {
+        return;
+    }
+    let mut files = passed_on_beside(&[], project, Default::default());
+    let mut named = Exported::default();
+    let letters = wanted.sorted().filter(|it| has_words(it));
+    let letters = TextSet::from_iter(letters.map(|it| format!(" {}", folded(it))));
+    let mut each = |it: &ModuleText| exported(it, [&wanted, &letters], stack, &mut named);
+    (modules.iter()).for_each(|it| files.read(&dependencies(it.0), stack, &mut each));
+    (named.values_mut()).for_each(|items| items.sort_by(|a, b| a.0.cmp(&b.0)));
+    let mut homes = Homes {
+        named,
+        files,
+        stack,
+        items: Map::default(),
+    };
+    for it in modules {
+        let libraries = dependencies(it.0);
+        homes.tell(it, &libraries);
+    }
+}
+
+/// Adds the line for the item to each refusal of a name that the asked module only brings in for itself. It reads no module but those through which the name comes. Such a refusal
+/// stays on the list only if the item's own module is out of reach, so that another may pass it on.
+fn tell_where_kept_names_are(
+    files: &mut OfFiles,
+    (from, src, refusals): &mut Reported<'_>,
+    libraries: &[String],
+    stack: StackBudget,
+) {
+    let kept = |e: &&mut ElabError| kept_back(&e.message).is_some();
+    let parsed = (refusals.iter().any(kept))
+        .then(|| crate::parse_file_with(src, stack, &Default::default()).ok());
+    let Some((toks, cst)) = parsed.flatten() else {
+        return;
+    };
+    let OfFiles {
+        reader, resolve, ..
+    } = files;
+    let scope = OwnScope::of_a_text(src, &toks, &cst, &[]).among(&resolve.mounts(from));
+    let header = Header::of_cst(src, &toks, &cst);
+    let has_a_glob = header.paths.iter().any(|it| it.whole.ends_with(".*"));
+    let taken = |name: &str| {
+        let is = |t| toks.text(src, t) == name;
+        has_a_glob || scope.covers(name) || cst.binds(is) || cst.has_a_field(is)
+    };
+    // `Some(None)`: it stays on the list
+    let mut line_for = |(held, brings): (Held, Option<String>)| {
+        let meant = reader.meant((&held.0, &held.1), &held.0, true, resolve)?;
+        let [(module, item)] = &meant[..] else {
+            return None;
         };
-        let mut met = std::collections::BTreeSet::new();
-        let mut todo = vec![(module.to_string(), item.to_string())];
-        // (a name that passes on an item of another module is no item of this one)
-        todo.retain(|it| !matches!(self.rows.get(it), Some(Some(row)) if row.item.is_some()));
-        while let Some(it) = todo.pop() {
-            let leaves = lines.leaves.get(&it).into_iter().flatten();
-            let leaves = leaves.map(|(holder, name)| (holder, name));
-            let globs =
-                (lines.globs.get(&it.0).into_iter().flatten()).map(|holder| (holder, &it.1));
-            let next = leaves.chain(globs).filter(|(holder, _)| counts(holder));
-            let next = next.map(|(holder, name)| (holder.clone(), name.clone()));
-            todo.extend(next.filter(|it| met.insert(it.clone())));
-        }
-        met.into_iter().collect()
-    }
-
-    /// Whether each of `names` has been followed.
-    pub(crate) fn knows(&self, names: &[Held]) -> bool {
-        names.iter().all(|it| self.rows.contains_key(it))
-    }
-
-    /// Follows those of `names` that have not been. `stack`: the calling thread's.
-    pub(crate) fn follow(&mut self, names: &[Held], stack: StackBudget) {
-        self.reader.tree.stack = stack;
-        for it in names {
-            if !self.rows.contains_key(it) {
-                let holder = Arc::clone(&self.reader.lines.holders[&it.0]);
-                let row = self.reader.row(&holder, &it.1, &mut self.resolve);
-                self.rows.insert(it.clone(), row);
+        let library = first_name(module);
+        let built_in = library == crate::session::PRIM_MODULE_NAME;
+        let near = library == first_name(from) || libraries.iter().any(|it| it == library);
+        let free = brings.is_some() || !taken(item);
+        ((near || built_in) && module != from && free).then_some(())?;
+        if !built_in {
+            let reach = reader.tree.out_of_a_texts_reach(module, from, resolve);
+            if *module == held.0 || reach.is_some() {
+                return Some(None);
             }
+            let text = resolve.read(module).ok()?;
+            let (toks, cst) = crate::parse_file_with(&text.src, stack, &Default::default()).ok()?;
+            let mut rows = exports::list(module, &text.src, &toks, &cst).into_iter();
+            rows.find(|row| row.name == *item && !matches!(row.what, What::Field { .. }))?;
         }
-    }
-
-    /// The rows of those of `names` that have been followed and have one.
-    pub(crate) fn rows<'s>(&'s self, names: &'s [Held]) -> impl Iterator<Item = &'s Row> {
-        names.iter().filter_map(|it| self.rows.get(it)?.as_ref())
-    }
+        let mut line = Import::of(module, item);
+        line.name_as = brings.clone().filter(|it| it != item);
+        scope.spell(&mut line);
+        line.behind_package |= has_a_glob;
+        Some(Some(Added::ALibraryHasTheName {
+            name: found::spelled(crate::names::written(item).into_owned()),
+            respelled: true,
+            on_a_line: brings.is_some(),
+            lines: vec![line],
+        }))
+    };
+    refusals.retain_mut(
+        |refusal| match kept_back(&refusal.message).map(&mut line_for) {
+            Some(Some(Some(added))) => {
+                (refusal.message).adding(|| Some(added.clone()), |message| added.apply(message));
+                false
+            }
+            Some(None) => false,
+            _ => true,
+        },
+    );
 }
 
-#[cfg(test)]
-thread_local! {
-    /// the paths of all modules are followed, which must change nothing but the cost
-    pub(crate) static EVERY_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// By wanted name, the items that have it among their [`keys`]. By a space and the [`folded`] form of a wanted name that [`has_words`], the items that fold to it.
+type Exported = std::collections::BTreeMap<String, Vec<Held>>;
 
-/// Called with the text of each module that is read.
-type Each<'e> = &'e mut dyn FnMut(&crate::session::ModuleText);
-
-/// An item: a module that has it in its table, and its name there.
-type Held = (String, String);
-
-/// A module to which `mod` lines lead from its library's root.
-struct Holder {
-    name: String,
-    private_to: Option<String>,
-    /// it may have a `pub` line
-    shows: bool,
-    /// its rows that denote modules, if it shows
-    modules: Rows,
-}
-
-/// Modules, each with what it brings if its paths have been followed.
-type Walked = Vec<(Holder, Option<Arc<Brought>>)>;
-
-/// The lines of the libraries that have been read whole, by what they name.
-#[derive(Default)]
-struct Lines {
-    libraries: TextSet<String>,
-    holders: Map<String, Arc<Holder>>,
-    /// by the item that a leaf names: the module that has the leaf, and the name that it brings
-    leaves: Map<Held, Vec<Held>>,
-    /// by module: those that take it by a glob
-    globs: Map<String, Vec<String>>,
-    /// by module: the `pub` rows that denote it
-    modules: Map<String, Vec<Held>>,
-}
-
-/// By name, the globs of a module that may bring it: each one's module, and whether it is `pub`.
-type Globbed = Map<String, Vec<(String, bool)>>;
-
-/// What the `use` lines of a module bring, modules apart.
-#[derive(Default)]
-struct Brought {
-    /// each leaf: the name that it brings, whether it is `pub`, and from where. `None`: the header does not tell
-    leaves: Vec<(String, bool, Option<Held>)>,
-    /// each glob: its module, and whether it is `pub`
-    globs: Vec<(String, bool)>,
-    /// the names that `pub` leaves marked `unfoldable` bring, and the modules of such globs
-    unfoldable: TextSet<String>,
-    /// The module declares nothing that a line of it brings. (One that a plug-in builds could declare a constructor so: that is not seen.)
-    alone: bool,
-    /// A line brings syntax for which the run has no plug-in, so the module cannot be imported.
-    refused: bool,
-}
-
-struct Reader {
-    tree: Tree,
-    /// `None`: through all, and a library is read whole before a name is followed into it
-    through: Option<Vec<String>>,
-    /// the roots of plug-ins of which the resolver does not know
-    hosts: Vec<String>,
-    lines: Lines,
-    /// the libraries whose lines are yet to be taken
-    walked: Vec<(String, Walked)>,
-    brought: Map<String, Arc<Brought>>,
-    declared: Map<String, Option<Arc<TextSet<String>>>>,
-    globbed: Map<String, Arc<Globbed>>,
-    meant: Map<(Held, [bool; 2]), Option<Vec<Held>>>,
-}
-
-impl Reader {
-    fn new(through: Option<Vec<String>>, hosts: &[String], stack: StackBudget) -> Reader {
-        let mut tree = Tree::new(stack);
-        tree.for_its_rows = true;
-        Reader {
-            tree,
-            through,
-            hosts: hosts.to_vec(),
-            lines: Lines::default(),
-            walked: Vec::new(),
-            brought: Map::default(),
-            declared: Map::default(),
-            globbed: Map::default(),
-            meant: Map::default(),
+/// Whether `src` may export a name of which `is` holds. It goes by the word behind a `pub` and its marks, and by all words below a `pub data`; in doubt it says yes.
+pub(crate) fn may_export(src: &str, is: impl Fn(&str) -> bool) -> bool {
+    // (the column of the line of a `pub` that has no name yet, and that of a `pub data` whose constructors may follow)
+    let (mut marked, mut data) = (None, None);
+    let exports = |line: &str| {
+        let code = line.trim_start_matches(' ');
+        let at = line.len() - code.len();
+        if code.is_empty() || code.starts_with("--") {
+            return false;
         }
-    }
-
-    /// The next of the modules `todo`, to which its children are added.
-    fn next(
-        &mut self,
-        todo: &mut Vec<String>,
-        resolve: &mut Resolve<'_>,
-        (all, each): (bool, Each<'_>),
-    ) -> Option<Holder> {
-        let named = |it: &String| resolve.named_whole(it).is_ok();
-        let name = std::iter::from_fn(|| todo.pop()).find(named)?;
-        let private_to = self.tree.private_to(&name).map(str::to_string);
-        let mut holder = Holder {
-            name,
-            private_to,
-            shows: false,
-            modules: Rows::default(),
+        let goes_on = code.starts_with(['}', ')', ']', '⦄', '!']);
+        data = data.filter(|&column| at > column || goes_on);
+        if marked.is_none() && data.is_none() && !code.contains("pub") {
+            return false;
+        }
+        let cut = code.split(" --").next().filter(|_| !code.contains('"'));
+        let code = cut.unwrap_or(code);
+        let mut escaped = false;
+        let parts = |c| {
+            let was = std::mem::replace(&mut escaped, c != ESCAPE_CLOSE);
+            escaped &= was || c == ESCAPE_OPEN;
+            !(was || escaped || is_name_char(c))
         };
-        let name = &holder.name;
-        // (most files have no child and no `pub` line, and their headers are long)
-        let of_a_file = resolve.plugins().leave_to_a_file(name);
-        if let Some(text) = of_a_file.then(|| resolve.read(name).ok()).flatten() {
-            each(&text);
-            if !all
-                && resolve.children_given(name).is_none()
-                && let [false, shows] = may_show_a_line(&text.src)
-            {
-                self.tree.knows_of_no_line(name);
-                self.tree.show_no_row.extend((!shows).then(|| name.clone()));
-                holder.shows = shows;
-                return Some(holder);
+        let mut words = code.split(parts).filter(|it| !it.is_empty());
+        let is = |word| is(&crate::names::spelled(word));
+        code.contains("--")
+            || code.matches(ESCAPE_OPEN).count() != code.matches(ESCAPE_CLOSE).count()
+            || words.any(|word| match word {
+                "pub" | "data" => {
+                    marked = marked.filter(|it| *it < at).or(marked.map(|_| at));
+                    marked = marked.or((word == "pub").then_some(at));
+                    data = data.or(marked.filter(|_| word == "data"));
+                    false
+                }
+                "unfoldable" | "abbrev" | "axiom" | "record" | "ruleset" | "unfolding" => false,
+                "pattern" | "instance" | "instances" => is(word),
+                _ => (marked.take().is_some() || data.is_some()) && is(word),
+            })
+    };
+    src.contains("-}") || src.lines().any(exports)
+}
+
+/// Adds what `text` exports. `letters`: the keys that begin with a space.
+fn exported(
+    text: &ModuleText,
+    [wanted, letters]: [&TextSet<String>; 2],
+    stack: StackBudget,
+    to: &mut Exported,
+) {
+    let holds = |name: &str| {
+        let name = canonical(name);
+        keys(&name).any(|it| wanted.contains(it))
+            || !letters.is_empty() && letters.contains(&format!(" {}", folded(&name)))
+    };
+    if text.src.len() > LONGEST_TEXT || !may_export(&text.src, holds) {
+        return;
+    }
+    let Ok((toks, cst)) = crate::parse_file_with(&text.src, stack, &Default::default()) else {
+        return;
+    };
+    let rows = exports::list(&text.name, &text.src, &toks, &cst).into_iter();
+    for row in rows.filter(|row| !matches!(row.what, What::Field { .. })) {
+        let own = antt_text::names::bare(&row.name);
+        let by_letters = format!(" {}", folded(own));
+        let keys = keys(own).filter(|it| wanted.contains(*it));
+        for key in keys.chain(letters.contains(&by_letters).then_some(&*by_letters)) {
+            let (items, item) = (
+                to.entry(key.to_string()).or_default(),
+                (text.name.clone(), row.name.clone()),
+            );
+            if !items.contains(&item) {
+                items.push(item);
             }
         }
-        let children = self.tree.children_of(name, resolve);
-        let children = children.iter().flat_map(|all| all.iter());
-        todo.extend(children.map(|child| format!("{name}.{}", child.name)));
-        holder.shows = all || self.shows(name, resolve);
-        Some(holder)
     }
+}
 
-    /// Whether the module may have a `pub` line, by its header.
-    fn shows(&mut self, name: &str, resolve: &mut Resolve<'_>) -> bool {
-        let header = self.tree.header_of(name, resolve).ok().flatten();
-        header.is_none_or(|it| (it.paths.iter()).any(|it| it.public && it.block.is_none()))
-    }
+/// A path by which a `use` line comes to an item.
+struct Way {
+    path: String,
+    /// the module that the path names
+    module: String,
+    /// the module that a text must be able to name to write the path
+    holder: String,
+}
 
-    fn follow(&mut self, holder: &mut Holder, resolve: &mut Resolve<'_>) -> Arc<Brought> {
-        self.give_its_rows(holder, resolve);
-        self.brought_anew(&holder.name, resolve)
-    }
+/// An item's ways, and the modules that its module's `use` lines name. First the way by its own module, which loads the least, then the shortest.
+type Known = std::rc::Rc<(Vec<Way>, Vec<String>)>;
 
-    fn give_its_rows(&mut self, holder: &mut Holder, resolve: &mut Resolve<'_>) {
-        let name = &holder.name;
-        if !self.tree.shows_no_row(name, resolve) {
-            let modules = self.tree.rows_of(name, resolve).ok().flatten();
-            holder.modules = modules.unwrap_or_default();
+struct Homes {
+    files: OfFiles,
+    stack: StackBudget,
+    /// what [`exported`] found
+    named: Exported,
+    /// what [`Homes::known`] found
+    items: Map<(Held, bool), Known>,
+}
+
+impl Homes {
+    fn tell(&mut self, (from, src, refusals): Reported<'_>, libraries: &[String]) {
+        let Ok((toks, cst)) = crate::parse_file_with(src, self.stack, &Default::default()) else {
+            return;
+        };
+        if self.files.resolve.named_whole(from).is_err() {
+            return;
         }
-        // (a row that takes its module at levels is no way to the module's items at any level)
-        let header = self.tree.header_of(name, resolve).ok().flatten();
-        for path in header.iter().flat_map(|it| &it.paths) {
-            if path.may_pass {
-                Arc::make_mut(&mut holder.modules).remove(&path.local);
-            }
-        }
-    }
-
-    fn below(&mut self, root: &str, resolve: &mut Resolve<'_>, all: bool) -> Vec<Row> {
-        #[cfg(test)]
-        let all = all || EVERY_PATH.get();
-        let (mut todo, mut rows) = (vec![root.to_string()], Vec::new());
-        self.tree.asks_for_all_rows = all;
-        if !all {
-            self.walk(root, resolve, (false, &mut |_| {}));
-        }
-        while let Some(mut holder) = self.next(&mut todo, resolve, (all, &mut |_| {})) {
-            if !holder.shows {
+        let header = Header::of_cst(src, &toks, &cst);
+        // (what a glob brings may hide a library's name)
+        let has_a_glob = header.paths.iter().any(|it| it.whole.ends_with(".*"));
+        let scope = OwnScope::of_a_text(src, &toks, &cst, &[]);
+        let scope = scope.among(&self.files.resolve.mounts(from));
+        let imported = modules_of(self.found(from, &header));
+        let is = |name: &str, t| toks.text(src, t) == name;
+        let bound = std::cell::RefCell::new(TextSet::default());
+        cst.binds(|t| {
+            bound.borrow_mut().insert(toks.text(src, t));
+            false
+        });
+        let bound = bound.into_inner();
+        let own = |name: &str| {
+            scope.covers(name) || bound.contains(name) || cst.has_a_field(|t| is(name, t))
+        };
+        let mut told: Map<(Missed, bool), Option<Added>> = Map::default();
+        let mut parts = TextSet::default();
+        for refusal in refusals {
+            let Some(missed) = missed(&refusal.message) else {
+                continue;
+            };
+            // (a refused `use` line itself writes the name, so the file's own names do not rule it out)
+            let code = refusal.message.matter().map(|it| it.code());
+            let key = (missed, code == Some("module-has-no-such-name"));
+            // (the line that is advised for an operator also brings its later parts)
+            if parts.contains(&key.0.0) {
                 continue;
             }
-            self.give_its_rows(&mut holder, resolve);
-            let mut names = self.names_shown(&holder.name, resolve);
-            names.extend(holder.modules.sorted().map(|(name, _)| name.clone()));
-            names.sort();
-            names.dedup();
-            rows.extend((names.iter()).filter_map(|name| self.row(&holder, name, resolve)));
-        }
-        rows
-    }
-
-    /// Begins to take the lines of `library` into [`Reader::lines`], if they are not there. Where modules pass one another on in a circle, what the tree says of them goes by where it
-    /// entered the circle. So it begins each library with no rows kept, and what is read does not go by who asked first.
-    /// A line that is not `pub` is seen from its module and from below alone, so it leads outward only through a `pub` line there: the other modules' paths are not followed,
-    /// unless there is a circle, which they may enter.
-    fn read(&mut self, library: &str, resolve: &mut Resolve<'_>, each: Each<'_>) {
-        if self.lines.libraries.contains(library) {
-            return;
-        }
-        self.lines.libraries.insert(library.to_string());
-        let walked = self.walk(library, resolve, (false, each));
-        self.walked.push((library.to_string(), walked));
-    }
-
-    /// Finishes what [`Reader::read`] began, for the libraries that have been walked.
-    fn take_the_lines(&mut self, resolve: &mut Resolve<'_>) {
-        if self.walked.is_empty() {
-            return;
-        }
-        for (library, walked) in std::mem::take(&mut self.walked) {
-            self.tree.keep_no_rows();
-            let mut read = self.followed(walked, resolve);
-            if self.tree.met_a_circle {
-                let known = std::mem::take(&mut self.tree.show_no_row);
-                self.tree.keep_no_rows();
-                self.tree.asks_for_all_rows = true;
-                read = self.walk(&library, resolve, (true, &mut |_| {}));
-                (self.tree.show_no_row, self.tree.asks_for_all_rows) = (known, false);
-            }
-            self.index(read);
-        }
-        self.tree.keep_the_lines_alone();
-        self.tree.forget_texts();
-        self.tree.read.clear();
-    }
-
-    fn index(&mut self, read: Walked) {
-        for (holder, brought) in read {
-            let (name, brought) = (&holder.name, brought.unwrap_or_default());
-            let from_within = |leaf: &(_, _, Option<Held>)| leaf.2.iter().any(|of| of.0 == *name);
-            let all = !self.tree.has_no_child(name) || brought.leaves.iter().any(from_within);
-            for (local, public, of) in &brought.leaves {
-                if let Some(of) = of.as_ref().filter(|_| all || *public) {
-                    let by = self.lines.leaves.entry(of.clone()).or_default();
-                    by.push((name.clone(), local.clone()));
+            let added = told.entry(key).or_insert_with_key(|(missed, on_a_line)| {
+                let own = |name: &str| !on_a_line && own(name);
+                let (name, before) = missed;
+                if own(before.as_ref().unwrap_or(name)) {
+                    return None;
                 }
-            }
-            for (below, _) in &brought.globs {
-                (self.lines.globs.entry(below.clone()).or_default()).push(name.clone());
-            }
-            for (row, of) in holder.modules.sorted() {
-                if let (Some(module), true) = of {
-                    let by = self.lines.modules.entry(module.clone()).or_default();
-                    by.push((name.clone(), row.clone()));
+                let found = self.lines_for(missed, (from, &imported), libraries, &scope);
+                let meant = &found.first()?.1;
+                if before.is_none() && own(meant) {
+                    return None;
                 }
+                parts.extend(atoms(meant).skip(1).map(str::to_string));
+                let spelled_so = found.iter().filter(|(_, it)| it == meant).take(SHOWN);
+                let mut lines = Vec::from_iter(spelled_so.map(|(line, _)| line.clone()));
+                (lines.iter_mut()).for_each(|line| line.behind_package |= has_a_glob);
+                let whole = (before.iter().map(|it| format!("{it}."))).collect::<String>() + meant;
+                Some(Added::ALibraryHasTheName {
+                    name: found::spelled(crate::names::written(&whole).into_owned()),
+                    respelled: !keys(meant).any(|key| key == name),
+                    on_a_line: *on_a_line,
+                    lines,
+                })
+            });
+            if let Some(added) = added {
+                (refusal.message).adding(|| Some(added.clone()), |message| added.apply(message));
             }
-            self.lines.holders.insert(name.clone(), holder.into());
         }
     }
 
-    /// The modules at and below `root`. `all`: the paths of each are followed at its turn.
-    fn walk(
+    /// A line for each item of `libraries` that has the name among its [`keys`], or else folds alike; each with the item's name. For a dotted name the line brings a module or a block that is
+    /// named as what stands before the dot. Items outside blocks come first, and of those alike the ones whose module shares more of `imported`.
+    fn lines_for(
         &mut self,
-        root: &str,
-        resolve: &mut Resolve<'_>,
-        (all, each): (bool, Each<'_>),
-    ) -> Walked {
-        let (mut todo, mut read) = (vec![root.to_string()], Vec::new());
-        while let Some(mut holder) = self.next(&mut todo, resolve, (all, &mut *each)) {
-            let brought = all.then(|| self.follow(&mut holder, resolve));
-            read.push((holder, brought));
-        }
-        read
-    }
-
-    /// Follows the paths of the modules that show a line, and of those above them.
-    fn followed(&mut self, mut read: Walked, resolve: &mut Resolve<'_>) -> Walked {
-        let mut above = TextSet::default();
-        for (Holder { name, .. }, _) in read.iter().filter(|it| it.0.shows) {
-            above.extend((name.match_indices('.')).map(|(dot, _)| name[..dot].to_string()));
-        }
-        for (holder, brought) in &mut read {
-            if brought.is_none() && (holder.shows || above.contains(&holder.name)) {
-                *brought = Some(self.follow(holder, resolve));
+        (name, before): &Missed,
+        (from, imported): (&str, &[String]),
+        libraries: &[String],
+        scope: &OwnScope,
+    ) -> Vec<(Import, String)> {
+        let by_letters = || self.named.get(&format!(" {}", folded(name)));
+        let items = (self.named.get(name).or_else(by_letters)).cloned();
+        let mut lines = Vec::new();
+        for item in items.into_iter().flatten() {
+            let own = antt_text::names::bare(&item.1);
+            // (an operator's part does not stand behind a module's name)
+            if before.is_some() && folded(own) != folded(name) {
+                continue;
             }
-        }
-        read
-    }
-
-    /// The row of `holder` under `name`, if that means one item of another module there, or a module.
-    fn row(&mut self, holder: &Holder, name: &str, resolve: &mut Resolve<'_>) -> Option<Row> {
-        // (as a module of another library sees it: none has the empty name)
-        let items = self.meant((&holder.name, name), "", false, resolve);
-        let (module, item) = match (items.as_deref(), holder.modules.get(name)) {
-            (Some([(module, item)]), _) if *module != holder.name => (module, Some(item)),
-            (Some([]), Some((Some(module), true))) => (module, None),
-            _ => return None,
-        };
-        Some(Row {
-            module: module.clone(),
-            item: item.cloned(),
-            holder: holder.name.clone(),
-            private_to: holder.private_to.clone(),
-            unfoldable: item.is_some() && self.unfolds(&holder.name, name, resolve),
-            gives_its_levels: false,
-            spelling: name.to_string(),
-        })
-    }
-
-    /// Whether `holder` passes on with `name` the right to unfold it, if the item gives one. (A leaf so marked is refused where it has no such right to pass on.)
-    fn unfolds(&mut self, holder: &str, name: &str, resolve: &mut Resolve<'_>) -> bool {
-        let brought = self.brought(holder, resolve);
-        if brought.leaves.iter().any(|leaf| leaf.0 == name) {
-            return brought.unfoldable.contains(name);
-        }
-        let globbed = self.globbed(holder, resolve);
-        (globbed.get(name).into_iter().flatten()).any(|(below, _)| {
-            brought.unfoldable.contains(below)
-                && ((self.declared(below, resolve)).is_some_and(|all| all.contains(name))
-                    || !self.tree.stack.exhausted() && self.unfolds(below, name, resolve))
-        })
-    }
-
-    /// The names that the `pub` lines of `module` may bring.
-    fn names_shown(&mut self, module: &str, resolve: &mut Resolve<'_>) -> Vec<String> {
-        let (brought, globbed) = (self.brought(module, resolve), self.globbed(module, resolve));
-        let leaves = (brought.leaves.iter()).filter_map(|leaf| leaf.1.then_some(&leaf.0));
-        let globbed = (globbed.sorted()).filter(|(_, by)| by.iter().any(|glob| glob.1));
-        leaves.chain(globbed.map(|it| it.0)).cloned().collect()
-    }
-
-    fn globbed(&mut self, module: &str, resolve: &mut Resolve<'_>) -> Arc<Globbed> {
-        if let Some(known) = self.globbed.get(module) {
-            return Arc::clone(known);
-        }
-        let mut globbed = Globbed::default();
-        for glob in &self.brought(module, resolve).globs {
-            if self.tree.stack.exhausted() {
-                break;
+            // (for an item of named blocks the line brings the innermost)
+            let blocks = &item.1[..item.1.len() - own.len()];
+            let innermost = blocks.split('.').rfind(|it| !it.is_empty());
+            if before.is_some() && innermost.is_some() && innermost != before.as_deref() {
+                continue;
             }
-            let mut names = self.names_shown(&glob.0, resolve);
-            let declared = self.declared(&glob.0, resolve);
-            names.extend(declared.iter().flat_map(|all| all.sorted()).cloned());
-            for name in names {
-                globbed.entry(name).or_default().push(glob.clone());
-            }
+            let down = |to: &str| [to, ".", blocks].concat().trim_end_matches('.').to_string();
+            let line = |way: &Way| {
+                let mut line = match before {
+                    Some(_) => Import::module(&down(&way.module)).by_the_path(&down(&way.path)),
+                    None => Import::of(&way.module, &item.1).by_the_path(&way.path),
+                };
+                scope.spell(&mut line);
+                line
+            };
+            // (the other ways want the lines of every module that passes something on)
+            lines.extend([false, true].into_iter().find_map(|all| {
+                let known = self.known(&item, all);
+                let OfFiles {
+                    reader, resolve, ..
+                } = &mut self.files;
+                let way = known.0.iter().find(|way| {
+                    libraries.iter().any(|it| it == first_name(&way.holder))
+                        && (before.iter()).all(|it| line(way).path.rsplit('.').next() == Some(it))
+                        && (reader.tree.out_of_a_texts_reach(&way.holder, from, resolve)).is_none()
+                })?;
+                let shared = imported.iter().filter(|it| known.1.contains(it)).count();
+                let rank = (own != item.1, std::cmp::Reverse(shared), way.path.len());
+                Some((rank, line(way), own.to_string()))
+            }));
         }
-        let globbed = Arc::new(globbed);
-        (self.globbed).insert(module.to_string(), Arc::clone(&globbed));
-        globbed
+        lines.sort_by_key(|it| it.0);
+        lines.dedup_by(|a, b| a.1 == b.1);
+        lines.into_iter().map(|it| (it.1, it.2)).collect()
     }
 
-    /// The items that `name` means in the table of `holder`, as the module `from` sees it, each where it is declared. `there`: it is known to mean one. `None`: the headers do not tell.
-    fn meant(
-        &mut self,
-        (holder, name): (&str, &str),
-        from: &str,
-        there: bool,
-        resolve: &mut Resolve<'_>,
-    ) -> Option<Vec<Held>> {
-        let all = ModuleExports::seen_whole_from(holder, from);
-        let asked = ((holder.to_string(), name.to_string()), [all, there]);
-        if let Some(known) = self.meant.get(&asked) {
+    /// The ways are by the item's module; and, with `all`, by one that passes the item on under its name, and by one that has a line which passes its module on by `mod` lines alone.
+    fn known(&mut self, item: &Held, all: bool) -> Known {
+        let key = (item.clone(), all);
+        if let Some(known) = self.items.get(&key) {
             return known.clone();
         }
-        // (lines that go round in a circle tell nothing)
-        self.meant.insert(asked.clone(), None);
-        let meant = self.meant_anew((holder, name), [all, there], resolve);
-        self.meant.insert(asked, meant.clone());
-        meant
-    }
-
-    fn meant_anew(
-        &mut self,
-        (holder, name): (&str, &str),
-        [all, there]: [bool; 2],
-        resolve: &mut Resolve<'_>,
-    ) -> Option<Vec<Held>> {
-        if self.tree.stack.exhausted() {
-            return None;
+        let mut names = Vec::new();
+        if all {
+            self.files.take_the_lines();
+            names = (self.files).may_denote((&item.0, Some(&item.1)), |_| true);
+            names.retain(|it| it.1 == item.1);
+            names.extend(self.files.may_denote((&item.0, None), |_| true));
+            self.files.follow(&names, self.stack);
         }
-        let brought = self.brought(holder, resolve);
-        if brought.refused {
-            return None;
-        }
-        let (mut meant, mut covered) = (Vec::new(), false);
-        for (_, public, of) in brought.leaves.iter().filter(|leaf| leaf.0 == name) {
-            covered = true;
-            if all || *public {
-                let (module, item) = of.as_ref()?;
-                meant.extend(self.meant((module, item), holder, true, resolve)?);
+        let rows = self.files.rows(&names).filter(|row| row.module == item.0);
+        let way = |path: String, module: &str, holder: &str| Way {
+            path,
+            module: module.to_string(),
+            holder: holder.to_string(),
+        };
+        let mut ways = vec![way(item.0.clone(), &item.0, &item.0)];
+        for row in rows.cloned().collect::<Vec<_>>() {
+            let direct = |(local, it): &(String, Found)| {
+                *local == row.spelling && it.all && it.module.as_ref() == Ok(&item.0)
+            };
+            if row.item.as_ref() == Some(&item.1) {
+                ways.push(way(row.holder.clone(), &row.holder, &row.holder));
+            } else if row.item.is_none() && self.found_in(&row.holder).iter().any(direct) {
+                let path = format!("{}.{}", row.holder, row.spelling);
+                ways.push(way(path, &row.module, &row.holder));
             }
         }
-        let its_own = match there && !covered && brought.globs.is_empty() {
-            true => true,
-            false if brought.alone => false,
-            false => self.declared(holder, resolve)?.contains(name),
+        let OfFiles {
+            reader, resolve, ..
+        } = &mut self.files;
+        let mut refused = |it: &str| {
+            let header = reader.tree.header_of(it, resolve).ok().flatten();
+            header.is_some_and(|it| reader.is_refused(&it, resolve))
         };
-        meant.extend(its_own.then(|| (holder.to_string(), name.to_string())));
-        // (what a module names covers what a glob brings)
-        let children = self.tree.children_of(holder, resolve);
-        if !covered && !its_own && children.is_none_or(|all| line_of(&all, name).is_none()) {
-            let globbed = self.globbed(holder, resolve);
-            let globs = globbed.get(name).into_iter().flatten();
-            for (below, _) in globs.filter(|glob| all || glob.1) {
-                meant.extend(self.meant((below, name), "", false, resolve)?);
-            }
-        }
-        meant.sort();
-        meant.dedup();
-        Some(meant)
+        ways.retain(|way| !refused(&way.module) && !refused(&way.holder));
+        ways.sort_by_key(|way| (way.holder != item.0, way.path.len(), way.path.clone()));
+        let known = Known::new((ways, modules_of(self.found_in(&item.0))));
+        self.items.insert(key, known.clone());
+        known
     }
 
-    fn declared(
-        &mut self,
-        module: &str,
-        resolve: &mut Resolve<'_>,
-    ) -> Option<Arc<TextSet<String>>> {
-        let mut read = || {
-            Some(Arc::new(TextSet::from_iter(
-                self.tree.declared_in(module, resolve)?,
-            )))
-        };
-        let names = self.declared.entry(module.to_string());
-        names.or_insert_with(&mut read).clone()
+    /// Where each path of `header`, the module `of`'s, leads, with the name that it brings.
+    fn found(&mut self, of: &str, header: &Header) -> Vec<(String, Found)> {
+        let found = (self.files.reader.tree).find_all(header, of, &mut self.files.resolve);
+        (header.paths.iter().map(|it| it.local.clone()).zip(found)).collect()
     }
 
-    fn brought(&mut self, module: &str, resolve: &mut Resolve<'_>) -> Arc<Brought> {
-        if self.through.is_none() {
-            self.read(first_name(module), resolve, &mut |_| {});
-            self.take_the_lines(resolve);
-        }
-        match self.brought.get(module) {
-            Some(known) => Arc::clone(known),
-            None => self.brought_anew(module, resolve),
-        }
+    /// [`Homes::found`] of the header of `module`.
+    fn found_in(&mut self, module: &str) -> Vec<(String, Found)> {
+        let header = (self.files.reader.tree).header_of(module, &mut self.files.resolve);
+        (header.ok().flatten()).map_or(Vec::new(), |it| self.found(module, &it))
     }
+}
 
-    fn brought_anew(&mut self, module: &str, resolve: &mut Resolve<'_>) -> Arc<Brought> {
-        let read = (self.through.as_ref())
-            .is_none_or(|through| through.iter().any(|it| it == first_name(module)));
-        let brought = match read.then(|| self.tree.header_of(module, resolve)) {
-            Some(Ok(Some(header))) => self.brought_by(module, &header, resolve),
-            _ => Brought::default(),
-        };
-        let brought = Arc::new(brought);
-        (self.brought).insert(module.to_string(), Arc::clone(&brought));
-        brought
-    }
-
-    /// [`Brought::refused`]
-    fn is_refused(&self, header: &Header, resolve: &Resolve<'_>) -> bool {
-        let plugins = resolve.plugins();
-        let hosted = |root: &str| {
-            plugins.of_root(root).is_some() || self.hosts.iter().any(|host| host == root)
-        };
-        (header.paths.iter()).any(|path| path.syntax && !hosted(first_name(&path.whole)))
-    }
-
-    fn brought_by(&mut self, module: &str, header: &Header, resolve: &mut Resolve<'_>) -> Brought {
-        let mut brought = Brought {
-            alone: header.alone || !header.of_a_text,
-            refused: self.is_refused(header, resolve),
-            ..Brought::default()
-        };
-        let found = self.tree.find_all(header, module, resolve);
-        let found = header.paths.iter().zip(found);
-        for (path, found) in found.filter(|it| it.0.block.is_none()) {
-            if path.public && path.unfoldable {
-                let a_glob = found.denotes.as_ref().filter(|_| path.local.is_empty());
-                (brought.unfoldable).insert(a_glob.unwrap_or(&path.local).clone());
-            }
-            if path.whole.ends_with(".*") && path.local.is_empty() {
-                // (a glob takes a module below its own)
-                let below = |it: &String| it.starts_with(&format!("{module}."));
-                (brought.globs).extend(found.denotes.filter(below).map(|it| (it, path.public)));
-            } else if path.form != Some(LeafForm::Module)
-                && !(path.syntax || path.for_a_term || found.all || found.denotes.is_some())
-            {
-                let behind: Vec<&str> = path.whole.split('.').skip(found.names).collect();
-                let of = match (found.module, &behind[..]) {
-                    (Ok(holder), [name]) if !path.may_pass => Some((holder, name.to_string())),
-                    _ => None,
-                };
-                brought.leaves.push((path.local.clone(), path.public, of));
-            }
-        }
-        brought
-    }
+fn modules_of(found: Vec<(String, Found)>) -> Vec<String> {
+    found
+        .into_iter()
+        .filter_map(|it| it.1.module.ok())
+        .collect()
 }

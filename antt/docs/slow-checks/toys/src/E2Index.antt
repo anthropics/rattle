@@ -1,21 +1,43 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/2-clauses.md: a recursion on a value of an indexed type, with the indices left as variables and written as patterns.
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+-- Toy of docs/slow-checks/2-clauses.md: one long right-hand side, 64 uses of trans, under seven ways of writing the match.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data F2 {A B : Type 0} (R : A → B → Type 0) : List A → List B → Type 0 where
-  fnil : F2 R nil nil
-  fcons : {a : A} {b : B} {l₁ : List A} {l₂ : List B} → R a b → F2 R l₁ l₂ → F2 R (cons a l₁) (cons b l₂)
+trans : {A : Type 0} {a b c : A} → Id A a b → Id A b c → Id A a c
+trans {A} {a} {b} {c} p q = J A b (λ y e. Id A a y) p c q
 
-flip_value : {A B : Type 0} {R : A → B → Type 0} (l₁ : List A) (l₂ : List B) → F2 R l₁ l₂ → F2 (λ b a. R a b) l₂ l₁
-flip_value l₁ l₂ fnil = fnil
-flip_value l₁ l₂ (fcons {l₁ = xs} {l₂ = ys} h t) = fcons h (flip_value xs ys t)
+by_clauses : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+by_clauses A a p zero = trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+by_clauses A a p (suc m) = p
 
-flip_patterns : {A B : Type 0} {R : A → B → Type 0} (l₁ : List A) (l₂ : List B) → F2 R l₁ l₂ → F2 (λ b a. R a b) l₂ l₁
-flip_patterns nil nil fnil = fnil
-flip_patterns (cons x xs) (cons y ys) (fcons h t) = fcons h (flip_patterns xs ys t)
-flip_patterns nil (cons y ys) e = elim e [ ]
-flip_patterns (cons x xs) nil e = elim e [ ]
+by_flat_elim : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+by_flat_elim A a p x = elim x [ zero ↦ trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) | suc m ↦ p ]
+
+body : (A : Type 0) (a : A) (p : Id A a a) → Id A a a
+body A a p = trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+hoisted : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+hoisted A a p zero = body A a p
+hoisted A a p (suc m) = p
+
+by_where : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+by_where A a p zero = b
+  where
+    b : Id A a a
+    b = trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+by_where A a p (suc m) = p
+
+by_let : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+by_let A a p zero = let b : Id A a a = trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in b
+by_let A a p (suc m) = p
+
+nested_clauses : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+nested_clauses A a p zero = trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+nested_clauses A a p (suc zero) = p
+nested_clauses A a p (suc (suc m)) = p
+
+nested_elim : (A : Type 0) (a : A) (p : Id A a a) → ℕ → Id A a a
+nested_elim A a p x = elim x [ zero ↦ trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p (trans p p))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) | suc zero ↦ p | suc (suc m) ↦ p ]

@@ -1,15 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-mod Guarantee
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-use Rattle.compress.crate.needs {𝓁} as needs
-from Rattle.std.specs.Lemmas.Claims use only_own
+from Prim.Native.Nat use ℕ, ◌≤◌
+use Rattle.format.specs.Zlib as twin
+from native.List use length, take
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌
 
-pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
-main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
-
-pub main-returns : needs.main-returns-goal
-main-returns known _ ends = record { plain = tt; io = rw (only_own ends) grind }
+-- What `zip::compress` ensures of the bytes that it writes.
+abbrev pub Compresses : (input stream : List ℕ) → Type 0
+Compresses input stream =
+    (twin.decode stream ≡ some input)
+    × (length stream ≤ twin.stored_size (length input))
+    × (take 1 stream ≡ [ 0x78 ])

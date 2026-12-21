@@ -2,46 +2,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LinkTargets {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod MakePurchase {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
-use Rattle.specializer.crate.proofs.Graphs {𝓁} as graphs
-from Rattle.specializer.specs.Lemmas.Lists use each_set
-from Rattle.specializer.specs.Lemmas.Terms.Lists use found, in_at, same_or_set
-from native.List use length-set
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌
+from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.specializer.specs.Internal.Core use rest_of
+from Rattle.specializer.specs.Lemmas.Policy.Spending use explored, still_serves, surveyed, went_on
+from Rattle.specializer.specs.Lemmas.Sessions.Holding use opens
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use held_by, lends_itself
+from Rattle.specializer.specs.Valid.Lender use IsValidLender
+from std.Path use refl
 
-pub targets-link_targets-loop-index-preserved : goal.targets-link_targets-loop-index-preserved-goal
-targets-link_targets-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let (before, _, valid) = index-holds in
-          let edge = known.edge-edge.result in
-          let targets = known.loop-index.g-targets in
-          let edges = known.args.g.old.edges in
-          let listed =
-            in_at edges known.loop-index.index
-              (found edges known.loop-index.index known.edge-edge.ensures.found) in
-          let sets = known.put.ensures.items in
-          (record {
-            is = λ _ _. refl;
-            same_edges = refl;
-            same_length = rw sets (length-set targets edge.callee edge.target ∙ before.same_length);
-            each = λ id aim is.
-                elim (same_or_set targets edge.callee id edge.target (rw sets at is)) [
-                  | inl (here, same) ↦ inr (edge, listed, sym here, same)
-                  | inr (_, was) ↦ before.each id aim was
-                ];
-          },
-            refl,
-            graphs.with_targets (record known.args.g.old { targets = targets }) known.borrow-put.new
-              valid (rw sets (length-set targets _ _ ∙ valid.has_targets))
-              (rw sets (each_set _ _ valid.targeted _ _ known.edge-edge.ensures.ends.1)));
-    })
+pub targets-make_purchase-returns-then-wait_for_others-clause-went :
+    goal.targets-make_purchase-returns-then-wait_for_others-clause-went-goal
+targets-make_purchase-returns-then-wait_for_others-clause-went known =
+    rw (ended_at known.args.s known.end-s)
+      (surveyed known.buy-knows_cycles.ensures.went known.wait_for_others.ensures.surveys)
+
+pub targets-make_purchase-returns-then-wait_for_others-clause-valid :
+    goal.targets-make_purchase-returns-then-wait_for_others-clause-valid-goal
+targets-make_purchase-returns-then-wait_for_others-clause-valid known =
+    known.buy-knows_cycles.ensures.valid
+
+pub targets-make_purchase-point_calls-requires-clause-buyer :
+    goal.targets-make_purchase-point_calls-requires-clause-buyer-goal
+targets-make_purchase-point_calls-requires-clause-buyer known =
+    let instance valid-last : IsValidLender known.args.lender.new =
+      known.buy-knows_cycles.ensures.valid in
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let went = surveyed known.buy-knows_cycles.ensures.went known.wait_for_others.ensures.surveys in
+    (omega only (known.requires.serves.0, went.more), (rest_of known.borrow-buy-2.new,
+      held_by (still_serves went known.requires.serves.1).serves))
+
+pub targets-make_purchase-returns-clause-went : goal.targets-make_purchase-returns-clause-went-goal
+targets-make_purchase-returns-clause-went known = rw (ended_at known.args.s known.end-s) (
+    went_on (surveyed known.buy-knows_cycles.ensures.went known.wait_for_others.ensures.surveys) (
+      explored (opens refl (known.point_calls.ensures.changes _)) known.point_calls.ensures.more
+        (lends_itself known.args.lender.new)))
+
+pub targets-make_purchase-returns-clause-valid :
+    goal.targets-make_purchase-returns-clause-valid-goal
+targets-make_purchase-returns-clause-valid known = known.buy-knows_cycles.ensures.valid

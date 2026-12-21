@@ -1,120 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A load as the backend and the table runtime see it.
+-- Linking objects of either backend gives an executable of their MIR.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use load
-from Rattle.link.specs.Link use is_cache
-from Rattle.object.types use symbol-Symbol as Symbol, symbol-Symbol as Symbols
-from Rattle.runtime_theory.specs.Built use first_local
-from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
-    Mapped, cache_range, image_of, is_outside_cache, items, linked_of, settings_range
-from Rattle.runtime_theory.specs.Lemmas.Memory.Loads use settings_pass
-from Rattle.runtime_theory.specs.Lemmas.Memory.Space use
-    IsSpace, holds_settings, settings_are_in_image, tables_are_owned, tables_fit
-from Rattle.runtime_theory.specs.Lemmas.Start use Space
-from Rattle.table_linking.specs.Loaded use Loaded, executable_of
-from Rattle.tables.specs.Linking use HasConstant, HasSettings
-from Rattle.x64_linking.specs.Objects use Choices, system_call_id
-use Rattle.x64_refinement.specs.Linking as Backend
-from Rattle.x64_refinement.specs.Linking use Growth, Linking
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use ◌▹◌
+from Rattle.link.specs.Link use CanLink, definitions_of
+use Rattle.link.specs.Loading
+from Rattle.link.specs.Memory use HasProgram
+from Rattle.link.specs.Stubs use as_linked
+from Rattle.linux.specs.Executable use IsExecutableOf
+use Rattle.linux.specs.Internal.Executable as WithInstances
+from Rattle.linux.specs.Lemmas.Executable use chip_of
+from Rattle.linux.specs.Lemmas.Instances use with_no_instances
+from Rattle.linux.specs.Settings use launched
+from Rattle.object.specs.Object use Definition, Object
+from Rattle.runtime_theory.specs.Lemmas.Runs use ◌◁◌
+from Rattle.runtime_theory.specs.Lemmas.Theorem use compiled_is_executable
+from Rattle.runtime_theory.specs.Lemmas.Theorem.Compiled use IsCompiled
+from Rattle.x64_linking.specs.Fills use HoldsFills, holes_of
+from Rattle.x64_linking.specs.Foreign use HoldsForeign
+from Rattle.x64_linking.specs.Lemmas.Compiled use is_compiled
+from Rattle.x64_linking.specs.Lemmas.Loads use as_indexed
+from Rattle.x64_linking.specs.Lemmas.Locals use locals_fit
+from Rattle.x64_linking.specs.Lemmas.Serving use growth_for, serves_tables
+from Rattle.x64_linking.specs.Lemmas.Stubs use still_holds_program
+from Rattle.x64_linking.specs.Objects use Choices, FitsBackend, HoldsCode
+from Rattle.x64_linking.specs.Program use HoldsProgram
+from Rattle.x64_linking.specs.Statics use HoldsStatics
 use RattleBehavior.Behavior
-from RattleFunction.Processor use Image, Routine, Setting
-from RattleLanguage.Bytes use Range, in_range, overlap, range
-from RattleLanguage.Options use is_some
-from RattleLanguage.Value use Provenance, to_c_function, to_function
-from RattleTables.Table use or_zero
-from RattleThreads.Build use Region
-from native.List use get_elem?
-from std.Bool use false, true
-from std.List use [], ◌∷◌
+from RattleInstances.Declaring use declaring
+from RattleInstances.Program use no_instances
+from RattleLanguage.Value use fits
+from RattleMemory.Result use ◌>>=◌
+from std.Bool use true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use Option, none
-from std.Path use ap, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub IsConstantIn : Choices → Linked → Provenance → Type 0
-IsConstantIn choices linked (to_function origin callee) =
-    (origin ≡ linked.address (Symbols.Descriptors callee.id) + 8)
-    × (callee.generic_args ≡ [])
-    × (choices.tables.has_descriptor callee.id ≡ true)
-IsConstantIn _ linked (to_c_function origin id) = origin ≡ linked.address (Symbols.Function id)
-IsConstantIn _ _ _ = ⊥
+linked_run_with_copies :
+    (source : Behavior.Source) (objects : List Object) (bytes : List ℕ)
+    (holds : HoldsProgram source objects)
+    → CanLink objects
+    → Loading.IsStaticPie bytes
+    → Loading.WhenLoaded bytes (HasProgram objects)
+    → WithInstances.IsExecutableOf
+        (declaring source holds.choices.tables.copies)
+        (Loading.file_of bytes)
+linked_run_with_copies source objects bytes holds can_link is_static loads =
+    compiled_is_executable source objects bytes can_link is_static loads
+      (record {
+        main = holds.main;
+        has_main = holds.has_main;
+        by_thunk = holds.by_thunk;
+        object = holds.has_runtime.0;
+        is_linked = as_indexed _ objects holds.has_runtime.1;
+        wanted = holds.wanted;
+        names_calls = holds.names_calls;
+        foreign = holds.foreign.makes_no_system_call;
+        is_runtime = holds.has_runtime.2;
+      })
+      (locals_fit source.program objects can_link holds.code.thread_local holds.locals)
+      holds.choices.tables.copies
+      λ _ _ size is_host follows mapped same has_copies.
+        let run = launched mapped.launch size source in
+        let fits : FitsBackend run = record {
+          is_for_x86 = holds.fits.is_for_x86;
+          depth_fits = holds.fits.depth_fits;
+          has_calls = holds.fits.has_calls;
+        } in
+        let defined = ap definitions_of (sym same) in
+        let code = subst (HoldsCode source.program holds.choices) defined holds.code in
+        let ids = (holds.has_runtime.2).ids in
+        let AreFilled = λ (all : List Definition).
+          (statics : HoldsStatics source.program all) × HoldsFills source.program
+            holds.choices.tables.needs holds.choices.tables.has_globals statics.compiled ids
+            (holes_of all) in
+        let (statics, fills) = subst AreFilled defined (holds.statics,
+          subst
+            (HoldsFills source.program holds.choices.tables.needs holds.choices.tables.has_globals
+              holds.statics.compiled ids)
+            holds.has_holes holds.fills) in
+        subst⁻¹
+          (λ holes.
+            (it : IsCompiled run (chip_of is_host) mapped ids holes) × (holds.by_thunk ≡ true
+              → it.linkings.has_thunk holds.main ≡ true))
+          (holds.has_holes ∙ ap holes_of defined)
+          (is_compiled run holds.choices mapped fits code statics ids fills
+              (λ space is_space.
+                growth_for run holds.choices mapped space is_space fits code (sym has_copies))
+              (λ space is_space.
+                serves_tables run holds.choices mapped space is_space fits code (sym has_copies))
+              (chip_of is_host)
+              (record { has_features = is_host.has_features; enables_avx = is_host.enables_avx })
+              (subst (HoldsForeign source.config.uses_avx512 source.program.foreign) defined
+                holds.foreign)
+              follows,
+            holds.has_entry)
 
-share_nothing : (a b : Range)
-    → ((address : ℕ) → in_range a address ≡ true → ¬ (in_range b address ≡ true))
-    → overlap a b ≡ false
-share_nothing a b apart = grind_qf only (apart a.start, apart b.start)
+-- The last three premises are what `link` ensures.
+pub objects_run_with_copies :
+    (source : Behavior.Source) (objects : List Object) (bytes : List ℕ)
+    (holds : HoldsProgram source objects)
+    → CanLink (as_linked objects)
+    → Loading.IsStaticPie bytes
+    → Loading.WhenLoaded bytes (HasProgram (as_linked objects))
+    → WithInstances.IsExecutableOf
+        (declaring source holds.choices.tables.copies)
+        (Loading.file_of bytes)
+objects_run_with_copies source objects bytes holds can_link is_static loads =
+    let (now, same) = still_holds_program holds in
+    subst
+      (λ (it : Choices).
+        WithInstances.IsExecutableOf (declaring source it.tables.copies) (Loading.file_of bytes))
+      same (linked_run_with_copies source (as_linked objects) bytes now can_link is_static loads)
 
-abbrev pub symbols_in : Choices → Mapped → Routine → Option Symbol
-symbols_in choices mapped =
-    Backend.symbol_for system_call_id choices.tables.has_thunk
-      λ callee choice. get_elem? (callee.id ∷ mapped.instances callee) choice
-
-abbrev pub image_in : Choices → Mapped → Space → Image
-image_in choices mapped space = image_of mapped space (symbols_in choices mapped)
-
-mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : Space) where
-  abbrev pub setting_at : Region → Setting
-  setting_at region = record {
-    program = source.program;
-    image = image_in choices mapped space;
-    stack = region.stack;
-    thread_pointer = region.first_local + (2 ^ 64 - first_local (linked_of mapped));
-  }
-
-  abbrev pub any_setting : Setting
-  any_setting = setting_at (record { stack = range 0 0; locals = 0; first_local = 0 })
-
-  abbrev pub loaded_for : Loaded
-  loaded_for = record {
-    program = source.program;
-    linked = linked_of mapped;
-    cache = range space.start space.table_size;
-    shortcut_words = cache_range mapped;
-    byte = (image_in choices mapped space).bytes;
-  }
-
-  abbrev pub linking_for : Growth → Linking
-  linking_for growth = record {
-    declared = choices.declared;
-    executable = record (executable_of loaded_for choices.tables (items mapped)) {
-      copies = mapped.instances;
-    };
-    growth = growth;
-    IsConstant = IsConstantIn choices (linked_of mapped);
-    system_call_id = system_call_id;
-    has_thunk = choices.tables.has_thunk;
-  }
-
-  mod _ (is_space : IsSpace mapped space) where
-    abbrev constants : (address : ℕ) → ℕ
-    constants address = or_zero ((image_in choices mapped space).bytes address)
-
-    has_setting : (address n : ℕ)
-        → ((settings_range mapped).start ≤ address) × (address ≤ (settings_range mapped).start + 16)
-        → load 8 address constants ≡ n
-        → HasConstant (image_in choices mapped space) 8 address n
-    has_setting _ _ inside holds = record {
-      is_there = λ other above below. ap is_some (
-          settings_are_in_image mapped space (λ _. none) other
-            (grind_qf only (inside, above, below)));
-      value = holds;
-      is_mapped =
-          omega only
-            (inside, mapped.program.has_bounds.is_above_null, (settings_pass mapped).0.is_low);
-    }
-
-    pub has_settings : HasSettings (image_in choices mapped space) (linked_of mapped)
-    has_settings =
-        let holds = holds_settings mapped space is_space constants λ address inside.
-          ap or_zero (settings_are_in_image mapped space (λ _. none) address inside) in
-        (has_setting _ _ omega holds.0, has_setting _ _ omega holds.1)
-
-    pub tables_are_apart : overlap (range space.start space.table_size) (cache_range mapped) ≡ false
-    tables_are_apart =
-        share_nothing (range space.start space.table_size) (cache_range mapped)
-          λ address in_tables in_file. cc only (in_file,
-            is_outside_cache mapped (tables_are_owned mapped space is_space address in_tables).0
-              (ap is_cache mapped.has_settings.1.1))
+pub objects_are_executable :
+    (source : Behavior.Source) (objects : List Object) (bytes : List ℕ)
+    (holds : HoldsProgram source objects)
+    → holds.choices.tables.copies ≡ no_instances
+    → CanLink (as_linked objects)
+    → Loading.IsStaticPie bytes
+    → Loading.WhenLoaded bytes (HasProgram (as_linked objects))
+    → IsExecutableOf source (Loading.file_of bytes)
+objects_are_executable source objects bytes holds has_none can_link is_static loads =
+    with_no_instances source (Loading.file_of bytes) (
+      subst
+        (λ copies. WithInstances.IsExecutableOf (declaring source copies) (Loading.file_of bytes))
+        has_none (objects_run_with_copies source objects bytes holds can_link is_static loads))

@@ -2,227 +2,414 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.Return
-public import X86User.Linux.Execve.Loaded
+public import X86User.Linux.Mm.Pages
+public import X86User.Linux.Signal.Pending
+public import X86User.Machine.UserMachine
+public import X86User.Linux.Execve.Stack
 
-/-! `execve`. -/
+/-! A process just after `execve` of a file. -/
 
 @[expose] public section
 namespace X86.User.Linux
 
-/-- An aligned pointer is one load, so others may change it between reads. -/
-def readPointer (a : U64) (k : Nat) : M U64 := do
-  let copy := if a.field 0 3 == 0 then readNow else pinRead
-  pure (u64At (← copy (a + Bits.ofNat 64 (8 * k)) 8) 0)
+def Vdso.entriesAt (v : Vdso) (start : Nat) : List (U64 × Sysno) :=
+  v.entries.map fun x => (Bits.ofNat 64 (start + x.1), x.2)
 
-def countPointers (a : U64) (seen : Nat) : (left : Nat) → M Nat
-  | .zero => pure seen
-  | .succ left => do
-    match (← readPointer a seen) == 0#64 with
-    | true => pure seen
-    | false => countPointers a (seen + 1) left
+/-- What the process is given, as it sees it. -/
+structure Launch where
+  /-- The name by which the program was started (`AT_EXECFN`). -/
+  path : List Byte
+  (args env : List (List Byte))
+  /-- The soft limit (`RLIMIT_STACK`), in bytes. -/
+  stackLimit : U64
+  /-- The entries for users, groups, secure mode and features (see `auxvOn`). -/
+  auxv : Auxv
+  /-- Sets of signals. -/
+  (blocked ignored : U64)
+  seccomp : SeccompFilter
+  /-- The interpreter that Linux loads. Not used if the program names none. -/
+  interpreter : File
+  /-- No ASLR and not the legacy layout, so that `ProcessImage.Fixed` holds. False says nothing. -/
+  fixedLayout : Bool
+  /-- The descriptors that are open. -/
+  descriptors : List Nat
+  /-- New ones are the lowest, free numbers are known, and `openFiles` are followed. False says
+  nothing. -/
+  lowestFds : Bool
+  /-- The soft limit on new ones (`RLIMIT_NOFILE`), if it is to be followed. -/
+  fdLimit : Option U64
+  /-- Errors that a call with a row may get, as from a filter or a kernel built without it. -/
+  refusals : List Errno
+  /-- Users and groups are followed (`Linux/Attr`). False says nothing. -/
+  keepsIds : Bool
 
-/-- The number of pointers before a null one, cut at a number that Linux refuses. -/
-def countArgv (a : U64) : M Nat :=
-  if a == 0#64 then pure 0 else countPointers a 0 (MAX_ARG_STRINGS + 1)
+/-- No optional promise about replies is asked, and EPERM may refuse a call. -/
+def Launch.loose (l : Launch) : Bool :=
+  !l.lowestFds && l.fdLimit.isNone && l.refusals.contains EPERM && !l.keepsIds
 
-/-- Linux reads the first `count` pointers again, from the last, each followed by its string, which
-is cut at a length that Linux refuses. -/
-def pinStrings (a : U64) (later : List (List Byte)) : (count : Nat) → M (List (List Byte))
-  | .zero => pure later
-  | .succ k => do pinStrings a ((← pinString (← readPointer a k) [] MAX_ARG_STRLEN) :: later) k
+/-- The bytes of the arguments, the environment and the path. -/
+def Launch.strings (l : Launch) : Nat := (Stack.cStrings (l.args ++ l.env ++ [l.path])).length
 
-/-- The decimal digits of a number that has at most this many. -/
-def decimal (n : Nat) : (places : Nat) → List Byte
-  | .zero => []
-  | .succ places =>
-    (if n <ᵇ 10 then [] else decimal (n / 10) places) ++ [Bits.ofNat 8 (48 + n % 10)]
+/-- The most that lies above the first stack pointer: a word, the strings, a random gap, the
+platform name and the random bytes, the vectors, and two alignments. -/
+def Launch.aboveRsp (l : Launch) : Nat :=
+  8 + l.strings + (stackJitter - 1) + 23 + 8 * ((l.args ++ l.env).length + 3)
+    + 16 * (loaderAuxKeys.length + l.auxv.length) + 2 * 15
 
-/-- "/dev/fd/" -/
-def devFd : List Byte := [slash, 0x64#8, 0x65#8, 0x76#8, slash, 0x66#8, 0x64#8, slash]
+/-- The stack that `AT_MINSIGSTKSZ` asks for holds a signal frame with this XSAVE area. The rest of
+the frame has 440 bytes, and alignment takes up to 78. -/
+def Launch.minSigstackFits (l : Launch) (xsaveSize : Nat) : Bool :=
+  l.auxv.all fun y => y.1 != AT_MINSIGSTKSZ || xsaveSize + 518 ≤ᵇ y.2.toNat
 
-/-- The name that Linux gives the file. `more` is empty for `execve`, and for `execveat` starts with
-a descriptor of 32 bits, which has up to ten digits. -/
-def execPath (name : List Byte) : (more : List U64) → List Byte
-  | [] => name
-  | dirfd :: _ =>
-    if dirfd == AT_FDCWD || name.head? == some slash then name
-    else devFd ++ decimal dirfd.toNat 10 ++ if name.isEmpty then [] else slash :: name
+/-- The entries as the process finds them. Bit 1 of `AT_HWCAP2` says whether FSGSBASE is on. -/
+def Launch.auxvOn (l : Launch) (fsgsbase : Bool) : Auxv :=
+  l.auxv.map fun y => (y.1, if y.1 == AT_HWCAP2 then y.2.setBit 1 fsgsbase else y.2)
 
-/-- Unless loading fails, a sole thread hands on no descriptor that is surely closed or marked
-close-on-exec, but perhaps one for the file. -/
-def State.handsOn (x : State) : OrError Executable → Bool
-  | .error number => validErrno number
-  | .ok y =>
-    let stays := fun n => (x.fdState n != .free && (x.fdInfo n).cloexec != some true)
-      || y.auxv.contains (AT_EXECFD, Bits.ofNat 64 n)
-    x.tasks.length != 1 || y.fails || y.descriptors.all stays
+/-- The pages to which the stack can grow, counted from its top, while nothing takes the room. -/
+def Launch.stackPages (l : Launch) (c : Settings) : Nat :=
+  min l.stackLimit.toNat c.stackRoom / pageBytes
 
-/-- The real user and group stay. -/
-def fitsIds (old : Attrs) : OrError Executable → Bool
-  | .error _ => true
-  | .ok y => old.afterExec.agree (.inAuxv y.auxv)
+/-- The pages of stack that `execve` is sure to map. -/
+def Launch.mappedPages (l : Launch) : Nat :=
+  min (l.stackLimit.toNat / pageBytes) (pagesFor (8 + l.strings) + stackExpand)
 
-/-- A signal may cut the call. -/
-def sendExec (i : Nat) (path : List Byte) (args env : List (List Byte)) (more : List U64)
-    (valid : OrError Executable → Bool) : M (Option (OrError Executable)) := do
-  let x ← getModifyState (expose i)
-  let fits := fun a => valid a && x.handsOn a && fitsIds (x.task i).attrs a
-  match ← askWorld (.execve path args env more false) fits (·.signalPending i) with
-  | some a => pure (some a)
-  | none => do
-    modifyState (setSigpending i)
-    askWorld (.execve path args env more true) fits (·.dying)
+/-- The bytes below the first stack pointer that are sure to be mapped. With many arguments there
+are none. -/
+def Launch.stackBytes (l : Launch) : Nat := l.mappedPages * pageBytes - l.aboveRsp
 
-def askExec (i : Nat) (path : List Byte) (args env : List (List Byte)) (more : List U64)
-    (fits : OrError Executable → Bool) : M Executable := do
-  let a ← failOrSend (.execve path args env more false) isFailure
-    (sendExec i path args env more fits)
-  orFail (a.getD (.error EINTR))
+/-- The bytes below the first stack pointer to which the stack can grow. -/
+def Launch.stackDepth (l : Launch) (c : Settings) : Nat := l.stackPages c * pageBytes - l.aboveRsp
 
-def State.inExec (x : State) : Bool := x.groupExit.any (·.nextProgram.isSome)
+/-- The room for strings and pointers (`bprm_stack_limits`). In secure mode the limit may have been
+capped since. -/
+def Launch.argRoom (l : Launch) : Nat :=
+  let most := STK_LIM.toNat / 4 * 3
+  if l.auxv.contains (AT_SECURE, 1#64) && l.stackLimit == STK_LIM then most
+  else max (min most (l.stackLimit.toNat / 4)) ARG_MAX
 
-/-- Linux knows the signals of POSIX timers by their code alone. -/
-def withoutTimers (pending : List SigInfo) : List SigInfo :=
-  pending.filter (·.code != some SI_TIMER)
+/-- Linux counts pointers before it adds up to `addedArgs` arguments. -/
+def Launch.argsFit (l : Launch) : Bool :=
+  l.strings + 8 * ((l.args ++ l.env).length - addedArgs) ≤ᵇ l.argRoom
+    && l.auxv.length <ᵇ auxvEntries
 
-/-- Once alone, the caller takes the number of the process. -/
-def becomeLeader (i : Nat) (x : State) : State :=
-  let pending := x.pending.map fun g => { g with target := x.pid }
-  if x.inExec && x.tasks.length == 1 then
-    updateTask i (fun t => { t with tid := x.pid }) { x with pending := pending, lastMasks := [] }
-  else x
+/-- The launches that the model covers: the limit leaves room below the first stack pointer. Linux
+meets the other conditions. -/
+def Launch.valid (l : Launch) : Bool :=
+  l.aboveRsp <ᵇ l.stackLimit.toNat / pageBytes * pageBytes
+    && l.argsFit && l.minSigstackFits 512 && !l.path.contains 0#8
+    && !l.args.isEmpty && !(l.args ++ l.env).any (·.contains 0#8)
+    && l.auxv.all (!loaderAuxKeys.contains ·.1)
 
-/-- How thread `i` launches the next program. In secure mode the limit on the stack is capped. -/
-def State.nextLaunch (x : State) (i : Nat) (g : NextProgram) : Launch :=
-  let capped := g.auxv.contains (AT_SECURE, 1#64) && Bits.ult STK_LIM x.stack.limit
-  let ignores := fun signo => (x.actions.get signo).handler == SIG_IGN
-  { path := g.path, args := g.args, env := g.env
-    stackLimit := if capped then STK_LIM else x.stack.limit, auxv := g.auxv
-    blocked := g.blocked, seccomp := (x.task i).seccomp, interpreter := .ofList g.interpreter
-    ignored := sigset ((List.range' 1 SIGRTMAX).filter ignores), fixedLayout := g.fixedLayout
-    descriptors := g.descriptors, lowestFds := x.lowestFds
-    fdLimit := x.fdLimit.map (Bits.ofNat 64), refusals := x.refusals, keepsIds := x.keepsIds }
+/-- The page of `mmap_base` before ASLR lowers it. Linux keeps room for the limit, the gap and
+`shift`, from 128 MiB to five sixths of the space. -/
+def Launch.baseBelow (l : Launch) (c : Settings) (shift : Nat) : Nat :=
+  let room := l.stackLimit.toNat + c.guard * pageBytes + shift
+  pagesFor (taskSize - min (max room minStackRoom) (taskSize / 6 * 5))
 
-/-- The loaded state `new` takes the place of the current process, in unused frames. It keeps the
-number, a kill, and the pending signals except those of POSIX timers. A stop under way is lost, and
-the thread may have been woken for a signal that is gone. -/
-def stateAfterExec (i : Nat) (new x : State) : State :=
-  pruneCache { new with
-    frames := { x.frames with nextFrame := x.nextFrame + new.nextFrame }
-    vm := new.relocate x.nextFrame
-    pid := x.pid, isRoot := x.isRoot, groupExit := x.groupExit.filter (·.nextProgram.isNone)
-    threads := x.threads
-    tasks := new.tasks.map fun t =>
-      { t with thread := i, tid := x.pid, attrs := t.attrs.over (x.task i).attrs.afterExec }
-    pending := (x.pending.filter (timerOf · == none)).map fun g => { g with target := x.pid }
-    spuriouslyWoken := [i], unkillable := x.unkillable, unshared := x.unshared
-    firstThread := x.firstThread, parent := x.parent, family := x.family
-    otherSpaces := x.spacesLeft, rootStatus := x.rootStatus }
+abbrev Launch.fixedBase (l : Launch) (c : Settings) : Nat := l.baseBelow c 0
 
-/-- The last thread of a process gets a program, which is loaded as the first one is. -/
-def Loads (x : State) (i : Nat) (g : NextProgram) (y : NewImage State) : Prop :=
-  x.threads = [i] ∧
-  ∃ s : UserMachine interface State, Loaded s x.boot (.ofList g.file) (x.nextLaunch i g) ∧
-    s.threads.get 0 = .ready y.regs ∧
-    y = ⟨stateAfterExec i s.kernel x, y.regs, x.nextFrame, s.kernel.nextFrame, s.mem.contents⟩
+/-- The address of the random bytes without ASLR. The strings end a word below the top, and below
+them lie the platform name (7 bytes) and the 16 random bytes. -/
+def Launch.fixedRandom (l : Launch) : Nat := (taskSize - 8 - l.strings) / 16 * 16 - 23
 
-/-! ## What the next program gets -/
+def Launch.actions (l : Launch) : Table Signo Sigaction :=
+  .ofFn fun signo => .initial (sigismember (blockable l.ignored) signo)
 
-/-- The path is not too long, and empty only if a flag allows that. -/
-def namesFile (name : List Byte) (more : List U64) : Bool :=
-  name.length <ᵇ PATH_MAX
-    && (!name.isEmpty || has (more.getD 1 0#64) (Bits.ofNat 64 AT_EMPTY_PATH))
+def Launch.task (l : Launch) (c : Settings) (id : U64) (flags : Bits 32) : KernelTask :=
+  { KernelTask.new 0 id 0#64 (blockable l.blocked) with
+    altStack := ⟨0#64, flags, 0#64⟩, seccomp := l.seccomp
+    attrs := if l.keepsIds then .atStart c l.auxv else [] }
 
-/-- The program gets the arguments `passed`. For a script or `binfmt_misc`, two or more take the
-place of the first. -/
-def Launch.gets (l : Launch) (passed : List (List Byte)) : Bool :=
-  l.args == passed
-    || (passed.length <ᵇ l.args.length && !l.args.any (·.contains 0#8)
-      && l.args.drop (l.args.length + 1 - passed.length) == passed.drop 1)
+/-- The file parses, as does its interpreter if it names one, they fit, and the launch is valid. -/
+def loadable (f : File) (launch : Launch) : Bool :=
+  (Elf.parse f).any (fun e => e.interpreter.isNone
+      || (Elf.parseInterpreter launch.interpreter).any fun i =>
+        if i.kind == .exec then e.sparedBy f i launch.interpreter
+        else e.fitsWith i.needs && e.leavesRoom i)
+    && launch.valid
 
-/-- The strings fit, before and after Linux adds arguments, with pointers to those `passed`. -/
-def Launch.hasRoomFor (l : Launch) (passed : List (List Byte)) : Bool :=
-  (passed ++ l.env).all (·.length <ᵇ MAX_ARG_STRLEN)
-    && max l.strings { l with args := passed }.strings + 8 * (passed ++ l.env).length
-      ≤ᵇ { l with auxv := [] }.argRoom
+/-- The interpreter that is loaded for `e`. -/
+def Launch.InterpreterFor (l : Launch) (e : Elf) : Option Image → Prop
+  | none => e.interpreter = none
+  | some i => e.interpreter.isSome ∧ i.file = l.interpreter ∧
+    Elf.parseInterpreter l.interpreter = some i.elf
 
-/-- It has the entries that C libraries read, and fits beside those of the loader. -/
-def Launch.usualAuxv (l : Launch) : Bool :=
-  let keys := l.auxv.map (·.1)
-  [AT_MINSIGSTKSZ, AT_HWCAP, AT_HWCAP2, AT_UID, AT_EUID, AT_GID, AT_EGID, AT_SECURE].all
-      keys.contains
-    && !keys.any loaderAuxKeys.contains && keys.length <ᵇ auxvEntries
-    && l.auxv.contains (AT_CLKTCK, 100#64) && l.minSigstackFits 512
-    && l.auxv.all fun y => y.1 != AT_SECURE || y.2.toNat ≤ᵇ 1
+structure EntryRegs (entry : Nat) (u : UserRegs) : Prop where
+  rip : u.rip = Bits.ofNat 64 entry
+  zeroed : ∀ g, g ≠ .rsp → u.gpr.get g = 0#64
+  flags : u.flags = .ofBits 0#64
+  systemFlags : u.systemFlags = .ofBits X86_EFLAGS_IF
+  cs : u.cs = .flatCode64 (.ofBits USER_CS) ring3
+  ss : u.ss = .flatData (.ofBits USER_DS) ring3
+  data : nullDataSegments u ∧ u.fs.base = 0#64 ∧ u.gs.base = 0#64
+  floats : u.x87 = .initial ∧ u.mxcsr = .initial
+  vectors : u.vec = .const 0#512 ∧ u.mask = .const 0#64 ∧ u.tiles = .initial
+  pkru : u.pkru.slice 0 2 = 0#2
 
-/-- No arguments count as one empty string. Secure mode caps the stack only later. -/
-def fitsExec (x : State) (i : Nat) (args : List (List Byte)) (next : Executable → NextProgram) :
-    OrError Executable → Bool
-  | .error error => validErrno error
-  | .ok y =>
-    let l := { x.nextLaunch i (next y) with stackLimit := x.stack.limit }
-    let passed := if args.isEmpty then [[]] else args
-    l.gets passed && l.hasRoomFor passed && l.usualAuxv
+/-- The heap starts up to `brkShift` above this. -/
+def minBrk (program : Image) : Nat :=
+  if program.elf.kind == .dyn && program.elf.interpreter.isNone then ELF_ET_DYN_BASE + pageBytes
+  else program.stop
 
-/-! ## Starting it -/
+/-- The pages from the first segment to the last. -/
+def imageSpan (i : Image) : PageRange := .between i.start i.stop
 
-variable (scope : Scope)
+/-- The pages that Linux may leave unused when it finds room for a file. It counts empty segments,
+and may align a large file. -/
+def spareFor (i : Image) : Nat :=
+  i.elf.totalSize / pageBytes - (imageSpan i).count
+    + if i.elf.totalSize <ᵇ hugePage then 0 else hugePage / pageBytes
 
-/-- Once the other threads have ended, the next program starts or the process leaves the model. -/
-def finishExec (i : Nat) (g : NextProgram) : M UserRegs := do
-  block fun x => x.threads == [i] || (!scope.programs g && x.isRoot && x.alone)
-  let x ← get
-  if scope.programs g && x.inExec then
-    demand (loadable (.ofList g.file) (x.nextLaunch i g))
-    request (I := interface) (.exec g .execDone)
-  else .exit (.thread (processEnd i (.replaced g)))
+/-- `count` pages in a row from `low` up to `high` are outside `taken`. It is enough to try the
+places that end at `high` or where a range starts. -/
+def roomAmong (taken : List PageRange) (low high count : Nat) : Bool :=
+  (high :: taken.map (·.first)).any fun stop =>
+    low + count ≤ᵇ stop && stop ≤ᵇ high && taken.all (·.disjoint ⟨stop - count, count⟩)
 
-/-- The other threads end, and the caller takes the number of the process unless it is killed
-first. The signals of POSIX timers go before it lets go of its memory, or `later`. A failure
-kills. -/
-def beginNewExec (i : Nat) (g : NextProgram) (fails : Bool) : M UserRegs := do
-  let x ← getModifyState fun y => if y.dying then y else setGroupExit (.replaced g) y
-  failIf x.dying EAGAIN
-  unpinAndDrain
-  failIf (!(← getModifyState (becomeLeader i)).inExec) EAGAIN
-  let dropTimers := modifyState fun y => { y with pending := withoutTimers y.pending }
-  let later ← chance .timersLinger
-  when (!later) dropTimers
-  releaseThreadMemory { x.task i with tid := x.pid } (dying := true)
-  when fails (modifyState (setGroupExit (.killed SIGSEGV)))
-  syncFiles
-  when later dropTimers
-  finishExec scope i g
+/-- What Linux chooses when it loads a program. -/
+structure ProcessImage where
+  program : Image
+  interpreter : Option Image
+  pages : PageMap
+  /-- The number of frames in use. -/
+  frames : Nat
+  contents : Contents
+  regs : UserRegs
+  auxv : Auxv
+  /-- The address just above the stack. -/
+  stackTop : Nat
+  /-- The lowest page of the stack. -/
+  stackLow : Nat
+  brk : Nat
+  /-- The pages from which Linux searches for room, first down and then up. The first is zero if it
+  only searches up. -/
+  (mmapBase legacyBase : Nat)
+  vdso : PageRange
+  vdsoEntries : List (U64 × Sysno)
+  pid : U64
+  /-- The flags of the stack for handlers. -/
+  altStackFlags : Bits 32
+  xsaveSize : Nat
 
-/-- Linux reads the path first, by words of 8 bytes, if it finds memory for it. -/
-def loadNext (i : Nat) (path argv envp : U64) (more : List U64) : M UserRegs := do
-  when ((← getMm).mustFault .read path) do
-    mayFail (fail ENOMEM)
-    failIfFaults ⟨path, 8, .read⟩
-  let name ← pinString path [] PATH_MAX
-  let argc ← countArgv argv
-  let env ← pinStrings envp [] (← countArgv envp)
-  let args ← pinStrings argv [] argc
-  let next := fun (y : Executable) => NextProgram.mk (execPath name more) y.file y.interpreter
-    y.auxv y.args env 0#64 y.fixedLayout y.descriptors
-  let x ← get
-  let fits := if namesFile name more then fitsExec x i args next else isFailure
-  let y ← askExec i name args env more fits
-  beginNewExec scope i { next y with blocked := ((← get).task i).blocked } y.fails
+namespace ProcessImage
+variable (x : ProcessImage) (boot : Boot) (f : File) (launch : Launch)
 
-/-- The new program starts, or the old one gets the error. -/
-def execReturn (i : Nat) (u : UserRegs) (c : M UserRegs) : M UserRegs := do
-  match ← c.attempt with
-  | .error error => syscallReturn i u (negErrno error)
-  | .ok start => deliverSignal i start
+/-! ## The process that starts -/
 
-def execve (i : Nat) (u : UserRegs) : M UserRegs :=
-  execReturn i u (loadNext scope i (u.gpr.get .rdi) (u.gpr.get .rsi) (u.gpr.get .rdx) [])
+def imagePages : Table Nat Bool := .ofFn fun page =>
+  x.program.contains (page * pageBytes) || x.interpreter.any (·.contains (page * pageBytes))
 
-def execveat (i : Nat) (u : UserRegs) : M UserRegs := do
-  demand (!has (u.gpr.get .r8) AT_EXECVE_CHECK)
-  execReturn i u (loadNext scope i (u.gpr.get .rsi) (u.gpr.get .rdx) (u.gpr.get .r10)
-    ([Gpr.rdi, .r8].map fun g => Param.int.truncate (u.gpr.get g)))
+/-- The pages of segments that show nothing of the file. -/
+def bss : List PageRange :=
+  (x.program :: x.interpreter.toList).flatMap fun i => i.elf.segments.map fun g =>
+    .between (i.base + if g.fileSize == 0 then g.pageStart else g.addr + g.fileSize)
+      (i.base + g.pageEnd)
+
+def state : State where
+  mm :=
+    { pages := x.pages, maybeMapped := [], runEnds := (x.vdso :: x.bss).map (·.stop - 1)
+      remapping := [], expectedFaults := []
+      borrowed := .const false, hasFreed := false
+      rightsExact := .ofFn fun p => (x.pages.get p).any fun m =>
+        m.writable || (x.imagePages.get p && (m.readable || !m.executable))
+      forkAdvice := .const ⟨false, false⟩, bss := x.bss
+      nextFrame := x.frames + x.stackLow, initialFrames := ⟨0, x.frames⟩
+      immovable := [⟨x.frames, x.stackLow⟩, ⟨0, x.frames⟩], sealed := .const false
+      locked := .const false, locksNew := false
+      files := [], nextMapping := 0, lastMapping := .const 0
+      shared := .const false, pageCache := [], startBrk := x.brk, brk := x.brk
+      stack :=
+        { low := x.stackLow, top := pagesFor x.stackTop, seam := pagesFor x.stackTop
+          frames := [⟨x.frames, x.stackLow⟩]
+          mmapBase := x.mmapBase, legacyBase := x.legacyBase, limit := launch.stackLimit }
+      savedAuxv := x.auxv, futexQueue := [], piLocks := [], barriers := []
+      waitingOnMany := [], touched := .const false, mapped := 0, resident := 0
+      allocHistory := [], boot := boot }
+  signals :=
+    { actions := launch.actions, pending := [], timers := .const .once, spuriouslyWoken := []
+      picked := none, wokenFor := [], halting := [], stopped := false
+      unkillable := x.pid == 1#64, xsaveSize := x.xsaveSize, savedXsave := [] }
+  group :=
+    { pid := x.pid, isRoot := true, threads := [0]
+      tasks := [launch.task boot.settings x.pid x.altStackFlags]
+      unborn := [], lastMasks := [], lastStacks := [], groupExit := none
+      addingFilter := [], tileGrant := none, inVfork := false, madeBy := 0#64, unshared := 0#64
+      firstThread := 0, parent := none, ending := [], wakeFirst := [], endsLate := false
+      fds := some (.of (launch.descriptors.foldr (fun n t => t.set n .live) (.const .free))
+        (.of (.const ⟨none, none, some false⟩) (launch.descriptors.foldr max 0 + 1)))
+      openFiles := .empty
+      lowestFds := launch.lowestFds, fdLimit := launch.fdLimit.map (·.toNat)
+      refusals := launch.refusals, keepsIds := launch.keepsIds, readings := [] }
+  vdsoMap := { vdso := x.vdso, vdsoEntries := x.vdsoEntries, interruptedVdso := [], seeds := [] }
+  sharers := []
+  otherSpaces := []
+  rootStatus := none
+  family := .empty
+
+def machine : UserMachine interface State where
+  threads := [.ready x.regs]
+  kernel := x.state boot launch
+  mem := .initial x.contents
+  status := none
+
+/-! ## The choices that Linux may make -/
+
+def rsp : Nat := (x.regs.gpr.get .rsp).toNat
+
+def byteAt (la : Nat) : Option Byte := (x.pages.space.lookup .read la).map x.contents.get
+
+def MappedAs (la : Nat) (writable executable : Bool) : Prop :=
+  ∃ frame, x.pages.get (la / pageBytes) =
+    some { frame, readable := true, writable, executable, state := .normal }
+
+abbrev NoRights (page : Nat) : Prop :=
+  ∃ frame, x.pages.get page =
+    some { frame, readable := false, writable := false, executable := false, state := .normal }
+
+/-- The stack can reach its limit above `mmap_base`, unless the room for it is capped. -/
+def highestBase : Nat :=
+  max (x.stackTop / pageBytes - launch.stackLimit.toNat / pageBytes - boot.guard)
+    (pagesFor (taskSize - taskSize / 6 * 5))
+
+/-- Linux takes the highest room below `mmapBase`, or else the lowest from `legacyBase` up. It may
+look for `spare` pages more than it uses. -/
+def foundAt (taken : List Image) (p : PageRange) (spare : Nat) : Bool :=
+  let room := fun low high => roomAmong (taken.map imageSpan) low high (p.count + spare)
+  (p.stop ≤ᵇ x.mmapBase && !room (p.first + 1) x.mmapBase)
+    || (x.legacyBase ≤ᵇ p.first + spare && !room boot.lowestPage x.mmapBase
+      && !room x.legacyBase (p.stop - 1))
+
+/-- The segments are in place, below the stack. -/
+def SegmentsMapped (i : Image) : Prop :=
+  ∀ g a, g ∈ i.elf.segments → g.contains a → ∃ frame,
+    x.pages.get ((i.base + a) / pageBytes) =
+        some ⟨frame, g.readable, g.writable, g.executable, .normal⟩ ∧
+      x.contents.get (frame * pageBytes + (i.base + a) % pageBytes) = g.byte i.file a ∧
+      i.base + a < x.stackLow * pageBytes
+
+/-- Under a fixed program, Linux takes the start of a movable interpreter as a hint, and raises a
+low one. -/
+def atHint (i : Image) : Bool :=
+  x.program.elf.kind == .exec && i.elf.start != 0
+    && (i.base == 0 || i.start ≤ᵇ boot.lowestPage * pageBytes)
+
+structure InterpreterAt (i : Image) : Prop where
+  placed : i.base % pageBytes = 0 ∧ (i.elf.kind = .exec → i.base = 0)
+  /-- At its hint or placed like the vDSO, even between segments of the program. -/
+  found : i.elf.kind = .dyn →
+    x.atHint boot i ∨ x.foundAt boot [x.program] (imageSpan i) (spareFor i)
+  segments : x.SegmentsMapped i
+  apart : ∀ a, i.start ≤ a → a < i.stop → x.program.contains a = false
+  /-- A movable program is then moved up from `ELF_ET_DYN_BASE` at random, and down to its
+  alignment. -/
+  movable : x.program.elf.kind = .dyn →
+    ELF_ET_DYN_BASE < x.program.place + x.program.elf.maxAlignment ∧
+      x.program.place < ELF_ET_DYN_BASE + maxShift
+
+/-- The image starts at `page`, just above its data, which the space does not grant. -/
+structure VdsoAt (v : Vdso) (page : Nat) : Prop where
+  told : x.auxv.Maps AT_SYSINFO_EHDR (page * pageBytes)
+  image : ∀ i, i < v.image.size →
+    x.MappedAs (page * pageBytes + i) (writable := false) (executable := false) ∧
+    x.byteAt (page * pageBytes + i) = some (v.image.byte i)
+  pages : x.vdso.first ≤ page ∧ x.vdso.stop = page + pagesFor v.image.size
+  /-- The data comes first, and all is apart from the stack. -/
+  placed : page ≤ x.vdso.first + boot.vvar ∧ (x.vdso.stop ≤ x.stackLow ∨
+    v.aboveStack ∧ x.stackTop ≤ x.vdso.first * pageBytes)
+  data : ∀ p, x.vdso.first ≤ p → p < page → x.NoRights p
+  entries : x.vdsoEntries = v.entriesAt (page * pageBytes)
+
+def HasVdso : Option Vdso → Prop
+  | none => (∀ y, y ∈ x.auxv → y.1 ≠ AT_SYSINFO_EHDR) ∧ x.vdso = nowhere ∧ x.vdsoEntries = []
+  | some v => ∃ page, x.VdsoAt boot v page
+
+/-- The places without ASLR. -/
+structure Fixed : Prop where
+  stackTop : x.stackTop = taskSize
+  random : x.auxv.Maps AT_RANDOM launch.fixedRandom
+  rsp : x.rsp =
+    (launch.fixedRandom - (Stack.argBlock 0 launch.args launch.env x.auxv).length) / 16 * 16
+  program : x.program.elf.kind = .dyn → x.interpreter.isSome →
+    x.program.place = ELF_ET_DYN_BASE / x.program.elf.maxAlignment * x.program.elf.maxAlignment
+  heap : x.brk = minBrk x.program
+  bases : x.mmapBase = launch.fixedBase boot.settings ∧
+    x.legacyBase = TASK_UNMAPPED_BASE / pageBytes
+
+/-- What is not bounded here may be anything. -/
+structure Valid : Prop where
+  loads : loadable f launch
+  settings : boot.settings.valid
+  parsed : x.program.file = f ∧ Elf.parse f = some x.program.elf
+  interpreter : launch.InterpreterFor x.program.elf x.interpreter
+  placed : x.program.base % pageBytes = 0 ∧ (x.program.elf.kind = .exec → x.program.base = 0)
+  /-- Linux finds room for a movable file with no interpreter, then lowers it to its alignment. -/
+  found : x.program.elf.kind = .dyn → x.interpreter = none →
+    x.foundAt boot [] (imageSpan x.program)
+      (spareFor x.program + (x.program.elf.maxAlignment + x.program.elf.skew f) / pageBytes - 1)
+  aligned : x.program.elf.kind = .dyn → x.program.place % x.program.elf.maxAlignment = 0
+  segments : x.SegmentsMapped x.program
+  linked : ∀ i, x.interpreter = some i → x.InterpreterAt boot i
+  stack : ∀ a, x.stackLow * pageBytes ≤ a → a < x.stackTop →
+    x.MappedAs a (writable := true) x.program.elf.executableStack
+  only : ∀ p, (x.pages.get p).isSome → x.imagePages.get p ∨ x.vdso.contains p ∨
+    x.stackLow ≤ p ∧ p * pageBytes < x.stackTop
+  low : ∀ p, (x.pages.get p).isSome → p + 1 < userPages
+  stackHigh : taskSize ≤ x.stackTop + stackShift + stackJitter
+  stackAbove : x.stackTop ≤ x.rsp + launch.aboveRsp
+  /-- A zero byte and a word follow. -/
+  path : x.auxv.Maps AT_EXECFN (x.stackTop - 9 - launch.path.length)
+  /-- `execve` may have mapped more, as for the vectors. -/
+  stackSize : x.stackTop % pageBytes = 0 ∧ x.stackLow ≤ x.rsp / pageBytes ∧
+    x.stackLow + launch.mappedPages ≤ x.stackTop / pageBytes ∧
+    x.stackTop / pageBytes ≤ x.stackLow + launch.stackPages boot.settings ∧
+    (x.stackLow = x.rsp / pageBytes ∨
+      x.stackTop / pageBytes ≤ x.stackLow + launch.mappedPages + boot.extraStack)
+  /-- Nothing else is mapped in `stackPages` or the gap below them. -/
+  stackRoom : ∀ p, (x.pages.get p).isSome → p < x.stackLow →
+    p + boot.guard + launch.stackPages boot.settings < x.stackTop / pageBytes
+  argBlock : Stack.Initial (fun a => if a.toNat <ᵇ x.stackTop then x.byteAt a.toNat else none)
+    (x.regs.gpr.get .rsp) launch.path launch.args launch.env x.auxv
+  describes : x.auxv.Describes x.program x.interpreter
+  givenAuxv : x.auxv.filter (!loaderAuxKeys.contains ·.1) = launch.auxvOn boot.fsgsbase
+  vdso : x.HasVdso boot boot.vdsoFile
+  vdsoApart : ∀ p, x.vdso.contains p → x.imagePages.get p = false
+  vdsoFound : ∀ p, x.vdso.contains p → p < x.stackLow →
+    x.foundAt boot (x.program :: x.interpreter.toList) x.vdso 0
+  regs : EntryRegs (x.interpreter.getD x.program).entry x.regs
+  pid : isTaskId x.pid
+  /-- A new program has no tile data. A marker of four bytes may follow the area. -/
+  xsaveSize : 512 ≤ x.xsaveSize ∧ x.xsaveSize ≤ tileConfigEnd + 4 ∧
+    launch.minSigstackFits x.xsaveSize
+  heap : x.brk % pageBytes = 0 ∧ minBrk x.program ≤ x.brk ∧
+    x.brk ≤ minBrk x.program + brkShift
+  /-- ASLR moves both bases by the same distance. -/
+  mmapBase : x.mmapBase = 0 ∨ x.mmapBase ≤ x.highestBase boot launch ∧
+    (x.mmapBase = launch.fixedBase boot.settings ∨ x.mmapBase + x.legacyBase =
+      launch.baseBelow boot.settings stackShift + TASK_UNMAPPED_BASE / pageBytes)
+  legacyBase : TASK_UNMAPPED_BASE ≤ x.legacyBase * pageBytes ∧
+    x.legacyBase * pageBytes < TASK_UNMAPPED_BASE + maxShift
+  fixed : launch.fixedLayout → x.Fixed boot launch
+  /-- The other frames, with those for the stack to gain, are unused and hold zeros. -/
+  unused : (∀ p m, x.pages.get p = some m → m.frame < x.frames) ∧
+    ∀ a, x.frames * pageBytes ≤ a → x.contents.get a = 0#8
+
+end ProcessImage
+variable (s : UserMachine interface State)
+
+def State.pageIn (x : State) (space page : Nat) : Option UserPage :=
+  x.spaces[space]?.bind (·.vm.pages.get page)
+
+/-- Private pages have frames of their own, and unused frames hold zeros. -/
+structure WellFormed : Prop where
+  pages : ∀ k p m, s.kernel.pageIn k p = some m →
+    PageRange.valid ⟨p, 1⟩ ∧ m.frame < s.kernel.nextFrame
+  privateApart : ∀ k l p q m m', s.kernel.pageIn k p = some m → s.kernel.pageIn l q = some m' →
+    m.frame = m'.frame → k = l ∧ p = q ∨ s.kernel.shared.get m.frame
+  zeros : ∀ a, s.kernel.nextFrame * pageBytes ≤ a →
+    s.mem.contents.get a = 0#8 ∧ ∀ i : Nat, s.mem.avoids (.thread i) [a]
+
+/-- The process is one that `execve` of `f` may produce. -/
+def Loaded (boot : Boot) (f : File) (launch : Launch) : Prop :=
+  ∃ x : ProcessImage, x.Valid boot f launch ∧ s = x.machine boot launch ∧ WellFormed s
 
 end X86.User.Linux

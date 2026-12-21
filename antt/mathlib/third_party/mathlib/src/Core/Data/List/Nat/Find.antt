@@ -1,121 +1,343 @@
--- Copyright (c) 2024 Kim Morrison. All rights reserved.
+-- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- ### Results about `List.sum` specialized to `ℕ`
+-- # `List.insert_idx`
+--
+-- Proves various lemmas about `List.insert_idx`.
 
+from mathlib.Algebra.Arithmetic.NatOrder use is_linear_order
 from mathlib.Algebra.Arithmetic.NatPrelude use
     has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Base.Data use Bool-coded, ℕ_coded
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-from mathlib.Core.Data.List.Basic use List-has_append, List-has_membership
-from mathlib.Core.GetElem use List-has_get_elem, ◌⟬◌⟭'◌
-from mathlib.Core.Prelude use Bool-decidable_eq, Nat-has_min, Option-coded, some-at
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Option
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Core use dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right, or_commᵖ
+from mathlib.Core.Data.Order.Classes use
+    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearPreorder-to_is_preorder
+from mathlib.Core.Data.Order.Lemmas use Std-refl_le
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.GetElem use get_elem?_def, ◌⟬◌⟭'◌, ◌⟬◌⟭?
+from mathlib.Core.Prelude use Nat-dec_le, Nat-dec_lt, Nat-decidable_eq, dite, if◌then◌else◌
+from mathlib.Core.SimpLemmas use or_assocᵖ
+from mathlib.Instances.Parts.Base use basics, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, El, El-encodes, List, Option, ap, by_em, dec, in_eq, min, none, obtain₂, or_inl,
-    or_inr, out_eq, refl, some, subst, sym, true, witness₂, ℕ, ↔_trans, ∃, ∃₂, ∥∥₁_map, ∥∥₁_mere,
-    ≡_mere, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+    Coded, El, List, ap, by_em, dec, eqv, iff_by, in_eq, in_not, in_refl, none, out_eq, out_not,
+    refl, some, subst, suc, sym, zero, ℕ, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
+use std.Logic.Iff
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      drop, find?, find_idx?, length-append, take, zip_idx
-  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_left, get_elem-append_right
-  pub from mathlib.Core.Data.List.Find.List use
-      find?-eq-some_iff_append, find_idx?-cons, find_idx?-eq-find_some?-zip_idx
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use mem-take_iff_get_elem
-  pub from mathlib.Core.Data.List.TakeDrop.List use take-append-drop
-  pub from mathlib.Core.GetElem.List use get_elem-cons-drop, get_elem-cons-zero, get_elem-mem
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons, mem-consᵖ
+  pub from mathlib.Core.Data.List.Nat.Modify.List use
+      erase_idx-eq-modify_tail_idx, modify_tail_idx-id, modify_tail_idx-modify_tail_idx_self
+  pub from mathlib.Core.GetElem.List use get_elem?-eq-none
   pub from mathlib.Core.Prelude.List use length
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use find_some?, zip_idx_from
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+      erase_idx, insert_idx, modify_tail_idx, modify_tail_idx-go, tail
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt-add_of_pos_right, sub_self
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat, le_refl, zero-lt-succ
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-le-add_iff_right, le-add_right, le_of_not-lt, lt_of_succ-lt-succ, not-le
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le_of_succ-le-succ, lt_irrefl, not-lt-zero, not-succ-le-zero, zero-le
+  pub from mathlib.Core.Prelude.Nat use dec_le
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 pub mod List where
-  pub find?-eq-some_iff_get_elem-lt-length {ℓ} :
-      {α : Type ℓ} {xs : List α} (i : ℕ) (h : i < length xs) (j : ℕ) (hj : j < i) → j < length xs
-  find?-eq-some_iff_get_elem-lt-length i h j hj = omega only (nat_arith, h, hj)
+  pub length-insert_idx {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {i : ℕ} {as' : List α}
+      → length (insert_idx as' i a) ≡ (if i ≤ᵖ length as' then length as' + 1 else length as')
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go
+  length-insert_idx {i = zero} {as'} =
+      sym (ite-eq_left {h = Nat.dec_le 0 (length as')} (Nat.zero-le (length as')) {e = length as'})
+  length-insert_idx {α} {i = suc k} {as' = []} =
+      sym
+        (ite-eq_right {h = Nat.dec_le (suc k) (length {α = α} [])} (Nat.not-succ-le-zero k) {t = 1})
+  length-insert_idx {i = suc k} {as' = x ∷ t} =
+      by_em (k ≤ length t)
+        (λ c.
+          ap suc (length-insert_idx ∙ ite-eq_left c {e = length t})
+          ∙ sym (ite-eq_left ((Nat.add-le-add_iff_right {n = 1}).1 c) {e = length (x ∷ t)}))
+        λ n.
+          ap suc (length-insert_idx ∙ ite-eq_right n {t = length t + 1})
+          ∙ sym (
+              ite-eq_right ((Iff.not (Nat.add-le-add_iff_right {n = 1})).1 n)
+                {t = length (x ∷ t) + 1})
 
-  pub find?-eq-some_iff_get_elem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} {p : α → Bool} {b : α}
-      → find? p xs ≡ some b
-        ↔ p b ≡ true
-          × ∃₂ λ (i : ℕ) (h : i < length xs).
-            xs ⟬ i ⟭' h ≡ b
-            × ((j : ℕ) (hj : j < i)
-                → Bool.not (p (xs ⟬ j ⟭' find?-eq-some_iff_get_elem-lt-length i h j hj)) ≡ true)
-  find?-eq-some_iff_get_elem {α} {xs} {p} {b} =
-      ↔_trans find?-eq-some_iff_append
-        (λ (pb, e). (pb,
-            obtain₂ e λ cs ds (q, hm).
-              let hl : length cs < length xs =
-                rw (q, length-append) (Nat.lt-add_of_pos_right (Nat.zero-lt-succ (length ds))) in
-              witness₂ (length cs) hl
-                (subst (λ ys. (h : length cs < length ys) → ys ⟬ length cs ⟭' h ≡ b) (sym q)
-                    (λ h. rw (get_elem-append_right (Nat.le_refl (length cs))) (
-                      gi (b ∷ ds) (length cs - length cs) 0 (Nat.sub_self (length cs))
-                        (rw (Nat.sub_self (length cs)) (Nat.zero-lt-succ (length ds)))
-                        (Nat.zero-lt-succ (length ds))
-                      ∙ get_elem-cons-zero b ds (Nat.zero-lt-succ (length ds))))
-                    hl,
-                  λ j hj.
-                    subst (λ ys. (pf : j < length ys) → Bool.not (p (ys ⟬ j ⟭' pf)) ≡ true) (sym q)
-                      (λ pf. rw (get_elem-append_left hj) (hm _ (get_elem-mem hj)))
-                      (omega only (nat_arith, hl, hj)))),
-          λ (pb, e). (pb,
-            obtain₂ e λ i h (eb, hj).
-              let heq : take i xs ++ b ∷ drop (i + 1) xs ≡ xs =
-                rw (← eb, get_elem-cons-drop h, take-append-drop) refl in
-              witness₂ (take i xs) (drop (i + 1) xs) (sym heq,
-                λ a m. obtain₂ (mem-take_iff_get_elem.0 m) λ j hjm ej.
-                  rw (← ej) (hj j (omega only (nat_arith, dec {P = j < min i (length xs)} hjm))))))
-    where
-      gi : (l : List α) (n m : ℕ) (e : n ≡ m) (h : n < length l) (h' : m < length l)
-          → l ⟬ n ⟭' h ≡ l ⟬ m ⟭' h'
-      gi l n m e h h' =
-          subst (λ k. (hk : k < length l) → l ⟬ n ⟭' h ≡ l ⟬ k ⟭' hk) e (λ hk. refl) h'
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub insert_idx-zero : {xs : List α} {x : α} → insert_idx xs 0 x ≡ x ∷ xs
+    unfolding insert_idx modify_tail_idx modify_tail_idx-go
+    insert_idx-zero = refl
 
-  pub find_idx?-eq-some-le_of_find_idx?-eq-some {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} {p q : α → Bool}
-      (w : (x : α) → x ∈ xs → p x ≡ true → q x ≡ true) {i : ℕ} (h : find_idx? p xs ≡ some i)
-      → ∃ λ (j : ℕ). j ≤ i × find_idx? q xs ≡ some j
-  unfolding find_some? zip_idx_from
-  find_idx?-eq-some-le_of_find_idx?-eq-some {α} {xs} {p} {q} w {i} h = go xs w i h
-    where
-      IsSome : Option ℕ → Type 0
-      IsSome none = ⊥
-      IsSome (some _) = Unit
+    pub insert_idx-succ-nil : {n : ℕ} {a : α} → insert_idx [] (n + 1) a ≡ []
+    unfolding insert_idx modify_tail_idx modify_tail_idx-go
+    insert_idx-succ-nil = refl
 
-      inv :
-          (o : Option ℕ) (k : ℕ) → Option.map (◌+ 1) o ≡ some k → (m : ℕ) × (o ≡ some m × m + 1 ≡ k)
-      inv none k e = absurd (subst IsSome (sym e) tt)
-      inv (some m) k e = (m, (refl, ap (λ o. Option.get_d o 0) e))
+    pub insert_idx-succ-cons :
+        {xs : List α} {hd x : α} {i : ℕ} → insert_idx (hd ∷ xs) (i + 1) x ≡ hd ∷ insert_idx xs i x
+    unfolding insert_idx modify_tail_idx modify_tail_idx-go
+    insert_idx-succ-cons = refl
 
-      go : (ys : List α)
-          → ((x : α) → x ∈ ys → p x ≡ true → q x ≡ true)
-          → (k : ℕ) → find_idx? p ys ≡ some k
-          → ∃ λ j. j ≤ k × find_idx? q ys ≡ some j
-      go [] v k e = absurd (subst IsSome (sym e ∙ find_idx?-eq-find_some?-zip_idx) tt)
-      go (a ∷ l) v k e =
-          by_em (q a ≡ true)
-            (λ hq.
-              let z : 0 ≤ k = omega nat_arith in
-              ∣ (0, (z,
-                find_idx?-cons
-                  ∙ ite-eq_left (in_eq hq)
-                      {e = Option.map (λ i'. i' + (Nat.has_of_nat 1).of_nat) (find_idx? q l)})) ∣₁)
-            λ nq.
-              let np : ¬ El (p a ≡ᵖ true) = λ c. nq (v a (mem-cons.1 (or_inl refl)) (out_eq c)) in
-              let (m, (e1, e2)) =
-                inv (find_idx? p l) k (rw (find_idx?-cons, ite-eq_right np) at e) in
-              ∥∥₁_map (go l (λ x hx. v x (mem-cons.1 (or_inr hx))) m e1) λ (j, (hj, ej)).
-                let le : j + 1 ≤ k = omega nat_arith in
-                (j + 1, (le,
-                  find_idx?-cons
-                    ∙ ite-eq_right (λ c. nq (out_eq c)) {t = some-at (Nat.has_of_nat 0).of_nat}
-                    ∙ ap (Option.map (◌+ 1)) ej))
+    pub length-insert_idx_of_le-length : {i : ℕ} {as' : List α} (h : i ≤ length as') (a : α)
+        → length (insert_idx as' i a) ≡ length as' + 1
+    length-insert_idx_of_le-length h a = rw (length-insert_idx, ite-eq_left h) refl
+
+    pub length-insert_idx_of_length-lt : {as' : List α} {i : ℕ} (h : length as' < i) (a : α)
+        → length (insert_idx as' i a) ≡ length as'
+    length-insert_idx_of_length-lt h a = rw (length-insert_idx, ite-eq_right (Nat.not-le.1 h)) refl
+
+  pub insert_idx-erase_idx_of_ge {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {i j : ℕ} {as' : List α}
+      → i < length as'
+      → i ≤ j
+      → insert_idx (erase_idx as' i) j a ≡ erase_idx (insert_idx as' (j + 1) a) i
+  unfolding erase_idx insert_idx modify_tail_idx modify_tail_idx-go
+  insert_idx-erase_idx_of_ge {i = zero} {j = zero} {as' = []} h₁ h₂ = absurd (Nat.not-lt-zero 0 h₁)
+  insert_idx-erase_idx_of_ge {i = zero} {j = zero} {as' = y ∷ t} h₁ h₂ = refl
+  insert_idx-erase_idx_of_ge {i = zero} {j = suc k} {as' = []} h₁ h₂ = absurd (Nat.not-lt-zero 0 h₁)
+  insert_idx-erase_idx_of_ge {i = zero} {j = suc k} {as' = y ∷ t} h₁ h₂ = refl
+  insert_idx-erase_idx_of_ge {i = suc m} {j = zero} h₁ h₂ = absurd (Nat.not-succ-le-zero m h₂)
+  insert_idx-erase_idx_of_ge {i = suc m} {j = suc k} {as' = []} h₁ h₂ =
+      absurd (Nat.not-lt-zero (suc m) h₁)
+  insert_idx-erase_idx_of_ge {i = suc m} {j = suc k} {as' = y ∷ t} h₁ h₂ =
+      ap (y ∷◌) (insert_idx-erase_idx_of_ge (Nat.lt_of_succ-lt-succ h₁) (Nat.le_of_succ-le-succ h₂))
+
+  pub insert_idx-erase_idx_of_le {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {i j : ℕ} {as' : List α}
+      → i < length as'
+      → j ≤ i
+      → insert_idx (erase_idx as' i) j a ≡ erase_idx (insert_idx as' j a) (i + 1)
+  unfolding erase_idx insert_idx modify_tail_idx modify_tail_idx-go
+  insert_idx-erase_idx_of_le {j = zero} {as' = y ∷ t} h₁ h₂ = refl
+  insert_idx-erase_idx_of_le {i} {j = zero} h₁ h₂ = absurd (Nat.not-lt-zero i h₁)
+  insert_idx-erase_idx_of_le {i = zero} {j = suc k} h₁ h₂ = absurd (Nat.not-succ-le-zero k h₂)
+  insert_idx-erase_idx_of_le {i = suc m} {j = suc k} {as' = []} h₁ h₂ =
+      absurd (Nat.not-lt-zero (suc m) h₁)
+  insert_idx-erase_idx_of_le {i = suc m} {j = suc k} {as' = y ∷ t} h₁ h₂ =
+      ap (y ∷◌) (insert_idx-erase_idx_of_le (Nat.lt_of_succ-lt-succ h₁) (Nat.le_of_succ-le-succ h₂))
+
+  pub insert_idx-erase_idx {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {i : ℕ} {as' : List α} {j : ℕ} (h : i < length as')
+      → insert_idx (erase_idx as' i) j a ≡ (
+          if i ≤ᵖ j
+          then erase_idx (insert_idx as' (j + 1) a) i
+          else erase_idx (insert_idx as' j a) (i + 1))
+  insert_idx-erase_idx {i} {j} h =
+      by_em (El (i ≤ᵖ j)) (λ c. rw (ite-eq_left c) (insert_idx-erase_idx_of_ge h c))
+        λ n. let r : j ≤ i = omega nat_arith in rw (ite-eq_right n) (insert_idx-erase_idx_of_le h r)
+
+  pub insert_idx_comm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (a b : α) {i j : ℕ} {l : List α}
+      → i ≤ j
+      → j ≤ length l
+      → insert_idx (insert_idx l i a) (j + 1) b ≡ insert_idx (insert_idx l j b) i a
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go
+  insert_idx_comm a b {i = zero} h₁ h₂ = refl
+  insert_idx_comm a b {i = suc m} {j = zero} h₁ h₂ = absurd (Nat.not-succ-le-zero m h₁)
+  insert_idx_comm a b {i = suc m} {j = suc k} {l = []} h₁ h₂ = absurd (Nat.not-succ-le-zero k h₂)
+  insert_idx_comm a b {i = suc m} {j = suc k} {l = c ∷ l} h₁ h₂ =
+      ap (c ∷◌) (insert_idx_comm a b (Nat.le_of_succ-le-succ h₁) (Nat.le_of_succ-le-succ h₂))
+
+  pub mem-insert_idx {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {a b : α} {i : ℕ} {l : List α} (h : i ≤ length l)
+      → a ∈ insert_idx l i b ↔ a ≡ b ∨₁ a ∈ l
+  mem-insert_idx {i = zero} h = simp (insert_idx-zero, mem-cons) Iff.rfl
+  mem-insert_idx {i = suc n} {l = []} h = absurd (Nat.not-succ-le-zero n h)
+  mem-insert_idx {a} {b} {i = suc n} {l = a' ∷ as'} h = iff_by (
+      rw (insert_idx-succ-cons, mem-consᵖ {b = a'} {l = insert_idx as' n b} {a = a},
+        eqv (mem-insert_idx {a = a} {b = b} {i = n} {l = as'} (Nat.le_of_succ-le-succ h)),
+        ← or_assocᵖ, or_commᵖ {a = a ≡ᵖ a'} {b = a ≡ᵖ b}, or_assocᵖ, mem-consᵖ))
+
+  pub insert_idx_of_length-lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i : ℕ} (h : length l < i)
+      → insert_idx l i x ≡ l
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go
+  insert_idx_of_length-lt {l = []} {i = zero} h = absurd (Nat.lt_irrefl 0 h)
+  insert_idx_of_length-lt {l = []} {i = suc k} h = refl
+  insert_idx_of_length-lt {l = y ∷ t} {i = zero} h = absurd (Nat.not-lt-zero _ h)
+  insert_idx_of_length-lt {l = y ∷ t} {i = suc k} h =
+      ap (y ∷◌) (insert_idx_of_length-lt (Nat.lt_of_succ-lt-succ h))
+
+  pub erase_idx-insert_idx_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {i : ℕ} {l : List α} (a : α) → erase_idx (insert_idx l i a) i ≡ l
+  unfolding insert_idx tail
+  erase_idx-insert_idx_self {i} {l} a =
+      rw (erase_idx-eq-modify_tail_idx, modify_tail_idx-modify_tail_idx_self)
+        (modify_tail_idx-id i l)
+
+  pub insert_idx-length_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} → insert_idx l (length l) x ≡ l ++ x ∷ []
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go
+  insert_idx-length_self {l = []} = refl
+  insert_idx-length_self {l = a ∷ l} = ap (a ∷◌) insert_idx-length_self
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i : ℕ} where
+    pub length-le-length-insert_idx : length l ≤ length (insert_idx l i x)
+    length-le-length-insert_idx = rw length-insert_idx (
+        by_em (i ≤ length l) (λ h. rw (ite-eq_left h) (Nat.le-add_right _ 1))
+          λ n. rw (ite-eq_right λ c. n (dec c)) (Std.le_refl _))
+
+    pub length-insert_idx-le-succ : length (insert_idx l i x) ≤ length l + 1
+    length-insert_idx-le-succ = rw length-insert_idx (
+        by_em (i ≤ length l) (λ h. rw (ite-eq_left h) (Std.le_refl _))
+          λ n. rw (ite-eq_right λ c. n (dec c)) (Nat.le-add_right _ 1))
+
+    pub get_elem-insert_idx_of_lt-lt-length :
+        {j : ℕ} (hn : j < i) (hk : j < length (insert_idx l i x)) → j < length l
+    get_elem-insert_idx_of_lt-lt-length hn hk =
+        by_em (i ≤ length l)
+          (λ h. omega only (nat_arith, hn, h, rw (length-insert_idx, ite-eq_left h) at hk))
+          λ h. rw (length-insert_idx, ite-eq_right h) at hk
+
+  pub get_elem-insert_idx_of_lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i j : ℕ} (hn : j < i)
+      (hk : j < length (insert_idx l i x))
+      → insert_idx l i x ⟬ j ⟭' hk ≡ l ⟬ j ⟭' get_elem-insert_idx_of_lt-lt-length hn hk
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go
+  get_elem-insert_idx_of_lt {i = zero} hn hk = absurd (Nat.not-lt-zero _ hn)
+  get_elem-insert_idx_of_lt {l = []} {i = suc n} hn hk = absurd (Nat.not-lt-zero _ hk)
+  get_elem-insert_idx_of_lt {l = a ∷ l} {i = suc n} {j = zero} hn hk = refl
+  get_elem-insert_idx_of_lt {l = a ∷ l} {i = suc n} {j = suc j} hn hk =
+      get_elem-insert_idx_of_lt (Nat.lt_of_succ-lt-succ hn) (Nat.lt_of_succ-lt-succ hk)
+
+  pub get_elem-insert_idx_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i : ℕ} (hi : i < length (insert_idx l i x))
+      → insert_idx l i x ⟬ i ⟭' hi ≡ x
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go
+  get_elem-insert_idx_self {l = []} {i = zero} hi = refl
+  get_elem-insert_idx_self {l = []} {i = suc n} hi = absurd (Nat.not-lt-zero _ hi)
+  get_elem-insert_idx_self {l = a ∷ l} {i = zero} hi = refl
+  get_elem-insert_idx_self {l = a ∷ l} {i = suc n} hi =
+      get_elem-insert_idx_self (Nat.lt_of_succ-lt-succ hi)
+
+  pub get_elem-insert_idx_of_gt-pred-lt-length {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i j : ℕ} (hn : i < j)
+      (hk : j < length (insert_idx l i x))
+      → j - 1 < length l
+  get_elem-insert_idx_of_gt-pred-lt-length {l} {i} hn hk =
+      by_em (i ≤ length l)
+        (λ h. omega only (nat_arith, hn, rw (length-insert_idx, ite-eq_left h) at hk))
+        λ h. omega only (nat_arith, hn, in_not h, rw (length-insert_idx, ite-eq_right h) at hk)
+
+  pub get_elem-insert_idx_of_gt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i j : ℕ} (hn : i < j)
+      (hk : j < length (insert_idx l i x))
+      → insert_idx l i x ⟬ j ⟭' hk ≡ l ⟬ j - 1 ⟭' get_elem-insert_idx_of_gt-pred-lt-length hn hk
+  unfolding insert_idx modify_tail_idx modify_tail_idx-go Nat.sub
+  get_elem-insert_idx_of_gt {i = zero} {j = zero} hn hk = absurd (Nat.not-lt-zero _ hn)
+  get_elem-insert_idx_of_gt {i = zero} {j = suc j} hn hk = refl
+  get_elem-insert_idx_of_gt {l = []} {i = suc n} hn hk = absurd (Nat.not-lt-zero _ hk)
+  get_elem-insert_idx_of_gt {l = a ∷ l} {i = suc n} {j = zero} hn hk = absurd (Nat.not-lt-zero _ hn)
+  get_elem-insert_idx_of_gt {l = a ∷ l} {i = suc n} {j = suc zero} hn hk =
+      absurd (Nat.not-lt-zero _ (Nat.lt_of_succ-lt-succ hn))
+  get_elem-insert_idx_of_gt {l = a ∷ l} {i = suc n} {j = suc (suc j)} hn hk =
+      get_elem-insert_idx_of_gt (Nat.lt_of_succ-lt-succ hn) (Nat.lt_of_succ-lt-succ hk)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} {i : ℕ} where
+    pub get_elem-insert_idx-lt-length_of_lt :
+        {j : ℕ} (h : j < length (insert_idx l i x)) (h₁ : j < i) → j < length l
+    get_elem-insert_idx-lt-length_of_lt h h₁ =
+        by_em (i ≤ length l)
+          (λ h'. omega only (nat_arith, h₁, h', rw (length-insert_idx, ite-eq_left h') at h))
+          λ h'. rw (length-insert_idx, ite-eq_right h') at h
+
+    pub get_elem-insert_idx-pred-lt-length :
+        {j : ℕ} (h : j < length (insert_idx l i x)) (h₁ : ¬ j < i) (h₂ : j ≢ i) → j - 1 < length l
+    get_elem-insert_idx-pred-lt-length h h₁ h₂ =
+        by_em (i ≤ length l)
+          (λ h'. omega only (nat_arith, in_not h₁, h₂, rw (length-insert_idx, ite-eq_left h') at h))
+          λ h'.
+            omega only
+              (nat_arith, in_not h₁, in_not h', rw (length-insert_idx, ite-eq_right h') at h)
+
+    pub get_elem-insert_idx : {j : ℕ} (h : j < length (insert_idx l i x))
+        → insert_idx l i x ⟬ j ⟭' h
+          ≡ dite
+              (j <ᵖ i)
+              (λ h₁. l ⟬ j ⟭' get_elem-insert_idx-lt-length_of_lt h h₁)
+              λ h₁.
+                dite
+                  (j ≡ᵖ i)
+                  (λ _. x)
+                  λ h₂. l ⟬ j - 1 ⟭' get_elem-insert_idx-pred-lt-length h (out_not h₁) (dec h₂)
+    get_elem-insert_idx {j} h =
+        by_em (j < i) (λ h1. rw (dite-eq_left h1) (get_elem-insert_idx_of_lt h1 h))
+          λ n1. rw (dite-eq_right λ c. n1 (dec c)) (
+            by_em (j ≡ i)
+              (λ e. rw (dite-eq_left (in_eq e)) (
+                subst (λ k. (hk : k < length (insert_idx l i x)) → insert_idx l i x ⟬ k ⟭' hk ≡ x)
+                  (sym e) get_elem-insert_idx_self h))
+              λ n2.
+                rw (dite-eq_right λ c. n2 (out_eq c))
+                  (get_elem-insert_idx_of_gt (omega nat_arith) h))
+
+    pub get_elem?-insert_idx : {j : ℕ}
+        → insert_idx l i x ⟬ j ⟭? ≡ (
+            if j <ᵖ i then l ⟬ j ⟭?
+            else if j ≡ᵖ i then if j ≤ᵖ length l then some x else none
+            else l ⟬ j - 1 ⟭?)
+    get_elem?-insert_idx {j} =
+        by_em (j < i)
+          (λ h1. rw (ite-eq_left h1) (
+            by_em (j < length l)
+              (λ h2. let p = fA h2 in rw (g p, get_elem-insert_idx p, dite-eq_left h1) (sym (g h2)))
+              λ h2.
+                rw (get_elem?-eq-none (c (λ q. omega (nat_arith, h1, h2, q)) (Nat.le_of_not-lt h2)),
+                  get_elem?-eq-none (Nat.le_of_not-lt h2))))
+          λ h1. rw (ite-eq_right h1) (
+            by_em (j ≡ i)
+              (λ e. rw (ite-eq_left (in_eq e)) (
+                by_em (j ≤ length l)
+                  (λ h2.
+                    let p = b (omega (nat_arith, e, h2)) h2 in
+                    rw (ite-eq_left h2, g p, get_elem-insert_idx p, dite-eq_right h1,
+                      dite-eq_left (in_eq e)))
+                  λ h2. rw (ite-eq_right h2,
+                    get_elem?-eq-none
+                      (c (λ q. omega (nat_arith, e, h2, q)) (omega (nat_arith, h2))))))
+              λ ne. rw (ite-eq_right (neq ne)) (
+                by_em (j - 1 < length l)
+                  (λ h2.
+                    let p = b (omega (nat_arith, h1, ne, h2)) (omega (nat_arith, h2)) in
+                    rw (g p, get_elem-insert_idx p, dite-eq_right h1, dite-eq_right (neq ne))
+                      (sym (g h2)))
+                  λ h2.
+                    rw
+                      (get_elem?-eq-none
+                          (c (λ _. omega (nat_arith, h1, ne, h2)) (omega (nat_arith, h2))),
+                        get_elem?-eq-none (Nat.le_of_not-lt h2))))
+      where
+        u : i ≤ length l → length (insert_idx l i x) ≡ length l + 1
+        u h = rw (length-insert_idx, ite-eq_left h)
+
+        v : ¬ (i ≤ length l) → length (insert_idx l i x) ≡ length l
+        v h = rw (length-insert_idx, ite-eq_right h)
+
+        neq : {a b : ℕ} → a ≢ b → ¬ El (a ≡ᵖ b)
+        neq h c = h (out_eq c)
+
+        g : {m : List α} {k : ℕ} (h : k < length m) → m ⟬ k ⟭? ≡ some (m ⟬ k ⟭' h)
+        g {m} {k} h = rw (get_elem?_def {dom = λ as' k. k <ᵖ length as'} m k, dite-eq_left h)
+
+        b : i ≤ length l → j ≤ length l → j < length (insert_idx l i x)
+        b h h2 = rw (u h) (omega (nat_arith, h2))
+
+        fA : j < length l → j < length (insert_idx l i x)
+        fA h2 = by_em (i ≤ length l) (λ h. b h (omega (nat_arith, h2))) λ h. rw (v h) h2
+
+        c : (i ≤ length l → length l + 1 ≤ j) → length l ≤ j → length (insert_idx l i x) ≤ j
+        c h h2 = by_em (i ≤ length l) (λ q. rw (u q) (h q)) λ q. rw (v q) h2
+
+    pub get_elem?-insert_idx_of_lt : {j : ℕ} (h : j < i) → insert_idx l i x ⟬ j ⟭? ≡ l ⟬ j ⟭?
+    get_elem?-insert_idx_of_lt h = rw (get_elem?-insert_idx, ite-eq_left h)
+
+    pub get_elem?-insert_idx_self :
+        insert_idx l i x ⟬ i ⟭? ≡ (if i ≤ᵖ length l then some x else none)
+    get_elem?-insert_idx_self =
+        rw (get_elem?-insert_idx, ite-eq_right λ c. omega (nat_arith, c), ite-eq_left in_refl)
+
+    pub get_elem?-insert_idx_of_gt : {j : ℕ} (h : i < j) → insert_idx l i x ⟬ j ⟭? ≡ l ⟬ j - 1 ⟭?
+    get_elem?-insert_idx_of_gt h =
+        rw (get_elem?-insert_idx, ite-eq_right λ c. omega nat_arith,
+          ite-eq_right λ c. omega nat_arith)
+
+-- ── rulesets
+pub ruleset simps = (List.insert_idx-succ-cons, List.get_elem-insert_idx_self,
+    List.erase_idx-insert_idx_self, List.insert_idx-length_self, List.insert_idx-zero,
+    List.insert_idx-succ-nil)

@@ -1,62 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A shape is a convex set of points. Nothing here says how to find where a ray meets one.
+-- Vectors of real numbers, and what a scene's integers stand for.
+-- `whole` and `rat` make a real of a natural or a rational. `In a b` is the interval from a to b.
 
-from Rattle.optics.specs.May use May, ◌∈◌
-from Rattle.optics.specs.Space use
-    In, Vec, fixed, length, point, vec, ℝ, ℝ_field, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌·◌, ◌≤◌, ◌⊕◌, ◌⊖◌, ◌⊛◌
-from Rattle.optics.types use Ball, Block, Shape
-from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.optics.types use Color, Point
+from RattleFloats.Proofs.Whole use int
+from RattleIntegers.Integer use ℤ
+pub from reals.Analysis.Sqrt use sqrt
+pub from reals.Dedekind use ℝ
+pub from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+pub from reals.Field.CompleteField use In, abs, max, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Rational.Rat use ◌//◌
 
-abbrev pub Solid : Type 1
-Solid = Vec → Type 0
+infixl 65 ◌⊕◌ ◌⊖◌
+infixl 70 ◌/◌ ◌·◌ ◌⊛◌ ◌⊙◌
+abbrev pub ◌/◌ : ℝ → ℕ → ℝ
+x / n = x * rat (1 // n)
 
-abbrev pub ball : (center : Vec) (radius : ℝ) → Solid
-ball center radius p = length (p ⊖ center) ≤ radius
+pub record Vec : Type 1 where
+  pub x : ℝ
+  pub y : ℝ
+  pub z : ℝ
 
-abbrev pub block : (low high : Vec) → Solid
-block low high p = In low.x high.x p.x × In low.y high.y p.y × In low.z high.z p.z
+abbrev pub vec : ℝ → ℝ → ℝ → Vec
+vec x y z = record { x = x; y = y; z = z }
 
-unfoldable pub grown : Shape → (d : ℝ) → Solid
-grown (Ball center radius) d = ball (point center) (fixed radius + d)
-grown (Block low high) d = block (point low ⊖ vec d d d) (point high ⊕ vec d d d)
+abbrev pub ◌⊕◌ : Vec → Vec → Vec
+u ⊕ v = vec (u.x + v.x) (u.y + v.y) (u.z + v.z)
 
--- A normal n points straight out of a solid at p: no point of the solid lies further along n.
-abbrev pub IsNormal : Solid → (p n : Vec) → Type 1
-IsNormal body p n = (p ∈ body) × (length n ≡ 𝟙) × ((q : Vec) → q ∈ body → q · n ≤ p · n)
+abbrev pub ◌⊖◌ : Vec → Vec → Vec
+u ⊖ v = vec (u.x - v.x) (u.y - v.y) (u.z - v.z)
 
--- ---- Rays
+abbrev pub ◌⊙◌ : Vec → Vec → Vec
+u ⊙ v = vec (u.x * v.x) (u.y * v.y) (u.z * v.z)
 
-pub record Ray : Type 1 where
-  pub from : Vec
-  pub toward : Vec
+abbrev pub ◌⊛◌ : Vec → ℝ → Vec
+v ⊛ k = v ⊙ vec k k k
 
-abbrev pub along : Ray → (t : ℝ) → Vec
-along ray t = ray.from ⊕ ray.toward ⊛ t
+abbrev pub ◌·◌ : Vec → Vec → ℝ
+u · v = u.x * v.x + u.y * v.y + u.z * v.z
 
--- A ray may go on until it meets a shape.
-unfoldable pub Passes : Ray → Shape → (t : ℝ) → Type 1
-Passes ray shape t = (s : ℝ) → (𝟘 < s) × (s < t) → ¬ (along ray s ∈ grown shape 𝟘)
+abbrev pub length : Vec → ℝ
+length v = sqrt (v · v)
 
--- At ε = 0 there is no slack, and these are a textbook's definitions.
-mod _ (ε : ℝ) where
-  -- Slack: it may stop early, in a skin ε thick, since rounding can't tell a graze from a miss.
-  unfoldable pub Touches : Ray → Shape → (t : ℝ) → Type 0
-  Touches ray shape t = (𝟘 < t) × (along ray t ∈ grown shape ε)
+-- An i16 stands for a number from -1 to 1.
+abbrev pub fixed : ℤ → ℝ
+fixed n = rat (int n) / 32768
 
-  -- It then bounces from a point p within ε, on the skin's outside, whose normal n faces the ray.
-  unfoldable pub Strikes : Ray → Shape → (t : ℝ) (p n : Vec) → Type 1
-  Strikes ray shape t p n =
-      Touches ray shape t
-      × (p ∈ ball (along ray t) ε)
-      × IsNormal (grown shape ε) p n
-      × (ray.toward · n ≤ 𝟘)
+abbrev pub point : Point → Vec
+point p = vec (fixed p.x) (fixed p.y) (fixed p.z)
 
-  -- A ray that starts in a shape or its skin may see black, so narrow creases may be too dark.
-  unfoldable pub StartsIn : Ray → Shape → Type 1
-  StartsIn ray shape = (ray.from ∈ grown shape ε) × (t : ℝ) × Touches ray shape t
-
-  -- Slack: a ray aimed along v may miss v's tip by ε, since floats can't hold most directions.
-  unfoldable pub aim : (from v : Vec) → May Ray
-  aim from v ray = (ray.from ≡ from) × (length ray.toward ≡ 𝟙) × (ray.toward ⊛ length v ∈ ball v ε)
+abbrev pub color : Color → Vec
+color c = vec (whole c.red / 255) (whole c.green / 255) (whole c.blue / 255)

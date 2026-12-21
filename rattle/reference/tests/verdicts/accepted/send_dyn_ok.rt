@@ -3,10 +3,9 @@
 
 //= valid
 
-trait A: Sync {}
+struct L(u8, Option<Box<L>>);
 fn g<T: Send>() {}
 fn main() -> u8 {
-    g::<Box<dyn A + Send>>();
-    g::<&dyn A>();
+    g::<L>();
     0
 }

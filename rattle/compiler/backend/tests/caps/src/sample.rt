@@ -1,133 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Functions of a pointer to words and a word, and whether their code divides.
-
-use base::ItemId;
-use layout::{ItemMap, Layouts};
-use limits::CompilationConfig;
-use mir::Operand::{Constant, Copy};
-use mir::{
-    BinaryOp, BodyBuf, Entry, Function, Generics, IntTy, List, Operand, PackedFunction, Place,
-    Projection, Rvalue, Statement, Ty,
+use crate::sample::{
+    ARGUMENT, FIRST, at, compute, divides, load, number, repeat_while, set, store, when,
 };
-use o3_worker::Worker;
-use x64_backend::Signatures;
+use mir::Operand::Copy;
+use mir::{BinaryOp, BodyBuf, Mode, Statement};
 
-const WORD: Ty = Ty::Int(IntTy::U64);
+const ADD: BinaryOp = BinaryOp::Add(Mode::Wrapping);
 
-const WORDS: u32 = 0;
+const DIV: BinaryOp = BinaryOp::Div(Mode::Strict);
 
-pub const ARGUMENT: u32 = 1;
+const SUM: u32 = FIRST;
 
-const TEST: u32 = 2;
+const TURN: u32 = FIRST + 1;
 
-/// The locals from this one on are words.
-pub const FIRST: u32 = 3;
+const DIVISOR: u32 = FIRST + 2;
 
-pub fn number(value: u32) -> Operand {
-    Constant(WORD, value as u64)
-}
+const PART: u32 = FIRST + 3;
 
-fn word(further: &[Projection]) -> Place<'_> {
-    Place {
-        pointer: Copy(WORDS),
-        ty: WORD,
-        projections: List::new(further),
+const OTHERS: u32 = FIRST + 4;
+
+/// Each turn hands the values on by one place, so that each sweep of the search finds one more.
+fn shift_along(body: &mut BodyBuf, values: u32) {
+    let (mut first, mut turn) = (BodyBuf::new(), BodyBuf::new());
+    for index in 0..values {
+        let own = OTHERS.wrapping_add(index);
+        set(body, own, number(0));
+        set(&mut turn, own, Copy(own.wrapping_add(1)));
     }
+    let last = OTHERS.wrapping_add(values);
+    set(body, last, number(0));
+    load(&mut turn, last, at(1));
+    store(&mut turn, at(0), Copy(OTHERS));
+    load(&mut first, PART, at(0));
+    let more = BinaryOp::Ne;
+    repeat_while(body, &mut first, more, Copy(PART), number(7), &mut turn);
 }
 
-pub fn load(body: &mut BodyBuf, to: u32, index: Operand) {
-    let further = [Projection::Further(index)];
-    body.push(&Statement::Assign(to, Rvalue::Load(word(&further))));
+/// The divisor stays 3.
+fn divide_by_carried(body: &mut BodyBuf) {
+    let (mut turn, mut never) = (BodyBuf::new(), BodyBuf::new());
+    set(body, SUM, number(0));
+    set(body, TURN, number(0));
+    set(body, DIVISOR, number(3));
+    compute(&mut turn, PART, DIV, Copy(TURN), Copy(DIVISOR));
+    compute(&mut turn, SUM, ADD, Copy(SUM), Copy(PART));
+    load(&mut never, DIVISOR, at(2));
+    when(
+        &mut turn,
+        BinaryOp::Ne,
+        Copy(DIVISOR),
+        number(3),
+        &mut never,
+    );
+    compute(&mut turn, TURN, ADD, Copy(TURN), number(1));
+    let (first, end) = (&mut BodyBuf::new(), Copy(ARGUMENT));
+    repeat_while(body, first, BinaryOp::Lt, Copy(TURN), end, &mut turn);
 }
 
-pub fn store(body: &mut BodyBuf, index: Operand, value: Operand) {
-    let further = [Projection::Further(index)];
-    body.push(&Statement::Store(word(&further), value));
+#[test]
+fn a_slow_loop_leaves_another_its_ranges() {
+    let mut body = BodyBuf::new();
+    shift_along(&mut body, 60);
+    divide_by_carried(&mut body);
+    body.push(&Statement::Return(Copy(SUM)));
+    assert!(!divides(&body, 80));
 }
 
-pub fn at(index: u32) -> Operand {
-    Constant(Ty::Usize, index as u64)
-}
-
-pub fn set(body: &mut BodyBuf, to: u32, value: Operand) {
-    body.push(&Statement::Assign(to, Rvalue::Operand(value)));
-}
-
-pub fn compute(body: &mut BodyBuf, to: u32, op: BinaryOp, left: Operand, right: Operand) {
-    let value = Rvalue::Binary(op, WORD, left, right);
-    body.push(&Statement::Assign(to, value));
-}
-
-pub fn when(body: &mut BodyBuf, op: BinaryOp, left: Operand, right: Operand, then: &mut BodyBuf) {
-    compute(body, TEST, op, left, right);
-    body.push_cond(Copy(TEST), then, &mut BodyBuf::new());
-}
-
-/// `first` runs before each test.
-pub fn repeat_while(
-    body: &mut BodyBuf,
-    first: &mut BodyBuf,
-    op: BinaryOp,
-    left: Operand,
-    right: Operand,
-    turn: &mut BodyBuf,
-) {
-    let (mut leave, mut block) = (BodyBuf::new(), BodyBuf::new());
-    leave.push(&Statement::Exit(1));
-    compute(first, TEST, op, left, right);
-    first.push_cond(Copy(TEST), turn, &mut leave);
-    block.push_loop(first);
-    body.push_block(&mut block);
-}
-
-fn function(body: &BodyBuf, words: u32) -> PackedFunction {
-    let mut variables = vec![Ty::Bool];
-    for _word in 0..words {
-        variables.push(WORD);
+/// A loop of 32 turns, which runs once.
+fn mix(body: &mut BodyBuf, by: u32) {
+    let (mut turn, times) = (BodyBuf::new(), BinaryOp::Mul(Mode::Wrapping));
+    set(body, TURN, number(0));
+    for step in 0..4u32 {
+        compute(&mut turn, PART, BinaryOp::BitXor, Copy(SUM), Copy(TURN));
+        compute(&mut turn, PART, times, Copy(PART), number(by | 1));
+        compute(
+            &mut turn,
+            SUM,
+            BinaryOp::RotateLeft,
+            Copy(PART),
+            number(step + 1),
+        );
     }
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[Ty::NonNull, WORD]),
-        result: WORD,
-        variables: List::new(&variables),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
+    compute(&mut turn, TURN, ADD, Copy(TURN), number(1));
+    let first = &mut BodyBuf::new();
+    repeat_while(body, first, BinaryOp::Lt, Copy(TURN), number(32), &mut turn);
 }
 
-fn layouts_of<'a>(generics: &Generics<'_>, mut items: &'a ItemMap) -> Layouts<'a> {
-    Layouts::new(generics, &mut items).expect("it names no item")
+/// Each divisor is a number once the inner loop is unrolled.
+fn divide_by_counter(body: &mut BodyBuf) {
+    let (mut outer, mut inner) = (BodyBuf::new(), BodyBuf::new());
+    compute(&mut inner, PART, DIV, Copy(TURN), Copy(DIVISOR));
+    compute(&mut inner, SUM, ADD, Copy(SUM), Copy(PART));
+    compute(&mut inner, DIVISOR, ADD, Copy(DIVISOR), number(1));
+    set(&mut outer, DIVISOR, number(1));
+    let (first, below) = (&mut BodyBuf::new(), BinaryOp::Lt);
+    repeat_while(
+        &mut outer,
+        first,
+        below,
+        Copy(DIVISOR),
+        number(9),
+        &mut inner,
+    );
+    compute(&mut outer, TURN, ADD, Copy(TURN), number(1));
+    set(body, TURN, number(0));
+    let (first, end) = (&mut BodyBuf::new(), Copy(ARGUMENT));
+    repeat_while(body, first, below, Copy(TURN), end, &mut outer);
 }
 
-fn compiled(
-    worker: &mut Worker,
-    function: &Function<'_>,
-    layouts: &Layouts<'_>,
-    signatures: &Signatures<'_>,
-) -> Vec<u8> {
-    let compiled = worker.compile(ItemId::root("f"), function, layouts, signatures);
-    compiled.ok().expect("it is compiled").code.bytes().to_vec()
-}
-
-fn code_of(worker: &mut Worker, packed: &PackedFunction) -> Vec<u8> {
-    let (function, items) = (packed.get(), ItemMap::new(CompilationConfig::default()));
-    let layouts = layouts_of(&function.generics, &items);
-    compiled(worker, &function, &layouts, &Signatures::new())
-}
-
-/// Whether the code has a `div` of 64 bits by a register.
-pub fn divides(body: &BodyBuf, words: u32) -> bool {
-    let mut worker = Worker::fresh().expect("there is room");
-    let code = code_of(&mut worker, &function(body, words));
-    for index in 0..code.len() {
-        if let [0x48 | 0x49, 0xF7, 0xF0..=0xF7, ..] = code[index..] {
-            return true;
-        }
+#[test]
+fn loops_that_run_once_leave_growth_to_an_inner_loop() {
+    let mut body = BodyBuf::new();
+    set(&mut body, SUM, Copy(ARGUMENT));
+    for by in 0..80u32 {
+        mix(&mut body, by.wrapping_mul(7919));
     }
-    false
+    divide_by_counter(&mut body);
+    body.push(&Statement::Return(Copy(SUM)));
+    assert!(!divides(&body, 4));
+}
+
+fn leave_if_set(body: &mut BodyBuf, index: u32) {
+    let mut leave = BodyBuf::new();
+    store(&mut leave, at(index / 2), number(index));
+    leave.push(&Statement::Return(number(index)));
+    load(body, PART, at(index));
+    when(body, BinaryOp::Eq, Copy(PART), number(index), &mut leave);
+}
+
+#[test]
+fn an_unused_division_behind_its_test_goes_among_many_blocks() {
+    let (mut body, mut guarded) = (BodyBuf::new(), BodyBuf::new());
+    for index in 0..700u32 {
+        leave_if_set(&mut body, index);
+    }
+    load(&mut body, DIVISOR, at(900));
+    compute(&mut guarded, PART, DIV, Copy(ARGUMENT), Copy(DIVISOR));
+    store(&mut guarded, at(1), Copy(ARGUMENT));
+    when(
+        &mut body,
+        BinaryOp::Ne,
+        Copy(DIVISOR),
+        number(0),
+        &mut guarded,
+    );
+    body.push(&Statement::Return(Copy(ARGUMENT)));
+    assert!(!divides(&body, 4));
 }

@@ -1,16 +1,7 @@
-#!/bin/bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+# Mounts
 
-# Checks that the reference and stage 0 agree with the compiler's specs and declarations.
+A crate's specs normally check only with the compiler, which makes their `types` from its source. These small libraries let plain `antt` use them:
 
-set -euo pipefail
-cd "$(dirname "$0")"
-
-mounts/generate.sh --check
-[ "${IN_JAIL:-}" ] || ../bootstrap/mounts/generate.sh  # a jail gets them made
-stage0/check-library.sh
-../bootstrap/check-steps.sh
-"${ANTT:-antt}" check .
-"${ANTT:-antt}" check --step-limit 400000000000 --memory-limit 256GiB ../bootstrap/proof
-"${ANTT:-antt}" check stage0/src
+- The specs, and most of what they import, are links to the crates' own files.
+- `generate.sh` writes the few types and constants that they need. Run it when a token, an instruction or a limit changes.
+- The other files here stand in for definitions whose own modules import much more. Nothing checks that they agree.

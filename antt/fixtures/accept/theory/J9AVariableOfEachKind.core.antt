@@ -1,9 +1,9 @@
 -- expect: accept
--- theory: J9.v1, J9.v2, J9.v3
+-- theory: J9.q, J4.e, C3.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: a variable has what the context gives it. x : A stands as an element
--- of A, i : 𝕀 as a dimension and α : 𝔽 as a cofibration, each under its own binder.
+-- docs/kernel/theory.md, J9: equals for equals. It holds at α : 𝔽 for φ = ψ : 𝔽, which is
+-- entailment both ways (C3): φ ∧ ψ and ψ ∧ φ.
 
-row : (A : Type 0) (f : A → (i : 𝕀) → (α : 𝔽) → A) → A → (i : 𝕀) → (α : 𝔽) → A
-row = λ A f x (i : 𝕀) (α : 𝔽). f x i α
+row : (A : Type 0) (f : (α : 𝔽) → A) (φ ψ : 𝔽) → Path A (f (φ ∧ ψ)) (f (ψ ∧ φ))
+row = λ A f (φ ψ : 𝔽). ⟨_⟩ f (φ ∧ ψ)

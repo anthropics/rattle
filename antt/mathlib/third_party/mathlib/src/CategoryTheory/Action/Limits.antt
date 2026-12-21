@@ -3,903 +3,1468 @@
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Categorical properties of `Action V G`
+-- # Induced monoidal structure on `Action V G`
 --
 -- We show:
 --
--- * When `V` has (co)limits so does `Action V G`.
--- * When `V` is preadditive, linear, or abelian so is `Action V G`.
--- * The forgetful functor `Action V G ⥤ 𝒱` preserves any (co)limit whose image in `V` exists,
---   and reflects all (co)limits.
+-- * When `V` is monoidal, braided, or symmetric, so is `Action V G`.
+-- * When `V` is rigid and `G` is a group, `Action V G` is also rigid.
 
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_finite_products, Abelian-to_preadditive
-from mathlib.CategoryTheory.Abelian.FunctorCategory use Abelian-functor_category_abelian
-from mathlib.CategoryTheory.Abelian.Transfer use abelian_of_equivalence
+use mathlib.Algebra.Group.Action.End.MulAction
+use mathlib.Algebra.Group.End.Function
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Action.Basic use
-    Action, Action-Hom-coded, Action-category, Action-coded, Action-has_forget_to_v, Actionᶜ
-from mathlib.CategoryTheory.Adjunction.Basic use
-    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Adjunction.Limits use
-    Functor-creates_colimits_of_is_equivalence, Functor-creates_limits_of_is_equivalence,
-    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
-use mathlib.CategoryTheory.Adjunction.Limits.Adjunction
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
-from mathlib.CategoryTheory.Endomorphism use End-coded, End-monoid
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Limits.Creates use
-    CreatesColimit-to_reflects_colimit, CreatesColimitsOfShape-CreatesColimit,
-    CreatesColimitsOfSize-CreatesColimitsOfShape, CreatesLimit-to_reflects_limit,
-    CreatesLimitsOfShape-CreatesLimit, CreatesLimitsOfSize-CreatesLimitsOfShape,
-    preserves_colimit_of_creates_colimit_and_has_colimit,
-    preserves_limit_of_creates_limit_and_has_limit
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    evaluation_jointly_reflects_colimits, evaluation_jointly_reflects_limits,
-    evaluation_preserves_colimit, evaluation_preserves_colimits_of_shape,
-    evaluation_preserves_limit, evaluation_preserves_limits_of_shape, functor_category_has_colimit,
-    functor_category_has_colimits_of_shape, functor_category_has_colimits_of_size,
-    functor_category_has_limit, functor_category_has_limits_of_shape,
-    functor_category_has_limits_of_size
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfSize
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfSize
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsColimitsOfShape
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsColimitsOfSize
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsLimitsOfShape
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsLimitsOfSize
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits,
-    PreservesFiniteColimits-preserves_finite_colimits, PreservesFiniteLimits,
-    PreservesFiniteLimits-preserves_finite_limits, PreservesLimits-preserves_finite_limits,
-    comp_preserves_finite_colimits, comp_preserves_finite_limits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteColimits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteLimits, has_colimits_of_shape_of_has_finite_colimits,
-    has_limits_of_shape_of_has_finite_limits
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteColimits
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    HasFiniteCoproducts, HasFiniteProducts, has_colimits_of_shape_discrete,
-    has_limits_of_shape_discrete
-use mathlib.CategoryTheory.Limits.Shapes.FiniteProducts.HasFiniteCoproducts
-use mathlib.CategoryTheory.Limits.Shapes.FiniteProducts.HasFiniteProducts
-from mathlib.CategoryTheory.Linear.Basic use
-    Linear, Linear-hom_module, Linear-preadditive_int_linear, Linear-preadditive_nat_linear
-use mathlib.CategoryTheory.Linear.Basic.Linear
-from mathlib.CategoryTheory.Linear.FunctorCategory use functor_category_linear
-use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.CategoryTheory.Preadditive.FunctorCategory use functor_category_preadditive
-from mathlib.CategoryTheory.Products.Basic use evaluation
-from mathlib.CategoryTheory.SingleObj use SingleObj
+    Action, Action-category, Action-coded, Action-faithful_forget, Actionᶜ
+from mathlib.CategoryTheory.Action.Limits use Action-linear, Action-preadditive
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.Endomorphism use End, End-coded, End-monoid
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
+use mathlib.CategoryTheory.Limits.Types.Products.Types
+from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use
+    BraidedCategory, SymmetricCategory, SymmetricCategory-to_braided_category, β_
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory
+from mathlib.CategoryTheory.Monoidal.Category use
+    MonoidalCategory, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᵢ◌, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use Monoidal-functor_category_monoidal
+from mathlib.CategoryTheory.Monoidal.Linear use MonoidalLinear
+use mathlib.CategoryTheory.Monoidal.Linear.MonoidalLinear
+from mathlib.CategoryTheory.Monoidal.Preadditive use MonoidalPreadditive
+use mathlib.CategoryTheory.Monoidal.Preadditive.MonoidalPreadditive
+from mathlib.CategoryTheory.Monoidal.Rigid.Basic use
+    HasLeftDual-left_dual, HasRightDual-right_dual, LeftRigidCategory, LeftRigidCategory-left_dual,
+    RightRigidCategory, RightRigidCategory-right_dual, RigidCategory, left_adjoint_mate,
+    right_adjoint_mate
+from mathlib.CategoryTheory.Monoidal.Rigid.FunctorCategory use
+    Monoidal-left_rigid_functor_category, Monoidal-right_rigid_functor_category,
+    Monoidal-rigid_functor_category
+from mathlib.CategoryTheory.Monoidal.Rigid.OfEquivalence use
+    left_rigid_category_of_equivalence, right_rigid_category_of_equivalence,
+    rigid_category_of_equivalence
+from mathlib.CategoryTheory.Monoidal.Transport use
+    Monoidal-Transported-category, Monoidal-Transported-coded,
+    Monoidal-Transported-monoidal_category, Monoidal-Transported-wrap-cast,
+    Monoidal-monoidal_transported_functor, Monoidal-monoidal_transported_inverse
 use mathlib.CategoryTheory.SingleObj.SingleObj
 from mathlib.Combinatorics.Quiver.SingleObj use Quiver-SingleObj-coded
-from mathlib.Instances.Parts.Category use basics, categories, modules, rings
+use mathlib.Core.Core.Eq
+use mathlib.Core.Ext.Prod
+from mathlib.Instances.Parts.Limits use
+    basics, categories, fields, fins, modules, monoid_homs, monoidal_categories, type_categories
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, Int-semiring,
-    Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe, MulOne-to_one,
-    NSMul-to_smul, Nat-semiring, NegZeroClass-to_neg, SMulZeroClass-to_smul, Semigroup-to_mul,
-    Semiring, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, ZSMul-to_smul, add-smul, mul-smul, one-smul, smul-add, smul-zero,
-    zero-smul, ∑∈, ◌→*◌
+    AddZero-to_zero, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, Function-has_smul, Group,
+    Group-to_division_monoid, InvOneClass-to_inv, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MulOne-to_mul, MulOne-to_one, Nat-has_add,
+    Nat-ne_zero_succ, SMulZeroClass-to_smul, Semiring, SubNegMonoid-to_add_monoid, map-mul,
+    mul-inv_rev, mul-one, mul_assoc, smul-eq-mul
 from mathlib.Prelude.Base use
-    Add, Coded, Neg, SMul, Sub, Zero, ap, in_all, in_eq, in_refl, law, out_eq, recode, refl, sym, ℕ,
-    ℤ, ⇑, ⇓, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Fin-fintype, Finite-of_fintype, Finset, FunLike
+    #', Coded, Fin, PUnit, U, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, in_all, in_all₃, in_eq, in_refl,
+    law, refl, suc, sym, zero, ℕ, ⇑, ⇓, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like-coe, PUnit-unique, Pi-unique_of_is_empty, unique_elim, unique_elim-const, （◌，◌）
 from mathlib.Prelude.Category use
-    Category, ConcreteCategory, Functor-has_zero_morphisms, HasColimit, HasColimits,
-    HasColimitsOfShape, HasColimitsOfSize, HasLimit, HasLimits, HasLimitsOfShape, HasLimitsOfSize,
-    HasZeroMorphisms, HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, PreservesColimit, PreservesColimitsOfShape,
-    PreservesColimitsOfShape-preserves_colimit, PreservesColimitsOfSize,
-    PreservesColimitsOfSize-preserves_colimits_of_shape, PreservesLimit, PreservesLimitsOfShape,
-    PreservesLimitsOfShape-preserves_limit, PreservesLimitsOfSize,
-    PreservesLimitsOfSize-preserves_limits_of_shape, ReflectsColimit, ReflectsColimits,
-    ReflectsColimitsOfShape, ReflectsLimit, ReflectsLimits, ReflectsLimitsOfShape, comp-zero,
-    comp_preserves_colimit, comp_preserves_limit, has_colimit_of_has_colimits_of_shape,
-    has_colimits_of_shape_of_has_colimits, has_limit_of_has_limits_of_shape,
-    has_limits_of_shape_of_has_limits_of_size, is_colimit_of_reflects, is_limit_of_reflects,
-    zero-comp, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, Preadditive, Preadditive-hom_group, types,
+    types_congr_hom, 𝟙ᶠ, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌≅◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.Solve.Omega use nat_arith
+from std.Equiv use ◌≃◌
 
 pub mod Action where
   pub from mathlib.CategoryTheory.Action.Basic.Action use
-      category, comp-hom, forget, functor_category_equivalence, has_forget_to_v, hom-Injective,
-      hom_ext, res
+      category, comp-hom, forget, functor_category_equivalence, hom_ext, trivial
+  pub from mathlib.CategoryTheory.Action.Concrete.Action use
+      diagonal, left_regular, ρ-inv_self_apply, ρ_self_inv_apply
+  pub from mathlib.CategoryTheory.Action.Limits.Action use smul-hom
+  unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action use mk_iso
+  unfoldable pub from mathlib.CategoryTheory.Action.Concrete.Action use
+      diagonal_one_iso_left_regular
+
+  pub mod FunctorCategoryEquivalence where
+    pub from mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence use
+        functor, inverse, inverse-map-mul', inverse-map-one'
+    unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence use
+        counit_iso, unit_iso
 
   pub mod Hom where
-    pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comm
+    pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use ext
+    unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comp, id
+
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, of_unique, symm
+  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use fun_unique, pi_unique
+
+mod Equivalence where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Equivalence use to_adjunction
+  pub from mathlib.CategoryTheory.Equivalence.Equivalence use is_equivalence_functor, symm
+  pub from mathlib.CategoryTheory.Monoidal.Functor.Equivalence use inverse_monoidal
+
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, elim0, succ
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use
+      partial_prod, partial_prod-succ', partial_prod-zero
+  pub from mathlib.Data.Fin.Tuple.Basic.Fin use insert_nth_equiv-zero
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use
+      cons, cons_equiv, insert_nth_equiv, insert_nth_equiv-zero-cast, remove_nth, tail
 
 pub mod Functor where
-  pub from mathlib.CategoryTheory.Action.Basic.Functor use map_action
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear, map-smul
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, map-add, map-sum
+  pub from mathlib.CategoryTheory.Action.Basic.Functor use
+      map_action, map_action-map-hom, map_action-obj-ρ_apply_as_hom
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
+  pub from mathlib.CategoryTheory.Monoidal.Braided.Basic.Functor use Braided
+  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use
+      LaxMonoidal, LaxMonoidal-ε, LaxMonoidal-μ, Monoidal, Monoidal-to_lax_monoidal,
+      Monoidal-to_oplax_monoidal, OplaxMonoidal, OplaxMonoidal-δ, OplaxMonoidal-η
 
-  pub mod Additive where
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
+  pub mod CoreMonoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.CoreMonoidal use to_monoidal
 
-  pub mod Linear where
-    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use mk
+  pub mod LaxMonoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.LaxMonoidal use
+        associativity, left_unitality, right_unitality, μ_natural, μ_natural_left, μ_natural_right
 
-  pub mod PreservesZeroMorphisms where
-    pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor.PreservesZeroMorphisms use
-        mk
+  pub mod Monoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.Monoidal use δ-μ, ε-η, η-ε, μ-δ
 
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_group
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub mod OplaxMonoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.OplaxMonoidal use
+        oplax_associativity, oplax_left_unitality, oplax_right_unitality, δ_natural, δ_natural_left,
+        δ_natural_right
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Monoidal where
+  pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal use functor_category_monoidal
+  pub from mathlib.CategoryTheory.Monoidal.Rigid.FunctorCategory.Monoidal use
+      left_rigid_functor_category, right_rigid_functor_category, rigid_functor_category
+  pub from mathlib.CategoryTheory.Monoidal.Transport.Monoidal use
+      equivalence_transported, monoidal_transported_inverse, transport
+  unfoldable pub from mathlib.CategoryTheory.Monoidal.Transport.Monoidal use
+      Transported, from_induced_core_monoidal
 
-mod PreservesColimit where
-  pub from mathlib.CategoryTheory.Limits.FunctorCategory.Basic.PreservesColimit use of_evaluation
-  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit use
-      of_reflects_of_preserves
+  pub mod FunctorCategory where
+    unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+        tensor_hom, whisker_left, whisker_right
 
-mod PreservesLimit where
-  pub from mathlib.CategoryTheory.Limits.FunctorCategory.Basic.PreservesLimit use of_evaluation
-  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit use of_reflects_of_preserves
+  pub mod Transported where
+    pub from mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported use category
+
+mod TypeCat where
+  unfoldable pub from mathlib.CategoryTheory.Action.Concrete.TypeCat use end_equiv
+
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
 
 mod Root where
-  pub from mathlib.CategoryTheory.Linear.Basic use Linear
+  pub mod Monoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Transport.Monoidal use equivalence_transported
 
-  pub mod Functor where
-    pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
-    pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone, map_cocone
-    pub from mathlib.CategoryTheory.Action.Basic.Functor use map_action
-    pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, map-sum
-    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
+    pub mod FunctorCategory where
+      unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+          whisker_left, whisker_right
 
-    pub mod Additive where
-      pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
-
-    pub mod Linear where
-      pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use mk
-
-    pub mod PreservesZeroMorphisms where
-      pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor.PreservesZeroMorphisms use
-          mk
+    pub mod Transported where
+      pub from mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported use category
 
 pub mod Action where
-  instance pub has_finite_products {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃fpV : HasFiniteProducts 𝒱⦄
-      → HasFiniteProducts (Actionᶜ 𝒱 G)
-  has_finite_products ⦃𝒱⦄ {G} =
-      let E = functor_category_equivalence 𝒱 G in
-      HasFiniteProducts.mk λ _.
-        Adjunction.HasLimitsOfShape-of_IsEquivalence E.functor
-          ⦃equE = Equivalence.is_equivalence_functor E⦄
-
-  instance pub has_finite_limits {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃flV : HasFiniteLimits 𝒱⦄
-      → HasFiniteLimits (Actionᶜ 𝒱 G)
-  has_finite_limits {V} ⦃𝒱⦄ {G} = HasFiniteLimits.mk λ x.
-      let instance cx = x.coded in
-      λ J f.
-        let instance i =
-          has_limits_of_shape_of_has_finite_limits V ⦃𝒞 = 𝒱⦄ x.carrier ⦃𝒥 = J⦄ ⦃finJ = f⦄ in
-        let E = functor_category_equivalence 𝒱 G in
-        let instance e = Equivalence.is_equivalence_functor E in
-        Adjunction.HasLimitsOfShape-of_IsEquivalence ⦃𝒥 = J⦄ E.functor
-
-  instance pub has_limits {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃limV : HasLimits 𝒱⦄
-      → HasLimits (Actionᶜ 𝒱 G)
-  has_limits ⦃𝒱⦄ {G} =
-      let E = functor_category_equivalence 𝒱 G in
-      Adjunction.HasLimits-of_IsEquivalence E.functor ⦃equE = Equivalence.is_equivalence_functor E⦄
-
-  -- If `V` has limits of shape `J`, so does `Action V G`.
-  instance pub has_limits_of_shape {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄
-      ⦃losJV : HasLimitsOfShape 𝒥 𝒱⦄
-      → HasLimitsOfShape 𝒥 (Actionᶜ 𝒱 G)
-  has_limits_of_shape ⦃𝒱⦄ {G} =
-      Adjunction.HasLimitsOfShape-of_IsEquivalence (functor_category_equivalence 𝒱 G).functor
-        ⦃equE = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 G)⦄
-
-  instance pub has_finite_coproducts {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃fcV : HasFiniteCoproducts 𝒱⦄
-      → HasFiniteCoproducts (Actionᶜ 𝒱 G)
-  has_finite_coproducts ⦃𝒱⦄ {G} =
-      let e = functor_category_equivalence 𝒱 G in
-      HasFiniteCoproducts.mk λ n.
-        Adjunction.HasColimitsOfShape-of_IsEquivalence e.functor
-          ⦃equE = Equivalence.is_equivalence_functor e⦄
-
-  instance pub has_finite_colimits {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃fcV : HasFiniteColimits 𝒱⦄
-      → HasFiniteColimits (Actionᶜ 𝒱 G)
-  has_finite_colimits {V} ⦃𝒱⦄ {G} = HasFiniteColimits.mk λ x.
-      let instance cx = x.coded in
-      λ J f.
-        let instance i =
-          has_colimits_of_shape_of_has_finite_colimits V ⦃𝒞 = 𝒱⦄ x.carrier ⦃𝒥 = J⦄ ⦃finJ = f⦄ in
-        let E = functor_category_equivalence 𝒱 G in
-        let instance e = Equivalence.is_equivalence_functor E in
-        Adjunction.HasColimitsOfShape-of_IsEquivalence ⦃𝒥 = J⦄ E.functor
-
-  instance pub has_colimits {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃colV : HasColimits 𝒱⦄
-      → HasColimits (Actionᶜ 𝒱 G)
-  has_colimits ⦃𝒱⦄ {G} =
-      let e = functor_category_equivalence 𝒱 G in
-      Adjunction.HasColimits-of_IsEquivalence e.functor
-        ⦃equE = Equivalence.is_equivalence_functor e⦄
-
-  -- If `V` has colimits of shape `J`, so does `Action V G`.
-  instance pub has_colimits_of_shape {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄
-      ⦃cosJV : HasColimitsOfShape 𝒥 𝒱⦄
-      → HasColimitsOfShape 𝒥 (Actionᶜ 𝒱 G)
-  has_colimits_of_shape ⦃𝒱⦄ {G} =
-      Adjunction.HasColimitsOfShape-of_IsEquivalence (functor_category_equivalence 𝒱 G).functor
-        ⦃equE = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 G)⦄
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ where
-    mod _ {ℓ₄ ℓ₅} {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₄, ℓ₅} C⦄ where
-      -- `F : 𝒞 ⥤ SingleObj G ⥤ 𝒱` preserves the limit of some `K : 𝒥 ⥤ 𝒞` if it does
-      -- evaluated at `SingleObj.star G`.
-      SingleObj-preserves_limit {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ SingleObj.category G ⥤ᶜ 𝒱) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄
-          (K : 𝒥 ⥤ 𝒞)
-          (h : PreservesLimit K (F ⋙ (evaluation (SingleObj.category G) 𝒱).obj (SingleObj.star G)))
-          → PreservesLimit K F
-      SingleObj-preserves_limit F K h = PreservesLimit.of_evaluation ⦃𝒦 = _⦄ F K λ _. h
-
-      -- `F : 𝒞 ⥤ Action V G` preserves the limit of some `K : 𝒥 ⥤ 𝒞` if
-      -- it does after postcomposing with the forgetful functor `Action V G ⥤ 𝒱`.
-      pub PreservesLimit-of_preserves {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ Actionᶜ 𝒱 G) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄ (K : 𝒥 ⥤ 𝒞)
-          (h : PreservesLimit K (F ⋙ forget 𝒱 G))
-          → PreservesLimit K F
-      PreservesLimit-of_preserves F K h =
-          let instance imG =
-            Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 G) in
-          let this =
-            SingleObj-preserves_limit (F ⋙ (functor_category_equivalence 𝒱 G).functor) K h in
-          PreservesLimit.of_reflects_of_preserves F (functor_category_equivalence 𝒱 G).functor
-            ⦃plKF = this⦄
-
-      -- `F : 𝒞 ⥤ Action V G` preserves limits of some shape `J`
-      -- if it does after postcomposing with the forgetful functor `Action V G ⥤ 𝒱`.
-      pub PreservesLimitsOfShape-of_preserves {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ Actionᶜ 𝒱 G) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄
-          (h : PreservesLimitsOfShape 𝒥 (F ⋙ forget 𝒱 G))
-          → PreservesLimitsOfShape 𝒥 F
-      PreservesLimitsOfShape-of_preserves F h =
-          PreservesLimitsOfShape.mk
-            λ K. PreservesLimit-of_preserves F K (PreservesLimitsOfShape-preserves_limit ⦃i = h⦄)
-
-      -- `F : 𝒞 ⥤ Action V G` preserves limits of some size
-      -- if it does after postcomposing with the forgetful functor `Action V G ⥤ 𝒱`.
-      pub PreservesLimitsOfSize-of_preserves {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ Actionᶜ 𝒱 G)
-          (h : PreservesLimitsOfSize {ℓ₄, ℓ₅, ℓ₁, ℓ₂, ℓ₆, ℓ₇} (F ⋙ forget 𝒱 G))
-          → PreservesLimitsOfSize {ℓ₄, ℓ₅, ℓ₁ ⊔ ℓ₃ ⊔ ℓ₂, ℓ₂, ℓ₆, ℓ₇} F
-      PreservesLimitsOfSize-of_preserves F h = PreservesLimitsOfSize.mk λ J i.
-          PreservesLimitsOfShape-of_preserves F ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄
-            (PreservesLimitsOfSize-preserves_limits_of_shape ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄ ⦃i = h⦄)
-
-      -- `F : 𝒞 ⥤ SingleObj G ⥤ 𝒱` preserves the colimit of some `K : 𝒥 ⥤ 𝒞` if it does
-      -- evaluated at `SingleObj.star G`.
-      SingleObj-preserves_colimit {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ SingleObj.category G ⥤ᶜ 𝒱) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄
-          (K : 𝒥 ⥤ 𝒞)
-          (h : PreservesColimit K
-            (F ⋙ (evaluation (SingleObj.category G) 𝒱).obj (SingleObj.star G)))
-          → PreservesColimit K F
-      SingleObj-preserves_colimit F K h = PreservesColimit.of_evaluation ⦃𝒦 = _⦄ F K λ _. h
-
-      -- `F : 𝒞 ⥤ Action V G` preserves the colimit of some `K : 𝒥 ⥤ 𝒞` if
-      -- it does after postcomposing with the forgetful functor `Action V G ⥤ 𝒱`.
-      pub PreservesColimit-of_preserves {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ Actionᶜ 𝒱 G) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄ (K : 𝒥 ⥤ 𝒞)
-          (h : PreservesColimit K (F ⋙ forget 𝒱 G))
-          → PreservesColimit K F
-      PreservesColimit-of_preserves F K h =
-          let instance imG =
-            Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 G) in
-          let this =
-            SingleObj-preserves_colimit (F ⋙ (functor_category_equivalence 𝒱 G).functor) K h in
-          PreservesColimit.of_reflects_of_preserves F (functor_category_equivalence 𝒱 G).functor
-            ⦃pcKF = this⦄
-
-      -- `F : 𝒞 ⥤ Action V G` preserves colimits of some shape `J`
-      -- if it does after postcomposing with the forgetful functor `Action V G ⥤ 𝒱`.
-      pub PreservesColimitsOfShape-of_preserves {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ Actionᶜ 𝒱 G) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄
-          (h : PreservesColimitsOfShape 𝒥 (F ⋙ forget 𝒱 G))
-          → PreservesColimitsOfShape 𝒥 F
-      PreservesColimitsOfShape-of_preserves F h = PreservesColimitsOfShape.mk λ K.
-          PreservesColimit-of_preserves F K (PreservesColimitsOfShape-preserves_colimit ⦃i = h⦄)
-
-      -- `F : 𝒞 ⥤ Action V G` preserves colimits of some size
-      -- if it does after postcomposing with the forgetful functor `Action V G ⥤ 𝒱`.
-      pub PreservesColimitsOfSize-of_preserves {ℓ₆ ℓ₇} :
-          (F : 𝒞 ⥤ Actionᶜ 𝒱 G)
-          (h : PreservesColimitsOfSize {ℓ₄, ℓ₅, ℓ₁, ℓ₂, ℓ₆, ℓ₇} (F ⋙ forget 𝒱 G))
-          → PreservesColimitsOfSize {ℓ₄, ℓ₅, ℓ₁ ⊔ ℓ₃ ⊔ ℓ₂, ℓ₂, ℓ₆, ℓ₇} F
-      PreservesColimitsOfSize-of_preserves F h = PreservesColimitsOfSize.mk λ J i.
-          PreservesColimitsOfShape-of_preserves F ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄
-            (PreservesColimitsOfSize-preserves_colimits_of_shape ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄ ⦃i = h⦄)
-
-    mod _ {ℓ₄ ℓ₅} {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ where
-      -- `Action.forget V G : Action V G ⥤ 𝒱` preserves the limit of some `K : 𝒥 ⥤ Action V G` if
-      -- `K ⋙ forget V G` has a limit.
-      instance pub preserves_limit_forget :
-          (K : 𝒥 ⥤ Actionᶜ 𝒱 G) ⦃limitKV : HasLimit (K ⋙ forget 𝒱 G)⦄
-          → PreservesLimit K (forget 𝒱 G)
-      preserves_limit_forget K ⦃limitKV⦄ =
-          let instance s = SingleObj.category G in
-          let E = functor_category_equivalence 𝒱 G in
-          let instance e = Equivalence.is_equivalence_functor E in
-          let this : (k : SingleObj G) → HasLimit ((Root.Functor.flip (K ⋙ E.functor)).obj k) =
-            λ _. limitKV in
-          comp_preserves_limit E.functor ((evaluation s 𝒱).obj (SingleObj.star G))
-            ⦃plKF = preserves_limit_of_creates_limit_and_has_limit K E.functor
-              ⦃limitKF = functor_category_has_limit _ ⦃limitF = this⦄⦄⦄
-            ⦃plKF' = evaluation_preserves_limit _ ⦃limitF = this⦄ _⦄
-
-      instance pub preserves_limits_of_shape_forget :
-          ⦃losJV : HasLimitsOfShape 𝒥 𝒱⦄ → PreservesLimitsOfShape 𝒥 (forget 𝒱 G)
-      preserves_limits_of_shape_forget = PreservesLimitsOfShape.mk λ K. preserves_limit_forget K
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ where
-    -- `Action.forget V G : Action V G ⥤ 𝒱` preserves the colimit of some `K : 𝒥 ⥤ Action V G` if
-    -- `K ⋙ forget V G` has a colimit.
-    instance pub preserves_colimit_forget :
-        (K : 𝒥 ⥤ Actionᶜ 𝒱 G) ⦃colKV : HasColimit (K ⋙ forget 𝒱 G)⦄
-        → PreservesColimit K (forget 𝒱 G)
-    preserves_colimit_forget K ⦃colKV⦄ =
-        let instance s = SingleObj.category G in
-        let E = functor_category_equivalence 𝒱 G in
-        let instance e = Equivalence.is_equivalence_functor E in
-        let this : (k : SingleObj G) → HasColimit ((Root.Functor.flip (K ⋙ E.functor)).obj k) =
-          λ _. colKV in
-        comp_preserves_colimit E.functor ((evaluation s 𝒱).obj (SingleObj.star G))
-          ⦃pcKF = preserves_colimit_of_creates_colimit_and_has_colimit K E.functor
-            ⦃colKF = functor_category_has_colimit _⦄⦄
-          ⦃pcKF' = evaluation_preserves_colimit _ _⦄
-
-    instance pub preserves_colimits_of_shape_forget :
-        ⦃cosJV : HasColimitsOfShape 𝒥 𝒱⦄ → PreservesColimitsOfShape 𝒥 (forget 𝒱 G)
-    preserves_colimits_of_shape_forget = PreservesColimitsOfShape.mk λ K. preserves_colimit_forget K
-
-  instance pub preserves_finite_limits_forget {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃flV : HasFiniteLimits 𝒱⦄
-      → PreservesFiniteLimits (forget 𝒱 G)
-  preserves_finite_limits_forget {V} ⦃𝒱⦄ {G} =
-      let instance s = SingleObj.category G in
-      let instance e = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 G) in
-      comp_preserves_finite_limits (functor_category_equivalence 𝒱 G).functor
-        ((evaluation s 𝒱).obj (SingleObj.star G))
-        ⦃pflG = PreservesFiniteLimits.mk λ J.
-          let instance cJ = J.coded in
-          λ i j.
-            let instance h =
-              has_limits_of_shape_of_has_finite_limits V ⦃𝒞 = 𝒱⦄ J.carrier ⦃𝒥 = i⦄ ⦃finJ = j⦄ in
-            evaluation_preserves_limits_of_shape ⦃𝒥 = i⦄ (SingleObj.star G)⦄
-
-  instance pub preserves_finite_colimits_forget {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃fcV : HasFiniteColimits 𝒱⦄
-      → PreservesFiniteColimits (forget 𝒱 G)
-  preserves_finite_colimits_forget {V} ⦃𝒱⦄ {G} =
-      let instance s = SingleObj.category G in
-      let instance e = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 G) in
-      comp_preserves_finite_colimits (functor_category_equivalence 𝒱 G).functor
-        ((evaluation s 𝒱).obj (SingleObj.star G))
-        ⦃pfcG = PreservesFiniteColimits.mk λ J.
-          let instance cJ = J.coded in
-          λ i j.
-            let instance h =
-              has_colimits_of_shape_of_has_finite_colimits V ⦃𝒞 = 𝒱⦄ J.carrier ⦃𝒥 = i⦄ ⦃finJ = j⦄ in
-            evaluation_preserves_colimits_of_shape ⦃𝒥 = i⦄ (SingleObj.star G)⦄
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ where
-    instance pub reflects_limit_forget : (F : 𝒥 ⥤ Actionᶜ 𝒱 G) → ReflectsLimit F (forget 𝒱 G)
-    reflects_limit_forget F = ReflectsLimit.mk λ c h.
-        let E = functor_category_equivalence 𝒱 G in
-        let instance i = Equivalence.is_equivalence_functor E in
-        Nonempty.intro (
-          is_limit_of_reflects E.functor
-            (evaluation_jointly_reflects_limits ⦃𝒦 = _⦄ (Root.Functor.map_cone E.functor c) λ _. h))
-
-    instance pub reflects_limits_of_shape_forget : ReflectsLimitsOfShape 𝒥 (forget 𝒱 G)
-    reflects_limits_of_shape_forget = ReflectsLimitsOfShape.mk reflects_limit_forget
-
-  instance pub reflects_limits_forget {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄
-      → ReflectsLimits (forget 𝒱 G)
-  reflects_limits_forget =
-      ReflectsLimitsOfSize.mk λ J i. reflects_limits_of_shape_forget ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ {J : Type ℓ₄} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ where
-    instance pub reflects_colimit_forget : (F : 𝒥 ⥤ Actionᶜ 𝒱 G) → ReflectsColimit F (forget 𝒱 G)
-    reflects_colimit_forget F = ReflectsColimit.mk λ c h.
-        let E = functor_category_equivalence 𝒱 G in
-        let instance i = Equivalence.is_equivalence_functor E in
-        Nonempty.intro (
-          is_colimit_of_reflects E.functor (
-            evaluation_jointly_reflects_colimits ⦃𝒦 = _⦄ (Root.Functor.map_cocone E.functor c)
-              λ _. h))
-
-    instance pub reflects_colimits_of_shape_forget : ReflectsColimitsOfShape 𝒥 (forget 𝒱 G)
-    reflects_colimits_of_shape_forget = ReflectsColimitsOfShape.mk reflects_colimit_forget
-
-  instance pub reflects_colimits_forget {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄
-      → ReflectsColimits (forget 𝒱 G)
-  reflects_colimits_forget =
-      ReflectsColimitsOfSize.mk λ J i. reflects_colimits_of_shape_forget ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄
-
-  pub mod Functor where
-    -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves the limit of some
-    -- `K : 𝒥 ⥤ Action V G` if `K ⋙ forget 𝒱 G` has a limit and `F` preserves the limit of
-    -- `K ⋙ forget 𝒱 G`.
-    pub map_action_preserves_limit_of_preserves {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-        ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-        {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄ (K : 𝒥 ⥤ Actionᶜ 𝒱 G)
-        ⦃limitKV : HasLimit (K ⋙ forget 𝒱 G)⦄ ⦃plKV : PreservesLimit (K ⋙ forget 𝒱 G) F⦄
-        → PreservesLimit K (Root.Functor.map_action F G)
-    map_action_preserves_limit_of_preserves ⦃𝒱⦄ F G K =
-        PreservesLimit-of_preserves (Root.Functor.map_action F G) K
-          (comp_preserves_limit (forget 𝒱 G) F)
-
-    -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves limits of some shape `J` if `V`
-    -- has limits of shape `J` and `F` preserves limits of shape `J`.
-    pub map_action_preserves_limits_of_shape_of_preserves {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-        ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-        {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄ ⦃losJV : HasLimitsOfShape 𝒥 𝒱⦄
-        ⦃plosJF : PreservesLimitsOfShape 𝒥 F⦄
-        → PreservesLimitsOfShape 𝒥 (Root.Functor.map_action F G)
-    map_action_preserves_limits_of_shape_of_preserves F G =
-        PreservesLimitsOfShape.mk λ K. map_action_preserves_limit_of_preserves F G K
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃}
-        ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄
-        ⦃mG : Monoid G⦄ where
-      -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves limits of some size if `V` has
-      -- limits of that size and `F` preserves limits of that size.
-      pub preserves_limits_of_size_of_preserves {ℓ₆ ℓ₇} :
-          ⦃losV : HasLimitsOfSize {ℓ₁, ℓ₂, ℓ₆, ℓ₇} 𝒱⦄
-          ⦃plosF : PreservesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₆, ℓ₇} F⦄
-          → PreservesLimitsOfSize {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₂, ℓ₂, ℓ₃ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₄, ℓ₆, ℓ₇}
-              (Root.Functor.map_action F G)
-      preserves_limits_of_size_of_preserves = PreservesLimitsOfSize.mk λ J.
-          let instance cJ = J.coded in
-          λ i. map_action_preserves_limits_of_shape_of_preserves F G ⦃𝒥 = i⦄
-
-      -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves finite limits if `V` has
-      -- finite limits and `F` preserves finite limits.
-      pub preserves_finite_limits_map_action :
-          ⦃flV : HasFiniteLimits 𝒱⦄ ⦃pflF : PreservesFiniteLimits F⦄
-          → PreservesFiniteLimits (Root.Functor.map_action F G)
-      preserves_finite_limits_map_action = PreservesFiniteLimits.mk λ x.
-          let instance cx = x.coded in
-          λ J f.
-            map_action_preserves_limits_of_shape_of_preserves F G ⦃𝒥 = J⦄
-              ⦃losJV = has_limits_of_shape_of_has_finite_limits V x.carrier ⦃𝒥 = J⦄ ⦃finJ = f⦄⦄
-              ⦃plosJF = PreservesFiniteLimits-preserves_finite_limits x.carrier ⦃𝒥 = J⦄ ⦃finJ = f⦄⦄
-
-      -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves the colimit of some
-      -- `K : 𝒥 ⥤ Action V G` if `K ⋙ forget 𝒱 G` has a colimit and `F` preserves the colimit of
-      -- `K ⋙ forget 𝒱 G`.
-      pub map_action_preserves_colimit_of_preserves {ℓ₆ ℓ₇} :
-          {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄ (K : 𝒥 ⥤ Actionᶜ 𝒱 G)
-          ⦃colKV : HasColimit (K ⋙ forget 𝒱 G)⦄ ⦃pcKV : PreservesColimit (K ⋙ forget 𝒱 G) F⦄
-          → PreservesColimit K (Root.Functor.map_action F G)
-      map_action_preserves_colimit_of_preserves K =
-          PreservesColimit-of_preserves (Root.Functor.map_action F G) K
-            (comp_preserves_colimit (forget 𝒱 G) F)
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃}
-        ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄
-        ⦃mG : Monoid G⦄ where
-      -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves colimits of some shape `J` if
-      -- `V` has colimits of shape `J` and `F` preserves colimits of shape `J`.
-      pub map_action_preserves_colimits_of_shape_of_preserves {ℓ₆ ℓ₇} :
-          {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄ ⦃cosJV : HasColimitsOfShape 𝒥 𝒱⦄
-          ⦃pcosJF : PreservesColimitsOfShape 𝒥 F⦄
-          → PreservesColimitsOfShape 𝒥 (Root.Functor.map_action F G)
-      map_action_preserves_colimits_of_shape_of_preserves =
-          PreservesColimitsOfShape.mk λ K. map_action_preserves_colimit_of_preserves F G K
-
-      -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves colimits of some size if `V`
-      -- has colimits of that size and `F` preserves colimits of that size.
-      pub preserves_colimits_of_size_of_preserves {ℓ₆ ℓ₇} :
-          ⦃cosV : HasColimitsOfSize {ℓ₁, ℓ₂, ℓ₆, ℓ₇} 𝒱⦄
-          ⦃pcosF : PreservesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₆, ℓ₇} F⦄
-          → PreservesColimitsOfSize {ℓ₁ ⊔ ℓ₅ ⊔ ℓ₂, ℓ₂, ℓ₃ ⊔ ℓ₅ ⊔ ℓ₄, ℓ₄, ℓ₆, ℓ₇}
-              (Root.Functor.map_action F G)
-      preserves_colimits_of_size_of_preserves = PreservesColimitsOfSize.mk λ J.
-          let instance cJ = J.coded in
-          λ i. map_action_preserves_colimits_of_shape_of_preserves ⦃𝒥 = i⦄
-
-    -- `Functor.map_action F G : Action V G ⥤ Action W G` preserves finite colimits if `V` has
-    -- finite colimits and `F` preserves finite colimits.
-    pub preserves_finite_colimits_map_action {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-        ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-        ⦃fcV : HasFiniteColimits 𝒱⦄ ⦃pfcF : PreservesFiniteColimits F⦄
-        → PreservesFiniteColimits (Root.Functor.map_action F G)
-    preserves_finite_colimits_map_action {V} ⦃𝒱⦄ F G = PreservesFiniteColimits.mk λ x.
-        let instance cx = x.coded in
-        λ J f.
-          map_action_preserves_colimits_of_shape_of_preserves F G ⦃𝒥 = J⦄
-            ⦃cosJV = has_colimits_of_shape_of_has_finite_colimits V x.carrier ⦃𝒥 = J⦄ ⦃finJ = f⦄⦄
-            ⦃pcosJF = PreservesFiniteColimits-preserves_finite_colimits x.carrier ⦃𝒥 = J⦄
-              ⦃finJ = f⦄⦄
-
   mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
-    pub has_zero_hom-comm : {X Y : Action 𝒱 G} (g : G)
-        → (⟦ X.ρ ⟧ g).as_hom ≫ 𝟘 {α = X.V' ⟶⟨ 𝒱 ⟩ Y.V'} ≐ 𝟘 ≫ (⟦ Y.ρ ⟧ g).as_hom
-    has_zero_hom-comm _ = in_eq (rw (comp-zero, zero-comp))
-
-    instance abbrev pub has_zero_hom : {X Y : Action 𝒱 G} → Zero (X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-    has_zero_hom {X} {Y} = record {
-      zero = ⇑ (record { hom = 𝟘; comm' = in_all (has_zero_hom-comm {X = X} {Y = Y}) });
-    }
-
-    pub zero-hom : {X Y : Action 𝒱 G} → (⇓ (𝟘 {α = X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y})).hom ≡ 𝟘
-    zero-hom = refl
-
-    instance abbrev pub has_zero_morphisms : HasZeroMorphisms (Actionᶜ 𝒱 G)
-    has_zero_morphisms = record {
-      zero = λ _ _. has_zero_hom;
-      comp_zero' = unfold law in λ _ _ _ _. in_eq (hom_ext _ 𝟘 (simp (comp-hom, comp-zero)));
-      zero_comp' = unfold law in λ _ _ _ _. in_eq (hom_ext _ 𝟘 (simp (comp-hom, zero-comp)));
-    }
-
-  instance pub forget_preserves_zero_morphisms {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      → Root.Functor.PreservesZeroMorphisms (forget 𝒱 G)
-  forget_preserves_zero_morphisms = Root.Functor.PreservesZeroMorphisms.mk λ _ _. in_refl
-
-  pub forget₂_preserves_zero_morphisms {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ {FV : V → V → Type ℓ₄}
-      ⦃cFV : (a a' : V) → Coded (FV a a')⦄ {CV : V → Type ℓ₅} ⦃cCV : (a : V) → Coded (CV a)⦄
-      ⦃flFV : (X Y : V) → FunLike (FV X Y) (CV X) (CV Y)⦄ ⦃conVFV : ConcreteCategory 𝒱 FV CV⦄
-      → Root.Functor.PreservesZeroMorphisms forget₂⟨ has_forget_to_v V G ⦃conVFV = conVFV⦄ ⟩
-  forget₂_preserves_zero_morphisms = Root.Functor.PreservesZeroMorphisms.mk λ _ _. in_refl
-
-  instance pub functor_category_equivalence_preserves_zero_morphisms {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      → Root.Functor.PreservesZeroMorphisms (functor_category_equivalence 𝒱 G).functor
-  functor_category_equivalence_preserves_zero_morphisms {G} =
-      mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor.preserves_zero_morphisms_of_full _
-        ⦃fullF = Equivalence.full_functor (functor_category_equivalence _ G)⦄
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {X Y : Action 𝒱 G} where
-    pub has_add_hom-comm : (f g : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (g' : G)
-        → (⟦ X.ρ ⟧ g').as_hom ≫ ((⇓ f).hom + (⇓ g).hom)
-          ≐ ((⇓ f).hom + (⇓ g).hom) ≫ (⟦ Y.ρ ⟧ g').as_hom
-    has_add_hom-comm f g =
-        λ g. in_eq (rw (Preadditive.comp-add, Hom.comm (⇓ f) g, Hom.comm, Preadditive.add-comp))
-
-    instance abbrev pub has_add_hom : Add (X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-    has_add_hom = record {
-      add =
-          λ f g. ⇑ (record { hom = (⇓ f).hom + (⇓ g).hom; comm' = in_all (has_add_hom-comm f g) });
-    }
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {X Y : Action 𝒱 G} where
-    pub has_neg_hom-comm : (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (g : G)
-        → (⟦ X.ρ ⟧ g).as_hom ≫ (- (⇓ f).hom) ≐ (- (⇓ f).hom) ≫ (⟦ Y.ρ ⟧ g).as_hom
-    has_neg_hom-comm f _ = in_eq (rw (Preadditive.comp-neg, Hom.comm, Preadditive.neg-comp))
-
-    instance abbrev pub has_neg_hom : Neg (X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-    has_neg_hom = record {
-      neg = λ f. ⇑ (record { hom = - (⇓ f).hom; comm' = in_all (has_neg_hom-comm f) });
-    }
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {X Y : Action 𝒱 G} where
-    pub has_sub_hom-comm : (f g : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (g' : G)
-        → (⟦ X.ρ ⟧ g').as_hom ≫ ((⇓ f).hom - (⇓ g).hom)
-          ≐ ((⇓ f).hom - (⇓ g).hom) ≫ (⟦ Y.ρ ⟧ g').as_hom
-    has_sub_hom-comm f g =
-        λ g. in_eq (rw (Preadditive.comp-sub, Hom.comm (⇓ f) g, Hom.comm, Preadditive.sub-comp))
-
-    instance abbrev pub has_sub_hom : Sub (X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-    has_sub_hom = record {
-      sub =
-          λ f g. ⇑ (record { hom = (⇓ f).hom - (⇓ g).hom; comm' = in_all (has_sub_hom-comm f g) });
-    }
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {X Y : Action 𝒱 G} where
-    pub has_smul_nat_hom-comm : (n : ℕ) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (g : G)
-        → (⟦ X.ρ ⟧ g).as_hom ≫ (n • (⇓ f).hom) ≐ (n • (⇓ f).hom) ≫ (⟦ Y.ρ ⟧ g).as_hom
-    has_smul_nat_hom-comm n f _ =
-        in_eq
-          (simp (Linear.comp-smul {R = ℕ} ⦃𝒞 = 𝒱⦄ _, Hom.comm, Linear.smul-comp {R = ℕ} ⦃𝒞 = 𝒱⦄ _))
-
-    instance abbrev pub has_smul_nat_hom : SMul ℕ (X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-    has_smul_nat_hom = record {
-      smul = λ n f. ⇑ (record { hom = n • (⇓ f).hom; comm' = in_all (has_smul_nat_hom-comm n f) });
-    }
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {X Y : Action 𝒱 G} where
-    pub has_smul_int_hom-comm : (n : ℤ) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (g : G)
-        → (⟦ X.ρ ⟧ g).as_hom ≫ (n • (⇓ f).hom) ≐ (n • (⇓ f).hom) ≫ (⟦ Y.ρ ⟧ g).as_hom
-    has_smul_int_hom-comm n f _ =
-        in_eq
-          (simp (Linear.comp-smul {R = ℤ} ⦃𝒞 = 𝒱⦄ _, Hom.comm, Linear.smul-comp {R = ℤ} ⦃𝒞 = 𝒱⦄ _))
-
-    instance abbrev pub has_smul_int_hom : SMul ℤ (X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-    has_smul_int_hom = record {
-      smul = λ n f. ⇑ (record { hom = n • (⇓ f).hom; comm' = in_all (has_smul_int_hom-comm n f) });
-    }
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {X Y : Action 𝒱 G} (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) where
-    pub add-hom : (g : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) → (⇓ (f + g)).hom ≡ (⇓ f).hom + (⇓ g).hom
-    add-hom g = refl
-
-    pub neg-hom : (⇓ (- f)).hom ≡ - (⇓ f).hom
-    neg-hom = refl
-
-    pub sub-hom : (g : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) → (⇓ (f - g)).hom ≡ (⇓ f).hom - (⇓ g).hom
-    sub-hom g = refl
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ where
-    pub nsmul-hom :
-        {X Y : Action 𝒱 G} (n : ℕ) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) → (⇓ (n • f)).hom ≡ n • (⇓ f).hom
-    nsmul-hom n f = refl
-
-    pub zsmul-hom :
-        {X Y : Action 𝒱 G} (n : ℤ) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) → (⇓ (n • f)).hom ≡ n • (⇓ f).hom
-    zsmul-hom n f = refl
-
-    instance abbrev pub preadditive : Preadditive (Actionᶜ 𝒱 G)
-    preadditive = record {
-      hom_group = λ X Y.
-          Injective.add_comm_group (λ a. (⇓ a).hom)
-            (Injective.fold λ x x' x'' i.
-              ⇑ (Injective.unfold (hom-Injective ⦃𝒱 = 𝒱⦄ {M = X} {N = Y}) (⇓ x) (⇓ x') x'' i))
-            (in_eq (zero-hom {X = X} {Y = Y})) (recode (add-hom ⦃𝒱 = 𝒱⦄ {X = X} {Y = Y}))
-            (recode (neg-hom ⦃𝒱 = 𝒱⦄ {X = X} {Y = Y})) (recode (sub-hom ⦃𝒱 = 𝒱⦄ {X = X} {Y = Y}))
-            (λ _ _. in_refl) λ _ _. in_refl;
-      add_comp' =
-          unfold law in
-          λ P Q R f f' g. in_eq (
-            hom_ext _ _ (
-              rw (comp-hom (f + f') g, add-hom f f', add-hom (f ≫ g) (f' ≫ g), comp-hom f g,
-                  comp-hom f' g)
-                (Preadditive.add-comp _ _ _ _ _ _)));
-      comp_add' =
-          unfold law in
-          λ P Q R f g g'. in_eq (
-            hom_ext _ _ (
-              rw (comp-hom f (g + g'), add-hom g g', add-hom (f ≫ g) (f ≫ g'), comp-hom f g,
-                  comp-hom f g')
-                (Preadditive.comp-add _ _ _ _ _ _)));
-    }
-
-    instance pub forget_additive : Root.Functor.Additive (forget 𝒱 G)
-    forget_additive = Root.Functor.Additive.mk λ _ _ _ _. in_refl
-
-  pub forget₂_additive {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {FV : V → V → Type ℓ₄}
-      ⦃cFV : (a a' : V) → Coded (FV a a')⦄ {CV : V → Type ℓ₅} ⦃cCV : (a : V) → Coded (CV a)⦄
-      ⦃flFV : (X Y : V) → FunLike (FV X Y) (CV X) (CV Y)⦄ ⦃conVFV : ConcreteCategory 𝒱 FV CV⦄
-      → Root.Functor.Additive forget₂⟨ has_forget_to_v V G ⦃conVFV = conVFV⦄ ⟩
-  forget₂_additive = Root.Functor.Additive.mk λ _ _ _ _. in_refl
-
-  instance pub functor_category_equivalence_additive {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄
-      → Root.Functor.Additive (functor_category_equivalence 𝒱 G).functor
-  functor_category_equivalence_additive = Root.Functor.Additive.mk λ _ _ _ _. in_refl
-
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ where
-    pub sum-hom {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ {X Y : Action 𝒱 G} (f : ι → X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (s : Finset ι)
-        → (⇓ (∑∈ s f)).hom ≡ ∑∈ s λ i. (⇓ (f i)).hom
-    sum-hom f s = Root.Functor.map-sum (forget 𝒱 G) f s
-
-    instance abbrev pub linear {ν} :
-        {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃linRV : Linear R 𝒱⦄ → Linear R (Actionᶜ 𝒱 G)
-    linear {R} =
-        Linear.of_defaults
-          (λ X Y. record {
-            to_distrib_mul_action = record {
-              to_mul_action = record {
-                to_semigroup_action = record {
-                  to_smul = record { smul = λ r f. sm r f };
-                  mul_smul' = λ x y b. in_eq (hom_ext _ _ (mul-smul x y (⇓ b).hom));
-                };
-                one_smul' = λ b. in_eq (hom_ext _ _ (one-smul R (⇓ b).hom));
-              };
-              smul_zero' = λ a. in_eq (
-                  hom_ext _ _ (
-                    ap (a •◌) (zero-hom {X = X} {Y = Y})
-                    ∙ smul-zero a
-                    ∙ sym (zero-hom {X = X} {Y = Y})));
-              smul_add' = λ a x y. in_eq (
-                  hom_ext _ _ (
-                    ap (a •◌) (add-hom x y)
-                    ∙ smul-add a (⇓ x).hom (⇓ y).hom
-                    ∙ sym (add-hom (sm a x) (sm a y))));
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ where
+    instance abbrev pub monoidal_category : MonoidalCategory (Actionᶜ 𝒱 G)
+    monoidal_category =
+        let transport₁ = Monoidal.transport (Equivalence.symm (functor_category_equivalence 𝒱 G)) in
+        record {
+          to_monoidal_category_struct = record transport₁.to_monoidal_category_struct {
+            tensor_obj = λ X Y. record {
+              V' = X.V' ⊗ᶜ⟨ monV ⟩ Y.V';
+              ρ =
+                  let s₁ =
+                    let obj₁ = (Equivalence.symm (functor_category_equivalence 𝒱 G)).inverse.obj in
+                    obj₁ X ⊗ᶜ⟨ ⌜ SingleObj.category G ⥤ᶜ 𝒱 ⌝ᵐ ⟩ obj₁ Y in
+                  record {
+                    to_one_hom = record {
+                      to_fun = λ g. record {
+                        as_hom =
+                            s₁
+                            $₁ ⇑ {F = SingleObj.star G ⟶⟨ SingleObj.category G ⟩ SingleObj.star G}
+                                g;
+                      };
+                      map_one'' = FunctorCategoryEquivalence.inverse-map-one' s₁;
+                    };
+                    map_mul'' = FunctorCategoryEquivalence.inverse-map-mul' s₁;
+                  };
             };
-            add_smul' = λ r s x.
-                in_eq (hom_ext _ _ (add-smul r s (⇓ x).hom ∙ sym (add-hom (sm r x) (sm s x))));
-            zero_smul' =
-                λ x. in_eq (hom_ext _ _ (zero-smul R (⇓ x).hom ∙ sym (zero-hom {X = X} {Y = Y})));
-          })
-          (λ X Y Z r f g. in_eq (
-            hom_ext _ _ (
-              comp-hom _ g
-              ∙ Linear.smul-comp _ _ _ r (⇓ f).hom (⇓ g).hom
-              ∙ ap (r •◌) (sym (comp-hom f g)))))
-          λ X Y Z f r g. in_eq (
-            hom_ext _ _ (
-              comp-hom f _
-              ∙ Linear.comp-smul _ _ _ (⇓ f).hom r (⇓ g).hom
-              ∙ ap (r •◌) (sym (comp-hom f g))))
-      where
-        sm : {X Y : Action 𝒱 G} → R → X ⟶⟨ category ⟩ Y → X ⟶⟨ category ⟩ Y
-        sm r f = ⇑ (record {
-          hom = r • (⇓ f).hom;
-          comm' = in_all λ g. in_eq (
-              Linear.comp-smul {R = R} _ _ _ _ _ _
-              ∙ ap (r •◌) (out_eq ((⇓ f).comm' ⬝ g))
-              ∙ sym (Linear.smul-comp {R = R} _ _ _ _ _ _));
-        })
+            tensor_unit = record {
+              V' = 𝟙ᵗ monV;
+              ρ =
+                  let s₁ = 𝟙ᵗ ⌜ SingleObj.category G ⥤ᶜ 𝒱 ⌝ᵐ in
+                  record {
+                    to_one_hom = record {
+                      to_fun = λ g. record {
+                        as_hom =
+                            s₁
+                            $₁ ⇑ {F = SingleObj.star G ⟶⟨ SingleObj.category G ⟩ SingleObj.star G}
+                                g;
+                      };
+                      map_one'' = FunctorCategoryEquivalence.inverse-map-one' s₁;
+                    };
+                    map_mul'' = FunctorCategoryEquivalence.inverse-map-mul' s₁;
+                  };
+            };
+          };
+          tensor_hom_def' = transport₁.tensor_hom_def';
+          id_tensor_hom_id' = transport₁.id_tensor_hom_id';
+          tensor_hom_comp_tensor_hom' = transport₁.tensor_hom_comp_tensor_hom';
+          whisker_left_id' = transport₁.whisker_left_id';
+          id_whisker_right' = transport₁.id_whisker_right';
+          associator_naturality' = transport₁.associator_naturality';
+          left_unitor_naturality' = transport₁.left_unitor_naturality';
+          right_unitor_naturality' = transport₁.right_unitor_naturality';
+          pentagon' = transport₁.pentagon';
+          triangle' = transport₁.triangle';
+        }
 
-    instance pub forget_linear {ν} :
-        {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃linRV : Linear R 𝒱⦄
-        → Root.Functor.Linear R (forget 𝒱 G)
-    forget_linear = Root.Functor.Linear.mk λ _ _ _ _. in_refl
+    pub tensor_obj-V : (X Y : Action 𝒱 G) → (X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ Y).V' ≡ X.V' ⊗ᶜ⟨ monV ⟩ Y.V'
+    tensor_obj-V X Y = refl
 
-  pub forget₂_linear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {R : Type ℓ₄} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃linRV : Linear R 𝒱⦄ {FV : V → V → Type ℓ₅} ⦃cFV : (a a' : V) → Coded (FV a a')⦄
-      {CV : V → Type ℓ₆} ⦃cCV : (a : V) → Coded (CV a)⦄
-      ⦃flFV : (X Y : V) → FunLike (FV X Y) (CV X) (CV Y)⦄ ⦃conVFV : ConcreteCategory 𝒱 FV CV⦄
-      → Root.Functor.Linear R forget₂⟨ has_forget_to_v V G ⦃conVFV = conVFV⦄ ⟩
-  forget₂_linear = Root.Functor.Linear.mk λ _ _ _ _. in_refl
+    pub whisker_right-hom : {X₁ X₂ : Action 𝒱 G} (f : X₁ ⟶⟨ Actionᶜ 𝒱 G ⟩ X₂) (Y : Action 𝒱 G)
+        → (⇓ (f ▷ Y)).hom ≡ (⇓ f).hom ▷ Y.V'
+    unfolding Monoidal.FunctorCategory.whisker_right
+    whisker_right-hom f Y = refl
 
-  instance pub functor_category_equivalence_linear {ℓ κ μ ν} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃linRV : Linear R 𝒱⦄
-      → Root.Functor.Linear R (functor_category_equivalence 𝒱 G).functor
-  functor_category_equivalence_linear = Root.Functor.Linear.mk λ _ _ _ _. in_refl
+    pub whisker_left-hom : (X : Action 𝒱 G) {Y₁ Y₂ : Action 𝒱 G} (f : Y₁ ⟶⟨ Actionᶜ 𝒱 G ⟩ Y₂)
+        → (⇓ (X ◁ f)).hom ≡ X.V' ◁ (⇓ f).hom
+    unfolding Monoidal.FunctorCategory.whisker_left
+    whisker_left-hom X f = refl
+
+    pub associator-hom-hom : (X Y Z : Action 𝒱 G)
+        → (⇓ (α_ ⌜ Actionᶜ 𝒱 G ⌝ᵐ X Y Z).hom).hom ≡ (α_ monV X.V' Y.V' Z.V').hom
+    unfolding FunctorCategoryEquivalence.counit_iso CategoryStruct-comp
+        Monoidal.FunctorCategory.whisker_left Monoidal.FunctorCategory.whisker_right
+        MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    associator-hom-hom X Y Z = rw (MonoidalCategory.id-whisker_right,
+        MonoidalCategory.whisker_left-id, Category.comp-id, Category.id-comp)
+
+    pub left_unitor-hom-hom :
+        (X : Action 𝒱 G) → (⇓ (λ_ ⌜ Actionᶜ 𝒱 G ⌝ᵐ X).hom).hom ≡ (λ_ monV X.V').hom
+    unfolding FunctorCategoryEquivalence.counit_iso FunctorCategoryEquivalence.unit_iso Hom.comp
+        mk_iso CategoryStruct-comp Monoidal.FunctorCategory.whisker_right
+        MonoidalCategory.whisker_right_iso
+    left_unitor-hom-hom X =
+        rw (MonoidalCategory.id-whisker_right, Category.id-comp, Category.comp-id ⦃c_obj = cV⦄)
+
+    pub right_unitor-hom-hom :
+        (X : Action 𝒱 G) → (⇓ (ρ_ ⌜ Actionᶜ 𝒱 G ⌝ᵐ X).hom).hom ≡ (ρ_ monV X.V').hom
+    unfolding FunctorCategoryEquivalence.counit_iso FunctorCategoryEquivalence.unit_iso Hom.comp
+        mk_iso CategoryStruct-comp Monoidal.FunctorCategory.whisker_left
+        MonoidalCategory.whisker_left_iso
+    right_unitor-hom-hom X =
+        rw (MonoidalCategory.whisker_left-id, Category.id-comp, Category.comp-id ⦃c_obj = cV⦄)
+
+    pub left_unitor-inv-hom :
+        (X : Action 𝒱 G) → (⇓ (λ_ ⌜ Actionᶜ 𝒱 G ⌝ᵐ X).inv).hom ≡ (λ_ monV X.V').inv
+    unfolding FunctorCategoryEquivalence.counit_iso FunctorCategoryEquivalence.unit_iso Hom.comp
+        mk_iso CategoryStruct-comp Monoidal.FunctorCategory.whisker_right
+        MonoidalCategory.whisker_right_iso
+    left_unitor-inv-hom X = rw (MonoidalCategory.id-whisker_right,
+        Category.comp-id ⦃c_obj = cV⦄ ⦃i = 𝒱⦄, Category.id-comp ⦃i = 𝒱⦄)
+
+    pub right_unitor-inv-hom :
+        (X : Action 𝒱 G) → (⇓ (ρ_ ⌜ Actionᶜ 𝒱 G ⌝ᵐ X).inv).hom ≡ (ρ_ monV X.V').inv
+    unfolding FunctorCategoryEquivalence.counit_iso FunctorCategoryEquivalence.unit_iso Hom.comp
+        mk_iso CategoryStruct-comp Monoidal.FunctorCategory.whisker_left
+        MonoidalCategory.whisker_left_iso
+    right_unitor-inv-hom X = rw (MonoidalCategory.whisker_left-id,
+        Category.comp-id ⦃c_obj = cV⦄ ⦃i = 𝒱⦄, Category.id-comp ⦃i = 𝒱⦄)
+
+    pub associator-inv-hom : (X Y Z : Action 𝒱 G)
+        → (⇓ (α_ ⌜ Actionᶜ 𝒱 G ⌝ᵐ X Y Z).inv).hom ≡ (α_ monV X.V' Y.V' Z.V').inv
+    unfolding FunctorCategoryEquivalence.counit_iso CategoryStruct-comp
+        Monoidal.FunctorCategory.whisker_left Monoidal.FunctorCategory.whisker_right
+        MonoidalCategory.whisker_left_iso MonoidalCategory.whisker_right_iso
+    associator-inv-hom X Y Z = rw (MonoidalCategory.whisker_left-id, Category.id-comp,
+        MonoidalCategory.id-whisker_right, Category.comp-id)
+
+    pub tensor_unit-V : (𝟙ᵗ ⌜ Actionᶜ 𝒱 G ⌝ᵐ).V' ≡ 𝟙ᵗ monV
+    tensor_unit-V = refl
+
+    pub tensor_hom-hom :
+        {X₁ Y₁ X₂ Y₂ : Action 𝒱 G} (f : X₁ ⟶⟨ Actionᶜ 𝒱 G ⟩ Y₁) (g : X₂ ⟶⟨ Actionᶜ 𝒱 G ⟩ Y₂)
+        → (⇓ (f ⊗ₘ g)).hom ≡ (⇓ f).hom ⊗ₘ (⇓ g).hom
+    unfolding Monoidal.FunctorCategory.tensor_hom
+    tensor_hom-hom f g = refl
+
+    pub tensor_unit-ρ : {g : G} → ⟦ (𝟙ᵗ ⌜ Actionᶜ 𝒱 G ⌝ᵐ).ρ ⟧ g ≡ 𝟙
+    unfolding DFunLike.coe
+    tensor_unit-ρ = refl
+
+    pub tensor-ρ : {X Y : Action 𝒱 G} {g : G}
+        → (⟦ (X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ Y).ρ ⟧ g).as_hom ≡ (⟦ X.ρ ⟧ g).as_hom ⊗ₘ (⟦ Y.ρ ⟧ g).as_hom
+    unfolding DFunLike.coe
+    tensor-ρ = refl
+
+    -- Given an object `X` isomorphic to the tensor unit of `V`, `X` equipped with the trivial
+    -- action is isomorphic to the tensor unit of `Action V G`.
+    unfoldable pub tensor_unit_iso : {X : V} (f : 𝟙ᵗ monV ≅⟨ 𝒱 ⟩ X)
+        → 𝟙ᵗ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ≅⟨ Actionᶜ 𝒱 G ⟩ record { V' = X; ρ = 𝟙 }
+    tensor_unit_iso {X} f = mk_iso f λ _. in_eq (
+        simp (tensor_unit-ρ, Category.id-comp, MonoidHom.one_apply {M = G} {N = End (𝒱 ˢᵗ) X} _,
+          Category.comp-id))
+
+  mod _ {ℓ κ μ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ where
+    pub monoidal_forget-μ_iso-hom_natural_left :
+        (X Y : Action 𝒱 G) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y) (X' : Action 𝒱 G)
+        → forget 𝒱 G $₁ f ▷ (forget 𝒱 G).obj X'
+            ≫ (Iso.refl 𝒱 ((forget 𝒱 G).obj Y ⊗ᶜ⟨ monV ⟩ (forget 𝒱 G).obj X')).hom
+          ≐ (Iso.refl 𝒱 ((forget 𝒱 G).obj X ⊗ᶜ⟨ monV ⟩ (forget 𝒱 G).obj X')).hom
+            ≫ forget 𝒱 G $₁ (f ▷ X')
+    unfolding Monoidal.FunctorCategory.whisker_right
+    monoidal_forget-μ_iso-hom_natural_left _ _ _ _ =
+        in_eq (simp (Category.comp-id, Category.id-comp))
+
+    pub monoidal_forget-μ_iso-hom_natural_right : (X Y X' : Action 𝒱 G) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
+        → (forget 𝒱 G).obj X' ◁ forget 𝒱 G $₁ f
+            ≫ (Iso.refl 𝒱 ((forget 𝒱 G).obj X' ⊗ᶜ⟨ monV ⟩ (forget 𝒱 G).obj Y)).hom
+          ≐ (Iso.refl 𝒱 ((forget 𝒱 G).obj X' ⊗ᶜ⟨ monV ⟩ (forget 𝒱 G).obj X)).hom
+            ≫ forget 𝒱 G $₁ (X' ◁ f)
+    unfolding Monoidal.FunctorCategory.whisker_left
+    monoidal_forget-μ_iso-hom_natural_right _ _ _ _ =
+        in_eq (simp (Category.comp-id, Category.id-comp))
+
+  instance abbrev pub monoidal_forget {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+      → Functor.Monoidal (forget 𝒱 G)
+  monoidal_forget V ⦃𝒱⦄ G ⦃monV⦄ = Functor.CoreMonoidal.to_monoidal (record {
+    εiso = Iso.refl 𝒱 (𝟙ᵗ monV);
+    μiso = λ x x'. Iso.refl 𝒱 ((forget 𝒱 G).obj x ⊗ᶜ⟨ monV ⟩ (forget 𝒱 G).obj x');
+    μiso_hom_natural_left' =
+        in_all₃ λ X Y f. in_all (monoidal_forget-μ_iso-hom_natural_left V G X Y f);
+    μiso_hom_natural_right' =
+        in_all₃ λ X Y X'. in_all (monoidal_forget-μ_iso-hom_natural_right V G X Y X');
+    associativity' = λ X Y Z. in_eq (
+        simp (MonoidalCategory.id-whisker_right ⦃𝒞 = 𝒱⦄ (X.V' ⊗ᶜ⟨ monV ⟩ Y.V') Z.V',
+          associator-hom-hom X Y Z, Category.id-comp (α_ monV X.V' Y.V' Z.V').hom,
+          MonoidalCategory.whisker_left-id ⦃𝒞 = 𝒱⦄ X.V' (Y.V' ⊗ᶜ⟨ monV ⟩ Z.V'),
+          Category.comp-id (𝟙⟨ 𝒱 ⟩ (X.V' ⊗ᶜ⟨ monV ⟩ Y.V' ⊗ᶜ⟨ monV ⟩ Z.V')),
+          Category.comp-id (α_ monV X.V' Y.V' Z.V').hom));
+    left_unitality' = λ X. in_eq (
+        simp (MonoidalCategory.id-whisker_right ⦃𝒞 = 𝒱⦄ (𝟙ᵗ monV) X.V', left_unitor-hom-hom X,
+          Category.id-comp (λ_ monV X.V').hom));
+    right_unitality' = λ X. in_eq (
+        simp (MonoidalCategory.whisker_left-id ⦃𝒞 = 𝒱⦄ X.V' (𝟙ᵗ monV), right_unitor-hom-hom X,
+          Category.id-comp (ρ_ monV X.V').hom));
+  })
+
+  mod _ {ℓ κ μ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ where
+    pub forget-ε : Functor.LaxMonoidal-ε (forget 𝒱 G) ≡ 𝟙⟨ 𝒱 ⟩ (𝟙ᵗ monV)
+    forget-ε = refl
+
+    pub forget-η :
+        Functor.OplaxMonoidal-η (forget 𝒱 G) ≡ 𝟙⟨ 𝒱 ⟩ ((forget 𝒱 G).obj (𝟙ᵗ ⌜ Actionᶜ 𝒱 G ⌝ᵐ))
+    forget-η = refl
 
   mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ where
-    pub smul-hom {ν} :
-        {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃linRV : Linear R 𝒱⦄ {X Y : Action 𝒱 G}
-        (r : R) (f : X ⟶⟨ Actionᶜ 𝒱 G ⟩ Y)
-        → (⇓ (r • f)).hom ≡ r • (⇓ f).hom
-    smul-hom r f = refl
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ (X Y : Action 𝒱 G) where
+    pub forget-μ :
+        Functor.LaxMonoidal-μ (forget 𝒱 G) X Y
+        ≡ 𝟙⟨ 𝒱 ⟩ ((forget 𝒱 G).obj X ⊗ᶜ⟨ monV ⟩ (forget 𝒱 G).obj Y)
+    forget-μ = refl
 
-    instance pub res_additive {ν} :
-        {H : Type ν} ⦃cH : Coded H⦄ ⦃mH : Monoid H⦄ (f : G →* H) → Root.Functor.Additive (res 𝒱 f)
-    res_additive f = Root.Functor.Additive.mk λ _ _ _ _. in_refl
+    pub forget-δ :
+        Functor.OplaxMonoidal-δ (forget 𝒱 G) X Y
+        ≡ 𝟙⟨ 𝒱 ⟩ ((forget 𝒱 G).obj (X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ Y))
+    forget-δ = refl
 
-  instance pub res_linear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃mG : Monoid G⦄ ⦃paV : Preadditive 𝒱⦄ {R : Type ℓ₄} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃linRV : Linear R 𝒱⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄ ⦃mH : Monoid H⦄ (f : G →* H)
-      → Root.Functor.Linear R (res 𝒱 f)
-  res_linear f = Root.Functor.Linear.mk λ _ _ _ _. in_refl
+  pub braided_category-forget-map-braiding {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃braV : BraidedCategory 𝒱⦄ (X Y : Action 𝒱 G)
+      → Functor.LaxMonoidal-μ (forget 𝒱 G) X Y
+          ≫ forget 𝒱 G
+            $₁ (mk_iso {M = X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ Y} {N = Y ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ X}
+                (β_ braV X.V' Y.V')
+                λ (_ : G). in_eq (simp (tensor-ρ, BraidedCategory.braiding_naturality))).hom
+        ≐ (β_ braV ((forget 𝒱 G).obj X) ((forget 𝒱 G).obj Y)).hom
+          ≫ Functor.LaxMonoidal-μ (forget 𝒱 G) Y X
+  unfolding mk_iso
+  braided_category-forget-map-braiding V G _ _ = in_eq (simp (Category.id-comp, Category.comp-id))
 
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    -- Auxiliary construction for the `Abelian (Action V G)` structure.
-    unfoldable pub abelian_aux {κ μ} :
-        (𝒱 : Category {ℓ, κ} V) {G : Type μ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-        → Actionᶜ 𝒱 G ≌ SingleObj.category G ⥤ᶜ 𝒱
-    abelian_aux 𝒱 {G} = functor_category_equivalence 𝒱 G
+  instance abbrev pub braided_category {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃braV : BraidedCategory 𝒱⦄
+      → BraidedCategory (Actionᶜ 𝒱 G)
+  braided_category V ⦃𝒱⦄ G ⦃braV⦄ =
+      BraidedCategory.of_faithful (forget 𝒱 G)
+        (λ X Y.
+          mk_iso (β_ braV X.V' Y.V')
+            λ _. in_eq (simp (tensor-ρ, BraidedCategory.braiding_naturality)))
+        (braided_category-forget-map-braiding V G)
 
-    instance abbrev pub abelian {κ μ} :
-        ⦃𝒱 : Category {ℓ, κ} V⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ ⦃abV : Abelian 𝒱⦄
-        → Abelian (Actionᶜ 𝒱 G)
-    abelian ⦃𝒱⦄ {G} =
-        record (abelian_of_equivalence (abelian_aux 𝒱 {G = G}).functor
-          ⦃equF = Equivalence.is_equivalence_functor (abelian_aux 𝒱)⦄) {
-            to_preadditive = preadditive;
-            has_finite_products = has_finite_products;
-          }
+  mod _ {ℓ κ μ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃braV : BraidedCategory 𝒱⦄
+      {X Y : Action 𝒱 G} where
+    pub β-hom-hom : (⇓ (β_ (braided_category V G) X Y).hom).hom ≡ (β_ braV X.V' Y.V').hom
+    unfolding mk_iso
+    β-hom-hom = refl
+
+    pub β-inv-hom : (⇓ (β_ (braided_category V G) X Y).inv).hom ≡ (β_ braV X.V' Y.V').inv
+    unfolding mk_iso
+    β-inv-hom = refl
+
+  -- When `V` is braided the forgetful functor `Action V G` to `V` is braided.
+  instance abbrev pub braided_forget {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃braV : BraidedCategory 𝒱⦄
+      → Functor.Braided (forget 𝒱 G)
+  braided_forget V G = record {
+    to_monoidal = monoidal_forget V G;
+    braided' = unfold law in λ _ _. in_eq (simp (β-hom-hom, Category.id-comp, Category.comp-id));
+  }
+
+  instance abbrev pub symmetric_category {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃symV : SymmetricCategory 𝒱⦄
+      → SymmetricCategory (Actionᶜ 𝒱 G)
+  symmetric_category V ⦃𝒱⦄ G = record {
+    to_braided_category = braided_category V G;
+    symmetry' = (SymmetricCategory.of_faithful (forget 𝒱 G)).symmetry';
+  }
+
+  instance pub monoidal_preadditive {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃paV : Preadditive 𝒱⦄
+      ⦃mpV : MonoidalPreadditive 𝒱⦄
+      → MonoidalPreadditive (Actionᶜ 𝒱 G)
+  monoidal_preadditive V ⦃cV⦄ G ⦃cG⦄ =
+      MonoidalPreadditive.mk
+        (λ X Y Z.
+          in_eq (
+            hom_ext _ _ (simp (whisker_left-hom, MonoidalPreadditive.whisker_left-zero ⦃cC = cV⦄))))
+        (λ X Y Z. in_eq (
+          hom_ext _ _ (simp (whisker_right-hom, MonoidalPreadditive.zero-whisker_right ⦃cC = cV⦄))))
+        (λ X _ _ f g. in_eq (
+          hom_ext _ _
+            (simp (whisker_left-hom ⦃cG = cG⦄, MonoidalPreadditive.whisker_left-add ⦃cC = cV⦄))))
+        λ X _ _ f g.
+          in_eq (
+            hom_ext _ _ (simp (whisker_right-hom, MonoidalPreadditive.add-whisker_right ⦃cC = cV⦄)))
+
+  instance pub monoidal_linear {ℓ κ μ ν} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃paV : Preadditive 𝒱⦄
+      ⦃mpV : MonoidalPreadditive 𝒱⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      ⦃linRV : Linear R 𝒱⦄ ⦃mlRV : MonoidalLinear R 𝒱⦄
+      → MonoidalLinear R (Actionᶜ 𝒱 G)
+  monoidal_linear V G =
+      MonoidalLinear.mk
+        (λ X _ _ r f. in_eq (
+          hom_ext _ _ (
+            whisker_left-hom X (r • f)
+            ∙ ap (X.V' ◁◌) (smul-hom r f)
+            ∙ MonoidalLinear.whisker_left-smul X.V' r (⇓ f).hom
+            ∙ sym (smul-hom r (X ◁ f) ∙ ap (r •◌) (whisker_left-hom X f)))))
+        λ r _ _ f X. in_eq (
+          hom_ext _ _ (
+            whisker_right-hom (r • f) X
+            ∙ ap (◌▷ X.V') (smul-hom r f)
+            ∙ MonoidalLinear.smul-whisker_right r (⇓ f).hom X.V'
+            ∙ sym (smul-hom r (f ▷ X) ∙ ap (r •◌) (whisker_right-hom f X))))
 
 pub from Action use
-    has_finite_products as Action-has_finite_products,
-    has_finite_limits as Action-has_finite_limits, has_limits as Action-has_limits,
-    has_limits_of_shape as Action-has_limits_of_shape,
-    has_finite_coproducts as Action-has_finite_coproducts,
-    has_finite_colimits as Action-has_finite_colimits, has_colimits as Action-has_colimits,
-    has_colimits_of_shape as Action-has_colimits_of_shape,
-    preserves_limit_forget as Action-preserves_limit_forget,
-    preserves_limits_of_shape_forget as Action-preserves_limits_of_shape_forget,
-    preserves_colimit_forget as Action-preserves_colimit_forget,
-    preserves_colimits_of_shape_forget as Action-preserves_colimits_of_shape_forget,
-    preserves_finite_limits_forget as Action-preserves_finite_limits_forget,
-    preserves_finite_colimits_forget as Action-preserves_finite_colimits_forget,
-    reflects_limit_forget as Action-reflects_limit_forget,
-    reflects_limits_of_shape_forget as Action-reflects_limits_of_shape_forget,
-    reflects_limits_forget as Action-reflects_limits_forget,
-    reflects_colimit_forget as Action-reflects_colimit_forget,
-    reflects_colimits_of_shape_forget as Action-reflects_colimits_of_shape_forget,
-    reflects_colimits_forget as Action-reflects_colimits_forget,
-    has_zero_hom as Action-has_zero_hom, has_zero_morphisms as Action-has_zero_morphisms,
-    forget_preserves_zero_morphisms as Action-forget_preserves_zero_morphisms,
-    functor_category_equivalence_preserves_zero_morphisms as Action-functor_category_equivalence_preserves_zero_morphisms,
-    has_add_hom as Action-has_add_hom, has_neg_hom as Action-has_neg_hom,
-    has_sub_hom as Action-has_sub_hom, has_smul_nat_hom as Action-has_smul_nat_hom,
-    has_smul_int_hom as Action-has_smul_int_hom, preadditive as Action-preadditive,
-    forget_additive as Action-forget_additive,
-    functor_category_equivalence_additive as Action-functor_category_equivalence_additive,
-    linear as Action-linear, forget_linear as Action-forget_linear,
-    functor_category_equivalence_linear as Action-functor_category_equivalence_linear,
-    res_additive as Action-res_additive, res_linear as Action-res_linear, abelian as Action-abelian
+    monoidal_category as Action-monoidal_category, monoidal_forget as Action-monoidal_forget,
+    braided_category as Action-braided_category, braided_forget as Action-braided_forget,
+    symmetric_category as Action-symmetric_category,
+    monoidal_preadditive as Action-monoidal_preadditive, monoidal_linear as Action-monoidal_linear
 
 pub mod Functor where
-  instance pub map_action_preadditive {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-      ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-      ⦃paV : Preadditive 𝒱⦄ ⦃paW : Preadditive 𝒲⦄ ⦃addF : Additive F⦄
-      → Additive (map_action F G)
-  map_action_preadditive F G = Additive.mk λ X Y f g. in_eq (Action.hom_ext _ _ (map-add F))
+  pub mod OplaxMonoidal where
+    mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ}
+        ⦃cα₂ : Coded α₂⦄ ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ where
+      unfoldable abbrev pub cast_action_eta :
+          (x : (Root.Monoidal.equivalence_transported (Equivalence.symm
+                  (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+              (𝟙ᵗ
+                ⌜ Root.Monoidal.Transported.category (Equivalence.symm
+                    (Action.functor_category_equivalence catα₁ α₂)) ⌝ᵐ)
+            ⟹ 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ)
+          → (Action.FunctorCategoryEquivalence.functor catα₁).obj (𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ)
+            ⟹ 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ
+      unfolding mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported
+      cast_action_eta x = x
 
-  instance pub map_action_linear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-      ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ (F : 𝒱 ⥤ 𝒲) (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
-      ⦃paV : Preadditive 𝒱⦄ ⦃paW : Preadditive 𝒲⦄ {R : Type ℓ₆} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃linRV : Root.Linear R 𝒱⦄ ⦃linRW : Root.Linear R 𝒲⦄ ⦃linRF : Linear R F⦄
-      → Linear R (map_action F G)
-  map_action_linear F G = Linear.mk λ X Y f r. in_eq (Action.hom_ext _ _ (map-smul F r (⇓ f).hom))
+      unfoldable abbrev pub cast_action_delta :
+          {a b : Action catα₁ α₂}
+          (x : (Root.Monoidal.equivalence_transported (Equivalence.symm
+                  (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+              (⇑ a
+                ⊗ᶜ⟨ ⌜ Root.Monoidal.Transported.category (Equivalence.symm
+                      (Action.functor_category_equivalence catα₁ α₂)) ⌝ᵐ ⟩
+                  ⇑ b)
+            ⟹ (Root.Monoidal.equivalence_transported (Equivalence.symm
+                    (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+                (⇑ a)
+              ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩
+                (Root.Monoidal.equivalence_transported (Equivalence.symm
+                      (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+                  (⇑ b))
+          → (Action.FunctorCategoryEquivalence.functor catα₁).obj (a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ b)
+            ⟹ (Action.FunctorCategoryEquivalence.functor catα₁).obj a
+              ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩
+                (Action.FunctorCategoryEquivalence.functor catα₁).obj b
+      unfolding mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported
+      cast_action_delta x = x
 
-pub from Functor use
-    map_action_preadditive as Functor-map_action_preadditive,
-    map_action_linear as Functor-map_action_linear
+      abbrev pub via_action_functor_category :
+          (x : OplaxMonoidal
+            (Root.Monoidal.equivalence_transported (Equivalence.symm
+                (Action.functor_category_equivalence catα₁ α₂))).inverse)
+          → OplaxMonoidal (Action.FunctorCategoryEquivalence.functor catα₁ {G = α₂})
+      via_action_functor_category x = record {
+        η = cast_action_eta x.η;
+        δ = λ X Y. cast_action_delta (x.δ (⇑ X) (⇑ Y));
+        δ_natural_left' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.δ_natural_left';
+        δ_natural_right' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.δ_natural_right';
+        oplax_associativity' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.oplax_associativity';
+        oplax_left_unitality' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.oplax_left_unitality';
+        oplax_right_unitality' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.oplax_right_unitality';
+      }
+
+  pub mod LaxMonoidal where
+    mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ}
+        ⦃cα₂ : Coded α₂⦄ ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ where
+      unfoldable abbrev pub cast_mu_action_functor :
+          {a b : Action catα₁ α₂}
+          (x : (Root.Monoidal.equivalence_transported (Equivalence.symm
+                    (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+                (⇑ a)
+              ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩
+                (Root.Monoidal.equivalence_transported (Equivalence.symm
+                      (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+                  (⇑ b)
+            ⟹ (Root.Monoidal.equivalence_transported (Equivalence.symm
+                    (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+                (⇑ a
+                  ⊗ᶜ⟨ ⌜ Root.Monoidal.Transported.category (Equivalence.symm
+                        (Action.functor_category_equivalence catα₁ α₂)) ⌝ᵐ ⟩
+                    ⇑ b))
+          → (Action.FunctorCategoryEquivalence.functor catα₁).obj a
+              ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩
+                (Action.FunctorCategoryEquivalence.functor catα₁).obj b
+            ⟹ (Action.FunctorCategoryEquivalence.functor catα₁).obj
+                (a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ b)
+      unfolding mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported
+      cast_mu_action_functor x = x
+
+      unfoldable abbrev pub cast_eps_action_functor :
+          (x : 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ
+            ⟹ (Root.Monoidal.equivalence_transported (Equivalence.symm
+                    (Action.functor_category_equivalence catα₁ α₂))).inverse.obj
+                (𝟙ᵗ
+                  ⌜ Root.Monoidal.Transported.category (Equivalence.symm
+                      (Action.functor_category_equivalence catα₁ α₂)) ⌝ᵐ))
+          → 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ
+            ⟹ (Action.FunctorCategoryEquivalence.functor catα₁).obj (𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ)
+      unfolding mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported
+      cast_eps_action_functor x = x
+
+      abbrev pub via_transported :
+          (x : LaxMonoidal
+            (Root.Monoidal.equivalence_transported (Equivalence.symm
+                (Action.functor_category_equivalence catα₁ α₂))).inverse)
+          → LaxMonoidal (Action.FunctorCategoryEquivalence.functor catα₁ {G = α₂})
+      via_transported x = record {
+        ε = cast_eps_action_functor x.ε;
+        μ = λ X Y. cast_mu_action_functor (x.μ (⇑ X) (⇑ Y));
+        μ_natural_left' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.μ_natural_left';
+        μ_natural_right' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.μ_natural_right';
+        associativity' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.associativity';
+        left_unitality' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.left_unitality';
+        right_unitality' =
+            unfold mathlib.CategoryTheory.Monoidal.Transport.Monoidal.Transported in
+            x.right_unitality';
+      }
+
+pub mod Action where
+  pub mod FunctorCategoryEquivalence where
+    -- Upgrading the functor `Action V G ⥤ (SingleObj G ⥤ 𝒱)` to a monoidal functor.
+    instance abbrev pub functor_monoidal {ℓ κ μ} :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+        ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+        → Functor.Monoidal (functor 𝒱 {G = G})
+    functor_monoidal V ⦃cV⦄ ⦃𝒱⦄ G ⦃cG⦄ ⦃monV⦄ =
+        -- the monoidal structure of the transported inverse, whose laws serve here
+        let inv =
+          Monoidal.monoidal_transported_inverse
+            ⦃monC = Monoidal.functor_category_monoidal ⦃cC = Quiver-SingleObj-coded⦄
+              ⦃𝒞 = SingleObj.category G ⦃cM = cG⦄⦄ ⦃cD = cV⦄ ⦃𝒟 = 𝒱⦄ ⦃monD = monV⦄⦄
+            (Equivalence.symm (functor_category_equivalence ⦃cV = cV⦄ 𝒱 G ⦃cG = cG⦄)) in
+        record {
+          to_lax_monoidal = Functor.LaxMonoidal.via_transported Functor.Monoidal-to_lax_monoidal;
+          to_oplax_monoidal =
+              Functor.OplaxMonoidal.via_action_functor_category Functor.Monoidal-to_oplax_monoidal;
+          ε_η' = unfold Monoidal.Transported in inv.ε_η';
+          η_ε' = unfold Monoidal.Transported in inv.η_ε';
+          μ_δ' = unfold Monoidal.Transported in inv.μ_δ';
+          δ_μ' = unfold Monoidal.Transported in inv.δ_μ';
+        }
+
+  from FunctorCategoryEquivalence use
+      functor_monoidal as FunctorCategoryEquivalence-functor_monoidal
+
+  instance abbrev pub functor_category_equivalence_functor_monoidal {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+      → Functor.Monoidal (functor_category_equivalence 𝒱 G).functor
+  functor_category_equivalence_functor_monoidal V G =
+      FunctorCategoryEquivalence.functor_monoidal V G
+
+  pub mod FunctorCategoryEquivalence where
+    mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ}
+        ⦃cα₂ : Coded α₂⦄ ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ where
+      unfoldable abbrev pub inverse_monoidal-cast :
+          {a b : SingleObj.category α₂ ⥤ catα₁}
+          (x : (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                  (functor_category_equivalence catα₁ α₂)))).inverse.obj
+              (a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ b)
+            ⟶⟨ Monoidal.Transported.category (Equivalence.symm
+                (functor_category_equivalence catα₁ α₂)) ⟩
+              (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)))).inverse.obj
+                a
+              ⊗ᶜ⟨ ⌜ Monoidal.Transported.category (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)) ⌝ᵐ ⟩
+                (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                      (functor_category_equivalence catα₁ α₂)))).inverse.obj
+                  b)
+          → (inverse catα₁).obj (a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ b)
+            ⟶⟨ Actionᶜ catα₁ α₂ ⟩
+              (inverse catα₁).obj a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ (inverse catα₁).obj b
+      unfolding Monoidal.Transported
+      inverse_monoidal-cast x = x
+
+      unfoldable abbrev pub inverse_monoidal-cast_η :
+          (x : (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                  (functor_category_equivalence catα₁ α₂)))).inverse.obj
+              (𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ)
+            ⟶⟨ Monoidal.Transported.category (Equivalence.symm
+                (functor_category_equivalence catα₁ α₂)) ⟩
+              𝟙ᵗ
+                ⌜ Monoidal.Transported.category (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)) ⌝ᵐ)
+          → (inverse catα₁).obj (𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ)
+            ⟶⟨ Actionᶜ catα₁ α₂ ⟩ 𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ
+      unfolding Monoidal.Transported
+      inverse_monoidal-cast_η x = x
+
+      unfoldable abbrev pub inverse_monoidal-cast_μ :
+          {a b : SingleObj.category α₂ ⥤ catα₁}
+          (x : (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)))).inverse.obj
+                a
+              ⊗ᶜ⟨ ⌜ Monoidal.Transported.category (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)) ⌝ᵐ ⟩
+                (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                      (functor_category_equivalence catα₁ α₂)))).inverse.obj
+                  b
+            ⟶⟨ Monoidal.Transported.category (Equivalence.symm
+                (functor_category_equivalence catα₁ α₂)) ⟩
+              (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)))).inverse.obj
+                (a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ b))
+          → (inverse catα₁).obj a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ (inverse catα₁).obj b
+            ⟶⟨ Actionᶜ catα₁ α₂ ⟩
+              (inverse catα₁).obj (a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ b)
+      unfolding Monoidal.Transported
+      inverse_monoidal-cast_μ x = x
+
+      unfoldable abbrev pub inverse_monoidal-cast_ε :
+          (x : 𝟙ᵗ
+              ⌜ Monoidal.Transported.category (Equivalence.symm
+                  (functor_category_equivalence catα₁ α₂)) ⌝ᵐ
+            ⟶⟨ Monoidal.Transported.category (Equivalence.symm
+                (functor_category_equivalence catα₁ α₂)) ⟩
+              (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                    (functor_category_equivalence catα₁ α₂)))).inverse.obj
+                (𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ))
+          → 𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ
+            ⟶⟨ Actionᶜ catα₁ α₂ ⟩ (inverse catα₁).obj (𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ)
+      unfolding Monoidal.Transported
+      inverse_monoidal-cast_ε x = x
+
+    -- Upgrading the functor `(SingleObj G ⥤ 𝒱) ⥤ Action V G` to a monoidal functor.
+    instance abbrev pub inverse_monoidal {ℓ κ μ} :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+        ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+        → Functor.Monoidal (inverse 𝒱 {G = G})
+    inverse_monoidal V ⦃𝒱⦄ G = record {
+      to_lax_monoidal = record {
+        ε = inverse_monoidal-cast_ε M.to_lax_monoidal.ε;
+        μ = λ X Y. inverse_monoidal-cast_μ (M.to_lax_monoidal.μ X Y);
+        μ_natural_left' = unfold Monoidal.Transported in M.to_lax_monoidal.μ_natural_left';
+        μ_natural_right' = unfold Monoidal.Transported in M.to_lax_monoidal.μ_natural_right';
+        associativity' = unfold Monoidal.Transported in M.to_lax_monoidal.associativity';
+        left_unitality' = unfold Monoidal.Transported in M.to_lax_monoidal.left_unitality';
+        right_unitality' = unfold Monoidal.Transported in M.to_lax_monoidal.right_unitality';
+      };
+      to_oplax_monoidal = record {
+        η = inverse_monoidal-cast_η M.to_oplax_monoidal.η;
+        δ = λ X Y. inverse_monoidal-cast (M.to_oplax_monoidal.δ X Y);
+        δ_natural_left' = unfold Monoidal.Transported in M.to_oplax_monoidal.δ_natural_left';
+        δ_natural_right' = unfold Monoidal.Transported in M.to_oplax_monoidal.δ_natural_right';
+        oplax_associativity' =
+            unfold Monoidal.Transported in M.to_oplax_monoidal.oplax_associativity';
+        oplax_left_unitality' =
+            unfold Monoidal.Transported in M.to_oplax_monoidal.oplax_left_unitality';
+        oplax_right_unitality' =
+            unfold Monoidal.Transported in M.to_oplax_monoidal.oplax_right_unitality';
+      };
+      ε_η' = unfold Monoidal.Transported in M.ε_η';
+      η_ε' = unfold Monoidal.Transported in M.η_ε';
+      μ_δ' = unfold Monoidal.Transported in M.μ_δ';
+      δ_μ' = unfold Monoidal.Transported in M.δ_μ';
+    }
+      where
+        M :
+            Functor.Monoidal
+              (Equivalence.symm (Monoidal.equivalence_transported (Equivalence.symm
+                  (functor_category_equivalence 𝒱 G)))).inverse
+        M = Equivalence.inverse_monoidal (Equivalence.symm (Monoidal.equivalence_transported (
+            Equivalence.symm (functor_category_equivalence 𝒱 G))))
+
+  from FunctorCategoryEquivalence use
+      inverse_monoidal as FunctorCategoryEquivalence-inverse_monoidal
+
+  instance abbrev pub functor_category_equivalence_inverse_monoidal {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+      ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+      → Functor.Monoidal (functor_category_equivalence 𝒱 G).inverse
+  functor_category_equivalence_inverse_monoidal V G =
+      FunctorCategoryEquivalence.inverse_monoidal V G
+
+  pub mod FunctorCategoryEquivalence where
+    unfoldable abbrev pub functor-ε-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+        ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄
+        (x : 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟹ 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ)
+        → 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟹ (functor catα₁).obj (𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ)
+    unfolding DFunLike.coe
+    functor-ε-cast x = x
+
+    pub functor-ε {ℓ κ μ} :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+        ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+        → Functor.LaxMonoidal-ε (functor 𝒱)
+          ≡ functor-ε-cast (𝟙ᶠ (𝟙ᵗ ⌜ SingleObj.category G ⥤ᶜ 𝒱 ⌝ᵐ))
+    unfolding functor-ε-cast counit_iso CategoryStruct-id
+        Functor.LaxMonoidal.cast_eps_action_functor Monoidal.from_induced_core_monoidal
+    functor-ε V G = refl
+
+    unfoldable abbrev pub functor-η-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+        ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄
+        (x : (functor catα₁).obj (𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ)
+          ⟹ (functor catα₁).obj (𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ))
+        → (functor catα₁).obj (𝟙ᵗ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ) ⟹ 𝟙ᵗ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ
+    unfolding DFunLike.coe
+    functor-η-cast x = x
+
+    pub functor-η {ℓ κ μ} :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+        ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄
+        → Functor.OplaxMonoidal-η (functor 𝒱)
+          ≡ functor-η-cast (𝟙ᶠ ((functor 𝒱).obj (𝟙ᵗ ⌜ Actionᶜ 𝒱 G ⌝ᵐ)))
+    unfolding functor-η-cast counit_iso CategoryStruct-id Functor.OplaxMonoidal.cast_action_eta
+        Monoidal.from_induced_core_monoidal
+    functor-η V G = refl
+
+    unfoldable abbrev pub functor-μ-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+        ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ {a b : Action catα₁ α₂}
+        (x : (functor catα₁).obj a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ (functor catα₁).obj b
+          ⟹ (functor catα₁).obj a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ (functor catα₁).obj b)
+        → (functor catα₁).obj a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ (functor catα₁).obj b
+          ⟹ (functor catα₁).obj (a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ b)
+    unfolding DFunLike.coe
+    functor-μ-cast x = x
+
+    pub functor-μ {ℓ κ μ} :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+        ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ (A B : Action 𝒱 G)
+        → Functor.LaxMonoidal-μ (functor 𝒱) A B
+          ≡ functor-μ-cast (𝟙ᶠ
+              ((functor 𝒱).obj A ⊗ᶜ⟨ ⌜ SingleObj.category G ⥤ᶜ 𝒱 ⌝ᵐ ⟩ (functor 𝒱).obj B))
+    unfolding functor-μ-cast counit_iso CategoryStruct-id Functor.LaxMonoidal.cast_mu_action_functor
+        Monoidal.from_induced_core_monoidal
+    functor-μ V G A B = refl
+
+    unfoldable abbrev pub functor-δ-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+        ⦃mα₂ : Monoid α₂⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ {a b : Action catα₁ α₂}
+        (x : (functor catα₁).obj (a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ b)
+          ⟹ (functor catα₁).obj (a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ b))
+        → (functor catα₁).obj (a ⊗ᶜ⟨ ⌜ Actionᶜ catα₁ α₂ ⌝ᵐ ⟩ b)
+          ⟹ (functor catα₁).obj a ⊗ᶜ⟨ ⌜ SingleObj.category α₂ ⥤ᶜ catα₁ ⌝ᵐ ⟩ (functor catα₁).obj b
+    unfolding DFunLike.coe
+    functor-δ-cast x = x
+
+    pub functor-δ {ℓ κ μ} :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ (G : Type μ) ⦃cG : Coded G⦄
+        ⦃mG : Monoid G⦄ ⦃monV : MonoidalCategory 𝒱⦄ (A B : Action 𝒱 G)
+        → Functor.OplaxMonoidal-δ (functor 𝒱) A B
+          ≡ functor-δ-cast (𝟙ᶠ ((functor 𝒱).obj (A ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ B)))
+    unfolding functor-δ-cast counit_iso CategoryStruct-id Functor.OplaxMonoidal.cast_action_delta
+        Monoidal.from_induced_core_monoidal
+    functor-δ V G A B = refl
+
+  instance abbrev pub right_rigid_category_functor_single_obj {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (H : Type μ)
+      ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃rrV : RightRigidCategory 𝒱⦄
+      → RightRigidCategory (SingleObj.category H ⥤ᶜ 𝒱)
+  right_rigid_category_functor_single_obj V H =
+      Monoidal.right_rigid_functor_category ⦃groC = SingleObj.groupoid H⦄
+
+  -- If `V` is right rigid, so is `Action V G`.
+  instance abbrev pub right_rigid_category {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (H : Type μ)
+      ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃rrV : RightRigidCategory 𝒱⦄
+      → RightRigidCategory (Actionᶜ 𝒱 H)
+  right_rigid_category V ⦃𝒱⦄ H =
+      right_rigid_category_of_equivalence
+        (Equivalence.to_adjunction (functor_category_equivalence 𝒱 H))
+        ⦃equF = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 H)⦄
+
+  instance abbrev pub left_rigid_category_functor_single_obj {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (H : Type μ)
+      ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃lrV : LeftRigidCategory 𝒱⦄
+      → LeftRigidCategory (SingleObj.category H ⥤ᶜ 𝒱)
+  left_rigid_category_functor_single_obj V H =
+      Monoidal.left_rigid_functor_category ⦃groC = SingleObj.groupoid H⦄
+
+  -- If `V` is left rigid, so is `Action V G`.
+  instance abbrev pub left_rigid_category {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (H : Type μ)
+      ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃lrV : LeftRigidCategory 𝒱⦄
+      → LeftRigidCategory (Actionᶜ 𝒱 H)
+  left_rigid_category V ⦃𝒱⦄ H =
+      left_rigid_category_of_equivalence
+        (Equivalence.to_adjunction (functor_category_equivalence 𝒱 H))
+        ⦃equF = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 H)⦄
+
+  instance abbrev pub rigid_category_functor_single_obj {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (H : Type μ)
+      ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃rigidV : RigidCategory 𝒱⦄
+      → RigidCategory (SingleObj.category H ⥤ᶜ 𝒱)
+  rigid_category_functor_single_obj V H =
+      Monoidal.rigid_functor_category ⦃groC = SingleObj.groupoid H⦄
+
+  -- If `V` is rigid, so is `Action V G`.
+  instance abbrev pub rigid_category {ℓ κ μ} :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (H : Type μ)
+      ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃rigidV : RigidCategory 𝒱⦄
+      → RigidCategory (Actionᶜ 𝒱 H)
+  rigid_category V ⦃𝒱⦄ H =
+      rigid_category_of_equivalence (Equivalence.to_adjunction (functor_category_equivalence 𝒱 H))
+        ⦃equF = Equivalence.is_equivalence_functor (functor_category_equivalence 𝒱 H)⦄
+
+  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
+      {H : Type μ} ⦃cH : Coded H⦄ ⦃gH : Group H⦄ (X : Action 𝒱 H) where
+    pub right_dual-v : ⦃rrV : RightRigidCategory 𝒱⦄
+        → (HasRightDual-right_dual (Actionᶜ 𝒱 H) X).V' ≡ HasRightDual-right_dual 𝒱 X.V'
+    right_dual-v = refl
+
+    pub left_dual-v : ⦃lrV : LeftRigidCategory 𝒱⦄
+        → (HasLeftDual-left_dual (Actionᶜ 𝒱 H) X).V' ≡ HasLeftDual-left_dual 𝒱 X.V'
+    left_dual-v = refl
+
+    pub right_dual-ρ : ⦃rrV : RightRigidCategory 𝒱⦄ (h : H)
+        → (⟦ (HasRightDual-right_dual (Actionᶜ 𝒱 H) X).ρ ⟧ h).as_hom
+          ≡ right_adjoint_mate (⟦ X.ρ ⟧ (h ⁻¹)).as_hom
+    unfolding DFunLike.coe
+    right_dual-ρ h = rw (SingleObj.inv_as_inv H _) refl
+
+    pub left_dual-ρ : ⦃lrV : LeftRigidCategory 𝒱⦄ (h : H)
+        → (⟦ (HasLeftDual-left_dual (Actionᶜ 𝒱 H) X).ρ ⟧ h).as_hom
+          ≡ left_adjoint_mate (⟦ X.ρ ⟧ (h ⁻¹)).as_hom
+    unfolding DFunLike.coe
+    left_dual-ρ h = rw (SingleObj.inv_as_inv H _) refl
+
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ (n : ℕ) where
+    pub diagonal_succ_iso_tensor_diagonal-comm : (g : G)
+        → (⟦ (diagonal G (n + 1)).ρ ⟧ g).as_hom
+            ≫ (Equiv.to_iso (Equiv.symm (Fin.cons_equiv {n = n} λ _. G))).hom
+          ≐ (Equiv.to_iso (Equiv.symm (Fin.cons_equiv {n = n} λ _. G))).hom
+            ≫ (⟦ (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ diagonal G n).ρ ⟧ g).as_hom
+    unfolding BinaryFan.IsLimit.lift' DFunLike.coe Equiv.to_iso Fin.cons_equiv Fin.tail
+        MulAction.to_end_hom MulEquiv.to_monoid_hom TypeCat.end_equiv Types.binary_product_limit
+    diagonal_succ_iso_tensor_diagonal-comm _ = in_refl
+
+    -- The natural isomorphism of `G`-sets Gⁿ⁺¹ ≅ G × Gⁿ, where `G` acts by left multiplication on
+    -- each factor.
+    unfoldable pub diagonal_succ_iso_tensor_diagonal :
+        diagonal G (n + 1) ≅ left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ diagonal G n
+    diagonal_succ_iso_tensor_diagonal =
+        mk_iso (Equiv.to_iso (Equiv.symm (Fin.cons_equiv λ _. G)))
+          diagonal_succ_iso_tensor_diagonal-comm
+
+    pub diagonal_succ_iso_tensor_diagonal-hom-hom :
+        (⇓ diagonal_succ_iso_tensor_diagonal.hom).hom
+        ≡ (Equiv.to_iso (Equiv.symm (Fin.cons_equiv λ _. G))).hom
+    unfolding diagonal_succ_iso_tensor_diagonal mk_iso
+    diagonal_succ_iso_tensor_diagonal-hom-hom = refl
+
+    pub diagonal_succ_iso_tensor_diagonal-inv-hom :
+        (⇓ diagonal_succ_iso_tensor_diagonal.inv).hom
+        ≡ (Equiv.to_iso (Equiv.symm (Fin.cons_equiv λ _. G))).inv
+    unfolding diagonal_succ_iso_tensor_diagonal mk_iso
+    diagonal_succ_iso_tensor_diagonal-inv-hom = refl
+
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (X : Action ⌜ U {ℓ} ⌝ G) where
+    pub left_regular_tensor_iso-smul-inv-smul :
+        (x : (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ X).V'.carrier)
+        → (（ (（ x.0 ， ⟦ (⟦ X.ρ ⟧ (x.0 ⁻¹)).as_hom ⟧ x.1 ）).0 ， ⟦ (⟦ X.ρ ⟧
+              (（ x.0 ， ⟦ (⟦ X.ρ ⟧ (x.0 ⁻¹)).as_hom ⟧ x.1 ）).0).as_hom ⟧
+            (（ x.0 ， ⟦ (⟦ X.ρ ⟧ (x.0 ⁻¹)).as_hom ⟧ x.1 ）).1 ）).1
+          ≐ x.1
+    left_regular_tensor_iso-smul-inv-smul x = in_eq (simp ρ_self_inv_apply)
+
+    pub left_regular_tensor_iso-left_inv :
+        (x : (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ X).V'.carrier)
+        → ((（ x.0 ， ⟦ (⟦ X.ρ ⟧ (x.0 ⁻¹)).as_hom ⟧ x.1 ）).0,
+            ⟦ (⟦ X.ρ ⟧ (（ x.0 ， ⟦ (⟦ X.ρ ⟧ (x.0 ⁻¹)).as_hom ⟧ x.1 ）).0).as_hom ⟧
+              (（ x.0 ， ⟦ (⟦ X.ρ ⟧ (x.0 ⁻¹)).as_hom ⟧ x.1 ）).1)
+          ≐ x
+    left_regular_tensor_iso-left_inv _ =
+        in_eq (Prod.ext ⦃cβ = X.V'.coded⦄ refl (simp ρ_self_inv_apply))
+
+    pub left_regular_tensor_iso-inv-smul-smul :
+        (x : (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G X.V').V'.carrier)
+        → (（ (（ x.0 ， ⟦ (⟦ X.ρ ⟧ x.0).as_hom ⟧ x.1 ）).0 ， ⟦ (⟦ X.ρ ⟧
+              ((（ x.0 ， ⟦ (⟦ X.ρ ⟧ x.0).as_hom ⟧ x.1 ）).0 ⁻¹)).as_hom ⟧
+            (（ x.0 ， ⟦ (⟦ X.ρ ⟧ x.0).as_hom ⟧ x.1 ）).1 ）).1
+          ≐ x.1
+    left_regular_tensor_iso-inv-smul-smul x = in_eq (simp ρ-inv_self_apply)
+
+    pub left_regular_tensor_iso-right_inv :
+        (x : (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G X.V').V'.carrier)
+        → ((（ x.0 ， ⟦ (⟦ X.ρ ⟧ x.0).as_hom ⟧ x.1 ）).0,
+            ⟦ (⟦ X.ρ ⟧ ((（ x.0 ， ⟦ (⟦ X.ρ ⟧ x.0).as_hom ⟧ x.1 ）).0 ⁻¹)).as_hom ⟧
+              (（ x.0 ， ⟦ (⟦ X.ρ ⟧ x.0).as_hom ⟧ x.1 ）).1)
+          ≐ x
+    left_regular_tensor_iso-right_inv _ =
+        in_eq (Prod.ext ⦃cβ = (trivial ⌜ U ⌝ G X.V').V'.coded⦄ refl (simp ρ-inv_self_apply))
+
+    pub left_regular_tensor_iso-comm :
+        let instance cX = X.V'.coded in
+        (x : G)
+        → (⟦ (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ X).ρ ⟧ x).as_hom
+            ≫ (Equiv.to_iso (
+                Equiv.mk
+                  (λ (g : (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ X).V'.carrier).
+                    (g.0, ⟦ (⟦ X.ρ ⟧ (g.0 ⁻¹)).as_hom ⟧ g.1))
+                  (λ (g : (left_regular G
+                      ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G X.V').V'.carrier).
+                    (g.0, ⟦ (⟦ X.ρ ⟧ g.0).as_hom ⟧ g.1))
+                  (in_all
+                    λ x. in_eq (Prod.ext refl (dec (left_regular_tensor_iso-smul-inv-smul x))))
+                  (in_all λ x.
+                    in_eq (Prod.ext refl (dec (left_regular_tensor_iso-inv-smul-smul x)))))).hom
+          ≐ (Equiv.to_iso (
+              Equiv.mk
+                (λ (g : (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ X).V'.carrier).
+                  (g.0, ⟦ (⟦ X.ρ ⟧ (g.0 ⁻¹)).as_hom ⟧ g.1))
+                (λ (g : (left_regular G
+                    ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G X.V').V'.carrier).
+                  (g.0, ⟦ (⟦ X.ρ ⟧ g.0).as_hom ⟧ g.1))
+                (in_all λ x. in_eq (Prod.ext refl (dec (left_regular_tensor_iso-smul-inv-smul x))))
+                (in_all
+                  λ x. in_eq (Prod.ext refl (dec (left_regular_tensor_iso-inv-smul-smul x)))))).hom
+            ≫ (⟦ (left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G X.V').ρ ⟧
+                x).as_hom
+    unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+        Equiv.to_iso MulAction.to_end_hom MulEquiv.to_monoid_hom TypeCat.end_equiv
+        Types.binary_product_limit
+    left_regular_tensor_iso-comm =
+        let instance code₁ = X.V'.coded in
+        λ x. in_eq (
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext ⦃cX = (left_regular G ⊗ᶜ⟨ ⌜ ⌜ Action ⌜ U ⌝ G ⌝ ⌝ᵐ ⟩ X).V'.coded⦄
+              (fun_ext λ y. Prod.ext refl (h x y.0 y.1))))
+      where
+        h : (a b : G) (v : X.V'.carrier)
+            → ⟦ (⟦ X.ρ ⟧ ((a * b) ⁻¹)).as_hom ⟧ (⟦ (⟦ X.ρ ⟧ a).as_hom ⟧ v)
+              ≡ ⟦ (⟦ X.ρ ⟧ (b ⁻¹)).as_hom ⟧ v
+        h a b v =
+            rw (mul-inv_rev a b, map-mul X.ρ (b ⁻¹) (a ⁻¹))
+              (ap (λ w. ⟦ (⟦ X.ρ ⟧ (b ⁻¹)).as_hom ⟧ w) (ρ-inv_self_apply {A = X} a v))
+
+    -- Given `X : Action (Type ℓ) G` for `G` a group, then `G × X` (with `G` acting as left
+    -- multiplication on the first factor and by `X.ρ` on the second) is isomorphic as a `G`-set to
+    -- `G × X` (with `G` acting as left multiplication on the first factor and trivially on the
+    -- second). The isomorphism is given by `λ (g, x). (g, g ⁻¹ • x)`.
+    unfoldable pub left_regular_tensor_iso :
+        left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ X
+        ≅ left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G X.V'
+    left_regular_tensor_iso =
+        let instance cX = (left_regular G ⊗ᶜ⟨ ⌜ ⌜ Action ⌜ U ⌝ G ⌝ ⌝ᵐ ⟩ X).V'.coded in
+        let instance cX' =
+          (left_regular G ⊗ᶜ⟨ ⌜ ⌜ Action ⌜ U ⌝ G ⌝ ⌝ᵐ ⟩ trivial ⌜ U ⌝ G X.V').V'.coded in
+        mk_iso
+          (Equiv.to_iso (
+            Equiv.mk (λ g. (g.0, ⟦ (⟦ X.ρ ⟧ (g.0 ⁻¹)).as_hom ⟧ g.1))
+              (λ g. (g.0, ⟦ (⟦ X.ρ ⟧ g.0).as_hom ⟧ g.1))
+              (in_all λ x. in_eq (ap (λ y. (x.0, y)) (ρ_self_inv_apply {A = X} x.0 x.1)))
+              (in_all λ x. in_eq (ap (λ y. (x.0, y)) (ρ-inv_self_apply {A = X} x.0 x.1)))))
+          left_regular_tensor_iso-comm
+
+    pub left_regular_tensor_iso-hom-hom :
+        let instance cX = ((left_regular G).V' ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ X.V').coded in
+        (⇓ left_regular_tensor_iso.hom).hom
+        ≡ (Equiv.to_iso (
+            Equiv.mk
+              (λ (g : ((left_regular G).V' ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ X.V').carrier).
+                (g.0, ⟦ (⟦ X.ρ ⟧ (g.0 ⁻¹)).as_hom ⟧ g.1))
+              (λ (g : ((left_regular G).V' ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ X.V').carrier).
+                (g.0, ⟦ (⟦ X.ρ ⟧ g.0).as_hom ⟧ g.1))
+              (in_all left_regular_tensor_iso-left_inv)
+              (in_all left_regular_tensor_iso-right_inv))).hom
+    unfolding left_regular_tensor_iso mk_iso
+    left_regular_tensor_iso-hom-hom = refl
+
+    pub left_regular_tensor_iso-inv-hom :
+        let instance cX = ((left_regular G).V' ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ X.V').coded in
+        (⇓ left_regular_tensor_iso.inv).hom
+        ≡ (Equiv.to_iso (
+            Equiv.mk
+              (λ (g : ((left_regular G).V' ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ X.V').carrier).
+                (g.0, ⟦ (⟦ X.ρ ⟧ (g.0 ⁻¹)).as_hom ⟧ g.1))
+              (λ (g : ((left_regular G).V' ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ X.V').carrier).
+                (g.0, ⟦ (⟦ X.ρ ⟧ g.0).as_hom ⟧ g.1))
+              (in_all left_regular_tensor_iso-left_inv)
+              (in_all left_regular_tensor_iso-right_inv))).inv
+    unfolding left_regular_tensor_iso mk_iso
+    left_regular_tensor_iso-inv-hom = refl
+
+  -- An isomorphism of `G`-sets Gⁿ⁺¹ ≅ G × Gⁿ, where `G` acts by left multiplication on Gⁿ⁺¹ and
+  -- `G` but trivially on Gⁿ. The map sends (g₀, ..., gₙ) ↦ (g₀, (g₀⁻¹g₁, g₁⁻¹g₂, ..., gₙ₋₁⁻¹gₙ)),
+  -- and the inverse is (g₀, (g₁, ..., gₙ)) ↦ (g₀, g₀g₁, g₀g₁g₂, ..., g₀g₁...gₙ).
+  unfoldable pub diagonal_succ_iso_tensor_trivial {ℓ} :
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (n : ℕ)
+      → diagonal G (n + 1)
+        ≅ left_regular G ⊗ᶜ⟨ ⌜ Actionᶜ ⌜ U {ℓ} ⌝ G ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G ⟨ (Fin n → G) ⟩
+  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+  diagonal_succ_iso_tensor_trivial G ⦃cG⦄ ⦃gG⦄ zero =
+      diagonal_one_iso_left_regular G
+      ≪≫ Iso.symm (ρ_ ⌜ ⌜ Action ⌜ U {ℓ} ⌝ G ⌝ ⌝ᵐ (left_regular G))
+      ≪≫ (Iso.refl ⌜ Action ⌜ U {ℓ} ⌝ G ⌝ (left_regular G)
+          ⊗ᵢ tensor_unit_iso {G = G} (Equiv.to_iso (Equiv.of_unique (PUnit {ℓ}) (Fin 0 → G))))
+  diagonal_succ_iso_tensor_trivial G ⦃cG⦄ ⦃gG⦄ (suc n') =
+      diagonal_succ_iso_tensor_diagonal G (n' + 1)
+      ≪≫ (Iso.refl ⌜ Action ⌜ U {ℓ} ⌝ G ⌝ (left_regular G) ⊗ᵢ diagonal_succ_iso_tensor_trivial G n')
+      ≪≫ left_regular_tensor_iso G
+          (left_regular G ⊗ᶜ⟨ ⌜ ⌜ Action ⌜ U {ℓ} ⌝ G ⌝ ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G ⟨ (Fin n' → G) ⟩)
+      ≪≫ (Iso.refl ⌜ Action ⌜ U {ℓ} ⌝ G ⌝ (left_regular G)
+          ⊗ᵢ mk_iso ⦃𝒱 = types {ℓ}⦄
+              {M = trivial ⌜ U {ℓ} ⌝ G
+                (left_regular G
+                  ⊗ᶜ⟨ ⌜ ⌜ Action ⌜ U {ℓ} ⌝ G ⌝ ⌝ᵐ ⟩ trivial ⌜ U {ℓ} ⌝ G ⟨ (Fin n' → G) ⟩).V'}
+              {N = trivial ⌜ U {ℓ} ⌝ G ⟨ (Fin (n' + 1) → G) ⟩}
+              (Equiv.to_iso (Fin.insert_nth_equiv (λ _. G) (#' 0))) λ _. in_refl)
+
+  pub diagonal_succ_iso_tensor_trivial-hom-hom_apply {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {n : ℕ} (f : Fin (n + 1) → G)
+      → ⟦ (⇓ (diagonal_succ_iso_tensor_trivial G n).hom).hom ⟧ f
+        ≡ (f (#' 0), λ i. (f (Fin.cast_succ i)) ⁻¹ * f (Fin.succ i))
+  unfolding diagonal_succ_iso_tensor_diagonal diagonal_succ_iso_tensor_trivial
+      left_regular_tensor_iso FunctorCategoryEquivalence.unit_iso Hom.comp Hom.id
+      diagonal_one_iso_left_regular mk_iso BinaryFan.IsLimit.lift' BinaryFan.right_unitor
+      CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.fun_unique Equiv.pi_unique
+      Equiv.to_iso Fin.cases Fin.cons Fin.cons_equiv Fin.induction Fin.induction-go
+      Fin.insert_nth_equiv-zero-cast Fin.tail Function.End Monoidal.FunctorCategory.tensor_hom
+      Monoidal.FunctorCategory.whisker_left MonoidalCategory.whisker_left_iso MulAction.to_end_hom
+      MulEquiv.to_monoid_hom TypeCat.end_equiv Types.binary_product_limit
+  diagonal_succ_iso_tensor_trivial-hom-hom_apply {G} {n = zero} f =
+      Prod.ext refl (fun_ext λ i. Fin.elim0 i)
+  diagonal_succ_iso_tensor_trivial-hom-hom_apply {G} {n = suc m} f = Prod.ext refl (
+      fun_ext λ i.
+        ap (λ P. (Fin.insert_nth_equiv (λ _. G) (#' 0)).0 (f (#' 0) ⁻¹ * P.0, P.1) i)
+          (diagonal_succ_iso_tensor_trivial-hom-hom_apply (Fin.tail f))
+        ∙ ap
+            (λ (E : G × (Fin m → G) ≃ (Fin (m + 1) → G)).
+              E.0 (f (#' 0) ⁻¹ * Fin.tail f (#' 0),
+                  λ j. Fin.tail f (Fin.cast_succ j) ⁻¹ * Fin.tail f (Fin.succ j))
+                i)
+            (Fin.insert_nth_equiv-zero λ _. G)
+        ∙ step i)
+    where
+      step : (i : Fin (suc m))
+          → (Fin.cons_equiv λ _. G).0
+              (f (#' 0) ⁻¹ * f (Fin.succ (#' 0)),
+                λ j. f (Fin.succ (Fin.cast_succ j)) ⁻¹ * f (Fin.succ (Fin.succ j)))
+              i
+            ≡ f (Fin.cast_succ i) ⁻¹ * f (Fin.succ i)
+      step = Fin.cases refl λ j. refl
+
+  pub diagonal_succ_iso_tensor_trivial-inv-hom_apply {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {n : ℕ} (g : G) (f : Fin n → G)
+      → ⟦ (⇓ (diagonal_succ_iso_tensor_trivial G n).inv).hom ⟧ (g, f) ≡ g • Fin.partial_prod f
+  unfolding diagonal_succ_iso_tensor_diagonal diagonal_succ_iso_tensor_trivial
+      left_regular_tensor_iso Hom.comp Hom.id diagonal_one_iso_left_regular mk_iso
+      BinaryFan.IsLimit.lift' BinaryFan.right_unitor CategoryStruct-comp CategoryStruct-id
+      DFunLike.coe Eq.mpr Equiv.fun_unique Equiv.pi_unique Equiv.to_iso Fin.cases Fin.cons
+      Fin.cons_equiv Fin.induction Fin.induction-go Fin.insert_nth_equiv
+      Fin.insert_nth_equiv-zero-cast Fin.remove_nth Fin.tail Function.End
+      Monoidal.FunctorCategory.tensor_hom Monoidal.FunctorCategory.whisker_left MulAction.to_end_hom
+      MulEquiv.to_monoid_hom TypeCat.end_equiv Types.binary_product_limit unique_elim
+  diagonal_succ_iso_tensor_trivial-inv-hom_apply {G} {n = zero} g f = fun_ext (
+      Fin.cases
+        {motive = λ x.
+          ⟦ (⇓ (diagonal_succ_iso_tensor_trivial G 0).inv).hom ⟧ (g, f) x
+          ≡ (g • Fin.partial_prod f) x}
+        (ap (λ y. ⟦ (⇓ (diagonal_one_iso_left_regular G).inv).hom ⟧ y (#' 0))
+            (types_congr_hom (right_unitor-hom-hom (left_regular G)) (
+              ⟦ (⇓
+                  (Iso.refl ⌜ Action ⌜ U ⌝ G ⌝ (left_regular G)
+                    ⊗ᵢ tensor_unit_iso (Equiv.to_iso
+                        (Equiv.of_unique PUnit (Fin 0 → G)))).inv).hom ⟧
+                (g, f)))
+          ∙ unique_elim-const g (#' {α = Fin 1} 0)
+          ∙ sym (
+              Pi.smul_apply g (Fin.partial_prod f) (#' 0)
+              ∙ smul-eq-mul g _
+              ∙ ap (g *◌) (Fin.partial_prod-zero f)
+              ∙ mul-one g))
+        λ i. absurd (omega nat_arith))
+  diagonal_succ_iso_tensor_trivial-inv-hom_apply {G} {n = suc m} g f =
+      let a = g * f (#' 0) in
+      fun_ext (
+        Fin.cases
+          {motive = λ x.
+            ⟦ (⇓ (diagonal_succ_iso_tensor_trivial G (suc m)).inv).hom ⟧ (g, f) x
+            ≡ (g • Fin.partial_prod f) x}
+          (sym (
+            Pi.smul_apply g (Fin.partial_prod f) (#' 0)
+            ∙ smul-eq-mul g _
+            ∙ ap (g *◌) (Fin.partial_prod-zero f)
+            ∙ mul-one g))
+          λ i.
+            fun_ext⁻ (diagonal_succ_iso_tensor_trivial-inv-hom_apply a (Fin.tail f)) i
+            ∙ Pi.smul_apply a (Fin.partial_prod (Fin.tail f)) i
+            ∙ smul-eq-mul a _
+            ∙ mul_assoc g (f (#' 0)) _
+            ∙ ap (g *◌) (sym (Fin.partial_prod-succ' f i))
+            ∙ sym (Pi.smul_apply g (Fin.partial_prod f) (Fin.succ i) ∙ smul-eq-mul g _))
+
+pub from Action.FunctorCategoryEquivalence use
+    functor_monoidal as Action-FunctorCategoryEquivalence-functor_monoidal,
+    inverse_monoidal as Action-FunctorCategoryEquivalence-inverse_monoidal
+pub from Action use
+    functor_category_equivalence_functor_monoidal as Action-functor_category_equivalence_functor_monoidal,
+    functor_category_equivalence_inverse_monoidal as Action-functor_category_equivalence_inverse_monoidal,
+    right_rigid_category_functor_single_obj as Action-right_rigid_category_functor_single_obj,
+    right_rigid_category as Action-right_rigid_category,
+    left_rigid_category_functor_single_obj as Action-left_rigid_category_functor_single_obj,
+    left_rigid_category as Action-left_rigid_category,
+    rigid_category_functor_single_obj as Action-rigid_category_functor_single_obj,
+    rigid_category as Action-rigid_category
+
+pub mod Functor where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ {G : Type ℓ₃}
+      ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₄, ℓ₅} W⦄
+      ⦃monV : MonoidalCategory 𝒱⦄ ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲) where
+    pub lax_monoidal_action_map_action-μ_comm : ⦃lmF : LaxMonoidal F⦄ (X Y : Action 𝒱 G) (g : G)
+        → (⟦ ((map_action F G).obj X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒲 G ⌝ᵐ ⟩ (map_action F G).obj Y).ρ ⟧ g).as_hom
+            ≫ LaxMonoidal-μ F X.V' Y.V'
+          ≐ LaxMonoidal-μ F X.V' Y.V'
+            ≫ (⟦ ((map_action F G).obj (X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ Y)).ρ ⟧ g).as_hom
+    unfolding DFunLike.coe
+    lax_monoidal_action_map_action-μ_comm X Y _ =
+        in_eq (simp (map_action-obj-ρ_apply_as_hom, LaxMonoidal.μ_natural))
+
+    -- A lax monoidal functor induces a lax monoidal functor between
+    -- the categories of `G`-actions within those categories.
+    abbrev pub lax_monoidal_action_map_action : ⦃lmF : LaxMonoidal F⦄ → LaxMonoidal (map_action F G)
+    lax_monoidal_action_map_action = record {
+      ε = record {
+        out = record {
+          hom = LaxMonoidal-ε F;
+          comm' =
+              unfold DFunLike.coe in
+              in_all λ _. in_eq (simp (Category.id-comp, map-id, Category.comp-id));
+        };
+      };
+      μ = λ X Y. record {
+        out = record {
+          hom = LaxMonoidal-μ F X.V' Y.V';
+          comm' =
+              unfold DFunLike.coe in
+              in_all λ _. in_eq (simp (map_action-obj-ρ_apply_as_hom, LaxMonoidal.μ_natural));
+        };
+      };
+      μ_natural_left' =
+          unfold Action.Hom.comp CategoryStruct-comp DFunLike.coe in
+          enc
+            {P = (X Y : Action 𝒱 G) (f : X ⟶⟨ Action.category ⟩ Y) (X' : Action 𝒱 G)
+              → map_action F G $₁ f ▷ (map_action F G).obj X'
+                  ≫ ⇑ (record {
+                    hom = LaxMonoidal-μ F Y.V' X'.V';
+                    comm' = in_all (lax_monoidal_action_map_action-μ_comm Y X');
+                  })
+                ≐ ⇑ (record {
+                  hom = LaxMonoidal-μ F X.V' X'.V';
+                  comm' = in_all (lax_monoidal_action_map_action-μ_comm X X');
+                })
+                  ≫ map_action F G $₁ (f ▷ X')}
+            λ X Y f X'. in_eq (
+              Action.hom_ext _ _ (
+                simp (Action.whisker_right-hom, LaxMonoidal.μ_natural_left,
+                  Action.whisker_right-hom)));
+      μ_natural_right' =
+          unfold Action.Hom.comp CategoryStruct-comp DFunLike.coe in
+          enc
+            {P = (X Y X' : Action 𝒱 G) (f : X ⟶⟨ Action.category ⟩ Y)
+              → (map_action F G).obj X' ◁ map_action F G $₁ f
+                  ≫ ⇑ (record {
+                    hom = LaxMonoidal-μ F X'.V' Y.V';
+                    comm' = in_all (lax_monoidal_action_map_action-μ_comm X' Y);
+                  })
+                ≐ ⇑ (record {
+                  hom = LaxMonoidal-μ F X'.V' X.V';
+                  comm' = in_all (lax_monoidal_action_map_action-μ_comm X' X);
+                })
+                  ≫ map_action F G $₁ (X' ◁ f)}
+            λ X Y X' f. in_eq (
+              Action.hom_ext _ _ (
+                simp
+                  (Action.whisker_left-hom, LaxMonoidal.μ_natural_right, Action.whisker_left-hom)));
+      associativity' =
+          unfold Action.Hom.comp CategoryStruct-comp DFunLike.coe in
+          λ X Y Z. in_eq (
+            Action.hom_ext _ _ (
+              simp (Action.whisker_right-hom _ ((map_action F G).obj Z),
+                  Action.associator-hom-hom X Y Z,
+                  Action.associator-hom-hom ((map_action F G).obj X) ((map_action F G).obj Y)
+                    ((map_action F G).obj Z),
+                  Action.whisker_left-hom ((map_action F G).obj X) _)
+                (LaxMonoidal.associativity F X.V' Y.V' Z.V')));
+      left_unitality' =
+          unfold law Root.Monoidal.FunctorCategory.whisker_left
+            Root.Monoidal.FunctorCategory.whisker_right in
+          λ X. in_eq (
+            Action.hom_ext _ _ (
+              Action.left_unitor-hom-hom _
+              ∙ LaxMonoidal.left_unitality F X.V'
+              ∙ sym (
+                  Action.comp-hom _ _
+                  ∙ ap₂ ◌≫◌ refl (
+                      Action.comp-hom _ _
+                      ∙ ap₂ ◌≫◌ refl (
+                          map_action-map-hom F G (λ_ ⌜ Action.category ⌝ᵐ X).hom
+                          ∙ ap (F $₁◌) (Action.left_unitor-hom-hom X))))));
+      right_unitality' =
+          unfold law Root.Monoidal.FunctorCategory.whisker_left
+            Root.Monoidal.FunctorCategory.whisker_right in
+          λ X. in_eq (
+            Action.hom_ext _ _ (
+              Action.right_unitor-hom-hom _
+              ∙ LaxMonoidal.right_unitality F X.V'
+              ∙ sym (
+                  Action.comp-hom _ _
+                  ∙ ap₂ ◌≫◌ refl (
+                      Action.comp-hom _ _
+                      ∙ ap₂ ◌≫◌ refl (
+                          map_action-map-hom F G (ρ_ ⌜ Action.category ⌝ᵐ X).hom
+                          ∙ ap (F $₁◌) (Action.right_unitor-hom-hom X))))));
+    }
+
+    pub map_action-ε-hom :
+        ⦃lmF : LaxMonoidal F⦄ → (⇓ lax_monoidal_action_map_action.ε).hom ≡ LaxMonoidal-ε F
+    map_action-ε-hom = refl
+
+    pub map_action-μ-hom : ⦃lmF : LaxMonoidal F⦄ (X Y : Action 𝒱 G)
+        → (⇓ (lax_monoidal_action_map_action.μ X Y)).hom ≡ LaxMonoidal-μ F X.V' Y.V'
+    map_action-μ-hom X Y = refl
+
+    pub oplax_monoidal_action_map_action-δ_comm : ⦃omF : OplaxMonoidal F⦄ (X Y : Action 𝒱 G) (x : G)
+        → (⟦ ((map_action F G).obj (X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒱 G ⌝ᵐ ⟩ Y)).ρ ⟧ x).as_hom
+            ≫ OplaxMonoidal-δ F X.V' Y.V'
+          ≐ OplaxMonoidal-δ F X.V' Y.V'
+            ≫ (⟦ ((map_action F G).obj X ⊗ᶜ⟨ ⌜ Actionᶜ 𝒲 G ⌝ᵐ ⟩ (map_action F G).obj Y).ρ ⟧
+                x).as_hom
+    unfolding DFunLike.coe
+    oplax_monoidal_action_map_action-δ_comm X Y _ =
+        in_eq (simp (map_action-obj-ρ_apply_as_hom, OplaxMonoidal.δ_natural))
+
+    -- An oplax monoidal functor induces an oplax monoidal functor between
+    -- the categories of `G`-actions within those categories.
+    abbrev pub oplax_monoidal_action_map_action :
+        ⦃omF : OplaxMonoidal F⦄ → OplaxMonoidal (map_action F G)
+    oplax_monoidal_action_map_action = record {
+      η = record {
+        out = record {
+          hom = OplaxMonoidal-η F;
+          comm' =
+              unfold DFunLike.coe in
+              in_all λ _. in_eq (simp (map-id, Category.id-comp, Category.comp-id));
+        };
+      };
+      δ = λ X Y. record {
+        out = record {
+          hom = OplaxMonoidal-δ F X.V' Y.V';
+          comm' =
+              unfold DFunLike.coe in
+              in_all λ _. in_eq (simp (map_action-obj-ρ_apply_as_hom, OplaxMonoidal.δ_natural));
+        };
+      };
+      δ_natural_left' =
+          unfold Action.Hom.comp CategoryStruct-comp DFunLike.coe in
+          enc
+            {P = (X Y : Action 𝒱 G) (f : X ⟶⟨ Action.category ⟩ Y) (X' : Action 𝒱 G)
+              → ⇑ (record {
+                hom = OplaxMonoidal-δ F X.V' X'.V';
+                comm' = in_all (oplax_monoidal_action_map_action-δ_comm X X');
+              })
+                  ≫ map_action F G $₁ f ▷ (map_action F G).obj X'
+                ≐ map_action F G $₁ (f ▷ X')
+                  ≫ ⇑ (record {
+                    hom = OplaxMonoidal-δ F Y.V' X'.V';
+                    comm' = in_all (oplax_monoidal_action_map_action-δ_comm Y X');
+                  })}
+            λ X Y f X'. in_eq (
+              Action.hom_ext _ _ (
+                simp (Action.whisker_right-hom, OplaxMonoidal.δ_natural_left,
+                  Action.whisker_right-hom)));
+      δ_natural_right' =
+          unfold Action.Hom.comp CategoryStruct-comp DFunLike.coe in
+          enc
+            {P = (X Y X' : Action 𝒱 G) (f : X ⟶⟨ Action.category ⟩ Y)
+              → ⇑ (record {
+                hom = OplaxMonoidal-δ F X'.V' X.V';
+                comm' = in_all (oplax_monoidal_action_map_action-δ_comm X' X);
+              })
+                  ≫ (map_action F G).obj X' ◁ map_action F G $₁ f
+                ≐ map_action F G $₁ (X' ◁ f)
+                  ≫ ⇑ (record {
+                    hom = OplaxMonoidal-δ F X'.V' Y.V';
+                    comm' = in_all (oplax_monoidal_action_map_action-δ_comm X' Y);
+                  })}
+            λ X Y X' f. in_eq (
+              Action.hom_ext _ _ (
+                simp (Action.whisker_left-hom, OplaxMonoidal.δ_natural_right,
+                  Action.whisker_left-hom)));
+      oplax_associativity' =
+          unfold law Root.Monoidal.FunctorCategory.whisker_left
+            Root.Monoidal.FunctorCategory.whisker_right in
+          λ X Y Z. in_eq (
+            ap ⇑ (
+              Action.Hom.ext (
+                Action.comp-hom _ _
+                ∙ ap₂ ◌≫◌ refl
+                    (Action.comp-hom _ _ ∙ ap₂ ◌≫◌ refl (Action.associator-hom-hom _ _ _))
+                ∙ OplaxMonoidal.oplax_associativity F X.V' Y.V' Z.V'
+                ∙ sym (
+                    Action.comp-hom _ _
+                    ∙ ap₂ ◌≫◌
+                        (map_action-map-hom F G (α_ ⌜ Action.category ⌝ᵐ X Y Z).hom
+                          ∙ ap (λ f. F $₁ f) (Action.associator-hom-hom X Y Z))
+                        (Action.comp-hom _ _ ∙ ap₂ ◌≫◌ refl refl)))));
+      oplax_left_unitality' =
+          unfold law Root.Monoidal.FunctorCategory.whisker_left
+            Root.Monoidal.FunctorCategory.whisker_right in
+          λ X. in_eq (
+            ap ⇑ (
+              Action.Hom.ext (
+                Action.left_unitor-inv-hom _
+                ∙ OplaxMonoidal.oplax_left_unitality F X.V'
+                ∙ sym (
+                    Action.comp-hom _ _
+                    ∙ ap₂ ◌≫◌
+                        (map_action-map-hom F G (λ_ ⌜ Action.category ⌝ᵐ X).inv
+                          ∙ ap (λ f. F $₁ f) (Action.left_unitor-inv-hom X))
+                        (Action.comp-hom _ _ ∙ ap₂ ◌≫◌ refl refl)))));
+      oplax_right_unitality' =
+          unfold law Root.Monoidal.FunctorCategory.whisker_left
+            Root.Monoidal.FunctorCategory.whisker_right in
+          λ X. in_eq (
+            ap ⇑ (
+              Action.Hom.ext (
+                Action.right_unitor-inv-hom _
+                ∙ OplaxMonoidal.oplax_right_unitality F X.V'
+                ∙ sym (
+                    Action.comp-hom _ _
+                    ∙ ap₂ ◌≫◌
+                        (map_action-map-hom F G (ρ_ ⌜ Action.category ⌝ᵐ X).inv
+                          ∙ ap (λ f. F $₁ f) (Action.right_unitor-inv-hom X))
+                        (Action.comp-hom _ _ ∙ ap₂ ◌≫◌ refl refl)))));
+    }
+
+    pub map_action-η-hom :
+        ⦃omF : OplaxMonoidal F⦄ → (⇓ oplax_monoidal_action_map_action.η).hom ≡ OplaxMonoidal-η F
+    map_action-η-hom = refl
+
+    pub map_action-δ-hom : ⦃omF : OplaxMonoidal F⦄ (X Y : Action 𝒱 G)
+        → (⇓ (oplax_monoidal_action_map_action.δ X Y)).hom ≡ OplaxMonoidal-δ F X.V' Y.V'
+    map_action-δ-hom X Y = refl
+
+    -- A monoidal functor induces a monoidal functor between
+    -- the categories of `G`-actions within those categories.
+    abbrev pub monoidal_action_map_action : ⦃monF : Monoidal F⦄ → Monoidal (map_action F G)
+    monoidal_action_map_action = record {
+      to_lax_monoidal = lax_monoidal_action_map_action;
+      to_oplax_monoidal = oplax_monoidal_action_map_action;
+      ε_η' =
+          unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id in
+          in_eq (Action.hom_ext _ _ (simp Monoidal.ε-η));
+      η_ε' =
+          unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id in
+          in_eq (Action.hom_ext _ _ (simp Monoidal.η-ε));
+      μ_δ' =
+          unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id in
+          λ X Y. in_eq (Action.hom_ext _ _ (simp Monoidal.μ-δ));
+      δ_μ' =
+          unfold Action.Hom.comp Action.Hom.id CategoryStruct-comp CategoryStruct-id in
+          λ X Y. in_eq (Action.hom_ext _ _ (simp Monoidal.δ-μ));
+    }
 
 -- ── rulesets
-pub ruleset unmarked = (Action.Functor.map_action_preserves_colimit_of_preserves,
-    Action.Functor.map_action_preserves_colimits_of_shape_of_preserves, Action.forget₂_linear,
-    Action.forget₂_preserves_zero_morphisms, Action.Functor.map_action_preserves_limit_of_preserves,
-    Action.Functor.map_action_preserves_limits_of_shape_of_preserves,
-    Action.Functor.preserves_limits_of_size_of_preserves,
-    Action.Functor.preserves_colimits_of_size_of_preserves, Action.forget₂_additive,
-    Action.Functor.preserves_finite_colimits_map_action,
-    Action.Functor.preserves_finite_limits_map_action)
+pub ruleset simps = (Action.tensor-ρ, Action.whisker_right-hom, Action.whisker_left-hom,
+    Action.associator-hom-hom, Action.left_unitor-hom-hom, Action.right_unitor-hom-hom,
+    Action.left_unitor-inv-hom, Action.right_unitor-inv-hom, Action.tensor_unit-ρ,
+    Action.FunctorCategoryEquivalence.functor-δ, Action.left_regular_tensor_iso-hom-hom,
+    Action.β-hom-hom, Action.associator-inv-hom, Action.left_regular_tensor_iso-inv-hom,
+    Action.FunctorCategoryEquivalence.functor-μ, Action.FunctorCategoryEquivalence.functor-η,
+    Action.diagonal_succ_iso_tensor_trivial-inv-hom_apply,
+    Action.diagonal_succ_iso_tensor_diagonal-hom-hom,
+    Action.diagonal_succ_iso_tensor_trivial-hom-hom_apply,
+    Action.FunctorCategoryEquivalence.functor-ε, Action.tensor_hom-hom,
+    Action.diagonal_succ_iso_tensor_diagonal-inv-hom, Action.β-inv-hom)
 
-pub ruleset simps = (Action.sum-hom)
+pub ruleset unmarked = (Functor.lax_monoidal_action_map_action,
+    Functor.oplax_monoidal_action_map_action, Functor.monoidal_action_map_action)

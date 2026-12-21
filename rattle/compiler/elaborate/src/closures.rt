@@ -1,74 +1,154 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The items that a closure becomes: a struct, and an impl of each trait that it is used at.
+//! The items that an `async` block becomes.
 //!
-//! The struct has its function's generics, those of any hidden type that it mentions, a lifetime for
-//! each free one of its signature, and a type parameter for each capture. An impl has a lifetime
-//! parameter for each position in that type.
+//! Its captures make a struct, as a closure's do, and its body is that of an `async fn` that takes the
+//! struct. That function's future and impls are like those that a written one has.
 
-ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasCaptures, HasMethod, HasTys };
-ghost { from Rattle.types.specs.Known use AreEnough };
+ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasCaptures };
 
-pub(crate) mod captures;
-pub(crate) mod futures;
-pub(crate) mod names;
-pub(crate) mod pointed;
-pub(crate) mod shapes;
-
+use super::{inherited_arguments, start_own_table};
 use crate::closures::captures::Captures;
-use crate::closures::shapes::{Shape, shape, shape_as_called, struct_lifetimes};
+use crate::closures::shapes::shape_as_called;
 use crate::context::Context;
-use crate::context::lang::TraitMethod;
-use crate::writer::openings::start_table;
-use base::checked::to_u32;
-use base::{ItemId, Name, SmallVec};
-use typeck::Opening;
+use crate::writer::Writer;
+use base::{ItemId, SmallVec};
 use types::{
-    Definition, DropUse, Field, Form, FullName, Head, Impl, Implementation, Inline, Item, ItemKind,
-    Lifetime, Origin, Owner, Part, ProofView, Scalar, Signature, Table, Ty, Variance, Variant,
-    Visibility,
+    Definition, DropUse, FullName, Head, Impl, Implementation, Inline, Item, ItemKind, LangItem,
+    Lifetime, Origin, Owner, ProofView, Signature, Table, Ty, Variance, Visibility,
 };
-use walk::Preorder;
+use walk::{Postorder, Step};
 
-pub(crate) fn struct_item(cx: &mut Context<'_>, it: &Captures, body: ItemId) -> Option<Item>
+/// The index of `Output` among the parts of `Future`.
+const OUTPUT: u32 = 1;
+
+/// Shapes with the lifetime parameters that all of a block's items have.
+#[derive(Clone, Copy)]
+struct Shapes {
+    captures: Ty,
+    future: Ty,
+    output: Ty,
+    lifetime_count: u32,
+}
+
+pub(crate) fn function_path(it: &Captures) -> FullName {
+    it.path.child(body::ASYNC_BLOCK_FUNCTION)
+}
+
+pub(crate) fn future_path(it: &Captures) -> FullName {
+    function_path(it).child("future")
+}
+
+/// Of `Future` or `Drop`.
+pub(crate) fn impl_path(it: &Captures, lang: LangItem) -> FullName {
+    future_path(it).child(if lang == LangItem::Drop {
+        "impl-Drop"
+    } else {
+        "impl-Future"
+    })
+}
+
+/// Adds the future and its impls. It gives the function, whose body goes on with its table, and the shape
+/// of its output.
+pub(crate) fn add_items(
+    cx: &mut Context<'_>,
+    it: &Captures,
+    items: &mut Vec<Item>,
+) -> Option<(Item, Ty)>
     requires known { HasCaptures cx.old.types it.now }
     ensures typed { Extends cx.old.types cx.new.types }
 {
-    let (parent, lifetime_count) = (cx.header(), struct_lifetimes(cx, it) as usize);
-    let visibility = Visibility::Within(cx.item);
+    let shapes = shapes_of(cx, it)?;
+    items.push(future_item(cx, it, shapes)?);
+    add_impl(cx, it, shapes, LangItem::Future, items)?;
+    add_impl(cx, it, shapes, LangItem::Drop, items)?;
+    Some((function_item(cx, it, shapes)?, shapes.output))
+}
 
-    let mut names = Vec::new();
-    let mut fields = Vec::new();
-    let mut parameter_uses = vec![DropUse::Ignores; inherited_arguments(cx, it).len()];
-    for (name, _) in &it.fields {
-        let position = to_u32(fields.len());
-        let parameter = Ty::from_index(to_u32(parameter_uses.len()));
-        names.push(name.clone());
-        fields.push(Field::new(name.clone(), position, visibility, false, parameter));
-        parameter_uses.push(DropUse::Drops);
+fn shapes_of(cx: &mut Context<'_>, it: &Captures) -> Option<Shapes>
+    requires known { HasCaptures cx.old.types it.now }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    let (shape, inherited) = (shape_as_called(cx, it), inherited_arguments(cx, it).len());
+    let mut lifetimes = Vec::new();
+    for index in 0..shape.lifetime_count {
+        lifetimes.push(Lifetime::Declared(index));
     }
 
-    let mut drop_uses = vec![DropUse::Ignores; lifetime_count];
-    drop_uses.extend_from_slice(&parameter_uses);
-    let variances = vec![Variance::Invariant; drop_uses.len()];
-    let variant = Variant::new(Name::new(""), Form::Braces, fields, false);
-    let definition = Definition::new(
-        Origin::Closure(body),
-        ProofView::Plain,
-        false,
-        false,
-        None,
-        variances,
-        drop_uses,
-        vec![variant],
-    );
+    let (head, writer) = (Head::Named(future_path(it).id()), &mut cx.memory.writer);
+    let captures = writer.shape_root(shape.closure);
+    Some(Shapes {
+        captures: shape.closure,
+        future: writer.make_shape(
+            head,
+            &lifetimes,
+            captures.parts.as_slice().get(..inherited)?,
+        ),
+        output: shape.call?.1,
+        lifetime_count: shape.lifetime_count,
+    })
+}
 
-    start_own_table(cx, it, names.len());
-    let generics = cx.memory.writer.generics(parent, lifetime_count, names);
+fn function_item(cx: &mut Context<'_>, it: &Captures, shapes: Shapes) -> Option<Item>
+    requires known { HasCaptures cx.old.types it.now }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    start_own_table(cx, it, 0);
+    let (parent, writer) = (cx.header(), &mut cx.memory.writer);
+    let head = Head::Function {
+        binds: 0,
+        is_unsafe: false,
+    };
+    let function = writer.make_shape(head, &[], &[shapes.future, shapes.captures]);
+
+    let generics = writer.generics(parent, shapes.lifetime_count as usize, Vec::new());
+    let ty = writer.copy_shape(function);
+    let signature = Signature::new(
+        Owner::Module,
+        None,
+        ty,
+        Implementation::Written,
+        true,
+        Inline::Unmarked,
+    );
     Item::try_new(
-        it.path.clone(),
-        visibility,
+        function_path(it),
+        Visibility::Within(cx.item),
+        None,
+        cx.memory.writer.finish(),
+        generics,
+        ItemKind::Function(signature),
+    )
+}
+
+fn future_item(cx: &mut Context<'_>, it: &Captures, shapes: Shapes) -> Option<Item>
+    requires known { HasCaptures cx.old.types it.now }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    start_own_table(cx, it, 0);
+    let parent = cx.header();
+    let generics = cx
+        .memory
+        .writer
+        .generics(parent, shapes.lifetime_count as usize, Vec::new());
+    let count = generics
+        .lifetimes()
+        .len()
+        .saturating_add(generics.parameters().len());
+    let definition = Definition::new(
+        Origin::Coroutine(function_path(it).id()),
+        ProofView::Custom,
+        false,
+        true,
+        None,
+        vec![Variance::Invariant; count],
+        vec![DropUse::Uses; count],
+        Vec::new(),
+    );
+    Item::try_new(
+        future_path(it),
+        Visibility::Within(cx.item),
         None,
         cx.memory.writer.finish(),
         generics,
@@ -76,58 +156,57 @@ pub(crate) fn struct_item(cx: &mut Context<'_>, it: &Captures, body: ItemId) -> 
     )
 }
 
-/// The impl, and its one method. The method's body goes on with the method's table.
-pub(crate) fn impl_items(
+fn add_impl(
     cx: &mut Context<'_>,
     it: &Captures,
-    declared: TraitMethod,
-) -> Option<(Item, Item)>
-    requires known { HasCaptures cx.old.types it.now × HasMethod cx.old.types declared }
+    shapes: Shapes,
+    lang: LangItem,
+    items: &mut Vec<Item>,
+) -> Option<()>
+    requires known { HasCaptures cx.old.types it.now }
     ensures typed { Extends cx.old.types cx.new.types }
 {
-    let shape = shape(cx, it, declared.trait_id);
-    let path = it.path.child(cx.types.item(declared.trait_id).name());
-    let taken = cx.openings.taken_by(cx.types.head(it.closure));
-    items_of_shape(cx, path, shape, &taken, declared)
+    let trait_id = cx.required(it.body, lang)?;
+    let ItemKind::Trait(declared) = cx.types.find(trait_id)?.kind() else {
+        return None;
+    };
+    let (path, mut members, mut methods) = (impl_path(it, lang), Vec::new(), Vec::new());
+    for &id in declared.methods() {
+        if cx.types.items().is_supplied(id) {
+            continue;
+        }
+        let method = method_item(cx, it, shapes, &path, id)?;
+        members.push(method.id());
+        methods.push(method);
+    }
+    items.push(impl_item(cx, it, shapes, path, trait_id, members)?);
+    items.append(&mut methods);
+    Some(())
 }
 
-/// The same for any type that is called. `taken` has the openings that it mentions.
-pub(crate) fn items_of_shape(
+fn impl_item(
     cx: &mut Context<'_>,
+    it: &Captures,
+    shapes: Shapes,
     path: FullName,
-    shape: Shape,
-    taken: &[Opening],
-    declared: TraitMethod,
-) -> Option<(Item, Item)>
-    requires known { HasMethod cx.old.types declared }
+    trait_id: ItemId,
+    members: Vec<ItemId>,
+) -> Option<Item>
+    requires known { HasCaptures cx.old.types it.now }
     ensures typed { Extends cx.old.types cx.new.types }
 {
-    let (trait_id, method_name) = (declared.trait_id, cx.types.item(declared.id).name());
+    start_own_table(cx, it, 0);
+    let (parent, is_drop) = (cx.header(), cx.is_drop(trait_id));
+    let writer = &mut cx.memory.writer;
+    let generics = writer.generics(parent, shapes.lifetime_count as usize, Vec::new());
 
-    let parent = cx.header();
-    start_table(cx, parent, Vec::new(), taken, 0);
-    let generics = cx
-        .memory
-        .writer
-        .generics(parent, shape.lifetime_count as usize, Vec::new());
-    let self_ty = cx.memory.writer.copy_shape(shape.closure);
-    let mut parts = vec![self_ty];
-    if let Some((arguments, result)) = shape.call {
-        parts.push(cx.memory.writer.copy_shape(arguments));
-        let output = cx.memory.writer.copy_shape(result);
-        let of_trait = cx.types.trait_of(trait_id).parts();
-        for position in 1..of_trait.len() {
-            if matches!(&of_trait[position], Part::Type(_)) {
-                parts.push(
-                    cx.memory
-                        .writer
-                        .make(Head::Binding(to_u32(position)), &[output]),
-                );
-            }
-        }
+    let future = writer.copy_shape(shapes.future);
+    let mut parts = vec![future];
+    if !is_drop {
+        let output = writer.copy_shape(shapes.output);
+        parts.push(writer.make(Head::Binding(OUTPUT), &[output]));
     }
-
-    let bound = cx.memory.writer.make(
+    let bound = writer.make(
         Head::Bound {
             trait_id,
             binds: 0,
@@ -135,90 +214,53 @@ pub(crate) fn items_of_shape(
         },
         &parts,
     );
-    let table = cx.memory.writer.finish();
-    start_table(cx, parent, Vec::new(), taken, 0);
-    let method = method_item(cx, shape, &path, declared)?;
 
-    // A proof can't read a default from a table whose `Self` has a part of a witness in it.
-    let mut members = vec![path.id().child(method_name)];
-    if shape.call.is_none() && has_part(&table, self_ty) {
-        for id in supplied_methods(cx, trait_id) {
-            members.push(path.id().child(cx.types.find(id)?.name()));
-        }
-    }
-
-    let kind = ItemKind::Impl(Impl::new(self_ty, Some(bound), members, Origin::Derived));
-    let visibility = Visibility::Within(cx.item);
-    let owner = Item::try_new(path, visibility, None, table, generics, kind)?;
-    Some((owner, method))
+    let origin = Origin::Coroutine(function_path(it).id());
+    Item::try_new(
+        path,
+        Visibility::Within(cx.item),
+        None,
+        cx.memory.writer.finish(),
+        generics,
+        ItemKind::Impl(Impl::new(future, Some(bound), members, origin)),
+    )
 }
 
-fn has_part(table: &Table, whole: Ty) -> bool {
-    let mut walk = Preorder::new(whole);
-    while let Some(ty) = walk.next()
-        && table.has(ty)
-    {
-        if let Head::Part(_) = table.head_at(ty) {
-            return true;
-        }
-        walk.enter(table.children_at(ty));
-    }
-    false
-}
-
-/// Those of a trait that the library answers. Each has a default that says no.
-fn supplied_methods(cx: &Context<'_>, trait_id: ItemId) -> Vec<ItemId> {
-    let mut supplied = Vec::new();
-    if let Some(item) = cx.types.find(trait_id)
-        && let ItemKind::Trait(declared) = item.kind()
-    {
-        for &id in declared.methods() {
-            if cx.types.items().is_supplied(id) {
-                supplied.push(id);
-            }
-        }
-    }
-    supplied
-}
-
-/// Those that the impl has its own functions for.
-pub(crate) fn answered_methods(cx: &Context<'_>, owner: &Item, trait_id: ItemId) -> Vec<ItemId> {
-    match owner.kind() {
-        ItemKind::Impl(header) if header.members().len() > 1 => supplied_methods(cx, trait_id),
-        _ => Vec::new(),
-    }
-}
-
-/// One of those functions.
-pub(crate) fn answer_item(
+/// `declared` is the trait's. Its code is lowered with the function.
+fn method_item(
     cx: &mut Context<'_>,
     it: &Captures,
-    owner: &Item,
-    trait_id: ItemId,
-    declared: &Item,
+    shapes: Shapes,
+    owner: &FullName,
+    declared: ItemId,
 ) -> Option<Item>
     requires known { HasCaptures cx.old.types it.now }
     ensures typed { Extends cx.old.types cx.new.types }
 {
-    let shape = shape(cx, it, trait_id);
+    let item = cx.types.find(declared)?;
+    let ItemKind::Function(of_trait) = item.kind() else {
+        return None;
+    };
     start_own_table(cx, it, 0);
     let (parent, writer) = (cx.header(), &mut cx.memory.writer);
-    let (own, first) = (shape.closure, shape.lifetime_count);
-    let function = futures::at_self(writer, own, own, first, declared.table(), declared.ty()?)?;
+    let (own, output, first) = (shapes.future, shapes.output, shapes.lifetime_count);
+    let function = at_self(writer, own, output, first, item.table(), of_trait.ty())?;
 
-    let count = first.saturating_add(declared.generics().lifetime_count());
+    let count = shapes
+        .lifetime_count
+        .saturating_add(item.generics().lifetime_count());
     let generics = writer.member_generics(parent, count as usize);
     let ty = writer.copy_shape(function);
     let signature = Signature::new(
         Owner::Impl(owner.id()),
-        None,
+        of_trait.receiver(),
         ty,
-        Implementation::Written,
+        Implementation::Derived,
         false,
         Inline::Unmarked,
     );
     Item::try_new(
-        owner.path().child(declared.name()),
+        owner.child(item.name()),
         Visibility::Within(cx.item),
         None,
         cx.memory.writer.finish(),
@@ -227,147 +269,45 @@ pub(crate) fn answer_item(
     )
 }
 
-fn method_item(
-    cx: &mut Context<'_>,
-    shape: Shape,
-    owner: &FullName,
-    declared: TraitMethod,
-) -> Option<Item>
-    requires known { HasMethod cx.old.types declared }
-    ensures typed { Extends cx.old.types cx.new.types }
-{
-    let (parent, writer) = (cx.header(), &mut cx.memory.writer);
-    let (mut receiver, mut lifetime_count) = (shape.closure, shape.lifetime_count as usize);
-    if let Some(access) = declared.passing() {
-        let lifetime = Lifetime::Declared(shape.lifetime_count);
-        receiver = writer.make_shape(Head::Reference(access), &[lifetime], &[receiver]);
-        lifetime_count += 1;
-    }
-    let parts = match shape.call {
-        Some((arguments, result)) => vec![result, receiver, arguments],
-        None if declared.passing() == Some(types::Access::Shared) => vec![shape.closure, receiver],
-        None => vec![
-            writer.make_shape(Head::Scalar(Scalar::Unit), &[], &[]),
-            receiver,
-        ],
-    };
-    let head = Head::Function {
-        binds: 0,
-        is_unsafe: false,
-    };
-    let function = writer.make_shape(head, &[], &parts);
-
-    let generics = writer.member_generics(parent, lifetime_count);
-    let ty = writer.copy_shape(function);
-    let signature = Signature::new(
-        Owner::Impl(owner.id()),
-        Some(declared.receiver),
-        ty,
-        Implementation::Written,
-        false,
-        Inline::Unmarked,
-    );
-    Item::try_new(
-        owner.child(cx.types.item(declared.id).name()),
-        Visibility::Within(cx.item),
-        None,
-        cx.memory.writer.finish(),
-        generics,
-        ItemKind::Function(signature),
-    )
-}
-
-/// What a pointer to the closure points to. It has the generics of the closure's impls, and its body goes
-/// on with its table.
-pub(crate) fn function_item(cx: &mut Context<'_>, it: &Captures) -> Option<Item>
-    requires known { HasCaptures cx.old.types it.now }
-    ensures typed { Extends cx.old.types cx.new.types }
-{
-    let shape = shape_as_called(cx, it);
-    let (arguments, result) = shape.call?;
-    start_own_table(cx, it, 0);
-
-    let (parent, writer) = (cx.header(), &mut cx.memory.writer);
-    let mut parts = vec![result];
-    parts.extend_from_slice(writer.shape_root(arguments).parts.as_slice());
-    let head = Head::Function {
-        binds: 0,
-        is_unsafe: false,
-    };
-    let function = writer.make_shape(head, &[], &parts);
-
-    let generics = writer.generics(parent, shape.lifetime_count as usize, Vec::new());
-    let ty = writer.copy_shape(function);
-    let signature = Signature::new(
-        Owner::Module,
-        None,
-        ty,
-        Implementation::Written,
-        false,
-        Inline::Unmarked,
-    );
-    Item::try_new(
-        it.path.child(body::CLOSURE_AS_FUNCTION),
-        Visibility::Within(cx.item),
-        None,
-        cx.memory.writer.finish(),
-        generics,
-        ItemKind::Function(signature),
-    )
-}
-
-pub(crate) fn inferred(count: usize) -> SmallVec<Lifetime> {
-    let mut lifetimes = SmallVec::new();
-    for _ in 0..count {
-        lifetimes.push(Lifetime::Inferred);
-    }
-    lifetimes
-}
-
-fn start_own_table(cx: &mut Context<'_>, it: &Captures, more: usize)
-    requires known { HasCaptures cx.old.types it.now }
-    ensures typed { Extends cx.old.types cx.new.types }
-{
-    let (parent, taken) = (cx.header(), cx.openings.taken_by(cx.types.head(it.closure)));
-    start_table(cx, parent, Vec::new(), &taken, more);
-}
-
-pub(crate) fn inherited_arguments(cx: &mut Context<'_>, it: &Captures) -> SmallVec<Ty>
-    requires known { HasCaptures cx.old.types it.now }
-    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types result }
-{
-    let taken = cx.openings.taken_by(cx.types.head(it.closure));
-    let mut arguments = own_arguments(cx);
-    for opening in &taken {
-        for index in opening.start..opening.end {
-            arguments.push(cx.types.leaf(Head::Parameter(index)));
+/// The shape of a type in a trait's method, at this `Self` and `Output`. Its own lifetimes start at `first`.
+pub(super) fn at_self(
+    writer: &mut Writer,
+    own: Ty,
+    output: Ty,
+    first: u32,
+    table: &Table,
+    ty: Ty,
+) -> Option<Ty> {
+    let mut walk = Postorder::new(ty);
+    loop {
+        match walk.step() {
+            Step::Enter(part) | Step::Leave(part) if !table.has(part) => return None,
+            Step::Enter(part) => match table.head_at(part) {
+                Head::Parameter(_) => walk.finish(own),
+                Head::Part(_) => walk.finish(output),
+                _ => walk.open(part, table.children_at(part)),
+            },
+            Step::Leave(part) => {
+                let lifetimes = shifted(table.lifetimes_at(part), first);
+                let made = writer.make_shape(
+                    table.head_at(part),
+                    lifetimes.as_slice(),
+                    walk.results(),
+                );
+                walk.finish(made);
+            }
+            Step::Done => return Some(walk.result()),
         }
     }
-    arguments
 }
 
-pub(crate) fn own_arguments(cx: &mut Context<'_>) -> SmallVec<Ty>
-    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types result }
-{
-    parameters_of(cx, cx.header())
-}
-
-/// An item's parameters, as arguments. Each of its members starts with the same ones.
-pub(crate) fn parameters_of(cx: &mut Context<'_>, item: &Item) -> SmallVec<Ty>
-    ensures count { AreEnough item.now result }
-    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types result }
-{
-    parameters_in(cx, 0, item.generics().parameters().len())
-}
-
-/// Those of them from `first`, up to `end`.
-pub(crate) fn parameters_in(cx: &mut Context<'_>, first: usize, end: usize) -> SmallVec<Ty>
-    ensures count { end ≤ first + length result }
-    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types result }
-{
-    let mut arguments = SmallVec::new();
-    for index in first..end {
-        arguments.push(cx.types.leaf(Head::Parameter(to_u32(index))));
+fn shifted(lifetimes: &[Lifetime], by: u32) -> SmallVec<Lifetime> {
+    let mut all = SmallVec::new();
+    for &lifetime in lifetimes {
+        all.push(match lifetime {
+            Lifetime::Declared(index) => Lifetime::Declared(index.saturating_add(by)),
+            other => other,
+        });
     }
-    arguments
+    all
 }

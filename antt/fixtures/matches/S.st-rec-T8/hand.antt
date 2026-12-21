@@ -1,21 +1,17 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Bool, true, false
-
-abbrev pub eo : (n : ℕ) → Bool × Bool
-eo n = elim n as (λ _. Bool × Bool) [ zero ↦ (true , false) | suc (m → h) ↦ (h.1 , h.0) ]
-abbrev pub even·hand : ℕ → Bool
-even·hand n = (eo n).0
-abbrev pub odd·hand : ℕ → Bool
-odd·hand n = (eo n).1
-
--- the clauses, stated of the hand-written term
-cl-1 : Id {0} Bool (even·hand zero) true
-cl-1 = refl
-cl-2 : (n : ℕ) → Id {0} Bool (even·hand (suc n)) (odd·hand n)
-cl-2 n = refl
-cl-3 : Id {0} Bool (odd·hand zero) false
-cl-3 = refl
-cl-4 : (n : ℕ) → Id {0} Bool (odd·hand (suc n)) (even·hand n)
-cl-4 n = refl
+{
+ "functions": [
+  "even",
+  "odd"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "11.9.6 (i), with no memo",
+  "11.6",
+  "11.8",
+  "5.1 no index",
+  "9.4"
+ ],
+ "derivation": "Every call goes one constructor down from each member's first match, at a type with no index: one ind node for the block. elim ℕ (λ _. Bool × Bool); the method of zero is (true , false); that of suc binds n and h once, and is the pair of the two cases. The calls are h .1 (odd n) and h .0 (even n).",
+ "term_by": "a hand",
+ "note": "One fixture for the whole mutual block, so agree.antt holds one statement for each member. The term was written anew when the rule changed, by the rule's author."
+}

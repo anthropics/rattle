@@ -1,348 +1,226 @@
--- Copyright (c) 2019 Kim Morrison. All rights reserved.
+-- Copyright (c) 2024 Jireh Loreaux. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Nicolò Cavalleri
+-- Authors: Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # Star structures on continuous maps.
+-- # Continuous functions as a star-ordered ring
+--
+-- The class `ContinuousSqrt` gives a sufficient condition on `R` to make `α →ᶜ R` and `α →ᶜ₀ R`
+-- into a `StarOrderedRing` for any topological space `α`, thereby providing a means by which we can
+-- ensure `α →ᶜ R` has this property. This condition is satisfied by `ℝ≥0`, `ℝ`, and `ℂ`, and this
+-- is shown in the file `mathlib.Topology.ContinuousMap.ContinuousSqrt`.
+--
+-- ## Implementation notes
+--
+-- Instead of asking for a well-behaved square root on `set_of λ (x : R). 𝟘 ≤ᵖ x` in the obvious
+-- way, we instead require that, for every `x y : R` such that `x ≤ y`, there exist some `s` such
+-- that `x + s * s ≡ y`. This is because we need this class to work for `ℝ≥0` for the continuous
+-- functional calculus. We could instead assume `⦃_ : OrderedSub R⦄ ⦃_ : ContinuousSub R⦄`, but that
+-- would lead to a proliferation of class assumptions in the general case of the continuous
+-- functional calculus, which we want to avoid because there is *already* a proliferation of type
+-- classes there. We only expect this class to be used in that context so this is a reasonable
+-- compromise.
+--
+-- The field `ContinuousSqrt-sqrt` is data.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Hom.AlgHomClass
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Star.Basic.StarModule
-use mathlib.Algebra.Star.Basic.TrivialStar
-from mathlib.Algebra.Star.StarAlgHom use
-    StarAlgEquiv-fun_like-coe, StarAlgHom-add_hom_class, StarAlgHom-alg_hom_class, StarAlgHom-coded,
-    StarAlgHom-fun_like, StarAlgHom-fun_like-coe, StarAlgHom-mul_hom_class,
-    StarAlgHom-ring_hom_class, StarAlgHom-star_hom_class, ◌→⋆ₐ⟨◌⟩◌, ◌≃⋆ₐ⟨◌⟩◌
-use mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv
-use mathlib.Algebra.Star.StarAlgHom.StarAlgHom
-use mathlib.Algebra.Star.StarRingHom.StarRingEquiv
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+from mathlib.Algebra.Order.Star.Basic use StarOrderedRing, star-mul_self_nonneg
+use mathlib.Algebra.Order.Star.Basic.StarOrderedRing
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Instances.Parts.Topology use continuous_maps, semirings, star_rings, topological_rings
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Involutive
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Instances.Parts.Topology use
+    basics, continuous_maps, orders, product_spaces, semirings, star_rings, submonoids,
+    topological_rings
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    Algebra, Algebra-to_smul, CommSemiring, InvolutiveStar, Monoid-to_mul_one_class,
-    MonoidHomClass-to_one_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class,
-    MonoidWithZeroHomClass-to_zero_hom_class, MulOne-to_mul, MulOne-to_one,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Pi-has_star, RingHom-fun_like-coe,
-    RingHomClass-to_monoid_with_zero_hom_class, Semiring, Star, StarAddMonoid, StarModule, StarMul,
-    StarRing, TrivialStar, map-add, map-mul, map-one, map-star, map-zero, star, star-add, star-mul,
-    star-smul, star-star, star_trivial
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommSemiring,
+    CommSemiring-to_non_unital_comm_semiring, IsOrderedAddMonoid-to_add_left_mono, NoZeroDivisors,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    NonUnitalSemiring, StarRing, add-zero, add_assoc, le-add_of_nonneg_right, map-zero, mul-eq-zero,
+    star, star-eq-zero, zero-add, zero-mem
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Mul, SMul, enc, in_all, in_eq, in_refl, refl, Π_encodes, ◌≐◌, ◌≡◌, ⟦◌⟧
+    Coded, El, Le, Zero, ap, codes, dec, enc, in_all, in_eq, in_ex, in_refl, le_of_le_of_eq, obtain,
+    or_elim, out_eq, out_ex, sym, ∀ᵖ, ∃, 𝟘, ◌*◌, ◌+◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use PartialOrder, Set, Set-has_membership, le_antisymm, le_trans, set_of
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, ContinuousMul, IsTopologicalSemiring, TopologicalSpace,
-    to_continuous_map, ◌→ᶜ◌
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+    ContinuousOn, IsTopologicalSemiring, TopologicalSpace, map-Continuous, ◌→ᶜ◌
 from mathlib.Topology.Algebra.Star use ContinuousStar, star_continuous_map
-use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.Constructions.Continuous
 from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-add_monoid, ContinuousMap-algebra, ContinuousMap-has_mul, ContinuousMap-has_one,
-    ContinuousMap-has_zero, ContinuousMap-non_unital_non_assoc_semiring, ContinuousMap-semiring,
-    ContinuousMap-smul_scalar
-from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
+    ContinuousMap-has_add, ContinuousMap-non_unital_semiring
+from mathlib.Topology.ContinuousMap.ContinuousMapZero use
+    ContinuousMapZero-coded, ContinuousMapZero-continuous_map_class, ContinuousMapZero-fun_like,
+    ContinuousMapZero-fun_like-coe, ContinuousMapZero-non_unital_comm_semiring,
+    ContinuousMapZero-partial_order, ContinuousMapZero-star_ring, ContinuousMapZero-zero_hom_class,
+    ◌→ᶜ₀◌
+from mathlib.Topology.ContinuousMap.Ordered use ContinuousMap-partial_order
+from mathlib.Topology.ContinuousMap.Star use ContinuousMap-star_ring
+use mathlib.Topology.ContinuousOn.ContinuousOn
+mod AddSubmonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use
+      closure, closure_induction, subset-closure
+  pub from mathlib.Algebra.Group.Submonoid.Membership.AddSubmonoid use closure_induction_left
 pub mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use one-comp, zero-comp
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp, comp-id, comp_assoc
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
   pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext, mk
-  unfoldable pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use C, eval_alg_hom
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id
-pub mod Homeomorph where
-  pub from mathlib.Topology.ContinuousMap.Basic.Homeomorph use
-      symm_comp-to_continuous_map, to_continuous_map-comp_symm
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+  pub from mathlib.Topology.ContinuousMap.Ordered.ContinuousMap use le_def
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, prod_mk
+pub mod ContinuousMapZero where
+  pub from mathlib.Topology.ContinuousMap.ContinuousMapZero.ContinuousMapZero use ext, le_def
+mod IsSelfAdjoint where
+  pub from mathlib.Algebra.Order.Star.Basic.IsSelfAdjoint use of_nonneg
+  pub from mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint use star-eq
+
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict, dom_restrict
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+-- A class encoding the property that there is a continuous square root function on
+-- nonnegative elements. This holds for `ℝ≥0`, `ℝ` and `ℂ` (as well as any C⋆-algebra), and this
+-- allows us to derive an instance of `StarOrderedRing (α →ᶜ R)` under appropriate hypotheses.
+-- In order for this to work on `ℝ≥0`, we actually must force our square root function to be defined
+-- on and well-behaved for pairs `x : R × R` with `x.0 ≤ x.1`.
+pub record ContinuousSqrt {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃leR : Le R⦄ ⦃sR : NonUnitalSemiring R⦄
+    ⦃tR : TopologicalSpace R⦄ : Type ℓ where
+  -- `sqrt (a, b)` returns a value `s` such that `b ≡ a + s * s` when `a ≤ b`.
+  pub sqrt : R × R → R
+  pub continuous_on_sqrt' : ContinuousOn sqrt (set_of λ x. x.0 ≤ᵖ x.1)
+  pub sqrt_nonneg' : (x : R × R) → x.0 ≤ x.1 → 𝟘 ≤ sqrt x
+  pub sqrt_mul_sqrt' : (x : R × R) → x.0 ≤ x.1 → x.1 ≐ x.0 + sqrt x * sqrt x
+
+pub mod ContinuousSqrt where
+  instance pub coded {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃leR : Le R⦄ ⦃sR : NonUnitalSemiring R⦄ ⦃tR : TopologicalSpace R⦄
+      → Coded (ContinuousSqrt R)
+  coded = hlevel codes
+
+pub from ContinuousSqrt use coded as ContinuousSqrt-coded
+
+abbrev pub ContinuousSqrt-sqrt {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃leR : Le R⦄ ⦃sR : NonUnitalSemiring R⦄ ⦃tR : TopologicalSpace R⦄
+    ⦃i : ContinuousSqrt R⦄
+    → R × R
+    → R
+ContinuousSqrt-sqrt ⦃i⦄ a = i.sqrt a
+
+pub mod ContinuousSqrt where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃leR : Le R⦄ ⦃sR : NonUnitalSemiring R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃i : ContinuousSqrt R⦄ where
+    pub sqrt_nonneg : (x : R × R) → x.0 ≤ x.1 → 𝟘 ≤ ContinuousSqrt-sqrt x
+    sqrt_nonneg = i.sqrt_nonneg'
+
+    pub sqrt-mul-sqrt :
+        (x : R × R) → x.0 ≤ x.1 → x.1 ≡ x.0 + ContinuousSqrt-sqrt x * ContinuousSqrt-sqrt x
+    sqrt-mul-sqrt = dec (enc i.sqrt_mul_sqrt')
+
+    pub ContinuousOn-sqrt : ContinuousOn (ContinuousSqrt-sqrt {R = R}) (set_of λ x. x.0 ≤ᵖ x.1)
+    ContinuousOn-sqrt = i.continuous_on_sqrt'
 
 pub mod ContinuousMap where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    mod _ ⦃starβ : Star β⦄ ⦃csβ : ContinuousStar β⦄ where
-      -- ### Star structure
-      --
-      -- If `β` has a continuous star operation, we put a star structure on `α →ᶜ β` by using the
-      -- star operation pointwise.
-      --
-      -- If `β` is a ⋆-ring, then `α →ᶜ β` inherits a ⋆-ring structure.
-      --
-      -- If `β` is a ⋆-ring and a ⋆-module over `R`, then the space of continuous functions from `α`
-      -- to `β` is a ⋆-module over `R`.
+  instance pub star_ordered_ring {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {R : Type κ} ⦃cR : Coded R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sR : NonUnitalSemiring R⦄ ⦃rR : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃csR : ContinuousStar R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR' : ContinuousSqrt R⦄
+      → StarOrderedRing (α →ᶜ R)
+  unfolding prod_mk DFunLike.coe Set Set.cod_restrict Set.dom_restrict star_continuous_map ◌∈ᵖ◌ ◌≤ᵖ◌
+  star_ordered_ring {α} {R} = StarOrderedRing.of_le_iff λ f g.
+      (λ h.
+          let hl : (a : α) → ⟦ f ⟧ a ≤ ⟦ g ⟧ a = (le_def {β = R} {f = f} {g = g}).0 h in
+          let hs : (a : α)
+              → ◌∈◌ ⦃i = mathlib.Data.Set.Defs.Set.has_membership⦄ (⟦ prod_mk f g ⟧ a)
+                  (set_of λ (x : R × R). x.0 ≤ᵖ x.1) =
+            hl in
+          ∣ (comp
+              (mk (Set.dom_restrict (set_of λ (x : R × R). x.0 ≤ᵖ x.1) ContinuousSqrt-sqrt)
+                (ContinuousOn.dom_restrict ContinuousSqrt.ContinuousOn-sqrt))
+              (mk (Set.cod_restrict ⟦ prod_mk f g ⟧ (set_of λ (x : R × R). x.0 ≤ᵖ x.1) hs)
+                (Continuous.cod_restrict (map-Continuous (prod_mk f g)) hs)),
+            ext λ x.
+              rw
+                (IsSelfAdjoint.star-eq {R = R} (
+                  IsSelfAdjoint.of_nonneg {R = R}
+                    (ContinuousSqrt.sqrt_nonneg (⟦ f ⟧ x, ⟦ g ⟧ x) (hl x))))
+                (ContinuousSqrt.sqrt-mul-sqrt (⟦ f ⟧ x, ⟦ g ⟧ x) (hl x))) ∣₁,
+        λ e. obtain e λ p hp. rw hp (
+          (le_def {β = R} {f = f} {g = f + star p * p}).1
+            λ x. le-add_of_nonneg_right {α = R} (star-mul_self_nonneg {R = R} (⟦ p ⟧ x))))
 
-      instance abbrev pub has_star : Star (α →ᶜ β)
-      has_star = record { star = comp star_continuous_map }
+pub from ContinuousMap use star_ordered_ring as ContinuousMap-star_ordered_ring
 
-      pub coe-star : (f : α →ᶜ β) → ⟦ star f ⟧ ≡ star ⟦ f ⟧
-      unfolding DFunLike.coe star_continuous_map
-      coe-star f = refl
+pub mod ContinuousMapZero where
+  instance pub star_ordered_ring {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃zeroα : Zero α⦄ {R : Type κ}
+      ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃nzdR : NoZeroDivisors R⦄ ⦃rR : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄
+      ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃sorαR : StarOrderedRing (α →ᶜ R)⦄
+      → StarOrderedRing (α →ᶜ₀ R)
+  unfolding ContinuousMap.const DFunLike.coe Set Set.range star_continuous_map ◌∈ᵖ◌
+  star_ordered_ring {α} {R} = StarOrderedRing.mk λ f g.
+      (λ h.
+          obtain
+            ((StarOrderedRing.le_iff f.to_continuous_map g.to_continuous_map).0
+              (ContinuousMap.le_def.1 ((le_def f g).0 h)))
+            λ p hp.
+              AddSubmonoid.closure_induction_left (enc zc)
+                (λ x hx y hy ih. enc (al x hx y (StarOrderedRing.nonneg_iff.1 hy) (dec ih))) hp.0
+              ⬝ f
+              ⬝ g
+              ⬝ in_eq hp.1,
+        λ h. obtain (out_ex h) λ p hp. rw (out_eq (hp ⬝₁)) (
+          AddSubmonoid.closure_induction {motive = λ p _. El (∀ᵖ λ (f : α →ᶜ₀ R). f ≤ᵖ f + p)}
+            (λ x hx. in_all λ f. obtain (out_ex hx) λ s e. rw (← out_eq e) (
+              (le_def f (f + star s * s)).1
+                λ z. le-add_of_nonneg_right (star-mul_self_nonneg (⟦ s ⟧ z))))
+            (in_all λ f. rw (add-zero f) (Std.le_refl f))
+            (λ x y _ _ ix iy. in_all λ f. rw (← add_assoc f x y) (le_trans (ix ⬝ f) (iy ⬝ (f + x))))
+            (hp ⬝₀)
+          ⬝ f))
+    where
+      zc : (f g : α →ᶜ₀ R)
+          → g.to_continuous_map ≡ f.to_continuous_map + 𝟘
+          → ∃ λ (q : α →ᶜ₀ R).
+            q ∈ AddSubmonoid.closure (Set.range λ (s : α →ᶜ₀ R). star s * s) × g ≡ f + q
+      zc f g e = ∣ (𝟘, (zero-mem _,
+          rw (add-zero f) (ext λ x. ap (λ (k : α →ᶜ R). ⟦ k ⟧ x) (e ∙ add-zero _)))) ∣₁
 
-      pub star_apply : (f : α →ᶜ β) (x : α) → ⟦ star f ⟧ x ≡ star (⟦ f ⟧ x)
-      unfolding DFunLike.coe star_continuous_map
-      star_apply f x = refl
+      al : (x : α →ᶜ R)
+          → x ∈ Set.range (λ (s : α →ᶜ R). star s * s)
+          → (y : α →ᶜ R) → 𝟘 ≤ y
+          → ((f g : α →ᶜ₀ R)
+              → g.to_continuous_map ≡ f.to_continuous_map + y
+              → ∃ λ (q : α →ᶜ₀ R).
+                q ∈ AddSubmonoid.closure (Set.range λ (s : α →ᶜ₀ R). star s * s) × g ≡ f + q)
+          → (f g : α →ᶜ₀ R) → g.to_continuous_map ≡ f.to_continuous_map + (x + y)
+          → ∃ λ (q : α →ᶜ₀ R).
+            q ∈ AddSubmonoid.closure (Set.range λ (s : α →ᶜ₀ R). star s * s) × g ≡ f + q
+      al x hx y hy ih f g e = obtain (out_ex hx) λ s es.
+          let e' : g.to_continuous_map ≡ f.to_continuous_map + (star s * s + y) =
+            rw (out_eq es) e in
+          let z = map-zero {M = α} in
+          let h₀ : star (⟦ s ⟧ 𝟘) * ⟦ s ⟧ 𝟘 + ⟦ y ⟧ 𝟘 ≡ 𝟘 = sym (
+            sym (z g)
+            ∙ ap (λ (k : α →ᶜ R). ⟦ k ⟧ 𝟘) e'
+            ∙ ap (◌+ (star (⟦ s ⟧ 𝟘) * ⟦ s ⟧ 𝟘 + ⟦ y ⟧ 𝟘)) (z f)
+            ∙ zero-add _) in
+          let s0 : ⟦ s ⟧ 𝟘 ≡ 𝟘 =
+            or_elim
+              (mul-eq-zero.0 (
+                le_antisymm
+                  (le_of_le_of_eq (le-add_of_nonneg_right (ContinuousMap.le_def.0 hy 𝟘)) h₀)
+                  (star-mul_self_nonneg _)))
+              star-eq-zero.0 λ h. h in
+          let s' : α →ᶜ₀ R = record { to_continuous_map = s; map_zero'' = in_eq s0 } in
+          obtain (ih (f + star s' * s') g (e' ∙ sym (add_assoc f.to_continuous_map (star s * s) y)))
+            λ r hr. ∣ (star s' * s' + r,
+              (add-mem
+                (unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                  Set.Subset.unfold AddSubmonoid.subset-closure _ (in_ex s' in_refl))
+                hr.0,
+              hr.1 ∙ add_assoc f _ _)) ∣₁
 
-      instance pub trivial_star : ⦃tsβ : TrivialStar β⦄ → TrivialStar (α →ᶜ β)
-      unfolding DFunLike.coe star_continuous_map
-      trivial_star = TrivialStar.mk λ (r : α →ᶜ β). in_eq (ext λ a. star_trivial (⟦ r ⟧ a))
-
-    instance abbrev pub involutive_star :
-        ⦃isβ : InvolutiveStar β⦄ ⦃csβ : ContinuousStar β⦄ → InvolutiveStar (α →ᶜ β)
-    involutive_star = record {
-      to_star = has_star;
-      star_involutive' =
-          unfold DFunLike.coe star_continuous_map in Involutive.fold λ _. ext λ _. star-star _;
-    }
-
-  instance abbrev pub star_add_monoid {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃mβ : AddMonoid β⦄ ⦃caβ : ContinuousAdd β⦄ ⦃mβ' : StarAddMonoid β⦄
-      ⦃csβ : ContinuousStar β⦄
-      → StarAddMonoid (α →ᶜ β)
-  star_add_monoid = record {
-    to_involutive_star = involutive_star;
-    star_add' =
-        unfold DFunLike.coe star_continuous_map in
-        λ x x'. in_eq (ext λ x''. star-add (⟦ x ⟧ x'') (⟦ x' ⟧ x''));
-  }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    instance abbrev pub star_mul :
-        ⦃mulβ : Mul β⦄ ⦃cmβ : ContinuousMul β⦄ ⦃smβ : StarMul β⦄ ⦃csβ : ContinuousStar β⦄
-        → StarMul (α →ᶜ β)
-    star_mul = record {
-      to_involutive_star = involutive_star;
-      star_mul' =
-          unfold DFunLike.coe star_continuous_map in
-          λ x x'. in_eq (ext λ x''. star-mul (⟦ x ⟧ x'') (⟦ x' ⟧ x''));
-    }
-
-    instance abbrev pub star_ring :
-        ⦃sβ : NonUnitalNonAssocSemiring β⦄ ⦃tsβ : IsTopologicalSemiring β⦄ ⦃rβ : StarRing β⦄
-        ⦃csβ : ContinuousStar β⦄
-        → StarRing (α →ᶜ β)
-    star_ring = record { to_star_mul = star_mul; star_add' = star_add_monoid.star_add' }
-
-  instance pub star_module {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃starR : Star R⦄ ⦃starβ : Star β⦄
-      ⦃smulRβ : SMul R β⦄ ⦃smRβ : StarModule R β⦄ ⦃csβ : ContinuousStar β⦄
-      ⦃ccsmRβ : ContinuousConstSMul R β⦄
-      → StarModule R (α →ᶜ β)
-  unfolding DFunLike.coe star_continuous_map
-  star_module {R} {α} {β} =
-      StarModule.mk λ (r : R) (f : α →ᶜ β). in_eq (ext λ a. star-smul r (⟦ f ⟧ a))
-
-  mod _ {ℓ κ μ ν} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : CommSemiring 𝕜⦄ (A : Type ν)
-      ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄ ⦃tsA : IsTopologicalSemiring A⦄
-      ⦃starA : Star A⦄ ⦃csA : ContinuousStar A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ (f : X →ᶜ Y) where
-    -- The functorial map taking `f : X →ᶜ Y` to `(Y →ᶜ A) →⋆ₐ⟨ 𝕜 ⟩ (X →ᶜ A)` given by
-    -- pre-composition with the continuous function `f`. See `ContinuousMap.comp_monoid_hom'` and
-    -- `ContinuousMap.comp_add_monoid_hom'`, `ContinuousMap.comp_right_alg_hom` for bundlings of
-    -- pre-composition into a `MonoidHom`, an `AddMonoidHom` and an `AlgHom`, respectively, under
-    -- suitable assumptions on `A`.
-    unfoldable pub comp_star_alg_hom' : (Y →ᶜ A) →⋆ₐ⟨ 𝕜 ⟩ X →ᶜ A
-    unfolding C DFunLike.coe
-    comp_star_alg_hom' = record {
-      to_alg_hom = record {
-        to_ring_hom = record {
-          to_monoid_hom = record {
-            to_one_hom = record { to_fun = λ g. comp g f; map_one'' = in_eq (one-comp f) };
-            map_mul'' = λ _ _. in_refl;
-          };
-          map_zero'' = in_eq (zero-comp f);
-          map_add'' = λ _ _. in_refl;
-        };
-        commutes'' = in_all λ _. in_refl;
-      };
-      map_star'' = λ _. in_refl;
-    }
-
-    pub comp_star_alg_hom'_apply : (g : Y →ᶜ A) → ⟦ comp_star_alg_hom' ⟧ g ≡ comp g f
-    unfolding comp_star_alg_hom' DFunLike.coe
-    comp_star_alg_hom'_apply g = refl
-
-  -- `comp_star_alg_hom'` sends the identity continuous map to the identity
-  -- `StarAlgHom`
-  pub comp_star_alg_hom'-id {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (𝕜 : Type κ) ⦃c𝕜 : Coded 𝕜⦄
-      ⦃s𝕜 : CommSemiring 𝕜⦄ (A : Type μ) ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄
-      ⦃tsA : IsTopologicalSemiring A⦄ ⦃starA : Star A⦄ ⦃csA : ContinuousStar A⦄
-      ⦃alg𝕜A : Algebra 𝕜 A⦄
-      → comp_star_alg_hom' 𝕜 A (id X) ≡ StarAlgHom.id 𝕜 (X →ᶜ A)
-  unfolding comp_star_alg_hom' id DFunLike.coe StarAlgHom.id
-  comp_star_alg_hom'-id 𝕜 A = refl
-
-  -- `comp_star_alg_hom'` is functorial.
-  pub comp_star_alg_hom'-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {X : Type ℓ₁} ⦃cX : Coded X⦄ {Y : Type ℓ₂} ⦃cY : Coded Y⦄ {Z : Type ℓ₃} ⦃cZ : Coded Z⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ (𝕜 : Type ℓ₄)
-      ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : CommSemiring 𝕜⦄ (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄
-      ⦃sA : Semiring A⦄ ⦃tsA : IsTopologicalSemiring A⦄ ⦃starA : Star A⦄ ⦃csA : ContinuousStar A⦄
-      ⦃alg𝕜A : Algebra 𝕜 A⦄ (g : Y →ᶜ Z) (f : X →ᶜ Y)
-      → comp_star_alg_hom' 𝕜 A (comp g f)
-        ≡ StarAlgHom.comp (comp_star_alg_hom' 𝕜 A f) (comp_star_alg_hom' 𝕜 A g)
-  unfolding AlgHom.comp comp_star_alg_hom' DFunLike.coe RingHomClass.to_ring_hom StarAlgHom.comp
-  comp_star_alg_hom'-comp 𝕜 A g f = refl
-
-  -- Post-composition with a continuous star algebra homomorphism is a star algebra homomorphism
-  -- between spaces of continuous maps.
-  unfoldable pub comp_star_alg_hom {ℓ κ μ ν} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type μ} ⦃cA : Coded A⦄
-      {B : Type ν} ⦃cB : Coded B⦄ ⦃tX : TopologicalSpace X⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-      ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄ ⦃tsA : IsTopologicalSemiring A⦄ ⦃starA : Star A⦄
-      ⦃csA : ContinuousStar A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ ⦃tB : TopologicalSpace B⦄ ⦃sB : Semiring B⦄
-      ⦃tsB : IsTopologicalSemiring B⦄ ⦃starB : Star B⦄ ⦃csB : ContinuousStar B⦄
-      ⦃alg𝕜B : Algebra 𝕜 B⦄ (φ : A →⋆ₐ⟨ 𝕜 ⟩ B) (hφ : Continuous ⟦ φ ⟧)
-      → (X →ᶜ A) →⋆ₐ⟨ 𝕜 ⟩ X →ᶜ B
-  unfolding C const DFunLike.coe star_continuous_map
-  comp_star_alg_hom X {A} φ hφ = record {
-    to_alg_hom = record {
-      to_ring_hom = record {
-        to_monoid_hom = record {
-          to_one_hom = record {
-            to_fun = comp (mk ⟦ φ ⟧ hφ);
-            map_one'' = in_eq (ext λ _. map-one {M = A} φ);
-          };
-          map_mul'' = λ f g. in_eq (ext λ x. map-mul φ (⟦ f ⟧ x) (⟦ g ⟧ x));
-        };
-        map_zero'' = in_eq (ext λ _. map-zero {M = A} φ);
-        map_add'' = λ f g. in_eq (ext λ x. map-add φ (⟦ f ⟧ x) (⟦ g ⟧ x));
-      };
-      commutes'' = in_all λ r. in_eq (ext λ _. AlgHomClass.commutes {A = A} φ r);
-    };
-    map_star'' = λ f. in_eq (ext λ x. map-star φ (⟦ f ⟧ x));
-  }
-
-  mod _ {ℓ κ μ} (X : Type ℓ) ⦃cX : Coded X⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type μ}
-      ⦃cA : Coded A⦄ where
-    pub comp_star_alg_hom_apply {ν} :
-        {B : Type ν} ⦃cB : Coded B⦄ ⦃tX : TopologicalSpace X⦄ ⦃s𝕜 : CommSemiring 𝕜⦄
-        ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄ ⦃tsA : IsTopologicalSemiring A⦄ ⦃starA : Star A⦄
-        ⦃csA : ContinuousStar A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ ⦃tB : TopologicalSpace B⦄ ⦃sB : Semiring B⦄
-        ⦃tsB : IsTopologicalSemiring B⦄ ⦃starB : Star B⦄ ⦃csB : ContinuousStar B⦄
-        ⦃alg𝕜B : Algebra 𝕜 B⦄ (φ : A →⋆ₐ⟨ 𝕜 ⟩ B) (hφ : Continuous ⟦ φ ⟧) (f : X →ᶜ A)
-        → ⟦ comp_star_alg_hom X φ hφ ⟧ f ≡ comp (ContinuousMap.mk ⟦ φ ⟧ hφ) f
-    unfolding comp_star_alg_hom DFunLike.coe
-    comp_star_alg_hom_apply φ hφ f = refl
-
-    -- `comp_star_alg_hom` sends the identity `StarAlgHom` on `A` to the identity
-    -- `StarAlgHom` on `X →ᶜ A`.
-    pub comp_star_alg_hom-id :
-        ⦃tX : TopologicalSpace X⦄ ⦃s𝕜 : CommSemiring 𝕜⦄ ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄
-        ⦃tsA : IsTopologicalSemiring A⦄ ⦃starA : Star A⦄ ⦃csA : ContinuousStar A⦄
-        ⦃alg𝕜A : Algebra 𝕜 A⦄
-        → comp_star_alg_hom X
-            (StarAlgHom.id 𝕜 A)
-            (unfold AlgHom.id DFunLike.coe StarAlgHom.id in Continuous.id)
-          ≡ StarAlgHom.id 𝕜 (X →ᶜ A)
-    unfolding comp_star_alg_hom DFunLike.coe StarAlgHom.id
-    comp_star_alg_hom-id = refl
-
-  -- `comp_star_alg_hom` is functorial.
-  pub comp_star_alg_hom-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (X : Type ℓ₁) ⦃cX : Coded X⦄ {𝕜 : Type ℓ₂} ⦃c𝕜 : Coded 𝕜⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
-      {B : Type ℓ₄} ⦃cB : Coded B⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃s𝕜 : CommSemiring 𝕜⦄ ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄
-      ⦃tsA : IsTopologicalSemiring A⦄ ⦃starA : Star A⦄ ⦃csA : ContinuousStar A⦄
-      ⦃alg𝕜A : Algebra 𝕜 A⦄ ⦃tB : TopologicalSpace B⦄ ⦃sB : Semiring B⦄
-      ⦃tsB : IsTopologicalSemiring B⦄ ⦃starB : Star B⦄ ⦃csB : ContinuousStar B⦄
-      ⦃alg𝕜B : Algebra 𝕜 B⦄ ⦃tC : TopologicalSpace C⦄ ⦃sC : Semiring C⦄
-      ⦃tsC : IsTopologicalSemiring C⦄ ⦃starC : Star C⦄ ⦃csC : ContinuousStar C⦄
-      ⦃alg𝕜C : Algebra 𝕜 C⦄ (φ : A →⋆ₐ⟨ 𝕜 ⟩ B) (ψ : B →⋆ₐ⟨ 𝕜 ⟩ C) (hφ : Continuous ⟦ φ ⟧)
-      (hψ : Continuous ⟦ ψ ⟧)
-      → comp_star_alg_hom X (StarAlgHom.comp ψ φ) (
-          unfold AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom StarAlgHom.comp in
-          Continuous.comp hψ hφ)
-        ≡ StarAlgHom.comp (comp_star_alg_hom X ψ hψ) (comp_star_alg_hom X φ hφ)
-  unfolding AlgHom.comp comp_star_alg_hom DFunLike.coe RingHomClass.to_ring_hom StarAlgHom.comp
-  comp_star_alg_hom-comp X φ ψ hφ hψ = refl
-
-pub from ContinuousMap use
-    has_star as ContinuousMap-has_star, trivial_star as ContinuousMap-trivial_star,
-    involutive_star as ContinuousMap-involutive_star,
-    star_add_monoid as ContinuousMap-star_add_monoid, star_mul as ContinuousMap-star_mul,
-    star_ring as ContinuousMap-star_ring, star_module as ContinuousMap-star_module
-
-pub mod Homeomorph where
-  -- `ContinuousMap.comp_star_alg_hom'` as a `StarAlgEquiv` when the continuous map `f` is
-  -- actually a homeomorphism.
-  unfoldable pub comp_star_alg_equiv' {ℓ κ μ ν} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : CommSemiring 𝕜⦄ (A : Type ν)
-      ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄ ⦃tsA : IsTopologicalSemiring A⦄
-      ⦃rA : StarRing A⦄ ⦃csA : ContinuousStar A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ (f : X ≃ₜ Y)
-      → (Y →ᶜ A) ≃⋆ₐ⟨ 𝕜 ⟩ (X →ᶜ A)
-  comp_star_alg_equiv' {X} {Y} 𝕜 A f =
-      let φ = ContinuousMap.comp_star_alg_hom' 𝕜 A (to_continuous_map {X = X} {Y = Y} f) in
-      let ψ = ContinuousMap.comp_star_alg_hom' 𝕜 A (to_continuous_map {X = Y} {Y = X} (symm f)) in
-      record {
-        to_star_ring_equiv = record {
-          to_ring_equiv = record {
-            to_equiv =
-                Equiv.mk ⟦ φ ⟧ ⟦ ψ ⟧
-                  (in_all λ g. in_eq (
-                    simp (ContinuousMap.comp_star_alg_hom'_apply, ContinuousMap.comp_assoc,
-                        to_continuous_map-comp_symm, ContinuousMap.comp-id)
-                      refl))
-                  (in_all λ g. in_eq (
-                    simp (ContinuousMap.comp_star_alg_hom'_apply, ContinuousMap.comp_assoc,
-                        symm_comp-to_continuous_map, ContinuousMap.comp-id)
-                      refl));
-            map_mul'' = λ x y. in_eq (map-mul φ x y);
-            map_add'' = λ x y. in_eq (map-add φ x y);
-          };
-          map_star'' = λ a. in_eq (map-star φ a);
-        };
-        map_smul'' = enc (StarAlgHom.to_non_unital_star_alg_hom-map-smul' φ);
-      }
-
-  mod _ {ℓ κ μ ν} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : CommSemiring 𝕜⦄ (A : Type ν)
-      ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ ⦃sA : Semiring A⦄ ⦃tsA : IsTopologicalSemiring A⦄
-      ⦃rA : StarRing A⦄ ⦃csA : ContinuousStar A⦄ ⦃alg𝕜A : Algebra 𝕜 A⦄ (f : X ≃ₜ Y) where
-    pub comp_star_alg_equiv'_apply : (a : Y →ᶜ A)
-        → ⟦ comp_star_alg_equiv' 𝕜 A f ⟧ a
-          ≡ ⟦ ContinuousMap.comp_star_alg_hom' 𝕜 A (to_continuous_map {X = X} {Y = Y} f) ⟧ a
-    unfolding ContinuousMap.comp_star_alg_hom' DFunLike.coe comp_star_alg_equiv'
-    comp_star_alg_equiv'_apply a = refl
-
-    pub comp_star_alg_equiv'_symm_apply : (a : X →ᶜ A)
-        → ⟦ StarAlgEquiv.symm (comp_star_alg_equiv' 𝕜 A f) ⟧ a
-          ≡ ⟦ ContinuousMap.comp_star_alg_hom' 𝕜 A (to_continuous_map {X = Y} {Y = X} (symm f)) ⟧ a
-    unfolding DFunLike.coe comp_star_alg_equiv' MulEquiv.symm RingEquiv.symm StarAlgEquiv.symm
-        StarRingEquiv.symm
-    comp_star_alg_equiv'_symm_apply a = refl
-
-pub mod ContinuousMap where
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ (S : Type κ) ⦃cS : Coded S⦄ (R : Type μ) ⦃cR : Coded R⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃sS : CommSemiring S⦄ ⦃sR : CommSemiring R⦄ ⦃algSR : Algebra S R⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃rR : StarRing R⦄
-      ⦃csR : ContinuousStar R⦄ (x : X) where
-    -- ### Evaluation as a bundled map
-
-    pub eval_star_alg_hom-map_star : (x' : X →ᶜ R)
-        → (eval_alg_hom S R x).to_fun (star x') ≐ star ((eval_alg_hom S R x).to_fun x')
-    unfolding eval_alg_hom DFunLike.coe star_continuous_map
-    eval_star_alg_hom-map_star _ = in_refl
-
-    -- Evaluation of continuous maps at a point, bundled as a star algebra homomorphism.
-    unfoldable pub eval_star_alg_hom : (X →ᶜ R) →⋆ₐ⟨ S ⟩ R
-    eval_star_alg_hom = record {
-      to_alg_hom = eval_alg_hom S R x;
-      map_star'' = eval_star_alg_hom-map_star;
-    }
-
-    pub eval_star_alg_hom_apply : (f : X →ᶜ R) → ⟦ eval_star_alg_hom ⟧ f ≡ ⟦ f ⟧ x
-    unfolding eval_star_alg_hom eval_alg_hom DFunLike.coe
-    eval_star_alg_hom_apply f = refl
-
--- ── rulesets
-pub ruleset simps = (ContinuousMap.comp_star_alg_hom'_apply, Homeomorph.comp_star_alg_equiv'_apply,
-    ContinuousMap.eval_star_alg_hom_apply, ContinuousMap.coe-star,
-    Homeomorph.comp_star_alg_equiv'_symm_apply, ContinuousMap.comp_star_alg_hom_apply,
-    ContinuousMap.star_apply)
+pub from ContinuousMapZero use star_ordered_ring as ContinuousMapZero-star_ordered_ring

@@ -1,88 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A local takes a field that lies in its spot already.
+-- What the tables of spare locals say.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.layout.specs.Errors use to_maybe
-from Rattle.layout.specs.Internal.Functions use answers_of
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_rules.specs.Lemmas.Open.Staying use staying_rule
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_tracking.specs.Known use Run, types
-from Rattle.o3_tracking.specs.Operands use operand_type
-from Rattle.o3_tracking.specs.Shared.Borrowing use Lends
-from Rattle.o3_tracking.specs.Shared.Open use own_loan
-from Rattle.o3_tracking.specs.Shared.Spots use AreOwn
-from Rattle.o3_tracking.specs.Statements use Passes, leaving, run_reserved
-from Rattle.to_mid.specs.Internal.Control.Overlays use IsCut, Overlays, start_of
-from Rattle.to_mid.specs.Internal.Control.Walking use WalksLeaf
-from Rattle.to_mid.specs.Internal.Statements use Fits, MayWrite, fixed, loans_in, scope_of
-from Rattle.to_mid.specs.Lemmas.Control.Walking use arrive, relends
-from Rattle.to_mid.specs.Lemmas.Values.Slots use offset_in_shapes, shapes_are_sound
-from Rattle.to_mid.types use function-Lowering as Lowering, shared-Shared as Shared
-from Rattle.x64_refinement.specs.Lemmas.Layouts use shape-ty_of
-use RattleLanguage.Syntax as Mir
-from std.Bool use false
-from std.List use []
-from std.Logic use inl, inr
-from std.Option use some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.to_mid.specs.Internal.Slots use
+    Fixed, cedes_in, is_away_in, is_root_of, is_rooted_in, is_shared_in, is_spare_in, mirror_in,
+    stays_in
+from Rattle.to_mid.types use shared-spots-Spot as Spot
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Options use is_some
+from native.List use get_or
+from std.Bool use false, false≢true, not, true, ◌&&◌
+from std.Option use
+    Option, Option as prelude-Option, none, none as None, some, some as Some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (old new : Lowering) (statement : Mir.Statement) (local : ℕ) (cut : IsCut old statement local)
-    (lends : Lends (loans_in old) (loans_in new) (own_loan local)) where
-  passes : (it : Run) (graph : Graph) (code : _)
-      → MayWrite old statement
-      → Fits it graph old
-      → Overlays it (fixed old)
-      → old.out.depth ≤ it.call.scene.area
-      → Passes it
-          (scope_of old)
-          []
-          (leaving (loans_in new) [])
-          (run_reserved it statement)
-          code code
-  passes it _ _ may_write fits over within =
-      let ((is_part, same), is_whole) = cut.are_spots in
-      let (stated, is_type, has_shape) = cut.has_shape in
-      let (here, (size, _), _) = over.are_spots cut.part is_part in
-      let (there, (around, _), _) = over.are_spots cut.whole is_whole in
-      let begins : start_of it cut.part ≡ start_of it cut.whole + cut.offset =
-        rw (cut.lies.0, cut.lies.1) (omega only) in
-      let sound = shapes_are_sound fits in
-      let typed : operand_type (types it) (Mir.copy cut.whole.local) ≡ ty_of stated =
-        rw (← over.has_types) (sym is_type) in
-      let (own, is_own, describes) =
-        sound.shape _ cut.shape
-          (shape-ty_of (answers_of old.layouts.now) stated ∙ ap to_maybe has_shape) in
-      let (_, is_at, _) =
-        sound.field cut.shape own cut.variant cut.index cut.offset describes
-          (offset_in_shapes old.layouts.now cut.shape cut.variant cut.index ∙ cut.has_offset) in
-      rw cut.is_it (
-        staying_rule local cut.whole.local cut.variant cut.index (start_of it cut.whole) cut.offset
-          (loans_in new) cut.is_held (there, rw (← same, ← begins) here)
-          (rw (← same, ← size, ← around) cut.lies.2)
-          (λ _ _ part.
-            let alike : own ≡ part.ty =
-              some-injective _ _ (sym is_own ∙ rw typed at part.has_type) in
-            cc only (sym (rw alike at is_at) ∙ part.is_at))
-          (may_write local (rw cut.is_it refl)) within lends)
+pub is_none : {A : Type 0} (found : Option A) → is_some found ≡ false → found ≡ none
+is_none none _ = refl
+is_none (some _) never = absurd (cc only never)
 
-  pub takes_cut : (shared : Shared)
-      → new ≡ record old { loans = new.loans }
-      → shared.is_generic ≡ false
-      → WalksLeaf old new shared shared statement
-  takes_cut _ is_new direct may_write walking =
-      let are_own : AreOwn (loans_in new) = λ loan listed. elim (lends loan listed) [
-        | inl is_it ↦ rw is_it (inl refl)
-        | inr (earlier, _) ↦ walking.may_lend direct loan earlier
-      ] in
-      rw is_new (refl,
-        arrive _ (relends walking (record old { loans = new.loans }) λ _. are_own) refl
-          λ it graph from _ fits serves (stays, _) _. rw (← stays) (record {
-            runs = λ points rest known now settled.
-                (passes it graph from may_write fits (serves.if_direct direct)
-                    settled.has_depth).runs
-                  points rest known now settled;
-          }))
+pub is_found : {A : Type 0} (found : Option A) → is_some found ≡ true → (it : A) × (found ≡ some it)
+is_found (some it) _ = (it, refl)
+is_found none never = absurd (false≢true never)
+
+mod _ (basis : Fixed) where
+  abbrev IsPair : (spare pointer : ℕ) → Type 0
+  IsPair spare pointer =
+      (is_root_of basis pointer spare ≡ true)
+      × (is_shared_in basis spare ≡ true)
+      × (stays_in basis.homes spare ≡ false)
+
+  is_pair : (spare pointer : ℕ) → mirror_in basis spare ≡ some pointer → IsPair spare pointer
+  is_pair spare pointer is_it = by_entry _ refl
+    where
+      by_entry : (entry : prelude-Option ℕ)
+          → get_or basis.mirrors spare None ≡ entry
+          → IsPair spare pointer
+      by_entry (Some own) found =
+          by_test
+            (is_root_of basis own spare
+              && is_shared_in basis spare
+              && not (stays_in basis.homes spare))
+            (λ holds.
+              rw (← some-injective own pointer (rw (found, holds) at is_it)) (grind_qf only holds))
+            λ fails. absurd (cc only (rw (found, fails) at is_it))
+      by_entry None found = absurd (cc only (rw found at is_it))
+
+  pub mirror_parts : (spare pointer : ℕ)
+      → mirror_in basis spare ≡ some pointer
+      → (is_rooted_in basis pointer ≡ true)
+        × (is_shared_in basis spare ≡ true)
+        × (stays_in basis.homes spare ≡ false)
+  mirror_parts spare pointer is_it =
+      let (is_root, is_shared, is_late) = is_pair spare pointer is_it in
+      (grind_qf only is_root, is_shared, is_late)
+
+  pub spare_is_shared :
+      (spare : ℕ) → is_spare_in basis spare ≡ true → is_shared_in basis spare ≡ true
+  spare_is_shared spare is_it =
+      let (pointer, found) = is_found _ is_it in (is_pair spare pointer found).1
+
+  pub one_spare : (pointer spare other : ℕ)
+      → mirror_in basis spare ≡ some pointer
+      → mirror_in basis other ≡ some pointer
+      → other ≡ spare
+  one_spare pointer spare other first second = by_entry _ refl
+    where
+      by_entry :
+          (entry : prelude-Option ℕ) → get_or basis.roots pointer None ≡ entry → other ≡ spare
+      by_entry (Some _) found = grind_qf only (rw found at (is_pair spare pointer first).0,
+          rw found at (is_pair other pointer second).0)
+      by_entry None found = absurd (false≢true (rw found at (is_pair spare pointer first).0))
+
+  pub away_cedes_none :
+      (pointer : ℕ) → is_away_in basis pointer ≡ true → cedes_in basis pointer ≡ none
+  away_cedes_none pointer is_away = by_entry _ refl
+    where
+      by_entry : (entry : prelude-Option Spot)
+          → get_or basis.ceding pointer None ≡ entry
+          → cedes_in basis pointer ≡ none
+      by_entry (Some _) found = rw (found, is_away) refl
+      by_entry None found = rw found refl
+
+  pub ceded_spot : (pointer : ℕ) (part : Range)
+      → cedes_in basis pointer ≡ some part
+      → (taken : Spot) × (get_or basis.ceding pointer None ≡ Some taken)
+        × (part ≡ range taken.start taken.size)
+  ceded_spot pointer part is_it = by_entry _ refl
+    where
+      by_entry : (entry : prelude-Option Spot)
+          → get_or basis.ceding pointer None ≡ entry
+          → (taken : Spot) × (get_or basis.ceding pointer None ≡ Some taken)
+            × (part ≡ range taken.start taken.size)
+      by_entry (Some taken) found = (taken, found,
+          by_test (is_away_in basis pointer) (λ away. absurd (cc only (rw (found, away) at is_it)))
+            λ own. sym (some-injective _ _ (rw (found, own) at is_it)))
+      by_entry None found = absurd (cc only (rw found at is_it))
+
+  pub is_unmirrored : (pointer : ℕ)
+      → is_rooted_in basis pointer ≡ false
+      → (spare : ℕ) → ¬ (mirror_in basis spare ≡ some pointer)
+  is_unmirrored pointer plain spare is_it =
+      false≢true (sym plain ∙ (mirror_parts spare pointer is_it).0)

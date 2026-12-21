@@ -1,757 +1,368 @@
--- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2025 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adam Topaz, Dagur Asgeirsson, Filippo A. E. Nuccio, Riccardo Brasca
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Categories of Compact Hausdorff Spaces
+-- # Cartesian monoidal structure on `CompHausLike`
 --
--- We construct the category of compact Hausdorff spaces satisfying an additional property `P`.
+-- If the predicate `P` is preserved under taking type-theoretic products and `PUnit` satisfies it,
+-- then `CompHausLike P` is a cartesian monoidal category.
 --
--- ## Implementation
---
--- We define a structure `CompHausLike` which takes as an argument a predicate `P` on topological
--- spaces. It consists of the data of a topological space, satisfying the additional properties of
--- being compact and Hausdorff, and satisfying `P`. We give a category structure to `CompHausLike P`
--- induced by the forgetful functor to topological spaces.
---
--- Using `CompHausLike`, we can now define `CompHaus = CompHausLike (λ _. ⊤ᵖ)`
--- `Profinite = CompHausLike (λ X. TotallyDisconnectedSpaceᵖ X)`.
--- `Stonean = CompHausLike (λ X. ExtremallyDisconnectedᵖ X)`. `LightProfinite = CompHausLike (λ X.
--- TotallyDisconnectedSpaceᵖ X ∧ᵖ SecondCountableTopologyᵖ X)`.
---
--- These four categories are important building blocks of condensed objects (see the files
--- `mathlib.Condensed.Basic` and `mathlib.Condensed.Light.Basic`). These categories share many
--- properties and often, one wants to argue about several of them simultaneously. This is a
--- motivation for introducing `CompHausLike`. On paper, one would say "let `C` be one of the
--- categories `CompHaus` or `Profinite`, then the following holds: ...". Using these definitions,
--- this becomes a matter of identifying what common property of `CompHaus` and `Profinite` is used
--- in the proof in question, and then proving the theorem for `CompHausLike P` satisfying that
--- property, and it will then apply to both `CompHaus` and `Profinite`.
+-- If the predicate `P` is preserved under taking type-theoretic sums, we provide an explicit
+-- coproduct cocone in `CompHausLike P`.
 
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use
-    HasForget₂, faithful_forget, forget, forget⟨◌⟩
-from mathlib.CategoryTheory.Functor.EpiMono use
-    Functor-reflects_epimorphisms_of_faithful, Functor-reflects_monomorphisms_of_faithful
-from mathlib.CategoryTheory.InducedCategory use
-    InducedCategory, InducedCategory-Hom-coded, InducedCategory-coded, InducedCategory-faithful',
-    InducedCategory-full', fully_faithful_induced_functor, fully_faithful_induced_functor',
-    induced_functor'
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use basics, continuous_maps
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan, BinaryFan
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use as_empty_cone
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use CartesianMonoidalCategory
+use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory
 from mathlib.Prelude.Base use
-    Coded, CoeFun, El, Enc, Mere, U, ap, by_prf, codes, dec, enc, in_all, in_eq, in_refl, law, prf,
-    refl, Ω, ⇑, ⇓, ↥₁◌, ◌↔◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Bijective, Equiv-equiv_like-coe, FunLike, Injective, Set, Surjective, id, ◌∘◌
+    El-encodes, PUnit, in_eq, in_refl, Π_encodes, Σ_coded, Ω, ≡_encodes, ↥₁◌, ◌≐◌, ◌≡◌, ◌⊎◌, ⟦◌⟧
+from mathlib.Prelude.Basic use PUnit-coded, Set, Sum-coded
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
-    Epi, IsIso, Mono, as_iso, cancel_Mono, of_hom-Epi_iff_Surjective, of_hom-Mono_iff_Injective,
-    types, 𝟙ˡ, 𝟙ᶜ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from mathlib.Prelude.Topology use CompactSpace, IsClosedMap, T2Space, TopologicalSpace, ◌→ᶜ◌
+    Category-to_category_struct, CategoryStruct-comp, Discrete-coded, IsColimit, IsLimit,
+    WalkingPair-coded, discrete_category, hom⟨◌⟩, ⌜◌⌝, ◌≫◌, ◌⟶◌
+from mathlib.Prelude.Topology use
+    Continuous, ContinuousMap-coded, ContinuousMap-continuous_map_class, ContinuousMap-fun_like,
+    ContinuousMap-fun_like-coe, DiscreteTopology-to_t2_space, PUnit-discrete_topology,
+    PUnit-indiscrete_topology, PUnit-topological_space, Prod-t2_space, Prod-topological_space,
+    Sum-t2_space, Sum-topological_space, map-Continuous
+from mathlib.Topology.Category.CompHausLike.Basic use
+    CompHausLike, CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category,
+    CompHausLike-concrete_category-coe
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-str
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
 use mathlib.Topology.Category.TopCat.Basic.TopCat
-use mathlib.Topology.Compactness.Compact.IsClosed
-use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.Defs.Basic.IsClosedMap
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-coded, ◌≃ₜ◌
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-from std.Equiv use ◌≃◌
-pub mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use
-      coded, continuous, ext, fun_like, mk
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, mk, symm, symm_apply_apply
-  pub from mathlib.Logic.Equiv.Set.Equiv use image-eq-preimage_symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
-      Epi-of_Epi-map, Mono-of_Mono-map, reflects_monomorphisms_of_faithful
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, FullyFaithful
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        faithful, full, preimage_iso
-
-  pub mod ReflectsIsomorphisms where
-    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
-
-mod InducedCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
-      concrete_category-comp_apply, concrete_category-comp_apply'
-  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
-      Hom, category, faithful, full, hom_mk, hom_mk', category', full', faithful', Hom'
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.InducedCategory.InducedCategory.Hom use mk
-
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use image
-  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
-
-mod IsIso where
-  pub from mathlib.CategoryTheory.Iso.IsIso use intro
-  pub from mathlib.CategoryTheory.Types.Basic.IsIso use iff_Bijective
-
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use out
+from mathlib.Topology.Compactness.Compact use
+    Prod-compact_space, Sum-compact_space, compact_space_indiscrete_topology
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+pub mod CompHausLike where
+  pub from mathlib.Topology.Category.CompHausLike.Basic.CompHausLike use
+      HasProp, carrier_coded, coded, concrete_category, has_prop_carrier_to_top, hom_coded, of,
+      of_hom
+  pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use is_terminal_punit
+mod Continuous where
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use
+      fst, inl, inr, prod_mk, snd, sum_elim
+  pub from mathlib.Topology.Continuous.Continuous use id'
+mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Topology.Compactness.Compact.Prod use compact_space
+  pub from mathlib.Topology.Separation.Hausdorff.Prod use t2_space
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Topology.Compactness.Compact.Sum use compact_space
+  pub from mathlib.Topology.Separation.Hausdorff.Sum use t2_space
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
 pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use mk
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.Quiver use Hom-cast_top_cat_of
-
-mod Root where
-  pub from mathlib.Prelude.Base use dec, mere
-
--- The type of Compact Hausdorff topological spaces satisfying an additional property `P`.
-pub record CompHausLike {ℓ} (P : TopCat {ℓ} → Ω) : Type (ℓ + 1) where
-  -- The underlying topological space of an object of `CompHausLike P`.
-  pub to_top : TopCat {ℓ}
-  -- The underlying topological space is compact.
-  pub is_compact : CompactSpace (↥₁ to_top)
-  -- The underlying topological space is T2.
-  pub is_hausdorff : T2Space (↥₁ to_top)
-  -- The underlying topological space satisfies P.
-  pub prop' : El (P to_top)
-
-pub mod CompHausLike where
-  instance pub coded {ℓ} : {P : TopCat {ℓ} → Ω} → Coded (CompHausLike {ℓ} P)
-  coded = hlevel (codes, TopCat.coded)
-
-pub from CompHausLike use coded as CompHausLike-coded
-
-mod _ {ℓ} {P : TopCat {ℓ} → Ω} (l : CompHausLike P) where
-  pub CompHausLike-is_compact : CompactSpace (↥₁ l.to_top)
-  CompHausLike-is_compact = l.is_compact
-
-  pub CompHausLike-is_hausdorff : T2Space (↥₁ l.to_top)
-  CompHausLike-is_hausdorff = l.is_hausdorff
-
-pub mod CompHausLike where
-  pub prop {ℓ} : {P : TopCat {ℓ} → Ω} (l : CompHausLike P) → El (P l.to_top)
-  prop l = dec l.prop'
-
-  pub category-id-comp {ℓ} :
-      (P : TopCat {ℓ} → Ω) (X Y : CompHausLike P)
-      (f : X
-        ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (a a' : CompHausLike P).
-          ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩) ⟩
-          Y)
-      → ◌≫◌
-          ⦃catC = record {
-            to_quiver = record {
-              Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-            };
-            id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-            comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-          }⦄
-          (𝟙ᶜ
-            ⦃catC = record {
-              to_quiver = record {
-                Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-              };
-              id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-              comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-            }⦄
-            X)
-          f
-        ≐ f
-  unfolding CategoryStruct-comp CategoryStruct-id
-  category-id-comp P X Y f = in_eq (rw (Category.id-comp (⇓ f).hom))
-
-  pub category-comp-id {ℓ} :
-      (P : TopCat {ℓ} → Ω) (X Y : CompHausLike P)
-      (f : X
-        ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (a a' : CompHausLike P).
-          ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩) ⟩
-          Y)
-      → ◌≫◌
-          ⦃catC = record {
-            to_quiver = record {
-              Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-            };
-            id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-            comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-          }⦄
-          f
-          (𝟙ᶜ
-            ⦃catC = record {
-              to_quiver = record {
-                Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-              };
-              id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-              comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-            }⦄
-            Y)
-        ≐ f
-  unfolding CategoryStruct-comp CategoryStruct-id
-  category-comp-id P X Y f = in_eq (rw (Category.comp-id (⇓ f).hom))
-
-  pub category-assoc {ℓ} :
-      (P : TopCat {ℓ} → Ω) (W X Y Z : CompHausLike P)
-      (f : W
-        ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (a a' : CompHausLike P).
-          ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩) ⟩
-          X)
-      (g : X
-        ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (a a' : CompHausLike P).
-          ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩) ⟩
-          Y)
-      (h : Y
-        ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (a a' : CompHausLike P).
-          ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩) ⟩
-          Z)
-      → ◌≫◌
-          ⦃catC = record {
-            to_quiver = record {
-              Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-            };
-            id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-            comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-          }⦄
-          (◌≫◌
-            ⦃catC = record {
-              to_quiver = record {
-                Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-              };
-              id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-              comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-            }⦄
-            f g)
-          h
-        ≐ ◌≫◌
-            ⦃catC = record {
-              to_quiver = record {
-                Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-              };
-              id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-              comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-            }⦄
-            f
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record {
-                  Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-                };
-                id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-                comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-              }⦄
-              g h)
-  unfolding CategoryStruct-comp
-  category-assoc P W X Y Z f g h = in_eq (rw (Category.assoc (⇓ f).hom))
-
-  instance abbrev pub category {ℓ} : (P : TopCat {ℓ} → Ω) → Category {ℓ + 1, ℓ} (CompHausLike P)
-  category P = record {
-    to_category_struct = record {
-      to_quiver = record {
-        Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat ⌝ {F = λ a. a.to_top} a a' ⟩;
-      };
-      id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top));
-      comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-    };
-    id_comp' = category-id-comp P;
-    comp_id' = category-comp-id P;
-    assoc' = category-assoc P;
-  }
-
-  pub concrete_category-comp_apply {ℓ} :
-      (P : TopCat {ℓ} → Ω) (X Y Z : CompHausLike {ℓ} P) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X.to_top)
-      → ⟦ (⇓ (f ≫ g)).hom ⟧ x ≐ ⟦ (⇓ g).hom ⟧ (⟦ (⇓ f).hom ⟧ x)
-  unfolding CategoryStruct-comp
-  concrete_category-comp_apply P =
-      InducedCategory.concrete_category-comp_apply' ⦃conDFD = TopCat.concrete_category⦄
-        λ a. a.to_top
-
-  pub concrete_category-of_hom-hom {ℓ} : (P : TopCat {ℓ} → Ω) (X Y : CompHausLike {ℓ} P) (f : X ⟶ Y)
-      → InducedCategory.hom_mk' (
-          ConcreteCategory-of_hom
-            ⌜ TopCat {ℓ} ⌝
-            (TopCat-carrier {ℓ})
-            ⦃i = TopCat.concrete_category {ℓ}⦄
-            (hom⟨ TopCat.concrete_category ⟩ (⇓ f).hom))
-        ≐ f
-  concrete_category-of_hom-hom P _ _ _ = in_refl
-
-  instance abbrev pub concrete_category {ℓ} : (P : TopCat {ℓ} → Ω)
-      → ConcreteCategory ⌜ CompHausLike P ⌝ (λ x₁ x₂. ↥₁ x₁.to_top →ᶜ ↥₁ x₂.to_top) λ X. ↥₁ X.to_top
-  concrete_category P = record {
-    hom = λ _ _ f. hom⟨ TopCat.concrete_category ⟩ (⇓ f).hom;
-    of_hom = λ _ _ g.
-        InducedCategory.hom_mk' {F = λ a. a.to_top}
-          (ConcreteCategory-of_hom ⌜ TopCat ⌝ ↥₁◌ ⦃i = TopCat.concrete_category⦄ g);
-    hom_of_hom' =
-        unfold law in
-        let instance c = TopCat.hom_coded {ℓ} in
-        let instance c' = TopCat.carrier_coded {ℓ} in
-        let instance i = TopCat.hom_fun_like {ℓ} in
-        λ X Y x. in_eq (ConcreteCategory.hom-of_hom ⦃i = TopCat.concrete_category⦄ x);
-    of_hom_hom' = concrete_category-of_hom-hom P;
-    id_apply' =
-        unfold CategoryStruct-id in
-        let instance c = TopCat.hom_coded {ℓ} in
-        let instance c' = TopCat.carrier_coded {ℓ} in
-        let instance i = TopCat.hom_fun_like {ℓ} in
-        in_all₂ λ X x. in_eq (ConcreteCategory.id_apply ⦃i = TopCat.concrete_category⦄ x);
-    comp_apply' = unfold law in enc (concrete_category-comp_apply P);
-  }
-
-  abbrev pub hom_coded {ℓ} :
-      {P : TopCat {ℓ} → Ω} (x x' : CompHausLike {ℓ} P) → Coded (↥₁ x.to_top →ᶜ ↥₁ x'.to_top)
-  hom_coded _ _ = ContinuousMap.coded
-
-  abbrev pub carrier_coded {ℓ} : {P : TopCat {ℓ} → Ω} (x : CompHausLike {ℓ} P) → Coded (↥₁ x.to_top)
-  carrier_coded _ = TopCat.carrier-coded
-
-  abbrev pub hom_fun_like {ℓ} : {P : TopCat {ℓ} → Ω} (x x' : CompHausLike {ℓ} P)
-      → FunLike (↥₁ x.to_top →ᶜ ↥₁ x'.to_top) (↥₁ x.to_top) (↥₁ x'.to_top)
-  hom_fun_like _ _ = ContinuousMap.fun_like
-
-  abbrev pub forget {ℓ} : (P : TopCat {ℓ} → Ω) → ⌜ CompHausLike {ℓ} P ⌝ ⥤ ⌜ U {ℓ} ⌝
-  forget P = forget⟨ concrete_category P ⟩
-
-  instance abbrev pub has_forget₂ {ℓ} : (P : TopCat {ℓ} → Ω)
-      → HasForget₂
-          ⌜ CompHausLike P ⌝
-          (λ x₁ x₂. ↥₁ x₁.to_top →ᶜ ↥₁ x₂.to_top)
-          (λ X. ↥₁ X.to_top)
-          ⌜ TopCat ⌝
-          (λ X Y. ↥₁ X →ᶜ ↥₁ Y)
-          ↥₁◌
-  has_forget₂ P = record {
-    forget₂ = induced_functor' ⌜ TopCat ⌝ λ a. a.to_top;
-    forget_comp' = unfold law in in_refl;
-  }
-
-  -- This wraps the predicate `P : TopCat → Ω` in a class.
-  pub record HasProp {ℓ} (P : TopCat {ℓ} → Ω) (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      : Type 0 where
-    pub has_prop' : El (P (record { carrier = ⟨ X ⟩; str = tX }))
-
-  abbrev pub HasPropᵖ {ℓ} :
-      (P : TopCat {ℓ} → Ω) (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Ω
-  HasPropᵖ P X = ⟪ HasProp P X ⟫
-
-  pub mod HasProp where
-    mod _ {ℓ} (P : TopCat {ℓ} → Ω) (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-      pub enc : HasProp P X → El (HasPropᵖ P X)
-      enc = prf
-
-      pub dec : El (HasPropᵖ P X) → HasProp P X
-      dec = Prf.out λ x _ _. x
-
-    instance abbrev pub encodes {ℓ} :
-        {P : TopCat {ℓ} → Ω} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-        → Enc (HasProp P X)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {ℓ} :
-        {P : TopCat {ℓ} → Ω} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-        → Mere (HasProp P X)
-    mere = Root.mere λ x _ _. x
-
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {P : TopCat {ℓ} → Ω} where
-      pub mk : (has_prop : El (P (TopCat.of ⟨ X ⟩))) → HasProp P X
-      mk has_prop = record { has_prop' = has_prop }
-
-      pub has_prop : ⦃i : HasProp P X⦄ → El (P (TopCat.of ⟨ X ⟩))
-      has_prop ⦃i⦄ = Root.dec i.has_prop'
-
-  from HasProp use encodes as HasProp-encodes, mere as HasProp-mere
-
-  pub has_prop_carrier_to_top {ℓ} :
-      (P : TopCat {ℓ} → Ω) (X : CompHausLike P) → HasProp P (↥₁ X.to_top)
-  has_prop_carrier_to_top P X = HasProp.mk unfold Set TopCat-carrier in X.prop'
-
-  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub of-is_compact : ⦃cptX : CompactSpace X⦄ → CompactSpace (↥₁ (TopCat.of ⟨ X ⟩))
+  mod _ {ℓ} {α : TopCat {ℓ} → Ω} {a b : CompHausLike α}
+      ⦃propαa : CompHausLike.HasProp α (↥₁ a.to_top × ↥₁ b.to_top)⦄ where
+    unfoldable abbrev pub Hom-cast_prod_fst :
+        (x : let instance ia = a.is_compact in
+          let instance ib = b.is_compact in
+          let instance ia' = a.is_hausdorff in
+          let instance ib' = b.is_hausdorff in
+          let instance ia'' = CompHausLike.has_prop_carrier_to_top α a in
+          CompHausLike.of α (↥₁ a.to_top × ↥₁ b.to_top) ⟶ CompHausLike.of α (↥₁ a.to_top))
+        → let instance ia = a.is_compact in
+          let instance ib = b.is_compact in
+          let instance ia' = a.is_hausdorff in
+          let instance ib' = b.is_hausdorff in CompHausLike.of α (↥₁ a.to_top × ↥₁ b.to_top) ⟶ a
     unfolding Set TopCat-carrier
-    of-is_compact ⦃cptX⦄ = cptX
+    Hom-cast_prod_fst x = x
 
-    pub of-is_hausdorff : ⦃t2X : T2Space X⦄ → T2Space (↥₁ (TopCat.of ⟨ X ⟩))
+    unfoldable abbrev pub Hom-cast_prod_snd :
+        (x : let instance ia = a.is_compact in
+          let instance ib = b.is_compact in
+          let instance ia' = a.is_hausdorff in
+          let instance ib' = b.is_hausdorff in
+          let instance ib'' = CompHausLike.has_prop_carrier_to_top α b in
+          CompHausLike.of α (↥₁ a.to_top × ↥₁ b.to_top) ⟶ CompHausLike.of α (↥₁ b.to_top))
+        → let instance ia = a.is_compact in
+          let instance ib = b.is_compact in
+          let instance ia' = a.is_hausdorff in
+          let instance ib' = b.is_hausdorff in CompHausLike.of α (↥₁ a.to_top × ↥₁ b.to_top) ⟶ b
     unfolding Set TopCat-carrier
-    of-is_hausdorff ⦃t2X⦄ = t2X
-
-  mod _ {ℓ} (P : TopCat {ℓ} → Ω) (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃t2X : T2Space X⦄ ⦃propPX : HasProp P X⦄ where
-    -- A constructor for objects of the category `CompHausLike P`, taking a type, and bundling its
-    -- compact Hausdorff topology.
-    abbrev pub of : CompHausLike P
-    of = record {
-      to_top = record { carrier = ⟨ X ⟩; str = tX };
-      is_compact = of-is_compact X;
-      is_hausdorff = of-is_hausdorff X;
-      prop' = propPX.has_prop';
-    }
-
-    pub coe_of : ⟨ ↥₁ of.to_top ⟩ ≡ ⟨ X ⟩
-    unfolding TopCat-carrier
-    coe_of = refl
-
-  instance abbrev pub concrete_category-coe {ℓ} :
-      {P : TopCat {ℓ} → Ω} {X Y : CompHausLike {ℓ} P} → CoeFun (X ⟶ Y)
-  concrete_category-coe {P} {X} {Y} = record {
-    Arrow = ↥₁ X.to_top → ↥₁ Y.to_top;
-    fn = λ x. ⟦ hom⟨ concrete_category P ⟩ x ⟧;
-  }
-
-  pub coe-id {ℓ} : (P : TopCat {ℓ} → Ω) (X : CompHausLike P) → ⟦ 𝟙ˡ X ⟧ ≡ id
-  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe
-  coe-id P X = refl
-
-  pub coe-comp {ℓ} : (P : TopCat {ℓ} → Ω) {X Y Z : CompHausLike P} (f : X ⟶ Y) (g : Y ⟶ Z)
-      → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
-  unfolding CategoryStruct-comp DFunLike.coe
-  coe-comp P f g = refl
-
-pub from CompHausLike use
-    category as CompHausLike-category, concrete_category as CompHausLike-concrete_category,
-    has_forget₂ as CompHausLike-has_forget₂,
-    concrete_category-coe as CompHausLike-concrete_category-coe
-pub from CompHausLike.HasProp use
-    encodes as CompHausLike-HasProp-encodes, mere as CompHausLike-HasProp-mere
-
-pub mod ContinuousMap where
-  unfoldable abbrev pub cast_to_comp_haus_like_of {ℓ} :
-      {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃cptα₂ : CompactSpace α₂⦄
-      ⦃t2α₂ : T2Space α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃tα₃ : TopologicalSpace α₃⦄
-      ⦃cptα₃ : CompactSpace α₃⦄ ⦃t2α₃ : T2Space α₃⦄ {α₁ : TopCat {ℓ} → Ω}
-      ⦃propα₁α₂ : CompHausLike.HasProp α₁ α₂⦄ ⦃propα₁α₃ : CompHausLike.HasProp α₁ α₃⦄ (x : α₂ →ᶜ α₃)
-      → ↥₁ (CompHausLike.of α₁ α₂).to_top →ᶜ ↥₁ (CompHausLike.of α₁ α₃).to_top
-  unfolding Set TopCat-carrier
-  cast_to_comp_haus_like_of x = x
+    Hom-cast_prod_snd x = x
 
 pub mod CompHausLike where
-  mod _ {ℓ} (P : TopCat {ℓ} → Ω) {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃t2X : T2Space X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃t2Y : T2Space Y⦄ ⦃propPX : HasProp P X⦄
-      ⦃propPY : HasProp P Y⦄ (f : X →ᶜ Y) where
-    -- A continuous map as a morphism in the category `CompHausLike P`.
-    abbrev pub of_hom : of P X ⟶ of P Y
-    of_hom =
-        ConcreteCategory-of_hom ⌜ CompHausLike P ⌝ (λ X. ↥₁ X.to_top) ⦃i = concrete_category P⦄
-          (ContinuousMap.cast_to_comp_haus_like_of {α₁ = P} f)
+  mod _ {ℓ} {P : TopCat {ℓ} → Ω} (X Y : CompHausLike P) where
+    -- Explicit binary fan in `CompHausLike P`, given that the predicate `P` is preserved under
+    -- taking type-theoretic products.
+    abbrev pub product_cone :
+        ⦃propPX : HasProp P (↥₁ X.to_top × ↥₁ Y.to_top)⦄ → BinaryFan ⌜ CompHausLike P ⌝ X Y
+    product_cone =
+        let instance iX = X.is_compact in
+        let instance iY = Y.is_compact in
+        let instance iX' = X.is_hausdorff in
+        let instance iY' = Y.is_hausdorff in
+        BinaryFan.mk
+          (Quiver.Hom-cast_prod_fst {b = Y} (
+            of_hom P ⦃propPY = has_prop_carrier_to_top P X⦄
+              (record { to_fun = λ s. s.0; continuous_to_fun' = Continuous.fst Continuous.id' })))
+          (Quiver.Hom-cast_prod_snd {a = X} (
+            of_hom P ⦃propPY = has_prop_carrier_to_top P Y⦄
+              (record { to_fun = λ s. s.1; continuous_to_fun' = Continuous.snd Continuous.id' })))
 
-    pub hom-of_hom :
-        hom⟨ concrete_category P ⟩ of_hom ≡ ContinuousMap.cast_to_comp_haus_like_of {α₁ = P} f
-    hom-of_hom = refl
+    pub product_is_limit-Continuous-to_fun : (s : BinaryFan ⌜ CompHausLike {ℓ} P ⌝ X Y)
+        → Continuous {Y = ↥₁ X.to_top × ↥₁ Y.to_top}
+            λ (x : ↥₁ s.pt.to_top). (⟦ BinaryFan.fst s ⟧ x, ⟦ BinaryFan.snd s ⟧ x)
+    product_is_limit-Continuous-to_fun s =
+        Continuous.prod_mk (map-Continuous (hom⟨ concrete_category P ⟩ (BinaryFan.fst s)))
+          (map-Continuous (hom⟨ concrete_category P ⟩ (BinaryFan.snd s)))
 
-  mod _ {ℓ} (P : TopCat {ℓ} → Ω) {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃t2X : T2Space X⦄ where
-    pub of_hom-id : ⦃propPX : HasProp P X⦄ → of_hom P (ContinuousMap.id X) ≡ 𝟙ˡ (of P X)
-    unfolding CategoryStruct-id ContinuousMap.cast_to_comp_haus_like_of
-    of_hom-id = refl
-
-    pub of_hom-comp :
-        {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃cptY : CompactSpace Y⦄
-        ⦃t2Y : T2Space Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
-        ⦃cptZ : CompactSpace Z⦄ ⦃t2Z : T2Space Z⦄ ⦃propPX : HasProp P X⦄ ⦃propPY : HasProp P Y⦄
-        ⦃propPZ : HasProp P Z⦄ (f : X →ᶜ Y) (g : Y →ᶜ Z)
-        → of_hom P (ContinuousMap.comp g f) ≡ of_hom P f ≫ of_hom P g
-    unfolding CategoryStruct-comp ContinuousMap.cast_to_comp_haus_like_of
-    of_hom-comp f g = refl
-
-  pub to_comp_haus_like-has_prop {ℓ} :
-      {P P' : TopCat {ℓ} → Ω} (h : (X : CompHausLike {ℓ} P) → El (P X.to_top) → El (P' X.to_top))
-      (X : CompHausLike {ℓ} P)
-      → HasProp P' (↥₁ X.to_top)
-  to_comp_haus_like-has_prop h X = HasProp.mk unfold Set TopCat-carrier in h X X.prop'
-
-pub mod ContinuousMap where
-  unfoldable abbrev pub cast_of {ℓ} :
-      {α₁ α₂ : TopCat {ℓ} → Ω} {h : (X : CompHausLike α₁) → El (α₁ X.to_top) → El (α₂ X.to_top)}
-      {a b : CompHausLike α₁} (x : ↥₁ a.to_top →ᶜ ↥₁ b.to_top)
+  unfoldable abbrev pub product_is_limit-cast {ℓ} :
+      {α : TopCat {ℓ} → Ω} {a b : CompHausLike α} ⦃propαa : HasProp α (↥₁ a.to_top × ↥₁ b.to_top)⦄
+      {c : BinaryFan ⌜ CompHausLike α ⌝ a b}
+      (x : of α
+          (↥₁ c.pt.to_top)
+          ⦃cptX = c.pt.is_compact⦄
+          ⦃t2X = c.pt.is_hausdorff⦄
+          ⦃propPX = has_prop_carrier_to_top α c.pt⦄
+        ⟶ of α
+            (↥₁ a.to_top × ↥₁ b.to_top)
+            ⦃cptX = Prod.compact_space ⦃cptX = a.is_compact⦄ ⦃cptY = b.is_compact⦄⦄
+            ⦃t2X = Prod.t2_space ⦃t2X = a.is_hausdorff⦄ ⦃t2Y = b.is_hausdorff⦄⦄)
       → let instance ia = a.is_compact in
-        let instance ia' = a.is_hausdorff in
-        let instance i = CompHausLike.to_comp_haus_like-has_prop h a in
         let instance ib = b.is_compact in
-        let instance ib' = b.is_hausdorff in
-        let instance j = CompHausLike.to_comp_haus_like-has_prop h b in
-        ↥₁ (CompHausLike.of α₂ (↥₁ a.to_top)).to_top →ᶜ ↥₁ (CompHausLike.of α₂ (↥₁ b.to_top)).to_top
+        let instance ia' = a.is_hausdorff in
+        let instance ib' = b.is_hausdorff in c.pt ⟶ of α (↥₁ a.to_top × ↥₁ b.to_top)
   unfolding Set TopCat-carrier
-  cast_of x = x
+  product_is_limit-cast x = x
 
-pub mod CompHausLike where
-  -- If `P` implies `P'`, then there is a functor from `CompHausLike P` to `CompHausLike P'`.
-  abbrev pub to_comp_haus_like {ℓ} :
-      {P P' : TopCat {ℓ} → Ω} (h : (X : CompHausLike P) → El (P X.to_top) → El (P' X.to_top))
-      → ⌜ CompHausLike P ⌝ ⥤ ⌜ CompHausLike P' ⌝
-  to_comp_haus_like {P'} h = record {
-    obj = λ X.
-        let instance iX = X.is_compact in
-        let instance iX' = X.is_hausdorff in
-        let instance iX'' = to_comp_haus_like-has_prop {P' = P'} h X in of P' (↥₁ X.to_top);
-    map = λ X.
-        let instance iX = X.is_compact in
-        let instance iX' = X.is_hausdorff in
-        let instance iX'' = to_comp_haus_like-has_prop {P' = P'} h X in
-        λ Y f.
-          ConcreteCategory-of_hom ⌜ CompHausLike P' ⌝ (λ X. ↥₁ X.to_top) ⦃i = concrete_category P'⦄
-            (ContinuousMap.cast_of {α₂ = P'} {h = h} {a = X} {b = Y}
-              (TopCat.Hom.hom (⇓ (⇓ f).hom)));
-    map_id' = unfold CategoryStruct-id Set TopCat-carrier in λ _. in_refl;
-    map_comp' = unfold CategoryStruct-comp Set TopCat-carrier in λ _ _ _ _ _. in_refl;
-  }
+  -- When the predicate `P` is preserved under taking type-theoretic products, that product is a
+  -- category-theoretic product in `CompHausLike P`.
+  unfoldable pub product_is_limit {ℓ} :
+      {P : TopCat {ℓ} → Ω} (X Y : CompHausLike P) ⦃propPX : HasProp P (↥₁ X.to_top × ↥₁ Y.to_top)⦄
+      → IsLimit (product_cone X Y)
+  unfolding CategoryStruct-comp DFunLike.coe Set TopCat-carrier
+  product_is_limit {P} X Y ⦃propPX⦄ =
+      let instance iX = X.is_compact in
+      let instance iY = Y.is_compact in
+      let instance iX' = X.is_hausdorff in
+      let instance iY' = Y.is_hausdorff in
+      BinaryFan.is_limit_mk ⦃cC = coded⦄
+        (λ s. product_is_limit-cast {c = s} (
+          of_hom P ⦃cX = _⦄ ⦃tX = _⦄ ⦃cptX = s.pt.is_compact⦄ ⦃t2X = s.pt.is_hausdorff⦄ ⦃cY = _⦄
+            ⦃tY = _⦄ ⦃cptY = _⦄ ⦃t2Y = _⦄ ⦃propPX = has_prop_carrier_to_top P s.pt⦄
+            (record {
+              to_fun =
+                  λ x. (⟦ BinaryFan.fst ⦃cC = coded⦄ s ⟧ x, ⟦ BinaryFan.snd ⦃cC = coded⦄ s ⟧ x);
+              continuous_to_fun' = product_is_limit-Continuous-to_fun X Y s;
+            })))
+        (λ _. in_refl) (λ _. in_refl)
+        -- ext x; the two components agree by h₁ and h₂ at x
+        λ s m h₁ h₂. in_eq (
+          ConcreteCategory.ext ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = concrete_category P⦄
+            (ContinuousMap.ext ⦃cX = TopCat.carrier-coded {s = s.pt.to_top}⦄
+              ⦃cY = TopCat.carrier-coded {s = (product_cone X Y).pt.to_top}⦄ ⦃tX = _⦄ ⦃tY = _⦄
+              λ a.
+                Prod.ext ⦃cα = TopCat.carrier-coded {s = X.to_top}⦄
+                  ⦃cβ = TopCat.carrier-coded {s = Y.to_top}⦄
+                  (λ i. ⟦ hom⟨ concrete_category P ⟩ (h₁ i) ⟧ a)
+                  λ i. ⟦ hom⟨ concrete_category P ⟩ (h₂ i) ⟧ a))
 
-  pub to_comp_haus_like-map {ℓ} :
-      {P P' : TopCat {ℓ} → Ω} (h : (X : CompHausLike P) → El (P X.to_top) → El (P' X.to_top))
-      {X Y : CompHausLike P} (f : X ⟶ Y)
-      → to_comp_haus_like h $₁ f
-        ≡ ConcreteCategory-of_hom
-            ⌜ CompHausLike P' ⌝
-            (λ X. ↥₁ X.to_top)
-            ⦃i = concrete_category P'⦄
-            (ContinuousMap.cast_of {h = h} {a = X} {b = Y} (TopCat.Hom.hom (⇓ (⇓ f).hom)))
-  to_comp_haus_like-map h f = refl
-
-  unfoldable abbrev pub fully_faithful_to_comp_haus_like-cast {ℓ} :
-      {α₁ α₂ : TopCat {ℓ} → Ω} {h : (X : CompHausLike {ℓ} α₁) → El (α₁ X.to_top) → El (α₂ X.to_top)}
-      {a b : CompHausLike {ℓ} α₁}
-      (x : ↥₁ ((to_comp_haus_like {P' = α₂} h).obj a).to_top
-        →ᶜ ↥₁ ((to_comp_haus_like {P' = α₂} h).obj b).to_top)
-      → ↥₁ a.to_top →ᶜ ↥₁ b.to_top
-  unfolding Set TopCat-carrier
-  fully_faithful_to_comp_haus_like-cast x = x
-
-  mod _ {ℓ} {P P' : TopCat {ℓ} → Ω} where
-    -- If `P` implies `P'`, then the functor from `CompHausLike P` to `CompHausLike P'` is fully
-    -- faithful.
-    unfoldable pub fully_faithful_to_comp_haus_like :
-        (h : (X : CompHausLike P) → El (P X.to_top) → El (P' X.to_top))
-        → Functor.FullyFaithful (to_comp_haus_like h)
-    fully_faithful_to_comp_haus_like h = record {
-      preimage = λ X Y f.
-          ConcreteCategory-of_hom ⌜ CompHausLike P ⌝ (λ X. ↥₁ X.to_top) ⦃i = concrete_category P⦄
-            (fully_faithful_to_comp_haus_like-cast {α₂ = P'} {h = h} {a = X} {b = Y}
-              (TopCat.Hom.hom (⇓ (⇓ f).hom)));
-      map_preimage' = unfold Set TopCat-carrier in λ _ _ _. in_refl;
-      preimage_map' = unfold Set TopCat-carrier in λ _ _ _. in_refl;
-    }
-
-    instance pub full_to_comp_haus_like :
-        (h : (X : CompHausLike P) → El (P X.to_top) → El (P' X.to_top))
-        → Functor.Full (to_comp_haus_like h)
-    full_to_comp_haus_like h = Functor.FullyFaithful.full (fully_faithful_to_comp_haus_like h)
-
-    instance pub faithful_to_comp_haus_like :
-        (h : (X : CompHausLike P) → El (P X.to_top) → El (P' X.to_top))
-        → Functor.Faithful (to_comp_haus_like h)
-    faithful_to_comp_haus_like h =
-        Functor.FullyFaithful.faithful (fully_faithful_to_comp_haus_like h)
-
-  -- The fully faithful embedding of `CompHausLike P` in `TopCat`.
-  abbrev pub comp_haus_like_to_top {ℓ} :
-      (P : TopCat {ℓ} → Ω) → ⌜ CompHausLike {ℓ} P ⌝ ⥤ ⌜ TopCat {ℓ} ⌝
-  comp_haus_like_to_top P = induced_functor' ⌜ TopCat ⌝ λ a. a.to_top
-
-  pub comp_haus_like_to_top-map {ℓ} :
-      (P : TopCat {ℓ} → Ω) {X Y : InducedCategory TopCat λ (a : CompHausLike P). a.to_top}
-      (f : X ⟶⟨ InducedCategory.category ⟩ Y)
-      → comp_haus_like_to_top P $₁ InducedCategory.hom_mk' {X = X.out} {Y = Y.out} f.out.hom
-        ≡ (⇓ f).hom
-  comp_haus_like_to_top-map P f = refl
-
-  -- `comp_haus_like_to_top-map` for `category'`.
-  pub comp_haus_like_to_top-map' {ℓ} :
-      (P : TopCat {ℓ} → Ω) {X Y : CompHausLike P} (f : X ⟶⟨ InducedCategory.category' ⟩ Y)
-      → comp_haus_like_to_top P $₁ f ≡ (⇓ f).hom
-  comp_haus_like_to_top-map' P f = refl
-
-  -- The functor from `CompHausLike P` to `TopCat` is fully faithful.
-  unfoldable pub fully_faithful_comp_haus_like_to_top {ℓ} :
-      (P : TopCat {ℓ} → Ω) → Functor.FullyFaithful (comp_haus_like_to_top P)
-  fully_faithful_comp_haus_like_to_top P = fully_faithful_induced_functor' ⌜ TopCat ⌝ λ a. a.to_top
-
-  instance pub full_top_cat_comp_haus_like_to_top {ℓ} :
-      (P : TopCat {ℓ} → Ω) → Functor.Full (comp_haus_like_to_top P)
-  full_top_cat_comp_haus_like_to_top P = InducedCategory.full' _
-
-  instance pub faithful_top_cat_comp_haus_like_to_top {ℓ} :
-      (P : TopCat {ℓ} → Ω) → Functor.Faithful (comp_haus_like_to_top P)
-  faithful_top_cat_comp_haus_like_to_top P = InducedCategory.faithful' _
-
-  mod _ {ℓ} (P : TopCat {ℓ} → Ω) (X : CompHausLike P) where
-    pub compact_space_carrier_obj : CompactSpace (↥₁ ((comp_haus_like_to_top P).obj X))
-    compact_space_carrier_obj = X.is_compact
-
-    pub t2_space_carrier_obj : T2Space (↥₁ ((comp_haus_like_to_top P).obj X))
-    t2_space_carrier_obj = X.is_hausdorff
-
-  mod _ {ℓ} {P : TopCat {ℓ} → Ω} {X Y : CompHausLike P} (f : X ⟶ Y) where
-    pub Epi-of_Surjective : (hf : Surjective ⟦ f ⟧) → Epi f
-    Epi-of_Surjective hf = Functor.Epi-of_Epi-map (forget P) ((of_hom-Epi_iff_Surjective _).1 hf)
-
-    pub Mono-iff_Injective : Mono f ↔ Injective ⟦ f ⟧
-    unfolding CategoryStruct-comp DFunLike.coe
-    Mono-iff_Injective =
-        (λ hf. Injective.fold λ x₁ x₂ e.
-            ap (λ k. ⟦ k ⟧ x₁)
-              ((cancel_Mono f ⦃monof = hf⦄ {g = c x₁} {h = c x₂}).0
-                (ConcreteCategory.ext ⦃conCFC = concrete_category P⦄ (ContinuousMap.ext λ _. e))),
-          λ hi.
-            Functor.Mono-of_Mono-map
-              (mathlib.CategoryTheory.ConcreteCategory.Forget.forget ⌜ CompHausLike P ⌝
-                (λ x₁ x₂. ↥₁ x₁.to_top →ᶜ ↥₁ x₂.to_top) λ X. ↥₁ X.to_top)
-              ⦃rmF = Functor.reflects_monomorphisms_of_faithful _
-                ⦃faiF = faithful_forget (CompHausLike P) ⦃conCFC = concrete_category P⦄⦄⦄
-              ((of_hom-Mono_iff_Injective λ x. ⟦ f ⟧ x).1 hi))
-      where
-        c : (y : ↥₁ X.to_top) → X ⟶ X
-        c y =
-            ConcreteCategory-of_hom ⌜ CompHausLike P ⌝ (λ X. ↥₁ X.to_top) ⦃i = concrete_category P⦄
-              (ContinuousMap.mk (λ _. y) Continuous.const)
-
-    -- Any continuous function on compact Hausdorff spaces is a closed map.
-    pub is_closed_map : IsClosedMap ⟦ f ⟧
-    is_closed_map = IsClosedMap.fold λ _ hC. IsCompact.is_closed ⦃t2X = Y.is_hausdorff⦄ (
-        IsCompact.image (IsClosed.is_compact ⦃cptX = X.is_compact⦄ hC)
-          (ContinuousMap.continuous (TopCat.Hom.hom (⇓ (⇓ f).hom))))
-
-    -- Any continuous bijection of compact Hausdorff spaces is an isomorphism.
-    pub IsIso-of_Bijective : (bij : Bijective ⟦ f ⟧) → IsIso f
-    unfolding CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-    IsIso-of_Bijective bij =
-        let E = Equiv.of_bijective ⟦ f ⟧ bij in
-        let hE = Continuous.iff_IsClosed.1 λ S hS.
-          rw (← Equiv.image-eq-preimage_symm E S)
-            let h = IsClosedMap.unfold is_closed_map S hS in unfold Equiv.of_bijective in h in
-        let g =
-          ConcreteCategory-of_hom ⌜ CompHausLike P ⌝ (λ X. ↥₁ X.to_top) ⦃i = concrete_category P⦄
-            (ContinuousMap.mk ⟦ Equiv.symm E ⟧ hE) in
-        IsIso.intro (
-          ∣ (g,
-            (ConcreteCategory.ext ⦃conCFC = concrete_category P⦄
-              (ContinuousMap.ext λ x. unfold Equiv.of_bijective in Equiv.symm_apply_apply E x),
-            ConcreteCategory.ext ⦃conCFC = concrete_category P⦄
-              (ContinuousMap.ext λ x. unfold Equiv.of_bijective in Equiv.apply_symm_apply E x))) ∣₁)
-
-  instance pub forget_reflects_isomorphisms {ℓ} :
-      {P : TopCat {ℓ} → Ω} → Functor.ReflectsIsomorphisms (forget P)
-  forget_reflects_isomorphisms =
-      Functor.ReflectsIsomorphisms.mk
-        λ A B f hf. IsIso-of_Bijective f unfold DFunLike.coe in simp IsIso.iff_Bijective at hf
-
-  mod _ {ℓ} {P : TopCat {ℓ} → Ω} {X Y : CompHausLike P} where
-    -- Any continuous bijection of compact Hausdorff spaces induces an isomorphism.
-    unfoldable pub iso_of_bijective : (f : X ⟶ Y) (bij : Bijective ⟦ f ⟧) → X ≅ Y
-    iso_of_bijective f bij = as_iso f ⦃isof = IsIso-of_Bijective f bij⦄
-
-    -- Construct an isomorphism from a homeomorphism.
-    unfoldable pub iso_of_homeo : (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) → X ≅ Y
-    iso_of_homeo f =
-        Functor.FullyFaithful.preimage_iso (fully_faithful_comp_haus_like_to_top P)
-          (TopCat.iso_of_homeo f)
-
-    pub iso_of_homeo-hom-hom-hom_apply :
-        (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) (a : ↥₁ ((comp_haus_like_to_top P).obj X))
-        → ⟦ TopCat.Hom.hom (⇓ (⇓ (iso_of_homeo f).hom).hom) ⟧ a ≡ ⟦ f ⟧ a
-    unfolding fully_faithful_comp_haus_like_to_top iso_of_homeo DFunLike.coe
-        Quiver.Hom-cast_top_cat_of TopCat.iso_of_homeo fully_faithful_induced_functor
-    iso_of_homeo-hom-hom-hom_apply f a = refl
-
-    pub iso_of_homeo-inv-hom-hom_apply :
-        (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) (a : ↥₁ ((comp_haus_like_to_top P).obj Y))
-        → ⟦ TopCat.Hom.hom (⇓ (⇓ (iso_of_homeo f).inv).hom) ⟧ a ≡ ⟦ Homeomorph.symm f ⟧ a
-    unfolding fully_faithful_comp_haus_like_to_top iso_of_homeo DFunLike.coe TopCat.iso_of_homeo
-        TopCat.iso_of_homeo-cast fully_faithful_induced_functor
-    iso_of_homeo-inv-hom-hom_apply f a = refl
-
-    -- Construct a homeomorphism from an isomorphism.
-    unfoldable pub homeo_of_iso : (f : X ≅ Y) → ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top
-    homeo_of_iso f = TopCat.homeo_of_iso (Functor.map_iso (comp_haus_like_to_top P) f)
-
-    pub homeo_of_iso_apply :
-        (f : X ≅ Y) (a : ↥₁ X.to_top) → ⟦ homeo_of_iso f ⟧ a ≡ ⟦ (⇓ f.hom).hom ⟧ a
-    unfolding homeo_of_iso DFunLike.coe TopCat.homeo_of_iso
-    homeo_of_iso_apply f a = refl
-
-    pub homeo_of_iso_symm_apply :
-        (f : X ≅ Y) (a : ↥₁ Y.to_top) → ⟦ Homeomorph.symm (homeo_of_iso f) ⟧ a ≡ ⟦ (⇓ f.inv).hom ⟧ a
-    unfolding homeo_of_iso DFunLike.coe Homeomorph.symm TopCat.homeo_of_iso
-    homeo_of_iso_symm_apply f a = refl
-
-    -- The equivalence between isomorphisms in `CompHaus` and homeomorphisms
-    -- of topological spaces.
-    unfoldable pub iso_equiv_homeo : X ≅ Y ≃ (↥₁ X.to_top ≃ₜ ↥₁ Y.to_top)
-    unfolding fully_faithful_comp_haus_like_to_top homeo_of_iso iso_of_homeo DFunLike.coe
-        Homeomorph.symm Set TopCat-carrier TopCat.carrier-coded TopCat.homeo_of_iso
-        TopCat.iso_of_homeo fully_faithful_induced_functor
-    iso_equiv_homeo =
-        let a = TopCat.carrier-coded {s = X.to_top} in
-        let b = TopCat.carrier-coded {s = Y.to_top} in
-        Equiv.mk ⦃cα = Iso.coded⦄
-          ⦃cβ = Homeomorph.coded ⦃cX = a⦄ ⦃cY = b⦄ ⦃tX = X.to_top.str⦄ ⦃tY = Y.to_top.str⦄⦄
-          homeo_of_iso iso_of_homeo (in_all λ _. in_refl)
-          (in_all λ x.
-            in_eq
-              (Homeomorph.ext ⦃cX = a⦄ ⦃cY = b⦄ ⦃tX = X.to_top.str⦄ ⦃tY = Y.to_top.str⦄ λ _. refl))
-
-    pub iso_equiv_homeo_apply : (f : X ≅ Y) → ⟦ iso_equiv_homeo ⟧ f ≡ homeo_of_iso f
-    unfolding iso_equiv_homeo DFunLike.coe
-    iso_equiv_homeo_apply f = refl
-
-    pub iso_equiv_homeo_symm_apply :
-        (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) → ⟦ Equiv.symm iso_equiv_homeo ⟧ f ≡ iso_of_homeo f
-    unfolding iso_equiv_homeo DFunLike.coe
-    iso_equiv_homeo_symm_apply f = refl
-
-pub from CompHausLike use
-    full_to_comp_haus_like as CompHausLike-full_to_comp_haus_like,
-    faithful_to_comp_haus_like as CompHausLike-faithful_to_comp_haus_like,
-    full_top_cat_comp_haus_like_to_top as CompHausLike-full_top_cat_comp_haus_like_to_top,
-    faithful_top_cat_comp_haus_like_to_top as CompHausLike-faithful_top_cat_comp_haus_like_to_top,
-    forget_reflects_isomorphisms as CompHausLike-forget_reflects_isomorphisms
+  -- When the predicate `P` is preserved under taking type-theoretic products and `PUnit` satisfies
+  -- it, then `CompHausLike P` is a cartesian monoidal category.
+  abbrev pub cartesian_monoidal_category {ℓ} :
+      {P : TopCat {ℓ} → Ω} ⦃propP : (X Y : CompHausLike P) → HasProp P (↥₁ X.to_top × ↥₁ Y.to_top)⦄
+      ⦃propP' : HasProp P PUnit⦄
+      → CartesianMonoidalCategory ⌜ CompHausLike P ⌝
+  cartesian_monoidal_category {P} ⦃propP⦄ =
+      CartesianMonoidalCategory.of_chosen_finite_products
+        (record {
+          cone = as_empty_cone ⌜ CompHausLike P ⌝ (of P PUnit);
+          is_limit = is_terminal_punit;
+        })
+        λ X Y. record {
+          cone = product_cone X Y ⦃propPX = propP X Y⦄;
+          is_limit = product_is_limit X Y ⦃propPX = propP X Y⦄;
+        }
 
 pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_comp_haus_like_of {ℓ} :
-      {α : TopCat {ℓ} → Ω} {a b : CompHausLike α}
-      (x : CompHausLike.of α
-          (↥₁ a.to_top)
-          ⦃cptX = a.is_compact⦄
-          ⦃t2X = a.is_hausdorff⦄
-          ⦃propPX = CompHausLike.has_prop_carrier_to_top α a⦄
-        ⟶ CompHausLike.of α
-            (↥₁ b.to_top)
-            ⦃cptX = b.is_compact⦄
-            ⦃t2X = b.is_hausdorff⦄
-            ⦃propPX = CompHausLike.has_prop_carrier_to_top α b⦄)
-      → a ⟶ b
-  unfolding Set TopCat-carrier
-  Hom-cast_comp_haus_like_of x = x
+  mod _ {ℓ} {α : TopCat {ℓ} → Ω} {a b : CompHausLike α}
+      ⦃propαa : CompHausLike.HasProp α (↥₁ a.to_top ⊎ ↥₁ b.to_top)⦄ where
+    unfoldable abbrev pub Hom-cast_is_compact :
+        (x : let instance ib = b.is_compact in
+          let instance ib' = b.is_hausdorff in
+          let instance i = CompHausLike.has_prop_carrier_to_top α b in
+          let instance ia = a.is_compact in
+          let instance ia' = a.is_hausdorff in
+          CompHausLike.of α (↥₁ b.to_top) ⟶ CompHausLike.of α (↥₁ a.to_top ⊎ ↥₁ b.to_top))
+        → let instance ib = b.is_compact in
+          let instance ib' = b.is_hausdorff in
+          let instance ia = a.is_compact in
+          let instance ia' = a.is_hausdorff in b ⟶ CompHausLike.of α (↥₁ a.to_top ⊎ ↥₁ b.to_top)
+    unfolding Set TopCat-carrier
+    Hom-cast_is_compact x = x
+
+    unfoldable abbrev pub Hom-cast_to_sum :
+        (x : let instance ia = a.is_compact in
+          let instance ia' = a.is_hausdorff in
+          let instance i = CompHausLike.has_prop_carrier_to_top α a in
+          let instance ib = b.is_compact in
+          let instance ib' = b.is_hausdorff in
+          CompHausLike.of α (↥₁ a.to_top) ⟶ CompHausLike.of α (↥₁ a.to_top ⊎ ↥₁ b.to_top))
+        → let instance ia = a.is_compact in
+          let instance ia' = a.is_hausdorff in
+          let instance ib = b.is_compact in
+          let instance ib' = b.is_hausdorff in a ⟶ CompHausLike.of α (↥₁ a.to_top ⊎ ↥₁ b.to_top)
+    unfolding Set TopCat-carrier
+    Hom-cast_to_sum x = x
 
 pub mod CompHausLike where
-  -- A constant map as a morphism in `CompHausLike`
-  unfoldable pub const {ℓ} :
-      {P : TopCat {ℓ} → Ω} (T : CompHausLike P) {S : CompHausLike P} (s : ↥₁ S.to_top) → T ⟶ S
-  const {P} T {S} s = Quiver.Hom-cast_comp_haus_like_of (
-      of_hom P ⦃cptX = T.is_compact⦄ ⦃t2X = T.is_hausdorff⦄ ⦃cptY = S.is_compact⦄
-        ⦃t2Y = S.is_hausdorff⦄ ⦃propPX = has_prop_carrier_to_top P T⦄
-        ⦃propPY = has_prop_carrier_to_top P S⦄ (ContinuousMap.const (↥₁ T.to_top) s))
+  mod _ {ℓ} {P : TopCat {ℓ} → Ω} (X Y : CompHausLike P) where
+    -- Explicit binary cofan in `CompHausLike P`, given that the predicate `P` is preserved under
+    -- taking type-theoretic sums.
+    unfoldable pub coproduct_cocone :
+        ⦃propPX : HasProp P (↥₁ X.to_top ⊎ ↥₁ Y.to_top)⦄ → BinaryCofan ⌜ CompHausLike P ⌝ X Y
+    coproduct_cocone =
+        let instance iX = X.is_compact in
+        let instance iY = Y.is_compact in
+        let instance iX' = X.is_hausdorff in
+        let instance iY' = Y.is_hausdorff in
+        BinaryCofan.mk
+          (Quiver.Hom-cast_to_sum {b = Y} (
+            of_hom P ⦃propPX = has_prop_carrier_to_top P X⦄
+              (record { to_fun = Sum.inl; continuous_to_fun' = Continuous.inl })))
+          (Quiver.Hom-cast_is_compact {a = X} (
+            of_hom P ⦃propPX = has_prop_carrier_to_top P Y⦄
+              (record { to_fun = Sum.inr; continuous_to_fun' = Continuous.inr })))
 
-  pub const-comp {ℓ} : {P : TopCat {ℓ} → Ω} {S T U : CompHausLike P} (s : ↥₁ S.to_top) (g : S ⟶ U)
-      → const T s ≫ g ≡ const T (⟦ g ⟧ s)
-  unfolding CategoryStruct-comp const ContinuousMap.const DFunLike.coe
-      Quiver.Hom-cast_comp_haus_like_of
-  const-comp s g = refl
+    pub coproduct_is_colimit-Continuous-to_fun : (s : BinaryCofan ⌜ CompHausLike {ℓ} P ⌝ X Y)
+        → Continuous (Sum.elim ⟦ BinaryCofan.inl s ⟧ ⟦ BinaryCofan.inr s ⟧)
+    coproduct_is_colimit-Continuous-to_fun s =
+        Continuous.sum_elim (map-Continuous (hom⟨ concrete_category P ⟩ (BinaryCofan.inl s)))
+          (map-Continuous (hom⟨ concrete_category P ⟩ (BinaryCofan.inr s)))
 
--- ── rulesets
-pub ruleset simps = (CompHausLike.iso_of_homeo-hom-hom-hom_apply, CompHausLike.homeo_of_iso_apply,
-    CompHausLike.iso_equiv_homeo_apply, CompHausLike.iso_equiv_homeo_symm_apply,
-    CompHausLike.of_hom-id, CompHausLike.coe-id, CompHausLike.homeo_of_iso_symm_apply,
-    CompHausLike.coe-comp, CompHausLike.hom-of_hom, CompHausLike.iso_of_homeo-inv-hom-hom_apply,
-    CompHausLike.of_hom-comp)
+  unfoldable abbrev pub coproduct_is_colimit-cast_desc {ℓ} :
+      {α : TopCat {ℓ} → Ω} {a b : CompHausLike α} ⦃propαa : HasProp α (↥₁ a.to_top ⊎ ↥₁ b.to_top)⦄
+      {c : BinaryCofan ⌜ CompHausLike α ⌝ a b}
+      (x : of α
+          (↥₁ a.to_top ⊎ ↥₁ b.to_top)
+          ⦃cptX = Sum.compact_space ⦃cptX = a.is_compact⦄ ⦃cptY = b.is_compact⦄⦄
+          ⦃t2X = Sum.t2_space ⦃t2X = a.is_hausdorff⦄ ⦃t2Y = b.is_hausdorff⦄⦄
+        ⟶ of α
+            (↥₁ c.pt.to_top)
+            ⦃cptX = c.pt.is_compact⦄
+            ⦃t2X = c.pt.is_hausdorff⦄
+            ⦃propPX = has_prop_carrier_to_top α c.pt⦄)
+      → let instance ia = a.is_compact in
+        let instance ib = b.is_compact in
+        let instance ia' = a.is_hausdorff in
+        let instance ib' = b.is_hausdorff in of α (↥₁ a.to_top ⊎ ↥₁ b.to_top) ⟶ c.pt
+  unfolding Set TopCat-carrier
+  coproduct_is_colimit-cast_desc x = x
 
-pub ruleset unmarked = (CompHausLike-is_compact, CompHausLike-is_hausdorff,
-    CompHausLike.has_prop_carrier_to_top, CompHausLike.t2_space_carrier_obj,
-    CompHausLike.compact_space_carrier_obj)
+  mod _ {ℓ} {P : TopCat {ℓ} → Ω} (X Y : CompHausLike P)
+      ⦃propPX : HasProp P (↥₁ X.to_top ⊎ ↥₁ Y.to_top)⦄ where
+    pub coproduct_is_colimit-uniq :
+        let instance iX = X.is_compact in
+        let instance iY = Y.is_compact in
+        let instance iX' = X.is_hausdorff in
+        let instance iY' = Y.is_hausdorff in
+        (x : BinaryCofan ⌜ CompHausLike {ℓ} P ⌝ X Y) (x' : of P (↥₁ X.to_top ⊎ ↥₁ Y.to_top) ⟶ x.pt)
+        → Quiver.Hom-cast_to_sum {a = X} {b = Y} (
+              of_hom P ⦃propPX = has_prop_carrier_to_top P X⦄
+                (record { to_fun = Sum.inl; continuous_to_fun' = Continuous.inl }))
+            ≫ x'
+          ≡ BinaryCofan.inl {Y = Y} x
+        → Quiver.Hom-cast_is_compact {a = X} {b = Y} (
+              of_hom P ⦃propPX = has_prop_carrier_to_top P Y⦄
+                (record { to_fun = Sum.inr; continuous_to_fun' = Continuous.inr }))
+            ≫ x'
+          ≡ BinaryCofan.inr {X = X} x
+        → x' ≐ coproduct_is_colimit-cast_desc {a = X} {b = Y} {c = x} (
+            of_hom P ⦃cptY = x.pt.is_compact⦄ ⦃t2Y = x.pt.is_hausdorff⦄
+              ⦃propPY = has_prop_carrier_to_top P x.pt⦄
+              (ContinuousMap.mk
+                (Sum.elim
+                  ⟦ BinaryCofan.inl {X = X} {Y = Y} x ⟧
+                  ⟦ BinaryCofan.inr {X = X} {Y = Y} x ⟧)
+                (Continuous.sum_elim
+                  (map-Continuous
+                    (hom⟨ concrete_category {ℓ} P ⟩ (BinaryCofan.inl {X = X} {Y = Y} x)))
+                  (map-Continuous
+                    (hom⟨ concrete_category {ℓ} P ⟩ (BinaryCofan.inr {X = X} {Y = Y} x))))))
+    unfolding Sum.elim
+    coproduct_is_colimit-uniq x _ h₁ h₂ = in_eq (
+        ConcreteCategory.ext ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄
+          ⦃conCFC = concrete_category P⦄
+          (ContinuousMap.ext ⦃cX = TopCat-carrier-coded⦄
+            ⦃cY = TopCat-carrier-coded {s = x.pt.to_top}⦄ ⦃tX = TopCat-str _⦄
+            ⦃tY = TopCat-str x.pt.to_top⦄
+            unfold Set TopCat-carrier in
+              elim [
+                | Sum.inl v ↦
+                    unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier in
+                    λ i. ⟦◌⟧ ((concrete_category P).hom X x.pt (h₁ i)) v
+                | Sum.inr v ↦
+                    unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier in
+                    λ i. ⟦◌⟧ ((concrete_category P).hom Y x.pt (h₂ i)) v
+              ]))
+
+    pub coproduct_is_colimit-fac_left :
+        let instance iX = X.is_compact in
+        let instance iY = Y.is_compact in
+        let instance iX' = X.is_hausdorff in
+        let instance iY' = Y.is_hausdorff in
+        (s : BinaryCofan ⌜ CompHausLike {ℓ} P ⌝ X Y)
+        → Quiver.Hom-cast_to_sum {a = X} {b = Y} (
+              of_hom P ⦃propPX = has_prop_carrier_to_top P X⦄
+                (record { to_fun = Sum.inl; continuous_to_fun' = Continuous.inl }))
+            ≫ coproduct_is_colimit-cast_desc {a = X} {b = Y} {c = s} (
+                of_hom P ⦃cptY = s.pt.is_compact⦄ ⦃t2Y = s.pt.is_hausdorff⦄
+                  ⦃propPY = has_prop_carrier_to_top P s.pt⦄
+                  (ContinuousMap.mk
+                    (Sum.elim
+                      ⟦ BinaryCofan.inl {X = X} {Y = Y} s ⟧
+                      ⟦ BinaryCofan.inr {X = X} {Y = Y} s ⟧)
+                    (coproduct_is_colimit-Continuous-to_fun X Y s)))
+          ≐ BinaryCofan.inl {Y = Y} s
+    unfolding Set Sum.elim TopCat-carrier
+    coproduct_is_colimit-fac_left _ = unfold CategoryStruct-comp DFunLike.coe in in_refl
+
+    pub coproduct_is_colimit-fac_right :
+        let instance iX = X.is_compact in
+        let instance iY = Y.is_compact in
+        let instance iX' = X.is_hausdorff in
+        let instance iY' = Y.is_hausdorff in
+        (s : BinaryCofan ⌜ CompHausLike {ℓ} P ⌝ X Y)
+        → Quiver.Hom-cast_is_compact {a = X} {b = Y} (
+              of_hom P ⦃propPX = has_prop_carrier_to_top P Y⦄
+                (record { to_fun = Sum.inr; continuous_to_fun' = Continuous.inr }))
+            ≫ coproduct_is_colimit-cast_desc {a = X} {b = Y} {c = s} (
+                of_hom P ⦃cptY = s.pt.is_compact⦄ ⦃t2Y = s.pt.is_hausdorff⦄
+                  ⦃propPY = has_prop_carrier_to_top P s.pt⦄
+                  (ContinuousMap.mk
+                    (Sum.elim
+                      ⟦ BinaryCofan.inl {X = X} {Y = Y} s ⟧
+                      ⟦ BinaryCofan.inr {X = X} {Y = Y} s ⟧)
+                    (coproduct_is_colimit-Continuous-to_fun X Y s)))
+          ≐ BinaryCofan.inr {X = X} s
+    unfolding Set Sum.elim TopCat-carrier
+    coproduct_is_colimit-fac_right _ = unfold CategoryStruct-comp DFunLike.coe in in_refl
+
+    -- When the predicate `P` is preserved under taking type-theoretic sums, that sum is a
+    -- category-theoretic coproduct in `CompHausLike P`.
+    unfoldable pub coproduct_is_colimit : IsColimit (coproduct_cocone X Y)
+    unfolding coproduct_cocone
+    coproduct_is_colimit =
+        let instance iX = X.is_compact in
+        let instance iY = Y.is_compact in
+        let instance iX' = X.is_hausdorff in
+        let instance iY' = Y.is_hausdorff in
+        BinaryCofan.is_colimit_mk
+          (λ s. coproduct_is_colimit-cast_desc (
+            of_hom P ⦃cptY = s.pt.is_compact⦄ ⦃t2Y = s.pt.is_hausdorff⦄
+              ⦃propPY = has_prop_carrier_to_top P s.pt⦄
+              (record {
+                to_fun = Sum.elim ⟦ BinaryCofan.inl s ⟧ ⟦ BinaryCofan.inr s ⟧;
+                continuous_to_fun' = search (Continuous.sum_elim, ContinuousMap.continuous);
+              })))
+          coproduct_is_colimit-fac_left coproduct_is_colimit-fac_right coproduct_is_colimit-uniq

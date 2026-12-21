@@ -1,618 +1,891 @@
--- Copyright (c) 2020 Riccardo Brasca. All rights reserved.
+-- Copyright (c) 2025 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca
+-- Authors: Anne Baanen, Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Roots of cyclotomic polynomials.
+-- # Polynomials with degree strictly less than `n`
 --
--- We gather results about roots of cyclotomic polynomials. In particular we show in
--- `Polynomial.cyclotomic-eq-minpoly` that `Polynomial.cyclotomic n R` is the minimal polynomial of
--- a primitive root of unity.
+-- This file contains the properties of the submodule of polynomials of degree less than `n` in a
+-- (semi)ring `R`, written R[X]_n in comments.
 --
--- ## Main results
+-- ## Main definitions/lemmas
 --
--- * `IsPrimitiveRoot.IsRoot-cyclotomic` : Any `n`-th primitive root of unity is a root of
---   `Polynomial.cyclotomic n R`.
--- * `Polynomial.IsRoot.cyclotomic_iff` : if the image of `n` in `R` is nonzero, then `μ` is a root
---   of `Polynomial.cyclotomic n R` if and only if `μ` is a primitive root of unity.
--- * `Polynomial.cyclotomic-eq-minpoly` : `Polynomial.cyclotomic n ℤ` is the minimal polynomial of a
---   primitive `n`-th root of unity `μ`.
--- * `Polynomial.cyclotomic-irreducible` : `Polynomial.cyclotomic n ℤ` is irreducible.
+-- * `Polynomial.degree_lt-basis R n`: a basis for `Polynomial.degree_lt R n`, the submodule of
+--   polynomials with degree `< n`, given by the monomials X^i for `i < n`.
 --
--- ## Implementation details
+-- * `Polynomial.degree_lt-basis_prod R m n`: a basis for R[X]_m × R[X]_n, which is the sum of two
+--   instances of the basis given above.
 --
--- To prove `Polynomial.cyclotomic-irreducible`, the irreducibility of `Polynomial.cyclotomic n ℤ`,
--- we show in `Polynomial.cyclotomic-eq-minpoly` that `Polynomial.cyclotomic n ℤ` is the minimal
--- polynomial of any `n`-th primitive root of unity `μ : K`, where `K` is a field of characteristic
--- `0`.
+-- * `Polynomial.degree_lt-add_linear_equiv R m n`: an isomorphism between R[X]_(m + n) and R[X]_m ×
+--   R[X]_n, given by the fact that the bases are both indexed by `Fin (m + n)`.
+--
+-- * `Polynomial.taylor_linear_equiv`: The linear automorphism induced by `Polynomial.taylor r` on
+--   the polynomials of degree less than n which sends `X` to `X + r` and preserves degrees.
 
-from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Rat use DivisionRing-to_rat_algebra
-from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Algebra.Arithmetic.Rat use has_int_cast, ℚ
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-from mathlib.Algebra.Field.Rat use Rat-field
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-use mathlib.Algebra.Group.Monoid.CommMonoid
-from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftReflectLe
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-add_zero_class, WithBot-char_zero,
-    WithBot-has_nat_cast, WithBot-zero, WithBot-zero_le_one_class
-use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.Group.Monoid.AddZeroClass
+use mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoidClass
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.Module.Equiv.Basic use LinearEquiv-automorphism_group
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+from mathlib.Algebra.Module.Prod use Prod-has_module
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+from mathlib.Algebra.Notation.Prod use Prod-has_add
 from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain
-from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
-from mathlib.Algebra.Ring.Rat use Rat-char_zero
-use mathlib.Algebra.Squarefree.Basic.Squarefree
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
+from mathlib.Algebra.Polynomial.Div use ◌%ₘ◌, ◌/ₘ◌
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+use mathlib.Algebra.Ring.Defs.CommRing
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Rat use ℚ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.SDiff use Finset-has_sdiff
-use mathlib.Data.Int.Cast.Lemmas.Int
-from mathlib.Data.Rat.Cast.Defs use eq-rat_cast
-use mathlib.Data.Rat.Cast.Defs.Rat
-from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-irreducible, minpoly-monic
-from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd_iff, minpoly-eq_of_Irreducible_of_Monic
-from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed use
-    minpoly-IsIntegrallyClosed-dvd, minpoly-IsIntegrallyClosed-eq-Field-fractions'
-from mathlib.GroupTheory.OrderOfElement use
-    order_of, order_of-dvd_iff_pow-eq-one, pow-order_of-eq-one
-use mathlib.GroupTheory.OrderOfElement.IsOfFinOrder
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Basic.Unique.Unique
+use mathlib.Core.Data.Sum.Basic.Sum
+use mathlib.Data.Fintype.BigOperators.Fintype
+use mathlib.Data.Multiset.FinsetOps.Multiset
+from mathlib.GroupTheory.GroupAction.Hom use
+    DistribMulActionSemiHomClass-to_add_monoid_hom_class, map-smul
+from mathlib.Instances.Parts.Ring use
+    basics, direct_sums, fins, finsupps, lattices, linear_maps, matrices, modules, naturals,
+    polynomials, rings, submodules, with_ends
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+use mathlib.LinearAlgebra.DFinsupp.DFinsupp
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix
+from mathlib.Logic.Equiv.Fin.Basic use
+    fin_sum_fin_equiv, fin_sum_fin_equiv_symm_apply_cast_add, fin_sum_fin_equiv_symm_apply_nat_add
+use mathlib.Logic.Equiv.Set.Set
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Algebra use
-    AddCommGroup-int_is_scalar_tower, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommGroupWithOne-to_add_group_with_one,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
-    AddLeftReflectLe, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, AlgHom-coded,
-    AlgHom-fun_like, AlgHom-ring_hom_class, Algebra, Algebra-id, Algebra-to_module, CharZero,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_div, DivisionRing-to_rat_cast,
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Int-comm_ring, Int-is_domain, IsDomain, IsDomain-to_is_cancel_mul_zero, IsDomain-to_nontrivial,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
-    IsScalarTower-right, LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
-    Nat-add_comm_monoid, Nat-add_monoid, Nat-add_monoid_with_one, Nat-char_zero, Nat-comm_semiring,
-    Nat-has_add, Nat-has_dvd, Nat-has_le, Nat-has_lt, Nat-has_nat_cast, Nat-has_sub,
-    Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid,
-    Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, Nat-zero_le_one_class,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalCommRing-to_non_unital_comm_semiring, NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalSemiring-to_semigroup_with_zero, Polynomial-coded, Polynomial-comm_ring,
-    Polynomial-comm_semiring, Polynomial-has_mul, Polynomial-has_sub, Polynomial-semiring,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_semiring,
-    RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, Semifield-to_comm_semiring, Semigroup-to_mul,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-zero, algebra_map, distrib_of_semiring,
-    dvd-mul_left, eq-add_of_sub-eq', exists_eq-mul_right_of_dvd, is_domain_of_semifield, map-mul,
-    map-pow, map-sum, mul-dvd-mul, mul-ite, mul-one, mul-zero, mul_zero_class_of_semiring,
-    nontrivial_of_char_zero, one-mul, one-ne-zero, pow-zero, semigroup_dvd, zero-mul, ℕ↑, ℤ↑, 𝐗, ∑◌,
-    ∣◌∣, ◌[X], 𝐂◌
-from mathlib.Prelude.Analysis use
-    Complex-char_zero, Complex-coded, Complex-comm_ring, Complex-field, Complex-has_nat_cast,
-    NormMulClass-to_no_zero_divisors, NormedCommRing-to_normed_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, ℂ
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid,
+    AddZero-to_zero, Algebra-id, Algebra-to_module, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, DivInvMonoid-to_monoid, Group-to_div_inv_monoid,
+    IsOrderedAddMonoid-to_add_left_mono, LinearEquiv-semilinear_equiv_class,
+    LinearEquiv-semilinear_map_class, Module, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidHom-fun_like-coe, MulOne-to_mul, MulOne-to_one, NSMul, NSMul-to_smul, Nat-has_nat_cast,
+    NegZeroClass-to_neg, NonAssocSemiring-to_non_unital_non_assoc_semiring, Prod-add_comm_monoid,
+    Ring, Ring-to_add_comm_group, SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupAction-to_smul,
+    SemigroupWithZero-to_semigroup, Semiring, Semiring-to_add_comm_monoid, Submodule-add_comm_group,
+    Units-mul_one_class, add-zero, add_comm, map-add, map-sum, mul_assoc,
+    mul_zero_class_of_semiring, pow-add, smul_comm_class_self, zero-add, ℕ↑, 𝐗, ∑◌, ◌[X], ◌→ₗ⟨◌⟩◌,
+    ◌≃ₗ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, Fin, U-coded, ap, ap₂, by_em, eq_comm, eqv, in_eq, in_true,
-    mere, obtain, or_elim, out_eq, out_false, propext, refl, sym, ×_encodes, Π_encodes, Ω, ℕ, ℤ,
-    ℤ_coded, ↔-false, ∃, ∃_encodes, ∃ᵖ, ≡_encodes, ≡_mere, ⊤ᵖ, ⊥_mere, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Add, Coded, El, El-mere, Eqᵖ, Fin, Zero, ap, ap₂, dec, fun_ext⁻, in_all₃, in_and, in_eq, logic,
+    out_eq, propext, refl, subst, sym, ℕ, ⇓, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌+⟬◌⟭◌, ◌<◌, ◌<⟬◌⟭◌, ◌^◌,
+    ◌^⟬◌⟭◌, ◌•◌, ◌•⟬◌⟭◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Fin-coded, Fin-decidable_eq, Fin-fintype, Finset-decidable_mem,
-    Finset-has_insert, Finset-partial_order, Finset-set_like, Finsupp-fun_like-coe, Injective,
-    Lattice-to_semilattice_sup, Nat-decidable_eq, Nat-distrib_lattice, Nat-linear_order,
-    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeSup-to_partial_order, SetLike-has_membership, WithBot-coded, WithBot-order_bot,
-    WithBot-semilattice_sup, eq-or-ne, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, ite_congr,
-    le_trans, lt_of_le_of_lt, lt_of_le_of_ne, ne_of_gt, ne_of_lt, if◌then◌else◌, ◌∘◌, ◌⊆◌,
-    ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.RingTheory.Coprime.Basic use IsCoprime
-use mathlib.RingTheory.Coprime.Basic.IsCoprime
-from mathlib.RingTheory.Localization.Defs use Localization-is_localization
-from mathlib.RingTheory.Localization.FractionRing use
-    FractionRing, FractionRing-field, Rat-is_fraction_ring
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-algebra
-from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
-from mathlib.RingTheory.PrincipalIdealDomain use
-    EuclideanDomain-is_principal_ideal_ring, IsBezout-is_gcd_monoid,
-    IsBezout-of_is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
-use mathlib.RingTheory.RootsOfUnity.Complex.Complex
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use
-    IsPrimitiveRoot, mem-primitive_roots, primitive_roots
-from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
+    DFunLike, Finite-of_fintype, FunLike, Nontrivial, SemilatticeInf-to_partial_order,
+    Set-has_membership, Subtype-subsingleton, Unique-subsingleton, WithBot, ite_congr,
+    lt_of_le_of_lt, ⟦◌⟧⟨◌⟩
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
 use std.Logic.Iff
+pub mod AddMonoid where
+  pub from mathlib.Algebra.Group.Monoid.AddMonoid use to_add_semigroup, to_add_zero_class
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use
+      apply_eq_iff, equiv, equiv_apply, fun_like, reindex, reindex_apply, sum-repr
+  pub from mathlib.LinearAlgebra.Basis.Prod.Basis use prod, prod_apply
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use of_equiv_fun
+pub mod DFunLike where
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use refl_apply
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use ext_iff
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_add, nat_add
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use ext_iff, is_lt'
+  pub from mathlib.Core.Prelude.Fin use coded, decidable_eq
+  pub from mathlib.Data.Fin.Basic.Fin use val-Fin-ltᵖ
+  pub from mathlib.Data.Fintype.Basic.Fin use fintype
+  pub from mathlib.Order.Fin.Basic.Fin use linear_order
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-pair, prod-sdiff, sum-eq-zero, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
-      dvd-prod_of_mem, sum-ite-eq
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem, ext, mem-mk, mem_def
-  pub from mathlib.Data.Finset.Insert.Finset use insert-subset_iff, singleton-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup-le
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Irreducible where
-  pub from mathlib.Algebra.GroupWithZero.Associated.Irreducible use Associated-of_dvd
-  pub from mathlib.RingTheory.PrincipalIdealDomain.Irreducible use IsCoprime-iff_not-dvd
-pub mod IsPrimitiveRoot where
-  pub from mathlib.RingTheory.RootsOfUnity.Minpoly.IsPrimitiveRoot use
-      is_integral, totient-le-degree-minpoly
-  pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot use
-      eq-order_of, map_iff_of_Injective, not_iff, nth_roots-one-Nodup
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Finsupp where
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_comm_monoid
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded, ext, fun_like
+  pub from mathlib.Data.Finsupp.SMul.Finsupp use has_module
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single_apply
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use
+      equiv_fun_on_finite, on_finset, on_finset_support, zip_with
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use linear_equiv_fun_on_finite
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      equiv_like, ext, map-smul, symm, symm_apply_apply, symm_apply_eq
+  pub from mathlib.LinearAlgebra.DFinsupp.LinearEquiv use add_monoid_hom_class
+  pub from mathlib.LinearAlgebra.Determinant.LinearEquiv use coe-det, det
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_eq, of_submodules
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearEquiv use submodule_map
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      add_comm_monoid, add_monoid_hom_class, coded, fun_like, has_module, map-smul,
+      semilinear_map_class
+  pub from mathlib.LinearAlgebra.Determinant.LinearMap use
+      det-eq-one_of_Subsingleton, det-to_matrix, det·
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix, to_matrix_apply
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use coe-inl, coe-inr, inl_apply, inr_apply
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
+      cod_restrict, dom_restrict
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use inl, inr, prod
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use det_of_IsUpperTriangular, IsUpperTriangular
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use add_comm_monoid, coded, has_module
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use BlockTriangularᵖ
 
-mod Multiset where
-  pub from mathlib.Data.Multiset.Defs.Multiset use Nodup
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use empty-or_exists_mem
+pub mod Module where
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-  pub mod Nodup where
-    pub from mathlib.Data.Multiset.Defs.Multiset.Nodup use of_le
-    pub from mathlib.Data.Multiset.ZeroCons.Multiset.Nodup use zero
+  pub mod Finite where
+    pub from mathlib.LinearAlgebra.FreeModule.Finite.Basic.Module.Finite use of_Basis
+
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use of_Basis
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos, one-ne-zero, pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatDvd use le_of_dvd
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-  pub from mathlib.Data.Nat.Totient.Nat use totient-Prime, totient-eq-zero
-  pub from mathlib.NumberTheory.Divisors.Nat use
-      divisors, dvd_of_mem-divisors, mem-divisors, mem-divisors_self
+  pub from mathlib.Algebra.Arithmetic.NatCast use has_nat_cast
+  pub from mathlib.Algebra.Group.Nat.Defs.Nat use add_comm_monoid
+  pub from mathlib.Algebra.Order.Group.Nat.Nat use is_ordered_add_monoid
+  pub from mathlib.Algebra.Order.ZeroLeOne.Nat use zero_le_one_class
+  pub from mathlib.Algebra.Ring.Nat.Nat use add_monoid_with_one, char_zero
+  pub from mathlib.Data.Nat.Basic.Nat use partial_order, preorder
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
 
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use pos
-
-mod NeZero where
-  pub from mathlib.Algebra.Algebra.Basic.NeZero use of_FaithfulSMul
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero, char_zero_one
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use of_gt
-  pub from mathlib.Core.Data.NeZero.NeZero use mk, out
-  pub from mathlib.Data.Nat.Cast.NeZero.NeZero use
-      nat_cast-ne, of_NeZero-nat_cast, pos_of_NeZero-nat_cast
-  pub from mathlib.Data.Nat.Cast.Order.Basic.NeZero use Nat-of_Injective
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
 pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval-C, aeval-X, aeval_def, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C_1, coeff, ext
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
-      coeff-C-mul, coeff-X-pow, coeff-mul-C, finset_sum-coeff
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
+      Subsingleton-iff_Subsingleton, X-pow-mul, coded, coeff, has_module, ring, semiring, unique
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-X-pow, smul-eq-C-mul
   pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-C-mul-X-pow-le, degree-sum-le, nat_degree,
-      nat_degree-eq-zero_iff_degree-le-zero, nat_degree-one
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      X-pow-sub-C-ne-zero, degree-X-sub-C, degree-mul, nat_degree-eq-zero
-  pub from mathlib.Algebra.Polynomial.Div.Polynomial use
-      dvd_iff_IsRoot, eq_of_Monic_of_dvd_of_nat_degree-le
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Injective
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      IsRoot, eval, eval-X-pow, eval-eq-zero_of_dvd_of_eval-eq-zero, eval-one, eval-sub,
-      eval₂-eq-eval-map, map
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use IsUnit-iff_degree-eq-zero
-  pub from mathlib.Algebra.Polynomial.Monic.Polynomial use eq_of_Monic_of_Associated
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
-      mem-nth_roots, mem-roots, roots, roots-le_of_dvd, roots-prod-X-sub-C
-  pub from mathlib.FieldTheory.Separable.Polynomial use X-pow-sub-one-Separable_iff
-  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Basic.Polynomial use
-      cyclotomic, cyclotomic-Prime, cyclotomic-dvd-X-pow-sub-one,
-      cyclotomic-eq-prod-X-sub-primitive_roots, cyclotomic-is_primitive, cyclotomic-monic,
-      cyclotomic-ne-zero, cyclotomic-zero, degree-cyclotomic, map-cyclotomic, map-cyclotomic_int,
-      nat_degree-cyclotomic, prod-cyclotomic-eq-X-pow-sub-one
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use IsRootᵖ
-  unfoldable pub from mathlib.Algebra.Polynomial.Roots.Polynomial use nth_roots
+      degree, degree-X-pow, degree-X-pow-le, leading_coeff-X-pow, nat_degree, nat_degree-X-pow
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use coeff-eq-zero_of_degree-lt
+  pub from mathlib.Algebra.Polynomial.Div.Polynomial use div-mod_by_monic_unique
+  pub from mathlib.Algebra.Polynomial.Taylor.Polynomial use
+      coeff-taylor-nat_degree, degree-taylor, taylor, taylor_alg_hom_apply
+  pub from mathlib.RingTheory.Polynomial.Basic.Polynomial use mem-degree_lt
+  unfoldable pub from mathlib.Algebra.Polynomial.Taylor.Polynomial use taylor_alg_hom, taylor_equiv
+  unfoldable pub from mathlib.RingTheory.Polynomial.Basic.Polynomial use degree_lt, degree_lt_equiv
 
-  pub mod IsPrimitive where
-    pub from mathlib.RingTheory.Polynomial.GaussLemma.Polynomial.IsPrimitive use
-        Irreducible-iff_Irreducible-map_fraction_map
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use X-pow
 
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial.IsRoot use map_iff
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use def, prod, «unfold»
+mod Semiring where
+  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
+  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
 
-  pub mod Separable where
-    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use squarefree
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+      add, add_comm_group, add_comm_monoid, coe-add, coe-smul, ext, has_module, set_like
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
+      comap, map, map-comap-eq_of_Surjective, mem-comap
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
 
-pub mod Polynomial where
-  pub mod IsRoot where
-    pub of_unity_of_root-cyclotomic {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {n : ℕ} {ζ : R} {i : ℕ}
-        (hi : i ∈ Nat.divisors n) (h : IsRoot (cyclotomic i R) ζ)
-        → ζ ^ n ≡ 𝟙
-    unfolding IsRootᵖ
-    of_unity_of_root-cyclotomic {R} {n} {ζ} hi h =
-        or_elim (Nat.eq-zero-or-pos n) (λ e. rw e (pow-zero ζ))
-          λ hn.
-            let z =
-              eval-eq-zero_of_dvd_of_eval-eq-zero (Finset.dvd-prod_of_mem (λ j. cyclotomic j R) hi)
-                (out_eq h) in
-            eq-add_of_sub-eq' (
-              rw (eval-sub, eval-X-pow, eval-one) at
-                (ap (eval ζ) (sym (prod-cyclotomic-eq-X-pow-sub-one hn R))))
-            ∙ ap (λ x. 𝟙 + x) z
-            ∙ add-zero 𝟙
+mod Subtype where
+  pub from mathlib.Basic.Logic.Basic.Subtype use subsingleton
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Data.Subtype.Subtype use prop
 
-mod _ {ℓ} {n : ℕ} (h : 0 < n) (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-    {ζ : R} where
-  pub IsRoot-of_unity_iff :
-      ζ ^ n ≡ 𝟙 ↔ ∃ λ (i : ℕ). i ∈ Nat.divisors n × Polynomial.IsRoot (Polynomial.cyclotomic i R) ζ
-  unfolding Polynomial.nth_roots
-  IsRoot-of_unity_iff = Iff.trans (Iff.symm (Polynomial.mem-nth_roots h)) (
-      Iff.trans (Polynomial.mem-roots (Polynomial.X-pow-sub-C-ne-zero h 𝟙)) (
-        rw (Polynomial.C_1, ← Polynomial.prod-cyclotomic-eq-X-pow-sub-one h R)
-          (Polynomial.IsRoot.prod (Nat.divisors n) (λ i. Polynomial.cyclotomic i R) ζ)))
+mod WithBot where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
+      add_left_mono, add_monoid_with_one, char_zero, has_nat_cast, zero_le_one_class
+  pub from mathlib.Order.TypeTags.WithBot use coded
+  pub from mathlib.Order.WithBot.WithBot use partial_order, preorder
 
-  pub IsRoot-of_unity_iffᵖ :
-      ζ ^ n ≡ᵖ 𝟙
-      ≡ ∃ᵖ λ (i : ℕ). i ∈ᵖ Nat.divisors n ∧ᵖ Polynomial.IsRootᵖ (Polynomial.cyclotomic i R) ζ
-  IsRoot-of_unity_iffᵖ = eqv IsRoot-of_unity_iff
-
-pub mod IsPrimitiveRoot where
-  -- Any `n`-th primitive root of unity is a root of `cyclotomic n R`.
-  pub IsRoot-cyclotomic {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {n : ℕ} (hpos : 0 < n)
-      {μ : R} (h : IsPrimitiveRoot μ n)
-      → Polynomial.IsRoot (Polynomial.cyclotomic n R) μ
-  IsRoot-cyclotomic {R} {n} hpos h = (Polynomial.mem-roots (Polynomial.cyclotomic-ne-zero n R)).0 (
-      rw (Polynomial.cyclotomic-eq-prod-X-sub-primitive_roots h, Polynomial.roots-prod-X-sub-C)
-        (Finset.mem_def.0 ((mem-primitive_roots hpos).1 h)))
+mod Root where
+  pub mod Prod where
+    pub from mathlib.Core.Ext.Prod use ext
 
 pub mod Polynomial where
-  pub mod IsRoot where
-    cyclotomic_iff' {ℓ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} {μ : K} ⦃nzn : NeZero (ℕ↑ {R = K} n)⦄
-        → IsRoot (cyclotomic n K) μ ↔ IsPrimitiveRoot μ n
-    cyclotomic_iff' {K} {n} {μ} = (fwd, IsPrimitiveRoot.IsRoot-cyclotomic hnpos)
+  -- Basis for `↥ (degree_lt R n)` given by X^i with `i < n`.
+  unfoldable pub degree_lt-basis {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (n : ℕ) → Basis (Fin n) R (↥ (degree_lt R n))
+  degree_lt-basis R n = Basis.of_equiv_fun (degree_lt_equiv R n)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {n : ℕ} where
+    instance pub degree_lt-finite_subtype_mem_submodule : Module.Finite R (↥ (degree_lt R n))
+    degree_lt-finite_subtype_mem_submodule = Module.Finite.of_Basis (degree_lt-basis R n)
+
+    instance pub degree_lt-free_subtype_mem_submodule : Module.Free R (↥ (degree_lt R n))
+    degree_lt-free_subtype_mem_submodule = Module.Free.of_Basis (degree_lt-basis R n)
+
+    pub degree_lt-basis-repr : (i : Fin n) (P : ↥ (degree_lt R n))
+        → ⟦ ⟦ (degree_lt-basis R n).repr ⟧ P ⟧ i ≡ ⟦ coeff P.0 ⟧ i.val
+    unfolding Basis.of_equiv_fun DFunLike.coe Finsupp.equiv_fun_on_finite
+        Finsupp.linear_equiv_fun_on_finite LinearEquiv.trans degree_lt-basis degree_lt_equiv
+    degree_lt-basis-repr i P = refl
+
+    pub degree_lt-basis-val : (i : Fin n) → (⟦ degree_lt-basis R n ⟧ᵇ i).0 ≡ 𝐗 ^ i.val
+    degree_lt-basis-val i =
+        ap (λ z. z.0)
+          ((Basis.apply_eq_iff ⦃mM = _⦄ {b = degree_lt-basis R n}
+              {x = (𝐗 ^ i.val,
+                mem-degree_lt.1 (
+                  lt_of_le_of_lt (degree-X-pow-le i.val)
+                    ((Nat.cast-lt {α = WithBot ℕ}).1 (Fin.is_lt' i))))}).1
+            (Finsupp.ext λ j.
+              rw (degree_lt-basis-repr, coeff-X-pow, Finsupp.single_apply)
+                (ite_congr
+                  (propext {p = Eqᵖ ℕ j.val i.val} {q = Eqᵖ (Fin n) i j}
+                    (λ h. in_eq (Fin.ext_iff.1 (sym (out_eq h))),
+                      λ h. in_eq (sym (ap (λ z. z.val) (out_eq h)))))
+                  (λ _. refl) λ _. refl)))
+
+  -- Basis for `↥ (degree_lt R m) × ↥ (degree_lt R n)`.
+  unfoldable pub degree_lt-basis_prod {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (m n : ℕ)
+      → Basis (Fin (m + n)) R (↥ (degree_lt R m) × ↥ (degree_lt R n))
+  degree_lt-basis_prod R m n =
+      Basis.reindex (Basis.prod (degree_lt-basis R m) (degree_lt-basis R n)) fin_sum_fin_equiv
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (m n : ℕ) where
+    pub degree_lt-basis_prod-cast_add : (i : Fin m)
+        → ⟦ degree_lt-basis_prod R m n ⟧ᵇ (Fin.cast_add n i) ≡ (⟦ degree_lt-basis R m ⟧ᵇ i, 𝟘)
+    unfolding degree_lt-basis_prod
+    degree_lt-basis_prod-cast_add i =
+        Basis.reindex_apply (Basis.prod (degree_lt-basis R m) (degree_lt-basis R n))
+          fin_sum_fin_equiv _
+        ∙ ap (λ j. ⟦ Basis.prod (degree_lt-basis R m) (degree_lt-basis R n) ⟧ᵇ j)
+            (fin_sum_fin_equiv_symm_apply_cast_add i)
+        ∙ Basis.prod_apply _ _ _
+        ∙ Sum.elim_inl _ _ i
+        ∙ fun_ext⁻ LinearMap.coe-inl _
+
+    pub degree_lt-basis_prod-nat_add : (i : Fin n)
+        → ⟦ degree_lt-basis_prod R m n ⟧ᵇ (Fin.nat_add m i) ≡ (𝟘, ⟦ degree_lt-basis R n ⟧ᵇ i)
+    unfolding degree_lt-basis_prod
+    degree_lt-basis_prod-nat_add i =
+        Basis.reindex_apply (Basis.prod (degree_lt-basis R m) (degree_lt-basis R n))
+          fin_sum_fin_equiv _
+        ∙ ap (λ j. ⟦ Basis.prod (degree_lt-basis R m) (degree_lt-basis R n) ⟧ᵇ j)
+            (fin_sum_fin_equiv_symm_apply_nat_add i)
+        ∙ Basis.prod_apply _ _ _
+        ∙ Sum.elim_inr _ _ i
+        ∙ fun_ext⁻ LinearMap.coe-inr _
+
+  -- An isomorphism between `↥ (degree_lt R (m + n))` and
+  -- `↥ (degree_lt R m) × ↥ (degree_lt R n)` given by the fact that the bases
+  -- are both indexed by `Fin (m + n)`.
+  unfoldable pub degree_lt-add_linear_equiv {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (m n : ℕ)
+      → ↥ (degree_lt R (m + n)) ≃ₗ⟨ R ⟩ (↥ (degree_lt R m) × ↥ (degree_lt R n))
+  degree_lt-add_linear_equiv R m n =
+      Basis.equiv (degree_lt-basis R (m + n)) (degree_lt-basis_prod R m n)
+        (Equiv.refl (Fin (m + n)))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {m n : ℕ} where
+    pub degree_lt-add_linear_equiv-cast_add : (i : Fin m)
+        → ⟦ degree_lt-add_linear_equiv R m n ⟧ (⟦ degree_lt-basis R (m + n) ⟧ᵇ (Fin.cast_add n i))
+          ≡ (⟦ degree_lt-basis R m ⟧ᵇ i, 𝟘)
+    unfolding degree_lt-add_linear_equiv
+    degree_lt-add_linear_equiv-cast_add i =
+        Basis.equiv_apply _ _ _ _
+        ∙ ap ⟦ degree_lt-basis_prod R m n ⟧ᵇ (Equiv.refl_apply _)
+        ∙ degree_lt-basis_prod-cast_add m n i
+
+    pub degree_lt-add_linear_equiv-nat_add : (i : Fin n)
+        → ⟦ degree_lt-add_linear_equiv R m n ⟧ (⟦ degree_lt-basis R (m + n) ⟧ᵇ (Fin.nat_add m i))
+          ≡ (𝟘, ⟦ degree_lt-basis R n ⟧ᵇ i)
+    unfolding degree_lt-add_linear_equiv
+    degree_lt-add_linear_equiv-nat_add i =
+        Basis.equiv_apply _ _ _ _
+        ∙ ap ⟦ degree_lt-basis_prod R m n ⟧ᵇ (Equiv.refl_apply _)
+        ∙ degree_lt-basis_prod-nat_add m n i
+
+    pub degree_lt-add_linear_equiv_symm_apply_inl-basis : (i : Fin m)
+        → ⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ (
+            ⟦ LinearMap.inl R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧
+              (⟦ degree_lt-basis R m ⟧ᵇ i))
+          ≡ ⟦ degree_lt-basis R (m + n) ⟧ᵇ (Fin.cast_add n i)
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Function.prod LinearMap.inl LinearMap.prod
+        degree_lt-basis degree_lt ◌∈ᵖ◌
+    degree_lt-add_linear_equiv_symm_apply_inl-basis i =
+        (LinearEquiv.symm_apply_eq (degree_lt-add_linear_equiv R m n)).1
+          (sym (degree_lt-add_linear_equiv-cast_add i))
+
+    pub degree_lt-add_linear_equiv_symm_apply_inr-basis : (j : Fin n)
+        → ⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ (
+            ⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧
+              (⟦ degree_lt-basis R n ⟧ᵇ j))
+          ≡ ⟦ degree_lt-basis R (m + n) ⟧ᵇ (Fin.nat_add m j)
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Function.prod LinearMap.inr LinearMap.prod
+        degree_lt-basis degree_lt ◌∈ᵖ◌
+    degree_lt-add_linear_equiv_symm_apply_inr-basis j =
+        (LinearEquiv.symm_apply_eq (degree_lt-add_linear_equiv R m n)).1
+          (sym (degree_lt-add_linear_equiv-nat_add j))
+
+    pub degree_lt-add_linear_equiv_symm_apply_inl : (P : ↥ (degree_lt R m))
+        → (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧
+            (⟦ LinearMap.inl R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ P)).0
+          ≡ P.0
+    unfolding Basis.of_equiv_fun DFunLike.coe Finsupp.equiv_fun_on_finite
+        Finsupp.linear_equiv_fun_on_finite LinearEquiv.trans degree_lt-basis degree_lt_equiv
+    degree_lt-add_linear_equiv_symm_apply_inl P =
+        let D = degree_lt R in
+        let Prod = ↥ D m × ↥ D n in
+        let Target = ↥ D (m + n) in
+        let i = LinearMap.inl R (↥ D m) (↥ D n) in
+        let e = LinearEquiv.symm (degree_lt-add_linear_equiv R m n) in
+        let B = degree_lt-basis R in
+        let c = λ (x : Fin m). ⟦ coeff P.0 ⟧ x.val in
+        let summand = λ (x : Fin m). c x • ⟦ B m ⟧ᵇ x in
+        rw (← Basis.sum-repr (B m) P) (
+          simp (map-sum {N = Prod} ⦃amhG = LinearMap.add_monoid_hom_class⦄ i summand Finset.univ,
+            λ (x : Fin m).
+              map-smul
+                ⦃mahF = (LinearMap.semilinear_map_class {M = ↥ D m} {M₃ = Prod}
+                  {σ = RingHom.id R}).to_mul_action_semi_hom_class⦄
+                i (c x) (⟦ B m ⟧ᵇ x),
+            map-sum {N = Target}
+              ⦃amhG = LinearEquiv.add_monoid_hom_class (RingHom.id R) Prod Target⦄ e
+              (λ (x : Fin m). c x • ⟦ i ⟧ (⟦ B m ⟧ᵇ x)) Finset.univ,
+            λ (x : Fin m).
+              map-smul
+                ⦃mahF = (SemilinearEquivClass.semilinear_map_class {M = Prod} {M₂ = Target}
+                  (Prod ≃ₗ⟨ R ⟩ Target)
+                  ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_mul_action_semi_hom_class⦄
+                e (c x) (⟦ i ⟧ (⟦ B m ⟧ᵇ x)),
+            λ (x : Fin m). degree_lt-add_linear_equiv_symm_apply_inl-basis x,
+            AddSubmonoidClass.coe-finset_sum
+              (λ (x : Fin m). c x • ⟦ B (m + n) ⟧ᵇ (Fin.cast_add n x)) Finset.univ,
+            λ (x : Fin m). degree_lt-basis-val {R = R} (Fin.cast_add n x),
+            AddSubmonoidClass.coe-finset_sum summand Finset.univ,
+            λ (x : Fin m). degree_lt-basis-val {R = R} x))
+
+    pub degree_lt-add_linear_equiv_symm_apply_inr : (Q : ↥ (degree_lt R n))
+        → (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧
+            (⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ Q)).0
+          ≡ Q.0 * 𝐗 ^ m
+    degree_lt-add_linear_equiv_symm_apply_inr Q = h1 ∙ sym h2
       where
-        hn0 : n ≢ 0
-        hn0 = NeZero.out ⦃i = NeZero.of_NeZero-nat_cast K⦄
-
-        hnpos : 0 < n
-        hnpos = Nat.pos_of_ne-zero hn0
-
-        hni : (i : ℕ) → i ∣ n → ｛ i ， n ｝ᶠ ⊆ Nat.divisors n
-        hni i h = Finset.insert-subset_iff.1 (Nat.mem-divisors.1 (h, hn0),
-            Finset.singleton-subset_iff.1 (Nat.mem-divisors_self n hn0))
-
-        sq : (i : ℕ)
-            → i ∣ order_of μ
-            → IsRoot (cyclotomic i K) μ
-            → IsRoot (cyclotomic n K) μ
-            → μ ^ n ≡ 𝟙
-            → 0 < order_of μ
-            → order_of μ ≢ n
-            → (𝐗 - 𝐂 μ) * (𝐗 - 𝐂 μ) ∣ 𝐗 ^ n - 𝟙
-        sq i hio hiμ hμ h ho hnμ =
-            let d = order_of-dvd_iff_pow-eq-one.1 h in
-            rw (← prod-cyclotomic-eq-X-pow-sub-one hnpos K,
-                ← Finset.prod-sdiff (hni i (Dvd.dvd-trans hio d)),
-                Finset.prod-pair (ne_of_lt (
-                    lt_of_le_of_lt (Nat.le_of_dvd ho hio)
-                      (lt_of_le_of_ne (Nat.le_of_dvd hnpos d) hnμ))))
-              (Dvd.dvd-trans
-                (mul-dvd-mul ⦃sgα = CommMonoid.to_comm_semigroup⦄ (dvd_iff_IsRoot.1 hiμ)
-                  (dvd_iff_IsRoot.1 hμ))
-                (dvd-mul_left ⦃sgα = CommMonoid.to_comm_semigroup⦄ _ _))
-
-        fwd : IsRoot (cyclotomic n K) μ → IsPrimitiveRoot μ n
-        fwd hμ =
-            let h : μ ^ n ≡ 𝟙 =
-              (IsRoot-of_unity_iff hnpos K).1 (∣ (n, (Nat.mem-divisors_self n hn0, hμ)) ∣₁) in
-            let ho : 0 < order_of μ =
-              IsOfFinOrder.order_of-pos (IsOfFinOrder.iff_pow-eq-one.1 (∣ (n, (hnpos, h)) ∣₁)) in
-            Classical.by_contradiction ⦃mp = mere λ x _ _. x⦄ λ hnμ.
-              obtain ((IsRoot-of_unity_iff ho K).0 (pow-order_of-eq-one μ)) λ i (hio, hiμ).
-                Nat.one-ne-zero (sym (WithBot.coe-eq-one.0 (
-                  WithBot.coe-zero {α = ℕ}
-                  ∙ sym (IsUnit-iff_degree-eq-zero.0 (
-                      Squarefree.unfold
-                        (Separable.squarefree (X-pow-sub-one-Separable_iff.1
-                            (NeZero.nat_cast-ne n K)))
-                        (𝐗 - 𝐂 μ)
-                        (sq i (Nat.dvd_of_mem-divisors hio) hiμ hμ h ho
-                          (IsPrimitiveRoot.not_iff.0 hnμ))))
-                  ∙ degree-X-sub-C μ)))
-
-    pub cyclotomic_iff {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {n : ℕ}
-        ⦃nzn : NeZero (ℕ↑ {R = R} n)⦄ {μ : R}
-        → IsRoot (cyclotomic n R) μ ↔ IsPrimitiveRoot μ n
-    cyclotomic_iff {R} {n} =
-        let hf = IsFractionRing.injective R (FractionRing R) in
-        Iff.trans (Iff.symm (map_iff hf)) (
-          rw (map-cyclotomic n (algebra_map R (FractionRing R))) (
-            Iff.trans (cyclotomic_iff' ⦃nzn = NeZero.Nat-of_Injective hf⦄)
-              (IsPrimitiveRoot.map_iff_of_Injective hf)))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {n : ℕ}
-      ⦃nzn : NeZero (ℕ↑ {R = R} n)⦄ where
-    pub roots-cyclotomic-Nodup : Multiset.Nodup (roots (cyclotomic n R))
-    unfolding DFunLike.coe C nth_roots
-    roots-cyclotomic-Nodup =
-        or_elim (Multiset.empty-or_exists_mem (roots (cyclotomic n R)))
-          (λ e. rw e Multiset.Nodup.zero)
-          λ ex. obtain ex λ ζ hζ.
-            Multiset.Nodup.of_le
-              (roots-le_of_dvd (X-pow-sub-C-ne-zero (NeZero.pos_of_NeZero-nat_cast R) 𝟙)
-                (cyclotomic-dvd-X-pow-sub-one n R))
-              (IsPrimitiveRoot.nth_roots-one-Nodup (IsRoot.cyclotomic_iff.0
-                  ((mem-roots (cyclotomic-ne-zero n R)).0 hζ)))
-
-    pub cyclotomic-roots_to_Finset-eq-primitive_roots :
-        record { val = roots (cyclotomic n R); nodup' = roots-cyclotomic-Nodup }
-        ≡ primitive_roots n R
-    cyclotomic-roots_to_Finset-eq-primitive_roots = Finset.ext λ a. Iff.trans Finset.mem-mk (
-        Iff.trans (mem-roots (cyclotomic-ne-zero n R)) (
-          Iff.trans IsRoot.cyclotomic_iff
-            (Iff.symm (mem-primitive_roots (NeZero.pos_of_NeZero-nat_cast R)))))
-
-    pub cyclotomic-roots-eq-primitive_roots-val : roots (cyclotomic n R) ≡ (primitive_roots n R).val
-    cyclotomic-roots-eq-primitive_roots-val =
-        ap (λ s. s.val) cyclotomic-roots_to_Finset-eq-primitive_roots
-
-  pub mod IsRoot where
-    -- If `R` is of characteristic zero, then `ζ` is a root of `cyclotomic n R` if and only if it is
-    -- a primitive `n`-th root of unity.
-    pub cyclotomic_iff_CharZero {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃czR : CharZero R⦄ {n : ℕ}
-        {μ : R} (hn : 0 < n)
-        → IsRoot (cyclotomic n R) μ ↔ IsPrimitiveRoot μ n
-    cyclotomic_iff_CharZero hn = cyclotomic_iff ⦃nzn = NeZero.char_zero ⦃nzn = NeZero.of_gt hn⦄⦄
-
-  -- Over a ring `R` of characteristic zero, `λ n. cyclotomic n R` is injective.
-  pub cyclotomic-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃czR : CharZero R⦄
-      → Injective λ (n : ℕ). cyclotomic n R
-  unfolding DFunLike.coe
-  cyclotomic-Injective {R} = Injective.fold λ n m e.
-      or_elim (eq-or-ne n 0)
-        (λ h. rw h (
-          eq_comm.0 (Nat.totient-eq-zero.0 (eq_comm.0 (
-            rw (nat_degree-one, nat_degree-cyclotomic) at
-              (ap nat_degree (rw (h, cyclotomic-zero) at e)))))))
-        λ z.
-          let i : NeZero n = NeZero.mk z in
-          let q = ap (map (Int.cast_ring_hom ℂ)) (
-            Injective.unfold (map-Injective (Int.cast_ring_hom R) Int.cast-Injective) _ _
-              (rw (← map-cyclotomic_int n R, ← map-cyclotomic_int m R) at e)) in
-          let r = rw (rw (map-cyclotomic_int n ℂ, map-cyclotomic_int m ℂ) at q) at (
-            (IsRoot.cyclotomic_iff ⦃nzn = NeZero.char_zero ⦃nzn = i⦄⦄).1
-              (Complex.IsPrimitiveRoot-exp n z)) in
-          let j : NeZero m = NeZero.mk λ h.
-            simp (h, cyclotomic-zero, IsRoot.def, eval-one,
-                ↔-false (one-ne-zero {α = ℂ} ⦃h = NeZero.char_zero_one⦄))
-              at r in
-          IsPrimitiveRoot.eq-order_of (Complex.IsPrimitiveRoot-exp n z)
-          ∙ sym (IsPrimitiveRoot.eq-order_of
-              ((IsRoot.cyclotomic_iff ⦃nzn = NeZero.char_zero ⦃nzn = j⦄⦄).0 r))
-
-pub mod IsPrimitiveRoot where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-    -- The minimal polynomial of a primitive `n`-th root of unity `μ` divides `cyclotomic n ℤ`.
-    pub minpoly-dvd-cyclotomic :
-        {n : ℕ} {μ : K} (h : IsPrimitiveRoot μ n) (hpos : 0 < n) ⦃czK : CharZero K⦄
-        → minpoly ℤ μ ∣ Polynomial.cyclotomic n ℤ
-    unfolding Polynomial.IsRootᵖ
-    minpoly-dvd-cyclotomic {n} {μ} h hpos = minpoly-IsIntegrallyClosed-dvd (is_integral h hpos) (
-        rw (Polynomial.aeval_def μ (Polynomial.cyclotomic n ℤ),
-            Polynomial.eval₂-eq-eval-map (algebra_map ℤ K),
-            Polynomial.map-cyclotomic n (algebra_map ℤ K))
-          (out_eq (IsRoot-cyclotomic hpos h)))
-
-    pub minpoly-eq-cyclotomic_of_Irreducible {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃algKR : Algebra K R⦄
-        {μ : R} {n : ℕ} (hμ : IsPrimitiveRoot μ n) (h : Irreducible (Polynomial.cyclotomic n K))
-        ⦃nzn : NeZero (ℕ↑ {R = K} n)⦄
-        → Polynomial.cyclotomic n K ≡ minpoly K μ
-    minpoly-eq-cyclotomic_of_Irreducible {R} {n} hμ h =
-        minpoly-eq_of_Irreducible_of_Monic h
-          (rw (Polynomial.aeval_def, Polynomial.eval₂-eq-eval-map, Polynomial.map-cyclotomic)
-            (Polynomial.IsRoot.unfold
-              ((Polynomial.IsRoot.cyclotomic_iff ⦃nzn = NeZero.of_FaithfulSMul K R n⦄).1 hμ)))
-          (Polynomial.cyclotomic-monic n K)
-
-pub mod Polynomial where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {n : ℕ} {μ : K} (h : IsPrimitiveRoot μ n)
-      (hpos : 0 < n) ⦃czK : CharZero K⦄ where
-    -- `cyclotomic n ℤ` is the minimal polynomial of a primitive `n`-th root of unity `μ`.
-    pub cyclotomic-eq-minpoly : cyclotomic n ℤ ≡ minpoly ℤ μ
-    cyclotomic-eq-minpoly =
-        eq_of_Monic_of_dvd_of_nat_degree-le (minpoly-monic (IsPrimitiveRoot.is_integral h hpos))
-          (cyclotomic-monic n ℤ) (IsPrimitiveRoot.minpoly-dvd-cyclotomic h hpos)
-          (rw (nat_degree-cyclotomic n ℤ) (IsPrimitiveRoot.totient-le-degree-minpoly h))
-
-    -- `cyclotomic n ℚ` is the minimal polynomial of a primitive `n`-th root of unity `μ`.
-    pub cyclotomic-eq-minpoly_rat : cyclotomic n ℚ ≡ minpoly ℚ μ
-    cyclotomic-eq-minpoly_rat =
-        sym (map-cyclotomic_int n ℚ)
-        ∙ ap (map (Int.cast_ring_hom ℚ)) cyclotomic-eq-minpoly
-        ∙ sym
-            (minpoly-IsIntegrallyClosed-eq-Field-fractions' ℚ (IsPrimitiveRoot.is_integral h hpos))
-
-  -- `cyclotomic n ℤ` is irreducible.
-  pub cyclotomic-irreducible : {n : ℕ} (hpos : 0 < n) → Irreducible (cyclotomic n ℤ)
-  cyclotomic-irreducible {n} hpos =
-      let p = Complex.IsPrimitiveRoot-exp n (ne_of_gt hpos) in
-      rw (cyclotomic-eq-minpoly p hpos) (minpoly-irreducible (IsPrimitiveRoot.is_integral p hpos))
-
-  -- `cyclotomic n ℚ` is irreducible.
-  pub cyclotomic-Irreducible_rat : {n : ℕ} (hpos : 0 < n) → Irreducible (cyclotomic n ℚ)
-  cyclotomic-Irreducible_rat {n} hpos = rw (← map-cyclotomic_int) (
-      (IsPrimitive.Irreducible-iff_Irreducible-map_fraction_map (cyclotomic-is_primitive n ℤ)).0
-        (cyclotomic-irreducible hpos))
-
-  -- If `n ≢ m`, then `(cyclotomic n ℚ)` and `(cyclotomic m ℚ)` are coprime.
-  pub cyclotomic-IsCoprime_rat : {n m : ℕ} (h : n ≢ m) → IsCoprime (cyclotomic n ℚ) (cyclotomic m ℚ)
-  cyclotomic-IsCoprime_rat {n} {m} h =
-      or_elim (Nat.eq-zero-or-pos n) (λ e. rw (e, cyclotomic-zero ℚ) IsCoprime.one_left)
-        λ hn.
-          or_elim (Nat.eq-zero-or-pos m) (λ e. rw (e, cyclotomic-zero ℚ) IsCoprime.one_right)
-            λ hm. (Irreducible.IsCoprime-iff_not-dvd (cyclotomic-Irreducible_rat hn)).1 λ d. h (
-              Injective.unfold cyclotomic-Injective n m (
-                eq_of_Monic_of_Associated (cyclotomic-monic n ℚ) (cyclotomic-monic m ℚ) (
-                  Irreducible.Associated-of_dvd (cyclotomic-Irreducible_rat hn)
-                    (cyclotomic-Irreducible_rat hm) d)))
-
-pub mod IsPrimitiveRoot where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ {p : ℕ} {ζ : K}
-      (hp : Nat.Prime p) (hζ : IsPrimitiveRoot ζ p) where
-    -- For a prime `p`, a ℚ-linear combination ∑_{i < p} αᵢ ζⁱ vanishes if and only if all
-    -- coefficients `αᵢ` are equal. This follows from the irreducibility of the `p`-th cyclotomic
-    -- polynomial. See de Launey–Flannery, *Algebraic Design Theory*, Lemma 2.8.5.
-    pub sum-eq-zero_iff_forall_eq :
-        (α : Fin p → ℚ) → ∑ (λ (i : Fin p). ℚ↑ (α i) * ζ ^ i.val) ≡ 𝟘 ↔ ((i j : Fin p) → α i ≡ α j)
-    sum-eq-zero_iff_forall_eq α = (λ H. fwd (rw hcyc (minpoly-dvd_iff.1 (hev ∙ H))),
-        λ H. sym hev ∙ minpoly-dvd_iff.0 (rw (← hcyc) (bwd H)))
-      where
-        P : ℚ [X]
-        P = ∑ λ (i : Fin p). 𝐂 (α i) * 𝐗 ^ i.val
-
-        eP : P ≡ ∑ λ (i : Fin p). 𝐂 (α i) * 𝐗 ^ i.val
-        eP = refl
-
-        hcyc : Polynomial.cyclotomic p ℚ ≡ minpoly ℚ ζ
-        hcyc = Polynomial.cyclotomic-eq-minpoly_rat hζ (Nat.Prime.pos hp)
-
-        tru : {q : Ω} → El q → q ≡ ⊤ᵖ
-        tru h = propext (λ _. in_true, λ _. h)
-
-        fls : {q : Ω} → ¬ El q → q ≡ ⊥ᵖ
-        fls h = propext (λ x. absurd (h x), λ b. absurd (out_false b))
-
-        hev : Polynomial.aeval· ζ P ≡ ∑ λ (i : Fin p). ℚ↑ (α i) * ζ ^ i.val
-        hev =
-            map-sum (Polynomial.aeval ζ) (λ (i : Fin p). 𝐂 (α i) * 𝐗 ^ i.val) Finset.univ
-            ∙ Finset.sum_congr refl λ i _.
-              map-mul (Polynomial.aeval {R = ℚ} ζ) (𝐂 (α i)) (𝐗 ^ i.val)
-              ∙ ap₂ ◌*◌ (Polynomial.aeval-C ζ (α i) ∙ eq-rat_cast (algebra_map ℚ K) (α i)) (
-                  map-pow (Polynomial.aeval {R = ℚ} ζ) 𝐗 i.val
-                  ∙ ap (◌^ i.val) (Polynomial.aeval-X ζ))
-
-        hcoeff_p :
-            (n : ℕ) → ⟦ Polynomial.coeff P ⟧ n ≡ ∑ λ (j : Fin p). if n ≡ᵖ j.val then α j else 𝟘
-        hcoeff_p n =
-            Polynomial.finset_sum-coeff Finset.univ (λ (i : Fin p). 𝐂 (α i) * 𝐗 ^ i.val) n
+        h1 :
+            (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧
+              (⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ Q)).0
+            ≡ ∑ λ (j : Fin n). ⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j • 𝐗 ^ (m + j.val)
+        h1 =
+            ap
+              (λ (x : ↥ (degree_lt R n)).
+                (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧
+                  (⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ x)).0)
+              (sym (Basis.sum-repr (degree_lt-basis R n) Q))
+            ∙ ap (λ x. (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ x).0)
+                (map-sum {ι = Fin n} {M = ↥ (degree_lt R n)}
+                  {N = ↥ (degree_lt R m) × ↥ (degree_lt R n)}
+                  ⦃amhG = DistribMulActionSemiHomClass-to_add_monoid_hom_class {M = R} {N = R}
+                    {φ = ⟦ RingHom.id R ⟧}⦄
+                  (LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n))) _ _)
+            ∙ ap (λ y. y.0)
+                (map-sum {ι = Fin n} {M = ↥ (degree_lt R m) × ↥ (degree_lt R n)}
+                  {N = ↥ (degree_lt R (m + n))}
+                  ⦃amhG = DistribMulActionSemiHomClass-to_add_monoid_hom_class {M = R} {N = R}
+                    {φ = ⟦ RingHom.id R ⟧}⦄
+                  (LinearEquiv.symm (degree_lt-add_linear_equiv R m n)) _ _)
+            ∙ AddSubmonoidClass.coe-finset_sum _ _
             ∙ Finset.sum_congr refl λ j _.
-              Polynomial.coeff-C-mul (𝐗 ^ j.val)
-              ∙ ap (α j *◌) (Polynomial.coeff-X-pow j.val n)
-              ∙ mul-ite (n ≡ᵖ j.val) (α j) 𝟙 𝟘
-              ∙ ap₂ (λ a b. if n ≡ᵖ j.val then a else b) (mul-one (α j)) (mul-zero (α j))
+              ap (λ y. y.0)
+                (ap ⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ (
+                    LinearMap.map-smul (LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n))) _
+                      _)
+                  ∙ LinearEquiv.map-smul (LinearEquiv.symm (degree_lt-add_linear_equiv R m n)) _ _)
+              ∙ Submodule.coe-smul {R = R} {p = degree_lt R (m + n)}
+                  (⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j)
+                  (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ (
+                    ⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧
+                      (⟦ degree_lt-basis R n ⟧ᵇ j)))
+              ∙ ap (λ (z : ↥ (degree_lt R (m + n))). ⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j • z.0)
+                  (degree_lt-add_linear_equiv_symm_apply_inr-basis j)
+              ∙ ap (λ z. ⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j • z)
+                  (degree_lt-basis-val (Fin.nat_add m j))
 
-        eqc : (i j : Fin p) → (i.val ≡ᵖ j.val) ≡ (i ≡ᵖ j)
-        eqc i j =
-            propext (λ h. in_eq (Fin.ext_iff.1 (out_eq h)), λ h. in_eq (Fin.ext_iff.0 (out_eq h)))
+        h2 : Q.0 * 𝐗 ^ m ≡ ∑ λ (j : Fin n). ⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j • 𝐗 ^ (m + j.val)
+        h2 =
+            ap (λ (x : ↥ (degree_lt R n)). x.0 * 𝐗 ^ m)
+              (sym (Basis.sum-repr (degree_lt-basis R n) Q))
+            ∙ ap (λ y. y * 𝐗 ^ m) (AddSubmonoidClass.coe-finset_sum _ _)
+            ∙ Finset.sum-mul _ _ _
+            ∙ Finset.sum_congr refl λ j _.
+              ap (λ y. y * 𝐗 ^ m)
+                (Submodule.coe-smul {R = R} {p = degree_lt R n}
+                    (⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j) (⟦ degree_lt-basis R n ⟧ᵇ j)
+                  ∙ ap (λ z. ⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j • z) (degree_lt-basis-val j))
+              ∙ ap (λ y. y * 𝐗 ^ m)
+                  (smul-eq-C-mul {p = 𝐗 ^ j.val} (⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j))
+              ∙ mul_assoc _ (𝐗 ^ j.val) (𝐗 ^ m)
+              ∙ ap (λ z. 𝐂 (⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j) * z)
+                  (sym (pow-add 𝐗 j.val m) ∙ ap (λ (k : ℕ). 𝐗 ^ k) (add_comm j.val m))
+              ∙ sym (smul-eq-C-mul {p = 𝐗 ^ (m + j.val)} (⟦ ⟦ (degree_lt-basis R n).repr ⟧ Q ⟧ j))
 
-        hsw : (i : Fin p)
-            → ∑ (λ (j : Fin p). if i.val ≡ᵖ j.val then α j else 𝟘)
-              ≡ ∑ λ (j : Fin p). if i ≡ᵖ j then α j else 𝟘
-        hsw i = Finset.sum_congr refl λ j _. ite_congr (eqc i j) (λ _. refl) λ _. refl
+    pub degree_lt-add_linear_equiv_symm_apply : (PQ : ↥ (degree_lt R m) × ↥ (degree_lt R n))
+        → (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ PQ).0 ≡ PQ.0.0 + PQ.1.0 * 𝐗 ^ m
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.on_finset Finsupp.on_finset_support
+        Finsupp.zip_with Multiset.ndunion Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left
+        Nat.shift_right Nat.sub degree_lt ◌∈ᵖ◌
+    degree_lt-add_linear_equiv_symm_apply PQ =
+        let instance im = Submodule.add (degree_lt R m) in
+        let instance in' = Submodule.add (degree_lt R n) in
+        let k : ⟦ LinearMap.inl R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ PQ.0
+              + ⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ PQ.1
+            ≡ PQ =
+          ap₂
+            (λ (x : ↥ (degree_lt R m) × ↥ (degree_lt R n))
+                (y : ↥ (degree_lt R m) × ↥ (degree_lt R n)).
+              x + y)
+            (LinearMap.inl_apply PQ.0) (LinearMap.inr_apply PQ.1)
+          ∙ mathlib.Algebra.Notation.Prod.Prod.add_def {M = ↥ (degree_lt R m)}
+              {N = ↥ (degree_lt R n)} (PQ.0, 𝟘) (𝟘, PQ.1)
+          ∙ ap₂ (λ (a : ↥ (degree_lt R m)) (b : ↥ (degree_lt R n)). (a, b)) (add-zero PQ.0)
+              (zero-add PQ.1) in
+        let e = LinearEquiv.symm (degree_lt-add_linear_equiv R m n) in
+        let a = ⟦ LinearMap.inl R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ PQ.0 in
+        let b = ⟦ LinearMap.inr R (↥ (degree_lt R m)) (↥ (degree_lt R n)) ⟧ PQ.1 in
+        ap (λ x. (⟦ e ⟧ x).0) (sym k)
+        ∙ ap (λ (y : ↥ (degree_lt R (m + n))). y.0)
+            (map-add ⦃addN = _⦄
+              ⦃ahF = (SemilinearEquivClass.semilinear_map_class _
+                ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_add_hom_class⦄
+              e a b)
+        ∙ Submodule.coe-add {R = R} {M = R [X]} {p = degree_lt R (m + n)} (⟦ e ⟧ a) (⟦ e ⟧ b)
+        ∙ ap₂ ◌+◌ (degree_lt-add_linear_equiv_symm_apply_inl PQ.0)
+            (degree_lt-add_linear_equiv_symm_apply_inr PQ.1)
 
-        hP : (i : Fin p) → α i ≡ ⟦ Polynomial.coeff P ⟧ i.val
-        hP i = sym (
-            hcoeff_p i.val
-            ∙ hsw i
-            ∙ Finset.sum-ite-eq Finset.univ i α
-            ∙ ite-eq_left_of_eq-true (α i) 𝟘 (tru (Finset.mem-univ i)))
+    pub degree_lt-add_linear_equiv_symm_apply' : (PQ : ↥ (degree_lt R m) × ↥ (degree_lt R n))
+        → (⟦ LinearEquiv.symm (degree_lt-add_linear_equiv R m n) ⟧ PQ).0 ≡ PQ.0.0 + 𝐗 ^ m * PQ.1.0
+    degree_lt-add_linear_equiv_symm_apply' PQ =
+        degree_lt-add_linear_equiv_symm_apply PQ
+        ∙ ap (mathlib.Core.Prelude.has_hadd.hadd PQ.0.0) (sym (X-pow-mul {p = PQ.1.0} {n = m}))
 
-        hPbig : (n : ℕ) → ¬ (n < p) → ⟦ Polynomial.coeff P ⟧ n ≡ 𝟘
-        hPbig n h =
-            hcoeff_p n
-            ∙ Finset.sum-eq-zero
-                λ j _. ite-eq_right_of_eq-false (α j) 𝟘 (fls λ e. h (rw (out_eq e) (Fin.is_lt j)))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {m n : ℕ} (f : ↥ (degree_lt R (m + n))) where
+    pub degree_lt-add_linear_equiv_apply' :
+        (⟦ degree_lt-add_linear_equiv R m n ⟧ f).0.0 ≡ f.0 %ₘ 𝐗 ^ m
+        × (⟦ degree_lt-add_linear_equiv R m n ⟧ f).1.0 ≡ f.0 /ₘ 𝐗 ^ m
+    unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
+    degree_lt-add_linear_equiv_apply' = dec (
+        Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
+          (λ hs.
+            let e = λ (x y : R [X]). out_eq ((Subsingleton-iff_Subsingleton.1 hs).all_eq' x y) in
+            in_and (in_eq (e _ _)) (in_eq (e _ _)))
+          λ hn.
+            let h =
+              div-mod_by_monic_unique {f = f.0} _ _ (Monic.X-pow m)
+                (rw (← degree_lt-add_linear_equiv_symm_apply',
+                      LinearEquiv.symm_apply_apply (degree_lt-add_linear_equiv R m n) f)
+                    refl,
+                  rw (degree-X-pow ⦃ntR = hn⦄ m) (
+                    mem-degree_lt.0 (dec
+                      (Subtype.prop (⟦ degree_lt-add_linear_equiv R m n ⟧ f).0)))) in
+            in_and (in_eq (sym h.1)) (in_eq (sym h.0)))
 
-        hcc : (n : ℕ)
-            → ⟦ Polynomial.coeff (Polynomial.cyclotomic p ℚ) ⟧ n
-              ≡ (if n ∈ᵖ Finset.range p then 𝟙 else 𝟘)
-        hcc n =
-            rw (Polynomial.cyclotomic-Prime ℚ p ⦃hp = Fact.mk hp⦄, Polynomial.finset_sum-coeff)
-              (simp Polynomial.coeff-X-pow (Finset.sum-ite-eq (Finset.range p) n λ _. 𝟙))
+    pub degree_lt-add_linear_equiv_apply_fst :
+        (⟦ degree_lt-add_linear_equiv R m n ⟧ f).0.0 ≡ f.0 %ₘ 𝐗 ^ m
+    degree_lt-add_linear_equiv_apply_fst = (degree_lt-add_linear_equiv_apply').0
 
-        inst_r : AddLeftReflectLe ℕ
-        inst_r = AddLeftReflectLe.mk λ a b c h. omega nat_arith
+    pub degree_lt-add_linear_equiv_apply_snd :
+        (⟦ degree_lt-add_linear_equiv R m n ⟧ f).1.0 ≡ f.0 /ₘ 𝐗 ^ m
+    degree_lt-add_linear_equiv_apply_snd = (degree_lt-add_linear_equiv_apply').1
 
-        hj : (j : Fin p) → j.val ≤ p - 1
-        hj j = let h : j.val < p = Fin.is_lt j in omega nat_arith
+    pub degree_lt-add_linear_equiv_apply : ⟦ degree_lt-add_linear_equiv R m n ⟧ f ≡ ((f.0 %ₘ 𝐗 ^ m,
+          coe 0 1
+            (i. degree_lt-add_linear_equiv_apply_fst i ∈ degree_lt R m)
+            (Subtype.prop (⟦ degree_lt-add_linear_equiv R m n ⟧ f).0)),
+        (f.0 /ₘ 𝐗 ^ m,
+        coe 0 1
+          (i. degree_lt-add_linear_equiv_apply_snd i ∈ degree_lt R n)
+          (Subtype.prop (⟦ degree_lt-add_linear_equiv R m n ⟧ f).1)))
+    degree_lt-add_linear_equiv_apply =
+        Root.Prod.ext (Subtype.ext degree_lt-add_linear_equiv_apply_fst)
+          (Subtype.ext degree_lt-add_linear_equiv_apply_snd)
 
-        hP' : Polynomial.degree P ≤ ℕ↑ (p - 1)
-        hP' = rw eP (
-            le_trans (Polynomial.degree-sum-le Finset.univ _) (
-              Finset.sup-le λ j _.
-                le_trans (Polynomial.degree-C-mul-X-pow-le j.val (α j)) (Nat.cast-le.1 (hj j))))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub taylor-mem-degree_lt :
+        {r : R} {n : ℕ} {f : R [X]} → ⟦ taylor r ⟧ f ∈ degree_lt R n ↔ f ∈ degree_lt R n
+    taylor-mem-degree_lt = simp (mem-degree_lt, degree-taylor, logic) tt
 
-        hcdeg : (c : ℚ [X]) → P ≡ Polynomial.cyclotomic p ℚ * c → Polynomial.degree c ≤ 𝟘
-        hcdeg c hc = (WithBot.add-le-add_iff_left (WithBot.nat_cast-ne-bot (p - 1))).0 (
-            rw add-zero (
-              rw (hc, Polynomial.degree-mul, Polynomial.degree-cyclotomic, Nat.totient-Prime hp) at
-                hP'))
+    pub comap-taylor_equiv-degree_lt : {r : R} {n : ℕ}
+        → Submodule.comap (AlgEquiv.to_linear_equiv (taylor_equiv r)).to_linear_map (degree_lt R n)
+          ≡ degree_lt R n
+    unfolding AlgEquiv.to_linear_equiv DFunLike.coe taylor_equiv
+    comap-taylor_equiv-degree_lt {r} {n} = Submodule.ext λ x.
+        Iff.trans
+          (Submodule.mem-comap {f = (AlgEquiv.to_linear_equiv (taylor_equiv r)).to_linear_map})
+          (subst (λ y. (y ∈ degree_lt R n) ↔ (x ∈ degree_lt R n)) (sym (taylor_alg_hom_apply r x))
+            taylor-mem-degree_lt)
 
-        hconst : (c0 : ℚ) → P ≡ Polynomial.cyclotomic p ℚ * 𝐂 c0 → (i : Fin p) → α i ≡ c0
-        hconst c0 hc i =
-            hP i
-            ∙ rw (hc, Polynomial.coeff-mul-C (Polynomial.cyclotomic p ℚ) i.val c0, hcc i.val,
-                  ite-eq_left_of_eq-true {α = ℚ} {c = i.val ∈ᵖ (Finset.range p)}
-                    {dc = Finset.decidable_mem i.val (Finset.range p)} 𝟙 𝟘
-                    (tru (Finset.mem-range.1 (Fin.is_lt i))),
-                  one-mul c0)
-                refl
+    pub map-taylor_equiv-degree_lt : {r : R} {n : ℕ}
+        → Submodule.map (AlgEquiv.to_linear_equiv (taylor_equiv r)).to_linear_map (degree_lt R n)
+          ≡ degree_lt R n
+    unfolding AlgEquiv.to_linear_equiv DFunLike.coe taylor_equiv
+    map-taylor_equiv-degree_lt {r} {n} =
+        ap (Submodule.map _) (sym (comap-taylor_equiv-degree_lt {r = r}))
+        ∙ Submodule.map-comap-eq_of_Surjective {R = R} {R₂ = R}
+            {f = (AlgEquiv.to_linear_equiv (taylor_equiv r)).to_linear_map}
+            (AlgEquiv.surjective (taylor_equiv r)) (degree_lt R n)
 
-        fwd : Polynomial.cyclotomic p ℚ ∣ P → (i j : Fin p) → α i ≡ α j
-        fwd H i j = obtain (exists_eq-mul_right_of_dvd H) λ c hc.
-            obtain
-              (Polynomial.nat_degree-eq-zero.0 (Polynomial.nat_degree-eq-zero_iff_degree-le-zero.1
-                  (hcdeg c hc)))
-              λ c0 e. hconst c0 (rw e hc) i ∙ sym (hconst c0 (rw e hc) j)
+    -- The map `Polynomial.taylor r` induces an automorphism of the module
+    -- `↥ (degree_lt R n)` of polynomials of degree `< n`.
+    unfoldable pub taylor_linear_equiv :
+        (r : R) (n : ℕ) → ↥ (degree_lt R n) ≃ₗ⟨ R ⟩ ↥ (degree_lt R n)
+    taylor_linear_equiv r n =
+        LinearEquiv.of_submodules (AlgEquiv.to_linear_equiv (taylor_equiv r)) (degree_lt R n)
+          (degree_lt R n) (in_eq map-taylor_equiv-degree_lt)
 
-        z0 : Fin p
-        z0 = Fin.mk 0 (Nat.Prime.pos hp)
+pub from Polynomial use
+    degree_lt-finite_subtype_mem_submodule as Polynomial-degree_lt-finite_subtype_mem_submodule,
+    degree_lt-free_subtype_mem_submodule as Polynomial-degree_lt-free_subtype_mem_submodule
 
-        bwd : ((i j : Fin p) → α i ≡ α j) → Polynomial.cyclotomic p ℚ ∣ P
-        bwd H = Dvd.intro (𝐂 (α z0)) (
-            Polynomial.ext λ n.
-              by_em (n < p)
-                (λ h.
-                  rw (Polynomial.coeff-mul-C (Polynomial.cyclotomic p ℚ) n (α z0), hcc n,
-                      ite-eq_left_of_eq-true {α = ℚ} {c = n ∈ᵖ (Finset.range p)}
-                        {dc = Finset.decidable_mem n (Finset.range p)} 𝟙 𝟘
-                        (tru (Finset.mem-range.1 h)),
-                      one-mul (α z0))
-                    (sym (H (Fin.mk n h) z0) ∙ hP (Fin.mk n h)))
-                λ h.
-                  rw (Polynomial.coeff-mul-C (Polynomial.cyclotomic p ℚ) n (α z0), hcc n,
-                      ite-eq_right_of_eq-false {α = ℚ} {c = n ∈ᵖ (Finset.range p)}
-                        {dc = Finset.decidable_mem n (Finset.range p)} 𝟙 𝟘
-                        (fls λ m. h (Finset.mem-range.0 m)),
-                      zero-mul (α z0))
-                    (sym (hPbig n h)))
+pub mod Add {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ} where
+  pub via_taylor-val-mem-map-taylor_equiv :
+      (a' : ↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+      → a'.0 ∈ Submodule.map
+          (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+          (Polynomial.degree_lt α b)
+  unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+      Polynomial.taylor_equiv
+  via_taylor-val-mem-map-taylor_equiv a' = a'.1
 
-    -- Variant of `sum-eq-zero_iff_forall_eq` with integer coefficients.
-    pub sum-eq-zero_iff_forall_eq_int :
-        (α : Fin p → ℤ) → ∑ (λ (i : Fin p). ℤ↑ (α i) * ζ ^ i.val) ≡ 𝟘 ↔ ((i j : Fin p) → α i ≡ α j)
-    sum-eq-zero_iff_forall_eq_int α =
-        simp (Rat.cast-int_cast {α = K} _, Int.cast_inj {α = ℚ} {m = _}) at
-          (sum-eq-zero_iff_forall_eq (ℤ↑ ∘ α))
+  abbrev pub via_taylor :
+      (x : Add (
+        ↥ (
+          Submodule.map
+            (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+            (Polynomial.degree_lt α b))))
+      → Add (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+  via_taylor x = record {
+    add = λ a a''.
+        (((a.0, via_taylor-val-mem-map-taylor_equiv a)
+            +⟬ x ⟭ (a''.0, via_taylor-val-mem-map-taylor_equiv a'')).0,
+          unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+              Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+            ((a.0, a.1) +⟬ x ⟭ (a''.0, a''.1)).1);
+  }
+
+pub mod NSMul where
+  abbrev pub via_taylor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ}
+      (x : NSMul (
+        ↥ (
+          Submodule.map
+            (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+            (Polynomial.degree_lt α b))))
+      → NSMul (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+  via_taylor x = record {
+    nsmul = λ a a''. ((x.nsmul a (a''.0, Add.via_taylor-val-mem-map-taylor_equiv a'')).0,
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+            Polynomial.taylor_equiv in
+          (x.nsmul a (a''.0, a''.1)).1);
+  }
+
+pub mod Zero where
+  abbrev pub via_taylor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ}
+      (x : Zero (
+        ↥ (
+          Submodule.map
+            (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+            (Polynomial.degree_lt α b))))
+      → Zero (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+  via_taylor x = record {
+    zero = ((𝟘 ⦃i = x⦄).0,
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+            Polynomial.taylor_equiv in
+          (𝟘 ⦃i = x⦄).1);
+  }
+
+pub mod AddMonoid where
+  abbrev pub via_taylor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ}
+      (x : AddMonoid (
+        ↥ (
+          Submodule.map
+            (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+            (Polynomial.degree_lt α b))))
+      → AddMonoid (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+  via_taylor x = record {
+    to_zero = Zero.via_taylor x.to_zero;
+    to_add = Add.via_taylor x.to_add;
+    add_assoc' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.add_assoc';
+    zero_add' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.zero_add';
+    add_zero' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.add_zero';
+    to_nsmul = NSMul.via_taylor x.to_nsmul;
+    nsmul_zero' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.nsmul_zero';
+    nsmul_succ' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_taylor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ}
+      (x : AddCommMonoid (
+        ↥ (
+          Submodule.map
+            (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+            (Polynomial.degree_lt α b))))
+      → AddCommMonoid (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+  via_taylor x = record {
+    to_add_monoid = AddMonoid.via_taylor x.to_add_monoid;
+    add_comm' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.add_comm';
+  }
+
+pub mod Module where
+  abbrev pub via_taylor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ}
+      (x : Module α (
+        ↥ (
+          Submodule.map
+            (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+            (Polynomial.degree_lt α b))))
+      → Module α
+          (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+          ⦃mM = AddCommMonoid.via_taylor (Submodule.add_comm_monoid (
+              Submodule.map
+                (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+                (Polynomial.degree_lt α b)))⦄
+  via_taylor x = record {
+    to_distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = record {
+            smul = λ a a''.
+                ((a
+                    •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭
+                      (a''.0, Add.via_taylor-val-mem-map-taylor_equiv a'')).0,
+                  unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+                      Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+                    (a
+                      •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭
+                        (a''.0, a''.1)).1);
+          };
+          mul_smul' =
+              unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+                Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
+        };
+        one_smul' =
+            unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+              Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+            x.to_distrib_mul_action.to_mul_action.one_smul';
+      };
+      smul_zero' =
+          unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+            Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+          x.to_distrib_mul_action.smul_zero';
+      smul_add' =
+          unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+            Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+          x.to_distrib_mul_action.smul_add';
+    };
+    add_smul' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.add_smul';
+    zero_smul' =
+        unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+          Polynomial.taylor_equiv in
+        x.zero_smul';
+  }
+
+pub mod Polynomial where
+  unfoldable abbrev pub taylor_linear_equiv_apply_coe-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ}
+      (x : ↥ (degree_lt α b)
+        ≃ₗ⟨ α ⟩
+          ↥ (
+            Submodule.map
+              (AlgEquiv.to_linear_equiv (taylor_equiv a)).to_linear_map
+              (degree_lt α b)))
+      → ◌≃ₗ⟨◌⟩◌
+          (↥ (degree_lt α b))
+          α
+          (↥ (Submodule.map (taylor a) (degree_lt α b)))
+          ⦃mN = _⦄
+          ⦃modRN = Module.via_taylor (Submodule.has_module (
+              Submodule.map
+                (AlgEquiv.to_linear_equiv (taylor_equiv a)).to_linear_map
+                (degree_lt α b)))⦄
+  unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe taylor_alg_hom taylor_equiv
+  taylor_linear_equiv_apply_coe-cast x = x
+
+pub mod DFunLike where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : α} {b : ℕ} where
+    unfoldable abbrev pub cast_taylor_degree_lt :
+        (x : ◌→ₗ⟨◌⟩◌
+          (↥ (Polynomial.degree_lt α b))
+          α
+          (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+          ⦃mN = _⦄
+          ⦃modRN = Module.via_taylor (Submodule.has_module (
+              Submodule.map
+                (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+                (Polynomial.degree_lt α b)))⦄)
+        → ↥ (Polynomial.degree_lt α b)
+          →ₗ⟨ α ⟩
+            ↥ (
+              Submodule.map
+                (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+                (Polynomial.degree_lt α b))
+    unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe Polynomial.taylor_alg_hom
+        Polynomial.taylor_equiv
+    cast_taylor_degree_lt x = x
+
+    abbrev pub via_taylor :
+        (x : FunLike
+          (↥ (Polynomial.degree_lt α b)
+            →ₗ⟨ α ⟩
+              ↥ (
+                Submodule.map
+                  (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+                  (Polynomial.degree_lt α b)))
+          (↥ (Polynomial.degree_lt α b))
+          (↥ (
+            Submodule.map
+              (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+              (Polynomial.degree_lt α b))))
+        → DFunLike
+            (◌→ₗ⟨◌⟩◌
+              (↥ (Polynomial.degree_lt α b))
+              α
+              (↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b)))
+              ⦃mN = _⦄
+              ⦃modRN = Module.via_taylor (Submodule.has_module (
+                  Submodule.map
+                    (AlgEquiv.to_linear_equiv (Polynomial.taylor_equiv a)).to_linear_map
+                    (Polynomial.degree_lt α b)))⦄)
+            (↥ (Polynomial.degree_lt α b))
+            λ _. ↥ (Submodule.map (Polynomial.taylor a) (Polynomial.degree_lt α b))
+    via_taylor x = record {
+      coe' = λ a' a''. ((x.coe' (cast_taylor_degree_lt a') a'').0,
+          unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+              Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+            (x.coe' (cast_taylor_degree_lt a') a'').1);
+      coe_injective' =
+          unfold AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe
+            Polynomial.taylor_alg_hom Polynomial.taylor_equiv in
+          x.coe_injective';
+    }
+
+pub mod Polynomial where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub taylor_linear_equiv_apply_coe : (r : R) (n : ℕ) (x : ↥ (degree_lt R n))
+        → (⟦ taylor_linear_equiv r n ⟧ x).0
+          ≡ (⟦ (taylor_linear_equiv_apply_coe-cast (
+                LinearEquiv.submodule_map
+                  (AlgEquiv.to_linear_equiv (taylor_equiv r))
+                  (degree_lt R n))).to_linear_map ⟧⟨ DFunLike.via_taylor LinearMap.fun_like ⟩
+              x).0
+    unfolding DFunLike.cast_taylor_degree_lt DFunLike.coe Equiv.refl Equiv.subtype_equiv
+        Equiv.subtype_equiv_prop LinearEquiv.of_eq LinearEquiv.of_submodules LinearEquiv.trans
+        taylor_linear_equiv Set.equiv_of_eq
+    taylor_linear_equiv_apply_coe r n x = refl
+
+    pub taylor_linear_equiv_symm :
+        {n : ℕ} (r : R) → LinearEquiv.symm (taylor_linear_equiv r n) ≡ taylor_linear_equiv (- r) n
+    unfolding AlgEquiv.to_linear_equiv Equiv.trans LinearEquiv.of_eq LinearEquiv.of_submodules
+        LinearEquiv.submodule_map LinearEquiv.trans LinearMap.cod_restrict LinearMap.dom_restrict
+        taylor_linear_equiv taylor_equiv Submodule.subtype
+    taylor_linear_equiv_symm {n} r =
+        let to_semiring₁ = (CommRing.to_comm_semiring ⦃s = rR⦄).to_semiring in
+        let coded₁ = coded in
+        let degree_lt₁ = degree_lt R n in
+        let coded₂ = Subtype.coded ⦃cα = coded₁⦄ in
+        let add_comm_monoid₁ = Submodule.add_comm_monoid degree_lt₁ in
+        let module₂ = Submodule.has_module degree_lt₁ in
+        let symm₁ =
+          LinearEquiv.symm ⦃cM = coded₂⦄ ⦃mM = add_comm_monoid₁⦄ ⦃mM₂ = add_comm_monoid₁⦄
+            ⦃module_M = module₂⦄ ⦃module_S_M₂ = module₂⦄ (taylor_linear_equiv r n) in
+        LinearEquiv.ext ⦃mM = add_comm_monoid₁⦄ ⦃mM₂ = add_comm_monoid₁⦄ ⦃module_M = module₂⦄
+          ⦃module_S_M₂ = module₂⦄ λ x _. ⟦ symm₁ ⟧⟨ EquivLike.to_fun_like ⟩ x
+
+    det-taylor_linear_equiv-upper : {r : R} {n : ℕ} ⦃nt : Nontrivial R⦄
+        → Matrix.IsUpperTriangular (
+            ⟦ LinearMap.to_matrix (degree_lt-basis R n) (degree_lt-basis R n) ⟧
+              (taylor_linear_equiv r n).to_linear_map)
+    unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map LinearEquiv.of_eq
+        LinearEquiv.of_submodules LinearEquiv.submodule_map LinearEquiv.trans LinearMap.cod_restrict
+        LinearMap.dom_restrict Matrix.BlockTriangularᵖ taylor_linear_equiv taylor_alg_hom
+        taylor_equiv Submodule.subtype
+    det-taylor_linear_equiv-upper {r} {n} = in_all₃ λ i j hji.
+        let hlt : j.val < i.val = subst El (sym (Fin.val-Fin-ltᵖ {a = j} {b = i})) hji in
+        let hdeg : degree (⟦ taylor r ⟧ (𝐗 {R = R} ^ j.val)) < ℕ↑ i.val =
+          rw (degree-taylor (𝐗 ^ j.val) r, degree-X-pow j.val)
+            ((Nat.cast-lt {α = WithBot ℕ}).1 hlt) in
+        -- the map applied to a basis vector computes to `taylor r` on its value
+        let key : ⟦ coeff (⟦ taylor r ⟧ (⟦ degree_lt-basis R n ⟧ᵇ j).0) ⟧ i.val ≡ 𝟘 =
+          ap (λ p. ⟦ coeff (⟦ taylor r ⟧ p) ⟧ i.val) (degree_lt-basis-val j)
+          ∙ coeff-eq-zero_of_degree-lt hdeg in
+        in_eq (
+          LinearMap.to_matrix_apply (degree_lt-basis R n) (degree_lt-basis R n)
+            (taylor_linear_equiv r n).to_linear_map i j
+          ∙ degree_lt-basis-repr i _
+          ∙ key)
+
+    det-taylor_linear_equiv-diag : {r : R} {n : ℕ} ⦃nt : Nontrivial R⦄ (i : Fin n)
+        → ⇓
+            (⟦ LinearMap.to_matrix (degree_lt-basis R n) (degree_lt-basis R n) ⟧
+              (taylor_linear_equiv r n).to_linear_map)
+            i i
+          ≡ 𝟙
+    unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map LinearEquiv.of_eq
+        LinearEquiv.of_submodules LinearEquiv.submodule_map LinearEquiv.trans LinearMap.cod_restrict
+        LinearMap.dom_restrict taylor_linear_equiv taylor_alg_hom taylor_equiv Submodule.subtype
+    det-taylor_linear_equiv-diag {r} {n} i =
+        let lead : ⟦ coeff (⟦ taylor r ⟧ (𝐗 {R = R} ^ i.val)) ⟧ (nat_degree (𝐗 {R = R} ^ i.val))
+            ≡ 𝟙 =
+          coeff-taylor-nat_degree r _ ∙ leading_coeff-X-pow i.val in
+        let lead' : ⟦ coeff (⟦ taylor r ⟧ (𝐗 {R = R} ^ i.val)) ⟧ i.val ≡ 𝟙 =
+          subst (λ k. ⟦ coeff (⟦ taylor r ⟧ (𝐗 {R = R} ^ i.val)) ⟧ k ≡ 𝟙) (nat_degree-X-pow i.val)
+            lead in
+        let key : ⟦ coeff (⟦ taylor r ⟧ (⟦ degree_lt-basis R n ⟧ᵇ i).0) ⟧ i.val ≡ 𝟙 =
+          ap (λ p. ⟦ coeff (⟦ taylor r ⟧ p) ⟧ i.val) (degree_lt-basis-val i) ∙ lead' in
+        LinearMap.to_matrix_apply (degree_lt-basis R n) (degree_lt-basis R n)
+          (taylor_linear_equiv r n).to_linear_map i i
+        ∙ degree_lt-basis-repr i _
+        ∙ key
+
+    pub det-taylor_linear_equiv-to_linear_map :
+        {r : R} {n : ℕ} → LinearMap.det· (taylor_linear_equiv r n).to_linear_map ≡ 𝟙
+    det-taylor_linear_equiv-to_linear_map {r} {n} = out_eq (
+        Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
+          (λ h. in_eq (
+            LinearMap.det-eq-one_of_Subsingleton
+              ⦃ssM = Subtype.subsingleton ⦃ssα = Unique.subsingleton ⦃uqα = unique ⦃ssR = h⦄⦄⦄ _⦄
+              _))
+          λ h.
+            let instance nt = h in
+            in_eq (
+              sym (LinearMap.det-to_matrix (degree_lt-basis R n) _)
+              ∙ Matrix.det_of_IsUpperTriangular (det-taylor_linear_equiv-upper {r = r} {n = n})
+              ∙ Fintype.prod-eq-one _ λ i. det-taylor_linear_equiv-diag {r = r} i))
+
+    pub det-taylor_linear_equiv : {r : R} {n : ℕ}
+        → ⟦ LinearEquiv.det {R = R} {M = ↥ (degree_lt R n)} ⟧ (taylor_linear_equiv r n) ≡ 𝟙
+    det-taylor_linear_equiv =
+        Units.ext
+          (LinearEquiv.coe-det _ ∙ det-taylor_linear_equiv-to_linear_map ∙ sym Units.val-one)
+
+-- ── rulesets
+pub ruleset simps = (Polynomial.taylor-mem-degree_lt, Polynomial.taylor_linear_equiv_apply_coe,
+    Polynomial.degree_lt-basis_prod-nat_add, Polynomial.degree_lt-basis_prod-cast_add,
+    Polynomial.degree_lt-basis-repr, Polynomial.degree_lt-basis-val,
+    Polynomial.det-taylor_linear_equiv-to_linear_map, Polynomial.det-taylor_linear_equiv,
+    Polynomial.taylor_linear_equiv_symm)

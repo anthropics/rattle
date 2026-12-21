@@ -1,1009 +1,827 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Refusals as data: a kind, a place and parts. The host makes the words.
-//!
-//! `TypeMismatch::OfATerm { .. }.at(place)` makes a [`Finding`]. A term, a level and a blank are handles into the [`Told`] of the group,
-//! filled when the refusal is made final, so that a refusal that is caught or dropped reads nothing back.
+//! Every finding by its kind, with its code and what the wording needs of it. `docs/elaborator/codes/` has the codes, with the fields
+//! that a report shows: those are worked out from these, the text and the rows.
 
-pub mod matter;
-pub mod of_match;
-pub mod parts;
+use super::parts::*;
+use super::{
+    Blank, Finding, KernelKind, Kind, Limit, Meets, Meta, Place, Said, Shown, ShownLevel, Stopped,
+    Thing, Why,
+};
 
-use crate::Item;
-pub use crate::Place;
-use crate::syntax::{DeclId, Name, TmId, Var};
-pub use matter::*;
-use parts::{InACall, SidesThatWaited, Solvers};
-
-/// The kind of a refusal, as a report and a fixture's header name it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind {
-    Parse,
-    Layout,
-    ResourceLimit,
-    NoModule,
-    Scope,
-    ImplicitRequired,
-    ImplicitNotDetermined,
-    CannotInfer,
-    ExpectedFunctionType,
-    ExpectedRecord,
-    ExpectedType,
-    ConstructorOfWrongType,
-    TypeMismatch,
-    BoundaryMismatch,
-    LevelTooLarge,
-    NumeralTooLarge,
-    NotStrictlyPositive,
-    NotASignature,
-    NestedRecursion,
-    KernelRejected(KernelKind),
-    DependsOnUnadmitted,
-    NotYetSupported,
-    Unsupported,
-    NotExactSplit,
-    OverlappingClauses,
-    MissingCases,
-    NotStructural,
-    ConstructorArity,
-    ExpectedDataType,
-    UnreachableClause,
-    IndexEquationNotSolved,
-    ClauseNotConfirmed,
-    ScrutineeInCase,
-    RewriteNoOccurrence,
-    RewriteMotiveIllTyped,
-    RewriteUndetermined,
-    RewriteNeedsPath,
-    RewriteIntoPretype,
-    TacticRefused,
-    NoProofFound,
-    Internal,
-}
-
-/// The kind of a refusal of the kernel's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum KernelKind {
-    MetaInKernel,
-    UnboundVariable,
-    UnknownDefinition,
-    LevelArity,
-    LevelScope,
-    LevelTooLarge,
-    DuplicateDefinition,
-    ExpectedType,
-    ExpectedFunction,
-    ExpectedRecord,
-    InvalidRecordType,
-    FieldMismatch,
-    UnknownField,
-    CannotInfer,
-    TypeMismatch,
-    NotYetSupported,
-    InvalidSignature,
-    UnknownData,
-    ExpectedDataType,
-    ConstructorArity,
-    IndexMismatch,
-    InvalidLiteral,
-    Internal,
-    ResourceLimit,
-    ExpectedDimension,
-    ExpectedCofibration,
-    NotKan,
-    BoundaryMismatch,
-    ExpectedPath,
-    ExtBoundaryScope,
-    AnnotationMismatch,
-    CofibrationNotEntailed,
-    IllSorted,
-    InvalidSeal,
-    ExpectedVType,
-    ExpectedComposite,
-}
-
-impl Kind {
-    /// The kind of that name; where the kernel has one of the same name, the elaborator's own.
-    pub fn named(name: &str) -> Option<Kind> {
-        use {KernelKind as K, Kind::*};
-        let own = [
-            Parse,
-            Layout,
-            ResourceLimit,
-            NoModule,
-            Scope,
-            ImplicitRequired,
-            ImplicitNotDetermined,
-            CannotInfer,
-            ExpectedFunctionType,
-            ExpectedRecord,
-            ExpectedType,
-            ConstructorOfWrongType,
-            TypeMismatch,
-            BoundaryMismatch,
-            LevelTooLarge,
-            NumeralTooLarge,
-            NotStrictlyPositive,
-            NotASignature,
-            NestedRecursion,
-            DependsOnUnadmitted,
-            NotYetSupported,
-            Unsupported,
-            NotExactSplit,
-            OverlappingClauses,
-            MissingCases,
-            NotStructural,
-            ConstructorArity,
-            ExpectedDataType,
-            UnreachableClause,
-            IndexEquationNotSolved,
-            ClauseNotConfirmed,
-            ScrutineeInCase,
-            RewriteNoOccurrence,
-            RewriteMotiveIllTyped,
-            RewriteUndetermined,
-            RewriteNeedsPath,
-            RewriteIntoPretype,
-            TacticRefused,
-            NoProofFound,
-            Internal,
-        ];
-        let kernels = [
-            K::MetaInKernel,
-            K::UnboundVariable,
-            K::UnknownDefinition,
-            K::LevelArity,
-            K::LevelScope,
-            K::DuplicateDefinition,
-            K::ExpectedFunction,
-            K::InvalidRecordType,
-            K::FieldMismatch,
-            K::UnknownField,
-            K::InvalidSignature,
-            K::UnknownData,
-            K::IndexMismatch,
-            K::InvalidLiteral,
-            K::ExpectedDimension,
-            K::ExpectedCofibration,
-            K::NotKan,
-            K::ExpectedPath,
-            K::ExtBoundaryScope,
-            K::AnnotationMismatch,
-            K::CofibrationNotEntailed,
-            K::IllSorted,
-            K::InvalidSeal,
-            K::ExpectedVType,
-            K::ExpectedComposite,
-        ];
-        (own.into_iter().chain(kernels.map(KernelRejected))).find(|it| it.name() == name)
+super::matters! {
+    BoundaryMismatch {
+        /// A comparison that a boundary rests on had to wait for a blank, and failed once that was solved.
+        BoundaryConditionFailedAfterWaiting = "boundary-condition-failed-after-waiting" { pair: Box<PairThatWaited>, reason: Why },
+        /// In a pair that is checked against a composite type, `hcom r s A [ φ ↦ z. B ]`, the cap is not a side coerced back along the
+        /// type's tube.
+        CapOfAPairAtACompositeType = "cap-of-a-pair-at-a-composite-type" { face: Shown, ty: Shown, want: Shown, got: Shown, reason: Why },
+        /// What is checked against an extension (path) type differs, on a face, from what the type requires there.
+        /// `ty`, `got`, `want`: on the face, under the cube's dimensions and no further binder. `unwritten`: how many of the innermost
+        /// binders there no text writes.
+        DiffersFromTheBoundaryOfItsExtensionType = "differs-from-the-boundary-of-its-extension-type" { unwritten: u32, face: Shown, what: Meets, ty: Shown, got: Shown, want: Shown, reason: Why, waited: bool },
+        /// A term that is checked into a cubical subtype, `A [φ ↦ u]`, differs from `u` on a face.
+        DiffersFromTheFacesOfItsSubtype = "differs-from-the-faces-of-its-subtype" { face: Shown, ty: Shown, got: Shown, want: Shown, reason: Why, waited: bool },
+        /// Two parts of one former, two tubes or two faces, differ where both hold.
+        /// `face`: the branch where they differ; `earlier`: the earlier part's branch; both as formulas of the context outside the faces.
+        /// `ty`: none for two types.
+        PartsDisagree = "parts-disagree" { former: Former, face: Shown, earlier: Shown, ty: Option<Shown>, got: Shown, want: Shown, reason: Why, waited: bool },
+        /// The second component of a `vin` is not its type's equivalence applied to the first.
+        SecondComponentOfAVin = "second-component-of-a-vin" { face: Shown, ty: Shown, want: Shown, got: Shown, reason: Why },
+        /// In a pair that is checked against a composite type, two sides differ where both their faces hold.
+        SidesOfAPairAtACompositeTypeDisagree = "sides-of-a-pair-at-a-composite-type-disagree" { face: Shown, earlier: Shown, ty: Shown, got: Shown, want: Shown, reason: Why },
+        /// A text at `[φ ∨ ψ] → A`, which is elaborated once under each alternative, comes out differently under two of them where both
+        /// hold.
+        TextDiffersBetweenAlternatives = "text-differs-between-alternatives" { face: Shown, earlier: Shown, ty: Shown, got: Shown, want: Shown, reason: Why, waited: bool },
+        /// A tube of a composition does not start at the cap.
+        /// `start`: the dimension `r`; all is shown outside the tube's binder.
+        TubeDoesNotStartAtTheCap = "tube-does-not-start-at-the-cap" { former: Former, face: Shown, start: Shown, ty: Shown, got: Shown, want: Shown, reason: Why, waited: bool },
     }
+    CannotInfer {
+        /// Whether a face of a type agrees with the earlier faces where they overlap rests on a comparison that still waits when the last
+        /// face has been read.
+        AgreementOfFacesWaits = "agreement-of-faces-waits" { waits_for: Option<Blank> },
+        /// A bare hole stands where a type is synthesized.
+        BareHoleWhereNoTypeIsKnown = "bare-hole-where-no-type-is-known",
+        /// `_` stands where a dimension, a cofibration or a proof is wanted.
+        BlankForABinderSort = "blank-for-a-binder-sort" { wanted: BinderSort },
+        /// `_` stands where a dimension is read.
+        BlankForADimension = "blank-for-a-dimension",
+        /// `_` stands where a type is synthesized.
+        BlankWhereNoTypeIsKnown = "blank-where-no-type-is-known",
+        /// A constructor that does not state its own type here is checked against a type that is not determined yet.
+        ConstructorAtAnOpenType = "constructor-at-an-open-type" { expected: Shown, undetermined: Blank },
+        /// A constructor that cannot state its own type stands where none is expected: several data types declare it, or its data type has
+        /// parameters, levels or indices.
+        /// `call`: the name with all that it is applied to.
+        ConstructorNeedsItsType = "constructor-needs-its-type" { call: Place },
+        /// A dimension variable stands where a term's type is synthesized.
+        DimensionWhereATermIsRead = "dimension-where-a-term-is-read",
+        /// `[ ]` stands where a type is read.
+        EmptySystemAsAType = "empty-system-as-a-type",
+        /// An implicit binder `{x}` of a λ stands where no implicit position of the signature is open: antt has bound it already, or the
+        /// signature has none there.
+        ImplicitBinderAnswersNothing = "implicit-binder-answers-nothing" { written: Thing },
+        /// A blank stands in a written level at a place where antt infers none.
+        LevelLeftBlank = "level-left-blank",
+        /// An implicit binder `{y}` of a λ stands at a run of the signature's implicit positions, and names none of them, nor any further
+        /// on.
+        NamesNoImplicitOfTheSignature = "names-no-implicit-of-the-signature" { written: Thing, here: Vec<Thing> },
+        /// A form that states no type of its own stands where none is known.
+        NoTypeIsKnownHere = "no-type-is-known-here" { of: CheckedOnly },
+        /// Something in the term that an `open` line of a `where` block opens is not determined by that term, which is read once, where
+        /// the line stands.
+        NotDeterminedByTheOpenedValue = "not-determined-by-the-opened-value" { open: Meta },
+        /// Something in the body of a `where`-bound function is not determined by the `where` block itself.
+        NotDeterminedByTheWhereBlock = "not-determined-by-the-where-block" { function: Thing, open: Meta },
+        /// A numeral is checked against a type that is not determined yet.
+        NumeralAtAnOpenType = "numeral-at-an-open-type" { expected: Shown, undetermined: Blank },
+        /// A name comes by an import whose arguments a host's `let` lists, and these are too few, or their check waits.
+        ArgumentsOfAnImportAreNotThere = "arguments-of-an-import-are-not-there",
+        /// The value of an `open` line in a `where` block is of one record in one branch of a disjunction, and of another in another.
+        OpenOfTwoRecords = "open-of-two-records",
+        /// A path constructor stands short of its fields or dimensions where no type is expected, and has no function type to state.
+        PathConstructorShortOfItsDimensions = "path-constructor-short-of-its-dimensions",
+        /// A record's pattern binds at a type that is not determined yet.
+        PatternOfARecordAtAnOpenType = "pattern-of-a-record-at-an-open-type" { undetermined: Blank },
+        /// A quoted text is checked against a type that is not determined yet.
+        QuotedTextAtAnOpenType = "quoted-text-at-an-open-type" { expected: Shown, undetermined: Blank },
+        /// A section of a constructor stands where no type is expected, and the constructor has no function form to state one by.
+        SectionOfAConstructorStatesNoType = "section-of-a-constructor-states-no-type",
+        /// A constructor that several data types declare is checked against a type that is not determined yet.
+        SharedConstructorAtAnOpenType = "shared-constructor-at-an-open-type" { call: Place, expected: Shown, undetermined: Blank },
+        /// A tactic's name stands by itself where a term is read.
+        TacticAsATerm = "tactic-as-a-term" { tactic: Thing },
+        /// A call that is only ever checked stands where nothing supplies a type, and has as many arguments as the tactic's one way of
+        /// being called without a word.
+        TacticAtItsFullArityHasNoGoal = "tactic-at-its-full-arity-has-no-goal",
+        /// A call that is only ever checked stands where nothing supplies a type; it gives an option, which ends it, and has fewer
+        /// arguments than the longest way of calling the tactic without a word.
+        TacticCallEndedByAnOptionHasNoGoal = "tactic-call-ended-by-an-option-has-no-goal",
+        /// A call that is only ever checked stands where nothing supplies a type, and could have taken fewer of the items after it.
+        TacticThatCouldTakeFewerHasNoGoal = "tactic-that-could-take-fewer-has-no-goal",
+        /// A call that is only ever checked stands where nothing supplies a type, and could have taken more of the items after it, and no
+        /// fewer: so it is not given too many.
+        TacticThatCouldTakeMoreHasNoGoal = "tactic-that-could-take-more-has-no-goal",
+        /// A call that is only ever checked stands where nothing supplies a type, and has no argument.
+        TacticWithNoArgumentHasNoGoal = "tactic-with-no-argument-has-no-goal",
+        /// Whether what a `tcoe` moves has the type at which the line begins is not determined yet.
+        TcoeMayBeginElsewhere = "tcoe-may-begin-elsewhere" { actual: Shown, expected: Shown },
+        /// The kernel is to be asked about a term in the middle of a declaration, and the term mentions something that is not determined
+        /// yet.
+        /// `through`: the stand-in that the term shows, if `open` is what that waits for.
+        TermForTheKernelMentionsSomethingOpen = "term-for-the-kernel-mentions-something-open" { what: ForTheKernel, open: Meta, through: Option<Blank> },
+        /// A tuple pattern binds at a type that is not determined yet, and something may still decide it.
+        TuplePatternAtAnOpenType = "tuple-pattern-at-an-open-type" { undetermined: Blank },
+        /// A check that waited has been made, and the term that it gave occurs in its own type.
+        TypeDependsOnTheTermItself = "type-depends-on-the-term-itself",
+        /// The type of a `where`-bound function mentions something that is not determined where the type stands.
+        TypeOfAWhereFunctionMentionsSomethingOpen = "type-of-a-where-function-mentions-something-open" { function: Thing, outer: Thing, mentions: Meta },
+        /// An `unfold … in` is made a constant of its own, and its type, what it mentions of its context or what follows `in` is not
+        /// determined.
+        UnfoldInMentionsSomethingOpen = "unfold-in-mentions-something-open" { mentions: Meta },
+        /// A term stands where a type is read, and its own type is a metavariable: whether it is a type is not determined yet.
+        WhetherItIsAType = "whether-it-is-a-type" { term: Shown, sort: Blank },
+    }
+    ConstructorArity {
+        /// In a face of a constructor's boundary an earlier constructor of the declaration has another number of arguments than one for
+        /// each explicit field and then one for each dimension.
+        InAFace = "arguments-of-a-constructor-in-a-face" { constructor: Thing, fields: u32, dimensions: u32, given: u32 },
+        /// In a face, at an infinitary field `(ȳ : B̄) → X ē` of an earlier constructor, the λs bind more names than the field has
+        /// arguments.
+        InfinitaryFieldBindsTooMany = "infinitary-field-binds-too-many" { constructor: Thing, nth_field: u32, arguments: u32, bound: u32 },
+    }
+    ConstructorOfWrongType {
+        /// A constructor is checked against something that is no data type.
+        /// `expected`: the whole type, before any binder is peeled.
+        AtNoDataType = "constructor-at-no-data-type" { expected: Shown },
+        /// A constructor is checked against a data type that does not declare it.
+        /// `call`: the whole application; `expected`: as at `AtNoDataType`.
+        OfAnotherDataType = "constructor-of-another-data-type" { call: Place, expected: Shown },
+    }
+    DependsOnUnadmitted {
+        /// A constructor is used whose data type was not admitted.
+        DataTypeOfAConstructorNotAdmitted = "data-type-of-a-constructor-not-admitted" { call: Place },
+        /// A derived definition of a data type that was not admitted is named.
+        DerivedDefinitionsOfWhatWasNotAdmitted = "derived-definitions-of-what-was-not-admitted" { sort: Thing },
+        /// A derived definition of a data type is named, and the type's derived definitions were refused when it was declared.
+        DerivedDefinitionsWereRefused = "derived-definitions-were-refused" { sort: Thing },
+        /// A name is used that was not admitted; or, of a section of a constructor, its data type was not.
+        NotAdmitted = "not-admitted" { item: Thing },
+        /// A front end's `open` names a record that was not admitted.
+        OpenedRecordNotAdmitted = "opened-record-not-admitted" { record: Thing },
+        /// A constructor's type ends in an application of a name that was not admitted, so that antt cannot tell whether it spells a path
+        /// type.
+        TypeOfAConstructorEndsInIt = "type-of-a-constructor-ends-in-what-was-not-admitted" { item: Thing },
+        /// An `unfolding` line, or an `unfold … in`, names a definition that was not admitted.
+        UnfoldingOfIt = "unfolding-of-what-was-not-admitted" { item: Thing },
+        /// A term names a `where`-bound function that was not elaborated, for an earlier error in its block.
+        WhereFunctionWasNotElaborated = "where-function-was-not-elaborated" { function: Thing },
+    }
+    ExpectedDataType {
+        /// The type of what an `elim … as` matches on is not determined yet.
+        ElimWithAMotiveOnAnOpenType = "elim-with-a-motive-on-an-open-type" { undetermined: Blank },
+        /// What an `elim … as` matches on is an element of no data type.
+        ElimWithAMotiveOnNoDataType = "elim-with-a-motive-on-no-data-type" { actual: Shown },
+        /// The line of an `fcoe` is a data type that has no indices.
+        FcoeAtADataTypeWithoutIndices = "fcoe-at-a-data-type-without-indices" { data_type: Thing },
+        /// The line of a `tcoe` is not written as the data type of what the `tcoe` moves, applied to its parameters alone.
+        LineOfATcoeIsAnother = "line-of-a-tcoe-is-another" { data_type: Thing, line: Shown },
+        /// The line of a `tcoe` is not determined yet.
+        LineOfATcoeIsOpen = "line-of-a-tcoe-is-open" { data_type: Thing, undetermined: Blank },
+        /// The line of an `fcoe` is no data type.
+        LineOfAnFcoeIsNoDataType = "line-of-an-fcoe-is-no-data-type" { line: Shown },
+        /// The line of an `fcoe` is not determined yet.
+        LineOfAnFcoeIsOpen = "line-of-an-fcoe-is-open" { undetermined: Blank },
+        /// What a `tcoe` moves is an element of a data type that has no indices.
+        TcoeAtADataTypeWithoutIndices = "tcoe-at-a-data-type-without-indices" { data_type: Thing },
+        /// The type of what a `tcoe` moves is not determined yet.
+        TcoeOfAnOpenType = "tcoe-of-an-open-type" { undetermined: Blank },
+        /// What a `tcoe` moves is an element of no data type.
+        TcoeOfNoDataType = "tcoe-of-no-data-type" { actual: Shown },
+    }
+    ExpectedFunctionType {
+        /// Something is applied to an argument, and its type is not determined yet.
+        AppliedAtAnOpenType = "applied-at-an-open-type" { undetermined: Blank },
+        /// Something is applied to an argument, and its type is no function type and no extension type.
+        /// `head`: the name that has a skeleton, else `Thing::None`; `left`: the explicit arguments from this one on.
+        AppliedAtNoFunctionType = "applied-at-no-function-type" { actual: Shown, head: Thing, left: u32 },
+        /// A clause writes patterns for some of the dimensions of an extension type in its function's signature, and not for all.
+        ClauseBindsTooFewDimensions = "clause-binds-too-few-dimensions" { writes: u32, arity: u32, expected: Shown },
+        /// An element of an extension type is applied to fewer dimensions than the type has.
+        CubeAppliedToTooFewDimensions = "cube-applied-to-too-few-dimensions" { given: u32, arity: u32, actual: Shown },
+        /// A head's declared type has an implicit argument at a position where, after the arguments before it, the head's type is no
+        /// function type.
+        DeclaredImplicitAtNoFunctionType = "declared-implicit-at-no-function-type" { head: Thing, implicit: Thing, actual: Shown },
+        /// A dimension is applied to an argument.
+        DimensionAppliedToAnArgument = "dimension-applied-to-an-argument",
+        /// A λ is checked against a type that is not determined yet.
+        LambdaAtAnOpenType = "lambda-at-an-open-type" { undetermined: Blank },
+        /// At one of a λ's binders the type that it is checked against is no function type (at a named binder, no extension type either).
+        LambdaAtNoFunctionType = "lambda-at-no-function-type" { at: AtBinder, bound_already: u32, expected: Shown },
+        /// A λ, with those directly nested in its body, binds fewer dimensions than the extension type that it is checked against has.
+        LambdaBindsTooFewDimensions = "lambda-binds-too-few-dimensions" { binds: u32, arity: u32, expected: Shown },
+        /// A section leaves a place open where its operator's type takes no argument, or is not determined yet.
+        OpenPlaceOfASectionTakesNoArgument = "open-place-of-a-section-takes-no-argument" { of: Operator, at: Shown },
+        /// A section has fewer operand places left than the extension type that its operator has come to has dimensions.
+        OperandsOfASectionShortOfACube = "operands-of-a-section-short-of-a-cube" { of: Operator, left: u32, arity: u32, actual: Shown },
+        /// A clause has a pattern where its function's signature is no function type.
+        PatternAtNoFunctionType = "pattern-at-no-function-type" { pattern: Option<Thing>, expected: Shown },
+        /// A section has fewer places left open than the extension type that it is checked against has dimensions.
+        SectionAtACubeOfMoreDimensions = "section-at-a-cube-of-more-dimensions" { open: u32, arity: u32, expected: Shown },
+        /// A constructor's section leaves more places open than the type that it is checked against binds arguments before its data type.
+        SectionLeavesMoreOpenThanIsBound = "section-leaves-more-open-than-is-bound" { open: u32, expected: Shown, binds: u32 },
+        /// A section leaves more places open than the type that it is checked against binds arguments.
+        SectionOfMorePlacesThanAreBound = "section-of-more-places-than-are-bound" { open: u32, bound: u32, expected: Shown },
+    }
+    ExpectedRecord {
+        /// An `open` line opens a value that is of no record type, or of another than a front end says.
+        OpenAtNoRecord = "open-at-no-record" { opens: Option<Thing>, actual: Shown },
+        /// A record opens a field whose type is no declared record.
+        OpenedFieldOfNoDeclaredRecord = "opened-field-of-no-declared-record" { actual: Shown },
+        /// A record's pattern binds at a type that is no record type.
+        PatternOfARecordAtNoRecord = "pattern-of-a-record-at-no-record" { expected: Shown },
+        /// `.k` projects from something whose type is not determined yet.
+        PositionAtAnOpenType = "position-at-an-open-type" { asked: u32, undetermined: Blank },
+        /// `.k` projects from something that is of no `×` type and no record type.
+        PositionAtNoProduct = "position-at-no-product" { asked: u32, actual: Shown },
+        /// `.f` projects from something whose type is not determined yet.
+        ProjectionAtAnOpenType = "projection-at-an-open-type" { field: Thing, undetermined: Blank },
+        /// `.f` projects from something that is of no record type.
+        ProjectionAtNoRecord = "projection-at-no-record" { field: Thing, actual: Shown },
+        /// `record { … }` is checked against a type that is not determined yet.
+        RecordValueAtAnOpenType = "record-value-at-an-open-type" { undetermined: Blank },
+        /// `record { … }` is checked against a type that is no record type.
+        RecordValueAtNoRecordType = "record-value-at-no-record-type" { expected: Shown },
+        /// A tuple is checked against a declared record.
+        TupleAtADeclaredRecord = "tuple-at-a-declared-record" { expected: Shown },
+        /// A tuple is checked against a record type with no name whose fields have labels.
+        TupleAtALabeledRecord = "tuple-at-a-labeled-record" { expected: Shown },
+        /// A tuple is checked against a type that is not determined yet.
+        TupleAtAnOpenType = "tuple-at-an-open-type" { undetermined: Blank },
+        /// A tuple is checked against a type that is no `×` type and no record type.
+        TupleAtNoProduct = "tuple-at-no-product" { expected: Shown },
+        /// A tuple pattern binds at a record type with no name whose fields have labels.
+        TuplePatternAtALabeledRecord = "tuple-pattern-at-a-labeled-record" { expected: Shown },
+        /// A tuple pattern binds at a type that is no `×` type and no record type.
+        TuplePatternAtNoProduct = "tuple-pattern-at-no-product" { expected: Shown },
+    }
+    ExpectedType {
+        /// An argument of a printed blank, as in `?0 k (i ∨ j)`, has to be typed, and is a dimension, a cofibration or a proof.
+        ArgumentOfAPrintedBlank = "argument-of-a-printed-blank" { blank: Place, argument_is: BinderSort },
+        /// The type of an argument of a recursive field, a `B` of `(ȳ : B̄) → X ē`, lies in no universe.
+        ArgumentOfARecursiveFieldInNoUniverse = "argument-of-a-recursive-field-in-no-universe" { argument: Option<Thing>, argument_is: Sortless, ty: Shown },
+        /// The `B` of a V type `V r A B e` lies in no universe.
+        BOfAVTypeInNoUniverse = "b-of-a-v-type-in-no-universe" { b_is: Sortless, ty: Shown },
+        /// The base `A` of a cubical subtype `A [φ ↦ u]` is one of the binder sorts.
+        BaseOfASubtype = "base-of-a-subtype" { base_is: BinderSort },
+        /// `𝕀`, `𝔽` or `[φ]` stands where a term's type is synthesized.
+        BinderSortAsATerm = "binder-sort-as-a-term" { written: BinderSort },
+        /// A function type's codomain is one of the binder sorts.
+        CodomainOfAFunctionType = "codomain-of-a-function-type" { codomain_is: BinderSort },
+        /// A cofibration stands where a term's type is synthesized.
+        CofibrationAsATerm = "cofibration-as-a-term",
+        /// A component of `×`, or a field's type in `record { … }`, lies in no universe.
+        ComponentInNoUniverse = "component-in-no-universe" { labeled: bool, component_is: Sortless, ty: Shown },
+        /// The family `A` of an extension type `(ī : 𝕀) → A [ … ]` lies in no universe.
+        FamilyOfAnExtensionTypeInNoUniverse = "family-of-an-extension-type-in-no-universe" { family_is: Sortless, ty: Shown },
+        /// The type of a constructor's field that is not recursive lies in no universe.
+        FieldOfAConstructorInNoUniverse = "field-of-a-constructor-in-no-universe" { field: Option<Thing>, field_is: Sortless, ty: Option<Shown> },
+        /// The type of a field of a `record` declaration lies in no universe.
+        FieldOfARecordInNoUniverse = "field-of-a-record-in-no-universe" { field: Thing, field_is: Sortless, ty: Shown },
+        /// The type of an index of a `data` declaration lies in no universe.
+        IndexInNoUniverse = "index-in-no-universe" { index: Option<Thing>, index_is: Sortless, ty: Option<Shown> },
+        /// A `let` binds a dimension, a cofibration or a proof.
+        LetBindsABinderSort = "let-binds-a-binder-sort" { binds: BinderSort, annotated: bool },
+        /// The line of a `coe` is a line of types that lie in no universe.
+        LineOfACoeInNoUniverse = "line-of-a-coe-in-no-universe" { line_is: Sortless, ty: Shown },
+        /// The line of a `com` is a line of types that lie in no universe.
+        LineOfAComInNoUniverse = "line-of-a-com-in-no-universe" { line_is: Sortless, ty: Shown },
+        /// A term stands where a type is read, and its own type is no universe.
+        NotAType = "not-a-type" { term: Shown, actual: Shown },
+        /// The type of a parameter of a `data` or `record` declaration lies in no universe.
+        ParameterInNoUniverse = "parameter-in-no-universe" { parameter: Option<Thing>, parameter_is: Sortless, ty: Option<Shown> },
+        /// A parameter that the declarations of a `module _` block share lies in no universe, and a `data` or `record` declaration stands
+        /// among them, whose parameter it becomes.
+        ParameterOfABlockInNoUniverse = "parameter-of-a-block-in-no-universe" { parameter: Option<Thing>, parameter_is: Sortless, ty: Option<Shown> },
+        /// A declared signature is one of the binder sorts.
+        SignatureIsABinderSort = "signature-is-a-binder-sort" { signature_is: BinderSort },
+        /// What stands after the colon of a `data` declaration does not end in `Type ℓ`.
+        TypeOfADataDeclarationEndsOtherwise = "type-of-a-data-declaration-ends-otherwise",
+        /// What stands after the colon of a `record` declaration is not `Type ℓ`.
+        TypeOfARecordDeclarationIsNoUniverse = "type-of-a-record-declaration-is-no-universe",
+        /// The type of an `axiom` is a pretype.
+        TypeOfAnAxiomIsAPretype = "type-of-an-axiom-is-a-pretype" { axiom: Thing, as_written: bool },
+        /// What follows the `in` of an `unfold … in` that is read as a type is in no universe.
+        UnfoldInOfNoType = "unfold-in-of-no-type" { sort: Option<BinderSort> },
+    }
+    ImplicitNotDetermined {
+        /// An argument of a definition that is marked `instance`, which its result type does not determine.
+        ArgumentOfAnInstance = "argument-of-an-instance-not-determined-by-its-result" { instance: Thing },
+        /// An implicit argument or field that is never inferred, whatever stands after it.
+        ArgumentThatIsNeverInferred = "implicit-argument-that-is-never-inferred" { of: Thing, it_is: NeverInferred },
+        /// An implicit argument or field that has no name, so that no use can write it, and that the types around it do not determine.
+        WithNoName = "implicit-argument-with-no-name-not-determined" { of: Thing },
+        /// The result type of a definition that is marked `instance` is one of its arguments or is computed from one. The place is that
+        /// argument's binder.
+        InstanceEndsInAnArgument = "instance-ends-in-an-argument" { instance: Thing },
+    }
+    ImplicitRequired {
+        /// An implicit argument that is left out is a dimension, a cofibration or a proof.
+        ImplicitArgumentOfABinderSort = "implicit-argument-of-a-binder-sort" { binder: Thing, head: Thing, is: BinderSort },
+        /// An instance argument is left out, and the look-up does not fill it.
+        /// `forced_to`: what the types have decided for it, if they have.
+        InstanceIsNotFilled = "instance-is-not-filled" { binder: Thing, head: Thing, wanted: Shown, why: Box<NotFilled>, forced_to: Option<Shown> },
+        /// An `open` line opens a name, or a projection of one, whose instance argument is left out.
+        InstanceOfAnOpenedName = "instance-of-an-opened-name" { binder: Thing, head: Thing },
+    }
+    Internal {
+        /// The kernel refuses a definition that antt derives for a `data` declaration, and not for a limit.
+        DerivedDefinitionRejectedByTheKernel = "derived-definition-rejected-by-the-kernel" { definition: Thing, sentence: Said },
+        /// An internal check of antt's failed while a declaration was elaborated, and its task stopped there.
+        ElaborationStoppedOnAnInternalCheck = "elaboration-stopped-on-an-internal-check" { what: &'static str, at: Option<Place> },
+        /// A call whose shape is checked against a type, and the tactic answered with a term and a type of its own.
+        TacticGaveATypeWhereItIsChecked = "tactic-gave-a-type-where-it-is-checked" { tactic: Thing },
+        /// A call whose shape states its own type, and the tactic answered with a term alone.
+        TacticGaveNoTypeWhereItStatesOne = "tactic-gave-no-type-where-it-states-one" { tactic: Thing },
+        /// An invariant of the elaborator's own does not hold. (A report has words alone for it, and no code.)
+        Invariant = "internal-invariant" { what: &'static str },
+    }
+    KernelRejected {
+        /// A face of an extension type, over its own dimensions alone, can never hold.
+        DeadFaceOfAnExtensionType = "dead-face-of-an-extension-type" { face: Shown },
+        /// The kernel refuses a definition that antt derives for a `data` declaration, because it stands at too large a universe level: the
+        /// derived definitions stand a level above the type.
+        DerivedDefinitionAtTooLargeALevel = "derived-definition-at-too-large-a-level" { definition: Thing, sentence: Said },
+        /// A definition that antt derives for a `data` declaration met a limit, as it was built or as the kernel checked it.
+        DerivedDefinitionMetALimit = "derived-definition-met-a-limit" { definition: Thing, limit: Option<Limit>, sentence: Said },
+        /// A limit was met while it was decided which fields depend on which. `asked`: the constructor, the later field and the earlier one.
+        PreparingTheDerivedDefinitionsMetALimit = "preparing-the-derived-definitions-met-a-limit" { data: u32, limit: Limit, asked: Option<(u32, (u32, u32))> },
+        /// A limit was met while a declaration was elaborated. antt could not tell whether the text is right.
+        ElaborationMetALimit = "elaboration-met-a-limit" { met: Limit, stopped: Box<Stopped> },
+        /// The empty system stands at a partial type `[ψ] → A` whose ψ does not hold already.
+        EmptySystemAtAPartialType = "empty-system-at-a-partial-type" { needed: Shown },
+        /// The empty system stands at a partial type `[ψ] → A` whose ψ holds already.
+        EmptySystemWhereOneMustBeDefined = "empty-system-where-one-must-be-defined" { needed: Shown },
+        /// A face of an extension type mentions a cofibration variable.
+        /// `of`: the extension type; `face`, `family`: as elaborated, under its dimensions.
+        FaceMentionsACofibrationVariable = "face-mentions-a-cofibration-variable" { of: Place, face: Shown, family: Shown },
+        /// A face of an extension type mentions a dimension that is bound outside the type.
+        FaceMentionsAnOuterDimension = "face-mentions-an-outer-dimension" { of: Place, face: Shown, family: Shown },
+        /// The faces of a system at a partial type `[ψ] → A` do not cover ψ, which has one branch.
+        FacesDoNotCoverAPartialType = "faces-do-not-cover-a-partial-type" { needed: Shown },
+        /// The faces of a system at a partial type `[ψ] → A` do not cover some of the several branches of ψ.
+        FacesDoNotCoverBranchesOfAPartialType = "faces-do-not-cover-branches-of-a-partial-type" { needed: Shown, bare: Vec<Shown> },
+        /// The faces of a system that stands as a term or as a type do not cover the context.
+        FacesDoNotCoverTheContext = "faces-do-not-cover-the-context" { together: Shown },
+        /// The faces of a system at a partial type `[ψ] → A` whose ψ holds already do not cover the context.
+        FacesDoNotCoverWhereOneMustBeDefined = "faces-do-not-cover-where-one-must-be-defined" { needed: Shown },
+        /// An `hcom` is checked against a pretype.
+        HcomInAPretype = "hcom-in-a-pretype" { expected: Shown },
+        /// The kernel refuses a term or a declaration, or meets a limit while it checks one.
+        RefusedByTheKernel = "refused-by-the-kernel" { refused: Box<Refused> },
+        /// A `vin` is written at another dimension than the V type that it is checked against has.
+        VinAtAnotherDimension = "vin-at-another-dimension" { written: Shown, of_the_type: Shown },
+        /// A `vproj` is written at another dimension than the V type of what it projects from has.
+        VprojAtAnotherDimension = "vproj-at-another-dimension" { written: Shown, of_the_type: Shown },
+    }
+    LevelTooLarge {
+        /// A level that the text leaves to antt comes out at `least` or more, which is above `most`, the kernel's bound.
+        InferredBeyondTheBound = "inferred-level-beyond-the-bound" { least: u64, most: u64 },
+        /// A written level, or a part of one, comes out above `most`, the kernel's bound for written levels.
+        BeyondTheBoundForWrittenLevels = "level-beyond-the-bound-for-written-levels" { most: u64 },
+    }
+    NestedRecursion {
+        /// A field's type ends in `written`, which holds a type being declared and is headed by something else that a type can be headed
+        /// by.
+        InsideAnotherType = "nested-recursion" { written: Place },
+    }
+    NotASignature {
+        /// A binder of a recursive field's type, `(ȳ : B̄) → X ē`, is not explicit.
+        BinderOfARecursiveFieldNotExplicit = "binder-of-a-recursive-field-not-explicit" { binder: Option<Thing>, written: NotExplicit },
+        /// After a constructor's dimensions stands a cubical subtype in brackets, `(i : 𝕀) → (X … [ … ])`, where the target and the
+        /// boundary stand bare.
+        BoundaryInParentheses = "boundary-in-parentheses" { dimensions: Vec<Thing> },
+        /// The line of an `fcoe` in a face is headed by something other than a type being declared.
+        CoeAlongAnotherType = "coe-in-a-face-along-another-type" { position: Thing },
+        /// The line of an `fcoe` in a face lies in another type of the `mutual` block than its position.
+        CoeLeavesItsSort = "coe-in-a-face-leaves-its-sort" { position: Thing, line_in: Thing },
+        /// A coercion stands in a face at a position whose type has no indices.
+        CoeWithoutIndices = "coe-in-a-face-without-indices" { position: Thing },
+        /// A `com` stands in a face.
+        ComInAFace = "com-in-a-face" { position: Thing, indices: u32 },
+        /// An `hcom` or an `fcoe` in a face is applied to arguments.
+        CompositionAppliedInAFace = "composition-applied-in-a-face" { coercion: bool, arguments: u32 },
+        /// In a face, at an infinitary field `(ȳ : B̄) → X ē` of an earlier constructor, a composition stands under fewer λ binders than
+        /// the field has arguments.
+        CompositionShortOfTheArgumentsOfAField = "composition-short-of-the-arguments-of-a-field" { constructor: Thing, nth_field: u32, arguments: u32, bound: u32 },
+        /// A point constructor's type does not end in the type that it is declared under.
+        DoesNotEndInItsType = "constructor-does-not-end-in-its-type" { declared: Thing, mentions_a_declared_type: bool },
+        /// A constructor's type ends in a definition applied, which is no path-type definition as `◌≡◌` and `Path` are.
+        EndsInADefinition = "constructor-ends-in-a-definition" { definition: Thing, declared: Thing, why: NoPathType },
+        /// A constructor's type ends in a section of an operator, `(x ≡◌)`.
+        EndsInASection = "constructor-ends-in-a-section" { operator: Thing, declared: Thing },
+        /// A constructor's type ends in another type of the `mutual` block than the one that it is declared under.
+        EndsInASibling = "constructor-ends-in-a-sibling" { declared_under: Thing, ends_in: Thing },
+        /// A constructor's type ends in an item applied that antt does not take for a definition.
+        EndsInAnotherItem = "constructor-ends-in-another-item" { head: Thing, declared: Thing },
+        /// A face is headed by a constructor of an admitted data type.
+        ConstructorOfAnotherTypeInAFace = "constructor-of-another-type-in-a-face" { head: Place },
+        /// A face is headed by a definition.
+        DefinitionInAFace = "definition-in-a-face" { definition: Thing },
+        /// In a constructor's type a binder at or after the first dimension is not explicit.
+        DimensionNotExplicit = "dimension-not-explicit" { binder: Option<Thing>, written: NotExplicit, is_a_dimension: bool },
+        /// A constructor's dimension has no name.
+        DimensionNotNamed = "dimension-not-named" { dimension_at: Place },
+        /// A constructor's dimensions stand in two telescopes.
+        DimensionsInSeveralTelescopes = "dimensions-in-several-telescopes" { outer: Vec<Thing>, inner: Vec<Thing> },
+        /// After a constructor's dimensions stands no boundary.
+        DimensionsWithoutABoundary = "dimensions-without-a-boundary" { dimensions: Vec<Thing> },
+        /// A path constructor is written `x ≡ y`, with its family left implicit, and the type that it is declared under has indices.
+        FamilyLeftImplicit = "family-of-a-path-constructor-left-implicit" { declared: Thing, indices: u32 },
+        /// A `coe` stands in a face at a position whose type has indices.
+        CoeInAFace = "coe-in-a-face",
+        /// In a constructor's type a dimension is followed by a field, `(i : 𝕀) (x : A) → …`, or by anything else in an arrow of its own,
+        /// `(i : 𝕀) → A → …`, `(i : 𝕀) → (j : 𝕀) → X`.
+        FieldAfterADimension = "field-after-a-dimension" { dimension: Option<Thing>, dimension_at: Place },
+        /// A field's type ends in `written`, which holds a type being declared and is headed by nothing that a type can be headed by.
+        NotAFieldsForm = "field-not-of-the-form" { written: Place },
+        /// A hole stands for a face.
+        HoleInAFace = "hole-in-a-face",
+        /// A `data` declaration of a `mutual` block mentions a function of the block, and that function leads back to the declaration
+        /// through what it mentions.
+        InductionRecursion = "induction-recursion" { data: Thing, function: Thing, through: Vec<Thing>, closed_by: Option<Box<ClosedByAConstructor>> },
+        /// A λ stands in a face where no infinitary field of an earlier constructor is.
+        LambdaInAFace = "lambda-in-a-face",
+        /// A face is none of the forms of the grammar of faces, and none of those that have a finding of their own.
+        NotInTheGrammarOfFaces = "not-in-the-grammar-of-faces",
+        /// A parameter of a target `X p̄ ē` is written as something other than the declaration's own variable at that position.
+        ParameterOfATargetNotUniform = "parameter-of-a-target-not-uniform" { nth: u32 },
+        /// A path constructor is a path in something other than the type that it is declared under.
+        PathInAnotherType = "path-constructor-in-another-type" { declared: Thing, mentions_a_declared_type: bool },
+        /// In a constructor's boundary a recursive field of the constructor stands inside an external argument.
+        RecursiveFieldInAnExternalArgument = "recursive-field-in-an-external-argument",
+        /// A target `X p̄ ē` has other arguments than the declaration gives `X`.
+        TargetNotAsDeclared = "target-not-as-declared" { sort: Thing, indices: u32, fault: TargetsFault },
+        /// A target `X p̄ ē` is given level arguments.
+        TargetTakesNoLevels = "target-takes-no-levels" { sort: Thing },
+        /// A `tcoe` stands in a face.
+        TcoeInAFace = "tcoe-in-a-face",
+    }
+    NotStrictlyPositive {
+        /// A type being declared stands to the left of an arrow inside a field's type.
+        LeftOfAnArrow = "left-of-an-arrow",
+        /// A field's type mentions a recursive field, or a sort, of the declaration that is being checked.
+        TypeOfAFieldMentionsTheDeclaration = "type-of-a-field-mentions-the-declaration",
+    }
+    NotStructural {
+        /// A recursive call writes level arguments other than the function's own level parameters, in their order.
+        RecursiveCallAtOtherLevels = "recursive-call-at-other-levels" { function: Thing },
+    }
+    NotYetSupported {
+        /// A parameter that a block of declarations shares (in antt's text, of `module _`) is the proofs of a cofibration.
+        CofibrationParameterOfABlock = "cofibration-parameter-of-a-block" { written_so: bool },
+        /// `in_s` or `out_s` is written.
+        InSOrOutSWritten = "ins-or-outs-written" { ins: bool },
+        /// A term whose check waited mentions a variable that was left behind where it began to wait.
+        MentionsAnArgumentNotShared = "mentions-an-argument-not-shared" { argument: Thing },
+        /// `NoConfusion`, `no_confusion`, `diag`, `set_by_fields`, `discrete_by_fields`, a congruence or a tail helper of an indexed
+        /// family is named.
+        NoConfusionNotDerivedForAnIndexedFamily = "no-confusion-not-derived-for-an-indexed-family" { sort: Thing },
+        /// A derived definition of a sort is named, and the sort's signature is of a shape for which nothing is derived.
+        NothingIsDerivedForTheSort = "nothing-is-derived-for-the-sort" { sort: Thing },
+        /// An `unfold … in` stands where none can be lifted: in the parameters of a `module _` block, or in the value of a front end's
+        /// `open` that defines nothing, which no text reaches.
+        UnfoldInOutsideADefinition = "unfold-in-outside-a-definition",
+        /// antt reads the text of an `unfold … in` more than once in one task, and cannot make the constants of the readings agree.
+        UnfoldInReadMoreThanOnce = "unfold-in-read-more-than-once",
+        /// A text that holds a tactic's call (else an `unfold … in`) leaves `open` open, so that it would be read more than once.
+        ReadAgainWhileOpen = "read-again-while-something-is-open" { tactic: Option<Thing>, open: Meta, again: ReadAgain },
+        /// A call of a tactic in a type gives another term in another case of its clause.
+        CallInATypeGivesTwoTerms = "call-in-a-type-gives-two-terms" { tactic: Thing },
+        /// What antt has inferred in an `unfold … in` names a variable that neither its text nor its type needs.
+        UnfoldInTakesAnIdleVariable = "unfold-in-takes-an-idle-variable" { variable: Thing },
+        /// An `unfold … in` uses the result of a recursive call.
+        UnfoldInUsesARecursiveCall = "unfold-in-uses-a-recursive-call",
+    }
+    NumeralTooLarge {
+        /// A numeral is checked against a data type shaped like the natural numbers, and is too large to write out.
+        WrittenOutInConstructors = "numeral-too-large" { at: Shown },
+    }
+    RewriteNeedsPath {
+        /// `←` stands before a term that is no entry of a list.
+        BackOutsideAList = "back-outside-a-list",
+        /// The members of a set stand where a term is read.
+        NameOfASetAsATerm = "name-of-a-set-as-a-term",
+        /// The name of a `ruleset` stands where a term is read.
+        RulesetAsATerm = "ruleset-as-a-term" { ruleset: Thing },
+    }
+    Scope {
+        /// A definition is marked `unfoldable`, is not abstract, and unfolds nothing itself.
+        MarkedUnfoldableAndUnfoldsAlready = "marked-unfoldable-and-unfolds-already" { definition: Thing },
+        /// The same of a `mutual` block of functions.
+        MutualBlockMarkedUnfoldableAndUnfoldsAlready = "mutual-block-marked-unfoldable-and-unfolds-already",
+        /// A `mutual` block holds `data` declarations and definitions, and its `data` declarations mention none of its functions.
+        MutualBlockOfDataAndDefinitions = "mutual-block-of-data-and-definitions" { first_function: Thing },
+        /// A `data` declaration of a `mutual` block mentions functions of the block, and none of them leads back to it.
+        MutualBlockOnlyNeedsSplitting = "mutual-block-only-needs-splitting" { data: Thing, functions: Vec<Thing>, before: Vec<Thing> },
+        /// A definition heads a pattern, and its call computes to no pattern over its arguments, or the pattern gives it other arguments.
+        DefinitionIsNoPattern = "definition-is-no-pattern" { definition: Thing, why: NoPattern },
+        /// A name that catches the cases which the clauses above leave is spelled as a constructor of such a case's type, which is hidden
+        /// there or not imported.
+        CatchAllNamedLikeAConstructor = "catch-all-named-like-a-constructor" { variable: Thing, constructor: Thing },
+        /// A field tail helper of a constructor is named at a position that has none.
+        NoTailHelperAtThePosition = "no-tail-helper-at-the-position" { constructor: Thing, position: u32 },
+        /// A record's pattern takes apart a value of a declared record, and the file may not name some of the record's fields.
+        PatternOfARecordWithPrivateFields = "pattern-of-a-record-with-private-fields" { record: Thing },
+        /// A field is named that is private to its record's module and the modules below it.
+        PrivateField = "private-field" { field: Thing, record: Thing },
+        /// What other modules see of a `pub` declaration, as it was elaborated, names something that they cannot unfold, and that is private or opened by a form. `through`: the definition in whose body it stands. `by_a_form`: an `unfold … in` opens it; `in_a_block`: with the rest of its `mutual` block.
+        HiddenInWhatIsShown = "hidden-name-in-what-other-modules-see" { declared: Thing, hidden: Thing, through: Option<Thing>, in_the_signature: bool, by_a_form: bool, in_a_block: bool, may_go_on_the_line: bool },
+        /// An `open` line of a `where` block lists an operator whose record was not found ahead of the text below, or was another.
+        RecordOfAnOpenIsNotTold = "record-of-an-open-is-not-told" { operator: Thing },
+        /// What an `open` line of a record's body brings was not found ahead of the fields below it, or was another record's.
+        RecordOfAnOpenedFieldIsNotTold = "record-of-an-opened-field-is-not-told",
+        /// A record value is made of a declared record, and the file may not name some of the record's fields.
+        RecordValueWithPrivateFields = "record-value-with-private-fields" { record: Thing },
+        /// An `unfolding` line, or an `unfold … in`, names what is no definition.
+        UnfoldingOfNoDefinition = "unfolding-of-no-definition" { item: Thing },
+        /// An `unfolding` line, or an `unfold … in`, names a definition of another module that is not marked `unfoldable`.
+        UnfoldingOfWhatDoesNotUnfoldHere = "unfolding-of-what-does-not-unfold-here" { definition: Thing },
+    }
+    ScrutineeInCase {
+        /// A recursive call stands in a case of an `elim` that names a hypothesis, on a variable that is bound outside the function.
+        CallStandsAtTheScrutinee = "call-stands-at-the-scrutinee" { case: Box<Case> },
+        /// The variable is written in an argument of a recursive call, and one of the `elim`'s cases names its induction hypothesis.
+        ScrutineeInARecursiveCall = "scrutinee-in-a-recursive-call" { case: Box<Case> },
+        /// The variable is written in the case.
+        ScrutineeUsedInACase = "scrutinee-used-in-a-case" { case: Box<Case> },
+    }
+    TypeMismatch {
+        /// The type of what `cap` was given is an open unknown.
+        CapOfWhatHasAnUnknownType = "cap-of-what-has-an-unknown-type" { undetermined: Blank },
+        /// What a tactic has chosen for a blank is another than what the checks that waited have found. (Words alone, and no code.)
+        ChosenByATactic = "chosen-by-a-tactic" { expected: Shown, actual: Shown, reason: Why },
+        /// `{x = e}` gives an implicit argument that the expected type shows as another term.
+        NamedImplicitAlreadyDetermined = "named-implicit-already-determined" { given: Thing, written: Shown, known: Shown },
+        /// What `cap` was given is no element of a composite type.
+        CapOfWhatIsOfNoCompositeType = "cap-of-what-is-of-no-composite-type" { its_type: Shown },
+        /// The type written on a binder of a λ is another than the function's domain at that binder.
+        AnnotationAgainstTheDomain = "annotation-against-the-domain" { expected: Shown, actual: Shown, reason: Why },
+        /// A binder of a λ is annotated with the proofs of a cofibration.
+        BinderAnnotatedAsAProof = "binder-annotated-as-a-proof",
+        /// In a face, at an infinitary field of an earlier constructor, a binder of the λ is no plain name.
+        BinderOfAnInfinitaryFieldIsNoName = "binder-of-an-infinitary-field-is-no-name" { nth_binder: u32 },
+        /// Something that is no cofibration stands as the argument of a function from `𝔽`.
+        CofibrationExpected = "cofibration-expected" { a_variable: bool },
+        /// A variable stands in a cofibration, and its type is not `𝔽`.
+        CofibrationVariableExpected = "cofibration-variable-expected" { actual: Shown },
+        /// A variable stands in a cofibration, and its type is not determined yet.
+        CofibrationVariableOfAnOpenType = "cofibration-variable-of-an-open-type" { waits_on: Blank },
+        /// The line of a `com`, at the dimension where the `com` ends, is another type than the one that is expected.
+        ComLandsElsewhere = "com-lands-elsewhere" { actual: Shown, expected: Shown, reason: Why },
+        /// A comparison had to wait for a metavariable, and turned out false once that was solved, or when it was run again at the end of
+        /// the declaration.
+        ComparisonFailedAfterWaiting = "comparison-failed-after-waiting" { pair: Box<PairThatWaited>, reason: Why },
+        /// A constructor of one data type is checked against a type headed by a metavariable, which cannot be that data type.
+        /// `builds`: the data type at fresh blanks.
+        ConstructorBuildsAnotherType = "constructor-builds-another-type" { constructor: Thing, builds: Shown, expected: Shown, reason: Why },
+        BareConstructorAtOtherParameters = "bare-constructor-at-other-parameters" { constructor: Thing, expected: Shown, reason: Why },
+        /// A point constructor, with the variables that the expected type's binders give it, does not take all of those binders.
+        ConstructorDoesNotFitTheBinders = "constructor-does-not-fit-the-binders" { constructor: Thing, expected: Shown },
+        /// A point constructor is given fewer arguments than it has fields, and the expected type's binders do not make up for them.
+        ConstructorGivenTooFewArguments = "constructor-given-too-few-arguments" { constructor: Thing, expected: Shown },
+        /// A constructor is η-expanded over the expected type's binders, and one of them has another type than the place that it fills.
+        /// `field`: its number among the fields, from 0; of a path constructor, among those that the text does not give.
+        ConstructorUsedAsAFunction = "constructor-used-as-a-function" { constructor: Thing, field: u32, wants: Shown, binds: Shown },
+        /// In a face, an earlier path constructor is given one of its dimensions by a name, or as level arguments.
+        DimensionArgumentInAFaceNotPlain = "dimension-argument-in-a-face-not-plain" { constructor: Thing },
+        /// A binder at an extension type is annotated with something other than `𝕀`.
+        DimensionBinderAnnotatedOtherwise = "dimension-binder-annotated-otherwise",
+        /// In a clause, a pattern `{x = p}` stands where a dimension of an extension type in the function's signature is bound.
+        DimensionBoundByAnImplicitPattern = "dimension-bound-by-an-implicit-pattern" { arity: u32, written: Thing },
+        /// Something that is no dimension stands where one is read.
+        DimensionExpected = "dimension-expected" { found: NoDimension },
+        /// A constructor's type ends in a path-type definition whose endpoints are implicit arguments, and leaves one out.
+        EndpointsOfAPathTypeLeftImplicit = "endpoints-of-a-path-type-left-implicit" { path_type: Thing },
+        /// The equivalence that a `vproj` is given is not the one in the V type of what it projects from.
+        EquivalenceOfAVprojIsAnother = "equivalence-of-a-vproj-is-another" { ty: Shown, given: Shown, of_the_type: Shown, reason: Why },
+        /// A path constructor is η-expanded over the expected type's binders, and has run out of arguments and dimensions before they have.
+        ExpectedTypeBindsMoreThanTheConstructorTakes = "expected-type-binds-more-than-the-constructor-takes" { constructor: Thing, has: Shown, remaining: u32, reaching: Shown },
+        /// A constructor's type ends in a path-type definition that takes its family in another universe than the declaration's.
+        FamilyOfAPathTypeInAnotherUniverse = "family-of-a-path-type-in-another-universe" { path_type: Thing, takes_it_in: ShownLevel, declared: Thing, is_in: ShownLevel },
+        /// The parameters of the data type vary along the line of an `fcoe`.
+        FcoeVariesTheParameters = "fcoe-varies-the-parameters" { data_type: Thing, actual: Shown, dimension: Thing, expected: Shown, reason: Why },
+        /// A record value gives one field twice.
+        FieldGivenTwice = "field-given-twice" { field: Thing },
+        /// `record r { … }` gives a field whole, and by another label a field inside it.
+        FieldGivenWholeAndInPart = "field-given-whole-and-in-part" { field: Thing, part: Thing },
+        /// `.f` projects from a `×` type.
+        FieldNameAtAProduct = "field-name-at-a-product" { field: Thing, of: Shown },
+        /// A record has a field named like a field of a record that it opens, directly or through others.
+        FieldNamedLikeAnOpenedOne = "field-named-like-an-opened-one" { field: Thing, record: Thing },
+        /// A record's pattern names one field twice.
+        FieldTwiceInAPattern = "field-twice-in-a-pattern" { field: Thing },
+        /// A pattern, a projection or an `open` names a field that a record type with no name has not.
+        HasNoField = "has-no-field" { of: Shown, label: Thing, named_by: FieldNamedBy },
+        /// An implicit argument that is left out stands behind a face that the context does not entail.
+        ImplicitBehindAFaceThatDoesNotHold = "implicit-behind-a-face-that-does-not-hold" { implicit: Thing, face: Shown },
+        /// A binder at an extension type is an implicit one, `{x}`.
+        ImplicitBinderAtAnExtensionType = "implicit-binder-at-an-extension-type" { written: Thing },
+        /// A pattern `{x = p}` names an implicit that an earlier pattern has named, and there is no further one of that name for it to
+        /// take.
+        ImplicitNamedAgain = "implicit-named-again" { implicit: Thing, of: Thing, before_the_next_explicit: bool },
+        /// An argument, a pattern or a λ's binder names an implicit argument in `{ }` whose binder has `⦃ ⦄`, or the other way round.
+        InOtherBrackets = "in-other-brackets" { binder: Thing, binds: bool },
+        /// A constructor's target has another index than the expected type, at the first position where the two differ or cannot be told
+        /// yet.
+        /// `target`: the data type at the parameters and the constructor's own indices.
+        IndexOfAConstructor = "index-of-a-constructor" { constructor: Thing, target: Shown, expected: Shown, reason: Why },
+        /// A variable stands where a dimension is read, and its type is not `𝕀`.
+        IntervalVariableExpected = "interval-variable-expected" { actual: Shown },
+        /// A variable stands where a dimension is read, and its type is not determined yet.
+        IntervalVariableOfAnOpenType = "interval-variable-of-an-open-type" { waits_on: Blank },
+        /// `record r { … }` keeps a field of `r` whose type names a field that is given anew, and there the field's type is another.
+        KeptFieldHasAnotherType = "kept-field-has-another-type" { field: Thing, names: Thing, expected: Shown, actual: Shown, reason: Why, in_part: bool },
+        /// A constructor's type ends in a path-type definition whose level argument is written, and is another level than the
+        /// declaration's.
+        LevelArgumentOfAPathTypeIsAnother = "level-argument-of-a-path-type-is-another" { path_type: Thing, declared: Thing, is_in: ShownLevel, given: ShownLevel },
+        /// Level arguments `{ℓ}` stand after another argument.
+        LevelArgumentsNotAfterTheName = "level-arguments-not-after-the-name",
+        /// A record value at a record type with no name lacks a field.
+        MissingField = "missing-field" { field: Thing, of: Shown },
+        /// A record value at a declared record lacks fields.
+        MissingFieldsOfARecord = "missing-fields-of-a-record" { record: Thing, fields: Vec<Thing> },
+        /// The motive of an `elim … as`, at what is matched on, gives another type than the one that is expected of the `elim`.
+        MotiveGivesAnotherType = "motive-gives-another-type" { expected: Shown, actual: Shown, reason: Why },
+        /// The motive of an `elim … as` is a name, a projection or an application, and its type is not that of a motive for what is
+        /// matched on.
+        MotiveHasAnotherType = "motive-has-another-type" { expected: Shown, actual: Shown, reason: Why },
+        /// An `elim … as` has several motives, and they are not as many as the types that are declared together with the type of what it
+        /// matches on.
+        MotivesAreNotOneForEachType = "motives-are-not-one-for-each-type" { written: u32, data_type: Thing },
+        /// A `data` declaration of a `mutual` block makes other parameters implicit, or under other names, than the first.
+        MutualDataDifferInImplicitParameters = "mutual-data-differ-in-implicit-parameters" { declared: Thing, first: Thing, nth: u32 },
+        /// A `data` declaration of a `mutual` block declares another list of level parameters than the first.
+        MutualDataDifferInLevelParameters = "mutual-data-differ-in-level-parameters" { declared: Thing, levels: Vec<Thing>, first: Thing, first_levels: Vec<Thing> },
+        /// A `data` declaration of a `mutual` block has another number of parameters than the first.
+        MutualDataDifferInTheNumberOfParameters = "mutual-data-differ-in-the-number-of-parameters" { declared: Thing, takes: u32, first: Thing, first_takes: u32 },
+        /// A parameter of a `data` declaration of a `mutual` block has another type than the first declaration's at that position.
+        MutualDataDifferInTheTypeOfAParameter = "mutual-data-differ-in-the-type-of-a-parameter" { declared: Thing, first: Thing, nth: u32, expected: Shown, actual: Shown },
+        /// A `data` declaration of a `mutual` block ends in another universe than the first.
+        MutualDataInDifferentUniverses = "mutual-data-in-different-universes" { declared: Thing, ends_in: ShownLevel, first: Thing, first_ends_in: ShownLevel },
+        /// A function of a `mutual` block declares another list of level parameters than the first.
+        MutualFunctionsDifferInLevelParameters = "mutual-functions-differ-in-level-parameters" { declared: Thing, levels: Vec<Thing>, first: Thing, first_levels: Vec<Thing> },
+        /// In a face, an earlier constructor is given an argument by a name, or level arguments, where an explicit field's argument is
+        /// expected.
+        NamedOrLevelArgumentInAFace = "named-or-level-argument-in-a-face" { constructor: Thing, nth_field: u32, named: Option<Thing> },
+        /// A constructor is given `{x = …}` where its next field is explicit, or after its last field.
+        NamesNoImplicitField = "names-no-implicit-field" { written: Thing, constructor: Thing },
+        /// An argument `{x = e}` is given where what is applied takes no implicit argument of that name at that point.
+        /// `expected`: the run of implicit places ahead; `applied`: the term so far and its type (none for a point constructor).
+        NoImplicitArgumentOfThatName = "no-implicit-argument-of-that-name" { given: Thing, expected: Vec<Thing>, applied: Option<(Shown, Shown)> },
+        /// A name stands in a cofibration, and is no variable that the kernel's context has there.
+        NotACofibrationVariable = "not-a-cofibration-variable",
+        /// A record value at a record type with no name gives a field that is none of the type's.
+        NotAField = "not-a-field" { label: Thing, of: Shown },
+        /// A record value at a declared record gives a field that the record has not.
+        /// `updated`: in an update, the value that is updated.
+        NotAFieldOfTheRecord = "not-a-field-of-the-record" { label: Thing, expected: Shown, updated: Option<Shown> },
+        /// A numeral is checked against a native extension's type, and the extension does not read it.
+        NotALiteralOfTheExtension = "not-a-literal-of-the-extension" { expected: Shown },
+        /// A name stands where a dimension is read, and is no variable that the kernel's context has there.
+        NotAnIntervalVariable = "not-an-interval-variable",
+        /// A numeral is checked against a type that gives numerals no meaning.
+        NumeralHasNoMeaning = "numeral-has-no-meaning" { expected: Shown },
+        /// A parameter that a block of declarations shares (in antt's text, of `module _`) has no name.
+        ParameterOfABlockWithoutAName = "parameter-of-a-block-without-a-name",
+        /// A parameter of a `data` or `record` declaration has no name.
+        ParameterWithoutAName = "parameter-without-a-name",
+        /// A partial element is used where the context does not entail the cofibration that it is defined on.
+        PartialElementOffItsFace = "partial-element-off-its-face" { defined_on: Shown },
+        /// A constructor's type ends in a path-type definition that lacks an explicit argument.
+        PathTypeGivenTooFewArguments = "path-type-given-too-few-arguments" { path_type: Thing, nth: u32 },
+        /// A constructor's type ends in a path-type definition applied to more than it takes.
+        PathTypeGivenTooManyArguments = "path-type-given-too-many-arguments" { path_type: Thing },
+        /// A constructor's type ends in a path-type definition whose family or endpoints are parameters of the `module _` block that it
+        /// shares with the declaration.
+        PathTypeOverTheParametersOfABlock = "path-type-over-the-parameters-of-a-block" { path_type: Thing },
+        /// A tuple pattern or a record's pattern binds where the function's domain is a binder sort.
+        PatternAtABinderSort = "pattern-at-a-binder-sort" { domain_is: BinderSort },
+        /// A binder at an extension type is a pattern.
+        PatternAtAnExtensionType = "pattern-at-an-extension-type",
+        /// A record's pattern binds a name to a field that takes implicit arguments.
+        PatternBindsAFieldWithImplicits = "pattern-binds-a-field-with-implicits" { field: Thing },
+        /// In a clause, a pattern `{x = p}` stands where the function's signature has no implicit of that name.
+        PatternNamesNoImplicit = "pattern-names-no-implicit" { written: Thing, of: Thing, nth: u32, here: Vec<Thing> },
+        /// A record's pattern leaves out a field of the type.
+        PatternOfARecordLeavesOutAField = "pattern-of-a-record-leaves-out-a-field" { of: Shown, field: Thing },
+        /// A section leaves a place open, and the type that it is checked against binds another type for the place than the operator
+        /// takes there.
+        PlaceOfASectionAgainstItsBinder = "place-of-a-section-against-its-binder" { of: Operator, wants: Shown, binds: Shown },
+        /// A constructor of a data type with no parameters, levels or indices is checked against a type headed by a metavariable, which
+        /// cannot be that data type.
+        PlainConstructorBuildsAnotherType = "plain-constructor-builds-another-type" { expected: Shown, actual: Shown, reason: Why },
+        /// A point constructor is checked against an extension type into its data type, or into an open type: then `own` is its type.
+        PointConstructorAtAPath = "point-constructor-at-a-path" { constructor: Thing, expected: Shown, own: Option<Shown> },
+        /// A point constructor is checked against a type that ends, beneath dimensions, in a type not determined yet.
+        PointConstructorAtATypeEndingInAPath = "point-constructor-at-a-type-ending-in-a-path" { expected: Shown, binders: u32 },
+        /// A type expression that is a pretype stands where a term's type is synthesized.
+        PretypeAsATerm = "pretype-as-a-term" { ty: Shown },
+        /// `.k` projects from a `×` type of `k` components or fewer.
+        ProductHasFewerComponents = "product-has-fewer-components" { asked: u32, of: Shown },
+        /// The domain of a function type is the proofs of a cofibration, and its binder has a name.
+        ProofOfACofibrationNamed = "proof-of-a-cofibration-named" { name: Thing, domain: Place },
+        /// A quoted text is checked against a type that gives it no meaning.
+        QuotedTextHasNoMeaning = "quoted-text-has-no-meaning" { expected: Shown },
+        /// `.f` projects from a declared record that has no such field.
+        RecordHasNoField = "record-has-no-field" { field: Thing, term: Shown, ty: Shown },
+        /// What a record opens leads to one record twice.
+        RecordOpenedTwice = "record-opened-twice" { record: Thing },
+        /// In a face, a recursive field of the constructor is given an argument by a name, or level arguments.
+        RecursiveFieldInAFaceAppliedOtherwise = "recursive-field-in-a-face-applied-otherwise" { field: Thing },
+        /// In a face, an earlier path constructor is given a recursive field of the constructor where one of its dimensions is expected.
+        RecursiveFieldWhereADimensionIsExpected = "recursive-field-where-a-dimension-is-expected" { constructor: Thing, field: Thing },
+        /// A section leaves a place open where its operator takes a dimension, and the type that it is checked against binds something
+        /// else for the place.
+        SectionTakesADimension = "section-takes-a-dimension" { of: Operator, at: Shown, binds: Shown },
+        /// Level arguments are written after something that takes none.
+        TakesNoLevelArguments = "takes-no-level-arguments" { after: Unleveled },
+        /// What a `tcoe` moves has another type than the one at which the line begins.
+        TcoeBeginsElsewhere = "tcoe-begins-elsewhere" { actual: Shown, expected: Shown, reason: Why },
+        /// A constructor that states its own type is written with more explicit arguments than it has explicit fields.
+        TooManyArgumentsForAConstructor = "too-many-arguments-for-a-constructor",
+        /// A constructor that is checked against its data type is written with arguments beyond its last field, the first of them not
+        /// named.
+        TooManyArgumentsForThisConstructor = "too-many-arguments-for-this-constructor" { constructor: Thing, call: Place },
+        /// A tuple that is no pair is checked against a composite type, `hcom r s A [ φ ↦ z. B ]`.
+        TupleAtACompositeType = "tuple-at-a-composite-type" { components: u32 },
+        /// A tuple has another number of components than its type.
+        TupleOfAnotherLength = "tuple-of-another-length" { written: u32, wanted: u32, expected: Shown },
+        /// A tuple pattern binds at a declared record.
+        TuplePatternAtADeclaredRecord = "tuple-pattern-at-a-declared-record" { record: Thing },
+        /// A tuple pattern has another number of components than the `×` type that it binds at.
+        TuplePatternOfAnotherLength = "tuple-pattern-of-another-length" { written: u32, expected: Shown, wanted: u32 },
+        /// Two records behind what a record opens have a field of one name.
+        TwoOpenedFieldsNamedAlike = "two-opened-fields-named-alike" { field: Thing, first: Thing, record: Thing },
+        /// A path constructor, applied to what is written and to the expected type's binders, has another type than is expected.
+        OfAPathConstructorApplication = "type-of-a-path-constructor-application" { expected: Shown, actual: Shown, reason: Why },
+        /// A term has another type than the one that is expected where it stands.
+        OfATerm = "type-of-a-term" { expected: Shown, actual: Shown, reason: Why },
+        /// A `vin` is checked against a type that is not determined yet.
+        VinAtAnOpenType = "vin-at-an-open-type" { undetermined: Blank },
+        /// A `vin` is checked against a type that is no V type.
+        VinAtNoVType = "vin-at-no-v-type" { expected: Shown },
+        /// The type of what a `vproj` projects from is not determined yet.
+        VprojOfAnOpenType = "vproj-of-an-open-type" { undetermined: Blank },
+        /// What a `vproj` projects from is an element of no V type.
+        VprojOfNoVType = "vproj-of-no-v-type" { actual: Shown },
+        /// A written level has a blank under `⊔`, and the level that is needed where it stands has come out below what is written beside
+        /// the blank.
+        WrittenLevelAboveWhatIsNeeded = "written-level-above-what-is-needed" { at_least: ShownLevel, needed: ShownLevel },
+        /// A `use` line gives a module another number of explicit arguments than its `module` line binds.
+        WrongNumberOfArgumentsForAModule = "wrong-number-of-arguments-for-a-module" { takes: u32, given: u32 },
+        /// A name is given another number of level arguments than it has level parameters of its own.
+        WrongNumberOfLevelArguments = "wrong-number-of-level-arguments" { of: Thing, takes: u32, given: u32 },
+    }
+    Unsupported {
+        /// An implicit binder `{x : A}` stands in a function type that is no leading part of a declared signature.
+        ImplicitBinderInsideAType = "implicit-binder-inside-a-type" { binder: Option<Thing> },
+        /// The type of a parameter or an index of a `data` declaration mentions a type of the same `mutual` block.
+        InductionInduction = "induction-induction" { member: Thing },
+        /// `discrete_by_fields` of a sort is named, which reaches a recursive field that is a function.
+        NoDecisionOverAFunctionField = "no-decision-over-a-function-field" { sort: Thing },
+        /// A pattern names a constructor of the group of declarations that is being declared.
+        PatternOnAConstructorBeingDeclared = "pattern-on-a-constructor-being-declared",
+        /// A member of the group being elaborated is named where that is no structural call, and no target of a constructor's field.
+        RefersToItsOwnDeclarationGroup = "refers-to-its-own-declaration-group" { member: Thing },
+        /// A type that is read once under each of several faces comes out differently, and the readings disagree where two faces meet.
+        TypeDiffersUnderTheFaces = "type-differs-under-the-faces" { one: Shown, other: Shown },
+    }
+    RewriteUndetermined {
+        /// A hypothesis or a listed term by which the call goes is not determined yet. `goal`: any closed type, if it has none.
+        WaitsForWhatItGoesBy = "tactic-waits-for-what-it-goes-by" { tactic: Thing, open: Meta, goal: Shown },
+        /// The call stands where others read its term, and its goal or context is not determined yet.
+        WaitsWhereItsTermIsRead = "tactic-waits-where-its-term-is-read" { tactic: Thing, open: Meta, goal: Shown },
+    }
+    TacticRefused {
+        /// An entry of `first_of` is no call of a tactic that has lists alone.
+        NoCallWithListsAlone = "first-of-no-call-with-lists-alone",
+    }
+}
 
-    /// The name in a report: a refusal of the kernel's goes by the kernel's kind.
-    pub fn name(self) -> String {
+impl KernelRejected {
+    /// The kernel's kind, under which the refusal is told.
+    pub fn kernel_kind(&self) -> KernelKind {
         match self {
-            Kind::KernelRejected(kind) => format!("{kind:?}"),
-            kind => format!("{kind:?}"),
-        }
-    }
-}
-
-/// One refusal. One word wide, so that it widens no frame.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Finding(Box<Found>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Found {
-    pub at: Place,
-    /// the innermost text that was being read
-    pub text: Option<crate::syntax::TmId>,
-    pub matter: Matter,
-    /// the blank or level that the refusal names as still open: a check that may wait is parked on it
-    pub open: Option<Meta>,
-    /// the abstract definitions that the refused comparison or head form was stuck on
-    pub waits_on: Vec<Item>,
-    /// the calls, innermost first, through whose arguments it came out
-    pub within: Vec<InACall>,
-    /// the recursive call and the column for whose blank it is refused: the blanks are then read (matches §11.2a)
-    pub blank_of_a_call: Option<(crate::syntax::TmId, u32)>,
-    /// of a comparison that waited: the written blanks for which it did
-    pub decided: Vec<Blank>,
-    /// of the cases and clauses out of which it came, the innermost first
-    pub asides: Vec<Aside>,
-    /// further refusals of the same declaration: other wrong fields or components, comparisons that waited and failed
-    pub also: Vec<Finding>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Aside {
-    /// the text is read in each case that a catch-all covers, and this is one
-    InACopy(of_match::Whole),
-    /// of the kernel's refusal of dropped text: something was open where that was read
-    WasKept(Place),
-    /// the type of the case names the subject of its `elim`, which has no motive
-    GoalNamesTheSubject(Var),
-    /// the types are those of this parameter of a block, which the name takes
-    OfABlocksParameter(Var),
-    /// the constructor is short of so many fields, and so a function whose parameters name no binder; its λ would fit
-    ItsLambdaFits(Thing, u32),
-    /// The recursive call at this place leaves out this argument of the function (`Thing::None`: it writes `_` at the argument of that
-    /// number, from 1), and what is forced there may be another thing at an instance. So none of the calls' blanks is read.
-    BlankIsNotFixed(Place, Thing, Thing, u32),
-}
-
-impl std::ops::Deref for Finding {
-    type Target = Found;
-    fn deref(&self) -> &Found {
-        &self.0
-    }
-}
-
-impl Finding {
-    #[cold]
-    pub fn new(at: Place, matter: impl Into<Matter>) -> Finding {
-        let matter = matter.into();
-        Finding(Box::new(Found {
-            at,
-            text: None,
-            matter,
-            open: None,
-            waits_on: Vec::new(),
-            within: Vec::new(),
-            blank_of_a_call: None,
-            decided: Vec::new(),
-            asides: Vec::new(),
-            also: Vec::new(),
-        }))
-    }
-
-    /// The run ends with no verdict on the text. `why` is fixed and short, and nothing goes by it.
-    #[cold]
-    pub fn declined(at: Place, why: &'static str) -> Finding {
-        Finding::new(at, Matter::Declined(why))
-    }
-
-    #[cold]
-    pub fn internal(at: Place, what: &'static str) -> Finding {
-        Internal::Invariant { what }.at(at)
-    }
-
-    /// It came out of this text, unless it names one further in.
-    #[cold]
-    pub fn in_text(mut self, text: Option<crate::syntax::TmId>) -> Finding {
-        self.0.text = self.0.text.or(text);
-        self
-    }
-
-    pub fn moved_to(mut self, at: Place) -> Finding {
-        self.0.at = at;
-        self
-    }
-
-    pub fn about(mut self, open: Meta) -> Finding {
-        self.0.open = Some(open);
-        self
-    }
-
-    pub fn for_a_blank(mut self, of: Option<(crate::syntax::TmId, u32)>) -> Finding {
-        self.0.blank_of_a_call = of;
-        self
-    }
-
-    pub fn waiting_on(mut self, items: Vec<Item>) -> Finding {
-        self.0.waits_on = items;
-        self
-    }
-
-    pub fn within(mut self, call: InACall) -> Finding {
-        self.0.within.push(call);
-        self
-    }
-
-    pub fn decided_by(mut self, blanks: Vec<Blank>) -> Finding {
-        self.0.decided = blanks;
-        self
-    }
-
-    pub fn aside(mut self, it: Aside) -> Finding {
-        self.0.asides.push(it);
-        self
-    }
-
-    pub fn and_also(mut self, others: impl IntoIterator<Item = Finding>) -> Finding {
-        for mut it in others {
-            let further = std::mem::take(&mut it.0.also);
-            self.0.also.extend([it].into_iter().chain(further));
-        }
-        self
-    }
-
-    /// It and the further ones.
-    pub fn each_alone(mut self) -> Vec<Finding> {
-        let mut all = std::mem::take(&mut self.0.also);
-        all.insert(0, self);
-        all
-    }
-
-    pub fn kind(&self) -> Kind {
-        self.matter.kind()
-    }
-
-    pub fn code(&self) -> &'static str {
-        self.matter.code()
-    }
-
-    /// Whether it is a comparison that waited and then failed.
-    pub fn is_late(&self) -> bool {
-        use BoundaryMismatch as B;
-        match &self.matter {
-            Matter::TypeMismatch(TypeMismatch::ComparisonFailedAfterWaiting { .. }) => true,
-            Matter::BoundaryMismatch(it) => match it {
-                B::BoundaryConditionFailedAfterWaiting { .. } => true,
-                B::DiffersFromTheBoundaryOfItsExtensionType { waited, .. }
-                | B::DiffersFromTheFacesOfItsSubtype { waited, .. }
-                | B::PartsDisagree { waited, .. }
-                | B::TextDiffersBetweenAlternatives { waited, .. }
-                | B::TubeDoesNotStartAtTheCap { waited, .. } => *waited,
-                _ => false,
-            },
-            _ => false,
-        }
-    }
-
-    pub fn is_declined(&self) -> bool {
-        matches!(self.matter, Matter::Declined(_))
-    }
-}
-
-/// A term, type, face or dimension that a finding shows: a number in [`Told::shown`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Shown(pub u32);
-
-/// A level that a finding shows: a number in [`Told::levels`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ShownLevel(pub u32);
-
-/// A blank of the task, by its number; [`Told::blanks`] says what it stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Blank(pub u32);
-
-/// A blank or a level blank.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Meta {
-    Blank(Blank),
-    Level(u32),
-}
-
-/// What the kernel said of a part that it refused: the number of its answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Said(pub u32);
-
-impl Said {
-    /// The kernel was not asked: the limit was met as the part was written.
-    pub const NOTHING: Said = Said(u32::MAX);
-}
-
-/// A name of the core's own table: a binder, label or level parameter of an item outside the group; [`Told::names`] spells it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Sym(pub u32);
-
-/// What a finding names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Thing {
-    /// a definition, data type, constructor, record, projection or tactic outside the group
-    Item(Item),
-    Decl(DeclId),
-    /// a constructor of a data type of the group
-    OwnCon(DeclId, u32),
-    Var(Var),
-    /// a declared record's field, by its row, as this projection takes it
-    Field(Item, TmId),
-    /// a name as the text writes it at this place
-    Written(Place),
-    /// a label or level parameter of the group's text
-    Text(Name),
-    Bare(Sym),
-    /// a written `{x …}`, or with `true` `⦃x …⦄`
-    Label(Name, bool),
-    /// the binder of an implicit argument, `{x}`
-    Implicit(Sym),
-    /// the binder of an instance argument, `⦃x⦄`
-    Instance(Sym),
-    /// a numbered component, `.3`
-    Position(u32),
-    /// a binder that has no name
-    None,
-}
-
-/// Why the unifier answered "different", where that is more than two rigid heads apart.
-pub type Why = Option<Box<Solvers>>;
-
-/// What meets the boundary of an extension type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Meets {
-    LambdasBody,
-    ClausesBody,
-    Section,
-    /// a path constructor that the expected type's binders expand
-    PathConstructorExpanded,
-}
-
-/// What a task ran out of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Limit {
-    Steps,
-    /// work beside evaluation, as `antt-terms` counts it
-    Toil,
-    /// of values
-    Bytes,
-    /// of one of a task's tables
-    Rows,
-    Stack,
-    /// a count has no number left
-    Ids,
-    /// the store of terms of `antt-terms`
-    Arena,
-    /// the system gives no more
-    Memory,
-    /// a definition's body is needed, and has not been given yet
-    Body,
-    /// of the work on the types of a data declaration, which is done once for all tasks; no option raises it
-    ForAll,
-}
-
-/// Where a task stood when a limit stopped it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Stopped {
-    pub steps: u64,
-    pub at: Option<Place>,
-    /// the type expected of that text and its own, if they were being compared
-    pub comparing: Option<(Shown, Shown)>,
-    /// blanks stood in them, which are shown as they are solved by now
-    pub with_blanks: bool,
-    /// two calls that the comparison had gone on to compute, the expected side first, and the steps that it took
-    pub computing: Option<(Shown, Shown, u64)>,
-    /// the text of the comparison that had been put off and was being run again
-    pub again: Option<Place>,
-    /// what a tactic was deciding, by its number in `Made::remarks`
-    pub doing: Option<u32>,
-}
-
-/// What a blank stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlankOrigin {
-    /// `?`, `?name` or `{! e !}`
-    Hole,
-    /// `_`
-    Written,
-    /// the stand-in for the term at the blank's place, whose check waits
-    StandIn,
-    /// an omitted implicit or instance argument; `by_result`: only the result type determines it
-    Implicit {
-        head: Thing,
-        binder: Thing,
-        by_result: bool,
-    },
-    /// an omitted implicit field
-    Field { con: Thing, field: Thing },
-    /// a parameter or index of the type that a constructor states for itself; `applied`: as it is applied, not for its whole type
-    StatedByCon {
-        con: Thing,
-        part: Thing,
-        applied: bool,
-    },
-    /// a parameter, index or component of the type to which `from` was refined
-    Refined { from: Blank, part: Thing },
-    /// what is left of `from` after pruning; `on_behalf`: the blank whose scope forced it, none for an intersection
-    Pruned {
-        from: Blank,
-        on_behalf: Option<Blank>,
-    },
-    /// a field of `from`, which was split
-    Component { from: Blank, field: Thing },
-    /// the term of a tactic's call
-    Called { tactic: Thing },
-    /// the type of an unannotated binder, or of a `let` or `where` binding
-    TypeOfBinder { binder: Thing },
-}
-
-/// What a level blank stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LevelOrigin {
-    /// an omitted level argument
-    Argument { head: Thing, param: Thing },
-    /// a level parameter of the data type `of`, in the type that a constructor states for itself
-    StatedByCon { con: Thing, of: Thing, param: Thing },
-    /// `_` in a level
-    Written,
-    /// the universe of this blank or hole, which stands for a type
-    UniverseOf(Blank),
-    /// the universe in which a written motive lands
-    OfAMotive,
-    /// the universe of a form that stands as a type: "system", "`elim`", "composition"
-    OfAForm(&'static str),
-}
-
-/// Why a comparison still waits at the horizon (spec 5.3, 5.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Blocked {
-    Hole,
-    NotAPattern,
-    NonLinear,
-    UnderFace(Shown),
-    UnfoldedSince,
-    Occurs,
-    Scope,
-    ScopeUnread,
-    OccursUnread,
-    PruningTypeIllFormed,
-    LevelNonUnitary,
-    FlexFlex,
-    TermWaits,
-    TypeNotKnown,
-    StuckElimination,
-    NotInvertible,
-}
-
-/// A comparison that still waits at the horizon.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Waiting {
-    pub at: Place,
-    pub sides: SidesThatWaited,
-    pub why: Blocked,
-    pub on: Vec<Meta>,
-    /// of a boundary: those of `on` that only the demanded side names
-    pub demanded: Vec<Meta>,
-    /// the stand-in that is let through when it has held
-    pub guards: Option<Blank>,
-    /// the text whose rule asked for it
-    pub by: Option<Place>,
-    /// it holds something against a boundary
-    pub of_a_boundary: bool,
-    /// it comes of a tactic's choice, which may not decide what it waits for
-    pub chosen: bool,
-}
-
-/// What is still open at the horizon. A declaration with one is `Unsolved`, at the first one's place.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unsolved {
-    pub open: Meta,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BlankTold {
-    pub at: Place,
-    pub origin: BlankOrigin,
-    /// its type, in the context where it was made; none if it is solved, not shown, and no part of it is open
-    pub ty: Option<Shown>,
-    /// how many of the last entries there are lets, for which a term that names the blank gives nothing
-    pub lets: u32,
-    /// of one that is solved, and stands in a refusal's terms for its solution
-    pub solution: Option<Shown>,
-    /// it is open, and the text owes it
-    pub owed: bool,
-    /// a written blank that is still open, whose type and context were not handed over, because many blanks stand as types
-    pub one_of_many: bool,
-    /// the levels of that context which it does not read, rising
-    pub dead: Vec<u32>,
-    /// the text at whose check it was solved
-    pub solved_at: Option<Place>,
-    /// of a stand-in, what its check waits for
-    pub waits_for: Option<Meta>,
-    /// whether a comparison of that check has failed
-    pub failed: bool,
-    /// and the term for which it stands, if that is built
-    pub behind: Option<Shown>,
-}
-
-/// A context in which terms are shown: the number of its last step in [`Told::steps`]; none for the empty one.
-pub type Context = Option<u32>;
-
-/// How a context comes from the one before it. The terms of a step are over the context before it. A level counts the `Bind`s from the
-/// outermost.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step<T> {
-    /// One more entry; with a value, a `let`. `name`: what the kernel's binder is called. `var`: the written binder, if there is one.
-    Bind {
-        var: Option<Var>,
-        name: Sym,
-        ty: T,
-        value: Option<T>,
-        /// the type is the term that the text wrote
-        stated: bool,
-        /// a `⦃x⦄` that the text does not write
-        inserted: bool,
-    },
-    /// the written variable is that entry
-    Rename { var: Var, level: u32 },
-    /// the written variable stands for a term, with no entry of its own
-    Solved { var: Var, term: T, ty: T },
-    /// the written variable has no entry here
-    NoEntry { var: Var },
-    /// the written variable is the subject of an `elim` around, which its cases may not name
-    OutOfReach { var: Var },
-    /// one clause of a cofibration, or symbols, is assumed
-    Assume { face: T },
-    /// for display alone
-    Mark(Mark<T>),
-}
-
-/// What is told of entries so that goals and refusals read as the text does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Mark<T> {
-    /// the names of a clause or case have just been bound
-    Leaf(Box<Leaf<T>>),
-    /// what the hypotheses give
-    Calls(Calls<T>),
-    /// a function of a `where` block is in scope from here on, as this term: a definition, or an ascription, at variables and proofs
-    Helper { decl: DeclId, call: T },
-    /// an `open` line of a `where` block: the value, its type, and the projection for each name
-    Opened {
-        decl: DeclId,
-        value: T,
-        ty: T,
-        fields: Vec<T>,
-    },
-    /// the `_` of a pattern at this place passes over the entry, which may be among the next
-    PassedOver(u32, Place),
-    /// the entry stands for the open place of a section
-    SectionsPlace(u32),
-    /// the entry stands for this function of the group while its clauses are read
-    Function { level: u32, decl: DeclId },
-    /// the signature's name for the argument that is bound next
-    Argument(Sym),
-    /// the text has come into the term of this node, which was read for a host
-    Guest(TmId),
-    /// the symbols that are assumed next are those of an `unfold … in`
-    Form,
-    /// the text is the type of a parameter of the block of this number
-    Header(u32),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Leaf<T> {
-    /// the level of the match's first own binder, and of the first `let` of a name
-    pub own: [u32; 2],
-    /// the binders that the match has left behind
-    pub gone: Vec<u32>,
-    /// The levels of the hypotheses that no pattern names. `Some(Some(x))`: it is of the field `x`; `Some(None)`: it is the record of
-    /// hypotheses.
-    pub unnamed: Vec<(u32, Option<Option<Sym>>)>,
-    /// the `let`s that name a hypothesis
-    pub named: Vec<u32>,
-    /// where a `_` passes over a binder
-    pub blanks: Vec<(u32, Place)>,
-    /// what the signature calls the function's arguments, each with the variable that it is here; none in a case of an `elim`
-    pub arguments: Option<Vec<(Sym, Option<u32>)>>,
-    /// the catch-all of which this is a copy
-    pub copy_of: Option<Place>,
-    /// of binders that are gone and still named: the variable, and what it is now
-    pub now: Vec<[T; 2]>,
-}
-
-/// Each hypothesis at any arguments, with the call whose value it is: two terms, each under so many λs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Calls<T> {
-    pub function: u32,
-    pub hypotheses: Vec<u32>,
-    pub pairs: Vec<([T; 2], u32)>,
-}
-
-impl<T> Calls<T> {
-    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Calls<U> {
-        let pairs = self.pairs.into_iter().map(|(it, n)| (it.map(&mut f), n));
-        Calls {
-            function: self.function,
-            hypotheses: self.hypotheses,
-            pairs: pairs.collect(),
-        }
-    }
-}
-
-impl<T> Mark<T> {
-    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Mark<U> {
-        match self {
-            Mark::Leaf(it) => Mark::Leaf(Box::new(Leaf {
-                own: it.own,
-                gone: it.gone,
-                unnamed: it.unnamed,
-                named: it.named,
-                blanks: it.blanks,
-                arguments: it.arguments,
-                copy_of: it.copy_of,
-                now: it.now.into_iter().map(|it| it.map(&mut f)).collect(),
-            })),
-            Mark::Calls(it) => Mark::Calls(it.map(f)),
-            Mark::Helper { decl, call } => Mark::Helper {
-                decl,
-                call: f(call),
-            },
-            Mark::Opened {
-                decl,
-                value,
-                ty,
-                fields,
-            } => Mark::Opened {
-                decl,
-                value: f(value),
-                ty: f(ty),
-                fields: fields.into_iter().map(f).collect(),
-            },
-            Mark::PassedOver(level, at) => Mark::PassedOver(level, at),
-            Mark::SectionsPlace(level) => Mark::SectionsPlace(level),
-            Mark::Function { level, decl } => Mark::Function { level, decl },
-            Mark::Argument(name) => Mark::Argument(name),
-            Mark::Guest(node) => Mark::Guest(node),
-            Mark::Form => Mark::Form,
-            Mark::Header(k) => Mark::Header(k),
-        }
-    }
-}
-
-/// What the handles of a group's findings, goals and open blanks stand for. `T`: a term as the group hands it back; `L`: a level.
-#[derive(Clone, Debug)]
-pub struct Told<T, L> {
-    /// each with the context before it
-    pub steps: Vec<(Context, Step<T>)>,
-    /// each term with its context, and how many more binders, which have no names, it stands under
-    pub shown: Vec<(T, Context, u32)>,
-    /// of those binders: each that is a dimension or, with the mark, a cofibration, the outermost as 0
-    pub atoms: Vec<(Shown, u32, bool)>,
-    pub levels: Vec<L>,
-    /// by their numbers
-    pub blanks: Vec<BlankTold>,
-    /// by their numbers, each with whether it is open
-    pub level_blanks: Vec<(Place, LevelOrigin, bool)>,
-    /// what those that are not open have come to
-    pub solved_levels: Vec<(u32, L)>,
-    /// of each head for one of whose omitted level arguments a blank was made, all of those
-    pub level_lists: Vec<(Place, Vec<L>)>,
-    /// how the implicit places of the `where` functions are determined
-    pub determined: Vec<(DeclId, Vec<Option<crate::rows::How>>)>,
-    /// each level blank that was made for the data type by which this blank was solved
-    pub refined_levels: Vec<(u32, Blank)>,
-    /// each blank that was pruned, with the blank whose scope forced it; none for an intersection
-    pub narrowed: Vec<(Blank, Option<Blank>)>,
-    /// of an `elim` with no subject, the binders of the signature from there on; none for an explicit one
-    pub ahead: Vec<(TmId, Vec<Option<Thing>>)>,
-    pub names: Vec<(Sym, Box<str>)>,
-    /// the comparisons that still wait, in the order of posting
-    pub waiting: Vec<Waiting>,
-    /// what was served for a recursive call, and the call as it is written
-    pub served: Vec<[Shown; 2]>,
-    /// what text in the place of a hole may decide, each with that hole
-    pub of_holes: Vec<(Meta, Blank)>,
-    /// a guess for each blank that is open, if with them nothing is left open
-    pub fits: Vec<(Blank, Shown)>,
-    /// the definitions whose bodies were read, by their ids on the wire
-    pub bodies_read: Vec<u32>,
-    /// each omitted `⦃binder⦄` of a head that was filled: what with, where, the head and the binder
-    pub looked_up: Vec<(Shown, Place, [Thing; 2])>,
-}
-
-impl<T, L> Default for Told<T, L> {
-    fn default() -> Self {
-        let (steps, shown, levels) = (Vec::new(), Vec::new(), Vec::new());
-        let (blanks, level_blanks, names) = (Vec::new(), Vec::new(), Vec::new());
-        Told {
-            steps,
-            shown,
-            atoms: Vec::new(),
-            levels,
-            blanks,
-            level_blanks,
-            solved_levels: Vec::new(),
-            level_lists: Vec::new(),
-            determined: Vec::new(),
-            refined_levels: Vec::new(),
-            narrowed: Vec::new(),
-            ahead: Vec::new(),
-            names,
-            waiting: Vec::new(),
-            served: Vec::new(),
-            of_holes: Vec::new(),
-            fits: Vec::new(),
-            bodies_read: Vec::new(),
-            looked_up: Vec::new(),
-        }
-    }
-}
-
-/// A handle that a finding holds.
-#[derive(Clone, Copy)]
-pub enum Held {
-    Shown(Shown),
-    Level(ShownLevel),
-    Meta(Meta),
-    Sym(Sym),
-}
-
-pub trait Holds {
-    /// Each handle in it.
-    fn each(&self, f: &mut dyn FnMut(Held));
-}
-
-macro_rules! holds {
-    (nothing: $($plain:ty),*; within: $($box:ident),*; $($ty:ty, $it:ident, $f:ident => $each:expr;)*) => {
-        $(impl Holds for $plain {
-            fn each(&self, _: &mut dyn FnMut(Held)) {}
-        })*
-        $(impl<T: Holds> Holds for $box<T> {
-            fn each(&self, f: &mut dyn FnMut(Held)) {
-                self.iter().for_each(|it| it.each(f))
+            KernelRejected::DeadFaceOfAnExtensionType { .. } => KernelKind::ExtBoundaryScope,
+            KernelRejected::DerivedDefinitionAtTooLargeALevel { .. } => KernelKind::LevelTooLarge,
+            KernelRejected::DerivedDefinitionMetALimit { .. } => KernelKind::ResourceLimit,
+            KernelRejected::PreparingTheDerivedDefinitionsMetALimit { .. } => {
+                KernelKind::ResourceLimit
             }
-        })*
-        $(impl Holds for $ty {
-            fn each(&self, $f: &mut dyn FnMut(Held)) {
-                let $it = self;
-                $each
+            KernelRejected::ElaborationMetALimit { .. } => KernelKind::ResourceLimit,
+            KernelRejected::EmptySystemAtAPartialType { .. } => KernelKind::CofibrationNotEntailed,
+            KernelRejected::EmptySystemWhereOneMustBeDefined { .. } => {
+                KernelKind::CofibrationNotEntailed
             }
-        })*
-    };
-}
-
-holds! {
-    nothing: u32, u64, bool, &'static str, str, Place, Said, Limit, Meets, KernelKind;
-    within: Option, Vec;
-    Shown, it, f => f(Held::Shown(*it));
-    Stopped, it, f => { it.comparing.each(f); it.computing.map(|it| (it.0, it.1)).each(f) };
-    ShownLevel, it, f => f(Held::Level(*it));
-    Blank, it, f => f(Held::Meta(Meta::Blank(*it)));
-    Meta, it, f => f(Held::Meta(*it));
-    Thing, it, f => if let Thing::Bare(n) | Thing::Implicit(n) | Thing::Instance(n) = *it { f(Held::Sym(n)) };
-    Finding, it, f => { it.matter.each(f); it.open.each(f); it.within.each(f); it.decided.each(f); it.asides.each(f); it.also.each(f) };
-    Aside, it, f => if let Aside::InACopy(it) = it { it.each(f) };
-    Blocked, it, f => if let Blocked::UnderFace(face) = it { face.each(f) };
-    Waiting, it, f => { it.sides.each(f); it.why.each(f); it.on.each(f); it.guards.each(f) };
-    Unsolved, it, f => it.open.each(f);
-    BlankOrigin, it, f => match it {
-        BlankOrigin::Hole | BlankOrigin::Written | BlankOrigin::StandIn => {}
-        BlankOrigin::Implicit { head: a, binder: b, .. }
-        | BlankOrigin::Field { con: a, field: b }
-        | BlankOrigin::StatedByCon { con: a, part: b, .. } => { a.each(f); b.each(f) }
-        BlankOrigin::Refined { from, part: b } | BlankOrigin::Component { from, field: b } => { from.each(f); b.each(f) }
-        BlankOrigin::Pruned { from, on_behalf } => { from.each(f); on_behalf.each(f) }
-        BlankOrigin::Called { tactic: a } | BlankOrigin::TypeOfBinder { binder: a } => a.each(f),
-    };
-    LevelOrigin, it, f => match it {
-        LevelOrigin::Argument { head: a, param: b } => { a.each(f); b.each(f) }
-        LevelOrigin::StatedByCon { con, of, param } => { con.each(f); of.each(f); param.each(f) }
-        LevelOrigin::UniverseOf(b) => b.each(f),
-        LevelOrigin::Written | LevelOrigin::OfAMotive | LevelOrigin::OfAForm(_) => {}
-    };
-}
-
-impl<T: Holds + ?Sized> Holds for Box<T> {
-    fn each(&self, f: &mut dyn FnMut(Held)) {
-        (**self).each(f)
+            KernelRejected::FaceMentionsACofibrationVariable { .. } => KernelKind::ExtBoundaryScope,
+            KernelRejected::FaceMentionsAnOuterDimension { .. } => KernelKind::ExtBoundaryScope,
+            KernelRejected::FacesDoNotCoverAPartialType { .. } => {
+                KernelKind::CofibrationNotEntailed
+            }
+            KernelRejected::FacesDoNotCoverBranchesOfAPartialType { .. } => {
+                KernelKind::CofibrationNotEntailed
+            }
+            KernelRejected::FacesDoNotCoverTheContext { .. } => KernelKind::CofibrationNotEntailed,
+            KernelRejected::FacesDoNotCoverWhereOneMustBeDefined { .. } => {
+                KernelKind::CofibrationNotEntailed
+            }
+            KernelRejected::HcomInAPretype { .. } => KernelKind::NotKan,
+            KernelRejected::RefusedByTheKernel { refused, .. } => refused.kind,
+            KernelRejected::VinAtAnotherDimension { .. } => KernelKind::ExpectedVType,
+            KernelRejected::VprojAtAnotherDimension { .. } => KernelKind::TypeMismatch,
+        }
     }
 }
-
-impl<A: Holds, B: Holds> Holds for (A, B) {
-    fn each(&self, f: &mut dyn FnMut(Held)) {
-        self.0.each(f);
-        self.1.each(f)
-    }
-}
-
-macro_rules! shapes {
-    () => {};
-    ($(#[$doc:meta])* struct $name:ident { $($(#[$fdoc:meta])* $field:ident : $ty:ty,)* } $($rest:tt)*) => {
-        $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub struct $name { $($(#[$fdoc])* pub $field: $ty,)* }
-        impl super::Holds for $name {
-            fn each(&self, f: &mut dyn FnMut(super::Held)) {
-                $(self.$field.each(f);)*
-            }
-        }
-        super::shapes! { $($rest)* }
-    };
-    ($(#[$doc:meta])* copy enum $name:ident { $($(#[$vdoc:meta])* $variant:ident,)* } $($rest:tt)*) => {
-        $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum $name { $($(#[$vdoc])* $variant,)* }
-        impl super::Holds for $name {
-            fn each(&self, _: &mut dyn FnMut(super::Held)) {}
-        }
-        super::shapes! { $($rest)* }
-    };
-    ($(#[$doc:meta])* enum $name:ident { $($(#[$vdoc:meta])* $variant:ident $({ $($field:ident : $ty:ty),* })?,)* } $($rest:tt)*) => {
-        $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub enum $name { $($(#[$vdoc])* $variant $({ $($field: $ty),* })?,)* }
-        impl super::Holds for $name {
-            fn each(&self, _f: &mut dyn FnMut(super::Held)) {
-                match self { $($name::$variant $({ $($field),* })? => { $($($field.each(_f);)*)? })* }
-            }
-        }
-        super::shapes! { $($rest)* }
-    };
-}
-
-macro_rules! matters {
-    ($($kind:ident { $($(#[$doc:meta])* $variant:ident = $code:literal $({ $($field:ident : $ty:ty),* })?,)* })*) => {
-        $(
-            #[derive(Clone, Debug, PartialEq, Eq)]
-            pub enum $kind { $($(#[$doc])* $variant $({ $($field: $ty),* })?,)* }
-
-            impl $kind {
-                pub fn code(&self) -> &'static str {
-                    match self { $($kind::$variant { .. } => $code,)* }
-                }
-
-                #[cold]
-                pub fn at(self, at: Place) -> Finding {
-                    Finding::new(at, self)
-                }
-            }
-
-            impl super::Holds for $kind {
-                fn each(&self, _f: &mut dyn FnMut(super::Held)) {
-                    match self { $($kind::$variant $({ $($field),* })? => { $($($field.each(_f);)*)? })* }
-                }
-            }
-
-            impl From<$kind> for Matter {
-                fn from(it: $kind) -> Matter {
-                    Matter::$kind(it)
-                }
-            }
-        )*
-
-        /// What was found.
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub enum Matter {
-            $($kind($kind),)*
-            /// what a tactic's own code found, by its number in `Made::nos`
-            ByATactic { kind: Kind, answer: u32 },
-            /// the scope pass's refusal of this number ([`crate::syntax::Tm::Refused`]); whoever words it has its own kind
-            BySession(u32),
-            /// a refusal of the match compiler's
-            OfAMatch { kind: Kind, code: &'static str, whole: Option<super::of_match::Whole> },
-            /// the run ends with no verdict on the text
-            Declined(&'static str),
-        }
-
-        impl super::Holds for Matter {
-            fn each(&self, f: &mut dyn FnMut(super::Held)) {
-                match self {
-                    $(Matter::$kind(it) => it.each(f),)*
-                    Matter::OfAMatch { whole, .. } => whole.each(f),
-                    _ => {}
-                }
-            }
-        }
-
-        impl Matter {
-            pub fn kind(&self) -> Kind {
-                match self {
-                    $(Matter::$kind(_it) => super::kind_of!($kind, _it),)*
-                    Matter::ByATactic { kind, .. } | Matter::OfAMatch { kind, .. } => *kind,
-                    Matter::BySession(_) => Kind::Scope,
-                    Matter::Declined(_) => Kind::NotYetSupported,
-                }
-            }
-
-            pub fn code(&self) -> &'static str {
-                match self {
-                    $(Matter::$kind(it) => it.code(),)*
-                    Matter::ByATactic { .. } => "by-a-tactic",
-                    Matter::BySession(_) => "by-the-session",
-                    Matter::OfAMatch { code, .. } => code,
-                    Matter::Declined(_) => "declined",
-                }
-            }
-        }
-    };
-}
-
-macro_rules! kind_of {
-    (KernelRejected, $it:ident) => {
-        Kind::KernelRejected($it.kernel_kind())
-    };
-    ($kind:ident, $it:ident) => {
-        Kind::$kind
-    };
-}
-
-use {kind_of, matters, shapes};

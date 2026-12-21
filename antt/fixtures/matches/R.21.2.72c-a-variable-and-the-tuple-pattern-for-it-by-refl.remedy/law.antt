@@ -1,13 +1,10 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, E, c, f, f2
-
--- each clause of each function holds by refl
-abbrev pub k1 : (m : ℕ) → Id ℕ (f (m , m) (c m)) m
-k1 m = refl
-abbrev pub k2 : (m : ℕ) → Id ℕ (f2 (m , m) (c m)) m
-k2 m = refl
--- and the lemma with the tuple pattern
-abbrev pub s3 : (p : ℕ × ℕ) (e : E p) → Id ℕ (f p e) (f2 p e)
-s3 (a , b) (c m) = refl
+{
+ "functions": [
+  "s1"
+ ],
+ "verdict": "admitted",
+ "row": "21.2.72c",
+ "derivation": "Case c: p ≔ (m , m) by one J; the goal is then Id ℕ (f (m , m) (c m)) (f2 (m , m) (c m)), whose two sides compute to m.",
+ "term_by": "none",
+ "remedy_of": "R.21.2.72c-a-variable-and-the-tuple-pattern-for-it-by-refl"
+}

@@ -1,261 +1,253 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2026 Aaron Liu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov
+-- Authors: Aaron Liu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ultrafilters
+-- # Cardinality of Ultrafilters
 --
--- An ultrafilter is a minimal (maximal in the set order) proper filter.
--- In this file we define
---
--- * `Filter.hyperfilter`: the ultrafilter extending the cofinite filter.
+-- We prove there are `# 2 ^ (# 2 ^ ♯ᶜ α)` ultrafilters on an infinite type `α`.
 
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Order use basics, orders
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
+from mathlib.Algebra.Arithmetic.NatCast use #◌, #⟨◌⟩
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Data use basics, cardinals, complete_lattices, filters, sets
+use mathlib.Logic.Equiv.Defs.Equiv
 use mathlib.Order.Filter.Basic.NeBot
-from mathlib.Order.Filter.Cofinite use Filter-cofinite_ne_bot, cofinite
-from mathlib.Order.Filter.Defs use
-    Eventuallyᵖ, Filter, Filter-has_bot, Filter-has_membership, Filter-has_pure,
-    Filter-partial_order, Tendsto, ∀ᶠ
-from mathlib.Order.Filter.Ultrafilter.Defs use
-    Ultrafilter, Ultrafilter-coded, Ultrafilter-has_membership, Ultrafilter-has_pure
-from mathlib.Order.Max use IsBot, IsTop
-use mathlib.Order.Max.IsBot
-use mathlib.Order.Max.IsTop
+from mathlib.Order.Filter.Map use Filter-map_ne_bot
+from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter, Ultrafilter-coded, Ultrafilter-has_pure
+from mathlib.Order.SymmDiff use ◌∆◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded', by_em, dec_iff, enc_iff, iff_by, in_iff, le_of_le_of_eq, logic, obtain,
-    or_elim, or_inl, or_inr, refl, subst, sym, via_iff, Ω, ℕ, ∃, ∃ᵖ, ∥∥₁_map, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∉◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, by_em, in_and, in_exists, in_not, nonempty_elim, obtain, or_elim, out_eq, out_not,
+    refl, subst, sym, ¬ᵖ◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finite, Finset, Finset-set_like-coe, Infinite, Nat-infinite, Nat-preorder, PartialOrder, Set,
-    Set-boolean_algebra, Set-has_compl, Set-has_le, Set-has_membership, Set-inhabited, Surjective,
-    compl-compl, exists_constᵖ, exists_propᵖ, false-and, nonempty_of_inhabited, set_of, true-and,
-    ⊥ₒ, ⋃∈, pure⟨◌⟩, ⋂₀◌, ⋃₀◌, ◌ᶜ, ◌⊆◌
-from std.Logic use ◌≢◌
-
-pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Filter use OrderBot-at_bot-eq, OrderTop-at_top-eq
+    Bijectiveᵖ, BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order, DecidableEq,
+    Disjointᵖ, Equiv-equiv_like-coe, Finite, Finset, Finset-coded, Finset-infinite, Finset-set_like,
+    Infinite, Set, Set-distrib_lattice, classical_pred, finite_prop, i_inf-range, ite-eq_left,
+    ite-eq_right, le_antisymm, max_self, pure, set_of, ifᶜ◌then◌else◌, ⋂₀◌, ⋃◌, ◌ᶜ, ◌⊆◌, ⨅◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use Filter, Filter-coded, Filter-complete_lattice, NeBot, 𝓟◌
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, Cardinal-has_pow, ♯ᶜ◌
+use mathlib.Tactic.Contrapose.Contrapose
+pub mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Arithmetic.Cardinal use mk-Finset_of_Infinite, mul-mk-eq-max
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use eq, lift-eq-id, mk-prod, mk_congr
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use mk-Set, mk-le_of_Injective
+mod Disjoint where
+  pub from mathlib.Order.Disjoint.Disjoint use mono, ne
+  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_left, compl_right
+mod Filter where
   pub from mathlib.Order.Filter.Bases.Finite.Filter use generate-NeBot_iff
-  pub from mathlib.Order.Filter.Basic.Filter use compl-not_mem
-  pub from mathlib.Order.Filter.Cofinite.Filter use Disjoint-cofinite_right
-  pub from mathlib.Order.Filter.Defs.Filter use has_pure, univ-mem
-  pub from mathlib.Order.Filter.Map.Filter use le-pure_iff
-  pub from mathlib.Order.Filter.Ultrafilter.Defs.Filter use le_iff_Ultrafilter
-  unfoldable pub from mathlib.Order.Filter.Basic.Filter use generate
+  pub from mathlib.Order.Filter.Basic.Filter use
+      Disjoint-iff, generate-eq-bi_inf, mem-i_inf_of_mem, mem-principal_self, principal-Injective,
+      sets-Injective
+  pub from mathlib.Order.Filter.Defs.Filter use map
+  pub from mathlib.Order.Filter.Finite.Filter use principal-Surjective
+  pub from mathlib.Order.Filter.Map.Filter use Disjoint-map
+mod Finset where
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image, mem-image_of_mem
 
-  pub mod GenerateSets where
-    pub from mathlib.Order.Filter.Basic.Filter.GenerateSets use basic
-
-pub mod Nat where
-  pub from mathlib.Order.Filter.Cofinite.Nat use cofinite-eq-at_top
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-pub mod Set where
+mod Set where
   pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use not_mem-emptyᵖ
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use exists_mem-image
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iffᵖ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      bi_union_of_singleton, s_union-empty, s_union-image, s_union-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-univᵖ
-  pub from mathlib.Order.SetNotation.Set use mem-i_unionᵖ
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Finite.Lattice.Set use finite-i_union
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_inter, s_inter-image, s_inter_mono
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_union₂
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-of_pred, mem-univ
+  pub from mathlib.Data.Set.SymmDiff.Set use mem-symm_diff, symm_diff-Nonempty
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
-        coe-to_finset, image, induction_on, to_finset, univ
-    pub from mathlib.Order.Filter.Cofinite.Set.Finite use compl-mem-cofinite
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use mem-to_finset, singleton, to_finset
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use bi_union'
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use iff_comap
-
-pub mod Ultrafilter where
+mod Ultrafilter where
+  pub from mathlib.Order.Filter.Ultrafilter.Basic.Ultrafilter use pure-Surjective
   pub from mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter use
-      Disjoint-iff_not-le, compl-mem_iff_not_mem, empty-not_memᵖ, eq_of_le, has_pure, mem-coe,
-      ne_bot, of, of_le, union-mem_iffᵖ
-  unfoldable pub from mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter use of_compl_not_mem_iff
+      coe-Injective, has_pure, ne_bot, of, of_le, pure-Injective
 
-pub mod Ultrafilter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub Finite-s_union-mem_iff : {f : Ultrafilter α} {s : Set (Set α)} (hs : Set.Finite s)
-        → ⋃₀ s ∈ f ↔ ∃ λ (t : Set α). t ∈ s × t ∈ f
-    Finite-s_union-mem_iff {f} {s} hs = dec_iff (
-        Set.Finite.induction_on {motive = λ x _. El (⋃₀ x ∈ᵖ f ↔ᵖ ∃ᵖ λ t. t ∈ᵖ x ∧ᵖ t ∈ᵖ f)} s hs
-          (simp (Set.s_union-empty, empty-not_memᵖ, Set.not_mem-emptyᵖ, false-and, exists_constᵖ)
-            (in_iff (λ x. x) λ x. x))
-          λ a r _ _ ih.
-            simp (Set.s_union-insert, union-mem_iffᵖ, Set.mem-insert_iffᵖ)
-              (enc_iff (I a r (dec_iff ih))))
-      where
-        I : (a : Set α) (r : Set (Set α))
-            → (⋃₀ r ∈ f ↔ ∃ λ (t : Set α). t ∈ r × t ∈ f)
-            → (a ∈ f ∨₁ ⋃₀ r ∈ f) ↔ ∃ λ t. (t ≡ a ∨₁ t ∈ r) × t ∈ f
-        I a r h =
-            (λ g.
-                or_elim g (λ b. ∣ (a, (or_inl refl, b)) ∣₁)
-                  λ b. ∥∥₁_map (h.0 b) λ (t, q). (t, (or_inr q.0, q.1)),
-              λ g. obtain g λ t q.
-                or_elim q.0 (λ e. or_inl (subst (λ y. y ∈ f) e q.1))
-                  λ b. or_inr (h.1 (∣ (t, (b, q.1)) ∣₁)))
+pub mod Cardinal where
+  pub mk-Ultrafilter_of_Finite {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → ♯ᶜ (Ultrafilter α) ≡ ♯ᶜ α
+  unfolding Bijectiveᵖ
+  mk-Ultrafilter_of_Finite = sym (mk_congr (
+        Equiv.of_bijective (pure ⦃i = Ultrafilter.has_pure⦄)
+          (in_and Ultrafilter.pure-Injective Ultrafilter.pure-Surjective)))
 
-    pub Finite-bi_union-mem_iff {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {f : Ultrafilter α} {is : Set β} {s : β → Set α}
-        (his : Set.Finite is)
-        → ⋃∈ is s ∈ f ↔ ∃ λ (i : β). i ∈ is × s i ∈ f
-    Finite-bi_union-mem_iff {is} {s} his =
-        rw (← Set.s_union-image s is)
-          let A = Finite-s_union-mem_iff (Set.Finite.image s his) in
-            let B = Set.exists_mem-image in
-            (λ h.
-                ∥∥₁_map (B.0 (∥∥₁_map (A.0 h) λ (t, (a, b)). (t, (a, b))))
-                  λ (i, (a, b)). (i, (a, b)),
-              λ h.
-                A.1
-                  (∥∥₁_map (B.1 (∥∥₁_map h λ (i, (a, b)). (i, (a, b)))) λ (t, (a, b)). (t, (a, b))))
+  pub mk-Filter_of_Finite {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → ♯ᶜ (Filter α) ≡ # 2 ^ ♯ᶜ α
+  unfolding Bijectiveᵖ
+  mk-Filter_of_Finite =
+      sym (mk_congr
+        (Equiv.of_bijective 𝓟◌ (in_and Filter.principal-Injective Filter.principal-Surjective)))
+      ∙ mk-Set
 
-    pub Eventually-exists_mem_iff {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {f : Ultrafilter α} {is : Set β} {P : β → α → Ω}
-        (his : Set.Finite is)
-        → ∀ᶠ f.to_filter (λ i. ∃ᵖ λ (a : β). a ∈ᵖ is ∧ᵖ P a i)
-          ↔ ∃ λ (a : β). a ∈ is × ∀ᶠ f.to_filter (P a)
-    unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-    Eventually-exists_mem_iff {β} {f} {is} {P} his =
-        via_iff (Finite-bi_union-mem_iff {f = f} {s = P} his) (
-          rw
-            (← Set.ext {a = set_of λ i. ∃ᵖ λ (a : β). a ∈ᵖ is ∧ᵖ P a i} {b = ⋃∈ is P} λ x. iff_by (
-              simp (Set.mem-i_unionᵖ,
-                λ (i : β). Set.mem-i_unionᵖ ⦃cι = El-coded' (i ∈ᵖ is)⦄ {x = x} {s = λ _. P i},
-                λ (i : β). exists_propᵖ {b = x ∈ᵖ P i} {a = i ∈ᵖ is}))))
+unfoldable pub inter_pair {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set α) → Set (Finset α × Finset (Finset α))
+inter_pair s = set_of λ p. Finset.filter (◌∈ᵖ s) ⦃dp = classical_pred⦄ p.0 ∈ᵖ p.1
 
-    pub Eventually-exists_iff {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃finβ : Finite β⦄ {f : Ultrafilter α} {P : β → α → Ω}
-        → ∀ᶠ f.to_filter (λ i. ∃ᵖ λ (a : β). P a i) ↔ ∃ λ (a : β). ∀ᶠ f.to_filter (P a)
-    Eventually-exists_iff {f} {P} =
-        simp (Set.mem-univᵖ, true-and, logic) at
-          (Eventually-exists_mem_iff {f = f} {P = P} Set.Finite.univ)
+unfoldable pub inter_pairs_filter {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set (Set α)) → Filter (Finset α × Finset (Finset α))
+inter_pairs_filter {α} s = ⨅ λ (t : Set α). 𝓟 (ifᶜ t ∈ᵖ s then inter_pair t else (inter_pair t) ᶜ)
 
-    pub eq-pure_of_Finite-mem : {f : Ultrafilter α} {s : Set α} (h : Set.Finite s) (h' : s ∈ f)
-        → ∃ λ (x : α). x ∈ s × f ≡ pure⟨ has_pure ⟩ x
-    unfolding of_compl_not_mem_iff
-    eq-pure_of_Finite-mem {s} h h' =
-        let h2 = rw (← Set.bi_union_of_singleton s) at h' in
-        obtain ((Finite-bi_union-mem_iff h).0 h2)
-          λ a p. ∣ (a, (p.0, eq_of_le (Filter.le-pure_iff.1 (mem-coe.1 p.1)))) ∣₁
+instance pub inter_pairs_filter_ne_bot {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set (Set α)) → NeBot (inter_pairs_filter s)
+unfolding Set.range inter_pair inter_pairs_filter ◌≤ᵖ◌
+inter_pairs_filter_ne_bot {α} s =
+    subst NeBot (Filter.generate-eq-bi_inf (Set.range F) ∙ i_inf-range)
+      (Filter.generate-NeBot_iff.1 M)
+  where
+    F : Set α → Set (Finset α × Finset (Finset α))
+    F t = ifᶜ t ∈ᵖ s then inter_pair t else inter_pair t ᶜ
 
-    pub eq-pure_of_Finite :
-        ⦃finα : Finite α⦄ (f : Ultrafilter α) → ∃ λ (a : α). f ≡ pure⟨ has_pure ⟩ a
-    unfolding ◌∈ᵖ◌
-    eq-pure_of_Finite f =
-        ∥∥₁_map (eq-pure_of_Finite-mem Set.Finite.univ (Filter.univ-mem {f = f.to_filter}))
-          λ (x, h). (x, h.1)
+    D : (i j : Set α) → El (i ∈ᵖ s) → El (¬ᵖ (j ∈ᵖ s)) → Set.Nonempty (i ∆ j)
+    D i j hi hj = Set.symm_diff-Nonempty.1 λ e. out_not hj (subst (λ x. El (x ∈ᵖ s)) e hi)
 
-    pub pure-Surjective : ⦃finα : Finite α⦄ → Surjective {α = α} (pure⟨ has_pure ⟩)
-    pure-Surjective = Surjective.fold λ f. ∥∥₁_map (eq-pure_of_Finite f) λ (a, h). (a, sym h)
+    P : (i j : Set α) → El (i ∈ᵖ s) → El (¬ᵖ (j ∈ᵖ s)) → α
+    P i j hi hj = Classical.choose {p = λ a. a ∈ᵖ i ∆ j} unfold Set.Nonemptyᵖ in D i j hi hj
 
-    pub le-cofinite-or-eq-pure :
-        (f : Ultrafilter α) → f.to_filter ≤ cofinite ∨₁ ∃ λ (a : α). f ≡ pure⟨ has_pure ⟩ a
-    le-cofinite-or-eq-pure f = by_em (f.to_filter ≤ cofinite) or_inl λ n.
-        obtain (Filter.Disjoint-cofinite_right.0 ((Disjoint-iff_not-le {f = f}).1 n))
-          λ s p. obtain (eq-pure_of_Finite-mem p.1 (mem-coe.0 p.0)) λ a q. or_inr (∣ (a, q.1) ∣₁)
+    H : (U : Set (Set α))
+        → Set.Finite U
+        → Set.Finite (
+            ⋃ λ i. ⋃ λ (hi : El (i ∈ᵖ U)). ⋃ λ j. ⋃ λ (hj : El (j ∈ᵖ U)).
+              ⋃ λ (a : El (i ∈ᵖ s)). ⋃ λ (b : El (¬ᵖ (j ∈ᵖ s))). ｛ P i j a b ｝ˢ)
+    H U hU = Set.Finite.bi_union' hU λ i hi.
+        Set.Finite.bi_union' hU
+          λ j hj. Set.finite-i_union λ a. Set.finite-i_union λ b. Set.Finite.singleton _
 
-    pub exists_Ultrafilter_of_finite_inter-Nonempty :
-        (S : Set (Set α)) (cond : (T : Finset (Set α)) → ⟦ T ⟧ ⊆ S → Set.Nonempty (⋂₀ ⟦ T ⟧))
-        → ∃ λ (F : Ultrafilter α). S ⊆ F.sets
-    unfolding Filter.generate Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Ultrafilter_of_finite_inter-Nonempty S cond =
-        ∣ (of (Filter.generate S)
-            ⦃nef = Filter.generate-NeBot_iff.1 λ _ hts ht.
-              rw (← Set.Finite.coe-to_finset ht)
-                (cond (Set.Finite.to_finset ht) (rw Set.Finite.coe-to_finset hts))⦄,
-          Set.Subset.fold λ x ht.
-            of_le (Filter.generate S)
-              ⦃nef = Filter.generate-NeBot_iff.1 λ _ hts ht.
-                rw (← Set.Finite.coe-to_finset ht)
-                  (cond (Set.Finite.to_finset ht) (rw Set.Finite.coe-to_finset hts))⦄
-            ⬝ x
-            ⬝ Filter.GenerateSets.basic ht) ∣₁
+    dq : DecidableEq (Finset α)
+    dq a b = Classical.prop_decidable (a ≡ᵖ b)
 
-pub mod Filter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {x : α} where
-    pub at_bot-eq-pure_of_IsBot : (hx : IsBot x) → at_bot ≡ pure⟨ has_pure ⟩ x
-    at_bot-eq-pure_of_IsBot hx =
-        OrderBot-at_bot-eq α
-          ⦃oα' = record { to_bot = record { bot = x }; bot_le' = IsBot.unfold hx }⦄
+    A : (U : Set (Set α)) → Set.Finite U → Finset α
+    A U hU = Set.Finite.to_finset (H U hU)
 
-    pub at_top-eq-pure_of_IsTop : (hx : IsTop x) → at_top ≡ pure⟨ has_pure ⟩ x
-    at_top-eq-pure_of_IsTop hx =
-        OrderTop-at_top-eq α
-          ⦃oα' = record { to_top = record { top = x }; le_top' = IsTop.unfold hx }⦄
+    B : (U : Set (Set α)) → Set.Finite U → Finset (Finset α)
+    B U hU =
+        Finset.image ⦃dβ = dq⦄ (λ i. Finset.filter (◌∈ᵖ i) ⦃dp = classical_pred⦄ (A U hU))
+          (Finset.filter (◌∈ᵖ s) ⦃dp = classical_pred⦄ (Set.Finite.to_finset hU))
 
-pub mod Tendsto where
-  -- The `Tendsto` relation can be checked on ultrafilters.
-  pub iff_Ultrafilter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (l₁ : Filter α)
-      (l₂ : Filter β)
-      → Tendsto f l₁ l₂ ↔ ((g : Ultrafilter α) → g.to_filter ≤ l₁ → Tendsto f g.to_filter l₂)
-  iff_Ultrafilter f l₁ l₂ =
-      (λ h g hg. iff_comap.1 (Filter.le_iff_Ultrafilter.0 (iff_comap.0 h) g hg),
-        λ h. iff_comap.1 (Filter.le_iff_Ultrafilter.1 λ g hg. iff_comap.0 (h g hg)))
+    G : (U : Set (Set α)) (hU : Set.Finite U) (t : Set α)
+        → t ∈ U
+        → ◌∈◌ {α = Finset α × Finset (Finset α)}
+            (A U hU, B U hU)
+            (ifᶜ t ∈ᵖ s then inter_pair t else inter_pair t ᶜ)
+    G U hU t ht =
+        by_em (El (t ∈ᵖ s))
+          (λ h. rw (ite-eq_left h) (
+            Set.mem-of_pred.1 (
+              Finset.mem-image_of_mem ⦃dβ = dq⦄
+                (λ i. Finset.filter (◌∈ᵖ i) ⦃dp = classical_pred⦄ (A U hU))
+                ((Finset.mem-filter ⦃dp = classical_pred⦄).1
+                  ((Set.Finite.mem-to_finset hU).1 ht, h)))))
+          λ n. rw (ite-eq_right n) (
+            (Set.mem-compl_iff _ _).1 λ m.
+              obtain ((Finset.mem-image ⦃dβ = dq⦄).0 (Set.mem-of_pred.0 m)) λ y (hy, e).
+                let f = (Finset.mem-filter ⦃dp = _⦄).0 hy in
+                let q = in_not n in
+                let ma = (Set.Finite.mem-to_finset (H U hU)).1 (
+                  Set.mem-i_union₂.1 (
+                    ∣ (y,
+                      ∣ ((Set.Finite.mem-to_finset hU).0 f.0,
+                        Set.mem-i_union₂.1 (
+                          ∣ (t,
+                            ∣ (ht,
+                              Set.mem-i_union₂.1 (
+                                ∣ (f.1,
+                                  ∣ (q, Set.mem-singleton_iff.1 refl) ∣₁) ∣₁)) ∣₁) ∣₁)) ∣₁) ∣₁)) in
+                or_elim
+                  (Set.mem-symm_diff.0 (Classical.choose_spec (in_exists (Set.Nonempty.unfold
+                      (D y t f.1 q)))))
+                  (λ (h1, h2).
+                    h2
+                      ((Finset.mem-filter ⦃dp = _⦄).0 (
+                        subst (λ z. P y t f.1 q ∈ z) e
+                          ((Finset.mem-filter ⦃dp = _⦄).1 (ma, h1)))).1)
+                  λ (h1, h2).
+                    h2
+                      ((Finset.mem-filter ⦃dp = _⦄).0 (
+                        subst (λ z. P y t f.1 q ∈ z) (sym e)
+                          ((Finset.mem-filter ⦃dp = _⦄).1 (ma, h1)))).1)
 
-pub mod Filter where
-  -- The ultrafilter extending the cofinite filter.
-  unfoldable pub hyperfilter {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ → Ultrafilter α
-  hyperfilter α = Ultrafilter.of cofinite
+    M : (T : Set (Set (Finset α × Finset (Finset α))))
+        → T ⊆ Set.range F
+        → Set.Finite T
+        → Set.Nonempty (⋂₀ T)
+    M T hT hf =
+        let c : (x : Set (Finset α × Finset (Finset α))) → El (x ∈ᵖ T) → Set α =
+          λ x h. Classical.choose (Set.mem-of_pred.0 (Set.Subset.unfold hT x h)) in
+        let v : Set (Set α) = ⋃ λ x. ⋃ λ (h : El (x ∈ᵖ T)). ｛ c x h ｝ˢ in
+        let hU : Set.Finite v = Set.Finite.bi_union' hf λ i hi. Set.Finite.singleton _ in
+        Set.Nonempty.mono
+          (Set.s_inter_mono (
+            Set.Subset.fold λ x hx. (Set.mem-image F v x).1 (
+              ∣ (c x hx, (Set.mem-i_union₂.1 (∣ (x, ∣ (hx, Set.mem-singleton_iff.1 refl) ∣₁) ∣₁),
+                out_eq (Classical.choose_spec (Set.mem-of_pred.0
+                    (Set.Subset.unfold hT x hx))))) ∣₁)))
+          (rw (Set.s_inter-image F v)
+            (Set.Nonempty.fold (∣ ((A v hU, B v hU), Set.mem-bi_inter (G v hU)) ∣₁)))
 
-  pub hyperfilter-le-cofinite {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ → (hyperfilter α).to_filter ≤ cofinite
-  unfolding hyperfilter cofinite
-  hyperfilter-le-cofinite = search Ultrafilter.of_le
+pub mod Cardinal where
+  inter_pairs_filter-PairwiseDisjoint {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄
+      → Set.Pairwise Set.univ
+          λ (s t : Set (Set α)). Disjointᵖ (inter_pairs_filter s) (inter_pairs_filter t)
+  unfolding inter_pairs_filter
+  inter_pairs_filter-PairwiseDisjoint = Set.Pairwise.fold λ s _ t _ hst.
+      obtain (Set.Nonempty.unfold (Set.symm_diff-Nonempty.1 hst)) λ x hx.
+        or_elim (Set.mem-symm_diff.0 hx)
+          (λ h. Filter.Disjoint-iff.1 (
+            ∣ (inter_pair x,
+              (Filter.mem-i_inf_of_mem x
+                (rw (ite-eq_left h.0) (Filter.mem-principal_self (inter_pair x))),
+              ∣ (inter_pair x ᶜ,
+                (Filter.mem-i_inf_of_mem x
+                  (rw (ite-eq_right h.1) (Filter.mem-principal_self (inter_pair x ᶜ))),
+                Disjoint.compl_right)) ∣₁)) ∣₁))
+          λ h. Filter.Disjoint-iff.1 (
+            ∣ (inter_pair x ᶜ,
+              (Filter.mem-i_inf_of_mem x
+                (rw (ite-eq_right h.1) (Filter.mem-principal_self (inter_pair x ᶜ))),
+              ∣ (inter_pair x,
+                (Filter.mem-i_inf_of_mem x
+                  (rw (ite-eq_left h.0) (Filter.mem-principal_self (inter_pair x))),
+                Disjoint.compl_left)) ∣₁)) ∣₁)
 
-pub mod Nat where
-  pub hyperfilter-le-at_top : (Filter.hyperfilter ℕ).to_filter ≤ at_top
-  hyperfilter-le-at_top =
-      search (Filter.hyperfilter-le-cofinite, cofinite-eq-at_top, le_of_le_of_eq)
+  pub mk-Ultrafilter_of_Infinite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄
+      → ♯ᶜ (Ultrafilter α) ≡ # 2 ^ #⟨ Cardinal {ℓ} ⟩ 2 ^ ♯ᶜ α
+  mk-Ultrafilter_of_Infinite {α} =
+      rw (← mk-Set, ← mk-Set)
+        (le_antisymm
+          (mk-le_of_Injective
+            (Injective.comp (Filter.sets-Injective {α = α}) (Ultrafilter.coe-Injective {α = α})))
+          (nonempty_elim
+            ((eq {α = Finset α × Finset (Finset α)} {β = α}).0 (
+              simp (mk-prod, lift-eq-id {ℓ}, mk-Finset_of_Infinite, mul-mk-eq-max,
+                max_self {α = Cardinal {ℓ}} _)))
+            λ e.
+              mk-le_of_Injective {f = λ s. Ultrafilter.of (Filter.map ⟦ e ⟧ (inter_pairs_filter s))}
+                (Injective.fold λ s t. Contrapose.contrapose₁ λ n.
+                  (Injective.ne_iff Ultrafilter.coe-Injective).0 (
+                    Disjoint.ne
+                      (NeBot.ne (Ultrafilter.ne_bot (Ultrafilter.of
+                          (Filter.map ⟦ e ⟧ (inter_pairs_filter s)))))
+                      (Disjoint.mono (Ultrafilter.of_le _) (Ultrafilter.of_le _) (
+                        (Filter.Disjoint-map (Equiv.injective e)).1 (
+                          Set.Pairwise.unfold Cardinal.inter_pairs_filter-PairwiseDisjoint s
+                            (Set.mem-univ s) t (Set.mem-univ t) n)))))))
 
-pub mod Filter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ where
-    pub bot-ne-hyperfilter : ⊥ₒ ≢ (hyperfilter α).to_filter
-    bot-ne-hyperfilter = search (Ne.symm, Ultrafilter.ne_bot, NeBot.ne)
-
-    pub not_mem-hyperfilter_of_Finite : {s : Set α} (hf : Set.Finite s) → s ∉ hyperfilter α
-    unfolding ◌≤ᵖ◌
-    not_mem-hyperfilter_of_Finite {s} hf hy =
-        compl-not_mem ⦃nef = Ultrafilter.ne_bot (hyperfilter α)⦄ (Ultrafilter.mem-coe.1 hy)
-          (hyperfilter-le-cofinite ⬝ (s ᶜ) ⬝ Set.Finite.compl-mem-cofinite hf)
-
-pub mod Set where
-  pub mod Finite where
-    pub not_mem-hyperfilter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ {s : Set α} (hf : Finite s)
-        → s ∉ Filter.hyperfilter α
-    not_mem-hyperfilter hf = search Filter.not_mem-hyperfilter_of_Finite
-
-pub mod Filter where
-  pub compl-mem-hyperfilter_of_Finite {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ {s : Set α} (hf : Set.Finite s)
-      → s ᶜ ∈ hyperfilter α
-  compl-mem-hyperfilter_of_Finite hf =
-      grind (Set.Finite.not_mem-hyperfilter, Ultrafilter.compl-mem_iff_not_mem)
-
-pub mod Set where
-  pub mod Finite where
-    pub compl-mem-hyperfilter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ {s : Set α} (hf : Finite s)
-        → s ᶜ ∈ Filter.hyperfilter α
-    compl-mem-hyperfilter hf = search Filter.compl-mem-hyperfilter_of_Finite
-
-pub mod Filter where
-  pub mem-hyperfilter_of_Finite-compl {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄ {s : Set α} (hf : Set.Finite (s ᶜ))
-      → s ∈ hyperfilter α
-  mem-hyperfilter_of_Finite-compl {s} hf =
-      rw (compl-compl s) at (Set.Finite.compl-mem-hyperfilter hf)
-
--- ── rulesets
-pub ruleset simps = (Filter.bot-ne-hyperfilter)
+  pub mk-Filter_of_Infinite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃infα : Infinite α⦄
+      → ♯ᶜ (Filter α) ≡ # 2 ^ #⟨ Cardinal {ℓ} ⟩ 2 ^ ♯ᶜ α
+  mk-Filter_of_Infinite =
+      le_antisymm (rw (← mk-Set, ← mk-Set) (mk-le_of_Injective Filter.sets-Injective))
+        (rw (← mk-Ultrafilter_of_Infinite) (mk-le_of_Injective Ultrafilter.coe-Injective))

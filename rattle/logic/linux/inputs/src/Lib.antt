@@ -1,6 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
--- What Linux gives a program as it launches it.
+load("//bazel:antt.bzl", "antt_library")
 
-pub mod Inputs
+antt_library(
+    name = "signatures",
+    deps = [
+        "//logic/guarantees",
+        "//logic/semantics/language",
+        "//logic/specs",
+    ],
+)

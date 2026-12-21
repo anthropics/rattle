@@ -1,15 +1,11 @@
-kiln "shed/fired" Ok("jugs/tall")
-made "text" "text"
-owned "text" "text"
-name "attic/text"
-extension "attic/notes.text"
-added "attic/notes.old.text"
-set name "attic/text"
-set extension "attic/notes.text"
-add extension "attic/notes.old.text"
-pushed "context"
-alike true false
-split ["text"]
-listed Some("text:text")
-variable Some("set") Some("set")
-joined "attic/notes.old/elsewhere"
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "hashers",
+    output = "output",
+    deps = ["//library/std"],
+)

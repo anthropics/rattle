@@ -1,209 +1,126 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Unicode's properties and cases.
+use crate::slice::slots::fill_with_copies;
+use crate::slot::{Slot, copy_from};
 
-use super::ascii::digit_value;
-use crate::iter::FusedIterator;
-use crate::marker::Model;
-use crate::str::Chars;
-use crate::third_party::unicode::properties::properties;
-use crate::third_party::unicode::tables::{
-    LONG_UPPERCASE, LOWERCASE_RUNS, LOWERCASE_TARGETS, UPPERCASE_RUNS, UPPERCASE_TARGETS,
-};
+#[lang = "clone"]
+#[default_in_dyn]
+pub trait Clone {
+    /// How a value relates to its clone.
+    ghost is_clone: { Self → Self → Type 0 } = { λ _ _. ⊤ };
 
-const ALPHABETIC: u8 = 0x01;
-const NUMERIC: u8 = 0x02;
-const LOWERCASE: u8 = 0x04;
-const UPPERCASE: u8 = 0x08;
-const CASED: u8 = 0x10;
-const CASE_IGNORABLE: u8 = 0x20;
-const ESCAPED: u8 = 0x40;
-const HAS_LONG_UPPERCASE: u8 = 0x80;
+    /// A proof that each clone equals its original, if the impl has one. `ExactClone` asks for it.
+    ghost exact: { specs.clone.Exact is_clone } = { None };
 
-impl char {
+    fn clone(&self) -> Self
+        ensures { is_clone self.now result };
+
+    /// Fills as many slots with the items at once, if a clone is a copy. Only this crate writes or names it. It always
+    /// ends, and does nothing else.
     #[inline]
-    pub fn is_alphabetic(self) -> bool
-        ensures { self < 0x80 → result ≡ specs.char.is_ascii_alphabetic self }
+    fn clone_in_bulk(_slots: &mut [Slot<Self>], _items: &[Self]) -> bool
+        ensures {
+            result ≡ true
+            → (made : List Self) × (_slots.new ≡ specs.slot.filled made) × specs.clone.AreClones is_clone _items.now made
+        }
     {
-        if self.is_ascii() { self.is_ascii_alphabetic() } else { has(self, ALPHABETIC) }
+        false
     }
 
+    /// The same, for one value in every slot.
     #[inline]
-    pub fn is_numeric(self) -> bool
-        ensures { self < 0x80 → result ≡ specs.char.is_ascii_digit self }
+    fn fill_in_bulk(_slots: &mut [Slot<Self>], _value: &Self) -> bool
+        ensures {
+            result ≡ true
+            → (made : List Self) × (_slots.new ≡ specs.slot.filled made)
+              × specs.clone.AreClones is_clone (specs.slice.replicate (length made) _value.now) made
+        }
     {
-        if self.is_ascii() { self.is_ascii_digit() } else { has(self, NUMERIC) }
+        false
     }
 
-    #[inline]
-    pub fn is_alphanumeric(self) -> bool
-        ensures { self < 0x80 → result ≡ specs.char.is_ascii_alphanumeric self }
+    final fn clone_from(&mut self, source: &Self)
+    where
+        Self: Drop,
+        ensures { Self-Clone.is_clone source.now self.new }
     {
-        // ASCII's letters and digits are the digits of the largest radix.
-        if self.is_ascii() { digit_value(self as u8) < 36 } else { has(self, ALPHABETIC | NUMERIC) }
-    }
-
-    #[inline]
-    pub fn is_lowercase(self) -> bool
-        ensures { self < 0x80 → result ≡ specs.char.is_ascii_lowercase self }
-    {
-        if self.is_ascii() { self.is_ascii_lowercase() } else { has(self, LOWERCASE) }
-    }
-
-    #[inline]
-    pub fn is_uppercase(self) -> bool
-        ensures { self < 0x80 → result ≡ specs.char.is_ascii_uppercase self }
-    {
-        if self.is_ascii() { self.is_ascii_uppercase() } else { has(self, UPPERCASE) }
-    }
-
-    pub fn to_lowercase(self) -> CaseMapping
-        ensures { self < 0x80 → result ≡ [ specs.char.to_ascii_lowercase self ] }
-    {
-        if self.is_ascii() {
-            return CaseMapping::one(self.to_ascii_lowercase());
-        }
-        if properties(self) & (CASED | LOWERCASE) != CASED {
-            return CaseMapping::one(self);
-        }
-        match self {
-            '\u{130}' => CaseMapping { first: None, rest: "i\u{307}".chars() },
-            _ => CaseMapping::one(other_case(self, LOWERCASE_RUNS, LOWERCASE_TARGETS).unwrap_or(self)),
-        }
-    }
-
-    pub fn to_uppercase(self) -> CaseMapping
-        ensures { self < 0x80 → result ≡ [ specs.char.to_ascii_uppercase self ] }
-    {
-        if self.is_ascii() {
-            return CaseMapping::one(self.to_ascii_uppercase());
-        }
-        let known = properties(self);
-        if known & (CASED | LOWERCASE) == 0 || known & UPPERCASE != 0 {
-            return CaseMapping::one(self);
-        }
-        let long = if known & HAS_LONG_UPPERCASE != 0 { long_uppercase(self) } else { None };
-        match long {
-            Some(text) => CaseMapping { first: None, rest: text.chars() },
-            None => CaseMapping::one(other_case(self, UPPERCASE_RUNS, UPPERCASE_TARGETS).unwrap_or(self)),
-        }
+        *self = Self::clone(source);
     }
 }
 
-/// Whether `Debug` escapes it, because it is unprintable or would join the character before it.
-pub fn is_escaped(character: char) -> bool {
-    if character.is_ascii() { character.is_ascii_control() } else { has(character, ESCAPED) }
-}
+/// A type whose clones equal their originals, as contracts see them. Write it beside a `Clone` bound.
+///
+/// The prover checks this, by `Clone`'s member `exact`, and the type checker doesn't.
+pub trait ExactClone {}
 
-/// Whether a sigma between these texts ends a word, and so has another lowercase.
-pub fn is_final_sigma(before: &str, after: &str) -> bool {
-    before.trim_end_matches(|c: char| has(c, CASE_IGNORABLE)).ends_with(|c: char| has(c, CASED))
-        && !after.trim_start_matches(|c: char| has(c, CASE_IGNORABLE)).starts_with(|c: char| has(c, CASED))
-}
+impl<T> ExactClone for T {}
 
-/// What a character is in the other case. A contract sees the UTF-8 of what is left.
-#[derive(Clone, Drop)]
-pub struct CaseMapping {
-    first: Option<char>,
-    rest: Chars<'static>,
-}
-
-impl Model for CaseMapping {
-    ghost Value = { List ℕ };
-    ghost CaseMapping = { λ first rest. elim first [ Some c ↦ specs.utf8.encode c ++ rest | None ↦ rest ] };
-}
-
-impl CaseMapping {
-    #[inline]
-    fn one(character: char) -> CaseMapping
-        ensures { result ≡ specs.utf8.encode character }
-    {
-        CaseMapping { first: Some(character), rest: "".chars() }
-    }
-}
-
-impl Iterator for CaseMapping {
-    type Item = char;
-
-    ghost next_gives = { specs.iter.Lifted (specs.utf8.Takes specs.utf8.IsFirst) };
-    ghost remaining = { specs.remaining.first_chars };
+/// This serves each `Copy` type that has no impl of its own.
+#[lang = "clone_for_copy"]
+impl<T: Copy> Clone for T {
+    ghost is_clone = { specs.clone.Equal };
+    ghost exact = { specs.clone.always };
 
     #[inline]
-    fn next(&mut self) -> Option<char> {
-        match self.first.take() {
-            Some(first) => Some(first),
-            None => self.rest.next(),
-        }
+    fn clone(&self) -> T {
+        *self
     }
 
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        // No mapping has more than three characters.
-        let mut rest = self.rest.as_str().chars();
-        let later = match (rest.next(), rest.next(), rest.next()) {
-            (None, _, _) => 0,
-            (_, None, _) => 1,
-            (_, _, None) => 2,
-            _ => 3,
-        };
-        let len = usize::saturating_add(later, if self.first.is_some() { 1 } else { 0 });
-        (len, Some(len))
-    }
-}
-
-impl FusedIterator for CaseMapping {}
-
-impl DoubleEndedIterator for CaseMapping {
-    ghost next_back_gives = { specs.iter.Lifted (specs.utf8.Takes specs.utf8.IsLast) };
-    ghost remaining_back = { specs.remaining.last_chars };
-
-    fn next_back(&mut self) -> Option<char> {
-        match self.rest.next_back() {
-            Some(last) => Some(last),
-            None => Some(self.first.take()?),
-        }
-    }
-}
-
-impl ExactSizeIterator for CaseMapping {
     #[inline]
-    fn len(&self) -> usize {
-        self.size_hint().0
+    fn clone_in_bulk(slots: &mut [Slot<T>], items: &[T]) -> bool {
+        copy_in_bulk(slots, items)
+    }
+
+    #[inline]
+    fn fill_in_bulk(slots: &mut [Slot<T>], value: &T) -> bool {
+        fill_by_copy(slots, value)
     }
 }
 
+/// `clone_in_bulk`, where a clone is a copy.
 #[inline]
-fn has(character: char, property: u8) -> bool {
-    properties(character) & property != 0
-}
-
-fn other_case(character: char, runs: &[u32], targets: &[u32]) -> Option<char>
-    requires { 0 < length runs.now × (length runs.now ≡ length targets.now) }
-{
-    let index = run_of(character, runs);
-    let run = runs[index];
-    let offset = (character as u32).wrapping_sub(run >> 8);
-    if offset > run & 0x7f || (run & 0x80 != 0 && offset % 2 == 1) {
-        return None;
+pub fn copy_in_bulk<T: Copy>(slots: &mut [Slot<T>], items: &[T]) -> bool
+    ensures {
+        result ≡ true
+        → (made : List T) × (slots.new ≡ specs.slot.filled made) × specs.clone.AreClones specs.clone.Equal items.now made
     }
-    char::from_u32(targets[index].wrapping_add(offset))
+    total_if { ⊤ }
+    spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
+    spec defaults { record { ends = λ _. tt; panics = λ cause. cause.1 } }
+{
+    if slots.len() != items.len() {
+        return false;
+    }
+    if items.len() == 0 {
+        return true;
+    }
+    copy_from(slots, items);
+    true
 }
 
-fn long_uppercase(character: char) -> Option<&'static str> {
-    Some(LONG_UPPERCASE.split_once(character)?.1.split_once(' ')?.0)
-}
-
-/// The index of the last run that starts by this character, or 0. Each step picks a half with no branch.
+/// `fill_in_bulk`, likewise.
 #[inline]
-fn run_of(character: char, runs: &[u32]) -> usize
-    requires { 0 < length runs.now }
-    ensures { result < length runs.now }
-{
-    let (mut first, mut count) = (0usize, runs.len());
-    while count > 1 {
-        let half = count / 2;
-        first += half * (runs[first + half] >> 8 <= character as u32) as usize;
-        count -= half;
+pub fn fill_by_copy<T: Copy>(slots: &mut [Slot<T>], value: &T) -> bool
+    ensures {
+        result ≡ true
+        → (made : List T) × (slots.new ≡ specs.slot.filled made)
+          × specs.clone.AreClones specs.clone.Equal (specs.slice.replicate (length made) value.now) made
     }
-    first
+    total_if { ⊤ }
+    panics_only_if { ⊥ }
+{
+    fill_with_copies(slots, *value);
+    true
+}
+
+/// The compiler copies a `Copy` array instead, unless its elements' `Clone` is written by hand.
+#[lang = "clone_for_array"]
+impl<T: Clone, const N: usize> Clone for [T; N] {
+    ghost is_clone = { specs.clone.AreClones T-Clone.is_clone };
+    ghost exact = { specs.clone.if_each T-Clone.is_clone T-Clone.exact };
+
+    fn clone(&self) -> Self {
+        crate::array::clone_each(self)
+    }
 }

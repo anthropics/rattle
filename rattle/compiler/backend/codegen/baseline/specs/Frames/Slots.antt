@@ -1,67 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the slots of a call and the table routines stand for in the refinement's specs.
+-- How the types of a function's spare locals are found.
 
-from Prim.Native.Nat use ℕ
-from Rattle.assembler.specs.Assembler use Binds, Fragment, Is, Nothing, When, WithLabel, ◌▹◌
-from Rattle.assembler.types use
-    instruction-Instruction as Instruction, instruction-Register as Register,
-    instruction-Source as Source
-from Rattle.mir.types use rvalue-GenericArg as Argument
-from Rattle.x64_backend.types use call-slots-Slot as Slot, call-slots-Slots as Slots
-use Rattle.x64_refinement.specs.Convention
-from Rattle.x64_refinement.specs.Internal.Call use SkipUnlessScalar
-from Rattle.x64_refinement.specs.Internal.Codegen use LowerStack, Read, StoreWord
-from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, above, below, home, is_lent, is_pooled, local_repr
-from Rattle.x64_refinement.specs.Internal.Prologue use
-    AllocateIfOpen, ReserveRoom, SetUpMember, is_by_address, local_passing
-from native.Bool use ltb
-from native.List use get_or
-from std.Bool use cond, ◌&&◌
-from std.List use List
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.x64_backend.types use vector-spares-VectorTerm as VectorTerm
+from Rattle.x64_refinement.specs.Internal.Frame use Shapes, repr_of
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use HasLanes, IsLane, ShowsLanes
+from RattleLanguage.Syntax use Generics, Term, Ty, generic
+from RattleLemmas.Quantifiers use All
+from native.List use get_elem?, length
+from std.List use List, ◌++◌
+from std.Logic use ◌⊎◌
+from std.Option use some
+from std.Path use ◌≡◌
 
-abbrev pub slot_from : Slot → Convention.Slot
-slot_from (Slot.Word index) = Convention.word_slot index
-slot_from (Slot.Float index) = Convention.float_slot index
-slot_from (Slot.Stack index) = Convention.stack_slot index
+mod _ (generics : Generics) where
+  pub record AreVectors (vectors : List VectorTerm) : Type 0 where
+    pub each :
+        All
+          (λ (it : VectorTerm).
+            HasLanes generics (generic (generics.parameter_count + it.position)) (ty_of it.lane))
+          vectors
 
--- How many words of the stack come before it.
-abbrev pub stack_place : Slot → ℕ
-stack_place (Slot.Stack index) = index
-stack_place _ = 0
+  -- Wherever it is among the terms, this one is a vector.
+  pub record MakesLanes (term : Term) (lane : Ty) : Type 0 where
+    pub at : (position : ℕ)
+        → get_elem? generics.terms position ≡ some term
+        → HasLanes generics (generic (generics.parameter_count + position)) lane
 
-abbrev pub taken_from : Slots → Convention.Taken
-taken_from slots = record { words = slots.words; floats = slots.floats; stack = slots.stack }
+mod _ (shapes : Shapes) (generics : Generics) where
+  abbrev pub IsLaneOf : (ty lane : Ty) → Type 0
+  IsLaneOf ty lane = HasLanes generics ty lane ⊎ ShowsLanes shapes ty lane
 
--- The end of `OneWord`, for an open type.
-abbrev pub LoadIfScalar : Plan → (term : ℕ) → Register → Fragment
-LoadIfScalar plan term to = WithLabel λ label.
-    SkipUnlessScalar plan term label
-    ▹ Is (Instruction.Mov to (Source.Mem (above to 0)))
-    ▹ Binds label
+  abbrev pub IsSpare : (ty spare : Ty) → Type 0
+  IsSpare ty spare = (spare ≡ Ty.unit) ⊎ (IsLaneOf ty spare × IsLane shapes (repr_of shapes spare))
 
--- `OpenAnyFrame`, with the size as an argument.
-abbrev pub OpenFrameOf : (size : ℕ) → Fragment
-OpenFrameOf size =
-    StoreWord (below Register.Rsp 8) Register.Rbp
-    ▹ Is (Instruction.Lea Register.Rbp (below Register.Rsp 8))
-    ▹ Is (Instruction.Lea Register.Rax (below Register.Rbp size))
-    ▹ LowerStack Register.Rax
+  pub record AreSpares (types spares : List Ty) : Type 0 where
+    pub each : (local : ℕ) (spare : Ty)
+        → get_elem? spares local ≡ some spare
+        → (ty : Ty) × (get_elem? types local ≡ some ty) × IsSpare ty spare
 
--- `PlaceLocal` and `SetUp`, with the number of parameters as an argument.
-abbrev pub PlaceWith : Plan → (parameters local : ℕ) → Fragment
-PlaceWith plan parameters local =
-    let is_copied = ltb local parameters && is_by_address (local_passing plan local) in
-    When is_copied (Is (Instruction.Mov Register.Rsi (Source.Mem (home plan local))))
-    ▹ AllocateIfOpen plan (local_repr plan local) local
-    ▹ When is_copied (Read plan local (above Register.Rsi 0))
+  -- The last locals, which have the types `rest`, have no spares yet.
+  pub record LacksSpares (types spares rest : List Ty) : Type 0 where
+    pub so_far : AreSpares types spares
+    pub later : (i : ℕ) → get_elem? types (length spares + i) ≡ get_elem? rest i
 
-abbrev pub SetUpWith : Plan → (parameters local : ℕ) → Fragment
-SetUpWith plan parameters local = cond (is_pooled plan local) (SetUpMember plan local) (
-    cond (is_lent plan local) Nothing
-      (PlaceWith plan parameters local ▹ ReserveRoom plan (local_repr plan local) local))
+-- The first `count` locals keep their spares, and those with none get an unused one.
+pub record AreKept (outer : List Ty) (count : ℕ) (kept : List Ty) : Type 0 where
+  pub counted : length kept ≡ count
+  pub each : (local : ℕ) (spare : Ty)
+      → get_elem? kept local ≡ some spare
+      → (spare ≡ Ty.unit) ⊎ (get_elem? outer local ≡ some spare)
 
-abbrev pub first_argument : List Argument → Argument
-first_argument arguments = get_or arguments 0 (Argument.Known 0)
+pub record AreScopeSpares (shapes : Shapes) (generics : Generics) (outer : List Ty) (count : ℕ)
+    (variables spares : List Ty) : Type 0 where
+  pub kept : List Ty
+  pub more : List Ty
+  pub is_both : spares ≡ kept ++ more
+  pub are_kept : AreKept outer count kept
+  pub are_spares : AreSpares shapes generics variables more

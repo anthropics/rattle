@@ -1,151 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Following the steps that give types and witnesses.
---
--- A part may need other parts, but nothing recurses. `resolve` goes down to one that needs none, fills
--- it, and goes back up. Finished work is in the tables, so it can always start again from the top.
+-- What each word of a type's layout holds once it is filled. A word that holds zero looks empty, so
+-- each of these settles whether it does.
 
-from RattleTableRuntime.Intern use set_key, short_key
-from RattleTableRuntime.Language use
-    Expression, Procedure, Statement, apply, apply_witness, built_in, configured, construct, fetch,
-    fill, if_else, impl_of, intern, is_witness, key_word, maximum, no_room, no_value, number_at,
-    operation, past, put, resolve, return, run_terms, scratch, set_scratch, target, type_depth, ◌⨾◌
-from RattleTableRuntime.Notation use
-    #, call, for, procedure, read, slot, when, word, ◌!=◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌:=◌, ◌<◌, ◌==◌,
-    ◌≤◌
-from RattleTableRuntime.Operands use
-    address_in, head_of, item_count, items, next_step, opcode, piece, repeat, return_call, unit
-from RattleTableRuntime.Scratch use
-    deepest_word, draft, drafted, first_run, part_frame, part_ring, ring_size
-from RattleTables.Format use
-    apply_step, apply_witness_step, argument_count_unit, argument_step, built_in_step, const_head,
-    depth_unit, end_step, first_address, first_argument, impl_header, impl_kind, kind_unit,
-    max_depth, number_step, part_count_unit, part_step, zero_const
-from std.List use [], ◌∷◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Layout use layout_of, shape_of
+from RattleLanguage.Layout.Scalars use Layout, Niche
+from RattleLanguage.Layout.Shapes use Field, Shape, tag_of_variant
+from RattleLanguage.Options use bind, is_some
+from RattleLanguage.Syntax use TypeDefinition
+from RattleLanguage.Types use Concrete, Declarations, instance_of
+from RattleTables.Format use info_at, layout_slots, niche_offset_at, niche_start_at, size_at
+from RattleTables.Metadata use AreTagWords, HasLayout, all_fields, first_field
+from RattleTables.Recipe use is_enum
+from RattleTables.Table use or_zero, slot_at
+from RattleTables.View use Extends, View
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use cond, true, ◌&&◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
-abbrev pub is_witness_procedure : Procedure
-is_witness_procedure = procedure 1 1 λ table head.
-    head := head_of table
-    ⨾ when (head < # first_address) (return (# 0))
-    ⨾ when (unit head kind_unit != # impl_kind) (return (# 0))
-    ⨾ return (# 1)
+-- The tag of the lowest variant that has one, if the tag is in a niche.
+abbrev pub IsFirstTag : Shape → (n : ℕ) → Type 0
+IsFirstTag shape n =
+    (((shape.untagged ≡ none) ⊎ (shape.tag.size ≡ 0)) × (n ≡ 0))
+    ⊎ ((is_some shape.untagged ≡ true)
+        × 0 < shape.tag.size
+        × (lowest : ℕ) × (tag_of_variant shape lowest ≡ some n)
+        × ((variant : ℕ) → variant < lowest → tag_of_variant shape variant ≡ none))
 
--- The recipe of a witness that has all its arguments.
-abbrev pub impl_of_procedure : Procedure
-impl_of_procedure = procedure 1 2 λ witness recipe n.
-    call n is_witness [ witness ]
-    ⨾ when (n == # 0) no_value
-    ⨾ recipe := head_of witness
-    ⨾ n := unit recipe argument_count_unit
-    ⨾ when (n != # 0) (when (word witness (n - # 1 + # first_argument) == # 1) no_value)
-    ⨾ return recipe
+pub record IsPacked (shape : Shape) (n : ℕ) : Type 0 where
+  pub if_zero : eqb n 0 ≡ eqb (shape.tag.size + or_zero shape.untagged) 0
+  pub are_words : (first : ℕ) → IsFirstTag shape first → AreTagWords shape.tag.size first n shape
 
-abbrev pub apply_witness_procedure : Procedure
-apply_witness_procedure = procedure 2 4 λ frame at witness given i n.
-    call witness fetch [ frame, unit at 2 ]
-    ⨾ call n is_witness [ witness ]
-    ⨾ when (n == # 0) no_value
-    ⨾ given := # 0
-    ⨾ for i (unit (head_of witness) argument_count_unit)
-        (when (word witness (i + # first_argument) != # 1) (given := i + # 1))
-    ⨾ draft first_run
-        [ # 0, witness + # 8 * # first_argument, given, frame, items at, item_count at ]
-    ⨾ return_call n apply [ head_of witness, # 0 ]
+abbrev pub tag_in : Option Shape → Range
+tag_in (some shape) = shape.tag
+tag_in none = range 0 0
 
--- Gives the value of any term but a part.
-abbrev pub construct_procedure : Procedure
-construct_procedure = procedure 2 3 λ frame at step count value.
-    step := opcode at
-    ⨾ count := item_count at
-    ⨾ when (step == # apply_step) (
-        set_key frame (past at (# 6)) (count - # 2)
-        ⨾ return_call value apply [ target at (# 2), # 0 ])
-    ⨾ set_key frame (items at) count
-    ⨾ when (step == # apply_witness_step) (return_call value apply_witness [ frame, at ])
-    ⨾ when (step == # built_in_step) (
-        when (count == # 2)
-          (call value key_word [ # 1 ] ⨾ when (head_of value != # const_head) no_value)
-        ⨾ return_call value intern [ unit at 2, count, # 0 ])
-    ⨾ when (step == # number_step) (
-        call value number_at [ items at ]
-        ⨾ when (value == # 0) (return (built_in + # 8 * # zero_const))
-        ⨾ short_key 1 [ value ]
-        ⨾ return_call value intern [ # const_head, # 1, # 0 ])
-    ⨾ call value fetch [ frame, unit at 2 ]
-    ⨾ return (word value (unit at 3 + # first_argument))
+-- The words that every type has, apart from its info. An empty niche has zeros.
+abbrev pub extent_at : (size : ℕ) → Niche → (tag : Range) (index : ℕ) → ℕ
+extent_at size gap tag index = cond (eqb index size_at) size (
+    cond (eqb index niche_offset_at && ltb 0 tag.size) tag.start (
+      cond (eqb gap.numbers.size 0) 0 (
+        cond (eqb index niche_offset_at) gap.bytes.start (
+          cond (eqb index niche_start_at) (gap.numbers.start % 256 ^ gap.bytes.size)
+            gap.numbers.size))))
 
--- Stops at the first step that isn't a term's, or that needs a part that is still empty.
-abbrev pub run_terms_procedure : Procedure
-run_terms_procedure = procedure 2 3 λ frame at turn value n. repeat turn (
-    n := opcode at
-    ⨾ when (n == # end_step) (return at)
-    ⨾ when (# argument_step < n) (return at)
-    ⨾ if_else (n == # part_step)
-        (call value fetch [ frame, unit at 2 ]
-          ⨾ call n impl_of [ value ]
-          ⨾ when (unit n part_count_unit ≤ unit at 3) no_value
-          ⨾ read value (slot value (unit at 3))
-          ⨾ when (value == # 0) (return at)
-          ⨾ draft deepest_word [ operation maximum (drafted deepest_word) (value / # depth_unit) ]
-          ⨾ value := address_in value)
-        (call value construct [ frame, at ])
-    ⨾ call n put [ frame, unit at 1, value ]
-    ⨾ at := next_step at)
+abbrev pub named_by : Declarations → Concrete → Option TypeDefinition
+named_by declarations (instance_of id _) = declarations.types id
+named_by _ _ = none
 
-abbrev pub check_depth : (depth limit : Expression) → Statement
-check_depth depth limit = when (limit < depth) no_value ⨾ when (# max_depth < depth) no_room
+mod _ (declarations : Declarations) (ty : Concrete) where
+  -- A type's slots after these are for its steps.
+  abbrev pub layout_words : ℕ
+  layout_words = layout_slots + elim (named_by declarations ty) [
+    | some it ↦ length (all_fields it.variants) + cond (is_enum it) 2 0
+    | none ↦ 0
+  ]
 
--- `level` items are above the current one, and a ring has those from `oldest` on.
-abbrev pub go_down : (level oldest limit : Expression) → Statement
-go_down level oldest limit =
-    level := level + # 1
-    ⨾ check_depth (level + # 1) limit
-    ⨾ when (oldest + # ring_size < level) (oldest := oldest + # 1)
+  pub record IsMemberWord (index n : ℕ) : Type 0 where
+    pub definition : TypeDefinition
+    pub shape : Shape
+    pub is_named :
+        (named_by declarations ty ≡ some definition) × (shape_of declarations ty ≡ some shape)
+    pub if_offset : (variant number : ℕ) (field : Field)
+        → bind (get_elem? shape.variants variant) (λ fields. get_elem? fields number) ≡ some field
+        → index ≡ layout_slots + first_field definition.variants variant + number
+        → n ≡ field.offset
+    pub if_first :
+        index ≡ layout_slots + length (all_fields definition.variants) → IsFirstTag shape n
+    pub if_packed :
+        index ≡ layout_slots + length (all_fields definition.variants) + 1 → IsPacked shape n
 
-abbrev pub go_up : (level oldest : Expression) (from_ring from_top : Statement) → Statement
-go_up level oldest from_ring from_top =
-    if_else (oldest < level) (level := level - # 1 ⨾ from_ring)
-      (level := # 0 ⨾ oldest := # 0 ⨾ from_top)
+  pub record IsLayoutWord (view : View) (table index n : ℕ) : Type 0 where
+    pub if_extent :
+        index < layout_slots
+        → ¬ (index ≡ info_at)
+        → (layout : Layout) × (layout_of declarations ty ≡ some layout)
+          × (n ≡ extent_at layout.size layout.niche (tag_in (shape_of declarations ty)) index)
+    pub if_member : layout_slots ≤ index → IsMemberWord index n
+    -- This one is filled last.
+    pub if_info :
+        index ≡ info_at
+        → 0 < n
+          × ((later : View)
+              → Extends view later
+              → later.word (slot_at table info_at) ≡ some n
+              → HasLayout declarations later.word table ty)
 
--- Gives a witness's part.
-abbrev pub resolve_procedure : Procedure
-resolve_procedure = procedure 2 7 λ goal wanted witness index level oldest turn at value.
-    call at impl_of [ goal ]
-    ⨾ when (unit at part_count_unit ≤ wanted) no_value
-    ⨾ witness := goal
-    ⨾ index := wanted
-    ⨾ level := # 0
-    ⨾ oldest := # 0
-    ⨾ repeat turn (
-        read value (slot witness index)
-        ⨾ if_else (value != # 0)
-            (when (level == # 0) (return (address_in value))
-              ⨾ go_up level oldest
-                  (at := level % # ring_size * # 2 + # part_ring
-                    ⨾ witness := word scratch at
-                    ⨾ index := word scratch (at + # 1))
-                  (witness := goal ⨾ index := wanted))
-            (at := head_of witness
-              ⨾ draft part_frame [ witness, at ]
-              ⨾ draft deepest_word [ # 0 ]
-              ⨾ call at run_terms [ # part_frame, piece at (index + # impl_header) ]
-              ⨾ if_else (opcode at == # part_step)
-                  (value := level % # ring_size * # 2 + # part_ring
-                    ⨾ set_scratch value witness
-                    ⨾ set_scratch (value + # 1) index
-                    ⨾ go_down level oldest (configured type_depth)
-                    ⨾ call witness fetch [ # part_frame, unit at 2 ]
-                    ⨾ index := unit at 3)
-                  (check_depth (drafted deepest_word + # 1) (configured type_depth)
-                    ⨾ call value fetch [ # part_frame, unit at 1 ]
-                    ⨾ call at fill
-                        [ witness, index, (drafted deepest_word + # 1) * # depth_unit + value ])))
-
--- Stops only at the first step that isn't a term's.
-abbrev pub force_terms_procedure : Procedure
-force_terms_procedure = procedure 2 2 λ frame at turn value. repeat turn (
-    call at run_terms [ frame, at ]
-    ⨾ when (opcode at != # part_step) (return at)
-    ⨾ call value fetch [ frame, unit at 2 ]
-    ⨾ call value resolve [ value, unit at 3 ])
+pub still_layout_word :
+    {declarations : Declarations} {ty : Concrete} {old new : View} {table index n : ℕ}
+    → Extends old new
+    → IsLayoutWord declarations ty old table index n
+    → IsLayoutWord declarations ty new table index n
+still_layout_word grows before = record {
+  if_extent = before.if_extent;
+  if_member = before.if_member;
+  if_info = λ is_info. ((before.if_info is_info).0,
+      λ later further. (before.if_info is_info).1 later (record {
+        word = λ address n holds. further.word address n (grows.word address n holds);
+        table_at =
+            λ address own holds. further.table_at address own (grows.table_at address own holds);
+      }));
+}

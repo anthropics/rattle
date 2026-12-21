@@ -1,104 +1,95 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What goals learn from a checked operator: the plain operator's result, and that its goal holds.
+//! In a constant with a value, every operand computes. So an operator's goal comes with its answer.
 
-use super::{Checked, Inputs, Progress};
 use crate::builder::Builder;
-use crate::handles::Variable;
-use crate::operators::Operator;
 use crate::ownership::values::Typed;
-use crate::terms::expr::Expr;
-use body::{BinaryOp, UnaryOp};
-use types::Scalar;
-
-/// Its proofs are about the decoded models.
-#[derive(Clone, Copy)]
-pub(super) struct Outcome<'a> {
-    pub(super) model: Expr<'a>,
-    /// That the model is the plain operator's result.
-    pub(super) is: Expr<'a>,
-    /// That the plain operator's goal holds, if there was a test.
-    pub(super) passed: Option<Expr<'a>>,
-}
-
-#[derive(Clone, Copy)]
-struct Plain<'a> {
-    condition: Typed<'a>,
-    result: Typed<'a>,
-}
+use crate::terms::expr::{Expr, Node};
 
 impl<'a> Builder<'a> {
-    pub(super) fn tell_outcome(
-        &mut self,
-        it: Checked<'a>,
-        outcome: Outcome<'a>,
-        variable: Variable<'a>,
-        name: &str,
-    ) {
-        let plain = self.as_plain_operator(it, it.in_goals);
-        if let Some(proof) = outcome.passed {
-            let entry = self.begin_entry(name);
-            self.add_fact(entry, "passed", plain.condition, proof);
-        }
-
-        let ty = &self.variable_type(variable, &[]);
-        let value = self.result_by(ty, plain.result, variable, outcome.model, outcome.is);
-        self.define(variable, ty, value);
-        self.name_if_large(variable);
-    }
-
-    /// The variable has a wrapped result, and the test has shown that it didn't wrap.
-    pub(super) fn unwrapped(
-        &mut self,
-        it: Checked<'a>,
-        progress: Progress<'a>,
-        variable: Variable<'a>,
-    ) -> Outcome<'a> {
-        let (x, bound) = (self.exprs, &self.binding(variable));
-        let plain = self.as_plain_operator(it, it.in_tests);
-        let is = self.equation(self.value_type(&bound.ty), bound.value.typed, plain.result);
-        let both = self.show_unwrapped(it, progress);
-        Outcome {
-            model: bound.value.model,
-            is: is.backward(x, x.field(both, "1")),
-            passed: Some(plain.condition.backward(x, x.field(both, "0"))),
+    pub(super) fn ask_of_operator(&mut self, name: &str, claim: Typed<'a>) -> Expr<'a> {
+        match self
+            .value_of_constant(self.own)
+            .and(self.by_computing(claim.term))
+        {
+            Some(proof) => self.ask_answered(name, claim, proof),
+            None => self.ask(name, claim),
         }
     }
 
-    fn show_unwrapped(&self, it: Checked<'a>, progress: Progress<'a>) -> Expr<'a> {
-        let (x, left, right) = (self.exprs, progress.left_range, progress.right_range);
-        let passed = progress.first.unwrap_or(x.refl());
-        let plain = &[it.left, it.right, passed];
-        let ranged = &[it.left, it.right, left, right, passed];
-        match it.op {
-            BinaryOp::Add => self.at_int(x.library("checked_signed_adds"), it.int, ranged),
-            BinaryOp::Sub if it.negates => self.at_int(
-                x.library("checked_negates"),
-                it.int,
-                &[it.right, right, passed],
-            ),
-            BinaryOp::Sub => self.at_int(x.library("checked_signed_subtracts"), it.int, ranged),
-            _ if it.int.is_signed() => self.at_int(
-                x.library("checked_signed_multiplies"),
-                it.int,
-                plain,
-            ),
-            _ => self.at_int(x.library("checked_multiplies"), it.int, plain),
+    /// For a claim whose operands compute. The compiler has found that it holds, but a word may not fit in
+    /// 32 bits, and then this fails.
+    pub(super) fn by_computing(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
+        let x = self.exprs;
+        if let Node::Apply(function, second) = x.node(claim)
+            && let Some(first) = self.argument_of(function, "Both")
+        {
+            return Some(x.pair(self.by_one_test(first)?, self.by_one_test(second)?));
         }
+        self.by_one_test(claim)
     }
 
-    fn as_plain_operator(&self, it: Checked<'a>, inputs: Inputs<'a>) -> Plain<'a> {
-        let (first, operator) = if it.negates {
-            (inputs.1, Operator::Unary(UnaryOp::Neg))
-        } else {
-            (inputs.0, Operator::Binary(it.op, inputs.1))
+    fn by_one_test(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
+        let x = self.exprs;
+        let Node::Apply(function, last) = x.node(claim) else {
+            return None;
         };
-        let to = Scalar::Int(it.int);
-        let result = self.operator_result(first, operator, to);
-        Plain {
-            condition: self.operator_condition(first, operator, to, result),
-            result,
+        if function == x.library("NotNan") {
+            return Some(x.unit());
+        }
+
+        let Node::Apply(head, first) = x.node(function) else {
+            return None;
+        };
+        let lemma = if head == x.library("NaturalAtMost") {
+            x.call("literal_at_most", &[first, last])
+        } else if head == x.library("IntegerAtMost") {
+            x.call("signed_literal_at_most", &[first, last])
+        } else if head == x.library("NaturalLess") {
+            self.literal_below(first, last)?
+        } else if head == x.library("InRange") {
+            let Node::Apply(sort, int) = x.node(first) else {
+                return None;
+            };
+            match self.argument_of(sort, "sort_of") {
+                Some(target) => x.call("literal_is_isize", &[target, last]),
+                None => x.call("literal_fits", &[int, last]),
+            }
+        } else if self.argument_of(head, "Unequal").is_some() {
+            x.call("literal_is_nonzero", &[first])
+        } else {
+            return None;
+        };
+        Some(x.apply(lemma, &[x.refl()]))
+    }
+
+    /// It still needs the test's equation.
+    fn literal_below(&self, number: Expr<'a>, bound: Expr<'a>) -> Option<Expr<'a>> {
+        let x = self.exprs;
+        if let Some(target) = self.argument_of(bound, "address_space") {
+            return Some(x.call("literal_is_usize", &[target, number]));
+        }
+        let Some(word) = self.argument_of(bound, "width") else {
+            return Some(x.call("literal_below", &[number, bound]));
+        };
+
+        // Then the amount may be over 31, which a tactic shows from `wide_words`.
+        if self.plan.knows_word_size {
+            return None;
+        }
+
+        if let Some(target) = self.argument_of(word, "unsigned_word") {
+            return Some(x.call("literal_shifts_usize", &[target, number]));
+        }
+        let target = self.argument_of(word, "signed_word")?;
+        Some(x.call("literal_shifts_isize", &[target, number]))
+    }
+
+    pub(super) fn argument_of(&self, call: Expr<'a>, function: &'static str) -> Option<Expr<'a>> {
+        match self.exprs.node(call) {
+            Node::Apply(it, argument) if it == self.exprs.library(function) => Some(argument),
+            _ => None,
         }
     }
 }

@@ -1,304 +1,332 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What one function means: a tree in which each call is left as an operation.
---
--- A value of the wrong type faults, as does reading a local that was never assigned.
+-- What operands, places and expressions mean.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from RattleDenotation.Bulk use Transfer, bulk_transfer, finally, loading
-from RattleDenotation.Constants use Held, by_static, by_table, constant_of
+from Prim.Native.Nat use max, min, ℕ, ◌+◌, ◌-◌
 from RattleDenotation.Context use
-    Action, Context, as_bits, as_bool, concrete, has_type, have_types, type_layout, usize_value
-from RattleDenotation.Expressions use
-    Locals, as_witness, begin_storage, callee_too_deep, end_storage, evaluate, holds_of, load_from,
-    part_too_deep, read, read_callee, read_generic, store_action, update
-from RattleDenotation.Operations use
-    AtomicOp, Call, Op, Room, abort, atomic, atomic_load, call, end_of_scope, for_frame, for_scope,
-    for_tables, on_memory, on_world, reserve, update_if
-from RattleDenotation.Tables use builds_tables, late_method
-from RattleDenotation.Vectors use becomes_bytes, plan_for
-from RattleLanguage.Bytes use Bytes, read_number
-from RattleLanguage.MemoryOp use find_static, load
-from RattleLanguage.Options use all, bind, find, is_some, only_if, traverse
+    Action, Context, as_pointer, as_usize, concrete, gives, has_type, performs, type_layout,
+    usize_value, with_layout
+from RattleDenotation.Intrinsics use as_c_callee, as_callee, as_word, intrinsic_action, moved_by
+from RattleDenotation.Operations use abort, find_thread_local, on_memory, on_world
+from RattleIntegers.Integer use pos, ◌*ℤ◌
+from RattleLanguage.Floats use some_nan
+from RattleLanguage.Layout use layout_of, shape_of
+from RattleLanguage.Layout.Shapes use read_variant
+from RattleLanguage.MemoryOp use allocate_stack, find_static, free_stack, load, store
+from RattleLanguage.Operators use
+    binary_mode, binary_value, cast_value, constant_value, mul_add_value, reinterpreted_value,
+    rounded_value, saturated_value, truncated_value, unary_mode, unary_value
+from RattleLanguage.Options use bind, is_some, only_if, repeat, traverse, ◌>>=◌
 from RattleLanguage.Syntax use
-    AbortKind, Arms, BinaryOp, Body, Function, Local, Ordering, Rvalue, Statement, Term, TraitId,
-    Ty, abort, add, arm, assign, block, bulk, call, exit, fetch, intrinsic, label, local_types,
-    loop, otherwise, read_constant, return, skip, store, sub, switch, type_overflow, unreachable,
-    vector, with_storage, with_witness, ◌⨾◌
-from RattleLanguage.Target use Target
+    FunctionRef, GenericArg, Impl, Local, Mode, Operand, Place, Rvalue, TraitId, Ty, address_of,
+    align_from, align_of, any_nan, binary, bit_cast, c_function_pointer, cast, choose_bits,
+    const_value, constant, construct, copy, deref, element_of, extract, field_of, from_table,
+    function, function_pointer, further, indirect, indirect_c, int, intrinsic, is_same, known, load,
+    method, mul_add, operand, rounding_cast, saturating_cast, size_from, size_of, static_pointer,
+    table_part, table_pointer, thread_local_pointer, truncating_cast, type_overflow, u32, unaligned,
+    unary, variant_at, variant_of
+from RattleLanguage.Target use Target, address_space, has_intrinsic, int_align
 from RattleLanguage.Types use
-    Concrete, Declarations, add_terms, from_args, instantiate, part_of, same_type, witness_of
-from RattleLanguage.Value use Pointer, Value, has_nan
-from RattleTrees.Node use choose, fault, map_children, op, ω, ◌⊕◌
-from RattleTrees.Tree use Tree, iterate, node, pure, trigger, ◌>>=◌
+    Concrete, Declarations, array_of, as_const, from_args, instantiate, lookup, maybe_uninit_of,
+    part_of, same_type, scalar, simd_of, variants_of, witness_of
+from RattleLanguage.Value use
+    Callee, Pointer, Provenance, Value, aggregate, any_bytes, bool, float, from_values, int,
+    maybe_nan, ptr, to_c_function, to_function, to_table, to_values, uninit, unit
+from RattleTrees.Node use Arity, choose, fin, ω
 from native.Bool use eqb, ltb
 from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Bool use Bool, cond, false, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌
 from std.Option use Option, none, some
 
-abbrev pub or_fault : {A : Type 0} → Option A → Tree (Op ⊕ Call) A
-or_fault (some a) = pure a
-or_fault none = node fault
+-- The values of a function's locals.
+abbrev pub Locals : Type 0
+Locals = Local → Option Value
 
-abbrev pub aborting : {A : Type 0} → AbortKind → Tree (Op ⊕ Call) A
-aborting kind = node (op (inl (abort kind)) absurd)
+abbrev pub update : {A : Type 0} → (Local → Option A) → Local → A → Local → Option A
+update locals target a local = cond (eqb local target) (some a) (locals local)
 
-abbrev pub reserving : {A : Type 0} (needed : Bool) → Room → Tree (Op ⊕ Call) A → Tree (Op ⊕ Call) A
-reserving true room next = node (op (inl (reserve room)) λ _. next)
-reserving false _ next = next
+abbrev pub offset_by : Pointer → ℕ → Pointer
+offset_by pointer offset = record pointer { address = pointer.address + offset }
 
-abbrev pub run_action : Option Action → Tree (Op ⊕ Call) Value
-run_action (some action) = node (map_children or_fault action)
-run_action none = node fault
+-- A pointer to a function or a table has any address but zero, and need not get the same one twice.
+abbrev pub nonzero_addresses : Target → Arity
+nonzero_addresses target = fin (address_space target - 2)
 
--- An update, as a load and a loop of compare-exchanges. It need never end while other threads keep
--- changing the value.
-abbrev pub by_tries :
-    Target → Ordering → (Bytes → Bytes) → Pointer → (size : ℕ) → Tree (Op ⊕ Call) Bytes
-by_tries target order change pointer size =
-    trigger (inl (on_world (atomic order atomic_load pointer size)))
-    >>= iterate {A = Bytes} {B = Bytes} λ guess. do
-      expected ← or_fault (read_number target.endianness size guess)
-      found ← trigger (inl (on_world (atomic order (update_if expected change) pointer size)))
-      n ← or_fault (read_number target.endianness size found)
-      pure (cond (eqb n expected) (inr found) (inl found))
+abbrev pub pointer_to : (provenance : (origin : ℕ) → Provenance) (choice : ℕ) → Value
+pointer_to provenance choice =
+    ptr (record { address = choice + 1; provenance = provenance (choice + 1) })
 
--- A `fetch`'s update is a loop, unless the target has an instruction for it.
-abbrev pub run_fetch : Target → BinaryOp → Option Action → Tree (Op ⊕ Call) Value
-run_fetch target how
-      (some (op (inl (on_world (atomic order (AtomicOp.update change) pointer size))) result)) =
-    cond (target.has_fetch how size)
-      (trigger (inl (on_world (atomic order (AtomicOp.update change) pointer size))))
-      (by_tries target order change pointer size)
-    >>= λ (old : Bytes). or_fault (result old)
-run_fetch _ _ _ = node fault
+abbrev pub as_witness : Value → Option Concrete
+as_witness (ptr record { address = address; provenance = to_table origin witness }) =
+    only_if (eqb address origin) witness
+as_witness _ = none
 
--- Adding and subtracting are one step on every target.
-abbrev pub run_rvalue : Target → Rvalue → Option Action → Tree (Op ⊕ Call) Value
-run_rvalue _ (intrinsic (fetch (add _) _ _) _) action = run_action action
-run_rvalue _ (intrinsic (fetch (sub _) _ _) _) action = run_action action
-run_rvalue target (intrinsic (fetch how _ _) _) action = run_fetch target how action
-run_rvalue _ _ action = run_action action
-
--- A value that is about to become bytes needs bits for its NaNs, if it has any without.
-abbrev pub choose_nans : Option Value → Tree (Op ⊕ Call) ℕ
-choose_nans value = cond (holds_of value has_nan) (node (choose ω pure)) (pure 0)
-
-abbrev pub run_transfer : Transfer → Tree (Op ⊕ Call) Value
-run_transfer (loading from size next) =
-    node (op (inl (on_memory (load from size 1))) λ bytes. run_transfer (next bytes))
-run_transfer (finally action) = run_action action
-
-abbrev pub run_actions : List (Option Action) → Tree (Op ⊕ Call) (List Value)
-run_actions [] = pure []
-run_actions (first ∷ rest) = do
-  value ← run_action first
-  values ← run_actions rest
-  pure (value ∷ values)
-
-abbrev pub load_constant : Context → Ty → Held → Tree (Op ⊕ Call) Value
-load_constant context _ (by_table n) = pure (usize_value context n)
-load_constant context ty (by_static id) = trigger (inl (on_memory (find_static id))) >>= λ pointer.
-    run_action (load_from context ty pointer)
-
--- How control leaves a statement.
-pub data Flow : Type 0 where
-  normally : Locals → Flow
-  exiting : (depth : ℕ) → Locals → Flow
-  returning : Value → Flow
-
--- Runs `rest` unless control is leaving for somewhere else.
-abbrev pub and_then : (rest : Locals → Tree (Op ⊕ Call) Flow) → Flow → Tree (Op ⊕ Call) Flow
-and_then rest (normally locals) = rest locals
-and_then rest flow = pure flow
-
-abbrev pub after_block : Flow → Flow
-after_block (exiting zero locals) = normally locals
-after_block (exiting (suc depth) locals) = exiting depth locals
-after_block flow = flow
-
--- A loop either goes round again (`inl`) or is left (`inr`).
-abbrev pub after_iteration : Flow → Locals ⊎ Flow
-after_iteration (normally locals) = inl locals
-after_iteration (exiting zero locals) = inl locals
-after_iteration (exiting (suc depth) locals) = inr (exiting depth locals)
-after_iteration (returning value) = inr (returning value)
-
-abbrev pub of_trait : Declarations → TraitId → (witness : Concrete) → Option Concrete
-of_trait declarations trait (witness_of id arguments) = bind (declarations.impls id) λ impl.
-    bind (instantiate declarations impl.generics (from_args arguments))
-      λ _. only_if (eqb impl.trait trait) (witness_of id arguments)
-of_trait _ _ _ = none
-
-abbrev pub with_terms : Context → (witness : Concrete) → List Term → Context
-with_terms context witness terms = record context {
-  environment =
-      add_terms context.declarations.target
-        (part_of context.declarations context.declarations.limits.max_type_depth) terms
-        (context.environment ++ [ some witness ]);
-}
-
--- Every term has a value, and every local has a layout.
-abbrev pub can_enter : Context → List Ty → Bool
-can_enter context types =
-    all is_some context.environment && all (λ ty. is_some (type_layout context ty)) types
-
-abbrev pub total_size : Context → List Ty → ℕ
-total_size _ [] = 0
-total_size context (ty ∷ rest) = elim (type_layout context ty) [
-  | some layout ↦ layout.size + total_size context rest
-  | none ↦ 0
-]
-
-abbrev pub only_first : (count : ℕ) → Locals → Locals
-only_first count locals local = cond (ltb local count) (locals local) none
-
--- A scope's variables lose their values, since next time they may have other types.
-abbrev pub after_scope : (outer_count : ℕ) → Flow → Flow
-after_scope count (normally locals) = normally (only_first count locals)
-after_scope count (exiting depth locals) = exiting depth (only_first count locals)
-after_scope _ flow = flow
-
-mod _ (context : Context) (types : List Ty) where
-  abbrev pub write : Locals → Local → Value → Option Locals
-  write locals target value =
-      bind (get_elem? types target)
-        λ ty. only_if (has_type context value ty) (update locals target value)
-
-  abbrev pub finish_with : Locals → Local → Value → Tree (Op ⊕ Call) Flow
-  finish_with locals target value =
-      or_fault (bind (write locals target value) λ changed. some (normally changed))
-
-abbrev mutual
-  pub run_statement :
-      (context : Context) (types : List Ty) → Statement → Locals → Tree (Op ⊕ Call) Flow
-  run_statement context types (assign target rvalue) locals =
-      run_rvalue context.declarations.target rvalue (evaluate context locals rvalue)
-      >>= finish_with context types locals target
-  run_statement context types (store place source) locals =
-      choose_nans (read context locals source) >>= λ nans.
-      run_action (store_action context locals place source nans) >>= λ _. pure (normally locals)
-  run_statement context types (vector target operation) locals = do
-    nans ← choose_nans (bind (becomes_bytes operation) (read context locals))
-    plan ← or_fault (bind (get_elem? types target) λ ty. plan_for context locals ty nans operation)
-    lanes ← run_actions plan.lanes
-    finish_with context types locals target (plan.result lanes)
-  run_statement context types (bulk target operation sources) locals = do
-    transfer ←
-        or_fault (bind (traverse (read context locals) sources) (bulk_transfer context operation))
-    run_transfer transfer >>= finish_with context types locals target
-  run_statement context types (call target name arguments) locals = do
-    callee ←
-        cond (callee_too_deep context locals name) (aborting type_overflow)
-          (or_fault (read_callee context locals name))
-    values ← or_fault (traverse (read context locals) arguments)
-    result ← or_fault (bind (get_elem? types target) (concrete context))
-    trigger (inr (call callee values result)) >>= finish_with context types locals target
-  run_statement context types (read_constant target source trait index) locals = do
-    witness ←
-        cond (part_too_deep context locals source) (aborting type_overflow)
-          (or_fault (read_generic context locals source))
-    held ← or_fault (constant_of context.declarations witness trait index)
-    ty ← or_fault (get_elem? types target)
-    load_constant context ty held >>= finish_with context types locals target
-  -- The storage is freed however the body is left.
-  run_statement context types (with_storage target ty body) locals = do
-    pointer ← run_action (begin_storage context ty)
-    inner ← or_fault (write context types locals target pointer)
-    flow ← run_body context types body inner
-    run_action (end_storage context ty pointer) >>= λ _. pure flow
-  run_statement context types (with_witness table trait terms variables body) locals = do
-    witness ←
-        or_fault
-          (bind (bind (read context locals table) as_witness) (of_trait context.declarations trait))
-    let inner = with_terms context witness terms
-    reserving true for_tables (
-        cond (can_enter inner (types ++ variables))
-          (reserving true (for_scope (total_size inner variables)) (
-            run_body inner (types ++ variables) body locals >>= λ flow.
-            reserving true end_of_scope (pure (after_scope (length types) flow))))
-          (aborting type_overflow))
-  run_statement context types (Statement.cond condition on_true on_false) locals = do
-    holds ← or_fault (bind (read context locals condition) as_bool)
-    cond holds (run_body context types on_true locals) (run_body context types on_false locals)
-  run_statement context types (switch source arms) locals = do
-    bits ← or_fault (bind (read context locals source) as_bits)
-    run_arms context types arms bits locals
-  run_statement context types (block body) locals =
-      run_body context types body locals >>= λ flow. pure (after_block flow)
-  run_statement context types (loop body) locals =
-      iterate
-        (λ current. run_body context types body current >>= λ flow. pure (after_iteration flow))
-        locals
-  run_statement context types (exit depth) locals = pure (exiting depth locals)
-  run_statement context types (return source) locals =
-      or_fault (bind (read context locals source) λ value. some (returning value))
-  run_statement context types (label _) locals = pure (normally locals)
-  run_statement context types (abort kind) locals = aborting kind
-  run_statement context types unreachable locals = node fault
-
-  pub run_body : (context : Context) (types : List Ty) → Body → Locals → Tree (Op ⊕ Call) Flow
-  run_body context types skip locals = pure (normally locals)
-  run_body context types (first ⨾ rest) locals =
-      reserving (is_some (late_method first)) for_tables (run_statement context types first locals)
-      >>= and_then (run_body context types rest)
-
-  pub run_arms :
-      (context : Context) (types : List Ty) → Arms → (bits : ℕ) → Locals → Tree (Op ⊕ Call) Flow
-  run_arms context types (arm keys body rest) bits locals =
-      cond (is_some (find (eqb bits) keys)) (run_body context types body locals)
-        (run_arms context types rest bits locals)
-  run_arms context types (otherwise body) bits locals = run_body context types body locals
-
--- A body has to end by returning a value of the right type.
-abbrev pub returned_value : Context → Ty → Flow → Option Value
-returned_value context ty (returning value) = only_if (has_type context value ty) value
-returned_value _ _ _ = none
-
-abbrev pub run_function : Context → Function → (arguments : List Value) → Tree (Op ⊕ Call) Value
-run_function context f arguments = do
-  locals ← or_fault (only_if (have_types context arguments f.parameters) (get_elem? arguments))
-  flow ← run_body context (local_types f) f.body locals
-  or_fault (returned_value context f.result flow)
-
-abbrev pub check_result : Context → Function → (expected : Concrete) → Option (Unit {0})
-check_result context f expected =
-    bind (concrete context f.result) λ own. only_if (same_type own expected) tt
-
-abbrev pub context_of : Declarations → Function → (generic_args : List Concrete) → Option Context
-context_of declarations f generic_args =
-    bind (instantiate declarations f.generics generic_args)
-      λ environment. some (record { declarations = declarations; environment = environment })
-
--- Every term has a value, and every local has a layout.
-abbrev pub can_start : Context → Function → Bool
-can_start context f = can_enter context (f.result ∷ local_types f)
-
--- Once the terms have values, an ill-typed call goes on to its fault even if the function can't
--- start. So compiled code may trust its arguments before it has laid out its locals.
-abbrev pub goes_on : Context → Function → (arguments : List Value) (result : Concrete) → Bool
-goes_on context f arguments result =
-    let is_well_typed =
-      holds_of (concrete context f.result) (λ own. same_type own result)
-      && have_types context arguments f.parameters in
-    can_start context f || all is_some context.environment && not is_well_typed
-
--- A function first reserves its frame, and then builds its tables if it has any.
-abbrev pub prologue : Function → Tree (Op ⊕ Call) Value → Tree (Op ⊕ Call) Value
-prologue f next = reserving true for_frame (reserving (builds_tables f) for_tables next)
-
--- A generic function has one tree for each list of generic arguments. So shared and specialized
--- code have the same specification.
-abbrev pub denotation :
+abbrev pub method_of :
     Declarations
-    → Function
-    → (generic_args : List Concrete) (arguments : List Value) (result : Concrete)
-    → Tree (Op ⊕ Call) Value
-denotation declarations f generic_args arguments result = prologue f do
-  context ← or_fault (context_of declarations f generic_args)
-  cond (goes_on context f arguments result)
-      (or_fault (check_result context f result) >>= λ _. run_function context f arguments)
-      (aborting type_overflow)
+    → (witness : Concrete) → TraitId
+    → (index : ℕ) (more : List Concrete) → Option Callee
+method_of declarations (witness_of id arguments) trait index more = do
+  impl ← declarations.impls id
+  environment ← instantiate declarations impl.generics (from_args arguments)
+  entry ← get_elem? impl.methods index
+  own ← traverse (lookup environment) entry.1
+  only_if (eqb impl.trait trait) (record { id = entry.0; generic_args = own ++ more })
+method_of _ _ _ _ _ = none
+
+abbrev pub load_from : Context → Ty → Pointer → Option Action
+load_from context ty pointer =
+    bind (type_layout context ty)
+      λ layout. performs (on_memory (load pointer layout.size layout.align)) layout.decode
+
+abbrev pub holds_of : {A : Type 0} → Option A → (A → Bool) → Bool
+holds_of (some a) test = test a
+holds_of none _ = false
+
+abbrev pub impl_of : Declarations → (witness : Concrete) → Option Impl
+impl_of declarations (witness_of id _) = declarations.impls id
+impl_of _ _ = none
+
+abbrev pub argument_count : (witness : Concrete) → ℕ
+argument_count (witness_of _ arguments) = length (from_args arguments)
+argument_count _ = 0
+
+-- A witness that lacks some of its impl's arguments has no methods.
+abbrev pub declares_method : (witness : Concrete) → TraitId → (index : ℕ) → Impl → Bool
+declares_method witness trait index impl =
+    eqb impl.trait trait
+    && ltb index (length impl.methods)
+    && eqb (argument_count witness) impl.generics.parameter_count
+
+-- Turns a `maybe_nan` into a `float`.
+abbrev pub with_bits : Value → Option Action
+with_bits (maybe_nan format (some bits)) = gives (float format bits)
+with_bits (maybe_nan format none) =
+    some (choose ω λ choice. some (float format (some_nan format choice)))
+with_bits _ = none
+
+abbrev pub gives_in : Mode → Value → Option Action
+gives_in any_nan = with_bits
+gives_in _ = gives
+
+-- The alignment that an access through this place needs, given its type's.
+abbrev pub needed_align : Place → ℕ → ℕ
+needed_align (deref _ _) align = align
+needed_align (field_of place _ _) align = needed_align place align
+needed_align (element_of place _) align = needed_align place align
+needed_align (further place _) align = needed_align place align
+needed_align (unaligned _) _ = 1
+
+abbrev pub unless_too_deep : Bool → Option Action → Option Action
+unless_too_deep too_deep = cond too_deep (performs (abort type_overflow) absurd)
+
+-- A constant of a `maybe_uninit` type is uninitialized.
+abbrev pub scalar_value : Context → Ty → (bits : ℕ) → Option Value
+scalar_value context ty bits = do
+  value ← bind {B = Value} (concrete context ty) (elim [
+    | scalar known_type ↦ constant_value known_type bits
+    | maybe_uninit_of inner ↦
+        bind (type_layout context ty)
+          λ layout. only_if (eqb bits 0) (any_bytes inner (repeat layout.size uninit))
+    | _ ↦ none
+  ])
+  only_if (has_type context value ty) value
+
+mod _ (context : Context) (locals : Locals) where
+  abbrev pub read : Operand → Option Value
+  read (copy local) = locals local
+  read (constant ty bits) = scalar_value context ty bits
+
+  abbrev pub read_as : Ty → Operand → Option Value
+  read_as ty source = bind (read source) λ value. only_if (has_type context value ty) value
+
+  abbrev pub read_generic : GenericArg → Option Concrete
+  read_generic (known index) = lookup context.environment index
+  read_generic (from_table source) = bind (read source) as_witness
+  read_generic (table_part source index) = bind (bind (read source) as_witness) λ witness.
+      part_of context.declarations context.declarations.limits.max_type_depth witness index
+
+  abbrev pub read_any : GenericArg → Option Concrete
+  read_any source = do
+    witness ← read_generic source
+    impl ← impl_of context.declarations witness
+    only_if (eqb impl.trait context.declarations.any_trait) witness
+
+  abbrev pub read_known : GenericArg → Option Concrete
+  read_known (known index) = lookup context.environment index
+  read_known _ = none
+
+  abbrev pub read_callee : FunctionRef → Option Callee
+  read_callee (function id arguments) = do
+    generic_args ← traverse read_known arguments
+    some (record { id = id; generic_args = generic_args })
+  read_callee (method source trait index arguments) = do
+    witness ← read_generic source
+    more ← traverse read_known arguments
+    method_of context.declarations witness trait index more
+  read_callee (indirect source) = bind (read source) as_callee
+  read_callee (indirect_c source) = bind (read source) as_c_callee
+
+  -- A witness declares this part or method, but it is too deep to have a value. Safe code can
+  -- build such a witness, so using one aborts.
+  abbrev pub part_too_deep : GenericArg → Bool
+  part_too_deep (table_part source index) =
+      not (is_some (read_generic (table_part source index)))
+      && holds_of (bind (read_generic (from_table source)) (impl_of context.declarations))
+          λ impl. ltb index (length impl.parts)
+  part_too_deep _ = false
+
+  abbrev pub callee_too_deep : FunctionRef → Bool
+  callee_too_deep (method source trait index _) =
+      part_too_deep source
+      || holds_of (read_generic source) λ witness.
+        not (is_some (method_of context.declarations witness trait index []))
+        && holds_of (impl_of context.declarations witness) (declares_method witness trait index)
+  callee_too_deep _ = false
+
+  -- A C pointer is a bare code address, so no Rattle pointer can be made from it.
+  abbrev pub read_pointee : FunctionRef → Option Callee
+  read_pointee (indirect_c _) = none
+  read_pointee target = read_callee target
+
+  -- Naming a field reads nothing, not even the enum's tag.
+  abbrev pub with_field : (variant index : ℕ) (next : Pointer → Concrete → Option Action)
+      → Pointer
+      → Concrete
+      → Option Action
+  with_field variant index next pointer ty = with_layout context ty λ _. do
+    shape ← shape_of context.declarations ty
+    field ← bind (get_elem? shape.variants variant) λ fields. get_elem? fields index
+    variants ← variants_of context.declarations ty
+    field_type ← bind (get_elem? variants variant) λ types. get_elem? types index
+    next (offset_by pointer field.offset) field_type
+
+  abbrev pub with_place : Place → (next : Pointer → Concrete → Option Action) → Option Action
+  with_place (deref source ty) next = do
+    pointer ← bind (read source) as_pointer
+    bind (concrete context ty) (next pointer)
+  with_place (field_of place variant index) next = with_place place (with_field variant index next)
+  with_place (further place source) next = bind (bind (read source) (as_word context)) λ count.
+      with_place place λ pointer ty.
+        with_layout context ty
+          λ layout. next (moved_by context pointer (count *ℤ pos layout.size)) ty
+  with_place (unaligned place) next = with_place place next
+  with_place (element_of place source) next = do
+    index ← bind (read source) (as_usize context)
+    with_place place λ pointer. elim [
+      | array_of element count ↦ with_field 0 index next pointer (array_of element count)
+      | simd_of lane count ↦ with_field 0 index next pointer (simd_of lane count)
+      | _ ↦ none
+    ]
+
+  abbrev pub any_pointer : (provenance : (origin : ℕ) → Provenance) → Option Action
+  any_pointer provenance = some (
+      choose (nonzero_addresses context.declarations.target)
+        λ choice. some (pointer_to provenance choice.0))
+
+  abbrev pub cast_by : (Ty → Value → Option Value) → (from to : Ty) → Operand → Option Value
+  cast_by convert from to source = do
+    value ← read_as from source
+    bind (concrete context to) (elim [ scalar ty ↦ convert ty value | _ ↦ none ])
+
+  abbrev pub evaluate : Rvalue → Option Action
+  evaluate (operand source) = read source >>= gives
+  evaluate (unary operator ty source) =
+      read_as ty source >>= unary_value operator >>= gives_in (unary_mode operator)
+  evaluate (binary operator ty left right) = do
+    a ← read_as ty left
+    b ← read right
+    binary_value operator a b >>= gives_in (binary_mode operator)
+  evaluate (mul_add mode ty left right addend) = do
+    a ← read_as ty left
+    b ← read right
+    c ← read addend
+    mul_add_value mode a b c >>= gives_in mode
+  evaluate (cast from to source) = cast_by cast_value from to source >>= gives
+  evaluate (truncating_cast from to source) = cast_by truncated_value from to source >>= gives
+  evaluate (saturating_cast from to source) = cast_by saturated_value from to source >>= gives
+  evaluate (rounding_cast mode from to source) =
+      cast_by (rounded_value mode) from to source >>= gives_in mode
+  evaluate (bit_cast from to source) = cast_by reinterpreted_value from to source >>= gives
+  evaluate (choose_bits format source) = read_as (Ty.maybe_nan format) source >>= with_bits
+  evaluate (construct ty variant sources) = do
+    own ← concrete context ty
+    fields ← traverse read sources
+    gives (aggregate own variant (to_values fields))
+  evaluate (extract source variant index) = bind (read source) (elim [
+    | aggregate _ own fields ↦
+        cond (eqb own variant) (get_elem? (from_values fields) index >>= gives) none
+    | _ ↦ none
+  ])
+  evaluate (variant_of source) =
+      bind (read source) (elim [ aggregate _ variant _ ↦ gives (int u32 (pos variant)) | _ ↦ none ])
+  evaluate (load place) = with_place place λ pointer ty. with_layout context ty λ layout.
+      performs (on_memory (load pointer layout.size (needed_align place layout.align)))
+        layout.decode
+  evaluate (address_of place) = with_place place λ pointer _. gives (ptr pointer)
+  -- This reads only the tag, at an alignment that both an integer and a pointer have.
+  evaluate (variant_at place) = with_place place λ pointer ty. with_layout context ty λ _. do
+    shape ← shape_of context.declarations ty
+    let at = shape.tag
+    let target = context.declarations.target
+    let align = max 1 (min (int_align target at.size) target.pointer_align)
+    performs (on_memory (load (offset_by pointer at.start) at.size (needed_align place align)))
+        λ bytes. bind (read_variant shape target bytes) λ variant. some (int u32 (pos variant))
+  evaluate (size_of ty) =
+      bind (concrete context ty)
+        λ own. with_layout context own λ layout. gives (usize_value context layout.size)
+  evaluate (align_of ty) =
+      bind (concrete context ty)
+        λ own. with_layout context own λ layout. gives (usize_value context layout.align)
+  -- Unlike `size_of`, these fault on a type with no layout.
+  evaluate (size_from source) = unless_too_deep (part_too_deep source) (
+      bind (bind (read_generic source) (layout_of context.declarations))
+        λ layout. gives (usize_value context layout.size))
+  evaluate (align_from source) = unless_too_deep (part_too_deep source) (
+      bind (bind (read_generic source) (layout_of context.declarations))
+        λ layout. gives (usize_value context layout.align))
+  evaluate (function_pointer target) =
+      unless_too_deep (callee_too_deep target)
+        do callee ← read_pointee target; any_pointer λ origin. to_function origin callee
+  evaluate (c_function_pointer id) = any_pointer λ origin. to_c_function origin id
+  evaluate (table_pointer index) = do
+    witness ← lookup context.environment index
+    any_pointer λ origin. to_table origin witness
+  evaluate (static_pointer id) = performs (on_memory (find_static id)) λ pointer. some (ptr pointer)
+  evaluate (thread_local_pointer id) = do
+    item ←
+        cond context.declarations.target.has_thread_locals (context.declarations.thread_locals id)
+          none
+    environment ←
+        instantiate context.declarations (record { parameter_count = 0; terms = item.terms }) []
+    layout ← type_layout (record context { environment = environment }) item.type
+    performs (on_world (find_thread_local id layout.size layout.align))
+        λ pointer. some (ptr pointer)
+  evaluate (const_value index) =
+      bind (bind (lookup context.environment index) as_const) λ n. gives (usize_value context n)
+  evaluate (is_same left right) = unless_too_deep (part_too_deep left) (
+      bind (read_any left) λ a.
+        unless_too_deep (part_too_deep right)
+          (bind (read_any right) λ b. gives (bool (same_type a b))))
+  evaluate (intrinsic name sources) =
+      cond (has_intrinsic context.declarations.target name)
+        (traverse read sources >>= intrinsic_action context name) none
+
+  abbrev pub store_action : Place → Operand → (nans : ℕ) → Option Action
+  store_action place source nans = with_place place λ pointer ty. with_layout context ty λ layout.
+      do
+        bytes ← read source >>= layout.encode nans
+        performs (on_memory (store pointer layout.size (needed_align place layout.align) bytes))
+            λ _. some unit
+
+mod _ (context : Context) (ty : Ty) where
+  abbrev pub begin_storage : Option Action
+  begin_storage = bind (concrete context ty) λ own. with_layout context own λ layout.
+      performs (on_memory (allocate_stack layout.size layout.align)) λ pointer. some (ptr pointer)
+
+  abbrev pub end_storage : Value → Option Action
+  end_storage value = do
+    layout ← type_layout context ty
+    pointer ← as_pointer value
+    performs (on_memory (free_stack pointer layout.size)) λ _. some unit

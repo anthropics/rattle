@@ -1,64 +1,61 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Frequently`.
+-- What the library has under `FunLike`.
 
-pub from mathlib.Analysis.Asymptotics.ExpGrowth.Frequently use exp_growth_inf-le, le-exp_growth_sup
-pub from mathlib.Analysis.Asymptotics.LinearGrowth.Frequently use
-    le-linear_growth_sup, linear_growth_inf-le
-pub from mathlib.MeasureTheory.Integral.Bochner.Basic.Frequently use ae-ne-zero_of_integral-ne-zero
-pub from mathlib.MeasureTheory.Integral.Bochner.Set.Frequently use
-    ae-ne-zero_of_set_integral-ne-zero
-pub from mathlib.MeasureTheory.OuterMeasure.Ae.Frequently use ae-mem_iff, ae_iff
-pub from mathlib.Order.Filter.AtTopBot.Basic.Frequently use at_bot, at_bot', at_top, at_top'
-pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Frequently use
-    iff_seq_Frequently, iff_seq_forall
-pub from mathlib.Order.Filter.AtTopBot.Defs.Frequently use
-    forall_exists_of_at_bot, forall_exists_of_at_top
-pub from mathlib.Order.Filter.AtTopBot.Finite.Frequently use high_scores, low_scores
-pub from mathlib.Order.Filter.Basic.Frequently use
-    Filter-mono, and-Eventually, and_distrib_left, and_distrib_leftᵖ, and_distrib_right, bot, congr,
-    const, exists, false, falseᵖ, i_sup, iff, iff_NeBot, iff_forall_Eventually_exists_and,
-    imp_distrib, imp_distrib_left, imp_distrib_right, inf-principal, mem_iff_NeBot, mono,
-    mono-gcongr, mp, of_forall, of_inf-principal, or_distrib, or_distrib_left, or_distrib_right,
-    principal, s_sup, sup, top, true_iff_NeBot
-pub from mathlib.Order.Filter.Cocardinal.Frequently use cocardinal, cocardinal-mem
-pub from mathlib.Order.Filter.Cofinite.Frequently use
-    cofinite-mem_iff_Infinite, cofinite_iff_Infinite
-pub from mathlib.Order.Filter.Curry.Frequently use curry-prod_iff, curry_iff
-pub from mathlib.Order.Filter.Defs use Frequently
-pub from mathlib.Order.Filter.Defs.Frequently use fold, «unfold»
-pub from mathlib.Order.Filter.Finite.Frequently use exists_Finite, exists_Finset
-pub from mathlib.Order.Filter.Map.Frequently use bind, comap, map, pure
-pub from mathlib.Order.Filter.Pointwise.Frequently use inv, inv-Filter, neg, neg-Filter, one, zero
-pub from mathlib.Order.Filter.Prod.Frequently use of_curry, prod-and, uncurry
-pub from mathlib.Order.Filter.SmallSets.Frequently use
-    small_sets, small_sets', small_sets-mem, small_sets_of_forall_mem-basis
-pub from mathlib.Order.Filter.Ultrafilter.Defs.Frequently use eventually
-pub from mathlib.Order.LiminfLimsup.Frequently use
-    lt_of_liminf-lt, lt_of_lims_inf-lt, lt_of_lt-lims_sup, lt_of_lt-limsup
-pub from mathlib.Topology.Neighborhoods.Frequently use
-    Frequently-nhds, mem-closure, mem_of_IsClosed, nhds_iff
-pub from mathlib.Topology.NhdsWithin.Frequently use nhds-subtype_iff, nhds_within_iff
-pub from mathlib.Topology.Order.LeftRight.Frequently use gt-nhds, lt-nhds
+pub from mathlib.Algebra.BigOperators.Pi.FunLike use coe-prod, coe-sum
+pub from mathlib.Algebra.Group.FunLike.FunLike use
+    add_cancel_comm_monoid, add_cancel_monoid, add_comm_group, add_comm_monoid, add_comm_semigroup,
+    add_group, add_left_cancel_monoid, add_left_cancel_semigroup, add_monoid,
+    add_right_cancel_monoid, add_right_cancel_semigroup, add_semigroup, add_zero_class,
+    cancel_comm_monoid, cancel_monoid, coe-coe_add_hom, coe-coe_add_monoid_hom,
+    coe-coe_add_monoid_hom', coe-coe_monoid_hom, coe-coe_monoid_hom', coe-coe_mul_hom,
+    coe_add_hom-Injective, coe_add_hom_apply, coe_add_monoid_hom-Injective,
+    coe_add_monoid_hom_apply, coe_monoid_hom-Injective, coe_monoid_hom_apply, coe_mul_hom-Injective,
+    coe_mul_hom_apply, comm_group, comm_monoid, comm_semigroup, div_inv_monoid, div_inv_one_monoid,
+    division_comm_monoid, division_monoid, group, inv_one_class, involutive_inv, involutive_neg,
+    is_add_torsion_free, is_cancel_add, is_cancel_mul, is_left_cancel_add, is_left_cancel_mul,
+    is_mul_torsion_free, is_right_cancel_add, is_right_cancel_mul, left_cancel_monoid,
+    left_cancel_semigroup, monoid, mul_one_class, neg_zero_class, right_cancel_monoid,
+    right_cancel_semigroup, semigroup, sub_neg_monoid, sub_neg_zero_monoid, subtraction_comm_monoid,
+    subtraction_monoid
+unfoldable pub from mathlib.Algebra.Group.FunLike.FunLike use
+    coe_add_hom, coe_add_monoid_hom, coe_monoid_hom, coe_mul_hom
+pub from mathlib.Algebra.Group.IsApply.FunLike use
+    coe-add, coe-div, coe-int_cast, coe-inv, coe-mul, coe-mul-eq-comp, coe-nat_cast, coe-neg,
+    coe-one, coe-one-eq-id, coe-one-eq-id_iff, coe-one_iff, coe-pow, coe-pow-eq-iterate, coe-smul,
+    coe-sub, coe-vadd, coe-zero, coe-zero_iff, int_cast-eq-zsmul-one, nat_cast-eq-nsmul-one
+pub from mathlib.Algebra.GroupWithZero.FunLike.FunLike use
+    comm_monoid_with_zero, comp_monoid_with_zero, monoid_with_zero, mul_zero_class,
+    mul_zero_one_class, semigroup_with_zero
+pub from mathlib.Algebra.Module.FunLike.FunLike use
+    add_action, distrib_mul_action, distrib_smul, is_central_scalar, is_scalar_tower, «module»,
+    module_is_torsion_free, mul_action, smul_comm_class
+pub from mathlib.Algebra.Ring.FunLike.FunLike use
+    add_group_with_one, add_monoid_with_one, comm_ring, comm_semiring, comp_ring, comp_semiring,
+    distrib, has_distrib_neg, non_assoc_ring, non_assoc_semiring, non_unital_comm_ring,
+    non_unital_comm_semiring, non_unital_non_assoc_ring, non_unital_non_assoc_semiring,
+    non_unital_ring, non_unital_semiring, ring, semiring
+pub from mathlib.Basic.FunLike.Basic use FunLike
+pub from mathlib.Basic.FunLike.Basic.FunLike use coded
+pub from mathlib.Data.FunLike.Fintype.FunLike use finite, fintype, to_decidable_eq
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Filter.Basic.Frequently.and_distrib_left,
-    mathlib.Order.Filter.Basic.Frequently.and_distrib_leftᵖ,
-    mathlib.Order.Filter.Basic.Frequently.and_distrib_right,
-    mathlib.Order.Filter.Basic.Frequently.bot, mathlib.Order.Filter.Basic.Frequently.const,
-    mathlib.Order.Filter.Basic.Frequently.false, mathlib.Order.Filter.Basic.Frequently.falseᵖ,
-    mathlib.Order.Filter.Basic.Frequently.i_sup, mathlib.Order.Filter.Basic.Frequently.or_distrib,
-    mathlib.Order.Filter.Basic.Frequently.principal, mathlib.Order.Filter.Basic.Frequently.s_sup,
-    mathlib.Order.Filter.Basic.Frequently.top, mathlib.Order.Filter.Basic.Frequently.true_iff_NeBot,
-    mathlib.Order.Filter.Finite.Frequently.exists_Finite,
-    mathlib.Order.Filter.Finite.Frequently.exists_Finset, mathlib.Order.Filter.Map.Frequently.bind,
-    mathlib.Order.Filter.Map.Frequently.comap, mathlib.Order.Filter.Map.Frequently.map,
-    mathlib.Order.Filter.Map.Frequently.pure, mathlib.Order.Filter.Pointwise.Frequently.inv,
-    mathlib.Order.Filter.Pointwise.Frequently.inv-Filter,
-    mathlib.Order.Filter.Pointwise.Frequently.neg,
-    mathlib.Order.Filter.Pointwise.Frequently.neg-Filter,
-    mathlib.Order.Filter.Pointwise.Frequently.one, mathlib.Order.Filter.Pointwise.Frequently.zero,
-    mathlib.Topology.Neighborhoods.Frequently.Frequently-nhds)
+pub ruleset simps = (mathlib.Algebra.Group.FunLike.FunLike.coe_add_hom_apply,
+    mathlib.Algebra.Group.FunLike.FunLike.coe_add_monoid_hom_apply,
+    mathlib.Algebra.Group.FunLike.FunLike.coe_monoid_hom_apply,
+    mathlib.Algebra.Group.FunLike.FunLike.coe_mul_hom_apply,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-add, mathlib.Algebra.Group.IsApply.FunLike.coe-div,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-inv, mathlib.Algebra.Group.IsApply.FunLike.coe-mul,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-mul-eq-comp,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-neg, mathlib.Algebra.Group.IsApply.FunLike.coe-one,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-one-eq-id,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-one-eq-id_iff,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-one_iff,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-pow,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-pow-eq-iterate,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-smul, mathlib.Algebra.Group.IsApply.FunLike.coe-sub,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-vadd, mathlib.Algebra.Group.IsApply.FunLike.coe-zero,
+    mathlib.Algebra.Group.IsApply.FunLike.coe-zero_iff)
 
-pub ruleset gcongr = (mathlib.Order.Filter.Basic.Frequently.mono-gcongr)
+pub ruleset unmarked = (mathlib.Data.FunLike.Fintype.FunLike.to_decidable_eq)

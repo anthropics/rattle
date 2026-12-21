@@ -2,37 +2,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Promised {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Search {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ByRule
+pub mod ByImpl
+pub mod Assumed
 from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.needs {𝓁} use
-    scope-returned-promised-only_lifetime-loop-lifetime-preserved-goal,
-    scope-returned-promised-record_promised-returns-goal
+    scope-search-impl-Scope-a-is_own_blanket-are_same-requires-goal,
+    scope-search-impl-Scope-a-is_own_blanket-loop-fact-preserved-goal
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
 
-pub scope-returned-promised-only_lifetime-loop-lifetime-preserved :
-    scope-returned-promised-only_lifetime-loop-lifetime-preserved-goal
-scope-returned-promised-only_lifetime-loop-lifetime-preserved known =
-    let lifetime-same : known.into_iter.result ≡ known.lifetimes_at.result.now = grind_qf in
-    let lifetime-loop = known.loop-lifetime.invariant in
-    let lifetime-holds = lifetime-loop.holds in
-    let lifetime-fits = loops.counted_fits lifetime-loop lifetime-same in
-    let lifetime-steps : known.loop-lifetime.lifetime-iterator ≡ known.in-Some-next.field-0.now
+pub scope-search-impl-Scope-a-is_own_blanket-are_same-requires :
+    scope-search-impl-Scope-a-is_own_blanket-are_same-requires-goal
+scope-search-impl-Scope-a-is_own_blanket-are_same-requires known =
+    let fact-same : known.into_iter.result ≡ known.facts.result.now = grind_qf in
+    let fact-loop = known.loop-fact.invariant in
+    let fact-holds = fact-loop.holds in
+    let fact-fits = loops.counted_fits fact-loop fact-same in
+    let fact-steps : known.loop-fact.fact-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let lifetime-test = loops.counted_inside lifetime-loop lifetime-same lifetime-steps in
-    let lifetime-item =
-      loops.counted_item lifetime-loop lifetime-same lifetime-steps
-        known.in-Some-next.field-0.now in
-    loops.counted_step lifetime-loop lifetime-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))
-
-pub scope-returned-promised-record_promised-returns :
-    scope-returned-promised-record_promised-returns-goal
-scope-returned-promised-record_promised-returns known =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let fact-test = loops.counted_inside fact-loop fact-same fact-steps in
+    let fact-item = loops.counted_item fact-loop fact-same fact-steps known.in-Some.field-0.now in
     first_of
       (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+
+pub scope-search-impl-Scope-a-is_own_blanket-loop-fact-preserved :
+    scope-search-impl-Scope-a-is_own_blanket-loop-fact-preserved-goal
+scope-search-impl-Scope-a-is_own_blanket-loop-fact-preserved known =
+    let fact-same : known.into_iter.result ≡ known.facts.result.now = grind_qf in
+    let fact-loop = known.loop-fact.invariant in
+    let fact-holds = fact-loop.holds in
+    let fact-fits = loops.counted_fits fact-loop fact-same in
+    let fact-steps : known.loop-fact.fact-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let fact-test = loops.counted_inside fact-loop fact-same fact-steps in
+    let fact-item = loops.counted_item fact-loop fact-same fact-steps known.in-Some.field-0.now in
+    loops.counted_step fact-loop fact-steps (
+      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+        grind (usual, elements)))

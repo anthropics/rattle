@@ -1,492 +1,539 @@
--- Copyright (c) 2020 Fox Thomson. All rights reserved.
+-- Copyright (c) 2025 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Fox Thomson
+-- Authors: Mario Carneiro, Pim Spelier, Daan van Gent
 -- Modified by Anthropic, 2026-12-13
 --
--- # Regular Expressions
+-- # State Transition Systems
 --
--- This file contains the formal definition for regular expressions and basic lemmas. Note these are
--- regular expressions in terms of formal language theory. Note this is different to regexes used in
--- computer science such as the POSIX standard.
+-- This file contains simple definitions and lemmas for reasoning about state transition systems
+-- defined by a function `σ → Option σ`, where `σ` is the type of states.
 
-from mathlib.Algebra.Order.Kleene use ◌⋆
-from mathlib.Base.Codes.Inductive use
-    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Computability.Language use
-    Language, Language-coded, Language-has_add, Language-has_membership, Language-has_mul,
-    Language-has_one, Language-has_singleton, Language-has_zero, Language-k_star, Language-semiring
-use mathlib.Computability.Language.Language
-from mathlib.Core.Data.Zero use npow_rec
-from mathlib.Instances.Parts.Data use add_monoids, basics, lists, monoids, ring_homs
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Core.Data.Option.Basic use Option-monad
+from mathlib.Core.Data.Option.Instances use Option-has_membership
+use mathlib.Data.PFun.PFun
+from mathlib.Data.Part use Part, Part-has_membership, Part-monad
+use mathlib.Data.Part.Part
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Logic.Function.Iterate.Function
+use mathlib.Logic.Function.Iterate.Nat
+use mathlib.Logic.Relator.Relator
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, MulZeroOneClass-to_mul_one_class, Nat-has_add, Nat-has_le,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, map-add, map-mul, map-one, map-zero, pow-succ
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono, Nat-add_comm_monoid,
+    Nat-has_add, Nat-has_le, Nat-is_ordered_add_monoid, add-le-add
 from mathlib.Prelude.Base use
-    Add, Bool, Coded, El, List, Mul, One, Pow, Prf, V⁰, Zero, ap, ap₂, by_em, dec, eqv, false,
-    iff_by, in_eq, in_refl, in_true, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false,
-    refl, subst, suc, sym, true, witness₂, zero, Ω, ℕ, ↔_refl, ∃, ∃₂, ∥∥₁_congr, ∨_congr, ⊤ᵖ, ⊥ᵖ, 𝟘,
-    𝟙, ◌*◌, ◌++◌, ◌+◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ｛◌｝
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Option, by_fields, code_of, dec, dec_iff,
+    decode, enc, enc_iff, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, no_confusion_of_nat, none,
+    obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, prf, props, refl, some,
+    subst, sym, witness₂, ×_encodes, Π_congr, Π_encodes, Π_reads, Σ_coded, Ω, ℕ, ↔_mpr, ∀₂ᵖ, ∃,
+    ∃_encodes, ∃ᵖ, ∃₂, ∥∥₁_congr, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ⊥_mere, ◌+◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Bool-decidable_eq, DecidableEq, DecidablePred, Inhabited, Set, and_comm, decidable_of_iff, id,
-    ite-eq_left, ite-eq_right, if◌then◌else◌, ◌∘◌
-from std.Bool use ◌&&◌, ◌||◌
-from std.List use [], ◌∷◌
+    Monad-to_bind, Nat-preorder, Option-coded, Preorder-to_le, Sum-coded, exists_eq_left', flip,
+    forall_eq', id, le_refl, ◌<$>⟨◌⟩◌, ◌>>=◌
 use std.Logic.Iff
-use std.Logic.Or
-mod Bool where
-  pub from mathlib.Base.Data.Bool use rec
-  pub from mathlib.Core.Data.Bool.Bool use and-eq-true_iff, or-eq-true_iff
+mod Option where
+  pub from mathlib.Core.Data.Option.Instances.Option use mem_def
+  pub from mathlib.Core.Data.Option.Lemmas.Option use eq-none_iff_forall_not-mem, mem_unique
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use rec
 
-mod List where
-  pub from mathlib.Core.Data.List.Basic.List use length-append, length-cons
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      append-eq-nil_iff, cons-eq-cons, mem-cons, singleton_inj
-  pub from mathlib.Core.Prelude.List use flatten, length
+mod Relation where
+  pub from mathlib.Core.Core.Relation use TransGen, TransGenᵖ
+  pub from mathlib.Logic.Relation.Relation use ReflTransGen, ReflTransGenᵖ
 
-  pub mod Mem where
-    pub from mathlib.Core.Data.List.Basic.List.Mem use «unfold»
+  pub mod ReflTransGen where
+    pub from mathlib.Logic.Relation.Relation.ReflTransGen use
+        cases_head, head, head_induction_on, iff_eq, iff_eq-or-TransGen, rec, refl, tail,
+        total_of_right_unique, trans
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le_of_succ-le-succ, le_refl, le_trans, not-succ-le-zero
+  pub mod TransGen where
+    pub from mathlib.Core.Core.Relation.TransGen use rec, single, trans
+    pub from mathlib.Logic.Relation.Relation.TransGen use
+        head, head'_iff, to_ReflTransGen, trans_right
 
-mod Set where
-  pub from mathlib.Data.Set.Image.Set use image-singleton
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton, union
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
 
-mod Root where
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂
+pub mod StateTransition where
+  mod _ {ℓ} {σ : Type ℓ} (f : σ → Option σ) where
+    -- Run a state transition function `σ → Option σ` "to completion". The return value is the last
+    -- state returned before a `none` result. If the state transition function always returns
+    -- `some`, then the computation diverges, returning `Part.none`.
+    unfoldable pub eval : σ → Part σ
+    eval a = PFun.fix (λ s. Part.some (Option.elim (f s) (Sum.inl s) Sum.inr)) a
 
--- This is the definition of regular expressions. The names used here are meant to mirror the
--- [definition of a Kleene algebra](https://en.wikipedia.org/wiki/Kleene_algebra).
--- * `𝟘` (`RegularExpression.zero`) matches nothing
--- * `𝟙` (`RegularExpression.epsilon`) matches only the empty string
--- * `char a` matches only the string 'a'
--- * `star P` matches any finite concatenation of strings that match `P`
--- * `P + Q` (`plus P Q`) matches anything that matches `P` or `Q`
--- * `P * Q` (`comp P Q`) matches `x ++ y` if `x` matches `P` and `y` matches `Q`
-pub data RegularExpression {ℓ} (α : Type ℓ) : Type ℓ where
-  zero : RegularExpression α
-  epsilon : RegularExpression α
-  char : α → RegularExpression α
-  plus : RegularExpression α → RegularExpression α → RegularExpression α
-  comp : RegularExpression α → RegularExpression α → RegularExpression α
-  star : RegularExpression α → RegularExpression α
+    unfoldable pub Reachesᵖ : σ → σ → Ω
+    Reachesᵖ a b = Relation.ReflTransGenᵖ (λ a b. b ∈ᵖ f a) a b
 
-pub mod RegularExpression where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    abbrev pub code : RegularExpression α → V⁰ {ℓ}
-    code RegularExpression.zero = ind_tag 0 ind_nil
-    code RegularExpression.epsilon = ind_tag 1 ind_nil
-    code (RegularExpression.char a) = ind_tag 2 (leaf a)
-    code (RegularExpression.plus a a') = ind_tag 3 (ind_pair (code a) (code a'))
-    code (RegularExpression.comp a a') = ind_tag 4 (ind_pair (code a) (code a'))
-    code (RegularExpression.star a) = ind_tag 5 (code a)
+    -- The reflexive transitive closure of a state transition function.
+    -- `Reaches f a b` means there is a finite sequence of steps `f a ≡ some a₁`,
+    -- `f a₁ ≡ some a₂`, ... such that `aₙ ≡ b`. This relation permits zero steps of the state
+    -- transition function.
+    abbrev pub Reaches : σ → σ → Type 0
+    Reaches a b = El (Reachesᵖ a b)
 
-    abbrev pub code_inj :
-        (x y : RegularExpression α) → Prf (code x ≡ code y) → Id {ℓ} (RegularExpression α) x y
-    code_inj RegularExpression.zero RegularExpression.zero _ = Id.refl
-    code_inj RegularExpression.epsilon RegularExpression.epsilon _ = Id.refl
-    code_inj (RegularExpression.char _) (RegularExpression.char _) p =
-        Root.Id.cong RegularExpression.char (leaf_inj (untag p))
-    code_inj (RegularExpression.plus a a') (RegularExpression.plus a'' a''') p =
-        Root.Id.cong₂ RegularExpression.plus (code_inj a a'' (first_of (untag p)))
-          (code_inj a' a''' (rest_of (untag p)))
-    code_inj (RegularExpression.comp a a') (RegularExpression.comp a'' a''') p =
-        Root.Id.cong₂ RegularExpression.comp (code_inj a a'' (first_of (untag p)))
-          (code_inj a' a''' (rest_of (untag p)))
-    code_inj (RegularExpression.star a) (RegularExpression.star a') p =
-        Root.Id.cong RegularExpression.star (code_inj a a' (untag p))
-    code_inj _ _ p = tags_apart p tt
+    unfoldable pub Reaches₁ᵖ : σ → σ → Ω
+    Reaches₁ᵖ a b = Relation.TransGenᵖ (λ a b. b ∈ᵖ f a) a b
 
-    instance abbrev pub coded : Coded (RegularExpression α)
-    coded = record { code = code; inj = code_inj }
+    -- The transitive closure of a state transition function. `Reaches₁ f a b` means
+    -- there is a nonempty finite sequence of steps `f a ≡ some a₁`, `f a₁ ≡ some a₂`, ... such that
+    -- `aₙ ≡ b`. This relation does not permit zero steps of the state transition function.
+    abbrev pub Reaches₁ : σ → σ → Type 0
+    Reaches₁ a b = El (Reaches₁ᵖ a b)
 
-  abbrev pub zero-at {ℓ} : {α : Type ℓ} → RegularExpression α
-  zero-at = RegularExpression.zero
+  pub mod Reaches where
+    mod _ {ℓ} {σ : Type ℓ} {f : σ → Option σ} {a b : σ} where
+      pub fold : (h : Relation.ReflTransGen (λ a b. b ∈ᵖ f a) a b) → Reaches f a b
+      unfolding Reachesᵖ
+      fold h = h
 
-  abbrev pub epsilon-at {ℓ} : {α : Type ℓ} → RegularExpression α
-  epsilon-at = RegularExpression.epsilon
+      pub «unfold» : (h : Reaches f a b) → Relation.ReflTransGen (λ a b. b ∈ᵖ f a) a b
+      unfolding Reachesᵖ
+      «unfold» h = h
 
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (RegularExpression α)
-  inhabited = record { default = RegularExpression.zero }
+  pub mod Reaches₁ where
+    mod _ {ℓ} {σ : Type ℓ} {f : σ → Option σ} {a b : σ} where
+      pub fold : (h : Relation.TransGen (λ a b. b ∈ᵖ f a) a b) → Reaches₁ f a b
+      unfolding Reaches₁ᵖ
+      fold h = h
 
-  instance abbrev pub has_add {ℓ} : {α : Type ℓ} → Add (RegularExpression α)
-  has_add = record { add = RegularExpression.plus }
+      pub «unfold» : (h : Reaches₁ f a b) → Relation.TransGen (λ a b. b ∈ᵖ f a) a b
+      unfolding Reaches₁ᵖ
+      «unfold» h = h
 
-  instance abbrev pub has_mul {ℓ} : {α : Type ℓ} → Mul (RegularExpression α)
-  has_mul = record { mul = RegularExpression.comp }
+    pub eq {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (h : f a ≡ f b)
+        → Reaches₁ f a c ↔ Reaches₁ f b c
+    unfolding Reaches₁ᵖ
+    eq h = Iff.trans Relation.TransGen.head'_iff (rw h (Iff.symm Relation.TransGen.head'_iff))
 
-  instance abbrev pub has_one {ℓ} : {α : Type ℓ} → One (RegularExpression α)
-  has_one = record { one = RegularExpression.epsilon }
+  pub mod Reaches where
+    pub total {ℓ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (hab : Reaches f a b)
+        (hac : Reaches f a c)
+        → Reaches f b c ∨₁ Reaches f c b
+    unfolding Relator.RightUniqueᵖ Reachesᵖ
+    total hab hac =
+        Relation.ReflTransGen.total_of_right_unique
+          (in_all₃ λ x y z. in_all λ h1. in_all λ h2. in_eq (Option.mem_unique h1 h2)) hab hac
 
-  instance abbrev pub has_zero {ℓ} : {α : Type ℓ} → Zero (RegularExpression α)
-  has_zero = record { zero = RegularExpression.zero }
+  pub mod Reaches₁ where
+    pub fwd {ℓ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (h₁ : Reaches₁ f a c)
+        (h₂ : b ∈ f a)
+        → Reaches f b c
+    unfolding Reachesᵖ Reaches₁ᵖ
+    fwd {f} {c} h₁ h₂ =
+        obtain (Relation.TransGen.head'_iff.0 h₁)
+          λ b' p. subst (λ x. Reaches f x c) (Option.mem_unique p.0 h₂) p.1
 
-  instance abbrev pub has_pow {ℓ} : {α : Type ℓ} → Pow (RegularExpression α) ℕ
-  has_pow = record { pow = λ n r. npow_rec r n }
+  mod _ {ℓ} {σ : Type ℓ} (f : σ → Option σ) where
+    unfoldable pub Reaches₀ᵖ : σ → (b : σ) → Ω
+    Reaches₀ᵖ a b = code_of ((c : σ) → Reaches₁ f b c → Reaches₁ f a c)
 
-  -- `matches' P` provides a language which contains all strings that `P` matches.
-  unfoldable pub matches' {ℓ} : {α : Type ℓ} → RegularExpression α → Language α
-  matches' RegularExpression.zero = 𝟘
-  matches' RegularExpression.epsilon = 𝟙
-  matches' (RegularExpression.char a') = ｛ a' ∷ [] ｝
-  matches' (RegularExpression.plus P Q) = matches' P + matches' Q
-  matches' (RegularExpression.comp P Q) = matches' P * matches' Q
-  matches' (RegularExpression.star P) = (matches' P) ⋆
+    -- A variation on `Reaches`. `Reaches₀ f a b` holds if whenever
+    -- `Reaches₁ f b c` then `Reaches₁ f a c`. This is a weaker
+    -- property than `Reaches` and is useful for replacing states with equivalent
+    -- states without taking a step.
+    abbrev pub Reaches₀ : σ → (b : σ) → Type 0
+    Reaches₀ a b = El (Reaches₀ᵖ a b)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub zero_def : zero-at {α = α} ≡ 𝟘
-    zero_def = refl
+  pub mod Reaches₀ where
+    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} where
+      pub fold : {a b : σ} (h : (c : σ) → Reaches₁ f b c → Reaches₁ f a c) → Reaches₀ f a b
+      unfolding Reaches₀ᵖ
+      fold h = enc h
 
-    pub one_def : epsilon-at {α = α} ≡ 𝟙
-    one_def = refl
+      pub «unfold» : {a b : σ} (h : Reaches₀ f a b) (c : σ) → Reaches₁ f b c → Reaches₁ f a c
+      unfolding Reaches₀ᵖ
+      «unfold» h = dec h
 
-    pub plus_def : (P Q : RegularExpression α) → RegularExpression.plus P Q ≡ P + Q
-    plus_def P Q = refl
+      pub trans : {a b c : σ} (h₁ : Reaches₀ f a b) (h₂ : Reaches₀ f b c) → Reaches₀ f a c
+      trans h₁ h₂ = fold λ x h3. «unfold» h₁ x («unfold» h₂ x h3)
 
-    pub comp_def : (P Q : RegularExpression α) → RegularExpression.comp P Q ≡ P * Q
-    comp_def P Q = refl
+      pub refl : (a : σ) → Reaches₀ f a a
+      refl a = fold λ x h. h
 
-    pub matches'-zero : matches' {α = α} 𝟘 ≡ 𝟘
-    unfolding matches'
-    matches'-zero = refl
+      pub single : {a b : σ} (h : b ∈ f a) → Reaches₀ f a b
+      unfolding Reaches₁ᵖ
+      single h = fold λ x. Relation.TransGen.head h
 
-    pub matches'-epsilon : matches' {α = α} 𝟙 ≡ 𝟙
-    unfolding matches'
-    matches'-epsilon = refl
+      pub head : {a b c : σ} (h : b ∈ f a) (h₂ : Reaches₀ f b c) → Reaches₀ f a c
+      head h h₂ = trans (single h) h₂
 
-    pub matches'-char : (a : α) → matches' (RegularExpression.char a) ≡ ｛ a ∷ [] ｝
-    unfolding matches'
-    matches'-char a = refl
+      pub tail : {a b c : σ} (h₁ : Reaches₀ f a b) (h : c ∈ f b) → Reaches₀ f a c
+      tail h₁ h = trans h₁ (single h)
 
-    pub matches'-add : (P Q : RegularExpression α) → matches' (P + Q) ≡ matches' P + matches' Q
-    unfolding matches'
-    matches'-add P Q = refl
+      pub eq : {a b : σ} (e : f a ≡ f b) → Reaches₀ f a b
+      eq e = fold λ x. (Reaches₁.eq e).1
 
-    pub matches'-mul : (P Q : RegularExpression α) → matches' (P * Q) ≡ matches' P * matches' Q
-    unfolding matches'
-    matches'-mul P Q = refl
+  pub mod Reaches₁ where
+    pub to₀ {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} (h : Reaches₁ f a b)
+        → Reaches₀ f a b
+    unfolding Reaches₁ᵖ
+    to₀ h = Reaches₀.fold λ x. Relation.TransGen.trans h
 
-  pub matches'-pow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (P : RegularExpression α) (n : ℕ)
-      → matches' (P ^ n) ≡ matches' P ^ n
-  unfolding npow_rec
-  matches'-pow P zero = matches'-epsilon
-  matches'-pow P (suc n) =
-      matches'-mul _ _ ∙ ap (◌* matches' P) (matches'-pow P n) ∙ sym (pow-succ _ n)
+  pub mod Reaches where
+    pub to₀ {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} (h : Reaches f a b)
+        → Reaches₀ f a b
+    unfolding Reachesᵖ Reaches₁ᵖ
+    to₀ h = Reaches₀.fold λ c. Relation.TransGen.trans_right h
 
-  pub matches'-star {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (P : RegularExpression α)
-      → matches' (RegularExpression.star P) ≡ (matches' P) ⋆
-  unfolding matches'
-  matches'-star P = refl
+  pub mod Reaches₀ where
+    pub tail' {ℓ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (h : Reaches₀ f a b)
+        (h₂ : c ∈ f b)
+        → Reaches₁ f a c
+    unfolding Reaches₁ᵖ
+    tail' {c} h h₂ = «unfold» h c (Relation.TransGen.single h₂)
 
-  -- `match_epsilon P` is true if and only if `P` matches the empty string
-  unfoldable pub match_epsilon {ℓ} : {α : Type ℓ} → RegularExpression α → Bool
-  match_epsilon RegularExpression.zero = false
-  match_epsilon RegularExpression.epsilon = true
-  match_epsilon (RegularExpression.char _) = false
-  match_epsilon (RegularExpression.plus P Q) = match_epsilon P || match_epsilon Q
-  match_epsilon (RegularExpression.comp P Q) = match_epsilon P && match_epsilon Q
-  match_epsilon (RegularExpression.star _) = true
+  -- (co-)Induction principle for `eval`. If a property `C` holds of any point `a`
+  -- evaluating to `b` which is either terminal (meaning `a ≡ b`) or where the next point also
+  -- satisfies `C`, then it holds of any point where `eval f a` evaluates to `b`. This
+  -- formalizes the notion that if `eval f a` evaluates to `b` then it reaches
+  -- terminal state `b` in finitely many steps.
+  unfoldable pub eval_induction {ℓ κ} :
+      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {C : σ → Type κ} {f : σ → Option σ} {b a : σ} (h : b ∈ eval f a)
+      (H : (a : σ) → b ∈ eval f a → ((a' : σ) → f a ≐ some a' → C a') → C a)
+      → C a
+  unfolding Option.elim eval
+  eval_induction h H =
+      PFun.fix_induction h
+        λ a' ha' h'. H a' ha' λ b' e. h' b' (↔_mpr Part.mem-some_iff (rw (out_eq e)))
 
-  -- `deriv P a` matches `x` if `P` matches `a ∷ x`, the Brzozowski derivative of
-  -- `P` with respect to `a`
-  unfoldable pub deriv {ℓ} :
-      {α : Type ℓ} ⦃dα : DecidableEq α⦄ → RegularExpression α → α → RegularExpression α
-  deriv RegularExpression.zero _ = 𝟘
-  deriv RegularExpression.epsilon _ = 𝟘
-  deriv (RegularExpression.char a₁) a₂ = if a₁ ≡ᵖ a₂ then 𝟙 else 𝟘
-  deriv (RegularExpression.plus P Q) a' = deriv P a' + deriv Q a'
-  deriv (RegularExpression.comp P Q) a' =
-      if match_epsilon P ≡ᵖ true then deriv P a' * Q + deriv Q a' else deriv P a' * Q
-  deriv (RegularExpression.star P) a₂ = deriv P a₂ * RegularExpression.star P
+  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} where
+    pub mem-eval : b ∈ eval f a ↔ Reaches f a b × f b ≡ none
+    unfolding Option.elim Part.Memᵖ Reachesᵖ eval ◌∈ᵖ◌
+    mem-eval =
+        (λ h. eval_induction h λ (a : σ) h IH.
+            (elim (f a) as (λ x. f a ≡ x → Reaches f a b × f b ≡ none) [
+              | none ↦ λ e.
+                  rw
+                    (Part.mem_unique {b = a} h
+                      (PFun.mem-fix_iff.1 (or_inl (Part.mem-some_iff.1 (rw e)))))
+                    (Relation.ReflTransGen.refl, e)
+              | some a' ↦ λ e.
+                  let (h₁, h₂) = IH a' (in_eq e) in (Relation.ReflTransGen.head (in_eq e) h₁, h₂)
+            ])
+              refl,
+          λ (h₁, h₂). Part.Mem.fold (dec (
+              Relation.ReflTransGen.head_induction_on {motive = λ x _. b ∈ eval f x} h₁
+                (PFun.mem-fix_iff.1 (or_inl (rw h₂ (Part.mem-some _))))
+                λ _ c h _ IH.
+                  PFun.mem-fix_iff.1 (or_inr (∣ (c, (rw (out_eq h) (Part.mem-some _), IH)) ∣₁)))))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    pub deriv-zero : (a : α) → deriv 𝟘 a ≡ 𝟘
-    unfolding deriv
-    deriv-zero a = refl
+    pub eval_maximal₁ : (h : b ∈ eval f a) (c : σ) → ¬ Reaches₁ f b c
+    unfolding Option.ctor_idx Reaches₁ᵖ ◌∈ᵖ◌
+    eval_maximal₁ h c bc =
+        let (_, b0) = mem-eval.0 h in
+        obtain (Relation.TransGen.head'_iff.0 bc)
+          λ b' hb. out_false (no_confusion_of_nat Option.ctor_idx (sym b0 ∙ out_eq hb.0))
 
-    pub deriv-one : (a : α) → deriv 𝟙 a ≡ 𝟘
-    unfolding deriv
-    deriv-one a = refl
+    pub eval_maximal : (h : b ∈ eval f a) {c : σ} → Reaches f b c ↔ c ≡ b
+    unfolding Option.ctor_idx Reachesᵖ ◌∈ᵖ◌
+    eval_maximal h =
+        let (_, b0) = mem-eval.0 h in
+        Relation.ReflTransGen.iff_eq
+          λ b' h'. out_false (no_confusion_of_nat Option.ctor_idx (sym b0 ∙ out_eq h'))
 
-    pub deriv-char_self : (a : α) → deriv (RegularExpression.char a) a ≡ 𝟙
-    unfolding deriv
-    deriv-char_self a = ite-eq_left in_refl {e = 𝟘}
+  pub mod Reaches where
+    pub eval {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} (ab : Reaches f a b)
+        → StateTransition.eval f a ≡ StateTransition.eval f b
+    unfolding Reachesᵖ
+    eval ab = Part.ext λ x.
+        (λ h.
+            let (p, c) = mem-eval.0 h in
+            mem-eval.1
+              (or_elim (total ab p) id λ q. rw (← (eval_maximal h).0 q) Relation.ReflTransGen.refl,
+                c),
+          λ h. let (p, c) = mem-eval.0 h in mem-eval.1 (Relation.ReflTransGen.trans ab p, c))
 
-    pub deriv-char_of_ne : {a b : α} (h : a ≢ b) → deriv (RegularExpression.char a) b ≡ 𝟘
-    unfolding deriv
-    deriv-char_of_ne h = ite-eq_right (λ x. h (dec x)) {t = 𝟙}
+  pub mod Respects where
+    abbrev pub cases {ℓ κ} :
+        {σ₁ : Type ℓ} (motive : Option σ₁ → Type κ) (x : Option σ₁)
+        (h₁ : (b₁ : σ₁) → motive (some b₁)) (h₂ : Unit {0} → motive none)
+        → motive x
+    cases motive x h₁ h₂ = elim x as motive [ none ↦ h₂ tt | some val ↦ h₁ val ]
 
-    pub deriv-add : (P Q : RegularExpression α) (a : α) → deriv (P + Q) a ≡ deriv P a + deriv Q a
-    unfolding deriv
-    deriv-add P Q a = refl
+  mod _ {ℓ κ} {σ₁ : Type ℓ} {σ₂ : Type κ} (f₁ : σ₁ → Option σ₁) (f₂ : σ₂ → Option σ₂)
+      (tr : σ₁ → σ₂ → Ω) where
+    unfoldable pub Respectsᵖ : Ω
+    Respectsᵖ = ∀₂ᵖ λ (a₁ : σ₁) (a₂ : σ₂). tr a₁ a₂ →ᵖ (elim (f₁ a₁) as (λ _. Ω) [
+      | none ↦ f₂ a₂ ≡ᵖ none
+      | some b₁ ↦ ∃ᵖ λ (b₂ : σ₂). tr b₁ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂
+    ])
 
-    pub deriv-star : (P : RegularExpression α) (a : α)
-        → deriv (RegularExpression.star P) a ≡ deriv P a * RegularExpression.star P
-    unfolding deriv
-    deriv-star P a = refl
+    -- Given a relation `tr : σ₁ → σ₂ → Ω` between state spaces, and state transition functions
+    -- `f₁ : σ₁ → Option σ₁` and `f₂ : σ₂ → Option σ₂`, `Respects f₁ f₂ tr` means that
+    -- if `tr a₁ a₂` holds initially and `f₁` takes a step to `a₂` then `f₂` will take one or more
+    -- steps before reaching a state `b₂` satisfying `tr a₂ b₂`, and if `f₁ a₁` terminates then
+    -- `f₂ a₂` also terminates. Such a relation `tr` is also known as a refinement.
+    abbrev pub Respects : Type 0
+    Respects = El Respectsᵖ
 
-  -- `rmatch P x` is true if and only if `P` matches `x`. This definition is
-  -- equivalent to `matches'`.
-  unfoldable pub rmatch {ℓ} :
-      {α : Type ℓ} ⦃dα : DecidableEq α⦄ → RegularExpression α → List α → Bool
-  rmatch a' [] = match_epsilon a'
-  rmatch a' (a'' ∷ as') = rmatch (deriv a' a'') as'
+  pub mod Respects where
+    mod _ {ℓ κ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ where
+      mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} where
+        pub «unfold» : (h : Respects f₁ f₂ tr) (a₁ : σ₁) (a₂ : σ₂)
+            → El (tr a₁ a₂)
+            → El (elim (f₁ a₁) as (λ _. Ω) [
+              | none ↦ f₂ a₂ ≡ᵖ none
+              | some b₁ ↦ ∃ᵖ λ (b₂ : σ₂). tr b₁ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂
+            ])
+        unfolding Respectsᵖ
+        «unfold» h = dec h
 
-  pub zero-rmatch {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x : List α) → rmatch 𝟘 x ≡ false
-  unfolding deriv match_epsilon rmatch
-  zero-rmatch [] = refl
-  zero-rmatch (a ∷ l) = zero-rmatch l
+  mod _ {ℓ κ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ where
+    mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} where
+      pub tr-Reaches₁ :
+          (H : Respects f₁ f₂ tr) {a₁ : σ₁} {a₂ : σ₂} (aa : El (tr a₁ a₂)) {b₁ : σ₁}
+          (ab : Reaches₁ f₁ a₁ b₁)
+          → ∃ λ (b₂ : σ₂). El (tr b₁ b₂) × Reaches₁ f₂ a₂ b₂
+      unfolding Reaches₁ᵖ ◌∈ᵖ◌
+      tr-Reaches₁ H {a₁} {a₂} aa ab = dec (
+          Relation.TransGen.rec (λ _ ac. rw (out_eq ac) at (Respects.unfold H a₁ a₂ aa))
+            (λ c₁ d₁ _ cd IH. obtain (out_ex IH) λ c₂ p.
+              obtain (out_ex (rw (out_eq cd) at (Respects.unfold H c₁ c₂ (p ⬝₀))))
+                λ d₂ q. in_ex d₂ (in_and (q ⬝₀) (Relation.TransGen.trans (p ⬝₁) (q ⬝₁))))
+            ab)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    pub one-rmatch_iff : (x : List α) → rmatch 𝟙 x ≡ true ↔ x ≡ []
-    unfolding deriv match_epsilon rmatch
-    one-rmatch_iff [] = (λ _. refl, λ _. refl)
-    one-rmatch_iff (a ∷ l) =
-        (λ e. absurd (subst f (sym (zero-rmatch l) ∙ e) tt), λ e. absurd (subst g e tt))
-      where
-        f : Bool → Type 0
-        f false = Unit
-        f true = ⊥
+    mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} (H : Respects f₁ f₂ tr)
+        {a₁ : σ₁} {a₂ : σ₂} (aa : El (tr a₁ a₂)) where
+      pub tr-Reaches :
+          {b₁ : σ₁} (ab : Reaches f₁ a₁ b₁) → ∃ λ (b₂ : σ₂). El (tr b₁ b₂) × Reaches f₂ a₂ b₂
+      unfolding Reachesᵖ Reaches₁ᵖ
+      tr-Reaches ab =
+          or_elim (Relation.ReflTransGen.iff_eq-or-TransGen.0 ab)
+            (λ e. ∣ (a₂, (subst (λ x. El (tr x a₂)) (sym e) aa, Relation.ReflTransGen.refl)) ∣₁)
+            λ t.
+              ∥∥₁_map (tr-Reaches₁ H aa t)
+                λ (b₂, (bb, r)). (b₂, (bb, Relation.TransGen.to_ReflTransGen r))
 
-        g : List α → Type 0
-        g [] = ⊥
-        g (b ∷ m) = Unit
+      pub tr-Reaches_rev : {b₂ : σ₂} (ab : Reaches f₂ a₂ b₂)
+          → ∃₂ λ (c₁ : σ₁) (c₂ : σ₂). Reaches f₂ b₂ c₂ × (El (tr c₁ c₂) × Reaches f₁ a₁ c₁)
+      unfolding Reachesᵖ Reaches₁ᵖ ◌∈ᵖ◌
+      tr-Reaches_rev ab =
+          Prf.rec (hlevel props) (λ q. q)
+            (Relation.ReflTransGen.rec
+              {motive = λ c _.
+                El (⟪ (∃₂ λ c₁ c₂. Reaches f₂ c c₂ × (El (tr c₁ c₂) × Reaches f₁ a₁ c₁)) ⟫)}
+              (prf (witness₂ a₁ a₂ (Relation.ReflTransGen.refl, (aa, Relation.ReflTransGen.refl))))
+              (λ x y _ h' IH. prf (
+                obtain₂ (Prf.rec (hlevel props) (λ q. q) IH) λ e₁ e₂ hh.
+                  or_elim (Relation.ReflTransGen.cases_head hh.0)
+                    (λ p.
+                      case_a y e₁ e₂ (rw p at h') hh.1.1 (f₁ e₁) refl
+                        (Respects.unfold H e₁ e₂ hh.1.0))
+                    λ ex. obtain ex λ d hd.
+                      let m₁ : y ∈ f₂ x = h' in
+                      let m₂ : d ∈ f₂ x = hd.0 in
+                      witness₂ e₁ e₂ (rw (Option.mem_unique m₁ m₂) hd.1, hh.1)))
+              ab)
+        where
+          case_a : (y : σ₂) (e₁ : σ₁) (e₂ : σ₂)
+              → y ∈ f₂ e₂
+              → Reaches f₁ a₁ e₁
+              → (o : Option σ₁) → f₁ e₁ ≡ o
+              → El (elim o as (λ _. Ω) [
+                | none ↦ f₂ e₂ ≡ᵖ none
+                | some w ↦ ∃ᵖ λ (z : σ₂). tr w z ∧ᵖ Reaches₁ᵖ f₂ e₂ z
+              ])
+              → ∃₂ λ c₁ c₂. Reaches f₂ y c₂ × (El (tr c₁ c₂) × Reaches f₁ a₁ c₁)
+          case_a y e₁ e₂ m₁ ae none eg R = absurd (
+              subst (λ o. elim o as (λ _. Type 0) [ none ↦ ⊥ | some z ↦ Unit {0} ])
+                (sym (Option.mem_def.0 m₁) ∙ out_eq R) tt)
+          case_a y e₁ e₂ m₁ ae (some g₁) eg R = obtain (out_ex R) λ g₂ hg.
+              obtain (Relation.TransGen.head'_iff.0 (hg ⬝₁)) λ d hd.
+                let m₂ : d ∈ f₂ e₂ = hd.0 in
+                let m₃ : g₁ ∈ f₁ e₁ = Option.mem_def.1 eg in
+                witness₂ g₁ g₂
+                  (rw (Option.mem_unique m₁ m₂) hd.1, (hg ⬝₀, Relation.ReflTransGen.tail ae m₃))
 
-    one-rmatch_iffᵖ : (x : List α) → rmatch 𝟙 x ≡ᵖ true ≡ x ≡ᵖ []
-    one-rmatch_iffᵖ x = eqv (one-rmatch_iff x)
+    mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} (H : Respects f₁ f₂ tr)
+        {a₁ : σ₁} where
+      pub tr-eval : {b₁ : σ₁} {a₂ : σ₂} (aa : El (tr a₁ a₂)) (ab : b₁ ∈ eval f₁ a₁)
+          → ∃ λ (b₂ : σ₂). El (tr b₁ b₂) × b₂ ∈ eval f₂ a₂
+      tr-eval {b₁} aa ab =
+          let (ab', b0) = mem-eval.0 ab in
+          ∥∥₁_map (tr-Reaches H aa ab') λ (b₂, (bb, r)).
+            (b₂, (bb, mem-eval.1 (r, out_eq (rw b0 at (Respects.unfold H b₁ b₂ bb)))))
 
-    pub char-rmatch_iff :
-        (a : α) (x : List α) → rmatch (RegularExpression.char a) x ≡ true ↔ x ≡ a ∷ []
-    unfolding deriv match_epsilon rmatch
-    char-rmatch_iff a x = g x
-      where
-        nb : false ≡ true → ⊥
-        nb e = out_false (subst (λ b. El (Bool.rec ⊤ᵖ ⊥ᵖ b)) e in_true)
+      pub tr-eval_rev : {b₂ a₂ : σ₂} (aa : El (tr a₁ a₂)) (ab : b₂ ∈ eval f₂ a₂)
+          → ∃ λ (b₁ : σ₁). El (tr b₁ b₂) × b₁ ∈ eval f₁ a₁
+      unfolding Reachesᵖ Reaches₁ᵖ
+      tr-eval_rev {b₂} aa ab =
+          let (ab', b0) = mem-eval.0 ab in
+          let nm : (x : σ₂) → El (x ∈ᵖ f₂ b₂) → ⊥ = Option.eq-none_iff_forall_not-mem.0 b0 in
+          obtain₂ (tr-Reaches_rev H aa ab') λ c₁ c₂ p.
+            let e : c₂ ≡ b₂ = (Relation.ReflTransGen.iff_eq nm).0 p.0 in
+            let cc = subst (λ z. El (tr c₁ z)) e p.1.0 in
+            ∣ (c₁, (cc, mem-eval.1 (p.1.1, g c₁ (f₁ c₁) refl nm (Respects.unfold H c₁ b₂ cc)))) ∣₁
+        where
+          g : (c : σ₁) (o : Option σ₁)
+              → f₁ c ≡ o
+              → ((x : σ₂) → El (x ∈ᵖ f₂ b₂) → ⊥)
+              → El (elim o as (λ _. Ω) [
+                | none ↦ f₂ b₂ ≡ᵖ none
+                | some b₁ ↦ ∃ᵖ λ (d₂ : σ₂). tr b₁ d₂ ∧ᵖ Reaches₁ᵖ f₂ b₂ d₂
+              ])
+              → f₁ c ≡ none
+          g c none e nm h = e
+          g c (some d) e nm h = absurd (
+              obtain (out_ex h)
+                λ d₂ p. obtain (Relation.TransGen.head'_iff.0 (p ⬝₁)) λ x q. nm x q.0)
 
-        g : (x : List α) → rmatch (RegularExpression.char a) x ≡ true ↔ x ≡ a ∷ []
-        g [] = (λ e. absurd (nb e),
-            λ e. absurd (nb (ap (λ l. elim l [ [] ↦ false | c ∷ m ↦ true ]) e)))
-        g (b ∷ []) =
-            by_em (El (a ≡ᵖ b))
-              (λ hc. rw (ite-eq_left hc) (λ _. ap (◌∷ []) (sym (out_eq hc)), λ _. refl))
-              λ n.
-                rw (ite-eq_right n)
-                  (λ e. absurd (nb e), λ e. absurd (n (in_eq (sym (List.singleton_inj.0 e)))))
-        g (b ∷ c ∷ l) =
-            let z : rmatch (deriv (deriv (RegularExpression.char a) b) c) l ≡ false =
-              by_em (El (a ≡ᵖ b)) (λ hc. rw (ite-eq_left hc) (zero-rmatch l))
-                λ n. rw (ite-eq_right n) (zero-rmatch l) in
-            (λ e. absurd (nb (sym z ∙ e)),
-              λ e. absurd (nb (
-                  ap (λ m. elim m [ [] ↦ true | d ∷ k ↦ elim k [ [] ↦ true | f ∷ r ↦ false ] ]) e)))
+      pub tr-eval-Dom : {a₂ : σ₂} (aa : El (tr a₁ a₂)) → El (eval f₂ a₂).Dom ↔ El (eval f₁ a₁).Dom
+      unfolding Part.Memᵖ ◌∈ᵖ◌
+      tr-eval-Dom aa =
+          (λ h. obtain (tr-eval_rev aa (in_ex h in_refl)) λ _ (_, m). obtain (out_ex m) λ d _. d,
+            λ h. obtain (tr-eval aa (in_ex h in_refl)) λ _ (_, m). obtain (out_ex m) λ d _. d)
 
-    char-rmatch_iffᵖ :
-        (a : α) (x : List α) → rmatch (RegularExpression.char a) x ≡ᵖ true ≡ x ≡ᵖ a ∷ []
-    char-rmatch_iffᵖ a x = eqv (char-rmatch_iff a x)
+  pub mod Respects where
+    mod _ {ℓ κ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ where
+      mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} where
+        pub fold :
+            (h : (a₁ : σ₁) (a₂ : σ₂)
+              → El (tr a₁ a₂)
+              → El (elim (f₁ a₁) as (λ _. Ω) [
+                | none ↦ f₂ a₂ ≡ᵖ none
+                | some b₁ ↦ ∃ᵖ λ (b₂ : σ₂). tr b₁ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂
+              ]))
+            → Respects f₁ f₂ tr
+        unfolding Respectsᵖ
+        fold h = enc h
 
-    pub add-rmatch_iff : (P Q : RegularExpression α) (x : List α)
-        → rmatch (P + Q) x ≡ true ↔ rmatch P x ≡ true ∨₁ rmatch Q x ≡ true
-    unfolding match_epsilon rmatch
-    add-rmatch_iff P Q x = go x P Q
-      where
-        go : (l : List α) (P Q : RegularExpression α)
-            → rmatch (P + Q) l ≡ true ↔ rmatch P l ≡ true ∨₁ rmatch Q l ≡ true
-        go [] P Q = Bool.or-eq-true_iff
-        go (a ∷ l) P Q = rw (deriv-add P Q a) (go l _ _)
+  mod _ {ℓ κ} {σ₁ : Type ℓ} {σ₂ : Type κ} (f₂ : σ₂ → Option σ₂) (tr : σ₁ → σ₂) (a₂ : σ₂) where
+    unfoldable pub FRespectsᵖ : Option σ₁ → Ω
+    FRespectsᵖ o = elim o [ none ↦ f₂ a₂ ≡ᵖ none | some b₁ ↦ Reaches₁ᵖ f₂ a₂ (tr b₁) ]
 
-  pub mul-rmatch_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P Q : RegularExpression α) (x : List α)
-      → rmatch (P * Q) x ≡ true
-        ↔ ∃₂ λ (t u : List α). x ≡ t ++ u × (rmatch P t ≡ true × rmatch Q u ≡ true)
-  unfolding deriv match_epsilon rmatch
-  mul-rmatch_iff {α} P Q [] = (λ h. witness₂ [] [] (refl, Bool.and-eq-true_iff.0 h),
-      λ h. obtain₂ h λ t u (e, (p, q)).
-        let (et, eu) = (List.append-eq-nil_iff {q = u}).0 (sym e) in
-        Bool.and-eq-true_iff.1 (rw et at p, rw eu at q))
-  mul-rmatch_iff {α} P Q (a ∷ x) =
-      by_em (El (match_epsilon P ≡ᵖ true))
-        (λ hc. rw (ite-eq_left hc) (
-          Iff.trans (add-rmatch_iff _ _ x) (
-            Iff.trans (∨_congr (mul-rmatch_iff (deriv P a) Q x) Iff.rfl)
-              (λ o.
-                  or_elim o (λ e. obtain₂ e λ t u (e1, pq). witness₂ (a ∷ t) u (ap (a ∷◌) e1, pq))
-                    λ r. witness₂ [] (a ∷ x) (refl, (out_eq hc, r)),
-                λ e. obtain₂ e λ t u (e1, (p, q)). Or.imp (λ y. y) (λ r. r.1) (g t u e1 p q)))))
-        λ n. rw (ite-eq_right n) (
-          Iff.trans (mul-rmatch_iff (deriv P a) Q x)
-            (λ e. obtain₂ e λ t u (e1, pq). witness₂ (a ∷ t) u (ap (a ∷◌) e1, pq),
-              λ e.
-                obtain₂ e
-                  λ t u (e1, (p, q)). or_elim (g t u e1 p q) (λ y. y) λ r. absurd (n (in_eq r.0))))
-    where
-      g : (t u : List α)
-          → a ∷ x ≡ t ++ u
-          → rmatch P t ≡ true
-          → rmatch Q u ≡ true
-          → (∃₂ λ (t u : List α). x ≡ t ++ u × (rmatch (deriv P a) t ≡ true × rmatch Q u ≡ true))
-            ∨₁ (match_epsilon P ≡ true × rmatch (deriv Q a) x ≡ true)
-      g [] u e p q = or_inr (p, rw (← e) at q)
-      g (b ∷ t) u e p q =
-          or_inl (witness₂ t u ((List.cons-eq-cons.0 e).1, (rw ((List.cons-eq-cons.0 e).0) p, q)))
+    -- A simpler version of `Respects` when the state transition relation `tr` is a
+    -- function.
+    abbrev pub FRespects : Option σ₁ → Type 0
+    FRespects o = El (FRespectsᵖ o)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : RegularExpression α) where
-    pub star-rmatch_iff : (x : List α)
-        → rmatch (RegularExpression.star P) x ≡ true
-          ↔ ∃ λ (S : List (List α)).
-            x ≡ List.flatten S × ((t : List α) → t ∈ S → t ≢ [] × rmatch P t ≡ true)
-    unfolding deriv match_epsilon rmatch ◌∈ᵖ◌
-    star-rmatch_iff x = (fwd (List.length x) x (Nat.le_refl (List.length x)),
-        λ h. obtain h λ S hS. rw hS.0 (bwd S hS.1))
-      where
-        nonnil : List α → Ω
-        nonnil [] = ⊥ᵖ
-        nonnil (_ ∷ _) = ⊤ᵖ
+  pub mod FRespects where
+    pub eq {ℓ κ} :
+        {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ {f₂ : σ₂ → Option σ₂}
+        {tr : σ₁ → σ₂} {a₂ b₂ : σ₂} (h : f₂ a₂ ≡ f₂ b₂) {b₁ : Option σ₁}
+        → FRespects f₂ tr a₂ b₁ ↔ FRespects f₂ tr b₂ b₁
+    unfolding FRespectsᵖ
+    eq h {b₁ = some x} = Reaches₁.eq h
+    eq h {b₁ = none} = (λ e. in_eq (sym h ∙ out_eq e), λ e. in_eq (h ∙ out_eq e))
 
-        nonnil₂ : List (List α) → Ω
-        nonnil₂ [] = ⊥ᵖ
-        nonnil₂ (_ ∷ _) = ⊤ᵖ
+  mod _ {ℓ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ where
+    pub fun-Respects {κ} :
+        {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂}
+        → Respects f₁ f₂ (λ a b. tr a ≡ᵖ b) ↔ ((a₁ : σ₁) → FRespects f₂ tr (tr a₁) (f₁ a₁))
+    unfolding FRespectsᵖ Respectsᵖ
+    fun-Respects {σ₂} {f₁} {f₂} {tr} = dec_iff (enc_iff (
+          Π_congr λ (a₁ : σ₁).
+            (elim (f₁ a₁)
+                as (λ t.
+                  f₁ a₁ ≡ t
+                  → ((a₂ : σ₂)
+                      → tr a₁ ≐ a₂
+                      → El (
+                          Respects.cases (λ _. Ω) (f₁ a₁)
+                            (λ b₁. ∃ᵖ λ (b₂ : σ₂). tr b₁ ≡ᵖ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂)
+                            λ _. f₂ a₂ ≡ᵖ none))
+                    ↔ FRespects f₂ tr (tr a₁) (f₁ a₁)) [
+                      | none ↦ λ h. rw h (simp (forall_eq', decode) Iff.rfl)
+                      | some _ ↦
+                          λ h. rw h (simp (exists_eq_left', forall_eq', decode, ∥∥₁_congr) Iff.rfl)
+                    ])
+              refl))
 
-        fwd : (n : ℕ) (y : List α)
-            → List.length y ≤ n
-            → rmatch (RegularExpression.star P) y ≡ true
-            → ∃ λ (S : List (List α)).
-              y ≡ List.flatten S × ((t : List α) → t ∈ S → t ≢ [] × rmatch P t ≡ true)
-        fwd n [] hl h = ∣ ([], (refl,
-            λ t ht. absurd (out_false
-                (List.Mem.unfold t [] ht nonnil₂ (λ _. in_true) λ _ _ _. in_true)))) ∣₁
-        fwd zero (a ∷ y) hl h =
-            absurd (Nat.not-succ-le-zero (List.length y) (rw List.length-cons at hl))
-        fwd (suc m) (a ∷ y) hl h =
-            obtain₂ ((mul-rmatch_iff (deriv P a) (RegularExpression.star P) y).0 h) λ t u' htu.
-              obtain
-                (fwd m u'
-                  (Nat.le_trans (Nat.le-add_left (List.length u') (List.length t)) (
-                    Nat.le_of_succ-le-succ
-                      (rw (List.length-cons, htu.0, List.length-append) at hl)))
-                  htu.1.1)
-                λ S hS. ∣ ((a ∷ t) ∷ S, (ap (λ l. a ∷ l) (htu.0 ∙ ap (λ l. t ++ l) hS.0),
-                  λ s hs.
-                    or_elim (List.mem-cons.0 hs)
-                      (λ e. rw e (λ c. out_false (subst (λ l. El (nonnil l)) c in_true), htu.1.0))
-                      (hS.1 s))) ∣₁
+    pub tr-eval' :
+        {σ₂ : Type ℓ} ⦃cσ₂ : Coded σ₂⦄ (f₁ : σ₁ → Option σ₁) (f₂ : σ₂ → Option σ₂) (tr : σ₁ → σ₂)
+        (H : Respects f₁ f₂ λ a b. tr a ≡ᵖ b) (a₁ : σ₁)
+        → eval f₂ (tr a₁) ≡ tr <$>⟨ Part.monad.to_functor ⟩ eval f₁ a₁
+    tr-eval' f₁ f₂ tr H a₁ = Part.ext λ b₂.
+        (λ h.
+            obtain (tr-eval_rev H in_refl h)
+              λ b₁ (bb, hb). (Part.mem-map_iff tr).1 (∣ (b₁, (hb, out_eq bb)) ∣₁),
+          λ h.
+            obtain ((Part.mem-map_iff tr).0 h)
+              λ b₁ (ab, bb). obtain (tr-eval H in_refl ab) λ c (e, m). rw (← bb, out_eq e) m)
 
-        bwd : (S : List (List α))
-            → ((t : List α) → t ∈ S → t ≢ [] × rmatch P t ≡ true)
-            → rmatch (RegularExpression.star P) (List.flatten S) ≡ true
-        bwd [] _ = refl
-        bwd ([] ∷ U) h = absurd ((h [] (List.mem-cons.1 (or_inl refl))).0 refl)
-        bwd ((b ∷ t) ∷ U) h =
-            (mul-rmatch_iff (deriv P b) (RegularExpression.star P) (t ++ List.flatten U)).1 (
-              witness₂ t (List.flatten U) (refl, ((h (b ∷ t) (List.mem-cons.1 (or_inl refl))).1,
-                bwd U λ s hs. h s (List.mem-cons.1 (or_inr hs)))))
+  -- A "proof" of the fact that `f` eventually reaches `b` when repeatedly evaluated on `a`,
+  -- remembering the number of steps it takes.
+  pub record EvalsTo {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) (a : σ) (b : Option σ)
+      : Type 0 where
+    -- number of steps taken
+    pub steps : ℕ
+    pub evals_in_steps' :
+        (flip (◌>>=◌ {m = λ α. Option α.carrier} {β = σ}) f ^⟨ steps ⟩) (some a) ≐ b
 
-    add-rmatch_iffᵖ : (Q : RegularExpression α) (x : List α)
-        → rmatch (P + Q) x ≡ᵖ true ≡ rmatch P x ≡ᵖ true ∨ᵖ rmatch Q x ≡ᵖ true
-    add-rmatch_iffᵖ Q x = eqv (add-rmatch_iff P Q x)
+  pub mod EvalsTo where
+    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a : σ} {b : Option σ} where
+      instance abbrev pub coded : Coded (EvalsTo f a b)
+      coded =
+          by_fields (_ × _) (λ s. (s.steps, s.evals_in_steps'))
+            (λ t. record { steps = t.0; evals_in_steps' = t.1 }) λ _. Id.refl
 
-  pub rmatch_iff_matches' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : RegularExpression α) (x : List α)
-      → rmatch P x ≡ true ↔ x ∈ matches' P
-  unfolding Language matches' Set Set.singleton Set.union ◌∈ᵖ◌
-  rmatch_iff_matches' RegularExpression.zero _ =
-      rw zero-rmatch (λ a. cc only a, λ a. absurd (out_false a))
-  rmatch_iff_matches' RegularExpression.epsilon _ = iff_by (rw one-rmatch_iffᵖ)
-  rmatch_iff_matches' (RegularExpression.char _) _ = iff_by (rw char-rmatch_iffᵖ)
-  rmatch_iff_matches' (RegularExpression.plus a b) x =
-      iff_by (rw (add-rmatch_iffᵖ, eqv (rmatch_iff_matches' a x), eqv (rmatch_iff_matches' b x)))
-  rmatch_iff_matches' (RegularExpression.comp P Q) _ =
-      simp
-        (mul-rmatch_iff, rmatch_iff_matches' P, rmatch_iff_matches' Q, Language.mem-mul, ∥∥₁_congr)
-        (λ h. obtain₂ h λ t u' (e, (p, q)). ∣ (t, (p, ∣ (u', (q, sym e)) ∣₁)) ∣₁,
-          λ h. obtain h λ t (p, r). obtain r λ u' (q, e). witness₂ t u' (sym e, (p, q)))
-  rmatch_iff_matches' (RegularExpression.star a) _ =
-      simp (star-rmatch_iff, rmatch_iff_matches' a, Language.mem-kstar_iff_exists_nonempty,
-          and_comm, ∥∥₁_congr)
-        ↔_refl
+      pub evals_in_steps : (t : EvalsTo f a b)
+          → (flip (◌>>=◌ {m = λ α. Option α.carrier}) f ^⟨ t.steps ⟩) (some a) ≡ b
+      evals_in_steps t = dec t.evals_in_steps'
 
-  instance abbrev pub decidable_pred_list_mem_language_matches' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : RegularExpression α)
-      → DecidablePred λ (x : List α). x ∈ᵖ matches' P
-  decidable_pred_list_mem_language_matches' P x =
-      decidable_of_iff (rmatch P x ≡ᵖ true) (iff_by (eqv (rmatch_iff_matches' P x)))
+  from EvalsTo use coded as EvalsTo-coded
 
-  -- Map the alphabet of a regular expression.
-  unfoldable pub map {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} (f : α → β) → RegularExpression α → RegularExpression β
-  map f RegularExpression.zero = 𝟘
-  map f RegularExpression.epsilon = 𝟙
-  map f (RegularExpression.char a') = RegularExpression.char (f a')
-  map f (RegularExpression.plus R S) = map f R + map f S
-  map f (RegularExpression.comp R S) = map f R * map f S
-  map f (RegularExpression.star R) = RegularExpression.star (map f R)
+  -- A "proof" of the fact that `f` eventually reaches `b` in at most `m` steps when repeatedly
+  -- evaluated on `a`, remembering the number of steps it takes.
+  pub record EvalsToInTime {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) (a : σ) (b : Option σ)
+      (m : ℕ) : Type 0 where
+    pub to_evals_to : EvalsTo f a b
+    pub open to_evals_to use *
+    pub steps_le_m' : to_evals_to.steps ≤ m
 
-  pub map-pow {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (P : RegularExpression α)
-      (n : ℕ)
-      → map f (P ^ n) ≡ map f P ^ n
-  unfolding map npow_rec
-  map-pow f P zero = refl
-  map-pow f P (suc n) = ap (◌* map f P) (map-pow f P n)
+  pub mod EvalsToInTime where
+    instance abbrev pub coded {ℓ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a : σ} {b : Option σ} {m : ℕ}
+        → Coded (EvalsToInTime f a b m)
+    coded =
+        by_fields (_ × _) (λ s. (s.to_evals_to, s.steps_le_m'))
+          (λ t. record { to_evals_to = t.0; steps_le_m' = t.1 }) λ _. Id.refl
 
-  pub map-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (P : RegularExpression α) → map id P ≡ P
-  unfolding map
-  map-id RegularExpression.zero = refl
-  map-id RegularExpression.epsilon = refl
-  map-id (RegularExpression.char a) = refl
-  map-id (RegularExpression.plus R S) = ap₂ RegularExpression.plus (map-id R) (map-id S)
-  map-id (RegularExpression.comp R S) = ap₂ RegularExpression.comp (map-id R) (map-id S)
-  map-id (RegularExpression.star R) = ap RegularExpression.star (map-id R)
+    pub steps-le-m {ℓ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a : σ} {b : Option σ} {m : ℕ}
+        (s : EvalsToInTime f a b m)
+        → s.to_evals_to.steps ≤ m
+    steps-le-m s = s.steps_le_m'
 
-  pub map-map {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      (g : β → γ) (f : α → β) (P : RegularExpression α)
-      → map g (map f P) ≡ map (g ∘ f) P
-  unfolding map
-  map-map g f RegularExpression.zero = refl
-  map-map g f RegularExpression.epsilon = refl
-  map-map g f (RegularExpression.char a) = refl
-  map-map g f (RegularExpression.plus R S) =
-      ap₂ RegularExpression.plus (map-map g f R) (map-map g f S)
-  map-map g f (RegularExpression.comp R S) =
-      ap₂ RegularExpression.comp (map-map g f R) (map-map g f S)
-  map-map g f (RegularExpression.star R) = ap RegularExpression.star (map-map g f R)
+  from EvalsToInTime use coded as EvalsToInTime-coded
 
-  -- The language of the map is the map of the language.
-  pub matches'-map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (P : RegularExpression α)
-      → matches' (map f P) ≡ ⟦ Language.map f ⟧ (matches' P)
-  unfolding map matches'
-  matches'-map f RegularExpression.zero = sym (map-zero (Language.map f))
-  matches'-map f RegularExpression.epsilon = sym (map-one (Language.map f))
-  matches'-map f (RegularExpression.char a) =
-      unfold DFunLike.coe Language.map in sym Set.image-singleton
-  matches'-map f (RegularExpression.plus R S) =
-      ap₂ ◌+◌ (matches'-map f R) (matches'-map f S) ∙ sym (map-add (Language.map f) _ _)
-  matches'-map f (RegularExpression.comp R S) =
-      ap₂ ◌*◌ (matches'-map f R) (matches'-map f S) ∙ sym (map-mul (Language.map f) _ _)
-  matches'-map f (RegularExpression.star R) =
-      ap ◌⋆ (matches'-map f R) ∙ sym (Language.map-kstar f _)
+  pub mod EvalsTo where
+    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) (a : σ) where
+      -- Reflexivity of `EvalsTo` in 0 steps.
+      unfoldable pub refl : EvalsTo f a (some a)
+      unfolding Nat.iterate
+      refl = record { steps = 0; evals_in_steps' = in_refl }
 
-pub from RegularExpression use
-    coded as RegularExpression-coded, inhabited as RegularExpression-inhabited,
-    has_add as RegularExpression-has_add, has_mul as RegularExpression-has_mul,
-    has_one as RegularExpression-has_one, has_zero as RegularExpression-has_zero,
-    has_pow as RegularExpression-has_pow,
-    decidable_pred_list_mem_language_matches' as RegularExpression-decidable_pred_list_mem_language_matches'
+      -- Transitivity of `EvalsTo` in the sum of the numbers of steps.
+      unfoldable pub trans :
+          (b : σ) (c : Option σ) (h₁ : EvalsTo f a (some b)) (h₂ : EvalsTo f b c) → EvalsTo f a c
+      trans b c h₁ h₂ = record {
+        steps = h₂.steps + h₁.steps;
+        evals_in_steps' = rw (Function.iterate-add_apply, evals_in_steps, evals_in_steps) in_refl;
+      }
 
--- ── rulesets
-pub ruleset simps = (RegularExpression.zero-rmatch, RegularExpression.deriv-add,
-    RegularExpression.rmatch_iff_matches', RegularExpression.deriv-star, RegularExpression.map-id,
-    RegularExpression.matches'-pow, RegularExpression.map-map, RegularExpression.deriv-zero,
-    RegularExpression.deriv-one, RegularExpression.map-pow, RegularExpression.deriv-char_self,
-    RegularExpression.deriv-char_of_ne, RegularExpression.matches'-map)
+  pub mod EvalsToInTime where
+    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) where
+      -- Reflexivity of `EvalsToInTime` in 0 steps.
+      unfoldable pub refl : (a : σ) → EvalsToInTime f a (some a) 0
+      unfolding EvalsTo.refl
+      refl a = record { to_evals_to = EvalsTo.refl f a; steps_le_m' = le_refl 0 }
+
+      -- Transitivity of `EvalsToInTime` in the sum of the numbers of steps.
+      unfoldable pub trans :
+          (m₁ m₂ : ℕ) (a b : σ) (c : Option σ) (h₁ : EvalsToInTime f a (some b) m₁)
+          (h₂ : EvalsToInTime f b c m₂)
+          → EvalsToInTime f a c (m₂ + m₁)
+      trans m₁ m₂ a b c h₁ h₂ = record {
+        to_evals_to = EvalsTo.trans f a b c h₁.to_evals_to h₂.to_evals_to;
+        steps_le_m' = unfold EvalsTo.trans in add-le-add h₂.steps_le_m' h₁.steps_le_m';
+      }
+
+pub from StateTransition.EvalsTo use coded as StateTransition-EvalsTo-coded
+pub from StateTransition.EvalsToInTime use coded as StateTransition-EvalsToInTime-coded

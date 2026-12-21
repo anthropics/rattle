@@ -1,260 +1,154 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A line that waits gets the distance to what it names, or to its stub.
+-- Each byte of relocated code.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Loaded use Arrives, HasStub, IsLoaded, Linked, Reaches, linked_bytes
-from Rattle.image_theory.specs.Lemmas.Spots use found_below
-from Rattle.o3_bytes.specs.Internal use completed, detoured
-from Rattle.o3_bytes.specs.Lemmas.Loading use end_is_inside, fills_in, keeps_byte, keeps_draft
-from Rattle.o3_bytes.specs.Lemmas.Offsets use line_is_written, waiting_is_long
-from Rattle.o3_bytes.specs.Lemmas.Relocating use overwrite_inside, overwrite_outside, patched
-from Rattle.o3_bytes.specs.Lemmas.Waiting use completes
-from Rattle.o3_bytes.specs.Lines use
-    Line, Referent, address_of, byte_of, field_of, place_in, pool, pool_header, referent_of, symbol
-from Rattle.o3_bytes.specs.Relocated use Relocated, Waits, pool_address, reference
-from Rattle.object.specs.Code use Code, distance, fill, is_near, overwrite, width
-from Rattle.object.specs.Lemmas.Relocate use length-overwrite
-from Rattle.object.specs.Stubs use jump_end
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.parts.specs.Lay use lay_head, little
-from Rattle.x64.types use Inst, Rel
-from Rattle.x64_assemble_theory.specs.Assembled use Spelled
-from Rattle.x64_assemble_theory.specs.Lemmas.Distance use little_byte
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLemmas.Widths use FitsSigned, of_ℤ, w32
-from RattleLemmas.Words use displace
-from RattleLists.Elements use or_is
-from native.Decide use dec_le
-from native.List use get_elem?, get_or, length
-from std.Bool use true
-from std.List use List
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Lemmas.Detours use width-through
+from Rattle.assembler.specs.Loaded use Detours, Linked, routed
+from Rattle.o3_bytes.specs.Lines use byte_of
+from Rattle.object.specs.Code use
+    distance, fill, is_close, little_endian, overwrite, relocate, width
+from Rattle.object.specs.Lemmas.Relocate use
+    length-fill, length-little_endian, length-overwrite, patch
+from Rattle.object.types use
+    Address, AddressOrStub, relocation-Field as Field, relocation-Relocation as Relocation,
+    symbol-Symbol as Symbol
+from native.List use elements, get_elem?, get_or, length, lengths
+from std.Bool use cond, false, true
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use refl, subst⁻¹, ◌∙◌, ◌≡◌
 
--- The linker's 32 bits are a signed number that leads from one address to the other.
-reaches : (from to : ℕ)
-    → (from < 2 ^ 47) × (to < 2 ^ 47)
-    → (from < to + 2 ^ 31) × (to < from + 2 ^ 31)
-    → (signed : ℤ) × FitsSigned w32 signed
-      × (of_ℤ w32 signed ≡ distance from to)
-      × (displace from signed ≡ to)
-reaches from to low near = elim (dec_le from to) [
-  | yes ahead ↦ (pos (to - from), record { fits = omega }, omega, omega)
-  | no behind ↦ (negsuc (from - to - 1), record { fits = omega }, omega, omega)
-]
+little_endian_byte : (word k : ℕ) → k < 4 → get_or (little_endian 4 word) k 0 ≡ byte_of word k
+unfolding little_endian
+little_endian_byte word zero _ = omega
+little_endian_byte word (suc zero) _ = omega
+little_endian_byte word (suc (suc zero)) _ = omega
+little_endian_byte word (suc (suc (suc zero))) _ = omega
+little_endian_byte word (suc (suc (suc (suc k)))) small = absurd omega
 
-field_is_near : (line : Line) → is_near (field_of line) ≡ true
-field_is_near (address_of _ _) = refl
-field_is_near _ = refl
+mod _ (offset word : ℕ) (bytes : List ℕ) (fits : offset + 4 ≤ length bytes) where
+  unfolding overwrite
 
-fills_last : (line : Line) (end place target : ℕ) (bytes : List ℕ)
-    → let size = width (field_of line) in
-      size ≤ end
-      → fill (field_of line) (end - size) place target bytes
-        ≡ overwrite (end - 4) (distance (place + size) target) bytes
-fills_last (address_of _ _) end place target bytes fits =
-    ap (λ at. overwrite at (distance (place + 7) target) bytes) (omega only fits)
-fills_last _ _ _ _ _ _ = refl
+  pub overwrite_inside :
+      (k : ℕ) → k < 4 → get_or (overwrite offset word bytes) (offset + k) 0 ≡ byte_of word k
+  overwrite_inside k small =
+      let four = length-little_endian 4 word in
+      let is_there : get_or (overwrite offset word bytes) (offset + k) 0
+          ≡ get_or (little_endian 4 word) k 0 =
+        grind (lengths, elements) in
+      is_there ∙ little_endian_byte word k small
 
-jump_is_spelled : (bytes : List ℕ) (from gap : ℕ)
-    → gap < 2 ^ 31
-    → get_or bytes (from + 0) 0 ≡ byte_of 0xE9 0
-    → ((k : ℕ) → k < 4 → get_or bytes (from + 1 + k) 0 ≡ byte_of gap k)
-    → Spelled bytes from (from + 5) (Inst.Jmp (Rel.Near (pos gap)))
-unfolding lay_head little
-jump_is_spelled bytes from gap small opcode rest =
-    let same : of_ℤ w32 (pos gap) ≡ gap = omega only small in
-    (record { fits = omega only small }, grind_qf only,
-      elim [
-        | zero ↦ λ _. opcode
-        | suc k ↦ λ inside.
-            let is_at : from + suc k ≡ from + 1 + k = omega only in
-            rw (is_at, same)
-              (rest k (omega only inside) ∙ sym (little_byte gap k (omega only inside)))
-      ],
-      refl)
+  pub overwrite_outside : (i : ℕ)
+      → (i < offset) ⊎ (offset + 4 ≤ i)
+      → get_or (overwrite offset word bytes) i 0 ≡ get_or bytes i 0
+  overwrite_outside i outside = let four = length-little_endian 4 word in grind (lengths, elements)
 
-mod _ {lines : List Line} {constants : List ℕ} {code : Code} (it : Relocated lines constants code)
-    (linked : Linked) (entry : ℕ) (loaded : IsLoaded linked entry code) (i : ℕ) where
-  abbrev bytes : List ℕ
-  bytes = linked_bytes linked loaded.detours entry code
+mod _ (i : ℕ) (Holds : ℕ → Type 0) where
+  overwrite_keeps : (offset word : ℕ) (bytes : List ℕ)
+      → offset + 4 ≤ length bytes
+      → ((offset ≤ i) × (i < offset + 4) → Holds (byte_of word (i - offset)))
+      → Holds (get_or bytes i 0)
+      → Holds (get_or (overwrite offset word bytes) i 0)
+  overwrite_keeps offset word bytes fits holds held =
+      let cases : ((i < offset) ⊎ (offset + 4 ≤ i)) ⊎ ((offset ≤ i) × (i < offset + 4)) =
+        grind_qf only in
+      elim cases [
+        | inl outside ↦ subst⁻¹ Holds (overwrite_outside offset word bytes fits i outside) held
+        | inr inside ↦
+            let is_at : offset + (i - offset) ≡ i = omega only inside in
+            subst⁻¹ Holds
+              (rw is_at at
+                (overwrite_inside offset word bytes fits (i - offset) (omega only inside)))
+              (holds inside)
+      ]
 
-  abbrev from : ℕ
-  from = it.piece.offset i - it.piece.at
+  -- A byte only changes inside the field.
+  pub fill_keeps : (field : Field) (offset place target : ℕ) (bytes : List ℕ)
+      → offset + width field ≤ length bytes
+      → ((offset ≤ i) × (i < offset + width field) → (word k : ℕ) → Holds (byte_of word k))
+      → Holds (get_or bytes i 0)
+      → Holds (get_or (fill field offset place target bytes) i 0)
+  fill_keeps (Address _) offset _ _ bytes fits holds =
+      overwrite_keeps (offset + 3) _ bytes (omega only fits) λ inside. holds (omega only inside) _ _
+  fill_keeps (AddressOrStub gap) offset place target bytes fits holds = λ held.
+      let opened = overwrite offset 0xE9 bytes in
+      let direct = overwrite (offset + 3) (distance (place + 7) target) bytes in
+      elim (is_close (place + 7) target)
+        as (λ close. Holds (get_or (cond close direct (overwrite (offset + 1) gap opened)) i 0)) [
+          | true ↦
+              overwrite_keeps (offset + 3) _ bytes (omega only fits)
+                (λ inside. holds (omega only inside) _ _) held
+          | false ↦
+              overwrite_keeps (offset + 1) gap opened
+                (omega only (fits, length-overwrite offset 0xE9 bytes (omega only fits)))
+                (λ inside. holds (omega only inside) _ _)
+                (overwrite_keeps offset 0xE9 bytes (omega only fits)
+                  (λ inside. holds (omega only inside) _ _) held)
+        ]
+  fill_keeps _ offset _ _ bytes fits holds =
+      overwrite_keeps offset _ bytes fits λ inside. holds inside _ _
 
-  abbrev end : ℕ
-  end = it.piece.offset (suc i) - it.piece.at
+abbrev pub Each : (Relocation Symbol → Type 0) → List (Relocation Symbol) → Type 0
+Each Holds relocations =
+    (j : ℕ) (it : Relocation Symbol) → get_elem? relocations j ≡ some it → Holds it
 
-  abbrev GoesTo : Line → (target : ℕ) → Type 0
-  GoesTo line target =
-      (signed : ℤ) × Spelled bytes from end (completed line signed)
-      × (displace (entry + end) signed ≡ target)
+mod _ (linked : Linked) (detours : Detours) (base : ℕ) where
+  abbrev pub patched : Relocation Symbol → List ℕ → List ℕ
+  patched it = patch linked.address base (routed detours base it)
 
-  abbrev LeavesBy : Line → (gap : ℕ) → Type 0
-  LeavesBy line gap =
-      Spelled bytes from (end - width (field_of line) + jump_end (field_of line))
-        (detoured line (pos gap))
+  abbrev all_patched : List (Relocation Symbol) → List ℕ → List ℕ
+  all_patched relocations = relocate linked.address base (map (routed detours base) relocations)
 
-  abbrev GoesAround : Line → (target : ℕ) → Type 0
-  GoesAround line target =
-      (gap : ℕ) × LeavesBy line gap
-      × HasStub linked.text (field_of line) (entry + (end - width (field_of line))) gap target
-      × (width (field_of line) ≤ end)
+  -- What holds of byte `i` after relocating, whatever the order and however often it is written.
+  mod _ (size i : ℕ) (Holds : ℕ → Type 0) where
+    abbrev pub Sets : Relocation Symbol → Type 0
+    Sets it = (bytes : List ℕ) → length bytes ≡ size → Holds (get_or (patched it bytes) i 0)
 
-  mod _ (line : Line) (found : get_elem? lines i ≡ some line) where
-    mod _ {referent : Referent} (waits : referent_of line ≡ some referent) where
-      lies :
-          (it.piece.at + from ≡ it.piece.offset i)
-          × (it.piece.at + end ≡ it.piece.offset (suc i))
-          × (from + 5 ≤ end)
-          × ((width (field_of line) ≡ 4) ⊎ (from + width (field_of line) ≡ end))
-          × (it.piece.at + end ≤ it.piece.end)
-          × (end ≤ length code.bytes)
-      lies = omega only (waiting_is_long lines it.has_items it.is_assembled i line _ found waits,
-          it.is_assembled.inside i, it.is_assembled.inside (suc i), end_is_inside it)
+    abbrev pub Keeps : Relocation Symbol → Type 0
+    Keeps it =
+        (bytes : List ℕ)
+        → length bytes ≡ size
+        → Holds (get_or bytes i 0)
+        → Holds (get_or (patched it bytes) i 0)
 
-      -- Only the last four bytes differ from the assembler's.
-      is_spelled : (signed : ℤ)
-          → FitsSigned w32 signed
-          → ((target : Symbol) (old : List ℕ)
-              → referent_of line ≡ some (symbol target)
-              → patched linked loaded.detours entry (reference line target end) old
-                ≡ overwrite (end - 4) (of_ℤ w32 signed) old)
-          → ((k : ℕ) → k < 4 → get_or bytes (end - 4 + k) 0 ≡ byte_of (of_ℤ w32 signed) k)
-          → Spelled bytes from end (completed line signed)
-      is_spelled signed fits only_last =
-          completes line referent waits it.draft it.piece.label (it.piece.offset i)
-            (it.piece.offset (suc i))
-            (line_is_written lines it.has_items it.is_assembled i line found) bytes from end signed
-            fits (omega only lies)
-            λ k early.
-              keeps_draft it linked loaded.detours entry i line found (from + k)
-                (omega only (lies, early))
-                (λ target names old sized held. rw (only_last target old names) (
-                  overwrite_outside (end - 4) _ old (omega only (lies, sized)) (from + k)
-                    (inl (omega only (lies, early)))
-                  ∙ held))
-                (λ _. omega only (lies, early))
-              ∙ ap (λ byte. get_or it.draft byte 0) (omega only lies)
+    abbrev pub Respects : Relocation Symbol → Type 0
+    Respects it = (it.offset + width it.field ≤ size) × Keeps it
 
-    goes_to_pool : referent_of line ≡ some pool → GoesTo line (pool_address it entry)
-    goes_to_pool waits =
-        let for_pool : Waits lines it.piece pool end = (i, line, found, waits, (lies waits).1) in
-        let has_header : pool_header ≤ it.pool_start = elim it.has_header [
-          | inl has ↦ has
-          | inr unused ↦ absurd (unused.1 end for_pool)
-        ] in
-        let (signed, fits, has_bits, arrives) =
-          reaches (entry + end) (pool_address it entry)
-            (omega only (lies waits, loaded.is_inside, it.pool_fits, linked.in_user_space))
-            (omega only (lies waits, has_header, it.is_small, it.pool_follows)) in
-        let same : distance end (it.pool_start - pool_header) ≡ of_ℤ w32 signed =
-          omega only (has_header, has_bits) in
-        (signed,
-          is_spelled waits signed fits (λ _ _ names. absurd (cc only (names, waits)))
-            λ k small.
-              keeps_byte it linked loaded.detours entry i line found (end - 4 + k)
-                (omega only (lies waits, small)) (λ _ names. absurd (cc only (names, waits)))
-              ∙ it.reaches_pool end k for_pool small
-              ∙ ap (λ word. byte_of word k) same,
-          arrives)
+    keeps_size : (it : Relocation Symbol) (bytes : List ℕ)
+        → Respects it
+        → length bytes ≡ size
+        → length (patched it bytes) ≡ size
+    keeps_size it bytes respects sized =
+        length-fill it.offset _ _ bytes _
+          (omega only (respects.0, sized, width-through (detours (base + it.offset)) it.field))
+        ∙ sized
 
-    mod _ (target : Symbol) (waits : referent_of line ≡ some (symbol target)) where
-      abbrev place : ℕ
-      place = entry + (end - width (field_of line))
+    pub relocate_keeps : (relocations : List (Relocation Symbol)) (bytes : List ℕ)
+        → Each Respects relocations
+        → length bytes ≡ size
+        → Holds (get_or bytes i 0)
+        → Holds (get_or (all_patched relocations bytes) i 0)
+    relocate_keeps [] _ _ _ held = held
+    relocate_keeps (first ∷ rest) bytes each sized held =
+        relocate_keeps rest (patched first bytes) (λ j. each (suc j))
+          (keeps_size first bytes (each 0 first refl) sized)
+          ((each 0 first refl).1 bytes sized held)
 
-      ends_with : (signed : ℤ)
-          → FitsSigned w32 signed
-          → ((old : List ℕ)
-              → patched linked loaded.detours entry (reference line target end) old
-                ≡ overwrite (end - 4) (of_ℤ w32 signed) old)
-          → Spelled bytes from end (completed line signed)
-      ends_with signed fits only_last =
-          is_spelled waits signed fits
-            (λ other old names.
-              let same : other ≡ target = cc only (names, waits) in rw same (only_last old))
-            λ k small.
-              fills_in it linked loaded.detours entry i line found (end - 4 + k)
-                (omega only (lies waits, small)) target _ waits
-                λ old sized.
-                  rw (only_last old)
-                    (overwrite_inside (end - 4) _ old (omega only (lies waits, sized)) k small)
-
-      arrives : Reaches linked (loaded.detours place) (field_of line) place (linked.address target)
-      arrives =
-          let own = reference line target end in
-          let (j, is_listed) = it.lists_each target end (i, line, found, waits, (lies waits).1) in
-          subst (Arrives linked loaded.detours entry) (or_is code.relocations j own is_listed)
-            (loaded.reaches j own (found_below code.relocations j own is_listed))
-            (field_is_near line)
-
-      goes_directly : loaded.detours place ≡ none → GoesTo line (linked.address target)
-      goes_directly direct =
-          let is_next : place + width (field_of line) ≡ entry + end = omega only (lies waits) in
-          let inside : entry + end ≤ linked.end = omega only (lies waits, loaded.is_inside) in
-          let near = rw (direct, is_next) at arrives in
-          let (signed, fits, has_bits, lands) =
-            reaches (entry + end) (linked.address target)
-              (omega only (inside, linked.has_symbol target, linked.in_user_space))
-              (omega only (near inside)) in
-          (signed,
-            ends_with signed fits λ old.
-              rw (direct, has_bits, ← is_next)
-                (fills_last line end place _ old (omega only (lies waits))),
-            lands)
-
-  leaves : (line : Line) (target : Symbol) (gap : ℕ)
-      → get_elem? lines i ≡ some line
-      → referent_of line ≡ some (symbol target)
-      → let place = entry + (end - width (field_of line)) in
-        loaded.detours place ≡ some gap
-        → HasStub linked.text (field_of line) place gap (linked.address target)
-        → LeavesBy line gap
-  leaves (address_of register named) target gap found waits around stub =
-      let line = address_of register named in
-      let inside = lies line found waits in
-      let starts : from ≡ end - 7 = omega only inside in
-      let fits : (old : List ℕ)
-          → length old ≡ length code.bytes
-          → end - 7 + 1 + 4 ≤ length (overwrite (end - 7) 0xE9 old) =
-        λ old sized.
-          omega only
-            (inside, sized, length-overwrite (end - 7) 0xE9 old (omega only (inside, sized))) in
-      rw starts (
-        jump_is_spelled bytes (end - 7) gap (omega only stub.is_short)
-          (fills_in it linked loaded.detours entry i line found _ (omega only inside) target _ waits
-            λ old sized.
-              rw (around, stub.is_far)
-                (overwrite_outside _ gap _ (fits old sized) _ (inl (omega only))
-                  ∙ overwrite_inside _ 0xE9 old (omega only (inside, sized)) 0 (omega only)))
-          λ k small.
-            fills_in it linked loaded.detours entry i line found _ (omega only (inside, small))
-              target _ waits
-              λ old sized.
-                rw (around, stub.is_far) (overwrite_inside _ gap _ (fits old sized) k small))
-  leaves line target gap found waits around stub =
-      let whole : end - 4 + 4 ≡ end = omega only (lies line found waits) in
-      let same : of_ℤ w32 (pos gap) ≡ gap = omega only stub.is_short in
-      rw whole (
-        ends_with line found target waits (pos gap) (record { fits = omega only stub.is_short })
-          λ _. rw (around, stub.is_far, same))
-
-  pub is_completed : (line : Line) (referent : Referent)
-      → get_elem? lines i ≡ some line
-      → referent_of line ≡ some referent
-      → let target = place_in linked (pool_address it entry) referent in
-        GoesTo line target ⊎ GoesAround line target
-  is_completed line pool found waits = inl (goes_to_pool line found waits)
-  is_completed line (symbol target) found waits = by _ refl
-    where
-      by : (way : Option ℕ)
-          → loaded.detours (place line found target waits) ≡ way
-          → GoesTo line (linked.address target) ⊎ GoesAround line (linked.address target)
-      by none direct = inl (goes_directly line found target waits direct)
-      by (some gap) around =
-          let stub = rw around at (arrives line found target waits) in
-          inr (gap, leaves line target gap found waits around stub, stub,
-            omega only (lies line found waits))
+    pub relocate_sets :
+        (relocations : List (Relocation Symbol)) (bytes : List ℕ) (j : ℕ) (it : Relocation Symbol)
+        → Each Respects relocations
+        → length bytes ≡ size
+        → get_elem? relocations j ≡ some it
+        → Sets it
+        → Holds (get_or (all_patched relocations bytes) i 0)
+    relocate_sets [] _ _ it _ _ found _ = absurd (none-ne-some it found)
+    relocate_sets (first ∷ rest) bytes zero it each sized found sets =
+        relocate_keeps rest (patched first bytes) (λ j. each (suc j))
+          (keeps_size first bytes (each 0 first refl) sized)
+          (subst⁻¹ Sets (some-injective first it found) sets bytes sized)
+    relocate_sets (first ∷ rest) bytes (suc j) it each sized found sets =
+        relocate_sets rest (patched first bytes) j it (λ k. each (suc k))
+          (keeps_size first bytes (each 0 first refl) sized) found sets

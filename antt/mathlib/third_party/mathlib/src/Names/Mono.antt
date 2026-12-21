@@ -1,33 +1,18 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Mono`.
+-- What the library has under `MonoFactorization`.
 
-pub from mathlib.AlgebraicGeometry.Morphisms.Flat.Mono use
-    pushout_section_of_IsCompact_of_Flat_left,
-    pushout_section_of_IsCompact_of_Flat_left_of_ring_hom_flat,
-    pushout_section_of_IsCompact_of_Flat_right,
-    pushout_section_of_IsCompact_of_Flat_right_of_ring_hom_flat, pushout_section_of_i_sup-eq
-pub from mathlib.CategoryTheory.Category.Basic use Mono
-pub from mathlib.CategoryTheory.Category.Basic.Mono use
-    coded, comp', dec, encodes, iff_forall_Injective, intro, mere, mk, of_Mono, of_Mono_fac,
-    right_cancellation
-pub from mathlib.CategoryTheory.EpiMono.Mono use comp_iff_of_IsIso, comp_iff_of_Mono
-pub from mathlib.CategoryTheory.Limits.EpiMono.Mono use
-    iff_IsIso-fst, iff_IsIso-snd, iff_IsPullback, iff_fst-eq-snd
-pub from mathlib.CategoryTheory.Limits.Shapes.DisjointCoproduct.Mono use
-    cofan_inl_of_BinaryCoproductDisjoint, cofan_inr_of_BinaryCoproductDisjoint,
-    inl_of_binary_coproduct_disjoint, inr_of_binary_coproduct_disjoint,
-    of_BinaryCoproductDisjoint_left, of_BinaryCoproductDisjoint_right, of_CoproductDisjoint,
-    ι_of_coproduct_disjoint
-pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Mono use of_IsLimit-Fork
-pub from mathlib.CategoryTheory.Limits.Shapes.WideEqualizers.Mono use of_IsLimit-parallel_family
-pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Mono use of_source-iso-zero
-pub from mathlib.CategoryTheory.Limits.VanKampen.Mono use of_cofan_IsVanKampen
-pub from mathlib.CategoryTheory.Preadditive.Schur.Mono use of_nonzero_from_Simple
-pub from mathlib.CategoryTheory.Simple.Mono use to_Simple-zero_of_not-iso
-pub from mathlib.CategoryTheory.Types.Basic.Mono use iff_Injective
+pub from mathlib.CategoryTheory.Limits.Shapes.Images use MonoFactorization
+pub from mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization use
+    coded, comp_mono, comp_mono-I, comp_mono-e, comp_mono-m, copy, copy-I, copy-e, copy-m, ext, fac,
+    fac_apply, fac_assoc, inhabited, iso_comp, iso_comp-I, iso_comp-e, iso_comp-m, mk, of_arrow_iso,
+    of_arrow_iso-I, of_arrow_iso-e, of_arrow_iso-m, of_comp_iso, of_comp_iso-I, of_comp_iso-e,
+    of_comp_iso-m, of_iso_comp, of_iso_comp-I, of_iso_comp-e, of_iso_comp-m, of_iso_i, of_iso_i-I,
+    of_iso_i-e, of_iso_i-m, self
+pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.MonoFactorization use kernel-ι-comp
 
 -- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.EpiMono.Mono.comp_iff_of_IsIso,
-    mathlib.CategoryTheory.EpiMono.Mono.comp_iff_of_Mono)
+pub ruleset simps = (mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization.fac_apply,
+    mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization.fac_assoc,
+    mathlib.CategoryTheory.Limits.Shapes.Kernels.MonoFactorization.kernel-ι-comp)

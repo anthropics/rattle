@@ -1,9 +1,10 @@
--- expect: reject [TypeMismatch] claim
--- theory: P3.f, J8.b
--- twin: accept/theory/P3CongruenceAtARecordType.core.antt; broken: on the right the second field is named c
+-- expect: reject [InvalidRecordType] claim
+-- theory: P3.f
+-- twin: accept/theory/P3ThreeFieldsOfThreeNames.core.antt; broken: the third field is named x, as the first is, with y between them
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P3: every name counts, not the first alone.
+-- docs/kernel/theory.md, row P3: PAIRWISE distinct, not only from the field before. All three are
+-- at one type, so nothing else is at fault.
 
-claim : (A : Type 0) → {a : A; b : A} → {a : the (Type 0) A; c : the (Type 0) A}
-claim = λ A r. r
+claim : (A : Type 0) → Type 0
+claim = λ A. {x : A; y : A; x : A}

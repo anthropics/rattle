@@ -1,6 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! A module's file has its name with no `r#`.
 
-program_test(name = "raw_files")
+mod r#type;
+
+fn main() {
+    if r#type::size() != 4 {
+        abort();
+    }
+}

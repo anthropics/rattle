@@ -1,69 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of making a map or a set from an array.
-from RattleGenerated.Prelude use ThisTarget
-mod Arrays {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Lemmas.Traits.Hash use default_hasher
-from Rattle.core.specs.Lemmas.Traits.Iterator use drains_first_by, then_drains
-from Rattle.core.specs.Traits.Hash use IsFunction
-from Rattle.core.specs.Traits.Iterator use Collects, Lifted, Takes, YieldsFirst
-from Rattle.core.specs.Traits.Iterator.Accumulate use AlwaysTakes
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.specs.Collections.Hashed use
-    Adds, Inserts, IsEmptyMap, Map, Set, has, is_among, is_some, latest, lookup, value_of
-from std.Bool use Bool, false
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
+-- Where keys are distinct, a look-up finds the only match, and a part that is as large as the whole is all of it.
+mod Counting {𝓁} where
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from Rattle.core.specs.Traits.Cmp use IsEquivalence, IsPartialEquivalence
+from Rattle.std.specs.Collections.Hashed use AreDistinct, includes, is_entry, value_of
+from Rattle.std.specs.Lemmas.Distinct use equal_keys
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-unmapped : {A : Type 0} (xs : List A) → map (λ x. x) xs ≡ xs
-unmapped [] = refl
-unmapped (x ∷ xs) = ap (λ rest. x ∷ rest) (unmapped xs)
+abbrev pub matches : {V : Type 0} (same : V → V → Bool) → V → Option V → Bool
+matches _ _ none = false
+matches same value (some own) = same value own
 
-takes_all : {K V A : Type 0} (adds : Map K V → A → Map K V → Type 0) (items : List A) (result : Map K V)
-    → Collects (AlwaysTakes adds) (Lifted {𝓁} YieldsFirst) (λ it. (empty : _) × (it ≡ some empty) × IsEmptyMap empty)
-        items result
-    → (empty : Map K V) × IsEmptyMap empty × Takes (AlwaysTakes adds) empty items result
-takes_all _ _ _ (inl (_, never, _)) = absurd (grind only never)
-takes_all adds items result (inr (_, _, so_far, (start, xs, (empty, started, is_empty), yields, takes), inl ended)) =
-    let all : xs ≡ items =
-      sym (unmapped xs) ∙ drains_first_by {𝓁} (λ x. x) items xs (then_drains (Lifted YieldsFirst) items xs yields ended.0) in
-    let same : start ≡ empty = grind only started in
-    (start, subst IsEmptyMap (sym same) is_empty, rw (all, sym ended.1) at takes)
-takes_all _ _ _ (inr (_, _, _, _, inr (_, _, refused))) = absurd (grind only refused.1)
+mod _ {K V : Type 0} {eq : K → K → Bool} (keys : IsEquivalence eq) (same : V → V → Bool) where
+  no_entry : (entry : K × V) (list : List (K × V))
+      → value_of (eq entry.0) list ≡ none
+      → is_entry eq same entry list ≡ false
+  no_entry _ [] _ = refl
+  no_entry entry (_ ∷ rest) lacks = grind only (lacks, no_entry entry rest)
 
-mod _ {K : Type 0} (eq : K → K → Bool) (hash : K → ℕ → Type 0) (is_function : IsFunction hash)
-    (key : K) where
-  assigns_all : {V : Type 0} (before : Map K V) (items : List (K × V)) (after : Map K V)
-      → Takes (AlwaysTakes λ old item new. IsFunction hash → Inserts eq hash item old new)
-          before items after
-      → lookup after (eq key) ≡ latest eq key (lookup before (eq key)) items
-  assigns_all _ [] _ same = ap (λ it. lookup it (eq key)) (sym same)
-  assigns_all _ (_ ∷ rest) after (next, took, others) =
-      assigns_all next rest after others ∙ ap (λ it. latest eq key it rest) ((took.0 is_function).0.lookups key)
+  pub by_lookup : (entry : K × V) (list : List (K × V))
+      → AreDistinct eq list
+      → is_entry eq same entry list ≡ matches same entry.1 (value_of (eq entry.0) list)
+  by_lookup _ [] _ = refl
+  by_lookup entry (own ∷ rest) (absent, distinct) =
+      by_bool (eq entry.0 own.0)
+        (λ e. grind only (e, no_entry entry rest (equal_keys keys rest entry.0 own.0 e ∙ absent)))
+        λ e. grind only (e, by_lookup entry rest distinct)
 
-  adds_all : (before : Set K) (items : List K) (after : Set K)
-      → Takes (AlwaysTakes λ old item new. IsFunction hash → Adds eq hash item old new) before items after
-      → has after (eq key) ≡ is_among (eq key) (has before (eq key)) items
-  adds_all _ [] _ same = ap (λ it. has it (eq key)) (sym same)
-  adds_all _ (_ ∷ rest) after (next, took, others) =
-      adds_all next rest after others ∙ ap (λ it. is_among (eq key) it rest) ((took.0 is_function).members key)
+  widened : (first : K × V) (whole part : List (K × V))
+      → includes eq same whole part ≡ true
+      → includes eq same (first ∷ whole) part ≡ true
+  widened _ _ [] _ = refl
+  widened first whole (_ ∷ rest) e = grind only (e, widened first whole rest)
 
-pub collections-hash_map-map-impl-From-K-V-N-for-HashMap-K-V-from-returns :
-    needs.collections-hash_map-map-impl-From-K-V-N-for-HashMap-K-V-from-returns-goal
-collections-hash_map-map-impl-From-K-V-N-for-HashMap-K-V-from-returns g it key =
-    let eq = g.K-PartialEq.eq in
-    let (empty, is_empty, takes) = takes_all _ _ _ it.collect.ensures.value in
-    assigns_all eq _ default_hasher key empty _ _ takes
-    ∙ λ i. latest eq key (value_of (eq key) (is_empty.0 i)) (it.into_iter.ensures.value i)
+  nothing : (list : List (K × V)) → length list ≤ 0 → includes eq same [] list ≡ true
+  nothing [] _ = refl
+  nothing (_ ∷ _) few = absurd (omega only few)
 
-pub collections-hash_set-impl-From-K-N-for-HashSet-K-from-returns :
-    needs.collections-hash_set-impl-From-K-N-for-HashSet-K-from-returns-goal
-collections-hash_set-impl-From-K-N-for-HashSet-K-from-returns g it key =
-    let eq = g.K-PartialEq.eq in
-    let (empty, is_empty, takes) = takes_all _ _ _ it.collect.ensures.value in
-    adds_all eq _ default_hasher key empty _ _ takes
-    ∙ λ i. is_among (eq key) (is_some (value_of (eq key) (is_empty.0 i))) (it.into_iter.ensures.value i)
+  -- What is left of some entries once this entry's match is gone.
+  record Without (entry : K × V) (list : List (K × V)) : Type 0 where
+    rest : List (K × V)
+    count : length list ≡ length rest + 1
+    keeps : (other : K × V)
+        → eq entry.0 other.0 ≡ false
+        → is_entry eq same other list ≡ true
+        → is_entry eq same other rest ≡ true
+    covers : (whole : List (K × V))
+        → includes eq same whole rest ≡ true
+        → includes eq same (entry ∷ whole) list ≡ true
+
+  mod _ (values : IsPartialEquivalence same) where
+    without : (entry : K × V) (list : List (K × V))
+        → is_entry eq same entry list ≡ true
+        → Without entry list
+    without _ [] e = absurd (grind only e)
+    without entry (own ∷ rest) e =
+        by_bool (is_entry eq same entry rest)
+          (λ is_later.
+            let it = without entry rest is_later in
+            record {
+              rest = own ∷ it.rest;
+              count = grind only it.count;
+              keeps = λ other differs found. grind only (found, it.keeps other differs);
+              covers = λ whole has. grind only (has, it.covers whole);
+            })
+          λ is_here. record {
+            rest = rest;
+            count = grind;
+            keeps = λ other differs found. grind only (e, is_here, differs, found,
+                keys.congr entry.0 own.0 other.0, keys.symm own.0 other.0);
+            covers = λ whole has. grind only (e, is_here, keys.symm own.0 entry.0,
+                values.symm own.1 entry.1, widened entry whole rest has);
+          }
+
+    still_included : (entry : K × V) (whole part : List (K × V)) (it : Without entry whole)
+        → value_of (eq entry.0) part ≡ none
+        → includes eq same whole part ≡ true
+        → includes eq same it.rest part ≡ true
+    still_included _ _ [] _ _ _ = refl
+    still_included entry whole (own ∷ rest) it lacks e =
+        grind only (e, it.keeps own (grind only lacks),
+          still_included entry whole rest it (grind only lacks))
+
+    pub both_ways : (whole part : List (K × V))
+        → AreDistinct eq part
+        → includes eq same whole part ≡ true
+        → length whole ≤ length part
+        → includes eq same part whole ≡ true
+    both_ways whole [] _ _ few = nothing whole few
+    both_ways whole (entry ∷ rest) all e few =
+        let it = without entry whole (grind only e) in
+        it.covers rest (
+          both_ways it.rest rest all.1 (still_included entry whole rest it all.0 (grind only e))
+            (grind only (few, it.count)))

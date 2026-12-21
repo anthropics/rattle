@@ -1,25 +1,54 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-mod Guarantee
+//! Proofs about code that macros wrote, with a computed constant and a `char`.
 
-from Rattle.macros.crate.needs use double_of_next-needs, main-needs
+#![total]
 
-pub double_of_next {𝓁} : double_of_next-needs {𝓁}
-double_of_next = record {
-  check!abort-then-not-value-lt120-ends = λ known. omega;
-  check!abort-then-not-value-lt120-allowed = λ known. omega;
-  let_double!overflow_add-twice = λ known. omega;
-  let_double!overflow_add-twice-2 = λ known. omega;
-  prove = λ known. omega;
-  returns = λ known. omega;
+const BASE: u8 = u8::MAX / 25;
+
+macro_rules! check {
+    ($condition:expr) => {
+        if !$condition {
+            core::process::abort()
+        }
+    };
 }
 
-pub main {𝓁} : main-needs {𝓁}
-main = record {
-  overflow_sub-result = λ known. omega;
-  double_of_next-requires = λ known. omega;
-  returns = λ known. omega;
+/// Its `value` outlives the call, but the caller can't see it.
+macro_rules! let_double {
+    ($name:ident = $half:expr) => {
+        let value = $half;
+        let $name = value + value;
+    };
+}
+
+macro_rules! digits {
+    ($($text:literal => $number:literal),*) => {
+        fn digit(text: char) -> Option<u8> {
+            match text {
+                $($text => Some($number),)*
+                _ => None,
+            }
+        }
+    };
+}
+
+digits!('0' => 0, '1' => 1);
+
+fn double_of_next(value: u8) -> u8
+    requires { value < 100 }
+    ensures { result ≡ 2 * value + 2 }
+{
+    check!(value < 120);
+    let_double!(twice = value + 1);
+    prove! { twice ≡ 2 * value + 2 };
+    twice
+}
+
+fn main() -> u8
+    ensures { result ≡ 20 }
+{
+    let _digits = (digit('1'), Some('1'), Some(1u32));
+    double_of_next(BASE - 1)
 }

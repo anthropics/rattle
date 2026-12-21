@@ -1,351 +1,335 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the loops over flags write and gather.
+-- A statement at its point, and the statements of a body one after another.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Internal.Paths use is_indexed
-from Rattle.body.specs.Lemmas.Built use all_at, built_parts, has_at_found
-from Rattle.body.specs.Lemmas.Paths use flag_is_position, of_root, root_is_stored
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Lemmas.Bodies use bodies_join, empty_body, first_statement, joined, moves_on
+from Rattle.body.specs.Lemmas.Nesting use Fill, IsBody, contents, contents_are_filled, first_of_body
 use Rattle.body.specs.Lowering as Lower
-from Rattle.body.specs.Lowering use in_order, single
-from Rattle.body.specs.Meaning use numbers, statement_of
-from Rattle.body.specs.Moves use is_within, same_place
-from Rattle.body.specs.Storage use is_root
+from Rattle.body.specs.Meaning use body_at, numbers, site_at, statement_of, variables_of
+use Rattle.body.specs.Moves
+from Rattle.body.specs.Moves use empties
+from Rattle.body.specs.Storage use Stored, awaits_in, is_body, stored
 use Rattle.body.specs.Syntax
+from Rattle.body.specs.Types.Function use Function
 from Rattle.body.types use
-    handle-Variable as Variable, place-Entry as Entry, place-Place as Place,
-    statement-Rvalue as Rvalue, statement-Statement as Statement
-from Rattle.lower.specs.Internal.Emitting use Writes, flags_after, flags_before, reached
-from Rattle.lower.specs.Internal.Flagging use AddsInOrder, IsAscending, TestsReach, has
-from Rattle.lower.specs.Internal.Scene use
-    Fits, Scene, flags_rooted_at, lang, number, place, tables, typed
-from Rattle.lower.specs.Lemmas.Emitting.Ascending use
-    has-append, picked_ascend, picked_by_either, same_members
-from Rattle.lower.specs.Lemmas.Emitting.Flags use
-    flag_of_place, flags_are_rooted, flags_of_root, reaches_flag
-from Rattle.lower.specs.Lemmas.Emitting.Links use
-    Walked, chains_rooted, walked_all, walked_none, walked_one_more
-from Rattle.lower.specs.Lemmas.Lists use by_test
+    function-Declaration as Declaration, function-Home as Home, function-Node as Node,
+    handle-Body as Body, handle-Extent as Extent, handle-Variable as Variable,
+    handle-Variables as Variables, statement-Await as Await, statement-Statement as Statement
+from Rattle.lower.specs.Internal.Emitting use
+    ArePlainLocals, IsAtPoint, IsNested, MayName, Uses, Writes, flags_after, flags_before
+from Rattle.lower.specs.Internal.Framing use IsAwaited
+from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, linked, number, tables, typed
+from Rattle.lower.specs.Internal.Walking use IsEntered, lowering, lowering_one
+from Rattle.lower.specs.Known use Known, known_of
+from Rattle.lower.specs.Lemmas.Emitting.Flags use flags_are_stored, have_no_flags
+from Rattle.lower.specs.Lemmas.Emitting.Scenes use declared_in, is_declared, links_nothing
+from Rattle.lower.specs.Lemmas.Lists use either
 from Rattle.lower.specs.Lemmas.Sequences use
-    followed_by, in_order-append, in_order_one, no_flags, skip_first, writes_as, writes_both
-from Rattle.lower.types use emitter-Emitter as Emitter, emitter-flags-Reach as Reach
-from Rattle.types.types use head-Access as Access
-from RattleLanguage.Options use any, without
+    followed_by, followed_by_assoc, in_order_one, no_flags, plain_scope, skip_first, writes_as,
+    writes_nothing
+from Rattle.lower.specs.Order use statement_uses
+from Rattle.lower.specs.Refusals use Names
+from Rattle.lower.types use emitter-Emitter as Emitter
+from Rattle.types.types use lang-LangItem as LangItem, table-Ty as Ty
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Lists use filter
+from RattleLemmas.Lists use flat_map
+from RattleLemmas.Proofs.Quantifiers use
+    All-cons, All-head, All-nil, All-tail, Contains-append_left, Contains-append_right,
+    Contains-cons, Contains-get_or
+from RattleLemmas.Quantifiers use All, Any, Contains
+from RattleLists.Cases use not_none, same_some
 from RattleLists.Elements use is_below, or_is
-from RattleLists.Ends use map_next
-from native.Bool use eqb, ltb
+from RattleLists.Ends use is_empty
 from native.List use get_elem?, get_or, length
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use List, [], map, map-map, ◌++◌, ◌∷◌
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl
 use std.Option as spec
-from std.Option use Option, none as None, some, some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use none as None, some, some as Some
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
--- The step of a loop that writes a part for each item that it comes to.
-pub writes_one_more :
-    {A : Type 0} {a b c : Emitter} (each : Scene → A → spec.Option Mir.Body) (done : List A)
-    (next : A)
-    → Writes a b (λ s. in_order (map (each s) done))
-    → Writes b c (λ s. each s next)
-    → Writes a c λ s. in_order (map (each s) (done ++ [ next ]))
-writes_one_more each done next before after =
-    writes_as
-      (λ s _.
-        ap in_order (map_next (each s) done next)
-        ∙ in_order-append (map (each s) done) [ each s next ]
-        ∙ ap (followed_by _) (in_order_one _))
-      (writes_both {first = λ s. in_order (map (each s) done)} {rest = λ s. each s next} before
-        after)
+-- ## Variables that need neither memory nor a flag
 
-mod _ {A : Type 0} (each : A → spec.Option Mir.Body) (test : A → Bool) where
-  skips_failing : (items : List A)
-      → in_order (map each (filter test items))
-        ≡ in_order (map (λ it. cond (test it) (each it) (some Mir.skip)) items)
-  skips_failing [] = refl
-  skips_failing (first ∷ rest) =
-      by_test (test first) (λ is. rw is (ap (followed_by (each first)) (skips_failing rest)))
-        λ is_not. rw is_not (skips_failing rest ∙ sym (skip_first _))
+abbrev pub IsPlainLocal : Emitter → Variable → Type 0
+IsPlainLocal it x =
+    ((declared : Declaration) × (get_elem? it.function.function.now.tables.declarations x.field-0
+        ≡ Some declared)
+      × (declared.home ≡ Home.InLocal))
+    × (get_or it.work.flags.first x.field-0 None ≡ None)
 
-  skips_passing : (items : List A)
-      → in_order (map each (without test items))
-        ≡ in_order (map (λ it. cond (test it) (some Mir.skip) (each it)) items)
-  skips_passing [] = refl
-  skips_passing (first ∷ rest) =
-      by_test (test first) (λ is. rw is (skips_passing rest ∙ sym (skip_first _)))
-        λ is_not. rw is_not (ap (followed_by (each first)) (skips_passing rest))
+mod _ (s : Scene) {it : Emitter} (fits : Fits s it) where
+  in_locals : (xs : List Variable)
+      → All (IsPlainLocal it) xs
+      → All (λ x. Syntax.home_of (typed s) x ≡ some Syntax.in_local) (numbers xs)
+  in_locals [] _ = All-nil _
+  in_locals (x ∷ rest) each =
+      let ((declared, found, home), _) = All-head (IsPlainLocal it) x rest each in
+      All-cons (λ y. Syntax.home_of (typed s) y ≡ some Syntax.in_local) x.field-0 (numbers rest)
+        (rw (is_declared s x.field-0 declared (declared_in x.field-0 declared found fits), home))
+        (in_locals rest (All-tail (IsPlainLocal it) x rest each))
 
-abbrev set_flags : Scene → (bits : ℕ) → List ℕ → spec.Option Mir.Body
-set_flags s = Lower.set_flags (lang s) (typed s) s.convention
+  pub are_plain : (xs : List Variable) → All (IsPlainLocal it) xs → ArePlainLocals s (numbers xs)
+  are_plain xs each = (in_locals xs each,
+      have_no_flags s xs λ index x inside.
+        sym (fits.flags _)
+        ∙ ap (linked (suc (length (tables s).flagged)) it.work.flags.next) (each index x inside).1
+        ∙ links_nothing (suc (length (tables s).flagged)) it.work.flags.next)
 
-abbrev flags : Scene → (Syntax.Place → Bool) → List ℕ
-flags s = Lower.flags (lang s) (typed s) s.convention
+-- ## What a statement has from its place in the function
 
-abbrev flags_of : Scene → List ℕ → List ℕ
-flags_of s = Lower.flags_of (lang s) (typed s) s.convention
+pub in_gathered : {A B : Type 0} (f : A → List B) (entries : List A) (index : ℕ) (entry : A) (b : B)
+    → get_elem? entries index ≡ Some entry
+    → Contains (f entry) b
+    → Contains (flat_map f entries) b
+in_gathered _ [] _ entry _ never _ = absurd (not_none {a = entry} never)
+in_gathered f (first ∷ rest) zero entry b found has =
+    Contains-append_left (f first) (flat_map f rest) b
+      (rw (same_some {a = first} {b = entry} found) has)
+in_gathered f (first ∷ rest) (suc index) entry b found has =
+    Contains-append_right (f first) (flat_map f rest) b (in_gathered f rest index entry b found has)
 
-abbrev first_flag : Scene → ℕ
-first_flag s = length (tables s).declarations
+still_awaited : (first : Node) (rest : List Node) (it : Await × Body)
+    → Contains (awaits_in rest) it
+    → Contains (awaits_in (first ∷ rest)) it
+still_awaited record { statement = Statement.Await its on_cancel; .. } rest it =
+    Contains-cons (its, on_cancel) (awaits_in rest) it
+still_awaited _ _ _ = λ has. has
 
-abbrev pub set_variable : (bits : ℕ) → Scene → Variable → spec.Option Mir.Body
-set_variable bits s x = set_flags s bits [ x.field-0 ]
+among_awaits : (nodes : List Node) (point : ℕ) (node : Node) (its : Await) (on_cancel : Body)
+    → get_elem? nodes point ≡ Some node
+    → node.statement ≡ Statement.Await its on_cancel
+    → Contains (awaits_in nodes) (its, on_cancel)
+among_awaits [] _ node _ _ never _ = absurd (not_none {a = node} never)
+among_awaits (first ∷ _) zero node _ _ found is =
+    rw (same_some {a = first} {b = node} found, is) (0, omega only, refl)
+among_awaits (first ∷ rest) (suc point) node its on_cancel found is =
+    still_awaited first rest (its, on_cancel) (among_awaits rest point node its on_cancel found is)
 
-abbrev pub set_if_reached : (bits : ℕ) → Reach → Place → Scene → (flag : ℕ) → spec.Option Mir.Body
-set_if_reached bits reach at s flag =
-    cond (reaches_flag s reach at flag) (set_flags s bits [ first_flag s + flag ]) (some Mir.skip)
+all_filled : (IsWhole : Extent → Type 0) (start end : ℕ) (extents : List Extent)
+    → Fill IsWhole start extents end
+    → All IsWhole extents
+all_filled IsWhole _ _ [] _ = All-nil IsWhole
+all_filled IsWhole _ end (first ∷ rest) (_, whole, others) =
+    All-cons IsWhole first rest whole (all_filled IsWhole first.end end rest others)
 
-abbrev start : Scene → Syntax.Place → spec.Option Mir.Body
-start s at =
-    set_flags s (cond (is_within (same_place (Syntax.variable (Syntax.root_of at))) at) 1 0)
-      (flags s (same_place at))
+mod _ (it : Emitter) (statement : Statement) (at : IsAtPoint it statement) where
+  abbrev f : Function
+  f = it.function.function.now
 
-abbrev is_no_parameter : Scene → Syntax.Place → Bool
-is_no_parameter s at = not (ltb (Syntax.root_of at) s.function.parameter_count)
+  pub uses_its_types : Uses it (statement_uses (stored f.tables) statement)
+  uses_its_types index d inside =
+      let (point, node, found, is) = at in
+      inl (
+        Contains-append_right _ _ _ (
+          in_gathered (λ (its : Node). statement_uses (stored f.tables) its.statement)
+            f.tables.nodes point node _ found
+            (rw is (Contains-get_or (statement_uses (stored f.tables) statement) index d inside))))
 
-abbrev pub start_if_parameter : Scene → Place → spec.Option Mir.Body
-start_if_parameter s at =
-    cond (is_no_parameter s (place s at)) (some Mir.skip) (start s (place s at))
+  is_named : (item : LangItem)
+      → Names (known_of it.items.now it.local_items.all.now) f item statement
+      → (s : Scene) → Fits s it
+      → Any (λ (node : Node). Names s.known s.function item node.statement) s.function.tables.nodes
+  is_named item names s fits =
+      let (point, node, found, is) = at in
+      subst₂
+        (λ (known : Known) (its : Function).
+          Any (λ (other : Node). Names known its item other.statement) its.tables.nodes)
+        fits.known fits.erasure.0 (point, node, is_below _ point {a = node} found,
+          or_is _ point node {a = node} found, rw is names)
 
-abbrev pub lends : Statement → Bool
-lends (Statement.Assign _ (Rvalue.Borrow Access.Owning _)) = true
-lends (Statement.Assign _ (Rvalue.Borrow Access.OwningPinned _)) = true
-lends _ = false
+  pub may_drop :
+      Names (known_of it.items.now it.local_items.all.now) f LangItem.Drop statement
+      → MayName it LangItem.Drop
+  may_drop = is_named LangItem.Drop
 
-abbrev pub fills_or_empties : Statement → Bool
-fills_or_empties (Statement.Assign _ (Rvalue.Take _)) = true
-fills_or_empties (Statement.Await _ _) = true
-fills_or_empties (Statement.Drop _ _) = true
-fills_or_empties (Statement.Write _ _) = true
-fills_or_empties (Statement.Unpack _ _) = true
-fills_or_empties _ = false
+  pub may_free_receiver :
+      Names (known_of it.items.now it.local_items.all.now) f LangItem.DynFree statement
+      → MayName it LangItem.DynFree
+  may_free_receiver = is_named LangItem.DynFree
+
+  pub is_awaited : (its : Await) (on_cancel : Body)
+      → statement ≡ Statement.Await its on_cancel
+      → IsAwaited it its
+  is_awaited its on_cancel same =
+      let (point, node, found, is) = at in
+      (on_cancel, among_awaits f.tables.nodes point node its on_cancel found (is ∙ same))
+
+  fills :
+      (end : ℕ) × Fill (IsBody (stored f.tables)) (at.0 + 1) (contents f.tables.arms statement) end
+  fills =
+      let (point, node, found, is) = at in
+      let (_, filled) = moves_on (λ _. 0) (stored f.tables) f.body f.is_built point node found in
+      (node.end.field-0,
+        (contents_are_filled (stored f.tables) (is_body (stored f.tables)) (point + 1)
+            node.end.field-0 statement).0
+          (rw is at filled))
+
+  -- Each body that the statement contains.
+  pub are_nested :
+      All (λ extent. IsNested it (record { field-0 = extent })) (contents f.tables.arms statement)
+  are_nested = all_filled (IsBody (stored f.tables)) _ _ _ fills.1
+
+-- ## A body's first statement
+
+in_turns : (test : Bool) (clear own fill rest : spec.Option Mir.Body)
+    → Lower.in_order (cond test [ clear, own ] [ own, clear ] ++ [ fill, rest ])
+      ≡ followed_by (cond test clear (some Mir.skip)) (
+          followed_by own
+            (followed_by (Lower.in_order [ cond test (some Mir.skip) clear, fill ]) rest))
+in_turns true clear own fill rest =
+    ap (λ it. followed_by clear (followed_by own it))
+      (ap₂ followed_by (sym (skip_first _ ∙ in_order_one fill)) (in_order_one rest))
+in_turns false clear own fill rest =
+    ap (followed_by own) (
+      ap (followed_by clear) (ap₂ followed_by (sym (in_order_one fill)) (in_order_one rest))
+      ∙ sym (followed_by_assoc clear (Lower.in_order [ fill ]) rest))
+    ∙ sym (skip_first _)
+
+pub scope_joins :
+    (number : Ty → ℕ) (it : Stored) (extent : Extent) (node : Node) (xs : Variables) (inner : Body)
+    → extent.start < extent.end
+    → get_elem? it.nodes extent.start ≡ Some node
+    → node.statement ≡ Statement.Scope xs inner
+    → IsBody it extent
+    → (inner.field-0.start ≡ extent.start + 1)
+      × IsBody it (record extent { start = inner.field-0.start })
+      × (body_at number it (record extent { start = inner.field-0.start })
+          ≡ joined
+              (body_at number it inner.field-0)
+              (body_at number it (record extent { start = node.end.field-0 })))
+scope_joins number it extent node _ inner inside found is whole =
+    let begins = first_of_body it extent node whole inside found in
+    let (starts, own, ends) = rw is at begins.inside in
+    let (both, same) =
+      bodies_join number it inner.field-0.start inner.field-0.end extent.end own
+        (rw ends begins.rest) in
+    (starts, both,
+      same
+        ∙ ap
+            (λ end.
+              joined (body_at number it inner.field-0)
+                (body_at number it (record extent { start = end })))
+            ends)
 
 mod _ (s : Scene) where
-  sets_none : (bits : ℕ) → set_flags s bits (flags s λ _. false) ≡ some Mir.skip
-  sets_none bits =
-      ap (set_flags s bits) (no_flags (lang s) (typed s) s.convention _ (typed s).flagged)
+  with_flags : (site : Syntax.Site) (first : Syntax.Statement) (rest : Syntax.Body)
+      → Lower.lower_body (lang s) (typed s) s.convention (Syntax.seq site first rest)
+        ≡ followed_by (flags_before s first) (
+            followed_by (Lower.lower_statement (lang s) (typed s) s.convention first) (
+              followed_by
+                (flags_after s first)
+                (Lower.lower_body (lang s) (typed s) s.convention rest)))
+  with_flags _ first rest =
+      let set = λ (bits : ℕ) (test : Syntax.Place → Bool).
+        Lower.set_flags (lang s) (typed s) s.convention bits
+          (Lower.flags (lang s) (typed s) s.convention test) in
+      in_turns (Lower.is_owning_borrow first) (set 0 (empties first))
+        (Lower.lower_statement (lang s) (typed s) s.convention first) (set 1 (Moves.fills first))
+        (Lower.lower_body (lang s) (typed s) s.convention rest)
 
-  pub only_empties : (test : Syntax.Place → Bool)
-      → in_order [ set_flags s 0 (flags s test), set_flags s 1 (flags s λ _. false) ]
-        ≡ set_flags s 0 (flags s test)
-  only_empties test =
-      ap (λ last. in_order [ set_flags s 0 (flags s test), last ]) (sets_none 1) ∙ in_order_one _
+  mod _ (extent : Extent) (node : Node) (inside : extent.start < extent.end)
+      (found : get_elem? (tables s).nodes extent.start ≡ Some node) where
+    pub lowers_first :
+        let first = statement_of (number s) (tables s) node.statement in
+        lowering s extent
+        ≡ followed_by (flags_before s first) (
+            followed_by (lowering_one s node.statement) (
+              followed_by
+                (flags_after s first)
+                (lowering s (record extent { start = node.end.field-0 }))))
+    lowers_first =
+        ap (Lower.lower_body (lang s) (typed s) s.convention) (
+          first_statement (number s) (tables s) s.function.body s.function.is_built extent node
+            inside found)
+        ∙ with_flags (site_at (number s) (tables s) extent.start)
+            (statement_of (number s) (tables s) node.statement)
+            (body_at (number s) (tables s) (record extent { start = node.end.field-0 }))
 
-  pub only_fills : (test : Syntax.Place → Bool)
-      → in_order [ set_flags s 0 (flags s λ _. false), set_flags s 1 (flags s test) ]
-        ≡ set_flags s 1 (flags s test)
-  only_fills test =
-      ap (λ first. in_order [ first, set_flags s 1 (flags s test) ]) (sets_none 0)
-      ∙ skip_first _
-      ∙ in_order_one _
+    pub steps_inside : (xs : Variables) (inner : Body)
+        → node.statement ≡ Statement.Scope xs inner
+        → ArePlainLocals s (variables_of (number s) (tables s) xs)
+        → IsBody (tables s) extent
+        → lowering s extent ≡ lowering s (record extent { start = inner.field-0.start })
+    steps_inside xs inner is plain whole =
+        let lowered = Lower.lower_body (lang s) (typed s) s.convention in
+        let read = body_at (number s) (tables s) in
+        ap lowered (
+          first_statement (number s) (tables s) s.function.body s.function.is_built extent node
+            inside found
+          ∙ ap
+              (λ it.
+                Syntax.seq (site_at (number s) (tables s) extent.start)
+                  (statement_of (number s) (tables s) it)
+                  (read (record extent { start = node.end.field-0 })))
+              is)
+        ∙ plain_scope s (site_at (number s) (tables s) extent.start) _ (read inner.field-0)
+            (read (record extent { start = node.end.field-0 })) plain
+        ∙ ap lowered
+            (sym (scope_joins (number s) (tables s) extent node xs inner inside found is whole).2)
 
-  pub nothing_before : (it : Statement)
-      → lends it ≡ false
-      → flags_before s (statement_of (number s) (tables s) it) ≡ some Mir.skip
-  nothing_before (Statement.Assign _ (Rvalue.Borrow Access.Owning _)) never = absurd cc
-  nothing_before (Statement.Assign _ (Rvalue.Borrow Access.OwningPinned _)) never = absurd cc
-  nothing_before _ _ = refl
+  pub lowers_nothing :
+      (extent : Extent) → extent.end ≤ extent.start → lowering s extent ≡ some Mir.skip
+  lowers_nothing extent is_over =
+      ap (Lower.lower_body (lang s) (typed s) s.convention)
+        (empty_body (number s) (tables s) extent is_over)
 
-  pub nothing_after : (it : Statement)
-      → fills_or_empties it ≡ false
-      → flags_after s (statement_of (number s) (tables s) it) ≡ some Mir.skip
-  nothing_after (Statement.Assign _ (Rvalue.Take _)) never = absurd cc
-  nothing_after (Statement.Await _ _) never = absurd cc
-  nothing_after (Statement.Drop _ _) never = absurd cc
-  nothing_after (Statement.Write _ _) never = absurd cc
-  nothing_after (Statement.Unpack _ _) never = absurd cc
-  nothing_after (Statement.Assign _ (Rvalue.Borrow Access.Owning _)) _ =
-      skip_first _ ∙ in_order_one _ ∙ sets_none 1
-  nothing_after (Statement.Assign _ (Rvalue.Borrow Access.OwningPinned _)) _ =
-      skip_first _ ∙ in_order_one _ ∙ sets_none 1
-  nothing_after (Statement.Assign _ (Rvalue.Borrow _ _)) _ = only_fills (λ _. false) ∙ sets_none 1
-  nothing_after (Statement.Assign _ _) _ = only_fills (λ _. false) ∙ sets_none 1
-  nothing_after _ _ = only_fills (λ _. false) ∙ sets_none 1
+pub has_no_flags :
+    {A : Type 0} (read stored : List A) → read ≡ stored → length read ≡ 0 → stored ≡ []
+has_no_flags read _ same none = sym same ∙ is_empty read none
 
-  pub sets_each : (bits : ℕ) (xs : List Variable)
-      → set_flags s bits (numbers xs) ≡ in_order (map (set_variable bits s) xs)
-  sets_each _ xs = ap in_order (map-map _ _ xs)
+mod _ (it : Emitter) (has_none : it.function.function.now.tables.flagged ≡ [])
+    (statement : Scene → Syntax.Statement) where
+  sets_none : (s : Scene) (bits : ℕ) (test : Syntax.Place → Bool)
+      → Fits s it
+      → Lower.set_flags
+          (lang s)
+          (typed s)
+          s.convention bits
+          (Lower.flags (lang s) (typed s) s.convention test)
+        ≡ some Mir.skip
+  sets_none s _ test fits =
+      let none : (tables s).flagged ≡ [] =
+        subst (λ (f : Function). f.tables.flagged ≡ []) fits.erasure.0 has_none in
+      rw (flags_are_stored s test, none)
 
-  pub starts_each :
-      Lower.start_flags (lang s) (typed s) s.convention
-      ≡ in_order (map (start_if_parameter s) (tables s).flagged)
-  unfolding typed
-  starts_each =
-      skips_passing (start s) (is_no_parameter s) (map (place s) (tables s).flagged)
-      ∙ ap in_order (map-map _ (place s) (tables s).flagged)
+  pub no_flags_before : Writes it it λ s. flags_before s (statement s)
+  no_flags_before =
+      writes_as
+        (λ s fits.
+          either (λ body. body ≡ some Mir.skip) (Lower.is_owning_borrow (statement s))
+            (sets_none s 0 _ fits) refl)
+        (writes_nothing it)
 
-  root_is_inside : (x : ℕ) (at : Place)
-      → get_elem? (tables s).roots x ≡ Some at
-      → at.field-0 < length (tables s).places
-  root_is_inside x at found =
-      let parts = built_parts (tables s) s.function.body s.function.is_built in
-      let (entry, is_there, _) =
-        has_at_found (tables s).places at.field-0 _
-          (all_at (is_root (tables s)) (tables s).roots x at parts.roots found) in
-      is_below (tables s).places at.field-0 {a = entry} is_there
+  pub no_flags_after : Writes it it λ s. flags_after s (statement s)
+  no_flags_after =
+      writes_as
+        (λ s fits.
+          ap₂ (λ first second. Lower.in_order [ first, second ])
+            (either (λ body. body ≡ some Mir.skip) (Lower.is_owning_borrow (statement s)) refl
+              (sets_none s 0 _ fits))
+            (sets_none s 1 _ fits))
+        (writes_nothing it)
 
-mod _ {s : Scene} {it : Emitter} (fits : Fits s it) where
-  flagged_is_plain : (flag : ℕ) (at : Place)
-      → get_elem? (tables s).flagged flag ≡ Some at
-      → is_indexed (place s at) ≡ false
-  flagged_is_plain flag at found =
-      rw (← or_is (tables s).flagged flag at {a = at} found)
-        (fits.flags_no_element flag at (is_below (tables s).flagged flag {a = at} found))
+mod _ (s : Scene) where
+  abbrev set_where : (bits : ℕ) → (Syntax.Place → Bool) → spec.Option Mir.Body
+  set_where bits test =
+      Lower.set_flags (lang s) (typed s) s.convention bits
+        (Lower.flags (lang s) (typed s) s.convention test)
 
-  walks_rooted : (root : ℕ) (done : List ℕ)
-      → Walked it.work.flags.next (get_or it.work.flags.first root None) done None
-      → flags_rooted_at (tables s) root 0 (tables s).flagged ≡ done
-  walks_rooted root done walked =
-      walked_all _ _ done _ None walked refl
-        (chains_rooted (tables s) it.work.flags root fits.flags)
+  sets_no_flag : Lower.in_order [ set_where 0 λ _. false, set_where 1 λ _. false ] ≡ some Mir.skip
+  sets_no_flag =
+      let set = Lower.set_flags (lang s) (typed s) s.convention in
+      ap (λ flags. Lower.in_order [ set 0 flags, set 1 flags ])
+        (no_flags (lang s) (typed s) s.convention _ (typed s).flagged)
 
-  pub tests_flag : (reach : Reach) (at flagged : Place) (entry : Entry) (flag : ℕ) (result : Bool)
-      → get_elem? (tables s).places at.field-0 ≡ Some entry
-      → get_elem? (tables s).flagged flag ≡ Some flagged
-      → TestsReach s.function.tables.places at reach flagged result
-      → reaches_flag s reach at flag ≡ result
-  tests_flag reach at flagged entry flag result found is_flagged tests = rw is_flagged (
-      sym (
-        tests s refl (is_below (tables s).places at.field-0 {a = entry} found)
-          (flagged_is_plain flag flagged is_flagged)))
-
-  pub sets_reached : (bits : ℕ) (reach : Reach) (at : Place) (entry : Entry) (done : List ℕ)
-      → get_elem? (tables s).places at.field-0 ≡ Some entry
-      → Walked it.work.flags.next (get_or it.work.flags.first entry.root.field-0 None) done None
-      → set_flags s bits (flags s (reached reach (place s at)))
-        ≡ in_order (map (set_if_reached bits reach at s) done)
-  sets_reached bits reach at entry done found walked =
-      let each = λ (flag : ℕ). set_flags s bits [ first_flag s + flag ] in
-      rw (flags_are_rooted s reach at entry found, walks_rooted entry.root.field-0 done walked)
-        (ap in_order (map-map _ _ (filter (reaches_flag s reach at) done))
-          ∙ skips_failing each (reaches_flag s reach at) done)
-
-  mod _ (flag : ℕ) (at : Place) (entry : Entry)
-      (is_flagged : get_elem? (tables s).flagged flag ≡ Some at)
-      (found : get_elem? (tables s).places at.field-0 ≡ Some entry) where
-    root : Syntax.root_of (place s at) ≡ entry.root.field-0
-    root = root_is_stored (number s) (tables s) s.function.body s.function.is_built at entry found
-
-    pub starts_parameter : (whole : Place) (is_full : Bool)
-        → entry.root.field-0 < s.function.parameter_count
-        → get_elem? (tables s).roots entry.root.field-0 ≡ Some whole
-        → TestsReach s.function.tables.places whole Reach.WithParts at is_full
-        → start_if_parameter s at ≡ set_flags s (cond is_full 1 0) [ first_flag s + flag ]
-    starts_parameter whole is_full is_parameter is_whole tests =
-        let passes : ltb entry.root.field-0 s.function.parameter_count ≡ true = grind_qf in
-        let full =
-          rw
-            (of_root (number s) (tables s) s.function.body s.function.is_built entry.root whole
-              is_whole)
-            at
-            (tests s refl (root_is_inside s _ whole is_whole)
-              (flagged_is_plain flag at is_flagged)) in
-        let has_flag =
-          (flag_is_position (number s) (tables s) s.function.body s.function.is_built at entry flag
-              found).1
-            is_flagged in
-        let only = rw has_flag at (flag_of_place s at entry fits.flags_no_element found) in
-        rw (root, passes, only, ← full) refl
-
-    pub skips_other :
-        s.function.parameter_count ≤ entry.root.field-0 → start_if_parameter s at ≡ some Mir.skip
-    skips_other is_later =
-        let fails : ltb entry.root.field-0 s.function.parameter_count ≡ false = grind_qf in
-        rw (root, fails) refl
-
-  mod _ (at : Place) (entry : Entry) (found : get_elem? (tables s).places at.field-0 ≡ Some entry)
-      (body : Mir.Body) where
-    pub runs_always :
-        entry.flag ≡ None
-        → Lower.if_full (lang s) (typed s) s.convention (place s at) body ≡ some body
-    runs_always unflagged =
-        rw (flag_of_place s at entry fits.flags_no_element found, unflagged) refl
-
-    pub runs_if_full : (flag : ℕ)
-        → entry.flag ≡ Some flag
-        → Lower.if_full (lang s) (typed s) s.convention (place s at) body
-          ≡ some (single (
-              Mir.Statement.cond
-                (Mir.copy (s.convention.first_variable + (first_flag s + flag)))
-                body Mir.skip))
-    runs_if_full _ flagged = rw (flag_of_place s at entry fits.flags_no_element found, flagged) refl
-
--- `found` has the flags of these variables, in order.
-abbrev pub Gathered : Emitter → (variables found : List ℕ) → Type 0
-Gathered it variables found =
-    IsAscending 0 found
-    × ((s : Scene) → Fits s it → (flag : ℕ) → has found flag ≡ has (flags_of s variables) flag)
-
--- The flags on one list, from `start` up to `current`, were added to `before`.
-pub record IsGathering (it : Emitter) (start current : Option ℕ) (before after : List ℕ)
-    : Type 0 where
-  pub done : List ℕ
-  pub walked : Walked it.work.flags.next start done current
-  pub ascends : IsAscending 0 after
-  pub adds : (flag : ℕ)
-      → has after flag ≡ (
-          has before flag
-          || has (map (length it.function.function.now.tables.declarations +◌) done) flag)
-
-mod _ (it : Emitter) where
-  pub gathered_none : Gathered it [] []
-  gathered_none = (tt,
-      λ s _ flag.
-        ap (λ none. has none flag)
-          (sym (no_flags (lang s) (typed s) s.convention _ (typed s).flagged)))
-
-  pub starts_gathering : (start : Option ℕ) (before : List ℕ)
-      → IsAscending 0 before
-      → IsGathering it start start before before
-  starts_gathering start before ascends = record {
-    done = [];
-    walked = walked_none _ start;
-    ascends = ascends;
-    adds = λ _. grind_qf;
-  }
-
-  pub gathers_flag : (start current next : Option ℕ) (before now after : List ℕ) (flag : ℕ)
-      → IsGathering it start current before now
-      → current ≡ Some flag
-      → get_elem? it.work.flags.next flag ≡ Some next
-      → AddsInOrder now after (length it.function.function.now.tables.declarations + flag)
-      → IsGathering it start next before after
-  gathers_flag start current next before now after flag so_far at found adds =
-      let first = length it.function.function.now.tables.declarations in
-      let (ascends, has_more) = adds so_far.ascends in
-      record {
-        done = so_far.done ++ [ flag ];
-        walked = walked_one_more _ start so_far.done flag current next so_far.walked at found;
-        ascends = ascends;
-        adds = λ other.
-            rw (map_next (first +◌) so_far.done flag,
-                has-append (map (first +◌) so_far.done) [ first + flag ] other)
-              (grind_qf (has_more other, so_far.adds other));
-      }
-
-  pub gathered_one_more : (variables before after : List ℕ) (x : ℕ)
-      → Gathered it variables before
-      → IsGathering it (get_or it.work.flags.first x None) None before after
-      → Gathered it (variables ++ [ x ]) after
-  gathered_one_more variables before after x so_far more = (more.ascends,
-      λ s fits flag.
-        let either =
-          picked_by_either (lang s) (typed s) s.convention
-            (λ at. any (eqb (Syntax.root_of at)) (variables ++ [ x ]))
-            (λ at. any (eqb (Syntax.root_of at)) variables) (λ at. eqb (Syntax.root_of at) x)
-            (length (typed s).variables) (typed s).flagged flag
-            λ at. grind_qf (has-append variables [ x ] (Syntax.root_of at)) in
-        rw (more.adds flag, so_far.1 s fits flag, fits.erasure.0,
-            ← walks_rooted fits x more.done more.walked, ← flags_of_root s x)
-          (sym either))
-
-  pub gathered_all : (variables found : List ℕ)
-      → Gathered it variables found
-      → (s : Scene) → Fits s it
-      → found ≡ flags_of s variables
-  gathered_all variables found gathered s fits =
-      same_members 0 found (flags_of s variables) gathered.0
-        (picked_ascend (lang s) (typed s) s.convention (length (typed s).variables)
-          (typed s).flagged λ at. any (eqb (Syntax.root_of at)) variables)
-        (gathered.1 s fits)
+  pub no_flags_after_entered : (statement : Statement)
+      → IsEntered statement
+      → flags_after s (statement_of (number s) (tables s) statement) ≡ some Mir.skip
+  no_flags_after_entered (Statement.Scope _ _) _ = sets_no_flag
+  no_flags_after_entered (Statement.Branch _ _ _) _ = sets_no_flag
+  no_flags_after_entered (Statement.Switch _ _ _) _ = sets_no_flag
+  no_flags_after_entered (Statement.Block _) _ = sets_no_flag
+  no_flags_after_entered (Statement.Loop _) _ = sets_no_flag
+  no_flags_after_entered _ never = absurd never

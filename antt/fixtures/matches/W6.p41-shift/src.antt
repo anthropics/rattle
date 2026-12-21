@@ -1,9 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Tm, var, lam, app, shiftF
-
-abbrev pub shift : (k n : ℕ) → Tm (plus k n) → Tm (plus k (suc n))
-shift k n (var i) = var (shiftF k n i)
-shift k n (lam t) = lam (shift (suc k) n t)
-shift k n (app f a) = app (shift k n f) (shift k n a)
+=== tabulate
+3.8 root: [A : Type 0 , n : ℕ , a₁ : Fin n → A ⊢ Vec A n]
+split n : ℕ ; Δ₂ = (a₁)
+case zero: [A : Type 0 , a₃ : Fin zero → A ⊢ Vec A zero]
+  leaf of clause 0: [A : Type 0 , a₃ : Fin zero → A ⊢ Vec A zero]
+case suc: [A : Type 0 , m₁ : ℕ , a₄ : Fin (suc m₁) → A ⊢ Vec A (suc m₁)]
+REFUSED CallLeft: 11.3, 6: a call is left at a leaf: tabulate (λ i. f (fs i))

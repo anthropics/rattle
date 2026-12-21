@@ -3,119 +3,128 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pigeonhole principles in finite types
---
--- ## Main declarations
---
--- We provide the following versions of the pigeonholes principle.
--- * `Fintype.exists_ne-map-eq_of_card-lt` and `Embedding.IsEmpty-of_card-lt`: Finitely many pigeons
---   and pigeonholes. Weak formulation.
--- * `Finite.exists_ne-map-eq_of_Infinite`: Infinitely many pigeons in finitely many pigeonholes.
---   Weak formulation.
--- * `Finite.exists_Infinite_fiber`: Infinitely many pigeons in finitely many pigeonholes. Strong
---   formulation.
---
--- Some more pigeonhole-like statements can be found in `mathlib.Data.Fintype.CardEmbedding`.
+-- # fintype instance for `Set α`, when `α` is a fintype
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Defs use Finite, Infinite, Infinite-mere, not-Infinite_iff_Finite
-from mathlib.Basic.IsEmpty.Defs use IsEmpty
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
+from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
+from mathlib.Basic.Finite.Defs use Finite, Finite-mere
+use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use classical_eq
-from mathlib.Core.Data.Function use Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.PropLemmas use exists_eq', not_exists
-from mathlib.Data.Finset.Defs use Finset-set_like, Finset-set_like-coe
+from mathlib.Core.Classical use classical_pred
+from mathlib.Core.Prelude use DecidableEq, Nat-decidable_eq, ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Core.PropLemmas use and_iff_right
+from mathlib.Core.SimpLemmas use true-and
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use
+    Finset, Finset-coded, Finset-decidable_le, Finset-has_subset_sign, Finset-partial_order,
+    Finset-set_like, Finset-set_like-coe
 use mathlib.Data.Fintype.Basic.Nonempty
 from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Fintype.EquivFin use not-Injective-Infinite-Finite
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use ｛◌｝ˢ
-from mathlib.Data.Set.Operations use MapsToᵖ, ◌⁻¹'◌
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
+from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
+use mathlib.Data.Fintype.EquivFin.Finite
+from mathlib.Data.Fintype.Sets use Subtype-fintype
+use mathlib.Data.Nat.Choose.Basic.Nat
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Instances.Parts.Algebra use basics, monoids, orders
 from mathlib.Prelude.Base use
-    Coded, El-coded, in_eq, logic, nonempty_elim, obtain, out_eq, suppose_not, Σ_coded, ∃, ∃₂,
-    ∥∥₁_map, ∥∥₁_mere, ≡_mere, ⊥_mere, ↥◌, ◌<◌, ◌∈ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from std.Logic use ◌≢◌
-pub mod Embedding where
-  pub from mathlib.Logic.Embedding.Basic.Embedding use injective
-mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use exists_ne-map-eq_of_card-lt_of_MapsTo
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+    Coded, El, Subtype, dec, enc, in_eq, nonempty_elim, out_eq, refl, ℕ, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌≡ᵖ◌, ◌≡◌
+from mathlib.Solve.Omega use nat_arith
+use std.Logic.Iff
+pub mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-map
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Filter.Finset use coe-filter, filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Data.Finset.Powerset.Finset use
+      card-powerset, card-powerset_card, mem-powerset, mem-powerset_card, powerset_card,
+      powerset_inj
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, mem-univᵖ, subset-univ
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Defs.Finset use coe_emb
+  unfoldable pub from mathlib.Data.Finset.Powerset.Finset use powerset
   unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
 pub mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use mk
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
+  pub from mathlib.Data.Fintype.Card.Fintype use subtype-card
   unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-mod Set where
-  pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset, to_finset
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+pub mod Set where
+  pub from mathlib.Data.Set.Operations.Set use of_pred-mem-eq
 
-mod Root where
-  pub mod Fintype where
-    pub from mathlib.Data.Fintype.EquivFin.Fintype use false
+pub mod Finset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ where
+    pub fintype-complete : (x : Finset α) → x ∈ powerset (univ {α = α})
+    fintype-complete x = mem-powerset.1 (subset-univ x)
+
+    instance abbrev pub fintype : Fintype (Finset α)
+    fintype = record { elems = powerset univ; complete' = fintype-complete }
+
+    pub powerset-univ : powerset (univ {α = α}) ≡ univ
+    unfolding powerset univ
+    powerset-univ = refl
+
+    pub filter-subset-univ : ⦃dα : DecidableEq α⦄ (s : Finset α) → filter (◌⊆ᵖ s) univ ≡ powerset s
+    filter-subset-univ s = ext λ t.
+        Iff.trans mem-filter
+          (Iff.trans (λ p. dec p.1, λ q. (mem-univ t, enc q)) (Iff.symm mem-powerset))
+
+    pub powerset-eq-univ : {s : Finset α} → powerset s ≡ univ ↔ s ≡ univ
+    powerset-eq-univ = rw (← powerset-univ) powerset_inj
+
+    pub mem-powerset_card-univ :
+        {s : Finset α} {k : ℕ} → s ∈ powerset_card k (univ {α = α}) ↔ ♯ s ≡ k
+    mem-powerset_card-univ = grind (nat_arith, and_iff_right, mem-powerset_card, subset-univ)
+
+pub from Finset use fintype as Finset-fintype
 
 pub mod Fintype where
-  -- The pigeonhole principle for finitely many pigeons and pigeonholes.
-  -- This is the `Fintype` version of `Finset.exists_ne-map-eq_of_card-lt_of_MapsTo`.
-  pub exists_ne-map-eq_of_card-lt {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
-      (f : α → β) (h : card β < card α)
-      → ∃₂ λ (x y : α). x ≢ y × f x ≡ f y
-  unfolding Finset.univ card MapsToᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  exists_ne-map-eq_of_card-lt f h =
-      obtain (Finset.exists_ne-map-eq_of_card-lt_of_MapsTo h (in_all₂ λ x _. Finset.mem-univ (f x)))
-        λ x hx. ∣ (x, ∥∥₁_map hx.1 λ (y, hy). (y, hy.1)) ∣₁
+  pub card-Finset {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → card (Finset α) ≡ 2 ^ card α
+  unfolding Finset.univ card
+  card-Finset = simp Finset.card-powerset
 
-pub mod Embedding where
-  -- If `Fintype.card β < Fintype.card α` there are no embeddings `α ↪ β`. This is a formulation of
-  -- the pigeonhole principle.
-  --
-  -- Note this cannot be an instance as it needs `h`.
-  pub IsEmpty-of_card-lt {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
-      (h : Fintype.card β < Fintype.card α)
-      → IsEmpty (α ↪ β)
-  IsEmpty-of_card-lt h = IsEmpty.mk λ f.
-      obtain (Fintype.exists_ne-map-eq_of_card-lt ⟦ f ⟧ h)
-        λ x r. obtain r λ y p. p.0 unfold Injectiveᵖ in out_eq (injective f ⬝ x ⬝ y ⬝ in_eq p.1)
+pub mod Finset where
+  pub univ-filter-card-eq {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (k : ℕ)
+      → filter (λ (s : Finset α). ♯ s ≡ᵖ k) univ ≡ powerset_card k univ
+  univ-filter-card-eq α k = ext λ s.
+      let m : (s ∈ univ × El (card s ≡ᵖ k)) ↔ (s ⊆ univ × card s ≡ k) =
+        (λ h. (subset-univ s, out_eq h.1), λ h. (mem-univ s, in_eq h.1)) in
+      Iff.trans mem-filter (Iff.trans m (Iff.symm mem-powerset_card))
 
-pub mod Finite {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃infα : Infinite α⦄
-    ⦃finβ : Finite β⦄ (f : α → β) where
-  -- The pigeonhole principle for infinitely many pigeons in finitely many pigeonholes. If there are
-  -- infinitely many pigeons in finitely many pigeonholes, then there are at least two pigeons in
-  -- the same pigeonhole.
-  --
-  -- See also: `Fintype.exists_ne-map-eq_of_card-lt`, `Finite.exists_Infinite_fiber`.
-  pub exists_ne-map-eq_of_Infinite : ∃₂ λ (x y : α). x ≢ y × f x ≡ f y
-  exists_ne-map-eq_of_Infinite = suppose_not λ n.
-      not-Injective-Infinite-Finite f
-        (Injective.fold λ a b e. suppose_not λ ne. n (∣ (a, ∣ (b, (ne, e)) ∣₁) ∣₁))
+pub mod Fintype where
+  pub card-Finset-len {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (k : ℕ)
+      → card (Subtype λ (s : Finset α). ♯ s ≡ᵖ k) ≡ Nat.choose (card α) k
+  unfolding card
+  card-Finset-len {α} k =
+      subtype-card (Finset.filter (λ s. ♯ s ≡ᵖ k) Finset.univ)
+        (λ x. Iff.trans Finset.mem-filter (λ h. h.1, λ h. (Finset.mem-univ x, h)))
+      ∙ rw (Finset.univ-filter-card-eq α k, Finset.card-powerset_card) refl
 
-  -- The strong pigeonhole principle for infinitely many pigeons in
-  -- finitely many pigeonholes.  If there are infinitely many pigeons in
-  -- finitely many pigeonholes, then there is a pigeonhole with infinitely
-  -- many pigeons.
-  --
-  -- See also: `exists_ne-map-eq_of_Infinite`
-  pub exists_Infinite_fiber : ∃ λ (y : β). Infinite (↥ (f ⁻¹' ｛ y ｝ˢ))
-  exists_Infinite_fiber = suppose_not λ h. nonempty_elim (Nonempty.fintype β) λ val.
-      Root.Fintype.false (
-        Fintype.mk
-          (Finset.bi_union ⦃dβ = classical_eq⦄ (Finset.univ ⦃ftα = val⦄) λ y.
-            Set.to_finset (f ⁻¹' ｛ y ｝ˢ)
-              ⦃fts = Fintype.of_finite (↥ (f ⁻¹' ｛ y ｝ˢ))
-                ⦃finα = (simp (not_exists, not-Infinite_iff_Finite) at h) y⦄⦄)
-          λ _.
-            simp (Finset.mem-bi_union, Finset.mem-univ, Set.mem-to_finset, Set.mem-preimage,
-                Set.mem-singleton_iff, logic)
-              exists_eq')
+pub mod Set where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance abbrev pub fintype : ⦃ftα : Fintype α⦄ → Fintype (Set α)
+    fintype = record {
+      elems = Finset.map (Finset.coe_emb).to_embedding Finset.univ;
+      complete' =
+          unfold DFunLike.coe Finset.coe_emb in
+          λ s.
+            let instance is = classical_pred {p = Membership.memᵖ {α = α} s} in
+            Finset.mem-map.1 (
+              ∣ (Finset.filter (◌∈ᵖ s) Finset.univ, (Finset.mem-univ _,
+                Finset.coe-filter (λ (a : α). a ∈ᵖ s) Finset.univ
+                  ∙ (simp (Finset.mem-univᵖ, true-and, of_pred-mem-eq)))) ∣₁);
+    }
+
+    instance pub finite : ⦃finα : Finite α⦄ → Finite (Set α)
+    finite =
+        nonempty_elim (Nonempty.fintype α) λ f. let instance fi = f in Finite.of_fintype (Set α)
+
+pub from Set use fintype as Set-fintype, finite as Set-finite
+
+pub mod Fintype where
+  pub card-Set {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → card (Set α) ≡ 2 ^ card α
+  unfolding Finset.card Finset.univ card
+  card-Set = simp (Finset.card-powerset, Finset.card-map)
 
 -- ── rulesets
-pub ruleset simps = (Embedding.IsEmpty-of_card-lt)
+pub ruleset simps = (Finset.univ-filter-card-eq, Finset.powerset-univ, Finset.powerset-eq-univ,
+    Fintype.card-Finset-len, Fintype.card-Finset, Fintype.card-Set)

@@ -1,247 +1,240 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sums and differences that are held to the range of their width, and magnitudes.
+//! A blend of two words by a comparison of the two: the lesser or the greater of each two lanes.
 
-ghost { from Rattle.mid.types use BinOp, Cond, LaneOp };
-ghost { from Rattle.simplify.specs.Variants use a_binop_or };
+ghost { from Rattle.mid.types use LaneOp };
 ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
-ghost {
-  from Rattle.simplify.specs.Walk.Told.Clamps use
-    Beside, BlendOf, Complement, IsEnd, Made, MadeAt, Offered, XorOf
-};
-ghost { from Rattle.simplify.specs.Walk.Told.Units use SameIf };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.simplify.specs.Walk.Told.Units use Compared, Lesser, Orders, SameIf };
 
-use crate::walk::lanes::Line;
-use crate::walk::lanes::choosing::masks::{AND, defined, is_word};
-use crate::walk::state::Walk;
+use crate::walk::lanes::choosing::masks::{AND, AND_NOT, defined, is_word};
+use crate::walk::lanes::{Line, is_test};
+use crate::walk::state::{Stage, Walk};
 use machine::Width;
-use mid::{BinOp, Cond, LaneOp, Operand, VectorOp};
+use mid::{BinOp, Cond, FloatCond, LaneOp, Operand};
 use mid_func::lanes;
-use mid_func::operand::{same, same_pair};
+use mid_func::operand::same;
 use support::word;
-
-const ADD: LaneOp = LaneOp::Each { op: BinOp::Add };
-
-const SUB: LaneOp = LaneOp::Each { op: BinOp::Sub };
 
 const OR: LaneOp = LaneOp::Each { op: BinOp::Or };
 
-const XOR: LaneOp = LaneOp::Each { op: BinOp::Xor };
+pub const XOR: LaneOp = LaneOp::Each { op: BinOp::Xor };
 
-const AND_NOT: LaneOp = LaneOp::Vector {
-    op: VectorOp::AndNot,
+pub const GREATER: LaneOp = LaneOp::Test { cond: Cond::Sgt };
+
+const LESS: LaneOp = LaneOp::FloatTest {
+    cond: FloatCond::Lt,
 };
 
-/// The line of this operation that wrote the word.
-fn made_by(w: &Walk, op: LaneOp, word: Operand) -> Option<Line>
-    requires { WalkOk w.now × Live (out_of w.now) word }
-    ensures { Made w.now op word result }
-{
-    let line = defined(w, word)?;
-    if lanes::same(line.op, op) {
-        Some(line)
-    } else {
-        None
-    }
-}
-
-/// The same, at this width.
-pub fn made_at(w: &Walk, op: LaneOp, width: Width, word: Operand) -> Option<Line>
-    requires { WalkOk w.now × Live (out_of w.now) word }
-    ensures { MadeAt w.now op width word result }
-{
-    let line = made_by(w, op, word)?;
-    if line.w == width { Some(line) } else { None }
-}
-
-fn if_has(w: &Walk, op: VectorOp, width: Width, lhs: Operand, rhs: Operand) -> Option<Line>
-    requires { WalkOk w.now }
-    ensures { Offered op width lhs rhs result }
-{
-    let op = LaneOp::Vector { op };
-    if lanes::has(&w.t.lanes, op, width) {
-        Some(Line {
-            op,
-            w: width,
-            lhs,
-            rhs,
-        })
-    } else {
-        None
-    }
-}
-
-/// The operand of the line beside `a`.
-fn beside(line: Line, a: Operand) -> Option<Operand>
-    ensures { Beside line a result }
-{
-    if same(line.lhs, a) {
-        Some(line.rhs)
-    } else if same(line.rhs, a) {
-        Some(line.lhs)
-    } else {
-        None
-    }
-}
-
-fn is_complement(w: &Walk, x: Operand, a: Operand) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) x }
-    ensures { T result → Complement w.now x a }
-{
-    match made_by(w, XOR, x) {
-        Some(flip) => same(flip.lhs, a) && is_word(w, flip.rhs, u64::MAX),
-        None => false,
-    }
-}
-
-/// `a + min(b, !a)`
-fn sum(w: &Walk, width: Width, a: Operand, added: Operand) -> Option<Line>
-    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) added }
-    ensures {
-        SameIf w.now (record { op = LaneOp.Each BinOp.Add; w = width; lhs = a; rhs = added }) result
-    }
-{
-    let least = made_at(w, LaneOp::Choose { cond: Cond::Ult }, width, added)?;
-    if is_complement(w, least.rhs, a) {
-        return if_has(w, VectorOp::AddClamped, width, a, least.lhs);
-    }
-    if is_complement(w, least.lhs, a) {
-        return if_has(w, VectorOp::AddClamped, width, a, least.rhs);
-    }
-    None
-}
-
-/// `max(a, b) - b`
-fn difference(w: &Walk, line: Line) -> Option<Line>
-    requires {
-        WalkOk w.now
-        × Live (out_of w.now) line.lhs
-        × Live (out_of w.now) line.rhs
-        × (line.op ≡ LaneOp.Each BinOp.Sub)
-    }
-    ensures { SameIf w.now line result }
-{
-    let most = made_at(w, LaneOp::Choose { cond: Cond::Ugt }, line.w, line.lhs)?;
-    let a = beside(most, line.rhs)?;
-    if_has(w, VectorOp::SubClamped, line.w, a, line.rhs)
-}
-
-/// `max(0 - a, a)`
-fn magnitude(w: &Walk, line: Line) -> Option<Line>
-    requires {
-        WalkOk w.now
-        × Live (out_of w.now) line.lhs
-        × Live (out_of w.now) line.rhs
-        × (line.op ≡ LaneOp.Choose Cond.Sgt)
-    }
-    ensures { SameIf w.now line result }
-{
-    let negated = made_at(w, SUB, line.w, line.lhs)?;
-    if is_word(w, negated.lhs, 0) && same(negated.rhs, line.rhs) {
-        return if_has(w, VectorOp::Magnitude, line.w, line.rhs, line.rhs);
-    }
-    None
-}
-
-/// `kept` where the lanes of `on` are negative, and else `rest`.
+/// A mask of the lanes where `above` is greater than `below`: the test `greater` of the two, or
+/// `less` with them swapped.
 #[derive(Clone, Copy)]
-struct Blend {
-    w: Width,
-    on: Operand,
-    kept: Operand,
-    rest: Operand,
+pub struct Order {
+    pub w: Width,
+    pub greater: Cond,
+    pub less: Cond,
+    pub above: Operand,
+    pub below: Operand,
 }
 
-fn blend_of(w: &Walk, line: Line) -> Option<Blend>
-    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
-    ensures { BlendOf w.now line result }
+/// The word whose lanes had their top bits flipped.
+pub fn unflipped(w: &Walk, width: Width, flipped: Operand) -> Option<Operand>
+    requires { WalkOk w.now × Live (out_of w.now) flipped }
+    ensures { Compared w.now width flipped result }
 {
-    let kept = made_by(w, AND, line.lhs)?;
-    let rest = made_by(w, AND_NOT, line.rhs)?;
-    let test = made_by(w, LaneOp::Test { cond: Cond::Sgt }, kept.lhs)?;
-    if same(kept.lhs, rest.lhs) && is_word(w, test.lhs, 0) {
-        Some(Blend {
-            w: test.w,
-            on: test.rhs,
-            kept: kept.rhs,
-            rest: rest.rhs,
-        })
+    let Some(flip) = defined(w, flipped) else {
+        return None;
+    };
+    let by = w.t.values.known_of(flip.rhs);
+    if lanes::same(flip.op, XOR)
+        && by.is_exact()
+        && by.lo == lanes::units(width) << (word::bits(width) - 1)
+    {
+        Some(flip.lhs)
     } else {
         None
     }
 }
 
-/// Whether the word is the end of the signed range on the side of each lane of `a`.
-fn is_end(w: &Walk, width: Width, end: Operand, a: Operand) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) end }
-    ensures { T result → IsEnd w.now width end a }
+fn tested(test: Line, greater: Cond, less: Cond) -> Order
+    ensures {
+        result ≡ record {
+          w = test.w;
+          greater = greater;
+          less = less;
+          above = test.lhs;
+          below = test.rhs;
+        }
+    }
 {
-    let Some(line) = made_by(w, OR, end) else {
-        return false;
-    };
-    let Some(ends) = blend_of(w, line) else {
-        return false;
-    };
-    let least = lanes::units(width) << (word::bits(width) - 1);
-    ends.w == width
-        && same(ends.on, a)
-        && is_word(w, ends.kept, least)
-        && is_word(w, ends.rest, !least)
-}
-
-fn is_xor_of(w: &Walk, x: Operand, a: Operand, b: Operand) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) x }
-    ensures { T result → XorOf w.now x a b }
-{
-    match made_by(w, XOR, x) {
-        Some(line) => same_pair(line.lhs, line.rhs, a, b),
-        None => false,
+    Order {
+        w: test.w,
+        greater,
+        less,
+        above: test.lhs,
+        below: test.rhs,
     }
 }
 
-/// The end of the range where the wrapped result has a sign that it should not have.
-fn signed(w: &Walk, line: Line) -> Option<Line>
-    requires {
-        WalkOk w.now
-        × Live (out_of w.now) line.lhs
-        × Live (out_of w.now) line.rhs
-        × (line.op ≡ LaneOp.Each a_binop_or)
-    }
-    ensures { SameIf w.now line result }
+/// The order that the mask tests. Bytes whose top bits were flipped go by their unsigned order.
+fn order_of(w: &Walk, mask: Operand) -> Option<Order>
+    requires { WalkOk w.now × Live (out_of w.now) mask }
+    ensures { Orders w.now mask result }
 {
-    let blend = blend_of(w, line)?;
-    let wrapped = defined(w, blend.rest)?;
-    let wrong = made_by(w, AND, blend.on)?;
-    let (a, b) = (wrapped.lhs, wrapped.rhs);
-    if wrapped.w != blend.w || !is_end(w, blend.w, blend.kept, a) {
+    let Some(test) = defined(w, mask) else {
+        return None;
+    };
+    if !lanes::same(test.op, GREATER) {
         return None;
     }
-    if lanes::same(wrapped.op, ADD)
-        && is_xor_of(w, wrong.lhs, a, blend.rest)
-        && is_xor_of(w, wrong.rhs, b, blend.rest)
-    {
-        return if_has(w, VectorOp::AddClampedSigned, blend.w, a, b);
+    if let Some(above) = unflipped(w, test.w, test.lhs) {
+        if let Some(below) = unflipped(w, test.w, test.rhs) {
+            return Some(Order {
+                w: test.w,
+                greater: Cond::Ugt,
+                less: Cond::Ult,
+                above,
+                below,
+            });
+        }
     }
-    if lanes::same(wrapped.op, SUB)
-        && is_xor_of(w, wrong.lhs, a, b)
-        && is_xor_of(w, wrong.rhs, a, blend.rest)
-    {
-        return if_has(w, VectorOp::SubClampedSigned, blend.w, a, b);
+    Some(tested(test, Cond::Sgt, Cond::Slt))
+}
+
+fn choice(cond: Cond, w: Width, lhs: Operand, rhs: Operand) -> Line
+    ensures { result ≡ record { op = LaneOp.Choose cond; w = w; lhs = lhs; rhs = rhs } }
+{
+    let op = LaneOp::Choose { cond };
+    Line { op, w, lhs, rhs }
+}
+
+/// The choice of `kept` where the mask is set and of `rest` where it is not, if the mask says which
+/// of the two floats is less.
+fn of_floats(w: &Walk, mask: Operand, kept: Operand, rest: Operand) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) mask }
+    ensures { Lesser w.now mask kept rest result }
+{
+    let Some(test) = defined(w, mask) else {
+        return None;
+    };
+    let greater = !same(kept, test.lhs);
+    let op = LaneOp::FloatChoose { greater };
+    if !lanes::same(test.op, LESS) {
+        return None;
+    }
+    let (less, more) = if greater { (rest, kept) } else { (kept, rest) };
+    if !same(less, test.lhs) || !same(more, test.rhs) || !is_test(test.op, test.w) {
+        return None;
+    }
+    Some(Line {
+        op,
+        w: test.w,
+        lhs: kept,
+        rhs: rest,
+    })
+}
+
+/// `Or(m, AndNot(m, v))` where `m` tests all ones against `v`: a blend whose `And(m, ones)` has
+/// folded to `m`. It is the choice of the greater, which `clamped` can read; for unsigned lanes
+/// that is all ones, left as a choice so that the word stays like the words beside it.
+fn of_ones(w: &Walk, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
+{
+    if !lanes::same(line.op, OR) {
+        return None;
+    }
+    let rest = defined(w, line.rhs)?;
+    if !lanes::same(rest.op, AND_NOT) || !same(rest.lhs, line.lhs) {
+        return None;
+    }
+    let order = order_of(w, line.lhs)?;
+    let cond = order.greater;
+    if !lanes::has(&w.t.lanes, LaneOp::Choose { cond }, order.w) {
+        return None;
+    }
+    if !same(rest.rhs, order.below) || !is_word(w, order.above, u64::MAX) {
+        return None;
+    }
+    Some(choice(cond, order.w, order.above, order.below))
+}
+
+/// The choice that a blend makes of two words, by the mask's order.
+pub fn chosen(w: &Walk, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
+{
+    if let Some(found) = of_ones(w, line) {
+        return Some(found);
+    }
+    if let Some(found) = of_zero(w, line) {
+        return Some(found);
+    }
+    blended(w, line)
+}
+
+/// A blend with 0, of which one half has folded away: the greater or the lesser of a lane and 0. It
+/// waits for the last walk, since `packs` and `clamped` read the blend.
+fn of_zero(w: &Walk, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
+{
+    if w.stage == Stage::Early {
+        return None;
+    }
+    let keeps = lanes::same(line.op, AND);
+    if !keeps && !lanes::same(line.op, AND_NOT) {
+        return None;
+    }
+    let order = order_of(w, line.lhs)?;
+    let (greater, less) = (order.greater, order.less);
+    if !lanes::has(&w.t.lanes, LaneOp::Choose { cond: greater }, order.w) {
+        return None;
+    }
+    if same(line.rhs, order.below) && is_word(w, order.above, 0) {
+        let cond = if keeps { less } else { greater };
+        return Some(choice(cond, order.w, order.below, order.above));
+    }
+    if same(line.rhs, order.above) && is_word(w, order.below, 0) {
+        let cond = if keeps { greater } else { less };
+        return Some(choice(cond, order.w, order.above, order.below));
     }
     None
 }
 
-pub fn clamped(w: &Walk, line: Line) -> Option<Line>
+fn blended(w: &Walk, line: Line) -> Option<Line>
     requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
     ensures { SameIf w.now line result }
 {
-    match line.op {
-        LaneOp::Each { op: BinOp::Add } => sum(w, line.w, line.lhs, line.rhs),
-        LaneOp::Each { op: BinOp::Sub } => difference(w, line),
-        LaneOp::Each { op: BinOp::Or } => signed(w, line),
-        LaneOp::Choose { cond: Cond::Sgt } => magnitude(w, line),
-        _ => None,
+    if !lanes::same(line.op, OR) {
+        return None;
     }
+    let Some(kept) = defined(w, line.lhs) else {
+        return None;
+    };
+    let Some(rest) = defined(w, line.rhs) else {
+        return None;
+    };
+    if !lanes::same(kept.op, AND) || !lanes::same(rest.op, AND_NOT) || !same(kept.lhs, rest.lhs) {
+        return None;
+    }
+    if let Some(line) = of_floats(w, kept.lhs, kept.rhs, rest.rhs) {
+        if lanes::has(&w.t.lanes, line.op, line.w) {
+            return Some(line);
+        }
+    }
+    let Some(order) = order_of(w, kept.lhs) else {
+        return None;
+    };
+    let cond = order.greater;
+    if !lanes::has(&w.t.lanes, LaneOp::Choose { cond }, order.w) {
+        return None;
+    }
+    if same(kept.rhs, order.above) && same(rest.rhs, order.below) {
+        return Some(choice(order.greater, order.w, kept.rhs, rest.rhs));
+    }
+    if same(kept.rhs, order.below) && same(rest.rhs, order.above) {
+        return Some(choice(order.less, order.w, kept.rhs, rest.rhs));
+    }
+    None
 }

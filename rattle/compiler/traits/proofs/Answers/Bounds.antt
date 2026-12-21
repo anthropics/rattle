@@ -2,189 +2,82 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Bounds {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+mod BuiltIn {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.needs {𝓁} as goal
-from Rattle.types.specs.Lemmas.Copies use finishes, leaves, opens_with, starts
-from Rattle.types.specs.Table use Has
-from RattleLemmas.Proofs.Quantifiers use All-tail
-from RattleLemmas.Proofs.Rules use common_steps
-from native.List use length
+from RattleLemmas.Proofs.Rules use common_steps, elements
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from std.Path use ◌≡◌
 
-pub bounds-arguments_of-returns-then-is_fixed : goal.bounds-arguments_of-returns-then-is_fixed-goal
-bounds-arguments_of-returns-then-is_fixed known = grind (usual, common_steps)
+pub built_in-calls-tuple-arguments-requires : goal.built_in-calls-tuple-arguments-requires-goal
+built_in-calls-tuple-arguments-requires known = grind (usual, elements)
 
-pub bounds-fixed_values-as_binding-requires : goal.bounds-fixed_values-as_binding-requires-goal
-bounds-fixed_values-as_binding-requires known =
-    let part-same : known.into_iter.result ≡ known.children.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
+pub built_in-impl-Requiring-next_bound-returns-clause-is_trait :
+    goal.built_in-impl-Requiring-next_bound-returns-clause-is_trait-goal
+built_in-impl-Requiring-next_bound-returns-clause-is_trait known = grind (usual, elements)
+
+pub built_in-impl-Requiring-postpone-returns-clause-goals :
+    goal.built_in-impl-Requiring-postpone-returns-clause-goals-goal
+built_in-impl-Requiring-postpone-returns-clause-goals known = grind (usual, common_steps)
+
+pub built_in-impl-Requiring-postpone-returns-clause-has :
+    goal.built_in-impl-Requiring-postpone-returns-clause-has-goal
+built_in-impl-Requiring-postpone-returns-clause-has known = grind (usual, common_steps)
+
+pub built_in-impl-Solver-a-dyn_lists-head-requires :
+    goal.built_in-impl-Solver-a-dyn_lists-head-requires-goal
+built_in-impl-Solver-a-dyn_lists-head-requires known =
+    let bound-same : known.into_iter.result ≡ known.children.result.now = grind_qf in
+    let bound-loop = known.loop-bound.invariant in
+    let bound-steps : known.loop-bound.bound-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
+    let bound-item =
+      loops.counted_item bound-loop bound-same bound-steps known.in-Some.field-0.now in
     grind usual
 
-pub bounds-fixed_values-loop-part-preserved : goal.bounds-fixed_values-loop-part-preserved-goal
-bounds-fixed_values-loop-part-preserved known =
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
+pub built_in-impl-Solver-a-dyn_lists-loop-bound-preserved :
+    goal.built_in-impl-Solver-a-dyn_lists-loop-bound-preserved-goal
+built_in-impl-Solver-a-dyn_lists-loop-bound-preserved known =
+    let bound-loop = known.loop-bound.invariant in
+    let bound-steps : known.loop-bound.bound-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step part-loop part-steps (grind (usual, common_steps))
+    loops.counted_step bound-loop bound-steps grind_qf
 
-pub bounds-has_bound_lifetime-loop-lifetime-preserved :
-    goal.bounds-has_bound_lifetime-loop-lifetime-preserved-goal
-bounds-has_bound_lifetime-loop-lifetime-preserved known =
-    let lifetime-loop = known.loop-lifetime.invariant in
-    let lifetime-steps : known.loop-lifetime.lifetime-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-in-Some.new =
-      rw known.in-Some-next.is at known.next-in-Some.ensures.value.lower in
-    loops.counted_step lifetime-loop lifetime-steps grind_qf
-
-pub bounds-has_bound_lifetime-loop-walk-preserved-2 :
-    goal.bounds-has_bound_lifetime-loop-walk-preserved-2-goal
-bounds-has_bound_lifetime-loop-walk-preserved-2 known = grind (usual, common_steps)
-
-pub bounds-open_part-loop-walk-init : goal.bounds-open_part-loop-walk-init-goal
-bounds-open_part-loop-walk-init known =
-    (grind, grind, grind, λ items knowledge. starts _ _ _ _ _ known.new-walk.ensures.schedule grind)
-
-pub bounds-open_part-make-copy-requires : goal.bounds-open_part-make-copy-requires-goal
-bounds-open_part-make-copy-requires known = grind (usual, common_steps)
-
-pub bounds-open_part-loop-walk-preserved : goal.bounds-open_part-loop-walk-preserved-goal
-bounds-open_part-loop-walk-preserved known = elim known.match-step.branch [
-  | inl way ↦ elim way.after-if-not-has_bound_lifetime.branch [
-    | inl way_2 ↦ elim way_2.after-if-not-has_bound_lifetime-in-Enter.branch [
-      | inl way_3 ↦ bridge.but (way.inference-is 0) (
-          simp (way.inference-is, way.walk-is, way_2.walk-is) ((grind, grind, grind,
-                λ items knowledge.
-                  finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                    assumption assumption),
-              refl))
-      | inr way_3 ↦ bridge.but (way.inference-is 0) (
-          simp (way.inference-is, way.walk-is, way_2.walk-is) ((grind, grind, grind,
-                λ items knowledge.
-                  finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                    assumption assumption),
-              refl))
+pub built_in-impl-Solver-a-find_built_in-require-requires-clause-needs :
+    goal.built_in-impl-Solver-a-find_built_in-require-requires-clause-needs-goal
+built_in-impl-Solver-a-find_built_in-require-requires-clause-needs known =
+    elim known.match-condition.branch [
+      | inl way ↦ grind_qf
+      | inr (inl way) ↦ grind_qf
+      | inr (inr way) ↦
+          let same = way.items.ensures.value in
+          let markers = rw same at way.known_definition.ensures.value.markers in
+          rw way.needs-is (rw same at way.items.ensures.closed,
+            rw way.in_ok-marker_conditions.is at (way.marker_conditions.ensures.value _ markers))
     ]
-    | inr way_2 ↦ elim way_2.not-then-inner-eq0.branch [
-      | inl way_3 ↦ bridge.but (way.inference-is 0) (
-          simp (way.inference-is, way.walk-is, way_2.walk-is) ((grind, grind, grind,
-                λ items knowledge.
-                  opens_with _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf _ _
-                    _ way_2.open_with.ensures.schedule way_2.open_with.ensures.counts grind
-                    λ _. refl),
-              refl))
-      | inr way_3 ↦ bridge.but (way.inference-is 0) (
-          simp (way.inference-is, way.walk-is, way_2.walk-is) ((grind, grind, grind,
-                λ items knowledge.
-                  opens_with _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf _ _
-                    _ way_2.open_with.ensures.schedule way_2.open_with.ensures.counts grind
-                    λ _. refl),
-              refl))
-    ]
-  ]
-  | inr way ↦ bridge.but (way.inference-is 0) (
-      simp (way.inference-is, way.walk-is)
-        (let node = λ (items : _) (knowledge : _).
-              leaves _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                (length way.results.result.now) (grind common_steps) in
-            (grind node, grind, grind,
-              λ items knowledge.
-                finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                  assumption assumption),
-          refl))
-]
 
-pub bounds-open_parts-loop-index-preserved : goal.bounds-open_parts-loop-index-preserved-goal
-bounds-open_parts-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+pub built_in-impl-Solver-a-keep_requiring-returns-in-Some-clause-has :
+    goal.built_in-impl-Solver-a-keep_requiring-returns-in-Some-clause-has-goal
+built_in-impl-Solver-a-keep_requiring-returns-in-Some-clause-has known =
+    let can = known.loop-requiring.invariant.2 in
+    let trial = rw known.in-Some-begin.is at known.begin.ensures.value in
+    let has = rw known.in-Some.is at known.next_bound.ensures.has in
+    let is_trait = rw known.in-Some.is at (known.next_bound.ensures.is_trait _ can.1) in
+    rw (known.end-next, known.end-requiring, known.end-inference, trial.0, trial.1)
+      (can, is_trait, has, trial.3, trial.2)
 
-pub bounds-own_parameters-loop-index-preserved :
-    goal.bounds-own_parameters-loop-index-preserved-goal
-bounds-own_parameters-loop-index-preserved known =
-    loops.ranged_at (known.loop-index.index + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+pub built_in-impl-Solver-a-require-returns-clause-has :
+    goal.built_in-impl-Solver-a-require-returns-clause-has-goal
+built_in-impl-Solver-a-require-returns-clause-has known =
+    known.into_finding.ensures.has known.args.self.now known.args.inference.new known.args.next.old
+      known.args.next.new known.keep_requiring-advanced.ensures.goals.1.0
+      known.keep_requiring-advanced.ensures.has
 
-pub bounds-trait_arguments-loop-count-preserved :
-    goal.bounds-trait_arguments-loop-count-preserved-goal
-bounds-trait_arguments-loop-count-preserved known =
-    loops.ranged_at (known.loop-count.count + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
-pub bounds-trait_arguments-returns-clause-has : goal.bounds-trait_arguments-returns-clause-has-goal
-bounds-trait_arguments-returns-clause-has known = grind (usual, common_steps)
-
-pub bounds-unify_arguments-loop-x-preserved : goal.bounds-unify_arguments-loop-x-preserved-goal
-bounds-unify_arguments-loop-x-preserved known =
-    let P = Has known.args.inference.old.table in
-    let steps = rw known.in-Some.is at known.next.ensures.value in
-    let (same, left, right) = known.loop-x.invariant in
-    (grind,
-      All-tail P known.in-Some.field-0.0.now known.borrow-next.new.left (rw steps.0.lower at left),
-      All-tail P known.in-Some.field-0.1.now known.borrow-next.new.right
-        (rw steps.1.lower at right))
-
-pub bounds-with_fresh_unknowns-loop-walk-init : goal.bounds-with_fresh_unknowns-loop-walk-init-goal
-bounds-with_fresh_unknowns-loop-walk-init known =
-    (grind, grind, grind, λ items knowledge. starts _ _ _ _ _ known.new-walk.ensures.schedule grind)
-
-pub bounds-with_fresh_unknowns-with_children-copy-requires :
-    goal.bounds-with_fresh_unknowns-with_children-copy-requires-goal
-bounds-with_fresh_unknowns-with_children-copy-requires known = grind (usual, common_steps)
-
-pub bounds-with_fresh_unknowns-loop-walk-preserved :
-    goal.bounds-with_fresh_unknowns-loop-walk-preserved-goal
-bounds-with_fresh_unknowns-loop-walk-preserved known = elim known.match-step.branch [
-  | inl way ↦ elim way.after-match-unknown_kind.branch [
-    | inl way_2 ↦ bridge.but (way.inference-is 0) (
-        simp (way.inference-is, way_2.inference-is, way.walk-is, way_2.walk-is) ((grind, grind,
-              grind,
-              λ items knowledge.
-                finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                  assumption assumption),
-            refl))
-    | inr (inl way_2) ↦ elim way_2.after-if-is_empty.branch [
-      | inl way_3 ↦ bridge.but (way.inference-is 0) (
-          simp (way.inference-is, way_2.inference-is, way.walk-is, way_2.walk-is) ((grind, grind,
-                grind,
-                λ items knowledge.
-                  finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                    assumption assumption),
-              refl))
-      | inr way_3 ↦ bridge.but (way.inference-is 0) (
-          simp (way.inference-is, way_2.inference-is, way.walk-is, way_2.walk-is) ((grind, grind,
-                grind,
-                λ items knowledge.
-                  finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                    assumption assumption),
-              refl))
-    ]
-    | inr (inr way_2) ↦ bridge.but (way.inference-is 0) (
-        simp (way.inference-is, way_2.inference-is, way.walk-is, way_2.walk-is) ((grind, grind,
-              grind,
-              λ items knowledge.
-                opens_with _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf _ _ _
-                  way_2.open_with.ensures.schedule way_2.open_with.ensures.counts grind λ _. refl),
-            refl))
-  ]
-  | inr way ↦ bridge.but (way.inference-is 0) (
-      simp (way.inference-is, way.walk-is)
-        (let node = λ (items : _) (knowledge : _).
-              leaves _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                (length way.results.result.now) (grind common_steps) in
-            (grind node, grind, grind,
-              λ items knowledge.
-                finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 items knowledge) grind_qf
-                  assumption assumption),
-          refl))
-]
+pub built_in-impl-Solver-a-require_found-keep_requiring-requires :
+    goal.built_in-impl-Solver-a-require_found-keep_requiring-requires-goal
+built_in-impl-Solver-a-require_found-keep_requiring-requires known = grind (usual, common_steps)

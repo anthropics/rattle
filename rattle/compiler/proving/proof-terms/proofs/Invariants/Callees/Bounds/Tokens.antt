@@ -2,21 +2,11 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tokens {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Unconditional {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.proof_terms.crate.given {𝓁} use
-    callees-bounds-tokens-impl-Builder-a-add_associated-given,
-    callees-bounds-tokens-impl-Builder-a-future_lasts-given
+    callees-bounds-unconditional-impl-Builder-a-may_be_exact-given
 
-abbrev pub callees-bounds-tokens-impl-Builder-a-add_associated :
-    callees-bounds-tokens-impl-Builder-a-add_associated-given {0}
-callees-bounds-tokens-impl-Builder-a-add_associated = record {
-  loop-region =
-      λ now. loops.Counted now.region-iterator-initial now.region-iterator λ region-index. Unit;
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
-}
-
-abbrev pub callees-bounds-tokens-impl-Builder-a-future_lasts :
-    callees-bounds-tokens-impl-Builder-a-future_lasts-given {0}
-callees-bounds-tokens-impl-Builder-a-future_lasts = record { loop-form = λ now. Unit }
+abbrev pub callees-bounds-unconditional-impl-Builder-a-may_be_exact :
+    callees-bounds-unconditional-impl-Builder-a-may_be_exact-given {0}
+callees-bounds-unconditional-impl-Builder-a-may_be_exact = record { loop-pending = λ now. Unit }

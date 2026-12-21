@@ -1,600 +1,894 @@
--- Copyright (c) 2017 Simon Hudon. All rights reserved.
+-- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon
+-- Authors: Jeremy Avigad, Mario Carneiro, Simon Hudon
 -- Modified by Anthropic, 2026-12-13
 --
--- # Functors
+-- # Functors between the category of tuples of types, and the category Type
 --
--- This module provides additional lemmas, definitions, and instances for `Lean.Functor`s.
+-- Features:
 --
--- ## Main definitions
---
--- * `Lean.Functor.Const α` is the functor that sends all types to `α`.
--- * `Lean.Functor.AddConst α` is `Lean.Functor.Const α` but for when `α` has an additive structure.
--- * `Lean.Functor.Comp F G` for functors `F` and `G` is the functor composition of `F` and `G`.
--- * `Lean.Functor.Liftp` and `Lean.Functor.Liftr` respectively lift predicates and relations on a
---   type `α` to `F α`. Terms of `F α` are considered to, in some sense, contain values of type `α`.
---
--- ## Tags
---
--- functor, applicative
+-- * `MvFunctor n` : the class of multivariate functors
 
-pub mod Multivariate
-from mathlib.Core.Control.Id use Id', Id-monad
-from mathlib.Core.Control.Lawful.Basic use
-    Id-lawful_monad, LawfulApplicative-to_lawful_functor, LawfulFunctor,
-    LawfulMonad-to_lawful_applicative, id-map'
-use mathlib.Core.Control.Lawful.Basic.LawfulFunctor
-from mathlib.Core.Prelude use
-    Applicative, Applicative-to_functor, Applicative-to_seq, Inhabited, Monad-to_applicative, Pure,
-    Seq, Seq-seq, default, funextˢ⁰, id, pure⟨◌⟩, ◌<$>⟨◌⟩◌, ◌∘◌
-use mathlib.Core.Prelude.Function
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
-use mathlib.Data.Set.Defs.Set
+use mathlib.Algebra.Arithmetic.NatInternalLinear as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+use mathlib.Core.Data.Function.Function
+use mathlib.Core.Prelude.Subtype
+from mathlib.Data.Fin.Fin2 use Fin2, Fin2-coded
+use mathlib.Data.Fin.Fin2.Fin2
+from mathlib.Data.TypeVec use TypeVec
+use mathlib.Data.TypeVec.TypeVec
 from mathlib.Instances.Parts.Base use basics, readings
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, PUnit, Subtype, U, Unwrap, Wrap, code_of, dec, enc, fun_ext, in_eq, in_refl, refl,
-    sym, Ω, ⇑, ⇓, ∀ᵖ, ∃, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
-
-pub mod Lean where
-  pub from mathlib.Core.Prelude.Lean use Functor, Functor-map_const
-
-  pub mod Functor where
-    pub from mathlib.Core.Control.Lawful.Basic.Lean.Functor use map-map
-    pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
-
-pub mod Lean where
-  pub mod Functor where
-    mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ where
-      pub map-id : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃funF : Functor F⦄ ⦃lfF : LawfulFunctor F⦄
-          → (λ x. id {α = α} <$>⟨ funF ⟩ x) ≡ id
-      map-id = simp LawfulFunctor.id-map
-
-      pub map-comp-map :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄
-          ⦃funF : Functor F⦄ ⦃lfF : LawfulFunctor F⦄ (f : α → β) (g : β → γ)
-          → (λ (x : F ⟨ β ⟩). g <$>⟨ funF ⟩ x) ∘ (λ (x : F ⟨ α ⟩). f <$>⟨ funF ⟩ x) ≡ λ x.
-              (g ∘ f) <$>⟨ funF ⟩ x
-      map-comp-map f g = grind (LawfulFunctor.comp-map, funextˢ⁰)
-
-      pub ext :
-          {F1 F2 : Functor F} ⦃lfF : LawfulFunctor F ⦃funf = F1⦄⦄
-          ⦃lfF' : LawfulFunctor F ⦃funf = F2⦄⦄
-          → ((α : U {ℓ})
-              → let instance cα = α.coded in
-                (β : U {ℓ})
-                → let instance cβ = β.coded in
-                  (f : α.carrier → β.carrier) (x : F α) → f <$>⟨ F1 ⟩ x ≡ f <$>⟨ F2 ⟩ x)
-          → F1 ≡ F2
-      ext {F1} {F2} h =
-          let e : F1.map ≡ F2.map = fun_ext λ α. fun_ext λ β. fun_ext λ f. fun_ext (h α β f) in
-          let e' : F1.map_const ≡ F2.map_const = fun_ext λ α. fun_ext λ β.
-            LawfulFunctor.map-const ⦃funf = F1⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-            ∙ fun_ext (λ a. fun_ext (h β α (Function.const β.carrier a)))
-            ∙ sym (LawfulFunctor.map-const ⦃funf = F2⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄) in
-          λ i. record { map = e i; map_const = e' i }
-
-    -- `Const α` is the constant functor, mapping every type to `α`. When `α` has a monoid
-    -- structure, `Const α` has an `Applicative` structure. (If `α` has an additive monoid
-    -- structure, see `Lean.Functor.AddConst`.)
-    unfoldable pub Const {ℓ κ} : (α : Type ℓ) (β : Type κ) → Type ℓ
-    Const α β = α
-
-    pub mod Const where
-      instance unfoldable abbrev pub coded {ℓ κ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} → Coded (Const α β)
-      unfolding Const
-      coded ⦃cα⦄ = cα
-
-      -- `mk` is the canonical map `α → Const α β` (the identity).
-      unfoldable pub mk {ℓ κ} : {α : Type ℓ} {β : Type κ} (x : α) → Const α β
-      unfolding Const
-      mk x = x
-
-      -- `mk'` is `mk` but specialized to map `α` to
-      -- `Const α PUnit`, where `PUnit` is the terminal object in `Type κ`.
-      unfoldable pub mk' {ℓ κ} : {α : Type ℓ} (x : α) → Const α (PUnit {κ})
-      unfolding Const
-      mk' x = x
-
-      -- Extract the element of `α` from the `Const` functor.
-      unfoldable pub run {ℓ κ} : {α : Type ℓ} {β : Type κ} (x : Const α β) → α
-      unfolding Const
-      run x = x
-
-      pub ext {ℓ κ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x y : Const α β}
-          (h : run x ≡ run y)
-          → x ≡ y
-      unfolding Const run
-      ext h = search
-
-      -- The map operation of the `Const γ` functor.
-      unfoldable pub map {ℓ κ μ} :
-          {γ : Type ℓ} {α : Type κ} {β : Type μ} (f : α → β) (x : Const γ β) → Const γ α
-      unfolding Const
-      map f x = x
-
-      unfoldable abbrev pub wrap {ℓ κ} : {α : Type ℓ} {β : Type κ} (x : α) → Const α β
-      unfolding Const
-      wrap x = x
-
-      unfoldable abbrev pub unwrap {ℓ κ} : {α : Type ℓ} {β : Type κ} (x : Const α β) → α
-      unfolding Const
-      unwrap x = x
-
-      instance abbrev pub functor {ℓ κ} : {γ : Type ℓ} → Functor {κ, ℓ} λ a. Const γ a.carrier
-      functor = of_defaults λ _ _ a a'. wrap (unwrap (map a (wrap (unwrap a'))))
-
-      instance pub lawful_functor {ℓ κ} : {γ : Type ℓ} → LawfulFunctor {κ, ℓ} λ a. Const γ a.carrier
-      unfolding map
-      lawful_functor = LawfulFunctor.mk (λ α β. in_refl) (λ α x. in_refl) λ α β γ' g h x. in_refl
-
-      instance abbrev pub inhabited {ℓ κ} :
-          {α : Type ℓ} {β : Type κ} ⦃inhα : Inhabited α⦄ → Inhabited (Const α β)
-      inhabited = record { default = wrap default }
-
-    from Const use
-        coded as Const-coded, functor as Const-functor, lawful_functor as Const-lawful_functor,
-        inhabited as Const-inhabited
-
-    -- `AddConst α` is a synonym for constant functor `Const α`, mapping every
-    -- type to `α`. When `α` has an additive monoid structure, `AddConst α` has an
-    -- `Applicative` structure. (If `α` has a multiplicative monoid structure, see
-    -- `Const`.)
-    unfoldable pub AddConst {ℓ κ} : (α : Type ℓ) (β : Type κ) → Type ℓ
-    AddConst α β = Const α β
-
-    pub mod AddConst where
-      instance unfoldable abbrev pub coded {ℓ κ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} → Coded (AddConst α β)
-      unfolding AddConst
-      coded = Const.coded
-
-      mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-        -- `mk` is the canonical map `α → AddConst α β`, which is the
-        -- identity, where `AddConst α β ≡ Const α β`.
-        unfoldable pub mk : (x : α) → AddConst α β
-        unfolding AddConst Const
-        mk x = x
-
-        -- Extract the element of `α` from the constant functor.
-        unfoldable pub run : AddConst α β → α
-        unfolding AddConst Const
-        run a = a
-
-        unfoldable abbrev pub wrap : (x : Const α β) → AddConst α β
-        unfolding AddConst
-        wrap x = x
-
-        instance abbrev pub wrap-cast : Wrap (AddConst α β)
-        wrap-cast = record { Inner = Const α β; fn = wrap }
-
-        unfoldable abbrev pub unwrap : (x : AddConst α β) → Const α β
-        unfolding AddConst
-        unwrap x = x
-
-        instance abbrev pub unwrap-cast : Unwrap (AddConst α β)
-        unwrap-cast = record { Inner = Const α β; fn = unwrap }
-
-      instance abbrev pub functor {ℓ κ} : {γ : Type ℓ} → Functor {κ, ℓ} λ a. AddConst γ a.carrier
-      functor = record {
-        map = λ α β a a'. ⇑ (◌<$>⟨◌⟩◌ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ a Const.functor (⇓ a'));
-        map_const = λ α β a a'.
-            ⇑ (Functor-map_const ⦃i = Const.functor⦄ ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ a (⇓ a'));
-      }
-
-      instance pub lawful_functor {ℓ κ} :
-          {γ : Type ℓ} → LawfulFunctor {κ, ℓ} λ a. AddConst γ a.carrier
-      unfolding AddConst Const
-      lawful_functor = Const.lawful_functor
-
-      instance abbrev pub inhabited {ℓ κ} :
-          {α : Type ℓ} {β : Type κ} ⦃inhα : Inhabited α⦄ → Inhabited (AddConst α β)
-      inhabited = record { default = wrap (Const.wrap default) }
-
-    from AddConst use
-        coded as AddConst-coded, wrap-cast as AddConst-wrap-cast,
-        unwrap-cast as AddConst-unwrap-cast, functor as AddConst-functor,
-        lawful_functor as AddConst-lawful_functor, inhabited as AddConst-inhabited
-
-    -- `Comp` is a wrapper around `Function.comp` for types.
-    unfoldable pub Comp {ℓ κ μ} :
-        (F : U {ℓ} → Type κ) (G : U {μ} → Type ℓ) ⦃cG : (a : U {μ}) → Coded (G a)⦄ (α : Type μ)
-        ⦃cα : Coded α⦄
-        → Type κ
-    Comp F G α = F ⟨ G ⟨ α ⟩ ⟩
-
-    pub mod Comp where
-      instance unfoldable abbrev pub coded {ℓ κ μ} :
-          {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ {G : U {μ} → Type ℓ}
-          ⦃cG : (a : U {μ}) → Coded (G a)⦄ {α : Type μ} ⦃cα : Coded α⦄
-          → Coded (Comp F G α)
-      unfolding Comp
-      coded ⦃cF⦄ {G} {α} = cF ⟨ G ⟨ α ⟩ ⟩
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} {G : U {μ} → Type ℓ} ⦃cG : (a : U {μ}) → Coded (G a)⦄
-          {α : Type μ} ⦃cα : Coded α⦄ where
-        -- Construct a term of `Comp F G α` from a term of `F (G α)`, which is the same type.
-        unfoldable pub mk : (x : F ⟨ G ⟨ α ⟩ ⟩) → Comp F G α
-        unfolding Comp
-        mk x = x
-
-        -- Extract a term of `F (G α)` from a term of `Comp F G α`, which is the same type.
-        unfoldable pub run : (x : Comp F G α) → F ⟨ G ⟨ α ⟩ ⟩
-        unfolding Comp
-        run x = x
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ {G : U {μ} → Type ℓ}
-          ⦃cG : (a : U {μ}) → Coded (G a)⦄ {α : Type μ} ⦃cα : Coded α⦄ where
-        pub run-mk : (x : F ⟨ G ⟨ α ⟩ ⟩) → run (mk {F = F} {G = G} x) ≡ x
-        unfolding mk run
-        run-mk x = refl
-
-        pub mk-run : (x : Comp F G α) → mk (run x) ≡ x
-        unfolding mk run
-        mk-run x = refl
-
-        pub ext : {x y : Comp F G α} → run x ≡ run y → x ≡ y
-        unfolding Comp run
-        ext h = search
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} {G : U {μ} → Type ℓ} where
-        mod _ ⦃cG : (a : U {μ}) → Coded (G a)⦄ {α : Type μ} ⦃cα : Coded α⦄ where
-          unfoldable abbrev pub wrap : (x : F ⟨ G ⟨ α ⟩ ⟩) → Comp F G α
-          unfolding Comp
-          wrap x = x
-
-          instance abbrev pub inhabited :
-              ⦃inhFG : Inhabited (F ⟨ G ⟨ α ⟩ ⟩)⦄ → Inhabited (Comp F G α)
-          inhabited = record { default = wrap default }
-
-          unfoldable abbrev pub unwrap : (x : Comp F G α) → F ⟨ G ⟨ α ⟩ ⟩
-          unfolding Comp
-          unwrap x = x
-
-        mod _ {cG : (a : U {μ}) → Coded (G a)} {α : Type μ} {cα : Coded α} where
-          instance abbrev pub wrap-cast : Wrap (Comp F G ⦃cG = cG⦄ α ⦃cα = cα⦄)
-          wrap-cast =
-              let instance ccα = cα in
-              record { Inner = F (⟨◌⟩ (G ⟨ α ⟩) ⦃c = cG ⟨ α ⟩⦄); fn = wrap ⦃cG = cG⦄ }
-
-          instance abbrev pub unwrap-cast : Unwrap (Comp F G ⦃cG = cG⦄ α ⦃cα = cα⦄)
-          unwrap-cast =
-              let instance ccα = cα in
-              record { Inner = F (⟨◌⟩ (G ⟨ α ⟩) ⦃c = cG ⟨ α ⟩⦄); fn = unwrap ⦃cG = cG⦄ }
-
-      unfoldable abbrev pub map-cast {ℓ κ μ ν} :
-          {α₁ : U {ℓ} → Type κ} {α₂ : U {μ} → Type ℓ} ⦃cα₂ : (x : U {μ}) → Coded (α₂ x)⦄
-          {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ {α₄ : Comp α₁ α₂ α₃ → Type ν} {a : Comp α₁ α₂ α₃}
-          (x : α₄ (⇑ (⇓ a)))
-          → α₄ a
-      unfolding Comp
-      map-cast x = x
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} {G : U {μ} → Type ℓ} where
-        abbrev pub map-cases {ν} :
-            ⦃cG : (x : U {μ}) → Coded (G x)⦄ {α : Type μ} ⦃cα : Coded α⦄
-            (motive : Comp F G α → Type ν) (x : Comp F G α)
-            (h₁ : (x : F ⟨ G ⟨ α ⟩ ⟩) → motive (wrap x))
-            → motive x
-        map-cases motive x h₁ = map-cast {α₄ = motive} (h₁ (unwrap x))
-
-        mod _ ⦃cG : (a : U {μ}) → Coded (G a)⦄ ⦃funF : Functor F⦄ ⦃funG : Functor G⦄ where
-          -- The map operation for the composition `Comp F G` of functors `F` and `G`.
-          unfoldable pub map : {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ (h : α → β)
-              → Comp F G α
-              → Comp F G β
-          map {α} {β} h a =
-              map-cases (λ _. Comp F G β) a
-                λ x. mk ((λ (x : G ⟨ α ⟩). h <$>⟨ funG ⟩ x) <$>⟨ funF ⟩ x)
-
-          instance abbrev pub functor : Functor λ a. Comp F G a.carrier ⦃cα = a.coded⦄
-          functor = of_defaults λ α β. map ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ {G : U {μ} → Type ℓ}
-          ⦃cG : (a : U {μ}) → Coded (G a)⦄ ⦃funF : Functor F⦄ ⦃funG : Functor G⦄ where
-        pub map-mk :
-            {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ (h : α → β) (x : F ⟨ G ⟨ α ⟩ ⟩)
-            → h <$>⟨ functor {F = F} {G = G} ⟩ mk x
-              ≡ mk ((λ (x : G ⟨ α ⟩). h <$>⟨ funG ⟩ x) <$>⟨ funF ⟩ x)
-        unfolding map mk
-        map-mk h x = refl
-
-        pub run-map :
-            {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ (h : α → β) (x : Comp F G α)
-            → run (h <$>⟨ functor ⟩ x) ≡ (λ (x : G ⟨ α ⟩). h <$>⟨ funG ⟩ x) <$>⟨ funF ⟩ run x
-        unfolding map mk run
-        run-map h x = refl
-
-        pub id-map :
-            ⦃lfF : LawfulFunctor F⦄ ⦃lfG : LawfulFunctor G⦄ {α : Type μ} ⦃cα : Coded α⦄
-            (x : Comp F G α)
-            → map id x ≡ x
-        unfolding map mk
-        id-map {α} ⦃cα⦄ x =
-            rw
-              (fun_ext (LawfulFunctor.id-map ⦃cf = cG⦄ ⦃funf = funG⦄ ⦃cα = (⟨◌⟩ α ⦃c = cα⦄).coded⦄))
-              (id-map' ⦃cf = cF⦄ ⦃cα = _⦄ ⦃funf = funF⦄ x)
-
-        pub comp-map :
-            ⦃lfF : LawfulFunctor F⦄ ⦃lfG : LawfulFunctor G⦄ {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ}
-            ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ (g' : α → β) (h : β → γ) (x : Comp F G α)
-            → map (h ∘ g') x ≡ map h (map g' x)
-        unfolding map mk
-        comp-map g' h x = simp map-map
-
-        instance pub lawful_functor : ⦃lfF : LawfulFunctor F⦄ ⦃lfG : LawfulFunctor G⦄
-            → LawfulFunctor λ a. Comp F G a.carrier ⦃cα = a.coded⦄
-        lawful_functor =
-            LawfulFunctor.mk (λ α β. in_refl) (λ α x. in_eq (id-map ⦃cα = _⦄ x))
-              λ α β γ g h x. in_eq (comp-map ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cγ = γ.coded⦄ g h x)
-
-    from Comp use
-        coded as Comp-coded, inhabited as Comp-inhabited, wrap-cast as Comp-wrap-cast,
-        unwrap-cast as Comp-unwrap-cast, functor as Comp-functor,
-        lawful_functor as Comp-lawful_functor
-
-    abbrev pub via_comp_id {ℓ κ} : {α : U {ℓ} → Type κ} (x : Functor {ℓ, κ} α)
-        → Functor {ℓ, κ}
-            λ a. Comp α (λ a. Id' a.carrier) ⦃cG = λ a. a.coded⦄ a.carrier ⦃cα = a.coded⦄
-    via_comp_id x = record {
-      map = λ α.
-          let instance cα = α.coded in
-          λ β. let instance cβ = β.coded in λ a a'. ⇑ (a <$>⟨ x ⟩ ⇓ a');
-      map_const = λ α.
-          let instance cα = α.coded in
-          λ β.
-            let instance cβ = β.coded in
-            λ a a'. ⇑ (Functor-map_const ⦃i = x⦄ {β = β.carrier} a (⇓ a'));
-    }
-
-    pub mod Comp where
-      pub functor-comp-id {ℓ κ} :
-          {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃AF : Functor F⦄
-          ⦃lfF : LawfulFunctor F⦄
-          → functor ⦃cG = λ a. a.coded⦄ ≡ via_comp_id AF
-      unfolding Comp map mk
-      functor-comp-id ⦃cF⦄ ⦃AF⦄ ⦃lfF⦄ = sym (
-          Lean.Functor.ext ⦃cF = cF⦄ ⦃lfF = lfF⦄
-            ⦃lfF' = lawful_functor ⦃cF = cF⦄ ⦃cG = λ a. a.coded⦄ ⦃funF = AF⦄ ⦃funG = _⦄ ⦃lfF = lfF⦄
-              ⦃lfG = LawfulApplicative-to_lawful_functor⦄⦄
-            λ _ _ _ _. refl)
-
-    abbrev pub via_comp_id_left {ℓ κ} :
-        {α : U {ℓ} → Type κ} ⦃cα : (a : U {ℓ}) → Coded (α a)⦄ (x : Functor {ℓ, κ} α)
-        → Functor {ℓ, κ} λ a. Comp (λ a. Id' a.carrier) α a.carrier ⦃cα = a.coded⦄
-    via_comp_id_left x = record {
-      map = λ α.
-          let instance cα' = α.coded in
-          λ β. let instance cβ = β.coded in λ a a'. ⇑ (a <$>⟨ x ⟩ ⇓ a');
-      map_const = λ α.
-          let instance cα' = α.coded in
-          λ β. let instance cβ = β.coded in λ a a'. ⇑ (Functor-map_const ⦃i = x⦄ a (⇓ a'));
-    }
-
-    pub mod Comp where
-      pub functor-id-comp {ℓ κ} :
-          {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃AF : Functor F⦄
-          ⦃lfF : LawfulFunctor F⦄
-          → functor ≡ via_comp_id_left AF
-      unfolding Comp map mk
-      functor-id-comp ⦃cF⦄ ⦃AF⦄ ⦃lfF⦄ = sym (
-          Lean.Functor.ext ⦃cF = cF⦄ ⦃lfF = lfF⦄
-            ⦃lfF' = lawful_functor ⦃cF = λ a. a.coded⦄ ⦃cG = cF⦄ ⦃funF = _⦄ ⦃funG = AF⦄
-              ⦃lfF = LawfulApplicative-to_lawful_functor⦄ ⦃lfG = lfF⦄⦄
-            λ _ _ _ _. refl)
-
-      unfoldable abbrev pub seq-cast {ℓ κ μ ν} :
-          {α₁ : U {ℓ} → Type κ} {α₂ : U {μ} → Type ℓ} ⦃cα₂ : (x : U {μ}) → Coded (α₂ x)⦄
-          {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ {α₄ : Type μ} ⦃cα₄ : Coded α₄⦄
-          {α₅ : Comp α₁ α₂ (α₃ → α₄) → (Unit {0} → Comp α₁ α₂ α₃) → Type ν}
-          {a : Comp α₁ α₂ (α₃ → α₄)} {b : Unit {0} → Comp α₁ α₂ α₃} (x : α₅ (⇑ (⇓ a)) b)
-          → α₅ a b
-      unfolding Comp
-      seq-cast x = x
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} {G : U {μ} → Type ℓ} where
-        abbrev pub seq-cases_pair {ν} :
-            ⦃cG : (x : U {μ}) → Coded (G x)⦄ {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-            (motive : Comp F G (α → β) → (Unit {0} → Comp F G α) → Type ν) (x : Comp F G (α → β))
-            (y : Unit {0} → Comp F G α)
-            (h₁ : (f : F ⟨ G ⟨ (α → β) ⟩ ⟩) (g : Unit {0} → Comp F G α) → motive (wrap f) g)
-            → motive x y
-        seq-cases_pair motive x y h₁ = seq-cast {α₅ = motive} (h₁ (unwrap x) y)
-
-        mod _ ⦃cG : (a : U {μ}) → Coded (G a)⦄ ⦃appF : Applicative F⦄ ⦃appG : Applicative G⦄ where
-          -- The `Seq-seq` operation for the composition of applicative functors.
-          unfoldable pub seq : {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-              → Comp F G (α → β)
-              → (Unit {0} → Comp F G α)
-              → Comp F G β
-          seq {α} {β} a f =
-              seq-cases_pair (λ _ _. Comp F G β) a f
-                λ f g.
-                  map-cases (λ _. Comp F G β) (g tt)
-                    λ x. mk (
-                      Seq-seq {f = F}
-                        (◌<$>⟨◌⟩◌ (λ (x₁ : G ⟨ (α → β) ⟩) x₂. Seq-seq {f = G} x₁ λ _. x₂)
-                          appF.to_functor f)
-                        λ _. x)
-
-          instance abbrev pub has_pure : Pure λ a. Comp F G a.carrier ⦃cα = a.coded⦄
-          has_pure = record {
-            pure = λ α.
-                let instance cα = α.coded in
-                λ x. mk (pure⟨ appF.to_pure ⟩ (pure⟨ appG.to_pure ⟩ x));
-          }
-
-          instance abbrev pub has_seq : Seq λ a. Comp F G a.carrier ⦃cα = a.coded⦄
-          has_seq = record { seq = λ α β f x. seq ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ f x }
-
-      mod _ {ℓ κ μ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ {G : U {μ} → Type ℓ}
-          ⦃cG : (a : U {μ}) → Coded (G a)⦄ ⦃appF : Applicative F⦄ ⦃appG : Applicative G⦄
-          {α : Type μ} ⦃cα : Coded α⦄ where
-        pub run-pure : (x : α)
-            → run (pure⟨ has_pure {F = F} ⦃appG = appG⦄ ⟩ x)
-              ≡ pure⟨ appF.to_pure ⟩ (pure⟨ appG.to_pure ⟩ x)
-        unfolding mk run
-        run-pure x = refl
-
-        pub run-seq : {β : Type μ} ⦃cβ : Coded β⦄ (f : Comp F G (α → β)) (x : Comp F G α)
-            → run (Seq-seq ⦃i = has_seq⦄ f λ _. x)
-              ≡ Seq-seq {f = F}
-                  ((λ (x₁ : G ⟨ (α → β) ⟩) x₂. Seq-seq {f = G} x₁ λ _. x₂)
-                    <$>⟨ appF.to_functor ⟩ run f)
-                  λ _. run x
-        unfolding mk run seq
-        run-seq f x = refl
-
-      instance abbrev pub applicative {ℓ κ μ} :
-          {F : U {ℓ} → Type κ} {G : U {μ} → Type ℓ} ⦃cG : (a : U {μ}) → Coded (G a)⦄
-          ⦃appF : Applicative F⦄ ⦃appG : Applicative G⦄
-          → Applicative λ a. Comp F G a.carrier ⦃cα = a.coded⦄
-      applicative = record {
-        to_functor =
-            of_defaults λ α. let instance cα = α.coded in λ β. let instance cβ = β.coded in map;
-        to_pure = has_pure;
-        to_seq = record {
-          seq = λ α. let instance cα = α.coded in λ β. let instance cβ = β.coded in seq;
-        };
-        to_seq_left = record {
-          seq_left = λ α.
-              let instance cα = α.coded in
-              λ β. let instance cβ = β.coded in λ a b. seq (map (Function.const β.carrier) a) b;
-        };
-        to_seq_right = record {
-          seq_right = λ α.
-              let instance cα = α.coded in
-              λ β. let instance cβ = β.coded in λ a b. seq (map (Function.const α.carrier id) a) b;
-        };
-      }
-
-    from Comp use
-        has_pure as Comp-has_pure, has_seq as Comp-has_seq, applicative as Comp-applicative
-
-    mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃funF : Functor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω)
-        (x : F ⟨ α ⟩) where
-      unfoldable pub Liftpᵖ : Ω
-      Liftpᵖ = code_of (∃ λ (u : F ⟨ Subtype p ⟩). (λ (a : Subtype p). a.0) <$>⟨ funF ⟩ u ≡ x)
-
-      -- If we consider `x : F α` to, in some sense, contain values of type `α`,
-      -- predicate `Liftp p x` holds iff every value contained by `x` satisfies `p`.
-      abbrev pub Liftp : Type 0
-      Liftp = El Liftpᵖ
-
-    pub mod Liftp where
-      mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃funF : Functor F⦄
-          {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω} {x : F ⟨ α ⟩} where
-        pub fold : (h : ∃ λ (u : F ⟨ Subtype p ⟩). (λ (a : Subtype p). a.0) <$>⟨ funF ⟩ u ≡ x)
-            → Liftp {F = F} p x
-        unfolding Liftpᵖ
-        fold h = enc h
-
-        pub «unfold» : (h : Liftp {F = F} p x)
-            → ∃ λ (u : F ⟨ Subtype p ⟩). (λ (a : Subtype p). a.0) <$>⟨ funF ⟩ u ≡ x
-        unfolding Liftpᵖ
-        «unfold» h = dec h
-
-    mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃funF : Functor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω)
-        (x y : F ⟨ α ⟩) where
-      unfoldable pub Liftrᵖ : Ω
-      Liftrᵖ = code_of (
-          ∃ λ (u : F ⟨ Subtype (λ (p : α × α). r p.0 p.1) ⟩).
-            (λ (t : Subtype λ (p : α × α). r p.0 p.1). t.0.0) <$>⟨ funF ⟩ u ≡ x
-            × (λ (t : Subtype λ (p : α × α). r p.0 p.1). t.0.1) <$>⟨ funF ⟩ u ≡ y)
-
-      -- If we consider `x : F α` to, in some sense, contain values of type `α`, then
-      -- `Liftr r x y` relates `x` and `y` iff (1) `x` and `y` have the same shape and
-      -- (2) we can pair values `a` from `x` and `b` from `y` so that `r a b` holds.
-      abbrev pub Liftr : Type 0
-      Liftr = El Liftrᵖ
-
-    pub mod Liftr where
-      mod _ {ℓ κ} {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃funF : Functor F⦄
-          {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {x y : F ⟨ α ⟩} where
+    Coded, El, Enc, Mere, PUnit, Subtype, U, ap, by_prf, cast⁰, code_of, codes, dec, enc, eqv,
+    fun_ext, fun_ext⁻, iff_by, in_eq, in_refl, in_true, obtain, out_eq, refl, suc, sym, zero,
+    Π_coded, Ω, ℕ, ∀ᵖ, ∃, ∥∥₁_map, ◌+◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩,
+    ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Set, Set-has_membership, set_of, ◌≍◌
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod HEq where
+  pub from mathlib.Base.Primitives.HEq use refl
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+-- Multivariate functors, i.e. functor between the category of type vectors
+-- and the category of Type
+pub record MvFunctor {ℓ κ} {n : ℕ} (F : TypeVec {ℓ} n → Type κ) : Type (κ ⊔ (ℓ + 1)) where
+  -- Multivariate map, if `f : α ⟹ β` and `x : F α` then mapping f over x gives an element of F β.
+  pub map : (α β : TypeVec {ℓ} n) → TypeVec.Arrow α β → F α → F β
+
+pub mod MvFunctor where
+  instance pub coded {ℓ κ} :
+      {n : ℕ} {F : TypeVec {ℓ} n → Type κ} ⦃cF : (a : TypeVec {ℓ} n) → Coded (F a)⦄
+      → Coded (MvFunctor {ℓ, κ} F)
+  coded = hlevel (codes, Fin2.coded)
+
+pub from MvFunctor use coded as MvFunctor-coded
+
+abbrev pub MvFunctor-map {ℓ κ} :
+    {n : ℕ} {F : TypeVec {ℓ} n → Type κ} ⦃i : MvFunctor F⦄ {α β : TypeVec n}
+    → TypeVec.Arrow α β
+    → F α
+    → F β
+MvFunctor-map ⦃i⦄ {α} {β} a b = i.map α β a b
+
+pub mod MvFunctor where
+  mod _ {ℓ κ} {n : ℕ} {F : TypeVec {ℓ} n → Type κ} where
+    mod _ ⦃mfF : MvFunctor F⦄ {α : TypeVec n} (P : (i : Fin2 n) → (α i).carrier → Ω) (x : F α) where
+      unfoldable pub LiftPᵖ : Ω
+      LiftPᵖ = code_of (
+          ∃ λ (u : F λ i. let instance ci = (α i).coded in ⟨ Subtype (P i) ⟩).
+            MvFunctor-map ⦃i = mfF⦄ {α = λ i. let instance ci = (α i).coded in ⟨ Subtype (P i) ⟩}
+              (λ i. let instance ci = (α i).coded in λ s. s.0) u
+            ≡ x)
+
+      -- predicate lifting over multivariate functors
+      abbrev pub LiftP : Type 0
+      LiftP = El LiftPᵖ
+
+    mod _ ⦃mfF : MvFunctor F⦄ {α : TypeVec n} (R : (i : Fin2 n) → (α i).carrier → (α i).carrier → Ω)
+        (x y : F α) where
+      unfoldable pub LiftRᵖ : Ω
+      LiftRᵖ = code_of (
+          ∃
+            λ (u : F λ i.
+                let instance ci = (α i).coded in
+                ⟨ Subtype (λ (p : (α i).carrier × (α i).carrier). R i p.0 p.1) ⟩).
+              MvFunctor-map ⦃i = mfF⦄
+                  {α = λ i.
+                    let instance ci = (α i).coded in
+                    ⟨ Subtype (λ (p : (α i).carrier × (α i).carrier). R i p.0 p.1) ⟩}
+                  (λ i. let instance ci = (α i).coded in λ t. t.0.0) u
+                ≡ x
+              × MvFunctor-map ⦃i = mfF⦄
+                  {α = λ i.
+                    let instance ci = (α i).coded in
+                    ⟨ Subtype (λ (p : (α i).carrier × (α i).carrier). R i p.0 p.1) ⟩}
+                  (λ i. let instance ci = (α i).coded in λ t. t.0.1) u
+                ≡ y)
+
+      -- relational lifting over multivariate functors
+      abbrev pub LiftR : Type 0
+      LiftR = El LiftRᵖ
+
+    -- given `x : F α` and a projection `i` of type vector `α`, `supp x i` is the set of
+    -- `α i` contained in `x`
+    unfoldable pub supp :
+        ⦃mfF : MvFunctor F⦄ {α : TypeVec n} (x : F α) (i : Fin2 n) → Set (α i).carrier
+    supp ⦃mfF⦄ {α} x i =
+        set_of λ y. ∀ᵖ λ (P : (i : Fin2 n) → (α i).carrier → Ω). LiftPᵖ ⦃mfF = mfF⦄ P x →ᵖ P i y
+
+    pub of_mem-supp :
+        ⦃cF : (a : TypeVec n) → Coded (F a)⦄ ⦃mfF : MvFunctor F⦄ {α : TypeVec n} {x : F α}
+        {P : (i : Fin2 n) → (α i).carrier → Ω} (h : LiftP P x) (i : Fin2 n) (y : (α i).carrier)
+        → y ∈ supp x i
+        → El (P i y)
+    unfolding supp Set ◌∈ᵖ◌
+    of_mem-supp {P} h i y h' = h' ⬝ P ⬝ enc h
+
+  pub mod LiftP where
+    mod _ {ℓ κ} {n : ℕ} {F : TypeVec {ℓ} n → Type κ} where
+      mod _ ⦃cF : (a : TypeVec n) → Coded (F a)⦄ ⦃mfF : MvFunctor F⦄ {α : TypeVec n}
+          {P : (i : Fin2 n) → (α i).carrier → Ω} {x : F α} where
         pub fold :
-            (h : ∃ λ (u : F ⟨ Subtype (λ (p : α × α). r p.0 p.1) ⟩).
-              (λ (t : Subtype λ (p : α × α). r p.0 p.1). t.0.0) <$>⟨ funF ⟩ u ≡ x
-              × (λ (t : Subtype λ (p : α × α). r p.0 p.1). t.0.1) <$>⟨ funF ⟩ u ≡ y)
-            → Liftr {F = F} r x y
-        unfolding Liftrᵖ
+            (h : ∃ λ (u : F λ i. let instance ci = (α i).coded in ⟨ Subtype (P i) ⟩).
+              MvFunctor-map ⦃i = mfF⦄ (λ i. let instance ci = (α i).coded in λ s. s.0) u ≡ x)
+            → (LiftP {n = n} {F = F}) P x
+        unfolding LiftPᵖ
         fold h = enc h
 
-        pub «unfold» : (h : Liftr {F = F} r x y)
-            → ∃ λ (u : F ⟨ Subtype (λ (p : α × α). r p.0 p.1) ⟩).
-              (λ (t : Subtype λ (p : α × α). r p.0 p.1). t.0.0) <$>⟨ funF ⟩ u ≡ x
-              × (λ (t : Subtype λ (p : α × α). r p.0 p.1). t.0.1) <$>⟨ funF ⟩ u ≡ y
-        unfolding Liftrᵖ
+        pub «unfold» : (h : (LiftP {n = n} {F = F}) P x)
+            → ∃ λ (u : F λ i. let instance ci = (α i).coded in ⟨ Subtype (P i) ⟩).
+              MvFunctor-map ⦃i = mfF⦄ (λ i. let instance ci = (α i).coded in λ s. s.0) u ≡ x
+        unfolding LiftPᵖ
         «unfold» h = dec h
 
-    -- If we consider `x : F α` to, in some sense, contain values of type `α`, then
-    -- `supp x` is the set of values of type `α` that `x` contains.
-    unfoldable pub supp {ℓ κ} :
-        {F : U {ℓ} → Type κ} ⦃funF : Functor F⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (x : F ⟨ α ⟩) → Set α
-    supp {F} {α} x = set_of λ y. ∀ᵖ λ (p : α → Ω). Liftpᵖ {F = F} p x →ᵖ p y
+  pub mod LiftR where
+    mod _ {ℓ κ} {n : ℕ} {F : TypeVec {ℓ} n → Type κ} where
+      mod _ ⦃cF : (a : TypeVec n) → Coded (F a)⦄ ⦃mfF : MvFunctor F⦄ {α : TypeVec n}
+          {R : (i : Fin2 n) → (α i).carrier → (α i).carrier → Ω} {x y : F α} where
+        pub fold :
+            (h : ∃
+              λ (u : F λ i.
+                  let instance ci = (α i).coded in
+                  ⟨ Subtype (λ (p : (α i).carrier × (α i).carrier). R i p.0 p.1) ⟩).
+                MvFunctor-map ⦃i = mfF⦄ {β = α} (λ i. let instance ci = (α i).coded in λ t. t.0.0) u
+                  ≡ x
+                × MvFunctor-map ⦃i = mfF⦄ {β = α}
+                    (λ i. let instance ci = (α i).coded in λ t. t.0.1)
+                    u
+                  ≡ y)
+            → LiftR {n = n} {F = F} ⦃mfF = mfF⦄ R x y
+        unfolding LiftRᵖ
+        fold h = enc h
 
-    pub of_mem-supp {ℓ κ} :
-        {F : U {ℓ} → Type κ} ⦃cF : (a : U {ℓ}) → Coded (F a)⦄ ⦃funF : Functor F⦄ {α : Type ℓ}
-        ⦃cα : Coded α⦄ {x : F ⟨ α ⟩} {p : α → Ω} (h : Liftp {F = F} p x) (y : α)
-        → y ∈ supp {F = F} x
-        → El (p y)
-    unfolding supp Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    of_mem-supp {p} h y h' = h' ⬝ p ⬝ h
+        pub «unfold» : (h : LiftR {n = n} {F = F} ⦃mfF = mfF⦄ R x y)
+            → ∃
+                λ (u : F λ i.
+                    let instance ci = (α i).coded in
+                    ⟨ Subtype (λ (p : (α i).carrier × (α i).carrier). R i p.0 p.1) ⟩).
+                  MvFunctor-map ⦃i = mfF⦄ {β = α}
+                      (λ i. let instance ci = (α i).coded in λ t. t.0.0)
+                      u
+                    ≡ x
+                  × MvFunctor-map ⦃i = mfF⦄ {β = α}
+                      (λ i. let instance ci = (α i).coded in λ t. t.0.1)
+                      u
+                    ≡ y
+        unfolding LiftRᵖ
+        «unfold» h = dec h
 
-    -- If `f` is a functor, if `fb : f β` and `a : α`, then `map_const_rev fb a` is the
-    -- result of applying the map of `f` to the constant function `β → α` sending everything to `a`,
-    -- and then evaluating at `fb`. In other words it's `(λ _. a) <$> fb`.
-    abbrev pub map_const_rev {ℓ κ} :
-        {f : U {ℓ} → Type κ} ⦃funf : Functor f⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ}
-        ⦃cβ : Coded β⦄
-        → f ⟨ β ⟩
-        → α
-        → f ⟨ α ⟩
-    map_const_rev {f} a b = Functor-map_const {f = f} b a
+-- laws for `MvFunctor`
+pub record LawfulMvFunctor {ℓ κ} {n : ℕ} (F : TypeVec {ℓ} n → Type κ) ⦃mfF : MvFunctor {ℓ, κ} F⦄
+    : Type (κ ⊔ (ℓ + 1)) where
+  -- `map` preserved identities, i.e., maps identity on `α` to identity on `F α`
+  pub id_map' : (α : TypeVec {ℓ} n) (x : F α)
+      → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = α} (TypeVec.id {α = α}) x ≐ x
+  -- `map` preserves compositions
+  pub comp_map' : (α β γ : TypeVec {ℓ} n) (g : TypeVec.Arrow α β) (h : TypeVec.Arrow β γ) (x : F α)
+      → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = γ} (TypeVec.comp {α = α} {β = β} {γ = γ} h g) x
+        ≐ MvFunctor-map ⦃i = mfF⦄ {α = β} {β = γ} h (MvFunctor-map ⦃i = mfF⦄ {α = α} {β = β} g x)
 
-    pub mod Const where
-      instance abbrev pub wrap-cast {ℓ κ} : {α : Type ℓ} {β : Type κ} → Wrap (Const α β)
-      wrap-cast {α} = record { Inner = α; fn = wrap }
+abbrev pub LawfulMvFunctorᵖ {ℓ κ} :
+    {n : ℕ} (F : TypeVec {ℓ} n → Type κ) ⦃mfF : MvFunctor {ℓ, κ} F⦄ → Ω
+LawfulMvFunctorᵖ F = ⟪ LawfulMvFunctor F ⟫
 
-      instance abbrev pub unwrap-cast {ℓ κ} : {α : Type ℓ} {β : Type κ} → Unwrap (Const α β)
-      unwrap-cast {α} = record { Inner = α; fn = unwrap }
+pub mod LawfulMvFunctor {ℓ κ} {n : ℕ} {F : TypeVec {ℓ} n → Type κ} where
+  instance abbrev pub encodes : ⦃mfF : MvFunctor {ℓ, κ} F⦄ → Enc (LawfulMvFunctor {ℓ, κ} F)
+  encodes = by_prf λ x _ _. x
 
-    from Const use wrap-cast as Const-wrap-cast, unwrap-cast as Const-unwrap-cast
+  instance pub mere : ⦃mfF : MvFunctor {ℓ, κ} F⦄ → Mere (LawfulMvFunctor {ℓ, κ} F)
+  mere = Root.mere λ x _ _. x
 
-  from Functor.Const use
-      coded as Functor-Const-coded, functor as Functor-Const-functor,
-      lawful_functor as Functor-Const-lawful_functor, inhabited as Functor-Const-inhabited,
-      wrap-cast as Functor-Const-wrap-cast, unwrap-cast as Functor-Const-unwrap-cast
-  from Functor.AddConst use
-      coded as Functor-AddConst-coded, wrap-cast as Functor-AddConst-wrap-cast,
-      unwrap-cast as Functor-AddConst-unwrap-cast, functor as Functor-AddConst-functor,
-      lawful_functor as Functor-AddConst-lawful_functor, inhabited as Functor-AddConst-inhabited
-  from Functor.Comp use
-      coded as Functor-Comp-coded, inhabited as Functor-Comp-inhabited,
-      wrap-cast as Functor-Comp-wrap-cast, unwrap-cast as Functor-Comp-unwrap-cast,
-      functor as Functor-Comp-functor, lawful_functor as Functor-Comp-lawful_functor,
-      has_pure as Functor-Comp-has_pure, has_seq as Functor-Comp-has_seq,
-      applicative as Functor-Comp-applicative
+  pub mk :
+      ⦃mfF : MvFunctor {ℓ, κ} F⦄
+      (id_map : (α : TypeVec {ℓ} n) (x : F α)
+        → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = α} (TypeVec.id {α = α}) x ≐ x)
+      (comp_map : (α β γ : TypeVec {ℓ} n) (g : TypeVec.Arrow α β) (h : TypeVec.Arrow β γ) (x : F α)
+        → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = γ} (TypeVec.comp {α = α} {β = β} {γ = γ} h g) x
+          ≐ MvFunctor-map ⦃i = mfF⦄ {α = β} {β = γ} h (MvFunctor-map ⦃i = mfF⦄ {α = α} {β = β} g x))
+      → LawfulMvFunctor F
+  mk id_map comp_map = record { id_map' = id_map; comp_map' = comp_map }
 
-unfoldable pub from Lean.Functor.Const use coded as Lean-Functor-Const-coded
-pub from Lean.Functor.Const use
-    functor as Lean-Functor-Const-functor, lawful_functor as Lean-Functor-Const-lawful_functor,
-    inhabited as Lean-Functor-Const-inhabited, wrap-cast as Lean-Functor-Const-wrap-cast,
-    unwrap-cast as Lean-Functor-Const-unwrap-cast
-unfoldable pub from Lean.Functor.AddConst use coded as Lean-Functor-AddConst-coded
-pub from Lean.Functor.AddConst use
-    wrap-cast as Lean-Functor-AddConst-wrap-cast, unwrap-cast as Lean-Functor-AddConst-unwrap-cast,
-    functor as Lean-Functor-AddConst-functor,
-    lawful_functor as Lean-Functor-AddConst-lawful_functor,
-    inhabited as Lean-Functor-AddConst-inhabited
-unfoldable pub from Lean.Functor.Comp use coded as Lean-Functor-Comp-coded
-pub from Lean.Functor.Comp use
-    inhabited as Lean-Functor-Comp-inhabited, wrap-cast as Lean-Functor-Comp-wrap-cast,
-    unwrap-cast as Lean-Functor-Comp-unwrap-cast, functor as Lean-Functor-Comp-functor,
-    lawful_functor as Lean-Functor-Comp-lawful_functor, has_pure as Lean-Functor-Comp-has_pure,
-    has_seq as Lean-Functor-Comp-has_seq, applicative as Lean-Functor-Comp-applicative
+  mod _ ⦃cF : (a : TypeVec n) → Coded (F a)⦄ ⦃mfF : MvFunctor F⦄ where
+    pub intro :
+        (id_map : (α : TypeVec {ℓ} n) (x : F α)
+          → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = α} (TypeVec.id {α = α}) x ≡ x)
+        (comp_map : (α β γ : TypeVec {ℓ} n) (g : TypeVec.Arrow α β) (h : TypeVec.Arrow β γ)
+            (x : F α)
+          → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = γ} (TypeVec.comp {α = α} {β = β} {γ = γ} h g) x
+            ≡ MvFunctor-map ⦃i = mfF⦄ {α = β} {β = γ} h
+                (MvFunctor-map ⦃i = mfF⦄ {α = α} {β = β} g x))
+        → LawfulMvFunctor {ℓ, κ} F
+    intro id_map comp_map = record {
+      id_map' = λ α x. in_eq (id_map α x);
+      comp_map' = λ α β γ g h x. in_eq (comp_map α β γ g h x);
+    }
+
+    pub id-map : ⦃i : LawfulMvFunctor F⦄ {α : TypeVec n} (x : F α)
+        → MvFunctor-map ⦃i = mfF⦄ (TypeVec.id {α = α}) x ≡ x
+    id-map ⦃i⦄ {α} x = out_eq (i.id_map' α x)
+
+    pub comp-map :
+        ⦃i : LawfulMvFunctor F⦄ {α β γ : TypeVec n} (g : TypeVec.Arrow α β) (h : TypeVec.Arrow β γ)
+        (x : F α)
+        → MvFunctor-map ⦃i = mfF⦄ {α = α} {β = γ} (TypeVec.comp {α = α} {β = β} {γ = γ} h g) x
+          ≡ MvFunctor-map ⦃i = mfF⦄ {β = γ} h (MvFunctor-map ⦃i = mfF⦄ {α = α} {β = β} g x)
+    comp-map ⦃i⦄ {α} {β} {γ} g h x = out_eq (i.comp_map' α β γ g h x)
+
+pub from LawfulMvFunctor use encodes as LawfulMvFunctor-encodes, mere as LawfulMvFunctor-mere
+
+pub mod MvFunctor where
+  mod _ {ℓ κ} {n : ℕ} {α : TypeVec {ℓ} n} {F : TypeVec {ℓ} n → Type κ} where
+    mod _ ⦃mfF : MvFunctor F⦄ where
+      unfoldable pub LiftP'ᵖ : (P : TypeVec.Arrow α (TypeVec.repeat n Ω)) → F α → Ω
+      LiftP'ᵖ P a = LiftPᵖ ⦃mfF = mfF⦄ (λ i x. TypeVec.of_repeat {i = i} (P i x)) a
+
+      -- adapt `LiftP` to accept predicates as arrows
+      abbrev pub LiftP' : (P : TypeVec.Arrow α (TypeVec.repeat n Ω)) → F α → Type 0
+      LiftP' P a = El (LiftP'ᵖ P a)
+
+      unfoldable pub LiftR'ᵖ :
+          (R : TypeVec.Arrow (TypeVec.prod α α) (TypeVec.repeat n Ω)) → F α → F α → Ω
+      LiftR'ᵖ R a b =
+          LiftRᵖ ⦃mfF = mfF⦄ (λ i x y. TypeVec.of_repeat {i = i} (R i (TypeVec.prod-mk i x y))) a b
+
+      -- adapt `LiftR` to accept relations as arrows
+      abbrev pub LiftR' :
+          (R : TypeVec.Arrow (TypeVec.prod α α) (TypeVec.repeat n Ω)) → F α → F α → Type 0
+      LiftR' R a b = El (LiftR'ᵖ R a b)
+
+    mod _ ⦃cF : (a : TypeVec n) → Coded (F a)⦄ ⦃mfF : MvFunctor F⦄ ⦃lmfF : LawfulMvFunctor F⦄
+        (x : F α) where
+      pub id-map : MvFunctor-map ⦃i = mfF⦄ (TypeVec.id {α = α}) x ≡ x
+      id-map = LawfulMvFunctor.id-map {F = F} x
+
+      pub id-map' : MvFunctor-map ⦃i = mfF⦄ (λ _ a. a) x ≡ x
+      unfolding TypeVec.id
+      id-map' = id-map
+
+  pub mod LiftP' where
+    mod _ {ℓ κ} {n : ℕ} {α : TypeVec {ℓ} n} {F : TypeVec {ℓ} n → Type κ} ⦃mfF : MvFunctor F⦄
+        {P : TypeVec.Arrow α (TypeVec.repeat n Ω)} {a : F α} where
+      pub fold : (h : LiftP ⦃mfF = mfF⦄ (λ i x. TypeVec.of_repeat {i = i} (P i x)) a)
+          → LiftP' {α = α} {F = F} P a
+      unfolding LiftP'ᵖ
+      fold h = h
+
+      pub «unfold» : (h : LiftP' {α = α} {F = F} P a)
+          → LiftP ⦃mfF = mfF⦄ (λ i x. TypeVec.of_repeat {i = i} (P i x)) a
+      unfolding LiftP'ᵖ
+      «unfold» h = h
+
+  pub mod LiftR' where
+    mod _ {ℓ κ} {n : ℕ} {α : TypeVec {ℓ} n} {F : TypeVec {ℓ} n → Type κ} ⦃mfF : MvFunctor F⦄
+        {R : TypeVec.Arrow (TypeVec.prod α α) (TypeVec.repeat n Ω)} {a b : F α} where
+      pub fold :
+          (h : LiftR ⦃mfF = mfF⦄
+            (λ i x y. TypeVec.of_repeat {i = i} (R i (TypeVec.prod-mk i x y)))
+            a b)
+          → LiftR' {α = α} {F = F} R a b
+      unfolding LiftR'ᵖ
+      fold h = h
+
+      pub «unfold» : (h : LiftR' {α = α} {F = F} R a b)
+          → LiftR ⦃mfF = mfF⦄ (λ i x y. TypeVec.of_repeat {i = i} (R i (TypeVec.prod-mk i x y))) a b
+      unfolding LiftR'ᵖ
+      «unfold» h = h
+
+  pub map-map {ℓ κ} :
+      {n : ℕ} {α β γ : TypeVec {ℓ} n} {F : TypeVec n → Type κ} ⦃cF : (a : TypeVec n) → Coded (F a)⦄
+      ⦃mfF : MvFunctor F⦄ ⦃lmfF : LawfulMvFunctor F⦄ (g : TypeVec.Arrow α β) (h : TypeVec.Arrow β γ)
+      (x : F α)
+      → MvFunctor-map ⦃i = mfF⦄ {β = γ} h (MvFunctor-map ⦃i = mfF⦄ {α = α} {β = β} g x)
+        ≡ MvFunctor-map ⦃i = mfF⦄ {α = α} {β = γ} (TypeVec.comp {α = α} {β = β} {γ = γ} h g) x
+  map-map {F} g h x = sym (LawfulMvFunctor.comp-map {F = F} g h x)
+
+  pub exists_iff_exists_of_mono {ℓ κ μ ν} :
+      {n : ℕ} {α β : TypeVec {ℓ} n} (F : TypeVec n → Type κ) ⦃cF : (a : TypeVec n) → Coded (F a)⦄
+      ⦃mfF : MvFunctor F⦄ ⦃lmfF : LawfulMvFunctor F⦄ {P : F α → Type μ} {q : F β → Type ν}
+      (f : TypeVec.Arrow α β) (g : TypeVec.Arrow β α)
+      (h₀ : TypeVec.comp {α = β} {β = α} {γ = β} f g ≡ TypeVec.id {α = β})
+      (h₁ : (u : F α) → P u ↔ q (MvFunctor-map ⦃i = mfF⦄ f u))
+      → ∃ (λ (u : F α). P u) ↔ ∃ λ (u : F β). q u
+  exists_iff_exists_of_mono F f g h₀ h₁ =
+      (λ e. ∥∥₁_map e λ (u, h₂). (MvFunctor-map {F = F} f u, (h₁ u).0 h₂),
+        λ e. ∥∥₁_map e λ (u, h₂). (MvFunctor-map {F = F} g u,
+          (h₁ (MvFunctor-map {F = F} g u)).1 (rw (map-map, h₀, LawfulMvFunctor.id-map) h₂)))
+
+  mod _ {ℓ κ} {n : ℕ} {α : TypeVec {ℓ} n} {F : TypeVec n → Type κ}
+      ⦃cF : (a : TypeVec n) → Coded (F a)⦄ ⦃mfF : MvFunctor {ℓ, κ} F⦄ where
+    pub LiftP_def : (P : TypeVec.Arrow α (TypeVec.repeat n Ω)) ⦃lmfF : LawfulMvFunctor F⦄ (x : F α)
+        → LiftP' ⦃mfF = mfF⦄ P x
+          ↔ ∃ λ (u : F (TypeVec.Subtype' {α = α} P)).
+            MvFunctor-map ⦃i = mfF⦄ (TypeVec.subtype_val P) u ≡ x
+    unfolding LiftP'ᵖ LiftPᵖ
+    LiftP_def P x = iff_by (eqv (
+          exists_iff_exists_of_mono F {P = λ u. El (MvFunctor-map {F = F} (λ i s. s.0) u ≡ᵖ x)}
+            {q = λ u. El (MvFunctor-map {F = F} (TypeVec.subtype_val P) u ≡ᵖ x)}
+            (TypeVec.to_subtype P) (TypeVec.of_subtype {α = α} P) (TypeVec.to_subtype_of_Subtype P)
+            λ _. iff_by (simp (map-map, TypeVec.subtype_val-to_subtype {α = α} P))))
+
+    pub LiftR_def :
+        (R : TypeVec.Arrow (TypeVec.prod α α) (TypeVec.repeat n Ω)) ⦃lmfF : LawfulMvFunctor F⦄
+        (x y : F α)
+        → LiftR' ⦃mfF = mfF⦄ R x y
+          ↔ ∃ λ (u : F (TypeVec.Subtype' {α = TypeVec.prod α α} R)).
+            MvFunctor-map ⦃i = mfF⦄
+                (TypeVec.comp {α = TypeVec.Subtype' {α = TypeVec.prod α α} R} {β = TypeVec.prod α α}
+                  {γ = α} TypeVec.prod-fst
+                  (TypeVec.subtype_val R))
+                u
+              ≡ x
+            × MvFunctor-map ⦃i = mfF⦄ {α = TypeVec.Subtype' {α = TypeVec.prod α α} R}
+                (TypeVec.comp {α = TypeVec.Subtype' {α = TypeVec.prod α α} R} {β = TypeVec.prod α α}
+                  {γ = α} TypeVec.prod-snd
+                  (TypeVec.subtype_val R))
+                u
+              ≡ y
+    unfolding LiftR'ᵖ LiftRᵖ TypeVec.comp TypeVec.id
+    LiftR_def R x y =
+        (λ h. obtain (LiftR.unfold {F = F} h) λ u hu.
+            ∣ (MvFunctor-map {F = F} (TypeVec.to_subtype' R) u,
+              (map-map {F = F} _ _ u
+                ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                    (fun_ext λ i. fun_ext λ t.
+                      ap (TypeVec.prod-fst i)
+                        (fun_ext⁻ (fun_ext⁻ (TypeVec.subtype_val-to_subtype' R) i) t)
+                      ∙ TypeVec.prod-fst-mk {α = α} i _ _)
+                ∙ hu.0,
+              map-map {F = F} _ _ u
+                ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                    (fun_ext λ i. fun_ext λ t.
+                      ap (TypeVec.prod-snd i)
+                        (fun_ext⁻ (fun_ext⁻ (TypeVec.subtype_val-to_subtype' R) i) t)
+                      ∙ TypeVec.prod-snd-mk {β = α} i _ _)
+                ∙ hu.1)) ∣₁,
+          λ h. obtain h λ u hu. LiftR.fold {F = F} (
+            ∣ (MvFunctor-map {F = F} (TypeVec.of_subtype' R) u,
+              (map-map {F = F} _ _ u
+                ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                    (fun_ext λ i. fun_ext λ v.
+                      sym (
+                        ap (TypeVec.prod-fst i) (
+                          fun_ext⁻ (fun_ext⁻ (TypeVec.subtype_val-to_subtype' R) i)
+                            (TypeVec.of_subtype' R i v))
+                        ∙ TypeVec.prod-fst-mk {α = α} i _ _)
+                      ∙ ap (λ w. TypeVec.prod-fst i (TypeVec.subtype_val R i w))
+                          (fun_ext⁻ (fun_ext⁻ (TypeVec.to_subtype'_of_Subtype' R) i) v))
+                ∙ hu.0,
+              map-map {F = F} _ _ u
+                ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                    (fun_ext λ i. fun_ext λ v.
+                      sym (
+                        ap (TypeVec.prod-snd i) (
+                          fun_ext⁻ (fun_ext⁻ (TypeVec.subtype_val-to_subtype' R) i)
+                            (TypeVec.of_subtype' R i v))
+                        ∙ TypeVec.prod-snd-mk {β = α} i _ _)
+                      ∙ ap (λ w. TypeVec.prod-snd i (TypeVec.subtype_val R i w))
+                          (fun_ext⁻ (fun_ext⁻ (TypeVec.to_subtype'_of_Subtype' R) i) v))
+                ∙ hu.1)) ∣₁))
+
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ where
+    mod _ (pp : β → Ω) where
+      abbrev pub f-cases_fin2 {κ} :
+          (motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+            → Subtype (λ (p : (TypeVec.append1 x' β x'').carrier).
+              TypeVec.of_repeat {i = x''} (TypeVec.PredLast' x' pp x'' p))
+            → Type κ)
+          ⦃c_motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+              (x₃ : Subtype λ (p : (TypeVec.append1 x' β x'').carrier).
+                TypeVec.of_repeat (TypeVec.PredLast' x' pp x'' p))
+            → Coded (motive x x' x'' x₃)⦄
+          (x : ℕ) (y : TypeVec {ℓ} x) (z : Fin2 (x + 1))
+          (w : Subtype λ (p : (TypeVec.append1 y β z).carrier).
+            TypeVec.of_repeat {i = z} (TypeVec.PredLast' y pp z p))
+          (h₁ : (x : ℕ) (α : TypeVec {ℓ} x) (i : Fin2 x)
+              (x'' : Subtype λ (p : (TypeVec.append1 α β (Fin2.fs i)).carrier).
+                TypeVec.of_repeat {i = Fin2.fs i} (TypeVec.PredLast' α pp (Fin2.fs i) p))
+            → motive x α (Fin2.fs i) x'')
+          (h₂ : (x : ℕ) (x'' : TypeVec {ℓ} x)
+              (x₃ : Subtype λ (p : (TypeVec.append1 x'' β (Fin2.fz-at {n = x})).carrier).
+                TypeVec.of_repeat {i = Fin2.fz-at {n = x}}
+                  (TypeVec.PredLast' x'' pp (Fin2.fz-at {n = x}) p))
+            → motive x x'' (Fin2.fz-at {n = x}) x₃)
+          → motive x y z w
+      f-cases_fin2 motive x y z w h₁ h₂ =
+          (elim z
+              as (λ a t.
+                ((elim a as (λ t. Fin2 t → U) [
+                  | zero ↦ λ _. ⟨ PUnit ⟩
+                  | suc n ↦ λ x.
+                      ⟨◌⟩
+                        ((x'' : TypeVec n)
+                            (x₃ : Subtype λ (p : (TypeVec.append1 x'' β x).carrier).
+                              TypeVec.of_repeat {i = x} (TypeVec.PredLast' x'' pp x p))
+                          → motive n x'' x x₃)
+                        ⦃c = Π_coded
+                          ⦃b = λ x''.
+                            Π_coded ⦃a = Subtype.coded ⦃cα = (TypeVec.append1 x'' β x).coded⦄⦄⦄⦄
+                ])
+                  t).carrier) [
+                    | Fin2.fz {n} ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fz-at ≍ Fin2.fz-at → motive n x Fin2.fz-at x''} n
+                          n 1 in_refl (λ _ _. h₂ n x x'') (HEq.refl (Fin2.fz-at {n = n}))
+                    | Fin2.fs {n} a ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fs a ≍ Fin2.fs a → motive n x (Fin2.fs a) x''} n n
+                          1 in_refl (λ _ _. h₁ n x a x'') (HEq.refl (Fin2.fs a))
+                  ])
+            y w
+
+      unfoldable pub f : (n : ℕ) (α : TypeVec n)
+          → TypeVec.Arrow
+              (λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype (λ (p : (TypeVec.append1 α β i).carrier).
+                  TypeVec.of_repeat {i = i} (TypeVec.PredLast' α pp i p)) ⟩)
+              λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype
+                  (λ (p : (TypeVec.append1 α β i).carrier). TypeVec.PredLastᵖ α pp {i = i} p) ⟩
+      unfolding TypeVec.PredLast' TypeVec.PredLastᵖ TypeVec.of_repeat TypeVec.split_fun
+      f n α x x' =
+          f-cases_fin2
+            (λ _ x x₃ _.
+              Subtype λ (p : (TypeVec.append1 x β x₃).carrier). TypeVec.PredLastᵖ x pp {i = x₃} p)
+            ⦃c_motive = λ _ x x₃ _. Subtype.coded ⦃cα = (TypeVec.append1 x β x₃).coded⦄⦄ n α x x'
+            (λ x α i x₃. (x₃.0, in_true)) λ _ _ x. (x.0, x.1)
+
+      abbrev pub g-cases_fin2 {κ} :
+          (motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+            → Subtype
+                (λ (p : (TypeVec.append1 x' β x'').carrier). TypeVec.PredLastᵖ x' pp {i = x''} p)
+            → Type κ)
+          ⦃c_motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+              (x₃ : Subtype λ (p : (TypeVec.append1 x' β x'').carrier). TypeVec.PredLastᵖ x' pp p)
+            → Coded (motive x x' x'' x₃)⦄
+          (x : ℕ) (y : TypeVec {ℓ} x) (z : Fin2 (x + 1))
+          (w : Subtype λ (p : (TypeVec.append1 y β z).carrier). TypeVec.PredLastᵖ y pp {i = z} p)
+          (h₁ : (x : ℕ) (α : TypeVec {ℓ} x) (i : Fin2 x)
+              (x'' : Subtype λ (p : (TypeVec.append1 α β (Fin2.fs i)).carrier).
+                TypeVec.PredLastᵖ α pp {i = Fin2.fs i} p)
+            → motive x α (Fin2.fs i) x'')
+          (h₂ : (x : ℕ) (x'' : TypeVec {ℓ} x)
+              (x₃ : Subtype λ (p : (TypeVec.append1 x'' β (Fin2.fz-at {n = x})).carrier).
+                TypeVec.PredLastᵖ x'' pp p)
+            → motive x x'' (Fin2.fz-at {n = x}) x₃)
+          → motive x y z w
+      g-cases_fin2 motive x y z w h₁ h₂ =
+          (elim z
+              as (λ a t.
+                ((elim a as (λ t. Fin2 t → U) [
+                  | zero ↦ λ _. ⟨ PUnit ⟩
+                  | suc n ↦ λ x.
+                      ⟨◌⟩
+                        ((x'' : TypeVec n)
+                            (x₃ : Subtype
+                              λ (p : (TypeVec.append1 x'' β x).carrier). TypeVec.PredLastᵖ x'' pp p)
+                          → motive n x'' x x₃)
+                        ⦃c = Π_coded
+                          ⦃b = λ x''.
+                            Π_coded ⦃a = Subtype.coded ⦃cα = (TypeVec.append1 x'' β x).coded⦄⦄⦄⦄
+                ])
+                  t).carrier) [
+                    | Fin2.fz {n} ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fz-at ≍ Fin2.fz-at → motive n x Fin2.fz-at x''} n
+                          n 1 in_refl (λ _ _. h₂ n x x'') (HEq.refl (Fin2.fz-at {n = n}))
+                    | Fin2.fs {n} a ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fs a ≍ Fin2.fs a → motive n x (Fin2.fs a) x''} n n
+                          1 in_refl (λ _ _. h₁ n x a x'') (HEq.refl (Fin2.fs a))
+                  ])
+            y w
+
+      unfoldable pub g : (n : ℕ) (α : TypeVec n)
+          → TypeVec.Arrow
+              (λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype
+                  (λ (p : (TypeVec.append1 α β i).carrier). TypeVec.PredLastᵖ α pp {i = i} p) ⟩)
+              λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype (λ (p : (TypeVec.append1 α β i).carrier).
+                  TypeVec.of_repeat {i = i} (TypeVec.PredLast' α pp i p)) ⟩
+      unfolding TypeVec.PredLast' TypeVec.PredLastᵖ TypeVec.of_repeat TypeVec.split_fun
+      g n α x x' =
+          g-cases_fin2
+            (λ _ x x₃ _. Subtype λ (p : (TypeVec.append1 x β x₃).carrier).
+              TypeVec.of_repeat {i = x₃} (TypeVec.PredLast' x pp x₃ p))
+            ⦃c_motive = λ _ x x₃ _. Subtype.coded ⦃cα = (TypeVec.append1 x β x₃).coded⦄⦄ n α x x'
+            (λ x α i x₃. (x₃.0, cast⁰ (rw (TypeVec.const_iff_trueᵖ {α = α})) x₃.1))
+            λ _ _ x. (x.0, x.1)
+
+    mod _ (rr : β → β → Ω) where
+      abbrev pub f'-cases_fin2 {κ} :
+          (motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+            → Subtype
+                (λ (p : (TypeVec.append1 x' β x'').carrier × (TypeVec.append1 x' β x'').carrier).
+                  TypeVec.of_repeat {i = x''} (
+                    TypeVec.RelLast' x' rr x'' (
+                      TypeVec.prod-mk {α = TypeVec.append1 x' β} {β = TypeVec.append1 x' β} x'' p.0
+                        p.1)))
+            → Type κ)
+          ⦃c_motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+              (x₃ : Subtype
+                λ (p : (TypeVec.append1 x' β x'').carrier × (TypeVec.append1 x' β x'').carrier).
+                  TypeVec.of_repeat {i = x''} (
+                    TypeVec.RelLast' x' rr x'' (
+                      TypeVec.prod-mk {α = TypeVec.append1 x' β} {β = TypeVec.append1 x' β} x'' p.0
+                        p.1)))
+            → Coded (motive x x' x'' x₃)⦄
+          (x : ℕ) (y : TypeVec {ℓ} x) (z : Fin2 (x + 1))
+          (w : Subtype λ (p : (TypeVec.append1 y β z).carrier × (TypeVec.append1 y β z).carrier).
+            TypeVec.of_repeat {i = z} (
+              TypeVec.RelLast' y rr z
+                (TypeVec.prod-mk {α = TypeVec.append1 y β} {β = TypeVec.append1 y β} z p.0 p.1)))
+          (h₁ : (x : ℕ) (α : TypeVec {ℓ} x) (i : Fin2 x)
+              (x'' : Subtype
+                λ (p : (TypeVec.append1 α β (Fin2.fs i)).carrier
+                    × (TypeVec.append1 α β (Fin2.fs i)).carrier).
+                  TypeVec.of_repeat {i = Fin2.fs i} (
+                    TypeVec.RelLast' α rr (Fin2.fs i) (
+                      TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β}
+                        (Fin2.fs i)
+                        p.0 p.1)))
+            → motive x α (Fin2.fs i) x'')
+          (h₂ : (x : ℕ) (x'' : TypeVec {ℓ} x)
+              (x₃ : Subtype
+                λ (p : (TypeVec.append1 x'' β (Fin2.fz-at {n = x})).carrier
+                    × (TypeVec.append1 x'' β (Fin2.fz-at {n = x})).carrier).
+                  TypeVec.of_repeat {i = Fin2.fz-at {n = x}} (
+                    TypeVec.RelLast' x'' rr (Fin2.fz-at {n = x}) (
+                      TypeVec.prod-mk {α = TypeVec.append1 x'' β} {β = TypeVec.append1 x'' β}
+                        (Fin2.fz-at {n = x})
+                        p.0 p.1)))
+            → motive x x'' (Fin2.fz-at {n = x}) x₃)
+          → motive x y z w
+      f'-cases_fin2 motive x y z w h₁ h₂ =
+          (elim z
+              as (λ a t.
+                ((elim a as (λ t. Fin2 t → U) [
+                  | zero ↦ λ _. ⟨ PUnit ⟩
+                  | suc n ↦ λ x.
+                      ⟨◌⟩
+                        ((x'' : TypeVec n)
+                            (x₃ : Subtype
+                              λ (p : (TypeVec.append1 x'' β x).carrier
+                                  × (TypeVec.append1 x'' β x).carrier).
+                                TypeVec.of_repeat {i = x} (
+                                  TypeVec.RelLast' x'' rr x (
+                                    TypeVec.prod-mk {α = TypeVec.append1 x'' β}
+                                      {β = TypeVec.append1 x'' β} x p.0 p.1)))
+                          → motive n x'' x x₃)
+                        ⦃c = Π_coded
+                          ⦃b = λ x''. let instance cn = (TypeVec.append1 x'' β x).coded in Π_coded⦄⦄
+                ])
+                  t).carrier) [
+                    | Fin2.fz {n} ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fz-at ≍ Fin2.fz-at → motive n x Fin2.fz-at x''} n
+                          n 1 in_refl (λ _ _. h₂ n x x'') (HEq.refl (Fin2.fz-at {n = n}))
+                    | Fin2.fs {n} a ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fs a ≍ Fin2.fs a → motive n x (Fin2.fs a) x''} n n
+                          1 in_refl (λ _ _. h₁ n x a x'') (HEq.refl (Fin2.fs a))
+                  ])
+            y w
+
+      pub f'-rel_last_fs :
+          (x : ℕ) (α : TypeVec {ℓ} x) (i : Fin2 x)
+          (y : Subtype
+            λ (p : (TypeVec.append1 α β (Fin2.fs i)).carrier
+                × (TypeVec.append1 α β (Fin2.fs i)).carrier).
+              TypeVec.of_repeat {i = Fin2.fs i} (
+                TypeVec.RelLast' α rr (Fin2.fs i) (
+                  TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β}
+                    (Fin2.fs i)
+                    p.0 p.1)))
+          → TypeVec.RelLast α rr {i = Fin2.fs i} y.0.0 y.0.1
+      unfolding TypeVec.RelLast' TypeVec.RelLastᵖ TypeVec.of_repeat TypeVec.prod-mk
+          TypeVec.split_fun
+      f'-rel_last_fs x α i y =
+          simp
+            (let a : TypeVec.of_repeat {i = Fin2.fs i} (
+                    TypeVec.RelLast' α rr (Fin2.fs i) (
+                      TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β}
+                        (Fin2.fs i) y.0.0 y.0.1))
+                  ≡ y.0.0 ≡ᵖ y.0.1 =
+                rw (TypeVec.repeat_eq_iff_eqᵖ {α = α}) in
+              a)
+            at y.1
+
+      pub f'-rel_last_fz :
+          (x : ℕ) (x' : TypeVec {ℓ} x)
+          (x'' : Subtype
+            λ (p : (TypeVec.append1 x' β Fin2.fz-at).carrier
+                × (TypeVec.append1 x' β Fin2.fz-at).carrier).
+              TypeVec.of_repeat {i = Fin2.fz-at {n = x}} (
+                TypeVec.RelLast' x' rr (Fin2.fz-at {n = x}) (
+                  TypeVec.prod-mk {α = TypeVec.append1 x' β} {β = TypeVec.append1 x' β}
+                    (Fin2.fz-at {n = x})
+                    p.0 p.1)))
+          → TypeVec.RelLast x' rr {i = Fin2.fz-at {n = x}} x''.0.0 x''.0.1
+      unfolding Function.uncurry TypeVec.RelLast' TypeVec.RelLastᵖ TypeVec.of_repeat TypeVec.prod-mk
+          TypeVec.split_fun
+      f'-rel_last_fz x x' x'' = x''.1
+
+      unfoldable pub f' : (n : ℕ) (α : TypeVec n)
+          → TypeVec.Arrow
+              (λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype
+                  (λ (p : (TypeVec.append1 α β i).carrier × (TypeVec.append1 α β i).carrier).
+                    TypeVec.of_repeat {i = i} (
+                      TypeVec.RelLast' α rr i (
+                        TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β} i p.0
+                          p.1))) ⟩)
+              λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype
+                  (λ (p : (TypeVec.append1 α β i).carrier × (TypeVec.append1 α β i).carrier).
+                    TypeVec.RelLastᵖ α rr {i = i} p.0 p.1) ⟩
+      f' n α x x' =
+          f'-cases_fin2
+            (λ _ x x₃ _.
+              Subtype λ (p : (TypeVec.append1 x β x₃).carrier × (TypeVec.append1 x β x₃).carrier).
+                TypeVec.RelLastᵖ x rr {i = x₃} p.0 p.1)
+            ⦃c_motive = λ _ x x₃.
+              let instance cx = (TypeVec.append1 x β x₃).coded in λ _. Subtype.coded⦄
+            n α x x' (λ x α i x₃. (x₃.0, f'-rel_last_fs x α i x₃))
+            λ x x₃ x₄. (x₄.0, f'-rel_last_fz x x₃ x₄)
+
+      abbrev pub g'-cases_fin2 {κ} :
+          (motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+            → Subtype
+                (λ (p : (TypeVec.append1 x' β x'').carrier × (TypeVec.append1 x' β x'').carrier).
+                  TypeVec.RelLastᵖ x' rr {i = x''} p.0 p.1)
+            → Type κ)
+          ⦃c_motive : (x : ℕ) (x' : TypeVec {ℓ} x) (x'' : Fin2 (x + 1))
+              (x₃ : Subtype
+                λ (p : (TypeVec.append1 x' β x'').carrier × (TypeVec.append1 x' β x'').carrier).
+                  TypeVec.RelLastᵖ x' rr p.0 p.1)
+            → Coded (motive x x' x'' x₃)⦄
+          (x : ℕ) (y : TypeVec {ℓ} x) (z : Fin2 (x + 1))
+          (w : Subtype λ (p : (TypeVec.append1 y β z).carrier × (TypeVec.append1 y β z).carrier).
+            TypeVec.RelLastᵖ y rr {i = z} p.0 p.1)
+          (h₁ : (x : ℕ) (α : TypeVec {ℓ} x) (i : Fin2 x)
+              (x'' : Subtype
+                λ (p : (TypeVec.append1 α β (Fin2.fs i)).carrier
+                    × (TypeVec.append1 α β (Fin2.fs i)).carrier).
+                  TypeVec.RelLastᵖ α rr {i = Fin2.fs i} p.0 p.1)
+            → motive x α (Fin2.fs i) x'')
+          (h₂ : (x : ℕ) (x'' : TypeVec {ℓ} x)
+              (x₃ : Subtype
+                λ (p : (TypeVec.append1 x'' β (Fin2.fz-at {n = x})).carrier
+                    × (TypeVec.append1 x'' β (Fin2.fz-at {n = x})).carrier).
+                  TypeVec.RelLastᵖ x'' rr {i = Fin2.fz-at {n = x}} p.0 p.1)
+            → motive x x'' (Fin2.fz-at {n = x}) x₃)
+          → motive x y z w
+      g'-cases_fin2 motive x y z w h₁ h₂ =
+          (elim z
+              as (λ a t.
+                ((elim a as (λ t. Fin2 t → U) [
+                  | zero ↦ λ _. ⟨ PUnit ⟩
+                  | suc n ↦ λ x.
+                      ⟨◌⟩
+                        ((x'' : TypeVec n)
+                            (x₃ : Subtype
+                              λ (p : (TypeVec.append1 x'' β x).carrier
+                                  × (TypeVec.append1 x'' β x).carrier).
+                                TypeVec.RelLastᵖ x'' rr p.0 p.1)
+                          → motive n x'' x x₃)
+                        ⦃c = Π_coded
+                          ⦃b = λ x''. let instance cn = (TypeVec.append1 x'' β x).coded in Π_coded⦄⦄
+                ])
+                  t).carrier) [
+                    | Fin2.fz {n} ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fz-at ≍ Fin2.fz-at → motive n x Fin2.fz-at x''} n
+                          n 1 in_refl (λ _ _. h₂ n x x'') (HEq.refl (Fin2.fz-at {n = n}))
+                    | Fin2.fs {n} a ↦ λ x x''.
+                        Nat.elim_offset {α = Fin2.fs a ≍ Fin2.fs a → motive n x (Fin2.fs a) x''} n n
+                          1 in_refl (λ _ _. h₁ n x a x'') (HEq.refl (Fin2.fs a))
+                  ])
+            y w
+
+      pub g'-of_repeat_fs :
+          (x : ℕ) (α : TypeVec {ℓ} x) (i : Fin2 x)
+          (y : Subtype
+            λ (p : (TypeVec.append1 α β (Fin2.fs i)).carrier
+                × (TypeVec.append1 α β (Fin2.fs i)).carrier).
+              TypeVec.RelLastᵖ α rr {i = Fin2.fs i} p.0 p.1)
+          → El (
+              TypeVec.of_repeat {i = Fin2.fs i} (
+                TypeVec.RelLast' α rr (Fin2.fs i) (
+                  TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β}
+                    (Fin2.fs i)
+                    y.0.0 y.0.1)))
+      unfolding TypeVec.RelLast' TypeVec.RelLastᵖ TypeVec.of_repeat TypeVec.prod-mk
+          TypeVec.split_fun
+      g'-of_repeat_fs x α i y =
+          simp
+            (let a : y.0.0 ≡ᵖ y.0.1
+                  ≡ TypeVec.of_repeat {i = Fin2.fs i} (
+                      TypeVec.RelLast' α rr (Fin2.fs i) (
+                        TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β}
+                          (Fin2.fs i) y.0.0 y.0.1)) =
+                rw (TypeVec.repeat_eq_iff_eqᵖ {α = α}) in
+              a)
+            at y.1
+
+      pub g'-of_repeat_fz :
+          (x : ℕ) (x' : TypeVec {ℓ} x)
+          (x'' : Subtype
+            λ (p : (TypeVec.append1 x' β Fin2.fz-at).carrier
+                × (TypeVec.append1 x' β Fin2.fz-at).carrier).
+              TypeVec.RelLastᵖ x' rr {i = Fin2.fz-at {n = x}} p.0 p.1)
+          → El (
+              TypeVec.of_repeat {i = Fin2.fz-at {n = x}} (
+                TypeVec.RelLast' x' rr (Fin2.fz-at {n = x}) (
+                  TypeVec.prod-mk {α = TypeVec.append1 x' β} {β = TypeVec.append1 x' β}
+                    (Fin2.fz-at {n = x})
+                    x''.0.0 x''.0.1)))
+      unfolding Function.uncurry TypeVec.RelLast' TypeVec.RelLastᵖ TypeVec.of_repeat TypeVec.prod-mk
+          TypeVec.split_fun
+      g'-of_repeat_fz x x' x'' = x''.1
+
+      unfoldable pub g' : (n : ℕ) (α : TypeVec n)
+          → TypeVec.Arrow
+              (λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype
+                  (λ (p : (TypeVec.append1 α β i).carrier × (TypeVec.append1 α β i).carrier).
+                    TypeVec.RelLastᵖ α rr {i = i} p.0 p.1) ⟩)
+              λ i.
+                let instance ci = (TypeVec.append1 α β i).coded in
+                ⟨ Subtype
+                  (λ (p : (TypeVec.append1 α β i).carrier × (TypeVec.append1 α β i).carrier).
+                    TypeVec.of_repeat {i = i} (
+                      TypeVec.RelLast' α rr i (
+                        TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β} i p.0
+                          p.1))) ⟩
+      g' n α x x' =
+          g'-cases_fin2
+            (λ _ x x₃ _.
+              Subtype λ (p : (TypeVec.append1 x β x₃).carrier × (TypeVec.append1 x β x₃).carrier).
+                TypeVec.of_repeat {i = x₃} (
+                  TypeVec.RelLast' x rr x₃ (
+                    TypeVec.prod-mk {α = TypeVec.append1 x β} {β = TypeVec.append1 x β} x₃ p.0
+                      p.1)))
+            ⦃c_motive = λ _ x x₃.
+              let instance cx = (TypeVec.append1 x β x₃).coded in λ _. Subtype.coded⦄
+            n α x x' (λ x α i x₃. (x₃.0, g'-of_repeat_fs x α i x₃))
+            λ x x₃ x₄. (x₄.0, g'-of_repeat_fz x x₃ x₄)
+
+  pub mod LiftR where
+    mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ where
+      pub RelLast_iff {κ} :
+          {n : ℕ} {F : TypeVec (n + 1) → Type κ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+          ⦃mfF : MvFunctor F⦄ ⦃lmfF : LawfulMvFunctor F⦄ {α : TypeVec n} (rr : β → β → Ω)
+          (x y : F (TypeVec.append1 α β))
+          → LiftR' ⦃mfF = mfF⦄ (TypeVec.RelLast' α rr) x y
+            ↔ LiftR ⦃mfF = mfF⦄ (λ i. TypeVec.RelLastᵖ α rr {i = i}) x y
+      unfolding LiftR'ᵖ f' g' TypeVec.comp
+      RelLast_iff {n} {F} {α} rr x y =
+          (λ h. fold (
+              ∥∥₁_map (LiftR.unfold h) λ (u, k). (MvFunctor-map {F = F} (f' rr n α) u,
+                (map-map {F = F} (f' rr n α) (λ i t. t.0.0) u
+                  ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                      (fun_ext λ i. fun_ext λ t. ap (λ q. q.0) (d i t.0.0 t.0.1 t.1))
+                  ∙ k.0,
+                map-map {F = F} (f' rr n α) (λ i t. t.0.1) u
+                  ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                      (fun_ext λ i. fun_ext λ t. ap (λ q. q.1) (d i t.0.0 t.0.1 t.1))
+                  ∙ k.1))),
+            λ h. fold (
+              ∥∥₁_map (LiftR.unfold h) λ (u, k). (MvFunctor-map {F = F} (g' rr n α) u,
+                (map-map {F = F} (g' rr n α) (λ i t. t.0.0) u
+                  ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                      (fun_ext λ i. fun_ext λ t. ap (λ q. q.0) (e i t.0.0 t.0.1 t.1))
+                  ∙ k.0,
+                map-map {F = F} (g' rr n α) (λ i t. t.0.1) u
+                  ∙ ap (λ g. MvFunctor-map {F = F} g u)
+                      (fun_ext λ i. fun_ext λ t. ap (λ q. q.1) (e i t.0.0 t.0.1 t.1))
+                  ∙ k.1))))
+        where
+          d :
+              (i : Fin2 (n + 1)) (a b : (TypeVec.append1 α β i).carrier)
+              (h : El (TypeVec.of_repeat (
+                  TypeVec.RelLast' α rr i
+                    (TypeVec.prod-mk {α = TypeVec.append1 α β} {β = TypeVec.append1 α β} i a b))))
+              → (f' rr n α i ((a, b), h)).0 ≡ (a, b)
+          d Fin2.fz a b h = refl
+          d (Fin2.fs j) a b h = refl
+
+          e :
+              (i : Fin2 (n + 1)) (a b : (TypeVec.append1 α β i).carrier)
+              (h : El (TypeVec.RelLastᵖ α rr a b))
+              → (g' rr n α i ((a, b), h)).0 ≡ (a, b)
+          e Fin2.fz a b h = refl
+          e (Fin2.fs j) a b h = refl
+
+  pub mod LiftP where
+    mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ where
+      pub PredLast_iff {κ} :
+          {n : ℕ} {F : TypeVec (n + 1) → Type κ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+          ⦃mfF : MvFunctor F⦄ ⦃lmfF : LawfulMvFunctor F⦄ {α : TypeVec n} (P : β → Ω)
+          (x : F (TypeVec.append1 α β))
+          → LiftP' ⦃mfF = mfF⦄ (TypeVec.PredLast' α P) x
+            ↔ LiftP ⦃mfF = mfF⦄ (λ i. TypeVec.PredLastᵖ α P {i = i}) x
+      unfolding LiftP'ᵖ f g TypeVec.comp TypeVec.id
+      PredLast_iff {n} {F} {α} P x =
+          let A : TypeVec (n + 1) = λ i.
+            let instance ci = (TypeVec.append1 α β i).coded in
+            ⟨ Subtype (λ (p : (TypeVec.append1 α β i).carrier).
+              TypeVec.of_repeat {i = i} (TypeVec.PredLast' α P i p)) ⟩ in
+          let B : TypeVec (n + 1) = λ i.
+            let instance ci = (TypeVec.append1 α β i).coded in
+            ⟨ Subtype
+              (λ (p : (TypeVec.append1 α β i).carrier). TypeVec.PredLastᵖ α P {i = i} p) ⟩ in
+          Iff.trans (LiftP.unfold, fold)
+            (Iff.trans
+              (exists_iff_exists_of_mono F (f P n α) (g P n α)
+                (TypeVec.Arrow.ext {α = B} {β = B} _ _ go)
+                λ u.
+                  let e =
+                    map-map {F = F} (f P n α) _ u
+                    ∙ ap (λ k. MvFunctor-map {F = F} k u)
+                        (TypeVec.Arrow.ext {α = A} {β = TypeVec.append1 α β} _ _ go2) in
+                  (λ h. e ∙ h, λ h. sym e ∙ h))
+              (fold, LiftP.unfold))
+        where
+          go : (i : Fin2 (n + 1))
+              → TypeVec.comp
+                  {α = λ i.
+                    let instance ci = (TypeVec.append1 α β i).coded in
+                    ⟨ Subtype
+                      (λ (p : (TypeVec.append1 α β i).carrier). TypeVec.PredLastᵖ α P {i = i} p) ⟩}
+                  {β = λ i.
+                    let instance ci = (TypeVec.append1 α β i).coded in
+                    ⟨ Subtype (λ (p : (TypeVec.append1 α β i).carrier).
+                      TypeVec.of_repeat {i = i} (TypeVec.PredLast' α P i p)) ⟩}
+                  {γ = λ i.
+                    let instance ci = (TypeVec.append1 α β i).coded in
+                    ⟨ Subtype
+                      (λ (p : (TypeVec.append1 α β i).carrier). TypeVec.PredLastᵖ α P {i = i} p) ⟩}
+                  (f P n α)
+                  (g P n α)
+                  i
+                ≡ TypeVec.id
+                    {α = λ i.
+                      let instance ci = (TypeVec.append1 α β i).coded in
+                      ⟨ Subtype (λ (p : (TypeVec.append1 α β i).carrier).
+                        TypeVec.PredLastᵖ α P {i = i} p) ⟩}
+                    i
+          go Fin2.fz = fun_ext λ t. refl
+          go (Fin2.fs j) = fun_ext λ t. refl
+
+          go2 : (i : Fin2 (n + 1))
+              → TypeVec.comp
+                  {α = λ i.
+                    let instance ci = (TypeVec.append1 α β i).coded in
+                    ⟨ Subtype (λ (p : (TypeVec.append1 α β i).carrier).
+                      TypeVec.of_repeat {i = i} (TypeVec.PredLast' α P i p)) ⟩}
+                  {β = λ i.
+                    let instance ci = (TypeVec.append1 α β i).coded in
+                    ⟨ Subtype
+                      (λ (p : (TypeVec.append1 α β i).carrier). TypeVec.PredLastᵖ α P {i = i} p) ⟩}
+                  {γ = TypeVec.append1 α β}
+                  (λ i s. s.0)
+                  (f P n α)
+                  i
+                ≡ λ s. s.0
+          go2 Fin2.fz = fun_ext λ t. refl
+          go2 (Fin2.fs j) = fun_ext λ t. refl
+
+  -- Any type function that is (extensionally) equivalent to a functor, is itself a functor
+  abbrev pub of_equiv {ℓ κ μ} :
+      {n : ℕ} {F : TypeVec {ℓ} n → Type κ} ⦃cF : (a : TypeVec n) → Coded (F a)⦄
+      {F' : TypeVec n → Type μ} ⦃cF' : (a : TypeVec n) → Coded (F' a)⦄ ⦃mfF' : MvFunctor F'⦄
+      (eqv : (α : TypeVec n) → F α ≃ F' α)
+      → MvFunctor F
+  of_equiv ⦃mfF'⦄ eqv = record {
+    map = λ α β f x. ⟦ Equiv.symm (eqv β) ⟧ (MvFunctor-map ⦃i = mfF'⦄ f (⟦ eqv α ⟧ x));
+  }
 
 -- ── rulesets
-pub ruleset simps = (Lean.Functor.Comp.run-mk, Lean.Functor.Comp.mk-run, Lean.Functor.Comp.run-map,
-    Lean.Functor.Comp.run-seq, Lean.Functor.Comp.run-pure)
+pub ruleset simps = (MvFunctor.id-map, MvFunctor.id-map')

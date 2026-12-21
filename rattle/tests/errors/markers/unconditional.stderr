@@ -1,13 +1,29 @@
-error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
-  --> unconditional.rt:15:28
-   |
-15 | fn alone(it: &(dyn Plain + Unconditional)) {}
-   |                            ^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: an `Unconditional` `dyn` needs an `Fn` trait, and no other with ghost members
-  --> unconditional.rt:17:42
-   |
-17 | fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
-   |                                          ^^^^^^^^^^^^^
+//! An impl of `Unpin` needs each `pin` field to be `Unpin`.
 
-found 2 errors
+struct Fixed;
+
+impl !Unpin for Fixed {}
+
+struct Any<T>(pin T);
+
+impl<T> Unpin for Any<T> {}
+
+enum Later {
+    Loose(Fixed),
+    Held(u8, pin Fixed),
+}
+
+impl Unpin for Later {}
+
+// These two are accepted.
+
+struct Mixed<A, B>(pin A, B);
+
+impl<A: Unpin, B> Unpin for Mixed<A, B> {}
+
+struct Loose(Fixed);
+
+impl Unpin for Loose {}

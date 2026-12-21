@@ -1,366 +1,145 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2020 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Definition of well-known power series
+-- # Prime elements in rings
 --
--- In this file we define the following power series:
---
--- * `PowerSeries.inv_units_sub`: given `u : R ˣ`, this is the series for `𝟙 / (u - x)`.
---   It is given by `∑ λ n. x ^ n /ₚ u ^ (n + 1)`.
---
--- * `PowerSeries.inv_one_sub_pow`: given a commutative ring `S` and a number `d : ℕ`,
---   `PowerSeries.inv_one_sub_pow S d` is the multiplicative inverse of `(𝟙 - X) ^ d` in
---   `(S ⟦X⟧) ˣ`. When `d` is `0`, `PowerSeries.inv_one_sub_pow S d` will just be `𝟙`. When `d` is
---   positive, `PowerSeries.inv_one_sub_pow S d` will be `∑ λ n. Nat.choose (d - 1 + n) (d - 1)`.
---
--- * `PowerSeries.sin`, `PowerSeries.cos`, `PowerSeries.exp` : power series for sin, cosine, and
---   exponential functions.
+-- This file contains lemmas about prime elements of commutative rings.
 
-use mathlib.Algebra.Algebra.Rat.RingHom
-from mathlib.Algebra.Arithmetic.Rat use Rat-has_pow_nat, has_div, has_nat_cast, has_neg, ℚ
-use mathlib.Algebra.Group.Defs.Group
-use mathlib.Algebra.Group.DivInvMonoid.DivisionMonoid
-from mathlib.Algebra.Group.Even use Evenᵖ
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
-from mathlib.Algebra.Group.Units.Defs use Units-computes
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-from mathlib.Algebra.Ring.Rat use Rat-comm_semiring
-from mathlib.Core.ByCases use apply_ite
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Instances.Parts.Data use
-    basics, linear_maps, monoid_homs, monoids_with_zero, naturals, units
+from mathlib.Algebra.Prime.Defs use Prime
+from mathlib.Algebra.Ring.Divisibility.Basic use neg-dvd
+use mathlib.Algebra.Ring.Units.IsUnit
+use mathlib.Core.Data.List.Basic.List
+from mathlib.Instances.Parts.Data use basics, finsets, lattices, rings
+use mathlib.Order.Disjoint.Disjoint
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra, CommGroup-to_division_comm_monoid, CommMagma-to_mul,
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    DivInvMonoid-to_monoid, DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, NegZeroClass-to_neg,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Pi-has_one, Ring, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, Units-group,
-    Units-monoid, add_right_comm, algebra_map, distrib_of_semiring, divp-one,
-    is_dedekind_finite_monoid, map-mul, map-neg, map-one, map-pow, map-sub, map-zero, mul-inv_rev,
-    mul-one, mul-pow, mul-sub, mul-zero, mul_assoc, mul_comm, mul_zero_class_of_semiring, neg-mul,
-    one-divp, one-mul, one-pow, pow-add, pow-one, pow-succ', pow-zero, sub-mul, sub-neg-eq-add,
-    sub-sub_cancel, sub-zero, sub_self, zero-mul, ℕ↑, -#◌, ◌/ₚ◌, ◌ˣ, ◌→*◌, ◌→+*◌, ◌→ₗ⟨◌⟩◌
+    AddGroupWithOne-to_add_group, CommMagma-to_mul, CommMonoid-to_comm_semigroup,
+    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemigroup-to_comm_magma,
+    CommSemiring-to_comm_monoid_with_zero, IsCancelMulZero,
+    IsCancelMulZero-to_is_right_cancel_mul_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZero-to_semigroup_with_zero,
+    MulZeroOneClass-to_mul_zero_class, Nat-has_add, NegZeroClass-to_neg, Ring-to_add_comm_group,
+    Semigroup-to_mul, SemigroupWithZero-to_semigroup, abs-choice, mul-one, mul_assoc, mul_comm,
+    mul_left_comm, mul_left_inj', mul_right_comm, neg-ne-zero, ∏∈, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, fun_ext, fun_ext⁻, in_eq, in_false, in_refl, in_true, out_eq, out_false,
-    propext, refl, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∙◌, ◌≡ᵖ◌, ◌≡◌,
-    ⟦◌⟧
-from mathlib.Prelude.Basic use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, if◌then◌else◌
-from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries-add_comm_monoid, MvPowerSeries-coded, MvPowerSeries-comm_ring,
-    MvPowerSeries-has_module, MvPowerSeries-has_mul, MvPowerSeries-ring, MvPowerSeries-semiring
-use mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries
-use mathlib.RingTheory.PowerSeries as Up
-from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
-from mathlib.Solve.Omega use nat_arith
-mod False where
-  pub from mathlib.Base.Primitives.False use rec
+    Coded, ap, dec, in_eq, in_ex, insert, logic, obtain, obtain₃, or_elim, refl, sym, witness₃, ℕ,
+    ∃, ∃₄, ∅, 𝟙, -◌, ◌*◌, ◌+◌, ◌^◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∪◌, ◌≡◌
+from mathlib.Prelude.Basic use DecidableEq, Disjoint, Finset, LinearOrder, Nat-decidable_eq, ♯◌
+use std.Logic.Or
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Data.Nat.Choose.Sum.Finset use sum-antidiagonal-choose-add
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose-zero_right
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-pub mod PowerSeries where
-  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C, C·, X, coeff-mk, coeff-mul, coeff-mul-C, coeff-one, coeff-succ-X-mul, coeff-succ-mul-X,
-      coeff-zero-eq-constant_coeff, coeff-zero-eq-constant_coeff_apply, coeff·, constant_coeff,
-      constant_coeff-X, constant_coeff·, ext, mk, rescale, rescale-X, rescale-mk
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use coeff, map
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Basic.Units use inv-mul_cancel_right
-  pub from mathlib.Algebra.Group.Units.Defs.Units use
-      inv-mul, inv-val, mul-inv, val-eq-one, val-inv, val-mul
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use mk_of_mul_eq_one
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const, prod-insert
+  pub from mathlib.Data.Finset.Card.Finset use card-range, card-union_of_Disjoint
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-insert_left, Disjoint-insert_right
+  pub from mathlib.Data.Finset.Insert.Finset use induction, mem-insert_of_mem, mem-insert_self
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
+      mem-union_left, mem-union_right, union_idempotent
+  pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use insert-union, union-insert
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+pub mod Prime where
+  pub from mathlib.Algebra.Prime.Defs.Prime use dvd-or-dvd, fold, ne-zero, «unfold»
 
-pub mod PowerSeries where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (u : R ˣ) where
-    -- The power series for `𝟙 / (u - x)`.
-    unfoldable pub inv_units_sub : R ⟦X⟧
-    inv_units_sub = mk λ n. 𝟙 /ₚ u ^ (n + 1)
+-- If `x * y ≡ a * ∏∈ s λ i. p i` where `p i` is always prime, then
+-- `x` and `y` can both be written as a divisor of `a` multiplied by
+-- a product over a subset of `s`
+pub mul-eq-mul-Prime-prod {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : CommMonoidWithZero R⦄ ⦃cmzR : IsCancelMulZero R⦄ {α : Type κ}
+    ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {x y a : R} {s : Finset α} {p : α → R}
+    (hp : (i : α) → i ∈ s → Prime (p i)) (hx : x * y ≡ a * ∏∈ s p)
+    → ∃₄ λ (t u : Finset α) (b c : R).
+      t ∪ u ≡ s × (Disjoint t u × (a ≡ b * c × (x ≡ b * ∏∈ t p × y ≡ c * ∏∈ u p)))
+unfolding ◌∣ᵖ◌
+mul-eq-mul-Prime-prod {R} {α} {x} {y} {a} {s} {p} hp hx =
+    Finset.induction
+      {motive = λ S.
+        (x y a : R)
+        → ((j : α) → j ∈ S → Prime (p j))
+        → x * y ≡ a * ∏∈ S p
+        → ∃₄ λ (t u : Finset α) (b c : R).
+          t ∪ u ≡ S × (Disjoint t u × (a ≡ b * c × (x ≡ b * ∏∈ t p × y ≡ c * ∏∈ u p)))}
+      (λ x y a _ h.
+        let o : Finset.prod {ι = α} ∅ p ≡ 𝟙 ⦃i = _⦄ =
+          unfold Finset.empty Finset.prod List.foldr Multiset.foldr Multiset.map Multiset.of_list
+            Multiset.prod Multiset.zero in
+          refl in
+        ∣ (∅,
+          ∣ (∅,
+            ∣ (x,
+              ∣ (y, (Finset.union_idempotent ∅, ((Disjoint.self {α = Finset α}).1 refl,
+                (sym (h ∙ ap (a *◌) o ∙ mul-one a), (sym (ap (x *◌) o ∙ mul-one x),
+                sym (ap (y *◌) o ∙ mul-one y)))))) ∣₁) ∣₁) ∣₁) ∣₁)
+      (λ i S n ih x y a q h.
+        let P : Prime (p i) = q i (Finset.mem-insert_self i S) in
+        obtain
+          (ih x y (a * p i) (λ j hj. q j (Finset.mem-insert_of_mem hj))
+            (rw (Finset.prod-insert {f = p} n, ← mul_assoc) at h))
+          λ t r. obtain r λ u r. obtain r λ b r. obtain r λ c r.
+            let (e, (D, (E, (X, Y)))) = r in
+            let nt : i ∉ t = λ m. n (rw e at (Finset.mem-union_left u m)) in
+            let nu : i ∉ u = λ m. n (rw e at (Finset.mem-union_right t m)) in
+            or_elim (Prime.dvd-or-dvd P (in_ex a (in_eq (sym E ∙ mul_comm a (p i)))))
+              (λ k.
+                let k' : ∃ λ (d : R). b ≡ p i * d = dec k in
+                obtain k' λ d z. ∣ (insert i t,
+                  ∣ (u,
+                    ∣ (d,
+                      ∣ (c, (Finset.insert-union i t u ∙ ap (λ w. insert i w) e,
+                        (Finset.Disjoint-insert_left.1 (nu, D),
+                        ((mul_left_inj' (Prime.ne-zero P)).0
+                          (E ∙ ap (◌* c) z ∙ mul_assoc (p i) d c ∙ mul_comm (p i) (d * c)),
+                        (X
+                          ∙ ap (◌* ∏∈ t p) z
+                          ∙ mul_assoc (p i) d (∏∈ t p)
+                          ∙ mul_left_comm (p i) d (∏∈ t p)
+                          ∙ ap (d *◌) (sym (Finset.prod-insert nt)),
+                        Y))))) ∣₁) ∣₁) ∣₁) ∣₁)
+              λ k.
+                let k' : ∃ λ (d : R). c ≡ p i * d = dec k in
+                obtain k' λ d z. ∣ (t,
+                  ∣ (insert i u,
+                    ∣ (b,
+                      ∣ (d, (Finset.union-insert i t u ∙ ap (λ w. insert i w) e,
+                        (Finset.Disjoint-insert_right.1 (nt, D),
+                        ((mul_left_inj' (Prime.ne-zero P)).0
+                          (E ∙ ap (b *◌) z ∙ sym (mul_assoc b (p i) d) ∙ mul_right_comm b (p i) d),
+                        (X,
+                        Y
+                          ∙ ap (◌* ∏∈ u p) z
+                          ∙ mul_assoc (p i) d (∏∈ u p)
+                          ∙ mul_left_comm (p i) d (∏∈ u p)
+                          ∙ ap (d *◌) (sym (Finset.prod-insert nu))))))) ∣₁) ∣₁) ∣₁) ∣₁)
+      s x y a hp hx
 
-    pub coeff-inv_units_sub : (n : ℕ) → coeff· n inv_units_sub ≡ 𝟙 /ₚ u ^ (n + 1)
-    unfolding inv_units_sub
-    coeff-inv_units_sub n = coeff-mk n λ n. 𝟙 /ₚ u ^ (n + 1)
+-- If `x * y ≡ a * p ^ n` where `p` is prime, then `x` and `y` can both be written
+-- as the product of a power of `p` and a divisor of `a`.
+pub mul-eq-mul-Prime-pow {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : CommMonoidWithZero R⦄ ⦃cmzR : IsCancelMulZero R⦄ {x y a p : R}
+    {n : ℕ} (hp : Prime p) (hx : x * y ≡ a * p ^ n)
+    → ∃₄ λ (i j : ℕ) (b c : R). i + j ≡ n × (a ≡ b * c × (x ≡ b * p ^ i × y ≡ c * p ^ j))
+mul-eq-mul-Prime-pow {n} hp hx =
+    obtain
+      (mul-eq-mul-Prime-prod (λ _ _. hp) (rw (← Finset.card-range n, ← Finset.prod-const) at hx))
+      λ t h. obtain₃ h λ u' b c (e, (d, (l, (f, g)))).
+        rw (l, f, g)
+          (∣ (♯ t,
+            witness₃ (♯ u') b c (rw (← Finset.card-union_of_Disjoint d, e, Finset.card-range),
+              simp (Finset.prod-const, logic) tt)) ∣₁)
 
-    pub constant_coeff-inv_units_sub : constant_coeff· inv_units_sub ≡ 𝟙 /ₚ u
-    constant_coeff-inv_units_sub = rw (← coeff-zero-eq-constant_coeff_apply,
-        Up.WellKnown.PowerSeries.coeff-inv_units_sub, pow-one u)
+pub mod Prime where
+  pub neg {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {p : α} (hp : Prime p) → Prime (- p)
+  neg {p} hp =
+      let q = Prime.unfold hp in
+      fold (neg-ne-zero.1 q.0, (λ h. q.1.0 ((IsUnit.neg_iff p).0 h),
+        λ a b d. Or.imp neg-dvd.1 neg-dvd.1 (q.1.1 a b (neg-dvd.0 d))))
 
-    pub inv_units_sub-mul-X : inv_units_sub * X ≡ inv_units_sub * C· u.val - 𝟙
-    inv_units_sub-mul-X = ext go
-      where
-        go : (n : ℕ)
-            → ⟦ coeff {R = R} n ⟧ (inv_units_sub * X)
-              ≡ ⟦ coeff {R = R} n ⟧ (inv_units_sub * ⟦ C {R = R} ⟧ u.val - 𝟙)
-        go zero =
-            rw (fun_ext⁻ (coeff-zero-eq-constant_coeff {R = R}) (inv_units_sub * X),
-                map-mul {F = R ⟦X⟧ →+* R} constant_coeff, constant_coeff-X)
-              (mul-zero _
-                ∙ sym (
-                    map-sub {F = R ⟦X⟧ →ₗ⟨ R ⟩ R} (coeff 0) _ 𝟙
-                    ∙ ap₂ ◌-◌
-                        (coeff-mul-C 0 inv_units_sub u.val
-                          ∙ ap (◌* u.val) (
-                              fun_ext⁻ (coeff-zero-eq-constant_coeff {R = R}) inv_units_sub
-                              ∙ constant_coeff-inv_units_sub
-                              ∙ one-divp u)
-                          ∙ Units.inv-mul u)
-                        (coeff-one {R = R} 0
-                          ∙ ite-eq_left_of_eq-true {α = R} {c = ◌≡ᵖ◌ {A = ℕ} 0 0}
-                              {dc = mathlib.Core.Prelude.Nat.decidable_eq 0 0} 𝟙 𝟘
-                              (propext (λ _. in_true, λ _. in_refl)))
-                    ∙ sub_self 𝟙))
-        go (suc n) =
-            coeff-succ-mul-X n _
-            ∙ coeff-inv_units_sub n
-            ∙ one-divp (u ^ (n + 1))
-            ∙ sym (Units.inv-mul_cancel_right _ u)
-            ∙ ap (◌* u.val) (
-                sym (
-                  ap (λ v. (v ⁻¹).val) (pow-succ' u (n + 1))
-                  ∙ ap (λ v. v.val)
-                      (mul-inv_rev {G = R ˣ} ⦃mG = Group.to_division_monoid⦄ u (u ^ (n + 1)))
-                  ∙ Units.val-mul ((u ^ (n + 1)) ⁻¹) (u ⁻¹))
-                ∙ sym (one-divp (u ^ (suc n + 1))))
-            ∙ sym (
-                map-sub {F = R ⟦X⟧ →ₗ⟨ R ⟩ R} (coeff (suc n)) _ 𝟙
-                ∙ ap₂ ◌-◌
-                    (coeff-mul-C (suc n) _ u.val ∙ ap (◌* u.val) (coeff-inv_units_sub (suc n))) h
-                ∙ sub-zero _)
-          where
-            h : ⟦ coeff {R = R} (suc n) ⟧ 𝟙 ≡ 𝟘
-            h = rw (coeff-one {R = R} (suc n)) (
-                ite-eq_right_of_eq-false {α = R} {c = ◌≡ᵖ◌ {A = ℕ} (suc n) 0}
-                  {dc = mathlib.Core.Prelude.Nat.decidable_eq (suc n) 0} 𝟙 𝟘
-                  (propext (λ e. absurd (omega nat_arith), λ f. absurd (out_false f))))
-
-    pub inv_units_sub-mul-sub : inv_units_sub * (C· u.val - X) ≡ 𝟙
-    inv_units_sub-mul-sub = simp (mul-sub {α = R ⟦X⟧} _,
-        Up.WellKnown.PowerSeries.inv_units_sub-mul-X, sub-sub_cancel {G = R ⟦X⟧} _)
-
-  pub map-inv_units_sub {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄
-      (f : R →+* S) (u : R ˣ)
-      → ⟦ map f ⟧ (inv_units_sub u)
-        ≡ inv_units_sub (⟦ Units.map (MonoidHom.of_class {M = R} {N = S} f) ⟧ u)
-  unfolding MonoidHom.mk' MvPowerSeries.map coeff map Units.map
-  map-inv_units_sub {R} {S} f u =
-      ext
-        λ _. simp (coeff-inv_units_sub, one-divp, ← map-pow {G = R ˣ} {H = S ˣ} {F = R ˣ →* S ˣ} _)
-
-  mod _ {ℓ} (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ where
-    -- (1 + X + X^2 + ...) * (1 - X) = 1.
-    --
-    -- Note that the power series 1 + X + X ^ 2 + ⋯ is written as `PowerSeries.mk 𝟙` where `𝟙` is
-    -- the constant function so that `PowerSeries.mk 𝟙` is the power series with all coefficients
-    -- equal to one.
-    pub mk-one-mul-one-sub-eq-one : mk {R = S} 𝟙 * (𝟙 - X) ≡ 𝟙
-    mk-one-mul-one-sub-eq-one = rw (mul_comm (mk {R = S} 𝟙) (𝟙 - X)) (ext go)
-      where
-        split : (n : ℕ) → coeff· n ((𝟙 - X) * mk {R = S} 𝟙) ≡ 𝟙 - coeff· n (X * mk {R = S} 𝟙)
-        split n = rw (sub-mul {α = S ⟦X⟧}, map-sub {F = S ⟦X⟧ →ₗ⟨ S ⟩ S} (coeff n),
-            one-mul {M = S ⟦X⟧} (mk 𝟙), coeff-mk {R = S} n 𝟙)
-
-        go : (n : ℕ) → coeff· n ((𝟙 - X) * mk {R = S} 𝟙) ≡ coeff· n 𝟙
-        go zero =
-            let h : coeff· {R = S} 0 𝟙 ≡ 𝟙 = rw (coeff-one,
-              ite-eq_left_of_eq-true {α = S} 𝟙 𝟘 (propext (λ _. in_true, λ _. in_refl))) in
-            rw (h, split 0, coeff-zero-eq-constant_coeff_apply,
-              map-mul {F = S ⟦X⟧ →+* S} constant_coeff _ _, constant_coeff-X {R = S},
-              zero-mul {M₀ = S}, sub-zero {G = S})
-        go (suc n) =
-            let h : coeff· {R = S} (n + 1) 𝟙 ≡ 𝟘 = rw (coeff-one,
-              ite-eq_right_of_eq-false {α = S} 𝟙 𝟘 (
-                propext (λ e. in_false (Nat.succ-ne-zero n (out_eq e)),
-                  λ e. False.rec (λ _. El (suc n ≡ᵖ 0)) e))) in
-            rw (h, split (n + 1), coeff-succ-X-mul {R = S} n _, coeff-mk {R = S} n 𝟙,
-              sub_self {G = S})
-
-    -- (1 - X + X ^ 2 - ...) * (1 + X) = 1.
-    --
-    -- This is the image of `mk-one-mul-one-sub-eq-one` under `PowerSeries.rescale (- 𝟙)`.
-    pub mk-neg-one-pow-mul-one-add-eq-one : mk {R = S} ((- 𝟙) ^◌) * (𝟙 + X) ≡ 𝟙
-    mk-neg-one-pow-mul-one-add-eq-one =
-        let r = rescale {R = S} (- 𝟙) in
-        let o = 𝟙 {α = S ⟦X⟧} in
-        let this : ⟦ r ⟧ (mk 𝟙 * (o - X)) ≡ ⟦ r ⟧ o = ap ⟦ r ⟧ mk-one-mul-one-sub-eq-one in
-        simp (map-mul {N = S ⟦X⟧} r (mk 𝟙) (o - X), rescale-mk {R = S} 𝟙 (- 𝟙),
-            λ (n : ℕ). mul-one {M = S} ((- 𝟙) ^ n), map-sub {H = S ⟦X⟧} r o X,
-            map-one {M = S ⟦X⟧} {N = S ⟦X⟧} r, rescale-X {A = S} (- 𝟙),
-            map-neg {G = S} {H = S ⟦X⟧} C 𝟙, map-one {M = S} {N = S ⟦X⟧} C, neg-mul o X,
-            one-mul (X {R = S}), sub-neg-eq-add o X)
-          at this
-
-  -- Note that `PowerSeries.mk 𝟙` is the constant function `𝟙` so the power series 1 + X + X ^
-  -- 2 + ⋯. This theorem states that for any `d : ℕ`, (1 + X + X ^ 2 + ⋯) ^ (d + 1) in S⟦X⟧ is equal
-  -- to the power series `PowerSeries.mk λ n. ℕ↑ (Nat.choose (d + n) d)`.
-  pub mk-one-pow-eq-mk-choose-add {ℓ} : (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (d : ℕ)
-      → mk {R = S} 𝟙 ^ (d + 1) ≡ mk λ n. ℕ↑ (Nat.choose (d + n) d)
-  mk-one-pow-eq-mk-choose-add S zero = ext λ m.
-      ap (λ x. ⟦ coeff {R = S} m ⟧ x) (pow-one (mk {R = S} 𝟙))
-      ∙ coeff-mk m 𝟙
-      ∙ sym (
-          coeff-mk m (λ n. ℕ↑ {R = S} (Nat.choose (0 + n) 0))
-          ∙ ap (ℕ↑ {R = S}) (Nat.choose-zero_right (0 + m))
-          ∙ Nat.cast-one)
-  mk-one-pow-eq-mk-choose-add S (suc d) = ext λ n.
-      ap (λ x. ⟦ coeff {R = S} n ⟧ x)
-        (pow-add (mk {R = S} 𝟙) (d + 1) 1
-          ∙ ap₂ ◌*◌ (mk-one-pow-eq-mk-choose-add S d) (pow-one _)
-          ∙ mul_comm _ _)
-      ∙ coeff-mul n (mk {R = S} 𝟙) (mk {R = S} λ n. ℕ↑ (Nat.choose (d + n) d))
-      ∙ Finset.sum_congr refl (λ x _.
-        ap₂ ◌*◌ (coeff-mk x.0 𝟙) (coeff-mk x.1 λ n. ℕ↑ (Nat.choose (d + n) d)) ∙ one-mul _)
-      ∙ sym (Nat.cast-sum {R = S} (antidiagonal n) λ ij. Nat.choose (d + ij.1) d)
-      ∙ ap (ℕ↑ {R = S}) (
-          Finset.sum-antidiagonal-choose-add d n
-          ∙ ap (λ m. Nat.choose m (d + 1)) (add_right_comm d n 1))
-      ∙ sym (coeff-mk n λ n. ℕ↑ (Nat.choose (suc d + n) (suc d)))
-
-  mod _ {ℓ} (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ where
-    -- Given a natural number `d : ℕ` and a commutative ring `S`, `inv_one_sub_pow S d` is
-    -- the multiplicative inverse of `(𝟙 - X) ^ d` in `(S ⟦X⟧) ˣ`. When `d` is `0`,
-    -- `inv_one_sub_pow S d` will just be `𝟙`. When `d` is positive,
-    -- `inv_one_sub_pow S d` will be the power series
-    -- `PowerSeries.mk λ n. Nat.choose (d - 1 + n) (d - 1)`.
-    unfoldable pub inv_one_sub_pow : ℕ → S ⟦X⟧ ˣ
-    inv_one_sub_pow n = elim n [
-      | zero ↦ 𝟙
-      | suc d ↦ record {
-        val = mk λ n. ℕ↑ (Nat.choose (d + n) d);
-        inv = (𝟙 - X) ^ (d + 1);
-        val_inv' =
-            rw (← mk-one-pow-eq-mk-choose-add, ← mul-pow {M = S ⟦X⟧} _, mk-one-mul-one-sub-eq-one,
-                one-pow {M = S ⟦X⟧} (d + 1))
-              in_refl;
-        inv_val' =
-            rw (← mk-one-pow-eq-mk-choose-add, ← mul-pow {M = S ⟦X⟧} _, mul_comm {G = S ⟦X⟧} _,
-                mk-one-mul-one-sub-eq-one, one-pow {M = S ⟦X⟧} (d + 1))
-              in_refl;
-      }
-    ]
-
-    pub inv_one_sub_pow-zero : inv_one_sub_pow 0 ≡ 𝟙
-    unfolding inv_one_sub_pow
-    inv_one_sub_pow-zero = refl
-
-    pub inv_one_sub_pow-val-eq-mk-sub-one-add-choose_of_pos :
-        (d : ℕ) (h : 0 < d) → (inv_one_sub_pow d).val ≡ mk λ n. ℕ↑ (Nat.choose (d - 1 + n) (d - 1))
-    unfolding Nat.sub inv_one_sub_pow
-    inv_one_sub_pow-val-eq-mk-sub-one-add-choose_of_pos zero h = absurd (omega nat_arith)
-    inv_one_sub_pow-val-eq-mk-sub-one-add-choose_of_pos (suc d) h = refl
-
-    pub inv_one_sub_pow-val-succ-eq-mk-add-choose :
-        (d : ℕ) → (inv_one_sub_pow (d + 1)).val ≡ mk λ n. ℕ↑ (Nat.choose (d + n) d)
-    unfolding inv_one_sub_pow
-    inv_one_sub_pow-val-succ-eq-mk-add-choose d = refl
-
-    pub inv_one_sub_pow-val-one-eq-inv_unit_sub-one : (inv_one_sub_pow 1).val ≡ inv_units_sub 𝟙
-    unfolding inv_one_sub_pow inv_units_sub
-    inv_one_sub_pow-val-one-eq-inv_unit_sub-one = ap mk (
-        fun_ext
-          λ n. rw (Nat.choose-zero_right, Nat.cast-one {R = S}, one-pow {M = S ˣ}, divp-one) refl)
-
-    -- The theorem `mk-one-mul-one-sub-eq-one` implies that `𝟙 - X` is a unit
-    -- in `S ⟦X⟧` whose inverse is the power series 1 + X + X ^ 2 + ⋯. This theorem states that for
-    -- any `d : ℕ`, `inv_one_sub_pow S d` is equal to (1 - X)⁻¹ ^ d.
-    pub inv_one_sub_pow-eq-inv-one-sub-pow : (d : ℕ)
-        → inv_one_sub_pow d
-          ≡ (Units.mk_of_mul_eq_one
-              (𝟙 - X)
-              (mk 𝟙)
-              (in_eq (mul_comm (𝟙 - X) (mk 𝟙) ∙ mk-one-mul-one-sub-eq-one S))) ⁻¹
-            ^ d
-    unfolding inv_one_sub_pow Units.mk_of_mul_eq_one Units-computes
-    inv_one_sub_pow-eq-inv-one-sub-pow zero = sym (pow-zero _)
-    inv_one_sub_pow-eq-inv-one-sub-pow (suc d) = sym (
-        DivisionMonoid.inv-eq_of_mul _ (inv_one_sub_pow (d + 1))
-          (simp (← Units.val-eq-one) (Units.inv-val (inv_one_sub_pow (d + 1)))))
-
-    pub inv_one_sub_pow-inv-eq-one-sub-pow : (d : ℕ) → (inv_one_sub_pow d).inv ≡ (𝟙 - X) ^ d
-    unfolding inv_one_sub_pow
-    inv_one_sub_pow-inv-eq-one-sub-pow zero = sym (pow-zero (𝟙 - X))
-    inv_one_sub_pow-inv-eq-one-sub-pow (suc _) = refl
-
-    pub inv_one_sub_pow-inv-zero-eq-one : (inv_one_sub_pow 0).inv ≡ 𝟙
-    unfolding inv_one_sub_pow
-    inv_one_sub_pow-inv-zero-eq-one = refl
-
-    pub mk-add-choose-mul-one-sub-pow-eq-one :
-        (d : ℕ) → mk {R = S} (λ n. ℕ↑ (Nat.choose (d + n) d)) * (𝟙 - X) ^ (d + 1) ≡ 𝟙
-    unfolding inv_one_sub_pow
-    mk-add-choose-mul-one-sub-pow-eq-one d = Units.val-inv (inv_one_sub_pow (d + 1))
-
-    pub inv_one_sub_pow-add :
-        (d e : ℕ) → inv_one_sub_pow (d + e) ≡ inv_one_sub_pow d * inv_one_sub_pow e
-    inv_one_sub_pow-add d e =
-        simp Up.WellKnown.PowerSeries.inv_one_sub_pow-eq-inv-one-sub-pow
-          (simp (pow-add {M = S ⟦X⟧ ˣ} _))
-
-    pub one-sub-pow-mul-inv_one_sub_pow-val-add-eq-inv_one_sub_pow-val :
-        (d e : ℕ) → (𝟙 - X) ^ e * (inv_one_sub_pow (d + e)).val ≡ (inv_one_sub_pow d).val
-    unfolding Units-computes
-    one-sub-pow-mul-inv_one_sub_pow-val-add-eq-inv_one_sub_pow-val d e =
-        let w = inv_one_sub_pow in
-        simp (← inv_one_sub_pow-inv-eq-one-sub-pow e, inv_one_sub_pow-add d e,
-          mul_comm (w e ⁻¹).val ((w d).val * (w e).val), mul_assoc (w d).val (w e).val (w e ⁻¹).val,
-          Units.mul-inv (w e), mul_comm (w d).val 𝟙, one-mul (w d).val)
-
-    pub one-sub-pow-add-mul-inv_one_sub_pow-val-eq-one-sub-pow :
-        (d e : ℕ) → (𝟙 - X) ^ (d + e) * (inv_one_sub_pow e).val ≡ (𝟙 - X) ^ d
-    one-sub-pow-add-mul-inv_one_sub_pow-val-eq-one-sub-pow d e = rw (pow-add {M = S ⟦X⟧},
-        ← Up.WellKnown.PowerSeries.inv_one_sub_pow-inv-eq-one-sub-pow _ e,
-        Units.inv-mul_cancel_right {α = S ⟦X⟧})
-
-  mod _ {ℓ} (A : Type ℓ) ⦃rA : Ring A⦄ ⦃algA : Algebra ℚ A⦄ where
-    -- Power series for the sine function at zero.
-    unfoldable pub sin : A ⟦X⟧
-    sin = mk λ n. if Evenᵖ n then 𝟘 else ⟦ algebra_map ℚ A ⟧ ((-# 1) ^ (n / 2) / ℕ↑ (n !))
-
-    -- Power series for the cosine function at zero.
-    unfoldable pub cos : A ⟦X⟧
-    cos = mk λ n. if Evenᵖ n then ⟦ algebra_map ℚ A ⟧ ((-# 1) ^ (n / 2) / ℕ↑ (n !)) else 𝟘
-
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {A' : Type κ} ⦃cA' : Coded A'⦄ ⦃rA : Ring A⦄
-      ⦃rA' : Ring A'⦄ ⦃algA : Algebra ℚ A⦄ ⦃algA' : Algebra ℚ A'⦄ (f : A →+* A') where
-    pub map-sin : ⟦ map f ⟧ (sin A) ≡ sin A'
-    unfolding MvPowerSeries.map sin coeff map
-    map-sin = ext λ n. simp (coeff-mk, apply_ite ⟦ f ⟧, map-zero {M = A} {N = A'} {F = A →+* A'},
-        RingHom.map-Rat-algebra_map {R = A} {S = A'})
-
-    pub map-cos : ⟦ map f ⟧ (cos A) ≡ cos A'
-    unfolding MvPowerSeries.map cos coeff map
-    map-cos = ext λ n. simp (coeff-mk, apply_ite ⟦ f ⟧,
-        RingHom.map-Rat-algebra_map {R = A} {S = A'}, map-zero {M = A} {N = A'} {F = A →+* A'})
-
--- ── rulesets
-pub ruleset simps = (PowerSeries.coeff-inv_units_sub, PowerSeries.constant_coeff-inv_units_sub,
-    PowerSeries.inv_units_sub-mul-X, PowerSeries.inv_units_sub-mul-sub, PowerSeries.map-sin,
-    PowerSeries.map-cos)
+  pub abs {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ ⦃oα : LinearOrder α⦄ {p : α} (hp : Prime p)
+      → Prime (∣ p ∣)
+  abs {p} hp = or_elim (abs-choice p) (λ h. rw h hp) λ h. rw h (neg hp)

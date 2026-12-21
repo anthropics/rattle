@@ -1,204 +1,294 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The directory of a checked file: where each item begins, and what it needs.
+//! A checked file from outside: lines that begin `--@ `, a body, and the sums that seal them.
 
-use crate::bytes::{Reader, put_str, put_uint};
+use crate::checksum::Xxh64;
 
-const MAGIC: &[u8; 4] = b"ADR2";
+/// The format's version: bumped whenever the layout or the meaning of a loaded item
+/// changes. Part of the `kernel` line. (Not for a new key in the reports of the holes line, a new word of an `asked` line, or the word `alone` in a limits line: antt alone reads those, and
+/// the `kernel` line holds the build too, so no build reads another's.)
+/// (37 named two layouts, one after the other. So did 41, within one afternoon. 42: a row of the interface says whether it is an axiom, `"axiom"`. 43: a note of the notes line has its kind. 44: the `--@ warnings` line. 45: the directory behind the items, and its `--@ directory` line. 47: an item of the `--@ warnings` line may have two more entries. 52: the `--@ rests-on` line and the reads that hold it. 53: a module that was not admitted whole has a file, with rows that stand for nothing in the kernel and the `--@ skipped` and `--@ refused` lines. 56: compiled functions are the new compiler of matches'. 62: a word of the `--@ imports-written` line may be a path and a module. 63: a definition's type is written ahead of its body, and the directory says what a definition needs by its statement. 64: the directory lists other modules' types too. 65: a part states what each item rests on, and may leave a body out. 68: a row says whether it is marked `pattern`. 69: so does what a table says of a name. 72: a word of the `--@ imports-written` line may be a path and what it meant among mounts. 73: a derived entry lists `Below.0`. 74: a word of the `--@ imports-written` line may be a child and the library mounted there. 76: or a module that could not be had. 78: a name has `◌` for a hole and no marks of an escape. 80: a `passes` line says whether its row denotes an item or a module. 81: a node's record may be marked as its item's own, and records stand in the order of a walk. 82: a sort's derived entry names `set_by_fields`, `"isSet"`. 83: the interface has no `members`. 84: a derived entry names `discrete_by_fields`, `"discrete"`. 85: a position of a `telescope` may be an instance's, and a row says whether it is marked `instance`. 86: a segment of a name that antt made begins with `@`, and the key `Below.0` is `belows`. 87: the `asked`, `not-had`, `applies` and `covers` lines, and the paths behind a `written` line's `-`. 88: the `tactics` line. 90: `..` under `at` and `taken-at`. 91: `"args:N"` in `determined` is a set of later positions, a bit for each, and a constructor's row has it too. 95: `blocks`, the named blocks of a module. The numbers are given out once each, and a landing never leaves the number at or below what it was.)
+pub const FORMAT: u32 = 98;
 
-/// What kind of kernel item an entry of a [`Directory`] is of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// with its place among the module's definitions (`antt_elab::session::numbered`)
-    Definition(u32),
-    Data,
-    Record,
+/// The first line of a cache entry that says "this module is elaborated from source" (no
+/// artifact could be written for it at this source hash): `--@ antt-source-only <FORMAT>`, then the kernel
+/// and source lines as in an artifact.
+pub const SOURCE_ONLY_MARK: &str = "--@ antt-source-only";
+
+/// Which key of `Header::json`'s object gives what each kind of header line states: the line's word behind `--@ `, and the key. Every kind of line that
+/// `Header::parse` reads is here, so a reader who holds two objects to one another misses no line. `docs/tooling.md` has the table, and
+/// `crates/antt/tests/cli_print_json.rs` holds the files that antt writes, the table and the page to one another.
+/// Its order is the order of the lines in a file ([`crate::head::Stated::lines`]).
+pub const LINE_KEYS: [(&str, &str); 47] = [
+    ("antt-checked", "format"),
+    ("seal", "seal"),
+    ("antt-source-only", "format"),
+    ("kernel", "kernel"),
+    ("module", "module"),
+    ("library", "library"),
+    ("source", "source"),
+    ("why", "why"),
+    ("part", "part"),
+    ("content", "content"),
+    ("exports", "tables"),
+    ("shows", "sections"),
+    ("import", "imports"),
+    ("saw", "saw"),
+    ("stands", "stands"),
+    ("written", "written"),
+    ("passes", "passes"),
+    ("applies", "applies"),
+    ("covers", "covers"),
+    ("reaches", "reaches"),
+    ("unowned", "unowned"),
+    ("over-parts", "over_parts"),
+    ("imports-written", "imports_written"),
+    ("not-had", "not_had"),
+    ("asked", "asked"),
+    ("declarations", "declarations"),
+    ("limits", "made_under"),
+    ("natives", "natives"),
+    ("walked", "walked"),
+    ("paths", "paths"),
+    ("unused", "unused_use"),
+    ("warnings", "header_warnings"),
+    ("tactics", "tactic_calls"),
+    ("handles", "handles"),
+    ("holes", "holes"),
+    ("axioms", "axioms"),
+    ("rests-on", "rests_on"),
+    ("skipped", "skipped_declarations"),
+    ("refused", "refused_declarations"),
+    ("notes", "notes"),
+    ("reads", "reads"),
+    ("items", "items"),
+    ("directory", "sections"),
+    ("head", "head"),
+    ("interface", "interface"),
+    ("digest", "digest"),
+    ("body", "sections"),
+];
+
+/// The format's number that a cached file states on its first line, a checked file's or a source-only mark's, whichever build and format wrote it. `None`: it is
+/// neither, or states no such number. For whoever is refused a file (`Header::parse`) and wants to tell a file of another format from a damaged one without reading the refusal's words.
+pub fn stated_format(bytes: &[u8]) -> Option<u32> {
+    let line = bytes.split(|&b| b == b'\n').next()?;
+    let stated = (line.strip_prefix(b"--@ antt-checked ")).or_else(|| {
+        line.strip_prefix(SOURCE_ONLY_MARK.as_bytes())?
+            .strip_prefix(b" ")
+    })?;
+    std::str::from_utf8(stated).ok()?.trim().parse().ok()
 }
 
-/// One kernel item of a checked file's body.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    /// the byte of the items' stretch at which it begins (`antt_text::binary::Opened`)
-    pub begins: usize,
-    /// the kernel's name for it; a data declaration's is its first sort's (`antt_elab::artifact::item_name`)
-    pub name: String,
-    pub kind: Kind,
-    /// the items of this file that it needs, by their numbers in the body, rising
-    pub here: Vec<u32>,
-    /// the items of other modules that it needs, by their numbers in [`Directory::outside`], rising
-    pub outside: Vec<u32>,
-    /// of the definition that holds a sealed constant's body
-    pub statement: Option<Statement>,
+/// sha256 of some bytes, as `sha256:<hex>`.
+pub fn sha256(bytes: &[u8]) -> String {
+    let mut h = crate::hash::Sha256::new();
+    h.bytes(bytes);
+    format!("sha256:{}", h.finish().to_hex())
 }
 
-/// What a definition needs that enters by its type alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Statement {
-    /// As [`Entry::here`] and [`Entry::outside`], without what only its body mentions, and with the axioms of `rests_on` that a module declares.
-    pub here: Vec<u32>,
-    pub outside: Vec<u32>,
-    /// the axioms that it rests on, by the kernel's names, sorted
-    pub rests_on: Vec<String>,
+/// A module's CONTENT hash: of all that a reader of the module can see of it, and of nothing else. That is what it
+/// shows of its rows and items (`shows`: the list of `shows` as the file holds it, `encode_reads`) and its whole
+/// table's hash (`whole_table`: `shallow_exports_hash`), which settles the `pub` view's too. It seals the list in the
+/// file, and tells a run whether a module shows what it showed before. (Until format 35 its readers' `--@ import` and
+/// `--@ saw` lines recorded it.) It does not move when the file is written again with
+/// other lines about other modules or other limits, nor for a comment or a position.
+pub fn content_hash(whole_table: &str, shows: &[u8]) -> String {
+    let mut h = crate::hash::Sha256::new();
+    h.bytes(b"antt-content-2");
+    h.bytes(whole_table.as_bytes());
+    h.bytes(shows);
+    format!("sha256:{}", h.finish().to_hex())
 }
 
-/// The directory of one checked file.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Directory {
-    /// the body's items, in the body's order
-    pub items: Vec<Entry>,
-    /// the modules that own what stands in `outside`, sorted
-    pub modules: Vec<String>,
-    /// every item of another module that an item of this file needs: its module, by its number in `modules`, and its name
-    /// ([`Entry::name`]); sorted
-    pub outside: Vec<(u32, String)>,
+/// [`crate::head::Stated::content`] without a part's seal.
+pub fn as_the_file_states(content: &str) -> &str {
+    content.split_once('+').map_or(content, |it| it.0)
 }
 
-impl Directory {
-    pub fn encode(&self) -> Vec<u8> {
-        let mut out = MAGIC.to_vec();
-        put_uint(&mut out, self.modules.len() as u64);
-        for module in &self.modules {
-            put_str(&mut out, module);
+/// How many bytes at the end of a file's body region its two lists take, read off its header lines one at a time: what
+/// the module shows (`--@ shows`), then its reads (`--@ reads complete`). A line of another kind, or one that states no
+/// number, changes nothing.
+#[derive(Clone, Copy, Default)]
+pub struct Lists {
+    pub shows: usize,
+    pub reads: usize,
+}
+
+impl Lists {
+    pub fn note(&mut self, line: &[u8]) {
+        let number = |word: Option<&[u8]>| std::str::from_utf8(word?).ok()?.trim().parse().ok();
+        if let Some(stated) = line.strip_prefix(b"--@ shows ") {
+            self.shows = number(Some(stated)).unwrap_or(self.shows);
+        } else if let Some(stated) = line.strip_prefix(b"--@ reads complete ") {
+            self.reads = number(stated.split(|&b| b == b' ').nth(1)).unwrap_or(self.reads);
         }
-        put_uint(&mut out, self.outside.len() as u64);
-        for (module, name) in &self.outside {
-            put_uint(&mut out, u64::from(*module));
-            put_str(&mut out, name);
+    }
+
+    /// The parts of the body region `body` that the `--@ digest` line covers: what stands before the list of what the
+    /// module shows, and what stands after it. (All of it, if the lines claim more than there is.)
+    pub fn around_what_is_shown(self, body: &[u8]) -> [&[u8]; 2] {
+        let end = body.len().checked_sub(self.reads);
+        match end.and_then(|end| Some((end.checked_sub(self.shows)?, end))) {
+            Some((from, end)) => [&body[..from], &body[end..]],
+            None => [body, &[]],
         }
-        put_uint(&mut out, self.items.len() as u64);
-        for item in &self.items {
-            put_uint(&mut out, item.begins as u64);
-            put_str(&mut out, &item.name);
-            // (0: a data declaration; 1: a record; from 2 on: a definition's place and 2)
-            put_uint(
-                &mut out,
-                match item.kind {
-                    Kind::Data => 0,
-                    Kind::Record => 1,
-                    Kind::Definition(place) => u64::from(place) + 2,
-                },
-            );
-            put_uint(&mut out, u64::from(item.statement.is_some()));
-            let alone = (item.statement.iter()).flat_map(|s| [&s.here, &s.outside]);
-            for needs in [&item.here, &item.outside].into_iter().chain(alone) {
-                put_uint(&mut out, needs.len() as u64);
-                for need in needs {
-                    put_uint(&mut out, u64::from(*need));
+    }
+}
+
+/// Where the line of `bytes` that begins at `pos` ends: behind its newline, or where `bytes` ends if it has none.
+pub fn line_end(bytes: &[u8], pos: usize) -> usize {
+    // (An interface line is long. Each block is gone through to its end, with no way out in the middle, so that the compiler compares many bytes at once.)
+    let without = (bytes[pos..].as_chunks::<64>().0.iter())
+        .take_while(|block| !block.iter().fold(false, |found, &b| found | (b == b'\n')))
+        .count();
+    let from = pos + 64 * without;
+    let newline = bytes[from..].iter().position(|&b| b == b'\n');
+    newline.map_or(bytes.len(), |at| from + at + 1)
+}
+
+/// The digest an artifact's `--@ digest` line carries: the checksum (`crate::checksum`) of the file with that one
+/// header line left out (the `--@ digest …` line among the leading `--@ ` lines — `Header::parse`
+/// admits only one; the header ends at the `--@ body` line), and, since format 26, without the list of what the module
+/// shows. That list is under the content hash ([`content_hash`]), which stands in the head, and is held to it when it is
+/// read ([`crate::head::Stated::parsed_shows`]): a load does not read it, and so does not pay for it. The rest of the body is
+/// hashed whatever bytes it holds. One function of the file's bytes.
+pub fn digest_of(bytes: &[u8]) -> String {
+    // (two writers make this sum by themselves, piece by piece: `sealed`, and `Pack::encode` for a file of records.
+    // The three change together)
+    let mut h = Xxh64::new();
+    let mut pos = 0;
+    let mut skipped = false;
+    let mut lists = Lists::default();
+    while pos < bytes.len() && bytes[pos..].starts_with(b"--@ ") {
+        let end = line_end(bytes, pos);
+        let line = &bytes[pos..end];
+        let is_body_line = line.starts_with(b"--@ body ");
+        if !skipped && line.starts_with(b"--@ digest ") {
+            skipped = true;
+        } else {
+            h.update(line);
+            lists.note(line);
+        }
+        pos = end;
+        if is_body_line {
+            break;
+        }
+    }
+    for part in lists.around_what_is_shown(&bytes[pos..]) {
+        h.update(part);
+    }
+    written(h)
+}
+
+/// A checksum as a `head` or `digest` line carries it.
+pub fn written(h: Xxh64) -> String {
+    format!("xxh64:{:016x}", h.finish())
+}
+
+/// The first two lines of a checked file, by which it is told from any other: the second, `seal`, has the SHA-256 of all that the file says. The writer alone makes it. (An author can write two
+/// texts whose files have one checksum, and can have a file hold another's lines further down. Nothing of theirs stands before this line.)
+pub fn seal_of(bytes: &[u8]) -> Option<&[u8]> {
+    let second = line_end(bytes, 0);
+    (bytes[second..].starts_with(b"--@ seal ")).then(|| &bytes[..line_end(bytes, second)])
+}
+
+const HEAD_KEY: &[u8] = b"\n--@ head ";
+
+/// The `head` line of a checked file, or of its head alone: the checksum of all that stands before it.
+pub fn head_line(bytes: &[u8]) -> Option<&[u8]> {
+    let at = 1 + (bytes.windows(HEAD_KEY.len())).position(|w| w == HEAD_KEY)?;
+    bytes[at..].split(|&b| b == b'\n').next()
+}
+
+/// Whether `head` ([`head_of`]) has the checksum that its last line states.
+pub fn has_its_sum(head: &[u8]) -> bool {
+    let line = head_line(head).unwrap_or_default();
+    let before = head.len().saturating_sub(line.len() + 1);
+    line.strip_prefix(&HEAD_KEY[1..]) == Some(head_digest_of(&head[..before]).as_bytes())
+}
+
+/// The head of a file: its bytes up to the end of its `head` line. No more is read than the blocks that hold them. A file with no such line is given whole.
+pub fn head_of(mut file: impl std::io::Read) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    const KEY: &[u8] = HEAD_KEY;
+    // (`from`: where the search goes on: at the key, once it is found, until its line's end has been read)
+    // (room for the first block at once: a vector that grows from nothing is filled in many short reads)
+    let (mut bytes, mut block, mut from) = (Vec::with_capacity(8 << 10), 8 << 10, 0);
+    loop {
+        let got = (&mut file).take(block).read_to_end(&mut bytes)?;
+        match (bytes[from..].windows(KEY.len())).position(|w| w == KEY) {
+            Some(at) => {
+                from += at;
+                if let Some(end) = bytes[from + 1..].iter().position(|&b| b == b'\n') {
+                    bytes.truncate(from + 1 + end + 1);
+                    // (a graph holds thousands of these, and most heads are shorter than the first block)
+                    crate::bytes::fit(&mut bytes);
+                    return Ok(bytes);
                 }
             }
-            if let Some(statement) = &item.statement {
-                put_uint(&mut out, statement.rests_on.len() as u64);
-                for axiom in &statement.rests_on {
-                    put_str(&mut out, axiom);
-                }
-            }
+            // (the key may lie across two blocks)
+            None => from = bytes.len().saturating_sub(KEY.len() - 1),
         }
-        out
+        if got == 0 {
+            return Ok(bytes);
+        }
+        block *= 2;
     }
+}
 
-    /// Which of the file's items MAY REST on something that is marked: an item one of whose needs in another module `marked` says yes of (asked by that
-    /// module's name and the item's), or one of whose needs in this file may rest so. By the items' numbers in the body.
-    ///
-    /// What an item needs holds all that it mentions, so an item that truly rests on a marked one is among these. Needs hold partners too, so the answer may hold more.
-    pub fn may_rest(&self, marked: &dyn Fn(&str, &str) -> bool) -> Vec<bool> {
-        let beyond: Vec<bool> = (self.outside.iter())
-            .map(|(module, name)| marked(&self.modules[*module as usize], name))
-            .collect();
-        // (needs may run in a circle, so the marks are carried back along them, each item once)
-        let mut needed_by: Vec<Vec<u32>> = vec![Vec::new(); self.items.len()];
-        for (k, item) in self.items.iter().enumerate() {
-            for &j in &item.here {
-                needed_by[j as usize].push(k as u32);
-            }
-        }
-        let mut may = vec![false; self.items.len()];
-        let mut todo: Vec<u32> = (self.items.iter().enumerate())
-            .filter(|(_, item)| item.outside.iter().any(|&o| beyond[o as usize]))
-            .map(|(k, _)| k as u32)
-            .collect();
-        while let Some(k) = todo.pop() {
-            if !std::mem::replace(&mut may[k as usize], true) {
-                todo.extend(&needed_by[k as usize]);
-            }
-        }
-        may
-    }
+/// The digest an artifact's `--@ head` line carries (format 25): the checksum of the lines before it, which are all of the
+/// header but the interface line. `head` is those lines' bytes.
+pub fn head_digest_of(head: &[u8]) -> String {
+    let mut h = Xxh64::new();
+    h.update(head);
+    written(h)
+}
 
-    /// The directory that `bytes` hold. It is held to its own shape: every number that points into a list points at an entry of it.
-    pub fn decode(bytes: &[u8]) -> Result<Directory, String> {
-        let mut r = Reader { bytes, pos: 0 };
-        if r.take(4)? != MAGIC {
-            return Err("the directory does not begin with ADR2: the file is damaged".into());
+/// The file whose header lines are `lines` (all but the `head`, `digest` and `body` lines, the format's first) and whose
+/// body is `body`: the `seal` line ([`seal_of`]) is made anew; the interface line is put after the others, behind the `head` line that seals them; then the
+/// `digest` line ([`digest_of`]) and the `body` line.
+pub fn sealed(lines: &str, body: &[u8]) -> Vec<u8> {
+    let said = (lines.split_inclusive('\n')).filter(|l| !l.starts_with("--@ seal "));
+    let (interface, mut head): (Vec<&str>, Vec<&str>) =
+        said.partition(|l| l.starts_with("--@ interface "));
+    let mut hash = crate::hash::Sha256::new();
+    (head.iter().chain(&interface)).for_each(|line| hash.str(line));
+    hash.bytes(body);
+    let seal = format!("--@ seal {}\n", hash.finish().to_hex());
+    head.insert(head.len().min(1), &seal);
+    let mut out = head.concat();
+    out += &format!("--@ head {}\n", head_digest_of(out.as_bytes()));
+    out += &interface.concat();
+    let body_line = format!("--@ body {}\n", body.len());
+    let mut h = Xxh64::new();
+    h.update(out.as_bytes());
+    h.update(body_line.as_bytes());
+    let mut lists = Lists::default();
+    head.iter().for_each(|line| lists.note(line.as_bytes()));
+    for part in lists.around_what_is_shown(body) {
+        h.update(part);
+    }
+    out += &format!("--@ digest {}\n", written(h));
+    out += &body_line;
+    [out.as_bytes(), body].concat()
+}
+
+/// The file `bytes` with its `seal`, `head` and `digest` lines made again for the lines and the body that it now has, as whoever
+/// can write the cache directory can make them. For tests that forge a file. `None`: it has no `body` line.
+pub fn resealed(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (mut lines, mut pos) = (String::new(), 0);
+    while bytes[pos..].starts_with(b"--@ ") {
+        let end = pos + bytes[pos..].iter().position(|&b| b == b'\n')? + 1;
+        let line = std::str::from_utf8(&bytes[pos..end]).ok()?;
+        pos = end;
+        if line.starts_with("--@ body ") {
+            return Some(sealed(&lines, &bytes[pos..]));
         }
-        // (a count is no more than the bytes that are left: nothing is reserved for a count that a damaged file states)
-        fn count(r: &mut Reader<'_>) -> Result<usize, String> {
-            let n = r.uint()? as usize;
-            match n <= r.bytes.len() - r.pos {
-                true => Ok(n),
-                false => Err("the directory counts more entries than it has bytes".into()),
-            }
-        }
-        fn below(r: &mut Reader<'_>, bound: usize) -> Result<u32, String> {
-            let n = r.uint()?;
-            match (n as usize) < bound {
-                true => Ok(n as u32),
-                false => Err(format!("the directory points at entry {n} of {bound}")),
-            }
-        }
-        let modules = (0..count(&mut r)?)
-            .map(|_| r.str().map(str::to_string))
-            .collect::<Result<Vec<_>, _>>()?;
-        let outside = (0..count(&mut r)?)
-            .map(|_| Ok((below(&mut r, modules.len())?, r.str()?.to_string())))
-            .collect::<Result<Vec<_>, String>>()?;
-        let n = count(&mut r)?;
-        let mut items = Vec::with_capacity(n);
-        for _ in 0..n {
-            let begins = r.uint()? as usize;
-            let name = r.str()?.to_string();
-            let kind = match r.uint()? {
-                0 => Kind::Data,
-                1 => Kind::Record,
-                place => Kind::Definition(
-                    u32::try_from(place - 2).map_err(|_| "a place past the last id".to_string())?,
-                ),
-            };
-            let stated = below(&mut r, 2)? == 1;
-            let list = |r: &mut Reader<'_>, of: usize| {
-                (0..count(r)?)
-                    .map(|_| below(r, of))
-                    .collect::<Result<Vec<_>, _>>()
-            };
-            let (here, needs) = (list(&mut r, n)?, list(&mut r, outside.len())?);
-            let statement = match stated {
-                false => None,
-                true => Some(Statement {
-                    here: list(&mut r, n)?,
-                    outside: list(&mut r, outside.len())?,
-                    rests_on: (0..count(&mut r)?)
-                        .map(|_| r.str().map(str::to_string))
-                        .collect::<Result<_, _>>()?,
-                }),
-            };
-            items.push(Entry {
-                begins,
-                name,
-                kind,
-                here,
-                outside: needs,
-                statement,
-            });
-        }
-        match r.pos == bytes.len() {
-            true => Ok(Directory {
-                items,
-                modules,
-                outside,
-            }),
-            false => {
-                Err("the directory has bytes after its last entry: the file is damaged".into())
-            }
+        if !(line.starts_with("--@ head ") || line.starts_with("--@ digest ")) {
+            lines += line;
         }
     }
+    None
 }

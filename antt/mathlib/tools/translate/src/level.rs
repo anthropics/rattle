@@ -1,463 +1,579 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Universe levels. Lean's Sort u may be Prop, and the translation must know whether it is. So what is translated is an item: a constant,
-//! with each such parameter either zero or a successor. The generic item has no zeros, and an item with zeros is a copy.
-//! This file picks the item for each use of a constant, and writes AnTT's levels as text. The later steps work on items.
+//! Rules that make proofs shorter. tr.rs tries them before it translates a proof as Lean has it.
+//! A tree of congrArg, congr, funext and their kin becomes one line: a term t over a variable i of the interval, so that λ i. t is the proof.
+//! Eq.mp and Eq.mpr along such a tree become one coe.
 use crate::env::*;
+use crate::out::*;
+use crate::sig::*;
 use crate::term::{N::*, *};
+use crate::tr::*;
 use crate::util::*;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{LazyLock, OnceLock, RwLock};
+use std::sync::LazyLock;
 
-/// A generic item has its constant's name as its number; copies are numbered above all names.
-pub type ItemId = u32;
-/// A set of level parameters of one constant, by position.
-pub type Mask = u64;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rule { Arg, Fun, Congr, Refl, Rfl, Id, Imp, ImpL, ImpR, Forall, Funext, Symm, Trans, Mpr, Mp, OfTrue, EqSelf, EqTrue, Propext, Ndrec, Rec, Subst, AndI, ExI, Inl, Inr, IffI }
+/// The constants of Lean that have a rule, each with its number of arguments. There are none if the dump lacks a constant that the rules write.
+static RULES: LazyLock<Map<Name, (Rule, usize)>> = LazyLock::new(|| {
+    if ["Eq.mp", "Eq.mpr", "congrArg", "Eq.refl", "True.intro", "Iff.mp", "Iff.mpr"].iter().any(|s| find(s).is_none()) { return Map::default() }
+    [("congrArg", Rule::Arg, 6), ("congr_arg", Rule::Arg, 6), ("congrFun", Rule::Fun, 6), ("congr_fun", Rule::Fun, 6), ("congrFun'", Rule::Fun, 6), ("congr", Rule::Congr, 8),
+     ("Eq.refl", Rule::Refl, 2), ("rfl", Rule::Rfl, 2), ("id", Rule::Id, 2), ("implies_congr", Rule::Imp, 6), ("implies_congr_left", Rule::ImpL, 4), ("implies_congr_right", Rule::ImpR, 4),
+     ("forall_congr", Rule::Forall, 4), ("pi_congr", Rule::Forall, 4), ("funext", Rule::Funext, 5), ("Eq.symm", Rule::Symm, 4), ("Eq.trans", Rule::Trans, 6), ("Eq.mpr", Rule::Mpr, 4), ("Eq.mp", Rule::Mp, 4), ("cast", Rule::Mp, 4),
+     ("of_eq_true", Rule::OfTrue, 2), ("eq_self", Rule::EqSelf, 2), ("eq_true", Rule::EqTrue, 2), ("propext", Rule::Propext, 3), ("Eq.ndrec", Rule::Ndrec, 6), ("Eq.rec", Rule::Rec, 6), ("Eq.subst", Rule::Subst, 6),
+     ("And.intro", Rule::AndI, 4), ("Iff.intro", Rule::IffI, 4), ("Exists.intro", Rule::ExI, 4), ("Or.inl", Rule::Inl, 3), ("Or.inr", Rule::Inr, 3)]
+        .iter().filter_map(|&(s, k, n)| Some((find(s)?, (k, n)))).collect()
+});
 
-/// How a constant at given levels is translated.
-#[derive(Clone)]
-pub struct Use {
-    pub item: ItemId,
-    /// The sort parameters that are zero at the use.
-    zeros: Mask,
-    /// The item has a successor where the use has a zero. There it is taken at AnTT's level 0, with El p for the type.
-    pub uniform: bool,
-    /// The item's level arguments in AnTT.
-    pub alevels: String,
-}
+/// A proof with this head is best checked against a type.
+pub fn checked(c: Name) -> bool { RULES.get(&c).is_some_and(|r| matches!(r.0, Rule::Arg | Rule::Fun | Rule::Congr | Rule::Refl | Rule::Rfl | Rule::Imp | Rule::ImpL | Rule::ImpR | Rule::Forall | Rule::Funext | Rule::AndI | Rule::ExI | Rule::Inl | Rule::Inr | Rule::IffI)) }
+thread_local! { /// Turns the rules off.
+    pub static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) } }
+pub fn on() -> bool { !RULES.is_empty() && !OFF.get() }
 
-/// The items that the base has by hand, as the zeros of each.
-static BASE: OnceLock<Map<Name, Vec<Mask>>> = OnceLock::new();
-/// Reads base/NAMES.tsv. It must be called before any use is resolved.
-pub fn load_base(path: &str) {
-    let mut m: Map<Name, Vec<Mask>> = Map::default();
-    for l in std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}")).lines().skip(1) {
-        let w: Vec<&str> = l.split('\t').collect();
-        if w.len() < 5 || w[2] != "main" { continue }
-        let Some(c) = find(w[0]) else { continue };
-        let z = if w[1] == "generic" { 0 } else { w[1].chars().enumerate().fold(0, |z, (k, x)| z | ((x == '0') as Mask) << k) };
-        m.entry(c).or_default().push(z);
+/// n is the number of parameters. Each pair has the places of two parameters and of the premise that equates them, and whether another parameter's type names the first.
+pub struct Congr { n: usize, pairs: Vec<(usize, usize, Option<usize>, bool)> }
+/// The local x stands for `value`, a term over i that goes from one term to another.
+struct Move { x: E, value: A, from: E, to: E }
+/// top is the highest level in use. flip: all leaves of the tree are under Eq.symm, so the line takes them without it and runs from 1 to 0.
+struct Motion { i: V, top: u32, flip: bool, mv: Vec<Move>, steps: u32 }
+/// A line is given up after this many steps. A proof that shares its parts can be far larger as a tree.
+const LONGEST: u32 = 5000;
+
+impl Tr {
+    pub fn in_theorem(&self) -> bool { self.l.split.whole.is_some() }
+    /// λ v. b. In the proof of a theorem, λ v. f v is f where antt can infer f's type, which it can't for a constructor.
+    pub fn lam(&mut self, v: V, b: A) -> A {
+        let o = &self.l.o;
+        if let (AN::App(f, x), true) = (o.n(b), self.in_theorem()) {
+            if o.n(x) == AN::Var(v) && o.depth(f) < o.vars[v as usize].depth && o.inferable(f) {
+                let mut h = f;
+                while let AN::App(g, _) | AN::Named(g, ..) = o.n(h) { h = g }
+                if !matches!(o.n(h), AN::Global(g, _) if crate::names::is_ctor(o.text(g))) { return f }
+            }
+        }
+        self.l.o.lam(v, b)
     }
-    for v in m.values_mut() { v.sort_by_key(|z| (std::cmp::Reverse(z.count_ones()), *z)) }
-    let _ = BASE.set(m);
-}
-/// Most zeros first.
-fn base_rows(c: Name) -> &'static [Mask] { BASE.get().and_then(|m| m.get(&c)).map_or(&[], |v| &v[..]) }
-
-// Sort parameters: the level parameters where the translation depends on whether they are zero, as in Sort u.
-
-const KNOWN: u64 = 1 << 63;
-static SORT_PARAMS: OnceLock<Vec<AtomicU64>> = OnceLock::new();
-
-fn bit(ps: &[Name], u: Name) -> Mask { ps.iter().position(|&p| p == u).map_or(0, |i| 1 << i) }
-/// The parameters that tell whether an imax in l is zero or a max.
-fn deciding(cx: &Cx, ps: &[Name], l: L) -> Mask {
-    match cx.ln(l) {
-        LN::Zero | LN::Param(_) => 0,
-        LN::Succ(a) => deciding(cx, ps, a),
-        LN::Max(a, b) => deciding(cx, ps, a) | deciding(cx, ps, b),
-        LN::IMax(a, b) => if cx.is_zero(b) { 0 } else { deciding(cx, ps, a) | if cx.never_zero(b) { deciding(cx, ps, b) } else { bare(cx, ps, b) } },
+    /// And.intro, Iff.intro, Exists.intro, Or.inl or Or.inr at xs, as a proof of p in the shape s.
+    fn intro(&mut self, k: Rule, xs: &[E], p: E, s: Sh) -> Option<A> {
+        if !self.in_theorem() { return None }
+        let ys = self.cx.spine(p).1;
+        let (c, known) = (self.cx.head_const(p)?, self.known.clone());
+        match (k, self.shape(s)) {
+            (Rule::AndI, Shape::El) if c == known.and && ys.len() == 2 => {
+                let r = [self.val(ys[0]), self.val(ys[1]), self.check(xs[2], ys[0], EL), self.check(xs[3], ys[1], EL)];
+                Some(self.base("∧ᵖ_intro", "", &r))
+            }
+            (Rule::IffI, Shape::El) if c == known.iff && ys.len() == 2 => {
+                let (u, a, b) = (self.sh(Shape::Pi(Some(EL), EL)), self.cx.mk(Pi(ys[0], ys[1])), self.cx.mk(Pi(ys[1], ys[0])));
+                let r = [self.val(ys[0]), self.val(ys[1]), self.check(xs[2], a, u), self.check(xs[3], b, u)];
+                Some(self.base("↔ᵖ_intro", "", &r))
+            }
+            (Rule::ExI, Shape::Ex(b)) => {
+                let (w, q) = (self.first_arg(xs[2], ys[0]), self.cx.beta(ys[1], &[xs[2]]));
+                if !self.soft(xs[0], ys[0]) || !self.has_shape(b, q) { return None }
+                let h = self.check(xs[3], q, b);
+                let r = self.l.o.tuple(&[w, h]);
+                let (t, r) = (self.form_ty(s, p), self.l.o.call("∣◌∣₁", "", &[r]));
+                Some(self.l.o.optional(t, r))
+            }
+            (Rule::ExI, Shape::El) if c == known.exists && ys.len() == 2 => {
+                if !self.soft(xs[0], ys[0]) { return None }
+                let (w, q) = (self.first_arg(xs[2], ys[0]), self.cx.beta(ys[1], &[xs[2]]));
+                let (h, l, a, f) = (self.check(xs[3], q, EL), self.alev(ys[0]), self.ty(ys[0]), self.val(p));
+                let AN::App(_, f) = self.l.o.n(f) else { return None };
+                Some(self.l.o.call("∃ᵖ_of", &l, &[a, f, w, h]))
+            }
+            (Rule::Inl | Rule::Inr, Shape::El) if c == known.or && ys.len() == 2 => {
+                let (h, a, b) = (self.check(xs[2], ys[(k == Rule::Inr) as usize], EL), self.val(ys[0]), self.val(ys[1]));
+                Some(self.l.o.call(if k == Rule::Inl { "∨ᵖ_left" } else { "∨ᵖ_right" }, "", &[a, b, h]))
+            }
+            _ => None,
+        }
     }
-}
-/// The parameters that must be known as zero or not before l - 1 can be written.
-fn bare(cx: &Cx, ps: &[Name], l: L) -> Mask {
-    // The parameters under no successor, and those under one in a part of a max or imax that is never dropped.
-    fn go(cx: &Cx, ps: &[Name], l: L, under: bool) -> (Mask, Mask) {
-        match cx.ln(l) {
-            LN::Zero => (0, 0),
-            LN::Param(u) => if under { (0, bit(ps, u)) } else { (bit(ps, u), 0) },
-            LN::Succ(a) => go(cx, ps, a, true),
-            LN::IMax(_, b) if cx.is_zero(b) => (0, 0),
-            LN::Max(a, b) | LN::IMax(a, b) => {
-                let (x, y) = (go(cx, ps, a, under), go(cx, ps, b, under));
-                let sure = matches!(cx.ln(l), LN::Max(..)) || cx.never_zero(b);
-                (x.0 | y.0, y.1 | if sure { x.1 } else { 0 })
+    fn rule(&self, e: E) -> Option<(Rule, Vec<E>, Ls)> {
+        let Const(c, ls) = self.cx.n(self.cx.head(e)) else { return None };
+        let &(k, n) = RULES.get(&c)?;
+        let xs = self.cx.spine(e).1;
+        (xs.len() == n).then_some((k, xs, ls))
+    }
+    fn equation(&mut self, p: E) -> Option<[E; 3]> {
+        let (f, xs) = self.cx.spine(p);
+        (matches!(self.cx.n(f), Const(c, _) if c == self.known.eq) && xs.len() == 3).then(|| [xs[0], xs[1], xs[2]])
+    }
+    fn mk_eq(&mut self, t: E, a: E, b: E) -> E { let l = self.cx.sort_of(t); let f = self.cx.konst(self.known.eq, &[l]); self.cx.apps(f, &[t, a, b]) }
+    fn without_id(&self, mut e: E) -> E {
+        loop {
+            match self.rule(e) {
+                Some((Rule::Id, xs, _)) => e = xs[1],
+                Some((Rule::Symm, xs, _)) => match self.rule(xs[3]) { Some((Rule::Symm, ys, _)) => e = ys[3], Some((Rule::Refl | Rule::Rfl, ..)) => e = xs[3], _ => return e },
+                _ => return e,
             }
         }
     }
-    let (a, b) = go(cx, ps, l, false);
-    a & !b | deciding(cx, ps, l)
-}
-/// The set have, with the sort parameters that e shows added. Uses of the constants in block are skipped.
-fn scan(e: Raw, ps: &[Name], mut have: Mask, block: &[Name]) -> Mask {
-    let all = (1 << ps.len()) - 1;
-    if have == all { return have }
-    let mut later = vec![];
-    {
-        let mut cx = Cx::default();
-        let ls: Vec<L> = ps.iter().map(|&u| cx.lmk(LN::Param(u))).collect();
-        let (cs, ss) = cx.uses(e, ps, &ls);
-        for l in ss { have |= bare(&cx, ps, l) }
-        for (c, ls) in cs {
-            if block.contains(&c) { continue }
-            for (i, &l) in cx.lss[ls as usize].iter().enumerate() {
-                have |= deciding(&cx, ps, l);
-                let b = bare(&cx, ps, l);
-                if b & !have != 0 { later.push((c, i, b)) }
-            }
-        }
-    }
-    for (c, i, b) in later { if b & !have != 0 && sort_params(c) >> i & 1 == 1 { have |= b } }
-    have
-}
-/// The types that are declared together with the type c, and their constructors.
-pub fn block(c: Name) -> Vec<Name> {
-    let all = &ind(c).all;
-    all.iter().copied().chain(all.iter().flat_map(|&t| ind(t).ctors.iter().copied())).collect()
-}
-fn sort_params(c: Name) -> Mask {
-    let d = decl(c);
-    if d.levels.is_empty() { return 0 }
-    let cell = &SORT_PARAMS.get_or_init(|| env().names.iter().map(|_| Default::default()).collect())[c as usize];
-    let k = cell.load(Relaxed);
-    if k & KNOWN != 0 { return k & !KNOWN }
-    if d.levels.len() > 62 { crate::fail!("level", "{} has more than 62 level parameters", show(c)) }
-    let r = match &d.kind {
-        Kind::Ind(i) if i.all[0] != c => sort_params(i.all[0]),
-        Kind::Ind(_) => { let b = block(c); b.iter().fold(0, |h, &m| scan(decl(m).ty, &decl(m).levels, h, &b)) }
-        Kind::Ctor { ind, .. } => sort_params(*ind),
-        // A recursor into any Sort has one more parameter than its type, and that one comes first.
-        Kind::Rec(r) => { let s = d.levels.len() - decl(r.all[0]).levels.len(); sort_params(r.all[0]) << s | s as Mask }
-        Kind::Axiom | Kind::Quot => scan(d.ty, &d.levels, 0, &[]),
-        Kind::Def(v, _) | Kind::Opaque(v) | Kind::Thm(v) => {
-            let h = scan(d.ty, &d.levels, structure_of(c).map_or(0, sort_params), &[]);
-            scan(*v, &d.levels, h, &[c])
-        }
-    };
-    cell.store(r | KNOWN, Relaxed);
-    r
-}
-/// The structure of a projection function, if the two have the same level parameters.
-fn structure_of(c: Name) -> Option<Name> {
-    let d = decl(c);
-    let Kind::Ctor { ind, .. } = decl(d.proj?.ctor).kind else { return None };
-    (decl(ind).levels == d.levels).then_some(ind)
-}
-
-// Levels as text
-
-/// A level in normal form: the greatest of the number k and of each parameter plus its number.
-#[derive(PartialEq, Default)]
-struct Norm { k: u32, ps: Vec<(Name, u32)> }
-fn norm(cx: &Cx, l: L) -> Norm {
-    fn go(cx: &Cx, l: L, k: u32, r: &mut Norm) {
-        match cx.ln(l) {
-            LN::Zero => r.k = r.k.max(k),
-            LN::Param(u) => match r.ps.iter_mut().find(|p| p.0 == u) { Some(p) => p.1 = p.1.max(k), None => r.ps.push((u, k)) },
-            LN::Succ(a) => go(cx, a, k + 1, r),
-            LN::IMax(_, b) if cx.is_zero(b) => r.k = r.k.max(k),
-            LN::IMax(_, b) if !cx.never_zero(b) => crate::fail!("undecided", "can't tell whether the level {} is zero", cx.show_level(l)),
-            LN::Max(a, b) | LN::IMax(a, b) => { go(cx, a, k, r); go(cx, b, k, r) }
-        }
-    }
-    let mut r = Norm::default();
-    go(cx, l, 0, &mut r);
-    r.ps.sort_by_key(|p| show(p.0));
-    if r.ps.iter().any(|p| p.1 >= r.k) { r.k = 0 }
-    r
-}
-impl Norm {
-    fn text(&self) -> String {
-        let many = self.ps.len() > 1 || self.k > 0;
-        let mut parts: Vec<String> = self.ps.iter().map(|&(u, k)| {
-            let u = level_name(u);
-            if k == 0 { u } else if many { format!("({u} + {k})") } else { format!("{u} + {k}") }
-        }).collect();
-        if self.k > 0 || parts.is_empty() { parts.push(self.k.to_string()) }
-        parts.join(" ⊔ ")
-    }
-}
-/// A level parameter's name in AnTT. It begins with ℓ, which keeps it apart from the names of variables (see Names::param).
-fn level_name(u: Name) -> String {
-    let s = show(u);
-    let good = |c: char| c.is_alphanumeric() || c == '_' || c == '\'' || ('₀'..='₉').contains(&c);
-    if s.chars().all(good) { return format!("ℓ{s}") }
-    let h = s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    let head: String = s.chars().take_while(|&c| good(c)).collect();
-    format!("ℓ{head}_{:x}", h & 0xffffff)
-}
-/// The text of l.
-pub fn value(cx: &Cx, l: L) -> String { norm(cx, l).text() }
-/// AnTT's level for Sort l, as text: l - 1 if l is never zero, and 0 for Prop, since El p is in Type 0.
-pub fn alevel(cx: &Cx, l: L) -> String {
-    let mut n = norm(cx, l);
-    if n.ps.iter().any(|p| p.1 == 0) { crate::fail!("undecided", "can't subtract 1 from the level {} because a parameter in it may be zero", cx.show_level(l)) }
-    for p in &mut n.ps { p.1 -= 1 }
-    n.k = n.k.saturating_sub(1);
-    n.text()
-}
-
-/// AnTT's level for Sort a is at most that for Sort b. Neither is Prop.
-pub fn fits(cx: &Cx, a: L, b: L) -> bool {
-    let (a, b) = (norm(cx, a), norm(cx, b));
-    a.ps.iter().all(|p| b.ps.iter().any(|q| q.0 == p.0 && q.1 >= p.1)) && a.k <= b.ps.iter().map(|q| q.1).fold(b.k.max(1), u32::max)
-}
-
-// Items
-
-/// A copy's number is a hash of it, so it doesn't depend on which thread asks first, unless two hashes collide.
-static COPIES: LazyLock<RwLock<(Map<ItemId, (Name, Mask)>, Map<(Name, Mask), ItemId>)>> = LazyLock::new(Default::default);
-pub fn item(c: Name, zeros: Mask) -> ItemId {
-    if zeros == 0 { return c }
-    if let Some(&i) = COPIES.read().unwrap().1.get(&(c, zeros)) { return i }
-    let mut g = COPIES.write().unwrap();
-    let mut i = (((c as u64) << 32 ^ zeros).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 34) as ItemId | 1 << 30;
-    while g.0.get(&i).is_some_and(|&x| x != (c, zeros)) { i += 1 }
-    g.0.insert(i, (c, zeros));
-    g.1.insert((c, zeros), i);
-    i
-}
-/// The constant and its zeros.
-pub fn item_mask(i: ItemId) -> (Name, Mask) { if i as usize >= env().names.len() { COPIES.read().unwrap().0[&i] } else { (i, 0) } }
-/// The constant, and for each level parameter whether it is zero.
-pub fn item_const(i: ItemId) -> (Name, Vec<bool>) {
-    let (c, z) = item_mask(i);
-    (c, (0..decl(c).levels.len()).map(|k| z >> k & 1 == 1).collect())
-}
-/// The constant's name; a copy adds the parameters that are zero, as in c@u,v.
-pub fn show_item(i: ItemId) -> String {
-    let (c, z) = item_mask(i);
-    if z == 0 { return show(c).into() }
-    let us: Vec<&str> = decl(c).levels.iter().enumerate().filter(|p| z >> p.0 & 1 == 1).map(|p| show(*p.1)).collect();
-    format!("{}@{}", show(c), us.join(","))
-}
-/// Levels for c's parameters: 0 for those in zeros, 1 for those in ones, u + 1 for any other sort parameter u, and u for the rest.
-fn levels_at(cx: &mut Cx, c: Name, zeros: Mask, ones: Mask) -> Vec<L> {
-    let s = sort_params(c);
-    decl(c).levels.iter().enumerate().map(|(k, &u)| {
-        let l = if (zeros | ones) >> k & 1 == 1 { cx.lzero() } else { cx.lmk(LN::Param(u)) };
-        if zeros >> k & 1 == 0 && s >> k & 1 == 1 { cx.lsucc(l) } else { l }
-    }).collect()
-}
-/// The Lean levels at which an item is translated.
-pub fn own_levels(cx: &mut Cx, i: ItemId) -> Vec<L> { let (c, z) = item_mask(i); levels_at(cx, c, z, 0) }
-/// The names of the item's AnTT level parameters.
-pub fn level_params(i: ItemId) -> Vec<String> {
-    let (c, z) = item_mask(i);
-    decl(c).levels.iter().enumerate().filter(|p| z >> p.0 & 1 == 0).map(|p| level_name(*p.1)).collect()
-}
-/// No sort parameter of c may be zero at these levels.
-pub fn no_zeros(cx: &Cx, c: Name, ls: Ls) -> bool { let s = sort_params(c); cx.lss[ls as usize].iter().enumerate().all(|(k, &l)| s >> k & 1 == 0 || cx.never_zero(l)) }
-pub fn resolve(cx: &mut Cx, c: Name, ls: Ls) -> Use {
-    let ls = cx.ls(ls);
-    if ls.is_empty() { return Use { item: c, zeros: 0, uniform: false, alevels: String::new() } }
-    let s = sort_params(c);
-    let mut p = 0;
-    for (k, &l) in ls.iter().enumerate() {
-        if s >> k & 1 == 0 { continue }
-        if cx.is_zero(l) { p |= 1 << k } else if !cx.never_zero(l) { crate::fail!("undecided", "can't tell whether the level {} given to {} is zero", cx.show_level(l), show(c)) }
-    }
-    let q = item_zeros(cx, c, p).0;
-    let text: Vec<String> = ls.iter().enumerate().filter(|x| q >> x.0 & 1 == 0).map(|(k, &l)| if s >> k & 1 == 1 { alevel(cx, l) } else { value(cx, l) }).collect();
-    Use { item: item(c, q), zeros: p, uniform: p != q, alevels: text.join(", ") }
-}
-
-// Uniformity: whether an item with a successor serves a use that has a zero there.
-
-/// Runs f on the thread's second Cx. Results that all threads share are computed there, so that the state of the first
-/// doesn't depend on which thread computes them.
-fn aside<R>(f: impl FnOnce(&mut Cx) -> R) -> R {
-    thread_local!(static SIDE: std::cell::Cell<Option<Box<Cx>>> = Default::default());
-    let mut cx = SIDE.take().filter(|c| c.nodes.len() < 4_000_000).unwrap_or_default();
-    cx.side = true;
-    cx.begin(0);
-    let r = f(&mut cx);
-    SIDE.set(Some(cx));
-    r
-}
-
-/// Forced is a no because the constant is a predicate's recursor into data, or a proof by definition that uses such a copy only at Prop.
-#[derive(Clone, Copy, PartialEq)]
-enum Serves { Yes, No, Forced }
-
-static ZEROS: LazyLock<Vec<RwLock<Map<(Name, Mask), (Mask, bool)>>>> = LazyLock::new(|| (0..64).map(|_| Default::default()).collect());
-/// The zeros of the item for a use with the zeros p, which are a subset of p; and whether a copy is forced.
-fn item_zeros(cx: &mut Cx, c: Name, p: Mask) -> (Mask, bool) {
-    if p == 0 { return (0, false) }
-    let d = decl(c);
-    let rows = base_rows(c);
-    if rows.is_empty() {
-        match &d.kind {
-            Kind::Ind(i) if i.all[0] != c => return item_zeros(cx, i.all[0], p),
-            Kind::Ctor { ind, .. } => return item_zeros(cx, *ind, p),
-            _ => if let Some(t) = structure_of(c) { return item_zeros(cx, t, p) }
-        }
-    }
-    let table = &ZEROS[(c as usize + p as usize) % 64];
-    if let Some(&r) = table.read().unwrap().get(&(c, p)) { return r }
-    if !cx.side { return aside(|cx| item_zeros(cx, c, p)) }
-    let r = if let Some(&z) = rows.iter().find(|&&z| z & !p == 0 && serves(cx, c, z, p) == Serves::Yes) { (z, false) } else {
-        let generic = serves(cx, c, 0, p);
-        if generic == Serves::Yes { (0, false) } else {
-            let mut must = 0;
-            for k in 0..d.levels.len() {
-                if p >> k & 1 == 1 && (p == 1 << k || serves(cx, c, p & !(1 << k), p) != Serves::Yes) { must |= 1 << k }
-            }
-            let good = must != p && must != 0 && (must.count_ones() + 1 == p.count_ones() || serves(cx, c, must, p) == Serves::Yes);
-            (if good { must } else { p }, generic == Serves::Forced)
-        }
-    };
-    *table.write().unwrap().entry((c, p)).or_insert(r)
-}
-/// Whether the item of c with the zeros q serves a use with the zeros p.
-fn serves(cx: &mut Cx, c: Name, q: Mask, p: Mask) -> Serves {
-    if q == p { return Serves::Yes }
-    let (g, i) = (levels_at(cx, c, q, p & !q), levels_at(cx, c, p, 0));
-    let (g, i) = (cx.levels(&g), cx.levels(&i));
-    let m = cx.mark();
-    let r = attempt(|| {
-        let mut w = Walk { cx: &mut *cx, seen: Set::default(), block: vec![], forced: false };
-        let good = if base_rows(c).contains(&q) { w.signature(c, g, i, usize::MAX).is_some() } else { w.constant(c, g, i) };
-        if good { Serves::Yes } else if w.forced { Serves::Forced } else { Serves::No }
-    });
-    cx.k.trail.truncate(m);
-    r.unwrap_or_else(|f| { eprintln!("  couldn't test whether a more general translation of {} serves a use at Prop, so it counts as no ({}: {})", show(c), f.kind, f.msg); Serves::No })
-}
-
-/// Compares one term at two lists of levels: g has the item's, with 1 where only the use has a zero, and i has the use's.
-struct Walk<'a> { cx: &'a mut Cx, seen: Set<(E, E)>, block: Vec<Name>, forced: bool }
-impl Walk<'_> {
-    /// A type of data for the item, and a proposition at the use.
-    fn turns(&mut self, g: E, i: E) -> bool { self.cx.is_prop(i) && !self.cx.is_prop(g) }
-    fn under(&mut self, g: E, i: E, (a, b): (E, E), (a2, b2): (E, E)) -> (E, E) {
-        let l = self.cx.above(&[g, i]);
-        let (x, y) = (self.cx.local(l, a, 0), self.cx.local(l, a2, 0));
-        (self.cx.inst(b, &[x]), self.cx.inst(b2, &[y]))
-    }
-    /// Whether the translation of g converts with that of i, given El p for each type parameter that is a proposition p at the use.
-    fn same(&mut self, g: E, i: E) -> bool {
-        if g == i || !self.seen.insert((g, i)) { return true }
-        match (self.cx.n(g), self.cx.n(i)) {
-            (Sort(l), Sort(k)) => return norm(self.cx, l) == norm(self.cx, k),
-            (Pi(a, b), Pi(a2, b2)) => {
-                if self.turns(g, i) || !self.same(a, a2) { return false }
-                let (b, b2) = self.under(g, i, (a, b), (a2, b2));
-                return self.same(b, b2);
-            }
-            (Local(..), Local(..)) | (LetLocal(..), LetLocal(..)) => return true,
-            _ => {}
-        }
-        if self.cx.is_proof(i) { return true }
-        match (self.cx.n(g), self.cx.n(i)) {
-            (Const(c, l), Const(_, k)) => {
-                if self.block.contains(&c) { return true }
-                let (u, v) = (resolve(self.cx, c, l), resolve(self.cx, c, k));
-                u.item == v.item && u.alevels == v.alevels
-            }
-            (App(..), App(..)) => {
-                let ((f, xs), (h, ys)) = (self.cx.spine(g), self.cx.spine(i));
-                xs.len() == ys.len() && self.same(f, h) && xs.iter().zip(&ys).all(|(&x, &y)| self.same(x, y))
-            }
-            (Lam(a, b), Lam(a2, b2)) => {
-                if !self.same(a, a2) { return false }
-                let (b, b2) = self.under(g, i, (a, b), (a2, b2));
-                self.same(b, b2)
-            }
-            (Let(t, v, b), Let(t2, v2, b2)) => {
-                if !self.cx.is_prop(t2) && !(self.same(t, t2) && self.same(v, v2)) { return false }
-                let l = self.cx.above(&[g, i]);
-                let (x, y) = (self.cx.let_local(l, t, v, 0), self.cx.let_local(l, t2, v2, 0));
-                let (b, b2) = (self.cx.inst(b, &[x]), self.cx.inst(b2, &[y]));
-                self.same(b, b2)
-            }
-            (Proj(_, _, x), Proj(_, _, y)) => self.same(x, y),
+    /// Are all leaves of the tree e under Eq.symm?
+    fn reversed(&self, e: E, seen: &mut Set<E>) -> bool {
+        let e = self.without_id(e);
+        if !seen.insert(e) { return true }
+        match self.rule(e) {
+            Some((Rule::Arg, xs, _)) => self.reversed(xs[5], seen),
+            Some((Rule::Fun, xs, _)) => self.reversed(xs[4], seen),
+            Some((Rule::Congr, xs, _)) => self.reversed(xs[6], seen) && self.reversed(xs[7], seen),
+            Some((Rule::Imp, xs, _)) => self.reversed(xs[4], seen) && self.reversed(xs[5], seen),
+            Some((Rule::ImpL | Rule::ImpR, xs, _)) => self.reversed(xs[3], seen),
+            Some((Rule::Refl | Rule::Rfl | Rule::Symm, ..)) => true,
             _ => false,
         }
     }
-    /// As same, for a type that turns into a proposition. Its Π stay AnTT's Π, with El at the end.
-    fn turned(&mut self, g: E, i: E) -> bool {
-        let (Pi(a, b), Pi(a2, b2)) = (self.cx.n(g), self.cx.n(i)) else { return self.same(g, i) };
-        if !(if self.turns(a, a2) { self.turned(a, a2) } else { self.same(a, a2) }) { return false }
-        let (b, b2) = self.under(g, i, (a, b), (a2, b2));
-        self.turned(b, b2)
+    fn new_motion(&mut self, es: &[E], flip: bool) -> Motion {
+        let top = self.cx.above(es);
+        let i = match self.l.dims.get(&top) { Some(&i) => i, None => {
+            let i = self.l.o.new_var("i", top * 2);
+            self.l.dims.insert(top, i);
+            i
+        } };
+        Motion { i, top, flip, mv: vec![], steps: 0 }
     }
-    /// As same, for the type of a parameter, where a Sort or a type of data may turn into Prop.
-    fn outer(&mut self, g: E, i: E) -> bool {
-        if g == i { return true }
-        let mut t = g;
-        while let Pi(_, b) = self.cx.n(t) { t = b }
-        if !matches!(self.cx.n(t), Sort(_)) { return if self.turns(g, i) { self.turned(g, i) } else { self.same(g, i) } }
-        let (mut g, mut i) = (g, i);
-        while let (Pi(a, b), Pi(a2, b2)) = (self.cx.n(g), self.cx.n(i)) {
-            if !self.same(a, a2) { return false }
-            (g, i) = self.under(g, i, (a, b), (a2, b2));
-        }
-        let (Sort(l), Sort(k)) = (self.cx.n(g), self.cx.n(i)) else { return false };
-        let (l, k) = (norm(self.cx, l), norm(self.cx, k));
-        l == k || k == Norm::default() && l == Norm { k: 1, ps: vec![] }
+    fn moving_local(&mut self, mo: &mut Motion, t: E, value: A, from: E, to: E) -> E {
+        mo.top = (mo.top + 1).max(self.l.o.depth(value) / 2 + 1).max(self.cx.above(&[t, from, to]));
+        let tag = self.first_tag(t);
+        let x = self.cx.local(mo.top, t, tag);
+        mo.mv.push(Move { x, value, from, to });
+        x
     }
-    /// Compares the type of c, whose first `outer` binders are parameters. Gives the locals, and whether c is a proof at the use.
-    fn signature(&mut self, c: Name, g: Ls, i: Ls, outer: usize) -> Option<(Vec<E>, Vec<E>, bool)> {
-        let (t, u) = (self.cx.const_type(c, g), self.cx.const_type(c, i));
-        let ((xs, r), (ys, s)) = (self.cx.open_pis(t, 1, usize::MAX), self.cx.open_pis(u, 1, usize::MAX));
-        for k in 0..xs.len() {
-            let (a, b) = (self.cx.local_type(xs[k]), self.cx.local_type(ys[k]));
-            if !(if k < outer { self.outer(a, b) } else { self.same(a, b) }) { return None }
-        }
-        if !self.same(r, s) { return None }
-        let proof = self.cx.is_prop(s);
-        Some((xs, ys, proof))
+    fn line_end(&mut self, mv: &[Move], e: E, to: bool) -> E {
+        let (xs, ys): (Vec<E>, Vec<E>) = mv.iter().map(|m| (m.x, if to { m.to } else { m.from })).unzip();
+        let r = self.cx.subst(e, &xs, &ys);
+        self.cx.head_beta(r)
     }
-    fn constant(&mut self, c: Name, g: Ls, i: Ls) -> bool {
-        match &decl(c).kind {
-            Kind::Ind(d) => {
-                self.block = block(c);
-                self.block.clone().iter().all(|&m| self.signature(m, g, i, d.params).is_some())
+    /// a with the values for the moving locals.
+    fn put_values(&mut self, mv: &[Move], a: A) -> A {
+        let Some(first) = mv.first() else { return a };
+        let by: Map<V, A> = mv.iter().map(|m| (self.v(m.x, false), m.value)).collect();
+        self.l.o.subst(a, &by, self.cx.level(first.x) * 2, &mut Map::default())
+    }
+    /// e proves a = b in t. Gives the Lean term over moving locals that goes from a to b.
+    fn along_line(&mut self, mo: &mut Motion, e: E, t: E, a: E, b: E) -> Option<E> {
+        deep();
+        mo.steps += 1;
+        if mo.steps > LONGEST { return None }
+        let e = self.without_id(e);
+        let sort = |tr: &mut Tr, p: E| tr.cx.infer(p);
+        match self.rule(e) {
+            Some((Rule::Arg, xs, _)) => { let x = self.along_line(mo, xs[5], xs[0], xs[2], xs[3])?; return Some(self.cx.beta(xs[4], &[x])) }
+            Some((Rule::Fun, xs, _)) => { let u = self.cx.infer(xs[2]); let f = self.along_line(mo, xs[4], u, xs[2], xs[3])?; return Some(self.cx.beta(f, &[xs[5]])) }
+            Some((Rule::Congr, xs, _)) => {
+                let u = self.cx.mk(Pi(xs[0], xs[1]));
+                let (f, x) = (self.along_line(mo, xs[6], u, xs[2], xs[3])?, self.along_line(mo, xs[7], xs[0], xs[4], xs[5])?);
+                return Some(self.cx.beta(f, &[x]));
             }
-            Kind::Def(v, _) => {
-                let n = aux_arity(self.cx, c);
-                let Some((xs, ys, proof)) = self.signature(c, g, i, n) else { return false };
-                if proof {
-                    let [a, b] = [g, i].map(|l| {
-                        let (l, mut r) = (self.cx.ls(l), vec![]);
-                        for (k, l) in self.cx.uses(*v, &decl(c).levels, &l).0 {
-                            let u = resolve(self.cx, k, l);
-                            if item_zeros(self.cx, k, u.zeros).1 { r.push(u.item) }
-                        }
-                        r
-                    });
-                    self.forced = !b.iter().all(|x| a.contains(x));
-                    return !self.forced;
+            Some((Rule::Refl | Rule::Rfl, xs, _)) => return Some(xs[1]),
+            Some((Rule::Imp, xs, _)) => {
+                let (u, v) = (sort(self, xs[0]), sort(self, xs[2]));
+                let (p, q) = (self.along_line(mo, xs[4], u, xs[0], xs[1])?, self.along_line(mo, xs[5], v, xs[2], xs[3])?);
+                return Some(self.cx.mk(Pi(p, q)));
+            }
+            Some((Rule::ImpL, xs, _)) => { let u = sort(self, xs[0]); let p = self.along_line(mo, xs[3], u, xs[0], xs[1])?; return Some(self.cx.mk(Pi(p, xs[2]))) }
+            Some((Rule::ImpR, xs, _)) => { let u = sort(self, xs[1]); let q = self.along_line(mo, xs[3], u, xs[1], xs[2])?; return Some(self.cx.mk(Pi(xs[0], q))) }
+            Some((k @ (Rule::Forall | Rule::Funext), xs, _)) if !mo.flip && !self.cx.is_prop(t) => {
+                let n = xs.len();
+                if let Lam(d, h) = self.cx.n(xs[n - 1]) {
+                    if !self.soft(d, xs[0]) { return None }
+                    let tag = self.first_tag(d);
+                    // y is above the moving locals, so no binder of the λ captures a variable of its argument.
+                    let floor = self.cx.local(mo.top, d, tag);
+                    let y = self.fresh(xs[n - 1], d, tag, &[&xs[..], &[floor]].concat());
+                    let (h, f, g) = (self.cx.inst(h, &[y]), self.cx.beta(xs[n - 3], &[y]), self.cx.beta(xs[n - 2], &[y]));
+                    let u = if k == Rule::Funext { self.cx.beta(xs[1], &[y]) } else { sort(self, f) };
+                    let mark = mo.mv.len();
+                    mo.top = mo.top.max(self.cx.level(y));
+                    let body = self.along_line(mo, h, u, f, g)?;
+                    let mv = mo.mv.split_off(mark);
+                    let r = self.first_arg(body, u);
+                    let r = self.put_values(&mv, r);
+                    let (v, from, to) = (self.v(y, false), self.line_end(&mv, body, false), self.line_end(&mv, body, true));
+                    let (r, fam) = (self.l.o.lam(v, r), self.cx.bind(Pi, &[y], u));
+                    let [from, to] = [from, to].map(|x| { let l = self.cx.bind(Lam, &[y], x); let Lam(d, b) = self.cx.n(l) else { unreachable!() }; self.cx.remk(xs[n - 1], Lam(d, b)) });
+                    let x = self.moving_local(mo, fam, r, from, to);
+                    if k == Rule::Funext { return Some(x) }
+                    let z = self.cx.mk(Var(0));
+                    let z = self.cx.app(x, z);
+                    return Some(self.cx.remk(xs[n - 1], Pi(d, z)));
                 }
-                let (v, w) = (self.cx.const_value(c, g).unwrap(), self.cx.const_value(c, i).unwrap());
-                let (v, w) = (self.cx.beta(v, &xs), self.cx.beta(w, &ys));
-                self.same(v, w)
             }
-            Kind::Rec(r) => {
-                // A predicate's recursor into data isn't translated as an induction, so the one into Prop is a copy.
-                let (lg, li) = (self.cx.ls(g), self.cx.ls(i));
-                if li.len() > decl(r.ind).levels.len() && lg[0] != li[0] && !ind(r.ind).structure_like() {
-                    let ls = self.cx.levels(&li[1..]);
-                    let mut t = self.cx.const_type(r.ind, ls);
-                    while let Pi(_, b) = self.cx.n(t) { t = b }
-                    if matches!(self.cx.n(t), Sort(l) if self.cx.is_zero(l)) { self.forced = true; return false }
+            _ => {}
+        }
+        if !mo.flip {
+            let (mark, top) = (mo.mv.len(), mo.top);
+            if let Some(r) = self.tried(|tr| tr.along_congr(mo, e)) { return Some(r) }
+            mo.mv.truncate(mark);
+            mo.top = top;
+        }
+        let (e, a, b) = match self.rule(e) { Some((Rule::Symm, xs, _)) if mo.flip => (xs[3], b, a), _ => (e, a, b) };
+        let path = self.sh(Shape::Path);
+        let (h, s, p) = self.infer(e);
+        let (h, a, b) = match self.equation(p) {
+            Some([u, c, d]) if s == path && self.soft(u, t) => (h, c, d),
+            _ => { let q = self.mk_eq(t, a, b); (self.coerce(h, s, p, path, q), a, b) }
+        };
+        let h = if self.l.o.inferable(h) { h } else { let q = self.mk_eq(t, a, b); let u = self.form_ty(path, q); self.l.o.mk(AN::Ann(u, h)) };
+        let i = self.l.o.var(mo.i);
+        let h = self.l.o.app(h, i);
+        Some(if mo.flip { self.moving_local(mo, t, h, b, a) } else { self.moving_local(mo, t, h, a, b) })
+    }
+    /// The pairs of parameters, if c is a theorem with congr in its name that says L = R, where R is L with other parameters for some of its own.
+    fn congruence(&mut self, c: Name, ls: Ls) -> Option<std::rc::Rc<Congr>> {
+        if let Some(r) = self.congrs.get(&c) { return r.clone() }
+        let r = (|| {
+            if !matches!(decl(c).kind, Kind::Thm(_)) || !show(c).contains("congr") || RULES.contains_key(&c) { return None }
+            let t = self.cx.const_type(c, ls);
+            let (xs, r) = self.cx.open_pis(t, 1, usize::MAX);
+            let [t, l, r] = self.equation(r)?;
+            let (mut todo, mut pairs, mut own) = (vec![(l, r)], vec![], Set::default());
+            while let Some((a, b)) = todo.pop() {
+                match (self.cx.n(a), self.cx.n(b)) {
+                    (Local(..), Local(..)) => { own.insert(a); if a != b && !pairs.contains(&(a, b)) { pairs.push((a, b)) } }
+                    (App(f, x), App(g, y)) | (Lam(f, x), Lam(g, y)) | (Pi(f, x), Pi(g, y)) => todo.extend([(f, g), (x, y)]),
+                    (Proj(_, _, x), Proj(_, _, y)) => todo.push((x, y)),
+                    _ => if a != b { return None },
                 }
-                self.signature(c, g, i, usize::MAX).is_some()
             }
-            _ => { let n = aux_arity(self.cx, c); self.signature(c, g, i, n).is_some() }
+            pairs.sort_by_key(|p| self.cx.level(p.0));
+            let (us, vs): (Vec<E>, Vec<E>) = pairs.iter().copied().unzip();
+            if us.is_empty() || self.cx.subst(l, &us, &vs) != r || self.cx.abstr(t, &us) != t { return None }
+            let place = |x: E| xs.iter().position(|&y| y == x).unwrap();
+            let mut out = vec![];
+            for &(u, v) in &pairs {
+                let fixed = own.iter().any(|&w| { let a = self.cx.local_type(w); self.cx.abstr(a, &[u]) != a });
+                let by = (0..xs.len()).find(|&j| {
+                    let a = self.cx.local_type(xs[j]);
+                    let (ys, q) = self.cx.open_pis(a, xs.len() as u32 + 1, usize::MAX);
+                    let zs: Vec<E> = ys.iter().copied().filter(|&y| !self.cx.is_proof(y)).collect();
+                    self.equation(q).is_some_and(|q| q[1] == self.cx.apps(u, &zs) && q[2] == self.cx.apps(v, &zs))
+                });
+                out.push((place(u), place(v), by, fixed));
+            }
+            Some(std::rc::Rc::new(Congr { n: xs.len(), pairs: out }))
+        })();
+        self.congrs.insert(c, r.clone());
+        r
+    }
+    /// along_line for a theorem that `congruence` accepts, if its premises don't use their own hypotheses.
+    fn along_congr(&mut self, mo: &mut Motion, e: E) -> Option<E> {
+        let Const(c, ls) = self.cx.n(self.cx.head(e)) else { return None };
+        let k = self.congruence(c, ls)?;
+        let xs = self.cx.spine(e).1;
+        if xs.len() != k.n { return None }
+        let mut ys = xs.clone();
+        for &(u, v, by, fixed) in &k.pairs {
+            let Some(by) = by else { if self.soft(xs[u], xs[v]) { continue } return None };
+            let (h, mark, t) = (self.pointwise(xs[by], xs[u], xs[v])?, mo.mv.len(), self.cx.infer(xs[u]));
+            ys[u] = self.along_line(mo, h, t, xs[u], xs[v])?;
+            if fixed && mo.mv.len() > mark { return None }
+        }
+        let mut t = self.cx.const_type(c, ls);
+        for _ in 0..k.n { let Pi(_, b) = self.cx.n(t) else { unreachable!() }; t = b }
+        let App(l, _) = self.cx.n(t) else { unreachable!() };
+        let App(_, l) = self.cx.n(l) else { unreachable!() };
+        Some(self.cx.inst(l, &ys))
+    }
+    /// h proves f xs = g xs for all xs, under hypotheses that it doesn't use. Gives a proof of f = g.
+    fn pointwise(&mut self, h: E, f: E, g: E) -> Option<E> {
+        let t = self.cx.infer(h);
+        let Pi(a, _) = self.cx.n(t) else { return Some(h) };
+        let Lam(_, b) = self.cx.n(h) else { return None };
+        if self.cx.is_prop(a) { return if self.uses(b, 0, &mut Map::default()) == 0 { let b = self.cx.inst(b, &[h]); self.pointwise(b, f, g) } else { None } }
+        let l = self.cx.above(&[h, f, g]);
+        let x = self.cx.local(l, a, DATA);
+        let (b, u, v) = (self.cx.inst(b, &[x]), self.cx.beta(f, &[x]), self.cx.beta(g, &[x]));
+        let (r, w) = (self.pointwise(b, u, v)?, self.cx.infer(u));
+        let ls = [self.cx.sort_of(a), self.cx.sort_of(w)];
+        let (r, w) = (self.cx.bind(Lam, &[x], r), self.cx.bind(Lam, &[x], w));
+        let Lam(d, r) = self.cx.n(r) else { unreachable!() };
+        let r = self.cx.remk(h, Lam(d, r));
+        Some(self.cx.call("funext", &ls, &[a, w, f, g, r]))
+    }
+    /// Eq.mp or Eq.mpr along a congruence at a connective, as a proof that goes under the connective. x proves the side that is given.
+    fn inside(&mut self, back: bool, h: E, x: E) -> Option<E> {
+        let (name, other) = if back { ("Eq.mpr", "Eq.mp") } else { ("Eq.mp", "Eq.mpr") };
+        let c = self.cx.head_const(h)?;
+        let ys = self.cx.spine(h).1;
+        let l = self.cx.above(&[h, x]);
+        let trivial = back && self.cx.is(x, "True.intro");
+        let lam = |tr: &mut Tr, a: E, f: &mut dyn FnMut(&mut Tr, E) -> E| { let y = tr.cx.local(l, a, DATA); let b = f(tr, y); tr.cx.bind(Lam, &[y], b) };
+        match (show(c), ys.len()) {
+            ("implies_true", 1) if trivial => return Some(self.cx.mk(Lam(ys[0], x))),
+            ("not_false_eq_true", 0) if trivial => { let (f, y) = (self.cx.konst(self.known.fals, &[]), self.cx.mk(Var(0))); return Some(self.cx.mk(Lam(f, y))) }
+            ("and_self", 1) if back => return Some(self.cx.call("And.intro", &[], &[ys[0], ys[0], x, x])),
+            ("eq_false" | "eq_false'", 2) if !back => return Some(self.cx.app(ys[1], x)),
+            _ => {}
+        }
+        let (k, ys, _) = self.rule(h)?;
+        let mut x = x;
+        if matches!(k, Rule::Arg | Rule::Congr | Rule::Fun) { while let Some(r) = self.rewritten(x) { x = r } }
+        let side = |a: E, b: E| if back { a } else { b };
+        let part = |tr: &mut Tr, i: usize| match tr.rule(x) { Some((Rule::AndI, zs, _)) => zs[2 + i], _ => { let and = tr.known.and; tr.cx.mk(Proj(and, i as u32, x)) } };
+        Some(match k {
+            Rule::Forall => { let r = lam(self, ys[0], &mut |tr, y| { let z = [ys[1], ys[2], ys[3], x].map(|f| tr.cx.beta(f, &[y])); tr.mp(name, &z) });
+                if let (Lam(..), Lam(d, b)) = (self.cx.n(ys[3]), self.cx.n(r)) { self.cx.remk(ys[3], Lam(d, b)) } else { r } }
+            Rule::Imp if self.cx.is_prop(ys[0]) => lam(self, side(ys[0], ys[1]), &mut |tr, y| { let z = tr.mp(other, &[ys[0], ys[1], ys[4], y]); let z = tr.cx.app(x, z); tr.mp(name, &[ys[2], ys[3], ys[5], z]) }),
+            Rule::ImpL if self.cx.is_prop(ys[0]) => lam(self, side(ys[0], ys[1]), &mut |tr, y| { let z = tr.mp(other, &[ys[0], ys[1], ys[3], y]); tr.cx.app(x, z) }),
+            Rule::Imp if matches!(self.rule(self.without_id(ys[4])), Some((Rule::Refl | Rule::Rfl, ..))) => lam(self, ys[0], &mut |tr, y| { let z = tr.cx.app(x, y); tr.mp(name, &[ys[2], ys[3], ys[5], z]) }),
+            Rule::ImpR => lam(self, ys[0], &mut |tr, y| { let z = tr.cx.app(x, y); tr.mp(name, &[ys[1], ys[2], ys[3], z]) }),
+            Rule::Arg if matches!(self.cx.n(ys[0]), Sort(_)) => {
+                let z = self.cx.local(l, ys[0], DATA);
+                let b = self.cx.beta(ys[4], &[z]);
+                let (f, zs) = self.cx.spine(b);
+                let c = self.cx.head_const(f)?;
+                if c == self.known.not && zs == [z] { lam(self, side(ys[2], ys[3]), &mut |tr, y| { let z = tr.mp(other, &[ys[2], ys[3], ys[5], y]); tr.cx.app(x, z) }) }
+                else if c == self.known.and && zs.len() == 2 && zs.contains(&z) && zs.iter().any(|&w| self.cx.level(w) < l) {
+                    let (i, mut r, mut ps) = ((zs[1] == z) as usize, [part(self, 0), part(self, 1)], [zs[0], zs[1]]);
+                    r[i] = self.mp(name, &[ys[2], ys[3], ys[5], r[i]]);
+                    ps[i] = side(ys[2], ys[3]);
+                    self.cx.call("And.intro", &[], &[ps[0], ps[1], r[0], r[1]])
+                } else { return None }
+            }
+            Rule::Congr | Rule::Fun => {
+                let Some((Rule::Arg, zs, _)) = self.rule(self.without_id(ys[if k == Rule::Fun { 4 } else { 6 }])) else { return None };
+                if !matches!(self.cx.n(zs[4]), Const(c, _) if c == self.known.and) { return None }
+                let (a, mut b) = (part(self, 0), part(self, 1));
+                let a = self.mp(name, &[zs[2], zs[3], zs[5], a]);
+                let q = if k == Rule::Fun { ys[5] } else { b = self.mp(name, &[ys[4], ys[5], ys[7], b]); side(ys[4], ys[5]) };
+                self.cx.call("And.intro", &[], &[side(zs[2], zs[3]), q, a, b])
+            }
+            _ => return None,
+        })
+    }
+    /// Does the proposition p, as it is written, have the structure of s?
+    pub fn has_shape(&mut self, s: Sh, p: E) -> bool {
+        let shape = self.shape(s);
+        if shape == Shape::El { return true }
+        let p = if shape == Shape::Rec { p } else { self.view(p) };
+        if let Shape::Pi(d, c) = shape {
+            let Pi(a, b) = self.cx.n(p) else { return false };
+            if d.is_some() != self.cx.is_prop(a) || d.is_some_and(|d| !self.has_shape(d, a)) { return false }
+            let x = self.fresh(p, a, d.map_or(DATA, proof_tag), &[p]);
+            let b = self.cx.inst(b, &[x]);
+            return self.has_shape(c, b);
+        }
+        let (f, xs) = self.cx.spine(p);
+        let Const(c, _) = self.cx.n(f) else { return false };
+        let (k, n) = (self.known.clone(), xs.len());
+        match shape {
+            Shape::Rec => self.shape_of(p, Style::Native, false) == s,
+            Shape::Path => c == k.eq && n == 3,
+            Shape::And(a, b) => c == k.and && n == 2 && self.has_shape(a, xs[0]) && self.has_shape(b, xs[1]),
+            Shape::Iff(a, b) => c == k.iff && n == 2 && self.has_shape(a, xs[0]) && self.has_shape(b, xs[1]),
+            Shape::Or(a, b) => c == k.or && n == 2 && self.has_shape(a, xs[0]) && self.has_shape(b, xs[1]),
+            Shape::Not(a) => c == k.not && n == 1 && self.has_shape(a, xs[0]),
+            Shape::Ex(b) => c == k.exists && n == 2 && { let tag = self.first_tag(xs[0]); let x = self.fresh(xs[1], xs[0], tag, &xs); let q = self.cx.beta(xs[1], &[x]); self.has_shape(b, q) },
+            Shape::True => c == k.tru,
+            Shape::False => c == k.fals,
+            _ => false,
         }
     }
-}
-/// How many binders of c's type are parameters. An auxiliary proof has as many as the fewest arguments that its parent gives it;
-/// for other constants this is usize::MAX.
-pub fn aux_arity(cx: &mut Cx, c: Name) -> usize {
-    let Some((parent, s)) = show(c).rsplit_once('.') else { return usize::MAX };
-    if !(s.starts_with("_proof_") || s.starts_with("proof_")) { return usize::MAX }
-    let public = || parent.strip_prefix("_private.").and_then(|p| p.split_once(".0.")).and_then(|p| find(p.1));
-    let Some(parent) = find(parent).or_else(public) else { return usize::MAX };
-    let ls: Vec<L> = decl(parent).levels.iter().map(|&u| cx.lmk(LN::Param(u))).collect();
-    let ls = cx.levels(&ls);
-    let mut todo = vec![cx.const_type(parent, ls)];
-    todo.extend(cx.const_value(parent, ls));
-    let (mut seen, mut best) = (Set::default(), usize::MAX);
-    while let Some(e) = todo.pop() {
-        if !seen.insert(e) { continue }
-        if cx.head_const(e) == Some(c) {
-            let xs = cx.spine(e).1;
-            best = best.min(xs.len());
-            todo.extend(xs);
-        } else { cx.n(e).map(|x, _| { todo.push(x); x }); }
+    /// Eq.mp or Eq.mpr between propositions, Iff.mp or Iff.mpr.
+    fn mp(&mut self, name: &str, xs: &[E]) -> E { let z = self.cx.lzero(); let ls: &[L] = if name.starts_with("Eq.") { &[z] } else { &[] }; self.cx.call(name, ls, xs) }
+    /// congrArg f h for a predicate f.
+    fn congr_arg(&mut self, t: E, a: E, b: E, f: E, h: E) -> E {
+        let (l, z) = (self.cx.sort_of(t), self.cx.lzero());
+        let (one, prop) = (self.cx.lsucc(z), self.cx.mk(Sort(z)));
+        self.cx.call("congrArg", &[l, one], &[t, prop, a, b, f, h])
     }
-    best
+    /// The same proof, nearer to a coe or shorter.
+    fn rewritten(&mut self, e: E) -> Option<E> {
+        let (k, xs, _) = self.rule(e)?;
+        let along = |tr: &mut Tr, t: E, a: E, b: E, f: E, h: E, m: E| {
+            let (p, q, h) = (tr.cx.beta(f, &[a]), tr.cx.beta(f, &[b]), tr.congr_arg(t, a, b, f, h));
+            tr.mp("Eq.mp", &[p, q, h, m])
+        };
+        Some(match k {
+            Rule::Ndrec | Rule::Rec | Rule::Subst if self.cx.is_prop(xs[0]) => xs[if k == Rule::Subst { 5 } else { 3 }],
+            Rule::OfTrue => { let (t, i) = (self.cx.konst(self.known.tru, &[]), self.cx.call("True.intro", &[], &[])); self.mp("Eq.mpr", &[xs[0], t, xs[1], i]) }
+            Rule::Ndrec => along(self, xs[0], xs[1], xs[4], xs[2], xs[5], xs[3]),
+            Rule::Subst => along(self, xs[0], xs[2], xs[3], xs[1], xs[4], xs[5]),
+            Rule::Rec => {
+                let Lam(d, b) = self.cx.n(xs[2]) else { return None };
+                let Lam(_, b) = self.cx.n(b) else { return None };
+                let l = self.cx.above(&xs);
+                let (x, y) = (self.cx.local(l, d, DATA), self.cx.local(l + 1, d, DATA));
+                let b = self.cx.inst(b, &[x, y]);
+                if self.cx.level(b) > l { return None }
+                let f = self.cx.bind(Lam, &[x], b);
+                along(self, xs[0], xs[1], xs[4], f, xs[5], xs[3])
+            }
+            Rule::Trans => {
+                let [t, a, b, c, h1, h2] = xs[..] else { unreachable!() };
+                let (l, right) = (self.cx.above(&xs), matches!(self.rule(self.without_id(h2)), Some((Rule::Trans, ..))));
+                let x = self.cx.local(l, t, DATA);
+                let f = if right { self.mk_eq(t, x, c) } else { self.mk_eq(t, a, x) };
+                let f = self.cx.bind(Lam, &[x], f);
+                if !right { return Some(along(self, t, b, c, f, h2, h1)) }
+                let (p, q, h) = (self.cx.beta(f, &[a]), self.cx.beta(f, &[b]), self.congr_arg(t, a, b, f, h1));
+                self.mp("Eq.mpr", &[p, q, h, h2])
+            }
+            Rule::Mpr | Rule::Mp => {
+                let (back, h) = (k == Rule::Mpr, self.without_id(xs[2]));
+                if let Some(r) = self.inside(back, h, xs[3]) { return Some(r) }
+                let (k2, ys, ls) = self.rule(h)?;
+                let trivial = self.cx.is(xs[3], "True.intro");
+                match k2 {
+                    Rule::Trans if back => { let r = self.mp("Eq.mpr", &[ys[2], xs[1], ys[5], xs[3]]); self.mp("Eq.mpr", &[xs[0], ys[2], ys[4], r]) }
+                    Rule::Trans => { let r = self.mp("Eq.mp", &[xs[0], ys[2], ys[4], xs[3]]); self.mp("Eq.mp", &[ys[2], xs[1], ys[5], r]) }
+                    Rule::Symm => self.mp(if back { "Eq.mp" } else { "Eq.mpr" }, &[xs[1], xs[0], ys[3], xs[3]]),
+                    Rule::Propext => self.mp(if back { "Iff.mpr" } else { "Iff.mp" }, &[ys[0], ys[1], ys[2], xs[3]]),
+                    Rule::EqSelf if back && trivial => { let ls = self.cx.ls(ls); self.cx.call("Eq.refl", &ls, &ys) }
+                    Rule::EqTrue if back && trivial => ys[1],
+                    Rule::Refl | Rule::Rfl => xs[3],
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        })
+    }
+    /// f, with its trace dropped if it gives None.
+    pub fn tried<R>(&mut self, f: impl FnOnce(&mut Tr) -> Option<R>) -> Option<R> {
+        let m = self.cx.mark();
+        let r = f(self);
+        if r.is_none() { self.cx.drop_to(m) }
+        r
+    }
+    /// Eq.mp or Eq.mpr as a coe, with its shape and what it proves. It has the wanted shape if the line has it and ends at the wanted proposition.
+    fn transport(&mut self, k: Rule, xs: &[E], want: Option<(Sh, E)>) -> Option<(A, Sh, E)> {
+        let flip = self.reversed(xs[2], &mut Set::default());
+        let mut mo = self.new_motion(xs, flip);
+        let prop = self.cx.infer(xs[0]);
+        let t = self.along_line(&mut mo, xs[2], prop, xs[0], xs[1])?;
+        if let (true, Some((s, p))) = (mo.mv.is_empty(), want) { if self.soft(t, p) { return Some((self.check(xs[3], p, s), s, p)) } }
+        let (src, dst) = (self.line_end(&mo.mv, t, k == Rule::Mpr), self.line_end(&mo.mv, t, k == Rule::Mp));
+        if let Some(r) = self.tried(|tr| tr.line_alone(&mo, (k == Rule::Mpr) != mo.flip, t, xs[3], src, dst, want)) { return Some(r) }
+        let s = match want {
+            Some((s, p)) => if s != EL && self.has_shape(s, t) && self.same_form(s, dst, p) { s } else { EL },
+            None => self.shape_of(t, Style::Native, false),
+        };
+        let fam = self.form_ty(s, t);
+        let fam = self.put_values(&mo.mv, fam);
+        let b = self.check(xs[3], src, s);
+        let r = ((k == Rule::Mpr) != mo.flip) as u8;
+        let (r, q) = (self.l.o.mk(AN::Dim(r)), self.l.o.mk(AN::Dim(1 - r)));
+        let l = self.l.o.list(&[r, q, fam, b]);
+        Some((self.l.o.mk(AN::Coe(mo.i, l)), s, dst))
+    }
+    /// rfl, carried along an equation t of which one side moves, is the line of that side. back: it is carried from 1 to 0.
+    fn line_alone(&mut self, mo: &Motion, back: bool, t: E, b: E, src: E, dst: E, want: Option<(Sh, E)>) -> Option<(A, Sh, E)> {
+        if !matches!(self.rule(self.without_id(b)), Some((Rule::Refl | Rule::Rfl, ..))) { return None }
+        let ([u, l, r], [_, x, y], low) = (self.equation(t)?, self.equation(src)?, self.cx.level(mo.mv.first()?.x));
+        let (side, other, path) = (if back { l } else { r }, if back { r } else { l }, self.sh(Shape::Path));
+        if self.cx.level(u) >= low || self.cx.level(other) >= low || !self.soft(x, y) { return None }
+        if let Some((s, p)) = want { if s == path && !self.same_form(s, dst, p) { return None } }
+        let r = self.first_arg(side, u);
+        let r = self.put_values(&mo.mv, r);
+        let r = self.lam(mo.i, r);
+        (want.is_some() || self.l.o.inferable(r)).then_some((r, path, dst))
+    }
+    /// Eq.rec with a motive f that names the proof h of a = b, as a coe.
+    fn transport_proof(&mut self, [t, a, f, m, b, h]: [E; 6], want: Option<(Sh, E)>) -> Option<(A, Sh, E)> {
+        let mut mo = self.new_motion(&[t, a, f, m, b, h], false);
+        let (path, q, l) = (self.sh(Shape::Path), self.mk_eq(t, a, b), self.cx.sort_of(t));
+        let p = self.check(h, q, path);
+        let (p, i) = (self.named_term(p, path, q, |_, p| p), self.l.o.var(mo.i));
+        let at = self.l.o.app(p, i);
+        let x = self.moving_local(&mut mo, t, at, a, b);
+        let (lev, u, v, w) = self.ends(&[t, a, b]);
+        let (along, q, refl) = (self.l.o.call("eq-along", &lev, &[u, v, w, p, i]), self.mk_eq(t, a, x), self.cx.call("Eq.refl", &[l], &[t, a]));
+        let y = self.moving_local(&mut mo, q, along, refl, h);
+        let fam = self.cx.beta(f, &[x, y]);
+        let (src, dst) = (self.line_end(&mo.mv, fam, false), self.line_end(&mo.mv, fam, true));
+        let s = match want {
+            Some((s, p)) => if s != EL && self.has_shape(s, fam) && self.same_form(s, dst, p) { s } else { EL },
+            None => self.shape_of(fam, Style::Native, false),
+        };
+        let fam = self.form_ty(s, fam);
+        let (fam, m) = (self.put_values(&mo.mv, fam), self.check(m, src, s));
+        let (r, q) = (self.l.o.mk(AN::Dim(0)), self.l.o.mk(AN::Dim(1)));
+        let l = self.l.o.list(&[r, q, fam, m]);
+        Some((self.l.o.mk(AN::Coe(mo.i, l)), s, dst))
+    }
+    /// Tr::check by a rule, if one applies.
+    pub fn line_check(&mut self, e: E, p: E, s: Sh) -> Option<A> {
+        if OFF.get() { return None }
+        if let Some(r) = self.case_rewritten(e) { return Some(self.check(r, p, s)) }
+        if let Some(r) = self.tried(|tr| tr.case_check(e, p, s)) { return Some(r) }
+        if let Some(&(Rule::Ndrec | Rule::Rec | Rule::Subst | Rule::Mp | Rule::Mpr, n)) = self.cx.head_const(e).and_then(|c| RULES.get(&c)) {
+            let (f, xs) = self.cx.spine(e);
+            if xs.len() > n { let f = self.cx.apps(f, &xs[..n]); if let Some(r) = self.rewritten(f) { let r = self.cx.apps(r, &xs[n..]); return Some(self.check(r, p, s)) } }
+        }
+        if let Const(c, ls) = self.cx.n(self.cx.head(e)) {
+            if self.congruence(c, ls).is_some_and(|k| k.n == self.cx.head_n(e).1) {
+                let (path, mut mo) = (self.sh(Shape::Path), self.new_motion(&[e, p], false));
+                if let (Some([u, a, b]), true) = (self.equation(p), s == EL || s == path) {
+                    let m = self.cx.mark();
+                    let fits = self.along_congr(&mut mo, e).is_some();
+                    self.cx.drop_to(m);
+                    if let Some(r) = if fits { self.line_path(e, p, u, a, b) } else { None } { return Some(if s == EL { self.to_el(r, path, p) } else { r }) }
+                }
+            }
+        }
+        let (k, xs, _) = self.rule(e)?;
+        if k == Rule::Id {
+            if xs[0] == p { return Some(self.check(xs[1], p, s)) }
+            if !self.in_theorem() || !self.has_shape(s, xs[0]) { return None }
+            return self.tried(|tr| (tr.near(xs[0], p) && tr.same_form(s, xs[0], p)).then(|| tr.check(xs[1], xs[0], s)))
+        }
+        if let Some(r) = self.rewritten(e) { return Some(self.check(r, p, s)) }
+        match k {
+            Rule::Rec => {
+                let (t, s1, p1) = self.tried(|tr| tr.transport_proof(xs[..].try_into().unwrap(), Some((s, p))))?;
+                Some(if s1 == s && s != EL { t } else { self.coerce(t, s1, p1, s, p) })
+            }
+            Rule::AndI | Rule::ExI | Rule::Inl | Rule::Inr | Rule::IffI => self.tried(|tr| tr.intro(k, &xs, p, s)).or_else(|| {
+                if !matches!(self.shape(s), Shape::El | Shape::Rec) { return None }
+                let q = self.cx.infer(e);
+                let r = self.tried(|tr| tr.intro(k, &xs, q, EL))?;
+                Some(self.coerce(r, EL, q, s, p))
+            }),
+            Rule::Mp | Rule::Mpr => {
+                let (t, s1, p1) = self.tried(|tr| tr.transport(k, &xs, Some((s, p))))?;
+                Some(if s1 == s && s != EL { t } else { self.coerce(t, s1, p1, s, p) })
+            }
+            Rule::Arg | Rule::Fun | Rule::Congr | Rule::Imp | Rule::ImpL | Rule::ImpR | Rule::Forall | Rule::Funext | Rule::Refl | Rule::Rfl => {
+                let [u, a, b] = self.equation(p)?;
+                let path = self.sh(Shape::Path);
+                if s == EL { let r = self.check(e, p, path); return Some(self.to_el(r, path, p)) }
+                if s != path { return None }
+                self.line_path(e, p, u, a, b)
+            }
+            _ => None,
+        }
+    }
+    /// The tree e as λ i. t. It proves p, which is a = b in u.
+    fn line_path(&mut self, e: E, p: E, u: E, a: E, b: E) -> Option<A> {
+        self.tried(|tr| {
+            let mut mo = tr.new_motion(&[e, p], false);
+            let t = tr.along_line(&mut mo, e, u, a, b)?;
+            let (from, to, w) = (tr.line_end(&mo.mv, t, false), tr.line_end(&mo.mv, t, true), tr.cx.infer(t));
+            if !(tr.soft(w, u) && tr.soft(from, a) && tr.soft(to, b)) { return None }
+            let r = tr.first_arg(t, u);
+            let r = tr.put_values(&mo.mv, r);
+            Some(tr.l.o.lam(mo.i, r))
+        })
+    }
+    /// Tr::infer by a rule, if one applies.
+    pub fn line_infer(&mut self, e: E) -> Option<(A, Sh, E)> {
+        if OFF.get() { return None }
+        if let Some(r) = self.case_rewritten(e) { return Some(self.infer(r)) }
+        if let Some(r) = self.case_infer(e) { return Some(r) }
+        if let Some(&(Rule::Ndrec | Rule::Rec | Rule::Subst | Rule::Mp | Rule::Mpr, n)) = self.cx.head_const(e).and_then(|c| RULES.get(&c)) {
+            let (f, xs) = self.cx.spine(e);
+            if xs.len() > n {
+                let f = self.cx.apps(f, &xs[..n]);
+                if let Some(r) = self.rewritten(f) { let r = self.cx.apps(r, &xs[n..]); return Some(self.infer(r)) }
+                let (t, s, p) = self.infer(f); return Some(self.apply_proof(t, s, p, &xs[n..]))
+            }
+        }
+        let (k, xs, _) = self.rule(e)?;
+        if let Some(r) = self.rewritten(e) { return Some(self.infer(r)) }
+        if k == Rule::Rec { return self.tried(|tr| tr.transport_proof(xs[..].try_into().unwrap(), None)) }
+        if matches!(k, Rule::Mp | Rule::Mpr) { self.tried(|tr| tr.transport(k, &xs, None)) } else { None }
+    }
 }

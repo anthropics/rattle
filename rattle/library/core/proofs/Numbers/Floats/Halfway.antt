@@ -1,147 +1,133 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Comparing a decimal number exactly with the point halfway between two floats.
+-- The value of a list of limbs, and the steps that work on it one limb at a time.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.crate.proofs.Numbers.Floats.Proportions use eq_as, lt_as
-from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos, tens_are, tens_eq
-from Rattle.core.specs.Numbers.Limbs use limb_weight
-from Rattle.core.specs.Numbers.Rounding use IsJustAbove
-from RattleIeee.Float use Format, low
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos
+from Rattle.core.specs.Numbers.Limbs use AreLimbs, limb_weight, value_below
+from native.Decide use le_ind
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, get_or-eq_default, get_or-replicate,
+    get_or-set-ne, get_or-set_same, length, length-replicate, replicate, set
 from native.Nat use
-    add-sub_of_le, eq-zero-or-pos, lt_of_le_of_lt, lt_of_mul-lt-mul_right, mul-le-mul,
-    mul-le-mul_right, mul-lt-mul_of_pos_right, mul-pos, pow-add, pow-le-pow_right
-from std.Logic use inl, inr
-from std.Path use ap, sym, ◌≡◌
+    add-sub_of_le, div-add-mod, le-mul_of_pos_right, mul-le-mul_left, mul-le-mul_right, mul-pos,
+    ne_of_gt, pow-add, pow-le-pow_right
+from native.Numerals use add-one
+from std.List use List
+from std.Option use some
+from std.Path use ap, refl, ◌≡◌
 
--- Both sides are 2 to the greater of i and j.
-twos_meet : (i j : ℕ) → 2 ^ i * 2 ^ (j - i) ≡ 2 ^ j * 2 ^ (i - j)
-twos_meet i j =
-    let greater : i + (j - i) ≡ j + (i - j) = omega only in
-    rw (← pow-add 2 i (j - i), ← pow-add 2 j (i - j), greater)
+-- ---- Reading a limb
 
--- ---- The comparison in whole numbers
+-- Past the end the default is read, and that is 0 too.
+pub zeros : (n i : ℕ) → get_or {A = ℕ} (replicate n 0) i 0 ≡ 0
+zeros n i = grind only (get_or-replicate, get_or-eq_default, length-replicate)
 
--- A decimal, which has the value num / den, is measured in halves of 2 ^ k least floats.
-mod _ (f : Format) (num den digits up down m k : ℕ) (den_pos : 0 < den)
-    (same : num * 10 ^ down ≡ digits * 10 ^ up * den) where
-  abbrev number : ℕ
-  number = digits * 10 ^ up * 2 ^ (low f + 1 - k)
+pub found : (xs : List ℕ) (i : ℕ) {x : ℕ} → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
+found xs i there = grind only (there, get_elem?-eq-get_or, get_elem?-eq-none)
 
-  abbrev halves : ℕ → ℕ
-  halves q = q * 10 ^ down * 2 ^ (k - (low f + 1))
+-- ---- Weights
 
-  -- These two factors bring the fractions and the whole numbers to one scale.
-  abbrev for_fractions : ℕ
-  for_fractions = 10 ^ down * 2 ^ (low f + 1 - k)
-
-  abbrev for_wholes : ℕ
-  for_wholes = den * 2 ^ (low f + 1)
-
-  fractions_pos : 0 < for_fractions
-  fractions_pos = mul-pos (ten_to_pos down) (omega only)
-
-  wholes_pos : 0 < for_wholes
-  wholes_pos = mul-pos den_pos (omega only)
-
-  number_as : 2 * (num * 2 ^ low f) * for_fractions ≡ number * for_wholes
-  number_as = omega only (ap (λ side. side * 2 ^ (low f + 1 - k) * 2 ^ low f) same)
-
-  halves_as : (q : ℕ) → q * (den * 2 ^ k) * for_fractions ≡ halves q * for_wholes
-  halves_as q = omega only (ap (λ side. q * den * 10 ^ down * side) (twos_meet k (low f + 1)))
-
-  pub tie_less : number < halves (2 * m + 1) → 2 * (num * 2 ^ low f) < (2 * m + 1) * (den * 2 ^ k)
-  tie_less = lt_as number_as (halves_as (2 * m + 1)) wholes_pos
-
-  pub tie_equal : number ≡ halves (2 * m + 1) → 2 * (num * 2 ^ low f) ≡ (2 * m + 1) * (den * 2 ^ k)
-  tie_equal = eq_as number_as (halves_as (2 * m + 1)) fractions_pos
-
-  pub tie_greater :
-      halves (2 * m + 1) < number → (2 * m + 1) * (den * 2 ^ k) < 2 * (num * 2 ^ low f)
-  tie_greater = lt_as (halves_as (2 * m + 1)) number_as wholes_pos
-
-  -- The next float is one half further on than the halfway point.
-  pub below_next : IsJustAbove f num den m k → number < halves (2 * m + 1 + 1)
-  below_next near =
-      lt_as (sym number_as) (sym (halves_as (2 * m + 1 + 1))) fractions_pos (omega only near.below)
-
--- ---- The point fits in 74 limbs
-
-pub halfway_room :
-    (m down y : ℕ) → m ≤ 2 ^ 54 → down ≤ 1075 → y ≤ 1064 → m * 10 ^ down * 2 ^ y < limb_weight 74
+pub limb_weight-zero : limb_weight 0 ≡ 1
 unfolding limb_weight
-halfway_room _ _ _ small tens twos =
-    let most =
-      mul-le-mul (mul-le-mul small (pow-le-pow_right {n = 10} (omega only) tens))
-        (pow-le-pow_right {n = 2} (omega only) twos) in
-    lt_of_le_of_lt most (omega only)
+limb_weight-zero = refl
 
--- ---- Leaving out the last digits
+pub limb_weight-add : (i j : ℕ) → limb_weight (i + j) ≡ limb_weight i * limb_weight j
+unfolding limb_weight
+limb_weight-add i j = pow-add (2 ^ 64) i j
 
--- 2 ^ i divides 10 ^ j, so both sides are multiples of 2 ^ i and a whole 2 ^ i lies between them.
-next_multiple :
-    (d a b i j : ℕ) → i ≤ j → d * 2 ^ i < a * 10 ^ j * b → (d + 1) * 2 ^ i ≤ a * 10 ^ j * b
-next_multiple d a b i j divides less =
-    let tens : 10 ^ i * 10 ^ (j - i) ≡ 10 ^ j =
-      rw (← pow-add 10 i (j - i), add-sub_of_le divides) in
-    let e = a * 5 ^ i * 10 ^ (j - i) * b in
-    let multiple : a * 10 ^ j * b ≡ e * 2 ^ i = rw (← tens, tens_are i) (omega only) in
-    let fewer : d < e = lt_of_mul-lt-mul_right (2 ^ i) (rw multiple at less) in
-    omega only (multiple, mul-le-mul_right (2 ^ i) fewer)
+pub limb_weight-suc : (i : ℕ) → limb_weight (i + 1) ≡ limb_weight i * 2 ^ 64
+unfolding limb_weight
+limb_weight-suc i = pow-add (2 ^ 64) i 1
 
--- value is the front d and then c more digits, which are worth s. The point loses c places too.
--- If c is not 0, no zeros follow, and the point keeps enough places to be a multiple of 2 ^ down.
-mod _ (value d s c zeros kept places down up : ℕ) (parts : value ≡ d * 10 ^ c + s)
-    (small : s < 10 ^ c) (split : places ≡ kept + c)
-    (past : 0 < c → (zeros ≡ 0) × (down ≤ kept)) where
-  abbrev scaled : ℕ → ℕ
-  scaled n = n * 10 ^ zeros * 2 ^ down
+pub weight_in_bits : (i : ℕ) → limb_weight i ≡ 2 ^ (64 * i)
+unfolding limb_weight
+weight_in_bits zero = refl
+weight_in_bits (suc i) =
+    let bits : 64 * suc i ≡ 64 * i + 64 = omega only in
+    rw (bits, pow-add 2 (64 * i) 64, ← weight_in_bits i) (omega only)
 
-  abbrev point : (q tens : ℕ) → ℕ
-  point q tens = q * 10 ^ tens * 2 ^ up
+-- ---- Values
 
-  -- What the front is worth in its place, before the last c digits are added.
-  abbrev front : ℕ
-  front = scaled (d * 10 ^ c)
+pub value_below-zero : (xs : List ℕ) → value_below xs 0 ≡ 0
+unfolding value_below
+value_below-zero _ = refl
 
-  front_as : front * 1 ≡ scaled d * 10 ^ c
-  front_as = omega only
+pub value_below-suc : (xs : List ℕ) (i : ℕ)
+    → value_below xs (i + 1) ≡ value_below xs i + get_or xs i 0 * limb_weight i
+unfolding value_below
+value_below-suc _ i = rw (add-one i)
 
-  point_as : (q : ℕ) → point q places * 1 ≡ point q kept * 10 ^ c
-  point_as q = omega only (tens_eq (q * 2 ^ up) places 0 kept c (omega only split))
+-- Only the limbs below n count.
+pub value_below_same : (xs ys : List ℕ) (n : ℕ)
+    → ((i : ℕ) → i < n → get_or xs i 0 ≡ get_or ys i 0)
+    → value_below xs n ≡ value_below ys n
+unfolding value_below
+value_below_same _ _ zero _ = refl
+value_below_same xs ys (suc n) agree =
+    rw (agree n (omega only), value_below_same xs ys n λ i inside. agree i (omega only inside))
 
-  front_and_rest : scaled value ≡ front + scaled s
-  front_and_rest = omega only (ap scaled parts)
+pub value_below-set : (xs : List ℕ) (i v : ℕ)
+    → i < length xs
+    → value_below (set xs i v) (i + 1) ≡ value_below xs i + v * limb_weight i
+value_below-set xs i v inside =
+    let untouched =
+      value_below_same (set xs i v) xs i λ k lower. get_or-set-ne xs i k v 0 (ne_of_gt lower) in
+    rw (value_below-suc (set xs i v) i, untouched, get_or-set_same xs i v 0 inside)
 
-  pub cut_room : (q : ℕ) → scaled value < point q places → scaled d < point q kept
-  cut_room q less =
-      lt_as (sym front_as) (sym (point_as q)) (omega only) (omega only (less, front_and_rest))
+-- Each further limb that is 0 leaves the value as it is.
+pub value_below_zeros : (xs : List ℕ) (n m : ℕ)
+    → ((i : ℕ) → n ≤ i → get_or xs i 0 ≡ 0)
+    → n ≤ m
+    → value_below xs m ≡ value_below xs n
+unfolding value_below
+value_below_zeros xs n m empty =
+    le_ind (λ i. value_below xs i ≡ value_below xs n) refl
+      (λ i past so_far. rw (empty i past) (omega only so_far)) m
 
-  pub cut_less : (q : ℕ) → scaled d < point q kept → scaled value < point q places
-  cut_less q less = elim (eq-zero-or-pos c) [
-    | inl none ↦
-        let whole : value ≡ d = omega only (rw none at parts, rw none at small) in
-        let uncut : places ≡ kept = omega only (split, none) in rw (whole, uncut) less
-    | inr some ↦
-        let plain : d * 2 ^ down < point q kept = omega only (rw (past some).0 at less) in
-        let next = next_multiple d q (2 ^ up) down kept (past some).1 plain in
-        let under : value < (d + 1) * 10 ^ c = omega only (parts, small) in
-        rw (past some).0 (
-          omega only (point_as q, mul-le-mul_right (10 ^ c) next,
-            mul-lt-mul_of_pos_right {k = 2 ^ down} under (omega only)))
-  ]
+pub value_fits : (xs : List ℕ) (n : ℕ) → AreLimbs xs → value_below xs n < limb_weight n
+unfolding value_below limb_weight
+value_fits _ zero _ = omega only
+value_fits xs (suc n) fit =
+    omega only (value_fits xs n fit, mul-le-mul_right (limb_weight n) (fit n))
 
-  front_is : (q : ℕ) → scaled d ≡ point q kept → front ≡ point q places
-  front_is q = eq_as front_as (point_as q) (omega only)
+-- One more in the top limb outweighs all the limbs under it.
+pub value_below_less : (xs ys : List ℕ) (i : ℕ)
+    → AreLimbs xs
+    → get_or xs i 0 < get_or ys i 0
+    → value_below xs (i + 1) < value_below ys (i + 1)
+value_below_less xs ys i fit top =
+    rw (value_below-suc xs i, value_below-suc ys i)
+      (omega only (value_fits xs i fit, mul-le-mul_right (limb_weight i) top))
 
-  pub cut_equal : (q : ℕ) → scaled d ≡ point q kept → s ≡ 0 → scaled value ≡ point q places
-  cut_equal q equal none = rw (front_and_rest, front_is q equal, none) (omega only)
+-- ---- Multiplying
 
-  pub cut_past : (q : ℕ) → scaled d ≡ point q kept → 0 < s → point q places < scaled value
-  cut_past q equal some =
-      let rest : 0 < scaled s = mul-pos (mul-pos some (ten_to_pos zeros)) (omega only) in
-      omega only (front_and_rest, front_is q equal, rest)
+-- The limb x, of weight w, is multiplied and takes the carry. The low word stays, and the high
+-- word is carried.
+pub mul_add_step : (done old x by add carry w : ℕ)
+    → done + carry * w ≡ old * by + add
+    → done + (x * by + carry) % 2 ^ 64 * w + (x * by + carry) / 2 ^ 64 * (w * 2 ^ 64)
+      ≡ (old + x * w) * by + add
+mul_add_step _ _ x by _ carry w so_far =
+    omega only (so_far, ap (λ words. words * w) (div-add-mod (x * by + carry) (2 ^ 64)))
 
-  pub cut_greater : (q : ℕ) → point q kept < scaled d → point q places < scaled value
-  cut_greater q more = omega only (front_and_rest, lt_as (point_as q) front_as (ten_to_pos c) more)
+-- A product with b ^ n, of which b ^ k is taken now.
+pub power_step : (b k x n : ℕ)
+    → 0 < b
+    → k ≤ n
+    → ((x * b ^ k + 0) * b ^ (n - k) ≡ x * b ^ n) × (x * b ^ k ≤ x * b ^ n)
+power_step b k x n b_pos part =
+    let both : b ^ k * b ^ (n - k) ≡ b ^ n = rw (← pow-add b k (n - k), add-sub_of_le part) in
+    (omega only (ap (λ power. x * power) both), mul-le-mul_left x (pow-le-pow_right b_pos part))
+
+-- A shift by whole limbs comes first, and the tens and the other bits of the shift follow.
+pub placed : (x tens twos : ℕ)
+    → (x * limb_weight (twos / 64) * 10 ^ tens * 2 ^ (twos % 64) ≡ x * 10 ^ tens * 2 ^ twos)
+      × (x * limb_weight (twos / 64) ≤ x * 10 ^ tens * 2 ^ twos)
+placed x tens twos =
+    let shift : limb_weight (twos / 64) * 2 ^ (twos % 64) ≡ 2 ^ twos =
+      rw (weight_in_bits (twos / 64), ← pow-add 2 _ (twos % 64), div-add-mod twos 64) in
+    let all = ap (λ power. x * 10 ^ tens * power) shift in
+    let rest : 0 < 10 ^ tens * 2 ^ (twos % 64) = mul-pos (ten_to_pos tens) (omega only) in
+    (omega only all, omega only (all, le-mul_of_pos_right (x * limb_weight (twos / 64)) rest))

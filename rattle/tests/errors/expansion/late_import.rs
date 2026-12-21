@@ -1,14 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `Name` could mean more than one thing
+ --> late_import.rs:4:11
+  |
+4 | use both::Name as Renamed;
+  |           ^^^^
 
-use both::Name as Renamed;
-
-mod early { pub fn Name() -> u8 { 1 } }
-mod both { pub use crate::early::*; pub use crate::near::Name; }
-mod near { pub struct Name {} pub use crate::between::*; }
-mod between { pub use crate::far::*; }
-mod far { pub fn Name() -> u8 { 2 } }
-
-fn main() {
-    Renamed();
-}
+found 1 error

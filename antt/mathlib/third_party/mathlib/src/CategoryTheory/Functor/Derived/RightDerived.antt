@@ -1,466 +1,533 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Right derived functors
+-- # The right derived functor commutes with the shift
 --
--- In this file, given a functor `F : 𝒞 ⥤ ℋ`, and `L : 𝒞 ⥤ 𝒟` that is a localization functor for
--- `W : MorphismProperty C`, we define `Functor.total_right_derived F L W : 𝒟 ⥤ ℋ` as the left Kan
--- extension of `F` along `L`: it is defined if the class `Functor.HasRightDerivedFunctor F W`
--- asserting the existence of a left Kan extension is satisfied.
---
--- Given `RF : 𝒟 ⥤ ℋ` and `α : F ⟶ L ⋙ RF`, we also introduce a class
--- `Functor.IsRightDerivedFunctor RF α W` saying that `α` is a left Kan extension of `F` along the
--- localization functor `L`.
---
--- ## References
---
--- * https://ncatlab.org/nlab/show/derived+functor
+-- Let `L : 𝒞 ⥤ ℋ` be a localization functor with respect to `W : MorphismProperty C`.
+-- Let `F : 𝒞 ⥤ 𝒟`, `RF : ℋ ⥤ 𝒟` and `α : F ⟶ L ⋙ RF` be a natural transformation
+-- which makes `RF` the right derived functor of `F`. We assume that `C`, `D` and `H`
+-- are equipped with shifts by an additive group `A`, that `L` and `F` commute with these shifts,
+-- and that `W` is compatible with the shift. Under these assumptions, we show that
+-- `RF` commutes with shifts, and that for this structure, the natural
+-- transformation `α` is compatible with the shifts.
 
+from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_left_adjoint_of_is_equivalence
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Functor.KanExtension.AdjunctionPreserves use
-    Functor-preserves_left_kan_extension
-from mathlib.CategoryTheory.Functor.KanExtension.Basic use Functor-is_left_kan_extension_left_kan
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Localization.Construction use
-    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-use mathlib.CategoryTheory.Localization.Construction.MorphismProperty
-from mathlib.CategoryTheory.Localization.LocalizerMorphism use LocalizerMorphism
-from mathlib.CategoryTheory.Localization.Predicate use Functor-q_is_localization
+use mathlib.CategoryTheory.Functor.Derived as Up
+from mathlib.CategoryTheory.Functor.Derived.RightDerived use
+    Functor-is_right_derived_functor_total_right
+use mathlib.CategoryTheory.Functor.Derived.RightDerived.LocalizerMorphism
 from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.Shift.Basic use
+    HasShift, is_equivalence_shift_functor, shift_functor, shift_functor_add, shift_functor_zero,
+    ◌⇧⟨◌⟩◌
+use mathlib.CategoryTheory.Shift.Localization.MorphismProperty
+from mathlib.Instances.Parts.Algebra use add_monoids
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, ap, ap_proof, by_prf, in_eq, refl, sym, Π_encodes, Ω, ⇓, ◌↔◌, ◌∙◌,
-    ◌≡◌, ⟪◌⟫
+    Coded, El-encodes, ap, fun_ext, in_eq, refl, sym, Π_coded, Π_encodes, Ω_coded, ↔_mp, ⇓, 𝟘, ◌+◌,
+    ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, IsIso, Quiver-Hom-unwrap-cast, 𝟙ᶜ, 𝟙ᶠ, ◌ˢᵗ, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌,
-    ◌⥤◌
+    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
+    Quiver-Hom-unwrap-cast, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-use std.Logic.Iff
-
-mod CategoryTheory where
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        comp_uniq_functor, uniq
 
 pub mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use is_left_adjoint_of_is_equivalence
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc, map-id
   pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use
-      HasLeftKanExtension, IsLeftKanExtension, desc_of_is_left_kan_extension,
-      desc_of_is_left_kan_extension_fac, desc_of_is_left_kan_extension_fac_app,
-      has_left_extension_iff_of_iso₂, has_left_extension_iff_postcomp₁,
-      hom_ext_of_IsLeftKanExtension, is_left_kan_extension_left_kan, left_kan_extension,
-      left_kan_extension_unit
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Preserves.Functor use
-      PreservesLeftKanExtension-preserves
+  pub from mathlib.CategoryTheory.Functor.Derived.RightDerived.Functor use
+      HasRightDerivedFunctor, IsRightDerivedFunctor, is_right_derived_functor_comp_comp,
+      is_right_derived_functor_total_right, right_derived_ext, right_derived_nat_iso-hom,
+      right_derived_nat_trans, right_derived_nat_trans-app, right_derived_nat_trans_fac,
+      total_right_derived, total_right_derived_unit
   pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use
+      CommShift, comm_shift_iso, comm_shift_iso-add, comm_shift_iso-comp-hom-app,
+      comm_shift_iso-comp-inv-app, comm_shift_iso-zero
   pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_left-comp, whisker_right
+      whisker_left, whisker_left-id', whisker_right
+  unfoldable pub from mathlib.CategoryTheory.Functor.Derived.RightDerived.Functor use
+      right_derived_nat_iso
 
-  pub mod HasLeftKanExtension where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.HasLeftKanExtension use mk
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use
+        comp, iso_add, iso_add-hom-app, iso_add-hom-app_assoc, iso_zero-hom-app
 
-  pub mod IsLeftKanExtension where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.IsLeftKanExtension use
-        iff_IsIso, iff_of_iso, iff_precomp-IsEquivalence
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use ext, refl
+  pub from mathlib.CategoryTheory.NatIso.Iso use
+      hom-inv-id-app_assoc, inv-hom-id-app, inv-hom-id-app_assoc
 
-pub mod LocalizerMorphism where
-  pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism use
-      IsLocalizedEquivalence, is_equivalence
+pub mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, congr_app, ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+  pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans use CommShift, app-shift_assoc, shift-app
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans.CommShift use mk
 
 pub mod Functor where
-  -- A functor `RF : 𝒟 ⥤ ℋ` is a right derived functor of `F : 𝒞 ⥤ ℋ`
-  -- if it is equipped with a natural transformation `α : F ⟶ L ⋙ RF`
-  -- which makes it a left Kan extension of `F` along `L`,
-  -- where `L : 𝒞 ⥤ 𝒟` is a localization functor for `W : MorphismProperty C`.
-  pub record IsRightDerivedFunctor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂}
-      ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄
-      ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ (RF : 𝒟 ⥤ ℋ) {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟}
-      (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄ : Type 0 where
-    pub is_left_kan_extension' : IsLeftKanExtension RF {L = L} α
-
-  abbrev pub IsRightDerivedFunctorᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ (RF : 𝒟 ⥤ ℋ)
-      {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
-      ⦃locLW : IsLocalization L W⦄
-      → Ω
-  IsRightDerivedFunctorᵖ RF α W = ⟪ IsRightDerivedFunctor RF α W ⟫
-
   pub mod IsRightDerivedFunctor where
     mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
         {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄
         ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ where
-      instance abbrev pub encodes :
-          {RF : 𝒟 ⥤ ℋ} {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} {α : F ⟹ L ⋙ RF} {W : MorphismProperty (𝒞 ˢᵗ)}
-          ⦃locLW : IsLocalization L W⦄
-          → Enc (IsRightDerivedFunctor RF α W)
-      encodes = by_prf λ x _ _. x
+      mod _ {ℓ₇} (RF : ℋ ⥤ 𝒟) {F : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} (α : F ⟹ L ⋙ RF) {A : Type ℓ₇} ⦃cA : Coded A⦄
+          ⦃gA : AddGroup A⦄ where
+        -- The natural transformation `shift_functor C a ⋙ F ⟶ L ⋙ shift_functor H a ⋙ RF`
+        -- deduced from `α : F ⟶ L ⋙ RF` when `L` commutes with the shift.
+        unfoldable pub precompose_shift_nat_trans :
+            ⦃shiftCA : HasShift A 𝒞⦄ ⦃shiftHA : HasShift A ℋ⦄ ⦃csLA : CommShift L A⦄ (a : A)
+            → shift_functor 𝒞 a ⋙ F ⟹ L ⋙ shift_functor ℋ a ⋙ RF
+        precompose_shift_nat_trans a =
+            whisker_left (shift_functor 𝒞 a) α
+            ≫ (associator (shift_functor 𝒞 a) L RF).inv
+            ≫ whisker_right (comm_shift_iso L a).hom RF
+            ≫ (associator L (shift_functor ℋ a) RF).hom
 
-      instance pub mere :
-          {RF : 𝒟 ⥤ ℋ} {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} {α : F ⟹ L ⋙ RF} {W : MorphismProperty (𝒞 ˢᵗ)}
-          ⦃locLW : IsLocalization L W⦄
-          → Mere (IsRightDerivedFunctor RF α W)
-      mere = Root.mere λ x _ _. x
+        pub precompose_shift_nat_trans-app :
+            ⦃shiftCA : HasShift A 𝒞⦄ ⦃shiftHA : HasShift A ℋ⦄ ⦃csLA : CommShift L A⦄ (a : A) (X : C)
+            → (⇓ (precompose_shift_nat_trans a)).app X
+              ≡ (⇓ α).app (X ⇧⟨ shiftCA ⟩ a) ≫ RF $₁ (⇓ (comm_shift_iso L a).hom).app X
+        unfolding CategoryStruct-comp precompose_shift_nat_trans
+        precompose_shift_nat_trans-app a X = simp (Category.comp-id, Category.id-comp) refl
 
-      pub mk :
-          {RF : 𝒟 ⥤ ℋ} {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} {α : F ⟹ L ⋙ RF} {W : MorphismProperty (𝒞 ˢᵗ)}
-          ⦃locLW : IsLocalization L W⦄ (is_left_kan_extension : IsLeftKanExtension RF α)
-          → IsRightDerivedFunctor RF α W
-      mk is_left_kan_extension = record { is_left_kan_extension' = is_left_kan_extension }
+        -- The natural transformation `F ⋙ shift_functor D a ⟶ L ⋙ RF ⋙ shift_functor D a`
+        -- deduced from `α : F ⟶ L ⋙ RF` when `L` commutes with the shift.
+        unfoldable pub postcompose_shift_nat_trans :
+            ⦃shiftDA : HasShift A 𝒟⦄ (a : A) → F ⋙ shift_functor 𝒟 a ⟹ L ⋙ RF ⋙ shift_functor 𝒟 a
+        postcompose_shift_nat_trans a =
+            whisker_right α (shift_functor 𝒟 a) ≫ (associator L RF (shift_functor 𝒟 a)).hom
 
-      pub is_left_kan_extension :
-          (RF : 𝒟 ⥤ ℋ) {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
-          ⦃locLW : IsLocalization L W⦄ ⦃i : IsRightDerivedFunctor RF α W⦄
-          → IsLeftKanExtension RF α
-      is_left_kan_extension RF α W ⦃i⦄ = i.is_left_kan_extension'
+        pub postcompose_shift_nat_trans-app : ⦃shiftDA : HasShift A 𝒟⦄ (a : A) (X : C)
+            → (⇓ (postcompose_shift_nat_trans a)).app X ≡ shift_functor 𝒟 a $₁ (⇓ α).app X
+        unfolding CategoryStruct-comp postcompose_shift_nat_trans
+        postcompose_shift_nat_trans-app a X = Category.comp-id _
 
-      pub iff_IsLeftKanExtension :
-          (RF : 𝒟 ⥤ ℋ) {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
-          ⦃locLW : IsLocalization L W⦄
-          → IsRightDerivedFunctor RF α W ↔ IsLeftKanExtension RF α
-      iff_IsLeftKanExtension RF α W = (λ i. is_left_kan_extension RF α W ⦃i = i⦄, mk)
+      instance pub shift_functor_comp {ℓ₇} :
+          (RF : ℋ ⥤ 𝒟) {F : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
+          {A : Type ℓ₇} ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+          ⦃shiftHA : HasShift A ℋ⦄ ⦃locLW : IsLocalization L W⦄
+          ⦃rdfRF : IsRightDerivedFunctor RF α W⦄
+          ⦃comWA : MorphismProperty.IsCompatibleWithShift W A⦄ ⦃csLA : CommShift L A⦄ (a : A)
+          → IsRightDerivedFunctor (shift_functor ℋ a ⋙ RF) (precompose_shift_nat_trans RF α a) W
+      unfolding precompose_shift_nat_trans
+      shift_functor_comp RF {L} α W {A} ⦃rdfRF⦄ a =
+          ↔_mp
+            (LocalizerMorphism.IsRightDerivedFunctor-iff_precomp
+              (MorphismProperty.shift_localizer_morphism W a)
+              ⦃leΦ = MorphismProperty.is_localized_equivalence_shift W A a⦄
+              ⦃equΦ = is_equivalence_shift_functor C a⦄ L L (shift_functor ℋ a) (comm_shift_iso L a)
+              (precompose_shift_nat_trans RF {L = L} α a) α (Iso.refl _ _) (Iso.refl _ _)
+              (fix (whisker_left (shift_functor 𝒞 a) α) (associator (shift_functor 𝒞 a) L RF).inv
+                (whisker_right (comm_shift_iso L a).hom RF) _ _
+                (whisker_left-id' L {G = shift_functor ℋ a ⋙ RF})))
+            rdfRF
+        where
+          fix : {P Q R S T : 𝒞 ⥤ 𝒟} (w : P ⟹ Q) (ai : Q ⟹ R) (wr : R ⟹ S) (ah : S ⟹ T) (z : T ⟹ T)
+              → z ≡ 𝟙⟨ 𝒞 ⥤ᶜ 𝒟 ⟩ T
+              → w ≫ ai ≫ wr ≫ ah ≡ 𝟙⟨ 𝒞 ⥤ᶜ 𝒟 ⟩ P ≫ w ≫ ai ≫ wr ≫ ah ≫ z
+          fix w ai wr ah z e = sym (
+              Category.id-comp _
+              ∙ ap (λ x. w ≫ ai ≫ wr ≫ ah ≫ x) e
+              ∙ ap (λ x. w ≫ ai ≫ wr ≫ x) (Category.comp-id ah))
 
-      pub iff_of_iso :
-          {RF RF' : 𝒟 ⥤ ℋ} {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (α' : F ⟹ L ⋙ RF')
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄ (e : RF ≅ᶠ RF')
-          (comm : α ≫ whisker_left L e.hom ≡ α')
-          → IsRightDerivedFunctor RF α W ↔ IsRightDerivedFunctor RF' α' W
-      iff_of_iso {RF} {RF'} α α' W e comm = Iff.trans (iff_IsLeftKanExtension RF α W) (
-          Iff.trans (IsLeftKanExtension.iff_of_iso e α α' comm)
-            (Iff.symm (iff_IsLeftKanExtension RF' α' W)))
+      instance pub comp_shift_functor {ℓ₇} :
+          (RF : ℋ ⥤ 𝒟) {F : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
+          {A : Type ℓ₇} ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftDA : HasShift A 𝒟⦄
+          ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (a : A)
+          → IsRightDerivedFunctor (RF ⋙ shift_functor 𝒟 a) (postcompose_shift_nat_trans RF α a) W
+      unfolding postcompose_shift_nat_trans
+      comp_shift_functor RF α W ⦃rdfRF⦄ a =
+          is_right_derived_functor_comp_comp RF α W ⦃rdfRF = rdfRF⦄ (shift_functor 𝒟 a)
+            ⦃laG = is_left_adjoint_of_is_equivalence ⦃equF = is_equivalence_shift_functor D a⦄⦄
+
+    pub comm_shift-comm_shift_iso-add {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ (RF : ℋ ⥤ 𝒟)
+        {F : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
+        ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (A : Type ℓ₇)
+        ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄ ⦃shiftDA : HasShift A 𝒟⦄
+        ⦃shiftHA : HasShift A ℋ⦄ ⦃comWA : MorphismProperty.IsCompatibleWithShift W A⦄
+        ⦃csFA : CommShift F A⦄ ⦃csLA : CommShift L A⦄ (a b : A)
+        → right_derived_nat_iso
+            (shift_functor ℋ (a + b) ⋙ RF)
+            (RF ⋙ shift_functor 𝒟 (a + b))
+            (precompose_shift_nat_trans RF α (a + b))
+            (postcompose_shift_nat_trans RF α (a + b))
+            W
+            ⦃rdfRF = shift_functor_comp RF α W ⦃rdfRF = rdfRF⦄ (a + b)⦄
+            ⦃rdfRF' = comp_shift_functor RF α W ⦃rdfRF = rdfRF⦄ (a + b)⦄
+            (comm_shift_iso F (a + b))
+          ≐ CommShift.iso_add {F = RF} {a = a} {b = b}
+              (right_derived_nat_iso
+                (shift_functor ℋ a ⋙ RF)
+                (RF ⋙ shift_functor 𝒟 a)
+                (precompose_shift_nat_trans RF α a)
+                (postcompose_shift_nat_trans RF α a)
+                W
+                ⦃rdfRF = shift_functor_comp RF α W ⦃rdfRF = rdfRF⦄ a⦄
+                ⦃rdfRF' = comp_shift_functor RF α W ⦃rdfRF = rdfRF⦄ a⦄
+                (comm_shift_iso F a))
+              (right_derived_nat_iso
+                (shift_functor ℋ b ⋙ RF)
+                (RF ⋙ shift_functor 𝒟 b)
+                (precompose_shift_nat_trans RF α b)
+                (postcompose_shift_nat_trans RF α b)
+                W
+                ⦃rdfRF = shift_functor_comp RF α W ⦃rdfRF = rdfRF⦄ b⦄
+                ⦃rdfRF' = comp_shift_functor RF α W ⦃rdfRF = rdfRF⦄ b⦄
+                (comm_shift_iso F b))
+    comm_shift-comm_shift_iso-add {C} ⦃cC⦄ {D} ⦃cD⦄ {H} ⦃𝒞⦄ ⦃𝒟⦄ ⦃ℋ⦄ RF {F} {L} α W ⦃rdfRF⦄ A ⦃cA⦄
+          ⦃shiftCA⦄ ⦃shiftDA⦄ a b =
+        in_eq (Iso.ext (
+          right_derived_ext (shift_functor ℋ (a + b) ⋙ RF) (precompose_shift_nat_trans RF α (a + b))
+            W ⦃rdfRF = ins (a + b)⦄ _ _ _
+            (NatTrans.ext' (
+              fun_ext λ X.
+                rw (NatTrans.comp-app, NatTrans.comp-app, right_derived_nat_iso-hom)
+                  (right_derived_nat_trans-app (shift_functor ℋ (a + b) ⋙ RF)
+                      (RF ⋙ shift_functor 𝒟 (a + b)) (precompose_shift_nat_trans RF α (a + b))
+                      (postcompose_shift_nat_trans RF α (a + b)) W ⦃rdfRF = ins (a + b)⦄
+                      (comm_shift_iso F (a + b)).hom X
+                    ∙ e1' X
+                    ∙ sym (gen (core a) (core b) X))))))
+      where
+        ins : (c : A)
+            → IsRightDerivedFunctor (shift_functor ℋ c ⋙ RF) (precompose_shift_nat_trans RF α c) W
+        ins c = shift_functor_comp RF α W ⦃rdfRF = rdfRF⦄ c
+
+        ins' : (c : A)
+            → IsRightDerivedFunctor (RF ⋙ shift_functor 𝒟 c) (postcompose_shift_nat_trans RF α c) W
+        ins' c = comp_shift_functor RF α W ⦃rdfRF = rdfRF⦄ c
+
+        core : (c : A) (X : C)
+            → (⇓ α).app ((shift_functor 𝒞 c).obj X)
+                ≫ RF $₁ (⇓ (comm_shift_iso L c).hom).app X
+                ≫ (⇓
+                      (right_derived_nat_iso
+                        (shift_functor ℋ c ⋙ RF)
+                        (RF ⋙ shift_functor 𝒟 c)
+                        (precompose_shift_nat_trans RF α c)
+                        (postcompose_shift_nat_trans RF α c)
+                        W
+                        ⦃rdfRF = ins c⦄
+                        ⦃rdfRF' = ins' c⦄
+                        (comm_shift_iso F c)).hom).app
+                    (L.obj X)
+              ≡ (⇓ (comm_shift_iso F c).hom).app X ≫ shift_functor 𝒟 c $₁ (⇓ α).app X
+        core c X = rw right_derived_nat_iso-hom (
+            simp (Category.assoc, precompose_shift_nat_trans-app RF α c X,
+                postcompose_shift_nat_trans-app RF α c X)
+              at
+              (right_derived_nat_trans-app (shift_functor ℋ c ⋙ RF) (RF ⋙ shift_functor 𝒟 c)
+                (precompose_shift_nat_trans RF α c) (postcompose_shift_nat_trans RF α c) W
+                ⦃rdfRF = ins c⦄ (comm_shift_iso F c).hom X))
+
+        hb :
+            {eb : shift_functor ℋ b ⋙ RF ≅ᶠ RF ⋙ shift_functor 𝒟 b}
+            (hcb : (Y : C)
+              → (⇓ α).app ((shift_functor 𝒞 b).obj Y)
+                  ≫ RF $₁ (⇓ (comm_shift_iso L b).hom).app Y
+                  ≫ (⇓ eb.hom).app (L.obj Y)
+                ≡ (⇓ (comm_shift_iso F b).hom).app Y ≫ shift_functor 𝒟 b $₁ (⇓ α).app Y)
+            (X : C) {Z : D} (h : (shift_functor 𝒟 b).obj (RF.obj (L.obj X)) ⟶⟨ 𝒟 ⟩ Z)
+            → (⇓ α).app ((shift_functor 𝒞 b).obj X)
+                ≫ RF $₁ (⇓ (comm_shift_iso L b).hom).app X
+                ≫ (⇓ eb.hom).app (L.obj X)
+                ≫ h
+              ≡ (⇓ (comm_shift_iso F b).hom).app X ≫ shift_functor 𝒟 b $₁ (⇓ α).app X ≫ h
+        hb hcb X h = simp Category.assoc at (Reassoc.eq-whisker' (hcb X) h)
+
+        ha :
+            {ea : shift_functor ℋ a ⋙ RF ≅ᶠ RF ⋙ shift_functor 𝒟 a}
+            (hca : (Y : C)
+              → (⇓ α).app ((shift_functor 𝒞 a).obj Y)
+                  ≫ RF $₁ (⇓ (comm_shift_iso L a).hom).app Y
+                  ≫ (⇓ ea.hom).app (L.obj Y)
+                ≡ (⇓ (comm_shift_iso F a).hom).app Y ≫ shift_functor 𝒟 a $₁ (⇓ α).app Y)
+            (X : C) {Z : D}
+            (h : (shift_functor 𝒟 b).obj ((shift_functor 𝒟 a).obj (RF.obj (L.obj X))) ⟶⟨ 𝒟 ⟩ Z)
+            → shift_functor 𝒟 b $₁ (⇓ α).app ((shift_functor 𝒞 a).obj X)
+                ≫ shift_functor 𝒟 b $₁ (RF $₁ (⇓ (comm_shift_iso L a).hom).app X)
+                ≫ shift_functor 𝒟 b $₁ (⇓ ea.hom).app (L.obj X)
+                ≫ h
+              ≡ shift_functor 𝒟 b $₁ (⇓ (comm_shift_iso F a).hom).app X
+                ≫ shift_functor 𝒟 b $₁ (shift_functor 𝒟 a $₁ (⇓ α).app X)
+                ≫ h
+        ha hca X h =
+            simp (map-comp_assoc (shift_functor 𝒟 b)) at
+              (Reassoc.eq-whisker' (ap (λ z. shift_functor 𝒟 b $₁ z) (hca X)) h)
+
+        nα : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : D} (h : RF.obj (L.obj Y) ⟶⟨ 𝒟 ⟩ Z)
+            → (⇓ α).app X ≫ RF $₁ (L $₁ f) ≫ h ≡ F $₁ f ≫ (⇓ α).app Y ≫ h
+        nα f h = sym (NatTrans.naturality_assoc (⇓ α) f h)
+
+        nN :
+            {X Y : H} {τ : shift_functor ℋ b ⋙ RF ⟹ RF ⋙ shift_functor 𝒟 b} (f : X ⟶⟨ ℋ ⟩ Y) {Z : D}
+            (h : (shift_functor 𝒟 b).obj (RF.obj Y) ⟶⟨ 𝒟 ⟩ Z)
+            → RF $₁ (shift_functor ℋ b $₁ f) ≫ (⇓ τ).app Y ≫ h
+              ≡ (⇓ τ).app X ≫ shift_functor 𝒟 b $₁ (RF $₁ f) ≫ h
+        nN {τ} f h = NatTrans.naturality_assoc (⇓ τ) f h
+
+        gen :
+            {ea : shift_functor ℋ a ⋙ RF ≅ᶠ RF ⋙ shift_functor 𝒟 a}
+            {eb : shift_functor ℋ b ⋙ RF ≅ᶠ RF ⋙ shift_functor 𝒟 b}
+            (hca : (Y : C)
+              → (⇓ α).app ((shift_functor 𝒞 a).obj Y)
+                  ≫ RF $₁ (⇓ (comm_shift_iso L a).hom).app Y
+                  ≫ (⇓ ea.hom).app (L.obj Y)
+                ≡ (⇓ (comm_shift_iso F a).hom).app Y ≫ shift_functor 𝒟 a $₁ (⇓ α).app Y)
+            (hcb : (Y : C)
+              → (⇓ α).app ((shift_functor 𝒞 b).obj Y)
+                  ≫ RF $₁ (⇓ (comm_shift_iso L b).hom).app Y
+                  ≫ (⇓ eb.hom).app (L.obj Y)
+                ≡ (⇓ (comm_shift_iso F b).hom).app Y ≫ shift_functor 𝒟 b $₁ (⇓ α).app Y)
+            (X : C)
+            → (⇓ (precompose_shift_nat_trans RF α (a + b))).app X
+                ≫ (⇓ (CommShift.iso_add {A = A} ea eb).hom).app (L.obj X)
+              ≡ F $₁ (⇓ (shift_functor_add 𝒞 a b).hom).app X
+                ≫ (⇓ (comm_shift_iso F b).hom).app ((shift_functor 𝒞 a).obj X)
+                ≫ shift_functor 𝒟 b $₁ (⇓ (comm_shift_iso F a).hom).app X
+                ≫ shift_functor 𝒟 b $₁ (shift_functor 𝒟 a $₁ (⇓ α).app X)
+                ≫ (⇓ (shift_functor_add 𝒟 a b).inv).app (RF.obj (L.obj X))
+        gen {ea} {eb} hca hcb X =
+            rw (precompose_shift_nat_trans-app RF α (a + b) X,
+                CommShift.iso_add-hom-app {A = A} ea eb (L.obj X), comm_shift_iso-add L a b,
+                CommShift.iso_add-hom-app {A = A} (comm_shift_iso L a) (comm_shift_iso L b) X)
+              (simp (Category.assoc, map-comp RF)
+                (rw
+                  (← map-comp_assoc RF ((⇓ (shift_functor_add ℋ a b).inv).app (L.obj X))
+                      ((⇓ (shift_functor_add ℋ a b).hom).app (L.obj X)),
+                    Iso.inv-hom-id-app (shift_functor_add ℋ a b) (L.obj X), map-id RF,
+                    Category.id-comp {obj = D}, nα ((⇓ (shift_functor_add 𝒞 a b).hom).app X),
+                    nN {Y = (shift_functor ℋ a).obj (L.obj X)} ((⇓ (comm_shift_iso L a).hom).app X),
+                    hb {eb = eb} hcb ((shift_functor 𝒞 a).obj X), ha {ea = ea} hca X)))
+
+        -- the right side alone: comm_shift_iso F (a + b) also stands inside the left
+        e1' : (X : C)
+            → (⇓ (comm_shift_iso F (a + b)).hom).app X
+                ≫ (⇓ (postcompose_shift_nat_trans RF α (a + b))).app X
+              ≡ F $₁ (⇓ (shift_functor_add 𝒞 a b).hom).app X
+                ≫ (⇓ (comm_shift_iso F b).hom).app ((shift_functor 𝒞 a).obj X)
+                ≫ shift_functor 𝒟 b $₁ (⇓ (comm_shift_iso F a).hom).app X
+                ≫ shift_functor 𝒟 b $₁ (shift_functor 𝒟 a $₁ (⇓ α).app X)
+                ≫ (⇓ (shift_functor_add 𝒟 a b).inv).app (RF.obj (L.obj X))
+        e1' X = rw (postcompose_shift_nat_trans-app RF α (a + b) X, comm_shift_iso-add F a b,
+            CommShift.iso_add-hom-app_assoc {A = A} (comm_shift_iso F a) (comm_shift_iso F b) X,
+            sym (NatTrans.naturality (⇓ (shift_functor_add 𝒟 a b).inv) ((⇓ α).app X)))
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
+        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄
+        ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ where
+      mod _ {ℓ₇} (RF : ℋ ⥤ 𝒟) {F : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
+          ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (A : Type ℓ₇)
+          ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄ ⦃shiftDA : HasShift A 𝒟⦄
+          ⦃shiftHA : HasShift A ℋ⦄ ⦃comWA : MorphismProperty.IsCompatibleWithShift W A⦄
+          ⦃csFA : CommShift F A⦄ ⦃csLA : CommShift L A⦄ where
+        -- The right derived functor commutes with the shift.
+        abbrev pub comm_shift : CommShift RF A
+        comm_shift = record {
+          comm_shift_iso = λ a.
+              right_derived_nat_iso (shift_functor ℋ a ⋙ RF) (RF ⋙ shift_functor 𝒟 a)
+                (precompose_shift_nat_trans RF α a) (postcompose_shift_nat_trans RF α a) W
+                ⦃rdfRF = shift_functor_comp RF α W ⦃rdfRF = rdfRF⦄ a⦄
+                ⦃rdfRF' = comp_shift_functor RF α W ⦃rdfRF = rdfRF⦄ a⦄ (comm_shift_iso F a);
+          comm_shift_iso_zero' =
+              unfold CategoryStruct-comp right_derived_nat_iso in
+              let i = shift_functor_comp RF α W {A = A} ⦃rdfRF = rdfRF⦄ 𝟘 in
+              in_eq (Iso.ext (
+                right_derived_ext _ (precompose_shift_nat_trans RF α {A = A} 𝟘) W ⦃rdfRF = i⦄ _ _ _
+                  (right_derived_nat_trans_fac _
+                      (RF ⋙ shift_functor ⦃cA = cA⦄ 𝒟 (𝟘 {α = A} ⦃i = AddZero-to_zero {M = A}⦄))
+                      (precompose_shift_nat_trans RF α {A = A} 𝟘)
+                      (postcompose_shift_nat_trans RF {L = L} α {A = A} 𝟘) W ⦃rdfRF = i⦄
+                      (comm_shift_iso F {A = A} 𝟘).hom
+                    ∙ NatTrans.ext' (
+                        fun_ext λ X.
+                          rw (comm_shift_iso-zero F A, CommShift.iso_zero-hom-app F A X,
+                              postcompose_shift_nat_trans-app RF α, Category.assoc,
+                              ← NatTrans.naturality (⇓ (shift_functor_zero A 𝒟).inv) ((⇓ α).app X),
+                              precompose_shift_nat_trans-app RF α, comm_shift_iso-zero L A,
+                              CommShift.iso_zero-hom-app L A X,
+                              CommShift.iso_zero-hom-app RF A (L.obj X), Category.assoc,
+                              ← map-comp_assoc RF, Category.assoc,
+                              Iso.inv-hom-id-app (shift_functor_zero A ℋ) (L.obj X),
+                              Category.comp-id)
+                            (NatTrans.naturality_assoc (⇓ α)
+                              ((⇓ (shift_functor_zero A 𝒞).hom).app X) _)))));
+          comm_shift_iso_add' = comm_shift-comm_shift_iso-add RF α W ⦃rdfRF = rdfRF⦄ A;
+        }
+
+        pub comp-map-comm_shift_iso-hom-app : (a : A) (X : C)
+            → (⇓ α).app (X ⇧⟨ shiftCA ⟩ a)
+                ≫ RF $₁ (⇓ (comm_shift_iso L a).hom).app X
+                ≫ (⇓ (comm_shift.comm_shift_iso a).hom).app (L.obj X)
+              ≡ (⇓ (comm_shift_iso F a).hom).app X ≫ shift_functor 𝒟 a $₁ (⇓ α).app X
+        unfolding right_derived_nat_iso
+        comp-map-comm_shift_iso-hom-app a X =
+            rw (← Category.assoc, ← precompose_shift_nat_trans-app RF α a X,
+                ← postcompose_shift_nat_trans-app RF α a X)
+              (right_derived_nat_trans-app (shift_functor ℋ a ⋙ RF) (RF ⋙ shift_functor 𝒟 a) _ _ W
+                ⦃rdfRF = shift_functor_comp RF α W ⦃rdfRF = rdfRF⦄ a⦄ _ X)
+
+        pub comp-map-comm_shift_iso-hom-app_assoc :
+            (a : A) (X : C) {Z : D} (h : RF.obj (L.obj X) ⇧⟨ shiftDA ⟩ a ⟶⟨ 𝒟 ⟩ Z)
+            → (⇓ α).app (X ⇧⟨ shiftCA ⟩ a)
+                ≫ RF $₁ (⇓ (comm_shift_iso L a).hom).app X
+                ≫ (⇓ (comm_shift.comm_shift_iso a).hom).app (L.obj X)
+                ≫ h
+              ≡ (⇓ (comm_shift_iso F a).hom).app X ≫ shift_functor 𝒟 a $₁ (⇓ α).app X ≫ h
+        comp-map-comm_shift_iso-hom-app_assoc a X h =
+            simp Category.assoc at (Reassoc.eq-whisker' (comp-map-comm_shift_iso-hom-app a X) h)
+
+        pub nat_trans_comm_shift :
+            NatTrans.CommShift α A ⦃csF₂A = CommShift.comp L RF ⦃csGA = comm_shift⦄⦄
+        unfolding CategoryStruct-comp
+        nat_trans_comm_shift =
+            let instance icsLA = comm_shift in
+            let instance icsLA' = CommShift.comp L RF {A = A} in
+            NatTrans.CommShift.mk λ _. in_eq (NatTrans.ext' (
+                fun_ext λ _. simp (NatTrans.comp-app,
+                  comm_shift_iso-comp-hom-app ⦃ℰ = 𝒟⦄ _ _ ⦃csFA = csLA⦄ _,
+                  Up.RightDerivedCommShift.Functor.IsRightDerivedFunctor.comp-map-comm_shift_iso-hom-app
+                    {C = C} {D = D} {H = H})))
+
+      instance abbrev pub comm_shift_total_right_derived {ℓ₇} :
+          {F : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
+          (A : Type ℓ₇) ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+          ⦃shiftDA : HasShift A 𝒟⦄ ⦃shiftHA : HasShift A ℋ⦄
+          ⦃comWA : MorphismProperty.IsCompatibleWithShift W A⦄ ⦃csFA : CommShift F A⦄
+          ⦃csLA : CommShift L A⦄ ⦃rdfFW : HasRightDerivedFunctor F W⦄
+          → CommShift (total_right_derived F L W) A
+      comm_shift_total_right_derived {F} {L} W A =
+          comm_shift (total_right_derived F L W) (total_right_derived_unit F L W) W
+            ⦃rdfRF = is_right_derived_functor_total_right F L W⦄ A
 
   from IsRightDerivedFunctor use
-      encodes as IsRightDerivedFunctor-encodes, mere as IsRightDerivedFunctor-mere
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄
-      (RF : 𝒟 ⥤ ℋ) where
-    mod _ {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
-        ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (G : 𝒟 ⥤ ℋ) where
-      -- Constructor for natural transformations from a right derived functor.
-      unfoldable pub right_derived_desc : (β : F ⟹ L ⋙ G) → RF ⟹ G
-      right_derived_desc β =
-          desc_of_is_left_kan_extension RF α
-            ⦃lkeF'α = IsRightDerivedFunctor.is_left_kan_extension RF α W⦄ G β
-
-      pub right_derived_fac : (β : F ⟹ L ⋙ G) → α ≫ whisker_left L (right_derived_desc β) ≡ β
-      unfolding right_derived_desc
-      right_derived_fac β =
-          desc_of_is_left_kan_extension_fac RF α
-            ⦃lkeF'α = IsRightDerivedFunctor.is_left_kan_extension RF α W⦄ G β
-
-      pub right_derived_fac_assoc : (β : F ⟹ L ⋙ G) {Z : 𝒞 ⥤ ℋ} (h : L ⋙ G ⟹ Z)
-          → α ≫ whisker_left L (right_derived_desc β) ≫ h ≡ β ≫ h
-      right_derived_fac_assoc β h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (right_derived_fac β) h
-
-      pub right_derived_fac_app : (β : F ⟹ L ⋙ G) (X : C)
-          → (⇓ α).app X ≫ (⇓ (right_derived_desc β)).app (L.obj X) ≡ (⇓ β).app X
-      unfolding right_derived_desc
-      right_derived_fac_app β X =
-          desc_of_is_left_kan_extension_fac_app RF α
-            ⦃lkeF'α = IsRightDerivedFunctor.is_left_kan_extension RF α W⦄ G β X
-
-      pub right_derived_fac_app_assoc :
-          (β : F ⟹ L ⋙ G) (X : C) {Z : H} (h : G.obj (L.obj X) ⟶⟨ ℋ ⟩ Z)
-          → (⇓ α).app X ≫ (⇓ (right_derived_desc β)).app (L.obj X) ≫ h ≡ (⇓ β).app X ≫ h
-      right_derived_fac_app_assoc β X h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (right_derived_fac_app β X) h
-
-      pub right_derived_ext :
-          (γ₁ γ₂ : RF ⟹ G) (hγ : α ≫ whisker_left L γ₁ ≡ α ≫ whisker_left L γ₂) → γ₁ ≡ γ₂
-      right_derived_ext γ₁ γ₂ hγ =
-          hom_ext_of_IsLeftKanExtension RF α
-            ⦃lkeF'α = IsRightDerivedFunctor.is_left_kan_extension RF α W⦄ γ₁ γ₂ hγ
-
-    mod _ (RF' : 𝒟 ⥤ ℋ) {F F' : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (α' : F' ⟹ L ⋙ RF')
-        (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (τ : F ⟹ F') where
-      -- The natural transformation `RF ⟶ RF'` on right derived functors that is
-      -- induced by a natural transformation `F ⟶ F'`.
-      unfoldable pub right_derived_nat_trans : RF ⟹ RF'
-      right_derived_nat_trans = right_derived_desc α W RF' (τ ≫ α')
-
-      pub right_derived_nat_trans_fac : α ≫ whisker_left L right_derived_nat_trans ≡ τ ≫ α'
-      unfolding right_derived_nat_trans
-      right_derived_nat_trans_fac = right_derived_fac α W RF' (τ ≫ α')
-
-      pub right_derived_nat_trans_fac_assoc : {Z : 𝒞 ⥤ ℋ} (h : L ⋙ RF' ⟹ Z)
-          → α ≫ whisker_left L right_derived_nat_trans ≫ h ≡ τ ≫ α' ≫ h
-      right_derived_nat_trans_fac_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' right_derived_nat_trans_fac h
-          ∙ Category.assoc _ _ h
-
-      pub right_derived_nat_trans-app : (X : C)
-          → (⇓ α).app X ≫ (⇓ right_derived_nat_trans).app (L.obj X) ≡ (⇓ τ).app X ≫ (⇓ α').app X
-      unfolding CategoryStruct-comp right_derived_nat_trans
-      right_derived_nat_trans-app X = rw (right_derived_fac_app α W RF' (τ ≫ α') X)
-
-      pub right_derived_nat_trans-app_assoc : (X : C) {Z : H} (h : RF'.obj (L.obj X) ⟶⟨ ℋ ⟩ Z)
-          → (⇓ α).app X ≫ (⇓ right_derived_nat_trans).app (L.obj X) ≫ h
-            ≡ (⇓ τ).app X ≫ (⇓ α').app X ≫ h
-      right_derived_nat_trans-app_assoc X h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (right_derived_nat_trans-app X) h
-          ∙ Category.assoc _ _ h
-
-    pub right_derived_nat_trans-id :
-        {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
-        ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄
-        → right_derived_nat_trans RF α α W (𝟙ᶠ F) ≡ 𝟙ᶠ RF
-    right_derived_nat_trans-id {F} {L} α W =
-        let e : whisker_left L (𝟙ᶜ RF) ≡ 𝟙ᶜ (L ⋙ RF) = unfold CategoryStruct-id in refl in
-        right_derived_ext α W _ _ _ (
-          right_derived_nat_trans_fac RF α α W (𝟙ᶜ F)
-          ∙ Category.id-comp α
-          ∙ sym (Category.comp-id α)
-          ∙ ap (α ≫◌) (sym e))
-
-  pub right_derived_nat_trans-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄
-      (RF RF' RF'' : 𝒟 ⥤ ℋ) {F F' F'' : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (α' : F' ⟹ L ⋙ RF')
-      (α'' : F'' ⟹ L ⋙ RF'') (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-      ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ ⦃rdfRF' : IsRightDerivedFunctor RF' α' W⦄ (τ : F ⟹ F')
-      (τ' : F' ⟹ F'')
-      → right_derived_nat_trans RF RF' α α' W τ ≫ right_derived_nat_trans RF' RF'' α' α'' W τ'
-        ≡ right_derived_nat_trans RF RF'' α α'' W (τ ≫ τ')
-  right_derived_nat_trans-comp ⦃𝒞⦄ ⦃ℋ⦄ RF RF' RF'' {L} α α' α'' W τ τ' =
-      right_derived_ext RF α W RF'' _ _ (
-        simp (whisker_left-comp, right_derived_nat_trans_fac_assoc, right_derived_nat_trans_fac,
-          Category.assoc ⦃i = 𝒞 ⥤ᶜ ℋ⦄))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄
-      (RF RF' : 𝒟 ⥤ ℋ) where
-    pub right_derived_nat_trans-comp_assoc :
-        (RF'' : 𝒟 ⥤ ℋ) {F F' F'' : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (α' : F' ⟹ L ⋙ RF')
-        (α'' : F'' ⟹ L ⋙ RF'') (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ ⦃rdfRF' : IsRightDerivedFunctor RF' α' W⦄
-        (τ : F ⟹ F') (τ' : F' ⟹ F'') {Z : 𝒟 ⥤ ℋ} (h : RF'' ⟹ Z)
-        → right_derived_nat_trans RF RF' α α' W τ ≫ right_derived_nat_trans RF' RF'' α' α'' W τ' ≫ h
-          ≡ right_derived_nat_trans RF RF'' α α'' W (τ ≫ τ') ≫ h
-    right_derived_nat_trans-comp_assoc RF'' α α' α'' W τ τ' h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (right_derived_nat_trans-comp RF RF' RF'' α α' α'' W τ τ') h
-
-    mod _ {F F' : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (α' : F' ⟹ L ⋙ RF')
-        (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ ⦃rdfRF' : IsRightDerivedFunctor RF' α' W⦄
-        (τ : F ≅ᶠ F') where
-      -- The natural isomorphism `RF ≅ RF'` on right derived functors that is
-      -- induced by a natural isomorphism `F ≅ F'`.
-      unfoldable pub right_derived_nat_iso : RF ≅ᶠ RF'
-      right_derived_nat_iso = record {
-        hom = right_derived_nat_trans RF RF' α α' W τ.hom;
-        inv = right_derived_nat_trans RF' RF α' α W τ.inv;
-        hom_inv_id' = in_eq (
-            simp (right_derived_nat_trans-comp,
-              ap_proof {P = λ _. IsRightDerivedFunctor RF α W}
-                (λ x x'. right_derived_nat_trans RF RF α α W ⦃rdfRF = x'⦄ x) (Iso.hom-inv-id τ)
-                rdfRF,
-              right_derived_nat_trans-id));
-        inv_hom_id' = in_eq (
-            simp (right_derived_nat_trans-comp,
-              ap_proof {P = λ _. IsRightDerivedFunctor RF' α' W}
-                (λ x x'. right_derived_nat_trans RF' RF' α' α' W ⦃rdfRF = x'⦄ x) (Iso.inv-hom-id τ)
-                rdfRF',
-              right_derived_nat_trans-id));
-      }
-
-      pub right_derived_nat_iso-inv :
-          right_derived_nat_iso.inv ≡ right_derived_nat_trans RF' RF α' α W τ.inv
-      unfolding right_derived_nat_iso right_derived_nat_trans
-      right_derived_nat_iso-inv = refl
-
-      pub right_derived_nat_iso-hom :
-          right_derived_nat_iso.hom ≡ right_derived_nat_trans RF RF' α α' W τ.hom
-      unfolding right_derived_nat_iso right_derived_nat_trans
-      right_derived_nat_iso-hom = refl
-
-    -- Uniqueness (up to a natural isomorphism) of the right derived functor.
-    abbrev pub right_derived_unique :
-        {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (α'₂ : F ⟹ L ⋙ RF') (W : MorphismProperty (𝒞 ˢᵗ))
-        ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄
-        ⦃rdfRF' : IsRightDerivedFunctor RF' α'₂ W⦄
-        → RF ≅ᶠ RF'
-    right_derived_unique {F} α α'₂ W = right_derived_nat_iso α α'₂ W (Iso.refl (𝒞 ⥤ᶜ ℋ) F)
-
-  pub mod IsRightDerivedFunctor where
-    pub iff_IsIso-right_derived_desc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ (RF : 𝒟 ⥤ ℋ)
-        {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ))
-        ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (G : 𝒟 ⥤ ℋ)
-        (β : F ⟹ L ⋙ G)
-        → IsRightDerivedFunctor G β W ↔ IsIso (right_derived_desc RF α W G β)
-    iff_IsIso-right_derived_desc RF α W G β = Iff.trans (iff_IsLeftKanExtension G β W) (
-        IsLeftKanExtension.iff_IsIso _ α _ (right_derived_fac RF α W G β)
-          ⦃lkeF'α = is_left_kan_extension RF α W⦄)
-
-  pub is_right_derived_functor_comp_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      {H' : Type ℓ₄} ⦃cH' : Coded H'⦄ ⦃𝒞 : Category {ℓ₁, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₆} D⦄
-      ⦃ℋ : Category {ℓ₃, ℓ₇} H⦄ ⦃ℋ' : Category {ℓ₄, ℓ₈} H'⦄ (RF : 𝒟 ⥤ ℋ) {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟}
-      (α : F ⟹ L ⋙ RF) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-      ⦃rdfRF : IsRightDerivedFunctor RF α W⦄ (G : ℋ ⥤ ℋ') ⦃laG : IsLeftAdjoint G⦄
-      → IsRightDerivedFunctor (RF ⋙ G) (whisker_right α G ≫ (associator L RF G).hom) W
-  is_right_derived_functor_comp_comp RF α W G =
-      (IsRightDerivedFunctor.iff_IsLeftKanExtension _ _ W).1 (
-        PreservesLeftKanExtension-preserves {G = G} RF α
-          ⦃lkeF'α = IsRightDerivedFunctor.is_left_kan_extension RF α W⦄)
-
-  -- A functor `F : 𝒞 ⥤ ℋ` has a right derived functor with respect to `W : MorphismProperty C` if
-  -- it has a left Kan extension along `MorphismProperty.Q W : 𝒞 ⥤ MorphismProperty.Localization W`
-  -- (or any localization functor `L : 𝒞 ⥤ 𝒟` for `W`, see `Functor.HasRightDerivedFunctor.iff`).
-  pub record HasRightDerivedFunctor {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃ℋ : Category {κ, ν} H⦄ (F : 𝒞 ⥤ ℋ)
-      (W : MorphismProperty (𝒞 ˢᵗ)) : Type 0 where
-    pub has_left_kan_extension'' : HasLeftKanExtension (MorphismProperty.Q W) F
-
-  abbrev pub HasRightDerivedFunctorᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃ℋ : Category {κ, ν} H⦄ (F : 𝒞 ⥤ ℋ) (W : MorphismProperty (𝒞 ˢᵗ))
-      → Ω
-  HasRightDerivedFunctorᵖ F W = ⟪ HasRightDerivedFunctor F W ⟫
-
-  pub mod HasRightDerivedFunctor where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃ℋ : Category {κ, ν} H⦄ {F : 𝒞 ⥤ ℋ} {W : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes : Enc (HasRightDerivedFunctor F W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasRightDerivedFunctor F W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (has_left_kan_extension' : HasLeftKanExtension (MorphismProperty.Q W) F)
-          → HasRightDerivedFunctor F W
-      mk has_left_kan_extension' = record { has_left_kan_extension'' = has_left_kan_extension' }
-
-      pub has_left_kan_extension' :
-          ⦃i : HasRightDerivedFunctor F W⦄ → HasLeftKanExtension (MorphismProperty.Q W) F
-      has_left_kan_extension' ⦃i⦄ = i.has_left_kan_extension''
-
-    pub iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ (F : 𝒞 ⥤ ℋ)
-        (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        → HasRightDerivedFunctor F W ↔ HasLeftKanExtension L F
-    iff F L W =
-        Iff.trans (λ h. has_left_kan_extension' ⦃i = h⦄, mk)
-          (Iff.symm (
-            has_left_extension_iff_postcomp₁
-              ⦃equG = Equivalence.is_equivalence_functor
-                (CategoryTheory.Localization.uniq (MorphismProperty.Q W) L W)⦄
-              (CategoryTheory.Localization.comp_uniq_functor (MorphismProperty.Q W) L W) F))
-
-    pub iff_of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃ℋ : Category {κ, ν} H⦄ {F F' : 𝒞 ⥤ ℋ} (e : F ≅ᶠ F') (W : MorphismProperty (𝒞 ˢᵗ))
-        → HasRightDerivedFunctor F W ↔ HasRightDerivedFunctor F' W
-    iff_of_iso e W =
-        Iff.trans (λ h. has_left_kan_extension' ⦃i = h⦄, mk)
-          (Iff.trans (has_left_extension_iff_of_iso₂ (MorphismProperty.Q W) e)
-            (mk, λ h. has_left_kan_extension' ⦃i = h⦄))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄
-        ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ where
-      pub has_left_kan_extension :
-          (F : 𝒞 ⥤ ℋ) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-          ⦃rdfFW : HasRightDerivedFunctor F W⦄
-          → HasLeftKanExtension L F
-      has_left_kan_extension F L W ⦃rdfFW⦄ = (iff F L W).0 rdfFW
-
-      pub mk' :
-          (RF : 𝒟 ⥤ ℋ) {F : 𝒞 ⥤ ℋ} {L : 𝒞 ⥤ 𝒟} (α : F ⟹ L ⋙ RF) {W : MorphismProperty (𝒞 ˢᵗ)}
-          ⦃locLW : IsLocalization L W⦄ ⦃rdfRF : IsRightDerivedFunctor RF α W⦄
-          → HasRightDerivedFunctor F W
-      mk' RF {F} {L} α {W} = (iff F L W).1 (
-          HasLeftKanExtension.mk RF α ⦃lkeF'α = IsRightDerivedFunctor.is_left_kan_extension RF α W⦄)
-
-  from HasRightDerivedFunctor use
-      encodes as HasRightDerivedFunctor-encodes, mere as HasRightDerivedFunctor-mere
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄
-      ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ where
-    -- Given a functor `F : 𝒞 ⥤ ℋ`, and a localization functor `L : 𝒞 ⥤ 𝒟` for `W`,
-    -- this is the right derived functor `𝒟 ⥤ ℋ` of `F`, i.e. the left Kan extension
-    -- of `F` along `L`.
-    unfoldable pub total_right_derived :
-        (F : 𝒞 ⥤ ℋ) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        ⦃rdfFW : HasRightDerivedFunctor F W⦄
-        → 𝒟 ⥤ ℋ
-    total_right_derived F L W =
-        left_kan_extension L F ⦃lkeLF = HasRightDerivedFunctor.has_left_kan_extension F L W⦄
-
-    -- The canonical natural transformation `F ⟶ L ⋙ total_right_derived F L W`.
-    unfoldable pub total_right_derived_unit :
-        (F : 𝒞 ⥤ ℋ) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        ⦃rdfFW : HasRightDerivedFunctor F W⦄
-        → F ⟹ L ⋙ total_right_derived F L W
-    unfolding total_right_derived
-    total_right_derived_unit F L W =
-        left_kan_extension_unit L F ⦃lkeLF = HasRightDerivedFunctor.has_left_kan_extension F L W⦄
-
-    instance pub is_right_derived_functor_total_right :
-        (F : 𝒞 ⥤ ℋ) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : IsLocalization L W⦄
-        ⦃rdfFW : HasRightDerivedFunctor F W⦄
-        → IsRightDerivedFunctor (total_right_derived F L W) (total_right_derived_unit F L W) W
-    unfolding total_right_derived total_right_derived_unit
-    is_right_derived_functor_total_right F L W = IsRightDerivedFunctor.mk (
-        is_left_kan_extension_left_kan L F
-          ⦃lkeLF = HasRightDerivedFunctor.has_left_kan_extension F L W⦄)
+      shift_functor_comp as IsRightDerivedFunctor-shift_functor_comp,
+      comp_shift_functor as IsRightDerivedFunctor-comp_shift_functor,
+      comm_shift_total_right_derived as IsRightDerivedFunctor-comm_shift_total_right_derived
 
 pub from Functor.IsRightDerivedFunctor use
-    encodes as Functor-IsRightDerivedFunctor-encodes, mere as Functor-IsRightDerivedFunctor-mere
-pub from Functor.HasRightDerivedFunctor use
-    encodes as Functor-HasRightDerivedFunctor-encodes, mere as Functor-HasRightDerivedFunctor-mere
-pub from Functor use
-    is_right_derived_functor_total_right as Functor-is_right_derived_functor_total_right
+    shift_functor_comp as Functor-IsRightDerivedFunctor-shift_functor_comp,
+    comp_shift_functor as Functor-IsRightDerivedFunctor-comp_shift_functor,
+    comm_shift_total_right_derived as Functor-IsRightDerivedFunctor-comm_shift_total_right_derived
 
-pub mod LocalizerMorphism where
-  pub IsRightDerivedFunctor-iff_precomp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {H₁ : Type ℓ₃}
-      ⦃cH₁ : Coded H₁⦄ {H₂ : Type ℓ₄} ⦃cH₂ : Coded H₂⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒟 : Category {ℓ₅, ℓ₈} D⦄
-      ⦃ℋ₁ : Category {ℓ₃, ℓ₉} H₁⦄ ⦃ℋ₂ : Category {ℓ₄, ℓ₁₀} H₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) ⦃leΦ : IsLocalizedEquivalence Φ⦄
-      ⦃equΦ : Functor.IsEquivalence Φ.functor⦄ (L₁ : 𝒞₁ ⥤ ℋ₁) (L₂ : 𝒞₂ ⥤ ℋ₂)
-      ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
-      (G : ℋ₁ ⥤ ℋ₂) (iso : Φ.functor ⋙ L₂ ≅ᶠ L₁ ⋙ G) {F₁ : 𝒞₁ ⥤ 𝒟} {RF₁ : ℋ₁ ⥤ 𝒟}
-      (α₁ : F₁ ⟹ L₁ ⋙ RF₁) {F₂ : 𝒞₂ ⥤ 𝒟} {RF₂ : ℋ₂ ⥤ 𝒟} (α₂ : F₂ ⟹ L₂ ⋙ RF₂)
-      (e₁ : Φ.functor ⋙ F₂ ≅ᶠ F₁) (e₂ : G ⋙ RF₂ ≅ᶠ RF₁)
-      (h : α₁ ≡ e₁.inv
-          ≫ Functor.whisker_left Φ.functor α₂
-          ≫ (Functor.associator Φ.functor L₂ RF₂).inv
-          ≫ Functor.whisker_right iso.hom RF₂
-          ≫ (Functor.associator L₁ G RF₂).hom
-          ≫ Functor.whisker_left L₁ e₂.hom)
-      → Functor.IsRightDerivedFunctor RF₂ α₂ W₂ ↔ Functor.IsRightDerivedFunctor RF₁ α₁ W₁
-  IsRightDerivedFunctor-iff_precomp Φ L₁ L₂ G iso α₁ α₂ e₁ e₂ h =
-      let this = is_equivalence Φ L₁ L₂ G ⦃ccsΦ = record { iso = iso }⦄ in
-      simp Functor.IsRightDerivedFunctor.iff_IsLeftKanExtension (
-        Functor.IsLeftKanExtension.iff_precomp-IsEquivalence α₁ α₂ ⦃equG' = this⦄ iso (Iso.symm e₁)
-          e₂ (rw h))
+pub mod NatTrans where
+  pub mod CommShift where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
+        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄
+        ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ {RF₁ RF₂ : ℋ ⥤ 𝒟} {F₁ F₂ : 𝒞 ⥤ 𝒟} {L : 𝒞 ⥤ ℋ} where
+      pub of_IsRightDerivedFunctor {ℓ₇} :
+          (α₁ : F₁ ⟹ L ⋙ RF₁) (α₂ : F₂ ⟹ L ⋙ RF₂) (τ : F₁ ⟹ F₂) (W : MorphismProperty (𝒞 ˢᵗ))
+          {A : Type ℓ₇} ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+          ⦃shiftDA : HasShift A 𝒟⦄ ⦃shiftHA : HasShift A ℋ⦄ ⦃locLW : Functor.IsLocalization L W⦄
+          ⦃rdfRF₁ : Functor.IsRightDerivedFunctor RF₁ α₁ W⦄
+          ⦃comWA : MorphismProperty.IsCompatibleWithShift W A⦄ ⦃csLA : Functor.CommShift L A⦄
+          ⦃csF₁A : Functor.CommShift F₁ A⦄ ⦃csF₂A : Functor.CommShift F₂ A⦄
+          ⦃csRF₁A : Functor.CommShift RF₁ A⦄ ⦃csRF₂A : Functor.CommShift RF₂ A⦄
+          ⦃csα₁A : CommShift α₁ A ⦃csF₂A = Functor.CommShift.comp L RF₁⦄⦄
+          ⦃csα₂A : CommShift α₂ A ⦃csF₂A = Functor.CommShift.comp L RF₂⦄⦄ ⦃csτA : CommShift τ A⦄
+          {τ' : RF₁ ⟹ RF₂} (h : α₁ ≫ Functor.whisker_left L τ' ≡ τ ≫ α₂)
+          → CommShift τ' A
+      unfolding CategoryStruct-comp
+      of_IsRightDerivedFunctor α₁ α₂ τ W ⦃shiftCA⦄ ⦃rdfRF₁⦄ ⦃csF₂A⦄ ⦃csα₁A⦄ ⦃csα₂A⦄ ⦃csτA⦄ {τ'} h =
+          mk λ a. in_eq (
+            Functor.right_derived_ext (shift_functor ℋ a ⋙ RF₁)
+              (Functor.IsRightDerivedFunctor.precompose_shift_nat_trans RF₁ α₁ a) W
+              ⦃rdfRF = Functor.IsRightDerivedFunctor.shift_functor_comp RF₁ α₁ W ⦃rdfRF = rdfRF₁⦄ a⦄
+              (RF₂ ⋙ shift_functor 𝒟 a)
+              ((Functor.comm_shift_iso RF₁ a).hom ≫ Functor.whisker_right τ' (shift_functor 𝒟 a))
+              (Functor.whisker_left (shift_functor ℋ a) τ' ≫ (Functor.comm_shift_iso RF₂ a).hom)
+              (ext' (
+                fun_ext λ X.
+                  let h' = congr_app h in
+                  let hA : (Y : C)
+                      → (⇓ α₁).app Y ≫ (⇓ τ').app (L.obj Y) ≡ (⇓ τ).app Y ≫ (⇓ α₂).app Y =
+                    λ Y. rw (comp-app, comp-app) at (h' Y) in
+                  let f = (⇓ α₁).app (X ⇧⟨ shiftCA ⟩ a) in
+                  let g = RF₁ $₁ (⇓ (Functor.comm_shift_iso L a).hom).app X in
+                  let t = (⇓ τ').app (L.obj (X ⇧⟨ shiftCA ⟩ a)) in
+                  let r =
+                    RF₂ $₁ (⇓ (Functor.comm_shift_iso L a).hom).app X
+                    ≫ (⇓ (Functor.comm_shift_iso RF₂ a).hom).app (L.obj X) in
+                  let P = Functor.IsRightDerivedFunctor.precompose_shift_nat_trans-app RF₁ α₁ a X in
+                  Reassoc.eq-whisker' P _
+                  ∙ Category.assoc f g _
+                  ∙ (_
+                      ≡⟨ rw (app-shift_assoc α₁ ⦃csF₂A = _⦄ ⦃csτA = csα₁A⦄ a X,
+                          Functor.comm_shift_iso-comp-inv-app L RF₁ a X, Category.assoc,
+                          ← Functor.map-comp_assoc RF₁ ((⇓ (Functor.comm_shift_iso L a).inv).app X)
+                            ((⇓ (Functor.comm_shift_iso L a).hom).app X),
+                          Iso.inv-hom-id-app (Functor.comm_shift_iso L a) X, Functor.map-id RF₁,
+                          Category.id-comp,
+                          Iso.inv-hom-id-app_assoc (Functor.comm_shift_iso RF₁ a) (L.obj X),
+                          ← Functor.map-comp (shift_functor 𝒟 a) ((⇓ α₁).app X)
+                            ((⇓ τ').app (L.obj X)),
+                          hA X, Functor.map-comp (shift_functor 𝒟 a)) ⟩
+                        (⇓ (Functor.comm_shift_iso F₁ a).hom).app X
+                        ≫ shift_functor 𝒟 a $₁ (⇓ τ).app X
+                        ≫ shift_functor 𝒟 a $₁ (⇓ α₂).app X
+                      ≡⟨ rw (shift-app τ ⦃csτA = csτA⦄ a X, Category.assoc, Category.assoc,
+                          Iso.hom-inv-id-app_assoc (Functor.comm_shift_iso F₁ a) X) ⟩
+                        (⇓ τ).app (X ⇧⟨ shiftCA ⟩ a)
+                        ≫ (⇓ (Functor.comm_shift_iso F₂ a).hom).app X
+                        ≫ shift_functor 𝒟 a $₁ (⇓ α₂).app X
+                      ≡⟨ rw (app-shift_assoc α₂ ⦃csF₂A = _⦄ ⦃csτA = csα₂A⦄ a X,
+                          Functor.comm_shift_iso-comp-inv-app L RF₂ a X,
+                          Category.assoc ((⇓ (Functor.comm_shift_iso RF₂ a).inv).app (L.obj X))
+                            (RF₂ $₁ (⇓ (Functor.comm_shift_iso L a).inv).app X) _,
+                          ← Functor.map-comp_assoc RF₂ ((⇓ (Functor.comm_shift_iso L a).inv).app X)
+                            ((⇓ (Functor.comm_shift_iso L a).hom).app X),
+                          Iso.inv-hom-id-app (Functor.comm_shift_iso L a) X, Functor.map-id RF₂,
+                          Category.id-comp ((⇓ (Functor.comm_shift_iso RF₂ a).hom).app (L.obj X)),
+                          Iso.inv-hom-id-app (Functor.comm_shift_iso RF₂ a) (L.obj X),
+                          Category.comp-id (shift_functor 𝒟 a $₁ (⇓ α₂).app X)) ⟩
+                        (⇓ τ).app (X ⇧⟨ shiftCA ⟩ a)
+                        ≫ (⇓ α₂).app (X ⇧⟨ shiftCA ⟩ a)
+                        ≫ RF₂ $₁ (⇓ (Functor.comm_shift_iso L a).hom).app X
+                        ≫ (⇓ (Functor.comm_shift_iso RF₂ a).hom).app (L.obj X)
+                      ≡⟨ sym (
+                          sym (Category.assoc f t r)
+                          ∙ Reassoc.eq-whisker' (hA (X ⇧⟨ shiftCA ⟩ a)) r
+                          ∙ Category.assoc _ _ r) ⟩
+                        f ≫ t ≫ r ∎)
+                  ∙ sym (
+                      Reassoc.eq-whisker' P _
+                      ∙ Category.assoc f g _
+                      ∙ ap (f ≫◌) (
+                          naturality_assoc (⇓ τ') ((⇓ (Functor.comm_shift_iso L a).hom).app X)
+                            _)))))
+
+      instance pub right_derived_nat_trans {ℓ₇} :
+          (α₁ : F₁ ⟹ L ⋙ RF₁) (α₂ : F₂ ⟹ L ⋙ RF₂) (τ : F₁ ⟹ F₂) (W : MorphismProperty (𝒞 ˢᵗ))
+          {A : Type ℓ₇} ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+          ⦃shiftDA : HasShift A 𝒟⦄ ⦃shiftHA : HasShift A ℋ⦄ ⦃locLW : Functor.IsLocalization L W⦄
+          ⦃rdfRF₁ : Functor.IsRightDerivedFunctor RF₁ α₁ W⦄
+          ⦃comWA : MorphismProperty.IsCompatibleWithShift W A⦄ ⦃csLA : Functor.CommShift L A⦄
+          ⦃csF₁A : Functor.CommShift F₁ A⦄ ⦃csF₂A : Functor.CommShift F₂ A⦄
+          ⦃csRF₁A : Functor.CommShift RF₁ A⦄ ⦃csRF₂A : Functor.CommShift RF₂ A⦄
+          ⦃csα₁A : CommShift α₁ A ⦃csF₂A = Functor.CommShift.comp L RF₁⦄⦄
+          ⦃csα₂A : CommShift α₂ A ⦃csF₂A = Functor.CommShift.comp L RF₂⦄⦄ ⦃csτA : CommShift τ A⦄
+          → CommShift (Functor.right_derived_nat_trans RF₁ RF₂ α₁ α₂ W ⦃rdfRF = rdfRF₁⦄ τ) A
+      right_derived_nat_trans α₁ α₂ τ W =
+          search (of_IsRightDerivedFunctor, Functor.right_derived_nat_trans_fac)
+
+  from CommShift use right_derived_nat_trans as CommShift-right_derived_nat_trans
+
+pub from NatTrans.CommShift use
+    right_derived_nat_trans as NatTrans-CommShift-right_derived_nat_trans
 
 -- ── rulesets
-pub ruleset simps = (Functor.right_derived_fac, Functor.right_derived_fac_assoc,
-    Functor.right_derived_nat_trans_fac, Functor.right_derived_nat_trans_fac_assoc,
-    Functor.right_derived_nat_trans-comp, Functor.right_derived_nat_trans-id,
-    Functor.right_derived_nat_trans-comp_assoc, Functor.right_derived_nat_iso-inv,
-    Functor.right_derived_nat_iso-hom, Functor.right_derived_fac_app,
-    Functor.right_derived_nat_trans-app, Functor.right_derived_nat_trans-app_assoc,
-    Functor.right_derived_fac_app_assoc)
+pub ruleset simps = (Functor.IsRightDerivedFunctor.postcompose_shift_nat_trans-app,
+    Functor.IsRightDerivedFunctor.precompose_shift_nat_trans-app,
+    Functor.IsRightDerivedFunctor.comp-map-comm_shift_iso-hom-app,
+    Functor.IsRightDerivedFunctor.comp-map-comm_shift_iso-hom-app_assoc)
 
-pub ruleset unmarked = (Functor.is_right_derived_functor_comp_comp)
+pub ruleset unmarked = (Functor.IsRightDerivedFunctor.nat_trans_comm_shift)

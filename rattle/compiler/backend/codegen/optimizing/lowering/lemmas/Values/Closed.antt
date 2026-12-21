@@ -1,431 +1,459 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the layout of the locals says of those whose types are known.
+-- The value that stands for an operand can be read, and spells the operand's image.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.ids.specs.Rows use rows
 from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
-from Rattle.layout.specs.Soundness use AreSound, HasKind
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.specs.Soundness use HasKind
 from Rattle.layout.types use layouts-Kind as Kind
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.types use Addr, Base
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as Ty
+from Rattle.mid.specs.Meaning use Regs, address, operand
+from Rattle.mid.types use Addr, Base, Index, Operand as Word
+from Rattle.mir.specs.Meaning use operand_of, ty_of
+from Rattle.mir.types use rvalue-Operand as Operand, ty-Ty as Ty
 from Rattle.o3_graph.types use Graph
-from Rattle.o3_rules.specs.Lemmas.Values.Covering use covers_when_held
-use Rattle.o3_tracking.specs.Homes
-from Rattle.o3_tracking.specs.Homes use Piece, in_area, in_pieces, nowhere, uses
-from Rattle.o3_tracking.specs.Known use Run, size_in, size_of, types
-from Rattle.o3_tracking.specs.Numbers use IsScalar
-from Rattle.o3_tracking.specs.Operands use Covers, is_covered
-from Rattle.o3_tracking.specs.Padding use IsHeld
-from Rattle.to_mid.specs.Internal.Code use Before
-use Rattle.to_mid.specs.Internal.Locals
-from Rattle.to_mid.specs.Internal.Locals use AreLocals, IsLocal, is_word
-from Rattle.to_mid.specs.Internal.Moves use IsValue, piece_of, pieces_in
-from Rattle.to_mid.specs.Internal.Slots use IsSlot, is_bare
-from Rattle.to_mid.specs.Internal.Statements use home_of, pair_pieces, scalar_pieces
-from Rattle.to_mid.specs.Internal.Temporaries use count, is_earlier_address
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Open.Lending.Borrowing use spot_is_read
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use stack_ends_low
+from Rattle.o3_rules.specs.Lemmas.Values.Bytes use byte_of_two
+from Rattle.o3_rules.specs.Lemmas.Values.Operands use constant_bytes, constant_is_typed, typed_size
+from Rattle.o3_rules.specs.Lemmas.Writing use home_is_own
+from Rattle.o3_tracking.specs.Activation use IsOwn, Stands, setting as setting_of
+from Rattle.o3_tracking.specs.Admitting use is_closed
+from Rattle.o3_tracking.specs.Homes use IsAtHome, IsInMemory, IsSpelled, in_area
+from Rattle.o3_tracking.specs.Known use
+    IsSettled, Known, Run, Scope, Shows, base, size_in, size_of, this
+from Rattle.o3_tracking.specs.Operands use constant_image, image_of
+from Rattle.o3_tracking.specs.Statements use ground_at
+from Rattle.to_mid.specs.Internal.Code use IsStart
+from Rattle.to_mid.specs.Internal.Locals use at_base
+from Rattle.to_mid.specs.Internal.Moves use
+    CanWrite, IsReadable, IsValue, byte_of, piece_of, world_at
+from Rattle.to_mid.specs.Internal.Operands use Denotes, HasSize, IsDenoted, is_number
+from Rattle.to_mid.specs.Internal.Slots use IsInArea
+from Rattle.to_mid.specs.Internal.Statements use Fits, IsReady, IsSharedAt, home_of, setting
+from Rattle.to_mid.specs.Internal.Temporaries use ComputesWhen, World, address_at
 from Rattle.to_mid.specs.Internal.Words.Kinds use is_number_kind
-from Rattle.to_mid.specs.Lemmas.Building.Lists use get_elem?-map
-from Rattle.to_mid.specs.Lemmas.Values.Leaves use has_size
+from Rattle.to_mid.specs.Lemmas.Building.Bridging use own_is_writable, rows_of_start
+from Rattle.to_mid.specs.Lemmas.Building.Temporaries use computes_nothing, when_less
 from Rattle.to_mid.types use
-    builder-Builder as Builder, place-pieces-Zone as Zone, value-Source as Source,
-    value-Value as Home
-from Rattle.x64_refinement.specs.Convention use padded, type_of, type_size
-from Rattle.x64_refinement.specs.Lemmas.Places.Parts use the_value
-from Rattle.x64_refinement.specs.Lemmas.Values use type_of_encoded
-from RattleDenotation.Context use concrete, has_type
-from RattleFunction.Proofs.Blocks use any_found, by_test
-from RattleIeee.Float use binary32
-from RattleLanguage.Layout use layout_of, scalar_layout
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found, index_in_bounds
-from RattleLanguage.Proofs.Usable.Lists use all_by_each
-use RattleLanguage.Syntax as Mir
+    function-Lowering as Lowering, value-Piece as Piece, value-Source as Source, value-Value as Held
+from Rattle.wide_run.specs.Run use Bytes, perm_of
+from Rattle.x64_refinement.specs.Convention use padded, word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Places.Leaves use from_some
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Return use in_padded
+from Rattle.x64_refinement.specs.Lemmas.Values use value_size
+from RattleDenotation.Context use concrete
+from RattleDenotation.Expressions use read, scalar_value
+from RattleFunction.Agreement use IsWellFormed
+from RattleFunction.Processor use Encoding
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use pos
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Layout.Rules use Extent
+from RattleLanguage.Layout.Scalars use scalar_layout
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax
 from RattleLanguage.Target use x86_64
 from RattleLanguage.Types use Concrete, Declarations, concrete_type, scalar
-from RattleLanguage.Value use Value
-from RattleTables.Proofs.Lists use element_at
-from native.Bool use eqb, leb, ltb
-from native.List use
-    drop, get_elem?, get_elem?-eq-get_or, length, length-drop, length-map, length-take
-from std.Bool use cond, false, false≢true, true
+from RattleLanguage.Value use Byte, Value, uninit
+from RattleLemmas.Memory use Permission, can_read, can_write
+from native.List use get_elem?
+from std.Bool use false, true
 from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some, some as Some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## Types and their values
+pub denotes_when : (old new : Lowering) (source : Operand) (result : Held)
+    → Denotes old new source result
+    → (setting new ≡ setting old)
+      × ComputesWhen old.out new.out (λ _ _. Unit) (IsDenoted old source result)
+denotes_when old new (Operand.WideConstant _ _) _ ((same, small), has_size, (shape, joins)) = (same,
+    when_less _ _ joins (λ _ _ _. tt) λ _ _ made. ((shape.is_at_start, small), has_size, made.0))
+denotes_when old new (Operand.Copy _) _ (same, found) = (ap setting same,
+    rw same (when_less _ _ (computes_nothing old.out) (λ _ _ _. tt) λ _ _ _. (refl, found)))
+denotes_when old new (Operand.Constant _ _) _ (same, start, has_size, made) = (ap setting same,
+    rw same (
+      when_less _ _ (computes_nothing old.out) (λ _ _ _. tt)
+        λ _ _ _. (refl, start, has_size, made)))
 
-abbrev IsOf : Declarations → Value → Concrete → Type 0
-IsOf program value ty = is_some (bind (layout_of program ty) λ layout. layout.encode 0 value) ≡ true
+pub writable_reads : (it : Permission) → can_write it ≡ true → can_read it ≡ true
+writable_reads it writable = grind_qf only writable
 
-abbrev IsOfScalar : Value → Mir.Ty → Type 0
-IsOfScalar value ty =
-    is_some (bind (scalar_layout x86_64 ty) λ layout. layout.encode 0 value) ≡ true
+no_bytes : (declarations : Declarations) (kind : Kind) (own : Syntax.Ty) (layout : Layout)
+    → HasKind (scalar own) kind
+    → is_number_kind kind ≡ false
+    → layout_of declarations (scalar own) ≡ some layout
+    → layout.size ≡ 0
+no_bytes declarations (Kind.Scalar Ty.Unit) _ layout same _ found =
+    ap (λ (it : Layout). it.size)
+      (some-injective layout _ (sym found ∙ ap (layout_of declarations) same))
+no_bytes declarations (Kind.Scalar (Ty.Term _)) _ _ same _ found =
+    absurd (cc only (sym found ∙ ap (layout_of declarations) same))
+no_bytes _ (Kind.Scalar _) _ _ _ never _ = absurd (cc only never)
+no_bytes _ (Kind.Array _) _ _ same _ _ = absurd (cc only same.1)
+no_bytes _ (Kind.Simd _) _ _ same _ _ = absurd (cc only same.1)
+no_bytes _ Kind.MaybeUninit _ _ same _ _ = absurd (cc only same.1)
+no_bytes _ Kind.Instance _ _ same _ _ = absurd (cc only same.2)
 
-scalar_has_scalars : (ty : Mir.Ty) (value : Value) → IsOfScalar value ty → IsScalar value
-scalar_has_scalars ty (Value.aggregate own variant values) never = absurd (none_fit ty never)
+-- The bytes of two words, and nothing after them.
+spells_two : (Stands : Encoding) (regs : Regs) (bits i : ℕ) (it : Byte)
+    → bits < 2 ^ 128
+    → Stands it (word_bytes bits i)
+    → (16 ≤ i → it ≡ uninit)
+    → IsSpelled Stands it (
+        bind
+          (get_elem? [ Word.Imm (bits % 2 ^ 64), Word.Imm (bits / 2 ^ 64) ] (i / 8))
+          λ word. some (word_bytes (operand regs word) (i % 8)))
+spells_two Stands regs bits i it small stands beyond = by_word (i / 8) refl
   where
-    none_fit : (it : Mir.Ty) → ¬ (IsOfScalar (Value.aggregate own variant values) it)
-    none_fit Mir.unit fits = false≢true fits
-    none_fit _ fits = false≢true fits
-scalar_has_scalars ty (Value.any_bytes own list) never = absurd (none_fit ty never)
-  where
-    none_fit : (it : Mir.Ty) → ¬ (IsOfScalar (Value.any_bytes own list) it)
-    none_fit Mir.unit fits = false≢true fits
-    none_fit _ fits = false≢true fits
-scalar_has_scalars _ _ _ = tt
+    whole : bits ≡ bits % 2 ^ 64 + 2 ^ 64 * (bits / 2 ^ 64)
+    whole = omega only
 
-only_unit_has_unit :
-    (ty : Ty) → IsOfScalar Value.unit (ty_of ty) → is_number_kind (Kind.Scalar ty) ≡ false
-only_unit_has_unit Ty.Unit _ = refl
-only_unit_has_unit _ never = absurd (cc only never)
+    by_word : (index : ℕ)
+        → i / 8 ≡ index
+        → IsSpelled Stands it (
+            bind
+              (get_elem? [ Word.Imm (bits % 2 ^ 64), Word.Imm (bits / 2 ^ 64) ] index)
+              λ word. some (word_bytes (operand regs word) (i % 8)))
+    by_word zero first =
+        let same : i % 8 ≡ i = omega only first in
+        subst (Stands it)
+          (ap (λ n. word_bytes n i) whole
+            ∙ (byte_of_two _ (bits / 2 ^ 64) i (omega only)).0 (omega only first)
+            ∙ ap (word_bytes (bits % 2 ^ 64)) (sym same))
+          stands
+    by_word (suc zero) second =
+        let same : i ≡ 8 + i % 8 = omega only second in
+        subst (Stands it)
+          (ap (λ n. word_bytes n i) whole
+            ∙ ap (word_bytes (bits % 2 ^ 64 + 2 ^ 64 * (bits / 2 ^ 64))) same
+            ∙ (byte_of_two _ (bits / 2 ^ 64) (i % 8) (omega only)).1)
+          stands
+    by_word (suc (suc _)) later = beyond (omega only later)
 
-unit_has_only_unit : (value : Value) → IsOfScalar value Mir.unit → value ≡ Value.unit
-unit_has_only_unit Value.unit _ = refl
-unit_has_only_unit _ never = absurd (false≢true never)
+scalar_is_small :
+    (ty : Syntax.Ty) (layout : Layout) → scalar_layout x86_64 ty ≡ some layout → layout.size ≤ 16
+scalar_is_small Syntax.unit _ found = from_some (λ (it : Layout). it.size ≤ 16) found omega
+scalar_is_small Syntax.bool _ found = from_some (λ (it : Layout). it.size ≤ 16) found omega
+scalar_is_small (Syntax.int _) _ found = from_some (λ (it : Layout). it.size ≤ 16) found grind_qf
+scalar_is_small (Syntax.Ty.float _) _ found =
+    from_some (λ (it : Layout). it.size ≤ 16) found grind_qf
+scalar_is_small (Syntax.Ty.maybe_nan _) _ found =
+    from_some (λ (it : Layout). it.size ≤ 16) found grind_qf
+scalar_is_small Syntax.raw_pointer _ found = from_some (λ (it : Layout). it.size ≤ 16) found omega
+scalar_is_small Syntax.non_null _ found = from_some (λ (it : Layout). it.size ≤ 16) found omega
+scalar_is_small _ _ never = absurd (cc only never)
 
-others_are_numbers : (ty : Ty) (value : Value)
-    → IsOfScalar value (ty_of ty)
-    → ¬ (value ≡ Value.unit)
-    → is_number_kind (Kind.Scalar ty) ≡ true
-others_are_numbers Ty.Unit value is_of differs = absurd (differs (unit_has_only_unit value is_of))
-others_are_numbers (Ty.Term _) _ never _ = absurd (cc only never)
-others_are_numbers _ _ _ _ = refl
+pub record IsSpelledBy (Stands : Encoding) (size : ℕ) (image : Mir.Bytes) (world : World)
+    (regs : Regs) (held : Held) : Type 0 where
+  pub is_readable : IsReadable world regs held
+  pub has_size : held.size ≡ min size (2 ^ 31)
+  pub each : (i : ℕ) → i < size → IsSpelled Stands (image i) (byte_of world regs held i)
 
-scalar_is_small : (ty : Mir.Ty)
-    → elim (scalar_layout x86_64 ty) as (λ _. ℕ) [ some layout ↦ layout.size | _ ↦ 0 ] ≤ 16
-scalar_is_small (Mir.int Mir.u8) = omega only
-scalar_is_small (Mir.Ty.float binary32) = omega only
-scalar_is_small (Mir.Ty.maybe_nan binary32) = omega only
-scalar_is_small _ = omega only
+mod _ {pass : Lowering} (ready : IsReady pass) {it : Run} {graph : Graph}
+    (fits : Fits it graph pass) {scope : Scope} {known : Known} {now : MirState}
+    (settled : IsSettled it scope known now) {any_bytes : Bytes}
+    (valid : IsWellFormed (setting_of it.call) now.memory any_bytes) (pieces : List Piece)
+    (has_pieces : IsStart pass.out.pieces pieces) {regs : Regs} {bytes : Bytes}
+    (shows : Shows it known now regs bytes) where
+  abbrev pub world : World
+  world = world_at graph (ground_at it now) pieces bytes
 
-scalar_type : (value : Value) → IsScalar value → (own : Mir.Ty) × (type_of value ≡ scalar own)
-scalar_type (Value.aggregate _ _ _) never = absurd never
-scalar_type (Value.any_bytes _ _) never = absurd never
-scalar_type _ _ = (_, refl)
+  is_for_x86 : it.context.declarations.target ≡ x86_64
+  is_for_x86 =
+      ap (λ (all : Declarations). all.target) fits.has_declarations
+      ∙ it.call.scene.host.is_linked.is_for_x86
 
-mod _ (program : Declarations) (is_for_x86 : program.target ≡ x86_64) (value : Value) where
-  on_x86 : (ty : Concrete) (own : Mir.Ty)
-      → ty ≡ scalar own
-      → IsOf program value ty
-      → IsOfScalar value own
-  on_x86 _ own same is_of = rw (← is_for_x86) (subst (IsOf program value) same is_of)
+  abbrev Wanted : Operand → Held → Value → Type 0
+  Wanted source held value =
+      IsSpelledBy (Stands (this it) now) (value_size it.context.declarations value)
+        (image_of it.context known (operand_of source)) world regs held
 
-  is_a_scalar :
-      (ty : Concrete) → IsOf program value ty → IsScalar value → (own : Mir.Ty) × (ty ≡ scalar own)
-  is_a_scalar ty is_of is_scalar =
-      let (image, encoded) =
-        the_value (bind (layout_of program ty) λ layout. layout.encode 0 value) is_of in
-      let (layout, has_layout, encodes) = bind_found (layout_of program ty) _ encoded in
-      elim (type_of_encoded program layout 0 value image encodes ty has_layout) [
-        | inl same ↦ let (own, is_own) = scalar_type value is_scalar in (own, sym same ∙ is_own)
-        | inr (_, is_pointer) ↦ (Mir.non_null, is_pointer)
+  -- A home in memory is where the plan has it.
+  pub home_address : (local offset : ℕ)
+      → it.plan.home local ≡ in_area offset
+      → 0 < size_of it local
+      → (address_at world regs (record { base = Base.Area; index = Index.None; disp = pos offset })
+          ≡ base it + offset)
+        × CanWrite world (base it + offset) (size_of it local)
+  unfolding address
+  home_address local offset is_home has_bytes =
+      let own : (i : ℕ) → i < size_of it local → IsOwn (this it) now (base it + offset + i) =
+        λ i inside.
+          home_is_own it scope valid settled local _
+            (rw is_home (in_padded (base it + offset) (size_of it local) _ (omega only inside))) in
+      let last = size_of it local - 1 in
+      let low = (own_is_writable it valid _ (own last (omega only has_bytes))).0 in
+      (omega only (low, has_bytes), (omega only (low, has_bytes),
+        λ i inside. (own_is_writable it valid _ (own i inside)).1 bytes))
+
+  by_source : (local : ℕ) (held : Held) (image : Mir.Bytes)
+      → IsValue pass.out held
+      → held.start ≡ 0
+      → IsInArea held
+      → held.size ≡ size_of it local
+      → it.plan.home local ≡ home_of pass.out held
+      → IsAtHome
+          (Stands (this it) now)
+          (base it)
+          it.pin regs bytes
+          (home_of pass.out held)
+          (size_of it local)
+          image
+      → IsReadable world regs held
+        × ((i : ℕ)
+            → i < size_of it local
+            → IsSpelled (Stands (this it) now) (image i) (byte_of world regs held i))
+  by_source _ record { source = Source.Bits _; .. } _ small _ _ _ _ is_there =
+      (small, λ i inside. rw (is_there.1 i inside) tt)
+  by_source _ record { source = Source.Pieces run; start = start; .. } _ is_value starts _ _ _
+        is_there =
+      let same : map piece_of (rows pieces run) ≡ map piece_of (rows pass.out.pieces run) =
+        ap (map piece_of) (
+          ap (λ items. rows items run) has_pieces.1
+          ∙ rows_of_start run.first run.len pass.out.pieces has_pieces.0 is_value.0) in
+      (rw same
+          (is_there.0, λ i j a b first second later. (is_value.2 i j a b first second later).1),
+        λ i inside.
+          let from_start : start + i ≡ i = omega only starts in
+          rw (same, from_start) (is_there.1 i inside))
+  by_source local record { source = Source.Memory at; start = start; size = size } _ _ starts
+        is_inside same_size planned is_there =
+      let (offset, is_at, has_bytes) = is_inside at refl in
+      let (lies, can_write) =
+        home_address local offset (planned ∙ rw is_at refl) (omega only (has_bytes, same_size)) in
+      let begins : address_at world regs at + start ≡ base it + offset =
+        omega only (starts, ap (address_at world regs) is_at ∙ lies) in
+      ((rw (begins, same_size) (can_write.0, λ i inside. writable_reads _ (can_write.1 i inside)),
+          shows.0.are_bytes),
+        λ i inside. rw begins (rw is_at at is_there i inside))
+
+  in_sight : (local start : ℕ) (held : Held) (image : Mir.Bytes) (at : Addr)
+      → (0 < held.size) × (held.size ≡ size_of it local)
+      → held.source ≡ Source.Memory at
+      → address_at world regs at + held.start ≡ start
+      → ((i : ℕ)
+          → i < size_of it local
+          → (can_read (perm_of world.memory (start + i)) ≡ true) × (start + i < 2 ^ 47))
+      → IsInMemory (Stands (this it) now) (base it) it.pin regs bytes start (size_of it local) image
+      → IsReadable world regs held
+        × ((i : ℕ)
+            → i < size_of it local
+            → IsSpelled (Stands (this it) now) (image i) (byte_of world regs held i))
+  in_sight local _ held _ _ sizes is_memory begins reads is_there =
+      let low = (reads (size_of it local - 1) (omega only sizes)).1 in
+      rw is_memory
+        ((rw (begins, sizes.1) ((omega only (low, sizes), λ i inside. (reads i inside).0)),
+            shows.0.are_bytes),
+          λ i inside. rw begins (is_there i inside))
+
+  in_shared : (local offset : ℕ) (own : Base) (held : Held) (image : Mir.Bytes)
+      → (held.start ≡ 0) × ((0 < held.size) × (held.size ≡ size_of it local))
+      → held.source ≡ Source.Memory (at_base own offset)
+      → IsSharedAt it (it.plan.home local) own offset (padded held.size)
+      → IsAtHome
+          (Stands (this it) now)
+          (base it)
+          it.pin regs bytes
+          (it.plan.home local)
+          (size_of it local)
+          image
+      → IsReadable world regs held
+        × ((i : ℕ)
+            → i < size_of it local
+            → IsSpelled (Stands (this it) now) (image i) (byte_of world regs held i))
+  unfolding address
+  in_shared local offset Base.Area held image (starts, sizes) is_memory (is_seen, _) is_there =
+      let reads = λ (i : ℕ) (inside : i < size_of it local).
+        spot_is_read it scope valid settled local (base it + offset + i)
+          (rw is_seen (grind_qf only inside)) (rw is_seen refl) in
+      in_sight local _ held image _ sizes is_memory
+        (omega only (starts, sizes, (reads 0 (omega only sizes)).1)) reads (rw is_seen at is_there)
+  in_shared local offset (Base.Reg register) held image (starts, sizes) is_memory
+        (pinned, planned, above) is_there =
+      let start = it.pin register.id + offset in
+      let begins : address_at world regs (at_base (Base.Reg register) offset) + held.start ≡ start =
+        omega only (starts, shows.1.pins register.id pinned, above, stack_ends_low it valid) in
+      elim planned [
+        | inl is_seen ↦
+            in_sight local start held image _ sizes is_memory begins
+              (λ i inside.
+                spot_is_read it scope valid settled local (start + i)
+                  (rw is_seen (grind_qf only inside)) (rw is_seen refl))
+              (rw is_seen at is_there)
+        | inr is_written ↦
+            in_sight local start held image _ sizes is_memory begins
+              (λ i inside.
+                let (low, writable) = own_is_writable it valid _ (
+                  home_is_own it scope valid settled local (start + i)
+                    (rw is_written (in_padded start (size_of it local) _ (omega only inside)))) in
+                (writable_reads _ (writable bytes), omega only low))
+              (rw is_written at is_there)
       ]
 
-  number_kind : (ty : Concrete) (kind : Kind)
-      → HasKind ty kind
-      → IsOf program value ty
-      → IsScalar value × ¬ (value ≡ Value.unit)
-      → (is_number_kind kind ≡ true) × (type_size program ty ≤ 16)
-  number_kind ty (Kind.Scalar own) same is_of (_, differs) =
-      (others_are_numbers own value (on_x86 ty (ty_of own) same is_of) differs,
-        rw (same, is_for_x86) (scalar_is_small (ty_of own)))
-  number_kind ty Kind.MaybeUninit (_, same) is_of (is_scalar, _) =
-      absurd (cc only (same, (is_a_scalar ty is_of is_scalar).1))
-  number_kind ty Kind.Instance (_, _, same) is_of (is_scalar, _) =
-      absurd (cc only (same, (is_a_scalar ty is_of is_scalar).1))
-  number_kind ty (Kind.Array _) (_, same) is_of (is_scalar, _) =
-      absurd (cc only (same, (is_a_scalar ty is_of is_scalar).1))
-  number_kind ty (Kind.Simd _) (_, same) is_of (is_scalar, _) =
-      absurd (cc only (same, (is_a_scalar ty is_of is_scalar).1))
-
-  other_kind : (ty : Concrete) (kind : Kind)
-      → HasKind ty kind
-      → IsOf program value ty
-      → ¬ (IsScalar value) ⊎ (value ≡ Value.unit)
-      → is_number_kind kind ≡ false
-  other_kind ty (Kind.Scalar own) same is_of (inl compound) =
-      absurd (compound (scalar_has_scalars (ty_of own) value (on_x86 ty (ty_of own) same is_of)))
-  other_kind ty (Kind.Scalar own) same is_of (inr is_unit) =
-      only_unit_has_unit own
-        (subst (λ it. IsOfScalar it (ty_of own)) is_unit (on_x86 ty (ty_of own) same is_of))
-  other_kind _ _ _ _ _ = refl
-
--- ## One home
-
--- What lies in the result's place has no home of its own.
-abbrev pub laid_home : Builder → Home → Homes.Home
-laid_home _ record { source = Source.Memory record { base = Base.Reg _; .. }; .. } = nowhere
-laid_home laid home = home_of laid home
-
-mod _ (layouts : Layouts) (laid : Builder) (own total : ℕ) (shape : ShapeId) where
-  abbrev IsOwn : Home → Type 0
-  IsOwn = IsLocal layouts laid own (own + total) (2 * total) 0 shape
-
-  abbrev size : ℕ
-  size = ((answers_of layouts).layout shape).size
-
-  pub register_of_home : (home : Home) (register : ℕ)
-      → IsOwn home
-      → uses (laid_home laid home) register ≡ true
-      → (register ≡ own)
-        ⊎ (register ≡ own + total)
-        ⊎ ((2 * total ≤ register) × (register < count laid))
-  register_of_home record { source = Source.Pieces _; .. } register (_, it) is_used =
-      let (index, piece, found, same) =
-        any_found (λ (other : Piece). eqb other.register register) _ is_used in
-      let is_it : register ≡ piece.register = grind_qf only same in
-      rw is_it (it.pieces.each index piece found).1
-  register_of_home record { source = Source.Bits _; .. } _ (_, never) _ = absurd never
-  register_of_home record { source = Source.Memory record { base = Base.Area; .. }; .. } _ _ never =
-      absurd (false≢true never)
-  register_of_home _ _ _ never = absurd (false≢true never)
-
-  pub home_is_value :
-      (home : Home) → (own < total) × (2 * total ≤ count laid) → IsOwn home → IsValue laid home
-  home_is_value record { source = Source.Pieces _; .. } bounds (_, it) = (it.exists,
-      all_by_each (λ (piece : Piece). ltb piece.register (count laid)) _
-        λ piece (index, found). grind_qf only (bounds, (it.pieces.each index piece found).1),
-      it.pieces.are_apart)
-  home_is_value record { source = Source.Memory record { base = Base.Area; .. }; .. } _
-        (_, (_, _, is_at, _)) =
-      subst⁻¹ (λ at. is_earlier_address (count laid) at ≡ true) is_at refl
-  home_is_value record { source = Source.Memory record { base = Base.Reg _; .. }; .. } _
-        (_, (_, _, is_at, (_, early))) =
-      subst⁻¹ (λ at. is_earlier_address (count laid) at ≡ true) is_at (grind_qf only early)
-  home_is_value record { source = Source.Bits _; .. } _ (_, never) = absurd never
-
-  mod _ {graph : Graph} {code : Code} (before : Before graph laid code) where
-    pub home_size : (home : Home) → IsOwn home → (home.size ≡ size) × (size < 2 ^ 31)
-    home_size record { source = Source.Pieces _; .. } (_, it) = omega only it.has_size
-    home_size record { source = Source.Memory record { base = Base.Area; .. }; .. }
-          (_, (_, _, _, placed)) =
-        let it = placed graph code before in (it.has_size, it.is_small)
-    home_size record { source = Source.Memory record { base = Base.Reg _; .. }; .. }
-          (_, (is_large, _, _, (sized, _))) =
-        omega only (is_large, sized)
-    home_size record { source = Source.Bits _; .. } (_, never) = absurd never
-
-    small_home : (home : Home)
-        → IsOwn home
-        → size ≤ 16
-        → (pieces : List Piece) × (laid_home laid home ≡ in_pieces pieces)
-          × IsSlot own total (is_word layouts shape size) size pieces
-    small_home record { source = Source.Pieces _; .. } (_, it) is_small =
-        (_, refl, it.pieces.is_slot total refl is_small)
-    small_home record { source = Source.Memory _; .. } (_, (is_large, _, _, _)) is_small =
-        absurd (omega only (is_large, is_small))
-    small_home record { source = Source.Bits _; .. } (_, never) _ = absurd never
-
-    pub number_home : (home : Home)
-        → IsOwn home
-        → (is_number_kind ((answers_of layouts).kind shape) ≡ true) × (size ≤ 16)
-        → laid_home laid home ≡ in_pieces (scalar_pieces own total size)
-    number_home home is_own (is_number, is_small) =
-        let (pieces, is_it, slot) = small_home home is_own is_small in
-        is_it
-        ∙ ap in_pieces (
-            by_test (leb size 8) (λ one. rw one (rw (one, is_number) at slot))
-              λ two.
-                let words : (size + 7) / 8 ≡ 2 = grind_qf only (two, is_small) in
-                rw two (rw (two, words) at slot))
-
-    pub pair_home : (home : Home)
-        → IsOwn home
-        → (is_number_kind ((answers_of layouts).kind shape) ≡ false) × (size ≤ 16)
-        → laid_home laid home ≡ in_pieces (pair_pieces own total size)
-    pair_home home is_own (is_other, is_small) =
-        let (pieces, is_it, slot) = small_home home is_own is_small in
-        let is_not : is_word layouts shape size ≡ false = grind_qf only is_other in
-        is_it ∙ ap in_pieces (rw is_not at slot)
-
-    pub area_home : (home : Home) (offset : ℕ)
-        → IsOwn home
-        → laid_home laid home ≡ in_area offset
-        → (home.source ≡ Source.Memory (Locals.in_area offset))
-          × (offset + padded size ≤ laid.depth)
-          × (0 < graph.area)
-    area_home record { source = Source.Memory record { base = Base.Area; .. }; .. } offset
-          (_, (is_large, at, is_at, placed)) same =
-        let it = placed graph code before in
-        let is_offset : at ≡ offset = cc only (rw (ap (λ (own : Addr). own.disp) is_at) at same) in
-        rw (← is_offset)
-          (ap Source.Memory is_at, it.is_taken.1, omega only (it.fits, it.has_size, is_large))
-    area_home _ _ _ never = absurd (cc only never)
-
--- ## In a run
-
--- The run is of the function whose locals were laid out.
-pub record IsLaidFor (it : Run) (layouts : Layouts) (laid : Builder) (written : List Ty)
-    (homes : List Home) : Type 0 where
-  pub zone : Zone
-  pub locals : AreLocals layouts laid zone written homes
-  pub has_homes : length homes ≡ length written
-  pub is_for_x86 : it.context.declarations.target ≡ x86_64
-  pub is_sound :
-      AreSound
-        (answers_of layouts)
-        it.context.declarations it.context.environment
-        (StandsFor layouts it.context.declarations)
-  pub has_count : length written ≡ length (types it)
-  pub has_types : (local : ℕ) (ty : Mir.Ty)
-      → get_elem? (types it) local ≡ some ty
-      → get_elem? (map ty_of written) local ≡ some (cond (it.plan.is_open local) Mir.unit ty)
-  pub planned : (local : ℕ) (home : Home)
+  at_home : (local : ℕ) (held : Held) (value : Value)
       → it.plan.is_open local ≡ false
-      → get_elem? homes local ≡ some home
-      → it.plan.home local ≡ laid_home laid home
-
-pub shaped_size :
-    {it : Run} {layouts : Layouts} {laid : Builder} {written : List Ty} {homes : List Home}
-    → IsLaidFor it layouts laid written homes
-    → (ty : Ty) (shape : ShapeId) → (answers_of layouts).shape ty ≡ Some shape
-    → size_in it.context (some (ty_of ty)) ≡ ((answers_of layouts).layout shape).size
-shaped_size {it} {layouts} is_laid ty shape has_shape =
-    let (type, is_type, stands) = is_laid.is_sound.shape ty shape has_shape in
-    let is_concrete : concrete it.context (ty_of ty) ≡ some type =
-      ap (λ target. concrete_type target it.context.environment (ty_of ty)) is_laid.is_for_x86
-      ∙ is_type in
-    rw is_concrete (
-      has_size layouts shape it.context.declarations it.context.environment type is_laid.is_sound
-        stands)
-
-mod _ {it : Run} {layouts : Layouts} {laid : Builder} {written : List Ty} {homes : List Home}
-    (is_laid : IsLaidFor it layouts laid written homes) (local : ℕ)
-    (is_closed : it.plan.is_open local ≡ false) where
-  record Closed (ty : Mir.Ty) : Type 0 where
-    home : Home
-    shape : ShapeId
-    type : Concrete
-    has_home : get_elem? homes local ≡ some home
-    is_local : IsLocal layouts laid local (local + length written) (2 * length written) 0 shape home
-    is_concrete : concrete it.context ty ≡ some type
-    stands : StandsFor layouts it.context.declarations shape type
-    type_size : size_of it local ≡ type_size it.context.declarations type
-    shape_size : size_of it local ≡ ((answers_of layouts).layout shape).size
-
-  closed : (ty : Mir.Ty) → get_elem? (types it) local ≡ some ty → Closed ty
-  closed ty has_it =
-      let inside : local < length homes =
-        omega only
-          (index_in_bounds (types it) local ty has_it, is_laid.has_count, is_laid.has_homes) in
-      let (home, has_home) = element_at homes local inside in
-      let own = is_laid.locals.each local home has_home in
-      let same : ty_of own.ty ≡ ty = some-injective _ _ (
-        sym (get_elem?-map ty_of written local own.ty own.has_type)
-        ∙ rw is_closed at (is_laid.has_types local ty has_it)) in
-      let (type, is_type, stands) = is_laid.is_sound.shape own.ty own.shape own.has_shape in
-      let is_concrete : concrete it.context ty ≡ some type =
-        ap (λ target. concrete_type target it.context.environment ty) is_laid.is_for_x86
-        ∙ ap (concrete_type x86_64 it.context.environment) (sym same)
-        ∙ is_type in
-      let sized : size_of it local ≡ type_size it.context.declarations type =
-        rw (has_it, is_concrete) refl in
+      → known.locals local ≡ some value
+      → get_elem? pass.homes local ≡ some held
+      → Wanted (Operand.Copy local) held value
+  at_home local held value closed found is_home =
+      let own = settled.values local value found in
+      let size : value_size it.context.declarations value ≡ size_of it local =
+        typed_size it.context own.ty value own.is_typed
+        ∙ ap (size_in it.context) (sym own.exists) in
+      let (same_size, small, planned) = fits.has_homes local held closed is_home in
+      let (is_value, starts, is_near) = ready.homes local held is_home in
+      let is_there = shows.1.values local value found in
+      let parts : IsReadable world regs held
+          × ((i : ℕ)
+              → i < size_of it local
+              → IsSpelled (Stands (this it) now) (known.images local i)
+                  (byte_of world regs held i)) =
+        elim planned [
+          | inl (own_home, is_inside) ↦
+              by_source local held (known.images local) is_value starts is_inside same_size own_home
+                (subst
+                  (λ home.
+                    IsAtHome (Stands (this it) now) (base it) it.pin regs bytes home
+                      (size_of it local) (known.images local))
+                  own_home is_there)
+          | inr (at, is_memory, shared) ↦
+              let (offset, is_at, has_bytes) = is_near at is_memory in
+              in_shared local offset at.base held (known.images local)
+                (starts, (has_bytes.0, same_size)) (is_memory ∙ ap Source.Memory is_at)
+                (rw (ap (λ (own : Addr). own.disp) is_at) at shared) is_there
+        ] in
       record {
-        home = home;
-        shape = own.shape;
-        type = type;
-        has_home = has_home;
-        is_local = own.is_local;
-        is_concrete = is_concrete;
-        stands = stands;
-        type_size = sized;
-        shape_size =
-            sized
-            ∙ has_size layouts own.shape it.context.declarations it.context.environment type
-                is_laid.is_sound stands;
+        is_readable = parts.0;
+        has_size = omega only (size, same_size, small);
+        each = λ i inside. parts.1 i (omega only (inside, size));
       }
 
-  pub covers_closed : (ty : Mir.Ty) (pieces : List Piece)
-      → get_elem? (types it) local ≡ some ty
-      → it.plan.home local ≡ in_pieces pieces
-      → ((home : Home) → get_elem? homes local ≡ some home → is_bare home ≡ false)
-      → Covers it.context ty pieces (size_of it local)
-  covers_closed ty pieces has_it is_home has_place =
-      let own = closed ty has_it in
-      rw own.type_size (
-        covers_when_held it.context ty own.type pieces own.is_concrete (
-          held own.home own.shape own.type own.is_local own.stands (has_place own.home own.has_home)
-            (sym (is_laid.planned local own.home is_closed own.has_home) ∙ is_home)))
-    where
-      held : (home : Home) (shape : ShapeId) (type : Concrete)
-          → IsLocal layouts laid local (local + length written) (2 * length written) 0 shape home
-          → StandsFor layouts it.context.declarations shape type
-          → is_bare home ≡ false
-          → laid_home laid home ≡ in_pieces pieces
-          → IsHeld it.context.declarations (is_covered pieces) type 0
-      held record { source = Source.Pieces run; start = start; size = size } _ type (_, own) stands
-            is_placed same =
-          let listed : pieces_in laid
-                (record { source = Source.Pieces run; start = start; size = size })
-              ≡ pieces =
-            cc only same in
-          elim own.pieces.holds [
-            | inl has_none ↦ absurd (
-                grind_qf only (has_none, is_placed, own.has_size, own.exists,
-                  length-map (rows laid.pieces run) piece_of,
-                  length-take run.len (drop run.first laid.pieces),
-                  length-drop run.first laid.pieces))
-            | inr holds ↦ rw (← listed) (
-                holds it.context.declarations it.context.environment type is_laid.is_for_x86
-                  is_laid.is_sound stands)
-          ]
-      held record { source = Source.Bits _; .. } _ _ (_, never) _ _ _ = absurd never
-      held record { source = Source.Memory record { base = Base.Area; .. }; .. } _ _ _ _ _ never =
-          absurd (cc only never)
-      held _ _ _ _ _ _ never = absurd (cc only never)
+  mod _ (ty : Ty) (bits : ℕ) (value : Value)
+      (found : scalar_value it.context (ty_of ty) bits ≡ some value) (held : Held)
+      (has_size : HasSize pass pass ty held) where
+    own_size : value_size it.context.declarations value ≡ size_in it.context (some (ty_of ty))
+    own_size =
+        typed_size it.context (ty_of ty) value
+          (constant_is_typed it.context is_for_x86 (ty_of ty) bits value found)
 
-  mod _ {graph : Graph} {code : Code} (before : Before graph laid code) where
-    pub closed_size : (home : Home)
-        → get_elem? homes local ≡ some home
-        → (home.size ≡ size_of it local) × (home.size < 2 ^ 31)
-    closed_size home has_home =
-        let inside : local < length (types it) =
-          omega only
-            (index_in_bounds homes local home has_home, is_laid.has_count, is_laid.has_homes) in
-        let own = closed _ (get_elem?-eq-get_or (types it) Mir.unit inside) in
-        let same : own.home ≡ home = some-injective _ _ (sym own.has_home ∙ has_home) in
-        rw (← same) (
-          omega only
-            (home_size layouts laid local (length written) own.shape before own.home own.is_local,
-              own.shape_size))
+    described :
+        (own : Concrete) × (concrete it.context (ty_of ty) ≡ some own)
+        × StandsFor pass.layouts.now it.context.declarations has_size.0 own
+    described =
+        let (own, is_own, stands) = fits.is_sound.shape ty has_size.0 has_size.1 in
+        (own,
+          ap (λ target. concrete_type target it.context.environment (ty_of ty)) is_for_x86 ∙ is_own,
+          stands)
 
-    mod _ (ty : Mir.Ty) (value : Value) (has_it : get_elem? (types it) local ≡ some ty)
-        (is_typed : has_type it.context value ty ≡ true) where
-      abbrev own : Closed ty
-      own = closed ty has_it
+    same_size : held.size ≡ min (value_size it.context.declarations value) (2 ^ 31)
+    same_size =
+        let (own, is_own, stands) = described in
+        let (layout, has_layout, extent) = fits.is_sound.layout has_size.0 own stands in
+        let size : size_in it.context (some (ty_of ty)) ≡ layout.size =
+          rw (is_own, has_layout) refl in
+        omega only (has_size.2, own_size, size, ap (λ (it : Extent). it.size) extent)
 
-      is_of : IsOf it.context.declarations value own.type
-      is_of = rw own.is_concrete at is_typed
+    spells_bits : (i : ℕ)
+        → i < value_size it.context.declarations value
+        → Stands (this it) now (constant_image it.context (ty_of ty) bits i) (word_bytes bits i)
+    spells_bits i inside = elim (constant_bytes it.context is_for_x86 (ty_of ty) bits value found) [
+      | inl (_, _, each) ↦ rw (each i (omega only (inside, own_size))) (refl, tt)
+      | inr (_, each) ↦ rw (each i) tt
+    ]
 
-      pub closed_words :
-          IsScalar value × ¬ (value ≡ Value.unit)
-          → it.plan.home local
-            ≡ in_pieces (scalar_pieces local (length (types it)) (size_of it local))
-      closed_words is_number =
-          let (is_kind, is_small) =
-            number_kind it.context.declarations is_laid.is_for_x86 value own.type _
-              (is_laid.is_sound.kind own.shape own.type own.stands) is_of is_number in
-          is_laid.planned local own.home is_closed own.has_home
-          ∙ rw (own.shape_size, ← is_laid.has_count)
-              (number_home layouts laid local (length written) own.shape before own.home
-                own.is_local (is_kind, omega only (is_small, own.type_size, own.shape_size)))
+    pub spells_number :
+        (held.size ≡ min (value_size it.context.declarations value) (2 ^ 31))
+        × ((i : ℕ)
+            → i < value_size it.context.declarations value
+            → Stands
+                (this it)
+                now
+                (constant_image it.context (ty_of ty) bits i)
+                (word_bytes bits i))
+    spells_number = (same_size, spells_bits)
 
-      pub closed_pairs :
-          ¬ (IsScalar value) ⊎ (value ≡ Value.unit)
-          → size_of it local ≤ 16
-          → it.plan.home local
-            ≡ in_pieces (pair_pieces local (length (types it)) (size_of it local))
-      closed_pairs is_other is_small =
-          is_laid.planned local own.home is_closed own.has_home
-          ∙ rw (own.shape_size, ← is_laid.has_count)
-              (pair_home layouts laid local (length written) own.shape before own.home own.is_local
-                (other_kind it.context.declarations is_laid.is_for_x86 value own.type _
-                    (is_laid.is_sound.kind own.shape own.type own.stands) is_of is_other,
-                  omega only (is_small, own.shape_size)))
+    -- Only `()` is a scalar and no number.
+    is_blank : (i : ℕ)
+        → is_number pass pass ty ≡ false
+        → i < value_size it.context.declarations value
+        → constant_image it.context (ty_of ty) bits i ≡ uninit
+    is_blank i is_other inside =
+        elim (constant_bytes it.context is_for_x86 (ty_of ty) bits value found) [
+          | inr (_, each) ↦ each i
+          | inl (own, is_scalar, _) ↦
+              let (actual, is_actual, stands) = described in
+              let same : actual ≡ scalar own = some-injective _ _ (sym is_actual ∙ is_scalar) in
+              let (layout, has_layout, _) = fits.is_sound.layout has_size.0 actual stands in
+              let size : size_in it.context (some (ty_of ty)) ≡ layout.size =
+                rw (is_actual, has_layout) refl in
+              let empty =
+                let kind = (answers_of pass.layouts.now).kind has_size.0 in
+                no_bytes it.context.declarations kind own layout
+                  (subst (λ it. HasKind it kind) same (fits.is_sound.kind has_size.0 actual stands))
+                  (rw has_size.1 at is_other) (rw same at has_layout) in
+              absurd (omega only (inside, own_size, size, empty))
+        ]
+
+    ends_early : (i : ℕ)
+        → i < value_size it.context.declarations value
+        → 16 ≤ i
+        → constant_image it.context (ty_of ty) bits i ≡ uninit
+    ends_early i inside beyond =
+        elim (constant_bytes it.context is_for_x86 (ty_of ty) bits value found) [
+          | inr (_, each) ↦ each i
+          | inl (own, is_scalar, _) ↦
+              let (actual, is_actual, stands) = described in
+              let same : actual ≡ scalar own = some-injective _ _ (sym is_actual ∙ is_scalar) in
+              let (layout, has_layout, _) = fits.is_sound.layout has_size.0 actual stands in
+              let size : size_in it.context (some (ty_of ty)) ≡ layout.size =
+                rw (is_actual, has_layout) refl in
+              let small = scalar_is_small own layout (
+                ap (λ target. scalar_layout target own) (sym is_for_x86)
+                ∙ ap (layout_of it.context.declarations) (sym same)
+                ∙ has_layout) in
+              absurd (omega only (inside, own_size, size, small, beyond))
+        ]
+
+  pub denoted : (source : Operand) (held : Held) (value : Value)
+      → is_closed it.plan.is_open (operand_of source) ≡ true
+      → read it.context known.locals (operand_of source) ≡ some value
+      → IsDenoted pass source held world regs
+      → IsSpelledBy
+          (Stands (this it) now)
+          (value_size it.context.declarations value)
+          (image_of it.context known (operand_of source))
+          world regs held
+  denoted (Operand.Copy local) held value closed found (_, is_home) =
+      at_home local held value (grind_qf only closed) found is_home
+  denoted (Operand.Constant ty bits) held value _ found (_, (start, small), has_size, made) =
+      by_test (is_number pass pass ty)
+        (λ test.
+          let source : held.source ≡ Source.Bits bits = made ∙ rw test refl in
+          record {
+            is_readable = rw source small;
+            has_size = same_size ty bits value found held has_size;
+            each = λ i inside.
+                let from_start : held.start + i ≡ i = omega only start in
+                rw (source, from_start) (spells_bits ty bits value found held has_size i inside);
+          })
+        λ test.
+          let source : held.source ≡ Source.Pieces (record { first = 0; len = 0 }) =
+            made ∙ rw test refl in
+          record {
+            is_readable = rw source (tt, λ _ _ _ _ never. absurd (cc only never));
+            has_size = same_size ty bits value found held has_size;
+            each = λ i inside. rw source (is_blank ty bits value found held has_size i test inside);
+          }
+  denoted (Operand.WideConstant ty bits) held value _ found ((_, small), has_size, made) = record {
+    is_readable = made.is_readable (grind_qf only small);
+    has_size = same_size ty bits value found held has_size;
+    each = λ i inside. rw (made.bytes i) (
+        spells_two (Stands (this it) now) regs bits i _ small
+          (spells_bits ty bits value found held has_size i inside)
+          (ends_early ty bits value found held has_size i inside));
+  }

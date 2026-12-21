@@ -1,7 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Types.Table use Table as Held0
+use Rattle.types.types
 
-abbrev pub Item : Type 0
-Item = Header
+abbrev pub Draft : Type 0
+Draft = types.item-fits-Draft Held0

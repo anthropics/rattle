@@ -2,390 +2,287 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Proofs.Reachable
+public import X86.Proofs.Words
 public import X86.Theory.Theorems
-public import X86.Proofs.Bare
-public import X86.Proofs.Bytes
 
-/-! `SubsetMonotone`. A machine with more instructions takes the same steps until the smaller one is
-stuck. -/
+/-! The reference, read cell by cell, is the machine of `Words`. -/
 
 @[expose] public section
 namespace X86
-open Decode Sem
-variable {α β : Type}
+open Words
+variable {π : Type} [DecidableEq π] {cells : Cells} {F : Nat → Nat} {p : Profile}
 
-/-- The first tree is the second with some subtrees replaced by `stuck`. -/
-inductive Prog.Below : Prog α → Prog α → Prop
-  | done (a) : Below (.ret a) (.ret a)
-  | exit (x) : Below (.exit x) (.exit x)
-  | stuck (gap u) : Below (.exit (.stuck gap)) u
-  | ask (q) {j k : q.Ans → Prog α} (rest : ∀ a, Below (j a) (k a)) : Below (.ask q j) (.ask q k)
+theorem distinct_iff {loc : Loc} : distinct loc = true ↔ loc.Nodup := by
+  induction loc <;> simp_all [distinct]
 
-theorem Prog.Below.refl (t : Prog α) : t.Below t := by
-  induction t with
-  | ret => exact .done _
-  | exit => exact .exit _
-  | ask _ _ ih => exact .ask _ ih
+theorem Cells.mem_flatten {a x} (h : x ∈ cells.loc a) : x ∈ cells.flatten := by
+  induction cells generalizing a with
+  | nil => cases h
+  | cons c _ ih =>
+    cases a
+    · exact List.mem_append_left _ h
+    · exact List.mem_append_right _ (ih h)
 
-theorem Prog.Below.bind {t u : Prog α} {f g : α → Prog β} (h : t.Below u)
-    (next : ∀ a, (f a).Below (g a)) : (t.bind f).Below (u.bind g) := by
+theorem Cells.apart (d : cells.disjoint = true) (a) :
+    (cells.loc a).Nodup ∧ ∀ b x, x ∈ cells.loc a → x ∈ cells.loc b → a = b := by
+  induction cells generalizing a with
+  | nil => exact ⟨.nil, nofun⟩
+  | cons c cells ih =>
+    obtain ⟨first, rest, both⟩ := List.nodup_append.1 (distinct_iff.1 d)
+    replace ih := ih (distinct_iff.2 rest)
+    cases a with
+    | zero =>
+      refine ⟨first, fun b x h k => ?_⟩
+      cases b
+      · rfl
+      · exact absurd rfl (both x h x (mem_flatten (cells := cells) k))
+    | succ a =>
+      refine ⟨(ih a).1, fun b x h k => ?_⟩
+      cases b
+      · exact absurd rfl (both x k x (mem_flatten (cells := cells) h))
+      · exact congrArg _ ((ih a).2 _ x h k)
+
+theorem Cells.holds_iff {t : Contents} {a} {v : (cells.loc a).Value} :
+    t.holds ((cells.loc a).place v) = true ↔ v.toNat = cells.values t a :=
+  (Contents.holds_place rfl).trans BitVec.toNat_eq
+
+theorem Cells.value_outside (t : Contents) {bytes : Bytes} {a}
+    (h : ∀ x ∈ cells.loc a, x ∉ bytes.loc) : cells.values (t.write bytes) a = cells.values t a :=
+  congrArg BitVec.toNat <| Contents.read_congr _ fun x hx => by
+    rw [Contents.get_write, written_outside (h x hx)]
+
+theorem Cells.values_write (d : cells.disjoint = true) (t : Contents) (a)
+    (v : (cells.loc a).Value) :
+    cells.values (t.write ((cells.loc a).place v)) = put (cells.values t) (a, v.toNat) := by
+  funext b
+  by_cases e : b = a
+  · subst e
+    simp only [put, values, t.read_write_place rfl (apart d b).1 v, beq_self_eq_true, if_true]
+  · rw [value_outside t fun x hx hb => e ((apart d b).2 a x hx (by rwa [Loc.place_loc] at hb))]
+    simp [put, e]
+
+namespace Words
+
+/-- A buffer and its word-level form. If `B`, it may also hold entries without bytes. -/
+inductive Lines (cells : Cells) (B : Prop) : List Ex86Entry → List Write → Prop
+  | nil : Lines cells B [] []
+  | cons {l q} (a) (v : (cells.loc a).Value) : Lines cells B l q →
+      Lines cells B (.write ((cells.loc a).place v) :: l) ((a, v.toNat) :: q)
+  | other {e l q} : B → e.bytes = [] → Lines cells B l q → Lines cells B (e :: l) q
+
+variable {B : Prop} {l : List Ex86Entry} {w : List Write}
+
+theorem Lines.append {l' w'} (h : Lines cells B l w) (h' : Lines cells B l' w') :
+    Lines cells B (l ++ l') (w ++ w') := by
   induction h with
-  | done => exact next _
-  | exit => exact .exit _
-  | stuck => exact .stuck ..
-  | ask _ _ ih => exact .ask _ ih
+  | nil => exact h'
+  | cons a v _ ih => exact .cons a v ih
+  | other b o _ ih => exact .other b o ih
 
-def Sem.Below (x y : Sem α) : Prop := ∀ c r, (x c r).Below (y c r)
+theorem Lines.values (d : cells.disjoint = true) (h : Lines cells B l w) (t : Contents) :
+    cells.values (t.write (l.flatMap Ex86Entry.bytes)) = flush (cells.values t) w := by
+  induction h generalizing t with
+  | nil => rfl
+  | cons a v _ ih =>
+    exact (congrArg _ List.foldl_append).trans ((ih _).trans (Cells.values_write d t a v ▸ rfl))
+  | other _ o _ ih => rw [List.flatMap_cons, o]; exact ih t
 
-theorem Sem.Below.refl (x : Sem α) : x.Below x := fun _ _ => .refl _
+/-- An entry that leaves has no bytes or is first in the word-level buffer. -/
+theorem Lines.remove {older newer : List Ex86Entry} {e} (h : Lines cells B (older ++ e :: newer) w)
+    (ready : older.all (e.passes p) = true) : (e.bytes = [] ∧ Lines cells B (older ++ newer) w) ∨
+      ∃ a, ∃ v : (cells.loc a).Value, ∃ r, w = (a, v.toNat) :: r ∧
+        e = .write ((cells.loc a).place v) ∧ Lines cells B (older ++ newer) r := by
+  induction older generalizing w with
+  | nil =>
+    cases h with
+    | cons a v h => exact .inr ⟨a, v, _, rfl, rfl, h⟩
+    | other _ o h => exact .inl ⟨o, h⟩
+  | cons o older ih =>
+    have ⟨passes, rest⟩ := Bool.and_eq_true_iff.1 ready
+    cases h with
+    | cons a v h =>
+      obtain ⟨o, h⟩ | ⟨_, _, _, _, x, _⟩ := ih h rest
+      · exact .inl ⟨o, .cons a v h⟩
+      · cases x ▸ passes
+    | other b y h =>
+      obtain ⟨o, h⟩ | ⟨_, _, _, e, x, h⟩ := ih h rest
+      · exact .inl ⟨o, .other b y h⟩
+      · exact .inr ⟨_, _, _, e, x, .other b y h⟩
 
-theorem Sem.Below.bind {x y : Sem α} {f g : α → Sem β} (h : x.Below y)
-    (next : ∀ a, (f a).Below (g a)) : (x >>= f).Below (y >>= g) :=
-  fun c r => (h c r).bind fun z => next z.1 c z.2
+abbrev Program (π : Type) (cells : Cells) := Agent π → List (CellAccess cells)
 
-theorem within_below {a b : Bool} (h : a = true → b = true) (m : Sem α) :
-    (within a m).Below (within b m) := by
-  cases a with
-  | false => exact fun _ _ => .stuck ..
-  | true => rw [h rfl]; exact .refl _
+def word : CellAccess cells → WordAccess
+  | .read a v => .read a v.toNat
+  | .write a v => .write a v.toNat
+  | .rmw a old new => .update a old.toNat new.toNat
+  | .fence | .drain => .fence
 
-theorem when_below {x y : Sem Unit} (h : x.Below y) : ∀ b, (when b x).Below (when b y)
-  | false => .refl _
-  | true => h
+def words (g : Program π cells) : Accesses π := fun i => (g i).map word
 
-theorem fetch_below {small large : List Byte → Option Instr → Bool}
-    (sub : ∀ bytes i, small bytes i = true → large bytes i = true) (seen held p) :
-    (fetch small seen held p).Below (fetch large seen held p) := by
-  induction p generalizing seen held with
-  | ret | invalid | tooLong => exact within_below (sub _ _) _
-  | unmodelled => exact .refl _
-  | mayReject _ _ ih =>
-    exact .bind (.bind (.refl _) fun _ => when_below (within_below (sub _ _) _) _) fun _ => ih _ _
-  | reserved _ _ ih =>
-    exact .bind (.bind (.refl _) (when_below (within_below (sub _ _) _))) fun _ => ih _ _
-  | next k ih =>
-    rw [fetch, fetch]
-    exact .bind (.refl _) fun | none => .refl _ | some _ => ih _ _ _
+variable {g : Program π cells} {s t : Ex86 π} {q : Queues π} {i : Agent π} {e : MemEvent}
+  {h : List (Agent π × MemEvent)}
 
-theorem cycleWith_below {small large : InstrSet} (run)
-    (sub : ∀ r bytes i, small r bytes i = true → large r bytes i = true) :
-    (cycleWith run small).Below (cycleWith run large) :=
-  .bind (.refl _) fun r => .bind (.refl _) fun _ => .bind (.refl _) fun _ =>
-    .bind (fetch_below (sub r) _ _ _) fun _ => .refl _
+theorem words_upd {r} : words (upd g i r) = upd (words g) i (r.map word) := by
+  funext j
+  by_cases c : j = i <;> simp [words, upd, c]
 
-theorem cycleWithin_below {small large : InstrSet}
-    (sub : ∀ r bytes i, small r bytes i = true → large r bytes i = true) :
-    (cycleWithin small).Below (cycleWithin large) := cycleWith_below _ sub
+omit [DecidableEq π] in
+theorem events_words : events (words g) i = (g i).flatMap CellAccess.toTso := by
+  rw [events, words, List.flatMap_map]
+  exact congrArg (List.flatMap · _) (funext fun x => by cases x <;> rfl)
 
-theorem Sem.Below.ite {c : Prop} [Decidable c] {x y z w : Sem α} (a : x.Below y) (b : z.Below w) :
-    (if c then x else z).Below (if c then y else w) := by
-  split <;> assumption
+def Queued (cells : Cells) (B : Prop) (b : Table (Agent π) (List Ex86Entry)) (q : Queues π) :
+    Prop :=
+  ∀ i, Lines cells B (b.get i) (q i)
 
-theorem Prog.Below.supervise {t u : Prog Regs} (h : t.Below u) (during) :
-    (Virt.supervise during t).Below (Virt.supervise during u) := by
-  induction h generalizing during with
-  | done | exit => exact .refl _
-  | stuck => exact fun _ _ => .stuck ..
-  | ask _ _ ih =>
-    exact .bind (.refl _) fun _ => .bind (.refl _) fun _ => .bind (.refl _) fun _ => ih _ _
+theorem Queued.set {b} (h : Queued cells B b q) (x : Lines cells B l w) :
+    Queued cells B (b.set i l) (upd q i w) := fun j => by
+  by_cases c : j = i <;> simp [upd, Table.get_set', c, h j, x]
 
-def Isa.Below (small large : Isa) : Prop := ∀ c r entry, (small c r entry).Below (large c r entry)
+theorem Lines.empty (h : Lines cells B l w) (e : l = []) : w = [] := by
+  cases h <;> first | rfl | cases e
 
-theorem isaWithin_below {small large : InstrSet}
-    (sub : ∀ r bytes i, small r bytes i = true → large r bytes i = true) :
-    (isaWithin small).Below (isaWithin large) := by
-  have cycle : (Virt.cycleWithin small).Below (Virt.cycleWithin large) :=
-    .bind (.refl _) fun _ => cycleWith_below _ sub
-  have fresh : (Virt.afresh (Virt.cycleWithin small)).Below _ := .bind (.refl _) fun _ =>
-    .bind (.refl _) fun _ => .bind (fun _ _ => ((cycle ..).bind fun _ => .refl _).bind
-      fun _ => .refl _) fun _ => .refl _
-  have watch {s m m'} (h : Sem.Below m m') : (Virt.supervised s m).Below (Virt.supervised s m') :=
-    .bind (.refl _) fun _ => .bind (.refl _) fun _ => .bind (.refl _) fun _ =>
-      ((h ..).bind fun _ => .refl _).supervise _
-  have edge {m m'} (h : Sem.Below m m') : (Virt.boundary none m).Below (Virt.boundary none m') := by
-    refine .bind (.refl _) fun r => ?_
-    split
-    · exact .ite (.refl _) <| .bind (.refl _) fun _ => .bind (.refl _) fun _ =>
-        .bind (.refl _) fun _ => .ite (.refl _) h
-    · exact .bind (.refl _) fun _ => .ite (.refl _) <| .ite (.refl _) <| .ite (.refl _) <|
-        .bind (.refl _) fun _ => h
-    · exact h
-  intro c r e
-  cases e with
-  | exception => exact .refl _
-  | accepted e => cases e <;> exact .refl _
-  | instruction =>
-    unfold isaWithin
-    split
-    · exact (cycleWithin_below sub ..).bind fun _ => .refl _
-    split
-    · exact (Sem.Below.bind (.refl _) (fun _ => watch (edge fresh)) ..).bind fun _ => .refl _
-    · exact (cycle ..).bind fun _ => .refl _
+theorem Lines.drained (h : Lines cells False l w) (e : w = []) : l = [] := by
+  cases h <;> first | rfl | contradiction
 
-inductive Status.Below : Status → Status → Prop
-  | refl (s) : Below s s
-  | running {x} {t u : Prog Regs} (rest : t.Below u) : Below (.running x t) (.running x u)
+/-- The word-level machine can run `g` from `s` and end with `F`. -/
+def Runs (F : Nat → Nat) (g : Program π cells) (s : Ex86 π) : Prop :=
+  ∀ q, Queued cells True s.buffer q → Run F (cells.values s.contents) q (words g)
 
-theorem Status.Below.tree {s x u} (h : Below s (.running x u)) :
-    ∃ t, s = .running x t ∧ t.Below u := by
-  cases h with
-  | refl => exact ⟨u, rfl, .refl u⟩
-  | running h => exact ⟨_, rfl, h⟩
+theorem Runs.idle (step : s.Serve i e t) (idle : e.idle = true) (ih : Runs F g t) : Runs F g s := by
+  cases step with
+  | enqueue x =>
+    have none : x.bytes = [] := by
+      rcases x with _ | ⟨_ | _⟩ | ⟨_ | _⟩ | _ | _ <;> first | rfl | cases idle
+    intro q hq
+    have := hq.set (i := i) ((hq i).append (.other trivial none .nil))
+    exact ih q (by rwa [upd_self (List.append_nil _).symm] at this)
+  | rmw => cases idle
+  | _ => exact ih
 
-theorem Status.Below.idle {s u e} (h : Below s u) (a : u.accepts e = true) : s = u := by
-  cases h
-  · rfl
-  · cases a
+variable (d : cells.disjoint = true)
+include d
 
-theorem Status.Below.asking {s u} (h : Below s u) (a : u.asking = false) : s.asking = false := by
-  cases h with
-  | refl => exact a
-  | running b => cases b <;> first | rfl | cases a
+theorem Runs.internal (step : s.Internal p i t) (ih : Runs F g t) : Runs F g s := fun q hq => by
+  obtain ⟨older, e, newer, a, b⟩ | ⟨older, e, newer, a, b⟩ := step
+  · obtain ⟨o, h⟩ | ⟨_, _, _, hx, rfl, h⟩ := (a ▸ hq i).remove b <;> have := ih _ (hq.set h)
+    · rwa [o, upd_self rfl] at this
+    · exact .dequeue hx (Cells.values_write d .. ▸ this)
+  · obtain ⟨⟨⟩, -⟩ | ⟨_, _, _, _, ⟨⟩, _⟩ := (a ▸ hq i).remove b
+    exact ih q hq
 
-namespace Processor
-variable {small large : Isa} {p : Profile} {cpu : CpuModel} {ram : PAddr → Bool}
-    {c c' d : Processor}
+theorem Runs.access {x r} (hx : g i = x :: r) (step : s.Serve i x.toMemory t)
+    (ih : Runs F (upd g i r) t) : Runs F g s := fun q hq => by
+  replace hx : words g i = word x :: r.map word := congrArg _ hx
+  rw [Runs, words_upd] at ih
+  generalize he : x.toMemory = e at step
+  cases step with
+  | load _ cur =>
+    cases x <;> cases he
+    rw [Cells.holds_iff, (hq i).values d] at cur
+    exact .read (by rw [← cur]; exact hx) (ih q hq)
+  | enqueue y =>
+    cases x <;> cases y <;> cases he
+    exact .write hx (ih _ (hq.set ((hq i).append (.cons _ _ .nil))))
+  | rmw _ empty cur =>
+    cases x <;> cases he
+    rw [Loc.oldBytes_change, Cells.holds_iff] at cur
+    rw [Loc.newBytes_change] at ih
+    exact .update (cur ▸ hx) ((hq i).empty empty) (Cells.values_write d .. ▸ ih q hq)
+  | mfence empty | drain empty =>
+    cases x <;> cases he
+    exact .fence hx ((hq i).empty empty) (ih q hq)
+  | lfence => cases x <;> cases he
 
-def Below (d c : Processor) : Prop := ∃ s, d = { c with status := s } ∧ s.Below c.status
+theorem toWords (trace : (ex86Memory p).Trace s h t) (done : ∀ i, t.buffer.get i = [])
+    (hg : Performs h g) : Runs (cells.values t.contents) g s := by
+  induction trace generalizing g with
+  | nil =>
+    exact fun q hq => .nil (fun i => (hq i).empty (done i)) fun i => by
+      simpa [eventsOf, words] using hg i
+  | silent step _ ih => exact (ih done hg).internal d step
+  | @event _ _ _ i e _ step _ ih =>
+    cases idle : e.idle
+    · have := hg i
+      simp only [eventsOf_cons, if_true, List.filter_cons, idle, Bool.not_false] at this
+      obtain ⟨x, r, hx, rfl, hr⟩ := List.map_eq_cons_iff.1 this.symm
+      refine (ih done fun j => ?_).access d hx step
+      by_cases c : j = i
+      · simp [upd, c, hr]
+      · simpa [eventsOf_cons, upd, c] using hg j
+    · refine (ih done fun j => ?_).idle step idle
+      by_cases c : j = i <;> simpa [eventsOf_cons, c, idle] using hg j
 
-theorem Below.refl (c : Processor) : c.Below c := ⟨_, rfl, .refl _⟩
+omit d
 
-def Live (c : Processor) : Prop := ∀ gap, c.outcome ≠ .stuck gap
+/-- The reference can make the accesses `g` and end idle with the values `F`. -/
+def Reaches (p : Profile) (F : Nat → Nat) (s : Ex86 π) (g : Program π cells) : Prop :=
+  ∃ h last, (ex86Memory p).Trace s h (.idle last) ∧ cells.values last = F ∧ Performs h g
 
-theorem Live.tree {x gap} : ¬ Live { c with status := .running x (.exit (.stuck gap)) } :=
-  fun h => h gap rfl
+theorem Reaches.access {x r} (hg : g i = x :: r) (step : s.Serve i x.toMemory t)
+    (h : Reaches p F t (upd g i r)) : Reaches p F s g := by
+  obtain ⟨h, u, trace, a, ph⟩ := h
+  have : x.toMemory.idle = false := by cases x <;> rfl
+  refine ⟨_, u, .event step trace, a, fun j => ?_⟩
+  by_cases c : j = i <;> simpa [eventsOf_cons, upd, c, hg, this] using ph j
 
-theorem Below.alike (h : d.Below c) (live : d.Live) : d.EqUpToRest c ∧ d.outcome = c.outcome := by
-  obtain ⟨_, status, _, a, _⟩ := c
-  obtain ⟨s, rfl, h⟩ := h
-  cases h with
-  | refl => exact ⟨.same, rfl⟩
-  | running b =>
-    cases b with
-    | stuck => exact absurd live Live.tree
-    | _ => exact ⟨.running rfl, rfl⟩
+theorem ofWords (d : cells.disjoint = true) {m G} (r : Run F m q G) (hG : words g = G)
+    (hm : cells.values s.contents = m) (hq : Queued cells False s.buffer q) : Reaches p F s g := by
+  induction r generalizing s g with
+  | nil e hg =>
+    obtain ⟨mem, buffer⟩ := s
+    cases Table.ext buffer (.const []) fun i => (hq i).drained (e i)
+    refine ⟨[], mem, .nil, hm, fun i => ?_⟩
+    rw [List.map_eq_nil_iff.1 ((congrFun hG i).trans (hg i))]
+    rfl
+  | @dequeue _ q _ i x r e _ ih =>
+    have := e ▸ hq i
+    generalize a : s.buffer.get i = l at this
+    cases this with
+    | other b => cases b
+    | cons _ _ rest =>
+      obtain ⟨h, u, trace, ph⟩ := ih (s := ⟨_, _⟩) hG (hm ▸ Cells.values_write d ..) (hq.set rest)
+      exact ⟨h, u, .silent (Ex86.Internal.propagate [] _ _ a rfl) trace, ph⟩
+  | read hg _ ih =>
+    subst hm hG
+    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
+    cases x <;> injection e
+    rename_i a v
+    subst a
+    exact .access hx (.load _ (by rw [Cells.holds_iff, (hq _).values d, v])) (ih words_upd rfl hq)
+  | write hg _ ih =>
+    subst hG
+    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
+    cases x <;> cases e
+    exact .access hx (.enqueue (.write _))
+      (ih words_upd hm (hq.set ((hq _).append (.cons _ _ .nil))))
+  | fence hg empty _ ih =>
+    subst hG
+    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
+    cases x <;> cases e
+    · exact .access hx (.mfence ((hq _).drained empty)) (ih words_upd hm hq)
+    · exact .access hx (.drain ((hq _).drained empty)) (ih words_upd hm hq)
+  | update hg empty _ ih =>
+    subst hm hG
+    obtain ⟨x, r, hx, e, rfl⟩ := List.map_eq_cons_iff.1 hg
+    cases x <;> injection e
+    rename_i a old new
+    subst a new
+    refine .access hx (.rmw _ ((hq _).drained empty) ?_) (ih words_upd ?_ hq)
+    · rwa [Loc.oldBytes_change, Cells.holds_iff]
+    · rw [Loc.newBytes_change]; exact Cells.values_write d ..
 
-theorem Below.runnable (h : d.Below c) (live : d.Live) :
-    d.status.runnable = c.status.runnable ∧ d.status.atRest = c.status.atRest := by
-  obtain ⟨_, status, _, a, _⟩ := c
-  obtain ⟨s, rfl, h⟩ := h
-  cases h with
-  | refl => exact ⟨rfl, rfl⟩
-  | @running x _ _ b => cases b <;> cases x <;> first | exact ⟨rfl, rfl⟩ | exact absurd live Live.tree
+end Words
 
-theorem Answer.status {q a e} (h : Answer p cpu ram c q a e c') (s) :
-    Answer p cpu ram { c with status := s } q a e { c' with status := s } := by
-  cases h with
-  | any h => exact .any h
-  | choice h => exact .choice h
-  | translate h => exact .translate h
-  | translatePhysical h => exact .translatePhysical h
-  | _ => constructor
-
-theorem Step.below {e} (isas : small.Below large) (h : Step large p cpu ram c e c')
-    (b : d.Below c) (live : d.Live) : ∃ d', Step small p cpu ram d e d' ∧ d'.Below c' := by
-  obtain ⟨s, rfl, b⟩ := b
-  cases h with
-  | start h =>
-    obtain rfl : s = .ready := by rw [h] at b; cases b; rfl
-    exact ⟨_, .start rfl, _, rfl, .running (isas ..)⟩
-  | answer h a =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | ask _ rest => exact ⟨_, .answer rfl (a.status _), _, rfl, .running (rest _)⟩
-  | commit h =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | done => exact ⟨_, .commit rfl, .refl _⟩
-  | stop h =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | exit => exact ⟨_, .stop rfl, .refl _⟩
-  | resume h =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | exit => exact ⟨_, .resume rfl, .refl _⟩
-  | wake h => rw [h] at b; cases b; exact ⟨_, .wake rfl, .refl _⟩
-  | raise h =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | exit => exact ⟨_, .raise rfl, _, rfl, .running (isas ..)⟩
-  | interrupt h a => cases b.idle h; exact ⟨_, .interrupt h a, _, rfl, .running (isas ..)⟩
-  | receive => exact ⟨_, .receive, s, rfl, b⟩
-  | lose x y => exact ⟨_, .lose x y, s, rfl, b⟩
-  | walk h => exact ⟨_, .walk h, s, rfl, b⟩
-  | setDirty h a g =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | ask => exact ⟨_, .setDirty rfl a g, _, rfl, b⟩
-  | evict h => exact ⟨_, .evict h, s, rfl, b⟩
-  | readAhead allowed h a =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | ask => exact ⟨_, .readAhead allowed rfl a, _, rfl, b⟩
-  | answerEarly h held a =>
-    obtain ⟨t, rfl, z⟩ := (h ▸ b).tree
-    cases z with
-    | stuck => exact absurd live Live.tree
-    | ask _ rest => exact ⟨_, .answerEarly rfl held a, _, rfl, .running (rest _)⟩
-  | prefetch h x => exact ⟨_, .prefetch h x, s, rfl, b⟩
-  | lease h =>
-    obtain ⟨_, status, _⟩ := c
-    cases b with
-    | refl => exact ⟨_, .lease h, .refl _⟩
-    | running => cases (useLease_none rfl _).symm.trans h
-
-end Processor
-
-namespace Machine
-variable {n : Nat} {small large : Isa} {cfg : Config n}
-  {M : MemorySystem (Fin n) (Memory (Fin n))} {s s' t : X86Machine n}
-
-def AllBelow (x y : Table (Fin n) Processor) : Prop := ∀ i, (x.get i).Below (y.get i)
-
-def Below (t s : X86Machine n) : Prop := ∃ x, t =
-    { s with processors := x } ∧ AllBelow x s.processors
-
-theorem AllBelow.set {x y : Table (Fin n) Processor} {c d : Processor} (h : AllBelow x y)
-    (b : d.Below c)
-    (i) : AllBelow (x.set i d) (y.set i c) := fun j => by
-  rw [Table.get_set', Table.get_set']
-  split
-  · exact b
-  · exact h j
-
-theorem Serve.cores {i e} (h : Serve cfg M s i e s') (x) :
-    Serve cfg M { s with processors := x } i e { s' with processors := x } := by
-  cases h with
-  | alone h => exact .alone h
-  | memory a h => exact .memory a h
-  | platform h => exact .platform h
-  | receive _ _ h x => exact .receive _ _ h x
-
-theorem ShootdownOrdered.cores {i x y} (h : ShootdownOrdered cfg M s y i) :
-    ShootdownOrdered cfg M { s with processors := x } y i := by
-  cases h with
-  | drained a => exact .drained a
-  | skipped a => exact .skipped a
-
-theorem Below.pulse (b : t.Below s) (i w) : Below (t.timerStep i w) (s.timerStep i w) := by
-  obtain ⟨x, rfl, b⟩ := b
-  have ⟨u, eq, h⟩ := b i
-  simp only [Machine.timerStep, eq]
-  exact ⟨_, rfl, b.set (by exact ⟨u, rfl, h⟩) i⟩
-
-theorem Step.below {l} (isas : small.Below large) (h : Step large cfg M s l s')
-    (b : t.Below s) (live : ∀ i, (t.processors.get i).Live) :
-    ∃ t', Step small cfg M t l t' ∧ Below t' s' := by
-  have pulse := b.pulse
-  obtain ⟨x, rfl, b⟩ := b
-  cases h with
-  | @processor i _ _ _ h served =>
-    have ⟨d, h, z⟩ := h.below isas (b i) (live i)
-    exact ⟨_, .processor h (served.cores x), _, rfl, b.set z i⟩
-  | memory h => exact ⟨_, .memory h, x, rfl, b⟩
-  | device h => exact ⟨_, .device h, x, rfl, b⟩
-  | deviceInterrupt => exact ⟨_, .deviceInterrupt, x, rfl, b⟩
-  | tick => exact ⟨_, .tick, x, rfl, b⟩
-  | timer => exact ⟨_, .timer, pulse _ _⟩
-  | @shootdown before after y _ sent retired issuer target code =>
-    have ⟨u, eq, h⟩ := b y.target
-    refine
-      ⟨_, .shootdown before after sent (eq ▸ h.asking retired) issuer.cores target.cores code, ?_⟩
-    simp only [Machine.shootdown, eq]
-    exact ⟨_, rfl, b.set (by exact ⟨u, rfl, h⟩) _⟩
-  | @skipShootdown before after y sent allowed bystander issuer =>
-    have ⟨_, eq, _⟩ := b y.target
-    exact ⟨_, .skipShootdown before after sent (eq ▸ allowed) (eq ▸ bystander) issuer.cores,
-      x, rfl, b⟩
-  | @splitShootdown before after y sent allowed first issuer =>
-    have ⟨u, eq, h⟩ := b y.target
-    refine ⟨_, .splitShootdown before after sent allowed first issuer.cores, ?_⟩
-    simp only [Machine.splitShootdown, eq]
-    exact ⟨_, rfl, b.set (by exact ⟨u, rfl, h⟩) _⟩
-
-end Machine
-
-theorem Lts.Defined.live {n} {S : Lts (Label n) (X86Machine n)} {s} (safe : S.Defined s) (i) :
-    (s.processors.get i).Live := safe s .start i
-
-theorem Processor.EqUpToRest.ignores {c d : Processor} (h : d.EqUpToRest c) :
-    d.ignores = c.ignores ∧ d.apic = c.apic := by
-  cases h with
-  | same => exact ⟨rfl, rfl⟩
-  | running busy => exact ⟨funext fun m => by simp [Processor.ignores, busy, Status.accepts], rfl⟩
-
-theorem Machine.Below.alike {n} {s t : X86Machine n} (b : t.Below s)
-    (live : ∀ i, (t.processors.get i).Live) : t.EqUpToRest s := by
-  obtain ⟨x, rfl, b⟩ := b
-  have each i := (b i).alike (live i)
-  have calm : quiescent { s with processors := x } = s.quiescent := by
-    simp only [quiescent, Processor.ignoresTimer, fun i => (each i).1.ignores]
-  exact ⟨fun i => (each i).1, rfl, rfl, by simp only [outcome, calm, fun i => (each i).2]⟩
-
-theorem Processor.EqUpToRest.canTake {c d : Processor} (h : d.EqUpToRest c) : d.CanAccept =
-    c.CanAccept := by
-  cases h with
-  | same => rfl
-  | running busy => exact funext fun _ => propext ⟨(nomatch busy ▸ ·.1), (nomatch ·.1)⟩
-
-theorem Processor.EqUpToRest.awaits {c d : Processor} (h : d.EqUpToRest c) : d.regs = c.regs ∧
-    d.status.isWaiting = c.status.isWaiting ∧ d.wakeDue = c.wakeDue := by
-  cases h with
-  | same => exact ⟨rfl, rfl, rfl⟩
-  | running busy => simp [Processor.wakeDue, Status.isWaiting, busy]
-
-variable {n : Nat} {small large : Isa} {cfg : Config n} {interrupts : ApicMessage → Bool}
-
-/-- The smaller machine, in state `d`, keeps up with the larger one in state `s`. -/
-def Follows (S : Lts (Label n) (X86Machine n)) (d s : X86Machine n) : Prop :=
-  d.Below s ∧ S.Defined d
-
-theorem Follows.step {d s l t} (isas : small.Below large)
-    (h : (machine large cfg).closed interrupts s l t)
-    (f : Follows ((machine small cfg).closed interrupts) d s) :
-    ∃ d', (machine small cfg).closed interrupts d l d' ∧
-      Follows ((machine small cfg).closed interrupts) d' t :=
-  let ⟨d', st, b⟩ := h.1.below isas f.1 f.2.live
-  ⟨d', ⟨st, h.2⟩, b, fun u r => f.2 u (.head ⟨st, h.2⟩ r)⟩
-
-theorem Fair.follow {S T : Lts (Label n) (X86Machine n)} {q : S.Run} {r : T.Run}
-    (fair : Fair r.state r.label) (label : q.label = r.label)
-    (f : ∀ t, Follows S (q.state t) (r.state t)) : Fair q.state q.label := by
-  have alike t := (f t).1.alike (f t).2.live
-  have runnable t i : ((q.state t).processors.get i).status.runnable =
-      ((r.state t).processors.get i).status.runnable ∧
-      ((q.state t).processors.get i).status.atRest = ((r.state t).processors.get i).status.atRest :=
-    let ⟨_, e, b⟩ := (f t).1
-    Processor.Below.runnable (e ▸ b i) ((f t).2.live i)
-  cases fair
-  constructor <;> simpa only [Often, Processor.Takes, label, runnable, Processor.MostUrgentIs,
-    Processor.MostUrgent,
-    fun t => (alike t).mem, fun t => (alike t).platform, MonitorTriggered,
-    fun t i => ((alike t).processors i).canTake, fun t i => ((alike t).processors i).awaits]
-
-theorem Isa.Below.follow (isas : small.Below large)
-    (r : ((machine large cfg).closed interrupts).Run)
-    (safe : ((machine small cfg).closed interrupts).Defined (r.state 0)) :
-    ∃ q : ((machine small cfg).closed interrupts).Run, q.state 0 = r.state 0 ∧
-      q.label = r.label ∧ (∀ t, (q.state t).EqUpToRest (r.state t)) ∧
-      (Fair r.state r.label → Fair q.state q.label) := by
-  let At t := { d // Follows ((machine small cfg).closed interrupts) d (r.state t) }
-  have next t (d : At t) := d.2.step isas (r.step t)
-  let state : ∀ t, At t := Nat.rec ⟨_, ⟨_, rfl, fun _ => .refl _⟩, safe⟩
-    fun t d => ⟨_, (next t d).choose_spec.2⟩
-  exact ⟨⟨fun t => (state t).1, r.label, fun t => (next t (state t)).choose_spec.1⟩, rfl, rfl,
-    fun t => (state t).2.1.alike (state t).2.2.live, (·.follow rfl fun t => (state t).2)⟩
-
-theorem subsetMonotone : Theorems.SubsetMonotone :=
-  fun _ _ _ _ _ r sub safe => (isaWithin_below sub).follow r safe
+theorem ex86IsTso : Theorems.Ex86IsTso := by
+  refine fun _ _ _ cells g initial _ d => ⟨?_, ?_⟩
+  · rintro ⟨_, _, trace, rfl, ph⟩
+    obtain ⟨h, u, t, mem, ev⟩ :=
+      (toWords d trace (fun _ => rfl) ph _ fun _ => .nil).toTso (.const []) fun _ => rfl
+    exact ⟨h, u, t, mem, fun i => ⟨(ev i).1, (ev i).2.trans events_words⟩⟩
+  · rintro ⟨h, u, t, rfl, ph⟩
+    exact ofWords d (ofTso t (fun i => (ph i).1)
+      ⟨fun i _ => ⟨rfl, (ph i).2.trans events_words.symm⟩, fun _ => rfl, nofun⟩)
+      rfl rfl fun _ => .nil
 
 end X86

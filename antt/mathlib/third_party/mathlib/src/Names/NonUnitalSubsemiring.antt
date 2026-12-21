@@ -1,134 +1,74 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `NonUnitalSubsemiring`.
+-- What the library has under `Nonempty`.
 
-pub from mathlib.Algebra.Algebra.Subalgebra.Unitization.NonUnitalSubsemiring use
-    unitization-range, unitization_apply
-unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Unitization.NonUnitalSubsemiring use
-    unitization
-pub from mathlib.Algebra.Ring.Subsemiring.Defs.NonUnitalSubsemiring use
-    to_subsemiring-to_non_unital_subsemiring
-unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.NonUnitalSubsemiring use to_subsemiring
-pub from mathlib.Algebra.Ring.SumsOfSquares.NonUnitalSubsemiring use
-    closure-IsSquare, coe-sum_sq, mem-sum_sq, sum_sq-to_add_submonoid
-unfoldable pub from mathlib.Algebra.Ring.SumsOfSquares.NonUnitalSubsemiring use sum_sq
-unfoldable pub from mathlib.RingTheory.Idempotents.NonUnitalSubsemiring use corner
-pub from mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring use
-    IsMulCommutative-closure, IsMulCommutative-i_sup, center-eq-top, center-le-centralizer,
-    center-non_unital_comm_semiring, center-prod, center-to_subsemigroup, center_congr_apply_coe,
-    center_congr_symm_apply_coe, center_to_mul_opposite_apply_coe,
-    center_to_mul_opposite_symm_apply_coe, centralizer-eq-top_iff_subset, centralizer-le,
-    centralizer-to_subsemigroup, centralizer-univ, closure-AddSubmonoid-closure,
-    closure-Subsemigroup-closure, closure-empty, closure-eq, closure-eq_of_le, closure-i_union,
-    closure-le, closure-le-centralizer-centralizer, closure-s_union, closure-union, closure-univ,
-    closure_induction, closure_induction₂, closure_mono, coe-center, coe-centralizer,
-    coe-closure-eq, coe-comap, coe-equiv_map_of_injective_apply, coe-i_inf,
-    coe-i_sup-eq-i_union-Finset-coe-bi_sup, coe-i_sup_of_Directed, coe-map, coe-prod, coe-s_inf,
-    coe-s_sup_of_DirectedOn, comap-center-le-center, comap-comap, comap-equiv-eq-map_symm,
-    comap-i_inf, comap-inf, comap-top, complete_lattice, decidable_mem_center, eq-top_iff',
-    gc-map-comap, inf_set, is_mul_commutative_closure, is_mul_commutative_i_sup, map-bot,
-    map-center-eq, map-center-le-center, map-equiv-eq-comap_symm, map-i_inf, map-i_sup, map-id,
-    map-inf, map-le_iff_le-comap, map-map, map-sup, mem-center_iff, mem-centralizer_iff,
-    mem-closure, mem-closure_iff, mem-closure_of_mem, mem-comap, mem-i_inf, mem-i_sup_of_Directed,
-    mem-map, mem-map-equiv, mem-prod, mem-s_inf, mem-s_sup_of_DirectedOn,
-    not_mem_of_not_mem-closure, prod-top, prod_mono, prod_mono_left, prod_mono_right, range-fst,
-    range-snd, s_inf-to_add_submonoid, s_inf-to_subsemigroup, srange-subtype, subset-closure,
-    to_add_submonoid-StrictMono, to_add_submonoid-StrictMono-gcongr, to_add_submonoid_mono,
-    to_add_submonoid_mono-gcongr, to_subsemigroup-StrictMono, to_subsemigroup-StrictMono-gcongr,
-    to_subsemigroup_mono, to_subsemigroup_mono-gcongr, top-prod, top-prod-top, top_equiv_apply,
-    top_equiv_symm_apply_coe
-unfoldable pub from mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring use
-    center, center_congr, center_to_mul_opposite, centralizer, closure, comap,
-    equiv_map_of_injective, gi, map, prod, prod_equiv, top_equiv
-pub from mathlib.RingTheory.NonUnitalSubsemiring.Defs use NonUnitalSubsemiring
-pub from mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring use
-    coded, coe-add, coe-bot, coe-copy, coe-inf, coe-mk', coe-mul, coe-to_add_submonoid,
-    coe-to_subsemigroup, coe-top, coe-zero, copy-eq, ext, ext_iff, has_bot, has_min, has_top,
-    inhabited, mem-bot, mem-carrier, mem-inf, mem-mk', mem-to_add_submonoid, mem-to_subsemigroup,
-    mem-top, mk'-to_add_submonoid, mk'-to_subsemigroup, mul-mem', non_unital_subsemiring_class,
-    of_class-carrier, partial_order, set_like, to_add_submonoid-Injective, to_add_submonoid-eq-top,
-    to_add_submonoid-top, to_add_submonoid_inj, to_subsemigroup, to_subsemigroup-Injective
-unfoldable pub from mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring use
-    copy, inclusion, mk', of_class
-pub from mathlib.Topology.Algebra.Ring.Basic.NonUnitalSubsemiring use
-    IsClosed-topological_closure, is_mul_commutative_topological_closure,
-    is_semitopological_semiring, is_topological_semiring, le-topological_closure,
-    topological_closure-coe, topological_closure_minimal, topological_closure_mono
-unfoldable pub from mathlib.Topology.Algebra.Ring.Basic.NonUnitalSubsemiring use topological_closure
+pub from mathlib.Algebra.BigOperators.Finprod.Nonempty use
+    of_finprod-mem-ne-one, of_finsum-mem-ne-zero
+pub from mathlib.Algebra.GcdMonoid.Basic.Nonempty use
+    NormalizedGcdMonoid_iff_IsGcdMonoid, StrongNormalizedGcdMonoid_iff
+pub from mathlib.Algebra.Group.Invertible.Basic.Nonempty use Invertible_iff_IsUnit
+pub from mathlib.AlgebraicGeometry.AffineTransitionLimit.Nonempty use IsColimit-Γ-map_cocone
+pub from mathlib.AlgebraicGeometry.Limits.Nonempty use
+    IsColimit-binary_cofan_mk_of_IsCompl, IsColimit-cofan_mk_of
+pub from mathlib.AlgebraicTopology.RelativeCellComplex.AttachCells.Nonempty use AttachCells_iff
+pub from mathlib.Analysis.InnerProductSpace.OfNorm.Nonempty use inner_product_space
+pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on, «elim»
+pub from mathlib.Base.Primitives.Nonempty use intro, rec
+pub from mathlib.Basic.Countable.Basic.Nonempty use Embedding-Nat
+pub from mathlib.Basic.Denumerable.Nonempty use Denumerable_iff, denumerable
+pub from mathlib.Basic.IsEmpty.Basic.Nonempty use fun, funᵖ
+pub from mathlib.Basic.Nonempty.Nonempty use
+    congr, elim_to_Inhabited, exists, forall, forallᵖ, imp, impᵖ, map, map2, plift, pprod, prod,
+    psigma, psum, sigma, some, subtype, subtypeᵖ, sum, ulift
+pub from mathlib.Basic.Unique.Nonempty use unique
+pub from mathlib.CategoryTheory.CofilteredSystem.Nonempty use
+    sections_of_Finite-InverseSystem, sections_of_Finite-cofiltered_system-init,
+    sections_of_Finite_cofiltered_system
+pub from mathlib.CategoryTheory.Limits.Indization.ParallelPair.Nonempty use
+    ind_parallel_pair_presentation
+pub from mathlib.Core.PropLemmas.Nonempty use prop
+pub from mathlib.Data.Finset.Sort.Nonempty use OrderEmbedding_of_Finite-Infinite
+pub from mathlib.Data.Fintype.Basic.Nonempty use fintype
+pub from mathlib.Data.Quot.Nonempty use quotient_iff
+pub from mathlib.Dynamics.OmegaLimit.Nonempty use omega_limit, omega_limit_of_IsCompact_absorbing
+pub from mathlib.Dynamics.TopologicalEntropy.CoverEntropy.Nonempty use inter_of_cover_mincard
+pub from mathlib.Geometry.Manifold.ChartedSpace.Nonempty use of_ChartedSpace
+pub from mathlib.LinearAlgebra.Dimension.Free.Nonempty use
+    LinearEquiv_of_lift-rank-eq, LinearEquiv_of_rank-eq
+pub from mathlib.LinearAlgebra.Dimension.Localization.Nonempty use OreSet_of_StrongRankCondition
+pub from mathlib.Logic.Encodable.Basic.Nonempty use encodable
+pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Nonempty use measurable_superset
+pub from mathlib.MeasureTheory.Measure.Basic.Nonempty use
+    inter_of_measure-lt-add, inter_of_measure-lt-add'
+pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Nonempty use of_measure-ne-zero
+pub from mathlib.MeasureTheory.Measure.Real.Nonempty use
+    inter_of_measure_real-lt-add, inter_of_measure_real-lt-add', of_measure_real-ne-zero
+pub from mathlib.MeasureTheory.Measure.Typeclasses.Probability.Nonempty use of_IsProbabilityMeasure
+pub from mathlib.Order.Bounds.Basic.Nonempty use of_not-BddAbove, of_not-BddBelow
+pub from mathlib.SetTheory.Cardinal.Free.Nonempty use
+    CommRing_iff, CommSemiring_iff, Ring_iff, Semiring_iff
+pub from mathlib.SetTheory.Cardinal.Order.Nonempty use Embedding_to_Cardinal
+pub from mathlib.Topology.Baire.Lemmas.Nonempty use interior_of_i_union_of_IsClosed
+pub from mathlib.Topology.Connected.Clopen.Nonempty use frontier_iff, inter
+pub from mathlib.Topology.Continuous.Nonempty use preimage-closure-image
+pub from mathlib.Topology.GDelta.Basic.Nonempty use of_not-IsMeager
+pub from mathlib.Topology.Irreducible.Nonempty use preirreducible_inter
+pub from mathlib.Topology.JacobsonSpace.Nonempty use inter-closed_points
+pub from mathlib.Topology.Order.Bornology.Nonempty use of_IsOrderBornology
+pub from mathlib.Topology.Order.DenselyOrdered.Nonempty use nhds-inter-Iio, nhds-inter-Ioi
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.Algebra.Subalgebra.Unitization.NonUnitalSubsemiring.unitization_apply,
-      mathlib.Algebra.Ring.SumsOfSquares.NonUnitalSubsemiring.closure-IsSquare,
-      mathlib.Algebra.Ring.SumsOfSquares.NonUnitalSubsemiring.coe-sum_sq,
-      mathlib.Algebra.Ring.SumsOfSquares.NonUnitalSubsemiring.mem-sum_sq,
-      mathlib.Algebra.Ring.SumsOfSquares.NonUnitalSubsemiring.sum_sq-to_add_submonoid,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.center-eq-top,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.center-to_subsemigroup,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.center_congr_apply_coe,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.center_congr_symm_apply_coe,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.center_to_mul_opposite_apply_coe,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.center_to_mul_opposite_symm_apply_coe,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.centralizer-eq-top_iff_subset,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.centralizer-univ,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure-AddSubmonoid-closure,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure-Subsemigroup-closure,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure-empty,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure-eq,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure-le,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure-univ,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.coe-centralizer,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.coe-comap,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.coe-equiv_map_of_injective_apply,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.coe-i_inf,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.coe-map,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.coe-s_inf,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.comap-top,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.map-bot,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.map-center-eq,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.map-id,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.mem-comap,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.mem-i_inf,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.mem-map,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.mem-s_inf,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.range-fst,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.range-snd,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.s_inf-to_add_submonoid,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.s_inf-to_subsemigroup,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.srange-subtype,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.subset-closure,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.top-prod-top,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.top_equiv_apply,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.coe-copy,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.coe-inf,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.coe-mk',
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.coe-to_add_submonoid,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.coe-to_subsemigroup,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.coe-top,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mem-inf,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mem-mk',
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mem-to_add_submonoid,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mem-to_subsemigroup,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mem-top,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mk'-to_add_submonoid,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.mk'-to_subsemigroup,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.of_class-carrier,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.to_add_submonoid-eq-top,
-      mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring.to_add_submonoid_inj,
-      mathlib.Topology.Algebra.Ring.Basic.NonUnitalSubsemiring.topological_closure-coe)
-
-pub ruleset gcongr =
-    (mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure_mono,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.prod_mono,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.to_add_submonoid-StrictMono-gcongr,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.to_add_submonoid_mono-gcongr,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.to_subsemigroup-StrictMono-gcongr,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.to_subsemigroup_mono-gcongr,
-      mathlib.Topology.Algebra.Ring.Basic.NonUnitalSubsemiring.topological_closure_mono)
-
-pub ruleset grw_rules =
-    (mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.closure_mono,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.prod_mono,
-      mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring.to_subsemigroup_mono-gcongr,
-      mathlib.Topology.Algebra.Ring.Basic.NonUnitalSubsemiring.topological_closure_mono)
+pub ruleset simps = (mathlib.Algebra.Group.Invertible.Basic.Nonempty.Invertible_iff_IsUnit,
+    mathlib.Basic.IsEmpty.Basic.Nonempty.fun, mathlib.Basic.IsEmpty.Basic.Nonempty.funᵖ,
+    mathlib.Basic.Nonempty.Nonempty.plift, mathlib.Basic.Nonempty.Nonempty.pprod,
+    mathlib.Basic.Nonempty.Nonempty.psigma, mathlib.Basic.Nonempty.Nonempty.psum,
+    mathlib.Basic.Nonempty.Nonempty.subtype, mathlib.Basic.Nonempty.Nonempty.subtypeᵖ,
+    mathlib.Basic.Nonempty.Nonempty.ulift, mathlib.Basic.Nonempty.Nonempty.exists,
+    mathlib.Basic.Nonempty.Nonempty.forall, mathlib.Basic.Nonempty.Nonempty.forallᵖ,
+    mathlib.Basic.Nonempty.Nonempty.prod, mathlib.Basic.Nonempty.Nonempty.sigma,
+    mathlib.Basic.Nonempty.Nonempty.sum, mathlib.Core.PropLemmas.Nonempty.prop,
+    mathlib.SetTheory.Cardinal.Free.Nonempty.CommRing_iff,
+    mathlib.SetTheory.Cardinal.Free.Nonempty.CommSemiring_iff,
+    mathlib.SetTheory.Cardinal.Free.Nonempty.Ring_iff,
+    mathlib.SetTheory.Cardinal.Free.Nonempty.Semiring_iff)

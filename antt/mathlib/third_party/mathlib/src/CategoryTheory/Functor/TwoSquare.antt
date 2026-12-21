@@ -1,295 +1,939 @@
--- Copyright (c) 2025 Jakob von Raumer. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Jakob von Raumer
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # 2-squares of functors
+-- # Type-valued flat functors
 --
--- Given four functors `T`, `L`, `R` and `B`, a 2-square `TwoSquare T L R B` consists of
--- a natural transformation `w : T ⋙ R ⟶ L ⋙ B`:
--- ```
---      T
---   C₁ ⥤ C₂
--- L |     | R
---   v     v
---   C₃ ⥤ C₄
---      B
--- ```
+-- A functor `F : 𝒞 ⥤ Type μ` is a flat Type-valued functor if the category of elements of `F` is
+-- cofiltered. (This is not equivalent to saying that `F` is representably flat in the sense of the
+-- class `RepresentablyFlat` defined in the file `mathlib.CategoryTheory.Functor.Flat`, see also
+-- https://golem.ph.utexas.edu/category/2011/06/flat_functors_and_morphisms_of.html for a
+-- clarification about the differences between these notions.)
 --
--- We define operations to paste such squares horizontally and vertically and prove the interchange
--- law of those two operations.
+-- In this file, we show that if finite limits exist in `C` and are preserved by `F`, then the
+-- category of elements of `F` is cofiltered.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Products.Basic use ◌×ₘ◌
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category, Overᶜ
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
+use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.Elements use
+    Elementsᶜ, Functor-Elements-category, Functor-Elements-coded
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.Filtered.Basic use IsCofiltered, IsCofiltered-to_is_cofiltered_or_empty
+use mathlib.CategoryTheory.Filtered.Basic.IsCofiltered
+use mathlib.CategoryTheory.Filtered.Basic.IsCofilteredOrEmpty
+from mathlib.CategoryTheory.Filtered.Final use IsCofiltered-over
+from mathlib.CategoryTheory.FinCategory.Basic use fin_category_discrete_of_fintype
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteLimits, PreservesFiniteLimits-preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
+    map_is_limit_of_preserves_of_is_limit
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Equalizers use is_limit_fork_map_of_is_limit
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+    HasBinaryProduct-of, prod-fst, prod-snd, prod_is_prod
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    HasEqualizer-of, WalkingParallelPair, WalkingParallelPair-coded, equalizer-condition,
+    equalizer-ι, equalizer_is_equalizer, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    HasFiniteLimits, WalkingParallelPair-fin_category, fintype_walking_pair,
+    has_limits_of_shape_of_has_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use terminal_is_terminal
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor
+use mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor
+from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, fun_ext, in_all, in_refl, refl, Π_encodes, Σ_coded, ⇓, ≡_encodes, ◌≡◌,
-    ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded
+    Coded, El, U, ap, dec, iff_by, in_all₃, in_eq, in_ex, in_refl, in_true, out_eq, refl, sym, ↔_mp,
+    ⇓, ∀₃ᵖ, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use PEmpty-coded, Set, Set-has_le, Set-has_membership, ◌⁻¹'◌, ◌⊆ᵖ◌, ｛◌｝ˢ
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp, Functor-category,
-    Functor-coded, NatTrans-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    𝟭, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-from std.Equiv use ◌≃◌
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Products.Basic.Functor use prod
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whisker_right
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality_assoc
-  pub from mathlib.CategoryTheory.Opposites.NatTrans use op
-  pub from mathlib.CategoryTheory.Products.Basic.NatTrans use prod
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Comma-coded,
+    Discrete-coded, Functor-coded, PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe,
+    WalkingPair, WalkingPair-coded, discrete_category, has_limit_of_has_limits_of_shape, types,
+    types_congr_hom, 𝟭, ⌜◌⌝, ◌$₁◌, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 
--- A `2`-square consists of a natural transformation `T ⋙ R ⟶ L ⋙ B`
--- involving fours functors `T`, `L`, `R`, `B` that are on the
--- top/left/right/bottom sides of a square of categories.
-abbrev pub TwoSquare {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-    {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} {C₃ : Type ℓ₃} {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-    ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄
-    ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ (T : 𝒞₁ ⥤ 𝒞₂) (L : 𝒞₁ ⥤ 𝒞₃) (R : 𝒞₂ ⥤ 𝒞₄) (B : 𝒞₃ ⥤ 𝒞₄)
-    → Type (ℓ₁ ⊔ ℓ₈)
-TwoSquare T L R B = T ⋙ R ⟹ L ⋙ B
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Elements.Functor use Elements, elements_mk
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, mk
 
-pub mod TwoSquare where
-  mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} where
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₃ : Type ℓ₃} {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
-      abbrev pub coded :
-          {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} → Coded (TwoSquare T L R B)
-      coded = Quiver.Hom-coded
+  pub mod Elements where
+    pub from mathlib.CategoryTheory.Elements.Functor.Elements use Hom, category, hom_ext, hom_mk
 
-      -- Constructor for `TwoSquare`.
-      abbrev pub mk : (T : 𝒞₁ ⥤ 𝒞₂) (L : 𝒞₁ ⥤ 𝒞₃) (R : 𝒞₂ ⥤ 𝒞₄) (B : 𝒞₃ ⥤ 𝒞₄) (α : T ⋙ R ⟹ L ⋙ B)
-          → TwoSquare T L R B
-      mk T L R B α = α
+    pub mod Hom where
+      pub from mathlib.CategoryTheory.Elements.Functor.Elements.Hom use map-val
 
-      -- The natural transformation associated to a 2-square.
-      abbrev pub nat_trans :
-          {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-          → T ⋙ R ⟹ L ⋙ B
-      nat_trans w = w
+mod IsTerminal where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.IsTerminal use is_terminal_obj
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from
 
-      -- The type of 2-squares on functors `T`, `L`, `R`, and `B` is trivially equivalent to
-      -- the type of natural transformations `T ⋙ R ⟶ L ⋙ B`.
-      unfoldable pub equiv_nat_trans : (T : 𝒞₁ ⥤ 𝒞₂) (L : 𝒞₁ ⥤ 𝒞₃) (R : 𝒞₂ ⥤ 𝒞₄) (B : 𝒞₃ ⥤ 𝒞₄)
-          → TwoSquare T L R B ≃ T ⋙ R ⟹ L ⋙ B
-      equiv_nat_trans T L R B =
-          Equiv.mk (nat_trans {R = R} {B = B}) (mk T L R B) (in_all λ _. in_refl)
-            (in_all λ _. in_refl)
+pub mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use refl
 
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄}
-        ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄
-        ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
-      pub equiv_nat_trans_symm_apply :
-          (T : 𝒞₁ ⥤ 𝒞₂) (L : 𝒞₁ ⥤ 𝒞₃) (R : 𝒞₂ ⥤ 𝒞₄) (B : 𝒞₃ ⥤ 𝒞₄) (α : T ⋙ R ⟹ L ⋙ B)
-          → ⟦ Equiv.symm (equiv_nat_trans T L R B) ⟧ α ≡ mk T L R B α
-      unfolding DFunLike.coe equiv_nat_trans
-      equiv_nat_trans_symm_apply T L R B α = refl
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-      pub equiv_nat_trans_apply :
-          (T : 𝒞₁ ⥤ 𝒞₂) (L : 𝒞₁ ⥤ 𝒞₃) (R : 𝒞₂ ⥤ 𝒞₄) (B : 𝒞₃ ⥤ 𝒞₄) (w : TwoSquare T L R B)
-          → ⟦ equiv_nat_trans T L R B ⟧ w ≡ nat_trans {R = R} {B = B} w
-      unfolding DFunLike.coe equiv_nat_trans
-      equiv_nat_trans_apply T L R B w = refl
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
 
-      -- The opposite of a `2`-square.
-      abbrev pub op :
-          {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (α : TwoSquare T L R B)
-          → TwoSquare (Functor.op L) (Functor.op T) (Functor.op B) (Functor.op R)
-      op α = NatTrans.op α
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₃ : Type κ} ⦃cC₃ : Coded C₃⦄
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₃ : Category {κ, ν} C₃⦄ (L : 𝒞₁ ⥤ 𝒞₃) where
-    -- The horizontal identity 2-square.
-    unfoldable pub h_id : TwoSquare (𝟭 𝒞₁) L L (𝟭 𝒞₃)
-    h_id = (Functor.left_unitor L).hom ≫ (Functor.right_unitor L).inv
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
-    pub h_id-app : (X : C₁) → (⇓ h_id).app X ≡ 𝟙⟨ 𝒞₃ ⟩ (L.obj X)
-    unfolding CategoryStruct-comp h_id
-    h_id-app X = Category.comp-id (𝟙⟨ 𝒞₃ ⟩ (L.obj X))
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
 
-  mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ (T : 𝒞₁ ⥤ 𝒞₂) where
-    -- The vertical identity 2-square.
-    unfoldable pub v_id : TwoSquare T (𝟭 𝒞₁) (𝟭 𝒞₂) T
-    v_id = (Functor.right_unitor T).hom ≫ (Functor.left_unitor T).inv
+mod Types where
+  pub from mathlib.CategoryTheory.Limits.Types.Products.Types use binary_product_limit
+  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Equalizers.Types use equalizer_limit
 
-    pub v_id-app : (X : C₁) → (⇓ v_id).app X ≡ 𝟙⟨ 𝒞₂ ⟩ (T.obj X)
-    unfolding CategoryStruct-comp v_id
-    v_id-app X = Category.comp-id (𝟙⟨ 𝒞₂ ⟩ (T.obj X))
+pub mod Functor where
+  pub IsCofiltered-Elements {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝)
+      ⦃flC : HasFiniteLimits 𝒞⦄ ⦃pflF : PreservesFiniteLimits F⦄
+      → IsCofiltered (Elementsᶜ F)
+  unfolding CategoryStruct-comp DFunLike.coe Types.equalizer_limit
+  IsCofiltered-Elements ⦃𝒞⦄ F =
+      IsCofiltered.mk
+        ⦃to_is_cofiltered_or_empty = IsCofilteredOrEmpty.mk
+          (λ x y.
+            let X = F.obj x.obj in
+            let Y = F.obj y.obj in
+            let q = map_is_limit_of_preserves_of_is_limit F _ _ (prod_is_prod 𝒞 x.obj y.obj) in
+            let p = Types.binary_product_limit _ ⦃cX = X.coded⦄ _ ⦃cY = Y.coded⦄ in
+            let c = IsLimit.cone_point_unique_up_to_iso-hom-comp p q in
+            let r : X.carrier × Y.carrier = (x.val, y.val) in
+            in_ex (elements_mk F _ _) (
+              in_ex
+                (Elements.hom_mk (prod-fst 𝒞) (
+                  in_eq
+                    (types_congr_hom ⦃cX = _⦄ ⦃cY = X.coded⦄ (c (Discrete.mk WalkingPair.left)) r)))
+                (in_ex
+                  (Elements.hom_mk (prod-snd 𝒞) (
+                    in_eq (
+                      types_congr_hom ⦃cX = _⦄ ⦃cY = Y.coded⦄ (c (Discrete.mk WalkingPair.right))
+                        r)))
+                  in_true)))
+          λ x y f g.
+            let φ = (⇓ f).hom in
+            let ψ = (⇓ g).hom in
+            let k = is_limit_fork_map_of_is_limit F _ (equalizer_is_equalizer φ ψ) in
+            let L =
+              Types.equalizer_limit ⦃cY = (F.obj x.obj).coded⦄ ⦃cZ = (F.obj y.obj).coded⦄
+                {g = F $₁ φ} {h = F $₁ ψ} in
+            let t : L.cone.pt.carrier =
+              (x.val, in_eq (Elements.Hom.map-val (⇓ f) ∙ sym (Elements.Hom.map-val (⇓ g)))) in
+            in_ex (elements_mk F _ _) (
+              in_ex
+                (Elements.hom_mk (equalizer-ι φ ψ) (
+                  in_eq (
+                    types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄
+                      (IsLimit.cone_point_unique_up_to_iso-hom-comp L.is_limit k
+                        WalkingParallelPair.zero)
+                      t)))
+                (in_eq (Elements.hom_ext (equalizer-condition φ ψ))))⦄
+        ⦃nonempty = Nonempty.intro (
+          elements_mk F _ (
+            ⟦ IsTerminal.from (IsTerminal.is_terminal_obj F _ (terminal_is_terminal 𝒞)) ⟨ Unit ⟩ ⟧
+              tt))⦄
 
-  mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} where
-    -- Whiskering a 2-square with a natural transformation at the top.
-    unfoldable pub whisker_top {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {T' : 𝒞₁ ⥤ 𝒞₂}
-        (w : TwoSquare T' L R B) (α : T ⟹ T')
-        → TwoSquare T L R B
-    whisker_top {R} w α = Functor.whisker_right α R ≫ w
+pub mod FunctorToTypes where
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) where
+    pub from_over_subfunctor-map : {X : C} (x : (F.obj X).carrier)
+        → El (
+            ∀₃ᵖ λ (U' V : Over 𝒞 X) (i : U' ⟶⟨ Overᶜ 𝒞 X ⟩ V).
+              ⟦ F $₁ U'.hom ⟧ ⁻¹' ｛ x ｝ˢ
+              ⊆ᵖ ⟦ (Over.forget 𝒞 X ⋙ F) $₁ i ⟧ ⁻¹' ⟦ F $₁ V.hom ⟧ ⁻¹' ｛ x ｝ˢ)
+    unfolding Set Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    from_over_subfunctor-map {X} x =
+        let instance cX = (F.obj X).coded in
+        in_all₃ λ U'.
+          let instance cU = (F.obj U'.left).coded in
+          λ V x. Set.Subset.fold ⦃cα = ((Over.forget 𝒞 X ⋙ F).obj U').coded⦄ λ x'' x₃.
+            simp
+              (← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                  ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ {X = _},
+                types_congr_hom {f = F $₁ Over.Hom.left {X = X} x ≫ F $₁ V.hom} {g = F $₁ U'.hom}
+                  (rw (← Functor.map-comp F (Over.Hom.left {X = X} x) V.hom, Over.w)) x'',
+                Set.mem-singleton_iff)
+              (dec x₃)
 
-    pub whisker_top-app {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        {T' : 𝒞₁ ⥤ 𝒞₂} (w : TwoSquare T' L R B) (α : T ⟹ T') (X : C₁)
-        → (⇓ (whisker_top {R = R} {B = B} w α)).app X ≡ R $₁ (⇓ α).app X ≫ (⇓ w).app X
-    unfolding CategoryStruct-comp whisker_top
-    whisker_top-app w α X = refl
+    -- Given a functor `F : 𝒞 ⥤ ⌜ U {μ} ⌝`, an object `X : C` and `x : F.obj X`, this is the
+    -- subfunctor of the functor `Over.forget 𝒞 X ⋙ F : Overᶜ 𝒞 X ⥤ ⌜ U {μ} ⌝` which sends an object
+    -- of `Over X` corresponding to a morphism `f : Y ⟶ X` to the subset of `F.obj Y` consisting of
+    -- those elements `y : F.obj Y` such that `(F $₁ f) y ≡ x`.
+    abbrev pub from_over_subfunctor :
+        {X : C} (x : (F.obj X).carrier) → Subfunctor (Over.forget 𝒞 X ⋙ F)
+    from_over_subfunctor x = record {
+      obj = λ U'. ⟦ F $₁ U'.hom ⟧ ⁻¹' ｛ x ｝ˢ;
+      map' = from_over_subfunctor-map x;
+    }
 
-    -- Whiskering a 2-square with a natural transformation at the left side.
-    unfoldable pub whisker_left {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {L' : 𝒞₁ ⥤ 𝒞₃}
-        (w : TwoSquare T L R B) (α : L ⟹ L')
-        → TwoSquare T L' R B
-    whisker_left {B} w α = w ≫ Functor.whisker_right α B
+    pub mem-from_over_subfunctor_iff :
+        {X : C} (x : (F.obj X).carrier) {U : Over 𝒞 X} (u : (F.obj U.left).carrier)
+        → u ∈ (from_over_subfunctor x).obj U ↔ ⟦ F $₁ U.hom ⟧ u ≡ x
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    mem-from_over_subfunctor_iff {X} x u = let instance cX = (F.obj X).coded in iff_by refl
 
-    pub whisker_left-app {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        {L' : 𝒞₁ ⥤ 𝒞₃} (w : TwoSquare T L R B) (α : L ⟹ L') (X : C₁)
-        → (⇓ (whisker_left {R = R} {B = B} w α)).app X ≡ (⇓ w).app X ≫ B $₁ (⇓ α).app X
-    unfolding CategoryStruct-comp whisker_left
-    whisker_left-app w α X = refl
+    -- Given a functor `F : 𝒞 ⥤ ⌜ U {μ} ⌝`, an object `X : C` and `x : F.obj X`, this is the functor
+    -- `Over X ⥤ ⌜ U {μ} ⌝` which sends an object of `Over X` corresponding to a morphism
+    -- `f : Y ⟶ X` to the subtype of `F.obj Y` consisting of those elements `y : F.obj Y` such that
+    -- `(F $₁ f) y ≡ x`.
+    abbrev pub from_over_functor : {X : C} (x : (F.obj X).carrier) → Overᶜ 𝒞 X ⥤ ⌜ U {μ} ⌝
+    from_over_functor x = Subfunctor.to_functor (from_over_subfunctor x)
 
-    -- Whiskering a 2-square with a natural transformation at the right side.
-    unfoldable pub whisker_right {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {R' : 𝒞₂ ⥤ 𝒞₄}
-        (w : TwoSquare T L R' B) (α : R ⟹ R')
-        → TwoSquare T L R B
-    whisker_right {T} w α = Functor.whisker_left T α ≫ w
+    pub from_over_functor_elements_equivalence-functor_map_w :
+        {X₁ : C} (x : (F.obj X₁).carrier) {X₂ Y : Functor.Elements (from_over_functor x)}
+        (f : X₂ ⟶⟨ Elementsᶜ (from_over_functor x) ⟩ Y)
+        → Functor.Elements.hom_mk
+              {y = (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F Y.obj.left Y.val.0}
+                  {y = Functor.elements_mk F X₁ x} Y.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in Y.val.1)).left}
+              (Over.Hom.left (⇓ f).hom)
+              (unfold DFunLike.coe in
+                in_eq (
+                  ↔_mp
+                    (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X₁ ⋙ F).obj Y.obj).coded⦄)
+                    (Functor.Elements.Hom.map-val (⇓ f))))
+            ≫ (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F Y.obj.left Y.val.0}
+                  {y = Functor.elements_mk F X₁ x} Y.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in Y.val.1)).hom
+          ≐ Over.hom (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1))
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-functor_map_w x {X₂} {Y} f =
+        in_eq (Functor.Elements.hom_ext (simp (Over.w {T = C} {f = X₂.obj} {g = Y.obj})))
 
-    pub whisker_right-app {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        {R' : 𝒞₂ ⥤ 𝒞₄} (w : TwoSquare T L R' B) (α : R ⟹ R') (X : C₁)
-        → (⇓ (whisker_right {B = B} w α)).app X ≡ (⇓ α).app (T.obj X) ≫ (⇓ w).app X
-    unfolding CategoryStruct-comp whisker_right
-    whisker_right-app w α X = refl
+    pub from_over_functor_elements_equivalence-functor_comp-val :
+        {X₁ : C} (x : (F.obj X₁).carrier) {X₂ Y Z : Functor.Elements (from_over_functor x)}
+        (f : X₂ ⟶⟨ Elementsᶜ (from_over_functor x) ⟩ Y)
+        (g : Y ⟶⟨ Elementsᶜ (from_over_functor x) ⟩ Z)
+        → ⟦ F $₁ Over.Hom.left (⇓ (f ≫ g)).hom ⟧
+            (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).left.val
+          ≐ (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F Z.obj.left Z.val.0}
+                {y = Functor.elements_mk F X₁ x} Z.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in Z.val.1)).left.val
+    unfolding DFunLike.coe
+    from_over_functor_elements_equivalence-functor_comp-val {X₁} x {Z} f g = in_eq (
+        (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X₁ ⋙ F).obj Z.obj).coded⦄).0
+          (Functor.Elements.Hom.map-val (⇓ (f ≫ g))))
 
-    -- Whiskering a 2-square with a natural transformation at the bottom.
-    unfoldable pub whisker_bottom {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B B' : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-        (α : B ⟹ B')
-        → TwoSquare T L R B'
-    whisker_bottom {L} w α = w ≫ Functor.whisker_left L α
+    pub from_over_functor_elements_equivalence-functor_comp_w :
+        {X₁ : C} (x : (F.obj X₁).carrier) {X₂ Y Z : Functor.Elements (from_over_functor {X = X₁} x)}
+        (f : X₂ ⟶⟨ Elementsᶜ (from_over_functor {X = X₁} x) ⟩ Y)
+        (g : Y ⟶⟨ Elementsᶜ (from_over_functor {X = X₁} x) ⟩ Z)
+        → Functor.Elements.hom_mk
+              {x = (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                  {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).left}
+              {y = (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F Z.obj.left Z.val.0}
+                  {y = Functor.elements_mk F X₁ x} Z.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in Z.val.1)).left}
+              (Over.Hom.left {X = X₁} (⇓ (f ≫ g)).hom)
+              (from_over_functor_elements_equivalence-functor_comp-val {X₁ = X₁} x f g)
+            ≫ (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F Z.obj.left Z.val.0}
+                  {y = Functor.elements_mk F X₁ x} Z.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in Z.val.1)).hom
+          ≐ Over.hom (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1))
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-functor_comp_w x {X₂} {Z} f g =
+        in_eq (Functor.Elements.hom_ext (simp (Over.w {T = C} {f = X₂.obj} {g = Z.obj})))
 
-    pub whisker_bottom-app {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B B' : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) (α : B ⟹ B') (X : C₁)
-        → (⇓ (whisker_bottom {R = R} w α)).app X ≡ (⇓ w).app X ≫ (⇓ α).app (L.obj X)
-    unfolding CategoryStruct-comp whisker_bottom
-    whisker_bottom-app w α X = refl
+    pub from_over_functor_elements_equivalence-functor_map-comp-val :
+        {X : C} (x : (F.obj X).carrier) (X' Y Z : Functor.Elements (from_over_functor x))
+        (f : X' ⟶⟨ Elementsᶜ (from_over_functor x) ⟩ Y)
+        (g : Y ⟶⟨ Elementsᶜ (from_over_functor x) ⟩ Z)
+        → ⟦ F $₁ Over.Hom.left (⇓ (f ≫ g)).hom ⟧
+            (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0}
+                {y = Functor.elements_mk F X x} X'.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1)).left.val
+          ≐ (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F Z.obj.left Z.val.0}
+                {y = Functor.elements_mk F X x} Z.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in Z.val.1)).left.val
+    unfolding DFunLike.coe
+    from_over_functor_elements_equivalence-functor_map-comp-val {X} x X' Y Z f g = in_eq (
+        (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X ⋙ F).obj Z.obj).coded⦄).0
+          (Functor.Elements.Hom.map-val (⇓ (f ≫ g))))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
-    mod _ {ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C₅ : Type ℓ₉} ⦃cC₅ : Coded C₅⦄ {C₆ : Type ℓ₁₀} ⦃cC₆ : Coded C₆⦄
-        ⦃𝒞₅ : Category {ℓ₉, ℓ₁₁} C₅⦄ ⦃𝒞₆ : Category {ℓ₁₀, ℓ₁₂} C₆⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-        {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {T' : 𝒞₂ ⥤ 𝒞₅} {R' : 𝒞₅ ⥤ 𝒞₆} {B' : 𝒞₄ ⥤ 𝒞₆}
-        (w : TwoSquare T L R B) (w' : TwoSquare T' R R' B') where
-      -- The horizontal composition of 2-squares.
-      unfoldable pub h_comp : TwoSquare (T ⋙ T') L R' (B ⋙ B')
-      h_comp =
-          (Functor.associator T T' R').hom
-          ≫ Functor.whisker_left T w'
-          ≫ (Functor.associator T R B').inv
-          ≫ Functor.whisker_right w B'
-          ≫ (Functor.associator L B B').hom
+    pub from_over_functor_elements_equivalence-functor_map-comp :
+        {X : C} (x : (F.obj X).carrier) (X' Y Z : Functor.Elements (from_over_functor {X = X} x))
+        (f : X' ⟶⟨ Elementsᶜ (from_over_functor {X = X} x) ⟩ Y)
+        (g : Y ⟶⟨ Elementsᶜ (from_over_functor {X = X} x) ⟩ Z)
+        → Over.hom_mk ⦃𝒯 = Elementsᶜ F⦄
+            {U = Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0}
+                {y = Functor.elements_mk F X x} X'.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1)}
+            {V = Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F Z.obj.left Z.val.0}
+                {y = Functor.elements_mk F X x} Z.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in Z.val.1)}
+            (Functor.Elements.hom_mk
+              (Over.Hom.left {X = X} (⇓ (f ≫ g)).hom)
+              (from_over_functor_elements_equivalence-functor_map-comp-val {X = X} x X' Y Z f g))
+            (from_over_functor_elements_equivalence-functor_comp_w {X₁ = X} x f g)
+          ≐ Over.hom_mk ⦃𝒯 = Elementsᶜ F⦄
+              {U = Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0}
+                  {y = Functor.elements_mk F X x} X'.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1)}
+              {V = Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F Y.obj.left Y.val.0}
+                  {y = Functor.elements_mk F X x} Y.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in Y.val.1)}
+              (Functor.Elements.hom_mk
+                (Over.Hom.left {X = X} (⇓ f).hom)
+                unfold DFunLike.coe in
+                  in_eq (
+                    ↔_mp
+                      (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X ⋙ F).obj Y.obj).coded⦄)
+                      (Functor.Elements.Hom.map-val (⇓ f))))
+              (from_over_functor_elements_equivalence-functor_map_w {X₁ = X} x f)
+            ≫ Over.hom_mk
+                (Functor.Elements.hom_mk
+                  (Over.Hom.left {X = X} (⇓ g).hom)
+                  unfold DFunLike.coe in
+                    in_eq (
+                      ↔_mp
+                        (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X ⋙ F).obj Z.obj).coded⦄)
+                        (Functor.Elements.Hom.map-val (⇓ g))))
+                (from_over_functor_elements_equivalence-functor_map_w {X₁ = X} x g)
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-functor_map-comp x _ _ _ _ _ = in_refl
 
-      pub h_comp-app : (X : C₁) → (⇓ h_comp).app X ≡ (⇓ w').app (T.obj X) ≫ B' $₁ (⇓ w).app X
-      unfolding CategoryStruct-comp h_comp
-      h_comp-app X = simp (Category.comp-id, Category.id-comp) refl
+    pub from_over_functor_elements_equivalence-functor_id-val :
+        {X₁ : C} (x : (F.obj X₁).carrier) (X₂ : Functor.Elements (from_over_functor x))
+        → ⟦ F $₁ Over.Hom.left (⇓ (𝟙⟨ Elementsᶜ (from_over_functor x) ⟩ X₂)).hom ⟧
+            (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).left.val
+          ≐ (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).left.val
+    unfolding DFunLike.coe
+    from_over_functor_elements_equivalence-functor_id-val {X₁} x X₂ = in_eq (
+        (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X₁ ⋙ F).obj X₂.obj).coded⦄).0
+          (Functor.Elements.Hom.map-val (⇓ (𝟙⟨ Functor.Elements.category ⟩ X₂))))
 
-    mod _ {ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C₇ : Type ℓ₉} ⦃cC₇ : Coded C₇⦄ {C₈ : Type ℓ₁₀} ⦃cC₈ : Coded C₈⦄
-        ⦃𝒞₇ : Category {ℓ₉, ℓ₁₁} C₇⦄ ⦃𝒞₈ : Category {ℓ₁₀, ℓ₁₂} C₈⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-        {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {L' : 𝒞₃ ⥤ 𝒞₇} {R'' : 𝒞₄ ⥤ 𝒞₈} {B'' : 𝒞₇ ⥤ 𝒞₈}
-        (w : TwoSquare T L R B) (w' : TwoSquare B L' R'' B'') where
-      -- The vertical composition of 2-squares.
-      unfoldable pub v_comp : TwoSquare T (L ⋙ L') (R ⋙ R'') B''
-      v_comp =
-          (Functor.associator T R R'').inv
-          ≫ Functor.whisker_right w R''
-          ≫ (Functor.associator L B R'').hom
-          ≫ Functor.whisker_left L w'
-          ≫ (Functor.associator L L' B'').inv
+    pub from_over_functor_elements_equivalence-functor-id_w :
+        {X₁ : C} (x : (F.obj X₁).carrier) (X₂ : Functor.Elements (from_over_functor {X = X₁} x))
+        → Functor.Elements.hom_mk
+              {x = (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                  {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).left}
+              {y = (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                  {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).left}
+              (Over.Hom.left {X = X₁} (⇓ (𝟙⟨ Elementsᶜ (from_over_functor {X = X₁} x) ⟩ X₂)).hom)
+              (from_over_functor_elements_equivalence-functor_id-val {X₁ = X₁} x X₂)
+            ≫ (Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                  {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1)).hom
+          ≐ Over.hom (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X₂.obj.left X₂.val.0}
+                {y = Functor.elements_mk F X₁ x} X₂.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X₂.val.1))
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-functor-id_w x X₂ =
+        in_eq (Functor.Elements.hom_ext (simp (Over.w {T = C} {f = X₂.obj} {g = X₂.obj})))
 
-      pub v_comp-app : (X : C₁) → (⇓ v_comp).app X ≡ R'' $₁ (⇓ w).app X ≫ (⇓ w').app (L.obj X)
-      unfolding CategoryStruct-comp v_comp
-      v_comp-app X = simp (Category.comp-id, Category.id-comp) refl
+    pub from_over_functor_elements_equivalence-functor_map-id-val :
+        {X : C} (x : (F.obj X).carrier) (X' : Functor.Elements (from_over_functor x))
+        → ⟦ F $₁ Over.Hom.left (⇓ (𝟙⟨ Elementsᶜ (from_over_functor x) ⟩ X')).hom ⟧
+            (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0}
+                {y = Functor.elements_mk F X x} X'.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1)).left.val
+          ≐ (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0}
+                {y = Functor.elements_mk F X x} X'.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1)).left.val
+    unfolding DFunLike.coe
+    from_over_functor_elements_equivalence-functor_map-id-val {X} x X' = in_eq (
+        (Subtype.ext_iff ⦃cα = ((Over.forget 𝒞 X ⋙ F).obj X'.obj).coded⦄).0
+          (Functor.Elements.Hom.map-val (⇓ (𝟙⟨ Functor.Elements.category ⟩ X'))))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
-    -- When composing 2-squares which form a diagram of grid, composing horizontally first yields
-    -- the same result as composing vertically first.
-    pub h_comp_v_comp_h_comp {ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆ ℓ₁₇ ℓ₁₈} :
-        {C₅ : Type ℓ₉} ⦃cC₅ : Coded C₅⦄ {C₆ : Type ℓ₁₀} ⦃cC₆ : Coded C₆⦄ {C₇ : Type ℓ₁₁}
-        ⦃cC₇ : Coded C₇⦄ {C₈ : Type ℓ₁₂} ⦃cC₈ : Coded C₈⦄ ⦃𝒞₅ : Category {ℓ₉, ℓ₁₃} C₅⦄
-        ⦃𝒞₆ : Category {ℓ₁₀, ℓ₁₄} C₆⦄ ⦃𝒞₇ : Category {ℓ₁₁, ℓ₁₅} C₇⦄ ⦃𝒞₈ : Category {ℓ₁₂, ℓ₁₆} C₈⦄
-        {C₉ : Type ℓ₁₇} ⦃cC₉ : Coded C₉⦄ ⦃𝒞₉ : Category {ℓ₁₇, ℓ₁₈} C₉⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-        {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {T' : 𝒞₂ ⥤ 𝒞₅} {R' : 𝒞₅ ⥤ 𝒞₆} {B' : 𝒞₄ ⥤ 𝒞₆} {L' : 𝒞₃ ⥤ 𝒞₇}
-        {R'' : 𝒞₄ ⥤ 𝒞₈} {B'' : 𝒞₇ ⥤ 𝒞₈} {R₃ : 𝒞₆ ⥤ 𝒞₉} {B₃ : 𝒞₈ ⥤ 𝒞₉} (w₁ : TwoSquare T L R B)
-        (w₂ : TwoSquare T' R R' B') (w₃ : TwoSquare B L' R'' B'') (w₄ : TwoSquare B' R'' R₃ B₃)
-        → v_comp {R = R'} {R'' = R₃} {B'' = B'' ⋙ B₃}
-            (h_comp {R = R} {B = B} {R' = R'} {B' = B'} w₁ w₂)
-            (h_comp {T = B} {L = L'} {B = B''} {R' = R₃} {B' = B₃} w₃ w₄)
-          ≡ h_comp {B = B''} {R' = R' ⋙ R₃} {B' = B₃}
-              (v_comp {R = R} {B = B} {R'' = R''} {B'' = B''} w₁ w₃)
-              (v_comp {T = T'} {L = R} {R = R'} {B = B'} {R'' = R₃} {B'' = B₃} w₂ w₄)
-    unfolding CategoryStruct-comp h_comp v_comp
-    h_comp_v_comp_h_comp {C₆} {C₈} {C₉} {T} {L} {R₃} {B₃} w₁ w₂ w₃ w₄ = NatTrans.ext' (
-        fun_ext λ c.
-          simp (Category.id-comp {obj = C₆}, Category.id-comp {obj = C₉},
-              Category.id-comp {obj = C₈}, Category.comp-id {obj = C₆}, Category.comp-id {obj = C₉},
-              Category.comp-id {obj = C₈}, Functor.map-comp, Category.assoc {obj = C₉})
-            (ap (R₃ $₁ (⇓ w₂).app (T.obj c) ≫◌)
-              (NatTrans.naturality_assoc (⇓ w₄) ((⇓ w₁).app c) (B₃ $₁ (⇓ w₃).app (L.obj c)))))
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) where
+    pub from_over_functor_elements_equivalence-functor_map-id :
+        {X : C} (x : (F.obj X).carrier) (X' : Functor.Elements (from_over_functor F {X = X} x))
+        → Over.hom_mk
+            (Functor.Elements.hom_mk
+              (Over.Hom.left {X = X} (⇓ (𝟙⟨ Elementsᶜ (from_over_functor F {X = X} x) ⟩ X')).hom)
+              (from_over_functor_elements_equivalence-functor_map-id-val F {X = X} x X'))
+            (from_over_functor_elements_equivalence-functor-id_w F {X₁ = X} x X')
+          ≐ 𝟙⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ (
+              Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0}
+                  {y = Functor.elements_mk F X x} X'.obj.hom
+                  unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1))
+    unfolding CategoryStruct-id
+    from_over_functor_elements_equivalence-functor_map-id x _ = in_refl
 
-    -- The external product of two `2`-squares of functors.
-    unfoldable pub prod {ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆} :
-        {D₁ : Type ℓ₉} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₁₀} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₁₁}
-        ⦃cD₃ : Coded D₃⦄ {D₄ : Type ℓ₁₂} ⦃cD₄ : Coded D₄⦄ ⦃𝒟₁ : Category {ℓ₉, ℓ₁₃} D₁⦄
-        ⦃𝒟₂ : Category {ℓ₁₀, ℓ₁₄} D₂⦄ ⦃𝒟₃ : Category {ℓ₁₁, ℓ₁₅} D₃⦄ ⦃𝒟₄ : Category {ℓ₁₂, ℓ₁₆} D₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {T' : 𝒟₁ ⥤ 𝒟₂} {L' : 𝒟₁ ⥤ 𝒟₃}
-        {R' : 𝒟₂ ⥤ 𝒟₄} {B' : 𝒟₃ ⥤ 𝒟₄} (w : TwoSquare T L R B) (w' : TwoSquare T' L' R' B')
-        → TwoSquare ⦃𝒞₁ = _⦄ ⦃𝒞₂ = _⦄ ⦃𝒞₃ = _⦄ ⦃𝒞₄ = _⦄
-            (Functor.prod T T')
-            (Functor.prod L L')
-            (Functor.prod R R')
-            (Functor.prod B B')
-    prod w w' = NatTrans.prod w w'
+    pub from_over_functor_elements_equivalence-inverse-map-val :
+        {X₁ : C} (x : (F.obj X₁).carrier) {X₂ Y : Over (Elementsᶜ F) (Functor.elements_mk F X₁ x)}
+        (f : X₂ ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X₁ x) ⟩ Y)
+        → ⟦ from_over_functor F x
+              $₁ Over.hom_mk
+                  {U = (Functor.elements_mk
+                    (from_over_functor F x)
+                    (Over.mk (⇓ X₂.hom).hom)
+                    (X₂.left.val,
+                      unfold Set Set.singleton ◌∈ᵖ◌ in
+                        in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).obj}
+                  {V = (Functor.elements_mk
+                    (from_over_functor F x)
+                    (Over.mk (⇓ Y.hom).hom)
+                    (Y.left.val,
+                      unfold Set Set.singleton ◌∈ᵖ◌ in
+                        in_eq (Functor.Elements.Hom.map-val (⇓ Y.hom)))).obj}
+                  (⇓ (Over.Hom.left f)).hom
+                  (unfold CategoryStruct-comp in
+                    in_eq (
+                      ap
+                        (λ (a : Functor.Elements.Hom X₂.left (Functor.elements_mk F X₁ x)). a.hom)
+                        λ i. ⇓ (Over.w f i))) ⟧
+            (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X₂.hom).hom) (X₂.left.val,
+              unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).val
+          ≐ (Y.left.val,
+              unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ Y.hom)))
+    unfolding DFunLike.coe
+    from_over_functor_elements_equivalence-inverse-map-val {X₁} x {Y} f =
+        let instance code₁ = (F.obj (Over.left Y).obj).coded in
+        in_eq (Subtype.ext (Functor.Elements.Hom.map-val (⇓ (Over.Hom.left f))))
 
-    pub prod-app {ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃ ℓ₁₄ ℓ₁₅ ℓ₁₆} :
-        {D₁ : Type ℓ₉} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₁₀} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₁₁}
-        ⦃cD₃ : Coded D₃⦄ {D₄ : Type ℓ₁₂} ⦃cD₄ : Coded D₄⦄ ⦃𝒟₁ : Category {ℓ₉, ℓ₁₃} D₁⦄
-        ⦃𝒟₂ : Category {ℓ₁₀, ℓ₁₄} D₂⦄ ⦃𝒟₃ : Category {ℓ₁₁, ℓ₁₅} D₃⦄ ⦃𝒟₄ : Category {ℓ₁₂, ℓ₁₆} D₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {T' : 𝒟₁ ⥤ 𝒟₂} {L' : 𝒟₁ ⥤ 𝒟₃}
-        {R' : 𝒟₂ ⥤ 𝒟₄} {B' : 𝒟₃ ⥤ 𝒟₄} (w : TwoSquare T L R B) (w' : TwoSquare T' L' R' B')
-        (X : C₁ × D₁)
-        → (⇓ (prod {R = R} {B = B} {R' = R'} {B' = B'} w w')).app X
-          ≡ (⇓ w).app X.0 ×ₘ (⇓ w').app X.1
-    unfolding prod
-    prod-app w w' X = refl
+    from_over_functor_elements_equivalence-over-id_w :
+        {X₁ : C} (x : (F.obj X₁).carrier) (X₂ : Over (Elementsᶜ F) (Functor.elements_mk F X₁ x))
+        → (⇓
+            (Over.Hom.left (𝟙⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X₁ x) ⟩ X₂) ≫ X₂.hom)).hom
+          ≐ (⇓ X₂.hom).hom
+    from_over_functor_elements_equivalence-over-id_w {X₁} x X₂ = in_eq (
+        ap (λ (a : Functor.Elements.Hom X₂.left (Functor.elements_mk F X₁ x)). a.hom)
+          {x = ⇓ (
+            Over.Hom.left (𝟙⟨ Overᶜ Functor.Elements.category (Functor.elements_mk F X₁ x) ⟩ X₂)
+            ≫ X₂.hom)}
+          {y = ⇓ X₂.hom} (rw Over.w))
+
+    pub from_over_functor_elements_equivalence-inverse_id_w :
+        {X₁ : C} (x : (F.obj X₁).carrier) (X₂ : Over (Elementsᶜ F) (Functor.elements_mk F X₁ x))
+        → (⇓ (Over.Hom.left (𝟙⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X₁ x) ⟩ X₂))).hom
+            ≫ (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X₂.hom).hom) (X₂.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).obj.hom
+          ≐ Over.hom
+              (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X₂.hom).hom) (X₂.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).obj
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-inverse_id_w x X₂ =
+        from_over_functor_elements_equivalence-over-id_w x X₂
+
+    pub from_over_functor_elements_equivalence-inverse-map-id-val :
+        {X₁ : C} (x : (F.obj X₁).carrier) (X₂ : Over (Elementsᶜ F) (Functor.elements_mk F X₁ x))
+        → ⟦ from_over_functor F {X = X₁} x
+              $₁ Over.hom_mk {X = X₁}
+                  (⇓ (Over.Hom.left (𝟙⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X₁ x) ⟩ X₂))).hom
+                  (from_over_functor_elements_equivalence-inverse_id_w x X₂) ⟧
+            (Functor.elements_mk
+              (from_over_functor F {X = X₁} x)
+              (Over.mk (⇓ X₂.hom).hom)
+              (X₂.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).val
+          ≐ (X₂.left.val,
+              unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))
+    unfolding DFunLike.coe
+    from_over_functor_elements_equivalence-inverse-map-id-val {X₁} x X₂ =
+        let instance code₁ = (F.obj (Over.left X₂).obj).coded in
+        in_eq (Subtype.ext (Functor.Elements.Hom.map-val (⇓ (Over.Hom.left
+          (𝟙⟨ Overᶜ Functor.Elements.category (Functor.elements_mk F X₁ x) ⟩ X₂)))))
+
+    pub from_over_functor_elements_equivalence-inverse_map-id_w :
+        {X : C} (x : (F.obj X).carrier) (X' : Over (Elementsᶜ F) (Functor.elements_mk F X x))
+        → (⇓ (Over.Hom.left (𝟙⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ X'))).hom
+            ≫ (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X'.hom).hom) (X'.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X'.hom)))).obj.hom
+          ≐ Over.hom
+              (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X'.hom).hom) (X'.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X'.hom)))).obj
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-inverse_map-id_w x X' =
+        from_over_functor_elements_equivalence-over-id_w x X'
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) where
+    pub from_over_functor_elements_equivalence-inverse-map-id :
+        {X : C} (x : (F.obj X).carrier) (X' : Over (Elementsᶜ F) (Functor.elements_mk F X x))
+        → Functor.Elements.hom_mk
+            (Over.hom_mk
+              (⇓ (Over.Hom.left (𝟙⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ X'))).hom
+              (from_over_functor_elements_equivalence-inverse_map-id_w F x X'))
+            (from_over_functor_elements_equivalence-inverse-map-id-val F x X')
+          ≐ 𝟙⟨ Elementsᶜ (from_over_functor F x) ⟩ (
+              Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X'.hom).hom) (X'.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ X'.hom))))
+    unfolding CategoryStruct-id
+    from_over_functor_elements_equivalence-inverse-map-id x _ = in_refl
+
+    mod _ {X₁ : C} (x : (F.obj X₁).carrier)
+        {X₂ Y Z : Over (Elementsᶜ F) (Functor.elements_mk F X₁ x)}
+        (f : X₂ ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X₁ x) ⟩ Y)
+        (g : Y ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X₁ x) ⟩ Z) where
+      from_over_functor_elements_equivalence-over-comp_w :
+          (⇓ (Over.Hom.left (f ≫ g) ≫ Z.hom)).hom ≐ (⇓ X₂.hom).hom
+      from_over_functor_elements_equivalence-over-comp_w = in_eq (
+          ap (λ (a : Functor.Elements.Hom X₂.left (Functor.elements_mk F X₁ x)). a.hom)
+            {x = ⇓ (Over.Hom.left (f ≫ g) ≫ Z.hom)} {y = ⇓ X₂.hom} (rw Over.w))
+
+      pub from_over_functor_elements_equivalence-inverse_comp_w :
+          (⇓ (Over.Hom.left (f ≫ g))).hom
+            ≫ (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ Z.hom).hom) (Z.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ Z.hom)))).obj.hom
+          ≐ Over.hom
+              (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X₂.hom).hom) (X₂.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).obj
+      unfolding CategoryStruct-comp
+      from_over_functor_elements_equivalence-inverse_comp_w =
+          from_over_functor_elements_equivalence-over-comp_w
+
+      pub from_over_functor_elements_equivalence-inverse-map-comp-val :
+          ⟦ from_over_functor F {X = X₁} x
+              $₁ Over.hom_mk {X = X₁}
+                  (⇓ (Over.Hom.left (f ≫ g))).hom
+                  from_over_functor_elements_equivalence-inverse_comp_w ⟧
+            (Functor.elements_mk
+              (from_over_functor F {X = X₁} x)
+              (Over.mk (⇓ X₂.hom).hom)
+              (X₂.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X₂.hom)))).val
+          ≐ (Z.left.val,
+              unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ Z.hom)))
+      unfolding DFunLike.coe
+      from_over_functor_elements_equivalence-inverse-map-comp-val =
+          let instance code₁ = (F.obj (Over.left Z).obj).coded in
+          in_eq (Subtype.ext (Functor.Elements.Hom.map-val (⇓ (Over.Hom.left (f ≫ g)))))
+
+    pub from_over_functor_elements_equivalence-inverse_map-comp_w :
+        {X : C} (x : (F.obj X).carrier) (X' Y Z : Over (Elementsᶜ F) (Functor.elements_mk F X x))
+        (f : X' ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ Y)
+        (g : Y ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ Z)
+        → (⇓ (Over.Hom.left (f ≫ g))).hom
+            ≫ (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ Z.hom).hom) (Z.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ Z.hom)))).obj.hom
+          ≐ Over.hom
+              (Functor.elements_mk (from_over_functor F x) (Over.mk (⇓ X'.hom).hom) (X'.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in
+                  in_eq (Functor.Elements.Hom.map-val (⇓ X'.hom)))).obj
+    unfolding CategoryStruct-comp
+    from_over_functor_elements_equivalence-inverse_map-comp_w x X' Y Z f g =
+        from_over_functor_elements_equivalence-over-comp_w x f g
+
+  pub from_over_functor_elements_equivalence-inverse-map-comp {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) {X : C}
+      (x : (F.obj X).carrier) (X' Y Z : Over (Elementsᶜ F) (Functor.elements_mk F X x))
+      (f : X' ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ Y)
+      (g : Y ⟶⟨ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) ⟩ Z)
+      → Functor.Elements.hom_mk
+          {y = Functor.elements_mk
+            (from_over_functor F {X = X} x)
+            (Over.mk (⇓ Z.hom).hom)
+            (Z.left.val,
+              unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ Z.hom)))}
+          (Over.hom_mk
+            (⇓ (Over.Hom.left {X = Functor.elements_mk F X x} (f ≫ g))).hom
+            (from_over_functor_elements_equivalence-inverse_map-comp_w F {X = X} x X' Y Z f g))
+          (from_over_functor_elements_equivalence-inverse-map-comp-val F {X₁ = X} x f g)
+        ≐ Functor.Elements.hom_mk
+            {y = Functor.elements_mk
+              (from_over_functor F {X = X} x)
+              (Over.mk (⇓ Y.hom).hom)
+              (Y.left.val,
+                unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Functor.Elements.Hom.map-val (⇓ Y.hom)))}
+            (Over.hom_mk {X = X}
+              (⇓ (Over.Hom.left {X = Functor.elements_mk F X x} f)).hom
+              unfold CategoryStruct-comp in
+                in_eq (
+                  ap
+                    (λ (s : Functor.Elements.Hom X'.left (Functor.elements_mk F X x)). s.hom)
+                    {x = ⇓ (Over.Hom.left {X = Functor.elements_mk F X x} f ≫ Y.hom)}
+                    {y = ⇓ X'.hom}
+                    λ i. ⇓ (Over.w {X = Functor.elements_mk F X x} f i)))
+            (from_over_functor_elements_equivalence-inverse-map-val F {X₁ = X} x f)
+          ≫ Functor.Elements.hom_mk
+              (Over.hom_mk {X = X}
+                (⇓ (Over.Hom.left {X = Functor.elements_mk F X x} g)).hom
+                unfold CategoryStruct-comp in
+                  in_eq (
+                    ap
+                      (λ (s : Functor.Elements.Hom Y.left (Functor.elements_mk F X x)). s.hom)
+                      {x = ⇓ (Over.Hom.left {X = Functor.elements_mk F X x} g ≫ Z.hom)}
+                      {y = ⇓ Y.hom}
+                      λ i. ⇓ (Over.w {X = Functor.elements_mk F X x} g i)))
+              (from_over_functor_elements_equivalence-inverse-map-val F {X₁ = X} x g)
+  unfolding CategoryStruct-comp
+  from_over_functor_elements_equivalence-inverse-map-comp F x _ _ _ _ _ = in_refl
+
+pub mod Iso where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ⥤ ⌜ U {μ} ⌝}
+      {b : α} {c : (a.obj b).carrier} where
+    pub cast_set-obj-hom-map-val : (u : Functor.Elements (FunctorToTypes.from_over_functor a c))
+        → ⟦ a $₁ u.obj.hom ⟧ (Functor.elements_mk a u.obj.left u.val.0).val
+          ≐ (Functor.elements_mk a b c).val
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    cast_set-obj-hom-map-val u = u.val.1
+
+    pub cast_set-left-map-val :
+        (X Y : Functor.Elements (FunctorToTypes.from_over_functor a c))
+        (f : X ⟶⟨ Elementsᶜ (FunctorToTypes.from_over_functor a c) ⟩ Y)
+        → ⟦ a $₁ Over.Hom.left (⇓ f).hom ⟧
+            (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk a X.obj.left X.val.0}
+                {y = Functor.elements_mk a b c} X.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in X.val.1)).left.val
+          ≐ (Over.mk (
+              Functor.Elements.hom_mk {x = Functor.elements_mk a Y.obj.left Y.val.0}
+                {y = Functor.elements_mk a b c} Y.obj.hom
+                unfold Set Set.singleton ◌∈ᵖ◌ in Y.val.1)).left.val
+    unfolding DFunLike.coe
+    cast_set-left-map-val X Y f = in_eq (
+        (Subtype.ext_iff ⦃cα = ((Over.forget catα b ⋙ a).obj Y.obj).coded⦄).0
+          (Functor.Elements.Hom.map-val (⇓ f)))
+
+    pub cast_set-val-mem_subfunctor : (u : Over (Elementsᶜ a) (Functor.elements_mk a b c))
+        → u.left.val ∈ (FunctorToTypes.from_over_subfunctor a c).obj (Over.mk (⇓ u.hom).hom)
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    cast_set-val-mem_subfunctor u = in_eq (Functor.Elements.Hom.map-val (⇓ u.hom))
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ⥤ ⌜ U {μ} ⌝}
+      {b : α} {c : (a.obj b).carrier} where
+    unfoldable abbrev pub cast_set :
+        (x : 𝟭 (Elementsᶜ (FunctorToTypes.from_over_functor a c))
+          ≅ᶠ 𝟭 (Elementsᶜ (FunctorToTypes.from_over_functor a c)))
+        → 𝟭 (Elementsᶜ (FunctorToTypes.from_over_functor a c))
+          ≅ᶠ Functor.mk {ℓ ⊔ κ ⊔ μ, κ, ℓ ⊔ κ ⊔ μ, κ}
+              (λ u. Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk a u.obj.left u.val.0}
+                  {y = Functor.elements_mk a b c} u.obj.hom
+                  (cast_set-obj-hom-map-val {a = a} {b = b} {c = c} u)))
+              (λ X Y f.
+                Over.hom_mk
+                  (Functor.Elements.hom_mk
+                    (Over.Hom.left (⇓ f).hom)
+                    (cast_set-left-map-val {a = a} {b = b} {c = c} X Y f))
+                  (FunctorToTypes.from_over_functor_elements_equivalence-functor_map_w a c f))
+              (FunctorToTypes.from_over_functor_elements_equivalence-functor_map-id a c)
+              (FunctorToTypes.from_over_functor_elements_equivalence-functor_map-comp a c)
+            ⋙ record {
+              obj = λ u.
+                  Functor.elements_mk
+                    (FunctorToTypes.from_over_functor a c)
+                    (Over.mk (⇓ u.hom).hom)
+                    (u.left.val, cast_set-val-mem_subfunctor u);
+              map = λ X Y f.
+                  Functor.Elements.hom_mk
+                    (Over.hom_mk
+                      (⇓ (Over.Hom.left f)).hom
+                      unfold CategoryStruct-comp in
+                        in_eq (
+                          ap
+                            (λ (a : Functor.Elements.Hom X.left (Functor.elements_mk a b c)). a.hom)
+                            λ i. ⇓ (Over.w f i)))
+                    (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-val a c f);
+              map_id' = FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-id a c;
+              map_comp' =
+                  FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-comp a c;
+            }
+    unfolding CategoryStruct-id
+    cast_set x = x
+
+    unfoldable abbrev pub cast_over_elements_unit :
+        (x : let mk₁ =
+            Functor.mk {ℓ ⊔ κ ⊔ μ, κ, ℓ ⊔ κ ⊔ μ, κ}
+              (λ u.
+                Functor.elements_mk
+                  (FunctorToTypes.from_over_functor a {X = b} c)
+                  (Over.mk (⇓ u.hom).hom)
+                  (u.left.val, cast_set-val-mem_subfunctor {b = b} {c = c} u))
+              (λ X Y f.
+                Functor.Elements.hom_mk
+                  (Over.hom_mk {X = b}
+                    (⇓ (Over.Hom.left {X = Functor.elements_mk a b c} f)).hom
+                    unfold CategoryStruct-comp in
+                      in_eq (
+                        ap
+                          (λ (a : Functor.Elements.Hom X.left (Functor.elements_mk a b c)). a.hom)
+                          {x = ⇓ (Over.Hom.left {X = Functor.elements_mk a b c} f ≫ Y.hom)}
+                          {y = ⇓ X.hom}
+                          λ i. ⇓ (Over.w {X = Functor.elements_mk a b c} f i)))
+                  (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-val a {X₁ = b}
+                    c f))
+              (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-id a {X = b} c)
+              (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-comp a {X = b}
+                c) in
+          let h₁ =
+            FunctorToTypes.from_over_functor_elements_equivalence-functor_map-id a {X = b} c in
+          let h₂ =
+            FunctorToTypes.from_over_functor_elements_equivalence-functor_map-comp a {X = b} c in
+          mk₁
+            ⋙ Functor.mk {ℓ ⊔ κ ⊔ μ, κ, ℓ ⊔ κ ⊔ μ, κ}
+                (λ u. Over.mk (
+                  Functor.Elements.hom_mk {x = Functor.elements_mk a u.obj.left u.val.0}
+                    {y = Functor.elements_mk a b c} u.obj.hom
+                    (cast_set-obj-hom-map-val {a = a} {b = b} {c = c} u)))
+                (λ X Y f.
+                  Over.hom_mk
+                    (Functor.Elements.hom_mk
+                      (Over.Hom.left {X = b} (⇓ f).hom)
+                      (cast_set-left-map-val {a = a} {b = b} {c = c} X Y f))
+                    (FunctorToTypes.from_over_functor_elements_equivalence-functor_map_w a {X₁ = b}
+                      c f))
+                h₁ h₂
+          ≅ᶠ mk₁ ⋙ record {
+            obj = λ u. Over.mk (
+                Functor.Elements.hom_mk {x = Functor.elements_mk a u.obj.left u.val.0}
+                  {y = Functor.elements_mk a b c} u.obj.hom
+                  (cast_set-obj-hom-map-val {a = a} {b = b} {c = c} u));
+            map = λ X Y f.
+                Over.hom_mk
+                  (Functor.Elements.hom_mk
+                    (Over.Hom.left {X = b} (⇓ f).hom)
+                    (cast_set-left-map-val {a = a} {b = b} {c = c} X Y f))
+                  (FunctorToTypes.from_over_functor_elements_equivalence-functor_map_w a {X₁ = b} c
+                    f);
+            map_id' = h₁;
+            map_comp' = h₂;
+          })
+        → Functor.mk {ℓ ⊔ κ ⊔ μ, κ, ℓ ⊔ κ ⊔ μ, κ}
+              (λ u.
+                Functor.elements_mk
+                  (FunctorToTypes.from_over_functor a {X = b} c)
+                  (Over.mk (⇓ u.hom).hom)
+                  (u.left.val, cast_set-val-mem_subfunctor {b = b} {c = c} u))
+              (λ X Y f.
+                Functor.Elements.hom_mk
+                  (Over.hom_mk {X = b}
+                    (⇓ (Over.Hom.left {X = Functor.elements_mk a b c} f)).hom
+                    unfold CategoryStruct-comp in
+                      in_eq (
+                        ap
+                          (λ (a : Functor.Elements.Hom X.left (Functor.elements_mk a b c)). a.hom)
+                          {x = ⇓ (Over.Hom.left {X = Functor.elements_mk a b c} f ≫ Y.hom)}
+                          {y = ⇓ X.hom}
+                          λ i. ⇓ (Over.w {X = Functor.elements_mk a b c} f i)))
+                  (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-val a {X₁ = b}
+                    c f))
+              (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-id a {X = b} c)
+              (FunctorToTypes.from_over_functor_elements_equivalence-inverse-map-comp a {X = b} c)
+            ⋙ record {
+              obj = λ u. Over.mk (
+                  Functor.Elements.hom_mk {x = Functor.elements_mk a u.obj.left u.val.0}
+                    {y = Functor.elements_mk a b c} u.obj.hom
+                    (cast_set-obj-hom-map-val {a = a} {b = b} {c = c} u));
+              map = λ X Y f.
+                  Over.hom_mk
+                    (Functor.Elements.hom_mk
+                      (Over.Hom.left {X = b} (⇓ f).hom)
+                      (cast_set-left-map-val {a = a} {b = b} {c = c} X Y f))
+                    (FunctorToTypes.from_over_functor_elements_equivalence-functor_map_w a {X₁ = b}
+                      c f);
+              map_id' =
+                  FunctorToTypes.from_over_functor_elements_equivalence-functor_map-id a {X = b} c;
+              map_comp' =
+                  FunctorToTypes.from_over_functor_elements_equivalence-functor_map-comp a {X = b}
+                    c;
+            }
+          ≅ᶠ 𝟭 (Overᶜ (Elementsᶜ a) (Functor.elements_mk a b c))
+    unfolding CategoryStruct-id
+    cast_over_elements_unit x = x
+
+pub mod FunctorToTypes where
+  pub from_over_functor_elements_equivalence-functor-unit_iso-comp {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) {X : C}
+      (x : (F.obj X).carrier)
+      → let G = from_over_functor F {X = X} x in
+        (X' : Functor.Elements G)
+        → let over₁ = Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x) in
+          let hom_mk₁ =
+            Functor.Elements.hom_mk {x = Functor.elements_mk F X'.obj.left X'.val.0} X'.obj.hom
+              unfold Set Set.singleton ◌∈ᵖ◌ in X'.val.1 in
+          (let h₁ = from_over_functor_elements_equivalence-functor_map-id F {X = X} x in
+            let h₂ = from_over_functor_elements_equivalence-functor_map-comp F {X = X} x in
+            Functor.mk {μ ⊔ κ ⊔ ℓ, κ, μ ⊔ κ ⊔ ℓ, κ}
+                (λ u. Over.mk (
+                  Functor.Elements.hom_mk {x = Functor.elements_mk F u.obj.left u.val.0} u.obj.hom
+                    unfold Set Set.singleton ◌∈ᵖ◌ in u.val.1))
+                (λ X'' Y f.
+                  Over.hom_mk
+                    (Functor.Elements.hom_mk
+                      (Over.Hom.left {X = X} (⇓ f).hom)
+                      unfold DFunLike.coe in
+                        let instance cY = ((Over.forget 𝒞 X ⋙ F).obj Y.obj).coded in
+                        in_eq (↔_mp Subtype.ext_iff (Functor.Elements.Hom.map-val (⇓ f))))
+                    (from_over_functor_elements_equivalence-functor_map_w F {X₁ = X} x f))
+                h₁ h₂
+              $₁ (⇓
+                    (Iso.cast_set {a = F} {b = X} {c = x}
+                      let elements₁ = Elementsᶜ G in
+                        Iso.refl (elements₁ ⥤ᶜ elements₁) (𝟭 elements₁)).hom).app
+                  X'
+            ≫ (⇓
+                  (Iso.cast_over_elements_unit {b = X} {c = x} (
+                    Iso.refl (over₁ ⥤ᶜ over₁) (
+                      Functor.mk {μ ⊔ κ ⊔ ℓ, κ, μ ⊔ κ ⊔ ℓ, κ}
+                        (λ u. Functor.elements_mk G (Over.mk (⇓ u.hom).hom) (u.left.val,
+                          unfold Set Set.singleton ◌∈ᵖ◌ in
+                            in_eq (Functor.Elements.Hom.map-val (⇓ u.hom))))
+                        (λ X'' Y f.
+                          Functor.Elements.hom_mk
+                            (Over.hom_mk {X = X}
+                              (⇓ (Over.Hom.left {X = Functor.elements_mk F X x} f)).hom
+                              unfold CategoryStruct-comp in
+                                in_eq (
+                                  ap
+                                    (λ (s : Functor.Elements.Hom X''.left
+                                        (Functor.elements_mk F X x)).
+                                      s.hom)
+                                    {x = ⇓
+                                      (Over.Hom.left {X = Functor.elements_mk F X x} f ≫ Y.hom)}
+                                    {y = ⇓ X''.hom}
+                                    λ i. ⇓ (Over.w {X = Functor.elements_mk F X x} f i)))
+                            (from_over_functor_elements_equivalence-inverse-map-val F {X₁ = X} x f))
+                        (from_over_functor_elements_equivalence-inverse-map-id F {X = X} x)
+                        (from_over_functor_elements_equivalence-inverse-map-comp F {X = X} x)
+                      ⋙ record {
+                        obj = λ u. Over.mk (
+                            Functor.Elements.hom_mk {x = Functor.elements_mk F u.obj.left u.val.0}
+                              u.obj.hom
+                              unfold Set Set.singleton ◌∈ᵖ◌ in u.val.1);
+                        map = λ X'' Y f.
+                            Over.hom_mk
+                              (Functor.Elements.hom_mk
+                                (Over.Hom.left {X = X} (⇓ f).hom)
+                                unfold DFunLike.coe in
+                                  let instance cY = ((Over.forget 𝒞 X ⋙ F).obj Y.obj).coded in
+                                  in_eq (↔_mp Subtype.ext_iff (Functor.Elements.Hom.map-val (⇓ f))))
+                              (from_over_functor_elements_equivalence-functor_map_w F {X₁ = X} x f);
+                        map_id' = h₁;
+                        map_comp' = h₂;
+                      }))).hom).app
+                (Over.mk hom_mk₁))
+          ≐ 𝟙⟨ over₁ ⟩ (Over.mk hom_mk₁)
+  unfolding CategoryStruct-comp CategoryStruct-id Iso.cast_over_elements_unit Iso.cast_set
+  from_over_functor_elements_equivalence-functor-unit_iso-comp F x =
+      λ X'. in_eq (Category.comp-id _ ∙ out_eq (in_refl))
+
+  -- Given a functor `F : 𝒞 ⥤ ⌜ U {μ} ⌝`, an object `X : C` and `x : F.obj X`, this is the
+  -- equivalence between the category of elements of `from_over_functor F x` with the `Over`
+  -- category of `x` considered as an object of `Functor.Elements F`.
+  unfoldable pub from_over_functor_elements_equivalence {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) {X : C}
+      (x : (F.obj X).carrier)
+      → Elementsᶜ (from_over_functor F x) ≌ Overᶜ (Elementsᶜ F) (Functor.elements_mk F X x)
+  unfolding CategoryStruct-comp DFunLike.coe Set Set.singleton ◌∈ᵖ◌
+  from_over_functor_elements_equivalence F {X} x =
+      let h₁ = from_over_functor_elements_equivalence-functor_map-id F x in
+      let h₂ = from_over_functor_elements_equivalence-functor_map-comp F x in
+      let G = from_over_functor F x in
+      let h₃ = from_over_functor_elements_equivalence-inverse-map-id F x in
+      let h₄ = from_over_functor_elements_equivalence-inverse-map-comp F x in
+      record {
+        functor = record {
+          obj = λ u. Over.mk (Functor.Elements.hom_mk u.obj.hom u.val.1);
+          map = λ X' Y f.
+              Over.hom_mk
+                (Functor.Elements.hom_mk (Over.Hom.left (⇓ f).hom)
+                  (in_eq (ap (λ v. v.0) (Functor.Elements.Hom.map-val (⇓ f)))))
+                (in_eq (Functor.Elements.hom_ext (Over.w (⇓ f).hom)));
+          map_id' = h₁;
+          map_comp' = h₂;
+        };
+        inverse = record {
+          obj = λ u.
+              Functor.elements_mk G (Over.mk (⇓ u.hom).hom)
+                (u.left.val, in_eq (Functor.Elements.Hom.map-val (⇓ u.hom)));
+          map = λ _ _ f.
+              Functor.Elements.hom_mk
+                (Over.hom_mk (⇓ (Over.Hom.left f)).hom (in_eq (ap (λ g. (⇓ g).hom) (Over.w f))))
+                (from_over_functor_elements_equivalence-inverse-map-val F x f);
+          map_id' = h₃;
+          map_comp' = h₄;
+        };
+        unit_iso = Iso.cast_set {a = F} (
+            Iso.refl
+              (let inst_category₁ = Functor.Elements.category in inst_category₁ ⥤ᶜ inst_category₁)
+              (𝟭 Functor.Elements.category));
+        counit_iso = Iso.cast_over_elements_unit (
+            Iso.refl
+              (let over₁ = Overᶜ Functor.Elements.category (Functor.elements_mk F X x) in
+                over₁ ⥤ᶜ over₁)
+              (Functor.mk
+                  (λ u.
+                    Functor.elements_mk G (Over.mk (⇓ u.hom).hom)
+                      (u.left.val, in_eq (Functor.Elements.Hom.map-val (⇓ u.hom))))
+                  (λ _ _ f.
+                    Functor.Elements.hom_mk
+                      (Over.hom_mk (⇓ (Over.Hom.left f)).hom
+                        (in_eq (ap (λ g. (⇓ g).hom) (Over.w f))))
+                      (from_over_functor_elements_equivalence-inverse-map-val F x f))
+                  h₃ h₄
+                ⋙ record {
+                  obj = λ u. Over.mk (Functor.Elements.hom_mk u.obj.hom u.val.1);
+                  map = λ X' Y f.
+                      Over.hom_mk
+                        (Functor.Elements.hom_mk (Over.Hom.left (⇓ f).hom)
+                          (in_eq (ap (λ v. v.0) (Functor.Elements.Hom.map-val (⇓ f)))))
+                        (in_eq (Functor.Elements.hom_ext (Over.w (⇓ f).hom)));
+                  map_id' = h₁;
+                  map_comp' = h₂;
+                }));
+        functor_unit_iso_comp' = from_over_functor_elements_equivalence-functor-unit_iso-comp F x;
+      }
+
+  pub is_cofiltered_from_over_functor {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ U {μ} ⌝) {X : C}
+      (x : (F.obj X).carrier) ⦃cofF : IsCofiltered (Elementsᶜ F)⦄
+      → IsCofiltered (Elementsᶜ (from_over_functor F x))
+  is_cofiltered_from_over_functor F x =
+      IsCofiltered.of_Equivalence (Equivalence.symm (from_over_functor_elements_equivalence F x))
 
 -- ── rulesets
-pub ruleset simps = (TwoSquare.v_comp-app, TwoSquare.equiv_nat_trans_symm_apply, TwoSquare.v_id-app,
-    TwoSquare.whisker_bottom-app, TwoSquare.h_comp-app, TwoSquare.h_id-app,
-    TwoSquare.equiv_nat_trans_apply, TwoSquare.prod-app, TwoSquare.whisker_left-app,
-    TwoSquare.whisker_top-app, TwoSquare.whisker_right-app)
+pub ruleset simps = (FunctorToTypes.mem-from_over_subfunctor_iff)
+
+pub ruleset unmarked = (FunctorToTypes.is_cofiltered_from_over_functor)

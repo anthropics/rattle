@@ -1,10 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The motive `mot n` has the type `M ?n`, and `ℕ → Type 0` is wanted, which must wait for the blank `n`; a LATER `let` of the same body decides it, as `zero`. Until then a metavariable
--- at `ℕ → Type 0` stands for the motive (docs/elaborator/s5 §5.3), and the compiler of matches reads the sort of its result off that type (matches §16.2): so the match goes on, and `mot n`
--- itself is never applied while its type waits. Guards against a refusal.
--- With `n` decided as `suc zero`, a wrong text: reject/clauses/AnAsMotiveIsNotAppliedWhileItsTypeWaits.
+-- ALocalFormWaitsOnABlankThatALaterLetDecides written otherwise: the `let` that decides the blank `n` stands BEFORE
+-- the `elim` whose motive's type hangs on it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -24,4 +22,4 @@ mot zero = λ _. ℕ
 mot (suc n) = u
 
 abbrev f : ℕ
-f = let n : ℕ = _ in let r : ℕ = elim zero as (mot n) [ zero ↦ zero | suc k ↦ suc k ] in let q : Eq ℕ n zero = rfl in r
+f = let n : ℕ = _ in let q : Eq ℕ n zero = rfl in let r : ℕ = elim zero as (mot n) [ zero ↦ zero | suc k ↦ suc k ] in r

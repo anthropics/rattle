@@ -1,278 +1,270 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the locals of what is kept relate to those of the whole listing.
+-- One instruction that is kept, or dropped.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.specializer_passes.specs.Lemmas.Alike use Agree
-from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases, rank_injective
+from Prim.Native.Nat use suc, ℕ, ◌<◌
+from Rattle.specializer_passes.specs.Compacts use IsStep, Suits, new_c, select
+from Rattle.specializer_passes.specs.Lemmas.Selecting use
+    by_cases, length-select, rank_grows, rank_skips, rank_steps
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Moving use anew
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Scopes use
+    Covers, Lands, base, can_run_again, covers_also, covers_base, has_dropped, kept_around, lands_as
 from Rattle.specializer_passes.specs.Lemmas.Sweeping.Setup use
-    Sweep, is_named, is_tracked, kept, local_is_named, local_is_tracked, name, number, renaming,
-    still_tracked, tracked_is_named
-from Rattle.specializer_rules.specs.Following use Sees
-from Rattle.specializer_rules.specs.Lemmas.Skipping use still_sees
-from RattleDenotation.Expressions use Locals, update
-from RattleLanguage.Syntax use Local
-from RattleLanguage.Types use compare_numbers
-from RattleLanguage.Value use BlockId, Value, ptr
-from RattleMemory.Memory use pointer_into
-from RattleMirOptimizer.Proofs.Copying.Agreement use update-other, update-same
-from RattleMirOptimizer.Proofs.Hiding.Confined use KnowsLocals
-from RattleMirOptimizer.Proofs.Hiding.Known use
-    bytes_within, joined, joined_right, value_within, with_block
-from RattleMirOptimizer.Proofs.Hiding.Laws use holding-other, holding-same
-from RattleMirOptimizer.Proofs.Hiding.Relation use
-    Held, IsWithin, Known, KnowsBytes, KnowsValue, Relation, Secrets, fresh, holding, knowing
-from RattleSpecializer.Code use Op
-from RattleSpecializer.Meaning use Frame, at, local_of, variable
-from native.Bool use eqb
-from std.Bool use false, true, true≢false, ◌||◌
+    Sweep, at_new, is_blank, is_inside, kept, kept_is_used, moving, new, number, suits
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.State use InStep, later_on
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Swept use
+    Ends, OldAt, Swept, Waits, both_go_on, new_falls, old_falls, side_of
+from Rattle.specializer_rules.specs.Following use Follows
+from Rattle.specializer_rules.specs.Lemmas.Control use by_ending, by_weakening
+from RattleDenotation.Denotation use normally
+from RattleDenotation.Expressions use Locals
+from RattleLanguage.Syntax use Body, Statement, skip, ◌⨾◌
+from RattleMirOptimizer.Proofs.Hiding.Laws use hides_weaken
+from RattleMirOptimizer.Proofs.Refinement.Relation use Setting
+from RattleMirOptimizer.Sleeping use body_keeps_to
+from RattleSpecializer.Code use Instruction, Op, is_address, reads_a, reads_b
+from RattleSpecializer.Meaning use
+    Acts, CanRun, Ready, Says, Spells, Target, acts, also, at, goes_on, operands_of, skips
+from RattleTables.Table use IsIn
+from native.List use length, length-map
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
-
-mod _ (it : Frame) where
-  pub local_injective : (a b : ℕ) → local_of it a ≡ local_of it b → a ≡ b
-  local_injective a b same = grind_qf only same
-
-  pub local_is_no_variable :
-      (here number : ℕ) → number < it.variable_count → ¬ (local_of it here ≡ variable it number)
-  local_is_no_variable here number inside same = grind_qf only (inside, same)
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
 mod _ (s : Sweep) where
-  abbrev pub IsHidden : (position : ℕ) → Type 0
-  IsHidden position = ((at s.old position).op ≡ Op.storage) × (s.plan.is_used position ≡ false)
-
-  abbrev pub IsOpen : Local → Type 0
-  IsOpen x = (position : ℕ) → IsHidden position → ¬ (local_of s.old position ≡ x)
-
-  abbrev IsPrivate : Secrets → (seen : Known) → Value → Type 0
-  IsPrivate now seen value =
-      (id : BlockId) × (address : ℕ) × (contents : Held) × (value ≡ ptr (pointer_into id address))
-      × (now.own id ≡ some contents)
-      × KnowsBytes seen contents.source
-
-  -- What is dropped may name private blocks, all of which are `seen`.
-  pub record Seeing (seen : Known) (here : ℕ) (now : Secrets) (l m : Locals) : Type 0 where
-    pub agree : Agree (renaming s here) now l m
-    pub sees : Sees now seen
-    pub knows : KnowsLocals seen m
-    pub hidden : (position : ℕ) (value : Value)
-        → IsHidden position
-        → m (local_of s.old position) ≡ some value
-        → IsPrivate now seen value
-
-  abbrev pub InStep : (here : ℕ) → Relation Locals Locals
-  InStep here now l m = (seen : Known) × Seeing seen here now l m
-
-  has_name : (here : ℕ) (x y : Local)
-      → (renaming s here).local x ≡ some y
-      → (is_tracked s here x ≡ true) × (name s x ≡ y)
-  has_name here x y found =
-      by_cases (is_tracked s here x) (λ p. (p, some-injective _ y (rw p at found)))
-        λ p. absurd (none-ne-some y (rw p at found))
-
-  pub tracking_more : {seen : Known} {here there : ℕ} {now : Secrets} {l m : Locals}
-      → ((x : Local) → is_tracked s there x ≡ true → is_tracked s here x ≡ true)
-      → Seeing seen here now l m
-      → Seeing seen there now l m
-  tracking_more {here} {there} fewer h = record {
-    agree = λ x y found.
-        let (tracked, named) = has_name there x y found in
-        h.agree x y (rw (fewer x tracked, named));
-    sees = h.sees;
-    knows = h.knows;
-    hidden = h.hidden;
+  abbrev pub moved_as : Op → Instruction → Instruction
+  moved_as op it = record it {
+    op = op;
+    a = cond (reads_a op) (anew s it.a) it.a;
+    b = cond (reads_b op) (anew s it.b) it.b;
+    c = new_c s.old.store s.old.listing s.plan op it.c;
   }
 
-  tracked_before :
-      (more here : ℕ) (x : Local) → is_tracked s (here + more) x ≡ true → is_tracked s here x ≡ true
-  tracked_before zero here x p = let same : here + 0 ≡ here = omega in rw same at p
-  tracked_before (suc more) here x p =
-      let same : here + suc more ≡ suc (here + more) = omega in
-      tracked_before more here x (still_tracked s (here + more) x (rw same at p))
+  pub as_moved : (P : Instruction → Type 0) {here : ℕ} {op : Op}
+      → kept s here ≡ true
+      → here < length s.old.listing
+      → (at s.old here).op ≡ op
+      → P (moved_as op (at s.old here))
+      → P (at (new s) (number s here))
+  as_moved P {here} stays inside is holds =
+      subst P (sym (at_new s here stays inside))
+        (subst (λ op. P (moved_as op (at s.old here))) (sym is) holds)
 
-  pub later_on : {here there : ℕ} {now : Secrets} {l m : Locals}
-      → here ≤ there
-      → InStep here now l m
-      → InStep there now l m
-  later_on {here} {there} order (seen, h) =
-      let same : here + (there - here) ≡ there = omega order in
-      (seen, tracking_more (λ x p. tracked_before (there - here) here x (rw same p)) h)
-
-  pub widened : {seen : Known} {here : ℕ} {now : Secrets} {l m : Locals} (more : Known)
-      → IsWithin now.known more
-      → Seeing seen here now l m
-      → Seeing (joined more seen) here (knowing now more) l m
-  widened {seen} {now} more within h = record {
-    agree = λ x y found. ((h.agree x y found).0,
-        λ value p. value_within now.known more within value ((h.agree x y found).1 value p));
-    sees = still_sees now seen more h.sees within;
-    knows = λ x value p.
-        value_within seen (joined more seen) (joined_right more seen) value (h.knows x value p);
-    hidden = λ position value is p.
-        let (id, address, contents, points, own, known) = h.hidden position value is p in
-        (id, address, contents, points, own,
-          bytes_within seen (joined more seen) (joined_right more seen) contents.source known);
+  pub lands_nowhere : (around : List Target) (goal : Option ℕ) (ready : Ready)
+      → goal ≡ none
+      → Lands s around goal ready
+  lands_nowhere _ _ _ nowhere = record {
+    at_target = λ target is. absurd (none-ne-some target (sym nowhere ∙ is));
   }
 
-  knows_update : (seen : Known) (m : Locals) (x : Local) (value : Value)
-      → KnowsValue seen value
-      → KnowsLocals seen m
-      → KnowsLocals seen (update m x value)
-  knows_update seen m x value known others y found p = elim (compare_numbers y x) [
-    | yes same ↦
-        subst (KnowsValue seen)
-          (some-injective value found (sym (update-same m x y value same) ∙ p)) known
-    | no differ ↦ others y found (sym (update-other m x y value differ) ∙ p)
-  ]
+  pub goes_nowhere {ℓ} :
+      {P : Type ℓ} {goal : Option ℕ} {target : ℕ} → goal ≡ none → goal ≡ some target → P
+  goes_nowhere {target} nowhere is = absurd (none-ne-some target (sym nowhere ∙ is))
 
-  mod _ {seen : Known} {here : ℕ} {now : Secrets} {l m : Locals} (x : Local) (value : Value)
-      (h : Seeing seen here now l m) where
-    others_agree : (y z : Local)
-        → is_named s.old s.plan x ≡ true
-        → (renaming s here).local y ≡ some z
-        → ¬ (y ≡ x)
-        → (update m x value y ≡ update l (name s x) value z)
-          × ((found : Value) → update m x value y ≡ some found → KnowsValue now.known found)
-    others_agree y z named has differ =
-        let (tracked, is) = has_name here y z has in
-        let apart : ¬ (z ≡ name s x) = λ same. differ (
-          rank_injective (is_named s.old s.plan) y x (tracked_is_named s here y tracked) named
-            (is ∙ same)) in
-        let unchanged_old = update-other m x y value differ in
-        (unchanged_old ∙ (h.agree y z has).0 ∙ sym (update-other l (name s x) z value apart),
-          λ found p. (h.agree y z has).1 found (sym unchanged_old ∙ p))
+  pub goes_as : {found wanted : Option ℕ} {target : ℕ}
+      → (found ≡ none) ⊎ (found ≡ wanted)
+      → found ≡ some target
+      → wanted ≡ some target
+  goes_as (inl nowhere) is = goes_nowhere nowhere is
+  goes_as (inr same) is = sym same ∙ is
 
-    still_hidden :
-        IsOpen x
-        → (position : ℕ) (found : Value) → IsHidden position
-        → update m x value (local_of s.old position) ≡ some found
-        → IsPrivate now seen found
-    still_hidden is_open position found is p =
-        h.hidden position found is (sym (update-other m x _ value (is_open position is)) ∙ p)
+  pub is_counted {ℓ} : {P : Type ℓ} (here end : ℕ)
+      → kept s here ≡ true
+      → here < end
+      → number s here ≡ number s end
+      → P
+  is_counted here end stays order same =
+      absurd (omega (rank_grows (kept s) here end stays order, same))
 
-    pub both_write :
-        is_named s.old s.plan x ≡ true
-        → IsOpen x
-        → KnowsValue now.known value × KnowsValue seen value
-        → Seeing seen here now (update l (name s x) value) (update m x value)
-    both_write named is_open known = record {
-      agree = λ y z has. elim (compare_numbers y x) [
-        | yes same ↦
-            let is_new = update-same m x y value same in
-            let target : z ≡ name s x = sym (has_name here y z has).1 ∙ ap (name s) same in
-            (is_new ∙ sym (update-same l (name s x) z value target),
-              λ found p.
-                subst (KnowsValue now.known) (some-injective value found (sym is_new ∙ p)) known.0)
-        | no differ ↦ others_agree y z named has differ
-      ];
-      sees = h.sees;
-      knows = knows_update seen m x value known.1 h.knows;
-      hidden = still_hidden is_open;
+  pub from_nowhere : (around : List Target) (goal : Option ℕ) (ready wider : Ready)
+      → goal ≡ none
+      → Covers s (base s around goal ready) wider
+      → Covers s ready wider
+  from_nowhere around _ ready wider = subst λ goal. Covers s (base s around goal ready) wider
+
+  pub as_based : {around : List Target} {goal : Option ℕ} {ready : Ready} (wider : Ready)
+      → Lands s around goal ready
+      → Covers s ready wider
+      → Covers s (base s around goal ready) wider
+  as_based {ready} wider = covers_base s {found = none} ready wider (inl refl) λ _ _ p. p
+
+  -- It has no operands.
+  pub says_alone :
+      {around : List Target} {next end : ℕ} {op : Op} {first : Statement}
+      {wider middle last : Ready} {rest : Body} (here : ℕ)
+      → kept s here ≡ true
+      → (at s.old here).op ≡ op
+      → is_blank op ≡ false
+      → (at s.old here).folds ≡ false
+      → operands_of (new s) (moved_as op (at s.old here)) ≡ []
+      → Says (new s) around wider (number s here) next first middle
+      → Spells (new s) around middle next end rest last
+      → Spells (new s) around wider (number s here) end (first ⨾ rest) last
+  says_alone here stays is real plain alone =
+      let inside = is_inside s here is real in
+      let nothing = as_moved (λ it. operands_of (new s) it ≡ []) stays inside is alone in
+      goes_on (ap (λ (it : Instruction). it.folds) (at_new s here stays inside) ∙ plain)
+        λ value listed _. absurd (subst (IsIn value) nothing listed)
+
+  abbrev pub Drops : (from to : ℕ) → Body → Type 1
+  Drops from to old =
+      (setting : Setting) (l : Locals)
+      → Follows setting (side_of (new s)) (side_of s.old) (Waits s from l) skip old
+          λ now x y. (x ≡ normally l) × (m : Locals) × (y ≡ normally m) × InStep s to now l m
+
+  mod _ (here : ℕ) where
+    -- It is kept if it is used, and doesn't lead anywhere then.
+    abbrev pub IsPlainStep : Type 0
+    IsPlainStep = (kept s here ≡ s.plan.is_used here) × IsStep s.old.store s.old.listing s.plan here
+
+    pub by_use {ℓ} : {P : Type ℓ}
+        → IsPlainStep
+        → (s.plan.is_used here ≡ true → kept s here ≡ true → s.plan.next here ≡ none → P)
+        → (s.plan.is_used here ≡ false
+            → kept s here ≡ false
+            → (s.plan.next here ≡ none) ⊎ (s.plan.next here ≡ s.plan.next (suc here))
+            → P)
+        → P
+    by_use (same, step) if_used if_not =
+        by_cases (s.plan.is_used here) (λ p. if_used p (same ∙ p) (rw p at step))
+          λ p. if_not p (same ∙ p) (rw p at step)
+
+    gap_is_step : (op : Op)
+        → (at s.old here).op ≡ op
+        → (op ≡ Op.nothing) ⊎ (is_address op ≡ true)
+        → Suits s.old.store s.old.listing s.plan here (at s.old here) op
+        → IsPlainStep
+    gap_is_step Op.nothing is _ step = (kept_is_used s here is (refl, refl), step)
+    gap_is_step Op.field is _ step = (kept_is_used s here is (refl, refl), step)
+    gap_is_step Op.element is _ step = (kept_is_used s here is (refl, refl), step)
+    gap_is_step Op.further is _ step = (kept_is_used s here is (refl, refl), step)
+    gap_is_step _ _ (inl never) _ = absurd (cc only never)
+    gap_is_step _ _ (inr never) _ = absurd (false≢true never)
+
+  mod _ (around : List Target) {before : Ready} (here : ℕ) where
+    pub dropped_step : (old : Body)
+        → kept s here ≡ false
+        → (s.plan.next here ≡ none) ⊎ (s.plan.next here ≡ s.plan.next (suc here))
+        → Lands s around (s.plan.next (suc here)) (also here before)
+        → Drops here (suc here) old
+        → Swept s around before here (suc here) old (also here before)
+    dropped_step _ dropped passes lands drops = record {
+      body = skip;
+      lands = lands_as s before passes (has_dropped s here before dropped) lands;
+      spells = λ _ wider last end rest covers later.
+          subst (λ n. Spells (new s) (kept_around s around) wider n end rest last)
+            (rank_skips (kept s) here dropped)
+            (later wider
+              (covers_base s before wider passes (has_dropped s here before dropped) lands covers));
+      follows = λ setting. record {
+        runs = λ now l m h.
+            hides_weaken
+              (λ later _ _ (p, _, q, it).
+                subst₂ (Ends s around (suc here) later) (sym p) (sym q) (both_go_on it))
+              ((drops setting l).runs now l m (refl, h));
+      };
+      new_idles = λ _ l p. (normally l, refl, new_falls (goes_as passes p));
+      old_idles = λ setting target l p.
+          by_weakening setting _ _ _ _ (λ _ _ _ h. h)
+            (λ _ _ _ (q, m, is, it). (q, m,
+              subst (OldAt s around (suc here) target m) (sym is) (old_falls (goes_as passes p)),
+              it))
+            (drops setting l);
+      is_empty = λ _. refl;
+      keeps_to = λ _ _. refl;
     }
 
-    pub old_writes :
-        is_tracked s here x ≡ false
-        → IsOpen x
-        → KnowsValue seen value
-        → Seeing seen here now l (update m x value)
-    old_writes untracked is_open known = record {
-      agree = λ y z has.
-          let differ : ¬ (y ≡ x) = λ same.
-            true≢false (sym (has_name here y z has).0 ∙ ap (is_tracked s here) same ∙ untracked) in
-          let same = update-other m x y value differ in
-          (same ∙ (h.agree y z has).0, λ found p. (h.agree y z has).1 found (sym same ∙ p));
-      sees = h.sees;
-      knows = knows_update seen m x value known h.knows;
-      hidden = still_hidden is_open;
-    }
+    mod _ (stays : kept s here ≡ true) (inside : here < length s.old.listing)
+        (can : CanRun s.old before here) where
+      pub says_next : {first : Statement} {wider middle last : Ready} {next end : ℕ} {rest : Body}
+          → (at s.old here).folds ≡ false
+          → Covers s before wider
+          → Says (new s) (kept_around s around) wider (number s here) next first middle
+          → Spells (new s) (kept_around s around) middle next end rest last
+          → Spells (new s) (kept_around s around) wider (number s here) end (first ⨾ rest) last
+      says_next {wider} plain covers =
+          goes_on (ap (λ (it : Instruction). it.folds) (at_new s here stays inside) ∙ plain)
+            (can_run_again s here before wider stays inside covers can)
 
-  mod _ (seen wider : Known) (now : Secrets) (id : BlockId) (contents : Held)
-      (within : IsWithin seen wider) (known : KnowsBytes wider contents.source) where
-    abbrev changed : Secrets
-    changed = record now { own = holding id contents now.own }
-
-    still_own : (other : BlockId) (held : Held)
-        → now.own other ≡ some held
-        → KnowsBytes seen held.source
-        → (it : Held) × (changed.own other ≡ some it) × KnowsBytes wider it.source
-    still_own other held own was = elim (compare_numbers other id) [
-      | yes same ↦ (contents, ap changed.own same ∙ holding-same id contents now.own, known)
-      | no differ ↦ (held, holding-other id other contents now.own differ ∙ own,
-          bytes_within seen wider within held.source was)
-    ]
-
-    still_private : (value : Value) → IsPrivate now seen value → IsPrivate changed wider value
-    still_private _ (other, address, held, points, own, was) =
-        let (it, is, has) = still_own other held own was in (other, address, it, points, is, has)
-
-    still_seen :
-        Sees now seen
-        → (other : BlockId) → seen.has other ≡ true
-        → (now.known.has other ≡ true)
-          ⊎ ((it : Held) × (changed.own other ≡ some it) × KnowsBytes wider it.source)
-    still_seen sees other p = elim (sees other p) [
-      | inl q ↦ inl q
-      | inr (held, own, was) ↦ inr (still_own other held own was)
-    ]
-
-  pub stores_hidden :
-      {seen : Known} {here : ℕ} {now : Secrets} {l m : Locals} (id : BlockId) (contents : Held)
-      → KnowsBytes seen contents.source
-      → Seeing seen here now l m
-      → Seeing seen here (record now { own = holding id contents now.own }) l m
-  stores_hidden {seen} {now} id contents known h = record {
-    agree = h.agree;
-    sees = still_seen seen seen now id contents (λ _ p. p) known h.sees;
-    knows = h.knows;
-    hidden = λ position value is p.
-        still_private seen seen now id contents (λ _ q. q) known value
-          (h.hidden position value is p);
-  }
-
-  pub hides_storage :
-      {seen : Known} {here : ℕ} {now : Secrets} {l m : Locals} (position : ℕ) (id : BlockId)
-      (address : ℕ)
-      → IsHidden position
-      → Seeing seen here now l m
-      → let x = local_of s.old position in
-        let value = ptr (pointer_into id address) in
-        Seeing
-          (with_block id seen)
-          here
-          (record now { own = holding id fresh now.own })
-          (update l (name s x) value)
-          (update m x value)
-  hides_storage {seen} {here} {now} {l} {m} position id address is h =
-      let x = local_of s.old position in
-      let value = ptr (pointer_into id address) in
-      let wider = with_block id seen in
-      let within : IsWithin seen wider = λ other p. grind_qf only p in
-      let has_id : eqb id id || seen.has id ≡ true = grind_qf in
-      let stays : kept s position ≡ true = rw is.0 (rw is.0) in
-      let own = holding-same id fresh now.own in
-      record {
-        agree = λ y z has.
-            others_agree x value h y z (local_is_named s position ∙ stays) has λ same. true≢false (
-              sym (has_name here y z has).0
-              ∙ ap (is_tracked s here) same
-              ∙ local_is_tracked s here position
-              ∙ is.1);
-        sees = λ other p. elim (compare_numbers other id) [
-          | yes same ↦ inr (fresh, ap (holding id fresh now.own) same ∙ own, λ _. tt)
-          | no differ ↦
-              still_seen seen wider now id fresh within (λ _. tt) h.sees other
-                (grind_qf only (p, differ))
-        ];
-        knows =
-            knows_update wider m x value has_id
-              λ y found p. value_within seen wider within found (h.knows y found p);
-        hidden = λ other found hides p. elim (compare_numbers (local_of s.old other) x) [
-          | yes same ↦ (id, address, fresh,
-              some-injective found value (sym p ∙ update-same m x _ value same), own, λ _. tt)
-          | no differ ↦
-              still_private seen wider now id fresh within (λ _. tt) found
-                (h.hidden other found hides (sym (update-other m x _ value differ) ∙ p))
-        ];
+      pub kept_step : (old first : Statement)
+          → (at s.old here).folds ≡ false
+          → s.plan.next here ≡ none
+          → Lands s around (s.plan.next (suc here)) (also here before)
+          → Acts (new s) (number s here) first
+          → ((setting : Setting)
+              → Follows setting
+                  (side_of (new s))
+                  (side_of s.old)
+                  (InStep s here)
+                  (first ⨾ skip)
+                  (old ⨾ skip)
+                  (Ends s around (suc here)))
+          → ((may : Bool)
+              → body_keeps_to may (old ⨾ skip) ≡ true
+              → body_keeps_to may (first ⨾ skip) ≡ true)
+          → Swept s around before here (suc here) (old ⨾ skip) (also here before)
+      kept_step _ first plain nowhere lands act follows keeps_to = record {
+        body = first ⨾ skip;
+        lands = lands_nowhere around _ before nowhere;
+        spells = λ _ wider last end rest based later.
+            let covers = from_nowhere around _ before wider nowhere based in
+            let middle = also (number s here) wider in
+            says_next plain covers (acts act) (
+              subst (λ n. Spells (new s) (kept_around s around) middle n end rest last)
+                (rank_steps (kept s) here stays)
+                (later middle (as_based middle lands (covers_also s here before wider covers))));
+        follows = follows;
+        new_idles = λ _ _ p. goes_nowhere nowhere p;
+        old_idles = λ _ _ _ p. goes_nowhere nowhere p;
+        is_empty = is_counted here (suc here) stays omega;
+        keeps_to = keeps_to;
       }
+
+      kept_gap :
+          ((at s.old here).op ≡ Op.nothing)
+            ⊎ ((is_address (at s.old here).op ≡ true) × ((at s.old here).folds ≡ true))
+          → s.plan.next here ≡ none
+          → Lands s around (s.plan.next (suc here)) (also here before)
+          → Swept s around before here (suc here) skip (also here before)
+      kept_gap idle nowhere lands = record {
+        body = skip;
+        lands = lands_nowhere around _ before nowhere;
+        spells = λ _ wider last end rest based later.
+            let covers = from_nowhere around _ before wider nowhere based in
+            let middle = also (number s here) wider in
+            let count = length s.old.listing in
+            skips
+              (subst
+                (λ (it : Instruction).
+                  (it.op ≡ Op.nothing) ⊎ ((is_address it.op ≡ true) × (it.folds ≡ true)))
+                (sym (at_new s here stays inside)) idle)
+              (omega (length-map (select (kept s) count) λ p. moving s (at s.old p),
+                length-select (kept s) count, rank_grows (kept s) here count stays inside))
+              (can_run_again s here before wider stays inside covers can)
+              (subst (λ n. Spells (new s) (kept_around s around) middle n end rest last)
+                (rank_steps (kept s) here stays)
+                (later middle (as_based middle lands (covers_also s here before wider covers))));
+        follows = λ setting. by_ending setting _ _ _ _ λ _ _ _ h. both_go_on (later_on s omega h);
+        new_idles = λ _ _ p. goes_nowhere nowhere p;
+        old_idles = λ _ _ _ p. goes_nowhere nowhere p;
+        is_empty = λ _. refl;
+        keeps_to = λ _ p. p;
+      }
+
+    pub swept_gap :
+        ((at s.old here).op ≡ Op.nothing)
+          ⊎ ((is_address (at s.old here).op ≡ true) × ((at s.old here).folds ≡ true))
+        → here < length s.old.listing
+        → CanRun s.old before here
+        → Lands s around (s.plan.next (suc here)) (also here before)
+        → Swept s around before here (suc here) skip (also here before)
+    swept_gap idle inside can lands =
+        by_use here
+          (gap_is_step here _ refl (elim idle [ inl p ↦ inl p | inr p ↦ inr p.0 ])
+            (s.checked here inside).suits)
+          (λ _ stays nowhere. kept_gap stays inside can idle nowhere lands)
+          λ _ dropped passes. dropped_step skip dropped passes lands λ setting _.
+            by_ending setting _ _ _ _ λ _ _ m h. (ap normally h.0, m, refl, later_on s omega h.1)

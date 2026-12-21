@@ -1,61 +1,56 @@
--- expect: reject [NotStructural] outer
+-- expect: reject [Unsolved] in_a_copy
+-- also: [Unsolved] on_a_side
+-- also: [Unsolved] in_a_group
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- also: [NotStructural] beside-another
--- also: [NotStructural] grows
--- also: [NotStructural] under-a-face
--- also: [NotStructural] shut
--- also: [NotStructural] unforced
--- also: [ConstructorOfWrongType] a-slip
--- What docs/elaborator/matches/s11.md, 11.2a, leaves refused: a value that an instance of `g` can make the argument itself, or a part of it; one that is no part of the pattern; a call under a face that an instance can make false; a call of a definition that does not unfold; a
--- blank that nothing forces. And a slip in a body is told as that, not as the recursion's.
+-- Beside a blank that is left to `rw`, the blank of another call is not given the pattern: nothing forces it at `f`, nor on the side `i = 1`, nor in the type of `x`
+-- (docs/elaborator/matches/s11.md, 11.2a).
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Le : ℕ → ℕ → Type 0 where
-  z≤n : {n : ℕ} → Le zero n
-  s≤s : {m n : ℕ} → Le m n → Le (suc m) (suc n)
+data B : Type 0 where
+  u : B
+  f : B
+  t : B
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+infix 4 ◌≡◌
+abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
+data G : Type 0 where
+  v : ℕ → G
+  e : (a : ℕ) (i : 𝕀) → G [ i = 0 ↦ v a | i = 1 ↦ v zero ]
 
-mod _ (g : ℕ → ℕ) (mk : (k : ℕ) → Vec ℕ k) where
-  abbrev outer : {m : ℕ} → ℕ → Vec ℕ m → ℕ
-  outer zero acc = zero
-  outer {m = m} (suc n) acc = outer n (mk (g m))
+abbrev R : B → ℕ → Type 0
+R u m = v m ≡ v zero
+R t m = v m ≡ v zero
+R f m = G
 
-  abbrev beside-another : {r c : ℕ} → ℕ → Vec ℕ r → Vec ℕ c → ℕ
-  beside-another {c = zero} y u v = zero
-  beside-another {c = suc n} zero u v = zero
-  beside-another {r = r} {c = suc n} (suc y) u v = beside-another y (mk (suc r)) (mk (g n))
+abbrev base : (c : B) (m : ℕ) → R c m
+base u m = e m
+base t m = e m
+base f m = v m
 
-  abbrev grows : {n : ℕ} → Vec ℕ n → ℕ
-  grows {n = zero} v = zero
-  grows {n = suc n} v = grows (mk (suc (suc n)))
+in_a_copy : (c : B) (m n : ℕ) → R c m
+in_a_copy c m zero = base c m
+in_a_copy u m (suc n) = rw (in_a_copy u _ n)
+in_a_copy c m (suc n) = in_a_copy c _ n
 
-mod _ (r : 𝕀) (mk : (k : ℕ) → Vec ℕ k) where
-  abbrev under-a-face : {d : ℕ} → Vec ℕ d → ℕ
-  under-a-face {d = zero} v = zero
-  under-a-face {d = suc k} v = hcom 0 0 zero [ r = 0 ↦ j. let u = under-a-face (mk k) in zero ]
+data Tag : G → Type 0 where
+  tag : (x : G) → ℕ → Tag x
 
-next : ℕ → ℕ
-next n = n
+on_a_side : (m n : ℕ) → (v m ≡ v zero) × ((i : 𝕀) → Tag (e m i) [ ])
+on_a_side m zero = (e m, λ i. tag _ m)
+on_a_side m (suc n) = let w : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → Tag (e m i) = λ i. (on_a_side _ n).1 i in (rw ((on_a_side _ n).0), λ i. tag _ m)
 
-abbrev shut : {m : ℕ} → ℕ → Vec ℕ m → ((k : ℕ) → Vec ℕ k) → ℕ
-shut zero acc mk = zero
-shut {m = m} (suc n) acc mk = shut n (mk (next m)) mk
+data At (a : ℕ) : Type 0 where
+  at : At a
 
-abbrev unforced : {n : ℕ} → Le n n → ℕ
-unforced {n = zero} p = zero
-unforced {n = suc n} p = unforced _
+abbrev on : {a : ℕ} → v a ≡ v zero → Type 0
+on {a = a} p = At a
 
-abbrev a-slip : {n : ℕ} → Le n n
-a-slip {n = suc n} = s≤s a-slip
-a-slip {n = zero} = nil
+in_a_group : (m n : ℕ) → v m ≡ v zero
+in_a_group m zero = e m
+in_a_group m (suc n) = let w : (x y : on (in_a_group _ n)) → G = λ x (y : At m). v zero in rw (in_a_group _ n)

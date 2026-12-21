@@ -1,80 +1,107 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a number's highest and lowest bits say of it.
+-- Long multiplication, shifts and powers of two, at every width.
 
 from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLanguage.Bits use count_places
-from native.Bits use bit_and-two-pow-sub-one, two-pow-lt-two-pow, two-pow-pos
-from native.Bool use eqb
-from native.Nat use div-eq_of_lt, lt-div-mul-add, mod-eq_of_lt, pow-add, pow-suc
-from std.Bool use cond, false
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.Unsigned use IsNextPowerOfTwo, IsPowerOfTwo
+from native.Bits use
+    bin_ind, bit_and-two-pow-sub-one, bit_and_self, bit_and_step, two-pow-le-two-pow,
+    two-pow-lt-two-pow, two-pow-pos
+from native.Nat use
+    div-add-mod, div-eq_of_lt, mod-eq_of_lt, mod_self, mul-mod_left, mul_assoc, mul_comm, pow-add,
+    pow-le-pow_left, pow-suc
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub leading_zeros : (bits x : ℕ) → ℕ
-leading_zeros bits x = count_places bits λ place. eqb (x / 2 ^ place) 0
+-- ---- Long multiplication
 
-abbrev is_above : (place x : ℕ) → ℕ
-is_above place x = cond (eqb (x / 2 ^ place) 0) 1 0
+by_digits : (unit a x b y : ℕ)
+    → (a * unit + x) * (b * unit + y) ≡ a * b * (unit * unit) + (x * b + a * y) * unit + x * y
+by_digits unit a x b y = grind
 
-not_zero : (n : ℕ) → 0 < n → eqb n 0 ≡ false
-not_zero zero never = grind
-not_zero (suc _) _ = grind
+pub long_product : (unit p q : ℕ)
+    → p * q
+      ≡ p / unit * (q / unit) * (unit * unit)
+        + (p % unit * (q / unit) + p / unit * (q % unit)) * unit
+        + p % unit * (q % unit)
+long_product unit p q = (λ i. digits p i * digits q i) ∙ by_digits unit (p / unit) _ (q / unit) _
+  where
+    digits : (n : ℕ) → n ≡ n / unit * unit + n % unit
+    digits n = sym (div-add-mod n unit) ∙ ap (λ it. it + n % unit) (mul_comm unit (n / unit))
 
-some_times : (q unit x : ℕ) → unit ≤ x → x < q * unit + unit → 0 < q
-some_times zero _ _ large small = omega
-some_times (suc _) _ _ _ _ = omega
+-- ---- Shifts and exponents
 
-within : (place x : ℕ) → 2 ^ place ≤ x → is_above place x ≡ 0
-within place x large =
-    ap (λ it. cond it 1 0)
-      (not_zero _ (some_times _ (2 ^ place) x large (lt-div-mul-add {a = x} (two-pow-pos place))))
+pub shifted_out : (bits x n : ℕ) → bits ≤ n → x < 2 ^ bits → (x * 2 ^ n % 2 ^ bits ≡ 0) × (x / 2 ^ n ≡ 0)
+shifted_out bits x n far fits = (
+  ap (λ it. x * 2 ^ it % 2 ^ bits) (let goal : n ≡ (n - bits) + bits = omega in goal)
+  ∙ ap (λ it. it % 2 ^ bits)
+      (ap (λ it. x * it) (pow-add 2 (n - bits) bits) ∙ sym (mul_assoc x (2 ^ (n - bits)) (2 ^ bits)))
+  ∙ mul-mod_left (x * 2 ^ (n - bits)) (2 ^ bits),
+  div-eq_of_lt (let more = two-pow-le-two-pow bits n far in omega),
+)
 
-above : (place x : ℕ) → x < 2 ^ place → is_above place x ≡ 1
-above place x small = ap (λ it. cond (eqb it 0) 1 0) (div-eq_of_lt small)
-
-none : (bits x : ℕ) → 2 ^ bits ≤ x → leading_zeros bits x ≡ 0
-none zero _ _ = refl
-none (suc place) x large =
-    let half : 2 ^ place ≤ x = (let twice = pow-suc 2 place in omega) in
-    λ i. within place x half i + none place x half i
-
-abbrev IsHighest : (place x : ℕ) → Type 0
-IsHighest place x = (2 ^ place ≤ x) × (x < 2 ^ place * 2)
-
-highest : (bits x : ℕ) → 0 < x → x < 2 ^ bits
-    → (place : ℕ) × (place + leading_zeros bits x + 1 ≡ bits) × IsHighest place x
-highest zero x positive fits = let never : ⊥ = omega in elim never [ ]
-highest (suc place) x positive fits =
-    let order : (x < 2 ^ place) ⊎ (2 ^ place ≤ x) = grind in
-    let split : leading_zeros (suc place) x ≡ is_above place x + leading_zeros place x = refl in
-    elim order [
-      | inl small ↦
-          let (found, count, is) = highest place x positive small in
-          (found, (let one = above place x small in omega), is)
-      | inr large ↦ (
-          place,
-          (let first = within place x large in let rest = none place x large in omega),
-          (large, let twice = pow-suc 2 place in omega),
-        )
+pub small_exponent : (base n : ℕ) → 2 ≤ base → base ^ n < 2 ^ 128 → n < 128
+small_exponent base n large fits =
+    let either : (n < 128) ⊎ (128 ≤ n) = grind in
+    elim either [
+      | inl small ↦ small
+      | inr far ↦
+        let more = two-pow-le-two-pow 128 n far in let above = pow-le-pow_left large n in omega
     ]
 
-pub highest_place : (bits x : ℕ) → 0 < x → x < 2 ^ bits
-    → (leading_zeros bits x < bits) × IsHighest (bits - 1 - leading_zeros bits x) x
-highest_place bits x positive fits =
-    let (place, count, is) = highest bits x positive fits in
-    (omega, subst (λ it. IsHighest it x) (let same : place ≡ bits - 1 - leading_zeros bits x = omega in same) is)
+-- ---- Powers of two
 
-pub high_half : (x place : ℕ)
-    → IsHighest place (x / 2 ^ 64) → IsHighest (place + 64) x
-high_half x place is = let split = pow-add 2 place 64 in (omega, omega)
+from_test : (x : ℕ) → 0 < x → bit_and x (x - 1) ≡ 0 → IsPowerOfTwo x
+from_test = bin_ind (λ x. 0 < x → bit_and x (x - 1) ≡ 0 → IsPowerOfTwo x) (λ never _. absurd omega) step
+  where
+    step : (x : ℕ)
+        → (0 < x / 2 → bit_and (x / 2) (x / 2 - 1) ≡ 0 → IsPowerOfTwo (x / 2))
+        → 0 < x → bit_and x (x - 1) ≡ 0 → IsPowerOfTwo x
+    step x below positive clear =
+        let parts = bit_and_step x (x - 1) in
+        let either : (x % 2 ≡ 0) ⊎ (x % 2 ≡ 1) = grind in
+        elim either [
+          | inl even ↦
+            let half : (x - 1) / 2 ≡ x / 2 - 1 = omega in
+            let same = ap (bit_and (x / 2)) half in
+            let it = below omega omega in
+            (suc it.0, let power = it.1 in let next = pow-suc 2 it.0 in omega)
+          | inr odd ↦
+            let half : (x - 1) / 2 ≡ x / 2 = omega in
+            let same = ap (bit_and (x / 2)) half ∙ bit_and_self (x / 2) in
+            (0, omega)
+        ]
 
-pub low_bit : (n : ℕ) → bit_and n 1 ≡ n % 2
-low_bit n = bit_and-two-pow-sub-one 1 n
+pub power_of_two_test : (x : ℕ)
+    → ((0 < x) × (bit_and x (x - 1) ≡ 0) × IsPowerOfTwo x)
+      ⊎ (¬ ((0 < x) × (bit_and x (x - 1) ≡ 0)) × ¬ IsPowerOfTwo x)
+power_of_two_test x =
+    let either : ((0 < x) × (bit_and x (x - 1) ≡ 0)) ⊎ ¬ ((0 < x) × (bit_and x (x - 1) ≡ 0)) = grind in
+    elim either [
+      | inl holds ↦ inl (holds.0, holds.1, from_test x holds.0 holds.1)
+      | inr fails ↦ inr (fails, λ power. fails (
+          let positive = two-pow-pos power.0 in let is = power.1 in omega,
+          ap (λ it. bit_and it (it - 1)) power.1
+          ∙ bit_and-two-pow-sub-one power.0 (2 ^ power.0) ∙ mod_self (2 ^ power.0)))
+    ]
 
--- What `1 << place` gives.
-pub one_shifted : (place bits : ℕ) → place < bits → 1 * 2 ^ place % 2 ^ bits ≡ 2 ^ place
-one_shifted place bits inside =
-    let once : 1 * 2 ^ place ≡ 2 ^ place = omega only in
-    ap (λ it. it % 2 ^ bits) once ∙ mod-eq_of_lt (two-pow-lt-two-pow place bits inside)
+pub next_power : (bits x n : ℕ)
+    → 0 < bits
+    → 2 ^ n ≤ x - 1
+    → x - 1 < 2 ^ n * 2
+    → (n < bits - 1 → IsNextPowerOfTwo x (1 * 2 ^ (n + 1) % 2 ^ bits)) × (bits - 1 ≤ n → 2 ^ bits / 2 < x)
+next_power zero x n never _ _ = absurd omega
+next_power (suc less) x n _ low high =
+    let next : 2 ^ (n + 1) ≡ 2 ^ n * 2 = ap (λ it. 2 ^ it) (let goal : n + 1 ≡ suc n = omega in goal) ∙ pow-suc 2 n in
+    let positive = two-pow-pos n in
+    (
+      λ fits.
+        let small = two-pow-lt-two-pow (n + 1) (suc less) omega in
+        let whole : 1 * 2 ^ (n + 1) % 2 ^ suc less ≡ 1 * 2 ^ (n + 1) = mod-eq_of_lt omega in
+        ((n + 1, omega), omega, omega),
+      λ far. let more = two-pow-le-two-pow less n omega in let top = pow-suc 2 less in omega,
+    )
+
+pub ruleset more = (auto, small_exponent)

@@ -1,607 +1,924 @@
--- Copyright (c) 2026 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Fuglede–Putnam–Rosenblum theorem
+-- # Gelfand Duality
 --
--- Let `A` be a C⋆-algebra, and let `a b x : A`. The Fuglede–Putnam–Rosenblum theorem states that
--- if `a` and `b` are normal and `x` intertwines `a` and `b` (i.e., `SemiconjBy x a b`, that is,
--- `x * a ≡ b * x`), then `x` also intertwines `star a` and `star b`. Fuglede's original result
--- [fuglede1950] was for `a ≡ b` (i.e., if `x` commutes with `a`, then `x` also commutes with
--- `star a`), and Putnam [putnam1951] extended it to intertwining elements.
+-- The `WeakDual.gelfand_transform` is an algebra homomorphism from a topological `𝕜`-algebra `A` to
+-- `(WeakDual.character_space 𝕜 A) →ᶜ 𝕜`. In the case where `A` is a commutative complex Banach
+-- algebra, then the Gelfand transform is actually spectrum-preserving
+-- (`spectrum-gelfand_transform-eq`). Moreover, when `A` is a commutative C⋆-algebra over `ℂ`, then
+-- the Gelfand transform is a surjective isometry, and even an equivalence between C⋆-algebras.
 --
--- Rosenblum [rosenblum1958] later gave the elementary proof formalized here using Liouville's
--- theorem which proceeds as follows. Consider the map `f : ℂ → A` given by
--- `λ z. exp (z • star b) * x * exp (z • star (- a))`.
--- When `x` intertwines `a` and `b` (i.e., `SemiconjBy x a b`), then it also intertwines
--- `exp (star z • a)` and `exp (star z • b)`. Then the map `f` can be realized as `λ z. u * x * v`
--- for fixed unitaries `u` and `v`. In fact, `u ≡ exp (I • ℕ# 2 • ℑ (z • star b))` and
--- `v ≡ exp (I • ℕ# 2 • ℑ (star z • a))`; it is here that normality of `a` and `b` is used to ensure
--- that `exp (star z • a) * exp (- star (z • a)) ≡ exp (I • ℕ# 2 • ℑ (star z • a))` and likewise for
--- `b`. Therefore `‖ f z ‖ ≡ ‖ x ‖` for all `z`, and since `f` is clearly entire, by Liouville's
--- theorem, `f` is constant. Evaluating at `z ≡ 𝟘` proves that `f z ≡ x` for all `z`. Therefore,
--- `exp (z • star b) * x ≡ x * exp (z • star a)`. Differentiating both sides and evaluating at
--- `z ≡ 𝟘` proves that `star b * x ≡ x * star a`, as desired.
+-- Consider the contravariant functors between compact Hausdorff spaces and commutative unital
+-- C⋆algebras F : Cpct → CommCStarAlg, X ↦ C(X, ℂ), and G : CommCStarAlg → Cpct, A ↦
+-- `WeakDual.character_space ℂ A`, whose actions on morphisms are given by
+-- `WeakDual.CharacterSpace.comp_continuous_map` and `ContinuousMap.comp_star_alg_hom'`,
+-- respectively.
 --
--- In a follow-up paper, Cater [cater1961] proved a number of related results using similar
--- techniques. We include one of these below, `IsStarNormal.iff_forall_exp-mul-exp-mem-unitary`, but
--- the proof is independent of the Fuglede–Putnam–Rosenblum theorem.
+-- Then `η₁ : id → F ∘ G = gelfand_star_transform` and
+-- `η₂ : id → G ∘ F = WeakDual.CharacterSpace.homeo_eval` are the natural isomorphisms implementing
+-- **Gelfand Duality**, i.e., the (contravariant) equivalence of these categories.
 --
--- ## Main results
+-- ## Main definitions
 --
--- + `fuglede_putnam_rosenblum`: If `a` and `b` are normal elements in a C⋆-algebra `A` which
---   are interwined by `x` (i.e., `SemiconjBy x a b`, that is, `x * a ≡ b * x`), then `star a` and
---   `star b` are also intertwined by `x`.
--- + `IsStarNormal.iff_forall_exp-mul-exp-mem-unitary`: A characterization of normal elements in a
---   C⋆-algebra in terms of exponentials.
+-- * `Ideal.to_character_space` : constructs an element of the character space from a maximal ideal
+--   in a commutative complex Banach algebra
+-- * `WeakDual.CharacterSpace.comp_continuous_map`: The functorial map taking `ψ : A →⋆ₐ⟨ 𝕜 ⟩ B` to
+--   a continuous function `WeakDual.character_space 𝕜 B → WeakDual.character_space 𝕜 A` given by
+--   pre-composition with `ψ`.
 --
--- ## References
+-- ## Main statements
 --
--- + [fuglede1950] Bent Fuglede, "A commutativity theorem for normal operators"
--- + [putnam1951] C. R. Putnam, "On normal operators in Hilbert space"
--- + [rosenblum1958] M. Rosenblum, "On a theorem of Fuglede and Putnam"
--- + [cater1961] S. Cater, "Observations on a paper by Rosenblum"
+-- * `spectrum-gelfand_transform-eq` : the Gelfand transform is spectrum-preserving when the algebra
+--   is a commutative complex Banach algebra.
+-- * `gelfand_transform-Isometry` : the Gelfand transform is an isometry when the algebra is a
+--   commutative (unital) C⋆-algebra over `ℂ`.
+-- * `gelfand_transform-Bijective` : the Gelfand transform is bijective when the algebra is a
+--   commutative (unital) C⋆-algebra over `ℂ`.
+-- * `gelfand_star_transform_naturality`: The `gelfand_star_transform` is a natural isomorphism
+-- * `WeakDual.CharacterSpace.homeo_eval_naturality`: This map implements a natural isomorphism
+--
+-- ## Tags
+--
+-- Gelfand transform, character space, C⋆-algebra
 
-use mathlib.Algebra.Algebra.Defs.IsScalarTower
-from mathlib.Algebra.Algebra.Unitization use Unitization-coded, Unitization-is_star_normal
-use mathlib.Algebra.Algebra.Unitization.Unitization
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Group.Commute.Defs use Commute-has_refl, Commute-has_symm
-from mathlib.Algebra.Group.Invertible.Defs use inv_of-mul_cancel_right'
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
-use mathlib.Algebra.Module.Defs.Module
-use mathlib.Algebra.Module.Rat.HasUniqueDiv
-from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_ring
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHomClass
+from mathlib.Algebra.Algebra.NonUnitalHom use
+    AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class, AlgHom-non_unital_alg_hom_class
+from mathlib.Algebra.Algebra.Spectrum.Basic use resolvent_set, spectrum, spectrum-zero-eq
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-coded
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+use mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra
+from mathlib.Algebra.Algebra.Unitization use
+    Unitization, Unitization-algebra, Unitization-coded, Unitization-has_add, Unitization-has_mul,
+    Unitization-has_zero, Unitization-non_assoc_semiring, Unitization-semiring
+use mathlib.Algebra.Field.Defs.Field
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+use mathlib.Algebra.Ring.Commute.Commute
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.Algebra.Star.NonUnitalSubalgebra use
-    NonUnitalStarSubalgebra-set_like-sort, NonUnitalStarSubalgebra-to_non_unital_ring
+    NonUnitalStarSubalgebra-coded, NonUnitalStarSubalgebra-non_unital_subring_class,
+    NonUnitalStarSubalgebra-set_like, NonUnitalStarSubalgebra-smul_mem_class,
+    NonUnitalStarSubalgebra-star_mem_class
 use mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra
-from mathlib.Algebra.Star.Pointwise use Set-involutive_star
-from mathlib.Algebra.Star.SelfAdjoint use
-    IsStarNormal, IsStarNormal-mere, self_adjoint-has_smul_scalar,
-    self_adjoint-module_subtype_mem_add_subgroup, star_comm_self
+from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjoint, IsSelfAdjointᵖ, IsStarNormal
+from mathlib.Algebra.Star.StarAlgHom use
+    StarAlgEquiv-fun_like-coe, StarAlgHom-alg_hom_class, StarAlgHom-coded, StarAlgHom-fun_like,
+    StarAlgHom-fun_like-coe, StarAlgHom-non_unital_ring_hom_class, StarAlgHom-star_hom_class,
+    ◌→⋆ₐ⟨◌⟩◌, ◌≃⋆ₐ⟨◌⟩◌
+use mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv
+use mathlib.Algebra.Star.StarAlgHom.StarAlgHom
+use mathlib.Algebra.Star.StarRingHom.StarRingEquiv
 from mathlib.Algebra.Star.Subalgebra use
-    StarSubalgebra-coded, StarSubalgebra-set_like, StarSubalgebra-set_like-sort,
-    StarSubalgebra-subring_class
-use mathlib.Algebra.Star.Subalgebra.StarAlgebra
-from mathlib.Algebra.Star.Unitary use unitary
-use mathlib.Algebra.Star.Unitary.Unitary
+    StarSubalgebra, StarSubalgebra-coded, StarSubalgebra-complete_lattice,
+    StarSubalgebra-partial_order
 from mathlib.Analysis.CStarAlgebra.Basic use
     CStarRing-to_normed_star_group, NormedStarGroup-to_continuous_star
 use mathlib.Analysis.CStarAlgebra.Basic.CStarRing
 from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra, CStarAlgebra-to_complete_space, CStarAlgebra-to_cstar_ring,
+    CStarAlgebra-to_complete_space, CStarAlgebra-to_cstar_ring,
     CStarAlgebra-to_non_unital_cstar_algebra, CStarAlgebra-to_normed_algebra,
-    CStarAlgebra-to_normed_ring, CStarAlgebra-to_star_module, CStarAlgebra-to_star_ring,
-    CommCStarAlgebra-to_non_unital_comm_cstar_algebra, CommCStarAlgebra-to_normed_comm_ring,
-    NonUnitalCStarAlgebra, NonUnitalCStarAlgebra-to_is_scalar_tower,
-    NonUnitalCStarAlgebra-to_non_unital_normed_ring, NonUnitalCStarAlgebra-to_normed_space,
-    NonUnitalCStarAlgebra-to_smul_comm_class, NonUnitalCStarAlgebra-to_star_module,
-    NonUnitalCStarAlgebra-to_star_ring, NonUnitalCommCStarAlgebra-to_non_unital_cstar_algebra
-from mathlib.Analysis.CStarAlgebra.Exponential use self_adjoint-exp_unitary
-from mathlib.Analysis.CStarAlgebra.Unitization use Unitization-cstar_algebra
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
-from mathlib.Analysis.Complex.Basic use NormedAlgebra-complex_to_real
-use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
-use mathlib.Basic.Complex.Basic.Complex
+    CStarAlgebra-to_normed_ring, CStarAlgebra-to_star_ring, CommCStarAlgebra,
+    CommCStarAlgebra-to_cstar_algebra, CommCStarAlgebra-to_normed_comm_ring,
+    Complex-comm_cstar_algebra, NonUnitalCStarAlgebra, NonUnitalCStarAlgebra-to_cstar_ring,
+    NonUnitalCStarAlgebra-to_is_scalar_tower, NonUnitalCStarAlgebra-to_non_unital_normed_ring,
+    NonUnitalCStarAlgebra-to_normed_space, NonUnitalCStarAlgebra-to_smul_comm_class,
+    NonUnitalCStarAlgebra-to_star_module, NonUnitalCStarAlgebra-to_star_ring,
+    NonUnitalCommCStarAlgebra, NonUnitalCommCStarAlgebra-to_non_unital_cstar_algebra,
+    NonUnitalCommCStarAlgebra-to_non_unital_normed_comm_ring,
+    NonUnitalStarSubalgebra-non_unital_cstar_algebra
+use mathlib.Analysis.CStarAlgebra.Classes.IsMulCommutative
+from mathlib.Analysis.CStarAlgebra.ContinuousMap use ContinuousMap-cstar_algebra
+use mathlib.Analysis.CStarAlgebra.Fuglede.CStarAlgebra
+from mathlib.Analysis.CStarAlgebra.Spectrum use WeakDual-CharacterSpace-star_hom_class
+from mathlib.Analysis.CStarAlgebra.Unitization use
+    CStarRing-regular_normed_algebra, Unitization-comm_cstar_algebra
+from mathlib.Analysis.Complex.Basic use
+    Complex-densely_normed_field, Complex-normed_field, Complex-proper_space, Complex-rc_like
+from mathlib.Analysis.Normed.Algebra.Basic use
+    WeakDual-CharacterSpace-compact_space_elem_character_space
+from mathlib.Analysis.Normed.Algebra.Spectrum use spectral_radius, spectral_radius-eq_of_unital
+from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+from mathlib.Analysis.Normed.Group.Quotient use
+    Ideal-Quotient-normed_algebra, Ideal-Quotient-normed_comm_ring,
+    Submodule-Quotient-complete_space
+use mathlib.Analysis.Normed.Group.Uniform.AddMonoidHomClass
+use mathlib.Analysis.Normed.Ring.Basic.NonUnitalNormedRing
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+use mathlib.Analysis.Normed.Ring.Units as RingUnits
+from mathlib.Analysis.SpecificLimits.Normed use has_summable_geom_series_of_complete_space
+use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Star use Real-star_ring, Real-trivial_star
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complex_numbers, fields, naturals, normed_groups, real_field, sets, star_rings
-from mathlib.LinearAlgebra.Complex.Module use
-    Module-complex_to_real, StarModule-complex_to_real, imaginary_part, imaginary_part_apply_coe
-use mathlib.LinearAlgebra.Complex.Module.StarModule
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Data.List.Basic.List
+from mathlib.GroupTheory.GroupAction.Hom use DistribMulActionSemiHomClass-to_add_monoid_hom_class
+from mathlib.Instances.Parts.Topology use
+    add_monoids, basics, continuous_maps, lattices, modules, monoids_with_zero, ring_homs, sets,
+    topological_rings
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Defs.Bijective
+use mathlib.Logic.Pairwise.Pairwise
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Algebra-to_smul, CommRing-to_comm_monoid, Commute, Commuteᵖ,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, InvOneClass-to_inv, InvolutiveNeg-to_neg,
-    IsMulCommutative, LinearMap-fun_like-coe, Module, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MonoidWithZero-to_monoid, MulOne-to_mul,
-    MulOne-to_one, NSMul-to_smul, NegZeroClass-to_neg, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalRing-to_non_unital_semiring, Ring,
-    Ring-to_add_comm_group, Ring-to_non_assoc_ring, RingHom-fun_like-coe, SMulZeroClass-to_smul,
-    SemiconjBy, SemiconjByᵖ, Semifield-to_comm_semiring, Semigroup-to_mul,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, Submonoid-set_like, Submonoid-set_like-sort,
-    add-mul, add-neg_cancel, add_comm, mul-add, mul-inv_cancel₀, mul-neg, mul-one, mul_assoc,
-    neg-mul, neg-neg, neg-smul, nsmul_right_Injective, one-mul, one-smul, smul-neg, smul-smul, star,
-    star-mul, star-neg, star-smul, star-star, star_trivial, sub-eq-add-neg, sub-eq-zero, sub-zero,
-    two-ne-zero, zero-smul, #◌
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_one,
+    AddZero-to_add, AddZero-to_zero, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe,
+    AlgHom-ring_hom_class, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
+    CommSemiring-to_semiring, Commute, Distrib-to_mul, DivisionSemiring-to_group_with_zero,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    GroupWithZero-to_monoid_with_zero, HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided,
+    InvolutiveStar-to_star, IsDomain-to_is_cancel_mul_zero, IsDomain-to_nontrivial, IsUnit,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommRing-to_non_unital_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing-to_non_unital_non_assoc_ring,
+    NonUnitalRing-to_non_unital_semiring, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    RingHomClass, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, StarAddMonoid-to_involutive_star, StarRing,
+    StarRing-to_star_add_monoid, StarRing-to_star_mul, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule-set_like,
+    SubtractionMonoid-to_sub_neg_zero_monoid, algebra_map, bot-eq-zero', distrib_of_semiring,
+    is_domain_of_semifield, map-add, map-mul, map-star, map-sub, map-zero, mul-neg, mul-one,
+    mul_zero_class_of_semiring, neg-eq-zero, sq, star, sub-eq-add-neg, sub-eq-zero, zero-ne-one, ∑∈,
+    ◌→ₐ⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    Complex-coded, Complex-field, DenselyNormedField-to_nontrivially_normed_field,
+    DenselyNormedField-to_normed_field, EnnReal-coded, NnReal-coded, NnReal-linear_order,
+    NnReal-order_bot, NnReal-partial_order, NnReal-semilattice_sup, NnReal-semiring,
+    NonUnitalNormedCommRing-to_non_unital_comm_ring,
+    NonUnitalNormedCommRing-to_non_unital_seminormed_comm_ring, NonUnitalNormedRing-to_metric_space,
     NonUnitalNormedRing-to_non_unital_ring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAlgebra, NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
-    NormedField-to_normed_division_ring, NormedRing-to_metric_space,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_norm, NormedRing-to_ring,
-    NormedRing-to_seminormed_ring, NormedSpace-to_module, PolynormableSpace-continuous_smul,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, RcLike-to_star_ring,
-    Real-densely_normed_field, Real-field, Real-has_nat_cast, Real-rc_like,
-    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_non_unital_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, is_normable_space,
-    mem-sphere_iff_norm, normed_algebra_rat, polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖,
-    ↑ℂ◌, ◌•ℝ◌
+    NonUnitalNormedRing-to_norm, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
+    NontriviallyNormedField-to_normed_field, NormMulClass-to_no_zero_divisors, NormedAlgebra,
+    NormedAlgebra-id, NormedAlgebra-to_algebra, NormedCommRing, NormedCommRing-to_comm_ring,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedRing, NormedRing-to_non_unital_normed_ring,
+    NormedRing-to_ring, NormedRing-to_seminormed_ring, NormedSpace-to_is_bounded_smul,
+    NormedSpace-to_module, RcLike, RcLike-continuous_star, RcLike-to_complete_space,
+    RcLike-to_densely_normed_field, RcLike-to_star_ring, Real-has_max,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_nnnorm,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, nnnorm, nnnorm-zero, norm, norm-neg, ℂ, ‖◌‖, ‖◌‖₊, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, SMul, ap, ap₂, dec, fun_ext, in_eq, obtain, or_elim, refl, subst, sym, ℕ, ∃, 𝟘, 𝟙, -◌,
-    ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, ◌•⟨◌⟩◌, ｛◌，◌｝ˢ
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.SolverAdapter.Vectors use vectors
-use mathlib.Topology.MetricSpace.Bounded.Metric
-use std.Logic.Iff
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
+    Coded, El, Nonempty, ap, ap₂, dec, enc, in_all, in_eq, in_ex, max, obtain, or_inl, or_inr,
+    out_eq, out_not, refl, subst, suppose_not, sym, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌,
+    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Bijective, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Equiv-equiv_like-coe,
+    Finset, Finset-has_insert, Finset-set_like, Nontrivial, OrderIso-fun_like-coe, OrderTop-to_top,
+    Pairwise, Set, classical_eq, le_antisymm, le_rfl, ⊤, ◌on◌, ⟦◌⟧⟨◌⟩, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ,
+    ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    CompactSpace, CompleteSpace, ContinuousAdd, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, IsClosed, IsSemitopologicalSemiring-to_continuous_add,
+    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
+    PseudoMetricSpace-to_uniform_space, Subtype-topological_space, T2Space, TopologicalSpace,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
+    continuous-Subtype-val, separately_continuous_mul_of_continuous_mul, to_continuous_map, ◌→ᶜ◌
+from mathlib.RingTheory.Ideal.Nonunits use nonunits, zero-mem-nonunits
+from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-field
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-has_quotient_ring
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.Module.Spaces.CharacterSpace use
+    WeakDual-CharacterSpace-alg_hom_class, WeakDual-CharacterSpace-fun_like,
+    WeakDual-CharacterSpace-fun_like-coe
+from mathlib.Topology.Algebra.Module.Spaces.WeakBilin use WeakBilin
+from mathlib.Topology.Algebra.Module.Spaces.WeakDual use
+    WeakDual, WeakDual-coded, WeakDual-topological_space
+use mathlib.Topology.Algebra.Monoid.ContinuousMul
+use mathlib.Topology.Algebra.MulAction.ContinuousSMul
+from mathlib.Topology.Algebra.NonUnitalStarAlgebra use
+    NonUnitalStarSubalgebra-is_mul_commutative_topological_closure
+from mathlib.Topology.Algebra.Star use star_continuous_map
+from mathlib.Topology.Compactness.CompactlyCoherentSpace use
+    CompactlyCoherentSpace-of_weakly_locally_compact_space
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_compact_space
+from mathlib.Topology.ContinuousMap.Algebra use
+    ContinuousMap-algebra, ContinuousMap-ring, ContinuousMap-semiring
+from mathlib.Topology.ContinuousMap.Compact use
+    ContinuousMap-normed_algebra, ContinuousMap-normed_ring, ContinuousMap-normed_star_group
+from mathlib.Topology.ContinuousMap.Star use
+    ContinuousMap-has_star, ContinuousMap-star_module, ContinuousMap-star_ring
+use mathlib.Topology.Defs.Induced.IsClosedEmbedding
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+from mathlib.Topology.MetricSpace.Isometry use Isometry
+from mathlib.Topology.UniformSpace.CompactConvergence use ContinuousMap-complete_space
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Spectrum.Basic.AlgHom use apply_mem-spectrum
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use
+      coe-range, mem-range, mem-range_self, range
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, to_linear_map
+  unfoldable pub from mathlib.Analysis.Normed.Algebra.Spectrum.AlgHom use to_continuous_linear_map
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use normed_field
+  pub from mathlib.Basic.Complex.Basic.Complex use coded, field
+mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
+  pub from mathlib.Topology.Continuous.Continuous use comp
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Continuous use homeo_of_equiv_compact_to_t2
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Compact.ContinuousMap use norm-add-eq-max
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext
+  pub from mathlib.Topology.ContinuousMap.Star.ContinuousMap use star_apply
+  pub from mathlib.Topology.ContinuousMap.StoneWeierstrass.ContinuousMap use
+      StarSubalgebra-topological_closure-eq-top_of_SeparatesPoints
+  pub from mathlib.Topology.ContinuousMap.Units.ContinuousMap use spectrum-eq-range
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+  unfoldable pub from mathlib.Topology.ContinuousMap.Star.ContinuousMap use comp_star_alg_hom'
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-zero, sum-insert
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Finset.Insert.Finset use induction, mem-insert
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup, sup-empty, sup-insert
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 
-mod Bornology where
-  pub mod IsBounded where
-    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use subset
+pub mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use is_two_sided
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, exists_le-IsMaximal
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span, span-singleton-ne-top
 
-mod Commute where
-  pub from mathlib.Algebra.Group.Action.Defs.Commute use smul_left, smul_right
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use semiconj_by, symm, symm_iff
-  pub from mathlib.Algebra.Group.Semigroup.Commute use iff_eq
-  pub from mathlib.Algebra.Ring.Commute.Commute use neg_right
+  pub mod Quotient where
+    pub from mathlib.Analysis.Normed.Group.Quotient.Ideal.Quotient use
+        normed_algebra, normed_comm_ring
+    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use field
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq-zero_iff_mem
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mkₐ
 
-mod Differentiable where
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.Differentiable use fun-mul, mul-const
-  pub from mathlib.Analysis.Complex.Liouville.Differentiable use apply_eq_apply_of_IsBounded
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.Differentiable use exp-smul-const
-
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, unique
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul, mul-const
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.HasDerivAt use
-      exp-smul-const, exp-smul-const'
+pub mod IsSelfAdjoint where
+  pub from mathlib.Algebra.Star.BigOperators.IsSelfAdjoint use sum
+  pub from mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint use
+      Commute-of_mul-eq-zero, is_star_normal, neg, star-mul_self
+  pub from mathlib.Analysis.CStarAlgebra.Spectrum.IsSelfAdjoint use spectral_radius-eq-nnnorm
 
 pub mod IsStarNormal where
-  pub from mathlib.Algebra.Star.SelfAdjoint.IsStarNormal use iff
+  pub from mathlib.Algebra.Star.SelfAdjoint.IsStarNormal use neg
 
-mod NormedAlgebra where
-  pub from mathlib.Analysis.Complex.Basic.NormedAlgebra use complex_to_real
-  pub from mathlib.Analysis.Normed.Module.Basic.NormedAlgebra use restrict_scalars, to_normed_space
+mod Isometry where
+  pub from mathlib.Analysis.Normed.Group.Uniform.Isometry use norm-map_of_map-zero
+  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use comp, injective, is_closed_embedding
 
-pub mod SemiconjBy where
-  pub from mathlib.Algebra.Group.Action.Defs.SemiconjBy use smul_right
-  pub from mathlib.Algebra.Group.Semigroup.SemiconjBy use eq, fold
-  pub from mathlib.Analysis.Normed.Algebra.Exponential.SemiconjBy use exp-neg-mul-mul-exp-eq_self
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+
+mod NnReal where
+  pub from mathlib.Analysis.Real.Sqrt.NnReal use sqrt, sqrt-sq
+  pub from mathlib.Basic.NnReal.Defs.NnReal use canonically_ordered_add, eq
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+
+mod NonUnitalStarSubalgebra where
+  pub from mathlib.Analysis.CStarAlgebra.Classes.NonUnitalStarSubalgebra use
+      non_unital_cstar_algebra
+  pub from mathlib.Topology.Algebra.NonUnitalStarAlgebra.NonUnitalStarSubalgebra use
+      IsClosed-topological_closure, is_mul_commutative_topological_closure, le-topological_closure,
+      topological_closure
+
+mod NormedRing where
+  pub from mathlib.Analysis.Normed.Algebra.GelfandFormula.NormedRing use
+      alg_equiv_complex_of_complete, alg_equiv_complex_of_complete_symm_apply
+  pub from mathlib.Analysis.Normed.Ring.Basic.NormedRing use to_non_unital_normed_ring
 
 pub mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  pub from mathlib.Logic.Pairwise.Set use Pairwise
-  pub from mathlib.Logic.Pairwise.Set.Pairwise use «unfold» as Pairwise-unfold
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Insert.Set use eq_of_mem-singleton, mem-insert_iff, mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
   unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Pairwise where
-    pub from mathlib.Algebra.Star.NonUnitalSubalgebra.Set.Pairwise use Commute-union-star_self_iff
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use pair_of_symm_of_refl
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use some, some-mem
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod SeparatesPoints where
+    pub from mathlib.Logic.Function.Basic.Set.SeparatesPoints use fold
 
--- The map `exp_mul_mul_exp a b x : ℂ → A` given by
--- `λ z. exp (z • star b) * x * exp (z • star (- a))` for fixed `a b x : A`.
-unfoldable pub exp_mul_mul_exp {ℓ} :
-    {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ → A → (b x : A) (z : ℂ) → A
-exp_mul_mul_exp a b x z = NormedSpace.exp (z • star b) * x * NormedSpace.exp (z • star (- a))
+mod StarSubalgebra where
+  pub from mathlib.Algebra.Star.Subalgebra.StarSubalgebra use coe-to_subalgebra, top-to_subalgebra
+  pub from mathlib.Topology.Algebra.StarSubalgebra.StarSubalgebra use
+      le-topological_closure, topological_closure_minimal
 
-pub mod SemiconjBy where
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ {a b x : A} ⦃sna : IsStarNormal a⦄
-      ⦃snb : IsStarNormal b⦄ (h : SemiconjBy x a b) where
-    exp_mul_mul_exp-eq-exp_unitary-mul-mul-exp_unitary : (z : ℂ)
-        → exp_mul_mul_exp a b x z
-          ≡ (self_adjoint-exp_unitary (
-              # 2
-              •⟨ self_adjoint-has_smul_scalar ⦃smulRA = _⦄
-                  ⦃smRA = StarModule.complex_to_real {E = A}⦄ ⟩
-                ⟦ imaginary_part {A = A} ⟧ (z • star b))).0
-            * x
-            * (self_adjoint-exp_unitary (
-                # 2
-                •⟨ self_adjoint-has_smul_scalar ⦃smulRA = _⦄
-                    ⦃smRA = StarModule.complex_to_real {E = A}⦄ ⟩
-                  ⟦ imaginary_part {A = A} ⟧ (star z • a))).0
-    unfolding exp_mul_mul_exp self_adjoint-exp_unitary
-    exp_mul_mul_exp-eq-exp_unitary-mul-mul-exp_unitary z =
-        step
-        ∙ ap₂ (λ u' v. NormedSpace.exp u' * x * NormedSpace.exp v)
-            (sym (
-              ap (λ t. Complex.I • (◌•ℝ◌ ⦃smulα = sm⦄ (# 2) t))
-                (imaginary_part_apply_coe (z • star b))
-              ∙ g _ _ _ (unfold DFunLike.coe in two)
-              ∙ sub-eq-add-neg _ _
-              ∙ ap (λ t. z • star b + - t)
-                  (star-smul z (star b) ∙ ap (λ t. star z • t) (star-star b))))
-            (sym (
-              ap (λ t. Complex.I • (◌•ℝ◌ ⦃smulα = sm⦄ (# 2) t))
-                (imaginary_part_apply_coe (star z • a))
-              ∙ g _ _ _ (unfold DFunLike.coe in two)
-              ∙ sub-eq-add-neg _ _
-              ∙ ap (λ t. star z • a + - t)
-                  (star-smul (star z) a ∙ ap (λ t. t • star a) (star-star z))))
-      where
-        sm : SMul ℝ A
-        sm = NormedAlgebra.complex_to_real.to_smul
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use has_quotient
 
-        two : ↑ℂ (#◌ 2) * ↑ℂ ((#◌ 2) ⁻¹) ≡ 𝟙
-        two =
-            sym (Complex.of_real-mul (#◌ 2) ((#◌ 2) ⁻¹))
-            ∙ ap ↑ℂ◌ (mul-inv_cancel₀ (OfNat.of_nat-ne-zero 2))
-            ∙ Complex.of_real-one
+  pub mod Quotient where
+    pub from mathlib.Analysis.Normed.Group.Quotient.Submodule.Quotient use complete_space
 
-        sc : (c d : ℂ) → c * d ≡ 𝟙 → Complex.I * (c * (- Complex.I * d)) ≡ 𝟙
-        sc c d e =
-            let r : Complex.I * (c * (- Complex.I * d)) ≡ - (Complex.I * Complex.I) * (c * d) =
-              by_ring (reify terms) tt in
-            r ∙ rw (Complex.I-mul-I, e) (by_ring (reify terms) tt)
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
 
-        g : (c d : ℂ) (v : A) → c * d ≡ 𝟙 → Complex.I • (c • (- Complex.I • (d • v))) ≡ v
-        g c d v e = rw (smul-smul (- Complex.I) d v, smul-smul c (- Complex.I * d) v,
-            smul-smul Complex.I (c * (- Complex.I * d)) v, sc c d e, one-smul ℂ v)
+mod Unitization where
+  pub from mathlib.Algebra.Algebra.Unitization.Unitization use inr, inr-add, inr-mul, inr-zero
+  pub from mathlib.Analysis.Normed.Algebra.Unitization.Unitization use Isometry-inr
 
-        s : NormedSpace.exp (- (star z • b)) * x * NormedSpace.exp (star z • a) ≡ x
-        s =
-            exp-neg-mul-mul-exp-eq_self
-              ⦃alg𝔸 = NormedAlgebra.restrict_scalars ℚ ℂ A
-                ⦃alg𝕜𝕜' = normed_algebra_rat ⦃alg𝕜 = RcLike-to_normed_algebra⦄⦄⦄
-              (smul_right h (star z))
+pub mod WeakDual where
+  pub from mathlib.Topology.Algebra.Module.Spaces.CharacterSpace.WeakDual use
+      character_space, gelfand_transform_apply_apply
+  pub from mathlib.Topology.Algebra.Module.Spaces.WeakDual.WeakDual use
+      Continuous-of_Continuous-eval, coded, eval-Continuous, topological_space
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.CharacterSpace.WeakDual use
+      gelfand_transform
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.WeakDual.WeakDual use unwrap, wrap
 
-        c1 : Commute (z • star b) (- (star z • b))
-        c1 = Commute.symm_iff.0 (
-            Commute.smul_right
-              (Commute.symm_iff.0 (Commute.neg_right (Commute.smul_right star_comm_self (star z))))
-              z)
+  pub mod CharacterSpace where
+    pub from mathlib.Topology.Algebra.Module.Spaces.CharacterSpace.WeakDual.CharacterSpace use
+        ext, fun_like
+    unfoldable pub from mathlib.Analysis.Normed.Algebra.Spectrum.WeakDual.CharacterSpace use
+        equiv_alg_hom
+    unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.CharacterSpace.WeakDual.CharacterSpace use
+        to_alg_hom, to_non_unital_alg_hom
+    unfoldable pub from mathlib.Topology.ContinuousMap.Ideals.WeakDual.CharacterSpace use
+        continuous_map_eval, homeo_eval
 
-        c2 : Commute (star z • a) (- (z • star a))
-        c2 = Commute.symm_iff.0 (
-            Commute.smul_right
-              (Commute.symm_iff.0 (Commute.neg_right
-                  (Commute.smul_right (Commute.symm_iff.0 star_comm_self) z)))
-              (star z))
+mod Root where
+  pub from mathlib.Prelude.Base use Nonempty
 
-        step :
-            exp_mul_mul_exp a b x z
-            ≡ NormedSpace.exp (z • star b + - (star z • b))
-              * x
-              * NormedSpace.exp (star z • a + - (z • star a))
-        step =
-            let p = NormedSpace.exp (z • star b) in
-            let q = NormedSpace.exp (- (star z • b)) in
-            let r = NormedSpace.exp (star z • a) in
-            let w = NormedSpace.exp (- (z • star a)) in
-            ap (λ y. p * y * NormedSpace.exp (z • star (- a))) (sym s)
-            ∙ ap (λ t. p * (q * x * r) * NormedSpace.exp t)
-                (ap (z •◌) (star-neg a) ∙ smul-neg z (star a))
-            ∙ ap (◌* w) (sym (mul_assoc p (q * x) r) ∙ ap (◌* r) (sym (mul_assoc p q x)))
-            ∙ mul_assoc (p * q * x) r w
-            ∙ ap₂ (λ u v. u * x * v)
-                (sym (
-                  NormedSpace.exp-add_of_Commute
-                    ⦃alg𝔸 = NormedAlgebra.restrict_scalars ℚ ℂ A
-                      ⦃alg𝕜𝕜' = normed_algebra_rat ⦃alg𝕜 = RcLike-to_normed_algebra⦄⦄⦄
-                    c1))
-                (sym (
-                  NormedSpace.exp-add_of_Commute
-                    ⦃alg𝔸 = NormedAlgebra.restrict_scalars ℚ ℂ A
-                      ⦃alg𝕜𝕜' = normed_algebra_rat ⦃alg𝕜 = RcLike-to_normed_algebra⦄⦄⦄
-                    c2))
+  pub mod Nonempty where
+    pub from mathlib.Base.Primitives.Nonempty use intro
 
-    exp_mul_mul_exp-const : (z : ℂ) → exp_mul_mul_exp a b x z ≡ x
-    unfolding Set.Unwrapᵖ Set.range exp_mul_mul_exp ◌∈ᵖ◌ ◌≤ᵖ◌
-    exp_mul_mul_exp-const z =
-        let step : exp_mul_mul_exp a b x 𝟘 ≡ x =
-          ap₂ (λ u v. u * x * v) (ap NormedSpace.exp (zero-smul ℂ (star b)) ∙ NormedSpace.exp-zero)
-            (ap NormedSpace.exp (zero-smul ℂ (star (- a))) ∙ NormedSpace.exp-zero)
-          ∙ mul-one (𝟙 * x)
-          ∙ one-mul x in
-        Differentiable.apply_eq_apply_of_IsBounded
-          (Differentiable.fun-mul
-            (Differentiable.mul-const (Differentiable.exp-smul-const ℂ (star b)) x)
-            (Differentiable.exp-smul-const ℂ (star (- a))))
-          (Bornology.IsBounded.subset (Metric.IsBounded-sphere {x = 𝟘} {r = ‖ x ‖}) (
-            dec (
-              Set.Subset.fold λ y hy.
-                let ex : ∃ λ (w : ℂ). exp_mul_mul_exp a b x w ≡ y = dec hy in
-                obtain ex λ w e. mem-sphere_iff_norm.1 (
-                  ap (λ t. ‖ t ‖)
-                    (sub-zero y
-                      ∙ sym e
-                      ∙ SemiconjBy.exp_mul_mul_exp-eq-exp_unitary-mul-mul-exp_unitary w)
-                  ∙ nm (self_adjoint-exp_unitary _) (self_adjoint-exp_unitary _)))))
-          z 𝟘
-        ∙ step
-      where
-        nm : (U V : ↥ unitary A) → ‖ U.0 * x * V.0 ‖ ≡ ‖ x ‖
-        nm U V = CStarRing.norm-mul-coe-unitary (U.0 * x) V ∙ CStarRing.norm-coe-unitary-mul U x
+pub mod Ideal where
+  -- Every maximal ideal in a commutative complex Banach algebra gives rise to a character on that
+  -- algebra. In particular, the character, which may be identified as an algebra homomorphism due
+  -- to `WeakDual.CharacterSpace.equiv_alg_hom`, is given by the composition of the quotient map and
+  -- the Gelfand-Mazur isomorphism `NormedRing.alg_equiv_complex_of_complete`.
+  unfoldable pub to_character_space {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedCommRing A⦄ ⦃algA : NormedAlgebra ℂ A⦄
+      ⦃cplA : CompleteSpace A⦄ (I : Ideal A) ⦃maxI : IsMaximal I⦄
+      → ↥ (WeakDual.character_space ℂ A)
+  to_character_space {A} I =
+      let instance imaxI = RingUnits.Ideal.IsMaximal.is_closed {I = I} in
+      ⟦ Equiv.symm (WeakDual.CharacterSpace.equiv_alg_hom {𝕜 = ℂ} {A = A}) ⟧ (
+        AlgHom.comp
+          (AlgEquiv.to_alg_hom (AlgEquiv.symm
+              (NormedRing.alg_equiv_complex_of_complete λ _. IsUnit.iff_ne-zero)))
+          (Quotient.mkₐ ℂ I))
 
-    star_right_of_unital : SemiconjBy x (star a) (star b)
-    unfolding SemiconjByᵖ exp_mul_mul_exp
-    star_right_of_unital =
-        let instance i =
-          NormedAlgebra.restrict_scalars ℚ ℂ A
-            ⦃alg𝕜𝕜' = normed_algebra_rat ⦃alg𝕜 = RcLike-to_normed_algebra⦄⦄ in
-        let k : (z : ℂ) → x * NormedSpace.exp (z • star a) ≡ NormedSpace.exp (z • star b) * x = λ z.
-          sym (ap (◌* NormedSpace.exp (z • star a)) (SemiconjBy.exp_mul_mul_exp-const z))
-          ∙ ap (λ y. NormedSpace.exp (z • star b) * x * y * NormedSpace.exp (z • star a))
-              (ap (λ y. NormedSpace.exp (z • y)) (star-neg a)
-                ∙ ap NormedSpace.exp (smul-neg z (star a))
-                ∙ sym (NormedSpace.inv_of-exp (z • star a) ⦃invx = NormedSpace.invertible_exp _⦄))
-          ∙ inv_of-mul_cancel_right' _ (NormedSpace.exp (z • star a))
-              {invb = NormedSpace.invertible_exp _} in
-        let t : (c : A) → HasDerivAt (λ (z : ℂ). NormedSpace.exp (z • c)) c 𝟘 = λ c.
-          subst (λ d. HasDerivAt (λ (z : ℂ). NormedSpace.exp (z • c)) d 𝟘)
-            (ap (λ y. NormedSpace.exp y * c) (zero-smul ℂ c)
-              ∙ ap (◌* c) NormedSpace.exp-zero
-              ∙ one-mul c)
-            (HasDerivAt.exp-smul-const c (𝟘)) in
-        in_eq (
-          HasDerivAt.unique (HasDerivAt.const-mul x (t (star a))) (
-            subst (λ f. HasDerivAt f (star b * x) 𝟘) (fun_ext λ z. sym (k z))
-              (HasDerivAt.mul-const (t (star b)) x)))
+  some_eq_of_eq-singleton {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set α) (h : Set.Nonempty s) (z : α)
+      → s ≡ ｛ z ｝ˢ
+      → Set.Nonempty.some h ≡ z
+  some_eq_of_eq-singleton s h z p =
+      Set.eq_of_mem-singleton (subst (λ u. Set.Nonempty.some h ∈ u) p (Set.Nonempty.some-mem h))
 
-pub mod IsStarNormal where
-  -- A characterization of normal elements in a C⋆-algebra in terms of exponentials.
-  pub iff_forall_exp-mul-exp-mem-unitary {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ {a : A}
-      → IsStarNormal a ↔ (
-          (x : ℝ)
-          → NormedSpace.exp (x •⟨ NormedAlgebra.complex_to_real.to_smul ⟩ a)
-              * NormedSpace.exp (- x •⟨ NormedAlgebra.complex_to_real.to_smul ⟩ star a)
-            ∈ unitary A)
-  iff_forall_exp-mul-exp-mem-unitary {A} ⦃algA⦄ {a} =
-      (λ ha x. rw (neg-smul ⦃modRM = md⦄ x (star a)) (g1 _ _ (cm ha x) (sx x)),
-        λ ha.
-          let instance q' = qa in
-          (iff a).1 (
-            (Commute.iff_eq (star a) a).1 (
-              Injective.unfold
-                (nsmul_right_Injective ⦃i = HasUniqueDiv.of_Module_rat A⦄ two-ne-zero) _ _
-                (sub-eq-zero.0 (
-                  sub-eq-add-neg _ _
-                  ∙ alg a (star a)
-                  ∙ sym (sub-eq-add-neg _ _)
-                  ∙ sub-eq-zero.1 (
-                      sym (h₂ (- a) (star a))
-                      ∙ ap (λ f. deriv ⦃mod𝕜F = md⦄ (deriv ⦃mod𝕜F = md⦄ f) 𝟘)
-                          (fun_ext λ x.
-                            g2 _ _ _ (sx x)
-                              (smul-neg
-                                ⦃dsmMA = DistribMulAction.to_distrib_smul
-                                  ⦃actMA = Module-to_distrib_mul_action ⦃i = md⦄⦄⦄
-                                x a)
-                              (rw (neg-smul ⦃modRM = md⦄ x (star a)) at (ha x)))
-                      ∙ h₂ (star a) (- a)))))))
-    where
-      nC : NormedAlgebra ℂ A
-      nC = CStarAlgebra-to_normed_algebra ⦃i = algA⦄
+  pub to_character_space_apply_eq-zero_of_mem {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedCommRing A⦄ ⦃algA : NormedAlgebra ℂ A⦄
+      ⦃cplA : CompleteSpace A⦄ (I : Ideal A) ⦃maxI : IsMaximal I⦄ {a : A} (ha : a ∈ I)
+      → ⟦ to_character_space I ⟧ a ≡ 𝟘
+  to_character_space_apply_eq-zero_of_mem {A} I ha =
+      let instance f = Quotient.field I in
+      let instance alg =
+        mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient.algebra ℂ {A = A} {I = I} in
+      let h =
+        ap (spectrum ℂ {A = A ⧸ I}) ((Quotient.eq-zero_iff_mem {I = I}).1 ha)
+        ∙ spectrum-zero-eq {𝕜 = ℂ} {A = A ⧸ I} ⦃ntA = f.to_nontrivial'⦄ in
+      unfold AlgEquiv.to_alg_hom AlgHom.comp Cut.one Cut.zero to_character_space Quotient.mk
+        Quotient.mkₐ RingHomClass.to_ring_hom WeakDual.CharacterSpace.equiv_alg_hom in
+      NormedRing.alg_equiv_complex_of_complete_symm_apply ⦃cA = _⦄ ⦃rA = _⦄ ⦃algA = _⦄ ⦃cplA = _⦄ _
+        _
+      ∙ some_eq_of_eq-singleton ⦃cα = Complex.coded⦄ _ _ _ h
 
-      nR : NormedAlgebra ℝ A
-      nR = NormedAlgebra.complex_to_real ⦃algA = nC⦄
+pub mod WeakDual where
+  pub mod CharacterSpace where
+    -- If `a : A` is not a unit, then some character takes the value zero at `a`. This is equivalent
+    -- to `WeakDual.gelfand_transform ℂ A a` takes the value zero at some character.
+    pub exists_apply_eq-zero {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedCommRing A⦄ ⦃algA : NormedAlgebra ℂ A⦄
+        ⦃cplA : CompleteSpace A⦄ {a : A} (ha : ¬ IsUnit a)
+        → ∃ λ (f : ↥ (character_space ℂ A)). ⟦ f ⟧ a ≡ 𝟘
+    unfolding ∀ᵖ ∃ᵖ ◌∣ᵖ◌ ◌≤ᵖ◌
+    exists_apply_eq-zero {a} ha =
+        obtain (Ideal.exists_le-IsMaximal (Ideal.span ｛ a ｝ˢ) (Ideal.span-singleton-ne-top ha))
+          λ M (hM, haM). ∣ (Ideal.to_character_space M ⦃maxI = hM⦄,
+            Ideal.to_character_space_apply_eq-zero_of_mem M ⦃maxI = hM⦄
+              (haM ⬝ a ⬝ (Ideal.mem-span-singleton.1 (in_ex 𝟙 (in_eq (sym (mul-one a))))))) ∣₁
 
-      sm : SMul ℝ A
-      sm = nR.to_smul
+    pub mem-spectrum_iff_exists {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedCommRing A⦄ ⦃algA : NormedAlgebra ℂ A⦄
+        ⦃cplA : CompleteSpace A⦄ {a : A} {z : ℂ}
+        → z ∈ spectrum ℂ a ↔ ∃ λ (f : ↥ (character_space ℂ A)). ⟦ f ⟧ a ≡ z
+    unfolding DFunLike.coe Set resolvent_set spectrum ◌∈ᵖ◌
+    mem-spectrum_iff_exists {A} {a} {z} =
+        (λ hz. obtain (exists_apply_eq-zero (out_not hz)) λ f hf. ∣ (f,
+            let e : ⟦ f ⟧ (⟦ algebra_map ℂ A ⟧ z) ≡ ⟦ f ⟧ a = (sub-eq-zero {G = ℂ}).0 (
+                sym (
+                  map-sub {G = A} {H = ℂ} {F = ↥ (character_space ℂ A)}
+                    ⦃amhF = DistribMulActionSemiHomClass-to_add_monoid_hom_class
+                      ⦃i = mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
+                        {φ = MonoidHom.id ℂ}⦄⦄
+                    f (⟦ algebra_map ℂ A ⟧ z) a)
+                ∙ hf) in
+              sym e
+              ∙ AlgHomClass.commutes {F = ↥ (character_space ℂ A)} {R = ℂ} {A = A} {B = ℂ} f z) ∣₁,
+          λ h. obtain h λ f e. rw (← e) (AlgHom.apply_mem-spectrum {R = ℂ} f a))
 
-      md : Module ℝ A
-      md = Algebra.to_module ⦃algRA = nR.to_algebra⦄
-
-      qa : NormedAlgebra ℚ A
-      qa =
-          let instance c = nC in
-          NormedAlgebra.restrict_scalars ℚ ℂ A
-            ⦃alg𝕜𝕜' = normed_algebra_rat ⦃alg𝕜 = RcLike-to_normed_algebra⦄⦄
-
-      inv : (y : A) → NormedSpace.exp y * NormedSpace.exp (- y) ≡ 𝟙
-      inv y =
-          let instance q' = qa in
-          sym (NormedSpace.exp-add_of_Commute (Commute.neg_right ((Commute.iff_eq y y).1 refl)))
-          ∙ ap NormedSpace.exp (add-neg_cancel y)
-          ∙ NormedSpace.exp-zero
-
-      inv' : (y : A) → NormedSpace.exp (- y) * NormedSpace.exp y ≡ 𝟙
-      inv' y = rw (neg-neg y) at (inv (- y))
-
-      swap : (p q : A)
-          → Commute p q
-          → NormedSpace.exp p * NormedSpace.exp q ≡ NormedSpace.exp q * NormedSpace.exp p
-      swap p q h =
-          let instance q' = qa in
-          sym (NormedSpace.exp-add_of_Commute h)
-          ∙ ap NormedSpace.exp (add_comm p q)
-          ∙ NormedSpace.exp-add_of_Commute (Commute.symm h)
-
-      stu : (p q : A)
-          → star p ≡ q
-          → star (NormedSpace.exp p * NormedSpace.exp (- q))
-            ≡ NormedSpace.exp (- p) * NormedSpace.exp q
-      stu p q hp = rw (star-mul _ _, NormedSpace.star-exp (- q), NormedSpace.star-exp p, star-neg q,
-          ← hp, star-star p)
-
-      sx : (x : ℝ) → star (x •⟨ sm ⟩ a) ≡ x •⟨ sm ⟩ star a
-      sx x =
-          let instance c = nC in
-          star-smul ⦃smulRA = sm⦄ ⦃i = StarModule.complex_to_real {E = A}⦄ x a
-          ∙ ap (λ r. r •⟨ sm ⟩ star a) (star_trivial x)
-
-      cm : IsStarNormal a → (x : ℝ) → Commute (x •⟨ sm ⟩ star a) (x •⟨ sm ⟩ a)
-      cm ha x =
-          let instance sc = Algebra.to_smul_comm_class ⦃algRA = nR.to_algebra⦄ in
-          let instance st = IsScalarTower.right ⦃algRA = nR.to_algebra⦄ in
-          Commute.smul_right ⦃smulMα = sm⦄ ⦃scM = sc⦄ ⦃stM = st⦄
-            (Commute.smul_left ⦃smulMα = sm⦄ ⦃scM = sc⦄ ⦃stM = st⦄ (star_comm_self ⦃i = ha⦄) x) x
-
-      u1 : (a b c d e f : A) → b * c ≡ e * f → f * d ≡ 𝟙 → a * e ≡ 𝟙 → a * b * (c * d) ≡ 𝟙
-      u1 a b c d e f s h1 h2 =
-          rw (mul_assoc a b, ← mul_assoc b c d, s, mul_assoc e f d, h1, mul-one e) h2
-
-      u2 : (x u v : A) → x * u ≡ 𝟙 → u * v ≡ 𝟙 → v ≡ x
-      u2 x u v h1 h2 = sym (one-mul v) ∙ ap (◌* v) (sym h1) ∙ rw (mul_assoc x u v, h2) (mul-one x)
-
-      g1 : (p q : A)
-          → Commute q p
-          → star p ≡ q
-          → NormedSpace.exp p * NormedSpace.exp (- q) ∈ unitary A
-      g1 p q h hp =
-          Unitary.mem_iff.1 (rw (stu p q hp) (u1 _ _ _ _ _ _ (swap q p h) (inv q) (inv' p)),
-            rw (stu p q hp) (
-              u1 _ _ _ _ _ _
-                (swap (- q) (- p)
-                  (Commute.symm (Commute.neg_right (Commute.symm (Commute.neg_right h)))))
-                (inv' q) (inv p)))
-
-      g2 : (p q r : A)
-          → star p ≡ q
-          → r ≡ - p
-          → NormedSpace.exp p * NormedSpace.exp (- q) ∈ unitary A
-          → NormedSpace.exp r * NormedSpace.exp q ≡ NormedSpace.exp q * NormedSpace.exp r
-      g2 p q r hp hr hu =
-          rw (hr, ← stu p q hp)
-            (u2 _ _ _ (u1 _ _ _ _ _ _ (inv' p ∙ sym (inv' q)) (inv q) (inv q))
-              (Unitary.mul-star_self_of_mem hu))
-
-      ez : (b : A) → NormedSpace.exp (𝟘 •⟨ sm ⟩ b) ≡ 𝟙
-      ez b =
-          ap NormedSpace.exp (
-            zero-smul ℝ
-              ⦃smM₀A = MulActionWithZero.to_smul_with_zero ℝ A
-                ⦃m = Module.to_mul_action_with_zero ⦃modRM = md⦄⦄⦄
-              b)
-          ∙ NormedSpace.exp-zero
-
-      ra : (e b c d f : A) → e * b * c * f + e * c * (d * f) ≡ e * (b * c + c * d) * f
-      ra e b c d f = simp (mul-add {R = A}, add-mul {R = A}, mul_assoc {G = A})
-
-      hd : (b c d : A) (y : ℝ)
-          → deriv ⦃mod𝕜F = md⦄
-              (λ x. NormedSpace.exp (x •⟨ sm ⟩ b) * c * NormedSpace.exp (x •⟨ sm ⟩ d))
-              y
-            ≡ NormedSpace.exp (y •⟨ sm ⟩ b) * (b * c + c * d) * NormedSpace.exp (y •⟨ sm ⟩ d)
-      hd b c d y =
-          HasDerivAt.deriv ⦃n𝕜F = NormedAlgebra.to_normed_space A ⦃alg𝕜𝕜' = nR⦄⦄ (
-            HasDerivAt.mul ⦃alg𝕜𝔸 = nR⦄
-              (HasDerivAt.mul-const ⦃alg𝕜𝔸 = nR⦄ (HasDerivAt.exp-smul-const ⦃alg𝕂𝔸 = nR⦄ b y) c)
-              (HasDerivAt.exp-smul-const' ⦃alg𝕂𝔸 = nR⦄ d y))
-          ∙ ra _ _ _ _ _
-
-      h₂ : (b d : A)
-          → deriv ⦃mod𝕜F = md⦄
-              (deriv ⦃mod𝕜F = md⦄
-                λ x. NormedSpace.exp (x •⟨ sm ⟩ b) * NormedSpace.exp (x •⟨ sm ⟩ d))
-              𝟘
-            ≡ b * (b + d) + (b + d) * d
-      h₂ b d =
-          ap (λ g. deriv ⦃mod𝕜F = md⦄ g 𝟘)
-            (fun_ext λ y.
-              ap (λ f. deriv ⦃mod𝕜F = md⦄ f y)
-                (fun_ext λ x. ap (◌* NormedSpace.exp (x •⟨ sm ⟩ d)) (sym (mul-one _)))
-              ∙ hd b 𝟙 d y)
-          ∙ hd b (b * 𝟙 + 𝟙 * d) d 𝟘
-          ∙ simp (ez b, ez d, mul-one {M = A}, one-mul {M = A})
-
-      alg : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (p q : R)
-          → ◌•◌ {M = ℕ} 2 (q * p) + - ◌•◌ {M = ℕ} 2 (p * q)
-            ≡ (- p * (- p + q) + (- p + q) * q) + - (q * (q + - p) + (q + - p) * - p)
-      alg p q = simp (mul-add, add-mul, neg-mul, mul-neg, neg-neg) (by_abel (reify vectors) tt)
-
-pub mod SemiconjBy where
-  -- **Fuglede–Putnam–Rosenblum**: If `a` and `b` are normal elements in a C⋆-algebra `A` which
-  -- are interwined by `x`, then `star a` and `star b` are also intertwined by `x`.
-  pub star_right {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b x : A} (ha : IsStarNormal a)
-      (hb : IsStarNormal b) (h : SemiconjBy x a b)
-      → SemiconjBy x (star a) (star b)
-  star_right {a} {b} {x} ha hb h = fold (
-      Injective.unfold (Unitization.inr-Injective {R = ℂ}) _ _ (
-        rw (Unitization.inr-mul ℂ x (star a), Unitization.inr-mul ℂ (star b) x,
-            Unitization.inr-star {R = ℂ} a, Unitization.inr-star {R = ℂ} b)
-          (eq (
-            star_right_of_unital ⦃sna = Unitization.is_star_normal ℂ a ⦃sna = ha⦄⦄
-              ⦃snb = Unitization.is_star_normal ℂ b ⦃sna = hb⦄⦄
-              (fold (rw (← Unitization.inr-mul ℂ x a, ← Unitization.inr-mul ℂ b x, eq h) refl))))))
-
-pub fuglede_putnam_rosenblum {ℓ} :
-    {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b x : A} (ha : IsStarNormal a)
-    (hb : IsStarNormal b) (h : SemiconjBy x a b)
-    → SemiconjBy x (star a) (star b)
-fuglede_putnam_rosenblum ha hb h = SemiconjBy.star_right ha hb h
-
-pub mod IsStarNormal where
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a x : A}
-      (ha : IsStarNormal a) where
-    -- **Fuglede–Putnam–Rosenblum**: If `a` is a normal element in a C⋆-algebra `A` which
-    -- commutes with `x`, then `star a` commutes with `x`.
-    pub Commute-star_right : (h : Commute x a) → Commute x (star a)
-    unfolding Commuteᵖ
-    Commute-star_right h = SemiconjBy.star_right ha ha (Commute.semiconj_by h)
-
-    -- **Fuglede–Putnam–Rosenblum**: If `a` is a normal element in a C⋆-algebra `A` which
-    -- commutes with `x`, then `star a` commutes with `x`.
-    pub Commute-star_left : (h : Commute a x) → Commute (star a) x
-    Commute-star_left h = Commute.symm (Commute-star_right (Commute.symm h))
+-- The Gelfand transform is spectrum-preserving.
+pub spectrum-gelfand_transform-eq {ℓ} :
+    {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedCommRing A⦄ ⦃algA : NormedAlgebra ℂ A⦄
+    ⦃cplA : CompleteSpace A⦄ (a : A)
+    → spectrum ℂ (⟦ WeakDual.gelfand_transform ℂ A ⟧ a) ≡ spectrum ℂ a
+unfolding DFunLike.coe Set Set.range WeakDual.gelfand_transform ◌∈ᵖ◌
+spectrum-gelfand_transform-eq a =
+    ContinuousMap.spectrum-eq-range _
+    ∙ Set.ext λ _. (λ h. WeakDual.CharacterSpace.mem-spectrum_iff_exists.1 (dec h),
+        λ h. enc (WeakDual.CharacterSpace.mem-spectrum_iff_exists.0 h))
 
 pub mod Set where
-  pub mod Pairwise where
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {s : Set A} where
-      mod _ (hs : Pairwise s Commuteᵖ) (hs' : (x : A) → x ∈ s → IsStarNormal x) where
-        pub Commute-star_right : Pairwise s λ x₁ x₂. Commuteᵖ x₁ (star x₂)
-        Commute-star_right = fold λ x hx y hy hxy.
-            IsStarNormal.Commute-star_right (hs' y hy) (Pairwise-unfold hs x hx y hy hxy)
+  pub mod Elem where
+    instance pub nonempty_weak_dual {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedCommRing A⦄ ⦃algA : NormedAlgebra ℂ A⦄
+        ⦃cplA : CompleteSpace A⦄ ⦃ntA : Nontrivial A⦄
+        → Root.Nonempty (↥ (WeakDual.character_space ℂ A))
+    unfolding Set Unwrapᵖ nonunits ◌∈ᵖ◌
+    nonempty_weak_dual {A} =
+        let n : ¬ IsUnit {M = A} 𝟘 =
+          dec ((zero-mem-nonunits {α = A}).1 (zero-ne-one ⦃h = NeZero.one⦄)) in
+        obtain (WeakDual.CharacterSpace.exists_apply_eq-zero n) λ f _. Root.Nonempty.intro f
 
-        pub Commute-star_left : Pairwise s λ x y. Commuteᵖ (star x) y
-        Commute-star_left = fold λ x hx y hy hxy.
-            IsStarNormal.Commute-star_left (hs' x hx) (Pairwise-unfold hs x hx y hy hxy)
+  from Elem use nonempty_weak_dual as Elem-nonempty_weak_dual
 
-      pub Commute-union-star_self_iff_of_IsStarNormal : (hs : (x : A) → x ∈ s → IsStarNormal x)
-          → Pairwise (s ∪ star s) Commuteᵖ ↔ Pairwise s Commuteᵖ
-      Commute-union-star_self_iff_of_IsStarNormal hs =
-          Iff.trans Commute-union-star_self_iff (λ p. p.0, λ p. (p, (Commute-star_right p hs, hs)))
+pub from Set.Elem use nonempty_weak_dual as Set-Elem-nonempty_weak_dual
 
-pub mod CStarAlgebra where
+pub gelfand_transform-map-star {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CommCStarAlgebra A⦄ (a : A)
+    → ⟦ WeakDual.gelfand_transform ℂ A ⟧ (star a) ≡ star (⟦ WeakDual.gelfand_transform ℂ A ⟧ a)
+unfolding DFunLike.coe WeakDual.gelfand_transform star_continuous_map
+gelfand_transform-map-star a = ContinuousMap.ext λ φ. map-star φ a
+
+-- The Gelfand transform is an isometry when the algebra is a C⋆-algebra over `ℂ`.
+pub gelfand_transform-Isometry {ℓ} : (A : Type ℓ) ⦃cA : Coded A⦄ ⦃algA : CommCStarAlgebra A⦄
+    → Isometry ⟦ WeakDual.gelfand_transform ℂ A ⟧
+unfolding NnReal.mk NnReal.to_real nnnorm norm
+gelfand_transform-Isometry A =
+    AddMonoidHomClass.Isometry-of_norm (WeakDual.gelfand_transform ℂ A) λ a.
+      let e : ⟦ WeakDual.gelfand_transform ℂ A ⟧ (star a * a)
+          ≡ star (⟦ WeakDual.gelfand_transform ℂ A ⟧ a) * ⟦ WeakDual.gelfand_transform ℂ A ⟧ a =
+        map-mul (WeakDual.gelfand_transform ℂ A) (star a) a
+        ∙ ap (λ x. x * ⟦ WeakDual.gelfand_transform ℂ A ⟧ a) (gelfand_transform-map-star a) in
+      let h0 : spectral_radius ℂ (⟦ WeakDual.gelfand_transform ℂ A ⟧ (star a * a))
+          ≡ spectral_radius ℂ (star a * a) =
+        spectral_radius-eq_of_unital (⟦ WeakDual.gelfand_transform ℂ A ⟧ (star a * a))
+        ∙ rw (spectrum-gelfand_transform-eq (star a * a))
+            (sym (spectral_radius-eq_of_unital (star a * a))) in
+      let h1 : ↑ℝ≥0∞ ‖ star (⟦ WeakDual.gelfand_transform ℂ A ⟧ a)
+            * ⟦ WeakDual.gelfand_transform ℂ A ⟧ a ‖₊
+          ≡ ↑ℝ≥0∞ ‖ star a * a ‖₊ =
+        sym (IsSelfAdjoint.spectral_radius-eq-nnnorm (IsSelfAdjoint.star-mul_self
+          (⟦ WeakDual.gelfand_transform ℂ A ⟧ a)))
+        ∙ ap (spectral_radius ℂ) (sym e)
+        ∙ h0
+        ∙ IsSelfAdjoint.spectral_radius-eq-nnnorm (IsSelfAdjoint.star-mul_self a) in
+      let h2 : ‖ ⟦ WeakDual.gelfand_transform ℂ A ⟧ a ‖₊ ^ₙ 2 ≡ ‖ a ‖₊ ^ₙ 2 =
+        sq ‖ ⟦ WeakDual.gelfand_transform ℂ A ⟧ a ‖₊
+        ∙ sym (CStarRing.nnnorm-star-mul_self {x = ⟦ WeakDual.gelfand_transform ℂ A ⟧ a})
+        ∙ EnnReal.coe_inj.0 h1
+        ∙ CStarRing.nnnorm-star-mul_self {x = a}
+        ∙ sym (sq ‖ a ‖₊) in
+      ap NnReal.to_real (
+        sym (NnReal.sqrt-sq ‖ ⟦ WeakDual.gelfand_transform ℂ A ⟧ a ‖₊)
+        ∙ ap (λ x. ⟦ NnReal.sqrt ⟧ x) h2
+        ∙ NnReal.sqrt-sq ‖ a ‖₊)
+
+mod _ {ℓ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃algA : CommCStarAlgebra A⦄ where
+  -- The Gelfand transform is bijective when the algebra is a C⋆-algebra over `ℂ`.
+  pub gelfand_transform-Bijective : Bijective ⟦ WeakDual.gelfand_transform ℂ A ⟧
+  gelfand_transform-Bijective = Bijective.fold (Isometry.injective (gelfand_transform-Isometry A),
+      Surjective.fold λ x. (AlgHom.mem-range G).0 (
+        Algebra.eq-top_iff.0
+          (ap (λ (s : StarSubalgebra ℂ _). s.to_subalgebra) top ∙ StarSubalgebra.top-to_subalgebra)
+          x))
+    where
+      G : A →ₐ⟨ ℂ ⟩ (↥ (WeakDual.character_space ℂ A) →ᶜ ℂ)
+      G = WeakDual.gelfand_transform ℂ A
+
+      rng : StarSubalgebra ℂ (↥ (WeakDual.character_space ℂ A) →ᶜ ℂ)
+      rng = record {
+        to_subalgebra = AlgHom.range G;
+        star_mem'' = λ f hf. Subalgebra.mem-carrier.1 (
+            obtain ((AlgHom.mem-range G).0 (Subalgebra.mem-carrier.0 hf)) λ a ha.
+              (AlgHom.mem-range G).1 (
+                ∣ (star a,
+                  ContinuousMap.ext (λ ψ.
+                      WeakDual.gelfand_transform_apply_apply ℂ A (star a) ψ
+                      ∙ map-star ψ a
+                      ∙ ap star (sym (WeakDual.gelfand_transform_apply_apply ℂ A a ψ))
+                      ∙ sym (ContinuousMap.star_apply (⟦ G ⟧ a) ψ))
+                    ∙ ap star ha) ∣₁));
+      }
+
+      top : rng ≡ ⊤
+      top =
+          le_antisymm (StarSubalgebra.le-topological_closure rng) (
+            StarSubalgebra.topological_closure_minimal ⦃rA = _⦄ ⦃csA = _⦄ le_rfl (
+              subst IsClosed (sym (AlgHom.coe-range G) ∙ StarSubalgebra.coe-to_subalgebra rng) (
+                IsClosedEmbedding.IsClosed-range (Isometry.is_closed_embedding
+                  (gelfand_transform-Isometry A)))))
+          ∙ ContinuousMap.StarSubalgebra-topological_closure-eq-top_of_SeparatesPoints rng (
+              Set.SeparatesPoints.fold λ x y n. suppose_not λ h. n (
+                WeakDual.CharacterSpace.ext λ a. suppose_not λ ne. h (
+                  ∣ (λ z. ⟦ ⟦ G ⟧ a ⟧ z,
+                    (Set.mem-image_of_mem _
+                      ((SetLike.mem-coe ⦃i = _⦄).1 (AlgHom.mem-range_self G a)),
+                    λ e. ne (
+                      sym (WeakDual.gelfand_transform_apply_apply ℂ A a x)
+                      ∙ e
+                      ∙ WeakDual.gelfand_transform_apply_apply ℂ A a y))) ∣₁)))
+
+  pub gelfand_star_transform-map_star : (x : A)
+      → (WeakDual.gelfand_transform ℂ A).to_fun (star x)
+        ≐ star ((WeakDual.gelfand_transform ℂ A).to_fun x)
+  unfolding DFunLike.coe
+  gelfand_star_transform-map_star x = in_eq (gelfand_transform-map-star x)
+
+  pub gelfand_star_transform-Bijective :
+      Bijective ⟦ StarAlgHom.mk (WeakDual.gelfand_transform ℂ A) gelfand_star_transform-map_star ⟧
+  unfolding DFunLike.coe
+  gelfand_star_transform-Bijective = gelfand_transform-Bijective
+
+  -- The Gelfand transform as a `StarAlgEquiv` between a commutative unital C⋆-algebra over `ℂ`
+  -- and the continuous functions on its `WeakDual.character_space`.
+  unfoldable pub gelfand_star_transform : A ≃⋆ₐ⟨ ℂ ⟩ (↥ (WeakDual.character_space ℂ A) →ᶜ ℂ)
+  gelfand_star_transform =
+      StarAlgEquiv.of_bijective
+        (record {
+          to_alg_hom = WeakDual.gelfand_transform ℂ A;
+          map_star'' = gelfand_star_transform-map_star;
+        })
+        gelfand_star_transform-Bijective
+
+pub gelfand_star_transform_apply_apply-continuous_add : ContinuousAdd ℂ
+gelfand_star_transform_apply_apply-continuous_add = IsSemitopologicalSemiring-to_continuous_add
+
+mod _ {ℓ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃algA : CommCStarAlgebra A⦄ where
+  pub gelfand_star_transform_apply_apply :
+      (a : A)
+      (φ : let instance i = gelfand_star_transform_apply_apply-continuous_add in
+        ↥ (WeakDual.character_space ℂ A))
+      → ⟦ ⟦ gelfand_star_transform A ⟧ a ⟧ φ ≡ ⟦ φ ⟧ a
+  unfolding DFunLike.coe StarAlgEquiv.of_bijective WeakDual.gelfand_transform gelfand_star_transform
+  gelfand_star_transform_apply_apply a φ = refl
+
+  pub gelfand_star_transform_symm_apply : (a : ↥ (WeakDual.character_space ℂ A) →ᶜ ℂ)
+      → ⟦ StarAlgEquiv.symm (gelfand_star_transform A) ⟧ a
+        ≡ ⟦ RingEquiv.symm (
+              RingEquiv.of_bijective {R = A} {S = ↥ (WeakDual.character_space ℂ A) →ᶜ ℂ}
+                (StarAlgHom.mk (WeakDual.gelfand_transform ℂ A) (gelfand_star_transform-map_star A))
+                unfold DFunLike.coe in gelfand_transform-Bijective A) ⟧
+            a
+  unfolding DFunLike.coe StarAlgEquiv.of_bijective StarAlgEquiv.symm StarRingEquiv.symm
+      gelfand_star_transform
+  gelfand_star_transform_symm_apply a = refl
+
+pub mod CommCStarAlgebra where
+  pub norm-add-eq-max {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCommCStarAlgebra A⦄ {a b : A} (h : a * b ≡ 𝟘)
+      → ‖ a + b ‖ ≡ max ‖ a ‖ ‖ b ‖
+  norm-add-eq-max {A} {a} {b} h = go
+    where
+      go :
+          ⦃rc : RingHomClass
+            (Unitization ℂ A →ₐ⟨ ℂ ⟩ (↥ (WeakDual.character_space ℂ (Unitization ℂ A)) →ᶜ ℂ))
+            (Unitization ℂ A)
+            (↥ (WeakDual.character_space ℂ (Unitization ℂ A)) →ᶜ ℂ)⦄
+          → ‖ a + b ‖ ≡ max ‖ a ‖ ‖ b ‖
+      go ⦃rc⦄ =
+          let G = WeakDual.gelfand_transform ℂ (Unitization ℂ A) in
+          let hf : Isometry (λ (x : A). ⟦ G ⟧ (Unitization.inr x)) =
+            Isometry.comp (gelfand_transform-Isometry (Unitization ℂ A)) Unitization.Isometry-inr in
+          let z : ⟦ G ⟧ (Unitization.inr 𝟘) ≡ 𝟘 =
+            ap (λ t. ⟦ G ⟧ t) (Unitization.inr-zero ℂ)
+            ∙ map-zero ⦃zhF = rc.to_add_monoid_hom_class.to_zero_hom_class⦄ G in
+          let hm : ⟦ G ⟧ (Unitization.inr a) * ⟦ G ⟧ (Unitization.inr b) ≡ 𝟘 =
+            sym (map-mul G (Unitization.inr a) (Unitization.inr b))
+            ∙ ap (λ t. ⟦ G ⟧ t) (sym (Unitization.inr-mul ℂ a b))
+            ∙ ap (λ t. ⟦ G ⟧ (Unitization.inr t)) h
+            ∙ z in
+          let N = Isometry.norm-map_of_map-zero hf z in
+          sym (N (a + b))
+          ∙ ap (λ t. ‖ t ‖)
+              (ap (λ t. ⟦ G ⟧ t) (Unitization.inr-add ℂ a b)
+                ∙ map-add ⦃ahF = rc.to_add_monoid_hom_class.to_add_hom_class⦄ G (Unitization.inr a)
+                    (Unitization.inr b))
+          ∙ ContinuousMap.norm-add-eq-max hm
+          ∙ ap₂ max (N a) (N b)
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCommCStarAlgebra A⦄ {a b : A}
+      (h : a * b ≡ 𝟘) where
+    pub nnnorm-add-eq-max : ‖ a + b ‖₊ ≡ max ‖ a ‖₊ ‖ b ‖₊
+    unfolding NnReal.mk NnReal.to_real nnnorm norm
+    nnnorm-add-eq-max = search (norm-add-eq-max, NnReal.eq)
+
+    pub norm-sub-eq-max : ‖ a - b ‖ ≡ max ‖ a ‖ ‖ b ‖
+    norm-sub-eq-max =
+        rw (sub-eq-add-neg {G = A}, norm-add-eq-max (rw mul-neg (neg-eq-zero.1 h)))
+          (ap (max ‖ a ‖) (norm-neg b))
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCommCStarAlgebra A⦄ where
+    pub nnnorm-sub-eq-max : {a b : A} (h : a * b ≡ 𝟘) → ‖ a - b ‖₊ ≡ max ‖ a ‖₊ ‖ b ‖₊
+    unfolding NnReal.mk NnReal.to_real nnnorm norm
+    nnnorm-sub-eq-max h = search (norm-sub-eq-max, NnReal.eq)
+
+    pub nnnorm-sum-eq-sup {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → A} (s : Finset ι)
+        (h0 : Pairwise ((λ x₁ x₂. x₁ * x₂ ≡ᵖ 𝟘) on f))
+        → ‖ ∑∈ s f ‖₊ ≡ Finset.sup s λ x. ‖ f x ‖₊
+    unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+        Multiset.zero
+    nnnorm-sum-eq-sup {f} s h0 = dec (
+        Finset.induction {motive = λ t. El (‖ ∑∈ t f ‖₊ ≡ᵖ Finset.sup t λ x. ‖ f x ‖₊)}
+          ⦃dα = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄
+          (in_eq (simp (nnnorm-zero, Finset.sup-empty) refl))
+          (λ j t hj ih. in_eq (
+            simp (Finset.sum-insert ⦃dι = _⦄ hj, Finset.sup-insert,
+                nnnorm-add-eq-max {a = f j} {b = ∑∈ t f} (
+                  rw (Finset.mul-sum t f (f j)) (
+                    Finset.sum-eq-zero λ i hi.
+                      out_eq (Pairwise.unfold h0 j i λ e. hj (subst (λ z. z ∈ t) (sym e) hi)))),
+                out_eq ih)
+              refl))
+          s)
+
+pub mod IsStarNormal where
+  pub norm-add-eq-max {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b : A} (ha : IsStarNormal a)
+      (hb : IsStarNormal b) (hcomm : Commute a b) (hab : a * b ≡ 𝟘)
+      → ‖ a + b ‖ ≡ max ‖ a ‖ ‖ b ‖
+  unfolding AddSubgroupClass.subtype DFunLike.coe ◌≤ᵖ◌ norm
+  norm-add-eq-max {a} {b} ha hb hcomm hab =
+      let T = ｛ a ， b ｝ˢ in
+      let S = NonUnitalStarAlgebra.adjoin ℂ T in
+      let L = NonUnitalStarSubalgebra.le-topological_closure S in
+      CommCStarAlgebra.norm-add-eq-max
+        ⦃algA = IsMulCommutative.non_unital_comm_cstar_algebra
+          ⦃algA = NonUnitalStarSubalgebra.non_unital_cstar_algebra
+            (NonUnitalStarSubalgebra.topological_closure S)
+            ⦃h_closed = NonUnitalStarSubalgebra.IsClosed-topological_closure S⦄⦄
+          ⦃mcA = NonUnitalStarSubalgebra.is_mul_commutative_topological_closure S
+            ⦃mcAs = CStarAlgebra.IsMulCommutative-non_unital-adjoin-pair hcomm ha hb⦄⦄⦄
+        {a = (a,
+          L ⬝ a ⬝ NonUnitalStarAlgebra.mem-adjoin_of_mem ℂ (Set.mem-insert_iff.1 (or_inl refl)))}
+        {b = (b,
+          L
+            ⬝ b
+            ⬝ NonUnitalStarAlgebra.mem-adjoin_of_mem ℂ
+                (Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 refl))))}
+        (Subtype.ext hab)
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b : A}
+      (ha : IsStarNormal a) (hb : IsStarNormal b) (hcomm : Commute a b) (hab : a * b ≡ 𝟘) where
+    pub nnnorm-add-eq-max : ‖ a + b ‖₊ ≡ max ‖ a ‖₊ ‖ b ‖₊
+    unfolding NnReal.mk NnReal.to_real nnnorm norm
+    nnnorm-add-eq-max = search (norm-add-eq-max, NnReal.eq)
+
+    pub norm-sub-eq-max : ‖ a - b ‖ ≡ max ‖ a ‖ ‖ b ‖
+    norm-sub-eq-max =
+        rw (sub-eq-add-neg a b, ← norm-neg b)
+          (norm-add-eq-max ha (neg ⦃snx = hb⦄) (Commute.neg_right hcomm)
+            (rw (mul-neg a b) (neg-eq-zero.1 hab)))
+
+  pub nnnorm-sub-eq-max {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b : A} (ha : IsStarNormal a)
+      (hb : IsStarNormal b) (hcomm : Commute a b) (hab : a * b ≡ 𝟘)
+      → ‖ a - b ‖₊ ≡ max ‖ a ‖₊ ‖ b ‖₊
+  unfolding NnReal.mk NnReal.to_real nnnorm norm
+  nnnorm-sub-eq-max ha hb hcomm hab = search (norm-sub-eq-max, NnReal.eq)
+
+pub mod IsSelfAdjoint where
+  pub norm-add-eq-max {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b : A} (ha : IsSelfAdjoint a)
+      (hb : IsSelfAdjoint b) (hab : a * b ≡ 𝟘)
+      → ‖ a + b ‖ ≡ max ‖ a ‖ ‖ b ‖
+  norm-add-eq-max ha hb hab =
+      IsStarNormal.norm-add-eq-max (is_star_normal ha) (is_star_normal hb)
+        (Commute-of_mul-eq-zero ha hb hab) hab
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ {a b : A}
+      (ha : IsSelfAdjoint a) (hb : IsSelfAdjoint b) (hab : a * b ≡ 𝟘) where
+    pub nnnorm-add-eq-max : ‖ a + b ‖₊ ≡ max ‖ a ‖₊ ‖ b ‖₊
+    unfolding NnReal.mk NnReal.to_real nnnorm norm
+    nnnorm-add-eq-max = search (norm-add-eq-max, NnReal.eq)
+
+    pub norm-sub-eq-max : ‖ a - b ‖ ≡ max ‖ a ‖ ‖ b ‖
+    norm-sub-eq-max =
+        rw (sub-eq-add-neg a b, ← norm-neg b)
+          (norm-add-eq-max ha (neg hb) (rw (mul-neg a b) (neg-eq-zero.1 hab)))
+
   mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ where
-    pub IsMulCommutative-non_unital-adjoin :
-        {s : Set A} (hs : (x : A) → x ∈ s → IsStarNormal x) (hs' : Set.Pairwise s Commuteᵖ)
-        → IsMulCommutative (↥ (NonUnitalStarAlgebra.adjoin ℂ s))
-    IsMulCommutative-non_unital-adjoin hs hs' =
-        NonUnitalStarAlgebra.IsMulCommutative-adjoin ℂ hs hs'
-          (Set.Pairwise.Commute-star_right hs' hs)
+    pub nnnorm-sub-eq-max :
+        {a b : A} (ha : IsSelfAdjoint a) (hb : IsSelfAdjoint b) (hab : a * b ≡ 𝟘)
+        → ‖ a - b ‖₊ ≡ max ‖ a ‖₊ ‖ b ‖₊
+    unfolding NnReal.mk NnReal.to_real nnnorm norm
+    nnnorm-sub-eq-max ha hb hab = search (norm-sub-eq-max, NnReal.eq)
 
-    pub IsMulCommutative-non_unital-adjoin-pair :
-        {x y : A} (h : Commute x y) (hx : IsStarNormal x) (hy : IsStarNormal y)
-        → IsMulCommutative (↥ (NonUnitalStarAlgebra.adjoin ℂ ｛ x ， y ｝ˢ))
-    IsMulCommutative-non_unital-adjoin-pair h hx hy =
-        IsMulCommutative-non_unital-adjoin
-          (λ z hz.
-            or_elim (Set.mem-insert_iff.0 hz) (λ e. rw e hx)
-              λ h2. rw (Set.mem-singleton_iff.0 h2) hy)
-          (Set.Pairwise.pair_of_symm_of_refl.1 h)
+    pub nnnorm-sum-eq-sup {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → A} (s : Finset ι)
+        (h : (i : ι) → i ∈ s → IsSelfAdjoint (f i)) (h0 : Pairwise ((λ x₁ x₂. x₁ * x₂ ≡ᵖ 𝟘) on f))
+        → ‖ ∑∈ s f ‖₊ ≡ Finset.sup s λ x. ‖ f x ‖₊
+    unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+        Multiset.zero
+    nnnorm-sum-eq-sup {ι} {f} s h h0 =
+        let instance d = classical_eq {α = ι} in
+        dec (
+          Finset.induction
+            {motive = λ s. El (
+              ∀ᵖ (λ (i : ι). i ∈ᵖ s →ᵖ IsSelfAdjointᵖ (f i))
+              →ᵖ ‖ ∑∈ s f ‖₊ ≡ᵖ Finset.sup s λ x. ‖ f x ‖₊)}
+            (in_all λ _. in_eq (
+              nnnorm-zero {E = A}
+              ∙ sym (
+                  Finset.sup-empty {f = λ x. ‖ f x ‖₊}
+                  ∙ bot-eq-zero' ⦃coaα = NnReal.canonically_ordered_add⦄)))
+            (λ j t hj ih. in_all λ hh.
+              let hs : (i : ι) → i ≡ j ∨₁ i ∈ t → IsSelfAdjoint (f i) =
+                λ i o. hh ⬝ i ⬝ Finset.mem-insert.1 o in
+              in_eq (
+                rw (Finset.sum-insert {f = f} hj, Finset.sup-insert,
+                  nnnorm-add-eq-max (hs j (or_inl refl)) (sum t λ i hi. hs i (or_inr hi)) (
+                    Finset.mul-sum t f (f j)
+                    ∙ Finset.sum-eq-zero {s = t}
+                        λ i hi. out_eq (Pairwise.unfold h0 j i λ e. hj (rw (← e) at hi))),
+                  out_eq (ih ⬝ in_all λ i. in_all λ hi. hs i (or_inr hi)))))
+            s
+          ⬝ enc h)
 
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ where
-    pub IsMulCommutative-adjoin :
-        {s : Set A} (hs : (x : A) → x ∈ s → IsStarNormal x) (hs' : Set.Pairwise s Commuteᵖ)
-        → IsMulCommutative (↥ (StarAlgebra.adjoin ℂ s))
-    IsMulCommutative-adjoin hs hs' =
-        StarAlgebra.IsMulCommutative-adjoin ℂ hs hs' (Set.Pairwise.Commute-star_right hs' hs)
+pub mod WeakDual where
+  pub mod CharacterSpace where
+    pub comp_continuous_map-continuous_add {μ} :
+        (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ → ContinuousAdd 𝕜
+    comp_continuous_map-continuous_add 𝕜 = IsSemitopologicalSemiring-to_continuous_add
 
-    pub IsMulCommutative-adjoin-pair :
-        {x y : A} (h : Commute x y) (hx : IsStarNormal x) (hy : IsStarNormal y)
-        → IsMulCommutative (↥ (StarAlgebra.adjoin ℂ ｛ x ， y ｝ˢ))
-    IsMulCommutative-adjoin-pair h hx hy =
-        IsMulCommutative-adjoin
-          (λ z hz.
-            or_elim (Set.mem-insert_iff.0 hz) (λ e. rw e hx)
-              λ h2. rw (Set.mem-singleton_iff.0 h2) hy)
-          (Set.Pairwise.pair_of_symm_of_refl.1 h)
+    -- The functorial map taking `ψ : A →⋆ₐ⟨ ℂ ⟩ B` to a continuous function
+    -- `WeakDual.character_space ℂ B → character_space ℂ A` obtained by pre-composition with
+    -- `ψ`.
+    unfoldable pub comp_continuous_map {ℓ κ μ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NormedRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄
+        ⦃cplA : CompleteSpace A⦄ ⦃rA' : StarRing A⦄ ⦃rB : NormedRing B⦄ ⦃alg𝕜B : NormedAlgebra 𝕜 B⦄
+        ⦃cplB : CompleteSpace B⦄ ⦃rB' : StarRing B⦄ (ψ : A →⋆ₐ⟨ 𝕜 ⟩ B)
+        → ↥ (character_space 𝕜 B) →ᶜ ↥ (character_space 𝕜 A)
+    comp_continuous_map {A} {B} {𝕜} ⦃alg𝕜A⦄ ⦃alg𝕜B⦄ ψ = record {
+      to_fun = λ φ.
+          ⟦ Equiv.symm (equiv_alg_hom ⦃alg𝕜A = alg𝕜A⦄) ⟧
+            (AlgHom.comp (⟦ equiv_alg_hom ⦃alg𝕜A = alg𝕜B⦄ ⟧ φ) ψ.to_alg_hom);
+      continuous_to_fun' =
+          unfold AlgHom.comp AlgHom.to_continuous_linear_map AlgHom.to_linear_map DFunLike.coe
+            equiv_alg_hom to_alg_hom to_non_unital_alg_hom unwrap wrap in
+          let s = Field.to_semifield.to_comm_semiring in
+          let ca = IsTopologicalAddGroup-to_continuous_add in
+          let cs =
+            ContinuousSMul.continuous_const_smul ⦃csmMX = ContinuousMul.to_continuous_smul⦄ in
+          let instance c : Coded (WeakDual 𝕜 A) = coded {s𝕜 = s} {ca𝕜 = ca} {ccsm𝕜 = cs} in
+          let instance d : Coded (WeakDual 𝕜 B) = coded {s𝕜 = s} {ca𝕜 = ca} {ccsm𝕜 = cs} in
+          let instance tA : TopologicalSpace (WeakDual 𝕜 A) = topological_space 𝕜 A in
+          let instance tB : TopologicalSpace (WeakDual 𝕜 B) = topological_space 𝕜 B in
+          let instance T : TopologicalSpace (↥ character_space 𝕜 B) =
+            Subtype.topological_space ⦃cX = d⦄ ⦃t = tB⦄ in
+          let instance e : Coded (↥ character_space 𝕜 B) = Subtype.coded ⦃cα = d⦄ in
+          Continuous.Subtype-mk ⦃cX = c⦄ ⦃cY = e⦄ ⦃tX = tA⦄ ⦃tY = T⦄
+            (Continuous-of_Continuous-eval ⦃cα = e⦄ ⦃tα = T⦄ λ a.
+              Continuous.comp ⦃tX = T⦄ ⦃tY = tB⦄
+                (eval-Continuous (⟦ RingHomClass.to_ring_hom {α = A} {β = B} ψ.to_alg_hom ⟧ a))
+                (continuous-Subtype-val ⦃cX = d⦄ ⦃tX = tB⦄))
+            _;
+    }
+
+    pub comp_continuous_map_apply {ℓ κ μ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NormedRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄
+        ⦃cplA : CompleteSpace A⦄ ⦃rA' : StarRing A⦄ ⦃rB : NormedRing B⦄ ⦃alg𝕜B : NormedAlgebra 𝕜 B⦄
+        ⦃cplB : CompleteSpace B⦄ ⦃rB' : StarRing B⦄ (ψ : A →⋆ₐ⟨ 𝕜 ⟩ B)
+        (φ : let instance i = comp_continuous_map-continuous_add 𝕜 in ↥ (character_space 𝕜 B))
+        → let instance i = comp_continuous_map-continuous_add 𝕜 in
+          ⟦ comp_continuous_map ψ ⟧ φ
+          ≡ ⟦ Equiv.symm (equiv_alg_hom {𝕜 = 𝕜} {A = A}) ⟧
+              (AlgHom.comp (⟦ equiv_alg_hom {𝕜 = 𝕜} {A = B} ⟧ φ) ψ.to_alg_hom)
+    unfolding DFunLike.coe comp_continuous_map
+    comp_continuous_map_apply ψ φ = refl
+
+    -- `comp_continuous_map` sends the identity to the identity.
+    pub comp_continuous_map-id {ℓ κ} :
+        (A : Type ℓ) ⦃cA : Coded A⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃rA : NormedRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ ⦃cplA : CompleteSpace A⦄ ⦃rA' : StarRing A⦄
+        → comp_continuous_map (StarAlgHom.id 𝕜 A) ≡ ContinuousMap.id (↥ (character_space 𝕜 A))
+    unfolding AlgHom.comp ContinuousMap.id RingHomClass.to_ring_hom StarAlgHom.id WeakBilin WeakDual
+        comp_continuous_map equiv_alg_hom to_alg_hom to_non_unital_alg_hom
+    comp_continuous_map-id A = refl
+
+    -- `comp_continuous_map` is functorial.
+    pub comp_continuous_map-comp {ℓ κ μ ν} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {C : Type μ} ⦃cC : Coded C⦄
+        {𝕜 : Type ν} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NormedRing A⦄
+        ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ ⦃cplA : CompleteSpace A⦄ ⦃rA' : StarRing A⦄ ⦃rB : NormedRing B⦄
+        ⦃alg𝕜B : NormedAlgebra 𝕜 B⦄ ⦃cplB : CompleteSpace B⦄ ⦃rB' : StarRing B⦄ ⦃rC : NormedRing C⦄
+        ⦃alg𝕜C : NormedAlgebra 𝕜 C⦄ ⦃cplC : CompleteSpace C⦄ ⦃rC' : StarRing C⦄ (ψ₂ : B →⋆ₐ⟨ 𝕜 ⟩ C)
+        (ψ₁ : A →⋆ₐ⟨ 𝕜 ⟩ B)
+        → comp_continuous_map (StarAlgHom.comp ψ₂ ψ₁)
+          ≡ ContinuousMap.comp (comp_continuous_map ψ₁) (comp_continuous_map ψ₂)
+    unfolding AlgHom.comp RingHomClass.to_ring_hom StarAlgHom.comp WeakDual comp_continuous_map
+        equiv_alg_hom to_alg_hom to_non_unital_alg_hom
+    comp_continuous_map-comp ψ₂ ψ₁ = refl
+
+-- Consider the contravariant functors between compact Hausdorff spaces and commutative unital
+-- C⋆algebras F : Cpct → CommCStarAlg, X ↦ C(X, ℂ), and G : CommCStarAlg → Cpct, A ↦
+-- `WeakDual.character_space ℂ A`, whose actions on morphisms are given by
+-- `WeakDual.CharacterSpace.comp_continuous_map` and `ContinuousMap.comp_star_alg_hom'`,
+-- respectively.
+--
+-- Then `η : id → F ∘ G = gelfand_star_transform` is a natural isomorphism implementing (half of)
+-- the duality between these categories. That is, for commutative unital C⋆-algebras `A` and `B` and
+-- `φ : A →⋆ₐ⟨ ℂ ⟩ B` the following diagram commutes:
+--
+-- ```
+-- A  --- η A ---> ↥ (WeakDual.character_space ℂ A) →ᶜ ℂ
+--
+-- |                     |
+--
+-- φ                  (F ∘ G) φ
+--
+-- |                     |
+-- V                     V
+--
+-- B  --- η B ---> ↥ (WeakDual.character_space ℂ B) →ᶜ ℂ
+-- ```
+pub gelfand_star_transform_naturality {ℓ κ} :
+    {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃algA : CommCStarAlgebra A⦄
+    ⦃algB : CommCStarAlgebra B⦄ (φ : A →⋆ₐ⟨ ℂ ⟩ B)
+    → StarAlgHom.comp (StarAlgEquiv.to_star_alg_hom (gelfand_star_transform B)) φ
+      ≡ StarAlgHom.comp
+          (ContinuousMap.comp_star_alg_hom' ℂ ℂ (WeakDual.CharacterSpace.comp_continuous_map φ))
+          (StarAlgEquiv.to_star_alg_hom (gelfand_star_transform A))
+unfolding AlgHom.comp ContinuousMap.comp_star_alg_hom' RingHomClass.to_ring_hom
+    StarAlgEquiv.of_bijective StarAlgEquiv.to_star_alg_hom StarAlgHom.comp
+    WeakDual.CharacterSpace.comp_continuous_map WeakDual.CharacterSpace.equiv_alg_hom
+    WeakDual.gelfand_transform gelfand_star_transform
+gelfand_star_transform_naturality φ = refl
+
+pub mod WeakDual where
+  pub mod CharacterSpace where
+    -- Consider the contravariant functors between compact Hausdorff spaces and commutative unital
+    -- C⋆algebras F : Cpct → CommCStarAlg, X ↦ C(X, ℂ), and G : CommCStarAlg → Cpct, A ↦
+    -- `WeakDual.character_space ℂ A`, whose actions on morphisms are given by
+    -- `comp_continuous_map` and `ContinuousMap.comp_star_alg_hom'`,
+    -- respectively.
+    --
+    -- Then `η : id → G ∘ F = homeo_eval` is a natural isomorphism implementing
+    -- (half of) the duality between these categories. That is, for compact Hausdorff spaces `X` and
+    -- `Y`, `f : X →ᶜ Y` the following diagram commutes:
+    --
+    -- ```
+    -- X  --- η X ---> character_space ℂ (X →ᶜ ℂ)
+    --
+    -- |                     |
+    --
+    -- f                  (G ∘ F) f
+    --
+    -- |                     |
+    -- V                     V
+    --
+    -- Y  --- η Y ---> character_space ℂ (Y →ᶜ ℂ)
+    -- ```
+    pub homeo_eval_naturality {ℓ κ μ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+        ⦃rc𝕜 : RcLike 𝕜⦄ ⦃tX : TopologicalSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃t2X : T2Space X⦄
+        ⦃tY : TopologicalSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃t2Y : T2Space Y⦄ (f : X →ᶜ Y)
+        → ContinuousMap.comp (to_continuous_map (homeo_eval Y 𝕜)) f
+          ≡ ContinuousMap.comp
+              (comp_continuous_map (ContinuousMap.comp_star_alg_hom' 𝕜 𝕜 f))
+              (to_continuous_map (homeo_eval X 𝕜))
+    unfolding AlgHom.comp Continuous.homeo_of_equiv_compact_to_t2 ContinuousMap.comp_star_alg_hom'
+        RingHomClass.to_ring_hom comp_continuous_map continuous_map_eval equiv_alg_hom homeo_eval
+    homeo_eval_naturality f = refl
+
+-- ── rulesets
+pub ruleset simps = (WeakDual.CharacterSpace.comp_continuous_map_apply,
+    gelfand_star_transform_apply_apply, WeakDual.CharacterSpace.comp_continuous_map-id,
+    gelfand_star_transform_symm_apply, WeakDual.CharacterSpace.comp_continuous_map-comp)

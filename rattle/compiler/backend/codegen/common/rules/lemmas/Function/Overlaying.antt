@@ -1,224 +1,190 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call in which some locals share memory, and none of them has a value there yet.
+-- The homes of a shared function, in the area and in the wrapper's buffers, don't overlap.
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mid.specs.Meaning use Regs
 from Rattle.o3_interface.specs.Frame use top
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Machine.Spares use spare_in
-from Rattle.o3_rules.specs.Lemmas.Writing use has_no_spot, unslotted
-from Rattle.o3_tracking.specs.Activation use Stands, setting, the_start
+from Rattle.o3_rules.specs.Lemmas.Writing.Homes use is_no_spot, is_not_in_result
+from Rattle.o3_tracking.specs.Activation use setting, the_start
 from Rattle.o3_tracking.specs.Homes use
-    Home, IsAtHome, IsHome, IsPlan, address_of, is_for_open, shared, spot_of, unread, uses
+    Home, address_of, at_register, idle, in_area, in_buffer, in_pieces, in_result, is_for_open,
+    nowhere, pointed, seen, shared, unread
 from Rattle.o3_tracking.specs.Known use
-    IsInCallers, IsSettled, IsUnshared, Known, Run, Scope, Shows, base, covers, is_home_of, room_of,
-    size_of, this
-from Rattle.o3_tracking.specs.Shared.Spots use housing
-from Rattle.wide_run.specs.Run use Bytes
-from RattleFunction.Agreement use IsWellFormed, is_private
-from RattleFunction.Proofs.Frame use no_slots
-from RattleLanguage.Bytes use in_range, range
+    IsForResult, IsPlaced, IsUnshared, Run, base, is_home_of, result_room, room_of
+from Rattle.x64_refinement.specs.Convention use by_address
+from RattleLanguage.Bytes use end_of, in_range, overlap, range
 from RattleLanguage.Syntax use Local
-from std.Bool use false≢true, true
-from std.List use []
+from std.Bool use false, false≢true, true
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev pub overlaid : Option ℕ → Home → Home
-overlaid (some address) _ = shared address
-overlaid none old = old
+inside : (start size address : ℕ)
+    → in_range (range start size) address ≡ true
+    → (start ≤ address) × address < start + size
+inside _ _ _ within = grind_qf only within
 
-mod _ (it : Run) (spot : Local → Option ℕ)
-    (had_none : (local address : ℕ) → spot local ≡ some address → it.plan.home local ≡ unread) where
-  abbrev pub home : Local → Home
-  home local = overlaid (spot local) (it.plan.home local)
+apart : (first second size other : ℕ)
+    → overlap (range first size) (range second other) ≡ false
+    → (size ≡ 0) ⊎ (other ≡ 0) ⊎ (first + size ≤ second) ⊎ (second + other ≤ first)
+apart _ _ _ _ separate = grind_qf only separate
 
-  -- What holds of each spot and of the old home holds of the new one.
-  pub either_place : (Holds : Home → Type 0) (local : Local)
-      → ((address : ℕ) → spot local ≡ some address → Holds (shared address))
-      → (spot local ≡ none → Holds (it.plan.home local))
-      → Holds (home local)
-  either_place Holds local moved kept = by_spot _ refl
-    where
-      by_spot : (found : Option ℕ) → spot local ≡ found → Holds (home local)
-      by_spot (some address) found =
-          subst⁻¹ (λ own. Holds (overlaid own (it.plan.home local))) found (moved address found)
-      by_spot none found =
-          subst⁻¹ (λ own. Holds (overlaid own (it.plan.home local))) found (kept found)
+mod _ (it : Run) where
+  abbrev pub start_of : Local → Option ℕ
+  start_of local = address_of (base it) it.pin (it.plan.home local)
 
-  pub was_used : (local register : ℕ)
-      → uses (home local) register ≡ true
-      → uses (it.plan.home local) register ≡ true
-  was_used local register =
-      either_place (λ own. uses own register ≡ true → uses (it.plan.home local) register ≡ true)
-        local (λ _ _ never. absurd (false≢true never)) λ _ used. used
+  pub record AreInArea (depth : ℕ) : Type 0 where
+    pub has_depth : depth ≤ it.call.scene.area
+    pub are_direct :
+        (local register offset : ℕ) → ¬ (it.plan.home local ≡ at_register register offset)
+    pub is_unshared : IsUnshared it
+    pub fit : (local offset : ℕ)
+        → it.plan.home local ≡ in_area offset
+        → (offset + room_of it local ≤ depth) × (0 < it.call.scene.area)
+    pub are_apart : (a b first second : ℕ)
+        → it.plan.home a ≡ in_area first
+        → it.plan.home b ≡ in_area second
+        → (a ≡ b) ⊎ (overlap (range first (room_of it a)) (range second (room_of it b)) ≡ false)
 
-  pub is_plan : IsPlan (housing it home)
-  is_plan = record {
-    homes = λ local.
-        either_place (IsHome it.plan.is_pinned) local (λ _ _. tt) λ _. it.is_plan.homes local;
-    knows_open = λ _. refl;
-    registers_differ = λ a b register in_a in_b.
-        it.is_plan.registers_differ a b register (was_used a register in_a)
-          (was_used b register in_b);
-    pins_table = it.is_plan.pins_table;
-    pins_result = it.is_plan.pins_result;
-  }
+  -- The buffers end at `end`, and the wrapper's own bytes lie above.
+  pub record AreAbove (end : ℕ) : Type 0 where
+    pub buffers : (local start : ℕ)
+        → it.plan.is_open local ≡ true
+        → start_of local ≡ some start
+        → (top it.call.frame ≤ start) × (start + room_of it local ≤ end)
+    pub buffers_differ : (a b first second : ℕ)
+        → (it.plan.is_open a ≡ true) × (it.plan.is_open b ≡ true)
+        → start_of a ≡ some first
+        → start_of b ≡ some second
+        → (a ≡ b) ⊎ (first + room_of it a ≤ second) ⊎ (second + room_of it b ≤ first)
+    pub is_below : end ≤ (the_start it.call).top
+    pub kept : (address n : ℕ)
+        → it.kept address ≡ some n
+        → (end ≤ address) × (top it.call.frame ≤ address) × address < (the_start it.call).top
+    pub result :
+        it.result_passing ≡ by_address
+        → ((the_start it.call).top ≤ (result_room it).start)
+          × (end_of (result_room it) ≤ end_of (setting it.call).stack)
 
-  abbrev pub overlaying : Run
-  overlaying = record it { plan = housing it home; is_plan = is_plan }
+  mod _ {depth : ℕ} (area : AreInArea depth) where
+    abbrev Lies : (local start : ℕ) → Type 0
+    Lies local start =
+        ((offset : ℕ) × (it.plan.home local ≡ in_area offset) × (base it + offset ≡ start))
+        ⊎ (it.plan.is_open local ≡ true)
 
-  pub same_home : (local : Local) (own : Home)
-      → spot_of own ≡ none
-      → home local ≡ own
-      → it.plan.home local ≡ own
-  same_home local own plain =
-      either_place (λ new. new ≡ own → it.plan.home local ≡ own) local
-        (λ _ _ same. absurd (cc only (ap spot_of same ∙ plain))) λ _ same. same
+    lies : (local start : ℕ) (home : Home)
+        → it.plan.home local ≡ home
+        → start_of local ≡ some start
+        → Lies local start
+    lies _ start (in_area offset) is_it found =
+        inl (offset, is_it, some-injective _ start (rw is_it at found))
+    lies local _ (at_register register offset) is_it _ =
+        absurd (area.are_direct local register offset is_it)
+    lies _ _ (in_pieces _) is_it found = absurd (cc only (rw is_it at found))
+    lies _ _ nowhere is_it found = absurd (cc only (rw is_it at found))
+    lies _ _ unread is_it found = absurd (cc only (rw is_it at found))
+    lies local _ (in_result start) is_it _ =
+        absurd (is_not_in_result it area.is_unshared local start is_it)
+    lies _ _ (shared _) is_it found = absurd (cc only (rw is_it at found))
+    lies _ _ (seen _) is_it found = absurd (cc only (rw is_it at found))
+    lies _ _ (idle _) is_it found = absurd (cc only (rw is_it at found))
+    lies local _ (in_buffer _) is_it _ = inr (it.is_plan.knows_open local ∙ ap is_for_open is_it)
+    lies local _ (pointed _ _) is_it _ = inr (it.is_plan.knows_open local ∙ ap is_for_open is_it)
 
-  same_start : (local : Local)
-      → address_of (base it) it.pin (home local) ≡ address_of (base it) it.pin (it.plan.home local)
-  same_start local =
-      either_place
-        (λ own. address_of (base it) it.pin own ≡ address_of (base it) it.pin (it.plan.home local))
-        local (λ address found. rw (had_none local address found) refl) λ _. refl
+    pub closed_are_below : (local start : ℕ)
+        → it.plan.is_open local ≡ false
+        → start_of local ≡ some start
+        → start + room_of it local ≤ top it.call.frame
+    closed_are_below local start closed found = elim (lies local start _ refl found) [
+      | inl (offset, is_there, same) ↦
+          omega only
+            (same, area.fit local offset is_there, area.has_depth, it.call.is_placed.is_inside)
+      | inr is_open ↦ absurd (cc only (is_open, closed))
+    ]
 
-  pub was_home : (local address : ℕ)
-      → is_home_of overlaying local address ≡ true
-      → is_home_of it local address ≡ true
-  was_home local address =
-      subst (λ found. covers found (room_of it local) address ≡ true) (same_start local)
+  mod _ {depth end : ℕ} (area : AreInArea depth) (aside : AreAbove end) where
+    located : (local address : ℕ) (found : Option ℕ)
+        → start_of local ≡ found
+        → is_home_of it local address ≡ true
+        → (start : ℕ) × (start_of local ≡ some start)
+          × ((start ≤ address) × address < start + room_of it local)
+    located _ _ none is_it is_home = absurd (false≢true (rw is_it at is_home))
+    located local address (some start) is_it is_home =
+        (start, is_it, inside start (room_of it local) address (rw is_it at is_home))
 
-  pub record AreSpots (depth : ℕ) (now : MirState) : Type 0 where
-    pub lie : (local start : ℕ)
-        → spot local ≡ some start
+    -- In the area, or else in a buffer.
+    where_is : (local start : ℕ)
+        → start_of local ≡ some start
         → ((0 < it.call.scene.area)
             × (base it ≤ start)
-            × (start + room_of it local ≤ base it + depth))
-          ⊎ IsInCallers it start (room_of it local)
-    pub are_apart : (local start address other : ℕ)
-        → spot local ≡ some start
-        → in_range (range start (room_of it local)) address ≡ true
-        → ¬ (is_home_of it other address ≡ true)
-    pub are_hidden : (local start address : ℕ)
-        → spot local ≡ some start
-        → in_range (range start (room_of it local)) address ≡ true
-        → (the_start it.call).top ≤ address
-        → is_private (setting it.call) now.memory address ≡ true
+            × (start + room_of it local ≤ base it + it.call.scene.area))
+          ⊎ ((top it.call.frame ≤ start) × (start + room_of it local ≤ end))
+    where_is local start found = elim (lies area local start _ refl found) [
+      | inl (offset, is_there, same) ↦
+          inl (omega only (same, area.fit local offset is_there, area.has_depth))
+      | inr is_open ↦ inr (aside.buffers local start is_open found)
+    ]
 
-  mod _ (unshared : IsUnshared it) where
-    is_new : (local start : ℕ) → spot_of (home local) ≡ some start → spot local ≡ some start
-    is_new local start =
-        either_place (λ own. spot_of own ≡ some start → spot local ≡ some start) local
-          (λ _ found same. found ∙ same)
-          λ _ never. absurd (cc only (never, has_no_spot it unshared local))
+    is_not_kept : (address : ℕ) (found : Option ℕ)
+        → it.kept address ≡ found
+        → (address < top it.call.frame) ⊎ (address < end) ⊎ ((the_start it.call).top ≤ address)
+        → found ≡ none
+    is_not_kept _ none _ _ = refl
+    is_not_kept address (some n) found outside =
+        absurd (omega only (aside.kept address n found, outside))
 
-    in_new : (local address : ℕ) (found : Option ℕ)
-        → spot_of (home local) ≡ found
-        → covers found (room_of it local) address ≡ true
-        → (start : ℕ) × (spot local ≡ some start)
-          × (in_range (range start (room_of it local)) address ≡ true)
-    in_new _ _ none _ never = absurd (false≢true never)
-    in_new local _ (some start) found inside = (start, is_new local start found, inside)
+    result_above : (address : ℕ) → IsForResult it address → (the_start it.call).top ≤ address
+    result_above address is_result =
+        omega only (aside.result is_result.0, inside _ _ address is_result.1)
 
-    mod _ {scope : Scope} {known : Known} {now : MirState} {any_bytes : Bytes}
-        (valid : IsWellFormed (setting it.call) now.memory any_bytes)
-        (settled : IsSettled it scope known now)
-        (is_first : (known.loans ≡ []) × (known.slots ≡ no_slots)) where
-      pub settled_overlaying : AreSpots scope.depth now → IsSettled overlaying scope known now
-      settled_overlaying spots =
-          let placed = settled.is_placed in
-          record {
-            is_placed = record {
-              homes_differ = λ a b address first second.
-                  placed.homes_differ a b address (was_home a address first)
-                    (was_home b address second);
-              homes_are_ours = λ local address is_home.
-                  elim (placed.homes_are_ours local address (was_home local address is_home)) [
-                    | inl ours ↦ inl ours
-                    | inr (_, is_it) ↦ absurd (false≢true (sym (rw is_it at (unshared local))))
-                  ];
-              homes_are_inside = λ local start found.
-                  placed.homes_are_inside local start (sym (same_start local) ∙ found);
-              shared_are_apart = λ a b address _ is_spot is_home.
-                  let (start, found, inside) = in_new a address _ refl is_spot in
-                  spots.are_apart a start address b found inside (was_home b address is_home);
-              results_are_lent = λ local start address is_it is_home.
-                  placed.results_are_lent local start address (same_home local _ refl is_it)
-                    (was_home local address is_home);
-              given_is_above = λ local register offset address is_it is_home.
-                  placed.given_is_above local register offset address (same_home local _ refl is_it)
-                    (was_home local address is_home);
-              buffers_are_above = λ local address is_open is_home.
-                  either_place
-                    (λ own.
-                      is_for_open own ≡ true
-                      → covers (address_of (base it) it.pin own) (room_of it local) address ≡ true
-                      → top it.call.frame ≤ address)
-                    local (λ _ _ _ never. absurd (false≢true never))
-                    (λ _ was_open.
-                      placed.buffers_are_above local address
-                        (it.is_plan.knows_open local ∙ was_open))
-                    is_open is_home;
-              result_is_above = placed.result_is_above;
-              result_is_inside = placed.result_is_inside;
-              kept_is_above = placed.kept_is_above;
-            };
-            is_laid_out = settled.is_laid_out;
-            are_in_frame = settled.are_in_frame;
-            has_frames = settled.has_frames;
-            has_call = settled.has_call;
-            has_depth = settled.has_depth;
-            homes_are_taken = λ local offset is_it.
-                settled.homes_are_taken local offset (same_home local _ refl is_it);
-            spots_are_taken = λ local start found. spots.lie local start (is_new local start found);
-            spots_are_hidden = λ local address is_spot _.
-                let (start, found, inside) = in_new local address _ refl is_spot in
-                elim (spots.lie local start found) [
-                  | inl (_, low, high) ↦
-                      unslotted it scope valid settled address
-                        (grind_qf only (low, high, inside, settled.has_depth,
-                          it.call.is_placed.is_inside, it.call.is_below))
-                        λ _ _ never _. cc only (rw is_first.1 at never)
-                  | inr (above, _) ↦
-                      spots.are_hidden local start address found inside
-                        (grind_qf only (above, inside))
-                ];
-            slots_are_taken = settled.slots_are_taken;
-            slots_are_apart = λ _ _ _ never _. absurd (cc only (rw is_first.1 at never));
-            result_is_own = settled.result_is_own;
-            values = λ local value found.
-                let old = settled.values local value found in
-                record {
-                  ty = old.ty;
-                  exists = old.exists;
-                  is_typed = old.is_typed;
-                  has_image = old.has_image;
-                };
-            spares =
-                λ local pointer is_it. spare_in (settled.spares local pointer is_it) _ refl refl;
-            has_table = settled.has_table;
-            given_is_laid_out = settled.given_is_laid_out;
-            has_loans = settled.has_loans;
-            lent = λ _ listed. absurd (rw is_first.0 at listed);
-          }
-
-  pub shows_overlaying : {known : Known} {now : MirState} (regs : Regs) (bytes : Bytes)
-      → known.loans ≡ []
-      → Shows it known now regs bytes
-      → Shows overlaying known now regs bytes
-  shows_overlaying {known} {now} regs bytes has_none shows = (shows.0,
-      record {
-        values = λ local value found.
-            either_place
-              (λ own.
-                IsAtHome (Stands (this it) now) (base it) it.pin regs bytes own (size_of it local)
-                  (known.images local))
-              local (λ _ _. tt) λ _. shows.1.values local value found;
-        pins = shows.1.pins;
-        keeps = shows.1.keeps;
-        lent = λ _ listed. absurd (rw has_none at listed);
-      })
+    pub placed_aside : IsPlaced it
+    placed_aside =
+        let under = it.call.is_placed.is_inside.1 in
+        record {
+          homes_differ = λ a b address in_first in_second.
+              let (x, is_first, first) = located a address _ refl in_first in
+              let (y, is_second, second) = located b address _ refl in_second in
+              elim (lies area a x _ refl is_first) [
+                | inl (i, at_i, same_i) ↦ elim (lies area b y _ refl is_second) [
+                  | inl (j, at_j, same_j) ↦ elim (area.are_apart a b i j at_i at_j) [
+                    | inl same ↦ same
+                    | inr separate ↦
+                        absurd (omega only (apart i j _ _ separate, first, second, same_i, same_j))
+                  ]
+                  | inr is_open ↦ absurd (
+                      omega only (aside.buffers b y is_open is_second, area.fit a i at_i,
+                        area.has_depth, same_i, first, second, under))
+                ]
+                | inr is_open ↦ elim (lies area b y _ refl is_second) [
+                  | inl (j, at_j, same_j) ↦ absurd (
+                      omega only (aside.buffers a x is_open is_first, area.fit b j at_j,
+                        area.has_depth, same_j, first, second, under))
+                  | inr also ↦ omega only (first, second,
+                      aside.buffers_differ a b x y (is_open, also) is_first is_second)
+                ]
+              ];
+          homes_are_ours = λ local address is_home.
+              let (start, found, within) = located local address _ refl is_home in
+              let place = where_is local start found in
+              inl (omega only (place, within, aside.is_below),
+                is_not_kept address _ refl (omega only (place, within, under)),
+                λ is_result. omega only (place, within, under, aside.is_below, it.call.is_below,
+                  result_above address is_result));
+          homes_are_inside =
+              λ local start found. omega only (where_is local start found, aside.is_below);
+          shared_are_apart =
+              λ a _ address _ is_spot _. is_no_spot it area.is_unshared a address is_spot;
+          results_are_lent = λ local start _ is_it _.
+              absurd (is_not_in_result it area.is_unshared local start is_it);
+          given_is_above = λ local register offset _ is_given _.
+              absurd (area.are_direct local register offset is_given);
+          buffers_are_above = λ local address is_open is_home.
+              let (start, found, within) = located local address _ refl is_home in
+              omega only (aside.buffers local start is_open found, within);
+          result_is_above = λ address is_result.
+              let above = result_above address is_result in
+              (omega only (above, it.call.is_below), is_not_kept address _ refl (inr (inr above)));
+          result_is_inside = aside.result;
+          kept_is_above = λ address n found. omega only (aside.kept address n found);
+        }

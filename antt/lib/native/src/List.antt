@@ -1,514 +1,247 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions of `std.List` that count, over the native numbers, with std's names and clauses, and their laws.
--- Written by hand, after Rattle's lemmas on lists. The section "each function is std's" carries another
--- lemma of std's across `from_ℕ`, as `carried` shows at the end.
-from Prim.Native.Nat use min, suc, suc-le-suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from native.Bridge use from_ℕ, from_ℕ-to_ℕ, to_ℕ
+-- Laws about small numerals over the native numbers, three sets of rules for `simp`, and at the end one for `grw` and one for `search`. Written by hand.
+--
+-- `std.Nat` has none of these laws, because over its unary ℕ `n + 1` computes to `suc n`. Over the native numbers it does
+-- not: with a variable `n`, `n + 1` is stuck, and it equals `suc n` by a law (`add-one`).
+--
+-- `simp` does not read a numeral as `suc` of a smaller one,
+-- so it never applies `add-suc` at `n + 1`: list `add-one` instead, or one of the sets below. `rw add-suc` does read `1` as
+-- `suc 0`.
+--
+-- Checked under `--allow-native-ext nat`.
+from Prim.Native.Nat use pred, suc, suc-le-suc, zero, zero-le, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bridge use IsLe, le_by_compare
 from native.Nat use
-    add-suc, add-zero, le_of_suc-le-suc, le_refl, min-eq_left, min-zero, not-suc-le-zero, sub-zero,
-    suc-add, suc-min-suc, suc-ne-zero, suc-sub-suc, suc_inj, zero-add, zero-lt-suc, zero-min,
-    zero-sub
-use std.List as L
-from std.List use
-    IsPrefix, List, Mem, Perm, [], cons≢nil, eq-or-mem_of_mem-cons, map, mem-append_left,
-    mem-append_right, mem-cons_of_mem, mem-cons_self, not-mem-nil, reverse, reverse-cons,
-    reverse_aux, zip_with, ◌++◌, ◌∷◌
-from std.Logic use ∥∥₁_map, ∥∥₁_prop, ◌↔◌, ◌≢◌
-use std.Logic.Or
-use std.Nat as M
-from std.Option use Option, none, some
-from std.Path use Path, ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
-mod _ {ℓ} {A : Type ℓ} where
-  abbrev pub length : List A → ℕ
-  length [] = zero
-  length (x ∷ xs) = suc (length xs)
-
-  abbrev pub get_or : List A → ℕ → A → A
-  get_or [] n d = d
-  get_or (x ∷ xs) zero d = x
-  get_or (x ∷ xs) (suc n) d = get_or xs n d
-
-  abbrev pub get_elem? : List A → ℕ → Option A
-  get_elem? [] i = none
-  get_elem? (a ∷ l) zero = some a
-  get_elem? (a ∷ l) (suc i) = get_elem? l i
-
-  abbrev pub take : ℕ → List A → List A
-  take zero xs = []
-  take (suc n) [] = []
-  take (suc n) (x ∷ xs) = x ∷ take n xs
-
-  abbrev pub drop : ℕ → List A → List A
-  drop zero xs = xs
-  drop (suc n) [] = []
-  drop (suc n) (x ∷ xs) = drop n xs
-
-  abbrev pub set : List A → ℕ → A → List A
-  set (x ∷ xs) zero b = b ∷ xs
-  set (x ∷ xs) (suc n) b = x ∷ set xs n b
-  set [] n b = []
-
-  -- It is no `abbrev`, so that a tactic goes by its laws at a numeral. Where it unfolds, the `let` is computed when it is read.
-  unfoldable pub replicate : ℕ → A → List A
-  replicate zero a = []
-  replicate (suc n) a = let t = replicate n a in a ∷ t
-
-  -- ---- lengths
-
-  pub length-eq-zero_iff : (l : List A) → (length l ≡ 0) ↔ (l ≡ [])
-  length-eq-zero_iff [] = (λ _. refl, λ _. refl)
-  length-eq-zero_iff (x ∷ xs) = (λ e. absurd (suc-ne-zero (length xs) e), λ e. absurd (cons≢nil e))
-
-  pub length-append : (s t : List A) → length (s ++ t) ≡ length s + length t
-  length-append [] t = sym (zero-add (length t))
-  length-append (x ∷ xs) t = ap suc (length-append xs t) ∙ sym (suc-add (length xs) (length t))
-
-  pub length-take : (i : ℕ) (l : List A) → length (take i l) ≡ min i (length l)
-  length-take zero l = sym (zero-min (length l))
-  length-take (suc i) [] = sym (min-zero (suc i))
-  length-take (suc i) (x ∷ xs) = ap suc (length-take i xs) ∙ sym (suc-min-suc i (length xs))
-
-  pub length-take_of_le : (i : ℕ) (l : List A) → i ≤ length l → length (take i l) ≡ i
-  length-take_of_le i l h = length-take i l ∙ min-eq_left h
-
-  pub length-drop : (i : ℕ) (l : List A) → length (drop i l) ≡ length l - i
-  length-drop zero l = sym (sub-zero (length l))
-  length-drop (suc i) [] = sym (zero-sub (suc i))
-  length-drop (suc i) (x ∷ xs) = length-drop i xs ∙ sym (suc-sub-suc (length xs) i)
-
-  pub length-set : (l : List A) (i : ℕ) (a : A) → length (set l i a) ≡ length l
-  length-set [] i a = refl
-  length-set (x ∷ xs) zero a = refl
-  length-set (x ∷ xs) (suc i) a = ap suc (length-set xs i a)
-
-  pub length-replicate : (n : ℕ) (a : A) → length (replicate n a) ≡ n
-  unfolding replicate
-  length-replicate zero a = refl
-  length-replicate (suc n) a = ap suc (length-replicate n a)
-
-  length-reverse_aux : (l r : List A) → length (reverse_aux l r) ≡ length l + length r
-  length-reverse_aux [] r = sym (zero-add (length r))
-  length-reverse_aux (x ∷ xs) r =
-      length-reverse_aux xs (x ∷ r)
-      ∙ add-suc (length xs) (length r)
-      ∙ sym (suc-add (length xs) (length r))
-
-  pub length-reverse : (l : List A) → length (reverse l) ≡ length l
-  length-reverse l = length-reverse_aux l [] ∙ add-zero (length l)
-
-  -- ---- `take` and `drop`
-
-  pub take-nil : (n : ℕ) → Path (List A) (take n []) []
-  take-nil zero = refl
-  take-nil (suc n) = refl
-
-  pub drop-nil : (n : ℕ) → Path (List A) (drop n []) []
-  drop-nil zero = refl
-  drop-nil (suc n) = refl
-
-  pub take-append-drop : (i : ℕ) (l : List A) → take i l ++ drop i l ≡ l
-  take-append-drop zero l = refl
-  take-append-drop (suc i) [] = refl
-  take-append-drop (suc i) (x ∷ xs) = ap (λ r. x ∷ r) (take-append-drop i xs)
-
-  pub take_of_length-le : (l : List A) {i : ℕ} → length l ≤ i → take i l ≡ l
-  take_of_length-le [] {i} h = take-nil i
-  take_of_length-le (x ∷ xs) {i = zero} h = absurd (not-suc-le-zero h)
-  take_of_length-le (x ∷ xs) {i = suc i} h =
-      ap (λ r. x ∷ r) (take_of_length-le xs (le_of_suc-le-suc h))
-
-  pub drop_of_length-le : (l : List A) {i : ℕ} → length l ≤ i → drop i l ≡ []
-  drop_of_length-le [] {i} h = drop-nil i
-  drop_of_length-le (x ∷ xs) {i = zero} h = absurd (not-suc-le-zero h)
-  drop_of_length-le (x ∷ xs) {i = suc i} h = drop_of_length-le xs (le_of_suc-le-suc h)
-
-  pub take-length : (l : List A) → take (length l) l ≡ l
-  take-length l = take_of_length-le l (le_refl (length l))
-
-  pub drop-length : (l : List A) → drop (length l) l ≡ []
-  drop-length l = drop_of_length-le l (le_refl (length l))
-
-  pub take-take : (m n : ℕ) (l : List A) → take m (take n l) ≡ take (min m n) l
-  take-take zero n l = ap (λ k. take k l) (sym (zero-min n))
-  take-take (suc m) zero l = ap (λ k. take k l) (sym (min-zero (suc m)))
-  take-take (suc m) (suc n) [] = sym (take-nil (min (suc m) (suc n)))
-  take-take (suc m) (suc n) (x ∷ xs) =
-      ap (λ r. x ∷ r) (take-take m n xs) ∙ ap (λ k. take k (x ∷ xs)) (sym (suc-min-suc m n))
-
-  pub drop-drop : (m n : ℕ) (l : List A) → drop m (drop n l) ≡ drop (n + m) l
-  drop-drop m zero l = ap (λ k. drop k l) (sym (zero-add m))
-  drop-drop m (suc n) [] = drop-nil m ∙ sym (drop-nil (suc n + m))
-  drop-drop m (suc n) (x ∷ xs) = drop-drop m n xs ∙ ap (λ k. drop k (x ∷ xs)) (sym (suc-add n m))
-
-  pub take-add : (n m : ℕ) (l : List A) → take (n + m) l ≡ take n l ++ take m (drop n l)
-  take-add zero m l = ap (λ k. take k l) (zero-add m)
-  take-add (suc n) m [] = take-nil (suc n + m) ∙ sym (take-nil m)
-  take-add (suc n) m (x ∷ xs) =
-      ap (λ k. take k (x ∷ xs)) (suc-add n m) ∙ ap (λ r. x ∷ r) (take-add n m xs)
-
-  pub drop-take : (m n : ℕ) (l : List A) → drop m (take n l) ≡ take (n - m) (drop m l)
-  drop-take zero n l = ap (λ k. take k l) (sym (sub-zero n))
-  drop-take (suc m) zero l = ap (λ k. take k (drop (suc m) l)) (sym (zero-sub (suc m)))
-  drop-take (suc m) (suc n) [] = sym (take-nil (suc n - suc m))
-  drop-take (suc m) (suc n) (x ∷ xs) =
-      drop-take m n xs ∙ ap (λ k. take k (drop m xs)) (sym (suc-sub-suc n m))
-
-  pub take-append : (n : ℕ) (s t : List A) → take n (s ++ t) ≡ take n s ++ take (n - length s) t
-  take-append n [] t =
-      ap (λ k. take k t) (sym (sub-zero n)) ∙ ap (λ r. r ++ take (n - 0) t) (sym (take-nil n))
-  take-append zero (x ∷ xs) t = ap (λ k. take k t) (sym (zero-sub (suc (length xs))))
-  take-append (suc n) (x ∷ xs) t =
-      ap (λ r. x ∷ r) (take-append n xs t)
-      ∙ ap (λ k. x ∷ (take n xs ++ take k t)) (sym (suc-sub-suc n (length xs)))
-
-  pub drop-append : (n : ℕ) (s t : List A) → drop n (s ++ t) ≡ drop n s ++ drop (n - length s) t
-  drop-append n [] t =
-      ap (λ k. drop k t) (sym (sub-zero n)) ∙ ap (λ r. r ++ drop (n - 0) t) (sym (drop-nil n))
-  drop-append zero (x ∷ xs) t = ap (λ k. x ∷ (xs ++ drop k t)) (sym (zero-sub (suc (length xs))))
-  drop-append (suc n) (x ∷ xs) t =
-      drop-append n xs t ∙ ap (λ k. drop n xs ++ drop k t) (sym (suc-sub-suc n (length xs)))
-
-  pub take-append_of_le : (n : ℕ) (s t : List A) → n ≤ length s → take n (s ++ t) ≡ take n s
-  take-append_of_le zero s t h = refl
-  take-append_of_le (suc n) [] t h = absurd (not-suc-le-zero h)
-  take-append_of_le (suc n) (x ∷ xs) t h =
-      ap (λ r. x ∷ r) (take-append_of_le n xs t (le_of_suc-le-suc h))
-
-  pub drop-append_of_le : (n : ℕ) (s t : List A) → n ≤ length s → drop n (s ++ t) ≡ drop n s ++ t
-  drop-append_of_le zero s t h = refl
-  drop-append_of_le (suc n) [] t h = absurd (not-suc-le-zero h)
-  drop-append_of_le (suc n) (x ∷ xs) t h = drop-append_of_le n xs t (le_of_suc-le-suc h)
-
-  pub take_left : (s t : List A) → take (length s) (s ++ t) ≡ s
-  take_left [] t = refl
-  take_left (x ∷ xs) t = ap (λ r. x ∷ r) (take_left xs t)
-
-  pub drop_left : (s t : List A) → drop (length s) (s ++ t) ≡ t
-  drop_left [] t = refl
-  drop_left (x ∷ xs) t = drop_left xs t
-
-  -- one more element
-  pub take-suc :
-      (l : List A) (j : ℕ) (d : A) → j < length l → take (suc j) l ≡ take j l ++ [ get_or l j d ]
-  take-suc [] j d h = absurd (not-suc-le-zero h)
-  take-suc (x ∷ xs) zero d h = refl
-  take-suc (x ∷ xs) (suc j) d h = ap (λ r. x ∷ r) (take-suc xs j d (le_of_suc-le-suc h))
-
-  pub drop-eq-get_or-cons :
-      (l : List A) (j : ℕ) (d : A) → j < length l → drop j l ≡ get_or l j d ∷ drop (suc j) l
-  drop-eq-get_or-cons [] j d h = absurd (not-suc-le-zero h)
-  drop-eq-get_or-cons (x ∷ xs) zero d h = refl
-  drop-eq-get_or-cons (x ∷ xs) (suc j) d h = drop-eq-get_or-cons xs j d (le_of_suc-le-suc h)
-
-  -- ---- an element
-
-  pub get_or-eq_default : (l : List A) (d : A) {n : ℕ} → length l ≤ n → get_or l n d ≡ d
-  get_or-eq_default [] d h = refl
-  get_or-eq_default (x ∷ xs) d {n = zero} h = absurd (not-suc-le-zero h)
-  get_or-eq_default (x ∷ xs) d {n = suc n} h = get_or-eq_default xs d (le_of_suc-le-suc h)
-
-  -- in range the default plays no part
-  pub get_or_irrel : (l : List A) (d e : A) {n : ℕ} → n < length l → get_or l n d ≡ get_or l n e
-  get_or_irrel [] d e h = absurd (not-suc-le-zero h)
-  get_or_irrel (x ∷ xs) d e {n = zero} h = refl
-  get_or_irrel (x ∷ xs) d e {n = suc n} h = get_or_irrel xs d e (le_of_suc-le-suc h)
-
-  pub get_elem?-eq-get_or :
-      (l : List A) (d : A) {n : ℕ} → n < length l → get_elem? l n ≡ some (get_or l n d)
-  get_elem?-eq-get_or [] d h = absurd (not-suc-le-zero h)
-  get_elem?-eq-get_or (x ∷ xs) d {n = zero} h = refl
-  get_elem?-eq-get_or (x ∷ xs) d {n = suc n} h = get_elem?-eq-get_or xs d (le_of_suc-le-suc h)
-
-  pub get_elem?-eq-none : (l : List A) {n : ℕ} → length l ≤ n → get_elem? l n ≡ none
-  get_elem?-eq-none [] h = refl
-  get_elem?-eq-none (x ∷ xs) {n = zero} h = absurd (not-suc-le-zero h)
-  get_elem?-eq-none (x ∷ xs) {n = suc n} h = get_elem?-eq-none xs (le_of_suc-le-suc h)
-
-  pub get_or-append :
-      (s t : List A) (d : A) (n : ℕ) → n < length s → get_or (s ++ t) n d ≡ get_or s n d
-  get_or-append [] t d n h = absurd (not-suc-le-zero h)
-  get_or-append (x ∷ xs) t d zero h = refl
-  get_or-append (x ∷ xs) t d (suc n) h = get_or-append xs t d n (le_of_suc-le-suc h)
-
-  pub get_or-append_right : (s t : List A) (d : A) (n : ℕ)
-      → length s ≤ n
-      → get_or (s ++ t) n d ≡ get_or t (n - length s) d
-  get_or-append_right [] t d n h = ap (λ k. get_or t k d) (sym (sub-zero n))
-  get_or-append_right (x ∷ xs) t d zero h = absurd (not-suc-le-zero h)
-  get_or-append_right (x ∷ xs) t d (suc n) h =
-      get_or-append_right xs t d n (le_of_suc-le-suc h)
-      ∙ ap (λ k. get_or t k d) (sym (suc-sub-suc n (length xs)))
-
-  pub get_or-take :
-      (n : ℕ) (l : List A) (i : ℕ) (d : A) → i < n → get_or (take n l) i d ≡ get_or l i d
-  get_or-take zero l i d h = absurd (not-suc-le-zero h)
-  get_or-take (suc n) [] i d h = refl
-  get_or-take (suc n) (x ∷ xs) zero d h = refl
-  get_or-take (suc n) (x ∷ xs) (suc i) d h = get_or-take n xs i d (le_of_suc-le-suc h)
-
-  pub get_or-drop :
-      (n : ℕ) (l : List A) (i : ℕ) (d : A) → get_or (drop n l) i d ≡ get_or l (n + i) d
-  get_or-drop zero l i d = ap (λ k. get_or l k d) (sym (zero-add i))
-  get_or-drop (suc n) [] i d = refl
-  get_or-drop (suc n) (x ∷ xs) i d =
-      get_or-drop n xs i d ∙ ap (λ k. get_or (x ∷ xs) k d) (sym (suc-add n i))
-
-  pub get_or-replicate : (a d : A) {i : ℕ} (n : ℕ) → i < n → get_or (replicate n a) i d ≡ a
-  unfolding replicate
-  get_or-replicate a d zero h = absurd (not-suc-le-zero h)
-  get_or-replicate a d {i = zero} (suc n) h = refl
-  get_or-replicate a d {i = suc i} (suc n) h = get_or-replicate a d n (le_of_suc-le-suc h)
-
-  pub get_or-reverse : (l : List A) (i : ℕ) (d : A)
-      → i < length l
-      → get_or (reverse l) i d ≡ get_or l (length l - 1 - i) d
-  get_or-reverse [] i d h = absurd (not-suc-le-zero h)
-  get_or-reverse (x ∷ xs) i d h =
-      rw reverse-cons
-        (grind (length-reverse xs, get_or-append, get_or-append_right, get_or-reverse xs i d))
-
-  pub get_or-mem : (l : List A) (d : A) {n : ℕ} → n < length l → Mem (get_or l n d) l
-  get_or-mem [] d h = absurd (not-suc-le-zero h)
-  get_or-mem (x ∷ xs) d {n = zero} h = mem-cons_self
-  get_or-mem (x ∷ xs) d {n = suc n} h = mem-cons_of_mem x (get_or-mem xs d (le_of_suc-le-suc h))
-
-  pub get_or_of_mem :
-      {a : A} (l : List A) (d : A) → Mem a l → ∥ ((n : ℕ) × (n < length l) × (get_or l n d ≡ a)) ∥₁
-  get_or_of_mem [] d m = absurd (not-mem-nil m)
-  get_or_of_mem (x ∷ xs) d m =
-      Or.elim ∥∥₁_prop (eq-or-mem_of_mem-cons m) (λ e. ∣ (zero, zero-lt-suc (length xs), sym e) ∣₁)
-        λ later. ∥∥₁_map (get_or_of_mem xs d later) λ w. (suc w.0, suc-le-suc w.1, w.2)
-
-  pub mem_of_mem-take : {a : A} (n : ℕ) (l : List A) → Mem a (take n l) → Mem a l
-  mem_of_mem-take {a} n l m = subst (Mem a) (take-append-drop n l) (mem-append_left (drop n l) m)
-
-  pub mem_of_mem-drop : {a : A} (n : ℕ) (l : List A) → Mem a (drop n l) → Mem a l
-  mem_of_mem-drop {a} n l m = subst (Mem a) (take-append-drop n l) (mem-append_right (take n l) m)
-
-  -- two lists are equal if they are as long and agree at each place
-  pub ext_get_or : (d : A) (s t : List A)
-      → length s ≡ length t
-      → ((i : ℕ) → i < length s → get_or s i d ≡ get_or t i d)
-      → s ≡ t
-  ext_get_or d [] [] e h = refl
-  ext_get_or d [] (y ∷ ys) e h = absurd (suc-ne-zero (length ys) (sym e))
-  ext_get_or d (x ∷ xs) [] e h = absurd (suc-ne-zero (length xs) e)
-  ext_get_or d (x ∷ xs) (y ∷ ys) e h = λ i.
-      h zero (zero-lt-suc (length xs)) i
-      ∷ ext_get_or d xs ys (suc_inj e) (λ n b. h (suc n) (suc-le-suc b)) i
-
-  -- ---- `set`
-
-  pub get_or-set_same : (l : List A) (i : ℕ) (a d : A) → i < length l → get_or (set l i a) i d ≡ a
-  get_or-set_same [] i a d h = absurd (not-suc-le-zero h)
-  get_or-set_same (x ∷ xs) zero a d h = refl
-  get_or-set_same (x ∷ xs) (suc i) a d h = get_or-set_same xs i a d (le_of_suc-le-suc h)
-
-  pub get_or-set-ne :
-      (l : List A) (i j : ℕ) (a d : A) → i ≢ j → get_or (set l i a) j d ≡ get_or l j d
-  get_or-set-ne [] i j a d h = refl
-  get_or-set-ne (x ∷ xs) zero zero a d h = absurd (h refl)
-  get_or-set-ne (x ∷ xs) zero (suc j) a d h = refl
-  get_or-set-ne (x ∷ xs) (suc i) zero a d h = refl
-  get_or-set-ne (x ∷ xs) (suc i) (suc j) a d h = get_or-set-ne xs i j a d λ e. h (ap suc e)
-
-  pub set-get_or : (l : List A) (i : ℕ) (d : A) → set l i (get_or l i d) ≡ l
-  set-get_or [] i d = refl
-  set-get_or (x ∷ xs) zero d = refl
-  set-get_or (x ∷ xs) (suc i) d = ap (λ r. x ∷ r) (set-get_or xs i d)
-
-  pub set-set : (l : List A) (i : ℕ) (a b : A) → set (set l i a) i b ≡ set l i b
-  set-set [] i a b = refl
-  set-set (x ∷ xs) zero a b = refl
-  set-set (x ∷ xs) (suc i) a b = ap (λ r. x ∷ r) (set-set xs i a b)
-
-  pub set_comm :
-      (l : List A) (i j : ℕ) (a b : A) → i ≢ j → set (set l i a) j b ≡ set (set l j b) i a
-  set_comm [] i j a b h = refl
-  set_comm (x ∷ xs) zero zero a b h = absurd (h refl)
-  set_comm (x ∷ xs) zero (suc j) a b h = refl
-  set_comm (x ∷ xs) (suc i) zero a b h = refl
-  set_comm (x ∷ xs) (suc i) (suc j) a b h = ap (λ r. x ∷ r) (set_comm xs i j a b λ e. h (ap suc e))
-
-  pub set_of_length-le : (l : List A) (i : ℕ) (a : A) → length l ≤ i → set l i a ≡ l
-  set_of_length-le [] i a h = refl
-  set_of_length-le (x ∷ xs) zero a h = absurd (not-suc-le-zero h)
-  set_of_length-le (x ∷ xs) (suc i) a h =
-      ap (λ r. x ∷ r) (set_of_length-le xs i a (le_of_suc-le-suc h))
-
-  pub set-eq-take-append-cons-drop :
-      (l : List A) (i : ℕ) (a : A) → i < length l → set l i a ≡ take i l ++ a ∷ drop (suc i) l
-  set-eq-take-append-cons-drop [] i a h = absurd (not-suc-le-zero h)
-  set-eq-take-append-cons-drop (x ∷ xs) zero a h = refl
-  set-eq-take-append-cons-drop (x ∷ xs) (suc i) a h =
-      ap (λ r. x ∷ r) (set-eq-take-append-cons-drop xs i a (le_of_suc-le-suc h))
-
-  pub take-set : (n : ℕ) (l : List A) (i : ℕ) (a : A) → take n (set l i a) ≡ set (take n l) i a
-  take-set zero l i a = refl
-  take-set (suc n) [] i a = refl
-  take-set (suc n) (x ∷ xs) zero a = refl
-  take-set (suc n) (x ∷ xs) (suc i) a = ap (λ r. x ∷ r) (take-set n xs i a)
-
-  pub take-set_of_le : (n : ℕ) (l : List A) (i : ℕ) (a : A) → n ≤ i → take n (set l i a) ≡ take n l
-  take-set_of_le zero l i a h = refl
-  take-set_of_le (suc n) [] i a h = refl
-  take-set_of_le (suc n) (x ∷ xs) zero a h = absurd (not-suc-le-zero h)
-  take-set_of_le (suc n) (x ∷ xs) (suc i) a h =
-      ap (λ r. x ∷ r) (take-set_of_le n xs i a (le_of_suc-le-suc h))
-
-  pub drop-set_of_lt : (n : ℕ) (l : List A) (i : ℕ) (a : A) → i < n → drop n (set l i a) ≡ drop n l
-  drop-set_of_lt zero l i a h = absurd (not-suc-le-zero h)
-  drop-set_of_lt (suc n) [] i a h = refl
-  drop-set_of_lt (suc n) (x ∷ xs) zero a h = refl
-  drop-set_of_lt (suc n) (x ∷ xs) (suc i) a h = drop-set_of_lt n xs i a (le_of_suc-le-suc h)
-
-  pub drop-set-add :
-      (n : ℕ) (l : List A) (i : ℕ) (a : A) → drop n (set l (n + i) a) ≡ set (drop n l) i a
-  drop-set-add zero l i a = ap (λ k. set l k a) (zero-add i)
-  drop-set-add (suc n) [] i a = refl
-  drop-set-add (suc n) (x ∷ xs) i a =
-      ap (λ k. drop (suc n) (set (x ∷ xs) k a)) (suc-add n i) ∙ drop-set-add n xs i a
-
-  -- ---- `replicate`
-
-  pub replicate-append-replicate :
-      (n m : ℕ) (a : A) → replicate n a ++ replicate m a ≡ replicate (n + m) a
-  unfolding replicate
-  replicate-append-replicate zero m a = ap (λ k. replicate k a) (sym (zero-add m))
-  replicate-append-replicate (suc n) m a =
-      ap (λ r. a ∷ r) (replicate-append-replicate n m a)
-      ∙ ap (λ k. replicate k a) (sym (suc-add n m))
-
-  pub take-replicate : (m n : ℕ) (a : A) → take m (replicate n a) ≡ replicate (min m n) a
-  unfolding replicate
-  take-replicate zero n a = ap (λ k. replicate k a) (sym (zero-min n))
-  take-replicate (suc m) zero a = ap (λ k. replicate k a) (sym (min-zero (suc m)))
-  take-replicate (suc m) (suc n) a =
-      ap (λ r. a ∷ r) (take-replicate m n a) ∙ ap (λ k. replicate k a) (sym (suc-min-suc m n))
-
-  pub drop-replicate : (m n : ℕ) (a : A) → drop m (replicate n a) ≡ replicate (n - m) a
-  unfolding replicate
-  drop-replicate zero n a = ap (λ k. replicate k a) (sym (sub-zero n))
-  drop-replicate (suc m) zero a = ap (λ k. replicate k a) (sym (zero-sub (suc m)))
-  drop-replicate (suc m) (suc n) a =
-      drop-replicate m n a ∙ ap (λ k. replicate k a) (sym (suc-sub-suc n m))
-
-  -- ---- each function is std's
-
-  pub from_ℕ-length : (l : List A) → from_ℕ (L.length l) ≡ length l
-  from_ℕ-length [] = refl
-  from_ℕ-length (x ∷ xs) = ap suc (from_ℕ-length xs)
-
-  pub Perm-length-eq : {s t : List A} → Perm s t → length s ≡ length t
-  Perm-length-eq {s} {t} p =
-      sym (from_ℕ-length s) ∙ ap from_ℕ (L.Perm.length-eq p) ∙ from_ℕ-length t
-
-  pub get_or-from_ℕ : (l : List A) (n : M.ℕ) (d : A) → get_or l (from_ℕ n) d ≡ L.get_or l n d
-  get_or-from_ℕ [] n d = refl
-  get_or-from_ℕ (x ∷ xs) M.zero d = refl
-  get_or-from_ℕ (x ∷ xs) (M.suc n) d = get_or-from_ℕ xs n d
-
-  pub get_elem?-from_ℕ : (l : List A) (n : M.ℕ) → get_elem? l (from_ℕ n) ≡ L.get_elem? l n
-  get_elem?-from_ℕ [] n = refl
-  get_elem?-from_ℕ (x ∷ xs) M.zero = refl
-  get_elem?-from_ℕ (x ∷ xs) (M.suc n) = get_elem?-from_ℕ xs n
-
-  pub take-from_ℕ : (n : M.ℕ) (l : List A) → take (from_ℕ n) l ≡ L.take n l
-  take-from_ℕ M.zero l = refl
-  take-from_ℕ (M.suc n) [] = refl
-  take-from_ℕ (M.suc n) (x ∷ xs) = ap (λ r. x ∷ r) (take-from_ℕ n xs)
-
-  pub drop-from_ℕ : (n : M.ℕ) (l : List A) → drop (from_ℕ n) l ≡ L.drop n l
-  drop-from_ℕ M.zero l = refl
-  drop-from_ℕ (M.suc n) [] = refl
-  drop-from_ℕ (M.suc n) (x ∷ xs) = drop-from_ℕ n xs
-
-  pub set-from_ℕ : (l : List A) (n : M.ℕ) (a : A) → set l (from_ℕ n) a ≡ L.set l n a
-  set-from_ℕ [] n a = refl
-  set-from_ℕ (x ∷ xs) M.zero a = refl
-  set-from_ℕ (x ∷ xs) (M.suc n) a = ap (λ r. x ∷ r) (set-from_ℕ xs n a)
-
-  pub replicate-from_ℕ : (n : M.ℕ) (a : A) → replicate (from_ℕ n) a ≡ L.replicate n a
-  unfolding replicate
-  replicate-from_ℕ M.zero a = refl
-  replicate-from_ℕ (M.suc n) a = ap (λ r. a ∷ r) (replicate-from_ℕ n a)
-
-mod _ {ℓ κ} {A : Type ℓ} {B : Type κ} where
-  pub length-map : (l : List A) (f : A → B) → length (map f l) ≡ length l
-  length-map [] f = refl
-  length-map (x ∷ xs) f = ap suc (length-map xs f)
-
-  pub get_or-map :
-      (l : List A) (d : A) (n : ℕ) (f : A → B) → get_or (map f l) n (f d) ≡ f (get_or l n d)
-  get_or-map [] d n f = refl
-  get_or-map (x ∷ xs) d zero f = refl
-  get_or-map (x ∷ xs) d (suc n) f = get_or-map xs d n f
-
-  pub get_or-map_of_lt : (l : List A) (d : A) (e : B) (n : ℕ) (f : A → B)
-      → n < length l
-      → get_or (map f l) n e ≡ f (get_or l n d)
-  get_or-map_of_lt [] d e n f h = absurd (not-suc-le-zero h)
-  get_or-map_of_lt (x ∷ xs) d e zero f h = refl
-  get_or-map_of_lt (x ∷ xs) d e (suc n) f h = get_or-map_of_lt xs d e n f (le_of_suc-le-suc h)
-
-  pub map-take : (f : A → B) (n : ℕ) (l : List A) → map f (take n l) ≡ take n (map f l)
-  map-take f zero l = refl
-  map-take f (suc n) [] = refl
-  map-take f (suc n) (x ∷ xs) = ap (λ r. f x ∷ r) (map-take f n xs)
-
-  pub map-drop : (f : A → B) (n : ℕ) (l : List A) → map f (drop n l) ≡ drop n (map f l)
-  map-drop f zero l = refl
-  map-drop f (suc n) [] = refl
-  map-drop f (suc n) (x ∷ xs) = map-drop f n xs
-
-  pub map-set : (f : A → B) (l : List A) (i : ℕ) (a : A) → map f (set l i a) ≡ set (map f l) i (f a)
-  map-set f [] i a = refl
-  map-set f (x ∷ xs) zero a = refl
-  map-set f (x ∷ xs) (suc i) a = ap (λ r. f x ∷ r) (map-set f xs i a)
-
--- `get_or-map_of_lt` with `d` for `e`: the left side shows every variable, so `grind` takes it by its bare name
-pub get_or-map_same {ℓ} : {A : Type ℓ} (l : List A) (d : A) (n : ℕ) (f : A → A)
-    → n < length l
-    → get_or (map f l) n d ≡ f (get_or l n d)
-get_or-map_same l d = get_or-map_of_lt l d d
-
-pub length-zip_with {ℓ κ μ} :
-    {A : Type ℓ} {B : Type κ} {C : Type μ} (f : A → B → C) (s : List A) (t : List B)
-    → length (zip_with f s t) ≡ min (length s) (length t)
-unfolding zip_with
-length-zip_with f [] t = sym (zero-min (length t))
-length-zip_with f (x ∷ xs) [] = sym (min-zero (suc (length xs)))
-length-zip_with f (x ∷ xs) (y ∷ ys) =
-    ap suc (length-zip_with f xs ys) ∙ sym (suc-min-suc (length xs) (length ys))
-
--- for `simp`, `omega` and `grind`: the length of what each function returns
-pub ruleset lengths = (length-append, length-take, length-drop, length-set, length-replicate,
-    length-reverse, length-map, length-zip_with)
-
--- For `grind`, beside `lengths`: `get_or` of what a function returns. For `get_elem?` in range, and under a `map` to another
--- type, add the law at its list and default: `get_elem?-eq-get_or l 0`, `get_or-map_of_lt l 0`.
-pub ruleset elements = (get_or-append, get_or-append_right, get_or-take, get_or-drop,
-    get_or-set_same, get_or-set-ne, get_or-replicate, get_or-reverse, get_or-map_same,
-    get_or-eq_default, get_elem?-eq-none)
-
--- The two sets in use, and a lemma of std's carried over.
-
-a_slice : (l : List ℕ) (at n : ℕ) → at + n ≤ length l → length (take n (drop at l)) ≡ n
-a_slice l at n h = omega lengths
-
-a_write_leaves_the_front : (l s : List ℕ) (at i : ℕ)
-    → at ≤ length l
-    → i < at
-    → get_or (take at l ++ s ++ drop (at + length s) l) i 0 ≡ get_or l i 0
-a_write_leaves_the_front l s at i p q = grind (lengths, elements)
-
-a_slice_of_a_slice : (l : List ℕ) (a n b m : ℕ)
-    → b + m ≤ n
-    → take m (drop b (take n (drop a l))) ≡ take m (drop (a + b) l)
-a_slice_of_a_slice l a n b m h = ext_get_or 0 _ _ (omega lengths) λ i p. grind (lengths, elements)
-
-carried : (n : ℕ) (l : List ℕ) → IsPrefix (take n l) l
-carried n l = rw (← from_ℕ-to_ℕ n, take-from_ℕ) (L.take-prefix (to_ℕ n) l)
+    add-le-add, add-suc, add-zero, add_assoc, add_left_comm, eq-or-lt_of_le, le-add_right,
+    le-pred_of_lt, le_antisymm, le_of_eq, le_of_lt, le_of_suc-le-suc, le_refl, le_step, le_trans,
+    lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, max-zero, min-zero, mul-le-mul, mul-suc, mul-zero,
+    ne_of_lt, not-suc-le-zero, pow-suc, pow-zero, pred-le-pred, sub-le, sub-pos_iff_lt, sub-suc,
+    sub-zero, suc-add, suc-max-suc, suc-min-suc, suc-pred-eq_of_pos, suc-sub-suc, zero-add,
+    zero-max, zero-min
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst₂, sym, ◌∙◌, ◌≡◌
+
+pub add-one : (n : ℕ) → n + 1 ≡ suc n
+add-one n = add-suc n zero ∙ ap suc (add-zero n)
+
+-- `n + k` at the numerals 2 to 8. `simp` reads no numeral as a successor (above), so each has a law of its own.
+pub add-two : (n : ℕ) → n + 2 ≡ suc (suc n)
+add-two n = add-suc n 1 ∙ ap suc (add-one n)
+
+pub add-three : (n : ℕ) → n + 3 ≡ suc (suc (suc n))
+add-three n = add-suc n 2 ∙ ap suc (add-two n)
+
+pub add-four : (n : ℕ) → n + 4 ≡ suc (suc (suc (suc n)))
+add-four n = add-suc n 3 ∙ ap suc (add-three n)
+
+pub add_five : (n : ℕ) → n + 5 ≡ suc (suc (suc (suc (suc n))))
+add_five n = add-suc n 4 ∙ ap suc (add-four n)
+
+pub add_six : (n : ℕ) → n + 6 ≡ suc (suc (suc (suc (suc (suc n)))))
+add_six n = add-suc n 5 ∙ ap suc (add_five n)
+
+pub add_seven : (n : ℕ) → n + 7 ≡ suc (suc (suc (suc (suc (suc (suc n))))))
+add_seven n = add-suc n 6 ∙ ap suc (add_six n)
+
+pub add_eight : (n : ℕ) → n + 8 ≡ suc (suc (suc (suc (suc (suc (suc (suc n)))))))
+add_eight n = add-suc n 7 ∙ ap suc (add_seven n)
+
+pub one-add : (n : ℕ) → 1 + n ≡ suc n
+one-add n = suc-add zero n ∙ ap suc (zero-add n)
+
+pub suc-eq-add-one : (n : ℕ) → suc n ≡ n + 1
+suc-eq-add-one n = sym (add-one n)
+
+pub sub-one : (n : ℕ) → n - 1 ≡ pred n
+sub-one n = sub-suc n zero ∙ ap pred (sub-zero n)
+
+pub lt-add-one : (n : ℕ) → n < n + 1
+lt-add-one n = le_of_eq (suc-eq-add-one n)
+
+pub add-one-le : {n m : ℕ} → n < m → n + 1 ≤ m
+add-one-le {n} h = le_trans (le_of_eq (add-one n)) h
+
+-- `m - n`, the measure of a loop that counts `n` up to `m`, falls with each turn: `sub-suc-lt` with `suc n`, `add-one-dec` with
+-- `n + 1`.
+pub sub-suc-lt : (m n : ℕ) → n < m → m - suc n < m - n
+sub-suc-lt zero n h = absurd (not-suc-le-zero h)
+sub-suc-lt (suc m) zero h =
+    subst₂ (λ (x y : ℕ). x < y) (sym (sub-one (suc m))) (sym (sub-zero (suc m))) (le_refl (suc m))
+sub-suc-lt (suc m) (suc n) h =
+    subst₂ (λ (x y : ℕ). x < y) (sym (suc-sub-suc m (suc n))) (sym (suc-sub-suc m n))
+      (sub-suc-lt m n (le_of_suc-le-suc h))
+
+pub add-one-dec : (m n : ℕ) → n < m → m - (n + 1) < m - n
+add-one-dec m n h = rw add-one (sub-suc-lt m n h)
+
+-- Two sets for `simp` (a third stands further down). They undo one another: list one, never both (`simp` refuses the pair wherever either applies).
+
+-- Toward `suc`: `n + 0` becomes `n`, `n + 1` becomes `suc n`, and so on up to `n + 8`. For a goal that must meet a proof stated with `suc`, or a
+-- function that matches on `suc`.
+pub ruleset toward_suc =
+    (add-zero, add-one, add-two, add-three, add-four, add_five, add_six, add_seven, add_eight)
+
+-- Toward numerals: `suc n` becomes `n + 1`, and every sum is bracketed to the right, so numerals at its right end add up:
+-- `suc (suc (n + 3))` becomes `n + 5`, at any size, but `suc (3 + n)` becomes `3 + (n + 1)`. It can make a goal harder: a proof or
+-- lemma stated with `suc`, or with `n + m + k`, no longer fits it (then rewrite the proof too: `in_both`, below); and a function
+-- that matches on `suc` does not compute at `n + 1`.
+pub ruleset toward_numerals = (suc-eq-add-one, add_assoc, add-zero)
+
+-- The two sets in use.
+
+in_the_goal : (P : ℕ → Type 0) (n : ℕ) → P (suc n) → P (n + 0 + 1)
+in_the_goal P n h = simp toward_suc h
+
+-- (each law that no other example of this file uses)
+each_small_numeral : (P : ℕ → ℕ → ℕ → ℕ → Type 0) (n : ℕ)
+    → P
+        (suc (suc n))
+        (suc (suc (suc (suc n))))
+        (suc (suc (suc (suc (suc n)))))
+        (suc (suc (suc (suc (suc (suc n))))))
+    → P (n + 2) (n + 4) (n + 5) (n + 6)
+each_small_numeral P n h = simp toward_suc h
+
+numerals_add_up : (n : ℕ) → suc (suc (n + 3)) ≡ n + 5
+numerals_add_up n = simp toward_numerals refl
+
+not_at_the_left : (P : ℕ → Type 0) (n : ℕ) → P (3 + (n + 1)) → P (suc (3 + n))
+not_at_the_left P n h = simp toward_numerals h
+
+-- (`simp` takes as many steps at twelve digits. The numeral is small for the reference checker, which trusts no
+-- extension and counts in unary.)
+at_a_larger_one : (n : ℕ) → suc (n + 4096) ≡ n + 4097
+at_a_larger_one n = simp toward_numerals refl
+
+in_the_proof_inside : (P : ℕ → Type 0) (f : (m : ℕ) → P (suc m)) (n : ℕ) → P (n + 1)
+in_the_proof_inside P f n = simp toward_numerals at (f n)
+
+in_both : (P : ℕ → Type 0) (n : ℕ) → P (suc (suc n)) → P (suc n + 1)
+in_both P n h = simp toward_numerals (simp toward_numerals at h)
+
+-- A third set: THE CLAUSES BY WHICH THESE FUNCTIONS COMPUTE OVER UNARY NUMBERS. Over std's ℕ, `a + suc n` computes to `suc (a + n)`,
+-- `l - 0` to `l`, `2 ^ suc l` to `2 ^ l * 2`. Over the native numbers an operation computes only where its arguments are numerals, so each of those is stuck,
+-- and a proof that went through by computation is refused: "expected type `suc (a + n) ≤ p`, but this has type `a + suc n ≤ p`". This set rewrites as the
+-- unary functions computed. `simp unary_clauses at h` is `h` with its type so rewritten, and `simp unary_clauses t` asks `t` to prove the goal so rewritten.
+-- Three members are no clauses, but laws that serve beside them: `suc-sub-suc`, `min-zero` and `max-zero`. NOT ALL THAT COMPUTED IS REWRITTEN: a numeral is not
+-- read as a successor (above). `a + 2` to `a + 8` have laws of their own in `toward_suc`; `a + 9` stays, and so does `a * 2`; `rw add-suc` reads a numeral so, once for each use.
+-- It goes the way of `toward_suc`, which it holds: never list it beside `toward_numerals`.
+-- (`simp` takes the first equation of the list that fits. `suc-sub-suc` stands before `sub-suc`, which fits wherever it does and would leave `pred (suc n - m)`.)
+pub ruleset unary_clauses = (toward_suc, add-suc, sub-zero, sub-one, suc-sub-suc, sub-suc, mul-zero,
+    mul-suc, pow-zero, pow-suc, zero-min, min-zero, suc-min-suc, zero-max, max-zero, suc-max-suc)
+
+-- The set on mismatches that authors met when their texts went over to the native numbers (Oct 29 and 30 2026): in each, `h` alone is refused.
+
+a_sum_at_a_successor : (a n p : ℕ) → a + suc n ≤ p → suc (a + n) ≤ p
+a_sum_at_a_successor a n p h = simp unary_clauses at h
+
+less_nothing : (k l : ℕ) → k ≤ l → k ≤ l - 0
+less_nothing k l h = simp unary_clauses h
+
+a_power_at_a_successor : (p b l : ℕ) → p * 2 + b < 2 ^ l * 2 → p * 2 + b < 2 ^ suc l
+a_power_at_a_successor p b l h = simp unary_clauses h
+
+a_product_at_a_successor :
+    (base w k j : ℕ) → base + w * suc k ≤ base + w * j → base + (w * k + w) ≤ base + w * j
+a_product_at_a_successor base w k j h = simp unary_clauses at h
+
+one_more : (i m : ℕ) → (i + m) % 4 + 1 ≡ suc m → suc ((i + m) % 4) ≡ suc m
+one_more i m h = simp unary_clauses at h
+
+-- (code counts by `i + 3`, and a function of the library matches on `suc`)
+a_sum_at_a_small_numeral : (P : ℕ → Type 0) (i : ℕ) → P (suc (suc (suc i))) → P (i + 3)
+a_sum_at_a_small_numeral P i h = simp unary_clauses h
+
+the_largest_that_has_a_law : (i : ℕ) → pred (i + 8) ≡ i + 7
+the_largest_that_has_a_law i = simp unary_clauses refl
+
+-- (made up, for the order of the set)
+a_difference_of_successors : (n m k : ℕ) → n - m ≤ k → suc n - suc m ≤ k
+a_difference_of_successors n m k h = simp unary_clauses h
+
+-- TWO SETS THAT HOLD NO EQUATIONS: `bound` for `grw`, `order` for `search`. Beside `omega` and `grind`, these two close most of what a check of
+-- bounds or a loop's invariant asks.
+
+-- `bound`: A NUMERAL BOUNDS EACH VARIABLE of the goal. `grw (bound, h, …) t` puts the bounds in the variables' places, and `t`
+-- proves the order between numerals that is left: `le_by_compare _ _ tt`, under the line `unfolding IsLe`.
+-- A rule is used once: list a bound once for each place where its variable stands.
+-- A strict bound `h : x < 10` is listed as `le-pred_of_lt h : x ≤ pred 10`, which loses nothing, since `pred 10` computes.
+-- A bound from below for a variable on the goal's right side, `h : 60 ≤ n`, is marked `←`.
+-- The set holds the order's transitivities, its reflexivity, and the congruences of `+`, `*` and `pred`. `grw` goes into nothing else: not into `-`.
+pub ruleset bound =
+    (lt_of_le_of_lt, lt_of_lt_of_le, le_trans, le_refl, add-le-add, mul-le-mul, pred-le-pred)
+
+under_a_limit : (a : ℕ) → a < 100 → a + 1 < 256
+unfolding IsLe
+under_a_limit a h = grw (bound, le-pred_of_lt h) (le_by_compare _ _ tt)
+
+once_for_each_place : (n : ℕ) → n < 16 → n + n < 256
+unfolding IsLe
+once_for_each_place n h = grw (bound, le-pred_of_lt h, le-pred_of_lt h) (le_by_compare _ _ tt)
+
+a_strict_bound_loses_nothing : (x y : ℕ) → x < 10 → y < 10 → x + y < 19
+unfolding IsLe
+a_strict_bound_loses_nothing x y p q =
+    grw (bound, le-pred_of_lt p, le-pred_of_lt q) (le_by_compare _ _ tt)
+
+under_a_product : (x y : ℕ) → x ≤ 100 → y ≤ 9 → 3 * x + x * y ≤ 1200
+unfolding IsLe
+under_a_product x y p q = grw (bound, p, p, q) (le_by_compare _ _ tt)
+
+through_another_variable : (i n : ℕ) → i < n → n ≤ 100 → i * 4 + 4 ≤ 400
+unfolding IsLe
+through_another_variable i n h k = grw (bound, le-pred_of_lt h, k) (le_by_compare _ _ tt)
+
+from_below : (n : ℕ) → 60 ≤ n → 100 < n + 50
+unfolding IsLe
+from_below n h = grw (bound, ← h) (le_by_compare _ _ tt)
+
+pub lt_of_le_of_ne : {n m : ℕ} → n ≤ m → n ≢ m → n < m
+lt_of_le_of_ne {n} {m} h f = pick (eq-or-lt_of_le h)
+  where
+    pick : (n ≡ m) ⊎ (n < m) → n < m
+    pick (inl e) = absurd (f e)
+    pick (inr l) = l
+
+-- `order`: A CHAIN, OR A LAW OR TWO. `search order` proves the goal from the hypotheses and these laws, applied backward, at most five deep.
+-- It rewrites nothing and computes nothing, so it regroups no sum and takes no numeral apart; it finds the middle of a chain only where a hypothesis
+-- shows it; and a long chain costs many steps: `grw (le_trans, p, q) r` proves `a ≤ d` from three links in a small part of them.
+pub ruleset order = (le_refl, le_trans, le_of_lt, lt_of_lt_of_le, lt_of_le_of_lt, lt_trans, le_step,
+    add-one-le, lt-add-one, add-le-add, le-add_right, add-one-dec, lt_of_le_of_ne, ne_of_lt, sub-le,
+    le_antisymm, zero-le, suc-le-suc)
+
+a_chain : (a b c d : ℕ) → a ≤ b → b < c → c ≤ d → a < d
+a_chain a b c d p q r = search order
+
+the_next_index : (i n : ℕ) → i < n → i + 1 ≤ n
+the_next_index i n h = search order
+
+the_measure_falls : (i n : ℕ) → i < n → n - (i + 1) < n - i
+the_measure_falls i n h = search order
+
+not_yet_the_last : (i : ℕ) → i ≤ 3 → i ≢ 3 → i + 1 ≤ 3
+not_yet_the_last i h f = search order
+
+both_ways : (a b : ℕ) → a ≤ b → b ≤ a → a ≡ b
+both_ways a b p q = search order
+
+from_nothing : (n : ℕ) → 0 ≤ n + n
+from_nothing n = search order
+
+-- SUBTRACTION: `order` holds `sub-le` and `add-one-dec`, and `bound` goes into no difference. The rest is a lemma by name, under `simp`.
+
+something_is_left : (i n : ℕ) → i < n → 0 < n - i
+something_is_left i n h = simp sub-pos_iff_lt h
+
+up_to_the_last : (i n : ℕ) → i < n → i ≤ n - 1
+up_to_the_last i n h = simp sub-one (le-pred_of_lt h)
+
+one_less : (i : ℕ) → 0 < i → i - 1 < i
+one_less i h = simp sub-one (le_of_eq (suc-pred-eq_of_pos h))
+
+-- WHAT IS LEFT is regrouped by hand: here `grw` leaves `i + i + 2 ≤ i + 1 + (i + 1)`.
+regrouped_by_hand : (i n : ℕ) → i < n → i + i + 2 ≤ n + n
+regrouped_by_hand i n h =
+    grw (bound, ← add-one-le h, ← add-one-le h) (le_of_eq (simp (add_assoc, add_left_comm 1 i 1)))

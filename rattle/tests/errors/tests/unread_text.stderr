@@ -1,31 +1,30 @@
-error: this brace is never closed
- --> unread_text.rt:7:37
-  |
-7 | const FIRST: u8 = { fn a() { prove! { -- }} 1 };
-  |                                     ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this brace is never closed
-  --> unread_text.rt:10:41
-   |
-10 | fn second(bytes: [u8; { fn b() { prove! { -- }} 1 }]) {}
-   |                                         ^
+// A thread local starts as zeros, and only unsafe code may name it.
 
-error: this brace is never closed
-  --> unread_text.rt:13:41
-   |
-13 | unsafe extern "C" { fn third() { prove! { -- }} }
-   |                                         ^
+#[thread_local]
+static COUNT: u8 = 0;
 
-error: no token starts with this character
-  --> unread_text.rt:17:45
-   |
-17 |     unsafe extern "C" { macro_rules! fourth { ` } }
-   |                                             ^^^^^
+#[thread_local]
+static NOT_ZERO: (u8, [u16; 2]) = (0, [0, 5]);
 
-error: this brace is never closed
-  --> unread_text.rt:20:54
-   |
-20 |     fn fifth() { type Inner = [u8; { fn c() { prove! { -- }} 1 }]; }
-   |                                                      ^
+#[thread_local]
+static AN_ENUM: Option<u8> = None;
 
-found 5 errors
+static ADDRESS: &u8 = unsafe { &COUNT };
+
+fn outlives_its_thread() -> &'static u8 {
+    &COUNT
+}
+
+fn assigns() {
+    unsafe { COUNT = 1 };
+}
+
+fn main() -> u8 {
+    COUNT
+}
+
+#[thread_local]
+static A_CLOSURE: u8 = { let _unused = || 1u8; 0 };

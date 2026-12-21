@@ -1,11 +1,8 @@
--- expect: reject [RewriteMotiveIllTyped] dep
+-- expect: reject [RewriteNeedsPath] notPath
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A DEPENDENT occurrence (docs/elaborator/s4 §4.13; the design note's §2 step 5): with
--- `v : T (n + zero)` in the context and the goal `Q (n + zero) v`, abstracting `n + zero` gives
--- the motive `λ x. Q x v`, ill-typed at `v`. The form refuses, showing the motive and the
--- kernel's complaint; the remedy (generalize `v` into the goal through a typed `let`) is
--- `remedy` in accept/core/Rewrite.antt.
+-- The first argument of `rw` must synthesize a homogeneous path `a ≡ b` (docs/elaborator/s4
+-- §4.13): a natural number does not.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,5 +19,5 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
-abbrev dep : (T : ℕ → Type 0) (Q : (m : ℕ) → T m → Type 0) (n : ℕ) (e : n + zero ≡ n) (v : T (n + zero)) → Q n (coe 0 1 (i. T (e i)) v) → Q (n + zero) v
-dep T Q n e v q = rw e q
+abbrev notPath : (n : ℕ) → n ≡ n
+notPath n = rw n refl

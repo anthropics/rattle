@@ -1,151 +1,183 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The statics that are read-only, and the scalars among them.
+//! The locals that point into one static whenever they have a value.
 
-ghost { from Rattle.folded.specs.Folded use statics_of };
-ghost { from Rattle.folded.specs.Listed use AreAmong, IsAmong };
-ghost { from Rattle.mir.specs.Items use static_of };
-ghost { from Rattle.mir.specs.Meaning use ty_of };
-ghost { from Rattle.static_loads.specs.Scalars use AreListed };
-ghost { use RattleLanguage.Syntax };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.mir.specs.Bodies use statement_of };
+ghost { from Rattle.static_loads.specs.Scalars use KeepsSteady, known_in };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleMirOptimizer.Constants use HoldsConstant, is_plain };
-ghost { from RattleTables.Table use IsIn };
+ghost { from RattleStaticReads.Folded use Spares, nothing };
+ghost { from std.Option use none };
 
-use codegen::{Named, Unit};
-use mir::{Constant, Declaration, PackedDeclaration, Static, Ty};
-use std::collections::HashMap;
+use crate::pointers::{Pointers, no_pointers};
+use crate::scalars::Statics;
+use mir::{Body, Local, Operand, Preorder, Rvalue, Statement};
+use std::collections::HashSet;
 
-#[derive(Clone, Copy)]
-pub struct Scalar {
-    pub ty: Ty,
-    pub bits: u128,
-}
+/// How far a chain of copies is followed.
+const MAX_ROUNDS: u32 = 6;
 
-/// By the static's id.
+/// A copy's target and source.
+type Copied = (u64, u64);
+
 #[derive(Drop)]
-pub(crate) struct Statics<'a> {
-    pub(crate) scalars: HashMap<u64, Scalar>,
-    pub(crate) read_only: HashMap<u64, &'a PackedDeclaration>,
+struct Search {
+    found: Pointers,
+    /// The locals that get some other value.
+    others: HashSet<u64>,
 }
 
-pub(crate) fn statics<'a>(units: &'a [Unit]) -> Statics<'a>
-    ensures { AreListed result (statics_of units.now) }
-{
-    let mut found = Statics {
-        scalars: HashMap::new(),
-        read_only: HashMap::new(),
+impl Search {
+    fn give_up(&mut self, local: u64) {
+        self.found.remove(&local);
+        self.others.insert(local);
+    }
+
+    /// Returns whether that is news.
+    fn points(&mut self, local: u64, id: u64) -> bool {
+        if self.others.contains(&local) {
+            return false;
+        }
+        match self.found.insert(local, id) {
+            None => true,
+            Some(before) if before == id => false,
+            Some(_) => {
+                self.give_up(local);
+                true
+            }
+        }
+    }
+
+    fn assigned(
+        &mut self,
+        target: Local,
+        rvalue: &Rvalue<'_>,
+        statics: &Statics<'_>,
+        copies: &mut Vec<Copied>,
+    ) {
+        match rvalue {
+            Rvalue::StaticPointer(id) if statics.read_only.contains_key(&id.to_bits()) => {
+                self.points(target as u64, id.to_bits());
+            }
+            Rvalue::Operand(Operand::Copy(source)) => {
+                copies.push((target as u64, *source as u64));
+            }
+            _ => self.give_up(target as u64),
+        }
+    }
+
+    /// With `last`, a copy of any other local ends its target's claim. Returns whether one changed.
+    fn follow_copies(&mut self, copies: &[Copied], last: bool) -> bool {
+        let mut changed = false;
+        for copy in copies {
+            let (target, source) = *copy;
+            if let Some(id) = self.found.get(&source) {
+                let id = *id;
+                changed |= self.points(target, id);
+            } else if last && self.found.contains_key(&target) {
+                self.give_up(target);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn settles(&mut self, copies: &[Copied], last: bool) -> bool {
+        for _round in 0..MAX_ROUNDS {
+            if !self.follow_copies(copies, last) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// A guess, which the rewrite checks at each statement.
+pub(crate) fn steady_in(body: Body<'_>, parameters: usize, statics: &Statics<'_>) -> Pointers {
+    let mut search = Search {
+        found: no_pointers(),
+        others: HashSet::new(),
     };
-    for unit in units {
-        add_all(&mut found, unit.declarations());
+    let mut copies = Vec::new();
+    for parameter in 0..parameters {
+        search.others.insert(parameter as u64);
     }
-    found
-}
-
-pub(crate) fn statics_among<'a>(declarations: &[&'a PackedDeclaration]) -> Statics<'a>
-    ensures {
-        (statics : List Syntax.Static)
-        → ((it : _) → IsIn it declarations.now → IsAmong it.now statics)
-        → AreListed result statics
+    let mut walk = Preorder::new(body, ());
+    while let Some(statement) = &walk.next_untagged() {
+        match statement {
+            Statement::Assign(target, rvalue) => {
+                search.assigned(*target, rvalue, statics, &mut copies);
+            }
+            Statement::Vector(target, ..)
+            | Statement::Bulk(target, ..)
+            | Statement::Call(target, ..)
+            | Statement::ReadConstant(target, ..)
+            | Statement::WithStorage(target, ..) => search.give_up(*target as u64),
+            Statement::WithWitness(..) => return no_pointers(),
+            _ => {}
+        }
+        walk.enter(statement, ());
     }
-{
-    let mut found = Statics {
-        scalars: HashMap::new(),
-        read_only: HashMap::new(),
-    };
-    for declaration in declarations {
-        add(&mut found, declaration);
-    }
-    found
-}
-
-fn add_all<'a>(found: &mut Statics<'a>, declarations: &'a [Named<PackedDeclaration>])
-    ensures {
-        (statics : List Syntax.Static)
-        → AreAmong declarations.now statics
-        → AreListed found.old statics
-        → AreListed found.new statics
-    }
-{
-    for named in declarations {
-        add(found, named.item());
+    search.settles(&copies, false);
+    if search.settles(&copies, true) {
+        search.found
+    } else {
+        no_pointers()
     }
 }
 
-fn add<'a>(found: &mut Statics<'a>, declaration: &'a PackedDeclaration)
-    ensures {
-        (statics : List Syntax.Static)
-        → IsAmong declaration.now statics
-        → AreListed found.old statics
-        → AreListed found.new statics
-    }
+pub(crate) fn is_free(steady: &Pointers, local: u64) -> bool
+    ensures { IsTrue result → known_in steady.now local ≡ none }
 {
-    add_read_only(found, declaration);
-    add_scalar(found, declaration);
-}
-
-fn add_read_only<'a>(found: &mut Statics<'a>, declaration: &'a PackedDeclaration)
-    ensures {
-        (statics : List Syntax.Static)
-        → IsAmong declaration.now statics
-        → AreListed found.old statics
-        → AreListed found.new statics
-    }
-{
-    let Declaration::Static(item) = declaration.get() else {
-        return;
-    };
-    if !item.writable {
-        found.read_only.insert(item.id.to_bits(), declaration);
+    match steady.get(&local) {
+        Some(_) => false,
+        None => true,
     }
 }
 
-fn add_scalar(found: &mut Statics<'_>, declaration: &PackedDeclaration)
-    ensures {
-        (statics : List Syntax.Static)
-        → IsAmong declaration.now statics
-        → AreListed found.old statics
-        → AreListed found.new statics
-    }
+pub(crate) fn spares_first(steady: &Pointers, count: usize) -> bool
+    ensures { IsTrue result → (x : ℕ) → x < count → known_in steady.now x ≡ none }
 {
-    let Declaration::Static(item) = declaration.get() else {
-        return;
-    };
-    let Some(scalar) = scalar_in(&item) else {
-        return;
-    };
-    found.scalars.insert(item.id.to_bits(), scalar);
+    for local in 0..count {
+        if !is_free(steady, local as u64) {
+            return false;
+        }
+    }
+    true
 }
 
-pub fn scalar_in(item: &Static<'_>) -> Option<Scalar>
-    ensures { IfSome result λ it. HoldsConstant (static_of item.now) (ty_of it.ty) it.bits }
+/// Whether a steady target gets a pointer into its static.
+pub(crate) fn keeps(steady: &Pointers, target: Local, found: Option<u64>) -> bool
+    ensures { IsTrue result → KeepsSteady (known_in steady.now) target found }
 {
-    let Constant::Scalar(ty, bits) = &item.initial else {
-        return None;
-    };
-    if item.writable || item.terms.len() != 0 || !is_same_scalar(item.ty, *ty) {
-        return None;
+    match (steady.get(&(target as u64)), found) {
+        (None, _) => true,
+        (Some(id), Some(other)) => *id == other,
+        (Some(_), None) => false,
     }
-    Some(Scalar {
-        ty: *ty,
-        bits: *bits,
-    })
 }
 
-/// Leaves out the types that a term names, which differ from one item to the next.
-pub fn is_same_scalar(a: Ty, b: Ty) -> bool
-    ensures { IsTrue result → (a ≡ b) × (is_plain (ty_of b) ≡ true) }
+fn has_none(steady: &Pointers) -> bool
+    ensures { IsTrue result → known_in steady.now ≡ nothing }
 {
-    match (a, b) {
-        (Ty::Int(first), Ty::Int(second)) => first == second,
-        (Ty::Float(first), Ty::Float(second)) => first == second,
-        (Ty::MaybeNan(first), Ty::MaybeNan(second)) => first == second,
-        (Ty::Bool, Ty::Bool) => true,
-        (Ty::Usize, Ty::Usize) => true,
-        (Ty::Isize, Ty::Isize) => true,
-        (Ty::RawPointer, Ty::RawPointer) => true,
+    steady.is_empty()
+}
+
+pub(crate) fn spares(steady: &Pointers, statement: &Statement<'_>) -> bool
+    ensures { IsTrue result → Spares (known_in steady.now) (statement_of statement.now) }
+{
+    match statement {
+        Statement::Vector(target, ..) => is_free(steady, *target as u64),
+        Statement::Bulk(target, ..) => is_free(steady, *target as u64),
+        Statement::Call(target, ..) => is_free(steady, *target as u64),
+        Statement::ReadConstant(target, ..) => is_free(steady, *target as u64),
+        Statement::Store(..) => true,
+        Statement::Exit(..) => true,
+        Statement::Return(..) => true,
+        Statement::Label(..) => true,
+        Statement::Abort(..) => true,
+        Statement::Unreachable => true,
+        Statement::WithWitness(..) => has_none(steady),
         _ => false,
     }
 }

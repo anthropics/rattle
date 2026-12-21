@@ -1,8 +1,9 @@
--- expect: reject [IllSorted] t
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
--- types"). Here the second part of a conjunction is `the 𝔽 ⊤`. It would evaluate to one, so nothing but that grammar refuses it.
-
-t : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∧ the 𝔽 ⊤] → A
-t = λ A a (i : 𝕀). λ [i = 0 ∧ the 𝔽 ⊤]. a
+-- With only i = 0 of the
+-- tube's i = 0 ∧ j = 1 true, the composite is not its tube
+conjTube : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) → Sub A [i = 0 ∧ j = 1 ↦ p 0] → A
+conjTube = λ A p (i j : 𝕀) b. hcom 0 1 A [ i = 0 ∧ j = 1 ↦ z. p z ] (out_s b)
+bad : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) (b : Sub A [i = 0 ∧ j = 1 ↦ p 0]) → [i = 0] → Path A (conjTube A p i j b) (p 1)
+bad = λ A p (i j : 𝕀) b. λ [i = 0]. ⟨_⟩ p 1

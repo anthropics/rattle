@@ -1,1322 +1,1180 @@
 -- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov
+-- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Neighborhoods to the left and to the right on an `OrderTopology`
+-- # Lemmas about liminf and limsup in an order topology.
 --
--- We've seen some properties of left and right neighborhood of a point in an `OrderClosedTopology`.
--- In an `OrderTopology`, such neighborhoods can be characterized as the sets containing suitable
--- intervals to the right or to the left of `a`. We give now these characterizations.
+-- ## Main declarations
+--
+-- * `BoundedLeNhdsClass`: Class stating that neighborhoods are eventually bounded above.
+-- * `BoundedGeNhdsClass`: Class stating that neighborhoods are eventually bounded below.
+--
+-- ## Implementation notes
+--
+-- The same lemmas are true in `ℝ`, `ℝ × ℝ`, `ι → ℝ`, `EuclideanSpace ι ℝ`. To avoid code
+-- duplication, we provide an ad hoc axiomatization of the properties we need.
 
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, div-one,
-    inv-div, neg-sub, sub-zero
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    CommGroup, CommGroup-to_cancel_comm_monoid, CommGroup-to_comm_monoid, CommGroup-to_group,
-    Group-to_div_inv_monoid, Group-to_division_monoid
-use mathlib.Algebra.Group.Defs.Group
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
-    InvOneClass-to_inv, InvOneClass-to_one, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class
-from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid-to_add_comm_semigroup,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZeroClass-to_add_zero, CancelCommMonoid-to_left_cancel_monoid, CommMonoid-to_comm_semigroup,
-    LeftCancelMonoid-to_left_cancel_semigroup, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, CommMagma-to_mul, CommSemigroup-to_comm_magma,
-    IsLeftCancelAdd, IsRightCancelAdd, LeftCancelSemigroup-to_is_left_cancel_mul, add_comm, mul_comm
-from mathlib.Algebra.Order.Group.Defs use
-    LinearOrderedAddCommGroup-to_no_min_order, LinearOrderedCommGroup-to_no_min_order
-from mathlib.Algebra.Order.Group.Unbundled.Abs use
-    abs, abs-lt, abs-ltᵖ, abs-sub_comm, mabs, mabs-div_comm, mabs-lt, mabs-ltᵖ, ∣◌∣
-from mathlib.Algebra.Order.Group.Unbundled.Basic use
-    div-le-div_left', div-lt-div_iff_leftᵖ, div-lt-div_left', div-lt_comm, inv-lt-div_iff_lt-mul,
-    neg-lt-sub_iff_lt-add, one-lt-div'ᵖ, sub-le-sub_left, sub-lt-sub_iff_leftᵖ, sub-lt-sub_left,
-    sub-lt_comm, sub-posᵖ
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedMonoid, IsOrderedMonoid-to_mul_left_mono, IsOrderedMonoid-to_mul_right_mono
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Monoid.OrderDual use
-    OrderDual-is_ordered_add_monoid, OrderDual-is_ordered_monoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add, add-lt-add_right, is_left_cancel_add_of_add_left_reflect_le,
-    is_right_cancel_add_of_add_right_reflect_le, is_right_cancel_mul_of_mul_right_reflect_le,
-    mul-le-mul', mul-lt-mul_right
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddLeftMono-to_add_left_reflect_lt,
-    AddLeftReflectLt-encodes, ContravariantClass-encodes, CovariantClass-encodes,
-    Group-mul_left_reflect_le_of_mul_left_mono,
-    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
-    IsLeftCancelMul-mul_left_strict_mono_of_mul_left_mono,
-    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
-    IsRightCancelMul-mul_right_strict_mono_of_mul_right_mono,
-    add_right_reflect_le_of_add_left_reflect_le, mul_right_reflect_le_of_mul_left_reflect_le
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelMul
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelMul
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
 use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Cover use not-CovBy_iff_exists_mem-Ioo
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Bases.Basic use Filter-HasBasis-mere
-from mathlib.Order.Filter.Basic use Filter-complete_lattice
-from mathlib.Order.Filter.Defs use
-    Eventuallyᵖ, Filter, Filter-coded, Filter-has_bot, Filter-has_membership, Tendsto, ∀ᶠ, 𝓟◌
-use mathlib.Order.Interval.Set.Basic.IsMax
-use mathlib.Order.Interval.Set.Basic.IsMin
-from mathlib.Order.Max use
-    IsBot, IsBotᵖ, IsTop, IsTopᵖ, NoMaxOrder, NoMinOrder, exists_gt, exists_lt, not-IsMax_iff,
-    not-IsMin_iff
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, filters, finiteness, order_duals, order_topologies, product_spaces,
+    sets
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Bounds.Basic use i_sup_of_empty', mem-lower_bounds, mem-upper_bounds, s_sup-empty
+from mathlib.Order.Directed use IsCodirectedOrder, IsDirectedOrder, SemilatticeSup-is_directed_order
+use mathlib.Order.Filter.Basic.EventuallyLe
+from mathlib.Order.Filter.Cofinite use cofinite
+from mathlib.Order.Filter.CountableInter use CountableInterFilter
+use mathlib.Order.Filter.IsBounded.IsBoundedUnder
+from mathlib.Order.Filter.Map use Filter-map_ne_bot
+from mathlib.Order.LiminfLimsup use liminf, limsup
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder, exists_gt, exists_lt
+use mathlib.Order.Notation.Top
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, ap, ap₂, by_em, congr_arg₂, dec, enc,
-    eqv, fun_ext, in_and, in_eq, in_ex, in_exists, in_not, in_refl, max, min, obtain, or_elim,
-    or_inl, or_inr, out_eq, out_ex, out_not, recode, refl, subst, sym, ×_encodes, ×_mere, Π_coded,
-    Π_congr, Π_encodes, Π_mere, Ω, Ω_coded, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∅, ∥∥₁_map, ∥∥₁_mere,
-    ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌,
-    ◌>◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, Enc, Mere, Nonempty, ap, by_em, by_prf, dec, enc, fun_ext, in_all, in_eq, in_exists,
+    in_not, nonempty_elim, obtain, or_elim, out_all, out_and, refl, subst, suppose_not, sym,
+    witness₂, Ω, ℕ, ∀ᵖ, ∃, ∅, ∥∥₁_congr, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteSemilatticeInf-to_inf_set,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DenselyOrdered, Disjoint,
-    DistribLattice-to_lattice, HeytingAlgebra-to_order_bot, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, LinearOrder, LinearOrder-to_partial_order, OrdConnected,
-    Order-Frame-to_heyting_algebra, OrderDual-coded, OrderDual-linear_order,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set,
-    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_inter,
-    Set-has_le, Set-has_membership, Set-has_union, distrib_lattice_of_linear_order, exists_between,
-    exists_between', gt_trans, i_inf, i_inf-inf-eq, inf_comm, le-max_left, le-max_right, le_of_lt,
-    le_refl, le_trans, lt-min, lt_of_le_of_lt, lt_of_le_of_lt', lt_of_le_of_ne, lt_of_le_of_ne',
-    lt_of_lt_of_le, lt_of_lt_of_le', lt_trans, max-lt, min-le_left, min-le_right, ne_of_gt,
-    ne_of_lt, not-le, not-lt, not_forall, set_of, ⊥ₒ, ⨅∈, ◌⊆ᵖ◌, ◌⊆◌, ◌⋖ᵖ◌, ◌⋖◌, ⨅◌
+    Antitone, Antitoneᵖ, BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, CompleteLattice,
+    CompleteLattice-to_lattice, CompleteLinearOrder, CompleteLinearOrder-to_complete_lattice,
+    CompleteSemilatticeInf-to_partial_order, CompletelyDistribLattice-to_complete_distrib_lattice,
+    ConditionallyCompleteLattice, ConditionallyCompleteLinearOrder,
+    ConditionallyCompleteLinearOrder-to_linear_order,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_partial_order, DenselyOrdered, Finite, IsGreatest,
+    IsGreatestᵖ, IsLeast, IsLeastᵖ, Le-le-is_trans_ge, LinearOrder, LinearOrder-to_partial_order,
+    Monotone, Monotoneᵖ, Nat-preorder, Nontrivial, OrderBot, OrderBot-to_bot, OrderDual,
+    OrderDual-complete_linear_order, OrderDual-conditionally_complete_linear_order, OrderTop,
+    OrderTop-to_top, Pi-has_bot, Pi-has_top, Pi-preorder, Preorder, Prod-preorder,
+    SemilatticeInf-to_partial_order, Set, bot-le, cs_inf-eq_of_forall_ge_of_forall_gt_exists_lt,
+    dense_or_discrete, exists_between, exists_lt_of_lt-cs_sup, flip, i_inf₂-le, i_inf₂_mono',
+    i_sup-le, i_sup₂-le, i_sup₂_mono', inf-le_left, inf-le_right, inf_of_le_left, is_trans_le,
+    le-i_inf₂, le-i_sup_iff, le-i_sup₂_of_le, le_antisymm, le_of_eq, le_of_forall_lt, le_of_lt,
+    le_rfl, le_trans, lower_bounds, lt-cs_sup_of_lt, lt_irrefl, lt_of_le_of_lt, lt_of_lt_of_le,
+    not-Nontrivial_iff_Subsingleton, not-le, not-lt, not_forall, s_inf, s_sup, set_of, upper_bounds,
+    ⊤, ⊥ₒ, ◌''◌, ◌ᵒᵈ, ◌∘◌, ⨅◌, ⨆◌
+from mathlib.Prelude.Topology use
+    ClosedIciTopology, ClosedIicTopology, ClusterPt, ClusterPtᵖ, ContinuousAt, Dense, Eventually,
+    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-coded, Filter-complete_lattice,
+    FirstCountableTopology, IsBoundedUnder, IsBoundedUnderᵖ, IsCoboundedUnder, IsCoboundedUnderᵖ,
+    IsOpenᵖ, MapClusterPt, MapClusterPtᵖ, NeBot, OrderDual-closed_ici_topology, OrderTopology,
+    Tendsto, Tendstoᵖ, TopologicalSpace, at_top, exists_Ioc-subset_of_mem-nhds, ge-mem-nhds,
+    gt-mem-nhds, mem_of_mem-nhds, nhds-basis-Ioo', nhds-bot-basis, nhds-pi, nhds-prod-eq,
+    nhds-top-basis, nhds_ne_bot, ∀ᶠ, ∀ᶠᵖ, ∃ᶠ, ◌=ᶠ⟨◌⟩◌, 𝓝<◌, 𝓝>◌, 𝓝◌
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-from mathlib.Topology.Bases use SecondCountableTopology
-from mathlib.Topology.Defs.Basic use TopologicalSpace, TopologicalSpace-coded
-from mathlib.Topology.Defs.Filter use nhds_within, 𝓝<◌, 𝓝>◌, 𝓝≤◌, 𝓝≥◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.Neighborhoods use nhds_within_mono
-from mathlib.Topology.NhdsWithin use mem-nhds_within_iff_exists_mem-nhds-inter, nhds_within-empty
-from mathlib.Topology.Order.Basic use
-    OrderDual-order_topology, OrderTopology, OrderTopology-to_order_closed_topology,
-    exists_Ico-subset_of_mem-nhds, exists_Ico-subset_of_mem-nhds', exists_Ioc-subset_of_mem-nhds,
-    exists_Ioc-subset_of_mem-nhds', lt-mem-nhds, nhds-eq-order, nhds_ge-basis,
-    nhds_ge-basis_of_exists_gt, nhds_le-basis, nhds_le-basis_of_exists_lt
-use mathlib.Topology.Order.Basic.Preorder
-from mathlib.Topology.Order.OrderClosed use
-    ClosedIciTopology, ClosedIicTopology, Icc-mem-nhds_ge, Ioo-mem-nhds_gt, Ioo-mem-nhds_lt,
-    OrderDual-closed_ici_topology, closed_ici_topology, closed_iic_topology,
-    nhds_within-Icc-eq-nhds_ge, nhds_within-Icc-eq-nhds_le, nhds_within-Ico-eq-nhds_ge,
-    nhds_within-Ico-eq-nhds_lt, nhds_within-Ioc-eq-nhds_gt, nhds_within-Ioc-eq-nhds_le,
-    nhds_within-Ioo-eq-nhds_gt, nhds_within-Ioo-eq-nhds_lt
+use mathlib.Topology.Closure.Dense
+use mathlib.Topology.Continuous.ContinuousAt
+from mathlib.Topology.Order.LeftRightNhds use nhds_gt-basis_of_exists_gt, nhds_lt-basis_of_exists_lt
 use mathlib.Topology.Order.OrderClosed.IsOpen
-from std.List use [], ◌∷◌
 use std.Logic.Iff
-mod AddGroup where
-  pub from mathlib.Algebra.Group.Defs.AddGroup use to_add_cancel_monoid-to_is_left_cancel_add
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup use
-      to_add_left_reflect_le, to_add_right_reflect_le
-pub mod Countable where
-  pub from mathlib.Topology.Order.Basic.Countable use
-      set_of_pred-CovBy_left, set_of_pred-CovBy_right
-mod CovBy where
-  pub from mathlib.Order.Cover.CovBy use iff_Ioo-eq
-  pub from mathlib.Order.Defs.PartialOrder.CovBy use «unfold»
-mod Equiv where
-  pub from mathlib.Algebra.Group.Units.Equiv.Equiv use
-      div_left, div_left_apply, div_right, div_right_apply, sub_left, sub_left_apply, sub_right,
-      sub_right_apply
-  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_inf_congr
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+pub mod Antitone where
+  pub from mathlib.Order.Filter.IsBounded.Antitone use IsCoboundedUnder-ge_of_IsCobounded
+  pub from mathlib.Order.Monotone.Basic.Antitone use dual
+  pub from mathlib.Order.Monotone.Defs.Antitone use «unfold»
+  pub from mathlib.Topology.Order.Monotone.Antitone use map-cs_inf_of_ContinuousAt
+  pub from mathlib.Topology.Order.MonotoneConvergence.Antitone use le_of_Tendsto
+pub mod ClusterPt where
+  pub from mathlib.Topology.Bases.ClusterPt use exists_seq_Tendsto
 pub mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use frequently, mono, of_forall
+  pub from mathlib.Order.Filter.Cofinite.Eventually use cofinite
+  pub from mathlib.Order.Filter.Finite.Eventually use all_Finite
+  pub from mathlib.Order.Filter.Map.Eventually use map
+  pub from mathlib.Order.Filter.Pi.Eventually use pi
+  pub from mathlib.Order.Filter.Prod.Eventually use prod-mk
+  pub from mathlib.Order.LiminfLimsup.Eventually use lt_of_limsup-lt
+  pub from mathlib.Topology.Order.IsLub.Eventually use le-const_iff_forall_gt-Eventually-lt-const
+  pub from mathlib.Topology.Order.OrderClosed.Eventually use le-nhds
 
 mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
-  pub from mathlib.Order.Filter.Basic.Filter use
-      empty-mem_iff_bot, inf-principal, mem-i_inf_of_mem, mem-principal_self
-  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
+  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot, eq-top_of_NeBot
+  pub from mathlib.Order.Filter.Cofinite.Filter use cofinite-eq-bot
+  pub from mathlib.Order.Filter.CountablyGenerated.Filter use IsCountablyGenerated
+  pub from mathlib.Order.Filter.Defs.Filter use IsBounded, IsCobounded, mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.Map.Filter use map_ne_bot
+  pub from mathlib.Order.LiminfLimsup.Filter use
+      gt-mem_sets_of_lims_inf-gt, liminf-le-limsup, liminf-le_of_Frequently-le,
+      lims_inf-le-lims_inf_of_le, lims_inf-le-lims_sup, lims_sup-le-lims_sup_of_le, limsup-bot,
+      limsup-const-bot, limsup_congr, lt-mem_sets_of_lims_sup-lt
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use IsBoundedᵖ, IsCoboundedᵖ, map
+  unfoldable pub from mathlib.Order.LiminfLimsup.Filter use lims_inf, lims_sup
 
   pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
-        bi_inf-principal', eq-bot_iff, intro, mem_iff, mem_of_mem, restrict, to_HasBasis,
-        to_HasBasis'
+    pub from mathlib.Order.LiminfLimsup.Filter.HasBasis use
+        liminf-eq-i_sup-i_inf, limsup-eq-i_inf-i_sup
+    pub from mathlib.Topology.ClusterPt.Filter.HasBasis use ClusterPt-iff_Frequently
 
-  pub mod Subsingleton where
-    pub from mathlib.Order.Filter.AtTopBot.CompleteLattice.Filter.Subsingleton use at_top-eq
+  pub mod IsBounded where
+    pub from mathlib.Order.Filter.Defs.Filter.IsBounded use fold, «unfold»
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsBounded use
+        IsCobounded-flip, IsCobounded-ge, IsCobounded-le, ge_of_bot, is_bounded_under, le_of_top,
+        mono
 
-mod IsBot where
-  pub from mathlib.Order.Directed.IsBot use iff_IsMin
-  pub from mathlib.Order.Max.IsBot use fold, is_min
+  pub mod IsCobounded where
+    pub from mathlib.Order.Filter.Defs.Filter.IsCobounded use «unfold»
+
+mod Frequently where
+  pub from mathlib.Order.Filter.Basic.Frequently use and-Eventually, mono, of_forall
+  pub from mathlib.Order.LiminfLimsup.Frequently use
+      lt_of_liminf-lt, lt_of_lt-lims_sup, lt_of_lt-limsup
+
+pub mod IsGreatest where
+  pub from mathlib.Order.Bounds.Defs.IsGreatest use fold
 
 mod IsTop where
-  pub from mathlib.Order.Directed.IsTop use iff_IsMax
-  pub from mathlib.Order.Max.IsTop use fold, is_max
+  pub from mathlib.Order.Directed.IsTop use or_exists_gt
+  pub from mathlib.Order.Max.IsTop use «unfold»
 
-pub mod LinearOrderedAddCommGroup where
-  pub from mathlib.Algebra.Order.Group.Defs.LinearOrderedAddCommGroup use to_no_min_order
+pub mod MapClusterPt where
+  pub from mathlib.Topology.Bases.MapClusterPt use exists_seq_Tendsto
 
-pub mod LinearOrderedCommGroup where
-  pub from mathlib.Algebra.Order.Group.Defs.LinearOrderedCommGroup use to_no_min_order
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Basic.Monotone use dual
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
 
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
-
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
-
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
-    pub from mathlib.Data.List.Tfae.List.Tfae use out
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+pub mod Nat where
+  pub from mathlib.Order.Filter.Cofinite.Nat use cofinite-eq-at_top
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod OrdConnected where
-  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use dual, out
-
-mod OrderDual where
-  pub from mathlib.Algebra.Order.Monoid.OrderDual.OrderDual use
-      is_ordered_add_monoid, is_ordered_monoid
-  pub from mathlib.Order.OrderDual.OrderDual use linear_order
+pub mod OrderDual where
+  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_linear_order
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
+      conditionally_complete_linear_order
+  pub from mathlib.Order.OrderDual.OrderDual use linear_order, preorder
   pub from mathlib.Topology.Order.Basic.OrderDual use order_topology
-  pub from mathlib.Topology.Order.OrderClosed.OrderDual use closed_ici_topology
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use coded, of_dual
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
 
-pub mod OrderTopology where
-  pub from mathlib.Topology.Order.Basic.OrderTopology use mk
+pub mod OrderTop where
+  pub from mathlib.Order.BoundedOrder.Basic.OrderTop use mk
 
-mod PairwiseDisjoint where
-  pub from mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint use subset
-  pub from mathlib.Topology.Bases.PairwiseDisjoint use Countable-of_IsOpen
-  pub from mathlib.Topology.Order.Basic.PairwiseDisjoint use Countable-of_Ioo
+pub mod Prod where
+  pub from mathlib.Data.Prod.Basic.Prod use mk-eta
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      mem-empty_iff_false, mem-inter_iff, mem-union, subset-empty_iff
-  pub from mathlib.Data.Set.Countable.Set use Countable, countable-union
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
-  pub from mathlib.Order.Interval.Set.Basic.Set use Ioi-subset-Ici_self
-  pub from mathlib.Order.Interval.Set.Defs.Set use
-      Icc, mem-Iio, mem-Ioc, mem-Ioc-to_dual, mem-Ioi, mem-Ioo, mem-Ioo-to_dual
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter, union
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use mono, of_sdiff, union
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_forall_ne
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use
-        subset-Ico_right, subset-Ioc_left, subset-Ioo
-
-  pub mod Ico where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ico use
-        subset-Icc_self, subset-Ico_right, subset-Ioo_left
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use
-        subset-Icc_self, subset-Ioc_left, subset-Ioo_right
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use
-        subset-Icc_self, subset-Ico_self, subset-Ioc_self, subset-Ioo
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem, not-Nonempty-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, range
+  pub from mathlib.Order.Interval.Set.Basic.Set use mem-Ioc_of_Ioo
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioi, Ioo
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Countable.Set.Subsingleton use countable
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use is_bot, is_top
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ioo
 
 pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use
-      at_top-add_left_of_le', at_top-mul_left_of_le'
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually, i_inf, principal, top
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use bot
+  pub from mathlib.Topology.Order.Basic.Tendsto use order
 
-mod TopologicalSpace where
-  pub from mathlib.Topology.Neighborhoods.TopologicalSpace use ext_nhds
+mod Root where
+  pub from mathlib.Order.LiminfLimsup use limsup, liminf
+  pub from mathlib.Prelude.Base use mere
 
-  pub mod SecondCountableTopology where
-    pub from mathlib.Topology.Bases.TopologicalSpace.SecondCountableTopology use to_separable_space
+-- Ad hoc class stating that neighborhoods are eventually bounded above.
+pub record BoundedLeNhdsClass {ℓ} (α : Type ℓ) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    : Type ℓ where
+  pub is_bounded_le_nhds' : (a : α) → Filter.IsBounded ◌≤ᵖ◌ (𝓝 a)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-    ⦃otα : OrderTopology α⦄ where
-  -- The following statements are equivalent:
-  --
-  -- 0. `s` is a neighborhood of `a` within (a, +∞);
-  -- 1. `s` is a neighborhood of `a` within (a, b];
-  -- 2. `s` is a neighborhood of `a` within `Set.Ioo a b`;
-  -- 3. `s` includes `Set.Ioo a u` for some u ∈ (a, b];
-  -- 4. `s` includes `Set.Ioo a u` for some `u > a`.
-  pub Tfae-mem-nhds_gt : {a b : α} (hab : a < b) (s : Set α)
-      → List.Tfae [ s ∈ᵖ 𝓝> a, s ∈ᵖ 𝓝⟨ Set.Ioc a b ⟩ a, s ∈ᵖ 𝓝⟨ Set.Ioo a b ⟩ a,
-          ∃ᵖ λ (u : α). u ∈ᵖ Set.Ioc a b ∧ᵖ Set.Ioo a u ⊆ᵖ s,
-          ∃ᵖ λ (u : α). u ∈ᵖ Set.Ioi a ∧ᵖ Set.Ioo a u ⊆ᵖ s ]
-  unfolding List.get_last List.get_last_d Set Set.Ico Set.Ioc Set.Ioi Set.Ioo Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tfae-mem-nhds_gt {a} {b} hab s =
-      List.Tfae.of_cycle
-        (List.IsChain.cons_cons (enc f12) (
-          List.IsChain.cons_cons (enc f23) (
-            List.IsChain.cons_cons (enc f34)
-              (List.IsChain.cons_cons (enc f45) (List.IsChain.singleton _)))))
-        λ h. enc (f51 (dec h))
+abbrev pub BoundedLeNhdsClassᵖ {ℓ} : (α : Type ℓ) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ → Ω
+BoundedLeNhdsClassᵖ α = ⟪ BoundedLeNhdsClass α ⟫
+
+pub mod BoundedLeNhdsClass where
+  mod _ {ℓ} {α : Type ℓ} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ where
+    instance abbrev pub encodes : Enc (BoundedLeNhdsClass α)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (BoundedLeNhdsClass α)
+    mere = Root.mere λ x _ _. x
+
+    pub mk : (is_bounded_le_nhds : (a : α) → Filter.IsBounded ◌≤ᵖ◌ (𝓝 a)) → BoundedLeNhdsClass α
+    mk is_bounded_le_nhds = record { is_bounded_le_nhds' = is_bounded_le_nhds }
+
+  pub IsBounded-le-nhds {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃i : BoundedLeNhdsClass α⦄ (a : α)
+      → Filter.IsBounded ◌≤ᵖ◌ (𝓝 a)
+  IsBounded-le-nhds ⦃i⦄ = i.is_bounded_le_nhds'
+
+pub from BoundedLeNhdsClass use
+    encodes as BoundedLeNhdsClass-encodes, mere as BoundedLeNhdsClass-mere
+
+-- Ad hoc class stating that neighborhoods are eventually bounded below.
+pub record BoundedGeNhdsClass {ℓ} (α : Type ℓ) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    : Type ℓ where
+  pub is_bounded_ge_nhds' : (a : α) → Filter.IsBounded ◌≥ᵖ◌ (𝓝 a)
+
+abbrev pub BoundedGeNhdsClassᵖ {ℓ} : (α : Type ℓ) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ → Ω
+BoundedGeNhdsClassᵖ α = ⟪ BoundedGeNhdsClass α ⟫
+
+pub mod BoundedGeNhdsClass where
+  mod _ {ℓ} {α : Type ℓ} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ where
+    instance abbrev pub encodes : Enc (BoundedGeNhdsClass α)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (BoundedGeNhdsClass α)
+    mere = Root.mere λ x _ _. x
+
+    pub mk : (is_bounded_ge_nhds : (a : α) → Filter.IsBounded ◌≥ᵖ◌ (𝓝 a)) → BoundedGeNhdsClass α
+    mk is_bounded_ge_nhds = record { is_bounded_ge_nhds' = is_bounded_ge_nhds }
+
+  pub IsBounded-ge-nhds {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃i : BoundedGeNhdsClass α⦄ (a : α)
+      → Filter.IsBounded ◌≥ᵖ◌ (𝓝 a)
+  IsBounded-ge-nhds ⦃i⦄ = i.is_bounded_ge_nhds'
+
+pub from BoundedGeNhdsClass use
+    encodes as BoundedGeNhdsClass-encodes, mere as BoundedGeNhdsClass-mere
+
+pub IsBounded-le-nhds {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃blnα : BoundedLeNhdsClass α⦄ (a : α)
+    → Filter.IsBounded ◌≤ᵖ◌ (𝓝 a)
+IsBounded-le-nhds a = BoundedLeNhdsClass.IsBounded-le-nhds _
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃blnα : BoundedLeNhdsClass α⦄ where
+    pub IsBoundedUnder-le :
+        {f : Filter ι} {u : ι → α} {a : α} (h : Tendsto u f (𝓝 a)) → IsBoundedUnder ◌≤ᵖ◌ f u
+    unfolding IsBoundedUnderᵖ Tendstoᵖ
+    IsBoundedUnder-le {a} h = Filter.IsBounded.mono h (IsBounded-le-nhds a)
+
+    pub BddAbove-range_of_cofinite :
+        ⦃doα : IsDirectedOrder α⦄ {u : ι → α} {a : α} (h : Tendsto u cofinite (𝓝 a))
+        → BddAbove (Set.range u)
+    BddAbove-range_of_cofinite h =
+        grind (IsBoundedUnder-le, IsBoundedUnder.BddAbove-range_of_cofinite)
+
+  pub BddAbove-range {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃blnα : BoundedLeNhdsClass α⦄ ⦃doα : IsDirectedOrder α⦄ {a : α} {u : ℕ → α}
+      (h : Tendsto u at_top (𝓝 a))
+      → BddAbove (Set.range u)
+  BddAbove-range h = grind (nat_arith, IsBoundedUnder-le, IsBoundedUnder.BddAbove-range)
+
+pub IsCobounded-ge-nhds {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃blnα : BoundedLeNhdsClass α⦄ (a : α)
+    → Filter.IsCobounded ◌≥ᵖ◌ (𝓝 a)
+unfolding flip
+IsCobounded-ge-nhds a = Filter.IsBounded.IsCobounded-flip (IsBounded-le-nhds a)
+
+pub mod Tendsto where
+  pub IsCoboundedUnder-ge {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃blnα : BoundedLeNhdsClass α⦄ {f : Filter ι} {u : ι → α} {a : α}
+      ⦃nef : NeBot f⦄ (h : Tendsto u f (𝓝 a))
+      → IsCoboundedUnder ◌≥ᵖ◌ f u
+  unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ flip
+  IsCoboundedUnder-ge h = Filter.IsBounded.IsCobounded-flip (IsBoundedUnder-le h)
+
+pub mod OrderDual where
+  instance pub bounded_ge_nhds_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃blnα : BoundedLeNhdsClass α⦄
+      → BoundedGeNhdsClass (α ᵒᵈ)
+  unfolding OrderDual Set ◌≤ᵖ◌
+  bounded_ge_nhds_class ⦃oα⦄ = BoundedGeNhdsClass.mk ⦃oα = _⦄ (IsBounded-le-nhds ⦃oα = oα⦄)
+
+pub from OrderDual use bounded_ge_nhds_class as OrderDual-bounded_ge_nhds_class
+
+pub mod Prod where
+  instance pub bounded_le_nhds_class {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃blnα : BoundedLeNhdsClass α⦄
+      ⦃blnβ : BoundedLeNhdsClass β⦄
+      → BoundedLeNhdsClass (α × β)
+  unfolding ◌∧ᵖ◌ ◌≤ᵖ◌
+  bounded_le_nhds_class = BoundedLeNhdsClass.mk (dec (
+        in_all λ x. obtain (Filter.IsBounded.unfold (IsBounded-le-nhds x.0)) λ a ha.
+          obtain (Filter.IsBounded.unfold (IsBounded-le-nhds x.1)) λ b hb.
+            rw (← mk-eta {p = x}, nhds-prod-eq)
+              (Filter.IsBounded.fold (∣ ((a, b), Eventually.prod-mk ha hb) ∣₁))))
+
+pub from Prod use bounded_le_nhds_class as Prod-bounded_le_nhds_class
+
+pub mod Pi where
+  instance pub bounded_le_nhds_class {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃finι : Finite ι⦄
+      ⦃oπ : (i : ι) → Preorder (π i)⦄ ⦃tπ : (i : ι) → TopologicalSpace (π i)⦄
+      ⦃blnπ : (i : ι) → BoundedLeNhdsClass (π i)⦄
+      → BoundedLeNhdsClass ((i : ι) → π i)
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  bounded_le_nhds_class = BoundedLeNhdsClass.mk (dec (
+        in_all λ x. rw nhds-pi (
+          Filter.IsBounded.fold (
+            ∣ (λ i. Classical.choose (in_exists
+                  (∥∥₁_map (Filter.IsBounded.unfold (IsBounded-le-nhds (x i))) λ (b, hb). (b, hb))),
+              Eventually.pi λ i. Classical.choose_spec (in_exists (
+                  ∥∥₁_map (Filter.IsBounded.unfold (IsBounded-le-nhds (x i)))
+                    λ (b, hb). (b, hb)))) ∣₁))))
+
+pub from Pi use bounded_le_nhds_class as Pi-bounded_le_nhds_class
+
+pub IsBounded-ge-nhds {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃bgnα : BoundedGeNhdsClass α⦄ (a : α)
+    → Filter.IsBounded ◌≥ᵖ◌ (𝓝 a)
+IsBounded-ge-nhds a = BoundedGeNhdsClass.IsBounded-ge-nhds _
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃bgnα : BoundedGeNhdsClass α⦄ where
+    pub IsBoundedUnder-ge :
+        {f : Filter ι} {u : ι → α} {a : α} (h : Tendsto u f (𝓝 a)) → IsBoundedUnder ◌≥ᵖ◌ f u
+    unfolding Filter.IsBoundedᵖ IsBoundedUnderᵖ Tendstoᵖ ◌≤ᵖ◌
+    IsBoundedUnder-ge {a} h = Filter.IsBounded.mono h (IsBounded-ge-nhds a)
+
+    pub BddBelow-range_of_cofinite :
+        ⦃coα : IsCodirectedOrder α⦄ {u : ι → α} {a : α} (h : Tendsto u cofinite (𝓝 a))
+        → BddBelow (Set.range u)
+    BddBelow-range_of_cofinite h =
+        grind (IsBoundedUnder-ge, IsBoundedUnder.BddBelow-range_of_cofinite)
+
+  pub BddBelow-range {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃bgnα : BoundedGeNhdsClass α⦄ ⦃coα : IsCodirectedOrder α⦄ {a : α} {u : ℕ → α}
+      (h : Tendsto u at_top (𝓝 a))
+      → BddBelow (Set.range u)
+  BddBelow-range h = grind (nat_arith, IsBoundedUnder-ge, IsBoundedUnder.BddBelow-range)
+
+pub IsCobounded-le-nhds {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃bgnα : BoundedGeNhdsClass α⦄ (a : α)
+    → Filter.IsCobounded ◌≤ᵖ◌ (𝓝 a)
+unfolding flip
+IsCobounded-le-nhds a = Filter.IsBounded.IsCobounded-flip (IsBounded-ge-nhds a)
+
+pub mod Tendsto where
+  pub IsCoboundedUnder-le {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃bgnα : BoundedGeNhdsClass α⦄ {f : Filter ι} {u : ι → α} {a : α}
+      ⦃nef : NeBot f⦄ (h : Tendsto u f (𝓝 a))
+      → IsCoboundedUnder ◌≤ᵖ◌ f u
+  unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ flip
+  IsCoboundedUnder-le h = Filter.IsBounded.IsCobounded-flip (IsBoundedUnder-ge h)
+
+pub mod OrderDual where
+  instance pub bounded_le_nhds_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃bgnα : BoundedGeNhdsClass α⦄
+      → BoundedLeNhdsClass (α ᵒᵈ)
+  unfolding OrderDual Set ◌≤ᵖ◌
+  bounded_le_nhds_class ⦃oα⦄ = BoundedLeNhdsClass.mk ⦃oα = _⦄ (IsBounded-ge-nhds ⦃oα = oα⦄)
+
+pub from OrderDual use bounded_le_nhds_class as OrderDual-bounded_le_nhds_class
+
+pub mod Prod where
+  instance pub bounded_ge_nhds_class {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃bgnα : BoundedGeNhdsClass α⦄
+      ⦃bgnβ : BoundedGeNhdsClass β⦄
+      → BoundedGeNhdsClass (α × β)
+  unfolding IsOpenᵖ Set ◌≤ᵖ◌
+  bounded_ge_nhds_class {α} {β} = BoundedGeNhdsClass.mk unfold OrderDual in h
     where
-      f12 : s ∈ 𝓝> a → s ∈ 𝓝⟨ Set.Ioc a b ⟩ a
-      f12 h = rw (nhds_within-Ioc-eq-nhds_gt hab) h
+      h : (a : α ᵒᵈ × β ᵒᵈ) → Filter.IsBounded ◌≤ᵖ◌ (𝓝 a)
+      h = BoundedLeNhdsClass.IsBounded-le-nhds
 
-      f23 : s ∈ 𝓝⟨ Set.Ioc a b ⟩ a → s ∈ 𝓝⟨ Set.Ioo a b ⟩ a
-      f23 h = rw (nhds_within-Ioo-eq-nhds_gt hab) (rw (nhds_within-Ioc-eq-nhds_gt hab) at h)
+pub from Prod use bounded_ge_nhds_class as Prod-bounded_ge_nhds_class
 
-      f34 : s ∈ 𝓝⟨ Set.Ioo a b ⟩ a → ∃ λ u. u ∈ Set.Ioc a b × Set.Ioo a u ⊆ s
-      f34 h =
-          obtain
-            (mem-nhds_within_iff_exists_mem-nhds-inter.0 (rw (nhds_within-Ioo-eq-nhds_gt hab) at h))
-            λ v p. obtain (exists_Ico-subset_of_mem-nhds' p.0 hab) λ u q. ∣ (u, (q.0,
-              dec (
-                Set.Subset.fold λ x hx. Set.Subset.unfold p.1 x (
-                  in_and (Set.Subset.unfold q.1 x (in_and (le_of_lt (hx ⬝₀)) (hx ⬝₁)))
-                    (hx ⬝₀))))) ∣₁
+pub mod Pi where
+  instance pub bounded_ge_nhds_class {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃finι : Finite ι⦄
+      ⦃oπ : (i : ι) → Preorder (π i)⦄ ⦃tπ : (i : ι) → TopologicalSpace (π i)⦄
+      ⦃bgnπ : (i : ι) → BoundedGeNhdsClass (π i)⦄
+      → BoundedGeNhdsClass ((i : ι) → π i)
+  unfolding ◌≤ᵖ◌
+  bounded_ge_nhds_class {π} ⦃oπ⦄ =
+      BoundedGeNhdsClass.mk
+        unfold OrderDual Set in
+          BoundedLeNhdsClass.IsBounded-le-nhds ⦃oα = _⦄
+            ⦃i = bounded_le_nhds_class ⦃oπ = λ i. OrderDual.preorder (π i) ⦃oα = oπ i⦄⦄
+              ⦃blnπ = λ i. OrderDual.bounded_le_nhds_class ⦃oα = oπ i⦄⦄⦄
 
-      f45 : (∃ λ u. u ∈ Set.Ioc a b × Set.Ioo a u ⊆ s) → ∃ λ u. u ∈ Set.Ioi a × Set.Ioo a u ⊆ s
-      f45 h = ∥∥₁_map h λ p. (p.0, (p.1.0 ⬝₀, p.1.1))
+pub from Pi use bounded_ge_nhds_class as Pi-bounded_ge_nhds_class
 
-      f51 : (∃ λ u. u ∈ Set.Ioi a × Set.Ioo a u ⊆ s) → s ∈ 𝓝> a
-      f51 h =
-          obtain h
-            λ u p. Filter.mem_of_superset {f = nhds_within a (Set.Ioi a)} (Ioo-mem-nhds_gt p.0) p.1
+pub mod OrderTop where
+  instance pub to_bounded_le_nhds_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα' : OrderTop α⦄
+      → BoundedLeNhdsClass α
+  to_bounded_le_nhds_class = BoundedLeNhdsClass.mk λ a. Filter.IsBounded.le_of_top
 
-  -- The following statements are equivalent:
-  --
-  -- 0. `s` is a neighborhood of `b` within (-∞, b)
-  -- 1. `s` is a neighborhood of `b` within [a, b)
-  -- 2. `s` is a neighborhood of `b` within `Set.Ioo a b`
-  -- 3. `s` includes `Set.Ioo u b` for some u ∈ [a, b)
-  -- 4. `s` includes `Set.Ioo u b` for some `u < b`
-  pub Tfae-mem-nhds_lt : {b a : α} (hab : a < b) (s : Set α)
-      → List.Tfae [ s ∈ᵖ 𝓝< b, s ∈ᵖ 𝓝⟨ Set.Ico a b ⟩ b, s ∈ᵖ 𝓝⟨ Set.Ioo a b ⟩ b,
-          ∃ᵖ λ (u : α). u ∈ᵖ Set.Ico a b ∧ᵖ Set.Ioo u b ⊆ᵖ s,
-          ∃ᵖ λ (u : α). u ∈ᵖ Set.Iio b ∧ᵖ Set.Ioo u b ⊆ᵖ s ]
-  unfolding List.get_last List.get_last_d Set Set.Ico Set.Iio Set.Ioc Set.Ioo Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tfae-mem-nhds_lt {b} {a} hab s =
-      List.Tfae.of_cycle
-        (List.IsChain.cons_cons (enc f12) (
-          List.IsChain.cons_cons (enc f23) (
-            List.IsChain.cons_cons (enc f34)
-              (List.IsChain.cons_cons (enc f45) (List.IsChain.singleton _)))))
-        λ h. enc (f51 (dec h))
-    where
-      f12 : s ∈ 𝓝< b → s ∈ 𝓝⟨ Set.Ico a b ⟩ b
-      f12 h = rw (nhds_within-Ico-eq-nhds_lt hab) h
+pub from OrderTop use to_bounded_le_nhds_class as OrderTop-to_bounded_le_nhds_class
 
-      f23 : s ∈ 𝓝⟨ Set.Ico a b ⟩ b → s ∈ 𝓝⟨ Set.Ioo a b ⟩ b
-      f23 h = rw (nhds_within-Ioo-eq-nhds_lt hab) (rw (nhds_within-Ico-eq-nhds_lt hab) at h)
+pub mod OrderBot where
+  instance pub to_bounded_ge_nhds_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα' : OrderBot α⦄
+      → BoundedGeNhdsClass α
+  to_bounded_ge_nhds_class = BoundedGeNhdsClass.mk λ a. Filter.IsBounded.ge_of_bot
 
-      f34 : s ∈ 𝓝⟨ Set.Ioo a b ⟩ b → ∃ λ u. u ∈ Set.Ico a b × Set.Ioo u b ⊆ s
-      f34 h =
-          obtain
-            (mem-nhds_within_iff_exists_mem-nhds-inter.0 (rw (nhds_within-Ioo-eq-nhds_lt hab) at h))
-            λ v p. obtain (exists_Ioc-subset_of_mem-nhds' p.0 hab) λ u q. ∣ (u, (q.0,
-              dec (
-                Set.Subset.fold λ x hx. Set.Subset.unfold p.1 x (
-                  in_and (Set.Subset.unfold q.1 x (in_and (hx ⬝₀) (le_of_lt (hx ⬝₁))))
-                    (hx ⬝₁))))) ∣₁
+pub from OrderBot use to_bounded_ge_nhds_class as OrderBot-to_bounded_ge_nhds_class
 
-      f45 : (∃ λ u. u ∈ Set.Ico a b × Set.Ioo u b ⊆ s) → ∃ λ u. u ∈ Set.Iio b × Set.Ioo u b ⊆ s
-      f45 h = ∥∥₁_map h λ p. (p.0, (p.1.0 ⬝₁, p.1.1))
+pub mod BoundedLeNhdsClass where
+  instance pub of_closed_ici_topology {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃citα : ClosedIciTopology α⦄
+      → BoundedLeNhdsClass α
+  of_closed_ici_topology = mk λ a.
+      or_elim (IsTop.or_exists_gt a)
+        (λ h. Filter.IsBounded.fold (∣ (a, Eventually.of_forall (IsTop.unfold h)) ∣₁))
+        λ e. Filter.IsBounded.fold (∥∥₁_map e λ (b, hb). (b, Eventually.le-nhds hb))
 
-      f51 : (∃ λ u. u ∈ Set.Iio b × Set.Ioo u b ⊆ s) → s ∈ 𝓝< b
-      f51 h =
-          obtain h
-            λ u p. Filter.mem_of_superset {f = nhds_within b (Set.Iio b)} (Ioo-mem-nhds_lt p.0) p.1
+pub from BoundedLeNhdsClass use of_closed_ici_topology as BoundedLeNhdsClass-of_closed_ici_topology
 
-  pub mem-nhds_lt_iff_exists_mem-Ico-Ioo-subset : {a u' : α} {s : Set α} (hu' : u' < a)
-      → s ∈ 𝓝< a ↔ ∃ λ (u : α). u ∈ Set.Ico u' a × Set.Ioo u a ⊆ s
-  unfolding Nat.sub
-  mem-nhds_lt_iff_exists_mem-Ico-Ioo-subset {s} hu' =
-      let h =
-        List.Tfae.out (Tfae-mem-nhds_lt hu' s) 1 4 refl refl (omega nat_arith) (omega nat_arith) in
-      (λ x. dec (h.0 (enc x)), λ y. dec (h.1 (enc y)))
+pub mod BoundedGeNhdsClass where
+  instance pub of_closed_iic_topology {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃citα : ClosedIicTopology α⦄
+      → BoundedGeNhdsClass α
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  of_closed_iic_topology {α} =
+      let it =
+        OrderDual.bounded_ge_nhds_class
+          ⦃blnα = BoundedLeNhdsClass.of_closed_ici_topology ⦃oα = OrderDual.linear_order α⦄⦄ in
+      unfold OrderDual Set in it
 
-  pub mem-nhds_gt_iff_exists_mem-Ioc-Ioo-subset : {a u' : α} {s : Set α} (hu' : a < u')
-      → s ∈ 𝓝> a ↔ ∃ λ (u : α). u ∈ Set.Ioc a u' × Set.Ioo a u ⊆ s
-  unfolding Nat.sub
-  mem-nhds_gt_iff_exists_mem-Ioc-Ioo-subset {s} hu' =
-      let h =
-        List.Tfae.out (Tfae-mem-nhds_gt hu' s) 1 4 refl refl (omega nat_arith) (omega nat_arith) in
-      (λ x. dec (h.0 (enc x)), λ y. dec (h.1 (enc y)))
+pub from BoundedGeNhdsClass use of_closed_iic_topology as BoundedGeNhdsClass-of_closed_iic_topology
 
-  -- A set is a neighborhood of `a` within (a, +∞) if and only if it contains an interval
-  -- `Set.Ioo a u` with `a < u < u'`, provided `a` is not a top element.
-  pub mem-nhds_gt_iff_exists_Ioo-subset' : {a u' : α} {s : Set α} (hu' : a < u')
-      → s ∈ 𝓝> a ↔ ∃ λ (u : α). u ∈ Set.Ioi a × Set.Ioo a u ⊆ s
-  unfolding Nat.sub
-  mem-nhds_gt_iff_exists_Ioo-subset' {s} hu' =
-      let h =
-        List.Tfae.out (Tfae-mem-nhds_gt hu' s) 1 5 refl refl (omega nat_arith) (omega nat_arith) in
-      (λ m. dec (h.0 (enc m)), λ m. dec (h.1 (enc m)))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ where
+  -- If the liminf and the limsup of a filter coincide, then this filter converges to
+  -- their common value, at least if the filter is eventually bounded above and below.
+  pub le-nhds_of_lims_sup-eq-lims_inf :
+      {f : Filter α} {a : α} (hl : Filter.IsBounded ◌≤ᵖ◌ f) (hg : Filter.IsBounded ◌≥ᵖ◌ f)
+      (hs : Filter.lims_sup f ≡ a) (hi : Filter.lims_inf f ≡ a)
+      → f ≤ 𝓝 a
+  unfolding Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  le-nhds_of_lims_sup-eq-lims_inf hl hg hs hi =
+      Tendsto.order.1 (λ b hb. Filter.gt-mem_sets_of_lims_inf-gt hg (rw hi hb),
+        λ b hb. Filter.lt-mem_sets_of_lims_sup-lt hl (rw hs hb))
 
-  -- A set is a neighborhood of `a` within (-∞, a) if and only if it contains an interval
-  -- `Set.Ioo u a` with `l' < u < a`, provided `a` is not a bottom element.
-  pub mem-nhds_lt_iff_exists_Ioo-subset' : {a l' : α} {s : Set α} (hu' : l' < a)
-      → s ∈ 𝓝< a ↔ ∃ λ (u : α). u ∈ Set.Iio a × Set.Ioo u a ⊆ s
-  unfolding Nat.sub
-  mem-nhds_lt_iff_exists_Ioo-subset' {s} hu' =
-      let h =
-        List.Tfae.out (Tfae-mem-nhds_lt hu' s) 1 5 refl refl (omega nat_arith) (omega nat_arith) in
-      (λ m. dec (h.0 (enc m)), λ m. dec (h.1 (enc m)))
+  pub lims_sup-nhds : (a : α) → Filter.lims_sup (𝓝 a) ≡ a
+  unfolding Eventuallyᵖ Filter.IsBoundedᵖ Filter.lims_sup Set Set.Nonemptyᵖ Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  lims_sup-nhds a =
+      cs_inf-eq_of_forall_ge_of_forall_gt_exists_lt (IsBounded-le-nhds a)
+        (λ a'. mem_of_mem-nhds {s = set_of (◌≤ᵖ a')})
+        λ b hba.
+          or_elim (dense_or_discrete a b)
+            (λ h. obtain h λ c (hac, hcb). ∣ (c, (ge-mem-nhds hac, hcb)) ∣₁)
+            λ (_, h').
+              ∣ (a, ((𝓝 a).sets_of_superset' (set_of (◌<ᵖ b)) _ (gt-mem-nhds hba) (enc h'), hba)) ∣₁
 
-  pub nhds_gt-basis_of_exists_gt :
-      {a : α} (h : ∃ λ (b : α). a < b) → Filter.HasBasis (𝓝> a) (a <ᵖ◌) (Set.Ioo a)
-  unfolding Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-  nhds_gt-basis_of_exists_gt h = obtain h λ b hb. Filter.HasBasis.intro λ t.
-      let e = mem-nhds_gt_iff_exists_Ioo-subset' hb in
-      (λ m. ∥∥₁_map (e.0 m) λ (u', (hu, hs)). (u', (hu, hs)),
-        λ m. e.1 (∥∥₁_map m λ (u', (hu, hs)). (u', (hu, hs))))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ where
+  pub lims_inf-nhds : (a : α) → Filter.lims_inf (𝓝 a) ≡ a
+  unfolding Filter.lims_inf Filter.lims_sup OrderDual Set ◌≤ᵖ◌
+  lims_inf-nhds a =
+      lims_sup-nhds ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄
+        ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ a
 
-  pub nhds_lt-basis_of_exists_lt :
-      {a : α} (h : ∃ λ (b : α). b < a) → Filter.HasBasis (𝓝< a) (λ (b : α). b <ᵖ a) λ b. Set.Ioo b a
-  unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-  nhds_lt-basis_of_exists_lt h = obtain h λ b hb. Filter.HasBasis.intro λ t.
-      let e = mem-nhds_lt_iff_exists_Ioo-subset' hb in
-      (λ m. ∥∥₁_map (e.0 m) λ (u', (hu, hs)). (u', (hu, hs)),
-        λ m. e.1 (∥∥₁_map m λ (u', (hu, hs)). (u', (hu, hs))))
+  -- If a filter is converging, its liminf coincides with its limit.
+  pub lims_inf-eq_of_le-nhds :
+      {f : Filter α} {a : α} ⦃nef : NeBot f⦄ (h : f ≤ 𝓝 a) → Filter.lims_inf f ≡ a
+  unfolding flip
+  lims_inf-eq_of_le-nhds {f} {a} h =
+      let bg : Filter.IsBounded (λ x₁ x₂. x₂ ≤ᵖ x₁) (𝓝 a) = IsBounded-ge-nhds a in
+      let bl : Filter.IsBounded (λ x₁ x₂. x₁ ≤ᵖ x₂) (𝓝 a) = IsBounded-le-nhds a in
+      let hb_ge : Filter.IsBounded (λ x₁ x₂. x₂ ≤ᵖ x₁) f = Filter.IsBounded.mono h bg in
+      let hb_le : Filter.IsBounded (λ x₁ x₂. x₁ ≤ᵖ x₂) f = Filter.IsBounded.mono h bl in
+      let c1 : Filter.IsCobounded (λ x₁ x₂. x₁ ≤ᵖ x₂) f = Filter.IsBounded.IsCobounded-flip hb_ge in
+      let c2 : Filter.IsCobounded (λ x₁ x₂. x₂ ≤ᵖ x₁) f = Filter.IsBounded.IsCobounded-flip hb_le in
+      le_antisymm
+        (rw (lims_sup-nhds a) at (
+          le_trans (Filter.lims_inf-le-lims_sup hb_le hb_ge)
+            (Filter.lims_sup-le-lims_sup_of_le h c1 bl)))
+        (rw (lims_inf-nhds a) at (Filter.lims_inf-le-lims_inf_of_le h bg c2))
 
-  pub nhds_gt-basis : ⦃nmoα : NoMaxOrder α⦄ (a : α) → Filter.HasBasis (𝓝> a) (a <ᵖ◌) (Set.Ioo a)
-  nhds_gt-basis a = nhds_gt-basis_of_exists_gt (exists_gt a)
+-- If a filter is converging, its limsup coincides with its limit.
+pub lims_sup-eq_of_le-nhds {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+    ⦃otα : OrderTopology α⦄ {f : Filter α} {a : α} ⦃nef : NeBot f⦄ (h : f ≤ 𝓝 a)
+    → Filter.lims_sup f ≡ a
+unfolding Filter.lims_inf Filter.lims_sup OrderDual Set ◌≤ᵖ◌
+lims_sup-eq_of_le-nhds {α} ⦃oα⦄ h =
+    lims_inf-eq_of_le-nhds ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄
+      ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ h
 
-  pub nhds_lt-basis :
-      ⦃nmoα : NoMinOrder α⦄ (a : α) → Filter.HasBasis (𝓝< a) (λ (x : α). x <ᵖ a) λ b. Set.Ioo b a
-  nhds_lt-basis a = nhds_lt-basis_of_exists_lt (exists_lt a)
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+      {f : Filter β} {u : β → α} {a : α} ⦃nef : NeBot f⦄ (h : Tendsto u f (𝓝 a)) where
+    -- If a function has a limit, then its limsup coincides with its limit.
+    pub limsup-eq : limsup u f ≡ a
+    unfolding Tendstoᵖ limsup
+    limsup-eq = let h' : Filter.map u f ≤ 𝓝 a = h in lims_sup-eq_of_le-nhds h'
 
-  pub nhds_lt-basis-Ico_of_exists_lt : ⦃doα : DenselyOrdered α⦄ {a : α} (h : ∃ λ (b : α). b < a)
-      → Filter.HasBasis (𝓝< a) (λ (b : α). b <ᵖ a) λ b. Set.Ico b a
-  nhds_lt-basis-Ico_of_exists_lt h =
-      Filter.HasBasis.to_HasBasis' (nhds_lt-basis_of_exists_lt h)
-        (λ c hac.
-          obtain (exists_between' hac) λ b hb. ∣ (b, (hb.0, Set.Ico.subset-Ioo_left hb.1)) ∣₁)
-        λ c hac.
-          Filter.mem_of_superset (Filter.HasBasis.mem_of_mem (nhds_lt-basis_of_exists_lt h) hac)
-            Set.Ioo.subset-Ico_self
+    -- If a function has a limit, then its liminf coincides with its limit.
+    pub liminf-eq : liminf u f ≡ a
+    unfolding Tendstoᵖ liminf
+    liminf-eq = let h' : Filter.map u f ≤ 𝓝 a = h in lims_inf-eq_of_le-nhds h'
 
-  pub nhds_gt-basis-Ioc_of_exists_gt : ⦃doα : DenselyOrdered α⦄ {a : α} (h : ∃ λ (b : α). a < b)
-      → Filter.HasBasis (𝓝> a) (a <ᵖ◌) (Set.Ioc a)
-  nhds_gt-basis-Ioc_of_exists_gt h =
-      Filter.HasBasis.to_HasBasis' (nhds_gt-basis_of_exists_gt h)
-        (λ c hac.
-          obtain (exists_between hac) λ b hb. ∣ (b, (hb.0, Set.Ioc.subset-Ioo_right hb.1)) ∣₁)
-        λ c hac.
-          Filter.mem_of_superset (Filter.HasBasis.mem_of_mem (nhds_gt-basis_of_exists_gt h) hac)
-            Set.Ioo.subset-Ioc_self
+pub mod ClusterPt where
+  -- The `Filter.lims_sup` of a filter `f` is a cluster point of `f`.
+  pub lims_sup {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ {f : Filter α} ⦃nef : NeBot f⦄
+      (hc : Filter.IsCobounded ◌≤ᵖ◌ f) (hb : Filter.IsBounded ◌≤ᵖ◌ f)
+      → ClusterPt (Filter.lims_sup f) f
+  unfolding ClusterPtᵖ Set Set.Iio Set.Ioi Set.Ioo ◌∈ᵖ◌
+  lims_sup {α} {f} ⦃nef⦄ hc hb =
+      let L = Filter.lims_sup f in
+      let instance i = Top.mk L in
+      by_em (Nontrivial α)
+        (λ n.
+          by_em ((x : α) → x ≤ L)
+            (λ t.
+              let instance o = OrderTop.mk t in
+              (Filter.HasBasis.ClusterPt-iff_Frequently (nhds-top-basis ⦃ntα = n⦄)).1
+                λ a. out_all (enc (Frequently.lt_of_lt-lims_sup {a = a} hc)))
+            λ t.
+              by_em ((x : α) → L ≤ x)
+                (λ b.
+                  (Filter.HasBasis.ClusterPt-iff_Frequently (
+                      nhds-bot-basis ⦃oα' = record { to_bot = record { bot = L }; bot_le' = b }⦄
+                        ⦃ntα = n⦄)).1
+                    λ a h.
+                      Eventually.frequently (Filter.lt-mem_sets_of_lims_sup-lt {b = a} hb (dec h)))
+                λ b.
+                  (Filter.HasBasis.ClusterPt-iff_Frequently (
+                      nhds-basis-Ioo' (simp (not_forall, not-le {α = α} {a = _}, ∥∥₁_congr) at b)
+                        (simp (not_forall, not-le {α = α} {a = _}, ∥∥₁_congr) at t))).1
+                    λ a x.
+                      Frequently.and-Eventually
+                        (Frequently.lt_of_lt-lims_sup {a = a.0} hc (dec (out_and x).0))
+                        (Filter.lt-mem_sets_of_lims_sup-lt {b = a.1} hb (dec (out_and x).1)))
+        λ n.
+          let instance s = simp not-Nontrivial_iff_Subsingleton at n in
+          let e = Filter.eq-top_of_NeBot f in
+          rw (Filter.eq-top_of_NeBot (𝓝 L), e, inf_of_le_left (Std.le_refl (⊤ {α = Filter α})))
+            (enc (rw e at nef))
 
-  pub nhds_lt-basis-Ico : ⦃doα : DenselyOrdered α⦄ ⦃nmoα : NoMinOrder α⦄ (a : α)
-      → Filter.HasBasis (𝓝< a) (λ (x : α). x <ᵖ a) λ b. Set.Ico b a
-  nhds_lt-basis-Ico a = nhds_lt-basis-Ico_of_exists_lt (exists_lt a)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ {f : Filter α} where
+    -- The `Filter.lims_inf` of a filter `f` is a cluster point of `f`.
+    pub lims_inf : ⦃nef : NeBot f⦄ (hc : Filter.IsCobounded ◌≥ᵖ◌ f) (hb : Filter.IsBounded ◌≥ᵖ◌ f)
+        → ClusterPt (Filter.lims_inf f) f
+    unfolding Filter.lims_inf Filter.lims_sup OrderDual Set ◌≤ᵖ◌
+    lims_inf hc hb =
+        lims_sup ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄
+          ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ hc hb
 
-  pub nhds_gt-basis-Ioc : ⦃doα : DenselyOrdered α⦄ ⦃nmoα : NoMaxOrder α⦄ (a : α)
-      → Filter.HasBasis (𝓝> a) (a <ᵖ◌) (Set.Ioc a)
-  nhds_gt-basis-Ioc a = nhds_gt-basis-Ioc_of_exists_gt (exists_gt a)
+    -- Every cluster point `x` of a filter `f` is less than or equal to `Filter.lims_sup f`.
+    pub le-lims_sup :
+        {x : α} (hx : ClusterPt x f) (hb : Filter.IsBounded ◌≤ᵖ◌ f) → x ≤ Filter.lims_sup f
+    unfolding ClusterPtᵖ
+    le-lims_sup {x} hx hb =
+        subst (λ y. y ≤ Filter.lims_sup f) (lims_sup-eq_of_le-nhds ⦃nef = dec hx⦄ inf-le_left)
+          (Filter.lims_sup-le-lims_sup_of_le inf-le_right
+            (Filter.IsBounded.IsCobounded-le ⦃nef = dec hx⦄
+              (Filter.IsBounded.mono inf-le_left (IsBounded-ge-nhds x)))
+            hb)
 
-  pub nhds_gt-eq-bot_iff : {a : α} → 𝓝> a ≡ ⊥ₒ ↔ IsTop a ∨₁ ∃ λ (b : α). a ⋖ b
-  nhds_gt-eq-bot_iff {a} =
-      (λ h. by_em (IsTop a) or_inl λ n. or_inr (
-          ∥∥₁_map
-            ((Filter.HasBasis.eq-bot_iff (nhds_gt-basis_of_exists_gt
-                  (not-IsMax_iff.0 λ m. n (IsTop.iff_IsMax.1 m)))).0
-              h)
-            λ p. (p.0, CovBy.iff_Ioo-eq.1 (p.1.0, p.1.1))),
-        λ h.
-          or_elim h (λ t. rw (IsMax.Ioi-eq (IsTop.is_max t)) (nhds_within-empty a))
-            λ e. obtain e λ c hc.
-              (Filter.HasBasis.eq-bot_iff (nhds_gt-basis_of_exists_gt
-                    (∣ (c, (CovBy.unfold hc).0) ∣₁))).1
-                (∣ (c, ((CovBy.iff_Ioo-eq.0 hc).0, (CovBy.iff_Ioo-eq.0 hc).1)) ∣₁))
+  -- Every cluster point `x` of a filter `f` is greater than or equal to `Filter.lims_inf f`.
+  pub lims_inf-le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ {f : Filter α} {x : α} (hx : ClusterPt x f)
+      (hb : Filter.IsBounded ◌≥ᵖ◌ f)
+      → Filter.lims_inf f ≤ x
+  unfolding Filter.lims_inf Filter.lims_sup OrderDual Set ◌≤ᵖ◌
+  lims_inf-le {α} ⦃oα⦄ hx hb =
+      le-lims_sup ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄
+        ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ hx hb
 
-  pub nhds_lt-eq-bot_iff : {a : α} → 𝓝< a ≡ ⊥ₒ ↔ IsBot a ∨₁ ∃ λ (b : α). b ⋖ a
-  nhds_lt-eq-bot_iff {a} =
-      (λ h. by_em (IsBot a) or_inl λ n. or_inr (
-          ∥∥₁_map
-            ((Filter.HasBasis.eq-bot_iff (nhds_lt-basis_of_exists_lt
-                  (not-IsMin_iff.0 λ m. n (IsBot.iff_IsMin.1 m)))).0
-              h)
-            λ p. (p.0, CovBy.iff_Ioo-eq.1 (p.1.0, p.1.1))),
-        λ h.
-          or_elim h (λ t. rw (IsMin.Iio-eq (IsBot.is_min t)) (nhds_within-empty a))
-            λ e. obtain e λ c hc.
-              (Filter.HasBasis.eq-bot_iff (nhds_lt-basis_of_exists_lt
-                    (∣ (c, (CovBy.unfold hc).0) ∣₁))).1
-                (∣ (c, ((CovBy.iff_Ioo-eq.0 hc).0, (CovBy.iff_Ioo-eq.0 hc).1)) ∣₁))
+pub mod IsGreatest where
+  -- The `Filter.lims_sup` of a filter `f` is the greatest cluster point of `f`.
+  pub ClusterPt-lims_sup {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ {f : Filter α} ⦃nef : NeBot f⦄
+      (hc : Filter.IsCobounded ◌≤ᵖ◌ f) (hb : Filter.IsBounded ◌≤ᵖ◌ f)
+      → IsGreatest (set_of λ x. ClusterPtᵖ x f) (Filter.lims_sup f)
+  unfolding ClusterPtᵖ Filter.lims_sup Set upper_bounds ◌∈ᵖ◌
+  ClusterPt-lims_sup hc hb =
+      IsGreatest.fold
+        (ClusterPt.lims_sup hc hb, in_all λ a. in_all λ ha. ClusterPt.le-lims_sup ha hb)
 
-  -- A set is a neighborhood of `a` within (a, +∞) if and only if it contains an interval
-  -- `Set.Ioo a u` with `a < u`.
-  pub mem-nhds_gt_iff_exists_Ioo-subset : ⦃nmoα : NoMaxOrder α⦄ {a : α} {s : Set α}
-      → s ∈ 𝓝> a ↔ ∃ λ (u : α). u ∈ Set.Ioi a × Set.Ioo a u ⊆ s
-  mem-nhds_gt_iff_exists_Ioo-subset {a} =
-      obtain (exists_gt a) λ u'. mem-nhds_gt_iff_exists_Ioo-subset'
+pub mod IsLeast where
+  -- The `Filter.lims_inf` of a filter `f` is the least cluster point of `f`.
+  pub ClusterPt-lims_inf {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ {f : Filter α} ⦃nef : NeBot f⦄
+      (hc : Filter.IsCobounded ◌≥ᵖ◌ f) (hb : Filter.IsBounded ◌≥ᵖ◌ f)
+      → IsLeast (set_of λ x. ClusterPtᵖ x f) (Filter.lims_inf f)
+  unfolding Filter.lims_inf Filter.lims_sup IsGreatestᵖ IsLeastᵖ OrderDual Set lower_bounds
+      upper_bounds ◌≤ᵖ◌
+  ClusterPt-lims_inf {α} ⦃oα⦄ ⦃otα⦄ hc hb =
+      IsGreatest.ClusterPt-lims_sup ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄
+        ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ hc hb
 
-  -- A set is a neighborhood of `a` within (-∞, a) if and only if it contains an interval
-  -- `Set.Ioo u a` with `u < a`.
-  pub mem-nhds_lt_iff_exists_Ioo-subset : ⦃nmoα : NoMinOrder α⦄ {a : α} {s : Set α}
-      → s ∈ 𝓝< a ↔ ∃ λ (u : α). u ∈ Set.Iio a × Set.Ioo u a ⊆ s
-  mem-nhds_lt_iff_exists_Ioo-subset {a} =
-      obtain (exists_lt a) λ u'. mem-nhds_lt_iff_exists_Ioo-subset'
+pub mod MapClusterPt where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+      {u : β → α} {f : Filter β} where
+    -- The `limsup` of a function `u` along a filter `f` is a cluster point of `u` along `f`.
+    pub limsup : ⦃nef : NeBot f⦄ (hc : IsCoboundedUnder ◌≤ᵖ◌ f u) (hb : IsBoundedUnder ◌≤ᵖ◌ f u)
+        → MapClusterPt (Root.limsup u f) f u
+    unfolding mathlib.Order.LiminfLimsup.limsup Filter.IsBoundedᵖ Filter.IsCoboundedᵖ
+        IsBoundedUnderᵖ IsCoboundedUnderᵖ MapClusterPtᵖ
+    limsup hc hb = ClusterPt.lims_sup hc hb
 
-pub mod Countable where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃otα : OrderTopology α⦄ ⦃sctα : SecondCountableTopology α⦄ where
-    -- The set of points which are isolated on the right is countable when the space is
-    -- second-countable.
-    pub set_of_pred_isolated_right : Set.Countable (set_of λ (x : α). 𝓝> x ≡ᵖ ⊥ₒ)
-    unfolding Set Set.union ◌∈ᵖ◌
-    set_of_pred_isolated_right =
-        let e : set_of (λ (x : α). IsTopᵖ x ∨ᵖ ∃ᵖ λ (y : α). x ⋖ᵖ y)
-            ≡ set_of (λ (x : α). 𝓝> x ≡ᵖ ⊥ₒ) =
-          ap set_of (fun_ext λ x. sym (eqv (nhds_gt-eq-bot_iff {a = x}))) in
-        subst Set.Countable e (
-          Set.Countable.union (Set.Subsingleton.countable (Set.Subsingleton.is_top α))
-            set_of_pred-CovBy_right)
+    -- The `liminf` of a function `u` along a filter `f` is a cluster point of `u` along `f`.
+    pub liminf : ⦃nef : NeBot f⦄ (hc : IsCoboundedUnder ◌≥ᵖ◌ f u) (hb : IsBoundedUnder ◌≥ᵖ◌ f u)
+        → MapClusterPt (Root.liminf u f) f u
+    unfolding mathlib.Order.LiminfLimsup.liminf IsBoundedUnderᵖ IsCoboundedUnderᵖ MapClusterPtᵖ
+    liminf hc hb = ClusterPt.lims_inf hc hb
 
-    -- The set of points which are isolated on the left is
-    -- countable when the space is second-countable.
-    pub set_of_pred_isolated_left : Set.Countable (set_of λ (x : α). 𝓝< x ≡ᵖ ⊥ₒ)
-    unfolding Set Set.union ◌∈ᵖ◌
-    set_of_pred_isolated_left =
-        let e : set_of (λ (x : α). IsBotᵖ x ∨ᵖ ∃ᵖ λ (y : α). y ⋖ᵖ x)
-            ≡ set_of (λ (x : α). 𝓝< x ≡ᵖ ⊥ₒ) =
-          ap set_of (fun_ext λ x. sym (eqv (nhds_lt-eq-bot_iff {a = x}))) in
-        subst Set.Countable e (
-          Set.Countable.union (Set.Subsingleton.countable (Set.Subsingleton.is_bot α))
-            set_of_pred-CovBy_left)
+    -- Every cluster point `x` of a function `u` along a filter `f` is less than or equal to
+    -- `limsup u f`.
+    pub le-limsup :
+        {x : α} (hx : MapClusterPt x f u) (hb : IsBoundedUnder ◌≤ᵖ◌ f u) → x ≤ Root.limsup u f
+    unfolding mathlib.Order.LiminfLimsup.limsup IsBoundedUnderᵖ MapClusterPtᵖ
+    le-limsup hx hb = ClusterPt.le-lims_sup hx hb
 
-    -- The set of points in a set which are isolated on the right in this set is countable when the
-    -- space is second-countable.
-    pub set_of_pred_isolated_right_within :
-        {s : Set α} → Set.Countable (set_of λ (x : α). x ∈ᵖ s ∧ᵖ 𝓝⟨ s ∩ Set.Ioi x ⟩ x ≡ᵖ ⊥ₒ)
-    unfolding PairwiseDisjointᵖ Set Set.Ico Set.Ioi Set.Ioo Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    set_of_pred_isolated_right_within {s} =
-        let P = λ (x : α). (x ∈ᵖ s ∧ᵖ 𝓝⟨ s ∩ Set.Ioi x ⟩ x ≡ᵖ ⊥ₒ) ∧ᵖ ¬ᵖ IsTopᵖ x in
-        let y = λ (x : α).
-          Function.sometimes ⦃neβ = Nonempty.intro x⦄
-            λ (h : El (P x)). Classical.choose (in_exists (E x h)) in
-        let hy : (x : α) → El (P x) → El (x <ᵖ y x ∧ᵖ s ∩ Set.Ioo x (y x) ≡ᵖ ∅) = λ x h.
-          Function.sometimes_spec ⦃neα = Nonempty.intro x⦄
-            (λ z. El (x <ᵖ z ∧ᵖ s ∩ Set.Ioo x z ≡ᵖ ∅)) _ h
-            (Classical.choose_spec (in_exists (E x h))) in
-        Set.Countable.mono
-          (dec (
-            Set.Subset.fold λ x hx.
-              (Set.mem-union x _ _).1 (by_em (IsTop x) or_inr λ n. or_inl (in_and hx (enc n)))))
-          (Set.countable-union.1
-            (PairwiseDisjoint.Countable-of_Ioo
-                (Set.Pairwise.fold λ a ha b hb q.
-                  by_em (a < b) (D (out_eq (hy a ha ⬝₁)) (hb ⬝₀ ⬝₀)) λ n.
-                    Disjoint.symm (
-                      D (out_eq (hy b hb ⬝₁)) (ha ⬝₀ ⬝₀) (lt_of_le_of_ne (not-lt.0 n) (Ne.symm q))))
-                λ x h. hy x h ⬝₀,
-              Set.Subsingleton.countable (Set.Subsingleton.is_top α)))
+    -- Every cluster point `x` of a function `u` along a filter `f` is greater than or equal to
+    -- `liminf u f`.
+    pub liminf-le :
+        {x : α} (hx : MapClusterPt x f u) (hb : IsBoundedUnder ◌≥ᵖ◌ f u) → Root.liminf u f ≤ x
+    unfolding mathlib.Order.LiminfLimsup.liminf IsBoundedUnderᵖ MapClusterPtᵖ
+    liminf-le hx hb = ClusterPt.lims_inf-le hx hb
+
+pub mod IsGreatest where
+  -- The `limsup` of a function `u` along a filter `f` is the greatest cluster point of `u` along
+  -- `f`.
+  pub MapClusterPt-limsup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+      {u : β → α} {f : Filter β} ⦃nef : NeBot f⦄ (hc : IsCoboundedUnder ◌≤ᵖ◌ f u)
+      (hb : IsBoundedUnder ◌≤ᵖ◌ f u)
+      → IsGreatest (set_of λ x. MapClusterPtᵖ x f u) (limsup u f)
+  unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ MapClusterPtᵖ limsup
+  MapClusterPt-limsup hc hb = ClusterPt-lims_sup hc hb
+
+pub mod IsLeast where
+  -- The `liminf` of a function `u` along a filter `f` is the least cluster point of `u` along
+  -- `f`.
+  pub MapClusterPt-liminf {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+      {u : β → α} {f : Filter β} ⦃nef : NeBot f⦄ (hc : IsCoboundedUnder ◌≥ᵖ◌ f u)
+      (hb : IsBoundedUnder ◌≥ᵖ◌ f u)
+      → IsLeast (set_of λ x. MapClusterPtᵖ x f u) (liminf u f)
+  unfolding Filter.IsBoundedᵖ Filter.IsCoboundedᵖ IsBoundedUnderᵖ IsCoboundedUnderᵖ MapClusterPtᵖ
+      liminf
+  MapClusterPt-liminf hc hb = ClusterPt-lims_inf hc hb
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ where
+    -- If the liminf and the limsup of a function coincide, then the limit of the function
+    -- exists and has the same value.
+    pub of_liminf-eq-limsup :
+        {f : Filter β} {u : β → α} {a : α} (hinf : liminf u f ≡ a) (hsup : limsup u f ≡ a)
+        (h : IsBoundedUnder ◌≤ᵖ◌ f u) (h' : IsBoundedUnder ◌≥ᵖ◌ f u)
+        → Tendsto u f (𝓝 a)
+    unfolding IsBoundedUnderᵖ Tendstoᵖ liminf limsup
+    of_liminf-eq-limsup hinf hsup h h' = le-nhds_of_lims_sup-eq-lims_inf h h' hsup hinf
+
+    -- If a number `a` is less than or equal to the `liminf` of a function `f` at some filter
+    -- and is greater than or equal to the `limsup` of `f`, then `f` tends to `a` along this filter.
+    pub of_le-liminf_of_limsup-le :
+        {f : Filter β} {u : β → α} {a : α} (hinf : a ≤ liminf u f) (hsup : limsup u f ≤ a)
+        (h : IsBoundedUnder ◌≤ᵖ◌ f u) (h' : IsBoundedUnder ◌≥ᵖ◌ f u)
+        → Tendsto u f (𝓝 a)
+    of_le-liminf_of_limsup-le {f} {u} {a} hinf hsup h h' =
+        or_elim (Filter.eq-or-NeBot f) (λ e. subst (λ g. Tendsto u g (𝓝 a)) (sym e) bot)
+          λ nb.
+            of_liminf-eq-limsup
+              (le_antisymm (le_trans (Filter.liminf-le-limsup ⦃nef = nb⦄ h h') hsup) hinf)
+              (le_antisymm hsup (le_trans hinf (Filter.liminf-le-limsup ⦃nef = nb⦄ h h'))) h h'
+
+    -- Assume that, for any `a < b`, a sequence cannot be infinitely many times below `a` and
+    -- above `b`. If it is also ultimately bounded above and below, then it has to converge. This
+    -- even works if `a` and `b` are restricted to a dense subset.
+    pub of_no_upcrossings :
+        ⦃doα : DenselyOrdered α⦄ {f : Filter β} {u : β → α} {s : Set α} (hs : Dense s)
+        (H : (a : α)
+          → a ∈ s
+          → (b : α) → b ∈ s
+          → a < b
+          → ¬ (∃ᶠ f (λ n. u n <ᵖ a) × ∃ᶠ f λ n. b <ᵖ u n))
+        (h : IsBoundedUnder ◌≤ᵖ◌ f u) (h' : IsBoundedUnder ◌≥ᵖ◌ f u)
+        → ∃ λ (c : α). Tendsto u f (𝓝 c)
+    unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ Set Set.Ioo Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌
+    of_no_upcrossings {f} {u} {s} hs H h h' =
+        or_elim (Filter.eq-or-NeBot f) (λ e. rw e (∣ (s_inf ∅, bot) ∣₁))
+          λ nb.
+            let instance i = Filter.map_ne_bot {m = u} ⦃hf = nb⦄ in
+            ∣ (limsup u f,
+              of_le-liminf_of_limsup-le
+                (suppose_not λ n. obtain (D _ _ (simp not-le at n)) λ a ((la, au), as').
+                  obtain (D a _ au) λ b ((ab, bu), bs).
+                    H a as' b bs ab
+                      (Frequently.lt_of_liminf-lt (Filter.IsBounded.IsCobounded-ge h) la,
+                        Frequently.lt_of_lt-limsup (Filter.IsBounded.IsCobounded-le h') bu))
+                le_rfl h h') ∣₁
       where
-        E : (x : α)
-            → El ((x ∈ᵖ s ∧ᵖ 𝓝⟨ s ∩ Set.Ioi x ⟩ x ≡ᵖ ⊥ₒ) ∧ᵖ ¬ᵖ IsTopᵖ x)
-            → ∃ λ z. El (x <ᵖ z ∧ᵖ s ∩ Set.Ioo x z ≡ᵖ ∅)
-        E x h =
-            obtain
-              (mem-nhds_within_iff_exists_mem-nhds-inter.0 (Filter.empty-mem_iff_bot.1 (out_eq
-                  (h ⬝₀ ⬝₁))))
-              λ U hU.
-                obtain
-                  (exists_Ico-subset_of_mem-nhds hU.0 (
-                    ∥∥₁_map (not_forall.0 λ f. out_not (h ⬝₁) (IsTop.fold f))
-                      λ (l, n). (l, not-le.0 n)))
-                  λ l hl. ∣ (l,
-                    in_and hl.0 (
-                      in_eq (Set.subset-empty_iff.0 (dec (
-                        Set.Subset.fold λ z hz. Set.Subset.unfold hU.1 z (
-                          in_and
-                            (Set.Subset.unfold hl.1 z (in_and (le_of_lt (hz ⬝₁ ⬝₀)) (hz ⬝₁ ⬝₁)))
-                            (in_and (hz ⬝₀) (hz ⬝₁ ⬝₀)))))))) ∣₁
+        D : (x y : α) → x < y → ∃ λ (a : α). (x < a × a < y) × a ∈ s
+        D x y l =
+            dec ((Dense.iff_inter-IsOpen).0 hs (Set.Ioo x y) IsOpen.ioo (Set.Nonempty.ioo.1 l))
 
-        D : {a b c d : α}
-            → s ∩ Set.Ioo a c ≡ ∅
-            → b ∈ s
-            → a < b
-            → Disjoint (Set.Ioo a c) (Set.Ioo b d)
-        D {b} e hb h = Set.Disjoint.iff_forall_ne.1 λ p hp q hq. ne_of_lt (
-            lt_trans
-              (lt_of_lt_of_le (hp ⬝₁) (
-                not-lt.0 λ n.
-                  (Set.mem-empty_iff_false b).0 (subst (λ S. b ∈ S) e (in_and hb (in_and h n)))))
-              (hq ⬝₀))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ ⦃fctα : FirstCountableTopology α⦄
+    {f : Filter α} ⦃nef : NeBot f⦄ ⦃cgf : Filter.IsCountablyGenerated f⦄ where
+  pub exists_seq_Tendsto-lims_sup : (hc : Filter.IsCobounded ◌≤ᵖ◌ f) (hb : Filter.IsBounded ◌≤ᵖ◌ f)
+      → ∃ λ (x : ℕ → α). Tendsto x at_top (𝓝 (Filter.lims_sup f)) × Tendsto x at_top f
+  exists_seq_Tendsto-lims_sup hc hb = ClusterPt.exists_seq_Tendsto (ClusterPt.lims_sup hc hb)
 
-    -- The set of points in a set which are isolated
-    -- on the left in this set is countable when the space is second-countable.
-    pub set_of_pred_isolated_left_within :
-        {s : Set α} → Set.Countable (set_of λ (x : α). x ∈ᵖ s ∧ᵖ 𝓝⟨ s ∩ Set.Iio x ⟩ x ≡ᵖ ⊥ₒ)
-    set_of_pred_isolated_left_within {s} =
-        Set.Countable.mono
-          (ssf λ x hx. (Set.mem-union x T (set_of IsBotᵖ)).1 (
-            by_em (IsBot x) (λ h. or_inr unfold Set ◌∈ᵖ◌ in h)
-              λ n. or_inl unfold Set ◌∈ᵖ◌ in in_and hx (in_not n)))
-          (Set.countable-union.1
-            (Set.Countable.of_sdiff
-                (PairwiseDisjoint.Countable-of_IsOpen
-                  ⦃sepα = TopologicalSpace.SecondCountableTopology.to_separable_space⦄
-                  (PairwiseDisjoint.subset Hpd Set.sdiff-subset) (λ i _. IsOpen.ioo)
-                  λ i hi.
-                    let (hT, hC) = (Set.mem-sdiff i).0 hi in
-                    Set.Nonempty.fold (
-                      (not-CovBy_iff_exists_mem-Ioo (Y i (unfold Set ◌∈ᵖ◌ in hT) ⬝₀)).0
-                        λ c. hC unfold Set ◌∈ᵖ◌ in in_ex (y i) c))
-                set_of_pred-CovBy_left,
-              Set.Subsingleton.countable (Set.Subsingleton.is_bot α)))
-      where
-        P : α → Ω
-        P x = (x ∈ᵖ s ∧ᵖ 𝓝⟨ s ∩ Set.Iio x ⟩ x ≡ᵖ ⊥ₒ) ∧ᵖ ¬ᵖ IsBotᵖ x
+  pub exists_seq_Tendsto-lims_inf : (hc : Filter.IsCobounded ◌≥ᵖ◌ f) (hb : Filter.IsBounded ◌≥ᵖ◌ f)
+      → ∃ λ (x : ℕ → α). Tendsto x at_top (𝓝 (Filter.lims_inf f)) × Tendsto x at_top f
+  exists_seq_Tendsto-lims_inf hc hb = ClusterPt.exists_seq_Tendsto (ClusterPt.lims_inf hc hb)
 
-        T : Set α
-        T = set_of P
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+    ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+    ⦃fctα : FirstCountableTopology α⦄ {f : Filter β} ⦃nef : NeBot f⦄ where
+  pub exists_seq_Tendsto-limsup :
+      ⦃cgf : Filter.IsCountablyGenerated f⦄ {u : β → α} (hc : IsCoboundedUnder ◌≤ᵖ◌ f u)
+      (hb : IsBoundedUnder ◌≤ᵖ◌ f u)
+      → ∃ λ (x : ℕ → β). Tendsto (u ∘ x) at_top (𝓝 (limsup u f)) × Tendsto x at_top f
+  exists_seq_Tendsto-limsup hc hb = MapClusterPt.exists_seq_Tendsto (MapClusterPt.limsup hc hb)
 
-        Q : α → α → Ω
-        Q x z = z <ᵖ x ∧ᵖ (s ∩ Set.Ioo z x ≡ᵖ ∅)
-
-        ssf : {A B : Set α} → ((a : α) → a ∈ A → a ∈ B) → A ⊆ B
-        ssf h = unfold ◌≤ᵖ◌ in Set.Subset.fold h
-
-        ssu : {A B : Set α} → A ⊆ B → (a : α) → a ∈ A → a ∈ B
-        ssu h = Set.Subset.unfold unfold ◌≤ᵖ◌ in h
-
-        K : (x l w : α) (u : Set α)
-            → Set.Ioc l x ⊆ u
-            → w ∈ s ∩ Set.Ioo l x
-            → w ∈ u ∩ (s ∩ Set.Iio x)
-        K x l w u h hw =
-            let (ws, wio) = (Set.mem-inter_iff w s _).0 hw in
-            let hio : El (l <ᵖ w ∧ᵖ w <ᵖ x) = unfold Set Set.Ioo ◌∈ᵖ◌ in wio in
-            (Set.mem-inter_iff w u _).1
-              (ssu h w unfold Set Set.Ioc ◌∈ᵖ◌ in in_and (hio ⬝₀) (le_of_lt (hio ⬝₁)),
-                (Set.mem-inter_iff w s _).1 (ws, unfold Set Set.Iio ◌∈ᵖ◌ in hio ⬝₁))
-
-        E : (x : α) → El (P x) → ∃ λ z. El (Q x z)
-        E x hx =
-            obtain
-              (mem-nhds_within_iff_exists_mem-nhds-inter.0 (Filter.empty-mem_iff_bot.1 (out_eq
-                  (hx ⬝₀ ⬝₁))))
-              λ u hu.
-                obtain
-                  (exists_Ioc-subset_of_mem-nhds hu.0 (
-                    ∥∥₁_map (not_forall.0 λ hb. out_not (hx ⬝₁) (IsBot.fold hb))
-                      λ (b, hb). (b, not-le.0 hb)))
-                  λ l hl. ∣ (l,
-                    in_and hl.0 (
-                      in_eq (Set.subset-empty_iff.0
-                        (ssf λ w hw. ssu hu.1 w (K x l w u hl.1 hw))))) ∣₁
-
-        y : α → α
-        y x = Function.sometimes ⦃neβ = Nonempty.intro x⦄ λ h. Classical.choose (in_exists (E x h))
-
-        Y : (x : α) → El (P x) → El (Q x (y x))
-        Y x hx =
-            Function.sometimes_spec ⦃neα = Nonempty.intro x⦄ (λ z. El (Q x z))
-              (λ h. Classical.choose (in_exists (E x h))) hx
-              (Classical.choose_spec (in_exists (E x hx)))
-
-        D : (a b : α) → a ∈ T → b ∈ T → a < b → Disjoint (Set.Ioo (y a) a) (Set.Ioo (y b) b)
-        D a b ha hb hab = Set.Disjoint.iff_forall_ne.1 λ u hu v hv.
-            let hv' : El (y b <ᵖ v ∧ᵖ v <ᵖ b) = unfold Set Set.Ioo ◌∈ᵖ◌ in hv in
-            Ne.symm (ne_of_gt (
-              gt_trans {b = a}
-                (lt_of_lt_of_le' (hv' ⬝₀) (
-                  not-lt.0 λ h. (Set.mem-empty_iff_false a).0 (
-                    subst (λ z. a ∈ z) (out_eq (Y b (unfold Set ◌∈ᵖ◌ in hb) ⬝₁))
-                      ((Set.mem-inter_iff a s _).1
-                        (unfold Set ◌∈ᵖ◌ in ha ⬝₀ ⬝₀, unfold Set Set.Ioo ◌∈ᵖ◌ in in_and h hab)))))
-                unfold Set Set.Ioo ◌∈ᵖ◌ in hu ⬝₁))
-
-        Hpd : PairwiseDisjoint T λ x. Set.Ioo (y x) x
-        Hpd =
-            unfold PairwiseDisjointᵖ in
-            Set.Pairwise.fold λ a ha b hb hab.
-              by_em (a < b) (D a b ha hb)
-                λ n. Disjoint.symm (D b a hb ha (lt_of_le_of_ne' (not-lt.0 n) hab))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-  mod _ ⦃oα : LinearOrder α⦄ ⦃otα : OrderTopology α⦄ where
-    -- A set is a neighborhood of `a` within (a, +∞) if and only if it contains an interval (a, u]
-    -- with `a < u`.
-    pub mem-nhds_gt_iff_exists_Ioc-subset :
-        ⦃nmoα : NoMaxOrder α⦄ ⦃doα : DenselyOrdered α⦄ {a : α} {s : Set α}
-        → s ∈ 𝓝> a ↔ ∃ λ (u : α). u ∈ Set.Ioi a × Set.Ioc a u ⊆ s
-    unfolding ◌≤ᵖ◌
-    mem-nhds_gt_iff_exists_Ioc-subset =
-        Iff.trans mem-nhds_gt_iff_exists_Ioo-subset
-          (λ h. obtain h λ u p. obtain (exists_between (Set.mem-Ioi.0 p.0)) λ v hv. ∣ (v,
-              (Set.mem-Ioi.1 hv.0,
-              Set.Subset.trans
-                (dec (
-                  Set.Subset.fold λ x hx.
-                    Set.mem-Ioo.1 ((Set.mem-Ioc.0 hx).0, lt_of_le_of_lt (Set.mem-Ioc.0 hx).1 hv.1)))
-                p.1)) ∣₁,
-            λ h. ∥∥₁_map h λ (u, p). (u, (p.0, Set.Subset.trans Set.Ioo.subset-Ioc_self p.1)))
-
-    -- A set is a neighborhood of `a` within (-∞, a) if and only if it contains an interval
-    -- [u, a) with `u < a`.
-    pub mem-nhds_lt_iff_exists_Ico-subset :
-        ⦃nmoα : NoMinOrder α⦄ ⦃doα : DenselyOrdered α⦄ {a : α} {s : Set α}
-        → s ∈ 𝓝< a ↔ ∃ λ (u : α). u ∈ Set.Iio a × Set.Ico u a ⊆ s
-    unfolding ◌≤ᵖ◌
-    mem-nhds_lt_iff_exists_Ico-subset =
-        Iff.trans mem-nhds_lt_iff_exists_Ioo-subset
-          (λ h. obtain h λ u p. obtain (exists_between' (Set.mem-Iio.0 p.0)) λ v hv. ∣ (v,
-              (Set.mem-Iio.1 hv.0,
-              Set.Subset.trans
-                (dec (
-                  Set.Subset.fold λ x hx. Set.mem-Ioo-to_dual.1 ((Set.mem-Ioc-to_dual.0 hx).0,
-                    lt_of_le_of_lt' (Set.mem-Ioc-to_dual.0 hx).1 hv.1)))
-                p.1)) ∣₁,
-            λ h. ∥∥₁_map h λ (u, p). (u, (p.0, Set.Subset.trans Set.Ioo.subset-Ico_self p.1)))
-
-    -- The following statements are equivalent:
-    --
-    -- 0. `s` is a neighborhood of `a` within [a, +∞);
-    -- 1. `s` is a neighborhood of `a` within [a, b];
-    -- 2. `s` is a neighborhood of `a` within [a, b);
-    -- 3. `s` includes [a, u) for some u ∈ (a, b];
-    -- 4. `s` includes [a, u) for some `u > a`.
-    pub Tfae-mem-nhds_ge : {a b : α} (hab : a < b) (s : Set α)
-        → List.Tfae [ s ∈ᵖ 𝓝≥ a, s ∈ᵖ 𝓝⟨ Set.Icc a b ⟩ a, s ∈ᵖ 𝓝⟨ Set.Ico a b ⟩ a,
-            ∃ᵖ λ (u : α). u ∈ᵖ Set.Ioc a b ∧ᵖ Set.Ico a u ⊆ᵖ s,
-            ∃ᵖ λ (u : α). u ∈ᵖ Set.Ioi a ∧ᵖ Set.Ico a u ⊆ᵖ s ]
-    unfolding List.get_last List.get_last_d
-    Tfae-mem-nhds_ge {a} {b} hab s =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons (enc f1) (
-            List.IsChain.cons_cons (enc f2) (
-              List.IsChain.cons_cons (enc f3)
-                (List.IsChain.cons_cons (enc f4) (List.IsChain.singleton _)))))
-          f5
-      where
-        f1 : El (s ∈ᵖ 𝓝≥ a) → El (s ∈ᵖ 𝓝⟨ Set.Icc a b ⟩ a)
-        f1 h = rw (nhds_within-Icc-eq-nhds_ge hab) h
-
-        f2 : El (s ∈ᵖ 𝓝⟨ Set.Icc a b ⟩ a) → El (s ∈ᵖ 𝓝⟨ Set.Ico a b ⟩ a)
-        f2 h = rw (nhds_within-Ico-eq-nhds_ge hab) (rw (nhds_within-Icc-eq-nhds_ge hab) at h)
-
-        f3 : El (s ∈ᵖ 𝓝⟨ Set.Ico a b ⟩ a) → El (∃ᵖ λ u. u ∈ᵖ Set.Ioc a b ∧ᵖ Set.Ico a u ⊆ᵖ s)
-        f3 h =
-            let h' : s ∈ 𝓝≥ a = rw (nhds_within-Ico-eq-nhds_ge hab) at h in
-            obtain ((Filter.HasBasis.mem_iff (nhds_ge-basis_of_exists_gt (∣ (b, hab) ∣₁))).0 h')
-              λ u hu. in_ex (min u b) (
-                in_and (Set.mem-Ioc.1 (lt-min hu.0 hab, min-le_right u b))
-                  (le_trans (Set.Ico.subset-Ico_right (min-le_left u b)) hu.1))
-
-        f4 :
-            El (∃ᵖ λ u. u ∈ᵖ Set.Ioc a b ∧ᵖ Set.Ico a u ⊆ᵖ s)
-            → El (∃ᵖ λ u. u ∈ᵖ Set.Ioi a ∧ᵖ Set.Ico a u ⊆ᵖ s)
-        f4 h =
-            obtain (out_ex h)
-              λ u hu. in_ex u (in_and (Set.mem-Ioi.1 (Set.mem-Ioc.0 (hu ⬝₀)).0) (hu ⬝₁))
-
-        f5 : El (∃ᵖ λ u. u ∈ᵖ Set.Ioi a ∧ᵖ Set.Ico a u ⊆ᵖ s) → El (s ∈ᵖ 𝓝≥ a)
-        f5 h =
-            (Filter.HasBasis.mem_iff (nhds_ge-basis_of_exists_gt (∣ (b, hab) ∣₁))).1
-              (∥∥₁_map (out_ex h) λ (u, hu). (u, (Set.mem-Ioi.0 (hu ⬝₀), hu ⬝₁)))
-
-    -- The following statements are equivalent:
-    --
-    -- 0. `s` is a neighborhood of `b` within (-∞, b]
-    -- 1. `s` is a neighborhood of `b` within [a, b]
-    -- 2. `s` is a neighborhood of `b` within (a, b]
-    -- 3. `s` includes (u, b] for some u ∈ [a, b)
-    -- 4. `s` includes (u, b] for some `u < b`
-    pub Tfae-mem-nhds_le : {b a : α} (hab : a < b) (s : Set α)
-        → List.Tfae [ s ∈ᵖ 𝓝≤ b, s ∈ᵖ 𝓝⟨ Set.Icc a b ⟩ b, s ∈ᵖ 𝓝⟨ Set.Ioc a b ⟩ b,
-            ∃ᵖ λ (u : α). u ∈ᵖ Set.Ico a b ∧ᵖ Set.Ioc u b ⊆ᵖ s,
-            ∃ᵖ λ (u : α). u ∈ᵖ Set.Iio b ∧ᵖ Set.Ioc u b ⊆ᵖ s ]
-    unfolding List.get_last List.get_last_d Set Set.Ico Set.Iio ◌∈ᵖ◌
-    Tfae-mem-nhds_le {b} {a} hab s =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons (enc f1) (
-            List.IsChain.cons_cons (enc f2) (
-              List.IsChain.cons_cons (enc f3)
-                (List.IsChain.cons_cons (enc f4) (List.IsChain.singleton _)))))
-          f5
-      where
-        f1 : El (s ∈ᵖ 𝓝≤ b) → El (s ∈ᵖ 𝓝⟨ Set.Icc a b ⟩ b)
-        f1 h = rw (nhds_within-Icc-eq-nhds_le hab) h
-
-        f2 : El (s ∈ᵖ 𝓝⟨ Set.Icc a b ⟩ b) → El (s ∈ᵖ 𝓝⟨ Set.Ioc a b ⟩ b)
-        f2 h = rw (nhds_within-Ioc-eq-nhds_le hab) (rw (nhds_within-Icc-eq-nhds_le hab) at h)
-
-        f3 : El (s ∈ᵖ 𝓝⟨ Set.Ioc a b ⟩ b) → El (∃ᵖ λ u. u ∈ᵖ Set.Ico a b ∧ᵖ Set.Ioc u b ⊆ᵖ s)
-        f3 h =
-            let h' : s ∈ 𝓝≤ b = rw (nhds_within-Ioc-eq-nhds_le hab) at h in
-            obtain ((Filter.HasBasis.mem_iff (nhds_le-basis_of_exists_lt (∣ (a, hab) ∣₁))).0 h')
-              λ u hu. in_ex (max u a) (
-                in_and (in_and (le-max_right u a) (max-lt hu.0 hab))
-                  (le_trans (Set.Ioc.subset-Ioc_left (le-max_left u a)) hu.1))
-
-        f4 :
-            El (∃ᵖ λ u. u ∈ᵖ Set.Ico a b ∧ᵖ Set.Ioc u b ⊆ᵖ s)
-            → El (∃ᵖ λ u. u ∈ᵖ Set.Iio b ∧ᵖ Set.Ioc u b ⊆ᵖ s)
-        f4 h = obtain (out_ex h) λ u hu. in_ex u (in_and ((hu ⬝₀) ⬝₁) (hu ⬝₁))
-
-        f5 : El (∃ᵖ λ u. u ∈ᵖ Set.Iio b ∧ᵖ Set.Ioc u b ⊆ᵖ s) → El (s ∈ᵖ 𝓝≤ b)
-        f5 h =
-            (Filter.HasBasis.mem_iff (nhds_le-basis_of_exists_lt (∣ (a, hab) ∣₁))).1
-              (∥∥₁_map (out_ex h) λ (u, hu). (u, (hu ⬝₀, hu ⬝₁)))
-
-    pub mem-nhds_le_iff_exists_mem-Ico-Ioc-subset : {a u' : α} {s : Set α} (hu' : u' < a)
-        → s ∈ 𝓝≤ a ↔ ∃ λ (u : α). u ∈ Set.Ico u' a × Set.Ioc u a ⊆ s
-    unfolding Nat.sub
-    mem-nhds_le_iff_exists_mem-Ico-Ioc-subset {s} hu' =
-        let h =
-          List.Tfae.out (Tfae-mem-nhds_le hu' s) 1 4 refl refl (omega nat_arith)
-            (omega nat_arith) in
-        (λ m. dec (h.0 m), λ e. h.1 (enc e))
-
-    pub mem-nhds_ge_iff_exists_mem-Ioc-Ico-subset : {a u' : α} {s : Set α} (hu' : a < u')
-        → s ∈ 𝓝≥ a ↔ ∃ λ (u : α). u ∈ Set.Ioc a u' × Set.Ico a u ⊆ s
-    mem-nhds_ge_iff_exists_mem-Ioc-Ico-subset {u'} hu' =
-        let B = Filter.HasBasis.mem_iff (nhds_ge-basis_of_exists_gt (∣ (u', hu') ∣₁)) in
-        (λ h. ∥∥₁_map (B.0 h) λ (u, p). (min u u',
-            (Set.mem-Ioc.1 (lt-min p.0 hu', min-le_right u u'),
-            Set.Subset.trans (Set.Ico.subset-Ico_right (min-le_left u u')) p.1)),
-          λ h. B.1 (∥∥₁_map h λ (u, p). (u, ((Set.mem-Ioc.0 p.0).0, p.1))))
-
-    -- A set is a neighborhood of `a` within [a, +∞) if and only if it contains an interval [a, u)
-    -- with a < u < u', provided `a` is not a top element.
-    pub mem-nhds_ge_iff_exists_Ico-subset' : {a u' : α} {s : Set α} (hu' : a < u')
-        → s ∈ 𝓝≥ a ↔ ∃ λ (u : α). u ∈ Set.Ioi a × Set.Ico a u ⊆ s
-    mem-nhds_ge_iff_exists_Ico-subset' {u'} hu' =
-        let B = Filter.HasBasis.mem_iff (nhds_ge-basis_of_exists_gt (∣ (u', hu') ∣₁)) in
-        (λ h. ∥∥₁_map (B.0 h) λ (u, p). (u, (Set.mem-Ioi.1 p.0, p.1)),
-          λ h. B.1 (∥∥₁_map h λ (u, p). (u, (Set.mem-Ioi.0 p.0, p.1))))
-
-    -- A set is a neighborhood of `a` within (-∞, a] if and only if it contains an interval
-    -- (u, a] with u' < u < a, provided `a` is not a top element.
-    pub mem-nhds_le_iff_exists_Ioc-subset' : {a u' : α} {s : Set α} (hu' : u' < a)
-        → s ∈ 𝓝≤ a ↔ ∃ λ (u : α). u ∈ Set.Iio a × Set.Ioc u a ⊆ s
-    unfolding Nat.sub
-    mem-nhds_le_iff_exists_Ioc-subset' {s} hu' =
-        let t =
-          List.Tfae.out (Tfae-mem-nhds_le hu' s) 1 5 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith in
-        (λ h. dec (t.0 h), λ h. t.1 (enc h))
-
-    -- A set is a neighborhood of `a` within [a, +∞) if and only if it contains an interval [a, u)
-    -- with `a < u`.
-    pub mem-nhds_ge_iff_exists_Ico-subset : ⦃nmoα : NoMaxOrder α⦄ {a : α} {s : Set α}
-        → s ∈ 𝓝≥ a ↔ ∃ λ (u : α). u ∈ Set.Ioi a × Set.Ico a u ⊆ s
-    mem-nhds_ge_iff_exists_Ico-subset {a} =
-        obtain (exists_gt a) λ u'. mem-nhds_ge_iff_exists_Ico-subset'
-
-    -- A set is a neighborhood of `a` within (-∞, a] if and only if it contains an interval (u, a]
-    -- with `u < a`.
-    pub mem-nhds_le_iff_exists_Ioc-subset : ⦃nmoα : NoMinOrder α⦄ {a : α} {s : Set α}
-        → s ∈ 𝓝≤ a ↔ ∃ λ (u : α). u ∈ Set.Iio a × Set.Ioc u a ⊆ s
-    mem-nhds_le_iff_exists_Ioc-subset {a} =
-        (λ h. obtain (exists_lt a) λ u' hu'. (mem-nhds_le_iff_exists_Ioc-subset' hu').0 h,
-          λ h. obtain (exists_lt a) λ u' hu'. (mem-nhds_le_iff_exists_Ioc-subset' hu').1 h)
-
-    pub nhds_ge-basis-Ico :
-        ⦃nmoα : NoMaxOrder α⦄ (a : α) → Filter.HasBasis (𝓝≥ a) (a <ᵖ◌) (Set.Ico a)
-    unfolding Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-    nhds_ge-basis-Ico a = Filter.HasBasis.intro λ t.
-        (λ m. ∥∥₁_map (mem-nhds_ge_iff_exists_Ico-subset.0 m) λ (u, (hu, hs)). (u, (hu, hs)),
-          λ m. mem-nhds_ge_iff_exists_Ico-subset.1 (∥∥₁_map m λ (u, (hu, hs)). (u, (hu, hs))))
-
-    pub nhds_le-basis-Ioc :
-        ⦃nmoα : NoMinOrder α⦄ (a : α) → Filter.HasBasis (𝓝≤ a) (λ (u : α). u <ᵖ a) λ b. Set.Ioc b a
-    unfolding Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
-    nhds_le-basis-Ioc a = Filter.HasBasis.intro λ t.
-        (λ m. ∥∥₁_map (mem-nhds_le_iff_exists_Ioc-subset.0 m) λ (u, (hu, hs)). (u, (hu, hs)),
-          λ m. mem-nhds_le_iff_exists_Ioc-subset.1 (∥∥₁_map m λ (u, (hu, hs)). (u, (hu, hs))))
-
-    -- The filter of right neighborhoods has a basis of closed intervals.
-    pub nhds_ge-basis-Icc : ⦃nmoα : NoMaxOrder α⦄ ⦃doα : DenselyOrdered α⦄ {a : α}
-        → Filter.HasBasis (𝓝≥ a) (a <ᵖ◌) (Set.Icc a)
-    nhds_ge-basis-Icc {a} =
-        Filter.HasBasis.to_HasBasis (nhds_ge-basis a)
-          (λ u' hu.
-            ∥∥₁_map (exists_between hu) λ (v, hv). (v, (hv.0, Set.Icc.subset-Ico_right hv.1)))
-          λ u' hu. ∣ (u', (hu, Set.Ico.subset-Icc_self)) ∣₁
-
-    -- The filter of left neighborhoods has a basis of closed intervals.
-    pub nhds_le-basis-Icc : ⦃nmoα : NoMinOrder α⦄ ⦃doα : DenselyOrdered α⦄ {a : α}
-        → Filter.HasBasis (𝓝≤ a) (λ (x : α). x <ᵖ a) λ b. Set.Icc b a
-    nhds_le-basis-Icc {a} =
-        Filter.HasBasis.to_HasBasis (nhds_le-basis a)
-          (λ u' hu.
-            ∥∥₁_map (exists_between' hu) λ (v, (h1, h2)). (v, (h1, Set.Icc.subset-Ioc_left h2)))
-          λ u' hu. ∣ (u', (hu, Set.Ioc.subset-Icc_self)) ∣₁
-
-    -- A set is a neighborhood of `a` within [a, +∞) if and only if it contains an interval [a, u]
-    -- with `a < u`.
-    pub mem-nhds_ge_iff_exists_Icc-subset :
-        ⦃nmoα : NoMaxOrder α⦄ ⦃doα : DenselyOrdered α⦄ {a : α} {s : Set α}
-        → s ∈ 𝓝≥ a ↔ ∃ λ (u : α). a < u × Set.Icc a u ⊆ s
-    mem-nhds_ge_iff_exists_Icc-subset =
-        Iff.trans (Filter.HasBasis.mem_iff nhds_ge-basis-Icc)
-          (λ e. ∥∥₁_map e λ (u, (h, k)). (u, (h, k)), λ e. ∥∥₁_map e λ (u, (h, k)). (u, (h, k)))
-
-    -- A set is a neighborhood of `a` within (-∞, a] if and only if it contains an interval
-    -- [u, a] with `u < a`.
-    pub mem-nhds_le_iff_exists_Icc-subset :
-        ⦃nmoα : NoMinOrder α⦄ ⦃doα : DenselyOrdered α⦄ {a : α} {s : Set α}
-        → s ∈ 𝓝≤ a ↔ ∃ λ (u : α). u < a × Set.Icc u a ⊆ s
-    mem-nhds_le_iff_exists_Icc-subset =
-        Iff.trans (Filter.HasBasis.mem_iff nhds_le-basis-Icc)
-          (λ e. ∥∥₁_map e λ (u, (h, k)). (u, (h, k)), λ e. ∥∥₁_map e λ (u, (h, k)). (u, (h, k)))
-
-  pub nhds-eq-i_inf-mabs-div :
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      (a : α)
-      → 𝓝 a ≡ ⨅ λ (r : α). ⨅ λ (_ : r > 𝟙). 𝓟 (set_of λ b. mabs (a / b) <ᵖ r)
-  unfolding Set.Iio Set.Ioi Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
-  nhds-eq-i_inf-mabs-div a =
-      let s =
-        IsRightCancelMul.mul_right_strict_mono_of_mul_right_mono α
-          ⦃rcmN = Group.to_cancel_monoid-to_is_right_cancel_mul⦄ in
-      let t =
-        IsLeftCancelMul.mul_left_strict_mono_of_mul_left_mono α
-          ⦃lcmN = Group.to_cancel_monoid-to_is_left_cancel_mul⦄ in
-      simp (nhds-eq-order, mabs-ltᵖ, ← Filter.inf-principal,
-          λ (r : α).
-            i_inf-inf-eq {α = Filter α} {ι = El (r >ᵖ 𝟙)} {f = λ _. 𝓟 (set_of λ b. r ⁻¹ <ᵖ a / b)}
-              {g = λ _. 𝓟 (set_of λ b. a / b <ᵖ r)},
-          i_inf-inf-eq {α = Filter α} {ι = α} {f = _})
-        (congr_arg₂ (◌⊓◌ {α = Filter α})
-            (Equiv.i_inf_congr {α = Filter α}
-              {f = λ b. ⨅ λ (_ : El (b ∈ᵖ Set.Iio a)). 𝓟 (Set.Ioi b)}
-              {g = λ x. ⨅ λ (_ : El (x >ᵖ 𝟙)). 𝓟 (set_of λ b. a / b <ᵖ x)} (Equiv.div_left a)
-              λ _. simp (Equiv.div_left_apply, one-lt-div'ᵖ ⦃mrsmα = s⦄,
-                div-lt-div_iff_leftᵖ ⦃mlsmα = t⦄ ⦃mrsmα = s⦄))
-            (Equiv.i_inf_congr {α = Filter α}
-              {f = λ b. ⨅ λ (_ : El (b ∈ᵖ Set.Ioi a)). 𝓟 (Set.Iio b)}
-              {g = λ x. ⨅ λ (_ : El (x >ᵖ 𝟙)). 𝓟 (set_of λ b. x ⁻¹ <ᵖ a / b)} (Equiv.div_right a)
-              λ _. simp (Equiv.div_right_apply, one-lt-div'ᵖ ⦃mrsmα = s⦄, inv-div {α = α} _,
-                div-lt-div_iff_leftᵖ ⦃mlsmα = t⦄ ⦃mrsmα = s⦄))
-          ∙ inf_comm (⨅ λ (x : α). ⨅ λ (_ : El (x >ᵖ 𝟙)). 𝓟 (set_of λ b. a / b <ᵖ x))
-              (⨅ λ (x : α). ⨅ λ (_ : El (x >ᵖ 𝟙)). 𝓟 (set_of λ b. x ⁻¹ <ᵖ a / b)))
-
-  pub nhds-eq-i_inf-abs-sub :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ (a : α)
-      → 𝓝 a ≡ ⨅ λ (r : α). ⨅ λ (_ : r > 𝟘). 𝓟 (set_of λ b. ∣ a - b ∣ <ᵖ r)
-  unfolding Set Set.Iio Set.Ioi Set.inter ◌∈ᵖ◌
-  nhds-eq-i_inf-abs-sub a =
-      let l = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add {G = α} in
-      let t = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono α ⦃lcaN = l⦄ in
-      let right_mono =
-        IsRightCancelAdd.add_right_strict_mono_of_add_right_mono α
-          ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
-            ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le α
-              ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt α ⦃lcaN = l⦄
-                ⦃alrlN = recode (
-                  mathlib.Algebra.Order.Monoid.Unbundled.Defs.contravariant_lt_of_covariant_le α ◌+◌
-                    ⦃covN = dec (IsOrderedAddMonoid.to_add_left_mono {α = α}).out⦄)⦄⦄⦄⦄ in
-      let X : ⨅∈ (Set.Iio a) (λ b. 𝓟 (Set.Ioi b))
-          ≡ ⨅ (λ (r : α). ⨅ λ (_ : El (r >ᵖ 𝟘)). 𝓟 (set_of λ b. a - b <ᵖ r)) =
-        Equiv.i_inf_congr (Equiv.sub_left a) λ _. simp (Equiv.sub_left_apply,
-          sub-posᵖ ⦃arsmα = right_mono⦄, sub-lt-sub_iff_leftᵖ ⦃alsmα = t⦄ ⦃arsmα = right_mono⦄) in
-      let Y : ⨅∈ (Set.Ioi a) (λ b. 𝓟 (Set.Iio b))
-          ≡ ⨅ (λ (r : α). ⨅ λ (_ : El (r >ᵖ 𝟘)). 𝓟 (set_of λ b. - r <ᵖ a - b)) =
-        Equiv.i_inf_congr (Equiv.sub_right a) λ _. simp (Equiv.sub_right_apply,
-          sub-posᵖ ⦃arsmα = right_mono⦄, neg-sub {α = α} _,
-          sub-lt-sub_iff_leftᵖ ⦃alsmα = t⦄ ⦃arsmα = right_mono⦄) in
-      nhds-eq-order a
-      ∙ ap₂ ◌⊓◌ X Y
-      ∙ inf_comm _ _
-      ∙ sym (
-          ap i_inf (
-            fun_ext λ r.
-              ap i_inf (
-                fun_ext λ _.
-                  ap 𝓟◌ (ap set_of (fun_ext λ b. abs-ltᵖ))
-                  ∙ sym (
-                      Filter.inf-principal {s = set_of λ b. - r <ᵖ a - b}
-                        {t = set_of λ b. a - b <ᵖ r}))
-              ∙ i_inf-inf-eq)
-          ∙ i_inf-inf-eq)
-
-pub mod OrderTopology where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub of_nhds-mabs :
-        ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄
-        (h_nhds : (a : α) → 𝓝 a ≡ ⨅ λ (r : α). ⨅ λ (_ : r > 𝟙). 𝓟 (set_of λ b. mabs (a / b) <ᵖ r))
-        → OrderTopology α
-    of_nhds-mabs h_nhds = mk (enc (
-          TopologicalSpace.ext_nhds λ a.
-            h_nhds a
-            ∙ sym (nhds-eq-i_inf-mabs-div ⦃tα = Preorder.topology α⦄ ⦃otα = mk ⦃t = _⦄ in_refl⦄ a)))
-
-    pub of_nhds-abs :
-        ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-        (h_nhds : (a : α) → 𝓝 a ≡ ⨅ λ (r : α). ⨅ λ (_ : r > 𝟘). 𝓟 (set_of λ b. ∣ a - b ∣ <ᵖ r))
-        → OrderTopology α
-    of_nhds-abs h_nhds = mk (enc (
-          TopologicalSpace.ext_nhds λ a.
-            h_nhds a
-            ∙ sym (nhds-eq-i_inf-abs-sub ⦃tα = Preorder.topology α⦄ ⦃otα = mk ⦃t = _⦄ in_refl⦄ a)))
-
-pub mod LinearOrderedCommGroup where
-  pub Tendsto-nhds {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      {f : β → α} {x : Filter β} {a : α}
-      → Tendsto f x (𝓝 a) ↔ ((ε : α) → ε > 𝟙 → ∀ᶠ x λ b. mabs (f b / a) <ᵖ ε)
-  unfolding Set ◌∈ᵖ◌
-  Tendsto-nhds =
-      simp (nhds-eq-i_inf-mabs-div, mabs-div_comm, Tendsto.i_inf, Tendsto.principal) Iff.rfl
-
-pub mod LinearOrderedAddCommGroup where
-  pub Tendsto-nhds {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ {f : β → α} {x : Filter β} {a : α}
-      → Tendsto f x (𝓝 a) ↔ ((ε : α) → ε > 𝟘 → ∀ᶠ x λ b. ∣ f b - a ∣ <ᵖ ε)
-  unfolding Set ◌∈ᵖ◌
-  Tendsto-nhds {f} {x} {a} = rw (nhds-eq-i_inf-abs-sub a) (
-      Iff.trans Tendsto.i_inf (
-        Π_congr λ r.
-          let e : (λ b. ∣ a - f b ∣ <ᵖ r) ≡ (λ b. ∣ f b - a ∣ <ᵖ r) =
-            fun_ext λ b. ap (λ z. z <ᵖ r) (abs-sub_comm a (f b)) in
-          Iff.trans Tendsto.i_inf (λ h hr. subst (∀ᶠ x) e (Tendsto.principal.0 (h hr)),
-            λ h i. Tendsto.principal.1 (subst (∀ᶠ x) (sym e) (h i)))))
+  pub exists_seq_Tendsto-liminf :
+      {u : β → α} ⦃cgf : Filter.IsCountablyGenerated f⦄ (hc : IsCoboundedUnder ◌≥ᵖ◌ f u)
+      (hb : IsBoundedUnder ◌≥ᵖ◌ f u)
+      → ∃ λ (x : ℕ → β). Tendsto (u ∘ x) at_top (𝓝 (liminf u f)) × Tendsto x at_top f
+  exists_seq_Tendsto-liminf hc hb = MapClusterPt.exists_seq_Tendsto (MapClusterPt.liminf hc hb)
 
 pub mod Eventually where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub abs-sub-lt :
-        ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-        ⦃otα : OrderTopology α⦄ (a : α) {ε : α} (hε : 𝟘 < ε)
-        → ∀ᶠ (𝓝 a) λ x. ∣ x - a ∣ <ᵖ ε
-    unfolding Eventuallyᵖ
-    abs-sub-lt a {ε} hε =
-        let e : set_of (λ b. abs (a - b) <ᵖ ε) ≡ set_of (λ b. abs (b - a) <ᵖ ε) =
-          ap (λ g. set_of λ b. g b <ᵖ ε) (fun_ext (abs-sub_comm a)) in
-        rw (nhds-eq-i_inf-abs-sub a) (
-          Filter.mem-i_inf_of_mem ε (
-            Filter.mem-i_inf_of_mem hε
-              (subst (λ S. S ∈ 𝓟 (set_of λ b. abs (a - b) <ᵖ ε)) e (Filter.mem-principal_self _))))
+  pub le-limsup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+      ⦃fctα : FirstCountableTopology α⦄ {f : Filter β} ⦃ciff : CountableInterFilter f⦄ {u : β → α}
+      (hf : IsBoundedUnder ◌≤ᵖ◌ f u)
+      → ∀ᶠ f λ b. u b ≤ᵖ limsup u f
+  le-limsup hf = le-const_iff_forall_gt-Eventually-lt-const.1 λ b hc. lt_of_limsup-lt hc hf
 
-    pub mabs-div-lt :
-        ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-        (a : α) {ε : α} (hε : 𝟙 < ε)
-        → ∀ᶠ (𝓝 a) λ x. mabs (x / a) <ᵖ ε
-    unfolding Eventuallyᵖ
-    mabs-div-lt a {ε} hε =
-        let e : set_of (λ b. mabs (a / b) <ᵖ ε) ≡ set_of (λ b. mabs (b / a) <ᵖ ε) =
-          ap (λ g. set_of λ b. g b <ᵖ ε) (fun_ext (mabs-div_comm a)) in
-        rw (nhds-eq-i_inf-mabs-div a) (
-          Filter.mem-i_inf_of_mem ε (
-            Filter.mem-i_inf_of_mem hε
-              (subst (λ S. S ∈ 𝓟 (set_of λ b. mabs (a / b) <ᵖ ε)) e (Filter.mem-principal_self _))))
+  pub liminf-le {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
+      ⦃fctα : FirstCountableTopology α⦄ {f : Filter β} ⦃ciff : CountableInterFilter f⦄ {u : β → α}
+      (hf : IsBoundedUnder ◌≥ᵖ◌ f u)
+      → ∀ᶠ f λ b. liminf u f ≤ᵖ u b
+  unfolding Filter.lims_inf Filter.lims_sup OrderDual Set liminf limsup ◌≤ᵖ◌
+  liminf-le {α} ⦃oα⦄ hf =
+      le-limsup ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄
+        ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ hf
+
+pub limsup-eq-bot {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : CompleteLinearOrder α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃fctα : FirstCountableTopology α⦄ ⦃otα : OrderTopology α⦄
+    {f : Filter β} ⦃ciff : CountableInterFilter f⦄ {u : β → α}
+    → limsup u f ≡ ⊥ₒ ↔ u =ᶠ⟨ f ⟩ ⊥ₒ
+unfolding EventuallyEqᵖ EventuallyLeᵖ IsBoundedUnderᵖ
+limsup-eq-bot =
+    (λ h.
+        Eventually.mono
+          (EventuallyLe.trans (Eventually.le-limsup Filter.IsBounded.le_of_top)
+            (Eventually.of_forall λ _. le_of_eq h))
+          λ _ hx. in_eq (le_antisymm hx bot-le),
+      λ h. rw (Filter.limsup_congr h) Filter.limsup-const-bot)
+
+pub liminf-eq-top {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : CompleteLinearOrder α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃fctα : FirstCountableTopology α⦄ ⦃otα : OrderTopology α⦄
+    {f : Filter β} ⦃ciff : CountableInterFilter f⦄ {u : β → α}
+    → liminf u f ≡ ⊤ ↔ u =ᶠ⟨ f ⟩ ⊤
+unfolding Filter.lims_inf Filter.lims_sup liminf limsup ◌≤ᵖ◌
+liminf-eq-top ⦃oα⦄ ⦃otα⦄ =
+    unfold OrderDual Set in
+    limsup-eq-bot ⦃oα = OrderDual.complete_linear_order ⦃oα = oα⦄⦄
+      ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄
 
 pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃tα : TopologicalSpace α⦄ where
-    -- In a linearly ordered commutative group with the order topology,
-    -- if `f` tends to `C` and `g` tends to `at_top` then `f * g` tends to `at_top`.
-    pub mul-at_top' :
-        ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-        {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l (𝓝 C)) (hg : Tendsto g l at_top)
-        → Tendsto (λ x. f x * g x) l at_top
-    mul-at_top' {l} {C} hf hg =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s. rw (Filter.Subsingleton.at_top-eq α ⦃ssα = s⦄) top)
-          λ nt.
-            obtain (exists_lt ⦃i = LinearOrderedCommGroup.to_no_min_order ⦃ntα = nt⦄⦄ C) λ C' hC'.
-              at_top-mul_left_of_le' l C'
-                (Eventually.mono (eventually hf (lt-mem-nhds hC')) λ x. le_of_lt) hg
+  -- Let `u : ι → α → β` be a sequence of antitone functions `α → β` indexed by `ι`. Suppose that
+  -- for all `i : ι`, `u i` tends to `c` at infinity, and that furthermore the limsup of
+  -- `λ i. u i r` along the cofinite filter tends to the same `c` as `r` tends to infinity.
+  -- Then the supremum function `λ r. ⨆ λ i. u i r` also tends to `c` at infinity.
+  pub i_sup_of_Tendsto-limsup {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃oβ : CompleteLinearOrder β⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃otβ : OrderTopology β⦄ {u : ι → α → β} {c : β} (h_all : (i : ι) → Tendsto (u i) at_top (𝓝 c))
+      (h_limsup : Tendsto (λ (r : α). limsup (λ (i : ι). u i r) cofinite) at_top (𝓝 c))
+      (h_anti : (i : ι) → Antitone (u i))
+      → Tendsto (λ (r : α). ⨆ λ (i : ι). u i r) at_top (𝓝 c)
+  unfolding Eventuallyᵖ IsBoundedUnderᵖ
+  i_sup_of_Tendsto-limsup {ι} {α} {β} {u} {c} h_all h_limsup h_anti =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ e.
+          let instance x = e in
+          subst (λ f. Tendsto f at_top (𝓝 c))
+            (fun_ext λ r.
+              ap (limsup λ i. u i r) Filter.cofinite-eq-bot
+              ∙ Filter.limsup-bot _
+              ∙ sym (i_sup_of_empty' _ ∙ s_sup-empty))
+            h_limsup)
+        λ ne. nonempty_elim ne λ n0.
+          order.1
+            (λ b hb. Filter.univ-mem' λ r.
+                unfold Set ◌∈ᵖ◌ in
+                lt_of_lt_of_le hb (
+                  le_trans (Antitone.le_of_Tendsto (h_anti n0) (h_all n0) r)
+                    (le-i_sup_iff.1 λ _ a. a n0)),
+              λ b hb.
+                by_em (∃ λ d. (c < d) × (d < b))
+                  (λ h. obtain h λ d hd.
+                    M (K d hd.0) (K d hd.0)
+                      λ s hs _. lt_of_le_of_lt (i_sup-le λ n. le_of_lt (hs ⬝ n)) hd.1)
+                  λ h. M (K b hb) (K b hb) λ s hs _.
+                    lt_of_le_of_lt (i_sup-le λ n. not-lt.0 λ lt. h (∣ (u n s, (lt, hs ⬝ n)) ∣₁)) hb)
+    where
+      M : {p q r : α → Ω}
+          → Eventually p at_top
+          → Eventually q at_top
+          → ((a : α) → El (p a) → El (q a) → El (r a))
+          → Eventually r at_top
+      M e f h =
+          Filter.mp_mem f (Filter.mp_mem e (Filter.univ-mem' λ a. unfold Set ◌∈ᵖ◌ in enc (h a)))
 
-    -- In a linearly ordered additive commutative group with the order
-    -- topology, if `f` tends to `C` and `g` tends to `at_top` then `f + g` tends to `at_top`.
-    pub add-at_top :
-        ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-        ⦃otα : OrderTopology α⦄ {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l (𝓝 C))
-        (hg : Tendsto g l at_top)
-        → Tendsto (λ x. f x + g x) l at_top
-    add-at_top {l} {C} hf hg =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s. rw (Filter.Subsingleton.at_top-eq α ⦃ssα = s⦄) top)
-          λ nt.
-            obtain (exists_lt ⦃i = LinearOrderedAddCommGroup.to_no_min_order ⦃ntα = nt⦄⦄ C)
-              λ C' hC'.
-                at_top-add_left_of_le' l C'
-                  (Eventually.mono (eventually hf (lt-mem-nhds hC')) λ x. le_of_lt) hg
+      K : (d : β) → c < d → Eventually (λ s. ∀ᵖ λ n. u n s <ᵖ d) at_top
+      K d hd =
+          by_em (Nonempty α)
+            (λ na. obtain ((Eventually.at_top ⦃neα = na⦄).0 ((order.0 h_limsup).1 d hd)) λ r hr.
+              let l : limsup (λ i. u i r) cofinite < d = hr r le_rfl in
+              M ((Eventually.at_top ⦃neα = na⦄).1 (∣ (r, λ _ h. h) ∣₁))
+                ((Eventually.all_Finite (Eventually.cofinite.0
+                      (Eventually.lt_of_limsup-lt l Filter.IsBounded.le_of_top))).1
+                  λ n _. (order.0 (h_all n)).1 d hd)
+                λ s hs hS. in_all λ n.
+                  by_em (u n r < d) (λ m. lt_of_le_of_lt (Antitone.unfold (h_anti n) r s hs) m)
+                    λ m. hS ⬝ n ⬝ unfold Set ◌∈ᵖ◌ in in_not m)
+            λ na. Filter.univ-mem' λ a. unfold Set ◌∈ᵖ◌ in absurd (na (Nonempty.intro a))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃tα : TopologicalSpace α⦄ where
-    -- In a linearly ordered commutative group with the order topology,
-    -- if `f` tends to `C` and `g` tends to `at_bot` then `f * g` tends to `at_bot`.
-    pub mul-at_bot' :
-        ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-        {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l (𝓝 C)) (hg : Tendsto g l at_bot)
-        → Tendsto (λ x. f x * g x) l at_bot
-    mul-at_bot' ⦃oα⦄ hf hg =
-        unfold OrderDual.coded Set Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌ in
-        mul-at_top' ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
-          ⦃omα = OrderDual.is_ordered_monoid ⦃oα = _⦄⦄ ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ hf
-          hg
+pub mod Nat where
+  -- Let `u : ℕ → α → β` be a sequence of antitone functions `α → β` indexed by `ℕ`. Suppose that
+  -- for all `n : ℕ`, `u n` tends to `c` at infinity, and that furthermore the limsup of
+  -- `λ n. u n r` tends to the same `c` as `r` tends to infinity.
+  -- Then the supremum function `λ r. ⨆ λ n. u n r` also tends to `c` at infinity.
+  pub Tendsto-i_sup_of_Tendsto-limsup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : ConditionallyCompleteLattice α⦄
+      ⦃oβ : CompleteLinearOrder β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃otβ : OrderTopology β⦄ {u : ℕ → α → β}
+      {c : β} (h_all : (n : ℕ) → Tendsto (u n) at_top (𝓝 c))
+      (h_limsup : Tendsto (λ (r : α). limsup (λ (n : ℕ). u n r) at_top) at_top (𝓝 c))
+      (h_anti : (n : ℕ) → Antitone (u n))
+      → Tendsto (λ (r : α). ⨆ λ (n : ℕ). u n r) at_top (𝓝 c)
+  Tendsto-i_sup_of_Tendsto-limsup h_all h_limsup h_anti =
+      Tendsto.i_sup_of_Tendsto-limsup h_all (rw (← Nat.cofinite-eq-at_top) at h_limsup) h_anti
 
-    -- In a linearly ordered additive commutative group with the order
-    -- topology, if `f` tends to `C` and `g` tends to `at_bot` then `f + g` tends to `at_bot`.
-    pub add-at_bot :
-        ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-        ⦃otα : OrderTopology α⦄ {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l (𝓝 C))
-        (hg : Tendsto g l at_bot)
-        → Tendsto (λ x. f x + g x) l at_bot
-    add-at_bot ⦃oα⦄ hf hg =
-        unfold OrderDual.coded Set Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌ in
-        add-at_top ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
-          ⦃oamα = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
-          ⦃otα = OrderDual.order_topology ⦃oα = _⦄⦄ hf hg
+pub mod Antitone where
+  -- An antitone function between (conditionally) complete linear ordered spaces sends a
+  -- `Filter.lims_sup` to the `liminf` of the image if the function is continuous at the
+  -- `Filter.lims_sup` (and the filter is bounded from above and frequently bounded from below).
+  pub map-lims_sup_of_ContinuousAt {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter R} ⦃neF : NeBot F⦄ {f : R → S} (f_decr : Antitone f)
+      (f_cont : ContinuousAt f (Filter.lims_sup F)) (bdd_above : Filter.IsBounded ◌≤ᵖ◌ F)
+      (cobdd : Filter.IsCobounded ◌≤ᵖ◌ F)
+      → f (Filter.lims_sup F) ≡ liminf f F
+  map-lims_sup_of_ContinuousAt {R} {S} {F} {f} f_decr f_cont bdd_above cobdd =
+      le_antisymm
+        (rw (eL, map-cs_inf_of_ContinuousAt (rw eL at f_cont) f_decr ne_a bb_a, eLi)
+          (le_of_forall_lt λ c hc.
+            obtain (exists_lt_of_lt-cs_sup ne_img hc)
+              λ d q. lt-cs_sup_of_lt bdd_li (mem_li d q.0) q.1))
+        (by_em (∃ λ (c : R). c < Filter.lims_sup F × Set.Ioo c (Filter.lims_sup F) ≡ ∅)
+          (λ h. obtain h λ c p.
+            Filter.liminf-le_of_Frequently-le
+              (Frequently.mono (Frequently.lt_of_lt-lims_sup cobdd p.0) λ x hx.
+                Antitone.unfold f_decr (Filter.lims_sup F) x (
+                  suppose_not λ n.
+                    let ne : Set.Nonempty (Set.Ioo c (Filter.lims_sup F)) =
+                      Set.Nonempty.fold (∣ (x, Set.mem-Ioo.1 (hx, not-le.0 n)) ∣₁) in
+                    Set.not-Nonempty-empty (rw p.1 at ne)))
+              bd_iu)
+          λ n. suppose_not λ H.
+            let H' = not-le.0 H in
+            let hs : set_of (λ (x : R). f x <ᵖ liminf f F) ∈ 𝓝 (Filter.lims_sup F) =
+              unfold Eventuallyᵖ in (Tendsto.order.0 (ContinuousAt.tendsto f_cont)).1 _ H' in
+            let nb : ¬ ((b : R) → Filter.lims_sup F ≤ b) = λ k. lt_irrefl _ (
+              lt_of_le_of_lt
+                (Filter.liminf-le_of_Frequently-le
+                  (Frequently.of_forall λ r. Antitone.unfold f_decr _ r (k r)) bd_iu)
+                H') in
+            obtain
+              (exists_Ioc-subset_of_mem-nhds hs
+                (∥∥₁_map (not_forall.0 nb) λ (b, hb). (b, not-le.0 hb)))
+              λ l q.
+                obtain
+                  (Set.Nonempty.unfold (Set.Nonempty.iff_ne-empty.1 λ e. n (∣ (l, (q.0, e)) ∣₁)))
+                  λ m hm.
+                    let h = Set.mem_of_subset_of_mem q.1 (Set.mem-Ioc_of_Ioo hm) in
+                    lt_irrefl (liminf f F) (
+                      lt_of_le_of_lt
+                        (Filter.liminf-le_of_Frequently-le
+                          (Frequently.mono (Frequently.lt_of_lt-lims_sup cobdd (Set.mem-Ioo.0 hm).1)
+                            λ x hx. Antitone.unfold f_decr m x (le_of_lt hx))
+                          bd_iu)
+                        unfold Set ◌∈ᵖ◌ in h))
+    where
+      eL : Filter.lims_sup F ≡ s_inf (set_of λ (a : R). ∀ᶠᵖ F (◌≤ᵖ a))
+      eL = unfold Filter.lims_sup in refl
 
-    -- In a linearly ordered commutative group with the order topology,
-    -- if `f` tends to `at_top` and `g` tends to `C` then `f * g` tends to `at_top`.
-    pub at_top-mul' :
-        ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-        {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l at_top) (hg : Tendsto g l (𝓝 C))
-        → Tendsto (λ x. f x * g x) l at_top
-    at_top-mul' {f} {g} hf hg = rw (fun_ext λ x. mul_comm (f x) (g x)) (mul-at_top' hg hf)
+      eLi : liminf f F ≡ s_sup (set_of λ (a : S). ∀ᶠᵖ (Filter.map f F) (a ≤ᵖ◌))
+      eLi = unfold Filter.lims_inf liminf in refl
 
-    -- In a linearly ordered additive commutative group with the order
-    -- topology, if `f` tends to `at_top` and `g` tends to `C` then `f + g` tends to `at_top`.
-    pub at_top-add :
-        ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-        ⦃otα : OrderTopology α⦄ {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l at_top)
-        (hg : Tendsto g l (𝓝 C))
-        → Tendsto (λ x. f x + g x) l at_top
-    at_top-add {f} {g} hf hg = rw (fun_ext λ x. add_comm (f x) (g x)) (add-at_top hg hf)
+      ne_a : Set.Nonempty (set_of λ (a : R). ∀ᶠᵖ F (◌≤ᵖ a))
+      ne_a =
+          Set.Nonempty.fold unfold Set ◌∈ᵖ◌ in Filter.IsBounded.unfold {r = ◌≤ᵖ◌} {f = F} bdd_above
 
-    -- In a linearly ordered commutative group with the order topology,
-    -- if `f` tends to `at_bot` and `g` tends to `C` then `f * g` tends to `at_bot`.
-    pub at_bot-mul' :
-        ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-        {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l at_bot) (hg : Tendsto g l (𝓝 C))
-        → Tendsto (λ x. f x * g x) l at_bot
-    at_bot-mul' {f} {g} hf hg = rw (fun_ext λ x. mul_comm (f x) (g x)) (mul-at_bot' hg hf)
+      bb_a : BddBelow (set_of λ (a : R). ∀ᶠᵖ F (◌≤ᵖ a))
+      bb_a =
+          unfold BddBelowᵖ in
+          Set.Nonempty.fold (
+            ∥∥₁_map (Filter.IsCobounded.unfold {r = ◌≤ᵖ◌} {f = F} cobdd)
+              λ (b, hb). (b, mem-lower_bounds.1 λ a ha. hb a unfold Set ◌∈ᵖ◌ in ha))
 
-    -- In a linearly ordered additive commutative group with the order
-    -- topology, if `f` tends to `at_bot` and `g` tends to `C` then `f + g` tends to `at_bot`.
-    pub at_bot-add :
-        ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-        ⦃otα : OrderTopology α⦄ {l : Filter β} {f g : β → α} {C : α} (hf : Tendsto f l at_bot)
-        (hg : Tendsto g l (𝓝 C))
-        → Tendsto (λ x. f x + g x) l at_bot
-    at_bot-add {f} {g} hf hg = rw (fun_ext λ x. add_comm (f x) (g x)) (add-at_bot hg hf)
+      ne_img : Set.Nonempty (f '' set_of λ (a : R). ∀ᶠᵖ F (◌≤ᵖ a))
+      ne_img =
+          Set.Nonempty.fold
+            (∥∥₁_map (Set.Nonempty.unfold ne_a) λ (x, hx). (f x, Set.mem-image_of_mem f hx))
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-  pub nhds-basis-mabs-div-lt :
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      ⦃nmoα : NoMaxOrder α⦄ (a : α)
-      → Filter.HasBasis (𝓝 a) (λ (ε : α). 𝟙 <ᵖ ε) λ ε. set_of λ b. mabs (b / a) <ᵖ ε
-  unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  nhds-basis-mabs-div-lt a =
-      simp (nhds-eq-i_inf-mabs-div a, mabs-div_comm a)
-        (Filter.HasBasis.bi_inf-principal'
-          (λ x hx y hy. ∣ (min x y, (lt-min hx hy,
-            (dec (Set.Subset.fold λ z hz. lt_of_lt_of_le hz (min-le_left x y)),
-            dec (Set.Subset.fold λ z hz. lt_of_lt_of_le hz (min-le_right x y))))) ∣₁)
-          (∥∥₁_map (exists_gt 𝟙) λ (b, h). (b, h)))
+      bdd_li : BddAbove (set_of λ (a : S). ∀ᶠᵖ (Filter.map f F) (a ≤ᵖ◌))
+      bdd_li =
+          let c : Filter.IsCobounded (λ x₁ x₂. x₂ ≤ᵖ x₁) (Filter.map f F) =
+            unfold IsCoboundedUnderᵖ in IsCoboundedUnder-ge_of_IsCobounded f_decr cobdd in
+          unfold BddAboveᵖ in
+          Set.Nonempty.fold (
+            ∥∥₁_map (Filter.IsCobounded.unfold c)
+              λ (b, hb). (b, mem-upper_bounds.1 λ a ha. hb a unfold Set ◌∈ᵖ◌ in ha))
 
-  pub nhds-basis-abs-sub-lt :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ ⦃nmoα : NoMaxOrder α⦄ (a : α)
-      → Filter.HasBasis (𝓝 a) (λ (ε : α). 𝟘 <ᵖ ε) λ ε. set_of λ b. ∣ b - a ∣ <ᵖ ε
-  unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  nhds-basis-abs-sub-lt a =
-      simp (nhds-eq-i_inf-abs-sub a, abs-sub_comm a)
-        (Filter.HasBasis.bi_inf-principal'
-          (λ x hx y hy. ∣ (min x y, (lt-min hx hy,
-            (dec (Set.Subset.fold λ z hz. lt_of_lt_of_le hz (min-le_left x y)),
-            dec (Set.Subset.fold λ z hz. lt_of_lt_of_le hz (min-le_right x y))))) ∣₁)
-          (∥∥₁_map (exists_gt 𝟘) λ (b, h). (b, h)))
+      mem_li : (d : S)
+          → d ∈ f '' set_of (λ (a : R). ∀ᶠᵖ F (◌≤ᵖ a))
+          → d ∈ set_of λ (a : S). ∀ᶠᵖ (Filter.map f F) (a ≤ᵖ◌)
+      mem_li d hd = obtain ((Set.mem-image f _ d).0 hd) λ e p.
+          let he : ∀ᶠ F (λ x. x ≤ᵖ e) = unfold Set ◌∈ᵖ◌ in p.0 in
+          let r : ∀ᶠ (Filter.map f F) (d ≤ᵖ◌) =
+            Eventually.map.1
+              (Eventually.mono he λ x hx. rw (← p.1) (Antitone.unfold f_decr x e hx)) in
+          unfold Set ◌∈ᵖ◌ in r
 
-  pub nhds-basis-Ioo-one-lt :
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      ⦃nmoα : NoMaxOrder α⦄ (a : α)
-      → Filter.HasBasis (𝓝 a) (λ (ε : α). 𝟙 <ᵖ ε) λ ε. Set.Ioo (a / ε) (a * ε)
-  unfolding Set Set.Ioo ◌∈ᵖ◌ ◌≤ᵖ◌
-  nhds-basis-Ioo-one-lt a =
-      Filter.HasBasis.to_HasBasis (nhds-basis-mabs-div-lt a)
-        (λ ε h. ∣ (ε, (h,
-          dec (
-            Set.Subset.fold λ x hx.
-              let p : mabs (a / x) < ε =
-                mabs-lt.1
-                  (inv-lt-div_iff_lt-mul.1 (rw (mul_comm a ε) at (hx ⬝₁)), div-lt_comm.0 (hx ⬝₀)) in
-              rw (mabs-div_comm a x) at p))) ∣₁)
-        λ ε h. ∣ (ε, (h,
-          dec (
-            Set.Subset.fold λ x hx.
-              let p : mabs (x / a) < ε = hx in
-              let r = mabs-lt.0 (rw (mabs-div_comm x a) at p) in
-              let q2 : x < ε * a = inv-lt-div_iff_lt-mul.0 r.0 in
-              in_and (div-lt_comm.0 r.1) (rw (mul_comm ε a) at q2)))) ∣₁
+      bd_iu : IsBoundedUnder (λ x₁ x₂. x₂ ≤ᵖ x₁) F f
+      bd_iu = Filter.IsBounded.is_bounded_under (Antitone.unfold f_decr) bdd_above
 
-  pub nhds-basis-Ioo-pos :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ ⦃nmoα : NoMaxOrder α⦄ (a : α)
-      → Filter.HasBasis (𝓝 a) (λ (ε : α). 𝟘 <ᵖ ε) λ ε. Set.Ioo (a - ε) (a + ε)
-  unfolding Set Set.Ioo ◌∈ᵖ◌ ◌≤ᵖ◌
-  nhds-basis-Ioo-pos a =
-      let l = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add in
-      let t = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono α ⦃lcaN = l⦄ in
-      let s =
-        IsRightCancelAdd.add_right_strict_mono_of_add_right_mono α
-          ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
-            ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le α
-              ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt α ⦃lcaN = l⦄⦄⦄⦄ in
-      Filter.HasBasis.to_HasBasis (nhds-basis-abs-sub-lt a)
-        (λ ε h. ∣ (ε, (h,
-          dec (
-            Set.Subset.fold λ x hx.
-              let p : ∣ a - x ∣ < ε =
-                abs-lt.1 ((neg-lt-sub_iff_lt-add).1 (rw (add_comm a ε) at (hx ⬝₁)),
-                  (sub-lt_comm).0 (hx ⬝₀)) in
-              rw (abs-sub_comm a x) at p))) ∣₁)
-        λ ε h. ∣ (ε, (h,
-          dec (
-            Set.Subset.fold λ x hx.
-              let p : ∣ x - a ∣ < ε = hx in
-              let r : (- ε < a - x) × (a - x < ε) = abs-lt.0 (rw (abs-sub_comm x a) at p) in
-              let q : x < ε + a = (neg-lt-sub_iff_lt-add).0 r.0 in
-              in_and ((sub-lt_comm).0 r.1) (rw (add_comm ε a) at q)))) ∣₁
+  -- A continuous antitone function between (conditionally) complete linear ordered spaces sends a
+  -- `limsup` to the `liminf` of the images (if the filter is bounded from above and
+  -- frequently bounded from below).
+  pub map-limsup_of_ContinuousAt {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter ι} ⦃neF : NeBot F⦄ {f : R → S} (f_decr : Antitone f) (a : ι → R)
+      (f_cont : ContinuousAt f (limsup a F)) (bdd_above : IsBoundedUnder ◌≤ᵖ◌ F a)
+      (cobdd : IsCoboundedUnder ◌≤ᵖ◌ F a)
+      → f (limsup a F) ≡ liminf (f ∘ a) F
+  unfolding Filter.map IsBoundedUnderᵖ IsCoboundedUnderᵖ liminf limsup
+  map-limsup_of_ContinuousAt ⦃neF⦄ f_decr a f_cont bdd_above cobdd =
+      unfold Set ◌∈ᵖ◌ in
+      map-lims_sup_of_ContinuousAt ⦃neF = Filter.map_ne_bot ⦃hf = neF⦄⦄ f_decr f_cont bdd_above
+        cobdd
 
-  pub nhds-basis-Icc-one-lt :
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      ⦃nmoα : NoMaxOrder α⦄ ⦃doα : DenselyOrdered α⦄ (a : α)
-      → Filter.HasBasis (𝓝 a) (λ (x : α). 𝟙 <ᵖ x) λ ε. Set.Icc (a / ε) (a * ε)
-  nhds-basis-Icc-one-lt a =
-      Filter.HasBasis.to_HasBasis (nhds-basis-Ioo-one-lt a)
-        (λ x e.
-          ∥∥₁_map (exists_between e) λ (d, (p, q)).
-            (d, (p, Set.Icc.subset-Ioo (div-lt-div_left' q a) (mul-lt-mul_right q a))))
-        λ e f. ∣ (e, (f, Set.Ioo.subset-Icc_self)) ∣₁
+  -- An antitone function between (conditionally) complete linear ordered spaces sends a
+  -- `Filter.lims_inf` to the `limsup` of the image if the function is continuous at the
+  -- `Filter.lims_inf` (and the filter is bounded from below and frequently bounded from above).
+  pub map-lims_inf_of_ContinuousAt {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter R} ⦃neF : NeBot F⦄ {f : R → S} (f_decr : Antitone f)
+      (f_cont : ContinuousAt f (Filter.lims_inf F)) (cobdd : Filter.IsCobounded ◌≥ᵖ◌ F)
+      (bdd_below : Filter.IsBounded ◌≥ᵖ◌ F)
+      → f (Filter.lims_inf F) ≡ limsup f F
+  unfolding DFunLike.coe Equiv.refl Filter.lims_inf Filter.lims_sup OrderDual.of_dual
+      OrderDual.to_dual Set liminf limsup ◌≤ᵖ◌
+  map-lims_inf_of_ContinuousAt {R} {S} ⦃oR⦄ ⦃oS⦄ f_decr f_cont cobdd bdd_below =
+      map-lims_sup_of_ContinuousAt ⦃oR = OrderDual.conditionally_complete_linear_order R ⦃oα = oR⦄⦄
+        ⦃otR = OrderDual.order_topology ⦃oα = _⦄⦄
+        ⦃oS = OrderDual.conditionally_complete_linear_order S ⦃oα = oS⦄⦄
+        ⦃otS = OrderDual.order_topology ⦃oα = _⦄⦄ (dual ⦃oα = _⦄ ⦃oβ = _⦄ f_decr) f_cont bdd_below
+        cobdd
 
-  pub nhds-basis-Icc-pos :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ ⦃nmoα : NoMaxOrder α⦄ ⦃doα : DenselyOrdered α⦄ (a : α)
-      → Filter.HasBasis (𝓝 a) (λ (x : α). 𝟘 <ᵖ x) λ ε. Set.Icc (a - ε) (a + ε)
-  nhds-basis-Icc-pos a =
-      let i : IsLeftCancelAdd α =
-        is_left_cancel_add_of_add_left_reflect_le ⦃alrlα = AddGroup.to_add_left_reflect_le⦄ in
-      let j : IsRightCancelAdd α =
-        is_right_cancel_add_of_add_right_reflect_le ⦃arrlα = AddGroup.to_add_right_reflect_le⦄ in
-      Filter.HasBasis.to_HasBasis (nhds-basis-Ioo-pos a)
-        (λ x e.
-          ∥∥₁_map (exists_between e) λ (d, (p, q)).
-            (d, (p, Set.Icc.subset-Ioo (sub-lt-sub_left q a) (add-lt-add_right q a))))
-        λ e f. ∣ (e, (f, Set.Ioo.subset-Icc_self)) ∣₁
+  -- A continuous antitone function between (conditionally) complete linear ordered spaces sends a
+  -- `liminf` to the `limsup` of the images (if the filter is bounded from below and
+  -- frequently bounded from above).
+  pub map-liminf_of_ContinuousAt {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter ι} ⦃neF : NeBot F⦄ {f : R → S} (f_decr : Antitone f) (a : ι → R)
+      (f_cont : ContinuousAt f (liminf a F)) (cobdd : IsCoboundedUnder ◌≥ᵖ◌ F a)
+      (bdd_below : IsBoundedUnder ◌≥ᵖ◌ F a)
+      → f (liminf a F) ≡ limsup (f ∘ a) F
+  unfolding Filter.map IsBoundedUnderᵖ IsCoboundedUnderᵖ liminf limsup
+  map-liminf_of_ContinuousAt ⦃neF⦄ f_decr a f_cont cobdd bdd_below =
+      unfold Set ◌∈ᵖ◌ in
+      map-lims_inf_of_ContinuousAt ⦃neF = Filter.map_ne_bot ⦃hf = neF⦄⦄ f_decr f_cont cobdd
+        bdd_below
 
-  -- If `𝟙 < a`, then open intervals `Set.Ioo (a / ε) (a * ε)`, 1 < ε ≤ a, form a basis of
-  -- neighborhoods of `a`.
-  --
-  -- This upper bound for `ε` guarantees that all elements of these intervals are greater than one.
-  pub nhds-basis-Ioo-one-lt_of_one-lt :
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      ⦃nmoα : NoMaxOrder α⦄ {a : α} (ha : 𝟙 < a)
-      → Filter.HasBasis (𝓝 a) (λ (ε : α). 𝟙 <ᵖ ε ∧ᵖ ε ≤ᵖ a) λ ε. Set.Ioo (a / ε) (a * ε)
-  nhds-basis-Ioo-one-lt_of_one-lt {a} ha =
-      Filter.HasBasis.restrict (nhds-basis-Ioo-one-lt a) λ ε hε. ∣ (min a ε, (lt-min ha hε,
-        (min-le_left a ε,
-        Set.Ioo.subset-Ioo (div-le-div_left' (min-le_right a ε) a)
-          (mul-le-mul' (le_refl a) (min-le_right a ε))))) ∣₁
+pub mod Monotone where
+  -- A monotone function between (conditionally) complete linear ordered spaces sends a
+  -- `Filter.lims_sup` to the `limsup` of the image if the function is continuous at the
+  -- `Filter.lims_sup` (and the filter is bounded from above and frequently bounded from below).
+  pub map-lims_sup_of_ContinuousAt {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter R} ⦃neF : NeBot F⦄ {f : R → S} (f_incr : Monotone f)
+      (f_cont : ContinuousAt f (Filter.lims_sup F)) (bdd_above : Filter.IsBounded ◌≤ᵖ◌ F)
+      (cobdd : Filter.IsCobounded ◌≤ᵖ◌ F)
+      → f (Filter.lims_sup F) ≡ limsup f F
+  unfolding Antitoneᵖ Filter.lims_inf Filter.lims_sup Monotoneᵖ OrderDual Set liminf limsup ◌≤ᵖ◌
+  map-lims_sup_of_ContinuousAt {S} ⦃oR⦄ ⦃oS⦄ ⦃otS⦄ f_incr f_cont bdd_above cobdd =
+      Antitone.map-lims_sup_of_ContinuousAt ⦃oR = oR⦄
+        ⦃oS = OrderDual.conditionally_complete_linear_order S ⦃oα = oS⦄⦄
+        ⦃otS = OrderDual.order_topology ⦃oα = _⦄⦄ f_incr f_cont bdd_above cobdd
 
-  -- If `a` is positive, then the intervals `Set.Ioo (a - ε) (a + ε)`, 0 < ε ≤ a, form a basis of
-  -- neighborhoods of `a`.
-  --
-  -- This upper bound for `ε` guarantees that all elements of these intervals are positive.
-  pub nhds-basis-Ioo-pos_of_pos :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} (ha : 𝟘 < a)
-      → Filter.HasBasis (𝓝 a) (λ (ε : α). 𝟘 <ᵖ ε ∧ᵖ ε ≤ᵖ a) λ ε. Set.Ioo (a - ε) (a + ε)
-  nhds-basis-Ioo-pos_of_pos {a} ha = Filter.HasBasis.restrict (nhds-basis-Ioo-pos a) λ ε hε.
-      ∣ (min a ε, (lt-min ha hε, (min-le_left a ε,
-        Set.Ioo.subset-Ioo (sub-le-sub_left (min-le_right a ε) a)
-          (add-le-add (le_refl a) (min-le_right a ε))))) ∣₁
+  -- A continuous monotone function between (conditionally) complete linear ordered spaces sends a
+  -- `limsup` to the `limsup` of the images (if the filter is bounded from above and
+  -- frequently bounded from below).
+  pub map-limsup_of_ContinuousAt {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter ι} ⦃neF : NeBot F⦄ {f : R → S} (f_incr : Monotone f) (a : ι → R)
+      (f_cont : ContinuousAt f (limsup a F)) (bdd_above : IsBoundedUnder ◌≤ᵖ◌ F a)
+      (cobdd : IsCoboundedUnder ◌≤ᵖ◌ F a)
+      → f (limsup a F) ≡ limsup (f ∘ a) F
+  unfolding Filter.map IsBoundedUnderᵖ IsCoboundedUnderᵖ limsup
+  map-limsup_of_ContinuousAt ⦃neF⦄ f_incr a f_cont bdd_above cobdd =
+      unfold Set ◌∈ᵖ◌ in
+      map-lims_sup_of_ContinuousAt ⦃neF = Filter.map_ne_bot ⦃hf = neF⦄⦄ f_incr f_cont bdd_above
+        cobdd
 
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-  pub nhds-basis-zero-abs-lt :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
-      ⦃otα : OrderTopology α⦄ ⦃nmoα : NoMaxOrder α⦄
-      → Filter.HasBasis (𝓝 𝟘) (λ (ε : α). 𝟘 <ᵖ ε) λ ε. set_of λ b. ∣ b ∣ <ᵖ ε
-  nhds-basis-zero-abs-lt = simp (sub-zero {G = α}) at (nhds-basis-abs-sub-lt {α = α} 𝟘)
+  -- A monotone function between (conditionally) complete linear ordered spaces sends a
+  -- `Filter.lims_inf` to the `liminf` of the image if the function is continuous at the
+  -- `Filter.lims_inf` (and the filter is bounded from below and frequently bounded from above).
+  pub map-lims_inf_of_ContinuousAt {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter R} ⦃neF : NeBot F⦄ {f : R → S} (f_incr : Monotone f)
+      (f_cont : ContinuousAt f (Filter.lims_inf F)) (cobdd : Filter.IsCobounded ◌≥ᵖ◌ F)
+      (bdd_below : Filter.IsBounded ◌≥ᵖ◌ F)
+      → f (Filter.lims_inf F) ≡ liminf f F
+  unfolding Antitoneᵖ Filter.lims_inf Filter.lims_sup Monotoneᵖ ◌≤ᵖ◌
+  map-lims_inf_of_ContinuousAt {R} ⦃oR⦄ ⦃oS⦄ {f} f_incr f_cont cobdd bdd_below =
+      let m = dual {f = f} f_incr in
+      unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set in
+      Antitone.map-lims_sup_of_ContinuousAt
+        ⦃oR = OrderDual.conditionally_complete_linear_order R ⦃oα = oR⦄⦄
+        ⦃otR = OrderDual.order_topology ⦃oα = _⦄⦄ ⦃oS = oS⦄ m f_cont bdd_below cobdd
 
-  pub nhds-basis-one-mabs-lt :
-      ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ ⦃otα : OrderTopology α⦄
-      ⦃nmoα : NoMaxOrder α⦄
-      → Filter.HasBasis (𝓝 𝟙) (λ (ε : α). 𝟙 <ᵖ ε) λ ε. set_of λ b. mabs b <ᵖ ε
-  nhds-basis-one-mabs-lt = simp (div-one {G = α}) at (nhds-basis-mabs-div-lt {α = α} 𝟙)
+  -- A continuous monotone function between (conditionally) complete linear ordered spaces sends a
+  -- `liminf` to the `liminf` of the images (if the filter is bounded from below and
+  -- frequently bounded from above).
+  pub map-liminf_of_ContinuousAt {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃oR : ConditionallyCompleteLinearOrder R⦄ ⦃tR : TopologicalSpace R⦄ ⦃otR : OrderTopology R⦄
+      ⦃oS : ConditionallyCompleteLinearOrder S⦄ ⦃tS : TopologicalSpace S⦄ ⦃otS : OrderTopology S⦄
+      {F : Filter ι} ⦃neF : NeBot F⦄ {f : R → S} (f_incr : Monotone f) (a : ι → R)
+      (f_cont : ContinuousAt f (liminf a F)) (cobdd : IsCoboundedUnder ◌≥ᵖ◌ F a)
+      (bdd_below : IsBoundedUnder ◌≥ᵖ◌ F a)
+      → f (liminf a F) ≡ liminf (f ∘ a) F
+  unfolding Filter.map IsBoundedUnderᵖ IsCoboundedUnderᵖ liminf
+  map-liminf_of_ContinuousAt ⦃neF⦄ f_incr a f_cont cobdd bdd_below =
+      unfold Set ◌∈ᵖ◌ in
+      map-lims_inf_of_ContinuousAt ⦃neF = Filter.map_ne_bot ⦃hf = neF⦄⦄ f_incr f_cont cobdd
+        bdd_below
 
-pub mod OrdConnected where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃citα : ClosedIciTopology α⦄ {S : Set α} {x y : α} (hS : OrdConnected S) (hx : x ∈ S)
-      (hy : y ∈ S) (hxy : x < y) where
-    -- If `S` is order-connected and contains two points `x < y`,
-    -- then `S` is a right neighborhood of `x`.
-    pub mem-nhds_ge : S ∈ 𝓝≥ x
-    mem-nhds_ge = Filter.mem_of_superset (Icc-mem-nhds_ge hxy) (out hS hx hy)
+pub mod Antitone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ ⦃doα : DenselyOrdered α⦄
+      ⦃lβ : CompleteLattice β⦄ where
+    pub liminf-nhds_gt-eq-i_sup₂_of_exists_gt :
+        {f : α → β} (hf : Antitone f) (a : α) (hb : ∃ λ (b : α). a < b)
+        → liminf f (𝓝> a) ≡ ⨆ λ (r : α). ⨆ λ (_ : r > a). f r
+    liminf-nhds_gt-eq-i_sup₂_of_exists_gt hf a hb =
+        rw (Filter.HasBasis.liminf-eq-i_sup-i_inf (nhds_gt-basis_of_exists_gt hb)) (
+          le_antisymm
+            (i_sup₂_mono' λ r hr.
+              obtain (exists_between hr)
+                λ b hb'. ∣ (b, ∣ (hb'.0, i_inf₂-le b (Set.mem-Ioo.1 hb')) ∣₁) ∣₁)
+            (i_sup₂_mono' λ r hr. ∣ (r,
+              ∣ (hr,
+                le-i_inf₂ λ i hi. Antitone.unfold hf i r (le_of_lt (Set.mem-Ioo.0 hi).1)) ∣₁) ∣₁))
 
-    -- If `S` is order-connected and contains two points `x < y`,
-    -- then `S` is a punctured right neighborhood of `x`.
-    pub mem-nhds_gt : S ∈ 𝓝> x
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    mem-nhds_gt = dec (nhds_within_mono x Set.Ioi-subset-Ici_self ⬝ S ⬝ enc mem-nhds_ge)
+    pub liminf-nhds_gt-eq-i_sup₂ : ⦃nmoα : NoMaxOrder α⦄ {f : α → β} (hf : Antitone f) (a : α)
+        → liminf f (𝓝> a) ≡ ⨆ λ (r : α). ⨆ λ (_ : r > a). f r
+    liminf-nhds_gt-eq-i_sup₂ hf a = liminf-nhds_gt-eq-i_sup₂_of_exists_gt hf a (exists_gt a)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : LinearOrder α⦄
-      ⦃citα : ClosedIicTopology α⦄ {S : Set α} {x y : α} (hS : OrdConnected S) (hx : x ∈ S)
-      (hy : y ∈ S) (hxy : x < y) where
-    -- If `S` is order-connected and contains two points `x < y`, then `S` is a left neighborhood
-    -- of `y`.
-    pub mem-nhds_le : S ∈ 𝓝≤ y
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual Set Set.Ici Set.Iic ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-nhds_le =
-        mem-nhds_ge ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
-          ⦃citα = OrderDual.closed_ici_topology ⦃oα = _⦄ ⦃citα = citα⦄⦄ (dual ⦃oα = _⦄ hS) hy hx
-          (dec hxy)
+pub mod Monotone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ ⦃doα : DenselyOrdered α⦄
+      ⦃lβ : CompleteLattice β⦄ where
+    pub liminf-nhds_lt-eq-i_sup₂_of_exists_lt :
+        {f : α → β} (hf : Monotone f) (a : α) (hb : ∃ λ (b : α). b < a)
+        → liminf f (𝓝< a) ≡ ⨆ λ (r : α). ⨆ λ (_ : r < a). f r
+    liminf-nhds_lt-eq-i_sup₂_of_exists_lt hf a hb =
+        rw (Filter.HasBasis.liminf-eq-i_sup-i_inf (nhds_lt-basis_of_exists_lt hb)) (
+          le_antisymm
+            (i_sup₂_mono' λ r hr.
+              obtain (exists_between hr)
+                λ b hb'. ∣ (b, ∣ (hb'.1, i_inf₂-le b (Set.mem-Ioo.1 hb')) ∣₁) ∣₁)
+            (i_sup₂_mono' λ r hr. ∣ (r,
+              ∣ (hr,
+                le-i_inf₂ λ i hi. Monotone.unfold hf r i (le_of_lt (Set.mem-Ioo.0 hi).0)) ∣₁) ∣₁))
 
-    -- If `S` is order-connected and contains two points `x < y`, then `S` is a punctured left
-    -- neighborhood of `y`.
-    pub mem-nhds_lt : S ∈ 𝓝< y
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual Set Set.Iio Set.Ioi ◌<ᵖ◌ ◌∈ᵖ◌
-    mem-nhds_lt =
-        mem-nhds_gt ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
-          ⦃citα = OrderDual.closed_ici_topology ⦃oα = _⦄ ⦃citα = citα⦄⦄ (dual ⦃oα = _⦄ hS) hy hx
-          (dec hxy)
+    pub liminf-nhds_lt-eq-i_sup₂ : ⦃nmoα : NoMinOrder α⦄ {f : α → β} (hf : Monotone f) (a : α)
+        → liminf f (𝓝< a) ≡ ⨆ λ (r : α). ⨆ λ (_ : r < a). f r
+    liminf-nhds_lt-eq-i_sup₂ hf a = liminf-nhds_lt-eq-i_sup₂_of_exists_lt hf a (exists_lt a)
+
+    pub limsup-nhds_gt-eq-i_inf₂_of_exists_gt :
+        {f : α → β} (hf : Monotone f) (a : α) (hb : ∃ λ (b : α). a < b)
+        → limsup f (𝓝> a) ≡ ⨅ λ (r : α). ⨅ λ (_ : r > a). f r
+    unfolding Set Set.Ioo ◌∈ᵖ◌
+    limsup-nhds_gt-eq-i_inf₂_of_exists_gt hf a hb =
+        rw (Filter.HasBasis.limsup-eq-i_inf-i_sup (nhds_gt-basis_of_exists_gt hb)) (
+          le_antisymm
+            (i_inf₂_mono' λ r hr.
+              witness₂ r hr (i_sup₂-le λ i hi. Monotone.unfold hf i r (le_of_lt (Iff.rfl.0 hi ⬝₁))))
+            (i_inf₂_mono' λ _ hr.
+              obtain (exists_between hr)
+                λ b hb. witness₂ b hb.0 (le-i_sup₂_of_le b (enc hb) le_rfl)))
+
+    pub limsup-nhds_gt-eq-i_inf₂ : ⦃nmoα : NoMaxOrder α⦄ {f : α → β} (hf : Monotone f) (a : α)
+        → limsup f (𝓝> a) ≡ ⨅ λ (r : α). ⨅ λ (_ : r > a). f r
+    limsup-nhds_gt-eq-i_inf₂ hf a = limsup-nhds_gt-eq-i_inf₂_of_exists_gt hf a (exists_gt a)
+
+pub mod Antitone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ ⦃doα : DenselyOrdered α⦄
+      ⦃lβ : CompleteLattice β⦄ where
+    pub limsup-nhds_lt-eq-i_inf₂_of_exists_lt :
+        {f : α → β} (hf : Antitone f) (a : α) (hb : ∃ λ (b : α). b < a)
+        → limsup f (𝓝< a) ≡ ⨅ λ (r : α). ⨅ λ (_ : r < a). f r
+    unfolding Set Set.Ioo ◌∈ᵖ◌
+    limsup-nhds_lt-eq-i_inf₂_of_exists_lt hf a hb =
+        rw (Filter.HasBasis.limsup-eq-i_inf-i_sup (nhds_lt-basis_of_exists_lt hb)) (
+          le_antisymm
+            (i_inf₂_mono' λ r hr.
+              witness₂ r hr (i_sup₂-le λ i hi. Antitone.unfold hf r i (le_of_lt (Iff.rfl.0 hi ⬝₀))))
+            (i_inf₂_mono' λ _ hr.
+              obtain (exists_between hr)
+                λ b hb. witness₂ b hb.1 (le-i_sup₂_of_le b (enc hb) le_rfl)))
+
+    pub limsup-nhds_lt-eq-i_inf₂ : ⦃nmoα : NoMinOrder α⦄ {f : α → β} (hf : Antitone f) (a : α)
+        → limsup f (𝓝< a) ≡ ⨅ λ (r : α). ⨅ λ (_ : r < a). f r
+    limsup-nhds_lt-eq-i_inf₂ hf a = limsup-nhds_lt-eq-i_inf₂_of_exists_lt hf a (exists_lt a)
+
+-- ── rulesets
+pub ruleset simps = (limsup-eq-bot, liminf-eq-top)

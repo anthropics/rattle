@@ -1,10 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this depends on itself, or on an item that has an error
+ --> cycle.rt:6:21
+  |
+6 | #[thread_local(uses(SECOND))]
+  |                     ^^^^^^
 
-// Two thread locals can't each be dropped before the other.
+error: this depends on itself, or on an item that has an error
+ --> cycle.rt:9:21
+  |
+9 | #[thread_local(uses(FIRST))]
+  |                     ^^^^^
 
-#[thread_local(uses(SECOND))]
-static FIRST: u8 = 0;
-
-#[thread_local(uses(FIRST))]
-static SECOND: u8 = 0;
+found 2 errors

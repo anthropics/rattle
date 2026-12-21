@@ -1,209 +1,83 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The operators that follow from the others: a shift by one number, and `a += b` and the like.
+//! Runs of neighboring lanes.
 
-use crate::ops::{
-    Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div, DivAssign,
-    Mul, MulAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign,
-};
-use crate::simd::{LaneCount, Lanes, Mask, MaskElement, Simd, SimdElement, SupportedLaneCount};
+use crate::simd::bytes::put;
+use crate::simd::{LaneCount, Lanes, Simd, SupportedLaneCount};
+use crate::slice::{chunk_at_mut, read_array};
 
-impl<T: Lanes<N>, const N: usize> Shl<T> for Simd<T, N>
+impl<T: Lanes<N>, const N: usize> Simd<T, N>
 where
     LaneCount<N>: SupportedLaneCount,
-    Self: Shl<Self, Output = Self>,
 {
-    type Output = Self;
-
-    ghost gives = { λ vector amount. Simd-Shl.gives vector (specs.simd.replicate N amount) };
-
+    /// `from_slice` with no test of the length.
     #[inline]
-    fn shl(self, amount: T) -> Self {
-        Shl::shl(self, T::splat(amount))
+    pub unsafe fn from_slice_unchecked(slice: &[T]) -> Self
+        requires { N ≤ length slice.now }
+        ensures { result ≡ take N slice.now }
+    {
+        T::from_array(read_array(slice.split_at(N).0))
+    }
+
+    /// `copy_to_slice` with no test of the length.
+    #[inline]
+    pub unsafe fn copy_to_slice_unchecked(self, slice: &mut [T])
+        requires { N ≤ length slice.old }
+        ensures { slice.new ≡ self ++ drop N slice.old }
+    {
+        *chunk_at_mut(slice, 0) = T::to_array(self);
+    }
+
+    /// The `LEN` lanes from `START` on. It panics if the vector ends before them.
+    #[inline]
+    pub fn extract<const START: usize, const LEN: usize>(self) -> Simd<T, LEN>
+    where
+        T: Lanes<LEN>,
+        LaneCount<LEN>: SupportedLaneCount,
+        ensures { result ≡ take LEN (drop START self) }
+        panics_only_if { N < START + LEN }
+    {
+        if START > N {
+            abort();
+        }
+        Simd::from_slice(self.to_array().as_slice().split_at(START).1)
     }
 }
 
-impl<T: Lanes<N>, const N: usize> Shr<T> for Simd<T, N>
+impl<const N: usize> Simd<u8, N>
 where
     LaneCount<N>: SupportedLaneCount,
-    Self: Shr<Self, Output = Self>,
 {
-    type Output = Self;
-
-    ghost gives = { λ vector amount. Simd-Shr.gives vector (specs.simd.replicate N amount) };
-
+    /// `swizzle_dyn` in each block of `K` lanes by itself. It panics if `K` is more than `N`.
     #[inline]
-    fn shr(self, amount: T) -> Self {
-        Shr::shr(self, T::splat(amount))
+    pub fn swizzle_dyn_within<const K: usize>(self, indices: Self) -> Self
+    where
+        LaneCount<K>: SupportedLaneCount,
+        ensures { specs.simd_lanes.SwizzlesBlocks K (N / K) self indices result }
+        panics_only_if { K ≡ 0 ⊎ N % K ≢ 0 }
+    {
+        if K == 0 || N % K != 0 {
+            abort();
+        }
+
+        let (table, order) = (self.to_array(), indices.to_array());
+        let (mut picked, mut i) = (table, 0);
+        while i < N / K {
+            let start = block_start::<N, K>(i);
+            let block = Simd::<u8, K>::from_slice(table.as_slice().split_at(start).1);
+            let own = block.swizzle_dyn(Simd::from_slice(order.as_slice().split_at(start).1));
+            put(picked.as_mut_slice(), start, own.to_array());
+            i += 1;
+        }
+        Self::from_array(picked)
     }
 }
 
-impl<T: SimdElement, Other, const N: usize> AddAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Add<Other, Output = Self>,
+#[inline]
+fn block_start<const N: usize, const K: usize>(block: usize) -> usize
+    requires { (0 < K) × (block < N / K) }
+    ensures { (result ≡ K * block) × (result + K ≤ N) }
 {
-    ghost gives = { Simd-Add.gives };
-
-    #[inline]
-    fn add_assign(&mut self, other: Other) {
-        *self = Add::add(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> SubAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Sub<Other, Output = Self>,
-{
-    ghost gives = { Simd-Sub.gives };
-
-    #[inline]
-    fn sub_assign(&mut self, other: Other) {
-        *self = Sub::sub(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> MulAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Mul<Other, Output = Self>,
-{
-    ghost gives = { Simd-Mul.gives };
-
-    #[inline]
-    fn mul_assign(&mut self, other: Other) {
-        *self = Mul::mul(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> DivAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Div<Other, Output = Self>,
-{
-    ghost gives = { Simd-Div.gives };
-
-    #[inline]
-    fn div_assign(&mut self, other: Other) {
-        *self = Div::div(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> RemAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Rem<Other, Output = Self>,
-{
-    ghost gives = { Simd-Rem.gives };
-
-    #[inline]
-    fn rem_assign(&mut self, other: Other) {
-        *self = Rem::rem(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> BitAndAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: BitAnd<Other, Output = Self>,
-{
-    ghost gives = { Simd-BitAnd.gives };
-
-    #[inline]
-    fn bitand_assign(&mut self, other: Other) {
-        *self = BitAnd::bitand(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> BitOrAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: BitOr<Other, Output = Self>,
-{
-    ghost gives = { Simd-BitOr.gives };
-
-    #[inline]
-    fn bitor_assign(&mut self, other: Other) {
-        *self = BitOr::bitor(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> BitXorAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: BitXor<Other, Output = Self>,
-{
-    ghost gives = { Simd-BitXor.gives };
-
-    #[inline]
-    fn bitxor_assign(&mut self, other: Other) {
-        *self = BitXor::bitxor(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> ShlAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Shl<Other, Output = Self>,
-{
-    ghost gives = { Simd-Shl.gives };
-
-    #[inline]
-    fn shl_assign(&mut self, other: Other) {
-        *self = Shl::shl(*self, other);
-    }
-}
-
-impl<T: SimdElement, Other, const N: usize> ShrAssign<Other> for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: Shr<Other, Output = Self>,
-{
-    ghost gives = { Simd-Shr.gives };
-
-    #[inline]
-    fn shr_assign(&mut self, other: Other) {
-        *self = Shr::shr(*self, other);
-    }
-}
-
-impl<T: MaskElement, Other, const N: usize> BitAndAssign<Other> for Mask<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: BitAnd<Other, Output = Self>,
-{
-    ghost gives = { Mask-BitAnd.gives };
-
-    #[inline]
-    fn bitand_assign(&mut self, other: Other) {
-        *self = BitAnd::bitand(*self, other);
-    }
-}
-
-impl<T: MaskElement, Other, const N: usize> BitOrAssign<Other> for Mask<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: BitOr<Other, Output = Self>,
-{
-    ghost gives = { Mask-BitOr.gives };
-
-    #[inline]
-    fn bitor_assign(&mut self, other: Other) {
-        *self = BitOr::bitor(*self, other);
-    }
-}
-
-impl<T: MaskElement, Other, const N: usize> BitXorAssign<Other> for Mask<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-    Self: BitXor<Other, Output = Self>,
-{
-    ghost gives = { Mask-BitXor.gives };
-
-    #[inline]
-    fn bitxor_assign(&mut self, other: Other) {
-        *self = BitXor::bitxor(*self, other);
-    }
+    K * block
 }

@@ -1,687 +1,770 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Calls by a callee's description. Each has the goals `-requires`, `-allowed` and `-smaller`.
-mod Callees {𝓁} where
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleContracts.Steps {𝓁, 𝓁} use by_row, frees
+-- Calling a function that changes its thread's account, and being one. In debt, the other rules hold
+-- at `strictly`'s givens.
+mod Changes {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌
+from RattleContracts.Crate {𝓁} use Implements
+from RattleContracts.Forms.Facts use by_fact
+from RattleContracts.Proofs.Fields {𝓁} use if_call_starts
+from RattleContracts.Proofs.Parts {𝓁} use if_terms_exist
+from RattleContracts.Steps {𝓁, 𝓁} use by_row, frees, implementing_with
 from RattleContracts.Witness {𝓁} use offers_enter
-from RattleDenotation.Context use gives
-from RattleDenotation.Expressions use as_witness
-from RattleDescriptions.Callable {𝓁} use AllOutlive, Callable, Stated, clauses_at, meet_all
-from RattleDescriptions.Calls use Floor, Receiver, as_a_value, in_place, needs_for
-from RattleDescriptions.Clauses {𝓁} use Arguments, farguments, fensures*, fleft, frequires*
-from RattleDescriptions.Mode {𝓁} use DoesNoMore
-from RattleLanguage.Options use traverse
-from RattleLanguage.Syntax use FunctionRef, Operand, Place, Statement, address_of, assign
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee, Pointer, Value, from_values, next_value, no_values, ptr
+from RattleDescriptions.Callable {𝓁} use AllOutlive, Callable, call_at
+from RattleDescriptions.Calls use
+    Ambient, Floor, Receiver, ThisCall, Wanted, alive_for, ambient_for, as_a_value, depth_for,
+    in_place, needs_for
+from RattleDescriptions.Changing {𝓁} use
+    Change, ChangingContract, calls_changing, changing_at, clauses_from, entered_with
+from RattleDescriptions.Clauses {𝓁} use Arguments, Starred, farguments, fensures*, fleft, frequires*
+from RattleDescriptions.Function {𝓁} use
+    Constraint, FunctionContract, callee_at, lasts_the_call, relaxed
+from RattleDescriptions.Mode {𝓁} use
+    DoesNoMore, IfSettling, SettlesInDebt, at_any_time, deep_if_settling, needs_to_change,
+    ranked_as, relax, settling_floor, throughout, when_partial
+from RattleDescriptions.Use {𝓁} use Basics, Use, UsesHold, lower_rank
+from RattleLanguage.Options use only_if
+from RattleLanguage.Syntax use Function, FunctionRef, Operand, Statement
+from RattleLanguage.Types use Concrete, Declarations, add_terms, instantiate, part_of
+from RattleLanguage.Value use Pointer, Value, Values, from_values, next_value, no_values, ptr
 from RattleOwnership.Alive {𝓁} use alive
 from RattleOwnership.Builtin {𝓁} use HasBuiltins, spread
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use Formula, fown, ftrue
-from RattleOwnership.Formula.Forms {𝓁} use fpinned, fplace
+from RattleOwnership.Formula {𝓁} use Formula, fown, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation, fsome
 from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, place
+from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model, nil, pair
-from RattleOwnership.Name {𝓁} use Name, args, concrete_of, nothing
+from RattleOwnership.Name {𝓁} use Name, args, nothing
 from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place {𝓁} use room
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Stage use Suffices
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use non_null_type
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place
-from RattleSep.Places.Typing use place_non_null
 from RattleSep.Script {𝓁} use take_out
-from RattleSep.Statements.Control {𝓁} use Activation, Stack, about, settled, to_go_on, to_run
-from RattleSep.Statements.Effects {𝓁} use addressing_part
-from RattleSep.Statements.Known use Known
-from RattleSep.Statements.Steps {𝓁} use
-    After, At, Invokes, Prepared, calling, calling_by_table, retyping
-from RattleSep.Statements.Symbolic use
-    Assigned, CallTarget, Frame, Resolves, Typed, local_type, local_value, operand_in, target_in,
-    types_of, values_of
-from RattleSpecs.Accounts use Thread
+from RattleSep.Statements.Control {𝓁} use
+    Stack, about, before_body, in_function, settled, to_go_on, to_return, to_run
+from RattleSep.Statements.Steps {𝓁} use After, At, calling, finishing
+from RattleSep.Statements.Symbolic use Assigned, CallTarget, Typed, directly
+from RattleSpecs.Accounts use Account, Thread, account_of, with_account
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Needs use Offers
-from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Caller, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, assoc, assoc', first, forget, itself, mono, rotate, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
+from RattleSpecs.Forms.Needs use AllFrom, Offers
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Caller
+from RattleSpecs.Owing {𝓁, 𝓁} use changing_spec, fchanged
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, first, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    Hypotheses, Plain, have, held, hypothesis, remove, update, ◌==◌, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, have, hypothesis, remove, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepTriple {𝓁} use weaken
 from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
-from RattleStatements.Goal {𝓁} use own_floor
-from RattleStatements.Proofs.Callable {𝓁} use post_out, pre_in, row_is, total_when, triple_of
+from RattleSpecs.Tables use AreCovered
+from RattleSpecs.Thread {𝓁} use fthread
+from RattleSpecs.Weakening {𝓁} use ClaimsLess
+from RattleStatements.Changing {𝓁} use ChangingGoal
+from RattleStatements.Goal {𝓁} use AreMet, Budget, IsMet, MayRoam, own_floor
+from RattleStatements.Proofs.Calls {𝓁} use all_met_above, known_by
+from RattleStatements.Proofs.Changing {𝓁} use called_to_change
 from RattleStatements.Proofs.Effects {𝓁} use covered_too
-from RattleStatements.Proofs.Floors {𝓁} use can_call_lower, covers_height
-from RattleTriples.Fold use CanCall, Fold, MayCall
+from RattleStatements.Proofs.Floors {𝓁} use
+    IsExact, below_settling, can_call_settling, claims_less_settling, covers_height, entering_by,
+    exact_settling, same_floor
+from RattleStatements.Proofs.Locking {𝓁} use owes_above
+from RattleTriples.Fold use CanCall, Fold, IsTotal, MayCall, allowing, total_fold
+from RattleTriples.Measure use Depth, at_depth, unbounded
 from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
 from RattleTypes.Observing use
     observed_both, observed_from_both, observed_mono, observed_possible, observed_twice
+from RattleTypes.Stage use within_refl
 from RattleTyping.Context {𝓁} use
-    Before, Context, Past, Shows, Typing, activation, all_alive, atoms_of, foperands, going_on,
-    held_by, with_atoms, with_operand, with_operands
+    Before, Context, Derivation, Past, Shows, Typing, activation, all_alive, atoms_of, foperands,
+    going_on, held_by, with_atoms, with_operand, with_operands
 from RattleTyping.Cursor {𝓁} use Reached, Route, scope_at, staying, to_change
+from RattleTyping.Entry {𝓁} use
+    asking, with_all_alive, if_all_exist, Entry, FitsMir, Premises, Subject, arguments_in,
+    as_stated, base_others, environment_of, first_context, first_locals, givens, own_call,
+    own_clauses, own_instance, typing_of
 from RattleTyping.Facts use with_fact
 from RattleTyping.Givens {𝓁} use
-    Given, Givens, Reachable, floor_at, known_items, own_needs, this_call
-from RattleTyping.Holder {𝓁} use Cell, Form
-from RattleTyping.Loans {𝓁} use Live, Loans, clean, moved_out
+    Calls, by_call, Given, Givens, floor_at, instance_at, this_call, alive_when_called
+from RattleTyping.Holder {𝓁} use Form
+from RattleTyping.Loans {𝓁} use Loans, moved_out
 from RattleTyping.Memory {𝓁} use in_memory
-from RattleTyping.Rules.Accesses {𝓁} use Addresses, Free, put_empty, put_whole, take_whole
+from RattleTyping.Proofs.Context {𝓁} use starting_tools, whole_token
+from RattleTyping.Rules.Accesses {𝓁} use Free, put_empty, take_whole
 from RattleTyping.Rules.Calls {𝓁} use arguments_out, operand_models, operand_types, operand_values
+from RattleTyping.Rules.Calls.Callees {𝓁} use
+    AllLast, CallsWith, Exchanges, IsUnder, as_receiver, below_every, is_offered, known_out,
+    may_call_from, thread_out, within_token
+from RattleTyping.Rules.Goals {𝓁} use IsReturning, left_in
+from RattleTyping.Rules.Slices {𝓁} use small_count
 from RattleTyping.Skeleton {𝓁} use Skeleton
-from RattleTyping.Values {𝓁} use Later, ends_as_pair, valued_at
+from RattleTyping.Values {𝓁} use Later, valued_at
 from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use subst, sym, ◌≡◌
+from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
--- A plain call's callee has no `requires*`. The call forgets any `ensures*`.
-mod _ (c : Callable) where
-  abbrev pub Requirement : Type (𝓁 + 1)
-  Requirement = Arguments c.Ghost → Formula
+-- What the goal of a function that changes its account is about.
+pub record ChangeSubject : Type (𝓁 + 3) where
+  pub uses : List Use
+  pub mir : Function
+  pub contract : ChangingContract
+  pub terms : contract.function.Generics → ⦃D : Declarations⦄ → List (Option Concrete)
 
-  abbrev pub requirement : Requirement
-  requirement a = frequires* a c.starred
+-- The account at entry is one more generic argument.
+abbrev pub entered : ChangingContract → FunctionContract
+entered f = record {
+  id = f.function.id;
+  is_confined = f.function.is_confined;
+  Generics = f.function.Generics × Account;
+  at_generics = λ D g.
+      let it = f.function.at_generics D g.0 in
+      record it { callable = entered_with it.callable (f.change D g.0) g.1 };
+}
 
-  abbrev pub no_requirement : Requirement
-  no_requirement _ = ftrue
+abbrev pub subject_of : ChangeSubject → Subject
+subject_of it = record {
+  uses = it.uses;
+  mir = it.mir;
+  contract = entered it.contract;
+  size = none;
+  terms = λ g. it.terms g.0;
+}
 
--- The local that the call reads a witness from, if it does.
-abbrev pub IsTable : Assigned → Option (ℕ × Concrete) → Type 0
-IsTable _ none = Unit {0}
-IsTable A (some table) =
-    (pointer : Typed) × (local_value A table.0 ≡ some pointer)
-    × (as_witness pointer.1 ≡ some table.1)
-
-abbrev pub AllLast : Lifetime → List Lifetime → Type 0
-AllLast α [] = Unit {0}
-AllLast α (κ ∷ rest) = α ⊑ κ × AllLast α rest
-
-pub below_every :
-    {α last : Lifetime} (all : List Lifetime) → AllLast α all → α ⊑ last → α ⊑ meet_all all last
-below_every [] _ h = h
-below_every (_ ∷ rest) each h = ⊑_meet each.0 (below_every rest each.1 h)
-
-pub all_shorter : {α β : Lifetime} (all : List Lifetime) → α ⊑ β → AllLast β all → AllLast α all
-all_shorter [] _ _ = tt
-all_shorter (_ ∷ rest) h each = (⊑_trans h each.0, all_shorter rest h each.1)
-
-pub within_token : (live : List Live) (τ : Token) → (with_atoms live τ).lifetime ⊑ τ.lifetime
-within_token [] τ = ⊑_refl
-within_token (_ ∷ rest) τ = ⊑_trans ⊑_parent (within_token rest τ)
+-- A call that settles has a total call's givens, but asks for the partial triple.
+abbrev pub claimed : (settles : Bool) → Wanted → Wanted
+claimed settles wanted = record wanted { is_total = cond settles false wanted.is_total }
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  -- The derivation is of G's function. This is `refl`.
-  abbrev pub IsUnder : Givens → Typing → Context → Type (𝓁 + 2)
-  IsUnder G X Γ =
-      ◌≡◌ {A = Fold × Thread × Known × Lifetime × Assertion × Assertion}
-        (G.fold, G.thread, known_items G, G.token.lifetime, observed G.Known, on_thread X.thread)
-        (X.fold, X.thread, X.frame.known, Γ.token.lifetime, hypothesis "given" Γ.others, X.carried)
+  abbrev pub at_account : Account → Typing → Typing
+  at_account it X =
+      let t = with_account X.thread it in record X { thread = t; carried = on_thread t }
 
-  mod _ (G : Givens) (X : Typing) (Γ : Context) (under : IsUnder G X Γ) where
-    pub thread_out : X.carried ⊢ on_thread X.thread
-    thread_out = along (λ (P : Assertion). P) λ i. (sym under i).5
+  abbrev pub total_budget : Budget → (level : ℕ) → Budget
+  total_budget budget level = record budget {
+    wanted = record budget.wanted { is_total = true };
+    witnesses = record budget.witnesses {
+      level = level;
+      alive = alive_for budget.wanted.is_total budget.witnesses;
+    };
+  }
 
-    pub may_call_from : (floor : Floor)
-        → let callee = (needs_for G.budget.wanted floor).fold in
-          MayCall (own_needs G).fold callee → CanCall X.fold callee
-    may_call_from floor may =
-        subst (λ (own : Fold). CanCall own (needs_for G.budget.wanted floor).fold)
-          (λ i. (under i).0)
-          (can_call_lower G.fold (own_floor G.budget) floor G.budget.wanted G.claims_less
-            G.is_wanted may)
+  -- Any other constraint becomes a trivial one, so that these keep their positions.
+  abbrev pub only_lasting : Constraint → Constraint
+  only_lasting (relaxed how c) = relaxed how (only_lasting c)
+  only_lasting (lasts_the_call κ) = lasts_the_call κ
+  only_lasting _ = lasts_the_call []
 
-    pub is_offered : Offers (own_needs G) X.thread
-    is_offered = subst (Offers (own_needs G)) (λ i. (under i).1) G.offers
+  mod _ (G : Givens) (other : Budget) where
+    still_lasts : (c : Constraint) (old new : Floor)
+        → old.during ≡ new.during
+        → IsMet G.basics G.budget.wanted.is_total old c
+        → IsMet G.basics other.wanted.is_total new (only_lasting c)
+    still_lasts (relaxed how c) old new _ met =
+        let same : (relax how old).during ≡ (relax how new).during =
+          elim how as (λ it. (relax it old).during ≡ (relax it new).during) [
+            | at_any_time ↦ refl
+            | throughout _ ↦ refl
+          ] in
+        let inner =
+          still_lasts c (relax how old) (relax how new) same
+            (record { satisfied = met.satisfied }) in
+        record { satisfied = inner.satisfied }
+    still_lasts (lasts_the_call κ) _ _ same met = record {
+      satisfied = by_fact (subst (λ β. β ⊑ κ) same met.satisfied.fact.lower);
+    }
+    still_lasts _ _ _ _ _ = record { satisfied = by_fact ⊑_static }
 
-    pub thread_back : on_thread X.thread ⊢ X.carried
-    thread_back = along (λ (P : Assertion). P) λ i. (under i).5
+    each_lasts : G.budget.witnesses.during ≡ other.witnesses.during
+        → (all : List Constraint) → AreMet G.basics G.budget.wanted.is_total G.budget.witnesses all
+        → AreMet G.basics other.wanted.is_total other.witnesses (map only_lasting all)
+    each_lasts _ [] _ = tt
+    each_lasts same (c ∷ rest) met =
+        (still_lasts c G.budget.witnesses other.witnesses same met.0, each_lasts same rest met.1)
 
-  abbrev pub with_hypothesis : String → Assertion → Hypotheses → Hypotheses
-  with_hypothesis s P [] = []
-  with_hypothesis s P (h ∷ rest) = cond (s == h.0) ((h.0, P) ∷ rest) (h ∷ with_hypothesis s P rest)
+    pub lasting_met : G.budget.witnesses.during ≡ other.witnesses.during
+        → AreMet G.basics other.wanted.is_total other.witnesses (map only_lasting G.constraints)
+    lasting_met same = each_lasts same G.constraints G.met
 
-  pub put_hypothesis : (s : String) (P : Assertion) (all : Hypotheses)
-      → P ∗ held (remove s all) ⊢ held (with_hypothesis s P all)
-  put_hypothesis s P [] = forget
-  put_hypothesis s P (h ∷ rest) =
-      elim (s == h.0)
-        as (λ b.
-          P ∗ held (cond b rest (h ∷ remove s rest))
-          ⊢ held (cond b ((h.0, P) ∷ rest) (h ∷ with_hypothesis s P rest))) [
-            | true ↦ itself
-            | false ↦ rotate _ _ _ ⨾ mono itself (put_hypothesis s P rest)
-          ]
+  -- In debt, each ordinary callee's `total_if` has to hold whatever the function's own says. Of the
+  -- function's own bounds, only those that say what lasts are of use.
+  abbrev pub strictly : (G : Givens) (level : ℕ) (t : Thread)
+      → let B = total_budget G.budget level in Offers (needs_for B.wanted (own_floor B)) t → Givens
+  strictly G level t offers = record G {
+    has_depth = refl;
+    budget = total_budget G.budget level;
+    constraints = map only_lasting G.constraints;
+    met = lasting_met G (total_budget G.budget level) refl;
+    thread = t;
+    offers = offers;
+    has_alive = alive_when_called G;
+    IsTotal = λ _. Unit {𝓁};
+    size = λ _. 0;
+    claims_less = G.claims_less;
+    is_wanted = λ _. refl;
+    gives = λ π known. (λ _. (tt, omega), (G.gives π known).1);
+  }
 
-  hypothesis_back :
-      (s : String) (all : Hypotheses) → hypothesis s all ∗ held (remove s all) ⊢ held all
-  hypothesis_back s [] = forget
-  hypothesis_back s (h ∷ rest) =
-      elim (s == h.0)
-        as (λ b.
-          cond b h.1 (hypothesis s rest) ∗ held (cond b rest (h ∷ remove s rest))
-          ⊢ held (h ∷ rest)) [
-            | true ↦ itself
-            | false ↦ rotate _ _ _ ⨾ mono itself (hypothesis_back s rest)
-          ]
+  -- ---- Calling
 
-  pub known_out : (G : Givens) (X : Typing) (Γ : Context)
-      → IsUnder G X Γ
-      → held Γ.others ⊢ observed G.Known ∗ held Γ.others
-  known_out G X Γ under =
-      take_out [ "given" ] Γ.others
-      ⨾ mono (along (λ (P : Assertion). P) (sym λ i. (under i).4) ⨾ observed_twice G.Known) itself
-      ⨾ assoc _ _ _
-      ⨾ mono itself (
-          mono (along (λ (P : Assertion). P) λ i. (under i).4) itself
-          ⨾ hypothesis_back "given" Γ.others)
+  -- Code that isn't total calls such a function in debt by the triple that needn't end.
+  abbrev pub MaySettle : (settles : Bool) → Givens → Typing → Type 0
+  MaySettle true G X =
+      ¬ (IsTotal X.fold)
+      × ¬ (X.thread.owes ≡ [])
+      × (ambient_for G.budget.wanted.is_total G.budget.witnesses ≡ when_partial)
+  MaySettle false _ _ = Unit {0}
 
-  pub given_out : (G : Givens) (X : Typing) (Γ : Context)
-      → IsUnder G X Γ
-      → held Γ.others ⊢ observed (Given G) ∗ held Γ.others
-  given_out G X Γ under = known_out G X Γ under ⨾ mono (observed_mono G.gives) itself
-
-  -- What a call asks of lifetimes, and its three goals.
-  pub record CallGoals (G : Givens) (Γ : Context) (it : Stated) (Smaller : Ends → Model → Type 0)
-      (arguments : Later) : Type 𝓁 where
-    pub lasts : AllLast (all_alive Γ) it.lifetimes
-    pub outlives : AllOutlive it.outlives
-    pub requires : Shows Γ λ π. it.Requires (this_call G π) (arguments π)
-    -- The size matters only if the callee gets a witness whose method is in the caller's cycle.
-    pub is_total :
+  pub record ChangeGoals (G : Givens) (Γ : Context) (c : Callable) (change : Change c.Ghost)
+      (ghost : c.Ghost) (settles : Bool) (arguments : Later) : Type 𝓁 where
+    pub lasts : AllLast (all_alive Γ) (c.stated ghost).lifetimes
+    pub outlives : AllOutlive (c.stated ghost).outlives
+    pub serves : IfSettling settles (change.ServesInDebt ghost)
+    pub requires :
         Shows Γ
-          λ π. G.IsTotal π → G.size π ≤ G.budget.size → it.IsTotal (this_call G π) (arguments π)
-    pub allowed : Shows Γ λ π. DoesNoMore (it.Allows (this_call G π) (arguments π)) (G.Allows π)
-    pub smaller : Shows Γ λ π. G.IsTotal π → Smaller π (arguments π)
+          λ π. G.Known π → change.Requires ghost (account_of G.thread) (this_call G π) (arguments π)
+    pub is_total : Shows Γ λ π.
+        G.Known π
+        → (claimed settles G.budget.wanted).is_total ≡ true
+        → change.IsTotal ghost (account_of G.thread) (this_call G π) (arguments π)
+    pub allowed :
+        Shows Γ λ π. DoesNoMore (change.Allows ghost (this_call G π) (arguments π)) (G.Allows π)
 
-  mod _ {X : Activation} {Δ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {name : FunctionRef}
-      {sources : List Operand} {found : List Typed} {target : CallTarget} {f : Callee} where
-    calling_with :
-        (table : Option (ℕ × Concrete)) (c : Concrete) (P : Assertion) (Q : Value → Assertion)
-        → IsTable A table
-        → Prepared X.frame A table x name sources c target found
-        → Resolves X.frame.known target f
-        → Invokes X.claim P f found c Q
-        → ((v : Value) → After X (("call", Q v) ∷ Δ) ((x, (c, v)) ∷ A) s)
-        → At X (("call", P) ∷ Δ) A (Statement.call x name sources) s
-    calling_with none c P Q _ = calling Q [ "call" ] "call"
-    calling_with (some table) c P Q (_, is_local, is_table) =
-        calling_by_table Q table.0 is_local is_table [ "call" ] "call"
+  mod _ (G : Givens) (X : Typing) (Γ : Context) (under : IsUnder G X Γ) (height : ℕ) where
+    abbrev callee_floor : Floor
+    callee_floor = floor_at G (all_alive Γ) height
 
-  -- The statement calls `target` with these values.
-  abbrev pub CallsWith :
-      Frame
-      → Assigned
-      → Option (ℕ × Concrete)
-      → CallTarget
-      → ℕ
-      → FunctionRef
-      → List Operand
-      → Callable
-      → List Value
-      → List Typed
-      → Type 0
-  CallsWith F A table target x name sources c values found =
-      ◌≡◌
-        {A = (Option Concrete × Option CallTarget × Option (List Typed))
-          × List Concrete
-          × List Value}
-        ((local_type F x, target_in F A table name, traverse (operand_in A) sources),
-          types_of found, values)
-        ((some c.result, some target, some found), c.parameters, values_of found)
+    abbrev MayChange : (settles : Bool) → Type 0
+    MayChange settles =
+        let needs = needs_to_change settles (claimed settles G.budget.wanted) callee_floor in
+        CanCall X.fold needs.fold × Offers needs X.thread × SettlesInDebt settles X.thread.owes
 
-  abbrev pub Ensured : Givens → Stated → (arguments : Later) (result : Model) → Ends → Type 𝓁
-  Ensured G it arguments n π = it.Ensures (this_call G π) (arguments π) n
+    may_change : (settles : Bool) → MaySettle settles G X → MayChange settles
+    may_change false _ =
+        let covers = covers_height G.budget (meet (all_alive Γ) G.budget.witnesses.during) height in
+        (may_call_from G X Γ under callee_floor covers.fold,
+          covers.offers X.thread (is_offered G X Γ under), tt)
+    may_change true (partly, owes, all) =
+        let covers = covers_height G.budget (meet (all_alive Γ) G.budget.witnesses.during) height in
+        let wanting = λ (b : Bool). record G.budget.wanted { is_total = b } in
+        let callee = (needs_to_change true (wanting true) callee_floor).fold in
+        (elim G.budget.wanted.is_total
+            as (λ b.
+              MayCall (needs_for (wanting b) (own_floor G.budget)).fold
+                (needs_for (wanting b) callee_floor).fold
+              → Offers (needs_for (wanting b) callee_floor) X.thread
+              → depth_for b G.budget.witnesses ≡ unbounded
+              → MayChange true) [
+                | true ↦ λ shallow offers is_unbounded.
+                    let fold_at = λ (depth : Depth).
+                      allowing G.budget.wanted.may
+                        (total_fold (at_depth depth callee_floor.measure)) in
+                    let lower =
+                      subst
+                        (λ depth.
+                          MayCall (needs_for (wanting true) (own_floor G.budget)).fold
+                            (fold_at depth))
+                        is_unbounded shallow in
+                    (subst (λ (own : Fold). CanCall own callee) (λ i. (under i).0)
+                        (can_call_settling G.fold (own_floor G.budget) callee_floor
+                          G.budget.wanted.may G.claims_less
+                          (λ total. partly (subst IsTotal (λ i. (under i).0) total)) lower),
+                      (offers.0,
+                        subst (λ (a : Ambient). Suffices a.alive X.thread.alive) all
+                          (is_offered G X Γ under).1),
+                      owes)
+                | false ↦ λ _ offers _. absurd (owes offers.0)
+              ])
+          covers.fold (covers.offers X.thread (is_offered G X Γ under)) λ i. (all i).depth
 
-  abbrev pub handed_over : Thread → Token → (owned starred : Formula) → (Ends → Type 𝓁) → Assertion
-  handed_over t σ owned starred Facts =
-      alive σ ∗ on_thread t ∗ mean owned ∗ mean starred ∗ observed Facts
+    same_call : (settles : Bool)
+        → MaySettle settles G X
+        → this_call G
+          ≡ call_at (claimed settles G.budget.wanted) (settling_floor settles callee_floor)
+    same_call false _ = refl
+    same_call true may =
+        λ i π. record (this_call G π) { alive = (may.2 i).alive; depth = (may.2 i).depth }
 
-  -- Every rule for a call comes down to this.
-  pub call_with_models :
-      {A : Assigned} {s : Stack} {x : ℕ} {name : FunctionRef} {sources : List Operand}
-      {found : List Typed} {target : CallTarget} {c : Callable} {Smaller : Ends → Model → Type 0}
-      {Δ : Hypotheses} (G : Givens) (X : Typing) (Γ : Context) (table : Option (ℕ × Concrete))
-      (σ : Token) (a : Arguments c.Ghost) (arguments : Later)
-      → Reachable G (all_alive Γ) target c Smaller
-      → IsUnder G X Γ
-      → IsTable A table
-      → σ.lifetime ⊑ all_alive Γ
-      → let it = c.stated a.ghost in
-        let Facts = λ (π : Ends). Γ.Facts π × (arguments π ≡ a.models) in
-        CallsWith X.frame A table target x name sources c
-          (from_values (spread it.parameters a.values))
-          found
-        → CallGoals G Γ it Smaller arguments
-        → ((z : Value × Model)
-            → After
-                (activation X)
-                (("call",
-                    handed_over X.thread σ
-                      (fleft c.receiver it.parameters a.values (fown it.result z.1 z.0))
-                      (fensures* a c.starred z.1 z.0)
-                      λ π. Γ.Facts π × Ensured G it arguments z.1 π)
-                  ∷ Δ)
-                ((x, (c.result, z.0)) ∷ A)
-                s)
-        → At
-            (activation X)
-            (("call",
-                observed (Given G)
-                  ∗ handed_over X.thread σ
-                      (farguments c.receiver it.parameters a.models a.values)
-                      (frequires* a c.starred)
-                      Facts)
-              ∷ Δ)
-            A
-            (Statement.call x name sources)
-            s
-  call_with_models {found} {target} {c} {Smaller} G X Γ table σ a arguments reach under is_table
-        reaches code goals next =
-      do
-        let it = c.stated a.ghost
-        let wanted = G.budget.wanted
-        let floor = floor_at G (all_alive Γ) reach.height
-        let limited = total_when c reach.IsTotal
-        let k = triple_of limited wanted floor
-        let clauses = clauses_at (limited.stated a.ghost) wanted floor
-        let Facts = λ (π : Ends). Γ.Facts π × (arguments π ≡ a.models)
-        let Needed = λ (m : Model) (π : Ends). reach.HasTriple × clauses.Requires m π
-        let needed : (π : Ends) → Given G π → Γ.Facts π → Needed (arguments π) π = λ π given facts.
-            let enough = reach.suffices a.ghost π (arguments π) λ is_total.
-              let (own, within) = given.0 is_total in
-              (goals.is_total π facts own within, goals.smaller π facts own, within) in
-            (enough.0, (goals.requires π facts, enough.1,
-              covered_too wanted.may (goals.allowed π facts) given.1, goals.outlives))
-        have [ "call" ] [ "given", "alive", "thread", "arguments", "starred", "facts" ] itself
-        have [ "facts" ] [ "facts", "copy" ] (observed_twice Facts)
-        have [ "given", "copy" ] [ "requires" ] (
-            observed_from_both {O = Needed a.models} (Given G) Facts
-              λ π given facts. subst (λ m. Needed m π) facts.1 (needed π given facts.0))
-        somehow ← learn [ "requires" ] (observed_possible (Needed a.models))
-        have [ "requires" ] [ "requires" ]
-            (observed_mono {P = Needed a.models} {Q = clauses.Requires a.models} λ _ h. h.1)
-        let covers =
-            covers_height G.budget (meet (all_alive Γ) G.budget.witnesses.during) reach.height
-        let inside : σ.lifetime ⊑ G.budget.witnesses.during =
-            ⊑_trans (⊑_trans reaches (within_token Γ.live Γ.token))
-              (subst (λ κ. κ ⊑ G.budget.witnesses.during) (λ i. (under i).3) G.lasts)
-        let offers = covers.offers X.thread (is_offered G X Γ under)
-        let caller : Caller k = record {
-          picked = (a, tt);
-          token = σ;
-          thread = X.thread;
-          lasts =
-              below_every it.lifetimes (all_shorter it.lifetimes reaches goals.lasts)
-                (⊑_meet reaches inside);
-          suits = offers;
-        }
-        have [ "alive", "thread", "arguments", "requires", "starred" ] [ "call" ]
-            (mono itself (mono itself (pre_in a c.receiver clauses c.starred)))
-        r ←
-            calling_with {found = found} {target = target} {f = reach.callee} table c.result
-              (alive σ ∗ on_thread X.thread ∗ mean (k.pre (a, tt)))
-              (λ v. mean ((row_of k).post caller v)) is_table (λ i. (code i).0)
-              (subst (λ K. Resolves K target reach.callee) (λ i. (under i).2) reach.resolves)
-              (by_row {s = row_of k} found
-                (subst (Declared reach.callee) (row_is limited wanted floor)
-                  (reach.declared (somehow.1).0))
-                caller
-                ⦃calm = frees (clauses.needs a.models).fold X.thread _ _
-                  (offers_enter (clauses.needs a.models) X.thread offers)⦄
-                (λ i. ((code i).1, X.thread.id)) (may_call_from G X Γ under floor covers.fold)
-                (give λ i. (code i).2))
-        have [ "call" ] [ "alive", "thread", "result" ] itself
-        n ← obtain "result" (post_out a c.receiver clauses c.starred r)
-        have [ "result" ] [ "result", "ensures", "starred" ] itself
-        have [ "facts", "ensures" ] [ "facts" ] (
-            observed_from_both {O = λ π. Γ.Facts π × Ensured G it arguments n π} Facts
-              (clauses.Ensures a.models n)
-              λ π facts h. (facts.0, subst (λ m. clauses.Ensures m n π) (sym facts.1) h))
-        have [ "alive", "thread", "result", "starred", "facts" ] [ "call" ] itself
-        next (r, n)
-
-  -- A starred goal. It may use the facts, and any lifetime that is alive.
-  abbrev pub Exchanges :
-      Lifetime → (Facts : Ends → Type 𝓁) (before after : Assertion) → Type (𝓁 + 1)
-  Exchanges α Facts P Q = (σ : Token) → σ.lifetime ⊑ α → alive σ ∗ observed Facts ∗ P ⇛ alive σ ∗ Q
-
-  abbrev pub with_rest : Assertion → Context → Context
-  with_rest P Γ = record Γ { others = with_hypothesis "rest" P Γ.others }
-
-  abbrev pub with_result : Givens → Stated → (arguments : Later) → Value × Model → Context → Context
-  with_result G it arguments z Γ =
-      with_fact (Ensured G it arguments z.1)
-        (with_operand it.result z.0 (λ _. z.1) (with_operands [] Γ))
+  mod _ (X : Typing) (Γ : Context) {A : Assigned} {s : Stack} {x : ℕ} {name : FunctionRef}
+      {sources : List Operand} (found : List Typed) (G : Givens) (f : ChangingContract)
+      (g : f.function.Generics) (used : Calls G (calls_changing lower_rank f))
+      (roams : MayRoam f.function) (ghost : (instance_at f.function g).callable.Ghost)
+      (under : IsUnder G X Γ) where
+    -- The call itself, once its arguments are in hand.
+    change_with_models :
+        {Δ : Hypotheses} (settles : Bool) (height : ℕ) (σ : Token) (m : Model) (values : Values)
+        (arguments : Later)
+        → let c = (instance_at f.function g).callable in
+          let it = c.stated ghost in
+          let change = f.change S.declarations g in
+          let Ensures = λ (π : Ends).
+            change.Ensures ghost (account_of G.thread) (this_call G π) (arguments π) in
+          MaySettle settles G X
+          → AreMet G.basics
+              (claimed settles G.budget.wanted).is_total
+              (floor_at G (all_alive Γ) height)
+              (instance_at f.function g).constraints
+          → σ.lifetime ⊑ all_alive Γ
+          → none ≡ c.starred
+          → CallsWith X.frame A none
+              (CallTarget.a_function (callee_at f.function S.declarations g))
+              x name sources c
+              (from_values (spread it.parameters values))
+              found
+          → ChangeGoals G Γ c change ghost settles arguments
+          → ((z : Value × Model × Account)
+              → let back =
+                  alive σ
+                  ∗ on_thread (with_account X.thread z.2)
+                  ∗ mean (fleft c.receiver it.parameters values (fown it.result z.1 z.0))
+                  ∗ observed λ π. Γ.Facts π × Ensures π z.1 z.2 in
+                After (activation X) (("call", back) ∷ Δ) ((x, (c.result, z.0)) ∷ A) s)
+          → let passed =
+              observed G.Known
+              ∗ alive σ
+              ∗ on_thread X.thread
+              ∗ mean (farguments c.receiver it.parameters m values)
+              ∗ observed λ π. Γ.Facts π × (arguments π ≡ m) in
+            At (activation X) (("call", passed) ∷ Δ) A (Statement.call x name sources) s
+    change_with_models settles height σ m values arguments may met inside is_plain code goals next =
+        do
+          let c = (instance_at f.function g).callable
+          let it = c.stated ghost
+          let change = f.change S.declarations g
+          let wanted = claimed settles G.budget.wanted
+          let α = all_alive Γ
+          let floor = floor_at G α (suc height)
+          let needs = needs_to_change settles wanted floor
+          let callee = changing_at c change wanted floor settles
+          let before = account_of G.thread
+          let clauses = clauses_from c change wanted floor settles ghost before
+          let this = same_call G X Γ under (suc height) settles may
+          let allowed = may_change G X Γ under (suc height) settles may
+          let Passed = λ (m : Model) (π : Ends). Γ.Facts π × (arguments π ≡ m)
+          let a : Arguments c.Ghost = record { ghost = ghost; models = m; values = values }
+          have [ "call" ] [ "known", "alive", "thread", "arguments", "facts" ] itself
+          have [ "facts" ] [ "facts", "copy" ] (observed_twice (Passed m))
+          have [ "known", "copy" ] [ "requires" ] (
+              observed_from_both {O = clauses.Requires m} G.Known (Passed m) λ π known facts.
+                transport
+                  (λ i.
+                    change.Requires ghost before (this i π) (facts.1 i)
+                    × (wanted.is_total ≡ true → change.IsTotal ghost before (this i π) (facts.1 i))
+                    × AreCovered (change.Allows ghost (this i π) (facts.1 i)) wanted.may
+                    × AllOutlive it.outlives)
+                  (goals.requires π facts.0 known, goals.is_total π facts.0 known,
+                    covered_too G.budget.wanted.may (goals.allowed π facts.0) (G.gives π known).1,
+                    goals.outlives))
+          have [] [ "starred" ] (along mean λ i. frequires* a (is_plain i))
+          let me : Caller callee.contract = record {
+            picked = (a, before);
+            token = σ;
+            thread = X.thread;
+            lasts = ⊑_trans inside (
+                below_every it.lifetimes goals.lasts (
+                  ⊑_meet ⊑_refl (
+                    ⊑_trans (within_token Γ.live Γ.token)
+                      (subst (λ κ. κ ⊑ G.budget.witnesses.during) (λ i. (under i).3) G.lasts))));
+            suits = (allowed.1, allowed.2, λ i. account_of (sym under i).1, goals.serves);
+          }
+          r ←
+              calling (λ v. mean ((changing_spec callee).post me v))
+                [ "alive", "thread", "arguments", "requires", "starred" ] "result" (λ i. (code i).0)
+                directly
+                (by_row found
+                  (called_to_change G.basics f lower_rank g wanted (floor_at G α height) floor
+                    (by_call G (calls_changing lower_rank f) used) roams met settles
+                    (same_floor floor))
+                  me ⦃calm = frees needs.fold X.thread _ _ (offers_enter needs X.thread allowed.1)⦄
+                  (λ i. ((code i).1, X.thread.id)) allowed.0 (give λ i. (code i).2))
+          have [ "result" ] [ "alive", "result" ] itself
+          new ← obtain "result" itself
+          have [ "result" ] [ "thread", "result" ] (mono itself (second _))
+          n ← obtain "result" itself
+          let Gained = λ (call : Ends → ThisCall) (k : Model) (π : Ends).
+              change.Ensures ghost before (call π) k n new
+          have [ "result" ] [ "result", "ensures" ] (mono itself (first _))
+          have [ "facts", "ensures" ] [ "facts" ] (
+              observed_from_both {O = λ π. Γ.Facts π × Gained (this_call G) (arguments π) π}
+                (Passed m) (Gained (call_at wanted (settling_floor settles floor)) m)
+                λ π facts h. (facts.0, transport (λ i. Gained (sym this i) (sym facts.1 i) π) h))
+          have [ "alive", "thread", "result", "facts" ] [ "call" ] itself
+          next (r, n, new)
 
   mod _ {X : Typing} {Γ : Context} {A : Assigned} {s : Stack} {x : ℕ} {name : FunctionRef}
-      {sources : List Operand} {found : List Typed} {target : CallTarget} {c : Callable}
-      {Smaller : Ends → Model → Type 0} (G : Givens)
-      (reach : Reachable G (all_alive Γ) target c Smaller) (ghost : c.Ghost)
+      {sources : List Operand} {found : List Typed} (G : Givens) (f : ChangingContract)
+      (g : f.function.Generics) (used : Calls G (calls_changing lower_rank f))
+      (roams : MayRoam f.function) (ghost : (instance_at f.function g).callable.Ghost)
       (under : IsUnder G X Γ) where
-    -- The operands are the arguments, with the first on top. The result is then the one operand.
-    pub by_invoke :
-        let it = c.stated ghost in
-        let arguments = operand_models Γ.operands in
-        ◌≡◌ {A = Receiver × Name × Requirement c}
-          (as_a_value, operand_types Γ.operands, no_requirement c)
-          (c.receiver, it.parameters, requirement c)
-        → CallsWith X.frame A none target x name sources c
-            (from_values (spread it.parameters (operand_values Γ.operands)))
-            found
-        → CallGoals G Γ it Smaller arguments
-        → ((z : Value × Model)
-            → Past X (with_result G it arguments z Γ) ((x, (c.result, z.0)) ∷ A) s)
-        → Before X Γ A (Statement.call x name sources) s
-    by_invoke form code goals next = record {
+    -- The operands are the arguments. The rest of the function has whatever account the call leaves.
+    pub by_change : (settles : Bool) (height : ℕ)
+        → let c = (instance_at f.function g).callable in
+          let it = c.stated ghost in
+          let change = f.change S.declarations g in
+          let arguments = operand_models Γ.operands in
+          MaySettle settles G X
+          → AreMet G.basics
+              (claimed settles G.budget.wanted).is_total
+              (floor_at G (all_alive Γ) height)
+              (instance_at f.function g).constraints
+          → ◌≡◌ {A = Receiver × Name × Option (Starred c.Ghost)}
+              (as_a_value, operand_types Γ.operands, none)
+              (c.receiver, it.parameters, c.starred)
+          → CallsWith X.frame A none
+              (CallTarget.a_function (callee_at f.function S.declarations g))
+              x name sources c
+              (from_values (spread it.parameters (operand_values Γ.operands)))
+              found
+          → ChangeGoals G Γ c change ghost settles arguments
+          → ((z : Value × Model × Account)
+              → Past
+                  (at_account z.2 X)
+                  (with_fact
+                    (λ π.
+                      change.Ensures ghost
+                        (account_of G.thread)
+                        (this_call G π)
+                        (arguments π)
+                        z.1 z.2)
+                    (with_operand it.result z.0 (λ _. z.1) (with_operands [] Γ)))
+                  ((x, (c.result, z.0)) ∷ A)
+                  s)
+          → Before X Γ A (Statement.call x name sources) s
+    by_change settles height may met form code goals next = record {
       it = λ ended. do
-        let it = c.stated ghost
+        let it = (instance_at f.function g).callable.stated ghost
         let arguments = operand_models Γ.operands
         let values = operand_values Γ.operands
         m ← obtain "operands" (arguments_out Γ.operands)
-        let a : Arguments c.Ghost = record { ghost = ghost; models = m; values = values }
         have [ "operands" ] [ "arguments", "same" ]
             (mono (along mean λ i. farguments (form i).0 (form i).1 m values) itself)
         have [ "facts", "same" ] [ "facts" ] (observed_both Γ.Facts λ π. arguments π ≡ m)
-        have [ "others" ] [ "given", "others" ] (given_out G X Γ under)
-        have [] [ "starred" ] (along mean λ i. (form i).2 a)
+        have [ "others" ] [ "known", "others" ] (known_out G X Γ under)
         have [ "tools" ] [ "alive", "dead" ] itself
         have [ "thread" ] [ "thread" ] (thread_out G X Γ under)
-        have [ "given", "alive", "thread", "arguments", "starred", "facts" ] [ "call" ] itself
+        have [ "known", "alive", "thread", "arguments", "facts" ] [ "call" ] itself
         z ←
-            call_with_models {found = found} G X Γ none (with_atoms Γ.live Γ.token) a arguments
-              reach under tt ⊑_refl code goals
-        have [ "call" ] [ "alive", "thread", "result", "_", "facts" ] itself
-        have [ "thread" ] [ "thread" ] (thread_back G X Γ under)
+            change_with_models X Γ found G f g used roams ghost under settles height
+              (with_atoms Γ.live Γ.token) m values arguments may met ⊑_refl (λ i. (form i).2) code
+              goals
+        have [ "call" ] [ "alive", "thread", "result", "facts" ] itself
         have [ "result" ] [ "operands" ] (
             along mean (sym λ i. fleft (form i).0 it.parameters values (fown it.result z.1 z.0))
-            ⨾ valued_at (λ n. fown it.result n z.0) z.1
+            ⨾ valued_at (λ k. fown it.result k z.0) z.1
             ⨾ alone)
         have [ "alive", "dead" ] [ "tools" ] itself
         going_on (next z) ended itself;
     }
 
-    -- The same with starred clauses. `kept` is what the author keeps of the rest, and the binder also
-    -- has the arguments' models.
-    pub by_invoke* : (kept : (arguments : Model) → Assertion)
-        → let it = c.stated ghost in
-          let arguments = operand_models Γ.operands in
-          let values = operand_values Γ.operands in
-          let picked : Model → Arguments c.Ghost =
-            λ m. record { ghost = ghost; models = m; values = values } in
-          ◌≡◌ {A = Receiver × Name}
-            (as_a_value, operand_types Γ.operands)
-            (c.receiver, it.parameters)
-          → CallsWith X.frame A none target x name sources c
-              (from_values (spread it.parameters values))
-              found
-          → CallGoals G Γ it Smaller arguments
-          → ((m : Model)
-              → Exchanges
-                  (all_alive Γ)
-                  (λ π. Γ.Facts π × (arguments π ≡ m))
-                  (hypothesis "rest" Γ.others)
-                  (mean (frequires* (picked m) c.starred) ∗ kept m))
-          → ((z : (Value × Model) × Model)
-              → Past X
-                  (record (with_result G it arguments z.0 Γ) {
-                    Facts =
-                        λ π. Γ.Facts π × (Ensured G it arguments (z.0).1 π × (arguments π ≡ z.1));
-                    others =
-                        with_hypothesis "rest"
-                          (mean (fensures* (picked z.1) c.starred (z.0).1 (z.0).0) ∗ kept z.1)
-                          Γ.others;
-                  })
-                  ((x, (c.result, (z.0).0)) ∷ A)
-                  s)
-          → Before X Γ A (Statement.call x name sources) s
-    by_invoke* kept form code goals gives next = record {
-      it = λ ended. do
-        let it = c.stated ghost
-        let σ = with_atoms Γ.live Γ.token
-        let arguments = operand_models Γ.operands
-        let values = operand_values Γ.operands
-        m ← obtain "operands" (arguments_out Γ.operands)
-        let a : Arguments c.Ghost = record { ghost = ghost; models = m; values = values }
-        let Same = λ (π : Ends). arguments π ≡ m
-        have [ "operands" ] [ "arguments", "same", "again" ]
-            (mono (along mean λ i. farguments (form i).0 (form i).1 m values) (observed_twice Same))
-        have [ "facts", "same" ] [ "facts", "copy" ] (observed_both Γ.Facts Same ⨾ observed_twice _)
-        have [ "others" ] [ "given", "rest", "others" ]
-            (given_out G X Γ under ⨾ mono itself (take_out [ "rest" ] Γ.others))
-        have [ "tools" ] [ "alive", "dead" ] itself
-        update [ "alive", "copy", "rest" ] [ "alive", "starred", "kept" ] (gives m σ ⊑_refl)
-        have [ "thread" ] [ "thread" ] (thread_out G X Γ under)
-        have [ "given", "alive", "thread", "arguments", "starred", "facts" ] [ "call" ] itself
-        z ←
-            call_with_models {found = found} G X Γ none σ a arguments reach under tt ⊑_refl code
-              goals
-        have [ "call" ] [ "alive", "thread", "result", "starred", "facts" ] itself
-        have [ "thread" ] [ "thread" ] (thread_back G X Γ under)
-        have [ "result" ] [ "operands" ] (
-            along mean (sym λ i. fleft (form i).0 it.parameters values (fown it.result z.1 z.0))
-            ⨾ valued_at (λ n. fown it.result n z.0) z.1
-            ⨾ alone)
-        have [ "facts", "again" ] [ "facts" ] (
-            observed_from_both {O = λ π. Γ.Facts π × (Ensured G it arguments z.1 π × Same π)}
-              (λ π. Γ.Facts π × Ensured G it arguments z.1 π) Same λ _ h e. (h.0, (h.1, e)))
-        have [ "starred", "kept", "others" ] [ "others" ] (
-            assoc' _ _ _
-            ⨾ put_hypothesis "rest" (mean (fensures* a c.starred z.1 z.0) ∗ kept m) Γ.others)
-        have [ "alive", "dead" ] [ "tools" ] itself
-        going_on (next (z, m)) ended itself;
-    }
-
-    -- A drop, or a method that takes `self` in place. The cursor is at that, for any cell that holds a
-    -- T at p, and the operands are the other arguments.
-    pub invoke_on_cell :
-        {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later} {C : Cell} {form : Form C}
-        {H : Skeleton ϝ C form} (T : Name) (p : Pointer) (may_be_pinned : Bool)
-        → ((m : Model) → mean (C.full m) ⊢ mean (cond may_be_pinned fpinned fplace T m p))
-        → room (concrete_of T) p ⊢ mean C.empty
-        → let it = c.stated ghost in
-          let arguments : Later = λ π. pair (v π) (operand_models Γ.operands π) in
-          Free L
+    -- The same for a drop. The cursor is at its place, and the operands stay as they are.
+    pub by_changing_drop :
+        {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later} {T : Name} {p : Pointer}
+        {form : Form (in_memory T p)} {H : Skeleton ϝ (in_memory T p) form}
+        (may_be_pinned settles : Bool) (height : ℕ)
+        → let c = (instance_at f.function g).callable in
+          let it = c.stated ghost in
+          let change = f.change S.declarations g in
+          let arguments : Later = λ π. pair (v π) nil in
+          let Ensures = λ (π : Ends).
+            change.Ensures ghost (account_of G.thread) (this_call G π) (arguments π) in
+          MaySettle settles G X
+          → AreMet G.basics
+              (claimed settles G.budget.wanted).is_total
+              (floor_at G (all_alive Γ) height)
+              (instance_at f.function g).constraints
+          → Free L
           → all_alive Γ ⊑ ϝ
-          → ◌≡◌ {A = Receiver × Name × Requirement c}
-              (in_place may_be_pinned, args T (operand_types Γ.operands), no_requirement c)
-              (c.receiver, it.parameters, requirement c)
-          → CallsWith X.frame A none target x name sources c
-              (from_values (spread it.parameters (next_value (ptr p) (operand_values Γ.operands))))
+          → ◌≡◌ {A = Receiver × Name × Option (Starred c.Ghost)}
+              (in_place may_be_pinned, args T nothing, none)
+              (c.receiver, it.parameters, c.starred)
+          → CallsWith X.frame A none
+              (CallTarget.a_function (callee_at f.function S.declarations g))
+              x name sources c
+              (from_values (spread it.parameters (next_value (ptr p) no_values)))
               found
-          → CallGoals G Γ it Smaller arguments
-          → ((z : Value × Model)
-              → Reached X
-                  (with_result G it arguments z Γ)
+          → ChangeGoals G Γ c change ghost settles arguments
+          → ((z : Value × Model × Account)
+              → Reached
+                  (at_account z.2 X)
+                  (with_fact (λ π. Ensures π z.1 z.2) Γ)
                   to_change route
                   (held_by H moved_out v)
                   ((x, (c.result, z.0)) ∷ A, settled to_go_on s))
           → Reached X Γ to_change route
               (held_by H L v)
               (A, about (to_run (Statement.call x name sources)) s)
-    invoke_on_cell {L} {v} {H} T p may_be_pinned is_full is_empty free in_use shape code goals
-          next =
+    by_changing_drop {L} {v} {T} {p} {H} may_be_pinned settles height may met free in_use shape code
+          goals next =
         record {
           it = λ ended spot. do
             let E = atoms_of Γ ended
             let scope = scope_at spot
-            let it = c.stated ghost
-            let arguments : Later = λ π. pair (v π) (operand_models Γ.operands π)
-            let values = next_value (ptr p) (operand_values Γ.operands)
+            let it = (instance_at f.function g).callable.stated ghost
+            let arguments : Later = λ π. pair (v π) nil
+            let values = next_value (ptr p) no_values
             update [ "tools", "place" ] [ "tools", "place" ]
                 (take_whole H E scope spot.token L v (⊑_trans spot.extends in_use) free)
-            own_model ← obtain "place" itself
-            m ← obtain "operands" (arguments_out Γ.operands)
-            let a : Arguments c.Ghost = record {
-              ghost = ghost;
-              models = pair own_model m;
-              values = values;
-            }
-            have [ "place" ] [ "place", "was", "copy" ]
-                (mono (is_full own_model) (observed_twice _))
-            have [ "operands" ] [ "arguments", "same" ] itself
-            have [ "place", "arguments" ] [ "arguments" ]
-                (along mean λ i. farguments (shape i).0 (shape i).1 a.models values)
-            have [ "facts", "copy", "same" ] [ "facts" ] (
-                mono itself
-                  (ends_as_pair pair v (λ _. own_model) (operand_models Γ.operands) λ _. m)
-                ⨾ observed_both Γ.Facts λ π. arguments π ≡ a.models)
-            have [ "others" ] [ "given", "others" ] (given_out G X Γ under)
-            have [] [ "starred" ] (along mean λ i. (shape i).2 a)
+            m ← obtain "place" itself
+            have [ "place" ] [ "arguments", "was", "same" ] (
+                mono
+                  (as_receiver T p may_be_pinned m
+                    ⨾ alone
+                    ⨾ along mean λ i. farguments (shape i).0 (shape i).1 (pair m nil) values)
+                  (observed_twice _))
+            have [ "facts", "same" ] [ "facts" ] (
+                observed_from_both {O = λ π. Γ.Facts π × (arguments π ≡ pair m nil)} Γ.Facts
+                  (λ π. v π ≡ m) λ _ facts e. (facts, λ i. pair (e i) nil))
+            have [ "others" ] [ "known", "others" ] (known_out G X Γ under)
             have [ "tools" ] [ "alive", "dead" ] itself
             have [ "thread" ] [ "thread" ] (thread_out G X Γ under)
-            have [ "given", "alive", "thread", "arguments", "starred", "facts" ] [ "call" ] itself
+            have [ "known", "alive", "thread", "arguments", "facts" ] [ "call" ] itself
             z ←
-                call_with_models {found = found} G X Γ none spot.token a arguments reach under tt
-                  spot.extends code goals
-            have [ "call" ] [ "alive", "thread", "result", "_", "facts" ] itself
-            have [ "thread" ] [ "thread" ] (thread_back G X Γ under)
-            have [ "result" ] [ "room", "operands" ] (
+                change_with_models X Γ found G f g used roams ghost under settles height spot.token
+                  (pair m nil) values arguments may met spot.extends (λ i. (shape i).2) code goals
+            have [ "call" ] [ "alive", "thread", "result", "facts" ] itself
+            have [ "result" ] [ "room" ] (
                 along mean (sym λ i. fleft (shape i).0 (shape i).1 values (fown it.result z.1 z.0))
-                ⨾ mono is_empty (valued_at (λ n. fown it.result n z.0) z.1 ⨾ alone))
-            update [ "room", "was" ] [ "place" ] (put_empty H E scope v own_model)
+                ⨾ first _)
+            update [ "room", "was" ] [ "place" ] (put_empty H E scope v m)
             have [ "alive", "dead" ] [ "tools" ] itself
             staying (next z) ended spot itself;
         }
 
-  -- For `invoke_on_cell`, at a place that isn't pinned.
-  pub as_receiver : (T : Name) (p : Pointer) (may_be_pinned : Bool) (m : Model)
-      → place T m p ⊢ mean (cond may_be_pinned fpinned fplace T m p)
-  as_receiver T p true m = on_left _
-  as_receiver T p false m = itself
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- ---- Being one
 
-  pub invoke_in_place :
-      {X : Typing} {Γ : Context} {A : Assigned} {s : Stack} {x : ℕ} {name : FunctionRef}
-      {sources : List Operand} {found : List Typed} {target : CallTarget} {c : Callable}
-      {Smaller : Ends → Model → Type 0} {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later}
-      {T : Name} {p : Pointer} {form : Form (in_memory T p)} {H : Skeleton ϝ (in_memory T p) form}
-      {may_be_pinned : Bool} (G : Givens)
-      → Reachable G (all_alive Γ) target c Smaller
-      → (ghost : c.Ghost) → IsUnder G X Γ
-      → let it = c.stated ghost in
-        let arguments : Later = λ π. pair (v π) (operand_models Γ.operands π) in
-        Free L
-        → all_alive Γ ⊑ ϝ
-        → ◌≡◌ {A = Receiver × Name × Requirement c}
-            (in_place may_be_pinned, args T (operand_types Γ.operands), no_requirement c)
-            (c.receiver, it.parameters, requirement c)
-        → CallsWith X.frame A none target x name sources c
-            (from_values (spread it.parameters (next_value (ptr p) (operand_values Γ.operands))))
-            found
-        → CallGoals G Γ it Smaller arguments
-        → ((z : Value × Model)
-            → Reached X
-                (with_result G it arguments z Γ)
-                to_change route
-                (held_by H moved_out v)
-                ((x, (c.result, z.0)) ∷ A, settled to_go_on s))
-        → Reached X Γ to_change route
-            (held_by H L v)
-            (A, about (to_run (Statement.call x name sources)) s)
-  invoke_in_place {found} {T} {p} {H} {may_be_pinned} G reach ghost under =
-      invoke_on_cell {found = found} G reach ghost under {H = H} T p may_be_pinned
-        (as_receiver T p may_be_pinned) itself
+  -- The entry's thread owes nothing. The debts that the function is called with are in `first_account`.
+  pub record ChangeEntry (subject : ChangeSubject) : Type (𝓁 + 1) where
+    pub entry : Entry (subject_of subject)
+    pub fold : Fold
+    pub claims_less :
+        ClaimsLess fold
+          (needs_for (record entry.budget.wanted { is_total = true }) (own_floor entry.budget)).fold
+    pub is_wanted : IsTotal fold → entry.budget.wanted.is_total ≡ true
+    pub levels : AllFrom (suc entry.budget.witnesses.level) entry.generics.1.owes
 
-  -- The operands stay as they are, so `*r = value` is this and then `by_write`.
-  pub drop_in_place :
-      {X : Typing} {Γ : Context} {A : Assigned} {s : Stack} {x : ℕ} {name : FunctionRef}
-      {sources : List Operand} {found : List Typed} {target : CallTarget} {c : Callable}
-      {Smaller : Ends → Model → Type 0} {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later}
-      {T : Name} {p : Pointer} {form : Form (in_memory T p)} {H : Skeleton ϝ (in_memory T p) form}
-      {may_be_pinned : Bool} (G : Givens)
-      → Reachable G (all_alive Γ) target c Smaller
-      → (ghost : c.Ghost) → IsUnder G X Γ
-      → let it = c.stated ghost in
-        let arguments : Later = λ π. pair (v π) nil in
-        Free L
-        → all_alive Γ ⊑ ϝ
-        → ◌≡◌ {A = Receiver × Name × Requirement c}
-            (in_place may_be_pinned, args T nothing, no_requirement c)
-            (c.receiver, it.parameters, requirement c)
-        → CallsWith X.frame A none target x name sources c
-            (from_values (spread it.parameters (next_value (ptr p) no_values)))
-            found
-        → CallGoals G Γ it Smaller arguments
-        → ((z : Value × Model)
-            → Reached X
-                (with_fact (Ensured G it arguments z.1) Γ)
-                to_change route
-                (held_by H moved_out v)
-                ((x, (c.result, z.0)) ∷ A, settled to_go_on s))
-        → Reached X Γ to_change route
-            (held_by H L v)
-            (A, about (to_run (Statement.call x name sources)) s)
-  drop_in_place {X} {Γ} {found} {route} {H} G reach ghost under free in_use shape code goals next =
-      let Δ : Context = record Γ {
-        operands = [];
-        others = ("operands", mean (foperands Γ.operands)) ∷ Γ.others;
-      } in
-      record {
-        it = λ ended spot. do
-          have [ "operands", "others" ] [ "others" ] itself
-          have [] [ "operands" ] itself
-          staying
-              (invoke_in_place {X = X} {Γ = Δ} {found = found} {route = route} {H = H} G reach ghost
-                under free in_use shape code
-                (record {
-                  lasts = goals.lasts;
-                  outlives = goals.outlives;
-                  requires = goals.requires;
-                  is_total = goals.is_total;
-                  allowed = goals.allowed;
-                  smaller = goals.smaller;
-                })
-                λ z. record {
-                  it = λ ended_now spot_now. do
-                    have [ "operands", "others" ] [ "operands", "others" ] (second _)
-                    staying (next z) ended_now spot_now itself;
-                })
-              ended spot itself;
-      }
+  mod _ {subject : ChangeSubject} (it : ChangeEntry subject) where
+    abbrev pub first_account : Account
+    first_account = it.entry.generics.1
 
-  -- The place's address goes into a local of either pointer type, from which the call passes it.
-  pub address_for_call :
-      {X : Typing} {Γ : Context} {A : Assigned} {s : Stack} {x : ℕ} {source : Place} {d : Concrete}
-      {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later} {T : Name} {p : Pointer}
-      {form : Form (in_memory T p)} {H : Skeleton ϝ (in_memory T p) form}
-      → Free L
-      → all_alive Γ ⊑ ϝ
-      → Addresses X.frame A x source d (concrete_of T) p
-      → local_value ((x, (d, ptr p)) ∷ A) x ≡ some (d, ptr p)
-      → Plain
-          (Reached X Γ to_change route
-            (held_by H clean v)
-            ((x, (non_null_type, ptr p)) ∷ (x, (d, ptr p)) ∷ A, settled to_go_on s))
-          (Reached X Γ to_change route
-            (held_by H L v)
-            (A, about (to_run (assign x (address_of source))) s))
-  address_for_call {X} {Γ} {A} {x} {d} {L} {v} {T} {p} {H} free in_use code is_set = record {
-    run = λ next. record {
-      it = λ ended spot. do
-        let E = atoms_of Γ ended
-        let scope = scope_at spot
-        update [ "tools", "place" ] [ "tools", "place" ]
-            (take_whole H E scope spot.token L v (⊑_trans spot.extends in_use) free)
-        m ← obtain "place" itself
-        is_place ←
-            learn [ "place" ]
-              (first _ ⨾ for_each λ r. first _ ⨾ points_place (concrete_of T) whole p r)
-        addressing_part (λ i. (code i).0) (λ i. (code i).1) (place_non_null is_place)
-        retyping {c = d} {v = ptr p} x is_set λ _. place_non_null is_place
-        update [ "place" ] [ "place" ] (put_whole H E scope v m)
-        staying next ended spot itself;
-    };
-  }
+    abbrev pub OwnEnsures : Ends → (result : Model) (after : Account) → Type 𝓁
+    OwnEnsures π =
+        (subject.contract.change S.declarations it.entry.generics.0).Ensures
+          it.entry.arguments.ghost first_account (own_call it.entry π) it.entry.arguments.models
+
+    abbrev pub fleaving : Value → Formula
+    fleaving v =
+        let a = it.entry.arguments in
+        let c = (own_instance it.entry).callable in
+        let clauses = own_clauses it.entry in
+        fsome Account λ new.
+          fthread (with_account it.entry.thread new)
+          ⋆ ftrue
+          ⋆ fsome Model λ m.
+            fleft c.receiver clauses.parameters a.values (fown clauses.result m v)
+            ⋆ fobservation (λ π. OwnEnsures π m new)
+            ⋆ fensures* a c.starred m v
+
+    abbrev pub change_typing : ⦃B : HasBuiltins⦄ → Typing
+    change_typing =
+        at_account first_account
+          (record (typing_of it.entry) { fold = it.fold; returned = emp; post = fleaving })
+
+    abbrev pub ChangeStarts : ⦃B : HasBuiltins⦄ → Type (𝓁 + 2)
+    ChangeStarts =
+        Past change_typing (first_context it.entry) (first_locals it.entry)
+          (before_body subject.mir.body in_function)
+
+    pub by_change_result* :
+        ⦃B : HasBuiltins⦄ {Γ : Context} {A : Assigned} {r : Value} {v : Later} (after : Account)
+        → IsReturning it.entry Γ r v
+        → Shows Γ (λ π. OwnEnsures π (v π) after)
+        → ((m : Model)
+            → Exchanges
+                (all_alive Γ)
+                (λ π. Γ.Facts π × (v π ≡ m))
+                (hypothesis "rest" (remove "receiver" Γ.others))
+                (mean (fensures* it.entry.arguments (own_instance it.entry).callable.starred m r)))
+        → Derivation (at_account after change_typing) Γ (A, about (to_return r) in_function)
+    by_change_result* {Γ} {r} {v} after ending ensures gives = record {
+      it = λ ended. do
+        let a = it.entry.arguments
+        let c = (own_instance it.entry).callable
+        let clauses = own_clauses it.entry
+        m ← obtain "operands" (along (λ all. mean (foperands all)) (λ i. (ending i).0) ⨾ first _)
+        let Facts = λ (π : Ends). Γ.Facts π × (v π ≡ m)
+        have [ "operands" ] [ "value", "same" ] itself
+        have [ "facts", "same" ] [ "facts", "copy" ]
+            (observed_both Γ.Facts (λ π. v π ≡ m) ⨾ observed_twice Facts)
+        have [ "others" ] [ "receiver", "rest" ]
+            (take_out [ "receiver", "rest" ] Γ.others ⨾ first _)
+        have [ "tools" ] [ "alive" ] (first _)
+        update [ "alive", "copy", "rest" ] [ "alive", "starred" ]
+            (gives m (with_atoms Γ.live Γ.token) ⊑_refl)
+        have [ "alive", "reserves" ] [ "alive" ] (whole_token Γ.most_guards λ j. (ending j).1)
+        have [ "receiver", "value" ] [ "value" ] (
+            mono (along (λ (P : Assertion). P) λ i. (ending i).2) itself
+            ⨾ left_in c.receiver clauses.parameters a.values (fown clauses.result m r))
+        have [ "facts" ] [ "facts" ] (
+            observed_mono {P = Facts} {Q = λ π. OwnEnsures π m after}
+              λ π h. subst (λ n. OwnEnsures π n after) h.1 (ensures π h.0))
+        finishing [ "alive", "thread", "value", "facts", "starred" ] (
+            mono itself (
+              add_emp
+              ⨾ mono itself
+                  (choosing _ after (mono itself (add_emp ⨾ mono itself (choosing _ m itself))))));
+    }
+
+  pub record ChangeProof (subject : ChangeSubject) : Type (𝓁 + 2) where
+    pub it : ⦃B : HasBuiltins⦄ (e : ChangeEntry subject) → ChangeStarts e
+
+  abbrev IsChanging : (subject : ChangeSubject)
+      → Budget
+      → subject.contract.function.Generics
+      → (settles : Bool) → Type (𝓁 + 2)
+  IsChanging subject B g settles =
+      let it = instance_at subject.contract.function g in
+      Implements subject.mir it.generic_args (
+        changing_spec (
+          changing_at it.callable (subject.contract.change S.declarations g) B.wanted (own_floor B)
+            settles))
+
+  by_exact_entry : (subject : ChangeSubject)
+      → ((p : Premises (subject_of subject)) → FitsMir (subject_of subject) p.generics)
+      → ChangeProof subject
+      → (G : Basics) (B : Budget) (g : subject.contract.function.Generics)
+      → UsesHold G B.callees subject.uses
+      → AreMet G B.wanted.is_total B.witnesses (instance_at subject.contract.function g).constraints
+      → MayRoam subject.contract.function
+      → IsExact B.wanted.is_total B.witnesses
+      → (settles : Bool) → IsChanging subject B g settles
+  by_exact_entry subject fits body G budget g uses met roams is_exact settles caller passed
+        well_typed =
+      let f = subject.contract in
+      let it = instance_at f.function g in
+      let c = it.callable in
+      let change = f.change S.declarations g in
+      let floor = own_floor budget in
+      let witnesses = settling_floor settles budget.witnesses in
+      let callee = changing_at c change budget.wanted floor settles in
+      let premises = λ (before : Account).
+        let p : Premises (subject_of subject) = record {
+          basics = G;
+          budget = record budget {
+            witnesses = witnesses;
+            is_enough = budget.is_enough;
+            is_deep =
+                deep_if_settling settles (suc budget.callees) budget.witnesses.depth budget.is_deep;
+          };
+          generics = (g, before);
+          uses_hold = uses;
+          met =
+              all_met_above G budget.wanted.is_total it.constraints
+                (below_settling settles budget.witnesses) met;
+          roams = roams;
+        } in
+        p in
+      let D = S.declarations in
+      let terms = subject.mir.generics.terms in
+      let start = map some it.generic_args in
+      let small = small_count ⦃B = G.runtime.builtins⦄ in
+      let real = add_terms D.target (part_of D D.limits.max_type_depth) terms start in
+      let is_real : instantiate D subject.mir.generics it.generic_args ≡ some real =
+        λ i. only_if ((fits (premises caller.picked.1)).0 i) real in
+      (if_terms_exist subject.mir it.generic_args (changing_spec callee) is_real
+          λ exist z arguments typed.
+            let shape = fits (premises z.picked.1) in
+            let has_terms : real ≡ environment_of (subject_of subject) (g, z.picked.1) =
+              as_stated small (subject.terms g) terms start
+                (if_all_exist small (subject.terms g) terms start shape.2 exist) in
+            let found : instantiate D subject.mir.generics it.generic_args
+                ≡ some (environment_of (subject_of subject) (g, z.picked.1)) =
+              is_real ∙ ap some has_terms in
+            if_call_starts subject.mir it.generic_args (changing_spec callee) found shape.1 z
+              arguments typed
+              λ starts.
+                weaken
+                  (implementing_with subject.mir it.generic_args callee.contract
+                    (λ picked t v. ftrue ⋆ fchanged callee picked t v)
+                    (known_by G budget.callees subject.uses uses) found shape.1
+                    (λ picked τ t lasts suits. do
+                      let (a, before) = picked
+                      let its = entering_by budget.wanted settles floor t suits.0
+                      let clauses = clauses_from c change budget.wanted floor settles a.ghost before
+                      let Requires = clauses.Requires a.models
+                      have [ "pre" ] [ "arguments", "requires", "rest" ] itself
+                      somehow ← learn [ "requires" ] (observed_possible Requires)
+                      let e : Entry (subject_of subject) = record {
+                        premises = premises before;
+                        arguments = a;
+                        token = τ;
+                        lasts = lasts;
+                        outlives = (somehow.1).3;
+                        may_be_total = λ is_total.
+                            (call_at budget.wanted witnesses somehow.0, somehow.1.1 is_total);
+                        thread = record t { owes = [] };
+                        offers = its.offers;
+                        is_exact =
+                            exact_settling budget.wanted.is_total settles budget.witnesses is_exact;
+                        starts = starts;
+                        has_terms = has_terms;
+                      }
+                      let entry : ChangeEntry subject = record {
+                        entry = e;
+                        fold = (needs_to_change settles budget.wanted floor).fold;
+                        claims_less = claims_less_settling budget.wanted settles floor;
+                        is_wanted = its.is_wanted;
+                        levels =
+                            subst (λ (now : Account). AllFrom (suc floor.level) now.owes) suits.2
+                              (owes_above (ranked_as settles budget.wanted)
+                                (settling_floor settles floor) floor.level t its.ranked λ _. omega);
+                      }
+                      have [ "thread" ] [ "thread" ]
+                          (along (λ now. on_thread (with_account t now)) suits.2)
+                      have [ "requires" ] [ "facts", "given" ] (
+                          observed_twice Requires
+                          ⨾ mono
+                              (observed_mono
+                                {Q = λ π. (own_clauses e).Requires (own_call e π) a.models}
+                                λ _ h. h.0)
+                              (observed_mono {Q = Given (givens e)}
+                                λ π h. (λ is_total. (h.1 is_total, omega), h.2)))
+                      have [ "arguments", "rest", "given" ] [ "operands", "others" ] (
+                          mono itself (mono itself alone)
+                          ⨾ arguments_in ⦃B = G.runtime.builtins⦄ c.receiver clauses.parameters
+                              a.models a.values
+                              (base_others (givens e) (mean (frequires* a c.starred))))
+                      have [ "alive" ] [ "tools", "reserves" ] (starting_tools _)
+                      have [] [ "variables" ] itself
+                      going_on ⦃B = G.runtime.builtins⦄ (body.it ⦃B = G.runtime.builtins⦄ entry) []
+                          itself)
+                    z arguments typed)
+                  λ _. for_each λ has_type. mono itself (second _) ⨾ give has_type)
+        caller passed well_typed
+
+  pub by_change_entry : (subject : ChangeSubject)
+      → ((p : Premises (subject_of subject)) → FitsMir (subject_of subject) p.generics)
+      → ChangeProof subject
+      → ChangingGoal subject.uses subject.mir subject.contract
+  by_change_entry subject fits body G B g uses met roams settles =
+      let all = (instance_at subject.contract.function g).constraints in
+      (elim B.wanted.is_total
+          as (λ b. AreMet G b B.witnesses all → IsChanging subject (asking b B) g settles) [
+            | true ↦ λ h.
+                by_exact_entry subject fits body G (asking true B) g uses h roams
+                  (within_refl B.witnesses.alive, refl) settles
+            | false ↦ λ h.
+                let each =
+                  by_exact_entry subject fits body G (with_all_alive B) g uses
+                    (all_met_above G false all (below_settling true B.witnesses) h) roams
+                    (refl, refl) in
+                elim settles as (IsChanging subject (asking false B) g) [
+                  | true ↦ each true
+                  | false ↦ each false
+                ]
+          ])
+        met

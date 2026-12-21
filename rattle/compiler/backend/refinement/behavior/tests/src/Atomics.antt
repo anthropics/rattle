@@ -1,188 +1,255 @@
--- Any atomic operation on a cell, in terms of the first two cells' messages.
+-- Programs whose memory is three static `u32`s, wherever the machine puts them.
 
-from Prim.Native.Nat use ℕ
-from RattleBehaviorTests.Cells use
-    Cell, Places, all_holding, first_cell, first_world, four_bytes, held_in, holds_at_first,
-    loads_cell, pointer_of, second_cell, stores_cell, with_cell
-from RattleBehaviorTests.Sketches use
-    NeverRaces, Scene, after_write, atomic_on, location_of, messages_of, recorded, records,
-    still_never_races, world_of
-from RattleDenotation.Operations use AtomicAnswer, AtomicOp, atomic
-from RattleDenotation.Platform use Event
-from RattleLanguage.Bytes use Bytes, digits, overwrite, range, read_number
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use acquire_release
-from RattleLanguage.Target use little_endian, x86_64
-from RattleLanguage.Value use no_provenance
-from RattleMachine.History use
-    History, Message, View, empty_history, insert_message, learn, message_at_age, messages_at,
-    set_messages
-from RattleMachine.Machine use is_asleep
-from RattleMachine.World use
-    World, atomic_answer, may_write, needs_a_number, perform, reads, written
-from RattleMemory.Memory use Memory, ThreadId, store_bytes
-from RattleMemory.Result use Result, done, require, ◌>>=◌, ◌>>◌
-from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌-◌, ◌<◌
+from Prim.Native.String use String
+from RattleBehavior.Behavior use Source
+from RattleBehaviorTests.Next use Holds, holds_then, if_possible, is_done, is_impossible
+from RattleBehaviorTests.OneCall use main, roomy
+from RattleDenotation.Platform use SystemCall
+from RattleLanguage.Bytes use Bytes, end_of, from_offset, in_range, is_inside, overwrite, range
+from RattleLanguage.MemoryOp use find_static
+from RattleLanguage.Options use all, bind
+from RattleLanguage.Proofs.Bytes use overwrite_inside
+from RattleLanguage.Syntax use FunctionId, Static, Ty, scalar_constant, u32
+from RattleLanguage.Target use address_space, x86_64
+from RattleLanguage.Value use BlockId, Pointer, uninit
+from RattleMachine.History use empty_history
+use RattleMachine.Machine
+from RattleMachine.Machine use State, running
+from RattleMachine.Thread use Computation, new_thread
+from RattleMachine.World use World, perform_plain
+from RattleMemory.Memory use
+    Block, Memory, ThreadId, access, allocate, holds_static, is_clear_of, load_bytes, new_block,
+    pointer_into, static, store_bytes, write_block
+from RattleMemory.Result use Result, done, require, ◌>>=◌
+from RattleMemory.ThreadLocals use cleanup
+from native.Bool use eqb, ltb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-abbrev pub first_message : Message
-first_message = record {
-  access = 0;
-  bytes = four_bytes (digits 0 no_provenance);
-  view = λ _. false;
-  is_update = false;
+pub data Cell : Type 0 where
+  first_cell second_cell third_cell : Cell
+
+abbrev pub id_of : Cell → ℕ
+id_of first_cell = 0
+id_of second_cell = 1
+id_of third_cell = 2
+
+abbrev pub each_cell : {A : Type 0} → (Cell → A) → List A
+each_cell f = [ f first_cell, f second_cell, f third_cell ]
+
+abbrev pub with_cell : {A : Type 0} → (Cell → A) → Cell → A → Cell → A
+with_cell old cell new other = cond (eqb (id_of other) (id_of cell)) new (old other)
+
+abbrev pub with_cells :
+    (initial : ℕ) → (String → Option SystemCall) → (FunctionId → Computation) → Source
+with_cells initial platform trees = record {
+  program = record {
+    declarations = record {
+      target = x86_64;
+      limits = record { max_type_depth = 0 };
+      types = λ _. none;
+      impls = λ _. none;
+      thread_locals = λ _. none;
+      any_trait = 0;
+    };
+    functions = λ _. none;
+    statics = each_cell {A = Static} λ cell. record {
+      id = id_of cell;
+      terms = [];
+      type = Ty.int u32;
+      initial = scalar_constant (Ty.int u32) initial;
+      writable = true;
+    };
+    system_calls = platform;
+    foreign = λ id _ _. trees id;
+  };
+  main = main;
+  config = roomy;
 }
 
+abbrev pub four_bytes : Bytes → Bytes
+four_bytes bytes = overwrite (range 0 4) bytes λ _. uninit
+
+pub record Places : Type 0 where
+  pub address : Cell → ℕ
+  pub is_aligned : (cell : Cell) → eqb (address cell % 4) 0 ≡ true
+
 mod _ (places : Places) where
-  -- Nobody is asleep.
-  abbrev pub calm : Scene places → List Event → World
-  calm scene trace = record (world_of places scene) { sleepers = []; trace = trace }
+  abbrev pub pointer_of : Cell → Pointer
+  pointer_of cell = pointer_into (id_of cell) (places.address cell)
 
-  pub data Has (firsts seconds : List Message) (trace : List Event) : World → Type 0 where
-    has : (scene : Scene places)
-        → messages_of places scene.contents scene.history first_cell ≡ firsts
-        → messages_of places scene.contents scene.history second_cell ≡ seconds
-        → Has firsts seconds trace (calm scene trace)
+  abbrev pub memory_of : (contents : Cell → Bytes) → Memory
+  memory_of contents =
+      each_cell
+        λ cell. new_block (static (id_of cell)) (range (places.address cell) 4) (contents cell)
 
-  pub has_at_first :
-      Has [ first_message ] [ first_message ] [] (first_world places (digits 0 no_provenance))
-  has_at_first =
-      let zeros = digits 0 no_provenance in
-      has
-        (record {
-          contents = all_holding places zeros;
-          history = empty_history;
-          sleeper = none;
-          trace = [];
-          never_races = λ _ _ _. refl;
-        })
-        (λ i. [ record first_message { bytes = holds_at_first places zeros first_cell i } ])
-        λ i. [ record first_message { bytes = holds_at_first places zeros second_cell i } ]
+  abbrev pub held_in : (contents : Cell → Bytes) → Cell → Bytes
+  held_in contents cell = four_bytes (from_offset (places.address cell) (contents cell))
 
-  pub all_are_awake : {firsts seconds : List Message} {trace : List Event} {world : World}
-      → Has firsts seconds trace world
-      → ((id : ThreadId) → is_asleep world id ≡ false) × (trace ≡ world.trace)
-  all_are_awake (has _ _ _) = (λ _. refl, refl)
+  abbrev pub all_holding : Bytes → Cell → Bytes
+  all_holding bytes cell = overwrite (range (places.address cell) 4) bytes λ _. uninit
 
-  pub still_calm : (acquires : Bool) (me : ThreadId) (view : View) (history : History)
-      → NeverRaces places history.accesses
-      → NeverRaces places (cond acquires (learn me view history) history).accesses
-  still_calm true _ _ _ holds = holds
-  still_calm false _ _ _ holds = holds
+  abbrev pub first_world : Bytes → World
+  first_world bytes = record {
+    memory = memory_of (all_holding bytes);
+    history = empty_history;
+    sleepers = [];
+    trace = [];
+  }
 
-  mod _ (me : ThreadId) (o : AtomicOp) (cell : Cell) (age : ℕ) (scene : Scene places) where
-    abbrev pub acquired : (found : Message) → History
-    acquired found = cond (reads o) (learn me found.view scene.history) scene.history
+  is_whole : (cell : Cell)
+      → is_inside (range (places.address cell) 4) (range (places.address cell) 4) ≡ true
+  is_whole cell = grind_qf
 
-    abbrev pub having_accessed : (found : Message) (writes : Bool) → Scene places
-    having_accessed found writes = record scene {
-      history = recorded places me (atomic_on places cell writes) (acquired found);
-      never_races =
-          still_never_races places (acquired found).accesses cell writes
-            (still_calm (reads o) me found.view scene.history scene.never_races);
-    }
+  finds_block : (contents : Cell → Bytes) (cell : Cell)
+      → access (memory_of contents) (pointer_of cell) 4
+        ≡ done (id_of cell,
+            new_block (static (id_of cell)) (range (places.address cell) 4) (contents cell))
+  finds_block _ first_cell = rw (is_whole first_cell)
+  finds_block _ second_cell = rw (is_whole second_cell)
+  finds_block _ third_cell = rw (is_whole third_cell)
 
-    abbrev pub new_message : (found : Message) → Bytes → Message
-    new_message found bytes = record {
-      access = length scene.history.accesses;
-      bytes = four_bytes bytes;
-      view = (having_accessed found true).history.views me;
-      is_update = reads o;
-    }
+  pub loads_cell : (contents : Cell → Bytes) (cell : Cell) (align : ℕ)
+      → eqb (places.address cell % align) 0 ≡ true
+      → load_bytes (memory_of contents) (pointer_of cell) 4 align ≡ done (held_in contents cell)
+  loads_cell contents cell _ aligned = λ i. require (aligned i) >>= λ _.
+      finds_block contents cell i >>= λ found.
+      done (four_bytes (from_offset (places.address cell) found.1.contents))
 
-    abbrev pub left_in_cell : Bytes → Bytes
-    left_in_cell bytes =
-        overwrite (range (places.address cell) 4)
-          (cond (eqb age 0) bytes (held_in places scene.contents cell)) (scene.contents cell)
+  pub stores_cell : (contents : Cell → Bytes) (cell : Cell) (new : Bytes)
+      → store_bytes (memory_of contents) (pointer_of cell) 4 4 new
+        ≡ done (memory_of (
+            with_cell contents cell
+              (overwrite (range (places.address cell) 4) new (contents cell))))
+  stores_cell contents cell new =
+      let writing = λ (own : Cell). write_block (memory_of contents) (pointer_of own) 4 new in
+      let checked : store_bytes (memory_of contents) (pointer_of cell) 4 4 new
+          ≡ writing cell (id_of cell,
+              new_block (static (id_of cell)) (range (places.address cell) 4) (contents cell)) =
+        λ i. require (places.is_aligned cell i) >>= λ _.
+        finds_block contents cell i >>= writing cell in
+      checked
+      ∙ elim cell
+          as (λ own.
+            writing own (id_of own,
+              new_block (static (id_of own)) (range (places.address own) 4) (contents own))
+            ≡ done (memory_of (
+                with_cell contents own
+                  (overwrite (range (places.address own) 4) new (contents own))))) [
+                    | first_cell ↦ refl
+                    | _ ↦ refl
+                  ]
 
-    abbrev pub having_written : (found : Message) → Bytes → List Message → Scene places
-    having_written found bytes messages = record scene {
-      contents = with_cell scene.contents cell (left_in_cell bytes);
-      history =
-          set_messages (location_of places cell) messages (having_accessed found true).history;
-      never_races = (having_accessed found true).never_races;
-    }
+  pub finds_cell :
+      {Then : Pointer × World → Type 0} (world : World) (contents : Cell → Bytes) (me : ThreadId)
+      (cell : Cell)
+      → Then (pointer_of cell, record world { memory = memory_of contents })
+      → Holds Then (
+          perform_plain x86_64 me
+            (find_static (id_of cell))
+            tt
+            (record world { memory = memory_of contents }))
+  finds_cell _ _ _ first_cell holds = is_done holds
+  finds_cell _ _ _ _ holds = is_done holds
 
-    pub messages_after :
-        (found : Message) (bytes : Bytes) (newest : Message) (older : List Message) (other : Cell)
-        → let after = having_written found bytes (newest ∷ older) in
-          messages_of places after.contents after.history other
-          ≡ with_cell (messages_of places scene.contents scene.history) cell (newest ∷ older) other
-    messages_after found bytes newest older other =
-        let same : (acquires : Bool)
-            → messages_of places scene.contents
-                (cond acquires (learn me found.view scene.history) scene.history)
-              ≡ messages_of places scene.contents scene.history =
-          elim [ true ↦ refl | false ↦ refl ] in
-        after_write places me scene.contents (acquired found) (left_in_cell bytes) newest older cell
-          other
-        ∙ ap (λ old. with_cell old cell (newest ∷ older) other) (same (reads o))
+  pub no_thread_locals : (contents : Cell → Bytes) (me : ThreadId) (id : BlockId)
+      → none ≡ bind (get_elem? (memory_of contents) id) (cleanup me id)
+  no_thread_locals _ _ (suc (suc (suc _))) = refl
+  no_thread_locals _ _ _ = refl
 
-    abbrev pub once_found :
-        List Event → List Message → (found : Message) → Option Bytes → Result (Bytes × World)
-    once_found trace messages found new = elim new [
-      | none ↦ done (found.bytes, calm (having_accessed found false) trace)
-      | some bytes ↦ insert_message found age messages >>= λ _.
-          insert_message (new_message found bytes) age messages >>= λ inserted.
-          done (found.bytes, calm (having_written found bytes inserted) trace)
-    ]
+  pub holds_at_first :
+      (bytes : Bytes) (cell : Cell) → held_in (all_holding bytes) cell ≡ four_bytes bytes
+  holds_at_first bytes cell = λ i index. at_index index (in_range (range 0 4) index) refl i
+    where
+      at_index : (index : ℕ) (is_in : Bool)
+          → in_range (range 0 4) index ≡ is_in
+          → held_in (all_holding bytes) cell index ≡ four_bytes bytes index
+      at_index _ false outside = rw outside
+      at_index index true inside =
+          let less : index - 0 < 4 = grind_qf only inside in
+          rw inside
+            (overwrite_inside (range (places.address cell) 4) bytes (λ _. uninit) (index - 0) less)
 
-    abbrev pub on_messages : List Event → List Message → Result (AtomicAnswer o × World)
-    on_messages trace messages =
-        (message_at_age (scene.history.views me) age messages >>= λ found.
-        require (not (needs_a_number o) || is_some (read_number little_endian 4 found.bytes))
-        >> once_found trace messages found (written little_endian o 4 found.bytes))
-        >>= λ result. done (atomic_answer o result.0, result.1)
+allocates : (new : Block) (memory : Memory)
+    → Holds
+        (λ (result : Pointer × Memory).
+          (memory ++ [ new ] ≡ result.1) × (eqb (new.addresses.start % 4) 0 ≡ true))
+        (allocate x86_64 new 4 memory)
+allocates new memory =
+    holds_then _ (if_possible (ltb 0 new.addresses.start && eqb (new.addresses.start % 4) 0))
+      λ _ aligned.
+        holds_then _ (if_possible (ltb (end_of new.addresses) (address_space x86_64))) λ _ _.
+          holds_then _ (if_possible (all (is_clear_of new.addresses) memory))
+            λ _ _. is_done (refl, grind_qf only aligned)
 
-    -- It can't be misaligned, out of bounds or a race.
-    pub performs_on_cell : (trace : List Event) (messages : List Message)
-        → messages_of places scene.contents scene.history cell ≡ messages
-        → perform x86_64 me
-            (atomic acquire_release o (pointer_of places cell) 4)
-            age
-            (calm scene trace)
-          ≡ on_messages trace messages
-    performs_on_cell trace _ same =
-        let world = calm scene trace in
-        let recording = λ (found : Message) (writes : Bool).
-          records places me cell writes (acquired found)
-            (still_calm (reads o) me found.view scene.history scene.never_races) in
-        let is_writable : (current : Bytes) (writes : Bool)
-            → (memory : Memory) × (cond writes
-                  (store_bytes world.memory (pointer_of places cell) 4 4 current)
-                  (done world.memory)
-                ≡ done memory) =
-          λ current. elim [
-            | true ↦ (_, stores_cell places scene.contents cell current)
-            | false ↦ (_, refl)
-          ] in
-        let simplified : perform x86_64 me (atomic acquire_release o (pointer_of places cell) 4) age
-              world
-            ≡ on_messages trace (messages_of places scene.contents scene.history cell) =
-          λ i.
-            (loads_cell places scene.contents cell 4 (places.is_aligned cell) i >>= λ current.
-            let messages = messages_at (location_of places cell) current scene.history in
-            message_at_age (scene.history.views me) age messages >>= λ found.
-            require (not (needs_a_number o) || is_some (read_number little_endian 4 found.bytes))
-            >> ((is_writable current (may_write o)).1 i >>= λ _.
-                elim (written little_endian o 4 found.bytes) as (λ _. Result (Bytes × World)) [
-                  | none ↦ recording found false i >>= λ history.
-                      done (found.bytes, record world { history = history })
-                  | some bytes ↦ insert_message found age messages >>= λ _.
-                      recording found true i >>= λ history.
-                      insert_message (record (new_message found bytes) { view = history.views me })
-                        age messages
-                      >>= λ inserted.
-                          stores_cell places scene.contents cell (cond (eqb age 0) bytes current) i
-                          >>= λ memory. done (found.bytes,
-                              record world {
-                                memory = memory;
-                                history = set_messages (location_of places cell) inserted history;
-                              })
-                ]))
-            >>= λ result. done (atomic_answer o result.0, result.1) in
-        simplified ∙ ap (on_messages trace) same
+mod _ (address : Cell → ℕ) (bytes : Bytes) where
+  abbrev block_for : Cell → Block
+  block_for cell =
+      new_block (static (id_of cell)) (range (address cell) 4)
+        (overwrite (range (address cell) 4) bytes λ _. uninit)
+
+  abbrev place_new : Cell → Memory → Result Memory
+  place_new cell memory = allocate x86_64 (block_for cell) 4 memory >>= λ result. done result.1
+
+  abbrev place : Cell → Memory → Result Memory
+  place cell memory = require (all (λ old. not (holds_static (id_of cell) old)) memory) >>= λ _.
+      place_new cell memory
+
+  abbrev pub place_all : Result Memory
+  place_all =
+      place first_cell [] >>= λ a. place second_cell a >>= λ b. place third_cell b >>= λ c. done c
+
+  after_placing :
+      {Then : Memory → Type 0} (cell : Cell) (memory : Memory) (rest : Memory → Result Memory)
+      → (eqb (address cell % 4) 0 ≡ true → Holds Then (rest (memory ++ [ block_for cell ])))
+      → Holds Then (place_new cell memory >>= rest)
+  after_placing {Then} cell memory rest then =
+      holds_then {First = λ after. Holds Then (rest after)} rest
+        (holds_then (λ result. done result.1) (allocates (block_for cell) memory)
+          λ _ facts. is_done (subst (λ after. Holds Then (rest after)) facts.0 (then facts.1)))
+        λ _ holds. holds
+
+  all_are_placed :
+      Holds
+        (λ memory. (places : Places) × (memory_of places (all_holding places bytes) ≡ memory))
+        place_all
+  all_are_placed =
+      after_placing first_cell []
+        (λ one. place second_cell one >>= λ two. place third_cell two >>= done)
+        λ a.
+          after_placing second_cell [ block_for first_cell ] (λ two. place third_cell two >>= done)
+            λ b. after_placing third_cell [ block_for first_cell, block_for second_cell ] done λ c.
+              is_done
+                (record {
+                  address = address;
+                  is_aligned = elim [ first_cell ↦ a | second_cell ↦ b | third_cell ↦ c ];
+                },
+                  refl)
+
+-- `initial_memory` computes to the middle term.
+pub starts_with_cells : (address : Cell → ℕ) (bytes : Bytes) (state : State)
+    → Machine.start main (place_all address (λ _. uninit) >>= λ _. place_all address bytes)
+      ≡ some state
+    → (places : Places) × (running [ new_thread main ] (first_world places bytes) ≡ state)
+starts_with_cells address bytes state = from_memory (
+    holds_then (λ _. place_all address bytes) (all_are_placed address λ _. uninit)
+      λ _ _. all_are_placed address bytes)
+  where
+    from_memory : {result : Result Memory}
+        → Holds
+            (λ memory. (places : Places) × (memory_of places (all_holding places bytes) ≡ memory))
+            result
+        → Machine.start main result ≡ some state
+        → (places : Places) × (running [ new_thread main ] (first_world places bytes) ≡ state)
+    from_memory (is_done (places, same)) starts = (places,
+        ap
+            (λ memory.
+              State.running [ new_thread main ]
+                (record (first_world places bytes) { memory = memory }))
+            same
+          ∙ some-injective _ state starts)
+    from_memory is_impossible never = absurd (none-ne-some state never)

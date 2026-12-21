@@ -1,13 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Under `i = 0 ∨ i = 1` what follows `[ i = 1 ]` is passed over in the branch `i = 0`. In the branch
--- `i = 1` it is elaborated, and there what follows `[ i = 0 ]` is passed over. So that innermost text
--- is elaborated in no branch: it stands in a dead position. Nothing of it is elaborated, the kernel is
--- handed `[]` in its place, and a note at the text says so (docs/kernel/cubical.md "Dead positions",
--- "Surface text"). In `dead` it is not even a type. `fine` writes `[ ]` itself, and gets no note.
-abbrev fine : (A : Type 0) (i : 𝕀) → [ (i = 0) ∨ (i = 1) ] → ([ i = 1 ] → [ i = 0 ] → [ ]) → A → A
-fine A i f a = a
+-- The binders of a λ that come after a proof position stand under its cofibration, like the body. When
+-- that can never hold they are text in a dead position: they bind nothing, the kernel is handed one
+-- `[]` for them and the body, and a note at the body says so, even if the body is `[ ]`
+-- (docs/kernel/cubical.md "Dead positions", "Surface text"). The type has no place for `y` and `z`.
+abbrev fine : (A : Type 0) → A → [ 0 = 1 ] → [ ]
+fine = λ A x. [ ]
 
-abbrev dead : (A : Type 0) (i : 𝕀) → [ (i = 0) ∨ (i = 1) ] → ([ i = 1 ] → [ i = 0 ] → 𝕀 𝕀) → A → A
-dead A i f a = a
+abbrev dead : (A : Type 0) → A → [ 0 = 1 ] → [ ]
+dead = λ A x y z. [ ]

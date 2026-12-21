@@ -1,877 +1,1055 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2017 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Jakob von Raumer
+-- Authors: Tim Baumann, Stephen Morgan, Kim Morrison, Floris van Doorn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Connected category
+-- # Isomorphisms
 --
--- Define a connected category as a _nonempty_ category for which every functor
--- to a discrete category is isomorphic to the constant functor.
+-- This file defines isomorphisms between objects of a category.
 --
--- NB. Some authors include the empty category as connected, we do not.
--- We instead are interested in categories with exactly one 'connected
--- component'.
+-- ## Main definitions
 --
--- We give some equivalent definitions:
--- - A nonempty category for which every functor to a discrete category is constant on objects. See
---   `any-Functor-const_on_obj` and `CategoryTheory.IsConnected.of_any-Functor-const_on_obj`.
--- - A nonempty category for which every function `F` for which the presence of a morphism
---   `f : j₁ ⟶ j₂` implies `F j₁ ≡ F j₂` must be constant everywhere. See
---   `constant_of_preserves_morphisms` and
---   `CategoryTheory.IsConnected.of_constant_of_preserves_morphisms`.
--- - A nonempty category for which any subset of its elements containing a given object and closed
---   under morphisms is everything. See `induct_on_objects` and
---   `CategoryTheory.IsConnected.of_induct`.
--- - A nonempty category for which every object is related under the reflexive transitive closure of
---   the relation "there is a morphism in some direction from `j₁` to `j₂`".
--- - A nonempty category for which for any two objects there is a sequence of morphisms (some
---   reversed) from one to the other. See `exists_zigzag'`.
+-- - `Iso` : a bundled isomorphism between two objects of a category;
+-- - `IsIso` : an unbundled version of `Iso`; note that `IsIso f` is a proposition, and only asserts
+--   the existence of an inverse. Of course, this inverse is unique.
+-- - `inv f`, for the inverse of a morphism with `IsIso f`
+-- - `as_iso` : convert from `IsIso` to `Iso`;
+-- - standard operations on isomorphisms (composition, inverse etc)
 --
--- We also prove the result that the functor given by `(X × -)` preserves any connected limit. That
--- is, any limit of shape `J` where `J` is a connected category is preserved by the functor
--- `(X × -)`. This appears in `mathlib.CategoryTheory.Limits.Connected`.
+-- ## Notation
+--
+-- - `X ≅ Y` : same as `Iso 𝒞 X Y`;
+-- - `α ≪≫ β` : composition of two isomorphisms; it is called `Iso.trans`
+--
+-- ## Tags
+--
+-- category, category theory, isomorphism
 
-use mathlib.Basic.Opposite.Opposite
+from mathlib.Base.Primitives use the_unique
+from mathlib.Base.Solve use atoms, atomₛ, by_denial
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory as Up
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-comp, Epi, LargeCategory, Mono,
+    SmallCategory, cancel_Epi, cancel_Mono, ◌ᵠ, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.ULift use ULiftHom, ULiftHom-coded
-use mathlib.CategoryTheory.Category.ULift.ULiftHomULiftCategory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_trans, eq_to_iso
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Groupoid.Defs use Groupoid, Groupoid-to_category, IsIso-of_groupoid
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Products.Basic use ◌×ᶜ◌
-from mathlib.Combinatorics.Quiver.Prefunctor use ◌⥤q◌
-use mathlib.Core.Core.Lean
-use mathlib.Core.Core.Prod
-use mathlib.Core.Core.Std
+use mathlib.CategoryTheory.Category.Basic.Epi
+use mathlib.CategoryTheory.Category.Basic.Mono
+from mathlib.CategoryTheory.Functor.Basic use ◌$₁◌, ◌⥤◌
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Classical.Classical
 use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.ULift
-use mathlib.Data.Set.Defs.Set
+use mathlib.Core.Data.Function.Injective
 from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Logic.Relation use Relation-ReflTransGen-is_preorder, Relation-ReflTransGen-std_symm
-use mathlib.Logic.Relation.Relation
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Bijective
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Enc, List, Mere, Nonempty, Nonemptyᵖ, PUnit, U, ap, by_prf, code_of, dec,
-    enc, fun_ext, iff_by, in_all₃, in_eq, in_left, in_or, in_refl, in_right, law, mere,
-    nonempty_elim, obtain, or_elim, out_eq, out_or, refl, subst, sym, via, Ω, ⇑, ⇓, ∃, ∨_reads, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
+    Coded, El, Enc, Mere, Nonempty, ap, by_fields, by_prf, dec, enc, eq_comm, eq_self, eqv, in_all,
+    in_and, in_eq, in_ex, is_false, is_true, law, logic, mere, obtain, out_eq, out_false, prf, refl,
+    subst, sym, the_unique_spec, Ω, ∃, ∃ᵖ, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    IsPreorder-to_is_trans, IsPreorder-to_refl, Opposite-coded, Prod-nonempty, Set,
-    Set-has_membership, Setoid, Subsingleton, Trans, refl_of, set_of, symm_of, trans_of, ◌∘◌
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, Discrete, Discrete-coded, Discrete-subsingleton_discrete_hom,
-    Functor-category, Functor-coded, Iso-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, discrete_category, op_op_equivalence, ulift_category, 𝟙ᶜ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌,
-    ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+    Bijective, Equiv-equiv_like-coe, Inhabited, Subsingleton-encodes, Trans, Trans-trans, and_self
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 from std.Equiv use ◌≃◌
-from std.List use ◌∷◌
-
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-
-  pub mod Prod where
-    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use sect_l, sect_r
-
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Basic.Nonempty.Classical use arbitrary
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, to_prefunctor
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full, preimage
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Opposites.Functor use right_op
-  pub from mathlib.CategoryTheory.PUnit.Functor use punit_ext, star
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-mod Iff where
-  pub from mathlib.Basic.Logic.Basic.Iff use eq
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use refl, symm, trans
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-
-mod List where
-  pub from mathlib.Batteries.Data.List.Basic.List use IsChain
-  pub from mathlib.Core.Data.List.Basic.List use get_last
-  pub from mathlib.Core.Data.List.Lemmas.List use cons-ne-nil
-  pub from mathlib.Data.List.Chain.List use
-      exists_IsChain-cons_of_relation_refl_trans_gen, relation_refl_trans_gen_of_exists_IsChain-cons
-
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
-
+use std.Logic.Iff
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp, map-id
 mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map, map2, some
-
-mod Or where
-  pub from mathlib.Core.Core.Or use symm
-  pub from mathlib.Core.Prelude.Or use «elim»
-  pub from mathlib.Core.SimpLemmas.Or use imp
-
-pub mod ULiftHom where
-  pub from mathlib.CategoryTheory.Category.ULift.ULiftHom use category
-
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use out
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Base use refl, mere, enc, dec
 
-  pub mod Prod where
-    pub from mathlib.Core.Core.Prod use nonempty
+-- An isomorphism (a.k.a. an invertible morphism) between two objects of a category.
+-- The inverse morphism is bundled.
+--
+-- See also `Core` for the category with the same objects and isomorphisms playing
+-- the role of morphisms.
+pub record Iso {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X Y : C) : Type κ where
+  -- The forward direction of an isomorphism.
+  pub hom : X ⟶⟨ 𝒞 ⟩ Y
+  -- The backward direction of an isomorphism.
+  pub inv : Y ⟶⟨ 𝒞 ⟩ X
+  -- Composition of the two directions of an isomorphism is the identity on the source.
+  pub hom_inv_id' : hom ≫⟨ 𝒞 ⟩ inv ≐ 𝟙⟨ 𝒞 ⟩ X
+  -- Composition of the two directions of an isomorphism in reverse order
+  -- is the identity on the target.
+  pub inv_hom_id' : inv ≫⟨ 𝒞 ⟩ hom ≐ 𝟙⟨ 𝒞 ⟩ Y
 
-pub mod CategoryTheory where
-  -- A possibly empty category for which every functor to a discrete category is constant.
-  pub record IsPreconnected {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J)
-      : Type ((ℓ + 1) ⊔ κ) where
-    pub iso_constant' : (α : U {ℓ})
-        → let instance cα = α.coded in
-          (F : 𝒥 ⥤ ⌜ Discrete α.carrier ⌝ₛ) (j : J)
-          → Nonempty (F ≅ᶠ (Functor.const 𝒥 ⌜ Discrete α.carrier ⌝ₛ).obj (F.obj j))
+pub mod Iso where
+  instance abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {X Y : C} → Coded (Iso 𝒞 X Y)
+  coded =
+      by_fields (_ × (_ × (_ × _))) (λ s. (s.hom, (s.inv, (s.hom_inv_id', s.inv_hom_id'))))
+        (λ t. record { hom = t.0; inv = t.1.0; hom_inv_id' = t.1.1.0; inv_hom_id' = t.1.1.1 })
+        λ _. Id.refl
 
-  abbrev pub IsPreconnectedᵖ {ℓ κ} : {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) → Ω
-  IsPreconnectedᵖ 𝒥 = ⟪ IsPreconnected 𝒥 ⟫
+  abbrev pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (hom : X ⟶⟨ 𝒞 ⟩ Y) (inv : Y ⟶⟨ 𝒞 ⟩ X)
+      (hom_inv_id : hom ≫ inv ≐ 𝟙⟨ 𝒞 ⟩ X) (inv_hom_id : inv ≫ hom ≐ 𝟙⟨ 𝒞 ⟩ Y)
+      → Iso 𝒞 X Y
+  mk hom inv hom_inv_id inv_hom_id = record {
+    hom = hom;
+    inv = inv;
+    hom_inv_id' = hom_inv_id;
+    inv_hom_id' = inv_hom_id;
+  }
 
-  pub mod IsPreconnected where
-    instance abbrev pub encodes {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ {𝒥 : Category {ℓ, κ} J} → Enc (IsPreconnected 𝒥)
-    encodes = by_prf λ x _ _. x
+pub from Iso use coded as Iso-coded
 
-    instance pub mere {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ {𝒥 : Category {ℓ, κ} J} → Mere (IsPreconnected 𝒥)
-    mere = Root.mere λ x _ _. x
+infixr 10 ◌≅⟨◌⟩◌
+abbrev pub ◌≅⟨◌⟩◌ {ℓ κ} : {C : Type ℓ} (X : C) (𝒞 : Category {ℓ, κ} C) (Y : C) → Type κ
+◌≅⟨◌⟩◌ X 𝒞 Y = Iso 𝒞 X Y
 
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-      pub mk :
-          (iso_constant : (α : U {ℓ})
-            → let instance cα = α.coded in
-              (F : 𝒥 ⥤ ⌜ Discrete α.carrier ⌝ₛ) (j : J)
-              → Nonempty (F ≅ᶠ (Functor.const 𝒥 ⌜ Discrete α.carrier ⌝ₛ).obj (F.obj j)))
-          → IsPreconnected 𝒥
-      mk iso_constant = record { iso_constant' = iso_constant }
+pub mod Iso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    mod _ (e : X ≅⟨ 𝒞 ⟩ Y) where
+      pub hom-inv-id : e.hom ≫ e.inv ≡ 𝟙⟨ 𝒞 ⟩ X
+      hom-inv-id = out_eq e.hom_inv_id'
 
-      pub iso_constant :
-          ⦃i : IsPreconnected 𝒥⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (F : 𝒥 ⥤ ⌜ Discrete α ⌝ₛ) (j : J)
-          → Nonempty (F ≅ᶠ (Functor.const 𝒥 ⌜ Discrete α ⌝ₛ).obj (F.obj j))
-      iso_constant ⦃i⦄ {α} F j = i.iso_constant' (⟨ α ⟩) F j
+      pub inv-hom-id : e.inv ≫ e.hom ≡ 𝟙⟨ 𝒞 ⟩ Y
+      inv-hom-id = out_eq e.inv_hom_id'
 
-  from IsPreconnected use encodes as IsPreconnected-encodes, mere as IsPreconnected-mere
+      pub hom-inv-id_assoc : {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → e.hom ≫ e.inv ≫ h ≡ h
+      hom-inv-id_assoc h = rw (← Category.assoc e.hom e.inv h, hom-inv-id, Category.id-comp h)
 
-  -- We define a connected category as a _nonempty_ category for which every
-  -- functor to a discrete category is constant.
-  --
-  -- NB. Some authors include the empty category as connected, we do not.
-  -- We instead are interested in categories with exactly one 'connected
-  -- component'.
-  --
-  -- This allows us to show that the functor X ⨯ - preserves connected limits.
-  pub record IsConnected {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J)
-      : Type ((ℓ + 1) ⊔ κ) where
-    pub to_is_preconnected : IsPreconnected 𝒥
-    pub open to_is_preconnected use *
-    pub is_nonempty : Nonempty J
+      pub hom-inv-id_assoc-to_dual : {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ X) → (h ≫ e.hom) ≫ e.inv ≡ h
+      hom-inv-id_assoc-to_dual h = simp (Up.Iso.Iso.hom-inv-id, Category.assoc, Category.comp-id)
 
-  abbrev pub IsConnectedᵖ {ℓ κ} : {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) → Ω
-  IsConnectedᵖ 𝒥 = ⟪ IsConnected 𝒥 ⟫
+      pub inv-hom-id_assoc-comp-inv-hom_id : {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ Y) → (h ≫ e.inv) ≫ e.hom ≡ h
+      inv-hom-id_assoc-comp-inv-hom_id h =
+          simp (Up.Iso.Iso.inv-hom-id, Category.assoc, Category.comp-id)
 
-  pub mod IsConnected where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {𝒥 : Category {ℓ, κ} J} where
-      instance abbrev pub encodes : Enc (IsConnected 𝒥)
-      encodes = by_prf λ x _ _. x
+      pub inv-hom-id_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → e.inv ≫ e.hom ≫ h ≡ h
+      inv-hom-id_assoc h = rw (← Category.assoc e.inv e.hom h, inv-hom-id, Category.id-comp h)
 
-      instance pub mere : Mere (IsConnected 𝒥)
-      mere = Root.mere λ x _ _. x
+    mod _ {α β : X ≅⟨ 𝒞 ⟩ Y} where
+      pub ext : (w : α.hom ≡ β.hom) → α ≡ β
+      ext w = L β.hom β.inv w p β.hom_inv_id' β.inv_hom_id'
+        where
+          p : α.inv ≡ β.inv
+          p =
+              sym (Category.comp-id α.inv)
+              ∙ ap (λ k. α.inv ≫ k) (sym (hom-inv-id β))
+              ∙ sym (Category.assoc α.inv β.hom β.inv)
+              ∙ ap (λ k. (α.inv ≫ k) ≫ β.inv) (sym w)
+              ∙ ap (λ k. k ≫ β.inv) (inv-hom-id α)
+              ∙ Category.id-comp β.inv
 
-    pub mk {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃to_is_preconnected : IsPreconnected 𝒥⦄
-        ⦃is_nonempty : Nonempty J⦄
-        → IsConnected 𝒥
-    mk ⦃to_is_preconnected⦄ ⦃is_nonempty⦄ = record {
-      to_is_preconnected = to_is_preconnected;
-      is_nonempty = is_nonempty;
+          L :
+              (h : X ⟶⟨ 𝒞 ⟩ Y) (k : Y ⟶⟨ 𝒞 ⟩ X) (hw : α.hom ≡ h) (kw : α.inv ≡ k)
+              (e1 : El (h ≫ k ≡ᵖ 𝟙⟨ 𝒞 ⟩ X)) (e2 : El (k ≫ h ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y))
+              → α ≡ record { hom = h; inv = k; hom_inv_id' = e1; inv_hom_id' = e2 }
+          L h k hw kw =
+              subst
+                (λ h'.
+                  (k' : Y ⟶⟨ 𝒞 ⟩ X)
+                  → α.inv ≡ k'
+                  → (e1 : El (h' ≫ k' ≡ᵖ 𝟙⟨ 𝒞 ⟩ X)) (e2 : El (k' ≫ h' ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y))
+                  → α ≡ record { hom = h'; inv = k'; hom_inv_id' = e1; inv_hom_id' = e2 })
+                hw
+                (λ k' kw'.
+                  subst
+                    (λ k''.
+                      (e1 : El (α.hom ≫ k'' ≡ᵖ 𝟙⟨ 𝒞 ⟩ X)) (e2 : El (k'' ≫ α.hom ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y))
+                      → α ≡ record { hom = α.hom; inv = k''; hom_inv_id' = e1; inv_hom_id' = e2 })
+                    kw' λ e1 e2. Root.refl)
+                k kw
+
+      pub ext_iff : α ≡ β ↔ α.hom ≡ β.hom
+      ext_iff = (ap λ i. i.hom, ext)
+
+      ext_inv-hom-inv-comp-hom : (w : α.inv ≐ β.inv) → (β.hom ≫ β.inv) ≫ α.hom ≐ β.hom
+      ext_inv-hom-inv-comp-hom w =
+          in_eq (rw (Category.assoc, ← out_eq w, inv-hom-id α, Category.comp-id) Root.refl)
+
+      pub ext_inv : (w : α.inv ≡ β.inv) → α ≡ β
+      ext_inv w = out_eq (in_eq (ext (out_eq (in_eq (
+            rw (hom-inv-id β, Category.id-comp) at
+              (out_eq (ext_inv-hom-inv-comp-hom (in_eq w))))))))
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (I : X ≅⟨ 𝒞 ⟩ Y) where
+    pub symm-hom-inv-id : I.inv ≫ I.hom ≐ 𝟙⟨ 𝒞 ⟩ Y
+    symm-hom-inv-id = I.inv_hom_id'
+
+    pub symm-inv-hom-id : I.hom ≫ I.inv ≐ 𝟙⟨ 𝒞 ⟩ X
+    symm-inv-hom-id = I.hom_inv_id'
+
+    -- Inverse isomorphism.
+    abbrev pub symm : Y ≅⟨ 𝒞 ⟩ X
+    symm = record {
+      hom = I.inv;
+      inv = I.hom;
+      hom_inv_id' = symm-hom-inv-id;
+      inv_hom_id' = symm-inv-hom-id;
     }
 
-  from IsConnected use encodes as IsConnected-encodes, mere as IsConnected-mere
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub symm_inv : {X Y : C} (α : X ≅⟨ 𝒞 ⟩ Y) → (symm α).inv ≡ α.hom
+    symm_inv α = Root.refl
 
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃i : IsConnected 𝒥⦄ where
-    instance pub IsConnected-to_is_preconnected : IsPreconnected 𝒥
-    IsConnected-to_is_preconnected = i.to_is_preconnected
+    pub symm_hom : {X Y : C} (α : X ≅⟨ 𝒞 ⟩ Y) → (symm α).hom ≡ α.inv
+    symm_hom α = Root.refl
 
-    pub IsConnected-is_nonempty : Nonempty J
-    IsConnected-is_nonempty = dec i.is_nonempty
+    pub symm_mk :
+        {X Y : C} (hom : X ⟶⟨ 𝒞 ⟩ Y) (inv : Y ⟶⟨ 𝒞 ⟩ X) (hom_inv_id : hom ≫ inv ≐ 𝟙⟨ 𝒞 ⟩ X)
+        (inv_hom_id : inv ≫ hom ≐ 𝟙⟨ 𝒞 ⟩ Y)
+        → symm (record { hom = hom; inv = inv; hom_inv_id' = hom_inv_id; inv_hom_id' = inv_hom_id })
+          ≡ mk inv hom inv_hom_id hom_inv_id
+    symm_mk hom inv hom_inv_id inv_hom_id = Root.refl
 
-  pub mod IsPreconnected where
-    mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {α : Type μ} ⦃cα : Coded α⦄
-        (F : 𝒥 ⥤ ⌜ Discrete α ⌝ₛ) where
-      -- Implementation detail of `iso_constant`.
-      unfoldable pub IsoConstantAux-lift_to_discrete : 𝒥 ⥤ ⌜ Discrete J ⌝ₛ
-      IsoConstantAux-lift_to_discrete = record {
-        obj = λ j.
-            let instance ij = Nonempty.intro j in record { as' = Function.inv_fun F.obj (F.obj j) };
-        map = λ j.
-            let instance ij = Nonempty.intro j in
-            λ x f. ⇑ (Discrete.Hom.mk (in_eq
-                (ap (Function.inv_fun F.obj) (Discrete.ext (Discrete.eq_of_hom (F $₁ f))))));
-        map_id' = λ _. in_refl;
-        map_comp' = λ _ _ _ _ _. in_refl;
+    pub symm_symm_eq : {X Y : C} (α : X ≅⟨ 𝒞 ⟩ Y) → symm (symm α) ≡ α
+    symm_symm_eq α = Root.refl
+
+    pub symm_Bijective : {X Y : C} → Bijective (symm ⦃𝒞 = 𝒞⦄ {X = X} {Y = Y})
+    symm_Bijective =
+        Bijective.iff_has_inverse.1
+          (∣ (symm, (in_all λ x. in_eq (symm_symm_eq x), in_all λ x. in_eq (symm_symm_eq x))) ∣₁)
+
+    pub symm_eq_iff : {X Y : C} {α β : X ≅⟨ 𝒞 ⟩ Y} → symm α ≡ symm β ↔ α ≡ β
+    symm_eq_iff = Injective.eq_iff (Bijective.injective symm_Bijective)
+
+    pub Nonempty-iso_symm : (X Y : C) → Nonempty (X ≅⟨ 𝒞 ⟩ Y) ↔ Nonempty (Y ≅⟨ 𝒞 ⟩ X)
+    Nonempty-iso_symm X Y =
+        (λ h. Nonempty.intro (symm (Nonempty.some h)), λ h. Nonempty.intro (symm (Nonempty.some h)))
+
+  pub refl-inv-hom-id {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) → 𝟙⟨ 𝒞 ⟩ X ≫ 𝟙⟨ 𝒞 ⟩ X ≐ 𝟙⟨ 𝒞 ⟩ X
+  refl-inv-hom-id ⦃𝒞⦄ X = 𝒞.comp_id' X X (𝟙⟨ 𝒞 ⟩ X)
+
+  -- Identity isomorphism.
+  abbrev pub refl {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X : C) → X ≅⟨ 𝒞 ⟩ X
+  refl 𝒞 X = record {
+    hom = 𝟙⟨ 𝒞 ⟩ X;
+    inv = 𝟙⟨ 𝒞 ⟩ X;
+    hom_inv_id' = refl-inv-hom-id ⦃𝒞 = 𝒞⦄ X;
+    inv_hom_id' = refl-inv-hom-id ⦃𝒞 = 𝒞⦄ X;
+  }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) where
+    pub refl_hom : (refl 𝒞 X).hom ≡ 𝟙⟨ 𝒞 ⟩ X
+    refl_hom = Root.refl
+
+    pub refl_inv : (refl 𝒞 X).inv ≡ 𝟙⟨ 𝒞 ⟩ X
+    refl_inv = Root.refl
+
+  instance abbrev pub inhabited {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} → Inhabited (X ≅⟨ 𝒞 ⟩ X)
+  inhabited ⦃𝒞⦄ {X} = record { default = refl 𝒞 X }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) where
+    pub Nonempty-iso_refl : Nonempty (X ≅⟨ 𝒞 ⟩ X)
+    Nonempty-iso_refl = Nonempty.intro (refl 𝒞 X)
+
+    pub refl_symm : symm (refl 𝒞 X) ≡ refl 𝒞 X
+    refl_symm = Root.refl
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (α : X ≅⟨ 𝒞 ⟩ Y)
+      (β : Y ≅⟨ 𝒞 ⟩ Z) where
+    pub trans-comp-hom-inv-id : (α.hom ≫ β.hom) ≫ β.inv ≫ α.inv ≐ 𝟙⟨ 𝒞 ⟩ X
+    trans-comp-hom-inv-id = in_eq (
+        out_eq (𝒞.assoc' X Y Z X α.hom β.hom (β.inv ≫ α.inv))
+        ∙ (rw (← out_eq (𝒞.assoc' Y Z Y X β.hom β.inv α.inv), out_eq β.hom_inv_id',
+            out_eq (𝒞.id_comp' Y X α.inv)))
+        ∙ out_eq α.hom_inv_id')
+
+    pub trans-comp-inv-hom-id : (β.inv ≫ α.inv) ≫ α.hom ≫ β.hom ≐ 𝟙⟨ 𝒞 ⟩ Z
+    trans-comp-inv-hom-id = in_eq (
+        out_eq (𝒞.assoc' Z Y X Z β.inv α.inv (α.hom ≫ β.hom))
+        ∙ (rw (← out_eq (𝒞.assoc' Y X Y Z α.inv α.hom β.hom), out_eq α.inv_hom_id',
+            out_eq (𝒞.id_comp' Y Z β.hom)))
+        ∙ out_eq β.inv_hom_id')
+
+    -- Composition of two isomorphisms
+    abbrev pub trans : X ≅⟨ 𝒞 ⟩ Z
+    trans = record {
+      hom = α.hom ≫ β.hom;
+      inv = β.inv ≫ α.inv;
+      hom_inv_id' = trans-comp-hom-inv-id;
+      inv_hom_id' = trans-comp-inv-hom-id;
+    }
+
+pub from Iso use inhabited as Iso-inhabited
+
+infixr 80 ◌≪≫◌
+abbrev pub ◌≪≫◌ {ℓ κ} :
+    {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {X Y Z : C} → (X ≅⟨ 𝒞 ⟩ Y) → (b : Y ≅⟨ 𝒞 ⟩ Z) → X ≅⟨ 𝒞 ⟩ Z
+◌≪≫◌ {𝒞} a b = Iso.trans ⦃𝒞 = 𝒞⦄ a b
+
+pub mod Iso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (α : X ≅⟨ 𝒞 ⟩ Y)
+      (β : Y ≅⟨ 𝒞 ⟩ Z) where
+    pub trans_hom : (α ≪≫ β).hom ≡ α.hom ≫ β.hom
+    trans_hom = Root.refl
+
+    pub trans_inv : (α ≪≫ β).inv ≡ β.inv ≫ α.inv
+    trans_inv = Root.refl
+
+  instance abbrev pub has_trans {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+      → Trans (λ (x₁ x₂ : C). x₁ ≅⟨ 𝒞 ⟩ x₂) (λ (x₁ x₂ : C). x₁ ≅⟨ 𝒞 ⟩ x₂) λ x₁ x₂. x₁ ≅⟨ 𝒞 ⟩ x₂
+  has_trans = record { trans = λ _ _ _. ◌≪≫◌ }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub trans_def :
+        {a b c : C} (α : a ≅⟨ 𝒞 ⟩ b) (β : b ≅⟨ 𝒞 ⟩ c) → Trans-trans ⦃i = has_trans⦄ α β ≡ α ≪≫ β
+    trans_def α β = Root.refl
+
+    mod _ {X Y : C} where
+      pub trans_mk :
+          {Z : C} (hom : X ⟶⟨ 𝒞 ⟩ Y) (inv : Y ⟶⟨ 𝒞 ⟩ X) (hom_inv_id : hom ≫ inv ≐ 𝟙⟨ 𝒞 ⟩ X)
+          (inv_hom_id : inv ≫ hom ≐ 𝟙⟨ 𝒞 ⟩ Y) (hom' : Y ⟶⟨ 𝒞 ⟩ Z) (inv' : Z ⟶⟨ 𝒞 ⟩ Y)
+          (hom_inv_id' : hom' ≫ inv' ≐ 𝟙⟨ 𝒞 ⟩ Y) (inv_hom_id' : inv' ≫ hom' ≐ 𝟙⟨ 𝒞 ⟩ Z)
+          (hom_inv_id'' : (hom ≫ hom') ≫ inv' ≫ inv ≐ 𝟙⟨ 𝒞 ⟩ X)
+          (inv_hom_id'' : (inv' ≫ inv) ≫ hom ≫ hom' ≐ 𝟙⟨ 𝒞 ⟩ Z)
+          → mk hom inv hom_inv_id inv_hom_id ≪≫ record {
+            hom = hom';
+            inv = inv';
+            hom_inv_id' = hom_inv_id';
+            inv_hom_id' = inv_hom_id';
+          }
+            ≡ mk (hom ≫ hom') (inv' ≫ inv) hom_inv_id'' inv_hom_id''
+      trans_mk hom inv hom_inv_id inv_hom_id hom' inv' hom_inv_id' inv_hom_id' hom_inv_id''
+            inv_hom_id'' =
+          Root.refl
+
+      pub trans_symm : {Z : C} (α : X ≅⟨ 𝒞 ⟩ Y) (β : Y ≅⟨ 𝒞 ⟩ Z) → symm (α ≪≫ β) ≡ symm β ≪≫ symm α
+      trans_symm α β = Root.refl
+
+      pub trans_assoc : {Z Z' : C} (α : X ≅⟨ 𝒞 ⟩ Y) (β : Y ≅⟨ 𝒞 ⟩ Z) (γ : Z ≅⟨ 𝒞 ⟩ Z')
+          → (α ≪≫ β) ≪≫ γ ≡ α ≪≫ β ≪≫ γ
+      trans_assoc α β γ = ext (Category.assoc α.hom β.hom γ.hom)
+
+      pub refl_trans : (α : X ≅⟨ 𝒞 ⟩ Y) → refl 𝒞 X ≪≫ α ≡ α
+      refl_trans α = search (ext, Category.id-comp)
+
+      pub trans_refl : (α : X ≅⟨ 𝒞 ⟩ Y) → α ≪≫ refl 𝒞 Y ≡ α
+      trans_refl α = search (ext, Category.comp-id)
+
+      pub symm_self_id : (α : X ≅⟨ 𝒞 ⟩ Y) → symm α ≪≫ α ≡ refl 𝒞 Y
+      symm_self_id α = search (inv-hom-id, ext)
+
+      pub self_symm_id : (α : X ≅⟨ 𝒞 ⟩ Y) → α ≪≫ symm α ≡ refl 𝒞 X
+      self_symm_id α = search (hom-inv-id, ext)
+
+    mod _ {X Y Z : C} (α : X ≅⟨ 𝒞 ⟩ Y) where
+      pub symm_self_id_assoc : (β : Y ≅⟨ 𝒞 ⟩ Z) → symm α ≪≫ α ≪≫ β ≡ β
+      symm_self_id_assoc β = rw (← trans_assoc (symm α) α β, symm_self_id α, refl_trans β)
+
+      pub self_symm_id_assoc : (β : X ≅⟨ 𝒞 ⟩ Z) → α ≪≫ symm α ≪≫ β ≡ β
+      self_symm_id_assoc β = rw (← trans_assoc α (symm α) β, self_symm_id α, refl_trans β)
+
+      pub inv-comp-eq-comp_hom-eq_iff :
+          {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} → f ≫ α.hom ≡ g ↔ f ≡ g ≫ α.inv
+      inv-comp-eq-comp_hom-eq_iff = grind (inv-hom-id, Category.assoc, Category.comp-id, hom-inv-id)
+
+      pub inv-comp-eq : {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} → α.inv ≫ f ≡ g ↔ f ≡ α.hom ≫ g
+      inv-comp-eq = grind (inv-hom-id_assoc, hom-inv-id_assoc)
+
+      pub inv-comp-eqᵖ : {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} → α.inv ≫ f ≡ᵖ g ≡ f ≡ᵖ α.hom ≫ g
+      inv-comp-eqᵖ {f} {g} = eqv (inv-comp-eq {f = f} {g = g})
+
+      pub eq-inv-comp-to_dual : {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} → g ≡ f ≫ α.hom ↔ g ≫ α.inv ≡ f
+      eq-inv-comp-to_dual = grind (inv-hom-id, Category.assoc, Category.comp-id, hom-inv-id)
+
+      pub eq-inv-comp : {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} → g ≡ α.inv ≫ f ↔ α.hom ≫ g ≡ f
+      eq-inv-comp = grind Up.Iso.Iso.inv-comp-eq
+
+      pub eq-inv-compᵖ : {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} → g ≡ᵖ α.inv ≫ f ≡ α.hom ≫ g ≡ᵖ f
+      eq-inv-compᵖ {f} {g} = eqv (eq-inv-comp {f = f} {g = g})
+
+      pub comp-inv-eq : {f : Z ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ X} → f ≫ α.inv ≡ g ↔ f ≡ g ≫ α.hom
+      comp-inv-eq = grind (inv-hom-id, hom-inv-id, Category.assoc, Category.comp-id)
+
+      pub comp-inv-eqᵖ : {f : Z ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ X} → f ≫ α.inv ≡ᵖ g ≡ f ≡ᵖ g ≫ α.hom
+      comp-inv-eqᵖ {f} {g} = eqv (comp-inv-eq {f = f} {g = g})
+
+      pub eq-comp-inv : {f : Z ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ X} → g ≡ f ≫ α.inv ↔ g ≫ α.hom ≡ f
+      eq-comp-inv = grind Up.Iso.Iso.comp-inv-eq
+
+    pub eq-comp-inv-to_dual : {X Y Z : C} (α : X ≅⟨ 𝒞 ⟩ Y) {f : Y ⟶⟨ 𝒞 ⟩ Z} {g : X ⟶⟨ 𝒞 ⟩ Z}
+        → g ≡ α.hom ≫ f ↔ α.inv ≫ g ≡ f
+    eq-comp-inv-to_dual α = eq-inv-comp (symm α)
+
+    pub inv-eq-inv : {X Y : C} (f g : X ≅⟨ 𝒞 ⟩ Y) → f.inv ≡ g.inv ↔ f.hom ≡ g.hom
+    inv-eq-inv f g = (λ h. ap (λ i. i.inv) (ext {α = symm f} {β = symm g} h),
+        λ h. ap (λ i. i.inv) (ext {α = f} {β = g} h))
+
+    mod _ {X Y : C} (α : X ≅⟨ 𝒞 ⟩ Y) where
+      pub comp-inv-eq-id : {f : X ⟶⟨ 𝒞 ⟩ Y} → f ≫ α.inv ≡ 𝟙⟨ 𝒞 ⟩ X ↔ f ≡ α.hom
+      comp-inv-eq-id {f} =
+          (λ h.
+              sym (Category.comp-id f)
+              ∙ ap (f ≫◌) (sym (inv-hom-id α))
+              ∙ sym (Category.assoc f α.inv α.hom)
+              ∙ ap (◌≫ α.hom) h
+              ∙ Category.id-comp α.hom,
+            λ h. rw h (hom-inv-id α))
+
+      pub hom-comp-eq-id : {f : Y ⟶⟨ 𝒞 ⟩ X} → α.hom ≫ f ≡ 𝟙⟨ 𝒞 ⟩ X ↔ f ≡ α.inv
+      hom-comp-eq-id {f} =
+          rw (Category.comp-id α.inv) at (Iff.symm (eq-inv-comp α {f = 𝟙⟨ 𝒞 ⟩ X} {g = f}))
+
+      pub comp-hom-eq-id : {f : Y ⟶⟨ 𝒞 ⟩ X} → f ≫ α.hom ≡ 𝟙⟨ 𝒞 ⟩ Y ↔ f ≡ α.inv
+      comp-hom-eq-id {f} =
+          rw (Category.id-comp α.inv) at (Iff.symm (eq-comp-inv α {f = 𝟙⟨ 𝒞 ⟩ Y} {g = f}))
+
+      pub inv-comp-eq-id : {f : X ⟶⟨ 𝒞 ⟩ Y} → α.inv ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y ↔ f ≡ α.hom
+      inv-comp-eq-id {f} =
+          (λ h.
+              sym (Category.id-comp f)
+              ∙ ap (◌≫ f) (sym (hom-inv-id α))
+              ∙ Category.assoc α.hom α.inv f
+              ∙ ap (α.hom ≫◌) h
+              ∙ Category.comp-id α.hom,
+            λ h. rw h (inv-hom-id α))
+
+      pub hom-eq-inv : (β : Y ≅⟨ 𝒞 ⟩ X) → α.hom ≡ β.inv ↔ β.hom ≡ α.inv
+      hom-eq-inv β = Iff.trans (inv-eq-inv (symm α) β) eq_comm
+
+      pub inv-eq-hom : (β : Y ≅⟨ 𝒞 ⟩ X) → α.inv ≡ β.hom ↔ β.inv ≡ α.hom
+      inv-eq-hom β =
+          Iff.trans
+            ((λ h. ap (λ i. i.hom) (ext_inv {α = symm (symm α)} {β = symm β} h),
+              λ h. ap (λ i. i.hom) (ext_inv {α = symm α} {β = β} h)))
+            eq_comm
+
+  -- The bijection `(Z ⟶ X) ≃ (Z ⟶ Y)` induced by `α : X ≅ Y`.
+  abbrev pub hom_to_equiv {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (α : X ≅⟨ 𝒞 ⟩ Y) {Z : C}
+      → Z ⟶⟨ 𝒞 ⟩ X ≃ Z ⟶⟨ 𝒞 ⟩ Y
+  hom_to_equiv ⦃𝒞⦄ {X} {Y} α {Z} =
+      Equiv.mk (◌≫ α.hom) (◌≫ α.inv)
+        (in_all λ x. in_eq (
+          (let a : (x : Z ⟶⟨ 𝒞 ⟩ X) → (x ≫ α.hom) ≫ α.inv ≡ x = λ x. dec (
+                by_denial (reify atomₛ) (
+                  grind only (atoms, out_eq, out_eq (𝒞.comp_id' Z X x), out_eq α.hom_inv_id',
+                    out_eq (𝒞.assoc' Z X Y X x α.hom α.inv)))) in
+              a)
+            x))
+        (in_all λ x. in_eq (
+          (let a : (x : Z ⟶⟨ 𝒞 ⟩ Y) → (x ≫ α.inv) ≫ α.hom ≡ x = λ x. dec (
+                by_denial (reify atomₛ) (
+                  grind only (atoms, out_eq, out_eq (𝒞.comp_id' Z Y x), out_eq α.inv_hom_id',
+                    out_eq (𝒞.assoc' Z Y X Y x α.inv α.hom)))) in
+              a)
+            x))
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (α : X ≅⟨ 𝒞 ⟩ Y)
+      {Z : C} where
+    -- The bijection `(X ⟶ Z) ≃ (Y ⟶ Z)` induced by `α : X ≅ Y`.
+    unfoldable pub hom_from_equiv : X ⟶⟨ 𝒞 ⟩ Z ≃ Y ⟶⟨ 𝒞 ⟩ Z
+    hom_from_equiv =
+        Equiv.mk (α.inv ≫◌) (α.hom ≫◌)
+          (in_all λ x.
+            in_eq
+              (sym (Category.assoc α.hom α.inv x) ∙ ap (◌≫ x) (hom-inv-id α) ∙ Category.id-comp x))
+          (in_all λ x.
+            in_eq
+              (sym (Category.assoc α.inv α.hom x) ∙ ap (◌≫ x) (inv-hom-id α) ∙ Category.id-comp x))
+
+    pub hom_to_equiv_symm_apply :
+        (g : Z ⟶⟨ 𝒞 ⟩ Y) → ⟦ Equiv.symm (hom_to_equiv α {Z = Z}) ⟧ g ≡ g ≫ α.inv
+    unfolding CategoryStruct-comp DFunLike.coe
+    hom_to_equiv_symm_apply g = mathlib.Prelude.Base.refl
+
+    pub hom_from_equiv_symm_apply : (g : Y ⟶⟨ 𝒞 ⟩ Z) → ⟦ Equiv.symm hom_from_equiv ⟧ g ≡ α.hom ≫ g
+    unfolding CategoryStruct-comp DFunLike.coe hom_from_equiv
+    hom_from_equiv_symm_apply g = mathlib.Prelude.Base.refl
+
+    pub hom_to_equiv_apply : (f : Z ⟶⟨ 𝒞 ⟩ X) → ⟦ hom_to_equiv α {Z = Z} ⟧ f ≡ f ≫ α.hom
+    unfolding CategoryStruct-comp DFunLike.coe
+    hom_to_equiv_apply f = mathlib.Prelude.Base.refl
+
+    pub hom_from_equiv_apply : (f : X ⟶⟨ 𝒞 ⟩ Z) → ⟦ hom_from_equiv ⟧ f ≡ α.inv ≫ f
+    unfolding CategoryStruct-comp DFunLike.coe hom_from_equiv
+    hom_from_equiv_apply f = mathlib.Prelude.Base.refl
+
+pub from Iso use has_trans as Iso-has_trans
+
+-- The `IsIso` class expresses that a morphism is invertible.
+--
+-- Given a morphism `f` with `IsIso f`, one can view `f` as an isomorphism via `as_iso f` and get
+-- the inverse using `inv f`.
+pub record IsIso {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type 0 where
+  -- The existence of an inverse morphism.
+  pub out' : El (∃ᵖ λ (inv : Y ⟶⟨ 𝒞 ⟩ X). f ≫ inv ≡ᵖ 𝟙⟨ 𝒞 ⟩ X ∧ᵖ inv ≫ f ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y)
+
+abbrev pub IsIsoᵖ {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Ω
+IsIsoᵖ f = ⟪ IsIso f ⟫
+
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    pub enc : (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso f → El (IsIsoᵖ f)
+    enc f = prf
+
+    pub dec : (f : X ⟶⟨ 𝒞 ⟩ Y) → El (IsIsoᵖ f) → IsIso f
+    dec f = Prf.out λ x _ _. x
+
+    instance abbrev pub encodes : {f : X ⟶⟨ 𝒞 ⟩ Y} → Enc (IsIso f)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : {f : X ⟶⟨ 𝒞 ⟩ Y} → Mere (IsIso f)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (out' : El (∃ᵖ λ (inv : Y ⟶⟨ 𝒞 ⟩ X). f ≫ inv ≡ᵖ 𝟙⟨ 𝒞 ⟩ X ∧ᵖ inv ≫ f ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y))
+        → IsIso f
+    mk out' = record { out' = out' }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    pub intro : (out' : ∃ λ (inv : Y ⟶⟨ 𝒞 ⟩ X). f ≫ inv ≡ 𝟙⟨ 𝒞 ⟩ X × inv ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y) → IsIso f
+    intro out' = mk (Root.enc out')
+
+    pub out : ⦃i : IsIso f⦄ → ∃ λ (inv : Y ⟶⟨ 𝒞 ⟩ X). f ≫ inv ≡ 𝟙⟨ 𝒞 ⟩ X × inv ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y
+    out ⦃i⦄ = Root.dec i.out'
+
+pub from IsIso use encodes as IsIso-encodes, mere as IsIso-mere
+
+pub mod CategoryTheory where
+  -- The inverse of a morphism `f` when we have `IsIso f`.
+  unfoldable pub inv {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃I : IsIso f⦄ → Y ⟶⟨ 𝒞 ⟩ X
+  inv ⦃𝒞⦄ {X} {Y} f ⦃I⦄ =
+      the_unique (λ g. f ≫ g ≡ᵖ 𝟙⟨ 𝒞 ⟩ X ∧ᵖ g ≫ f ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y) I.out'
+        (enc
+          {P = let instance iy = 𝒞 in
+            (g g' : Y ⟶⟨ 𝒞 ⟩ X)
+            → f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X × g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y
+            → f ≫ g' ≡ 𝟙⟨ 𝒞 ⟩ X × g' ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y
+            → g ≐ g'}
+          let instance iy = 𝒞 in
+            λ g g' h k. in_eq (
+              sym (out_eq (𝒞.comp_id' Y X g))
+              ∙ (λ i. g ≫ sym k.0 i)
+              ∙ sym (out_eq (𝒞.assoc' Y X Y X g f g'))
+              ∙ ◌∙◌ (λ i. h.1 i ≫ g') (out_eq (𝒞.id_comp' Y X g'))))
+
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) where
+      pub hom-inv-id : ⦃I : IsIso f⦄ → f ≫ CategoryTheory.inv f ≡ 𝟙⟨ 𝒞 ⟩ X
+      unfolding CategoryTheory.inv
+      hom-inv-id ⦃I⦄ =
+          out_eq (the_unique_spec (λ g. (f ≫ g ≡ᵖ 𝟙⟨ 𝒞 ⟩ X) ∧ᵖ (g ≫ f ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y)) I.out' _ ⬝₀)
+
+      pub inv-hom-id : ⦃I : IsIso f⦄ → CategoryTheory.inv f ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y
+      inv-hom-id = obtain out λ g hg.
+          rw
+            (sym (Category.id-comp (CategoryTheory.inv f))
+              ∙ ap (◌≫ CategoryTheory.inv f) (sym hg.1)
+              ∙ Category.assoc g f (CategoryTheory.inv f)
+              ∙ ap (g ≫◌) hom-inv-id
+              ∙ Category.comp-id g)
+            hg.1
+
+      pub inv-hom-id_assoc :
+          ⦃I : IsIso f⦄ {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → CategoryTheory.inv f ≫ f ≫ h ≡ h
+      inv-hom-id_assoc h =
+          sym (Category.assoc (CategoryTheory.inv f) f h)
+          ∙ ap (◌≫ h) inv-hom-id
+          ∙ Category.id-comp h
+
+      pub hom-inv-id-map {μ ν} :
+          {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃I : IsIso f⦄ (F : 𝒞 ⥤ 𝒟)
+          → F $₁ f ≫ F $₁ CategoryTheory.inv f ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+      hom-inv-id-map F =
+          sym (Functor.map-comp F f (CategoryTheory.inv f))
+          ∙ Functor.congr_map F hom-inv-id
+          ∙ Functor.map-id F X
+
+      pub hom-inv-id_assoc :
+          ⦃I : IsIso f⦄ {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → f ≫ CategoryTheory.inv f ≫ h ≡ h
+      hom-inv-id_assoc h =
+          sym (Category.assoc f (CategoryTheory.inv f) h)
+          ∙ ap (◌≫ h) hom-inv-id
+          ∙ Category.id-comp h
+
+    inv-hom-id_assoc-hom_inv_id_assoc :
+        {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃I : IsIso f⦄ {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ Y)
+        → (h ≫ f) ≫ CategoryTheory.inv f ≡ h
+    inv-hom-id_assoc-hom_inv_id_assoc f h =
+        Category.assoc h f (CategoryTheory.inv f) ∙ ap (h ≫◌) (hom-inv-id f) ∙ Category.comp-id h
+
+    mod _ {μ ν} {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
+        ⦃I : IsIso f⦄ (F : 𝒞 ⥤ 𝒟) where
+      pub inv-hom-id-map : F $₁ CategoryTheory.inv f ≫ F $₁ f ≡ 𝟙⟨ 𝒟 ⟩ (F.obj Y)
+      inv-hom-id-map =
+          sym (Functor.map-comp F (CategoryTheory.inv f) f)
+          ∙ Functor.congr_map F (inv-hom-id f)
+          ∙ Functor.map-id F Y
+
+      pub inv-hom-id-map_assoc :
+          {Z : D} (h : F.obj Y ⟶⟨ 𝒟 ⟩ Z) → F $₁ CategoryTheory.inv f ≫ F $₁ f ≫ h ≡ h
+      inv-hom-id-map_assoc h = rw (← Category.assoc (F $₁ CategoryTheory.inv f) (F $₁ f) h,
+          inv-hom-id-map, Category.id-comp h)
+
+      pub hom-inv-id-map_assoc :
+          {Z : D} (h : F.obj X ⟶⟨ 𝒟 ⟩ Z) → F $₁ f ≫ F $₁ CategoryTheory.inv f ≫ h ≡ h
+      hom-inv-id-map_assoc h = rw (← Category.assoc (F $₁ f) (F $₁ CategoryTheory.inv f) h,
+          hom-inv-id-map f F, Category.id-comp h)
+
+pub mod Iso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub is_iso_hom : {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → IsIso e.hom
+    is_iso_hom e = IsIso.mk (in_ex e.inv (in_and e.hom_inv_id' e.inv_hom_id'))
+
+    pub is_iso_inv : {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → IsIso e.inv
+    is_iso_inv e = is_iso_hom (symm e)
+
+-- Reinterpret a morphism `f : X ⟶ Y` with an `IsIso f` instance as `X ≅ Y`.
+abbrev pub as_iso {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄
+    → X ≅⟨ 𝒞 ⟩ Y
+as_iso f = record {
+  hom = f;
+  inv = CategoryTheory.inv f;
+  hom_inv_id' = unfold law in in_eq (IsIso.hom-inv-id f);
+  inv_hom_id' = unfold law in in_eq (IsIso.inv-hom-id f);
+}
+
+-- Reinterpret a morphism `f : X ⟶ Y` with an `IsIso f` instance as `Y ≅ X`.
+abbrev pub as_iso' {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄
+    → X ≅⟨ 𝒞 ⟩ Y
+as_iso' f = record {
+  hom = CategoryTheory.inv f;
+  inv = f;
+  hom_inv_id' = unfold law in in_eq (IsIso.inv-hom-id f);
+  inv_hom_id' = unfold law in in_eq (IsIso.hom-inv-id f);
+}
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub as_iso-hom : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → (as_iso f).hom ≡ f
+  as_iso-hom f = refl
+
+  pub as_iso'-hom : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ → (as_iso' f).inv ≡ f
+  as_iso'-hom f = refl
+
+  pub as_iso-inv : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → (as_iso f).inv ≡ CategoryTheory.inv f
+  as_iso-inv f = refl
+
+  pub as_iso'-inv : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ → (as_iso' f).hom ≡ CategoryTheory.inv f
+  as_iso'-inv f = refl
+
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    instance pub epi_of_iso : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → Epi f
+    epi_of_iso f = Epi.intro λ Z g h w.
+        sym (inv-hom-id_assoc f g)
+        ∙ ap (CategoryStruct-comp (CategoryTheory.inv f)) w
+        ∙ inv-hom-id_assoc f h
+
+    instance pub mono_of_iso : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ → Mono f
+    mono_of_iso f = Mono.mk (Root.dec (Root.enc aux))
+      where
+        aux : (W : C) (a b : W ⟶⟨ 𝒞 ⟩ Y) → a ≫ f ≡ b ≫ f → a ≡ b
+        aux W a b w =
+            sym (inv-hom-id_assoc-hom_inv_id_assoc f a)
+            ∙ ap (◌≫ CategoryTheory.inv f) w
+            ∙ inv-hom-id_assoc-hom_inv_id_assoc f b
+
+    pub inv-eq_of_hom-inv-id :
+        {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃isof : IsIso f⦄ {g : Y ⟶⟨ 𝒞 ⟩ X} (hom_inv_id : f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X)
+        → CategoryTheory.inv f ≡ g
+    inv-eq_of_hom-inv-id {f} {g} hom_inv_id =
+        sym (Category.comp-id (CategoryTheory.inv f))
+        ∙ ap (CategoryStruct-comp (CategoryTheory.inv f)) (sym hom_inv_id)
+        ∙ sym (Category.assoc (CategoryTheory.inv f) f g)
+        ∙ ap (λ k. k ≫ g) (inv-hom-id f)
+        ∙ Category.id-comp g
+
+    pub inv-eq_of_inv-hom-id :
+        {f : Y ⟶⟨ 𝒞 ⟩ X} ⦃isof : IsIso f⦄ {g : X ⟶⟨ 𝒞 ⟩ Y} (hom_inv_id : g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ X)
+        → CategoryTheory.inv f ≡ g
+    inv-eq_of_inv-hom-id {f} {g} hom_inv_id =
+        sym (Category.id-comp (CategoryTheory.inv f))
+        ∙ ap (◌≫ CategoryTheory.inv f) (sym hom_inv_id)
+        ∙ Category.assoc g f (CategoryTheory.inv f)
+        ∙ ap (g ≫◌) (hom-inv-id f)
+        ∙ Category.comp-id g
+
+    pub eq-inv_of_hom-inv-id :
+        {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃isof : IsIso f⦄ {g : Y ⟶⟨ 𝒞 ⟩ X} (hom_inv_id : f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X)
+        → g ≡ CategoryTheory.inv f
+    eq-inv_of_hom-inv-id hom_inv_id = grind inv-eq_of_hom-inv-id
+
+    pub eq-inv_of_inv-hom-id :
+        {f : Y ⟶⟨ 𝒞 ⟩ X} ⦃isof : IsIso f⦄ {g : X ⟶⟨ 𝒞 ⟩ Y} (hom_inv_id : g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ X)
+        → g ≡ CategoryTheory.inv f
+    eq-inv_of_inv-hom-id hom_inv_id = sym (inv-eq_of_inv-hom-id hom_inv_id)
+
+  instance pub id {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) → IsIso (𝟙⟨ 𝒞 ⟩ X)
+  id ⦃𝒞⦄ X =
+      mk (in_ex (𝟙⟨ 𝒞 ⟩ X) (simp (out_eq (𝒞.comp_id' X X (𝟙⟨ 𝒞 ⟩ X)), eq_self, and_self, logic) tt))
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
+    instance pub inv_is_iso :
+        {Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃isof : IsIso f⦄ → IsIso (CategoryTheory.inv f)
+    inv_is_iso {f} = Iso.is_iso_inv (as_iso f)
+
+    instance pub comp_is_iso :
+        {Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {h : Y ⟶⟨ 𝒞 ⟩ Z} ⦃isof : IsIso f⦄ ⦃isoh : IsIso h⦄
+        → IsIso (f ≫ h)
+    comp_is_iso {f} {h} = Iso.is_iso_hom (Iso.trans (as_iso f) (as_iso h))
+
+    -- The composition of isomorphisms is an isomorphism. Here the arguments of type `IsIso` are
+    -- explicit.
+    pub comp-IsIso' :
+        {Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {h : Y ⟶⟨ 𝒞 ⟩ Z} → IsIso f → IsIso h → IsIso (f ≫ h)
+    comp-IsIso' h₁ h₂ = comp_is_iso ⦃isof = h₁⦄ ⦃isoh = h₂⦄
+
+    pub inv-id : CategoryTheory.inv (𝟙⟨ 𝒞 ⟩ X) ≡ 𝟙⟨ 𝒞 ⟩ X
+    inv-id = inv-eq_of_hom-inv-id (Category.comp-id (𝟙⟨ 𝒞 ⟩ X))
+
+    pub inv-comp : {Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {h : Y ⟶⟨ 𝒞 ⟩ Z} ⦃isof : IsIso f⦄ ⦃isoh : IsIso h⦄
+        → CategoryTheory.inv (f ≫ h) ≡ CategoryTheory.inv h ≫ CategoryTheory.inv f
+    inv-comp {f} {h} = inv-eq_of_hom-inv-id (
+        Category.assoc f h (CategoryTheory.inv h ≫ CategoryTheory.inv f)
+        ∙ ap (f ≫◌) (hom-inv-id_assoc h (CategoryTheory.inv f))
+        ∙ hom-inv-id f)
+
+    pub inv-comp_assoc :
+        {Y Z₁ : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {h₁ : Y ⟶⟨ 𝒞 ⟩ Z₁} ⦃isof : IsIso f⦄ ⦃isoh₁ : IsIso h₁⦄ {Z₂ : C}
+        (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+        → CategoryTheory.inv (f ≫ h₁) ≫ h₂ ≡ CategoryTheory.inv h₁ ≫ CategoryTheory.inv f ≫ h₂
+    inv-comp_assoc h₂ = Reassoc.eq-whisker' inv-comp h₂ ∙ Category.assoc _ _ h₂
+
+    pub inv-inv :
+        {Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃isof : IsIso f⦄ → CategoryTheory.inv (CategoryTheory.inv f) ≡ f
+    inv-inv {f} = inv-eq_of_hom-inv-id (inv-hom-id f)
+
+    pub Iso-inv-inv :
+        {Y : C} (f : X ≅⟨ 𝒞 ⟩ Y) → CategoryTheory.inv f.inv ⦃I = Iso.is_iso_inv f⦄ ≡ f.hom
+    Iso-inv-inv f = inv-eq_of_hom-inv-id ⦃isof = Iso.is_iso_inv f⦄ (Iso.inv-hom-id f)
+
+pub from IsIso use
+    epi_of_iso as IsIso-epi_of_iso, mono_of_iso as IsIso-mono_of_iso, id as IsIso-id,
+    inv_is_iso as IsIso-inv_is_iso, comp_is_iso as IsIso-comp_is_iso
+
+pub mod IsIso where
+  pub Iso-inv-hom {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ≅⟨ 𝒞 ⟩ Y)
+      → CategoryTheory.inv f.hom ⦃I = Iso.is_iso_hom f⦄ ≡ f.inv
+  Iso-inv-hom f = IsIso.inv-eq_of_inv-hom-id ⦃isof = Iso.is_iso_hom f⦄ (Iso.inv-hom-id f)
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} where
+    pub comp-inv-eq : (α : Y ⟶⟨ 𝒞 ⟩ X) ⦃isoα : IsIso α⦄ {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y}
+        → f ≫ CategoryTheory.inv α ≡ g ↔ f ≡ g ≫ α
+    comp-inv-eq α = Iso.inv-comp-eq-comp_hom-eq_iff (as_iso' α)
+
+    pub inv-comp-eq : (α : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoα : IsIso α⦄ {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        → CategoryTheory.inv α ≫ f ≡ g ↔ f ≡ α ≫ g
+    inv-comp-eq α = Iso.inv-comp-eq (as_iso α)
+
+    pub comp-inv-eqᵖ : (α : Y ⟶⟨ 𝒞 ⟩ X) ⦃isoα : IsIso α⦄ {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y}
+        → f ≫ CategoryTheory.inv α ≡ᵖ g ≡ f ≡ᵖ g ≫ α
+    comp-inv-eqᵖ α {f} {g} = eqv (comp-inv-eq α {f = f} {g = g})
+
+    pub inv-comp-eqᵖ : (α : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoα : IsIso α⦄ {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        → CategoryTheory.inv α ≫ f ≡ᵖ g ≡ f ≡ᵖ α ≫ g
+    inv-comp-eqᵖ α {f} {g} = eqv (inv-comp-eq α {f = f} {g = g})
+
+    pub eq-comp-inv : (α : Y ⟶⟨ 𝒞 ⟩ X) ⦃isoα : IsIso α⦄ {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y}
+        → g ≡ f ≫ CategoryTheory.inv α ↔ g ≫ α ≡ f
+    eq-comp-inv α = Iso.eq-inv-comp-to_dual (as_iso' α)
+
+    pub eq-inv-comp : (α : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoα : IsIso α⦄ {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        → g ≡ CategoryTheory.inv α ≫ f ↔ α ≫ g ≡ f
+    eq-inv-comp α = Iso.eq-inv-comp (as_iso α)
+
+    pub eq-comp-invᵖ : (α : Y ⟶⟨ 𝒞 ⟩ X) ⦃isoα : IsIso α⦄ {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y}
+        → g ≡ᵖ f ≫ CategoryTheory.inv α ≡ g ≫ α ≡ᵖ f
+    eq-comp-invᵖ α {f} {g} = eqv (eq-comp-inv α {f = f} {g = g})
+
+    pub eq-inv-compᵖ : (α : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoα : IsIso α⦄ {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        → g ≡ᵖ CategoryTheory.inv α ≫ f ≡ α ≫ g ≡ᵖ f
+    eq-inv-compᵖ α {f} {g} = eqv (eq-inv-comp α {f = f} {g = g})
+
+    pub of_IsIso-comp_left :
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃isof : IsIso f⦄ ⦃isofg : IsIso (f ≫ g)⦄ → IsIso g
+    of_IsIso-comp_left f g = rw (← Category.id-comp g, ← inv-hom-id f, Category.assoc) comp_is_iso
+
+    pub of_IsIso-comp_right :
+        (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ ⦃isogf : IsIso (g ≫ f)⦄ → IsIso g
+    of_IsIso-comp_right g f =
+        rw (← Category.comp-id g, ← hom-inv-id f, Category.assoc-comp_assoc_symm) comp_is_iso
+
+    pub of_IsIso_fac_right :
+        {f : Y ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {h : Z ⟶⟨ 𝒞 ⟩ X} ⦃isof : IsIso f⦄ ⦃hh : IsIso h⦄
+        (w : g ≫ f ≡ h)
+        → IsIso g
+    of_IsIso_fac_right {f} {g} ⦃hh⦄ w = of_IsIso-comp_right g f ⦃isogf = subst IsIso (sym w) hh⦄
+
+    pub of_IsIso_fac_left :
+        {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ Z} {h : X ⟶⟨ 𝒞 ⟩ Z} ⦃isof : IsIso f⦄ ⦃hh : IsIso h⦄
+        (w : f ≫ g ≡ h)
+        → IsIso g
+    of_IsIso_fac_left {f} {g} ⦃hh⦄ w = of_IsIso-comp_left f g ⦃isofg = subst IsIso (sym w) hh⦄
+
+    pub comp_left_iff : (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃isof : IsIso f⦄ → IsIso (f ≫ g) ↔ IsIso g
+    comp_left_iff f g = (λ x. of_IsIso-comp_left f g ⦃isofg = x⦄, λ x. comp_is_iso ⦃isoh = x⦄)
+
+    pub comp_right_iff :
+        (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄ → IsIso (g ≫ f) ↔ IsIso g
+    comp_right_iff g f = (λ x. of_IsIso-comp_right g f ⦃isogf = x⦄, λ x. comp_is_iso ⦃isof = x⦄)
+
+pub eq_of_inv-eq-inv {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+    ⦃isof : IsIso f⦄ ⦃isog : IsIso g⦄ (p : CategoryTheory.inv f ≡ CategoryTheory.inv g)
+    → f ≡ g
+eq_of_inv-eq-inv {f} {g} p =
+    (cancel_Epi (CategoryTheory.inv f)).0 (rw (IsIso.inv-hom-id f, p, IsIso.inv-hom-id g))
+
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃isof : IsIso f⦄ ⦃isog : IsIso g⦄ where
+    pub inv-eq-inv : CategoryTheory.inv f ≡ CategoryTheory.inv g ↔ f ≡ g
+    inv-eq-inv = Iso.inv-eq-inv (as_iso f) (as_iso g)
+
+    pub inv-eq-invᵖ : CategoryTheory.inv f ≡ᵖ CategoryTheory.inv g ≡ f ≡ᵖ g
+    inv-eq-invᵖ = eqv inv-eq-inv
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub comp-hom-eq-id : (g : Y ⟶⟨ 𝒞 ⟩ X) ⦃isog : IsIso g⦄ {f : X ⟶⟨ 𝒞 ⟩ Y}
+      → f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X ↔ f ≡ CategoryTheory.inv g
+  comp-hom-eq-id g = Iso.comp-inv-eq-id (as_iso' g)
+
+  pub hom-comp-eq-id : (g : X ⟶⟨ 𝒞 ⟩ Y) ⦃isog : IsIso g⦄ {f : Y ⟶⟨ 𝒞 ⟩ X}
+      → g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ X ↔ f ≡ CategoryTheory.inv g
+  hom-comp-eq-id g = Iso.hom-comp-eq-id (as_iso g)
+
+  pub comp-inv-eq-id : (g : Y ⟶⟨ 𝒞 ⟩ X) ⦃isog : IsIso g⦄ {f : Y ⟶⟨ 𝒞 ⟩ X}
+      → f ≫ CategoryTheory.inv g ≡ 𝟙⟨ 𝒞 ⟩ Y ↔ f ≡ g
+  comp-inv-eq-id g = Iso.comp-hom-eq-id (as_iso' g)
+
+  pub inv-comp-eq-id : (g : X ⟶⟨ 𝒞 ⟩ Y) ⦃isog : IsIso g⦄ {f : X ⟶⟨ 𝒞 ⟩ Y}
+      → CategoryTheory.inv g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y ↔ f ≡ g
+  inv-comp-eq-id g = Iso.inv-comp-eq-id (as_iso g)
+
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub of_hom-comp-eq-id :
+        {X Y : C} (g : X ⟶⟨ 𝒞 ⟩ Y) ⦃isog : IsIso g⦄ {f : Y ⟶⟨ 𝒞 ⟩ X} (h : g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ X)
+        → IsIso f
+    of_hom-comp-eq-id g h = rw ((hom-comp-eq-id g).0 h) inv_is_iso
+
+    pub of_comp-hom-eq-id :
+        {X Y : C} (g : Y ⟶⟨ 𝒞 ⟩ X) ⦃isog : IsIso g⦄ {f : X ⟶⟨ 𝒞 ⟩ Y} (h : f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X)
+        → IsIso f
+    of_comp-hom-eq-id g h = rw ((comp-hom-eq-id g).0 h) (Iso.is_iso_inv (as_iso g))
+
+    pub iff_of_IsThin :
+        ⦃thinC : Quiver.IsThin (𝒞 ᵠ)⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso f ↔ Nonempty (Y ⟶⟨ 𝒞 ⟩ X)
+    iff_of_IsThin ⦃thinC⦄ {X} {Y} f = (λ I. Nonempty.intro (CategoryTheory.inv f ⦃I = I⦄),
+        λ g. mk (
+          in_ex (Nonempty.some g) (
+            in_and (in_eq (Subsingleton.elim ⦃h = Root.dec (thinC.out ⬝ X ⬝ X)⦄ _ _))
+              (in_eq (Subsingleton.elim ⦃h = Root.dec (thinC.out ⬝ Y ⬝ Y)⦄ _ _)))))
+
+pub mod Iso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {X Y : C} where
+      pub inv_ext :
+          {f : X ≅⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ X} (hom_inv_id : f.hom ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X) → f.inv ≡ g
+      inv_ext hom_inv_id = grind hom-comp-eq-id
+
+      pub inv_ext' :
+          {f : X ≅⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ X} (hom_inv_id : f.hom ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X) → g ≡ f.inv
+      inv_ext' hom_inv_id = grind hom-comp-eq-id
+
+      pub cancel_iso-hom_left :
+          {Z : C} (f : X ≅⟨ 𝒞 ⟩ Y) (g g' : Y ⟶⟨ 𝒞 ⟩ Z) → f.hom ≫ g ≡ f.hom ≫ g' ↔ g ≡ g'
+      cancel_iso-hom_left f g g' =
+          cancel_Epi f.hom
+            ⦃epif = Epi.intro λ Z' a b p.
+              sym (Category.id-comp a)
+              ∙ sym (Reassoc.eq-whisker' (inv-hom-id f) a)
+              ∙ Category.assoc f.inv f.hom a
+              ∙ ap (λ k. f.inv ≫ k) p
+              ∙ sym (Category.assoc f.inv f.hom b)
+              ∙ Reassoc.eq-whisker' (inv-hom-id f) b
+              ∙ Category.id-comp b⦄
+
+      pub cancel_iso-inv_right :
+          {Z : C} (g g' : Z ⟶⟨ 𝒞 ⟩ Y) (f : X ≅⟨ 𝒞 ⟩ Y) → g ≫ f.inv ≡ g' ≫ f.inv ↔ g ≡ g'
+      cancel_iso-inv_right g g' f = go ⦃i = is_iso_inv f⦄
+        where
+          go : ⦃i : IsIso f.inv⦄ → g ≫ f.inv ≡ g' ≫ f.inv ↔ g ≡ g'
+          go = cancel_Mono f.inv
+
+      pub cancel_iso-inv_left :
+          {Z : C} (g : Y ≅⟨ 𝒞 ⟩ Z) (f f' : Y ⟶⟨ 𝒞 ⟩ X) → g.inv ≫ f ≡ g.inv ≫ f' ↔ f ≡ f'
+      cancel_iso-inv_left g f f' = go ⦃i = is_iso_inv g⦄
+        where
+          go : ⦃i : IsIso g.inv⦄ → g.inv ≫ f ≡ g.inv ≫ f' ↔ f ≡ f'
+          go = cancel_Epi g.inv
+
+      pub cancel_iso-hom_right :
+          {Z : C} (f f' : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ≅⟨ 𝒞 ⟩ Z) → f ≫ g.hom ≡ f' ≫ g.hom ↔ f ≡ f'
+      cancel_iso-hom_right f f' g =
+          cancel_Mono g.hom
+            ⦃monof = Mono.intro λ Z' a b p.
+              sym (Category.comp-id a)
+              ∙ ap (λ k. a ≫ k) (sym (hom-inv-id g))
+              ∙ sym (Category.assoc a g.hom g.inv)
+              ∙ Reassoc.eq-whisker' p g.inv
+              ∙ Category.assoc b g.hom g.inv
+              ∙ ap (λ k. b ≫ k) (hom-inv-id g)
+              ∙ Category.comp-id b⦄
+
+    mod _ {W X X' Y Z : C} (f : W ⟶⟨ 𝒞 ⟩ X) (g : X ⟶⟨ 𝒞 ⟩ Y) (f' : W ⟶⟨ 𝒞 ⟩ X')
+        (g' : X' ⟶⟨ 𝒞 ⟩ Y) where
+      pub cancel_iso-hom_right_assoc :
+          (h : Y ≅⟨ 𝒞 ⟩ Z) → f ≫ g ≫ h.hom ≡ f' ≫ g' ≫ h.hom ↔ f ≫ g ≡ f' ≫ g'
+      cancel_iso-hom_right_assoc h =
+          rw (← Category.assoc f g h.hom, ← Category.assoc f' g' h.hom)
+            (cancel_Mono h.hom
+              ⦃monof = Mono.intro λ Z' a b p.
+                sym (Category.comp-id a)
+                ∙ ap (λ k. a ≫ k) (sym (hom-inv-id h))
+                ∙ sym (Category.assoc a h.hom h.inv)
+                ∙ Reassoc.eq-whisker' p h.inv
+                ∙ Category.assoc b h.hom h.inv
+                ∙ ap (λ k. b ≫ k) (hom-inv-id h)
+                ∙ Category.comp-id b⦄)
+
+      pub cancel_iso-inv_right_assoc :
+          (h : Z ≅⟨ 𝒞 ⟩ Y) → f ≫ g ≫ h.inv ≡ f' ≫ g' ≫ h.inv ↔ f ≫ g ≡ f' ≫ g'
+      cancel_iso-inv_right_assoc h =
+          rw (← Category.assoc f g h.inv, ← Category.assoc f' g' h.inv)
+            (cancel_Mono h.inv
+              ⦃monof = Mono.intro λ Z' a b p.
+                sym (Category.comp-id a)
+                ∙ ap (λ k. a ≫ k) (sym (inv-hom-id h))
+                ∙ sym (Category.assoc a h.inv h.hom)
+                ∙ Reassoc.eq-whisker' p h.hom
+                ∙ Category.assoc b h.inv h.hom
+                ∙ ap (λ k. b ≫ k) (inv-hom-id h)
+                ∙ Category.comp-id b⦄)
+
+    mod _ {μ ν} {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
+        (F : 𝒞 ⥤ 𝒟) where
+      pub inv-hom-id-map : F $₁ e.inv ≫ F $₁ e.hom ≡ 𝟙⟨ 𝒟 ⟩ (F.obj Y)
+      inv-hom-id-map =
+          sym (Functor.map-comp F e.inv e.hom)
+          ∙ Functor.congr_map F (inv-hom-id e)
+          ∙ Functor.map-id F Y
+
+      pub hom-inv-id-map : F $₁ e.hom ≫ F $₁ e.inv ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+      hom-inv-id-map =
+          sym (Functor.map-comp F e.hom e.inv)
+          ∙ Functor.congr_map F (hom-inv-id e)
+          ∙ Functor.map-id F X
+
+      pub inv-hom-id-map_assoc : {Z : D} (h : F.obj Y ⟶⟨ 𝒟 ⟩ Z) → F $₁ e.inv ≫ F $₁ e.hom ≫ h ≡ h
+      inv-hom-id-map_assoc h =
+          rw (← Category.assoc (F $₁ e.inv), inv-hom-id-map, Category.id-comp h)
+
+      pub hom-inv-id-map_assoc : {Z : D} (h : F.obj X ⟶⟨ 𝒟 ⟩ Z) → F $₁ e.hom ≫ F $₁ e.inv ≫ h ≡ h
+      hom-inv-id-map_assoc h =
+          sym (Category.assoc (F $₁ e.hom) (F $₁ e.inv) h)
+          ∙ Reassoc.eq-whisker' hom-inv-id-map h
+          ∙ Category.id-comp h
+
+pub mod Functor where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ where
+    mod _ (F : 𝒞 ⥤ 𝒟) {X Y : C} (i : X ≅⟨ 𝒞 ⟩ Y) where
+      pub map_iso-hom-inv-id : F $₁ i.hom ≫ F $₁ i.inv ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+      map_iso-hom-inv-id = in_eq (
+          Classical.by_contradiction
+            λ h. out_false (rw (← is_true (Iso.hom-inv-id-map i F), is_false h) at (enc (tt {0}))))
+
+      pub map_iso-inv-hom-id : F $₁ i.inv ≫ F $₁ i.hom ≐ 𝟙⟨ 𝒟 ⟩ (F.obj Y)
+      map_iso-inv-hom-id = in_eq (
+          Classical.by_contradiction
+            λ h. out_false (rw (← is_true (Iso.inv-hom-id-map i F), is_false h) at (enc (tt {0}))))
+
+      -- A functor `F : 𝒞 ⥤ 𝒟` sends isomorphisms `i : X ≅ Y` to isomorphisms `F.obj X ≅ F.obj Y`
+      abbrev pub map_iso : F.obj X ≅⟨ 𝒟 ⟩ F.obj Y
+      map_iso = record {
+        hom = F $₁ i.hom;
+        inv = F $₁ i.inv;
+        hom_inv_id' = map_iso-hom-inv-id;
+        inv_hom_id' = map_iso-inv-hom-id;
       }
 
-      -- Implementation detail of `iso_constant`.
-      unfoldable pub IsoConstantAux-factor_through_discrete :
-          IsoConstantAux-lift_to_discrete ⋙ Discrete.functor ⌜ Discrete α ⌝ₛ F.obj ≅ᶠ F
-      unfolding IsoConstantAux-lift_to_discrete
-      IsoConstantAux-factor_through_discrete =
-          let instance icα = (discrete_category α).to_category_struct in
-          NatIso.of_components
-            (λ x. eq_to_iso ⌜ Discrete α ⌝ₛ (in_eq (Function.apply_inv_fun_apply {f = F.obj})))
-            λ X.
-              let instance iX = Nonempty.intro X in
-              λ Y.
-                let instance iY = Nonempty.intro Y in
-                λ f. in_eq (
-                  Subsingleton.elim
-                    (Discrete.functor ⌜ Discrete α ⌝ₛ F.obj $₁ IsoConstantAux-lift_to_discrete $₁ f
-                      ≫ (eq_to_iso ⌜ Discrete α ⌝ₛ
-                          (in_eq (Function.apply_inv_fun_apply {f = F.obj}))).hom)
-                    ((eq_to_iso ⌜ Discrete α ⌝ₛ
-                        (in_eq (Function.apply_inv_fun_apply {f = F.obj}))).hom
-                      ≫ F $₁ f))
-
-pub from CategoryTheory.IsPreconnected use
-    encodes as CategoryTheory-IsPreconnected-encodes, mere as CategoryTheory-IsPreconnected-mere
-pub from CategoryTheory.IsConnected use
-    encodes as CategoryTheory-IsConnected-encodes, mere as CategoryTheory-IsConnected-mere
-pub from CategoryTheory use
-    IsConnected-to_is_preconnected as CategoryTheory-IsConnected-to_is_preconnected
-
-mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
-    ⦃preJ : CategoryTheory.IsPreconnected 𝒥⦄ {α : Type μ} ⦃cα : Coded α⦄ where
-  -- If `J` is connected, any functor `F : 𝒥 ⥤ Discrete α` is isomorphic to
-  -- the constant functor with value `F.obj j` (for any choice of `j`).
-  unfoldable pub iso_constant :
-      (F : 𝒥 ⥤ ⌜ Discrete α ⌝ₛ) (j : J) → F ≅ᶠ (Functor.const 𝒥 ⌜ Discrete α ⌝ₛ).obj (F.obj j)
-  unfolding CategoryTheory.IsPreconnected.IsoConstantAux-lift_to_discrete
-  iso_constant F j =
-      Iso.symm (CategoryTheory.IsPreconnected.IsoConstantAux-factor_through_discrete F)
-      ≪≫ Functor.iso_whisker_right
-          (Nonempty.some (
-            CategoryTheory.IsPreconnected.iso_constant
-              (CategoryTheory.IsPreconnected.IsoConstantAux-lift_to_discrete F) j))
-          (Discrete.functor ⌜ Discrete α ⌝ₛ F.obj)
-      ≪≫ NatIso.of_components
-          (λ _. eq_to_iso ⌜ Discrete α ⌝ₛ (in_eq (Function.apply_inv_fun_apply {f = F.obj})))
-          λ _ _ _. in_eq refl
-
-  -- If `J` is connected, any functor to a discrete category is constant on objects.
-  -- The converse is given in `CategoryTheory.IsConnected.of_any-Functor-const_on_obj`.
-  pub any-Functor-const_on_obj : (F : 𝒥 ⥤ ⌜ Discrete α ⌝ₛ) (j j' : J) → F.obj j ≡ F.obj j'
-  any-Functor-const_on_obj F j j' =
-      Discrete.ext (Discrete.eq_of_hom ((⇓ (iso_constant F j').hom).app j))
-
-pub mod CategoryTheory where
-  pub mod IsPreconnected where
-    -- If any functor to a discrete category is constant on objects, J is preconnected. The converse
-    -- of `any-Functor-const_on_obj`.
-    pub of_any-Functor-const_on_obj {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
-        (h : (α : U {ℓ}) (F : 𝒥 ⥤ discrete_category α.carrier ⦃cα = α.coded⦄) (j j' : J)
-          → F.obj j ≡ F.obj j')
-        → IsPreconnected 𝒥
-    of_any-Functor-const_on_obj h = mk λ α.
-        let instance cα = α.coded in
-        λ F j'. Nonempty.intro (
-          NatIso.of_components (λ j. eq_to_iso _ (in_eq (h α F j j')))
-            λ X Y f. simp (Category.comp-id) (in_eq (Subsingleton.elim _ _)))
-
-    instance pub prod {ℓ κ μ ν} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {K : Type μ} ⦃cK : Coded K⦄
-        ⦃𝒦 : Category {μ, ν} K⦄ ⦃preJ : IsPreconnected 𝒥⦄ ⦃preK : IsPreconnected 𝒦⦄
-        → IsPreconnected (𝒥 ×ᶜ 𝒦)
-    prod = of_any-Functor-const_on_obj ⦃𝒥 = _⦄ λ α F (a, b) (c, d).
-        any-Functor-const_on_obj ⦃cα = α.coded⦄ (Functor.comp ⦃𝒟 = _⦄ ⦃ℰ = _⦄ (Prod.sect_l _ _ b) F)
-          a c
-        ∙ any-Functor-const_on_obj ⦃cα = α.coded⦄
-            (Functor.comp ⦃𝒟 = _⦄ ⦃ℰ = _⦄ (Prod.sect_r _ c _) F) b d
-
-  from IsPreconnected use prod as IsPreconnected-prod
-
-  pub mod IsConnected where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-      instance pub prod {μ ν} :
-          {K : Type μ} ⦃cK : Coded K⦄ ⦃𝒦 : Category {μ, ν} K⦄ ⦃conJ : IsConnected 𝒥⦄
-          ⦃conK : IsConnected 𝒦⦄
-          → IsConnected (𝒥 ×ᶜ 𝒦)
-      prod =
-          mk ⦃𝒥 = _⦄
-            ⦃is_nonempty = Root.Prod.nonempty ⦃h1 = IsConnected-is_nonempty {ℓ, κ}⦄
-              ⦃h2 = IsConnected-is_nonempty {μ, ν}⦄⦄
-
-      -- If any functor to a discrete category is constant on objects, J is connected.
-      -- The converse of `any-Functor-const_on_obj`.
-      pub of_any-Functor-const_on_obj :
-          ⦃neJ : Nonempty J⦄
-          (h : (α : U {ℓ}) (F : 𝒥 ⥤ discrete_category α.carrier ⦃cα = α.coded⦄) (j j' : J)
-            → F.obj j ≡ F.obj j')
-          → IsConnected 𝒥
-      of_any-Functor-const_on_obj h = search IsPreconnected.of_any-Functor-const_on_obj
-
-  from IsConnected use prod as IsConnected-prod
-
-pub from CategoryTheory.IsPreconnected use prod as CategoryTheory-IsPreconnected-prod
-pub from CategoryTheory.IsConnected use prod as CategoryTheory-IsConnected-prod
-
-mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-  -- If `J` is connected, then given any function `F` such that the presence of a
-  -- morphism `j₁ ⟶ j₂` implies `F j₁ ≡ F j₂`, we have that `F` is constant.
-  -- This can be thought of as a local-to-global property.
-  --
-  -- The converse is shown in `CategoryTheory.IsConnected.of_constant_of_preserves_morphisms`
-  pub constant_of_preserves_morphisms {μ} :
-      ⦃preJ : CategoryTheory.IsPreconnected 𝒥⦄ {α : Type μ} ⦃cα : Coded α⦄ (F : J → α)
-      (h : (j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → F j₁ ≡ F j₂) (j j' : J)
-      → F j ≡ F j'
-  constant_of_preserves_morphisms {α} F h j j' =
-      via
-        (any-Functor-const_on_obj
-          (record {
-            obj = Discrete.mk ∘ F;
-            map = λ X Y f. eq_to_hom (discrete_category α ˢᵗ) (in_eq (Discrete.ext (h X Y f)));
-            map_id' = λ _. in_refl;
-            map_comp' = λ X Y Z f g. in_eq (
-                simp
-                  (eq_to_hom_trans (in_eq (Discrete.ext (h X Y f)))
-                    (in_eq (Discrete.ext (h Y Z g))))
-                  refl);
-          })
-          j j')
-        (simp Discrete.mk-inj_eq)
-
-  -- If `J` is connected, then given any function `F` such that the presence of a
-  -- morphism `j₁ ⟶ j₂` implies `F j₁ ≡ F j₂`, there exists `a` such that `F j ≡ a`
-  -- holds for any `j`. See `constant_of_preserves_morphisms` for a different
-  -- formulation of the fact that `F` is constant.
-  -- This can be thought of as a local-to-global property.
-  --
-  -- The converse is shown in `CategoryTheory.IsConnected.of_constant_of_preserves_morphisms`
-  pub constant_of_preserves_morphisms' {μ} :
-      ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {α : Type μ} ⦃cα : Coded α⦄ (F : J → α)
-      (h : (j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → F j₁ ≡ F j₂)
-      → ∃ λ (a : α). (j : J) → F j ≡ a
-  constant_of_preserves_morphisms' F h =
-      ∣ (F (Classical.arbitrary J ⦃h = CategoryTheory.IsConnected-is_nonempty {ℓ, κ}⦄),
-        λ j. constant_of_preserves_morphisms F h j _) ∣₁
-
-pub mod CategoryTheory where
-  pub mod IsPreconnected where
-    -- `J` is preconnected if: given any function `F : J → α` which is constant for any `j₁, j₂` for
-    -- which there is a morphism `j₁ ⟶ j₂`, then `F` is constant. This can be thought of as a
-    -- local-to-global property.
-    --
-    -- The converse of `constant_of_preserves_morphisms`.
-    pub of_constant_of_preserves_morphisms {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
-        (h : (α : U {ℓ}) (F : J → α.carrier)
-          → ((j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → F j₁ ≡ F j₂)
-          → (j j' : J) → F j ≡ F j')
-        → IsPreconnected 𝒥
-    of_constant_of_preserves_morphisms h = of_any-Functor-const_on_obj λ α F j j'.
-        Discrete.ext ⦃cα = α.coded⦄
-          (h α (λ x. (F.obj x).as') (λ a b f. Discrete.eq_of_hom ⦃cα = α.coded⦄ (F $₁ f)) j j')
-
-  pub mod IsConnected where
-    -- `J` is connected if: given any function `F : J → α` which is constant for any
-    -- `j₁, j₂` for which there is a morphism `j₁ ⟶ j₂`, then `F` is constant.
-    -- This can be thought of as a local-to-global property.
-    --
-    -- The converse of `constant_of_preserves_morphisms`.
-    pub of_constant_of_preserves_morphisms {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃neJ : Nonempty J⦄
-        (h : (α : U {ℓ}) (F : J → α.carrier)
-          → ((j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → F j₁ ≡ F j₂)
-          → (j j' : J) → F j ≡ F j')
-        → IsConnected 𝒥
-    of_constant_of_preserves_morphisms h = search IsPreconnected.of_constant_of_preserves_morphisms
-
--- An inductive-like property for the objects of a connected category.
--- If the set `p` is nonempty, and `p` is closed under morphisms of `J`,
--- then `p` contains all of `J`.
---
--- The converse is given in `CategoryTheory.IsConnected.of_induct`.
-pub induct_on_objects {ℓ κ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃preJ : CategoryTheory.IsPreconnected 𝒥⦄
-    (p : Set J) {j₀ : J} (h0 : j₀ ∈ p) (h1 : (j₁ j₂ : J) (h : j₁ ⟶⟨ 𝒥 ⟩ j₂) → j₁ ∈ p ↔ j₂ ∈ p)
-    (j : J)
-    → j ∈ p
-induct_on_objects p {j₀} h0 h1 j =
-    subst El (constant_of_preserves_morphisms (λ k. k ∈ᵖ p) (λ a b f. Iff.eq (h1 a b f)) j₀ j) h0
-
-pub mod CategoryTheory where
-  pub mod IsConnected where
-    -- If any maximal connected component containing some element j₀ of J is all of J, then J is
-    -- connected.
-    --
-    -- The converse of `induct_on_objects`.
-    pub of_induct {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {j₀ : J}
-        (h : (p : Set J)
-          → j₀ ∈ p
-          → ((j₁ j₂ : J) (h' : j₁ ⟶⟨ 𝒥 ⟩ j₂) → j₁ ∈ p ↔ j₂ ∈ p)
-          → (j : J) → j ∈ p)
-        → IsConnected 𝒥
-    unfolding Set ◌∈ᵖ◌
-    of_induct {J} {j₀} h =
-        let this : Nonempty J = Nonempty.intro j₀ in
-        of_constant_of_preserves_morphisms ⦃neJ = this⦄ λ α F a.
-          let w = h (set_of λ j. F j ≡ᵖ F j₀) in_refl λ j₁ j₂ f. iff_by (rw (a j₁ j₂ f)) in
-          λ j j'. rw (out_eq ⦃c = α.coded⦄ (w j), out_eq ⦃c = α.coded⦄ (w j'))
-
-pub mod ULiftHom where
-  -- Lifting the universe level of morphisms and objects preserves connectedness.
-  instance pub is_connected {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃hc : CategoryTheory.IsConnected 𝒥⦄
-      → CategoryTheory.IsConnected (category {ℓ ⊔ μ, κ, ν} ⦃𝒞 = ulift_category {ℓ, κ, μ} 𝒥⦄)
-  is_connected ⦃cJ⦄ ⦃𝒥⦄ =
-      let c = Classical.choice (CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄) in
-      unfold ULiftHom in
-      CategoryTheory.IsConnected.of_induct ⦃cJ = _⦄ ⦃𝒥 = _⦄ {j₀ = ULift.up c} λ p hj₀ h j.
-        unfold Set ◌∈ᵖ◌ in
-        induct_on_objects ⦃cJ = cJ⦄ (set_of λ j. ULift.up {μ, ℓ} j ∈ᵖ p) hj₀
-          (λ j₁ j₂ f.
-            h (ULift.up j₁) (ULift.up j₂) ((ULiftHomULiftCategory.equiv ⦃cC = cJ⦄ 𝒥).functor $₁ f))
-          j.lower
-
-pub from ULiftHom use is_connected as ULiftHom-is_connected
-
-pub mod CategoryTheory where
-  pub mod IsPreconnected where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-      -- Another induction principle for `IsPreconnected J`: given a type family
-      -- `Z : J → Type μ` and a rule for transporting in *both* directions along a morphism in `J`,
-      -- we can transport an `x : Z j₀` to a point in `Z j` for any `j`.
-      pub induction {μ} :
-          ⦃preJ : IsPreconnected 𝒥⦄ (Z : J → Type μ) ⦃cZ : (a : J) → Coded (Z a)⦄
-          (h₁ : (j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → Z j₁ → Z j₂)
-          (h₂ : (j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → Z j₂ → Z j₁) {j₀ : J} (x : Z j₀) (j : J)
-          → Nonempty (Z j)
-      unfolding Set ◌∈ᵖ◌
-      induction Z h₁ h₂ x j =
-          induct_on_objects (Set.of_pred λ k. Nonemptyᵖ (Z k)) (Nonempty.intro x)
-            (λ a b f. (Nonempty.map (h₁ a b f), Nonempty.map (h₂ a b f))) j
-
-      -- If `J` and `K` are equivalent, then if `J` is preconnected then `K` is as well.
-      pub of_equivalent {μ ν} :
-          {K : Type μ} ⦃cK : Coded K⦄ ⦃𝒦 : Category {μ, ν} K⦄ ⦃preJ : IsPreconnected 𝒥⦄ (e : 𝒥 ≌ 𝒦)
-          → IsPreconnected 𝒦
-      of_equivalent e = mk λ α.
-          let instance cα = α.coded in
-          λ F k. Nonempty.intro (
-            Iso.trans
-              (Iso.trans
-                (Iso.trans (Iso.symm (Equivalence.inv_fun_id_assoc e F)) (
-                  Functor.iso_whisker_left e.inverse
-                    (Up.IsConnected.iso_constant (e.functor ⋙ F) (e.inverse.obj k))))
-                (Functor.iso_whisker_left e.inverse
-                  (Functor.map_iso (F ⋙ Functor.const 𝒥 _) (Iso.app e.counit_iso k))))
-              (NatIso.of_components (λ x. Iso.refl _ _) λ _ _ _. in_refl))
-
-    pub iff_of_Equivalence {ℓ κ μ ν} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {K : Type μ} ⦃cK : Coded K⦄
-        ⦃𝒦 : Category {μ, ν} K⦄ (e : 𝒥 ≌ 𝒦)
-        → IsPreconnected 𝒥 ↔ IsPreconnected 𝒦
-    iff_of_Equivalence e =
-        (λ h. of_equivalent ⦃preJ = h⦄ e, λ h. of_equivalent ⦃preJ = h⦄ (Equivalence.symm e))
-
-  pub mod IsConnected where
-    -- If `J` and `K` are equivalent, then if `J` is connected then `K` is as well.
-    pub of_equivalent {ℓ κ μ ν} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {K : Type μ} ⦃cK : Coded K⦄
-        ⦃𝒦 : Category {μ, ν} K⦄ (e : 𝒥 ≌ 𝒦) ⦃conJ : IsConnected 𝒥⦄
-        → IsConnected 𝒦
-    of_equivalent e ⦃conJ⦄ =
-        mk ⦃to_is_preconnected = IsPreconnected.of_equivalent e⦄
-          ⦃is_nonempty = Nonempty.map e.functor.obj conJ.is_nonempty⦄
-
-    pub iff_of_Equivalence {ℓ κ μ ν} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {K : Type μ} ⦃cK : Coded K⦄
-        ⦃𝒦 : Category {μ, ν} K⦄ (e : 𝒥 ≌ 𝒦)
-        → IsConnected 𝒥 ↔ IsConnected 𝒦
-    iff_of_Equivalence e =
-        (λ h. of_equivalent e ⦃conJ = h⦄, λ h. of_equivalent (Equivalence.symm e) ⦃conJ = h⦄)
-
-mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-  -- If `J` is preconnected, then `J ᵒᵖ` is preconnected as well.
-  instance pub is_preconnected_op :
-      ⦃preJ : CategoryTheory.IsPreconnected 𝒥⦄ → CategoryTheory.IsPreconnected (𝒥 ᵒᵖᶜ)
-  is_preconnected_op = CategoryTheory.IsPreconnected.mk λ α.
-      let instance cα = α.coded in
-      λ F X. Nonempty.intro (
-        NatIso.of_components
-          (λ Y. eq_to_iso _ (
-            in_eq (Discrete.ext (
-              Discrete.eq_of_hom
-                (Iso.app
-                  (Nonempty.some (
-                    CategoryTheory.IsPreconnected.iso_constant
-                      (Functor.right_op F ⋙ (Discrete.opposite α.carrier).functor) X.unop))
-                  Y.unop).hom))))
-          λ _ _ _. in_eq (Subsingleton.elim _ _))
-
-  -- If `J` is connected, then `J ᵒᵖ` is connected as well.
-  instance pub is_connected_op :
-      ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ → CategoryTheory.IsConnected (𝒥 ᵒᵖᶜ)
-  is_connected_op ⦃conJ⦄ =
-      CategoryTheory.IsConnected.mk
-        ⦃is_nonempty = Nonempty.intro (Opposite.op (Classical.arbitrary J ⦃h = conJ.is_nonempty⦄))⦄
-
-pub mod CategoryTheory where
-  pub mod IsPreconnected where
-    pub of_IsPreconnected-op {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃preJ : IsPreconnected (𝒥 ᵒᵖᶜ)⦄
-        → IsPreconnected 𝒥
-    of_IsPreconnected-op ⦃𝒥⦄ = of_equivalent (op_op_equivalence 𝒥)
-
-  pub mod IsConnected where
-    pub of_IsConnected-op {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃conJ : IsConnected (𝒥 ᵒᵖᶜ)⦄
-        → IsConnected 𝒥
-    of_IsConnected-op ⦃𝒥⦄ = of_equivalent (op_op_equivalence 𝒥)
-
-    pub op_iff_IsConnected {ℓ κ} :
-        (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ → IsConnected (𝒥 ᵒᵖᶜ) ↔ IsConnected 𝒥
-    op_iff_IsConnected J = (λ h. of_IsConnected-op ⦃conJ = h⦄, λ h. is_connected_op ⦃conJ = h⦄)
-
-mod _ {ℓ κ} {J : Type ℓ} (𝒥 : Category {ℓ, κ} J) (j₁ j₂ : J) where
-  unfoldable pub Zagᵖ : Ω
-  Zagᵖ = code_of (Nonempty (j₁ ⟶⟨ 𝒥 ⟩ j₂) ∨₁ Nonempty (j₂ ⟶⟨ 𝒥 ⟩ j₁))
-
-  -- j₁ and j₂ are related by `Zag` if there is a morphism between them.
-  abbrev pub Zag : Type 0
-  Zag = El Zagᵖ
-
-pub mod Zag where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {𝒥 : Category {ℓ, κ} J} {j₁ j₂ : J} where
-    pub fold : (h : Nonempty (j₁ ⟶⟨ 𝒥 ⟩ j₂) ∨₁ Nonempty (j₂ ⟶⟨ 𝒥 ⟩ j₁)) → Zag 𝒥 j₁ j₂
-    unfolding Zagᵖ
-    fold h = in_or h
-
-    pub «unfold» : (h : Zag 𝒥 j₁ j₂) → Nonempty (j₁ ⟶⟨ 𝒥 ⟩ j₂) ∨₁ Nonempty (j₂ ⟶⟨ 𝒥 ⟩ j₁)
-    unfolding Zagᵖ
-    «unfold» h = out_or h
-
-  pub refl {ℓ κ} : {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (X : J) → Zag 𝒥 X X
-  unfolding Zagᵖ
-  refl X = in_left (Nonempty.intro (𝟙ᶜ X))
-
-instance pub zag_symm {ℓ κ} : {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ → Std.Symm (Zagᵖ 𝒥)
-unfolding Zagᵖ
-zag_symm = record { symm' = λ a b h. in_or (Or.symm (out_or h)) }
-
-pub mod Zag where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {j₁ j₂ : J} where
-    pub symm : (h : Zag 𝒥 j₁ j₂) → Zag 𝒥 j₂ j₁
-    symm h = grind symm_of
-
-    pub of_hom : (f : j₁ ⟶⟨ 𝒥 ⟩ j₂) → Zag 𝒥 j₁ j₂
-    unfolding Zagᵖ
-    of_hom f = in_left (Nonempty.intro f)
-
-    pub of_inv : (f : j₂ ⟶⟨ 𝒥 ⟩ j₁) → Zag 𝒥 j₁ j₂
-    unfolding Zagᵖ
-    of_inv f = in_right (Nonempty.intro f)
-
-mod _ {ℓ κ} {J : Type ℓ} (𝒥 : Category {ℓ, κ} J) where
-  unfoldable pub Zigzagᵖ : J → J → Ω
-  Zigzagᵖ a b = Relation.ReflTransGenᵖ (Zagᵖ 𝒥) a b
-
-  -- `j₁` and `j₂` are related by `Zigzag` if there is a chain of
-  -- morphisms from `j₁` to `j₂`, with backward morphisms allowed.
-  abbrev pub Zigzag : J → J → Type 0
-  Zigzag a b = El (Zigzagᵖ a b)
-
-pub mod Zigzag where
-  mod _ {ℓ κ} {J : Type ℓ} {𝒥 : Category {ℓ, κ} J} {a b : J} where
-    pub fold : (h : Relation.ReflTransGen (Zagᵖ 𝒥) a b) → Zigzag 𝒥 a b
-    unfolding Zigzagᵖ
-    fold h = h
-
-    pub «unfold» : (h : Zigzag 𝒥 a b) → Relation.ReflTransGen (Zagᵖ 𝒥) a b
-    unfolding Zigzagᵖ
-    «unfold» h = h
-
-instance pub zigzag_symm {ℓ κ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ → Std.Symm (Zigzagᵖ 𝒥)
-unfolding Zigzagᵖ
-zigzag_symm = Relation.ReflTransGen.std_symm
-
-pub mod Zigzag where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-    pub equivalence : Lean.Equivalence (Zigzagᵖ 𝒥)
-    unfolding Zigzagᵖ
-    equivalence =
-        let R = Relation.ReflTransGenᵖ (Zagᵖ 𝒥) in
-        record { refl' = refl_of R; symm' = λ x y. symm_of R; trans' = λ x y z. trans_of R }
-
-    pub refl : (X : J) → Zigzag 𝒥 X X
-    refl X = grind (Lean.Equivalence.refl, equivalence)
-
-    pub symm : {j₁ j₂ : J} (h : Zigzag 𝒥 j₁ j₂) → Zigzag 𝒥 j₂ j₁
-    symm h = grind symm_of
-
-    pub trans : {j₁ j₂ j₃ : J} (h₁ : Zigzag 𝒥 j₁ j₂) (h₂ : Zigzag 𝒥 j₂ j₃) → Zigzag 𝒥 j₁ j₃
-    trans h₁ h₂ = grind (equivalence, Lean.Equivalence.trans)
-
-    instance abbrev pub has_trans : Trans (Zigzag 𝒥) (Zigzag 𝒥) (Zigzag 𝒥)
-    has_trans = record { trans = unfold law in λ _ _ _. trans }
-
-    pub of_Zag : {j₁ j₂ : J} (h : Zag 𝒥 j₁ j₂) → Zigzag 𝒥 j₁ j₂
-    unfolding Zagᵖ Zigzagᵖ
-    of_Zag h = grind Relation.ReflTransGen.single
-
-    pub of_hom : {j₁ j₂ : J} (f : j₁ ⟶⟨ 𝒥 ⟩ j₂) → Zigzag 𝒥 j₁ j₂
-    of_hom f = search (Zag.of_hom, of_Zag)
-
-    pub of_inv : {j₁ j₂ : J} (f : j₂ ⟶⟨ 𝒥 ⟩ j₁) → Zigzag 𝒥 j₁ j₂
-    of_inv f = search (Zag.of_inv, of_Zag)
-
-    pub of_Zag_trans : {j₁ j₂ j₃ : J} (h₁ : Zag 𝒥 j₁ j₂) (h₂ : Zag 𝒥 j₂ j₃) → Zigzag 𝒥 j₁ j₃
-    of_Zag_trans h₁ h₂ = trans (of_Zag h₁) (of_Zag h₂)
-
-    pub of_hom-hom : {j₁ j₂ j₃ : J} (f₁₂ : j₁ ⟶⟨ 𝒥 ⟩ j₂) (f₂₃ : j₂ ⟶⟨ 𝒥 ⟩ j₃) → Zigzag 𝒥 j₁ j₃
-    of_hom-hom f₁₂ f₂₃ = grind (of_hom, trans)
-
-    pub of_hom-inv : {j₁ j₂ j₃ : J} (f₁₂ : j₁ ⟶⟨ 𝒥 ⟩ j₂) (f₃₂ : j₃ ⟶⟨ 𝒥 ⟩ j₂) → Zigzag 𝒥 j₁ j₃
-    of_hom-inv f₁₂ f₃₂ = trans (of_hom f₁₂) (of_inv f₃₂)
-
-    pub of_inv-hom : {j₁ j₂ j₃ : J} (f₂₁ : j₂ ⟶⟨ 𝒥 ⟩ j₁) (f₂₃ : j₂ ⟶⟨ 𝒥 ⟩ j₃) → Zigzag 𝒥 j₁ j₃
-    of_inv-hom f₂₁ f₂₃ = trans (of_inv f₂₁) (of_hom f₂₃)
-
-    pub of_inv-inv : {j₁ j₂ j₃ : J} (f₂₁ : j₂ ⟶⟨ 𝒥 ⟩ j₁) (f₃₂ : j₃ ⟶⟨ 𝒥 ⟩ j₂) → Zigzag 𝒥 j₁ j₃
-    of_inv-inv f₂₁ f₃₂ = grind (of_inv, trans)
-
-  -- The setoid given by the equivalence relation `Zigzag`. A quotient for this
-  -- setoid is a connected component of the category.
-  abbrev pub setoid {ℓ κ} : {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) → Setoid J
-  setoid 𝒥 = record { r = Zigzagᵖ 𝒥; iseqv' = equivalence ⦃𝒥 = 𝒥⦄ }
-
-  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {K : Type μ} ⦃cK : Coded K⦄
-      ⦃𝒦 : Category {μ, ν} K⦄ where
-    -- If there is a zigzag from `j₁` to `j₂`, then there is a zigzag from `F j₁` to
-    -- `F j₂` as long as `F` is a prefunctor.
-    pub Prefunctor-obj_of_Zigzag : (F : 𝒥.to_quiver ⥤q 𝒦.to_quiver) {j₁ j₂ : J} (h : Zigzag 𝒥 j₁ j₂)
-        → Zigzag 𝒦 (F.obj j₁) (F.obj j₂)
-    unfolding Zagᵖ Zigzagᵖ ◌≤ᵖ◌
-    Prefunctor-obj_of_Zigzag F {j₁} {j₂} h =
-        Relation.ReflTransGen.lift F.obj (
-          dec (
-            in_all₃ λ a b z.
-              in_or (Or.imp (Nonempty.map (F.map a b)) (Nonempty.map (F.map b a)) (out_or z))))
-        ⬝ j₁
-        ⬝ j₂
-        ⬝ h
-
-    -- If there is a zigzag from `j₁` to `j₂`, then there is a zigzag from `F j₁` to
-    -- `F j₂` as long as `F` is a functor.
-    pub obj_of_Zigzag :
-        (F : 𝒥 ⥤ 𝒦) {j₁ j₂ : J} (h : Zigzag 𝒥 j₁ j₂) → Zigzag 𝒦 (F.obj j₁) (F.obj j₂)
-    obj_of_Zigzag F h = Prefunctor-obj_of_Zigzag (Functor.to_prefunctor F) h
-
-pub from Zigzag use has_trans as Zigzag-has_trans
-
-mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ where
-  -- A Zag in a discrete category entails an equality of its extremities
-  pub eq_of_Zag : {a b : Discrete X} (h : Zag (discrete_category X) a b) → a.as' ≡ b.as'
-  unfolding Zagᵖ
-  eq_of_Zag h = out_eq (
-      Or.elim (out_or h) (λ n. Nonempty.cases_on n λ f. in_eq (Discrete.eq_of_hom f))
-        λ n. Nonempty.cases_on n λ f. in_eq (sym (Discrete.eq_of_hom f)))
-
-  -- A zigzag in a discrete category entails an equality of its extremities
-  pub eq_of_Zigzag : {a b : Discrete X} (h : Zigzag (discrete_category X) a b) → a.as' ≡ b.as'
-  unfolding Zigzagᵖ
-  eq_of_Zigzag {a} h = Relation.ReflTransGen.open h λ d. elim d as (λ b _. a.as' ≡ b.as') [
-    | Relation.ReflTransGen.reflᴰ ↦ refl
-    | Relation.ReflTransGen.tailᴰ _ _ (_ → eq) h ↦ eq ∙ eq_of_Zag h
-  ]
-
-pub mod Zag where
-  pub of_Zag-obj {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {K : Type μ} ⦃cK : Coded K⦄
-      ⦃𝒦 : Category {μ, ν} K⦄ (F : 𝒥 ⥤ 𝒦) ⦃fullF : Functor.Full F⦄ {j₁ j₂ : J}
-      (h : Zag 𝒦 (F.obj j₁) (F.obj j₂))
-      → Zag 𝒥 j₁ j₂
-  unfolding Zagᵖ
-  of_Zag-obj F h =
-      enc
-        (Or.imp (Nonempty.map (Functor.preimage F)) (Nonempty.map (Functor.preimage F)) (out_or h))
-
--- Any equivalence relation containing (⟶) holds for all pairs of a connected category.
-pub equiv_relation {ℓ κ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃preJ : CategoryTheory.IsPreconnected 𝒥⦄
-    (r : J → J → Ω) (hr : Lean.Equivalence r) (h : (j₁ j₂ : J) → (j₁ ⟶⟨ 𝒥 ⟩ j₂) → El (r j₁ j₂))
-    (j₁ j₂ : J)
-    → El (r j₁ j₂)
-unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-equiv_relation r hr h j₁ j₂ =
-    induct_on_objects (Set.of_pred (r j₁)) (Lean.Equivalence.refl hr j₁)
-      (λ a b f. (λ t. Lean.Equivalence.trans hr t (h a b f),
-        λ t. Lean.Equivalence.trans hr t (Lean.Equivalence.symm hr (h a b f))))
-      j₂
-
-pub mod CategoryTheory where
-  pub mod IsPreconnected where
-    -- In a connected category, any two objects are related by `Zigzag`.
-    pub zigzag {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃preJ : IsPreconnected 𝒥⦄ (j₁ j₂ : J)
-        → Zigzag 𝒥 j₁ j₂
-    unfolding Zagᵖ Zigzagᵖ
-    zigzag ⦃𝒥⦄ j₁ j₂ =
-        equiv_relation (Zigzagᵖ 𝒥) Zigzag.equivalence
-          (λ _ _ f. Relation.ReflTransGen.single (in_left (Nonempty.intro f))) j₁ j₂
-
-pub mod Zigzag where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-    pub is_preconnected : (h : (j₁ j₂ : J) → Zigzag 𝒥 j₁ j₂) → CategoryTheory.IsPreconnected 𝒥
-    unfolding Zagᵖ Zigzagᵖ
-    is_preconnected h = CategoryTheory.IsPreconnected.of_constant_of_preserves_morphisms λ α.
-        let instance cα = α.coded in
-        λ F hF j j'. Relation.ReflTransGen.open (h j j') λ d. elim d as (λ j' _. F j ≡ F j') [
-          | Relation.ReflTransGen.reflᴰ ↦ mathlib.Prelude.Base.refl
-          | Relation.ReflTransGen.tailᴰ b c (_ → ih) hj ↦ rw ih (
-              or_elim (out_or hj) (λ h. nonempty_elim h (hF b c))
-                λ h. nonempty_elim h λ hj. sym (hF c b hj))
-        ]
-
-    -- If any two objects in a nonempty category are related by `Zigzag`, the category is connected.
-    pub is_connected :
-        ⦃neJ : Nonempty J⦄ (h : (j₁ j₂ : J) → Zigzag 𝒥 j₁ j₂) → CategoryTheory.IsConnected 𝒥
-    is_connected h = search is_preconnected
-
-pub exists_zigzag' {ℓ κ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    (j₁ j₂ : J)
-    → ∃ λ (l : List J).
-      List.IsChain (Zagᵖ 𝒥) (j₁ ∷ l) × List.get_last (j₁ ∷ l) (List.cons-ne-nil j₁ l) ≡ j₂
-unfolding Zigzagᵖ
-exists_zigzag' j₁ j₂ =
-    List.exists_IsChain-cons_of_relation_refl_trans_gen (CategoryTheory.IsPreconnected.zigzag j₁ j₂)
-
-pub mod CategoryTheory where
-  pub mod IsPreconnected where
-    -- If any two objects in a category are linked by a sequence of (potentially reversed)
-    -- morphisms, then J is preconnected.
-    --
-    -- The converse of `exists_zigzag'`.
-    pub of_zigzag {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
-        (h : (j₁ j₂ : J)
-          → ∃ λ (l : List J).
-            List.IsChain (Zagᵖ 𝒥) (j₁ ∷ l) × List.get_last (j₁ ∷ l) (List.cons-ne-nil j₁ l) ≡ j₂)
-        → IsPreconnected 𝒥
-    unfolding Zigzagᵖ
-    of_zigzag h = Zigzag.is_preconnected λ j₁ j₂.
-        obtain (h j₁ j₂) λ l hl. List.relation_refl_trans_gen_of_exists_IsChain-cons l hl.0 hl.1
-
-  pub mod IsConnected where
-    -- If any two objects in a nonempty category are linked by a sequence of (potentially reversed)
-    -- morphisms, then J is connected.
-    --
-    -- The converse of `exists_zigzag'`.
-    pub of_zigzag {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃neJ : Nonempty J⦄
-        (h : (j₁ j₂ : J)
-          → ∃ λ (l : List J).
-            List.IsChain (Zagᵖ 𝒥) (j₁ ∷ l) × List.get_last (j₁ ∷ l) (List.cons-ne-nil j₁ l) ≡ j₂)
-        → IsConnected 𝒥
-    of_zigzag h = search IsPreconnected.of_zigzag
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃conα : CategoryTheory.IsConnected ⌜ Discrete α ⌝ₛ⦄ where
-  unfoldable abbrev pub discrete_is_connected_equiv_punit-cast :
-      (x : 𝟭 ⌜ Discrete α ⌝ₛ
-        ≅ᶠ (Functor.const ⌜ Discrete α ⌝ₛ ⌜ Discrete α ⌝ₛ).obj
-            ((𝟭 ⌜ Discrete α ⌝ₛ).obj (Classical.arbitrary (Discrete α) ⦃h = conα.is_nonempty⦄)))
-      → 𝟭 ⌜ Discrete α ⌝ₛ
-        ≅ᶠ Functor.star {ℓ, ℓ, ℓ} ⌜ Discrete α ⌝ₛ
-          ⋙ Discrete.functor
-              ⌜ Discrete α ⌝ₛ
-              λ _. Classical.arbitrary (Discrete α) ⦃h = conα.is_nonempty⦄
-  unfolding CategoryStruct-id
-  discrete_is_connected_equiv_punit-cast x = x
-
-  -- If `Discrete α` is connected, then `α` is (type-)equivalent to `PUnit`.
-  unfoldable pub discrete_is_connected_equiv_punit : α ≃ PUnit {ℓ}
-  unfolding CategoryStruct-comp CategoryStruct-id
-  discrete_is_connected_equiv_punit =
-      let instance i = conα.is_nonempty in
-      Discrete.equiv_of_equivalence (record {
-        functor = Functor.star _;
-        inverse = Discrete.functor _ λ _. Classical.arbitrary _;
-        unit_iso =
-            discrete_is_connected_equiv_punit-cast (iso_constant (𝟭 _) (Classical.arbitrary _));
-        counit_iso = Functor.punit_ext _ _;
-        functor_unit_iso_comp' = λ _. in_refl;
-      })
-
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ where
-  -- For objects `X Y : C`, any natural transformation `α : const X ⟶ const Y` from a connected
-  -- category must be constant.
-  -- This is the key property of connected categories which we use to establish properties about
-  -- limits.
-  pub nat_trans_from_IsConnected :
-      ⦃preJ : CategoryTheory.IsPreconnected 𝒥⦄ {X Y : C}
-      (α : (Functor.const 𝒥 𝒞).obj X ⟹ (Functor.const 𝒥 𝒞).obj Y) (j j' : J)
-      → (⇓ α).app j ≡ (⇓ α).app j'
-  nat_trans_from_IsConnected α j j' =
-      constant_of_preserves_morphisms (⇓ α).app
-        (λ j₁ j₂ f.
-          let n = NatTrans.naturality (⇓ α) f in sym (rw (Category.id-comp, Category.comp-id) at n))
-        j j'
-
-  instance pub full_functor_const_of_is_connected :
-      ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ → Functor.Full (Functor.const 𝒥 𝒞)
-  full_functor_const_of_is_connected =
-      let instance n = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄ in
-      Functor.Full.mk λ X Y. Surjective.fold λ f. ∣ ((⇓ f).app (Classical.arbitrary J),
-        NatTrans.ext' (fun_ext (nat_trans_from_IsConnected f (Classical.arbitrary J)))) ∣₁
-
-instance pub nonempty_hom_of_preconnected_groupoid {ℓ κ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃groG : Groupoid {ℓ, κ} G⦄
-    ⦃preG : CategoryTheory.IsPreconnected groG.to_category⦄ (x y : G)
-    → Nonempty (x ⟶⟨ groG.to_category ⟩ y)
-nonempty_hom_of_preconnected_groupoid ⦃groG⦄ x y =
-    equiv_relation (λ x y. Nonemptyᵖ (x ⟶⟨ groG.to_category ⟩ y))
-      (Lean.Equivalence.mk (λ j. Nonempty.intro (𝟙⟨ groG.to_category ⟩ j))
-        (λ _ _ x. nonempty_elim x λ h. Nonempty.intro (CategoryTheory.inv h))
-        λ _ _ _. Nonempty.map2 ◌≫◌)
-      (λ _ _. Nonempty.intro) x y
-
-mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-  instance pub is_preconnected_of_subsingleton :
-      ⦃ssJ : Subsingleton J⦄ → CategoryTheory.IsPreconnected 𝒥
-  is_preconnected_of_subsingleton = CategoryTheory.IsPreconnected.mk λ α F j. Nonempty.intro (
-      NatIso.of_components ⦃cD = Discrete.coded ⦃cα = α.coded⦄⦄ ⦃𝒟 = _⦄
-        (λ x.
-          eq_to_iso ⦃cC = Discrete.coded ⦃cα = α.coded⦄⦄ _
-            (in_eq (ap F.obj (Subsingleton.all_eq x j))))
-        λ X Y f.
-          in_eq
-            (Subsingleton.all_eq ⦃i = Discrete.subsingleton_discrete_hom ⦃cα = α.coded⦄ _ _⦄ _ _))
-
-  instance pub is_connected_of_nonempty_and_subsingleton :
-      ⦃neJ : Nonempty J⦄ ⦃ssJ : Subsingleton J⦄ → CategoryTheory.IsConnected 𝒥
-  is_connected_of_nonempty_and_subsingleton = CategoryTheory.IsConnected.mk
+      pub map_iso-hom : map_iso.hom ≡ F $₁ i.hom
+      map_iso-hom = refl
+
+      pub map_iso-inv : map_iso.inv ≡ F $₁ i.inv
+      map_iso-inv = refl
+
+    pub map_iso_symm :
+        (F : 𝒞 ⥤ 𝒟) {X Y : C} (i : X ≅⟨ 𝒞 ⟩ Y) → map_iso F (Iso.symm i) ≡ Iso.symm (map_iso F i)
+    map_iso_symm F i = refl
+
+    pub map_iso_trans : (F : 𝒞 ⥤ 𝒟) {X Y Z : C} (i : X ≅⟨ 𝒞 ⟩ Y) (j : Y ≅⟨ 𝒞 ⟩ Z)
+        → map_iso F (i ≪≫ j) ≡ map_iso F i ≪≫ map_iso F j
+    map_iso_trans F i j = Iso.ext (map-comp F i.hom j.hom)
+
+    pub map_iso_refl : (F : 𝒞 ⥤ 𝒟) (X : C) → map_iso F (Iso.refl 𝒞 X) ≡ Iso.refl 𝒟 (F.obj X)
+    map_iso_refl F X = search (Iso.ext, map-id)
+
+    pub map_is_iso : {X Y : C} (F : 𝒞 ⥤ 𝒟) (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → IsIso (F $₁ f)
+    map_is_iso F f = Iso.is_iso_hom (map_iso F (as_iso f))
+
+    pub map-inv : (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄
+        → F $₁ CategoryTheory.inv f ≡ CategoryTheory.inv (F $₁ f) ⦃I = map_is_iso F f⦄
+    map-inv F f = IsIso.eq-inv_of_hom-inv-id ⦃isof = map_is_iso F f⦄ (IsIso.hom-inv-id-map f F)
+
+    pub map-inv-hom : (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃isof : IsIso f⦄
+        → F $₁ CategoryTheory.inv f ≫ F $₁ f ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+    map-inv-hom F {X} f =
+        sym (map-comp F (CategoryTheory.inv f) f) ∙ congr_map F (IsIso.inv-hom-id f) ∙ map-id F X
+
+    pub map-hom-inv : (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄
+        → F $₁ f ≫ F $₁ CategoryTheory.inv f ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+    map-hom-inv F f = simp (IsIso.hom-inv-id, map-inv)
+
+    pub map-hom-inv' :
+        (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ≅⟨ 𝒞 ⟩ Y) → F $₁ f.hom ≫ F $₁ f.inv ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+    map-hom-inv' F f = simp Iso.hom-inv-id-map
+
+    pub map-hom-inv'_assoc : (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ≅⟨ 𝒞 ⟩ Y) {Z : D} (h : F.obj X ⟶⟨ 𝒟 ⟩ Z)
+        → F $₁ f.hom ≫ F $₁ f.inv ≫ h ≡ h
+    map-hom-inv'_assoc F f h =
+        rw (← Category.assoc (F $₁ f.hom), map-hom-inv' F f, Category.id-comp h)
+
+    pub map-inv-hom' :
+        (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ≅⟨ 𝒞 ⟩ Y) → F $₁ f.inv ≫ F $₁ f.hom ≡ 𝟙⟨ 𝒟 ⟩ (F.obj Y)
+    map-inv-hom' F f = simp Iso.inv-hom-id-map
+
+    pub map-inv-hom'_assoc : (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ≅⟨ 𝒞 ⟩ Y) {Z : D} (h : F.obj Y ⟶⟨ 𝒟 ⟩ Z)
+        → F $₁ f.inv ≫ F $₁ f.hom ≫ h ≡ h
+    map-inv-hom'_assoc F f h =
+        rw (← Category.assoc (F $₁ f.inv), map-inv-hom' F f, Category.id-comp h)
+
+infixr 10 ◌≅ₛ◌
+abbrev pub ◌≅ₛ◌ {ℓ} : {C : Type ℓ} ⦃𝒞 : SmallCategory C⦄ (X Y : C) → Type ℓ
+◌≅ₛ◌ ⦃𝒞⦄ X Y = Iso 𝒞 X Y
+
+infixr 10 ◌≅◌
+abbrev pub ◌≅◌ {ℓ} : {C : Type (ℓ + 1)} ⦃𝒞 : LargeCategory C⦄ (X Y : C) → Type ℓ
+◌≅◌ ⦃𝒞⦄ X Y = Iso 𝒞 X Y
 
 -- ── rulesets
-pub ruleset unmarked = (CategoryTheory.IsConnected-is_nonempty)
+pub ruleset simps = (IsIso.inv-hom-id, Iso.inv-hom-id, Iso.inv-hom-id-map, IsIso.inv-hom-id_assoc,
+    Iso.hom-inv-id, Iso.hom-inv-id-map, IsIso.hom-inv-id, Functor.map-inv, IsIso.hom-inv-id_assoc,
+    IsIso.inv-comp, Iso.trans_assoc, IsIso.comp_left_iff, IsIso.Iso-inv-inv,
+    Iso.hom_to_equiv_symm_apply, Iso.hom-inv-id_assoc, IsIso.eq-comp-inv, IsIso.eq-comp-invᵖ,
+    IsIso.comp-inv-eq, IsIso.comp-inv-eqᵖ, Iso.cancel_iso-hom_left, Iso.refl_trans,
+    Functor.map_iso_refl, Iso.hom_from_equiv_symm_apply, Iso.inv-hom-id_assoc, IsIso.inv-comp-eq,
+    IsIso.inv-comp-eqᵖ, IsIso.Iso-inv-hom, Iso.cancel_iso-inv_left, Iso.inv-hom-id-map_assoc,
+    IsIso.inv-inv, Iso.symm_self_id, Iso.symm_self_id_assoc, Iso.self_symm_id,
+    Iso.cancel_iso-hom_right, Iso.symm_eq_iff, IsIso.inv-id, Iso.cancel_iso-inv_right,
+    Iso.hom_to_equiv_apply, IsIso.eq-inv-comp, IsIso.eq-inv-compᵖ, Iso.cancel_iso-inv_right_assoc,
+    Iso.hom_from_equiv_apply, Iso.hom-inv-id-map_assoc, Iso.trans_refl, IsIso.comp_right_iff,
+    Iso.cancel_iso-hom_right_assoc, Functor.map_iso_trans, Iso.self_symm_id_assoc)
 
-pub ruleset simps = (CategoryTheory.IsConnected.op_iff_IsConnected)
+pub ruleset unmarked = (Iso.is_iso_hom, Iso.is_iso_inv, Functor.map_is_iso)

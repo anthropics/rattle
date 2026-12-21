@@ -1,258 +1,187 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Existence of pointwise right derived functors via derivability structures
+-- # Localization functors are preserved through equivalences
 --
--- In this file, we show how a right derivability structure can be used in order to construct
--- (pointwise) right derived functors.
--- Let `Φ` be a right derivability structure from `W₁ : MorphismProperty C₁` to
--- `W₂ : MorphismProperty C₂`. Let `F : 𝒞₂ ⥤ ℋ` be a functor.
--- Then, the lemma
--- `LocalizerMorphism.HasPointwiseRightDerivedFunctor-iff_of_IsRightDerivabilityStructure` says that
--- `F` has a pointwise right derived functor with respect to `W₂` if and only if `Φ.functor ⋙ F` has
--- a pointwise right derived functor with respect to `W₁`. This is essentially the Proposition 5.5
--- from the article *Structures de dérivabilité* by Bruno Kahn and Georges Maltsiniotis (there, it
--- was stated in terms of absolute derived functors).
---
--- In particular, if `Φ.functor ⋙ F` inverts `W₁`, it follows that the
--- right derived functor of `F` with respect to `W₂` exists.
---
--- ## References
--- * [Bruno Kahn and Georges Maltsiniotis, *Structures de dérivabilité*][KahnMaltsiniotis2008]
+-- In `mathlib.CategoryTheory.Localization.Predicate`, the lemma
+-- `Functor.IsLocalization.of_Equivalence-target` already showed that the predicate of localized
+-- categories is unchanged when we replace the target category (i.e. the candidate localized
+-- category) by an equivalent category. In this file, we show the same for the source category
+-- (`Functor.IsLocalization.of_Equivalence-source`). More generally,
+-- `Functor.IsLocalization.of_equivalences` shows that we may replace both the source and target
+-- categories by equivalent categories. This is obtained using
+-- `CategoryTheory.Localization.is_equivalence` which provide a sufficient condition in order to
+-- show that a functor between localized categories is an equivalence.
 
-use mathlib.Basic.Nonempty.Classical
-from mathlib.CategoryTheory.CatCommSq use CatCommSq-iso
+from mathlib.CategoryTheory.CatCommSq use CatCommSq, CatCommSq-iso
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-from mathlib.CategoryTheory.Functor.Derived.PointwiseRightDerived use
-    Functor-HasPointwiseRightDerivedFunctor-encodes,
-    Functor-HasPointwiseRightDerivedFunctorAt-encodes
-use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.Comma.Arrow use Arrow-category, Arrowᶜ
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.Equivalence.Equivalence
 from mathlib.CategoryTheory.Localization.Construction use
     MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-use mathlib.CategoryTheory.Localization.Construction.MorphismProperty
-use mathlib.CategoryTheory.Localization.DerivabilityStructure as Up
-from mathlib.CategoryTheory.Localization.DerivabilityStructure.Basic use
-    LocalizerMorphism-IsRightDerivabilityStructure-guitart_exact'
-from mathlib.CategoryTheory.Localization.LocalizerMorphism use LocalizerMorphism
-from mathlib.CategoryTheory.Localization.Predicate use Functor-q_is_localization
-from mathlib.CategoryTheory.Localization.Resolution use LocalizerMorphism-RightResolution-coded
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-use mathlib.CategoryTheory.NatIso.Iso
-use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Localization.Predicate use
+    CategoryTheory-Localization-Lifting-id, CategoryTheory-Localization-lifting_construction_lift,
+    CategoryTheory-Localization-lifting_lift, Functor-q_is_localization
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+    MorphismProperty, MorphismProperty-RespectsIso-isomorphisms,
+    MorphismProperty-complete_boolean_algebra
+from mathlib.Instances.Parts.Order use encodings, orders
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, dec, eqv, in_all, sym, Π_encodes, ⇓, ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌
+    Coded, El, Nonempty, dec, enc, nonempty_elim, obtain, obtain₃, ∃₃, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+from mathlib.Prelude.Basic use
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteSemilatticeInf-to_partial_order
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
-    IsIso, Quiver-Hom-unwrap-cast, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-use std.Logic.Iff
+    Category, Category-to_category_struct, Comma-coded, Functor-category, IsIso-encodes, IsIso-mere,
+    𝟭, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
-  pub from mathlib.CategoryTheory.Functor.Derived.PointwiseRightDerived.Functor use
-      HasPointwiseRightDerivedFunctor, HasPointwiseRightDerivedFunctorAt,
-      HasPointwiseRightDerivedFunctorAtᵖ,
-      is_pointwise_left_kan_extension_of_has_pointwise_right_derived_functor
-  pub from mathlib.CategoryTheory.Functor.Derived.RightDerived.Functor use
-      IsRightDerivedFunctor, right_derived_desc, right_derived_fac
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+pub mod CategoryTheory where
+  pub mod Localization where
+    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        Lifting, Lifting-iso, fac, inverts, lift, lift_nat_trans-app
+    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        lift_nat_iso
+
+    pub mod Construction where
+      pub from mathlib.CategoryTheory.Localization.Construction.CategoryTheory.Localization.Construction use
+          lift
+
+    pub mod Lifting where
+      pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization.Lifting use
+          comp_right
+
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
   pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_left-app, whisker_right
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
 
-  pub mod HasPointwiseLeftKanExtensionAt where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.HasPointwiseLeftKanExtensionAt use
-        iff_of_iso
+  pub mod IsLocalization where
+    pub from mathlib.CategoryTheory.Localization.Predicate.Functor.IsLocalization use
+        of_Equivalence-target
 
-  pub mod HasPointwiseRightDerivedFunctorAt where
-    pub from mathlib.CategoryTheory.Functor.Derived.PointwiseRightDerived.Functor.HasPointwiseRightDerivedFunctorAt use
-        iff, iff_of_memᵖ
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use ext, refl, symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
 
-  pub mod IsRightDerivedFunctor where
-    pub from mathlib.CategoryTheory.Functor.Derived.RightDerived.Functor.IsRightDerivedFunctor use
-        iff_IsIso-right_derived_desc, iff_IsLeftKanExtension
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use isomorphisms
+  pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty use IsInvertedBy
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image, iso_closure
 
-  pub mod LeftExtension where
-    pub mod IsPointwiseLeftKanExtension where
-      pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension.IsPointwiseLeftKanExtension use
-          is_left_kan_extension
-      pub from mathlib.CategoryTheory.GuitartExact.KanExtension.Functor.LeftExtension.IsPointwiseLeftKanExtension use
-          comp_two_square
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
-pub mod LocalizerMorphism where
-  pub from mathlib.CategoryTheory.Localization.DerivabilityStructure.Basic.LocalizerMorphism use
-      IsRightDerivabilityStructure, IsRightDerivabilityStructure-guitart_exact',
-      guitart_exact_of_is_right_derivability_structure
-  pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism use
-      cat_comm_sq, localized_functor
-  pub from mathlib.CategoryTheory.Localization.Resolution.LocalizerMorphism use RightResolution
+  pub mod IsInvertedBy where
+    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
+        fold, «unfold»
 
-mod TwoSquare where
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use final_costructured_arrow
-  pub from mathlib.CategoryTheory.GuitartExact.KanExtension.TwoSquare use
-      HasPointwiseLeftKanExtensionAt-iff
+pub mod CategoryTheory where
+  pub mod Localization where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+        {D₁ : Type ℓ₃} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
+        (L₁ : 𝒞₁ ⥤ 𝒟₁) (W₁ : MorphismProperty (𝒞₁ ˢᵗ)) ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄
+        (L₂ : 𝒞₂ ⥤ 𝒟₂) (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
+        (G : 𝒞₁ ⥤ 𝒟₂) (G' : 𝒟₁ ⥤ 𝒟₂) ⦃lifL₁ : Lifting L₁ W₁ G G'⦄ (F : 𝒞₂ ⥤ 𝒟₁) (F' : 𝒟₂ ⥤ 𝒟₁)
+        ⦃lifL₂ : Lifting L₂ W₂ F F'⦄ (α : G ⋙ F' ≅ᶠ L₁) (β : F ⋙ G' ≅ᶠ L₂) where
+      -- Basic constructor of an equivalence between localized categories
+      abbrev pub equivalence : 𝒟₁ ≌ 𝒟₂
+      equivalence =
+          Equivalence.mk G' F'
+            (lift_nat_iso L₁ W₁ L₁ (G ⋙ F') (𝟭 𝒟₁) (G' ⋙ F') ⦃h₂ = Lifting.comp_right L₁ W₁ G G' F'⦄
+              (Iso.symm α))
+            (lift_nat_iso L₂ W₂ (F ⋙ G') L₂ (F' ⋙ G') (𝟭 𝒟₂) ⦃h₁ = Lifting.comp_right L₂ W₂ F F' G'⦄
+              β)
 
-pub mod LocalizerMorphism where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄
-      ⦃ℋ : Category {ℓ₃, ℓ₆} H⦄ where
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {D₁ : Type ℓ₇} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₈} ⦃cD₂ : Coded D₂⦄
-        ⦃𝒟₁ : Category {ℓ₇, ℓ₉} D₁⦄ ⦃𝒟₂ : Category {ℓ₈, ℓ₁₀} D₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂)
-        ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
-        (F : 𝒞₂ ⥤ ℋ) (F₁ : 𝒟₁ ⥤ ℋ) (α₁ : Φ.functor ⋙ F ⟹ L₁ ⋙ F₁) (F₂ : 𝒟₂ ⥤ ℋ) (α₂ : F ⟹ L₂ ⋙ F₂)
-        ⦃rdfF₁ : Functor.IsRightDerivedFunctor F₁ α₁ W₁⦄ where
-      -- If `Φ` is a localizer morphism from `W₁ : MorphismProperty C₁` to
-      -- `W₂ : MorphismProperty C₂`, if `L₁ : 𝒞₁ ⥤ 𝒟₁` and `L₂ : 𝒞₂ ⥤ 𝒟₂` are
-      -- localization functors for `W₁` and `W₂`, if `F : 𝒞₂ ⥤ ℋ` is a functor,
-      -- if `F₁ : 𝒟₁ ⥤ ℋ` is a right derived functor of `Φ.functor ⋙ F`,
-      -- and if `F₂ : 𝒟₂ ⥤ ℋ` is a functor equipped with a
-      -- natural transformation `α₂ : F ⟶ L₂ ⋙ F₂`, this is the canonical
-      -- morphism `F₁ ⟶ localized_functor Φ L₁ L₂ ⋙ F₂`.
-      unfoldable pub right_derived_functor_comparison : F₁ ⟹ localized_functor Φ L₁ L₂ ⋙ F₂
-      right_derived_functor_comparison =
-          Functor.right_derived_desc F₁ α₁ W₁ (localized_functor Φ L₁ L₂ ⋙ F₂) (
-            Functor.whisker_left Φ.functor α₂
-            ≫ (Functor.associator Φ.functor L₂ F₂).inv
-            ≫ Functor.whisker_right (cat_comm_sq Φ L₁ L₂).iso.hom F₂
-            ≫ (Functor.associator L₁ (localized_functor Φ L₁ L₂) F₂).hom)
+      pub equivalence-counit_iso-app : (X : C₂)
+          → Iso.app equivalence.counit_iso (L₂.obj X)
+            ≡ Iso.app (Lifting.comp_right L₂ W₂ F F' G').iso X ≪≫ Iso.app β X
+      unfolding lift_nat_iso
+      equivalence-counit_iso-app X = Iso.ext (rw (lift_nat_trans-app _ _, Category.comp-id))
 
-      pub right_derived_functor_comparison_fac :
-          α₁ ≫ Functor.whisker_left L₁ right_derived_functor_comparison
-          ≡ Functor.whisker_left Φ.functor α₂
-            ≫ (Functor.associator Φ.functor L₂ F₂).inv
-            ≫ Functor.whisker_right (cat_comm_sq Φ L₁ L₂).iso.hom F₂
-            ≫ (Functor.associator L₁ (localized_functor Φ L₁ L₂) F₂).hom
-      unfolding right_derived_functor_comparison
-      right_derived_functor_comparison_fac = rw (Functor.right_derived_fac F₁ α₁ W₁)
+      -- Basic constructor of an equivalence between localized categories
+      pub is_equivalence : Functor.IsEquivalence G'
+      is_equivalence = Equivalence.is_equivalence_functor equivalence
 
-      pub right_derived_functor_comparison_fac_assoc :
-          {Z : 𝒞₁ ⥤ ℋ} (h : L₁ ⋙ localized_functor Φ L₁ L₂ ⋙ F₂ ⟹ Z)
-          → α₁ ≫ Functor.whisker_left L₁ right_derived_functor_comparison ≫ h
-            ≡ Functor.whisker_left Φ.functor α₂
-              ≫ (Functor.associator Φ.functor L₂ F₂).inv
-              ≫ Functor.whisker_right (cat_comm_sq Φ L₁ L₂).iso.hom F₂
-              ≫ (Functor.associator L₁ (localized_functor Φ L₁ L₂) F₂).hom
-              ≫ h
-      right_derived_functor_comparison_fac_assoc h = rw (← Category.assoc _ _ h,
-          ap (◌≫ h) right_derived_functor_comparison_fac, Category.assoc, Category.assoc,
-          Category.assoc)
+pub mod Functor where
+  pub mod IsLocalization where
+    mod _ {ℓ₁ ℓ₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ where
+      -- If `L₁ : 𝒞₁ ⥤ 𝒟` is a localization functor for `W₁ : MorphismProperty C₁`, then it is also
+      -- the case of a functor `L₂ : 𝒞₂ ⥤ 𝒟` for a suitable `W₂ : MorphismProperty C₂` when
+      -- we have an equivalence of category `E : 𝒞₁ ≌ 𝒞₂` and an isomorphism `E.functor ⋙ L₂ ≅ L₁`.
+      pub of_Equivalence-source {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄
+          ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ (L₁ : 𝒞₁ ⥤ 𝒟) (W₁ : MorphismProperty (𝒞₁ ˢᵗ)) (L₂ : 𝒞₂ ⥤ 𝒟)
+          (W₂ : MorphismProperty (𝒞₂ ˢᵗ)) (E : 𝒞₁ ≌ 𝒞₂)
+          (hW₁ : W₁ ≤ MorphismProperty.inverse_image (MorphismProperty.iso_closure W₂) E.functor)
+          (hW₂ : MorphismProperty.IsInvertedBy W₂ L₂) ⦃locL₁W₁ : IsLocalization L₁ W₁⦄
+          (iso : E.functor ⋙ L₂ ≅ᶠ L₁)
+          → IsLocalization L₂ W₂
+      unfolding MorphismProperty.inverse_image MorphismProperty.iso_closure ◌≤ᵖ◌
+      of_Equivalence-source ⦃𝒞₂⦄ L₁ W₁ L₂ W₂ E hW₁ hW₂ iso =
+          let Q = MorphismProperty.Q W₂ in
+          let F = E.functor in
+          let FQ = F ⋙ Q in
+          let h : MorphismProperty.IsInvertedBy W₁ FQ =
+            MorphismProperty.IsInvertedBy.fold λ x x' f hf.
+              obtain
+                {P = λ w. ∃₃ λ (Y₂ : C₂) (f' : w ⟶⟨ 𝒞₂ ⟩ Y₂) (_ : El (W₂ w Y₂ f')).
+                  Nonempty (Arrow.mk f' ≅⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk (F $₁ f))}
+                (dec (hW₁ ⬝ x ⬝ x' ⬝ f ⬝ hf))
+                λ _ h. obtain₃ h λ _ f' hf' h. nonempty_elim h λ e. dec (
+                  (MorphismProperty.Arrow.mk-iso_iff (MorphismProperty.isomorphisms _)
+                      (map_iso (map_arrow Q) e)).0
+                    (enc (
+                      MorphismProperty.IsInvertedBy.unfold
+                        (CategoryTheory.Localization.inverts Q W₂) _ _ f' hf'))) in
+          let l₁ = CategoryTheory.Localization.Construction.lift L₂ hW₂ in
+          let l₂ = CategoryTheory.Localization.lift FQ h L₁ in
+          let L_lift = L₂ ⋙ l₂ in
+          record {
+            inverts' = hW₂;
+            is_equivalence' =
+                CategoryTheory.Localization.is_equivalence Q W₂ L₁ W₁ L₂ l₁ FQ l₂
+                  (Iso.symm (left_unitor L_lift)
+                    ≪≫ iso_whisker_right (Iso.symm E.counit_iso) L_lift
+                    ≪≫ associator E.inverse F L_lift
+                    ≪≫ iso_whisker_left E.inverse (
+                        Iso.symm (associator F L₂ l₂)
+                        ≪≫ iso_whisker_right iso l₂
+                        ≪≫ CategoryTheory.Localization.fac FQ h L₁)
+                    ≪≫ Iso.symm (associator E.inverse F Q)
+                    ≪≫ iso_whisker_right E.counit_iso Q
+                    ≪≫ left_unitor Q)
+                  (associator F Q l₁
+                    ≪≫ iso_whisker_left F (CategoryTheory.Localization.Lifting-iso Q W₂ L₂ l₁)
+                    ≪≫ iso);
+          }
 
-      pub right_derived_functor_comparison_fac_app : (X : C₁)
-          → (⇓ α₁).app X ≫ (⇓ right_derived_functor_comparison).app (L₁.obj X)
-            ≡ (⇓ α₂).app (Φ.functor.obj X) ≫ F₂ $₁ (⇓ (cat_comm_sq Φ L₁ L₂).iso.hom).app X
-      right_derived_functor_comparison_fac_app X =
-          unfold CategoryStruct-comp in
-          simp (NatTrans.comp-app ⦃cC = cC₁⦄ ⦃cD = cH⦄, Functor.whisker_left-app ⦃cE = cH⦄,
-              Functor.whisker_left-app ⦃cE = cH⦄, Category.comp-id ⦃c_obj = cH⦄,
-              Category.id-comp ⦃c_obj = cH⦄)
-            at (ap (λ τ. (⇓ τ).app X) right_derived_functor_comparison_fac)
-
-      pub right_derived_functor_comparison_fac_app_assoc :
-          (X : C₁) {Z : H} (h : F₂.obj ((localized_functor Φ L₁ L₂).obj (L₁.obj X)) ⟶⟨ ℋ ⟩ Z)
-          → (⇓ α₁).app X ≫ (⇓ right_derived_functor_comparison).app (L₁.obj X) ≫ h
-            ≡ (⇓ α₂).app (Φ.functor.obj X) ≫ F₂ $₁ (⇓ (cat_comm_sq Φ L₁ L₂).iso.hom).app X ≫ h
-      right_derived_functor_comparison_fac_app_assoc X h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (right_derived_functor_comparison_fac_app X) h
-          ∙ Category.assoc _ _ h
-
-    mod _ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        (Φ : LocalizerMorphism W₁ W₂) (F : 𝒞₂ ⥤ ℋ) ⦃rdsΦ : IsRightDerivabilityStructure Φ⦄ where
-      pub HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructure : (X : C₁)
-          → Functor.HasPointwiseRightDerivedFunctorAt (Φ.functor ⋙ F) W₁ X
-            ↔ Functor.HasPointwiseRightDerivedFunctorAt F W₂ (Φ.functor.obj X)
-      HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructure X =
-          Iff.trans (Functor.HasPointwiseRightDerivedFunctorAt.iff _ (MorphismProperty.Q W₁) W₁ X) (
-            Iff.trans
-              (TwoSquare.HasPointwiseLeftKanExtensionAt-iff
-                {B = localized_functor Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂)}
-                (cat_comm_sq Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂)).iso.hom F _
-                ⦃finalwX₃ = TwoSquare.final_costructured_arrow _
-                  ⦃hw = IsRightDerivabilityStructure-guitart_exact' {Φ = Φ}⦄ _⦄)
-              (Iff.trans
-                (Iff.symm (
-                  Functor.HasPointwiseLeftKanExtensionAt.iff_of_iso _ F (
-                    Iso.app (cat_comm_sq Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂)).iso X)))
-                (Iff.symm
-                  (Functor.HasPointwiseRightDerivedFunctorAt.iff F (MorphismProperty.Q W₂) W₂ _))))
-
-      HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructureᵖ : (X : C₁)
-          → Functor.HasPointwiseRightDerivedFunctorAtᵖ (Φ.functor ⋙ F) W₁ X
-            ≡ Functor.HasPointwiseRightDerivedFunctorAtᵖ F W₂ (Φ.functor.obj X)
-      HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructureᵖ X =
-          eqv (HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructure X)
-
-      pub HasPointwiseRightDerivedFunctor-iff_of_IsRightDerivabilityStructure :
-          Functor.HasPointwiseRightDerivedFunctor F W₂
-          ↔ Functor.HasPointwiseRightDerivedFunctor (Φ.functor ⋙ F) W₁
-      HasPointwiseRightDerivedFunctor-iff_of_IsRightDerivabilityStructure =
-          (λ hF. dec (
-              in_all λ X₁.
-                rw
-                  Up.PointwiseRightDerived.LocalizerMorphism.HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructureᵖ
-                  (hF.out ⬝ Φ.functor.obj X₁)),
-            λ hF. dec (
-              in_all λ X₂.
-                let instance i = rdsΦ.has_right_resolutions.out ⬝ X₂ in
-                let R = Classical.arbitrary (RightResolution Φ X₂) in
-                simp
-                  (Up.PointwiseRightDerived.LocalizerMorphism.HasPointwiseRightDerivedFunctorAt-iff_of_IsRightDerivabilityStructureᵖ,
-                    ← Functor.HasPointwiseRightDerivedFunctorAt.iff_of_memᵖ F W₂ R.w R.hw')
-                  at (hF.out ⬝ R.X₁)))
-
-    mod _ {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {D₁ : Type ℓ₇} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₈} ⦃cD₂ : Coded D₂⦄
-        ⦃𝒟₁ : Category {ℓ₇, ℓ₉} D₁⦄ ⦃𝒟₂ : Category {ℓ₈, ℓ₁₀} D₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} where
-      instance pub is_iso_functor_right :
-          (Φ : LocalizerMorphism W₁ W₂) (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂)
-          ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
-          (F : 𝒞₂ ⥤ ℋ) (F₁ : 𝒟₁ ⥤ ℋ) (α₁ : Φ.functor ⋙ F ⟹ L₁ ⋙ F₁) (F₂ : 𝒟₂ ⥤ ℋ) (α₂ : F ⟹ L₂ ⋙ F₂)
-          ⦃rdfF₁ : Functor.IsRightDerivedFunctor F₁ α₁ W₁⦄ ⦃rdsΦ : IsRightDerivabilityStructure Φ⦄
-          ⦃prdfΦF : Functor.HasPointwiseRightDerivedFunctor (Φ.functor ⋙ F) W₁⦄
-          ⦃rdfF₂ : Functor.IsRightDerivedFunctor F₂ α₂ W₂⦄
-          → IsIso (right_derived_functor_comparison Φ L₁ L₂ F F₁ α₁ F₂ α₂)
-      unfolding right_derived_functor_comparison
-      is_iso_functor_right Φ L₁ L₂ F F₁ α₁ F₂ α₂ ⦃prdfΦF⦄ =
-          let instance i = cat_comm_sq Φ L₁ L₂ in
-          simp (← Functor.IsRightDerivedFunctor.iff_IsIso-right_derived_desc) (
-            (Functor.IsRightDerivedFunctor.iff_IsLeftKanExtension _ _ _).1 (
-              Functor.LeftExtension.IsPointwiseLeftKanExtension.is_left_kan_extension (
-                Functor.LeftExtension.IsPointwiseLeftKanExtension.comp_two_square
-                  (Functor.is_pointwise_left_kan_extension_of_has_pointwise_right_derived_functor F₂
-                    α₂ W₂
-                    ⦃prdfFW = (HasPointwiseRightDerivedFunctor-iff_of_IsRightDerivabilityStructure Φ
-                        F).1
-                      prdfΦF⦄)
-                  (CatCommSq-iso Φ.functor L₁ L₂ (localized_functor Φ L₁ L₂)).hom
-                  ⦃gew = guitart_exact_of_is_right_derivability_structure Φ L₁ L₂⦄)))
-
-      pub IsIso-iff_of_IsRightDerivabilityStructure :
-          (Φ : LocalizerMorphism W₁ W₂) (L₁ : 𝒞₁ ⥤ 𝒟₁) (L₂ : 𝒞₂ ⥤ 𝒟₂)
-          ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄ ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
-          (F : 𝒞₂ ⥤ ℋ) (F₁ : 𝒟₁ ⥤ ℋ) (α₁ : Φ.functor ⋙ F ⟹ L₁ ⋙ F₁) (F₂ : 𝒟₂ ⥤ ℋ) (α₂ : F ⟹ L₂ ⋙ F₂)
-          ⦃rdfF₁ : Functor.IsRightDerivedFunctor F₁ α₁ W₁⦄ ⦃rdsΦ : IsRightDerivabilityStructure Φ⦄
-          ⦃prdfΦF : Functor.HasPointwiseRightDerivedFunctor (Φ.functor ⋙ F) W₁⦄
-          ⦃rdfF₂ : Functor.IsRightDerivedFunctor F₂ α₂ W₂⦄ (X : C₁)
-          → IsIso ((⇓ α₁).app X) ↔ IsIso ((⇓ α₂).app (Φ.functor.obj X))
-      IsIso-iff_of_IsRightDerivabilityStructure Φ L₁ L₂ F F₁ α₁ F₂ α₂ X =
-          Iff.trans
-            (Iff.symm (
-              IsIso.comp_right_iff _
-                ((⇓ (right_derived_functor_comparison Φ L₁ L₂ F F₁ α₁ F₂ α₂)).app (L₁.obj X))
-                ⦃isof = NatIso.is_iso_app_of_is_iso
-                  (right_derived_functor_comparison Φ L₁ L₂ F F₁ α₁ F₂ α₂)
-                  ⦃isoα = is_iso_functor_right Φ L₁ L₂ F F₁ α₁ F₂ α₂⦄ (L₁.obj X)⦄))
-            (rw (right_derived_functor_comparison_fac_app Φ L₁ L₂ F F₁ α₁ F₂ α₂ X) (
-              IsIso.comp_right_iff _ _
-                ⦃isof = Functor.map_is_iso F₂ _
-                  ⦃isof = NatIso.hom_app_is_iso (cat_comm_sq Φ L₁ L₂).iso X⦄⦄))
-
-pub from LocalizerMorphism use is_iso_functor_right as LocalizerMorphism-is_iso_functor_right
+      -- If `L₁ : 𝒞₁ ⥤ 𝒟₁` is a localization functor for `W₁ : MorphismProperty C₁`, then if we
+      -- transport this functor `L₁` via equivalences `𝒞₁ ≌ 𝒞₂` and `𝒟₁ ≌ 𝒟₂` to get a functor
+      -- `L₂ : 𝒞₂ ⥤ 𝒟₂`, then `L₂` is also a localization functor for
+      -- a suitable `W₂ : MorphismProperty C₂`.
+      pub of_equivalences {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+          {D₁ : Type ℓ₃} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄
+          ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄
+          ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄ (L₁ : 𝒞₁ ⥤ 𝒟₁) (W₁ : MorphismProperty (𝒞₁ ˢᵗ))
+          ⦃locL₁W₁ : IsLocalization L₁ W₁⦄ (L₂ : 𝒞₂ ⥤ 𝒟₂) (W₂ : MorphismProperty (𝒞₂ ˢᵗ))
+          (E : 𝒞₁ ≌ 𝒞₂) (E' : 𝒟₁ ≌ 𝒟₂) ⦃ccsE : CatCommSq E.functor L₁ L₂ E'.functor⦄
+          (hW₁ : W₁ ≤ MorphismProperty.inverse_image (MorphismProperty.iso_closure W₂) E.functor)
+          (hW₂ : MorphismProperty.IsInvertedBy W₂ L₂)
+          → IsLocalization L₂ W₂
+      of_equivalences L₁ W₁ L₂ W₂ E E' hW₁ hW₂ =
+          of_Equivalence-source (E.functor ⋙ L₂) W₁ L₂ W₂ E hW₁ hW₂
+            ⦃locL₁W₁ = of_Equivalence-target L₁ W₁ _ E'
+              (Iso.symm (CatCommSq-iso E.functor L₁ L₂ E'.functor))⦄
+            (Iso.refl _ (E.functor ⋙ L₂))
 
 -- ── rulesets
-pub ruleset simps = (LocalizerMorphism.right_derived_functor_comparison_fac_app,
-    LocalizerMorphism.right_derived_functor_comparison_fac_app_assoc)
+pub ruleset simps = (CategoryTheory.Localization.equivalence-counit_iso-app)

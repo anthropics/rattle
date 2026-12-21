@@ -1,463 +1,296 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loads, stores and addresses.
+-- Steps that several statements share.
 
-pub mod Steps
-pub mod Stores
-from Prim.Native.Nat use max, min, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Instructions use R14
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌^◌
 from Rattle.assembler.specs.Lemmas.Running use Goal, use_memory
 from Rattle.assembler.specs.Loaded use Linked
 from Rattle.assembler.specs.Machine use Core
-from Rattle.x64_refinement.specs.Lemmas.Values use cond_found
-from RattleBehavior.Locals use layout_of_local
-from RattleDenotation.Constants use Held, by_static, by_table, constant_of
-from RattleDenotation.Context use
-    Action, as_usize, concrete, gives, performs, type_layout, usize_value, with_layout
-from RattleDenotation.Denotation use finish_with, load_constant, or_fault, run_action
-use RattleDenotation.Expressions as Meaning
-from RattleDenotation.Expressions use Locals, needed_align
-from RattleDenotation.Intrinsics use intrinsic_action
-from RattleDenotation.Operations use find_thread_local, on_memory, on_world
-from RattleFunction.Operations use finds_exposed, finds_thread_local
-from RattleFunction.Proofs.Moves use from_done, public_is_shared
-from RattleIntegers.Integer use pos
-from RattleLanguage.Layout use Layout, shape_of
-from RattleLanguage.Layout.Shapes use Shape, read_variant
-from RattleLanguage.MemoryOp use expose, find_exposed, find_static, load
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Proofs.Options use bind_found
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use GenericArg, Local, Operand, Place, StaticId, TraitId, u32, u64
-from RattleLanguage.Target use int_align, unsigned_word
-from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate, lookup
-from RattleLanguage.Value use Pointer, Value, int, ptr
+from RattleDenotation.Context use Action, Context, performs, with_layout
+from RattleDenotation.Denotation use or_fault, run_action
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Operations use on_memory
+from RattleFunction.Agreement use block_is, is_own, is_real
+use RattleFunction.Frames as Stack
+from RattleFunction.Proofs.Blocks use by_test, set_changes
+from RattleFunction.Proofs.Frame use
+    Grows, after_change, block_found, change_agrees, change_grows, own_view
+from RattleFunction.Proofs.Moves use from_done
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.MemoryOp use find_static, load
+from RattleLanguage.Options use only_if
+from RattleLanguage.Syntax use StaticId
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use BlockId, Pointer, Value, uninit
+use RattleMachine.History
 from RattleMachine.Thread use Computation
-from RattleMemory.Memory use Memory, block_id, mark_exposed
+from RattleMemory.Memory use
+    Block, Memory, find_block, holds_static, mark_exposed, perform_memory, pointer_into
+use RattleMemory.Result as Results
+from RattleMemory.Result use Result, done, impossible, required
 from RattleMini.Frames use Home
-from RattleMini.Item use local_item, static_item
-from RattleMini.Numbers use Number, literal
-from RattleMini.Objects use get_variant, move, object, set, size
-from RattleMini.Operands use item_address, local, place, read, read_word
-from RattleMini.Simple use evaluate, run_intrinsic, simple, sized_place
-from RattleMini.Statements.Scalars use computed
-from RattleMini.Words use Command, thread_pointer
+from RattleMini.Numbers use Number, of_word
+from RattleMini.Objects use Object, move, set as set_object
+from RattleMini.Words use Command, Word
 from RattleMiniProof.Activation.Accesses use
-    afresh, after_loading, go_finding, is_hidden, touched_is_readable
+    IsHidden, after_loading, is_hidden, mirs_are_apart, touched_is_readable
 from RattleMiniProof.Activation.Assigning use
-    Poised, Yields, assigns, object_of, poised, scene_at, view_of
-from RattleMiniProof.Activation.Changes use IsHome, home_facts
-from RattleMiniProof.Activation.Trees use
-    along, giving, if_found, if_passes, no_action, performing, regrouped, unless_fault
-from RattleMiniProof.Arithmetic use literal_denotes
+    Poised, View, WritesHome, can_write_home, home_is, object_of, scene_at
+from RattleMiniProof.Activation.Changes use
+    IsHome, home_address, is_ordered, still_has_value, with_others_changes
+from RattleMiniProof.Activation.Trees use along, at_root, unless_fault
+from RattleMiniProof.Encodings.Laws use holds_of_decode
 from RattleMiniProof.Host use runner_of
-from RattleMiniProof.Invariant use Activation, At, Described, HasRegisters, Heap, Scope, entry_core
+from RattleMiniProof.Invariant use
+    Activation, At, Described, Heap, IsFrame, PublicIn, Scope, encoding_in, is_temporary
 from RattleMiniProof.Machine.Meaning use CanCompute, value as value_of
-from RattleMiniProof.Machine.Scene use Is, Scene
-from RattleMiniProof.Objects.Addresses use points_of_is, sum_is
-from RattleMiniProof.Objects.Layouts use size_found
-from RattleMiniProof.Objects.Scalars use gives_of_denotes
-from RattleMiniProof.Objects.Variants use variant_has_layout, variant_of_tag
-from RattleMiniProof.Operands.Places use by_option, located, number_value, on_x86, still_points
-from RattleMiniProof.Operands.Reading use item_found, local_found, reads
-from RattleMiniProof.Simple.Claims use Evaluates, IsSimple
-from RattleMiniProof.Simple.Memory.Steps use
-    after_exposing, after_static, as_action, gives_word, layout_found, loads_into, sets_home,
-    touching
-from RattleMiniProof.Simple.Memory.Stores use stores
-from RattleTrees.Proofs.Tree use bind_assoc, node-bind, pure-bind, trigger-bind
-from RattleTrees.Tree use pure, ◌>>=◌
-from std.Bool use cond
+from RattleMiniProof.Machine.Scene use CanComputeIn, Gives, Scene, value_in
+from RattleMiniProof.Objects.Building use move_writes
+from RattleMiniProof.Objects.Claims use Points, Writes
+from RattleMiniProof.Objects.Scalars use HasPublicProvenance, number_of, scalar_has_size, set_writes
+from RattleMiniProof.Objects.Typing use size_of_value
+from RattleMiniProof.Operands.Places use on_x86
+from RattleMiniProof.Scalars use bits_of, scalar_size
+from RattleTrees.Node use op
+from RattleTrees.Proofs.Tree use node-bind
+from RattleTrees.Tree use node, ◌>>=◌
+from native.List use get_elem?, set
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
+from std.Logic use inl
 from std.Option use Option, none, some, some-injective
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
-mod Memory {linked : Linked} (this : Activation linked) (scope : Scope this) where
 
-still_has_registers : {s : Core} (bytes : ℕ → ℕ)
-    → HasRegisters this s
-    → HasRegisters this (record s { bytes = bytes })
-still_has_registers _ it = record { rsp = it.rsp; rbp = it.rbp; others = it.others }
-
-thread_is : (scene : Scene) → Is scene thread_pointer scene.frame.thread
+pub gives_word : (scene : Scene) (size : ℕ) (word : Word) (bits : ℕ)
+    → CanComputeIn scene word
+    → value_in scene word % 256 ^ size ≡ bits % 256 ^ size
+    → Gives scene size (of_word word) bits
 unfolding CanCompute value_of
-thread_is _ = record { can_compute = tt; has_value = refl }
+gives_word scene size word _ can same = record {
+  low = can;
+  high = λ _. tt;
+  has_bits = ap (λ n. n % 256 ^ size) (omega only) ∙ same;
+}
 
-pub evaluates_load : (from : Place) → Evaluates this scope (Mir.load from)
-unfolding evaluate
-evaluates_load from target home command is_home found goal locals h pc s next now rest =
-    let (it, is_sized, moves) =
-      bind_found (sized_place this.context this.plan this.host.places from) _ found in
-    let (own, is_place, more) =
-      bind_found (place this.context this.plan this.host.places from) _ is_sized in
-    let (room, has_room, same) = bind_found (size this.context.declarations own.type) _ more in
-    let (layout, has_layout, _) = size_found this.context.declarations own.type room has_room in
-    let then = λ (pointer : Pointer) (layout : Layout).
-      performs (on_memory (load pointer layout.size (needed_align from layout.align)))
-        layout.decode in
-    let action =
-      λ (pointer : Pointer) (ty : Concrete). with_layout this.context ty (then pointer) in
-    elim (located (view_of now) from own is_place) [
-      | inl faults ↦ as_action now next (faults action) (no_action next)
-      | inr (pointer, finds, _, is_public) ↦
-          as_action now next
-            (finds action ∙ layout_found this.context own.type layout (then pointer) has_layout)
-            (loads_into now home own command pointer own.type layout _ next
-              (home_facts this target home is_home) (rw (some-injective own it same) moves)
-              has_layout is_public
-              (λ touched.
-                still_points (view_of (touching now touched)) from own pointer is_place finds)
-              rest)
-    ]
+pub layout_found :
+    (context : Context) (ty : Concrete) (layout : Layout) (then : Layout → Option Action)
+    → layout_of context.declarations ty ≡ some layout
+    → with_layout context ty then ≡ then layout
+layout_found _ _ _ _ has_layout = rw has_layout
 
-pub evaluates_address_of : (it : Place) → Evaluates this scope (Mir.address_of it)
-unfolding evaluate
-evaluates_address_of name target home command is_home found goal locals h pc s next now rest =
-    let (it, is_place, sets) =
-      bind_found (place this.context this.plan this.host.places name) _ found in
-    let action = λ (pointer : Pointer) (_ : Concrete). gives (ptr pointer) in
-    elim (located (view_of now) name it is_place) [
-      | inl faults ↦ as_action now next (faults action) (no_action next)
-      | inr (pointer, finds, points, is_public) ↦ as_action now next (finds action) (
-          giving next (ptr pointer) (
-            rest (ptr pointer) h s now (
-              sets_home now home _ command (ptr pointer) _ (home_facts this target home is_home)
-                sets refl is_public
-                (gives_word (scene_at now) 8 it.address pointer.address points.can_compute
-                  (omega only points.has_value)))))
-    ]
+-- ## Statics
 
-pub evaluates_variant_at : (it : Place) → Evaluates this scope (Mir.variant_at it)
-unfolding evaluate
-evaluates_variant_at name target home command is_home found goal locals h pc s next now rest =
-    let (word, is_word, sets) =
-      bind_found
-        (bind (place this.context this.plan this.host.places name)
-          (get_variant this.context.declarations))
-        _ found in
-    let (it, is_place, is_variant) =
-      bind_found (place this.context this.plan this.host.places name) _ is_word in
-    let described = Described this in
-    let (layout, has_layout) =
-      variant_has_layout this.context.declarations (on_x86 this) described h.memory it word
-        is_variant in
-    let chip = this.context.declarations.target in
-    let result = λ (shape : Shape) (bytes : _).
-      bind (read_variant shape chip bytes) λ variant. some (int u32 (pos variant)) in
-    let align = λ (shape : Shape).
-      needed_align name (max 1 (min (int_align chip shape.tag.size) chip.pointer_align)) in
-    let with_shape = λ (pointer : Pointer) (shape : Shape).
-      performs
-        (on_memory (load (Meaning.offset_by pointer shape.tag.start) shape.tag.size (align shape)))
-        (result shape) in
-    let then = λ (pointer : Pointer) (ty : Concrete) (_ : Layout).
-      bind (shape_of this.context.declarations ty) (with_shape pointer) in
-    let action =
-      λ (pointer : Pointer) (ty : Concrete). with_layout this.context ty (then pointer ty) in
-    elim (located (view_of now) name it is_place) [
-      | inl faults ↦ as_action now next (faults action) (no_action next)
-      | inr (pointer, finds, _, is_public) ↦
-          as_action now next
-            (finds action
-              ∙ layout_found this.context it.type layout (then pointer it.type) has_layout)
-            (if_found next (shape_of this.context.declarations it.type) (with_shape pointer)
-              λ shape has_shape. along (node-bind _ next) (
-                after_loading h s now.frame now.well_formed
-                  (Meaning.offset_by pointer shape.tag.start) is_public shape.tag.size (align shape)
-                  (λ loaded. or_fault (result shape loaded) >>= next)
-                  λ loaded touched has. unless_fault (result shape loaded) λ value is_value.
-                    let (variant, reads_it, same) =
-                      bind_found (read_variant shape chip loaded) _ is_value in
-                    let later = touching now touched in
-                    let can_read =
-                      touched_is_readable (is_hidden now.frame.is_laid_out now.well_formed)
-                        has.are_mirs touched has.are_touched in
-                    let is =
-                      variant_of_tag this.context.declarations (on_x86 this) described h.memory
-                        (scene_at later) it word pointer.address variant shape loaded is_variant
-                        has_shape reads_it
-                        (still_points (view_of later) name it pointer is_place finds)
-                        (λ positive. omega only (has.is_low positive))
-                        (λ a low high.
-                          let is_low = has.is_low (omega only (low, high)) in
-                          can_read a (omega only (is_low, low)) (omega only (is_low, high)))
-                        λ i inside. rw (has.is_low (omega only inside)) at (has.stands i inside) in
-                    along (ap next (sym (some-injective _ value same))) (
-                      rest (int u32 (pos variant)) _ s later (
-                        sets_home later home _ command (int u32 (pos variant)) _
-                          (home_facts this target home is_home) sets refl tt
-                          (gives_word (scene_at later) 4 word _ is.can_compute
-                            (omega only is.has_value))))))
-    ]
+found_block : (test : Block → Bool) (first : ℕ) (memory : Memory) (id : BlockId) (it : Block)
+    → find_block test first memory ≡ some (id, it)
+    → (index : ℕ) × (id ≡ first + index) × (get_elem? memory index ≡ some it) × (test it ≡ true)
+found_block _ _ [] _ _ found = absurd (cc only found)
+found_block test first (head ∷ rest) id it found =
+    let by_head = λ (b : Bool) (is : test head ≡ b).
+      ap (λ c. cond c (some (first, head)) (find_block test (first + 1) rest)) (sym is) ∙ found in
+    by_test (test head)
+      (λ passes.
+        let same : ◌≡◌ {A = BlockId × Block} (first, head) (id, it) =
+          cc only (by_head true passes) in
+        let is_head = ap (λ (pair : BlockId × Block). pair.1) same in
+        (0, omega only (ap (λ (pair : BlockId × Block). pair.0) same), ap some is_head,
+          ap test (sym is_head) ∙ passes))
+      λ fails.
+        let (index, is_id, has_block, passes) =
+          found_block test (first + 1) rest id it (by_head false fails) in
+        (suc index, omega only is_id, has_block, passes)
 
-pub evaluates_static_pointer : (id : StaticId) → Evaluates this scope (Mir.static_pointer id)
-unfolding evaluate
-evaluates_static_pointer id target home command is_home found goal locals h pc s next now rest =
-    let (word, is_item, sets) =
-      bind_found (item_address this.context this.plan this.host.places (static_item id)) _ found in
-    let (address, is_at, _, is) = item_found {this = this} (static_item id) word is_item in
-    let here = is (scene_at now) refl in
-    along (node-bind _ next) (
-      after_static now id (λ pointer. or_fault (some (ptr pointer)) >>= next)
-        λ pointer is_placed is_public. along (pure-bind (ptr pointer) next) (
-          rest (ptr pointer) h s now (
-            sets_home now home _ command (ptr pointer) _ (home_facts this target home is_home) sets
-              refl is_public
-              (gives_word (scene_at now) 8 word pointer.address here.can_compute (
-                ap (λ n. n % 256 ^ 8)
-                  (here.has_value
-                    ∙ sym (is_placed ∙ this.host.static_address id address is_at)))))))
+abbrev static_result : Memory → Option (BlockId × Block) → Result (Pointer × Memory)
+static_result memory option =
+    Results.◌>>=◌ (required option)
+      λ found. done (pointer_into found.0 found.1.addresses.start, memory)
 
-local_layout :
-    (declarations : Declarations) (id : StaticId) (item : Mir.ThreadLocal)
-    (environment : Environment) (layout : Layout)
-    → declarations.thread_locals id ≡ some item
-    → instantiate declarations (record { parameter_count = 0; terms = item.terms }) []
-      ≡ some environment
-    → type_layout (record { declarations = declarations; environment = environment }) item.type
-      ≡ some layout
-    → layout_of_local declarations id ≡ some layout
-local_layout declarations _ item _ _ has_item has_environment has_layout =
-    let typed = λ (it : Mir.ThreadLocal) (terms : Environment).
-      type_layout (record { declarations = declarations; environment = terms }) it.type in
-    ap
-      (λ found. bind found λ (it : Mir.ThreadLocal).
-        bind (instantiate declarations (record { parameter_count = 0; terms = it.terms }) [])
-          (typed it))
-      has_item
-    ∙ ap (λ found. bind found (typed item)) has_environment
-    ∙ has_layout
+result_found : (memory : Memory) (option : Option (BlockId × Block)) (answer : Pointer × Memory)
+    → static_result memory option ≡ done answer
+    → (found : BlockId × Block) × (option ≡ some found)
+      × ◌≡◌ {A = Pointer × Memory} (pointer_into found.0 found.1.addresses.start, memory) answer
+result_found _ (some found) _ gives = (found, refl, from_done _ _ gives)
+result_found _ none _ gives = absurd (cc only gives)
 
-pub evaluates_thread_local_pointer :
-    (id : StaticId) → Evaluates this scope (Mir.thread_local_pointer id)
-unfolding evaluate
-evaluates_thread_local_pointer id target home command is_home found goal locals h pc s next now
-      rest =
-    let (word, is_item, sets) =
-      bind_found (item_address this.context this.plan this.host.places (local_item id)) _ found in
-    let (first, is_at, _, is) = item_found {this = this} (local_item id) word is_item in
-    let declarations = this.context.declarations in
-    let is_available = declarations.target.has_thread_locals in
-    let declared = declarations.thread_locals id in
-    if_found next (cond is_available declared none) _ λ item is_declared.
-      let has_item = (cond_found is_available declared is_declared).1 in
-      let finds = λ (layout : Layout).
-        performs (on_world (find_thread_local id layout.size layout.align))
-          λ pointer. some (ptr pointer) in
-      if_found next
-        (instantiate declarations (record { parameter_count = 0; terms = item.terms }) [])
-        (λ environment.
-          bind (type_layout (record this.context { environment = environment }) item.type) finds)
-        λ environment has_environment.
-          if_found next (type_layout (record this.context { environment = environment }) item.type)
-            finds
-            λ layout has_layout.
-              let is_layout =
-                local_layout declarations id item environment layout has_item has_environment
-                  has_layout in
-              let address = (this.host.setting.thread_pointer + first) % 2 ^ 64 in
-              performing next (on_world (find_thread_local id layout.size layout.align))
-                (λ pointer. some (ptr pointer))
-                (go_finding h {s = s} now.frame _ address
-                  (λ pointer. or_fault (some (ptr pointer)) >>= next)
-                  (finds_thread_local (
-                    this.host.local_offset id first layout is_at
-                      (rw (← this.same_declarations) is_layout)))
-                  refl
-                  λ after bytes provenance frame is_public.
-                    let value = ptr (record { address = address; provenance = provenance }) in
-                    along (pure-bind value next) (
-                      poised (still_has_registers bytes now.registers) frame λ later.
-                        let sum =
-                          sum_is (scene_at later) thread_pointer word _ first
-                            (thread_is (scene_at later)) (is (scene_at later) refl) in
-                        rest value (afresh after) _ later (
-                          sets_home later home _ command value _
-                            (home_facts this target home is_home) sets refl is_public
-                            (gives_word (scene_at later) 8 _ address sum.can_compute (
-                              omega only (sum.has_value,
-                                this.is_entry.is_call.passes.has_thread_pointer))))))
+static_is_possible : (id : StaticId) (memory : Memory)
+    → ¬ (perform_memory x86_64 (find_static id) tt memory ≡ impossible)
+static_is_possible id memory =
+    elim (find_block (holds_static id) 0 memory)
+      as (λ found. ¬ (static_result memory found ≡ impossible)) [
+        | some _ ↦ λ wrong. absurd (cc only wrong)
+        | none ↦ λ wrong. absurd (cc only wrong)
+      ]
 
-as_u64 : (n : ℕ) → usize_value this.context n ≡ int u64 (pos n)
-as_u64 n = ap (λ chip. int (unsigned_word chip) (pos n)) (on_x86 this)
+abbrev exposing : Memory → BlockId → Option Block → Memory
+exposing memory id found = elim found [
+  | some it ↦ set memory id (record it { exposed = true })
+  | none ↦ memory
+]
 
--- MIR reads the one operand of an intrinsic.
-with_operand :
-    (name : Mir.Intrinsic) (a : Operand) {goal : Goal (runner_of this.host)} {locals : Locals}
-    {h : Heap} {pc : ℕ} {s : Core} (now : Poised this scope locals h s) (next : Value → Computation)
-    → ((value : Value)
-        → Meaning.read this.context locals a ≡ some value
-        → At this goal scope.frames
-            (run_action (intrinsic_action this.context name [ value ]) >>= next)
-            h pc s)
-    → At this goal scope.frames
-        (run_action (
-            bind
-              (traverse (Meaning.read this.context locals) [ a ])
-              (intrinsic_action this.context name))
-          >>= next)
-        h pc s
-with_operand name a {locals} now next rest =
-    let action = λ (found : Option Value).
-      bind (bind found λ value. some [ value ]) (intrinsic_action this.context name) in
-    by_option (Meaning.read this.context locals a)
-      (λ missing. as_action now next (ap action missing) (no_action next))
-      λ value found. as_action now next (ap action found) (rest value found)
+abbrev is_some_real : Option Block → Bool
+is_some_real found = elim found [ some it ↦ is_real it | none ↦ false ]
 
-pub evaluates_expose :
-    (operands : List Operand) → Evaluates this scope (Mir.intrinsic Mir.expose_provenance operands)
-unfolding evaluate run_intrinsic computed
-evaluates_expose [ a ] target home command is_home found goal locals h pc s next now rest =
-    let (number, is_number, sets) =
-      bind_found (read this.context this.plan this.host.places a) _ found in
-    with_operand Mir.expose_provenance a now next λ value.
-      elim value
-        as (λ it.
-          Meaning.read this.context locals a ≡ some it
-          → At this goal scope.frames
-              (run_action (intrinsic_action this.context Mir.expose_provenance [ it ]) >>= next) h
-              pc s) [
-                | ptr pointer ↦ λ is_value.
-                    let answer = usize_value this.context pointer.address in
-                    let usable =
-                      ((reads (view_of now)).number a number (ptr pointer) _ is_number is_value
-                        refl).1 in
-                    let is_shared = public_is_shared (Described this) h.memory pointer usable.0 in
-                    let after = record h { memory = mark_exposed (block_id pointer) h.memory } in
-                    performing next (on_memory (expose pointer)) (λ _. some answer)
-                      (use_memory (expose pointer) _ this.site.callers refl tt is_shared
-                        (λ _ wrong. absurd (cc only wrong))
-                        λ _ _ memory gives.
-                          (subst
-                            (λ (pair : Unit {0} × Memory).
-                              At this goal scope.frames (pure answer >>= next)
-                                (record h { memory = pair.1 }) pc s)
-                            (from_done _ _ gives)
-                            (along (pure-bind answer next ∙ ap next (as_u64 pointer.address)) (
-                              poised now.registers
-                                (after_exposing now.frame (block_id pointer) is_shared)
-                                λ later.
-                                  let own = int u64 (pos pointer.address) in
-                                  rest own after s later (
-                                    sets_home later home number command own _
-                                      (home_facts this target home is_home) sets refl tt
-                                      (gives_of_denotes (scene_at later) number own _ refl
-                                        ((reads (view_of later)).number a number (ptr pointer) _
-                                          is_number is_value refl).0))))).from)
-                | _ ↦ λ _. no_action next
-              ]
-evaluates_expose [] _ _ _ _ found _ _ _ _ _ _ _ _ = absurd (cc only found)
-evaluates_expose (_ ∷ _ ∷ _) _ _ _ _ found _ _ _ _ _ _ _ _ = absurd (cc only found)
+pub after_exposing :
+    {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals}
+    {memory : Memory} {bytes : ℕ → ℕ}
+    → IsFrame this scope locals memory bytes
+    → (found : Option BlockId)
+    → ((id : BlockId) → found ≡ some id → block_is is_real memory id ≡ true)
+    → IsFrame this scope locals (mark_exposed found memory) bytes
+after_exposing frame none _ = frame
+after_exposing {this} {scope} {locals} {memory} {bytes} frame (some id) is_shared =
+    let setting = this.host.setting in
+    let in_frame = frame.is_laid_out.in_frame in
+    let (old, has_old, is_really) = block_found is_real memory id (is_shared id refl) in
+    let new = record old { exposed = true } in
+    let changes = set_changes memory id old new has_old in
+    let grows = change_grows {setting = setting} changes λ it found.
+      let same : old ≡ it = cc only (has_old, found) in
+      (ap (λ (b : Block). b.kind) same, ap (λ (b : Block). b.addresses) same) in
+    let same_view : own_view setting (some new) ≡ own_view setting (some old) =
+      let view = λ (it : Block) (b : Bool).
+        only_if (old.live && is_own setting old)
+          (cond b (record old { contents = λ _. uninit; exposed = false }) it) in
+      ap (view new) is_really ∙ sym (ap (view old) is_really) in
+    subst⁻¹ (λ it. IsFrame this scope locals (exposing memory id it) bytes) has_old
+      (with_others_changes frame (exposing memory id (some old)) bytes grows
+        (after_change in_frame scope.blocks bytes changes grows
+          (change_agrees changes (Described this) bytes bytes grows in_frame.agree
+            (λ address. in_frame.agree id old address has_old) λ _ _ _ _ _ _. refl)
+          (λ _ _ _. refl) (λ _ _. refl)
+          (same_view ∙ ap (own_view setting) (sym has_old) ∙ in_frame.blocks id)
+          (in_frame.are_new id))
+        λ _ _. refl)
 
-pub evaluates_with_exposed : (operands : List Operand)
-    → Evaluates this scope (Mir.intrinsic Mir.with_exposed_provenance operands)
-unfolding evaluate run_intrinsic computed
-evaluates_with_exposed [ a ] target home command is_home found goal locals h pc s next now rest =
-    let (number, is_number, sets) =
-      bind_found (read this.context this.plan this.host.places a) _ found in
-    with_operand Mir.with_exposed_provenance a now next λ value is_value.
-      if_found next (as_usize this.context value) _ λ address is_address.
-        let is_int = is_value ∙ ap some (number_value _ value address is_address) in
-        performing next (on_memory (find_exposed address)) (λ pointer. some (ptr pointer))
-          (go_finding h {s = s} now.frame _ address
-            (λ pointer. or_fault (some (ptr pointer)) >>= next) finds_exposed refl
-            λ after bytes provenance frame is_public.
-              let answer = ptr (record { address = address; provenance = provenance }) in
-              along (pure-bind answer next) (
-                poised (still_has_registers bytes now.registers) frame λ later.
-                  rest answer (afresh after) _ later (
-                    sets_home later home number command answer _
-                      (home_facts this target home is_home) sets refl is_public
-                      (gives_of_denotes (scene_at later) number answer _ refl
-                        ((reads (view_of later)).number a number _ _ is_number is_int refl).0))))
-evaluates_with_exposed [] _ _ _ _ found _ _ _ _ _ _ _ _ = absurd (cc only found)
-evaluates_with_exposed (_ ∷ _ ∷ _) _ _ _ _ found _ _ _ _ _ _ _ _ = absurd (cc only found)
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals} {h : Heap}
+    {s : Core} (now : Poised this scope locals h s) where
+  abbrev pub touching :
+      (touched : List History.Access) → Poised this scope locals (record h { touched = touched }) s
+  touching _ = record {
+    registers = now.registers;
+    frame = now.frame;
+    well_formed = now.well_formed;
+  }
 
-pub store_is_simple : (to : Place) (a : Operand) → IsSimple this scope (Mir.store to a)
-store_is_simple = stores this scope
+  -- The locals, once MIR has stored.
+  abbrev pub view_later : (later : Heap)
+      → Grows this.host.setting h.memory later.memory
+      → IsHidden scope later.memory
+      → View this
+  view_later later grows hidden = record {
+    h = later;
+    bytes = s.bytes;
+    are_bytes = now.well_formed.has_bytes;
+    locals = locals;
+    has_values = λ local value is_set.
+        still_has_value this s.bytes (now.frame.has_values local value is_set) grows λ _ _ _. refl;
+    can_read = λ it facts a low high.
+        let order = is_ordered this in
+        let is_not : is_temporary this a ≡ false =
+          grind_qf only
+            (facts.is_inside, low, order.has_reserve, order.has_frame, order.has_plan) in
+        grind_qf only (is_not, hidden.ours a (inl (inl (omega only (facts.is_inside, low, high)))));
+  }
 
-abbrev held_code : Home → Held → Option Command
-held_code home (by_static id) =
-    bind (item_address this.context this.plan this.host.places (static_item id))
-      λ address. move this.context.declarations (object_of home) (object address home.type)
-held_code home (by_table n) = set (object_of home) (literal n)
+  pub sets_home : (home : Home) (it : Number) (command : Command) (value : Value) (n : ℤ)
+      → IsHome this home
+      → set_object (object_of home) it ≡ some command
+      → number_of value ≡ some n
+      → HasPublicProvenance (PublicIn this h.memory) value
+      → Gives (scene_at now) (scalar_size value) it (bits_of value)
+      → WritesHome now command home value
+  sets_home home it command value n facts sets is_number is_public gives is_of =
+      let same : scalar_size value ≡ home.size = some-injective _ _ (
+        sym (
+          scalar_has_size this.context.declarations (on_x86 this) (Described this) h.memory value
+            home.type n is_number is_of)
+        ∙ facts.has_size) in
+      subst
+        (λ size.
+          Writes this.context.declarations (encoding_in this h.memory) (scene_at now) command
+            (home_address this home) size value)
+        same
+        (set_writes this.context.declarations (on_x86 this) (Described this) h.memory (scene_at now)
+          (object_of home) it command (home_address this home) value n sets is_of is_number
+          is_public (home_is this h s.bytes now.well_formed.has_bytes home facts)
+          (rw same (can_write_home now home facts)) gives)
 
-loads_constant : (ty : Mir.Ty) (held : Held) (home : Home) (command : Command)
-    → IsHome this home
-    → held_code home held ≡ some command
-    → Yields this scope (λ _. load_constant this.context ty held) command home
-loads_constant _ (by_table n) home command facts sets _ _ h _ s next now rest =
-    along (pure-bind _ next ∙ ap next (as_u64 n)) (
-      rest (int u64 (pos n)) h s now (
-        sets_home now home (literal n) command (int u64 (pos n)) _ facts sets refl tt (
-          gives_of_denotes (scene_at now) (literal n) (int u64 (pos n)) _ refl
-            (literal_denotes n))))
-loads_constant ty (by_static id) home command facts found _ _ h _ s next now rest =
-    let (word, is_item, moves) =
-      bind_found (item_address this.context this.plan this.host.places (static_item id)) _ found in
-    let (address, is_at, _, is) = item_found {this = this} (static_item id) word is_item in
-    let then = λ (pointer : Pointer). run_action (Meaning.load_from this.context ty pointer) in
-    regrouped _ then next (
-      along (trigger-bind _ λ pointer. then pointer >>= next) (
-        after_static now id (λ pointer. then pointer >>= next)
-          λ pointer is_placed is_public.
-            if_found next (type_layout this.context ty) _ λ layout has_layout.
-              let (own, _, is_layout) = bind_found (concrete this.context ty) _ has_layout in
-              let same = is_placed ∙ this.host.static_address id address is_at in
-              loads_into now home (object word home.type) command pointer own layout layout.align
-                next facts moves is_layout is_public
-                (λ touched.
-                  let scene = scene_at (touching now touched) in
-                  points_of_is scene word pointer.address
-                    (omega only
-                      (same, is_at.2, this.host.places_fit (static_item id) is_at.0 is_at.1))
-                    (subst⁻¹ (Is scene word) same (is scene refl)))
-                rest))
+  mod _ {goal : Goal (runner_of this.host)} {frames : List Stack.Frame} {pc : ℕ} where
+    pub as_action : (next : Value → Computation) {action same : Option Action}
+        → action ≡ same
+        → At this goal frames (run_action same >>= next) h pc s
+        → At this goal frames (run_action action >>= next) h pc s
+    as_action next equal = along (ap (λ it. run_action it >>= next) equal)
 
-pub read_constant_is_simple : (target : Local) (witness : GenericArg) (trait : TraitId) (index : ℕ)
-    → IsSimple this scope (Mir.read_constant target witness trait index)
-unfolding simple
-read_constant_is_simple target (Mir.known term) trait index command found goal locals h pc s rest
-      ready next =
-    let (to, is_local, more) =
-      bind_found (local this.context this.plan this.host.places target) _ found in
-    let (home, is_home, is_object) = local_found {this = this} target to is_local in
-    let (held, is_held, code) =
-      bind_found
-        (bind (lookup this.context.environment term)
-          λ it. constant_of this.context.declarations it trait index)
-        _ more in
-    let (witness, is_witness, is_constant) =
-      bind_found (lookup this.context.environment term) _ is_held in
-    let has_code : held_code home held ≡ some command =
-      elim held
-          as (λ it.
-            elim it as (λ _. Option Command) [
-              | by_static id ↦
-                  bind (item_address this.context this.plan this.host.places (static_item id))
-                    λ address. move this.context.declarations to (object address to.type)
-              | by_table n ↦ set to (literal n)
-            ]
-              ≡ some command
-            → held_code home it ≡ some command) [
-              | by_static _ ↦ λ it. rw is_object at it
-              | by_table _ ↦ λ it. rw is_object at it
-            ]
-        code in
-    regrouped _ _ rest (
-      unless_fault _ λ own is_own. regrouped _ _ rest (
-        unless_fault _ λ other is_other. regrouped _ _ rest (
-          unless_fault _ λ ty _.
-            let same : held ≡ other = some-injective _ _ (
-              sym is_constant
-              ∙ ap (λ it. constant_of this.context.declarations it trait index)
-                  (some-injective _ _ (sym is_witness ∙ is_own))
-              ∙ is_other) in
-            assigns this scope (λ _. load_constant this.context ty other) command target home
-              is_home
-              (loads_constant ty other home command (home_facts this target home is_home)
-                (rw (← same) has_code))
-              goal locals h pc s rest ready next)))
-read_constant_is_simple _ (Mir.from_table _) _ _ _ found _ _ _ _ _ _ _ _ = absurd (cc only found)
-read_constant_is_simple _ (Mir.table_part _ _) _ _ _ found _ _ _ _ _ _ _ _ = absurd (cc only found)
+    pub after_static : (id : StaticId) (next : Pointer → Computation)
+        → ((pointer : Pointer)
+            → pointer.address ≡ this.host.setting.image.static_address id
+            → PublicIn this h.memory pointer.provenance
+            → At this goal frames (next pointer) h pc s)
+        → At this goal frames (node (op (inl (on_memory (find_static id))) next)) h pc s
+    after_static id next rest = at_root _ (
+        use_memory (find_static id) next this.site.callers refl tt tt
+          (λ _. static_is_possible id h.memory)
+          λ _ answer memory gives.
+            let (found, is_found, same) =
+              result_found h.memory (find_block (holds_static id) 0 h.memory) (answer, memory)
+                gives in
+            let (index, is_id, is_block, is_static) =
+              found_block (holds_static id) 0 h.memory found.0 found.1 is_found in
+            let is_index : found.0 ≡ index = omega only is_id in
+            let has_block = ap (get_elem? h.memory) is_index ∙ is_block in
+            let (is_really, is_placed) =
+              now.well_formed.has_statics found.0 found.1 id has_block is_static in
+            (subst
+              (λ (pair : Pointer × Memory).
+                At this goal frames (next pair.0) (record h { memory = pair.1 }) pc s)
+              same
+              (rest (pointer_into found.0 found.1.addresses.start) is_placed
+                (ap is_some_real has_block ∙ is_really))).from)
+
+    pub loads_into :
+        (home : Home) (from : Object) (command : Command) (pointer : Pointer) (ty : Concrete)
+        (layout : Layout) (align : ℕ) (next : Value → Computation)
+        → IsHome this home
+        → move this.context.declarations (object_of home) from ≡ some command
+        → layout_of this.context.declarations ty ≡ some layout
+        → PublicIn this h.memory pointer.provenance
+        → ((touched : List History.Access)
+            → Points (scene_at (touching touched)) from.address pointer.address)
+        → ((value : Value) (later : Heap) (t : Core) (still : Poised this scope locals later t)
+            → WritesHome still command home value
+            → At this goal frames (next value) later pc t)
+        → At this goal frames
+            (run_action (performs (on_memory (load pointer layout.size align)) layout.decode)
+              >>= next)
+            h pc s
+    loads_into home from command pointer ty layout align next facts moves has_layout is_public
+          points rest =
+        along (node-bind _ next) (
+          after_loading h s now.frame now.well_formed pointer is_public layout.size align
+            (λ loaded. or_fault (layout.decode loaded) >>= next)
+            λ loaded touched it. unless_fault (layout.decode loaded) λ value decodes.
+              let source = pointer.address % 2 ^ 64 in
+              let hidden = is_hidden now.frame.is_laid_out now.well_formed in
+              let (holds, sized) =
+                holds_of_decode this.context.declarations (on_x86 this) (Described this) h.memory ty
+                  layout loaded value (λ i. s.bytes (source + i)) has_layout decodes
+                  λ i inside. (it.stands i inside, now.well_formed.has_bytes _) in
+              rest value _ s (touching touched) λ is_of.
+                let same : layout.size ≡ home.size =
+                  sym sized
+                  ∙ size_of_value this.context.declarations value home.type home.size is_of
+                      facts.has_size in
+                move_writes this.context.declarations (encoding_in this h.memory)
+                  (scene_at (touching touched)) (object_of home) from command
+                  (home_address this home) source home.size value moves facts.has_size is_of
+                  (home_is this (record h { touched = touched }) s.bytes now.well_formed.has_bytes
+                    home facts)
+                  (points touched) (can_write_home (touching touched) home facts)
+                  (rw (← same) (touched_is_readable hidden it.are_mirs touched it.are_touched))
+                  (omega only (same,
+                    mirs_are_apart hidden it.are_mirs (home_address this home) home.size
+                      λ a low high. inl (inl (omega only (facts.is_inside, low, high)))))
+                  holds)

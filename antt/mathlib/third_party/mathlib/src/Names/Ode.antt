@@ -1,37 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Ode`.
+-- What the library has under `OneHom`.
 
-pub from mathlib.Analysis.Ode.ExistUnique.Ode use
-    solution_unique, solution_unique_of_Eventually, solution_unique_of_mem-Icc,
-    solution_unique_of_mem-Icc_left, solution_unique_of_mem-Icc_right, solution_unique_of_mem-Ioo,
-    solution_unique_univ
-pub from mathlib.Analysis.Ode.PicardLindelof.Ode use
-    ContDiffOn-ENat-Icc_of_HasDerivWithinAt, ContDiffOn-ENat-picard-Icc, ContDiffOn-Nat-picard-Icc,
-    ContDiffOn-comp, ContinuousOn-comp, FunSpace, FunSpace-to_fun, HasDerivWithinAt-picard-Icc,
-    picard-eq_of_HasDerivAt, picard_apply, picard_apply₀
-unfoldable pub from mathlib.Analysis.Ode.PicardLindelof.Ode use picard
-pub mod FunSpace where
-  pub from mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace use
-      Continuous-comp_proj, ContinuousOn-comp-comp_proj, IntervalIntegrable-comp-comp_proj,
-      IsFixedPt-next_iff, IsUniformInducing-to_continuous_map, apply_of_zero, coded,
-      comp_proj-mem-closed_ball, comp_proj-val, comp_proj_apply, comp_proj_of_mem, complete_space,
-      continuous, dist-comp-iterate-next-le, dist-iterate-iterate-next-le_of_LipschitzWith,
-      dist-iterate-next-iterate-next-le, dist-iterate-next-le, dist-iterate-next_apply_le,
-      dist-next-next, exists_ContractingWith-iterate-next, exists_IsFixedPt-next,
-      exists_forall_closed_ball-FunSpace-dist-le-mul, ext, ext_iff, inhabited, lipschitz_with,
-      mem-closed_ball, mem-closed_ball₀, metric_space, mk, mk-inj_eq, next_apply, next_apply₀,
-      range-to_continuous_map, to_continuous_map_apply_eq_apply
-  unfoldable pub from mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace use
-      comp_proj, next, to_continuous_map
+pub from mathlib.Algebra.Group.Hom.Basic.OneHom use
+    coe-div, coe-inv, coe-mul, div-comp, div_apply, has_div, has_inv, has_mul, inv-comp, inv_apply,
+    mul-comp, mul_apply
+pub from mathlib.Algebra.Group.Hom.Defs use OneHom
+pub from mathlib.Algebra.Group.Hom.Defs.OneHom use
+    cancel_left, cancel_right, coded, coe-coe, coe-comp, coe-copy, coe-copy-eq, coe-id, coe-mk,
+    comp, comp-id, comp-one, comp_apply, comp_assoc, ext, ext_iff, fun_like, has_one, id, id-comp,
+    id_apply, inhabited, inverse_apply, map-one, map-one', mk, mk-coe, one-comp, one_apply,
+    one_hom_class, subsingleton, to_fun-eq-coe
+unfoldable pub from mathlib.Algebra.Group.Hom.Defs.OneHom use copy, inverse
+pub from mathlib.Algebra.Group.Hom.Instances.OneHom use
+    comm_group, comm_monoid, group, has_pow, has_zpow, is_cancel_mul, is_left_cancel_mul,
+    is_right_cancel_mul, monoid, pow_apply, zpow_apply
+pub from mathlib.Algebra.Group.Pi.Lemmas.OneHom use coe-mul_single, mul_single_apply
+unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.OneHom use mul_single
+pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom use
+    with_bot_map_apply, with_top_map_apply
+unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom use
+    with_bot_map, with_top_map
+unfoldable pub from mathlib.Data.ENat.Basic.OneHom use enat_map
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace.Continuous-comp_proj)
-
-pub ruleset continuity = (mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace.Continuous-comp_proj)
-
-pub ruleset simps = (mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace.comp_proj_apply,
-    mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace.next_apply,
-    mathlib.Analysis.Ode.PicardLindelof.Ode.FunSpace.to_continuous_map_apply_eq_apply,
-    mathlib.Analysis.Ode.PicardLindelof.Ode.picard_apply)
+pub ruleset simps = (mathlib.Algebra.Group.Hom.Basic.OneHom.div_apply,
+    mathlib.Algebra.Group.Hom.Basic.OneHom.inv_apply,
+    mathlib.Algebra.Group.Hom.Basic.OneHom.mul_apply, mathlib.Algebra.Group.Hom.Defs.OneHom.coe-coe,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.coe-comp, mathlib.Algebra.Group.Hom.Defs.OneHom.coe-copy,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.coe-id, mathlib.Algebra.Group.Hom.Defs.OneHom.coe-mk,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.comp-id, mathlib.Algebra.Group.Hom.Defs.OneHom.comp-one,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.id-comp, mathlib.Algebra.Group.Hom.Defs.OneHom.id_apply,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.inverse_apply,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.mk-coe, mathlib.Algebra.Group.Hom.Defs.OneHom.one-comp,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.one_apply,
+    mathlib.Algebra.Group.Hom.Defs.OneHom.to_fun-eq-coe,
+    mathlib.Algebra.Group.Hom.Instances.OneHom.pow_apply,
+    mathlib.Algebra.Group.Hom.Instances.OneHom.zpow_apply,
+    mathlib.Algebra.Group.Pi.Lemmas.OneHom.coe-mul_single,
+    mathlib.Algebra.Group.Pi.Lemmas.OneHom.mul_single_apply,
+    mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom.with_bot_map_apply,
+    mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom.with_top_map_apply)

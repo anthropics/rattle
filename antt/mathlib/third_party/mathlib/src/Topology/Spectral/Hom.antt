@@ -1,333 +1,525 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2025 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Spectral maps
+-- # Prespectral spaces
 --
--- This file defines spectral maps. A map is spectral when it's continuous and the preimage of a
--- compact open set is compact open.
---
--- ## Main declarations
---
--- * `IsSpectralMap`: Predicate for a map to be spectral.
--- * `SpectralMap`: Bundled spectral maps.
--- * `SpectralMapClass`: Class for a type to be a type of spectral maps.
+-- In this file, we define prespectral spaces as spaces whose lattice of compact opens forms a
+-- basis.
 
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Set.Function.SurjOn
+use mathlib.Data.Set.Image.Injective
+from mathlib.Instances.Parts.Order use basics, orders
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.Order.Defs.Unbundled.IsLowerSet
+from mathlib.Order.Defs.Unbundled.LowerSet use mk as LowerSet-mk
+use mathlib.Order.Directed.DirectedOn
+from mathlib.Order.Ideal use
+    Order-Ideal-coded, Order-Ideal-partial_order, Order-Ideal-set_like, Order-Ideal-set_like-coe
+use mathlib.Order.Ideal.Order
+use mathlib.Order.UpperLower.CompleteLattice.LowerSet
 from mathlib.Prelude.Base use
-    Coded, CoeFun, Enc, Mere, ap, back, by_prf, codes, obtain, out_eq, refl, Π_coded, Σ_coded, Ω,
-    ≡_mere, ◌↔◌, ◌∈ᵖ◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, Enc, H, Mere, U, by_prf, dec, enc, in_all, in_and, in_eq, in_ex, in_not, in_refl,
+    logic, obtain, obtain₂, or_inl, or_inr, out_and, out_eq, out_ex, out_not, refl, subst, subst⁻¹,
+    suppose_not, sym, witness₂, Ω, ↔-true, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∅, ∥∥₁_congr, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌,
+    ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    FunLike, Inhabited, Injective, Set, Surjective, id, ◌⁻¹'◌, ◌∘◌, ⟦◌⟧⟨◌⟩
-use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.Continuous.IsOpen
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
-from mathlib.Topology.ContinuousMap.Defs use
-    ContinuousMap-fun_like-coe, ContinuousMapClass, to_continuous_map, ◌→ᶜ◌
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
-from mathlib.Topology.Defs.Basic use Continuous, IsOpen, TopologicalSpace
-from mathlib.Topology.Defs.Filter use IsCompact
-from mathlib.Topology.Maps.Proper.Basic use IsProperMap
-pub mod IsProperMap where
-  pub from mathlib.Topology.Maps.Proper.Basic.IsProperMap use IsCompact-preimage, continuous
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Finset-set_like,
+    IsLowerSetᵖ, LowerSet-coded, RightInverse, Set, Set-Elem-sort, Set-boolean_algebra,
+    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_empty_collection, Set-has_inter,
+    Set-has_le, Set-has_membership, Set-has_union, SetLike-has_membership, Sigma, SurjOnᵖ,
+    compl-compl, i_sup-le_iff, id, is_concrete_le, le-i_sup₂, le-sup_left, le-sup_right,
+    le_antisymm, le_trans, set_of, subset_antisymm, subset_rfl, subset_trans, ⊥ₒ, ⋃∈, ⨆∈, ◌''◌, ◌ᶜ,
+    ◌⁻¹'◌, ◌≃o◌, ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Topology.Bases use IsTopologicalBasis, IsTopologicalBasis-encodes
+use mathlib.Topology.Bases.IsTopologicalBasis
+from mathlib.Topology.Connected.TotallyDisconnected use TotallySeparatedSpace
+use mathlib.Topology.Connected.TotallyDisconnected.TotallySeparatedSpace
+from mathlib.Topology.Constructions use Sigma-topological_space, continuous-Subtype-val
+use mathlib.Topology.Constructions.Continuous
+from mathlib.Topology.Defs.Basic use
+    Continuous, IsClopenᵖ, IsClosed, IsClosed-encodes, IsOpen, IsOpenMap, IsOpenᵖ, TopologicalSpace
+from mathlib.Topology.Defs.Filter use IsCompact, IsCompactᵖ, LocallyCompactSpace
+use mathlib.Topology.Defs.Filter.LocallyCompactSpace
+from mathlib.Topology.Defs.Induced use
+    IsClosedEmbedding, IsInducing, IsOpenEmbedding, Subtype-topological_space
+use mathlib.Topology.Defs.Induced.IsEmbedding
+from mathlib.Topology.Irreducible use IsPreirreducible
+use mathlib.Topology.Irreducible.IsPreirreducible
+use mathlib.Topology.Maps.Proper.Basic.IsClosedEmbedding
+from mathlib.Topology.NhdsWithin use mem-nhds_within
+from mathlib.Topology.NoetherianSpace use NoetherianSpace
+use mathlib.Topology.NoetherianSpace.NoetherianSpace
+from mathlib.Topology.Separation.Hausdorff use T2Space, T2Space-t1_space
+from mathlib.Topology.Sets.Compacts use
+    CompactOpens, CompactOpens-coded, CompactOpens-has_bot, CompactOpens-has_max,
+    CompactOpens-order_bot, CompactOpens-partial_order, CompactOpens-semilattice_sup,
+    CompactOpens-set_like, CompactOpens-set_like-coe
+use mathlib.Topology.Sets.Compacts.CompactOpens
+use mathlib.Topology.Sets.Compacts.Compacts
+from mathlib.Topology.Sets.OpenCover use IsOpenCover
+use mathlib.Topology.Sets.OpenCover.IsOpenCover
+from mathlib.Topology.Sets.Opens use
+    Opens, Opens-coded, Opens-complete_lattice, Opens-set_like, Opens-set_like-coe,
+    Opens-set_like-sort
+use mathlib.Topology.Sets.Opens.Opens
+use mathlib.Topology.Spectral as Up
+from mathlib.Topology.Spectral.Hom use IsSpectralMap
+use mathlib.Topology.Spectral.Hom.IsProperMap
+use mathlib.Topology.Spectral.Hom.IsSpectralMap
+mod Finset where
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+  pub from mathlib.Order.CompleteLattice.Finset.Finset use Set-bi_union-coe
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use compl_iff
+  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      elim_Finite_subcover_image, elim_finite_subcover, image, induction_on, union
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+mod IsInducing where
+  pub from mathlib.Topology.Bases.IsInducing use is_topological_basis
+  pub from mathlib.Topology.Compactness.Compact.IsInducing use IsCompact-preimage'
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use empty, i_union, union
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+pub mod IsOpenEmbedding where
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use IsOpen-iff_image-IsOpen, continuous
+pub mod IsOpenMap where
+  pub from mathlib.Topology.Defs.Basic.IsOpenMap use «unfold»
+
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use preimage-id
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  pub from mathlib.Data.Set.Basic.Set use
+      empty-subset, inter-subset_left, mem-inter_iff, mem-union, mem_of_subset_of_mem, union-subset,
+      union-subset-union, union-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-bi_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Image.Set use image-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union₂-subset
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-of_pred-eq, mem-range
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+        coe-to_finset, empty, mem-to_finset, to_finset
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use IsCompact-bi_union, is_compact
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
 mod Root where
   pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Prelude.Basic use id
-  pub from mathlib.Topology.ContinuousMap.Defs use to_continuous_map
 
--- A function between topological spaces is spectral if it is continuous and the preimage of every
--- compact open set is compact open.
-pub record IsSpectralMap {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄
-    ⦃tβ : TopologicalSpace β⦄ (f : α → β) : Type κ where
-  pub to_continuous' : Continuous f
-  pub open to_continuous' use *
-  -- A function between topological spaces is spectral if it is continuous and the preimage of
-  -- every compact open set is compact open.
-  pub is_compact_preimage_of_is_open' : (s : Set β) → IsOpen s → IsCompact s → IsCompact (f ⁻¹' s)
+-- A space is prespectral if the lattice of compact opens forms a basis.
+pub record PrespectralSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type ℓ where
+  pub is_topological_basis' : IsTopologicalBasis {α = X} (set_of λ U. IsOpenᵖ U ∧ᵖ IsCompactᵖ U)
 
-abbrev pub IsSpectralMapᵖ {ℓ κ} :
-    {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ (f : α → β) → Ω
-IsSpectralMapᵖ f = ⟪ IsSpectralMap f ⟫
+abbrev pub PrespectralSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
+PrespectralSpaceᵖ X = ⟪ PrespectralSpace X ⟫
 
-pub mod IsSpectralMap where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
-      {f : α → β} where
-    instance abbrev pub encodes : Enc (IsSpectralMap f)
+pub mod PrespectralSpace where
+  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ where
+    instance abbrev pub encodes : Enc (PrespectralSpace X)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (IsSpectralMap f)
+    instance pub mere : Mere (PrespectralSpace X)
     mere = Root.mere λ x _ _. x
 
     pub mk :
-        (to_continuous : Continuous f)
-        (is_compact_preimage_of_is_open : (s : Set β)
-          → IsOpen s
-          → IsCompact s
-          → IsCompact (f ⁻¹' s))
-        → IsSpectralMap f
-    mk to_continuous is_compact_preimage_of_is_open = record {
-      to_continuous' = to_continuous;
-      is_compact_preimage_of_is_open' = is_compact_preimage_of_is_open;
+        (is_topological_basis : IsTopologicalBasis {α = X} (set_of λ U. IsOpenᵖ U ∧ᵖ IsCompactᵖ U))
+        → PrespectralSpace X
+    mk is_topological_basis = record { is_topological_basis' = is_topological_basis }
+
+  pub is_topological_basis {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : PrespectralSpace X⦄
+      → IsTopologicalBasis {α = X} (set_of λ U. IsOpenᵖ U ∧ᵖ IsCompactᵖ U)
+  is_topological_basis ⦃i⦄ = i.is_topological_basis'
+
+  pub iff {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      → PrespectralSpace X ↔ IsTopologicalBasis {α = X} (set_of λ U. IsOpenᵖ U ∧ᵖ IsCompactᵖ U)
+  iff X = (λ h. h.is_topological_basis', mk)
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- A space is prespectral if it has a basis consisting of compact opens.
+    pub of_IsTopologicalBasis :
+        {B : Set (Set X)} (basis : IsTopologicalBasis B)
+        (is_compact_basis : (U : Set X) → U ∈ B → IsCompact U)
+        → PrespectralSpace X
+    unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+    of_IsTopologicalBasis basis is_compact_basis = mk (
+        IsTopologicalBasis.of_IsOpen_of_subset (λ u' h. (out_and h).0) basis
+          (Set.Subset.fold
+            λ s hs. in_and (IsTopologicalBasis.is_open basis hs) (is_compact_basis s hs)))
+
+    -- A space is prespectral if it has a basis consisting of compact opens.
+    -- This is the variant with an indexed basis instead.
+    pub of_IsTopologicalBasis' {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {b : ι → Set X} (basis : IsTopologicalBasis (Set.range b))
+        (is_compact_basis : (i : ι) → IsCompact (b i))
+        → PrespectralSpace X
+    of_IsTopologicalBasis' basis is_compact_basis =
+        of_IsTopologicalBasis basis
+          λ U h. obtain (Set.mem-range.0 h) λ i e. rw (← e) (is_compact_basis i)
+
+pub from PrespectralSpace use encodes as PrespectralSpace-encodes, mere as PrespectralSpace-mere
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+  instance pub prespectral_space_of_noetherian_space :
+      ⦃noeX : NoetherianSpace X⦄ → PrespectralSpace X
+  prespectral_space_of_noetherian_space =
+      PrespectralSpace.of_IsTopologicalBasis IsTopologicalBasis.opens
+        λ U _. NoetherianSpace.is_compact U
+
+  instance pub locally_compact_space_of_prespectral_space :
+      ⦃preX : PrespectralSpace X⦄ → LocallyCompactSpace X
+  unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  locally_compact_space_of_prespectral_space = LocallyCompactSpace.intro λ x n hn.
+      obtain ((IsTopologicalBasis.mem-nhds_iff PrespectralSpace.is_topological_basis).0 hn)
+        λ V (hV, (hxV, hVn)). ∣ (V, (IsOpen.mem-nhds (out_and hV).0 hxV, (hVn, (out_and hV).1))) ∣₁
+
+  instance pub totally_separated_space_of_prespectral_space :
+      ⦃t2X : T2Space X⦄ ⦃preX : PrespectralSpace X⦄ → TotallySeparatedSpace X
+  unfolding IsClopenᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.singleton ∀ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌ ◌≤ᵖ◌
+  totally_separated_space_of_prespectral_space = TotallySeparatedSpace.iff_exists_IsClopen.1 (
+      Pairwise.fold λ x y hxy.
+        obtain
+          (IsTopologicalBasis.exists_subset_of_mem-IsOpen PrespectralSpace.is_topological_basis
+            (in_not λ m. hxy (out_eq m)) (IsClosed.IsOpen-compl ⦃i = IsClosed.singleton⦄))
+          λ U h.
+            let (hb, (hxU, hUs)) = h in
+            in_ex U (
+              in_and (in_and (enc (IsCompact.is_closed (out_and hb).1)) (out_and hb).0)
+                (in_and hxU (in_not λ m. out_not (hUs ⬝ y ⬝ m) in_refl))))
+
+pub mod PrespectralSpace where
+  pub of_IsOpenCover {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {U : ι → Opens X} (hU : IsOpenCover U) ⦃preXU : (i : ι) → PrespectralSpace (↥ (U i))⦄
+      → PrespectralSpace X
+  unfolding Set ◌∈ᵖ◌
+  of_IsOpenCover hU =
+      of_IsTopologicalBasis (IsOpenCover.is_topological_basis hU λ j. is_topological_basis) λ V hV.
+        obtain (Set.mem-i_union.0 hV) λ j hj.
+          obtain ((Set.mem-image _ _ V).0 hj)
+            λ W hW. rw (← hW.1) (IsCompact.image (hW.0 ⬝₁) continuous-Subtype-val)
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃preY : PrespectralSpace Y⦄ (f : X → Y) where
+    pub of_IsInducing : (hf : IsInducing f) (hf' : IsSpectralMap f) → PrespectralSpace X
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+    of_IsInducing hf hf' =
+        of_IsTopologicalBasis (IsInducing.is_topological_basis hf is_topological_basis) λ U hU.
+          obtain ((Set.mem-image _ _ U).0 hU) λ V p.
+            rw (← p.1)
+              (IsSpectralMap.IsCompact-preimage_of_IsOpen hf' (out_and p.0).0 (out_and p.0).1)
+
+    pub of_IsClosedEmbedding : (hf : IsClosedEmbedding f) → PrespectralSpace X
+    of_IsClosedEmbedding hf = search (Up.Prespectral.PrespectralSpace.of_IsInducing,
+        IsProperMap.is_spectral_map, IsClosedEmbedding.is_proper_map)
+
+pub mod IsOpenEmbedding where
+  -- Let `f : X → Y` be an open embedding of topological spaces.
+  -- If `Y` is a prespectral space (i.e., the quasi-compact opens of `Y` form a basis),
+  -- then `X` is also a prespectral space.
+  pub prespectral_space {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃preY : PrespectralSpace Y⦄ {f : X → Y} (hf : IsOpenEmbedding f)
+      → PrespectralSpace X
+  unfolding Set Set.Subsetᵖ Set.image SurjOnᵖ ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  prespectral_space {X} {Y} {f} hf = PrespectralSpace.mk (
+      IsTopologicalBasis.of_IsOpen_of_nhds (λ u' hu. (out_and hu).0)
+        λ x U hx hU.
+          obtain
+            ((IsTopologicalBasis.IsOpen-iff PrespectralSpace.is_topological_basis).0
+              ((IsOpen-iff_image-IsOpen hf).0 hU) (f x) (in_ex x (in_and hx in_refl)))
+            λ V hV.
+              let (hm, (hfx, hVf)) = hV in
+              let ho_v = (out_and hm).0 in
+              let hc_v = (out_and hm).1 in
+              ∣ (f ⁻¹' V,
+                (in_and (IsOpen.preimage (continuous hf) ho_v) (
+                  IsInducing.IsCompact-preimage' (IsEmbedding.to_is_inducing hf.to_is_embedding')
+                    hc_v (SurjOn.subset-range hVf)),
+                (hfx, enc (sub U V hVf)))) ∣₁)
+    where
+      sub : (U : Set X) (V : Set Y) → V ⊆ f '' U → (y : X) → y ∈ f ⁻¹' V → y ∈ U
+      sub U V hVf y hy =
+          (Injective.mem-Set-image (IsEmbedding.injective hf.to_is_embedding')).0 (hVf ⬝ f y ⬝ hy)
+
+pub mod PrespectralSpace where
+  instance pub sigma {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ (X : ι → Type κ) ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃preX : (i : ι) → PrespectralSpace (X i)⦄
+      → PrespectralSpace (Sigma X)
+  unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  sigma X = of_IsTopologicalBasis (IsTopologicalBasis.sigma λ i. is_topological_basis) λ U hU.
+      obtain (Set.mem-i_union.0 hU) λ i hi.
+        obtain ((Set.mem-image _ _ U).0 hi)
+          λ V p. rw (← p.1) (IsCompact.image (out_and p.0).1 Continuous.sigma_mk)
+
+  pub IsBasis-Opens {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃preX : PrespectralSpace X⦄
+      → Opens.IsBasis {α = X} (set_of λ U. IsCompactᵖ ⟦ U ⟧)
+  unfolding Opens.IsBasisᵖ Set SetLike.coe ◌∈ᵖ◌
+  IsBasis-Opens X = enc (
+      subst (IsTopologicalBasis {α = X})
+        (sym (
+          Set.ext λ s.
+            (λ h.
+                obtain ((Set.mem-image _ _ s).0 h)
+                  λ V hV. rw (← hV.1) (in_and (Opens.is_open' V) hV.0),
+              λ h.
+                (Set.mem-image _ _ s).1
+                  (∣ (record { carrier = s; is_open'' = h ⬝₀ }, (h ⬝₁, refl)) ∣₁))))
+        is_topological_basis)
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    pub opens_equiv-lower' : (U : Opens X) (U₁ U₂ : CompactOpens X)
+        → U₂ ≤ U₁
+        → U₁ ∈ set_of (λ (V : CompactOpens X). ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧)
+        → ⟦ U₂ ⟧ ⊆ ⟦ U ⟧
+    unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    opens_equiv-lower' U U₁ U₂ = subset_trans {c = ⟦ U ⟧}
+
+    pub opens_equiv-sup-mem :
+        (U : Opens X) (U₁ : CompactOpens X)
+        (h₁ : U₁ ∈ set_of λ (V : CompactOpens X). ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧) (U₂ : CompactOpens X)
+        (h₂ : U₂ ∈ set_of λ (V : CompactOpens X). ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧)
+        → U₁ ⊔ U₂ ∈ set_of λ (V : CompactOpens X). ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    opens_equiv-sup-mem U U₁ h₁ U₂ h₂ = simp (Set.union-subset_iff, ↔-true h₁, ↔-true h₂, logic) tt
+
+    pub opens_equiv-right_inv :
+        RightInverse
+          (λ (I : Order.Ideal (CompactOpens X)). ⨆∈ I CompactOpens.to_opens)
+          λ (U : Opens X). record {
+            to_lower_set =
+                LowerSet-mk
+                  (set_of λ V. ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧)
+                  unfold IsLowerSetᵖ Set ◌∈ᵖ◌ in enc (opens_equiv-lower' U);
+            nonempty'' =
+                unfold Set Set.Nonemptyᵖ Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                in_ex ⊥ₒ (Set.empty-subset ⟦ U ⟧);
+            directed'' =
+                unfold IsLowerSetᵖ Set ◌∈ᵖ◌ in
+                DirectedOn.fold λ U₁ h₁ U₂ h₂. ∣ (U₁ ⊔ U₂, (opens_equiv-sup-mem U U₁ h₁ U₂ h₂,
+                  (le-sup_left {b = U₂}, le-sup_right {a = U₁}))) ∣₁;
+          }
+    opens_equiv-right_inv = in_all λ I. in_eq (Order.Ideal.ext (
+          Set.ext λ U.
+            (λ H. m I U (
+                rw Set.mem-of_pred-eq at (
+                  (LowerSet.mem-mk _).0
+                    ((SetLike.mem-coe ⦃i = _⦄).0 (rw (← Order.Ideal.coe-to_lower_set) at H)))),
+              λ h. rw (← Order.Ideal.coe-to_lower_set) (
+                (SetLike.mem-coe ⦃i = _⦄).1 (
+                  (LowerSet.mem-mk _).1 (
+                    rw (Set.mem-of_pred-eq, ← CompactOpens.coe-to_opens)
+                      (SetLike.coe-subset-coe.1 (le-i_sup₂ U (SetLike.mem-coe.0 h)))))))))
+      where
+        m : (I : Order.Ideal (CompactOpens X)) (U : CompactOpens X)
+            → ⟦ U ⟧ ⊆ ⟦ ⨆∈ I (CompactOpens.to_opens {α = X}) ⟧
+            → U ∈ ⟦ I ⟧
+        m I U H =
+            obtain
+              (IsCompact.elim_Finite_subcover_image (CompactOpens.is_compact U)
+                (λ V _. CompactOpens.is_open V)
+                (le_trans (simp (Opens.coe-i_sup, CompactOpens.coe-to_opens) at H)
+                  (Set.i_union₂-subset λ i j. Set.subset-bi_union_of_mem (SetLike.mem-coe.1 j))))
+              λ s (a, (f, e)).
+                IsLowerSet.unfold (Order.Ideal.lower I) (Finset.sup (Set.Finite.to_finset f) id) U
+                  ((SetLike.coe-subset-coe {B = X}).0 (
+                    rw (CompactOpens.coe-finset_sup, ← Finset.Set-bi_union-coe,
+                        Set.Finite.coe-to_finset)
+                      e))
+                  (SetLike.mem-coe.1 (
+                    (Order.Ideal.finset_sup-mem_iff I).1 λ i j.
+                      SetLike.mem-coe.0
+                        (Set.mem_of_subset_of_mem a ((Set.Finite.mem-to_finset f).0 j))))
+
+    -- In a prespectral space, the lattice of opens is determined by its lattice of compact opens.
+    unfoldable pub opens_equiv :
+        ⦃preX : PrespectralSpace X⦄ → Opens X ≃o Order.Ideal (CompactOpens X)
+    unfolding CompactOpens.to_opens IsLowerSetᵖ Set Set.Nonemptyᵖ Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    opens_equiv = record {
+      to_equiv =
+          Equiv.mk
+            (λ U. record {
+              to_lower_set = record {
+                carrier = set_of λ V. ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧;
+                lower'' =
+                    enc
+                      {P = (U₁ U₂ : CompactOpens X)
+                        → U₂ ≤ U₁
+                        → U₁ ∈ set_of (λ (V : CompactOpens X). ⟦ V ⟧ ⊆ᵖ ⟦ U ⟧)
+                        → ⟦ U₂ ⟧ ⊆ ⟦ U ⟧}
+                      λ U₁ U₂. subset_trans {c = ⟦ U ⟧};
+              };
+              nonempty'' = in_ex ⊥ₒ (Set.empty-subset ⟦ U ⟧);
+              directed'' = DirectedOn.fold λ U₁ h₁ U₂ h₂. ∣ (U₁ ⊔ U₂,
+                  (simp (Set.union-subset_iff, ↔-true h₁, ↔-true h₂, logic) tt,
+                  (le-sup_left {a = U₁} {b = U₂}, le-sup_right {a = U₁} {b = U₂}))) ∣₁;
+            })
+            (λ I. ⨆∈ I CompactOpens.to_opens)
+            (in_all λ U. in_eq (
+              le_antisymm ((i_sup-le_iff {a = U}).1 λ i. (i_sup-le_iff {a = U}).1 λ h. h) (
+                in_all₂ λ x hxU.
+                  obtain
+                    (IsTopologicalBasis.exists_subset_of_mem-IsOpen is_topological_basis hxU
+                      U.is_open'')
+                    λ V (left, (hxV, hVU)).
+                      let (h₁, h₂) = out_and left in
+                      simp (Opens.mem-i_sup, ∥∥₁_congr)
+                        (witness₂
+                          (record {
+                            to_compacts = record { carrier = V; is_compact'' = h₂ };
+                            is_open'' = h₁;
+                          })
+                          hVU hxV))))
+            opens_equiv-right_inv;
+      map_rel_iff'' =
+          unfold DFunLike.coe in
+          λ U V.
+            (λ H. in_all₂ λ x hxU.
+                obtain
+                  (IsTopologicalBasis.exists_subset_of_mem-IsOpen is_topological_basis hxU
+                    U.is_open'')
+                  λ W (hW, (hxW, hWU)).
+                    H ⬝ CompactOpens.mk (Compacts.mk W (hW ⬝₁)) (hW ⬝₀) ⬝ hWU ⬝ x ⬝ hxW,
+              λ H. in_all₂ λ W h. subset_trans {c = ⟦ V ⟧} h H);
     }
 
-  pub to_continuous {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {f : α → β}
-      (h : IsSpectralMap f)
-      → Continuous f
-  to_continuous h = h.to_continuous'
+pub from PrespectralSpace use sigma as PrespectralSpace-sigma
 
-  pub IsCompact-preimage_of_IsOpen {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (h₁ : IsSpectralMap f) {s : Set β}
-      → IsOpen s
-      → IsCompact s
-      → IsCompact (f ⁻¹' s)
-  IsCompact-preimage_of_IsOpen h₁ {s} h₂ h₃ = h₁.is_compact_preimage_of_is_open' s h₂ h₃
+pub mod IsOpenMap where
+  -- If `X` has a basis of compact opens and `f : X → S` is open, every
+  -- compact open of `S` is the image of a compact open of `X`.
+  pub exists_Opens-image-eq_of_PrespectralSpace {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃preX : PrespectralSpace X⦄ {f : X → Y} (hfc : Continuous f)
+      (h : IsOpenMap f) {U : Set Y} (hs : U ⊆ Set.range f) (hU : IsOpen U) (hc : IsCompact U)
+      → ∃ λ (V : Opens X). IsCompact V.carrier × f '' ⟦ V ⟧ ≡ U
+  unfolding Set Set.i_union Set.image Set.range SetLike.coe ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  exists_Opens-image-eq_of_PrespectralSpace {X} {f} hfc h {U} hs hU hc =
+      obtain
+        (Opens.IsBasis.iff_cover.0 (PrespectralSpace.IsBasis-Opens X)
+          (record { carrier = f ⁻¹' U; is_open'' = IsOpen.preimage hfc hU }))
+        λ Us (hUs, heq).
+          obtain
+            (IsCompact.elim_finite_subcover hc (λ s. f '' ⟦ s.0 ⟧)
+              (λ s. IsOpenMap.unfold h ⟦ s.0 ⟧ s.0.is_open'')
+              (dec (
+                Set.Subset.fold λ x hx. obtain (out_ex (Set.Subset.unfold hs x hx)) λ x h.
+                  rw (← out_eq h)
+                    let hx' = rw (← out_eq h) at hx in
+                      obtain (Opens.mem-s_sup.0 (subst (λ o. El (x ∈ᵖ o)) heq hx')) λ i (hi, hx'').
+                        Set.mem-i_union.1 (∣ ((i, hi), dec (in_ex x (in_and hx'' in_refl))) ∣₁))))
+            λ t ht.
+              ∣ (Opens.mk (⋃∈ t λ i. ⟦ i.0 ⟧)
+                  (IsOpen.i_union λ i. IsOpen.i_union λ _. i.0.is_open''),
+                (Set.Finite.IsCompact-bi_union (Finset.Finite-to_set t)
+                  λ i _. Set.Subset.unfold hUs i.0 (dec i.1),
+                let e : f '' ⋃∈ t (λ (i : ↥ Us). ⟦ i.0 ⟧) ≡ U = simp Set.image-i_union (
+                    subset_antisymm
+                      (dec (
+                        Set.Subset.fold λ x.
+                          simp (Set.mem-i_union, ∥∥₁_congr)
+                            λ a. obtain₂ a λ i _ h.
+                              obtain {P = λ x'. x' ∈ ⟦ i.0 ⟧ × f x' ≡ x} (dec h)
+                                λ (x : X) (hx, right). rw (← right) (
+                                  dec (
+                                    subst⁻¹ (λ x''. El (x ∈ᵖ x'')) heq
+                                      (Opens.mem-s_sup.1 (∣ (i.0, (dec i.1, dec hx)) ∣₁))))))
+                      ht) in
+                  e)) ∣₁
 
-pub from IsSpectralMap use encodes as IsSpectralMap-encodes, mere as IsSpectralMap-mere
+pub mod PrespectralSpace where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃preX : PrespectralSpace X⦄ where
+    pub exists_IsCompact-and-IsOpen_between :
+        {K U : Set X} (hK : IsCompact K) (hU : IsOpen U) (hKU : K ⊆ U)
+        → ∃ λ (W : Set X). IsCompact W × (IsOpen W × (K ⊆ W × W ⊆ U))
+    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_IsCompact-and-IsOpen_between {U} hK hU hKU =
+        IsCompact.induction_on hK {p = λ x. ∃ λ W. IsCompact W × (IsOpen W × (x ⊆ W × W ⊆ U))}
+          (∣ (∅,
+            simp (Set.Finite.is_compact Set.Finite.empty, IsOpen.empty, Std.le_refl,
+                Set.empty-subset, logic)
+              tt) ∣₁)
+          (λ s t hst x.
+            obtain x
+              λ W (Wc, (Wo, (hKW, hWU))). ∣ (W, (Wc, (Wo, (subset_trans {c = W} hst hKW, hWU)))) ∣₁)
+          (λ s t h. obtain h λ W₁ (Wc₁, (Wo₁, (hKW₁, hWU₁))) h''.
+            obtain h'' λ W₂ (Wc₂, (Wo₂, (hKW₂, hWU₂))). ∣ (W₁ ∪ W₂, (IsCompact.union Wc₁ Wc₂,
+              (IsOpen.union Wo₁ Wo₂, (Set.union-subset-union hKW₁ hKW₂,
+              Set.union-subset hWU₁ hWU₂)))) ∣₁)
+          λ x hx.
+            obtain
+              (IsTopologicalBasis.exists_subset_of_mem-IsOpen is_topological_basis
+                (Set.Subset.unfold hKU x hx) hU)
+              λ V (h', (hxV, hVU)). ∣ (V,
+                (mem-nhds_within.1 (∣ (V, (h' ⬝₀, (hxV, Set.inter-subset_left))) ∣₁),
+                ∣ (V, (h' ⬝₁, (h' ⬝₀, (subset_rfl {a = V}, hVU)))) ∣₁)) ∣₁
 
-pub mod IsCompact where
-  pub preimage_of_IsOpen {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ {f : α → β} {s : Set β} (hf : IsSpectralMap f) (h₀ : IsCompact s)
-      (h₁ : IsOpen s)
-      → IsCompact (f ⁻¹' s)
-  preimage_of_IsOpen hf h₀ h₁ = search IsSpectralMap.IsCompact-preimage_of_IsOpen
-
-pub mod IsSpectralMap where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub continuous {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {f : α → β}
-        (hf : IsSpectralMap f)
-        → Continuous f
-    continuous hf = hf.to_continuous'
-
-    pub id : ⦃tα : TopologicalSpace α⦄ → IsSpectralMap (Root.id {α = α})
-    id = mk Continuous.id λ _ _ h. rw Set.preimage-id h
-
-  pub comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ {f : β → γ}
-      {g : α → β} (hf : IsSpectralMap f) (hg : IsSpectralMap g)
-      → IsSpectralMap (f ∘ g)
-  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-  comp hf hg = mk (Continuous.comp (continuous hf) (continuous hg)) λ s h₀ h₁.
-      IsCompact.preimage_of_IsOpen hg (IsCompact.preimage_of_IsOpen hf h₁ h₀)
-        (IsOpen.preimage (continuous hf) h₀)
-
-pub mod IsProperMap where
-  pub is_spectral_map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (hf : IsProperMap f)
-      → IsSpectralMap f
-  is_spectral_map hf = IsSpectralMap.mk (continuous hf) λ s _. IsCompact-preimage hf
-
--- The type of spectral maps from `α` to `β`.
-pub record SpectralMap {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃tα : TopologicalSpace α⦄
-    ⦃tβ : TopologicalSpace β⦄ : Type (ℓ ⊔ κ) where
-  -- function between topological spaces
-  pub to_fun : α → β
-  -- proof that `to_fun` is a spectral map
-  pub spectral'' : IsSpectralMap to_fun
-
-pub mod SpectralMap where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    instance pub coded : Coded (SpectralMap α β)
-    coded = hlevel codes
-
-    pub spectral' : (f : SpectralMap α β) → IsSpectralMap f.to_fun
-    spectral' f = f.spectral''
-
-pub from SpectralMap use coded as SpectralMap-coded
-
--- `SpectralMapClass F α β` states that `F` is a type of spectral maps.
-pub record SpectralMapClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃tα : TopologicalSpace α⦄
-    ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ μ) where
-  -- statement that `F` is a type of spectral maps
-  pub map_spectral' : (f : F) → IsSpectralMap ⟦ f ⟧⟨ flF ⟩
-
-abbrev pub SpectralMapClassᵖ {ℓ κ μ} :
-    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
-    ⦃flF : FunLike F α β⦄
-    → Ω
-SpectralMapClassᵖ F α β = ⟪ SpectralMapClass F α β ⟫
-
-pub mod SpectralMapClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ where
-    instance abbrev pub encodes : Enc (SpectralMapClass F α β)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (SpectralMapClass F α β)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (map_spectral : (f : F) → IsSpectralMap ⟦ f ⟧⟨ flF ⟩) → SpectralMapClass F α β
-    mk map_spectral = record { map_spectral' = map_spectral }
-
-pub from SpectralMapClass use encodes as SpectralMapClass-encodes, mere as SpectralMapClass-mere
-
-pub map-spectral {ℓ κ μ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄
-    ⦃i : SpectralMapClass F α β⦄ (f : F)
-    → IsSpectralMap ⟦ f ⟧⟨ a ⟩
-map-spectral ⦃i⦄ = i.map_spectral'
-
-pub mod SpectralMapClass where
-  instance pub to_continuous_map_class {ℓ κ μ} :
-      {F : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ ⦃smF : SpectralMapClass F α β⦄
-      → ContinuousMapClass F α β
-  to_continuous_map_class ⦃smF⦄ =
-      ContinuousMapClass.mk λ f. IsSpectralMap.continuous (smF.map_spectral' f)
-
-pub from SpectralMapClass use to_continuous_map_class as SpectralMapClass-to_continuous_map_class
-
-pub mod SpectralMap where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    -- ### Spectral maps
-
-    -- Reinterpret a `SpectralMap` as a `ContinuousMap`.
-    unfoldable pub to_continuous_map : (f : SpectralMap α β) → α →ᶜ β
-    to_continuous_map f = record {
-      to_fun = f.to_fun;
-      continuous_to_fun' = IsSpectralMap.continuous f.spectral'';
-    }
-
-    pub fun_like-coe-Injective : Injective λ (a : SpectralMap α β). a.to_fun
-    fun_like-coe-Injective =
-        Injective.fold λ f _ h i. record { to_fun = h i; spectral'' = rw (back h i) f.spectral'' }
-
-    instance abbrev pub fun_like : FunLike (SpectralMap α β) α β
-    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance pub spectral_map_class : SpectralMapClass (SpectralMap α β) α β
-    unfolding DFunLike.coe
-    spectral_map_class = SpectralMapClass.mk λ f. f.spectral''
-
-    instance abbrev pub fun_like-coe : CoeFun (SpectralMap α β)
-    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
-
-    pub to_fun-eq-coe : {f : SpectralMap α β} → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe = refl
-
-    pub ext : {f g : SpectralMap α β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
-    ext {f} {g} h = DFunLike.ext f g h
-
-    pub ext_iff : {f g : SpectralMap α β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
-    ext_iff = grind ext
-
-    -- Copy of a `SpectralMap` with a new `to_fun` equal to the old one.
-    unfoldable pub copy : (f : SpectralMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → SpectralMap α β
-    copy f f' h = record {
-      to_fun = f';
-      spectral'' = unfold DFunLike.coe in rw (out_eq h) f.spectral'';
-    }
-
-    pub coe-copy : (f : SpectralMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
-    unfolding DFunLike.coe copy
-    coe-copy f f' h = refl
-
-    pub copy-eq : (f : SpectralMap α β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
-    unfolding DFunLike.coe copy
-    copy-eq f f' h = DFunLike.ext' (out_eq h)
-
-  -- `id` as a `SpectralMap`.
-  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → SpectralMap α α
-  id α = record { to_fun = Root.id; spectral'' = IsSpectralMap.id }
-
-  instance abbrev pub inhabited {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Inhabited (SpectralMap α α)
-  inhabited α = record { default = id α }
-
-  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → ⟦ id α ⟧ ≡ Root.id
-  unfolding DFunLike.coe id
-  coe-id α = refl
-
-  pub id_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
-  unfolding DFunLike.coe id
-  id_apply a = refl
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄
-      (f : SpectralMap β γ) (g : SpectralMap α β) where
-    -- Composition of `SpectralMap`s as a `SpectralMap`.
-    unfoldable pub comp : SpectralMap α γ
-    comp = record {
-      to_fun = ⟦ ContinuousMap.comp (to_continuous_map f) (to_continuous_map g) ⟧;
-      spectral'' =
-          unfold DFunLike.coe to_continuous_map in IsSpectralMap.comp (spectral' f) (spectral' g);
-    }
-
-    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-    unfolding DFunLike.coe comp to_continuous_map
-    coe-comp = refl
-
-    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
-    unfolding DFunLike.coe comp to_continuous_map
-    comp_apply a = refl
-
-    pub coe-comp-ContinuousMap :
-        ⟦ f ⟧ ∘ ⟦ g ⟧
-        ≡ ⟦ Root.to_continuous_map {X = β} {Y = γ} f ⟧
-          ∘ ⟦ Root.to_continuous_map {X = α} {Y = β} g ⟧
-    unfolding DFunLike.coe
-    coe-comp-ContinuousMap = refl
-
-    pub coe-comp-ContinuousMap' :
-        Root.to_continuous_map {X = α} {Y = γ} comp
-        ≡ ContinuousMap.comp {β = β} (Root.to_continuous_map f) (Root.to_continuous_map g)
-    unfolding DFunLike.coe comp to_continuous_map
-    coe-comp-ContinuousMap' = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub comp_assoc {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃tδ : TopologicalSpace δ⦄
-        (f : SpectralMap γ δ) (g : SpectralMap β γ) (h : SpectralMap α β)
-        → comp (comp f g) h ≡ comp f (comp g h)
-    unfolding DFunLike.coe comp to_continuous_map
-    comp_assoc f g h = refl
-
-    mod _ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ (f : SpectralMap α β) where
-      pub comp-id : comp f (id α) ≡ f
-      unfolding DFunLike.coe comp id to_continuous_map
-      comp-id = ext λ _. refl
-
-      pub id-comp : comp (id β) f ≡ f
-      unfolding DFunLike.coe comp id to_continuous_map
-      id-comp = ext λ _. refl
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
-        ⦃tγ : TopologicalSpace γ⦄ where
-      pub cancel_right : {g₁ g₂ : SpectralMap β γ} {f : SpectralMap α β} (hf : Surjective ⟦ f ⟧)
-          → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
-      unfolding DFunLike.coe comp to_continuous_map
-      cancel_right {f} hf =
-          (λ h. ext λ a. obtain (Surjective.unfold hf a) λ x hx. rw (← hx) (DFunLike.ext_iff.0 h x),
-            ap λ g. comp g f)
-
-      pub cancel_left : {g : SpectralMap β γ} {f₁ f₂ : SpectralMap α β} (hg : Injective ⟦ g ⟧)
-          → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
-      cancel_left {g} {f₁} hg =
-          (λ e. ext λ a. Injective.unfold hg _ _ (rw (← comp_apply g f₁ a, e, comp_apply)),
-            ap (comp g))
-
-pub from SpectralMap use
-    fun_like as SpectralMap-fun_like, spectral_map_class as SpectralMap-spectral_map_class,
-    fun_like-coe as SpectralMap-fun_like-coe, inhabited as SpectralMap-inhabited
-
--- ── rulesets
-pub ruleset simps = (SpectralMap.coe-id, SpectralMap.comp_assoc, SpectralMap.cancel_right,
-    SpectralMap.id_apply, map-spectral, SpectralMap.coe-comp-ContinuousMap', SpectralMap.comp-id,
-    SpectralMap.id-comp, SpectralMap.comp_apply, SpectralMap.cancel_left, SpectralMap.coe-copy,
-    SpectralMap.coe-comp, SpectralMap.to_fun-eq-coe)
+    pub exists_IsClosed_of_not-IsPreirreducible : (Z : Set X) (hZ : ¬ IsPreirreducible Z)
+        → ∃₂ λ (A B : Set X).
+          IsClosed A
+          × (IsClosed B
+              × (IsCompact (A ᶜ)
+                  × (IsCompact (B ᶜ)
+                      × (Z ⊆ A ∪ B × (Set.Nonempty (Z ∩ A ᶜ) × Set.Nonempty (Z ∩ B ᶜ))))))
+    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_IsClosed_of_not-IsPreirreducible Z hZ = suppose_not λ n. hZ (
+        IsPreirreducible.fold λ u v hu hv h1 h2. suppose_not λ m.
+          obtain (Set.Nonempty.unfold h1) λ x hx. obtain (Set.Nonempty.unfold h2) λ y hy.
+            obtain
+              ((IsTopologicalBasis.IsOpen-iff is_topological_basis).0 hu x
+                ((Set.mem-inter_iff x Z u).0 hx).1)
+              λ A a.
+                obtain
+                  ((IsTopologicalBasis.IsOpen-iff is_topological_basis).0 hv y
+                    ((Set.mem-inter_iff y Z v).0 hy).1)
+                  λ B b. n (
+                    witness₂ (A ᶜ) (B ᶜ) (IsClosed.compl_iff.1 (a.0 ⬝₀),
+                      (IsClosed.compl_iff.1 (b.0 ⬝₀), (rw (compl-compl A) (a.0 ⬝₁),
+                      (rw (compl-compl B) (b.0 ⬝₁),
+                      (dec (
+                        Set.Subset.fold λ z hz. suppose_not λ c. m (Set.Nonempty.fold (
+                            ∣ (z,
+                              (Set.mem-inter_iff z Z (u ∩ v)).1 (hz,
+                                (Set.mem-inter_iff z u v).1
+                                  (Set.Subset.unfold a.1.1 z (
+                                      suppose_not λ d. c (
+                                        (Set.mem-union z (A ᶜ) (B ᶜ)).1
+                                          (or_inl ((Set.mem-compl_iff A z).1 d)))),
+                                    Set.Subset.unfold b.1.1 z (
+                                      suppose_not λ d. c (
+                                        (Set.mem-union z (A ᶜ) (B ᶜ)).1
+                                          (or_inr ((Set.mem-compl_iff B z).1 d))))))) ∣₁))),
+                      (ne u A x hx a.1.0, ne v B y hy b.1.0))))))))
+      where
+        ne : (s W : Set X) (x : X) → x ∈ Z ∩ s → x ∈ W → Set.Nonempty (Z ∩ W ᶜ ᶜ)
+        ne s W x hx hw = Set.Nonempty.fold (
+            ∣ (x,
+              (Set.mem-inter_iff x Z (W ᶜ ᶜ)).1 (((Set.mem-inter_iff x Z s).0 hx).0,
+                (Set.mem-compl_iff (W ᶜ) x).1 λ q. (Set.mem-compl_iff W x).0 q hw)) ∣₁)

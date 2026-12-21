@@ -1,20 +1,40 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The twin of reject/evaluation/HeadFormOffTheFace: the last use is under the face too.
-data T : Type 0 where
-  a : T
-  b : T
+-- The nearby text that is well typed.
 
-id : T → T
-id = λ x. x
+data B : Type 0 where
+  tt : B
+  ff : B
 
-point : Path T a b → 𝕀 → T
-point = λ q (r : 𝕀). q @ r
+axiom A : Type 0
 
-thm : (p : Path T a b) (i : 𝕀) (Q : T → Type 0) → Q a → T
-thm = λ p (i : 𝕀) Q q.
-  let x : T = point p i in
-  let on : [i = 0] → Q (id x) = λ [i = 0]. q in
-  let again : [i = 0] → Q x = λ [i = 0]. q in
-  a
+axiom a : A
+
+axiom s : A → A
+
+ida : A → A
+ida = λ x. x
+
+data L : Type 0 where
+  nil : L
+  cons : L → L
+
+axiom h : A → L
+
+axiom g : B → B
+
+f : L → B
+f = λ x. elim L {0} (λ _. B) tt (λ _ r. g r) x
+
+mk : A → L
+mk = λ y. cons (let z : A = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (y)))))))))))))))))))))))))))))))))))))))) in h z)
+
+mk2 : A → L
+mk2 = λ y. mk y
+
+f2 : L → B
+f2 = λ x. f x
+
+t : (P : B → Type 0) → P (f (mk a)) → P (f2 (mk2 (ida a)))
+t = λ P x. x

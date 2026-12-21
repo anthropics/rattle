@@ -1,36 +1,36 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An INFINITARY recursive field whose instance index mentions both an earlier external field and
--- the infinitary binders: lim f g d : X (f d) with g : (k j : ℕ) → X (f (add k j)) (docs/kernel/
--- signatures.md R1: inside an infinitary argument type the binders of the enclosing →ext's are in
--- scope for the index, as in Acc's `R y x`). Its induction hypothesis is a function (docs/kernel/
--- eliminators.md: ((y:A) →ext a)ᴰ g = (y:A) → aᴰ (g y)), here λ k j. elim … (f (add k j)) (g k j);
--- depth folds through it and depth-β pins ι by refl, which checks only if the hypothesis is the
--- eliminator at exactly that index.
+-- J on refl computes for motives landing in LARGER universes than the family's (large
+-- elimination: "Motives land in any level", docs/kernel/core.md "Levels of data types"; the
+-- motive's universe κ is the eliminator's last level argument, independent of the declaration's,
+-- docs/kernel/eliminators.md). With Id at Type 1 over Type 0: transport of a TYPE along refl is
+-- that type definitionally (atCastType is checked at the transported type; atLargeMotive takes
+-- κ = 2, a motive λ B _. Type 1 landing in Type 2, where J on refl returns its method, Type 0, so
+-- ℕ checks against it), and transport of a value along an
+-- identification of types computes on refl (coerced-β by a reflexivity path).
+data Id (A : Type 1) (a : A) : A → Type 1 where
+  refl : Id A a a
+
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
-add : ℕ → ℕ → ℕ
-add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ _ ih. suc ih) m
+castTy : (A B : Type 0) → Id (Type 0) A B → Type 0
+castTy = λ A B p. elim Id {1} (Type 0) A (λ B _. Type 0) A B p
 
-data X : ℕ → Type 0 where
-  pt  : (n : ℕ) → X n
-  lim : (f : ℕ → ℕ) → ((k : ℕ) → (j : ℕ) → X (f (add k j))) → (d : ℕ) → X (f d)
+-- large: κ = 2, the motive λ B _. Type 1 lands in Type 2; J on refl returns its method, Type 0
+atLargeMotive : elim Id {2} (Type 0) ℕ (λ B _. Type 1) (Type 0) ℕ refl
+atLargeMotive = ℕ
 
-depth : (n : ℕ) → X n → ℕ
-depth = λ n x. elim X {0} (λ _ _. ℕ) (λ _. zero) (λ f g ih d. suc (ih zero d)) n x
+atCastType : castTy ℕ ℕ refl
+atCastType = suc zero
 
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
+coerce : (A B : Type 0) → Id (Type 0) A B → A → B
+coerce = λ A B p. elim Id {0} (Type 0) A (λ B _. A → B) (λ x. x) B p
 
-depth-β : (f : ℕ → ℕ) (g : (k j : ℕ) → X (f (add k j))) (d : ℕ)
-        → Id ℕ (depth (f d) (lim f g d)) (suc (depth (f (add zero d)) (g zero d)))
-depth-β = λ f g d. refl
+coerced : ℕ
+coerced = coerce ℕ ℕ refl zero
 
-ex : X (suc (suc zero))
-ex = lim (λ x. suc x) (λ k j. pt (suc (add k j))) (suc zero)
-
-depth-ex : Id ℕ (depth (suc (suc zero)) ex) (suc zero)
-depth-ex = refl
+coerced-β : Path ℕ coerced zero
+coerced-β = ⟨_⟩ zero

@@ -2,15 +2,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
-from Rattle.encoding.specs.Formats.Name use format as format_of_Name
-from Rattle.types.specs.Formats.Levels.Level use format as format_of_Level
-from Rattle.types.types use level-LevelParameter as Of-LevelParameter
+from Rattle.encoding.specs.Formats.Boxed use format as format_of_Boxed
+from Rattle.encoding.specs.Formats.Option use format as format_of_Option
+from Rattle.types.specs.Formats.Levels.LevelBound use format as format_of_Bound
+from Rattle.types.types use level-LevelParameters as Of-LevelParameters
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-LevelParameter
+abbrev pub format : Format Of-LevelParameters
 format = do
-  name ← format_of_Name
-  binder ← format_of_ItemId
-  least ← format_of_Level
-  return (record { name = name; binder = binder; least = least })
+  bound ← format_of_Option (format_of_Boxed format_of_Bound)
+  return (record { bound = bound })

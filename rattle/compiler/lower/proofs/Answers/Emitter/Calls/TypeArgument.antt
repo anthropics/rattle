@@ -2,147 +2,314 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-from std.Path use ap as the-ap
-mod TypeArgument {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.body.specs.Erasure use erase, term_index
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+mod ValueNamed {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.base.specs.Text use Text
+use Rattle.body.specs.Intrinsics as it
+from Rattle.body.specs.Intrinsics use Intrinsic
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, HasTerm, HasType, IsVisited
-from Rattle.lower.specs.Internal.Expanding use AreVisited, erased_pairs
-from Rattle.lower.specs.Internal.Ready use HasVisited
-from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, number, typed
-from Rattle.lower.specs.Lemmas.Counting use visited_entry
-from Rattle.lower.specs.Lemmas.Emitting.Calls use marker_is, term_is_no_marker
-from Rattle.lower.specs.Lemmas.Emitting.Scenes use type_is
-use Rattle.lower.specs.Lemmas.Lookups.OnCalls.Visited as visited
-from Rattle.lower.types use
-    emitter-Emitter as Emitter, erasure-Erased as Erased, erasure-Erasure as Erasure
-from Rattle.types.types use table-Ty as Ty
-from RattleLemmas.Proofs.Lists.Parts use drop_next
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLemmas.Tests use IsTrue
-from native.List use drop, get_or, length
-from std.Bool use Bool, false, false≢true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌↔◌
-from std.Option use some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.lower.crate.proofs.Naming {𝓁} use differs, is_named
+from Rattle.lower.specs.Internal.Expanding use binary_in, unary_in, value_of
+from Rattle.lower.specs.Known use bind
+from Rattle.lower.specs.Lang use intrinsic_named, values
+from Rattle.lower.specs.Lemmas.Emitting.Names use IsNoneOf, names_of, otherwise
+use RattleLanguage.Syntax as Mir
+from native.List use drop
+from std.Bool use Bool, false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, map, none as None, some as Some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev any_type : Ty
-any_type = record { index = 0 }
+abbrev is_unlisted : Option Intrinsic → Bool
+is_unlisted None = true
+is_unlisted (Some (it.abort _)) = true
+is_unlisted (Some it.load) = true
+is_unlisted (Some it.store) = true
+is_unlisted (Some it.load_unaligned) = true
+is_unlisted (Some it.store_unaligned) = true
+is_unlisted (Some it.select_one) = true
+is_unlisted (Some it.reread) = true
+is_unlisted (Some it.hide) = true
+is_unlisted (Some it.drop_in_place) = true
+is_unlisted (Some it.drop_from) = true
+is_unlisted (Some it.is_same) = true
+is_unlisted (Some it.table_of) = true
+is_unlisted (Some (it.atomic _)) = true
+is_unlisted (Some (it.of_mir _)) = true
+is_unlisted (Some (it.on_lanes _)) = true
+is_unlisted (Some (it.bulk _)) = true
+is_unlisted (Some (it.wide _)) = true
+is_unlisted (Some (it.unary _)) = true
+is_unlisted (Some (it.binary _)) = true
+is_unlisted _ = false
 
-has_term : (it : Erasure) (ty : Ty) (answer : Bool)
-    → HasEntry it ty IsVisited
-    → HasEntry it ty (λ erased. IsTrue answer ↔ (erased ≡ Erased.Marker))
-    → answer ≡ false
-    → (term : ℕ) × HasEntry it ty (HasTerm term)
-has_term _ _ _ (Erased.Term term ty, found, _) _ _ = (term, (Erased.Term term ty, found, refl))
-has_term _ _ _ (Erased.Marker, found, _) (erased, again, decides) is_not =
-    let same : erased ≡ Erased.Marker = cc only (found, again) in
-    absurd (false≢true (sym is_not ∙ decides.1 same))
-has_term _ _ _ (_, _, never) _ _ = absurd never
+abbrev operated :
+    Option Mir.BinaryOp
+    → Option Mir.UnaryOp
+    → Option Mir.Ty
+    → (a b : Option Mir.Operand) → Option Mir.Rvalue
+operated (Some op) _ ty a b = bind ty λ its. bind a λ left. map (Mir.binary op its left) b
+operated None found ty a _ = bind found λ op. bind ty λ its. map (Mir.unary op its) a
 
-mod _ {s : Scene} {it : Emitter} (fits : Fits s it) (types : List Ty) (index : ℕ)
-    (inside : index < length types) where
-  abbrev next : Ty
-  next = get_or types index any_type
+by_operator : (found : Option Intrinsic) (ty other : Option Mir.Ty) (a b c : Option Mir.Operand)
+    → is_unlisted found ≡ true
+    → value_of found ty other a b c ≡ operated (binary_in found) (unary_in found) ty a b
+by_operator None _ _ _ _ _ _ = refl
+by_operator (Some (it.unary _)) _ _ _ _ _ _ = refl
+by_operator (Some (it.binary _)) _ _ _ _ _ _ = refl
+by_operator (Some found) _ _ _ _ _ holds = grind_qf
 
-  abbrev later : List Ty
-  later = drop (index + 1) types
+by_default : (name : Text) (ty other : Option Mir.Ty) (a b c : Option Mir.Operand)
+    → IsNoneOf name (names_of (drop 15 values))
+    → value_of (intrinsic_named name) ty other a b c
+      ≡ operated (binary_in (intrinsic_named name)) (unary_in (intrinsic_named name)) ty a b
+by_default name ty other a b c differs =
+    by_operator _ ty other a b c
+      (otherwise is_unlisted (names_of (drop 15 values)) name differs refl refl)
 
-  skips :
-      HasEntry it.erasure.now next (λ erased. erased ≡ Erased.Marker)
-      → erased_pairs s (drop index types) ≡ erased_pairs s later
-  skips marker =
-      the-ap (erased_pairs s) (drop_next types index any_type inside)
-      ∙ rw (marker_is fits next marker)
+pub emitter-calls-value_named-returns-in_err-ty :
+    goal.emitter-calls-value_named-returns-in_err-ty-goal
+emitter-calls-value_named-returns-in_err-ty known =
+    rw (is_named known.eq.ensures.value known.if-eq.is, known.in_err-ty.is)
 
-  counts : (answer : Bool)
-      → AreVisited it types
-      → HasEntry it.erasure.now next (λ erased. IsTrue answer ↔ (erased ≡ Erased.Marker))
-      → answer ≡ false
-      → erased_pairs s (drop index types)
-        ≡ (erase (lang s) (typed s).table (number s next),
-            term_index (lang s) (typed s).table (number s next))
-          ∷ erased_pairs s later
-  counts answer visited decides is_not =
-      let (term, has) =
-        has_term it.erasure.now next answer (visited index any_type inside) decides is_not in
-      the-ap (erased_pairs s) (drop_next types index any_type inside)
-      ∙ rw (term_is_no_marker fits next term has)
+pub emitter-calls-value_named-returns-in_err-ty-2 :
+    goal.emitter-calls-value_named-returns-in_err-ty-2-goal
+emitter-calls-value_named-returns-in_err-ty-2 known =
+    rw (is_named known.eq-else-eq.ensures.value known.if-eq-else-eq.is, known.in_err-ty-2.is)
 
-abbrev Decides : Erasure → Bool → Ty → Type 0
-Decides it answer ty = HasEntry it ty λ erased. IsTrue answer ↔ (erased ≡ Erased.Marker)
+pub emitter-calls-value_named-returns-in_err-a :
+    goal.emitter-calls-value_named-returns-in_err-a-goal
+emitter-calls-value_named-returns-in_err-a known =
+    rw (is_named known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is, known.in_err-a.is)
 
-pub emitter-calls-type_argument-is_marker-requires :
-    goal.emitter-calls-type_argument-is_marker-requires-goal
-emitter-calls-type_argument-is_marker-requires known =
-    let ty-same : known.into_iter.result ≡ known.args.types.now = grind_qf in
-    let ty-loop = known.loop-ty.invariant in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let ty-test = loops.counted_inside ty-loop ty-same ty-steps in
-    let given-fact = visited_entry _ _ (known.requires _ any_type ty-test) in
-    grind (usual, common_steps)
+pub emitter-calls-value_named-returns-in_err-a-2 :
+    goal.emitter-calls-value_named-returns-in_err-a-2-goal
+emitter-calls-value_named-returns-in_err-a-2 known =
+    rw (is_named known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is, known.in_err-a-2.is)
 
-pub emitter-calls-type_argument-ty-requires : goal.emitter-calls-type_argument-ty-requires-goal
-emitter-calls-type_argument-ty-requires known =
-    let ty-same : known.into_iter.result ≡ known.args.types.now = grind_qf in
-    let ty-loop = known.loop-ty.invariant in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let ty-test = loops.counted_inside ty-loop ty-same ty-steps in
-    let ty-item = loops.counted_item ty-loop ty-same ty-steps known.in-Some.field-0.now in
-    let ty = known.in-Some.field-0.now in
-    let erasure = known.args.emitter.now.erasure.now in
-    visited.has_type erasure ty (
-      visited.has_term erasure ty known.is_marker.result
-        (subst (HasVisited erasure) (sym ty-item) (known.requires ty-loop.index ty ty-test))
-        known.is_marker.ensures.value known.if-not-is_marker.is)
+pub emitter-calls-value_named-returns-in_err-a-3 :
+    goal.emitter-calls-value_named-returns-in_err-a-3-goal
+emitter-calls-value_named-returns-in_err-a-3 known =
+    rw (is_named known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is, known.in_err-a-3.is)
 
-pub emitter-calls-type_argument-returns-then-earlier-eq0 :
-    goal.emitter-calls-type_argument-returns-then-earlier-eq0-goal
-emitter-calls-type_argument-returns-then-earlier-eq0 known =
-    let ty-same : known.into_iter.result ≡ known.args.types.now = grind_qf in
-    let ty-loop = known.loop-ty.invariant in
-    let ty-holds = ty-loop.holds in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let ty-test = loops.counted_inside ty-loop ty-same ty-steps in
-    λ seen s fits.
-      let erasure = known.args.emitter.now.erasure.now in
-      let item = loops.counted_item ty-loop ty-same ty-steps any_type in
-      let decides =
-        subst (Decides erasure known.is_marker.result) item known.is_marker.ensures.value in
-      let typed_so =
-        subst (λ its. HasEntry erasure its (HasType known.ty.result)) item known.ty.ensures.value in
-      rw (ty-holds seen s fits, known.if-earlier-eq0.is,
-          counts fits _ _ ty-test _ seen decides known.if-not-is_marker.is)
-        (ap Some (type_is fits _ _ typed_so))
+pub emitter-calls-value_named-returns-in_err-ty-3 :
+    goal.emitter-calls-value_named-returns-in_err-ty-3-goal
+emitter-calls-value_named-returns-in_err-ty-3 known =
+    rw (is_named known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is, known.in_err-ty-3.is)
 
-pub emitter-calls-type_argument-loop-ty-preserved :
-    goal.emitter-calls-type_argument-loop-ty-preserved-goal
-emitter-calls-type_argument-loop-ty-preserved known =
-    let ty-same : known.into_iter.result ≡ known.args.types.now = grind_qf in
-    let ty-loop = known.loop-ty.invariant in
-    let ty-holds = ty-loop.holds in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let ty-test = loops.counted_inside ty-loop ty-same ty-steps in
-    loops.counted_step ty-loop ty-steps λ seen s fits.
-      let erasure = known.args.emitter.now.erasure.now in
-      let item = loops.counted_item ty-loop ty-same ty-steps any_type in
-      let is_decided =
-        subst (Decides erasure known.is_marker.result) item known.is_marker.ensures.value in
-      ty-holds seen s fits ∙ elim known.if-not-is_marker.branch [
-        | inl w ↦
-            let one_more : known.loop-ty.earlier ≡ suc known.if-not-is_marker.earlier =
-              omega only (w.earlier-is, w.earlier.is, w.if-earlier-eq0.is) in
-            rw (one_more, counts fits _ _ ty-test _ seen is_decided w.if-not-is_marker.is)
-        | inr w ↦
-            let (erased, found, decides) = is_decided in
-            rw (w.earlier-is,
-              skips fits _ _ ty-test (erased, found, decides.0 w.if-not-is_marker.is))
+pub emitter-calls-value_named-returns-in_err-ty-4 :
+    goal.emitter-calls-value_named-returns-in_err-ty-4-goal
+emitter-calls-value_named-returns-in_err-ty-4 known =
+    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_err-ty-4.is)
+
+pub emitter-calls-value_named-returns-in_err-a-4 :
+    goal.emitter-calls-value_named-returns-in_err-a-4-goal
+emitter-calls-value_named-returns-in_err-a-4 known =
+    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_ok-ty-4.is,
+      known.in_err-a-4.is)
+
+pub emitter-calls-value_named-returns-in_err-b :
+    goal.emitter-calls-value_named-returns-in_err-b-goal
+emitter-calls-value_named-returns-in_err-b known =
+    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_ok-ty-4.is,
+      known.in_ok-a-4.is, known.in_err-b.is)
+
+pub emitter-calls-value_named-returns-in_err-c :
+    goal.emitter-calls-value_named-returns-in_err-c-goal
+emitter-calls-value_named-returns-in_err-c known =
+    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_ok-ty-4.is,
+      known.in_ok-a-4.is, known.in_ok-b.is, known.in_err-c.is)
+
+pub emitter-calls-value_named-returns-in_err-ty-5 :
+    goal.emitter-calls-value_named-returns-in_err-ty-5-goal
+emitter-calls-value_named-returns-in_err-ty-5 known =
+    rw (is_named known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is, known.in_err-ty-5.is)
+
+pub emitter-calls-value_named-returns-in_err-other :
+    goal.emitter-calls-value_named-returns-in_err-other-goal
+emitter-calls-value_named-returns-in_err-other known =
+    rw (is_named known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is, known.in_ok-ty-5.is,
+      known.in_err-other.is)
+
+pub emitter-calls-value_named-returns-in_err-a-5 :
+    goal.emitter-calls-value_named-returns-in_err-a-5-goal
+emitter-calls-value_named-returns-in_err-a-5 known =
+    rw (is_named known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is, known.in_ok-ty-5.is,
+      known.in_ok-other.is, known.in_err-a-5.is)
+
+pub emitter-calls-value_named-returns-in_err-ty-6 :
+    goal.emitter-calls-value_named-returns-in_err-ty-6-goal
+emitter-calls-value_named-returns-in_err-ty-6 known =
+    rw (is_named known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, known.in_err-ty-6.is)
+
+pub emitter-calls-value_named-returns-in_err-other-2 :
+    goal.emitter-calls-value_named-returns-in_err-other-2-goal
+emitter-calls-value_named-returns-in_err-other-2 known =
+    rw (is_named known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, known.in_ok-ty-6.is,
+      known.in_err-other-2.is)
+
+pub emitter-calls-value_named-returns-in_err-a-6 :
+    goal.emitter-calls-value_named-returns-in_err-a-6-goal
+emitter-calls-value_named-returns-in_err-a-6 known =
+    rw (is_named known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, known.in_ok-ty-6.is,
+      known.in_ok-other-2.is, known.in_err-a-6.is)
+
+pub emitter-calls-value_named-returns-in_err-ty-7 :
+    goal.emitter-calls-value_named-returns-in_err-ty-7-goal
+emitter-calls-value_named-returns-in_err-ty-7 known =
+    rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is, known.in_err-ty-7.is)
+
+pub emitter-calls-value_named-returns-in_err-other-3 :
+    goal.emitter-calls-value_named-returns-in_err-other-3-goal
+emitter-calls-value_named-returns-in_err-other-3 known =
+    rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is, known.in_ok-ty-7.is,
+      known.in_err-other-3.is)
+
+pub emitter-calls-value_named-returns-in_err-a-7 :
+    goal.emitter-calls-value_named-returns-in_err-a-7-goal
+emitter-calls-value_named-returns-in_err-a-7 known =
+    rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is, known.in_ok-ty-7.is,
+      known.in_ok-other-3.is, known.in_err-a-7.is)
+
+pub emitter-calls-value_named-returns-in_err-ty-8 :
+    goal.emitter-calls-value_named-returns-in_err-ty-8-goal
+emitter-calls-value_named-returns-in_err-ty-8 known =
+    rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is, known.in_err-ty-8.is)
+
+pub emitter-calls-value_named-returns-in_err-other-4 :
+    goal.emitter-calls-value_named-returns-in_err-other-4-goal
+emitter-calls-value_named-returns-in_err-other-4 known =
+    rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is, known.in_ok-ty-8.is,
+      known.in_err-other-4.is)
+
+pub emitter-calls-value_named-returns-in_err-a-8 :
+    goal.emitter-calls-value_named-returns-in_err-a-8-goal
+emitter-calls-value_named-returns-in_err-a-8 known =
+    rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is, known.in_ok-ty-8.is,
+      known.in_ok-other-4.is, known.in_err-a-8.is)
+
+pub emitter-calls-value_named-returns-in_err-ty-9 :
+    goal.emitter-calls-value_named-returns-in_err-ty-9-goal
+emitter-calls-value_named-returns-in_err-ty-9 known =
+    rw (is_named known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is, known.in_err-ty-9.is)
+
+pub emitter-calls-value_named-returns-in_err-a-9 :
+    goal.emitter-calls-value_named-returns-in_err-a-9-goal
+emitter-calls-value_named-returns-in_err-a-9 known =
+    rw (is_named known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is, known.in_ok-ty-9.is,
+      known.in-MaybeNan.is, known.in_err-a-9.is)
+
+pub emitter-calls-value_named-returns-in_err-unary_named :
+    goal.emitter-calls-value_named-returns-in_err-unary_named-goal
+emitter-calls-value_named-returns-in_err-unary_named known = sym (
+    by_default known.args.name.now _ _ _ _ _ (differs known.eq.ensures.value known.if-eq.is,
+      (differs known.eq-else-eq.ensures.value known.if-eq-else-eq.is,
+      (differs known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is,
+      (differs known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is,
+      (differs known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is,
+      (differs known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is,
+      (differs known.eq-else-eq-6.ensures.value known.if-eq-else-eq-6.is,
+      (differs known.eq-else-eq-7.ensures.value known.if-eq-else-eq-7.is,
+      (differs known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is,
+      (differs known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is,
+      (differs known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is,
+      (differs known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is,
+      (differs known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is,
+      (differs known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is, tt))))))))))))))
+    ∙ rw (← known.binary_named.ensures.value, ← known.unary_named.ensures.value, known.in-None.is,
+        known.in_err-unary_named.is))
+
+pub emitter-calls-value_named-returns : goal.emitter-calls-value_named-returns-goal
+emitter-calls-value_named-returns known = elim known.after-if-eq.branch [
+  | inl way ↦ rw (way.value-is, is_named known.eq.ensures.value way.if-eq.is, way.in_ok-ty.is)
+  | inr (inl way) ↦
+      rw (way.value-is, is_named way.eq-else-eq.ensures.value way.if-eq-else-eq.is,
+        way.in_ok-ty-2.is)
+  | inr (inr (inl way)) ↦
+      rw (way.value-is, is_named way.eq-else-eq-2.ensures.value way.if-eq-else-eq-2.is,
+        way.in_ok-a.is)
+  | inr (inr (inr (inl way))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-3.ensures.value way.if-eq-else-eq-3.is, way.in_ok-a-2.is)
+  | inr (inr (inr (inr (inl way)))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-4.ensures.value way.if-eq-else-eq-4.is, way.in_ok-a-3.is)
+  | inr (inr (inr (inr (inr (inl way))))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-5.ensures.value way.if-eq-else-eq-5.is, way.in_ok-ty-3.is)
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
+      rw (way.value-is, is_named way.eq-else-eq-6.ensures.value way.if-eq-else-eq-6.is)
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-7.ensures.value way.if-eq-else-eq-7.is,
+      way.input_bounds.ensures.value)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-8.ensures.value way.if-eq-else-eq-8.is, way.in_ok-ty-4.is,
+      way.in_ok-a-4.is, way.in_ok-b.is, way.in_ok-c.is)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-9.ensures.value way.if-eq-else-eq-9.is, way.in_ok-ty-5.is,
+      way.in_ok-other.is, way.in_ok-a-5.is)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-10.ensures.value way.if-eq-else-eq-10.is, way.in_ok-ty-6.is,
+      way.in_ok-other-2.is, way.in_ok-a-6.is)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦ rw (way.value-is,
+      is_named way.eq-else-eq-11.ensures.value way.if-eq-else-eq-11.is, way.in_ok-ty-7.is,
+      way.in_ok-other-3.is, way.in_ok-a-7.is)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
+      rw (way.value-is, is_named way.eq-else-eq-12.ensures.value way.if-eq-else-eq-12.is,
+        way.in_ok-ty-8.is, way.in_ok-other-4.is, way.in_ok-a-8.is)
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦
+      elim way.match-ty.branch [
+        | inl way_2 ↦ rw (way.value-is, way_2.value-is,
+            is_named way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is, way.in_ok-ty-9.is,
+            way_2.in-MaybeNan.is, way_2.in_ok-a-9.is)
+        | inr way_2 ↦
+            let other = way_2.in_default.is in
+            rw (way.value-is, way_2.value-is,
+                is_named way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is, way.in_ok-ty-9.is)
+              (grind_qf only other)
       ]
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))))))) ↦
+      elim way.match-binary_named.branch [
+        | inl way_2 ↦
+            rw (way.value-is, way_2.value-is)
+              (sym (
+                by_default known.args.name.now _ _ _ _ _
+                  (differs known.eq.ensures.value way.if-eq.is,
+                    (differs way.eq-else-eq.ensures.value way.if-eq-else-eq.is,
+                    (differs way.eq-else-eq-2.ensures.value way.if-eq-else-eq-2.is,
+                    (differs way.eq-else-eq-3.ensures.value way.if-eq-else-eq-3.is,
+                    (differs way.eq-else-eq-5.ensures.value way.if-eq-else-eq-5.is,
+                    (differs way.eq-else-eq-4.ensures.value way.if-eq-else-eq-4.is,
+                    (differs way.eq-else-eq-6.ensures.value way.if-eq-else-eq-6.is,
+                    (differs way.eq-else-eq-7.ensures.value way.if-eq-else-eq-7.is,
+                    (differs way.eq-else-eq-8.ensures.value way.if-eq-else-eq-8.is,
+                    (differs way.eq-else-eq-9.ensures.value way.if-eq-else-eq-9.is,
+                    (differs way.eq-else-eq-10.ensures.value way.if-eq-else-eq-10.is,
+                    (differs way.eq-else-eq-11.ensures.value way.if-eq-else-eq-11.is,
+                    (differs way.eq-else-eq-12.ensures.value way.if-eq-else-eq-12.is,
+                    (differs way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is,
+                    tt))))))))))))))
+                ∙ rw (← way.binary_named.ensures.value, way_2.in-Some.is, way_2.in_ok-ty-10.is,
+                    way_2.in_ok-a-10.is, way_2.in_ok-b-2.is)))
+        | inr way_2 ↦
+            rw (way.value-is, way_2.value-is)
+              (sym (
+                by_default known.args.name.now _ _ _ _ _
+                  (differs known.eq.ensures.value way.if-eq.is,
+                    (differs way.eq-else-eq.ensures.value way.if-eq-else-eq.is,
+                    (differs way.eq-else-eq-2.ensures.value way.if-eq-else-eq-2.is,
+                    (differs way.eq-else-eq-3.ensures.value way.if-eq-else-eq-3.is,
+                    (differs way.eq-else-eq-5.ensures.value way.if-eq-else-eq-5.is,
+                    (differs way.eq-else-eq-4.ensures.value way.if-eq-else-eq-4.is,
+                    (differs way.eq-else-eq-6.ensures.value way.if-eq-else-eq-6.is,
+                    (differs way.eq-else-eq-7.ensures.value way.if-eq-else-eq-7.is,
+                    (differs way.eq-else-eq-8.ensures.value way.if-eq-else-eq-8.is,
+                    (differs way.eq-else-eq-9.ensures.value way.if-eq-else-eq-9.is,
+                    (differs way.eq-else-eq-10.ensures.value way.if-eq-else-eq-10.is,
+                    (differs way.eq-else-eq-11.ensures.value way.if-eq-else-eq-11.is,
+                    (differs way.eq-else-eq-12.ensures.value way.if-eq-else-eq-12.is,
+                    (differs way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is,
+                    tt))))))))))))))
+                ∙ rw (← way.binary_named.ensures.value, ← way_2.unary_named.ensures.value,
+                    way_2.in-None.is, way_2.in_ok-unary_named.is, way_2.in_ok-ty-11.is,
+                    way_2.in_ok-a-11.is)))
+      ]
+]

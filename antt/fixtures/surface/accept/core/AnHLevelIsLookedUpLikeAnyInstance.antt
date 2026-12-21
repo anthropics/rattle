@@ -1,58 +1,36 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `IsProp` and `IsSet` have no rule of their own in the look-up; `hlevel` is written where it is wanted (docs/elaborator/s4-bidirectional-rules.md §4.11a).
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+-- reject/core/AnImplicitMadeAheadIsNotUsedAtAnotherTypeThatWaits.antt with `k` decided as `zero`. `F zero ≟ F (dbl ?k)` then holds, and the implicit that was
+-- made ahead is let through.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data Two : Type 0 where
-  one : Two
-  two : Two
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-T : Type 0
-T = Two
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-T-set : IsSet T
-unfolding T
-T-set = hlevel
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
 
-instance pair_set : {A B : Type 0} ⦃a : IsSet A⦄ ⦃b : IsSet B⦄ → IsSet (A × B)
-pair_set = hlevel
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-instance pi_prop : {A : Type 0} {B : A → Type 0} ⦃b : (x : A) → IsProp (B x)⦄ → IsProp ((x : A) → B x)
-pi_prop = hlevel
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
 
-dedup : {A : Type 0} ⦃s : IsSet A⦄ → List A → List A
-dedup xs = xs
+data R : (m n : ℕ) → F n → Type 0 where
+  r : (m n : ℕ) (x : F n) → R m n x
 
-merely : (A : Type 0) ⦃p : IsProp A⦄ → Two
-merely A = one
+abbrev g : {m : ℕ} → F m → {n : ℕ} → {x : F n} → Vec ℕ («use» n x) → R m n x
+g a v = r _ _ _
 
-a_binder : {A : Type 0} ⦃a : IsSet A⦄ → List A → List A
-a_binder xs = dedup xs
-
-by_lemmas : {A : Type 0} ⦃a : IsSet A⦄ → List ((A × A) × (A × A)) → List ((A × A) × (A × A))
-by_lemmas xs = dedup xs
-
-under_binders : (A : Type 0) (P : A → A → Type 0) ⦃p : (x y : A) → IsProp (P x y)⦄ → Two
-under_binders A P = merely ((x y : A) → P x y)
-
-a_path_in_a_set : (A : Type 0) ⦃a : IsSet A⦄ (x y : A) → Two
-a_path_in_a_set A x y = merely (Path A x y)
-
-written : {A : Type 0} ⦃a b : IsSet A⦄ → List (A × A × A) → List (A × A × A)
-written xs = dedup ⦃s = hlevel⦄ xs
-
-with_a_list : List (T × Two) → List (T × Two)
-with_a_list xs = dedup ⦃s = hlevel T-set⦄ xs
-
--- a proof that stands in a type is left to the types by a blank
-data Held (A : Type 0) ⦃s : IsSet A⦄ : Type 0 where
-  held : Held A
-
-again : {A : Type 0} ⦃s : IsSet A⦄ → Held A → Held A
-again h = h
-
-forced : (s : IsSet T) → Held T ⦃s = s⦄ → Held T ⦃s = s⦄
-forced s h = again ⦃s = _⦄ h
+abbrev f : ℕ
+f = let k : ℕ = _ in let w : R zero zero (λ y. y) = g (λ y. y) {n = dbl k} nil in let e : Eq ℕ k zero = rfl in zero

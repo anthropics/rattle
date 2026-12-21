@@ -1,466 +1,324 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Token trees, as one flat list.
+//! Where the tokens of an expansion were written. Messages, panics and `line!` depend on this.
+//!
+//! Tokens come from *texts*: the item, and a macro's rules once for each call. Each byte of a text has
+//! a [`Trace`], and a token has that of its first byte. Another crate's macro has no text here, so all
+//! that it writes has one trace, which stands for its call.
 
-ghost { from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES, MAX_IDS };
-ghost { from Rattle.syntax.specs.Input use KeepsToken };
-ghost { from Rattle.syntax.specs.Listing use AreListed };
-ghost { from RattleLemmas.Options use IsSome };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Results use IfOk };
+use crate::token::{Placed, closer_of, is_closer};
+use base::{ItemId, Span, hash_with};
+use syntax::{Input, Kind, Trace};
 
-use crate::Error;
-use crate::trace::Stamp;
-use syntax::{Fragment, Input, Kind, Origin, Token, TokenBuf, TokenKind, Trace};
-
-/// A token of a list, or the rest of one that a fragment took a part of.
-#[derive(Clone, Copy)]
-pub(crate) struct Cursor {
-    pub(crate) kind: Kind,
-    /// Where it is in the parser's input.
-    pub(crate) start: usize,
-    pub(crate) end: usize,
-    /// How many bytes of the token come before `start`.
-    pub(crate) taken: usize,
-    pub(crate) index: usize,
-    /// The index of the token after the tree that this one starts.
-    pub(crate) after: usize,
-    ghost in_input: { (taken ≤ start) × (start ≤ end) × (end ≤ MAX_FILE_BYTES) },
-    ghost in_order: { (index < after) × (after ≤ MAX_IDS) },
+/// Identifies a `macro_rules!` in the crate's source, wherever an edit moves it in its file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Home {
+    file: ItemId,
+    name: ItemId,
+    rules: u64,
 }
 
-impl Cursor {
-    #[inline]
-    fn new(kind: Kind, start: usize, len: usize, index: usize) -> Result<Cursor, Error>
-        ensures {
-            IfOk result (λ cursor.
-              (cursor.index ≡ index)
-              × (cursor.after ≡ index + 1)
-              × (cursor.start ≡ start)
-              × (cursor.end ≡ start + len))
-        }
-    {
-        if index >= limits::MAX_IDS as usize {
-            return Err(Error::TooLarge);
-        }
-        Ok(Cursor {
-            kind,
-            start,
-            end: advance(start, len)?,
-            taken: 0,
-            index,
-            after: index + 1,
-        })
-    }
-
-    /// The group that it opens, which is empty if it opens none.
-    #[inline]
-    pub(crate) fn group(self) -> Group
-        ensures { result.close < self.after }
-    {
-        Group {
-            open: self.index,
-            close: self.after - 1,
+impl Home {
+    pub fn new(file: ItemId, name: &str, rules: Input<'_>) -> Self {
+        Home {
+            file,
+            name: file.child(name),
+            rules: hash_with(file.to_bits(), rules.as_str().as_bytes()),
         }
     }
 
-    #[inline]
-    pub(crate) fn starts_pair(self) -> bool {
-        matches!(self.kind, Kind::Plain(TokenKind::Lt | TokenKind::DotDot))
-            && self.after - self.index > 1
+    pub fn is_of(self, name: &str, rules: Input<'_>) -> bool {
+        self.name == self.file.child(name) && self == Home::new(self.file, name, rules)
     }
 
-    pub(crate) fn rest(self, kind: TokenKind, start: usize) -> Cursor
-        requires { (self.start ≤ start) × (start ≤ self.end) }
-        ensures { (result.start ≡ start) × (result.end ≡ self.end) × (result.index ≡ self.index) }
-    {
-        Cursor {
-            kind: Kind::Plain(kind),
-            start,
-            end: self.end,
-            taken: self.taken + (start - self.start),
-            index: self.index,
-            after: self.after,
-        }
+    pub fn file(self) -> ItemId {
+        self.file
     }
 }
 
-/// No input may be longer than a file.
-fn advance(position: usize, len: usize) -> Result<usize, Error>
-    ensures { IfOk result (λ end. (end ≡ position + len) × (end ≤ MAX_FILE_BYTES)) }
-{
-    match position.checked_add(len) {
-        Some(end) if end <= limits::MAX_FILE_BYTES as usize => Ok(end),
-        _ => Err(Error::TooLarge),
-    }
-}
-
-/// The tokens between two brackets, by the brackets' indices.
-#[derive(Clone, Copy)]
-pub(crate) struct Group {
-    pub(crate) open: usize,
-    pub(crate) close: usize,
-    ghost in_order: { («open» ≤ close) × (close < MAX_IDS) },
-}
-
-impl Group {
-    #[inline]
-    pub(crate) fn holds(self, index: usize) -> bool {
-        self.open < index && index < self.close
-    }
-}
-
-/// A token, and where it starts in its input.
-pub(crate) type Placed = (usize, Token);
-
+/// Where a part of an expansion came from.
 #[derive(Drop)]
-pub(crate) struct Tokens {
-    list: Vec<Placed>,
-    cursors: Vec<Cursor>,
-    end: Cursor,
-    /// It takes the place of the tokens' own traces.
-    stamp: Option<Stamp>,
-    ghost in_list: { All (λ cursor. cursor.after ≤ length list) cursors },
-    ghost ends_list: { end.after ≡ length list + 1 },
+pub struct Traced {
+    /// What the item has for it: the part itself, or else a call.
+    pub in_item: Span,
+    /// Where this crate's macros have it, and then each call that led to it. These count from the start
+    /// of the rules.
+    pub in_rules: Vec<(Home, Span)>,
 }
 
-impl Tokens {
-    ghost { from Rattle.expansion.specs.Cursors use AreCursorsOf, Extends, LieIn, cursor_in };
-
-    pub(crate) fn of(input: Input<'_>) -> Result<Tokens, Error>
-        ensures {
-            IfOk result (λ it. LieIn input.text.now (cursor_in it.cursors it.end))
+impl Traced {
+    pub(crate) fn only(in_item: Span) -> Self {
+        Traced {
+            in_item,
+            in_rules: Vec::new(),
         }
-    {
-        let list = read(input)?;
-        let tokens = Tokens::new(list, input.as_str().len())?;
-        Ok(tokens)
+    }
+}
+
+/// The first trace of the item.
+const ITEM: Trace = 1;
+
+/// The trace of the item's byte at this position.
+fn in_item(position: usize) -> Trace {
+    ITEM.saturating_add(clamped(position))
+}
+
+/// A span of the text that has this first trace.
+#[derive(Clone, Copy)]
+struct Spot {
+    text: Trace,
+    span: Span,
+}
+
+impl Spot {
+    /// Of two texts, the later has put the other's tokens among its own.
+    fn join(self, other: Spot) -> Spot {
+        if self.text != other.text {
+            return if self.text > other.text { self } else { other };
+        }
+        let start = self.span.start().min(other.span.start());
+        Spot {
+            text: self.text,
+            span: from_to(start, end_of(self.span).max(end_of(other.span))),
+        }
+    }
+}
+
+/// What some consecutive traces are for.
+#[derive(Clone, Copy)]
+enum Run {
+    Rules { home: Home, call: Trace },
+    /// One trace, which stands for all of a spot.
+    Whole(Spot),
+    /// One trace, for a name that was put in place of a rule's `variable`. It stands for the name as it was
+    /// `written`, but a call that starts with it starts at the variable.
+    Name { written: Trace, variable: Trace },
+}
+
+/// Gives traces to what is copied from a text.
+#[derive(Clone, Copy)]
+pub(crate) enum Stamp {
+    ByPosition(Trace),
+    Fixed(Trace),
+}
+
+impl Stamp {
+    /// For the item from `start` on.
+    pub(crate) fn in_item(start: usize) -> Self {
+        Stamp::ByPosition(in_item(start))
     }
 
-    #[inline]
-    pub(crate) fn new(list: Vec<Placed>, end: usize) -> Result<Tokens, Error>
-        ensures {
-            IfOk result λ it.
-              AreCursorsOf list it.cursors
-              × (length it.cursors ≡ length list)
-              × ((it.end.start ≡ end) × (it.end.end ≡ end) × (it.end.index ≡ length list))
+    pub(crate) fn at(self, position: usize) -> Trace {
+        match self {
+            Stamp::ByPosition(first) => first.saturating_add(clamped(position)),
+            Stamp::Fixed(trace) => trace,
         }
-    {
-        let cursors = Tokens::cursors_of(&list)?;
-        let end = Cursor::new(Kind::Plain(TokenKind::End), end, 0, list.len())?;
-        Ok(Tokens {
-            list,
-            cursors,
-            end,
-            stamp: None,
+    }
+}
+
+#[derive(Clone, Drop)]
+pub(crate) struct Traces {
+    /// Those after the item's, in order, each with its first trace.
+    runs: Vec<(Trace, Run)>,
+    /// No trace from this one on means anything.
+    next: Trace,
+}
+
+impl Traces {
+    pub(crate) fn new(item_len: usize) -> Self {
+        Traces {
+            runs: Vec::new(),
+            next: in_item(item_len),
+        }
+    }
+
+    /// For one call of a macro whose rules have `len` bytes.
+    pub(crate) fn stamp(&mut self, home: Option<Home>, len: usize, call: Trace) -> Stamp {
+        match home {
+            Some(home) => Stamp::ByPosition(self.add(Run::Rules { home, call }, len)),
+            None => Stamp::Fixed(call),
+        }
+    }
+
+    /// A trace that stands for a span of the item.
+    pub(crate) fn for_span(&mut self, span: Span) -> Trace {
+        self.add(Run::Whole(Spot { text: ITEM, span }), 1)
+    }
+
+    /// A trace for a name that is put in place of a rule's variable.
+    pub(crate) fn for_name(&mut self, name: Trace, variable: Trace) -> Trace {
+        let written = self.as_written(name);
+        self.add(Run::Name { written, variable }, 1)
+    }
+
+    /// A trace that stands for a call in what a macro wrote.
+    pub(crate) fn for_call(&mut self, call: Input<'_>) -> Trace {
+        self.for_spot(self.spot_of_call(call))
+    }
+
+    /// A trace that stands for all from one token to another, which has `last_len` bytes.
+    pub(crate) fn for_tokens(&mut self, first: Trace, last: Trace, last_len: usize) -> Trace {
+        self.for_spot(self.spot_between(first, last, last_len))
+    }
+
+    fn for_spot(&mut self, spot: Option<Spot>) -> Trace {
+        match spot {
+            Some(whole) => self.add(Run::Whole(whole), 1),
+            None => 0,
+        }
+    }
+
+    fn add(&mut self, run: Run, count: usize) -> Trace {
+        let first = self.next;
+        self.runs.push((first, run));
+        self.next = first.saturating_add(clamped(count));
+        first
+    }
+
+    /// An empty span goes by the token that follows it.
+    pub(crate) fn find(&self, expansion: Input<'_>, span: Span) -> Option<Traced> {
+        if span.len() == 0 {
+            return self.find_token(expansion.trace_at(span.start() as usize));
+        }
+        let whole = with_lone_brackets(span, &expansion.part(span)?.tokens()?);
+        let tokens = expansion.part(whole)?.tokens()?;
+        self.follow_calls(self.spot_of_all(&tokens)?)
+    }
+
+    pub(crate) fn find_token(&self, trace: Trace) -> Option<Traced> {
+        self.follow_calls(self.spot(trace, 0)?)
+    }
+
+    pub(crate) fn find_call(&self, expansion: Input<'_>, call: Span) -> Option<Traced> {
+        self.follow_calls(self.spot_of_call(expansion.part(call)?)?)
+    }
+
+    /// A call is in an earlier text than what it writes, so this ends.
+    fn follow_calls(&self, mut spot: Spot) -> Option<Traced> {
+        let mut in_rules = Vec::new();
+        while let Some((_, Run::Rules { home, call })) = self.run_of(spot.text) {
+            if !in_rules.contains(&(home, spot.span)) {
+                in_rules.push((home, spot.span));
+            }
+            spot = self.spot(call, 0)?;
+        }
+        Some(Traced {
+            in_item: spot.span,
+            in_rules,
         })
     }
 
-    pub(crate) fn set_stamp(&mut self, stamp: Stamp)
-        ensures { (self.new.cursors ≡ self.old.cursors) × (self.new.end ≡ self.old.end) }
-    {
-        self.stamp = Some(stamp);
-    }
-
-    #[inline]
-    pub(crate) fn len(&self) -> usize
-        ensures { result ≤ MAX_IDS }
-    {
-        self.end.index
-    }
-
-    pub(crate) fn all(&self) -> &[Placed] {
-        &self.list
-    }
-
-    /// Past the last token, this gives `End`.
-    #[inline]
-    pub(crate) fn at(&self, index: usize) -> Cursor
-        ensures {
-            (result.after ≤ length self.now.list + 1)
-            × (result ≡ cursor_in self.now.cursors self.now.end index)
+    /// What is in brackets doesn't count, unless they are a fragment's and nothing is outside them.
+    fn spot_of_all(&self, tokens: &[Placed]) -> Option<Spot> {
+        let skipped = enclosing_fragments(tokens);
+        let (mut all, mut depth): (Option<Spot>, usize) = (None, 0);
+        for (_, token) in tokens.get(skipped..tokens.len().saturating_sub(skipped))? {
+            let before = depth;
+            depth = depth_after(before, token.kind());
+            if before.min(depth) == 0
+                && let Some(spot) = self.spot(token.trace(), token.spelling().len())
+            {
+                all = Some(all.unwrap_or(spot).join(spot));
+            }
         }
-    {
-        if index < self.cursors.len() {
-            self.cursors[index]
-        } else {
-            self.end
-        }
+        all
     }
 
-    #[inline]
-    pub(crate) fn get(&self, index: usize) -> Option<&Token>
-        ensures { IsSome result ↔ (index < length self.now.list) }
-    {
-        if index < self.list.len() {
-            Some(&self.list[index].1)
-        } else {
-            None
-        }
-    }
-
-    #[inline]
-    pub(crate) fn is(&self, index: usize, kind: TokenKind) -> bool {
-        self.at(index).kind == Kind::Plain(kind)
-    }
-
-    #[inline]
-    pub(crate) fn is_dollar(&self, index: usize) -> bool {
-        self.is(index, TokenKind::Unknown) && self.spelling(index) == "$"
-    }
-
-    /// Whether it is the first of two tokens that count as one.
-    #[inline]
-    pub(crate) fn starts_pair(&self, index: usize) -> bool {
-        self.at(index).starts_pair()
-    }
-
-    pub(crate) fn ends_pair(&self, index: usize) -> bool {
-        index > 0 && self.starts_pair(index - 1)
-    }
-
-    /// Call this before writing the token, so that it makes no new pair with what has been written.
-    #[inline(always)]
-    pub(crate) fn keep_apart(&self, index: usize, out: &mut TokenBuf) {
-        let end = match self.at(index).kind {
-            Kind::Plain(TokenKind::Minus) => "<",
-            Kind::Plain(TokenKind::Dot) => "..",
-            _ => return,
+    /// Only its first token and its closing bracket count.
+    fn spot_of_call(&self, call: Input<'_>) -> Option<Spot> {
+        let first = match self.run_of(call.trace_at(0)) {
+            Some((_, Run::Name { variable, .. })) => variable,
+            _ => call.trace_at(0),
         };
-        if out.input().as_str().ends_with(end) && !self.ends_pair(index) {
-            out.append(Input::source(" "));
+        let closer = call.trace_at(call.as_str().len().saturating_sub(1));
+        self.spot_between(first, closer, 1)
+    }
+
+    fn spot_between(&self, first: Trace, last: Trace, last_len: usize) -> Option<Spot> {
+        match (self.spot(first, 0), self.spot(last, last_len)) {
+            (Some(start), Some(end)) => Some(start.join(end)),
+            (start, end) => start.or(end),
         }
     }
 
-    /// `End` has an empty one.
-    #[inline]
-    pub(crate) fn spelling(&self, index: usize) -> &str {
-        match self.get(index) {
-            Some(token) => token.spelling(),
-            None => "",
+    /// For a token of `len` bytes.
+    fn spot(&self, token: Trace, len: usize) -> Option<Spot> {
+        if token >= self.next {
+            return None;
+        }
+        let trace = self.as_written(token);
+        let text = match self.run_of(trace) {
+            Some((_, Run::Whole(spot))) => return Some(spot),
+            Some((first, _)) => first,
+            None => ITEM,
+        };
+        let span = Span::new(trace.checked_sub(text)?, clamped(len));
+        Some(Spot { text, span })
+    }
+
+    fn as_written(&self, token: Trace) -> Trace {
+        match self.run_of(token) {
+            Some((_, Run::Name { written, .. })) => written,
+            _ => token,
         }
     }
 
-    #[inline]
-    pub(crate) fn origin(&self, index: usize) -> Origin {
-        match self.get(index) {
-            Some(token) => token.origin(),
-            None => Origin::Source,
-        }
-    }
-
-    #[inline]
-    pub(crate) fn trace(&self, index: usize) -> Trace {
-        match (self.stamp, self.get(index)) {
-            (Some(stamp), _) => stamp.at(self.at(index).start),
-            (None, Some(token)) => token.trace(),
-            (None, None) => 0,
-        }
-    }
-
-    /// Where the tree that a token starts ends.
-    #[inline]
-    pub(crate) fn tree_end(&self, token: Cursor) -> usize
-        ensures {
-            (result ≡ (cursor_in self.now.cursors self.now.end (token.after - 1)).end)
-            × (token.start ≤ token.end)
-            × (token.index < token.after)
-        }
-    {
-        self.at(token.after - 1).end
-    }
-
-    pub(crate) fn copy(&self, first: usize, after: usize, out: &mut TokenBuf) {
-        for index in first..after.min(self.list.len()) {
-            let token = &self.list[index].1;
-            self.keep_apart(index, out);
-            out.push_traced(token, token.origin(), token.is_joint(), self.trace(index));
-        }
-    }
-
-    fn cursors_of(list: &[Placed]) -> Result<Vec<Cursor>, Error>
-        ensures {
-            IfOk result λ cursors.
-              All (λ cursor. cursor.after ≤ length list.now) cursors
-              × AreCursorsOf list.now cursors
-              × (length cursors ≡ length list.now)
-        }
-    {
-        let mut cursors: Vec<Cursor> = Vec::with_capacity(list.len());
-        let mut open: Vec<usize> = Vec::new();
-        for index in 0..list.len() {
-            let (start, token) = &list[index];
-            let cursor = Cursor::new(token.kind(), *start, token.spelling().len(), index)?;
-            if is_closer(cursor.kind) {
-                let opener = open.pop().ok_or(Error::UnbalancedBrackets)?;
-                Tokens::close(&mut cursors, opener, cursor)?;
-                cursors.push(cursor);
-                continue;
-            }
-
-            if index > 0 && are_pair(&list[index - 1], &list[index]) {
-                Tokens::extend(&mut cursors, index - 1, cursor);
-                cursors.push(cursor);
-                continue;
-            }
-
-            if closer_of(cursor.kind).is_some() {
-                open.push(index);
-            }
-            cursors.push(cursor);
-        }
-
-        if !open.is_empty() {
-            return Err(Error::UnbalancedBrackets);
-        }
-        Ok(cursors)
-    }
-
-    fn close(cursors: &mut Vec<Cursor>, index: usize, closer: Cursor) -> Result<(), Error>
-        requires {
-            (index < length cursors.old)
-            × ((cursor_in cursors.old closer index).index < closer.after)
-        }
-        ensures { Extends closer.after cursors.old cursors.new }
-    {
-        if closer_of(cursors[index].kind) != Some(closer.kind) {
-            return Err(Error::UnbalancedBrackets);
-        }
-        Tokens::extend(cursors, index, closer);
-        Ok(())
-    }
-
-    /// Ends the tree at `index` with a later token.
-    fn extend(cursors: &mut Vec<Cursor>, index: usize, last: Cursor)
-        requires {
-            (index < length cursors.old)
-            × ((cursor_in cursors.old last index).index < last.after)
-        }
-        ensures { Extends last.after cursors.old cursors.new }
-    {
-        let mut first = cursors[index];
-        first.after = last.after;
-        cursors[index] = first;
+    fn run_of(&self, trace: Trace) -> Option<(Trace, Run)> {
+        let count = self.runs.partition_point(|run| run.0 <= trace);
+        self.runs.get(count.checked_sub(1)?).copied()
     }
 }
 
-/// The lexer lacks `<-` and `...`, so each is a tree of two tokens. Saved tokens all start at 0.
-#[inline]
-fn are_pair(first: &Placed, second: &Placed) -> bool {
-    may_pair(first.1.kind(), second.1.kind())
-        && first.1.is_joint()
-        && second.0.saturating_sub(first.0) <= first.1.spelling().len()
-}
-
-/// For a copy of the list, which loses the spaces that keep tokens from making a pair.
-pub(crate) fn stays_joint(token: &Placed, next: Option<&Placed>) -> bool {
-    match next {
-        Some(next) if may_pair(token.1.kind(), next.1.kind()) => are_pair(token, next),
-        _ => token.1.is_joint(),
+/// A span leaves out the brackets at its ends that the grammar doesn't see. Each takes one byte.
+fn with_lone_brackets(span: Span, tokens: &[Placed]) -> Span {
+    let (mut before, mut after) = (0u32, 0u32);
+    for (_, token) in tokens {
+        match token.kind() {
+            Kind::Open(_) => after = after.saturating_add(1),
+            Kind::Close if after == 0 => before = before.saturating_add(1),
+            Kind::Close => after = after.saturating_sub(1),
+            Kind::Plain(_) => {}
+        }
     }
-}
-
-#[inline]
-fn may_pair(first: Kind, second: Kind) -> bool {
-    use TokenKind::{Dot, DotDot, Lt, Minus};
-
-    matches!(
-        (second, first),
-        (Kind::Plain(Minus), Kind::Plain(Lt)) | (Kind::Plain(Dot), Kind::Plain(DotDot))
+    from_to(
+        span.start().saturating_sub(before),
+        end_of(span).saturating_add(after),
     )
 }
 
-pub(crate) fn closer_of(kind: Kind) -> Option<Kind> {
-    match kind {
-        Kind::Plain(TokenKind::OpenParen) => Some(Kind::Plain(TokenKind::CloseParen)),
-        Kind::Plain(TokenKind::OpenBracket) => Some(Kind::Plain(TokenKind::CloseBracket)),
-        Kind::Plain(TokenKind::OpenBrace | TokenKind::OpenBlock) => Some(Kind::Plain(
-            TokenKind::CloseBrace,
-        )),
-        Kind::Open(_) => Some(Kind::Close),
-        _ => None,
-    }
-}
-
-pub(crate) fn is_closer(kind: Kind) -> bool {
-    use TokenKind::{CloseBrace, CloseBracket, CloseParen, End};
-
-    matches!(
-        kind,
-        Kind::Close | Kind::Plain(CloseParen | CloseBracket | CloseBrace | End)
-    )
-}
-
-/// The tokens of an input that has no antt text.
-pub(crate) fn read(input: Input<'_>) -> Result<Vec<Placed>, Error>
-    ensures {
-        IfOk result
-          (λ list. AreListed input.text.now list (length input.text.now))
-    }
-{
-    let text = input.as_str().as_bytes();
-    let list = input
-        .tokens()
-        .ok_or(Error::Syntax(syntax::Error::UnknownCharacter))?;
-    for (start, token) in &list {
-        let end = advance(*start, token.spelling().len())?;
-        if end < text.len()
-            && is_part_of_longer_token(token.kind(), &text[end..])
-            && !input.is_from_macro(*start)
-        {
-            return Err(Error::UnsupportedInput);
+/// How many fragments have all the other tokens in their brackets.
+fn enclosing_fragments(tokens: &[Placed]) -> usize {
+    let (mut depth, mut least, mut count) = (0usize, usize::MAX, None);
+    for (_, token) in tokens {
+        let kind = token.kind();
+        if count.is_some() || !matches!(kind, Kind::Open(_)) {
+            least = least.min(depth);
+            if kind != Kind::Close {
+                count = Some(least);
+            }
         }
+        depth = depth_after(depth, kind);
     }
-    Ok(list)
+    count.unwrap_or(0)
 }
 
-/// The lexer lacks tokens such as `k"a"`, and would split `....` and `<->` in the wrong place.
-fn is_part_of_longer_token(kind: Kind, rest: &[u8]) -> bool {
-    let (next, second) = (
-        rest.first().copied().unwrap_or(0),
-        rest.get(1).copied().unwrap_or(0),
-    );
-    match kind {
-        Kind::Plain(TokenKind::Identifier) => matches!(next, b'"' | b'\'' | b'#'),
-        Kind::Plain(TokenKind::Quoted) => starts_word(next),
-        // These can end in `r`, where the search for a closing bracket sees a raw string start.
-        Kind::Plain(TokenKind::Number | TokenKind::Lifetime | TokenKind::For | TokenKind::Super) =>
-            matches!(next, b'"' | b'#'),
-        Kind::Plain(TokenKind::DotDot) => next == b'.' && second == b'.',
-        Kind::Plain(TokenKind::Lt) => next == b'-' && matches!(second, b'>' | b'='),
-        _ => false,
+fn depth_after(depth: usize, kind: Kind) -> usize {
+    if is_closer(kind) {
+        depth.saturating_sub(1)
+    } else {
+        depth.saturating_add(closer_of(kind).is_some() as usize)
     }
 }
 
-pub(crate) fn push_one(spelling: &str, origin: Origin, out: &mut TokenBuf) -> Result<(), Error>
-    ensures { KeepsToken out.old out.new }
-{
-    let token = Token::first(spelling).ok_or(Error::Syntax(syntax::Error::UnknownCharacter))?;
-    out.push_with(&token, origin, false);
-    Ok(())
+fn clamped(count: usize) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-pub(crate) fn starts_word(byte: u8) -> bool {
-    byte.is_ascii_alphabetic() || byte == b'_'
+pub(crate) fn from_to(start: u32, end: u32) -> Span {
+    Span::new(start, end.saturating_sub(start))
 }
 
-pub(crate) fn fragment_named(name: &str) -> Result<Fragment, Error> {
-    Ok(match name {
-        "block" => Fragment::Block,
-        "expr" => Fragment::Expr,
-        "ident" => Fragment::Ident,
-        "item" => Fragment::Item,
-        "lifetime" => Fragment::Lifetime,
-        "literal" => Fragment::Literal,
-        "meta" => Fragment::Meta,
-        "pat" => Fragment::Pat,
-        "pat_param" => Fragment::PatParam,
-        "path" => Fragment::Path,
-        "stmt" => Fragment::Stmt,
-        "tt" => Fragment::Tt,
-        "ty" => Fragment::Ty,
-        "vis" => Fragment::Vis,
-        _ => return Err(Error::MalformedRules),
-    })
+pub(crate) fn end_of(span: Span) -> u32 {
+    span.start().saturating_add(span.len())
 }

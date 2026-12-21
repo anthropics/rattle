@@ -1,530 +1,328 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions of `semaphore.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod Raw {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌+◌
-from Rattle.core.specs.Threads.AtomicWord use a_u32
-from Rattle.core.specs.Lemmas.Traits.Hash use both
-use Rattle.os.contracts {𝓁} as contracts
-use Rattle.os.crate.goals {𝓁} as goals
-from Rattle.core.specs.Unsafe.Allocating {𝓁} use MayAllocate
-from Rattle.os.crate.proofs.Lock.Calls {𝓁} use
-    calls_at, fold_at, free_at, may_block_at, never_waits, own_fold, row_at
-from Rattle.os.crate.proofs.Lock.Promising {𝓁} use
-    any_place, may_owe, owing_later, owing_more, swapping
-from Rattle.os.crate.proofs.Lock.Raw {𝓁} use
-    debts_inside, demand_at, demand_use, dequeue_at, dequeue_use, enqueue_at, enqueue_use,
-    flags_are, give_at, give_use
-use Rattle.os.crate.src
-from Rattle.os.specs.Lemmas.Lock.Basics {𝓁} use four_bytes, has_ledger
-from Rattle.os.specs.Lemmas.Lock.QueueStart {𝓁} use staking
-from Rattle.os.specs.Lemmas.Lock.TailStart {𝓁} use tail_twice
-from Rattle.os.specs.Lemmas.Lock.WordStart {𝓁} use pledging
-from Rattle.os.specs.Lock.Promising use owing
-from Rattle.os.specs.Lock.Queue use fstake, ftail, released
-from Rattle.os.specs.Lock.QueueAtRest use fqueue
-from Rattle.os.specs.Lock.Rows {𝓁} use MayQueue, to_demand, to_dequeue, to_enqueue, to_give
-from Rattle.os.specs.Lock.Signal use debt_of
-from Rattle.os.specs.Lock.Whole use debt, its_queue, its_seat, lock_field, raw_lock_type
-from Rattle.os.specs.Lock.Word use Turn, fshared_word, turn_debt
-from Rattle.os.specs.Lock.WordAtRest use fkey, share_at
-from Rattle.os.specs.Semaphore.Count {𝓁} use fshared_count
-from Rattle.os.specs.Semaphore.Rows {𝓁} use
-    Load, MayStopAt, fbarged_in, finside, to_barge_in, to_demand_entry, to_leave, to_leave_in_part,
-    to_leave_owing
-from Rattle.os.specs.Semaphore.Whole {𝓁} use
-    Semaphore, demanding_terms, enters, exits, exits_owing, fmay_sit_before, is_semaphore,
-    its_count, lightens, to_enter, to_exit, to_exit_owing, to_lighten, to_try_entering, tried_it,
-    tries_it
+-- Entering a semaphore's roll, and leaving it.
+mod Roll {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Traits.Iterator use begins
+from Rattle.os.crate.proofs.Lock.WordSteps {𝓁} use counting_on
+from Rattle.os.specs.Lock.Promising use HasLevel, fpromised, fwhen
+from Rattle.os.specs.Lock.Whole use Hold
+from Rattle.os.specs.Lock.WordAtRest use terms_for
+from Rattle.os.specs.Lemmas.Semaphore {𝓁} use as_promised
+from Rattle.os.specs.Semaphore.Count {𝓁} use
+    Count, Entry, Roll, entry_model, fblank_from, fbound, fentered, fentry, first_of, fline, froll,
+    hold_debt, total_of, weight_of
+from Rattle.os.specs.Semaphore.Rows {𝓁} use MayStopAt
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use step_to
-from RattleAssertions.Quantifiers use exists, truth
-from RattleAssertions.Shares use whole
-from RattleContracts.Crate {𝓁} use Implements
-from RattleContracts.Owing use fafter
-from RattleContracts.Steps {𝓁, 𝓁} use by_spec, implementing_spec
-from RattleDescriptions.Rows {𝓁} use calls_rows
-from RattleDescriptions.Use {𝓁} use Basics, Use, UsesHold, lower_rank
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Formula {𝓁} use Formula, ffractured, ◌⋆◌
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleAssertions.Quantifiers use exists, given, truth
+from RattleAssertions.Shares use
+    Changes, Piece, Share, Splits, becomes, half, in_halves, stays, to_first, whole
+from RattleOwnership.Atom {𝓁} use has_credit
+from RattleOwnership.Formula {𝓁} use fatom, ftrue, ◌⋆◌
 from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, left_of, nil, number_of, right_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use included
-from RattleOwnership.Stored.World {𝓁} use borrow_world, ◌⇛◌
-from RattleOwnership.Tokens use Token, halved
-from RattleOwnership.Values use IsPlace, a_usize, int_type, raw_pointer_type
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Values use or_else
+from RattleSep.Ghost {𝓁} use apart, named_agree, named_change, named_join, named_split
 from RattleSep.Obtaining use learn
-from RattleSep.Operations.Ledger {𝓁} use reorder
-from RattleSep.Places.Fields {𝓁} use points_fields, rooms_room
-from RattleSep.Places.Laws {𝓁} use points_room, room_place
-from RattleSep.Places.Typing use array_variants, the_variant
-from RattleSep.Script {𝓁} use resuming
-from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Rules {𝓁} use argument
-from RattleSep.Statements.Scalars use bool_of, usize_type
-from RattleSep.Statements.Steps {𝓁} use
-    assigning, branching, calling, finishing, returning, rewriting
-from RattleSep.Statements.Symbolic use directly
-from RattleSpecs.Accounts use Thread
+from RattleSep.Operations.Ledger {𝓁} use promise_unheard
+from RattleSep.Script {𝓁} use ◌▸◌
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking use row_of
-from RattleSpecs.Owing use owing_spec
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, rotate, same, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_right
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    alone, along, assoc', first, forget, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
-from RattleSpecs.Thread {𝓁} use fambient, flocals_last, fstanding
-from RattleStatements.Goal {𝓁} use Budget
-from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Proofs.Rows {𝓁} use as_asked
-from RattleTriples.Memory {𝓁} use obligations
-from RattleTriples.Milestones {𝓁} use free
-from RattleTypes.Alive {𝓁} use alive_join, alive_split
-from RattleTypes.Rules.Borrows {𝓁} use borrow_close
-from RattleTypes.Rules.Inclusion {𝓁} use extend
-from RattleTypes.World {𝓁} use on_borrows
-from RattleTyping.Givens {𝓁} use use_among
-from std.Bool use Bool, false, true
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    basic, begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Milestones {𝓁} use heard
+from RattleTriples.Obligations use News, Obligation, Tells, is_kept
+from RattleTypes.Rules.Borrows {𝓁} use ghost
+from RattleTypes.Rules.Loans {𝓁} use on_ledger
+from native.Bool use eqb, leb
+from native.Decide use ℕ_discrete
+from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
-from std.Option use none
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌≡◌
 
-abbrev calls_barge : Use
-calls_barge =
-    calls_rows lower_rank contracts.semaphore-count-barge-contract contracts.semaphore-count-barge-rows
+abbrev pub hold_in : Model → Hold
+hold_in m = (number_of (left_of m), number_of (right_of m))
 
-abbrev calls_enter : Use
-calls_enter =
-    calls_rows lower_rank contracts.semaphore-count-enter_if_room-contract
-      contracts.semaphore-count-enter_if_room-rows
+abbrev entry_in : Model → Entry
+entry_in m = (hold_in (left_of m), number_of (right_of m))
 
-abbrev calls_demand : Use
-calls_demand =
-    calls_rows lower_rank contracts.semaphore-count-demand-contract
-      contracts.semaphore-count-demand-rows
+pub no_first : (roll : Roll) → first_of roll ≡ none → total_of roll ≡ 0
+no_first [] _ = refl
+no_first (none ∷ rest) e = let inner = no_first rest e in omega only inner
+no_first (some _ ∷ _) e = absurd (cc only e)
 
-abbrev calls_leave : Use
-calls_leave =
-    calls_rows lower_rank contracts.semaphore-count-leave-contract contracts.semaphore-count-leave-rows
+in_two : (m : Model) (b : Bool)
+    → let part : Piece Model = cond b (some (half whole, m)) none in
+      Splits (cond b (some (whole, m)) none) part part
+in_two _ true = in_halves
+in_two _ false = to_first
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Basics) (B : Budget) (κ : Lifetime) (s : Semaphore)
-    (Kept : ℕ → Formula) where
-  -- Its parts, with a token for the lifetime that they were shared for.
-  in_use : (τ : Token)
-      → τ.lifetime ⊑ κ
-      → let l = s.lock in
-        included κ l.lifetime ∗ mean (is_semaphore s Kept) ∗ alive τ
-        ⇛ exists λ (z : (σ : Token) × σ.lifetime ⊑ l.lifetime × IsPlace (raw_lock_type {𝓁}) l.pointer).
-          step_to borrow_world (alive z.0) (alive τ)
-          ∗ alive z.0
-          ∗ mean (
-              fshared_count (its_count s) Kept l.lifetime
-              ⋆ ffractured l.lifetime (fkey l.names.word.0)
-              ⋆ fshared_word (its_seat {𝓁} l) (demanding_terms s) l.lifetime
-              ⋆ ffractured l.lifetime (fkey l.names.seat.0)
-              ⋆ fqueue (its_queue {𝓁} l) (fmay_sit_before s))
-  in_use _ lasts = by do
-    begin [ "included", "lock", "alive" ]
-    is_place ← obtain "lock" itself
-    update [ "included", "alive" ] [ "alive" ] (on_borrows _ (extend _ _ lasts))
-    z ← obtain "alive" itself
-    have [ "alive" ] [ "alive", "back" ] itself
-    finish [ "back", "alive", "lock" ] (choosing _ (z.0, z.1, is_place) itself)
+overwritten : (old m : Model) (b : Bool)
+    → Changes {X = Model} (cond b (some (whole, old)) none) (cond b (some (whole, m)) none)
+overwritten _ _ true = becomes
+overwritten _ _ false = stays
 
-  entered_it : (k : Load) (Q : Formula) (t : Thread) (τ : Token)
-      → mean (
-            fambient t.id t.home
-            ⋆ flocals_last t.home t.share t.alive
-            ⋆ fstanding t.id t.running t.spare)
-          ∗ mean (finside (its_count s) Kept (own_fold B) t.id t.owes s.lock.lifetime τ k Q)
-        ⊢ mean (fafter (enters κ s Kept (own_fold B) k Q) tt t Value.unit)
-  entered_it _ _ _ _ = by do
-    from [ "ambient", "won" ]
-    h ← obtain "won" itself
-    have [ "won" ] [ "debts", "holding", "mine" ] itself
-    have [ "ambient", "debts" ] [ "thread" ] itself
-    exact [ "thread", "mine", "holding" ] (choosing _ h itself)
+is_there : (x : Share × Model) (b : Bool) → b ≡ true → cond b (some x) none ≡ some x
+is_there x _ e = ap (λ b. cond b (some x) none) e
 
-  after_trying : (k : Load) (Q : Formula) (t : Thread) (τ : Token)
-      → s.lock.level ≡ none
-      → (b : Bool)
-      → mean (
-            fambient t.id t.home
-            ⋆ flocals_last t.home t.share t.alive
-            ⋆ fstanding t.id t.running t.spare)
-          ∗ mean (fbarged_in (its_count s) Kept (own_fold B) t.id t.owes s.lock.lifetime τ k Q b)
-        ⊢ on_thread t ∗ mean (tried_it κ s Kept (own_fold B) k Q b)
-  after_trying _ _ _ _ _ false = mono itself (first _) ⨾ alone
-  after_trying _ _ t _ e true = by do
-    from [ "ambient", "won" ]
-    h ← obtain "won" itself
-    have [ "won" ] [ "debts", "holding", "mine" ] itself
-    have [ "ambient", "debts" ] [ "thread" ]
-        (mono itself (along (λ level. obligations t.id (owing level (debt {𝓁} s.lock h) t.owes)) e))
-    exact [ "thread", "mine", "holding" ] (mono itself (choosing _ h itself))
+-- Nobody had heard that this holder has kept its promise.
+abbrev pub Unheard : Count → News → Option Hold → Type 0
+Unheard _ _ none = Unit {0}
+Unheard w news (some h) = HasLevel w.word.level → ¬ (Tells news (is_kept (hold_debt w h)))
 
-  try_meets : (k : Load) (Q : Formula)
-      → UsesHold G B.callees goals.semaphore-try_acquire-uses
-      → Implements src.semaphore-try_acquire [] (row_of (tries_it κ s Kept (own_fold B) k Q))
-  try_meets k Q uses =
-      let used = goals.semaphore-try_acquire-uses in
-      let l = s.lock in
-      implementing_spec src.semaphore-try_acquire [] (row_of (tries_it κ s Kept (own_fold B) k Q))
-        (known_by G B.callees used uses) refl refl
-        λ g arguments. do
-          let t = g.thread
-          are_given ← obtain "pre" itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          rewriting 1 refl (ap (λ values. argument values 1) (sym are_given))
-          rewriting 2 refl (ap (λ values. argument values 2) (sym are_given))
-          have [ "pre" ] [ "alive", "thread", "included", "lock", "way" ] itself
-          have [ "thread" ] [ "ambient", "debts" ] itself
-          update [ "included", "lock", "alive" ] [ "lock" ] (in_use g.token g.lasts)
-          σ ← obtain "lock" itself
-          have [ "lock" ] [ "back", "alive", "word", "_" ] itself
-          addressing refl σ.2
-          v ← calling _ [ "word", "alive", "debts", "way" ] "result" refl directly (
-              by_spec
-                [
-                  (raw_pointer_type, ptr (lock_field {𝓁} l 0)),
-                  (int_type u32, a_u32 (suc k.extra)),
-                  (int_type u32, a_u32 k.most),
-                  (usize_type, a_usize 4294967295),
-                ]
-                (row_at G B contracts.semaphore-count-enter_if_room-contract
-                  contracts.semaphore-count-enter_if_room-rows (record {}) (tt, λ _. tt)
-                  (use_among G B.callees used uses calls_enter refl) never_waits
-                  (to_barge_in (its_count s) Kept t.id t.owes l.lifetime σ.0 σ.1 k Q 4294967295))
-                tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          have [ "result" ] [ "_", "alive", "result" ] itself
-          update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-          past_copies refl
-          returning refl
-          finishing [ "alive", "ambient", "result" ]
-              (mono itself (after_trying k Q t σ.0 g.suits (bool_of v)))
+-- What is left of a roll when e leaves.
+pub record Without (e : Entry) (roll : Roll) : Type 0 where
+  pub others : Roll
+  pub weighs : total_of others + suc e.1 ≡ total_of roll
+  pub begins : (some e.0 ≡ first_of roll) ⊎ (first_of roll ≡ first_of others)
 
-  acquire_meets : ⦃allocating : MayAllocate B.wanted.may⦄ (k : Load) (Q : Formula)
-      → MayStopAt s.lock.level k.enough
-      → UsesHold G B.callees goals.semaphore-acquire-uses
-      → Implements src.semaphore-acquire [] (owing_spec (enters κ s Kept (own_fold B) k Q))
-  acquire_meets k Q may_stop uses =
-      let used = goals.semaphore-acquire-uses in
-      let l = s.lock in
-      implementing_spec src.semaphore-acquire [] (owing_spec (enters κ s Kept (own_fold B) k Q))
-        (known_by G B.callees used uses) refl refl
-        λ g arguments. do
-          let t = g.thread
-          are_given ← obtain "pre" itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          rewriting 1 refl (ap (λ values. argument values 1) (sym are_given))
-          rewriting 2 refl (ap (λ values. argument values 2) (sym are_given))
-          rewriting 3 refl (ap (λ values. argument values 3) (sym are_given))
-          have [ "pre" ] [ "alive", "thread", "included", "lock", "way" ] itself
-          have [ "thread" ] [ "ambient", "debts" ] itself
-          update [ "included", "lock", "alive" ] [ "lock" ] (in_use g.token g.lasts)
-          ρ ← obtain "lock" itself
-          have [ "lock" ] [ "back", "alive", "word", "mark", "seat", "key", "queue", "stakes" ] itself
-          node ← reserving "flags" "storage" refl
-          addressing refl ρ.2
-          let word : Concrete × Value = (raw_pointer_type, ptr (lock_field {𝓁} l 0))
-          let weight : Concrete × Value = (int_type u32, a_u32 (suc k.extra))
-          let most : Concrete × Value = (int_type u32, a_u32 k.most)
-          _ ← calling _ [ "word", "alive", "debts", "way" ] "result" refl directly (
-              by_spec [ word, weight, most, (usize_type, a_usize 100) ]
-                (row_at G B contracts.semaphore-count-barge-contract
-                  contracts.semaphore-count-barge-rows (record {}) (tt, λ _. tt)
-                  (use_among G B.callees used uses calls_barge refl) never_waits
-                  (to_barge_in (its_count s) Kept t.id t.owes l.lifetime ρ.0 ρ.1 k Q 100))
-                tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          let outcome = λ (b : Bool).
-              mean (fbarged_in (its_count s) Kept (own_fold B) t.id t.owes l.lifetime ρ.0 k Q b)
-          have [ "result" ] [ "word", "alive", "result" ] itself
-          has_lost ← branching refl (λ has_won. do
-            have [ "result" ] [ "won" ] (along outcome has_won)
-            update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-            returning refl
-            releasing "flags" "storage" refl itself
-            finishing [ "alive", "ambient", "won" ] (mono itself (entered_it k Q t ρ.0)))
-          have [ "result" ] [ "debts", "way" ] (along outcome has_lost)
-          _ ← calling _ [ "word", "alive", "debts", "way" ] "result" refl directly (
-              by_spec [ word, weight, most, (usize_type, a_usize 4294967295) ]
-                (row_at G B contracts.semaphore-count-enter_if_room-contract
-                  contracts.semaphore-count-enter_if_room-rows (record {}) (tt, λ _. tt)
-                  (use_among G B.callees used uses calls_enter refl) never_waits
-                  (to_barge_in (its_count s) Kept t.id t.owes l.lifetime ρ.0 ρ.1 k Q 4294967295))
-                tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          have [ "result" ] [ "word", "alive", "result" ] itself
-          is_full ← branching refl (λ has_won. do
-            have [ "result" ] [ "won" ] (along outcome has_won)
-            update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-            returning refl
-            releasing "flags" "storage" refl itself
-            finishing [ "alive", "ambient", "won" ] (mono itself (entered_it k Q t ρ.0)))
-          have [ "result" ] [ "debts", "way" ] (along outcome is_full)
-          -- Half of the token stays with the mark.
-          let σ : (it : Token) × it.lifetime ⊑ l.lifetime = (halved ρ.0, ρ.1)
-          have [ "alive" ] [ "alive", "for mark" ] (alive_split ρ.0)
-          update [ "mark", "for mark" ] [ "mark" ] (pledging l.names.word.0 σ.0 σ.1)
-          part ← obtain "mark" itself
-          have [ "mark" ] [ "marked", "mark" ] itself
-          addressing refl ρ.2
-          addressing refl ρ.2
-          -- The node.
-          is_place ← learn [ "flags" ] (room_place _ _)
-          let both =
-              the_variant {types = [ int_type u32, int_type u32 ]} (array_variants (int_type u32) 2)
-                0 refl
-          assigning refl
-          storing "flags" refl itself
-          have [ "flags" ] [ "flag", "spare", "remainder" ] (
-              points_fields whole node both (a_u32 0, (a_u32 0, tt))
-              ⨾ mono (points_room _ _ _) (mono (points_room _ _ _) itself)
-              ⨾ along (λ (Q : Assertion). Q) (flags_are node is_place))
-          spare ← learn [ "spare" ] (room_place _ _)
-          addressing refl is_place
-          past_copies refl
-          -- A quarter of the token stays with the queue, and another with the seat.
-          let τ = halved σ.0
-          let may : MayQueue (fold_at B l.level) (its_queue {𝓁} l) τ node = record {
-            is_node = (is_place.not_null, omega only (spare.in_space, four_bytes));
-            lasts = σ.1;
-            may_block = may_block_at B l.level;
-          }
-          have [ "alive" ] [ "alive", "for queue", "for seat" ]
-              (alive_split σ.0 ⨾ mono itself (alive_split τ))
-          update [ "stakes", "for queue" ] [ "stake" ] (staking (its_queue {𝓁} l) (halved τ) σ.1)
-          stake ← obtain "stake" itself
-          have [ "stake" ] [ "staked", "stake" ] itself
-          update [ "key", "for seat" ] [ "pledge" ] (pledging l.names.seat.0 (halved τ) σ.1)
-          ticket ← obtain "pledge" itself
-          have [ "pledge" ] [ "pledged", "pledge" ] itself
-          have [ "queue" ] [ "queue", "copy" ]
-              (tail_twice (lock_field {𝓁} l 2) (ftail (its_queue {𝓁} l) (fmay_sit_before s)) l.lifetime)
-          let in_order = λ (place : ℕ). any_place l.level place t.owes g.suits.1
-          let may_be_owed = may_owe l.level 0 t.owes (in_order 0)
-          _ ← calling _ [ "debts", "copy", "alive", "flag", "stake" ] "result" refl directly (
-              by_spec [ (raw_pointer_type, ptr (lock_field {𝓁} l 2)), (raw_pointer_type, ptr node) ]
-                (enqueue_at G B (use_among G B.callees used uses (enqueue_use G B) refl) l.level (
-                  to_enqueue t.id t.owes (its_queue {𝓁} l) (fmay_sit_before s) τ node stake may
-                    g.suits.1))
-                tt ⦃calm = free_at B l.level t.id t.owes _ may_be_owed⦄ refl
-                (calls_at B l.level g.suits.0) (give refl))
-          z ← obtain "result" itself
-          have [ "result" ] [ "alive", "debts", "queued", "claim" ] itself
-          bound ← obtain "claim" itself
-          let release = debt_of (released (its_queue {𝓁} l) node z.1)
-          let queued = owing l.level release t.owes
-          let place = z.1.place + 2
-          have [ "pledge" ] [ "pledge" ] (on_right (truth (place ≡ 0)))
-          _ ← calling _ [ "debts", "seat", "alive", "claim", "pledge" ] "result" refl directly (
-              by_spec [ (raw_pointer_type, ptr (lock_field {𝓁} l 1)) ]
-                (demand_at G B (use_among G B.callees used uses (demand_use G B) refl) l.level (
-                  to_demand (its_seat {𝓁} l) (demanding_terms s) t.id queued l.lifetime τ σ.1 bound.0 place
-                    ticket (may_block_at B l.level)
-                    (owing_later l.level bound.0 release t.owes refl bound.1 (in_order bound.0))))
-                tt
-                ⦃calm = free_at B l.level t.id queued _
-                  (owing_more l.level release t.owes may_be_owed)⦄
-                refl (calls_at B l.level g.suits.0) (debts_inside _ _ _ _ _ refl))
-          have [ "result" ] [ "seat", "alive", "won", "claim" ] itself
-          h ← obtain "won" itself
-          have [ "won" ] [ "debts", "seated", "word's claim" ] itself
-          let turn : Turn = record { promised = h.0; credit = h.1; place = place; ticket = ticket }
-          let seat = turn_debt (its_seat {𝓁} l) turn
-          let seated = owing l.level seat t.owes
-          let is_seated = owing_more l.level seat t.owes may_be_owed
-          update [ "debts" ] [ "debts" ] (swapping l.level t.id seat release t.owes)
-          have [ "claim" ] [ "claim" ]
-              (choosing _ (place, omega) itself ⨾ same (mean (fmay_sit_before s (z.1.place + 3))))
-          _ ←
-              calling _ [ "debts", "queue", "alive", "spare", "queued", "claim" ] "result" refl
-                directly
-                (by_spec [ (raw_pointer_type, ptr (lock_field {𝓁} l 2)), (raw_pointer_type, ptr node) ]
-                  (dequeue_at G B (use_among G B.callees used uses (dequeue_use G B) refl) l.level (
-                    to_dequeue t.id seated (its_queue {𝓁} l) (fmay_sit_before s) τ node z.0 z.1 may (
-                      owing_later l.level (suc z.1.place) seat t.owes refl omega
-                        (in_order (suc z.1.place)))))
-                  tt
-                  ⦃calm = free_at B l.level t.id (owing l.level release seated) _
-                    (owing_more l.level release seated is_seated)⦄
-                  refl (calls_at B l.level g.suits.0) (give refl))
-          have [ "result" ] [ "alive", "debts", "stake", "flag", "spare" ] itself
-          _ ←
-              calling _ [ "debts", "word", "alive", "way", "word's claim", "mark" ] "result" refl
-                directly
-                (by_spec [ word, weight, most, (int_type u32, a_u32 k.enough) ]
-                  (row_at G B contracts.semaphore-count-demand-contract
-                    contracts.semaphore-count-demand-rows (record {}) (tt, λ _. tt)
-                    (use_among G B.callees used uses calls_demand refl) l.level
-                    (to_demand_entry (its_count s) Kept t.id seated l.lifetime τ σ.1
-                      (may_block_at B l.level)
-                      (owing_later l.level 0 seat t.owes refl omega (in_order 0)) k Q part
-                      may_stop))
-                  tt ⦃calm = free_at B l.level t.id seated _ is_seated⦄ refl
-                  (calls_at B l.level g.suits.0)
-                  (rotate _ _ _ ⨾ mono itself (rotate _ _ _) ⨾ give refl))
-          have [ "result" ] [ "_", "alive", "won", "word's claim", "mark" ] itself
-          held ← obtain "won" itself
-          have [ "won" ] [ "debts", "won" ] itself
-          update [ "debts" ] [ "debts" ] (swapping l.level t.id (debt {𝓁} l held) seat t.owes)
-          _ ←
-              calling _ [ "seat", "alive", "debts", "seated", "word's claim" ] "result" refl
-                directly
-                (by_spec [ (raw_pointer_type, ptr (lock_field {𝓁} l 1)) ]
-                  (give_at G B (use_among G B.callees used uses (give_use G B) refl) never_waits (
-                    to_give (its_seat {𝓁} l) (demanding_terms s) t.id (owing l.level (debt {𝓁} l held) t.owes)
-                      l.lifetime τ σ.1 turn))
-                  tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          have [ "result" ] [ "_", "alive", "debts", "pledge" ] itself
-          have [ "pledge" ] [ "pledge" ]
-              (either (for_each λ is_first. absurd (omega only is_first)) itself)
-          update [ "pledged", "pledge" ] [ "_", "for seat" ]
-              (borrow_close _ l.lifetime (halved τ) (fkey l.names.seat.0 (share_at ticket)))
-          have [ "stake" ] [ "stake" ] (along (λ k. mean (fstake (its_queue {𝓁} l) k)) (sym z.2))
-          update [ "staked", "stake" ] [ "_", "for queue" ]
-              (borrow_close _ l.lifetime (halved τ) (fstake (its_queue {𝓁} l) stake))
-          have [ "alive", "for queue", "for seat" ] [ "alive" ]
-              (mono itself (alive_join τ) ⨾ alive_join σ.0)
-          update [ "marked", "mark" ] [ "_", "for mark" ]
-              (borrow_close _ l.lifetime σ.0 (fkey l.names.word.0 (share_at part)))
-          have [ "alive", "for mark" ] [ "alive" ] (alive_join ρ.0)
-          update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-          have [ "debts", "won" ] [ "won" ] (choosing _ held itself ⨾ same (outcome true))
-          have [ "flag", "spare", "remainder" ] [ "flags" ]
-              (along (λ (A : Assertion). A) (sym (flags_are node is_place)) ⨾ rooms_room node both)
-          releasing "flags" "storage" refl itself
-          returning refl
-          finishing [ "alive", "ambient", "won" ] (mono itself (entered_it k Q t ρ.0))
+-- A roll once e has the weight `suc less`.
+pub record Lighter (e : Entry) (less : ℕ) (roll : Roll) : Type 0 where
+  pub now : Roll
+  pub weighs : total_of now + e.1 ≡ total_of roll + less
+  pub was_in : e.1 < total_of roll
+  pub begins : first_of roll ≡ first_of now
 
-  exit_meets : ⦃allocating : MayAllocate B.wanted.may⦄ (extra negated : ℕ)
-      → UsesHold G B.callees goals.semaphore-release-uses
-      → Implements src.semaphore-release [] (owing_spec (exits κ s Kept (own_fold B) extra negated))
-  exit_meets extra negated uses =
-      let used = goals.semaphore-release-uses in
-      let l = s.lock in
-      implementing_spec src.semaphore-release []
-        (owing_spec (exits κ s Kept (own_fold B) extra negated)) (known_by G B.callees used uses) refl
-        refl
-        λ g arguments. do
-          let t = g.thread
-          are_given ← obtain "pre" itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          rewriting 1 refl (ap (λ values. argument values 1) (sym are_given))
-          have [ "pre" ] [ "alive", "thread", "included", "lock", "mine" ] itself
-          have [ "thread" ] [ "ambient", "debts" ] itself
-          update [ "debts" ] [ "debts" ] (
-              has_ledger.steps _ _ (
-                reorder t.id t.owes (owing l.level (debt {𝓁} l g.picked.0) g.picked.1) (g.suits.1).forth
-                  (g.suits.1).back))
-          update [ "included", "lock", "alive" ] [ "lock" ] (in_use g.token g.lasts)
-          σ ← obtain "lock" itself
-          have [ "lock" ] [ "back", "alive", "word", "_" ] itself
-          addressing refl σ.2
-          _ ← calling _ [ "word", "alive", "debts", "mine" ] "result" refl directly (
-              by_spec [ (raw_pointer_type, ptr (lock_field {𝓁} l 0)), (int_type u32, a_u32 negated) ]
-                (row_at G B contracts.semaphore-count-leave-contract
-                  contracts.semaphore-count-leave-rows (record {}) (tt, λ _. tt)
-                  (use_among G B.callees used uses calls_leave refl) never_waits
-                  (to_leave (its_count s) Kept t.id g.picked.1 l.lifetime σ.0 σ.1
-                    (g.picked.0, extra) negated g.suits.0))
-                tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          have [ "result" ] [ "_", "alive", "debts" ] itself
-          update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-          have [ "ambient", "debts" ] [ "thread" ] itself
-          returning refl
-          finishing [ "alive", "thread" ] (mono itself (alone ⨾ mono itself alone ⨾ give tt))
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (w : Count) where
+  abbrev line : ℕ → Share → Model → Assertion
+  line i q m = mean (fline w i q m)
 
-  abandon_meets : ⦃allocating : MayAllocate B.wanted.may⦄ (extra negated : ℕ)
-      → UsesHold G B.callees goals.semaphore-release-uses
-      → Implements src.semaphore-release [] (row_of (exits_owing κ s Kept (own_fold B) extra negated))
-  abandon_meets extra negated uses =
-      let used = goals.semaphore-release-uses in
-      let l = s.lock in
-      implementing_spec src.semaphore-release []
-        (row_of (exits_owing κ s Kept (own_fold B) extra negated)) (known_by G B.callees used uses) refl
-        refl
-        λ g arguments. do
-          let t = g.thread
-          are_given ← obtain "pre" itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          rewriting 1 refl (ap (λ values. argument values 1) (sym are_given))
-          have [ "pre" ] [ "alive", "thread", "included", "lock", "mine" ] itself
-          have [] [ "debts" ] itself
-          update [ "included", "lock", "alive" ] [ "lock" ] (in_use g.token g.lasts)
-          σ ← obtain "lock" itself
-          have [ "lock" ] [ "back", "alive", "word", "_" ] itself
-          addressing refl σ.2
-          _ ← calling _ [ "word", "alive", "debts", "mine" ] "result" refl directly (
-              by_spec [ (raw_pointer_type, ptr (lock_field {𝓁} l 0)), (int_type u32, a_u32 negated) ]
-                (row_at G B contracts.semaphore-count-leave-contract
-                  contracts.semaphore-count-leave-rows (record {}) (tt, λ _. tt)
-                  (use_among G B.callees used uses calls_leave refl) never_waits
-                  (to_leave_owing (its_count s) Kept t.id l.lifetime σ.0 σ.1
-                    (g.picked.0, extra) negated g.suits))
-                tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          have [ "result" ] [ "_", "alive", "debts" ] itself
-          update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-          returning refl
-          finishing [ "alive", "thread" ] (mono itself alone)
+  abbrev listed_at : ℕ → Entry → Assertion
+  listed_at i e = line i (half whole) (entry_model e)
 
-  lighten_meets : ⦃allocating : MayAllocate B.wanted.may⦄ (extra less negated : ℕ) (Q : Formula)
-      → UsesHold G B.callees goals.semaphore-release-uses
-      → Implements src.semaphore-release []
-          (row_of (lightens κ s Kept (own_fold B) extra less negated Q))
-  lighten_meets extra less negated Q uses =
-      let used = goals.semaphore-release-uses in
-      let l = s.lock in
-      implementing_spec src.semaphore-release []
-        (row_of (lightens κ s Kept (own_fold B) extra less negated Q))
-        (known_by G B.callees used uses) refl refl
-        λ g arguments. do
-          are_given ← obtain "pre" itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          rewriting 1 refl (ap (λ values. argument values 1) (sym are_given))
-          have [ "pre" ] [ "alive", "thread", "included", "lock", "mine" ] itself
-          update [ "included", "lock", "alive" ] [ "lock" ] (in_use g.token g.lasts)
-          σ ← obtain "lock" itself
-          have [ "lock" ] [ "back", "alive", "word", "_" ] itself
-          addressing refl σ.2
-          _ ← calling _ [ "word", "alive", "mine" ] "result" refl directly (
-              by_spec
-                [ (raw_pointer_type, ptr (lock_field {𝓁} l 0)), (int_type u32, a_u32 negated) ]
-                (row_at G B contracts.semaphore-count-leave-contract
-                  contracts.semaphore-count-leave-rows (record {}) (tt, λ _. tt)
-                  (use_among G B.callees used uses calls_leave refl) never_waits
-                  (to_leave_in_part (its_count s) Kept g.thread.id l.lifetime σ.0 σ.1
-                    (g.picked, extra) less negated Q g.suits))
-                tt ⦃calm = tt⦄ refl (calls_at B never_waits tt) (give refl))
-          have [ "result" ] [ "_", "alive", "mine" ] itself
-          update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
-          returning refl
-          finishing [ "alive", "thread", "mine" ] itself
+  abbrev roll_at : Bool → Roll → ℕ → Assertion
+  roll_at b roll i = mean (froll w b roll i)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub semaphore-acquire-rows-by_hand : goals.semaphore-acquire-rows
-  semaphore-acquire-rows-by_hand G B _ uses _ _ _ (to_enter ⦃free⦄ κ s Kept k Q may_stop) =
-      as_asked (λ _. refl) (acquire_meets G B κ s Kept k Q may_stop uses)
+  same_line : (i : ℕ) (p q : Share) (x y : Model)
+      → line i p x ∗ line i q y ⊢ truth ((x ≡ y) × ¬ (p ≡ whole))
+  same_line i p q x y =
+      named_agree _ _ _ _ i 0 (is_there (p, x) (eqb i i) grind) (is_there (q, y) (eqb i i) grind)
 
-  pub semaphore-try_acquire-rows-by_hand : goals.semaphore-try_acquire-rows
-  semaphore-try_acquire-rows-by_hand G B _ uses _ _ _ (to_try_entering κ s Kept k Q) =
-      as_asked (λ _. refl) (try_meets G B κ s Kept k Q uses)
+  pub enrolling : (e : Entry) (roll : Roll) (i : ℕ)
+      → roll_at false roll i ∗ mean (fbound w e.0 false)
+        ⇛ exists λ (z : (more : Roll) × (total_of more ≡ total_of roll + suc e.1)).
+          roll_at false z.0 i ∗ mean (fentered w e)
+  enrolling e [] i = by do
+    begin [ "blank", "bound" ]
+    have [ "blank" ] [ "line", "blank" ] (
+        named_split _ _ _ _ _ (λ j _.
+          apart (some (whole, nil)) (eqb j i) (leb (suc i) j) (leb i j) grind grind)
+        ⨾ same (line i whole nil ∗ mean (fblank_from w (suc i))))
+    update [ "line" ] [ "line" ] (
+        basic {Q = line i whole (entry_model e)}
+          (named_change _ _ _ _ λ j _. overwritten nil (entry_model e) (eqb j i)))
+    have [ "line" ] [ "line", "mine" ] (
+        named_split _ _ _ _ _ (λ j _. in_two (entry_model e) (eqb j i))
+        ⨾ same (listed_at i e ∗ listed_at i e))
+    have [ "line", "bound" ] [ "entry" ] itself
+    have [ "entry", "blank" ] [ "roll" ] itself
+    finish [ "roll", "mine" ] (choosing _ ([ some e ], omega) (mono itself (choosing _ i itself)))
+  enrolling e (x ∷ rest) i = by do
+    begin [ "roll", "bound" ]
+    have [ "roll" ] [ "entry", "roll" ] itself
+    update [ "roll", "bound" ] [ "roll" ] (enrolling e rest (suc i))
+    (more, weighs) ← obtain "roll" itself
+    finish [ "entry", "roll" ] (choosing _ (x ∷ more, omega only weighs) (assoc' _ _ _))
 
-  pub semaphore-release-rows-by_hand : goals.semaphore-release-rows
-  semaphore-release-rows-by_hand G B _ uses _ _ _ (to_exit ⦃free⦄ κ s Kept extra negated) =
-      as_asked (λ _. refl) (exit_meets G B κ s Kept extra negated uses)
-  semaphore-release-rows-by_hand G B _ uses _ _ _ (to_exit_owing ⦃free⦄ κ s Kept extra negated) =
-      as_asked (λ _. refl) (abandon_meets G B κ s Kept extra negated uses)
-  semaphore-release-rows-by_hand G B _ uses _ _ _
-        (to_lighten ⦃free⦄ κ s Kept extra less negated Q) =
-      as_asked (λ _. refl) (lighten_meets G B κ s Kept extra less negated Q uses)
+  striking : (b : Bool) (e : Entry) (x : Option Entry) (i : ℕ)
+      → mean (fentry w b x i) ∗ listed_at i e
+        ⊢ given (some e ≡ x) (mean (fentry w b none i) ∗ mean (fbound w e.0 b))
+  striking _ _ none i = for_each_beside _ _ λ _. same_line i _ _ _ _ ⨾ for_each λ z. absurd (z.1 refl)
+  striking b e (some other) i = by do
+    from [ "entry", "mine" ]
+    agreed ← learn [ "entry", "mine" ] (mono (first _) itself ⨾ same_line i _ _ _ _)
+    let is : other ≡ e = ap entry_in agreed.0
+    have [ "entry" ] [ "line", "bound" ] (along (λ y. mean (fentry w b (some y) i)) is)
+    have [ "line", "mine" ] [ "line" ] (
+        named_join _ _ _ _ _ (λ j _. in_two (entry_model e) (eqb j i))
+        ⨾ same (line i whole (entry_model e)))
+    exact [ "line", "bound" ]
+        (mono (choosing _ (entry_model e) itself) itself ⨾ give (ap some (sym is)))
+
+  behind : (e : Entry) (rest : Roll) (x : Option Entry) (it : Without e rest)
+      → (some e.0 ≡ first_of (x ∷ rest)) ⊎ (first_of (x ∷ rest) ≡ first_of (x ∷ it.others))
+  behind _ _ none it = it.begins
+  behind _ _ (some _) _ = inr refl
+
+  pub departing : (b : Bool) (e : Entry) (k : ℕ) (roll : Roll) (i : ℕ)
+      → i ≤ k
+      → roll_at b roll i ∗ listed_at k e
+        ⊢ exists λ (z : Without e roll). roll_at b z.others i ∗ mean (fbound w e.0 b)
+  departing _ e k [] i is_later =
+      named_agree _ _ _ _ k 0 (is_there (whole, nil) (leb i k) grind)
+        (is_there (half whole, entry_model e) (eqb k k) grind)
+      ⨾ for_each λ z. absurd (z.1 refl)
+  departing b e k (x ∷ rest) i is_later = by do
+    from [ "roll", "mine" ]
+    have [ "roll" ] [ "entry", "roll" ] itself
+    elim (ℕ_discrete k i) [
+      | yes is_here ↦ do
+        have [ "entry", "mine" ] [ "entry" ]
+            (mono itself (along (λ j. listed_at j e) is_here) ⨾ striking b e x i)
+        is ← obtain "entry" itself
+        have [ "entry" ] [ "entry", "bound" ] itself
+        let weight : suc e.1 ≡ weight_of x = ap weight_of is
+        let it : Without e (x ∷ rest) = record {
+          others = none ∷ rest;
+          weighs = omega only weight;
+          begins = inl (ap (λ y. first_of (y ∷ rest)) is);
+        }
+        exact [ "entry", "roll", "bound" ] (choosing _ it (assoc' _ _ _))
+      | no differs ↦ do
+        have [ "roll", "mine" ] [ "roll" ] (departing b e k rest (suc i) omega)
+        z ← obtain "roll" itself
+        let it : Without e (x ∷ rest) = record {
+          others = x ∷ z.others;
+          weighs = omega only z.weighs;
+          begins = behind e rest x z;
+        }
+        exact [ "entry", "roll" ] (choosing _ it (assoc' _ _ _))
+    ]
+
+  pub reweighing : (b : Bool) (e : Entry) (less k : ℕ) (roll : Roll) (i : ℕ)
+      → i ≤ k
+      → roll_at b roll i ∗ listed_at k e
+        ⇛ exists λ (z : Lighter e less roll). roll_at b z.now i ∗ mean (fentered w (e.0, less))
+  reweighing _ e _ k [] i is_later = entailed (
+      named_agree _ _ _ _ k 0 (is_there (whole, nil) (leb i k) grind)
+        (is_there (half whole, entry_model e) (eqb k k) grind)
+      ⨾ for_each λ z. absurd (z.1 refl))
+  reweighing b e less k (x ∷ rest) i is_later = by do
+    begin [ "roll", "mine" ]
+    have [ "roll" ] [ "entry", "roll" ] itself
+    elim (ℕ_discrete k i) [
+      | yes is_here ↦ do
+        have [ "entry", "mine" ] [ "entry" ]
+            (mono itself (along (λ j. listed_at j e) is_here) ⨾ striking b e x i)
+        is ← obtain "entry" itself
+        have [ "entry" ] [ "line", "bound" ] itself
+        old ← obtain "line" itself
+        let light : Entry = (e.0, less)
+        update [ "line" ] [ "line" ] (
+            basic {Q = line i whole (entry_model light)}
+              (named_change _ _ _ _ λ j _. overwritten old (entry_model light) (eqb j i)))
+        have [ "line" ] [ "line", "mine" ] (
+            named_split _ _ _ _ _ (λ j _. in_two (entry_model light) (eqb j i))
+            ⨾ same (listed_at i light ∗ listed_at i light))
+        have [ "line", "bound" ] [ "entry" ] itself
+        have [ "entry", "roll" ] [ "roll" ] itself
+        let weight : suc e.1 ≡ weight_of x = ap weight_of is
+        let it : Lighter e less (x ∷ rest) = record {
+          now = some light ∷ rest;
+          weighs = omega only weight;
+          was_in = omega only weight;
+          begins = ap (λ y. first_of (y ∷ rest)) (sym is);
+        }
+        finish [ "roll", "mine" ] (choosing _ it (mono itself (choosing _ i itself)))
+      | no differs ↦ do
+        update [ "roll", "mine" ] [ "roll" ] (reweighing b e less k rest (suc i) omega)
+        z ← obtain "roll" itself
+        let it : Lighter e less (x ∷ rest) = record {
+          now = x ∷ z.now;
+          weighs = omega only z.weighs;
+          was_in = omega only z.was_in;
+          begins = elim x as (λ y. first_of (y ∷ rest) ≡ first_of (y ∷ z.now)) [
+            | none ↦ z.begins
+            | some _ ↦ refl
+          ];
+        }
+        finish [ "entry", "roll" ] (choosing _ it (assoc' _ _ _))
+    ]
+
+  -- ---- The holders' promises
+
+  pub as_bound : (h : Hold)
+      → mean (fpromised w.word.level (hold_debt w h) false ⋆ fatom (has_credit h.1))
+        ⊢ mean (fbound w h false)
+  as_bound h =
+      mono itself
+        (elim w.word.level
+          as (λ level.
+            mean (fatom (has_credit h.1)) ⊢ mean (fwhen level (fatom (has_credit h.1)))) [
+              | none ↦ forget
+              | some _ ↦ itself
+            ])
+
+  pub awaiting : (h : Hold) (b : Bool)
+      → mean (fbound w h b) ⇛ mean (fpromised w.word.level (hold_debt w h) true)
+  awaiting h b = by do
+    begin [ "bound" ]
+    a ← obtain "bound" (as_promised w.word.level (hold_debt w h) h.1 b)
+    update [ "bound" ] [ "bound" ]
+        (counting_on w.word (terms_for 0 ftrue) w.word.level (hold_debt w h) h.1 a omega)
+    finish [ "bound" ] itself
+
+  pub awaiting_all : (roll : Roll) (i : ℕ) → roll_at false roll i ⇛ roll_at true roll i
+  awaiting_all [] _ = entailed itself
+  awaiting_all (none ∷ rest) i = by do
+    begin [ "entry", "roll" ]
+    update [ "roll" ] [ "roll" ] (awaiting_all rest (suc i))
+    finish [ "entry", "roll" ] itself
+  awaiting_all (some e ∷ rest) i = by do
+    begin [ "entry", "roll" ]
+    update [ "roll" ] [ "roll" ] (awaiting_all rest (suc i))
+    have [ "entry" ] [ "line", "bound" ] itself
+    update [ "bound" ] [ "bound" ] (awaiting e.0 false)
+    finish [ "line", "bound", "roll" ] (assoc' _ _ _ ⨾ mono (mono itself alone) itself)
+
+  pub awaiting_nobody : (b : Bool) (roll : Roll) (i : ℕ)
+      → (b ≡ true → MayStopAt w.word.level (total_of roll))
+      → roll_at b roll i ⊢ roll_at false roll i
+  awaiting_nobody false _ _ _ = itself
+  awaiting_nobody true [] _ _ = itself
+  awaiting_nobody true (none ∷ rest) i empty = mono itself (
+      awaiting_nobody true rest (suc i)
+        λ e. elim (empty e) [ inl is_none ↦ inl (omega only is_none) | inr is_free ↦ inr is_free ])
+  awaiting_nobody true (some e ∷ rest) i empty = elim (empty refl) [
+    | inl is_none ↦ absurd (omega only is_none)
+    | inr is_free ↦
+        let bound = λ (b : Bool) (level : Option ℕ). mean (
+          fpromised level (hold_debt w e.0) b
+          ⋆ cond b ftrue (fwhen level (fatom (has_credit (e.0).1)))) in
+        mono (mono itself (along (bound true) is_free ⨾ along (bound false) (sym is_free)))
+          (awaiting_nobody true rest (suc i) λ _. inr is_free)
+  ]
+
+  pub first_is_bound : (h : Hold) (roll : Roll) (i : ℕ)
+      → some h ≡ first_of roll
+      → roll_at true roll i ⊢ mean (fpromised w.word.level (hold_debt w h) true)
+  first_is_bound _ [] _ is = absurd (cc only is)
+  first_is_bound h (none ∷ rest) i is = second _ ⨾ first_is_bound h rest (suc i) is
+  first_is_bound h (some _ ∷ _) _ is =
+      first _
+      ⨾ second _
+      ⨾ first _
+      ⨾ along (λ x. mean (fpromised w.word.level (hold_debt w (or_else h x)) true)) (sym is)
+
+  not_yet_kept : (level : Option ℕ) (o : Obligation) (news : News)
+      → heard news ∗ mean (fpromised level o true)
+        ⇛ given (HasLevel level → ¬ (Tells news (is_kept o))) (mean (fpromised level o true))
+  not_yet_kept none _ _ = entailed (forget ⨾ give λ h. absurd h)
+  not_yet_kept (some _) o news =
+      ghost _ (on_ledger (promise_unheard o true news))
+      ▸ entailed (for_each λ unheard. give λ _. unheard)
+
+  pub first_unheard : (news : News) (roll : Roll) (i : ℕ)
+      → heard news ∗ roll_at true roll i ⇛ given (Unheard w news (first_of roll)) (roll_at true roll i)
+  first_unheard _ [] _ = entailed (second _ ⨾ give tt)
+  first_unheard news (none ∷ rest) i = by do
+    begin [ "news", "entry", "roll" ]
+    update [ "news", "roll" ] [ "roll" ] (first_unheard news rest (suc i))
+    unheard ← obtain "roll" itself
+    finish [ "entry", "roll" ] (give unheard)
+  first_unheard news (some e ∷ _) _ = by do
+    begin [ "news", "entry", "roll" ]
+    have [ "entry" ] [ "line", "promise", "spent" ] itself
+    update [ "news", "promise" ] [ "promise" ] (not_yet_kept w.word.level (hold_debt w e.0) news)
+    unheard ← obtain "promise" itself
+    have [ "line", "promise", "spent" ] [ "entry" ] itself
+    finish [ "entry", "roll" ] (give unheard)

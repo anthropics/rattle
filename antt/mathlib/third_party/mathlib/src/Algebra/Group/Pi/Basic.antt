@@ -1,772 +1,1396 @@
--- Copyright (c) 2020 Eric Wieser. All rights reserved.
+-- Copyright (c) 2018 Simon Hudon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon, Patrick Massot, Eric Wieser
+-- Authors: Simon Hudon, Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Instances and theorems on pi types
+-- # Extra lemmas about products of monoids and groups
 --
--- This file provides instances for the class defined in `mathlib.Algebra.Group.Defs`. More
--- sophisticated instances are defined in `mathlib.Algebra.Group.Pi.Lemmas` files elsewhere.
+-- This file proves lemmas about the instances defined in `mathlib.Algebra.Group.Pi.Basic` that
+-- require more imports.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Basic use div-one, sub-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
-    AddGroup-to_sub_neg_monoid, CommGroup, CommGroup-to_comm_monoid, CommGroup-to_group, Group,
-    Group-to_div_inv_monoid, inv-mul_cancel, neg-add_cancel
+    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid, div_self', sub_self
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvMonoid-to_zpow, DivInvOneMonoid, DivInvOneMonoid-to_div_inv_monoid,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid, DivisionCommMonoid-to_comm_monoid,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid, DivisionMonoid-to_div_inv_monoid,
-    DivisionMonoid-to_involutive_inv, InvOneClass, InvOneClass-to_inv, InvOneClass-to_one,
-    InvolutiveInv, InvolutiveInv-to_inv, InvolutiveNeg, InvolutiveNeg-to_neg, NegZeroClass,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid,
-    SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid,
-    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid, SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
-    ZPow-to_pow, ZSMul-to_smul, div-eq-mul-inv, inv-inv, inv-one, mul-inv_rev, neg-add_rev, neg-neg,
-    neg-zero, sub-eq-add-neg
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-use mathlib.Algebra.Group.DivInvMonoid.DivisionMonoid
-use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
-use mathlib.Algebra.Group.DivInvMonoid.SubtractionMonoid
+    DivInvMonoid-to_monoid, InvOneClass-to_inv, InvOneClass-to_one, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZSMul-to_smul
+from mathlib.Algebra.Group.Hom.Basic use AddHom-has_add, MulHom-has_mul
+from mathlib.Algebra.Group.Hom.Defs use
+    AddHom-add_hom_class, AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class,
+    MonoidHomClass-to_mul_hom_class, MulHom-fun_like, MulHom-mul_hom_class, OneHom,
+    OneHom-fun_like-coe, ZeroHom, map-add, map-mul, map-one, map-zero, ◌→*◌, ◌→+◌, ◌→ₙ*◌, ◌→ₙ+◌
+from mathlib.Algebra.Group.Hom.Instances use MonoidHom-comm_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid, AddCancelCommMonoid-to_add_comm_monoid,
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid,
-    AddCancelMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
-    AddLeftCancelMonoid-to_add_monoid, AddLeftCancelMonoid-to_is_left_cancel_add, AddMonoid,
-    AddMonoid-to_add, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoid-to_zero, AddRightCancelMonoid, AddRightCancelMonoid-to_add_monoid,
-    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddRightCancelMonoid-to_is_right_cancel_add,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, CancelCommMonoid,
-    CancelCommMonoid-to_comm_monoid, CancelCommMonoid-to_left_cancel_monoid, CancelMonoid,
-    CancelMonoid-to_left_cancel_monoid, CancelMonoid-to_right_cancel_monoid, CommMonoid,
-    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, IsDedekindFiniteAddMonoid,
-    IsDedekindFiniteMonoid, LeftCancelMonoid, LeftCancelMonoid-to_is_left_cancel_mul,
-    LeftCancelMonoid-to_left_cancel_semigroup, LeftCancelMonoid-to_monoid, Monoid, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul,
-    RightCancelMonoid, RightCancelMonoid-to_is_right_cancel_mul, RightCancelMonoid-to_monoid,
-    RightCancelMonoid-to_right_cancel_semigroup, add-eq-zero_comm, add-zero, mul-eq-one_comm,
-    mul-one, one-mul, zero-add
-use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddRightCancelMonoid
-use mathlib.Algebra.Group.Monoid.IsDedekindFiniteAddMonoid
-use mathlib.Algebra.Group.Monoid.IsDedekindFiniteMonoid
-use mathlib.Algebra.Group.Monoid.LeftCancelMonoid
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Monoid.RightCancelMonoid
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass,
+    NSMul-to_smul, add-zero, mul-one, one-mul, zero-add
+from mathlib.Algebra.Group.Pi.Basic use
+    Pi-add_monoid, Pi-add_zero_class, Pi-division_monoid, Pi-monoid, Pi-mul_one_class,
+    Pi-subtraction_monoid
+from mathlib.Algebra.Group.SelfInv use IsSelfInv, IsSelfInvᵖ, IsSelfNeg, IsSelfNegᵖ
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma, AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma,
-    AddCommSemigroup-to_add_semigroup, AddLeftCancelSemigroup,
-    AddLeftCancelSemigroup-to_add_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    AddRightCancelSemigroup, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup, AddSemigroup-to_add, CommMagma,
-    CommMagma-to_mul, CommSemigroup, CommSemigroup-to_comm_magma, CommSemigroup-to_semigroup,
-    IsAddCommutative, IsCancelAdd, IsCancelAdd-to_is_left_cancel_add,
-    IsCancelAdd-to_is_right_cancel_add, IsCancelMul, IsCancelMul-to_is_left_cancel_mul,
-    IsCancelMul-to_is_right_cancel_mul, IsLeftCancelAdd, IsLeftCancelMul, IsMulCommutative,
-    IsRightCancelAdd, IsRightCancelMul, LeftCancelSemigroup,
-    LeftCancelSemigroup-to_is_left_cancel_mul, LeftCancelSemigroup-to_semigroup,
-    RightCancelSemigroup, RightCancelSemigroup-to_is_right_cancel_mul,
-    RightCancelSemigroup-to_semigroup, Semigroup, Semigroup-to_mul, add_assoc, add_comm, add_comm',
-    add_left_cancel, add_right_cancel, mul_assoc, mul_comm, mul_comm', mul_left_cancel,
-    mul_right_cancel
-use mathlib.Algebra.Group.Semigroup.IsAddCommutative
-use mathlib.Algebra.Group.Semigroup.IsCancelAdd
-use mathlib.Algebra.Group.Semigroup.IsCancelMul
-use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
-use mathlib.Algebra.Group.Semigroup.IsLeftCancelMul
-use mathlib.Algebra.Group.Semigroup.IsMulCommutative
-use mathlib.Algebra.Group.Semigroup.IsRightCancelAdd
-use mathlib.Algebra.Group.Semigroup.IsRightCancelMul
+    AddCommMagma-to_add, AddCommSemigroup, AddCommute, AddCommuteᵖ, AddSemiconjBy, AddSemiconjByᵖ,
+    AddSemigroup-to_add, CommMagma-to_mul, CommSemigroup, CommSemigroup-to_comm_magma, Commute,
+    Commuteᵖ, SemiconjBy, SemiconjByᵖ, Semigroup-to_mul, add_comm, mul_comm
 from mathlib.Algebra.Notation.Pi.Defs use
-    Pi-has_add, Pi-has_div, Pi-has_inv, Pi-has_mul, Pi-has_neg, Pi-has_one, Pi-has_sub, Pi-has_zero
+    Pi-has_add, Pi-has_div, Pi-has_inv, Pi-has_mul, Pi-has_neg, Pi-has_one, Pi-has_pow, Pi-has_smul,
+    Pi-has_sub, Pi-has_zero
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Logic.Basic use apply_dite₂
-from mathlib.Basic.Unique use Unique
-use mathlib.Basic.Unique.Surjective
-from mathlib.Core.ByCases use apply_dite
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use Subsingleton, Sum-coded, Sum-decidable_eq
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
-from mathlib.Core.Prelude use DecidableEq, funextˢ⁰, ◌∘◌
-from mathlib.Core.SimpLemmas use ite_self
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Logic.Basic use eq-or-ne
+use mathlib.Basic.Logic.Basic.Decidable
+from mathlib.Core.Core use Sigma, ite-eq_left, ite-eq_right
+from mathlib.Core.Data.Function use Injective
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Zero.Zero
+from mathlib.Core.Prelude use Decidable, DecidableEq, dite, if◌then◌else◌, ◌∘◌
+from mathlib.Data.Set.Defs use Set, Set-has_empty_collection, Set-has_membership, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Data.Sigma.Basic use Sigma-decidable_eq
+from mathlib.Instances.Parts.Algebra use basics, fields, monoid_homs
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Pairwise use Pairwise, Pairwiseᵖ
+use mathlib.Logic.Pairwise.Pairwise
+from mathlib.Order.Basic use Pi-preorder
+from mathlib.Order.Defs.Lattice use
+    SemilatticeInf, SemilatticeInf-to_min, SemilatticeSup, SemilatticeSup-to_max
+from mathlib.Order.Defs.PartialOrder use Preorder
+from mathlib.Order.Lattice use Pi-has_max, Pi-has_min
+from mathlib.Order.Monotone.Defs use Antitone, Monotone, Monotoneᵖ, StrictMono, StrictMonoᵖ
+use mathlib.Order.Monotone.Defs.Antitone
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Add, Coded, Div, El-encodes, Inv, Mul, Neg, One, Sub, Zero, dec, enc, fun_ext, fun_ext⁻,
-    in_all₄, in_eq, law, out_eq, refl, sym, Π_coded, Π_encodes, →_encodes, ∃ᵖ, ≡_encodes, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌
+    Add, Coded, Div, El, Inv, Mul, Neg, Nonempty, One, Sub, Zero, ap, by_em, dec, enc, eqv, fun_ext,
+    fun_ext⁻, iff_by, in_eq, in_refl, or_elim, or_inl, or_inr, out_eq, out_not, recode, refl, subst,
+    sym, via, ℕ, ℤ, ∀ᵖ, ∀₂ᵖ, ∅, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∨₁◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
+use std.Logic.Iff
+pub mod AddHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddHom use comp, map-add
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use
+      comp, map-add, map-neg, map-nsmul, map-sub, map-zero, map-zsmul, to_add_hom
 pub mod Function where
+  pub from mathlib.Algebra.Group.Pi.Basic.Function use
+      extend-add, extend-mul, extend-one, extend-zero
+  pub from mathlib.Logic.Function.Basic.Function use
+      apply_update, apply_update₂, const_inj, eval, update, update-eq_self, update_of_ne,
+      update_self
+  pub from mathlib.Order.Lattice.Function use update-inf, update-sup
+  pub from mathlib.Order.Monotone.Defs.Function use update-StrictMono, update_mono
   unfoldable pub from mathlib.Core.Prelude.Function use const
   unfoldable pub from mathlib.Logic.Function.Basic.Function use extend
-mod Iff where
-  pub from mathlib.Basic.Logic.Basic.Iff use ne
-pub mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use eq_iff', fold
-  pub from mathlib.Logic.Function.Basic.Injective use comp_left, extend-update
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use
+      comp, map-div, map-inv, map-mul, map-one, map-pow, map-zpow, to_mul_hom
+pub mod MulHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MulHom use comp, map-mul
+mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
 pub mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use mul_single-eq_same, single-eq_same, single₁
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use
+      mul_single-eq_of_ne, mul_single-eq_of_ne', mul_single-eq_same, mul_single-one, mul_single-op₂,
+      mul_single_apply, single-eq_of_ne, single-eq_same, single-op₂, single-zero, single_apply,
+      single₁
   pub from mathlib.Algebra.Notation.Pi.Defs.Pi use
-      has_add, has_div, has_inv, has_mul, has_neg, has_one, has_sub, has_zero
+      add_apply, div_apply, mul_apply, one_apply, sub_apply, zero_apply
   unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use mul_single, single
+pub mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use preimage-const, range-const
+  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Piecewise.Set use piecewise-op, piecewise-op₂
+  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
+pub mod Sigma where
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Data.Sigma.Basic.Sigma use curry-update, uncurry-curry
+  unfoldable pub from mathlib.Data.Sigma.Basic.Sigma use curry, uncurry
+mod Root where
+  pub from mathlib.Algebra.Group.Hom.Defs use map-mul, map-add, map-one, map-zero
 
-mod Std where
-  pub mod Commutative where
-    pub from mathlib.Core.Core.Std.Commutative use mk
+pub mod Set where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub range-one : ⦃oneβ : One β⦄ ⦃neα : Nonempty α⦄ → range (𝟙 {α = α → β}) ≡ ｛ 𝟙 ｝ˢ
+    range-one = range-const
 
-pub mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use «elim»
+    pub range-zero : ⦃zeroβ : Zero β⦄ ⦃neα : Nonempty α⦄ → range (𝟘 {α = α → β}) ≡ ｛ 𝟘 ｝ˢ
+    range-zero = range-const
 
-pub mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use comp_elim, elim_const-const
-  pub from mathlib.Data.Sum.Basic.Sum use elim_update_left, elim_update_right
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+    pub preimage-zero : ⦃zeroβ : Zero β⦄ (s : Set β) ⦃ds : Decidable (𝟘 {α = β} ∈ᵖ s)⦄
+        → 𝟘 {α = α → β} ⁻¹' s ≡ (if 𝟘 {α = β} ∈ᵖ s then univ else ∅)
+    preimage-zero s = preimage-const _ _
+
+    pub preimage-one : ⦃oneβ : One β⦄ (s : Set β) ⦃ds : Decidable (𝟙 {α = β} ∈ᵖ s)⦄
+        → 𝟙 {α = α → β} ⁻¹' s ≡ (if 𝟙 {α = β} ∈ᵖ s then univ else ∅)
+    preimage-one s = preimage-const _ _
 
 pub mod Pi where
-  mod _ {ℓ κ} {I : Type ℓ} {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
-    instance pub is_mul_commutative :
-        ⦃mulf : (i : I) → Mul (f i)⦄ ⦃mcf : (i : I) → IsMulCommutative (f i)⦄
-        → IsMulCommutative ((i : I) → f i)
-    is_mul_commutative =
-        IsMulCommutative.mk (Std.Commutative.mk λ a b. in_eq (fun_ext λ i. mul_comm' (a i) (b i)))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃oβ : Preorder β⦄ where
+    pub one_mono : ⦃oneβ : One β⦄ → Monotone (𝟙 {α = α → β})
+    one_mono = Monotone.const
 
-    instance pub is_add_commutative :
-        ⦃addf : (i : I) → Add (f i)⦄ ⦃acf : (i : I) → IsAddCommutative (f i)⦄
-        → IsAddCommutative ((i : I) → f i)
-    is_add_commutative =
-        IsAddCommutative.mk (Std.Commutative.mk λ a b. in_eq (fun_ext λ i. add_comm' (a i) (b i)))
+    pub zero_mono : ⦃zeroβ : Zero β⦄ → Monotone (𝟘 {α = α → β})
+    zero_mono = Monotone.const
 
-    instance abbrev pub comm_magma : ⦃cmf : (i : I) → CommMagma (f i)⦄ → CommMagma ((i : I) → f i)
-    comm_magma = record {
-      to_mul = has_mul;
-      mul_comm' = unfold law in λ x x'. in_eq (fun_ext λ x''. mul_comm (x x'') (x' x''));
+    pub zero_anti : ⦃zeroβ : Zero β⦄ → Antitone (𝟘 {α = α → β})
+    zero_anti = Antitone.const
+
+    pub one_anti : ⦃oneβ : One β⦄ → Antitone (𝟙 {α = α → β})
+    one_anti = Antitone.const
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : ι → Type κ} ⦃cG : (a : ι) → Coded (G a)⦄ where
+    pub IsSelfNeg-iff :
+        ⦃negG : (i : ι) → Neg (G i)⦄ {x : (i : ι) → G i} → IsSelfNeg x ↔ ((i : ι) → IsSelfNeg (x i))
+    unfolding IsSelfNegᵖ
+    IsSelfNeg-iff = (λ h i. in_eq (fun_ext⁻ (out_eq h) i), λ h. in_eq (fun_ext λ i. out_eq (h i)))
+
+    pub IsSelfInv-iff :
+        ⦃invG : (i : ι) → Inv (G i)⦄ {x : (i : ι) → G i} → IsSelfInv x ↔ ((i : ι) → IsSelfInv (x i))
+    unfolding IsSelfInvᵖ
+    IsSelfInv-iff = (λ h i. in_eq (fun_ext⁻ (out_eq h) i), λ h. in_eq (fun_ext λ i. out_eq (h i)))
+
+pub mod AddHom where
+  pub coe-add {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addM : Add M⦄
+      ⦃sgN : AddCommSemigroup N⦄ (f g : M →ₙ+ N)
+      → ⟦ f ⟧ + ⟦ g ⟧ ≡ λ x. ⟦ f ⟧ x + ⟦ g ⟧ x
+  coe-add f g = refl
+
+pub mod MulHom where
+  pub coe-mul {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃sgN : CommSemigroup N⦄
+      (f g : M →ₙ* N)
+      → ⟦ f ⟧ * ⟦ g ⟧ ≡ λ x. ⟦ f ⟧ x * ⟦ g ⟧ x
+  coe-mul f g = refl
+
+  -- A family of MulHom's `f a : γ →ₙ* β a` defines a MulHom `pi f : γ →ₙ* ((a : _) → β a)`
+  -- given by `pi f x b ≡ f b x`.
+  unfoldable pub pi {ℓ κ μ} :
+      {I : Type ℓ} {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃mulf : (i : I) → Mul (f i)⦄
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mulγ : Mul γ⦄ (g : (i : I) → γ →ₙ* f i)
+      → γ →ₙ* ((i : I) → f i)
+  pi g = record {
+    to_fun = λ x i. ⟦ g i ⟧ x;
+    map_mul'' = λ x y. in_eq (fun_ext λ i. map-mul (g i) x y);
+  }
+
+pub mod AddHom where
+  -- A family of AddHom's `f a : γ → β a` defines an AddHom `pi f : γ → (a : _) → β a` given by
+  -- `pi f x b ≡ f b x`.
+  unfoldable pub pi {ℓ κ μ} :
+      {I : Type ℓ} {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃addf : (i : I) → Add (f i)⦄
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addγ : Add γ⦄ (g : (i : I) → γ →ₙ+ f i)
+      → γ →ₙ+ ((i : I) → f i)
+  pi g = record {
+    to_fun = λ x i. ⟦ g i ⟧ x;
+    map_add'' = λ x y. in_eq (fun_ext λ i. map-add (g i) x y);
+  }
+
+  pub pi_apply {ℓ κ μ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃addf : (i : I) → Add (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addγ : Add γ⦄
+      (g : (i : I) → γ →ₙ+ f i) (x : γ) (i : I)
+      → ⟦ pi g ⟧ x i ≡ ⟦ g i ⟧ x
+  unfolding pi DFunLike.coe
+  pi_apply g x i = refl
+
+pub mod MulHom where
+  mod _ {ℓ κ μ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃mulf : (i : I) → Mul (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ where
+    pub pi_apply :
+        ⦃mulγ : Mul γ⦄ (g : (i : I) → γ →ₙ* f i) (x : γ) (i : I) → ⟦ pi g ⟧ x i ≡ ⟦ g i ⟧ x
+    unfolding DFunLike.coe pi
+    pi_apply g x i = refl
+
+    pub pi-Injective :
+        ⦃neI : Nonempty I⦄ ⦃mulγ : Mul γ⦄ (g : (i : I) → γ →ₙ* f i)
+        (hg : (i : I) → Injective ⟦ g i ⟧)
+        → Injective ⟦ pi g ⟧
+    unfolding DFunLike.coe pi
+    pi-Injective ⦃neI⦄ g hg = Injective.fold λ a b h.
+        out_eq (Nonempty.cases_on neI λ i. in_eq (Injective.unfold (hg i) a b (fun_ext⁻ h i)))
+
+pub mod AddHom where
+  pub pi-Injective {ℓ κ μ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃addf : (i : I) → Add (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃neI : Nonempty I⦄ ⦃addγ : Add γ⦄
+      (g : (i : I) → γ →ₙ+ f i) (hg : (i : I) → Injective ⟦ g i ⟧)
+      → Injective ⟦ pi g ⟧
+  unfolding pi DFunLike.coe
+  pi-Injective ⦃neI⦄ g hg = Injective.fold λ a b h.
+      out_eq (Nonempty.cases_on neI λ i. in_eq (Injective.unfold (hg i) a b (fun_ext⁻ h i)))
+
+pub mod Pi where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ (f : I → Type κ) ⦃cf : (a : I) → Coded (f a)⦄ where
+    -- Evaluation of functions into an indexed collection of semigroups at a point is a semigroup
+    -- homomorphism. This is evaluation at `i` as a semigroup homomorphism.
+    unfoldable pub eval_mul_hom : ⦃mulf : (i : I) → Mul (f i)⦄ (i : I) → ((i : I) → f i) →ₙ* f i
+    eval_mul_hom i = record { to_fun = λ g. g i; map_mul'' = λ x x'. in_eq (mul_apply x x' i) }
+
+    -- Evaluation of functions into an indexed collection of additive semigroups at a point is an
+    -- additive semigroup homomorphism. This is `Function.eval i` as an `AddHom`.
+    unfoldable pub eval_add_hom : ⦃addf : (i : I) → Add (f i)⦄ (i : I) → ((i : I) → f i) →ₙ+ f i
+    eval_add_hom i = record { to_fun = λ g. g i; map_add'' = λ x x'. in_eq (add_apply x x' i) }
+
+    pub eval_mul_hom_apply :
+        ⦃mulf : (i : I) → Mul (f i)⦄ (i : I) (g : (i : I) → f i) → ⟦ eval_mul_hom i ⟧ g ≡ g i
+    unfolding DFunLike.coe eval_mul_hom
+    eval_mul_hom_apply i g = refl
+
+    pub eval_add_hom_apply :
+        ⦃addf : (i : I) → Add (f i)⦄ (i : I) (g : (i : I) → f i) → ⟦ eval_add_hom i ⟧ g ≡ g i
+    unfolding DFunLike.coe eval_add_hom
+    eval_add_hom_apply i g = refl
+
+pub mod MulHom where
+  -- A family of MulHom's `f i : M i →ₙ* N i` defines a MulHom
+  -- `pi_map f : ((i : _) → M i) →ₙ* ((i : _) → N i)`
+  -- given by `pi_map f x i ≡ f i x`. This is `Pi.map` for `MulHom`s.
+  unfoldable pub pi_map {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ}
+      ⦃cN : (a : ι) → Coded (N a)⦄ ⦃mulM : (i : ι) → Mul (M i)⦄ ⦃mulN : (i : ι) → Mul (N i)⦄
+      (g : (i : ι) → M i →ₙ* N i)
+      → ((i : ι) → M i) →ₙ* ((i : ι) → N i)
+  pi_map {M} g = pi λ i. comp (g i) (Pi.eval_mul_hom M i)
+
+pub mod AddHom where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- A family of AddHom's `f i : M i →ₙ+ N i` defines an AddHom
+    -- `pi_map f : ((i : _) → M i) →ₙ+ ((i : _) → N i)`
+    -- given by `pi_map f x i ≡ f i x`. This is `Pi.map` for `AddHom`s.
+    unfoldable pub pi_map {κ μ} :
+        {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ} ⦃cN : (a : ι) → Coded (N a)⦄
+        ⦃addM : (i : ι) → Add (M i)⦄ ⦃addN : (i : ι) → Add (N i)⦄ (g : (i : ι) → M i →ₙ+ N i)
+        → ((i : ι) → M i) →ₙ+ ((i : ι) → N i)
+    pi_map {M} g = pi λ i. comp (g i) (Pi.eval_add_hom M i)
+
+    pub pi_map_apply {κ μ} :
+        {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ} ⦃cN : (a : ι) → Coded (N a)⦄
+        ⦃addM : (i : ι) → Add (M i)⦄ ⦃addN : (i : ι) → Add (N i)⦄ (g : (i : ι) → M i →ₙ+ N i)
+        (x : (i : ι) → M i) (i : ι)
+        → ⟦ pi_map g ⟧ x i ≡ ⟦ g i ⟧ (x i)
+    unfolding pi pi_map DFunLike.coe Pi.eval_add_hom
+    pi_map_apply g x i = refl
+
+pub mod MulHom where
+  pub pi_map_apply {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ}
+      ⦃cN : (a : ι) → Coded (N a)⦄ ⦃mulM : (i : ι) → Mul (M i)⦄ ⦃mulN : (i : ι) → Mul (N i)⦄
+      (g : (i : ι) → M i →ₙ* N i) (x : (i : ι) → M i) (i : ι)
+      → ⟦ pi_map g ⟧ x i ≡ ⟦ g i ⟧ (x i)
+  unfolding DFunLike.coe pi pi_map Pi.eval_mul_hom
+  pi_map_apply g x i = refl
+
+pub mod Pi where
+  -- `Function.const` as a `MulHom`.
+  unfoldable pub const_mul_hom {ℓ κ} : (α : Type ℓ) (β : Type κ) ⦃mulβ : Mul β⦄ → β →ₙ* (α → β)
+  const_mul_hom α β = record {
+    to_fun = Function.const α;
+    map_mul'' = unfold Function.const in λ _ _. in_refl;
+  }
+
+  -- `Function.const` as an `AddHom`.
+  unfoldable pub const_add_hom {ℓ κ} : (α : Type ℓ) (β : Type κ) ⦃addβ : Add β⦄ → β →ₙ+ (α → β)
+  const_add_hom α β = record {
+    to_fun = Function.const α;
+    map_add'' = unfold Function.const in λ _ _. in_refl;
+  }
+
+  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ where
+    pub const_mul_hom_apply :
+        ⦃mulβ : Mul β⦄ (a : β) (b : α) → ⟦ const_mul_hom α β ⟧ a b ≡ Function.const α a b
+    unfolding DFunLike.coe Function.const const_mul_hom
+    const_mul_hom_apply a b = refl
+
+    pub const_add_hom_apply :
+        ⦃addβ : Add β⦄ (a : β) (b : α) → ⟦ const_add_hom α β ⟧ a b ≡ Function.const α a b
+    unfolding DFunLike.coe Function.const const_add_hom
+    const_add_hom_apply a b = refl
+
+pub mod MulHom where
+  -- The map sending a `MulHom` to its underlying function is itself a `MulHom`.
+  unfoldable pub coe_fn {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃sgβ : CommSemigroup β⦄
+      → (α →ₙ* β) →ₙ* (α → β)
+  coe_fn α β = record { to_fun = λ g. ⟦ g ⟧; map_mul'' = unfold DFunLike.coe in λ _ _. in_refl }
+
+pub mod AddHom where
+  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃addα : Add α⦄
+      ⦃sgβ : AddCommSemigroup β⦄ where
+    -- The map sending an `AddHom` to its underlying function is itself an `AddHom`.
+    unfoldable pub coe_fn : (α →ₙ+ β) →ₙ+ (α → β)
+    coe_fn = record { to_fun = λ g. ⟦ g ⟧; map_add'' = unfold DFunLike.coe in λ _ _. in_refl }
+
+    pub coe_fn_apply : (g : α →ₙ+ β) (a : α) → ⟦ coe_fn ⟧ g a ≡ ⟦ g ⟧ a
+    unfolding coe_fn DFunLike.coe
+    coe_fn_apply g a = refl
+
+pub mod MulHom where
+  pub coe_fn_apply {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃sgβ : CommSemigroup β⦄
+      (g : α →ₙ* β) (a : α)
+      → ⟦ coe_fn α β ⟧ g a ≡ ⟦ g ⟧ a
+  unfolding DFunLike.coe coe_fn
+  coe_fn_apply α β g a = refl
+
+  -- Semigroup homomorphism between the function spaces `I → α` and `I → β`, induced by a semigroup
+  -- homomorphism `f` between `α` and `β`.
+  unfoldable pub comp_left {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      (f : α →ₙ* β) (I : Type μ)
+      → (I → α) →ₙ* (I → β)
+  comp_left f I = record {
+    to_fun = ⟦ f ⟧ ∘◌;
+    map_mul'' = λ _ _. in_eq (fun_ext λ _. simp Root.map-mul);
+  }
+
+pub mod AddHom where
+  -- Additive semigroup homomorphism between the function spaces
+  -- `I → α` and `I → β`, induced by an additive semigroup homomorphism `f` between `α` and `β`
+  unfoldable pub comp_left {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      (f : α →ₙ+ β) (I : Type μ)
+      → (I → α) →ₙ+ (I → β)
+  comp_left f I = record {
+    to_fun = ⟦ f ⟧ ∘◌;
+    map_add'' = λ x y. in_eq (fun_ext λ i. Root.map-add f (x i) (y i));
+  }
+
+pub mod MulHom where
+  pub comp_left_apply {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄ ⦃mulβ : Mul β⦄
+      (f : α →ₙ* β) (I : Type μ) ⦃cI : Coded I⦄ (h : I → α) (a : I)
+      → ⟦ comp_left f I ⟧ h a ≡ (⟦ f ⟧ ∘ h) a
+  unfolding DFunLike.coe comp_left
+  comp_left_apply f I h a = refl
+
+pub mod AddHom where
+  pub comp_left_apply {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃addβ : Add β⦄
+      (f : α →ₙ+ β) (I : Type μ) ⦃cI : Coded I⦄ (h : I → α) (a : I)
+      → ⟦ comp_left f I ⟧ h a ≡ (⟦ f ⟧ ∘ h) a
+  unfolding comp_left DFunLike.coe
+  comp_left_apply f I h a = refl
+
+pub mod MonoidHom where
+  -- A family of monoid homomorphisms `f a : γ →* β a` defines a monoid homomorphism
+  -- `pi f : γ →* ((a : _) → β a)` given by `pi f x b ≡ f b x`.
+  unfoldable pub pi {ℓ κ μ} :
+      {I : Type ℓ} {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃mof : (i : I) → MulOneClass (f i)⦄
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃moγ : MulOneClass γ⦄ (g : (i : I) → γ →* f i)
+      → γ →* ((i : I) → f i)
+  pi {I} g = record {
+    to_one_hom = record {
+      to_fun = λ x i. ⟦ g i ⟧ x;
+      map_one'' = in_eq (fun_ext λ i. map-one (g i));
+    };
+    map_mul'' = unfold DFunLike.coe MulHom.pi in (MulHom.pi λ (i : I). to_mul_hom (g i)).map_mul'';
+  }
+
+pub mod AddMonoidHom where
+  -- A family of additive monoid homomorphisms `f a : γ →+ β a` defines a monoid homomorphism
+  -- `pi f : γ →+ ((a : _) → β a)` given by `pi f x b ≡ f b x`.
+  unfoldable pub pi {ℓ κ μ} :
+      {I : Type ℓ} {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃azf : (i : I) → AddZeroClass (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃azγ : AddZeroClass γ⦄
+      (g : (i : I) → γ →+ f i)
+      → γ →+ ((i : I) → f i)
+  pi {I} g = record {
+    to_zero_hom = record {
+      to_fun = λ x i. ⟦ g i ⟧ x;
+      map_zero'' = in_eq (fun_ext λ i. map-zero (g i));
+    };
+    map_add'' = unfold AddHom.pi DFunLike.coe in (AddHom.pi λ (i : I). to_add_hom (g i)).map_add'';
+  }
+
+pub mod MonoidHom where
+  pub pi_apply {ℓ κ μ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃mof : (i : I) → MulOneClass (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃moγ : MulOneClass γ⦄
+      (g : (i : I) → γ →* f i) (x : γ) (i : I)
+      → ⟦ pi g ⟧ x i ≡ ⟦ g i ⟧ x
+  unfolding DFunLike.coe pi
+  pi_apply g x i = refl
+
+pub mod AddMonoidHom where
+  mod _ {ℓ κ μ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃azf : (i : I) → AddZeroClass (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ where
+    pub pi_apply :
+        ⦃azγ : AddZeroClass γ⦄ (g : (i : I) → γ →+ f i) (x : γ) (i : I) → ⟦ pi g ⟧ x i ≡ ⟦ g i ⟧ x
+    unfolding pi DFunLike.coe
+    pi_apply g x i = refl
+
+    pub pi-Injective :
+        ⦃neI : Nonempty I⦄ ⦃azγ : AddZeroClass γ⦄ (g : (i : I) → γ →+ f i)
+        (hg : (i : I) → Injective ⟦ g i ⟧)
+        → Injective ⟦ pi g ⟧
+    unfolding AddHom.pi pi DFunLike.coe
+    pi-Injective g hg = AddHom.pi-Injective (λ i. to_add_hom (g i)) hg
+
+pub mod MonoidHom where
+  pub pi-Injective {ℓ κ μ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃mof : (i : I) → MulOneClass (f i)⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃neI : Nonempty I⦄
+      ⦃moγ : MulOneClass γ⦄ (g : (i : I) → γ →* f i) (hg : (i : I) → Injective ⟦ g i ⟧)
+      → Injective ⟦ pi g ⟧
+  unfolding DFunLike.coe pi MulHom.pi
+  pi-Injective g hg = MulHom.pi-Injective (λ i. to_mul_hom (g i)) hg
+
+pub mod Pi where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ (f : I → Type κ) ⦃cf : (a : I) → Coded (f a)⦄ where
+    -- Evaluation of functions into an indexed collection of monoids at a point is a monoid
+    -- homomorphism. This is evaluation at `i` as a monoid homomorphism.
+    unfoldable pub eval_monoid_hom :
+        ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I) → ((i : I) → f i) →* f i
+    eval_monoid_hom i = record {
+      to_one_hom = record { to_fun = λ g. g i; map_one'' = in_eq (one_apply {M = f} i) };
+      map_mul'' = λ x x'. in_eq (mul_apply x x' i);
     }
 
-    instance abbrev pub add_comm_magma :
-        ⦃acmf : (i : I) → AddCommMagma (f i)⦄ → AddCommMagma ((i : I) → f i)
-    add_comm_magma = record {
-      to_add = has_add;
-      add_comm' = unfold law in λ x x'. in_eq (fun_ext λ x''. add_comm (x x'') (x' x''));
+    -- Evaluation of functions into an indexed collection of additive
+    -- monoids at a point is an additive monoid homomorphism. This is `Function.eval i` as an
+    -- `AddMonoidHom`.
+    unfoldable pub eval_add_monoid_hom :
+        ⦃azf : (i : I) → AddZeroClass (f i)⦄ (i : I) → ((i : I) → f i) →+ f i
+    eval_add_monoid_hom i = record {
+      to_zero_hom = record { to_fun = λ g. g i; map_zero'' = in_eq (zero_apply {M = f} i) };
+      map_add'' = λ x x'. in_eq (add_apply x x' i);
     }
 
-    instance abbrev pub semigroup : ⦃sgf : (i : I) → Semigroup (f i)⦄ → Semigroup ((i : I) → f i)
-    semigroup = record {
-      to_mul = has_mul;
-      mul_assoc' = unfold law in λ a b c. in_eq (fun_ext λ x. mul_assoc (a x) (b x) (c x));
+    pub eval_monoid_hom_apply : ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I) (g : (i : I) → f i)
+        → ⟦ eval_monoid_hom i ⟧ g ≡ g i
+    unfolding DFunLike.coe eval_monoid_hom
+    eval_monoid_hom_apply i g = refl
+
+    pub eval_add_monoid_hom_apply : ⦃azf : (i : I) → AddZeroClass (f i)⦄ (i : I) (g : (i : I) → f i)
+        → ⟦ eval_add_monoid_hom i ⟧ g ≡ g i
+    unfolding DFunLike.coe eval_add_monoid_hom
+    eval_add_monoid_hom_apply i g = refl
+
+    pub coe-eval_monoid_hom :
+        ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I) → ⟦ eval_monoid_hom i ⟧ ≡ Function.eval i
+    unfolding DFunLike.coe eval_monoid_hom
+    coe-eval_monoid_hom i = refl
+
+pub mod MonoidHom where
+  -- A family of monoid homomorphisms `f i : M i →* N i` defines a monoid homomorphism
+  -- `pi_map f : ((i : _) → M i) →* ((i : _) → N i)`
+  -- given by `pi_map f x i ≡ f i x`. This is `Pi.map` for `MonoidHom`s.
+  unfoldable pub pi_map {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ}
+      ⦃cN : (a : ι) → Coded (N a)⦄ ⦃moM : (i : ι) → MulOneClass (M i)⦄
+      ⦃moN : (i : ι) → MulOneClass (N i)⦄ (g : (i : ι) → M i →* N i)
+      → ((i : ι) → M i) →* ((i : ι) → N i)
+  pi_map {M} g = pi λ i. comp (g i) (Pi.eval_monoid_hom M i)
+
+pub mod AddMonoidHom where
+  -- A family of additive monoid homomorphisms `f i : M i →+ N i` defines an additive monoid
+  -- homomorphism  `pi_map f : ((i : _) → M i) →+ ((i : _) → N i)`
+  -- given by `pi_map f x i ≡ f i x`. This is `Pi.map` for `AddMonoidHom`s.
+  unfoldable pub pi_map {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ}
+      ⦃cN : (a : ι) → Coded (N a)⦄ ⦃azM : (i : ι) → AddZeroClass (M i)⦄
+      ⦃azN : (i : ι) → AddZeroClass (N i)⦄ (g : (i : ι) → M i →+ N i)
+      → ((i : ι) → M i) →+ ((i : ι) → N i)
+  pi_map {M} g = pi λ i. comp (g i) (Pi.eval_add_monoid_hom M i)
+
+pub mod MonoidHom where
+  pub pi_map_apply {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ}
+      ⦃cN : (a : ι) → Coded (N a)⦄ ⦃moM : (i : ι) → MulOneClass (M i)⦄
+      ⦃moN : (i : ι) → MulOneClass (N i)⦄ (g : (i : ι) → M i →* N i) (x : (i : ι) → M i) (i : ι)
+      → ⟦ pi_map g ⟧ x i ≡ ⟦ g i ⟧ (x i)
+  unfolding DFunLike.coe pi pi_map Pi.eval_monoid_hom
+  pi_map_apply g x i = refl
+
+pub mod AddMonoidHom where
+  pub pi_map_apply {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ {N : ι → Type μ}
+      ⦃cN : (a : ι) → Coded (N a)⦄ ⦃azM : (i : ι) → AddZeroClass (M i)⦄
+      ⦃azN : (i : ι) → AddZeroClass (N i)⦄ (g : (i : ι) → M i →+ N i) (x : (i : ι) → M i) (i : ι)
+      → ⟦ pi_map g ⟧ x i ≡ ⟦ g i ⟧ (x i)
+  unfolding pi pi_map DFunLike.coe Pi.eval_add_monoid_hom
+  pi_map_apply g x i = refl
+
+pub mod Pi where
+  -- `Function.const` as a `MonoidHom`.
+  unfoldable pub const_monoid_hom {ℓ κ} :
+      (α : Type ℓ) (β : Type κ) ⦃cβ : Coded β⦄ ⦃moβ : MulOneClass β⦄ → β →* (α → β)
+  unfolding Function.const
+  const_monoid_hom α β = record {
+    to_one_hom = record { to_fun = Function.const α; map_one'' = in_refl };
+    map_mul'' = λ _ _. in_refl;
+  }
+
+  pub const_monoid_hom_apply {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃moβ : MulOneClass β⦄ (a : β) (b : α)
+      → ⟦ const_monoid_hom α β ⟧ a b ≡ Function.const α a b
+  unfolding DFunLike.coe Function.const const_monoid_hom
+  const_monoid_hom_apply α β a b = refl
+
+  -- `Function.const` as an `AddMonoidHom`.
+  unfoldable pub const_add_monoid_hom {ℓ κ} :
+      (α : Type ℓ) (β : Type κ) ⦃cβ : Coded β⦄ ⦃azβ : AddZeroClass β⦄ → β →+ (α → β)
+  unfolding Function.const
+  const_add_monoid_hom α β = record {
+    to_zero_hom = record { to_fun = Function.const α; map_zero'' = in_refl };
+    map_add'' = λ _ _. in_refl;
+  }
+
+  pub const_add_monoid_hom_apply {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃azβ : AddZeroClass β⦄ (a : β) (b : α)
+      → ⟦ const_add_monoid_hom α β ⟧ a b ≡ Function.const α a b
+  unfolding DFunLike.coe Function.const const_add_monoid_hom
+  const_add_monoid_hom_apply α β a b = refl
+
+pub mod MonoidHom where
+  -- The map sending a `MonoidHom` to its underlying function is itself a `MonoidHom`.
+  --
+  -- See also `MonoidHom.eval`.
+  unfoldable pub coe_fn {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃moα : MulOneClass α⦄
+      ⦃mβ : CommMonoid β⦄
+      → (α →* β) →* (α → β)
+  coe_fn α β = record {
+    to_one_hom = record { to_fun = λ g. ⟦ g ⟧; map_one'' = unfold DFunLike.coe in in_refl };
+    map_mul'' = unfold DFunLike.coe in λ _ _. in_refl;
+  }
+
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
+      ⦃mβ : AddCommMonoid β⦄ where
+    -- The map sending an `AddMonoidHom` to its underlying function is itself an `AddMonoidHom`.
+    --
+    -- See also `AddMonoidHom.eval`.
+    unfoldable pub coe_fn : (α →+ β) →+ (α → β)
+    coe_fn = record {
+      to_zero_hom = record { to_fun = λ g. ⟦ g ⟧; map_zero'' = unfold DFunLike.coe in in_refl };
+      map_add'' = unfold DFunLike.coe in λ _ _. in_refl;
     }
 
-    instance abbrev pub add_semigroup :
-        ⦃sgf : (i : I) → AddSemigroup (f i)⦄ → AddSemigroup ((i : I) → f i)
-    add_semigroup = record {
-      to_add = has_add;
-      add_assoc' = unfold law in λ a b c. in_eq (fun_ext λ x. add_assoc (a x) (b x) (c x));
-    }
+    pub coe_fn_apply : (g : α →+ β) (a : α) → ⟦ coe_fn ⟧ g a ≡ ⟦ g ⟧ a
+    unfolding coe_fn DFunLike.coe
+    coe_fn_apply g a = refl
 
-    instance abbrev pub comm_semigroup :
-        ⦃sgf : (i : I) → CommSemigroup (f i)⦄ → CommSemigroup ((i : I) → f i)
-    comm_semigroup = record { to_semigroup = semigroup; mul_comm' = (comm_magma).mul_comm' }
+pub mod MonoidHom where
+  pub coe_fn_apply {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃moα : MulOneClass α⦄
+      ⦃mβ : CommMonoid β⦄ (g : α →* β) (a : α)
+      → ⟦ coe_fn α β ⟧ g a ≡ ⟦ g ⟧ a
+  unfolding DFunLike.coe coe_fn
+  coe_fn_apply α β g a = refl
 
-    instance abbrev pub add_comm_semigroup :
-        ⦃sgf : (i : I) → AddCommSemigroup (f i)⦄ → AddCommSemigroup ((i : I) → f i)
-    add_comm_semigroup = record {
-      to_add_semigroup = add_semigroup;
-      add_comm' = (add_comm_magma).add_comm';
-    }
+  -- Monoid homomorphism between the function spaces `I → α` and `I → β`, induced by a monoid
+  -- homomorphism `f` between `α` and `β`.
+  unfoldable pub comp_left {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃moα : MulOneClass α⦄
+      ⦃moβ : MulOneClass β⦄ (f : α →* β) (I : Type μ)
+      → (I → α) →* (I → β)
+  comp_left f I = record {
+    to_one_hom = record { to_fun = ⟦ f ⟧ ∘◌; map_one'' = in_eq (fun_ext λ _. simp Root.map-one) };
+    map_mul'' = λ _ _. in_eq (fun_ext λ _. simp Root.map-mul);
+  }
 
-    instance abbrev pub mul_one_class :
-        ⦃mof : (i : I) → MulOneClass (f i)⦄ → MulOneClass ((i : I) → f i)
-    mul_one_class = record {
-      to_one = has_one;
-      to_mul = has_mul;
-      one_mul' = unfold law in λ a. in_eq (fun_ext λ x. one-mul (a x));
-      mul_one' = unfold law in λ a. in_eq (fun_ext λ x. mul-one (a x));
-    }
+pub mod AddMonoidHom where
+  -- Additive monoid homomorphism between the function spaces `I → α` and `I → β`, induced by an
+  -- additive monoid homomorphism `f` between `α` and `β`
+  unfoldable pub comp_left {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
+      ⦃azβ : AddZeroClass β⦄ (f : α →+ β) (I : Type μ)
+      → (I → α) →+ (I → β)
+  comp_left f I = record {
+    to_zero_hom = record { to_fun = ⟦ f ⟧ ∘◌; map_zero'' = in_eq (fun_ext λ a. Root.map-zero f) };
+    map_add'' = λ x y. in_eq (fun_ext λ a. Root.map-add f (x a) (y a));
+  }
 
-    instance abbrev pub add_zero_class :
-        ⦃azf : (i : I) → AddZeroClass (f i)⦄ → AddZeroClass ((i : I) → f i)
-    add_zero_class = record {
-      to_zero = has_zero;
-      to_add = has_add;
-      zero_add' = unfold law in λ a. in_eq (fun_ext λ x. zero-add (a x));
-      add_zero' = unfold law in λ a. in_eq (fun_ext λ x. add-zero (a x));
-    }
+pub mod MonoidHom where
+  pub comp_left_apply {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃moα : MulOneClass α⦄
+      ⦃moβ : MulOneClass β⦄ (f : α →* β) (I : Type μ) ⦃cI : Coded I⦄ (h : I → α) (a : I)
+      → ⟦ comp_left f I ⟧ h a ≡ (⟦ f ⟧ ∘ h) a
+  unfolding DFunLike.coe comp_left
+  comp_left_apply f I h a = refl
 
+pub mod AddMonoidHom where
+  pub comp_left_apply {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃azα : AddZeroClass α⦄
+      ⦃azβ : AddZeroClass β⦄ (f : α →+ β) (I : Type μ) ⦃cI : Coded I⦄ (h : I → α) (a : I)
+      → ⟦ comp_left f I ⟧ h a ≡ (⟦ f ⟧ ∘ h) a
+  unfolding comp_left DFunLike.coe
+  comp_left_apply f I h a = refl
+
+pub mod OneHom where
+  -- The one-preserving homomorphism including a single value
+  -- into a dependent family of values, as functions supported at a point.
+  --
+  -- This is the `OneHom` version of `Pi.mul_single`.
+  unfoldable pub mul_single {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ (f : I → Type κ) ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+      ⦃onef : (i : I) → One (f i)⦄ (i : I)
+      → OneHom (f i) ((i : I) → f i)
+  mul_single f i = record {
+    to_fun = Pi.mul_single {M = f} i;
+    map_one'' = in_eq (Pi.mul_single-one i);
+  }
+
+pub mod ZeroHom where
+  mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ where
+    -- The zero-preserving homomorphism including a single value into a dependent family of values,
+    -- as functions supported at a point.
+    --
+    -- This is the `ZeroHom` version of `Pi.single`.
+    unfoldable pub single {κ} :
+        (f : I → Type κ) ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+        ⦃zerof : (i : I) → Zero (f i)⦄ (i : I)
+        → ZeroHom (f i) ((i : I) → f i)
+    single f i = record { to_fun = Pi.single {M = f} i; map_zero'' = in_eq (Pi.single-zero i) }
+
+    pub single_apply {κ} :
+        {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+        ⦃zerof : (i : I) → Zero (f i)⦄ (i : I) (x : f i)
+        → ⟦ single f i ⟧ x ≡ Pi.single i x
+    unfolding DFunLike.coe Pi.single single
+    single_apply i x = refl
+
+pub mod OneHom where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃dI : DecidableEq I⦄ ⦃onef : (i : I) → One (f i)⦄ (i : I) where
+    pub mul_single_apply : (x : f i) → ⟦ mul_single f i ⟧ x ≡ Pi.mul_single i x
+    unfolding DFunLike.coe mul_single Pi.mul_single
+    mul_single_apply x = refl
+
+    pub coe-mul_single : ⟦ mul_single f i ⟧ ≡ Pi.mul_single i
+    unfolding DFunLike.coe mul_single Pi.mul_single
+    coe-mul_single = refl
+
+pub mod ZeroHom where
+  pub coe-single {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+      ⦃zerof : (i : I) → Zero (f i)⦄ (i : I)
+      → ⟦ single f i ⟧ ≡ Pi.single i
+  unfolding DFunLike.coe Pi.single single
+  coe-single i = refl
+
+pub mod MonoidHom where
+  -- The monoid homomorphism including a single monoid into a dependent family of monoids, as
+  -- functions supported at a point.
+  --
+  -- This is the `MonoidHom` version of `Pi.mul_single`.
+  unfoldable pub mul_single {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ (f : I → Type κ) ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+      ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I)
+      → f i →* ((i : I) → f i)
+  mul_single f i = record {
+    to_one_hom = OneHom.mul_single f i;
+    map_mul'' =
+        unfold OneHom.mul_single in
+        recode (Pi.mul_single-op₂ {N = f} (λ _ x₁ x₂. x₁ * x₂) (λ _. one-mul 𝟙) i);
+  }
+
+pub mod AddMonoidHom where
+  -- The additive monoid homomorphism including a single additive monoid into a dependent family
+  -- of additive monoids, as functions supported at a point.
+  --
+  -- This is the `AddMonoidHom` version of `Pi.single`.
+  unfoldable pub single {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ (f : I → Type κ) ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+      ⦃azf : (i : I) → AddZeroClass (f i)⦄ (i : I)
+      → f i →+ ((i : I) → f i)
+  single f i = record {
+    to_zero_hom = ZeroHom.single f i;
+    map_add'' =
+        unfold ZeroHom.single in
+        recode (Pi.single-op₂ {N = f} (λ _ x₁ x₂. x₁ + x₂) (λ _. zero-add 𝟘) i);
+  }
+
+pub mod MonoidHom where
+  pub mul_single_apply {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+      ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I) (x : f i)
+      → ⟦ mul_single f i ⟧ x ≡ Pi.mul_single i x
+  unfolding DFunLike.coe mul_single OneHom.mul_single Pi.mul_single
+  mul_single_apply i x = refl
+
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃dI : DecidableEq I⦄ ⦃azf : (i : I) → AddZeroClass (f i)⦄ (i : I) where
+    pub single_apply : (x : f i) → ⟦ single f i ⟧ x ≡ Pi.single i x
+    unfolding single DFunLike.coe Pi.single ZeroHom.single
+    single_apply x = refl
+
+    pub coe-single : ⟦ single f i ⟧ ≡ Pi.single i
+    unfolding single DFunLike.coe Pi.single ZeroHom.single
+    coe-single = refl
+
+pub mod MonoidHom where
+  pub coe-mul_single {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ ⦃dI : DecidableEq I⦄
+      ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I)
+      → ⟦ mul_single f i ⟧ ≡ Pi.mul_single i
+  unfolding DFunLike.coe mul_single OneHom.mul_single Pi.mul_single
+  coe-mul_single i = refl
+
+pub mod Pi where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃dI : DecidableEq I⦄ where
+    pub mul_single-sup :
+        ⦃lf : (i : I) → SemilatticeSup (f i)⦄ ⦃onef : (i : I) → One (f i)⦄ (i : I) (x y : f i)
+        → mul_single {M = f} i (x ⊔ y) ≡ mul_single i x ⊔ mul_single i y
+    unfolding mul_single
+    mul_single-sup i x y = Function.update-sup 𝟙 i x y
+
+    pub single-sup :
+        ⦃lf : (i : I) → SemilatticeSup (f i)⦄ ⦃zerof : (i : I) → Zero (f i)⦄ (i : I) (x y : f i)
+        → single {M = f} i (x ⊔ y) ≡ single i x ⊔ single i y
+    unfolding single
+    single-sup i x y = Function.update-sup 𝟘 i x y
+
+    pub single-inf :
+        ⦃lf : (i : I) → SemilatticeInf (f i)⦄ ⦃zerof : (i : I) → Zero (f i)⦄ (i : I) (x y : f i)
+        → single {M = f} i (x ⊓ y) ≡ single i x ⊓ single i y
+    unfolding single
+    single-inf i x y = Function.update-inf 𝟘 i x y
+
+    pub mul_single-inf :
+        ⦃lf : (i : I) → SemilatticeInf (f i)⦄ ⦃onef : (i : I) → One (f i)⦄ (i : I) (x y : f i)
+        → mul_single {M = f} i (x ⊓ y) ≡ mul_single i x ⊓ mul_single i y
+    unfolding mul_single
+    mul_single-inf i x y = Function.update-inf 𝟙 i x y
+
+    pub mul_single-mul : ⦃mof : (i : I) → MulOneClass (f i)⦄ (i : I) (x y : f i)
+        → mul_single {M = f} i (x * y) ≡ mul_single {M = f} i x * mul_single {M = f} i y
+    unfolding DFunLike.coe MonoidHom.mul_single OneHom.mul_single
+    mul_single-mul i x y = MonoidHom.map-mul (MonoidHom.mul_single f i) x y
+
+    pub single-add : ⦃azf : (i : I) → AddZeroClass (f i)⦄ (i : I) (x y : f i)
+        → single {M = f} i (x + y) ≡ single i x + single i y
+    unfolding AddMonoidHom.single DFunLike.coe ZeroHom.single
+    single-add i x y = AddMonoidHom.map-add (AddMonoidHom.single f i) x y
+
+    pub single-neg :
+        ⦃gf : (i : I) → AddGroup (f i)⦄ (i : I) (x : f i) → single {M = f} i (- x) ≡ - single i x
+    unfolding AddMonoidHom.single DFunLike.coe ZeroHom.single
+    single-neg i x = AddMonoidHom.map-neg (AddMonoidHom.single f i) x
+
+    pub mul_single-inv : ⦃gf : (i : I) → Group (f i)⦄ (i : I) (x : f i)
+        → mul_single {M = f} i (x ⁻¹) ≡ (mul_single i x) ⁻¹
+    unfolding DFunLike.coe MonoidHom.mul_single OneHom.mul_single
+    mul_single-inv i x = MonoidHom.map-inv (MonoidHom.mul_single f i) x
+
+    pub single-sub : ⦃gf : (i : I) → AddGroup (f i)⦄ (i : I) (x y : f i)
+        → single {M = f} i (x - y) ≡ single i x - single i y
+    unfolding AddMonoidHom.single DFunLike.coe ZeroHom.single
+    single-sub i x y = AddMonoidHom.map-sub (AddMonoidHom.single f i) x y
+
+    pub mul_single-div : ⦃gf : (i : I) → Group (f i)⦄ (i : I) (x y : f i)
+        → mul_single {M = f} i (x / y) ≡ mul_single i x / mul_single i y
+    unfolding DFunLike.coe MonoidHom.mul_single OneHom.mul_single
+    mul_single-div i x y = MonoidHom.map-div (MonoidHom.mul_single f i) x y
+
+    pub mul_single-pow : ⦃mf : (i : I) → Monoid (f i)⦄ (i : I) (x : f i) (n : ℕ)
+        → mul_single {M = f} i (x ^ n) ≡ mul_single i x ^ n
+    unfolding DFunLike.coe MonoidHom.mul_single OneHom.mul_single
+    mul_single-pow i x n = MonoidHom.map-pow (MonoidHom.mul_single f i) x n
+
+    pub single-nsmul : ⦃mf : (i : I) → AddMonoid (f i)⦄ (i : I) (x : f i) (n : ℕ)
+        → single {M = f} i (n • x) ≡ n • single i x
+    unfolding AddMonoidHom.single DFunLike.coe ZeroHom.single
+    single-nsmul i x n = AddMonoidHom.map-nsmul (AddMonoidHom.single f i) n x
+
+    pub single-zsmul : ⦃gf : (i : I) → AddGroup (f i)⦄ (i : I) (x : f i) (n : ℤ)
+        → single {M = f} i (n • x) ≡ n • single i x
+    unfolding AddMonoidHom.single DFunLike.coe ZeroHom.single
+    single-zsmul i x n = AddMonoidHom.map-zsmul (AddMonoidHom.single f i) n x
+
+    pub mul_single-zpow : ⦃gf : (i : I) → Group (f i)⦄ (i : I) (x : f i) (n : ℤ)
+        → mul_single {M = f} i (x ^ n) ≡ mul_single i x ^ n
+    unfolding DFunLike.coe MonoidHom.mul_single OneHom.mul_single
+    mul_single-zpow i x n = MonoidHom.map-zpow (MonoidHom.mul_single f i) x n
+
+    -- The injection into a pi group at different indices commutes.
+    --
+    -- For injections of commuting elements at the same index, see `Commute.map`
+    pub mul_single-Commute : ⦃mof : (i : I) → MulOneClass (f i)⦄
+        → Pairwise λ (i j : I).
+          ∀₂ᵖ λ (x : f i) (y : f j). Commuteᵖ (mul_single i x) (mul_single {M = f} j y)
+    unfolding Commuteᵖ SemiconjByᵖ
+    mul_single-Commute = Pairwise.fold λ i j hij. in_all₂ λ x y. in_eq (
+        fun_ext λ k. out_eq (
+          by_em (i ≡ k)
+            (λ e. in_eq (rw (mul_single-eq_of_ne' (λ q. hij (e ∙ sym q)) y, mul-one, one-mul)))
+            λ n. in_eq (rw (mul_single-eq_of_ne' n x, one-mul, mul-one))))
+
+    -- The injection into an additive pi group at different indices commutes.
+    --
+    -- For injections of commuting elements at the same index, see `AddCommute.map`
+    pub single-AddCommute : ⦃azf : (i : I) → AddZeroClass (f i)⦄
+        → Pairwise
+            λ (i j : I). ∀₂ᵖ λ (x : f i) (y : f j). AddCommuteᵖ (single i x) (single {M = f} j y)
+    unfolding AddCommuteᵖ AddSemiconjByᵖ Pairwiseᵖ ∀ᵖ ◌≡ᵖ◌
+    single-AddCommute = enc go
+      where
+        go : (i j : I)
+            → i ≢ j
+            → (x : f i) (y : f j) → single {M = f} i x + single j y ≡ single j y + single i x
+        go i j hij x y = fun_ext λ k.
+            by_em (k ≡ i)
+              (λ e. rw (single-eq_of_ne (λ e2. hij (sym e ∙ e2)) y, add-zero, zero-add) refl)
+              λ n. rw (single-eq_of_ne n x, zero-add, add-zero) refl
+
+    -- The injection into a pi group with the same values commutes.
+    pub mul_single_apply_Commute : ⦃mof : (i : I) → MulOneClass (f i)⦄ (x : (i : I) → f i) (i j : I)
+        → Commute (mul_single i (x i)) (mul_single {M = f} j (x j))
+    unfolding Commuteᵖ Pairwiseᵖ SemiconjByᵖ
+    mul_single_apply_Commute x i j =
+        or_elim (Decidable.eq-or-ne i j)
+          (λ e. subst (λ k. Commute (mul_single i (x i)) (mul_single k (x k))) e in_refl)
+          λ hij. mul_single-Commute ⬝ i ⬝ j ⬝ enc hij ⬝ x i ⬝ x j
+
+    -- The injection into an additive pi group with the same values commutes.
+    pub single_apply_AddCommute : ⦃azf : (i : I) → AddZeroClass (f i)⦄ (x : (i : I) → f i) (i j : I)
+        → AddCommute (single i (x i)) (single {M = f} j (x j))
+    unfolding AddCommuteᵖ AddSemiconjByᵖ single
+    single_apply_AddCommute x i j =
+        or_elim (Decidable.eq-or-ne i j)
+          (λ e. subst (λ j'. AddCommute (single i (x i)) (single j' (x j'))) e in_refl)
+          λ n. in_eq (
+            fun_ext λ k.
+              by_em (k ≡ i)
+                (λ e. rw (single-eq_of_ne (λ e2. n (sym e ∙ e2)) (x j), add-zero, zero-add) refl)
+                λ m. rw (single-eq_of_ne m (x i), zero-add, add-zero) refl)
+
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ (i : I)
+      ⦃dI : DecidableEq I⦄ where
+    pub update-eq-div-mul-mul_single : ⦃gf : (i : I) → Group (f i)⦄ (g : (i : I) → f i) (x : f i)
+        → Function.update g i x ≡ g / mul_single i (g i) * mul_single i x
+    update-eq-div-mul-mul_single g x = fun_ext λ j.
+        or_elim (eq-or-ne i j)
+          (λ e.
+            subst (λ j. Function.update g i x j ≡ (g / mul_single i (g i) * mul_single i x) j) e
+              (rw (mul_apply {ι = I} {M = f}, div_apply {ι = I} {G = f}, mul_single-eq_same,
+                mul_single-eq_same {ι = I} {M = f}, Function.update_self {α = I} {β = f},
+                div_self' {G = f i}, one-mul {M = f i})))
+          λ h. rw (mul_apply {ι = I} {M = f}, div_apply {ι = I} {G = f},
+            mul_single-eq_of_ne λ e. h (sym e), mul_single-eq_of_ne {ι = I} {M = f} λ e. h (sym e),
+            Function.update_of_ne {α = I} {β = f} λ e. h (sym e), div-one {G = f j},
+            mul-one {M = f j})
+
+    pub update-eq-sub-add-single : ⦃gf : (i : I) → AddGroup (f i)⦄ (g : (i : I) → f i) (x : f i)
+        → Function.update g i x ≡ g - single i (g i) + single i x
+    update-eq-sub-add-single g x = fun_ext λ j.
+        or_elim (eq-or-ne i j)
+          (λ e.
+            subst (λ j. Function.update g i x j ≡ (g - single i (g i) + single i x) j) e
+              (rw (add_apply {ι = I} {M = f}, sub_apply {ι = I} {G = f}, single-eq_same,
+                single-eq_same {ι = I} {M = f}, Function.update_self {α = I} {β = f},
+                sub_self {G = f i}, zero-add {M = f i})))
+          λ h. rw (add_apply {ι = I} {M = f}, sub_apply {ι = I} {G = f},
+            single-eq_of_ne λ e. h (sym e), single-eq_of_ne {ι = I} {M = f} λ e. h (sym e),
+            Function.update_of_ne {α = I} {β = f} λ e. h (sym e), sub-zero {G = f j},
+            add-zero {M = f j})
+
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃dI : DecidableEq I⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub mul_single-mul-mul_single-eq-mul_single-mul-mul_single :
+        ⦃mM : CommMonoid M⦄ {k l m n : I} {u v : M} (hu : u ≢ 𝟙) (hv : v ≢ 𝟙)
+        → mul_single k u * mul_single l v ≡ mul_single m u * mul_single n v
+          ↔ k ≡ m × l ≡ n ∨₁ u ≡ v × (k ≡ n × l ≡ m) ∨₁ u * v ≡ 𝟙 × (k ≡ l × m ≡ n)
+    mul_single-mul-mul_single-eq-mul_single-mul-mul_single {k} {l} {m} {n} hu hv =
+        (λ h.
+            let ev = λ (p : I).
+              rw (mul_apply {M = λ _. M} _ _ p, mul_apply {M = λ _. M} _ _ p) at (fun_ext⁻ h p) in
+            by_em (k ≡ m)
+              (λ e.
+                by_em (l ≡ n) (λ y. or_inl (e, y))
+                  λ nln.
+                    by_em (l ≡ k)
+                      (λ lk. absurd (hv (sym (
+                          simp (ne λ z. nln (lk ∙ sym z), ne λ z. nln (sym z),
+                              ne λ z. nln (lk ∙ e ∙ sym z), sa, one-mul)
+                            at (ev n)))))
+                      λ nlk. absurd (hv
+                          (simp (ne nlk, ne λ z. nlk (z ∙ sym e), ne nln, sa, one-mul) at (ev l))))
+              λ nkm.
+                by_em (k ≡ l)
+                  (λ kl.
+                    by_em (k ≡ n)
+                      (λ kn. absurd (hu (sym (
+                          simp (ne λ z. nkm (sym z), ne λ z. nkm (kl ∙ sym z),
+                              ne λ z. nkm (kn ∙ sym z), sa, one-mul, mul-one)
+                            at (ev m)))))
+                      λ nkn. or_inr (
+                        or_inr
+                          (simp (ne λ z. nkm (kl ∙ z), ne λ z. nkn (kl ∙ z), sa, one-mul) at
+                              (rw kl at (ev k)),
+                            (kl,
+                            by_em (m ≡ n) (λ y. y)
+                              λ nmn. absurd (hu (sym (
+                                  simp (ne λ z. nkm (sym z), ne λ z. nkm (kl ∙ sym z), ne nmn, sa,
+                                      one-mul, mul-one)
+                                    at (ev m))))))))
+                  λ nkl.
+                    by_em (k ≡ n)
+                      (λ kn. or_inr (
+                        or_inl
+                          (simp (ne λ z. nkl (kn ∙ z), ne λ z. nkm (kn ∙ z), sa, one-mul, mul-one)
+                              at (rw kn at (ev k)),
+                            (kn,
+                            by_em (l ≡ m) (λ y. y)
+                              λ nlm. absurd (hu (sym (
+                                  simp (ne λ z. nkm (sym z), ne λ z. nlm (sym z),
+                                      ne λ z. nkm (kn ∙ sym z), sa, one-mul, mul-one)
+                                    at (ev m))))))))
+                      λ nkn.
+                        absurd (hu (simp (ne nkl, ne nkm, ne nkn, sa, one-mul, mul-one) at (ev k))),
+          λ h.
+            or_elim h (λ (a, b). rw (a, b) refl)
+              λ h.
+                or_elim h
+                  (λ (e, (a, b)).
+                    rw (e, a, b)
+                      (fun_ext λ i. rw (mul_apply, mul_apply {M = λ _. M}) (mul_comm _ _)))
+                  λ (e, (a, b)).
+                    rw (a, b, ← mul_single-mul l, ← mul_single-mul {f = λ _. M} n, e,
+                        mul_single-one, mul_single-one)
+                      refl)
+      where
+        ne : {a b : I} → a ≢ b → (x : M) → mul_single {M = λ _. M} b x a ≡ 𝟙
+        ne h = mul_single-eq_of_ne h
+
+        sa : (a : I) (x : M) → mul_single {M = λ _. M} a x a ≡ x
+        sa = mul_single-eq_same
+
+    pub single-add-single-eq-single-add-single :
+        ⦃mM : AddCommMonoid M⦄ {k l m n : I} {u v : M} (hu : u ≢ 𝟘) (hv : v ≢ 𝟘)
+        → single₁ k u + single₁ l v ≡ single₁ m u + single₁ n v
+          ↔ k ≡ m × l ≡ n ∨₁ u ≡ v × (k ≡ n × l ≡ m) ∨₁ u + v ≡ 𝟘 × (k ≡ l × m ≡ n)
+    single-add-single-eq-single-add-single {k} {l} {m} {n} {u} {v} hu hv =
+        (λ h.
+            by_em (k ≡ m)
+              (λ km. or_inl (km,
+                by_em (l ≡ n) (λ x. x)
+                  λ ln.
+                    by_em (l ≡ k)
+                      (λ lk. absurd (hv (sym (
+                          simp (s0 k n λ e. ln (lk ∙ sym e), s0 l n λ e. ln (sym e),
+                              s0 m n λ e. ln (lk ∙ km ∙ sym e), s2 n n refl, zero-add)
+                            at (ev h n)))))
+                      λ lk. absurd (hv (
+                          simp (s0 k l lk, s2 l l refl, s0 m l λ e. lk (e ∙ sym km), s0 n l ln,
+                              zero-add)
+                            at (ev h l)))))
+              λ km.
+                by_em (k ≡ l)
+                  (λ kl.
+                    by_em (m ≡ n)
+                      (λ mn. or_inr (
+                        or_inr
+                          (simp (s2 k k refl, s2 l k kl, s0 m k km, s0 n k λ e. km (e ∙ sym mn),
+                                zero-add)
+                              at (ev h k),
+                            (kl, mn))))
+                      λ mn. absurd (hu (sym (
+                          simp (s0 k m λ e. km (sym e), s0 l m λ e. km (kl ∙ sym e), s2 m m refl,
+                              s0 n m mn, zero-add, add-zero)
+                            at (ev h m)))))
+                  λ kl.
+                    by_em (k ≡ n)
+                      (λ kn. or_inr (
+                        or_inl
+                          (simp (s2 k k refl, s0 l k kl, s0 m k km, s2 n k kn, zero-add, add-zero)
+                              at (ev h k),
+                            (kn,
+                            by_em (l ≡ m) (λ x. x)
+                              λ lm. absurd (hv (
+                                  simp (s0 k l λ e. kl (sym e), s2 l l refl, s0 m l lm,
+                                      s0 n l λ e. kl (kn ∙ sym e), zero-add)
+                                    at (ev h l)))))))
+                      λ kn. absurd (hu (
+                          simp (s2 k k refl, s0 l k kl, s0 m k km, s0 n k kn, zero-add, add-zero) at
+                            (ev h k))),
+          λ h.
+            or_elim h (λ (a, b). rw (a, b) refl)
+              λ h.
+                or_elim h
+                  (λ (e, (a, b)).
+                    rw (e, a, b)
+                      (fun_ext λ i. rw (add_apply, add_apply {M = λ _. M}) (add_comm _ _)))
+                  λ (e, (a, b)).
+                    rw (a, b, ← single-add l u v, ← single-add n u v, e)
+                      (single-zero l ∙ sym (single-zero n)))
+      where
+        s0 : (i j : I) {x : M} → j ≢ i → single₁ i x j ≡ 𝟘
+        s0 i j ne = single_apply i _ j ∙ ite-eq_right {h = dI j i} λ e. ne (dec e)
+
+        s2 : (i j : I) {x : M} → j ≡ i → single₁ i x j ≡ x
+        s2 i j e = single_apply i _ j ∙ ite-eq_left (enc e) {e = Zero.to_of_nat0.of_nat}
+
+        ev : {a b c d : I → M} → a + b ≡ c + d → (i : I) → a i + b i ≡ c i + d i
+        ev {a} {b} {c} {d} h i = sym (add_apply a b i) ∙ fun_ext⁻ h i ∙ add_apply c d i
+
+pub mod SemiconjBy where
+  pub pi {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃mulf : (i : I) → Mul (f i)⦄ {x y z : (i : I) → f i}
+      (h : (i : I) → SemiconjBy (x i) (y i) (z i))
+      → SemiconjBy x y z
+  unfolding SemiconjByᵖ
+  pi {x} {y} {z} h =
+      in_eq (fun_ext λ i. Pi.mul_apply x y i ∙ out_eq (h i) ∙ sym (Pi.mul_apply z x i))
+
+pub mod AddSemiconjBy where
+  pub pi {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃addf : (i : I) → Add (f i)⦄ {x y z : (i : I) → f i}
+      (h : (i : I) → AddSemiconjBy (x i) (y i) (z i))
+      → AddSemiconjBy x y z
+  unfolding AddSemiconjByᵖ
+  pi {x} {y} {z} h =
+      in_eq (fun_ext λ i. Pi.add_apply x y i ∙ out_eq (h i) ∙ sym (Pi.add_apply z x i))
+
+pub mod Pi where
   mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
-    instance pub is_dedekind_finite_monoid :
-        ⦃mof : (i : I) → MulOneClass (f i)⦄ ⦃dfmf : (i : I) → IsDedekindFiniteMonoid (f i)⦄
-        → IsDedekindFiniteMonoid ((i : I) → f i)
-    is_dedekind_finite_monoid = IsDedekindFiniteMonoid.mk (dec (
-          in_all₂ λ a b.
-            let h : a * b ≡ 𝟙 → b * a ≡ 𝟙 = λ e. fun_ext λ i. mul-eq-one_comm.0 (fun_ext⁻ e i) in
-            enc h))
+    pub SemiconjBy-iff : ⦃mulf : (i : I) → Mul (f i)⦄ {x y z : (i : I) → f i}
+        → SemiconjBy x y z ↔ ((i : I) → SemiconjBy (x i) (y i) (z i))
+    unfolding SemiconjByᵖ
+    SemiconjBy-iff = (λ h i. in_eq (fun_ext⁻ (out_eq h) i), λ h. in_eq (fun_ext λ i. out_eq (h i)))
 
-    instance pub is_dedekind_finite_add_monoid :
-        ⦃azf : (i : I) → AddZeroClass (f i)⦄ ⦃dfamf : (i : I) → IsDedekindFiniteAddMonoid (f i)⦄
-        → IsDedekindFiniteAddMonoid ((i : I) → f i)
-    is_dedekind_finite_add_monoid =
-        IsDedekindFiniteAddMonoid.intro λ a b e. fun_ext λ i. add-eq-zero_comm.0 (fun_ext⁻ e i)
+    SemiconjBy-iffᵖ : ⦃mulf : (i : I) → Mul (f i)⦄ {x y z : (i : I) → f i}
+        → SemiconjByᵖ x y z ≡ ∀ᵖ λ (i : I). SemiconjByᵖ (x i) (y i) (z i)
+    SemiconjBy-iffᵖ {x} {y} {z} = eqv (SemiconjBy-iff {x = x} {y = y} {z = z})
 
-  mod _ {ℓ κ} {I : Type ℓ} {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
-    instance abbrev pub neg_zero_class :
-        ⦃nzf : (i : I) → NegZeroClass (f i)⦄ → NegZeroClass ((i : I) → f i)
-    neg_zero_class = record {
-      to_zero = has_zero;
-      to_neg = has_neg;
-      neg_zero' = unfold law in in_eq (fun_ext λ _. neg-zero);
-    }
+    pub AddSemiconjBy-iff : ⦃addf : (i : I) → Add (f i)⦄ {x y z : (i : I) → f i}
+        → AddSemiconjBy x y z ↔ ((i : I) → AddSemiconjBy (x i) (y i) (z i))
+    unfolding AddSemiconjByᵖ
+    AddSemiconjBy-iff =
+        (λ h i. in_eq (fun_ext⁻ (out_eq h) i), λ h. in_eq (fun_ext λ i. out_eq (h i)))
 
-    instance abbrev pub inv_one_class :
-        ⦃iof : (i : I) → InvOneClass (f i)⦄ → InvOneClass ((i : I) → f i)
-    inv_one_class = record {
-      to_one = has_one;
-      to_inv = has_inv;
-      inv_one' = unfold law in in_eq (fun_ext λ _. inv-one);
-    }
+    AddSemiconjBy-iffᵖ : ⦃addf : (i : I) → Add (f i)⦄ {x y z : (i : I) → f i}
+        → AddSemiconjByᵖ x y z ≡ ∀ᵖ λ (i : I). AddSemiconjByᵖ (x i) (y i) (z i)
+    AddSemiconjBy-iffᵖ {x} {y} {z} = eqv (AddSemiconjBy-iff {x = x} {y = y} {z = z})
 
-    instance abbrev pub monoid : ⦃mf : (i : I) → Monoid (f i)⦄ → Monoid ((i : I) → f i)
-    monoid = record {
-      to_one = (mul_one_class {f = f}).to_one;
-      to_mul = (semigroup {f = f}).to_mul;
-      mul_assoc' = (semigroup {f = f}).mul_assoc';
-      one_mul' = (mul_one_class {f = f}).one_mul';
-      mul_one' = (mul_one_class {f = f}).mul_one';
-      to_npow = record { npow = λ n x i. x i ^ n };
-      npow_zero' = unfold law in λ x. in_eq (fun_ext λ x'. Monoid.npow-zero (x x'));
-      npow_succ' = unfold law in λ n x. in_eq (fun_ext λ x'. Monoid.npow-succ n (x x'));
-    }
+pub mod Commute where
+  pub pi {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃mulf : (i : I) → Mul (f i)⦄ {x y : (i : I) → f i} (h : (i : I) → Commute (x i) (y i))
+      → Commute x y
+  unfolding Commuteᵖ
+  pi h = grind SemiconjBy.pi
 
-    instance abbrev pub add_monoid : ⦃mf : (i : I) → AddMonoid (f i)⦄ → AddMonoid ((i : I) → f i)
-    add_monoid = record {
-      to_zero = (add_zero_class {f = f}).to_zero;
-      to_add = (add_semigroup {f = f}).to_add;
-      add_assoc' = (add_semigroup {f = f}).add_assoc';
-      zero_add' = (add_zero_class {f = f}).zero_add';
-      add_zero' = (add_zero_class {f = f}).add_zero';
-      to_nsmul = record { nsmul = λ n x i. n • x i };
-      nsmul_zero' = unfold law in λ x. in_eq (fun_ext λ x'. AddMonoid.nsmul-zero (x x'));
-      nsmul_succ' = unfold law in λ n x. in_eq (fun_ext λ x'. AddMonoid.nsmul-succ n (x x'));
-    }
+pub mod AddCommute where
+  pub pi {ℓ κ} :
+      {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄
+      ⦃addf : (i : I) → Add (f i)⦄ {x y : (i : I) → f i} (h : (i : I) → AddCommute (x i) (y i))
+      → AddCommute x y
+  unfolding AddCommuteᵖ
+  pi h = grind AddSemiconjBy.pi
 
-    instance abbrev pub add_comm_monoid :
-        ⦃mf : (i : I) → AddCommMonoid (f i)⦄ → AddCommMonoid ((i : I) → f i)
-    add_comm_monoid = record {
-      to_add_monoid = add_monoid;
-      add_comm' = (add_comm_semigroup {f = f}).add_comm';
-    }
-
-    instance abbrev pub comm_monoid : ⦃mf : (i : I) → CommMonoid (f i)⦄ → CommMonoid ((i : I) → f i)
-    comm_monoid = record { to_monoid = monoid; mul_comm' = (comm_semigroup {f = f}).mul_comm' }
-
-    instance abbrev pub div_inv_monoid :
-        ⦃mf : (i : I) → DivInvMonoid (f i)⦄ → DivInvMonoid ((i : I) → f i)
-    div_inv_monoid = record {
-      to_monoid = monoid;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = record { zpow = λ z x i. x i ^ z };
-      div_eq_mul_inv' = unfold law in λ a b. in_eq (fun_ext λ x. div-eq-mul-inv (a x) (b x));
-      zpow_zero'' = unfold law in λ a. in_eq (fun_ext λ x. DivInvMonoid.zpow-zero' (a x));
-      zpow_succ'' = unfold law in λ n a. in_eq (fun_ext λ x. DivInvMonoid.zpow-succ' n (a x));
-      zpow_neg'' = unfold law in λ n a. in_eq (fun_ext λ x. DivInvMonoid.zpow-neg' n (a x));
-    }
-
-    instance abbrev pub sub_neg_monoid :
-        ⦃mf : (i : I) → SubNegMonoid (f i)⦄ → SubNegMonoid ((i : I) → f i)
-    sub_neg_monoid = record {
-      to_add_monoid = add_monoid;
-      to_neg = has_neg;
-      to_sub = has_sub;
-      to_zsmul = record { zsmul = λ z x i. z • x i };
-      sub_eq_add_neg' = unfold law in λ a b. in_eq (fun_ext λ x. sub-eq-add-neg (a x) (b x));
-      zsmul_zero'' = unfold law in λ a. in_eq (fun_ext λ x. SubNegMonoid.zsmul-zero' (a x));
-      zsmul_succ'' = unfold law in λ n a. in_eq (fun_ext λ x. SubNegMonoid.zsmul-succ' n (a x));
-      zsmul_neg'' = unfold law in λ n a. in_eq (fun_ext λ x. SubNegMonoid.zsmul-neg' n (a x));
-    }
-
-    instance abbrev pub div_inv_one_monoid :
-        ⦃mf : (i : I) → DivInvOneMonoid (f i)⦄ → DivInvOneMonoid ((i : I) → f i)
-    div_inv_one_monoid = record {
-      to_div_inv_monoid = div_inv_monoid;
-      inv_one' = unfold law in in_eq (fun_ext λ _. inv-one);
-    }
-
-    instance abbrev pub sub_neg_zero_monoid :
-        ⦃mf : (i : I) → SubNegZeroMonoid (f i)⦄ → SubNegZeroMonoid ((i : I) → f i)
-    sub_neg_zero_monoid = record {
-      to_sub_neg_monoid = sub_neg_monoid;
-      neg_zero' = unfold law in in_eq (fun_ext λ _. neg-zero);
-    }
-
-    instance abbrev pub involutive_inv :
-        ⦃iif : (i : I) → InvolutiveInv (f i)⦄ → InvolutiveInv ((i : I) → f i)
-    involutive_inv = record {
-      to_inv = has_inv;
-      inv_inv' = unfold law in λ x. in_eq (fun_ext λ x'. inv-inv (x x'));
-    }
-
-    instance abbrev pub involutive_neg :
-        ⦃inf : (i : I) → InvolutiveNeg (f i)⦄ → InvolutiveNeg ((i : I) → f i)
-    involutive_neg = record {
-      to_neg = has_neg;
-      neg_neg' = unfold law in λ x. in_eq (fun_ext λ x'. neg-neg (x x'));
-    }
-
-    instance abbrev pub division_monoid :
-        ⦃mf : (i : I) → DivisionMonoid (f i)⦄ → DivisionMonoid ((i : I) → f i)
-    division_monoid = record {
-      to_div_inv_monoid = div_inv_monoid;
-      inv_inv' = (involutive_inv).inv_inv';
-      mul_inv_rev' = unfold law in λ a b. in_eq (fun_ext λ x. mul-inv_rev (a x) (b x));
-      inv_eq_of_mul' =
-          unfold law in
-          λ a b h. in_eq (fun_ext λ x. DivisionMonoid.inv-eq_of_mul (a x) (b x) λ i. h i x);
-    }
-
-    instance abbrev pub subtraction_monoid :
-        ⦃mf : (i : I) → SubtractionMonoid (f i)⦄ → SubtractionMonoid ((i : I) → f i)
-    subtraction_monoid = record {
-      to_sub_neg_monoid = sub_neg_monoid;
-      neg_neg' = (involutive_neg).neg_neg';
-      neg_add_rev' = unfold law in λ a b. in_eq (fun_ext λ x. neg-add_rev (a x) (b x));
-      neg_eq_of_add' =
-          unfold law in
-          λ a b h. in_eq (fun_ext λ x. SubtractionMonoid.neg-eq_of_add (a x) (b x) λ i. h i x);
-    }
-
-    instance abbrev pub division_comm_monoid :
-        ⦃mf : (i : I) → DivisionCommMonoid (f i)⦄ → DivisionCommMonoid ((i : I) → f i)
-    division_comm_monoid = record {
-      to_division_monoid = division_monoid;
-      mul_comm' = (comm_semigroup {f = f}).mul_comm';
-    }
-
-    instance abbrev pub subtraction_comm_monoid :
-        ⦃mf : (i : I) → SubtractionCommMonoid (f i)⦄ → SubtractionCommMonoid ((i : I) → f i)
-    subtraction_comm_monoid = record {
-      to_subtraction_monoid = subtraction_monoid;
-      add_comm' = (add_comm_semigroup {f = f}).add_comm';
-    }
-
-    instance abbrev pub add_group : ⦃gf : (i : I) → AddGroup (f i)⦄ → AddGroup ((i : I) → f i)
-    add_group = record {
-      to_sub_neg_monoid = sub_neg_monoid;
-      neg_add_cancel' = unfold law in λ a. in_eq (fun_ext λ x. neg-add_cancel (a x));
-    }
-
-    instance abbrev pub group : ⦃gf : (i : I) → Group (f i)⦄ → Group ((i : I) → f i)
-    group = record {
-      to_div_inv_monoid = div_inv_monoid;
-      inv_mul_cancel' = unfold law in λ a. in_eq (fun_ext λ x. inv-mul_cancel (a x));
-    }
-
-    instance abbrev pub comm_group : ⦃gf : (i : I) → CommGroup (f i)⦄ → CommGroup ((i : I) → f i)
-    comm_group = record {
-      to_group = record group {
-        to_div_inv_monoid = record div_inv_monoid { to_monoid = comm_monoid.to_monoid };
-      };
-      mul_comm' = comm_monoid.mul_comm';
-    }
-
-    instance abbrev pub add_comm_group :
-        ⦃gf : (i : I) → AddCommGroup (f i)⦄ → AddCommGroup ((i : I) → f i)
-    add_comm_group = record {
-      to_add_group = record add_group {
-        to_sub_neg_monoid = record sub_neg_monoid { to_add_monoid = add_comm_monoid.to_add_monoid };
-      };
-      add_comm' = add_comm_monoid.add_comm';
-    }
-
+pub mod Pi where
   mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
-    instance pub is_left_cancel_mul :
-        ⦃mulf : (i : I) → Mul (f i)⦄ ⦃lcmf : (i : I) → IsLeftCancelMul (f i)⦄
-        → IsLeftCancelMul ((i : I) → f i)
-    unfolding Injectiveᵖ
-    is_left_cancel_mul = IsLeftCancelMul.mk (dec
-          (in_all₄ λ a b c h. in_eq (fun_ext λ i. mul_left_cancel (fun_ext⁻ (out_eq h) i))))
+    pub Commute-iff : ⦃mulf : (i : I) → Mul (f i)⦄ {x y : (i : I) → f i}
+        → Commute x y ↔ ((i : I) → Commute (x i) (y i))
+    unfolding Commuteᵖ
+    Commute-iff = iff_by (simp SemiconjBy-iffᵖ)
 
-    instance pub is_left_cancel_add :
-        ⦃addf : (i : I) → Add (f i)⦄ ⦃lcaf : (i : I) → IsLeftCancelAdd (f i)⦄
-        → IsLeftCancelAdd ((i : I) → f i)
-    unfolding Injectiveᵖ
-    is_left_cancel_add = IsLeftCancelAdd.mk (dec
-          (in_all₄ λ a b c h. in_eq (fun_ext λ i. add_left_cancel (fun_ext⁻ (out_eq h) i))))
-
-    instance pub is_right_cancel_mul :
-        ⦃mulf : (i : I) → Mul (f i)⦄ ⦃rcmf : (i : I) → IsRightCancelMul (f i)⦄
-        → IsRightCancelMul ((i : I) → f i)
-    unfolding Injectiveᵖ
-    is_right_cancel_mul = IsRightCancelMul.mk (dec
-          (in_all₄ λ a b c h. in_eq (fun_ext λ i. mul_right_cancel (fun_ext⁻ (out_eq h) i))))
-
-    instance pub is_right_cancel_add :
-        ⦃addf : (i : I) → Add (f i)⦄ ⦃rcaf : (i : I) → IsRightCancelAdd (f i)⦄
-        → IsRightCancelAdd ((i : I) → f i)
-    unfolding Injectiveᵖ
-    is_right_cancel_add = IsRightCancelAdd.mk (dec
-          (in_all₄ λ a b c h. in_eq (fun_ext λ i. add_right_cancel (fun_ext⁻ (out_eq h) i))))
-
-    instance pub is_cancel_add : ⦃addf : (i : I) → Add (f i)⦄ ⦃caf : (i : I) → IsCancelAdd (f i)⦄
-        → IsCancelAdd ((i : I) → f i)
-    is_cancel_add = IsCancelAdd.mk
-
-    instance pub is_cancel_mul : ⦃mulf : (i : I) → Mul (f i)⦄ ⦃cmf : (i : I) → IsCancelMul (f i)⦄
-        → IsCancelMul ((i : I) → f i)
-    is_cancel_mul = IsCancelMul.mk
-
-    instance abbrev pub left_cancel_semigroup :
-        ⦃sgf : (i : I) → LeftCancelSemigroup (f i)⦄ → LeftCancelSemigroup ((i : I) → f i)
-    left_cancel_semigroup = record {
-      to_semigroup = semigroup;
-      to_is_left_cancel_mul =
-          unfold law in IsLeftCancelMul.mk λ x. Injective.fold λ _ _. mul_left_cancel;
-    }
-
-    instance abbrev pub add_left_cancel_semigroup :
-        ⦃sgf : (i : I) → AddLeftCancelSemigroup (f i)⦄ → AddLeftCancelSemigroup ((i : I) → f i)
-    add_left_cancel_semigroup = record {
-      to_add_semigroup = add_semigroup;
-      to_is_left_cancel_add =
-          unfold law in IsLeftCancelAdd.mk λ x. Injective.fold λ _ _. add_left_cancel;
-    }
-
-    instance abbrev pub right_cancel_semigroup :
-        ⦃sgf : (i : I) → RightCancelSemigroup (f i)⦄ → RightCancelSemigroup ((i : I) → f i)
-    right_cancel_semigroup = record {
-      to_semigroup = semigroup;
-      to_is_right_cancel_mul =
-          unfold law in IsRightCancelMul.mk λ x. Injective.fold λ _ _. mul_right_cancel;
-    }
-
-    instance abbrev pub add_right_cancel_semigroup :
-        ⦃sgf : (i : I) → AddRightCancelSemigroup (f i)⦄ → AddRightCancelSemigroup ((i : I) → f i)
-    add_right_cancel_semigroup = record {
-      to_add_semigroup = add_semigroup;
-      to_is_right_cancel_add =
-          unfold law in IsRightCancelAdd.mk λ x. Injective.fold λ _ _. add_right_cancel;
-    }
-
-  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
-    instance abbrev pub left_cancel_monoid :
-        ⦃mf : (i : I) → LeftCancelMonoid (f i)⦄ → LeftCancelMonoid ((i : I) → f i)
-    left_cancel_monoid = record {
-      to_monoid = record monoid {
-        to_mul = left_cancel_semigroup.to_mul;
-        mul_assoc' = left_cancel_semigroup.mul_assoc';
-        one_mul' = monoid.one_mul';
-        mul_one' = monoid.mul_one';
-        npow_zero' = monoid.npow_zero';
-        npow_succ' = monoid.npow_succ';
-      };
-      to_is_left_cancel_mul' = left_cancel_semigroup.to_is_left_cancel_mul;
-    }
-
-    instance abbrev pub add_left_cancel_monoid :
-        ⦃mf : (i : I) → AddLeftCancelMonoid (f i)⦄ → AddLeftCancelMonoid ((i : I) → f i)
-    add_left_cancel_monoid = record {
-      to_add_monoid = add_monoid;
-      to_is_left_cancel_add' = add_left_cancel_semigroup.to_is_left_cancel_add;
-    }
-
-    instance abbrev pub right_cancel_monoid :
-        ⦃mf : (i : I) → RightCancelMonoid (f i)⦄ → RightCancelMonoid ((i : I) → f i)
-    right_cancel_monoid = record {
-      to_monoid = record monoid {
-        to_mul = right_cancel_semigroup.to_mul;
-        mul_assoc' = right_cancel_semigroup.mul_assoc';
-        one_mul' = monoid.one_mul';
-        mul_one' = monoid.mul_one';
-        npow_zero' = monoid.npow_zero';
-        npow_succ' = monoid.npow_succ';
-      };
-      to_is_right_cancel_mul' = right_cancel_semigroup.to_is_right_cancel_mul;
-    }
-
-    instance abbrev pub add_right_cancel_monoid :
-        ⦃mf : (i : I) → AddRightCancelMonoid (f i)⦄ → AddRightCancelMonoid ((i : I) → f i)
-    add_right_cancel_monoid = record {
-      to_add_monoid = add_monoid;
-      to_is_right_cancel_add' = add_right_cancel_semigroup.to_is_right_cancel_add;
-    }
-
-    instance abbrev pub cancel_monoid :
-        ⦃mf : (i : I) → CancelMonoid (f i)⦄ → CancelMonoid ((i : I) → f i)
-    cancel_monoid = record {
-      to_left_cancel_monoid = left_cancel_monoid;
-      to_is_right_cancel_mul' = RightCancelMonoid.to_is_right_cancel_mul;
-    }
-
-    instance abbrev pub add_cancel_monoid :
-        ⦃mf : (i : I) → AddCancelMonoid (f i)⦄ → AddCancelMonoid ((i : I) → f i)
-    add_cancel_monoid = record {
-      to_add_left_cancel_monoid = add_left_cancel_monoid;
-      to_is_right_cancel_add' = AddRightCancelMonoid.to_is_right_cancel_add;
-    }
-
-    instance abbrev pub add_cancel_comm_monoid :
-        ⦃mf : (i : I) → AddCancelCommMonoid (f i)⦄ → AddCancelCommMonoid ((i : I) → f i)
-    add_cancel_comm_monoid = record {
-      to_add_comm_monoid = record {
-        to_add_monoid = (add_left_cancel_monoid).to_add_monoid;
-        add_comm' = (add_comm_monoid {f = f}).add_comm';
-      };
-      to_is_left_cancel_add' = AddLeftCancelMonoid.to_is_left_cancel_add;
-    }
-
-    instance abbrev pub cancel_comm_monoid :
-        ⦃mf : (i : I) → CancelCommMonoid (f i)⦄ → CancelCommMonoid ((i : I) → f i)
-    cancel_comm_monoid = record {
-      to_comm_monoid = record {
-        to_monoid = (left_cancel_monoid).to_monoid;
-        mul_comm' = (comm_monoid {f = f}).mul_comm';
-      };
-      to_is_left_cancel_mul' = LeftCancelMonoid.to_is_left_cancel_mul;
-    }
-
-pub from Pi use
-    is_mul_commutative as Pi-is_mul_commutative, is_add_commutative as Pi-is_add_commutative,
-    comm_magma as Pi-comm_magma, add_comm_magma as Pi-add_comm_magma, semigroup as Pi-semigroup,
-    add_semigroup as Pi-add_semigroup, comm_semigroup as Pi-comm_semigroup,
-    add_comm_semigroup as Pi-add_comm_semigroup, mul_one_class as Pi-mul_one_class,
-    add_zero_class as Pi-add_zero_class, is_dedekind_finite_monoid as Pi-is_dedekind_finite_monoid,
-    is_dedekind_finite_add_monoid as Pi-is_dedekind_finite_add_monoid,
-    neg_zero_class as Pi-neg_zero_class, inv_one_class as Pi-inv_one_class, monoid as Pi-monoid,
-    add_monoid as Pi-add_monoid, add_comm_monoid as Pi-add_comm_monoid,
-    comm_monoid as Pi-comm_monoid, div_inv_monoid as Pi-div_inv_monoid,
-    sub_neg_monoid as Pi-sub_neg_monoid, div_inv_one_monoid as Pi-div_inv_one_monoid,
-    sub_neg_zero_monoid as Pi-sub_neg_zero_monoid, involutive_inv as Pi-involutive_inv,
-    involutive_neg as Pi-involutive_neg, division_monoid as Pi-division_monoid,
-    subtraction_monoid as Pi-subtraction_monoid, division_comm_monoid as Pi-division_comm_monoid,
-    subtraction_comm_monoid as Pi-subtraction_comm_monoid, add_group as Pi-add_group,
-    group as Pi-group, comm_group as Pi-comm_group, add_comm_group as Pi-add_comm_group,
-    is_left_cancel_mul as Pi-is_left_cancel_mul, is_left_cancel_add as Pi-is_left_cancel_add,
-    is_right_cancel_mul as Pi-is_right_cancel_mul, is_right_cancel_add as Pi-is_right_cancel_add,
-    is_cancel_add as Pi-is_cancel_add, is_cancel_mul as Pi-is_cancel_mul,
-    left_cancel_semigroup as Pi-left_cancel_semigroup,
-    add_left_cancel_semigroup as Pi-add_left_cancel_semigroup,
-    right_cancel_semigroup as Pi-right_cancel_semigroup,
-    add_right_cancel_semigroup as Pi-add_right_cancel_semigroup,
-    left_cancel_monoid as Pi-left_cancel_monoid,
-    add_left_cancel_monoid as Pi-add_left_cancel_monoid,
-    right_cancel_monoid as Pi-right_cancel_monoid,
-    add_right_cancel_monoid as Pi-add_right_cancel_monoid, cancel_monoid as Pi-cancel_monoid,
-    add_cancel_monoid as Pi-add_cancel_monoid, add_cancel_comm_monoid as Pi-add_cancel_comm_monoid,
-    cancel_comm_monoid as Pi-cancel_comm_monoid
+    pub AddCommute-iff : ⦃addf : (i : I) → Add (f i)⦄ {x y : (i : I) → f i}
+        → AddCommute x y ↔ ((i : I) → AddCommute (x i) (y i))
+    unfolding AddCommuteᵖ
+    AddCommute-iff = iff_by (simp AddSemiconjBy-iffᵖ)
 
 pub mod Function where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ where
-    pub extend-zero : ⦃zeroγ : Zero γ⦄ (f : α → β) → extend {γ = γ} f 𝟘 𝟘 ≡ 𝟘
-    unfolding extend
-    extend-zero f = simp ite_self
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
+    pub update-zero :
+        ⦃zerof : (i : I) → Zero (f i)⦄ ⦃dI : DecidableEq I⦄ (i : I) → update {β = f} 𝟘 i 𝟘 ≡ 𝟘
+    update-zero i = update-eq_self _ _
 
-    pub extend-one : ⦃oneγ : One γ⦄ (f : α → β) → extend {γ = γ} f 𝟙 𝟙 ≡ 𝟙
-    unfolding extend
-    extend-one f = simp ite_self
+    pub update-one :
+        ⦃onef : (i : I) → One (f i)⦄ ⦃dI : DecidableEq I⦄ (i : I) → update {β = f} 𝟙 i 𝟙 ≡ 𝟙
+    update-one i = update-eq_self _ _
 
-    pub extend-add : ⦃addγ : Add γ⦄ (f : α → β) (g₁ g₂ : α → γ) (e₁ e₂ : β → γ)
-        → extend f (g₁ + g₂) (e₁ + e₂) ≡ extend f g₁ e₁ + extend f g₂ e₂
-    unfolding extend
-    extend-add f g₁ g₂ e₁ e₂ = fun_ext λ x. sym (
-        apply_dite₂ ◌+◌ (∃ᵖ λ a'. f a' ≡ᵖ x) ⦃dP = Classical.prop_decidable (∃ᵖ λ a'. f a' ≡ᵖ x)⦄
-          (λ h. g₁ (Classical.choose h)) (λ _. e₁ x) (λ h. g₂ (Classical.choose h)) λ _. e₂ x)
+    pub update-add :
+        ⦃addf : (i : I) → Add (f i)⦄ ⦃dI : DecidableEq I⦄ (f₁ f₂ : (i : I) → f i) (i : I)
+        (x₁ x₂ : f i)
+        → update (f₁ + f₂) i (x₁ + x₂) ≡ update f₁ i x₁ + update f₂ i x₂
+    update-add f₁ f₂ i x₁ x₂ = fun_ext λ j. sym (apply_update₂ (λ _ a b. a + b) f₁ f₂ i x₁ x₂ j)
 
-    pub extend-mul : ⦃mulγ : Mul γ⦄ (f : α → β) (g₁ g₂ : α → γ) (e₁ e₂ : β → γ)
-        → extend f (g₁ * g₂) (e₁ * e₂) ≡ extend f g₁ e₁ * extend f g₂ e₂
-    unfolding extend
-    extend-mul f g₁ g₂ e₁ e₂ = fun_ext λ x. sym (
-        apply_dite₂ ◌*◌ (∃ᵖ λ a'. f a' ≡ᵖ x) ⦃dP = Classical.prop_decidable (∃ᵖ λ a'. f a' ≡ᵖ x)⦄ _
-          _ _ _)
+    pub update-mul :
+        ⦃mulf : (i : I) → Mul (f i)⦄ ⦃dI : DecidableEq I⦄ (f₁ f₂ : (i : I) → f i) (i : I)
+        (x₁ x₂ : f i)
+        → update (f₁ * f₂) i (x₁ * x₂) ≡ update f₁ i x₁ * update f₂ i x₂
+    update-mul f₁ f₂ i x₁ x₂ = fun_ext λ j. sym (apply_update₂ (λ _ a b. a * b) f₁ f₂ i x₁ x₂ j)
 
-    pub extend-neg :
-        ⦃negγ : Neg γ⦄ (f : α → β) (g : α → γ) (e : β → γ) → extend f (- g) (- e) ≡ - extend f g e
-    unfolding extend
-    extend-neg f g e = fun_ext λ x. sym (
-        apply_dite (λ t. - t) (∃ᵖ λ a'. f a' ≡ᵖ x)
-          ⦃dP = Classical.prop_decidable (∃ᵖ λ a'. f a' ≡ᵖ x)⦄ _ _)
+    pub update-inv :
+        ⦃invf : (i : I) → Inv (f i)⦄ ⦃dI : DecidableEq I⦄ (f₁ : (i : I) → f i) (i : I) (x₁ : f i)
+        → update (f₁ ⁻¹) i (x₁ ⁻¹) ≡ (update f₁ i x₁) ⁻¹
+    update-inv f₁ i x₁ = fun_ext λ j. sym (apply_update (λ _ a. a ⁻¹) f₁ i x₁ j)
 
-    pub extend-inv : ⦃invγ : Inv γ⦄ (f : α → β) (g : α → γ) (e : β → γ)
-        → extend f (g ⁻¹) (e ⁻¹) ≡ (extend f g e) ⁻¹
-    unfolding extend
-    extend-inv f g e = fun_ext λ x. sym (
-        apply_dite (λ t. t ⁻¹) (∃ᵖ λ a'. f a' ≡ᵖ x)
-          ⦃dP = Classical.prop_decidable (∃ᵖ λ a'. f a' ≡ᵖ x)⦄ _ _)
+    pub update-neg :
+        ⦃negf : (i : I) → Neg (f i)⦄ ⦃dI : DecidableEq I⦄ (f₁ : (i : I) → f i) (i : I) (x₁ : f i)
+        → update (- f₁) i (- x₁) ≡ - update f₁ i x₁
+    update-neg f₁ i x₁ = fun_ext λ j. sym (apply_update (λ _ a. - a) f₁ i x₁ j)
 
-    pub extend-sub : ⦃subγ : Sub γ⦄ (f : α → β) (g₁ g₂ : α → γ) (e₁ e₂ : β → γ)
-        → extend f (g₁ - g₂) (e₁ - e₂) ≡ extend f g₁ e₁ - extend f g₂ e₂
-    unfolding extend
-    extend-sub f g₁ g₂ e₁ e₂ = fun_ext λ x. sym (
-        apply_dite₂ ◌-◌ (∃ᵖ λ a'. f a' ≡ᵖ x) ⦃dP = Classical.prop_decidable (∃ᵖ λ a'. f a' ≡ᵖ x)⦄ _
-          _ _ _)
+    pub update-div :
+        ⦃divf : (i : I) → Div (f i)⦄ ⦃dI : DecidableEq I⦄ (f₁ f₂ : (i : I) → f i) (i : I)
+        (x₁ x₂ : f i)
+        → update (f₁ / f₂) i (x₁ / x₂) ≡ update f₁ i x₁ / update f₂ i x₂
+    update-div f₁ f₂ i x₁ x₂ = fun_ext λ j. sym (apply_update₂ (λ _ a b. a / b) f₁ f₂ i x₁ x₂ j)
 
-    pub extend-div : ⦃divγ : Div γ⦄ (f : α → β) (g₁ g₂ : α → γ) (e₁ e₂ : β → γ)
-        → extend f (g₁ / g₂) (e₁ / e₂) ≡ extend f g₁ e₁ / extend f g₂ e₂
-    unfolding extend
-    extend-div f g₁ g₂ e₁ e₂ = fun_ext λ x. sym (
-        apply_dite₂ ◌/◌ (∃ᵖ λ a'. f a' ≡ᵖ x) ⦃dP = Classical.prop_decidable (∃ᵖ λ a'. f a' ≡ᵖ x)⦄ _
-          _ _ _)
+    pub update-sub :
+        ⦃subf : (i : I) → Sub (f i)⦄ ⦃dI : DecidableEq I⦄ (f₁ f₂ : (i : I) → f i) (i : I)
+        (x₁ x₂ : f i)
+        → update (f₁ - f₂) i (x₁ - x₂) ≡ update f₁ i x₁ - update f₂ i x₂
+    update-sub f₁ f₂ i x₁ x₂ = fun_ext λ j. sym (apply_update₂ (λ _ a b. a - b) f₁ f₂ i x₁ x₂ j)
 
-    pub comp-eq-const_iff :
-        (b : β) (f : α → β) {g : β → γ} (hg : Injective g) → g ∘ f ≡ const α (g b) ↔ f ≡ const α b
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    pub const-eq-zero : ⦃zeroα : Zero α⦄ ⦃neι : Nonempty ι⦄ {a : α} → const ι a ≡ 𝟘 ↔ a ≡ 𝟘
     unfolding const
-    comp-eq-const_iff b f hg = Injective.eq_iff' (Injective.comp_left hg) refl
+    const-eq-zero = const_inj
 
-    pub comp-eq-zero_iff :
-        ⦃zeroβ : Zero β⦄ ⦃zeroγ : Zero γ⦄ (f : α → β) {g : β → γ} (hg : Injective g) (hg0 : g 𝟘 ≡ 𝟘)
-        → g ∘ f ≡ 𝟘 ↔ f ≡ 𝟘
+    pub const-eq-one : ⦃oneα : One α⦄ ⦃neι : Nonempty ι⦄ {a : α} → const ι a ≡ 𝟙 ↔ a ≡ 𝟙
     unfolding const
-    comp-eq-zero_iff f hg hg0 = rw hg0 at (comp-eq-const_iff 𝟘 f hg)
+    const-eq-one = simp const_inj Iff.rfl
 
-    pub comp-eq-one_iff :
-        ⦃oneβ : One β⦄ ⦃oneγ : One γ⦄ (f : α → β) {g : β → γ} (hg : Injective g) (hg0 : g 𝟙 ≡ 𝟙)
-        → g ∘ f ≡ 𝟙 ↔ f ≡ 𝟙
-    unfolding const
-    comp-eq-one_iff f hg hg0 = rw hg0 at (comp-eq-const_iff 𝟙 f hg)
+    pub const-ne-one : ⦃oneα : One α⦄ ⦃neι : Nonempty ι⦄ {a : α} → const ι a ≢ 𝟙 ↔ a ≢ 𝟙
+    const-ne-one = simp const-eq-one Iff.rfl
 
-    pub comp-ne-zero_iff :
-        ⦃zeroβ : Zero β⦄ ⦃zeroγ : Zero γ⦄ (f : α → β) {g : β → γ} (hg : Injective g) (hg0 : g 𝟘 ≡ 𝟘)
-        → g ∘ f ≢ 𝟘 ↔ f ≢ 𝟘
-    comp-ne-zero_iff f hg hg0 = Iff.ne (comp-eq-zero_iff f hg hg0)
+    pub const-ne-zero : ⦃zeroα : Zero α⦄ ⦃neι : Nonempty ι⦄ {a : α} → const ι a ≢ 𝟘 ↔ a ≢ 𝟘
+    const-ne-zero = simp const-eq-zero Iff.rfl
 
-    pub comp-ne-one_iff :
-        ⦃oneβ : One β⦄ ⦃oneγ : One γ⦄ (f : α → β) {g : β → γ} (hg : Injective g) (hg0 : g 𝟙 ≡ 𝟙)
-        → g ∘ f ≢ 𝟙 ↔ f ≢ 𝟙
-    comp-ne-one_iff f hg hg0 = Iff.ne (comp-eq-one_iff f hg hg0)
+pub mod Set where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ where
+    pub piecewise-mul :
+        ⦃mulf : (i : I) → Mul (f i)⦄ (s : Set I) ⦃ds : (i : I) → Decidable (i ∈ᵖ s)⦄
+        (f₁ f₂ g₁ g₂ : (i : I) → f i)
+        → piecewise s (f₁ * f₂) (g₁ * g₂) ≡ piecewise s f₁ g₁ * piecewise s f₂ g₂
+    unfolding Set piecewise
+    piecewise-mul s f₁ f₂ g₁ g₂ = grind piecewise-op₂
 
-pub mod Injective where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ where
-    pub extend-single : ⦃zeroγ : Zero γ⦄ {f : α → β} (hf : Injective f) (i : α) (a : γ)
-        → Function.extend f (Pi.single₁ i a) 𝟘 ≡ Pi.single₁ (f i) a
-    unfolding Pi.single
-    extend-single {f} hf i a = rw (extend-update hf 𝟘 𝟘 i a, Function.extend-zero f)
+    pub piecewise-add :
+        ⦃addf : (i : I) → Add (f i)⦄ (s : Set I) ⦃ds : (i : I) → Decidable (i ∈ᵖ s)⦄
+        (f₁ f₂ g₁ g₂ : (i : I) → f i)
+        → piecewise s (f₁ + f₂) (g₁ + g₂) ≡ piecewise s f₁ g₁ + piecewise s f₂ g₂
+    unfolding Set piecewise
+    piecewise-add s f₁ f₂ g₁ g₂ = grind piecewise-op₂
 
-    pub extend-mul_single : ⦃oneγ : One γ⦄ {f : α → β} (hf : Injective f) (i : α) (a : γ)
-        → Function.extend f (Pi.mul_single i a) 𝟙 ≡ Pi.mul_single (f i) a
-    unfolding Pi.mul_single
-    extend-mul_single {f} hf i a = rw (extend-update hf 𝟙 𝟙 i a, Function.extend-one f)
+    pub piecewise-neg :
+        ⦃negf : (i : I) → Neg (f i)⦄ (s : Set I) ⦃ds : (i : I) → Decidable (i ∈ᵖ s)⦄
+        (f₁ g₁ : (i : I) → f i)
+        → piecewise s (- f₁) (- g₁) ≡ - piecewise s f₁ g₁
+    unfolding Set piecewise
+    piecewise-neg s f₁ g₁ = grind piecewise-op
 
-pub unique_of_surjective_one-const-Surjective {ℓ κ} :
-    (α : Type ℓ) {β : Type κ} ⦃oneβ : One β⦄ (h : Surjective (𝟙 {α = α → β}))
-    → Surjective (Function.const α (𝟙 {α = β}))
-unfolding Function.const
-unique_of_surjective_one-const-Surjective α h = h
+    pub piecewise-inv :
+        ⦃invf : (i : I) → Inv (f i)⦄ (s : Set I) ⦃ds : (i : I) → Decidable (i ∈ᵖ s)⦄
+        (f₁ g₁ : (i : I) → f i)
+        → piecewise s (f₁ ⁻¹) (g₁ ⁻¹) ≡ (piecewise s f₁ g₁) ⁻¹
+    unfolding Set piecewise
+    piecewise-inv s f₁ g₁ = grind piecewise-op
 
--- If the one function is surjective, the codomain is trivial.
-abbrev pub unique_of_surjective_one {ℓ κ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oneβ : One β⦄
-    (h : Surjective (𝟙 {α = α → β}))
-    → Unique β
-unique_of_surjective_one α h =
-    Surjective.unique_of_surjective_const α 𝟙 (unique_of_surjective_one-const-Surjective α h)
+    pub piecewise-sub :
+        ⦃subf : (i : I) → Sub (f i)⦄ (s : Set I) ⦃ds : (i : I) → Decidable (i ∈ᵖ s)⦄
+        (f₁ f₂ g₁ g₂ : (i : I) → f i)
+        → piecewise s (f₁ - f₂) (g₁ - g₂) ≡ piecewise s f₁ g₁ - piecewise s f₂ g₂
+    unfolding Set piecewise
+    piecewise-sub s f₁ f₂ g₁ g₂ = grind piecewise-op₂
 
-pub unique_of_surjective_zero-const-Surjective {ℓ κ} :
-    (α : Type ℓ) {β : Type κ} ⦃zeroβ : Zero β⦄ (h : Surjective (𝟘 {α = α → β}))
-    → Surjective (Function.const α (𝟘 {α = β}))
-unfolding Function.const
-unique_of_surjective_zero-const-Surjective α h = h
+    pub piecewise-div :
+        ⦃divf : (i : I) → Div (f i)⦄ (s : Set I) ⦃ds : (i : I) → Decidable (i ∈ᵖ s)⦄
+        (f₁ f₂ g₁ g₂ : (i : I) → f i)
+        → piecewise s (f₁ / f₂) (g₁ / g₂) ≡ piecewise s f₁ g₁ / piecewise s f₂ g₂
+    unfolding Set piecewise
+    piecewise-div s f₁ f₂ g₁ g₂ = grind piecewise-op₂
 
--- If the zero function is surjective, the codomain is trivial.
-abbrev pub unique_of_surjective_zero {ℓ κ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroβ : Zero β⦄
-    (h : Surjective (𝟘 {α = α → β}))
-    → Unique β
-unique_of_surjective_zero α h =
-    Surjective.unique_of_surjective_const α 𝟘 (unique_of_surjective_zero-const-Surjective α h)
+pub mod Function where
+  -- `Function.extend s f 𝟙` as a bundled hom.
+  unfoldable pub ExtendByOne-hom {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {η : Type κ} ⦃cη : Coded η⦄ (R : Type μ) ⦃cR : Coded R⦄
+      (s : ι → η) ⦃moR : MulOneClass R⦄
+      → (ι → R) →* (η → R)
+  ExtendByOne-hom {η} R s = record {
+    to_one_hom = record { to_fun = λ f. extend s f 𝟙; map_one'' = in_eq (extend-one s) };
+    map_mul'' = λ f g. via (extend-mul s f g 𝟙 𝟙) (simp (mul-one {M = η → R} _));
+  }
 
-pub mod Subsingleton where
-  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dI : DecidableEq I⦄
-      ⦃ssI : Subsingleton I⦄ where
-    pub pi-mul_single-eq : ⦃oneα : One α⦄ (i : I) (x : α) → Pi.mul_single i x ≡ λ _. x
-    pi-mul_single-eq i x = fun_ext λ j. rw (Subsingleton.elim j i, Pi.mul_single-eq_same i x)
+  pub mod ExtendByZero where
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {η : Type κ} ⦃cη : Coded η⦄ (R : Type μ)
+        ⦃cR : Coded R⦄ (s : ι → η) ⦃azR : AddZeroClass R⦄ where
+      -- `Function.extend s f 𝟘` as a bundled hom.
+      unfoldable pub hom : (ι → R) →+ (η → R)
+      hom = record {
+        to_zero_hom = record { to_fun = λ f. extend s f 𝟘; map_zero'' = in_eq (extend-zero s) };
+        map_add'' = λ f g. in_eq (ap (extend s (f + g)) (sym (add-zero 𝟘)) ∙ extend-add s f g 𝟘 𝟘);
+      }
 
-    pub pi-single-eq : ⦃zeroα : Zero α⦄ (i : I) (x : α) → Pi.single₁ i x ≡ λ _. x
-    pi-single-eq i x = fun_ext λ j. rw (Subsingleton.elim j i) (Pi.single-eq_same i x)
+      pub hom_apply : (f : ι → R) (a : η) → ⟦ hom ⟧ f a ≡ extend s f 𝟘 a
+      unfolding DFunLike.coe hom extend
+      hom_apply f a = refl
 
-pub mod Sum where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ where
-    pub elim_zero-zero : ⦃zeroγ : Zero γ⦄ → Sum.elim {β = β} (𝟘 {α = α → γ}) 𝟘 ≡ 𝟘
-    unfolding Sum.elim
-    elim_zero-zero = grind elim_const-const
+  pub ExtendByOne-hom_apply {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {η : Type κ} ⦃cη : Coded η⦄ (R : Type μ) ⦃cR : Coded R⦄
+      (s : ι → η) ⦃moR : MulOneClass R⦄ (f : ι → R) (a : η)
+      → ⟦ ExtendByOne-hom R s ⟧ f a ≡ extend s f 𝟙 a
+  unfolding DFunLike.coe ExtendByOne-hom extend
+  ExtendByOne-hom_apply R s f a = refl
 
-    pub elim_one-one : ⦃oneγ : One γ⦄ → Sum.elim {β = β} (𝟙 {α = α → γ}) 𝟙 ≡ 𝟙
-    unfolding Sum.elim
-    elim_one-one = grind elim_const-const
+pub mod Pi where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {f : I → Type κ} ⦃cf : (a : I) → Coded (f a)⦄ (i : I)
+      ⦃dI : DecidableEq I⦄ ⦃of : (i : I) → Preorder (f i)⦄ where
+    pub single_mono : ⦃zerof : (i : I) → Zero (f i)⦄ → Monotone (single {M = f} i)
+    unfolding Monotoneᵖ single
+    single_mono = search Function.update_mono
 
-    pub elim_mul_single-one :
-        ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃oneγ : One γ⦄ (i : α) (c : γ)
-        → Sum.elim {β = β} (Pi.mul_single i c) 𝟙 ≡ Pi.mul_single (inl i) c
-    unfolding Pi.mul_single
-    elim_mul_single-one i c = rw (elim_update_left 𝟙 𝟙 i c, elim_one-one)
+    pub mul_single_mono : ⦃onef : (i : I) → One (f i)⦄ → Monotone (mul_single {M = f} i)
+    unfolding Monotoneᵖ mul_single
+    mul_single_mono = search Function.update_mono
 
-    pub elim_single-zero :
-        ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃zeroγ : Zero γ⦄ (i : α) (c : γ)
-        → Sum.elim {β = β} (Pi.single₁ i c) 𝟘 ≡ Pi.single₁ (inl i) c
-    unfolding Pi.single
-    elim_single-zero i c = rw (elim_update_left 𝟘 𝟘 i c, elim_zero-zero)
+    pub single-StrictMono : ⦃zerof : (i : I) → Zero (f i)⦄ → StrictMono (single {M = f} i)
+    unfolding single StrictMonoᵖ
+    single-StrictMono = search Function.update-StrictMono
 
-    pub elim_zero-single :
-        ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃zeroγ : Zero γ⦄ (i : β) (c : γ)
-        → Sum.elim {α = α} 𝟘 (Pi.single₁ i c) ≡ Pi.single₁ (inr i) c
-    unfolding Pi.single
-    elim_zero-single i c = rw (elim_update_right 𝟘 𝟘 i c, elim_zero-zero)
+    pub mul_single-StrictMono : ⦃onef : (i : I) → One (f i)⦄ → StrictMono (mul_single {M = f} i)
+    unfolding mul_single StrictMonoᵖ
+    mul_single-StrictMono = search Function.update-StrictMono
 
-    pub elim_one-mul_single :
-        ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃oneγ : One γ⦄ (i : β) (c : γ)
-        → Sum.elim {α = α} 𝟙 (Pi.mul_single i c) ≡ Pi.mul_single (inr i) c
-    unfolding Pi.mul_single
-    elim_one-mul_single i c = rw (elim_update_right 𝟙 𝟙 i c, elim_one-one)
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
+      ⦃dn : DecidableEq n⦄ ⦃dm : DecidableEq m⦄ where
+    pub single-comp-equiv : ⦃zeroα : Zero α⦄ (σ : n ≃ m) (i : m) (x : α)
+        → single₁ i x ∘ ⟦ σ ⟧ ≡ single₁ (⟦ Equiv.symm σ ⟧ i) x
+    single-comp-equiv σ i x = fun_ext λ k.
+        rw (single_apply, single_apply)
+          (by_em (El (⟦ σ ⟧ k ≡ᵖ i))
+            (λ h.
+              rw (ite-eq_left h,
+                  ite-eq_left (in_eq
+                      (sym (Equiv.symm_apply_apply σ k) ∙ ap (λ z. ⟦ Equiv.symm σ ⟧ z) (out_eq h))))
+                refl)
+            λ nh.
+              rw (ite-eq_right nh,
+                  ite-eq_right
+                    λ e. nh (in_eq (ap (λ z. ⟦ σ ⟧ z) (out_eq e) ∙ Equiv.apply_symm_apply σ i)))
+                refl)
 
-    pub elim_inv-inv :
-        (a : α → γ) (b : β → γ) ⦃invγ : Inv γ⦄ → Sum.elim (a ⁻¹) (b ⁻¹) ≡ (Sum.elim a b) ⁻¹
-    unfolding Sum.elim
-    elim_inv-inv a b = grind comp_elim
+    pub mul_single-comp-equiv : ⦃oneα : One α⦄ (σ : n ≃ m) (i : m) (x : α)
+        → mul_single i x ∘ ⟦ σ ⟧ ≡ mul_single (⟦ Equiv.symm σ ⟧ i) x
+    mul_single-comp-equiv σ i x = fun_ext λ k.
+        dite (⟦ σ ⟧ k ≡ᵖ i)
+          (λ h. rw (mul_single_apply i x (⟦ σ ⟧ k), mul_single_apply (⟦ Equiv.symm σ ⟧ i) x k,
+            ite-eq_left h,
+            ite-eq_left (in_eq
+                (sym (Equiv.symm_apply_apply σ k) ∙ ap (λ z. ⟦ Equiv.symm σ ⟧ z) (out_eq h)))))
+          λ nh. rw (mul_single_apply i x (⟦ σ ⟧ k), mul_single_apply (⟦ Equiv.symm σ ⟧ i) x k,
+            ite-eq_right (out_not nh),
+            ite-eq_right
+              λ e. out_not nh (in_eq (ap (λ z. ⟦ σ ⟧ z) (out_eq e) ∙ Equiv.apply_symm_apply σ i)))
 
-    pub elim_neg-neg :
-        (a : α → γ) (b : β → γ) ⦃negγ : Neg γ⦄ → Sum.elim (- a) (- b) ≡ - Sum.elim a b
-    unfolding Sum.elim
-    elim_neg-neg a b = grind comp_elim
+pub mod Sigma where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
+      {γ : (a : α) → β a → Type μ} ⦃cγ : (a : α) (a' : β a) → Coded (γ a a')⦄ where
+    pub curry-one : ⦃oneγ : (a : α) (b : β a) → One (γ a b)⦄ → curry {γ = γ} 𝟙 ≡ 𝟙
+    unfolding curry
+    curry-one = refl
 
-    pub elim_add-add : (a a' : α → γ) (b b' : β → γ) ⦃addγ : Add γ⦄
-        → Sum.elim (a + a') (b + b') ≡ Sum.elim a b + Sum.elim a' b'
-    unfolding Sum.elim
-    elim_add-add a a' b b' = grind funextˢ⁰
+    pub curry-zero : ⦃zeroγ : (a : α) (b : β a) → Zero (γ a b)⦄ → curry {γ = γ} 𝟘 ≡ 𝟘
+    unfolding curry
+    curry-zero = refl
 
-    pub elim_mul-mul : (a a' : α → γ) (b b' : β → γ) ⦃mulγ : Mul γ⦄
-        → Sum.elim (a * a') (b * b') ≡ Sum.elim a b * Sum.elim a' b'
-    unfolding Sum.elim
-    elim_mul-mul a a' b b' = fun_ext λ x.
-        elim x as (λ k. Sum.elim (a * a') (b * b') k ≡ (Sum.elim a b * Sum.elim a' b') k) [
-          | inl y ↦ refl
-          | inr y ↦ refl
-        ]
+    pub uncurry-one :
+        ⦃oneγ : (a : α) (b : β a) → One (γ a b)⦄ → uncurry (𝟙 {α = (a : α) (b : β a) → γ a b}) ≡ 𝟙
+    unfolding uncurry
+    uncurry-one = refl
 
-    pub elim_div-div : (a a' : α → γ) (b b' : β → γ) ⦃divγ : Div γ⦄
-        → Sum.elim (a / a') (b / b') ≡ Sum.elim a b / Sum.elim a' b'
-    unfolding Sum.elim
-    elim_div-div a a' b b' = fun_ext go
-      where
-        go : (x : α ⊎ β) → Sum.elim (a / a') (b / b') x ≡ (Sum.elim a b / Sum.elim a' b') x
-        go (inl y) = refl
-        go (inr y) = refl
+    pub uncurry-zero :
+        ⦃zeroγ : (a : α) (b : β a) → Zero (γ a b)⦄ → uncurry (𝟘 {α = (a : α) (b : β a) → γ a b}) ≡ 𝟘
+    unfolding uncurry
+    uncurry-zero = refl
 
-    pub elim_sub-sub : (a a' : α → γ) (b b' : β → γ) ⦃subγ : Sub γ⦄
-        → Sum.elim (a - a') (b - b') ≡ Sum.elim a b - Sum.elim a' b'
-    unfolding Sum.elim
-    elim_sub-sub a a' b b' = fun_ext go
-      where
-        go : (x : α ⊎ β) → Sum.elim (a - a') (b - b') x ≡ (Sum.elim a b - Sum.elim a' b') x
-        go (inl y) = refl
-        go (inr y) = refl
+    pub curry-mul : ⦃mulγ : (a : α) (b : β a) → Mul (γ a b)⦄ (x y : (i : Sigma β) → γ i.fst i.snd)
+        → curry (x * y) ≡ curry x * curry y
+    unfolding curry
+    curry-mul x y = refl
+
+    pub curry-add : ⦃addγ : (a : α) (b : β a) → Add (γ a b)⦄ (x y : (i : Sigma β) → γ i.fst i.snd)
+        → curry (x + y) ≡ curry x + curry y
+    unfolding curry
+    curry-add x y = refl
+
+    pub uncurry-add : ⦃addγ : (a : α) (b : β a) → Add (γ a b)⦄ (x y : (a : α) (b : β a) → γ a b)
+        → uncurry (x + y) ≡ uncurry x + uncurry y
+    unfolding uncurry
+    uncurry-add x y = refl
+
+    pub uncurry-mul : ⦃mulγ : (a : α) (b : β a) → Mul (γ a b)⦄ (x y : (a : α) (b : β a) → γ a b)
+        → uncurry (x * y) ≡ uncurry x * uncurry y
+    unfolding uncurry
+    uncurry-mul x y = refl
+
+    pub curry-neg : ⦃negγ : (a : α) (b : β a) → Neg (γ a b)⦄ (x : (i : Sigma β) → γ i.fst i.snd)
+        → curry (- x) ≡ - curry x
+    unfolding curry
+    curry-neg x = refl
+
+    pub curry-inv : ⦃invγ : (a : α) (b : β a) → Inv (γ a b)⦄ (x : (i : Sigma β) → γ i.fst i.snd)
+        → curry (x ⁻¹) ≡ (curry x) ⁻¹
+    unfolding curry
+    curry-inv x = refl
+
+    pub uncurry-neg : ⦃negγ : (a : α) (b : β a) → Neg (γ a b)⦄ (x : (a : α) (b : β a) → γ a b)
+        → uncurry (- x) ≡ - uncurry x
+    unfolding uncurry
+    uncurry-neg x = refl
+
+    pub uncurry-inv : ⦃invγ : (a : α) (b : β a) → Inv (γ a b)⦄ (x : (a : α) (b : β a) → γ a b)
+        → uncurry (x ⁻¹) ≡ (uncurry x) ⁻¹
+    unfolding uncurry
+    uncurry-inv x = refl
+
+    pub curry-mul_single :
+        ⦃dα : DecidableEq α⦄ ⦃dβ : (a : α) → DecidableEq (β a)⦄
+        ⦃oneγ : (a : α) (b : β a) → One (γ a b)⦄ (i : Sigma β) (x : γ i.fst i.snd)
+        → curry (Pi.mul_single {M = λ x. γ x.fst x.snd} i x)
+          ≡ Pi.mul_single i.fst (Pi.mul_single i.snd x)
+    unfolding Pi.mul_single curry
+    curry-mul_single i x = curry-update i 𝟙 x
+
+    pub curry-single :
+        ⦃dα : DecidableEq α⦄ ⦃dβ : (a : α) → DecidableEq (β a)⦄
+        ⦃zeroγ : (a : α) (b : β a) → Zero (γ a b)⦄ (i : Sigma β) (x : γ i.fst i.snd)
+        → curry (Pi.single {M = λ x. γ x.fst x.snd} i x) ≡ Pi.single i.fst (Pi.single i.snd x)
+    unfolding Pi.single curry
+    curry-single i x = curry-update i 𝟘 x
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
+      {γ : (a : α) → β a → Type μ} ⦃cγ : (a : α) (a' : β a) → Coded (γ a a')⦄ ⦃dα : DecidableEq α⦄
+      ⦃dβ : (a : α) → DecidableEq (β a)⦄ where
+    pub uncurry-mul_single-mul_single :
+        ⦃oneγ : (a : α) (b : β a) → One (γ a b)⦄ (a : α) (b : β a) (x : γ a b)
+        → uncurry (Pi.mul_single {M = λ x. (y : β x) → γ x y} a (Pi.mul_single b x))
+          ≡ Pi.mul_single (mk a b) x
+    uncurry-mul_single-mul_single a b x =
+        ap uncurry (sym (curry-mul_single (mk a b) x)) ∙ uncurry-curry _
+
+    pub uncurry-single-single :
+        ⦃zeroγ : (a : α) (b : β a) → Zero (γ a b)⦄ (a : α) (b : β a) (x : γ a b)
+        → uncurry (Pi.single {M = λ x. (y : β x) → γ x y} a (Pi.single b x)) ≡ Pi.single (mk a b) x
+    uncurry-single-single a b x = ap uncurry (sym (curry-single (mk a b) x)) ∙ uncurry-curry _
 
 -- ── rulesets
-pub ruleset simps = (Function.extend-zero, Sum.elim_zero-zero, Sum.elim_zero-single,
-    Injective.extend-single, Function.extend-one, Injective.extend-mul_single, Sum.elim_one-one,
-    Sum.elim_one-mul_single, Sum.elim_mul_single-one, Sum.elim_single-zero)
+pub ruleset simps = (AddMonoidHom.coe_fn_apply, AddHom.pi_map_apply, Set.range-one,
+    Function.const-eq-zero, AddMonoidHom.coe-single, ZeroHom.single_apply, AddHom.pi_apply,
+    Pi.const_mul_hom_apply, AddHom.coe_fn_apply, MonoidHom.pi_apply, Pi.eval_mul_hom_apply,
+    MonoidHom.coe_fn_apply, OneHom.coe-mul_single, MonoidHom.mul_single_apply, MulHom.coe_fn_apply,
+    Pi.const_monoid_hom_apply, Function.const-eq-one, Function.update-zero, Sigma.curry-one,
+    Sigma.curry-mul, Sigma.curry-add, Sigma.uncurry-add, MonoidHom.pi_map_apply,
+    Pi.const_add_hom_apply, MonoidHom.coe-mul_single, Sigma.curry-mul_single,
+    Sigma.uncurry-mul_single-mul_single, Sigma.uncurry-neg, Sigma.uncurry-mul, Sigma.curry-single,
+    Sigma.uncurry-single-single, AddMonoidHom.pi_map_apply, ZeroHom.coe-single, Sigma.curry-neg,
+    AddMonoidHom.single_apply, MulHom.pi_apply, Sigma.uncurry-one, Pi.const_add_monoid_hom_apply,
+    Function.ExtendByZero.hom_apply, Sigma.curry-zero, Pi.coe-eval_monoid_hom, Sigma.uncurry-inv,
+    MulHom.comp_left_apply, Set.range-zero, Sigma.uncurry-zero, Function.update-one,
+    MonoidHom.comp_left_apply, AddHom.comp_left_apply, Pi.eval_add_hom_apply,
+    AddMonoidHom.comp_left_apply, Pi.eval_monoid_hom_apply, OneHom.mul_single_apply,
+    Function.ExtendByOne-hom_apply, Sigma.curry-inv, MulHom.pi_map_apply,
+    Pi.eval_add_monoid_hom_apply, AddMonoidHom.pi_apply)

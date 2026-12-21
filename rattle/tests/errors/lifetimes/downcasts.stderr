@@ -1,57 +1,36 @@
-error: a borrowed value doesn't live long enough
-  --> downcasts.rs:12:1
-   |
-12 | }
-   | ^
-note: the borrow is at downcasts.rs:11:30
-   |
-11 |     let _erased: &dyn Any = &&byte;
-   |                              ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a lifetime may not live long enough
-  --> downcasts.rs:15:5
-   |
-15 |     value.downcast_ref()
-   |     ^^^^^^^^^^^^^^^^^^^^
+// A `dyn`'s supertrait holds for every lifetime that the written trait does.
 
-error: a lifetime may not live long enough
-  --> downcasts.rs:19:5
-   |
-19 |     value.downcast_ref::<Cell<&'a u8>>().unwrap().set(byte);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trait Gives<'a, T> {
+    fn give(&self, value: T) -> &'a u8;
+}
 
-error: a lifetime may not live long enough
-  --> downcasts.rs:23:5
-   |
-23 |     TypeId::of::<Option<&'a u8>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trait Sub<'a, T, Implying>: Gives<'a, T> {}
 
-error: this is mutably borrowed while it is already borrowed
-  --> downcasts.rs:28:18
-   |
-28 |     let second = value.downcast_mut::<u8>().unwrap();
-   |                  ^^^^^
-note: the borrow is at downcasts.rs:27:17
-   |
-27 |     let first = value.downcast_mut::<u8>().unwrap();
-   |                 ^^^^^
+impl<'a, 'b: 'a> Gives<'a, &'b u8> for bool {
+    fn give(&self, value: &'b u8) -> &'a u8 {
+        value
+    }
+}
 
-error: a lifetime may not live long enough
-  --> downcasts.rs:37:5
-   |
-37 |     TypeId::of::<Box<dyn Part + 'a>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+impl<'a, 'b: 'a> Sub<'a, &'b u8, &'a &'b u8> for bool {}
 
-error: a lifetime may not live long enough
-  --> downcasts.rs:41:5
-   |
-41 |     TypeId::of::<Box<dyn Holds<'a> + 'static>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn accepted<'x, 'y>(it: &dyn for<'a> Sub<'a, u8, u8>) -> (&'x u8, &'y u8) {
+    (it.give(1), it.give(2))
+}
 
-error: a lifetime may not live long enough
-  --> downcasts.rs:45:5
-   |
-45 |     TypeId::of::<Box<dyn Iterator<Item = &'a u8> + 'static>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn takes<T: Copy>(_value: T, _it: &dyn for<'a> Sub<'a, T, &'a T>) {}
 
-found 8 errors
+fn refused(byte: &u8) {
+    takes(byte, &true)
+}
+
+trait Other<'c> {}
+
+trait Both<'a>: Gives<'a, u8> + for<'c> Other<'c> {}
+
+fn accepted_beside_a_binder<'x>(it: &dyn for<'a> Both<'a>) -> &'x u8 {
+    it.give(1)
+}

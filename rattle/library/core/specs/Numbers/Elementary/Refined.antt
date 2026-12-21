@@ -1,155 +1,129 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `refined/search.rt` says.
+-- What `refined/compare.rt` says. The number of limbs is n.
 
 from Prim.Native.Nat use
     ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-use Rattle.core.specs.Numbers.Elementary as It
-from Rattle.core.specs.Numbers.Elementary use Outcome
-use Rattle.core.specs.Numbers.Elementary.Functions
-from Rattle.core.specs.Numbers.Elementary.Marks use Exceeds, IsPositive, place
-from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use
-    Tells, circular, cosine, hyperbolic, power, sine, tangent
-from Rattle.core.specs.Numbers.Elementary.Refined.Fractions use unit
-from Rattle.core.specs.Numbers.Elementary.Roots use mark_of
-from RattleFloats.Ieee use Float, binary64, fits
-from RattleFloats.Rounds use Rounds, Within
-from RattleIeee.Float use is_sign_negative
-from native.Bool use eqb, leb, ltb
+from Rattle.core.specs.Numbers.Elementary use signed
+use Rattle.core.specs.Numbers.Elementary.Angles
+from Rattle.core.specs.Numbers.Elementary.Functions use cosh, pow, sinh
+from Rattle.core.specs.Numbers.Elementary.Marks use place, twos
+from Rattle.core.specs.Numbers.Elementary.Refined.Fractions use fraction, part, unit
+from Rattle.core.specs.Numbers.Elementary.Roots use units
+from reals.Analysis.Exp use exp
+from reals.Analysis.Pi use π/2
+from reals.Analysis.Trig use cos, sin
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use abs, rat, whole, 𝟘, ◌*◌, ◌-◌, ◌≤±◌
-from reals.Rational.Dec use T
-from std.Bool use Bool, false, not, true, ◌&&◌
-from std.Logic use ◌⊎◌
+from reals.Field.CompleteField use abs, neg, rat, whole, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Rational.Rat use ◌//◌
+from std.Bool use Bool, cond, false, not, true
+from std.List use List
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-pub mod Fractions
-pub mod Comparisons
-pub mod Estimates
-pub mod Last
-pub mod Narrow
-pub mod Vast
 
-pub data Function : Type 0 where
-  of_power : (base : Float) → Function
-  of_exp2 of_log2 of_log10 of_sinh of_cosh of_asinh of_acosh of_sin of_cos of_tan : Function
+-- The sign of the gap, or else, with enough limbs, a limit on its size.
+abbrev pub Tells : ℕ → Option Bool → (gap limit : ℝ) → Type 0
+Tells _ (some true) gap _ = ¬ (gap ≤ 𝟘)
+Tells _ (some false) gap _ = ¬ (𝟘 ≤ gap)
+Tells n none gap limit = 64 ≤ℕ n → gap ≤± limit
 
-abbrev pub IsHeld : Function → Type 0
-IsHeld (of_power base) = T (fits binary64 base)
-IsHeld _ = Unit
+-- No comparison loses more than 2,500 places.
+abbrev pub Orders : ℕ → ℝ → (mark : ℕ) → Option Bool → Type 0
+Orders n v mark result =
+    Tells n result (v - rat (place mark)) (whole (2 ^ 2500) * unit n * rat (place mark))
 
-abbrev pub outcome : Function → Float → Outcome
-outcome (of_power base) = It.powf base
-outcome of_exp2 = It.exp2
-outcome of_log2 = It.log2
-outcome of_log10 = It.log10
-outcome of_sinh = It.sinh
-outcome of_cosh = It.cosh
-outcome of_asinh = It.asinh
-outcome of_acosh = It.acosh
-outcome of_sin = It.sin
-outcome of_cos = It.cos
-outcome of_tan = It.tan
+abbrev pub flipped : Bool → Option Bool → Option Bool
+flipped _ none = none
+flipped flips (some it) = some (cond flips (not it) it)
 
--- The size of the value, at an argument with that sign and mark.
-abbrev pub size_at : Function → Bool → ℕ → ℝ
-size_at (of_power base) s t = power (mark_of base) s t
-size_at of_exp2 s t = power 0x8000000000000000 s t
-size_at of_log2 _ t = abs (Functions.log2 (place t))
-size_at of_log10 _ t = abs (Functions.log10 (place t))
-size_at of_sinh _ t = hyperbolic false t
-size_at of_cosh _ t = hyperbolic true t
-size_at of_asinh _ t = Functions.asinh (rat (place t))
-size_at of_acosh _ t = Functions.acosh (rat (place t))
-size_at of_sin _ t = circular sine t
-size_at of_cos _ t = circular cosine t
-size_at of_tan _ t = circular tangent t
+-- A float from 2 ^ -64, or any mark from 2 ^ -63, up to 2 ^ 64.
+abbrev pub IsModerate : ℕ → Type 0
+IsModerate mark = (0x77e0000000000000 +ℕ mark % 2 *ℕ 2 ^ 53 ≤ℕ mark) × (mark <ℕ 0x87e0000000000000)
 
-abbrev pub answer : Function → Float → ℝ
-answer f x = size_at f (is_sign_negative x) (mark_of x)
+abbrev pub IsSplit : (n odd shift : ℕ) → Type 0
+IsSplit n odd shift = (odd % 2 ≡ 1) × (n ≡ odd *ℕ 2 ^ shift)
 
-abbrev pub is_odd : Function → Bool
-is_odd of_sinh = true
-is_odd of_asinh = true
-is_odd of_sin = true
-is_odd of_tan = true
-is_odd _ = false
+abbrev pub IsOddPart : (mark odd shift : ℕ) → Type 0
+IsOddPart mark odd shift =
+    IsSplit (units mark) odd shift
+    × (twos mark <ℕ shift +ℕ mark % 2)
+    × (shift <ℕ twos mark +ℕ 64)
+    × (shift <ℕ 2110)
 
-abbrev pub is_inverse : Function → Bool
-is_inverse of_log2 = true
-is_inverse of_log10 = true
-is_inverse of_asinh = true
-is_inverse of_acosh = true
-is_inverse _ = false
+pub record IsRatio (mark p q : ℕ) : Type 0 where
+  pub top : (0 <ℕ p) × (p ≤ℕ 2 ^ 64)
+  pub bottom : (0 <ℕ q) × (q ≤ℕ 2 ^ 116)
+  pub is : whole {R = ℝ} p - whole q * rat (place mark) ≤± 𝟘
 
-abbrev pub is_within : (mark start end : ℕ) → Bool
-is_within mark start end = leb start mark && ltb mark end
+abbrev pub power : (base : ℕ) (is_negative : Bool) (exponent : ℕ) → ℝ
+power base s exponent = pow (place base) (signed s (rat (place exponent)))
 
-abbrev pub has_logarithm : ℕ → Bool
-has_logarithm mark = is_within mark 1 0xffe0000000000000 && not (eqb mark 0x7fe0000000000000)
+abbrev pub hyperbolic : (is_cosh : Bool) → ℕ → ℝ
+hyperbolic true t = cosh (rat (place t))
+hyperbolic false t = sinh (rat (place t))
 
-abbrev pub is_open : Function → ℕ → Bool
-is_open (of_power base) t =
-    has_logarithm (mark_of base) && is_within t 0x77e0000000000000 0x87e0000000000000
-is_open of_exp2 t = is_within t 0x77e0000000000000 0x8121c00000000000
-is_open of_log2 t = has_logarithm t
-is_open of_log10 t = has_logarithm t
-is_open of_sinh t = is_within t 0x7c60000000000000 0x810e980000000000
-is_open of_cosh t = is_within t 0x7c60000000000000 0x810e980000000000
-is_open of_acosh t = is_within t 0x7fe0000000000002 0xffe0000000000000
-is_open _ t = is_within t 0x7c60000000000000 0xffe0000000000000
+pub data Circular : Type 0 where
+  sine cosine tangent : Circular
 
-abbrev pub IsAsked : Function → Float → Type 0
-IsAsked f x = is_open f (mark_of x) ≡ true
+abbrev pub circular : Circular → ℕ → ℝ
+circular sine t = abs (sin (rat (place t)))
+circular cosine t = abs (cos (rat (place t)))
+circular tangent t = abs (Angles.tan (place t))
 
--- An inverse's value is from 2 ^ -62 to 2 ^ 62, and it is compared with no other mark.
-abbrev pub IsReached : Function → ℕ → Type 0
-IsReached f mark =
-    IsPositive mark
-    × (is_inverse f ≡ true → is_within mark 0x7820000000000000 0x87a0000000000000 ≡ true)
+-- A float from 2 ^ -28 on.
+abbrev pub IsAngle : ℕ → Type 0
+IsAngle mark = (mark % 2 ≡ 0) × (0x7c60000000000000 ≤ℕ mark) × (mark <ℕ 0xffe0000000000000)
 
-abbrev pub Places : ℕ → ℝ → (mark : ℕ) → Option Bool → Type 0
-Places n v mark result =
-    Tells n result (v - rat (place mark)) (whole (2 ^ 3000) * unit n * rat (place mark))
+abbrev pub IsSmall : ℕ → List ℕ → Type 0
+IsSmall n limbs = fraction n limbs ≤ rat (1 // (2 ^ 16))
 
-abbrev pub MayRound : ℝ → Option Float → Type 0
-MayRound _ none = Unit
-MayRound v (some it) = Rounds binary64 v it
+abbrev pub series_of : (is_cosine : Bool) → ℝ → ℝ
+series_of true x = cos x
+series_of false x = exp (neg x)
 
--- Whether it has a last stage, which tells its value from every tie.
-abbrev pub is_sure : Function → Bool
-is_sure (of_power _) = false
-is_sure of_sin = false
-is_sure of_cos = false
-is_sure of_tan = false
-is_sure _ = true
+abbrev pub IsSeries : ℕ → (is_cosine : Bool) (small result : List ℕ) → Type 0
+IsSeries n is_cosine small result =
+    fraction n result - series_of is_cosine (fraction n small) ≤± whole 6 * unit n
 
-abbrev pub Rounding : (sure : Bool) → ℝ → Float → Type 0
-Rounding true = Rounds binary64
-Rounding false = It.AlmostRounds binary64
+abbrev pub IsSquaredSine : ℕ → List ℕ → (doublings : ℕ) → List ℕ → Type 0
+IsSquaredSine n small doublings result =
+    let factor : ℝ = whole (2 ^ doublings) in
+    let it = sin (factor * fraction n small) in
+    fraction n result - it * it ≤± (whole 17 * (factor * factor) - whole 3) * unit n
 
-abbrev pub IsRefined : Function → (x result : Float) → Type 0
-IsRefined f x = It.Gives (Rounding (is_sure f)) (outcome f x)
+pub record IsShrunk (n mark turns : ℕ) (limbs : List ℕ) (doublings : ℕ) : Type 0 where
+  pub small : IsSmall n limbs
+  pub near :
+      fraction n limbs - (rat (place mark) - whole (4 *ℕ turns) * π/2) * part doublings
+      ≤± whole 3 * unit n
+  pub few : doublings ≤ℕ twos mark -ℕ 1005
 
-pub record IsClose (v : ℝ) (tie : ℕ) : Type 0 where
-  pub odd : tie % 2 ≡ 1
-  pub positive : IsPositive tie
-  pub near : Places 64 v tie none
+abbrev pub AreWords : (n high low : ℕ) → List ℕ → Type 0
+AreWords n high low limbs =
+    fraction n limbs - whole (high *ℕ 2 ^ 64 +ℕ low) * rat (1 // (2 ^ 128)) ≤± 𝟘
 
-abbrev pub Settles : (sure : Bool) → ℝ → (tie : ℕ) → Option Bool → Type 0
-Settles _ v tie (some it) = Exceeds it v tie
-Settles sure v tie none = sure ≡ true → v - rat (place tie) ≤± 𝟘
+abbrev pub joined : (a b c d : ℕ) → ℕ
+joined a b c d = ((a *ℕ 2 ^ 64 +ℕ b) *ℕ 2 ^ 64 +ℕ c) *ℕ 2 ^ 64 +ℕ d
 
--- The value is on that side of the tie after these bits, or else so near it that the even float is taken.
-abbrev pub IsPast : (sure side : Bool) → ℝ → (bits : ℕ) → Type 0
-IsPast sure side v bits =
-    let tie = bits *ℕ 2 +ℕ 1 in
-    Exceeds side v tie
-    ⊎ ((Within 1000 v (place tie) × Settles sure v tie none) × (side ≡ eqb (bits % 2) 1))
+abbrev pub AreFourWords : (n a b c d : ℕ) → List ℕ → Type 0
+AreFourWords n a b c d limbs = fraction n limbs - whole (joined a b c d) * rat (1 // (2 ^ 256)) ≤± 𝟘
 
-pub record IsFound (sure : Bool) (v : ℝ) (bits : ℕ) : Type 0 where
-  pub within : bits ≤ℕ 0x7ff0000000000000
-  pub above : 0 <ℕ bits → IsPast sure true v (bits -ℕ 1)
-  pub below : bits <ℕ 0x7ff0000000000000 → IsPast sure false v bits
+-- From 2 ^ 12 on.
+abbrev pub IsLarge : ℕ → Type 0
+IsLarge mark = IsAngle mark × (0x8160000000000000 ≤ℕ mark)
+
+abbrev pub IsPartOfTurn : (n mark : ℕ) → List ℕ → Type 0
+IsPartOfTurn n mark limbs =
+    (turns : ℕ) × (rat (place mark) - whole 4 * (whole turns + fraction n limbs) * π/2
+      ≤± rat (1 // (2 ^ 200)))
+
+-- It may be off by as much as its doublings lose.
+pub record IsShrunkAngle (n mark : ℕ) (limbs : List ℕ) (doublings : ℕ) : Type 0 where
+  pub turns : ℕ
+  pub small : IsSmall n limbs
+  pub near :
+      whole (2 ^ doublings) * fraction n limbs - (rat (place mark) - whole (4 *ℕ turns) * π/2)
+      ≤± whole 3 * (whole (2 ^ doublings) * whole (2 ^ doublings) * unit n)
+  pub few : doublings ≤ℕ twos mark -ℕ 1005

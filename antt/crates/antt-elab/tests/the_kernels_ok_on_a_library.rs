@@ -1,569 +1,971 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `Globals::judge` on well-typed terms in number. The kernel's own tests of it ask
-//! about a small cast and about random raw terms, nearly all of which are refused. Here a whole
-//! library is elaborated, and every definition that has a body gives questions whose answer is
-//! known, or can be had from `Globals::add_definition` in a second session that holds the same library.
-//! The answers on pairs of types are also held to a law: equality is an equivalence relation. And each
-//! sealed constant (`docs/kernel/sealed.md`) is compared with what it seals, with its face assumed and,
-//! where that is well typed, with nothing assumed.
+//! The cache is right only if every look at another declaration is recorded. `crates/antt-elab/clippy.toml` lists the functions and fields
+//! that look and record nothing, so that each use has to say why it may. This test holds the lists complete
+//! for five types: each reader of theirs is on a list, or here with the reason why it need not be.
+//!
+//! A READER is: a function of the type that takes `&self` and is marked `pub` in some form, or stands in a trait's `impl` for the type; a field
+//! that is marked `pub` in some form. Of a type of another crate, plain `pub` alone counts. NOT SEEN: what is private (`Table`'s private fields
+//! and functions are open to the files under `elab/`); a function that takes `&mut self` or `self`; an `impl` outside the folders named
+//! below, or one that writes the type by a path or behind a `&`.
+//!
+//! A NEW READER fails this test. If what it hands out can reach a verdict, an elaborated term or the bytes of a saved file, put it on
+//! `clippy.toml`'s list. Put it in [`HARMLESS`] only if you can say why nothing that is saved can go by it.
 
-#![allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "a test reads what it likes"
-)]
-
-use antt_elab::project::Project;
-use antt_elab::session::{CheckOptions, Verdict, check_library};
-use antt_terms::globals::{DefBody, Statement};
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::store::Limits;
-use antt_terms::syntax::{DefId, Ix, Terms, Tm, TmId};
-use antt_terms::{Error, ErrorKind, Globals, StackBudget};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The library with this source root, elaborated in one session of the kernel's.
-fn session_of(src: &Path, stack: StackBudget) -> Globals {
-    let project = Project::locate(src).expect("readable").expect("a project");
-    let here = std::fs::canonicalize(src).expect("a directory");
-    let library = (project.libraries.iter())
-        .position(|l| {
-            std::fs::canonicalize(l.src().expect("a library of files"))
-                .ok()
-                .as_ref()
-                == Some(&here)
-        })
-        .expect("a library's source root");
-    let limits = Limits::on(stack);
-    let options = CheckOptions::under(limits);
-    let checked = check_library(&project, library, options).expect("checked");
-    let verdict = Verdict::of_file(&[], None, &checked.modules);
-    assert!(
-        checked.unusable.is_empty()
-            && matches!(verdict, Verdict::Accepted | Verdict::AcceptedWithAxioms),
-        "the library is not admitted in full"
-    );
-    checked.globals
-}
+/// The types whose readers are listed: the name, the path that `clippy.toml` writes before a reader's name, the folders or files, under the folder
+/// of crates, in which the type's declaration and its `impl` blocks stand, and a number of functions that read below which the type must have
+/// moved.
+const TYPES: &[(&str, &str, &[&str], usize)] = &[
+    (
+        "Globals",
+        "antt_terms::globals::Globals",
+        &["antt-terms/src", "antt-text/src"],
+        11,
+    ),
+    (
+        "Table",
+        "antt_elab::elab::Table",
+        &["antt-elab/src/elab"],
+        11,
+    ),
+    (
+        "Shared",
+        "antt_elab::elab::Shared",
+        &["antt-elab/src/elab/mod.rs", "antt-elab/src/elab/hand.rs"],
+        0,
+    ),
+    (
+        "GlobalTable",
+        "antt_elab::scope::tables::GlobalTable",
+        &["antt-elab/src"],
+        3,
+    ),
+    (
+        "ModuleExports",
+        "antt_elab::scope::exports::ModuleExports",
+        &["antt-elab/src"],
+        4,
+    ),
+];
 
-/// "yes", "no", or the kind of the refusal.
-fn in_words<T>(answer: Result<Option<T>, Error>) -> String {
-    match answer {
-        Ok(Some(_)) => "yes".to_string(),
-        Ok(None) => "no".to_string(),
-        Err(e) => format!("{:?}", e.kind),
+/// The readers that are on no list: the type, the function or field, and why nothing that is saved can go by it.
+const HARMLESS: &[(&str, &str, &str)] = &[
+    ("Globals", "seconded", "it counts checks"),
+    ("Globals", "shown", "it reads no item"),
+    (
+        "Globals",
+        "fault_of_data",
+        "its reads travel in the refusal",
+    ),
+    (
+        "Globals",
+        "fault_of_record",
+        "its reads travel in the refusal",
+    ),
+    ("Table", "this_load_is_whole", "it counts a load"),
+    (
+        "Table",
+        "file_of",
+        "a row's stable name says its module, so whoever holds the id by a recorded look holds this too",
+    ),
+    ("Table", "a_shelf_is_damaged", "a yes gives the check up"),
+    ("Table", "came_whole", "a no gives the check up"),
+    (
+        "Table",
+        "in_a_trial",
+        "it bounds the prints of a trial run, of which the words of a refused declaration's help alone are kept",
+    ),
+    (
+        "Table",
+        "this_load",
+        "which load is under way, and whether a name comes with it: such a name is not found, which is a miss, and the check starts over",
+    ),
+    (
+        "Table",
+        "is_coming",
+        "which load is under way, and whether a name comes with it: such a name is not found, which is a miss, and the check starts over",
+    ),
+    (
+        "Table",
+        "came_since",
+        "which kernel items have come through this table, and for which module: numbers of this run, by which a group's or a module's own items are told from the rest",
+    ),
+    (
+        "Table",
+        "anything_came_since",
+        "which kernel items have come through this table, and for which module: numbers of this run, by which a group's or a module's own items are told from the rest",
+    ),
+    (
+        "Table",
+        "whose",
+        "which kernel items have come through this table, and for which module: numbers of this run, by which a group's or a module's own items are told from the rest",
+    ),
+    ("Table", "has_listed_all_since", "it answers nothing"),
+    ("Table", "the_build_has", "it answers nothing"),
+    ("Table", "is_anothers", "as `whose`"),
+    ("Table", "by_need_if_any", "as `by_need`"),
+    ("Table", "refused_bodies_mut", "as `refused_bodies`"),
+    (
+        "Table",
+        "a_row_was_missed",
+        "a yes makes the check start over",
+    ),
+    (
+        "Table",
+        "a_load_is_unpublished",
+        "whether a load on another thread has ended: whoever asks waits for it, and learns nothing of any row",
+    ),
+    (
+        "Table",
+        "all_is_published",
+        "whether a load on another thread has ended: whoever asks waits for it, and learns nothing of any row",
+    ),
+    ("Table", "at", "where rows lie, and nothing of any row"),
+    (
+        "Table",
+        "is_in_parts",
+        "where rows lie, and nothing of any row",
+    ),
+    (
+        "Table",
+        "reading_is_over",
+        "where rows lie, and nothing of any row",
+    ),
+    (
+        "Table",
+        "names_below_are_indexed",
+        "where rows lie, and nothing of any row",
+    ),
+    (
+        "Table",
+        "items_so_far",
+        "a count of what has come through this table, by which a group's or a module's own items are told from the rest",
+    ),
+    (
+        "Table",
+        "definitions_since",
+        "a count of what has come through this table, by which a group's or a module's own items are told from the rest",
+    ),
+    (
+        "Table",
+        "version",
+        "a count of what has come through this table, by which a group's or a module's own items are told from the rest",
+    ),
+    (
+        "Table",
+        "tells",
+        "it hands the index of functions by cases the numbers of what has settled: whoever asks the index is listed",
+    ),
+    (
+        "Table",
+        "common",
+        "what the threads share: its fields are private, and read through the table's functions",
+    ),
+    (
+        "Table",
+        "holes_of_the_group",
+        "the places and names of the holes in the text of the top-level group that is being admitted: the group's own text, which is in its key; it says nothing of another declaration",
+    ),
+    (
+        "Table",
+        "refused_bodies",
+        "names for the reports' depends_on_refused, which is settled anew in every run, and for the words of refusals, which are kept under all that their module reaches",
+    ),
+    (
+        "Shared",
+        "reaches_a_hole",
+        "it only spares a refusal the search for a definition with holes where there is none to find. Whoever names one lists that read; a refused group leaves no record, and refusals are kept under all that their module reaches",
+    ),
+    (
+        "GlobalTable",
+        "file_of",
+        "a row's stable name says its module, so whoever holds the id by a recorded look holds this too",
+    ),
+    (
+        "GlobalTable",
+        "len",
+        "how many rows there are: only `rewind` goes by it, which takes out again what a scope check that elaborates nothing has entered",
+    ),
+    (
+        "ModuleExports",
+        "module",
+        "the module's name: a checked file has a line, by name, for each module that its check looked at",
+    ),
+    (
+        "ModuleExports",
+        "whole",
+        "which of the two views it is: that goes by the two modules' names (seen_whole_from)",
+    ),
+    (
+        "ModuleExports",
+        "file",
+        "which file of this run the table was read as. What goes by it (whose file a row is of, which files a filled module may cite) is settled by which modules are imported, and those a checked file states",
+    ),
+    (
+        "ModuleExports",
+        "outside",
+        "it makes the other view of the table: a table again, whose fields are listed",
+    ),
+    (
+        "ModuleExports",
+        "at",
+        "it makes a view of the table at levels that the caller gives: a table again",
+    ),
+    ("ModuleExports", "kept_at", "the same, kept"),
+    (
+        "ModuleExports",
+        "wants_its_terms",
+        "it says where this view was taken, which the asker's own walk has made",
+    ),
+    ("ModuleExports", "block_in", "a part of the table's name"),
+    ("ModuleExports", "home", "the same"),
+    ("ModuleExports", "block_path", "the same"),
+    (
+        "ModuleExports",
+        "block",
+        "the other view of a block whose row the asker holds: a table again",
+    ),
+    ("ModuleExports", "block_or_its_lack", "the same"),
+    ("ModuleExports", "block_for_a_row", "the same"),
+    (
+        "ModuleExports",
+        "behind_rows",
+        "tables again, for the loop that opens modules",
+    ),
+    (
+        "ModuleExports",
+        "waits",
+        "what has been loaded, which no answer goes by",
+    ),
+    ("ModuleExports", "has_late_rows", "the same"),
+    (
+        "ModuleExports",
+        "waits_for",
+        "asked where the spelling is written down, or for a refusal's words alone",
+    ),
+    (
+        "ModuleExports",
+        "blocks",
+        "tables again, for whoever writes the module's file, its part, or what it answers for",
+    ),
+    ("ModuleExports", "and_its_blocks", "the same"),
+    (
+        "ModuleExports",
+        "passed_on_once",
+        "for Scoper::passed_on alone: a file whose report asks of an entry is held to what these tables say of the name",
+    ),
+    (
+        "ModuleExports",
+        "taken_at",
+        "what a line of the reader's own says, or a row that the reader holds: what is written down of that row's spelling has it",
+    ),
+    (
+        "ModuleExports",
+        "takes_the_module_at",
+        "it is asked with a row in hand: what is written down of the row's spelling has the levels at which it takes its module, and how many the table's module takes",
+    ),
+    (
+        "ModuleExports",
+        "takes_in_all",
+        "it is asked for a row in hand, or for a hash: what is written down of each spelling has both answers",
+    ),
+    (
+        "ModuleExports",
+        "passes",
+        "it is asked with a row in hand: what is written down of the row's spelling has the levels that it passes, and how many the table's module takes",
+    ),
+    (
+        "Globals",
+        "prelude",
+        "the handles of the kernel's own prelude, which is the build's: a saved file states the build",
+    ),
+    (
+        "Globals",
+        "duplicate_held_by",
+        "it words a refusal from what the caller tells it, and reads nothing",
+    ),
+    (
+        "Globals",
+        "terms",
+        "the arena of terms: to read an admitted term out of it takes the term's id, which only a listed reader hands out",
+    ),
+    (
+        "Globals",
+        "next_is",
+        "it hands nothing out: it sets the id of the next item",
+    ),
+    (
+        "Globals",
+        "publishes_at_once",
+        "whether a group is open or a promise taken up: it says only who gives a load's clusters to the kernel",
+    ),
+    (
+        "Globals",
+        "load_in_flight",
+        "whether a load is being checked just now: nothing is elaborated by it",
+    ),
+    (
+        "Globals",
+        "limits",
+        "the session's limits. Steps, bytes and nodes are in every key of the cache. The stack's budget is in none: it is asked only in order to refuse, or beside a call of `limit_felt` (`Seen::stack`), and neither what is refused nor a group that felt a limit is saved",
+    ),
+    (
+        "Globals",
+        "iface_hash",
+        "an item's content hash, by its id: of such hashes reads are made, and nothing is elaborated by one",
+    ),
+    (
+        "Globals",
+        "body_hash",
+        "an item's content hash, by its id: of such hashes reads are made, and nothing is elaborated by one",
+    ),
+    (
+        "Globals",
+        "data_hash",
+        "an item's content hash, by its id: of such hashes reads are made, and nothing is elaborated by one",
+    ),
+    (
+        "Globals",
+        "record_hash",
+        "an item's content hash, by its id: of such hashes reads are made, and nothing is elaborated by one",
+    ),
+    (
+        "Globals",
+        "def_name",
+        "an item's name, by its id: it goes with which item it is, and the id comes of a listed reader or a recorded read",
+    ),
+    (
+        "Globals",
+        "sort_name",
+        "an item's name, by its id: it goes with which item it is, and the id comes of a listed reader or a recorded read",
+    ),
+    (
+        "Globals",
+        "con_key",
+        "an item's name, by its id: it goes with which item it is, and the id comes of a listed reader or a recorded read",
+    ),
+    (
+        "Globals",
+        "record_name",
+        "an item's name, by its id: it goes with which item it is, and the id comes of a listed reader or a recorded read",
+    ),
+    (
+        "Globals",
+        "ext_name",
+        "an item's name, by its id: it goes with which item it is, and the id comes of a listed reader or a recorded read",
+    ),
+    (
+        "Globals",
+        "home",
+        "where an item's name ends its module's, by its id: it goes with which item it is",
+    ),
+    ("Table", "get", "the watch notes what it hands out"),
+    (
+        "Table",
+        "whether_it_waits_or_not",
+        "the watch notes what it hands out",
+    ),
+    (
+        "Table",
+        "waiting",
+        "the rest of a row that waits for its kernel item: the number comes of the row, which the watch noted when it was handed out",
+    ),
+    (
+        "Table",
+        "waiting_from",
+        "the rows that wait, from a count on: the loader asks it when it has opened a file, for the rows that the opening added",
+    ),
+    (
+        "Table",
+        "waiting_so_far",
+        "how many rows have waited: a count, for `waiting_from`",
+    ),
+    (
+        "Table",
+        "its_hash_is",
+        "it hands nothing out: it sets the hash of a row that waits to what the row's file shows",
+    ),
+    (
+        "Table",
+        "some_sets_wait",
+        "it says whether there may be something to load",
+    ),
+    (
+        "Table",
+        "sets_that_wait",
+        "it says what is to be loaded: whoever goes on to read a set's members records that",
+    ),
+    (
+        "Table",
+        "looks_up_the_members",
+        "it completes a row as its file has it; a refusal makes the check start over",
+    ),
+    (
+        "Table",
+        "begin_a_run",
+        "it hands nothing out: from then on a look at a row that waits is noted",
+    ),
+    (
+        "Table",
+        "asked_around",
+        "names of which the module in hand has asked: the checked file's `written` lines are made of them, and it is held to those",
+    ),
+    (
+        "Table",
+        "asked_of_the_unopened",
+        "a module that is still shut and in which a name was looked up. If there is one the check starts over, and nothing of the module in hand is saved",
+    ),
+    (
+        "Table",
+        "end_the_run",
+        "the items that a group's run came upon before they had entered. If there is one the check starts over, and nothing of the run is saved",
+    ),
+    (
+        "Table",
+        "was_not_found",
+        "it hands nothing out: it notes that an item was looked up by name before it had entered, after which the check starts over",
+    ),
+    (
+        "Table",
+        "others_came",
+        "it hands nothing out: it sets from where the module's own definitions are counted",
+    ),
+    (
+        "Table",
+        "by_need",
+        "the directories of the cached modules that were opened by need, and which of their items have entered. It is asked between groups, for what is to enter; by `Table::name_taken`, which is listed; and for whose a name is, which goes by the name",
+    ),
+    (
+        "Table",
+        "native_warnings",
+        "what the session warned of when it bound its native extensions: made from the built-in modules alone, before any module is checked, and read only by whoever shows it",
+    ),
+    (
+        "Shared",
+        "built_in_from_cache",
+        "which built-in modules came from the cache: read only by whoever reports what the run rests on",
+    ),
+    (
+        "Shared",
+        "native_children",
+        "names that the enabled native extensions list: they go by the build, and only an item of such a child is asked about, whose extension the file or one that it imports states",
+    ),
+    (
+        "Table",
+        "bound_in_the_group",
+        "which variables the group in hand binds: that follows from the group's own text and the telescopes of the blocks around it, which are in its record's key",
+    ),
+    ("Table", "the_group_binds", "as bound_in_the_group"),
+    (
+        "Table",
+        "is_a_block",
+        "it decides which ways the header gives, and whoever writes a name by them records that with its answer (Recorder::written)",
+    ),
+    (
+        "Table",
+        "as_asked",
+        "it says under which name the way to an item is asked and kept: whether the item is a member of a type goes with which item it is, the read that keeps the answer has that name, and it holds only if the name would be the same now",
+    ),
+    (
+        "Table",
+        "keeps_from_here",
+        "it goes by a row that its caller has looked at, by the group's place, which is in its key, and by the ways to write the name, which whoever prints it records (Recorder::written)",
+    ),
+    (
+        "Table",
+        "hidden_by_a_variable",
+        "which of the header's spellings a variable's name hides: it is handed to `group_binds`, and whoever then asks what the header brings records the question with the answer that this makes (as whoever asks how an item is written records what `Ways::less` has left: a `Brought` read)",
+    ),
+    (
+        "Table",
+        "telescopes",
+        "the caller records each look through the `note` that it hands in",
+    ),
+    (
+        "Table",
+        "own_name_begins",
+        "the caller records the look through the `note` that it hands in",
+    ),
+    (
+        "Table",
+        "gave_way",
+        "the caller records the read through the `note` that it hands in",
+    ),
+    (
+        "Table",
+        "named_by_a_row_that_is_private_elsewhere",
+        "the caller records the look through the `note` that it hands in",
+    ),
+    (
+        "Table",
+        "tell_what_is_derived",
+        "it copies which definitions are derived for a data type into the scope checker's table, where they are read through `scope::Looks`, which marks the type's row; it hands out only what that table held before",
+    ),
+    (
+        "Table",
+        "mark",
+        "how far the table goes: a place in it, and nothing of any row",
+    ),
+    (
+        "Table",
+        "len",
+        "how far the table goes, and nothing of any row",
+    ),
+    (
+        "Table",
+        "number_definitions",
+        "it notes how far the kernel's table of definitions goes, and tells the kernel a number: it hands out nothing",
+    ),
+    (
+        "Table",
+        "number_the_next",
+        "how many definitions the module in hand has brought so far, as a number for the next: that follows from the module's own text above the group, and the order of two definitions that conversion went by is a read of its own",
+    ),
+    (
+        "Table",
+        "what_came_stays",
+        "it keeps a count of the module's own definitions, and hands out nothing",
+    ),
+    (
+        "Table",
+        "rows_walked_by_place",
+        "a count that only a build for tests has, of how many rows two walks have visited: nothing of any row",
+    ),
+    (
+        "Table",
+        "rests",
+        "a memo of hashes that are made of the cache's own hashes, for the writer and the loader of parts: the cache's own",
+    ),
+    (
+        "Shared",
+        "keeps_loaded_signatures",
+        "a switch of the run, set from its options before any module comes in: it says nothing of any declaration",
+    ),
+    (
+        "Table",
+        "digests",
+        "where the hashes are kept of which reads are made: the cache's own",
+    ),
+    (
+        "Table",
+        "hashes",
+        "the hashes of which reads are made: the cache's own",
+    ),
+    (
+        "Table",
+        "hashes_ahead",
+        "it gives any thread the cache's hashes, which decide no elaboration; its view of the items, `Ahead::items`, is on clippy.toml's list",
+    ),
+    (
+        "Shared",
+        "prim",
+        "the handles of the prelude's names, which is the build's: a saved file states the build",
+    ),
+    (
+        "Table",
+        "tactic",
+        "a tactic's code, by a number that only the tactic's row holds: the row's hash holds what stands for the code",
+    ),
+    (
+        "Table",
+        "tactic_identity",
+        "what stands for a tactic's code in its row's hash: the cache's own",
+    ),
+    (
+        "Table",
+        "watch_rows",
+        "it starts the watch, and reads no row",
+    ),
+    (
+        "Table",
+        "watch_over_others",
+        "it tells the watch's number, and reads no row",
+    ),
+    (
+        "Table",
+        "stays",
+        "it decides whether an answer is kept, not what it is",
+    ),
+    (
+        "Table",
+        "rows_watched",
+        "which rows the watch noted, for the check that each of them has a read: the cache's own",
+    ),
+    (
+        "Table",
+        "rows_watched_aside",
+        "which rows the watch noted apart, to make reads of them: the cache's own",
+    ),
+    (
+        "Table",
+        "home",
+        "how the module in hand writes names: its own header's. Each question that the display puts to it leaves a read, but for Seen::prefix and Seen::short, whose docs say why they list none",
+    ),
+    (
+        "Table",
+        "implicits_shown",
+        "an option of the session: whether it is on is in a record's key",
+    ),
+    (
+        "Shared",
+        "folds",
+        "an option of the session, which goes by an item's name alone: whether it is on is in a record's key",
+    ),
+    (
+        "Shared",
+        "types_within",
+        "an option of the session, and a group of which types are recorded leaves no record",
+    ),
+    (
+        "Shared",
+        "computed_types",
+        "an option of the session, and a group of which types are recorded leaves no record",
+    ),
+    (
+        "Shared",
+        "normal_form_of",
+        "an option of the session, and a group of which types are recorded leaves no record",
+    ),
+    (
+        "Shared",
+        "heads",
+        "an option of the session, which goes by a definition's name: whether it is on is in a record's key",
+    ),
+    (
+        "Shared",
+        "parts_of_the_goal",
+        "an option of the session, a list of items' names with places: it is in a record's key",
+    ),
+    (
+        "Table",
+        "fixity_of",
+        "its one caller outside the table, Seen::with_a_use_line, lists the answer as a question to header_says",
+    ),
+    (
+        "Table",
+        "supposed",
+        "what the group's own prints have taken so far: each went by questions that are listed",
+    ),
+    ("Table", "printing_a_goal", "it hands out nothing"),
+    (
+        "Shared",
+        "no_call_shown",
+        "a switch of the crate's own tests, which is there in a test build alone: it says nothing of any declaration",
+    ),
+    (
+        "Table",
+        "deref",
+        "what the threads share of the table: its fields are listed, as `Shared`'s",
+    ),
+    (
+        "Table",
+        "promised_looks",
+        "which promised rows were looked at: by it a run is kept, or made again when the rows are settled",
+    ),
+    (
+        "Table",
+        "promised_looks_are",
+        "it hands nothing out: it puts that list back",
+    ),
+    (
+        "Table",
+        "looks_at",
+        "it hands nothing out: it adds to that list",
+    ),
+    (
+        "Table",
+        "its_item_is_in_view",
+        "an assertion, which hands nothing out",
+    ),
+    (
+        "Table",
+        "stamp",
+        "how far the walk through the module has come: a count, and nothing of any row",
+    ),
+    (
+        "Table",
+        "has_by_now",
+        "it is asked of a list that is private to the table, by the table's listed readers",
+    ),
+    (
+        "Table",
+        "names_by_now",
+        "it is asked of a list that is private to the table, by the table's listed readers",
+    ),
+    (
+        "Table",
+        "as_it_stood",
+        "the row that the caller holds, or its form before it was settled: the caller is a listed reader, or the watch notes the look",
+    ),
+    (
+        "Table",
+        "listed_by_now",
+        "whether an id that a listed reader has found was there at the group's place: it makes that reader's answer the one that a single thread gets",
+    ),
+    (
+        "Table",
+        "out_of_turn",
+        "a definition's place in its text, by which files and prints list what came into the kernel out of turn",
+    ),
+    (
+        "Table",
+        "had_come",
+        "whether an id that a listed reader has found was there at the group's place: it makes that reader's answer the one that a single thread gets",
+    ),
+    (
+        "Table",
+        "has_missed",
+        "whether the run came upon something that had not entered. If so the check starts over, and nothing of the run is saved",
+    ),
+    (
+        "Table",
+        "numbers_by_place",
+        "whether a module is in hand: nothing of any declaration",
+    ),
+    (
+        "Table",
+        "place",
+        "how many groups of the module stand above the one in hand: a number for its definitions, of which only the order counts, and that is a read",
+    ),
+    (
+        "Table",
+        "next_place",
+        "it hands nothing out: it counts the group",
+    ),
+    (
+        "Table",
+        "go_to_place",
+        "it hands nothing out: it sets from where a group's definitions are numbered",
+    ),
+    (
+        "Table",
+        "number_the_promised",
+        "it tells the kernel a number, and hands nothing out",
+    ),
+    (
+        "Table",
+        "number_on_a_hand",
+        "it tells the kernel a number, and hands nothing out",
+    ),
+];
+
+fn sources(under: &Path, into: &mut Vec<PathBuf>) {
+    if under.is_file() {
+        return into.push(under.to_path_buf());
+    }
+    let mut entries: Vec<PathBuf> = (std::fs::read_dir(under)
+        .unwrap_or_else(|e| panic!("{}: {e}", under.display())))
+    .map(|e| e.expect("an entry").path())
+    .collect();
+    entries.sort();
+    for at in entries {
+        if at.is_dir() {
+            sources(&at, into);
+        } else if at.extension().is_some_and(|x| x == "rs") {
+            into.push(at);
+        }
     }
 }
 
-/// A definition with a body: its number, level parameters, type and body.
-struct Defined {
-    id: DefId,
-    name: String,
-    levels: Vec<String>,
-    ty: TmId,
-    body: TmId,
-}
-
-/// (An abbreviation's twin is left out: it is the abbreviation's own body over fewer parameters. The far pairs of the sample go by how
-/// many definitions there are, so each new twin would move them all. `Prim.Axiom.resize`, which came after the floors were set, is left out for that reason alone.)
-fn defined(g: &Globals) -> Vec<Defined> {
-    let with_body = g
-        .defs()
-        .iter()
-        .enumerate()
-        .filter_map(|(i, d)| Some((i, d?)))
-        .filter(|(_, d)| !d.name.ends_with(".@abbrev"))
-        .filter(|(_, d)| !d.name.starts_with("Prim.Axiom.resize"))
-        .filter_map(|(i, d)| {
-            Some(Defined {
-                id: DefId(u32::try_from(i).expect("few")),
-                name: d.name.to_string(),
-                levels: d.level_names.iter().map(|n| n.to_string()).collect(),
-                ty: d.ty,
-                body: d.body.term()?,
-            })
-        });
-    with_body.collect()
-}
-
-/// A sealed constant `f : A [ψ ↦ u]` (`docs/kernel/sealed.md`): its number, level parameters, and `A`, `ψ` and `u`.
-struct Sealed {
-    id: DefId,
-    name: String,
-    levels: Vec<String>,
-    ty: TmId,
-    face: TmId,
-    behind: TmId,
-}
-
-fn sealed(g: &Globals) -> Vec<Sealed> {
-    let rows = g.defs().iter().enumerate();
-    rows.filter_map(|(i, d)| Some((i, d?)))
-        .filter(|(_, d)| d.body == DefBody::Sealed)
-        .map(|(i, d)| {
-            let Tm::SubTy(ty, face, behind) = g.terms().get(d.ty) else {
-                panic!("{}: sealed, but its declared type is not a subtype", d.name)
-            };
-            Sealed {
-                id: DefId(u32::try_from(i).expect("few")),
-                name: d.name.to_string(),
-                levels: d.level_names.iter().map(|n| n.to_string()).collect(),
-                ty,
-                face,
-                behind,
+/// The text between the brace that `text[open..]` begins with and its partner. (It counts braces, those in strings and comments too: a lone
+/// one there would end the block early or late. Then readers are missed, and the test says that listed ones are gone.)
+fn block(text: &str, open: usize) -> &str {
+    let mut depth = 0usize;
+    for (i, c) in text[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &text[open..open + i];
+                }
             }
-        })
+            _ => {}
+        }
+    }
+    &text[open..]
+}
+
+/// What stands after a visibility at the start of `line`, if it has one: `pub`, `pub(crate)`, `pub(super)`, `pub(in …)`.
+fn visible(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("    pub")?;
+    match rest.strip_prefix('(') {
+        Some(more) => more.split_once(") ").map(|(_, rest)| rest),
+        None => rest.strip_prefix(' '),
+    }
+}
+
+fn name_at_the_start(of: &str) -> String {
+    of.chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
         .collect()
 }
 
-/// A reference to definition `id`, at its own level parameters, of which there are `levels`.
-fn reference(ts: &Terms, id: DefId, levels: usize) -> TmId {
-    let own: Vec<_> = (0..levels)
-        .map(|k| ts.level(Level::param(LevelParam(u32::try_from(k).expect("few")), 0)))
-        .collect();
-    ts.add(Tm::Def(id, ts.level_args(&own)))
-}
-
-#[derive(Default, Debug)]
-struct Counts {
-    definitions: usize,
-    /// `body : type`, of each definition: a yes, as it was when the definition was admitted
-    own_body: usize,
-    /// `the constant ≡ body : type`, of each definition: a yes, unless the task runs past a limit, which the definition's own check stayed
-    /// within: the comparison can cost far more than the check. (In the cubical port all of `Hopf.sect-sq`'s kernel tasks come to 4,568
-    /// steps; `Hopf.sect-sq.@unfolding` compared with its body runs past 50,000,000.)
-    unfolds_yes: usize,
-    unfolds_lost: usize,
-    /// `body : another definition's type`, as the second session's admitting call answers
-    elsewhere_yes: usize,
-    elsewhere_refused: usize,
-    /// `type ≡ another definition's type`
-    types_yes: usize,
-    types_no: usize,
-    types_refused: usize,
-    /// Of `types_yes`, those that the ones before them imply by symmetry and transitivity. Most are one pair asked the other way
-    /// round. A "no" in the place of one of these is a breach of the law ([`Joined::breach`]).
-    types_yes_implied: usize,
-    /// `type ≡ type`, asked of each ordered pair inside a class that the sample did not answer yes to: a yes, by the law
-    types_yes_by_law: usize,
-    /// Of `types_yes` and `types_yes_by_law`, those between two types that are not one term, so that conversion has more to do than
-    /// walk two copies. (By antt-text's content hash.)
-    types_yes_apart: usize,
-    /// a question on a body at another type, or on two types, where the task runs past a limit
-    sampled_lost: usize,
-    sealed: usize,
-    /// `λ[ψ]. f ≡ λ[ψ]. u : [ψ] → A`, of each sealed constant `f : A [ψ ↦ u]`: a yes
-    opens_yes: usize,
-    /// `f ≡ u : A` with no symbol assumed: a "no"; a yes where any two elements of `A` are equal; refused where `u` has the type
-    /// `A` only under `ψ`
-    shut_no: usize,
-    shut_by_eta: usize,
-    shut_refused: usize,
-    /// the question under the face or the one with nothing assumed, where the task runs past a limit
-    sealed_lost: usize,
-}
-
-type Pairs = [(usize, usize)];
-
-/// Positions in a list of types, in classes: two positions share a class if a chain of yes answers joins them.
-struct Joined {
-    /// each position's class, named by one of its members
-    class: Vec<usize>,
-    /// how many of the answers joined two positions that those before had joined already
-    implied: usize,
-}
-
-/// `equal`: the pairs that got a yes, as positions in a list of `n`.
-fn joined(n: usize, equal: &Pairs) -> Joined {
-    fn root(class: &mut [usize], mut x: usize) -> usize {
-        while class[x] != x {
-            class[x] = class[class[x]];
-            x = class[x];
+/// `rest` without the `<…>` that it begins with, if it begins with one.
+fn past_parameters(rest: &str) -> &str {
+    let mut depth = 0usize;
+    for (i, c) in rest.char_indices() {
+        match c {
+            '<' => depth += 1,
+            '>' if !rest[..i].ends_with('-') => depth -= 1,
+            _ => {}
         }
-        x
-    }
-    let mut class: Vec<usize> = (0..n).collect();
-    let mut implied = 0;
-    for &(a, b) in equal {
-        let (a, b) = (root(&mut class, a), root(&mut class, b));
-        implied += usize::from(a == b);
-        class[a] = b;
-    }
-    let class = (0..n).map(|x| root(&mut class, x)).collect();
-    Joined { class, implied }
-}
-
-impl Joined {
-    /// Judgmental equality is an equivalence relation. So no "no" lies between two types that a chain of "yes" joins, whichever
-    /// way round each link was asked. Returns the first pair of `unequal`, the pairs that got a "no", that lies inside a class. One of the
-    /// answers is then wrong: that "no", or a "yes" of the chain. (A conversion that is weaker alike in both orders can keep the law.)
-    fn breach(&self, unequal: &Pairs) -> Option<(usize, usize)> {
-        let within = |&&(a, b): &&(usize, usize)| self.class[a] == self.class[b];
-        unequal.iter().find(within).copied()
-    }
-
-    /// The classes of more than one member.
-    fn classes(&self) -> Vec<Vec<usize>> {
-        let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for (x, &c) in self.class.iter().enumerate() {
-            members.entry(c).or_default().push(x);
+        if depth == 0 {
+            return if c == '>' { &rest[i + 1..] } else { rest };
         }
-        members.into_values().filter(|m| m.len() > 1).collect()
     }
+    ""
 }
 
-#[test]
-fn the_law_sees_a_no_between_two_that_answers_of_yes_join() {
-    let three = joined(4, &[(0, 1), (2, 1), (1, 0)]);
-    assert_eq!((three.implied, three.classes()), (1, vec![vec![0, 1, 2]]));
-    assert_eq!(three.breach(&[(0, 3)]), None);
-    assert_eq!(three.breach(&[(3, 0), (2, 0)]), Some((2, 0)));
-    assert_eq!(joined(2, &[(0, 1)]).breach(&[(1, 0)]), Some((1, 0)));
+#[derive(Clone, Copy, PartialEq)]
+enum Opens {
+    /// `impl Ty {`
+    Inherent,
+    /// `impl Trait for Ty {`
+    OfATrait,
+    /// `struct Ty {`
+    TheType,
 }
 
-/// What is known of a sealed constant `f : A [ψ ↦ u]`: a reference to it has the type `A`; under `ψ` it is `u`; nothing else unfolds it.
-/// So with no symbol assumed `f ≡ u : A` is a "no", with three exceptions. It is a yes if any two elements of `A` are equal, which is
-/// asked of two variables: `λ x y. x ≡ λ x y. y : A → A → A`. It is a yes if `ψ` holds with nothing assumed, or if `A` looks at its
-/// elements only under `ψ`, as `[ψ] → B` does: no library here has either, so the assertion below does not allow them. Any other yes
-/// means that the seal leaks.
-fn sealed_counted(g: &Globals, counts: &mut Counts) {
-    let ts = g.terms();
-    for s in sealed(g) {
-        let levels: Vec<&str> = s.levels.iter().map(String::as_str).collect();
-        let f = reference(ts, s.id, levels.len());
-        let under = |t| ts.add(Tm::LamP(s.face, t));
-        let opens = Statement::Equal {
-            ty: ts.add(Tm::Pi(ts.name("ψ"), ts.add(Tm::PrfType(s.face)), s.ty)),
-            a: under(f),
-            b: under(s.behind),
-        };
-        let shut = Statement::Equal {
-            ty: s.ty,
-            a: f,
-            b: s.behind,
-        };
-        let (x, y) = (ts.name("x"), ts.name("y"));
-        let of_two = |k| ts.add(Tm::Lam(x, ts.add(Tm::Lam(y, ts.add(Tm::Var(Ix(k)))))));
-        let any_two = Statement::Equal {
-            ty: ts.add(Tm::Pi(x, s.ty, ts.add(Tm::Pi(y, s.ty, s.ty)))),
-            a: of_two(1),
-            b: of_two(0),
-        };
-        let _region = ts.scratch();
-        counts.sealed += 1;
-        assert_eq!(
-            in_words(g.judge(&levels, Statement::Holds { ty: s.ty, tm: f })),
-            "yes",
-            "{}: a reference to it should have the type `A` of its declared `A [ψ ↦ u]`",
-            s.name
-        );
-        let ask = |what: &str, question: Statement| {
-            let answer = in_words(g.judge(&levels, question));
-            if answer == "ResourceLimit" {
-                println!("{}: {what}: past a limit", s.name);
-            }
-            answer
-        };
-        *(match ask("under its face, it and what it seals", opens).as_str() {
-            "yes" => &mut counts.opens_yes,
-            "ResourceLimit" => &mut counts.sealed_lost,
-            other => panic!(
-                "{}: under its face it should equal what it seals, and the answer is {other}",
-                s.name
-            ),
-        }) += 1;
-        let shut = ask("with nothing assumed, it and what it seals", shut);
-        *(match shut.as_str() {
-            "CofibrationNotEntailed" => &mut counts.shut_refused,
-            "ResourceLimit" => &mut counts.sealed_lost,
-            _ => {
-                let any_two = ask("any two of its type", any_two);
-                assert!(
-                    shut == any_two && (shut == "yes" || shut == "no"),
-                    "{}: with nothing assumed, it against what it seals gives {shut}, and two variables of its type give {any_two}; the two should agree",
-                    s.name
-                );
-                if shut == "no" {
-                    &mut counts.shut_no
-                } else {
-                    &mut counts.shut_by_eta
-                }
-            }
-        }) += 1;
-    }
-}
-
-fn counted(src: &Path, by_name: &[(&str, &str)], stack: StackBudget) -> Counts {
-    let (g, mut second) = (session_of(src, stack), session_of(src, stack));
-    let (all, twins) = (defined(&g), defined(&second));
-    let names = |ds: &[Defined]| ds.iter().map(|d| d.name.clone()).collect::<Vec<_>>();
-    assert_eq!(names(&all), names(&twins), "the two sessions differ");
-    let ts = g.terms();
-    let mut counts = Counts {
-        definitions: all.len(),
-        ..Counts::default()
+/// Which block of `ty`'s the line opens, if any.
+fn opens(line: &str, ty: &str) -> Option<Opens> {
+    let is_ty = |r: &str| {
+        (r.strip_prefix(ty))
+            .is_some_and(|r| r.starts_with(" {") || r.starts_with('<') || r.starts_with(" where"))
     };
-    // the answers to `type ≡ another definition's type`, by the two definitions' places in `all`
-    let (mut equal, mut unequal) = (Vec::new(), Vec::new());
-    for (i, (d, twin)) in all.iter().zip(&twins).enumerate() {
-        let levels: Vec<&str> = d.levels.iter().map(String::as_str).collect();
-        let ask = |s: Statement| in_words(g.judge(&levels, s));
-        let (ty, body) = (d.ty, d.body);
-        let constant = reference(ts, d.id, levels.len());
-        // (so that the questions leave nothing in the arena)
-        let _region = ts.scratch();
-        assert_eq!(
-            ask(Statement::Holds { ty, tm: body }),
-            "yes",
-            "{}: its body at its type",
-            d.name
-        );
-        let unfolds = Statement::Equal {
-            ty,
-            a: constant,
-            b: body,
+    if let Some(rest) = line.strip_prefix("impl") {
+        let rest = past_parameters(rest).trim_start();
+        return match rest.split_once(" for ") {
+            _ if is_ty(rest) => Some(Opens::Inherent),
+            Some((_, of)) if is_ty(of) => Some(Opens::OfATrait),
+            _ => None,
         };
-        counts.own_body += 1;
-        match g.judge(&levels, unfolds) {
-            Ok(Some(_)) => counts.unfolds_yes += 1,
-            Err(e) if e.kind == ErrorKind::ResourceLimit => {
-                println!("{}: the constant and its body: {e}", d.name);
-                counts.unfolds_lost += 1;
-            }
-            other => panic!("{}: the constant and its body: {}", d.name, in_words(other)),
-        }
-        // the two definitions before it, the two after it, and two far from it
-        let n = all.len();
-        let mut asked: Vec<usize> = Vec::new();
-        for k in [
-            i + n - 2,
-            i + n - 1,
-            i + 1,
-            i + 2,
-            i * 7919 + 13,
-            i * 104_729 + 7,
-        ]
-        .map(|k| k % n)
+    }
+    let declared = visible(&format!("    {line}")).map_or(line.to_string(), str::to_string);
+    (declared.strip_prefix("struct "))
+        .is_some_and(|r| name_at_the_start(r) == ty && line.ends_with('{'))
+        .then_some(Opens::TheType)
+}
+
+/// The readers of `ty` (this file's head says what counts as one): the functions, and the fields. `ours`: the type is this crate's.
+fn readers(ty: &str, folders: &[PathBuf], ours: bool) -> [BTreeSet<String>; 2] {
+    let mut files = Vec::new();
+    for folder in folders {
+        sources(folder, &mut files);
+    }
+    let (mut functions, mut fields) = (BTreeSet::new(), BTreeSet::new());
+    for file in files {
+        let text = format!(
+            "\n{}",
+            std::fs::read_to_string(&file).expect("a source file")
+        );
+        for (at, line) in text
+            .match_indices('\n')
+            .map(|(i, _)| (i + 1, text[i + 1..].lines().next().unwrap_or("")))
         {
-            // (one of the far two may be a near one, or the other far one. Asked twice, a body that fits there would be admitted
-            // twice under one name, and the second session would refuse the name)
-            if k == i || asked.contains(&k) {
+            let Some(kind) = opens(line, ty) else {
                 continue;
-            }
-            asked.push(k);
-            let here = ask(Statement::Holds {
-                ty: all[k].ty,
-                tm: body,
+            };
+            let open = line.find('{').unwrap_or_else(|| {
+                panic!(
+                    "{}: `{line}`: this test wants the block's brace on this line",
+                    file.display()
+                )
             });
-            let name = format!("{} at the type of {}", d.name, all[k].name);
-            let door = second.add_definition(&name, &levels, twins[k].ty, twin.body);
-            assert_eq!(here, in_words(door.map(Some)), "{name}");
-            let types = ask(Statement::EqualTypes {
-                a: ty,
-                b: all[k].ty,
-            });
-            assert!(
-                types != "yes" || here == "yes" || here == "ResourceLimit",
-                "{name}: the types are equal, and it is refused"
-            );
-            for (what, answer) in [("the body there", &here), ("the two types", &types)] {
-                if answer == "ResourceLimit" {
-                    println!("{name}: {what}: past a limit");
-                    counts.sampled_lost += 1;
-                }
-            }
-            match here.as_str() {
-                "yes" => counts.elsewhere_yes += 1,
-                "ResourceLimit" => {}
-                _ => counts.elsewhere_refused += 1,
-            }
-            match types.as_str() {
-                "yes" => equal.push((i, k)),
-                "no" => unequal.push((i, k)),
-                "ResourceLimit" => {}
-                _ => counts.types_refused += 1,
-            }
-        }
-    }
-    (counts.types_yes, counts.types_no) = (equal.len(), unequal.len());
-    let by_yes = joined(all.len(), &equal);
-    counts.types_yes_implied = by_yes.implied;
-    if let Some((a, b)) = by_yes.breach(&unequal) {
-        panic!(
-            "the kernel says no of the types of {} and {}, though answers of yes join them: one of those answers is wrong",
-            all[a].name, all[b].name
-        );
-    }
-    // Each ordered pair inside a class that the sample did not answer yes to is asked directly, so that the ends of a chain are compared and
-    // not only its links.
-    let sampled: BTreeSet<(usize, usize)> = equal.iter().copied().collect();
-    for class in by_yes.classes() {
-        for &a in &class {
-            for &b in &class {
-                if a == b || sampled.contains(&(a, b)) {
-                    continue;
-                }
-                let levels: Vec<&str> = all[a].levels.iter().map(String::as_str).collect();
-                let _region = ts.scratch();
-                let types = Statement::EqualTypes {
-                    a: all[a].ty,
-                    b: all[b].ty,
+            let lines: Vec<&str> = block(&text, at + open).lines().collect();
+            for (i, l) in lines.iter().enumerate() {
+                let rest = match kind {
+                    Opens::OfATrait => l.strip_prefix("    ").filter(|r| r.starts_with("fn ")),
+                    _ => visible(l).filter(|_| ours || l.starts_with("    pub ")),
                 };
-                let (a_name, b_name) = (&all[a].name, &all[b].name);
-                match in_words(g.judge(&levels, types)).as_str() {
-                    "yes" => equal.push((a, b)),
-                    "ResourceLimit" => {
-                        println!("the types of {a_name} and {b_name}: past a limit");
-                        counts.sampled_lost += 1;
+                let Some(rest) = rest else { continue };
+                let rest = rest
+                    .trim_start_matches("const ")
+                    .trim_start_matches("unsafe ");
+                match rest.strip_prefix("fn ") {
+                    // (the receiver stands on the line of the name or on the next)
+                    Some(f) if kind != Opens::TheType => {
+                        let head = format!("{f} {}", lines.get(i + 1).unwrap_or(&""));
+                        // (past the function's own parameters, whose bounds may hold a parenthesis)
+                        let args = past_parameters(&head[name_at_the_start(f).len()..]);
+                        let args = args.split_once('(').map_or("", |(_, a)| a).trim_start();
+                        let by_ref = match args.strip_prefix('&') {
+                            Some(a) => (a.strip_prefix('\''))
+                                .map_or(a, |l| l.split_once(' ').map_or("", |(_, a)| a))
+                                .starts_with("self"),
+                            None => args.starts_with("self: &") && !args.starts_with("self: &mut"),
+                        };
+                        if by_ref {
+                            functions.insert(name_at_the_start(f));
+                        }
                     }
-                    // (the second type names a level parameter that the first definition has not)
-                    "LevelScope" => counts.types_refused += 1,
-                    other => panic!(
-                        "asked whether the types of {a_name} and {b_name} are equal, the kernel answers {other}, though answers of yes join them: one of those answers is wrong"
-                    ),
+                    None if kind == Opens::TheType => drop(fields.insert(name_at_the_start(rest))),
+                    _ => {}
                 }
             }
         }
     }
-    counts.types_yes_by_law = equal.len() - counts.types_yes;
-    // The pairs that are asked by name, whatever the sample holds.
-    for (a, b) in by_name {
-        let at = |name: &str| {
-            (all.iter().position(|d| d.name == name))
-                .unwrap_or_else(|| panic!("no definition {name}"))
-        };
-        let (a, b) = (at(a), at(b));
-        if equal.contains(&(a, b)) {
-            continue;
+    [functions, fields]
+}
+
+/// The names that the list `list` of `clippy.toml` (`disallowed-methods`, say) has under `path`. A line that is commented out does not count.
+fn listed(lists: &str, list: &str, path: &str) -> BTreeSet<String> {
+    let before = format!("\"{path}::");
+    (lists.lines())
+        .skip_while(|l| !l.starts_with(&format!("{list} = [")))
+        .take_while(|l| *l != "]")
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| Some(name_at_the_start(l.split_once(&before)?.1)))
+        .collect()
+}
+
+#[test]
+fn every_reader_is_on_a_list_or_has_its_reason() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the folder of crates");
+    let lists = std::fs::read_to_string(crates.join("antt-elab/clippy.toml")).expect("clippy.toml");
+    let (mut unlisted, mut gone, mut twice) = (Vec::new(), Vec::new(), Vec::new());
+    for (ty, path, folders, at_least) in TYPES {
+        let ours = folders.iter().all(|f| f.starts_with("antt-elab/"));
+        let folders: Vec<PathBuf> = folders.iter().map(|f| crates.join(f)).collect();
+        let there = readers(ty, &folders, ours);
+        assert!(
+            there[0].len() >= *at_least,
+            "{ty}: only {} functions that read were found: has the type moved?",
+            there[0].len()
+        );
+        let harmless: BTreeSet<String> = (HARMLESS.iter().filter(|h| h.0 == *ty))
+            .map(|h| h.1.to_string())
+            .collect();
+        let lists = ["disallowed-methods", "disallowed-fields"].map(|l| listed(&lists, l, path));
+        let named = |r: &String| format!("{ty}::{r}");
+        for (there, listed) in there.iter().zip(&lists) {
+            unlisted.extend(
+                (there.iter())
+                    .filter(|r| !listed.contains(*r) && !harmless.contains(*r))
+                    .map(named),
+            );
+            gone.extend(listed.difference(there).map(named));
+            twice.extend(listed.intersection(&harmless).map(named));
         }
-        let levels: Vec<&str> = all[a].levels.iter().map(String::as_str).collect();
-        let _region = ts.scratch();
-        let types = Statement::EqualTypes {
-            a: all[a].ty,
-            b: all[b].ty,
-        };
-        assert_eq!(
-            in_words(g.judge(&levels, types)),
-            "yes",
-            "the types of {} and {}",
-            all[a].name,
-            all[b].name
-        );
-        equal.push((a, b));
+        let all: BTreeSet<String> = there[0].union(&there[1]).cloned().collect();
+        gone.extend(harmless.difference(&all).map(named));
     }
-    let text = |x: usize| antt_text::digest::hash_term(ts, &g, all[x].ty);
-    let apart: Vec<(usize, usize)> = (equal.iter().copied())
-        .filter(|&(a, b)| text(a) != text(b))
-        .collect();
-    // (told, so that a count which moves can be laid to its pairs)
-    for &(a, b) in &apart {
-        println!(
-            "equal types that are two terms: those of {} and {}",
-            all[a].name, all[b].name
-        );
-    }
-    counts.types_yes_apart = apart.len();
-    sealed_counted(&g, &mut counts);
-    counts
-}
-
-fn library(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(path)
-}
-
-/// What a library's counts are held to: five floors and a ceiling.
-struct Expected {
-    definitions: usize,
-    elsewhere_yes: usize,
-    types_yes: usize,
-    /// A floor for a weaker conversion: `types_yes` is mostly pairs of one term, which a conversion that only walks two copies equates. It
-    /// fires on a large loss, not on one wrong pair.
-    types_yes_apart: usize,
-    /// Pairs of definitions whose types are equal and are two terms, asked by name and counted with the others. The far pairs of the sample go by how many
-    /// definitions there are, so one definition more or fewer moves which such pairs it meets.
-    equal_types: &'static [(&'static str, &'static str)],
-    sealed: usize,
-    /// The most answers that may run past a limit. It is set to the number seen: the limit met is the count of steps, which depends on the
-    /// kernel and the library and not on the machine. One more means that a comparison has become expensive, or that a new one is:
-    /// look at it before raising this.
-    lost: usize,
-}
-
-/// The counts are over a floor, so that the test cannot pass on nothing. The assertions in [`counted`] catch the kernel contradicting itself or
-/// the law. Any other "no" that should be a "yes", given alike by `judge` and `add_definition`, passes them and shows only as a low count
-/// here. So before moving a floor, find out why its count fell: the sample moved, the library's types did, or conversion finds less.
-fn run(path: &'static str, expected: Expected) {
-    let by_name = expected.equal_types;
-    let counts = antt_terms::with_large_stack(move |stack| counted(&library(path), by_name, stack));
-    println!("{path}: {counts:?}");
-    assert_eq!(counts.own_body, counts.definitions);
-    // Near pairs are asked both ways, so the floor on `types_yes_implied`, a third of the floor on `types_yes`, is met by symmetry alone. A
-    // sealed constant with an `unfolding` line seals a term that is typed only under its face, and cannot answer "no": so the floor on
-    // `shut_no` is a quarter of the floor on `sealed`.
     assert!(
-        counts.definitions >= expected.definitions
-            && counts.elsewhere_yes >= expected.elsewhere_yes
-            && counts.types_yes >= expected.types_yes
-            && counts.types_yes_implied >= expected.types_yes / 3
-            && counts.types_yes_apart >= expected.types_yes_apart
-            && counts.elsewhere_refused >= expected.definitions
-            && counts.types_no >= expected.definitions
-            && counts.types_refused >= 1
-            && counts.sealed >= expected.sealed
-            && counts.shut_no >= expected.sealed / 4,
-        "{path}: fewer than expected: {counts:?}"
+        unlisted.is_empty(),
+        "these can read another declaration and record nothing for the cache, and they are on no list. Add each to the list of functions or of fields in crates/antt-elab/clippy.toml; or, if nothing that is saved can go by it, to HARMLESS in this test, with the reason:\n{unlisted:#?}"
     );
     assert!(
-        counts.unfolds_lost + counts.sampled_lost + counts.sealed_lost <= expected.lost,
-        "{path}: more than {} answers were lost to a limit: {counts:?}",
-        expected.lost
+        gone.is_empty(),
+        "these are listed in crates/antt-elab/clippy.toml or in this test's HARMLESS, and this test finds no such reader. If the function or field is gone, or is no longer `pub`, take it off. If it is still there, this test has misread the source (a lone brace in a string or a comment ends a block early): mend the test, and leave the lists alone:\n{gone:#?}"
     );
-}
-
-/// (The floors lie about a quarter under the counts. Which pairs are sampled goes by the order of the definitions, so the pairs
-/// of `Prim.Derive.sym` with the two of `std.Path` are asked by name.)
-#[test]
-fn on_the_standard_library() {
-    run(
-        "lib/src",
-        Expected {
-            definitions: 2000,
-            elsewhere_yes: 110,
-            types_yes: 90,
-            types_yes_apart: 10,
-            equal_types: &[
-                ("Prim.Derive.sym", "std.Path.sym"),
-                ("Prim.Derive.sym", "std.Path.sym'.@unfolding"),
-            ],
-            sealed: 1200,
-            lost: 0,
-        },
-    );
-}
-
-/// (The definition that holds the body of an abstract `x : S` has the
-/// type `[ψ'] → S`, ψ' being the guards of what x's `unfolding` line opens (docs/elaborator/s4-bidirectional-rules.md §4.14), so two such
-/// definitions share a type only if their ψ' agree.
-/// A floor of 200 lies about a quarter under the counts of 275 and 255 yes answers; a re-ordering of the definitions
-/// moved the counts by 6 to 7%. The two lost answers are `Hopf.sect-sq`'s.)
-#[test]
-#[ignore = "slow: run it by name when Globals::judge or what it calls changes"]
-fn on_the_cubical_port() {
-    run(
-        "port/cubical/src",
-        Expected {
-            definitions: 3000,
-            elsewhere_yes: 200,
-            types_yes: 200,
-            types_yes_apart: 20,
-            equal_types: &[],
-            sealed: 2000,
-            lost: 2,
-        },
+    assert!(
+        twice.is_empty(),
+        "these are both on a list of crates/antt-elab/clippy.toml and in this test's HARMLESS: take each out of one:\n{twice:#?}"
     );
 }

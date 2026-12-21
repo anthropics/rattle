@@ -1,382 +1,474 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Sets of words as bits, and the function once its dead writes are dropped.
-from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.bits_theory.specs.Lemmas.Bit use bit-zero, bit_and_lem, bit_not, bit_or_lem
-from Rattle.check_reshape.specs.Lemmas.Ways use has_block
-from Rattle.ids.types use Run
-from Rattle.mid.specs.Edges use edge_at, edge_count
-from Rattle.mid.specs.Graph use end_of, graph, line_of, plain, return
-from Rattle.mid.specs.Grown use block_row
-from Rattle.mid.specs.Meaning use address
-from Rattle.mid.types use Addr, Base, Func, Index, Inst, Operand, Term
-from Rattle.mid_flow.specs.Same use Same-of, SameEdges
-from Rattle.mid_func.specs.Fits use Successor-row, code_of_lem
-from Rattle.pipeline_theory.specs.Lemmas.Stages use Forgotten-step
+-- The theorem of one merge of two stores, in its two cases: the word itself is stored, or a new
+-- register takes its shift.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Class
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Graph use Line, graph, line_of, plain
+from Rattle.mid.specs.Grown use block_row, fresh_row
+from Rattle.mid.specs.Tags.Inst use the_tag
+from Rattle.mid.types use Addr, Func, Inst, Operand
+from Rattle.pipeline_theory.specs.Keeps use Keeps
 from Rattle.simplify.specs.Bounds.Marks use row_at, with_row
-from Rattle.simplify.specs.Checks.Forgetting use
-    AllHold, Among, Dropping, EndHolds, IsCovered, IsSpan, Onward, RowHolds, RowsHold, before_row,
-    bytes_of, fate
-from Rattle.simplify.specs.Kept use Good, Kept
+from Rattle.simplify.specs.Kept use Good
 from Rattle.simplify.specs.Lemmas.Checking.DeadFates use Frame-row
-from Rattle.simplify.specs.Lemmas.Checking.HoistChecked use Known-of
-from Rattle.simplify.specs.Lemmas.Checking.SweptShape use Shaped-row
-from Rattle.simplify.specs.Lemmas.Editing.Seg use seg, seg-cons
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreCover use high_bit, ones_bit
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreDrop use any_roles
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreGood use Sized-row
+from Rattle.simplify.specs.Lemmas.Checking.HoistChecked use total_runs
+from Rattle.simplify.specs.Lemmas.Editing.Copying use Kept-then
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreClean use Clean-Line
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreFunc use Rewrite, end, mid, post, pre
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreGlue use
+    Back, Front, Scoped-g, keeps₀, lf-Below, lf-Wordy, lf_line, near₀, stand_read, told_row, trace₁,
+    up_at
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreGraphs use with_code
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreStep use at_length
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreWalk use
+    at_b, stored, upper, walked_lines, walked_once
+from Rattle.simplify.specs.Lemmas.StoreMerging.Tracing use Shr-Reads, Stands, inst_of
 from Rattle.simplify.specs.Lemmas.Walking.Blocks.Lines use run_fits
-from Rattle.simplify.types use cleanup-forgotten-Span as Span, cleanup-forgotten-Tables as Tables
-from Rattle.simplify_theory.specs.Forgotten use
-    At, Dead, Empty, Forgotten, Holds, In, Less, Misses, Steps, Writes, done, more
-from Rattle.simplify_theory.specs.Fused use Quiet
-from Rattle.simplify_theory.specs.Lemmas.Carried use next-Successor
+from Rattle.simplify.specs.Lemmas.Walking.Blocks.Spread use sp_gone, sp_same
+from Rattle.simplify.specs.Lemmas.Walking.Edges.ScopedRows use NoMove
+from Rattle.simplify.specs.Merging use
+    MergeKeeps, Merging, Pair, RowOf, Writers, twice_of, writer_of
+from Rattle.simplify.specs.View use order_of, parent_of
+from Rattle.simplify.types use
+    analyses-Analyses as Analyses, cleanup-stores-Tables as Tables, link-Link as Link,
+    ssa-roles-Roles as Roles
 from Rattle.simplify_theory.specs.Lemmas.Sweeping use Frame-same, Frame-then, line_same
-from RattleIntegers.Integer use magnitude, negsuc, pos, ℤ
-from RattleLanguage.Bits use bit_at
-from RattleLemmas.Integers use ltb_by_signs
+from Rattle.simplify_theory.specs.Reshaped use line as unrolled, skip
+from Rattle.simplify_theory.specs.Sweeping use Frame
+from Rattle.simplify_theory.specs.Uses use All, inputs
+from Rattle.walk_rules.specs.Lemmas.Arms.Stores use Origin-Shr, Origin-here
+from Rattle.walk_rules.specs.Lemmas.Bits use bits'
+from Rattle.walk_theory.specs.Defined use
+    Comes, Scoped, comes, is_line, regs_of, regs_of_all, tree_for
+from Rattle.walk_theory.specs.Facts use is
+from Rattle.walk_theory.specs.Formed use Names, line
+from Rattle.walk_theory.specs.Walked use here, writes, ◌∈◌
 from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
-from RattleLemmas.Proofs.Numbers use two-pow-sub-one-lt
-from RattleLemmas.Proofs.Tests use Passes-ltb, true_of_Passes
-from RattleLemmas.Proofs.Widths use to_ℤ-of_ℤ
-from RattleLemmas.Widths use FitsSigned, of_ℤ, to_ℤ, w32
-from native.Bits use two-pow-lt-two-pow, two-pow-lt-two-pow as pow-lt
-from native.Bool use leb, ltb
-from native.Decide use dec_lt, ℕ_discrete
-from native.List use get_or, get_or-set_same, length
-from std.Bool use Bool, cond, false, not, true, true≢false, ◌&&◌, ◌||◌
-from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Widths use bits
+from native.List use get_elem?, get_or, get_or-set_same, length, length-set, set
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+use std.List.Memᴰ
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Option use none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-by_test : {A : Type 0} (b : Bool) → (b ≡ true → A) → (b ≡ false → A) → A
-by_test true on off = on refl
-by_test false on off = off refl
+-- a frame with the same rows: the new register of a merge
+pub Frame-fresh : (f : Func) (c : Class) → Frame f (fresh_row f c)
+Frame-fresh f c = record {
+  blocks = refl;
+  nblocks = refl;
+  full = refl;
+  operands = refl;
+  results = refl;
+  cases = refl;
+  params = refl;
+  area = refl;
+  rows = refl;
+}
 
--- ---- bits
-pub all_below : (n j : ℕ) → 64 ≤ n → j < 64 → bit_at (2 ^ 64 - 1) j ≡ ltb j n
-all_below n j many low = ones_bit 64 j low ∙ sym (true_of_Passes (ltb j n) (Passes-ltb j n omega))
+-- two rows of a function that keeps the other rows of f
+mod _ (f h : Func) (fr : Frame f h) (same_rows : h.insts ≡ f.insts) (last row : ℕ) (x y : Inst)
+    (apart : last < row) (long : row < length f.insts) where
+  abbrev g : Func
+  g = with_row (with_row h last x) row y
 
-pub some_below : (n j : ℕ) → n < 64 → bit_at (1 * 2 ^ n % 2 ^ 64 - 1) j ≡ ltb j n
-some_below n j few =
-    let fits : 2 ^ n < 2 ^ 64 = two-pow-lt-two-pow n 64 few in
-    let exact : 1 * 2 ^ n % 2 ^ 64 - 1 ≡ 2 ^ n - 1 = omega in
-    rw exact (elim (dec_lt j n) [
-      | yes l ↦ ones_bit n j l ∙ sym (true_of_Passes (ltb j n) (Passes-ltb j n l))
-      | no l ↦
-          let under : 2 ^ n - 1 < 2 ^ j = elim (dec_lt n j) [
-            | yes m ↦ omega (two-pow-sub-one-lt n, two-pow-lt-two-pow n j m)
-            | no m ↦ let same : n ≡ j = omega in rw (← same) (two-pow-sub-one-lt n)
-          ] in
-          let off : ltb j n ≡ false = grind_qf only l in high_bit (2 ^ n - 1) j under ∙ sym off
-    ])
+  Frame-g : Frame f g
+  Frame-g = Frame-then fr (Frame-then (Frame-row h last x) (Frame-row (with_row h last x) row y))
 
-without : (a b j : ℕ)
-    → b < 2 ^ 64
-    → j < 64
-    → bit_at (bit_and a (2 ^ 64 - 1 - b)) j ≡ (bit_at a j && not (bit_at b j))
-without a b j small low =
-    bit_and_lem a (2 ^ 64 - 1 - b) j ∙ ap (λ (x : Bool). bit_at a j && x) (bit_not 64 b j small low)
+  pub row_last : row_at g last ≡ x
+  row_last =
+      let near : last < length h.insts = rw same_rows omega in
+      let near₂ : last < length (set h.insts last x) = rw (length-set h.insts last x) near in
+      get_or-set_other (set h.insts last x) row last y Inst.Nop (λ z. omega z)
+      ∙ get_or-set_same h.insts last x Inst.Nop near
 
-pub among : (few all : ℕ) → all < 2 ^ 64 → bit_and few (2 ^ 64 - 1 - all) ≡ 0 → Among few all
-among few all small none j low on =
-    let left = sym (without few all j small low) ∙ ap (λ (x : ℕ). bit_at x j) none ∙ bit-zero j in
-    grind_qf only (left, on)
+  pub row-row : row_at g row ≡ y
+  row-row =
+      let near : row < length (set h.insts last x) =
+        rw (length-set h.insts last x, same_rows) long in
+      get_or-set_same (set h.insts last x) row y Inst.Nop near
 
-pub meet_left : (a b all : ℕ) → Among a all → Among (bit_and a b) all
-meet_left a b all h j low on = h j low (grind_qf only (sym (bit_and_lem a b j) ∙ on))
+  pub row_other : (i : ℕ) → ¬ (i ≡ last) → ¬ (i ≡ row) → row_at g i ≡ row_at f i
+  row_other i o₁ o₂ =
+      get_or-set_other (set h.insts last x) row i y Inst.Nop o₂
+      ∙ get_or-set_other h.insts last i x Inst.Nop o₁
+      ∙ ap (λ (l : List Inst). get_or l i Inst.Nop) same_rows
 
-pub meet_right : (a b : ℕ) → Among (bit_and a b) b
-meet_right a b j low on = grind_qf only (sym (bit_and_lem a b j) ∙ on)
-
--- ---- the bytes of words
-mod _ (start : ℕ) where
-  is_byte : (words p : ℕ)
-      → start ≤ p
-      → p < start + 512
-      → bit_at words ((p - start) / 8) ≡ true
-      → bytes_of start words p ≡ true
-  unfolding bytes_of
-  is_byte words p from to on = rw on (grind_qf only (from, to))
-
-  of_byte : (words p : ℕ)
-      → bytes_of start words p ≡ true
-      → (start ≤ p) × (p < start + 512) × (bit_at words ((p - start) / 8) ≡ true)
-  unfolding bytes_of
-  of_byte words p is = (grind_qf only is, grind_qf only is, grind_qf only is)
-
-  pub fewer : (few all : ℕ) → Among few all → Less (bytes_of start few) (bytes_of start all)
-  fewer few all h p is =
-      let (from, to, on) = of_byte few p is in is_byte all p from to (h _ omega on)
-
-  pub none_dead : (D : Dead) → Less D (bytes_of start 0) → Empty D
-  none_dead D less p dead = true≢false (sym (of_byte 0 p (less p dead)).2 ∙ bit-zero _)
-
-  -- the words between two numbers of first words
-  pub spans : (a : Addr) (first len from to t₁ t₀ c₁ c₀ : ℕ)
-      → At a first
-      → from ≡ first - start
-      → to ≡ first + len - start
-      → (t₀ < 2 ^ 64) × (c₀ < 2 ^ 64)
-      → ((j : ℕ) → j < 64 → bit_at t₁ j ≡ ltb j ((to + 7) / 8))
-      → ((j : ℕ) → j < 64 → bit_at t₀ j ≡ ltb j (from / 8))
-      → ((j : ℕ) → j < 64 → bit_at c₁ j ≡ ltb j (to / 8))
-      → ((j : ℕ) → j < 64 → bit_at c₀ j ≡ ltb j ((from + 7) / 8))
-      → IsSpan start a len (record {
-        touched = bit_and t₁ (2 ^ 64 - 1 - t₀);
-        covered = bit_and c₁ (2 ^ 64 - 1 - c₀);
-        is_inside = leb start first && leb to 512;
-      })
-  spans a first len from to t₁ t₀ c₁ c₀ at is_from is_to small h₁ h₀ g₁ g₀ = record {
-    first = first;
-    at = at;
-    touched = λ p (low, high) above below.
-        let j = (p - start) / 8 in
-        let near : j < 64 = omega in
-        let up : j < (to + 7) / 8 = omega in
-        let down : from / 8 ≤ j = omega in
-        is_byte _ p above below
-          (without t₁ t₀ j small.0 near ∙ rw (h₁ j near, h₀ j near) (grind_qf only (up, down)));
-    covered = λ p is.
-        let (above, below, on) = of_byte _ p is in
-        let j = (p - start) / 8 in
-        let near : j < 64 = omega in
-        let both = rw (g₁ j near, g₀ j near) at (sym (without c₁ c₀ j small.1 near) ∙ on) in
-        let up : j < to / 8 = grind_qf only both in
-        let down : (from + 7) / 8 ≤ j = grind_qf only both in (omega, omega);
-    inside = λ is.
-        let low : start ≤ first = grind_qf only is in
-        let high : to ≤ 512 = grind_qf only is in (low, omega);
+  pub Rewrite-of : (b : ℕ) (lf sf : Line)
+      → Good f
+      → Good g
+      → b < f.nblocks
+      → f.nregs ≤ g.nregs
+      → (block_row f b).insts.first ≤ last
+      → row < (block_row f b).insts.first + (block_row f b).insts.len
+      → line_of g x ≡ lf
+      → line_of g y ≡ sf
+      → Rewrite f g b last row lf sf
+  Rewrite-of b lf sf good good' near grows low high l₁ l₂ = record {
+    frame = Frame-g;
+    good = good;
+    good' = good';
+    near = near;
+    grows = grows;
+    low = low;
+    apart = apart;
+    high = high;
+    at_last = rw row_last l₁;
+    at_row = rw row-row l₂;
+    others = λ i o₁ o₂. rw (row_other i o₁ o₂) (line_same (λ r. false) f g Frame-g (row_at f i));
   }
 
-  mod _ (a : Addr) (len : ℕ) (D : Dead) where
-    -- a set from which the words that a read touches are taken
-    pub misses : (it : Span) (words : ℕ)
-        → it.touched < 2 ^ 64
-        → IsSpan start a len it
-        → Less D (bytes_of start (bit_and words (2 ^ 64 - 1 - it.touched)))
-        → Misses a len D × Less D (bytes_of start words)
-    misses it words small span less = ((span.first, span.at,
-          λ p dead inside.
-            let (above, below, on) = of_byte _ p (less p dead) in
-            let read = (of_byte _ p (span.touched p inside above below)).2 in
-            let both = sym (without words it.touched ((p - start) / 8) small omega) ∙ on in
-            grind_qf only (read, both)),
-        λ p dead. fewer _ words (meet_left words _ words λ j _ on. on) p (less p dead))
+All-upper : (d : ℕ) (o : Operand) (k : ℕ) (Q : ℕ → Type 0)
+    → All Q (regs_of o)
+    → All Q (regs_of_all (inputs (upper d o k)))
+All-upper d (Operand.Reg r) k Q h = h
+All-upper d (Operand.Imm v) k Q h = tt
 
-    -- a set to which the words that a write covers are added
-    pub writes : (after written : ℕ)
-        → IsCovered start a len written
-        → Less D (bytes_of start (bit_or after written))
-        → Writes a len D (bytes_of start after)
-    writes after written covered less =
-        let either : (p : ℕ)
-            → D p ≡ true
-            → (bytes_of start written p ≡ true) ⊎ (bytes_of start after p ≡ true) =
-          λ p dead.
-            let (above, below, on) = of_byte _ p (less p dead) in
-            let j = (p - start) / 8 in
-            let one = sym (bit_or_lem after written j) ∙ on in
-            by_test (bit_at after j) (λ is. inr (is_byte after p above below is))
-              λ is. inl (is_byte written p above below (rw is at one)) in
-        elim covered [
-          | inl none ↦ inl λ p dead. elim (either p dead) [ inl w ↦ absurd (none p w) | inr r ↦ r ]
-          | inr (first, at, inside) ↦ inr (first, at,
-              λ p dead. elim (either p dead) [ inl w ↦ inl (inside p w) | inr r ↦ inr r ])
-        ]
+pos : (w : Width) → 0 < bits (width w)
+pos Width.W8 = omega
+pos Width.W16 = omega
+pos Width.W32 = omega
+pos Width.W64 = omega
 
-at_area : (a : Addr) (n : ℕ)
-    → a.base ≡ Base.Area
-    → a.index ≡ Index.None
-    → a.disp ≡ pos n
-    → n < 2 ^ 32
-    → At a n
-unfolding address
-at_area a n base index disp small area ρ low = rw (base, index, disp) omega
+-- the register of an operand that stands
+regs_stand : (o : Operand) (Q : ℕ → Type 0) → ((r : ℕ) → Names o r → Q r) → All Q (regs_of o)
+regs_stand (Operand.Reg r) Q h = (h r.id refl, tt)
+regs_stand (Operand.Imm v) Q h = tt
 
-pub at_disp : (a : Addr)
-    → a.base ≡ Base.Area
-    → a.index ≡ Index.None
-    → FitsSigned w32 a.disp
-    → ltb_by_signs (to_ℤ w32 (of_ℤ w32 a.disp)) (pos 0) ≡ false
-    → At a (magnitude (to_ℤ w32 (of_ℤ w32 a.disp)))
-at_disp a base index fits above =
-    let same = to_ℤ-of_ℤ w32 a.disp fits in rw same (by a.disp refl fits (rw same at above))
-  where
-    by : (z : ℤ)
-        → a.disp ≡ z
-        → FitsSigned w32 z
-        → ltb_by_signs z (pos 0) ≡ false
-        → At a (magnitude z)
-    by (pos n) is small _ = at_area a n base index is (omega small.fits)
-    by (negsuc n) is small never = absurd (true≢false never)
+mod _ (f₀ f g : Func) (a : Analyses) (t : Tables) (roles : Roles) (m : Merging f₀ f a t)
+    (b last row : ℕ) (w : Width) (ad ad₂ : Addr) (s s₂ word : Operand) (shift : ℕ)
+    (in_walk : b ∈ order_of a) (pr : Pair f t last row w ad ad₂ s s₂ word shift) where
+  abbrev sf : Line
+  sf = stored (twice_of w) ad word
 
-pub quiet_line : (f : Func) (x : Inst) → Quiet (plain x) → line_of f x ≡ plain x
-quiet_line f (Inst.Call _ _ _) calm = absurd calm
-quiet_line f Inst.Nop calm = refl
-quiet_line f (Inst.Move _ _) calm = refl
-quiet_line f (Inst.Bin _ _ _ _ _) calm = refl
-quiet_line f (Inst.Div _ _ _ _ _) calm = refl
-quiet_line f (Inst.Un _ _ _ _) calm = refl
-quiet_line f (Inst.Zext _ _ _) calm = refl
-quiet_line f (Inst.Sext _ _ _ _) calm = refl
-quiet_line f (Inst.AssumeFits _ _ _) calm = refl
-quiet_line f (Inst.AssumeIs _ _ _) calm = refl
-quiet_line f (Inst.Set _ _) calm = refl
-quiet_line f (Inst.Select _ _ _ _) calm = refl
-quiet_line f (Inst.Lea _ _) calm = refl
-quiet_line f (Inst.Load _ _ _) calm = refl
-quiet_line f (Inst.Store _ _ _) calm = refl
-quiet_line f (Inst.Copy _ _ _ _) calm = refl
-quiet_line f (Inst.Bulk _ _ _ _) calm = refl
-quiet_line f (Inst.FloatBin _ _ _ _ _) calm = refl
-quiet_line f (Inst.Three _ _ _ _ _) calm = refl
-quiet_line f (Inst.Block _ _ _ _ _ _) calm = refl
-quiet_line f (Inst.Lanes _ _ _ _ _) calm = refl
-quiet_line f (Inst.Address _ _) calm = refl
-quiet_line f (Inst.FloatNeg _ _ _) calm = refl
-quiet_line f (Inst.IntToFloat _ _ _ _) calm = refl
-quiet_line f (Inst.FloatToInt _ _ _ _) calm = refl
-quiet_line f (Inst.FloatToFloat _ _ _) calm = refl
-quiet_line f (Inst.Havoc _) calm = refl
+  mod _ (R : Rewrite f g b last row (plain Inst.Nop) sf) (none_shifted : shift ≡ 0) where
+    abbrev no_move : NoMove (plain Inst.Nop)
+    no_move = λ d o z. omega (ap the_tag (ap inst_of z))
 
-pub covered_only : (start : ℕ) (a : Addr) (len written : ℕ) (D : Dead)
-    → IsCovered start a len written
-    → Less D (bytes_of start written)
-    → Empty D ⊎ Holds a len D
-covered_only start a len written D (inl none) less = inl λ p dead. none p (less p dead)
-covered_only start a len written D (inr (first, at, inside)) less =
-    inr (first, at, λ p dead. inside p (less p dead))
+    word-Stands :
+        Stands f t roles R.good m.join
+          (order_of a)
+          (parent_of a)
+          m.scoped m.writers m.placed b
+          (length (pre f g b last row (plain Inst.Nop) sf roles R))
+          word
+    word-Stands =
+        (trace₁ f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word (plain Inst.Nop) in_walk
+          pr R).2
 
--- ---- ends
-pub ends_onward : (f : Func) (t : Tables) (start : ℕ) (term : Term) (words : ℕ)
-    → ((values : Run) → ¬ (term ≡ Term.Return values))
-    → Onward f t start term (edge_count term) words
-    → EndHolds f t start term words
-ends_onward f t start term words goes on D less = (returns term refl,
-    λ ρ l is p dead.
-      let (k, near, to) = Successor-row f term l (next-Successor (end_of f term) ρ l is) in
-      rw (← to) (fewer start words _ (on k near) p (less p dead)))
-  where
-    returns : (x : Term) → term ≡ x → (vs : List Operand) → end_of f x ≡ return vs → Empty D
-    returns (Term.Return values) is vs e = absurd (goes values is)
-    returns (Term.Jump l) is vs e = absurd (cc only e)
-    returns (Term.Branch c a b) is vs e = absurd (cc only e)
-    returns (Term.Switch r cases o) is vs e = absurd (cc only e)
-    returns Term.Stuck is vs e = absurd (cc only e)
-
--- ---- rows
-pub next_row : (f : Func) (t : Tables) (start b row : ℕ)
-    → RowsHold f t start b row
-    → RowHolds f t start (before_row f t start b (block_row f b).insts.first row) row
-    → RowsHold f t start b (row + 1)
-next_row f t start b row earlier this k low high = elim (ℕ_discrete k row) [
-  | yes same ↦ rw same this
-  | no other ↦ earlier k low omega
-]
-
-pub Dropping-first : (f : Func) (t : Tables) → Good f → Dropping f f t 0
-Dropping-first f t good = record {
-  frame = Frame-same f;
-  good = good;
-  count = refl;
-  done = λ row never. absurd omega;
-  rest = λ row _. refl;
-}
-
-pub Dropping-keeps : (f g : Func) (t : Tables) (row : ℕ)
-    → Dropping f g t row
-    → get_or t.gone row false ≡ false
-    → Dropping f g t (row + 1)
-Dropping-keeps f g t row so_far stays = record {
-  frame = so_far.frame;
-  good = so_far.good;
-  count = so_far.count;
-  done = λ k below. elim (ℕ_discrete k row) [
-    | yes same ↦
-        rw (same, stays, so_far.rest row omega)
-          (line_same (λ _. false) f g so_far.frame (row_at f row))
-    | no other ↦ so_far.done k omega
-  ];
-  rest = λ k above. so_far.rest k omega;
-}
-
-pub Dropping-drops : (f g : Func) (t : Tables) (row : ℕ)
-    → Dropping f g t row
-    → row < f.ninsts
-    → get_or t.gone row false ≡ true
-    → Dropping f (with_row g row Inst.Nop) t (row + 1)
-Dropping-drops f g t row so_far near goes =
-    let good = so_far.good in
-    let inside : row < g.ninsts = omega so_far.count in
-    let long : row < length g.insts = omega (good.0.ninsts, good.0.insts) in
-    let step = Frame-row g row Inst.Nop in
-    record {
-      frame = Frame-then so_far.frame step;
-      good = (Sized-row g row Inst.Nop good.0,
-          Shaped-row any_roles g row Inst.Nop good inside (tt, tt, tt) tt);
-      count = so_far.count;
-      done = λ k below. elim (ℕ_discrete k row) [
-        | yes same ↦ rw (same, goes, get_or-set_same g.insts row Inst.Nop Inst.Nop long) refl
-        | no other ↦
-            rw (get_or-set_other g.insts row k Inst.Nop Inst.Nop other)
-              (line_same (λ _. false) g _ step (row_at g k) ∙ so_far.done k omega)
-      ];
-      rest =
-          λ k above. get_or-set_other g.insts row k Inst.Nop Inst.Nop omega ∙ so_far.rest k omega;
+    front :
+        Front f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word
+          (plain Inst.Nop)
+          in_walk pr R no_move []
+    front = record {
+      only = λ r i. absurd (Memᴰ.not-nil i);
+      lf_reads = λ r o i n. absurd (Memᴰ.not-nil i);
+      s_reads = λ r names.
+          let (free, (a₀, q, w₀, above, low)) =
+            stand_read f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word (plain Inst.Nop)
+              in_walk pr R no_move (length (pre f g b last row (plain Inst.Nop) sf roles R)) r
+              (word-Stands r names) in
+          (free, (a₀, q, w₀, above, λ z k e. let l = low z k e in omega));
+      spreads = λ hs ls u. sp_gone (plain Inst.Nop) refl u;
     }
 
--- ---- the whole function
-mod _ (f g : Func) (t : Tables) (start : ℕ) (good : Good f) (all : AllHold f t start f.nblocks)
-    (dropped : Dropping f g t f.ninsts) where
-  steps : (b first row n : ℕ)
-      → first ≤ row
-      → row + n ≤ f.ninsts
-      → ((k : ℕ) → row ≤ k → k < row + n → RowHolds f t start (before_row f t start b first k) k)
-      → Steps
-          (bytes_of start (before_row f t start b first row))
-          (seg f row n)
-          (seg g row n)
-          (bytes_of start (before_row f t start b first (row + n)))
-  steps b first row zero low fits each = let e : row + zero ≡ row = omega in rw e done
-  steps b first row (suc n) low fits each =
-      let long : row < length f.insts = omega (good.0.ninsts, good.0.insts) in
-      let later : ltb first (row + 1) ≡ true = grind_qf only low in
-      let back : row + 1 - 1 ≡ row = omega in
-      let sum : row + suc n ≡ row + 1 + n = omega in
-      let rest = steps b first (row + 1) n omega omega λ k l h. each k omega omega in
-      rw (seg-cons f row n long, seg-cons g row n (omega dropped.frame.rows),
-          dropped.done row omega, sum)
-        (more (each row omega omega) (rw (later, back) at rest))
+    abbrev n : ℕ
+    n = bits (width w)
 
-  same_end : (x : Term) → end_of g x ≡ end_of f x
-  same_end (Term.Jump l) = refl
-  same_end (Term.Branch c a b) = refl
-  same_end (Term.Switch r cases o) = rw dropped.frame.cases
-  same_end (Term.Return values) = rw dropped.frame.operands
-  same_end Term.Stuck = refl
+    back :
+        Back f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word
+          (plain Inst.Nop)
+          in_walk pr R no_move [] front
+    back = record {
+      dx = [];
+      dx_told = λ k' l. tt;
+      low_origin = λ fs h. rw none_shifted (Origin-here fs word 0 n);
+      high_origin = λ fs h. let e : shift + n ≡ n = omega in rw e (Origin-here fs word n n);
+      s_before = regs_stand word _ λ r names.
+          up_at f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word (plain Inst.Nop) in_walk
+            pr R no_move [] front _ omega r (word-Stands r names);
+      s_away = λ r names. inl (word-Stands r names);
+      head = λ ys ls u. u;
+      drops = λ ys zs u. unrolled (plain Inst.Nop) u;
+      xs-clean = tt;
+      xs-wordy = tt;
+    }
 
-  forgotten : Forgotten (graph f) (graph g)
-  unfolding graph
-  forgotten = record {
-    params = rw (dropped.frame.results, dropped.frame.params) refl;
-    area = dropped.frame.area;
-    entry = λ b. bytes_of start (get_or t.entry b 0);
-    blocks = λ l c at.
-        let (near, is_c) = code_of_lem f good.1.whole l c at in
-        let insts = (block_row f l).insts in
-        let (rows, ends) = all l near in
-        let first : ltb insts.first insts.first ≡ false = grind_qf in
-        let lines =
-          steps l insts.first insts.first insts.len omega (run_fits f any_roles good l near) rows in
-        ((seg g insts.first insts.len, end_of f (block_row f l).term),
-          has_block g (Known-of g dropped.good) l (rw dropped.frame.nblocks near)
-            ∙ rw (dropped.frame.blocks, same_end (block_row f l).term) refl,
-          rw is_c (_, rw first at lines, ends, refl));
-  }
+    pub no_shift : Keeps (graph f) (graph g) × Scoped (graph g) m.join (order_of a) (parent_of a)
+    no_shift =
+        (keeps₀ f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word (plain Inst.Nop) in_walk
+            pr R no_move [] front back,
+          Scoped-g f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift word (plain Inst.Nop)
+            in_walk pr R no_move [] front)
 
-  pub forgetting_keeps : Kept f g × SameEdges f g
-  forgetting_keeps = (record { good = dropped.good; keeps = Forgotten-step _ _ forgotten },
-      Same-of f g dropped.frame.nblocks dropped.frame.blocks dropped.frame.cases)
+  abbrev x₁ : Inst
+  x₁ = upper f.nregs word shift
+
+  abbrev sf₁ : Line
+  sf₁ = stored (twice_of w) ad (Operand.Reg (record { id = f.nregs }))
+
+  -- a new register takes the part of the word that the first store stored
+  mod _ (R : Rewrite f g b last row (plain x₁) sf₁) (shifted : ¬ (shift ≡ 0)) where
+    abbrev x_move : NoMove (plain x₁)
+    x_move = λ d o z. omega (ap the_tag (ap inst_of z))
+
+    abbrev p₁ : ℕ
+    p₁ = length (pre f g b last row (plain x₁) sf₁ roles R)
+
+    abbrev n₁ : ℕ
+    n₁ = bits (width w)
+
+    stands₁ :
+        Stands f t roles R.good m.join
+          (order_of a)
+          (parent_of a)
+          m.scoped m.writers m.placed b p₁ word
+    stands₁ =
+        (trace₁ f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+          (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R).2
+
+    wrote₁ : f.nregs ∈ writes (plain x₁)
+    wrote₁ = Memᴰ.head refl
+
+    free₁ : m.join f.nregs ≡ none
+    free₁ = m.clean f.nregs omega
+
+    front₁ :
+        Front f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+          (Operand.Reg (record { id = f.nregs }))
+          (plain x₁)
+          in_walk pr R x_move
+          [ plain x₁ ]
+    front₁ = record {
+      only = λ r i. elim (Memᴰ.cases_cons i) [ inl e ↦ e | inr k ↦ absurd (Memᴰ.not-nil k) ];
+      lf_reads = λ r o i names. elim (Memᴰ.cases_cons i) [
+        | inl e ↦
+            stand_read f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+              (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move p₁ r
+              (stands₁ r (rw e at names))
+        | inr k ↦ elim (Memᴰ.cases_cons k) [
+          | inl e ↦ absurd (rw e at names)
+          | inr k₂ ↦ absurd (Memᴰ.not-nil k₂)
+        ]
+      ];
+      s_reads = λ r names. rw (← names) (free₁, (b, some p₁,
+          line in_walk
+            (lf_line f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+              (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move)
+            wrote₁,
+          here, λ z k e. rw (← some-injective p₁ k e) omega));
+      spreads = λ hs ls u. sp_same (plain x₁) u;
+    }
+
+    abbrev d₁ : ℕ
+    d₁ = f.nregs
+
+    abbrev pre₁ : List Line
+    pre₁ = pre f g b last row (plain x₁) sf₁ roles R
+
+    abbrev mid₁ : List Line
+    mid₁ = mid f g b last row (plain x₁) sf₁ roles R
+
+    abbrev post₁ : List Line
+    post₁ = post f g b last row (plain x₁) sf₁ roles R
+
+    abbrev walked₁ : List Line
+    walked₁ =
+        walked_lines pre₁ [ plain x₁ ] mid₁ post₁ w ad ad₂ (Operand.Reg (record { id = f.nregs }))
+          g.nregs n₁
+
+    abbrev rest₁ : List Line
+    rest₁ =
+        stored w ad (Operand.Reg (record { id = f.nregs }))
+        ∷ (plain (upper g.nregs (Operand.Reg (record { id = f.nregs })) n₁)
+            ∷ (mid₁ ++ (stored w ad₂ (Operand.Reg (record { id = g.nregs })) ∷ post₁)))
+
+    at_x : get_elem? walked₁ p₁ ≡ some (plain x₁)
+    at_x = at_length pre₁ (plain x₁) rest₁
+
+    told₀ : is d₁ x₁ ∈ is_line m.join b (plain x₁)
+    told₀ = rw (is_line, free₁) (Memᴰ.head refl)
+
+    fit₀ : 0 + shift + n₁ ≤ bits' Size.S64
+    fit₀ = omega pr.fit
+
+    fit₁ : n₁ + shift + n₁ ≤ bits' Size.S64
+    fit₁ = omega pr.fit
+
+    Comes-x :
+        Comes
+          (graph f)
+          (with_code (graph g) b (walked₁, end f g b last row (plain x₁) sf₁ roles R))
+          m.join
+          (order_of a)
+          (parent_of a)
+          (tree_for
+            (graph f)
+            (with_code (graph g) b (walked₁, end f g b last row (plain x₁) sf₁ roles R))
+            m.join
+            (order_of a)
+            (parent_of a))
+          b
+          (walked₁, end f g b last row (plain x₁) sf₁ roles R)
+          x₁ d₁
+    Comes-x = record {
+      total = total_runs x₁ d₁ tt refl;
+      pure = refl;
+      free = free₁;
+      no_start = refl;
+      reads = λ k' e'.
+          let same : k' ≡ p₁ =
+            walked_once (graph f) (graph g) m.join (order_of a) (parent_of a) b g.nregs
+              (pre₁ ++ ((plain x₁) ∷ (mid₁ ++ (sf₁ ∷ post₁)))) walked₁
+              (end f g b last row (plain x₁) sf₁ roles R)
+              (near₀ f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+                (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move [ plain x₁ ]
+                front₁)
+              d₁ k' p₁ (plain x₁) (plain x₁) free₁ e' at_x wrote₁ wrote₁ in
+          rw same (
+            All-upper d₁ word shift _ (
+              regs_stand word _ λ r names.
+                up_at f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+                  (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move
+                  [ plain x₁ ] front₁ p₁ omega r (stands₁ r names)));
+    }
+
+    back₁ :
+        Back f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+          (Operand.Reg (record { id = f.nregs }))
+          (plain x₁)
+          in_walk pr R x_move
+          [ plain x₁ ]
+          front₁
+    back₁ = record {
+      dx = [ (d₁, x₁) ];
+      dx_told = λ k' l.
+          (told_row f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+              (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move [ plain x₁ ]
+              front₁ d₁ p₁ k' x₁ at_x omega told₀,
+            tt);
+      low_origin = λ fs h.
+          let e : 0 + shift ≡ shift = omega in
+          rw e at (
+            Origin-Shr fs Size.S64 (Operand.Reg (record { id = f.nregs })) word shift 0 n₁
+              (Shr-Reads fs d₁ Size.S64 (record { id = d₁ }) word shift h.0) (pos w) fit₀);
+      high_origin = λ fs h.
+          let e : n₁ + shift ≡ shift + n₁ = omega in
+          rw e at (
+            Origin-Shr fs Size.S64 (Operand.Reg (record { id = f.nregs })) word shift n₁ n₁
+              (Shr-Reads fs d₁ Size.S64 (record { id = d₁ }) word shift h.0) (pos w) fit₁);
+      s_before = ((free₁, (b, some p₁,
+            line in_walk ((walked₁, end f g b last row (plain x₁) sf₁ roles R),
+                at_b (graph f) (graph g) m.join (order_of a) (parent_of a) b g.nregs
+                  (pre₁ ++ ((plain x₁) ∷ (mid₁ ++ (sf₁ ∷ post₁)))) walked₁
+                  (end f g b last row (plain x₁) sf₁ roles R)
+                  (near₀ f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+                    (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move
+                    [ plain x₁ ] front₁),
+                at_x)
+              wrote₁,
+            inr (refl, λ i e. rw (← some-injective p₁ i e) omega))),
+          tt);
+      s_away = λ r names. inr (rw names omega);
+      head = λ ys ls u. comes x₁ d₁ Comes-x u;
+      drops = λ ys zs u. unrolled (plain x₁) (skip u);
+      xs-clean =
+          (Clean-Line g.nregs (plain x₁) (
+              lf-Below f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+                (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move),
+            tt);
+      xs-wordy =
+          (lf-Wordy f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+              (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move,
+            tt);
+    }
+
+    pub shifted_in : Keeps (graph f) (graph g) × Scoped (graph g) m.join (order_of a) (parent_of a)
+    shifted_in =
+        (keeps₀ f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+            (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move [ plain x₁ ]
+            front₁ back₁,
+          Scoped-g f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift
+            (Operand.Reg (record { id = f.nregs })) (plain x₁) in_walk pr R x_move [ plain x₁ ]
+            front₁)
+
+-- what one merge leaves
+Merging-of : (f₀ f g : Func) (a : Analyses) (t t' : Tables) (m : Merging f₀ f a t) (b last : ℕ)
+    → Frame f g
+    → f.nregs ≤ g.nregs
+    → Good g
+    → Writers g t'
+    → b < f.nblocks
+    → b ∈ order_of a
+    → RowOf f b last
+    → ((x at : ℕ)
+        → x < g.nregs
+        → writer_of t' x ≡ Link.Row at
+        → ((x < f.nregs) × (writer_of t x ≡ Link.Row at)) ⊎ (at ≡ last))
+    → Keeps (graph f) (graph g)
+    → Scoped (graph g) m.join (order_of a) (parent_of a)
+    → Merging f₀ g a t'
+Merging-of f₀ f g a t t' m b last fr grows good' writers' near inside in_b moved keeps scoped =
+    record {
+      kept = Kept-then m.kept (record { good = good'; keeps = keeps });
+      same_blocks = fr.blocks ∙ m.same_blocks;
+      same_nblocks = fr.nblocks ∙ m.same_nblocks;
+      same_cases = fr.cases ∙ m.same_cases;
+      join = m.join;
+      clean = λ r h. m.clean r omega;
+      scoped = scoped;
+      writers = writers';
+      placed = λ r at low e.
+          ⊎_elim
+            (λ old.
+              let (b₂, near₂, m₂, within) = m.placed r at old.0 old.1 in
+              (b₂, rw fr.nblocks near₂, m₂, rw fr.blocks within))
+            (λ z. (b, rw fr.nblocks near, inside,
+              subst (λ (y : ℕ). RowOf g b y) (sym z) (rw fr.blocks in_b)))
+            (moved r at low e);
+      apart =
+          λ b₁ b₂ i m₁ m₂ w₁ w₂. m.apart b₁ b₂ i m₁ m₂ (rw fr.blocks at w₁) (rw fr.blocks at w₂);
+    }
+
+pub merge_keeps : Roles → MergeKeeps
+merge_keeps roles f₀ f g a t t' first row m rowin one =
+    let (b, near, inside, is_first, within) = rowin in
+    let (last, w, ad, ad₂, s, s₂, word, shift, low₀, pr, rep, good', writers', moved) =
+      one.1 refl in
+    let good = m.kept.good in
+    let low : (block_row f b).insts.first ≤ last = rw is_first at low₀ in
+    let long : row < length f.insts =
+      let fits = run_fits f roles good b near in
+      omega (good.0.ninsts, good.0.insts, fits, within.1) in
+    let in_b : RowOf f b last = (low, omega (pr.apart, within.1)) in
+    ⊎_elim
+      (λ u.
+        let (z, e) = u in
+        let grows : f.nregs ≤ g.nregs = rw e omega in
+        let R : Rewrite f g b last row (plain Inst.Nop) (stored (twice_of w) ad word) = rw e (
+          Rewrite-of f f (Frame-same f) refl last row Inst.Nop (Inst.Store (twice_of w) ad word)
+            pr.apart long b _ _ good (rw e at good') near omega low within.1 refl refl) in
+        let (keeps, scoped) =
+          no_shift f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift inside pr R z in
+        Merging-of f₀ f g a t t' m b last R.frame grows good' writers' near inside in_b moved keeps
+          scoped)
+      (λ u.
+        let (z, e) = u in
+        let grows : f.nregs ≤ g.nregs = rw e omega in
+        let h = fresh_row f Class.Int in
+        let R : Rewrite f g b last row (plain (upper f.nregs word shift))
+            (stored (twice_of w) ad (Operand.Reg (record { id = f.nregs }))) =
+          rw e (
+            Rewrite-of f h (Frame-fresh f Class.Int) refl last row (upper f.nregs word shift)
+              (Inst.Store (twice_of w) ad (Operand.Reg (record { id = f.nregs }))) pr.apart long b _
+              _ good (rw e at good') near omega low within.1 refl refl) in
+        let (keeps, scoped) =
+          shifted_in f₀ f g a t roles m b last row w ad ad₂ s s₂ word shift inside pr R z in
+        Merging-of f₀ f g a t t' m b last R.frame grows good' writers' near inside in_b moved keeps
+          scoped)
+      rep

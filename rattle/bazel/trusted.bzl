@@ -1,53 +1,62 @@
+#!/bin/bash
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""Keeps the logic's trusted definitions apart from its lemmas."""
+# Builds the compiler, as build/rattle.
+#
+#   Stage 0 is antt, which Cargo builds.
+#   Stage 1 is a slow compiler with no prover, which antt builds with the reference and a proved backend.
+#   Stage 2 is the whole compiler, which stage 1 builds.
+#   Stage 3 is a dev build of the same, which stage 2 builds. It is fast enough to run O3.
+#   Stage 4 is the same at O3, which stage 3 builds. A checked-in profile guides it; nothing is measured.
+#   Stage 5 is that again, which stage 4 builds. The two have to be equal, byte for byte.
+#
+# Given a compiler, as in `./bootstrap.sh build/rattle`, it has that build stage 1, which is much faster.
+# That compiler is then trusted, and no stage has a theorem.
 
-load(":antt.bzl", "AnttLibraryInfo")
+set -euo pipefail
 
-# A file with each item on one line, less the lines that are just a comment. A library may declare its own Proofs/.
-_CODE = """code() {
-    sed -E -e '/-}/!s/^ *--.*//' -e '/^ *$/d' -e '/^pub mod Proofs$/d' "$1" | sed -e :a -e '$!N' -e 's/\\n[[:blank:]}]/ /' -e ta -e P -e D
-}
-name='(^|[^[:alnum:]_])Proofs'"""
+given=${1:+$(realpath "$1")}
+cd "$(dirname "$0")"
+source bootstrap/steps.sh
 
-def _trusted_test_impl(ctx):
-    info = ctx.attr.library[AnttLibraryInfo]
-    lines = ["#!/bin/sh", "status=0", _CODE]
-    for entry in info.layout.to_list():
-        folder = entry.split("=")[0]
-        is_below = any([(folder + "/").startswith(it + "/") for it in ctx.attr.below])
-        if folder.endswith("/tests") or not (is_below or folder in ctx.attr.folders):
-            lines.append("echo '%s is below a trusted library'; status=1" % folder)
+rm -rf build/stage{1..5}
+[ "$given" ] || rm -f build/rattle
+mkdir -p build/stage{1..5}
 
-    sources = [
-        it
-        for it in info.sources.to_list()
-        if it.short_path.split("/src/")[0] in ctx.attr.folders and "/src/Proofs" not in it.short_path
-    ]
-    for it in sources:
-        is_listed = it.short_path in ctx.attr.with_proofs
-        lines.append("code {path} | grep -qE \"$name\" {test} {{ echo '{path} {wrong}'; status=1; }}".format(
-            path = it.short_path,
-            test = "||" if is_listed else "&&",
-            wrong = "no longer imports Proofs/" if is_listed else "imports Proofs/",
-        ))
-        lines.append("code {path} | grep -E 'pub[[:blank:]]+(use|from)[[:blank:]]' | grep -E \"$name\" && {{ echo '{path} exports Proofs/'; status=1; }}".format(
-            path = it.short_path,
-        ))
+# antt trusts its cache, and two builds that share one overwrite each other's modules.
+export ANTT_CACHE_DIR=$PWD/build/stage1/antt-cache
 
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, "\n".join(lines + ["exit $status", ""]), is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(sources))]
+echo "Stage 0"
+# With a compiler given, antt has little to do, so it isn't worth optimizing fully.
+build_antt ${given:+--config profile.release.lto=false --config profile.release.codegen-units=16}
+generate_sources
+bootstrap/mounts/generate.sh
 
-trusted_test = rule(
-    doc = "Fails if a trusted library depends on a library of lemmas, or if one of its files imports Proofs/.",
-    implementation = _trusted_test_impl,
-    test = True,
-    attrs = {
-        "below": attr.string_list(doc = "The other folders that they may depend on."),
-        "folders": attr.string_list(doc = "The trusted libraries."),
-        "library": attr.label(doc = "The last of them.", providers = [AnttLibraryInfo]),
-        "with_proofs": attr.string_list(doc = "The files that do import Proofs/."),
-    },
-)
+echo "Stage 1"
+if [ "$given" ]; then
+  compile "$given" build/stage1 compiler/cli/bootstrap
+  link "$given" build/stage1 bootstrap
+else
+  compile_with_antt build/stage1/bootstrap
+fi
+
+echo "Stage 2"
+compile_with_prover build/stage1/bootstrap build/stage2
+build_image
+link build/stage1/bootstrap build/stage2 rattle --image $image
+
+echo "Stage 3"
+optimize build/stage2/rattle build/stage3
+link build/stage2/rattle build/stage3 rattle --image $image
+
+for stage in 4 5; do
+  echo "Stage $stage"
+  optimize build/stage$((stage - 1))/rattle build/stage$stage -O3 --profile compiler/cli/rattle/profile.txt
+  link build/stage$((stage - 1))/rattle build/stage$stage rattle --image $image
+done
+
+diff --recursive --brief build/stage4 build/stage5
+install build/stage5/rattle build/rattle
+echo "Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it."
+sha256sum build/rattle

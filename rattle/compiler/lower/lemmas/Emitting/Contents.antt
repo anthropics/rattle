@@ -1,203 +1,212 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The types of a frame's fields.
+-- The arms of a coroutine's `drop`, one for each state.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 use Rattle.body.specs.Coroutines as plan
-from Rattle.body.specs.Lemmas.Built use all_at
-from Rattle.body.specs.Meaning use numbers
-from Rattle.body.specs.Storage use is_field
+from Rattle.body.specs.Lowering use single, ◌+++◌, ◌≔◌
+from Rattle.body.specs.Meaning use body_at, numbers
+from Rattle.body.specs.Storage use awaits_in, within
 use Rattle.body.specs.Syntax
-from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
-from Rattle.body.types use function-Declaration as Declaration, handle-Variable as Variable
-from Rattle.lower.specs.Internal.Framing use as_written, lives_in_frame
-from Rattle.lower.specs.Internal.Scene use Fits, HasFrame, Scene, lang, number, tables, typed
-from Rattle.lower.specs.Lemmas.Emitting.Fields use IsFlag, by_home
-from Rattle.lower.specs.Lemmas.Emitting.Plans use IsPlanned, parts_in_scene, plan_in
-from Rattle.lower.specs.Lemmas.Emitting.Scenes use counts, type_of_variable
-from Rattle.lower.specs.Lemmas.Lists use found_at
-from Rattle.lower.types use emitter-Emitter as Emitter, emitter-frame-Frame as Frame
-from RattleLanguage.Options use bind, traverse
+from Rattle.body.types use handle-Body, handle-Variable as Variable, statement-Await as Await
+from Rattle.lower.specs.Internal.Emitting use Gives, IsNested, Refuses, Stays
+from Rattle.lower.specs.Internal.Framing use AreDeclared, cancel_body, planned
+from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, number, tables
+from Rattle.lower.specs.Internal.Walking use in_front
+from Rattle.lower.specs.Lemmas.Emitting.Nesting use arms_in_front, in_front-push
+from Rattle.lower.specs.Lemmas.Emitting.Plans use
+    await_of, framed, lists_awaits, still_has_frame, still_planned
+from Rattle.lower.specs.Lemmas.Emitting.Polling use IsNumbered, await_is_numbered, cancel_is_nested
+from Rattle.lower.specs.Lemmas.Lists use as_given
+from Rattle.lower.specs.Lemmas.Machines use cancel_next
+from Rattle.lower.specs.Lemmas.Sequences use
+    fails_first, keeps_back, kept_fits, refuses_more, refuses_sooner, stays_then
+from Rattle.lower.types use
+    context-Error as Error, emitter-Emitter as Emitter, emitter-frame-Frame as Frame
+from Rattle.mir.specs.Bodies use Body, arms_with, body_of
+from Rattle.mir.specs.Types.BodyArm use Arm
+from RattleGenerated.Prelude use Ok
+from RattleLanguage.Options use bind, is_some
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Lists use flat_map
-from RattleLemmas.Proofs.Lists.Appending use get_or-append-add
-from RattleLemmas.Proofs.Lists.Maps use map-take_next
-from RattleLemmas.Proofs.Tests use ltb_of_lt, not-ltb_of_le
-from RattleLemmas.Quantifiers use All
-from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use below_or_beyond
-from RattleLists.Traversals use traverse_next
-from native.Bool use ltb
-from native.List use
-    get_elem?, get_elem? as slice_get, get_elem?-eq-get_or, get_or, get_or-append, length,
-    length-append, take
-from std.Bool use cond, false
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some, some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Options use IsSome
+from RattleLemmas.Proofs.Lists.Parts use drop_next
+from RattleLemmas.Quantifiers use All, Contains
+from native.List use drop, get_or, get_or_irrel, length
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some as Some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub as_written-push : (count : ℕ) (contents : List Mir.Ty) (last : Mir.Ty)
-    → as_written count (contents ++ [ last ])
-      ≡ as_written count contents
-        ++ [ cond (ltb (length contents) count) last (Mir.maybe_uninit last) ]
-as_written-push zero contents last =
-    rw (not-ltb_of_le (length contents) 0 omega) (map-append Mir.maybe_uninit contents [ last ])
-as_written-push (suc zero) [] _ = refl
-as_written-push (suc (suc count)) [] _ = rw (ltb_of_lt 0 (suc (suc count)) omega)
-as_written-push (suc count) (first ∷ rest) last =
-    let same : ltb (suc (length rest)) (suc count) ≡ ltb (length rest) count = grind_qf in
-    rw same (ap (first ∷◌) (as_written-push count rest last))
+mod _ (s : Scene) (c : Syntax.Coroutine) where
+  abbrev pub states : List (List ℕ × Syntax.Body)
+  states =
+      (plan.parameters (lang s) c, c.on_cancel) ∷ plan.awaits (Syntax.statements c.function.body)
 
-pub as_written-append : (count : ℕ) (contents more : List Mir.Ty)
-    → count ≤ length contents
-    → as_written count (contents ++ more) ≡ as_written count contents ++ map Mir.maybe_uninit more
-as_written-append zero contents more _ = map-append Mir.maybe_uninit contents more
-as_written-append (suc _) [] _ never = absurd omega
-as_written-append (suc count) (first ∷ rest) more enough =
-    ap (first ∷◌) (as_written-append count rest more omega)
+  abbrev pub cancels : Option Mir.Arms
+  cancels = plan.cancel_from (lang s) c 0 states
 
-pub numbers_of_members : {A : Type 0} (members : A → List Variable) (ty : A → ℕ) (slots : List A)
-    → numbers (flat_map members slots)
-      ≡ plan.members (map (λ it. (ty it, numbers (members it))) slots)
-numbers_of_members _ _ [] = refl
-numbers_of_members members ty (first ∷ rest) =
-    map-append _ (members first) (flat_map members rest)
-    ∙ ap (numbers (members first) ++◌) (numbers_of_members members ty rest)
+  -- These arms are written, and those from `state` on remain.
+  abbrev pub HasArms : List Arm → (state : ℕ) → List (List ℕ × Syntax.Body) → Type 0
+  HasArms arms state rest =
+      cancels ≡ bind (plan.cancel_from (lang s) c state rest) λ others. some (in_front arms others)
 
-mod _ (s : Scene) (c : Coroutine) (same : c.function ≡ s.function) where
-  abbrev count : ℕ
-  count = s.function.parameter_count
+  no_arms : HasArms [] 0 states
+  no_arms = as_given cancels
 
-  abbrev it : Syntax.Coroutine
-  it = plan_in s c
+  mod _ (arms : List Arm) (state : ℕ) (kept : List ℕ) (on_cancel : Syntax.Body)
+      (rest : List (List ℕ × Syntax.Body))
+      (so_far : HasArms arms state ((kept, on_cancel) ∷ rest)) where
+    next_arm : (inner : Body)
+        → cancel_body s c kept on_cancel ≡ some (body_of inner)
+        → HasArms (arms ++ [ record { keys = [ state ]; body = inner } ]) (state + 1) rest
+    next_arm inner gives =
+        so_far
+        ∙ ap (λ it. bind it λ others. some (in_front arms others))
+            (cancel_next s c state kept on_cancel rest
+              ∙ ap
+                  (λ it. bind it λ body.
+                    bind (plan.cancel_from (lang s) c (state + 1) rest)
+                      λ others. some (Mir.arm [ state ] body others))
+                  gives)
+        ∙ one_more (plan.cancel_from (lang s) c (state + 1) rest)
+      where
+        one_more : (later : Option Mir.Arms)
+            → bind
+                (bind later λ others. some (Mir.arm [ state ] (body_of inner) others))
+                (λ others. some (in_front arms others))
+              ≡ bind later λ others.
+                some (in_front (arms ++ [ record { keys = [ state ]; body = inner } ]) others)
+        one_more none = refl
+        one_more (some others) =
+            rw (in_front-push arms (record { keys = [ state ]; body = inner }) others)
 
-  pub parts : IsPlanned (tables s) count c.fields
-  parts = parts_in_scene s c same
+    arm_fails : cancel_body s c kept on_cancel ≡ none → cancels ≡ none
+    arm_fails fails =
+        so_far ∙ fails_first _ (cancel_next s c state kept on_cancel rest ∙ fails_first _ fails)
 
-  field_at : (index : ℕ) (default : Variable)
-      → index < length c.fields
-      → ltb (get_or c.fields index default).field-0 count ≡ ltb index count
-  field_at index default inside =
-      let passes =
-        all_at (is_field (tables s) count) c.fields index _ parts.in_order
-          (get_elem?-eq-get_or c.fields default {n = index} inside) in
-      elim (below_or_beyond index count) [
-        | inl below ↦ let is = rw (ltb_of_lt _ _ below) at passes in grind_qf only (is, below)
-        | inr above ↦ let is = rw (not-ltb_of_le _ _ above) at passes in grind_qf only (is, above)
-      ]
+  abbrev pub unstarted : Option Mir.Body
+  unstarted = cancel_body s c (plan.parameters (lang s) c) c.on_cancel
 
-  pub parameters_are_declared : count ≤ length (tables s).declarations
-  parameters_are_declared = elim (below_or_beyond (length (tables s).declarations) count) [
-    | inr enough ↦ enough
-    | inl few ↦
-        let index = length (tables s).declarations in
-        let default : Variable = record { field-0 = 0 } in
-        let inside : index < length c.fields = omega parts.enough in
-        let passes =
-          all_at (is_field (tables s) count) c.fields index _ parts.in_order
-            (get_elem?-eq-get_or c.fields default {n = index} inside) in
-        let is = rw (ltb_of_lt _ _ few) at passes in
-        let declared = parts.declared index default inside in absurd (grind_qf only (is, declared))
-  ]
+  pub first_arm : (inner : Body)
+      → unstarted ≡ some (body_of inner)
+      → HasArms
+          [ record { keys = [ 0 ]; body = inner } ]
+          (0 + 1)
+          (plan.awaits (Syntax.statements c.function.body))
+  first_arm =
+      next_arm [] 0 (plan.parameters (lang s) c) c.on_cancel
+        (plan.awaits (Syntax.statements c.function.body)) no_arms
 
-  -- The parameters come first.
-  parameters_first : (flags : List Variable) (index : ℕ) (default : Variable)
-      → All (IsFlag s) flags
-      → index < length (c.fields ++ flags)
-      → ltb (get_or (c.fields ++ flags) index default).field-0 count ≡ ltb index count
-  parameters_first flags index default are inside = elim (below_or_beyond index (length c.fields)) [
-    | inl early ↦
-        rw (get_or-append c.fields flags default index early) (field_at index default early)
-    | inr late ↦
-        let at = index - length c.fields in
-        let back : index ≡ length c.fields + at = omega in
-        let (later, _) = are at default (omega (length-append c.fields flags)) in
-        ap (λ its. ltb (get_or (c.fields ++ flags) its default).field-0 count) back
-        ∙ rw (get_or-append-add c.fields flags at default) (
-            not-ltb_of_le _ count (omega parameters_are_declared)
-            ∙ sym (not-ltb_of_le index count (omega parts.enough)))
-  ]
+  pub first_fails : unstarted ≡ none → cancels ≡ none
+  first_fails =
+      arm_fails [] 0 (plan.parameters (lang s) c) c.on_cancel
+        (plan.awaits (Syntax.statements c.function.body)) no_arms
 
-  -- What the field holds, once it is filled.
-  abbrev pub Holds : (x : ℕ) → Mir.Ty → Type 0
-  Holds x ty = plan.field_type (lang s) it x ≡ some (cond (ltb x count) ty (Mir.maybe_uninit ty))
+abbrev pub Cancels : (old now : Emitter)
+    → List Arm
+    → (state : ℕ) (rest : Scene → List (List ℕ × Syntax.Body)) → Type 0
+Cancels old now arms state rest =
+    Stays old now × ((s : Scene) → Fits s old → HasArms s (planned s old) arms state (rest s))
 
-  stores : (x : ℕ) (ty : Mir.Ty)
-      → cond
-          (lives_in_frame (typed s) x)
-          (bind
-            (Syntax.type_of (typed s) (Syntax.variable x))
-            λ its. some (plan.mir_ty (lang s) it its))
-          (get_elem? (plan.locals (lang s) it) x)
-        ≡ some ty
-      → Holds x ty
-  stores x _ found =
-      ap
-        (λ its. bind its λ (held : Mir.Ty).
-          some (cond (ltb x (typed s).parameter_count) held (Mir.maybe_uninit held)))
-        (by_home (typed s) x _ _ ∙ found)
-      ∙ rw (counts s).2 refl
+abbrev pub dropping : Emitter → Scene → Option Mir.Body
+dropping it s = bind (plan.drop (lang s) (planned s it)) λ its. some its.body
 
-  pub holds_value : (x : ℕ) (declared : Declaration) (ty : Mir.Ty)
-      → IsTrue (lives_in_frame (typed s) x)
-      → slice_get (tables s).declarations x ≡ Some declared
-      → ty ≡ plan.mir_ty (lang s) it (number s declared.ty)
-      → Holds x ty
-  holds_value x declared ty there found is =
-      stores x ty (rw (there, type_of_variable s x declared found, is))
+abbrev pub canceling : Emitter → List Variable → handle-Body → Scene → Option Mir.Body
+canceling it kept on_cancel s =
+    cancel_body s (planned s it) (numbers kept) (body_at (number s) (tables s) on_cancel.field-0)
 
-  pub holds_local : (x : ℕ) (ty : Mir.Ty)
-      → lives_in_frame (typed s) x ≡ false
-      → slice_get (plan.locals (lang s) it) x ≡ Some ty
-      → Holds x ty
-  holds_local x ty elsewhere found = stores x ty (rw elsewhere (found_at _ x ty found))
+-- What `cancel` asks for
+abbrev pub IfCancelable : Emitter → List Variable → handle-Body → Type 0 → Type 0
+IfCancelable it kept on_cancel Then =
+    IsSome it.frame → AreDeclared it kept → ((s : Scene) → Fits s it → IsNested it on_cancel) → Then
 
-  abbrev pub HasTypes : List Variable → List Mir.Ty → Type 0
-  HasTypes xs types =
-      traverse (plan.field_type (lang s) it) (numbers xs) ≡ some (as_written count types)
+-- The arm for the next `await`
+mod _ {old now : Emitter} {frame : Frame} (has : old.frame ≡ Some frame)
+    (awaits : List (Await × handle-Body)) (are : awaits ≡ frame.coroutine.now.awaits)
+    (arms : List Arm) (index : ℕ) (default : Await × handle-Body) (inside : index < length awaits)
+    (so_far : Cancels old now arms (index + 1) λ s. map (await_of s) (drop index awaits))
+    (kept : List Variable)
+    (is_kept : kept ≡ within old.function.function.now.tables.variables
+        (get_or awaits index default).0.kept.field-0) where
+  abbrev next : Await × handle-Body
+  next = get_or awaits index default
 
-  pub no_types : HasTypes [] []
-  no_types = none_written count
-    where
-      none_written : (n : ℕ) → some [] ≡ some (as_written n [])
-      none_written zero = refl
-      none_written (suc _) = refl
+  abbrev later : Scene → List (List ℕ × Syntax.Body)
+  later s = map (await_of s) (drop (index + 1) awaits)
 
-  pub one_more_type :
-      (flags xs : List Variable) (index : ℕ) (default : Variable) (types : List Mir.Ty)
-      (ty : Mir.Ty)
-      → xs ≡ c.fields ++ flags
-      → All (IsFlag s) flags
-      → index < length xs
-      → length types ≡ index
-      → HasTypes (take index xs) types
-      → Holds (get_or xs index default).field-0 ty
-      → HasTypes (take (index + 1) xs) (types ++ [ ty ])
-  one_more_type flags xs index default types ty both are inside long so_far holds =
-      let first : ltb (get_or xs index default).field-0 count ≡ ltb (length types) count =
-        rw (both, long) (parameters_first flags index default are (rw both at inside)) in
-      ap (traverse (plan.field_type (lang s) it))
-        (map-take_next (λ (x : Variable). x.field-0) xs index default inside)
-      ∙ traverse_next (plan.field_type (lang s) it) _ _ so_far holds
-      ∙ ap some (rw first (sym (as_written-push count types ty)))
+  mod _ (s : Scene) (fits : Fits s old) where
+    are_stored : awaits ≡ awaits_in (tables s).nodes
+    are_stored = are ∙ lists_awaits (framed fits frame has)
 
--- The emitter takes up the frame.
-pub fits_with_frame : (s : Scene) (c : Syntax.Coroutine) (old : Emitter) (frame : Frame)
-    → Fits (record s { convention = plan.shifted (lang s) c }) old
-    → HasFrame (record s { convention = plan.convention (lang s) c }) (Some frame)
-    → Fits
-        (record s { convention = plan.convention (lang s) c })
-        (record old { frame = Some frame })
-unfolding typed
-fits_with_frame _ _ _ _ fits has = record {
-  known = fits.known;
-  erasure = fits.erasure;
-  covers = fits.covers;
-  first_variable = fits.first_variable;
-  temporaries = fits.temporaries;
-  frame = has;
-  flags = fits.flags;
-  flags_no_element = fits.flags_no_element;
-}
+    is_there : get_or awaits index next ≡ next
+    is_there = get_or_irrel awaits next default {n = index} inside
+
+    numbered : IsNumbered s index next.0
+    numbered =
+        await_is_numbered (framed fits frame has) index next.0 next.1 (rw (← are_stored) inside)
+          (subst (λ it. get_or it index next ≡ next) are_stored is_there)
+
+    keeps_these : kept ≡ within (tables s).variables next.0.kept.field-0
+    keeps_these = is_kept ∙ ap (λ f. within f.tables.variables next.0.kept.field-0) fits.erasure.0
+
+    as_planned :
+        cancel_body s (planned s old) (await_of s next).0 (await_of s next).1
+        ≡ canceling now kept next.1 s
+    as_planned =
+        ap₂ (λ c xs. cancel_body s c (numbers xs) (await_of s next).1)
+          (sym (still_planned so_far.0.0 s)) (sym keeps_these)
+
+    opened : HasArms s (planned s old) arms (index + 1) (await_of s next ∷ later s)
+    opened =
+        subst (λ it. HasArms s (planned s old) arms (index + 1) (map (await_of s) it))
+          (drop_next awaits index default inside) (so_far.1 s fits)
+
+  can_cancel : {Then : Type 0} → IfCancelable now kept next.1 Then → Then
+  can_cancel then =
+      let keeps = so_far.0.0 in
+      let back = kept_fits (keeps_back keeps) in
+      then (still_has_frame keeps (ap is_some has))
+        (λ s fits.
+          subst (All λ (x : Variable). x.field-0 < length (tables s).declarations)
+            (sym (keeps_these s (back s fits))) (numbered s (back s fits)).declared)
+        λ s fits. cancel_is_nested now next.0 next.1 (
+          subst (λ it. Contains it next)
+            (are_stored s (back s fits) ∙ ap (λ f. awaits_in f.tables.nodes) (sym fits.erasure.0))
+            (index, inside, is_there s (back s fits)))
+
+  pub arm_is_added : {canceled new : Emitter} (inner : Body) (more : List Arm)
+      → Stays now canceled
+      → IfCancelable now kept next.1 (Gives now canceled (Ok inner) (canceling now kept next.1))
+      → Stays canceled new
+      → more ≡ arms ++ [ record { keys = [ next.0.state ]; body = inner } ]
+      → Cancels old new more (index + 1 + 1) λ s. map (await_of s) (drop (index + 1) awaits)
+  arm_is_added inner _ stays gives adds is_more = (stays_then so_far.0 (stays_then stays adds),
+      λ s fits.
+        rw (is_more, (numbered s fits).state)
+          (next_arm s (planned s old) arms (index + 1) _ (await_of s next).1 (later s)
+            (opened s fits) inner
+            (as_planned s fits ∙ (can_cancel gives).2 s (kept_fits so_far.0.0 s fits))))
+
+  pub arm_is_refused : (error : Error)
+      → IfCancelable now kept next.1 (Refuses now (canceling now kept next.1) error)
+      → Refuses old (dropping old) error
+  arm_is_refused error refuses =
+      refuses_more old (canceling now kept next.1) (dropping old) error
+        (λ s fits fails. fails_first _ (
+          fails_first _ (
+            arm_fails s (planned s old) arms (index + 1) _ (await_of s next).1 (later s)
+              (opened s fits) (as_planned s fits ∙ fails))))
+        (refuses_sooner (canceling now kept next.1) error so_far.0.0 (can_cancel refuses))
+
+-- No `await` is left.
+pub arms_are_done : (s : Scene) (c : Syntax.Coroutine) (arms : List Arm) (state : ℕ) (last : Body)
+    → HasArms s c arms state []
+    → body_of last ≡ plan.return_unit
+    → bind (plan.drop (lang s) c) (λ it. some it.body)
+      ≡ some (
+          plan.tag (lang s) c ≔ Mir.load (plan.frame_field (lang s) c 0)
+          +++ single (Mir.switch (Mir.copy (plan.tag (lang s) c)) (arms_with body_of arms last)))
+arms_are_done s c arms _ last so_far returns =
+    let all : cancels s c ≡ some (arms_with body_of arms last) =
+      so_far ∙ rw (arms_in_front arms last, returns) refl in
+    rw all

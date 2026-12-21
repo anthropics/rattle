@@ -1,58 +1,51 @@
--- expect: reject [RewriteUndetermined] H
--- message: the type of `x` is not yet determined
+-- expect: reject [BoundaryMismatch] fb
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A data type is read by others, so a call in it waits for its context. Here only the NEXT face decides the `_` in
--- the type of `x`, and nothing can wait in the boundary of a constructor with a recursive field.
+-- message: on the face `i = 0` the case
+-- message: gives `con4 0 (λ y. y) 0`, where `con4 (suc k) (pt2 (suc k)) 0` is wanted
+-- code: match-face-not-met fb
+-- A wrong face in a `mutual` block: on the faces of `lk`, `con4 zero (λ y. y) zero` meets `con4 (fa (lf k)) (pt2 (fa (lf k))) zero`, and `fa (lf k)`
+-- is `suc k` (matches §14.5, §11.9). The second field's type hangs on the first, so the two must not be compared field by field past a first field
+-- that differs: η at the wrong type once applied a number. With `fa (lf k) = zero`: accept/hits/ACaseIsNotComparedPastASiblingsCaseThatWaitsTwin.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]
-
-abbrev refl {ℓ} : {A : Type ℓ} {x : A} → x ≡ x
-refl {x = x} = λ _. x
-
-abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
-
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
-
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-abbrev fb : Bool → ℕ
-fb true = suc zero
-fb false = zero
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
 
-data Q : ℕ → Type 0 where
-  q : (n : ℕ) → Q n
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev QQ : Bool → Type 0
-QQ b = (u : Q (fb b)) × Eq Bool b true
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
 
-abbrev useOne : Q (suc zero) → ℕ
-useOne u = zero
+data D : (n : ℕ) → F n → Type 0 where
+  mk : (n : ℕ) (x : F n) → D n x
 
-abbrev useEq : Eq Bool true true → ℕ
-useEq e = zero
+abbrev pt2 : (n : ℕ) → F n
+pt2 zero = λ y. y
+pt2 (suc n) = zero
 
-data P : ℕ → Type 0 where
-  mkP : (n : ℕ) → P n
+data T : Type 0 where
+  con4 : (n : ℕ) (x : F n) (m : ℕ) → T
 
-data H : Type 0 where
-  pt : (k : ℕ) → P k → ℕ → H
-  seg : (x : QQ _) (r : H) (k : ℕ) (i : 𝕀) → H
-        [ i = 0 ↦ pt (k + zero) (simp (+-zero, useOne x.0) (mkP k)) zero | i = 1 ↦ pt k (mkP k) (useEq x.1) ]
+mutual
+  data NodeH : Type 0 where
+    lf : ℕ → NodeH
+  data ChainH : Type 0 where
+    cc : NodeH → ChainH
+    lk : (k : ℕ) (i : 𝕀) → ChainH [ i = 0 ↦ cc (lf k) | i = 1 ↦ cc (lf k) ]
+
+abbrev mutual
+  fb : ChainH → T
+  fb (cc x) = con4 (fa x) (pt2 (fa x)) zero
+  fb (lk k i) = con4 zero (λ y. y) zero
+  fa : NodeH → ℕ
+  fa (lf k) = suc k

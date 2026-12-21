@@ -2,89 +2,297 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplTablesTake {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.bits_theory.specs.Lemmas.Loops use either
+mod Merge {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌^◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.TheConstants use INSTS
+use Rattle.mid.types as mid-types
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Merging use is_taken
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
-from native.List use get_or, get_or-set_same, length, set
-from std.Bool use false, true
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreOrder use
+    Marked-step, Merging-start, Merging-then, cleared, merged_on, took_true
+use Rattle.simplify.types as simplify-types
+from RattleLanguage.Target use address_space
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from std.Path use refl, sym, ◌≡◌
 
-pub cleanup-stores-impl-Tables-take-loop-row-preserved :
-    goal.cleanup-stores-impl-Tables-take-loop-row-preserved-goal
-cleanup-stores-impl-Tables-take-loop-row-preserved known =
-    let row-loop = known.loop-row.invariant in
-    let row-holds = row-loop.holds in
-    let row-starts = row-loop.starts in
-    let row-stays = row-loop.stays in
-    loops.ranged_at (known.loop-row.row + 1) (first_of (grind_qf, grind usual)) (record {
+pub cleanup-stores-merge-loop-r-preserved : goal.cleanup-stores-merge-loop-r-preserved-goal
+cleanup-stores-merge-loop-r-preserved known =
+    let r-loop = known.loop-r.invariant in
+    let r-holds = r-loop.holds in
+    let r-starts = r-loop.starts in
+    let r-stays = r-loop.stays in
+    loops.ranged_at (known.loop-r.r + 1) (first_of (grind_qf, grind usual)) (record {
       starts = omega;
       stays = grind_qf;
       holds =
           let same_0 = sym (
-            bridge.element_is known.loop-row.self-taken known.loop-row.row
-              known.element-self-taken.value bridge.no known.element-self-taken.is) in
-          let rows = known.loop-row.self-taken in
-          let row = known.loop-row.row in
-          let len : length rows ≡ INSTS = first_of (grind_qf, grind usual) in
-          let near : row < length rows = omega (len, known.loop-row-test.is, known.requires) in
-          let here : get_or (set rows row true) row false ≡ true =
-            get_or-set_same rows row true false near in
-          bridge.but known.element-self-taken.value (
-            simp same_0
-              (let away : (x : ℕ)
-                      → ¬ (x ≡ row)
-                      → get_or (set rows row true) x false ≡ get_or rows x false =
-                    λ x o. get_or-set_other rows row x true false o in
-                  let free : is_taken known.args.self.old row ≡ false =
-                    sym (
-                      ((simp same_0 at (bridge.beside known.element-self-taken.value row-holds)).0
-                      ).5
-                        row omega)
-                    ∙ ((simp same_0 at
-                        (bridge.beside known.element-self-taken.value known.if-taken.is)).0) in
-                  (omega, omega known.loop-row-test.is,
-                    λ x e.
-                      either (get_or (set rows row true) x false ≡ true) x row
-                        (λ u.
-                          away x omega
-                          ∙ ((simp same_0 at
-                              (bridge.beside known.element-self-taken.value row-holds)).0
-                            ).2
-                              x e)
-                        λ u.
-                          either (get_or (set rows row true) x false ≡ true) row x
-                            (λ v.
-                              away x omega
-                              ∙ ((simp same_0 at
-                                  (bridge.beside known.element-self-taken.value row-holds)).0
-                                ).2
-                                  x e)
-                            λ v. let e : x ≡ row = omega in rw e here,
-                    ((simp same_0 at (bridge.beside known.element-self-taken.value row-holds)).0).3,
-                    λ x u v.
-                      either
-                        ((is_taken known.args.self.old x ≡ false)
-                          × (get_or (set rows row true) x false ≡ true))
-                        x row
-                        (λ w₀.
-                          let old =
-                            ((simp same_0 at
-                              (bridge.beside known.element-self-taken.value row-holds)).0
-                            ).4
-                              x u w₀ in
-                          (old.0, away x omega ∙ old.1))
-                        λ w₀. let e : x ≡ row = omega in rw e (free, here),
-                    λ x u.
-                      away x omega
-                      ∙ ((simp same_0 at (bridge.beside known.element-self-taken.value row-holds)).0
-                        ).5
-                          x omega),
+            bridge.element_is known.loop-r.t-writer known.loop-r.r known.element-t-writer.value
+              simplify-types.End known.element-t-writer.is) in
+          bridge.but known.element-t-writer.value (
+            simp same_0 ((omega known.loop-r-test.is,
+                cleared
+                  (record known.args.t.old {
+                    writer = known.loop-r.t-writer;
+                    taken = known.args.t.old.taken;
+                  })
+                  known.loop-r.r (first_of (grind_qf, grind usual))
+                  (omega (known.loop-r-test.is, known.requires.0.0.nregs))
+                  ((simp same_0 at (bridge.beside known.element-t-writer.value r-holds)).0).1),
+              refl));
+    })
+
+pub cleanup-stores-merge-loop-i-preserved : goal.cleanup-stores-merge-loop-i-preserved-goal
+cleanup-stores-merge-loop-i-preserved known =
+    let r-loop = known.loop-r.invariant in
+    let r-holds = r-loop.holds in
+    let r-starts = r-loop.starts in
+    let r-stays = r-loop.stays in
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let i-loop = known.loop-i.invariant in
+    let i-holds = i-loop.holds in
+    let i-starts = i-loop.starts in
+    let i-stays = i-loop.stays in
+    loops.ranged_at (known.loop-i.i + 1) (first_of (grind_qf, grind usual)) (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let same_0 = sym (
+            bridge.element_is known.args.a.now.dom.preorder known.loop-i.i
+              known.element-a-dom-preorder.value (record { id = 0 })
+              known.element-a-dom-preorder.is) in
+          let same_1 = sym (
+            bridge.element_is known.args.f.old.blocks known.element-a-dom-preorder.value.id
+              known.element-f-blocks.value
+              (record {
+                insts = record { first = 0; len = 0 };
+                term = mid-types.Jump (record { id = 0 });
+              })
+              known.element-f-blocks.is) in
+          let took =
+            (simp (same_0, same_1) at
+              (bridge.beside known.element-a-dom-preorder.value known.take.ensures.value)).0 in
+          let true₁ = took_true known.take.result (first_of (grind_qf, grind usual)) in
+          bridge.but known.element-a-dom-preorder.value (
+            simp (same_0, same_1) ((omega known.loop-i-test.is,
+                  Marked-step _ _ _ _ _ _
+                    ((simp (same_0, same_1) at
+                        (bridge.beside known.element-a-dom-preorder.value i-holds)).0
+                      ).1
+                    (rw true₁ at took)
+                    ((simp (same_0, same_1) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.note_writers.ensures.value.1)).0)
+                    ((simp (same_0, same_1) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.note_writers.ensures.value.2)).0)
+                    ((simp (same_0, same_1) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.note_writers.ensures.value.0)).0)),
+                refl));
+    })
+
+pub cleanup-stores-merge-loop-i-2-init : goal.cleanup-stores-merge-loop-i-2-init-goal
+cleanup-stores-merge-loop-i-2-init known =
+    let r-loop = known.loop-r.invariant in
+    let r-holds = r-loop.holds in
+    let r-starts = r-loop.starts in
+    let r-stays = r-loop.stays in
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let i-loop = known.loop-i.invariant in
+    let i-holds = i-loop.holds in
+    let i-starts = i-loop.starts in
+    let i-stays = i-loop.stays in
+    record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let all : known.loop-i.i ≡ known.args.a.now.graph.norder =
+            omega (i-holds.0, known.loop-i-test.is) in
+          (omega,
+            Merging-start _ _ known.args.roles.old _ known.requires.0 known.requires.1
+              (rw all at i-holds.1),
+            known.requires.1.1.tree, known.requires.2);
+    }
+
+pub cleanup-stores-merge-loop-f-preserved : goal.cleanup-stores-merge-loop-f-preserved-goal
+cleanup-stores-merge-loop-f-preserved known =
+    let r-loop = known.loop-r.invariant in
+    let r-holds = r-loop.holds in
+    let r-starts = r-loop.starts in
+    let r-stays = r-loop.stays in
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let i-loop = known.loop-i.invariant in
+    let i-holds = i-loop.holds in
+    let i-starts = i-loop.starts in
+    let i-stays = i-loop.stays in
+    let i-2-loop = known.loop-i-2.invariant in
+    let i-2-holds = i-2-loop.holds in
+    let i-2-starts = i-2-loop.starts in
+    let i-2-stays = i-2-loop.stays in
+    let row-2-loop = known.loop-row-2.invariant in
+    let row-2-holds = row-2-loop.holds in
+    let row-2-starts = row-2-loop.starts in
+    let row-2-stays = row-2-loop.stays in
+    let same_0 =
+      let behind : (known.loop-i-2.i + 1) % (address_space known.target) - 1 ≡ known.loop-i-2.i =
+        first_of (grind_qf, grind usual) in
+      behind in
+    let same_1 = sym (
+      bridge.element_is known.args.a.now.dom.preorder known.loop-i-2.i
+        known.element-a-dom-preorder.value (record { id = 0 }) known.element-a-dom-preorder.is) in
+    let same_2 = sym (
+      bridge.element_is known.loop-i-2.f.blocks known.element-a-dom-preorder.value.id
+        known.element-f-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = mid-types.Jump (record { id = 0 });
+        })
+        known.element-f-blocks.is) in
+    let same_3 =
+      let behind : (known.loop-row-2.row + 1) % (2 ^ 32) - 1 ≡ known.loop-row-2.row =
+        first_of (grind_qf, grind usual) in
+      behind in
+    let r₀ =
+      merged_on _ _ _ _ _ _ known.args.roles.old _ _ _
+        ((simp (same_0, same_1, same_2, same_3) at
+          (bridge.beside known.element-a-dom-preorder.value known.loop-f.invariant.0)).0)
+        ((simp (same_0, same_1, same_2, same_3) at
+          (bridge.beside known.element-a-dom-preorder.value known.loop-f.invariant.1)).0)
+        ((simp (same_0, same_1, same_2, same_3) at
+          (bridge.beside known.element-a-dom-preorder.value known.loop-f.invariant.2)).0)
+        ((simp (same_0, same_1, same_2, same_3) at
+          (bridge.beside known.element-a-dom-preorder.value known.loop-f.invariant.3)).0)
+        ((simp (same_0, same_1, same_2, same_3) at
+          (bridge.beside known.element-a-dom-preorder.value known.loop-f.invariant.4)).0)
+        ((simp (same_0, same_1, same_2, same_3) at
+          (bridge.beside known.element-a-dom-preorder.value known.loop-f.invariant.5)).0)
+        (rw known.loop-f-test.is at (
+          (simp (same_0, same_1, same_2, same_3) at
+            (bridge.beside known.element-a-dom-preorder.value
+              known.merge_with_last.ensures.value.0)).0)) in
+    bridge.but known.element-a-dom-preorder.value (
+      simp (same_0, same_1, same_2, same_3) ((r₀.0, r₀.1, r₀.2, r₀.3, r₀.4, r₀.5,
+            (simp (same_0, same_1, same_2, same_3) at
+              (bridge.beside known.element-a-dom-preorder.value
+                known.merge_with_last.ensures.value.1)).0),
+          refl))
+
+pub cleanup-stores-merge-loop-f-smaller : goal.cleanup-stores-merge-loop-f-smaller-goal
+cleanup-stores-merge-loop-f-smaller known =
+    let r-loop = known.loop-r.invariant in
+    let r-holds = r-loop.holds in
+    let r-starts = r-loop.starts in
+    let r-stays = r-loop.stays in
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let i-loop = known.loop-i.invariant in
+    let i-holds = i-loop.holds in
+    let i-starts = i-loop.starts in
+    let i-stays = i-loop.stays in
+    let i-2-loop = known.loop-i-2.invariant in
+    let i-2-holds = i-2-loop.holds in
+    let i-2-starts = i-2-loop.starts in
+    let i-2-stays = i-2-loop.stays in
+    let row-2-loop = known.loop-row-2.invariant in
+    let row-2-holds = row-2-loop.holds in
+    let row-2-starts = row-2-loop.starts in
+    let row-2-stays = row-2-loop.stays in
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+
+pub cleanup-stores-merge-loop-row-2-preserved : goal.cleanup-stores-merge-loop-row-2-preserved-goal
+cleanup-stores-merge-loop-row-2-preserved known =
+    let r-loop = known.loop-r.invariant in
+    let r-holds = r-loop.holds in
+    let r-starts = r-loop.starts in
+    let r-stays = r-loop.stays in
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    let row-stays = row-loop.stays in
+    let i-loop = known.loop-i.invariant in
+    let i-holds = i-loop.holds in
+    let i-starts = i-loop.starts in
+    let i-stays = i-loop.stays in
+    let i-2-loop = known.loop-i-2.invariant in
+    let i-2-holds = i-2-loop.holds in
+    let i-2-starts = i-2-loop.starts in
+    let i-2-stays = i-2-loop.stays in
+    let row-2-loop = known.loop-row-2.invariant in
+    let row-2-holds = row-2-loop.holds in
+    let row-2-starts = row-2-loop.starts in
+    let row-2-stays = row-2-loop.stays in
+    loops.ranged_at (known.loop-row-2.row + 1) (first_of (grind_qf, grind usual)) (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let same_0 =
+            let behind : (known.loop-i-2.i + 1) % (address_space known.target) - 1
+                ≡ known.loop-i-2.i =
+              first_of (grind_qf, grind usual) in
+            behind in
+          let same_1 = sym (
+            bridge.element_is known.args.a.now.dom.preorder known.loop-i-2.i
+              known.element-a-dom-preorder.value (record { id = 0 })
+              known.element-a-dom-preorder.is) in
+          let same_2 = sym (
+            bridge.element_is known.loop-i-2.f.blocks known.element-a-dom-preorder.value.id
+              known.element-f-blocks.value
+              (record {
+                insts = record { first = 0; len = 0 };
+                term = mid-types.Jump (record { id = 0 });
+              })
+              known.element-f-blocks.is) in
+          let same_3 =
+            let behind : (known.loop-row-2.row + 1) % (2 ^ 32) - 1 ≡ known.loop-row-2.row =
+              first_of (grind_qf, grind usual) in
+            behind in
+          let same =
+            ((simp (same_0, same_1, same_2, same_3) at
+                (bridge.beside known.element-a-dom-preorder.value
+                  known.merge_with_last.ensures.value.0.0)).0)
+              known.loop-f-test.is in
+          bridge.but known.element-a-dom-preorder.value (
+            simp (same_0, same_1, same_2, same_3)
+              (rw (same.0, same.1)
+                  ((simp (same_0, same_1, same_2, same_3) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.loop-f.invariant.0)).0,
+                    (simp (same_0, same_1, same_2, same_3) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.loop-f.invariant.1)).0,
+                    omega (
+                      (simp (same_0, same_1, same_2, same_3) at
+                        (bridge.beside known.element-a-dom-preorder.value
+                          known.loop-f.invariant.2)).0),
+                    omega (
+                      (simp (same_0, same_1, same_2, same_3) at
+                        (bridge.beside known.element-a-dom-preorder.value
+                          known.loop-f.invariant.3)).0),
+                    Merging-then _ _ _ _ _ _
+                      ((simp (same_0, same_1, same_2, same_3) at
+                          (bridge.beside known.element-a-dom-preorder.value row-2-holds)).0
+                        ).4
+                      ((simp (same_0, same_1, same_2, same_3) at
+                        (bridge.beside known.element-a-dom-preorder.value
+                          known.loop-f.invariant.4)).0),
+                    (simp (same_0, same_1, same_2, same_3) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.loop-f.invariant.5)).0,
+                    (simp (same_0, same_1, same_2, same_3) at
+                      (bridge.beside known.element-a-dom-preorder.value
+                        known.merge_with_last.ensures.value.1)).0),
                 refl));
     })

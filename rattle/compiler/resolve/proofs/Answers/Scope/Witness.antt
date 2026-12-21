@@ -2,282 +2,140 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Witness {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Written {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.needs {𝓁} use
-    scope-witness-fixed_parts-children-then-eq-requires-goal,
-    scope-witness-fixed_parts-head-requires-goal,
-    scope-witness-fixed_parts-loop-part-preserved-goal,
-    scope-witness-fixed_witness-loop-value-preserved-goal,
-    scope-witness-fixed_witness-matches!head-requires-goal,
-    scope-witness-fixed_witness-returns-then-not-matches-goal,
-    scope-witness-has_arguments-loop-ty-preserved-goal,
-    scope-witness-has_arguments-matches!head-requires-goal,
-    scope-witness-impl-Scope-a-facts_where-loop-fact-preserved-goal,
-    scope-witness-impl-Scope-a-facts_where-matches!head-requires-goal,
-    scope-witness-impl-Scope-a-normalize_after-loop-walk-init-goal,
-    scope-witness-impl-Scope-a-normalize_after-loop-walk-preserved-goal,
-    scope-witness-impl-Scope-a-normalize_after-normalize_head-requires-clause-inner-goal,
-    scope-witness-impl-Scope-a-push_goal-invariant_of-self-goal,
-    scope-witness-impl-Scope-a-with_supertrait_impls-with_own_impl-requires-clause-inner-goal,
-    scope-witness-is_generic-loop-argument-preserved-goal,
-    scope-witness-is_generic-mentions_first-requires-goal
-from Rattle.types.specs.Lemmas.Copies use finishes, leaves, opens_with, redoes, starts
+    scope-written-impl-Scope-a-go_on-returns-clause-next-goal,
+    scope-written-impl-Scope-a-resolve_named-loop-parameter-preserved-goal,
+    scope-written-impl-Scope-a-resume_written-returns-clause-next-goal,
+    scope-written-impl-Scope-a-start_written-returns-clause-next-goal
+from Rattle.resolve.specs.Scopes use items_of
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from native.List use length
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌≡◌
 
-pub scope-witness-fixed_parts-head-requires : scope-witness-fixed_parts-head-requires-goal
-scope-witness-fixed_parts-head-requires known =
-    let part-same : known.into_iter.result ≡ known.children.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-holds = part-loop.holds in
-    let part-fits = loops.counted_fits part-loop part-same in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-test = loops.counted_inside part-loop part-same part-steps in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+pub scope-written-impl-Scope-a-go_on-returns-clause-next :
+    scope-written-impl-Scope-a-go_on-returns-clause-next-goal
+scope-written-impl-Scope-a-go_on-returns-clause-next known = elim known.match-frame.branch [
+  | inl way ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inl way) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inl way)) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inl way))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inl way)))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inl way))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ bridge.but known.args.self.new (
+      simp (way.end-self, way.frame-is, way.value-is, way.frame-is_full-is)
+        (way.after_field.ensures.next (items_of known.args.self.old), refl))
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inl way))))))))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inr way))))))))))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+]
 
-pub scope-witness-fixed_parts-children-then-eq-requires :
-    scope-witness-fixed_parts-children-then-eq-requires-goal
-scope-witness-fixed_parts-children-then-eq-requires known =
-    let part-same : known.into_iter.result ≡ known.children.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-holds = part-loop.holds in
-    let part-fits = loops.counted_fits part-loop part-same in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
+pub scope-written-impl-Scope-a-resolve_named-loop-parameter-preserved :
+    scope-written-impl-Scope-a-resolve_named-loop-parameter-preserved-goal
+scope-written-impl-Scope-a-resolve_named-loop-parameter-preserved known =
+    let parameter-same : known.into_iter.result ≡ known.parameters.result.now = grind_qf in
+    let parameter-loop = known.loop-parameter.invariant in
+    let parameter-holds = parameter-loop.holds in
+    let parameter-fits = loops.counted_fits parameter-loop parameter-same in
+    let parameter-steps : known.loop-parameter.parameter-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-test = loops.counted_inside part-loop part-same part-steps in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-fixed_parts-loop-part-preserved :
-    scope-witness-fixed_parts-loop-part-preserved-goal
-scope-witness-fixed_parts-loop-part-preserved known =
-    let part-same : known.into_iter.result ≡ known.children.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-holds = part-loop.holds in
-    let part-fits = loops.counted_fits part-loop part-same in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-test = loops.counted_inside part-loop part-same part-steps in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    loops.counted_step part-loop part-steps (
+    let parameter-test = loops.counted_inside parameter-loop parameter-same parameter-steps in
+    let parameter-item =
+      loops.counted_item parameter-loop parameter-same parameter-steps known.in-Some.field-0.now in
+    loops.counted_step parameter-loop parameter-steps (
       first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
         grind (usual, elements)))
 
-pub scope-witness-fixed_witness-matches!head-requires :
-    scope-witness-fixed_witness-matches!head-requires-goal
-scope-witness-fixed_witness-matches!head-requires known =
-    let value-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let value-loop = known.loop-value.invariant in
-    let value-holds = value-loop.holds in
-    let value-fits = loops.counted_fits value-loop value-same in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let value-test = loops.counted_inside value-loop value-same value-steps in
-    let value-item =
-      loops.counted_item value-loop value-same value-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-fixed_witness-returns-then-not-matches :
-    scope-witness-fixed_witness-returns-then-not-matches-goal
-scope-witness-fixed_witness-returns-then-not-matches known =
-    let value-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let value-loop = known.loop-value.invariant in
-    let value-holds = value-loop.holds in
-    let value-fits = loops.counted_fits value-loop value-same in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let value-test = loops.counted_inside value-loop value-same value-steps in
-    let value-item =
-      loops.counted_item value-loop value-same value-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-fixed_witness-loop-value-preserved :
-    scope-witness-fixed_witness-loop-value-preserved-goal
-scope-witness-fixed_witness-loop-value-preserved known =
-    let value-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let value-loop = known.loop-value.invariant in
-    let value-holds = value-loop.holds in
-    let value-fits = loops.counted_fits value-loop value-same in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let value-test = loops.counted_inside value-loop value-same value-steps in
-    let value-item =
-      loops.counted_item value-loop value-same value-steps known.in-Some.field-0.now in
-    loops.counted_step value-loop value-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))
-
-pub scope-witness-has_arguments-matches!head-requires :
-    scope-witness-has_arguments-matches!head-requires-goal
-scope-witness-has_arguments-matches!head-requires known =
-    let ty-same : known.into_iter.result ≡ known.args.list.now = grind_qf in
-    let ty-loop = known.loop-ty.invariant in
-    let ty-holds = ty-loop.holds in
-    let ty-fits = loops.counted_fits ty-loop ty-same in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let ty-test = loops.counted_inside ty-loop ty-same ty-steps in
-    let ty-item = loops.counted_item ty-loop ty-same ty-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-has_arguments-loop-ty-preserved :
-    scope-witness-has_arguments-loop-ty-preserved-goal
-scope-witness-has_arguments-loop-ty-preserved known =
-    let ty-same : known.into_iter.result ≡ known.args.list.now = grind_qf in
-    let ty-loop = known.loop-ty.invariant in
-    let ty-holds = ty-loop.holds in
-    let ty-fits = loops.counted_fits ty-loop ty-same in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let ty-test = loops.counted_inside ty-loop ty-same ty-steps in
-    let ty-item = loops.counted_item ty-loop ty-same ty-steps known.in-Some.field-0.now in
-    loops.counted_step ty-loop ty-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))
-
-pub scope-witness-impl-Scope-a-facts_where-matches!head-requires :
-    scope-witness-impl-Scope-a-facts_where-matches!head-requires-goal
-scope-witness-impl-Scope-a-facts_where-matches!head-requires known =
-    let fact-same : known.into_iter.result ≡ known.facts.result.now = grind_qf in
-    let fact-loop = known.loop-fact.invariant in
-    let fact-holds = fact-loop.holds in
-    let fact-fits = loops.counted_fits fact-loop fact-same in
-    let fact-steps : known.loop-fact.fact-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let fact-test = loops.counted_inside fact-loop fact-same fact-steps in
-    let fact-item = loops.counted_item fact-loop fact-same fact-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-impl-Scope-a-facts_where-loop-fact-preserved :
-    scope-witness-impl-Scope-a-facts_where-loop-fact-preserved-goal
-scope-witness-impl-Scope-a-facts_where-loop-fact-preserved known =
-    let fact-same : known.into_iter.result ≡ known.facts.result.now = grind_qf in
-    let fact-loop = known.loop-fact.invariant in
-    let fact-holds = fact-loop.holds in
-    let fact-fits = loops.counted_fits fact-loop fact-same in
-    let fact-steps : known.loop-fact.fact-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let fact-test = loops.counted_inside fact-loop fact-same fact-steps in
-    let fact-item = loops.counted_item fact-loop fact-same fact-steps known.in-Some.field-0.now in
-    loops.counted_step fact-loop fact-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))
-
-pub scope-witness-impl-Scope-a-normalize_after-loop-walk-init :
-    scope-witness-impl-Scope-a-normalize_after-loop-walk-init-goal
-scope-witness-impl-Scope-a-normalize_after-loop-walk-init known = (grind, grind, grind, grind,
-    λ closed knowledge. starts _ _ _ _ _ known.new-walk.ensures.schedule grind)
-
-pub scope-witness-impl-Scope-a-normalize_after-normalize_head-requires-clause-inner :
-    scope-witness-impl-Scope-a-normalize_after-normalize_head-requires-clause-inner-goal
-scope-witness-impl-Scope-a-normalize_after-normalize_head-requires-clause-inner known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-impl-Scope-a-normalize_after-loop-walk-preserved :
-    scope-witness-impl-Scope-a-normalize_after-loop-walk-preserved-goal
-scope-witness-impl-Scope-a-normalize_after-loop-walk-preserved known =
-    elim known.after-match-step.branch [
-      | inl way ↦ bridge.but (way.self-is 0) (
-          simp (way.self-is, way.types-is, way.walk-is) ((grind, grind, grind, grind,
-                λ closed knowledge.
-                  finishes _ _ _ _ _ _ (known.loop-walk.invariant.4 closed knowledge) grind_qf
-                    assumption assumption),
-              refl))
-      | inr (inl way) ↦ bridge.but (way.self-is 0) (
-          simp (way.self-is, way.types-is, way.walk-is) ((grind, grind, grind, grind,
-                λ closed knowledge.
-                  opens_with _ _ _ _ _ _ (known.loop-walk.invariant.4 closed knowledge) grind_qf _ _
-                    _ way.open_with.ensures.schedule way.open_with.ensures.counts grind λ _. refl),
-              refl))
-      | inr (inr way) ↦ elim way.match-normalize_head.branch [
-        | inl way_2 ↦ bridge.but (way.self-is 0) (
-            simp (way.self-is, way.types-is, way.walk-is, way_2.walk-is)
-              (let node = λ (closed : _) (knowledge : _).
-                    leaves _ _ _ _ (known.loop-walk.invariant.4 closed knowledge) grind_qf
-                      (length way.results.result.now) (grind common_steps) in
-                  (grind node, grind, grind, grind,
-                    λ closed knowledge.
-                      finishes _ _ _ _ _ _ (known.loop-walk.invariant.4 closed knowledge) grind_qf
-                        assumption assumption),
-                refl))
-        | inr way_2 ↦ bridge.but (way.self-is 0) (
-            simp (way.self-is, way.types-is, way.walk-is, way_2.walk-is)
-              (let node = λ (closed : _) (knowledge : _).
-                    leaves _ _ _ _ (known.loop-walk.invariant.4 closed knowledge) grind_qf
-                      (length way.results.result.now) (grind common_steps) in
-                  (grind node, grind, grind, grind,
-                    λ closed knowledge.
-                      redoes _ _ _ _ _ _ (known.loop-walk.invariant.4 closed knowledge) grind_qf _
-                        way_2.redo.ensures.schedule way_2.redo.ensures.counts (grind node)),
-                refl))
-      ]
+pub scope-written-impl-Scope-a-resume_written-returns-clause-next :
+    scope-written-impl-Scope-a-resume_written-returns-clause-next-goal
+scope-written-impl-Scope-a-resume_written-returns-clause-next known =
+    elim known.match-found.branch [
+      | inl way ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+      | inr way ↦ bridge.but known.args.types.new (
+          simp (way.end-types, way.value-is)
+            (way.retry.ensures.next known.args.types.old.table known.requires.frame, refl))
     ]
 
-pub scope-witness-impl-Scope-a-push_goal-invariant_of-self :
-    scope-witness-impl-Scope-a-push_goal-invariant_of-self-goal
-scope-witness-impl-Scope-a-push_goal-invariant_of-self known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-impl-Scope-a-with_supertrait_impls-with_own_impl-requires-clause-inner :
-    scope-witness-impl-Scope-a-with_supertrait_impls-with_own_impl-requires-clause-inner-goal
-scope-witness-impl-Scope-a-with_supertrait_impls-with_own_impl-requires-clause-inner known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-is_generic-mentions_first-requires :
-    scope-witness-is_generic-mentions_first-requires-goal
-scope-witness-is_generic-mentions_first-requires known =
-    let argument-same : known.into_iter.result ≡ known.trait_arguments.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = argument-loop.holds in
-    let argument-fits = loops.counted_fits argument-loop argument-same in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub scope-witness-is_generic-loop-argument-preserved :
-    scope-witness-is_generic-loop-argument-preserved-goal
-scope-witness-is_generic-loop-argument-preserved known =
-    let argument-same : known.into_iter.result ≡ known.trait_arguments.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = argument-loop.holds in
-    let argument-fits = loops.counted_fits argument-loop argument-same in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    loops.counted_step argument-loop argument-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))
+pub scope-written-impl-Scope-a-start_written-returns-clause-next :
+    scope-written-impl-Scope-a-start_written-returns-clause-next-goal
+scope-written-impl-Scope-a-start_written-returns-clause-next known = elim known.match-task.branch [
+  | inl way ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inl way) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inl way)) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inl way))) ↦ bridge.but known.args.self.new (
+      simp (way.end-self, way.end-types, way.value-is)
+        (way.start_in_impl.ensures.value (items_of known.args.self.old) known.args.types.old.table
+            (rw way.in-InImpl.is at known.requires.task).0,
+          refl))
+  | inr (inr (inr (inr (inl way)))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inl way))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inr (inr (inr (inr (inr (inr (inr way))))))) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+]

@@ -1,38 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `SSupHom`.
+-- What the library has under `SameRay`.
 
-pub from mathlib.Order.Hom.CompleteLattice use SSupHom
-pub from mathlib.Order.Hom.CompleteLattice.SSupHom use
-    bot_apply, cancel_left, cancel_right, coded, coe-bot, coe-comp, coe-copy, coe-id, coe-mk,
-    comp-id, comp_apply, comp_assoc, copy-eq, dual-comp, dual-id, dual_apply_to_fun,
-    dual_symm_apply_to_fun, ext, ext_iff, fun_like, has_bot, id-comp, id_apply, inhabited,
-    map-s_sup', mk, order_bot, partial_order, s_sup_hom_class, set_image-to_fun, symm_dual-comp,
-    symm_dual-id, to_fun-eq-coe
-unfoldable pub from mathlib.Order.Hom.CompleteLattice.SSupHom use comp, copy, dual, id, set_image
-pub from mathlib.Order.LiminfLimsup.SSupHom use apply_blimsup-le
-pub from mathlib.Topology.Order.LowerUpperTopology.SSupHom use continuous
+pub from mathlib.Analysis.Convex.Segment.SameRay use of_mem-segment
+pub from mathlib.Analysis.Convex.StrictConvexSpace.SameRay use iff_norm-add, iff_norm-sub
+pub from mathlib.Analysis.Normed.Module.Ray.SameRay use
+    eq_of_norm-eq, iff_inv-norm-smul-eq, iff_inv-norm-smul-eq_of_ne, iff_norm-smul-eq,
+    iff_of_norm-eq, inv-norm-smul-eq, norm-add, norm-eq_iff, norm-smul-eq, norm-sub
+pub from mathlib.LinearAlgebra.Ray use SameRay
+pub from mathlib.LinearAlgebra.Ray.SameRay use
+    SameRay-comm, SameRay-map_iff, SameRay-nonneg_smul_left, SameRay-nonneg_smul_right,
+    SameRay-pos-smul_left, SameRay-pos-smul_right, add_left, add_right, exists_eq-smul,
+    exists_eq-smul-add, exists_nonneg_left, exists_nonneg_right, exists_pos, exists_pos_left,
+    exists_pos_right, fold, map, neg, neg-smul_left_iff, neg-smul_left_iff_of_ne,
+    neg-smul_right_iff, neg-smul_right_iff_of_ne, neg-swap, neg_iff, nonneg_smul_left,
+    nonneg_smul_right, of_Subsingleton, of_Subsingleton', of_mem-orbit, of_neg,
+    or-SameRay-neg_iff_not-LinearIndependent, or-ne-zero-and-SameRay-neg_iff_not-LinearIndependent,
+    pos-smul_left, pos-smul_right, refl, rfl, smul, smul-smul_of_mul_nonneg, smul_left_iff,
+    smul_left_iff_of_ne, smul_right_iff, smul_right_iff_of_ne, symm, trans, «unfold», zero_left,
+    zero_leftᵖ, zero_right, zero_rightᵖ
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Hom.CompleteLattice.SSupHom.bot_apply,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.cancel_left,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.cancel_right,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.coe-bot,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.coe-comp,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.coe-copy,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.coe-id,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.coe-mk,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.comp-id,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.comp_apply,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.comp_assoc,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.dual-comp,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.dual-id,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.dual_apply_to_fun,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.dual_symm_apply_to_fun,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.id-comp,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.id_apply,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.set_image-to_fun,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.symm_dual-comp,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.symm_dual-id,
-    mathlib.Order.Hom.CompleteLattice.SSupHom.to_fun-eq-coe)
+pub ruleset simps = (mathlib.LinearAlgebra.Ray.SameRay.SameRay-map_iff,
+    mathlib.LinearAlgebra.Ray.SameRay.neg-smul_left_iff,
+    mathlib.LinearAlgebra.Ray.SameRay.neg-smul_right_iff, mathlib.LinearAlgebra.Ray.SameRay.neg_iff,
+    mathlib.LinearAlgebra.Ray.SameRay.smul_left_iff,
+    mathlib.LinearAlgebra.Ray.SameRay.smul_right_iff, mathlib.LinearAlgebra.Ray.SameRay.zero_left,
+    mathlib.LinearAlgebra.Ray.SameRay.zero_leftᵖ, mathlib.LinearAlgebra.Ray.SameRay.zero_right,
+    mathlib.LinearAlgebra.Ray.SameRay.zero_rightᵖ)

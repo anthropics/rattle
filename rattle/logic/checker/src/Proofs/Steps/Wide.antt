@@ -1,154 +1,234 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Arithmetic with two results.
-mod Wide {𝓁} where
+-- Writing to a place in memory, and passing a reference on.
+mod Writes {𝓁} where
+from Prim.Native.Nat use suc, ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Goals {𝓁} use argument_model, argument_models, with_model
-from RattleChecker.Invariant {𝓁} use Around, Holds, IsSound, World, context_of
-from RattleChecker.Lowering {𝓁} use operand_of
-from RattleChecker.Meaning {𝓁} use Laws, Scene, datatype_in, lifetimes_of, picked, scheme_name
-from RattleChecker.Proofs.Access {𝓁} use Pushed, Sets, defining, sets_now
+from RattleChecker.Goals {𝓁} use argument_model, model_of, with_value
+from RattleChecker.Invariant {𝓁} use Around, IsSound, World, ahead, context_of
+from RattleChecker.Lowering {𝓁} use Location, operand_of, place_of, with_place
+from RattleChecker.Meaning {𝓁} use Laws, Scene, lifetimes_of, name_of, picked, referent_in
+from RattleChecker.Places {𝓁} use changing, is_writable, root_spot, spot_of
+from RattleChecker.Places.Outlines {𝓁} use at_pointer
+from RattleChecker.Proofs.Access {𝓁} use Sets, after_path, defining, evaluated, pushing, sets_now
 from RattleChecker.Proofs.Invariant {𝓁} use standing
-from RattleChecker.Proofs.Operators {𝓁} use scalar_is
-from RattleChecker.Proofs.Regions {𝓁} use mir_is, type_laws, value_local
-from RattleChecker.Proofs.Steps.Moves {𝓁} use erased
-from RattleChecker.Proofs.Steps.Scalars {𝓁} use pushing_scalar
-from RattleChecker.Proofs.Tests {𝓁} use never_both, when_so
-from RattleChecker.Rules.Wide {𝓁} use are_two_scalars, inputs_rule
-from RattleChecker.Steps {𝓁} use Argument, State, Variable, operate_wide
-from RattleChecker.Tables {𝓁} use Kind, Scheme, info, is_the_scalar
-from RattleChecker.Tests use Passes
-from RattleDescriptions.Callable {𝓁} use Regions
+from RattleChecker.Proofs.Invariant.Retyping {𝓁} use retyping
+from RattleChecker.Proofs.Paths {𝓁} use At, dereferenced, follows_at, is_passable
+from RattleChecker.Proofs.Paths.Visits {𝓁} use Visit, left_with, visiting
+from RattleChecker.Proofs.Planting {𝓁} use Bare, Follows
+from RattleChecker.Proofs.Regions {𝓁} use
+    alive_means, mir_is, mut_erases, mut_name_is, type_laws, value_local, within_means
+from RattleChecker.Proofs.Steps.Moves {𝓁} use in_its_memory, operand_kept, taking_address
+from RattleChecker.Proofs.Tests {𝓁} use kind_is
+from RattleChecker.Rules {𝓁} use
+    argument_rule, is_whole, may_store, needs_retyping, overwriting, retype_rule
+from RattleChecker.Steps {𝓁} use
+    Argument, State, Variable, Where, move_of, pass_on, release_and_write, write
+from RattleChecker.Tables {𝓁} use Kind, entered_region, info
+from RattleChecker.Tests use Passes, Test, nth
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Target use Target
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar, variant_names
+from RattleLanguage.Types use same_type
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model, pair
-from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Name {𝓁} use Subtype, concrete_of
+from RattleOwnership.Observations.Tracking {𝓁} use follows
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.References use mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Control {𝓁} use Position, about, before_body, to_run
-from RattleSep.Statements.Wide {𝓁} use IsInstance
+from RattleOwnership.Values use non_null_type, pointer_of
+from RattleSep.Statements.Control {𝓁} use
+    Position, Stack, about, advance_by, before_body, to_go_on, to_run
+from RattleSep.Statements.Operands {𝓁} use present
+from RattleSep.Statements.Symbolic use Assigned, operand_in
 from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>◌
 from RattleTypes.Name {𝓁} use sub_refl
-from RattleTyping.Context {𝓁} use Derivation
-from RattleTyping.Rules.Calls {𝓁} use operand_models
-from RattleTyping.Rules.Operators {𝓁} use sort_for
-from RattleTyping.Rules.Operators.Wide {𝓁} use Inputs, as_operands, by_wide, sources_of
-from RattleTyping.Scalars {𝓁} use
-    AreWideResults, Wide, second_result, sort_ty, two_fields, wide_op, wide_operands, wide_results
-from std.List use List, [], map, ◌∷◌
+from RattleTypes.Rules.Borrows {𝓁} use outlives, within
+from RattleTyping.Context {𝓁} use Context, Derivation, Evaluated, Past, held_by
+from RattleTyping.Cursor {𝓁} use Reached, Route, to_change
+from RattleTyping.Facts use with_fact
+from RattleTyping.Holder {𝓁} use fholding
+from RattleTyping.Loans {𝓁} use Loans, clean, moved_out
+from RattleTyping.Rules.Accesses {𝓁} use by_write, release_stored
+from RattleTyping.Rules.Places {𝓁} use leave
+from RattleTyping.Rules.Stated {𝓁} use by_passing_on
+from RattleTyping.Skeleton {𝓁} use Shape, by_contents
+from RattleTyping.Values {𝓁} use Later
+from std.Bool use false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
 from std.Option use some
-from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {Z : Scene} (laws : Laws Z) where
-  abbrev scalar_named : Mir.Ty → Name
-  scalar_named ty = Scalar (sort_ty (sort_for ty))
+  -- The cursor is at the place, which may have been emptied since, and the value is the one operand.
+  pub storing_at :
+      (s : State) (around : Around) (W : World) (allows : Loans → Test) (w : Where) (it : Kind)
+      (a : Argument) (r : Value) (visit : Visit laws s around W (changing allows clean) w)
+      (Facts : Ends → Type 𝓁) (L : Loans) (v : Later) (n : ℕ) (rest : Mir.Body) (stack : Stack)
+      → let t = spot_of Z.tables s w in
+        let after : World =
+          record (left_with laws s around W visit λ π. argument_model a (W.models π)) {
+            Facts = Facts;
+          } in
+        Passes (may_store Z.tables w it a t)
+        → Passes (is_writable L)
+        → operand_in W.assigned (operand_of a) ≡ some (concrete_of (name_of Z W.atoms it), r)
+        → Past Z.typing (context_of Z s around after []) after.assigned (before_body rest stack)
+        → At laws
+            (context_of Z s around
+              (record W { Facts = Facts })
+              [ evaluated laws s around W a it r ])
+            to_change visit.cursor L v
+            (advance_by n (
+              about
+                (to_run (Mir.store (place_of t.location) (operand_of a)))
+                (before_body rest stack)))
+  storing_at s around W _ w it a r visit Facts L v n rest stack (is_stored, (same_type, is_apart))
+        writable is_operand next =
+      let t = spot_of Z.tables s w in
+      let there = visit.cursor in
+      let operand = λ (k : Kind). evaluated laws s around W a k r in
+      let same = kind_is it t.kind same_type in
+      let still : operand_in there.assigned (operand_of a)
+          ≡ some (concrete_of (name_of Z W.atoms t.kind), r) =
+        operand_kept a W.assigned there.assigned w.path is_apart visit.untouched ∙ is_operand ∙ λ i.
+        some (concrete_of (name_of Z W.atoms (same i)), r) in
+      in_its_memory laws there (context_of Z s around (record W { Facts = Facts }) [ operand it ])
+        to_change L v n
+        (about (to_run (Mir.store (place_of t.location) (operand_of a))) (before_body rest stack))
+        is_stored refl
+        λ form H found. do
+          by_write {H = H} {r = r} {w = (operand it).model} {rest = []} writable
+              (λ i. [ operand (same i) ]) λ i. (still i, found i)
+          leave visit.leaves
+          next
 
-  field_is : (κ : Regions) (field : Scheme) (ty : Mir.Ty)
-      → Passes (is_the_scalar Z.tables field.type ty)
-      → scheme_name Z.types κ field ≡ scalar_named ty
-  field_is κ field ty test =
-      when_so _ test.0 (type_laws laws field.type).is_scalar (picked κ field)
-      ∙ ap scalar_named (scalar_is (info Z.tables field.type).mir ty test.1)
+  pub write_is_sound : (w : Where) (it : Kind) (a : Argument) → IsSound laws (write w it a)
+  write_is_sound w it a s around Next rest stack (argument_test, (may_retype, (test, stores))) next
+        n W holds goal =
+      let pushed = (argument_rule Z.tables a it s).after in
+      let is_wanted = is_whole w && needs_retyping w.variable it pushed in
+      let now = (retype_rule is_wanted w.variable it pushed).after in
+      let new : Later = λ π. argument_model a (W.models π) in
+      let Rest = λ (π : Ends). Next π (with_value w (new π) (W.models π)) in
+      let act = λ (l : Location). Mir.seq (Mir.store (place_of l) (operand_of a)) rest in
+      let position = ahead n to_go_on (before_body (with_place Z.tables w act) stack) in
+      pushing laws s around W a it [] position holds argument_test λ r first is_operand.
+        let operands : List Evaluated = [ evaluated laws s around W a it r ] in
+        retyping laws around position is_wanted w.variable it pushed
+          (record W { variables = first.variables }) operands first.holds may_retype
+          λ second.
+            let V : World = record W { variables = second.variables } in
+            visiting laws now around V (overwriting false) refl w operands n stack act Rest
+              second.holds test goal
+              λ later visit.
+                storing_at now around V is_writable w it a r visit W.Facts visit.loans
+                  (λ π. model_of w (W.models π)) later rest stack stores visit.allowed is_operand
+                  (next 31 (left_with laws now around V visit new) (visit.holds new)
+                    λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts))
 
-  fields_are : (κ : Regions) (one two : Mir.Ty) (variants : List (List Scheme))
-      → Passes (are_two_scalars Z.tables one two variants)
-      → map (map (scheme_name Z.types κ)) variants ≡ [ [ scalar_named one, scalar_named two ] ]
-  fields_are κ one two [ [ a, b ] ] test =
-      λ i. [ [ field_is κ a one test.0 i, field_is κ b two test.1 i ] ]
-  fields_are _ _ _ _ e = never_both refl e
+  releasing_stored :
+      (Γ : Context) (route : Route) (g : Assigned × Position) (ϝ : Lifetime) (depth type : ℕ)
+      (κ : ℕ → Lifetime) (p : Pointer) (b : Bare ϝ) (L : Loans) (v : Later)
+      → Follows Z ϝ (suc (suc depth)) type κ (at_pointer p) b
+      → (info Z.tables type).is_mut ≡ true
+      → ϝ ⊑ κ 0
+      → Passes ((overwriting true).allows L)
+      → Reached Z.typing
+          (with_fact (λ π. π (mut_name (v π)) ≡ mut_now (v π)) Γ)
+          to_change route
+          (held_by b.skeleton moved_out v)
+          g
+      → Reached Z.typing Γ to_change route (held_by b.skeleton L v) g
+  releasing_stored Γ route g ϝ depth type κ p b L v follows is_mut outlives (present, free) =
+      let T = referent_in Z type κ in
+      let opened = follows.1.as_mut is_mut outlives in
+      let inside = λ (q : Pointer). (opened.contents q).1.as_mut is_mut outlives in
+      let h = held_by (by_contents (κ 0) T p opened.forms opened.each) L v in
+      let referent : Shape ϝ T = record {
+        form = λ q. (inside q).form;
+        skeleton = λ q. (inside q).skeleton;
+      } in
+      subst
+        (λ (it : Bare ϝ).
+          Reached Z.typing (with_fact (λ π. π (mut_name (v π)) ≡ mut_now (v π)) Γ) to_change route
+            (held_by it.skeleton moved_out v) g
+          → Reached Z.typing Γ to_change route (held_by it.skeleton L v) g)
+        opened.is
+        (release_stored {h = h} (is_passable h present) free referent outlives
+          λ i q. fholding ((inside q).is i).form).run
 
-  mod _ (around : Around) (W : World) (position : Position) where
-    pushing_inputs : (arguments : List Argument) (tys : List Mir.Ty) (s : State)
-        → let it = inputs_rule Z.tables arguments tys s in
-          Holds laws s around W
-          → Passes it.test
-          → ((all : Inputs W.assigned tys) (remaining : Pushed laws s around W it.after)
-              → sources_of W.assigned tys all ≡ map operand_of arguments
-              → ((π : Ends)
-                  → argument_models arguments (W.models π)
-                    ≡ operand_models (as_operands W.assigned tys all) π)
-              → Derivation Z.typing
-                  (context_of Z it.after around
-                    (record W { variables = remaining.variables })
-                    (as_operands W.assigned tys all))
-                  (W.assigned, position))
-          → Derivation Z.typing (context_of Z s around W []) (W.assigned, position)
-    pushing_inputs [] [] _ holds _ next =
-        next tt (record { variables = W.variables; holds = holds }) refl λ _. refl
-    pushing_inputs [] (_ ∷ _) _ _ e _ = never_both refl e
-    pushing_inputs (_ ∷ _) [] _ _ e _ = never_both refl e
-    pushing_inputs (a ∷ others) (ty ∷ rest) s holds test next =
-        pushing_inputs others rest s holds test.0 λ all remaining same_sources same_models.
-          pushing_scalar laws (inputs_rule Z.tables others rest s).after around
-            (record W { variables = remaining.variables }) (as_operands W.assigned rest all)
-            position a ty remaining.holds test.1
-            λ r last it.
-              let model = λ (π : Ends). argument_model a (W.models π) in
-              next
-                (record { source = operand_of a; value = r; model = model; found = it.found }, all)
-                (record { variables = last.variables; holds = last.holds })
-                (λ i. operand_of a ∷ same_sources i) λ π. ap (pair (model π)) (same_models π)
+  pub release_and_write_is_sound :
+      (w : Where) (it : Kind) (a : Argument) → IsSound laws (release_and_write w it a)
+  release_and_write_is_sound w it a s around Next rest stack
+        (argument_test, (test, (stores, (is_mut, within)))) next n W holds goal =
+      let now = (argument_rule Z.tables a it s).after in
+      let t = spot_of Z.tables now w in
+      let old : Later = λ π. model_of w (W.models π) in
+      let new : Later = λ π. argument_model a (W.models π) in
+      let Ended = λ (π : Ends). π (mut_name (old π)) ≡ mut_now (old π) in
+      let Rest = λ (π : Ends). Ended π → Next π (with_value w (new π) (W.models π)) in
+      let statement = λ (l : Location). Mir.store (place_of l) (operand_of a) in
+      pushing laws s around W a it [] _ holds argument_test λ r remaining is_operand.
+        let operands : List Evaluated = [ evaluated laws s around W a it r ] in
+        let V : World = record W { variables = remaining.variables } in
+        visiting laws now around V (overwriting true) refl w operands n stack
+          (λ l. Mir.seq (statement l) rest) Rest remaining.holds test goal
+          λ later visit.
+            let there = visit.cursor in
+            let entered = entered_region Z.tables (root_spot Z.tables now w).kind in
+            releasing_stored (context_of Z now around V operands) there.route _ visit.lifetime
+              visit.depth t.kind.type (lifetimes_of Z W.atoms t.kind.regions) there.pointer
+              there.bare visit.loans old (follows_at laws there true stores.0) is_mut
+              (⊑_trans visit.is_entered
+                (within_means laws W.atoms entered (nth [] t.kind.regions 0) within))
+              visit.allowed
+              (storing_at now around V (overwriting true).allows w it a r visit
+                (λ π. W.Facts π × Ended π) moved_out old later rest stack stores refl is_operand
+                (next 31
+                  (record (left_with laws now around V visit new) {
+                    Facts = λ π. W.Facts π × Ended π;
+                  })
+                  (visit.holds new)
+                  λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts.0) facts.1))
 
-  pub wide_is_sound :
-      (x : Variable) (it : Kind) (how : Wide) (ty : Mir.Ty) (arguments : List Argument)
-      → IsSound laws (operate_wide x it how ty arguments)
-  wide_is_sound x it how ty arguments s around Next rest stack
-        (test, (((is_data, (_, no_invariant)), has_fields), is_its)) next n W holds stated =
+  pub pass_on_is_sound :
+      (x : Variable) (it : Kind) (old : Variable) → IsSound laws (pass_on x it old)
+  pass_on_is_sound x it old s around Next rest stack (test, ((is_mut, (alive, has_mir)), is_its))
+        next n W holds goal =
+      let F = Z.typing.frame in
+      let now = (argument_rule Z.tables (move_of old) it s).after in
       let κ = lifetimes_of Z W.atoms it.regions in
-      let d = datatype_in Z it.type κ in
-      let c = concrete_of d.name in
-      let data_laws = when_so _ is_data (type_laws laws it.type).as_data in
-      let both = (info Z.tables it.type).mir in
-      let tys = wide_operands how ty in
-      let now = (inputs_rule Z.tables arguments tys s).after in
-      let Goal = λ (target : Target) (m : Model) (π : Ends).
-        (wide_results target how ty m).Defined
-        × ((first second : Model)
-            → AreWideResults target how ty m first second
-            → Next π (with_model x (two_fields first second) (W.models π))) in
-      let position = λ (sources : List Mir.Operand).
-        about (to_run (Mir.assign x (Mir.intrinsic (Mir.wide (wide_op how) both) sources)))
-          (before_body rest stack) in
-      standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n
-        (position (map operand_of arguments)) refl
-        (pushing_inputs around W _ arguments tys s holds test
-          λ all remaining same_sources same_models.
-            let V : World = record W { variables = remaining.variables } in
-            let operands = as_operands W.assigned tys all in
-            let goal = λ (π : Ends) (facts : W.Facts π).
-              transport (λ i. Goal (laws.target i) (same_models π i) π) (stated π facts) in
-            subst
-              (λ sources.
-                Derivation Z.typing (context_of Z now around V operands)
-                  (W.assigned, position sources))
-              same_sources
-              (by_wide {d = d} (context_of Z now around V []) how ty both all
-                (record {
-                  declared = data_laws.declared κ;
-                  is_instance =
-                      subst IsInstance (sym ((type_laws laws it.type).erases κ))
-                        data_laws.is_instance;
-                  fields = ap variant_names (
-                      fields_are κ ty (second_result how ty) (info Z.tables it.type).variants
-                        has_fields);
-                  is_valid = when_so _ no_invariant (type_laws laws it.type).is_valid;
-                })
-                ((value_local laws x it.type is_its).0 ∙ ap some (erased laws W.atoms it))
-                (mir_is laws it.type it.type (refl, is_its.1.1) ∙ ap some (erased laws W.atoms it))
-                (λ π facts. (goal π facts).0)
-                λ r first second.
-                  defining laws now around
-                    (record V {
-                      Facts = λ π.
-                          W.Facts π
-                          × AreWideResults S.declarations.target how ty (operand_models operands π)
-                              first second;
-                    })
-                    x it d.name r (λ _. two_fields first second) ((x, (c, r)) ∷ W.assigned) Next _
-                    remaining.holds is_its (sub_refl d.name)
-                    (subst (λ own. Sets x (own, r) W.assigned ((x, (c, r)) ∷ W.assigned))
-                      (sym (erased laws W.atoms it)) (sets_now x (c, r) W.assigned))
-                    (λ π facts. (goal π facts.0).1 first second facts.1) (next 31)))
+      let referent = (info Z.tables it.type).referent in
+      let T = referent_in Z it.type κ in
+      let v : Later = λ π. W.models π old in
+      let source = Mir.deref (Mir.copy old) (info Z.tables referent.type).mir in
+      let position =
+        about (to_run (Mir.assign x (Mir.address_of source))) (before_body rest stack) in
+      let is_reference = mut_name_is laws it.type κ is_mut in
+      let is_pointer_type = mut_erases laws it.type is_mut in
+      standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n position
+        refl
+        (pushing laws s around W (move_of old) it [] position holds test λ r remaining found. do
+          let p = ptr (pointer_of r)
+          let A : Assigned = (x, (non_null_type, p)) ∷ W.assigned
+          by_passing_on {κ = κ 0} {T = T} {r = r} {v = v} {rest = []}
+              (λ i. [ record { type = is_reference i; value = r; model = v } ])
+              (alive_means laws W.atoms now (nth [] it.regions 0) alive)
+              (taking_address F W.assigned x source (concrete_of T) (pointer_of r)
+                ((value_local laws x it.type is_its).0 ∙ ap some is_pointer_type)
+                (dereferenced F W.assigned old (info Z.tables referent.type).mir (concrete_of T) r
+                  (found ∙ λ i. some (concrete_of (is_reference i), r))
+                  (mir_is laws referent.type referent.type (refl, has_mir)
+                    ∙ ap some (sym ((type_laws laws referent.type).erases (picked κ referent))))))
+          defining laws now around (record W { variables = remaining.variables }) x it (Mut (κ 0) T)
+              p v A Next _ remaining.holds is_its
+              (subst (Subtype (Mut (κ 0) T)) (sym is_reference) (sub_refl _))
+              (subst (λ c. Sets x (c, p) W.assigned A) (sym is_pointer_type)
+                (sets_now x (non_null_type, p) W.assigned))
+              goal (next 31))

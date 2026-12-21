@@ -1,9 +1,13 @@
--- expect: reject [NotASignature] Box
--- message: its type must end in `Box …`, and this one's does not
+-- expect: reject [NotASignature] T
+-- message: its type must end in `T …`, and this one's does not
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor's type ends in the data type it is declared under. One that ends in a parameter
--- names no sort of the declaration at all, so it is told that, and not that nested recursion is
--- unsupported (cf. NestedRecursionNamesTheRemedy.antt).
-data Box (A : Type 0) : Type 0 where
-  box : A
+-- A constructor whose own type ends in a pair around `T` builds no `T`. That is its fault, and not nested recursion (cf. ConstructorEndsInAParameter.antt). (One that ends in a
+-- name applied, `List T`, is told "this constructor's type ends in `List …`", as before.)
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data T : Type 0 where
+  leaf : T
+  many : T → ℕ × T

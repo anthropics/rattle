@@ -3,335 +3,386 @@
 -- Authors: Alena Gusakov, Bhavik Mehta, Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Hall's Marriage Theorem
+-- # Hall's Marriage Theorem for finite index types
 --
--- Given a list of finite subsets X₁, X₂, …, Xₙ of some given set
--- `S`, P. Hall in [Hall1935] gave a necessary and sufficient condition for
--- there to be a list of distinct elements x₁, x₂, …, xₙ with
--- xᵢ∈ Xᵢ for each `i`: it is when for each `k`, the union of every
--- `k` of these subsets has at least `k` elements.
+-- This module proves the basic form of Hall's theorem.
+-- In contrast to the theorem described in `mathlib.Combinatorics.Hall.Basic`, this
+-- version requires that the indexed family `t : ι → Finset α` have `ι` be finite.
+-- The `mathlib.Combinatorics.Hall.Basic` module applies a compactness argument to this version
+-- to remove the `Finite` constraint on `ι`.
 --
--- Rather than a list of finite subsets, one may consider indexed families
--- `t : ι → Finset α` of finite subsets with `ι` a `Fintype`, and then the list
--- of distinct representatives is given by an injective function `f : ι → α`
--- such that `(i : _) → f i ∈ t i`, called a *matching*.
--- This version is formalized as `Finset.all_card-le-bi_union-card_iff_exists_injective'`
--- in a separate module.
+-- The modules are split like this since the generalized statement
+-- depends on the topology and category theory libraries, but the finite
+-- case in this module has few dependencies.
 --
--- The theorem can be generalized to remove the constraint that `ι` be a `Fintype`.
--- As observed in [Halpern1966], one may use the constrained version of the theorem
--- in a compactness argument to remove this constraint.
--- The formulation of compactness we use is that inverse limits of nonempty finite sets
--- are nonempty (`Nonempty.sections_of_Finite-InverseSystem`), which uses the
--- Tychonoff theorem.
--- The core of this module is constructing the inverse system: for every finite subset `ι'` of
--- `ι`, we can consider the matchings on the restriction of the indexed family `t` to `ι'`.
+-- A description of this formalization is in [Gusakov2021].
 --
 -- ## Main statements
 --
--- * `Finset.all_card-le-bi_union-card_iff_exists_Injective` is in terms of `t : ι → Finset α`.
--- * `Fintype.all_card-le-rel-image-card_iff_exists_Injective` is in terms of a relation
---   `R : SetRel α β` such that `SetRel.image R ｛ a ｝ˢ` is a finite set for all `a : α`.
--- * `Fintype.all_card-le-filter-rel_iff_exists_Injective` is in terms of a relation `r : α → β → Ω`
---   on finite types, with the Hall condition given in terms of filtering the universal finite set.
+-- * `Finset.all_card-le-bi_union-card_iff_exists_injective'` is Hall's theorem with
+--   a finite index set.  This is elsewhere generalized to
+--   `Finset.all_card-le-bi_union-card_iff_exists_Injective`.
 --
 -- ## Tags
 --
 -- Hall's Marriage Theorem, indexed families
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Prod use Pi-finite
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Rel use SetRel
-use mathlib.Basic.Rel.SetRel
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-use mathlib.CategoryTheory.Types.Basic.Functor
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Eq
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-use mathlib.Data.Fintype.EquivFin.Finite
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Data.Finset.SDiff use Finset-has_sdiff
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Fintype.Card.Fintype
 use mathlib.Data.Fintype.Sets.FinsetCoe
-from mathlib.Instances.Parts.Category use basics, categories, finiteness, finsets, orders, sets
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, dec, enc, fun_ext, fun_ext⁻, iff_by, in_all, in_and, in_eq, in_ex,
-    in_refl, logic, obtain, out_and, out_eq, out_ex, refl, sym, Π_congr, Ω, ∀ᵖ, ∃, ∃_congr, ∃ᵖ,
-    ∥∥₁_map, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, El-coded, El-encodes, El-mere, Subtype, U, ap, by_em, dec, iff_by, in_not,
+    nonempty_elim, obtain, or_elim, out_eq, refl, subst, suc, suppose_not, sym, zero, Π_mere,
+    Σ_coded, ℕ, →_encodes, ∃, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ⊥_mere, -◌, ¬ᵖ◌, ↥◌, ◌+◌, ◌-◌, ◌<◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    DecidableEq, DecidableRel, Finite, Finset, Finset-decidable_exists_and_finset_coe, Fintype,
-    Injective, Injectiveᵖ, Set, and_congr, classical_eq, decide, exists_eq_leftᵖ, exists_propᵖ,
-    set_of, ◌ᵒᵖ₀, ◌⊆◌, ♯◌, （◌，◌）, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ᶠ,
-    ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ˢ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ˢ, ｛◌，◌｝ᶠ, ｛◌｝ˢ, ｛◌｝ᶠ
-from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, types, ↾◌, ⌜◌⌝ₛ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌⥤◌
-use std.Logic.Iff
+    DecidableEq, Disjoint, Finite, Finset, Finset-decidable_mem, Finset-decidable_mem',
+    Finset-order_bot, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
+    Finset-set_like-sort, FinsetCoe-fintype, Fintype, Injective, Nat-linear_order, Nat-preorder,
+    Set, Set-Elem-sort, Set-has_compl, Set-has_membership, SetLike-has_membership, Subtype-fintype,
+    classical_eq, dite, dite-eq_left, dite-eq_right, exists_and_rightᵖ, exists_eq_rightᵖ,
+    is_empty_elim, le_of_eq, le_trans, lt_of_lt_of_le, not-lt, set_of, ◌ᶜ, ♯◌, ｛◌｝ᶠ
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Core.Classical.Classical use prop_decidable
+
 pub mod Finset where
-  pub from mathlib.Combinatorics.Hall.Finite.Finset use
-      all_card-le-bi_union-card_iff_exists_injective'
-  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective, card-le-card
-  pub from mathlib.Data.Finset.Defs.Finset use
-      decidable_exists_and_finset_coe, ext, mem-coe, subset_iff
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Insert.Finset use
-      mem-insert, mem-singleton, singleton-subset_iff, subset-insert
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use coe-compl
+  pub from mathlib.Data.Finset.Card.Finset use
+      card-erase_of_mem, card-image_of_Injective, card-le-card, card-pos, card-sdiff_of_subset,
+      card-union_of_Disjoint
+  pub from mathlib.Data.Finset.Defs.Finset use coe-sort-coe, ext, mem-coe, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, not-Nonempty_iff_eq-empty
+  pub from mathlib.Data.Finset.Erase.Finset use erase, erase-eq_of_not_mem, mem-erase
+  pub from mathlib.Data.Finset.Image.Finset use image, image-Nonempty, mem-image, mem-imageᵖ
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union, subset-union_left
+  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
   pub from mathlib.Data.Finset.Union.Finset use
-      bi_union, coe-bi_union, image-bi_union, mem-bi_union, mem-bi_unionᵖ
+      bi_union-subset-bi_union_of_subset_left, erase-bi_union, mem-bi_union, mem-bi_unionᵖ,
+      singleton-bi_union
+  pub from mathlib.Data.Fintype.Card.Finset use card-compl-lt_iff_Nonempty, card-lt_iff_ne-univ
   pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-pub mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Union.Finset use bi_union
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Logic.Function.Basic.Injective use dite
+
+mod List where
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Data.List.Defs.List use dedup
+
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
+  unfoldable pub from mathlib.Data.Multiset.Bind.Multiset use bind, join
+  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
 mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-sub_cancel_left, le-sub-one_of_lt, le_of_lt, not-le, one-pos, sub-le-sub_right,
+      succ-le_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le_antisymm, le_of_lt-succ, le_refl, succ-pos, zero-le
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.CategoryTheory.CofilteredSystem.Nonempty use sections_of_Finite-InverseSystem
-
-pub mod Set where
-  pub from mathlib.Data.Fintype.Card.Set use to_finset-card
-  pub from mathlib.Data.Fintype.Sets.Set use coe-to_finset, mem-to_finset, to_finset
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, mem-singleton_iffᵖ
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  pub from mathlib.Order.SetNotation.Set use mem-i_unionᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+mod Set where
+  pub from mathlib.Data.Set.Finite.Basic.Set use card-ne-eq
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
 
 mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, mk-eq-mk
+  pub from mathlib.Core.Data.Subtype.Basic.Subtype use existsᵖ
+  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
 
--- The set of matchings for `t` when restricted to a `Finset` of `ι`.
-unfoldable pub hall_matchings_on {ℓ κ} :
-    {ι : Type ℓ} {α : Type κ} (t : ι → Finset α) (ι' : Finset ι) → Set (↥ ι' → α)
-hall_matchings_on t ι' = set_of λ f. Injectiveᵖ f ∧ᵖ ∀ᵖ λ (x : ↥ ι'). f x ∈ᵖ t x.0
+pub mod HallMarriageTheorem where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄
+      ⦃ftι : Fintype ι⦄ {t : ι → Finset α} where
+    pub hall_cond_of_erase :
+        {x : ι} (a : α)
+        (ha : (s : Finset ι) → Finset.Nonempty s → s ≢ Finset.univ → ♯ s < ♯ (Finset.bi_union s t))
+        (s' : Finset (↥ (set_of λ (x' : ι). x' ≢ᵖ x)))
+        → ♯ s' ≤ ♯ (Finset.bi_union s' λ x'. Finset.erase (t x'.0) a)
+    unfolding ◌∈ᵖ◌
+    hall_cond_of_erase {x} a ha s' =
+        by_em (Finset.Nonempty s')
+          (λ he.
+            let instance dι = Classical.dec_eq ι in
+            let S : Finset ι = Finset.image (λ (z : ↥ (set_of λ (x' : ι). x' ≢ᵖ x)). z.0) s' in
+            let hc : ♯ S ≡ ♯ s' = Finset.card-image_of_Injective s' Subtype.coe-Injective in
+            let hb : Finset.bi_union S t ≡ Finset.bi_union s' (λ z. t z.0) = Finset.ext λ b.
+              (λ h. obtain (Finset.mem-bi_union.0 h) λ i (hi, hbt).
+                  obtain (Finset.mem-image.0 hi)
+                    λ z (hz, e). Finset.mem-bi_union.1 (∣ (z, (hz, rw e hbt)) ∣₁),
+                λ h. obtain (Finset.mem-bi_union.0 h) λ z (hz, hbt).
+                  Finset.mem-bi_union.1
+                    (∣ (z.0, (Finset.mem-image.1 (∣ (z, (hz, refl)) ∣₁), hbt)) ∣₁)) in
+            let ne : S ≢ Finset.univ = λ hu.
+              let hx : x ∈ S = rw hu (Finset.mem-univ x) in
+              obtain (Finset.mem-image.0 hx)
+                λ z (hz, e). let nz : z.0 ≢ x = unfold Set in dec z.1 in absurd (nz e) in
+            let ha' : ♯ s' < ♯ (Finset.bi_union s' λ z. t z.0) =
+              rw (← hc, ← hb) (ha S (Finset.image-Nonempty.1 he) ne) in
+            rw (← Finset.erase-bi_union (λ z. t z.0) s' a) (
+              by_em (a ∈ Finset.bi_union s' λ z. t z.0)
+                (λ hm. rw (Finset.card-erase_of_mem hm) (Nat.le-sub-one_of_lt ha'))
+                λ hm. rw (Finset.erase-eq_of_not_mem hm) (Nat.le_of_lt ha')))
+          λ he.
+            rw (Finset.not-Nonempty_iff_eq-empty.0 he)
+              unfold Finset.bi_union Finset.card Finset.empty List.dedup List.foldr List.pw_filter
+                  Multiset.bind Multiset.card Multiset.dedup Multiset.foldr Multiset.join
+                  Multiset.map Multiset.of_list Multiset.sum Multiset.to_finset Multiset.zero in
+                Nat.le_refl 0
 
--- Given a matching on a finset, construct the restriction of that matching to a subset.
-unfoldable pub hall_matchings_on-restrict {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} (t : ι → Finset α) {ι' ι'' : Finset ι} (h : ι' ⊆ ι'')
-    (f : ↥ (hall_matchings_on t ι''))
-    → ↥ (hall_matchings_on t ι')
-unfolding ◌≤ᵖ◌
-hall_matchings_on-restrict t h f = (λ i. f.0 (i.0, h ⬝ i.0 ⬝ i.1),
-    unfold Injectiveᵖ Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub Set hall_matchings_on ◌∈ᵖ◌ in
-      let (hinj, hc) = out_and f.1 in
-      in_and
-        (in_all₂ λ a b. in_all λ hh. in_eq (Subtype.mk-eq-mk.1 (Subtype.mk-eq-mk.0 (out_eq
-            (hinj ⬝ (a.0, h ⬝ a.0 ⬝ a.1) ⬝ (b.0, h ⬝ b.0 ⬝ b.1) ⬝ hh)))))
-        (in_all λ i. hc ⬝ (i.0, h ⬝ i.0 ⬝ i.1)))
+    -- First case of the inductive step: assuming that `(s : Finset ι) → Finset.Nonempty s → s ≢
+    -- Finset.univ → ♯ s < ♯ (Finset.bi_union s t)` and that the statement of **Hall's Marriage
+    -- Theorem** is true for all `ι'` of cardinality ≤ `n`, then it is true for `ι` of cardinality
+    -- `n + 1`.
+    pub hall_hard_inductive_step-A :
+        {n : ℕ} (hn : Fintype.card ι ≡ n + 1) (ht : (s : Finset ι) → ♯ s ≤ ♯ (Finset.bi_union s t))
+        (ih : (ι' : U {ℓ}) (i : Fintype ι'.carrier)
+          → let instance i' = i in
+            (t' : ι'.carrier → Finset α)
+            → Fintype.card ι'.carrier ≤ n
+            → ((s' : Finset ι'.carrier) → ♯ s' ≤ ♯ (Finset.bi_union s' t'))
+            → ∃ λ (f : ι'.carrier → α). Injective f × ((x : ι'.carrier) → f x ∈ t' x))
+        (ha : (s : Finset ι) → Finset.Nonempty s → s ≢ Finset.univ → ♯ s < ♯ (Finset.bi_union s t))
+        → ∃ λ (f : ι → α). Injective f × ((x : ι) → f x ∈ t x)
+    unfolding Finset.card Multiset.card Multiset.cons Multiset.zero Nat.sub ◌∈ᵖ◌
+    hall_hard_inductive_step-A {n} hn ht ih ha =
+        nonempty_elim (Fintype.card-pos_iff.0 (rw hn (Nat.succ-pos n))) λ x.
+          obtain
+            (Finset.Nonempty.unfold (Finset.card-pos.0
+                (lt_of_lt_of_le Nat.one-pos (rw Finset.singleton-bi_union at (ht ｛ x ｝ᶠ)))))
+            λ y hy.
+              obtain
+                (ih ⟨ ↥ (set_of λ (x' : ι). x' ≢ᵖ x) ⟩
+                  (Subtype.fintype _ ⦃dp = λ z. Classical.prop_decidable _⦄)
+                  (λ x'. Finset.erase (t x'.0) y)
+                  (le_of_eq (Set.card-ne-eq x ⦃ftαa = _⦄ ∙ rw hn refl)) (hall_cond_of_erase y ha))
+                λ f' (hinj, hfr).
+                  let d = Classical.dec_eq ι in
+                  let mem : (z : ι) → El (¬ᵖ (z ≡ᵖ x)) → El (z ∈ᵖ set_of λ (x' : ι). x' ≢ᵖ x) =
+                    unfold Set in λ z h. h in
+                  let key : (x' : ↥ (set_of λ (x' : ι). x' ≢ᵖ x)) → y ≢ f' x' =
+                    λ x' e. (Finset.mem-erase.0 (rw (← e) at (hfr x'))).0 refl in
+                  ∣ (λ z. dite (z ≡ᵖ x) ⦃h = d z x⦄ (λ _. y) λ h. f' (z, mem z h),
+                    (Injective.fold λ z₁ z₂ e.
+                      by_em (El (z₁ ≡ᵖ x))
+                        (λ h₁.
+                          by_em (El (z₂ ≡ᵖ x)) (λ h₂. out_eq h₁ ∙ sym (out_eq h₂))
+                            λ n₂. absurd (
+                              key (z₂, mem z₂ (in_not n₂))
+                                (rw (dite-eq_left h₁, dite-eq_right n₂) at e)))
+                        λ n₁.
+                          by_em (El (z₂ ≡ᵖ x))
+                            (λ h₂. absurd (
+                              key (z₁, mem z₁ (in_not n₁))
+                                (sym (rw (dite-eq_right n₁, dite-eq_left h₂) at e))))
+                            λ n₂.
+                              ap (λ p. p.0)
+                                (Injective.unfold hinj (z₁, mem z₁ (in_not n₁))
+                                  (z₂, mem z₂ (in_not n₂))
+                                  (rw (dite-eq_right n₁, dite-eq_right n₂) at e)),
+                    λ z.
+                      by_em (El (z ≡ᵖ x)) (λ hz. rw (dite-eq_left hz, out_eq hz) hy)
+                        λ nz.
+                          rw (dite-eq_right nz)
+                            (Finset.mem-erase.0 (hfr (z, mem z (in_not nz)))).1)) ∣₁
 
--- When the Hall condition is satisfied, the set of matchings on a finite set is nonempty.
--- This is where `Finset.all_card-le-bi_union-card_iff_exists_injective'` comes into the argument.
-pub hall_matchings_on-nonempty {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (t : ι → Finset α)
-    (h : (s : Finset ι) → ♯ s ≤ ♯ (Finset.bi_union s t)) (ι' : Finset ι)
-    → Nonempty (↥ (hall_matchings_on t ι'))
-unfolding Set hall_matchings_on ◌∈ᵖ◌
-hall_matchings_on-nonempty {ι} t h ι' =
-    let instance iι = classical_eq {α = ι} in
-    Nonempty.intro (
-      Classical.indefinite_description _ (
-        enc (
-          (Finset.all_card-le-bi_union-card_iff_exists_injective' λ (i : ↥ ι'). t i.0).0 λ s'.
-            rw (Finset.card-image_of_Injective s' Subtype.coe-Injective, Finset.image-bi_union) at
-              (h (Finset.image (λ a. a.0) s')))))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {t : ι → Finset α} {s : Finset ι} where
+    pub hall_cond_of_restrict :
+        (ht : (s : Finset ι) → ♯ s ≤ ♯ (Finset.bi_union s t)) (s' : Finset (↥ ⟦ s ⟧))
+        → ♯ s' ≤ ♯ (Finset.bi_union s' λ a'. t a'.0)
+    hall_cond_of_restrict ht s' =
+        let instance iι = classical_eq {α = ι} in
+        rw (← Finset.card-image_of_Injective s' Subtype.coe-Injective) (
+          simp
+            (Finset.ext {s₁ = Finset.bi_union s' λ a'. t a'.0}
+              {s₂ = Finset.bi_union (Finset.image (λ z. z.0) s') t}
+              λ (_ : α). iff_by (
+                simp (Finset.mem-bi_unionᵖ, Subtype.existsᵖ, exists_and_rightᵖ, Finset.mem-imageᵖ,
+                  exists_eq_rightᵖ)))
+            (ht (Finset.image (λ z. z.0) s')))
 
--- This is the `hall_matchings_on` sets assembled into a directed system.
-unfoldable pub hall_matchings_functor {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ (t : ι → Finset α)
-    → ⌜ Finset ι ⌝ₛ ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}
-unfolding CategoryStruct-comp CategoryStruct-id hall_matchings_on-restrict
-hall_matchings_functor {ι} t =
-    let instance icι = (Preorder.small_category (Finset ι)).to_quiver in
-    record {
-      obj = λ ι'. ⟨ ↥ (hall_matchings_on t ι'.unop) ⟩;
-      map = λ _ _ g. ↾ (hall_matchings_on-restrict t (le_of_hom (g ᵘⁿᵒᵖ₁)));
-      map_id' = λ _. in_refl;
-      map_comp' = λ _ _ _ _ _. in_refl;
-    }
+    pub hall_cond_of_compl :
+        (hus : ♯ s ≡ ♯ (Finset.bi_union s t)) (ht : (s : Finset ι) → ♯ s ≤ ♯ (Finset.bi_union s t))
+        (s' : Finset (↥ (⟦ s ⟧ ᶜ)))
+        → ♯ s' ≤ ♯ (Finset.bi_union s' λ x'. t x'.0 ∖ Finset.bi_union s t)
+    hall_cond_of_compl hus ht s' =
+        let instance dι = Classical.dec_eq ι in
+        let S' : Finset ι = Finset.image (λ (z : ↥ (⟦ s ⟧ ᶜ)). z.0) s' in
+        let disj : Disjoint s S' = Finset.Disjoint-left.1 λ y hy hy'.
+          obtain (Finset.mem-image.0 hy')
+            λ z (hz, e). (Set.mem-compl_iff _ _).0 z.1 (Finset.mem-coe.1 (rw e hy)) in
+        let hci : ♯ S' ≡ ♯ s' = Finset.card-image_of_Injective s' Subtype.coe-Injective in
+        let hcu : ♯ (s ∪ S') ≡ ♯ s + ♯ s' = Finset.card-union_of_Disjoint disj ∙ ap (♯ s +◌) hci in
+        let step1 : ♯ s' ≤ ♯ (Finset.bi_union (s ∪ S') t) - ♯ s =
+          rw (hcu, Nat.add-sub_cancel_left) at (Nat.sub-le-sub_right (ht (s ∪ S')) (♯ s)) in
+        let step1' : ♯ s' ≤ ♯ (Finset.bi_union (s ∪ S') t ∖ Finset.bi_union s t) =
+          rw (hus,
+              ← Finset.card-sdiff_of_subset
+                (Finset.bi_union-subset-bi_union_of_subset_left t Finset.subset-union_left))
+            at step1 in
+        le_trans step1' (
+          Finset.card-le-card (
+            Finset.subset_iff.1 λ b hb.
+              let h = Finset.mem-sdiff.0 hb in
+              obtain (Finset.mem-bi_union.0 h.0) λ i (hi, hbt).
+                or_elim (Finset.mem-union.0 hi)
+                  (λ his. absurd (h.1 (Finset.mem-bi_union.1 (∣ (i, (his, hbt)) ∣₁))))
+                  λ hiS. obtain (Finset.mem-image.0 hiS) λ z (hz, e).
+                    Finset.mem-bi_union.1 (∣ (z, (hz, Finset.mem-sdiff.1 (rw e hbt, h.1))) ∣₁)))
 
-instance pub hall_matchings_on-finite {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ (t : ι → Finset α) (ι' : Finset ι)
-    → Finite (↥ (hall_matchings_on t ι'))
-unfolding Set hall_matchings_on ◌∈ᵖ◌
-hall_matchings_on-finite {α} t ι' =
-    let instance iα = classical_eq {α = α} in
-    Finite.of_Injective {β = ↥ ι' → ↥ (Finset.bi_union ι' t)}
-      (λ f i. (f.0 i, rw Finset.mem-bi_unionᵖ (in_ex i.0 (in_and i.1 (f.1 ⬝₁ ⬝ i)))))
-      (Injective.fold λ f f' h. Subtype.ext (fun_ext λ a. ap (λ z. z.0) (fun_ext⁻ h a)))
+  -- Second case of the inductive step: assuming that
+  -- `∃ λ (s : Finset ι). s ≢ Finset.univ → ♯ s ≡ ♯ (Finset.bi_union s t)` and that the statement of
+  -- **Hall's Marriage Theorem** is true for all `ι'` of cardinality ≤ `n`, then it is true for `ι`
+  -- of cardinality `n + 1`.
+  pub hall_hard_inductive_step-B {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftι : Fintype ι⦄
+      {t : ι → Finset α} {n : ℕ} (hn : Fintype.card ι ≡ n + 1)
+      (ht : (s : Finset ι) → ♯ s ≤ ♯ (Finset.bi_union s t))
+      (ih : (ι' : U {ℓ}) (i : Fintype ι'.carrier)
+        → let instance i' = i in
+          (t' : ι'.carrier → Finset α)
+          → Fintype.card ι'.carrier ≤ n
+          → ((s' : Finset ι'.carrier) → ♯ s' ≤ ♯ (Finset.bi_union s' t'))
+          → ∃ λ (f : ι'.carrier → α). Injective f × ((x : ι'.carrier) → f x ∈ t' x))
+      (s : Finset ι) (hs : Finset.Nonempty s) (hns : s ≢ Finset.univ)
+      (hus : ♯ s ≡ ♯ (Finset.bi_union s t))
+      → ∃ λ (f : ι → α). Injective f × ((x : ι) → f x ∈ t x)
+  hall_hard_inductive_step-B {ι} {α} {t} {n} hn ht ih s hs hns hus =
+      let instance dι = Classical.dec_eq ι in
+      let c1 : Fintype.card (↥ ⟦ s ⟧) ⦃ftα = FinsetCoe.fintype s⦄ ≤ n = Nat.le_of_lt-succ (
+        rw
+          (Fintype.card_congr' ⦃ftα = FinsetCoe.fintype s⦄ ⦃ftβ = Subtype.fintype λ x. x ∈ᵖ s⦄
+              (Finset.coe-sort-coe s),
+            Fintype.card-coe s ⦃ftαs = Subtype.fintype λ x. x ∈ᵖ s⦄)
+          (rw hn at ((Finset.card-lt_iff_ne-univ s).1 hns))) in
+      let c2 : Fintype.card (↥ (⟦ s ⟧ ᶜ))
+            ⦃ftα = Subtype.fintype (λ x. x ∈ᵖ ⟦ s ⟧ ᶜ) ⦃dp = λ x. Classical.prop_decidable _⦄⦄
+          ≤ n =
+        Nat.le_of_lt-succ (
+          rw
+            (Fintype.card_congr'
+                ⦃ftα = Subtype.fintype (λ x. x ∈ᵖ ⟦ s ⟧ ᶜ) ⦃dp = λ x. Classical.prop_decidable _⦄⦄
+                ⦃ftβ = mathlib.Data.Fintype.Sets.Finset.fintype_coe_sort (s ᶜ)⦄
+                (ap (λ S. ⟨ ↥ S ⟩) (sym (Finset.coe-compl s)) ∙ Finset.coe-sort-coe (s ᶜ)),
+              Fintype.card-coe (s ᶜ)
+                ⦃ftαs = mathlib.Data.Fintype.Sets.Finset.fintype_coe_sort (s ᶜ)⦄)
+            (rw hn at ((Finset.card-compl-lt_iff_Nonempty s).1 hs))) in
+      obtain (ih ⟨ ↥ ⟦ s ⟧ ⟩ _ (λ x'. t x'.0) c1 (hall_cond_of_restrict ht)) λ f' p'.
+        obtain
+          (ih ⟨ ↥ (⟦ s ⟧ ᶜ) ⟩ _ (λ x'. t x'.0 ∖ Finset.bi_union s t) c2 (hall_cond_of_compl hus ht))
+          λ f'' p''.
+            let j : Subtype (λ a. ¬ᵖ (a ∈ᵖ ⟦ s ⟧)) → ↥ (⟦ s ⟧ ᶜ) =
+              λ z. (z.0, unfold Set ◌∈ᵖ◌ in z.1) in
+            let k : ↥ (⟦ s ⟧ ᶜ) → Subtype (λ a. ¬ᵖ (a ∈ᵖ ⟦ s ⟧)) =
+              λ z. (z.0, unfold Set ◌∈ᵖ◌ in z.1) in
+            let g : Subtype (λ a. ¬ᵖ (a ∈ᵖ ⟦ s ⟧)) → α = λ z. f'' (j z) in
+            let gi : Injective g =
+              Injective.fold λ a b e. ap k (Injective.unfold p''.0 (j a) (j b) e) in
+            let dis : (x x' : ι) (hx : El (x ∈ᵖ ⟦ s ⟧)) (hx' : ¬ El (x' ∈ᵖ ⟦ s ⟧))
+                → f' (x, hx) ≢ g (x', in_not hx') =
+              λ x x' hx hx' e.
+                let xs : x ∈ s = Finset.mem-coe.0 hx in
+                let m : f' (x, hx) ∈ Finset.bi_union s t =
+                  Finset.mem-bi_union.1 (∣ (x, (xs, p'.1 (x, hx))) ∣₁) in
+                ((Finset.mem-sdiff {s = t x'} {t = Finset.bi_union s t}).0
+                    (p''.1 (j (x', in_not hx')))).1
+                  (subst (λ v'. v' ∈ Finset.bi_union s t) e m) in
+            let mem : (x : ι) → dite (x ∈ᵖ ⟦ s ⟧) (λ h. f' (x, h)) (λ h. g (x, h)) ∈ t x = λ x.
+              by_em (El (x ∈ᵖ ⟦ s ⟧)) (λ h. rw (dite-eq_left h) (p'.1 (x, h)))
+                λ h.
+                  rw (dite-eq_right h)
+                    ((Finset.mem-sdiff {s = t x} {t = Finset.bi_union s t}).0
+                      (p''.1 (j (x, in_not h)))).0 in
+            ∣ (λ x. dite (x ∈ᵖ ⟦ s ⟧) (λ h. f' (x, h)) λ h. g (x, h),
+              (Injective.dite (λ x. x ∈ᵖ ⟦ s ⟧) p'.0 gi dis, mem)) ∣₁
+
+  -- Here we combine the two inductive steps into a full strong induction proof, completing the
+  -- proof of the harder direction of **Hall's Marriage Theorem**.
+  pub hall_hard_inductive {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃finι : Finite ι⦄
+      {t : ι → Finset α} (ht : (s : Finset ι) → ♯ s ≤ ♯ (Finset.bi_union s t))
+      → ∃ λ (f : ι → α). Injective f × ((x : ι) → f x ∈ t x)
+  hall_hard_inductive {ι} {α} {t} ht =
+      nonempty_elim (Nonempty.fintype ι)
+        λ fι. go (Fintype.card ι ⦃ftα = fι⦄) ⟨ ι ⟩ fι t (Nat.le_refl _) ht
+    where
+      go : (n : ℕ) (ι' : U {ℓ})
+          → let instance c = ι'.coded in
+            (fι' : Fintype ι'.carrier)
+            → let instance f' = fι' in
+              (t' : ι'.carrier → Finset α)
+              → Fintype.card ι'.carrier ≤ n
+              → ((s' : Finset ι'.carrier) → ♯ s' ≤ ♯ (Finset.bi_union s' t'))
+              → ∃ λ (f : ι'.carrier → α). Injective f × ((x : ι'.carrier) → f x ∈ t' x)
+      go zero ι' fι' t' hc ht' =
+          let instance c = ι'.coded in
+          let instance f' = fι' in
+          let hn : Fintype.card ι'.carrier ≡ 0 = Nat.le_antisymm hc (Nat.zero-le _) in
+          let instance e = Fintype.card-eq-zero_iff.0 hn in
+          let f : ι'.carrier → α = is_empty_elim in
+          let hi : Injective f =
+            Injective.fold
+              λ a. is_empty_elim {p = λ a. (a₂ : ι'.carrier) → f a ≡ f a₂ → a ≡ a₂} a in
+          let hm : (x : ι'.carrier) → f x ∈ t' x = is_empty_elim {p = λ y. f y ∈ t' y} in
+          ∣ (f, (hi, hm)) ∣₁
+      go (suc n) ι' fι' t' hc ht' =
+          let instance c = ι'.coded in
+          let instance f' = fι' in
+          by_em (Fintype.card ι'.carrier ≤ n) (λ h. go n ι' fι' t' h ht')
+            λ h.
+              let hn : Fintype.card ι'.carrier ≡ n + 1 =
+                Nat.le_antisymm hc (Nat.succ-le_of_lt (Nat.not-le.0 h)) in
+              by_em
+                ((s : Finset ι'.carrier)
+                  → Finset.Nonempty s
+                  → s ≢ Finset.univ
+                  → ♯ s < ♯ (Finset.bi_union s t'))
+                (hall_hard_inductive_step-A hn ht' (go n))
+                λ nh. suppose_not λ nf. absurd (
+                  nh λ s hs hns.
+                    by_em (♯ s < ♯ (Finset.bi_union s t')) (λ l. l)
+                      λ nl. absurd (nf (
+                          hall_hard_inductive_step-B hn ht' (go n) s hs hns
+                            (Nat.le_antisymm (ht' s) (not-lt.0 nl)))))
 
 pub mod Finset where
   -- This is the version of **Hall's Marriage Theorem** in terms of indexed
-  -- families of finite sets `t : ι → Finset α`.  It states that there is a
-  -- set of distinct representatives if and only if every union of `k` of the
-  -- sets has at least `k` elements.
+  -- families of finite sets `t : ι → Finset α` with `ι` finite.
+  -- It states that there is a set of distinct representatives if and only
+  -- if every union of `k` of the sets has at least `k` elements.
   --
-  -- Recall that `Finset.bi_union s t` is the union of all the sets `t i` for `i ∈ s`.
-  --
-  -- This theorem is bootstrapped from `Finset.all_card-le-bi_union-card_iff_exists_injective'`,
-  -- which has the additional constraint that `ι` is a `Fintype`.
-  pub all_card-le-bi_union-card_iff_exists_Injective {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄
+  -- See `Finset.all_card-le-bi_union-card_iff_exists_Injective` for a version
+  -- where the `Finite ι` constraint is removed.
+  pub all_card-le-bi_union-card_iff_exists_injective' {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃finι : Finite ι⦄ ⦃dα : DecidableEq α⦄
       (t : ι → Finset α)
       → ((s : Finset ι) → ♯ s ≤ ♯ (bi_union s t))
         ↔ ∃ λ (f : ι → α). Injective f × ((x : ι) → f x ∈ t x)
-  unfolding Functor.sections Set Set.Nonemptyᵖ hall_matchings_functor hall_matchings_on
-      hall_matchings_on-restrict ◌∈ᵖ◌ ◌≤ᵖ◌
-  all_card-le-bi_union-card_iff_exists_Injective {ι} t =
-      let instance q = (Preorder.small_category (Finset ι)).to_quiver in
-      let instance d = classical_eq {α = ι} in
-      (λ h.
-          obtain
-            (out_ex (
-              Nonempty.sections_of_Finite-InverseSystem (hall_matchings_functor t)
-                ⦃finF = λ j. hall_matchings_on-finite t j.unop⦄
-                ⦃neF = λ j. hall_matchings_on-nonempty t h j.unop⦄))
-            λ u hu. ∣ (λ i. (u (｛ i ｝ᶠ ᵒᵖ₀)).0 (i, simp mem-singleton),
-              (Injective.fold λ i i'.
-                let s = ｛ i ， i' ｝ᶠ ᵒᵖ₀ in
-                let p₁ : i ∈ ｛ i ， i' ｝ᶠ = simp (mem-insert, mem-singleton, logic) tt in
-                let p₂ : i' ∈ ｛ i ， i' ｝ᶠ = simp (mem-insert, mem-singleton, logic) tt in
-                let subi : ｛ i ｝ᶠ ⊆ ｛ i ， i' ｝ᶠ =
-                  simp (singleton-subset_iff, mem-insert, mem-singleton, logic) tt in
-                let subi' : ｛ i' ｝ᶠ ⊆ ｛ i ， i' ｝ᶠ = subset-insert i ｛ i' ｝ᶠ in
-                rw (← out_eq (hu ⬝ s ⬝ ｛ i ｝ᶠ ᵒᵖ₀ ⬝ hom_of_le subi ᵒᵖ₁),
-                    ← out_eq (hu ⬝ s ⬝ ｛ i' ｝ᶠ ᵒᵖ₀ ⬝ hom_of_le subi' ᵒᵖ₁))
-                  λ e.
-                    (Subtype.mk-eq-mk {h = p₁} {h' = p₂}).0
-                      (Injective.unfold ((u s).1 ⬝₀) (i, p₁) (i', p₂) unfold DFunLike.coe in e),
-              λ i. (u (｛ i ｝ᶠ ᵒᵖ₀)).1 ⬝₁ ⬝ (i, simp mem-singleton))) ∣₁,
-        λ a. obtain a λ f (hf₁, hf₂) s. rw (← card-image_of_Injective s hf₁) (
-          card-le-card (
-            (subset_iff).1 λ x hx.
-              obtain ((mem-image).0 hx)
-                λ b (hb, e). (mem-bi_union).1 (∣ (b, (hb, rw (← e) (hf₂ b))) ∣₁))))
-
-pub mod Set where
-  pub mod Elem where
-    pub fintype_image_coe_finset-image-eq-bi_union {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-        (R : SetRel α β) ⦃ftR : (a : α) → Fintype (↥ (SetRel.image R ｛ a ｝ˢ))⦄ (A : Finset α)
-        → SetRel.image R ⟦ A ⟧ ≐ ⟦ Finset.bi_union A (λ a. to_finset (SetRel.image R ｛ a ｝ˢ)) ⟧
-    unfolding Set SetRel.image ◌∈ᵖ◌
-    fintype_image_coe_finset-image-eq-bi_union R A = in_eq (
-        ext λ _. iff_by (
-          simp (Finset.coe-bi_union, coe-to_finset, mem-singleton_iffᵖ, exists_eq_leftᵖ,
-            mem-i_unionᵖ, exists_propᵖ)))
-
-    -- Given a relation such that the image of every singleton set is finite, then the image of
-    -- every finite set is finite.
-    instance abbrev pub fintype_image_coe_finset {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-        (R : SetRel α β) ⦃ftR : (a : α) → Fintype (↥ (SetRel.image R ｛ a ｝ˢ))⦄ (A : Finset α)
-        → Fintype (↥ (SetRel.image R ⟦ A ⟧))
-    fintype_image_coe_finset {β} R A =
-        Eq.mpr
-          (in_eq (
-            ap (λ (x : Set β). ⟨ Fintype (↥ x) ⟩)
-              (out_eq (fintype_image_coe_finset-image-eq-bi_union R A))))
-          (FinsetCoe.fintype (Finset.bi_union A λ a. to_finset (SetRel.image R ｛ a ｝ˢ)))
-
-  from Elem use fintype_image_coe_finset as Elem-fintype_image_coe_finset
-
-pub from Set.Elem use fintype_image_coe_finset as Set-Elem-fintype_image_coe_finset
-
-pub mod Fintype where
-  -- This is a version of **Hall's Marriage Theorem** in terms of a relation
-  -- between types `α` and `β` such that `α` is finite and the image of
-  -- each `x : α` is finite (it suffices for `β` to be finite; see
-  -- `Fintype.all_card-le-filter-rel_iff_exists_Injective`).  There is
-  -- a transversal of the relation (an injective function `α → β` whose graph is
-  -- a subrelation of the relation) iff every subset of
-  -- `k` terms of `α` is related to at least `k` terms of `β`.
-  --
-  -- Note: if `Fintype β`, then there exist instances for
-  -- `(a : α) → Fintype (↥ (SetRel.image R ｛ a ｝ˢ))`.
-  pub all_card-le-rel-image-card_iff_exists_Injective {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (R : SetRel α β)
-      ⦃ftR : (a : α) → Fintype (↥ (SetRel.image R ｛ a ｝ˢ))⦄
-      → ((A : Finset α) → ♯ A ≤ card (↥ (SetRel.image R ⟦ A ⟧)))
-        ↔ ∃ λ (f : α → β). Injective f × ((x : α) → （ x ， f x ） ∈ R)
-  unfolding SetRel.image
-  all_card-le-rel-image-card_iff_exists_Injective {α} {β} R =
-      Iff.trans (Π_congr λ A. rw (H A) Iff.rfl) (
-        Iff.trans (Finset.all_card-le-bi_union-card_iff_exists_Injective r)
-          (∃_congr λ f. and_congr Iff.rfl (Π_congr λ x. M x (f x))))
-    where
-      r : α → Finset β
-      r a = Set.to_finset (SetRel.image R ｛ a ｝ˢ)
-
-      M : (a : α) (b : β) → b ∈ r a ↔ （ a ， b ） ∈ R
-      M a b =
-          Iff.trans Set.mem-to_finset
-            (λ h.
-                let e : ∃ λ (a' : α). a' ∈ ｛ a ｝ˢ × （ a' ， b ） ∈ R =
-                  dec (rw Set.mem-of_pred-eq at h) in
-                obtain e λ a' q. rw (← Set.mem-singleton_iff.0 q.0) q.1,
-              λ h. rw Set.mem-of_pred-eq (in_ex a (in_and (Set.mem-singleton_iff.1 refl) h)))
-
-      H : (A : Finset α) → card (↥ (SetRel.image R ⟦ A ⟧)) ≡ ♯ Finset.bi_union A r
-      H A =
-          sym (Set.to_finset-card _)
-          ∙ ap ♯◌ (
-              Finset.ext λ b. Iff.trans Set.mem-to_finset (
-                Iff.trans
-                  (λ h.
-                      let e : ∃ λ (a : α). a ∈ ⟦ A ⟧ × （ a ， b ） ∈ R =
-                        dec (rw Set.mem-of_pred-eq at h) in
-                      ∥∥₁_map e λ (a, q). (a, (Finset.mem-coe.0 q.0, (M a b).1 q.1)),
-                    λ h.
-                      rw Set.mem-of_pred-eq
-                        (obtain h λ a q. in_ex a (in_and (Finset.mem-coe.1 q.0) ((M a b).0 q.1))))
-                  (Iff.symm Finset.mem-bi_union)))
-
-  -- This is a version of **Hall's Marriage Theorem** in terms of a relation to a finite type. There
-  -- is a transversal of the relation (an injective function `α → β` whose graph is a subrelation of
-  -- the relation) iff every subset of `k` terms of `α` is related to at least `k` terms of `β`.
-  --
-  -- It is like `all_card-le-rel-image-card_iff_exists_Injective` but uses `Finset.filter`
-  -- rather than `SetRel.image`.
-  pub all_card-le-filter-rel_iff_exists_Injective {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftβ : Fintype β⦄ (r : α → β → Ω)
-      ⦃dr : DecidableRel r⦄
-      → ((A : Finset α)
-          → ♯ A
-            ≤ ♯ (
-                Finset.filter
-                  (λ (b : β). ∃ᵖ λ (a : α). a ∈ᵖ A ∧ᵖ r a b)
-                  ⦃dp = λ a. record {
-                    decide = decide (∃ᵖ λ (a' : α). a' ∈ᵖ ⟦ A ⟧ ∧ᵖ r a' a);
-                    reflects_decide' =
-                        unfold ◌∈ᵖ◌ in Finset.decidable_exists_and_finset_coe.reflects_decide';
-                  }⦄
-                  Finset.univ))
-        ↔ ∃ λ (f : α → β). Injective f × ((x : α) → El (r x (f x)))
-  all_card-le-filter-rel_iff_exists_Injective {α} {β} r =
-      let instance d = classical_eq {α = β} in
-      let r' : α → Finset β = λ a. Finset.filter (r a) Finset.univ in
-      let h : (A : Finset α)
-          → Finset.filter (λ b. ∃ᵖ λ a. a ∈ᵖ A ∧ᵖ r a b) ⦃dp = _⦄ Finset.univ
-            ≡ Finset.bi_union A r' =
-        λ A. Finset.ext λ b.
-          (λ hb.
-              let e : ∃ λ a. a ∈ A × El (r a b) = dec ((Finset.mem-filter ⦃dp = _⦄).0 hb).1 in
-              Finset.mem-bi_union.1
-                (∥∥₁_map e λ (a, q). (a, (q.0, (Finset.mem-filter).1 (Finset.mem-univ b, q.1)))),
-            λ hb.
-              let e2 : ∃ λ a. a ∈ A × El (r a b) =
-                ∥∥₁_map (Finset.mem-bi_union.0 hb)
-                  λ (a, q). (a, (q.0, ((Finset.mem-filter ⦃dp = _⦄).0 q.1).1)) in
-              (Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ b, enc e2)) in
-      let L = Finset.all_card-le-bi_union-card_iff_exists_Injective r' in
-      (λ H.
-          ∥∥₁_map (L.0 λ A. rw (← h A) (H A))
-            λ (f, q). (f, (q.0, λ x. ((Finset.mem-filter ⦃dp = _⦄).0 (q.1 x)).1)),
-        λ E A. rw (h A) (
-          L.1
-            (∥∥₁_map E λ (f, q).
-              (f, (q.0, λ x. (Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ (f x), q.1 x))))
-            A))
+  all_card-le-bi_union-card_iff_exists_injective' t = (HallMarriageTheorem.hall_hard_inductive,
+      λ h s. obtain h λ f hf. rw (← card-image_of_Injective s hf.0) (
+        card-le-card (
+          subset_iff.1 λ x hx.
+            obtain (mem-image.0 hx) λ a p. mem-bi_union.1 (∣ (a, (p.0, rw (← p.1) (hf.1 a))) ∣₁))))

@@ -1,204 +1,120 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code that turns a tag into a variant by subtracting.
+-- A number's bytes.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Machine use
-    Core, bit_count, compared, negate, set_flags, set_register, source_word, wrap
-from Rattle.x64_refinement.specs.Instructions use Bits64, Bits8, Rax, Rcx, Rdx, Width
-from Rattle.x64_refinement.specs.Internal.Codegen use ZeroExtendTo, word_source
-from Rattle.x64_refinement.specs.Internal.Place use
-    AddLowest, IsAfter, IsPicked, IsRun, PickCounted, Run, SubtractFirst, is_in_turn
-from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, MayAccess, assuming, at_address, go
-from Rattle.x64_refinement.specs.Lemmas.Copies use by_when
-from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_word, run_prepare_word
-from Rattle.x64_refinement.specs.Lemmas.Places.Locating use by_option
-from RattleFunction.Proofs.Blocks use by_test
-from RattleMachine.Thread use Computation
-from native.Bool use eqb, leb, ltb, of_all_below
-from std.Bool use cond, not, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, low_bytes-suc
+from Rattle.assembler.specs.Machine use load
+from Rattle.x64_refinement.specs.Convention use bytes_from, word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-load
+from RattleFunction.Agreement use Encodes, IsPublic
+from RattleLanguage.Bytes use Bytes, byte_number, digits, read_digits
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Value use Byte, Provenance, uninit
+from RattleMemory.Memory use Memory
+from native.Nat use div-div-eq-div-mul, mod-eq_of_lt, pow-add, pow-suc
+from std.Option use some
+from std.Path use ap, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev distance : Width → (number first : ℕ) → ℕ
-distance w number first = wrap (number + negate (first + 0)) % 2 ^ bit_count w
+pub word_bytes-shift : (n count i : ℕ) → word_bytes (n / 256 ^ count) i ≡ word_bytes n (count + i)
+word_bytes-shift n count i =
+    ap (λ m. m % 256)
+      (div-div-eq-div-mul n (256 ^ count) (256 ^ i) ∙ ap (λ m. n / m) (sym (pow-add 256 count i)))
 
-distance_is_after : (w : Width) (number first : ℕ)
-    → (number < 2 ^ bit_count w) × (first < 2 ^ bit_count w)
-    → (distance w number first < 2 ^ bit_count w)
-      × IsAfter (2 ^ bit_count w) first (distance w number first) number
-distance_is_after Bits8 _ _ fit = (omega only, omega only fit)
-distance_is_after _ _ _ fit = (omega only, omega only fit)
+later_byte : (n i : ℕ) → word_bytes n (suc i) ≡ word_bytes (n / 256) i
+later_byte n i =
+    let same : suc i ≡ 1 + i = omega in ap (word_bytes n) same ∙ sym (word_bytes-shift n 1 i)
 
-pub width_is_word : (w : Width) → 2 ^ bit_count w ≤ 2 ^ 64
-width_is_word Bits8 = omega only
-width_is_word _ = omega only
+pub digit_is_byte : (n : ℕ) (provenance : Provenance) (i : ℕ)
+    → digits n provenance i ≡ Byte.byte (word_bytes n i) provenance
+digit_is_byte n provenance zero = ap (λ m. Byte.byte m provenance) omega
+digit_is_byte n provenance (suc i) =
+    digit_is_byte (n / 256) provenance i ∙ ap (λ m. Byte.byte m provenance) (sym (later_byte n i))
 
-tagged_in_turn : (run : Run) (limit number variant : ℕ) (tag untagged : Option ℕ)
-    → is_in_turn run limit tag untagged variant ≡ true
-    → tag ≡ some number
-    → (run.lowest ≤ variant)
-      × (variant < run.lowest + run.count)
-      × IsAfter limit run.first (variant - run.lowest) number
-tagged_in_turn _ _ _ _ none _ _ never = absurd (cc only never)
-tagged_in_turn _ _ number _ (some own) _ holds same =
-    let is_own : own ≡ number = cc only same in
-    (grind_qf only holds, grind_qf only holds, grind_qf only (holds, is_own))
+-- The number's first bytes are these.
+abbrev pub HasDigits : (size n : ℕ) (actual : ℕ → ℕ) → Type 0
+HasDigits size n actual = (i : ℕ) → i < size → word_bytes n i ≡ actual i
 
-skipped_in_turn : (run : Run) (limit untagged variant : ℕ)
-    → is_in_turn run limit none (some untagged) variant ≡ true
-    → (run.lowest ≤ variant) × (variant < run.lowest + run.count)
-    → untagged ≡ variant
-skipped_in_turn _ _ _ _ holds inside = grind_qf only (holds, inside)
+pub same_digits : (size a b : ℕ) → HasDigits size a (word_bytes b) → a % 256 ^ size ≡ b % 256 ^ size
+same_digits zero a b _ = omega
+same_digits (suc size) a b same =
+    let high =
+      same_digits size (a / 256) (b / 256)
+        λ i is_early. sym (later_byte a i) ∙ same (suc i) (omega only is_early) ∙ later_byte b i in
+    let low : a % 256 ≡ b % 256 = omega only (same 0 (omega only)) in
+    low_bytes-suc size a
+    ∙ ap (λ n. n + 256 * (a / 256 % 256 ^ size)) low
+    ∙ ap (λ n. b % 256 + 256 * n) high
+    ∙ sym (low_bytes-suc size b)
 
--- This number is the variant's tag, or no other's if the variant is the untagged one.
-abbrev pub StandsFor :
-    (tag : (variant : ℕ) → Option ℕ) (untagged : Option ℕ) (count number variant : ℕ) → Type 0
-StandsFor tag untagged count number variant =
-    ((variant < count) × (tag variant ≡ some number))
-    ⊎ ((untagged ≡ some variant)
-        × ((other : ℕ) → other < count → tag other ≡ some number → other ≡ variant))
+pub load_of_digits : (size n address : ℕ) (bytes : ℕ → ℕ)
+    → n < 256 ^ size
+    → HasDigits size n (bytes_from address bytes)
+    → load size address bytes ≡ n
+load_of_digits size n address bytes is_small has_digits =
+    sym (mod-eq_of_lt (load-lt size address bytes))
+    ∙ same_digits size (load size address bytes) n (λ i is_early.
+      word_bytes-load size address i bytes is_early
+      ∙ ap (λ m. m % 256) (sym (has_digits i is_early))
+      ∙ twice (n / 256 ^ i))
+    ∙ mod-eq_of_lt is_small
+  where
+    twice : (m : ℕ) → m % 256 % 256 ≡ m % 256
+    twice m = omega only
 
-mod _ (tag : (variant : ℕ) → Option ℕ) (untagged : Option ℕ) (limit : ℕ) (run : Run) (count : ℕ)
-    (is_run : IsRun tag untagged limit run count)
-    (tags_fit : (other own : ℕ) → other < count → tag other ≡ some own → own < limit)
-    (number steps : ℕ) (fit : (number < limit) × (steps < limit))
-    (is_after : IsAfter limit run.first steps number) (variant : ℕ) where
-  in_turn : (other : ℕ) → other < count → is_in_turn run limit (tag other) untagged other ≡ true
-  in_turn = of_all_below count _ is_run.in_turn
+pub digits_of_load : (size : ℕ) (actual : ℕ → ℕ)
+    → ((i : ℕ) → i < size → actual i < 256)
+    → HasDigits size (load size 0 actual) actual
+digits_of_load size actual are_bytes i is_early =
+    let same : 0 + i ≡ i = omega only in
+    word_bytes-load size 0 i actual is_early
+    ∙ ap (λ j. actual j % 256) same
+    ∙ mod-eq_of_lt (are_bytes i is_early)
 
-  -- The variant that the count reaches has this tag, or is the untagged one.
-  untagged_is_reached :
-      untagged ≡ some variant
-      → ((other : ℕ) → other < count → tag other ≡ some number → other ≡ variant)
-      → steps < run.count
-      → run.lowest + steps ≡ variant
-  untagged_is_reached is_untagged is_only inside =
-      let other = run.lowest + steps in
-      let is_counted : other < count = omega only (inside, is_run.is_inside) in
-      by_option (tag other)
-        (λ has_none. sym (
-          skipped_in_turn run limit variant other
-            ((λ i. is_in_turn run limit (sym has_none i) (sym is_untagged i) other)
-              ∙ in_turn other is_counted)
-            (omega only inside)))
-        λ own has_tag.
-          let same : own ≡ number =
-            omega only
-              ((tagged_in_turn run limit own other _ _ (in_turn other is_counted) has_tag).2,
-                is_after, fit.0, tags_fit other own is_counted has_tag) in
-          is_only other is_counted (has_tag ∙ ap some same)
+mod _ (Describes : Provenance → Type 0) (memory : Memory) where
+  -- MIR's first bytes are these of the processor's.
+  abbrev pub StandFor : (size : ℕ) → Bytes → (actual : ℕ → ℕ) → Type 0
+  StandFor size bytes actual =
+      (i : ℕ) → i < size → Encodes Describes memory (bytes i) (actual i) × actual i < 256
 
-  pub picks_variant : (word : ℕ)
-      → StandsFor tag untagged count number variant
-      → IsPicked run untagged steps word
-      → word ≡ variant
-  picks_variant _ (inl (is_counted, has_tag)) picked =
-      let turn = tagged_in_turn run limit number variant _ _ (in_turn variant is_counted) has_tag in
-      let is_steps : steps ≡ variant - run.lowest =
-        omega only (turn, is_after, fit.1, is_run.fits.1) in
-      omega only (picked.if_inside (omega only (is_steps, turn.0, turn.1)), is_steps, turn.0)
-  picks_variant _ (inr (is_untagged, is_only)) picked =
-      by_test (ltb steps run.count)
-        (λ is_less.
-          let inside : steps < run.count = grind_qf only is_less in
-          picked.if_inside inside ∙ untagged_is_reached is_untagged is_only inside)
-        λ is_not. picked.if_outside variant is_untagged (grind_qf only is_not)
+  number_of_byte : (it : Byte) (actual n : ℕ)
+      → Encodes Describes memory it actual
+      → byte_number it ≡ some n
+      → actual ≡ n
+  number_of_byte uninit _ _ _ reads_it = absurd (cc only reads_it)
+  number_of_byte (Byte.byte m _) actual n stands reads_it = stands.0 ∙ cc only reads_it
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    (to : ℕ) where
-  run_zero_extend : (w : Width) (from : ℕ) (s : Core)
-      → ZeroExtendTo w at from to
-      → ((t : Core)
-          → kept t ≡ kept s
-          → t.register Rax ≡ s.register Rax % 2 ^ bit_count w
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_zero_extend Bits64 _ s code rest =
-      assuming λ _ words. at_address code (rest s refl (omega only (words.register Rax)))
-  run_zero_extend _ _ _ code rest = go code tt tt refl (rest _ refl refl)
+  pub digits_of_read : (size n : ℕ) (bytes : Bytes) (actual : ℕ → ℕ)
+      → read_digits size bytes ≡ some n
+      → StandFor size bytes actual
+      → (n < 256 ^ size) × HasDigits size n actual
+  digits_of_read zero n _ _ reads_it _ =
+      let is_zero : 0 ≡ n = cc only reads_it in
+      (omega only is_zero, λ i is_early. absurd (omega only is_early))
+  digits_of_read (suc size) n bytes actual reads_it stand =
+      let (low, is_low, more) = bind_found (byte_number (bytes 0)) _ reads_it in
+      let (high, is_high, gives) = bind_found (read_digits size λ i. bytes (suc i)) _ more in
+      let is_sum : low + 256 * high ≡ n = cc only gives in
+      let (first, is_byte) = stand 0 (omega only) in
+      let has_low = number_of_byte (bytes 0) (actual 0) low first is_low in
+      let (is_small, later) =
+        digits_of_read size high _ (λ i. actual (suc i)) is_high
+          λ i is_early. stand (suc i) (omega only is_early) in
+      let has_high : n / 256 ≡ high = omega only (is_sum, has_low, is_byte) in
+      (omega only (is_sum, has_low, is_byte, is_small, pow-suc 256 size),
+        elim [
+          | zero ↦ λ _. omega only (is_sum, has_low, is_byte)
+          | suc i ↦ λ is_early.
+              later_byte n i ∙ ap (λ m. word_bytes m i) has_high ∙ later i (omega only is_early)
+        ])
 
-  pub run_subtract_first : (w : Width) (first number from : ℕ) (s : Core)
-      → SubtractFirst w first at from to
-      → s.register Rax ≡ number
-      → (number < 2 ^ bit_count w) × (first < 2 ^ bit_count w)
-      → ((t : Core)
-          → kept t ≡ kept s
-          → t.register Rax < 2 ^ bit_count w
-          → IsAfter (2 ^ bit_count w) first (t.register Rax) number
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_subtract_first w first number from s code has_number fit rest =
-      by_when (not (eqb first 0)) _ at from to code
-        (λ is_zero ends. at_address ends (
-          rest s refl (omega only (has_number, fit.0)) (inl (grind_qf only (is_zero, has_number)))))
-        λ _ parts.
-          run_prepare_word at parts.middle {s = s} first Rcx parts.first
-            (omega only (fit.1, width_is_word w))
-            λ junk (has_word, has_access).
-              let right = source_word (word_source first Rcx) (set_register Rcx junk s) in
-              go parts.rest.first tt (subst⁻¹ (MayAccess this h) has_access tt) refl (
-                run_zero_extend w parts.rest.middle _ parts.rest.rest λ t is_kept has_rest.
-                  let is_distance : t.register Rax ≡ distance w number first =
-                    has_rest
-                    ∙ ap (λ n. distance w n right) has_number
-                    ∙ ap (distance w number) has_word in
-                  let (is_small, is_after) = distance_is_after w number first fit in
-                  rest t is_kept (omega only (is_distance, is_small))
-                    (subst⁻¹ (λ n. IsAfter (2 ^ bit_count w) first n number) is_distance is_after))
-
-  run_add_lowest : (lowest from : ℕ) (s : Core)
-      → AddLowest lowest at from to
-      → ((word : ℕ)
-          → (s.register Rax + lowest < 2 ^ 64 → word ≡ lowest + s.register Rax)
-          → (t : Core) → kept t ≡ kept s
-          → (t.register Rax ≡ word) × (t.register Rdx ≡ s.register Rdx) × (t.flags ≡ s.flags)
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_add_lowest lowest from s code rest =
-      by_when (not (eqb lowest 0)) _ at from to code
-        (λ is_zero ends.
-          at_address ends
-            (rest (s.register Rax) (λ _. grind_qf only is_zero) s refl (refl, refl, refl)))
-        λ _ adds. go adds tt tt refl (
-          rest (wrap (s.register Rax + lowest)) (λ fits. omega only fits) _ refl (refl, refl, refl))
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    (to : ℕ) where
-  pub run_pick_counted : (run : Run) (untagged : Option ℕ) (from : ℕ) (s : Core)
-      → PickCounted run untagged at from to
-      → run.lowest + run.count < 2 ^ 64
-      → ((other : ℕ) → untagged ≡ some other → other < 2 ^ 64)
-      → ((t : Core)
-          → kept t ≡ kept s
-          → IsPicked run untagged (s.register Rax) (t.register Rax)
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_pick_counted run none from s code fits _ rest =
-      run_add_lowest at to run.lowest from s code λ _ is_sum t is_kept has. rest t is_kept (record {
-        if_inside = λ inside. has.0 ∙ is_sum (omega only (inside, fits));
-        if_outside = λ _ never _. absurd (cc only never);
-      })
-  run_pick_counted run (some other) from s code fits is_word rest =
-      let steps = s.register Rax in
-      let tested = set_flags (compared steps run.count) (set_register Rdx other s) in
-      run_load_word at code.middle Rdx other code.first (is_word other refl) (
-        go code.rest.first tt tt refl (
-          run_add_lowest at code.rest.rest.middle run.lowest code.rest.middle tested
-            code.rest.rest.first
-            λ word is_sum t is_kept (has_word, has_other, has_flags).
-              let chosen = cond (leb run.count steps) other word in
-              go code.rest.rest.rest (rw has_flags) tt refl (
-                rest _ is_kept (
-                  subst⁻¹ (IsPicked run (some other) steps) {y = chosen}
-                    (rw (has_word, has_other, has_flags))
-                    (record {
-                      if_inside =
-                          λ inside. grind_qf only (inside, is_sum (omega only (inside, fits)));
-                      if_outside = λ _ same outside. grind_qf only (same, outside);
-                    })))))
+  pub digits_stand : (size n : ℕ) (provenance : Provenance) (actual : ℕ → ℕ)
+      → HasDigits size n actual
+      → IsPublic Describes memory provenance
+      → (i : ℕ) → i < size
+      → Encodes Describes memory (digits n provenance i) (actual i)
+  digits_stand size n provenance actual has_digits is_public i is_early =
+      subst⁻¹ (λ it. Encodes Describes memory it (actual i)) (digit_is_byte n provenance i)
+        (sym (has_digits i is_early), is_public)

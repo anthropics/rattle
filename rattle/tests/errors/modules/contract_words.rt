@@ -1,18 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `requires` is a keyword in a `.rt` file, so it can't be a name
+ --> contract_words.rt:9:9
+  |
+9 |     let requires = 1;
+  |         ^^^^^^^^
 
-// In a `.rt` file these words are keywords, whatever its dialect.
+error: `ensures` is a keyword in a `.rt` file, so it can't be a name
+  --> contract_words.rt:13:8
+   |
+13 |     it.ensures;
+   |        ^^^^^^^
 
-#![dialect(Rust)]
+error: `ghost` is a keyword in a `.rt` file, so it can't be a name
+  --> contract_words.rt:17:9
+   |
+17 |     1 + ghost();
+   |         ^^^^^
 
-fn bound() {
-    let requires = 1;
-}
-
-fn read(it: (u8,)) {
-    it.ensures;
-}
-
-fn called() {
-    1 + ghost();
-}
+found 3 errors

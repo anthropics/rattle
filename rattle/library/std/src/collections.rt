@@ -1,30 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Maps, sets and queues.
+use core::iter::FusedIterator;
+use core::marker::{Model, PhantomData};
+use crate::fmt::{self, Debug, Formatter};
+use crate::vec::{IntoIter, Vec};
 
-pub mod binary_heap;
-pub mod btree_map;
-pub mod btree_set;
-mod focus;
-pub mod halves;
-pub(crate) mod hash_key;
-pub mod hash_map;
-pub mod hash_set;
-mod hash_table;
-pub mod linked_list;
-pub(crate) mod ord_key;
-pub mod set_operations;
-pub mod vec_deque;
+#[derive(Drop)]
+pub struct Drain<'a, T> {
+    removed: IntoIter<T>,
+    source: PhantomData<&'a ()>,
+}
 
-pub use binary_heap::BinaryHeap;
-pub use btree_map::BTreeMap;
-pub use btree_set::BTreeSet;
-pub use core::ops::Bound;
-pub use crate::alloc::AllocError as TryReserveError;
-pub use hash_key::{HashKey, HashQuery};
-pub use hash_map::HashMap;
-pub use hash_set::HashSet;
-pub use linked_list::LinkedList;
-pub use ord_key::{OrdKey, OrdQuery};
-pub use vec_deque::VecDeque;
+impl<'a, T> Model for Drain<'a, T> {
+    ghost Value = { List T };
+    ghost Drain = { λ removed source. removed };
+}
+
+impl<'a, T> Drain<'a, T> {
+    pub(crate) fn new(removed: Vec<T>) -> Drain<'a, T>
+        ensures { result ≡ removed }
+    {
+        Drain { removed: removed.into_iter(), source: PhantomData }
+    }
+}
+
+impl<T: Debug> Debug for Drain<'_, T> {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Drain").field(&self.removed.as_slice()).finish()
+    }
+}
+
+impl<T> Iterator for Drain<'_, T> {
+    type Item = T;
+
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+
+    fn next(&mut self) -> Option<T> {
+        self.removed.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.removed.len();
+        (len, Some(len))
+    }
+}
+
+impl<T> FusedIterator for Drain<'_, T> {}
+
+impl<T> DoubleEndedIterator for Drain<'_, T> {
+    ghost next_back_gives = { specs.iter.Lifted specs.iter.YieldsLast };
+    ghost remaining_back = { specs.remaining.from_last λ it. it };
+
+    fn next_back(&mut self) -> Option<T> {
+        self.removed.next_back()
+    }
+}
+
+impl<T> ExactSizeIterator for Drain<'_, T> {
+    ghost len_gives = { λ it len. len ≡ length it };
+
+    fn len(&self) -> usize {
+        self.removed.len()
+    }
+}

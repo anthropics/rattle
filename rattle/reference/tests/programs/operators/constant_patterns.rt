@@ -1,10 +1,9 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 109
+//= returns 25
 
-#[derive(Clone, Copy, PartialEq, Eq)] struct Id(u8); #[derive(Clone, Copy, PartialEq, Eq)] enum K { A(Id), B }
-impl Id { const ROOT: Id = Id(0); } const FIRST: K = K::A(Id(1));
-fn f(k: K) -> u8 { match k { K::A(Id::ROOT) => 1, FIRST => 2, K::A(_) => 4, K::B => 8 } }
-fn test() -> u8 { f(K::A(Id(0))) + f(FIRST) * 10 + f(K::A(Id(5))) * 20 + f(K::B) }
+#[derive(Drop)] struct W(u8); #[derive(Drop)] enum E { P(u8, u8) }
+fn two<T, F: FnOnce(u8, u8) -> T>(f: F) -> T { f(3, 4) }
+fn test() -> u8 { let w = Some(5).map(W); let E::P(a, b) = two(E::P); let f = Some; let mut n = 0; for o in (1..4u8).map(Some) { n += o.unwrap(); } w.unwrap().0 + a * b + f(2u8).unwrap() + n }
 fn main() -> u8 { test() }

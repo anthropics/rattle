@@ -1,19 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- elim … (c … i) is (m_c …) @ i, and its boundary is the one that the method's type prescribes, face for face
--- (docs/kernel/extension-types.md §7; docs/kernel/eliminators.md "The four derivations"). The
--- elimination is computed at a generic i, where the method ms is neutral, and then restricted: at
--- i = 0 it must be the method of seg's 0-end, ml, and at i = 1 that of its 1-end, mr
--- (docs/soundness-ledger.md, stability under restriction). The two ends are different
--- constructors, so a boundary taken with its terms in another order is seen. This is the copy
--- of the rule the evaluator runs, which installation does not type.
+-- An eliminator on a path constructor is that constructor's method at the dimension, so where a face holds
+-- it is the face's own reading (docs/kernel/hits.md, "Methods and ι"). The face is c (PUnit {u}): at H {1},
+-- c (PUnit {1}). Each value is made first (bound by a let), where i is a variable, and compared under i = 0.
 
-data Seg : Type 0 where
-  l : Seg
-  r : Seg
-  seg : (i : 𝕀) → Seg [i = 0 ↦ l | i = 1 ↦ r]
+data PUnit {u} : Type u where
+  ptt : PUnit
 
-ends : (P : Seg → Type 0) (ml : P l) (mr : P r) (ms : PathP (i. P (seg i)) ml mr) (i : 𝕀)
-  → Sub (P (seg i)) [i = 0 ∨ i = 1 ↦ [i = 0 ↦ ml | i = 1 ↦ mr]]
-ends = λ P ml mr ms (i : 𝕀). let v : P (seg i) = elim Seg {0} P ml mr ms (seg i) in in_s v
+data H {u} : Type (u + 1) where
+  c : Type u → H
+  seg : (i : 𝕀) → H [i = 0 ↦ c (PUnit {u})]
+
+iotaLands : (P : H {1} → Type 0) (mc : (A : Type 1) → P (c A))
+  (ms : Ext (i. P (seg {1} i)) [i = 0 ↦ mc (PUnit {1})]) (i : 𝕀) → Sub (P (seg {1} i)) [i = 0 ↦ mc (PUnit {1})]
+iotaLands = λ P mc ms (i : 𝕀). let y : P (seg {1} i) = elim H {1, 0} P mc ms (seg {1} i) in in_s y
+
+viaDef {u} : (i : 𝕀) → H {u + 1}
+viaDef = λ (i : 𝕀). seg {u + 1} i
+
+segLands : (i : 𝕀) → Sub (H {1}) [i = 0 ↦ c (PUnit {1})]
+segLands = λ (i : 𝕀). let y : H {1} = viaDef {0} i in in_s y

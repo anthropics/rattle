@@ -1,1969 +1,1550 @@
--- Copyright (c) 2022 Xavier Roblot. All rights reserved.
+-- Copyright (c) 2024 Xavier Roblot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Xavier Roblot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Convex Bodies
+-- # Fundamental Cone
 --
--- The file contains the definitions of several convex bodies lying in the mixed space ℝ^r₁ × ℂ^r₂
--- associated to a number field of signature `K` and proves several existence theorems by applying
--- *Minkowski Convex Body Theorem* to those.
+-- Let `K` be a number field of signature `(r₁, r₂)`. We define an action of the units `(𝓞 K) ˣ` on
+-- the mixed space ℝ^r₁ × ℂ^r₂ via the `mixed_embedding`. The fundamental cone is a cone in the
+-- mixed space that is a fundamental domain for the action of `(𝓞 K) ˣ` modulo torsion.
 --
 -- ## Main definitions and results
 --
--- * `mixed_embedding-convex_body_lt`: The set of points `x` such that `‖ x w ‖ < f w` for all
---   infinite places `w` with `f : InfinitePlace K → ℝ≥0`.
+-- * `mixed_embedding-unit_smul`: the action of `(𝓞 K) ˣ` on the mixed space defined, for
+--   `u : (𝓞 K) ˣ`, by multiplication component by component with `mixed_embedding K u`.
 --
--- * `mixed_embedding-convex_body_sum`: The set of points `x` such that ∑_{w real} ‖x w‖ + 2 ∑_{w
---   complex} ‖x w‖ ≤ B
+-- * `mixed_embedding-fundamental_cone`: a cone in the mixed space, i.e. a subset stable by
+--   multiplication by a nonzero real number, see
+--   `mixed_embedding-fundamental_cone-smul-mem_of_mem`, that is also a fundamental domain for the
+--   action of `(𝓞 K) ˣ` modulo torsion, see
+--   `mixed_embedding-fundamental_cone-exists_unit-smul-mem`.
 --
--- * `mixed_embedding-exists_ne-zero-mem_ideal_lt`: Let `I` be a fractional ideal of `K`. Assume
---   that `f` is such that
---   `mixed_embedding-minkowski_bound K I < volume (mixed_embedding-convex_body_lt K f)`, then there
---   exists a nonzero algebraic number `a` in `I` such that `w a < f w` for all infinite places `w`.
+-- * `mixed_embedding-fundamental_cone-ideal_set`: for `J` an integral ideal, the intersection
+--   between the fundamental cone and the `mixed_embedding-ideal_lattice` defined by the image of
+--   `J`.
 --
--- * `mixed_embedding-exists_ne-zero-mem_ideal_of_norm-le`: Let `I` be a fractional ideal of `K`.
---   Assume that `B` is such that
---   `mixed_embedding-minkowski_bound K I < volume (mixed_embedding-convex_body_sum K B)` (see
---   `mixed_embedding-convex_body_sum-volume` for the computation of this volume), then there exists
---   a nonzero algebraic number `a` in `I` such that the absolute value of the norm of `a` is less
---   than (B / d) ^ d where `d` is the degree of `K`.
+-- * `mixed_embedding-fundamental_cone-ideal_set-Equiv-norm`: for `J` an integral ideal and `n` a
+--   natural integer, the equivalence between the elements of
+--   `mixed_embedding-fundamental_cone-ideal_set K` of norm `n` and the product of the set of
+--   nonzero principal ideals of `K` divisible by `J` of norm `n` and the torsion of `K`.
 --
 -- ## Tags
 --
--- number field, infinite places
+-- number field, canonical embedding, units, principal ideals
 
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.Algebra.Hom.RingHom
+from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring
+from mathlib.Algebra.Algebra.Pi use Function-algebra
+from mathlib.Algebra.Algebra.Prod use Prod-algebra
 from mathlib.Algebra.Arithmetic.Rat use ℚ
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Group.Action.Prod use Prod-mul_action
+from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
+from mathlib.Algebra.Field.Rat use Rat-field
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Hom.Defs.MonoidHom use fun_like-coe as MonoidHom-fun_like-coe
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
-use mathlib.Algebra.GroupWithZero.Basic.GroupWithZero
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use ◌⁰
-from mathlib.Algebra.GroupWithZero.Pi use Pi-mul_zero_one_class
-from mathlib.Algebra.GroupWithZero.Prod use Prod-mul_zero_one_class
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
-from mathlib.Algebra.Module.ZLattice.Basic use ZSpan-discrete_topology_to_add_subgroup
+use mathlib.Algebra.Group.Hom.Defs.ZeroHom
+from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-has_bot
+use mathlib.Algebra.Group.Subgroup.Lattice.Subgroup
+use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
+use mathlib.Algebra.Group.Submonoid.Defs.Submonoid
+from mathlib.Algebra.Group.TypeTags.Basic use Additive-add_comm_group, Additive-coded, of_mul-to_mul
+use mathlib.Algebra.Group.TypeTags.Basic.Additive
+from mathlib.Algebra.Group.Units.Defs use Units-computes
+from mathlib.Algebra.GroupWithZero.Action.Units use eq-inv-smul_iff₀
+from mathlib.Algebra.GroupWithZero.Associated use Associates
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+use mathlib.Algebra.GroupWithZero.Associated.Associates
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+    associates_non_zero_divisors_equiv, mem-non_zero_divisors_of_ne-zero,
+    non_zero_divisors-coe-ne-zero, units_non_zero_divisors_equiv,
+    units_non_zero_divisors_equiv_apply, val-inv-units_non_zero_divisors_equiv_symm_apply_coe,
+    val-units_non_zero_divisors_equiv_symm_apply_coe, ◌⁰
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero, map-ne-zero
+use mathlib.Algebra.Module.LinearMap.Defs.AddMonoidHom
+use mathlib.Algebra.Module.NatInt.AddCommGroup
+use mathlib.Algebra.Module.ZLattice.Basic.Basis
 use mathlib.Algebra.Module.ZLattice.Basic.ZSpan
-from mathlib.Algebra.Order.AbsoluteValue.Basic use AbsoluteValue-fun_like-coe
-use mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue
-from mathlib.Algebra.Order.Group.Abs use abs-eq_self
-from mathlib.Algebra.Order.Monoid.NatCast use one-le-two, zero-le-two, zero-lt-two
-from mathlib.Algebra.Order.Ring.Abs use sq-abs, sq-lt-sq
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring
-from mathlib.Algebra.Ring.Rat use Rat-is_domain
-from mathlib.Analysis.Complex.Polynomial.Basic use Complex-is_alg_closed
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Normed.Group.Constructions use
-    Pi-seminormed_add_comm_group, Prod-seminormed_add_group, Prod-to_norm
-use mathlib.Analysis.Normed.Module.Basic.NormedSpace
-from mathlib.Analysis.Normed.Ring.Lemmas use Pi-normed_ring
+from mathlib.Algebra.Notation.Prod use Prod-has_smul
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
+from mathlib.Algebra.Order.Ring.Rat use Rat-is_strict_ordered_ring
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-lattice, Rat-linear_order
+from mathlib.Algebra.Ring.Pi use Pi-ring
+from mathlib.Algebra.Ring.Prod use Prod-ring
+from mathlib.Algebra.Ring.Rat use Rat-comm_ring, Rat-is_domain
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-proper_space, Complex-rc_like
+from mathlib.Analysis.Normed.Order.Lattice use Real-has_solid_norm
 from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use NnReal-has_pow
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Basic.Countable.Basic use Int-countable
-use mathlib.Basic.Countable.Defs.Countable
+use mathlib.Analysis.SpecialFunctions.Log.Basic.Real
+from mathlib.Basic.ExistsUnique use ∃!
+use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
 from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Data.Zero.One
-from mathlib.Data.Int.Basic use Int-nontrivial
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-use mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice, ◌⦅◌⦆
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Eq
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Prelude.Not
+use mathlib.Data.Rat.Cast.Defs.Rat
+from mathlib.Data.Rat.Defs use Rat-add_group, Rat-nontrivial
+from mathlib.GroupTheory.Coset.Defs use QuotientGroup-has_quotient_subgroup
+use mathlib.GroupTheory.QuotientGroup.Basic.QuotientGroup
 from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complex_numbers, domains, extended_real_line, fields, finsets,
-    function_orders, lattices, monoid_homs, naturals, normed_products, normed_rings,
-    number_algebras, ordered_rings, pairs, rationals, real_numbers, ring_homs, sets
-from mathlib.LinearAlgebra.Alternating.Basic use AlternatingMap-fun_like-coe
-from mathlib.LinearAlgebra.Basis.Defs use ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.Complex.FiniteDimensional use
-    Complex-finite_dimensional_real, Complex-measure_space
-use mathlib.LinearAlgebra.Countable.Finsupp
+    algebras, basics, equivs, linear_maps, metric_spaces, monoid_homs, monoids_with_zero,
+    normed_products, number_algebras, orders, separation, sets, subtypes, topological_rings, units
+use mathlib.LinearAlgebra.Dimension.Finite.Module
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use
-    FiniteDimensional, FiniteDimensional-finite_dimensional_pi'
-from mathlib.LinearAlgebra.FreeModule.Basic use
-    Module-Free-ChooseBasisIndex-coded, Module-Free-ChooseBasisIndex-decidable_eq
-from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Free-ChooseBasisIndex-fintype
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-finite_dimensional_pi'
 from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic as ConstructionsBorelSpace
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous
 from mathlib.MeasureTheory.Constructions.BorelSpace.Complex use
     Complex-borel_space, Complex-measurable_space
-from mathlib.MeasureTheory.Constructions.Pi use
-    Measure-sigma_finite_forall_volume, MeasureSpace-pi, volume-pi-pi
-use mathlib.MeasureTheory.Constructions.Pi.MeasureSpace
-from mathlib.MeasureTheory.Group.GeometryOfNumbers use
-    exists_ne-zero-mem-lattice_of_measure-mul-two-pow-le-measure,
-    exists_ne-zero-mem-lattice_of_measure-mul-two-pow-lt-measure
-from mathlib.MeasureTheory.Group.Measure use
-    Measure-IsAddHaarMeasure-sigma_finite, Measure-IsAddHaarMeasure-to_is_finite_measure_on_compacts
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral, ∫∈
-from mathlib.MeasureTheory.Integral.Gamma use integral-exp-neg-rpow
-from mathlib.MeasureTheory.Integral.Pi use integral-Fintype-prod-volume-eq-pow
-from mathlib.MeasureTheory.Integral.Prod use integral-prod-mul
+from mathlib.MeasureTheory.Constructions.Polish.Basic use
+    StandardBorelSpace-measurable_eq, standard_borel_of_polish
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use
     MeasurableSpace-pi, Prod-measurable_space
-from mathlib.MeasureTheory.Measure.Haar.OfBasis use
-    Real-is_add_haar_measure_volume, Real-measure_space, is_add_haar_measure_volume,
-    measure_space_of_inner_product_space
-from mathlib.MeasureTheory.Measure.Lebesgue.Integral use integral-comp-abs
-from mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls use
-    measure-le-eq-lt, measure-lt-one-eq-integral-div-gamma
-from mathlib.MeasureTheory.Measure.Prod use Measure-prod-measure_space
-use mathlib.MeasureTheory.Measure.Typeclasses.Finite as TypeclassesFinite
-from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use
-    NullSingletonClass, measure-singleton
-use mathlib.MeasureTheory.Measure.Typeclasses.SFinite as TypeclassesSFinite
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite, sfinite_of_sigma_finite
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
 from mathlib.NumberTheory.NumberField.Basic use
     NumberField, NumberField-to_char_zero, NumberField-to_finite_dimensional, RingOfIntegers,
-    RingOfIntegers-algebra, RingOfIntegers-coded, RingOfIntegers-comm_ring, RingOfIntegers-fg,
-    RingOfIntegers-free_int, RingOfIntegers-is_dedekind_domain, RingOfIntegers-is_fraction_ring, 𝓞◌
+    RingOfIntegers-algebra, RingOfIntegers-char_zero, RingOfIntegers-coded,
+    RingOfIntegers-comm_ring, RingOfIntegers-fg, RingOfIntegers-free_int,
+    RingOfIntegers-is_dedekind_domain, RingOfIntegers-is_domain, RingOfIntegers-is_fraction_ring,
+    RingOfIntegers-is_torsion_free_field, RingOfIntegers-nontrivial, 𝓞◌
 use mathlib.NumberTheory.NumberField.Basic.RingOfIntegers
-use mathlib.NumberTheory.NumberField.CanonicalEmbedding as Up
 from mathlib.NumberTheory.NumberField.CanonicalEmbedding.Basic use
-    mixed_embedding, mixed_embedding-Continuous-norm_at_place, mixed_embedding-MixedSpace,
-    mixed_embedding-MixedSpace-nontrivial, mixed_embedding-det-basis_of_fractional_ideal-eq-norm,
-    mixed_embedding-finrank, mixed_embedding-forall_norm_at_place-eq-zero_iff,
-    mixed_embedding-fractional_ideal_lattice_basis,
-    mixed_embedding-fractional_ideal_lattice_basis_apply,
-    mixed_embedding-is_add_haar_measure_mixed_space, mixed_embedding-lattice_basis,
-    mixed_embedding-mem-span-fractional_ideal_lattice_basis,
-    mixed_embedding-norm-eq-sup'-norm_at_place, mixed_embedding-norm_at_place,
-    mixed_embedding-norm_at_place-add-le, mixed_embedding-norm_at_place-neg,
-    mixed_embedding-norm_at_place-smul, mixed_embedding-norm_at_place_apply,
-    mixed_embedding-norm_at_place_apply_of_IsComplex, mixed_embedding-norm_at_place_apply_of_IsReal,
-    mixed_embedding-norm_at_place_nonneg, mixed_embedding-null_singleton_class_volume
-from mathlib.NumberTheory.NumberField.FractionalIdeal use
-    NumberField-finite_int_subtype_mem_submodule_ring,
-    NumberField-free_int_subtype_mem_submodule_ring
+    mixed_embedding, mixed_embedding-Continuous-norm, mixed_embedding-Continuous-norm_at_place,
+    mixed_embedding-MixedSpace, mixed_embedding-MixedSpace-nontrivial,
+    mixed_embedding-exists_norm_at_place-ne-zero_iff, mixed_embedding-ideal_lattice,
+    mixed_embedding-integer_lattice, mixed_embedding-norm, mixed_embedding-norm-eq-norm,
+    mixed_embedding-norm-eq-zero_iff', mixed_embedding-norm-eq_of_norm_at_place-eq,
+    mixed_embedding-norm-ne-zero_iff, mixed_embedding-norm-smul, mixed_embedding-norm-unit,
+    mixed_embedding-norm_at_place, mixed_embedding-norm_at_place-smul,
+    mixed_embedding-norm_at_place_apply, mixed_embedding-norm_at_place_nonneg,
+    mixed_embedding-norm_nonneg
 from mathlib.NumberTheory.NumberField.InfinitePlace.Basic use
-    InfinitePlace, InfinitePlace-coded, InfinitePlace-decidable_is_complex,
-    InfinitePlace-decidable_is_real, InfinitePlace-fintype, InfinitePlace-fun_like,
-    InfinitePlace-fun_like-coe, InfinitePlace-nonempty, InfinitePlace-unwrap-cast
+    InfinitePlace, InfinitePlace-coded, InfinitePlace-fintype, InfinitePlace-fun_like,
+    InfinitePlace-fun_like-coe, InfinitePlace-monoid_with_zero_hom_class
 use mathlib.NumberTheory.NumberField.InfinitePlace.Basic.InfinitePlace
-from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings use
-    NumberField-Embeddings-nonempty_ring_hom
-use mathlib.Order.Basic.Le
+from mathlib.NumberTheory.NumberField.Units.DirichletTheorem use
+    NumberField-Units-discrete_unit_lattice, NumberField-Units-zlattice_unit_lattice
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_add_left_reflect_le, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddMonoid-Fg-to_module_finite_int, AddSubgroup-set_like,
-    AddSubgroup-set_like-sort, AddZero-to_add, AddZero-to_zero, Algebra-to_module, Algebra-to_smul,
-    CommMagma-to_mul, CommMonoid-to_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    DivisionRing-to_rat_cast, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    FloorSemiring-zero_le_one_class, Function-has_smul, Int-comm_ring, InvolutiveNeg-to_neg,
-    Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-add_comm_group, Pi-add_comm_monoid, Pi-mul_action, Prod-add_comm_group,
-    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, Submodule,
-    Submodule-add_comm_group, Submodule-set_like, Submodule-set_like-sort,
-    SubtractionCommMonoid-to_add_comm_monoid, Units-has_one, abs, abs-inv, abs-lt, abs-neg,
-    abs_nonneg, add-le-add, add-lt-add_of_le_of_lt, add_nonneg, algebra_map, div-eq-mul-inv,
-    div-ne-zero, div-one, div-pos, div_nonneg, inv-mul-le_iff₀, inv-mul_cancel₀, inv-ne-zero,
-    inv-pos, inv-pow, ite-pow, le-add_iff_nonneg_right, le-add_of_le_of_nonneg, le-div_iff₀',
-    le-mul_of_one-le_left, mul-add, mul-eq-zero, mul-inv_cancel₀, mul-le-mul_of_nonneg_left,
-    mul-ne-zero, mul-one, mul-zero, mul_assoc, mul_comm, mul_nonneg, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, neg-add, neg-mul, one-add-one-eq-two, one-le-mul, one-le-pow₀,
-    one-mul, one-ne-zero, one-pow, pow-add, pow-ne-zero, pow-one, pow-pos, sq-lt-one_iff₀,
-    sub-neg-eq-add, two-mul, two-ne-zero, zero-lt-one, zero-pow, ℕ↑, ∏∈, #◌, #⟨◌⟩, ∏◌, ∑◌, ∣◌∣, ◌ˣ
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-Fg-to_module_finite_int,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemigroup-to_comm_magma, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_mul_action, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivisionCommMonoid-to_division_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero, Function-has_smul,
+    Group-to_div_inv_monoid, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero,
+    HasQuotient-Quotient-coded, Ideal, Int-comm_ring, Int-comm_semiring, Int-semiring,
+    IsCancelMulZero-to_is_right_cancel_mul_zero, IsDomain-to_is_cancel_mul_zero,
+    IsDomain-to_no_zero_divisors, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, Module-IsTorsionFree-to_faithful_smul,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulAction, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-has_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, Pi-Function-has_module,
+    Pi-add_comm_group, Pi-has_add, Pi-has_mul, Prod-add_comm_group, Real-floor_ring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semigroup-to_mul,
+    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_sub_neg_monoid, Subgroup-coded, Subgroup-set_like, Subgroup-set_like-sort,
+    Subgroup-subgroup_class, Subgroup-to_group, SubgroupClass-to_submonoid_class,
+    Submodule-add_comm_group, Submodule-coded, Submodule-has_top, Submodule-set_like,
+    Submodule-set_like-coe, Submodule-set_like-sort, Submonoid-set_like, Submonoid-set_like-sort,
+    Submonoid-submonoid_class, Submonoid-to_monoid, SubmonoidClass-to_one_mem_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, Units,
+    Units-group, abs-ne-zero, algebra_map, distrib_of_semiring, inv-ne-zero, map-mul, map-one,
+    map-zero, mul-eq-zero, mul-eq_right₀, mul-inv_cancel₀, mul-ne-zero, mul-one, mul-smul, mul-zero,
+    mul_assoc, mul_comm, mul_zero_one_class_of_semiring, one-mul, one-ne-zero, one-smul,
+    pow-ne-zero, smul-one-mul, smul-zero, sub-zero, sub_self, zero-add, zero-mul, ℕ↑, ∣◌∣, ◌ˣ, ◌→+*◌
 from mathlib.Prelude.Analysis use
-    EnnReal-comm_semiring, EnnReal-div_inv_monoid, InnerProductSpace-to_normed_space,
-    NnReal-comm_monoid_with_zero, NnReal-comm_semiring, NnReal-no_zero_divisors, NnReal-semifield,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAlgebra-to_algebra, NormedDivisionRing-to_norm_mul_class, NormedField-to_field,
-    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_norm, NormedSpace,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-add_comm_group,
-    Real-div_inv_monoid, Real-field, Real-has_nat_cast, Real-normed_add_comm_group,
-    Real-normed_field, SeminormedAddCommGroup, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, dist-eq-norm, dist-zero_right, mem-ball-zero_iff,
-    norm-neg, norm-sub-le, norm_nonneg, ℂ, ℝ, ℝ≥0, ℝ≥0∞, ℝ≥0∞#, ∞, 𝟘ℝ, 𝟙ℝ, ‖◌‖, ↑ℝ≥0∞◌, ↑ℝ◌
+    Complex-coded, InnerProductSpace-to_normed_space,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedSpace-to_module, RcLike-to_normed_algebra,
+    Real-add_comm_group, Real-add_group, Real-comm_ring, Real-field, Real-has_add, Real-has_le,
+    Real-has_lt, Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_rat_cast, Real-has_sub,
+    Real-has_zero, Real-inner_product_space_real, Real-is_ordered_add_monoid,
+    Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-nontrivial,
+    Real-normed_add_comm_group, Real-normed_field, Real-partial_order, Real-preorder, Real-rc_like,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring, ℝ
 from mathlib.Prelude.Base use
-    Coded, Div, El, Eqᵖ, SMul, Subtype, ap, ap₂, by_em, dec, eqv, fun_ext, iff_by, in_and, in_eq,
-    in_refl, in_true, max, obtain, or_elim, or_inl, or_inr, out_eq, out_false, propext, refl, subst,
-    sym, Π_coded', Ω, ℕ, ℕ#, ℚ_coded, ℤ, ⇓, ∃, ∅, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌,
-    ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, El-prop, SMul, Subtype, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, iff_by, in_all₃,
+    in_and, in_eq, in_refl, law, obtain, or_elim, out_and, out_eq, out_ex, out_false, out_not,
+    propext, refl, subst, sym, Ω, ℕ, ℤ, ↔_mp, ↔_mpr, ↔_refl, ∃, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌,
+    ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Countable, Decidable, DecidableEq, DecidablePred, Equiv-equiv_like-coe, Finite-of_fintype,
-    Finite-to_countable, Injective, LinearOrder-to_partial_order, Mathlib-em, OrderIso-fun_like-coe,
-    OrderTop-to_top, SemilatticeInf-to_partial_order, Set, Subtype-decidable_eq, Subtype-finite,
-    Subtype-fintype, classical_eq, classical_pred, ite, ite-eq_left, ite-eq_left_of_eq-true,
-    ite-eq_right, le-max_iff, le-or-gt, le_of_eq, le_of_lt, le_rfl, le_trans, lt-or-eq_of_le,
-    lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, not-le, set_of, ⊤, ifᶜ◌then◌else◌, if◌then◌else◌,
-    ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌, ⟦◌⟧⟨◌⟩, （◌，◌）, ｛◌｝ˢ
+    Bijectiveᵖ, Equiv-has_trans, Fin-fintype, Finite-of_fintype, Finite-to_countable,
+    HasEquiv-Equivˢ⁰-encodes, Nat-preorder, Not-decidable, Quotient, Quotient-coded, Set,
+    Surjective, Trans-trans, classical, has_equiv_of_setoid, lt_of_le_of_ne, ne_of_gt, set_of, ⊥ₒ,
+    ◌''◌, ◌⁻¹'◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, MeasureSpace,
-    Pi-borel_space, Prod-borel_space, Real-borel_space, Real-measurable_space,
-    second_countable_topology_either_of_right, volume
+    BorelSpace-opens_measurable, ContinuousMul-measurable_mul₂, ContinuousSub-measurable_sub₂,
+    MeasurableSet, Pi-opens_measurable_space, Prod-opens_measurable_space, Real-borel_space,
+    Real-measurable_space, second_countable_topology_either_of_right
 from mathlib.Prelude.Topology use
-    Continuous, EMetricSpace-to_pseudo_emetric_space, IsCompact, Prod-metric_space_max,
-    PseudoEMetricSpace-to_uniform_space,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-second_countable_topology_forall, ball, continuous-const-mul, metric_space_pi,
-    pi_proper_space, prod_proper_space, second_countable_of_proper
-from mathlib.RingTheory.Finiteness.Prod use Module-Finite-prod
+    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space,
+    Real-is_topological_add_group, Real-is_topological_ring, Real-metric_space, Real-proper_space,
+    Real-second_countable_topology, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-second_countable_topology_forall, pi_proper_space, second_countable_of_proper
 from mathlib.RingTheory.FractionalIdeal.Basic use
-    FractionalIdeal, FractionalIdeal-coded, FractionalIdeal-comm_semiring, FractionalIdeal-set_like,
-    FractionalIdeal-set_like-coe
+    FractionalIdeal-coded, FractionalIdeal-comm_semiring
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring, by_semiring
+from mathlib.SolverAdapter.Ring use by_ring
 use mathlib.Tactic.Contrapose.Contrapose
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-from mathlib.Topology.Algebra.Group.Basic use
-    SeparableWeaklyLocallyCompactAddGroup-sigma_compact_space
-from mathlib.Topology.Algebra.MulAction use Prod-continuous_smul
-from mathlib.Topology.Bornology.Constructions use Pi-bornology, Prod-bornology
-use mathlib.Topology.MetricSpace.Algebra.IsBoundedSMul
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Pseudo.Pi use pseudo_metric_space_pi
+from mathlib.Topology.MetricSpace.Polish use polish_space_of_separable_of_completely_metrizable
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+    IsCompletelyMetrizableSpace-of_complete_space_metrizable
+from mathlib.Topology.UniformSpace.Real use Real-complete_space
 from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Algebra where
   pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
+  pub from mathlib.NumberTheory.NumberField.Norm.Algebra use coe-norm_int
   pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
-mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use reindex
-  pub from mathlib.LinearAlgebra.Determinant.Basis use det, det-reindex
-
-mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
-
-  pub mod IsBounded where
-    pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Bornology.IsBounded use measure-lt-top
-
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use proper_space
-  pub from mathlib.Analysis.Complex.Norm.Complex use
-      norm-add-mul-I, norm_real, normed_add_comm_group
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Complex use inner_product_space
-  pub from mathlib.Basic.Complex.Basic.Complex use coded, re-add-im
-  pub from mathlib.LinearAlgebra.Complex.FiniteDimensional.Complex use finite_dimensional_real
-  pub from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul', coe-algebra_map
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Complex.Complex use
-      borel_space, measurable_space
-  pub from mathlib.MeasureTheory.Integral.Gamma.Complex use integral-exp-neg-mul-rpow
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Complex.Complex use
-      measurable_equiv_real_prod, measurable_equiv_real_prod_symm_apply,
-      volume_preserving_equiv-Real-prod
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls.Complex use volume-ball
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul, mul_aux, neg
-
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_sum
-  pub from mathlib.Topology.Continuous.Continuous use comp'
-
-mod Convex where
-  pub from mathlib.Analysis.Complex.Convex.Convex use
-      half_space-im-gt, half_space-im-lt, half_space-re-gt, half_space-re-lt
-  pub from mathlib.Analysis.Convex.Basic.Convex use inter, pi, prod, subadditive_le
-  pub from mathlib.Analysis.Normed.Module.Convex.Convex use ball
-
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-mul, coe-nat_cast, coe-of_nat, coe-pow, has_le, of_nat-lt-top, of_nn_real, of_real,
-      of_real-coe_nn_real, of_real-nat_cast, of_real-of_nat
-  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use of_nn_real-finset_prod
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use coe-div, of_real-div_of_pos
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-lt-top, mul-pos, pow-lt-top, pow-ne-zero
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-eq-zero, of_real-mul, of_real-pow
-
-mod Even where
-  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
-  pub from mathlib.Algebra.Ring.Parity.Even use two-mul
-
-mod Finite where
-  pub from mathlib.Basic.Countable.Defs.Finite use to_countable
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
-
-mod FiniteDimensional where
-  pub from mathlib.LinearAlgebra.Complex.FiniteDimensional.FiniteDimensional use complex_to_real
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional use
-      finite_dimensional_pi, finite_dimensional_pi', finite_dimensional_self
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      add-sum-erase, mul-prod-erase, prod-const, prod-erase-mul, prod-mul_distrib, prod_congr,
-      sum-add_distrib, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum-neg_distrib
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use prod-ite-eq'
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      sum-eq-zero_iff_of_nonneg, sum-le-sum, sum_nonneg
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Card.Finset use card-erase_of_mem
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
-  pub from mathlib.Data.Finset.Erase.Finset use erase, ne_of_mem-erase, not_mem-erase
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup'-le_iff
-  pub from mathlib.Data.Fintype.Card.Finset use card-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-
-mod Fintype where
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_of_card_eq
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use
+      of_fiber_equiv, subtype_equiv_of_subtype, subtype_subtype_equiv_subtype
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, has_trans, symm
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
+      subtype_equiv, subtype_equiv_prop, subtype_equiv_right,
+      subtype_quotient_equiv_quotient_subtype, subtype_subtype_equiv_subtype_exists,
+      subtype_subtype_equiv_subtype_inter
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use
+      Sigma-Equiv-Prod, of_bijective, refl, sigma_congr_right, sigma_equiv_prod_of_equiv, trans
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use
+      prod_congr_left, prod_subtype_fst_equiv_subtype_prod
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sigma_fiber_equiv
 mod FractionalIdeal where
-  pub from mathlib.RingTheory.FractionalIdeal.Basic.FractionalIdeal use
-      coded, coe_to_submodule, comm_semiring, mem-one_iff
-  pub from mathlib.RingTheory.FractionalIdeal.Norm.FractionalIdeal use abs_norm
-
+  pub from mathlib.RingTheory.FractionalIdeal.Basic.FractionalIdeal use mem-coe, mem-coe_ideal
+  unfoldable pub from mathlib.RingTheory.ClassGroup.Basic.FractionalIdeal use mk0
+mod Ideal where
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use dvd-span-singleton
+  pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use abs_norm-span-singleton, abs_norm·
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
+  unfoldable pub from mathlib.RingTheory.Ideal.IsPrincipal.Ideal use
+      Associates-Equiv-IsPrincipal, associates_non_zero_divisors_equiv_is_principal
+  unfoldable pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use abs_norm
 mod Injective where
-  pub from mathlib.Basic.Countable.Defs.Injective use countable
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-
-mod IsClosed where
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use icc
-
-mod Measure where
-  pub from mathlib.MeasureTheory.Constructions.Pi.Measure use
-      pi-pi, pi-sigma_finite, sigma_finite_forall_volume
-  pub from mathlib.MeasureTheory.Group.Measure.Measure use
-      IsAddHaarMeasure-to_is_finite_measure_on_compacts
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.Measure use add_haar-preimage-smul
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use fun_like
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
-      prod-measure_space, prod-prod, volume-eq-prod
-
-  pub mod IsAddHaarMeasure where
-    pub from mathlib.MeasureTheory.Group.Measure.Measure.IsAddHaarMeasure use sigma_finite
-
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use IsCompact-iff_IsClosed-IsBounded
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsBounded-iff, mem-ball
-
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-eq-card-ChooseBasisIndex
-
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use pi
-    pub from mathlib.RingTheory.Finiteness.Prod.Module.Finite use prod
-
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use ChooseBasisIndex
-
+  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, fold
+  pub from mathlib.Data.Set.Image.Injective use ExistsUnique-of_mem-range
+mod Int where
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs
+  pub from mathlib.Base.Int.Int use nat_abs
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+mod Measurable where
+  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Measurable use log
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use mul, sub
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use pi_iff
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use preimage
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use eq-fun
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use diff
+mod MulAction where
+  pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use mem-stabilizer_iff, stabilizer
+  unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use
+      orbit, orbit_rel, self_equiv_sigma_orbits'
+  unfoldable pub from mathlib.GroupTheory.GroupAction.Quotient.MulAction use
+      self_equiv_sigma_orbits_quotient_stabilizer, self_equiv_sigma_orbits_quotient_stabilizer'
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg, of_nat_nonneg
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero, factorial-pos
-
-mod NnReal where
-  pub from mathlib.Analysis.Real.Sqrt.NnReal use sq-sqrt, sqrt
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.NnReal use rpow-mul, rpow-nat_cast, rpow-one
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.NnReal use coe-Real-pi, pi-ne-zero
-  pub from mathlib.Basic.NnReal.Defs.NnReal use
-      abs-eq, coe-max, coe-one, coe-pow, coe_nonneg, to_real
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.NnReal use pi
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero, cast_inj, cast_injᵖ
+  pub from mathlib.Algebra.Order.Ring.Int.Nat use cast-nat_abs
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card, card-prod, card_congr
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
 mod NumberField where
-  pub from mathlib.NumberTheory.NumberField.FractionalIdeal.NumberField use FractionalIdeal-rank
-  pub from mathlib.NumberTheory.NumberField.InfinitePlace.Basic.NumberField use
-      IsPrimitive-element_of_InfinitePlace-lt
+  pub from mathlib.NumberTheory.NumberField.CanonicalEmbedding.Basic.NumberField use
+      mixed_embedding-Injective
 
-mod Pi where
-  pub from mathlib.Algebra.Module.Pi.Pi use Function-has_module
-  pub from mathlib.Analysis.Normed.Module.Basic.Pi use normed_space
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Pi use borel_space
-  pub from mathlib.Topology.Algebra.MulAction.Pi use continuous_smul
+  pub mod Units where
+    pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units use
+        mem-torsion, norm, torsion
+    pub from mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units use
+        basis_unit_lattice, dirichlet_unit_theorem-LogSpace,
+        dirichlet_unit_theorem-log_embedding-eq-zero_iff, dirichlet_unit_theorem-w₀
+    unfoldable pub from mathlib.NumberTheory.NumberField.Units.Basic.NumberField.Units use
+        torsion_order
+    unfoldable pub from mathlib.NumberTheory.NumberField.Units.DirichletTheorem.NumberField.Units use
+        log_embedding, unit_lattice
 
-mod Prod where
-  pub from mathlib.Algebra.Module.Prod.Prod use has_module
-  pub from mathlib.Analysis.Normed.Module.Basic.Prod use normed_space
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Prod use borel_space
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Prod use measurable_space
-  pub from mathlib.Topology.Algebra.MulAction.Prod use continuous_smul
-  pub from mathlib.Base.Data.Prod use coded
-
-mod Rat where
-  pub from mathlib.Algebra.Order.Ring.Unbundled.Rat.Rat use lattice
-  pub from mathlib.Algebra.Ring.Rat.Rat use comm_ring, comm_semiring, semiring
-  pub from mathlib.Batteries.Classes.RatCast.Rat use cast
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-abs
-  pub from mathlib.Data.Rat.Defs.Rat use add_group
-
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-add, exp-sum
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner_product_space_real
-  pub from mathlib.Analysis.MeanInequalities.Real use geom_mean_le_arith_mean
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.Analysis.Real.Sqrt.Real use le-sqrt', lt-sqrt, sq-sqrt
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use
-      gamma, gamma-Nat-eq-factorial, gamma-add-one
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.BohrMollerup.Real use gamma-two
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      rpow-add-one, rpow-le-rpow_iff, rpow-mul, rpow-nat_cast, rpow-neg-one, rpow-one, rpow_nonneg
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos, two-le-pi
-  pub from mathlib.Basic.Real.Basic.Real use
-      div_inv_monoid, has_le, has_nat_cast, has_rat_cast, monoid
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Real use borel_space
-  pub from mathlib.MeasureTheory.Measure.Haar.OfBasis.Real use measure_space
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use
-      locally_finite_volume, volume-Ioo, volume-ball
-  pub from mathlib.Base.Real.Cut.Real use coded
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-zero
-  pub from mathlib.Algebra.Ring.Pi.RingHom use pi_apply
-  unfoldable pub from mathlib.Algebra.Ring.Pi.RingHom use pi
-  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use prod
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use coded, ind, lift, sound
+  pub from mathlib.Data.Quot.Quotient use lift-Surjective
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Image.Set use mem-range_of_mem-image
   pub from mathlib.Data.Set.Operations.Set use
-      mem-image, mem-of_pred, mem-of_pred-eq, mem-pi, mem-preimage, mem-prod, mem-univ, pi, range
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioi, Ioo, mem-Icc, mem-Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+      mem-image_of_mem, mem-of_pred-eq, mem-preimage, mem-range_self, mem-sdiff, mem-sdiff_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, diff, image, inter, wrap
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+mod Setoid where
+  pub from mathlib.Data.Quot.Setoid use ext
+  pub from mathlib.Order.Setoid.Basic.Setoid use lift-Injective_iff_ker-eq_of_le
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use mem-to_add_subgroup, to_add_subgroup
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use zero-mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use mem-map
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipalᵖ
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
 
 mod Subtype where
-  pub from mathlib.Core.Core.Subtype use decidable_eq, ext
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Data.Fintype.EquivFin.Subtype use finite
+  pub from mathlib.Core.Ext.Subtype use ext_iff
   pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+  pub from mathlib.Data.Subtype.Subtype use mk-eq-mk
 
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use mul-zero, mul_congr, pow_congr
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Basic.Units use mul-inv_cancel_right
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val-eq-one
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-  -- The convex body defined by `f`: the set of points `x : E` such that `‖ x w ‖ < f w` for all
-  -- infinite places `w`.
-  abbrev pub mixed_embedding-convex_body_lt :
-      (f : InfinitePlace K → ℝ≥0) → Set (mixed_embedding-MixedSpace K)
-  mixed_embedding-convex_body_lt f =
-      Set.pi Set.univ (λ w. ball 𝟘 (↑ℝ (f w.0))) ×ˢ Set.pi Set.univ λ w. ball 𝟘 (↑ℝ (f w.0))
+-- The action of `(𝓞 K) ˣ` on the mixed space ℝ^r₁ × ℂ^r₂ defined, for `u : (𝓞 K) ˣ`, by
+-- multiplication component by component with `mixed_embedding K u`.
+instance abbrev pub mixed_embedding-unit_smul {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → SMul ((𝓞 K) ˣ) (mixed_embedding-MixedSpace K)
+mixed_embedding-unit_smul K = record {
+  smul = λ u x. ⟦ mixed_embedding K ⟧ (⟦ algebra_map (𝓞 K) K ⟧ u.val) * x;
+}
 
-  pub mixed_embedding-convex_body_lt-mem : (f : InfinitePlace K → ℝ≥0) {x : K}
-      → ⟦ mixed_embedding K ⟧ x ∈ mixed_embedding-convex_body_lt f
-        ↔ ((w : InfinitePlace K) → ⟦ w ⟧ x < ↑ℝ f w)
-  unfolding DFunLike.coe RingHom.prod mixed_embedding
-  mixed_embedding-convex_body_lt-mem f {x} =
-      (λ h w.
-          let m = Set.mem-prod.0 h in
-          or_elim (Mathlib-em (El (InfinitePlace.IsRealᵖ w)))
-            (λ hw.
-              rw (eR (w, hw)) at (mem-ball-zero_iff.0 (Set.mem-pi.0 m.0 (w, hw) (Set.mem-univ _))))
-            λ hw.
-              let c = InfinitePlace.not-IsReal_iff_IsComplex.0 hw in
-              rw (eC (w, c)) at (mem-ball-zero_iff.0 (Set.mem-pi.0 m.1 (w, c) (Set.mem-univ _))),
-        λ h. Set.mem-prod.1 (Set.mem-pi.1 λ w _. mem-ball-zero_iff.1 (rw (eR w) (h w.0)),
-          Set.mem-pi.1 λ w _. mem-ball-zero_iff.1 (rw (eC w) (h w.0))))
-    where
-      eR : (w : Subtype λ (v : InfinitePlace K). InfinitePlace.IsRealᵖ v)
-          → ‖ (⟦ mixed_embedding K ⟧ x).0 w ‖ ≡ ⟦ w.0 ⟧ x
-      eR w =
-          ap (λ z. ‖ z ‖) (RingHom.pi_apply (λ v. InfinitePlace.embedding_of_is_real v.1) x w)
-          ∙ sym (Complex.norm_real _)
-          ∙ ap (λ z. ‖ z ‖) (InfinitePlace.embedding_of_IsReal_apply w.1 x)
-          ∙ InfinitePlace.norm-embedding-eq w.0 x
+pub mixed_embedding-unit_smul-smul {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (u : (𝓞 K) ˣ) (x : mixed_embedding-MixedSpace K)
+    → u • x ≡ ⟦ mixed_embedding K ⟧ (⟦ algebra_map (𝓞 K) K ⟧ u.val) * x
+mixed_embedding-unit_smul-smul K u x = refl
 
-      eC : (w : Subtype λ (v : InfinitePlace K). InfinitePlace.IsComplexᵖ v)
-          → ‖ (⟦ mixed_embedding K ⟧ x).1 w ‖ ≡ ⟦ w.0 ⟧ x
-      eC w =
-          ap (λ z. ‖ z ‖) (RingHom.pi_apply (λ v. InfinitePlace.embedding v.0) x w)
-          ∙ InfinitePlace.norm-embedding-eq w.0 x
+instance abbrev pub mixed_embedding-MixedSpace-mul_action {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → MulAction ((𝓞 K) ˣ) (mixed_embedding-MixedSpace K)
+mixed_embedding-MixedSpace-mul_action K = record {
+  to_semigroup_action = record {
+    to_smul = mixed_embedding-unit_smul K;
+    mul_smul' =
+        unfold Units-computes DFunLike.coe RingOfIntegers SetLike.coe Subsemiring.of_class
+          Subsemiring.subtype ◌∈ᵖ◌ in
+        λ _ _ _.
+          rw (map-mul {M = K} {N = mixed_embedding-MixedSpace K})
+            (in_eq (mul_assoc {G = mixed_embedding-MixedSpace K} _ _ _));
+  };
+  one_smul' =
+      unfold DFunLike.coe RingOfIntegers SetLike.coe Subsemiring.of_class Subsemiring.subtype
+        ◌∈ᵖ◌ in
+      λ _.
+        rw (map-one {M = K} {N = mixed_embedding-MixedSpace K} (mixed_embedding K))
+          (in_eq (simp (one-mul {M = mixed_embedding-MixedSpace K} _)));
+}
 
-  pub mixed_embedding-convex_body_lt-neg-mem :
-      (f : InfinitePlace K → ℝ≥0) (x : mixed_embedding-MixedSpace K)
-      (hx : x ∈ mixed_embedding-convex_body_lt f)
-      → - x ∈ mixed_embedding-convex_body_lt f
-  mixed_embedding-convex_body_lt-neg-mem f x hx =
-      let h = Set.mem-prod.0 hx in
-      Set.mem-prod.1
-        (Set.mem-pi.1 λ i hi. mem-ball-zero_iff.1 (
-            subst (λ z. z < ↑ℝ (f i.0)) (sym (norm-neg (x.0 i)))
-              (mem-ball-zero_iff.0 (Set.mem-pi.0 h.0 i hi))),
-          Set.mem-pi.1 λ i hi. mem-ball-zero_iff.1 (
-            subst (λ z. z < ↑ℝ (f i.0)) (sym (norm-neg (x.1 i)))
-              (mem-ball-zero_iff.0 (Set.mem-pi.0 h.1 i hi))))
+instance abbrev pub mixed_embedding-MixedSpace-smul_zero_class {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄
+    → SMulZeroClass ((𝓞 K) ˣ) (mixed_embedding-MixedSpace K)
+mixed_embedding-MixedSpace-smul_zero_class K = record {
+  to_smul = mixed_embedding-unit_smul K;
+  smul_zero' = unfold law in λ _. in_eq (simp (mul-zero {M₀ = mixed_embedding-MixedSpace K} _));
+}
 
-  pub mixed_embedding-convex_body_lt-Convex :
-      (f : InfinitePlace K → ℝ≥0) → Convex ℝ (mixed_embedding-convex_body_lt f)
-  unfolding Complex.mul DFunLike.coe
-  mixed_embedding-convex_body_lt-Convex f =
-      Convex.prod (Convex.pi λ x _. Convex.ball 𝟘 (↑ℝ (f x.0)))
-        (Convex.pi λ x _. Convex.ball 𝟘 (↑ℝ (f x.0)))
-
-  -- The fudge factor that appears in the formula for the volume of
-  -- `mixed_embedding-convex_body_lt`.
-  abbrev pub mixed_embedding-convex_body_lt_factor : ⦃nfK : NumberField K⦄ → ℝ≥0
-  mixed_embedding-convex_body_lt_factor =
-      # 2 ^ InfinitePlace.nr_real_places K * NnReal.pi ^ InfinitePlace.nr_complex_places K
-
-  pub mixed_embedding-convex_body_lt_factor-ne-zero :
-      ⦃nfK : NumberField K⦄ → mixed_embedding-convex_body_lt_factor ≢ 𝟘
-  mixed_embedding-convex_body_lt_factor-ne-zero =
-      mul-ne-zero (pow-ne-zero _ (OfNat.of_nat-ne-zero 2)) (pow-ne-zero _ NnReal.pi-ne-zero)
-
-  pub mixed_embedding-one-le-convex_body_lt_factor :
-      ⦃nfK : NumberField K⦄ → 𝟙 ≤ mixed_embedding-convex_body_lt_factor
-  unfolding NnReal.mk NnReal.pi ◌≤ᵖ◌
-  mixed_embedding-one-le-convex_body_lt_factor =
-      one-le-mul {a = # 2 ^ InfinitePlace.nr_real_places K}
-        {b = NnReal.pi ^ InfinitePlace.nr_complex_places K}
-        (one-le-pow₀ {M₀ = ℝ≥0} {a = # 2} (one-le-two {α = ℝ≥0}))
-        (dec (one-le-pow₀ {M₀ = ℝ} (le_trans {α = ℝ} (one-le-two {α = ℝ}) Real.two-le-pi)))
-
-  -- The volume of `(mixed_embedding-convex_body_lt K f)` where `mixed_embedding-convex_body_lt K f`
-  -- is the set of points `x` such that `‖ x w ‖ < f w` for all infinite places `w`.
-  pub mixed_embedding-convex_body_lt-volume : (f : InfinitePlace K → ℝ≥0) ⦃nfK : NumberField K⦄
-      → ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_lt f)
-        ≡ ↑ℝ≥0∞ mixed_embedding-convex_body_lt_factor * ↑ℝ≥0∞ (∏ λ w. f w ^ InfinitePlace.mult w)
-  mixed_embedding-convex_body_lt-volume f =
-      Measure.prod-prod
-        ⦃hν = sfinite_of_sigma_finite
-          ⦃sfμ = Measure.pi-sigma_finite ⦃ftι = _⦄ _
-            ⦃sfμ = λ _. Measure.IsAddHaarMeasure.sigma_finite _⦄⦄⦄
-        _ _
-      ∙ ap₂ ◌*◌
-          (Measure.pi-pi ⦃ftι = _⦄ (λ _. volume ⦃i = _⦄)
-              ⦃sfμ = λ _.
-                TypeclassesSFinite.sigma_finite_of_locally_finite
-                  ⦃lfmμ = Real.locally_finite_volume⦄⦄
-              (λ w. ball 𝟘 (↑ℝ f w.0))
-            ∙ Finset.prod_congr refl λ x _. Real.volume-ball 𝟘 (↑ℝ f x.0))
-          (Measure.pi-pi ⦃ftι = _⦄ (λ _. volume ⦃i = _⦄)
-              ⦃sfμ = λ _. Measure.IsAddHaarMeasure.sigma_finite _⦄ (λ w. ball 𝟘 (↑ℝ f w.0))
-            ∙ Finset.prod_congr refl λ x _. Complex.volume-ball 𝟘 (↑ℝ f x.0))
-      ∙ h₂
-      ∙ ap (↑ℝ≥0∞ mixed_embedding-convex_body_lt_factor *◌) h₄
-    where
-      e₁ : (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w)
-          → EnnReal.of_real (# 2 * ↑ℝ f x.0) ≡ # 2 * EnnReal.of_real (↑ℝ f x.0)
-      e₁ x = rw (EnnReal.of_real-mul (Nat.of_nat_nonneg 2), EnnReal.of_real-of_nat 2) refl
-
-      e₃ : (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w)
-          → EnnReal.of_real (↑ℝ f x.0) ≡ ↑ℝ≥0∞ (f x.0 ^ₙ InfinitePlace.mult x.0)
-      e₃ x = rw (InfinitePlace.mult-IsReal x, pow-one {M = ℝ≥0}, EnnReal.of_real-coe_nn_real) refl
-
-      e₄ : (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w)
-          → EnnReal.of_real (↑ℝ f x.0) ^ₙ 2 ≡ ↑ℝ≥0∞ (f x.0 ^ₙ InfinitePlace.mult x.0)
-      e₄ x = rw (InfinitePlace.mult-IsComplex x, EnnReal.coe-pow, EnnReal.of_real-coe_nn_real) refl
-
-      ring₀ : {R : Type 0} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (a p q c : R) (n m : ℕ)
-          → (a ^ₙ n * p) * (q * c ^ₙ m) ≡ (a ^ₙ n * c ^ₙ m) * (p * q)
-      ring₀ a p q c n m = by_semiring (reify terms) tt
-
-      c :
-          ↑ℝ≥0∞ mixed_embedding-convex_body_lt_factor
-          ≡ # 2 ^ₙ InfinitePlace.nr_real_places K
-            * ↑ℝ≥0∞ NnReal.pi ^ₙ InfinitePlace.nr_complex_places K
-      c =
-          EnnReal.coe-mul _ _
-          ∙ Tactic.Ring.mul_congr
-              (EnnReal.coe-pow _ _ ∙ Tactic.Ring.pow_congr (EnnReal.coe-of_nat 2) refl refl)
-              (EnnReal.coe-pow _ _) refl
-
-      h₂ :
-          let instance d₁ = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          let instance d₂ = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          (∏ λ (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w).
-              EnnReal.of_real (# 2 * ↑ℝ f x.0))
-            * (∏ λ (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w).
-                EnnReal.of_real (↑ℝ f x.0) ^ₙ 2 * ↑ℝ≥0∞ NnReal.pi)
-          ≡ ↑ℝ≥0∞ mixed_embedding-convex_body_lt_factor
-            * ((∏ λ (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w).
-                  EnnReal.of_real (↑ℝ f x.0))
-                * ∏ λ (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w).
-                  EnnReal.of_real (↑ℝ f x.0) ^ₙ 2)
-      h₂ =
-          Tactic.Ring.mul_congr
-            (Finset.prod_congr refl (λ x _. e₁ x)
-              ∙ Finset.prod-mul_distrib
-              ∙ Tactic.Ring.mul_congr
-                  (Finset.prod-const (# 2)
-                    ∙ Tactic.Ring.pow_congr refl (Finset.card-univ ⦃ftα = _⦄) refl)
-                  refl refl)
-            (Finset.prod-mul_distrib
-              ∙ Tactic.Ring.mul_congr refl
-                  (Finset.prod-const (↑ℝ≥0∞ NnReal.pi)
-                    ∙ Tactic.Ring.pow_congr refl (Finset.card-univ ⦃ftα = _⦄) refl)
-                  refl)
-            (ring₀ _ _ _ _ _ _ ∙ Tactic.Ring.mul_congr (sym c) refl refl)
-
-      h₄ :
-          let instance d₁ = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          let instance d₂ = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          (∏ λ (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w).
-              EnnReal.of_real (↑ℝ f x.0))
-            * (∏ λ (x : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w).
-                EnnReal.of_real (↑ℝ f x.0) ^ₙ 2)
-          ≡ ↑ℝ≥0∞ (∏ λ w. f w ^ₙ InfinitePlace.mult w)
-      h₄ =
-          Tactic.Ring.mul_congr
-            (Finset.prod_congr refl (λ x _. e₃ x) ∙ sym (EnnReal.of_nn_real-finset_prod _ _))
-            (Finset.prod_congr refl (λ x _. e₄ x) ∙ sym (EnnReal.of_nn_real-finset_prod _ _))
-            (sym (EnnReal.coe-mul _ _))
-          ∙ ap EnnReal.of_nn_real
-              (sym (InfinitePlace.prod-eq-prod-mul-prod λ w. f w ^ₙ InfinitePlace.mult w))
-
-  -- This is a technical result: quite often, we want to impose conditions at all infinite places
-  -- but one and choose the value at the remaining place so that we can apply
-  -- `mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt`.
-  pub mixed_embedding-adjust_f :
-      ⦃nfK : NumberField K⦄ {f : InfinitePlace K → ℝ≥0} {w₁ : InfinitePlace K} (B : ℝ≥0)
-      (hf : (w : InfinitePlace K) → w ≢ w₁ → f w ≢ 𝟘)
-      → ∃ λ (g : InfinitePlace K → ℝ≥0).
-        ((w : InfinitePlace K) → w ≢ w₁ → g w ≡ f w)
-        × ∏ (λ (w : InfinitePlace K). g w ^ InfinitePlace.mult w) ≡ B
-  unfolding InfinitePlace.mult
-  mixed_embedding-adjust_f {f} {w₁} B hf =
-      let instance i = classical_eq {α = InfinitePlace K} in
-      let s = ∏∈ (Finset.erase Finset.univ w₁) λ w. f w ^ InfinitePlace.mult w in
-      let b = B * s ⁻¹ in
-      let v = b ^ ℕ↑ {R = ℝ} (InfinitePlace.mult w₁) ⁻¹ in
-      let m : ℕ↑ (ifᶜ InfinitePlace.IsRealᵖ w₁ then 1 else 2) ≢ 𝟘 =
-        by_em (InfinitePlace.IsReal w₁)
-          (λ h. rw (ite-eq_left h, Nat.cast-one) (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-          λ h. rw (ite-eq_right h) (OfNat.of_nat-ne-zero 2) in
-      ∣ (Function.update f w₁ v, (λ _ hw. Function.update_of_ne hw v f,
-        rw
-          (← Finset.mul-prod-erase Finset.univ
-              (λ w. Function.update f w₁ v w ^ InfinitePlace.mult w) (Finset.mem-univ w₁),
-            Function.update_self w₁ v f,
-            Finset.prod_congr {f = λ w. Function.update f w₁ v w ^ InfinitePlace.mult w}
-              {g = λ w. f w ^ InfinitePlace.mult w} (refl {a = Finset.erase Finset.univ w₁})
-              λ _ hw. rw (Function.update_of_ne (Finset.ne_of_mem-erase hw) v f),
-            ← NnReal.rpow-nat_cast v (InfinitePlace.mult w₁), ← NnReal.rpow-mul,
-            inv-mul_cancel₀ {G₀ = ℝ} {a = ℕ↑ (InfinitePlace.mult w₁)} m, NnReal.rpow-one b,
-            mul_assoc {G = ℝ≥0} B,
-            inv-mul_cancel₀
-              (Finset.prod-ne-zero_iff.1 λ w hw. pow-ne-zero _ (hf w (Finset.ne_of_mem-erase hw))),
-            mul-one B))) ∣₁
-
-  mod _ (f : InfinitePlace K → ℝ≥0)
-      (w₀ : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w) where
-    -- A version of `mixed_embedding-convex_body_lt` with an additional condition at a fixed complex
-    -- place. This is needed to ensure the element constructed is not real, see for example
-    -- `mixed_embedding-exists_primitive_element_lt_of_IsComplex`.
-    abbrev pub mixed_embedding-convex_body_lt' : Set (mixed_embedding-MixedSpace K)
-    mixed_embedding-convex_body_lt' =
-        let instance ifK = classical_eq {α = InfinitePlace K} in
-        Set.pi Set.univ (λ w. ball 𝟘 (↑ℝ (f w.0)))
-        ×ˢ Set.pi Set.univ λ w.
-          if w ≡ᵖ w₀
-          then set_of (λ x. ∣ x.re ∣ <ᵖ 𝟙 ∧ᵖ ∣ x.im ∣ <ᵖ ↑ℝ (f w.0) ^ₙ 2)
-          else ball 𝟘 (↑ℝ (f w.0))
-
-    pub mixed_embedding-convex_body_lt'-mem : {x : K}
-        → ⟦ mixed_embedding K ⟧ x ∈ mixed_embedding-convex_body_lt'
-          ↔ ((w : InfinitePlace K) → w ≢ w₀.0 → ⟦ w ⟧ x < ↑ℝ f w)
-            × (∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ x).re ∣ < 𝟙
-                × ∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ x).im ∣ < ↑ℝ f w₀.0 ^ₙ 2)
-    mixed_embedding-convex_body_lt'-mem {x} =
-        let S = λ (w : InfinitePlace K). set_of λ y. ∣ y.re ∣ <ᵖ 𝟙 ∧ᵖ ∣ y.im ∣ <ᵖ ↑ℝ (f w) ^ₙ 2 in
-        let P =
-          λ (w : Subtype InfinitePlace.IsComplexᵖ) (s : Set ℂ). (⟦ mixed_embedding K ⟧ x).1 w ∈ s in
-        let e₀ =
-          ite-eq_left_of_eq-true (S w₀.0) (ball {α = ℂ} 𝟘 (↑ℝ (f w₀.0)))
-            (propext (λ _. in_true, λ _. in_refl)) in
-        (λ h.
-            let h₁ = Set.mem-pi.0 (Set.mem-prod.0 h).1 in
-            (λ w hne.
-                by_em (InfinitePlace.IsReal w)
-                  (λ hw. rw (nr w hw) at (
-                    mem-ball-zero_iff.0
-                      (Set.mem-pi.0 (Set.mem-prod.0 h).0 (w, hw) (Set.mem-univ _))))
-                  λ hw.
-                    let w' : Subtype InfinitePlace.IsComplexᵖ =
-                      (w, InfinitePlace.not-IsReal_iff_IsComplex.0 hw) in
-                    rw (nc w') at (
-                      mem-ball-zero_iff.0 (
-                        subst (P w') (ite-eq_right (λ e. hne (ap (λ z. z.0) (out_eq e))) {t = S w})
-                          (h₁ w' (Set.mem-univ _)))),
-              let q = subst El Set.mem-of_pred-eq (subst (P w₀) e₀ (h₁ w₀ (Set.mem-univ _))) in
-                cw.0 (q ⬝₀, q ⬝₁)),
-          λ (g₁, g₂).
-            Set.mem-prod.1
-              (Set.mem-pi.1 λ w _.
-                  mem-ball-zero_iff.1
-                    (rw (← nr w.0 w.1) at (g₁ w.0 (InfinitePlace.ne_of_IsReal-IsComplex w.1 w₀.1))),
-                Set.mem-pi.1 λ w _.
-                  by_em (w.0 ≡ w₀.0)
-                    (λ e. rw (← sx w e) (
-                      subst (P w₀) (sym e₀)
-                        (subst El (sym Set.mem-of_pred-eq) (in_and (cw.1 g₂).0 (cw.1 g₂).1))))
-                    λ hne.
-                      subst (P w)
-                        (sym (ite-eq_right (λ e. hne (ap (λ z. z.0) (out_eq e))) {t = S w.0}))
-                        (mem-ball-zero_iff.1 (rw (← nc w) at (g₁ w.0 hne)))))
-      where
-        nr : (w : InfinitePlace K) (hw : InfinitePlace.IsReal w)
-            → ‖ (⟦ mixed_embedding K ⟧ x).0 (w, hw) ‖ ≡ ⟦ w ⟧ x
-        nr w hw =
-            unfold DFunLike.coe RingHom.pi RingHom.prod mixed_embedding in
-            sym (Complex.norm_real (⟦ InfinitePlace.embedding_of_is_real hw ⟧ x))
-            ∙ ap (λ (z : ℂ). ‖ z ‖) (InfinitePlace.embedding_of_IsReal_apply hw x)
-            ∙ InfinitePlace.norm-embedding-eq w x
-
-        nc : (w : Subtype InfinitePlace.IsComplexᵖ) → ‖ (⟦ mixed_embedding K ⟧ x).1 w ‖ ≡ ⟦ w.0 ⟧ x
-        nc w =
-            unfold DFunLike.coe RingHom.pi RingHom.prod mixed_embedding in
-            InfinitePlace.norm-embedding-eq w.0 x
-
-        cw :
-            ((∣ ((⟦ mixed_embedding K ⟧ x).1 w₀).re ∣ < 𝟙)
-              × (∣ ((⟦ mixed_embedding K ⟧ x).1 w₀).im ∣ < ↑ℝ (f w₀.0) ^ₙ 2))
-            ↔ ((∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ x).re ∣ < 𝟙)
-                × (∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ x).im ∣ < ↑ℝ (f w₀.0) ^ₙ 2))
-        cw = unfold DFunLike.coe RingHom.pi RingHom.prod mixed_embedding in Iff.rfl
-
-        sx : (w : Subtype InfinitePlace.IsComplexᵖ) → w.0 ≡ w₀.0 → w₀ ≡ w
-        sx w e =
-            subst (λ z. (hz : El (InfinitePlace.IsComplexᵖ z)) → w₀ ≡ (z, hz)) (sym e) (λ hz. refl)
-              w.1
-
-    pub mixed_embedding-convex_body_lt'-neg-mem :
-        (x : mixed_embedding-MixedSpace K) (hx : x ∈ mixed_embedding-convex_body_lt')
-        → - x ∈ mixed_embedding-convex_body_lt'
-    unfolding Complex.neg Set ◌∈ᵖ◌
-    mixed_embedding-convex_body_lt'-neg-mem x hx =
-        Set.mem-prod.1
-          (Set.mem-pi.1 λ w _. n (Set.mem-pi.0 (Set.mem-prod.0 hx).0 w (Set.mem-univ w)),
-            Set.mem-pi.1 λ w _.
-              k
-                ⦃d = Subtype.decidable_eq
-                  ⦃dα = λ a b. Classical.prop_decidable (Eqᵖ (InfinitePlace K) a b)⦄ w w₀⦄
-                (Set.mem-pi.0 (Set.mem-prod.0 hx).1 w (Set.mem-univ w)) (λ h. simp abs-neg h) n)
-      where
-        n : {E : Type 0} ⦃cE : Coded E⦄ ⦃g : SeminormedAddCommGroup E⦄ {y : E} {r : ℝ}
-            → y ∈ ball {α = E} 𝟘 r
-            → - y ∈ ball {α = E} 𝟘 r
-        n {y} h =
-            Metric.mem-ball.1
-              (rw (dist-zero_right (- y), norm-neg y, ← dist-zero_right y) (Metric.mem-ball.0 h))
-
-        k : {c : Ω} ⦃d : Decidable c⦄ {z : ℂ} {S T : Set ℂ}
-            → z ∈ (if c then S else T)
-            → (z ∈ S → - z ∈ S)
-            → (z ∈ T → - z ∈ T)
-            → - z ∈ (if c then S else T)
-        k {c} h p q =
-            by_em (El c) (λ e. rw (ite-eq_left e) (p (rw (ite-eq_left e) at h)))
-              λ e. rw (ite-eq_right e) (q (rw (ite-eq_right e) at h))
-
-    pub mixed_embedding-convex_body_lt'-Convex : Convex ℝ mixed_embedding-convex_body_lt'
-    unfolding Complex.mul DFunLike.coe Set Set.inter ◌∈ᵖ◌
-    mixed_embedding-convex_body_lt'-Convex = Convex.prod (Convex.pi λ x _. Convex.ball 𝟘 _) (
-        Convex.pi λ x _.
-          let r = ↑ℝ (f x.0) ^ₙ 2 in
-          let eq = Set.ext λ z.
-            (λ h.
-                let a = abs-lt.0 (h ⬝₀) in
-                let b = abs-lt.0 (h ⬝₁) in in_and (in_and a.0 a.1) (in_and b.0 b.1),
-              λ h. in_and (abs-lt.1 (h ⬝₀ ⬝₀, h ⬝₀ ⬝₁)) (abs-lt.1 (h ⬝₁ ⬝₀, h ⬝₁ ⬝₁))) in
-          by_em (x ≡ w₀)
-            (λ h. rw (ite-eq_left (in_eq h) {α = Set ℂ}) (
-              subst (Convex ℝ) (sym eq) (
-                Convex.inter
-                  (Convex.inter (Convex.half_space-re-gt (- 𝟙)) (Convex.half_space-re-lt 𝟙))
-                  (Convex.inter (Convex.half_space-im-gt (- r)) (Convex.half_space-im-lt r)))))
-            λ h. rw (ite-eq_right (λ e. h (dec e)) {α = Set ℂ}) (Convex.ball 𝟘 _))
-
-  mod _ ⦃nfK : NumberField K⦄ where
-    -- The fudge factor that appears in the formula for the volume of
-    -- `mixed_embedding-convex_body_lt'`.
-    abbrev pub mixed_embedding-convex_body_lt'_factor : ℝ≥0
-    mixed_embedding-convex_body_lt'_factor =
-        # 2 ^ (InfinitePlace.nr_real_places K + 2)
-        * NnReal.pi ^ (InfinitePlace.nr_complex_places K - 1)
-
-    pub mixed_embedding-convex_body_lt'_factor-ne-zero : mixed_embedding-convex_body_lt'_factor ≢ 𝟘
-    mixed_embedding-convex_body_lt'_factor-ne-zero =
-        mul-ne-zero (pow-ne-zero _ (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄))
-          (pow-ne-zero _ NnReal.pi-ne-zero)
-
-    pub mixed_embedding-one-le-convex_body_lt'_factor : 𝟙 ≤ mixed_embedding-convex_body_lt'_factor
-    unfolding NnReal.mk NnReal.pi ◌≤ᵖ◌
-    mixed_embedding-one-le-convex_body_lt'_factor =
-        one-le-mul {a = # 2 ^ (InfinitePlace.nr_real_places K + 2)}
-          {b = NnReal.pi ^ (InfinitePlace.nr_complex_places K - 1)}
-          (one-le-pow₀ {M₀ = ℝ≥0} {a = # 2} (one-le-two {α = ℝ≥0}))
-          (dec (one-le-pow₀ {M₀ = ℝ} (le_trans {α = ℝ} (one-le-two {α = ℝ}) Real.two-le-pi)))
-
-  pub mixed_embedding-convex_body_lt'-volume :
-      (f : InfinitePlace K → ℝ≥0) (w₀ : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w)
-      ⦃nfK : NumberField K⦄
-      → ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_lt' f w₀)
-        ≡ ↑ℝ≥0∞ mixed_embedding-convex_body_lt'_factor * ↑ℝ≥0∞ (∏ λ w. f w ^ InfinitePlace.mult w)
-  unfolding Fintype.card
-  mixed_embedding-convex_body_lt'-volume f w₀ =
-      Measure.prod-prod
-        ⦃hν = sfinite_of_sigma_finite
-          ⦃sfμ = Measure.sigma_finite_forall_volume ⦃ftι = _⦄ ⦃msα = λ _. ms_c⦄ ⦃h = λ _. sf_c⦄⦄⦄
-        _ _
-      ∙ ap₂ ◌*◌
-          (volume-pi-pi ⦃ftι = _⦄ ⦃h = λ _. sf_r⦄ _
-            ∙ Finset.prod_congr refl λ w _.
-              Real.volume-ball 𝟘 (↑ℝ f w.0)
-              ∙ EnnReal.of_real-mul zero-le-two
-              ∙ ap₂ ◌*◌ (EnnReal.of_real-of_nat 2) EnnReal.of_real-coe_nn_real)
-          (volume-pi-pi ⦃ftι = _⦄ ⦃msα = λ _. ms_c⦄ ⦃h = λ _. sf_c⦄ _
-            ∙ sym (Finset.prod-erase-mul ⦃dι = classical_eq⦄ _ _ (Finset.mem-univ ⦃ftα = _⦄ w₀))
-            ∙ ap₂ ◌*◌
-                (Finset.prod_congr refl λ w hw.
-                  ap (λ (s : Set ℂ). ⟦ volume {α = ℂ} ⟧ s)
-                    (ite-eq_right (λ e. Finset.ne_of_mem-erase ⦃dα = classical_eq⦄ hw (out_eq e))
-                      {t = set_of λ (x : ℂ). ∣ x.re ∣ <ᵖ 𝟙 ∧ᵖ ∣ x.im ∣ <ᵖ ↑ℝ (f w.0) ^ₙ 2})
-                  ∙ Complex.volume-ball 𝟘 (↑ℝ f w.0)
-                  ∙ ap (λ (x : ℝ≥0∞). x ^ₙ 2 * ↑ℝ≥0∞ NnReal.pi) EnnReal.of_real-coe_nn_real)
-                (ap (λ (s : Set ℂ). ⟦ volume {α = ℂ} ⟧ s)
-                    (ite-eq_left in_refl {e = ball 𝟘 (↑ℝ (f w₀.0))})
-                  ∙ box (f w₀.0)))
-      ∙ ap₂ ◌*◌ hX (ap₂ ◌*◌ hE refl)
-      ∙ alg _ _ _ _ _
-      ∙ sym (ap₂ ◌*◌ hfac hRHS)
-    where
-      ms_c : MeasureSpace ℂ
-      ms_c = measure_space_of_inner_product_space ⦃fdE = Complex.finite_dimensional_real⦄
-
-      alg : {S : Type 0} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (X A B P C : S)
-          → X * A * (B * P * (# 4 * C)) ≡ X * # 2 ^ₙ 2 * P * (A * (B * C))
-      alg X A B P C = by_semiring (reify terms) tt
-
-      four : {S : Type 0} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ (X : S) → # 2 * (# 2 * X) ≡ # 4 * X
-      four X = by_semiring (reify terms) tt
-
-      sf_r : SigmaFinite (volume {α = ℝ})
-      sf_r = TypeclassesSFinite.sigma_finite_of_locally_finite ⦃lfmμ = Real.locally_finite_volume⦄
-
-      sf_c : SigmaFinite (volume {α = ℂ})
-      sf_c =
-          TypeclassesSFinite.sigma_finite_of_locally_finite
-            ⦃lfmμ = TypeclassesFinite.is_locally_finite_measure_of_is_finite_measure_on_compacts⦄
-
-      hX :
-          let instance ifK = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          ∏ (λ (w : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w). # 2 * ↑ℝ≥0∞ f w.0)
-          ≡ # 2 ^ₙ InfinitePlace.nr_real_places K
-            * ∏ λ (w : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w). ↑ℝ≥0∞ f w.0
-      hX =
-          let instance ifK = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          Finset.prod-mul_distrib
-          ∙ ap
-              (λ (x : ℝ≥0∞).
-                x * ∏ λ (w : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w). ↑ℝ≥0∞ f w.0)
-              (Finset.prod-const (# 2))
-
-      hE :
-          let instance ifK' = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          ∏∈
-            (Finset.erase ⦃dα = classical_eq⦄ Finset.univ w₀)
-            (λ w. (↑ℝ≥0∞ f w.0) ^ₙ 2 * ↑ℝ≥0∞ NnReal.pi)
-          ≡ ∏∈ (Finset.erase ⦃dα = classical_eq⦄ Finset.univ w₀) (λ w. (↑ℝ≥0∞ f w.0) ^ₙ 2)
-            * (↑ℝ≥0∞ NnReal.pi) ^ₙ (InfinitePlace.nr_complex_places K - 1)
-      hE =
-          let instance ifK' = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          Finset.prod-mul_distrib
-          ∙ ap
-              (λ (x : ℝ≥0∞).
-                ∏∈ (Finset.erase ⦃dα = classical_eq⦄ Finset.univ w₀) (λ w. (↑ℝ≥0∞ f w.0) ^ₙ 2) * x)
-              (Finset.prod-const _
-                ∙ ap (λ (n : ℕ). (↑ℝ≥0∞ NnReal.pi) ^ₙ n)
-                    (Finset.card-erase_of_mem ⦃dα = classical_eq⦄ (Finset.mem-univ ⦃ftα = _⦄ w₀)))
-
-      hfac :
-          ↑ℝ≥0∞ mixed_embedding-convex_body_lt'_factor
-          ≡ # 2 ^ₙ InfinitePlace.nr_real_places K
-            * # 2 ^ₙ 2
-            * (↑ℝ≥0∞ NnReal.pi) ^ₙ (InfinitePlace.nr_complex_places K - 1)
-      hfac =
-          EnnReal.coe-mul _ _
-          ∙ ap₂ ◌*◌
-              (EnnReal.coe-pow _ _
-                ∙ ap (λ (x : ℝ≥0∞). x ^ₙ (InfinitePlace.nr_real_places K + 2))
-                    (EnnReal.coe-of_nat 2)
-                ∙ pow-add (# 2) (InfinitePlace.nr_real_places K) 2)
-              (EnnReal.coe-pow _ _)
-
-      hRHS :
-          let instance ifK = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          let instance ifK' = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          ↑ℝ≥0∞ (∏ λ w. ◌^◌ (f w) (InfinitePlace.mult w))
-          ≡ ∏ (λ (w : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w). ↑ℝ≥0∞ f w.0)
-            * (∏∈ (Finset.erase ⦃dα = classical_eq⦄ Finset.univ w₀) (λ w. (↑ℝ≥0∞ f w.0) ^ₙ 2)
-                * (↑ℝ≥0∞ f w₀.0) ^ₙ 2)
-      hRHS =
-          let instance ifK = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          let instance ifK' = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          EnnReal.of_nn_real-finset_prod _ _
-          ∙ InfinitePlace.prod-eq-prod-mul-prod _
-          ∙ ap₂ ◌*◌
-              (Finset.prod_congr refl λ w _.
-                ap EnnReal.of_nn_real
-                  (ap (λ (n : ℕ). f w.0 ^ n) (InfinitePlace.mult-IsReal w) ∙ pow-one (f w.0)))
-              (sym (Finset.prod-erase-mul ⦃dι = classical_eq⦄ _ _ (Finset.mem-univ ⦃ftα = _⦄ w₀))
-                ∙ ap₂ ◌*◌
-                    (Finset.prod_congr refl λ w _.
-                      ap (λ (n : ℕ). ↑ℝ≥0∞ (f w.0 ^ n)) (InfinitePlace.mult-IsComplex w)
-                      ∙ EnnReal.coe-pow _ 2)
-                    (ap (λ (n : ℕ). ↑ℝ≥0∞ (f w₀.0 ^ n)) (InfinitePlace.mult-IsComplex w₀)
-                      ∙ EnnReal.coe-pow _ 2))
-
-      box : (B : ℝ≥0)
-          → ⟦ volume {α = ℂ} ⟧ (set_of λ (x : ℂ). ∣ x.re ∣ <ᵖ 𝟙 ∧ᵖ ∣ x.im ∣ <ᵖ (↑ℝ B) ^ₙ 2)
-            ≡ # 4 * (↑ℝ≥0∞ B) ^ₙ 2
-      box B =
-          sym (
-            MeasurePreserving.measure-preimage-equiv
-              (MeasurePreserving.symm Complex.measurable_equiv_real_prod
-                Complex.volume_preserving_equiv-Real-prod)
-              (set_of λ (x : ℂ). ∣ x.re ∣ <ᵖ 𝟙 ∧ᵖ ∣ x.im ∣ <ᵖ (↑ℝ B) ^ₙ 2))
-          ∙ ap (λ (s : Set (ℝ × ℝ)). ⟦ volume {α = ℝ × ℝ} ⟧ s)
-              (Set.ext λ (p : ℝ × ℝ). Iff.trans Set.mem-preimage (
-                subst
-                  (λ (z : ℂ).
-                    z ∈ set_of (λ (x : ℂ). ∣ x.re ∣ <ᵖ 𝟙 ∧ᵖ ∣ x.im ∣ <ᵖ (↑ℝ B) ^ₙ 2)
-                    ↔ p ∈ ◌×ˢ◌ {α = ℝ} (Set.Ioo (- 𝟙) 𝟙) (Set.Ioo (- ((↑ℝ B) ^ₙ 2)) ((↑ℝ B) ^ₙ 2)))
-                  (sym (Complex.measurable_equiv_real_prod_symm_apply p))
-                  (rw Set.mem-of_pred-eq
-                    (λ h.
-                        Set.mem-prod.1
-                          (Set.mem-Ioo.1 (abs-lt.0 (h ⬝₀)), Set.mem-Ioo.1 (abs-lt.0 (h ⬝₁))),
-                      λ h.
-                        in_and (abs-lt.1 (Set.mem-Ioo.0 (Set.mem-prod.0 h).0))
-                          (abs-lt.1 (Set.mem-Ioo.0 (Set.mem-prod.0 h).1))))))
-          ∙ ap
-              (λ (μ : Measure (ℝ × ℝ)).
-                ⟦ μ ⟧ (Set.Ioo (- 𝟙) 𝟙 ×ˢ Set.Ioo (- ((↑ℝ B) ^ₙ 2)) ((↑ℝ B) ^ₙ 2)))
-              (Measure.volume-eq-prod ℝ ℝ)
-          ∙ Measure.prod-prod ⦃hν = sfinite_of_sigma_finite ⦃sfμ = sf_r⦄⦄ _ _
-          ∙ ap₂ ◌*◌
-              (Real.volume-Ioo
-                ∙ ap EnnReal.of_real (sub-neg-eq-add _ _ ∙ one-add-one-eq-two)
-                ∙ EnnReal.of_real-of_nat 2)
-              (Real.volume-Ioo
-                ∙ ap EnnReal.of_real (sub-neg-eq-add _ _ ∙ sym (two-mul _))
-                ∙ EnnReal.of_real-mul zero-le-two
-                ∙ ap₂ ◌*◌ (EnnReal.of_real-of_nat 2) (
-                    EnnReal.of_real-pow (NnReal.coe_nonneg B) 2
-                    ∙ ap (λ (x : ℝ≥0∞). x ^ₙ 2) EnnReal.of_real-coe_nn_real))
-          ∙ four _
+pub mixed_embedding-unit-smul-eq-zero {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (u : (𝓞 K) ˣ) (x : mixed_embedding-MixedSpace K)
+    → u • x ≡ 𝟘 ↔ x ≡ 𝟘
+mixed_embedding-unit-smul-eq-zero {K} u x =
+    (Contrapose.contrapose₁ λ h.
+        obtain (mixed_embedding-exists_norm_at_place-ne-zero_iff.1 h) λ w h.
+          mixed_embedding-exists_norm_at_place-ne-zero_iff.0 (
+            ∣ (w,
+              λ z.
+                let p : ⟦ mixed_embedding-norm_at_place w ⟧
+                      (⟦ mixed_embedding K ⟧ (⟦ algebra_map (𝓞 K) K ⟧ u.val))
+                    ≢ 𝟘 =
+                  λ e. Units.ne-zero u (
+                    (FaithfulSMul.algebra_map-eq-zero_iff (𝓞 K) K).0
+                      ((map-eq-zero w).0 (sym (mixed_embedding-norm_at_place_apply w _) ∙ e))) in
+                mul-ne-zero p h (
+                  sym (
+                    ap (λ y. ⟦ mixed_embedding-norm_at_place w ⟧ y)
+                      (mixed_embedding-unit_smul-smul K u x)
+                    ∙ map-mul (mixed_embedding-norm_at_place w)
+                        (⟦ mixed_embedding K ⟧ (⟦ algebra_map (𝓞 K) K ⟧ u.val)) x)
+                  ∙ z)) ∣₁),
+      λ h. rw h (smul-zero u))
 
 mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
-  -- The function that sends `x : mixed_embedding-MixedSpace K` to
-  -- `∑ (λ w. ‖ x.0 w ‖) + # 2 * ∑ λ w. ‖ x.1 w ‖`. It defines a norm and it is used to define
-  -- `mixed_embedding-convex_body_sum`.
-  abbrev pub mixed_embedding-convex_body_sum_fun : (x : mixed_embedding-MixedSpace K) → ℝ
-  mixed_embedding-convex_body_sum_fun x =
-      ∑ λ (w : InfinitePlace K). ℕ↑ (InfinitePlace.mult w) * ⟦ mixed_embedding-norm_at_place w ⟧ x
+  pub mixed_embedding-unit-smul-eq_iff_mul-eq : {x y : 𝓞 K} {u : (𝓞 K) ˣ}
+      → u • ⟦ mixed_embedding K ⟧ (RingOfIntegers.val x)
+          ≡ ⟦ mixed_embedding K ⟧ (RingOfIntegers.val y)
+        ↔ u.val * x ≡ y
+  mixed_embedding-unit-smul-eq_iff_mul-eq {x} {u} =
+      (λ p.
+          RingOfIntegers.ext_iff.1
+            ((Injective.eq_iff (NumberField.mixed_embedding-Injective K)).0 (sym E ∙ p)),
+        λ q. E ∙ ap (λ z. ⟦ mixed_embedding K ⟧ (RingOfIntegers.val z)) q)
+    where
+      E :
+          u • ⟦ mixed_embedding K ⟧ (RingOfIntegers.val x)
+          ≡ ⟦ mixed_embedding K ⟧ (RingOfIntegers.val (u.val * x))
+      E =
+          mixed_embedding-unit_smul-smul K u (⟦ mixed_embedding K ⟧ (RingOfIntegers.val x))
+          ∙ sym (map-mul (mixed_embedding K) _ _)
+          ∙ ap (λ z. ⟦ mixed_embedding K ⟧ z) (sym (map-mul (algebra_map (𝓞 K) K) u.val x))
 
-  pub mixed_embedding-convex_body_sum_fun_apply : (x : mixed_embedding-MixedSpace K)
-      → mixed_embedding-convex_body_sum_fun x
-        ≡ ∑ λ (w : InfinitePlace K).
-          ℕ↑ (InfinitePlace.mult w) * ⟦ mixed_embedding-norm_at_place w ⟧ x
-  mixed_embedding-convex_body_sum_fun_apply x = refl
+  pub mixed_embedding-norm-unit-smul : (u : (𝓞 K) ˣ) (x : mixed_embedding-MixedSpace K)
+      → ⟦ mixed_embedding-norm {K = K} ⟧ (u • x) ≡ ⟦ mixed_embedding-norm {K = K} ⟧ x
+  mixed_embedding-norm-unit-smul u x =
+      ap (λ z. ⟦ mixed_embedding-norm {K = K} ⟧ z) (mixed_embedding-unit_smul-smul K u x)
+      ∙ map-mul mixed_embedding-norm _ x
+      ∙ ap (λ r. r * ⟦ mixed_embedding-norm {K = K} ⟧ x) (mixed_embedding-norm-unit u)
+      ∙ one-mul _
 
-  pub mixed_embedding-convex_body_sum_fun_apply' : (x : mixed_embedding-MixedSpace K)
-      → mixed_embedding-convex_body_sum_fun x
-        ≡ ∑ (λ (w : Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w). ‖ x.0 w ‖)
-          + # 2 * ∑ λ (w : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w). ‖ x.1 w ‖
-  mixed_embedding-convex_body_sum_fun_apply' x =
-      let instance ifK = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-      let instance ifK' = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-      rw InfinitePlace.sum-eq-sum-add-sum (
-        ap₂ ◌+◌
-          (ap (λ g. ∑ g)
-            (fun_ext λ y.
-              ap (λ n. ℕ↑ n * ⟦ mixed_embedding-norm_at_place y.0 ⟧ x) (InfinitePlace.mult-IsReal y)
-              ∙ ap (◌* ⟦ mixed_embedding-norm_at_place y.0 ⟧ x) Nat.cast-one
-              ∙ one-mul _
-              ∙ mixed_embedding-norm_at_place_apply_of_IsReal y.1 x))
-          (ap (λ g. ∑ g)
-              (fun_ext λ y.
-                ap (λ n. ℕ↑ n * ⟦ mixed_embedding-norm_at_place y.0 ⟧ x)
-                  (InfinitePlace.mult-IsComplex y)
-                ∙ ap (ℕ↑ 2 *◌) (mixed_embedding-norm_at_place_apply_of_IsComplex y.1 x))
-            ∙ sym (Finset.mul-sum _ _ _)))
+  -- The map from the mixed space to `NumberField.Units.dirichlet_unit_theorem-LogSpace K` defined
+  -- in such way that: 1) it factors the map `NumberField.Units.log_embedding`, see
+  -- `mixed_embedding-log_map-eq-log_embedding`; 2) it is constant on the sets {c • x | c ∈ ℝ, c ≠
+  -- 0} if the norm of x is nonzero, see `mixed_embedding-log_map-Real-smul`.
+  unfoldable pub mixed_embedding-log_map :
+      (x : mixed_embedding-MixedSpace K) → NumberField.Units.dirichlet_unit_theorem-LogSpace K
+  mixed_embedding-log_map x w =
+      ℕ↑ (InfinitePlace.mult w.0)
+      * (Real.log (⟦ mixed_embedding-norm_at_place w.0 ⟧ x)
+          - Real.log (⟦ mixed_embedding-norm {K = K} ⟧ x) * (ℕ↑ (finrank ℚ K)) ⁻¹)
 
-  pub mixed_embedding-convex_body_sum_fun_nonneg :
-      (x : mixed_embedding-MixedSpace K) → 𝟘 ≤ mixed_embedding-convex_body_sum_fun x
-  mixed_embedding-convex_body_sum_fun_nonneg x = Finset.sum_nonneg λ w _.
-      mul_nonneg (le_of_lt (Nat.cast-pos.1 InfinitePlace.mult-pos))
-        (mixed_embedding-norm_at_place_nonneg w x)
+  pub mixed_embedding-log_map_apply :
+      (x : mixed_embedding-MixedSpace K)
+      (w : Subtype λ (w : InfinitePlace K). w ≢ᵖ NumberField.Units.dirichlet_unit_theorem-w₀)
+      → mixed_embedding-log_map x w
+        ≡ ℕ↑ (InfinitePlace.mult w.0)
+          * (Real.log (⟦ mixed_embedding-norm_at_place w.0 ⟧ x)
+              - Real.log (⟦ mixed_embedding-norm {K = K} ⟧ x) * (ℕ↑ (finrank ℚ K)) ⁻¹)
+  unfolding mixed_embedding-log_map
+  mixed_embedding-log_map_apply x w = refl
 
-  pub mixed_embedding-convex_body_sum_fun-neg : (x : mixed_embedding-MixedSpace K)
-      → mixed_embedding-convex_body_sum_fun (- x) ≡ mixed_embedding-convex_body_sum_fun x
-  mixed_embedding-convex_body_sum_fun-neg x =
-      Finset.sum_congr refl
-        λ w _. ap (λ t. ℕ↑ (InfinitePlace.mult w) * t) (mixed_embedding-norm_at_place-neg w x)
+  pub mixed_embedding-log_map-zero : mixed_embedding-log_map 𝟘 ≡ 𝟘
+  unfolding mixed_embedding-log_map
+  mixed_embedding-log_map-zero = fun_ext λ w.
+      ap (λ r. ℕ↑ (InfinitePlace.mult w.0) * r)
+        (ap₂ (λ s t. Real.log s - Real.log t * ℕ↑ (finrank ℚ K) ⁻¹)
+            (map-zero (mixed_embedding-norm_at_place w.0)) (map-zero mixed_embedding-norm)
+          ∙ ap (λ r. r - r * ℕ↑ (finrank ℚ K) ⁻¹) Real.log-zero
+          ∙ ap (λ r. 𝟘 - r) (zero-mul _)
+          ∙ sub_self 𝟘)
+      ∙ mul-zero _
 
-  pub mixed_embedding-convex_body_sum_fun-add-le : (x y : mixed_embedding-MixedSpace K)
-      → mixed_embedding-convex_body_sum_fun (x + y)
-        ≤ mixed_embedding-convex_body_sum_fun x + mixed_embedding-convex_body_sum_fun y
-  mixed_embedding-convex_body_sum_fun-add-le x y =
-      subst (λ z. mixed_embedding-convex_body_sum_fun (x + y) ≤ z) Finset.sum-add_distrib
-        (Finset.sum-le-sum λ w _.
-          subst (λ z. ℕ↑ (InfinitePlace.mult w) * ⟦ mixed_embedding-norm_at_place w ⟧ (x + y) ≤ z)
-            (mul-add _ _ _)
-            (mul-le-mul_of_nonneg_left (mixed_embedding-norm_at_place-add-le w x y)
-              (le_of_lt (Nat.cast-pos.1 InfinitePlace.mult-pos))))
+  pub mixed_embedding-log_map-one : mixed_embedding-log_map 𝟙 ≡ 𝟘
+  unfolding mixed_embedding-log_map
+  mixed_embedding-log_map-one = fun_ext λ w.
+      ap (λ r. ℕ↑ (InfinitePlace.mult w.0) * r)
+        (ap₂ (λ s t. Real.log s - Real.log t * ℕ↑ (finrank ℚ K) ⁻¹)
+            (map-one (mixed_embedding-norm_at_place w.0)) (map-one mixed_embedding-norm)
+          ∙ ap (λ r. r - r * ℕ↑ (finrank ℚ K) ⁻¹) Real.log-one
+          ∙ ap (λ r. 𝟘 - r) (zero-mul _)
+          ∙ sub_self 𝟘)
+      ∙ mul-zero _
 
-  pub mixed_embedding-convex_body_sum_fun-smul : (c : ℝ) (x : mixed_embedding-MixedSpace K)
-      → mixed_embedding-convex_body_sum_fun (c • x) ≡ ∣ c ∣ * mixed_embedding-convex_body_sum_fun x
-  mixed_embedding-convex_body_sum_fun-smul c x =
-      Finset.sum_congr refl (λ w _.
-        ap (ℕ↑ (InfinitePlace.mult w) *◌) (mixed_embedding-norm_at_place-smul w x c)
-        ∙ sym (mul_assoc _ _ _)
-        ∙ ap (◌* ⟦ mixed_embedding-norm_at_place w ⟧ x) (mul_comm _ _)
-        ∙ mul_assoc _ _ _)
-      ∙ sym (Finset.mul-sum _ _ _)
+  pub mixed_embedding-log_map-mul :
+      {x y : mixed_embedding-MixedSpace K} (hx : ⟦ mixed_embedding-norm {K = K} ⟧ x ≢ 𝟘)
+      (hy : ⟦ mixed_embedding-norm {K = K} ⟧ y ≢ 𝟘)
+      → mixed_embedding-log_map (x * y) ≡ mixed_embedding-log_map x + mixed_embedding-log_map y
+  mixed_embedding-log_map-mul {x} {y} hx hy = fun_ext λ w.
+      rw (mixed_embedding-log_map_apply (x * y) w, mixed_embedding-log_map_apply x w,
+          mixed_embedding-log_map_apply y w, map-mul (mixed_embedding-norm_at_place w.0) x y,
+          map-mul mixed_embedding-norm x y,
+          Real.log-mul (mixed_embedding-norm-ne-zero_iff.0 hx w.0)
+            (mixed_embedding-norm-ne-zero_iff.0 hy w.0),
+          Real.log-mul hx hy)
+        (by_ring (reify terms) tt)
 
-  pub mixed_embedding-convex_body_sum_fun-eq-zero_iff :
-      (x : mixed_embedding-MixedSpace K) → mixed_embedding-convex_body_sum_fun x ≡ 𝟘 ↔ x ≡ 𝟘
-  mixed_embedding-convex_body_sum_fun-eq-zero_iff x =
-      Iff.trans
-        (Finset.sum-eq-zero_iff_of_nonneg λ w _.
-          mul_nonneg (le_of_lt (Nat.cast-pos.1 InfinitePlace.mult-pos))
-            (mixed_embedding-norm_at_place_nonneg w x))
-        (Iff.trans
-          (λ h w.
-              or_elim (mul-eq-zero.0 (h w (Finset.mem-univ w)))
-                (λ e. absurd (InfinitePlace.mult-ne-zero (Nat.cast-eq-zero.0 e))) λ e. e,
-            λ h w _. rw (h w) (Tactic.Ring.mul-zero _))
-          mixed_embedding-forall_norm_at_place-eq-zero_iff)
+  pub mixed_embedding-log_map_apply_of_norm-eq-one :
+      {x : mixed_embedding-MixedSpace K} (hx : ⟦ mixed_embedding-norm {K = K} ⟧ x ≡ 𝟙)
+      (w : Subtype λ (w : InfinitePlace K). w ≢ᵖ NumberField.Units.dirichlet_unit_theorem-w₀)
+      → mixed_embedding-log_map x w
+        ≡ ℕ↑ (InfinitePlace.mult w.0) * Real.log (⟦ mixed_embedding-norm_at_place w.0 ⟧ x)
+  mixed_embedding-log_map_apply_of_norm-eq-one {x} hx w =
+      rw
+        (mixed_embedding-log_map_apply x w, hx, Real.log-one, zero-mul {M₀ = ℝ} _, sub-zero {G = ℝ})
 
-  mixed_embedding-convex_body_sum_fun-eq-zero_iffᵖ :
-      (x : mixed_embedding-MixedSpace K) → mixed_embedding-convex_body_sum_fun x ≡ᵖ 𝟘 ≡ x ≡ᵖ 𝟘
-  mixed_embedding-convex_body_sum_fun-eq-zero_iffᵖ x =
-      eqv (mixed_embedding-convex_body_sum_fun-eq-zero_iff x)
+  pub mixed_embedding-log_map-eq-log_embedding : (u : (𝓞 K) ˣ)
+      → mixed_embedding-log_map (⟦ mixed_embedding K ⟧ (⟦ algebra_map (𝓞 K) K ⟧ u.val))
+        ≡ ⟦ NumberField.Units.log_embedding K ⟧ (Additive.of_mul· u)
+  unfolding Additive.coded DFunLike.coe InfinitePlace.coded NumberField.Units.log_embedding
+      mixed_embedding-log_map
+  mixed_embedding-log_map-eq-log_embedding u = fun_ext λ w. rw (mixed_embedding-norm_at_place_apply,
+      mixed_embedding-norm-eq-norm, NumberField.Units.norm K u, Rat.cast-one {α = ℝ}, Real.log-one,
+      zero-mul {M₀ = ℝ}, sub-zero {G = ℝ})
 
-  pub mixed_embedding-norm-le-convex_body_sum_fun :
-      (x : mixed_embedding-MixedSpace K) → ‖ x ‖ ≤ mixed_embedding-convex_body_sum_fun x
-  mixed_embedding-norm-le-convex_body_sum_fun x =
-      let instance i = classical_eq {α = InfinitePlace K} in
-      le_trans (le_of_eq (mixed_embedding-norm-eq-sup'-norm_at_place x)) (
-        (Finset.sup'-le_iff Finset.univ-Nonempty _).1 λ w h. rw (← Finset.add-sum-erase _ _ h) (
-          le-add_of_le_of_nonneg
-            (le-mul_of_one-le_left (mixed_embedding-norm_at_place_nonneg w x)
-              InfinitePlace.one-le-mult)
-            (Finset.sum_nonneg λ v _.
-              mul_nonneg (le_of_lt (Nat.cast-pos.1 InfinitePlace.mult-pos))
-                (mixed_embedding-norm_at_place_nonneg v x))))
+  pub mixed_embedding-log_map-unit-smul :
+      {x : mixed_embedding-MixedSpace K} (u : (𝓞 K) ˣ) (hx : ⟦ mixed_embedding-norm {K = K} ⟧ x ≢ 𝟘)
+      → mixed_embedding-log_map (u • x)
+        ≡ ⟦ NumberField.Units.log_embedding K ⟧ (Additive.of_mul· u) + mixed_embedding-log_map x
+  mixed_embedding-log_map-unit-smul u hx =
+      rw
+        (mixed_embedding-log_map-mul
+            (subst (λ a. a ≢ 𝟘) (sym (mixed_embedding-norm-unit u))
+              (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+            hx,
+          mixed_embedding-log_map-eq-log_embedding)
+
+  pub mixed_embedding-log_map-torsion-smul :
+      (x : mixed_embedding-MixedSpace K) {ζ : (𝓞 K) ˣ} (hζ : ζ ∈ NumberField.Units.torsion K)
+      → mixed_embedding-log_map (ζ • x) ≡ mixed_embedding-log_map x
+  unfolding Cut.one mixed_embedding-log_map
+  mixed_embedding-log_map-torsion-smul x {ζ} hζ = fun_ext λ w.
+      rw (map-mul {N = ℝ} (mixed_embedding-norm_at_place w.0) _ x,
+        map-mul {N = ℝ} (mixed_embedding-norm {K = K}) _ x, mixed_embedding-norm-eq-norm,
+        NumberField.Units.norm K ζ, one-mul {M = ℝ} _, mixed_embedding-norm_at_place_apply,
+        (NumberField.Units.mem-torsion K).0 hζ w.0, one-mul {M = ℝ} _)
+
+  pub mixed_embedding-log_map_real : (c : ℝ) → mixed_embedding-log_map (c • 𝟙) ≡ 𝟘
+  mixed_embedding-log_map_real c = fun_ext λ x.
+      mixed_embedding-log_map_apply (c • 𝟙) x
+      ∙ k _ _ _ (∣ c ∣) (finrank ℚ K) (Nat.cast-ne-zero.1 (ne_of_gt Module.finrank-pos))
+          (mixed_embedding-norm_at_place-smul x.0 𝟙 c
+            ∙ ap (λ y. ∣ c ∣ * y) (map-one (mixed_embedding-norm_at_place x.0)))
+          (mixed_embedding-norm-smul c 𝟙
+            ∙ ap (λ y. ∣ c ∣ ^ finrank ℚ K * y) (map-one mixed_embedding-norm))
+    where
+      k : (m u v a : ℝ) (n : ℕ)
+          → ℕ↑ {R = ℝ} n ≢ 𝟘
+          → u ≡ a * 𝟙
+          → v ≡ a ^ n * 𝟙
+          → m * (Real.log u - Real.log v * (ℕ↑ n) ⁻¹) ≡ 𝟘
+      k m u v a n hn hu hv = rw (hu, hv, mul-one a, mul-one (a ^ n), Real.log-pow a n,
+          mul_comm (ℕ↑ n) (Real.log a), mul_assoc (Real.log a), mul-inv_cancel₀ hn,
+          mul-one (Real.log a), sub_self (Real.log a), mul-zero m)
+
+  pub mixed_embedding-log_map-Real-smul :
+      {x : mixed_embedding-MixedSpace K} (hx : ⟦ mixed_embedding-norm {K = K} ⟧ x ≢ 𝟘) {c : ℝ}
+      (hc : c ≢ 𝟘)
+      → mixed_embedding-log_map (c • x) ≡ mixed_embedding-log_map x
+  mixed_embedding-log_map-Real-smul {x} hx {c} hc =
+      let h : ⟦ mixed_embedding-norm {K = K} ⟧ (c • 𝟙) ≢ 𝟘 =
+        rw
+          (mixed_embedding-norm-smul c 𝟙, map-one (mixed_embedding-norm {K = K}), mul-one {M = ℝ} _)
+          (pow-ne-zero _ (abs-ne-zero.1 hc)) in
+      rw (← smul-one-mul c x, mixed_embedding-log_map-mul h hx, mixed_embedding-log_map_real,
+        zero-add {M = NumberField.Units.dirichlet_unit_theorem-LogSpace K})
+
+  pub mixed_embedding-log_map-eq_of_norm_at_place-eq :
+      {x y : mixed_embedding-MixedSpace K}
+      (h : (w : InfinitePlace K)
+        → ⟦ mixed_embedding-norm_at_place w ⟧ x ≡ ⟦ mixed_embedding-norm_at_place w ⟧ y)
+      → mixed_embedding-log_map x ≡ mixed_embedding-log_map y
+  mixed_embedding-log_map-eq_of_norm_at_place-eq {x} {y} h = fun_ext λ w.
+      rw (mixed_embedding-log_map_apply x w, mixed_embedding-log_map_apply y w, h w.0,
+        mixed_embedding-norm-eq_of_norm_at_place-eq h)
 
 mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
-  pub mixed_embedding-convex_body_sum_fun-Continuous :
-      Continuous (mixed_embedding-convex_body_sum_fun {K = K})
-  mixed_embedding-convex_body_sum_fun-Continuous =
-      Continuous.finset_sum Finset.univ λ i _.
-        Continuous.comp' (continuous-const-mul _) (mixed_embedding-Continuous-norm_at_place i)
+  -- The fundamental cone is a cone in the mixed space, i.e. a subset fixed by multiplication by a
+  -- nonzero real number, see `mixed_embedding-fundamental_cone-smul-mem_of_mem`, that is also a
+  -- fundamental domain for the action of `(𝓞 K) ˣ` modulo torsion, see
+  -- `mixed_embedding-fundamental_cone-exists_unit-smul-mem` and
+  -- `mixed_embedding-fundamental_cone-torsion-smul-mem_of_mem`.
+  unfoldable pub mixed_embedding-fundamental_cone : Set (mixed_embedding-MixedSpace K)
+  mixed_embedding-fundamental_cone =
+      let instance infK =
+        Subtype.fintype (λ (w : InfinitePlace K). w ≢ᵖ NumberField.Units.dirichlet_unit_theorem-w₀)
+          ⦃dp = λ a.
+            let instance ia = classical {p = a ≡ᵖ NumberField.Units.dirichlet_unit_theorem-w₀} in
+            Not.decidable⦄ in
+      mixed_embedding-log_map
+        ⁻¹' ZSpan.fundamental_domain (
+            Basis.of_zlattice_basis ℝ (NumberField.Units.unit_lattice K)
+              (NumberField.Units.basis_unit_lattice K))
+      ∖ set_of λ x. ⟦ mixed_embedding-norm {K = K} ⟧ x ≡ᵖ 𝟘
 
-  -- The convex body equal to the set of points `x : mixed_embedding-MixedSpace K` such that ∑_{w
-  -- real} ‖x w‖ + 2 ∑_{w complex} ‖x w‖ ≤ B.
-  abbrev pub mixed_embedding-convex_body_sum : (B : ℝ) → Set (mixed_embedding-MixedSpace K)
-  mixed_embedding-convex_body_sum B = set_of λ x. mixed_embedding-convex_body_sum_fun x ≤ᵖ B
+  pub mixed_embedding-MeasurableSet-fundamental_cone :
+      MeasurableSet mixed_embedding-fundamental_cone
+  unfolding mixed_embedding-fundamental_cone mixed_embedding-log_map
+  mixed_embedding-MeasurableSet-fundamental_cone =
+      let instance p = polish_space_of_separable_of_completely_metrizable {α = ℝ} in
+      MeasurableSet.diff
+        (MeasurableSet.preimage (ZSpan.fundamental_domain-MeasurableSet ⦃gE = _⦄ ⦃nE = _⦄ _) (
+          Measurable.pi_iff.1 λ w. Measurable.mul Measurable.const (
+            Measurable.sub
+              (Measurable.log (Continuous.measurable (mixed_embedding-Continuous-norm_at_place _)))
+              (Measurable.mul
+                (Measurable.log (Continuous.measurable (mixed_embedding-Continuous-norm K)))
+                Measurable.const))))
+        (MeasurableSet.eq-fun (Continuous.measurable (mixed_embedding-Continuous-norm K))
+          Measurable.const)
 
-  pub mixed_embedding-convex_body_sum-volume-eq-zero_of_le-zero : {B : ℝ} (hB : B ≤ 𝟘ℝ)
-      → ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_sum B) ≡ 𝟘
-  unfolding Set ◌∈ᵖ◌
-  mixed_embedding-convex_body_sum-volume-eq-zero_of_le-zero {B} hB =
-      or_elim (lt-or-eq_of_le hB) (m1 _) (m2 _)
+  -- The intersection between the fundamental cone and the `mixed_embedding-integer_lattice`.
+  unfoldable pub mixed_embedding-fundamental_cone-integer_set : Set (mixed_embedding-MixedSpace K)
+  mixed_embedding-fundamental_cone-integer_set =
+      mixed_embedding-fundamental_cone ∩ ⟦ mixed_embedding-integer_lattice K ⟧
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
+  pub mixed_embedding-fundamental_cone-norm-pos_of_mem :
+      {x : mixed_embedding-MixedSpace K} (hx : x ∈ mixed_embedding-fundamental_cone K)
+      → 𝟘 < ⟦ mixed_embedding-norm {K = K} ⟧ x
+  unfolding Set.Unwrapᵖ Set.diff mixed_embedding-fundamental_cone ◌∈ᵖ◌ ◌∧ᵖ◌
+  mixed_embedding-fundamental_cone-norm-pos_of_mem {x} hx =
+      lt_of_le_of_ne (mixed_embedding-norm_nonneg x)
+        (Ne.symm λ e. out_false ((out_and hx).1 ⬝ in_eq e))
+
+  pub mixed_embedding-fundamental_cone-norm_at_place-pos_of_mem :
+      {x : mixed_embedding-MixedSpace K} (hx : x ∈ mixed_embedding-fundamental_cone K)
+      (w : InfinitePlace K)
+      → 𝟘 < ⟦ mixed_embedding-norm_at_place w ⟧ x
+  mixed_embedding-fundamental_cone-norm_at_place-pos_of_mem {x} hx w =
+      lt_of_le_of_ne (mixed_embedding-norm_at_place_nonneg w x) (
+        Ne.symm (
+          mixed_embedding-norm-ne-zero_iff.0
+            (ne_of_gt (mixed_embedding-fundamental_cone-norm-pos_of_mem hx)) w))
+
+  pub mixed_embedding-fundamental_cone-mem_of_norm_at_place-eq :
+      {x y : mixed_embedding-MixedSpace K} (hx : x ∈ mixed_embedding-fundamental_cone K)
+      (hy : (w : InfinitePlace K)
+        → ⟦ mixed_embedding-norm_at_place w ⟧ y ≡ ⟦ mixed_embedding-norm_at_place w ⟧ x)
+      → y ∈ mixed_embedding-fundamental_cone K
+  unfolding Set Set.diff mixed_embedding-fundamental_cone ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-mem_of_norm_at_place-eq hx hy =
+      in_and (grind only (mixed_embedding-log_map-eq_of_norm_at_place-eq hy, hx ⬝₀))
+        (rw (mixed_embedding-norm-eq_of_norm_at_place-eq hy) (hx ⬝₁))
+
+  pub mixed_embedding-fundamental_cone-smul-mem_of_mem :
+      {x : mixed_embedding-MixedSpace K} {c : ℝ} (hx : x ∈ mixed_embedding-fundamental_cone K)
+      (hc : c ≢ 𝟘)
+      → c • x ∈ mixed_embedding-fundamental_cone K
+  unfolding mixed_embedding-fundamental_cone
+  mixed_embedding-fundamental_cone-smul-mem_of_mem {x} {c} hx hc =
+      let h = (Set.mem-sdiff x).0 hx in
+      let hn : ⟦ mixed_embedding-norm {K = K} ⟧ x ≢ 𝟘 =
+        λ e. h.1 (rw Set.mem-of_pred-eq (in_eq e)) in
+      (Set.mem-sdiff (c • x)).1 (pre (mixed_embedding-log_map-Real-smul hn hc) h.0,
+        λ m.
+          or_elim
+            (mul-eq-zero.0
+              (sym (mixed_embedding-norm-smul c x) ∙ out_eq (rw Set.mem-of_pred-eq at m)))
+            (pow-ne-zero _ (abs-ne-zero.1 hc)) hn)
     where
-      e1 : B < 𝟘 → mixed_embedding-convex_body_sum B ≡ ∅
-      e1 h = Set.ext λ x.
-          (λ hx. absurd (Linarith.lt_irrefl (
-                lt_of_le_of_lt (mixed_embedding-convex_body_sum_fun_nonneg x)
-                  (lt_of_le_of_lt hx h))),
-            λ e. absurd (out_false e))
+      pre : {α β : Type ℓ} ⦃cα : Coded α⦄ ⦃cβ : Coded β⦄ {f : α → β} {s : Set β} {a b : α}
+          → f a ≡ f b
+          → b ∈ f ⁻¹' s
+          → a ∈ f ⁻¹' s
+      pre {s} e h = Set.mem-preimage.1 (subst (λ y. El (◌∈ᵖ◌ y s)) (sym e) (Set.mem-preimage.0 h))
 
-      e2 : B ≡ 𝟘 → mixed_embedding-convex_body_sum B ≡ ｛ 𝟘 ｝ˢ
-      e2 h = Set.ext λ x. iff_by (
-          rw (Set.mem-singleton_iffᵖ, h, ← mixed_embedding-convex_body_sum_fun-eq-zero_iffᵖ x)
-            (Le.le-ge_iff_eq'ᵖ (mixed_embedding-convex_body_sum_fun_nonneg x)))
-
-      m1 :
-          ⦃m : MeasurableSpace (mixed_embedding-MixedSpace K)⦄
-          (μ : Measure (mixed_embedding-MixedSpace K) ⦃msα = m⦄)
-          → B < 𝟘
-          → ⟦ μ ⟧ (mixed_embedding-convex_body_sum B) ≡ 𝟘
-      m1 μ h = ap (λ s. ⟦ μ ⟧ s) (e1 h) ∙ measure-empty
-
-      m2 :
-          ⦃m : MeasurableSpace (mixed_embedding-MixedSpace K)⦄
-          (μ : Measure (mixed_embedding-MixedSpace K) ⦃msα = m⦄) ⦃ns : NullSingletonClass μ⦄
-          → B ≡ 𝟘
-          → ⟦ μ ⟧ (mixed_embedding-convex_body_sum B) ≡ 𝟘
-      m2 ⦃m⦄ μ h = ap (λ s. ⟦ μ ⟧ s) (e2 h) ∙ measure-singleton ⦃m0 = m⦄ 𝟘
-
-  pub mixed_embedding-convex_body_sum-mem : (B : ℝ) {x : K}
-      → ⟦ mixed_embedding K ⟧ x ∈ mixed_embedding-convex_body_sum B
-        ↔ ∑ (λ (w : InfinitePlace K). ℕ↑ (InfinitePlace.mult w) * ⟦ (⇓ w).0 ⟧ x) ≤ B
-  mixed_embedding-convex_body_sum-mem B =
-      unfold DFunLike.coe Set ◌∈ᵖ◌ in simp mixed_embedding-norm_at_place_apply Iff.rfl
-
-  pub mixed_embedding-convex_body_sum-neg-mem :
-      (B : ℝ) {x : mixed_embedding-MixedSpace K} (hx : x ∈ mixed_embedding-convex_body_sum B)
-      → - x ∈ mixed_embedding-convex_body_sum B
-  mixed_embedding-convex_body_sum-neg-mem B {x} hx =
-      Set.mem-of_pred.1 (rw (mixed_embedding-convex_body_sum_fun-neg x) (Set.mem-of_pred.0 hx))
-
-  pub mixed_embedding-convex_body_sum-Convex :
-      (B : ℝ) → Convex ℝ (mixed_embedding-convex_body_sum B)
-  mixed_embedding-convex_body_sum-Convex B =
-      Convex.subadditive_le ⦃smul𝕜E = _⦄ mixed_embedding-convex_body_sum_fun-add-le
-        (λ c x h.
-          le_of_eq (rw (mixed_embedding-convex_body_sum_fun-smul c x, abs-eq_self.1 h) refl))
-        B
-
-  pub mixed_embedding-convex_body_sum-IsBounded :
-      (B : ℝ) → Bornology.IsBounded (mixed_embedding-convex_body_sum B)
-  unfolding Set ◌∈ᵖ◌
-  mixed_embedding-convex_body_sum-IsBounded B =
-      let instance i = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-      let instance j = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-      Metric.IsBounded-iff.1 (
-        ∣ (B + B,
-          λ x hx y hy. rw (dist-eq-norm x y) (
-            le_trans (norm-sub-le x y) (
-              add-le-add (le_trans (mixed_embedding-norm-le-convex_body_sum_fun x) (dec hx))
-                (le_trans (mixed_embedding-norm-le-convex_body_sum_fun y) (dec hy))))) ∣₁)
-
-  pub mixed_embedding-convex_body_sum-IsCompact :
-      (B : ℝ) → IsCompact (mixed_embedding-convex_body_sum B)
-  mixed_embedding-convex_body_sum-IsCompact B =
-      let instance d₁ = classical_pred {α = InfinitePlace K} {p = InfinitePlace.IsRealᵖ} in
-      let instance d₂ = classical_pred {α = InfinitePlace K} {p = InfinitePlace.IsComplexᵖ} in
-      (Metric.IsCompact-iff_IsClosed-IsBounded).1
-        (rw eq (IsClosed.preimage mixed_embedding-convex_body_sum_fun-Continuous IsClosed.icc),
-          mixed_embedding-convex_body_sum-IsBounded B)
-    where
-      eq : mixed_embedding-convex_body_sum B ≡ mixed_embedding-convex_body_sum_fun ⁻¹' Set.Icc 𝟘 B
-      eq = Set.ext λ x.
-          (λ h. Set.mem-preimage.1 (
-              (Set.mem-Icc).1 (mixed_embedding-convex_body_sum_fun_nonneg x, unfold Set ◌∈ᵖ◌ in h)),
-            λ h.
-              unfold Set ◌∈ᵖ◌ in
-              ((Set.mem-Icc).0 (
-                (Set.mem-preimage {f = mixed_embedding-convex_body_sum_fun} {s = Set.Icc 𝟘 B}).0
-                  h)).1)
-
-  -- The fudge factor that appears in the formula for the volume of
-  -- `mixed_embedding-convex_body_sum`.
-  abbrev pub mixed_embedding-convex_body_sum_factor : ℝ≥0
-  mixed_embedding-convex_body_sum_factor =
-      # 2 ^ InfinitePlace.nr_real_places K
-      * (NnReal.pi / # 2) ^ InfinitePlace.nr_complex_places K
-      / ℕ↑ ((finrank ℚ K) !)
-
-  pub mixed_embedding-convex_body_sum_factor-ne-zero : mixed_embedding-convex_body_sum_factor ≢ 𝟘
-  mixed_embedding-convex_body_sum_factor-ne-zero =
-      div-ne-zero
-        (mul-ne-zero (pow-ne-zero _ (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)) (
-          pow-ne-zero _
-            (div-ne-zero NnReal.pi-ne-zero (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄))))
-        (Nat.cast-ne-zero.1 (Nat.factorial-ne-zero _))
-
-  pub mixed_embedding-convex_body_sum-volume : (B : ℝ)
-      → ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_sum B)
-        ≡ ↑ℝ≥0∞ mixed_embedding-convex_body_sum_factor * EnnReal.of_real B ^ finrank ℚ K
-  mixed_embedding-convex_body_sum-volume B =
-      or_elim (le-or-gt B 𝟘)
-        (λ hB.
-          mixed_embedding-convex_body_sum-volume-eq-zero_of_le-zero hB
-          ∙ sym (
-              ap (λ (z : ℝ≥0∞). ↑ℝ≥0∞ mixed_embedding-convex_body_sum_factor * z ^ finrank ℚ K)
-                (EnnReal.of_real-eq-zero.1 hB)
-              ∙ ap (↑ℝ≥0∞ mixed_embedding-convex_body_sum_factor *◌)
-                  (zero-pow {M₀ = ℝ≥0∞} (ne_of_gt (Module.finrank-pos {R = ℚ} {M = K})))
-              ∙ mul-zero {M₀ = ℝ≥0∞} _))
-        λ hB.
-          let instance ifK = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-          let instance ifK' = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-          let mC =
-            measure_space_of_inner_product_space {E = ℂ} ⦃fdE = Complex.finite_dimensional_real⦄
-              ⦃borelE = Complex.borel_space⦄ in
-          let instance sR : SigmaFinite Real.measure_space.volume =
-            TypeclassesSFinite.sigma_finite_of_locally_finite
-              ⦃lfmμ = TypeclassesFinite.is_locally_finite_measure_of_is_finite_measure_on_compacts⦄ in
-          let instance sC : SigmaFinite mC.volume =
-            TypeclassesSFinite.sigma_finite_of_locally_finite ⦃sctα = second_countable_of_proper⦄
-              ⦃lfmμ = TypeclassesFinite.is_locally_finite_measure_of_is_finite_measure_on_compacts⦄ in
-          let bs : BorelSpace (mixed_embedding-MixedSpace K) = Prod.borel_space in
-          let fd =
-            Module.Finite.prod ⦃modRM = _⦄ ⦃modRN = _⦄
-              ⦃hN = Module.Finite.pi
-                ⦃modRM = λ _. Complex.inner_product_space.to_normed_space.to_module⦄
-                ⦃h = λ _. Complex.finite_dimensional_real⦄⦄ in
-          let cs =
-            Prod.continuous_smul ⦃smulMX = _⦄ ⦃smulMY = _⦄
-              ⦃csmMX = Pi.continuous_smul ⦃smulMγ = _⦄
-                ⦃csmMγ = λ i.
-                  IsBoundedSMul.continuous_smul ⦃bsmαβ = NormedSpace.to_is_bounded_smul⦄⦄⦄
-              ⦃csmMY = Pi.continuous_smul ⦃smulMγ = _⦄
-                ⦃csmMγ = λ i.
-                  IsBoundedSMul.continuous_smul ⦃smulαβ = _⦄
-                    ⦃bsmαβ = NormedSpace.to_is_bounded_smul⦄⦄⦄ in
-          let g = mixed_embedding-convex_body_sum_fun {K = K} in
-          let gn = mixed_embedding-convex_body_sum_fun-neg {K = K} in
-          let ga = mixed_embedding-convex_body_sum_fun-add-le {K = K} in
-          let h1 = (mixed_embedding-convex_body_sum_fun-eq-zero_iff {K = K} 𝟘).1 refl in
-          let h4 = λ (x : mixed_embedding-MixedSpace K).
-            (mixed_embedding-convex_body_sum_fun-eq-zero_iff x).0 in
-          hbr2 ⦃m = _⦄ _ _ _
-            (Measure.add_haar-preimage-smul ⦃borelE = bs⦄ ⦃fdE = fd⦄ _ (inv-ne-zero (ne_of_gt hB))
-              (mixed_embedding-convex_body_sum 𝟙))
-            (λ x. hpair _ _ refl (fun_ext λ i. unfold DFunLike.coe in hcs (B ⁻¹) (x.1 i))) hB
-          ∙ ap₂ ◌*◌ (hpowi hB _ _ (mixed_embedding-finrank K)) (
-              wrap _
-                (λ h5.
-                  hgen _ _ _ _ _ _
-                    (measure-le-eq-lt ⦃modE = _⦄ ⦃fdE = fd⦄ ⦃borelE = bs⦄ ⦃csmE = cs⦄ _ {g = g} h1
-                        gn ga h4 h5 𝟙
-                      ∙ measure-lt-one-eq-integral-div-gamma ⦃modE = _⦄ ⦃fdE = fd⦄ ⦃borelE = bs⦄
-                          ⦃csmE = cs⦄ _ {g = g} h1 gn ga h4 h5
-                          (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
-                    (ap (integral ⦃gG = _⦄ {msα = _} _) (
-                        fun_ext λ (x : mixed_embedding-MixedSpace K).
-                          ap (λ z. Real.exp (- z))
-                            (Real.rpow-one _ ∙ mixed_embedding-convex_body_sum_fun_apply' x)
-                          ∙ ap Real.exp (
-                              neg-add {α = ℝ} _ _
-                              ∙ ap₂ ◌+◌ (sym (Finset.sum-neg_distrib {G = ℝ} _))
-                                  (sym (neg-mul {α = ℝ} _ _) ∙ Finset.mul-sum {R = ℝ} _ _ _))
-                          ∙ Real.exp-add _ _
-                          ∙ ap₂ ◌*◌ (Real.exp-sum _ _) (Real.exp-sum _ _))
-                      ∙ integral-prod-mul ⦃msα = _⦄ ⦃msβ = _⦄ {L = ℝ}
-                          (λ (x : Subtype (InfinitePlace.IsRealᵖ {K = K}) → ℝ).
-                            ∏ λ w. Real.exp (- ‖ x w ‖))
-                          (λ (y : Subtype (InfinitePlace.IsComplexᵖ {K = K}) → ℂ).
-                            ∏ λ w. Real.exp (- # 2 * ‖ y w ‖))
-                      ∙ ap₂ ◌*◌
-                          (integral-Fintype-prod-volume-eq-pow {𝕜 = ℝ}
-                              (λ (x : ℝ). Real.exp (- ‖ x ‖)) ⦃msE = Real.measure_space⦄
-                            ∙ ap (◌^ InfinitePlace.nr_real_places K) (
-                                ap (integral ⦃gG = _⦄ {msα = _} _)
-                                  (fun_ext λ (x : ℝ). ap (λ z. Real.exp (- z)) (Real.norm-eq-abs x))
-                                ∙ integral-comp-abs {f = λ x. Real.exp (- x)}
-                                ∙ ap (# 2 *◌) (
-                                    ap (λ (f : ℝ → ℝ). ∫∈ ⦃msα = Real.measure_space⦄ (Set.Ioi 𝟘) f)
-                                      (fun_ext
-                                        λ x. ap (λ z. Real.exp (- z)) (sym (Real.rpow-one x)))
-                                    ∙ integral-exp-neg-rpow (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-                                    ∙ ap (λ s. Real.gamma (s + 𝟙)) (div-one 𝟙)
-                                    ∙ ap Real.gamma one-add-one-eq-two
-                                    ∙ Real.gamma-two)
-                                ∙ mul-one {M = ℝ} _))
-                          (integral-Fintype-prod-volume-eq-pow {𝕜 = ℝ}
-                              (λ (x : ℂ). Real.exp (- # 2 * ‖ x ‖)) ⦃msE = mC⦄
-                            ∙ ap (◌^ InfinitePlace.nr_complex_places K) (
-                                ap (integral ⦃gG = _⦄ {msα = _} _) (
-                                  fun_ext λ (x : ℂ).
-                                    ap (λ z. Real.exp (- # 2 * z)) (sym (Real.rpow-one (‖ x ‖))))
-                                ∙ Complex.integral-exp-neg-mul-rpow {p = 𝟙} le_rfl t2
-                                ∙ hCv _ _ (div-one _) (div-one _))))
-                    (ap (λ (n : ℕ). ℕ↑ n / 𝟙 + 𝟙) (mixed_embedding-finrank K)
-                      ∙ ap (◌+ 𝟙) (div-one _))
-                    λ a b. refl)
-                λ r x. hpair _ _ refl (fun_ext λ i. unfold DFunLike.coe in hcs r (x.1 i)))
-          ∙ mul_comm {G = ℝ≥0∞} _ _
-    where
-      t2 : 𝟘 < #⟨ ℝ ⟩ 2
-      t2 = zero-lt-two ⦃h = NeZero.char_zero_one⦄
-
-      n2 : #⟨ ℝ ⟩ 2 ≢ 𝟘
-      n2 = two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄
-
-      e2 : - #⟨ ℝ ⟩ 2 + 𝟙 ≡ - 𝟙
-      e2 = by_ring (reify terms) tt
-
-      hmem : (y : mixed_embedding-MixedSpace K)
-          → (y ∈ᵖ mixed_embedding-convex_body_sum 𝟙) ≡ (mixed_embedding-convex_body_sum_fun y ≤ᵖ 𝟙)
-      hmem y = unfold Set ◌∈ᵖ◌ in refl
-
-      hle : (x : mixed_embedding-MixedSpace K)
-          → 𝟘 < B
-          → (mixed_embedding-convex_body_sum_fun x ≤ᵖ B)
-            ≡ (mixed_embedding-convex_body_sum_fun (B ⁻¹ • x) ≤ᵖ 𝟙)
-      hle x hB =
-          propext
-            let S = mixed_embedding-convex_body_sum_fun x in
-              let e : mixed_embedding-convex_body_sum_fun (B ⁻¹ • x) ≡ B ⁻¹ * S =
-                mixed_embedding-convex_body_sum_fun-smul (B ⁻¹) x
-                ∙ ap (◌* S) (abs-inv B ∙ ap (λ z. z ⁻¹) (abs-eq_self.1 (le_of_lt hB))) in
-              subst (λ (t : ℝ). S ≤ B ↔ t ≤ 𝟙) (sym e)
-                (Iff.symm (
-                  subst (λ (t : ℝ). B ⁻¹ * S ≤ 𝟙 ↔ S ≤ t) (mul-one B)
-                    (inv-mul-le_iff₀ {G₀ = ℝ} {a = 𝟙} {b = S} hB)))
-
-      hpair : (a b : mixed_embedding-MixedSpace K) → a.0 ≡ b.0 → a.1 ≡ b.1 → a ≡ b
-      hpair a b p q = ap₂ （◌，◌） p q
-
-      hbr2 :
-          ⦃m : MeasurableSpace (mixed_embedding-MixedSpace K)⦄
-          (μ : Measure (mixed_embedding-MixedSpace K) ⦃msα = m⦄)
-          (f : mixed_embedding-MixedSpace K → mixed_embedding-MixedSpace K) (P : ℝ≥0∞)
-          → ⟦ μ ⟧ (f ⁻¹' mixed_embedding-convex_body_sum 𝟙) ≡ P
-          → ((x : mixed_embedding-MixedSpace K) → f x ≡ B ⁻¹ • x)
-          → 𝟘 < B
-          → ⟦ μ ⟧ (mixed_embedding-convex_body_sum B) ≡ P
-      hbr2 μ f P e p hB =
-          ap (λ s. ⟦ μ ⟧ s)
-            (ap set_of (fun_ext λ x. hle x hB ∙ sym (hmem (B ⁻¹ • x)))
-              ∙ ap (◌⁻¹' mixed_embedding-convex_body_sum 𝟙) (sym (fun_ext p)))
-          ∙ e
-
-      hpowi :
-          𝟘 < B → (n m : ℕ) → n ≡ m → EnnReal.of_real (∣ (B ⁻¹ ^ n) ⁻¹ ∣) ≡ EnnReal.of_real B ^ m
-      hpowi hB n m e =
-          ap (λ (w : ℝ). EnnReal.of_real (∣ w ∣))
-            (sym (inv-pow (B ⁻¹) n)
-              ∙ ap (λ (w : ℝ). w ^ n)
-                  (out_eq (GroupWithZero.to_division_monoid-inv-inv {G₀ = ℝ} B)))
-          ∙ ap EnnReal.of_real (abs-eq_self.1 (le_of_lt (pow-pos hB n)))
-          ∙ EnnReal.of_real-pow (le_of_lt hB) n
-          ∙ ap (λ k. EnnReal.of_real B ^ k) e
-
-      hCv : (a c : ℝ)
-          → a ≡ - #⟨ ℝ ⟩ 2
-          → c ≡ #⟨ ℝ ⟩ 2
-          → π * #⟨ ℝ ⟩ 2 ^ a * Real.gamma (c + 𝟙) ≡ π / #⟨ ℝ ⟩ 2
-      hCv a c ha hc =
-          ap₂ (λ (u v : ℝ). π * #⟨ ℝ ⟩ 2 ^ u * Real.gamma (v + 𝟙)) ha hc
-          ∙ ap (λ z. π * #⟨ ℝ ⟩ 2 ^ (- #⟨ ℝ ⟩ 2) * z)
-              (Real.gamma-add-one n2 ∙ ap (# 2 *◌) Real.gamma-two ∙ mul-one {M = ℝ} _)
-          ∙ mul_assoc {G = ℝ} _ _ _
-          ∙ ap (π *◌)
-              (sym (Real.rpow-add-one n2 _) ∙ ap (λ (z : ℝ). #⟨ ℝ ⟩ 2 ^ z) e2 ∙ Real.rpow-neg-one _)
-          ∙ sym (div-eq-mul-inv {G = ℝ} _ _)
-
-      hgen : (i : Div ℝ) (z s : ℝ) (r c n : ℕ) {v : ℝ≥0∞}
-          → v ≡ EnnReal.of_real (◌/◌ ⦃i = i⦄ z (Real.gamma s))
-          → z ≡ # 2 ^ r * (π / # 2) ^ c
-          → s ≡ ℕ↑ n + 𝟙
-          → ((a b : ℝ) → ◌/◌ ⦃i = i⦄ a b ≡ a / b)
-          → v ≡ ↑ℝ≥0∞ (# 2 ^ r * (NnReal.pi / # 2) ^ c / ℕ↑ (n !))
-      hgen i z s r c n e hz hs hi =
-          e
-          ∙ ap EnnReal.of_real
-              (hi z _ ∙ ap₂ ◌/◌ hz (ap Real.gamma hs ∙ Real.gamma-Nat-eq-factorial n))
-          ∙ EnnReal.of_real-div_of_pos ((Nat.cast-pos {α = ℝ}).1 (Nat.factorial-pos n))
-          ∙ ap₂ ◌/◌
-              (EnnReal.of_real-mul (le_of_lt (pow-pos t2 r))
-                ∙ ap₂ ◌*◌
-                    (EnnReal.of_real-pow (zero-le-two {α = ℝ}) r
-                      ∙ ap (λ (w : ℝ≥0∞). w ^ r) (EnnReal.of_real-of_nat 2))
-                    (EnnReal.of_real-pow (le_of_lt (div-pos Real.pi-pos t2)) c
-                      ∙ ap (λ (w : ℝ≥0∞). w ^ c)
-                          (EnnReal.of_real-div_of_pos t2
-                            ∙ ap₂ ◌/◌
-                                (ap EnnReal.of_real (sym NnReal.coe-Real-pi)
-                                  ∙ EnnReal.of_real-coe_nn_real)
-                                (EnnReal.of_real-of_nat 2))))
-              (EnnReal.of_real-nat_cast (n !))
-          ∙ sym (
-              EnnReal.coe-div ((Nat.cast-ne-zero {R = ℝ≥0}).1 (Nat.factorial-ne-zero n))
-              ∙ ap₂ ◌/◌
-                  (EnnReal.coe-mul _ _
-                    ∙ ap₂ ◌*◌
-                        (EnnReal.coe-pow _ r ∙ ap (λ (w : ℝ≥0∞). w ^ r) (EnnReal.coe-of_nat 2))
-                        (EnnReal.coe-pow _ c
-                          ∙ ap (λ (w : ℝ≥0∞). w ^ c)
-                              (EnnReal.coe-div
-                                  (two-ne-zero {α = ℝ≥0} ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)
-                                ∙ ap (↑ℝ≥0∞ NnReal.pi /◌) (EnnReal.coe-of_nat 2))))
-                  (EnnReal.coe-nat_cast (n !)))
-
-      hcs : (r : ℝ) (z : ℂ) → ⟦ algebra_map ℝ ℂ ⟧ r * z ≡ r • z
-      hcs r z = ap (λ (g : ℝ → ℂ). g r * z) Complex.coe-algebra_map ∙ sym Complex.Real-smul'
-
-      wrap : {X : Type 0} (s : ℝ → mixed_embedding-MixedSpace K → mixed_embedding-MixedSpace K)
-          → (((r : ℝ) (x : mixed_embedding-MixedSpace K)
-                → mixed_embedding-convex_body_sum_fun (s r x)
-                  ≤ ∣ r ∣ * mixed_embedding-convex_body_sum_fun x)
-              → X)
-          → ((r : ℝ) (x : mixed_embedding-MixedSpace K) → s r x ≡ r • x)
-          → X
-      wrap s k p = k λ r x. rw (p r x) (le_of_eq (mixed_embedding-convex_body_sum_fun-smul r x))
-
-  -- The bound that appears in **Minkowski Convex Body theorem**, see
-  -- `exists_ne-zero-mem-lattice_of_measure-mul-two-pow-lt-measure`. See
-  -- `mixed_embedding-volume-fundamental_domain-lattice_basis` for the computation of the volume of
-  -- the fundamental domain of the lattice basis of K.
-  unfoldable pub mixed_embedding-minkowski_bound : (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ) → ℝ≥0∞
-  mixed_embedding-minkowski_bound I =
-      let instance d₁ = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-      let instance d₂ = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-      let instance s₃ =
-        measure_space_of_inner_product_space ⦃cE = Complex.coded⦄
-          ⦃fdE = Complex.finite_dimensional_real⦄ in
-      let n₁ = Complex.inner_product_space.to_normed_space in
-      ⟦ volume {α = mixed_embedding-MixedSpace K}
-          ⦃i = Measure.prod-measure_space ⦃msα = MeasureSpace.pi ⦃msα = λ _. Real.measure_space⦄⦄
-            ⦃msβ = MeasureSpace.pi ⦃msα = λ _. s₃⦄⦄⦄ ⟧
-        (ZSpan.fundamental_domain
-          ⦃nKE = Prod.normed_space
-            ⦃n𝕜E = Pi.normed_space ⦃n𝕜E = λ _. Real.inner_product_space_real.to_normed_space⦄⦄
-            ⦃n𝕜F = Pi.normed_space ⦃n𝕜E = λ _. n₁⦄⦄⦄
-          (mixed_embedding-fractional_ideal_lattice_basis K I))
-      * ℝ≥0∞# 2
-        ^ₙ finrank ℝ (mixed_embedding-MixedSpace K)
-            ⦃modRM = Prod.has_module ⦃modRM = Pi.Function-has_module _ ℝ ℝ⦄
-              ⦃modRN = Pi.Function-has_module _ ℝ ℂ ⦃modαβ = n₁.to_module⦄⦄⦄
-
-  pub mixed_embedding-volume-fundamental_domain-fractional_ideal_lattice_basis :
-      (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ)
-      → let instance fintype₂ =
-          Subtype.fintype (InfinitePlace.IsRealᵖ {K = K}) ⦃dp = classical_pred⦄ in
-        let instance fintype₃ =
-          Subtype.fintype (InfinitePlace.IsComplexᵖ {K = K}) ⦃dp = classical_pred⦄ in
-        ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧
-          (ZSpan.fundamental_domain (mixed_embedding-fractional_ideal_lattice_basis K I))
-        ≡ EnnReal.of_real (ℚ↑ (⟦ FractionalIdeal.abs_norm {R = 𝓞 K} {K = K} ⟧ I.val))
-          * ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧
-              (ZSpan.fundamental_domain (mixed_embedding-lattice_basis K))
-  mixed_embedding-volume-fundamental_domain-fractional_ideal_lattice_basis I =
-      let s = Equiv.symm e in
-      let b = mixed_embedding-lattice_basis K in
-      ZSpan.measure-fundamental_domain ⦃gE = _⦄ ⦃nE = _⦄
-        (mixed_embedding-fractional_ideal_lattice_basis K I) _ (Basis.reindex ⦃modRM = _⦄ b s)
-      ∙ ap₂ ◌*◌
-          (ap (λ v. EnnReal.of_real (abs v)) (Basis.det-reindex ⦃modRM = _⦄ _ _ _)
-            ∙ ap (λ v. EnnReal.of_real (abs (⟦ Basis.det ⦃modRM = _⦄ b ⟧ (v ∘ ⟦ s ⟧))))
-                (fun_ext (mixed_embedding-fractional_ideal_lattice_basis_apply K I))
-            ∙ ap EnnReal.of_real (mixed_embedding-det-basis_of_fractional_ideal-eq-norm K I s))
-          (ap (DFunLike.coe _) (ZSpan.fundamental_domain-reindex ⦃gE = _⦄ ⦃nKE = _⦄ b s))
-    where
-      e :
-          Module.Free.ChooseBasisIndex ℤ (↥ (FractionalIdeal.coe_to_submodule I.val))
-          ≃ Module.Free.ChooseBasisIndex ℤ (RingOfIntegers K)
-      e = Fintype.equiv_of_card_eq (in_eq (
-            sym (Module.finrank-eq-card-ChooseBasisIndex ℤ _)
-            ∙ NumberField.FractionalIdeal-rank K I
-            ∙ Module.finrank-eq-card-ChooseBasisIndex ℤ _))
-
-  pub mixed_embedding-minkowski_bound-pos :
-      (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ) → 𝟘 < mixed_embedding-minkowski_bound I
-  unfolding mixed_embedding-minkowski_bound
-  mixed_embedding-minkowski_bound-pos I =
-      EnnReal.mul-pos
-        (ZSpan.measure-fundamental_domain-ne-zero ⦃gE = _⦄ ⦃nE = _⦄
-          (mixed_embedding-fractional_ideal_lattice_basis K I))
-        (EnnReal.pow-ne-zero (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄) _)
-
-  -- Let `I` be a fractional ideal of `K`. Assume that `f : InfinitePlace K → ℝ≥0` is such that
-  -- `mixed_embedding-minkowski_bound K I < volume (mixed_embedding-convex_body_lt K f)` where
-  -- `mixed_embedding-convex_body_lt K f` is the set of points `x` such that `‖ x w ‖ < f w` for all
-  -- infinite places `w` (see `mixed_embedding-convex_body_lt-volume` for the computation of this
-  -- volume), then there exists a nonzero algebraic number `a` in `I` such that `w a < f w` for all
-  -- infinite places `w`.
-  pub mixed_embedding-exists_ne-zero-mem_ideal_lt :
-      {f : InfinitePlace K → ℝ≥0} (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ)
-      (h : mixed_embedding-minkowski_bound I
-        < ⟦ volume {α = mixed_embedding-MixedSpace K}
-              ⦃i = Measure.prod-measure_space
-                ⦃msα = MeasureSpace.pi
-                  ⦃ftι = Subtype.fintype
-                    (λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w)
-                    ⦃dp = classical_pred⦄⦄⦄
-                ⦃msβ = MeasureSpace.pi
-                  ⦃ftι = Subtype.fintype
-                    (λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w)
-                    ⦃dp = classical_pred⦄⦄⦄⦄ ⟧
-            (mixed_embedding-convex_body_lt K f))
-      → ∃ λ (a : K). a ∈ I.val × (a ≢ 𝟘 × ((w : InfinitePlace K) → ⟦ w ⟧ a < ↑ℝ f w))
-  unfolding mixed_embedding-minkowski_bound
-  mixed_embedding-exists_ne-zero-mem_ideal_lt {f} I h =
-      let instance dr = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-      let instance dc = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-      let B = mixed_embedding-fractional_ideal_lattice_basis K I in
-      obtain
-        (exists_ne-zero-mem-lattice_of_measure-mul-two-pow-lt-measure
-          ⦃fdE = Module.Finite.prod ⦃modRN = _⦄ ⦃hM = FiniteDimensional.finite_dimensional_pi ℝ⦄
-            ⦃hN = FiniteDimensional.finite_dimensional_pi' ℝ (λ _. ℂ)
-              ⦃modKM = λ _. Complex.inner_product_space.to_normed_space.to_module⦄
-              ⦃fdKM = λ _.
-                FiniteDimensional.complex_to_real ℂ
-                  ⦃fdE = FiniteDimensional.finite_dimensional_self ℂ⦄⦄⦄⦄
-          ⦃cntEL = Injective.countable
-            ⦃cntβ = Finsupp.countable_subtype_mem_submodule_span_range {R = ℤ} ⟦ B ⟧ᵇ⦄
-            {f = λ u. (u.0, (Submodule.mem-to_add_subgroup _).0 u.1)}
-            (Injective.fold λ _ _ e. Subtype.ext (ap (λ z. z.0) e))⦄
-          (ZSpan.is_add_fundamental_domain' B _) (mixed_embedding-convex_body_lt-neg-mem K f)
-          (unfold Complex.mul DFunLike.coe in mixed_embedding-convex_body_lt-Convex K f) h)
-        λ v hv.
-          obtain
-            ((Set.mem-image _ _ _).0 (
-              (mixed_embedding-mem-span-fractional_ideal_lattice_basis K I).0
-                ((Submodule.mem-to_add_subgroup _).0 v.1)))
-            λ a ha. ∣ (a, ((SetLike.mem-coe {p = I.val}).0 ha.0,
-              (λ ea. hv.0 ((AddSubgroup.mk-eq-zero _).1 (rw (← ha.1, ea) (RingHom.map-zero _))),
-              (mixed_embedding-convex_body_lt-mem K f).0 (rw ha.1 hv.1)))) ∣₁
-
-  -- A version of `mixed_embedding-exists_ne-zero-mem_ideal_lt` where the absolute value of the real
-  -- part of `a` is smaller than `𝟙` at some fixed complex place. This is useful to ensure that `a`
-  -- is not real.
-  pub mixed_embedding-exists_ne-zero-mem_ideal_lt' :
-      {f : InfinitePlace K → ℝ≥0} (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ)
-      (w₀ : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w)
-      (h : let instance dr =
-          classical_pred {p = λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w} in
-        let instance dc =
-          classical_pred {p = λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w} in
-        mixed_embedding-minkowski_bound I
-        < ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_lt' K f w₀))
-      → ∃ λ (a : K).
-        a ∈ I.val
-        × (a ≢ 𝟘
-            × (((w : InfinitePlace K) → w ≢ w₀.0 → ⟦ w ⟧ a < ↑ℝ f w)
-                × (∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ a).re ∣ < 𝟙ℝ
-                    × ∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ a).im ∣ < ↑ℝ f w₀.0 ^ₙ ℕ# 2)))
-  unfolding mixed_embedding-minkowski_bound
-  mixed_embedding-exists_ne-zero-mem_ideal_lt' {f} I w₀ h =
-      let instance d₁ = classical_pred {p = InfinitePlace.IsRealᵖ {K = K}} in
-      let instance d₂ = classical_pred {p = InfinitePlace.IsComplexᵖ {K = K}} in
-      let nS : NormedSpace ℝ (mixed_embedding-MixedSpace K) =
-        Prod.normed_space
-          ⦃n𝕜E = Pi.normed_space {E = λ _. ℝ}
-            ⦃n𝕜E = λ _. Real.inner_product_space_real.to_normed_space⦄⦄
-          ⦃n𝕜F = Pi.normed_space {E = λ _. ℂ}
-            ⦃n𝕜E = λ _. Complex.inner_product_space.to_normed_space⦄⦄ in
-      let ms =
-        Measure.prod-measure_space {α = Subtype (λ w. InfinitePlace.IsRealᵖ w) → ℝ}
-          {β = Subtype (λ w. InfinitePlace.IsComplexᵖ w) → ℂ} ⦃msα = _⦄ ⦃msβ = _⦄ in
-      let bs =
-        Prod.borel_space ⦃mα = _⦄
-          ⦃borelα = Pi.borel_space ⦃cntι = Finite.to_countable⦄ ⦃msX = λ _. _⦄
-            ⦃borelX = λ _. Real.borel_space⦄⦄
-          ⦃msβ = _⦄
-          ⦃borelβ = Pi.borel_space ⦃cntι = Finite.to_countable⦄ ⦃msX = λ _. _⦄
-            ⦃sctX = λ _. second_countable_of_proper ⦃proα = Complex.proper_space⦄⦄
-            ⦃borelX = λ _. Complex.borel_space⦄⦄
-          ⦃scteαβ = ConstructionsBorelSpace.second_countable_topology_either_of_left _ _
-            ⦃sctα = second_countable_of_proper ⦃proα = pi_proper_space⦄⦄⦄ in
-      obtain
-        (exists_ne-zero-mem-lattice_of_measure-mul-two-pow-lt-measure
-          {E = mixed_embedding-MixedSpace K} ⦃msE = ms.to_measurable_space⦄ ⦃nE = nS⦄ ⦃borelE = bs⦄
-          ⦃fdE = Module.Finite.prod ⦃modRN = _⦄
-            ⦃hN = Module.Finite.pi ⦃finι = Subtype.finite ⦃finα = Finite.of_fintype _⦄⦄
-              ⦃modRM = λ _. _⦄ ⦃h = λ _. Complex.finite_dimensional_real⦄⦄⦄
-          ⦃cntEL = cnt _
-            ⦃c = Finsupp.countable_subtype_mem_submodule_span_range
-              ⦃cntR = mathlib.Basic.Countable.Basic.Int.countable⦄ ⦃cntι = Finite.to_countable⦄ _⦄⦄
-          (ZSpan.is_add_fundamental_domain' ⦃nE = nS⦄
-            (mixed_embedding-fractional_ideal_lattice_basis K I) ⦃msE = _⦄
-            ⦃omE = BorelSpace.opens_measurable ⦃msα = ms.to_measurable_space⦄ ⦃borelα = bs⦄⦄
-            ms.volume)
-          (mixed_embedding-convex_body_lt'-neg-mem K f w₀)
-          (cvx (mixed_embedding-convex_body_lt'-Convex K f w₀) λ c x.
-            ap₂ (λ a b. let r : mixed_embedding-MixedSpace K = (a, b) in r) refl
-              (fun_ext λ i. unfold DFunLike.coe in refl))
-          unfold Up.ConvexBody.mixed_embedding-minkowski_bound in h)
-        λ x hx.
-          obtain
-            ((Set.mem-image _ _ _).0 (
-              (mixed_embedding-mem-span-fractional_ideal_lattice_basis K I).0
-                ((Submodule.mem-to_add_subgroup _).0 x.1)))
-            λ a (ha, e). ∣ (a, (SetLike.mem-coe.0 ha,
-              (λ h0.
-                hx.0
-                  ((AddSubgroup.mk-eq-zero _).1 (sym e ∙ (map-eq-zero (mixed_embedding K)).1 h0)),
-              (mixed_embedding-convex_body_lt'-mem K f w₀).0 (rw (← e) at hx.1)))) ∣₁
-    where
-      cvx : {p q : SMul ℝ (mixed_embedding-MixedSpace K)} {s : Set (mixed_embedding-MixedSpace K)}
-          → Convex ℝ ⦃smul𝕜E = p⦄ s
-          → ((c : ℝ) (x : mixed_embedding-MixedSpace K) → ◌•◌ ⦃i = p⦄ c x ≡ ◌•◌ ⦃i = q⦄ c x)
-          → Convex ℝ ⦃smul𝕜E = q⦄ s
-      cvx {s} c e =
-          subst (λ k. Convex ℝ ⦃smul𝕜E = k⦄ s)
-            (ap (λ g. let r : SMul ℝ (mixed_embedding-MixedSpace K) = record { smul = g } in r)
-              (fun_ext λ a. fun_ext (e a)))
-            c
-
-      cnt : (p : Submodule ℤ (mixed_embedding-MixedSpace K)) ⦃c : Countable (↥ p)⦄
-          → Countable (↥ Submodule.to_add_subgroup p)
-      cnt p =
-          Injective.countable
-            {f = λ (x : ↥ Submodule.to_add_subgroup p).
-              let y : ↥ p = (x.0, (Submodule.mem-to_add_subgroup p).0 x.1) in y}
-            (Injective.fold λ a b e. Subtype.ext (ap (λ z. z.0) e))
-
-  -- A version of `mixed_embedding-exists_ne-zero-mem_ideal_lt` for the ring of integers of `K`.
-  pub mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt :
-      {f : InfinitePlace K → ℝ≥0}
-      (h : let instance dr =
-          classical_pred {p = λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w} in
-        let instance dc =
-          classical_pred {p = λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w} in
-        mixed_embedding-minkowski_bound 𝟙
-        < ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_lt K f))
-      → ∃ λ (a : 𝓞 K). a ≢ 𝟘 × ((w : InfinitePlace K) → ⟦ w ⟧ (RingOfIntegers.val a) < ↑ℝ f w)
-  mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt {f} h =
-      obtain (mixed_embedding-exists_ne-zero-mem_ideal_lt _ h) λ x hx.
-        obtain ((FractionalIdeal.mem-one_iff _).0 hx.0) λ a ha. ∣ (a,
-          (RingOfIntegers.coe-ne-zero_iff.0 (subst (λ y. y ≢ 𝟘) (sym ha) hx.1.0),
-          λ w. subst (λ y. ⟦ w ⟧ y < NnReal.to_real (f w)) (sym ha) (hx.1.1 w))) ∣₁
-
-  -- A version of `mixed_embedding-exists_ne-zero-mem_ideal_lt'` for the ring of integers of `K`.
-  pub mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt' :
-      {f : InfinitePlace K → ℝ≥0} (w₀ : Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w)
-      (h : let instance dr =
-          classical_pred {p = λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w} in
-        let instance dc =
-          classical_pred {p = λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w} in
-        mixed_embedding-minkowski_bound 𝟙
-        < ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_lt' K f w₀))
-      → ∃ λ (a : 𝓞 K).
-        a ≢ 𝟘
-        × (((w : InfinitePlace K) → w ≢ w₀.0 → ⟦ w ⟧ (RingOfIntegers.val a) < ↑ℝ f w)
-            × (∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ (RingOfIntegers.val a)).re ∣ < 𝟙ℝ
-                × ∣ (⟦ InfinitePlace.embedding w₀.0 ⟧ (RingOfIntegers.val a)).im ∣
-                  < ↑ℝ f w₀.0 ^ₙ ℕ# 2))
-  mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt' w₀ h =
-      obtain (mixed_embedding-exists_ne-zero-mem_ideal_lt' 𝟙 w₀ h) λ x hx.
-        obtain ((FractionalIdeal.mem-one_iff _).0 hx.0) λ a e.
-          ∣ (a, (RingOfIntegers.coe-ne-zero_iff.0 (rw (← e) at hx.1.0), rw (← e) at hx.1.1)) ∣₁
-
-  pub mixed_embedding-exists_primitive_element_lt_of_IsReal :
-      {w₀ : InfinitePlace K} (hw₀ : InfinitePlace.IsReal w₀) {B : ℝ≥0}
-      (hB : mixed_embedding-minkowski_bound 𝟙
-        < ↑ℝ≥0∞ mixed_embedding-convex_body_lt_factor K * ↑ℝ≥0∞ B)
-      → ∃ λ (a : 𝓞 K).
-        ℚ ⦅ RingOfIntegers.val a ⦆ ≡ ⊤
-        × ((w : InfinitePlace K) → ⟦ w ⟧ (RingOfIntegers.val a) < ↑ℝ max B 𝟙)
-  mixed_embedding-exists_primitive_element_lt_of_IsReal {w₀} hw₀ {B} hB =
-      let instance d = classical_eq {α = InfinitePlace K} in
-      let hm : InfinitePlace.mult w₀ ≡ 1 =
-        unfold InfinitePlace.mult in
-        ite-eq_left {h = Classical.prop_decidable (InfinitePlace.IsRealᵖ w₀)} hw₀ in
-      let hp : Finset.prod Finset.univ (λ w. ite (w ≡ᵖ w₀) B 𝟙 ^ InfinitePlace.mult w) ≡ B =
-        Finset.prod_congr refl (λ w _.
-          ite-pow (w ≡ᵖ w₀) B 𝟙 (InfinitePlace.mult w)
-          ∙ ap (ite (w ≡ᵖ w₀) (B ^ InfinitePlace.mult w)) (one-pow (InfinitePlace.mult w)))
-        ∙ Finset.prod-ite-eq' Finset.univ w₀ (λ w. B ^ InfinitePlace.mult w)
-        ∙ ite-eq_left (Finset.mem-univ w₀) {e = (One.to_of_nat1).of_nat}
-        ∙ ap (λ n. B ^ n) hm
-        ∙ pow-one B in
-      let ev =
-        mixed_embedding-convex_body_lt-volume K (λ w. ite (w ≡ᵖ w₀) B 𝟙)
-        ∙ ap (λ x. ↑ℝ≥0∞ mixed_embedding-convex_body_lt_factor K * ↑ℝ≥0∞ x) hp in
-      obtain
-        (mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt
-          (subst (λ x. mixed_embedding-minkowski_bound 𝟙 < x) (sym ev) hB))
-        λ a ha. ∣ (a,
-          (NumberField.IsPrimitive-element_of_InfinitePlace-lt ha.0
-            (λ w' hne.
-              subst (λ x. ⟦ w' ⟧ (RingOfIntegers.val a) < x)
-                (ap NnReal.to_real (ite-eq_right (λ q. hne (out_eq q)) {t = B}) ∙ NnReal.coe-one)
-                (ha.1 w'))
-            (or_inl hw₀),
-          λ w. lt_of_lt_of_le (ha.1 w) (
-            subst (λ y. ↑ℝ (ite (w ≡ᵖ w₀) B 𝟙) ≤ y) (sym (NnReal.coe-max B 𝟙))
-              (by_em (El (w ≡ᵖ w₀))
-                (λ e.
-                  subst (λ x. ↑ℝ x ≤ max (↑ℝ B) (↑ℝ 𝟙)) (sym (ite-eq_left e {e = 𝟙}))
-                    (le-max_iff.1 (or_inl (Std.le_refl _))))
-                λ n.
-                  subst (λ x. ↑ℝ x ≤ max (↑ℝ B) (↑ℝ 𝟙)) (sym (ite-eq_right n {t = B}))
-                    (le-max_iff.1 (or_inr (Std.le_refl _))))))) ∣₁
-
-  pub mixed_embedding-exists_primitive_element_lt_of_IsComplex :
-      {w₀ : InfinitePlace K} (hw₀ : InfinitePlace.IsComplex w₀) {B : ℝ≥0}
-      (hB : mixed_embedding-minkowski_bound 𝟙
-        < ↑ℝ≥0∞ mixed_embedding-convex_body_lt'_factor K * ↑ℝ≥0∞ B)
-      → ∃ λ (a : 𝓞 K).
-        ℚ ⦅ RingOfIntegers.val a ⦆ ≡ ⊤
-        × ((w : InfinitePlace K) → ⟦ w ⟧ (RingOfIntegers.val a) < √ (𝟙 + ↑ℝ B ^ₙ 2))
-  unfolding InfinitePlace.mult
-  mixed_embedding-exists_primitive_element_lt_of_IsComplex {w₀} hw₀ {B} hB =
-      obtain
-        (mixed_embedding-exists_ne-zero-mem-RingOfIntegers-lt'
-          {f = λ w. ite (w ≡ᵖ w₀) ⦃h = dE w w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙} (w₀, hw₀)
-          (subst (λ t. mixed_embedding-minkowski_bound 𝟙 < t)
-            (sym (mixed_embedding-convex_body_lt'-volume K _ (w₀, hw₀)))
-            (subst
-              (λ t.
-                mixed_embedding-minkowski_bound 𝟙
-                < ↑ℝ≥0∞ (mixed_embedding-convex_body_lt'_factor K) * ↑ℝ≥0∞ t)
-              (sym prod_eq) hB)))
-        λ a h. ∣ (a,
-          (NumberField.IsPrimitive-element_of_InfinitePlace-lt {w = w₀} h.0
-            (λ w n. ne w n (h.1.0 w n)) (or_inr h.1.1.0),
-          λ w.
-            by_em (w ≡ w₀)
-              (λ e. rw e (
-                rw (← InfinitePlace.norm-embedding-eq w₀ (RingOfIntegers.val a)) (
-                  eq1 _ h.1.1.0 (
-                    imb (
-                      rw
-                        (ite-eq_left {c = w₀ ≡ᵖ w₀} {h = dE w₀ w₀} in_refl {α = ℝ≥0}
-                          {t = (⟦ NnReal.sqrt ⟧) B} {e = 𝟙})
-                        at h.1.1.1)))))
-              λ n. lt_of_lt_of_le (ne w n (h.1.0 w n)) le1)) ∣₁
-    where
-      dE : DecidableEq (InfinitePlace K)
-      dE x y = Classical.prop_decidable _
-
-      mult_eq : InfinitePlace.mult w₀ ≡ 2
-      mult_eq =
-          ite-eq_right {h = Classical.prop_decidable (InfinitePlace.IsRealᵖ w₀)}
-            (InfinitePlace.not-IsReal_iff_IsComplex.1 hw₀)
-
-      sqnn : (x : ℝ) → 𝟘 ≤ x ^ₙ 2
-      sqnn x = Even.pow_nonneg (Even.two-mul {α = ℕ} 1) x
-
-      imb : {x : ℝ} → x < ↑ℝ (⟦ NnReal.sqrt ⟧ B) ^ₙ 2 → x < ↑ℝ B
-      imb h = rw (← NnReal.coe-pow, NnReal.sq-sqrt B) at h
-
-      ne : {x : ℝ} (w : InfinitePlace K)
-          → w ≢ w₀
-          → x < ↑ℝ (ite (w ≡ᵖ w₀) ⦃h = dE w w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙)
-          → x < 𝟙
-      ne w n h = rw (ite-eq_right {h = dE w w₀} λ e. n (out_eq e), NnReal.coe-one) at h
-
-      le1 : 𝟙 ≤ √ (𝟙 + ↑ℝ B ^ₙ 2)
-      le1 = (Real.le-sqrt' (zero-lt-one ⦃h = NeZero.char_zero_one⦄)).1 (
-          rw (one-pow {M = ℝ} 2) (
-            (le-add_iff_nonneg_right {α = ℝ}
-                ⦃alrlα = mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup.to_add_left_reflect_le⦄
-                𝟙).1
-              (sqnn _)))
-
-      sumlt : (x y : ℝ) → x ^ₙ 2 < 𝟙 → y ^ₙ 2 < ↑ℝ B ^ₙ 2 → x ^ₙ 2 + y ^ₙ 2 < 𝟙 + ↑ℝ B ^ₙ 2
-      sumlt x y h1 h2 =
-          add-lt-add_of_le_of_lt
-            ⦃alsmα = mathlib.Algebra.Order.Monoid.Unbundled.Defs.add_left_strict_mono_of_add_left_reflect_le
-              ℝ
-              ⦃alrlN = mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup.to_add_left_reflect_le⦄⦄
-            (le_of_lt h1) h2
-
-      eq1 : (z : ℂ) → ∣ z.re ∣ < 𝟙 → ∣ z.im ∣ < ↑ℝ B → ‖ z ‖ < √ (𝟙 + ↑ℝ B ^ₙ 2)
-      eq1 z hre him = (Real.lt-sqrt (norm_nonneg z)).1 (
-          rw (← Complex.re-add-im z, Complex.norm-add-mul-I,
-              Real.sq-sqrt (add_nonneg (sqnn z.re) (sqnn z.im)))
-            (sumlt z.re z.im (rw (← sq-abs z.re) ((sq-lt-one_iff₀ (abs_nonneg z.re)).1 hre)) (
-              sq-lt-sq.1
-                let e : ∣ ↑ℝ B ∣ ≡ ↑ℝ B = NnReal.abs-eq B in
-                  subst (λ t. ∣ z.im ∣ < t) (sym e) him)))
-
-      w0eq : ite (w₀ ≡ᵖ w₀) ⦃h = dE w₀ w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙 ^ InfinitePlace.mult w₀ ≡ B
-      w0eq =
+  pub mixed_embedding-fundamental_cone-smul-mem_iff_mem :
+      {x : mixed_embedding-MixedSpace K} {c : ℝ} (hc : c ≢ 𝟘)
+      → c • x ∈ mixed_embedding-fundamental_cone K ↔ x ∈ mixed_embedding-fundamental_cone K
+  mixed_embedding-fundamental_cone-smul-mem_iff_mem {x} hc =
+      (λ h.
           rw
-            (ite-eq_left {c = w₀ ≡ᵖ w₀} {h = dE w₀ w₀} in_refl {α = ℝ≥0} {t = (⟦ NnReal.sqrt ⟧) B}
-                {e = 𝟙},
-              mult_eq, NnReal.sq-sqrt B)
+            ((eq-inv-smul_iff₀
+                ⦃actαβ = DistribMulAction-to_mul_action
+                  ⦃i = Module-to_distrib_mul_action ⦃i = Algebra.to_module⦄⦄⦄
+                hc {x = x}).1
+              refl)
+            (mixed_embedding-fundamental_cone-smul-mem_of_mem h (inv-ne-zero hc)),
+        λ h. mixed_embedding-fundamental_cone-smul-mem_of_mem h hc)
 
-      erase_one :
-          ∏∈
-            (Finset.erase ⦃dα = dE⦄ Finset.univ w₀)
-            (λ w. ite (w ≡ᵖ w₀) ⦃h = dE w w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙 ^ InfinitePlace.mult w)
-          ≡ 𝟙
-      erase_one =
-          ap (Finset.prod (Finset.erase ⦃dα = dE⦄ Finset.univ w₀)) (
-            fun_ext λ x.
-              ite-pow (x ≡ᵖ w₀) ⦃dp = dE x w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙 (InfinitePlace.mult x)
-              ∙ ap (ite (x ≡ᵖ w₀) ⦃h = dE x w₀⦄ (⟦ NnReal.sqrt ⟧ B ^ InfinitePlace.mult x))
-                  (one-pow (InfinitePlace.mult x)))
-          ∙ Finset.prod-ite-eq' ⦃dι = dE⦄ (Finset.erase ⦃dα = dE⦄ Finset.univ w₀) w₀
-              (λ w. ⟦ NnReal.sqrt ⟧ B ^ InfinitePlace.mult w)
-          ∙ ite-eq_right
-              {h = Finset.decidable_mem ⦃h = dE⦄ w₀ (Finset.erase ⦃dα = dE⦄ Finset.univ w₀)}
-              (Finset.not_mem-erase ⦃dα = dE⦄ w₀ Finset.univ)
-
-      prod_eq :
-          ∏ (λ (w : InfinitePlace K).
-            ite (w ≡ᵖ w₀) ⦃h = dE w w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙 ^ InfinitePlace.mult w)
-          ≡ B
-      prod_eq =
-          sym (
-            Finset.prod-erase-mul ⦃dι = dE⦄ Finset.univ
-              (λ w. ite (w ≡ᵖ w₀) ⦃h = dE w w₀⦄ (⟦ NnReal.sqrt ⟧ B) 𝟙 ^ InfinitePlace.mult w)
-              (Finset.mem-univ w₀))
-          ∙ ap₂ ◌*◌ erase_one w0eq
-          ∙ one-mul B
-
-  -- Let `I` be a fractional ideal of `K`. Assume that `B : ℝ` is such that
-  -- `mixed_embedding-minkowski_bound K I < volume (mixed_embedding-convex_body_sum K B)` where
-  -- `mixed_embedding-convex_body_sum K B` is the set of points `x` such that ∑_{w real} ‖x w‖ + 2
-  -- ∑_{w complex} ‖x w‖ ≤ B (see `mixed_embedding-convex_body_sum-volume` for the computation of
-  -- this volume), then there exists a nonzero algebraic number `a` in `I` such that the absolute
-  -- value of its norm is less than (B / d)^d where `d` is the degree of `K`.
-  pub mixed_embedding-exists_ne-zero-mem_ideal_of_norm-le :
-      (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ) {B : ℝ}
-      (h : mixed_embedding-minkowski_bound I
-        ≤ ⟦ volume {α = mixed_embedding-MixedSpace K} ⟧ (mixed_embedding-convex_body_sum B))
-      → ∃ λ (a : K).
-        a ∈ I.val
-        × (a ≢ 𝟘 × ℚ↑ (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ a ∣) ≤ (B / ℕ↑ (finrank ℚ K)) ^ finrank ℚ K)
-  unfolding mixed_embedding-minkowski_bound
-  mixed_embedding-exists_ne-zero-mem_ideal_of_norm-le I {B} h =
-      let instance dr : DecidablePred (InfinitePlace.IsRealᵖ {K = K}) =
-        λ _. Classical.prop_decidable _ in
-      let instance dc : DecidablePred (InfinitePlace.IsComplexᵖ {K = K}) =
-        λ _. Classical.prop_decidable _ in
-      let instance fr : FiniteDimensional ℝ ℝ = FiniteDimensional.finite_dimensional_self ℝ in
-      let n : NormedSpace ℝ (mixed_embedding-MixedSpace K) =
-        Prod.normed_space
-          ⦃n𝕜E = Pi.normed_space ⦃n𝕜E = λ _. Real.inner_product_space_real.to_normed_space⦄⦄
-          ⦃n𝕜F = Pi.normed_space ⦃n𝕜E = λ _. Complex.inner_product_space.to_normed_space⦄⦄ in
-      let b : BorelSpace (mixed_embedding-MixedSpace K) =
-        Prod.borel_space ⦃mα = _⦄ ⦃borelα = Pi.borel_space ⦃msX = _⦄⦄ ⦃msβ = _⦄
-          ⦃borelβ = Pi.borel_space ⦃msX = λ _. Complex.measurable_space⦄
-            ⦃sctX = λ _. second_countable_of_proper⦄ ⦃borelX = λ _. Complex.borel_space⦄⦄
-          ⦃scteαβ = ConstructionsBorelSpace.second_countable_topology_either_of_left _ _⦄ in
+  pub mixed_embedding-fundamental_cone-exists_unit-smul-mem :
+      {x : mixed_embedding-MixedSpace K} (hx : ⟦ mixed_embedding-norm {K = K} ⟧ x ≢ 𝟘)
+      → ∃ λ (u : (𝓞 K) ˣ). u • x ∈ mixed_embedding-fundamental_cone K
+  unfolding NumberField.Units.unit_lattice Set.Unwrapᵖ mixed_embedding-fundamental_cone ◌≡ᵖ◌
+  mixed_embedding-fundamental_cone-exists_unit-smul-mem {x} hx =
+      let instance infK =
+        Subtype.fintype (λ (w : InfinitePlace K). w ≢ᵖ NumberField.Units.dirichlet_unit_theorem-w₀)
+          ⦃dp = λ a.
+            let instance ia = classical {p = a ≡ᵖ NumberField.Units.dirichlet_unit_theorem-w₀} in
+            Not.decidable⦄ in
+      let B =
+        Basis.of_zlattice_basis ℝ (NumberField.Units.unit_lattice K)
+          (NumberField.Units.basis_unit_lattice K) in
       obtain
-        (exists_ne-zero-mem-lattice_of_measure-mul-two-pow-le-measure ⦃msE = _⦄ ⦃nE = n⦄
-          ⦃borelE = b⦄
-          ⦃fdE = Module.Finite.prod ⦃modRN = _⦄ ⦃hM = FiniteDimensional.finite_dimensional_pi ℝ⦄
-            ⦃hN = FiniteDimensional.finite_dimensional_pi' ℝ (λ _. ℂ) ⦃modKM = _⦄
-              ⦃fdKM = λ _. Complex.finite_dimensional_real⦄⦄⦄
-          ⦃cntEL = cnt⦄
-          ⦃dtEL = ZSpan.discrete_topology_to_add_subgroup
-            (mixed_embedding-fractional_ideal_lattice_basis K I)⦄
-          (ZSpan.is_add_fundamental_domain' ⦃gE = _⦄ ⦃nE = n⦄
-            (mixed_embedding-fractional_ideal_lattice_basis K I) ⦃msE = _⦄
-            ⦃omE = BorelSpace.opens_measurable ⦃msα = _⦄ ⦃borelα = b⦄⦄ _)
-          (λ _. mixed_embedding-convex_body_sum-neg-mem B)
-          (unfold Complex.mul Complex.mul_aux DFunLike.coe in
-            mixed_embedding-convex_body_sum-Convex B)
-          (mixed_embedding-convex_body_sum-IsCompact B) h)
-        λ x hx.
-          obtain
-            ((Set.mem-image _ _ _).0 (
-              (mixed_embedding-mem-span-fractional_ideal_lattice_basis K I).0
-                ((Submodule.mem-to_add_subgroup _).0 x.1)))
-            λ a ha. ∣ (a, ((SetLike.mem-coe {p = I.val}).0 ha.0,
-              (λ e. hx.0 (
-                (AddSubgroup.mk-eq-zero _).1
-                  (sym ha.1 ∙ ap ⟦ mixed_embedding K ⟧ e ∙ RingHom.map-zero (mixed_embedding K))),
-              key a (subst (λ y. y ∈ mixed_embedding-convex_body_sum B) (sym ha.1) hx.1)))) ∣₁
-    where
-      cnt : Countable (
-          ↥ Submodule.to_add_subgroup
-            (Submodule.span ℤ (Set.range ⟦ mixed_embedding-fractional_ideal_lattice_basis K I ⟧ᵇ)))
-      cnt =
-          let S =
-            Submodule.span ℤ (Set.range ⟦ mixed_embedding-fractional_ideal_lattice_basis K I ⟧ᵇ) in
-          let ex : ∃ λ (f : ↥ S → ℕ). Injective f =
-            dec
-              (Finsupp.countable_subtype_mem_submodule_span_range
-                ⟦ mixed_embedding-fractional_ideal_lattice_basis K I ⟧ᵇ).exists_injective_nat'' in
-          Countable.intro (
-            obtain ex λ f hf. ∣ (λ y. f (y.0, (Submodule.mem-to_add_subgroup S).0 y.1),
-              Injective.fold λ a b e. Subtype.ext (ap (λ z. z.0) (Injective.unfold hf _ _ e))) ∣₁)
+        (ExistsUnique.unfold
+          (ZSpan.exist_unique_vadd-mem-fundamental_domain B (mixed_embedding-log_map x)))
+        λ v hv.
+          let h1 : v.0 ∈ NumberField.Units.unit_lattice K =
+            subst (λ S. v.0 ∈ S)
+              (Basis.of_zlattice_basis-span ℝ (NumberField.Units.unit_lattice K)
+                (NumberField.Units.basis_unit_lattice K))
+              v.1 in
+          obtain ((Submodule.mem-map ⦃modR₂M₂ = _⦄).0 h1) λ y hy.
+            let h3 : v.0 + mixed_embedding-log_map x ∈ ZSpan.fundamental_domain B = hv.0 in
+            let e : Additive.of_mul· (Additive.to_mul· y) ≡ y = of_mul-to_mul y in
+            let h2 : mixed_embedding-log_map (Additive.to_mul· y • x)
+                ≡ v.0 + mixed_embedding-log_map x =
+              mixed_embedding-log_map-unit-smul _ hx
+              ∙ ap (λ z. z + mixed_embedding-log_map x)
+                  (ap ⟦ NumberField.Units.log_embedding K ⟧ e
+                    ∙ sym (fun_ext⁻ (AddMonoidHom.coe-to_int_linear_map _) y)
+                    ∙ hy.1) in
+            ∣ (Additive.to_mul· y,
+              Set.mem-sdiff_of_mem
+                (Set.mem-preimage.1 (subst (λ z. z ∈ ZSpan.fundamental_domain B) (sym h2) h3))
+                λ h. hx (
+                  sym (mixed_embedding-norm-unit-smul (Additive.to_mul· y) x)
+                  ∙ unfold ◌∈ᵖ◌ in out_eq h)) ∣₁
 
-      coe_eq : (a : K) (w : InfinitePlace K) → ⟦ (⇓ w).0 ⟧ a ≡ ⟦ w ⟧ a
-      coe_eq a w = unfold DFunLike.coe InfinitePlace in refl
+  pub mixed_embedding-fundamental_cone-torsion-smul-mem_of_mem :
+      {x : mixed_embedding-MixedSpace K} (hx : x ∈ mixed_embedding-fundamental_cone K) {ζ : (𝓞 K) ˣ}
+      (hζ : ζ ∈ NumberField.Units.torsion K)
+      → ζ • x ∈ mixed_embedding-fundamental_cone K
+  unfolding Set Set.diff mixed_embedding-fundamental_cone ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-torsion-smul-mem_of_mem {x} hx {ζ} hζ =
+      let e : ⟦ mixed_embedding-norm {K = K} ⟧ (ζ • x) ≡ ⟦ mixed_embedding-norm {K = K} ⟧ x =
+        ap (λ y. ⟦ mixed_embedding-norm {K = K} ⟧ y) (mixed_embedding-unit_smul-smul K ζ x)
+        ∙ map-mul mixed_embedding-norm _ x
+        ∙ ap (◌* ⟦ mixed_embedding-norm {K = K} ⟧ x) (mixed_embedding-norm-unit ζ)
+        ∙ one-mul _ in
+      in_and (grind only (El-prop, mixed_embedding-log_map-torsion-smul x hζ, hx ⬝₀))
+        (grind only (El-prop, e, hx ⬝₁))
 
-      h2 : 𝟘 ≤ B / ℕ↑ (finrank ℚ K)
-      h2 =
-          div_nonneg
-            (Contrapose.contrapose₁
-              (λ n h'. not-le.1 (mixed_embedding-minkowski_bound-pos I) (
-                rw
-                  (mixed_embedding-convex_body_sum-volume-eq-zero_of_le-zero (le_of_lt
-                      (not-le.0 n)))
-                  at h'))
-              h)
-            (Nat.cast_nonneg _)
+  pub mixed_embedding-fundamental_cone-unit-smul-mem_iff_mem-torsion :
+      {x : mixed_embedding-MixedSpace K} (hx : x ∈ mixed_embedding-fundamental_cone K) (u : (𝓞 K) ˣ)
+      → u • x ∈ mixed_embedding-fundamental_cone K ↔ u ∈ NumberField.Units.torsion K
+  unfolding Set.Unwrapᵖ ◌∧ᵖ◌
+  mixed_embedding-fundamental_cone-unit-smul-mem_iff_mem-torsion {x} hx u =
+      let instance infK =
+        Subtype.fintype (λ (w : InfinitePlace K). w ≢ᵖ NumberField.Units.dirichlet_unit_theorem-w₀)
+          ⦃dp = λ a.
+            let instance ia = classical {p = a ≡ᵖ NumberField.Units.dirichlet_unit_theorem-w₀} in
+            Not.decidable⦄ in
+      let B =
+        Basis.of_zlattice_basis ℝ (NumberField.Units.unit_lattice K)
+          (NumberField.Units.basis_unit_lattice K) in
+      let v = ⟦ Additive.of_mul {α = (𝓞 K) ˣ} ⟧ u in
+      (λ h. NumberField.Units.dirichlet_unit_theorem-log_embedding-eq-zero_iff.0 (
+          (Subtype.mk-eq-mk
+              {h = subst (λ s. ⟦ NumberField.Units.log_embedding K ⟧ v ∈ s)
+                (sym (
+                  Basis.of_zlattice_basis-span ℝ (NumberField.Units.unit_lattice K)
+                    (NumberField.Units.basis_unit_lattice K)))
+                unfold NumberField.Units.unit_lattice in
+                  (Submodule.mem-map
+                      ⦃modR₂M₂ = AddCommGroup.to_int_module
+                        (NumberField.Units.dirichlet_unit_theorem-LogSpace K)⦄).1
+                    (∣ (v, (Submodule.mem-top,
+                      unfold AddMonoidHom.to_int_linear_map DFunLike.coe in refl)) ∣₁)}
+              {h' = Submodule.zero-mem ⦃module_M = _⦄ _}).0
+            (ExistsUnique.unique
+              (ZSpan.exist_unique_vadd-mem-fundamental_domain B (mixed_embedding-log_map x))
+              (unfold Set.diff mixed_embedding-fundamental_cone ◌∈ᵖ◌ in
+                subst (λ t. El (t ∈ᵖ ZSpan.fundamental_domain B))
+                  (mixed_embedding-log_map-unit-smul u λ e. out_not (hx ⬝₁) (in_eq e)) (h ⬝₀))
+              unfold Set.diff mixed_embedding-fundamental_cone ◌∈ᵖ◌ in
+                subst (λ t. El (t ∈ᵖ ZSpan.fundamental_domain B))
+                  (sym (zero-add (mixed_embedding-log_map x))) (hx ⬝₀))),
+        mixed_embedding-fundamental_cone-torsion-smul-mem_of_mem hx)
 
-      hnpos : 𝟘 < ℕ↑ {R = ℝ} (finrank ℚ K)
-      hnpos = Nat.cast-pos.1 Module.finrank-pos
+  pub mixed_embedding-fundamental_cone-mem-integer_set : {a : mixed_embedding-MixedSpace K}
+      → a ∈ mixed_embedding-fundamental_cone-integer_set K
+        ↔ a ∈ mixed_embedding-fundamental_cone K
+          × ∃ λ (x : 𝓞 K). ⟦ mixed_embedding K ⟧ (RingOfIntegers.val x) ≡ a
+  unfolding AlgHom.to_linear_map DFunLike.coe RingHom.to_int_alg_hom
+      mixed_embedding-fundamental_cone-integer_set
+  mixed_embedding-fundamental_cone-mem-integer_set {a} =
+      Iff.trans (Set.mem-inter_iff a _ _)
+        (Iff.and Iff.rfl (Iff.trans SetLike.mem-coe (LinearMap.mem-range ⦃modR₂M₂ = _⦄)))
 
-      hsum : ∑ (λ (w : InfinitePlace K). ℕ↑ {R = ℝ} (InfinitePlace.mult w)) ≡ ℕ↑ (finrank ℚ K)
-      hsum =
-          sym (Nat.cast-sum _ InfinitePlace.mult) ∙ ap (Nat.cast {R = ℝ}) InfinitePlace.sum-mult-eq
+  -- If `a` is in `mixed_embedding-fundamental_cone-integer_set`, then there is a *unique* algebraic
+  -- integer in `𝓞 K` such that `mixed_embedding K x ≡ a`.
+  pub mixed_embedding-fundamental_cone-ExistsUnique-preimage_of_mem-integer_set :
+      {a : mixed_embedding-MixedSpace K} (ha : a ∈ mixed_embedding-fundamental_cone-integer_set K)
+      → ∃! λ (x : 𝓞 K). ⟦ mixed_embedding K ⟧ (RingOfIntegers.val x) ≡ᵖ a
+  mixed_embedding-fundamental_cone-ExistsUnique-preimage_of_mem-integer_set ha =
+      obtain (mixed_embedding-fundamental_cone-mem-integer_set.0 ha).1 λ x e. rw (← e) (
+        Injective.ExistsUnique-of_mem-range
+          (Injective.comp (NumberField.mixed_embedding-Injective K) RingOfIntegers.coe-Injective)
+          (Set.mem-range_self x))
 
-      key : (a : K)
-          → ⟦ mixed_embedding K ⟧ a ∈ mixed_embedding-convex_body_sum B
-          → ℚ↑ (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ a ∣) ≤ (B / ℕ↑ (finrank ℚ K)) ^ finrank ℚ K
-      key a hm =
-          let R = Rat.cast {K = ℝ} (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ a ∣) in
-          let N = ℕ↑ {R = ℝ} (finrank ℚ K) in
-          let hN : 𝟘 ≤ R =
-            subst (λ y. 𝟘 ≤ y) (sym (Rat.cast-abs {K = ℝ} (⟦ Algebra.norm ℚ {S = K} ⟧ a)))
-              (abs_nonneg _) in
-          let hprod : ∏ (λ (w : InfinitePlace K). ⟦ (⇓ w).0 ⟧ a ^ ℕ↑ {R = ℝ} (InfinitePlace.mult w))
-              ≡ R =
-            Finset.prod_congr refl (λ w _.
-              ap (λ (t : ℝ). t ^ ℕ↑ {R = ℝ} (InfinitePlace.mult w)) (coe_eq a w)
-              ∙ Real.rpow-nat_cast _ _)
-            ∙ InfinitePlace.prod-eq-abs-norm a in
-          subst (λ t. R ≤ t) (Real.rpow-nat_cast _ _)
-            ((Real.rpow-le-rpow_iff hN (Real.rpow_nonneg h2 N) (inv-pos.1 hnpos)).0 (
-              subst (λ t. R ^ N ⁻¹ ≤ t)
-                (sym (Real.rpow-one _)
-                  ∙ ap (λ (t : ℝ). (B / N) ^ t) (sym (mul-inv_cancel₀ (ne_of_gt hnpos)))
-                  ∙ Real.rpow-mul h2 _ _)
-                ((le-div_iff₀' hnpos).1 (
-                  le_trans
-                    ((le-div_iff₀' hnpos).0 (
-                      rw (hprod, hsum) at
-                        (Real.geom_mean_le_arith_mean {ι = InfinitePlace K} Finset.univ
-                          (λ w. ℕ↑ (InfinitePlace.mult w)) (λ w. ⟦ (⇓ w).0 ⟧ a)
-                          (λ _ _. Nat.cast_nonneg _) (rw hsum hnpos)
-                          λ _ _. AbsoluteValue.nonneg _ _)))
-                    ((mixed_embedding-convex_body_sum-mem B).0 hm)))))
+  pub mixed_embedding-fundamental_cone-ne-zero_of_mem-integer_set :
+      (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)) → a.0 ≢ 𝟘
+  unfolding DFunLike.coe Set Set.diff Set.inter mixed_embedding-fundamental_cone
+      mixed_embedding-fundamental_cone-integer_set ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-ne-zero_of_mem-integer_set a e =
+      out_false (a.1 ⬝₀ ⬝₁ ⬝ rw e (in_eq (ZeroHom.map-zero' mixed_embedding-norm.to_zero_hom)))
 
-pub mixed_embedding-minkowski_bound-lt-top {ℓ} :
+  -- For `a : mixed_embedding-fundamental_cone-integer_set K`, the unique nonzero algebraic integer
+  -- `x` such that its image by `mixed_embedding` is equal to `a`. Note that we state the fact that
+  -- `x ≢ 𝟘` by saying that `x` is a nonzero divisors since we will use later on the isomorphism
+  -- `Ideal.associates_non_zero_divisors_equiv_is_principal`, see
+  -- `mixed_embedding-fundamental_cone-integer_set_equiv`.
+  unfoldable pub mixed_embedding-fundamental_cone-preimage_of_mem_integer_set :
+      ↥ (mixed_embedding-fundamental_cone-integer_set K) → ↥ ((𝓞 K) ⁰)
+  mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a =
+      (Exists.choose (enc (↔_mp mixed_embedding-fundamental_cone-mem-integer_set a.1).1),
+        mem-non_zero_divisors_of_ne-zero λ h.
+          mixed_embedding-fundamental_cone-ne-zero_of_mem-integer_set a (
+            sym (out_eq (Exists.choose_spec
+              (enc ((mixed_embedding-fundamental_cone-mem-integer_set {a = a.0}).0 (dec a.1)).1)))
+            ∙ ap (λ y. ⟦ mixed_embedding K ⟧ (RingOfIntegers.val y)) h
+            ∙ rw (map-zero {M = 𝓞 K} {N = K} {F = 𝓞 K →+* K} _, map-zero) refl))
+
+  pub mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set :
+      (a : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+      → ⟦ mixed_embedding K ⟧
+          (RingOfIntegers.val (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0)
+        ≡ a.0
+  unfolding mixed_embedding-fundamental_cone-preimage_of_mem_integer_set
+  mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set a = out_eq (
+      Exists.choose_spec
+        (enc ((mixed_embedding-fundamental_cone-mem-integer_set {a = a.0}).0 (dec a.1)).1))
+
+  pub mixed_embedding-fundamental_cone-preimage_of_mem_integer_set-mixed_embedding :
+      {x : 𝓞 K}
+      (hx : ⟦ mixed_embedding K ⟧ (RingOfIntegers.val x)
+        ∈ mixed_embedding-fundamental_cone-integer_set K)
+      → (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set
+          (⟦ mixed_embedding K ⟧ (RingOfIntegers.val x), hx)).0
+        ≡ x
+  mixed_embedding-fundamental_cone-preimage_of_mem_integer_set-mixed_embedding hx =
+      RingOfIntegers.ext_iff.1 (
+        (Injective.eq_iff (NumberField.mixed_embedding-Injective K)).0
+          (mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set _))
+
+  -- If `x : mixed_embedding-MixedSpace K` is nonzero and the image of an algebraic integer, then
+  -- there exists a unit such that `u • x ∈ mixed_embedding-fundamental_cone-integer_set K`.
+  pub mixed_embedding-fundamental_cone-exists_unit_smul-mem-integer_set :
+      {x : mixed_embedding-MixedSpace K} (hx : x ≢ 𝟘)
+      (hx' : x ∈ ⟦ mixed_embedding K ⟧ '' Set.range ⟦ algebra_map (𝓞 K) K ⟧)
+      → ∃ λ (u : (𝓞 K) ˣ). u • x ∈ mixed_embedding-fundamental_cone-integer_set K
+  unfolding Set Set.image Set.range ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-exists_unit_smul-mem-integer_set hx hx' =
+      obtain
+        (mixed_embedding-fundamental_cone-exists_unit-smul-mem
+          λ e. hx ((mixed_embedding-norm-eq-zero_iff' (Set.mem-range_of_mem-image _ _ hx')).0 e))
+        λ u hu. obtain (out_ex hx') λ a h. obtain (out_ex (h ⬝₀)) λ y hy. ∣ (u,
+          mixed_embedding-fundamental_cone-mem-integer_set.1 (hu,
+            ∣ (u.val * y,
+              rw (map-mul (algebra_map (𝓞 K) K), map-mul (mixed_embedding K), ← out_eq (h ⬝₁),
+                ← out_eq hy)) ∣₁)) ∣₁
+
+  -- The set `mixed_embedding-fundamental_cone-integer_set K` is stable under the action of the
+  -- torsion.
+  pub mixed_embedding-fundamental_cone-torsion-unit_smul-mem-integer_set :
+      {x : mixed_embedding-MixedSpace K} {ζ : (𝓞 K) ˣ} (hζ : ζ ∈ NumberField.Units.torsion K)
+      (hx : x ∈ mixed_embedding-fundamental_cone-integer_set K)
+      → ζ • x ∈ mixed_embedding-fundamental_cone-integer_set K
+  mixed_embedding-fundamental_cone-torsion-unit_smul-mem-integer_set {ζ} hζ hx =
+      obtain (mixed_embedding-fundamental_cone-mem-integer_set.0 hx).1 λ a h.
+        mixed_embedding-fundamental_cone-mem-integer_set.1
+          (mixed_embedding-fundamental_cone-torsion-smul-mem_of_mem
+              (mixed_embedding-fundamental_cone-mem-integer_set.0 hx).0 hζ,
+            ∣ (ζ.val * a, simp (map-mul _, map-mul, mixed_embedding-unit_smul-smul K, h)) ∣₁)
+
+  -- The action of `NumberField.Units.torsion K` on
+  -- `mixed_embedding-fundamental_cone-integer_set K`.
+  instance abbrev pub mixed_embedding-fundamental_cone-integer_set_torsion_smul :
+      SMul (↥ (NumberField.Units.torsion K)) (↥ (mixed_embedding-fundamental_cone-integer_set K))
+  mixed_embedding-fundamental_cone-integer_set_torsion_smul = record {
+    smul = λ x x'.
+        (x.0 • x'.0, mixed_embedding-fundamental_cone-torsion-unit_smul-mem-integer_set x.1 x'.1);
+  }
+
+  pub mixed_embedding-fundamental_cone-integer_set_torsion_smul-smul-coe :
+      (x : ↥ (NumberField.Units.torsion K)) (y : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+      → (x • y).0 ≡ x.0 • y.0
+  mixed_embedding-fundamental_cone-integer_set_torsion_smul-smul-coe x y = refl
+
+  instance abbrev pub mixed_embedding-fundamental_cone-mul_action_torsion_integer_set :
+      MulAction
+        (↥ (NumberField.Units.torsion K))
+        (↥ (mixed_embedding-fundamental_cone-integer_set K))
+  mixed_embedding-fundamental_cone-mul_action_torsion_integer_set = record {
+    to_semigroup_action = record {
+      to_smul = mixed_embedding-fundamental_cone-integer_set_torsion_smul;
+      mul_smul' =
+          unfold law in
+          λ x x' x''.
+            in_eq (Subtype.mk-eq-mk.1 (simp (mul-smul {β = mixed_embedding-MixedSpace K} _)));
+    };
+    one_smul' = unfold law in λ x. in_eq (Subtype.mk-eq-mk.1 (rw (one-smul ((𝓞 K) ˣ) x.0)));
+  }
+
+  -- The `mixed_embedding-norm` of `a : mixed_embedding-fundamental_cone-integer_set K` as a natural
+  -- number, see also `mixed_embedding-fundamental_cone-int_norm-coe`.
+  unfoldable pub mixed_embedding-fundamental_cone-int_norm :
+      ↥ (mixed_embedding-fundamental_cone-integer_set K) → ℕ
+  mixed_embedding-fundamental_cone-int_norm a = Int.nat_abs (
+      ⟦ Algebra.norm ℤ {S = 𝓞 K} ⟧
+        (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0)
+
+  pub mixed_embedding-fundamental_cone-int_norm-coe :
+      (a : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+      → ℕ↑ (mixed_embedding-fundamental_cone-int_norm a) ≡ ⟦ mixed_embedding-norm {K = K} ⟧ a.0
+  unfolding mixed_embedding-fundamental_cone-int_norm
+  mixed_embedding-fundamental_cone-int_norm-coe a =
+      Nat.cast-nat_abs _
+      ∙ sym (Rat.cast-int_cast _)
+      ∙ ap ℚ↑ (Int.cast-abs ∙ ap (λ q. ∣ q ∣) (Algebra.coe-norm_int _))
+      ∙ sym (mixed_embedding-norm-eq-norm _)
+      ∙ ap (λ z. ⟦ mixed_embedding-norm {K = K} ⟧ z)
+          (mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set a)
+
+  -- The norm `mixed_embedding-fundamental_cone-int_norm` lifts to a function on
+  -- `mixed_embedding-fundamental_cone-integer_set K` modulo `NumberField.Units.torsion K`.
+  unfoldable pub mixed_embedding-fundamental_cone-quot_int_norm :
+      Quotient (
+        MulAction.orbit_rel
+          (↥ (NumberField.Units.torsion K))
+          (↥ (mixed_embedding-fundamental_cone-integer_set K)))
+      → ℕ
+  unfolding MulAction.orbit MulAction.orbit_rel Set Set.range ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-quot_int_norm a =
+      Quotient.lift ⦃s = _⦄ (λ x. mixed_embedding-fundamental_cone-int_norm x)
+        (λ a b x. obtain (out_ex x.out) λ u hu.
+          rw (← Nat.cast_injᵖ {R = ℝ}, mixed_embedding-fundamental_cone-int_norm-coe a,
+              mixed_embedding-fundamental_cone-int_norm-coe, ← out_eq hu,
+              mixed_embedding-fundamental_cone-integer_set_torsion_smul-smul-coe u b,
+              mixed_embedding-norm-unit-smul u.0 b.0)
+            in_refl)
+        a
+
+  pub mixed_embedding-fundamental_cone-quot_int_norm_apply :
+      (a : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+      → mixed_embedding-fundamental_cone-quot_int_norm (
+          Quotient.mk
+            (MulAction.orbit_rel
+              (↥ (NumberField.Units.torsion K))
+              (↥ (mixed_embedding-fundamental_cone-integer_set K)))
+            a)
+        ≡ mixed_embedding-fundamental_cone-int_norm a
+  unfolding Quotient.mk mixed_embedding-fundamental_cone-quot_int_norm
+  mixed_embedding-fundamental_cone-quot_int_norm_apply a = refl
+
+-- The map that sends an element of `a : mixed_embedding-fundamental_cone-integer_set K` to the
+-- associates class of its preimage in `(𝓞 K) ⁰`. By quotienting by the kernel of the map, which is
+-- equal to the subgroup of torsion, we get the equivalence
+-- `mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates`.
+unfoldable pub mixed_embedding-fundamental_cone-integer_set_to_associates {ℓ} :
     (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
-    (I : FractionalIdeal ((𝓞 K) ⁰) K ˣ)
-    → mixed_embedding-minkowski_bound K I < ∞
-unfolding mixed_embedding-minkowski_bound
-mixed_embedding-minkowski_bound-lt-top K I =
-    let instance d₁ = classical_pred {α = InfinitePlace K} {p = InfinitePlace.IsRealᵖ} in
-    let instance d₂ = classical_pred {α = InfinitePlace K} {p = InfinitePlace.IsComplexᵖ} in
-    EnnReal.mul-lt-top
-      (Bornology.IsBounded.measure-lt-top
-        ⦃fmocμ = Measure.IsAddHaarMeasure-to_is_finite_measure_on_compacts⦄
-        (ZSpan.fundamental_domain-IsBounded (mixed_embedding-fractional_ideal_lattice_basis K I)))
-      (EnnReal.pow-lt-top EnnReal.of_nat-lt-top)
+    → ↥ (mixed_embedding-fundamental_cone-integer_set K)
+    → Associates (↥ ((𝓞 K) ⁰))
+mixed_embedding-fundamental_cone-integer_set_to_associates K a =
+    Quotient.mk (Associated.setoid (↥ ((𝓞 K) ⁰)))
+      (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a)
 
-pub mixed_embedding-exists_ne-zero-mem-RingOfIntegers_of_norm-le {ℓ} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {B : ℝ}
-    (h : mixed_embedding-minkowski_bound K 𝟙
-      ≤ let subtype₁ = Subtype λ (w : InfinitePlace K). InfinitePlace.IsRealᵖ w in
-        let instance coded₁ = Subtype.coded in
-        let instance s₁ = Π_coded' subtype₁ (λ _. ℝ) coded₁ λ _. Real.coded in
-        let subtype₂ = Subtype λ (w : InfinitePlace K). InfinitePlace.IsComplexᵖ w in
-        let instance coded₂ = Subtype.coded in
-        let instance s₂ = Π_coded' subtype₂ (λ _. ℂ) coded₂ λ _. Complex.coded in
-        ⟦ volume ⦃cα = Prod.coded (subtype₁ → ℝ) (subtype₂ → ℂ)⦄
-            ⦃i = Measure.prod-measure_space
-              ⦃msα = MeasureSpace.pi
-                ⦃ftι = Subtype.fintype InfinitePlace.IsRealᵖ ⦃dp = classical_pred⦄⦄⦄
-              ⦃msβ = MeasureSpace.pi
-                ⦃ftι = Subtype.fintype InfinitePlace.IsComplexᵖ ⦃dp = classical_pred⦄⦄⦄⦄ ⟧
-          (mixed_embedding-convex_body_sum K B))
-    → ∃ λ (a : 𝓞 K).
-      a ≢ 𝟘
-      × ℚ↑ (∣ (⟦ Algebra.norm ℚ ⟧⟨ MonoidHom.fun_like ⟩ (RingOfIntegers.val a)) ∣)
-        ≤ (B / ℕ↑ (finrank ℚ K)) ^ finrank ℚ K
-mixed_embedding-exists_ne-zero-mem-RingOfIntegers_of_norm-le K h =
-    obtain (mixed_embedding-exists_ne-zero-mem_ideal_of_norm-le K 𝟙 h) λ x hx.
-      obtain ((FractionalIdeal.mem-one_iff _).0 hx.0)
-        λ a e. ∣ (a, (RingOfIntegers.coe-ne-zero_iff.0 (rw (← e) at hx.1.0), rw (← e) at hx.1.1)) ∣₁
+pub mixed_embedding-fundamental_cone-integer_set_to_associates_apply {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    (a : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+    → mixed_embedding-fundamental_cone-integer_set_to_associates K a
+      ≡ Quotient.mk
+          (Associated.setoid (↥ ((𝓞 K) ⁰)))
+          (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a)
+unfolding mixed_embedding-fundamental_cone-integer_set_to_associates
+mixed_embedding-fundamental_cone-integer_set_to_associates_apply a = refl
+
+pub mixed_embedding-fundamental_cone-integer_set_to_associates-Surjective {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    → Surjective (mixed_embedding-fundamental_cone-integer_set_to_associates K)
+unfolding mixed_embedding-fundamental_cone-integer_set_to_associates
+mixed_embedding-fundamental_cone-integer_set_to_associates-Surjective K = Surjective.fold (
+    Quotient.ind
+      {motive = λ q. ∃ λ a. mixed_embedding-fundamental_cone-integer_set_to_associates K a ≡ q}
+      λ x.
+        let m = ⟦ mixed_embedding K ⟧ in
+        let y = m (RingOfIntegers.val x.0) in
+        obtain
+          (mixed_embedding-fundamental_cone-exists_unit_smul-mem-integer_set
+            ((map-ne-zero (mixed_embedding K)).1
+              (RingOfIntegers.coe-ne-zero_iff.1 (non_zero_divisors-coe-ne-zero x)))
+            (Set.mem-image_of_mem m (Set.mem-range_self x.0)))
+          λ u hu.
+            let a : ↥ mixed_embedding-fundamental_cone-integer_set K = (u • y, hu) in
+            let v = (⟦ MulEquiv.symm (units_non_zero_divisors_equiv {M₀ = 𝓞 K}) ⟧ u) ⁻¹ in
+            ∣ (a,
+              Quotient.sound ⦃s = _⦄ (record {
+                out = Associated.fold (
+                    ∣ (v,
+                      Subtype.ext_iff.1 (
+                        Submonoid.coe-mul ((𝓞 K) ⁰)
+                          (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a) v.val
+                        ∙ ap₂ ◌*◌
+                            (RingOfIntegers.ext_iff.1 (
+                              (Injective.eq_iff (NumberField.mixed_embedding-Injective K)).0 (
+                                mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set
+                                  a
+                                ∙ mixed_embedding-unit_smul-smul K u y
+                                ∙ sym (map-mul (mixed_embedding K) _ _)
+                                ∙ ap m (sym (map-mul (algebra_map (𝓞 K) K) u.val x.0)))))
+                            (val-inv-units_non_zero_divisors_equiv_symm_apply_coe u)
+                        ∙ ap (◌* (u ⁻¹).val) (mul_comm u.val x.0)
+                        ∙ Units.mul-inv_cancel_right x.0 u)) ∣₁);
+              })) ∣₁)
+
+pub mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    (a b : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+    → mixed_embedding-fundamental_cone-integer_set_to_associates K a
+        ≡ mixed_embedding-fundamental_cone-integer_set_to_associates K b
+      ↔ ∃ λ (ζ : ↥ (NumberField.Units.torsion K)). ζ • a ≡ b
+unfolding mixed_embedding-fundamental_cone-integer_set_to_associates
+mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff {K} a b =
+    (λ h. obtain (Associated.unfold (Associates.mk-eq-mk_iff_Associated.0 h)) λ u' hu.
+        let v : (𝓞 K) ˣ = ⟦ units_non_zero_divisors_equiv {M₀ = RingOfIntegers K} ⟧ u' in
+        let ev : v • a.0 ≡ b.0 =
+          (key u' v (
+              sym (
+                ap (λ z. z.val) (units_non_zero_divisors_equiv_apply u')
+                ∙ unfold DFunLike.coe MonoidHom.mk' Submonoid.subtype Units.map in refl))).0
+            hu in
+        let ζ : ↥ (NumberField.Units.torsion K) = (v,
+          (mixed_embedding-fundamental_cone-unit-smul-mem_iff_mem-torsion (cone a) v).0
+            (rw ev (cone b))) in
+        ∣ (ζ,
+          Subtype.ext_iff.1
+            (mixed_embedding-fundamental_cone-integer_set_torsion_smul-smul-coe ζ a ∙ ev)) ∣₁,
+      λ h. obtain h λ ζ hζ.
+        let w : Units (↥ ((𝓞 K) ⁰)) =
+          ⟦ MulEquiv.symm (units_non_zero_divisors_equiv {M₀ = RingOfIntegers K}) ⟧ ζ.0 in
+        Associates.mk-eq-mk_iff_Associated.1 (Associated.fold (
+          ∣ (w,
+            (key w ζ.0 (val-units_non_zero_divisors_equiv_symm_apply_coe ζ.0)).1 (
+              sym (mixed_embedding-fundamental_cone-integer_set_torsion_smul-smul-coe ζ a)
+              ∙ ap (λ z. z.0) hζ)) ∣₁)))
+  where
+    cone : (c : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+        → c.0 ∈ mixed_embedding-fundamental_cone K
+    cone c = (mixed_embedding-fundamental_cone-mem-integer_set.0 (dec c.1)).0
+
+    key : (w : Units (↥ ((𝓞 K) ⁰))) (v : (𝓞 K) ˣ) (hv : w.val.0 ≡ v.val)
+        → (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a * w.val
+            ≡ mixed_embedding-fundamental_cone-preimage_of_mem_integer_set b)
+          ↔ (v • a.0 ≡ b.0)
+    key w v hv =
+        let E : ⟦ mixed_embedding K ⟧ (
+              RingOfIntegers.val
+                (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a * w.val).0)
+            ≡ v • a.0 =
+          ap (λ z. ⟦ mixed_embedding K ⟧ (RingOfIntegers.val z))
+            (Submonoid.coe-mul ((𝓞 K) ⁰)
+                (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a) w.val
+              ∙ mul_comm (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0 w.val.0
+              ∙ ap (λ z. z * (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0) hv)
+          ∙ ap (λ z. ⟦ mixed_embedding K ⟧ z) (map-mul (algebra_map (𝓞 K) K) v.val _)
+          ∙ map-mul (mixed_embedding K) _ _
+          ∙ ap (λ z. ⟦ mixed_embedding K ⟧ (⟦ algebra_map (𝓞 K) K ⟧ v.val) * z)
+              (mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set a)
+          ∙ sym (mixed_embedding-unit_smul-smul K v a.0) in
+        let F = mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set b in
+        Iff.trans Subtype.ext_iff (
+          Iff.trans RingOfIntegers.ext_iff (
+            Iff.trans (Iff.symm (Injective.eq_iff (NumberField.mixed_embedding-Injective K)))
+              (λ p. sym E ∙ p ∙ F, λ q. E ∙ q ∙ sym F)))
+
+-- The equivalence between `mixed_embedding-fundamental_cone-integer_set K` modulo
+-- `NumberField.Units.torsion K` and `Associates (↥ ((𝓞 K) ⁰))`.
+unfoldable pub mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    → Quotient (
+        MulAction.orbit_rel
+          (↥ (NumberField.Units.torsion K))
+          (↥ (mixed_embedding-fundamental_cone-integer_set K)))
+      ≃ Associates (↥ ((𝓞 K) ⁰))
+unfolding Bijectiveᵖ MulAction.orbit MulAction.orbit_rel Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates K =
+    Equiv.of_bijective
+      (Quotient.lift ⦃cβ = Quotient.coded⦄
+        ⦃s = MulAction.orbit_rel (↥ NumberField.Units.torsion K)
+          (↥ mixed_embedding-fundamental_cone-integer_set K)⦄
+        (mixed_embedding-fundamental_cone-integer_set_to_associates K)
+        λ _ _ h. in_eq (sym (
+            ↔_mpr (mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff _ _)
+              (dec h.out))))
+      (in_and
+        (↔_mpr
+          (Setoid.lift-Injective_iff_ker-eq_of_le ⦃cβ = Quotient.coded⦄
+            {r = MulAction.orbit_rel (↥ NumberField.Units.torsion K)
+              (↥ mixed_embedding-fundamental_cone-integer_set K)}
+            {f = mixed_embedding-fundamental_cone-integer_set_to_associates K}
+            (in_all₃ λ _ _ h. in_eq (sym (
+                ↔_mpr (mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff _ _)
+                  (dec h)))))
+          (Setoid.ext λ a b.
+            (λ e. enc (
+                (mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff b a).0
+                  (sym (out_eq e))),
+              λ m. in_eq (sym (
+                  (mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff b a).1
+                    (dec m))))))
+        (Quotient.lift-Surjective ⦃s = _⦄
+          (mixed_embedding-fundamental_cone-integer_set_to_associates K)
+          (λ _ _ h. in_eq (sym (
+              ↔_mpr (mixed_embedding-fundamental_cone-integer_set_to_associates-eq_iff _ _)
+                (dec h.out))))
+          (mixed_embedding-fundamental_cone-integer_set_to_associates-Surjective K)))
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)) where
+  pub mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates_apply :
+      ⟦ mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates K ⟧ (
+        Quotient.mk
+          (MulAction.orbit_rel
+            (↥ (NumberField.Units.torsion K))
+            (↥ (mixed_embedding-fundamental_cone-integer_set K)))
+          a)
+      ≡ Quotient.mk
+          (Associated.setoid (↥ ((𝓞 K) ⁰)))
+          (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a)
+  unfolding DFunLike.coe Equiv.of_bijective Quotient.mk
+      mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates
+      mixed_embedding-fundamental_cone-integer_set_to_associates
+  mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates_apply = refl
+
+  pub mixed_embedding-fundamental_cone-integer_set_torsion_smul-stabilizer :
+      MulAction.stabilizer (↥ (NumberField.Units.torsion K)) a ≡ ⊥ₒ
+  mixed_embedding-fundamental_cone-integer_set_torsion_smul-stabilizer =
+      (Subgroup.eq-bot_iff_forall _).1 λ ζ hζ.
+        let h1 : ζ.0 • a.0 ≡ a.0 = Subtype.ext_iff.0 (MulAction.mem-stabilizer_iff.0 hζ) in
+        let h2 : ⟦ mixed_embedding K ⟧ (
+              RingOfIntegers.val
+                (ζ.0.val * (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0))
+            ≡ ⟦ mixed_embedding K ⟧ (
+                RingOfIntegers.val
+                  (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0) =
+          simp (map-mul, map-mul,
+              mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set a,
+              ← mixed_embedding-unit_smul-smul K ζ.0 a.0)
+            h1 in
+        let h3 =
+          RingOfIntegers.ext_iff.1
+            ((Injective.eq_iff (NumberField.mixed_embedding-Injective K)).0 h2) in
+        OneMemClass.coe-eq-one.0 (Units.val-eq-one.0 (
+          (mul-eq_right₀ (non_zero_divisors-coe-ne-zero
+                (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a))).0
+            h3))
+
+-- The equivalence between `mixed_embedding-fundamental_cone-integer_set K` and the product of the
+-- set of nonzero principal ideals of `K` and the torsion of `K`.
+unfoldable pub mixed_embedding-fundamental_cone-integer_set_equiv {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    → ↥ (mixed_embedding-fundamental_cone-integer_set K)
+      ≃ Subtype (λ (I : ↥ ((Ideal (𝓞 K)) ⁰)). Submodule.IsPrincipalᵖ I.0)
+        × ↥ (NumberField.Units.torsion K)
+mixed_embedding-fundamental_cone-integer_set_equiv K =
+    Equiv.trans
+      (MulAction.self_equiv_sigma_orbits_quotient_stabilizer (↥ (NumberField.Units.torsion K))
+        (↥ (mixed_embedding-fundamental_cone-integer_set K)))
+      (Equiv.trans
+        (Equiv.sigma_equiv_prod_of_equiv
+          λ (a : Quotient (
+              MulAction.orbit_rel (↥ (NumberField.Units.torsion K))
+                (↥ (mixed_embedding-fundamental_cone-integer_set K)))).
+            Eq.mpr (in_eq (rw mixed_embedding-fundamental_cone-integer_set_torsion_smul-stabilizer))
+              (QuotientGroup.quotient_bot {G = ↥ (NumberField.Units.torsion K)}).to_equiv)
+        (Equiv.prod_congr_left λ _.
+          Equiv.trans (mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates K)
+            (Ideal.associates_non_zero_divisors_equiv_is_principal (𝓞 K))))
+
+pub mixed_embedding-fundamental_cone-integer_set_equiv_apply_fst {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    (a : ↥ (mixed_embedding-fundamental_cone-integer_set K))
+    → (⟦ mixed_embedding-fundamental_cone-integer_set_equiv K ⟧ a).0.0.0
+      ≡ Ideal.span ｛ (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0 ｝ˢ
+unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod Equiv.of_bijective Equiv.prod_congr_left Equiv.refl
+    Equiv.sigma_congr_right Equiv.sigma_equiv_prod_of_equiv Equiv.sigma_fiber_equiv
+    Equiv.subtype_equiv Equiv.subtype_equiv_prop Equiv.subtype_equiv_right
+    Equiv.subtype_quotient_equiv_quotient_subtype Equiv.subtype_subtype_equiv_subtype_exists
+    Equiv.subtype_subtype_equiv_subtype_inter Equiv.trans Ideal.Associates-Equiv-IsPrincipal
+    Ideal.associates_non_zero_divisors_equiv_is_principal MulAction.self_equiv_sigma_orbits'
+    MulAction.self_equiv_sigma_orbits_quotient_stabilizer
+    MulAction.self_equiv_sigma_orbits_quotient_stabilizer' Quotient Quotient.mk
+    associates_non_zero_divisors_equiv mixed_embedding-fundamental_cone-integer_set_equiv
+    mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates
+    mixed_embedding-fundamental_cone-integer_set_to_associates
+mixed_embedding-fundamental_cone-integer_set_equiv_apply_fst a = refl
+
+-- For an integer `n`, The equivalence between the elements of
+-- `mixed_embedding-fundamental_cone-integer_set K` of norm `n` and the product of the set of
+-- nonzero principal ideals of `K` of norm `n` and the torsion of `K`.
+unfoldable pub mixed_embedding-fundamental_cone-integer_set-Equiv-norm {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ (n : ℕ)
+    → Subtype (λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+      ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n)
+      ≃ Subtype
+          (λ (I : ↥ ((Ideal (𝓞 K)) ⁰)). Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n)
+        × ↥ (NumberField.Units.torsion K)
+unfolding DFunLike.coe Ideal.abs_norm mixed_embedding-fundamental_cone-int_norm ◌≡ᵖ◌
+mixed_embedding-fundamental_cone-integer_set-Equiv-norm K n =
+    Equiv.trans
+      (Equiv.trans
+        (Equiv.subtype_equiv (mixed_embedding-fundamental_cone-integer_set_equiv K) λ x.
+          Iff.trans {B = El (ℕ↑ {R = ℝ} (mixed_embedding-fundamental_cone-int_norm x) ≡ᵖ ℕ↑ n)}
+            (iff_by (ap (λ y. y ≡ᵖ ℕ↑ n) (sym (mixed_embedding-fundamental_cone-int_norm-coe x))))
+            (Iff.trans {B = El (mixed_embedding-fundamental_cone-int_norm x ≡ᵖ n)}
+              (iff_by Nat.cast_injᵖ)
+              (iff_by (
+                grind only (mixed_embedding-fundamental_cone-integer_set_equiv_apply_fst,
+                  Ideal.abs_norm-span-singleton)))))
+        Equiv.prod_subtype_fst_equiv_subtype_prod)
+      (Equiv.prod_congr_left λ _.
+        Equiv.subtype_subtype_equiv_subtype_inter (λ I. Submodule.IsPrincipalᵖ I.0)
+          λ I. Ideal.abs_norm· I.0 ≡ᵖ n)
+
+pub mixed_embedding-fundamental_cone-integer_set-Equiv-norm_apply_fst {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {n : ℕ}
+    (a : Subtype λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+      ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n)
+    → (⟦ mixed_embedding-fundamental_cone-integer_set-Equiv-norm K n ⟧ a).0.0.0
+      ≡ Ideal.span ｛ (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a.0).0 ｝ˢ
+unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod Equiv.prod_congr_left
+    Equiv.prod_subtype_fst_equiv_subtype_prod Equiv.refl Equiv.sigma_congr_right
+    Equiv.sigma_equiv_prod_of_equiv Equiv.sigma_fiber_equiv Equiv.subtype_equiv
+    Equiv.subtype_equiv_prop Equiv.subtype_equiv_right Equiv.subtype_quotient_equiv_quotient_subtype
+    Equiv.subtype_subtype_equiv_subtype_exists Equiv.subtype_subtype_equiv_subtype_inter Equiv.trans
+    Ideal.Associates-Equiv-IsPrincipal Ideal.associates_non_zero_divisors_equiv_is_principal
+    MulAction.self_equiv_sigma_orbits' MulAction.self_equiv_sigma_orbits_quotient_stabilizer
+    MulAction.self_equiv_sigma_orbits_quotient_stabilizer' Quotient Quotient.mk
+    associates_non_zero_divisors_equiv mixed_embedding-fundamental_cone-integer_set-Equiv-norm
+    mixed_embedding-fundamental_cone-integer_set_equiv
+    mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates
+    mixed_embedding-fundamental_cone-integer_set_to_associates
+mixed_embedding-fundamental_cone-integer_set-Equiv-norm_apply_fst a =
+    mixed_embedding-fundamental_cone-integer_set_equiv_apply_fst a.0
+
+mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
+  -- For `n` positive, the number of principal ideals in `𝓞 K` of norm `n` multiplied by the order
+  -- of the torsion of `K` is equal to the number of elements in
+  -- `mixed_embedding-fundamental_cone-integer_set K` of norm `n`.
+  pub mixed_embedding-fundamental_cone-card-IsPrincipal-norm-eq-mul-torsion : (n : ℕ)
+      → Nat.card (
+            ↥ (
+              set_of λ (I : ↥ ((Ideal (𝓞 K)) ⁰)).
+                Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n))
+          * NumberField.Units.torsion_order K
+        ≡ Nat.card (
+            ↥ (
+              set_of λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+                ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n))
+  unfolding NumberField.Units.torsion_order Set ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-card-IsPrincipal-norm-eq-mul-torsion n =
+      sym (Nat.card-prod _ _)
+      ∙ Nat.card_congr (Equiv.symm (mixed_embedding-fundamental_cone-integer_set-Equiv-norm K n))
+
+  -- The intersection between the fundamental cone and the `mixed_embedding-ideal_lattice` defined
+  -- by the image of the integral ideal `J`.
+  unfoldable pub mixed_embedding-fundamental_cone-ideal_set :
+      (J : ↥ ((Ideal (𝓞 K)) ⁰)) → Set (mixed_embedding-MixedSpace K)
+  mixed_embedding-fundamental_cone-ideal_set J =
+      mixed_embedding-fundamental_cone K
+      ∩ ⟦ mixed_embedding-ideal_lattice K (⟦ FractionalIdeal.mk0 {R = 𝓞 K} K ⟧ J) ⟧
+
+pub mixed_embedding-fundamental_cone-mem-ideal_set {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    {x : mixed_embedding-MixedSpace K} {J : ↥ ((Ideal (𝓞 K)) ⁰)}
+    → x ∈ mixed_embedding-fundamental_cone-ideal_set K J
+      ↔ x ∈ mixed_embedding-fundamental_cone K
+        × ∃ λ (a : 𝓞 K). a ∈ ⟦ J.0 ⟧ × ⟦ mixed_embedding K ⟧ (RingOfIntegers.val a) ≡ x
+unfolding AlgHom.to_linear_map DFunLike.coe FractionalIdeal.mk0 LinearMap.restrict_scalars
+    RingHom.to_int_alg_hom Submodule.subtype Units.mk0 mixed_embedding-fundamental_cone-ideal_set
+mixed_embedding-fundamental_cone-mem-ideal_set = Iff.trans (Set.mem-inter_iff _ _ _) (
+    Iff.and Iff.rfl (
+      Iff.trans SetLike.mem-coe (
+        Iff.trans (LinearMap.mem-range ⦃mM = _⦄ ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄)
+          (λ h. obtain h λ y hy.
+              obtain ((FractionalIdeal.mem-coe_ideal _).0 (FractionalIdeal.mem-coe.0 y.1))
+                λ a ha. ∣ (a, (SetLike.mem-coe.1 ha.0, rw (← ha.1) at hy)) ∣₁,
+            λ h. obtain h λ a ha. ∣ ((RingOfIntegers.val a,
+                FractionalIdeal.mem-coe.1
+                  ((FractionalIdeal.mem-coe_ideal _).1 (∣ (a, (SetLike.mem-coe.0 ha.0, refl)) ∣₁))),
+              ha.1) ∣₁))))
+
+mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    (J : ↥ ((Ideal (𝓞 K)) ⁰)) where
+  -- The map that sends `a : mixed_embedding-fundamental_cone-ideal_set` to an element of
+  -- `mixed_embedding-fundamental_cone-integer_set`. This map exists because `J` is an integral
+  -- ideal.
+  unfoldable pub mixed_embedding-fundamental_cone-ideal_set_map :
+      ↥ (mixed_embedding-fundamental_cone-ideal_set K J)
+      → ↥ (mixed_embedding-fundamental_cone-integer_set K)
+  mixed_embedding-fundamental_cone-ideal_set_map a = (a.0,
+      ↔_mpr mixed_embedding-fundamental_cone-mem-integer_set
+        ((↔_mp mixed_embedding-fundamental_cone-mem-ideal_set a.1).0,
+          ∣ (Exists.choose (enc (↔_mp mixed_embedding-fundamental_cone-mem-ideal_set a.1).1),
+            dec (
+              Exists.choose_spec
+                (enc (↔_mp mixed_embedding-fundamental_cone-mem-ideal_set a.1).1) ⬝₁)) ∣₁))
+
+  pub mixed_embedding-fundamental_cone-ideal_set_map_apply :
+      (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J))
+      → (mixed_embedding-fundamental_cone-ideal_set_map a).0 ≡ a.0
+  unfolding mixed_embedding-fundamental_cone-ideal_set_map
+  mixed_embedding-fundamental_cone-ideal_set_map_apply a = refl
+
+  pub mixed_embedding-fundamental_cone-preimage_of_ideal_set_map :
+      (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J))
+      → (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set
+          (mixed_embedding-fundamental_cone-ideal_set_map a)).0
+        ∈ ⟦ J.0 ⟧
+  unfolding mixed_embedding-fundamental_cone-ideal_set_map
+  mixed_embedding-fundamental_cone-preimage_of_ideal_set_map a =
+      obtain ((mixed_embedding-fundamental_cone-mem-ideal_set {J = J}).0 (dec a.1)).1 λ x (h, e).
+        subst
+          (λ y.
+            (p : El (y ∈ᵖ mixed_embedding-fundamental_cone-integer_set K))
+            → (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set (y, p)).0 ∈ ⟦ J.0 ⟧)
+          e
+          (λ p.
+            rw (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set-mixed_embedding p) h)
+          _
+
+-- The map `mixed_embedding-fundamental_cone-ideal_set_map` is actually an equiv between
+-- `mixed_embedding-fundamental_cone-ideal_set K J` and the elements of
+-- `mixed_embedding-fundamental_cone-integer_set K` whose preimage lies in `J`.
+unfoldable pub mixed_embedding-fundamental_cone-ideal_set_equiv {ℓ} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ (J : ↥ ((Ideal (𝓞 K)) ⁰))
+    → ↥ (mixed_embedding-fundamental_cone-ideal_set K J)
+      ≃ ↥ (
+          set_of λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+            (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0 ∈ᵖ ⟦ J.0 ⟧)
+unfolding Bijectiveᵖ Set Set.inter mixed_embedding-fundamental_cone-ideal_set_map
+    mixed_embedding-fundamental_cone-integer_set ◌∈ᵖ◌
+mixed_embedding-fundamental_cone-ideal_set_equiv K J =
+    Equiv.of_bijective
+      (λ a. (mixed_embedding-fundamental_cone-ideal_set_map K J a,
+        mixed_embedding-fundamental_cone-preimage_of_ideal_set_map K J a))
+      (in_and (Injective.fold λ _ _ h. ↔_mpr Subtype.ext_iff (simp Subtype.ext_iff at h)) (
+        Surjective.fold λ (a, ha₂). ∣ ((a.0,
+            ↔_mpr mixed_embedding-fundamental_cone-mem-ideal_set (a.1 ⬝₀,
+              ∣ ((mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0, (ha₂,
+                mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set
+                  a)) ∣₁)),
+          refl) ∣₁))
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    {J : ↥ ((Ideal (𝓞 K)) ⁰)} where
+  pub mixed_embedding-fundamental_cone-ideal_set_equiv_apply :
+      (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J))
+      → (⟦ mixed_embedding-fundamental_cone-ideal_set_equiv K J ⟧ a).0.0 ≡ a.0
+  unfolding DFunLike.coe Equiv.of_bijective mixed_embedding-fundamental_cone-ideal_set_equiv
+      mixed_embedding-fundamental_cone-ideal_set_map
+  mixed_embedding-fundamental_cone-ideal_set_equiv_apply a = refl
+
+  pub mixed_embedding-fundamental_cone-ideal_set_equiv_symm_apply :
+      (a : Subtype λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+        (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0 ∈ᵖ ⟦ J.0 ⟧)
+      → (⟦ Equiv.symm (mixed_embedding-fundamental_cone-ideal_set_equiv K J) ⟧
+          (a.0, unfold Set ◌∈ᵖ◌ in a.1)).0
+        ≡ a.0.0
+  mixed_embedding-fundamental_cone-ideal_set_equiv_symm_apply a =
+      sym (mixed_embedding-fundamental_cone-ideal_set_equiv_apply (
+        ⟦ Equiv.symm (mixed_embedding-fundamental_cone-ideal_set_equiv K J) ⟧
+          (a.0, unfold Set.wrap ◌∈ᵖ◌ in a.1)))
+      ∙ ap (λ z. z.0.0)
+          (Equiv.apply_symm_apply (mixed_embedding-fundamental_cone-ideal_set_equiv K J)
+            (a.0, unfold Set.wrap ◌∈ᵖ◌ in a.1))
+
+  pub mixed_embedding-fundamental_cone-int_norm-ideal_set_equiv_apply :
+      (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J))
+      → ℕ↑ (
+          mixed_embedding-fundamental_cone-int_norm
+            (⟦ mixed_embedding-fundamental_cone-ideal_set_equiv K J ⟧ a).0)
+        ≡ ⟦ mixed_embedding-norm {K = K} ⟧ a.0
+  mixed_embedding-fundamental_cone-int_norm-ideal_set_equiv_apply a =
+      rw
+        (mixed_embedding-fundamental_cone-int_norm-coe
+            (⟦ mixed_embedding-fundamental_cone-ideal_set_equiv K J ⟧ a).0,
+          mixed_embedding-fundamental_cone-ideal_set_equiv_apply a)
+
+mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+    (J : ↥ ((Ideal (𝓞 K)) ⁰)) where
+  -- For an integer `n`, The equivalence between the elements of
+  -- `mixed_embedding-fundamental_cone-ideal_set K` of norm `n` and the product of the set of
+  -- nonzero principal ideals of `K` divisible by `J` of norm `n` and the torsion of `K`.
+  unfoldable pub mixed_embedding-fundamental_cone-ideal_set-Equiv-norm : (n : ℕ)
+      → Subtype (λ (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J)).
+        ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n)
+        ≃ Subtype (λ (I : ↥ ((Ideal (𝓞 K)) ⁰)).
+          J.0 ∣ᵖ I.0 ∧ᵖ Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n)
+          × ↥ (NumberField.Units.torsion K)
+  unfolding Set ◌∈ᵖ◌
+  mixed_embedding-fundamental_cone-ideal_set-Equiv-norm n =
+      let source =
+        ⟨ Subtype (λ (a : ↥ mixed_embedding-fundamental_cone-ideal_set K J).
+          ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n) ⟩ in
+      let target_swap =
+        ⟨ Subtype (λ (I : ↥ Ideal (𝓞 K) ⁰).
+          (Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n) ∧ᵖ J.0 ∣ᵖ I.0)
+          × ↥ NumberField.Units.torsion K ⟩ in
+      Trans-trans ⦃i = Equiv.has_trans⦄ {a = source} {b = target_swap}
+        {c = ⟨ Subtype (λ (I : ↥ Ideal (𝓞 K) ⁰).
+            J.0 ∣ᵖ I.0 ∧ᵖ Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n)
+          × ↥ NumberField.Units.torsion K ⟩}
+        (let subtype₁ =
+            Subtype
+              λ (I : ↥ Ideal (𝓞 K) ⁰). Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n in
+          let prod_sub =
+            ⟨ Subtype (λ (I : subtype₁). J.0 ∣ᵖ I.0.0) × ↥ NumberField.Units.torsion K ⟩ in
+          Trans-trans ⦃i = Equiv.has_trans⦄ {a = source} {b = prod_sub} {c = target_swap}
+            (let sub_prod =
+                ⟨ Subtype (λ (I : subtype₁ × ↥ NumberField.Units.torsion K). J.0 ∣ᵖ I.0.0.0) ⟩ in
+              Trans-trans ⦃i = Equiv.has_trans⦄ {a = source} {b = sub_prod} {c = prod_sub}
+                (let IntSet = ↥ mixed_embedding-fundamental_cone-integer_set K in
+                  let norm_eq = λ (a : IntSet). ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n in
+                  let norm_then_mem =
+                    ⟨ Subtype (λ (a : Subtype norm_eq).
+                      (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a.0).0
+                      ∈ᵖ J.0) ⟩ in
+                  Trans-trans ⦃i = Equiv.has_trans⦄ {a = source} {b = norm_then_mem} {c = sub_prod}
+                    (let mem_and_norm =
+                        ⟨ Subtype (λ (a : IntSet).
+                          (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0 ∈ᵖ J.0
+                          ∧ᵖ ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n) ⟩ in
+                      Trans-trans ⦃i = Equiv.has_trans⦄ {a = source} {b = mem_and_norm}
+                        {c = norm_then_mem}
+                        (Trans-trans ⦃i = Equiv.has_trans⦄ {a = source}
+                          {b = ⟨ Subtype
+                            (λ (a : Subtype λ (a : IntSet).
+                                (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0
+                                ∈ᵖ J.0).
+                              ⟦ mixed_embedding-norm {K = K} ⟧ a.0.0 ≡ᵖ ℕ↑ n) ⟩}
+                          {c = mem_and_norm}
+                          (Eq.mpr
+                            (in_eq (
+                              ap
+                                (λ (p : Subtype
+                                      (λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+                                        (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set
+                                          a).0
+                                        ∈ᵖ J.0)
+                                    → Ω).
+                                  ⟨ Subtype
+                                      (λ (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J)).
+                                        ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n)
+                                    ≃ Subtype p ⟩)
+                                (fun_ext λ x. propext (
+                                  rw
+                                    (mixed_embedding-fundamental_cone-ideal_set_equiv_symm_apply
+                                      {J = J} x)
+                                    ↔_refl))))
+                            (Equiv.symm (Equiv.subtype_equiv_of_subtype (Equiv.symm
+                                (mixed_embedding-fundamental_cone-ideal_set_equiv K J)))))
+                          (Equiv.subtype_subtype_equiv_subtype_inter
+                            (λ a.
+                              (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0
+                              ∈ᵖ J.0)
+                            λ a. ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n))
+                        (Equiv.symm (
+                          Equiv.trans
+                            (Equiv.subtype_subtype_equiv_subtype_inter norm_eq λ a.
+                              (mixed_embedding-fundamental_cone-preimage_of_mem_integer_set a).0
+                              ∈ᵖ J.0)
+                            (Equiv.subtype_equiv_right
+                              λ x. (λ h. in_and (h ⬝₁) (h ⬝₀), λ h. in_and (h ⬝₁) (h ⬝₀))))))
+                    (Eq.mpr
+                      (in_eq (
+                        ap
+                          (λ (P : Subtype
+                                (λ (a : ↥ (mixed_embedding-fundamental_cone-integer_set K)).
+                                  ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≡ᵖ ℕ↑ n)
+                              → Ω).
+                            ⟨ Subtype P
+                              ≃ Subtype
+                                  (λ (I : Subtype (λ (I : ↥ (Ideal (𝓞 K) ⁰)).
+                                        Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n)
+                                      × ↥ (NumberField.Units.torsion K)).
+                                    J.0 ∣ᵖ I.0.0.0) ⟩)
+                          (fun_ext λ x. propext (Iff.symm (
+                              Iff.trans
+                                (iff_by (
+                                  ap (λ y. J.0 ∣ᵖ y)
+                                    (mixed_embedding-fundamental_cone-integer_set-Equiv-norm_apply_fst
+                                      x)))
+                                Ideal.dvd-span-singleton)))))
+                      (Equiv.subtype_equiv_of_subtype
+                        (mixed_embedding-fundamental_cone-integer_set-Equiv-norm K n))))
+                Equiv.prod_subtype_fst_equiv_subtype_prod)
+            (Equiv.prod_congr_left λ _.
+              Equiv.subtype_subtype_equiv_subtype_inter
+                (λ I. Submodule.IsPrincipalᵖ I.0 ∧ᵖ Ideal.abs_norm· I.0 ≡ᵖ n) λ I. J.0 ∣ᵖ I.0))
+        (Equiv.prod_congr_left λ _.
+          Equiv.subtype_equiv_right λ x. (λ h. in_and (h ⬝₁) (h ⬝₀), λ h. in_and (h ⬝₁) (h ⬝₀)))
+
+  -- For `s : ℝ`, the number of principal nonzero ideals in `𝓞 K` divisible by `J` of norm `≤ s`
+  -- multiplied by the order of the torsion of `K` is equal to the number of elements in
+  -- `mixed_embedding-fundamental_cone-ideal_set K J` of norm `≤ s`.
+  pub mixed_embedding-fundamental_cone-card-IsPrincipal-dvd-norm-le : (s : ℝ)
+      → Nat.card (
+            Subtype λ (I : ↥ ((Ideal (𝓞 K)) ⁰)).
+              J.0 ∣ᵖ I.0 ∧ᵖ Submodule.IsPrincipalᵖ I.0 ∧ᵖ ℕ↑ (Ideal.abs_norm· I.0) ≤ᵖ s)
+          * NumberField.Units.torsion_order K
+        ≡ Nat.card (
+            Subtype λ (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J)).
+              ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≤ᵖ s)
+  unfolding NumberField.Units.torsion_order
+  mixed_embedding-fundamental_cone-card-IsPrincipal-dvd-norm-le s =
+      sym (Nat.card-prod _ (↥ (NumberField.Units.torsion K)))
+      ∙ Nat.card_congr (Equiv.of_fiber_equiv fib)
+    where
+      f :
+          Subtype (λ (I : ↥ (Ideal (𝓞 K) ⁰)).
+            J.0 ∣ᵖ I.0 ∧ᵖ Submodule.IsPrincipalᵖ I.0 ∧ᵖ ℕ↑ (Ideal.abs_norm· I.0) ≤ᵖ s)
+            × ↥ (NumberField.Units.torsion K)
+          → Subtype λ (n : ℕ). ℕ↑ n ≤ᵖ s
+      f p = (Ideal.abs_norm· p.0.0.0, (p.0.1 ⬝₁) ⬝₁)
+
+      g :
+          Subtype (λ (a : ↥ (mixed_embedding-fundamental_cone-ideal_set K J)).
+            ⟦ mixed_embedding-norm {K = K} ⟧ a.0 ≤ᵖ s)
+          → Subtype λ (n : ℕ). ℕ↑ n ≤ᵖ s
+      g b =
+          (mixed_embedding-fundamental_cone-int_norm
+              (⟦ mixed_embedding-fundamental_cone-ideal_set_equiv K J ⟧ b.0).0,
+            rw (← mixed_embedding-fundamental_cone-int_norm-ideal_set_equiv_apply b.0) at b.1)
+
+      sx : (x y : Subtype λ (n : ℕ). ℕ↑ n ≤ᵖ s) → El (x ≡ᵖ y) ↔ El (x.0 ≡ᵖ y.0)
+      sx x y = (λ h. in_eq (ap (λ z. z.0) (out_eq h)),
+          λ h. in_eq (
+            subst (λ m. (hm : El (ℕ↑ m ≤ᵖ s)) → Path (Subtype λ (n : ℕ). ℕ↑ n ≤ᵖ s) x (m, hm))
+              (out_eq h) (λ hm. refl) y.1))
+
+      fib : (c : Subtype λ (n : ℕ). ℕ↑ n ≤ᵖ s) → Subtype (λ p. f p ≡ᵖ c) ≃ Subtype λ b. g b ≡ᵖ c
+      fib c = Equiv.trans (Equiv.subtype_equiv_right λ p. sx (f p) c) (
+          Equiv.trans Equiv.prod_subtype_fst_equiv_subtype_prod (
+            Equiv.trans
+              (Equiv.prod_congr_left λ _.
+                Equiv.trans
+                  (Equiv.subtype_subtype_equiv_subtype_inter _ λ I. Ideal.abs_norm· I.0 ≡ᵖ c.0)
+                  (Equiv.subtype_equiv_right λ I.
+                    (λ h. in_and ((h ⬝₀) ⬝₀) (in_and (((h ⬝₀) ⬝₁) ⬝₀) (h ⬝₁)),
+                      λ h.
+                        in_and (in_and (h ⬝₀) (in_and ((h ⬝₁) ⬝₀) (rw (out_eq ((h ⬝₁) ⬝₁)) c.1)))
+                          ((h ⬝₁) ⬝₁))))
+              (Equiv.trans (Equiv.symm (mixed_embedding-fundamental_cone-ideal_set-Equiv-norm c.0))
+                (Equiv.trans
+                  (Equiv.symm (Equiv.subtype_subtype_equiv_subtype λ a h. rw (out_eq h) c.1))
+                  (Equiv.subtype_equiv_right λ b.
+                    (λ h. (sx (g b) c).1 (
+                        in_eq (Nat.cast_inj.0 (
+                          mixed_embedding-fundamental_cone-int_norm-ideal_set_equiv_apply b.0
+                          ∙ out_eq h))),
+                      λ h. in_eq (
+                        sym (mixed_embedding-fundamental_cone-int_norm-ideal_set_equiv_apply b.0)
+                        ∙ Nat.cast_inj.1 (out_eq ((sx (g b) c).0 h)))))))))
+
+-- ── rulesets
+pub ruleset simps = (mixed_embedding-log_map-eq-log_embedding,
+    mixed_embedding-fundamental_cone-mixed_embedding-preimage_of_mem_integer_set,
+    mixed_embedding-fundamental_cone-int_norm-coe, mixed_embedding-log_map_apply,
+    mixed_embedding-log_map-one, mixed_embedding-fundamental_cone-integer_set-Equiv-norm_apply_fst,
+    mixed_embedding-fundamental_cone-integer_set_to_associates_apply,
+    mixed_embedding-fundamental_cone-integer_set_equiv_apply_fst, mixed_embedding-log_map-zero,
+    mixed_embedding-fundamental_cone-integer_set_quot_equiv_associates_apply,
+    mixed_embedding-fundamental_cone-ideal_set_map_apply,
+    mixed_embedding-fundamental_cone-quot_int_norm_apply)

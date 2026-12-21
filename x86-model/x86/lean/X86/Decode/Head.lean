@@ -2,204 +2,206 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Config.Quirk
-public import X86.Syntax.Operand
-public import X86.Decode.Parser
-public import X86.State.Mode
+public import X86.Decode.DecodeM
+public import X86.Syntax.Instr
 
-/-! Prefixes and the opcode byte. SDM 2A 2.1 to 2.3 and 2.7, APM 3 ch. 1, APX 3.1.2. -/
+/-! An opcode map is a list of lines. A line names opcodes as the manuals write them (`0x0F38F9`),
+the conditions that select it, and how to read the instruction. The first line that fits is used.
+Comments give the mnemonics; PADDB also stands for VPADDB. -/
 
 @[expose] public section
 namespace X86.Decode
 open Insn
-open Parser (byte require)
 
-/-- What the meaning of bytes depends on. -/
-structure Dialect where
-  cpu : CpuModel
-  mode : Mode
-  /-- CR4 and XCR0 enable APX. APX 3.1.4.2.1. -/
-  apxEnabled : Bool
-  /-- 64-bit code obeys every segment prefix. -/
-  allSegments : Bool
-
-def Dialect.is64Bit (d : Dialect) : Bool := d.mode.is64Bit
-
-def Dialect.apx (d : Dialect) : Bool := d.apxEnabled && d.is64Bit && d.cpu.has .apx
-
-/-- A prefix that selects among the instructions of an opcode. -/
-inductive MandatoryPrefix | np | p66 | pF3 | pF2
+inductive WBit
+  | wig | w0 | w1
+  /-- W is ignored outside 64-bit mode. -/
+  | size32 | size64
   deriving DecidableEq
 
-def MandatoryPrefix.ofBits (x : Bits 2) : MandatoryPrefix := [np, p66, pF3].getD x.toNat pF2
+inductive When
+  | mandatory (p : MandatoryPrefix)
+  /-- Neither F2 nor F3. -/
+  | noRep
+  | w (bit : WBit)
+  | rexB | locked | rex2 | noRex2 | apx
+  /-- The `reg` field extends the opcode. -/
+  | digit (n : Nat)
+  /-- The whole ModRM byte extends the opcode. -/
+  | modrm (byte : Nat)
+  | register | memory
+  | only64 | not64
+  | lengthIn (lengths : List Length)
+  | has (f : Feature)
+  /-- The feature is needed for vectors shorter than 512 bits. -/
+  | hasUnless512 (f : Feature)
+  | avx10v2
+  /-- The part of AVX10.2 that also has a feature of its own. -/
+  | avx10Aux
+  | amd | intel
+  deriving DecidableEq
 
-structure Head where
-  (lock prefix66 prefix67 prefix3E : Bool)
-  rep : Rep
-  seg : Option Seg
+def WBit.holds : WBit → DecodeM Bool
+  | .wig => pure true
+  | .w0 => do return !(← DecodeM.head).w
+  | .w1 => do return (← DecodeM.head).w
+  | .size32 => do return !(← DecodeM.operand64)
+  | .size64 => DecodeM.operand64
+
+def When.holds : When → DecodeM Bool
+  | .mandatory p => do return (← DecodeM.head).mandatory == p
+  | .noRep => do return (← DecodeM.head).rep == .none
+  | .w bit => bit.holds
+  | .rexB => do return (← DecodeM.head).b != 0
+  | .locked => do return (← DecodeM.head).lock
+  | .rex2 => do return (← DecodeM.head).rex2
+  | .noRex2 => do return !(← DecodeM.head).rex2
+  | .apx => do return (← DecodeM.dialect).apx
+  | .digit n => do return regOf (← DecodeM.modrm) == n
+  | .modrm byte => do return (← DecodeM.modrm).toNat == byte
+  | .register => DecodeM.isRegister
+  | .memory => do return !(← DecodeM.isRegister)
+  | .only64 => DecodeM.in64BitMode
+  | .not64 => do return !(← DecodeM.in64BitMode)
+  | .lengthIn lengths => do return (lengths.map Length.code).contains (← DecodeM.lengthCode)
+  | .has f => DecodeM.has f
+  | .hasUnless512 f => do return (← DecodeM.lengthCode) == 2 || (← DecodeM.has f)
+  | .avx10v2 => do return 2 ≤ᵇ (← DecodeM.dialect).cpu.avx10Version
+  | .avx10Aux => do
+    let cpu := (← DecodeM.dialect).cpu
+    pure (2 ≤ᵇ cpu.avx10Version || (cpu.has .avx10 && cpu.has .avx10Aux))
+  | .amd => DecodeM.amd
+  | .intel => do return !(← DecodeM.amd)
+
+/-- One encoding of a line. -/
+structure Variant where
   encoding : Encoding
-  /-- REX, or a prefix of APX that stands in for it. -/
-  rex : Bool
-  (rex2 w : Bool)
-  /-- Parts of register numbers, each already in its place. -/
-  (r x b x4 vvvv v4 : Nat)
-  /-- The prefix that VEX or EVEX stands in for. -/
-  pp : MandatoryPrefix
-  ll : Bits 2
-  aaa : Bits 3
-  z : Bool
-  /-- Broadcast from memory, or rounding control on registers. -/
-  evexB : Bool
-  nd : Bool
-  /-- Maps 1 to 3 are the escapes 0F, 0F 38 and 0F 3A. -/
-  map : Nat
-  opcode : Byte
-  /-- The ModRM byte, once read. -/
-  modrm : Option Byte
+  conditions : List When
+  tuple : TupleType
 
-def Head.empty : Head :=
-  { lock := false, prefix66 := false, prefix67 := false, prefix3E := false, rep := .none,
-    seg := none, encoding := .legacy, rex := false, rex2 := false, w := false, r := 0, x := 0,
-    b := 0, x4 := 0, vvvv := 0, v4 := 0, pp := .np, ll := 0#2, aaa := 0#3,
-    z := false, evexB := false, nd := false, map := 0, opcode := 0#8, modrm := none }
+/-- The `count` opcodes from `first`, their encodings and how their operands are read. -/
+structure Line where
+  (first count : Nat)
+  variants : List Variant
+  read : DecodeM Instr
 
-/-! ## The three fields of a ModRM byte -/
+def given (conditions : List When) (l : Line) : Line :=
+  { l with variants := l.variants.map fun (v : Variant) =>
+      { v with conditions := conditions ++ v.conditions } }
 
-abbrev modOf (m : Byte) : Nat := m.field 6 2
-abbrev regOf (m : Byte) : Nat := m.field 3 3
-abbrev rmOf (m : Byte) : Nat := m.field 0 3
+/-- A line that only some processors accept, or that the manuals leave open. -/
+def lenient (d : Choice) (l : Line) : Line :=
+  { l with read := do
+      DecodeM.mayReject d
+      l.read }
 
-/-! ## Prefixes -/
+/-- A line that processors accept, though a manual reserves it. -/
+def reserved (d : Choice) (l : Line) : Line :=
+  { l with read := do
+      DecodeM.reservedIf d true
+      l.read }
 
-/-- The opcode with its escape bytes, or its map number: `0x0F38F9`, `0x05AE`. -/
-def Head.opcodeKey (h : Head) : Nat :=
-  256 * [0, 0x0F, 0x0F38, 0x0F3A].getD h.map h.map + h.opcode.toNat
+/-! ## Legacy opcodes -/
 
-def Head.mandatory (h : Head) : MandatoryPrefix :=
-  match h.rep with
-  | .rep => .pF3
-  | .repne => .pF2
-  | .none => if h.prefix66 then .p66 else h.pp
+def ops (first count : Nat) (conditions : List When) (read : DecodeM Instr) : Line :=
+  ⟨first, count, [⟨.legacy, conditions, .unscaled⟩], read⟩
 
-def Head.withRex (h : Head) (c : Byte) : Head :=
-  { h with rex := c.bit 6, w := c.bit 3, r := 8 * c.field 2 1, x := 8 * c.field 1 1,
-           b := 8 * c.field 0 1 }
+def op (code : Nat) : List When → DecodeM Instr → Line := ops code 1
 
-/-- A REX prefix counts only directly before the opcode, so any other prefix clears it. -/
-def Head.withPrefix (d : Dialect) (h : Head) (c : Byte) : Option Head :=
-  let plain := h.withRex 0#8
-  let legacySeg := fun (s : Seg) =>
-    if d.is64Bit && !d.allSegments then plain else { plain with seg := some s }
-  if d.is64Bit && c.field 4 4 == 4 then some (h.withRex c)
-  else List.lookup c
-    [(0xF0#8, { plain with lock := true }),
-     (0xF2#8, { plain with rep := .repne }), (0xF3#8, { plain with rep := .rep }),
-     (0x66#8, { plain with prefix66 := true }), (0x67#8, { plain with prefix67 := true }),
-     (0x64#8, { plain with seg := some .fs }), (0x65#8, { plain with seg := some .gs }),
-     (0x26#8, legacySeg .es), (0x2E#8, legacySeg .cs),
-     (0x36#8, legacySeg .ss), (0x3E#8, { legacySeg .ds with prefix3E := true })]
+/-- Legacy instructions in EVEX map 4. APX 3.1.5. -/
+def map4 (first count : Nat) (conditions : List When) (read : DecodeM Instr) : Line :=
+  ⟨first, count, [⟨.evex, .lengthIn [.v128] :: conditions, .unscaled⟩], read⟩
 
-/-- After REX2 the byte 0F and six rows of 16 opcodes are reserved, except for JMPABS. -/
-def Head.allowsRex2 (h : Head) : Bool :=
-  let reservedRows := [0x4, 0x7, 0xA, 0xE, 0x0F3, 0x0F8]
-  h.opcodeKey == 0xA1 || (h.opcode != 0x0F#8 && !reservedRows.contains (h.opcodeKey / 16))
+/-- The form in map 4 of a one-byte or 0F opcode. It takes no F2 or F3. -/
+def promoted (first count : Nat) (conditions : List When) : DecodeM Instr → Line :=
+  map4 first count (.noRep :: .has .apxNciNddNf :: conditions)
 
-def Head.rex2From (h : Head) : Parser Head := do
-  require (!h.rex)
-  let p ← byte
-  let low := h.withRex p
-  let full := { low with
-    rex := true, rex2 := true, map := p.field 7 1, r := low.r + 16 * p.field 6 1,
-    x4 := 16 * p.field 5 1, b := low.b + 16 * p.field 4 1, opcode := ← byte }
-  require full.allowsRex2
-  pure full
+/-! Vector opcodes: one line for every encoding. -/
 
-def inverted (c : Byte) (lo len : Nat) : Nat := Bits.field (~~~c) lo len
+abbrev Encodings := MandatoryPrefix → List Variant
 
-def Head.vex2 (h : Head) (p : Byte) : Parser Head := do
-  pure { h with encoding := .vex, map := 1, r := 8 * inverted p 7 1, vvvv := inverted p 3 4,
-                ll := (p.slice 2 1).zext 2, pp := MandatoryPrefix.ofBits (p.slice 0 2),
-                opcode := ← byte }
+def vectors (p : MandatoryPrefix) (first count : Nat) (encodings : List Encodings)
+    (read : DecodeM Instr) : Line :=
+  ⟨first, count, encodings.flatMap fun e => e p, read⟩
 
-/-- The fields three-byte VEX and EVEX share. -/
-def Head.withPayload (d : Dialect) (h : Head) (p q : Byte) : Head :=
-  { h with r := 8 * inverted p 7 1, x := 8 * inverted p 6 1,
-           b := if d.is64Bit then 8 * inverted p 5 1 else 0,
-           w := q.bit 7, vvvv := inverted q 3 4, pp := MandatoryPrefix.ofBits (q.slice 0 2) }
+def vector (p : MandatoryPrefix) (code : Nat) : List Encodings → DecodeM Instr → Line :=
+  vectors p code 1
 
-/-- The maps that VEX, or EVEX without APX, may name. -/
-def vectorMaps : List Nat := [1, 2, 3, 5, 6, 7]
+def variant (e : Encoding) (lengths : List Length) (needs : List Feature) (bit : WBit)
+    (t : TupleType) :
+    Encodings :=
+  fun p => [⟨e, [.mandatory p, .w bit, .lengthIn lengths] ++ needs.map .has, t⟩]
 
-def Head.vex3 (d : Dialect) (h : Head) (p : Byte) : Parser Head := do
-  require (vectorMaps.contains (p.field 0 5))
-  let q ← byte
-  pure { h.withPayload d p q with
-    encoding := .vex, map := p.field 0 5, ll := (q.slice 2 1).zext 2, opcode := ← byte }
+def sse (needs : List Feature) : Encodings := variant .legacy [.v128] needs .wig .unscaled
 
-def MandatoryPrefix.rep : MandatoryPrefix → Rep
-  | .pF3 => .rep
-  | .pF2 => .repne
-  | .np | .p66 => .none
+/-- The MMX form has no prefix, whatever the line says. -/
+def mmx (needs : List Feature) : Encodings := fun _ => sse needs .np
 
-/-- Map 4 holds legacy instructions, for which EVEX stands in for REX and the other prefixes. -/
-def Head.asLegacy (h : Head) : Head :=
-  { h with rex := true, prefix66 := h.pp == .p66, rep := h.pp.rep, nd := h.evexB,
-           evexB := false }
+/-- The MMX forms that came with SSE need it or AMD's extensions to MMX. APM 5 PAVGB. -/
+def mmxOfSse : Encodings := fun p => mmx [.sse] p ++ mmx [.mmxExt] p
 
-def Head.evex (d : Dialect) (h : Head) (p : Byte) : Parser Head := do
-  require (d.apx || (d.cpu.has .avx512f && vectorMaps.contains (p.field 0 4)))
-  let q ← byte
-  let z ← byte
-  let base := h.withPayload d p q
-  require (d.apx || q.bit 2)
-  let full := { base with
-    encoding := .evex, map := p.field 0 3,
-    r := if d.is64Bit then base.r + 16 * inverted p 4 1 else 0,
-    x4 := 16 * inverted q 2 1, b := base.b + 16 * p.field 3 1,
-    v4 := 16 * inverted z 3 1, z := z.bit 7, ll := z.slice 5 2,
-    evexB := z.bit 4, aaa := z.slice 0 3, opcode := ← byte }
-  pure (if full.map == 4 then full.asLegacy else full)
+def vex128 (needs : List Feature) (bit : WBit) : Encodings :=
+  variant .vex [.v128] needs bit .unscaled
 
-/-- Processors that hide FMA4 run some instructions of VEX map 3 despite an invalid prefix. -/
-def rejectPrefix (cpu : CpuModel) (c p : Byte) : Parser Unit :=
-  if cpu.hidesFma4 && c == 0xC4#8 && p.field 0 5 == 3 then .unmodelled else .invalid
+def vex256 (needs : List Feature) (bit : WBit) : Encodings :=
+  variant .vex [.v256] needs bit .unscaled
 
-def Head.vexOrEvex (d : Dialect) (h : Head) (c p : Byte) : Parser Head := do
-  if h.rex || h.prefix66 || h.lock || h.rep != .none then rejectPrefix d.cpu c p else pure ()
-  if c == 0xC5#8 then h.vex2 p else if c == 0xC4#8 then h.vex3 d p else h.evex d p
+def vex (needs : List Feature) (bit : WBit) : Encodings :=
+  variant .vex [.v128, .v256] needs bit .unscaled
 
-/-- C4, C5 and 62 start VEX or EVEX. Outside 64-bit mode they are LES, LDS and BOUND, unless the
-next byte starts with 11. In a mode without VEX, only CLWB may then run. -/
-def Head.vector (d : Dialect) (h : Head) (c : Byte) : Parser Head := do
-  let p ← byte
-  if d.is64Bit || (d.mode.hasVex && modOf p == 3) then h.vexOrEvex d c p
-  else if modOf p == 3 then .mayReject .clwbUnderVex do
-    let v ← h.vexOrEvex d c p
-    require (v.opcodeKey == 0x0FAE && v.pp == .p66)
-    pure v
-  else pure { h with opcode := c, modrm := some p }
+/-- AVX at 128 bits, AVX2 at 256. -/
+def vexInt (bit : WBit) : Encodings := fun p => vex128 [.avx] bit p ++ vex256 [.avx2] bit p
 
-def Head.escape (h : Head) : Parser Head := do
-  let c ← byte
-  if c == 0x38#8 then do pure { h with map := 2, opcode := ← byte }
-  else if c == 0x3A#8 then do pure { h with map := 3, opcode := ← byte }
-  else pure { h with map := 1, opcode := c }
+def needing (c : When) (e : Encodings) : Encodings :=
+  fun p => (e p).map fun (v : Variant) => { v with conditions := v.conditions ++ [c] }
 
-def Head.opcodeFrom (d : Dialect) (h : Head) (c : Byte) : Parser Head :=
-  if c == 0xC4#8 || c == 0xC5#8 || c == 0x62#8 then h.vector d c
-  else if c == 0xD5#8 && d.apx then h.rex2From
-  else if c == 0x0F#8 then h.escape
-  else pure { h with opcode := c }
+/-- A VEX instruction that APX also encodes with EVEX. -/
+def vexOrApx (needs : List Feature) (bit : WBit) : Encodings :=
+  fun p => vex128 needs bit p ++ needing .apx (variant .evex [.v128] needs bit .unscaled) p
 
-/-- The most bytes an instruction may have. -/
-def maxLength : Nat := 15
+/-- Needs AVX-512F as well. -/
+def evexAt (lengths : List Length) (needs : List Feature) : WBit → TupleType → Encodings :=
+  variant .evex lengths (.avx512f :: needs)
 
-def Head.parse (d : Dialect) : (left : Nat) → Head → Parser Head
-  | .zero, _ => .tooLong
-  | .succ left, h => do
-    let c ← byte
-    match h.withPrefix d c with
-    | some h' => parse d left h'
-    | none => h.opcodeFrom d c
+def evex128 : List Feature → WBit → TupleType → Encodings := evexAt [.v128]
+def evex512 : List Feature → WBit → TupleType → Encodings := evexAt [.v512]
+def evexScalar : List Feature → WBit → TupleType → Encodings := evexAt [.v128, .v256, .v512]
+
+def withVl : Encodings → Encodings := needing (.hasUnless512 .avx512vl)
+
+def evexWhen (c : When) (bit : WBit) (t : TupleType) : Encodings :=
+  needing c (variant .evex [.v128, .v256, .v512] [] bit t)
+
+def evex (needs : List Feature) (bit : WBit) (t : TupleType) : Encodings :=
+  withVl (evexAt [.v128, .v256, .v512] needs bit t)
+
+def evex256Up (needs : List Feature) (bit : WBit) (t : TupleType) : Encodings :=
+  withVl (evexAt [.v256, .v512] needs bit t)
+
+/-! Common encodings. A number at the end of an EVEX name is the width of a lane. -/
+
+def vexAvx : Encodings := vex [.avx] .wig
+def vexAvx128 : Encodings := vex128 [.avx] .wig
+def evexBw : Encodings := evex [.avx512bw] .wig .fullMem
+def evex16 : Encodings := evex [.avx512fp16] .w0 (.full 2)
+def evex32 : Encodings := evex [] .w0 (.full 4)
+def evex64 : Encodings := evex [] .w1 (.full 8)
+def evexScalar16 : Encodings := evexScalar [.avx512fp16] .w0 (.bytes 2)
+def evexScalar32 : Encodings := evexScalar [] .w0 (.bytes 4)
+def evexScalar64 : Encodings := evexScalar [] .w1 (.bytes 8)
+
+/-- A BF16 instruction of AVX10.2. It has no embedded rounding. -/
+def bfloat16Op (p : MandatoryPrefix) (code : Nat) (read : DecodeM Instr) : Line :=
+  vector p code [evexWhen .avx10v2 .w0 (.full 2)] do
+    DecodeM.require (!(← DecodeM.hasEmbeddedRounding))
+    read
+
+/-! The older encodings of an integer instruction, by the extension that introduced it. -/
+
+def sinceMmx : Encodings := fun p => mmx [.mmx] p ++ sse [.sse2] p ++ vexInt .wig p
+def sinceSse1 : Encodings := fun p => mmxOfSse p ++ sse [.sse2] p ++ vexInt .wig p
+def sinceSse2 : Encodings := fun p => mmx [.mmx, .sse2] p ++ sse [.sse2] p ++ vexInt .wig p
+def sinceSsse3 : Encodings := fun p => mmx [.mmx, .ssse3] p ++ sse [.ssse3] p ++ vexInt .wig p
+def sinceSse41 : Encodings := fun p => sse [.sse41] p ++ vexInt .wig p
 
 end X86.Decode

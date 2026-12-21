@@ -2,82 +2,121 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Syntax.Instr
-public import X86.Msr.VmxSupport
+public import X86.Msr.Msr
+public import X86.Insn.ReadWrite
+public import X86.Sem.Breakpoint
+public import X86.Sem.Progress
+public import X86.Syntax.System
 
-/-! When the instructions for virtual machines may run. `Virt` says what they do then. -/
+/-! Waiting for a store, an interrupt or a time. -/
 
 @[expose] public section
-namespace X86.Insn
+namespace X86
+
+/-- The aligned line of the smallest size in CPUID leaf 5, or one byte. SDM 3A 11.10.5. -/
+def CpuModel.monitorLine (c : CpuModel) (a : PAddr) : Loc :=
+  let size := max 1 ((c.cpuid 5 0).eax.field 0 16)
+  List.range' (a - a % size) size
+
+namespace Insn
 open Sem
 
-def VmxOp.offered (c : CpuModel) : VmxOp → Bool
-  | .invept _ _ => c.vmx.allows .ept && c.vmx.eptVpid.bit EptCapability.invept
-  | .invvpid _ _ => c.vmx.allows .enableVpid && c.vmx.eptVpid.bit EptCapability.invvpid
-  | .seamcall => c.vmx.allows .seamWidth
-  | .enclv => c.has .sgx
-  | .vmfunc | .seamops | .seamret => false
-  | _ => true
+def requireMonitor : Sem Unit := do
+  udIf (← MsrSwitch.noMonitor.applies)
+  when ((← regs).cpl != ring0) do
+    udIf (← MsrSwitch.kernelOnlyMonitor.applies)
+    udIf (!(← shows .userMonitor))
 
-/-- Holds in a guest too, except for VMCALL and VMFUNC. -/
-def VmxOp.requireDefined (op : VmxOp) : Sem Unit := do
+/-- A hypervisor may skip MONITOR or MWAIT and the checks of its operands. -/
+def skippedByHost : Sem Bool := do anyBoolIf ((← cpu).has .hypervisor)
+
+def upperRcxSet : Sem Bool := do return (← regs).in64BitMode && (← gpr .rcx) &&& high32 != 0#64
+
+def monitorOperand (seg : Seg) (addressSize : Size16Up) (address : Gpr) : Sem Loc := do
   let r ← regs
-  udIf (r.in8086Mode || r.efer.lma != r.in64BitMode)
-  when (!op.offered (← cpu)) (if r.virt.inGuest then udUnlessHidden else udWithoutVm)
+  let offset := Bits.zext 64 (← readGpr addressSize.size address)
+  if ← showsIf .monitorWatchesCode (seg == .cs && !r.in64BitMode && !r.cs.readable) then do
+    let la ← linearAddress seg offset 1 .execute
+    checkLass seg la 1 .read
+    locatePages la 1 .read
+  else locate seg offset 1 .read
 
-/-- A call to a hypervisor below the modelled machine is not modelled. -/
-def hypercall : Sem Unit := do
-  when ((← cpu).has .hypervisor) (stuck .instruction)
-  ud
+/-- The check may be skipped, since MSR 123H can turn UMONITOR off. SDM 4 Table 2-2. -/
+def userMonitorOperand (seg : Seg) (addressSize : Size16Up) (address : Gpr) : Sem Unit :=
+  maybe (void (monitorOperand seg addressSize address))
 
-def VmxOp.requireOutside : VmxOp → Sem Unit
-  | .vmxon pointer => do
-    requireDefined (.vmxon pointer)
-    udIf (!(← regs).cr4.vmxe)
-    requireCpl0
-  | .vmcall | .vmfunc => hypercall
-  | _ => udWithoutVm
+/-- MONITOR and MONITORX. The old watch ends in a step of its own, so that a new watch on the same
+line starts afresh. -/
+def armMonitor (seg : Seg) (addressSize : Size16Up) : Sem Unit := do
+  if ← skippedByHost then do
+    orderLoads
+    setMonitored []
+  else do
+    gpIf ((← readGpr .b32 .rcx) != 0#32)
+    gpIf ((← upperRcxSet) && (← quirk .monitorChecksRcx))
+    let loc ← monitorOperand seg addressSize .rax
+    orderLoads
+    persist fun r => { r with monitored := [] }
+    setMonitored (loc.flatMap (← cpu).monitorLine)
 
-def VmxOp.requireInRoot : VmxOp → Sem Unit
-  | .enclv => do
-    requireDefined .enclv
-    when ((← regs).cpl != ring0) (maybe ud)
-    requireCpl0
-  | .vmcall => do
-    when ((← cpu).has .hypervisor) hypercall
-    requireDefined .vmcall
-    requireCpl0
-  | .vmfunc => hypercall
-  | op => do
-    op.requireDefined
-    requireCpl0
+/-- ECX of MWAIT and MWAITX. -/
+abbrev WaitOptions := Bits 32
 
-def VmxOp.require (op : VmxOp) : Sem Unit := do
-  if (← regs).virt.isBare then op.requireOutside else op.requireInRoot
+def WaitOptions.breaksWhenMasked (x : WaitOptions) : Bool := x.bit 0
+/-- Only MWAITX has a timer. -/
+def WaitOptions.timed (x : WaitOptions) : Bool := x.bit 1
+def WaitOptions.monitorless (x : WaitOptions) : Bool := x.bit 2
 
-def VmxOp.run (op : VmxOp) : Sem Unit := do
-  op.require
-  stuck .system
+/-- Each option needs a feature. -/
+def waitOptions (known : List (Nat × Feature)) : Sem WaitOptions := do
+  let options ← readGpr .b32 .rcx
+  gpIf (!Bits.subsetOf (Bits.zext 64 options) ((← cpu).bitsFor known))
+  when (← upperRcxSet) (unlessShown .mwaitIgnoresUpperRcx gp)
+  pure options
 
-/-- Runs even if EFER.SVME is clear. APM 3 STGI and SKINIT. -/
-def SvmOp.alwaysEnabled (c : CpuModel) : SvmOp → Bool
-  | .stgi | .skinit => c.has .svmLock || c.has .skinit
-  | _ => false
+/-- A hypervisor that performs the wait need not show `waitSkipsDebug`. -/
+def skipsDebug : Sem Bool := do return (← shows .waitSkipsDebug) && !(← skippedByHost)
 
-def SvmOp.require : SvmOp → Sem Unit
-  | .vmmcall => hypercall
-  | op => do
-    when (!op.alwaysEnabled (← cpu) && !(← regs).efer.svme) do
-      checkHiddenSvm
-      udWithoutVm
-    udIn8086Mode
-    requireCpl0
+/-- RF may stay set, and a pending trap may wait as after a load of SS. -/
+def maySkipDebug : Sem Unit := do
+  when (← startRegs).systemFlags.rf do when (← skipsDebug) setResumeFlag
+  when (← regs).trapPending do
+    when (← skipsDebug) do
+      let shadow ← anyOf InterruptShadow.movSs [.none]
+      modifyRegs fun r => { r with interruptShadow := shadow }
 
-/-- STGI changes nothing while the global interrupt flag is set. -/
-def SvmOp.run (op : SvmOp) : Sem Unit := do
-  op.require
-  match op with
-  | .stgi => do stuckUnless (← regs).virt.gif
-  | _ => stuck .system
+/-- No wait begins while a trap is put off. -/
+def untimedWait (options : WaitOptions) : Sem Unit := do
+  let r ← regs
+  let waits := (!r.monitored.isEmpty || options.monitorless) && r.interruptShadow != .movSs
+  when options.monitorless (setMonitored [])
+  when waits (unlessTrapped (shows .steppedWaitStops) (wait options.breaksWhenMasked))
 
-end X86.Insn
+def userWait (control : Gpr) : Sem Unit := do
+  requireTsc
+  gpIf ((← readGpr .b32 control) >>> 1 != 0#32)
+  setOnlyFlag .cf (← anyBool)
+
+def WaitInstr.run : WaitInstr → Sem Unit
+  | .monitor seg addressSize => do
+    requireMonitor
+    armMonitor seg addressSize
+  | .monitorx seg addressSize => armMonitor seg addressSize
+  | .umonitor seg addressSize address => do
+    userMonitorOperand seg addressSize address
+    setMonitored []
+  | .mwait => do
+    requireMonitor
+    when (!(← skippedByHost)) do
+      let options ← waitOptions [(0, .maskedWake), (2, .monitorlessWait)]
+      gpIf (!options.monitorless && !(← cpu).has .monitor)
+      maySkipDebug
+      untimedWait options
+  | .mwaitx => do
+    let options ← waitOptions [(0, .maskedWake), (1, .monitorx)]
+    maySkipDebug
+    when (!options.timed || (← readGpr .b32 .rbx) == 0#32) (untimedWait options)
+  | .tpause control | .umwait control => userWait control
+
+end Insn
+end X86

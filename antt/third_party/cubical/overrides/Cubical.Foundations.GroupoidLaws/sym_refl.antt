@@ -1,14 +1,25 @@
 -- Modified by Anthropic, 2026-12-13
 
 from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
-from cubical.Cubical.Foundations.Prelude use J, cong, sym, refl, ◌∙◌, comp_path_filler
+from cubical.Cubical.Foundations.Prelude use ◌∙∙◌∙∙◌, refl, sym
 
--- refl⁻¹ is rev of a constant line — a stuck composition in antt (Agda reduces it to refl);
--- rev's own filler is the path between them
-abbrev pub sym_refl {ℓ} :
+-- Agda's filler has p k on the j = 0 tube, which meets the double composite's sym p (~ k) because
+-- ~ ~ k = k; here that tube of sym p ∙∙ refl ∙∙ p is rev (rev p), so the j = 0 tube runs from
+-- (p ⁻¹) ⁻¹ at i = 0 to p at i = 1 — sym_invo read backward.
+abbrev pub ∙∙l_cancel {ℓ} :
     {A : Type ℓ}
-    → {x : A}
-    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x x}
-        (refl {ℓ} {A = A} {x = x})
-        (◌⁻¹ {ℓ} {A = A} {x = x} {y = x} (refl {ℓ} {A = A} {x = x}))
-sym_refl {A = A} {x = x} = λ m i. hcom 0 m x [ i = 0 ↦ _. x | i = 1 ↦ _. x ]
+    → {x : A} → {y : A} → (p : ◌≡◌ {ℓ} {A = A} x y)
+    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} y y}
+        (◌∙∙◌∙∙◌ {ℓ} {A = A} {x = y} {y = x} {z = x} {w = y}
+          (sym {ℓ} {A = A} {x = x} {y = y} p)
+          (refl {ℓ} {A = A} {x = x})
+          p)
+        (refl {ℓ} {A = A} {x = y})
+∙∙l_cancel {A = A} {x = x} {y = y} p = λ i j. hcom 0 1 x [
+  | i = 1 ↦ k. p k
+  | j = 0 ↦ k.
+      sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {x = p}
+        {y = ◌⁻¹ {ℓ} {A = A} {x = y} {y = x} (◌⁻¹ {ℓ} {A = A} {x = x} {y = y} p)}
+        (sym_invo {ℓ} {A = A} {x = x} {y = y} p) i k
+  | j = 1 ↦ k. p k
+]

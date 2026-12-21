@@ -1,159 +1,171 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same checks, with `main`'s claim.
+-- What a linked program starts with: its weakenings, its host's facts and its statics.
 
-mod Program {κ μ (𝓁 ≥ κ ⊔ μ)} where
-from Prim.Native.Nat use ℕ
-from RattleContracts.Crate {𝓁} use item_in
-from RattleContracts.Main {𝓁} use program_for, runtime
-from RattleContracts.Program {𝓁} use has_no_clash
-from RattleDescriptions.Crate {𝓁} use items_at
-from RattleDescriptions.Linking.Main use main_function
-from RattleDescriptions.Linking.Starts {𝓁} use claimed_zeros, decoded_zeros, first_values
-from RattleDescriptions.Program use MainContract, claim_of
-from RattleDescriptions.Use {𝓁} use Host
-from RattleGenerated.Guards {𝓁} use
-    IdKind, ids_in, of_copy, of_definition, of_function, of_impl, of_local, of_rule, of_static,
-    of_type
-from RattleGuarantees.Crates use CrateCode, all_code, link
-from RattleGuarantees.Verified use IsCorrectForAllInputs
-from RattleLanguage.Types use Concrete
+mod Starting {𝓁} where
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleContracts.Crate {𝓁} use Sees, WithWeakenings
+from RattleContracts.Markers {𝓁} use EachItem
+from RattleContracts.Program {𝓁} use IsAmong, case_of
+from RattleContracts.Proofs.Loading {𝓁} use static_points
+from RattleContracts.Proofs.Program {𝓁} use AreListed
+from RattleDenotation.Program use Program
+from RattleDescriptions.Crate {𝓁} use AllHold, AnyStatic, CanStart, Every, StartsWith
+from RattleDescriptions.Linking.Starts {𝓁} use first_values, value_if_described
+from RattleDescriptions.Use {𝓁} use Host, Use, the_host, type_depth
+from RattleLanguage.Options use bind
+from RattleLanguage.Target use Target
 from RattleLanguage.Value use Value
 from RattleMachine.Statics use Placement
-from RattleSpecs.Spec {𝓁} use Trees
-from RattleStatements.Linking.Closing {κ, μ, 𝓁} use
-    MarksAreRight, ProgramLinks, code_of, linked_is_correct, loaded_values, outline
-from RattleStatements.Linking.Executable {κ, μ, 𝓁} use executable_of
-from RattleStatements.Linking.Finding {𝓁} use each_is_in, rules_of
-from RattleStatements.Linking.Launching {𝓁} use LoadsWithInputs, launch_of, static_names, unlaunched
-from RattleStatements.Linking.Programs {𝓁} use
-    KnownHost, KnownHostWith, all_contents, depths_within, every_import, meet_anywhere
-from RattleStatements.Linking.Sorting {𝓁} use AreDistinct, count-are_apart
-from RattleStatements.Linking.Staged {𝓁} use
-    AllImportsFound, AreExportedBy, IdsAreApart, StagedCrate, all_are_exported, all_are_sorted,
-    all_linked, all_sorted, are_exported, ids_of-items_at, ids_of-local_code, ids_of-local_items,
-    ids_of-rules_of, ids_of-static_names, scans_as_distinct
-from RattleStatements.Linking.ThreadLocals {𝓁} use local_code, local_items
-from RattleStatements.Program {𝓁} use ProgramIsCorrect
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTriples.Measure use no_calls
-from std.Bool use Bool, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option
-from std.Path use subst, ◌≡◌
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.State.Initial {𝓁} use static_bytes, statics_bytes
+from RattleSpecs.Ambient {𝓁} use fstatic, fstatics
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Crate {𝓁} use Items
+from RattleSpecs.Loading {𝓁} use first_value
+from RattleSpecs.Markers {𝓁} use Markers
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Runtime {𝓁} use HasRuntime
+from RattleSpecs.Weakening {𝓁} use IsSound, MayWeaken, Weakening
+from RattleStatements.Linking.Holdings {𝓁} use just_starts
+from RattleStatements.Linking.Launching {𝓁} use
+    KnownLoader, sharing_crate, static_code, static_entries
+from RattleStatements.Linking.Programs {𝓁} use HostFact, depths_within, with_facts
+from RattleStatements.Linking.Statics {𝓁} use starts_as_denoted
+from RattleTypes.Tracking {𝓁} use ended_with
+from native.Bool use leb
+from std.Bool use cond, false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
 
-mod _ (host : Host) {trees : ℕ → Trees} (known : KnownHostWith host trees) where
-  mod _ (crates : List StagedCrate) (main : MainContract {κ, μ}) where
-    abbrev pub HasMain : (lock_limit : ℕ) → Type (𝓁 + 3)
-    HasMain limit = AreExportedBy host known crates [ calls_function (main_function main limit) ]
+abbrev pub without_ids : Items Weakening → List Weakening
+without_ids [] = []
+without_ids (one ∷ rest) = one.1 ∷ without_ids rest
 
-    -- The crates have this code, none takes an id of the runtime's, and the statics and thread locals
-    -- start as they are described. `refl` proves it.
-    abbrev pub HaveTheCode : List CrateCode → Type 0
-    HaveTheCode code =
-        let c = all_contents (all_linked crates) in
-        let e = outline host known.valid c main known.loading in
-        let plain =
-          executable_of host known.valid (code_of c) main (unlaunched known.loading) no_calls in
-        let Values = List (Option (Concrete × Value)) in
-        ◌≡◌
-          {A = CrateCode
-            × Bool
-            × (known.loading.launcher.Input → Placement host.target → Values)
-            × Values
-            × Bool}
-          (code_of c, has_no_clash e.platform (runtime e.globals ∷ e.crates),
-            λ inputs placement.
-              map (loaded_values host known.valid c main (launch_of known.loading inputs) placement)
-                c.statics,
-            map (decoded_zeros ⦃D = (program_for plain).declarations⦄) c.thread_locals,
-            known.foreign.are_absent (item_in c.functions))
-          (all_code code, true, λ _ _. map (first_values host.target) c.statics,
-            map (claimed_zeros host.target) c.thread_locals, true)
+abbrev pub HasFirstValues : List AnyStatic → Program → Type 0
+HasFirstValues all program =
+    (placement : Placement program.declarations.target)
+    → Every
+        (λ (s : AnyStatic).
+          value_if_described program placement s ≡ first_values program.declarations.target s)
+        all
 
-    -- The program's rules make each static `Sync`. `refl` proves it.
-    abbrev pub RulesAgree : Type (𝓁 + 1)
-    RulesAgree =
-        MarksAreRight host known.valid (all_contents (all_linked crates)) main known.loading
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub as_items {ℓ} : {X : Type ℓ} (P : ℕ → X → Type (𝓁 + 1)) (items : Items X)
+      → Every (λ (one : ℕ × X). P one.0 one.1) items
+      → EachItem P items
+  as_items _ [] _ = tt
+  as_items P (_ ∷ rest) each = (each.0, as_items P rest each.1)
 
-    pub staged_links : (code : List CrateCode) (lock_limit : ℕ)
-        → HaveTheCode code
-        → HasMain lock_limit
-        → AllImportsFound host known crates
-        → IdsAreApart crates
-        → LoadsWithInputs known.loading.launcher.loader
-            (link host.target host.limits host.system_calls code)
-        → RulesAgree
-        → ProgramLinks host known code (all_linked crates) main lock_limit
-    staged_links code limit have_code has_main found apart loads statics =
-        let c = all_contents (all_linked crates) in
-        let asked = every_import (all_linked crates) in
-        let distinct : (kind : IdKind) → AreDistinct (ids_in c kind) = λ kind id.
-          omega only
-            (all_are_sorted id kind crates, count-are_apart (all_sorted crates) apart id) in
-        record {
-          same_code = λ i. (have_code i).0;
-          statics = statics;
-          exported =
-              (are_exported host known asked crates [ calls_function (main_function main limit) ] tt
-                  has_main,
-                all_are_exported host known asked crates (each_is_in (depths_within host asked))
-                  found);
-          distinct = λ i D. (scans_as_distinct c.types (distinct of_type) i,
-              scans_as_distinct c.impls (distinct of_impl) i,
-              scans_as_distinct c.functions (distinct of_function) i,
-              scans_as_distinct (static_names D.target c.statics)
-                (subst AreDistinct (ids_of-static_names D.target c.statics) (distinct of_static)) i,
-              scans_as_distinct (items_at D c.definitions)
-                (subst AreDistinct (ids_of-items_at D c.definitions) (distinct of_definition)) i,
-              scans_as_distinct (items_at D c.copies)
-                (subst AreDistinct (ids_of-items_at D c.copies) (distinct of_copy)) i,
-              scans_as_distinct (local_items D.target c.thread_locals)
-                (subst AreDistinct (ids_of-local_items D.target c.thread_locals)
-                  (distinct of_local))
-                i,
-              scans_as_distinct (local_code c.thread_locals)
-                (subst AreDistinct (ids_of-local_code c.thread_locals) (distinct of_local)) i,
-              scans_as_distinct (rules_of c.rules)
-                (subst AreDistinct (ids_of-rules_of c.rules) (distinct of_rule)) i);
-          no_clash = λ i. (have_code i).1;
-          foreign = meet_anywhere host c known.foreign λ i. (have_code i).4;
-          loads = loads;
-          values = λ inputs placement i. (have_code i).2 inputs placement;
-          zeros = λ i. (have_code i).3;
-        }
+  abbrev pub MayWeakenBy : Items Weakening → Type (𝓁 + 1)
+  MayWeakenBy = Every λ (one : ℕ × Weakening). MayWeaken one.1
 
-    pub correct_beside : (code : List CrateCode) (lock_limit : ℕ)
-        → HaveTheCode code
-        → HasMain lock_limit
-        → AllImportsFound host known crates
-        → IdsAreApart crates
-        → LoadsWithInputs known.loading.launcher.loader
-            (link host.target host.limits host.system_calls code)
-        → RulesAgree
-        → IsCorrectForAllInputs known.loading.launcher.loader
-            (record (link host.target host.limits host.system_calls code) { foreign = trees })
-            main.id
-            λ input. claim_of main (known.loading.launcher.model input)
-    correct_beside code limit have_code has_main found apart loads statics =
-        linked_is_correct host known code (all_linked crates) main limit
-          (staged_links code limit have_code has_main found apart loads statics)
+  pub once_listed : (goal : Type (𝓁 + 2)) (items : Items Weakening)
+      → Every (λ (one : ℕ × Weakening). IsSound one.1) items
+      → (MayWeakenBy items → goal)
+      → WithWeakenings (without_ids items) goal
+  once_listed _ [] _ proof = proof tt
+  once_listed goal (_ ∷ rest) each proof =
+      (each.0, λ may. once_listed goal rest each.1 λ later. proof (may, later))
 
-pub staged_is_correct :
-    (host : Host) (known : KnownHost host) (crates : List StagedCrate) (main : MainContract {κ, μ})
-    (code : List CrateCode) (lock_limit : ℕ)
-    → HaveTheCode host known crates main code
-    → HasMain host known crates main lock_limit
-    → AllImportsFound host known crates
-    → IdsAreApart crates
-    → LoadsWithInputs known.loading.launcher.loader
-        (link host.target host.limits host.system_calls code)
-    → RulesAgree host known crates main
-    → ProgramIsCorrect known.loading.launcher host code main
-staged_is_correct host known crates main code limit have_code has_main found apart loads statics =
-    record {
-      correct =
-          correct_beside host known crates main code limit have_code has_main found apart loads
-            statics;
-    }
+  pub are_listed :
+      (items : Items Weakening) → AreListed (IsAmong (without_ids items)) → MayWeakenBy items
+  are_listed [] _ = tt
+  are_listed (_ ∷ rest) has = (record { listed = λ x. has _ _ _ (inl (case_of x)) },
+      are_listed rest λ I a s h. has I a s (inr h))
+
+  pub facts_hold : (basics : HasRuntime) (markers : Markers) (callees : ℕ) (host : Host)
+      → host ≡ the_host
+      → (uses : List Use) → AllHold basics markers callees uses
+      → (facts : List (HostFact host)) → AllHold basics markers callees (with_facts uses facts)
+  facts_hold _ _ _ _ _ _ given [] = given
+  facts_hold basics markers callees host e uses given (one ∷ rest) =
+      (record { lower = subst one.Holds e one.proof },
+        facts_hold basics markers callees host e uses given rest)
+
+  one_starts : (program : Program) (placement : Placement program.declarations.target)
+      → program.declarations ≡ S.declarations
+      → (s : AnyStatic) (value : Option (Target → Value))
+      → bind value (λ _. first_value program placement s.mir)
+        ≡ first_values program.declarations.target (record s { value = value })
+      → StartsWith s value
+      → static_bytes program placement s.mir
+        ⇛ mean (fstatic s.mir.id (s.type S.declarations.target) s.model)
+  one_starts program placement same_types s none _ starts =
+      starts_as_denoted program placement same_types s starts
+  one_starts program placement same_types s (some value) is_value starts = by do
+    begin [ "this" ]
+    p ← obtain "this" (
+        static_points {c = concrete_of (s.type S.declarations.target)}
+          {v = value S.declarations.target} program placement s.mir same_types
+          (is_value ∙ λ i.
+            some (concrete_of (s.type (same_types i).target), value (same_types i).target)))
+    update [ "this" ] [ "this" ] (starts p)
+    finish [ "this" ] itself
+
+  pub depths_hold : (basics : HasRuntime) (markers : Markers) (callees : ℕ) (host : Host)
+      → host ≡ the_host
+      → (asked : List Use) → AllHold basics markers callees (depths_within host asked)
+  depths_hold _ _ _ _ _ [] = tt
+  depths_hold basics markers callees host e (type_depth depth ∷ rest) =
+      let later = depths_hold basics markers callees host e rest in
+      let test = leb depth host.limits.max_type_depth in
+      (elim test
+          as (λ b.
+            test ≡ b
+            → AllHold basics markers callees
+                (cond b (type_depth depth ∷ depths_within host rest) (depths_within host rest))) [
+                  | true ↦ λ within.
+                      (record {
+                        lower =
+                            subst (λ (it : Host). depth ≤ it.limits.max_type_depth) e
+                              (grind_qf only within);
+                      },
+                        later)
+                  | false ↦ λ _. later
+                ])
+        refl
+  depths_hold basics markers callees host e (_ ∷ rest) =
+      depths_hold basics markers callees host e rest
+
+  pub all_start : (program : Program) (placement : Placement program.declarations.target)
+      → program.declarations ≡ S.declarations
+      → (loading : KnownLoader) → Sees (sharing_crate loading.sharing).exports
+      → (inputs : loading.launcher.Input) → loading.launcher.loader.may_give inputs ≡ true
+      → (all : List AnyStatic)
+      → Every
+          (λ (s : AnyStatic).
+            value_if_described program placement s ≡ first_values program.declarations.target s)
+          all
+      → Every CanStart all
+      → ended_with 1 (loading.launcher.model inputs)
+          ∗ statics_bytes program placement
+              (static_code all ++ (loading.launcher.loader.statics inputs ++ []))
+        ⇛ mean (fstatics (static_entries S.declarations.target all ++ loading.sharing.entries))
+  all_start program placement same_types loading is_defined inputs are [] _ _ =
+      entailed (
+        mono itself (
+          along (statics_bytes program placement)
+            (append-nil (loading.launcher.loader.statics inputs))))
+      ▸ loading.starts program placement inputs are same_types is_defined
+  all_start program placement same_types loading is_defined inputs are (s ∷ rest) values starts =
+      by do
+        begin [ "started", "this", "rest" ]
+        update [ "this" ] [ "this" ]
+            (one_starts program placement same_types s s.value values.0
+              (just_starts s s.constant starts.0))
+        update [ "started", "rest" ] [ "rest" ] (
+            all_start program placement same_types loading is_defined inputs are rest values.1
+              starts.1)
+        finish [ "this", "rest" ] itself

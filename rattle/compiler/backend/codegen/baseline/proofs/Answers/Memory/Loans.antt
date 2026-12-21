@@ -2,83 +2,85 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Loans {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌≤◌
+mod Repeat {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
 from Rattle.assembler.specs.Lemmas.Appends use appending
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.x64_backend.crate.needs {𝓁} as goal
-from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, is_lent, local_repr, passing_of, source_repr
-from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    away_is_lent, lent_facts, lent_has_none, same_passing, source_cases
-from RattleLanguage.Syntax use Local
-from RattleLemmas.Proofs.Rules use elements
-from native.List use get_elem?, length
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
+from Rattle.x64_backend.specs.Lemmas.Steps use emitted, emitting, rearranged, ◌▶◌
+from Rattle.x64_refinement.specs.Internal.Frame use fixed_repr, local_repr
+from native.Numerals use add-one
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none as None
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Path use ◌≡◌
 
-pub memory-loans-impl-Codegen-a-argument_repr-returns-clause-passing :
-    goal.memory-loans-impl-Codegen-a-argument_repr-returns-clause-passing-goal
-memory-loans-impl-Codegen-a-argument_repr-returns-clause-passing known =
-    elim known.match-argument.branch [
-      | inl way ↦ rw way.value-is λ plan agrees.
-          let local = way.in-Copy.field-0 in
-          let is_repr =
-            (rw way.in_ok-source_repr.is at way.source_repr.ensures).value plan agrees in
-          rw way.in-Copy.is (elim (source_cases plan local) [
-            | inl it ↦
-                ap passing_of (is_repr ∙ it.1)
-                ∙ sym (same_passing plan local (lent_facts plan local it.0).2)
-            | inr it ↦ ap passing_of (is_repr ∙ it.1)
-          ])
-      | inr way ↦ grind (usual, appending)
-    ]
+pub memory-repeat-impl-Codegen-a-fill_from_end-returns-clause-writes :
+    goal.memory-repeat-impl-Codegen-a-fill_from_end-returns-clause-writes-goal
+memory-repeat-impl-Codegen-a-fill_from_end-returns-clause-writes known = grind (usual, appending)
 
-is_past : {A : Type 0} (xs : List A) (i : ℕ) → get_elem? xs i ≡ None → length xs ≤ i
-is_past [] _ _ = omega only
-is_past (_ ∷ _) zero never = absurd (cc only never)
-is_past (_ ∷ xs) (suc i) is_missing = omega only (is_past xs i is_missing)
-
-unless_lent : (plan : Plan) (local : Local)
-    → ¬ (is_lent plan local ≡ true)
-    → (is_lent plan local ≡ false) × (source_repr plan local ≡ local_repr plan local)
-unless_lent plan local never = elim (source_cases plan local) [
-  | inl it ↦ absurd (never it.0)
-  | inr it ↦ it
+pub memory-repeat-impl-Codegen-a-load_size-returns :
+    goal.memory-repeat-impl-Codegen-a-load_size-returns-goal
+memory-repeat-impl-Codegen-a-load_size-returns known = elim known.match-repr.branch [
+  | inl way ↦ grind (usual, appending)
+  | inr (inl way) ↦ grind (usual, appending)
+  | inr (inr (inl way)) ↦ grind (usual, appending)
+  | inr (inr (inr way)) ↦ grind (usual, appending)
 ]
 
-pub memory-loans-impl-Codegen-a-loan-returns-then-local-parameters-clause-found :
-    goal.memory-loans-impl-Codegen-a-loan-returns-then-local-parameters-clause-found-goal
-memory-loans-impl-Codegen-a-loan-returns-then-local-parameters-clause-found known = λ plan agrees.
-    unless_lent plan known.args.local
-      λ lent. omega only (known.if-local-parameters.is, agrees.11, (lent_facts plan _ lent).2)
+pub memory-repeat-impl-Codegen-a-repeat-returns-then-is_open_constant :
+    goal.memory-repeat-impl-Codegen-a-repeat-returns-then-is_open_constant-goal
+memory-repeat-impl-Codegen-a-repeat-returns-then-is_open_constant known = grind (usual, appending)
 
-pub memory-loans-impl-Codegen-a-loan-returns-else-find-clause-found :
-    goal.memory-loans-impl-Codegen-a-loan-returns-else-find-clause-found-goal
-memory-loans-impl-Codegen-a-loan-returns-else-find-clause-found known = grind (usual, elements)
+pub memory-repeat-repeat_at-returns-then-has_equal_bytes :
+    goal.memory-repeat-repeat_at-returns-then-has_equal_bytes-goal
+memory-repeat-repeat_at-returns-then-has_equal_bytes known = grind (usual, appending)
 
-pub memory-loans-impl-Codegen-a-loan-returns-clause-found :
-    goal.memory-loans-impl-Codegen-a-loan-returns-clause-found-goal
-memory-loans-impl-Codegen-a-loan-returns-clause-found known = elim known.if-is_away.branch [
-  | inl way ↦ rw way.value-is λ plan agrees.
-      let (repr, flag, address) =
-        agrees.2.types _ _ (sym known.find-home.ensures.value ∙ known.in-Some.is) in
-      let lent =
-        away_is_lent plan known.args.local (sym flag ∙ way.if-is_away.is)
-          (omega only (known.if-local-parameters.is, agrees.11)) in
-      (lent, address, repr, lent_has_none plan _ lent,
-        elim (source_cases plan known.args.local) [
-          | inl it ↦ it.1
-          | inr it ↦ absurd (cc only (it.0, lent))
-        ])
-  | inr way ↦ rw way.value-is λ plan agrees. unless_lent plan known.args.local λ lent.
-      grind_qf only (lent, way.if-is_away.is,
-        (agrees.2.types _ _ (sym known.find-home.ensures.value ∙ known.in-Some.is)).1)
-]
+pub memory-repeat-repeat_at-returns : goal.memory-repeat-repeat_at-returns-goal
+memory-repeat-repeat_at-returns known = grind (usual, appending)
 
-pub memory-loans-impl-Codegen-a-write_any-returns-in-Some :
-    goal.memory-loans-impl-Codegen-a-write_any-returns-in-Some-goal
-memory-loans-impl-Codegen-a-write_any-returns-in-Some known = grind (usual, appending)
+pub memory-repeat-write_each-loop-index-preserved :
+    goal.memory-repeat-write_each-loop-index-preserved-goal
+memory-repeat-write_each-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let so_far = index-holds in
+          record {
+            emits =
+                (grind_qf only
+                    (so_far.emits.0, (rw known.in_ok-write.is at known.write.ensures.value).0),
+                  λ plan agrees.
+                    let writes =
+                      rw (known.plus.ensures.value, so_far.array plan agrees) at
+                        (rw known.in_ok-write.is at known.write.ensures.value) in
+                    let steps =
+                      emitted {plan = plan} {old = known.args.pass.old}
+                        {new = known.loop-index.pass} so_far.emits
+                      ▶ emitted {old = known.loop-index.pass} {new = known.borrow-write.new}
+                          writes in
+                    rw add-one (steps.run agrees));
+            array = so_far.array;
+          };
+    })
+
+pub memory-repeat-write_or_copy-returns-then-total-le16 :
+    goal.memory-repeat-write_or_copy-returns-then-total-le16-goal
+memory-repeat-write_or_copy-returns-then-total-le16 known =
+    ((rw known.in_ok-write_each.is at known.write_each.ensures.value).0,
+      λ plan agrees.
+        let is_fixed : fixed_repr known.in-Fixed.field-0 known.in-Fixed.field-1
+            ≡ local_repr plan known.args.local =
+          rw known.in-Fixed.is at (
+            (rw known.in_ok-operand_repr-2.is at known.operand_repr-2.ensures).value plan agrees) in
+        let is_size =
+          rw ((rw known.in_ok-operand_repr.is at known.operand_repr.ensures).value plan agrees) at
+            known.fixed_size-size.ensures.value in
+        (rearranged {plan = plan} {old = known.args.pass.old} {new = known.args.pass.new}
+            (emitting (rw known.in_ok-write_each.is at known.write_each.ensures.value))
+            λ _ _ _ code. inl (
+              rw (← is_fixed, ← is_size) (record { fact = known.if-size-gt0.is; code = code }))).run
+          agrees)

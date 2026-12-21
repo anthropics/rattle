@@ -1,21 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from feat.Base use N, z, s
+pub mod Basic
+pub from Basic use *
 
-pattern abbrev pub two+ : N → N
-two+ n = s (s n)
+from feat.Base use N, z, get, ◌≡◌, rfl
+from feat.Inst use O
 
-pub data Color : Type 0 where
-  red : Color
-  green : Color
-  blue : Color
+abbrev pub by_glob : O
+by_glob = get O
 
-abbrev pub code : Color → N
-code red = z
-code _ = s z
-
-pub less : N → N
-less z = z
-less (s z) = z
-less (two+ n) = n
+pub u : Unit {0}
+u = tt

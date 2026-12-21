@@ -1,23 +1,26 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "sep",
-    jobs = 8,
-    deps = [
-        "//logic/assertions",
-        "//logic/guarantees",
-        "//logic/ownership",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-        "//logic/semantics/memory",
-        "//logic/semantics/trees",
-        "//logic/specs",
-        "//logic/triples",
-    ],
-)
+{
+  "name": "RattleSep",
+  "mounts": {
+    "RattleAssertions": "../assertions",
+    "RattleDenotation": "../semantics/denotation",
+    "RattleGuarantees": "../guarantees",
+    "RattleIeee": "../semantics/ieee",
+    "RattleIntegers": "../semantics/integers",
+    "RattleLanguage": "../semantics/language",
+    "RattleMachine": "../semantics/machine",
+    "RattleMemory": "../semantics/memory",
+    "RattleOwnership": "../ownership",
+    "RattleSpecs": "../specs",
+    "RattleTrees": "../semantics/trees",
+    "RattleTriples": "../triples",
+    "collections": "../../antt/port/collections",
+    "native": "../../antt/lib/native",
+    "seplogic": "../../antt/port/seplogic",
+    "std": "../../antt/lib"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

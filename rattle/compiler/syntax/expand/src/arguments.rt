@@ -1,98 +1,150 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call's tokens, both as trees and as the parser takes them.
+//! What a rule matched, as a tree in one flat list.
 
-use crate::Error;
-use crate::erase::without_attributes;
-use crate::token::{Cursor, Tokens};
-use crate::trace::Stamp;
-use syntax::{Input, TokenBuf};
+ghost { from Rattle.expansion.specs.Nodes use PointsBack };
 
-#[derive(Drop)]
-pub(crate) struct Arguments<'a> {
-    pub(crate) tokens: Tokens,
-    pub(crate) input: Input<'a>,
-    /// The grammar has no place for some attributes, which are erased only from what the macro writes.
-    blanked: Option<TokenBuf>,
+use crate::fragment::Value;
+use crate::rules::Variable;
+use crate::token::Group;
+
+/// What the matcher records for the rule's body.
+#[derive(Clone, Copy)]
+pub(crate) enum Event<'a> {
+    Bind(Variable, Value<'a>),
+    /// Starts a repetition.
+    Enter(Group),
+    /// Starts one of its iterations.
+    Iterate(Group),
 }
 
-impl<'a> Arguments<'a> {
-    ghost { from Rattle.expansion.specs.Arguments use AreRead, CanCut, HasToken };
-    ghost { from RattleLemmas.Results use IfOk };
-    ghost { from Rattle.syntax.specs.Positions use IsPartAt };
+impl Event<'_> {
+    /// All the events between the two have to be inside this one.
+    fn is_parent_of(&self, later: &Event<'_>) -> bool {
+        match (self, later) {
+            (Event::Enter(group), Event::Iterate(iterated)) => group.open == iterated.open,
+            (Event::Iterate(group), Event::Bind(variable, _)) => group.holds(variable.name),
+            (Event::Iterate(group), Event::Enter(inner)) => group.holds(inner.open),
+            _ => false,
+        }
+    }
+}
 
-    pub(crate) fn new(input: Input<'a>) -> Result<Self, Error>
-        ensures { IfOk result AreRead }
+#[derive(Clone, Copy)]
+struct Node<'a> {
+    event: Event<'a>,
+    /// The nodes inside it are those from this index up to its own.
+    first_inside: usize,
+}
+
+/// The events of a match, from the last to the first. So a node comes after those inside it.
+#[derive(Drop)]
+pub(crate) struct Matched<'a> {
+    nodes: Vec<Node<'a>>,
+    ghost points_back: { PointsBack nodes },
+}
+
+impl<'a> Matched<'a> {
+    pub(crate) fn new() -> Self {
+        Matched { nodes: Vec::new() }
+    }
+
+    /// Adds the event that came before all those so far.
+    pub(crate) fn add_earlier(&mut self, event: Event<'a>) {
+        let first_inside = self.first_inside(&event);
+        self.nodes.push(Node {
+            event,
+            first_inside,
+        });
+    }
+
+    fn first_inside(&self, earlier: &Event<'_>) -> usize
+        ensures { result ≤ length self.now.nodes }
     {
-        Ok(Arguments {
-            tokens: Tokens::of(input)?,
-            input,
-            blanked: without_attributes(input),
+        let mut first = self.nodes.len();
+        while first > 0 && earlier.is_parent_of(&self.nodes[first - 1].event) {
+            first = self.nodes[first - 1].first_inside;
+        }
+        first
+    }
+
+    /// The trees that are in no repetition.
+    pub(crate) fn outermost(&self) -> Trees<'_> {
+        Trees {
+            matched: self,
+            start: 0,
+            end: self.nodes.len(),
+        }
+    }
+
+    /// All that a variable matched, in any iteration.
+    pub(crate) fn values_of(&self, variable: Variable) -> Vec<Value<'a>> {
+        let mut values = Vec::new();
+        for node in self.nodes.iter().rev() {
+            if let Event::Bind(bound, value) = node.event
+                && bound == variable
+            {
+                values.push(value);
+            }
+        }
+        values
+    }
+}
+
+/// A variable's value, a repetition with its iterations, or an iteration with what it matched.
+#[derive(Clone, Copy)]
+pub(crate) struct Tree<'a> {
+    pub(crate) event: &'a Event<'a>,
+    pub(crate) children: Trees<'a>,
+}
+
+impl Tree<'_> {
+    pub(crate) fn binds(self, variable: Variable) -> bool {
+        match self.event {
+            Event::Bind(bound, _) => *bound == variable,
+            Event::Enter(group) | Event::Iterate(group) => group.holds(variable.name),
+        }
+    }
+}
+
+/// Trees that have the same parent, by the range of their nodes.
+#[derive(Clone, Copy)]
+pub(crate) struct Trees<'a> {
+    matched: &'a Matched<'a>,
+    start: usize,
+    end: usize,
+    ghost in_range: { end ≤ length matched.now.nodes },
+}
+
+impl<'a> Trees<'a> {
+    /// Takes the one that matched first.
+    fn take_first(&mut self) -> Option<Tree<'a>> {
+        if self.end <= self.start {
+            return None;
+        }
+        let (matched, index) = (self.matched, self.end - 1);
+        let node = &matched.nodes[index];
+        self.end = node.first_inside;
+        Some(Tree {
+            event: &node.event,
+            children: Trees {
+                matched,
+                start: node.first_inside,
+                end: index,
+            },
         })
     }
 
-    /// For a call in the item's own text, where they begin at `start`. `documented` is their copy from
-    /// [`crate::docs::in_arguments`], which has its traces already.
-    pub(crate) fn in_item(
-        input: Input<'a>,
-        start: usize,
-        documented: Option<&'a TokenBuf>,
-    ) -> Result<Self, Error>
-        ensures { IfOk result AreRead }
-    {
-        if let Some(copy) = documented {
-            return Arguments::new(copy.input());
+    pub(crate) fn add_to(mut self, list: &mut Vec<Tree<'a>>) {
+        while let Some(tree) = self.take_first() {
+            list.push(tree);
         }
-
-        let mut tokens = Tokens::of(input)?;
-        tokens.set_stamp(Stamp::in_item(start));
-        Ok(Arguments {
-            tokens,
-            input,
-            blanked: without_attributes(input),
-        })
     }
 
-    pub(crate) fn after_tree(&self, token: Cursor) -> Cursor
-        requires { AreRead self.now × HasToken self.now token }
-        ensures { HasToken self.now result × (token.start ≤ result.start) }
-    {
-        self.tokens.at(token.after)
-    }
-
-    /// The token after an opening bracket, and where the closing one starts.
-    pub(crate) fn inside(&self, opener: Cursor) -> (Cursor, usize)
-        requires { AreRead self.now × (opener.index + 1 < opener.after) }
-        ensures {
-            (result.0.start ≤ result.1) × CanCut self.now result.0.start × CanCut self.now result.1
-        }
-    {
-        (
-            self.tokens.at(opener.index + 1),
-            self.tokens.at(opener.after - 1).start,
-        )
-    }
-
-    pub(crate) fn between(&self, start: usize, end: usize) -> Input<'a>
-        requires { (start ≤ end) × CanCut self.now start × CanCut self.now end }
-        ensures { IsPartAt self.now.input.text.now start result.text.now }
-    {
-        self.input.between(start, end).unwrap()
-    }
-
-    /// The same part as `part`, which begins at `start`, but without its attributes.
-    pub(crate) fn blanked(&self, start: usize, part: Input<'_>) -> Option<Input<'_>> {
-        self.blanked
-            .as_ref()?
-            .input()
-            .between(start, start.saturating_add(part.as_str().len()))
-    }
-
-    pub(crate) fn after(&self, start: usize) -> Input<'a>
-        requires { CanCut self.now start }
-        ensures { IsPartAt self.now.input.text.now start result.text.now }
-    {
-        self.between(start, self.input.as_str().len())
+    pub(crate) fn to_vec(self) -> Vec<Tree<'a>> {
+        let mut list = Vec::new();
+        self.add_to(&mut list);
+        list
     }
 }

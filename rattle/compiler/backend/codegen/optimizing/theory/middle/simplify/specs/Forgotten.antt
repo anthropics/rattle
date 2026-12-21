@@ -1,98 +1,88 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A write into the area drops out where, on every way on, its bytes are written again before
--- anything can read them. Each point of the function has a set of such bytes.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+-- Two stores of neighboring bytes become one, where the second stood. Between them no line touches
+-- memory, and all that the stores need stands as it was.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, End, Graph, Line, plain, return
-from Rattle.mid.specs.Meaning use Regs, address
-from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
-from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Fused use Quiet
+from Rattle.mid.specs.Graph use Code, Graph, Line, call, plain
+from Rattle.mid.specs.Meaning use Effect, Regs, address, effect, operand
+from Rattle.mid.types use Addr, Inst, Operand
+from Rattle.simplify_theory.specs.Blocks use regs_after
+from Rattle.simplify_theory.specs.Uses use All, Each
+from Rattle.wide_run.specs.Run use Mem
 from RattleLemmas.Widths use bytes
-from native.List use get_elem?
-from std.Bool use Bool, true
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌
 
--- bytes of the area, by their distance from its start
-abbrev pub Dead : Type 0
-Dead = ℕ → Bool
+-- a line that neither reads nor writes memory
+abbrev pub Quiet : Line → Type 0
+Quiet (call g args results) = ⊥
+Quiet (plain (Inst.Load w d a)) = ⊥
+Quiet (plain (Inst.Store w a v)) = ⊥
+Quiet (plain (Inst.Copy d a n apart)) = ⊥
+Quiet (plain (Inst.Bulk d a n most)) = ⊥
+Quiet (plain (Inst.Call g args results)) = ⊥
+Quiet (plain Inst.Nop) = Unit {0}
+Quiet (plain (Inst.Move a b)) = Unit {0}
+Quiet (plain (Inst.Bin a b c d e)) = Unit {0}
+Quiet (plain (Inst.Div a b c d e)) = Unit {0}
+Quiet (plain (Inst.Un a b c d)) = Unit {0}
+Quiet (plain (Inst.Zext a b c)) = Unit {0}
+Quiet (plain (Inst.Sext a b c d)) = Unit {0}
+Quiet (plain (Inst.AssumeFits a b c)) = Unit {0}
+Quiet (plain (Inst.AssumeIs b c a)) = Unit {0}
+Quiet (plain (Inst.Set a b)) = Unit {0}
+Quiet (plain (Inst.Select a b c d)) = Unit {0}
+Quiet (plain (Inst.Lea a b)) = Unit {0}
+Quiet (plain (Inst.FloatBin a b c d e)) = Unit {0}
+Quiet (plain (Inst.Three a c d e b)) = Unit {0}
+Quiet (plain (Inst.Block a hi c d e b)) = Unit {0}
+Quiet (plain (Inst.Lanes a b c d e)) = Unit {0}
+Quiet (plain (Inst.Address c b)) = Unit {0}
+Quiet (plain (Inst.FloatNeg a b c)) = Unit {0}
+Quiet (plain (Inst.IntToFloat a b c d)) = Unit {0}
+Quiet (plain (Inst.FloatToInt a b c d)) = Unit {0}
+Quiet (plain (Inst.FloatToFloat a b c)) = Unit {0}
+Quiet (plain (Inst.Havoc a)) = Unit {0}
 
-abbrev pub Less : Dead → Dead → Type 0
-Less D E = (p : ℕ) → D p ≡ true → E p ≡ true
+-- whichever way the lines go on from ρ, K holds where they end
+abbrev pub Then : ℕ → Mem → List Line → (Regs → Type 0) → Regs → Type 0
+Then area m [] K ρ = K ρ
+Then area m (call g args results ∷ ls) K ρ = Unit {0}
+Then area m (plain i ∷ ls) K ρ =
+    (e : Effect) → effect area ρ m i ≡ some e → (n : ℕ) → Then area m ls K (regs_after ρ n e)
 
-abbrev pub Empty : Dead → Type 0
-Empty D = (p : ℕ) → ¬ (D p ≡ true)
+-- where the second store stands: the first's address and word are as they were, the second's
+-- address follows it, and its word has the first's upper bytes
+abbrev pub Follows_on : ℕ → ℕ → ℕ → ℕ → Addr → Addr → Operand → Operand → Regs → Type 0
+Follows_on area n at x a a₂ s t ρ =
+    (address area ρ a ≡ at)
+    × (operand ρ s ≡ x)
+    × (address area ρ a₂ ≡ (at + n) % 2 ^ 64)
+    × ((i : ℕ) → i < n → operand ρ t / 256 ^ i % 256 ≡ x / 256 ^ (n + i) % 256)
 
-abbrev pub In : (p start n : ℕ) → Type 0
-In p start n = (start ≤ p) × (p < start + n)
+pub data FusedLines : List Line → List Line → Type 0 where
+  done : FusedLines [] []
+  same : {xs ys : List Line} (x : Line) → FusedLines xs ys → FusedLines (x ∷ xs) (x ∷ ys)
+  fused : {xs ys : List Line} (w w' : Width) (a a₂ : Addr) (s t : Operand) (between : List Line)
+      → bytes (width w') ≡ bytes (width w) + bytes (width w)
+      → All Quiet between
+      → ((area : ℕ) (ρ : Regs) (m : Mem)
+          → Then area m between
+              (Follows_on area (bytes (width w)) (address area ρ a) (operand ρ s) a a₂ s t)
+              ρ)
+      → FusedLines xs ys
+      → FusedLines
+          (plain (Inst.Store w a s) ∷ (between ++ (plain (Inst.Store w a₂ t) ∷ xs)))
+          (between ++ (plain (Inst.Store w' a s) ∷ ys))
 
--- the address is this far into the area
-abbrev pub At : Addr → ℕ → Type 0
-At a start = (area : ℕ) (ρ : Regs) → area < 2 ^ 63 → address area ρ a ≡ area + start
+abbrev pub FusedCode : Code → Code → Type 0
+FusedCode c c' = FusedLines c.0 c'.0 × (c'.1 ≡ c.1)
 
--- Of the n bytes at the address, with D the set before a line and E the set after it.
-mod _ (a : Addr) (n : ℕ) where
-  abbrev pub Misses : Dead → Type 0
-  Misses D = (start : ℕ) × At a start × ((p : ℕ) → D p ≡ true → ¬ In p start n)
-
-  abbrev pub Holds : Dead → Type 0
-  Holds D = (start : ℕ) × At a start × ((p : ℕ) → D p ≡ true → In p start n)
-
-  abbrev pub Writes : Dead → Dead → Type 0
-  Writes D E =
-      Less D E ⊎ ((start : ℕ) × At a start × ((p : ℕ) → D p ≡ true → In p start n ⊎ (E p ≡ true)))
-
-  abbrev pub Unread : Dead → Dead → Type 0
-  Unread D E = Less D E × (start : ℕ) × At a start × ((p : ℕ) → In p start n → E p ≡ true)
-
-pub data Step (D E : Dead) : Line → Line → Type 0 where
-  whole : (x : Line) → Empty D → Step D E x x
-  quiet : (i : Inst) → Quiet (plain i) → Less D E → Step D E (plain i) (plain i)
-  loads : (w : Width) (d : Reg) (a : Addr)
-      → Misses a (bytes (width w)) D
-      → Less D E
-      → Step D E (plain (Inst.Load w d a)) (plain (Inst.Load w d a))
-  stores : (w : Width) (a : Addr) (v : Operand)
-      → Writes a (bytes (width w)) D E
-      → Step D E (plain (Inst.Store w a v)) (plain (Inst.Store w a v))
-  -- a copy between places that are apart reads none of what it writes
-  copies : (d a : Addr) (n : ℕ) (apart : Bool)
-      → Misses a n D ⊎ ((apart ≡ true) × Holds d n D)
-      → Writes d n D E
-      → Step D E (plain (Inst.Copy d a n apart)) (plain (Inst.Copy d a n apart))
-  no_store : (w : Width) (a : Addr) (v : Operand)
-      → Unread a (bytes (width w)) D E
-      → Step D E (plain (Inst.Store w a v)) (plain Inst.Nop)
-  no_copy : (d a : Addr) (n : ℕ) (apart : Bool)
-      → Unread d n D E
-      → Step D E (plain (Inst.Copy d a n apart)) (plain Inst.Nop)
-
-pub data Steps : Dead → List Line → List Line → Dead → Type 0 where
-  done : {D : Dead} → Steps D [] [] D
-  more : {D E F : Dead} {x y : Line} {xs ys : List Line}
-      → Step D E x y
-      → Steps E xs ys F
-      → Steps D (x ∷ xs) (y ∷ ys) F
-
--- nothing is dead at a return, and what is dead at another end is so where it goes
-abbrev pub Ends : (ℕ → Dead) → Dead → End → Type 0
-Ends entry F e =
-    ((vs : List Operand) → e ≡ return vs → Empty F)
-    × ((ρ : Regs) (l : ℕ) → next e ρ ≡ some l → Less F (entry l))
-
-abbrev pub Forgets : (ℕ → Dead) → ℕ → Code → Code → Type 0
-Forgets entry l c c' = (F : Dead) × Steps (entry l) c.0 c'.0 F × Ends entry F c.1 × (c'.1 ≡ c.1)
-
-pub record Forgotten (G G' : Graph) : Type 0 where
+pub record Fused (G G' : Graph) : Type 0 where
   pub params : G'.params ≡ G.params
   pub area : G'.area ≡ G.area
-  pub entry : ℕ → Dead
-  pub blocks : (l : ℕ) (c : Code)
-      → get_elem? G.blocks l ≡ some c
-      → (c' : Code) × (get_elem? G'.blocks l ≡ some c') × Forgets entry l c c'
+  pub blocks : Each FusedCode G.blocks G'.blocks

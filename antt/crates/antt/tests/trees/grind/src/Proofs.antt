@@ -1,27 +1,39 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
-from std.Path use ◌≡◌
-from std.List use List, ◌∷◌
-from Prim.Native.Nat.Arith use arith
-from uses.Types use Color, code, Below, Small, len, size, sum_or_zero, sum_or_one
-from uses.Lemmas use sizes
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌<◌
+from std.List use List, [], ◌∷◌
 
-pub by-cases : (c : Color) → code c < 3
-by-cases c = grind arith
+pub data Color : Type 0 where
+  red : Color
+  green : Color
+  blue : Color
 
-pub by-a-field : (b : Below) → b.n + 1 ≤ b.bound
-by-a-field b = grind arith
+abbrev pub code : Color → ℕ
+code Color.red = 0
+code Color.green = 1
+code Color.blue = 2
 
-pub through-an-abbrev : (f : ℕ → ℕ) (n : ℕ) → Small n → 4 ≤ n → f n ≡ f 4
-through-an-abbrev f n s h = grind arith
+pub record Below : Type 0 where
+  pub n : ℕ
+  pub bound : ℕ
+  pub holds : n < bound
 
-pub by-computing : (a : ℕ) (l m : List ℕ) → l ≡ a ∷ m → 1 ≤ len l
-by-computing a l m e = grind arith
+abbrev pub Small : ℕ → Type 0
+Small n = n < 5
 
-pub by-a-lemma : (a b : ℕ) (l : List ℕ) → size (a ∷ b ∷ l) ≡ size l + 2
-by-a-lemma a b l = grind sizes
+abbrev pub len : List ℕ → ℕ
+len [] = 0
+len (_ ∷ l) = suc (len l)
 
-pub by-a-case-in-common : (h : ℕ → ℕ) (n : ℕ) (c : Color) → sum_or_zero h n c ≤ sum_or_one h n c
-by-a-case-in-common h n c = grind arith
+unfoldable pub size : List ℕ → ℕ
+size l = len l
+
+-- Two functions with one long case in common: elaborated or loaded from one file they share its nodes, installed from records they do not.
+abbrev pub sum_or_zero : (ℕ → ℕ) → ℕ → Color → ℕ
+sum_or_zero h n Color.red = h (n + 0) + h (n + 1) + h (n + 2) + h (n + 3) + h (n + 4) + h (n + 5) + h (n + 6) + h (n + 7) + h (n + 8) + h (n + 9) + h (n + 10) + h (n + 11) + h (n + 12) + h (n + 13) + h (n + 14) + h (n + 15) + h (n + 16) + h (n + 17) + h (n + 18) + h (n + 19) + h (n + 20) + h (n + 21) + h (n + 22) + h (n + 23)
+sum_or_zero h n _ = 0
+
+abbrev pub sum_or_one : (ℕ → ℕ) → ℕ → Color → ℕ
+sum_or_one h n Color.red = h (n + 0) + h (n + 1) + h (n + 2) + h (n + 3) + h (n + 4) + h (n + 5) + h (n + 6) + h (n + 7) + h (n + 8) + h (n + 9) + h (n + 10) + h (n + 11) + h (n + 12) + h (n + 13) + h (n + 14) + h (n + 15) + h (n + 16) + h (n + 17) + h (n + 18) + h (n + 19) + h (n + 20) + h (n + 21) + h (n + 22) + h (n + 23)
+sum_or_one h n _ = 1

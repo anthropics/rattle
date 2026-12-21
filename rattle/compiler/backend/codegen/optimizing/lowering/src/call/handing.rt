@@ -1,312 +1,248 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Turns values and operands into a call's arguments.
+//! The words that a function receives.
 
 ghost { from Prim.Native.Nat use suc };
-ghost { from Rattle.mir.types use rvalue-Operand as Operand };
+ghost { from Rattle.to_mid.specs.Internal.Calls use HasFirstRow, IsInOrder, passing_for };
 ghost {
-  from Rattle.to_mid.specs.Internal.Calls use
-    HandsFloat, HandsOver, IsListed, KeepsLowHalf, in_words, passing_for
+  from Rattle.to_mid.specs.Internal.Calls.Parameters use
+    Adds, Declares, IsReturnedAs, IsShaped, Receives, ReceivesFirst, ReceivesOrLends, ReceivesValue
 };
-ghost {
-  from Rattle.to_mid.specs.Internal.Calls.Invoking use
-    AddsPointer, AllSuit, IsPassedTo, IsReturnedBy, PassesClosed, PassesFirst, PassesOperand, Suits,
-    SuitsOperand
-};
+ghost { from Rattle.to_mid.specs.Internal.Calls.Usable use CanSend };
+ghost { from Rattle.to_mid.specs.Internal.Code use Instructions, Nothing, Writes };
 ghost {
   from Rattle.to_mid.specs.Internal.Existing use
-    Grows, HasAnyWord, HasRegister, HasValue, HasWords, IsSet as IsSet_, Knows, Makes,
-    MakesRegister, Stays, greatest, named_by
+    Calls, Grows, HasRegister, IsSet as IsSet_, IsSound, Knows, MakesRegister, MakesValue,
+    OnlyMoves, Stays, largest_value
 };
-ghost { from Rattle.to_mid.specs.Internal.Shaped use AreSized, IsSized };
+ghost { from Rattle.to_mid.specs.Internal.Functions use cutting };
+ghost { from Rattle.to_mid.specs.Internal.Shaped use HasLayout };
+ghost { from Rattle.to_mid.specs.Internal.Slots use is_from_own, stays_in };
+ghost { from Rattle.to_mid.specs.Internal.Temporaries use count };
 ghost { from Rattle.x64_backend.specs.Meaning use passing_from };
-ghost { from Rattle.x64_refinement.specs.Convention use by_address, in_float, in_two_words };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from std.List use map };
+ghost { from std.Option use some };
 
-use crate::builder::{Builder, Word, word};
-use crate::call::arguments::Arguments;
-use crate::call::convention;
-use crate::call::convention::DESCRIPTOR;
-use crate::function::Lowering;
-use crate::place::address;
-use crate::value;
-use crate::value::Value;
-use ids::Class;
+use crate::builder::{Builder, word};
+use crate::call::arguments::Parameters;
+use crate::call::convention::{Locations, RESULT_ADDRESS, Slots};
+use crate::call::{callees, convention, results};
+use crate::function::{Lowering, is_unit};
+use crate::pair::{is_slot, register_width, words_in};
+use crate::value::{Source, Value};
+use crate::{pair, value};
+use base::ItemId;
+use ids::{At, Class};
 use machine::Width;
-use mid::{Inst, LaneOp, Reg, VectorOp};
-use mir::{List, Local, Operand};
-use o3_graph::Target;
+use mid::{Addr, Base, Index, Inst, Reg};
+use mir::{Local, Ty};
 use x64_backend::Passing;
 
-pub(crate) fn plain_arguments(words: &[Word]) -> Arguments
-    ensures lists { IsListed result.slots result.locations (in_words words.now) }
-    ensures words { result.words ≡ words.now }
+pub(crate) fn cut(out: &mut Builder, from: Width, own: Reg)
+    requires { HasRegister out.old own }
+    ensures value { Writes out.old out.new (Instructions (cutting from own)) }
+    ensures exists { Grows out.old out.new }
 {
-    let mut arguments = Arguments::new();
-    for &each in words {
-        arguments.add(Class::Int, each);
-    }
-    arguments
-}
-
-pub(crate) fn pass_value(
-    out: &mut Builder,
-    arguments: &mut Arguments,
-    passing: Passing,
-    value: Value,
-)
-    requires { HasValue out.old value × HasWords out.old arguments.old.words }
-    ensures value {
-        HandsOver out.old out.new arguments.old arguments.new (passing_from passing) value
-    }
-    ensures exists { Grows out.old out.new × HasWords out.new arguments.new.words }
-{
-    match passing {
-        Passing::Nothing => {}
-        Passing::Word => pass_word(out, arguments, Class::Int, value),
-        Passing::Float => pass_float(out, arguments, value),
-        Passing::TwoWords => pass_two_words(out, arguments, value),
-        Passing::ManyWords(_) => pass_word(out, arguments, Class::Int, value),
-        Passing::Address => pass_address(out, arguments, value),
+    if !matches!(from, Width::W64) {
+        out.push(Inst::Zext {
+            from,
+            dst: own,
+            src: own,
+        });
     }
 }
 
-fn pass_word(out: &mut Builder, arguments: &mut Arguments, class: Class, value: Value)
-    requires { HasValue out.old value × HasWords out.old arguments.old.words }
-    ensures value {
-        HandsOver out.old out.new arguments.old arguments.new (passing_for class) value
-    }
-    ensures exists { Grows out.old out.new × HasWords out.new arguments.new.words }
-{
-    let word = value::read(out, value, class);
-    arguments.add(class, word);
-}
-
-fn pass_float(out: &mut Builder, arguments: &mut Arguments, value: Value)
-    requires { HasValue out.old value × HasWords out.old arguments.old.words }
-    ensures value { HandsOver out.old out.new arguments.old arguments.new in_float value }
-    ensures exists { Grows out.old out.new × HasWords out.new arguments.new.words }
-{
-    let sent = float_word(out, value);
-    arguments.add(Class::Float, sent);
-}
-
-/// The word that passes or returns a float.
-pub(crate) fn float_word(out: &mut Builder, value: Value) -> Word
-    requires { HasValue out.old value }
-    ensures value { HandsFloat out.old out.new value result }
-    ensures exists { Makes out.old out.new result }
-{
-    let read = value::read(out, value, Class::Float);
-    if value.size != 4 {
-        return read;
-    }
-    let low = out.register(Class::Float, read);
-    word(under_any(out, low))
-}
-
-/// The low half of the register, under a half that may hold anything. Its reader takes no more of a
-/// float of four bytes, so `simplify` need not clear what lies above it.
-fn under_any(out: &mut Builder, low: Reg) -> Reg
-    requires { HasRegister out.old low }
-    ensures value { KeepsLowHalf out.old out.new low result }
+fn take(out: &mut Builder, parameters: &mut Parameters, class: Class) -> Reg
+    ensures adds { Adds parameters.old parameters.new (passing_for class) [ result ] }
+    ensures writes { Writes out.old out.new Nothing }
+    ensures is_next { (result.id ≡ count out.old) × (count out.new ≡ count out.old + 1) }
     ensures exists { MakesRegister out.old out.new result }
 {
-    let any = out.fresh(Class::Float);
-    out.push(Inst::Havoc { dst: any });
-    let dst = out.fresh(Class::Float);
-    out.push(Inst::Lanes {
-        op: LaneOp::Vector {
-            op: VectorOp::ZipLow,
-        },
-        w: Width::W32,
-        dst,
-        lhs: word(low),
-        rhs: word(any),
-    });
-    dst
+    let register = out.fresh(class);
+    parameters.add(class, register);
+    register
 }
 
-fn pass_two_words(out: &mut Builder, arguments: &mut Arguments, value: Value)
-    requires { HasValue out.old value × HasWords out.old arguments.old.words }
-    ensures value { HandsOver out.old out.new arguments.old arguments.new in_two_words value }
-    ensures exists { Grows out.old out.new × HasWords out.new arguments.new.words }
-{
-    let both = value::read_long(out, value);
-    arguments.add(Class::Int, both.low);
-    arguments.add(Class::Int, both.high);
-}
-
-fn pass_address(out: &mut Builder, arguments: &mut Arguments, value: Value)
-    requires { HasValue out.old value × HasWords out.old arguments.old.words }
-    ensures value { HandsOver out.old out.new arguments.old arguments.new by_address value }
-    ensures exists { Grows out.old out.new × HasWords out.new arguments.new.words }
-{
-    let address = value::spill(out, value);
-    let pointer = address::pointer(out, address);
-    arguments.add(Class::Int, pointer);
-}
-
-pub(crate) fn passing_to(pass: &Lowering<'_>, target: Target, operand: Operand) -> Passing
-    requires { IsSet_ pass.now × Knows pass.now (named_by operand) × IsSized pass.now operand }
-    ensures { IsPassedTo pass.now target operand (passing_from result) }
-{
-    let shape = pass.shape_of(operand);
-    match target {
-        Target::Descriptor => convention::indirect(pass, shape),
-        _ => convention::direct(pass, shape),
+fn receive_value(
+    out: &mut Builder,
+    parameters: &mut Parameters,
+    passing: Passing,
+    size: u32,
+) -> Value
+    requires { IsSound out.old × (size ≤ largest_value) }
+    ensures value {
+        ReceivesValue out.old out.new parameters.old parameters.new
+          (passing_from passing)
+          size result
     }
-}
-
-pub(crate) fn returning_from(pass: &Lowering<'_>, target: Target, local: Local) -> Passing
-    requires { IsSet_ pass.now × Knows pass.now (suc local) × IsSized pass.now (Operand.Copy local) }
-    ensures { IsReturnedBy pass.now target local (passing_from result) }
-{
-    let shape = pass.shape_of(Operand::Copy(local));
-    match target {
-        Target::Descriptor => convention::by_size(pass, shape),
-        _ => convention::direct_result(pass, shape),
-    }
-}
-
-pub(crate) fn suits(passing: Passing, size: u64) -> bool
-    ensures { IsTrue result → Suits (passing_from passing) size }
+    ensures exists { MakesValue out.old out.new result }
 {
     match passing {
-        Passing::Word | Passing::Float | Passing::ManyWords(_) => size <= 8,
-        Passing::TwoWords => size <= 16,
-        Passing::Nothing | Passing::Address => true,
-    }
-}
-
-pub(crate) fn pass_operand<level l>(
-    pass: &mut Lowering<'_>,
-    arguments: &mut Arguments,
-    passing: Passing,
-    operand: Operand,
-)
-where
-    l >= 1,
-    logic l
-    requires exist {
-        IsSet_ pass.old
-        × HasWords pass.old.out arguments.old.words
-        × Knows pass.old (named_by operand)
-        × IsSized pass.old operand
-    }
-    requires suits { SuitsOperand pass.old (passing_from passing) operand }
-    ensures value {
-        PassesOperand pass.old pass.new arguments.old arguments.new (passing_from passing) operand
-    }
-    ensures exists { Stays pass.old pass.new × HasWords pass.new.out arguments.new.words }
-{
-    let value = pass.value(operand);
-    pass_value(&mut pass.out, arguments, passing, value);
-}
-
-/// The caller's own types say how values are passed.
-pub(crate) fn pass_closed<level l>(
-    pass: &mut Lowering<'_>,
-    target: Target,
-    mut operands: List<'_, Operand>,
-) -> Arguments
-where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old × Knows pass.old (greatest named_by operands) × AreSized pass.old operands
-    }
-    ensures value { PassesClosed pass.old pass.new target operands result }
-    ensures exists { Stays pass.old pass.new × HasWords pass.new.out result.words }
-{
-    let mut arguments = Arguments::new();
-    while let Some(operand) = operands.next() {
-        let passing = passing_to(pass, target, operand);
-        pass_operand(pass, &mut arguments, passing, operand);
-    }
-    arguments
-}
-
-/// A generic callee's signature says how a value travels, whatever the caller's type for it is.
-pub(crate) fn are_enough(
-    pass: &Lowering<'_>,
-    parameters: &[Passing],
-    operands: List<'_, Operand>,
-) -> bool
-    requires { Knows pass.now (greatest named_by operands) }
-    ensures count { IsTrue result → length parameters.now ≤ length operands }
-    ensures suit {
-        IsTrue result → AllSuit pass.now (map passing_from parameters.now) operands
-    }
-{
-    parameters.len() <= operands.len() && all_suit(pass, parameters, operands)
-}
-
-fn all_suit(pass: &Lowering<'_>, parameters: &[Passing], mut operands: List<'_, Operand>) -> bool
-    requires exist { Knows pass.now (greatest named_by operands) }
-    requires given { length parameters.now ≤ length operands }
-    ensures { IsTrue result → AllSuit pass.now (map passing_from parameters.now) operands }
-{
-    for &passing in parameters {
-        let Some(operand) = operands.next() else {
-            unreachable!()
-        };
-        if !suits_operand(pass, passing, operand) {
-            return false;
+        Passing::Nothing => Value::uninit(size),
+        Passing::Address => {
+            let address = Addr {
+                base: Base::Reg {
+                    reg: take(out, parameters, Class::Int),
+                },
+                index: Index::None,
+                disp: 0,
+            };
+            Value::new(Source::Memory(address), size)
+        }
+        Passing::TwoWords => {
+            let low = take(out, parameters, Class::Int);
+            let high = take(out, parameters, Class::Int);
+            value::from_words(out, &[word(low), word(high)], size)
+        }
+        Passing::Word => {
+            let only = take(out, parameters, Class::Int);
+            value::from_words(out, &[word(only)], size)
+        }
+        Passing::Float => {
+            let only = take(out, parameters, Class::Float);
+            value::from_words(out, &[word(only)], size)
+        }
+        // No signature has such a parameter. The convention gives it one word.
+        Passing::ManyWords(_) => {
+            let first = take(out, parameters, Class::Int);
+            value::from_words(out, &[word(first)], size)
         }
     }
-    true
 }
 
-fn suits_operand(pass: &Lowering<'_>, passing: Passing, operand: Operand) -> bool
-    requires { Knows pass.now (named_by operand) }
-    ensures { IsTrue result → SuitsOperand pass.now (passing_from passing) operand }
+pub(crate) fn receive_parameters(pass: &mut Lowering<'_>, count: u32) -> Parameters
+    requires { IsSet_ pass.old × Knows pass.old count }
+    ensures value { ReceivesFirst pass.old count pass.new result }
+    ensures exists { OnlyMoves pass.old pass.new }
 {
-    match pass.layouts.shape(pass.type_of(operand)) {
-        Some(shape) => suits(passing, pass.layouts.layout(shape).size()),
-        None => true,
+    let mut parameters = Parameters {
+        slots: Slots::new(),
+        locations: Locations::new(),
+        registers: Vec::new(),
+    };
+    let mut local = 0;
+    while local < count {
+        receive_or_keep(pass, &mut parameters, local);
+        local += 1;
     }
+    parameters
 }
 
-pub(crate) fn pass_declared<level l>(
-    pass: &mut Lowering<'_>,
-    parameters: &[Passing],
-    mut operands: List<'_, Operand>,
-) -> Arguments
-where
-    l >= 1,
-    logic l
-    requires exist {
-        IsSet_ pass.old × Knows pass.old (greatest named_by operands) × AreSized pass.old operands
-    }
-    requires given { length parameters.now ≤ length operands }
-    requires suit { AllSuit pass.old (map passing_from parameters.now) operands }
+/// A parameter that stays where its argument is has the address in its own register.
+fn receive_or_keep(pass: &mut Lowering<'_>, parameters: &mut Parameters, local: Local)
+    requires { IsSet_ pass.old × Knows pass.old (suc local) }
     ensures value {
-        PassesFirst pass.old pass.new (map passing_from parameters.now) operands result
+        ReceivesOrLends
+          (stays_in pass.old.homes)
+          pass.old pass.new parameters.old parameters.new local
     }
-    ensures exists { Stays pass.old pass.new × HasWords pass.new.out result.words }
+    ensures exists { OnlyMoves pass.old pass.new }
 {
-    let mut arguments = Arguments::new();
-    for &passing in parameters {
-        let Some(operand) = operands.next() else {
-            unreachable!()
-        };
-        pass_operand(pass, &mut arguments, passing, operand);
+    if stays(pass.home(local), local) {
+        return parameters.add(Class::Int, Reg { id: local });
     }
-    arguments
+    receive(pass, parameters, local);
 }
 
-pub(crate) fn add_pointer(arguments: &mut Arguments, through: Option<Word>)
-    ensures value { AddsPointer arguments.old arguments.new through }
-    ensures exists {
-        (out : _)
-        → HasAnyWord out through × HasWords out arguments.old.words
-        → HasWords out arguments.new.words
-    }
+pub(crate) fn stays(home: Value, local: Local) -> bool
+    ensures { result ≡ is_from_own local (some home) }
 {
-    if let Some(pointer) = through {
-        arguments.add_at(DESCRIPTOR, pointer);
+    match home.source {
+        Source::Memory(
+            Addr {
+                base: Base::Reg { reg },
+                ..
+            },
+        ) => reg.id == local,
+        _ => false,
     }
+}
+
+pub(crate) fn receive(pass: &mut Lowering<'_>, parameters: &mut Parameters, local: Local)
+    requires { IsSet_ pass.old × Knows pass.old (suc local) }
+    ensures value { Receives pass.old pass.new parameters.old parameters.new local }
+    ensures exists { OnlyMoves pass.old pass.new }
+{
+    let ty = pass.local_type(local);
+    let is_other = !is_slot(pass.layouts, ty) | is_unit(ty);
+    if is_other {
+        return receive_any(pass, parameters, local);
+    }
+
+    let _ = pass.home(local);
+    let (own, from) = (Reg { id: local }, register_width(ty));
+    parameters.add_words(
+        words_in(pass.layouts, ty),
+        own,
+        pair::second_register(pass, local),
+    );
+    pass.out.push(Inst::Zext {
+        from,
+        dst: own,
+        src: own,
+    });
+}
+
+fn receive_any(pass: &mut Lowering<'_>, parameters: &mut Parameters, local: Local)
+    requires { IsSet_ pass.old × Knows pass.old (suc local) }
+    ensures value { Receives pass.old pass.new parameters.old parameters.new local }
+    ensures exists { OnlyMoves pass.old pass.new }
+{
+    let passing = convention::direct(pass, pass.shape(pass.local_type(local)));
+    let size = pass.home(local).size;
+    let value = receive_value(&mut pass.out, parameters, passing, size);
+    pass.set(local, value);
+}
+
+fn add_rows(out: &mut Builder, id: ItemId, locations: &[At], passing: Passing)
+    requires first { out.old.graph.callees ≡ [] }
+    requires sound { IsSound out.old }
+    requires places { CanSend locations.now }
+    ensures value { Writes out.old out.new (HasFirstRow id locations.now passing) }
+    ensures exists { Calls out.old out.new }
+{
+    callees::add_first_callee(out, id, locations, passing);
+}
+
+pub(crate) fn own_result(pass: &Lowering<'_>, returns: Ty) -> Passing
+    requires { HasLayout pass.now.layouts.now returns }
+    ensures passed { IsReturnedAs pass.now.layouts.now returns (passing_from result) }
+    ensures shaped { IsShaped pass.now.layouts.now returns }
+{
+    let _ = pass.shape(returns);
+    results::returning(pass, returns)
+}
+
+/// Makes the function its own first callee, and gives its parameters' registers.
+pub(crate) fn declare(
+    pass: &mut Lowering<'_>,
+    id: ItemId,
+    parameters: Parameters,
+    returns: Ty,
+) -> Vec<Reg>
+    requires exist {
+        IsSet_ pass.old
+        × HasLayout pass.old.layouts.now returns
+        × (pass.old.out.graph.callees ≡ [])
+    }
+    requires order { IsInOrder parameters.slots parameters.locations }
+    ensures value { Declares pass.old pass.new id parameters returns result }
+    ensures exists { Stays pass.old pass.new }
+{
+    let Parameters {
+        mut locations,
+        mut registers,
+        ..
+    } = parameters;
+    let passing = own_result(pass, returns);
+    if let Passing::Address = passing {
+        let address = pass.out.fresh(Class::Int);
+        locations.push(RESULT_ADDRESS);
+        registers.push(address);
+        pass.result_address = Some(address);
+        add_rows(&mut pass.out, id, locations.as_slice(), passing);
+        return registers;
+    }
+    add_rows(&mut pass.out, id, locations.as_slice(), passing);
+    registers
 }

@@ -3,12 +3,14 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.std_lemmas.specs.Tagged use Tagged
-from Rattle.x64.types use BitOp as Own, BitOp as Values
+from Rattle.x64.types use BitsOp as Own, BitsOp as Values
 
 abbrev pub the_tag : Values → ℕ
-the_tag Own.Test = 0
-the_tag Own.Set = 1
-the_tag Own.Flip = 2
+the_tag Own.Popcnt = 0
+the_tag Own.Lzcnt = 1
+the_tag Own.Tzcnt = 2
+the_tag Own.Blsi = 3
+the_tag Own.Blsr = 4
 
 abbrev pub the_type {𝓁} : Tagged
 the_type = record { Denot = Values; tag = the_tag }

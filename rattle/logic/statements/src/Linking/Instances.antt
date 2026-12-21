@@ -1,287 +1,251 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a crate proves for every further level, added to its theorem at the levels that a program uses.
+-- What a platform's loader adds to a program, and what the link needs to know of it.
 
-mod Instances {𝓁} where
+mod Launching {𝓁} where
 from Prim.Native.Nat use ℕ, ◌+◌
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Crate {𝓁} use no_specs
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleContracts.Crate {𝓁} use Crate, Sees, crate, item_in, no_exports
+from RattleContracts.Link {𝓁} use Loads
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
 from RattleDescriptions.Crate {𝓁} use
-    Contents, CrateIsProved, Every, IsAboutListed, IsInListing, MeetAsked, MeetIfAsked, MeetUse,
-    RuleIsEarned, no_contents, with_rules
-from RattleDescriptions.Linking.Crates {𝓁} use
-    Body, HasBody, RankedFunction, inherited_body, own_body
-from RattleDescriptions.Use {𝓁} use Basics, HoldsGiven, Use, UseHolds, UsesHold, locally, offered
-from RattleGenerated.Guards {𝓁} use HasIds
-from RattleGenerated.Tables {𝓁} use above, entries, leaf
-from RattleLanguage.Syntax use Function
+    AllHold, AnyStatic, AreAmong, Contents, Every, IsInListing, Listing, MeetIfAsked
+from RattleDescriptions.Use {𝓁} use HasStaticName, Use
+from RattleGuarantees.Guarantee use main_call
+from RattleGuarantees.Verified use Loader, LoadsAlone, StartsWith, with_statics
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use Function, Static
+from RattleLanguage.Target use Target
+from RattleMachine.Machine use Starts, State
+from RattleMachine.Statics use Placement, position_of
+from RattleOwnership.Formula {𝓁} use Definition
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleSep.State.Initial {𝓁} use statics_bytes
+from RattleSpecs.Ambient {𝓁} use Globals, fstatics, static_entry
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleStatements.Linking.Finding {𝓁} use
-    IsIn, each_is_in, every_apart, every_in, every_joined, key_of
-from RattleStatements.Linking.Programs {𝓁} use either_specs, items_apart, items_joined
-from RattleStatements.Linking.Staged {𝓁} use StagedCrate
-from RattleStatements.Linking.Tables {𝓁} use AreFoundIn, were_found_in
-from RattleStatements.Use {𝓁} use ProvedFunction
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, some
-from std.Path use ◌≡◌
+from RattleSpecs.Crate {𝓁} use Items
+from RattleSpecs.Markers {𝓁} use Markers
+from RattleSpecs.Proofs.SepAssertion {𝓁} use second
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed
+from RattleSpecs.Runtime {𝓁} use HasRuntime
+from RattleStatements.Linking.Loading {𝓁} use HaveOwnIds, all_load, have_room, have_values
+from RattleStatements.Linking.ThreadLocals {𝓁} use local_items
+from RattleStatements.Program {𝓁} use Launcher
+from RattleTypes.Tracking {𝓁} use ended_with
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
--- ---- A proof for every level numbers its uses in its own way, and the link renumbers them.
+-- The types that every thread shares the loader's statics at.
+pub record Sharing : Type (𝓁 + 2) where
+  pub definitions : List (ℕ × (Name → Definition))
+  pub entries : List (ℕ × Name × Model)
 
-abbrev pub Numbering : Type 0
-Numbering = (id index : ℕ) → ℕ
+-- What one run is given.
+pub record Launch : Type (𝓁 + 2) where
+  pub sharing : Sharing
+  pub statics : List Static
+  pub started : Model
 
-abbrev pub renumbered : Numbering → Use → Use
-renumbered new (offered reach id index offer) = offered reach id (new id index) offer
-renumbered new (locally _ it) = renumbered new it
-renumbered _ other = other
+abbrev pub sharing_crate : Sharing → Crate
+sharing_crate it = crate (record no_exports { definitions = it.definitions }) []
 
-abbrev pub renumbered_body : Numbering → Body → Body
-renumbered_body _ (own_body mir) = own_body mir
-renumbered_body new (inherited_body default) = inherited_body (renumbered new default)
+abbrev pub launch_crate : Launch → Crate
+launch_crate it = record (sharing_crate it.sharing) { statics = it.statics }
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (new : Numbering) (G : Basics) (callees : ℕ) where
-  holds_still : (one : Use) → UseHolds G callees (renumbered new one) → UseHolds G callees one
-  holds_still (offered _ _ _ _) it = it
-  holds_still (locally _ one) it = holds_still one it
-  holds_still _ it = it
+-- ---- Loading
 
-  pub with_old_numbers :
-      (uses : List Use) → UsesHold G callees (map (renumbered new) uses) → UsesHold G callees uses
-  with_old_numbers [] _ = tt
-  with_old_numbers (one ∷ rest) each = (holds_still one each.0, with_old_numbers rest each.1)
+-- The program's own statics have room and values, whatever comes after them.
+abbrev pub load_before : (P : Program) (more : List Static) → Placement P.declarations.target → Bool
+load_before P more placement =
+    have_room P.declarations P.statics && have_values (with_statics more P) placement P.statics
 
-  mod _ (bodies : ℕ → Option Function) where
-    met_still : (one : Use)
-        → MeetUse bodies G.markers callees (renumbered new one)
-        → MeetUse bodies G.markers callees one
-    met_still (offered _ _ _ _) it = it
-    met_still (locally _ _) _ = tt
-    met_still _ it = it
+pub record LoadsWithInputs {Input : Type 0} (loader : Loader Input) (P : Program) : Type 0 where
+  pub are_free : Every (λ id. position_of id P.statics ≡ none) loader.exports
+  pub alone : LoadsAlone P
+  pub starts : (main : ℕ) → (input : Input) × StartsWith loader P main input
+  pub given : (main : ℕ) (input : Input)
+      → StartsWith loader P main input
+      → Loads (with_statics (loader.statics input) P)
 
-    pub with_old_number : (id : ℕ) (body : Body)
-        → HasBody bodies G.markers callees id (renumbered_body new body)
-        → HasBody bodies G.markers callees id body
-    with_old_number _ (own_body _) it = it
-    with_old_number _ (inherited_body default) it = met_still default it
+-- ---- What the link needs to know of a loader
 
-abbrev pub with_numbers : Numbering → RankedFunction → RankedFunction
-with_numbers new it = record {
-  rank = it.rank;
-  index = it.index;
-  id = it.id;
-  offer = it.offer;
-  uses = map (renumbered new) it.uses;
-  body = renumbered_body new it.body;
-  proof = λ ⦃R⦄ ⦃S⦄ G callees hold bodies has_body.
-      it.proof G callees (with_old_numbers new G callees it.uses hold.0, hold.1) bodies
-        (with_old_number new G callees bodies it.id it.body has_body);
+pub record KnownLoader : Type (𝓁 + 3) where
+  pub launcher : Launcher
+  pub sharing : Sharing
+  -- What a crate may assume of its statics.
+  pub uses : List Use
+  pub gives_no_body :
+      ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Option Function) (markers : Markers) (callees : ℕ)
+      → Every (MeetIfAsked bodies markers callees) uses
+  -- `refl` proves that this holds of a program.
+  pub fits : Program → Bool
+  pub loads : (P : Program)
+      → HaveOwnIds P.statics
+      → fits P ≡ true
+      → ((more : List Static) (placement : Placement P.declarations.target)
+          → load_before P more placement ≡ true)
+      → LoadsWithInputs launcher.loader P
+  pub starts :
+      ⦃R : Resources⦄ ⦃S : Setting⦄ (P : Program) (placement : Placement P.declarations.target)
+      (input : launcher.Input)
+      → launcher.loader.may_give input ≡ true
+      → P.declarations ≡ S.declarations
+      → Sees (sharing_crate sharing).exports
+      → ended_with 1 (launcher.model input)
+          ∗ statics_bytes P placement (launcher.loader.statics input)
+        ⇛ mean (fstatics sharing.entries)
+  pub uses_hold :
+      ⦃R : Resources⦄ ⦃S : Setting⦄ (basics : HasRuntime) (markers : Markers) (callees : ℕ)
+      → Sees (sharing_crate sharing).exports
+      → Every
+          (λ id. static_entry basics.globals.globals.statics id ≡ static_entry sharing.entries id)
+          launcher.loader.exports
+      → AllHold basics markers callees uses
+  pub uses_are_listed : (it : Listing) → Every (IsInListing it) uses
+
+abbrev pub launch_of : (it : KnownLoader) → it.launcher.Input → Launch
+launch_of it input = record {
+  sharing = it.sharing;
+  statics = it.launcher.loader.statics input;
+  started = it.launcher.model input;
 }
 
-abbrev pub offering_nothing : (id : ℕ) (mir : Function) → ProvedFunction mir
-offering_nothing id _ = record {
-  id = id;
-  offer = λ _ _ _ _. no_specs;
+-- For checks that read no input.
+abbrev pub unlaunched : KnownLoader → Launch
+unlaunched it = record { sharing = it.sharing; statics = []; started = nil }
+
+pub loads_alone : (P : Program)
+    → HaveOwnIds P.statics
+    → ((placement : Placement P.declarations.target) → load_before P [] placement ≡ true)
+    → Loads P
+loads_alone P ids loads = all_load P ids λ a.
+    subst
+      (λ (items : List Static).
+        (have_room P.declarations P.statics
+          && have_values (record P { statics = items }) a P.statics)
+        ≡ true)
+      (append-nil P.statics) (loads a)
+
+pub starts_somewhere :
+    (P : Program) (main : Invocation) → Loads P → (first : State) × Starts P main first
+starts_somewhere _ main it =
+    (_, (it.somewhere.0, ap (RattleMachine.Machine.start main) it.somewhere.2))
+
+-- A bare machine adds nothing.
+abbrev pub no_loader : KnownLoader
+no_loader = record {
+  launcher = record {
+    Input = Unit {0};
+    loader = record { may_give = λ _. true; statics = λ _. []; exports = [] };
+    model = λ _. nil;
+  };
+  sharing = record { definitions = []; entries = [] };
   uses = [];
-  proof =
-      λ ⦃R⦄ ⦃S⦄ _ _ _. (λ _ it. absurd it.lower, λ _ it. absurd it.lower, λ _ it. absurd it.lower);
+  gives_no_body = λ ⦃R⦄ ⦃S⦄ _ _ _. tt;
+  fits = λ _. true;
+  loads = λ P ids _ each.
+      let own = loads_alone P ids (each []) in
+      let same =
+        subst (λ (items : List Static). Loads (record P { statics = items }))
+          (sym (append-nil P.statics)) own in
+      record {
+        are_free = tt;
+        alone = own.somewhere;
+        starts = λ main. (tt,
+            record {
+              is_given = refl;
+              starts = starts_somewhere (with_statics [] P) (main_call main) same;
+            });
+        given = λ _ _ _. same;
+      };
+  starts = λ _ _ _ _ _ _. entailed (second _);
+  uses_hold = λ _ _ _ _ _. tt;
+  uses_are_listed = λ _. tt;
 }
 
--- ---- The theorem
+-- ---- The loader's statics come after the program's own
 
--- The instances have no code of their own.
-abbrev pub without_code : Contents → Contents
-without_code more = record no_contents {
-  functions = more.functions;
-  definitions = more.definitions;
-  copies = more.copies;
-  rules = more.rules;
+abbrev pub static_entries : Target → List AnyStatic → List (ℕ × Name × Model)
+static_entries _ [] = []
+static_entries target (s ∷ rest) = (s.mir.id, s.type target, s.model) ∷ static_entries target rest
+
+abbrev pub static_code : List AnyStatic → List Static
+static_code [] = []
+static_code (s ∷ rest) = s.mir ∷ static_code rest
+
+abbrev pub static_names : Target → List AnyStatic → Items (Name × Model)
+static_names _ [] = []
+static_names target (s ∷ rest) = (s.mir.id, (s.type target, s.model)) ∷ static_names target rest
+
+abbrev pub globals_of : Target → Contents → Sharing → Globals
+globals_of target c sharing = record {
+  statics = static_entries target c.statics ++ sharing.entries;
+  locals = item_in (local_items target c.thread_locals);
 }
 
-abbrev pub with_meanings : (c more : Contents) → Contents
-with_meanings c more = record c {
-  definitions = more.definitions ++ c.definitions;
-  copies = more.copies ++ c.copies;
-  rules = more.rules ++ c.rules;
-}
+mod _ (later : List (ℕ × Name × Model)) where
+  pub entry_kept : (id : ℕ) (x : Name × Model) (first : List (ℕ × Name × Model))
+      → static_entry first id ≡ some x
+      → static_entry (first ++ later) id ≡ some x
+  entry_kept _ x [] = λ e. absurd (none-ne-some x e)
+  entry_kept id x (s ∷ rest) =
+      let here : Option (Name × Model) = some (s.1, s.2) in
+      elim (eqb s.0 id)
+        as (λ b.
+          cond b here (static_entry rest id) ≡ some x
+          → cond b here (static_entry (rest ++ later) id) ≡ some x) [
+            | true ↦ λ e. e
+            | false ↦ entry_kept id x rest
+          ]
 
--- They rank above the crate, and may import `later` too, such as instances from the crates below.
-pub with_instances :
-    {c : Contents} {imports exports needs offers : List Use} (more : Contents) (later : List Use)
-    → CrateIsProved c imports exports
-    → CrateIsProved (without_code more) needs offers
-    → Every (IsIn c.functions) more.functions
-    → Every (IsIn (exports ++ (imports ++ later))) needs
-    → CrateIsProved (with_meanings c more) (imports ++ later) (offers ++ exports)
-with_instances {c} {imports} {exports} {needs} {offers} more later below one own found = record {
-  height = below.height + one.height;
-  specs = λ D markers base.
-      either_specs (one.specs D markers (base + below.height)) (below.specs D markers base);
-  rules = every_joined RuleIsEarned more.rules c.rules one.rules below.rules;
-  rules_apply = λ it lists imported.
-      let P = IsInListing it in
-      let definitions = every_apart _ more.definitions c.definitions lists.0 in
-      let rules = every_apart _ more.rules c.rules lists.1 in
-      let those =
-        below.rules_apply it (definitions.1, rules.1) (every_apart P imports later imported).0 in
-      let this =
-        one.rules_apply it (definitions.0, rules.0)
-          (every_in P (exports ++ (imports ++ later))
-            (every_joined P exports (imports ++ later) those.1 imported) needs found) in
-      (every_joined (IsAboutListed it) more.rules c.rules this.0 those.0,
-        every_joined P offers exports this.1 those.1);
-  statics_are_sync = λ rule_at lists imported.
-      below.statics_are_sync rule_at ((every_apart _ more.definitions c.definitions lists.0).1,
-          (every_apart _ more.rules c.rules lists.1).1)
-        (every_apart (IsInListing (with_rules rule_at)) imports later imported).0;
-  weakenings = λ ⦃R⦄ ⦃S⦄ runtime. below.weakenings runtime;
-  holds = λ ⦃R⦄ ⦃S⦄ runtime markers base inside imported declared.
-      let D = S.declarations in
-      let P = HoldsGiven markers runtime.globals.globals in
-      let definitions = items_apart D _ more.definitions c.definitions inside.definitions in
-      let copies = items_apart D _ more.copies c.copies inside.copies in
-      let rules = every_apart _ more.rules c.rules inside.rules in
-      let those =
-        below.holds runtime markers base
-          (record {
-            shares = inside.shares;
-            reports = inside.reports;
-            types = inside.types;
-            impls = inside.impls;
-            statics = inside.statics;
-            thread_locals = inside.thread_locals;
-            definitions = definitions.1;
-            copies = copies.1;
-            rules = rules.1;
-            weakenings = inside.weakenings;
-          })
-          (λ callees high. (every_apart (P callees) imports later (imported callees high)).0)
-          λ f row it. declared f row (inr it) in
-      let this =
-        one.holds runtime markers (base + below.height)
-          (record {
-            shares = inside.shares;
-            reports = inside.reports;
-            types = tt;
-            impls = tt;
-            statics = tt;
-            thread_locals = tt;
-            definitions = definitions.0;
-            copies = copies.0;
-            rules = rules.0;
-            weakenings = tt;
-          })
-          (λ callees high.
-            every_in (P callees) (exports ++ (imports ++ later))
-              (every_joined (P callees) exports (imports ++ later) (those.0 callees high)
-                (imported callees (omega only high)))
-              needs found)
-          λ f row it. declared f row (inl it) in
-      (λ callees high.
-          every_joined (P callees) offers exports (this.0 callees (omega only high))
-            (those.0 callees (omega only high)),
-        record {
-          copies = items_joined D _ more.copies c.copies this.1.copies those.1.copies;
-          statics = those.1.statics;
-          functions = λ laws bodies among given f.
-              let Met = MeetIfAsked bodies markers in
-              let first : MeetAsked bodies markers base imports =
-                λ callees high. (every_apart (Met callees) imports later (given callees high)).0 in
-              let met = those.1.functions laws bodies among first in
-              let needed : MeetAsked bodies markers (base + below.height) needs = λ callees high.
-                every_in (Met callees) (exports ++ (imports ++ later))
-                  (every_joined (Met callees) exports (imports ++ later)
-                    (below.covers_asked bodies markers base met first callees high)
-                    (given callees (omega only high)))
-                  needs found in
-              let theirs =
-                every_in (λ (it : ℕ × Function). bodies it.0 ≡ some it.1) c.functions among
-                  more.functions own in
-              elim [ inl it ↦ this.1.functions laws bodies theirs needed f it | inr it ↦ met f it ];
-        });
-  covers = λ ⦃R⦄ ⦃S⦄ bodies markers base met imported.
-      let P = MeetUse bodies markers in
-      let those =
-        below.covers bodies markers base (λ f it. met f (inr it))
-          λ callees high. (every_apart (P callees) imports later (imported callees high)).0 in
-      let this =
-        one.covers bodies markers (base + below.height) (λ f it. met f (inl it))
-          λ callees high.
-            every_in (P callees) (exports ++ (imports ++ later))
-              (every_joined (P callees) exports (imports ++ later) (those callees high)
-                (imported callees (omega only high)))
-              needs found in
-      λ callees high.
-        every_joined (P callees) offers exports (this callees (omega only high))
-          (those callees (omega only high));
-  covers_asked = λ ⦃R⦄ ⦃S⦄ bodies markers base met imported.
-      let P = MeetIfAsked bodies markers in
-      let those =
-        below.covers_asked bodies markers base (λ f it. met f (inr it))
-          λ callees high. (every_apart (P callees) imports later (imported callees high)).0 in
-      let this =
-        one.covers_asked bodies markers (base + below.height) (λ f it. met f (inl it))
-          λ callees high.
-            every_in (P callees) (exports ++ (imports ++ later))
-              (every_joined (P callees) exports (imports ++ later) (those callees high)
-                (imported callees (omega only high)))
-              needs found in
-      λ callees high.
-        every_joined (P callees) offers exports (this callees (omega only high))
-          (those callees (omega only high));
-}
+  pub entry_later : (target : Target) (id : ℕ) (all : List AnyStatic)
+      → position_of id (static_code all) ≡ none
+      → static_entry (static_entries target all ++ later) id ≡ static_entry later id
+  entry_later _ _ [] = λ _. refl
+  entry_later target id (s ∷ rest) =
+      let found = position_of id (static_code rest) in
+      let after = λ (o : Option ℕ). bind {B = ℕ} o λ k. some (k + 1) in
+      let others = static_entry (static_entries target rest ++ later) id in
+      elim (eqb s.mir.id id)
+        as (λ b.
+          cond b (some 0) (after found) ≡ none
+          → cond b (some (s.type target, s.model)) others ≡ static_entry later id) [
+            | true ↦ λ clash. absurd (none-ne-some 0 (sym clash))
+            | false ↦ λ e. entry_later target id rest (
+                (elim found as (λ o. after o ≡ none → o ≡ none) [
+                  | none ↦ λ _. refl
+                  | some _ ↦ λ clash. absurd (cc only clash)
+                ])
+                  e)
+          ]
 
--- ---- The same for a staged crate
+mod _ (target : Target) where
+  pub static_found : (all : List AnyStatic) (id : ℕ)
+      → static_entry (static_entries target all) id ≡ item_in (static_names target all) id
+  static_found [] _ = refl
+  static_found (s ∷ rest) id =
+      let here : Option (Name × Model) = some (s.type target, s.model) in
+      elim (eqb s.mir.id id)
+        as (λ b.
+          cond b here (static_entry (static_entries target rest) id)
+          ≡ elim b as (λ _. Option (Name × Model)) [
+            | true ↦ here
+            | false ↦ item_in (static_names target rest) id
+          ]) [ true ↦ refl | false ↦ static_found rest id ]
 
-pub record Instances : Type (𝓁 + 3) where
-  pub contents : Contents
-  pub needs : List Use
-  pub offers : List Use
-  pub theorem : CrateIsProved (without_code contents) needs offers
-  -- The needs that the crate doesn't export.
-  pub later : List Use
-
-mod _ (it : StagedCrate) (more : Instances) where
-  -- `refl` proves these two.
-  abbrev pub AreOwnFunctions : Type 0
-  AreOwnFunctions =
-      AreFoundIn (λ (f : ℕ × Function). f.0) [ leaf it.contents.functions ] more.contents.functions
-
-  abbrev pub AreProvided : Type (𝓁 + 3)
-  AreProvided = AreFoundIn key_of [ it.exports, leaf more.later ] more.needs
-
-  pub instances_hold :
-      AreOwnFunctions
-      → AreProvided
-      → CrateIsProved
-          (with_meanings it.contents more.contents)
-          (it.imports ++ more.later)
-          (more.offers ++ entries it.exports)
-  instances_hold own provided =
-      let imports = it.imports ++ more.later in
-      let all = entries it.exports ++ imports in
-      let parts = every_apart (IsIn all) (entries it.exports) imports (each_is_in all) in
-      let later = (every_apart (IsIn all) it.imports more.later parts.1).1 in
-      with_instances more.contents more.later it.theorem more.theorem
-        (were_found_in _ (IsIn it.contents.functions) [ leaf it.contents.functions ]
-          (each_is_in it.contents.functions, tt) more.contents.functions own)
-        (were_found_in key_of (IsIn all) [ it.exports, leaf more.later ] (parts.0, (later, tt))
-          more.needs provided)
-
-  abbrev pub staged_with : (ids : List ℕ)
-      → HasIds (with_meanings it.contents more.contents) ids
-      → AreOwnFunctions
-      → AreProvided
-      → StagedCrate
-  staged_with ids has_ids own provided = record {
-    contents = with_meanings it.contents more.contents;
-    imports = it.imports ++ more.later;
-    exports = above more.offers it.exports;
-    theorem = instances_hold own provided;
-    ids = ids;
-    has_ids = has_ids;
-  }
+  pub statics_named : (globals : Globals) (all : List AnyStatic)
+      → AreAmong (static_names target all) (static_entry globals.statics)
+      → Every (λ (s : AnyStatic). HasStaticName globals s.mir.id (s.type target) s.model) all
+  statics_named _ [] _ = tt
+  statics_named globals (_ ∷ rest) each =
+      (record { found = each.0 }, statics_named globals rest each.1)

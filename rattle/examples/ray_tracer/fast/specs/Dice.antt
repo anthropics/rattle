@@ -1,79 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the table of dice holds, and what rolling them gives.
+-- What each step of building the tree keeps.
 
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use ℕ
-from Rattle.fast.specs.Net use thrown
-from Rattle.fast.specs.Refines use AllNear, triple, ε
-from Rattle.fast.types use dice-Die as Die, dice-Sphere as Sphere, dice-Turns as Turns
-from Rattle.lanes.specs.Lanes use Floats, Vectors
-from Rattle.lemmas.specs.Integers use die
-from Rattle.lemmas.specs.Near use Near
-from Rattle.optics.specs.Light use on_sphere
-from Rattle.optics.specs.Space use whole, ℝ, ℝ_archimedean, ℝ_complete, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌/◌
-from Rattle.optics.specs.Throws use Throw
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.fast.specs.Balls use Balls, IsRound, orb
+from Rattle.fast.specs.Shapes use Boxes, Encloses, IsAround, IsBallOf, IsBox, box
+from Rattle.fast.specs.Trees use IsLink, IsSound, Item, Keeps, Names, Tree, balls_of, boxes_of, nth
+pub from Rattle.fast.types use node-Branch as Branch
+from Rattle.kernel.specs.Steps use plane
+from Rattle.optics.types use Shape, Thing
 from RattleIeee.Float use Float
+from native.Bool use eqb, ltb
 from native.List use get_elem?, get_or, length
-from reals.Analysis.Pi use π
-from reals.Analysis.Trig use cos, sin
-from std.List use List, []
-from std.Option use some
+from std.Bool use cond, ◌&&◌
+from std.List use List, Memᴰ, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub part : (halves : ℕ) → ℝ
-part halves = whole halves / 131072
+-- ---- The arrays only grow.
 
-abbrev pub Counts : Float → (halves : ℕ) → Type 0
-Counts a halves = Near 𝟙 𝟘 a (part halves)
+pub record Extends (old new : Tree) : Type 0 where
+  pub longer : (length old.boxes ≤ length new.boxes) × (length old.balls ≤ length new.balls)
+  pub nodes : (n : ℕ)
+      → n < length old.boxes
+      → (nth new.boxes n ≡ nth old.boxes n) × (nth new.links n ≡ nth old.links n)
+  pub rows : (n : ℕ) → n < length old.balls → nth new.balls n ≡ nth old.balls n
 
-abbrev pub IsTurn : Turns → (lane halves : ℕ) → Type 0
-IsTurn it lane halves =
-    Counts (it.part lane) halves
-    × Near 𝟙 (ε / 30) (it.cos lane) (cos (whole 2 * π * part halves))
-    × Near 𝟙 (ε / 30) (it.sin lane) (sin (whole 2 * π * part halves))
+abbrev pub AddsNode : (old new : Tree) → Boxes → (links : List ℕ) → Type 0
+AddsNode old new boxes links =
+    (it : _) × ((new.boxes ≡ old.boxes ++ [ it ]) × (boxes_of it ≡ boxes))
+    × (new.links ≡ old.links ++ [ links ])
+    × ((new.balls ≡ old.balls) × (new.numbers ≡ old.numbers))
 
-abbrev pub IsPacket : (lanes : ℕ) → Turns → (i packet : ℕ) → Type 0
-IsPacket lanes it i packet =
-    (lane : ℕ) → lane Nat.< lanes → IsTurn it lane (2 Nat.* thrown (32 Nat.* lane Nat.+ packet) i)
+abbrev pub AddsRow : (old new : Tree) → Balls → (numbers : List ℕ) → Type 0
+AddsRow old new balls numbers =
+    (it : _) × ((new.balls ≡ old.balls ++ [ it ]) × (balls_of it ≡ balls))
+    × (new.numbers ≡ old.numbers ++ [ numbers ])
+    × ((new.boxes ≡ old.boxes) × (new.links ≡ old.links))
 
--- The first items are right for their places.
-unfoldable pub Filled : {A : Type 0} (count : ℕ) → List A → (A → ℕ → Type 0) → Type 0
-Filled {A} count list IsRight =
-    (k : ℕ) (it : A) → k Nat.< count → get_elem? list k ≡ some it → IsRight it k
+-- ---- The first `count` of some branches
 
-abbrev pub IsRow : List Turns → (i : ℕ) → Type 0
-IsRow row i = Filled 32 row λ it. IsPacket 8 it i
+abbrev pub AreBalls : List Branch → (count : ℕ) → Type 0
+AreBalls all count = (n : ℕ) (it : Branch) → n < count → get_elem? all n ≡ some it → it.link % 8 ≡ 6
 
--- ---- A pixel's dice
+abbrev pub IsHull : List Branch → (count : ℕ) → Boxes → Type 1
+IsHull all count hull =
+    (i : ℕ)
+    → ((it : Branch) → Memᴰ it all → IsBox (box it.bounds i))
+    → IsBox (box hull i)
+      × ((n : ℕ) (it : Branch) (shape : Shape)
+          → n < count
+          → get_elem? all n ≡ some it
+          → Encloses (box it.bounds i) shape
+          → Encloses (box hull i) shape)
 
-abbrev pub shift : (noise : List Throw) (pixel i : ℕ) → ℕ
-shift noise pixel i = get_or (get_or noise (pixel Nat.% length noise) []) i 0
+abbrev pub Fills : (lane count : ℕ) (values : List Float) (old new : List (List Float)) → Type 0
+Fills lane count values old new =
+    (k i : ℕ)
+    → plane (nth new k) i ≡ cond (ltb k count && eqb i lane) (plane values k) (plane (nth old k) i)
 
--- The faces are a row's, moved on by what every lane holds.
-pub record Shifts (row : List Turns) (Holds : (lane halves : ℕ) → Type 0) (faces : ℕ → ℕ)
-    : Type 0 where
-  pub i : ℕ
-  pub by : ℕ
-  pub small : by Nat.< 65536
-  pub is_row : IsRow row i
-  pub holds : (lane : ℕ) → Holds lane (2 Nat.* by Nat.+ 1)
-  pub wraps : (n : ℕ) → faces n ≡ (thrown n i Nat.+ by) Nat.% 65536
+mod _ (spare : Branch) (all : List Branch) where
+  abbrev pub SeatsBoxes : (count : ℕ) → List (List Float) → (links : List ℕ) → Type 0
+  SeatsBoxes count planes links =
+      (i : ℕ)
+      → i < count
+      → let it = get_or all i spare in
+        (box (boxes_of planes) i ≡ box it.bounds 0) × (get_or links i 0 ≡ it.link)
 
-unfoldable pub IsDie : Die → (faces : ℕ → ℕ) → Type 0
-IsDie it = Shifts it.throws.now λ lane. Counts (it.shift lane)
+  abbrev pub SeatsBalls : (start count : ℕ) → List (List Float) → (numbers : List ℕ) → Type 0
+  SeatsBalls start count planes numbers =
+      (i : ℕ)
+      → i < count
+      → let it = get_or all (start + i) spare in
+        ((shape : Shape)
+          → IsBallOf (box it.bounds 0) shape
+          → IsRound (orb (balls_of planes) i) shape)
+        × (get_or numbers i 0 ≡ it.link / 8)
 
-unfoldable pub IsSphere : Sphere → (a b : ℕ → ℕ) → Type 0
-IsSphere it a b = IsDie it.depth a × Shifts it.throws.now (IsTurn it.shift) b
+-- ---- Forests
 
-abbrev pub Shows : Floats → (faces : ℕ → ℕ) (packet : ℕ) → Type 0
-Shows it faces packet =
-    (lane : ℕ) → lane Nat.< 8 → Near 𝟙 𝟘 (it lane) (die (faces (32 Nat.* lane Nat.+ packet)))
+abbrev pub Covers : Tree → Shape → Branch → Type 1
+Covers tree shape it = (i : ℕ) → Keeps tree shape (box it.bounds i) it.link
 
-abbrev pub Points : Vectors → (a b : ℕ → ℕ) (packet : ℕ) → Type 0
-Points it a b packet =
-    (lane : ℕ)
-    → lane Nat.< 8
-    → let n = 32 Nat.* lane Nat.+ packet in
-      AllNear 𝟙 (ε / 6) (triple it lane) (on_sphere (die (a n)) (die (b n)))
+mod _ (things : List Thing) where
+  abbrev pub IsBranch : Tree → Branch → Type 0
+  IsBranch tree it =
+      IsLink tree (length tree.boxes) it.link
+      × ((i : ℕ) → IsBox (box it.bounds i) × Names things (box it.bounds i) it.link)
+
+  pub record AreBranches (tree : Tree) (all : List Branch) : Type 0 where
+    pub sound : IsSound things tree
+    pub each : (it : Branch) → Memᴰ it all → IsBranch tree it
+
+  abbrev pub IsLeafOf : (n : ℕ) → Option Branch → Type 1
+  IsLeafOf n none = (thing : Thing) → get_elem? things n ≡ some thing → IsAround thing.shape none
+  IsLeafOf n (some it) =
+      (tree : Tree)
+      → IsBranch tree it
+        × ((thing : Thing) → get_elem? things n ≡ some thing → Covers tree thing.shape it)
+
+  -- Each item's thing is below one of the branches.
+  pub record IsForest (tree : Tree) (items : List Item) (all : List Branch) : Type 1 where
+    pub sound : (it : Branch) → Memᴰ it all → IsBranch tree it
+    pub complete : (item : Item) (thing : Thing)
+        → Memᴰ item items
+        → get_elem? things item.number ≡ some thing
+        → IsAround thing.shape none ⊎ ((it : Branch) × Memᴰ it all × Covers tree thing.shape it)
+
+  pub record Grows (old new : Tree) (items : List Item) (all : List Branch) : Type 1 where
+    pub extends : Extends old new
+    pub sound : IsSound things new
+    pub forest : IsForest new items all
+
+  abbrev pub MayGrow : (old new : Tree) → List Item → Option Branch → Type 1
+  MayGrow old new _ none = Grows old new [] []
+  MayGrow old new items (some it) = Grows old new items [ it ]
+
+  pub record Adopts (old new : Tree) (all : List Branch) (parent : Branch) : Type 1 where
+    pub extends : Extends old new
+    pub sound : IsSound things new
+    pub branch : IsBranch new parent
+    pub covers : (n : ℕ) (it : Branch) (shape : Shape)
+        → get_elem? all n ≡ some it
+        → Covers new shape it
+        → Covers new shape parent

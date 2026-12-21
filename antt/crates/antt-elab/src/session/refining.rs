@@ -1,2011 +1,1420 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The core in the session: what it is asked, its door to the kernel, and what the session makes of its answer.
+//! What a check says of each declaration and module, and the verdict that follows.
 
 use super::*;
-use crate::elab::termmap::outside_a_task;
-use crate::trees::{lower, rows};
-use crate::values::{declared::Declared as Stated, denied::Asked};
-use antt_terms::globals::DefBody;
-use antt_terms::syntax::{DataId, DefId, TmId};
-use antt_text::door::parts;
-use antt_text::names;
-use antt_tree::finding::{self, KernelKind};
-use antt_tree::looks::Mark;
-use antt_tree::made::{About, Answer, Ask, Hole, HoleIs, Made, Mode, Part, Role, Signature, What};
-use antt_values::limit::caught;
 
-/// What the group in hand has put.
-#[derive(Default)]
-pub(super) struct Door {
-    /// what the run evaluates with
-    copy: Option<std::sync::Arc<crate::values::Loaded>>,
-    /// the run is made for its recursive calls alone, and a tactic's no is passed over
-    pub(super) holds_calls: bool,
-    /// the run's kernel group is open
-    is_open: bool,
-    /// a definition may have no body: as an axiom; for its holes
-    may_assume: [bool; 2],
-    /// the last definition that was put is `f.@unfolding`, so the sealed `f` comes next
-    held: bool,
-    pub(super) took: Took,
-    micros: u64,
-    /// for each member of a block after the first: its kernel name, and its share of `took` and `micros`
-    of_members: Vec<(String, Took, u64)>,
-    of_the_first: Took,
-    auxiliary: Vec<AuxReport>,
-    /// `auxiliary` as it was when the kernel last refused a definition
-    listed_at_a_refusal: Vec<AuxReport>,
-    /// the kernel's refusals, by their numbers
-    said: Vec<Refusal>,
-    /// what the kernel had read when a limit last stopped it
-    read_at_a_limit: antt_terms::trace::Trace,
-    /// for each open mark: how many auxiliary definitions there were, and how many items had been put
-    marks: Vec<(usize, usize)>,
-    data: Option<(DataId, antt_terms::data::DataSig)>,
-    /// [`crate::elab::Lent`]
-    lent: (
-        Vec<Vec<Option<ImplicitBinder>>>,
-        Vec<crate::elab::decl::FormerSkeleton>,
-    ),
-    /// of a promise: the symbol, the holder and the constant, each with its name and what its check took
-    promised: Vec<(DefId, String, TaskCost)>,
-    /// the kernel's steps for projection functions and derived definitions
-    generated: u64,
-    /// the definitions that were given an id
-    given: Vec<(DefId, String)>,
-    /// what holds the body of a sealed definition
-    holder: Option<DefId>,
-    /// how many marks were open when a promise was kept
-    kept: usize,
-    /// [crate::elab::Spent::tactic_calls]
-    dear_calls: Vec<crate::elab::DearCall>,
+/// How a declaration ended (spec §7.1 "status").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Status {
+    Admitted,
+    /// an `axiom`: its type is checked, and the kernel holds it as a definition with no body. It is not proved, and nothing is
+    /// left to fill in
+    Axiom,
+    /// elaborated, but it has holes: not given to the kernel
+    HasHoles,
+    /// elaborated, but an omitted implicit argument, level argument or `_` was left undetermined
+    /// (spec §5.7): its body is not given to the kernel; `DeclReport::obligations` says which and why
+    Unsolved,
+    Rejected,
+    /// not checked to the end because it mentions a declaration that was not admitted, or needs what is derived from one (its only errors are
+    /// `DependsOnUnadmitted`; `DeclReport::depends_on_unadmitted` names them)
+    Skipped,
 }
 
-impl Door {
-    fn keep_the_reads(&mut self, said: &Result<bool, antt_terms::Error>) {
-        if let Err(no) = said
-            && (no.limit).is_some_and(|it| it != antt_terms::store::Resource::Body)
-        {
-            self.read_at_a_limit.clone_from(no.reads());
+impl Status {
+    /// §7.1's spelling (`unsolved` is this build's name for a declaration withheld for
+    /// obligations only).
+    pub fn name(self) -> &'static str {
+        match self {
+            Status::Admitted => "admitted",
+            Status::Axiom => "axiom",
+            Status::HasHoles => "has-holes",
+            Status::Unsolved => "unsolved",
+            Status::Rejected => "rejected",
+            Status::Skipped => "skipped",
         }
+    }
+
+    /// Rejected or skipped: the declaration has errors.
+    pub fn is_rejected(self) -> bool {
+        matches!(self, Status::Rejected | Status::Skipped)
     }
 }
 
-/// Of the constructors of a group's data types, and of these.
-fn implicit_places(
-    tree: &antt_tree::Tree,
-) -> (
-    Vec<Vec<Option<ImplicitBinder>>>,
-    Vec<crate::elab::decl::FormerSkeleton>,
-) {
-    use antt_tree::syntax::{Binder, BinderKind, DeclId, DeclKind, List, Tm};
-    let add = |all: &mut Vec<_>, binders: List<Binder>| {
-        for b in &tree[binders] {
-            let instance = b.kind == BinderKind::Instance;
-            let place = |name: &str| {
-                let name = name.to_string();
-                (instance || b.kind == BinderKind::Implicit)
-                    .then_some(ImplicitBinder { name, instance })
+/// The kernel steps a declaration took (`antt_terms::store::Limits::max_steps`; the same
+/// count on every machine and run): elaborating it is one task, the kernel's check of the
+/// result another, and the step limit applies to each (`largest_task`). Zero where that task never ran (a
+/// declaration with holes is not given to the kernel; a scope error elaborates nothing). `kernel` also holds
+/// the tasks in which the kernel answers the questions that the declaration stated, one task for each: questions on text that was read and dropped,
+/// and on a function's written clauses. A function with probes is run
+/// once more for each (spec §4.7), and both sums hold those runs too, so `kernel` need not be zero beside a hole. The
+/// definitions generated from a data declaration (§6.7) or a record declaration (its projection
+/// functions `R.f`, §4.9) are admissions of their own, each a task under the limit; `generated` is
+/// their sum, for data with the small task that reads the declaration's field levels first (zero
+/// for every other kind of declaration). A generated definition refused at the limit makes the
+/// declaration `Rejected` with a `ResourceLimit` error naming it, although the type (its
+/// constructors, or the record and its fields) is admitted and usable: only the named companion
+/// and those after it are missing.
+/// The
+/// language server's analysis reads a type back per identifier for hover inside the elaboration
+/// task, so its `elaboration` figure for a declaration is somewhat above `antt check`'s.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeclSteps {
+    pub elaboration: u64,
+    pub kernel: u64,
+    pub generated: u64,
+    /// the most that ONE task took, of those that `elaboration` adds up and of those that `kernel`
+    /// does: what the step limit is held against
+    pub largest_task: LargestTask,
+    /// the most toil that ONE task reported, of the same tasks: what the limit on toil is held against
+    pub toil: Toil,
+    /// `elaboration` split by what it was spent on ([`crate::elab::Phase`])
+    pub phases: crate::elab::PhaseSteps,
+}
+
+impl DeclSteps {
+    /// With what another run of the same declaration took: the sums grow, and the largest task is the larger of the two.
+    pub(super) fn and_those_of(&mut self, run: DeclSteps) {
+        self.elaboration += run.elaboration;
+        self.kernel += run.kernel;
+        self.generated += run.generated;
+        let largest = &mut self.largest_task;
+        largest.elaboration = largest.elaboration.max(run.largest_task.elaboration);
+        largest.kernel = largest.kernel.max(run.largest_task.kernel);
+        self.toil.elaboration = self.toil.elaboration.max(run.toil.elaboration);
+        self.toil.kernel = self.toil.kernel.max(run.toil.kernel);
+        self.phases += run.phases;
+    }
+}
+
+/// [`DeclSteps::largest_task`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LargestTask {
+    pub elaboration: u64,
+    pub kernel: u64,
+}
+
+/// [`DeclSteps::toil`]: rows of the work that steps do not count (`TaskCost::toil`; §7.1 `steps.toil`). Counted, not
+/// timed, as steps are. `None` where no task of that kind reported its toil: none ran, or a limit other than the toil
+/// limit refused each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Toil {
+    pub elaboration: Option<u64>,
+    pub kernel: Option<u64>,
+}
+
+/// The most row bytes held for a declaration (§7.1 `memory`): its
+/// elaboration's peak and the largest peak among the kernel's checks of its items and of its written clauses
+/// (`TaskCost::peak_store_bytes`). Like steps they are counted, not timed: the same on every
+/// machine for one build and one set of limits. Generated definitions' checks are not included.
+///
+/// And the most that the memory limits were held against (`TaskCost::peak_charged_bytes`): the rows, and with them the memos, the
+/// records, what conversion has parked and what a caller says that it holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeclMemory {
+    pub elaboration_peak_bytes: u64,
+    pub kernel_peak_bytes: u64,
+    pub elaboration_peak_charged_bytes: u64,
+    pub kernel_peak_charged_bytes: u64,
+}
+
+impl DeclMemory {
+    /// With what another run of the same declaration held: the larger peak of each kind.
+    pub(super) fn and_that_of(&mut self, run: DeclMemory) {
+        self.elaboration_peak_bytes = self.elaboration_peak_bytes.max(run.elaboration_peak_bytes);
+        self.kernel_peak_bytes = self.kernel_peak_bytes.max(run.kernel_peak_bytes);
+        self.elaboration_peak_charged_bytes =
+            (self.elaboration_peak_charged_bytes).max(run.elaboration_peak_charged_bytes);
+        self.kernel_peak_charged_bytes =
+            (self.kernel_peak_charged_bytes).max(run.kernel_peak_charged_bytes);
+    }
+
+    /// With what kernel tasks of the declaration held.
+    pub(super) fn and_the_kernels(&mut self, took: &Took) {
+        self.kernel_peak_bytes = self.kernel_peak_bytes.max(took.peak);
+        self.kernel_peak_charged_bytes = self.kernel_peak_charged_bytes.max(took.peak_charged);
+    }
+}
+
+/// Counts a declaration's elaboration kept beside its steps (§7.1 `counters`, summed over the
+/// file): metavariables created (holes apart) and solved by the run that is reported, and the wall-clock microseconds that
+/// elaboration and the kernel's admission took in all the runs that [`DeclSteps`] counts — machine-dependent, unlike the steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeclCounters {
+    pub metas_created: u32,
+    pub metas_solved: u32,
+    pub elab_micros: u64,
+    pub kernel_micros: u64,
+}
+
+impl DeclCounters {
+    /// With the time that another run of the same declaration took.
+    pub(super) fn and_the_time_of(&mut self, run: DeclCounters) {
+        self.elab_micros += run.elab_micros;
+        self.kernel_micros += run.kernel_micros;
+    }
+}
+
+/// One declaration's outcome: what the report is made of (§7.1 `Decl`).
+#[derive(Clone, Debug)]
+pub struct DeclReport {
+    pub name: String,
+    pub kind: crate::report::DeclKind,
+    pub span: Span,
+    /// how far its signature got on its own (a definition's declared type; a data or record
+    /// declaration is all signature)
+    pub signature: crate::report::Signature,
+    pub status: Status,
+    pub steps: DeclSteps,
+    /// what the elaboration's evaluation did most; `None` in the cases that s7 §7.1 lists
+    pub spent: Option<Box<crate::elab::Spent>>,
+    /// which parameters of the `module _` blocks around it a definition uses. `None`: not asked for
+    /// ([`CheckOptions::for_a_report`]); no definition by clauses or by a term, or a member of a `mutual` block; nothing to tell (under no parameter, and its signature carries
+    /// nothing); not elaborated to its end in this run, as one that is refused or was installed from the cache
+    pub block_use: Option<Box<crate::elab::modules::BlockUse>>,
+    pub memory: DeclMemory,
+    pub counters: DeclCounters,
+    pub goals: Vec<Goal>,
+    /// metavariables left unsolved at the declaration's end (spec §5.7), each an obligation
+    pub obligations: Vec<crate::report::Obligation>,
+    pub errors: Vec<ElabError>,
+    /// the unadmitted declarations it mentions, when that is why it was not checked
+    /// (`Status::Skipped`)
+    pub depends_on_unadmitted: Vec<String>,
+    /// it was admitted by its signature alone, as a definition with no body, and its users are checked against that. It is
+    /// an axiom (`status` is `axiom`); or, under `--allow-holes`, it has holes (`status` stays `has-holes`), or it was refused
+    /// ([`DeclReport::stands_in_refused`])
+    pub assumed: bool,
+    /// under `--allow-holes`: every declaration with holes that was admitted by its signature alone and stands UNDER
+    /// this one. That is, one that the kernel's items for this declaration mention (its type and
+    /// body and its auxiliary definitions; its signature, if it is itself so admitted), or that
+    /// something they mention rests on, at any remove and in any module. For a declaration that
+    /// is admitted, or stands by its signature, an empty list means that no hole stands under it.
+    /// The list speaks of what the KERNEL holds, not of the text: of a declaration that itself has a hole the kernel holds at most the
+    /// signature, so the list says nothing of its clauses ([`DeclReport::clauses_unconfirmed`]).
+    /// (A rejected or skipped one mostly has nothing in the kernel, and an empty list.) By declared
+    /// name, prefixed by the module's name for one of another module (and for one that
+    /// [`crate::elab::Shared::assumed`] lacks), in the order of their numbers in the unfolding order ([`numbered`]: lower modules first, and a module's in the order of its text); where
+    /// those tie, in the order the kernel admitted them. The row of an axiom of a module that is left unopened at its turn has an empty list.
+    /// (A module with a hole of its own is never left so, nor one that has an item which may rest on a hole. Such a module, taken from the cache, has a row for each definition, data type and record
+    /// of it under which a hole stands, beside the rows of its own holes and axioms. Where such a module stands as judged, those rows and their lists are what the run that made its line gave: the line keeps them. So in a run under the flag, no row of a cached module's declaration means that no hole stands under it; there is one limit, for a host.)
+    pub depends_on_holes: Vec<String>,
+    /// those of `depends_on_holes` that have no body because it was refused ([`DeclReport::stands_in_refused`])
+    pub depends_on_refused: Vec<String>,
+    /// every axiom that stands UNDER this one, found and named as `depends_on_holes` is, with or without the flag, in the order of
+    /// [`RestedOn`]. An axiom does not list itself. For a declaration that is admitted an empty list means that it rests on no axiom. The
+    /// row of an axiom of a module that is taken from the cache has the list that its checked file keeps
+    pub depends_on_axioms: Vec<String>,
+    /// remarks that are not errors (a clause that does not hold by conversion, …), each as its place and its words: `noted`, spelled
+    /// ([`Note::spelled`]). Whoever adds a note adds it to both ([`DeclReport::note`])
+    pub notes: Vec<(Span, String)>,
+    /// the same remarks as data, each with its kind
+    pub noted: Vec<Note>,
+    /// the definitions admitted ahead of this declaration (spec §5.9): its shared implicit
+    /// solutions, lifted `where` functions and compiled cases; later types and messages name
+    /// them folded, so the report carries what each stands for
+    pub auxiliary: Vec<AuxReport>,
+    /// this declaration was not elaborated this run: its group's earlier result was INSTALLED
+    /// from the cache (crate::incr::reuse), its kernel items, if it has any, admitted on TRUST, not checked by the
+    /// kernel that took them in (antt_terms::trust); report and step counts are those of the run
+    /// that elaborated it
+    pub reused: bool,
+    /// what the session did about a record for this declaration's group
+    pub record: RecordUse,
+    /// of a refused function whose refusal waited on abstract definitions: what came of running it again with those
+    /// unfolded (spec §4.14, "What a refusal asked for")
+    pub unfolding_help: Option<Box<crate::report::UnfoldingHelp>>,
+}
+
+impl DeclReport {
+    /// A report with nothing in it yet but its identity and status.
+    pub fn new(
+        name: String,
+        kind: crate::report::DeclKind,
+        span: Span,
+        status: Status,
+    ) -> DeclReport {
+        DeclReport {
+            name,
+            kind,
+            span,
+            signature: crate::report::Signature::Rejected,
+            status,
+            steps: DeclSteps::default(),
+            spent: None,
+            block_use: None,
+            memory: DeclMemory::default(),
+            counters: DeclCounters::default(),
+            goals: Vec::new(),
+            obligations: Vec::new(),
+            errors: Vec::new(),
+            depends_on_unadmitted: Vec::new(),
+            assumed: false,
+            depends_on_holes: Vec::new(),
+            depends_on_refused: Vec::new(),
+            depends_on_axioms: Vec::new(),
+            notes: Vec::new(),
+            noted: Vec::new(),
+            auxiliary: Vec::new(),
+            reused: false,
+            record: RecordUse::NotAsked,
+            unfolding_help: None,
+        }
+    }
+
+    /// Adds a note: to `noted`, and spelled to `notes`.
+    pub fn note(&mut self, note: Note) {
+        self.notes.push(note.spelled());
+        self.noted.push(note);
+    }
+
+    /// [`DeclReport::note`] for each of `notes`, in their order.
+    pub fn note_each(&mut self, notes: impl IntoIterator<Item = Note>) {
+        for note in notes {
+            self.note(note);
+        }
+    }
+
+    /// The note of the kind `kind`, or each if there are several, says `words` from now on.
+    pub(super) fn says_instead(&mut self, kind: NoteKind, words: &str) {
+        for (note, spelled) in self.noted.iter_mut().zip(&mut self.notes) {
+            if note.kind == kind {
+                *note = Note::new(note.at, kind, words);
+                *spelled = note.spelled();
+            }
+        }
+    }
+
+    /// Whether it has holes and no undetermined implicit, and stands in by its signature (`--allow-holes`). An axiom, which also has no body, does not.
+    pub fn stands_in_with_holes(&self) -> bool {
+        self.assumed && self.status == Status::HasHoles && self.obligations.is_empty()
+    }
+
+    /// Whether it was refused, or left with an unsolved blank, and stands in by its signature (`--allow-holes`). It keeps its status, its errors and its obligations.
+    pub fn stands_in_refused(&self) -> bool {
+        self.assumed && (self.status == Status::Rejected || !self.obligations.is_empty())
+    }
+
+    /// Whether it has no body and is no axiom.
+    pub(crate) fn stands_in(&self) -> bool {
+        self.assumed && self.status != Status::Axiom
+    }
+
+    /// Whether nothing is held against it: it was admitted, or is an axiom, or has holes that the run allows.
+    fn passes(&self) -> bool {
+        self.status == Status::Admitted || (self.assumed && !self.stands_in_refused())
+    }
+
+    /// Whether antt left unchecked what it compiled for this declaration: its status is `has-holes` or `unsolved`. What its clauses
+    /// were compiled to is then never held against them (that status is
+    /// why). So a clause beside the hole can be one that antt refuses once the hole is filled, whatever it is filled with. True also
+    /// where there is nothing to check, as for `f = ?`. False for a rejected declaration, holes or none: it is refused already.
+    pub fn clauses_unconfirmed(&self) -> bool {
+        matches!(self.status, Status::HasHoles | Status::Unsolved)
+    }
+
+    /// Whether a hole is among this declaration's own reasons for not being admitted: it reports a goal. The goal of a hole that had been met when
+    /// a limit stopped the run ([`Goal::met_before_a_stop`]) does not count. It is shown to help the author, and blame is given as if it were not
+    /// there: by the limit, at which antt could not tell.
+    fn has_a_hole(&self) -> bool {
+        self.goals.iter().any(|g| !g.met_before_a_stop)
+    }
+
+    /// Whether this declaration was rejected, has no hole (`DeclReport::has_a_hole`) or undetermined implicit, and carries an
+    /// error of a kind that only a bug in antt produces: the elaborator's
+    /// `Internal` and the kernel's own. (`ClauseNotConfirmed`, of a clause or of an `elim` expression, is not one: correct
+    /// programs of a few known shapes are refused with it, matches §12.) Any other error on it says only that a limit was met.
+    pub fn antt_bug(&self) -> bool {
+        let a_bug = ElabError::blames_antt;
+        self.status == Status::Rejected
+            && !self.has_a_hole()
+            && self.obligations.is_empty()
+            && self.errors.iter().any(a_bug)
+            && self.errors.iter().all(|e| a_bug(e) || e.at_a_limit())
+    }
+
+    /// Whether this declaration was left unadmitted only because of others. Either it was skipped, for resting on an unadmitted
+    /// declaration. Or it has no hole and was not checked, for an error reported elsewhere (rejected with a note and no error of its own:
+    /// [`crate::scope::ScopeErrorKind::NotChecked`]). It has no undetermined implicit. A goal on a skipped declaration is of a hole
+    /// that was met before its elaboration ended. It is shown to help the author and does not count, as at a limit
+    /// ([`DeclReport::has_a_hole`]): antt has not read the rest.
+    fn collateral(&self) -> bool {
+        self.obligations.is_empty()
+            && (self.status == Status::Skipped
+                || (self.status == Status::Rejected
+                    && self.errors.is_empty()
+                    && !self.has_a_hole()))
+    }
+
+    /// Who is to blame that this declaration was not admitted. A file's or module's rejected class
+    /// ([`Verdict`], spec §5.7) is folded from these.
+    pub fn blame(&self) -> Blame {
+        if self.passes() {
+            Blame::Nobody
+        } else if self.collateral() {
+            Blame::Others
+        } else if self.antt_bug() {
+            Blame::Antt
+        } else if self.not_checked() {
+            Blame::Run
+        } else {
+            Blame::User
+        }
+    }
+
+    /// Whether this declaration was rejected, has no hole (`DeclReport::has_a_hole`) or undetermined implicit, and every error
+    /// it carries says only that a limit was met ([`ElabError::at_a_limit`]).
+    pub fn not_checked(&self) -> bool {
+        self.status == Status::Rejected
+            && !self.has_a_hole()
+            && self.obligations.is_empty()
+            && !self.errors.is_empty()
+            && self.errors.iter().all(ElabError::at_a_limit)
+    }
+
+    /// The notes for a surface that leaves this declaration's GOALS out (a module that the checked
+    /// file imports; `antt check DIR`): all of them, but for a note on what a metavariable stands
+    /// for, and the one at what it waits for, where only the goals show that metavariable. It would
+    /// explain what is not there. So would the note on a goal's implicit binders (`report::implicit_binders_note`).
+    pub fn noted_without_goals(&self) -> Vec<Note> {
+        use crate::report::{metavariables_shown, metavariables_shown_within, waiting_note};
+        let of_a_term = |n: &Note| matches!(n.kind, NoteKind::WaitingTerm | NoteKind::WaitedFor);
+        let of_a_goal = |n: &Note| n.kind == NoteKind::ImplicitBinders;
+        if !self.noted.iter().any(|n| of_a_term(n) || of_a_goal(n)) {
+            return self.noted.clone();
+        }
+        let mut shown = crate::hash::Set::default();
+        metavariables_shown_within(&self.errors, &mut shown);
+        metavariables_shown_within(&self.obligations, &mut shown);
+        for n in self.noted.iter().filter(|n| !of_a_term(n)) {
+            metavariables_shown(&n.words(), &mut shown);
+        }
+        // (the note that counts the rest has no number: it goes with the goals)
+        let shows = |n: &Note| waiting_note(&n.words()).is_some_and(|k| shown.contains(&k));
+        (self.noted.iter())
+            .filter(|n| !of_a_term(n) || shows(n))
+            .filter(|n| !of_a_goal(n))
+            .cloned()
+            .collect()
+    }
+
+    /// [`DeclReport::noted_without_goals`], each as its place and its words.
+    pub fn notes_without_goals(&self) -> Vec<(Span, String)> {
+        (self.noted_without_goals().iter())
+            .map(Note::spelled)
+            .collect()
+    }
+
+    /// Settle what is derived from the rest: a declaration whose only errors say it mentions
+    /// something unadmitted is `Skipped`, naming those; the goals are put in the order of their places. (Their ids are given when the top-level group's admission ends:
+    /// [`DeclReport::number_the_goals`].)
+    pub(crate) fn settled(mut self) -> DeclReport {
+        if self.status == Status::Rejected
+            && !self.errors.is_empty()
+            && self
+                .errors
+                .iter()
+                .all(|e| e.kind == ElabErrorKind::DependsOnUnadmitted)
+        {
+            self.status = Status::Skipped;
+            for e in &self.errors {
+                if let Some(n) = e.name.as_deref()
+                    && !self.depends_on_unadmitted.iter().any(|d| d == n)
+                {
+                    self.depends_on_unadmitted.push(n.to_string());
+                }
+            }
+        }
+        self.goals.sort_by_key(|g| (g.span.start, g.span.end));
+        self
+    }
+
+    /// Gives each goal its id, `<name>/?<k>`. `holes`: the holes of the text of the declaration's top-level group ([`crate::scope::Scoped::holes`]). The goals stand in the order of
+    /// their places ([`DeclReport::settled`]).
+    pub(super) fn number_the_goals(&mut self, holes: &crate::elab::meta::HolesOfTheText) {
+        // A goal's number is its hole's: the hole's rank by its place among the holes of the group's text, by which the hole is shown in a term too. So it
+        // hangs neither on the order in which the elaborator reached the holes nor on which of them it reached. What is listed as a goal and is no hole of the text has a number past those.
+        let mut past = holes.len();
+        let numbers: Vec<usize> = (self.goals.iter())
+            .map(|g| {
+                (holes.binary_search_by_key(&(g.span.start, g.span.end), |(at, _)| {
+                    (at.start, at.end)
+                }))
+                .unwrap_or_else(|_| {
+                    past += 1;
+                    past - 1
+                })
+            })
+            .collect();
+        // (a hole that is reported once for each branch of a disjunction has a goal for each: `f/?2.0`, `f/?2.1`)
+        let mut branch = 0;
+        for (k, g) in self.goals.iter_mut().enumerate() {
+            let n = numbers[k];
+            branch = if k > 0 && numbers[k - 1] == n {
+                branch + 1
+            } else {
+                0
             };
-            all.extend(tree[b.vars].iter().map(|&x| place(tree.name(tree[x].name))));
-            all.extend(b.vars.is_empty().then(|| place("_")));
+            g.id = match branch > 0 || numbers.get(k + 1) == Some(&n) {
+                true => format!("{}/?{n}.{branch}", self.name),
+                false => format!("{}/?{n}", self.name),
+            };
+            // Which other holes its texts show. A number below the number of holes is a hole's, and no other metavariable's. (They are read off the printed texts, whatever
+            // printed them and whenever: some are printed after the declaration's task is over.)
+            g.shows.clear();
+            g.shows = (g.metavariables_shown().into_sorted())
+                .filter_map(|number| Some((number, holes.get(number as usize)?)))
+                .filter(|(_, (at, _))| *at != g.span)
+                .map(|(number, (at, name))| crate::report::ShownHole {
+                    number,
+                    name: name.as_ref().map(|name| name.to_string()),
+                    at: *at,
+                })
+                .collect();
         }
+    }
+}
+
+/// One definition admitted ahead of a declaration (a shared implicit solution, a lifted `where`
+/// function, a compiled case or a call's term): its kernel name, what it is, and its type and body. These two are empty, or say why they are not printed; under
+/// [`CheckOptions::for_a_report`] those of the checked file are printed (a body refers to the others by name, so a shared solution prints as small as it was found).
+/// A type or body too deep to print reads [`antt_text::session::TOO_DEEP`].
+#[derive(Clone, Debug)]
+pub struct AuxReport {
+    pub name: std::sync::Arc<str>,
+    pub what: Words,
+    pub ty: Words,
+    pub body: Words,
+}
+
+/// A printed line, or one of a few fixed sentences, which are not copied for each report.
+pub(super) type Words = std::borrow::Cow<'static, str>;
+
+impl AuxReport {
+    pub(super) const THE_BODY: &str = "the declaration's body, which it equals where it unfolds";
+    pub(super) const THE_TWIN: &str =
+        "the declaration's body, taking only the `mod _` parameters that it uses";
+    pub(super) const AS_WRITTEN: &str =
+        "(not printed: it is what the declaration's own text elaborates to)";
+    pub(super) const THE_FORM: &str =
+        "what follows the `in` of an `unfold … in`, closed over what it depends on";
+    pub(super) const AFTER_IN: &str = "(not printed: it is what the text after `in` elaborates to)";
+    pub(super) const THE_FORMS_CONSTANT: &str = "the constant that an `unfold … in` stands for";
+    pub(super) const BUILT: &str = "(not printed: a front end built this declaration)";
+    pub(super) const OF_A_CALL: &str = "(not printed: a tactic's term; `antt print` shows it)";
+
+    pub(crate) fn words(text: &str) -> Words {
+        let fixed = [
+            Self::THE_BODY,
+            Self::THE_TWIN,
+            Self::AS_WRITTEN,
+            Self::BUILT,
+            Self::OF_A_CALL,
+        ];
+        (fixed.into_iter().find(|it| *it == text))
+            .map_or_else(|| text.to_string().into(), Words::from)
+    }
+}
+
+/// A module the session read besides the file it was asked about: which file, and how it fared.
+#[derive(Clone, Debug)]
+pub struct ModuleReport {
+    pub file: FileId,
+    /// its name ([`ModuleText::name`])
+    pub name: String,
+    pub path: Option<std::path::PathBuf>,
+    /// the library it belongs to when that is not the session's own ([`ModuleText::library`]): a
+    /// dependency's module, here because it was imported; or any module, in a session for a whole project
+    pub library: Option<String>,
+    /// what its plug-in said of it, if a plug-in supplied it ([`ModuleText::plugin`])
+    pub plugin: Option<crate::plugin::Supplied>,
+    /// Its text: a written place in `decls` or `stopped` is a range of it. Of a module that its plug-in builds, antt's own buffer of what the
+    /// author wrote ([`crate::plugin::Stretch`]): [`ModuleReport::placed`] says such a range in the plug-in's terms.
+    pub src: std::sync::Arc<str>,
+    pub decls: Vec<DeclReport>,
+    /// per declaration group that passed scope checking (up to where the module stopped, if it
+    /// did), elaborated this run or installed from a record: its key and reads (crate::incr; no
+    /// reads without [`CheckOptions::session_wanted`]); empty for a loaded module and when no cache directory is in use
+    pub group_records: Vec<crate::incr::GroupRecord>,
+    pub stopped: Option<ElabError>,
+    /// how this module entered the session: elaborated from its source (with, when a cache is
+    /// on, whether an artifact was written for it) or LOADED from its checked artifact — then
+    /// `decls` has no admitted declaration's report: they were admitted by the kernel, not elaborated
+    pub origin: ModuleOrigin,
+    /// what this run made of the module's checked artifact in the cache directory
+    pub checked_file: CheckedFile,
+    /// Where the file lies that `checked_file` speaks of: at the module's place in the cache's own directory, at its second place there, or in
+    /// one of [`CheckOptions::cache_below`]. `None` where no file could be read. It is where the file was READ. What
+    /// the run wrote for the module, if anything, it wrote in the cache's own directory.
+    pub checked_file_at: Option<std::path::PathBuf>,
+    /// Whether this call wrote at the module's place in the cache's own directory ([`Cache::path_of`]). With one exception it counts as writing also where the very bytes lay there
+    /// already. The exception is a checked file in part ([`ModuleOrigin::SourceCachedInPart`]): a module with a refusal is made again, and its file is left alone where it would
+    /// come out the same. The call put there: the checked file of a module that it made from source ([`ModuleOrigin::SourceCached`], or in part); or the copy, brought up
+    /// to date, of a checked file whose `--@ reaches` line was out of date, wherever that file was read; or a source-only
+    /// mark, for a module that could have no checked file or in place of a file that failed to load. (Where not even the
+    /// mark could be written, it took the failed file away.) `false`: what lies at that place, if anything, lay there before
+    /// the call, unless another process has written there.
+    ///
+    /// In the answer of a check that started over ([`LibraryChecked::first_attempt`]) it speaks of both attempts, and what the first put there may have been removed; in the
+    /// reports that are kept of the first attempt, of that attempt alone. It speaks of that one file: the one at the module's second place, its record pack
+    /// ([`Cache::records_path_of`]) and the record of what was judged ([`Cache::judged_path`]) are other files, which a call
+    /// may write whatever this says. (A call that ends in a panic gives no report, and may have left a mark.)
+    pub file_written: bool,
+    /// Of a module that has a checked file in this run, taken or written: whether that file RESTS ON A FILE IN PART, at any remove. That is: some module that it imports,
+    /// names by a path or looked at was not admitted whole ([`ModuleOrigin::SourceCachedInPart`], [`ModuleOrigin::ArtifactInPart`]), or has a file of which this is true. The module's own
+    /// file may be whole, and the module accepted. It is for a host that hands checked files on: such a file was made over something that another run may make otherwise.
+    pub over_a_file_in_part: bool,
+    /// The limit that the module's check came close to, if that is why this run wrote no checked file for it ([`crate::artifact::NotWritten::FeltTheLimit`]). A file from a run under other limits may lie there.
+    /// `None` does not say that no limit was felt. It is `None` where no file was to be written (no cache, or a module that is printed or that a host fills), where the module stopped or a declaration
+    /// was not admitted (under `allow_holes` one with a hole counts as admitted), and where only an import has no file.
+    pub limit_felt: Option<crate::elab::error::Limit>,
+    /// every panic that was caught while the module's declarations were elaborated in this run, and gone on from, in order:
+    /// checks of antt's own that failed, whatever became of the declarations ([`crate::report::Caught`]). Of what this run
+    /// elaborated: a module that was loaded from its checked file has none, nor has a group that was installed from its record.
+    /// And each time that the cache's writer could not read back what it had written for a declaration or for the module
+    /// ([`crate::report::CaughtDuring::ReadingBackWhatTheCacheWrote`]), and each panic of the printer's ([`print_modules`])
+    pub caught: Vec<crate::report::Caught>,
+    /// Every module that the reading of its text's names led to, sorted by name, each by its own whole name, whatever aliases, re-exports or
+    /// escapes the text writes, with the place of the first name that led to it. There are two kinds ([`crate::scope::Led`]): a module that a
+    /// name led into (a `use` line names it, or a path goes through it or ends in it), and a module that only declares an item that was
+    /// named, where another module passes the item on. Built-in modules and plug-ins' modules are among them, `Prim` only where a name leads
+    /// into it (`Prim.x`, `use Prim.{x}`). The module itself is not. Nor
+    /// is a module that is reached only by a value's type: in `v.f` and `record { f = … }` the field is found by the record that the
+    /// elaborator knows, not by a name's reading.
+    ///
+    /// A module that is taken from its checked file has the list that it had when it was elaborated: the file keeps it. So has one that stands as
+    /// judged, but for one that a plug-in fills and that has no [`crate::plugin::Stretch`] with text in it, which then has none. (Where a filled module stands by
+    /// its stated mark, the report may lack the text, and [`ModuleReport::placed`] then cannot say these places in the plug-in's terms.) A module that stopped
+    /// part-way has what was read until then, and one whose text was never scope-checked has none.
+    ///
+    /// Of a module that a plug-in fills: its stated imports, and what the terms read by [`entry::Entry::term`] led to. A leaf that is given with such a term
+    /// ([`entry::GuestScope::uses`]) names a module, so that module IS listed, whether or not the term names anything of it. Those places are in the
+    /// terms' own texts, which may not be `src`. In such a term an item that is passed on has its declaring module listed only if that module
+    /// is among the stated imports: of no other module does the term's scope check know the file. What a plug-in looks up for itself is
+    /// not heard of, nor are the import lines given to [`entry::Entry::open`], but for those that a leaf given with a term names.
+    pub walked: Vec<crate::scope::Walked>,
+    /// The leaves of its header's `use` lines that nothing uses, by their places in `src`: what a warning is made of
+    /// (it refuses nothing). A module that is taken from its checked file has the list
+    /// that it had when it was elaborated. None for a module in whose text the scope checker refused something, for one that has a child
+    /// module, for a plug-in's, and for one that a plug-in fills.
+    pub unused: Vec<Span>,
+    /// What its header is warned of, beside `unused`, in the order of the places: today, the names of a module that a member of an item of the module's
+    /// spelling covers; also at a path of the text, on a `use` line or in a declaration, that ends at such a member through another module's table. It refuses nothing. A module that is taken from its checked file has the list that it had when it was
+    /// elaborated. None for a module that a plug-in fills.
+    pub header_warnings: Vec<crate::scope::HeaderWarning>,
+    /// Under [`CheckOptions::lists_tactics`]: the tactics that its declarations call, by declaration and then by place. `None`: not known (spec §7.1b says when).
+    pub tactic_calls: Option<Vec<TacticCall>>,
+    /// Of a module that a host built: the host's own handle for each ticket that the module's table gave out, by the ticket's number
+    /// ([`crate::names::NameTable::place`]). A module that is taken from its checked file has those that it had when it was filled.
+    /// [`ModuleReport::placed`] reads them.
+    pub handles: Vec<crate::span::Handle>,
+    /// The axioms that the module's kernel items rest on, sorted: those that they mention, at any remove and in any module, through the bodies of
+    /// abstract definitions too. An axiom that the module declares is here only if one of its items mentions it. The list
+    /// is the same whether the module was elaborated, loaded, left unopened or stands as judged. [`axioms_rested_on`] reads it.
+    pub rests_on: Vec<RestedOn>,
+    /// Whether the check was asked for this module. `false`: it is here because something that was asked for imports it, or
+    /// [`LibraryChecked::count_by_use`] said so. Then its axioms count for the check's verdict only where what was asked for rests on them.
+    pub asked_for: bool,
+    /// Of a module that the check was asked for: the axioms that it declares or rests on and that the check does not accept
+    /// ([`CheckOptions::axioms`]), sorted. With any, its verdict is [`Verdict::RejectedUser`]. Worked out anew in every run; no file keeps it.
+    pub not_accepted: Vec<RestedOn>,
+}
+
+/// [`ModuleReport::checked_file`].
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum CheckedFile {
+    /// none could be read, or none was looked for (no [`CheckOptions::cache`], or the module stands stopped)
+    #[default]
+    NotFound,
+    /// found valid, and the module loaded from it or left unopened ([`ModuleOrigin::Artifact`]); how it was found valid
+    Held(crate::artifact::Validity),
+    /// A file was found and not used. The string says why, in the words that `ANTT_CACHE_DEBUG`
+    /// logs: a diagnostic, not a text for a user. The module was elaborated from source, or stopped
+    /// with an error. A source-only marker, which an earlier run wrote in the file's place, counts
+    /// as a file.
+    PassedOver(String),
+}
+
+/// [`ModuleReport::origin`].
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum ModuleOrigin {
+    /// elaborated from source, and nothing written: no cache is in use, or the module was filled to be printed ([`print_modules`])
+    #[default]
+    Source,
+    /// elaborated from source and its artifact written
+    SourceCached,
+    /// Elaborated from source and NOT ADMITTED WHOLE, and a checked file written all the same, which holds what was admitted and states what was not. The file is for
+    /// what reads the module, so that it can have a checked file of its own; and for the module itself in a later run, if every declaration that was not admitted was plainly skipped
+    /// ([`crate::incr::reuse::is_plainly_skipped`]). It is no file of an admitted module: nobody is to hand it on as one.
+    SourceCachedInPart,
+    /// elaborated from source, and no artifact could be written (why): "source-only"
+    SourceOnly(String),
+    /// elaborated from source, and a checked file was made for the module, whole or in part, but could not
+    /// be put in the cache directory (the directory and the operating system's error), or the
+    /// artifact of a module it imports could not, so it has no import hash to record. (Whether its declarations were admitted is told by its rows, not by this.)
+    SourceUnwritten(String),
+    /// loaded from its artifact: this many kernel items, admitted on trust with no kernel check of
+    /// them this run (`antt_terms::trust`). The module had admitted this many surface declarations when
+    /// the artifact was written. `decls` holds only the reports of its declarations that have holes
+    /// and stand in by their signatures (`--allow-holes`; none otherwise); what the artifact kept
+    /// of the others' reports is `notes`: those that have notes, with them, as the run that
+    /// elaborated the module printed them ([`crate::artifact::NotedDecl`]).
+    ///
+    /// So also for a module that was left UNOPENED ([`crate::artifact::Validity::Unopened`], in the report's
+    /// `checked_file`): the session does not hold its items, and what is said here is what the head of its file says.
+    Artifact {
+        items: usize,
+        declarations: usize,
+        notes: Vec<crate::artifact::NotedDecl>,
+    },
+    /// As [`ModuleOrigin::Artifact`], from the checked file of a module that was NOT ADMITTED WHOLE ([`ModuleOrigin::SourceCachedInPart`]): each declaration of it that was not admitted was
+    /// plainly skipped, for resting on what was not admitted, and still rests on that; or neither the module nor anything that it reaches has changed, and its refusals were kept.
+    /// `decls` has a row for each of those declarations, as the run that elaborated the module had it.
+    ArtifactInPart {
+        items: usize,
+        declarations: usize,
+        notes: Vec<crate::artifact::NotedDecl>,
+    },
+}
+
+/// A tactic that a declaration calls, once or more often, as the scope check resolved it (spec §7.1b).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TacticCall {
+    pub declaration: String,
+    /// its whole name, however the text spells it
+    pub tactic: String,
+    /// every call stands in the body of a definition that is marked neither `abbrev` nor `unfoldable`
+    pub in_an_abstract_body: bool,
+    /// the tactic's name in the first call that stands elsewhere, or else in the first call
+    pub at: Span,
+}
+
+impl TacticCall {
+    /// The value of a checked file's `tactics` line.
+    pub(crate) fn line(all: &[TacticCall]) -> String {
+        let row = |it: &'_ TacticCall| {
+            serde_json::json!([
+                it.declaration,
+                it.tactic,
+                it.in_an_abstract_body,
+                it.at.start,
+                it.at.end
+            ])
+        };
+        serde_json::Value::from_iter(all.iter().map(row)).to_string()
+    }
+
+    pub(crate) fn read(line: &str) -> Option<Vec<TacticCall>> {
+        let rows: Vec<(String, String, bool, u32, u32)> = serde_json::from_str(line).ok()?;
+        let call = |(declaration, tactic, in_an_abstract_body, start, end)| TacticCall {
+            declaration,
+            tactic,
+            in_an_abstract_body,
+            at: Span { start, end },
+        };
+        Some(rows.into_iter().map(call).collect())
+    }
+}
+
+impl ModuleOrigin {
+    /// Of a module that was taken from its checked file, loaded or left unopened, whole or in part: the kernel items, the declarations admitted and the notes that the file states.
+    pub fn taken_from_its_file(&self) -> Option<(usize, usize, &[crate::artifact::NotedDecl])> {
+        match self {
+            ModuleOrigin::Artifact {
+                items,
+                declarations,
+                notes,
+            }
+            | ModuleOrigin::ArtifactInPart {
+                items,
+                declarations,
+                notes,
+            } => Some((*items, *declarations, notes)),
+            _ => None,
+        }
+    }
+
+    /// Whether the module was elaborated from source and a checked file written for it, of the whole or in part.
+    pub fn wrote_its_file(&self) -> bool {
+        matches!(
+            self,
+            ModuleOrigin::SourceCached | ModuleOrigin::SourceCachedInPart
+        )
+    }
+
+    /// False for a module loaded whole from its artifact, none of whose items this run's kernel
+    /// checked. True for every other, also for one some of whose groups were installed from their
+    /// records on trust: each such declaration says [`DeclReport::reused`].
+    pub fn kernel_checked(&self) -> bool {
+        self.taken_from_its_file().is_none()
+    }
+}
+
+/// How the declarations of a file or a module came into a run: what `antt report` says in a sentence as its "origin", as data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Came {
+    /// the module was taken from its checked artifact, loaded or left unopened, and nothing of it was elaborated
+    Loaded,
+    /// it stopped (a refused cache file, a parse error) before any declaration of it was reached
+    StoppedBeforeAnyDeclaration,
+    /// every declaration was elaborated this run
+    Elaborated,
+    /// every declaration was installed from the cache's records instead
+    Installed,
+    /// some were installed, and the rest elaborated this run
+    PartlyInstalled,
+}
+
+impl Came {
+    /// Of a file or module that was not loaded whole from its artifact, and came to some declaration.
+    pub fn of_elaborated(decls: &[DeclReport], groups: &[crate::incr::GroupRecord]) -> Came {
+        let reused = decls.iter().filter(|d| d.reused).count();
+        if !any_installed(groups) {
+            Came::Elaborated
+        } else if reused == decls.len() {
+            Came::Installed
+        } else {
+            Came::PartlyInstalled
+        }
+    }
+
+    /// A word for a program: `antt report DIR`'s `came`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Came::Loaded => "loaded",
+            Came::StoppedBeforeAnyDeclaration => "stopped-before-any-declaration",
+            Came::Elaborated => "elaborated",
+            Came::Installed => "installed",
+            Came::PartlyInstalled => "partly-installed",
+        }
+    }
+
+    /// The sentence that `antt report` prints as "origin".
+    pub fn sentence(self) -> &'static str {
+        match self {
+            Came::Loaded => "loaded from the cache",
+            Came::StoppedBeforeAnyDeclaration => STOPPED_BEFORE_ANY_DECLARATION,
+            Came::Elaborated => ELABORATED_THIS_RUN,
+            Came::Installed => "every declaration installed from the cache, not re-elaborated",
+            Came::PartlyInstalled => {
+                "some declarations installed from the cache, the rest elaborated this run"
+            }
+        }
+    }
+}
+
+/// The "origin" `antt report` gives a file or module that was not loaded whole from its artifact:
+/// every declaration elaborated this run, every one installed from the cache's records instead, or
+/// some of each ([`Came::of_elaborated`], in its sentence).
+pub fn origin_of_elaborated(
+    decls: &[DeclReport],
+    groups: &[crate::incr::GroupRecord],
+) -> &'static str {
+    Came::of_elaborated(decls, groups).sentence()
+}
+
+/// Whether the session installed any of these groups from a record instead of elaborating it.
+pub(super) fn any_installed(groups: &[crate::incr::GroupRecord]) -> bool {
+    groups.iter().any(|g| g.installed)
+}
+
+/// `built_in`, then those of `modules` whose elaboration the session took from the cache directory: it loaded the
+/// module from its checked artifact, or installed a declaration group of it from its records.
+pub(super) fn modules_from_cache<'m>(
+    built_in: &'m [String],
+    modules: &'m [ModuleReport],
+) -> impl Iterator<Item = &'m str> {
+    let taken = |m: &&ModuleReport| {
+        m.origin.taken_from_its_file().is_some() || any_installed(&m.group_records)
     };
-    let along = |mut all: Vec<_>, mut ty| {
-        while let Tm::Pi(binders, cod) = tree[ty] {
-            add(&mut all, binders);
-            ty = cod;
-        }
-        all
-    };
-    let (mut fields, mut formers) = (Vec::new(), Vec::new());
-    for d in (0..tree.decls()).map(DeclId::new) {
-        if let DeclKind::Data { params, ty, cons } = tree[d].kind {
-            let mut all = Vec::new();
-            (tree[tree.blocks].iter().map(|it| it.params).chain([params]))
-                .for_each(|it| add(&mut all, it));
-            formers.push((along(all, ty), Vec::new()));
-            fields.extend(tree[cons].iter().map(|c| along(Vec::new(), c.ty)));
+    let names = modules.iter().filter(taken).map(|m| &m.name);
+    built_in.iter().chain(names).map(String::as_str)
+}
+
+/// The "origin" of a file or module every declaration of which was elaborated this run.
+pub const ELABORATED_THIS_RUN: &str = "elaborated this run";
+
+/// The "origin" of a file or module that stopped (a refused cache file, a parse error) before
+/// any declaration of it was reached.
+pub const STOPPED_BEFORE_ANY_DECLARATION: &str = "stopped before any declaration";
+
+/// What a place in a module's report is a place of ([`ModuleReport::placed`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Placed {
+    /// what the host built there: its own handle ([`crate::names::NameTable::place`]; for a line that is stated with a built module,
+    /// [`crate::plugin::BuiltImport::at`], [`crate::plugin::BuiltUse::at`])
+    Host(crate::span::Handle),
+    /// In a module that its plug-in builds: these bytes of the stretch that the plug-in gave under this handle
+    /// ([`crate::plugin::Stretch`]), counted from the stretch's first byte.
+    Written {
+        stretch: crate::span::Handle,
+        bytes: std::ops::Range<u32>,
+    },
+    /// in a module that is a text: these bytes of [`ModuleReport::src`]
+    Text(std::ops::Range<u32>),
+    /// no place in particular: the module as a whole
+    Nowhere,
+}
+
+impl ModuleReport {
+    /// A report with nothing in it yet but the module's name: of a module that was elaborated from source, with no cache in use, and
+    /// declares nothing. For whoever makes a report by hand, as a host's tests do: every field is public and can be set
+    /// afterward, and a literal that names every field stops compiling when the report gets a new one.
+    pub fn new(name: String) -> ModuleReport {
+        ModuleReport {
+            file: FileId(0),
+            name,
+            path: None,
+            library: None,
+            plugin: None,
+            src: Default::default(),
+            decls: Vec::new(),
+            group_records: Vec::new(),
+            stopped: None,
+            origin: ModuleOrigin::Source,
+            checked_file: CheckedFile::NotFound,
+            checked_file_at: None,
+            file_written: false,
+            over_a_file_in_part: false,
+            limit_felt: None,
+            caught: Vec::new(),
+            walked: Vec::new(),
+            unused: Vec::new(),
+            header_warnings: Vec::new(),
+            tactic_calls: None,
+            handles: Vec::new(),
+            rests_on: Vec::new(),
+            asked_for: true,
+            not_accepted: Vec::new(),
         }
     }
-    (fields, formers)
-}
 
-/// Room for the trees of groups.
-#[derive(Default)]
-pub(crate) struct Cores {
-    trees: std::sync::Mutex<Vec<antt_tree::Tree>>,
-}
-
-fn kernel_kind(kind: antt_terms::ErrorKind) -> KernelKind {
-    macro_rules! alike {
-        ($($k:ident)*) => { match kind { $(antt_terms::ErrorKind::$k => KernelKind::$k,)* } };
+    /// Sets [`ModuleReport::not_accepted`], once the rest of the report is made.
+    pub(super) fn hold_to(&mut self, accepted: &AcceptedAxioms) {
+        self.not_accepted = match self.asked_for {
+            true => accepted.lacks(axioms_rested_on([&*self])),
+            false => Vec::new(),
+        };
     }
-    alike!(MetaInKernel UnboundVariable UnknownDefinition LevelArity LevelScope LevelTooLarge DuplicateDefinition ExpectedType
-        ExpectedFunction ExpectedRecord InvalidRecordType FieldMismatch UnknownField CannotInfer TypeMismatch NotYetSupported
-        InvalidSignature UnknownData ExpectedDataType ConstructorArity IndexMismatch InvalidLiteral Internal ResourceLimit
-        ExpectedDimension ExpectedCofibration NotKan BoundaryMismatch ExpectedPath ExtBoundaryScope AnnotationMismatch
-        CofibrationNotEntailed IllSorted InvalidSeal ExpectedVType ExpectedComposite)
-}
 
-pub(super) fn limit(it: Limit) -> finding::Limit {
-    macro_rules! alike {
-        ($($k:ident)*) => { match it { $(Limit::$k => finding::Limit::$k,)* } };
+    /// What `at`, a place in this report, is a place of. A ticket that the module's table did not give out is nowhere. So is a range that
+    /// begins in none of a built module's stretches; one that runs on past its stretch's end is cut there.
+    pub fn placed(&self, at: Span) -> Placed {
+        let stated = self.plugin.as_ref().and_then(|s| s.built.as_ref());
+        match (at.placed(), stated) {
+            (crate::span::Placed::Ticket(k), _) => (self.handles.get(k as usize))
+                .map_or(Placed::Nowhere, |handle| Placed::Host(*handle)),
+            (crate::span::Placed::Written, None) => Placed::Text(at.start..at.end),
+            (crate::span::Placed::Written, Some(stated)) => {
+                crate::plugin::in_a_stretch(&stated.stretches, at).map_or(
+                    Placed::Nowhere,
+                    |(stretch, bytes)| Placed::Written { stretch, bytes },
+                )
+            }
+            (crate::span::Placed::Nowhere, _) => Placed::Nowhere,
+        }
     }
-    alike!(Steps Toil Bytes Rows Stack Ids Arena Memory Body)
-}
 
-/// The limit at which a run stopped, if it did. `Err`: it broke, and may not have handed in its reads.
-pub(super) fn stopped_at(stop: &antt_tree::Finding) -> Result<Option<Limit>, ()> {
-    use finding::{Internal, KernelRejected as K, Matter};
-    match &stop.matter {
-        Matter::KernelRejected(K::ElaborationMetALimit { met, .. }) => {
-            Ok(Some(host::old_limit(*met)))
+    /// What `antt report` prints as the module's "origin": loaded from its checked artifact (as
+    /// whichever run wrote it left it); stopped (a refused cache file, a parse error) with no
+    /// declaration reached; or, for any other module, what [`origin_of_elaborated`] says of it.
+    pub fn origin_name(&self) -> &'static str {
+        self.came().sentence()
+    }
+
+    /// [`ModuleReport::origin_name`], as data.
+    pub fn came(&self) -> Came {
+        match self.origin {
+            ModuleOrigin::Artifact { .. } | ModuleOrigin::ArtifactInPart { .. } => Came::Loaded,
+            _ if self.stopped.is_some() && self.decls.is_empty() => {
+                Came::StoppedBeforeAnyDeclaration
+            }
+            _ => Came::of_elaborated(&self.decls, &self.group_records),
         }
-        Matter::KernelRejected(K::RefusedByTheKernel { refused }) => {
-            Ok(refused.limit.map(host::old_limit))
-        }
-        Matter::Internal(Internal::ElaborationStoppedOnAnInternalCheck { .. }) => Err(()),
-        Matter::KernelRejected(K::DerivedDefinitionMetALimit { limit, .. }) => {
-            Ok(limit.map(host::old_limit))
-        }
-        Matter::KernelRejected(K::PreparingTheDerivedDefinitionsMetALimit { limit, .. }) => {
-            Ok(Some(host::old_limit(*limit)))
-        }
-        _ => Ok(None),
+    }
+
+    /// True exactly where [`ModuleReport::verdict`] is [`Verdict::Accepted`]: nothing stopped the module, every declaration is
+    /// [`Status::Admitted`], so it has no axiom and no hole, and it rests on no axiom. For "does it build", ask `verdict().builds()`.
+    pub fn accepted(&self) -> bool {
+        self.all_admitted() && self.rests_on.is_empty()
+    }
+
+    /// Whether nothing stopped the module and every declaration is [`Status::Admitted`].
+    pub fn all_admitted(&self) -> bool {
+        self.stopped.is_none() && self.decls.iter().all(|d| d.status == Status::Admitted)
+    }
+
+    /// Whether a `use` line of the checked file, the module `file` ([`Checked::module`]), that writes `written` names this module: by its whole name, or, if it lies below
+    /// `file`, by its path from there, which begins with a child of `file`. It goes by the spellings alone: a path through a name that another line
+    /// brings is not known for the module's.
+    pub(crate) fn is_imported_as(&self, file: Option<&str>, written: &str) -> bool {
+        let from_the_file = || self.name.strip_prefix(file?)?.strip_prefix('.');
+        written == self.name || from_the_file() == Some(written)
+    }
+
+    /// §7.1's verdict of this module on its own (its imports' are their reports'). A module that only waits ([`ModuleReport::only_waiting`]) has no reason of its own to take a class
+    /// from, and is `RejectedUser` here, whatever it waits on: [`verdicts_among`] gives it the class of that.
+    pub fn verdict(&self) -> Verdict {
+        self.verdict_were_its_axioms_accepted()
+            .lacking(&self.not_accepted)
+    }
+
+    /// [`ModuleReport::verdict`], had the check accepted every axiom.
+    pub fn verdict_were_its_axioms_accepted(&self) -> Verdict {
+        Verdict::of(&self.decls, self.stopped.as_ref()).resting_on(&self.rests_on)
+    }
+
+    /// Why the module does not build, as far as it has a reason of its own.
+    fn unadmitted(&self) -> Unadmitted {
+        let mut why = Unadmitted::of(&self.decls).with_stop(self.stopped.as_ref());
+        why.user |= !self.not_accepted.is_empty();
+        why
+    }
+
+    /// How many of its declarations have holes, and how many goals those leave
+    /// (`antt report`'s `holes`).
+    pub fn hole_counts(&self) -> HoleCounts {
+        HoleCounts::of(&self.decls)
+    }
+
+    /// Whether this module is rejected although no declaration of it has a reason of its own:
+    /// they only wait on other modules' declarations ([`DeclReport::collateral`]).
+    pub fn only_waiting(&self) -> bool {
+        let own = Unadmitted::of(&self.decls);
+        let at_a_limit = own.memory || own.stack || own.memory_limit || own.step_limit;
+        let of_its_own = own.user || own.antt || at_a_limit || !self.not_accepted.is_empty();
+        self.stopped.is_none() && !self.verdict().builds() && !of_its_own
     }
 }
 
-fn members_of(group: &Scoped) -> &[Scoped] {
-    match &group.kind {
-        ScopedKind::Mutual(members) => members,
-        _ => std::slice::from_ref(group),
-    }
-}
-
-fn fields_opened(all: Option<Vec<antt_tree::made::Opened>>) -> Option<crate::scope::FieldsOpened> {
-    let field = |it: antt_tree::made::Opened| crate::scope::FieldOpened {
-        row: it.row.map(|g| GlobalId(g.0)),
-        labels: it.labels,
-        fixity: it.fixity.map(rows::old_fixity),
-    };
-    Some(all?.into_iter().map(field).collect())
-}
-
-/// Without the `None`s at its end, to save memory: a loaded library holds a row for each constructor.
-fn to_the_last<T>(mut all: Vec<Option<T>>) -> Vec<Option<T>> {
-    all.truncate(
-        all.iter()
-            .rposition(Option::is_some)
-            .map_or(0, |last| last + 1),
-    );
-    all
-}
-
-/// A group with no text.
-fn nothing() -> Scoped {
-    Scoped {
-        ast: Default::default(),
-        kind: ScopedKind::Mutual(Vec::new()),
-        private: false,
-        sealing: Default::default(),
-        levels: Vec::new(),
-        modules: Vec::new(),
-        fixities: Vec::new(),
-        opened: Vec::new(),
-    }
-}
-
-fn probes_round_a_member(tree: &antt_tree::Tree) -> Vec<Span> {
-    use antt_tree::syntax::{Tm, TmId};
-    let names_one = |e: &TmId| {
-        let mut found = false;
-        if let Tm::Hole {
-            contents: Some(it), ..
-        } = tree[*e]
-        {
-            tree.walk(it, |t| {
-                found |= matches!(tree[t], Tm::Sibling(_) | Tm::Where(_));
-                !found
-            });
+/// The verdict of each of `modules`, which are the modules of one session, in their order. It is the module's own ([`ModuleReport::verdict`]), but for a module
+/// that only waits ([`ModuleReport::only_waiting`]). That one has the verdict that it would have as the file that was asked about ([`Verdict::of_file`]): its class is read over the
+/// modules below it together. Those are the modules that the reading of its names led to ([`ModuleReport::walked`]), and the modules below these. So it is a limit's or a bug's only where
+/// nothing below may be the user's to fix. A module below that is not among `modules` counts for nothing, nor one that `walked` does not list: what a plug-in looks up for itself, say.
+pub fn verdicts_among(modules: &[ModuleReport]) -> Vec<Verdict> {
+    let at: crate::hash::Map<&str, usize> = (modules.iter().enumerate())
+        .map(|(k, m)| (m.name.as_str(), k))
+        .collect();
+    let own = |k: usize| modules[k].unadmitted();
+    // why a module and all below it are not all admitted. It is worked out once for each module that a waiting one reaches
+    let mut with_all_below: Vec<Option<Unadmitted>> = vec![None; modules.len()];
+    let mut on_the_way = vec![false; modules.len()];
+    // (a list, not a recursion: a chain of modules may be longer than the stack. Of each module on the way down: how many of those that it led to are done, and what is found so far)
+    let mut way: Vec<(usize, usize, Unadmitted)> = Vec::new();
+    for waiting in (0..modules.len()).filter(|&k| modules[k].only_waiting()) {
+        if with_all_below[waiting].is_none() {
+            on_the_way[waiting] = true;
+            way.push((waiting, 0, own(waiting)));
         }
-        found
-    };
-    let all = (0..tree.tms()).map(TmId::new).filter(names_one);
-    all.map(|e| crate::elab::shows::told::span(tree.at(e)))
+        while let Some(&(k, done, found)) = way.last() {
+            let Some(led_to) = modules[k].walked.get(done) else {
+                way.pop();
+                (with_all_below[k], on_the_way[k]) = (Some(found), false);
+                if let Some((.., above)) = way.last_mut() {
+                    *above = above.or(found);
+                }
+                continue;
+            };
+            let here = way.last_mut().expect("it was just read");
+            here.1 += 1;
+            match at.get(&*led_to.module) {
+                None => {}
+                Some(&below) => match with_all_below[below] {
+                    Some(found_there) => here.2 = found.or(found_there),
+                    // (a cycle. No text is known to come here: a cycle of imports stops its modules, and what stands above a stopped module stops too. It keeps the loop finite)
+                    None if on_the_way[below] => {}
+                    None => {
+                        on_the_way[below] = true;
+                        way.push((below, 0, own(below)));
+                    }
+                },
+            }
+        }
+    }
+    (modules.iter().zip(with_all_below))
+        .map(|(m, found)| match found {
+            Some(found) if m.only_waiting() => found.rejected(),
+            _ => m.verdict(),
+        })
         .collect()
 }
 
-/// A run that the core has decided.
-struct Ran {
-    rows: Vec<(KernelRef, crate::elab::decl::FormerSkeleton)>,
-    derived: Vec<crate::elab::derived::SortDerived>,
-    opened: Option<crate::scope::FieldsOpened>,
-    /// where a bare hole was refused, since no type is known there
-    no_type_at: Option<Span>,
-    /// the probes whose contents name a member of the group
-    hold_calls: Vec<Span>,
-    door: Door,
-    figs: Figures,
-    told: telling::Told,
+/// A module's (or file's) verdict, §7.1: every declaration admitted, over no axiom; every declaration admitted or an axiom, at least one
+/// being an axiom or resting on one; every declaration admitted, an axiom,
+/// or — under `--allow-holes` — admitted by its signature with holes in its body, at
+/// least one of the last; anything else (a rejection, an undetermined implicit, a skipped
+/// declaration, a hole that was not admitted, a stop), in one of §5.7's two rejected classes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Verdict {
+    Accepted,
+    /// `accepted:with-axioms`: every declaration is admitted or is an axiom, and at least one is an axiom or rests on one. What is
+    /// admitted holds relative to the axioms ([`axioms_rested_on`] lists them)
+    AcceptedWithAxioms,
+    AcceptedWithHoles,
+    /// `rejected:user`: a rejection where something not admitted may be the user's to fix, or an axiom is not accepted
+    /// ([`CheckOptions::axioms`]).
+    RejectedUser,
+    /// `rejected:elaborator-bug`: some declaration was rejected by a bug in antt
+    /// ([`DeclReport::antt_bug`]), or one stopped a file or module ([`ElabError::blames_antt`]), and every
+    /// declaration that is unadmitted for another reason of its own only met a limit
+    /// ([`DeclReport::not_checked`]). What stands after a stop, and what imports a stopped module, was not judged.
+    RejectedElaboratorBug,
+    /// `out-of-memory`: nothing is rejected, and something could not be checked because the run had
+    /// too little memory: the term arena's or the machine's ([`DeclReport::not_checked`]). It says
+    /// nothing of the text. Another run may accept it: on a larger machine, with a larger arena, or
+    /// over a cache, since to load takes less room than to elaborate.
+    OutOfMemory,
+    /// `out-of-stack`: the same, where only the checking thread's stack was too small.
+    OutOfStack,
+    /// `memory-limit`: nothing is rejected, and something could not be checked within what one task may hold:
+    /// `--memory-limit`, a table's rows, a list's ids. It says nothing of the text but that checking it takes more.
+    MemoryLimit,
+    /// `step-limit`: the same, where only the steps that one task may take were wanting (`--step-limit`; toil with them).
+    StepLimit,
+    /// `body-not-handed`: nothing is rejected, and something had to unfold a definition whose body no lower step of the build carried. It says nothing of the text.
+    BodyNotHanded,
+    /// `no-module`: the file is no module of a library, and nothing of it was checked
+    /// ([`ElabErrorKind::NoModule`]). It says nothing of the text.
+    NoModule,
 }
 
-fn first_place(tk: Toks<'_>, group: &Scoped) -> Span {
-    let opened = names_opened(group).iter().map(|it| it.name);
-    let first = group.declared_names().into_iter().chain(opened).next();
-    first.map_or(Span::default(), |it| tk.span(it))
+/// Who is to blame that one declaration was not admitted ([`DeclReport::blame`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Blame {
+    /// it is admitted, or stands in by its signature under `--allow-holes`: nothing to blame
+    Nobody,
+    /// it was left unadmitted only because of others: skipped for mentioning a declaration that
+    /// was not admitted, or not checked, for an error reported elsewhere ([`DeclReport::collateral`])
+    Others,
+    /// it was rejected by an error that a bug in antt produces, and beside that only at a limit ([`DeclReport::antt_bug`])
+    Antt,
+    /// a limit was met, and antt could not tell ([`DeclReport::not_checked`])
+    Run,
+    /// it has an error, hole or undetermined implicit of its own that may be the user's to fix
+    User,
 }
 
-fn kind_of(group: &Scoped) -> crate::report::DeclKind {
-    match members_of(group)[0].kind {
-        ScopedKind::Data(_) => crate::report::DeclKind::Data,
-        ScopedKind::Record(_) => crate::report::DeclKind::Record,
-        _ => crate::report::DeclKind::Definition,
+impl Unadmitted {
+    /// Declarations that are admitted, that stand in by their signatures, or that were left
+    /// unadmitted only because of others ([`DeclReport::collateral`]) count for neither side.
+    pub(super) fn of(decls: &[DeclReport]) -> Unadmitted {
+        let mut u = Unadmitted::default();
+        for d in decls {
+            match d.blame() {
+                Blame::Nobody | Blame::Others => {}
+                Blame::Antt => u.antt = true,
+                Blame::Run => u = d.errors.iter().fold(u, Unadmitted::for_want_of),
+                Blame::User => u.user = true,
+            }
+        }
+        u
+    }
+
+    fn or(self, other: Unadmitted) -> Unadmitted {
+        Unadmitted {
+            user: self.user || other.user,
+            antt: self.antt || other.antt,
+            memory: self.memory || other.memory,
+            stack: self.stack || other.stack,
+            memory_limit: self.memory_limit || other.memory_limit,
+            step_limit: self.step_limit || other.step_limit,
+            no_body: self.no_body || other.no_body,
+            no_module: self.no_module || other.no_module,
+        }
+    }
+
+    /// The class of what is not accepted: none, if the file was not checked at all; the user's if anything may be
+    /// the user's to fix; else antt's if a bug in antt is a cause; else which limit was met: the run's memory, its stack,
+    /// what a task may hold, the steps that it may take, the first of these that was.
+    fn rejected(self) -> Verdict {
+        match self {
+            Unadmitted {
+                no_module: true, ..
+            } => Verdict::NoModule,
+            Unadmitted { user: true, .. } => Verdict::RejectedUser,
+            Unadmitted { antt: true, .. } => Verdict::RejectedElaboratorBug,
+            Unadmitted { memory: true, .. } => Verdict::OutOfMemory,
+            Unadmitted { stack: true, .. } => Verdict::OutOfStack,
+            Unadmitted {
+                memory_limit: true, ..
+            } => Verdict::MemoryLimit,
+            Unadmitted {
+                step_limit: true, ..
+            } => Verdict::StepLimit,
+            Unadmitted { no_body: true, .. } => Verdict::BodyNotHanded,
+            _ => Verdict::RejectedUser,
+        }
+    }
+
+    /// [`Unadmitted::of`] with what stopped the module or file, if anything did.
+    fn with_stop(mut self, stopped: Option<&ElabError>) -> Unadmitted {
+        match stopped {
+            None => {}
+            Some(e) if e.kind == ElabErrorKind::NoModule => self.no_module = true,
+            Some(e) if e.at_a_limit() => self = self.for_want_of(e),
+            Some(e) if e.blames_antt() => self.antt = true,
+            Some(_) => self.user = true,
+        }
+        self
+    }
+
+    /// With the limit that `e`, an error at a limit, says was met.
+    fn for_want_of(mut self, e: &ElabError) -> Unadmitted {
+        match e.limit {
+            Some(Limit::Arena | Limit::Memory) => self.memory = true,
+            Some(Limit::Body) => self.no_body = true,
+            Some(Limit::Stack) => self.stack = true,
+            Some(Limit::Bytes | Limit::Rows | Limit::Ids) => self.memory_limit = true,
+            Some(Limit::Steps | Limit::Toil) => self.step_limit = true,
+            None => self.user = true,
+        }
+        self
     }
 }
 
-/// It stands by its signature, which the kernel has taken.
-pub(super) fn standing(kref: KernelRef) -> Assumed {
-    let (took, micros) = Default::default();
-    Assumed { kref, took, micros }
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "it reads what the group itself has put; ids and ranks are written by name and by place in what is saved; a judgment's reads go to the recorder"
-)]
-impl Elaborating {
-    pub(super) fn new_item(&mut self, table: antt_tree::ids::Table, whole: &str) -> (u32, u128) {
-        if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn {
-            let all = [promised.symbol, promised.held, promised.constant];
-            if let Some(k) = promised.names().into_iter().position(|it| it == whole) {
-                return (all[k].0, promised.number + k as u128);
-            }
-        }
-        let id = self.globals.reserve(table as usize);
-        if table == antt_tree::ids::Table::Def {
-            self.door.given.push((DefId(id), whole.into()));
-        }
-        (id, self.number())
-    }
-
-    /// Gives the next definition its rank.
-    fn number(&mut self) -> u128 {
-        match self.ahead.turn {
-            ahead::Turn::Promising(_) => {
-                let which = self.door.promised.len() as u128;
-                self.table.number_the_promised(&mut self.globals, which)
-            }
-            _ => _ = self.table.number_the_next(&mut self.globals),
-        }
-        self.globals.unfold_rank()
-    }
-
-    pub(super) fn mark(&mut self) -> Mark {
-        self.globals.begin_group();
-        let marks = &mut self.door.marks;
-        marks.push((self.door.auxiliary.len(), self.globals.tail().len()));
-        Mark(marks.len() as u32 - 1)
-    }
-
-    /// The mark stays open.
-    pub(super) fn back_to(&mut self, Mark(mark): Mark) {
-        self.close_the_marks(mark as usize);
-        self.mark();
-    }
-
-    /// What the run has put from that place of the tail on is withdrawn: what the kernel read for it counts as read.
-    fn what_is_withdrawn_has_read(&self, since: usize) {
-        let (g, own) = (&self.globals, self.globals.tail());
-        let trace = |it: &antt_terms::globals::ItemRef| match *it {
-            antt_terms::globals::ItemRef::Def(d) => Some(&g.def(d)?.trace),
-            antt_terms::globals::ItemRef::Data(x) => Some(&g.data(x)?.trace),
-            antt_terms::globals::ItemRef::Record(r) => Some(&g.record(r)?.trace),
-        };
-        let all = own[since..].iter().filter_map(trace);
-        let (all, hashes) = (all.flat_map(|it| &it.reads), self.table.hashes(g));
-        let reads = crate::incr::of_others(hashes, all, |it| own.contains(&it));
-        _ = self.recorder.kernel(hashes, &reads);
-    }
-
-    fn close_the_marks(&mut self, from: usize) {
-        let since = self
-            .door
-            .marks
-            .get(from)
-            .filter(|_| from > 0)
-            .map_or(0, |it| it.1);
-        if since < self.globals.tail().len() && self.recorder.is_enabled() {
-            self.what_is_withdrawn_has_read(since);
-        }
-        while self.door.marks.len() > from {
-            let (auxiliary, _) = self.door.marks.pop().expect("one is open");
-            self.door.auxiliary.truncate(auxiliary);
-            self.globals.end_group(false);
-        }
-        let stands = |it: &(DefId, _, _)| self.globals.def(it.0).is_some();
-        self.door.promised.retain(stands);
-        if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn
-            && self.door.kept > from
+impl Verdict {
+    pub fn of(decls: &[DeclReport], stopped: Option<&ElabError>) -> Verdict {
+        if stopped.is_some() {
+            Unadmitted::of(decls).with_stop(stopped).rejected()
+        } else if (decls.iter())
+            .all(|d| d.status == Status::Admitted && d.depends_on_axioms.is_empty())
         {
-            self.door.kept = 0;
-            crate::values::take_back(&self.globals, self.door.copy.as_deref(), promised.held);
-            (self.table).number_on_a_hand(&mut self.globals, promised.number, false);
-        }
-    }
-
-    /// What the bodies have put since the mark is withdrawn, and the signatures that were put after it are put again.
-    fn by_the_signatures_alone(
-        &mut self,
-        Mark(mark): Mark,
-        rows: &mut [antt_tree::made::Declared],
-    ) {
-        use antt_tree::rows::Kernel;
-        let since = &self.globals.tail()[self.door.marks[mark as usize].1..];
-        let put = |row: &antt_tree::made::Declared| match row.kernel {
-            Kernel::Def(d) if since.contains(&antt_terms::globals::ItemRef::Def(DefId(d))) => {
-                let def = self.globals.def(DefId(d))?;
-                Some((def.name.clone(), def.level_names.clone(), def.ty))
-            }
-            _ => None,
-        };
-        let put = Vec::from_iter(rows.iter().map(put));
-        if put.iter().flatten().count() == since.len() {
-            return;
-        }
-        assert!(
-            self.door.may_assume[1] || put.iter().all(Option::is_none),
-            "a signature stands where holes are allowed"
-        );
-        self.close_the_marks(mark as usize);
-        for (row, put) in rows.iter_mut().zip(put) {
-            let Some((name, levels, ty)) = put else {
-                continue;
-            };
-            let levels = Vec::from_iter(levels.iter().map(|it| &**it));
-            self.number();
-            let cost = &mut TaskCost::default();
-            let again = self
-                .globals
-                .add_assumed_definition_with_cost(cost, &name, &levels, ty);
-            let again = self.told_here(again);
-            // (the kernel has taken it before, so only a limit refuses it)
-            let met = again
-                .as_ref()
-                .err()
-                .map(|no| no.limit.map_or(Limit::Stack, Limit::of));
-            met.inspect(|met| self.recorder.limit_felt(*met));
-            row.kernel = again.map_or(Kernel::Unadmitted, |d| Kernel::Def(d.0));
-        }
-    }
-
-    fn run_the_core(
-        &mut self,
-        #[cfg_attr(not(test), expect(unused_variables))] tk: Toks<'_>,
-        (group, tree): (&Scoped, &antt_tree::Tree),
-        mode: &Mode,
-    ) -> Made {
-        let at_a_limit = |met| {
-            let stopped = Box::default();
-            let stop = finding::KernelRejected::ElaborationMetALimit { met, stopped };
-            Made {
-                stop: Some(stop.at(tree[tree.root()].name.at)),
-                ..Made::default()
-            }
-        };
-        let copy = match caught(|| crate::values::loaded(&self.globals)) {
-            Ok(copy) => copy,
-            Err(met) => return at_a_limit(antt_refiner::limit_of(met)),
-        };
-        self.door.copy = Some(std::sync::Arc::clone(&copy));
-        let levels =
-            (0..tree.decls()).map(|d| tree[antt_tree::syntax::DeclId::new(d)].levels.len());
-        self.most_levels = levels.max().unwrap_or(0);
-        let crate::values::Loaded {
-            session,
-            idle,
-            cores,
-        } = &*copy;
-        // (the one that this thread gave back is warm)
-        let thread = std::thread::current().id();
-        let mut all = cores.lock().expect("no panic");
-        let own = all.iter().rposition(|it| it.0 == thread);
-        let worker = own
-            .map(|at| all.swap_remove(at))
-            .or_else(|| all.pop())
-            .map(|it| it.1);
-        drop(all);
-        let mut worker = worker.unwrap_or_else(|| antt_refiner::Worker::new(session));
-        #[cfg_attr(not(test), expect(unused_mut))]
-        let mut host = host::Host::new(self, group);
-        #[cfg(test)]
-        {
-            let names = members_of(group)
-                .iter()
-                .map(|m| group_name(tk, m).to_string());
-            host.declares = names.collect();
-        }
-        let rows = &Default::default();
-        let ours = antt_tactics::Tactics {
-            looks: &host,
-            session,
-            idle,
-            rows,
-        };
-        let tactics = tactics::Calls::new(&host, tree, ours);
-        // (a limit can be met outside the core's own catch: where a task begins, or where its reads are handed in)
-        let run = || caught(|| antt_refiner::group(&mut worker, tree, &host, &tactics, mode));
-        let made = match antt_terms::store::catch_resource_limit(run) {
-            Ok(Ok(made)) => made,
-            Ok(Err(met)) => at_a_limit(antt_refiner::limit_of(met)),
-            Err(met) => at_a_limit(limit(Limit::of(met.resource))),
-        };
-        host.el().borrow_mut().door.dear_calls = tactics.dearest(tree);
-        if made.broke.is_empty() {
-            cores.lock().expect("no panic").push((thread, worker));
-        }
-        made
-    }
-
-    pub(super) fn put(&mut self, part: &Part) -> Answer {
-        let began = std::time::Instant::now();
-        let (mut cost, mut nodes) = (TaskCost::default(), Vec::new());
-        // (the arena can fill wherever terms are made for the part)
-        let stack = self.globals.limits().stack;
-        let said = outside_a_task(stack, |_| match (&part.what, &self.ahead.turn) {
-            (What::Question(_), _) => {
-                let said = self.ask(part, &mut cost, &mut nodes);
-                self.door.keep_the_reads(&said);
-                self.told_here(said)
-            }
-            // (the holder's type is held to the promised one, and these two follow from it)
-            (_, ahead::Turn::OnAHand(it, _))
-                if let Some(k) = [0, 2].iter().position(|k| it.names()[*k] == part.name) =>
-            {
-                cost = it.took[k].clone();
-                Ok(true)
-            }
-            _ => {
-                #[cfg(test)]
-                self.cx().fault_here(FaultAt::Decoding, &part.name);
-                let holds = matches!(part.what, What::Def(Role::Holder | Role::HolderOfAForm));
-                let how = [holds, std::mem::replace(&mut self.door.held, holds)];
-                let shares = matches!(part.what, What::Def(_));
-                #[cfg(antt_second_reading)]
-                let shares =
-                    shares && !crate::second_reading::acts(crate::second_reading::Flip::Share);
-                let shares = (shares && !self.ahead.is_drawn()).then_some((&mut self.shares, how));
-                let read = parts::read(&self.globals, &part.bytes, &part.name, shares, &mut nodes);
-                let said = self.put_read(part, read.expect("the core puts parts"), &mut cost);
-                self.door.keep_the_reads(&said);
-                let (fields, formers) = &self.door.lent;
-                self.told_here_of(said, crate::elab::Lent { fields, formers })
-            }
-        });
-        let said = said.and_then(|it| it);
-        #[cfg(test)]
-        let said = match self.cx().faulted(FaultAt::Door, &part.name) {
-            true => Err(Refusal::new(
-                antt_terms::ErrorKind::TypeMismatch,
-                "a test's refusal",
-            )),
-            false => said,
-        };
-        match part.what {
-            What::Def(Role::Projection | Role::Derived) => self.door.generated += cost.steps,
-            _ => self.door.took = self.door.took.and(&cost),
-        }
-        let micros = began.elapsed().as_micros() as u64;
-        self.door.micros += micros;
-        let its = |it: &&mut (String, _, _)| {
-            (part.name.strip_prefix(&it.0))
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-        };
-        match self.door.of_members.iter_mut().find(its) {
-            Some((_, took, all)) => (*took, *all) = (took.and(&cost), *all + micros),
-            None => self.door.of_the_first = self.door.of_the_first.and(&cost),
-        }
-        // (a tactic goes on from a no, whose reads are listed)
-        // (and nothing goes on from the audit's question, whatever the answer; that build takes a tactic's for one too, and the other builds hold what is cached after those)
-        let audits =
-            cfg!(antt_audit_comparisons) && matches!(part.what, What::Question(About::Proof));
-        if !audits
-            && !matches!(
-                (&said, &part.what),
-                (Ok(true), _) | (_, What::Question(About::Proof))
-            )
-        {
-            self.recorder.keep_no_refusal();
-        }
-        match said {
-            Ok(true) => Answer::Yes,
-            Ok(false) => Answer::Differ,
-            Err(mut no) => {
-                if no.kind == antt_terms::ErrorKind::UnknownDefinition
-                    && !audits
-                    && self.names_what_is_not_in_view(part, &nodes)
-                {
-                    (no.kind, no.limit) = (
-                        antt_terms::ErrorKind::ResourceLimit,
-                        Some(antt_terms::store::Resource::Body),
-                    );
-                }
-                if let What::Def(role) = part.what {
-                    let mut listed = self.door.auxiliary.clone();
-                    self.print_the_auxiliaries(listed.iter_mut(), || self.place_here());
-                    self.door.listed_at_a_refusal = listed;
-                    let again = no.kind == antt_terms::ErrorKind::DuplicateDefinition;
-                    let helper = cuts(&part.name)
-                        .next()
-                        .filter(|it| !matches!(it.1, names::Made::Symbol(_)));
-                    if let (true, Some((of, ..))) = (again && role != Role::Declared, helper) {
-                        let of = crate::names::shown(self.table.home.short(of));
-                        no.message = format!("`{of}` is declared twice: rename or remove one");
-                    }
-                }
-                // (the author has not seen the name of what holds the body)
-                if let (What::Def(Role::Holder), Some(its)) =
-                    (&part.what, MadeSegment::Unfolding.above(&part.name))
-                {
-                    no.message = no
-                        .message
-                        .replace(&format!("`{}`", part.name), &format!("`{its}`"));
-                }
-                let told = finding::Said(self.door.said.len() as u32);
-                let (kind, met) = (no.kind, no.limit);
-                let named = |it: &&(u32, _)| nodes.get(it.0 as usize) == no.term.as_ref();
-                let at = part.places.iter().find(named).map(|it| it.1);
-                self.door.said.push(no);
-                match met {
-                    Some(met) => {
-                        // (another run of the group may yet be admitted)
-                        if !audits {
-                            self.recorder.a_run_stopped_at(Limit::of(met));
-                        }
-                        Answer::Limit(limit(Limit::of(met)), told)
-                    }
-                    None => Answer::No(kernel_kind(kind), told, at),
-                }
-            }
-        }
-    }
-
-    /// Of a check by the kernel that a limit stopped: the definitions that it had unfolded and whose bodies hold a recursion, five at most, those whose first unfolding came last. It counts nothing by definition.
-    /// The search is bounded, for each definition and for all.
-    pub(super) fn what_the_kernel_unfolded(&self) -> String {
-        use antt_terms::globals::ItemRef;
-        use antt_terms::trace::{Read, ReadKind};
-        const HOLD: &str = "whose bodies as compiled hold a recursion";
-        const LOOKS: [usize; 2] = [50_000, 400_000];
-        let seen = crate::elab::seen::Seen::new(&self.table, &self.globals, &self.recorder);
-        let body = |it: &Read| match (it.kind, it.item()) {
-            (ReadKind::Body, ItemRef::Def(d)) => Some(d),
-            _ => None,
-        };
-        let bodies = || self.door.read_at_a_limit.reads.iter().filter_map(body);
-        let (read, mut all) = (bodies().collect(), Vec::<String>::new());
-        let [at_one, mut left] = LOOKS;
-        for d in bodies().rev() {
-            if all.len() > 5 || left == 0 {
-                break;
-            }
-            let looks = std::cell::Cell::new(at_one);
-            if let Some(whole) = seen.def_read(d).map(|it| it.name)
-                && !whole.starts_with(NATIVE_MODULE_PREFIX)
-                && !crate::elab::seen::is_a_part(whole)
-                && ![".below", ".rec_below"]
-                    .iter()
-                    .any(|it| seen.is_a_data_types(whole, it))
-                && seen.recurses(d, &read, &looks)
-            {
-                // (what holds a function's body goes by the function's name)
-                let function = |it| cuts(it).next().map_or(it, |it| it.0);
-                let (its, of) = (|it| crate::names::shown(function(it)), function(whole));
-                let of = match (seen.definition_met(of), seen.texts(of).next()) {
-                    (Some(it), _) if seen.is_written_nowhere_here(it) => seen.out_of_reach_mark(of),
-                    (_, Some(here)) => its(here).into(),
-                    _ => crate::names::shown(&seen.short_or_through(of)).into(),
-                };
-                let name = match cuts(whole).filter(|it| it.1 == names::Made::Where).last() {
-                    Some((.., own)) => {
-                        format!("`{}` (in a `where` block of `{of}`)", its(&own[1..]))
-                    }
-                    None => format!("`{of}`"),
-                };
-                if !all.contains(&name) {
-                    all.push(name);
-                }
-            }
-            left = left.saturating_sub(at_one - looks.get());
-        }
-        let (n, mut last) = (all.len(), Vec::from_iter(all.into_iter().take(5).rev()));
-        let Some(end) = last.pop() else {
-            return String::new();
-        };
-        let said = match n {
-            1 => format!("{end}, whose body as compiled holds a recursion"),
-            ..=5 => format!("{} and {end}, {HOLD}", last.join(", ")),
-            _ => format!(
-                "more than five definitions {HOLD}, last {} and {end}",
-                last.join(", ")
-            ),
-        };
-        format!(" — the kernel had unfolded {said}")
-    }
-
-    /// The kernel does not know a definition that the part names. If it is another group's, it lies in a body that another thread has checked and
-    /// not yet published, and the run stops as at a body that has not come.
-    #[cold]
-    fn names_what_is_not_in_view(&self, part: &Part, nodes: &[TmId]) -> bool {
-        use antt_terms::syntax::Tm;
-        let gone = |t: &TmId| match self.globals.terms().get(*t) {
-            Tm::Def(d, _) | Tm::CofSym(d) if self.globals.def(d).is_none() => Some(d),
-            _ => None,
-        };
-        let gone = nodes.iter().find_map(gone);
-        if let Some((_, name)) = self.door.given.iter().find(|it| Some(it.0) == gone) {
-            panic!(
-                "what antt made for the kernel ({:?} `{}`) names `{name}`, which it has withdrawn or never handed over",
-                part.what, part.name
-            );
-        }
-        gone.is_some()
-    }
-
-    fn put_definition(
-        &mut self,
-        (part, id, levels): (&Part, u32, &[&str]),
-        (kind, ty, body): (u8, TmId, Option<TmId>),
-        cost: &mut TaskCost,
-    ) -> Result<Option<DefId>, antt_terms::Error> {
-        match &self.ahead.turn {
-            ahead::Turn::OnAHand(promised, _) if id == promised.held.0 => {
-                assert_eq!(kind, 0, "a promise is kept by a body");
-                let number = promised.number;
-                self.globals.set_unfold_rank(number + 1);
-                let kept = self.globals.keep(cost, ty, body);
-                self.ahead.type_was_not_taken |= kept.is_err() && *cost == TaskCost::default();
-                (self.table).number_on_a_hand(&mut self.globals, number, true);
-                self.door.kept = self.door.marks.len();
-                let asked = Asked::Def(&part.name, ty, body);
-                return kept
-                    .map(Some)
-                    .map_err(|no| self.in_words(part, no, levels, asked));
-            }
-            _ => {}
-        }
-        let name = &*part.name;
-        let may = match (kind, &part.what) {
-            (1, What::Def(Role::Declared)) => self.door.may_assume[0],
-            (1, What::Def(role)) => *role == Role::Assumed && self.door.may_assume[1],
-            (4, _) => matches!(self.ahead.turn, ahead::Turn::Promising(_)),
-            _ => true,
-        };
-        assert!(
-            may && name.starts_with(&*self.kernel_prefix),
-            "internal error: `{name}` was to be admitted with no body, or in another module; this is a bug in antt: please report this"
-        );
-        self.number();
-        let g = &mut self.globals;
-        g.next_is(0, id);
-        let d = match (kind, body) {
-            (0, Some(body)) => g.add_definition_with_cost(cost, name, levels, ty, body),
-            (1, _) => g.add_assumed_definition_with_cost(cost, name, levels, ty),
-            (2, _) => g.add_sealed_definition(cost, name, levels, ty),
-            (3, _) => g.add_symbol(cost, name, ty),
-            _ => g.add_owing(cost, name, levels, ty),
-        };
-        let asked = Asked::Def(name, ty, body.filter(|_| kind == 0));
-        let d = d.map_err(|no| self.in_words(part, no, levels, asked))?;
-        if let ahead::Turn::Promising(_) = self.ahead.turn {
-            (self.door.promised).push((d, name.into(), cost.clone()));
-        }
-        Ok(Some(d))
-    }
-
-    /// The kernel's no of what it was `asked`, with the place and the words that the rules give on values, if the part wants them.
-    #[cold]
-    fn in_words(
-        &self,
-        part: &Part,
-        no: antt_terms::Error,
-        levels: &[&str],
-        asked: Asked<'_>,
-    ) -> antt_terms::Error {
-        use crate::values::read::Reader;
-        use antt_terms::error::Part::Words;
-        use antt_terms::store::{Limits, Resource::Body};
-        if !no.is_unworded() {
-            return no;
-        }
-        let plain = format!("the kernel refuses this ({:?})", no.kind);
-        if !part.worded {
-            return no.worded(vec![Words(plain)], None);
-        }
-        let seen = crate::elab::seen::Seen::new(&self.table, &self.globals, &self.recorder);
-        let limits = self.globals.limits();
-        let limits = match asked {
-            Asked::Declared(..) => limits,
-            _ => limits.with_max_steps(limits.max_steps.min(Limits::STEPS_FOR_WORDS)),
-        };
-        let levels = Vec::from_iter(levels.iter().map(|&it| it.into()));
-        let find = |r: &mut Reader<'_, '_>| r.refusal_of(no.kind, &levels, asked);
-        let ended = crate::values::to_be_shown(seen, limits, find);
-        let why = match ended.found {
-            Ok(Some(found)) => return no.as_found(found),
-            Err(Some(met)) if met.resource == Body => {
-                return antt_terms::globals::limit_error(met);
-            }
-            // (it may say what scope and shape tell)
-            _ if matches!(asked, Asked::Declared(..)) => return no,
-            Err(Some(_)) => "to say where would take too long",
-            _ => "antt could not say where",
-        };
-        no.worded(vec![Words(format!("{plain}, and {why}"))], None)
-    }
-
-    fn declared_in_words(
-        &self,
-        part: &Part,
-        no: antt_terms::Error,
-        it: Stated<'_>,
-    ) -> antt_terms::Error {
-        self.in_words(part, no, &[], Asked::Declared(it, self.globals.limits()))
-    }
-
-    fn ask(
-        &mut self,
-        part: &Part,
-        cost: &mut TaskCost,
-        nodes: &mut Vec<TmId>,
-    ) -> Result<bool, antt_terms::Error> {
-        use antt_terms::store::Resource::Body;
-        let said = self.globals.judge_written(cost, &part.bytes);
-        let said = said.map_err(|no| {
-            let internal = no.kind == antt_terms::ErrorKind::Internal;
-            if !(no.is_unworded() && (part.worded || internal)) {
-                return no;
-            }
-            let read = parts::read(&self.globals, &part.bytes, "", None, nodes);
-            let Some(parts::Part::Judge(_, levels, statement)) = read else {
-                panic!("the part is not what it is said to be")
-            };
-            // (of terms that are handed over, the door says what is wrong with their form, or names what is not in view)
-            let by_form = !crate::values::denied::may_tell(no.kind);
-            let final_terms = !nodes.iter().any(|it| it.is_scratch());
-            match (by_form && final_terms).then(|| self.globals.judge(&levels, statement)) {
-                Some(Err(found))
-                    if !found.is_unworded() && matches!(found.limit, None | Some(Body)) =>
-                {
-                    no.as_found(found)
-                }
-                _ => self.in_words(part, no, &levels, Asked::Judge(statement)),
-            }
-        })?;
-        let (Ok(reads) | Err(reads)) = &said;
-        let listed = (self.recorder).kernel(self.table.hashes(&self.globals), reads);
-        listed.map_err(antt_terms::globals::limit_error)?;
-        Ok(said.is_ok())
-    }
-
-    fn put_read(
-        &mut self,
-        part: &Part,
-        read: parts::Part<'_>,
-        cost: &mut TaskCost,
-    ) -> Result<bool, antt_terms::Error> {
-        self.globals.set_home(self.kernel_prefix.len());
-        match (&part.what, read) {
-            (
-                &What::Def(role),
-                parts::Part::Def {
-                    id,
-                    levels,
-                    kind,
-                    ty,
-                    body,
-                    ..
-                },
-            ) => {
-                let head = (part, id, &levels[..]);
-                let put = self.put_definition(head, (kind, ty, body), cost)?;
-                let Some(def) = put.and_then(|d| self.globals.def(d)) else {
-                    return Ok(true);
-                };
-                if role == Role::Holder {
-                    self.door.holder = put;
-                }
-                let short = part
-                    .name
-                    .strip_prefix(&*self.kernel_prefix)
-                    .unwrap_or(&part.name);
-                let of = cuts(short).next().map_or(short, |it| it.0);
-                let own = (cuts(short).find(|it| it.1 == names::Made::Where))
-                    .map_or(short, |it| &it.2[1..]);
-                let said = match role {
-                    Role::Where => {
-                        format!("the `where`-bound function `{}`", crate::names::shown(own))
-                    }
-                    Role::Shared => format!(
-                        "a part of what `{}` was compiled to, kept as a definition of its own because several places refer to it",
-                        crate::names::shown(of)
-                    ),
-                    _ => String::new(),
-                };
-                let (what, body): (&str, Words) = match role {
-                    Role::Declared | Role::Assumed | Role::Symbol => return Ok(true),
-                    Role::Projection | Role::Derived | Role::Clauses => return Ok(true),
-                    Role::Holder => (AuxReport::THE_BODY, AuxReport::AS_WRITTEN.into()),
-                    Role::Twin => (AuxReport::THE_TWIN, AuxReport::AS_WRITTEN.into()),
-                    Role::Where | Role::Shared => (&said, self.unprinted()),
-                    Role::Call => ("a tactic's call", AuxReport::OF_A_CALL.into()),
-                    Role::HolderOfAForm => (AuxReport::THE_FORM, AuxReport::AFTER_IN.into()),
-                    Role::Form => (AuxReport::THE_FORMS_CONSTANT, "".into()),
-                };
-                self.door.auxiliary.push(AuxReport {
-                    name: def.name.clone(),
-                    what: what.to_string().into(),
-                    ty: self.unprinted(),
-                    body,
-                });
-            }
-            (What::Data(sorts, cons), parts::Part::Data(id, mut sig)) => {
-                assert_eq!(
-                    (sig.sorts.len(), sig.cons.len()),
-                    (sorts.len(), cons.len()),
-                    "a name for each"
-                );
-                (sig.sorts.iter_mut().zip(sorts)).for_each(|(s, name)| s.name.clone_from(name));
-                (sig.cons.iter_mut().zip(cons)).for_each(|(c, name)| c.name.clone_from(name));
-                self.globals.next_is(1, id);
-                let added = self.globals.add_data_with_cost(cost, &sig);
-                let its = Stated::Data(antt_terms::syntax::DataId(id), &sig);
-                let id = added.map_err(|no| self.declared_in_words(part, no, its))?;
-                self.door.data = Some((id, sig));
-            }
-            (What::Record, parts::Part::Record(id, sig)) => {
-                self.globals.next_is(2, id);
-                let added = self.globals.add_record_with_cost(cost, &sig);
-                added.map_err(|no| self.declared_in_words(part, no, Stated::Record(&sig)))?;
-            }
-            _ => panic!("the part is not what it is said to be"),
-        }
-        Ok(true)
-    }
-
-    /// Elaborates the group, hands it to the kernel, enters its names and reports it.
-    #[inline(never)]
-    pub(super) fn elaborate(
-        &mut self,
-        tk: Toks<'_>,
-        scope: &mut GlobalTable,
-        (group, declared): (&Scoped, &Declared),
-        enter: &mut Enter<'_>,
-    ) {
-        let ask = match self.ahead.turn {
-            _ if declared.ahead => Ask::UpToTheOpen,
-            ahead::Turn::Promising(_) => Ask::Statement,
-            _ => Ask::Whole,
-        };
-        let mut probes = Probes::of(&[group]);
-        let functions = matches!(members_of(group)[0].kind, ScopedKind::Function { .. });
-        let judges = functions && ask == Ask::Whole && !probes.at.is_empty();
-        #[cfg(antt_second_reading)]
-        let alone = self.read_alone(tk, (group, ask));
-        let mut ran = match judges {
-            true => self.with_bare_probes((tk, group), &mut probes, None).1,
-            false => self.run(tk, group, ask, self.allow_holes),
-        };
-        #[cfg(antt_second_reading)]
-        self.read_without_flips(tk, (group, ask), &mut ran, alone);
-        if judges {
-            self.judge_by_the_core(tk, scope, group, &mut probes, &mut ran);
-        }
-        if let ScopedKind::Mutual(_) = group.kind {
-            declared.was_ahead(tk, group);
-        }
-        self.take(tk, scope, (group, ask), ran, enter);
-    }
-
-    /// A function's signature, read with no body in sight, or why it is refused so. (Not one with an `unfold … in`, whose constants are its run's.)
-    #[cfg(antt_second_reading)]
-    fn read_alone(
-        &mut self,
-        tk: Toks<'_>,
-        (group, ask): (&Scoped, Ask),
-    ) -> Option<Result<TmId, Option<ElabError>>> {
-        use crate::second_reading::{Flip, acts};
-        let ScopedKind::Function { ty, .. } = group.kind else {
-            return None;
-        };
-        let headers = group.modules.iter().flat_map(|it| &it.1).map(|b| b.ty);
-        let plain = group
-            .ast
-            .unfolded_below(&Vec::from_iter(headers.chain([ty])))
-            .is_empty();
-        (ask == Ask::Whole && plain && !group.sealing.bundle && acts(Flip::Alone)).then_some(())?;
-        self.globals.begin_group();
-        let alone = self.signature_by_the_core(tk, group);
-        let pretype = |e: &ElabError| {
-            (e.message.matter()).is_some_and(|it| it.code() == "type-of-an-axiom-is-a-pretype")
-        };
-        let read = match alone.kernel {
-            KernelRef::Def(d) => Some(Ok(self.globals.def(d).expect("admitted").ty)),
-            // (an `abbrev` may leave levels to its body)
-            _ if !group.sealing.opaque && alone.report.errors.is_empty() => None,
-            // (only a definition may have a pretype)
-            _ if alone.report.errors.iter().any(pretype) => None,
-            _ => Some(Err(alone.report.errors.first().cloned())),
-        };
-        self.globals.end_group(false);
-        read
-    }
-
-    /// If only a run without the flips ends clean, that one is kept, so that one fall does not hide what rests on it.
-    #[cfg(antt_second_reading)]
-    fn read_without_flips(
-        &mut self,
-        tk: Toks<'_>,
-        (group, ask): (&Scoped, Ask),
-        kept: &mut Ran,
-        alone: Option<Result<TmId, Option<ElabError>>>,
-    ) {
-        use crate::second_reading as second;
-        let clean = |it: &Ran| it.told.result.is_ok() && it.told.unsolved.is_empty();
-        let first = &members_of(group)[0];
-        let name = self.cx().kernel_name(&group_name(tk, first));
-        if !clean(kept)
-            && second::some_act_in_a_run()
-            && matches!(first.kind, ScopedKind::Function { .. })
-        {
-            let turned = std::mem::replace(
-                kept,
-                second::without(|| self.run(tk, group, ask, self.allow_holes)),
-            );
-            if clean(kept) {
-                second::fell(&name, turned.told.result.as_ref().err());
-            }
-        }
-        match (alone, kept.rows.first().map(|it| it.0)) {
-            (Some(Ok(ty)), Some(KernelRef::Def(d) | KernelRef::Sealed(d))) => {
-                second::alone(&self.globals, d, ty)
-            }
-            (Some(Err(why)), Some(KernelRef::Def(_) | KernelRef::Sealed(_)))
-                if kept.told.goals.is_empty() =>
-            {
-                second::fell(&name, why.as_ref())
-            }
-            _ => {}
-        }
-    }
-
-    /// A function's group through the core and the kernel's door; nothing is entered or reported.
-    pub(super) fn function_by_the_core(&mut self, tk: Toks<'_>, group: &Scoped) -> FunctionOutcome {
-        let ran = self.run(tk, group, Ask::Whole, self.allow_holes);
-        self.outcome(tk, group, ran)
-    }
-
-    /// The function by its signature alone, as a definition with no body.
-    pub(super) fn signature_by_the_core(
-        &mut self,
-        tk: Toks<'_>,
-        group: &Scoped,
-    ) -> FunctionOutcome {
-        #[cfg(not(antt_second_reading))]
-        assert!(
-            self.allow_holes,
-            "a signature stands where holes are allowed"
-        );
-        let mut alone = group.clone();
-        alone.sealing = crate::scope::Sealing {
-            opaque: true,
-            axiom: true,
-            ..Default::default()
-        };
-        if let ScopedKind::Function { clauses, .. } = &mut alone.kind {
-            clauses.clear();
-        }
-        self.function_by_the_core(tk, &alone)
-    }
-
-    /// The run in which each probe but `filled` is a bare hole, unless no type is known there: then its contents are part of the text.
-    fn with_bare_probes(
-        &mut self,
-        (tk, group): (Toks<'_>, &Scoped),
-        probes: &mut Probes,
-        filled: Option<Span>,
-    ) -> (Scoped, Ran) {
-        let (mut before, room) = (
-            DeclSteps::default(),
-            self.whole_types.as_ref().map(|it| it.left()),
-        );
-        loop {
-            let copy = probes.taken(group, filled);
-            let mut ran = self.run(tk, &copy, Ask::Whole, false);
-            ran.figs.steps.and_those_of(before);
-            let wanted = |at: &Span| probes.at.contains(at) && !probes.synthesized.contains(at);
-            let Some(at) = ran.no_type_at.filter(wanted) else {
-                return (copy, ran);
-            };
-            probes.synthesized.push(at);
-            before = ran.figs.steps;
-            (self.whole_types.iter().zip(room)).for_each(|(whole, room)| whole.set_left(room));
-        }
-    }
-
-    /// What the probes of a function or a block ask is answered; then it stands by its signature if it may.
-    fn judge_by_the_core(
-        &mut self,
-        tk: Toks<'_>,
-        scope: &mut GlobalTable,
-        group: &Scoped,
-        probes: &mut Probes,
-        ran: &mut Ran,
-    ) {
-        let a_block = matches!(group.kind, ScopedKind::Mutual(_));
-        let built = &mut ran.told;
-        // (contents that gave the type are part of the text, and a recursive call in them is judged with them in place)
-        for &at in &ran.hold_calls {
-            if built.result.is_err() {
-                break;
-            }
-            self.begin_unit();
-            self.door.holds_calls = true;
-            let again = self.with_bare_probes((tk, group), probes, Some(at)).1;
-            self.door.holds_calls = false;
-            self.close_unit(false);
-            ran.figs.steps.and_those_of(again.figs.steps);
-            match again.told.result {
-                Err(no) if no.kind != ElabErrorKind::NotStructural && no.blames_the_text() => {}
-                Err(no) => {
-                    (built.goals.iter_mut()).for_each(|g| g.met_before_a_stop = no.at_a_limit());
-                    built.result = Err(no);
-                }
-                Ok(_) => {}
-            }
-        }
-        let what = if a_block {
-            "`mutual` block"
+            Verdict::Accepted
+        } else if (decls.iter()).all(|d| matches!(d.status, Status::Admitted | Status::Axiom)) {
+            Verdict::AcceptedWithAxioms
+        } else if decls.iter().all(DeclReport::passes) {
+            Verdict::AcceptedWithHoles
         } else {
-            "declaration"
-        };
-        let refused = built.result.as_ref().err();
-        if refused.is_some_and(|no| !no.blames_the_text()) {
-            return probes.note_the_unjudged(Some(what), &built.goals, &mut built.notes);
-        }
-        let refused = refused.map(|_| what);
-        let mut goals = std::mem::take(&mut built.goals);
-        let judged = self.judge_the_probes(
-            (probes, refused),
-            &mut goals,
-            &built.unsolved,
-            &mut built.notes,
-            &mut built.info,
-            &mut ran.figs,
-            |this, probes, at| {
-                let (copy, ran) = this.with_bare_probes((tk, group), probes, Some(at));
-                if !a_block {
-                    let outcome = this.outcome(tk, &copy, ran);
-                    return (outcome.report, outcome.info);
-                }
-                let (from, types) = (this.decls.len(), this.info.len());
-                let mut nowhere =
-                    |_: &mut GlobalTable, _: &mut Table, _, _, _, _, _| GlobalId(u32::MAX);
-                this.take(tk, scope, (&copy, Ask::Whole), ran, &mut nowhere);
-                let mut all = this.decls.split_off(from);
-                let leads = (all.iter().position(|it| !it.errors.is_empty())).unwrap_or(0);
-                let mut report = all.remove(leads);
-                for m in all {
-                    report.steps.and_those_of(m.steps);
-                    report.memory.and_that_of(m.memory);
-                    report.counters.and_the_time_of(m.counters);
-                    report.note_each(m.noted);
-                    report.goals.extend(m.goals);
-                    report.obligations.extend(m.obligations);
-                }
-                (report, this.info.split_off(types))
-            },
-        );
-        match judged {
-            Ok(()) => built.goals = goals,
-            Err(bug) => built.result = Err(bug),
-        }
-        // (as any sketch stands: the run that was told has put nothing)
-        if self.allow_holes && built.result.is_ok() && !built.goals.is_empty() {
-            let room = self.whole_types.as_ref().map(|room| room.left());
-            let again = self.run(tk, &probes.taken(group, None), Ask::Whole, true);
-            (self.whole_types.iter().zip(room)).for_each(|(whole, room)| whole.set_left(room));
-            ran.figs.steps.and_those_of(again.figs.steps);
-            ran.figs.memory.and_that_of(again.figs.memory);
-            ran.figs.pending.signature = again.figs.pending.signature;
-            built.auxiliary = again.told.auxiliary;
-            match again.told.result {
-                Ok(_) => (ran.rows, ran.door) = (again.rows, again.door),
-                Err(no) => {
-                    (built.goals.iter_mut()).for_each(|g| g.met_before_a_stop = no.at_a_limit());
-                    built.result = Err(no);
-                }
-            }
+            Unadmitted::of(decls).rejected()
         }
     }
 
-    /// One run, told. What it has put stays unless it was refused. A panic in it refuses the group.
-    fn run(&mut self, tk: Toks<'_>, group: &Scoped, ask: Ask, allow_holes: bool) -> Ran {
-        let around = std::mem::take(&mut self.door);
-        self.door.holds_calls = around.holds_calls;
-        let run = || self.run_or_break(tk, group, ask, allow_holes);
-        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
-        let ran = ran.unwrap_or_else(|unwound| {
-            let stopped = self.stopped_by_unwinding(unwound);
-            self.close_the_marks(0);
-            if self.door.is_open {
-                self.globals.end_group(false);
-            }
-            if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn {
-                (self.table).number_on_a_hand(&mut self.globals, promised.number, false);
-            }
-            let (mut figs, at) = (Figures::default(), first_place(tk, group));
-            figs.pending.kind = kind_of(group);
-            let told = telling::broke_down(tk, at, stopped, telling::nothing());
-            let (rows, derived, opened, no_type_at, hold_calls, door) = Default::default();
-            Ran {
-                rows,
-                derived,
-                opened,
-                no_type_at,
-                hold_calls,
-                door,
-                figs,
-                told,
-            }
+    /// This verdict, of something whose kernel items rest on `axioms`.
+    pub(super) fn resting_on(self, axioms: &[RestedOn]) -> Verdict {
+        match axioms.is_empty() {
+            true => self,
+            false => self.and(Verdict::AcceptedWithAxioms),
+        }
+    }
+
+    /// This verdict, of something that declares or rests on `not_accepted`, axioms that the check does not accept.
+    pub(super) fn lacking(self, not_accepted: &[RestedOn]) -> Verdict {
+        match not_accepted.is_empty() {
+            true => self,
+            false => self.and(Verdict::RejectedUser),
+        }
+    }
+
+    /// The verdict of a file with declarations `decls` whose imports reached `modules`: the worst
+    /// of its own and theirs, whichever library a module is of. The axioms of a module that the check was not asked for
+    /// ([`ModuleReport::asked_for`]) do not count here: they count through what rests on them. Which class it is in, if it does
+    /// not build, is read over all of them together (so a file skipped only for a module's antt bug
+    /// gets that class). A stop in any of them makes it `RejectedUser`, with three exceptions: a stop at a limit; a stop on an
+    /// error that no text produces, only a bug ([`ElabError::blames_antt`]); and a stop because the file is no module of a
+    /// library. A stop at a `use` line is of the first or the second sort where such a stop ended the module that the line
+    /// names, and so is the stop of what a lower step of the build wrote, for want of an import ([`for_want_of_an_import`]).
+    pub fn of_file(
+        decls: &[DeclReport],
+        stopped: Option<&ElabError>,
+        modules: &[ModuleReport],
+    ) -> Verdict {
+        let own = Verdict::of(decls, stopped);
+        let folded = modules.iter().fold(own, |v, m| match m.verdict() {
+            Verdict::AcceptedWithAxioms if !m.asked_for => v,
+            its => v.and(its),
         });
-        self.door = around;
-        ran
-    }
-
-    /// A full arena, which the next group would meet too, unwinds further.
-    fn stopped_by_unwinding(&self, payload: Box<dyn std::any::Any + Send>) -> TaskStopped {
-        use antt_terms::store::{Resource, ResourceLimitExceeded};
-        let limits = self.globals.limits();
-        let of_the_core =
-            (payload.downcast_ref()).map(|it| crate::values::met(*it, limits, (0, 0)));
-        match of_the_core.or(payload.downcast_ref::<ResourceLimitExceeded>().copied()) {
-            Some(met) if matches!(met.resource, Resource::TermArena(_)) => {
-                std::panic::resume_unwind(payload)
-            }
-            Some(met) => {
-                self.recorder.limit_felt(Limit::of(met.resource));
-                let refusal = Refusal::of_words(antt_terms::globals::limit_error(met));
-                TaskStopped::Limit(refusal, met.into())
-            }
-            None => {
-                let what = bug_sentence(payload).expect("no limit");
-                self.cx().caught(ItsOwnRun, &what);
-                TaskStopped::Bug(what)
-            }
+        if folded.builds() {
+            return folded;
         }
-    }
-
-    fn run_or_break(&mut self, tk: Toks<'_>, group: &Scoped, ask: Ask, allow_holes: bool) -> Ran {
-        let caught_before = self.caught.borrow().len();
-        let fillings = match self.gather {
-            // (a group that may have a record does not touch it)
-            Gather::Fillings(at) if self.pack.is_none() => Some(lower::place(at)),
-            _ => None,
-        };
-        let shown = self.note_types || fillings.is_some();
-        let (members, limits) = (members_of(group), self.globals.limits());
-        let common = std::sync::Arc::clone(&self.table.common);
-        let trees = || common.cores.trees.lock().expect("no panic");
-        let mut tree = trees().pop().unwrap_or_default();
-        #[cfg(test)]
-        self.cx()
-            .fault_here(FaultAt::Lowering, &group_name(tk, group));
-        let (back, lowered) = lower::lower(tk, group, limits.stack, &mut tree);
-        let mut mode = Mode {
-            ask,
-            allow_holes,
-            hovers: shown && ask == Ask::Whole,
-            asked: antt_tree::made::Asked {
-                within: self.table.types_within.map(lower::place),
-                terms_over: (self.table.normal_form_of).map(|it| lower::place(it.tokens)),
-                fillings,
-                goals: !self.table.parts_of_the_goal.is_empty(),
-                work: if self.whole_types.is_some() {
-                    1 << 28
-                } else {
-                    0
-                },
-            },
-            advice: !(group.sealing.no_help || self.no_advice),
-            probe: (self.judging_a_probe).map(|(at, notes)| (lower::place(at), notes)),
-            steps: limits.max_steps.min(self.in_a_trial.unwrap_or(u64::MAX)),
-            bytes: limits.max_bytes,
-            floor: limits.stack.floor(),
-        };
-        let named = |m: &Scoped| {
-            (
-                self.cx().kernel_name(tk.text(m.declared_names()[0])),
-                Took::default(),
-                0,
-            )
-        };
-        self.door.of_members = members.iter().skip(1).map(named).collect();
-        self.door.may_assume = [group.sealing.axiom, allow_holes && self.allow_holes];
-        self.door.lent = if lowered.is_ok() {
-            implicit_places(&tree)
-        } else {
-            Default::default()
-        };
-        let began = std::time::Instant::now();
-        let mut unrecorded = Vec::new();
-        self.globals.begin_group();
-        self.door.is_open = true;
-        let made = match lowered {
-            Ok(()) => match self.run_the_core(tk, (group, &tree), &mode) {
-                // (no verdict turns on whether an editor is watching)
-                watched if mode.hovers && !watched.broke.is_empty() => {
-                    self.close_the_marks(0);
-                    mode.hovers = false;
-                    let made = self.run_the_core(tk, (group, &tree), &mode);
-                    unrecorded.extend(watched.broke.into_iter().filter(|_| made.broke.is_empty()));
-                    made
-                }
-                made => made,
-            },
-            Err(why) => Made {
-                stop: Some(why.refusal(tree[tree.root()].name.at)),
-                ..Made::default()
-            },
-        };
-        let mut made = made;
-        #[cfg(test)]
-        if self.cx().faulted(FaultAt::Telling, &group_name(tk, group)) {
-            made.told = Default::default();
-        }
-        #[cfg(test)]
-        if self
-            .cx()
-            .faulted(FaultAt::TellingAtALimit, &group_name(tk, group))
-        {
-            (made.told, made.shown) = Default::default();
-            made.untold = Some(Some(finding::Limit::Stack));
-        }
-        (made.broke.iter()).for_each(|it| self.cx().caught(ItsOwnRun, it));
-        #[cfg(test)]
-        if self.cx().faulted(FaultAt::Holding, &group_name(tk, group)) {
-            made.hold_broke = Some("(a test's fault)".into());
-        }
-        if let Some(what) = made.hold_broke.take() {
-            self.lists_a_harmless_panic(group_name(tk, group), what);
-        }
-        (unrecorded.iter()).for_each(|it| self.cx().caught(Recording, it));
-        // (A name that comes from a block's `unfolding` line has an empty place after the block's first definition: its note is told once.)
-        if !tk.tokens().minted {
-            use antt_tree::made::NoteKind::UnfoldsNothing;
-            (made.notes).retain(|it| it.kind != UnfoldsNothing || it.place.start < it.place.end);
-        }
-        #[cfg(test)]
-        if let Some(limit) = crate::tests::feels(&group_name(tk, group), limits) {
-            self.recorder.a_run_stopped_at(limit);
-        }
-        // (a run that no report tells of can stop too)
-        if let Some(Ok(Some(met))) = made.stop.as_ref().map(stopped_at) {
-            match met {
-                Limit::Body => self.recorder.limit_felt(met),
-                _ => self.recorder.a_run_stopped_at(met),
-            }
-        }
-        let tells = |made: &&Made| {
-            let whole = made.stop.is_none() && made.holes.is_empty() && made.unsolved.is_empty();
-            match ask {
-                Ask::Whole => {
-                    !(whole && made.notes.is_empty() && !telling::has_rows(made) && !mode.hovers)
-                }
-                Ask::UpToTheOpen => made.opened.is_none(),
-                Ask::Statement | Ask::Derived(_) => false,
-            }
-        };
-        let late = std::cell::OnceCell::new();
-        let tell = |made: &Made| {
-            let of = (made, &tree, &back);
-            tells(&made)
-                .then(|| self.told_by_the_core(tk, (group, members), of, (&self.door.said, &late)))
-        };
-        let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tell(&made)));
-        let told = told.unwrap_or_else(|unwound| {
-            let what = if unwound.is::<antt_values::Limit>() {
-                Err(unwound)
-            } else {
-                bug_sentence(unwound)
-            };
-            let what = what.unwrap_or_else(|limit| std::panic::resume_unwind(limit));
-            self.cx().caught(ItsOwnRun, &what);
-            (made.told, made.shown, made.guessed) = Default::default();
-            made.untold = Some(None);
-            made.broke.push(what);
-            tell(&made)
-        });
-        (self.recorder.take_what_broke().iter()).for_each(|it| self.cx().caught(ItsOwnRun, it));
-        let broke = made.broke.first().filter(|_| made.broke_deciding).cloned();
-        let hold_calls = probes_round_a_member(&tree);
-        let a_hole =
-            |t: &antt_tree::syntax::TmId| matches!(tree[*t], antt_tree::syntax::Tm::Hole { .. });
-        let mut written = (0..tree.tms())
-            .map(antt_tree::syntax::TmId::new)
-            .filter(a_hole);
-        let all_spared = written.all(|t| made.holes_spared.contains(&t));
-        let refusals = (made.stop.iter()).flat_map(|it| std::iter::once(it).chain(&it.also));
-        let bare = finding::Matter::CannotInfer(finding::CannotInfer::BareHoleWhereNoTypeIsKnown);
-        let no_type_at = { refusals }.find(|it| it.matter == bare);
-        let no_type_at = no_type_at.map(|it| crate::elab::shows::told::span(it.at));
-        trees().push(tree);
-        // (a data type or a record stands though what is derived from it does not)
-        let stands = {
-            use antt_terms::globals::ItemRef::{Data, Record};
-            use finding::{Internal as I, KernelRejected as K, Matter};
-            let put = |it| self.globals.tail().contains(&it);
-            match (
-                made.rows.first().map(|it| rows::old_kernel(it.kernel)),
-                made.stop.as_ref().map(|it| &it.matter),
-            ) {
-                (
-                    Some(KernelRef::Sort(it)),
-                    Some(Matter::Internal(I::DerivedDefinitionRejectedByTheKernel { .. })),
-                )
-                | (
-                    Some(KernelRef::Sort(it)),
-                    Some(Matter::KernelRejected(
-                        K::DerivedDefinitionAtTooLargeALevel { .. }
-                        | K::DerivedDefinitionMetALimit { .. }
-                        | K::PreparingTheDerivedDefinitionsMetALimit { .. },
-                    )),
-                ) => put(Data(it.data)),
-                (Some(KernelRef::Record(it)), Some(Matter::KernelRejected(why))) => {
-                    put(Record(it))
-                        && !matches!(
-                            why,
-                            K::ElaborationMetALimit {
-                                met: finding::Limit::Body,
-                                ..
-                            }
-                        )
-                }
-                _ => false,
-            }
-        };
-        let admitted =
-            |row: &antt_tree::made::Declared| row.kernel != antt_tree::rows::Kernel::Unadmitted;
-        let whole =
-            made.holes.is_empty() && made.unsolved.is_empty() || made.rows.iter().any(admitted);
-        let stays = made.stop.is_none() && whole || stands;
-        let stays = stays && (broke.is_none() || made.stop.is_some());
-        if broke.is_some() && !stays {
-            (made.rows.iter_mut()).for_each(|row| row.kernel = antt_tree::rows::Kernel::Unadmitted);
-        }
-        let stays = stays && ask != Ask::UpToTheOpen && (ask == Ask::Whole || self.may_promise());
-        if let (true, Some(mark)) = (stays, made.lifted) {
-            self.by_the_signatures_alone(mark, &mut made.rows);
-        }
-        let since = self.door.marks.first().map_or(usize::MAX, |it| it.1);
-        let put =
-            crate::elab::parts::definitions(self.globals.tail().get(since..).unwrap_or_default());
-        let assumes = { put }.any(|d| self.globals.def(d).is_some_and(|it| it.body.is_assumed()));
-        match stays {
-            false => self.close_the_marks(0),
-            true => (self.door.marks.drain(..)).for_each(|_| _ = self.globals.end_group(true)),
-        }
-        // (a block stands by all its signatures or by none)
-        let held = |row: &antt_tree::made::Declared| match rows::old_kernel(row.kernel) {
-            KernelRef::Def(d) => self.globals.def(d).is_some(),
-            _ => false,
-        };
-        if !made.holes.is_empty() && !made.rows.iter().all(held) {
-            (made.rows.iter_mut()).for_each(|row| row.kernel = antt_tree::rows::Kernel::Unadmitted);
-        }
-        let mut door = std::mem::take(&mut self.door);
-        self.door.is_open = true;
-        if !stays {
-            (made.rows.iter_mut()).for_each(|row| row.kernel = antt_tree::rows::Kernel::Unadmitted);
-            use finding::{KernelRejected::RefusedByTheKernel, Matter::KernelRejected};
-            if let Some(KernelRejected(RefusedByTheKernel { .. })) =
-                made.stop.as_ref().map(|it| &it.matter)
-            {
-                door.auxiliary = std::mem::take(&mut door.listed_at_a_refusal);
-            }
-            self.print_the_auxiliaries(door.auxiliary.iter_mut(), || self.place_here());
-            door.promised.clear();
-        }
-        if ask != Ask::Statement || !stays {
-            self.door.is_open = false;
-            assert_eq!(self.globals.end_group(stays), stays);
-        }
-        if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn {
-            (self.table).number_on_a_hand(&mut self.globals, promised.number, false);
-        }
-        let mut figs = Figures::default();
-        let calls = || made.calls.iter().map(|it| it.1);
-        figs.steps.elaboration = made.steps + calls().sum::<u64>();
-        figs.steps.phases.0 = made.phases;
-        figs.steps.phases.0[crate::elab::Phase::Terms as usize] += calls().sum::<u64>();
-        figs.steps.largest_task.elaboration = made.largest.max(calls().max().unwrap_or(0));
-        figs.steps.toil.elaboration = telling::toil(&made);
-        figs.spent =
-            (figs.steps.elaboration >= crate::elab::Spent::WORTH && !mode.hovers).then(|| {
-                let (of, tactic_calls) =
-                    (figs.steps.elaboration, std::mem::take(&mut door.dear_calls));
-                let named =
-                    |&(d, n): &(u32, u64)| Some((self.globals.def(DefId(d))?.name.to_string(), n));
-                let mut unfolded = Vec::from_iter(made.unfolded.iter().filter_map(named));
-                unfolded.sort_by(|a, b| (b.1, &a.0).cmp(&(a.1, &b.0)));
-                unfolded.truncate(crate::elab::Spent::SHOWN);
-                let (solved_late, whose) = late.into_inner().unwrap_or_default();
-                let own_work = telling::own_work(&made, whose);
-                Box::new(crate::elab::Spent {
-                    of,
-                    unfolded,
-                    solved_late,
-                    tactic_calls,
-                    own_work,
-                })
-            });
-        figs.memory.elaboration_peak_bytes = made.peak_bytes;
-        figs.memory.elaboration_peak_charged_bytes = made.peak_bytes;
-        figs.pending.kind = kind_of(group);
-        figs.pending.signature = match made.signature {
-            Signature::Rejected => crate::report::Signature::Rejected,
-            Signature::HasHoles => crate::report::Signature::HasHoles,
-            Signature::Admitted => crate::report::Signature::Admitted,
-        };
-        figs.pending.counters = DeclCounters {
-            metas_created: made.blanks.0,
-            metas_solved: made.blanks.1,
-            elab_micros: (began.elapsed().as_micros() as u64).saturating_sub(door.micros),
-            kernel_micros: door.micros,
-        };
-        figs.add_kernel(door.took);
-        figs.steps.generated = door.generated;
-        let mut told = told.unwrap_or_else(telling::nothing);
-        if let Some(what) =
-            broke.filter(|_| !told.result.as_ref().is_err_and(ElabError::blames_antt))
-        {
-            self.recorder.keep_no_refusal();
-            told = telling::broke_down(tk, first_place(tk, group), TaskStopped::Bug(what), told);
-        }
-        // (what broke after the verdict leaves it standing)
-        let marked = told.result.as_ref().is_err_and(ElabError::blames_antt)
-            || told.notes.iter().any(|it| it.kind == NoteKind::Internal);
-        if let Some(it) = self.caught.borrow()[caught_before..]
+        modules
             .iter()
-            .find(|it| it.during == ItsOwnRun && !marked)
-        {
-            let said = format!(
-                "antt has decided this declaration, and an internal check failed while it put what it found into words ({}); please report this with the file",
-                it.what
-            );
-            told.notes.push(Note::new(
-                first_place(tk, group),
-                NoteKind::Internal,
-                crate::report::internal_note(said),
-            ));
-        }
-        let whole = told.result.is_ok() && told.goals.is_empty() && told.unsolved.is_empty();
-        assert!(
-            !whole
-                || ask != Ask::Whole
-                || self.has_its_items(tk, &made, group) && (!assumes || group.sealing.axiom),
-            "internal error: antt was about to report a declaration as admitted that the kernel did not admit; this is a bug in antt: please report this"
-        );
-        assert!(
-            !whole || ask != Ask::Whole || all_spared,
-            "internal error: antt was about to report a declaration as admitted that holds a hole; this is a bug in antt: please report this"
-        );
-        told.auxiliary = std::mem::take(&mut door.auxiliary);
-        if let Some(what) = unrecorded.first() {
-            let said = format!(
-                "the editor shows no types inside this declaration: an internal check of antt's failed while they were recorded ({what}); please report this with the file"
-            );
-            let said = crate::report::internal_note(said);
-            told.notes
-                .push(Note::new(first_place(tk, group), NoteKind::Internal, said));
-        }
-        let probes = |gave| {
-            let these = move |it: &&Hole| matches!(it.is, HoleIs::Goal { probe, .. } if probe == Some(gave));
-            (made.holes.iter().filter(these)).map(|it| crate::elab::shows::told::span(it.place))
-        };
-        if !matches!(members[0].kind, ScopedKind::Function { .. }) {
-            let said = "antt judges probes only in a function's signature and clauses; here it reads this one as a hole";
-            let said = format!("{} {said}", crate::report::PROBE_NOT_JUDGED_NOTE);
-            let note = |at| Note::new(at, NoteKind::ProbeNotJudged, &said);
-            (told.notes).extend(probes(false).chain(probes(true)).map(note));
-        }
-        let row = |it: antt_tree::made::Declared| {
-            let determined = rows::old_determined(&it.determined);
-            let former = (rows::old_telescope(it.telescope), determined);
-            (rows::old_kernel(it.kernel), former)
-        };
-        Ran {
-            no_type_at,
-            hold_calls: probes(true).filter(|at| hold_calls.contains(at)).collect(),
-            rows: made.rows.into_iter().map(row).collect(),
-            derived: made.derived.into_iter().map(rows::old_derived).collect(),
-            opened: fields_opened(made.opened),
-            door,
-            figs,
-            told,
-        }
-    }
-
-    /// Nothing is refused or open, and each name stands for an item of its own that the kernel took with its body.
-    #[expect(
-        clippy::disallowed_methods,
-        clippy::disallowed_fields,
-        reason = "an assertion on the group's own items"
-    )]
-    fn has_its_items(&self, tk: Toks<'_>, made: &Made, group: &Scoped) -> bool {
-        use antt_terms::syntax::Tm;
-        let (g, ts, mut names) = (&self.globals, self.globals.terms(), Vec::new());
-        group.declares(&mut |name, kind| {
-            names.push((name, kind));
-            GlobalId(u32::MAX)
-        });
-        let has_a_body = |d| {
-            g.def(d)
-                .is_some_and(|it| matches!(it.body, DefBody::Checked(_)))
-        };
-        let holder = |d| {
-            let Tm::SubTy(.., mut it) = ts.get(g.def(d)?.ty) else {
-                return None;
-            };
-            while let Tm::App(f, _) = ts.get(it) {
-                it = f;
-            }
-            let Tm::Def(holder, _) = ts.get(it) else {
-                return None;
-            };
-            Some(holder)
-        };
-        let levels = || members_of(group)[0].levels.iter().map(|it| tk.text(*it));
-        let is = |whole: &str, at: &[std::sync::Arc<str>], name| {
-            whole.strip_prefix(&*self.kernel_prefix) == Some(tk.text(name))
-                && at.iter().map(|it| &**it).eq(levels())
-        };
-        let named = |d, name| {
-            g.def(d)
-                .is_some_and(|it| is(&it.name, &it.level_names, name))
-        };
-        let taken = |(&(name, kind), row): (_, &antt_tree::made::Declared)| match (
-            rows::old_kernel(row.kernel),
-            kind,
-        ) {
-            (KernelRef::Def(d), GlobalKind::Def) => {
-                named(d, name) && (group.sealing.axiom || has_a_body(d))
-            }
-            (KernelRef::Sealed(d), GlobalKind::Def) => {
-                named(d, name) && holder(d).is_some_and(has_a_body)
-            }
-            (KernelRef::Def(d), GlobalKind::Bundle) => g.def(d).is_some_and(|it| {
-                matches!(it.body, DefBody::Symbol(_))
-                    && it.name.strip_prefix(&*self.kernel_prefix) == Some(tk.text(name))
-            }),
-            (KernelRef::Field(d), GlobalKind::Field { .. }) => has_a_body(d),
-            (KernelRef::Sort(s), GlobalKind::Sort) => (g.data(s.data))
-                .is_some_and(|it| is(&it.sorts[s.sort as usize].name, &it.level_names, name)),
-            (KernelRef::Con(c), GlobalKind::Con { .. }) => {
-                (g.data(c.data)).is_some_and(|it| is(&it.con(c).name, &it.level_names, name))
-            }
-            (KernelRef::Record(r), GlobalKind::Record) => {
-                (g.record(r)).is_some_and(|it| is(&it.name, &it.level_names, name))
-            }
-            _ => false,
-        };
-        (made.stop.is_none() && made.holes.is_empty() && made.unsolved.is_empty())
-            && (names.len() == made.rows.len() && names.iter().zip(&made.rows).all(taken))
-    }
-
-    fn may_promise(&self) -> bool {
-        self.door.promised.len() == 3
-            && (self
-                .recorder
-                .felt_the_limit()
-                .or(self.recorder.was_stopped_at()))
-            .is_none()
-            && !self.table.has_missed()
-    }
-
-    /// [crate::elab::modules::BlockUse] of the admitted definition whose type and body that item holds.
-    fn block_use(&self, (d, holds): (DefId, DefId)) -> Option<Box<crate::elab::modules::BlockUse>> {
-        use antt_terms::syntax::Tm;
-        let (known, ts) = (self.block_uses.as_ref()?, self.globals.terms());
-        let holder = self.globals.def(holds)?;
-        let (mut sig, mut body) = (holder.ty, holder.body.term().unwrap_or(holder.ty));
-        if let (Tm::LamP(_, under), Tm::Pi(.., rest)) = (ts.get(body), ts.get(sig)) {
-            (sig, body) = (rest, under);
-        }
-        let mut blocks = crate::elab::modules::ModuleTelescope::default();
-        for _ in 0..self.stands_here.blocks.params() {
-            let Tm::Pi(x, ty, rest) = ts.get(sig) else {
-                return None;
-            };
-            blocks.params.push((x, ty));
-            (sig, body) = (rest, *ts.children(body).last()?);
-        }
-        let found = blocks.block_use(ts, &known.borrow(), sig, body)?;
-        if !found.used.is_empty() {
-            known.borrow_mut().insert(d, found.used.clone());
-        }
-        Some(Box::new(found))
-    }
-
-    fn outcome(&mut self, tk: Toks<'_>, group: &Scoped, ran: Ran) -> FunctionOutcome {
-        let (name, built, mut figs) = (group.declared_names()[0], ran.told, ran.figs);
-        let none = (KernelRef::Unadmitted, Default::default());
-        let row = ran.rows.into_iter().next().filter(|_| built.result.is_ok());
-        let (mut kernel, (skeleton, determined)) = row.unwrap_or(none);
-        let (text, axiom) = (tk.text(name).to_string(), group.sealing.axiom);
-        let whole = built.goals.is_empty() && built.unsolved.is_empty();
-        let assumed = match kernel {
-            KernelRef::Def(d) if axiom || !whole => {
-                Some((d.0, (Some(self.kernel_prefix.clone()), text.clone())))
-            }
-            _ => None,
-        };
-        let mut report = match built.result {
-            Err(e) => figs.rejected(tk, name, e, built.goals, built.notes),
-            Ok(_) if whole => {
-                let bodiless = axiom || group.sealing.bundle;
-                if let (KernelRef::Def(d) | KernelRef::Sealed(d), false) = (kernel, bodiless) {
-                    figs.block_use = self.block_use((d, ran.door.holder.unwrap_or(d)));
-                }
-                let status = if axiom {
-                    Status::Axiom
-                } else {
-                    Status::Admitted
-                };
-                let mut report = figs.report(text, tk.span(name), status);
-                report.assumed = axiom;
-                report.note_each(built.notes);
-                report.settled()
-            }
-            Ok(_) => {
-                let stands = assumed.is_some().then(|| standing(kernel));
-                let (goals, unsolved) = (built.goals, built.unsolved);
-                let report;
-                (report, kernel) = figs.with_holes(tk, name, goals, unsolved, built.notes, stands);
-                report
-            }
-        };
-        if !matches!(report.status, Status::HasHoles | Status::Unsolved) {
-            report.auxiliary = built.auxiliary;
-        }
-        FunctionOutcome {
-            name,
-            report,
-            info: built.info,
-            filled: built.filled,
-            kernel,
-            skeleton,
-            determined,
-            assumed,
-        }
-    }
-
-    /// A record or data types that the kernel has taken. They stand also if a definition that is derived from them was refused.
-    #[expect(
-        clippy::disallowed_fields,
-        reason = "it writes the group's own entries, as the group is admitted"
-    )]
-    fn take_a_type(
-        &mut self,
-        tk: Toks<'_>,
-        scope: &mut GlobalTable,
-        group: &Scoped,
-        ran: Ran,
-        enter: &mut Enter<'_>,
-    ) {
-        let (mut built, figs, members) = (ran.told, ran.figs, members_of(group));
-        self.info.append(&mut built.info);
-        self.filled.append(&mut built.filled);
-        self.table.data_sigs.extend(ran.door.data);
-        self.next_unit(true);
-        for it in ran.derived {
-            (self.table.derived).insert((it.sort.data.0, it.sort.sort), it);
-        }
-        let errors = (built.result.err()).map_or(Vec::new(), ElabError::with_the_others);
-        let status = if errors.is_empty() {
-            Status::Admitted
-        } else {
-            Status::Rejected
-        };
-        let named = |m: &Scoped| {
-            (
-                tk.text(m.declared_names()[0]).to_string(),
-                tk.span(m.declared_names()[0]),
-            )
-        };
-        let (name, at) = named(&members[0]);
-        let mut rep = figs.report(name, at, status);
-        (rep.errors, rep.auxiliary) = (errors, built.auxiliary);
-        rep.note_each(built.notes);
-        self.decls.push(rep.settled());
-        let others = members[1..].iter().map(named);
-        (self.decls).extend(others.map(|(name, at)| figs.sibling_report(name, at, status)));
-        let (mut rows, mut sorts) = (ran.rows.into_iter(), Vec::new());
-        let mut record = None;
-        group.declares(&mut |tok, kind| {
-            let (kernel, (telescope, mut determined)) = rows.next().expect("its row");
-            if let KernelRef::Con(_) = kernel {
-                determined = to_the_last(determined);
-            }
-            let g = enter(
-                scope,
-                &mut self.table,
-                tok,
-                kind,
-                kernel,
-                telescope,
-                determined,
-            );
-            match (kind, kernel, record) {
-                (_, KernelRef::Sort(sort), _) => sorts.push(sort),
-                (_, KernelRef::Record(id), _) => record = Some((id, tok)),
-                // (messages name the function as written, `R.f`; `r.f` finds the entry by the record and the field's number)
-                (GlobalKind::Field { index, .. }, _, Some((id, of))) => {
-                    (self.table).rename(g, format!("{}.{}", tk.text(of), tk.text(tok)));
-                    self.table.fields.insert((id, index), g);
-                }
-                _ => {}
-            }
-            g
-        });
-        for sort in sorts {
-            self.table.tell_what_is_derived(scope, sort);
-        }
-    }
-
-    /// What is derived from a built-in data declaration, of which there is no text.
-    pub(super) fn derived_by_the_core(
-        &mut self,
-        data: DataId,
-    ) -> Result<Vec<crate::elab::derived::SortDerived>, String> {
-        use antt_tree::syntax::{Con, Decl, DeclId, DeclKind, Label, List, Origin, Tm};
-        let decl = self.globals.data(data).expect("admitted");
-        let name = decl.sorts[0].name.clone();
-        let own = |whole: &str| whole.rfind('.').map_or(0, |dot| dot + 1);
-        let prefix = decl.sorts[0].name[..own(&decl.sorts[0].name)].to_string();
-        let mut tree = antt_tree::Tree::default();
-        let ty = tree.add_tm(Tm::Blank, Default::default(), Default::default());
-        let label = |tree: &mut antt_tree::Tree, name: &str| Label {
-            name: tree.add_name(name),
-            at: Default::default(),
-        };
-        let levels = Vec::from_iter(decl.level_names.iter().map(|it| label(&mut tree, it)));
-        let levels = tree.add_list(levels);
-        let add = |tree: &mut antt_tree::Tree, name, kind| {
-            tree.add_decl(Decl {
-                name,
-                origin: Origin::Written,
-                kind,
-                private: false,
-                sealing: Default::default(),
-                levels,
-                bounds: List::EMPTY,
-                slots: 0,
+            .fold(Unadmitted::of(decls).with_stop(stopped), |u, m| {
+                u.or(m.unadmitted())
             })
-        };
-        let names = (decl.sorts.iter()).map(|it| label(&mut tree, &it.name[prefix.len()..]));
-        let names = Vec::from_iter(names);
-        if names.len() > 1 {
-            let members = tree.add_list((1..=names.len()).map(DeclId::new));
-            add(&mut tree, names[0], DeclKind::Mutual(members));
-        }
-        for (sort, name) in decl.sorts.iter().zip(names) {
-            let bare = |c: &u32| &decl.cons[*c as usize].name[own(&decl.cons[*c as usize].name)..];
-            let con = |c| Con {
-                name: label(&mut tree, bare(c)),
-                ty,
-            };
-            let cons = Vec::from_iter(sort.cons.iter().map(con));
-            let (params, cons) = (List::EMPTY, tree.add_list(cons));
-            add(&mut tree, name, DeclKind::Data { params, ty, cons });
-        }
-        let limits = self.globals.limits();
-        let mode = Mode {
-            ask: Ask::Derived(data.0),
-            allow_holes: false,
-            hovers: false,
-            asked: Default::default(),
-            advice: true,
-            probe: None,
-            steps: limits.max_steps,
-            bytes: limits.max_bytes,
-            floor: limits.stack.floor(),
-        };
-        let (group, tokens) = (nothing(), Default::default());
-        let prefix = std::mem::replace(&mut self.kernel_prefix, prefix);
-        self.globals.begin_group();
-        let made = self.run_the_core(Toks::new("", &tokens), (&group, &tree), &mode);
-        let door = std::mem::take(&mut self.door);
-        (0..=door.marks.len()).for_each(|_| _ = self.globals.end_group(made.stop.is_none()));
-        self.kernel_prefix = prefix;
-        match made.stop {
-            None => Ok(made.derived.into_iter().map(rows::old_derived).collect()),
-            Some(stop) => {
-                let why = door.said.last().map_or(stop.code(), |it| &it.message);
-                Err(format!("deriving definitions for `{name}` failed: {why}"))
+            .rejected()
+    }
+
+    /// The worse of the two verdicts; `NoModule` counts as the worst, `RejectedUser` as worse than
+    /// `RejectedElaboratorBug`, and then `OutOfMemory`, `OutOfStack`, `MemoryLimit`, `StepLimit`, `BodyNotHanded`, `AcceptedWithHoles`,
+    /// `AcceptedWithAxioms`, each as worse than the next.
+    pub fn and(self, other: Verdict) -> Verdict {
+        match (self, other) {
+            (Verdict::NoModule, _) | (_, Verdict::NoModule) => Verdict::NoModule,
+            (Verdict::RejectedUser, _) | (_, Verdict::RejectedUser) => Verdict::RejectedUser,
+            (Verdict::RejectedElaboratorBug, _) | (_, Verdict::RejectedElaboratorBug) => {
+                Verdict::RejectedElaboratorBug
             }
+            (Verdict::OutOfMemory, _) | (_, Verdict::OutOfMemory) => Verdict::OutOfMemory,
+            (Verdict::OutOfStack, _) | (_, Verdict::OutOfStack) => Verdict::OutOfStack,
+            (Verdict::MemoryLimit, _) | (_, Verdict::MemoryLimit) => Verdict::MemoryLimit,
+            (Verdict::StepLimit, _) | (_, Verdict::StepLimit) => Verdict::StepLimit,
+            (Verdict::BodyNotHanded, _) | (_, Verdict::BodyNotHanded) => Verdict::BodyNotHanded,
+            (Verdict::AcceptedWithHoles, _) | (_, Verdict::AcceptedWithHoles) => {
+                Verdict::AcceptedWithHoles
+            }
+            (Verdict::AcceptedWithAxioms, _) | (_, Verdict::AcceptedWithAxioms) => {
+                Verdict::AcceptedWithAxioms
+            }
+            (Verdict::Accepted, Verdict::Accepted) => Verdict::Accepted,
         }
     }
 
-    /// Reports the group and enters its names.
-    fn take(
-        &mut self,
-        tk: Toks<'_>,
-        scope: &mut GlobalTable,
-        (group, ask): (&Scoped, Ask),
-        mut ran: Ran,
-        enter: &mut Enter<'_>,
-    ) {
-        let members = members_of(group);
-        let whole =
-            ran.told.result.is_ok() && ran.told.goals.is_empty() && ran.told.unsolved.is_empty();
-        let a_block = matches!(group.kind, ScopedKind::Mutual(_));
-        match &members[0].kind {
-            _ if ask == Ask::Statement && ran.door.promised.is_empty() => {}
-            ScopedKind::Function { name, .. } if ask == Ask::Statement => {
-                let (kernel, (skeleton, determined)) = ran.rows.pop().expect("its row");
-                assert_eq!(
-                    kernel,
-                    KernelRef::Sealed(ran.door.promised[2].0),
-                    "the row is the promise's"
-                );
-                let (table, kind) = (&mut self.table, GlobalKind::Def);
-                let row = enter(scope, table, *name, kind, kernel, skeleton, determined);
-                let three = ran.door.promised.try_into().expect("three items");
-                self.close_the_promise(row, three);
-            }
-            _ if ask == Ask::UpToTheOpen => {
-                let (name, built, figs) = (group.declared_names()[0], ran.told, ran.figs);
-                self.fields_opened = ran.opened;
-                match built.result {
-                    Err(e) => self.reject(&figs, tk, name, e, built.goals, built.notes),
-                    Ok(_) if built.unsolved.is_empty() => {}
-                    Ok(_) => {
-                        let (goals, open) = (built.goals, built.unsolved);
-                        self.has_holes(&figs, tk, name, goals, open, built.notes, None);
-                    }
-                }
-            }
-            ScopedKind::Function { .. } if a_block => {
-                let specs = member_specs(&Vec::from_iter(members));
-                let (admitted, formers): (Vec<_>, Vec<_>) = ran.rows.into_iter().unzip();
-                let out = |(skeleton, determined)| MemberOut {
-                    skeleton,
-                    determined,
-                };
-                let mut built = telling::with(ran.told, formers.into_iter().map(out).collect());
-                let whose = |e| Owners::of(&specs, tk).of_the_error(e);
-                let failed = built.result.as_ref().err().map_or(0, whose);
-                self.info.append(&mut built.info);
-                self.filled.append(&mut built.filled);
-                // (each member that the kernel took reports what that took)
-                let from = self.decls.len();
-                let of_members = whole.then_some(ran.door.of_members);
-                if let Some(all) = &of_members {
-                    let figs = &mut ran.figs;
-                    figs.steps.kernel -= all.iter().map(|it| it.1.steps).sum::<u64>();
-                    figs.steps.largest_task.kernel = ran.door.of_the_first.largest;
-                    figs.pending.counters.kernel_micros -= all.iter().map(|it| it.2).sum::<u64>();
-                }
-                let e = ElaboratedFunctionGroup {
-                    specs,
-                    failed,
-                    figs: ran.figs,
-                    built,
-                    admitted,
-                };
-                self.finish_function_group(tk, scope, e, enter);
-                for (rep, it) in self.decls[from + 1..]
-                    .iter_mut()
-                    .zip(of_members.iter().flatten())
-                {
-                    let (took, micros) = (it.1, it.2);
-                    rep.take_assumed(Some(Assumed {
-                        took,
-                        micros,
-                        ..standing(KernelRef::Unadmitted)
-                    }));
-                }
-            }
-            ScopedKind::Function { .. }
-            | ScopedKind::Open {
-                defines: Some(_), ..
-            } => {
-                let outcome = Box::new(self.outcome(tk, group, ran));
-                let a_function = matches!(group.kind, ScopedKind::Function { .. });
-                let helped = (a_function && Probes::of(&[group]).at.is_empty()).then_some(group);
-                match &mut self.ahead.turn {
-                    ahead::Turn::OnAHand(_, left) => *left = Some(outcome),
-                    _ => self.help_and_commit(tk, scope, outcome, helped.filter(|_| !whole), enter),
-                }
-                self.tell_a_body_that_did_not_scope(tk, group);
-            }
-            ScopedKind::Open { names, .. } => {
-                let (mut built, item, figs) = (ran.told, names[0].name, ran.figs);
-                self.info.append(&mut built.info);
-                self.filled.append(&mut built.filled);
-                self.open_refused = false;
-                match built.result {
-                    Err(e) => {
-                        self.reject(&figs, tk, item, e, built.goals, built.notes);
-                        let last = self.decls.last();
-                        self.open_refused = last.is_some_and(|d| d.blame() == Blame::User);
-                    }
-                    Ok(_) => {
-                        if !built.goals.is_empty() {
-                            let (goals, notes) = (built.goals, built.notes);
-                            self.has_holes(&figs, tk, item, goals, Vec::new(), notes, None);
-                        }
-                        self.fields_opened = ran.opened;
-                    }
-                }
-            }
-            ScopedKind::Record(_) | ScopedKind::Data(_)
-                if (ran.rows.first()).is_some_and(|it| it.0 != KernelRef::Unadmitted) =>
-            {
-                self.take_a_type(tk, scope, group, ran, enter)
-            }
-            // (all of it is signature: with a hole it is not admitted, flag or no flag)
-            ScopedKind::Record(_) | ScopedKind::Data(_) => {
-                let (mut built, figs) = (ran.told, ran.figs);
-                self.info.append(&mut built.info);
-                self.filled.append(&mut built.filled);
-                let names = Vec::from_iter(members.iter().map(|m| m.declared_names()[0]));
-                let lies_in = |e: &ElabError| {
-                    (names.iter().rev().copied()).find(|d| tk.span(*d).start <= e.span.start)
-                };
-                let raised_in = |e: &ElabError| {
-                    members
-                        .iter()
-                        .position(|m| Some(m.ast.tree()) == e.made_in())
-                };
-                let whose = |e| raised_in(e).map(|k| names[k]).or_else(|| lies_in(e));
-                let lead = (built.result.as_ref().err().and_then(whose)).unwrap_or(names[0]);
-                let refused = built.result.is_err().then_some(Status::Rejected);
-                let told = match built.result {
-                    Err(e) => {
-                        self.reject(&figs, tk, lead, e, built.goals, built.notes);
-                        "refused"
-                    }
-                    Ok(_) => {
-                        let (goals, open) = (built.goals, built.unsolved);
-                        self.has_holes(&figs, tk, lead, goals, open, built.notes, None);
-                        "not admitted,"
-                    }
-                };
-                let status = refused.unwrap_or(self.decls.last().expect("just reported").status);
-                for name in names.into_iter().filter(|it| *it != lead) {
-                    let at = tk.span(name);
-                    let mut rep = figs.sibling_report(tk.text(name).to_string(), at, status);
-                    let lead = crate::names::shown(tk.text(lead));
-                    let see = format!("{told} with its `mutual` block: see `{lead}`");
-                    rep.note(Note::new(at, NoteKind::WithItsBlock, see));
-                    self.decls.push(rep);
-                }
-                groups::enter_unadmitted(group, scope, &mut self.table, enter);
-            }
-            ScopedKind::Mutual(_) | ScopedKind::Ruleset { .. } => unreachable!("not asked"),
+    /// §7.1's spelling.
+    pub fn name(self) -> &'static str {
+        match self {
+            Verdict::Accepted => "accepted",
+            Verdict::AcceptedWithAxioms => "accepted:with-axioms",
+            Verdict::AcceptedWithHoles => "accepted:with-holes",
+            Verdict::RejectedUser => "rejected:user",
+            Verdict::RejectedElaboratorBug => "rejected:elaborator-bug",
+            Verdict::OutOfMemory => "out-of-memory",
+            Verdict::OutOfStack => "out-of-stack",
+            Verdict::MemoryLimit => "memory-limit",
+            Verdict::StepLimit => "step-limit",
+            Verdict::BodyNotHanded => "body-not-handed",
+            Verdict::NoModule => "no-module",
+        }
+    }
+
+    /// Whether the tree checked — in full, over axioms, or with holed declarations standing in by their
+    /// signatures: `antt check`'s exit status 0.
+    pub fn builds(self) -> bool {
+        matches!(
+            self,
+            Verdict::Accepted | Verdict::AcceptedWithAxioms | Verdict::AcceptedWithHoles
+        )
+    }
+
+    pub fn is_rejected(self) -> bool {
+        matches!(self, Verdict::RejectedUser | Verdict::RejectedElaboratorBug)
+    }
+}
+
+/// Declarations with holes and the goals they leave (`antt report`'s `holes`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct HoleCounts {
+    pub declarations: usize,
+    pub goals: usize,
+}
+
+impl HoleCounts {
+    pub fn of(decls: &[DeclReport]) -> HoleCounts {
+        let holed = decls.iter().filter(|d| d.status == Status::HasHoles);
+        HoleCounts {
+            declarations: holed.clone().count(),
+            goals: holed.map(|d| d.goals.len()).sum(),
         }
     }
 }
 
-/// A name cut at each segment that antt made: what stands before it, the segment, and the rest.
-fn cuts(name: &str) -> impl Iterator<Item = (&str, names::Made<'_>, &str)> {
-    name.match_indices('.').filter_map(|(dot, _)| {
-        let (made, rest) = names::Made::at_the_start_of(&name[dot + 1..])?;
-        Some((&name[..dot], made, rest))
-    })
+/// Whether a module's checked file can hold this declaration: it is admitted; or it is an axiom; or, under `--allow-holes`, it stands in by
+/// its signature. A module gets a file only if all its declarations are such.
+pub(super) fn is_filed(d: &DeclReport, allow_holes: bool) -> bool {
+    d.status == Status::Admitted
+        || crate::incr::reuse::is_an_axiom(d)
+        || (allow_holes && crate::incr::reuse::stands_by_its_signature(d))
+}
+
+impl DeclReport {
+    /// Record what admission by its signature alone made of this (holed) declaration, if it ran: the
+    /// type check's cost, `assumed`, or the refusal; the kernel object to enter its name with.
+    pub(super) fn take_assumed(&mut self, assumed: Option<Assumed>) -> KernelRef {
+        let Some(a) = assumed else {
+            return KernelRef::Unadmitted;
+        };
+        // (added to what the runs that judged its probes took, if it has any: [`Elaborating::judge_the_probes`])
+        self.steps.kernel = self.steps.kernel.saturating_add(a.took.steps);
+        self.steps.largest_task.kernel = self.steps.largest_task.kernel.max(a.took.largest);
+        self.steps.toil.kernel = self.steps.toil.kernel.max(a.took.toil);
+        self.memory.and_the_kernels(&a.took);
+        self.counters.kernel_micros += a.micros;
+        self.assumed = a.kref != KernelRef::Unadmitted;
+        a.kref
+    }
+}
+
+#[cfg(test)]
+mod notes_in_two_forms_tests {
+    use super::{DeclReport, Note, NoteKind, Status};
+    use crate::span::Span;
+
+    /// Whatever way a report's notes come or change, the strings are the notes spelled, in the same order.
+    #[test]
+    fn the_strings_are_the_notes_spelled() {
+        let at = |start| Span {
+            start,
+            end: start + 1,
+        };
+        let kind = crate::report::DeclKind::Definition;
+        let mut d = DeclReport::new("f".into(), kind, at(0), Status::Rejected);
+        let spelled = |d: &DeclReport| d.noted.iter().map(Note::spelled).collect::<Vec<_>>();
+        d.note(Note::new(at(1), NoteKind::Tactic, "one"));
+        d.note_each([
+            Note::new(at(2), NoteKind::UnfoldingHelp, "two"),
+            Note::new(at(3), NoteKind::ImplicitBinders, "three"),
+        ]);
+        assert_eq!(
+            d.notes,
+            [
+                (at(1), "one".to_string()),
+                (at(2), "two".to_string()),
+                (at(3), "three".to_string())
+            ]
+        );
+        assert_eq!(d.notes, spelled(&d));
+        // the note of one kind is worded anew where it stands, and the others stay
+        d.says_instead(NoteKind::UnfoldingHelp, "two, said otherwise");
+        assert_eq!(d.notes[1], (at(2), "two, said otherwise".to_string()));
+        assert_eq!(d.noted[1].kind, NoteKind::UnfoldingHelp);
+        assert_eq!((d.notes.len(), &d.notes), (3, &spelled(&d)));
+        // without the goals: by the kind, whatever the words
+        let left = d.noted_without_goals();
+        assert_eq!(
+            left.iter().map(|n| n.kind).collect::<Vec<_>>(),
+            [NoteKind::Tactic, NoteKind::UnfoldingHelp]
+        );
+        let left: Vec<_> = left.iter().map(Note::spelled).collect();
+        assert_eq!(d.notes_without_goals(), left);
+    }
+}
+
+#[cfg(test)]
+mod decl_memory_tests {
+    use super::{DeclMemory, Took};
+
+    /// Two runs of one declaration, and the kernel's tasks of it, are merged figure by figure: the larger of each.
+    #[test]
+    fn each_figure_is_the_largest_that_was_seen() {
+        let mut m = DeclMemory {
+            elaboration_peak_bytes: 1,
+            kernel_peak_bytes: 20,
+            elaboration_peak_charged_bytes: 3,
+            kernel_peak_charged_bytes: 40,
+        };
+        m.and_that_of(DeclMemory {
+            elaboration_peak_bytes: 10,
+            kernel_peak_bytes: 2,
+            elaboration_peak_charged_bytes: 30,
+            kernel_peak_charged_bytes: 4,
+        });
+        let merged = DeclMemory {
+            elaboration_peak_bytes: 10,
+            kernel_peak_bytes: 20,
+            elaboration_peak_charged_bytes: 30,
+            kernel_peak_charged_bytes: 40,
+        };
+        assert_eq!(m, merged);
+        m.and_the_kernels(&Took {
+            peak: 21,
+            peak_charged: 39,
+            ..Took::default()
+        });
+        let with_the_kernels = DeclMemory {
+            kernel_peak_bytes: 21,
+            ..merged
+        };
+        assert_eq!(m, with_the_kernels);
+    }
 }

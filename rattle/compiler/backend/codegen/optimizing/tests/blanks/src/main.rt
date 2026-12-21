@@ -1,106 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks that an array of uninitialized elements takes no code.
+//! The words that a variant leaves unset are 0 in a short value, and may hold anything in a longer.
 
-mod variants;
-
-use base::{ItemId, Name};
+use base::ItemId;
 use layout::{ItemMap, Layouts};
 use limits::CompilationConfig;
 use mid::Inst;
-use mir::Operand::{Constant, Copy};
 use mir::{
-    BodyBuf, Entry, Function, Generics, IntTy, Intrinsic, List, PackedFunction, Place, Rvalue,
-    Statement, Term, TermBuf, Ty,
+    BodyBuf, Declaration, Entry, Function, Generics, IntTy, List, Operand, PackedFunction, Repr,
+    Rvalue, Statement, Term, TermBuf, Ty, TypeDefinition, VariantBuf,
 };
-use mir_library::{Bodies, Defined, Hint, Library, Source};
-use mir_optimizer::Budget;
-use pool::Pool;
-use rewritten::optimize;
 use to_mid::lower;
 use x64_backend::Signatures;
 
-const ROOM: Ty = Ty::Term(0);
+const WORD: Ty = Ty::Int(IntTy::U64);
 
-const ROW: Ty = Ty::Term(1);
-
-const ROW_LENGTH: u64 = 100;
-
-const MAIN: u64 = 1;
-
-fn main() {
-    let (repeated, listed) = ([Copy(1)], [Copy(1); ROW_LENGTH as usize]);
-    let repeat = Rvalue::Intrinsic(Intrinsic::Repeat(ROW), List::new(&repeated));
-    show("a repeat", storing(repeat));
-    show(
-        "fields",
-        storing(Rvalue::Construct(ROW, 0, List::new(&listed))),
-    );
-    variants::show(1);
-    variants::show(2);
-}
-
-fn show(name: &str, defined: Defined) {
-    let crates = vec![Bodies::new(vec![defined], Vec::new(), Vec::new())];
-    let library = Library::new(&crates, CompilationConfig::default());
-    let main = ItemId::from_bits(MAIN);
-    let optimized = optimize(main, &crates[0], &library, Budget::large(), &Pool::new(1));
-    let source = optimized.functions()[0].source.as_ref();
-    let function = source.expect("it has a body").function.get();
-
-    let items = ItemMap::new(CompilationConfig::default());
+pub fn show(words: usize) {
+    let (choice, packed) = (ItemId::root("choice"), empty());
+    let function = packed.get();
+    let mut variants = VariantBuf::new();
+    variants.push(&List::empty());
+    variants.push(&List::new(&[WORD; 2][..words]));
+    let mut items = ItemMap::new(CompilationConfig::default());
+    let definition = TypeDefinition {
+        generics: Generics {
+            parameter_count: 0,
+            terms: List::empty(),
+        },
+        variants: variants.as_list(),
+        repr: Repr::default(),
+        hides_niche: false,
+    };
+    items.insert(choice, &Declaration::Type(definition));
     let Ok(layouts) = Layouts::new(&function.generics, &mut &items) else {
         return;
     };
-    match lower(main, &function, &layouts, &Signatures::new()) {
-        Ok(lowered) => println!("{}: {} writes", name, writes(&lowered.graph.instructions)),
-        Err(_) => println!("{}: declined", name),
+    let main = ItemId::root("main");
+    if let Ok(lowered) = lower(main, &function, &layouts, &Signatures::new()) {
+        let lines = lowered.graph.instructions.iter();
+        let blank = lines.filter(|it| matches!(it, Inst::Havoc { .. })).count();
+        println!("a tag and {} words: {} left blank", words, blank);
     }
 }
 
-fn writes(instructions: &[Inst]) -> usize {
-    let mut count = 0;
-    for instruction in instructions {
-        if let Inst::Store { .. } | Inst::Copy { .. } = instruction {
-            count += 1;
-        }
-    }
-    count
-}
-
-/// Makes a row of the uninitialized value in local 1, and stores it through the parameter.
-fn storing(row: Rvalue<'_>) -> Defined {
+/// Makes the variant with no field, and returns which it is.
+fn empty() -> PackedFunction {
+    let (choice, tag) = (Ty::Term(0), Ty::Int(IntTy::U32));
     let mut terms = TermBuf::new();
-    terms.push(&Term::MaybeUninit(Ty::Int(IntTy::U64)));
-    terms.push(&Term::FixedArray(ROOM, ROW_LENGTH));
-
+    terms.push(&Term::Named(ItemId::root("choice"), List::empty()));
     let mut body = BodyBuf::new();
-    body.push(&Statement::Assign(1, Rvalue::Operand(Constant(ROOM, 0))));
-    body.push(&Statement::Assign(2, row));
-    let place = Place {
-        pointer: Copy(0),
-        ty: ROW,
-        projections: List::empty(),
-    };
-    body.push(&Statement::Store(place, Copy(2)));
-    body.push(&Statement::Return(Constant(Ty::Unit, 0)));
-
-    let function = PackedFunction::new(&Function {
+    let made = Rvalue::Construct(choice, 0, List::empty());
+    body.push(&Statement::Assign(0, made));
+    body.push(&Statement::Assign(1, Rvalue::VariantOf(Operand::Copy(0))));
+    body.push(&Statement::Return(Operand::Copy(1)));
+    PackedFunction::new(&Function {
         generics: Generics {
             parameter_count: 0,
             terms: terms.as_list(),
         },
-        parameters: List::new(&[Ty::RawPointer]),
-        result: Ty::Unit,
-        variables: List::new(&[ROOM, ROW]),
+        parameters: List::empty(),
+        result: tag,
+        variables: List::new(&[choice, tag]),
         entry: Entry::Start,
         body: body.as_body(),
-    });
-    Defined {
-        id: ItemId::from_bits(MAIN),
-        name: Name::new("main"),
-        header: None,
-        source: Some(Source::new(function, Hint::INLINE)),
-    }
+    })
 }

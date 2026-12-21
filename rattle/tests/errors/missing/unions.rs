@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: unions aren't supported yet
+ --> unions.rs:4:7
+  |
+4 | union Bits {
+  |       ^^^^
 
-union Bits {
-    whole: u16,
-}
+error: unions aren't supported yet
+ --> unions.rs:8:5
+  |
+8 | pub union Shown {
+  |     ^^^^^
 
-pub union Shown {
-    whole: u16,
-}
-
-fn main() {}
+found 2 errors

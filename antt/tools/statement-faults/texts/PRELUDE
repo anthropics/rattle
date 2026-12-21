@@ -1,38 +1,18 @@
--- What every text of this folder begins with: run.py puts it in front of each.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- A clause of variables only is never stated: `konst` gives its first argument as written.
+-- WATCH: konst
+-- FALSE: absurd
 
-data Bool : Type 0 where
-  true false : Bool
+abbrev konst : ℕ → ℕ → ℕ
+konst a b = a
 
-data Empty : Type 0 where
+reads-true : Eq ℕ (konst zero (suc zero)) zero
+reads-true = rfl
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+reads-false : Eq ℕ (konst zero (suc zero)) (suc zero)
+reads-false = rfl
 
-data F : ℕ → Type 0 where
-  mkF : (n : ℕ) → F n
-
-data Pair : Type 0 where
-  mk : ℕ → ℕ → Pair
-
-abbrev bt : Bool
-bt = true
-
-abbrev ign : {X : Type 0} → ℕ → X → X
-ign n x = x
-
-abbrev apF : (F zero → ℕ) → ℕ
-apF g = g (mkF zero)
-
-abbrev later : {A R : Type 0} → (A → R) → A → R
-later k a = k a
-
-abbrev Code : ℕ → Type 0
-Code zero = Unit
-Code (suc n) = Empty
-
-abbrev noconf : (n : ℕ) → Eq ℕ zero n → Code n
-noconf _ rfl = tt
+absurd : Eq ℕ zero (suc zero)
+absurd = reads-false

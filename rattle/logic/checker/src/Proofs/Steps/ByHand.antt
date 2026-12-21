@@ -1,372 +1,275 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A statement or an exchange that the author proves.
-mod ByHand {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleChecker.Goals {𝓁} use
-    CallClauses, HandGoals, Models, hand_clauses, no_such_call, slot_models, with_slots
-from RattleChecker.Invariant {𝓁} use
-    Always, Around, FlagsIn, Holds, IsSound, Safe, World, ahead, context_of, moment_of
-from RattleChecker.Lowering {𝓁} use hand_code, may_be_by_hand, with_statements
+-- A call.
+mod Calls {𝓁} where
+pub mod GhostCalls
+pub mod GhostDrops
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleChecker.Goals {𝓁} use StepGoals, clauses_of
+from RattleChecker.Invariant {𝓁} use IsSound, Keeps, World, context_of, moment_of
+from RattleChecker.Lowering {𝓁} use operand_of
 from RattleChecker.Meaning {𝓁} use
-    Carrying, HandGoal, HandLaw, Handed, Laws, Scene, atom_for, hand_cut, handed_in, handed_locals,
-    handed_out, kept_locals, lent_to_hand, lifetimes_of, slot_locals, with_frame, with_storages
-from RattleChecker.Places {𝓁} use binding_of
-from RattleChecker.Proofs.Invariant {𝓁} use flag_value
-from RattleChecker.Proofs.Invariant.Slots {𝓁} use AreAmong, giving_slots, taking_slots, value_in
-from RattleChecker.Proofs.Invariant.Snapshots {𝓁} use bound_listed
-from RattleChecker.Proofs.Paths.Ties {𝓁} use flags_kept
-from RattleChecker.Proofs.Regions {𝓁} use live_within
-from RattleChecker.Proofs.Soundness.Blocks {𝓁} use into_blocks
-from RattleChecker.Proofs.Steps.Calls {𝓁} use all_alive_means
-from RattleChecker.Proofs.Tests {𝓁} use
-    by_truth, for_listed, in_or_beyond, never_both, one_below, passed, same_number
-from RattleChecker.Rules {𝓁} use is_a_variable's
-from RattleChecker.Rules.Flags {𝓁} use may_test_flag
-from RattleChecker.Rules.Keyed use entries
-from RattleChecker.Rules.StepRules {𝓁} use
-    are_flags_kept, hand_rule, inputs_rule, is_assigned, is_kept, owner_of_flag
-from RattleChecker.Steps {𝓁} use State, Variable, by_hand
-from RattleChecker.Tables {𝓁} use HandInfo, Region, hand, hand_info
-from RattleChecker.Tests use Passes, for_every, is, nth, passes
-from RattleDescriptions.Mode {𝓁} use beyond
-from RattleLanguage.Options use is_some
+    BoundsHold, HasScratch, HasWordLocals, Laws, MeetsBounds, Scene, atom_for, concrete_for,
+    fixed_lifetimes, fixing, key_lifetime, known_lifetimes, lifetime_for, lifetime_of, lifetimes_of,
+    name_of, scheme_name, with_scratch, with_words
+from RattleChecker.Places {𝓁} use is_alive
+from RattleChecker.Proofs.Access {𝓁} use Sets, defining, pushing_all, sets_now
+from RattleChecker.Proofs.Invariant {𝓁} use holds_kept, keeps_spare, standing
+from RattleChecker.Proofs.Locking.Debts {𝓁} use account_here, laws_of, once_settled
+from RattleChecker.Proofs.Operators {𝓁} use mir_type_is
+from RattleChecker.Proofs.Regions {𝓁} use
+    address_local, alive_means, live_of, local_is, mir_is, position_means, scheme_name_is,
+    subtype_means, value_local, within_means
+from RattleChecker.Proofs.Tests {𝓁} use by_truth, never_both, region_is, same_number
+from RattleChecker.Rules {𝓁} use arguments_rule, fits_bounds, is_fixed
+from RattleChecker.Rules.StepRules {𝓁} use has_scratch, may_split
+from RattleChecker.Steps {𝓁} use Argument, State, Variable, call
+from RattleChecker.Tables {𝓁} use
+    CalleeInfo, Kind, LocalUse, ObjectCall, PointerUse, Region, Scheme, a_value, applied_to,
+    by_operator, on_vectors, call_rest, call_statement, callee, holds_unit, info, is_by_name,
+    is_subtype, is_the_unit, is_well_formed, is_within, mir_of_local, region_for, through_box,
+    through_object, through_pointer, to_copies, to_function, to_referent, to_static, to_table,
+    to_tag
+from RattleChecker.Tests use Passes, find, for_every
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use Formula
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model
-from RattleOwnership.Observations.Observing use observed
+from RattleLanguage.Value use Value
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, field_names
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Name {𝓁} use Subtype
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use or_else, unit_type
-from RattleSep.Statements.Control {𝓁} use
-    Activation, Executes, Position, Stack, about, before_body, before_join, executing,
-    execution_laws, settled, to_go_on, to_run
-from RattleSep.Statements.Rules {𝓁} use join_rule
-from RattleSep.Statements.Symbolic use Assigned, Typed, local_value
+from RattleOwnership.Values use non_null_type, unit_type
+from RattleSep.Statements.Control {𝓁} use Stack, about, advance, before_body, to_run
+from RattleSep.Statements.Symbolic use Assigned, Typed, local_type, type_in
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, assoc, assoc', first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    Hypotheses, Proof, by, exact, from, have, held, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Observing use observed_both, observed_mono, observed_twice
-from RattleTyping.Context {𝓁} use
-    activation, atoms_of, foperands, fvariables, going_by_names, going_on, with_atoms
-from RattleTyping.Context.Reserves {𝓁} use reserves, tally
-from RattleTyping.Holder {𝓁} use all_dead
-from RattleTyping.Loans {𝓁} use has_key
-from RattleTyping.Proofs.Loans {𝓁} use one_of
-from RattleTyping.Rules.Variables {𝓁} use by_unreachable
-from RattleTyping.Values {𝓁} use Later
-from native.Bool use eqb
-from std.Bool use false, not, true, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from RattleTyping.Context {𝓁} use Before, Context, Derivation, Past, Typing, with_atoms
+from RattleTyping.Holders.Part {𝓁} use around
+from RattleTyping.Loans {𝓁} use Key, has_key
+from RattleTyping.Rules.Calls {𝓁} use operand_models
+from native.Bool use eqb, leb, leb-eq-true_iff
+from std.Bool use cond, false, true, ◌||◌
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
-found_among : (few many : Assigned) (x : ℕ) (it : Typed)
-    → AreAmong few many
-    → local_value few x ≡ some it
-    → local_value many x ≡ some it
-found_among [] _ _ _ _ e = never_both (sym (ap is_some e)) refl
-found_among (y ∷ rest) many x it among e =
-    by_truth (eqb x y.0)
-      (λ b.
-        elim b as (λ _. Option Typed) [ true ↦ some y.1 | false ↦ local_value rest x ] ≡ some it
-        → local_value many x ≡ some it)
-      (λ is_it found. ap (local_value many) (same_number x y.0 is_it) ∙ among.0 ∙ found)
-      (λ _. found_among rest many x it among.1) e
-
-found_kept : (typed : ℕ → Typed) (kept : List ℕ) (x : ℕ)
-    → has_key kept x ≡ true
-    → local_value (kept_locals typed kept) x ≡ some (typed x)
-found_kept _ [] _ e = never_both refl e
-found_kept typed (y ∷ rest) x e =
-    let later = local_value (kept_locals typed rest) x in
-    by_truth (eqb x y)
-      (λ b.
-        (b || has_key rest x) ≡ true
-        → elim b as (λ _. Option Typed) [ true ↦ some (typed y) | false ↦ later ] ≡ some (typed x))
-      (λ is_it _. ap (λ z. some (typed z)) (sym (same_number x y is_it)))
-      (λ _. found_kept typed rest x) e
-
-abbrev typed_in : Assigned → ℕ → Typed
-typed_in A x = or_else {A = Typed} (unit_type, Value.unit) (local_value A x)
-
-is_typed_in : (A : Assigned) (x : ℕ) (it : Typed)
-    → local_value A x ≡ some it
-    → local_value A x ≡ some (typed_in A x)
-is_typed_in A x it e = e ∙ ap (λ o. some (or_else {A = Typed} (unit_type, Value.unit) o)) (sym e)
+from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {Z : Scene} (laws : Laws Z) where
-  abbrev AreApart : (extra : Hypotheses → Hypotheses) → Type (𝓁 + 1)
-  AreApart extra =
-      let parts = held (extra []) ∗ held Z.others in
-      (held (extra Z.others) ⊢ parts) × (parts ⊢ held (extra Z.others))
+  mod _ (atoms : Key → ℕ) where
+    pub all_alive_means : (s : State) (regions : List Region)
+        → Passes (for_every (is_alive Z.tables s) regions)
+        → (i : ℕ)
+        → (with_atoms (live_of (atom_for Z atoms) s.alive) Z.token).lifetime
+          ⊑ lifetimes_of Z atoms regions i
+    all_alive_means s [] _ _ = ⊑_static
+    all_alive_means s (region ∷ _) h zero = alive_means laws atoms s region h.0
+    all_alive_means s (_ ∷ rest) h (suc i) = all_alive_means s rest h.1 i
 
-  storages_apart : (frame : Option Formula) (all : List (Concrete × Pointer))
-      → AreApart λ others. with_storages all (with_frame frame others)
-  storages_apart none [] = (add_emp, second _)
-  storages_apart (some _) [] = (mono alone itself, mono (first _) itself)
-  storages_apart frame (_ ∷ rest) =
-      let later = storages_apart frame rest in
-      (mono itself later.0 ⨾ assoc' _ _ _, assoc _ _ _ ⨾ mono itself later.1)
+    pub bounds_mean : (regions : List Region) (bounds : List (ℕ × ℕ))
+        → Passes (
+            for_every
+              (λ (b : ℕ × ℕ). is_within Z.tables (region_for regions b.0) (region_for regions b.1))
+              bounds)
+        → BoundsHold (lifetime_for (lifetimes_of Z atoms regions)) bounds
+    bounds_mean regions [] _ = tt
+    bounds_mean regions (b ∷ rest) h =
+        let at_position = λ (position : ℕ). sym (position_means laws atoms regions position) in
+        (transport (λ i. at_position b.0 i ⊑ at_position b.1 i)
+            (within_means laws atoms (region_for regions b.0) (region_for regions b.1) h.0),
+          bounds_mean regions rest h.1)
 
-  both_held : (these those : Hypotheses) → held these ∗ held those ⊢ held (these ++ those)
-  both_held [] _ = second _
-  both_held (_ ∷ these) those = by do
-    from [ "these", "those" ]
-    have [ "these" ] [ "this", "these" ] itself
-    exact [ "this", "these", "those" ] (mono itself (both_held these those))
+    known_means : (key : Key)
+        → (leb key Z.tables.lifetime_count || has_key Z.tables.fixed_keys key) ≡ true
+        → lifetime_for (known_lifetimes Z) key ≡ key_lifetime Z atoms key
+    known_means zero = λ _.
+        ap (λ b. cond {A = Lifetime} b [] [ atom_for Z atoms 0 ])
+          (sym ((leb-eq-true_iff 0 Z.tables.lifetime_count).1 omega))
+    known_means (suc i) =
+        let key = suc i in
+        let own = Z.fixed_atoms key in
+        elim (leb key Z.tables.lifetime_count)
+          as (λ b.
+            (b || has_key Z.tables.fixed_keys key) ≡ true
+            → cond b (Z.parameters i) [ own ] ≡ cond b (Z.parameters i) [ atom_for Z atoms key ]) [
+              | true ↦ λ _. refl
+              | false ↦ λ e j. [ cond (sym e j) own (atoms key) ]
+            ]
 
-  mod _ (s : State) (around : Around) (W : World) (holds : Holds laws s around W) where
-    are_assigned : (kept : List ℕ)
-        → Passes (for_every (is_assigned Z.tables s) kept)
-        → AreAmong (kept_locals (typed_in W.assigned) kept) W.assigned
-    are_assigned [] _ = tt
-    are_assigned (x ∷ rest) (test, later) =
-        let owner = owner_of_flag Z.tables x in
-        let as_variable = is_a_variable's Z.tables s x in
-        let as_flag = may_test_flag Z.tables owner x s in
-        (elim (one_of (passes as_variable) (passes as_flag) test) [
-          | inl e ↦
-              let (is_there, is_real) = passed as_variable e in
-              is_typed_in W.assigned x _ ((holds x is_there).seat.local is_real)
-          | inr e ↦
-              let ((is_there, (_, is_its)), each_case) = passed as_flag e in
-              is_typed_in W.assigned x _
-                ((flag_value laws around W owner (holds owner is_there) x each_case).1 is_its)
-        ],
-          are_assigned rest later)
+    pub fixed_mean : (regions : List Region) (all : List (ℕ × Key))
+        → Passes (for_every (is_fixed Z.tables regions) all)
+        → (i : ℕ)
+        → fixing (fixed_lifetimes (known_lifetimes Z) all) (lifetimes_of Z atoms regions) i
+          ≡ lifetimes_of Z atoms regions i
+    fixed_mean _ [] _ _ = refl
+    fixed_mean regions (it ∷ rest) ((is_known, is_there), later) i =
+        let κ = lifetimes_of Z atoms regions in
+        let α = lifetime_for (known_lifetimes Z) it.1 in
+        by_truth (eqb (suc i) it.0)
+          (λ b. cond b α (fixing (fixed_lifetimes (known_lifetimes Z) rest) κ i) ≡ κ i)
+          (λ e.
+            known_means it.1 is_known
+            ∙ ap (lifetime_of Z atoms) (
+                sym (
+                  ap (region_for regions) (same_number (suc i) it.0 e)
+                  ∙ region_is (region_for regions it.0) [ it.1 ] is_there)))
+          λ _. fixed_mean regions rest later i
 
-    only_kept : (kept : List ℕ)
-        → let A = kept_locals (typed_in W.assigned) kept in
-          AreAmong A W.assigned
-          → Passes (for_every (is_kept Z.tables kept) (entries s.variables))
-          → Holds laws s around (record W { assigned = A })
-    only_kept kept among test x is_there =
-        let typed = typed_in W.assigned in
-        let A = kept_locals typed kept in
-        let b = binding_of s.variables x in
-        let it = holds x is_there in
-        let (its_local, each_case) =
-          for_listed (is_kept Z.tables kept) (entries s.variables) (x, b) test
-            (bound_listed s.variables x is_there) in
-        let unchanged = λ (y : ℕ) (e : has_key kept y ≡ true).
-          found_kept typed kept y e
-          ∙ sym (found_among A W.assigned y (typed y) among (found_kept typed kept y e)) in
-        let still =
-          flags_kept (FlagsIn Z.tables W.assigned x) (FlagsIn Z.tables A x)
-            (λ y. is (has_key kept y)) (λ flag e h is_its. unchanged flag.0 e ∙ h is_its)
-            it.seat.case it.seat.damage
-            (for_listed (are_flags_kept Z.tables kept) b.cases it.seat.case each_case
-              it.seat.listed)
-            it.seat.flags it.seat.ties in
-        record {
-          seat = record {
-            value = it.seat.value;
-            case = it.seat.case;
-            listed = it.seat.listed;
-            local = λ e.
-                unchanged x (ap (λ c. not c || has_key kept x) (sym e) ∙ its_local)
-                ∙ it.seat.local e;
-            flags = still.0;
-            damage = it.seat.damage;
-            ties = still.1;
-          };
-          loans = it.loans;
-          fits = it.fits;
-          within = it.within;
-          is = it.is;
-        }
+    pub meets_bounds : (regions : List Region) (f : CalleeInfo)
+        → Passes (fits_bounds Z.tables f regions)
+        → MeetsBounds Z f (lifetimes_of Z atoms regions)
+    meets_bounds regions f h =
+        (bounds_mean regions f.bounds h.0, λ j i. fixed_mean regions f.fixed h.1 i j)
 
-  mod _ (it : HandInfo) (clauses : CallClauses) (h : Handed Z) (frame : Assertion) (rest : Mir.Body)
-      (stack : Stack) where
-    running_hand : (code : Option Mir.Statement) (following : Option (List Mir.Statement)) (n : ℕ)
-        → may_be_by_hand code ≡ true
-        → HandGoal Z it clauses h code following
-        → ((later : ℕ) (new : Model) (values : Variable → Value)
-            → Carrying Z it clauses h frame
-                (handed_out Z it clauses h new values)
-                (handed_locals Z it clauses h it.outputs values)
-                (ahead later to_go_on (before_body rest stack)))
-        → Carrying Z it clauses h frame
-            (handed_in Z it clauses h)
-            (handed_locals Z it clauses h it.inputs h.values)
-            (ahead n to_go_on (before_body (hand_code code following rest) stack))
-    running_hand none _ n _ proof next = do
-      update [ "alive", "slots" ] [ "alive", "slots" ] proof.steps
-      new ← obtain "slots" itself
-      going_by_names
-          (subst
-            (λ A.
-              Carrying Z it clauses h frame (handed_out Z it clauses h new h.values) A
-                (ahead n to_go_on (before_body rest stack)))
-            proof.same_locals (next n new h.values))
-          itself
-    running_hand (some statement) (some others) n works proof next =
-        let P = held (handed_in Z it clauses h) ∗ held (lent_to_hand Z it clauses h frame) in
-        let whole = (proof frame rest stack (record { proof = next 31 })).it in
-        let outside = before_body (with_statements others rest) stack in
-        record {
-          it = record {
-            it = λ begun l knows.
-                into_blocks (activation Z.typing) P l statement outside works
-                  (whole.it begun l knows) n;
-          };
-        }
-    running_hand (some statement) none n works proof next =
-        let A = handed_locals Z it clauses h it.inputs h.values in
-        let its_cut = hand_cut Z it clauses h frame in
-        let X = activation Z.typing in
-        let outside = before_body rest stack in
-        let P = held (handed_in Z it clauses h) ∗ held (lent_to_hand Z it clauses h frame) in
-        let whole : Executes X P A (about (to_run statement) outside) =
-          join_rule its_cut
-            ((execution_laws X).weaken _ _
-              (A, settled (to_run statement) (before_join its_cut outside))
-              (both_held (handed_in Z it clauses h) (lent_to_hand Z it clauses h frame))
-              (proof frame outside).it)
-            λ g. (next 31 g.0 g.1).it in
-        record {
-          it = record {
-            it = λ begun l knows.
-                into_blocks X P l statement outside works (whole.it begun l knows) n;
-          };
-        }
+    pub schemes_mean : (regions : List Region) (all : List Scheme)
+        → map (name_of Z atoms) (map (applied_to regions) all)
+          ≡ map (scheme_name Z.types (lifetimes_of Z atoms regions)) all
+    schemes_mean regions [] = refl
+    schemes_mean regions (it ∷ rest) =
+        λ i. sym (scheme_name_is laws atoms regions it) i ∷ schemes_mean regions rest i
 
-  with_fewer_locals : {X : Activation} {Δ : Hypotheses} {position : Position} (few many : Assigned)
-      → AreAmong few many
-      → Proof (executing X) Δ (few, position)
-      → Proof (executing X) Δ (many, position)
-  with_fewer_locals few many among h = record {
-    it = record {
-      it = λ begun l knows.
-          h.it.it begun l
-            (record { each = λ x a found. knows.each x a (found_among few many x a among found) });
-    };
-  }
+  pub as_a_call :
+      {X : Typing} {Γ : Context} {A : Assigned} {rest : Mir.Body} {s : Stack} {x : ℕ}
+      (name : Mir.FunctionRef) (sources : List Mir.Operand) (how : Option PointerUse)
+      → is_by_name how ≡ true
+      → (Passes (is_well_formed how x name sources) × HasScratch X.frame how
+          → ((words : Value × Value) → A ≡ with_scratch how words A)
+          → Before X Γ A
+              (call_statement how x name sources)
+              (before_body (call_rest how x sources rest) s))
+      → Before X Γ A (Mir.call x name sources) (before_body rest s)
+  as_a_call _ _ none _ proof = proof (tt, tt) λ _. refl
+  as_a_call _ _ (some _) e _ = never_both refl e
 
-  hand_is_sound :
-      (it : HandInfo) (clauses : CallClauses) (regions : List Region) (s : State) (around : Around)
-      (Next : Ends → Models → Type 𝓁) (rest : Mir.Body) (stack : Stack)
-      → ((h : Handed Z) → HandGoal Z it clauses h it.code it.following)
-      → Passes (hand_rule Z.tables it regions s).test
-      → ((n : ℕ)
-          → Safe laws
-              (hand_rule Z.tables it regions s).after
-              around Next
-              (ahead n to_go_on (before_body rest stack)))
-      → (n : ℕ)
-      → Safe laws s around
-          (λ π all. HandGoals it clauses π all (Next π))
-          (ahead n to_go_on (before_body (hand_code it.code it.following rest) stack))
-  hand_is_sound it clauses regions s around Next rest stack proof
-        (all_last, (may_take, (are_set, (are_kept, (may_give, works))))) next n W holds goal =
-      let κ = lifetimes_of Z W.atoms regions in
-      let Γ = context_of Z s around W [] in
-      let between = (inputs_rule Z.tables regions it.inputs s).after in
-      let taken = taking_slots laws around W.atoms regions it.inputs s W holds may_take in
-      let V : World = record W { variables = taken.variables } in
-      let kept = kept_locals (typed_in W.assigned) it.kept in
-      let among = are_assigned between around V taken.holds it.kept are_set in
-      let inputs : Later = λ π. slot_models it.inputs (W.models π) in
-      let values = value_in laws around W.atoms regions W.assigned in
-      record {
-        it = λ ended.
-            with_fewer_locals (slot_locals Z κ around.slots values it.inputs kept) W.assigned
-              (taken.locals kept among)
-              do
-                let E = atoms_of Γ ended
-                update [ "tools", "variables" ] [ "tools", "variables", "slots" ] (taken.steps E)
-                m ← obtain "slots" itself
-                let Known = λ (π : Ends). W.Facts π × (inputs π ≡ m)
-                let h : Handed Z = record {
-                  lifetimes = κ;
-                  token = with_atoms Γ.live Γ.token;
-                  lasts = all_alive_means laws W.atoms s regions all_last;
-                  lasts_the_call = (live_within (atom_for Z W.atoms) s.alive Z.token).0;
-                  addresses = around.slots;
-                  values = values;
-                  models = m;
-                  other_locals = typed_in W.assigned;
-                }
-                have [ "slots" ] [ "slots", "models" ] itself
-                have [ "facts", "models" ] [ "facts", "requires" ] (
-                    observed_both W.Facts (λ π. inputs π ≡ m)
-                    ⨾ observed_twice Known
-                    ⨾ mono itself (
-                        observed_mono {P = Known} {Q = λ π. clauses.Requires π m}
-                          λ π facts. subst (clauses.Requires π) facts.1 (goal π facts.0).0))
-                have [ "requires", "slots" ] [ "slots" ] itself
-                have [ "tools" ] [ "alive", "dead" ] itself
-                have [ "others" ] [ "storages", "others" ]
-                    (storages_apart (moment_of Z s around W []).frame around.storages).0
-                have [ "dead", "variables", "operands", "facts", "reserves", "storages" ]
-                    [ "frame" ] itself
-                let frame =
-                    all_dead ended
-                    ∗ mean (fvariables E taken.variables)
-                    ∗ mean (foperands [])
-                    ∗ observed Known
-                    ∗ reserves Γ.most_guards Γ.live Γ.token (tally Γ.guards)
-                    ∗ held (
-                        with_storages around.storages
-                          (with_frame (moment_of Z s around W []).frame []))
-                going_by_names
-                    (running_hand it clauses h frame rest stack it.code it.following n works
-                      (proof h)
-                      λ later new returned. do
-                        let given =
-                            giving_slots laws around W.atoms regions returned it.outputs new between
-                              (record V { assigned = kept })
-                              (only_kept between around V taken.holds it.kept among are_kept)
-                              may_give
-                        let after : World = record W {
-                          variables = given.variables;
-                          Facts = λ π. Known π × clauses.Ensures π m new;
-                          models = λ π. with_slots it.outputs new (W.models π);
-                          assigned = slot_locals Z κ around.slots returned it.outputs kept;
-                        }
-                        have [ "frame" ]
-                            [ "dead", "variables", "operands", "facts", "reserves", "storages" ]
-                            itself
-                        have [ "slots" ] [ "ensures", "slots" ] itself
-                        update [ "slots", "variables" ] [ "variables" ] (given.steps E)
-                        have [ "facts", "ensures" ] [ "facts" ]
-                            (observed_both Known λ π. clauses.Ensures π m new)
-                        have [ "alive", "dead" ] [ "tools" ] itself
-                        have [ "storages", "others" ] [ "others" ]
-                            (storages_apart (moment_of Z s around W []).frame around.storages).1
-                        going_on
-                            (next later after given.holds λ π facts.
-                              (goal π facts.0.0).1 new
-                                (subst (λ old. clauses.Ensures π old new) (sym facts.0.1) facts.1))
-                            ended itself)
-                    itself;
-      }
+  pub with_no_scratch : {X : Typing} {Γ : Context} {A later : Assigned} {it : ℕ × Typed} (s : Stack)
+      → A ≡ later
+      → Past X Γ (it ∷ A) s
+      → Past X Γ (it ∷ later) s
+  with_no_scratch {X} {Γ} {it} s e proof = subst (λ A. Past X Γ (it ∷ A) s) e proof
 
-  pub by_hand_is_sound : (k : ℕ) (regions : List Region) → IsSound laws (by_hand k regions)
-  by_hand_is_sound k regions s around Next rest stack test next n W holds goal =
-      let it = hand Z.tables k in
-      let clauses = hand_clauses Z.claims k in
-      let stated : Always W (λ π all. HandGoals it clauses π all (Next π)) = λ π facts.
-        subst
-          (λ all. HandGoals (nth (hand_info none [] [] []) all k) clauses π (W.models π) (Next π))
-          laws.same_hands.0 (goal π facts) in
-      elim (in_or_beyond no_such_call Z.claims.hands k) [
-        | inl h ↦
-            hand_is_sound it clauses regions s around Next rest stack
-              (one_below _ (HandLaw Z) laws.hands k h) test next n W holds stated
-        | inr beyond ↦ by_unreachable λ π facts.
-            subst (λ (c : CallClauses). c.Requires π (slot_models it.inputs (W.models π)))
-              (sym beyond.1) (stated π facts).0
-      ]
+  unit_local :
+      (x : ℕ) → Passes (holds_unit Z.tables x) → local_type Z.typing.frame x ≡ some unit_type
+  unit_local x h = local_is laws x h.0 ∙ by_use (find Z.tables.locals x) h.1
+    where
+      by_type : (ty : Mir.Ty) → is_the_unit ty ≡ true → type_in Z.typing.frame ty ≡ some unit_type
+      by_type Mir.Ty.unit _ = refl
+      by_type _ e = never_both refl e
+
+      by_use : (u : LocalUse)
+          → elim u [ a_value type ↦ is_the_unit (info Z.tables type).mir | _ ↦ false ] ≡ true
+          → type_in Z.typing.frame (mir_of_local Z.tables u) ≡ some unit_type
+      by_use (a_value type) e = by_type (info Z.tables type).mir e
+      by_use _ e = never_both refl e
+
+  split_means : (s : State) (it : ObjectCall)
+      → Passes (may_split Z.tables s it)
+      → HasWordLocals Z.typing.frame it
+        × ((words : Value × Value) (A : Assigned) → Keeps Z s A (with_words it words A))
+  split_means s it (typed, spare) = (((address_local laws it.cursor typed.0).0,
+        (address_local laws it.table typed.1).0),
+      λ words A.
+        keeps_spare laws s A ((it.cursor, (non_null_type, words.0)) ∷ A) it.table
+          (non_null_type, words.1)
+          (keeps_spare laws s A A it.cursor (non_null_type, words.0) (λ _ _. refl) spare.0) spare.1)
+
+  pub scratch_means : (s : State) (how : Option PointerUse)
+      → Passes (has_scratch Z.tables s how)
+      → HasScratch Z.typing.frame how
+        × ((words : Value × Value) (A : Assigned) → Keeps Z s A (with_scratch how words A))
+  scratch_means s (some (through_object it)) test = split_means s it test
+  scratch_means s (some (through_box it unit _)) (test, (typed, spare)) =
+      let split = split_means s it test in
+      ((split.0, unit_local unit typed),
+        λ words A.
+          keeps_spare laws s A (with_words it words A) unit (unit_type, Value.unit)
+            (split.1 words A) spare)
+  scratch_means _ (some (to_referent type ty)) (named, same) =
+      ((concrete_for Z.types type,
+          ap (type_in Z.typing.frame) (sym (mir_type_is _ ty same)) ∙ mir_is laws type type named),
+        λ _ _ _ _. refl)
+  scratch_means _ (some (to_copies local type ty)) (named, (same, holds)) =
+      (ap (type_in Z.typing.frame) (sym (mir_type_is _ ty same))
+        ∙ mir_is laws type type named
+        ∙ sym (value_local laws local type holds).0,
+        λ _ _ _ _. refl)
+  scratch_means _ _ _ = (tt, λ _ _ _ _. refl)
+
+  pub call_stands :
+      (how : Option PointerUse) (x : ℕ) (name : Mir.FunctionRef) (sources : List Mir.Operand)
+      (stack : Stack)
+      → let position = about (to_run (call_statement how x name sources)) stack in
+        advance position ≡ position
+  call_stands none _ _ _ _ = refl
+  call_stands (some to_function) _ _ _ _ = refl
+  call_stands (some (to_static _)) _ _ _ _ = refl
+  call_stands (some (by_operator _ _)) _ _ _ _ = refl
+  call_stands (some (on_vectors _)) _ _ _ _ = refl
+  call_stands (some (to_referent _ _)) _ _ _ _ = refl
+  call_stands (some (to_copies _ _ _)) _ _ _ _ = refl
+  call_stands (some to_table) _ _ _ _ = refl
+  call_stands (some (to_tag _)) _ _ _ _ = refl
+  call_stands (some (through_object _)) _ _ _ _ = refl
+  call_stands (some (through_box _ _ _)) _ _ _ _ = refl
+  call_stands (some through_pointer) _ _ [] _ = refl
+  call_stands (some through_pointer) _ _ (_ ∷ _) _ = refl
+
+  pub call_is_sound :
+      (x : Variable) (it : Kind) (f : ℕ) (regions : List Region) (arguments : List Argument)
+      → IsSound laws (call x it f regions arguments)
+  call_is_sound x it f regions arguments s around Next rest stack (test,
+          ((is_by_value, ((alive, (bounds, is_subtype)), (has_them, (is_written, is_free)))),
+          is_its))
+        next n =
+      once_settled laws s around
+        (λ C π all. StepGoals C (call x it f regions arguments) π all (Next π)) has_them.0
+        λ account W is_settled holds goal.
+          let called = callee Z.tables f in
+          let clauses = clauses_of Z.claims account f in
+          let wanted = map (applied_to regions) called.parameters in
+          let now = (arguments_rule Z.tables arguments wanted s).after in
+          let κ = lifetimes_of Z W.atoms regions in
+          let T = scheme_name Z.types κ called.result in
+          let c = concrete_for Z.types called.result.type in
+          let same : c ≡ concrete_for Z.types it.type = ap (concrete_for Z.types) is_subtype.0 in
+          let scratch = scratch_means now called.pointer_use is_free in
+          let later =
+            before_body (call_rest called.pointer_use x (map operand_of arguments) rest) stack in
+          let position =
+            about
+              (to_run (call_statement called.pointer_use x called.name (map operand_of arguments)))
+              later in
+          standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n
+            position (call_stands called.pointer_use x called.name (map operand_of arguments) later)
+            (pushing_all laws around W position arguments wanted s holds test
+              λ all remaining evaluated.
+                let V : World = record W { variables = remaining.variables } in
+                (laws_of laws account f).0 κ (moment_of Z now around V all) W.assigned rest stack x
+                  (map operand_of arguments) is_by_value (is_written, scratch.0)
+                  (all_alive_means W.atoms now regions alive)
+                  (meets_bounds W.atoms regions called bounds)
+                  (evaluated.types
+                    ∙ ap field_names (schemes_mean W.atoms regions called.parameters))
+                  ((value_local laws x it.type is_its).0 ∙ ap some (sym same)) evaluated.found
+                  (λ π facts. subst (clauses.Requires π) (evaluated.models π) (goal π facts).0)
+                  (account_here laws now around V remaining.holds account has_them.1 is_settled)
+                  λ words z.
+                    let A = with_scratch called.pointer_use words W.assigned in
+                    defining laws now around
+                      (record V {
+                        assigned = A;
+                        Facts = λ π. W.Facts π × clauses.Ensures π (operand_models all π) z.1;
+                      })
+                      x it T z.0 (λ _. z.1) ((x, (c, z.0)) ∷ A) Next _
+                      (holds_kept laws now around V A (scratch.1 words W.assigned) remaining.holds)
+                      is_its
+                      (subst (λ U. Subtype U (name_of Z W.atoms it))
+                        (sym (scheme_name_is laws W.atoms regions called.result))
+                        (subtype_means laws W.atoms (applied_to regions called.result) it
+                          is_subtype))
+                      (subst (λ d. Sets x (d, z.0) A ((x, (c, z.0)) ∷ A)) same
+                        (sets_now x (c, z.0) A))
+                      (λ π facts.
+                        (goal π facts.0).1 z.1
+                          (subst (λ m. clauses.Ensures π m z.1) (sym (evaluated.models π)) facts.1))
+                      (next 31))

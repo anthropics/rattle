@@ -1,4 +1,4 @@
-//===-- TargetLowering.cpp - Implement the TargetLowering class -----------===//
+//===-- X86ISelLowering.cpp - X86 DAG Lowering Implementation -------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -7,575 +7,530 @@
 //===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-//! Operators on integers that take several operations. Each is a short program over its operands.
+//! The operators on floats.
 
 ghost { from Rattle.flat.specs.Adding use Appends, Has, ideal };
-ghost {
-  from Rattle.flat.specs.Internal.Composed use
-    AreAllWords, AreHeld, DoesStep, Exchanges, OnIntegers, RunsSteps, TurnsBytes, absolute_for,
-    are_in_order, bits_turned, bytes_turned, condition_for, for_either, for_signed, for_unsigned,
-    in_order, is_extreme, low_groups, program_for, reads_below, type_at, word_for
-};
 ghost { from Rattle.flat.specs.Internal.Existing use GivesExisting, IsIndexed, ValueExists };
-ghost { from Rattle.flat.specs.Internal.Fine use AreFine, AreWords, IsSide, IsWidth, Makes };
+ghost { from Rattle.flat.specs.Internal.Fine use AreFine, IsAlu, IsSide, IsWide, Makes };
 ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
-ghost { from Rattle.flat.specs.Internal.Holding use IsBacked, StaysListedWith, ValuesExist };
-ghost { from Rattle.flat.specs.Internal.Scalars use Calculates, Grows, IsWordType };
-ghost { from Rattle.flat.specs.Internal.Types use HasWidth };
+ghost { from Rattle.flat.specs.Internal.Holding use DatumExists, IsBacked, StaysListedWith };
+ghost { from Rattle.flat.specs.Internal.Operating use WritesBinary, WritesMulAdd, datum };
+ghost { from Rattle.flat.specs.Internal.Operating.Clamping use GivesLarge, PicksFloat };
+ghost {
+  from Rattle.flat.specs.Internal.Operating.Floats use
+    CopiesSign, Divides, HasInverse, IsFunction, Masks, Rounds, almost_half, canonical_nan
+};
+ghost {
+  from Rattle.flat.specs.Internal.Scalars use
+    Calculates, FromLarge, Grows, IsArithmetic, OnBits, OnFloat, OnFloats, ToLarge, is_comparison,
+    is_test, sign_bit, two_to_the_63
+};
+ghost { from Rattle.flat.specs.Internal.Types use HasWidth, is_float };
 ghost { from Rattle.flat_ir.types use Kind };
-ghost { from Rattle.std.specs.Collections.Hashed use referent as option_copied };
+ghost {
+  from Rattle.mir.types use
+    operator-BinaryOp as BinaryOp, operator-Mode as Mode, operator-UnaryOp as UnaryOp
+};
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
 
-use super::counts::count;
-use super::{in_mode, on_words};
 use crate::builder::Builder;
-use crate::data::{Form, Lowerer, Type};
-use crate::fold;
-use crate::fold::arithmetic::{alu, shift_by};
-use crate::fold::bytes::compare;
-use crate::fold::selects::choose;
-use At::{Bits, Byte, Own, Wide};
-use Number::{Largest, LastBit, Least, One, Ones, Zero};
-use Step::{Apply, Constant, Exchange, High, Turn, Wrap};
+use crate::data::{Datum, Lowerer, Type};
+use crate::fold::arithmetic::{alu, shift, shift_by};
+use crate::fold::bytes::{compare, to_float, to_word};
+use crate::scalars::clamping::pick;
+use crate::scalars::comparing::{are_equal, differ, is_below};
+use crate::{calls, fold};
 use flat_ir::*;
-use mir::BinaryOp::{Add, BitAnd, BitOr, BitXor, Gt, Lt, Max, Min, Mul, Ne, Shl, Shr, Sub};
-use mir::Mode::{Saturating, Strict, Wrapping};
-use mir::{BinaryOp, Mode};
+use mir::{BinaryOp, Rounding, UnaryOp};
+use object::{Runtime, Symbol};
 
-/// The type at which a step works, given the operator's.
-#[derive(Clone, Copy)]
-pub enum At {
-    Own,
-    /// The unsigned type of the same size.
-    Bits,
-    /// The type of 64 bits with the same sign.
-    Wide,
-    Byte,
-}
+// These are x86's opcodes.
+const SQUARE_ROOT: u8 = 0x51;
 
-/// A number that depends on the operator's type alone.
-#[derive(Clone, Copy)]
-pub enum Number {
-    Zero,
-    One,
-    /// It has every bit set.
-    Ones,
-    Largest,
-    Least,
-    /// The place of the highest bit.
-    LastBit,
-}
+const SUM: u8 = 0x58;
 
-/// It names earlier values by their places. The operands come first. A shift's count is a byte,
-/// and a test gives 0 or 1.
-#[derive(Clone, Copy)]
-pub enum Step {
-    Constant(Number),
-    Wrap(At, u8),
-    Apply(BinaryOp, At, u8, u8),
-    /// Groups of this many bits change places in pairs, if the operator's type has a pair.
-    Exchange(u8, u8),
-    /// The bytes change their order.
-    Turn(u8),
-    /// The high word of the product of two words, as unsigned numbers.
-    High(u8, u8),
-}
+const PRODUCT: u8 = 0x59;
 
-const LEAST_OF_TWO: [Step; 1] = [Apply(Min(Strict), Own, 0, 1)];
+const OTHER_FORMAT: u8 = 0x5A;
 
-const GREATEST_OF_TWO: [Step; 1] = [Apply(Max(Strict), Own, 0, 1)];
+const DIFFERENCE: u8 = 0x5C;
 
-const NOT_BOTH: [Step; 3] = [
-    Apply(BitAnd, Own, 0, 1),
-    Constant(Ones),
-    Apply(Sub(Strict), Own, 3, 2),
-];
+const QUOTIENT: u8 = 0x5E;
 
-/// It adds no more than there is room for.
-const UNSIGNED_SUM: [Step; 4] = [
-    Constant(Largest),
-    Apply(Sub(Strict), Own, 2, 0),
-    Apply(Min(Strict), Own, 1, 3),
-    Apply(Add(Strict), Own, 0, 4),
-];
-
-const UNSIGNED_DIFFERENCE: [Step; 2] = [
-    Apply(Min(Strict), Own, 0, 1),
-    Apply(Sub(Strict), Own, 0, 2),
-];
-
-/// The sum overflows if its sign differs from both operands'. Then it gives way to the limit on
-/// the first operand's side.
-const SIGNED_SUM: [Step; 12] = [
-    Apply(Add(Wrapping), Own, 0, 1),
-    Apply(BitXor, Own, 2, 0),
-    Apply(BitXor, Own, 2, 1),
-    Apply(BitAnd, Own, 3, 4),
-    Constant(LastBit),
-    Apply(Shr(Strict), Own, 5, 6),
-    Apply(Shr(Strict), Own, 0, 6),
-    Constant(Largest),
-    Apply(BitXor, Own, 8, 9),
-    Apply(BitXor, Own, 2, 10),
-    Apply(BitAnd, Own, 11, 7),
-    Apply(BitXor, Own, 2, 12),
-];
-
-/// The difference overflows if the first operand's sign differs from its own and the second's.
-const SIGNED_DIFFERENCE: [Step; 12] = [
-    Apply(Sub(Wrapping), Own, 0, 1),
-    Apply(BitXor, Own, 0, 1),
-    Apply(BitXor, Own, 0, 2),
-    Apply(BitAnd, Own, 3, 4),
-    Constant(LastBit),
-    Apply(Shr(Strict), Own, 5, 6),
-    Apply(Shr(Strict), Own, 0, 6),
-    Constant(Largest),
-    Apply(BitXor, Own, 8, 9),
-    Apply(BitXor, Own, 2, 10),
-    Apply(BitAnd, Own, 11, 7),
-    Apply(BitXor, Own, 2, 12),
-];
-
-/// For at most 32 bits, the exact result fits in a word.
-const NARROW_SUM: [Step; 5] = [
-    Apply(Add(Strict), Wide, 0, 1),
-    Constant(Least),
-    Apply(Max(Strict), Wide, 2, 3),
-    Constant(Largest),
-    Apply(Min(Strict), Wide, 4, 5),
-];
-
-const NARROW_DIFFERENCE: [Step; 5] = [
-    Apply(Sub(Strict), Wide, 0, 1),
-    Constant(Least),
-    Apply(Max(Strict), Wide, 2, 3),
-    Constant(Largest),
-    Apply(Min(Strict), Wide, 4, 5),
-];
-
-const NARROW_PRODUCT: [Step; 5] = [
-    Apply(Mul(Strict), Wide, 0, 1),
-    Constant(Least),
-    Apply(Max(Strict), Wide, 2, 3),
-    Constant(Largest),
-    Apply(Min(Strict), Wide, 4, 5),
-];
-
-/// It sets every bit if the high word isn't zero.
-const UNSIGNED_PRODUCT: [Step; 6] = [
-    High(0, 1),
-    Apply(Mul(Wrapping), Own, 0, 1),
-    Constant(Zero),
-    Apply(Gt, Own, 2, 4),
-    Apply(Sub(Wrapping), Own, 4, 5),
-    Apply(BitOr, Own, 3, 6),
-];
-
-/// A negative operand makes the unsigned high word too large by the other one. The product fits
-/// if its high word only repeats the sign of the low one.
-const SIGNED_PRODUCT: [Step; 18] = [
-    High(0, 1),
-    Wrap(Own, 2),
-    Constant(LastBit),
-    Apply(Shr(Strict), Own, 0, 4),
-    Apply(BitAnd, Own, 1, 5),
-    Apply(Sub(Wrapping), Own, 3, 6),
-    Apply(Shr(Strict), Own, 1, 4),
-    Apply(BitAnd, Own, 0, 8),
-    Apply(Sub(Wrapping), Own, 7, 9),
-    Apply(Mul(Wrapping), Own, 0, 1),
-    Apply(Shr(Strict), Own, 11, 4),
-    Apply(Ne, Own, 10, 12),
-    Apply(Shr(Strict), Own, 10, 4),
-    Constant(Largest),
-    Apply(Sub(Wrapping), Own, 15, 14),
-    Apply(Sub(Wrapping), Own, 16, 11),
-    Apply(Mul(Wrapping), Own, 17, 13),
-    Apply(Add(Wrapping), Own, 11, 18),
-];
-
-const WRAPPING_LEFT: [Step; 4] = [
-    Wrap(Byte, 1),
-    Constant(LastBit),
-    Apply(BitAnd, Byte, 2, 3),
-    Apply(Shl(Strict), Own, 0, 4),
-];
-
-const WRAPPING_RIGHT: [Step; 4] = [
-    Wrap(Byte, 1),
-    Constant(LastBit),
-    Apply(BitAnd, Byte, 2, 3),
-    Apply(Shr(Strict), Own, 0, 4),
-];
-
-/// The bits that come round are shifted in two steps, since one of the whole width isn't allowed.
-const ROUND_TO_LEFT: [Step; 11] = [
-    Wrap(Bits, 0),
-    Wrap(Byte, 1),
-    Constant(LastBit),
-    Apply(BitAnd, Byte, 3, 4),
-    Apply(Sub(Strict), Byte, 4, 5),
-    Apply(Shl(Strict), Bits, 2, 5),
-    Constant(One),
-    Apply(Shr(Strict), Bits, 2, 8),
-    Apply(Shr(Strict), Bits, 9, 6),
-    Apply(BitOr, Bits, 10, 7),
-    Wrap(Own, 11),
-];
-
-const ROUND_TO_RIGHT: [Step; 11] = [
-    Wrap(Bits, 0),
-    Wrap(Byte, 1),
-    Constant(LastBit),
-    Apply(BitAnd, Byte, 3, 4),
-    Apply(Sub(Strict), Byte, 4, 5),
-    Apply(Shr(Strict), Bits, 2, 5),
-    Constant(One),
-    Apply(Shl(Strict), Bits, 2, 8),
-    Apply(Shl(Strict), Bits, 9, 6),
-    Apply(BitOr, Bits, 7, 10),
-    Wrap(Own, 11),
-];
-
-const WRAPPING_SIZE: [Step; 3] = [
-    Constant(Zero),
-    Apply(Sub(Wrapping), Own, 2, 0),
-    Apply(Max(Strict), Own, 0, 3),
-];
-
-/// The least value counts as the next one.
-const SATURATING_SIZE: [Step; 6] = [
-    Constant(Zero),
-    Constant(Largest),
-    Apply(Sub(Strict), Own, 2, 3),
-    Apply(Max(Strict), Own, 0, 4),
-    Apply(Sub(Strict), Own, 2, 5),
-    Apply(Max(Strict), Own, 5, 6),
-];
-
-const IN_ORDER: [Step; 3] = [
-    Apply(Gt, Own, 0, 1),
-    Apply(Lt, Own, 0, 1),
-    Apply(Sub(Wrapping), Wide, 2, 3),
-];
-
-const BYTES_TURNED: [Step; 2] = [Turn(0), Wrap(Own, 2)];
-
-const BITS_TURNED: [Step; 5] = [
-    Exchange(1, 0),
-    Exchange(2, 2),
-    Exchange(4, 3),
-    Turn(4),
-    Wrap(Own, 5),
-];
-
-#[total]
-pub fn program(operator: BinaryOp, ty: Type) -> Option<&'static [Step]>
-    ensures { option_copied result ≡ program_for operator ty }
-{
-    match ty.form {
-        Form::Signed => for_signed(operator, ty.size <= 4),
-        Form::Unsigned => for_unsigned(operator, ty.size <= 4),
-        _ => None,
-    }
-}
-
-#[total]
-fn for_signed(operator: BinaryOp, is_narrow: bool) -> Option<&'static [Step]>
-    ensures { option_copied result ≡ for_signed operator is_narrow }
-{
-    match operator {
-        Add(Saturating) => Some(if is_narrow { &NARROW_SUM } else { &SIGNED_SUM }),
-        Sub(Saturating) => Some(if is_narrow {
-            &NARROW_DIFFERENCE
-        } else {
-            &SIGNED_DIFFERENCE
-        }),
-        Mul(Saturating) => Some(if is_narrow {
-            &NARROW_PRODUCT
-        } else {
-            &SIGNED_PRODUCT
-        }),
-        _ => for_either(operator),
-    }
-}
-
-#[total]
-fn for_unsigned(operator: BinaryOp, is_narrow: bool) -> Option<&'static [Step]>
-    ensures { option_copied result ≡ for_unsigned operator is_narrow }
-{
-    match operator {
-        Add(Saturating) => Some(&UNSIGNED_SUM),
-        Sub(Saturating) => Some(&UNSIGNED_DIFFERENCE),
-        Mul(Saturating) => Some(if is_narrow {
-            &NARROW_PRODUCT
-        } else {
-            &UNSIGNED_PRODUCT
-        }),
-        _ => for_either(operator),
-    }
-}
-
-#[total]
-fn for_either(operator: BinaryOp) -> Option<&'static [Step]>
-    ensures { option_copied result ≡ for_either operator }
-{
-    match operator {
-        Min(Strict) => Some(&LEAST_OF_TWO),
-        Max(Strict) => Some(&GREATEST_OF_TWO),
-        BinaryOp::BitNand => Some(&NOT_BOTH),
-        Shl(Wrapping) => Some(&WRAPPING_LEFT),
-        Shr(Wrapping) => Some(&WRAPPING_RIGHT),
-        BinaryOp::RotateLeft => Some(&ROUND_TO_LEFT),
-        BinaryOp::RotateRight => Some(&ROUND_TO_RIGHT),
-        _ => None,
-    }
-}
-
-/// For a signed integer.
-#[total]
-pub fn absolute(mode: Mode) -> &'static [Step]
-    ensures { result.now ≡ absolute_for mode }
-{
-    match mode {
-        Saturating => &SATURATING_SIZE,
-        _ => &WRAPPING_SIZE,
-    }
-}
-
-/// It gives the word of -1, 0 or 1.
-#[total]
-pub fn ordering() -> &'static [Step]
-    ensures { result.now ≡ in_order }
-{
-    &IN_ORDER
-}
-
-#[total]
-pub fn swapping_bytes() -> &'static [Step]
-    ensures { result.now ≡ bytes_turned }
-{
-    &BYTES_TURNED
-}
-
-#[total]
-pub fn reversing_bits() -> &'static [Step]
-    ensures { result.now ≡ bits_turned }
-{
-    &BITS_TURNED
-}
-
-/// Runs a program on two operands.
-pub fn run(l: &mut Lowerer, ty: Type, steps: &[Step], left: Value, right: Value) -> Value
-    requires given { IsTrue (are_in_order 2 steps.now) }
-    requires exist { IsBacked l.old × ValueExists l.old.b left × ValueExists l.old.b right }
-    requires sized { HasWidth ty }
+pub fn binary(l: &mut Lowerer, operator: BinaryOp, width: u8, left: Value, right: Value) -> Value
+    requires { IsBacked l.old × ValueExists l.old.b left × ValueExists l.old.b right }
     ensures meaning {
         Has l.old.b left × Has l.old.b right
-        → Calculates l.old l.new result
-            (RunsSteps l.old.b l.new.b result ty steps.now [ left, right ] left)
+        → Calculates l.old l.new result (OnFloats l.old.b l.new.b result operator width left right)
     }
     ensures fine {
         AreFine l.old.b
-        → IsWordType ty × AreWords l.old.b left right
-        → Makes l.old.b l.new.b false result
+        → IsSide l.old.b true left × IsSide l.old.b true right × IsWide width
+        → Makes l.old.b l.new.b (not (is_comparison operator)) result
     }
     ensures supported { IsTrue l.new.is_supported → IsTrue l.old.is_supported }
     ensures exists { StaysListedWith l.old l.new result }
     ensures flows { KeepsFlow l.old.b l.new.b }
 {
-    let mut values = Vec::with_capacity(20);
-    values.push(left);
-    values.push(right);
-
-    let mut last = left;
-    for &next in steps {
-        last = step(l, ty, next, &values);
-        values.push(last);
-    }
-    last
-}
-
-fn step(l: &mut Lowerer, ty: Type, step: Step, values: &[Value]) -> Value
-    requires given { IsTrue (reads_below (length values.now) step) }
-    requires exist { IsBacked l.old × ValuesExist l.old values.now }
-    requires sized { HasWidth ty }
-    ensures meaning {
-        AreHeld l.old.b values.now
-        → Calculates l.old l.new result (DoesStep l.old.b l.new.b result ty step values.now)
-    }
-    ensures fine {
-        AreFine l.old.b
-        → IsWordType ty × AreAllWords l.old.b values.now
-        → Makes l.old.b l.new.b false result
-    }
-    ensures supported { IsTrue l.new.is_supported → IsTrue l.old.is_supported }
-    ensures exists { StaysListedWith l.old l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
-{
-    match step {
-        Constant(number) => fold::constant(&mut l.b, word_for(ty, number)),
-        Wrap(at, from) => in_mode(l, type_at(ty, at), Wrapping, values[from as usize]),
-        Apply(operator, at, left, right) => {
-            let (left, right) = (values[left as usize], values[right as usize]);
-            apply(l, operator, type_at(ty, at), left, right)
+    let b = &mut l.b;
+    match operator {
+        BinaryOp::Add(_) => arithmetic(b, SUM, width, left, right),
+        BinaryOp::Mul(_) => arithmetic(b, PRODUCT, width, left, right),
+        BinaryOp::Sub(_) => arithmetic(b, DIFFERENCE, width, left, right),
+        BinaryOp::Div(_) => quotient(b, width, left, right),
+        BinaryOp::Min(_) => {
+            let is_less = compare(b, ABOVE, width, left, right);
+            either(b, width, is_less, left, right)
         }
-        Exchange(bits, from) => exchange(&mut l.b, ty.width(), bits, values[from as usize]),
-        Turn(from) => turn(&mut l.b, ty.width(), values[from as usize]),
-        High(left, right) => high(&mut l.b, values[left as usize], values[right as usize]),
+        BinaryOp::Max(_) => {
+            let is_more = compare(b, ABOVE, width, right, left);
+            either(b, width, is_more, left, right)
+        }
+        BinaryOp::CopySign => copy_sign(b, width, left, right),
+        BinaryOp::Lt => is_below(b, false, width, left, right),
+        BinaryOp::Le => is_below(b, true, width, left, right),
+        BinaryOp::Gt => is_below(b, false, width, right, left),
+        BinaryOp::Ge => is_below(b, true, width, right, left),
+        BinaryOp::Eq => are_equal(b, width, left, right),
+        BinaryOp::Ne => differ(b, width, left, right),
+        _ => l.decline(),
     }
 }
 
-pub fn high(b: &mut Builder, left: Value, right: Value) -> Value
+/// By a power of two, it is the product with the inverse, which rounds the same number.
+fn quotient(b: &mut Builder, width: u8, left: Value, right: Value) -> Value
     requires { IsIndexed b.old × ValueExists b.old left × ValueExists b.old right }
-    ensures meaning { Appends b.old b.new (ideal Kind.MultiplyHigh 8 0 left right 0) result }
-    ensures fine { AreFine b.old → AreWords b.old left right → Makes b.old b.new false result }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    b.push(op(Kind::MultiplyHigh, 8, 0, 8, left, right))
-}
-
-fn apply(l: &mut Lowerer, operator: BinaryOp, ty: Type, left: Value, right: Value) -> Value
-    requires exist { IsBacked l.old × ValueExists l.old.b left × ValueExists l.old.b right }
-    requires sized { HasWidth ty }
-    ensures meaning {
-        Has l.old.b left × Has l.old.b right
-        → Calculates l.old l.new result (OnIntegers l.old.b l.new.b result ty operator left right)
-    }
-    ensures fine {
-        AreFine l.old.b
-        → IsWordType ty × AreWords l.old.b left right
-        → Makes l.old.b l.new.b false result
-    }
-    ensures supported { IsTrue l.new.is_supported → IsTrue l.old.is_supported }
-    ensures exists { StaysListedWith l.old l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
-{
-    match operator {
-        Min(Strict) => extreme(&mut l.b, operator, ty, left, right),
-        Max(Strict) => extreme(&mut l.b, operator, ty, left, right),
-        _ => on_words(l, operator, ty, left, right),
-    }
-}
-
-fn extreme(b: &mut Builder, operator: BinaryOp, ty: Type, left: Value, right: Value) -> Value
-    requires given { IsTrue (is_extreme operator) }
-    requires exist { IsIndexed b.old × ValueExists b.old left × ValueExists b.old right }
     ensures meaning {
         Has b.old left × Has b.old right
-        → Grows b.old b.new result × OnIntegers b.old b.new result ty operator left right
-    }
-    ensures fine { AreFine b.old → AreWords b.old left right → Makes b.old b.new false result }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let is_second = compare(b, condition_for(operator, ty.is_signed()), 8, left, right);
-    choose(b, is_second, right, left)
-}
-
-fn exchange(b: &mut Builder, width: u8, bits: u8, value: Value) -> Value
-    requires given { width ≤ 8 }
-    requires exist { IsIndexed b.old × ValueExists b.old value }
-    ensures meaning {
-        Has b.old value → Grows b.old b.new result × Exchanges b.old b.new result width bits value
-    }
-    ensures fine { AreFine b.old → IsSide b.old false value → Makes b.old b.new false result }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if bits >= 8 * width {
-        return value;
-    }
-    let mask = fold::constant(b, extended(low_groups(bits), width, false));
-    let lowered = shift_by(b, SHR, 8, value, bits);
-    let low = alu(b, AND, 8, lowered, mask);
-    let kept = alu(b, AND, 8, value, mask);
-    let high = shift_by(b, SHL, 8, kept, bits);
-    alu(b, OR, 8, low, high)
-}
-
-fn turn(b: &mut Builder, width: u8, value: Value) -> Value
-    requires given { width ≤ 8 }
-    requires exist { IsIndexed b.old × ValueExists b.old value }
-    ensures meaning {
-        Has b.old value → Grows b.old b.new result × TurnsBytes b.old b.new result width value
+        → Grows b.old b.new result × Divides b.old b.new result width left right
     }
     ensures fine {
-        AreFine b.old → IsSide b.old false value × IsWidth width → Makes b.old b.new false result
+        AreFine b.old
+        → IsSide b.old true left × IsSide b.old true right × IsWide width
+        → Makes b.old b.new true result
     }
     ensures exists { GivesExisting b.old b.new result }
     ensures flows { KeepsFlow b.old b.new }
 {
-    if width >= 4 {
-        count(b, SWAP_BYTES, width, value)
+    let Some(inverse) = inverse(b, width, right) else {
+        return arithmetic(b, QUOTIENT, width, left, right);
+    };
+    let bits = fold::constant(b, inverse);
+    let factor = to_float(b, bits, width);
+    arithmetic(b, PRODUCT, width, left, factor)
+}
+
+fn inverse(b: &Builder, width: u8, value: Value) -> Option<u64>
+    requires { IsIndexed b.now × ValueExists b.now value }
+    ensures { IfSome result (HasInverse b.now width value) }
+{
+    let source = b.at(value);
+    if source.kind != Kind::ToFloat || source.width != width {
+        return None;
+    }
+    let bits = fold::bits(b, source.a)?;
+    // `unit` is the lowest bit of the exponent's field, and the two fields add up to `both`.
+    let (unit, both) = if width == 4 {
+        (1 << 23, 254)
     } else {
-        exchange(b, width, 8, value)
+        (1 << 52, 2046)
+    };
+    let field = bits / unit;
+    if bits % unit == 0 && 0 < field && field < both {
+        Some((both - field) * unit)
+    } else {
+        None
     }
 }
 
-/// The lower group of each pair.
-#[total]
-fn low_groups(bits: u8) -> u64
-    ensures { result ≡ low_groups bits }
-{
-    match bits {
-        1 => 0x5555_5555_5555_5555,
-        2 => 0x3333_3333_3333_3333,
-        4 => 0x0F0F_0F0F_0F0F_0F0F,
-        _ => 0x00FF_00FF_00FF_00FF,
+/// No instruction does this, so the runtime has a routine.
+pub fn remainder<level l>(l: &mut Lowerer, first: Datum, second: Datum) -> Value
+where
+    l >= 1,
+    logic l
+    requires exist { IsBacked l.old × DatumExists l.old first × DatumExists l.old second }
+    requires float { IsTrue (is_float first.ty.form) }
+    ensures meaning {
+        (mode : Mode)
+        → WritesBinary l.old l.new (BinaryOp.Rem mode) first second (datum first.ty result)
     }
+    ensures exists { StaysListedWith l.old l.new result }
+    ensures flows { KeepsFlow l.old.b l.new.b }
+{
+    if !second.ty.is_float() || second.ty.size != first.ty.size {
+        return l.decline();
+    }
+    let width = first.ty.width();
+    let left = to_word(&mut l.b, first.at, width);
+    let right = to_word(&mut l.b, second.at, width);
+    let is_wide = fold::constant(&mut l.b, (width / 8) as u64);
+    let routine = Symbol::Runtime(Runtime::Remainder);
+    let bits = calls::routine(l, routine, &[left, right, is_wide], 0);
+    to_float(&mut l.b, bits, width)
 }
 
-/// When the second operand is the result.
-#[total]
-fn condition_for(operator: BinaryOp, is_signed: bool) -> u8
-    ensures { result ≡ condition_for operator is_signed }
+/// The second if the test says so, or if the first is a NaN.
+fn either(b: &mut Builder, width: u8, test: Value, left: Value, right: Value) -> Value
+    requires {
+        IsIndexed b.old × ValueExists b.old test × ValueExists b.old left × ValueExists b.old right
+    }
+    ensures meaning {
+        Has b.old test × Has b.old left × Has b.old right
+        → Grows b.old b.new result × PicksFloat b.old b.new result width test left right
+    }
+    ensures fine {
+        AreFine b.old
+        → IsSide b.old false test × IsSide b.old true left × IsSide b.old true right × IsWide width
+        → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
 {
+    let is_nan = compare(b, PARITY, width, left, left);
+    let takes = alu(b, OR, 4, test, is_nan);
+    let first = to_word(b, left, width);
+    let second = to_word(b, right, width);
+    let word = pick(b, takes, second, first);
+    to_float(b, word, width)
+}
+
+pub fn mul_add<level l>(
+    l: &mut Lowerer,
+    ty: Type,
+    left: Value,
+    right: Value,
+    addend: Value,
+) -> Value
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsBacked l.old
+        × ValueExists l.old.b left
+        × ValueExists l.old.b right
+        × ValueExists l.old.b addend
+    }
+    requires sized { HasWidth ty }
+    ensures lowers {
+        IsTrue (is_float ty.form) → WritesMulAdd l.old l.new ty left right addend result
+    }
+    ensures exists { StaysListedWith l.old l.new result }
+    ensures flows { KeepsFlow l.old.b l.new.b }
+{
+    l.b.push(Op {
+        c: addend,
+        ..op(Kind::FloatMulAdd, ty.width(), 0, FLOAT, left, right)
+    })
+}
+
+pub fn unary(l: &mut Lowerer, operator: UnaryOp, width: u8, value: Value) -> Value
+    requires { IsBacked l.old × ValueExists l.old.b value }
+    ensures meaning {
+        Has l.old.b value
+        → Calculates l.old l.new result (OnFloat l.old.b l.new.b result operator width value)
+    }
+    ensures fine {
+        AreFine l.old.b
+        → IsSide l.old.b true value × IsWide width
+        → Makes l.old.b l.new.b (not (is_test operator)) result
+    }
+    ensures supported { IsTrue l.new.is_supported → IsTrue l.old.is_supported }
+    ensures exists { StaysListedWith l.old l.new result }
+    ensures flows { KeepsFlow l.old.b l.new.b }
+{
+    let b = &mut l.b;
     match operator {
-        Min(_) => if is_signed { GREATER } else { ABOVE },
-        _ => if is_signed { LESS } else { BELOW },
+        UnaryOp::Sqrt(_) => function(b, SQUARE_ROOT, width, value),
+        UnaryOp::ToWhole(_, rounding) => round(b, rounding, width, value),
+        UnaryOp::Canonical => canonical(b, width, value),
+        UnaryOp::IsNan => compare(b, PARITY, width, value, value),
+        UnaryOp::Neg => on_bits(b, XOR, width, value, sign_bit(width)),
+        UnaryOp::Abs(_) => on_bits(b, AND, width, value, sign_bit(width) - 1),
+        UnaryOp::Not => on_bits(b, XOR, width, value, mask(width)),
+        _ => l.decline(),
     }
 }
 
-#[total]
-fn type_at(ty: Type, at: At) -> Type
-    ensures { result ≡ type_at ty at }
+#[inline(always)]
+fn on_bits(b: &mut Builder, operator: u8, width: u8, value: Value, bits: u64) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Has b.old value
+        → Grows b.old b.new result × OnBits b.old b.new result operator width value bits
+    }
+    ensures fine {
+        AreFine b.old
+        → IsSide b.old true value × IsWide width × IsAlu operator 8
+        → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
 {
-    match at {
-        Own => ty,
-        Bits => Type {
-            form: Form::Unsigned,
-            size: ty.size,
-        },
-        Wide => Type {
-            form: if ty.is_signed() {
-                Form::Signed
-            } else {
-                Form::Unsigned
-            },
-            size: 8,
-        },
-        Byte => Type {
-            form: Form::Unsigned,
-            size: 1,
-        },
+    let word = to_word(b, value, width);
+    let bits = fold::constant(b, bits);
+    let word = alu(b, operator, 8, word, bits);
+    to_float(b, word, width)
+}
+
+#[inline(always)]
+fn function(b: &mut Builder, code: u8, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Appends b.old b.new
+          (record (ideal Kind.FloatUnary width code value 0 0) { class = 16 })
+          result
+    }
+    ensures fine {
+        AreFine b.old
+        → IsSide b.old true value × IsFunction code width
+        → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    b.push(op(Kind::FloatUnary, width, code, FLOAT, value, ANY))
+}
+
+fn round(b: &mut Builder, rounding: Rounding, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Has b.old value → Grows b.old b.new result × Rounds b.old b.new result rounding width value
+    }
+    ensures fine {
+        AreFine b.old → IsSide b.old true value × IsWide width → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    match rounding {
+        Rounding::TowardZero => function(b, TO_ZERO, width, value),
+        Rounding::TowardNegative => function(b, DOWN, width, value),
+        Rounding::TowardPositive => function(b, UP, width, value),
+        Rounding::TiesEven => function(b, TO_EVEN, width, value),
+
+        // x86 lacks this one, so move almost a half away from zero and then truncate.
+        Rounding::TiesAway => {
+            let bits = fold::constant(b, almost_half(width));
+            let size = to_float(b, bits, width);
+            let step = copy_sign(b, width, size, value);
+            let moved = arithmetic(b, SUM, width, value, step);
+            function(b, TO_ZERO, width, moved)
+        }
     }
 }
 
-#[total]
-fn word_for(ty: Type, number: Number) -> u64
-    requires { HasWidth ty }
-    ensures { result ≡ word_for ty number }
-{
-    let (all, is_signed) = (mask(ty.width()), ty.is_signed());
-    match number {
-        Zero => 0,
-        One => 1,
-        Ones => { if is_signed { u64::MAX } else { all } }
-        Largest => { if is_signed { all / 2 } else { all } }
-        Least => { if is_signed { u64::MAX - all / 2 } else { 0 } }
-        LastBit => ty.width() as u64 * 8 - 1,
+fn copy_sign(b: &mut Builder, width: u8, value: Value, sign: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value × ValueExists b.old sign }
+    ensures meaning {
+        Has b.old value × Has b.old sign
+        → Grows b.old b.new result × CopiesSign b.old b.new result width value sign
     }
+    ensures fine {
+        AreFine b.old
+        → IsSide b.old true value × IsSide b.old true sign × IsWide width
+        → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    let size = masked(b, width, value, sign_bit(width) - 1);
+    let sign = masked(b, width, sign, sign_bit(width));
+    let word = alu(b, OR, 8, size, sign);
+    to_float(b, word, width)
+}
+
+/// These bits of a float, as a word.
+#[inline(always)]
+fn masked(b: &mut Builder, width: u8, value: Value, bits: u64) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Has b.old value → Grows b.old b.new result × Masks b.old b.new result width value bits
+    }
+    ensures fine {
+        AreFine b.old → IsSide b.old true value × IsWide width → Makes b.old b.new false result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    let word = to_word(b, value, width);
+    let bits = fold::constant(b, bits);
+    alu(b, AND, 8, word, bits)
+}
+
+fn canonical(b: &mut Builder, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Has b.old value
+        → Grows b.old b.new result × OnFloat b.old b.new result UnaryOp.Canonical width value
+    }
+    ensures fine {
+        AreFine b.old → IsSide b.old true value × IsWide width → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    let is_nan = compare(b, PARITY, width, value, value);
+    let nan = fold::constant(b, canonical_nan(width));
+    let own = to_word(b, value, width);
+    let word = pick(b, is_nan, nan, own);
+    to_float(b, word, width)
+}
+
+/// The largest number below one half.
+#[inline(always)]
+#[total]
+fn almost_half(width: u8) -> u64
+    ensures { result ≡ almost_half width }
+{
+    if width == 4 {
+        0x3EFF_FFFF
+    } else {
+        0x3FDF_FFFF_FFFF_FFFF
+    }
+}
+
+#[inline(always)]
+#[total]
+fn canonical_nan(width: u8) -> u64
+    ensures { result ≡ canonical_nan width }
+{
+    if width == 4 {
+        0x7FC0_0000
+    } else {
+        0x7FF8_0000_0000_0000
+    }
+}
+
+#[inline(always)]
+#[total]
+fn sign_bit(width: u8) -> u64
+    ensures { result ≡ sign_bit width }
+{
+    if width == 4 { 1 << 31 } else { 1 << 63 }
+}
+
+#[inline(always)]
+#[total]
+fn two_to_the_63(width: u8) -> u64
+    ensures { result ≡ two_to_the_63 width }
+{
+    if width == 8 {
+        0x43E0_0000_0000_0000
+    } else {
+        0x5F00_0000
+    }
+}
+
+#[inline(always)]
+fn arithmetic(b: &mut Builder, opcode: u8, width: u8, left: Value, right: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old left × ValueExists b.old right }
+    ensures meaning {
+        Appends b.old b.new
+          (record (ideal Kind.FloatBinary width opcode left right 0) { class = 16 })
+          result
+    }
+    ensures fine {
+        AreFine b.old
+        → IsSide b.old true left × IsSide b.old true right × IsArithmetic opcode width
+        → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    b.push(op(Kind::FloatBinary, width, opcode, FLOAT, left, right))
+}
+
+/// From a float of this width.
+#[inline(always)]
+pub fn other_format(b: &mut Builder, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Appends b.old b.new
+          (record (ideal Kind.FloatUnary width 0x5A value 0 0) { class = 16 })
+          result
+    }
+    ensures fine {
+        AreFine b.old → IsSide b.old true value × IsWide width → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    b.push(op(Kind::FloatUnary, width, OTHER_FORMAT, FLOAT, value, ANY))
+}
+
+#[inline(always)]
+pub fn signed_to_float(b: &mut Builder, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Appends b.old b.new (record (ideal Kind.IntToFloat width 0 value 0 0) { class = 16 }) result
+    }
+    ensures fine {
+        AreFine b.old → IsSide b.old false value × IsWide width → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    b.push(op(Kind::IntToFloat, width, 0, FLOAT, value, ANY))
+}
+
+#[inline(always)]
+pub fn float_to_signed(b: &mut Builder, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning { Appends b.old b.new (ideal Kind.FloatToInt width 0 value 0 0) result }
+    ensures fine {
+        AreFine b.old → IsSide b.old true value × IsWide width → Makes b.old b.new false result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    b.push(op(Kind::FloatToInt, width, 0, 8, value, ANY))
+}
+
+/// From 2^63 on, this converts half of it, keeping the lowest bit, and doubles that.
+pub fn large_to_float(b: &mut Builder, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Has b.old value → Grows b.old b.new result × FromLarge b.old b.new result width value
+    }
+    ensures fine {
+        AreFine b.old → IsSide b.old false value × IsWide width → Makes b.old b.new true result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    let is_large = shift_by(b, SHR, 8, value, 63);
+    let half = shift(b, SHR, 8, value, is_large);
+    let lowest = alu(b, AND, 8, value, is_large);
+    let one = fold::constant(b, 1);
+    let part = alu(b, OR, 8, half, lowest);
+    let factor = alu(b, ADD, 4, is_large, one);
+
+    let part = signed_to_float(b, width, part);
+    let factor = signed_to_float(b, width, factor);
+    arithmetic(b, PRODUCT, width, part, factor)
+}
+
+/// From 2^63 on, the signed conversion gives just the top bit, and the rest is converted apart.
+pub fn float_to_large(b: &mut Builder, width: u8, value: Value) -> Value
+    requires { IsIndexed b.old × ValueExists b.old value }
+    ensures meaning {
+        Has b.old value → Grows b.old b.new result × ToLarge b.old b.new result width value
+    }
+    ensures any { Has b.old value → GivesLarge b.old b.new result width value }
+    ensures fine {
+        AreFine b.old → IsSide b.old true value × IsWide width → Makes b.old b.new false result
+    }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures flows { KeepsFlow b.old b.new }
+{
+    let top = fold::constant(b, two_to_the_63(width));
+    let top = to_float(b, top, width);
+    let rest = arithmetic(b, DIFFERENCE, width, value, top);
+
+    let whole = float_to_signed(b, width, value);
+    let rest = float_to_signed(b, width, rest);
+    let is_large = shift_by(b, SAR, 8, whole, 63);
+    let rest = alu(b, AND, 8, rest, is_large);
+    alu(b, OR, 8, whole, rest)
 }

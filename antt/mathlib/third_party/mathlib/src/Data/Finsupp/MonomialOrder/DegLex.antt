@@ -1,694 +1,536 @@
--- Copyright (c) 2024 Antoine Chambert-Loir. All rights reserved.
+-- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homogeneous lexicographic monomial ordering
+-- # Equivalence between `Multiset` and `ℕ`-valued finitely supported functions
 --
--- * `MonomialOrder.deg_lex`: a variant of the lexicographic ordering that first compares degrees.
---   For this, `σ` needs to be embedded with an ordering relation which satisfies `WellFoundedGt σ`.
---   (This last property is automatic when `σ` is finite).
---
--- The type synonym is `DegLex (σ →₀ ℕ)` and the two lemmas `MonomialOrder.deg_lex-le_iff` and
--- `MonomialOrder.deg_lex-lt_iff` express the ordering as comparisons in the type `Lex (σ →₀ ℕ)`.
---
--- ## References
---
--- * [Cox, Little and O'Shea, *Ideals, varieties, and algorithms*][coxlittleoshea1997]
--- * [Becker and Weispfenning, *Gröbner bases*][Becker-Weispfenning1993]
+-- This defines `Finsupp.to_multiset` the equivalence between `α →₀ ℕ` and `Multiset α`, along with
+-- `Multiset.to_finsupp` the reverse equivalence and `Finsupp.order_iso_multiset` (the equivalence
+-- promoted to an order isomorphism).
 
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈, ∑◌
+from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass-to_add_hom_class, ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Group.Finsupp use
+    Finsupp-add_comm_monoid, Finsupp-add_zero_class, Finsupp-has_add
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-zero, ◌→+◌
+from mathlib.Algebra.Group.Monoid use
+    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
+    AddZero-to_add, AddZero-to_zero, CommMonoid, CommMonoid-to_monoid, NSMul-to_smul, add-nsmul,
+    mul-one, pow-add, pow-zero, zero-nsmul
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-add_monoid, Nat-mul_one_class
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class, Nat-mul_zero_one_class
 from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Order.Group.Synonym use
-    Lex-has_add, Lex-has_zero, Lex-is_left_cancel_add, Lex-is_right_cancel_add
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Algebra.Notation.Defs use mul-ite
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Algebra.Order.Group.Multiset use Multiset-add_cancel_comm_monoid
+from mathlib.Algebra.Ring.Defs use mul_boole
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
-use mathlib.Core.Core.Std
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Ord.Basic use Ordering-coded, compare_lex, compare_of_less_and_eq, compare_on
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Decidable
-from mathlib.Core.Wf use Prod-Lex-encodes, WellFounded
-from mathlib.Data.Finsupp.Lex use
-    Finsupp-Lex-add_left_mono, Finsupp-Lex-add_right_mono, Finsupp-Lex-is_bot_zero_class,
-    Finsupp-Lex-linear_order, Finsupp-Lex-order_bot, Finsupp-Lex-partial_order, Finsupp-has_lt_lex
-from mathlib.Data.Finsupp.MonomialOrder use MonomialOrder
-from mathlib.Data.Finsupp.Order use
-    Finsupp-canonically_ordered_add, Finsupp-is_ordered_add_monoid, Finsupp-ordered_sub,
-    Finsupp-tsub
-from mathlib.Instances.Parts.Data use
-    add_monoids, basics, cancel_orders, class_codes, equivs, lattices, monoid_homs, ordered_monoids
-use mathlib.Logic.Function.Defs.Function
-use mathlib.Order.Defs.LinearOrder.LinearOrder
-use mathlib.Order.Defs.Unbundled.IsStrictOrder
-use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Order.Lex use
-    Lex, Lex-coded, Lex-unwrap-cast, of_lex, of_lex-to_lex, of_lex·, to_lex, to_lex_inj, to_lex·
-use mathlib.Order.Lex.Lex
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder, Finsupp-preorder
-from mathlib.Order.Prod.Lex.Basic use Prod-Lex-has_lt, Prod-Lex-linear_order, Prod-Lex-preorder
-use mathlib.Order.RelClasses.WellFounded
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Finsupp-add_comm_monoid, Finsupp-add_zero_class,
-    Finsupp-has_add, Finsupp-is_left_cancel_add, Finsupp-is_right_cancel_add,
-    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid,
-    MulZeroClass-to_zero, Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-add_comm_semigroup,
-    Nat-add_monoid, Nat-canonically_ordered_add, Nat-has_add, Nat-has_lt, Nat-has_sub,
-    Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid, Nat-mul_zero_class,
-    Nat-ordered_sub, add_comm, eq-zero-or-pos, is_right_cancel_add_of_add_right_reflect_le, map-add,
-    map-zero, ◌→+◌
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Classical use classical, not-not
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Core use False-decidable, Subrelationᵖ, ite-eq_left, ite-eq_right
+use mathlib.Core.Data.List.Basic.List
+from mathlib.Core.Prelude use DecidableEq, id, if◌then◌else◌
+from mathlib.Core.SimpLemmas use ite-cond_congr, ite-eq_left_of_eq-true
+from mathlib.Core.Wf use WellFounded, WellFoundedRelation
+use mathlib.Core.Wf.InvImage
+use mathlib.Core.Wf.Nat
+use mathlib.Core.Wf.Subrelation
+use mathlib.Core.Wf.WellFoundedRelation
+from mathlib.Data.Finset.Defs use
+    Finset, Finset-coded, Finset-decidable_mem, Finset-partial_order, Finset-set_like
+from mathlib.Data.Finset.Empty use Finset-order_bot
+from mathlib.Data.Finsupp.Defs use Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero, ◌→₀◌
+from mathlib.Data.Fintype.Defs use Fintype
+from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
+from mathlib.Data.Multiset.AddSub use Multiset-has_add
+from mathlib.Data.Multiset.Defs use
+    Multiset, Multiset-coded, Multiset-has_membership, Multiset-partial_order
+from mathlib.Data.Multiset.UnionInter use Multiset-has_inter, Multiset-has_union
+from mathlib.Data.Multiset.ZeroCons use Multiset-has_singleton, Multiset-has_zero
+from mathlib.Data.Nat.Basic use Nat-preorder
+from mathlib.Data.Sym.Basic use Sym, Sym-coded
+from mathlib.Instances.Parts.Algebra use basics, monoid_homs, orders, semirings
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.EquivLike
+from mathlib.Order.Defs.Lattice use
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
+    SemilatticeInf-to_min, SemilatticeSup-to_max
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
+use mathlib.Order.Hom.Basic.OrderIso
+from mathlib.Order.Lattice use Nat-distrib_lattice
+from mathlib.Order.Monotone.Defs use StrictMono
+use mathlib.Order.Monotone.Defs.StrictMono
+from mathlib.Order.Preorder.Finsupp use
+    Finsupp-preorder, Finsupp-semilattice_inf, Finsupp-semilattice_sup
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Lt, ap, by_em, dec, enc, eqv, false, iff_by, in_eq, in_left, in_refl, in_right,
-    in_true, lt_of_eq_of_lt, lt_of_lt_of_eq, or_elim, or_inl, or_inr, propext, recode, refl, subst,
-    sym, true, Ω, ℕ, ℕ#, ⇓, ∃, 𝟘, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    And-decidable, Antitone, Decidable, DecidableEq, Finsupp-coded, Finsupp-has_zero, Injective,
-    Injectiveᵖ, IsStrictOrder, LinearOrder, LinearOrder-to_decidable_eq,
-    LinearOrder-to_decidable_le, LinearOrder-to_decidable_lt, LinearOrder-to_ord,
-    LinearOrder-to_partial_order, Lt-lt-trichotomous, Monotone, Nat-linear_order, Nat-partial_order,
-    Nat-preorder, Nat-well_founded_lt, Or-decidable, OrderBot, PartialOrder-to_preorder,
-    Pi-preorder, Prop-partial_order, SemilatticeInf-to_partial_order, Set, StrictAnti,
-    WellFoundedGt, WellFoundedLt, bot-le, decide, ite_congr, le_antisymm, le_iff_eq-or-lt, le_of_eq,
-    le_of_lt, le_refl, le_total, le_trans, lt_iff_le-not-ge, lt_self_iff_false, lt_trans, not-lt,
-    if◌then◌else◌, ◌on◌, ◌→₀◌, （◌，◌）
+    Coded, El, Subtype, ap, by_em, enc, fun_ext, iff_by, in_all, in_eq, in_true, is_false, law,
+    propext, refl, suppose_not, sym, ℕ, ↔_refl, 𝟘, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∎, ◌∙◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ｛◌｝
 from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-use std.Logic.Or
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add, map-nsmul
 mod Equiv where
-  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_comm_monoid
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      sum-Multiset-singleton, sum-nsmul
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-singleton_left
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 pub mod Finsupp where
-  pub from mathlib.Data.Finsupp.Lex.Finsupp use Lexᵖ, has_lt_lex, to_lex-Monotone
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single
-  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree, degree-single, degree_mono, degree·
-
-  pub mod Lex where
-    pub from mathlib.Data.Finsupp.Lex.Finsupp.Lex use single-lt_iff
-    pub from mathlib.Data.Finsupp.WellFounded.Finsupp.Lex use well_founded'
-
-mod Le where
-  pub from mathlib.Base.Notation.Classes.Le use mk
-
-pub mod MonomialOrder where
-  pub from mathlib.Data.Finsupp.MonomialOrder.MonomialOrder use of_defaults
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add_left_cancel
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-lt-add_iff_left
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero
-
-mod Prod where
-  pub from mathlib.Core.Ext.Prod use ext_iff
-  pub from mathlib.Core.Wf.Prod use Lex, Lexᵖ
-
-  pub mod Lex where
-    pub from mathlib.Order.Prod.Lex.Basic.Prod.Lex use
-        le_iff, linear_order, lt_iff, to_lex-lt-to_lex
-
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-  pub mod WellFoundedOn where
-    pub from mathlib.Order.WellFoundedSet.Set.WellFoundedOn use mono, range, univ
-
-mod StrictAnti where
-  pub from mathlib.Order.Monotone.Basic.StrictAnti use le_iff_ge, lt_iff_gt
-  pub from mathlib.Order.Monotone.Defs.StrictAnti use antitone, fold
-
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
+      prod, prod-add_index', prod-single_index, prod-zero_index, sum-Fintype, sum-add_index',
+      sum-eq-single, sum-single_index, sum-zero_index
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use induction, support-add-eq
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use
+      map_domain, map_domain-add, map_domain-single, map_domain-zero
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use
+      equiv_fun_on_finite_apply, equiv_fun_on_finite_symm_apply_apply, ext, mem-support_iff, mk
+  pub from mathlib.Data.Finsupp.Single.Finsupp use
+      single, single-eq-pi-single, support-single, support-single-subset
+  pub from mathlib.Order.Preorder.Finsupp.Finsupp use inf_apply, le_def, sup_apply
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use equiv_fun_on_finite, on_finset, zip_with
+pub mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Multiset use card-finsupp_sum
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Multiset use to_finset-sum-count-nsmul-eq
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Multiset use count-sum'
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use
+      prod-add, prod-nsmul, sum-add, sum-nsmul
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
+      prod, prod-singleton, prod-zero, sum-singleton, sum-zero
+  pub from mathlib.Algebra.Order.Group.Finset.Multiset use to_finset-nsmul
+  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use card-nsmul, count-nsmul
+  pub from mathlib.Data.Finset.Basic.Multiset use to_finset-add
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset
+  pub from mathlib.Data.Finset.Insert.Multiset use to_finset-singleton, to_finset-zero
+  pub from mathlib.Data.Multiset.AddSub.Multiset use count-add
+  pub from mathlib.Data.Multiset.Bind.Multiset use count-sum
+  pub from mathlib.Data.Multiset.Count.Multiset use
+      count-eq-zero, count-ne-zero, count-singleton, count-singleton_self, ext', le_iff_count
+  pub from mathlib.Data.Multiset.Defs.Multiset use card, card-lt-card
+  pub from mathlib.Data.Multiset.MapFold.Multiset use map-add, map_congr
+  pub from mathlib.Data.Multiset.UnionInter.Multiset use count-inter, count-union
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use card-singleton
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Algebra.Order.Group.Multiset.Multiset use
+      count_add_monoid_hom, count_p_add_monoid_hom, map_add_monoid_hom
+  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
+  unfoldable pub from mathlib.Data.Multiset.Count.Multiset use count, count_p
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+pub mod Sym where
+  unfoldable pub from mathlib.Data.Sym.Basic.Sym use to_multiset
 mod Root where
-  pub from mathlib.Order.Lex use Lex
-
-  pub mod Lex where
-    pub from mathlib.Order.Lex.Lex use coded
-
--- A type synonym to equip a type with its lexicographic order sorted by degrees.
-unfoldable pub DegLex {ℓ} : (α : Type ℓ) → Type ℓ
-DegLex α = α
-
-pub mod DegLex where
-  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (DegLex α)
-  unfolding DegLex
-  coded ⦃cα⦄ = cα
-
-  mod _ {ℓ} {α : Type ℓ} where
-    unfoldable abbrev pub wrap : (x : α) → DegLex α
-    unfolding DegLex
-    wrap x = x
-
-    unfoldable abbrev pub unwrap : (x : DegLex α) → α
-    unfolding DegLex
-    unwrap x = x
-
-    instance abbrev pub wrap-cast : Wrap (DegLex α)
-    wrap-cast = record { Inner = α; fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (DegLex α)
-    unwrap-cast = record { Inner = α; fn = unwrap }
-
-pub from DegLex use wrap-cast as DegLex-wrap-cast, unwrap-cast as DegLex-unwrap-cast
-unfoldable pub from DegLex use coded as DegLex-coded
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- `to_deg_lex` is the identity function to the `DegLex` of a type.
-  unfoldable pub to_deg_lex : α ≃ DegLex α
-  unfolding DegLex
-  to_deg_lex = Equiv.refl α
-
-  abbrev pub to_deg_lex· : α → DegLex α
-  to_deg_lex· a = ⟦ to_deg_lex ⟧ a
-
-  pub to_deg_lex-Injective : Injective to_deg_lex·
-  unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
-  to_deg_lex-Injective = Injective.fold λ _ _ e. e
-
-  pub to_deg_lex_inj : {a b : α} → to_deg_lex· a ≡ to_deg_lex· b ↔ a ≡ b
-  unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
-  to_deg_lex_inj = Iff.rfl
-
-  -- `of_deg_lex` is the identity function from the `DegLex` of a type.
-  unfoldable pub of_deg_lex : DegLex α ≃ α
-  unfolding DegLex
-  of_deg_lex = Equiv.refl (DegLex α)
-
-  abbrev pub of_deg_lex· : DegLex α → α
-  of_deg_lex· a = ⟦ of_deg_lex ⟧ a
-
-  pub of_deg_lex-Injective : Injective of_deg_lex·
-  unfolding DFunLike.coe DegLex Equiv.refl of_deg_lex
-  of_deg_lex-Injective = Injective.fold λ _ _ e. e
-
-  pub of_deg_lex_inj : {a b : DegLex α} → of_deg_lex· a ≡ of_deg_lex· b ↔ a ≡ b
-  unfolding DFunLike.coe DegLex Equiv.refl of_deg_lex
-  of_deg_lex_inj = Iff.rfl
-
-  pub of_deg_lex_symm_eq : Equiv.symm of_deg_lex ≡ to_deg_lex
-  unfolding Equiv.refl of_deg_lex to_deg_lex
-  of_deg_lex_symm_eq = refl
-
-  pub to_deg_lex_symm_eq : Equiv.symm to_deg_lex ≡ of_deg_lex
-  unfolding Equiv.refl of_deg_lex to_deg_lex
-  to_deg_lex_symm_eq = refl
-
-  pub of_deg_lex-to_deg_lex : (a : α) → of_deg_lex· (to_deg_lex· a) ≡ a
-  unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
-  of_deg_lex-to_deg_lex a = refl
-
-  pub to_deg_lex-of_deg_lex : (a : DegLex α) → to_deg_lex· (of_deg_lex· a) ≡ a
-  unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
-  to_deg_lex-of_deg_lex a = refl
-
-pub mod DegLex where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- A recursor for `DegLex`.
-    unfoldable pub rec {κ} :
-        {β : DegLex α → Type κ} (h : (a : α) → β (to_deg_lex· a)) (a : DegLex α) → β a
-    unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
-    rec h a = h (of_deg_lex· a)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : DegLex α → Type κ} where
-    pub forall_iff : ((a : DegLex α) → p a) ↔ ((a : α) → p (to_deg_lex· a))
-    unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
-    forall_iff = Iff.rfl
-
-    pub exists_iff : ∃ (λ (a : DegLex α). p a) ↔ ∃ λ (a : α). p (to_deg_lex· a)
-    unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
-    exists_iff = Iff.rfl
-
-  instance abbrev pub add_comm_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → AddCommMonoid (DegLex α)
-  add_comm_monoid = Equiv.add_comm_monoid of_deg_lex
-
-pub from DegLex use add_comm_monoid as DegLex-add_comm_monoid
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ where
-  pub to_deg_lex-add : (a b : α) → to_deg_lex· (a + b) ≡ to_deg_lex· a + to_deg_lex· b
-  unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
-  to_deg_lex-add a b = refl
-
-  pub of_deg_lex-add : (a b : DegLex α) → of_deg_lex· (a + b) ≡ of_deg_lex· a + of_deg_lex· b
-  unfolding DFunLike.coe Equiv.refl of_deg_lex
-  of_deg_lex-add a b = refl
+  pub from mathlib.Algebra.Group.Hom.Defs use map-add
 
 pub mod Finsupp where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) (s : ℕ → ℕ → Ω) where
-    unfoldable pub DegLexᵖ : (α →₀ ℕ) → (α →₀ ℕ) → Ω
-    DegLexᵖ a b = (Prod.Lexᵖ s (Lexᵖ r s) on λ x. (degree· x, x)) a b
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Given `f : α →₀ ℕ`, `Finsupp.to_multiset· f` is the multiset with multiplicities given by the
+    -- values of `f` on the elements of `α`. We define this function as an additive monoid
+    -- homomorphism.
+    --
+    -- Under the additional assumption of `DecidableEq α`, this is available as
+    -- `Multiset.to_finsupp : Multiset α ≃+ (α →₀ ℕ)`; the two declarations are separate as this
+    -- assumption is only needed for one direction.
+    unfoldable pub to_multiset : (α →₀ ℕ) →+ Multiset α
+    to_multiset = record {
+      to_zero_hom = record {
+        to_fun = λ f. sum f λ a n. n • ｛ a ｝;
+        map_zero'' = in_eq sum-zero_index;
+      };
+      map_add'' = λ x x'. in_eq (sum-add_index' (λ x. zero-nsmul ｛ x ｝) λ x. add-nsmul ｛ x ｝);
+    }
 
-    -- `DegLex r s` is the homogeneous lexicographic order on `α →₀ M`, where `α` is ordered
-    -- by `r` and `M` is ordered by `s`. The type synonym `DegLex (α →₀ M)` has an order given by
-    -- `DegLex (λ a b. a <ᵖ b) (λ a b. a <ᵖ b)`.
-    abbrev pub DegLex : (α →₀ ℕ) → (α →₀ ℕ) → Type 0
-    DegLex a b = El (DegLexᵖ a b)
+    abbrev pub to_multiset· : (f : α →₀ ℕ) → Multiset α
+    to_multiset· f = ⟦ to_multiset ⟧ f
 
-  pub mod DegLex where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {s : ℕ → ℕ → Ω} {a b : α →₀ ℕ} where
-      pub fold : (h : El ((Prod.Lexᵖ s (Lexᵖ r s) on λ x. (degree· x, x)) a b)) → DegLex r s a b
-      unfolding DegLexᵖ
-      fold h = h
+    pub to_multiset-zero : to_multiset· 𝟘 ≡ 𝟘
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero DFunLike.coe Finset.empty Finset.sum
+        to_multiset sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+    to_multiset-zero = refl
 
-      pub «unfold» : (h : DegLex r s a b) → El ((Prod.Lexᵖ s (Lexᵖ r s) on λ x. (degree· x, x)) a b)
-      unfolding DegLexᵖ
-      «unfold» h = h
+    pub to_multiset-add : (m n : α →₀ ℕ) → to_multiset· (m + n) ≡ to_multiset· m + to_multiset· n
+    to_multiset-add m n = AddMonoidHom.map-add _ _ _
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub def : {r : α → α → Ω} {s : ℕ → ℕ → Ω} {a b : α →₀ ℕ}
-          → DegLex r s a b ↔ Prod.Lex s (Lexᵖ r s) (degree· a, a) (degree· b, b)
-      unfolding DegLexᵖ
-      def = iff_by refl
+    pub to_multiset_apply : (f : α →₀ ℕ) → to_multiset· f ≡ sum f λ a n. n • ｛ a ｝
+    unfolding DFunLike.coe Finset.sum to_multiset sum
+    to_multiset_apply f = refl
 
-      pub well_founded :
-          {r : α → α → Ω} ⦃trir : Std.Trichotomous r⦄ (hr : WellFounded (Function.swap r))
-          {s : ℕ → ℕ → Ω} (hs : WellFounded s) (hs0 : (n : ℕ) → ¬ El (s n 0))
-          → WellFounded (DegLexᵖ r s)
-      unfolding DegLexᵖ Set.univ ◌≤ᵖ◌
-      well_founded hr hs hs0 =
-          let wft = WellFounded.prod-Lex hs (Lex.well_founded' hs0 hs hr) in
-          simp (← Set.WellFoundedOn.range) (
-            Set.WellFoundedOn.mono (simp (← Set.WellFoundedOn.univ) at wft)
-              (le_refl {α = ℕ × (α →₀ ℕ) → ℕ × (α →₀ ℕ) → Ω} _)
-              (Set.Subset.fold λ _ _. unfold Set ◌∈ᵖ◌ in in_true))
+    pub to_multiset-single : (a : α) (n : ℕ) → to_multiset· (single a n) ≡ n • ｛ a ｝
+    to_multiset-single a n = rw (to_multiset_apply, sum-single_index (zero-nsmul ｛ a ｝))
 
-      instance abbrev pub has_lt :
-          ⦃ltα : Lt α⦄ → Lt (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-      has_lt = record { lt = λ f g. DegLexᵖ ◌<ᵖ◌ ◌<ᵖ◌ (of_deg_lex· f) (of_deg_lex· g) }
+    pub to_multiset-sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α →₀ ℕ} (s : Finset ι)
+        → to_multiset· (∑∈ s f) ≡ ∑∈ s λ i. to_multiset· (f i)
+    to_multiset-sum s = map-sum _ _ _
 
-      pub lt_def : ⦃ltα : Lt α⦄ {a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
-          → a < b
-            ↔ to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）
-              < to_lex· (degree· (of_deg_lex· b), to_lex· (of_deg_lex· b))
-      unfolding DFunLike.coe Equiv.refl DegLexᵖ of_lex to_lex ◌<ᵖ◌
-      lt_def = Iff.rfl
+    pub card-to_multiset : (f : α →₀ ℕ) → Multiset.card (to_multiset· f) ≡ sum f λ _. id
+    card-to_multiset f =
+        rw (to_multiset_apply, Multiset.card-finsupp_sum)
+          (ap (sum f) (
+            fun_ext
+              λ i. fun_ext λ m. rw (Multiset.card-nsmul, Multiset.card-singleton) (mul-one m)))
 
-      pub lt_iff : ⦃ltα : Lt α⦄ {a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
-          → a < b
-            ↔ degree· (of_deg_lex· a) < degree· (of_deg_lex· b)
-              ∨₁ degree· (of_deg_lex· a) ≡ degree· (of_deg_lex· b)
-                × to_lex· (of_deg_lex· a) < to_lex· (of_deg_lex· b)
-      lt_iff = Iff.trans lt_def Prod.Lex.to_lex-lt-to_lex
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub to_multiset-map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α →₀ ℕ) (g : α → β)
+        → Multiset.map g (to_multiset· f) ≡ to_multiset· (map_domain g f)
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero DFunLike.coe Multiset.cons Multiset.map
+        Multiset.map_add_monoid_hom
+    to_multiset-map f g =
+        induction {motive = λ x. Multiset.map g (to_multiset· x) ≡ to_multiset· (map_domain g x)} f
+          (rw (to_multiset-zero, map_domain-zero, to_multiset-zero))
+          λ a n _ _ _ ih. rw (to_multiset-add, Multiset.map-add, ih, map_domain-add,
+            map_domain-single, to_multiset-single, to_multiset-add, to_multiset-single,
+            AddMonoidHom.map-nsmul (Multiset.map_add_monoid_hom g) n ｛ a ｝)
 
-      mod _ ⦃oα : LinearOrder α⦄ where
-        instance pub is_strict_order :
-            IsStrictOrder (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)) ◌<ᵖ◌
-        is_strict_order =
-            IsStrictOrder.mk
-              ⦃to_irrefl = Std.Irrefl.mk λ a h.
-                or_elim (lt_iff.0 h) (lt_self_iff_false _).0 λ p. (lt_self_iff_false _).0 p.1⦄
-              ⦃to_is_trans = IsTrans.mk λ a b c h1 h2.
-                or_elim (lt_iff.0 h1)
-                  (λ p.
-                    or_elim (lt_iff.0 h2) (λ q. lt_iff.1 (or_inl (lt_trans p q)))
-                      λ q. lt_iff.1 (or_inl (lt_of_lt_of_eq p q.0)))
-                  λ p.
-                    or_elim (lt_iff.0 h2) (λ q. lt_iff.1 (or_inl (lt_of_eq_of_lt p.0 q)))
-                      λ q. lt_iff.1 (or_inr (p.0 ∙ q.0, lt_trans p.1 q.1))⦄
+    pub sum-to_multiset :
+        ⦃mα : AddCommMonoid α⦄ (f : α →₀ ℕ) → Multiset.sum (to_multiset· f) ≡ sum f λ a n. n • a
+    sum-to_multiset f =
+        induction {motive = λ x. Multiset.sum (to_multiset· x) ≡ sum x λ a n. n • a} f
+          (rw (to_multiset-zero, Multiset.sum-zero, sum-zero_index))
+          λ a _ _ _ _ ih. rw (to_multiset-add, Multiset.sum-add, ih, to_multiset-single,
+            Multiset.sum-nsmul, sum-add_index' zero-nsmul add-nsmul,
+            sum-single_index (zero-nsmul a), Multiset.sum-singleton)
 
-        pub linear_order-compare-eq-compare_of_less_and_eq-reflects_decide :
-            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-            → Bool.Reflects
-                (decide (
-                  (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
-                    <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
-                  ∨ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
-                      ≡ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
-                    ∧ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).1
-                      <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).1))
-                (a <ᵖ b)
-        unfolding DFunLike.coe Equiv.refl to_lex
-        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide a b =
-            R (λ h. lt_iff.1 (dec h)) λ h. enc ((lt_iff {a = a} {b = b}).0 h)
-          where
-            R : {q p : Ω} ⦃d : Decidable q⦄
-                → (El q → El p)
-                → (El p → El q)
-                → Bool.Reflects (decide q) p
-            R {q} f g =
-                subst (Bool.Reflects (decide q)) (propext (f, g)) (Decidable.reflects_decide q)
+    pub prod-to_multiset :
+        ⦃mα : CommMonoid α⦄ (f : α →₀ ℕ) → Multiset.prod (to_multiset· f) ≡ prod f ◌^◌
+    prod-to_multiset f =
+        induction {motive = λ x. Multiset.prod (to_multiset· x) ≡ prod x ◌^◌} f
+          (rw (to_multiset-zero, Multiset.prod-zero, prod-zero_index))
+          λ a _ _ _ _ ih. rw (to_multiset-add, Multiset.prod-add, ih, to_multiset-single,
+            Multiset.prod-nsmul, prod-add_index' pow-zero pow-add, prod-single_index (pow-zero a),
+            Multiset.prod-singleton)
 
-        pub linear_order-compare-eq-compare_of_less_and_eq-reflects_decide-eq :
-            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-            → Bool.Reflects
-                (decide (
-                  to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）
-                  ≡ᵖ to_lex· (degree· (of_deg_lex· b), to_lex· (of_deg_lex· b))))
-                (a ≡ᵖ b)
-        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide-eq a b =
-            R
-              (λ h.
-                let e : F a ≡ F b = dec h in
-                enc (of_deg_lex_inj.0 (to_lex_inj.0 (Prod.ext_iff.0 (to_lex_inj.0 e)).1)))
-              λ h. let e : a ≡ b = dec h in enc (ap F e)
-          where
-            F :
-                mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)
-                → Root.Lex (ℕ × Root.Lex (α →₀ ℕ))
-            F x = to_lex· （ degree· (of_deg_lex· x) ， to_lex· (of_deg_lex· x) ）
+    mod _ ⦃dα : DecidableEq α⦄ where
+      pub to_finset-to_multiset : (f : α →₀ ℕ) → Multiset.to_finset (to_multiset· f) ≡ f.support
+      to_finset-to_multiset f =
+          induction {motive = λ x. Multiset.to_finset (to_multiset· x) ≡ x.support} f
+            (rw (to_multiset-zero, Multiset.to_finset-zero))
+            λ a n _ ha hn ih. rw (to_multiset-add, Multiset.to_finset-add, ih, to_multiset-single,
+              support-add-eq
+                (Disjoint.mono_left support-single-subset (Finset.Disjoint-singleton_left.1 ha)),
+              support-single _ hn, Multiset.to_finset-nsmul _ _ hn, Multiset.to_finset-singleton)
 
-            R : {q p : Ω} ⦃d : Decidable q⦄
-                → (El q → El p)
-                → (El p → El q)
-                → Bool.Reflects (decide q) p
-            R {q} f g =
-                subst (Bool.Reflects (decide q)) (propext (f, g)) (Decidable.reflects_decide q)
+      pub count-to_multiset : (f : α →₀ ℕ) (a : α) → Multiset.count a (to_multiset· f) ≡ ⟦ f ⟧ a
+      unfolding DFunLike.coe sum Multiset.count Multiset.count_add_monoid_hom
+          Multiset.count_p_add_monoid_hom
+      count-to_multiset f a =
+          _
+          ≡⟨ (rw to_multiset_apply (
+              map-sum {M = Multiset α} (Multiset.count_add_monoid_hom a) (λ a. ⟦ f ⟧ a • ｛ a ｝)
+                f.support)) ⟩
+            sum f (λ x n. Multiset.count a (n • ｛ x ｝))
+          ≡⟨ (simp Multiset.count-nsmul)
+            ∙ sum-eq-single {f = f} a {g = λ x n. n * Multiset.count a ｛ x ｝}
+                (λ a' _ H. simp (Multiset.count-singleton,
+                  ite-cond_congr {α = ℕ} (is_false (Ne.symm H)), mul-zero _))
+                (λ _. zero-mul (Multiset.count a ｛ a ｝))
+            ∙ (rw (Multiset.count-singleton_self, mul-one (⟦ f ⟧ a))) ⟩
+            _ ∎
 
-        pub linear_order-compare-eq-compare_of_less_and_eq :
-            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-            → compare_lex
-                (compare_on λ x. x.0)
-                (compare_on λ x. x.1)
-                (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）))
-                (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）))
-              ≐ compare_of_less_and_eq a b
-                  ⦃dα = λ a b. record {
-                    decide = decide (
-                        to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）
-                        ≡ᵖ to_lex· (degree· (of_deg_lex· b), to_lex· (of_deg_lex· b)));
-                    reflects_decide' =
-                        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide-eq a b;
-                  }⦄
-                  ⦃dxy = record {
-                    decide = decide (
-                        (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
-                          <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
-                        ∨ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
-                            ≡ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
-                          ∧ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).1
-                            <ᵖ (⇓
-                                (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).1);
-                    reflects_decide' =
-                        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide a b;
-                  }⦄
-        unfolding DFunLike.coe Equiv.refl DegLexᵖ Injectiveᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌
-        linear_order-compare-eq-compare_of_less_and_eq a b =
-            let s : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)
-                → mathlib.Order.Lex.Lex (ℕ × mathlib.Order.Lex.Lex (α →₀ ℕ)) =
-              λ f. to_lex· （ degree· (of_deg_lex· f) ， to_lex· (of_deg_lex· f) ） in
-            let e = LinearOrder.compare-eq-compare_of_less_and_eq (s a) (s b) in
-            in_eq (
-              e
-              ∙ cmp ⦃lβ = _⦄ (s a) (s b) a b ⦃d₁ = _⦄ ⦃e₁ = _⦄ ⦃d₂ = _⦄ ⦃e₂ = _⦄
-                  (Injective.eq_iff {f = s} (
-                    Injective.fold λ x y e.
-                      (EmbeddingLike.apply_eq_iff_eq {β = α →₀ ℕ} (of_deg_lex {α = α →₀ ℕ})).0 (
-                        (EmbeddingLike.apply_eq_iff_eq (to_lex {α = α →₀ ℕ})).0 (
-                          ap (λ (p : ℕ × mathlib.Order.Lex.Lex (α →₀ ℕ)). p.1)
-                            ((EmbeddingLike.apply_eq_iff_eq
-                                (to_lex {α = ℕ × mathlib.Order.Lex.Lex (α →₀ ℕ)})).0
-                              e)))))
-                  Iff.rfl)
-          where
-            cmp :
-                {β γ : Type ℓ} ⦃cβ : Coded β⦄ ⦃cγ : Coded γ⦄ ⦃lβ : Lt β⦄ ⦃lγ : Lt γ⦄ (x y : β)
-                (x' y' : γ) ⦃d₁ : Decidable (x <ᵖ y)⦄ ⦃e₁ : DecidableEq β⦄
-                ⦃d₂ : Decidable (x' <ᵖ y')⦄ ⦃e₂ : DecidableEq γ⦄ (h₂ : x ≡ y ↔ x' ≡ y')
-                (h₁ : El (x <ᵖ y) ↔ El (x' <ᵖ y'))
-                → compare_of_less_and_eq x y ⦃dα = e₁⦄ ⦃dxy = d₁⦄
-                  ≡ compare_of_less_and_eq x' y' ⦃dα = e₂⦄ ⦃dxy = d₂⦄
-            cmp x y x' y' ⦃e₁⦄ ⦃d₂⦄ ⦃e₂⦄ h₂ h₁ =
-                unfold compare_of_less_and_eq in
-                ite_congr ⦃dc = d₂⦄ (propext h₁) (λ _. refl)
-                  λ _. ite_congr {s = e₁ x y} ⦃dc = e₂ x' y'⦄ (eqv h₂) (λ _. refl) λ _. refl
+      pub to_multiset-sup : (f g : α →₀ ℕ) → to_multiset· (f ⊔ g) ≡ to_multiset· f ∪ to_multiset· g
+      unfolding DFunLike.coe on_finset zip_with
+      to_multiset-sup f g = Multiset.ext' λ a.
+          rw (Multiset.count-union, count-to_multiset, count-to_multiset, count-to_multiset) refl
 
-        pub linear_order-reflects_decide :
-            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-            → Bool.Reflects
-                (decide (
-                  (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
-                    <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
-                  ∨ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
-                      ≡ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
-                    ∧ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).1
-                      ≤ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).1))
-                (a
-                  ≤ᵖ⟬ Le.mk (λ (a a'' : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)).
-                    Prod.Lexᵖ ◌<ᵖ◌ ◌≤ᵖ◌
-                      (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）))
-                      (⇓ (to_lex· （ degree· (of_deg_lex· a'') ， to_lex· (of_deg_lex· a'') ）))) ⟭
-                    b)
-        linear_order-reflects_decide a b =
-            RI
-              (Decidable.reflects_decide (
-                (⇓ (F a)).0 <ᵖ (⇓ (F b)).0
-                ∨ᵖ (⇓ (F a)).0 ≡ᵖ (⇓ (F b)).0 ∧ᵖ (⇓ (F a)).1 ≤ᵖ (⇓ (F b)).1))
-              (λ h. unfold ◌≤ᵖ◌ in G.1 (dec h), λ h. enc (G.0 unfold ◌≤ᵖ◌ in h))
-          where
-            F :
-                mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)
-                → Root.Lex (ℕ × Root.Lex (α →₀ ℕ))
-            F x = to_lex· （ degree· (of_deg_lex· x) ， to_lex· (of_deg_lex· x) ）
+      pub to_multiset-inf : (f g : α →₀ ℕ) → to_multiset· (f ⊓ g) ≡ to_multiset· f ∩ to_multiset· g
+      unfolding DFunLike.coe on_finset zip_with
+      to_multiset-inf f g = Multiset.ext' λ a.
+          rw (Multiset.count-inter, count-to_multiset, count-to_multiset, count-to_multiset) refl
 
-            H : (x : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-                → of_lex· (F x) ≡ ⇓ (F x)
-            H x =
-                of_lex-to_lex （ degree· (of_deg_lex· x) ， to_lex· (of_deg_lex· x) ）
-                ∙ sym unfold DFunLike.coe Equiv.refl to_lex in refl
+    pub mem-to_multiset : (f : α →₀ ℕ) (i : α) → i ∈ to_multiset· f ↔ i ∈ f.support
+    mem-to_multiset f i =
+        (λ h. mem-support_iff.1 (
+            rw (count-to_multiset ⦃dα = λ x y. classical⦄ f i) at
+              ((Multiset.count-ne-zero ⦃dα = λ x y. classical⦄).1 h)),
+          λ h.
+            (Multiset.count-ne-zero ⦃dα = λ x y. classical⦄).0
+              (rw (count-to_multiset ⦃dα = λ x y. classical⦄ f i) (mem-support_iff.0 h)))
 
-            G : F a ≤ F b ↔ (
-                (⇓ (F a)).0 < (⇓ (F b)).0 ∨₁ (⇓ (F a)).0 ≡ (⇓ (F b)).0 × (⇓ (F a)).1 ≤ (⇓ (F b)).1)
-            G = rw (H a, H b) at (Prod.Lex.le_iff {x = F a} {y = F b})
+  pub to_multiset-sum-single {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (s : Finset ι) (n : ℕ)
+      → to_multiset· (∑∈ s λ i. single i n) ≡ n • s.val
+  to_multiset-sum-single s n = rw (to_multiset-sum s,
+      Finset.sum_congr refl λ i _. to_multiset-single i n, Finset.sum-nsmul s n λ a. ｛ a ｝,
+      Finset.sum-Multiset-singleton s)
 
-            RI : {c : Bool} {p q : Ω}
-                → El (Bool.Reflectsᵖ c p)
-                → (El p ↔ El q)
-                → El (Bool.Reflectsᵖ c q)
-            RI {c = false} {p} {q} h e =
-                let n : ¬ El p = dec h in let m : ¬ El q = λ x. n (e.1 x) in enc m
-            RI {c = true} h e = e.0 h
+pub mod Multiset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub to_finsupp-mem-support-to_fun : (s : Multiset α) (a : α) → a ∈ to_finset s ↔ count a s ≢ 0
+    to_finsupp-mem-support-to_fun s _ = simp (mem-to_finset, count-eq-zero, not-not) Iff.rfl
 
-    -- The linear order on `Finsupp`s obtained by the homogeneous lexicographic ordering.
-    instance abbrev pub linear_order {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
-        → LinearOrder (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-    linear_order {α} =
-        let T = Root.Lex (ℕ × Root.Lex (α →₀ ℕ)) in
-        let k : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ) → T =
-          λ f. to_lex· （ degree· (of_deg_lex· f) ， to_lex· (of_deg_lex· f) ） in
-        let inj : Injective k = Injective.fold λ f g e. of_deg_lex_inj.0 (to_lex_inj.0
-            (ap (λ (p : ℕ × Root.Lex (α →₀ ℕ)). p.1) (to_lex_inj.0 e))) in
+    pub to_finsupp-left_inv : (s : Multiset α)
+        → Finsupp.to_multiset· (
+            Finsupp.mk
+              (to_finset s)
+              (λ a. count a s)
+              unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl)
+          ≐ s
+    unfolding DFunLike.coe Finsupp.to_multiset Finsupp.sum
+    to_finsupp-left_inv _ = in_eq (simp to_finset-sum-count-nsmul-eq)
+
+    pub to_finsupp-right_inv : (f : α →₀ ℕ)
+        → Finsupp.mk
+            (to_finset (Finsupp.to_multiset· f))
+            (λ a. count a (Finsupp.to_multiset· f))
+            (unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl)
+          ≐ f
+    unfolding DFunLike.coe Finsupp.to_multiset Finsupp.sum
+    to_finsupp-right_inv f = in_eq (
+        Finsupp.ext λ a.
+          count-sum'
+          ∙ Finset.sum_congr refl (λ x _.
+            count-nsmul a (⟦ f ⟧ x) ｛ x ｝
+            ∙ ap (λ y. ⟦ f ⟧ x * y) (count-singleton a x)
+            ∙ mul_boole (a ≡ᵖ x) (⟦ f ⟧ x))
+          ∙ Finset.sum-ite-eq f.support a ⟦ f ⟧
+          ∙ k f a)
+      where
+        k : (f : α →₀ ℕ) (a : α) → (if a ∈ᵖ f.support then ⟦ f ⟧ a else 𝟘) ≡ ⟦ f ⟧ a
+        k f a =
+            by_em (a ∈ f.support) (λ h. ite-eq_left h {e = 𝟘})
+              λ n.
+                ite-eq_right n {t = ⟦ f ⟧ a}
+                ∙ sym (suppose_not λ m. n ((Finsupp.mem-support_iff {f = f}).1 m))
+
+    pub to_finsupp-map-add' : (x x' : Multiset α)
+        → Finsupp.mk
+            (to_finset (x + x'))
+            (λ a. count a (x + x'))
+            (unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl)
+          ≐ record {
+            support = to_finset x;
+            to_fun = λ a. count a x;
+            mem_support_to_fun' =
+                unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl;
+          }
+            + Finsupp.mk
+                (to_finset x')
+                (λ a. count a x')
+                unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl
+    unfolding DFunLike.coe Finsupp.on_finset Finsupp.zip_with
+    to_finsupp-map-add' x x' = in_eq (Finsupp.ext λ x''. count-add x'' x x')
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- Given a multiset `s`, `to_finsupp s` returns the finitely supported function on `ℕ`
+    -- given by the multiplicities of the elements of `s`.
+    unfoldable pub to_finsupp : Multiset α ≃+ (α →₀ ℕ)
+    to_finsupp = record {
+      to_equiv =
+          Equiv.mk
+            (λ s. record {
+              support = to_finset s;
+              to_fun = λ a. count a s;
+              mem_support_to_fun' = to_finsupp-mem-support-to_fun s;
+            })
+            Finsupp.to_multiset· (in_all to_finsupp-left_inv) (in_all to_finsupp-right_inv);
+      map_add'' = to_finsupp-map-add';
+    }
+      where
+        sup : (s : Multiset α) (a : α) → a ∈ to_finset s ↔ count a s ≢ 0
+        sup s _ = simp (mem-to_finset, count-eq-zero, not-not) ↔_refl
+
+    pub to_finsupp_symm_apply :
+        (f : α →₀ ℕ) → ⟦ AddEquiv.symm to_finsupp ⟧ f ≡ Finsupp.to_multiset· f
+    unfolding AddEquiv.symm DFunLike.coe Finsupp.to_multiset to_finsupp
+    to_finsupp_symm_apply f = refl
+
+    pub to_finsupp-support : (s : Multiset α) → (⟦ to_finsupp ⟧ s).support ≡ to_finset s
+    unfolding DFunLike.coe to_finsupp to_finset
+    to_finsupp-support s = refl
+
+    pub to_finsupp_apply : (s : Multiset α) (a : α) → ⟦ ⟦ to_finsupp ⟧ s ⟧ a ≡ count a s
+    unfolding DFunLike.coe to_finsupp count count_p
+    to_finsupp_apply s a = refl
+
+    pub to_finsupp-zero : ⟦ to_finsupp ⟧ 𝟘 ≡ 𝟘
+    to_finsupp-zero = map-zero _
+
+    pub to_finsupp-add :
+        (s t : Multiset α) → ⟦ to_finsupp ⟧ (s + t) ≡ ⟦ to_finsupp ⟧ s + ⟦ to_finsupp ⟧ t
+    to_finsupp-add s t = Root.map-add _ _ _
+
+    pub to_finsupp-singleton : (a : α) → ⟦ to_finsupp ⟧ ｛ a ｝ ≡ Finsupp.single a 1
+    to_finsupp-singleton a =
+        Finsupp.ext
+          λ b. rw (to_finsupp_apply, count-singleton, Finsupp.single-eq-pi-single, Pi.single_apply)
+
+    pub to_finsupp-to_multiset : (s : Multiset α) → Finsupp.to_multiset· (⟦ to_finsupp ⟧ s) ≡ s
+    unfolding AddEquiv.symm DFunLike.coe to_finsupp
+    to_finsupp-to_multiset s = AddEquiv.symm_apply_apply to_finsupp s
+
+    pub to_finsupp-eq_iff :
+        {s : Multiset α} {f : α →₀ ℕ} → ⟦ to_finsupp ⟧ s ≡ f ↔ s ≡ Finsupp.to_multiset· f
+    unfolding AddEquiv.symm DFunLike.coe to_finsupp
+    to_finsupp-eq_iff = Iff.symm (AddEquiv.eq_symm_apply to_finsupp)
+
+    pub to_finsupp-union :
+        (s t : Multiset α) → ⟦ to_finsupp ⟧ (s ∪ t) ≡ ⟦ to_finsupp ⟧ s ⊔ ⟦ to_finsupp ⟧ t
+    to_finsupp-union s t = Finsupp.ext λ a.
+        rw (Finsupp.sup_apply, to_finsupp_apply, to_finsupp_apply, to_finsupp_apply, count-union)
+
+    pub to_finsupp-inter :
+        (s t : Multiset α) → ⟦ to_finsupp ⟧ (s ∩ t) ≡ ⟦ to_finsupp ⟧ s ⊓ ⟦ to_finsupp ⟧ t
+    to_finsupp-inter s t = Finsupp.ext λ a.
+        rw (Finsupp.inf_apply, to_finsupp_apply, to_finsupp_apply, to_finsupp_apply, count-inter)
+
+    pub to_finsupp-sum-eq : (s : Multiset α) → Finsupp.sum (⟦ to_finsupp ⟧ s) (λ _. id) ≡ card s
+    to_finsupp-sum-eq s = rw (← Finsupp.card-to_multiset, to_finsupp-to_multiset s) refl
+
+pub mod Finsupp where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub to_multiset-to_finsupp : (f : α →₀ ℕ) → ⟦ Multiset.to_finsupp {α = α} ⟧ (to_multiset· f) ≡ f
+    to_multiset-to_finsupp f = Multiset.to_finsupp-eq_iff.1 refl
+
+    pub to_multiset-eq_iff :
+        {f : α →₀ ℕ} {s : Multiset α} → to_multiset· f ≡ s ↔ f ≡ ⟦ Multiset.to_finsupp {α = α} ⟧ s
+    unfolding AddEquiv.symm DFunLike.coe Multiset.to_finsupp
+    to_multiset-eq_iff = AddEquiv.symm_apply_eq Multiset.to_finsupp
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- ### As an order isomorphism
+
+    -- `to_multiset` as an order isomorphism.
+    unfoldable pub order_iso_multiset : ⦃dι : DecidableEq ι⦄ → (ι →₀ ℕ) ≃o Multiset ι
+    order_iso_multiset =
+        let x : (ι →₀ ℕ) ≃ Multiset ι = (AddEquiv.symm Multiset.to_finsupp).to_equiv in
         record {
-          to_partial_order = record {
-            to_preorder = record {
-              to_le = record { le = λ a b. Prod.Lexᵖ ◌<ᵖ◌ ◌≤ᵖ◌ (⇓ (k a)) (⇓ (k b)) };
-              to_lt = has_lt;
-              le_refl' = unfold ◌≤ᵖ◌ in λ x. le_refl {α = T} _;
-              le_trans' = unfold ◌≤ᵖ◌ in λ a b c h₁ h₂. le_trans {α = T} h₁ h₂;
-              lt_iff_le_not_ge' =
-                  unfold DFunLike.coe Equiv.refl DegLexᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                  λ a b. iff_by (eqv (
-                      lt_iff_le-not-ge {α = T} ⦃oα = PartialOrder-to_preorder⦄ {a = k a}
-                        {b = k b}));
-            };
-            le_antisymm' =
-                unfold ◌<ᵖ◌ ◌≤ᵖ◌ in
-                λ x y h₁ h₂. in_eq (Injective.unfold inj x y (le_antisymm {α = T} h₁ h₂));
-          };
-          to_min = record { min = λ a b. if k a ≤ᵖ k b then a else b };
-          to_max = record { max = λ a b. if k a ≤ᵖ k b then b else a };
-          to_ord = record {
-            compare =
-                λ a b. compare_lex (compare_on λ x. x.0) (compare_on λ x. x.1) (⇓ (k a)) (⇓ (k b));
-          };
-          le_total' =
-              unfold ◌≤ᵖ◌ in λ x y. or_elim (le_total {α = T} _ _) (λ h. in_left h) λ h. in_right h;
-          to_decidable_le = λ a b.
-              let p = ⇓ (k a) in
-              let q = ⇓ (k b) in
-              record {
-                decide = decide (p.0 <ᵖ q.0 ∨ᵖ p.0 ≡ᵖ q.0 ∧ᵖ p.1 ≤ᵖ q.1);
-                reflects_decide' = linear_order-reflects_decide a b;
-              };
-          to_decidable_eq = λ a b. record {
-            decide = decide (k a ≡ᵖ k b);
-            reflects_decide' = rw (← eqv (Injective.eq_iff inj {a = a} {b = b})) (
-                Decidable.reflects_decide _
-                  ⦃i = (Prod.Lex.linear_order ℕ (Root.Lex (α →₀ ℕ))).to_decidable_eq _ _⦄);
-          };
-          to_decidable_lt = λ a b.
-              let p = ⇓ (k a) in
-              let q = ⇓ (k b) in
-              record {
-                decide = decide (p.0 <ᵖ q.0 ∨ᵖ p.0 ≡ᵖ q.0 ∧ᵖ p.1 <ᵖ q.1);
-                reflects_decide' =
-                    unfold DFunLike.coe Equiv.refl of_lex to_lex in
-                    let lt =
-                      Iff.trans (lt_def {a = a} {b = b}) (Prod.Lex.lt_iff ⦃ltβ = has_lt_lex⦄) in
-                    let X : Ω = p.0 <ᵖ q.0 ∨ᵖ p.0 ≡ᵖ q.0 ∧ᵖ ◌<ᵖ◌ ⦃i = has_lt_lex⦄ p.1 q.1 in
-                    let h : El (◌<ᵖ◌ ⦃i = has_lt⦄ a b) ↔ El X =
-                      (λ t. enc (lt.0 t), λ t. lt.1 (dec t)) in
-                    rw (propext h) (Decidable.reflects_decide X);
-              };
-          min_def' = unfold ◌≤ᵖ◌ in λ _ _. in_refl;
-          max_def' = unfold ◌≤ᵖ◌ in λ _ _. in_refl;
-          compare_eq_compare_of_less_and_eq' = linear_order-compare-eq-compare_of_less_and_eq;
+          to_equiv = x;
+          map_rel_iff'' =
+              unfold DFunLike.coe in
+              λ _ _.
+                simp
+                  (Multiset.to_finsupp_symm_apply, Multiset.le_iff_count, count-to_multiset, le_def)
+                  Iff.rfl;
         }
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-      pub le_iff : {x y : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
-          → x ≤ y
-            ↔ degree· (of_deg_lex· x) < degree· (of_deg_lex· y)
-              ∨₁ degree· (of_deg_lex· x) ≡ degree· (of_deg_lex· y)
-                × to_lex· (of_deg_lex· x) ≤ to_lex· (of_deg_lex· y)
-      le_iff =
-          (λ h.
-              or_elim (le_iff_eq-or-lt.0 h) (λ e. rw e (or_inr (refl, le_refl _)))
-                λ l. Or.imp (λ q. q) (λ p. (p.0, le_of_lt p.1)) (lt_iff.0 l),
-            λ h.
-              or_elim h (λ l. le_of_lt (lt_iff.1 (or_inl l)))
-                λ p.
-                  or_elim (le_iff_eq-or-lt.0 p.1)
-                    (λ e. le_of_eq (
-                      (EmbeddingLike.apply_eq_iff_eq of_deg_lex).0
-                        ((EmbeddingLike.apply_eq_iff_eq to_lex).0 e)))
-                    λ l. le_of_lt (lt_iff.1 (or_inr (p.0, l))))
+    pub coe-order_iso_multiset : ⦃dι : DecidableEq ι⦄ → ⟦ order_iso_multiset ⟧ ≡ to_multiset·
+    unfolding AddEquiv.symm DFunLike.coe Finset.sum order_iso_multiset Multiset.to_finsupp
+    coe-order_iso_multiset = refl
 
-      instance pub is_ordered_cancel_add_monoid :
-          IsOrderedCancelAddMonoid (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-      is_ordered_cancel_add_monoid =
-          IsOrderedCancelAddMonoid.mk
-            ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk
-              (λ a b h c. rw (add_comm a c, add_comm b c) (m a b h c)) m⦄
-            k λ a b c h. k a b c (rw (add_comm b a, add_comm c a) at h)
-        where
-          dg : (x y : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-              → degree· (of_deg_lex· (x + y)) ≡ degree· (of_deg_lex· x) + degree· (of_deg_lex· y)
-          dg x y =
-              unfold DFunLike.coe Equiv.refl of_deg_lex in
-              map-add (degree {σ = α} {R = ℕ}) (of_deg_lex· x) (of_deg_lex· y)
+    pub coe-order_iso_multiset_symm : ⦃dι : DecidableEq ι⦄
+        → ⟦ OrderIso.symm order_iso_multiset ⟧ ≡ ⟦ Multiset.to_finsupp {α = ι} ⟧
+    unfolding AddEquiv.symm DFunLike.coe order_iso_multiset OrderIso.symm RelIso.symm
+    coe-order_iso_multiset_symm = refl
 
-          lx : (x y : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-              → to_lex· (of_deg_lex· (x + y)) ≡ to_lex· (of_deg_lex· x) + to_lex· (of_deg_lex· y)
-          lx x y = unfold DFunLike.coe Equiv.refl of_deg_lex to_lex in refl
+    pub to_multiset-StrictMono : StrictMono (to_multiset· {α = ι})
+    unfolding AddEquiv.symm DFunLike.coe Finset.sum order_iso_multiset Multiset.to_finsupp
+    to_multiset-StrictMono =
+        OrderIso.strict_mono (order_iso_multiset ⦃dι = λ a b. Classical.prop_decidable _⦄)
 
-          m : (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-              → a ≤ b
-              → (c : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)) → c + a ≤ c + b
-          m a b h c = le_iff.1 (
-              or_elim (le_iff.0 h) (λ l. or_inl (rw (dg c a, dg c b) (Nat.add-lt-add_iff_left.1 l)))
-                λ (e, l). or_inr (rw (dg c a, dg c b, e) refl,
-                  rw (lx c a, lx c b)
-                    (mathlib.Data.Finsupp.Lex.Finsupp.Lex.is_ordered_cancel_add_monoid.to_is_ordered_add_monoid.add_le_add_right'
-                      _ _ l _)))
+    pub sum-id-lt_of_lt : (m n : ι →₀ ℕ) (h : m < n) → sum m (λ _. id) < sum n λ _. id
+    sum-id-lt_of_lt m n h =
+        rw (← card-to_multiset m, ← card-to_multiset n)
+          (Multiset.card-lt-card (StrictMono.unfold to_multiset-StrictMono m n h))
 
-          k : (a b c : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-              → a + b ≤ a + c
-              → b ≤ c
-          k a b c h = le_iff.1 (
-              or_elim (le_iff.0 h)
-                (λ l. or_inl (Nat.add-lt-add_iff_left.0 (rw (dg a b, dg a c) at l)))
-                λ (e, l). or_inr (Nat.add_left_cancel (rw (dg a b, dg a c) at e),
-                  mathlib.Data.Finsupp.Lex.Finsupp.Lex.is_ordered_cancel_add_monoid.le_of_add_le_add_left'
-                    _ _ _ (rw (lx a b, lx a c) at l)))
+  -- The order on `ι →₀ ℕ` is well-founded.
+  pub lt-wf {ℓ} : (ι : Type ℓ) ⦃cι : Coded ι⦄ → WellFounded (◌<ᵖ◌ {α = ι →₀ ℕ})
+  unfolding Subrelationᵖ
+  lt-wf ι =
+      Subrelation.wf (enc helper)
+        (InvImage.wf (λ m. sum m λ _. id) (WellFoundedRelation.wf ⦃i = Nat.lt_wf_rel⦄))
+    where
+      helper : (a b : ι →₀ ℕ) → El (a <ᵖ b) → El (sum a (λ _. id) <ᵖ sum b λ _. id)
+      helper a b h = sum-id-lt_of_lt a b h
 
-      pub single-StrictAnti :
-          StrictAnti {β = mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
-            λ (a : α). to_deg_lex· (single a 1)
-      single-StrictAnti = StrictAnti.fold λ a b h. lt_iff.1 (
-          rw (of_deg_lex-to_deg_lex (single {M = ℕ} a 1),
-              of_deg_lex-to_deg_lex (single {M = ℕ} b 1), degree-single {R = ℕ} a 1,
-              degree-single {R = ℕ} b 1)
-            (or_inr (refl, Lex.single-lt_iff.1 h)))
+  instance abbrev pub well_founded_relation {ℓ} :
+      (ι : Type ℓ) ⦃cι : Coded ι⦄ → WellFoundedRelation (ι →₀ ℕ)
+  well_founded_relation ι = record { rel = ◌<ᵖ◌; wf' = lt-wf ι }
 
-      pub single-Antitone :
-          Antitone {β = mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
-            λ (a : α). to_deg_lex· (single a 1)
-      single-Antitone = search (single-StrictAnti, StrictAnti.antitone)
+pub from Finsupp use well_founded_relation as Finsupp-well_founded_relation
 
-      pub single-lt_iff :
-          {a b : α} → to_deg_lex· (single b (ℕ# 1)) < to_deg_lex· (single a 1) ↔ a < b
-      single-lt_iff = StrictAnti.lt_iff_gt single-StrictAnti
+pub mod Multiset where
+  pub to_finsupp-StrictMono {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ → StrictMono ⟦ to_finsupp {α = ι} ⟧
+  unfolding AddEquiv.symm DFunLike.coe Finsupp.order_iso_multiset OrderIso.symm RelIso.symm
+  to_finsupp-StrictMono = OrderIso.strict_mono (OrderIso.symm Finsupp.order_iso_multiset)
 
-      pub single-le_iff :
-          {a b : α} → to_deg_lex· (single b (ℕ# 1)) ≤ to_deg_lex· (single a 1) ↔ a ≤ b
-      single-le_iff = StrictAnti.le_iff_ge single-StrictAnti
+pub mod Sym where
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (n : ℕ) where
+    -- The `n`th symmetric power of a type `α` is naturally equivalent to the subtype of
+    -- finitely-supported maps `α →₀ ℕ` with total mass `n`.
+    --
+    -- See also `Sym.equiv_nat_sum_of_fintype` when `α` is finite.
+    unfoldable pub equiv_nat_sum : Sym α n ≃ Subtype λ (P : α →₀ ℕ). Finsupp.sum P (λ _. id) ≡ᵖ n
+    unfolding Sym
+    equiv_nat_sum = Equiv.subtype_equiv Multiset.to_finsupp.to_equiv λ _. iff_by (
+        simp (AddEquiv.to_equiv-eq-coe {M = Multiset α} {N = α →₀ ℕ} _, EquivLike.coe-coe,
+          Multiset.to_finsupp-sum-eq))
 
-      pub Monotone-degree :
-          Monotone λ (x : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)).
-            degree· (of_deg_lex· x)
-      Monotone-degree = Monotone.fold λ a b h. or_elim (le_iff.0 h) le_of_lt λ h2. le_of_eq h2.0
+    pub coe-equiv_nat_sum_apply_apply :
+        (s : Sym α n) (a : α) → ⟦ (⟦ equiv_nat_sum ⟧ s).0 ⟧ a ≡ Multiset.count a (to_multiset s)
+    unfolding DFunLike.coe Equiv.subtype_equiv Multiset.to_finsupp equiv_nat_sum to_multiset
+    coe-equiv_nat_sum_apply_apply s a = refl
 
-      instance abbrev pub order_bot :
-          OrderBot (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-      order_bot = record {
-        to_bot = record { bot = to_deg_lex· 𝟘 };
-        bot_le' =
-            unfold DFunLike.coe Equiv.refl of_deg_lex to_deg_lex to_lex in
-            λ x. le_iff.1 (
-              or_elim (eq-zero-or-pos (degree· (of_deg_lex· x)))
-                (λ h. or_inr (map-zero {M = α →₀ ℕ} {N = ℕ} {F = (α →₀ ℕ) →+ ℕ} degree ∙ sym h,
-                  bot-le ⦃cα = Root.Lex.coded {α = α →₀ ℕ}⦄ ⦃leα = _⦄))
-                λ h. or_inl (rw (map-zero {M = α →₀ ℕ} {N = ℕ} {F = (α →₀ ℕ) →+ ℕ} degree) h));
-      }
+    pub coe-equiv_nat_sum_symm_apply : (P : Subtype λ (P : α →₀ ℕ). Finsupp.sum P (λ _. id) ≡ᵖ n)
+        → to_multiset (⟦ Equiv.symm equiv_nat_sum ⟧ P) ≡ Finsupp.to_multiset· P.0
+    unfolding DFunLike.coe Equiv.subtype_equiv Finset.sum Finsupp.sum Multiset.to_finsupp
+        equiv_nat_sum to_multiset
+    coe-equiv_nat_sum_symm_apply P = refl
 
-      instance pub well_founded_lt : ⦃wfgα : WellFoundedGt α⦄
-          → WellFoundedLt (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
-      unfolding DFunLike.coe Equiv.refl of_deg_lex ◌<ᵖ◌
-      well_founded_lt = well_founded WellFounded.gt WellFounded.lt Nat.not-lt-zero
+    -- The `n`th symmetric power of a finite type `α` is naturally equivalent to the subtype of maps
+    -- `α → ℕ` with total mass `n`.
+    --
+    -- See also `equiv_nat_sum` when `α` is not necessarily finite.
+    unfoldable pub equiv_nat_sum_of_fintype :
+        ⦃ftα : Fintype α⦄ → Sym α n ≃ Subtype λ (P : α → ℕ). ∑ P ≡ᵖ n
+    equiv_nat_sum_of_fintype = Equiv.trans equiv_nat_sum (
+        Equiv.subtype_equiv Finsupp.equiv_fun_on_finite λ a.
+          coe 1 0
+            (i.
+              Finsupp.sum-Fintype a (λ _. id) (λ _. refl) i ≐ n
+              ↔ ∑ ⟦ Finsupp.equiv_fun_on_finite {α = α} {M = ℕ} ⟧ a ≐ n)
+            (coe 1 0
+              (i.
+                ∑ ⟦ a ⟧ ≐ n
+                ↔ Finset.sum_congr (refl {a = Finset.univ})
+                    (λ (x : α) _. Finsupp.equiv_fun_on_finite_apply a x) i
+                  ≐ n)
+              Iff.rfl))
 
-  from DegLex use
-      has_lt as DegLex-has_lt, is_strict_order as DegLex-is_strict_order,
-      linear_order as DegLex-linear_order,
-      is_ordered_cancel_add_monoid as DegLex-is_ordered_cancel_add_monoid,
-      order_bot as DegLex-order_bot, well_founded_lt as DegLex-well_founded_lt
+    pub coe-equiv_nat_sum_of_fintype_apply_apply : ⦃ftα : Fintype α⦄ (s : Sym α n) (a : α)
+        → (⟦ equiv_nat_sum_of_fintype ⟧ s).0 a ≡ Multiset.count a (to_multiset s)
+    unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans Finsupp.equiv_fun_on_finite
+        Multiset.to_finsupp equiv_nat_sum equiv_nat_sum_of_fintype to_multiset
+    coe-equiv_nat_sum_of_fintype_apply_apply s a = refl
 
-pub from Finsupp.DegLex use
-    has_lt as Finsupp-DegLex-has_lt, is_strict_order as Finsupp-DegLex-is_strict_order,
-    linear_order as Finsupp-DegLex-linear_order,
-    is_ordered_cancel_add_monoid as Finsupp-DegLex-is_ordered_cancel_add_monoid,
-    order_bot as Finsupp-DegLex-order_bot, well_founded_lt as Finsupp-DegLex-well_founded_lt
-
-pub mod MonomialOrder where
-  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ ⦃oσ : LinearOrder σ⦄ ⦃wfgσ : WellFoundedGt σ⦄ where
-    -- The deg-lexicographic order on `σ →₀ ℕ`, as a `MonomialOrder`
-    unfoldable pub deg_lex : MonomialOrder {ℓ, ℓ} σ
-    unfolding DFunLike.coe
-    deg_lex =
-        of_defaults (DegLex (σ →₀ ℕ)) DegLex.add_comm_monoid Finsupp.DegLex.linear_order
-          IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-          (record { to_equiv = to_deg_lex; map_add'' = recode (to_deg_lex-add {α = σ →₀ ℕ}) })
-          (Monotone.fold λ a b h.
-            (Finsupp.DegLex.le_iff {x = to_deg_lex· a} {y = to_deg_lex· b}).1 (
-              simp of_deg_lex-to_deg_lex (
-                by_em (Finsupp.degree· a < Finsupp.degree· b) or_inl λ n.
-                  or_inr
-                    (le_antisymm (Monotone.unfold (Finsupp.degree_mono {R = ℕ}) a b h) (not-lt.0 n),
-                      Monotone.unfold Finsupp.to_lex-Monotone a b h))))
-          Finsupp.DegLex.well_founded_lt
-
-    pub deg_lex-le_iff : {a b : σ →₀ ℕ}
-        → let instance cwfgσ = deg_lex.syn.coded in
-          let instance i = deg_lex.linear_order_syn in
-          ⟦ deg_lex.to_syn ⟧ a ≤ ⟦ deg_lex.to_syn ⟧ b ↔ to_deg_lex· a ≤ to_deg_lex· b
-    unfolding DFunLike.coe DegLex DegLex.coded deg_lex to_deg_lex
-    deg_lex-le_iff = Iff.rfl
-
-    pub deg_lex-lt_iff : {a b : σ →₀ ℕ}
-        → let instance cwfgσ = deg_lex.syn.coded in
-          let instance i = deg_lex.linear_order_syn in
-          ⟦ deg_lex.to_syn ⟧ a < ⟦ deg_lex.to_syn ⟧ b ↔ to_deg_lex· a < to_deg_lex· b
-    unfolding DFunLike.coe deg_lex
-    deg_lex-lt_iff = Iff.rfl
-
-    pub deg_lex-single-le_iff : {a b : σ}
-        → let instance cwfgσ = deg_lex.syn.coded in
-          let instance i = deg_lex.linear_order_syn in
-          ⟦ deg_lex.to_syn ⟧ (Finsupp.single a 1) ≤ ⟦ deg_lex.to_syn ⟧ (Finsupp.single b 1) ↔ b ≤ a
-    deg_lex-single-le_iff = Iff.trans deg_lex-le_iff Finsupp.DegLex.single-le_iff
-
-    pub deg_lex-single-lt_iff : {a b : σ}
-        → let instance cwfgσ = deg_lex.syn.coded in
-          let instance i = deg_lex.linear_order_syn in
-          ⟦ deg_lex.to_syn ⟧ (Finsupp.single a 1) < ⟦ deg_lex.to_syn ⟧ (Finsupp.single b 1) ↔ b < a
-    deg_lex-single-lt_iff = Iff.trans deg_lex-lt_iff Finsupp.DegLex.single-lt_iff
+    pub coe-equiv_nat_sum_of_fintype_symm_apply :
+        ⦃ftα : Fintype α⦄ (P : Subtype λ (P : α → ℕ). ∑ P ≡ᵖ n)
+        → to_multiset (⟦ Equiv.symm equiv_nat_sum_of_fintype ⟧ P) ≡ ∑ λ (a : α). P.0 a • ｛ a ｝
+    unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans Finset.sum Multiset.to_finsupp
+        equiv_nat_sum equiv_nat_sum_of_fintype to_multiset
+    coe-equiv_nat_sum_of_fintype_symm_apply P = Multiset.ext' λ b.
+        let e : (x : α) → Multiset.count b (P.0 x • ｛ x ｝) ≡ (if b ≡ᵖ x then P.0 x else 𝟘) = λ x.
+          grind only (Multiset.count-nsmul, Multiset.count-singleton, mul-ite, mul-one, mul-zero) in
+        rw (Finsupp.count-to_multiset, Finsupp.equiv_fun_on_finite_symm_apply_apply,
+            Multiset.count-sum)
+          (sym (
+            ap Multiset.sum (Multiset.map_congr refl λ x _. e x)
+            ∙ Finset.sum-ite-eq Finset.univ b P.0
+            ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. Finset.mem-univ b))))
 
 -- ── rulesets
-pub ruleset simps = (DegLex.exists_iff, DegLex.forall_iff, of_deg_lex_symm_eq, to_deg_lex_symm_eq,
-    of_deg_lex-to_deg_lex, to_deg_lex-of_deg_lex)
+pub ruleset simps = (Multiset.to_finsupp_symm_apply, Finsupp.count-to_multiset,
+    Finsupp.to_multiset-single, Finsupp.coe-order_iso_multiset, Finsupp.card-to_multiset,
+    Multiset.to_finsupp-to_multiset, Multiset.to_finsupp-sum-eq,
+    Sym.coe-equiv_nat_sum_of_fintype_symm_apply, Multiset.to_finsupp-support,
+    Finsupp.sum-to_multiset, Multiset.to_finsupp_apply, Multiset.to_finsupp-singleton,
+    Sym.coe-equiv_nat_sum_apply_apply, Sym.coe-equiv_nat_sum_symm_apply, Finsupp.mem-to_multiset,
+    Finsupp.prod-to_multiset, Finsupp.to_finset-to_multiset, Finsupp.coe-order_iso_multiset_symm,
+    Sym.coe-equiv_nat_sum_of_fintype_apply_apply, Finsupp.to_multiset-to_finsupp)

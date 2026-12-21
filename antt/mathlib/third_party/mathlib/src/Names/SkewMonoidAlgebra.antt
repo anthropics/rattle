@@ -1,125 +1,90 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `SkewMonoidAlgebra`.
+-- What the library has under `Sl`.
 
-pub from mathlib.Algebra.SkewMonoidAlgebra.Basic use SkewMonoidAlgebra
-pub from mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra use
-    AlgHom-ext, AlgHom-ext', AlgHom-ext'_iff, NonUnitalAlgHom-ext, NonUnitalAlgHom-ext',
-    NonUnitalAlgHom-ext'_iff, RingHom-ext, RingHom-ext', RingHom-ext'_iff, add_comm_group,
-    add_comm_monoid, add_group, add_group_with_one, add_hom_ext, add_hom_ext', add_hom_ext'_iff,
-    add_hom_ext_iff, add_monoid, add_monoid_with_one, algebra, coded, coe-algebra_map,
-    coeff-Injective, coeff-add, coeff-eq-single-one-one_iff, coeff-eq-zero, coeff-finsupp_sum,
-    coeff-map_domain_apply, coeff-mul, coeff-mul-antidiagonal-finsum,
-    coeff-mul-antidiagonal_of_Finset, coeff-mul-single, coeff-mul-single-one, coeff-mul-single_aux,
-    coeff-mul-single_of_not_exists_mul, coeff-mul_left, coeff-mul_right, coeff-neg, coeff-of_coeff,
-    coeff-one, coeff-single, coeff-single-mul, coeff-single-mul_aux,
-    coeff-single-mul_of_not_exists_mul, coeff-single-one-mul, coeff-single_apply, coeff-smul,
-    coeff-sub, coeff-zero, coeff_add_equiv_apply, coeff_add_equiv_symm_apply, coeff_inj,
-    comap_distrib_mul_action_self, comap_mul_action, comap_smul, comap_smul-single, comap_smul_def,
-    comm_semiring, decidable_eq, distrib_mul_action, distrib_smul, eq-lift_nc, eta, ext, ext_iff,
-    faithful_smul, free, has_add, has_module, has_mul, has_one, has_zero, induction_on,
-    induction_on', inhabited, int_cast_def, is_central_scalar, is_scalar_tower,
-    is_scalar_tower_self, lhom_ext, lhom_ext', lhom_ext'_iff, lift_nc-mul, lift_nc-one,
-    lift_nc-single, lift_nc-smul, lsingle_apply, map_domain-comp, map_domain-id, map_domain-mul,
-    map_domain-one, map_domain-single, map_domain-smul, mem-support_iff, mul_def, nat_cast_def,
-    non_assoc_ring, non_assoc_semiring, non_unital_non_assoc_ring, non_unital_non_assoc_semiring,
-    non_unital_ring, non_unital_semiring, nontrivial, not_mem-support_iff, of_Injective, of_apply,
-    of_coeff, of_coeff-Injective, of_coeff-add, of_coeff-eq-one, of_coeff-eq-zero,
-    of_coeff-finsupp_sum, of_coeff-neg, of_coeff-one, of_coeff-single, of_coeff-smul, of_coeff-sub,
-    of_coeff-zero, of_coeff_inj, one_def, ring, semiring, single-Injective, single-add,
-    single-algebra_map-eq-algebra_map-mul_of, single-eq-algebra_map-mul_of, single-eq-zero,
-    single-mul-single, single-neg, single-one-one, single-zero, single-zero_right,
-    single_add_hom_apply, single_left_inj, single_nat, smul-single, smul_comm_class, smul_of,
-    smul_zero_class, sum-coeff-single, sum-single, support-add, support-coeff, support-eq-empty,
-    support-of_coeff, support-zero, unique
-unfoldable pub from mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra use
-    add, basis_single_one, coeff_add_equiv, coeff_linear_equiv, has_neg, lift_nc, lift_nc_ring_hom,
-    lsingle, map_domain, map_domain_ring_hom, of, single, single_add_hom, single_one_ring_hom, smul,
-    support
-pub from mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra use
-    coeff-equiv_map_domain, coeff-map_domain_alg_hom_apply, dom_congr-single, dom_congr-support,
-    dom_congr_alg-to_alg_hom, dom_congr_alg_apply, dom_congr_apply, dom_congr_refl, dom_congr_symm,
-    equiv_map_domain-eq-map_domain, equiv_map_domain-single, equiv_map_domain_refl,
-    equiv_map_domain_trans, lift-single, lift_apply, lift_apply', lift_def, lift_of,
-    lift_symm_apply, lift_unique, lift_unique'
-unfoldable pub from mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra use
-    dom_congr, dom_congr_alg, dom_l_congr, equiv_map_domain, lift, lift_nc_alg_hom,
-    map_domain_alg_hom, submodule_of_smul_mem
-pub from mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra use
-    coeff-erase_apply, coeff-update, erase-single, induction, single-add-erase, support-erase,
-    support-update, update-eq-erase-add-single, update-zero-eq-erase, update_self, zero-update
-unfoldable pub from mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra use erase, update
-pub from mathlib.Algebra.SkewMonoidAlgebra.Support.SkewMonoidAlgebra use
-    mem-span-support, support-mul, support-mul-single, support-mul-single-eq-image,
-    support-mul-single-subset, support-neg, support-one, support-one-subset, support-single,
-    support-single-mul, support-single-mul-eq-image, support-single-mul-subset,
-    support-single-subset, support-sum
-pub mod DistribMulActionHom where
-  pub from mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.DistribMulActionHom use
-      ext, ext', ext'_iff, single-to_fun
-  unfoldable pub from mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.DistribMulActionHom use
-      single
+pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Basic.Sl use to_gl-mem-center_iff
+pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use
+    coe-Gl-coe-Matrix, coe-gl_pos-coe-Gl-coe-Matrix, coe-gl_pos-neg, coe_to_gl-det,
+    coe_to_gl_pos_to_Gl-det, det-map_gl, map-map_gl, map_gl-Injective, map_gl-coe-Matrix,
+    map_gl_inj, range-to_gl-eq-ker-det, to_gl-Injective, to_gl_inj, to_gl_ker_equiv_apply_coe,
+    to_gl_ker_equiv_symm_apply_coe, to_gl_pos-Injective
+unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use
+    map_gl, to_gl, to_gl_ker_equiv, to_gl_pos
+pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Projective.Sl use to_pgl, to_pgl-ker
+pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use
+    Fin-two_exists_eq-mk_of_apply_zero-one-eq-zero,
+    Fin-two_exists_eq-mk_of_apply_zero-one-eq-zero-det-eq-one, Fin-two_induction, IsCoprime-col,
+    IsCoprime-row, Sl2-inv_expl, Sl2-inv_expl_det, center-eq-bot_of_Subsingleton,
+    center-equiv-roots_of_unity'_apply, center-equiv-roots_of_unity'_symm_apply_coe-coe,
+    center_equiv_roots_of_unity'-coe-mul_comm, center_equiv_roots_of_unity'-det-smul-one,
+    center_equiv_roots_of_unity'-pow-card-eq-one, center_equiv_roots_of_unity-card-eq-zero,
+    center_equiv_roots_of_unity-center-eq-bot,
+    center_equiv_roots_of_unity-roots_of_unity-one-eq-bot, coe-Int-neg, coe-Matrix-coe, coe-inv,
+    coe-mk, coe-mul, coe-neg, coe-one, coe-pow, coe-transpose, coe_monoid_hom-Injective,
+    coe_monoid_hom_apply, decidable_eq, det-coe, det-ne-zero, diag-Commute, diag-eq-diag2n-prod,
+    diag2, diag2-coe, diag2-coe', diag2-inv, diag2-mul-inv, diag2-smul-single-i₁,
+    diag2-smul-single-i₂, diag2_def, diag2n-coe, diag2n-det-diagonal, diagonal-NeZero,
+    diagonal-transvection_induction', eq-scalar-center-equiv-roots_of_unity,
+    exists_List-transvec-mul-diagonal-mul-List-transvec, ext, ext_iff, finite, fintype, group,
+    group-div-eq-mul-inv, group-inv-mul_cancel, group-zpow-neg', group-zpow-succ', group-zpow-zero',
+    has_distrib_neg, has_inv, has_inv-det-adjugate, has_mul, has_mul-det-mul, has_neg,
+    has_neg-det-neg, has_one, has_pow, has_pow-det-pow, inhabited, map-int_cast-Injective,
+    map-int_cast_inj, map_apply_coe, mem-center_iff, monoid, monoid-coe-Injective, row_ne-zero,
+    scalar-eq-coe_self_center, scalar-eq_self_of_mem-center, smul_comm_class, smul_def,
+    subsingleton_of_subsingleton, to_lin'-Injective, to_lin'_apply, to_lin'_symm_apply,
+    to_lin'_symm_to_LinearMap, to_lin'_to_LinearMap, transvection-add, transvection-coe,
+    transvection-coeff-zero, transvection-inv, transvection-mem-center_iff, transvection-mul-neg,
+    transvection-smul-single-fst, transvection-smul-single-snd
+unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use
+    center_equiv_roots_of_unity, center_equiv_roots_of_unity', coe_monoid_hom, diag2n, inv, map,
+    mul, neg, npow, to_lin', transpose, transvection
+pub from mathlib.LinearAlgebra.Projectivization.Psl.Stabilizer.Sl use
+    line_stab-IsMulCommutative_of_span, line_stab-IsMulCommutative_of_span', line_stab-fix_of_span,
+    line_stab-smul, mem-line_stab_iff
+unfoldable pub from mathlib.LinearAlgebra.Projectivization.Psl.Stabilizer.Sl use line_stab
+pub from mathlib.LinearAlgebra.SpecialLinearGroup.Sl use
+    to_lin_equiv-symm_to_linear_map-eq, to_lin_equiv-to_linear_map-eq
+unfoldable pub from mathlib.LinearAlgebra.SpecialLinearGroup.Sl use to_lin'_equiv, to_lin_equiv
+pub from mathlib.NumberTheory.ModularForms.ArithmeticSubgroups.Sl use
+    IsClosedEmbedding-map_gl_int, discrete_special_linear_group_int_range,
+    discrete_special_linear_group_int_range_sl
+pub from mathlib.NumberTheory.ModularForms.CongruenceSubgroups.Sl use reduction-mod-hom-val
+pub from mathlib.Topology.Algebra.Group.Matrix.Sl use
+    Continuous-apply, Continuous-map_gl, Continuous-to_gl, IsClosedEmbedding-map_gl,
+    IsClosedEmbedding-to_gl, IsClosedEmbedding-val, IsEmbedding-map_gl, IsEmbedding-to_gl,
+    IsInducing-map_gl, IsInducing-to_gl, discrete_topology, is_topological_group, t1_space,
+    topological_space
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.DistribMulActionHom.single-to_fun,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coe-algebra_map,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-add,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-eq-single-one-one_iff,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-eq-zero,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-finsupp_sum,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-map_domain_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-mul-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-neg,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-one,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-single-mul,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-smul,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff-sub,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff_add_equiv_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff_add_equiv_symm_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.coeff_inj,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.comap_smul-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.lift_nc-one,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.lift_nc-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.map_domain-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.mem-support_iff,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-add,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-eq-one,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-eq-zero,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-neg,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-smul,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.of_coeff-sub,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.single_nat,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.single-add,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.single-mul-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.single-neg,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.single-zero,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.single_add_hom_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.sum-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.support-eq-empty,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.support-of_coeff,
-      mathlib.Algebra.SkewMonoidAlgebra.Basic.SkewMonoidAlgebra.support-zero,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.coeff-equiv_map_domain,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.coeff-map_domain_alg_hom_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.dom_congr-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.dom_congr-support,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.dom_congr_alg_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.dom_congr_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.dom_congr_symm,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.equiv_map_domain-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.equiv_map_domain_refl,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.lift-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Lift.SkewMonoidAlgebra.lift_symm_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.coeff-erase_apply,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.coeff-update,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.erase-single,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.support-erase,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.update-zero-eq-erase,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.update_self,
-      mathlib.Algebra.SkewMonoidAlgebra.Single.SkewMonoidAlgebra.zero-update,
-      mathlib.Algebra.SkewMonoidAlgebra.Support.SkewMonoidAlgebra.support-one,
-      mathlib.Algebra.SkewMonoidAlgebra.Support.SkewMonoidAlgebra.support-single)
+pub ruleset simps = (mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.coe-Gl-coe-Matrix,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.coe-gl_pos-coe-Gl-coe-Matrix,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.coe_to_gl_pos_to_Gl-det,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.coe_to_gl-det,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.det-map_gl,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.map-map_gl,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.map_gl-coe-Matrix,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.map_gl_inj,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.to_gl_inj,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.to_gl_ker_equiv_apply_coe,
+    mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl.to_gl_ker_equiv_symm_apply_coe,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.center-eq-bot_of_Subsingleton,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.center-equiv-roots_of_unity'_apply,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.center-equiv-roots_of_unity'_symm_apply_coe-coe,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-Int-neg,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-inv,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-mul,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-neg,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-one,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-pow,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe-transpose,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.coe_monoid_hom_apply,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.det-coe,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.map-int_cast_inj,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.map_apply_coe,
+    mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl.transvection-coeff-zero,
+    mathlib.LinearAlgebra.Projectivization.Psl.Stabilizer.Sl.mem-line_stab_iff,
+    mathlib.NumberTheory.ModularForms.CongruenceSubgroups.Sl.reduction-mod-hom-val)
+
+pub ruleset fun_prop = (mathlib.Topology.Algebra.Group.Matrix.Sl.Continuous-apply,
+    mathlib.Topology.Algebra.Group.Matrix.Sl.Continuous-to_gl)

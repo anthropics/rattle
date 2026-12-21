@@ -2,39 +2,42 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplMeasurerStatement {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.mir.specs.Bodies use body_of, statement_of
+mod Measure {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.mir_optimizer.specs.Control.Shapes use CanMeasure
-from Rattle.mir_optimizer.specs.Lemmas.Control.Closing use still_ready
-from Rattle.mir_optimizer.specs.Lemmas.Control.Measuring use
-    leaf_steps, measures_next, measures_nothing
-from std.Bool use false, false≢true
-from std.Option use none as None
-from std.Path use subst, sym, ◌≡◌
+from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use along, ended_at, granted
+from Rattle.mir_optimizer.specs.Control.Leaving use Obeys, no_exit
+from Rattle.mir_optimizer.specs.Lemmas.Control.Leaving use obeys_more
+from Rattle.mir_optimizer.specs.Lemmas.Control.Measuring use none_noted
+from Rattle.mir_optimizer.specs.Lemmas.Tables use filled_length
+from Rattle.mir_optimizer.specs.Valid.Jobs use IsValidJobs
+from Rattle.mir_optimizer.specs.Valid.Numbering use IsValidNumbering
+from Rattle.mir_optimizer.specs.Valid.Plan use IsValidPlan
+from Rattle.stack.specs.Lemmas.Contracts use lift
+from RattleLanguage.Target use address_space
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from native.List use length, set
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub passes-control-shapes-impl-Measurer-statement-returns-else-next :
-    goal.passes-control-shapes-impl-Measurer-statement-returns-else-next-goal
-passes-control-shapes-impl-Measurer-statement-returns-else-next known =
-    let is_over : known.next-next.result ≡ None = grind_qf only known.in-None.is in
-    rw (ended_at known.args.rest known.end-rest, ended_at known.args.self known.end-self)
-      (measures_nothing known.args.self.old known.args.rest.old.nest known.args.rest.old.candidate
-        (rw is_over at known.next-next.ensures.value.lower).0)
+pub passes-control-shapes-measure-run-requires :
+    goal.passes-control-shapes-measure-run-requires-goal
+passes-control-shapes-measure-run-requires known = lift (
+    rw (known.whole.ensures.value, filled_length _ _ known.filled.ensures.value,
+        known.with_room-2.ensures.value)
+      ((omega only, omega only), (known.requires.locals, known.requires.tame)))
 
-pub passes-control-shapes-impl-Measurer-statement-returns :
-    goal.passes-control-shapes-impl-Measurer-statement-returns-goal
-passes-control-shapes-impl-Measurer-statement-returns known =
-    let nest = known.args.rest.old.nest in
-    let first = statement_of known.in-Some.field-0 in
-    let taken = rw known.in-Some.is at known.next-next.ensures.value.lower in
-    let (scoped, tame) = subst (CanMeasure known.args.self.old) taken known.requires.1 in
-    let step =
-      leaf_steps nest false known.args.rest.old.candidate known.leaf-candidate.result first
-        (sym (rw known.if-is_compound.is at known.is_compound.ensures.value))
-        known.leaf-candidate.ensures.leaves known.leaf-candidate.ensures.passes in
-    rw (ended_at known.args.rest known.end-rest) (
-      (still_ready step.grows nest (body_of known.borrow-next.new)
-          (known.requires.0, (scoped.2, tame.1)),
-        λ _ _. measures_next nest first false taken (λ never. absurd (false≢true never)) step))
+pub passes-control-shapes-measure-returns : goal.passes-control-shapes-measure-returns-goal
+passes-control-shapes-measure-returns known =
+    let it = rw known.whole.ensures.value at known.run.ensures.value.lower in
+    subst (Obeys no_exit (body_of known.args.body))
+      (sym (it.shapes ∙ ap (◌++ it.more) known.with_room.ensures.value))
+      (obeys_more (body_of known.args.body) _ _ it.more
+        (none_noted known.borrow-run.new.targets _
+          (it.grows.targets.count ∙ ap length known.with_room-2.ensures.value))
+        it.holds.obeys)

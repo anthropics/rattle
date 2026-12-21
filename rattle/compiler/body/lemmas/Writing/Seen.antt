@@ -1,447 +1,278 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each step of a builder keeps its variables in scope.
+-- What each step of a builder makes of its progress.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.body.specs.Lemmas.Bodies use range_stays
-from Rattle.body.specs.Lemmas.Extents use parent_is_earlier
-from Rattle.body.specs.Lemmas.Scopes use any_in_back, any_in_front
-from Rattle.body.specs.Lemmas.Writing.Labeled use
-    closed_is_labeled, labeled_walks, new_or_old, node_is_labeled, nothing_is_labeled,
-    open_is_labeled
-from Rattle.body.specs.Lemmas.Writing.Scoped use among_both, by_inclusion, sees, still_in_scope
-from Rattle.body.specs.Storage use Stored, stored, within
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Typing use
-    IsInScope, IsScoped, declared_by, entry_of, named_by, on_path, on_path_within
-from Rattle.body.specs.Writer.Labeling use innermost
-from Rattle.body.specs.Writer.Levels use has_body
-from Rattle.body.specs.Writer.Seeing use
-    Agrees, AreAmong, AreNew, AreVisible, AreWider, DeclaresOnce, Extends, IsAmong, IsEntered,
-    IsLeft, IsSeen, KeepsPaths, KeepsPoints, Scopes, Stands, StaysSeen, by_scopes, flattened,
-    index_in, named_when_begun, scopes_inside, unscoped
-from Rattle.body.specs.Writer.Writing use View
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.body.specs.Internal.Arming use first_arms, is_at_start
+from Rattle.body.specs.Internal.Awaiting use await_of, awaits_among, begun_await, marks_of
+from Rattle.body.specs.Internal.Building use HasPoints, IsEmpty, points_of, starts_of
+from Rattle.body.specs.Internal.Given use given, given_both
+from Rattle.body.specs.Internal.Progress use
+    Progress, arming, beginning, canceling, completing, nothing_yet, progress, writing
+from Rattle.body.specs.Lemmas.Points use innermost, is_before_end
+from Rattle.body.specs.Lemmas.Writing.Arms use
+    arm_is_counted, innermost_arm, is_past_start, no_arm_yet, no_first_arms, none_at_start,
+    starts_here
+from Rattle.body.specs.Lemmas.Writing.Below use ends_below, open_below
+from Rattle.body.specs.Lemmas.Writing.Levels use
+    arm_is_seen, innermost_level, level_is_begun, no_levels
+from Rattle.body.specs.Lemmas.Writing.Marks use
+    awaits_among-push, count_stays, length-marks_of, mark_is_added, mark_is_begun, mark_is_closed,
+    no_marks
+from Rattle.body.specs.Storage use Stored, stored
+from Rattle.body.specs.Writer.Levels use levels
+from Rattle.body.specs.Writer.Writing use Written, adding, ended, nothing_raw
 from Rattle.body.types use
-    builder-Open as Open, function-Node as Node, handle-Extent as Extent,
-    handle-Variable as Variable, place-Entry as Entry, place-Place as Place, place-Step as Step,
-    statement-Statement as Statement
-from Rattle.types.specs.Checks.Kinds use World
-from RattleLemmas.Proofs.Quantifiers use All-nil
-from RattleLemmas.Quantifiers use All
-from RattleLists.Cases use same_or_not, same_some
-from RattleLists.Elements use at_other, at_set, is_below, still_at
-from native.List use drop, get_elem?, length, length-append, set, take_of_length-le
-from std.Bool use false
-from std.List use IsPrefix, List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none as None, some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+    builder-Builder as Builder, builder-Open as Open, function-Node as Node,
+    function-Tables as Tables, handle-Extent as Extent, handle-Variable as Variable,
+    place-Place as Place, statement-Await as Await, statement-Statement as Statement
+from RattleLanguage.Options use is_some
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Lists.Appending use length-push
+from RattleLemmas.Proofs.Rules use props
+from RattleLists.Ends use map_next
+from native.Bool use eqb
+from native.List use length, length-map, length-set, map-take, set, take, take_of_length-le
+from std.List use List, [], append-nil, map, reverse, ◌++◌, ◌∷◌
+from std.Option use Option, map as option_map, none as None, some as Some
+from std.Path use ap, refl, subst, sym, sym as the-sym, ◌∙◌, ◌≡◌
 
--- ## Handles
+record AreSame (a b : Progress) : Type 0 where
+  opened : a.seen.opened ≡ b.seen.opened
+  variables : a.seen.variables ≡ b.seen.variables
+  places : a.seen.places ≡ b.seen.places
+  has_ended : a.seen.has_ended ≡ b.seen.has_ended
+  written : a.seen.written ≡ b.seen.written
+  raw : a.seen.raw ≡ b.seen.raw
+  first_arms : a.first_arms ≡ b.first_arms
+  is_at_start : a.is_at_start ≡ b.is_at_start
+  listed : a.listed ≡ b.listed
+  awaits : a.awaits ≡ b.awaits
+  before_end : a.before_end ≡ b.before_end
 
-prefix_on : {A : Type 0} (first second third : List A)
-    → IsPrefix first second
-    → IsPrefix second third
-    → IsPrefix first third
-prefix_on first _ _ (more, sooner) (most, later) =
-    (more ++ most, sym (append_assoc first more most) ∙ rw sooner later)
-
-pub same_prefix : {A : Type 0} (entries : List A) → IsPrefix entries entries
-same_prefix entries = ([], append-nil entries)
-
-pub same_paths : (entries : List Entry) → KeepsPaths entries entries
-same_paths _ _ entry found = (entry, found, (refl, refl))
-
-pub paths_on : (first second third : List Entry)
-    → KeepsPaths first second
-    → KeepsPaths second third
-    → KeepsPaths first third
-paths_on _ _ _ sooner later place entry found =
-    let (middle, at_middle, (root, from)) = sooner place entry found in
-    let (last, at_last, (last_root, last_from)) = later place middle at_middle in
-    (last, at_last, (last_root ∙ root, last_from ∙ from))
-
-pub more_paths : (entries more : List Entry) → KeepsPaths entries (entries ++ more)
-more_paths entries more place entry found =
-    (entry, still_at entries more place {a = entry} found, (refl, refl))
-
-pub set_keeps_paths : (entries : List Entry) (at : ℕ) (was new : Entry)
-    → get_elem? entries at ≡ Some was
-    → (new.root ≡ was.root) × (new.from ≡ was.from)
-    → KeepsPaths entries (set entries at new)
-set_keeps_paths entries at was new there (root, from) place entry found =
-    elim (same_or_not place at) [
-      | inl same ↦
-          let is_it : was ≡ entry = same_some (sym there ∙ rw same at found) in
-          (new, rw same (at_set entries at new (is_below entries at {a = was} there)),
-            rw (← is_it) (root, from))
-      | inr other ↦ (entry, at_other entries at place new other ∙ found, (refl, refl))
-    ]
-
-pub extends_itself : (tables : Stored) → Extends tables tables
-extends_itself _ = record {
-  operands = same_prefix _;
-  variables = same_prefix _;
-  callees = same_prefix _;
-  places = same_paths _;
+same_progress : (a b : Progress) → AreSame a b → a ≡ b
+same_progress _ _ same = λ i. record {
+  seen = record {
+    opened = same.opened i;
+    variables = same.variables i;
+    places = same.places i;
+    has_ended = same.has_ended i;
+    written = same.written i;
+    raw = same.raw i;
+  };
+  first_arms = same.first_arms i;
+  is_at_start = same.is_at_start i;
+  listed = same.listed i;
+  awaits = same.awaits i;
+  before_end = same.before_end i;
 }
 
-pub extends_on : {first second third : Stored}
-    → Extends first second
-    → Extends second third
-    → Extends first third
-extends_on sooner later = record {
-  operands = prefix_on _ _ _ sooner.operands later.operands;
-  variables = prefix_on _ _ _ sooner.variables later.variables;
-  callees = prefix_on _ _ _ sooner.callees later.callees;
-  places = paths_on _ _ _ sooner.places later.places;
+pub record Handles : Type 0 where
+  pub variables : ℕ
+  pub places : ℕ
+  pub listed : List Variable
+  pub flagged : List Place
+
+abbrev pub handles : Tables → Handles
+handles it = record {
+  variables = length it.declarations;
+  places = length it.places.entries;
+  listed = it.variables;
+  flagged = it.flagged;
 }
 
-pub agrees_less : {it : Function} {old new : Stored} {parameters : ℕ}
-    → Extends old new
-    → Agrees it new parameters
-    → Agrees it old parameters
-agrees_less extends agrees = record {
-  operands = prefix_on _ _ _ extends.operands agrees.operands;
-  variables = prefix_on _ _ _ extends.variables agrees.variables;
-  callees = prefix_on _ _ _ extends.callees agrees.callees;
-  places = paths_on _ _ _ extends.places agrees.places;
-  parameter_count = agrees.parameter_count;
+abbrev pub statements_of : List Node → List Statement
+statements_of = map λ (node : Node). node.statement
+
+abbrev pub written_of : List Node → (flagged : List Place) (body_end : Option ℕ) → Written
+written_of nodes flagged body_end = record {
+  statements = statements_of nodes;
+  flagged = flagged;
+  body_end = body_end;
 }
 
--- What stands lasts.
-pub still_stands : (old new : View) (parameters : ℕ) (Holds : World → Function → Type 0)
-    → Extends old.raw.tables new.raw.tables
-    → Stands old parameters Holds
-    → Stands new parameters Holds
-still_stands _ _ _ _ extends stands world it agrees = stands world it (agrees_less extends agrees)
+added : (nodes : List Node) (node : Node) (flagged : List Place) (body_end : Option ℕ)
+    → written_of (nodes ++ [ node ]) flagged body_end
+      ≡ adding (written_of nodes flagged body_end) node.statement
+unfolding adding
+added nodes node _ _ = rw (map_next (λ (its : Node). its.statement) nodes node)
 
-agrees_itself : (it : Function) → Agrees it (stored it.tables) it.parameter_count
-agrees_itself _ = record {
-  operands = same_prefix _;
-  variables = same_prefix _;
-  callees = same_prefix _;
-  places = same_paths _;
-  parameter_count = refl;
+-- `progress`, of a builder's parts
+abbrev pub progress_of :
+    List Node → List Open → (arms : List (ℕ × Extent)) (body_end : Option ℕ) → Handles → Progress
+progress_of nodes opened arms body_end its =
+    let marks = marks_of nodes opened in
+    record {
+      seen = record {
+        opened = levels (reverse opened) arms;
+        variables = its.variables;
+        places = its.places;
+        has_ended = is_some body_end;
+        written = written_of nodes its.flagged body_end;
+        raw = nothing_raw;
+      };
+      first_arms = first_arms (reverse opened) (starts_of arms);
+      is_at_start = is_at_start (reverse opened) (length nodes);
+      listed = its.listed;
+      awaits = awaits_among marks;
+      before_end = option_map (λ end. length (awaits_among (take end marks))) body_end;
+    }
+
+pub record KeepsHandles (old new : Tables) : Type 0 where
+  pub variables : length new.declarations ≡ length old.declarations
+  pub places : length new.places.entries ≡ length old.places.entries
+  pub listed : new.variables ≡ old.variables
+  pub flagged : new.flagged ≡ old.flagged
+
+pub writing_keeps : (old new : Builder) (statement : Statement)
+    → progress new ≡ writing (progress old) statement
+    → KeepsHandles old.tables new.tables
+unfolding adding
+writing_keeps _ _ _ same = record {
+  variables = ap (λ (it : Progress). it.seen.variables) same;
+  places = ap (λ (it : Progress). it.seen.places) same;
+  listed = ap (λ (it : Progress). it.listed) same;
+  flagged = ap (λ (it : Progress). it.seen.written.flagged) same;
 }
 
-past_front : {A : Type 0} (front back : List A) → drop (length front) (front ++ back) ≡ back
-past_front [] _ = refl
-past_front (_ ∷ rest) back = past_front rest back
+pub nothing_is_written : (tables : Tables) (arms : List (ℕ × Extent))
+    → IsEmpty tables
+    → progress_of tables.nodes [] arms None (handles tables) ≡ nothing_yet
+nothing_is_written _ arms empty = same_progress _ _ (record {
+  opened = no_levels [] arms refl;
+  variables = ap length empty.declarations;
+  places = ap length empty.places;
+  has_ended = refl;
+  written = rw (empty.nodes, empty.flagged);
+  raw = refl;
+  first_arms = no_first_arms _;
+  is_at_start = none_at_start _;
+  listed = empty.variables;
+  awaits = rw empty.nodes no_marks;
+  before_end = refl;
+})
 
-pub range_is_listed : {A : Type 0} (old more all : List A) (extent : Extent)
-    → IsPrefix (old ++ more) all
-    → (extent.start ≡ length old) × (extent.end ≡ length (old ++ more))
-    → within all extent ≡ more
-range_is_listed old more _ extent (rest, same) (start, end) =
-    let count : length (old ++ more) - length old ≡ length more = omega (length-append old more) in
-    rw (← same, range_stays (old ++ more) rest extent.start extent.end omega, start, end, count)
-      (rw (past_front old more) (take_of_length-le more omega))
+mod _ (it : Stored) (arms : List (ℕ × Extent)) (body_end : Option ℕ) (its : Handles) where
+  abbrev starts : List ℕ
+  starts = starts_of arms
 
-same_tail : {first second : List Variable} (step : Step)
-    → first ≡ second
-    → elim step as (λ _. List Variable) [ Step.Element index ↦ index ∷ first | _ ↦ first ]
-      ≡ index_in step ++ second
-same_tail (Step.Element _) same = rw same
-same_tail _ same = same
+  mod _ (opened : List Open) (has : HasPoints it opened starts body_end) where
+    abbrev old : Progress
+    old = progress_of it.nodes opened arms body_end its
 
-mod _ (world : World) (it : Function) where
-  abbrev Shorter : (fuel more : ℕ) → Type 0
-  Shorter fuel more =
-      (place : Place)
-      → place.field-0 < fuel
-      → place.field-0 < more
-      → on_path_within world it fuel place ≡ on_path_within world it more place
+    abbrev marks : List (Option Await)
+    marks = marks_of it.nodes opened
 
-  path_with_fuel : (fuel more : ℕ) → Shorter fuel more
-  path_with_fuel zero _ _ never _ = absurd (omega only never)
-  path_with_fuel (suc _) zero _ _ never = absurd (omega only never)
-  path_with_fuel (suc fuel) (suc more) place enough also =
-      by_entry (path_with_fuel fuel more) _ refl
-    where
-      by_from :
-          Shorter fuel more
-          → (entry : Entry) (from : Option (Place × Step)) → entry_of world it place ≡ Some entry
-          → entry.from ≡ from
-          → on_path_within world it (suc fuel) place ≡ on_path_within world it (suc more) place
-      by_from _ _ None found is = rw (found, is)
-      by_from shorter entry (Some (parent, step)) found is =
-          let earlier : parent.field-0 < place.field-0 =
-            rw is at (parent_is_earlier it place entry found) in
-          let same = shorter parent omega omega in
-          rw (found, is) (same_tail step same ∙ sym (same_tail step refl))
+    end_is_marked : IfSome body_end λ at. at ≤ length marks
+    end_is_marked =
+        subst (λ count. IfSome body_end λ at. at ≤ count) (sym (length-marks_of it.nodes opened))
+          (ends_below it opened starts body_end has)
 
-      by_entry :
-          Shorter fuel more
-          → (found : Option Entry) → entry_of world it place ≡ found
-          → on_path_within world it (suc fuel) place ≡ on_path_within world it (suc more) place
-      by_entry _ None missing = rw missing
-      by_entry shorter (Some entry) found = by_from shorter entry entry.from found refl
+    pub is_written : (node : Node)
+        → await_of node.statement ≡ None
+        → progress_of (it.nodes ++ [ node ]) opened arms body_end its ≡ writing old node.statement
+    is_written node plain =
+        let marked : marks_of (it.nodes ++ [ node ]) opened ≡ marks ++ [ None ] =
+          rw (← plain)
+            (mark_is_added it.nodes opened node (open_below it opened starts body_end has)) in
+        same_progress _ _ (record {
+          opened = refl;
+          variables = refl;
+          places = refl;
+          has_ended = refl;
+          written = added it.nodes node its.flagged body_end;
+          raw = refl;
+          first_arms = refl;
+          is_at_start =
+              is_past_start it body_end (reverse opened) starts _ _ has.bodies
+                (omega (length-push it.nodes node));
+          listed = refl;
+          awaits = ap awaits_among marked ∙ awaits_among-push marks None ∙ append-nil _;
+          before_end = rw marked (count_stays marks None body_end end_is_marked);
+        })
 
-  pub path_of_root : (place : Place) (entry : Entry)
-      → entry_of world it place ≡ Some entry
-      → entry.from ≡ None
-      → on_path world it place ≡ [ entry.root ]
-  unfolding on_path
-  path_of_root _ _ found is = rw (found, is)
+    pub is_begun : (node : Node) (inner : Open)
+        → node.statement ≡ Statement.Unreachable
+        → inner.point ≡ length it.nodes
+        → inner.outer_arms ≡ length arms
+        → progress_of (it.nodes ++ [ node ]) (opened ++ [ inner ]) arms body_end its
+          ≡ beginning old inner.statement
+    is_begun node inner holds point outer_arms =
+        let begun = begun_await inner.statement in
+        let marked =
+          mark_is_begun it.nodes opened node inner point
+            (open_below it opened starts body_end has) in
+        same_progress _ _ (record {
+          opened = level_is_begun opened arms inner outer_arms;
+          variables = refl;
+          places = refl;
+          has_ended = refl;
+          written = rw (← holds) (added it.nodes node its.flagged body_end);
+          raw = refl;
+          first_arms =
+              no_arm_yet opened inner starts
+                (outer_arms ∙ sym (length-map arms λ (arm : ℕ × Extent). arm.0));
+          is_at_start = starts_here opened inner _ (omega (length-push it.nodes node));
+          listed = refl;
+          awaits = ap awaits_among marked ∙ awaits_among-push marks begun;
+          before_end = rw marked (count_stays marks begun body_end end_is_marked);
+        })
 
-  pub path_of_part : (place parent : Place) (step : Step) (entry : Entry)
-      → entry_of world it place ≡ Some entry
-      → entry.from ≡ Some (parent, step)
-      → on_path world it place ≡ index_in step ++ on_path world it parent
-  unfolding on_path
-  path_of_part place parent step entry found is =
-      let earlier : parent.field-0 < place.field-0 =
-        rw is at (parent_is_earlier it place entry found) in
-      let same = path_with_fuel place.field-0 (suc parent.field-0) parent earlier omega in
-      rw (found, is) (same_tail step same)
+    pub is_armed : (arm : ℕ × Extent)
+        → arm.0 ≡ length it.nodes
+        → progress_of it.nodes opened (arms ++ [ arm ]) body_end its
+          ≡ arming old (eqb arm.1.start arm.1.end)
+    is_armed arm start = same_progress _ _ (record {
+      opened = arm_is_seen it body_end (reverse opened) arms _ arm has.bodies;
+      variables = refl;
+      places = refl;
+      has_ended = refl;
+      written = refl;
+      raw = refl;
+      first_arms =
+          rw (map_next (λ (other : ℕ × Extent). other.0) arms arm, start)
+            (arm_is_counted it body_end (reverse opened) starts _ has.bodies);
+      is_at_start = refl;
+      listed = refl;
+      awaits = refl;
+      before_end = refl;
+    })
 
--- ## Open scopes
+  pub is_completed : (outer : List Open) (inner : Open) (node : Node)
+      → HasPoints it (outer ++ [ inner ]) starts body_end
+      → await_of node.statement ≡ begun_await inner.statement
+      → progress_of (set it.nodes inner.point node) outer (take inner.outer_arms arms) body_end its
+        ≡ completing
+            (progress_of it.nodes (outer ++ [ inner ]) arms body_end its)
+            (statements_of (set it.nodes inner.point node))
+  is_completed outer inner node has same =
+      let marked = mark_is_closed it.nodes outer node inner same in
+      same_progress _ _ (record {
+        opened = rw (innermost_level outer arms inner);
+        variables = refl;
+        places = refl;
+        has_ended = refl;
+        written = refl;
+        raw = refl;
+        first_arms = rw (innermost_arm outer inner starts,
+            the-sym (map-take (λ (arm : ℕ × Extent). arm.0) inner.outer_arms arms));
+        is_at_start =
+            is_past_start it body_end (reverse outer) (take inner.outer_arms starts) inner.point _
+              (innermost outer starts body_end inner it has).1
+              (omega (length-set it.nodes inner.point node,
+                is_before_end outer starts body_end inner it has));
+        listed = refl;
+        awaits = ap awaits_among marked;
+        before_end = rw marked;
+      })
 
-wider_on : (first second third : List (List Variable))
-    → AreWider first second
-    → AreWider second third
-    → AreWider first third
-wider_on [] [] [] _ _ = tt
-wider_on (_ ∷ first) (_ ∷ second) (_ ∷ third) sooner later =
-    (λ x found. later.0 x (sooner.0 x found), wider_on first second third sooner.1 later.1)
-wider_on [] [] (_ ∷ _) _ never = absurd never
-wider_on [] (_ ∷ _) _ never _ = absurd never
-wider_on (_ ∷ _) [] _ never _ = absurd never
-wider_on (_ ∷ _) (_ ∷ _) [] _ never = absurd never
-
-flattened_wider : (sooner later : List (List Variable))
-    → AreWider sooner later
-    → AreAmong (flattened sooner) (flattened later)
-flattened_wider [] [] _ = λ _ found. found
-flattened_wider (first ∷ outer) (more ∷ later) wider =
-    among_both first _ more _ wider.0 (flattened_wider outer later wider.1)
-flattened_wider [] (_ ∷ _) never = absurd never
-flattened_wider (_ ∷ _) [] never = absurd never
-
--- An open scope may get more variables.
-pub declares_more : (view : View) (scopes : Scopes) (more : List (List Variable))
-    → IsSeen view scopes
-    → AreWider scopes.ahead more
-    → IsSeen view (record scopes { ahead = more })
-declares_more _ scopes more seen wider = record {
-  once = seen.once;
-  labeled = λ later widest. seen.labeled later (wider_on scopes.ahead more later wider widest);
-}
-
-mod _ (world : World) (it : Function) where
-  is_innermost : (later : List (List Variable))
-      → innermost (by_scopes world it) (scopes_inside later) ≡ flattened later
-  is_innermost [] = refl
-  is_innermost (_ ∷ _) = refl
-
-  still_visible : (sooner later : List (List Variable)) (named : List Variable)
-      → AreWider sooner later
-      → All (IsInScope world it (flattened sooner)) named
-      → All (IsInScope world it (innermost (by_scopes world it) (scopes_inside later))) named
-  still_visible sooner later named wider visible =
-      rw (is_innermost later)
-        (still_in_scope world it _ _ named (flattened_wider sooner later wider) visible)
-
-  declares_nothing :
-      (statement : Statement) → has_body statement ≡ false → declared_by world it statement ≡ []
-  declares_nothing (Statement.Scope _ _) never = absurd (cc only never)
-  declares_nothing _ _ = refl
-
-  none_are_new : AreNew it.parameter_count [] []
-  none_are_new = record {
-    are_local = All-nil _;
-    are_fresh = All-nil _;
-    differ = λ _ _ _ _ never. absurd (omega only never);
-  }
-
-  not_among_none : (x : Variable) → ¬ (IsAmong [] x)
-  not_among_none _ (_, _, never, _, _) = omega only never
-
-  plain_declares_once : (nodes : List Node) (last : Node) (declared : List Variable)
-      → has_body last.statement ≡ false
-      → DeclaresOnce world it nodes declared
-      → DeclaresOnce world it (nodes ++ [ last ]) declared
-  plain_declares_once nodes last _ plain once =
-      let none = declares_nothing last.statement plain in
-      record {
-        each = λ point node found. elim (new_or_old nodes last point node found) [
-          | inl (_, same) ↦
-              rw (same, none) (none_are_new, λ x never. absurd (not_among_none x never))
-          | inr earlier ↦ once.each point node earlier
-        ];
-        apart = λ point other node other_node x found other_found here there.
-            elim (new_or_old nodes last point node found) [
-              | inl (_, same) ↦ absurd (not_among_none x (rw (same, none) at here))
-              | inr earlier ↦ elim (new_or_old nodes last other other_node other_found) [
-                | inl (_, same) ↦ absurd (not_among_none x (rw (same, none) at there))
-                | inr sooner ↦ once.apart point other node other_node x earlier sooner here there
-              ]
-            ];
-      }
-
-  set_or_old : (nodes : List Node) (at : ℕ) (closed : Node) (point : ℕ) (node : Node)
-      → at < length nodes
-      → get_elem? (set nodes at closed) point ≡ Some node
-      → ((point ≡ at) × (node ≡ closed)) ⊎ (get_elem? nodes point ≡ Some node)
-  set_or_old nodes at closed point node inside found = elim (same_or_not point at) [
-    | inl same ↦ inl (same, same_some (sym (rw same at found) ∙ at_set nodes at closed inside))
-    | inr other ↦ inr (sym (at_other nodes at point closed other) ∙ found)
-  ]
-
-  closed_declares_once : (nodes : List Node) (at : ℕ) (closed : Node) (own declared : List Variable)
-      → at < length nodes
-      → declared_by world it closed.statement ≡ own
-      → AreNew it.parameter_count declared own
-      → DeclaresOnce world it nodes declared
-      → DeclaresOnce world it (set nodes at closed) (own ++ declared)
-  closed_declares_once nodes at closed own declared inside declares new once =
-      let clash : (x : Variable) (point : ℕ) (node : Node)
-          → get_elem? nodes point ≡ Some node
-          → IsAmong own x
-          → ¬ (IsAmong (declared_by world it node.statement) x) =
-        λ x point node found (index, other, below, is_other, same) there.
-          new.are_fresh index other below
-            (rw (is_other, same) ((once.each point node found).1 x there)) in
-      record {
-        each = λ point node found. elim (set_or_old nodes at closed point node inside found) [
-          | inl (_, same) ↦
-              rw (same, declares)
-                (record {
-                  are_local = new.are_local;
-                  are_fresh = λ index other _. not_among_none _;
-                  differ = new.differ;
-                },
-                  λ _. any_in_front _ own declared)
-          | inr earlier ↦
-              let (are_new, among) = once.each point node earlier in
-              (are_new, λ x there. any_in_back _ own declared (among x there))
-        ];
-        apart = λ point other node other_node x found other_found here there.
-            elim (set_or_old nodes at closed point node inside found) [
-              | inl (is_it, same) ↦
-                  elim (set_or_old nodes at closed other other_node inside other_found) [
-                    | inl (also, _) ↦ is_it ∙ sym also
-                    | inr sooner ↦
-                        absurd (clash x other other_node sooner (rw (same, declares) at here) there)
-                  ]
-              | inr earlier ↦
-                  elim (set_or_old nodes at closed other other_node inside other_found) [
-                    | inl (_, same) ↦
-                        absurd (clash x point node earlier (rw (same, declares) at there) here)
-                    | inr sooner ↦
-                        once.apart point other node other_node x earlier sooner here there
-                  ]
-            ];
-      }
-
--- ## Steps
-
-pub nothing_is_seen : {view : View} (parameters : ℕ)
-    → (view.raw.tables.nodes ≡ []) × (view.raw.begun ≡ [])
-    → IsSeen view (unscoped parameters)
-nothing_is_seen _ (nodes, begun) = record {
-  once = λ _ _ _. rw nodes (record {
-    each = λ _ _ never. absurd (cc only never);
-    apart = λ _ _ _ _ _ never. absurd (cc only never);
-  });
-  labeled = elim [
-    | [] ↦ λ _ world it _.
-        rw (nodes, begun) (nothing_is_labeled (by_scopes world it) (by_inclusion world it))
-    | _ ∷ _ ↦ λ never. absurd never
-  ];
-}
-
-mod _ {old new : View} (extends : Extends old.raw.tables new.raw.tables) where
-  pub stays_seen : KeepsPoints old new → StaysSeen old new
-  stays_seen (nodes, begun) _ seen = record {
-    once = λ world it agrees. rw nodes (seen.once world it (agrees_less extends agrees));
-    labeled = λ later wider world it agrees.
-        rw (nodes, begun) (seen.labeled later wider world it (agrees_less extends agrees));
-  }
-
-  pub node_is_seen : (last : Node) (scopes : Scopes)
-      → new.raw.tables.nodes ≡ old.raw.tables.nodes ++ [ last ]
-      → new.raw.begun ≡ old.raw.begun
-      → (last.end.field-0 ≡ length old.raw.tables.nodes + 1) × (has_body last.statement ≡ false)
-      → IsSeen old scopes
-      → AreVisible old scopes (λ world it. named_by world it last.statement)
-      → IsSeen new scopes
-  node_is_seen last _ nodes begun (ends, plain) seen visible = record {
-    once = λ world it agrees. rw nodes (
-        plain_declares_once world it _ last _ plain
-          (seen.once world it (agrees_less extends agrees)));
-    labeled = λ later wider world it agrees.
-        let less = agrees_less extends agrees in
-        rw (nodes, begun)
-          (node_is_labeled (by_scopes world it) (by_inclusion world it)
-            (seen.labeled later wider world it less) last ends
-            (still_visible world it _ later _ wider (visible world it less))
-            λ _. any_in_back _ _ _);
-  }
-
-  pub open_is_seen : (last : Node) (inner : Open)
-      → new.raw.tables.nodes ≡ old.raw.tables.nodes ++ [ last ]
-      → new.raw.begun ≡ old.raw.begun ++ [ inner ]
-      → (inner.point ≡ length old.raw.tables.nodes) × (has_body last.statement ≡ false)
-      → IsEntered old new λ world it. named_when_begun world it inner.statement
-  open_is_seen last inner nodes begun (is_next, plain) _ seen visible = record {
-    once = λ world it agrees. rw nodes (
-        plain_declares_once world it _ last _ plain
-          (seen.once world it (agrees_less extends agrees)));
-    labeled = elim [
-      | [] ↦ λ never. absurd never
-      | own ∷ later ↦ λ wider world it agrees.
-          let less = agrees_less extends agrees in
-          rw (nodes, begun)
-            (open_is_labeled (by_scopes world it) (by_inclusion world it)
-              (seen.labeled later wider.1 world it less) last inner (own ++ flattened later) is_next
-              (still_visible world it _ later _ wider.1 (visible world it less)))
-    ];
-  }
-
-  pub closed_is_seen : (outer : List Open) (inner : Open) (closed : Node) (own : List Variable)
-      → old.raw.begun ≡ outer ++ [ inner ]
-      → new.raw.tables.nodes ≡ set old.raw.tables.nodes inner.point closed
-      → new.raw.begun ≡ outer
-      → (inner.point < length old.raw.tables.nodes)
-        × (closed.end.field-0 ≡ length old.raw.tables.nodes)
-      → ((parameters : ℕ)
-          → Stands old parameters λ world it.
-            (declared_by world it closed.statement ≡ own)
-            × (named_by world it closed.statement ≡ named_when_begun world it inner.statement))
-      → IsLeft old new own
-  closed_is_seen outer inner closed own popped nodes begun (inside, ends) names scopes seen
-        are_new =
-      record {
-        once = λ world it agrees.
-            let less = agrees_less extends agrees in
-            rw nodes (
-              closed_declares_once world it _ inner.point closed own _ inside
-                (names scopes.parameters world it less).0 (rw agrees.parameter_count are_new)
-                (seen.once world it less));
-        labeled = λ later wider world it agrees.
-            let less = agrees_less extends agrees in
-            let (declares, named) = names scopes.parameters world it less in
-            rw (nodes, begun)
-              (closed_is_labeled (by_scopes world it) (by_inclusion world it) _ outer inner closed
-                (own ++ flattened later) (scopes_inside later)
-                (rw popped at (seen.labeled (own ∷ later) (λ _ found. found, wider) world it less))
-                ends (λ begins. rw named begins)
-                (rw (declares, is_innermost world it later)
-                  (λ _ found. found, λ _. any_in_back _ own _)));
-      }
-
-pub is_scoped : (it : Function) (view : View) (declared : List Variable)
-    → (view.raw.tables ≡ stored it.tables) × (view.raw.begun ≡ [])
-    → IsSeen view (record (unscoped it.parameter_count) { declared = declared })
-    → (world : World) → IsScoped world it
-is_scoped it view _ (tables, begun) seen world =
-    let agrees : Agrees it view.raw.tables it.parameter_count = rw tables (agrees_itself it) in
-    let once = rw tables at (seen.once world it agrees) in
-    let (body, rest) =
-      labeled_walks (by_scopes world it) (by_inclusion world it) it
-        (rw (tables, begun) at (seen.labeled [] tt world it agrees)) in
-    (sees world it once body λ x never. absurd (not_among_none world it x never),
-      sees world it once rest λ x never. absurd (not_among_none world it x never))
+pub is_canceled :
+    (nodes : List Node) (opened : List Open) (arms : List (ℕ × Extent)) (body_end : Option ℕ)
+    (its : Handles)
+    → progress_of nodes opened arms (Some (length nodes)) its
+      ≡ canceling (progress_of nodes opened arms body_end its)
+unfolding ended
+is_canceled nodes opened _ _ _ = rw (length-map nodes λ (node : Node). node.statement,
+    take_of_length-le (marks_of nodes opened) {i = length nodes}
+      (omega (length-marks_of nodes opened)))

@@ -1,8 +1,12 @@
 -- expect: accept
+-- nf: use
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a block of functions a dimension stands before the argument of the recursion: it is bound again with the other arguments
--- (matches §11.5, premise 2).
+-- The twin of accept/clauses/MutualSiblingIntervalArgument.antt.
+-- A sibling call in a `mutual` function block may apply the sibling's result, a cube
+-- with no faces, at an interval ENDPOINT (matches §11.9): the call's `0`/`1` is read as a dimension. Here the dimension is the result and
+-- not an argument: each function returns an element of (i : 𝕀) → ℕ [ ]. That is a type, so the motive may end in it, whereas the line (i : 𝕀) → ℕ
+-- is only a pretype.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -19,12 +23,12 @@ abbrev line : (i : 𝕀) → ℕ
 line i = suc zero
 
 abbrev mutual
-  fnode : (i : 𝕀) → Node → ℕ
-  fnode i (leaf n) = line i
-  fnode i (wrap c) = fchain 0 c
-  fchain : (i : 𝕀) → Chain → ℕ
-  fchain i nil = zero
-  fchain i (cons n c) = suc (fnode 1 n)
+  fnode : Node → (i : 𝕀) → ℕ [ ]
+  fnode (leaf n) = λ i. line i
+  fnode (wrap c) = λ i. fchain c 0
+  fchain : Chain → (i : 𝕀) → ℕ [ ]
+  fchain nil = λ i. zero
+  fchain (cons n c) = λ i. suc (fnode n 1)
 
 abbrev «use» : ℕ
-«use» = fchain 0 (cons (wrap (cons (leaf zero) nil)) nil)
+«use» = fchain (cons (wrap (cons (leaf zero) nil)) nil) 0

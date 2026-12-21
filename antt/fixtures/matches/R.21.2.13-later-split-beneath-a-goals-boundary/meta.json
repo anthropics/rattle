@@ -1,12 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "derivation": "14.4 (a): the later argument is moved in front of the cube.",
- "term_by": "none",
- "remedy": {
-  "what": "none named",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, Bool, true, false
+
+abbrev pub f : (i : 𝕀) → (Bool → ℕ) [ i = 0 ↦ λ _. zero ]
+f i true = zero
+f i false = zero

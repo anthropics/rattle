@@ -1,256 +1,350 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lowers the statements that have bodies inside them.
+//! Drop flags, as in `Moves.antt`.
 
-ghost { from Rattle.body.types use statement-Statement as Statement };
-ghost { from Rattle.lower.specs.Internal.Scene use tables, typed };
+ghost { use Rattle.body.specs.Lowering as Lower };
+ghost { use Rattle.body.specs.Meaning as body };
+ghost { from Rattle.body.specs.Ranges use HasPlace, StatementIn };
+ghost { from Rattle.body.specs.Structure use IsStored, ShowsLang };
+ghost { use Rattle.body.specs.Syntax as Typed };
+ghost { from Rattle.lower.specs.Internal.Calling use AreFlagsOf, IsWitness };
+ghost { from Rattle.lower.specs.Internal.Causes use LacksIn };
+ghost {
+  from Rattle.lower.specs.Internal.Emitting use
+    Emits, Keeps, MayName, Uses, Writes, flags_after, flags_before, reached
+};
+ghost { from Rattle.lower.specs.Internal.Flagging use AddsInOrder, TestsReach };
+ghost {
+  from Rattle.lower.specs.Internal.Ready use
+    HasLocal, IsReady, IsStarted, body_in, flags_in, lang_in_use, world_in
+};
+ghost {
+  from Rattle.lower.specs.Internal.Scene use
+    Fits, Scene, lang, lang as lang_in, number, place as at, tables, typed
+};
+ghost { from Rattle.types.types use lang-LangItem as LangItem };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Results use IfErr, OnOk };
 
+use super::{Emitter, calls};
 use crate::Error;
-use crate::emitter::{Emitter, Open, Part, Switch, flags, frame, places, values};
-use body::{Body, Home, Statement, Variable, Walk};
-use mir::{ArmBuf, BodyBuf, List, Local, Operand};
+use crate::checked::{nth, put, to_u32};
+use body::{Place, Ranged, RangedPlaces, Rvalue, Statement, Step, Variable};
+use mir::Operand;
+use types::{Access, Ty};
 
-impl<'a, 'f, 'e> Emitter<'a, 'f, 'e> {
-    ghost { use Rattle.body.specs.Lowering as Lower };
-    ghost { from Rattle.body.specs.Lowering use single };
-    ghost { from Rattle.body.specs.Meaning use body_at, numbers };
-    ghost { from Rattle.body.specs.Ranges use HasVariable };
-    ghost { from Rattle.body.specs.Syntax use scope };
-    ghost { from Rattle.body.types use statement-Statement as Statement };
-    ghost { from Rattle.lower.specs.Internal.Emitting use IsNested, Keeps, Stays, Writes };
-    ghost { from Rattle.lower.specs.Internal.Finishing use CanComplete, CanFinish, HasArms };
-    ghost { from Rattle.lower.specs.Internal.Placing use CanUse };
-    ghost {
-      from Rattle.lower.specs.Internal.Ready use
-        CanSwitchOn, EndsInside, IsReady, IsStarted, body_in
+/// Each variable's flags, as a linked list in increasing order.
+#[derive(Drop)]
+pub(super) struct Flags {
+    first: Vec<Option<u32>>,
+    next: Vec<Option<u32>>,
+}
+
+impl Flags {
+    ghost { from Rattle.body.specs.Storage use stored };
+    ghost { from Rattle.body.specs.Structure use is_indexed };
+    ghost { from Rattle.lower.specs.Internal.Ready use AreLinked };
+    ghost { from Rattle.lower.specs.Internal.Scene use FlagsNoElement, LinksFlags };
+    ghost { from native.List use get_or };
+    ghost { from Rattle.types.specs.Checks.Kinds use World };
+
+    pub(super) fn new() -> Self {
+        Flags {
+            first: Vec::new(),
+            next: Vec::new(),
+        }
+    }
+
+    pub(super) fn fill(&mut self, function: Ranged<'_>)
+        requires {
+            (world : World) × (lang : LangItem → Option ℕ) × All
+              (λ at. is_indexed world lang function.function.now at ≡ false)
+              function.function.now.tables.flagged
+        }
+        ensures linked { AreLinked function.function.now self.new }
+        ensures links { LinksFlags (stored function.function.now.tables) self.new }
+        ensures no_element {
+            (number : _) → FlagsNoElement number (stored function.function.now.tables)
+        }
+    {
+        self.first.clear();
+        self.next.clear();
+
+        let flagged = function.flagged();
+        for place in flagged {
+            self.next.push(None);
+        }
+
+        let mut flag = flagged.len();
+        while flag > 0 {
+            flag -= 1;
+            let root = function.places().root(nth(flagged, flag)).index() as usize;
+            while self.first.len() <= root {
+                self.first.push(None);
+            }
+            put(&mut self.next, flag, nth(&self.first, root));
+            put(&mut self.first, root, Some(to_u32(flag)));
+        }
+    }
+
+    pub(super) fn first_of(&self, variable: Variable) -> Option<u32>
+        ensures { result ≡ get_or self.now.first variable.field-0 None }
+    {
+        *self.first.get(variable.index() as usize)?
+    }
+}
+
+/// Which places a statement fills or empties.
+#[derive(Clone, Copy)]
+enum Reach {
+    Exactly,
+    WithParts,
+    FieldsOf { variant: u32 },
+}
+
+/// This comes first, so that nothing lies between an owning borrow and the call that takes it.
+#[inline]
+pub(super) fn clear_lent_flags(emitter: &mut Emitter<'_, '_, '_>, statement: &Statement)
+    requires started { IsStarted emitter.old }
+    requires statement { StatementIn (body_in emitter.old) statement.now }
+    ensures {
+        Writes emitter.old emitter.new
+          (λ s. flags_before s (body.statement_of (number s) (tables s) statement.now))
+    }
+{
+    if let Statement::Assign(
+        _,
+        Rvalue::Borrow(Access::Owning | Access::OwningPinned, place),
+    ) = *statement
+    {
+        set_flags(emitter, place, Reach::WithParts, false);
+    }
+}
+
+#[inline]
+pub(super) fn update_flags(emitter: &mut Emitter<'_, '_, '_>, statement: &Statement)
+    requires started { IsStarted emitter.old }
+    requires statement { StatementIn (body_in emitter.old) statement.now }
+    ensures {
+        Writes emitter.old emitter.new
+          (λ s. flags_after s (body.statement_of (number s) (tables s) statement.now))
+    }
+{
+    match *statement {
+        Statement::Assign(_, Rvalue::Take(place)) => {
+            set_flags(emitter, place, Reach::WithParts, false)
+        }
+        Statement::Await(it, _) => set_flags(
+            emitter,
+            emitter.function.places().of(it.future),
+            Reach::WithParts,
+            false,
+        ),
+        Statement::Drop(place, _) => set_flags(emitter, place, Reach::Exactly, false),
+        Statement::Write(place, _) => set_flags(emitter, place, Reach::WithParts, true),
+        Statement::Unpack(place, variant) => {
+            set_flags(emitter, place, Reach::Exactly, false);
+            set_flags(emitter, place, Reach::FieldsOf { variant }, true);
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn flags_of(emitter: &Emitter<'_, '_, '_>, variables: &[Variable]) -> Vec<Variable>
+    requires started { IsStarted emitter.now }
+    ensures has { All (HasLocal (body_in emitter.now)) result }
+    ensures members { AreFlagsOf emitter.now variables.now (body.numbers result) }
+    ensures value {
+        (s : Scene)
+        → Fits s emitter.now
+        → body.numbers result
+          ≡ Lower.flags_of (lang_in s) (typed s) s.convention (body.numbers variables.now)
+    }
+{
+    let mut flags: Vec<Variable> = Vec::new();
+    for &variable in variables {
+        let mut next = emitter.work.flags.first_of(variable);
+        while let Some(flag) = next {
+            insert_in_order(&mut flags, as_variable(emitter, flag));
+            next = nth(&emitter.work.flags.next, flag as usize);
+        }
+    }
+    flags
+}
+
+/// A parameter's flags start as if it had just been written.
+pub(super) fn start_flags(emitter: &mut Emitter<'_, '_, '_>)
+    requires started { IsStarted emitter.old }
+    ensures {
+        Writes emitter.old emitter.new (λ s. Lower.start_flags (lang_in s) (typed s) s.convention)
+    }
+{
+    let function = emitter.function;
+    for flag in 0..function.flagged().len() {
+        let place = nth(function.flagged(), flag);
+        let root = function.places().root(place);
+        if root.index() < function.parameter_count() {
+            let is_full = reaches(
+                function.places(),
+                function.places().of(root),
+                Reach::WithParts,
+                place,
+            );
+            set_flag(emitter, as_variable(emitter, to_u32(flag)), is_full);
+        }
+    }
+}
+
+pub(super) fn clear_flags(emitter: &mut Emitter<'_, '_, '_>, variables: &[Variable])
+    requires started { IsStarted emitter.old }
+    ensures {
+        Writes emitter.old emitter.new (λ s.
+          Lower.set_flags
+            (lang_in s)
+            (typed s)
+            s.convention 0
+            (Lower.flags_of (lang_in s) (typed s) s.convention (body.numbers variables.now)))
+    }
+{
+    for &flag in &flags_of(emitter, variables) {
+        set_flag(emitter, flag, false);
+    }
+}
+
+pub(super) fn drop_if_full(
+    emitter: &mut Emitter<'_, '_, '_>,
+    place: Place,
+    witness: Ty,
+) -> Result<(), Error>
+    requires ready { IsReady emitter.old }
+    requires place { HasPlace (body_in emitter.old) place }
+    requires stored {
+        IsStored (world_in emitter.old) (lang_in_use emitter.old) (body_in emitter.old) place
+    }
+    requires witness { IsWitness emitter.old witness }
+    requires drops {
+        ShowsLang
+          (world_in emitter.old)
+          (lang_in_use emitter.old)
+          (body_in emitter.old)
+          LangItem.Drop 1 witness
+    }
+    ensures keeps { OnOk result (Keeps emitter.old emitter.new) }
+    ensures emits {
+        MayName emitter.old LangItem.Drop
+        → Uses emitter.old [ witness ]
+        → Emits emitter.old emitter.new result (λ s.
+          Lower.lower_statement
+            (lang_in s)
+            (typed s)
+            s.convention
+            (Typed.drop (at s place) (number s witness)))
+    }
+    ensures cause { IfErr result (LacksIn emitter.old LangItem.Drop) }
+{
+    let Some(flag) = emitter.function.places().flag(place) else {
+        return calls::call_drop(emitter, place, witness);
     };
-    ghost { from Rattle.lower.specs.Internal.Scene use lang as lang_in, number, tables, typed };
-    ghost {
-      from Rattle.lower.specs.Internal.Walking use
-        AreNested, Defers, Enters, HasNested, branch_on, completed, later_arms, lowering_one,
-        storage_for, switch_with
-    };
-    ghost { from Rattle.mir.specs.Bodies use arms_with as lowered_arms, body_of };
-    ghost { from RattleLemmas.Quantifiers use All };
-    ghost { from RattleLemmas.Results use MatchResult, OnOk };
-    ghost { from RattleLanguage.Options use bind };
-    ghost { use RattleLanguage.Syntax as Mir };
-    ghost { from std.Option use some };
 
-    pub(super) fn enter(&mut self, walk: &mut Walk<Open>, body: Body, part: Part)
-        requires walk { CanFinish self.old walk.old }
-        requires inside { EndsInside self.old body }
-        requires part { CanComplete self.old part }
-        ensures walk { CanFinish self.new walk.new }
-        ensures enters { Enters self.old self.new walk.old walk.new body part }
-    {
-        let outer = self.open();
-        walk.enter(body, Open::Part(part, outer));
+    let outer = emitter.open();
+    calls::call_drop(emitter, place, witness)?;
+    let inner = emitter.close(outer);
+
+    let is_full = Operand::Copy(emitter.local(as_variable(emitter, flag)));
+    emitter.work.out.push(&mir::Statement::Cond(is_full, inner.as_body(), mir::Body::empty()));
+    emitter.work.spare.push(inner);
+    Ok(())
+}
+
+fn as_variable(emitter: &Emitter<'_, '_, '_>, flag: u32) -> Variable
+    requires started { IsStarted emitter.now }
+    requires flag { flag < flags_in (body_in emitter.now) }
+    ensures { result.field-0 ≡ length emitter.now.function.function.now.tables.declarations + flag }
+{
+    Variable::from_index(emitter.function.variable_count() + flag)
+}
+
+fn set_flag(emitter: &mut Emitter<'_, '_, '_>, flag: Variable, is_full: bool)
+    requires started { IsStarted emitter.old }
+    requires flag { HasLocal (body_in emitter.old) flag }
+    ensures {
+        Writes emitter.old emitter.new
+          (λ s. Lower.set_flags (lang_in s) (typed s) s.convention (cond is_full 1 0) [ flag.field-0 ])
     }
+{
+    emitter.set(
+        emitter.local(flag),
+        mir::Rvalue::Operand(Operand::Constant(mir::Ty::Bool, is_full as u64)),
+    );
+}
 
-    /// Writes the statement, or enters its next body.
-    pub(super) fn after_part(&mut self, walk: &mut Walk<Open>, part: Part, inner: BodyBuf)
-        requires ready { IsReady self.old }
-        requires walk { CanFinish self.old walk.old }
-        requires part { CanComplete self.old part }
-        ensures walk { CanFinish self.new walk.new }
-        ensures keeps { Keeps self.old self.new }
-        ensures defers {
-            HasNested self.old.function.function.now part
-            → Defers self.old self.new walk.old walk.new (λ s. completed s part (body_of inner))
+fn set_flags(emitter: &mut Emitter<'_, '_, '_>, place: Place, reach: Reach, is_full: bool)
+    requires started { IsStarted emitter.old }
+    requires place { HasPlace (body_in emitter.old) place }
+    ensures {
+        Writes emitter.old emitter.new (λ s.
+          Lower.set_flags
+            (lang_in s)
+            (typed s)
+            s.convention
+            (cond is_full 1 0)
+            (Lower.flags (lang_in s) (typed s) s.convention (reached reach (at s place))))
+    }
+{
+    let function = emitter.function;
+    let mut next = emitter.work.flags.first_of(function.places().root(place));
+    while let Some(flag) = next {
+        if reaches(
+            function.places(),
+            place,
+            reach,
+            nth(function.flagged(), flag as usize),
+        ) {
+            set_flag(emitter, as_variable(emitter, flag), is_full);
         }
-    {
-        match part {
-            Part::Storage(variable) => self.push_storage(variable, inner),
-            Part::Block => self.push_target(inner, false),
-            Part::Loop => self.push_target(inner, true),
-            Part::OnTrue {
-                condition,
-                on_false,
-            } => self.enter(
-                walk,
-                on_false,
-                Part::OnFalse {
-                    condition,
-                    on_true: inner,
-                },
-            ),
-            Part::OnFalse { condition, on_true } => self.push_branch(condition, on_true, inner),
-            Part::Arm(arm, mut switch) => {
-                self.add_arm(&mut switch.lowered, self.function.keys(arm), inner);
-                self.next_arm(walk, switch);
+        next = nth(&emitter.work.flags.next, flag as usize);
+    }
+}
+
+/// The fields of a packed value aren't parts of it, since they are empty until it is unpacked.
+fn reaches(places: RangedPlaces<'_>, place: Place, reach: Reach, flagged: Place) -> bool
+    requires { HasPlace places.of.function.now flagged }
+    ensures { TestsReach places.of.function.now.tables.places place reach flagged result }
+{
+    let mut current = flagged;
+    loop {
+        match (reach, places.split(current)) {
+            (Reach::Exactly, _) => return current == place,
+            (Reach::WithParts, _) if current == place => return true,
+            (Reach::FieldsOf { variant }, Some((whole, Step::Payload { variant: its, .. }))) => {
+                return whole == place && its == variant;
             }
-            Part::Otherwise(
-                Switch {
-                    key,
-                    mut lowered,
-                    ..
-                },
-            ) => {
-                self.push_switch(key, &mut lowered, inner);
-                self.work.spare_arms.push(lowered);
-            }
+            (_, Some((whole, Step::Field(_) | Step::Deref))) => current = whole,
+            _ => return false,
         }
     }
+}
 
-    fn push_target(&mut self, mut inner: BodyBuf, repeats: bool)
-        ensures {
-            Writes self.old self.new
-              (λ _. some (single (cond repeats Mir.loop Mir.block (body_of inner))))
-        }
-    {
-        if repeats {
-            self.work.out.push_loop(&mut inner);
-        } else {
-            self.work.out.push_block(&mut inner);
-        }
-        self.work.spare.push(inner);
+/// It does nothing if the flag is there already.
+fn insert_in_order(flags: &mut Vec<Variable>, flag: Variable)
+    ensures each {
+        (limit : _)
+        → All (λ it. it.field-0 < limit) flags.old
+        → flag.field-0 < limit
+        → All (λ it. it.field-0 < limit) flags.new
+    }
+    ensures adds {
+        AddsInOrder (body.numbers flags.old) (body.numbers flags.new) flag.field-0
+    }
+{
+    let mut position = flags.len();
+    while position > 0 && nth(flags, position - 1).index() > flag.index() {
+        position -= 1;
+    }
+    if position > 0 && nth(flags, position - 1) == flag {
+        return;
     }
 
-    fn push_branch(&mut self, condition: body::Operand, mut on_true: BodyBuf, mut on_false: BodyBuf)
-        requires ready { IsReady self.old }
-        requires condition { CanUse self.old condition }
-        ensures {
-            Writes self.old self.new
-              (λ s. some (branch_on s condition (body_of on_true) (body_of on_false)))
-        }
-    {
-        let test = values::operand(self, condition);
-        self.work.out.push_cond(test, &mut on_true, &mut on_false);
-        self.work.spare.push(on_true);
-        self.work.spare.push(on_false);
-    }
-
-    pub(super) fn switch(
-        &mut self,
-        walk: &mut Walk<Open>,
-        place: body::Place,
-        arms: body::Arms,
-        otherwise: Body,
-    ) -> Result<(), Error>
-        requires ready { IsReady self.old }
-        requires place { CanSwitchOn self.old place }
-        requires arms { HasArms self.old arms otherwise }
-        requires walk { CanFinish self.old walk.old }
-        ensures walk { OnOk result (CanFinish self.new walk.new) }
-        ensures keeps { OnOk result (Keeps self.old self.new) }
-        ensures defers {
-            MatchResult result
-              (λ _.
-                AreNested self.old.function.function.now arms otherwise
-                → Defers self.old self.new walk.old walk.new
-                    (λ s. lowering_one s (Statement.Switch place arms otherwise)))
-              (λ _. ⊥)
-        }
-    {
-        let key = places::key_of(self, place)?;
-        let mut lowered = match self.work.spare_arms.pop() {
-            Some(buffer) => buffer,
-            None => ArmBuf::new(),
-        };
-        lowered.clear();
-
-        self.next_arm(
-            walk,
-            Switch {
-                key,
-                arms,
-                otherwise,
-                entered: 0,
-                lowered,
-            },
-        );
-        Ok(())
-    }
-
-    pub(super) fn next_arm(&mut self, walk: &mut Walk<Open>, mut switch: Switch)
-        requires walk { CanFinish self.old walk.old }
-        requires arms { HasArms self.old switch.arms switch.otherwise }
-        ensures walk { CanFinish self.new walk.new }
-        ensures keeps { Keeps self.old self.new }
-        ensures defers {
-            AreNested self.old.function.function.now switch.arms switch.otherwise
-            → Defers self.old self.new walk.old walk.new
-                (λ s. bind (later_arms s switch) λ rest. some (switch_with switch rest))
-        }
-    {
-        match self.function.arms(switch.arms).get(switch.entered) {
-            Some(&arm) => {
-                switch.entered += 1;
-                self.enter(walk, arm.body(), Part::Arm(arm, switch));
-            }
-            None => self.enter(walk, switch.otherwise, Part::Otherwise(switch)),
-        }
-    }
-
-    pub(super) fn add_arm(&mut self, arms: &mut ArmBuf, keys: &[u64], mut inner: BodyBuf)
-        ensures stays { Stays self.old self.new }
-        ensures arms { arms.new ≡ arms.old ++ [ record { keys = keys.now; body = inner } ] }
-    {
-        self.work.keys.clear();
-        for &key in keys {
-            self.work.keys.push(key as u128);
-        }
-        arms.push_arm(List::new(&self.work.keys), &mut inner);
-        self.work.spare.push(inner);
-    }
-
-    pub(super) fn push_switch(&mut self, key: Local, arms: &mut ArmBuf, mut otherwise: BodyBuf)
-        ensures {
-            Writes self.old self.new (λ _.
-              some (single (Mir.switch (Mir.copy key) (lowered_arms body_of arms.old otherwise))))
-        }
-    {
-        self.work
-            .out
-            .push_switch(Operand::Copy(key), arms, &mut otherwise);
-        self.work.spare.push(otherwise);
-    }
-
-    pub(super) fn scope(&mut self, walk: &mut Walk<Open>, variables: &[Variable], body: Body)
-        requires ready { IsReady self.old }
-        requires variables { All (HasVariable (body_in self.old)) variables.now }
-        requires inside { EndsInside self.old body }
-        requires walk { CanFinish self.old walk.old }
-        ensures walk { CanFinish self.new walk.new }
-        ensures keeps { Keeps self.old self.new }
-        ensures defers {
-            IsNested self.old body
-            → Defers self.old self.new walk.old walk.new (λ s.
-              Lower.lower_statement
-                (lang_in s)
-                (typed s)
-                s.convention
-                (scope (numbers variables.now) (body_at (number s) (tables s) body.field-0)))
-        }
-    {
-        walk.enter(body, Open::Scope);
-        for &variable in variables {
-            let declaration = *self.function.declaration(variable);
-            match declaration.home {
-                Home::InLocal => {}
-                Home::OnStack => {
-                    // The storage holds the whole body, so nothing is left outside it.
-                    walk.go_to(body.end());
-                    self.enter(walk, body, Part::Storage(variable));
-                }
-                Home::InFrame => frame::point_into_frame(self, self.local(variable), variable),
-            }
-        }
-        flags::clear_flags(self, variables);
-    }
-
-    fn push_storage(&mut self, variable: Variable, mut inner: BodyBuf)
-        requires started { IsStarted self.old }
-        requires has { HasVariable (body_in self.old) variable }
-        ensures { Writes self.old self.new (λ s. some (storage_for s variable (body_of inner))) }
-    {
-        let (local, ty) = (
-            self.local(variable),
-            self.erasure.ty(self.function.declaration(variable).ty),
-        );
-        self.work.out.push_storage(local, ty, &mut inner);
-        self.work.spare.push(inner);
-    }
+    flags.insert(position, flag);
 }

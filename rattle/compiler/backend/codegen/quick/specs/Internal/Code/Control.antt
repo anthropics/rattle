@@ -1,327 +1,292 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the reader writes for bodies and statements.
+-- What the reader writes before a function's body, and for a whole function.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Aggregates use AimsAt
-from Rattle.flat.specs.Internal.Code.Handle use Handle, tables_in
-from Rattle.flat.specs.Internal.Code.Lending use Plan, loans_at
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Calls use ForEach, IsExpected, passing_of, passings, returning_of
+from Rattle.flat.specs.Internal.Code.Handle use IsKept, StillFollows
+from Rattle.flat.specs.Internal.Code.Lending use IsQuiet, last_use, positions
 from Rattle.flat.specs.Internal.Code.Reading use
-    Achieves, AchievesAiming, AreEarlier, AreLive, AreSent, AreTargets, Fact, HasExit, IsAbout,
-    IsIdle, IsReady, IsRow, Landing, Names, Place, Reads, Source, State, frame_in, label_of,
-    left_by, owner_at, place_of, targets_of
-from Rattle.flat.specs.Internal.Control use IsTested, Picks, TestsKeys
-from Rattle.flat.specs.Internal.Data use IsFit, code_of
-use Rattle.flat.specs.Internal.Flow as Flows
-from Rattle.flat.specs.Internal.Flow use Flow, KeepsFlowIf, MayJump
-from Rattle.flat.specs.Open use BindsHere, Jumps
+    Fact, HasForm, IsAbout, Names, Reads, Source, State, frame_in, missing, owner_at, type_for,
+    value_at
+use Rattle.flat.specs.Internal.Data
+from Rattle.flat.specs.Internal.Data use
+    Goes, Holds, IsCleared, IsEndOf, IsFit, IsNumber, IsRoom, IsThere, IsWord, KeepsLists, Lowers,
+    NoVariable, made_of, making
+from Rattle.flat.specs.Internal.Fine use AreFine, HasWords, IsIdle, not_sending
+from Rattle.flat.specs.Internal.Flow use HasFlow, finished
+from Rattle.flat.specs.Internal.Housing use AreDeclared, room_in
+from Rattle.flat.specs.Internal.Types use IsType
+from Rattle.flat.specs.Open use Builds, IsOpen, count
+from Rattle.flat.specs.Ready use IsFormOf
 from Rattle.flat.specs.Types.FromCodeReader use Reader
-from Rattle.flat.types use data-Datum as Datum, data-Lowerer as Lowerer
-from Rattle.flat_rules.specs.Reading.Known use Code, Run, reader_of
-from Rattle.o3_tracking.specs.Known use Scope, lending
-from Rattle.o3_tracking.specs.Reading.Reader use types
-from Rattle.o3_tracking.specs.Reading.Statements use Idles, Passes, run_reserved
-from Rattle.o3_tracking.specs.Reading.Within use AreUsed
-from Rattle.o3_tracking.specs.Shared.Loans use Loans
-from Rattle.specializer.types use code-Instruction as Instruction, table-Span as Span
-from Rattle.specializer_rules.specs.Source use closes
-from Rattle.x64_refinement.specs.Internal.Uses use arms_uses, body_uses, statement_uses
-from RattleDenotation.Denotation use run_arms, run_body
-from RattleLanguage.Options use any
-use RattleLanguage.Syntax as Mir
-from RattleSpecializer.Code use Op, slice
-from RattleSpecializer.Meaning use CanRun, Closes, Ready, Says, Spells, SpellsArms, Target, at
-from RattleTables.Table use IsIn
+from Rattle.flat.specs.View use IsNumbered, program_of
+from Rattle.flat.types use
+    data-Datum as Datum, data-Form as Form, data-Type as Written-Type, from_code-Owner as Owner
+from Rattle.flat_ir.specs.Program use IsShaped, Program, lasting
+from Rattle.flat_rules.specs.Reading.Ends use HaveCome
+from Rattle.flat_rules.specs.Reading.Known use Run, start_of, this
+from Rattle.flat_rules.specs.Reading.Moving use Facts, Moves
+from Rattle.flat_stages.specs.Stages use ReadsCode
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Arriving use Arrival, HasArrived, IsInCallers, Waits
+from Rattle.o3_tracking.specs.Known use Known
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_backend.types use signature-Passing as Passing
+from Rattle.x64_refinement.specs.Convention use after_arguments, none_taken, padded
+from RattleDenotation.Context use concrete
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Bytes use range
+from RattleLanguage.Types use Concrete
+from RattleSpecializer.Meaning use variable
 from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+from native.List use get_elem?, get_or, length, replicate
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map
 from std.Logic use ◌⊎◌
-from std.Option use Option
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub gives_no_value : Op → Bool
-gives_no_value Op.nothing = true
-gives_no_value Op.set = true
-gives_no_value Op.store = true
-gives_no_value Op.exit = true
-gives_no_value Op.return = true
-gives_no_value (Op.abort _) = true
-gives_no_value Op.unreachable = true
-gives_no_value _ = false
+pub record Clears (old new : Reader) : Type 0 where
+  pub keeps : new ≡ record old {
+    l = new.l;
+    own.values = replicate old.code.instructions.len missing;
+    own.owners = replicate old.code.instructions.len (Owner.Itself 0);
+    own.variables = [];
+    own.last_uses = [];
+    own.rooms = record { held = []; released = 0 };
+  }
+  pub is_cleared : IsCleared new.l
 
-abbrev pub reads_list : Op → Bool
-reads_list Op.construct = true
-reads_list Op.call = true
-reads_list Op.other = true
-reads_list _ = false
+-- ## Parameters
 
-mod _ (source : Source) where
-  -- A body of what begins at `start` ends here.
-  abbrev pub IsEnd : (start position : ℕ) → Type 0
-  IsEnd start position =
-      (position ≡ length (frame_in source).listing)
-      ⊎ ((position < length (frame_in source).listing)
-          × (closes (at (frame_in source) position).op ≡ true)
-          × ((at (frame_in source) position).c ≡ start))
+abbrev pub AreExpected : Source → List (Datum × Passing) → Type 0
+AreExpected source expected =
+    ForEach expected
+      λ index own way. IsType own.ty × (way ≡ passing_of own.ty) × HasForm source index own.ty
 
-  pub record CanStart (r : Reader) (around : List Target) (before : Ready) (here : ℕ) : Type 0 where
-    pub is_ready : IsReady source r here
-    pub is_idle : IsIdle r.l
-    pub are_earlier : r.l.b.is_reached ≡ true → AreEarlier before here
-    pub are_live : AreLive r before
-    pub targets : AreTargets r here (length r.l.b.targets) [] around
+abbrev pub Expects : (old new : State) (done : ℕ) → Type 1
+Expects old new done = Reads old new λ source. Fact (
+    (old.r.l.arguments ≡ []) × (done ≤ source.code.parameter_count)
+    → (new.r ≡ record old.r { l.arguments = new.r.l.arguments; own.types = new.r.own.types })
+      × (length new.r.l.arguments ≡ done)
+      × AreExpected source new.r.l.arguments)
 
-  pub record Finishes (fresh : ℕ) (old new : State) (place : Place) (after : Ready)
-      (Wanted : Run → Plan → Scope → List Landing → Type 1) : Type 1 where
-    pub achieves : Achieves source place old new fresh Wanted
-    pub is_idle : IsIdle new.r.l
-    pub are_earlier : new.r.l.b.is_reached ≡ true → AreEarlier after place.to
-    pub are_live : AreLive new.r after
+abbrev pub is_copied : (copies : Bool) → Form → Bool
+is_copied copies Form.Memory = copies
+is_copied _ _ = false
 
-  abbrev pub RunsBody :
-      (it : Run) → Scope → List Landing → (after : Loans) → Mir.Body → (from to : Code it) → Type 1
-  RunsBody it scope landings after body =
-      Passes (reader_of it) scope (targets_of landings) (left_by after landings)
-        (run_body it.context (types (reader_of it)) body)
+-- Where the parameter is, if it came at this address.
+abbrev pub kept_at : Run → (copies : Bool) → Datum → (address : ℕ) → ℕ
+kept_at it copies value address =
+    cond (is_copied copies value.ty.form) (start_of it (room_in it.program value)) address
 
-abbrev pub opens : Op → Bool
-opens Op.storage = true
-opens Op.block = true
-opens Op.loop = true
-opens Op.switch = true
-opens _ = false
+-- Large parameters stay with the caller up to `until`, if there is one.
+abbrev pub first_owner : (until : ℕ) → Form → (objects : ℕ) → Owner
+first_owner until Form.Memory objects =
+    cond (eqb until (2 ^ 32 - 1)) (Owner.Itself objects) (Owner.Caller until)
+first_owner _ _ objects = Owner.Itself objects
 
-abbrev pub HasOp : Op → (position : ℕ) → Source → Type 0
-HasOp op position source = (at (frame_in source) position).op ≡ op
+pub record SharesUntil (source : Source) (old new : Reader) (until : ℕ) : Type 0 where
+  pub last_uses :
+      let frame = frame_in source in
+      (new.own.last_uses ≡ old.own.last_uses)
+      ⊎ (new.own.last_uses ≡ map (last_use frame) (positions frame))
+  pub if_shared :
+      ¬ (until ≡ 2 ^ 32 - 1)
+      → IsQuiet (frame_in source) until
+        × ForEach old.l.arguments
+            λ index own _. own.ty.form ≡ Form.Memory → last_use (frame_in source) index ≤ until
 
-abbrev pub IsRowOf : Op → Instruction → (position : ℕ) → Source → Type 0
-IsRowOf op row position source = IsRow row position source × HasOp op position source
+pub record IsParameter (r : Reader) (copies : Bool) (until index : ℕ) (ty : Written-Type)
+    : Type 0 where
+  pub has_type : (value_at r index).ty ≡ ty
+  pub is_there : IsThere r.l (value_at r index)
+  pub objects : ℕ
+  pub owner :
+      (owner_at r index ≡ first_owner until ty.form objects) × (objects ≤ length r.l.b.objects)
+  pub if_copied :
+      is_copied copies ty.form ≡ true
+      → (object : ℕ) × (object < objects) × IsRoom r.l.b (value_at r index).at object ty.size
 
-abbrev pub IsLeaf : Instruction → (position : ℕ) → Source → Type 0
-IsLeaf row position source =
-    IsRow row position source × (opens (at (frame_in source) position).op ≡ false)
-
-abbrev pub IsAction : Instruction → (position : ℕ) → Source → Type 0
-IsAction row position source =
-    IsRow row position source × (gives_no_value (at (frame_in source) position).op ≡ true)
+abbrev pub AreKept : (it : Run)
+    → MirState
+    → Reader
+    → (copies : Bool) (done : ℕ) (address : ℕ → ℕ) (image : ℕ → Mir.Bytes) → Facts
+AreKept it now r copies done address image regs bytes =
+    (index : ℕ)
+    → index < done
+    → Holds it now r.l (value_at r index) (kept_at it copies (value_at r index) (address index))
+        (image index) regs bytes
 
 mod _ (old new : Reader) where
-  -- The labels that are jumped to may be.
-  abbrev pub MayExit : List Target → Flow → Type 0
-  MayExit around flow =
-      (target : Target)
-      → IsIn target around
-      → HasExit new target.0
-      → MayJump flow (label_of old target)
+  abbrev pub LeavesFrom : (done : ℕ) → Type 0
+  LeavesFrom done =
+      (length new.own.values ≡ length old.own.values)
+      × (length new.own.owners ≡ length old.own.owners)
+      × ((position : ℕ)
+          → done ≤ position
+          → (value_at new position ≡ value_at old position)
+            × (owner_at new position ≡ owner_at old position))
 
-  abbrev pub ExitsWell : List Target → Type 0
-  ExitsWell around = KeepsFlowIf old.l.b new.l.b (MayExit around)
+  pub record HasKept (copies : Bool) (until done : ℕ) : Type 1 where
+    pub lists : KeepsLists old.l new.l
+    pub others : LeavesFrom done
+    pub each :
+        ForEach old.l.arguments
+          λ index own _. index < done → IsParameter new copies until index own.ty
+    pub runs : Data.Runs old.l new.l NoVariable λ it known now.
+        (address : ℕ → ℕ) (image : ℕ → Mir.Bytes)
+        → ForEach old.l.arguments (λ index own _.
+          own.ty.form ≡ Form.Memory
+          → IsInCallers (this it) now (range (address index) (padded own.ty.size)))
+        → let Came : Facts = λ regs bytes.
+          ForEach old.l.arguments
+            λ index own _. Holds it now old.l own (address index) (image index) regs bytes in
+          Goes old.l new.l it known now
+            (making (length new.l.b.objects))
+            Came
+            λ regs bytes. Came regs bytes × AreKept it now new copies done address image regs bytes
 
-  abbrev pub JumpsOut : (start label : ℕ) → Type 0
-  JumpsOut start label = KeepsFlowIf old.l.b new.l.b λ flow. HasExit new start → MayJump flow label
+  pub record KeepsParameters (copies : Bool) (until done : ℕ) : Type 1 where
+    pub keeps :
+        new ≡ record old { l = new.l; own.values = new.own.values; own.owners = new.own.owners }
+    pub lowers : Lowers old.l new.l (
+        ForEach old.l.arguments (λ _ own _. IsType own.ty × IsThere old.l own)
+        → (done ≤ length old.own.values) × (done ≤ length old.own.owners)
+        → old.l.inner ≡ lasting
+        → HasKept copies until done)
 
-  abbrev pub ClosesIfLeft : (start label : ℕ) → Type 0
-  ClosesIfLeft start label = HasExit old start → Flows.Closes old.l.b new.l.b label
+abbrev pub by_address : Passing → Bool
+by_address Passing.Address = true
+by_address _ = false
 
-  abbrev pub BranchesWell : List Target → (start done : ℕ) → Type 0
-  BranchesWell around start done =
-      KeepsFlowIf old.l.b new.l.b
-        λ flow. MayExit around flow × (HasExit new start → MayJump flow done)
+abbrev pub copies_for : Written-Type → (until : ℕ) → Bool
+copies_for result until = by_address (returning_of result) && eqb until (2 ^ 32 - 1)
+
+mod _ (source : Source) (old new : Reader) where
+  pub record HasReceived : Type 1 where
+    pub expected : List (Datum × Passing)
+    pub are_expected : (length expected ≡ source.code.parameter_count) × AreExpected source expected
+    pub until : ℕ
+    pub each :
+        ForEach expected
+          λ index own _. IsParameter new (copies_for new.l.result until) until index own.ty
+    pub others : LeavesFrom old new source.code.parameter_count
+    pub shares : SharesUntil source (record old { l.arguments = expected }) new until
+    pub rooms : (new.own.rooms ≡ old.own.rooms) × (new.l.inner ≡ lasting)
+    pub result :
+        IsType new.l.result
+        × (own : Concrete) × (concrete (frame_in source).context source.f.result ≡ some own)
+        × IsFormOf source.program.declarations own new.l.result
+    pub result_address :
+        ((returning_of new.l.result ≡ Passing.Address)
+          × IsWord new.l new.l.result_address
+          × ¬ (new.l.result_address ≡ 0))
+        ⊎ (¬ (returning_of new.l.result ≡ Passing.Address) × (new.l.result_address ≡ 0))
+    pub stack :
+        (new.l.b.stack_parameters ≡ (after_arguments (passings expected) none_taken).stack)
+        × (new.l.b.stack_parameters < 2 ^ 28)
+    pub is_clear : (new.l.fields ≡ []) × (new.l.arguments ≡ [])
+    pub is_fit : IsFit new.l.b × IsIdle new.l.b × (new.l.b.scope ≡ old.l.b.scope)
+    pub is_reached : new.l.b.is_reached ≡ true
+    pub builds : Builds old.l.b new.l.b (λ _. Unit) λ _. Unit
+    pub was_end : (whole : Program) → IsEndOf new.l whole → IsEndOf old.l whole
+    pub runs :
+        (it : Run) (known : Known) (now : MirState) (word : (key : ℕ) → ℕ) (arrival : ℕ → Arrival)
+        (first : Bytes)
+        → IsEndOf new.l it.program × IsOpen old.l.b it.program
+        → ForEach expected (λ index own way.
+          IsExpected it expected index own.ty way (arrival index)
+          × HasArrived (this it) now (arrival index) first)
+        → Moves it
+            (made_of old.l)
+            (some (count new.l.b))
+            known now
+            (making (length new.l.b.objects))
+            (λ regs bytes.
+              HaveCome new.l.b.stack_parameters word regs
+              × ((index : ℕ)
+                  → index < length expected
+                  → Waits (this it) now (arrival index) word bytes))
+            λ _ _ regs bytes.
+              AreKept it now new
+                (copies_for new.l.result until)
+                (length expected)
+                (λ index. get_or (arrival index).words 0 0)
+                (λ index. (arrival index).image)
+                regs bytes
+              × (returning_of new.l.result ≡ Passing.Address
+                  → IsNumber it now new.l.result_address (word 11) regs bytes)
+
+abbrev pub HasEntries : Source → Reader → Type 0
+HasEntries source r =
+    (source.code.parameter_count ≤ length r.own.values)
+    × (source.code.parameter_count ≤ length r.own.owners)
+
+abbrev pub ReadsParameters : (old new : State) → Type 1
+ReadsParameters old new = Reads old new λ source.
+    (old.r.l.fields ≡ []) × (old.r.l.arguments ≡ []) × (old.r.l.result_address ≡ 0)
+    → HasWords old.r.l.b true not_sending × (old.r.l.b.is_reached ≡ true)
+    → HasEntries source old.r × (old.r.l.inner ≡ lasting)
+    → HasReceived source old.r new.r
+
+-- ## Variables
 
 mod _ (old new : State) where
-  abbrev fresh : ℕ
-  fresh = length old.r.l.b.targets
+  -- `Reads`, for a function that may change the variables.
+  pub record Begins (Claim : Source → Type 1) : Type 1 where
+    pub is_kept : IsKept old.s new.s
+    pub follows : StillFollows old.r.own new.r.own old.s new.s
+    pub same_code : new.r.code ≡ old.r.code
+    pub was_supported : new.r.l.is_supported ≡ true → old.r.l.is_supported ≡ true
+    pub claim : (source : Source)
+        → IsAbout source old
+        → new.r.l.is_supported ≡ true
+        → IsFit old.r.l.b
+        → Claim source
 
-  abbrev pub BodyClaim : (from start result : ℕ) → Source → Type 1
-  BodyClaim from start result source =
-      (around : List Target) (before after : Ready) (to : ℕ) (body : Mir.Body)
-      → Spells (frame_in source) around before from to body after
-      → IsEnd source start to × ((start < from) ⊎ (length (frame_in source).listing ≤ start))
-      → CanStart source old.r around before from
-      → (result ≡ to)
-        × Finishes source fresh old new (place_of [] around before from to) after
-            (λ it plan scope landings.
-              AreUsed (reader_of it) (body_uses body)
-              → RunsBody source it scope landings (loans_at (frame_in source) plan after to) body
-                  (code_of old.r.l) (code_of new.r.l))
-        × ExitsWell old.r new.r around
+  pub record HasDeclared (source : Source) (done : ℕ) : Type 1 where
+    pub keeps :
+        (new.r.own.values ≡ old.r.own.values)
+        × (new.r.own.owners ≡ old.r.own.owners)
+        × (new.r.own.last_uses ≡ old.r.own.last_uses)
+        × (new.r.own.rooms ≡ old.r.own.rooms)
+    pub lists : KeepsLists old.r.l new.r.l
+    pub has_count : length new.r.own.variables ≡ done
+    pub are_declared : AreDeclared new.r.l new.r.own.variables
+    pub each : (number : ℕ) (own : Datum)
+        → get_elem? new.r.own.variables number ≡ some own
+        → HasForm source (variable (frame_in source) number) (type_for source number own)
+          × (own.ty.form ≡ Form.Memory
+              → length old.r.l.b.objects ≤ room_in (program_of new.r.l.b) own)
+    pub runs : Data.Runs old.r.l new.r.l NoVariable λ it known now.
+        Goes old.r.l new.r.l it known now
+          (making (length new.r.l.b.objects))
+          (λ _ _. Unit)
+          λ _ _. Unit
 
-  abbrev pub ReadsBody : (from start result : ℕ) → Type 1
-  ReadsBody from start result = Reads old new (BodyClaim from start result)
+  abbrev pub DeclaresVariables : (done : ℕ) → Type 1
+  DeclaresVariables done = Begins λ source.
+      (old.r.own.variables ≡ []) × (done ≤ source.code.variables.len) → HasDeclared source done
 
-  abbrev pub Skips : (from start result : ℕ) → Type 1
-  Skips from start result =
-      (new.r ≡ old.r)
-      × Reads old new λ source.
-        (around : List Target) (before after : Ready) (to : ℕ) (body : Mir.Body)
-        → Spells (frame_in source) around before from to body after
-        → IsEnd source start to × ((start < from) ⊎ (length (frame_in source).listing ≤ start))
-        → Fact ((result ≡ to) × Names source new.s from to)
+  -- ## All of it
 
-  -- It reads the first of a body's statements, or some of them.
-  abbrev pub ReadsFirst : (Given : Source → Type 0) (from result : ℕ) → Type 1
-  ReadsFirst Given from result = Reads old new λ source.
-      (around : List Target) (before after : Ready) (start to : ℕ) (body : Mir.Body)
-      → Given source
-      → Spells (frame_in source) around before from to body after
-      → IsEnd source start to × (from < to)
-      → CanStart source old.r around before from × (old.r.l.b.is_reached ≡ true)
-      → (middle : Ready) × (rest : Mir.Body) × Spells (frame_in source) around middle result to rest
-          after
-        × (from < result)
-        × Finishes source fresh old new (place_of [] around before from result) middle
-            λ it plan scope landings.
-              (last : Loans) (end : Code it)
-              → AreUsed (reader_of it) (body_uses body)
-              → (AreUsed (reader_of it) (body_uses rest)
-                  → RunsBody source it
-                      (lending scope (loans_at (frame_in source) plan middle result)) landings last
-                      rest (code_of new.r.l) end)
-              → RunsBody source it scope landings last body (code_of old.r.l) end
+  pub record HasRead (source : Source) : Type 1 where
+    pub is_fine : AreFine new.r.l.b × IsIdle new.r.l.b × (new.r.l.b.stack_parameters < 2 ^ 28)
+    pub flows : HasFlow new.r.l.b finished
+    pub names : Names source new.s 0 (length (frame_in source).listing)
+    pub reads :
+        IsShaped (program_of new.r.l.b)
+        → (length new.r.l.words + 1 < 2 ^ 32)
+          × (length new.r.l.b.variables < 2 ^ 31)
+          × (length new.r.l.b.objects < 2 ^ 31)
+        → IsNumbered new.r.l.b
+          × ReadsCode source.program.declarations source.f (program_of new.r.l.b)
 
-  abbrev pub FirstExitsWell : (Given : Source → Type 0) (from : ℕ) → Type 1
-  FirstExitsWell Given from =
-      (source : Source)
-      → IsAbout source old
-      → (new.r.l.is_supported ≡ true) × IsFit old.r.l.b
-      → (around : List Target) (before after : Ready) (start to : ℕ) (body : Mir.Body)
-      → Given source
-      → Spells (frame_in source) around before from to body after
-      → IsEnd source start to × (from < to)
-      → CanStart source old.r around before from × (old.r.l.b.is_reached ≡ true)
-      → ExitsWell old.r new.r around
-
-  abbrev pub StatementClaim :
-      Source
-      → List Target
-      → (before after : Ready) (here next : ℕ) → Mir.Statement
-      → (result : ℕ) → Type 1
-  StatementClaim source around before after here next statement result =
-      (result ≡ next)
-      × Finishes source fresh old new (place_of [] around before here next) after
-          λ it plan scope landings.
-            AreUsed (reader_of it) (statement_uses statement)
-            → Passes (reader_of it) scope (targets_of landings)
-                (left_by (loans_at (frame_in source) plan after next) landings)
-                (run_reserved (reader_of it) statement) (code_of old.r.l) (code_of new.r.l)
-
-  abbrev pub ReadsStatement : (Given : Source → Type 0) (here result : ℕ) → Type 1
-  ReadsStatement Given here result = Reads old new λ source.
-      (around : List Target) (before after : Ready) (next : ℕ) (statement : Mir.Statement)
-      → Given source
-      → CanRun (frame_in source) before here × ((at (frame_in source) here).folds ≡ false)
-      → Says (frame_in source) around before here next statement after
-      → CanStart source old.r around before here × (old.r.l.b.is_reached ≡ true)
-      → StatementClaim source around before after here next statement result
-
-  -- A statement that has bodies.
-  abbrev pub ReadsStructure : (Given : Source → Type 0) (here result : ℕ) → Type 1
-  ReadsStructure Given here result = Reads old new λ source.
-      (around : List Target) (before after : Ready) (next : ℕ) (statement : Mir.Statement)
-      → Given source
-      → CanRun (frame_in source) before here × ((at (frame_in source) here).folds ≡ false)
-      → Says (frame_in source) around before here next statement after
-      → CanStart source old.r around before here × (old.r.l.b.is_reached ≡ true)
-      → StatementClaim source around before after here next statement result
-        × ExitsWell old.r new.r around
-
--- ## Labels
-
-mod _ (old new : Reader) (start label : ℕ) where
-  pub record Leaves : Type 0 where
-    pub keeps : new ≡ record old { l.b = new.l.b; own.owners = new.own.owners }
-    pub is_small : label < 2 ^ 32
-    pub jumps : Jumps old.l.b new.l.b label
-    pub notes : old.l.b.is_reached ≡ true → HasExit new start
-    pub others :
-        (length new.own.owners ≡ length old.own.owners)
-        × ((position : ℕ)
-            → (owner_at new position ≡ owner_at old position)
-              ⊎ ((position ≡ start) × (old.l.b.is_reached ≡ true)))
-
-  abbrev pub Arrives : Type 0
-  Arrives =
-      (HasExit old start × (new ≡ record old { l.b = new.l.b }) × BindsHere old.l.b new.l.b label)
-      ⊎ (¬ (HasExit old start) × (new ≡ old))
-
--- ## Arms
-
-pub record TestsSpan (old new : Lowerer) (s : Handle) (tested : Datum) (keys : Span) (next : ℕ)
-    : Type 1 where
-  pub was_supported : new.is_supported ≡ true → old.is_supported ≡ true
-  pub tests :
-      (keys.start + keys.len ≤ length (tables_in s).keys) × (length (tables_in s).keys < 2 ^ 32)
-      → TestsKeys old new tested (slice (tables_in s).keys keys.start keys.len) next
-
-pub record IsSwitch (r : Reader) (start : ℕ) (tested : Datum) (done : ℕ) (around : List Target)
-    (before after : Ready) (here : ℕ) : Type 0 where
-  pub is_tested : IsTested r.l tested
-  pub has_label : done < length r.l.b.targets
-  pub targets : AreTargets r here (length r.l.b.targets) [ (start, after) ] around
-  pub are_earlier : AreEarlier before start
-  pub is_own : (target : Target) → IsIn target around → label_of r target < done
-  pub are_sent : AreSent r after done here
-
-mod _ (old new : State) (start : ℕ) (tested : Datum) (done : ℕ) where
-  -- The arms go on at `there`.
-  pub record Switches (source : Source) (around : List Target) (before after : Ready) (from to : ℕ)
-      (Wanted : Run → Plan → Scope → List Landing → (there : Option ℕ) → Type 1) : Type 1 where
-    pub achieves :
-        AchievesAiming source
-          (place_of [ (start, after) ] around before from to)
-          old new
-          (length old.r.l.b.targets)
-          done
-          λ it plan scope landings. (there : Option ℕ)
-            → (HasExit new.r start → AimsAt new.r.l it.program done there)
-            → Wanted it plan scope landings there
-    pub is_idle : IsIdle new.r.l
-    pub are_sent : AreSent new.r after done to
-
-  -- One of the keys picks the body.
-  abbrev pub ReadsArm : (case : ℕ) → Span → (result : ℕ) → Type 1
-  ReadsArm case keys result = Reads old new λ source.
-      (around : List Target) (before after : Ready) (to : ℕ) (body : Mir.Body)
-      → Spells (frame_in source) around before (suc case) to body after
-      → IsEnd source start to × (keys.start + keys.len ≤ length source.store.keys)
-      → CanStart source old.r around before case
-        × IsSwitch old.r start tested done around before after case
-      → Closes (frame_in source) Op.case start case
-      → (result ≡ to)
-        × BranchesWell old.r new.r around start done
-        × Switches source around before after case to λ it plan scope landings there.
-          AreUsed (reader_of it) (body_uses body)
-          → (entry : Option ℕ) × RunsBody source it
-              (lending scope (loans_at (frame_in source) plan before (suc case))) landings
-              (loans_at (frame_in source) plan after to) body entry there
-            × ((bits : ℕ)
-                → Picks it old.r.l tested bits (code_of old.r.l) (
-                    cond (any (eqb bits) (slice source.store.keys keys.start keys.len)) entry
-                      (code_of new.r.l)))
-
-  -- The last arm falls through, to where the label will be.
-  abbrev pub HasArms :
-      Source → List Target → (before after : Ready) (case end : ℕ) → Mir.Arms → Type 1
-  HasArms source around before after case end arms =
-      Switches source around before after case end λ it plan scope landings there.
-        AreUsed (reader_of it) (arms_uses arms)
-        → Idles (reader_of it) (lending scope (loans_at (frame_in source) plan after end))
-            (code_of new.r.l) there
-        → (bits : ℕ)
-        → (entry : Option ℕ) × Picks it old.r.l tested bits (code_of old.r.l) entry
-          × Passes (reader_of it) scope (targets_of landings)
-              (left_by (loans_at (frame_in source) plan after end) landings)
-              (run_arms it.context (types (reader_of it)) arms bits) entry there
-
-  abbrev pub ReadsArms : (first count case result : ℕ) → Type 1
-  ReadsArms first count case result = Reads old new λ source.
-      (around : List Target) (before after : Ready) (end : ℕ) (arms : Mir.Arms)
-      → SpellsArms (frame_in source) start around before first count case end arms after
-      → CanStart source old.r around before case
-        × IsSwitch old.r start tested done around before after case
-      → (result ≡ end)
-        × ((new.r.l.b.is_reached ≡ true → AreEarlier after end) × AreLive new.r after)
-        × BranchesWell old.r new.r around start done
-        × HasArms source around before after case end arms
+  pub record ReadsWhole : Type 1 where
+    pub is_kept : IsKept old.s new.s
+    pub follows : StillFollows old.r.own new.r.own old.s new.s
+    pub claim :
+        (source : Source) → IsAbout source old → new.r.l.is_supported ≡ true → HasRead source

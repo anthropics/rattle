@@ -1,11 +1,13 @@
--- expect: reject [Parse] D
+-- expect: reject [UnboundName] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor's type ends in a sort of its own declaration (docs/kernel/signatures.md, the grammar's `ConTy`). ℕ is a sort of
--- another.
+-- `A.b` spells a constructor by its sort: "`x.f` is the constructor `f` if what `x` means is a sort" (docs/listing.md, "What a name
+-- means in core text"). `b` constructs B, the other sort of the declaration, and A has no constructor of that name.
+-- Twin: accept/signatures/AConstructorUnderTheOtherSortsNameTwin.core.antt.
 
-data ℕ : Type 0 where
-  zero : ℕ
+data A : Type 0 | B : Type 0 where
+  a : A
+  b : B
 
-data D : Type 0 where
-  c : ℕ
+t : B
+t = A.b

@@ -1,17 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `usize` doesn't implement `FnPtr`
+ --> fn_ptr.rt:8:28
+  |
+8 | fn bad_number() -> usize { fn_addr(1usize) }
+  |                            ^^^^^^^^^^^^^^^
 
-// Only function pointers are `FnPtr`, and they have no lawful comparison.
+error: `{closure}` doesn't implement `FnPtr`
+ --> fn_ptr.rt:9:29
+  |
+9 | fn bad_closure() -> usize { fn_addr(|| 1u8) }
+  |                             ^^^^^^^^^^^^^^^
 
-use std::ptr::fn_addr;
+error: `&fn() -> ()` doesn't implement `FnPtr`
+  --> fn_ptr.rt:10:39
+   |
+10 | fn bad_reference(f: &fn()) -> usize { fn_addr(f) }
+   |                                       ^^^^^^^^^^
 
-fn bad_number() -> usize { fn_addr(1usize) }
-fn bad_closure() -> usize { fn_addr(|| 1u8) }
-fn bad_reference(f: &fn()) -> usize { fn_addr(f) }
-fn bad_comparison(f: fn(&u8)) -> bool { f == f }
+error: `fn(&u8) -> ()` doesn't implement `PartialEq`
+  --> fn_ptr.rt:11:41
+   |
+11 | fn bad_comparison(f: fn(&u8)) -> bool { f == f }
+   |                                         ^^^^^^
 
-fn nothing() {}
-const NOTHING: fn() = nothing;
-fn bad_pattern(f: fn()) -> bool { matches!(f, NOTHING) }
+error: a constant in a pattern needs a type that derives `PartialEq`
+  --> fn_ptr.rt:15:47
+   |
+15 | fn bad_pattern(f: fn()) -> bool { matches!(f, NOTHING) }
+   |                                               ^^^^^^^
 
-fn borrowing(f: unsafe fn(&u8) -> &u8) -> usize { fn_addr(f) }
+found 5 errors

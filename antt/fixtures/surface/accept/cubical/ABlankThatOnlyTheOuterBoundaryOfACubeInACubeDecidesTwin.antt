@@ -1,20 +1,25 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- reject/cubical/ABlankThatOnlyTheOuterBoundaryOfACubeInACubeDecides.antt with the blank written out as `zero`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The blank stands under two dimension binders and is met at two dimensions bound after it, in the other order. Its solution names both,
+-- and a dimension of the context between them (s5 §5.3).
+data B : Type 0 where
+  tt ff : B
 
-abbrev pick : ℕ → ℕ → ℕ
-pick zero n = n
-pick (suc m) n = zero
+data N : Type 0 where
+  ze : N
 
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+data Eq (A : Type 0) (x : A) : A → Type 0 where
+  rfl : Eq A x x
 
-abbrev Sq : (x : ℕ) → ((n : ℕ) → Path ℕ (pick n x) (pick n x)) → ℕ → Type 0
-Sq x w n = (i : 𝕀) → Path ℕ (pick n x) (pick n x) [ i = 0 ↦ λ j. w n j | i = 1 ↦ λ j. w n j ]
+abbrev Cu : Type 0
+Cu = (i j k : 𝕀) → B [ ]
 
-abbrev f : (x : ℕ) (w : (n : ℕ) → Path ℕ (pick n x) (pick n x)) (q : (n : ℕ) → Sq x w n) → ℕ
-f x w q = let s : Sq x w zero = λ i j. q zero i j in s 0 1
+abbrev eqB : (c d : B) → Eq B c d → N
+eqB c d e = ze
+
+abbrev lamI : (𝕀 → N) → N
+lamI f = ze
+
+abbrev row : (i j k : 𝕀) (u : Cu) → N
+row i j k u = let c : 𝕀 → 𝕀 → B = λ a b. _ in lamI (λ m. lamI (λ n. eqB (c n m) (u m i n) rfl))

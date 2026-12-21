@@ -1,87 +1,99 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A first index runs before the boxes on the way to its element are opened.
+//! Moving fields out of a box. Each value prints its number when it is dropped.
 
-struct Page {
-    slice: Box<[u8]>,
-    array: Box<[u8; 2]>,
-    next: usize,
-}
+#![dialect(Rust)]
 
-impl Page {
-    fn new(byte: u8) -> Page {
-        Page {
-            slice: vec![byte, byte + 1].into_boxed_slice(),
-            array: Box::new([byte, byte + 1]),
-            next: 0,
-        }
-    }
+struct Noisy(u8);
 
-    fn advance(&mut self) -> usize {
-        self.next += 1;
-        self.next - 1
-    }
-
-    fn take(&mut self) -> u8 {
-        self.slice[self.advance()]
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        print!("{} ", self.0);
     }
 }
 
-fn turn<T>(at: &mut T, next: T) -> usize {
-    *at = next;
-    0
+struct Three {
+    first: Noisy,
+    second: Noisy,
+    third: Noisy,
+    count: u8,
 }
 
-fn reads_the_new_box() {
-    let (a, b) = (Page::new(10), Page::new(20));
-    let mut at = &a;
-    let first = at.slice[turn(&mut at, &b)];
-    let second = at.array[turn(&mut at, &a)];
-
-    let mut held = Box::new(&a);
-    let third = held.slice[turn(&mut *held, &b)];
-    println!("{first} {second} {third}");
+fn three() -> Box<Three> {
+    Box::new(Three { first: Noisy(1), second: Noisy(2), third: Noisy(3), count: 7 })
 }
 
-fn writes_the_new_box() {
-    let (mut a, mut b) = (Page::new(10), Page::new(20));
-    let mut at = &mut a;
-    at.slice[{
-        at = &mut b;
-        0
-    }] = 9;
-    println!("{} {}", a.slice[0], b.slice[0]);
+struct Node {
+    value: String,
+    next: Option<Box<Node>>,
 }
 
-fn uses_the_box() {
-    let mut page = Page::new(10);
-    page.slice[page.slice.len() - 1] = 9;
-    page.array[page.array.len() - 1] += 9;
-    println!("{} {} {}", page.take(), page.take(), page.array[1]);
+fn pop(head: &mut Option<Box<Node>>) -> Option<String> {
+    head.take().map(|node| {
+        *head = node.next;
+        node.value
+    })
 }
 
-fn after_another_index() {
-    let (mut a, mut b) = (Page::new(10), Page::new(20));
-    let mut pages = Box::new([&mut a]);
-    pages[0].slice[b.advance()] = 9;
-    println!("{} {}", pages[0].slice[0], pages[0].array[b.advance()]);
+fn leaves_the_rest() {
+    let _earlier = Noisy(8);
+    let boxed = three();
+    let _later = Noisy(9);
+    drop(boxed.second);
+    print!("count {} ", boxed.count);
 }
 
-fn add(total: &mut u8, more: u8) {
-    *total += more;
+fn on_one_branch(boxed: Box<Three>, moves: bool) -> Option<Box<Three>> {
+    if moves {
+        drop(boxed.third);
+        drop(boxed.first);
+        return None;
+    }
+    Some(boxed)
 }
 
-fn in_an_open_box() {
-    let mut pair = Box::new((1, [10, 20]));
-    add(&mut pair.0, pair.1[usize::from(true)]);
-    println!("{}", pair.0);
+fn refills_a_field(mut boxed: Box<Three>) {
+    let _first = boxed.first;
+    for number in 4..7 {
+        boxed.first = Noisy(number);
+        boxed.count += number;
+    }
+    print!("count {} ", boxed.count);
+}
+
+fn updates(boxed: Box<Three>) -> Three {
+    Three { second: Noisy(5), ..*boxed }
+}
+
+/// Its argument isn't the closure in the box, and so has a signature of its own.
+fn shown<T: std::fmt::Display + 'static>(make: impl Fn() -> T + 'static) -> Box<dyn Fn() -> u8> {
+    print!("{} ", make());
+    Box::new(|| !0)
 }
 
 fn main() {
-    reads_the_new_box();
-    writes_the_new_box();
-    uses_the_box();
-    after_another_index();
-    in_an_open_box();
+    let mut head = None;
+    for value in ["one", "two"] {
+        head = Some(Box::new(Node { value: value.to_string(), next: head }));
+    }
+    println!("{:?} {:?} {:?}", pop(&mut head), pop(&mut head), pop(&mut head));
+
+    leaves_the_rest();
+    println!("rest");
+    on_one_branch(three(), true);
+    on_one_branch(three(), false);
+    println!("branches");
+    refills_a_field(three());
+    println!("refilled");
+    updates(three());
+    println!("updated");
+
+    let mut boxed = Box::new(Some(1));
+    *boxed.as_mut() = Some(2);
+    let inside: &Option<u8> = boxed.as_ref();
+    println!("{inside:?}");
+
+    let byte: Box<dyn Fn() -> u8> = shown(|| !0);
+    println!("{}", byte());
 }

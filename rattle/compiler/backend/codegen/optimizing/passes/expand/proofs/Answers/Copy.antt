@@ -2,336 +2,279 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Copy {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+mod Cuts {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.expand.crate.needs {𝓁} as goal
-from Rattle.expand.specs.Lemmas.Words use
-    Fair-long, Looped-is, above_zero, of_z_fair, rest-is, rest_of, rest_z, room_at, whole_of,
-    whole_z, widened
-from Rattle.expand.specs.View use view_of
-from Rattle.expand_theory.specs.Lemmas.Blocks use Doing-of
-from Rattle.expand_theory.specs.Lemmas.Copies.Copy use piece, start_loop
-from Rattle.expand_theory.specs.Lemmas.Copies.Loop use bump, more
-from Rattle.expand_theory.specs.Lemmas.Rules use no_copy
-from Rattle.expand_theory.specs.Lemmas.Running use
-    Emits-line, Expands-Lines, Into-fresh, Line-kept, lines_none
-from Rattle.expand_theory.specs.Lemmas.Written use
-    Crossed, Crossed-apart, Crossed-overlap, Looped, copy_some, downed, long_Expands, looped, upped
-from Rattle.expand_theory.specs.Running use Lines
+from Rattle.expand.specs.Lemmas.Copying use
+    Lines-copied, leaves_later, not_switch_term, switch_leaves
+from Rattle.expand.specs.Lemmas.Ending use Expands-apart
+from Rattle.expand.specs.Lemmas.Runs use Switch-mix, not-true
+from Rattle.expand_theory.specs.Lemmas.Blocks use
+    Doing-end, Doing-step, End-known, Filled-in, Leaves-in, Leaves-kept, NotSwitch, found_get,
+    graph_block, same_end
+from Rattle.expand_theory.specs.Lemmas.Blocks.Filling use Filling-line, push_Begun
+from Rattle.expand_theory.specs.Lemmas.Running use Begun-opened, Emits-line
+from Rattle.expand_theory.specs.Lemmas.Steps use prefix-closed
+from Rattle.expand_theory.specs.Running use Leaves, old
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.mid.specs.Graph use plain
-from Rattle.mid.specs.Grown use Sized, closed
-from Rattle.mid.types use Inst, Term
-from RattleIntegers.Integer use magnitude, neg_ℤ, negsuc, pos, ◌%ℤ◌ as remainder, ◌-ℤ◌ as minus
-from RattleLemmas.Proofs.Rules use bounds, elements
-from RattleLemmas.Proofs.Widths use to_ℤ-of_ℤ
-from RattleLemmas.Widths use of_ℤ, to_ℤ, w32, w64
+from Rattle.lower_build.specs.Lemmas.Pushes use prefix_then
+from Rattle.lower_build.specs.Written use block_code, lines_of
+from Rattle.mid.specs.Graph use Code, end_of, graph
+from Rattle.mid.specs.Grown use block_row, no_block
+use Rattle.mid.types as mid-types
+from Rattle.mid.types use Inst
+from RattleLemmas.Proofs.Rules use bounds
+from native.List use get_elem?, get_or, length
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub copy-address-returns : goal.copy-address-returns-goal
-copy-address-returns known = (known.push.ensures.value.0,
-    Into-fresh _ _ _ _ _ _ known.fresh-dst.ensures.value.1 (
-      Emits-line _ _ (Inst.Lea known.fresh-dst.result known.args.addr)
-        known.fresh-dst.ensures.value.0.0.insts known.push.ensures.value.1 tt refl))
+pub cuts-apart-end-requires : goal.cuts-apart-end-requires-goal
+cuts-apart-end-requires known = search bounds
 
-pub copy-downwards-returns : goal.copy-downwards-returns-goal
-copy-downwards-returns known =
-    let a = known.args in
-    let f = known.requires.3 in
-    let r = view_of a.r.now in
-    let rest = rest-is a.out.old known.borrow-part.new r _ _ f.1 refl known.part.ensures.value.1 in
-    let loop : Looped known.borrow-part.new a.out.new a.block.id r r.whole (2 ^ 64 - 128)
-        (negsuc 127) a.next.id =
-      Looped-is known.borrow-part.new a.out.new a.block.id r _ _ _ _ _ _ a.next.id (of_z_fair _ f.1)
-        refl refl known.pieces.ensures.value.1 in
-    (known.pieces.ensures.value.0,
-      downed a.out.old known.borrow-part.new a.out.new a.block.id r a.next.id rest loop)
+pub cuts-apart-returns : goal.cuts-apart-returns-goal
+cuts-apart-returns known =
+    let plain = known.requires.3 known.borrow-start.new in
+    (known.push.ensures.value.0, known.label-to.ensures.value.1,
+      push_Begun _ _ _ known.args.inst
+        (rw known.start.ensures.value.1 (
+          Begun-opened known.borrow-end.new _
+            (omega (known.label-to.ensures.value.1, known.end.ensures.value.0.blocks))))
+        known.push.ensures.value.1,
+      Expands-apart known.args.out.old _ _ _ _ known.args.block.id known.label-to.result
+        known.args.inst
+        (λ whole.
+          let e = known.label-to.ensures.value.2 whole in
+          (e.0, e.1, omega (e.1, known.label-to.ensures.value.1, known.requires.0.blocks)))
+        known.end.ensures.value.1 known.end.ensures.value.2 known.start.ensures.value.1
+        (Emits-line known.borrow-start.new _ known.args.inst known.start.ensures.value.0.insts
+          known.push.ensures.value.1 plain.1 plain.0))
 
-pub copy-expand-returns-clause-expands : goal.copy-expand-returns-clause-expands-goal
-copy-expand-returns-clause-expands known = elim known.if-len-gt0.branch [
+pub cuts-block-loop-row-preserved : goal.cuts-block-loop-row-preserved-goal
+cuts-block-loop-row-preserved known =
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    loops.ranged_at (known.loop-row.row + 1) (grind usual) (record {
+      starts = omega;
+      stays = grind usual;
+      holds =
+          let same_0 = sym (
+            bridge.element_is known.args.f.now.blocks known.args.label.id
+              known.element-f-blocks.value
+              (record {
+                insts = record { first = 0; len = 0 };
+                term = mid-types.Jump (record { id = 0 });
+              })
+              known.element-f-blocks.is) in
+          let same_1 = sym (
+            bridge.element_is known.args.f.now.insts known.loop-row.row known.element-f-insts.value
+              mid-types.Nop known.element-f-insts.is) in
+          let p = known.requires in
+          let f = known.args.f.now in
+          let fs = p.0 in
+          let shape = p.1 in
+          let l = known.args.label.id in
+          let near = p.3 in
+          let b = get_or f.blocks l no_block in
+          let room : l < length f.blocks = omega (fs.blocks, fs.nblocks) in
+          let runs = shape.block_runs l b near (found_get f.blocks l no_block room) in
+          let code_is = graph_block f l shape.whole near (omega (fs.nblocks, fs.blocks)) in
+          let inv =
+            (simp (same_0, same_1) at (bridge.beside known.element-f-blocks.value row-holds)).0 in
+          let first = b.insts.first in
+          let len = b.insts.len in
+          let row = known.loop-row.row in
+          let low : first ≤ row = let said = row-starts in grind usual in
+          let test =
+            (simp (same_0, same_1) at
+              (bridge.beside known.element-f-blocks.value known.loop-row-test.is)).0 in
+          let k = row - first in
+          let at : first + k ≡ row = omega in
+          let next : row + 1 - first ≡ suc k = omega in
+          let each = shape.lines l (block_code f l) code_is in
+          let room_i : first + len ≤ length f.insts = omega (runs.0, fs.insts, fs.ninsts) in
+          let step =
+            Filling-line f known.borrow-start.new known.loop-row.out known.borrow-line.new l
+              (end_of f b.term) known.loop-row.at.id known.line-at.result.id first k len Inst.Nop
+              inv.1
+              ((simp (same_0, same_1) at
+                (bridge.beside known.element-f-blocks.value known.line-at.ensures.value.2)).0)
+              (rw at (
+                (simp (same_0, same_1) at
+                  (bridge.beside known.element-f-blocks.value known.line-at.ensures.value.3)).0))
+              (rw at (shape.rows row (omega (runs.0, test))).0) inv.0.insts each omega room_i in
+          bridge.but known.element-f-blocks.value (
+            simp (same_0, same_1)
+              (((simp (same_0, same_1) at
+                    (bridge.beside known.element-f-blocks.value known.line-at.ensures.value.0)).0,
+                  rw next step,
+                  (simp (same_0, same_1) at
+                    (bridge.beside known.element-f-blocks.value known.line-at.ensures.value.1)).0),
+                refl));
+    })
+
+pub cuts-block-returns : goal.cuts-block-returns-goal
+cuts-block-returns known =
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let same_0 = sym (
+      bridge.element_is known.args.f.now.blocks known.args.label.id known.element-f-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = mid-types.Jump (record { id = 0 });
+        })
+        known.element-f-blocks.is) in
+    let p = known.requires in
+    let f = known.args.f.now in
+    let fs = p.0 in
+    let shape = p.1 in
+    let l = known.args.label.id in
+    let near = p.3 in
+    let b = get_or f.blocks l no_block in
+    let code_is = graph_block f l shape.whole near (omega (fs.nblocks, fs.blocks)) in
+    let first = b.insts.first in
+    let len = b.insts.len in
+    let all : known.loop-row.row - first ≡ len = grind usual in
+    let filling =
+      rw all at ((simp same_0 at (bridge.beside known.element-f-blocks.value row-holds)).0).1 in
+    bridge.but known.element-f-blocks.value (
+      simp same_0
+        (let graphed : (c₀ : Code)
+                → get_elem? (graph f).blocks l ≡ some c₀
+                → c₀ ≡ (lines_of f first len, end_of f b.term) =
+              λ c₀ found. some-injective _ _ (sym found ∙ code_is) in
+            (known.end_in.ensures.value.0,
+              Filled-in f known.args.out.old known.borrow-start.new known.loop-row.out
+                known.args.out.new l (end_of f b.term) known.loop-row.at.id (lines_of f first len)
+                known.start.ensures.value.1 filling.1 filling.2 known.end_in.ensures.value.1
+                graphed),
+          refl))
+
+pub cuts-end_in-returns : goal.cuts-end_in-returns-goal
+cuts-end_in-returns known = elim known.match-term.branch [
   | inl way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.f.now.blocks known.args.label.id known.element-f-blocks.value
+          (record {
+            insts = record { first = 0; len = 0 };
+            term = mid-types.Jump (record { id = 0 });
+          })
+          known.element-f-blocks.is) in
       let p = known.requires in
-      let o = known.args.out.old in
+      let f = known.args.f.now in
+      let fs = p.0 in
+      let shape = p.1 in
+      let l = known.args.label.id in
+      let near = p.3 in
+      let b = block_row f l in
+      let code_is = graph_block f l shape.whole near (omega (fs.nblocks, fs.blocks)) in
+      let read = End-known f.nregs (end_of f b.term) (shape.ends l (block_code f l) code_is) in
+      let term =
+        Switch-mix b.term _ _ _ _ _ _ _ _ _
+          ((simp same_0 at (bridge.beside known.element-f-blocks.value way.in-Switch.is)).0)
+          ((simp same_0 at (bridge.beside known.element-f-blocks.value way.in-Switch.is)).0)
+          ((simp same_0 at (bridge.beside known.element-f-blocks.value way.in-Switch.is)).0) in
       let o' = known.args.out.new in
-      let i = Inst.Copy known.args.dst known.args.src known.args.len known.args.apart in
-      let line = Emits-line o o' i p.0.insts way.push.ensures.value.1 tt refl in
-      Expands-Lines o o' known.args.block.id (plain i) [ plain i ] line
-        λ whole old G G' k below read. Line-kept old G (plain i) read G' k
+      let held =
+        switch_leaves f way.borrow-copy_cases.new o' known.args.at.id way.in-Switch.on
+          way.in-Switch.cases way.copy_cases-cases.result way.in-Switch.otherwise
+          (λ whole.
+            (omega (way.copy_cases-cases.ensures.value.first,
+                way.copy_cases-cases.ensures.value.len, way.copy_cases-cases.ensures.value.stay.0),
+              way.copy_cases-cases.ensures.value.rows whole))
+          way.end.ensures.value.2 way.end.ensures.value.1 in
+      let leaves : Leaves way.borrow-copy_cases.new o' known.args.at.id (end_of f b.term) =
+        subst (Leaves way.borrow-copy_cases.new o' known.args.at.id) (ap (end_of f) (sym term))
+          held in
+      bridge.but known.element-f-blocks.value (
+        simp same_0 ((way.end.ensures.value.0,
+            leaves_later f (old f) known.args.out.old way.borrow-copy_cases.new o' known.args.at.id
+              (end_of f b.term) (Lines-copied _ _ _ _ way.copy_cases-cases.ensures.value)
+              (Leaves-in f way.borrow-copy_cases.new o' known.args.at.id (end_of f b.term) leaves
+                read)),
+          refl))
   | inr way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.f.now.blocks known.args.label.id known.element-f-blocks.value
+          (record {
+            insts = record { first = 0; len = 0 };
+            term = mid-types.Jump (record { id = 0 });
+          })
+          known.element-f-blocks.is) in
       let p = known.requires in
-      let o = known.args.out.old in
-      let none : known.args.len ≡ 0 = omega way.if-len-gt0.is in
-      rw way.end-out (
-        rw none (
-          Expands-Lines o o known.args.block.id
-            (plain (Inst.Copy known.args.dst known.args.src 0 known.args.apart)) [] (lines_none o)
-            λ whole old G G' k below read.
-              no_copy old G G' known.args.dst known.args.src known.args.apart k))
-]
-
-exact_rest : (n : ℕ) → pos (n % 128) ≡ remainder (pos n) (pos 128)
-exact_rest n = grind usual
-
-exact_whole : (n : ℕ) → pos (n - n % 128) ≡ minus (pos n) (remainder (pos n) (pos 128))
-exact_whole n = grind (usual, exact_rest n)
-
-pub copy-long-upwards-requires : goal.copy-long-upwards-requires-goal
-copy-long-upwards-requires known = search bounds
-
-pub copy-long-branch-requires : goal.copy-long-branch-requires-goal
-copy-long-branch-requires known = search bounds
-
-pub copy-long-returns-clause-expands : goal.copy-long-returns-clause-expands-goal
-copy-long-returns-clause-expands known = elim known.if-apart.branch [
-  | inl way ↦
-      let h = known.args.block.id in
-      let r = view_of (record {
-        dst = known.address-to.result;
-        src = known.address-from.result;
-        whole = whole_z known.args.len;
-        rest = rest_z known.args.len;
-        apart = known.args.apart;
-      }) in
-      let o₀ = known.args.out.old in
-      let o₁ = known.borrow-address.new in
-      let o₂ = known.borrow-address-2.new in
-      let o₃ = known.borrow-label.new in
-      let o₅ = known.args.out.new in
-      let fair =
-        Fair-long known.address-to.result known.address-from.result known.args.len known.args.apart
-          known.requires.3 known.requires.4 in
-      let crossed : Crossed o₃ (known).if-apart.out h r known.args.dst known.args.src
-          known.label-next.result.id =
-        elim (known).if-apart.branch [
-          | inl v11 ↦ rw v11.out-is (
-              Crossed-apart o₃ v11.borrow-upwards.new h r known.args.dst known.args.src
-                known.label-next.result.id v11.if-apart.is
-                let said = v11.upwards.ensures.value.1 in grind_qf)
-          | inr v11 ↦ rw v11.out-is (
-              Crossed-overlap o₃ v11.borrow-label-else-apart.new v11.borrow-label-else-apart-2.new
-                v11.borrow-branch.new known.args.out.new v11.borrow-upwards-else-apart.new
-                v11.borrow-start-else-apart.new v11.borrow-downwards.new h r known.args.dst
-                known.args.src known.label-next.result.id v11.label-up.result v11.label-down.result
-                (λ x. ((v11.label-up.ensures.value.2 x).0, (v11.label-up.ensures.value.2 x).1,
-                  room_at o₃ known.label-next.ensures.value.0 v11.label-up.ensures.value.1
-                    (v11.label-up.ensures.value.2 x).1))
-                (λ x. ((v11.label-down.ensures.value.2 x).0, (v11.label-down.ensures.value.2 x).1,
-                  room_at v11.borrow-label-else-apart.new v11.label-up.ensures.value.0
-                    v11.label-down.ensures.value.1 (v11.label-down.ensures.value.2 x).1))
-                (rw v11.test-lower.ensures.value at v11.branch.ensures.value.1)
-                (let said = known.start-2.ensures.value.1 in grind_qf)
-                (let said = v11.upwards-else-apart.ensures.value.1 in grind_qf)
-                v11.start-else-apart.ensures.value.1
-                let said = v11.downwards.ensures.value.1 in grind_qf)
-        ] in
-      let expands =
-        long_Expands o₀ o₁ o₂ o₃ (known).if-apart.out o₅ h r known.args.dst known.args.src
-          known.label-next.result fair.0 known.address-to.ensures.value.1
-          known.address-from.ensures.value.1
-          (λ x. ((known.label-next.ensures.value.2 x).0, (known.label-next.ensures.value.2 x).1,
-            room_at o₂ known.address-from.ensures.value.0 known.label-next.ensures.value.1
-              (known.label-next.ensures.value.2 x).1))
-          crossed known.start-2.ensures.value.1 in
-      let small = known.requires.4 in
-      let total : r.whole + r.rest ≡ known.args.len =
-        rw (whole_of known.args.len small, rest_of known.args.len small) omega in
-      let sized : Sized (known).if-apart.out = elim (known).if-apart.branch [
-        | inl v11 ↦ rw v11.out-is v11.upwards.ensures.value.0
-        | inr v11 ↦ rw v11.out-is v11.downwards.ensures.value.0
-      ] in
-      rw total at expands
-  | inr way ↦
-      let same_0 = (way).out-is in
-      let a = known.args in
-      let to = known.address-to in
-      let from = known.address-from in
-      let next = known.label-next in
-      let up = way.label-up in
-      let down = way.label-down in
-      let r = view_of (record {
-        dst = to.result;
-        src = from.result;
-        whole = whole_z a.len;
-        rest = rest_z a.len;
-        apart = a.apart;
-      }) in
-      let whole_is = whole_of a.len known.requires.4 ∙ exact_whole a.len in
-      let rest_is = rest_of a.len known.requires.4 ∙ exact_rest a.len in
-      let crossed =
-        Crossed-overlap known.borrow-label.new way.borrow-label-else-apart.new
-          way.borrow-label-else-apart-2.new way.borrow-branch.new way.borrow-start.new
-          way.borrow-upwards-else-apart.new way.borrow-start-else-apart.new way.borrow-downwards.new
-          a.block.id r a.dst a.src next.result.id up.result down.result
-          (λ x. ((up.ensures.value.2 x).0, (up.ensures.value.2 x).1,
-            room_at known.borrow-label.new next.ensures.value.0 up.ensures.value.1
-              (up.ensures.value.2 x).1))
-          (λ x. ((down.ensures.value.2 x).0, (down.ensures.value.2 x).1,
-            room_at way.borrow-label-else-apart.new up.ensures.value.0 down.ensures.value.1
-              (down.ensures.value.2 x).1))
-          (rw way.test-lower.ensures.value at way.branch.ensures.value.1) way.start.ensures.value.1
-          (rw (whole_is, rest_is) way.upwards-else-apart.ensures.value.1)
-          way.start-else-apart.ensures.value.1
-          (rw (whole_is, rest_is) way.downwards.ensures.value.1) in
-      let total : r.whole + r.rest ≡ a.len =
-        rw (whole_of a.len known.requires.4, rest_of a.len known.requires.4) omega in
-      bridge.but (same_0 0) (
+      let f = known.args.f.now in
+      let fs = p.0 in
+      let shape = p.1 in
+      let l = known.args.label.id in
+      let near = p.3 in
+      let b = block_row f l in
+      let room : l < length f.blocks = omega (near, fs.blocks, fs.nblocks) in
+      let runs = shape.block_runs l b near (found_get f.blocks l no_block room) in
+      let code_is = graph_block f l shape.whole near (omega (fs.nblocks, fs.blocks)) in
+      let read = End-known f.nregs (end_of f b.term) (shape.ends l (block_code f l) code_is) in
+      let o' = known.args.out.new in
+      let not : NotSwitch (end_of f b.term) = not_switch_term f b.term grind_qf in
+      bridge.but known.element-f-blocks.value (
         simp same_0
-          (rw total at (
-              long_Expands a.out.old known.borrow-address.new known.borrow-address-2.new
-                known.borrow-label.new way.borrow-downwards.new a.out.new a.block.id r a.dst a.src
-                next.result
-                (Fair-long to.result from.result a.len a.apart known.requires.3 known.requires.4).0
-                to.ensures.value.1 from.ensures.value.1
-                (λ x. ((next.ensures.value.2 x).0, (next.ensures.value.2 x).1,
-                  room_at known.borrow-address-2.new from.ensures.value.0 next.ensures.value.1
-                    (next.ensures.value.2 x).1))
-                crossed
-                ((simp same_0 at (bridge.beside (same_0 0) known.start-2.ensures.value.1)).0)),
+          (let leaves : Leaves known.args.out.old o' known.args.at.id (end_of f b.term) = λ whole.
+                let before =
+                  rw
+                    (((simp same_0 at (
+                        bridge.beside known.element-f-blocks.value
+                          way.end-in_default.ensures.value.1)).0)
+                      whole)
+                    at whole in
+                Leaves-kept known.args.out.old o' known.args.at.id b.term (end_of f b.term) not
+                  ((simp same_0 at (
+                    bridge.beside known.element-f-blocks.value
+                      way.end-in_default.ensures.value.1)).0)
+                  (λ g q.
+                    same_end f known.args.out.old g b.term (p.5 before)
+                      (prefix_then (prefix-closed known.args.out.old known.args.at.id b.term) q)
+                      runs.1 not)
+                  whole in
+              ((simp same_0 at (
+                  bridge.beside known.element-f-blocks.value way.end-in_default.ensures.value.0)).0,
+                Leaves-in f known.args.out.old o' known.args.at.id (end_of f b.term) leaves read),
             refl))
 ]
 
-pub copy-part-returns : goal.copy-part-returns-goal
-copy-part-returns known = elim known.if-bytes-gt0.branch [
-  | inl way ↦
-      let z = known.args.bytes in
-      let back = to_ℤ-of_ℤ w32 z (grind usual) in
-      let r = view_of known.args.r.now in
-      let some_bytes : 0 < magnitude z =
-        above_zero z let said = way.if-bytes-gt0.is in grind usual in
-      let e =
-        Emits-line known.args.out.old known.args.out.new
-          (Inst.Copy way.at-dst.result way.at-src.result (magnitude (to_ℤ w32 (of_ℤ w32 z)))
-            r.apart)
-          known.requires.0.insts (let said = way.push.ensures.value.1 in grind usual) tt refl in
-      (way.push.ensures.value.0,
-        rw (copy_some r known.args.index known.args.disp (magnitude z) some_bytes) (
-          simp (way.at-dst.ensures.value, way.at-src.ensures.value, back,
-              to_ℤ-of_ℤ w32 known.args.disp (grind usual))
-            at e))
-  | inr way ↦ search bounds
-]
+pub cuts-part-loop-b-preserved : goal.cuts-part-loop-b-preserved-goal
+cuts-part-loop-b-preserved known =
+    let b-loop = known.loop-b.invariant in
+    let b-holds = b-loop.holds in
+    loops.ranged_at (known.loop-b.b + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let same_0 = sym (
+            bridge.element_is known.args.cuts.now known.loop-b.b known.element-cuts.value
+              (record { first = 0; len = 0 }) known.element-cuts.is) in
+          let e : known.loop-b.b + 1 ≡ suc known.loop-b.b = omega in
+          bridge.but known.element-cuts.value (
+            simp same_0 ((known.block.ensures.value.0, omega known.loop-b-test.is,
+                rw e (
+                  Doing-step known.args.f.now known.loop-b.out known.borrow-block.new known.loop-b.b
+                    ((simp same_0 at (bridge.beside known.element-cuts.value b-holds)).0).2
+                    known.loop-b-test.is known.block.ensures.value.1)),
+              refl));
+    })
 
-pub copy-pieces-end-requires : goal.copy-pieces-end-requires-goal
-copy-pieces-end-requires known = search bounds
-
-pub copy-pieces-returns : goal.copy-pieces-returns-goal
-copy-pieces-returns known =
-    let z = known.args.first in
-    let s = known.args.step in
-    let r = view_of known.args.r.now in
-    let i = known.fresh-reg.result in
-    let o₀ = known.args.out.old in
-    let o₁ = known.borrow-fresh.new in
-    let o₂ = known.borrow-label.new in
-    let o₃ = known.borrow-push.new in
-    let o₄ = known.borrow-end.new in
-    let o₅ = known.borrow-start.new in
-    let o₆ = known.borrow-part.new in
-    let o₇ = known.borrow-bin_to.new in
-    let o₈ = known.args.out.new in
-    let back = to_ℤ-of_ℤ w32 z grind_qf in
-    let back₂ = to_ℤ-of_ℤ w32 s grind_qf in
-    let long = to_ℤ-of_ℤ w64 z (rw back at (widened z grind_qf)) in
-    let long₂ = to_ℤ-of_ℤ w64 s (rw back₂ at (widened s grind_qf)) in
-    let moved : Lines o₂ o₃ [ start_loop i (of_ℤ w64 z) ] =
-      simp (known.imm-src.ensures.value, known.unsigned.ensures.value, back, long) at
-        (Emits-line o₂ o₃ (Inst.Move i known.imm-src.result) known.label-body.ensures.value.0.insts
-          known.push.ensures.value.1 tt refl) in
-    let piece_line : Lines o₅ o₆ [ plain (piece r i known.args.disp) ] =
-      known.part.ensures.value.1 in
-    let bumped : Lines o₆ o₇ [ plain (bump i (of_ℤ w64 s)) ] =
-      simp (known.imm-by.ensures.value, known.unsigned-2.ensures.value, back₂, long₂) at
-        known.bin_to.ensures.value.1 in
-    let branched : Whole o₈
-        → o₈ ≡ closed o₇ known.label-body.result.id
-            (Term.Branch (more i) known.label-body.result known.args.next) =
-      rw (known.test.ensures.value, known.imm.ensures.value) at known.branch.ensures.value.1 in
-    (known.branch.ensures.value.0,
-      looped o₀ o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ known.args.block.id r (of_ℤ w64 z) (of_ℤ w64 s)
-        known.args.disp known.args.next i known.label-body.result known.fresh-reg.ensures.value.1
-        (λ x. ((known.label-body.ensures.value.2 x).0, (known.label-body.ensures.value.2 x).1,
-          room_at _ known.fresh-reg.ensures.value.0.0 known.label-body.ensures.value.1
-            (known.label-body.ensures.value.2 x).1))
-        moved known.end.ensures.value.1 known.start.ensures.value.1 piece_line bumped branched)
-
-pub copy_tables-loop-i-2-preserved : goal.copy_tables-loop-i-2-preserved-goal
-copy_tables-loop-i-2-preserved known =
-    loops.ranged_at (known.loop-i-2.i + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
-
-pub copy_tables-loop-i-3-preserved : goal.copy_tables-loop-i-3-preserved-goal
-copy_tables-loop-i-3-preserved known =
-    loops.ranged_at (known.loop-i-3.i + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
-
-pub copy_tables-returns : goal.copy_tables-returns-goal
-copy_tables-returns known =
-    let i-3-loop = known.loop-i-3.invariant in
-    let i-3-holds = i-3-loop.holds in
-    let s = ((simp known.end-out at (bridge.beside known.args.out.new i-3-holds)).0).1 in
-    let f = known.args.f.now in
-    let all : known.loop-i-3.i ≡ known.args.f.now.nresults =
-      omega (((simp known.end-out at (bridge.beside known.args.out.new i-3-holds)).0).0,
-        known.loop-i-3-test.is) in
-    let t = rw all at ((simp known.end-out at (bridge.beside known.args.out.new i-3-holds)).0).2 in
+pub cuts-part-returns : goal.cuts-part-returns-goal
+cuts-part-returns known =
+    let b-loop = known.loop-b.invariant in
+    let b-holds = b-loop.holds in
+    let all : known.loop-b.b ≡ known.args.f.now.nblocks =
+      omega (((simp known.end-out at (bridge.beside known.args.out.new b-holds)).0).1,
+        known.loop-b-test.is) in
     bridge.but known.args.out.new (
-      simp known.end-out
-        ((record {
-          blocks = s.blocks;
-          insts = s.insts;
-          operands = s.operands;
-          results = s.results;
-          cases = s.cases;
-          classes = s.classes;
-          nblocks = s.nblocks;
-          ninsts = s.ninsts;
-          noperands = s.noperands;
-          nresults = s.nresults;
-          ncases = s.ncases;
-          nregs = s.nregs;
-        },
-            λ whole.
-              let (blocks, regs, operands, results, rows₁, rows₂) = t whole in
-              Doing-of f _
-                (record {
-                  operands = rows₁;
-                  results = rows₂;
-                  counts = (omega, omega, omega);
-                  area = refl;
-                  params = refl;
-                })
-                blocks whole (omega (s.blocks, s.nblocks)) whole),
-          refl))
-
-negated : (n : ℕ) → 0 < n → n < 2 ^ 31 → of_ℤ w64 (neg_ℤ (pos n)) ≡ 2 ^ 64 - n
-negated zero some small = absurd omega
-negated (suc n) some small = refl
-
-pub copy-upwards-pieces-requires : goal.copy-upwards-pieces-requires-goal
-copy-upwards-pieces-requires known = search bounds
-
-pub copy-upwards-returns : goal.copy-upwards-returns-goal
-copy-upwards-returns known =
-    let a = known.args in
-    let f = known.requires.3 in
-    let r = view_of a.r.now in
-    let tail = known.label-tail in
-    let start_is = ap (λ z. of_ℤ w64 (neg_ℤ z)) f.1 ∙ negated _ f.0.some (omega f.0.small) in
-    let loop : Looped known.borrow-label.new known.borrow-pieces.new a.block.id r (2 ^ 64 - r.whole)
-        128 (pos r.whole) tail.result.id =
-      Looped-is known.borrow-label.new known.borrow-pieces.new a.block.id r _ _ _ _ _ _
-        tail.result.id start_is refl f.1 known.pieces.ensures.value.1 in
-    let rest =
-      rest-is known.borrow-start.new known.borrow-part.new r _ _ f.1 refl
-        known.part.ensures.value.1 in
-    (known.end.ensures.value.0,
-      upped a.out.old known.borrow-label.new known.borrow-pieces.new known.borrow-start.new
-        known.borrow-part.new a.out.new a.block.id r a.next tail.result
-        (λ x. ((tail.ensures.value.2 x).0, (tail.ensures.value.2 x).1,
-          room_at a.out.old known.requires.0 tail.ensures.value.1 (tail.ensures.value.2 x).1))
-        loop known.start.ensures.value.1 rest known.end.ensures.value.1)
+      simp known.end-out ((((simp known.end-out at (bridge.beside known.args.out.new b-holds)).0).0,
+          λ e.
+            Doing-end _ _
+              (rw all at ((simp known.end-out at (bridge.beside known.args.out.new b-holds)).0).2)
+              (not-true _ e) known.requires.1.param_run),
+        refl))

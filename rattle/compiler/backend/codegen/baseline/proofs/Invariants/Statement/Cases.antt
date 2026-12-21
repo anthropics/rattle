@@ -2,44 +2,55 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Cases {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+mod Coroutine {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Nothing
+from Rattle.assembler.specs.Labels use open_labels
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.x64_backend.crate.given {𝓁} as goal
-from Rattle.x64_backend.specs.Emits use Adds
-from Rattle.x64_backend.specs.Lemmas.Cases use IsCursor, IsSearching
-from Rattle.x64_backend.specs.Statements.Cases use HasLabels, key_at
-from Rattle.x64_backend.specs.Types.Codegen use Codegen
-from Rattle.x64_refinement.specs.Internal.Statement.Cases use Entries, JumpOnCases, target_of
-from native.List use drop
+from Rattle.x64_backend.specs.Emits use Writes
+from Rattle.x64_backend.specs.Labels use Resumes, points_in
+from Rattle.x64_backend.specs.Statements.Cases use HasLabels
+from Rattle.x64_backend.specs.Statements.Scopes use BindsPoints, HasPoints, or_zero, point_at
+from Rattle.x64_refinement.specs.Internal.Statement use resume_cases
+from std.Option use none
+from std.Path use ◌≡◌
 
-abbrev pub statement-cases-search : goal.statement-cases-search-given {0}
-statement-cases-search = record {
-  parts = λ now.
-      IsSearching now.is_long now.cases.now now.default now.args.pass.old now.pass.old now.start
-        now.end now.later;
+abbrev pub statement-coroutine-bind_missing_points :
+    goal.statement-coroutine-bind_missing_points-given {0}
+statement-coroutine-bind_missing_points = record {
+  loop-number = λ now.
+      loops.Ranged now.number-initial
+        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
+        λ number-at.
+          BindsPoints now.args.pass.old now.pass.old number-at
+          × Resumes now.args.pass.old now.pass.old
+          × ((earlier : ℕ)
+              → earlier < number-at
+              → point_at now.pass.old.resume_points earlier ≡ none);
 }
 
-abbrev pub statement-cases-test_each : goal.statement-cases-test_each-given {0}
-statement-cases-test_each = record {
-  loop-key = λ now. loops.Counted now.key-iterator-initial now.key-iterator λ key-index.
-      HasLabels now.pass.old.asm now.cases.now
-      × ((last : Codegen)
-          → Adds now.pass.old last (JumpOnCases now.args.is_long (drop key-index now.cases.now))
-          → Adds now.args.pass.old last (JumpOnCases now.args.is_long now.cases.now));
+abbrev pub statement-coroutine-make_resume_points :
+    goal.statement-coroutine-make_resume_points-given {0}
+statement-coroutine-make_resume_points = record {
+  loop-number = λ now.
+      loops.Ranged now.number-initial
+        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
+        λ number-at.
+          Writes now.args.pass.old now.pass.old Nothing
+          × HasPoints now.points number-at
+          × (open_labels now.pass.old.asm.labels ≡ points_in now.points);
 }
 
-abbrev pub statement-cases-write_table : goal.statement-cases-write_table-given {0}
-statement-cases-write_table = record {
-  loop-entry = λ now.
-      loops.Ranged now.entry-initial (λ at. now.entry-initial ≤ now.entry-end → at ≤ now.entry-end)
-        now.entry
-        λ entry-at. record {
-          adds : Adds now.args.pass.old now.pass.old (
-              Entries (target_of now.cases.now now.default) (key_at now.cases.now now.start)
-                entry-at);
-          cursor :
-              IsCursor now.cases.now now.default now.start now.end now.next
-                (key_at now.cases.now now.start + entry-at);
+abbrev pub statement-coroutine-resume_cases : goal.statement-coroutine-resume_cases-given {0}
+statement-coroutine-resume_cases = record {
+  loop-number = λ now.
+      loops.Ranged now.number-initial
+        (λ at. now.number-initial ≤ now.number-end → at ≤ now.number-end) now.number
+        λ number-at. record {
+          value :
+              now.cases ≡ resume_cases
+                (λ number. or_zero (point_at now.pass.now.resume_points number)) number-at;
+          made : HasLabels now.pass.now.asm now.cases;
         };
 }

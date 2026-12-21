@@ -1,29 +1,11 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.same_file.crate.given use empty_target-given
+from Rattle.same_file.specs use AllExpected
+from Rattle.std.specs.Lemmas.Fs use ghost_for
 
-from Rattle.same_file.contracts use main-guarantee
-use Rattle.same_file.specs as specs
-from RattleDescriptions.Io.Sessions use AlwaysInSessions, Log
-from RattleDescriptions.Program use EndsInSessions
-from RattleGenerated.Logic.Special use Both
-from RattleGuarantees.Guarantee use AfterEachCall, OfCalls
-from std.Bool use false, true
-from std.Option use none
-from std.Path use refl, ◌≡◌
-
-abbrev Always : Log → Type 0
-Always log = specs.Kept specs.AllExpected log
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = AfterEachCall (AlwaysInSessions Always);
-  ensures = OfCalls (EndsInSessions Always λ _ _. Both {𝓁, _, _} (Unit {0}) (Unit {0}));
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
-}
-its_claim = refl
+abbrev pub empty_target {𝓁} : empty_target-given {𝓁}
+empty_target = record { File-ghosts = record { allows = ghost_for AllExpected } }

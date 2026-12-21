@@ -1,33 +1,30 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The tubes of `hcom 0 1 (g b) [ … ↦ _. ze ]` must be the cap `g b` where they start. That cannot be decided until the blank `b` is, and a metavariable stands for the whole
--- composition meanwhile (docs/elaborator/s5 §5.3): `h`'s type `P (λ _. ze)` is compared with `P (λ i. …)` over what stands for the composition, and that comparison waits too. `r : Rb tt` decides `b` as `tt`, and `g tt` is `ze`.
--- The same text with `b` decided as `ff`: reject/cubical/ACompositionWaitsUntilItsTubesMeetItsCapTwin.antt.
-data B : Type 0 where
-  tt ff : B
+-- The normal form of a cofibration with ∧ under ∀.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  ze : N
-  su : N → N
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+t1 : (i j : 𝕀) (u : [ i = 0 ∧ j = 1 ] → ℕ) → [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 0 ∧ i = 1) ] → ℕ
+t1 i j u = u
 
-data Rb : B → Type 0 where
-  rb : (b : B) → Rb b
+t2 : (i j : 𝕀) (u : [ ∀ k. (i = 0 ∨ k = 1) ∧ (j = 1 ∨ k = 0) ] → ℕ) → [ i = 0 ∧ j = 1 ] → ℕ
+t2 i j u = u
 
-abbrev g : B → N
-g tt = ze
-g ff = su ze
+t3 :
+    (i j : 𝕀) (φ : 𝔽) (u : [ φ ∧ j = i ] → ℕ)
+    → [ ∀ k. (k = k ∧ φ) ∧ (∀ l. i = j ∨ (l = k ∧ φ)) ] → ℕ
+t3 i j φ u = u
 
-data P (p : Path N ze ze) : Type 0 where
-  mkP : P p
+t4 : (i : 𝕀) → [ ∀ k. k = 0 ∧ i = 0 ] → ℕ
+t4 i = [ ]
 
-abbrev dec : (b : B) (p : Path N ze ze) → P p → Rb b → N
-dec b p h r = ze
+sq : (a : ℕ) → (i j : 𝕀) → ℕ [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 1 ∧ j = 0) ↦ a ]
+sq a = λ i j. a
 
-abbrev test : P (λ _. ze) → Rb tt → N
-test h r =
-    let b : B = _ in
-    dec b (λ i. hcom 0 1 (g b) [ i = 0 ↦ _. ze | i = 1 ↦ _. ze ]) h r
+pin : (a : ℕ) (s : (i j : 𝕀) → ℕ [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 1 ∧ j = 0) ↦ a ]) → Eq (s 0 1) a
+pin a s = rf

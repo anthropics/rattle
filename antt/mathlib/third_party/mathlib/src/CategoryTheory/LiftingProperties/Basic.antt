@@ -1,331 +1,180 @@
--- Copyright (c) 2021 Jakob Scholbach. All rights reserved.
+-- Copyright (c) 2024 Jack McKoen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jakob Scholbach, Joël Riou
+-- Authors: Jack McKoen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lifting properties
+-- # Lifting properties and (co)limits
 --
--- This file defines the lifting property of two morphisms in a category and
--- shows basic properties of this notion.
---
--- ## Main results
--- - `HasLiftingProperty`: the definition of the lifting property
---
--- ## Tags
--- lifting property
+-- In this file, we show some consequences of lifting properties in the presence of
+-- certain (co)limits.
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Opposite use ◌ᵒᵖ
-from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct-to_quiver, ◌≫◌, ◌⟶⟨◌⟩◌
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.CommSq use
-    CommSq, CommSq-HasLift-encodes, CommSq-LiftStruct-coded, CommSq-encodes, CommSqᵖ
+from mathlib.CategoryTheory.CommSq use CommSq
 use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
-from mathlib.CategoryTheory.Comma.Basic use Comma-coded
-from mathlib.CategoryTheory.Iso use IsIso, ◌≅⟨◌⟩◌
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Opposites use Category-opposite, ◌ᵒᵖᶜ
-from mathlib.CategoryTheory.Retract use RetractArrow
-from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
-from mathlib.Instances.Parts.Base use basics, class_codes
-from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, ap, by_prf, dec, enc, in_eq, in_refl, mere, subst, sym, Ω, ⇓,
-    ∀₂ᵖ, ◌↔◌, ◌∙◌, ◌⬝◌, ⟪◌⟫
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.LiftingProperties.Basic use
+    HasLiftingProperty, sq_has_lift_of_has_lifting_property
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasProduct
+use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
+use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback, HasPushout, pullback-fst, pullback-snd, pushout-inl, pushout-inr
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback, IsPushout
+from mathlib.Prelude.Base use Coded, El-encodes, ap, dec, in_eq, sym, Π_encodes, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Category use
+    Category, Category-to_category_struct, Discrete-coded, Functor-coded, HasColimit-encodes,
+    HasLimit-encodes, colimit-ι-desc, colimit-ι-desc_assoc, discrete_category, limit-lift-π,
+    limit-lift-π_assoc, ◌≫◌, ◌⟶⟨◌⟩◌
+pub mod IsPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
+      flip, hom_ext, lift, lift-fst, lift-snd, of_HasPullback, to_comm_sq
+pub mod IsPushout where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
+      desc, flip, hom_ext, inl-desc, inl-desc_assoc, inr-desc_assoc, of_HasPushout
 
-pub mod Arrow where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use
-      hom_mk, is_iso_left, is_iso_right, iso_w', mk, w_mk_right, w_mk_right-comp_right
+mod Limits where
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use
+        hom_ext, lift, map, map-π, π
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow.Hom use left, right, w
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+        desc, hom_ext, map, ι, ι-map_assoc
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod RetractArrow where
-  pub from mathlib.CategoryTheory.Retract.RetractArrow use i_w, i_w-r_w, retract_left, retract_right
+pub mod IsPushout where
+  pub has_lifting_property {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {s : X ⟶⟨ 𝒞 ⟩ Z} {g : Z ⟶⟨ 𝒞 ⟩ W} {t : Y ⟶⟨ 𝒞 ⟩ W} (h : IsPushout s f g t) {Z' W' : C}
+      (g' : Z' ⟶⟨ 𝒞 ⟩ W') ⦃lpfg' : HasLiftingProperty f g'⦄
+      → HasLiftingProperty g g'
+  has_lifting_property h g' = HasLiftingProperty.mk λ u' v sq.
+      let q = CommSq.intro (
+        rw (Category.assoc, CommSq.w sq, ← Category.assoc, CommSq.w h.to_comm_sq',
+          Category.assoc)) in
+      let w = sym (CommSq.fac_left q) in
+      CommSq.HasLift.mk (Nonempty.intro (record {
+        l = desc h u' _ (in_eq w);
+        fac_left' = in_eq (inl-desc h u' _ (in_eq w));
+        fac_right' = in_eq (
+            hom_ext h (inl-desc_assoc h u' _ (in_eq w) g' ∙ CommSq.w sq)
+              (inr-desc_assoc h u' _ (in_eq w) g' ∙ CommSq.fac_right q));
+      }))
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+pub mod IsPullback where
+  pub has_lifting_property {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {s : X ⟶⟨ 𝒞 ⟩ Z} {g : Z ⟶⟨ 𝒞 ⟩ W} {t : Y ⟶⟨ 𝒞 ⟩ W} (h : IsPullback s f g t) {X' Y' : C}
+      (f' : X' ⟶⟨ 𝒞 ⟩ Y') ⦃lpf'g : HasLiftingProperty f' g⦄
+      → HasLiftingProperty f' f
+  has_lifting_property ⦃𝒞⦄ {X} {Y} {f} {s} {g} {t} h {X'} {Y'} f' = HasLiftingProperty.mk go
+    where
+      go : (u' : X' ⟶⟨ 𝒞 ⟩ X) (v : Y' ⟶⟨ 𝒞 ⟩ Y) (sq' : CommSq u' f' f v) → CommSq.HasLift sq'
+      go u' v sq' =
+          let w : (u' ≫ s) ≫ g ≡ f' ≫ v ≫ t =
+            Category.assoc u' s g
+            ∙ ap (u' ≫◌) (CommSq.w (to_comm_sq h))
+            ∙ sym (Category.assoc u' f t)
+            ∙ ap (◌≫ t) (CommSq.w sq')
+            ∙ Category.assoc f' v t in
+          let sq2 = CommSq.intro w in
+          let fr = CommSq.fac_right sq2 in
+          let L = lift h (CommSq.lift sq2) v (in_eq fr) in
+          CommSq.HasLift.mk (Nonempty.intro (record {
+            l = L;
+            fac_left' = in_eq (
+                hom_ext h
+                  (Category.assoc f' L s
+                    ∙ ap (f' ≫◌) (lift-fst h _ v (in_eq fr))
+                    ∙ CommSq.fac_left sq2)
+                  (Category.assoc f' L f
+                    ∙ ap (f' ≫◌) (lift-snd h _ v (in_eq fr))
+                    ∙ sym (CommSq.w sq')));
+            fac_right' = in_eq (lift-snd h _ v (in_eq fr));
+          }))
 
--- `HasLiftingProperty i p` means that `i` has the left lifting
--- property with respect to `p`, or equivalently that `p` has
--- the right lifting property with respect to `i`.
-pub record HasLiftingProperty {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C}
-    (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y) : Type κ where
-  -- Unique field expressing that any commutative square built from `f` and `g` has a lift
-  pub sq_has_lift' : (f : A ⟶⟨ 𝒞 ⟩ X) (g : B ⟶⟨ 𝒞 ⟩ Y) (sq : CommSq f i p g) → CommSq.HasLift sq
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ Z} ⦃pussf : HasPushout s f⦄ {T₁ T₂ : C}
+      (p : T₁ ⟶⟨ 𝒞 ⟩ T₂) where
+    pub has_lifting_property_inl :
+        ⦃lpfp : HasLiftingProperty f p⦄ → HasLiftingProperty (pushout-inl s f) p
+    has_lifting_property_inl = grind (IsPushout.has_lifting_property, IsPushout.of_HasPushout)
 
-abbrev pub HasLiftingPropertyᵖ {ℓ κ} :
-    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y) → Ω
-HasLiftingPropertyᵖ i p = ⟪ HasLiftingProperty i p ⟫
+    pub has_lifting_property_inr :
+        ⦃lpsp : HasLiftingProperty s p⦄ → HasLiftingProperty (pushout-inr s f) p
+    has_lifting_property_inr =
+        IsPushout.has_lifting_property (IsPushout.flip (IsPushout.of_HasPushout s f)) p
 
-pub mod HasLiftingProperty where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} where
-    instance abbrev pub encodes : Enc (HasLiftingProperty i p)
-    encodes = by_prf λ x _ _. x
+  mod _ {Y Z W : C} {g : Z ⟶⟨ 𝒞 ⟩ W} {t : Y ⟶⟨ 𝒞 ⟩ W} ⦃pulgt : HasPullback g t⦄ {T₁ T₂ : C}
+      (p : T₁ ⟶⟨ 𝒞 ⟩ T₂) where
+    pub has_lifting_property_snd :
+        ⦃lppg : HasLiftingProperty p g⦄ → HasLiftingProperty p (pullback-snd g t)
+    has_lifting_property_snd = grind (IsPullback.has_lifting_property, IsPullback.of_HasPullback)
 
-    instance pub mere : Mere (HasLiftingProperty i p)
-    mere = Root.mere λ x _ _. x
+    pub has_lifting_property_fst :
+        ⦃lppt : HasLiftingProperty p t⦄ → HasLiftingProperty p (pullback-fst g t)
+    has_lifting_property_fst =
+        IsPullback.has_lifting_property (IsPullback.flip (IsPullback.of_HasPullback g t)) p
 
-    pub mk :
-        (sq_has_lift : (f : A ⟶⟨ 𝒞 ⟩ X) (g : B ⟶⟨ 𝒞 ⟩ Y) (sq : CommSq f i p g) → CommSq.HasLift sq)
-        → HasLiftingProperty i p
-    mk sq_has_lift = record { sq_has_lift' = sq_has_lift }
-
-  pub sq-HasLift {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} ⦃lpip : HasLiftingProperty i p⦄ {f : A ⟶⟨ 𝒞 ⟩ X} {g : B ⟶⟨ 𝒞 ⟩ Y}
-      (sq : CommSq f i p g)
-      → CommSq.HasLift sq
-  sq-HasLift ⦃lpip⦄ {f} {g} sq = lpip.sq_has_lift' f g sq
-
-pub from HasLiftingProperty use
-    encodes as HasLiftingProperty-encodes, mere as HasLiftingProperty-mere
-
-instance pub sq_has_lift_of_has_lifting_property {ℓ κ} :
-    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-    {f : A ⟶⟨ 𝒞 ⟩ X} {g : B ⟶⟨ 𝒞 ⟩ Y} (sq : CommSq f i p g) ⦃hip : HasLiftingProperty i p⦄
-    → CommSq.HasLift sq
-sq_has_lift_of_has_lifting_property i p {f} {g} sq ⦃hip⦄ = hip.sq_has_lift' f g sq
-
-pub mod HasLiftingProperty where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub op : {A B X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B} {p : X ⟶⟨ 𝒞 ⟩ Y} (h : HasLiftingProperty i p)
-        → HasLiftingProperty (p ᵒᵖ₁) (i ᵒᵖ₁)
-    op {i} {p} h = mk λ _ _ sq.
-        (CommSq.HasLift.iff_unop sq).1
-          (sq_has_lift_of_has_lifting_property i p (CommSq.unop sq) ⦃hip = h⦄)
-
-    pub unop :
-        {A B X Y : C ᵒᵖ} {i : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B} {p : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} (h : HasLiftingProperty i p)
-        → HasLiftingProperty (p ᵘⁿᵒᵖ₁) (i ᵘⁿᵒᵖ₁)
-    unop {i} {p} h = mk λ _ _ sq.
-        (CommSq.HasLift.iff_op sq).1
-          (sq_has_lift_of_has_lifting_property i p (CommSq.op sq) ⦃hip = h⦄)
-
-  pub iff_op {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B}
-      {p : X ⟶⟨ 𝒞 ⟩ Y}
-      → HasLiftingProperty i p ↔ HasLiftingProperty (p ᵒᵖ₁) (i ᵒᵖ₁)
-  iff_op = grind (unop, op)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub iff_unop : {A B X Y : C ᵒᵖ} (i : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B) (p : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-        → HasLiftingProperty i p ↔ HasLiftingProperty (p ᵘⁿᵒᵖ₁) (i ᵘⁿᵒᵖ₁)
-    iff_unop i p = search (unop, op)
-
-    instance pub of_right_iso :
-        {Y X B A : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (i : A ⟶⟨ 𝒞 ⟩ B) ⦃isop : IsIso p⦄ → HasLiftingProperty i p
-    of_right_iso p i = mk λ f g sq. CommSq.HasLift.mk' (record {
-      l = g ≫ CategoryTheory.inv p;
-      fac_left' = in_eq (
-          sym (Category.assoc i g (CategoryTheory.inv p))
-          ∙ ap (◌≫ CategoryTheory.inv p) (sym (CommSq.w sq))
-          ∙ Category.assoc f p (CategoryTheory.inv p)
-          ∙ ap (f ≫◌) (IsIso.hom-inv-id p)
-          ∙ Category.comp-id f);
-      fac_right' = in_eq (
-          Category.assoc g (CategoryTheory.inv p) p
-          ∙ ap (g ≫◌) (IsIso.inv-hom-id p)
-          ∙ Category.comp-id g);
-    })
-
-    instance pub of_left_iso :
-        {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoi : IsIso i⦄ → HasLiftingProperty i p
-    of_left_iso i p = mk λ f g sq. CommSq.HasLift.mk' (record {
-      l = CategoryTheory.inv i ≫ f;
-      fac_left' = in_eq (IsIso.hom-inv-id_assoc i f);
-      fac_right' = in_eq (
-          Category.assoc _ _ _
-          ∙ ap (CategoryTheory.inv i ≫◌) (CommSq.w sq)
-          ∙ IsIso.inv-hom-id_assoc i g);
-    })
-
-    instance pub of_comp_right :
-        {Y X X' B A : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (p' : X' ⟶⟨ 𝒞 ⟩ X) (i : A ⟶⟨ 𝒞 ⟩ B)
-        ⦃lpip : HasLiftingProperty i p⦄ ⦃lpip' : HasLiftingProperty i p'⦄
-        → HasLiftingProperty i (p' ≫ p)
-    of_comp_right p p' i = mk λ f g sq.
-        CommSq.HasLift.mk'
-          let sq1 = CommSq.intro (Category.assoc f p' p ∙ CommSq.w sq) in
-            let sq2 = CommSq.intro (sym (CommSq.fac_left sq1)) in
-            record {
-              l = CommSq.lift sq2;
-              fac_left' = in_eq (CommSq.fac_left sq2);
-              fac_right' = in_eq (
-                  sym (Category.assoc (CommSq.lift sq2) p' p)
-                  ∙ ap (◌≫ p) (CommSq.fac_right sq2)
-                  ∙ CommSq.fac_right sq1);
-            }
-
-    instance pub of_comp_left :
-        {A B B' X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (i' : B ⟶⟨ 𝒞 ⟩ B') (p : X ⟶⟨ 𝒞 ⟩ Y)
-        ⦃lpip : HasLiftingProperty i p⦄ ⦃lpi'p : HasLiftingProperty i' p⦄
-        → HasLiftingProperty (i ≫ i') p
-    of_comp_left i i' p = mk λ f g sq.
-        CommSq.HasLift.mk'
-          let sq1 = CommSq.intro (CommSq.w sq ∙ Category.assoc i i' g) in
-            let sq2 = CommSq.intro (CommSq.fac_right sq1) in
-            record {
-              l = CommSq.lift sq2;
-              fac_left' = in_eq (
-                  Category.assoc i i' (CommSq.lift sq2)
-                  ∙ ap (i ≫◌) (CommSq.fac_left sq2)
-                  ∙ CommSq.fac_left sq1);
-              fac_right' = in_eq (CommSq.fac_right sq2);
-            }
-
-    pub of_Arrow-iso_right :
-        {Y X Y' X' B A : C} (i : A ⟶⟨ 𝒞 ⟩ B) {p : X ⟶⟨ 𝒞 ⟩ Y} {p' : X' ⟶⟨ 𝒞 ⟩ Y'}
-        (e : Arrow.mk p ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk p') ⦃hip : HasLiftingProperty i p⦄
-        → HasLiftingProperty i p'
-    of_Arrow-iso_right i {p} e = subst (HasLiftingProperty i) (sym (Arrow.iso_w' e)) (
-        of_comp_right _ _ i
-          ⦃lpip = of_comp_right _ p i
-            ⦃lpip = of_right_iso _ i ⦃isop = Arrow.is_iso_right e.hom ⦃isosq = Iso.is_iso_hom e⦄⦄⦄⦄
-          ⦃lpip' = of_right_iso _ i ⦃isop = Arrow.is_iso_left e.inv ⦃isosq = Iso.is_iso_inv e⦄⦄⦄)
-
-    pub of_Arrow-iso_left :
-        {A B A' B' X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B} {i' : A' ⟶⟨ 𝒞 ⟩ B'}
-        (e : Arrow.mk i ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk i') (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃hip : HasLiftingProperty i p⦄
-        → HasLiftingProperty i' p
-    of_Arrow-iso_left {i} e p =
-        subst (λ q. HasLiftingProperty q p) (sym (Arrow.iso_w' e))
-          (of_comp_left _ _ p
-            ⦃lpip = of_left_iso _ p ⦃isoi = Arrow.is_iso_left e.inv ⦃isosq = Iso.is_iso_inv e⦄⦄⦄
-            ⦃lpi'p = of_comp_left i _ p
-              ⦃lpi'p = of_left_iso _ p
-                ⦃isoi = Arrow.is_iso_right e.hom ⦃isosq = Iso.is_iso_hom e⦄⦄⦄⦄)
-
-    pub iff_of_Arrow-iso_right :
-        {Y X Y' X' B A : C} (i : A ⟶⟨ 𝒞 ⟩ B) {p : X ⟶⟨ 𝒞 ⟩ Y} {p' : X' ⟶⟨ 𝒞 ⟩ Y'}
-        (e : Arrow.mk p ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk p')
-        → HasLiftingProperty i p ↔ HasLiftingProperty i p'
-    iff_of_Arrow-iso_right i e =
-        (λ x. of_Arrow-iso_right i e ⦃hip = x⦄, λ x. of_Arrow-iso_right i (Iso.symm e) ⦃hip = x⦄)
-
-    pub iff_of_Arrow-iso_left :
-        {A B A' B' X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B} {i' : A' ⟶⟨ 𝒞 ⟩ B'}
-        (e : Arrow.mk i ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk i') (p : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasLiftingProperty i p ↔ HasLiftingProperty i' p
-    iff_of_Arrow-iso_left e p =
-        (λ x. of_Arrow-iso_left e p ⦃hip = x⦄, λ x. of_Arrow-iso_left (Iso.symm e) p ⦃hip = x⦄)
-
-pub from HasLiftingProperty use
-    of_right_iso as HasLiftingProperty-of_right_iso, of_left_iso as HasLiftingProperty-of_left_iso,
-    of_comp_right as HasLiftingProperty-of_comp_right,
-    of_comp_left as HasLiftingProperty-of_comp_left
-
-pub mod RetractArrow where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub left_lifting_property :
-        {B A Z W B' A' : C} {f : A ⟶⟨ 𝒞 ⟩ B} {f' : A' ⟶⟨ 𝒞 ⟩ B'} (h : RetractArrow f' f)
-        (g : W ⟶⟨ 𝒞 ⟩ Z) ⦃lpfg : HasLiftingProperty f g⦄
-        → HasLiftingProperty f' g
-    left_lifting_property {f} h g = HasLiftingProperty.mk λ v u sq.
-        let s : CommSq ((⇓ h.r).left ≫ v) f g ((⇓ h.r).right ≫ u) =
-          CommSq.intro (rw (← CommSq.w_assoc-comp_w sq, ← Category.assoc, i_w-r_w h)) in
+  mod _ {μ} {J : Type μ} ⦃cJ : Coded J⦄ {A B : J → C} where
+    instance pub has_lifting_property_map :
+        ⦃proA : HasProduct 𝒞 A⦄ ⦃proB : HasProduct 𝒞 B⦄ (f : (j : J) → A j ⟶⟨ 𝒞 ⟩ B j) {X Y : C}
+        (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃lppf : (j : J) → HasLiftingProperty p (f j)⦄
+        → HasLiftingProperty p (Limits.Pi.map f)
+    has_lifting_property_map ⦃proA⦄ f {Y} p = HasLiftingProperty.mk λ t b sq.
+        let sq' : (j : J) → CommSq (t ≫ Limits.Pi.π 𝒞 A j) p (f j) (b ≫ Limits.Pi.π 𝒞 B j) = λ j.
+          CommSq.intro (
+            Category.assoc t (Limits.Pi.π 𝒞 A j) (f j)
+            ∙ ap (λ x. t ≫ x) (sym (Limits.Pi.map-π f j))
+            ∙ sym (Category.assoc t (Limits.Pi.map f) (Limits.Pi.π 𝒞 B j))
+            ∙ ap (λ x. x ≫ Limits.Pi.π 𝒞 B j) (CommSq.w sq)
+            ∙ Category.assoc p b (Limits.Pi.π 𝒞 B j)) in
+        let g : (j : J) → Y ⟶⟨ 𝒞 ⟩ A j = λ j. CommSq.lift (sq' j) in
+        let c = Fan.mk Y g in
+        let l = Limits.Pi.lift g in
         CommSq.HasLift.mk (Nonempty.intro (record {
-          l = (⇓ h.i).right ≫ CommSq.lift s;
+          l = l;
           fac_left' = in_eq (
-              simp (← Category.assoc, Arrow.w_mk_right-comp_right,
-                CommSq.fac_right_assoc-comp-comp-lift s, retract_left, Category.id-comp));
+              Limits.Pi.hom_ext (p ≫ l) t λ j.
+                Category.assoc p l (Limits.Pi.π 𝒞 A j)
+                ∙ ap (λ x. p ≫ x)
+                    (limit-lift-π ⦃limitF = dec proA.out⦄ c (Discrete.mk j)
+                      ∙ Fan.mk-π-app Y g (Discrete.mk j))
+                ∙ CommSq.fac_left (sq' j));
           fac_right' = in_eq (
-              simp (CommSq.fac_left_assoc-comp-lift-comp s, ← Category.assoc, retract_right,
-                Category.id-comp));
+              Limits.Pi.hom_ext (l ≫ Limits.Pi.map f) b λ j.
+                Category.assoc l (Limits.Pi.map f) (Limits.Pi.π 𝒞 B j)
+                ∙ ap (λ x. l ≫ x) (Limits.Pi.map-π f j)
+                ∙ limit-lift-π_assoc ⦃limitF = dec proA.out⦄ c (Discrete.mk j) (f j)
+                ∙ ap (λ x. x ≫ f j) (Fan.mk-π-app Y g (Discrete.mk j))
+                ∙ CommSq.fac_right (sq' j));
         }))
 
-    pub right_lifting_property :
-        {X Y Z W X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {f' : X' ⟶⟨ 𝒞 ⟩ Y'} (h : RetractArrow f' f)
-        (g : Z ⟶⟨ 𝒞 ⟩ W) ⦃lpgf : HasLiftingProperty g f⦄
-        → HasLiftingProperty g f'
-    right_lifting_property {f} h g = HasLiftingProperty.mk λ u v sq.
-        let sq' : CommSq (u ≫ Arrow.Hom.left h.i) g f (v ≫ Arrow.Hom.right h.i) =
-          CommSq.mk (rw (← CommSq.w_assoc sq, Category.assoc, i_w h) in_refl) in
+    instance pub has_lifting_property_sigma_map :
+        ⦃copA : HasCoproduct 𝒞 A⦄ ⦃copB : HasCoproduct 𝒞 B⦄ (f : (j : J) → A j ⟶⟨ 𝒞 ⟩ B j) {X Y : C}
+        (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃lpfp : (j : J) → HasLiftingProperty (f j) p⦄
+        → HasLiftingProperty (Limits.Sigma.map f) p
+    has_lifting_property_sigma_map ⦃copB⦄ f {X} p = HasLiftingProperty.mk λ t b sq.
+        let sq' : (j : J) → CommSq (Limits.Sigma.ι 𝒞 A j ≫ t) (f j) p (Limits.Sigma.ι 𝒞 B j ≫ b) =
+          λ _. CommSq.mk (in_eq (rw (Category.assoc, CommSq.w sq, Limits.Sigma.ι-map_assoc))) in
+        let c = Cofan.mk X λ j. CommSq.lift (sq' j) in
+        let l = Limits.Sigma.desc λ j. CommSq.lift (sq' j) in
         CommSq.HasLift.mk (Nonempty.intro (record {
-          l = CommSq.lift sq' ≫ Arrow.Hom.left h.r;
-          fac_left' =
-              in_eq
-                (simp (CommSq.fac_left_assoc sq', Category.assoc, retract_left, Category.comp-id));
+          l = l;
+          fac_left' = in_eq (
+              Limits.Sigma.hom_ext (Limits.Sigma.map f ≫ l) t λ j.
+                simp (Limits.Sigma.ι-map_assoc f j l,
+                  colimit-ι-desc ⦃colF = dec copB.out⦄ c (Discrete.mk j), Cofan.mk-ι-app,
+                  CommSq.fac_left (sq' (Discrete.mk j).as')));
           fac_right' = in_eq (
-              simp (Category.assoc, Arrow.w_mk_right, CommSq.fac_right_assoc sq', retract_right,
-                Category.comp-id));
+              Limits.Sigma.hom_ext (l ≫ p) b λ j.
+                simp (colimit-ι-desc_assoc ⦃colF = dec copB.out⦄ c, Cofan.mk-ι-app,
+                  CommSq.fac_right (sq' (Discrete.mk j).as')));
         }))
 
-pub mod Arrow where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- Given a morphism `φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g` in the category `Arrowᶜ 𝒞`, this is an abbreviation
-    -- for the `CommSq.LiftStruct` structure for the square corresponding to `φ`.
-    abbrev pub LiftStruct : {f g : Arrow 𝒞} (φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g) → Type κ
-    LiftStruct φ = CommSq.LiftStruct (CommSq.mk (in_eq (Hom.w φ)))
-
-    pub mod LiftStruct where
-      abbrev pub coded : {f g : Arrow 𝒞} {φ : f ⟶⟨ Arrowᶜ 𝒞 ⟩ g} → Coded (LiftStruct φ)
-      coded = CommSq.LiftStruct.coded
-
-    pub HasLiftingProperty-iff : {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-        → HasLiftingProperty i p ↔ ((φ : mk i ⟶⟨ Arrowᶜ 𝒞 ⟩ mk p) → Nonempty (LiftStruct φ))
-    HasLiftingProperty-iff i p =
-        (λ a φ.
-            (sq_has_lift_of_has_lifting_property i p (CommSq.mk (in_eq (Hom.w φ)))
-              ⦃hip = a⦄).exists_lift',
-          λ h.
-            HasLiftingProperty.mk
-              λ f g sq. CommSq.HasLift.mk (h (hom_mk f g (in_eq (CommSq.w sq)))))
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-    (t : A ⟶⟨ 𝒞 ⟩ X) where
-  unfoldable pub HasLiftingPropertyFixedTopᵖ : Ω
-  HasLiftingPropertyFixedTopᵖ =
-      ∀₂ᵖ λ (b : B ⟶⟨ 𝒞 ⟩ Y) (sq : El (CommSqᵖ t i p b)).
-        CommSq.HasLiftᵖ (dec {P = CommSq t i p b} sq)
-
-  -- Given morphisms `i : A ⟶ B`, `p : X ⟶ Y`, `t : A ⟶ X`,
-  -- this is the property that a lifting exists for all squares
-  -- with `i` on left, `p` on the right and `t` on the top.
-  abbrev pub HasLiftingPropertyFixedTop : Type 0
-  HasLiftingPropertyFixedTop = El HasLiftingPropertyFixedTopᵖ
-
-pub mod HasLiftingPropertyFixedTop where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B X Y : C} {i : A ⟶⟨ 𝒞 ⟩ B}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} {t : A ⟶⟨ 𝒞 ⟩ X} where
-    pub fold : (h : (b : B ⟶⟨ 𝒞 ⟩ Y) (sq : CommSq t i p b) → CommSq.HasLift sq)
-        → HasLiftingPropertyFixedTop i p t
-    unfolding HasLiftingPropertyFixedTopᵖ
-    fold h = in_all₂ λ b sq. enc (h b (dec sq))
-
-    pub «unfold» : (h : HasLiftingPropertyFixedTop i p t) (b : B ⟶⟨ 𝒞 ⟩ Y) (sq : CommSq t i p b)
-        → CommSq.HasLift sq
-    unfolding HasLiftingPropertyFixedTopᵖ
-    «unfold» h b = λ sq. dec (h ⬝ b ⬝ enc sq)
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {Y X B A : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-    (b : B ⟶⟨ 𝒞 ⟩ Y) where
-  unfoldable pub HasLiftingPropertyFixedBotᵖ : Ω
-  HasLiftingPropertyFixedBotᵖ = ∀₂ᵖ λ (b' : A ⟶⟨ 𝒞 ⟩ X) (sq : El (CommSqᵖ b' i p b)).
-      CommSq.HasLiftᵖ (dec {P = CommSq b' i p b} sq)
-
-  -- Given morphisms `i : A ⟶ B`, `p : X ⟶ Y`, `b : B ⟶ Y`,
-  -- this is the property that a lifting exists for all squares
-  -- with `i` on left, `p` on the right and `b` on the bottom.
-  abbrev pub HasLiftingPropertyFixedBot : Type 0
-  HasLiftingPropertyFixedBot = El HasLiftingPropertyFixedBotᵖ
-
-pub mod HasLiftingPropertyFixedBot where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y X B A : C} {i : A ⟶⟨ 𝒞 ⟩ B}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} {b : B ⟶⟨ 𝒞 ⟩ Y} where
-    pub fold : (h : (b' : A ⟶⟨ 𝒞 ⟩ X) (sq : CommSq b' i p b) → CommSq.HasLift sq)
-        → HasLiftingPropertyFixedBot i p b
-    unfolding HasLiftingPropertyFixedBotᵖ
-    fold h = in_all₂ λ b sq. enc (h b (dec sq))
-
-    pub «unfold» : (h : HasLiftingPropertyFixedBot i p b) (b' : A ⟶⟨ 𝒞 ⟩ X) (sq : CommSq b' i p b)
-        → CommSq.HasLift sq
-    unfolding HasLiftingPropertyFixedBotᵖ
-    «unfold» h b = λ sq. dec (h ⬝ b ⬝ enc sq)
+-- ── rulesets
+pub ruleset unmarked = (has_lifting_property_inr, has_lifting_property_fst,
+    has_lifting_property_inl, has_lifting_property_snd)

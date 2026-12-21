@@ -1,56 +1,74 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `TopModuleCat`.
+-- What the library has under `TopPair`.
 
-pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic use TopModuleCat
-pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat use
-    Hom, add_comm_group_hom, category, coded, coe-free_obj, coe_of, coinduced, concrete_category,
-    end_ring_equiv_apply, end_ring_equiv_symm_apply_as_hom, forget₂-TopCat-obj, free, free-map,
-    free-obj, free_map-map, free_obj, has_colimit, has_colimits, has_colimits_of_shape,
-    has_forget₂_module_cat, has_forget₂_top_cat, has_forget₂_top_cat-Continuous-to_fun,
-    has_limit_of_has_limit_forget₂, has_limits, has_limits_of_shape, has_smul_hom, hom-add,
-    hom-comp, hom-forget₂-TopCat-map, hom-id, hom-neg, hom-nsmul, hom-of_hom, hom-smul, hom-sub,
-    hom-zero, hom-zero_apply, hom-zsmul, indiscrete, indiscrete-cast-continuous_smul, induced,
-    is_left_adjoint_module_cat, is_left_adjoint_top_cat_free, is_left_adjoint_with_module_topology,
-    is_right_adjoint_module_cat, is_right_adjoint_module_cat_indiscrete, is_right_adjoint_top_cat,
-    is_topological_add_group_carrier, linear, module_hom, module_hom-mul-smul, module_hom-one-smul,
-    of, of-Continuous-neg, of_cocone, of_cone, of_hom, of_hom-hom, preadditive,
-    preserves_limit_top_cat, preserves_limits_of_shape_top_cat, preserves_limits_top_cat,
-    reflects_isomorphisms_top_cat, topological_space_carrier, with_module_topology
-unfoldable pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat use
-    end_ring_equiv, free_adj, free_map, from_induced, indiscrete_adj, is_colimit, is_limit, of_iso,
-    to_coinduced, with_module_topology_adj
-pub from mathlib.Algebra.Category.ModuleCat.Topology.Homology.TopModuleCat use
-    category_with_homology, coker, coker_π-Surjective, coker_π-cast-continuous_smul, comp-coker_π,
-    epi_coker_π, hom-coker_π, ker, ker_ι-cast-continuous_smul, ker_ι-comp, ker_ι_apply, mono_ker_ι
-unfoldable pub from mathlib.Algebra.Category.ModuleCat.Topology.Homology.TopModuleCat use
-    coker_π, is_colimit_coker, is_limit_ker, ker_ι
+pub from mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair use HomologyPretheory
+pub from mathlib.Topology.Category.TopPair use TopPair
+pub from mathlib.Topology.Category.TopPair.TopPair use
+    Homotopic, Homotopy, IsEmbedding-map, coded, diag, fst, incl, incl-map, incl-obj,
+    incl_adj_proj₁-counit-app, incl_adj_proj₁-unit-app, j, map, of, of_hom, of_subset, of_top_cat,
+    proj₁, proj₁_adj_diag-counit-app, proj₁_adj_diag-unit-app, proj₂, snd
+unfoldable pub from mathlib.Topology.Category.TopPair.TopPair use
+    Homotopicᵖ, incl_adj_proj₁, proj₁_adj_diag
 pub mod Hom where
-  pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.Hom use coded, hom
+  pub from mathlib.Topology.Category.TopPair.TopPair.Hom use fst, snd, w, w_apply, w_assoc
+
+pub mod HomologyPretheory where
+  pub from mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory use
+      Hom, IsHomotopyInvariant, IsHomotopyInvariantᵖ, category, coded, comp-hom, comp-homₚ, ext,
+      ext_iff, h_functor, h_functor-map, h_functor-obj, hₚfunctor, hₚfunctor-map, hₚfunctor-obj,
+      id-hom, id-homₚ, inv-hom-iso-homₚ, inv-hom-iso-homₚ-app, inv-hom-iso-homₚ-app_assoc,
+      inv-hom-iso-homₚ_assoc, is_closed_under_isomorphisms_homotopy_invariant,
+      is_homotopy_invariant, is_homotopy_invariant_iff, is_iso_functor_homₚ,
+      is_iso_functor_top_cat_hom, iso-homₚ-inv-hom, iso-homₚ-inv-hom-app,
+      iso-homₚ-inv-hom-app_assoc, iso-homₚ-inv-hom_assoc, map-eq_of_Homotopy, shape-δ
+
+  pub mod Hom where
+    pub from mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.Hom use
+        coded, ext, ext_iff, iso_comm, iso_comm_app, iso_comm_app_assoc, iso_comm_assoc,
+        of_defaults, w, w_app, w_app_assoc, w_assoc
+
+  pub mod IsHomotopyInvariant where
+    pub from mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.IsHomotopyInvariant use
+        encodes, intro, mere, mk
+
+pub mod Homotopic where
+  pub from mathlib.Topology.Category.TopPair.TopPair.Homotopic use equivalence, fold, «unfold»
+
+pub mod Homotopy where
+  pub from mathlib.Topology.Category.TopPair.TopPair.Homotopy use
+      coded, comp-fst, comp-snd, ext, ext_iff, inhabited, refl_fst, refl_snd, symm_Bijective,
+      symm_fst, symm_snd, symm_symm, symm_trans, trans_fst, trans_snd, w, w_apply, w_apply', w_assoc
+  unfoldable pub from mathlib.Topology.Category.TopPair.TopPair.Homotopy use comp, refl, symm, trans
 
 -- ── rulesets
 pub ruleset simps =
-    (mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.end_ring_equiv_apply,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.end_ring_equiv_symm_apply_as_hom,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.forget₂-TopCat-obj,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-add,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-comp,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-forget₂-TopCat-map,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-id,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-neg,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-nsmul,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-smul,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-sub,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-zero,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.hom-zsmul,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.of_hom-hom,
-      mathlib.Algebra.Category.ModuleCat.Topology.Homology.TopModuleCat.comp-coker_π,
-      mathlib.Algebra.Category.ModuleCat.Topology.Homology.TopModuleCat.hom-coker_π,
-      mathlib.Algebra.Category.ModuleCat.Topology.Homology.TopModuleCat.ker_ι-comp,
-      mathlib.Algebra.Category.ModuleCat.Topology.Homology.TopModuleCat.ker_ι_apply)
+    (mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.Hom.iso_comm_assoc,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.comp-hom,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.comp-homₚ,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.id-hom,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.id-homₚ,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.inv-hom-iso-homₚ,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.inv-hom-iso-homₚ-app,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.inv-hom-iso-homₚ-app_assoc,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.inv-hom-iso-homₚ_assoc,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.iso-homₚ-inv-hom-app,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.iso-homₚ-inv-hom-app_assoc,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.comp-fst,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.comp-snd,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.refl_fst,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.refl_snd,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.symm_fst,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.symm_snd,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.symm_symm,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.trans_fst,
+      mathlib.Topology.Category.TopPair.TopPair.Homotopy.trans_snd,
+      mathlib.Topology.Category.TopPair.TopPair.incl_adj_proj₁-counit-app,
+      mathlib.Topology.Category.TopPair.TopPair.incl_adj_proj₁-unit-app,
+      mathlib.Topology.Category.TopPair.TopPair.proj₁_adj_diag-counit-app,
+      mathlib.Topology.Category.TopPair.TopPair.proj₁_adj_diag-unit-app)
 
 pub ruleset unmarked =
-    (mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.is_right_adjoint_top_cat,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.is_topological_add_group_carrier,
-      mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.topological_space_carrier)
+    (mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.is_iso_functor_homₚ,
+      mathlib.AlgebraicTopology.EilenbergSteenrod.TopPair.HomologyPretheory.is_iso_functor_top_cat_hom)

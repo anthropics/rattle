@@ -1,10 +1,13 @@
 -- expect: accept
--- theory: EQ3
+-- theory: G1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-universe.md, row EQ3: the records are structural (theory.md, P3), with the
--- labels 0 and 1.
+-- docs/kernel/theory-data.md, row G1 at φ = ⊥, down to the constructors without fields: a closed
+-- numeral composed with no tube is itself.
 
-row {α} : (A B : Type α) → Path (Type α) (Prim.Equiv {α} A B)
-  ({0 : A → B; 1 : (b : B) → Prim.IsContr {α} (Prim.Fiber {α} A B "0" b)})
-row = λ A B. ⟨_⟩ Prim.Equiv {α} A B
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+row : (r s : 𝕀) → Path ℕ (hcom r s ℕ [] (suc (suc zero))) (suc (suc zero))
+row = λ (r s : 𝕀). ⟨_⟩ suc (suc zero)

@@ -2,95 +2,82 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Blank {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Classes {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Grown use block_row
+from Rattle.mid_func.specs.Filled use Room
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Filling use Between, Fills, Owns
+from Rattle.simplify.specs.Classes use Reclassed, Tied
 from native.List use get_or
-from std.Path use ◌≡◌
 
-abbrev pub cleanup-blank-are_alone : goal.cleanup-blank-are_alone-given {0}
-cleanup-blank-are_alone = record {
+abbrev pub cleanup-classes-follows_lanes : goal.cleanup-classes-follows_lanes-given {0}
+cleanup-classes-follows_lanes = record {
+  loop-back = λ now. now.back ≤ now.row;
+  loop-back-measure = λ now. now.back;
+}
+
+abbrev pub cleanup-classes-impl-Tables-choose : goal.cleanup-classes-impl-Tables-choose-given {0}
+cleanup-classes-impl-Tables-choose = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Tied now.f.now.nregs now.self.old.parents;
+}
+
+abbrev pub cleanup-classes-impl-Tables-reset : goal.cleanup-classes-impl-Tables-reset-given {0}
+cleanup-classes-impl-Tables-reset = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. (r : ℕ) → r < r-at → get_or now.self.old.parents r 0 < now.f.now.nregs;
+}
+
+abbrev pub cleanup-classes-impl-Tables-root : goal.cleanup-classes-impl-Tables-root-given {0}
+cleanup-classes-impl-Tables-root = record {
+  loop-counter = λ now.
+      loops.Ranged now.counter-initial
+        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
+        λ counter-at. Tied now.f.now.nregs now.self.old.parents × (now.at < now.f.now.nregs);
+}
+
+abbrev pub cleanup-classes-impl-Tables-weigh : goal.cleanup-classes-impl-Tables-weigh-given {0}
+cleanup-classes-impl-Tables-weigh = record {
   loop-b = λ now.
       loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. (b : ℕ) → b < b-at → Owns now.f.now now.t.old.owners b;
-}
-
-abbrev pub cleanup-blank-claim_rows : goal.cleanup-blank-claim_rows-given {0}
-cleanup-blank-claim_rows = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+        λ b-at. Tied now.f.now.nregs now.self.old.parents;
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+        λ row-at. Tied now.f.now.nregs now.self.old.parents;
 }
 
-abbrev pub cleanup-blank-fill : goal.cleanup-blank-fill-given {0}
-cleanup-blank-fill = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. (now.b-end ≡ now.f-initial.old.nblocks) × Fills now.f-initial.old now.f.old;
+abbrev pub cleanup-classes-keep_in_lanes : goal.cleanup-classes-keep_in_lanes-given {0}
+cleanup-classes-keep_in_lanes = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Reclassed now.f-initial.old now.f.old;
 }
 
-abbrev pub cleanup-blank-fill_block : goal.cleanup-blank-fill_block-given {0}
-cleanup-blank-fill_block = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (now.row-initial ≤ row-at)
-          × (now.row-initial ≡ (block_row now.f-initial.old now.b).insts.first)
-          × (now.row-end ≡ now.row-initial + (block_row now.f-initial.old now.b).insts.len)
-          × Fills now.f-initial.old now.f.old;
+abbrev pub cleanup-classes-keep_listed : goal.cleanup-classes-keep_listed-given {0}
+cleanup-classes-keep_listed = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
 
-abbrev pub cleanup-blank-has_any : goal.cleanup-blank-has_any-given {0}
-cleanup-blank-has_any = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub cleanup-classes-keep_numbers : goal.cleanup-classes-keep_numbers-given {0}
+cleanup-classes-keep_numbers = record {
+  parameters = λ now.
+      loops.Ranged now.k-initial
+        (λ at. now.k-initial ≤ now.parameters-end → at ≤ now.parameters-end) now.k
+        λ parameters-at. Unit;
+  rows = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.rows-end → at ≤ now.rows-end)
+        now.row λ rows-at. Room now.list;
+  ends = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.ends-end → at ≤ now.ends-end) now.b
+        λ ends-at. Room now.list;
 }
 
-abbrev pub cleanup-blank-holds : goal.cleanup-blank-holds-given {0}
-cleanup-blank-holds = record {
-  loop-next = λ now.
-      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
-        now.next
-        λ next-at.
-          (now.row < next-at)
-          × (next-at ≤ now.store)
-          × Between now.f.now now.row next-at now.at.w now.at.addr now.blank;
-}
-
-abbrev pub cleanup-blank-owns_rows : goal.cleanup-blank-owns_rows-given {0}
-cleanup-blank-owns_rows = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (row : ℕ)
-          → (block_row now.f.now now.b).insts.first ≤ row
-          → row < row-at
-          → get_or now.t.now.owners row 0 ≡ now.b;
-}
-
-abbrev pub cleanup-blank-store_of : goal.cleanup-blank-store_of-given {0}
-cleanup-blank-store_of = record {
-  loop-next = λ now.
-      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
-        now.next λ next-at. (now.row < next-at) × (now.next-end ≤ now.end);
-}
-
-abbrev pub cleanup-blank-stores_blank : goal.cleanup-blank-stores_blank-given {0}
-cleanup-blank-stores_blank = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. now.end ≤ now.f.now.ninsts;
-}
-
-abbrev pub cleanup-blank-wait_for_none : goal.cleanup-blank-wait_for_none-given {0}
-cleanup-blank-wait_for_none = record {
+abbrev pub cleanup-classes-works_on_floats : goal.cleanup-classes-works_on_floats-given {0}
+cleanup-classes-works_on_floats = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at. Unit;

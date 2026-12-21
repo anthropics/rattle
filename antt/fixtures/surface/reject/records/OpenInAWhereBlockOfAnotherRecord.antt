@@ -1,17 +1,24 @@
--- expect: reject [TypeMismatch] f
+-- expect: reject [CannotInfer] f
+-- message: an `open` line opens one record
+-- code: open-of-two-records f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The value of an `open` line in a `where` block is held to the list, though no name of the line is used.
-data N : Type 0 where
-  z : N
+-- The block is read in each branch of the disjunction, and a line opens one record.
+data ℕ : Type 0 where
+  zero : ℕ
 
-record A : Type 0 where
-  x : N
+record L : Type 0 where
+  infixl 6 ◌∙◌
+  ◌∙◌ : ℕ → ℕ → ℕ
 
-record B : Type 0 where
-  y : N
+record R : Type 0 where
+  infixr 6 ◌∙◌
+  ◌∙◌ : ℕ → ℕ → ℕ
 
-f : B → N
-f b = z
+abbrev At : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → Type 0
+At i = [ i = 0 ↦ L | i = 1 ↦ R ]
+
+f : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → At i → ℕ
+f i m = zero ∙ zero ∙ zero
   where
-    open b use x
+    open m use ◌∙◌

@@ -1,14 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! The functions of `probes.c`.
+load("//tests:defs.bzl", "OVERFLOWED", "program_test")
 
-unsafe extern "C" {
-    pub safe fn count_on_this_thread() -> u32;
-
-    pub safe fn stack_misalignment() -> usize;
-
-    pub safe fn greet();
-
-    pub safe fn use_stack(pages: u32) -> u32;
-}
+program_test(
+    name = "reserve",
+    cc_deps = [],
+    interpret = False,
+    proved = False,
+    status = OVERFLOWED,
+    deps = ["//tests/ffi/probes"],
+)

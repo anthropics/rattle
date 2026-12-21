@@ -1,219 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A test that a signed sum or difference of 8 or 16 bits fits. With both terms shifted to the top
-//! of 32 bits, selection reads it from the flags of the operation.
+//! Rules for what reads only the low bits of a word: extensions that it need not wait for.
 
-ghost { from Rattle.machine.types use Width };
-ghost { from Rattle.mid.types use BinOp, Test-Type as Test };
+ghost { from Rattle.mid.types use Operand };
+ghost { from Rattle.simplify.specs.Variants use a_inst_sext };
+ghost { from Rattle.simplify.specs.Walk.Reading use KeepsLow, SameLow };
 ghost {
-  from Rattle.simplify.specs.Rules.Exact use
-    AddsOr, Alike, Asks, Gives, IsShort, Orders, Raises, shift_of
+  from Rattle.simplify.specs.Walk.Told use
+    Aimed, Holding, Live, Valued, WalkOk, inst_word, no_reg, out_of
 };
-ghost { from Rattle.simplify.specs.Rules.Ways use IsEquality };
-ghost { from Rattle.simplify.specs.Walk.Conditions use KeptTest, LiveTest };
-ghost {
-  from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of, values_of
-};
-ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use super::{Narrow, int, is_flag, is_result, sides_of};
-use crate::walk::arith;
+use crate::values::known;
+use crate::walk::arith::{out_of_order, plain, zext};
 use crate::walk::deciding::conditions::unextended;
-use crate::walk::deciding::ways::is_equality;
-use crate::walk::state::{Dest, Stage, Walk};
-use crate::walk::tables::values::{Values, def};
-use crate::walk::words::signed::is_made_by;
+use crate::walk::deciding::gaps::Question;
+use crate::walk::deciding::reach::unsigned_most;
+use crate::walk::state::{Dest, Stage, Walk, in_reg};
+use crate::walk::tables::value_table::Expr;
+use crate::walk::tables::values::def;
+use crate::walk::words::exact;
 use machine::{Size, Width};
-use mid::{BinOp, Cond, Func, Inst, Operand, Test};
-use mid_func::operand::{imm, is_imm, same};
+use mid::{BinOp, Inst, Operand, Reg};
+use mid_func::operand::{reg, same};
+use support::word;
 
-/// `low` is below `high`, as signed numbers.
-#[derive(Clone, Copy)]
-pub struct Less {
-    w: Width,
-    low: Operand,
-    high: Operand,
-}
-
-#[derive(Clone, Copy)]
-pub struct Short {
-    op: BinOp,
-    w: Width,
-    lhs: Operand,
-    rhs: Operand,
-}
-
-fn less(out: &Func, v: &Values, flag: Operand) -> Option<Less>
-    requires { Readable_ out.now v.now × Live out.now flag }
-    ensures { IfSome result (Orders out.now v.now flag) }
+/// Whether the low bits of the result depend on the low bits of the operands alone.
+fn keeps_low(op: BinOp) -> bool
+    ensures { T result → KeepsLow op }
 {
-    let Inst::Set { test, .. } = def(out, v, flag) else {
-        return None;
+    match op {
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::And | BinOp::Or | BinOp::Xor => true,
+        BinOp::MulHigh
+        | BinOp::Shl
+        | BinOp::Shr
+        | BinOp::Sar
+        | BinOp::Rol
+        | BinOp::Deposit
+        | BinOp::Extract
+        | BinOp::MulHighSigned => false,
+    }
+}
+
+/// An operand with the low `width` bits of `a`. In the last walk an operation on 32 bits is made
+/// again of its operands without their zero extensions. Before it, `vector` reads them.
+pub fn low_bits(w: &mut Walk, width: Width, a: Operand) -> Operand
+    requires { WalkOk w.old × Live (out_of w.old) a }
+    ensures { SameLow w.old w.new width a result }
+{
+    if let Some(n) = exact::narrowed(w, width, a) {
+        return n.emit(w, Dest::Fresh);
+    }
+    let Inst::Bin {
+        op,
+        s: Size::S32,
+        lhs,
+        rhs,
+        ..
+    } = def(w.out, &w.t.values, a)
+    else {
+        return a;
     };
-    match test {
-        Test::Int {
-            cond: Cond::Slt,
-            w,
-            lhs: low,
-            rhs: high,
-        } => Some(Less { w, low, high }),
-        Test::Int {
-            cond: Cond::Sgt,
-            w,
-            lhs: high,
-            rhs: low,
-        } => Some(Less { w, low, high }),
-        _ => None,
+    if w.stage != Stage::Last || word::bits(width) >= 32 || !keeps_low(op) {
+        return a;
+    }
+    let x = unextended(w.out, &w.t.values, width, lhs);
+    let y = unextended(w.out, &w.t.values, width, rhs);
+    if same(x, lhs) && same(y, rhs) {
+        a
+    } else if op != BinOp::Sub && out_of_order(x, y) {
+        plain(w, Dest::Fresh, op, Size::S32, y, x)
+    } else {
+        plain(w, Dest::Fresh, op, Size::S32, x, y)
     }
 }
 
-fn is_short(w: Width) -> bool
-    ensures { T result → IsShort w }
-{
-    matches!(w, Width::W8 | Width::W16)
-}
-
-fn shift_of(w: Width) -> u64
-    ensures { result ≡ shift_of w }
-{
-    match w {
-        Width::W8 => 24,
-        _ => 16,
+pub fn emit(w: &mut Walk, dest: Dest, from: Width, to: Size, src: Reg) -> Operand
+    requires { WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) (Operand.Reg src) }
+    ensures {
+        Valued w.old w.new dest
+          (Holding (Operand.Reg src))
+          (inst_word (a_inst_sext from to no_reg src))
+          result
     }
-}
-
-fn are_alike(out: &Func, v: &Values, w: Width, a: Operand, b: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now a × Live out.now b }
-    ensures { T result → Alike out.now v.now w a b }
 {
-    same(unextended(out, v, w, a), unextended(out, v, w, b))
-}
-
-type Pair = (Operand, Operand);
-
-fn pair_up(out: &Func, v: &Values, w: Width, a: Pair, b: Pair) -> bool
-    requires {
-        Readable_ out.now v.now
-        × Live out.now a.0
-        × Live out.now a.1
-        × Live out.now b.0
-        × Live out.now b.1
+    let k = known::sign_extended(from, to, w.t.values.known_of(reg(src)));
+    if k.is_exact() {
+        return w.value(dest, Expr::Sext { from, to, src }, k);
     }
-    ensures { T result → Alike out.now v.now w a.0 b.0 × Alike out.now v.now w a.1 b.1 }
-{
-    are_alike(out, v, w, a.0, b.0) && are_alike(out, v, w, a.1, b.1)
-}
-
-/// Whether the low bits of `x` are those of the operation.
-fn gives(out: &Func, v: &Values, x: Operand, n: Short) -> bool
-    requires {
-        Readable_ out.now v.now
-        × Live out.now x
-        × Live out.now n.lhs
-        × Live out.now n.rhs
-        × IsShort n.w
-        × AddsOr n.op BinOp.Sub
-    }
-    ensures { T result → Gives out.now v.now x n }
-{
-    let Inst::Bin { op, lhs, rhs, .. } = def(out, v, x) else {
-        return false;
+    let q = Question {
+        out: w.out,
+        t: w.t,
+        dom: &w.analyses.dom,
+        at: w.block,
     };
-    if op != n.op {
-        return false;
+    match unsigned_most(&q, from, reg(src)) {
+        Some(top) => w.value(dest, Expr::Sext { from, to, src }, known::range(0, top)),
+        None => w.value(dest, Expr::Sext { from, to, src }, k),
     }
-    if pair_up(out, v, n.w, (lhs, rhs), (n.lhs, n.rhs)) {
-        return true;
-    }
-    if op != BinOp::Add {
-        return false;
-    }
-    pair_up(out, v, n.w, (lhs, rhs), (n.rhs, n.lhs))
 }
 
-/// The operation that overflows just where the flags differ.
-fn asked(out: &Func, v: &Values, order: Operand, sign: Operand) -> Option<Short>
-    requires { Readable_ out.now v.now × Live out.now order × Live out.now sign }
-    ensures { IfSome result (Asks out.now v.now order sign) }
+/// Whether the word is a counter, or is made of one and a number, as an index beside it is.
+fn follows_counter(w: &Walk, a: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) a }
 {
-    let (first, second) = (less(out, v, order)?, less(out, v, sign)?);
-    let (w, rhs) = (first.w, second.low);
-    if !is_short(w) || second.w != w || !same(second.high, imm(0)) {
-        return None;
+    match def(w.out, &w.t.values, a) {
+        Inst::Bin {
+            lhs,
+            rhs: Operand::Imm { .. },
+            ..
+        } => w.t.is_counter(lhs),
+        _ => w.t.is_counter(a),
     }
-    let (op, lhs) = (BinOp::Add, first.high);
-    let sum = Short { op, w, lhs, rhs };
-    if gives(out, v, first.low, sum) {
-        return Some(sum);
-    }
-    let (op, lhs) = (BinOp::Sub, first.low);
-    let rest = Short { op, w, lhs, rhs };
-    if gives(out, v, first.high, rest) {
-        return Some(rest);
-    }
-    None
 }
 
-fn raises(out: &Func, v: &Values, wide: Narrow, n: Short) -> bool
-    requires { Readable_ out.now v.now × Live out.now wide.lhs × Live out.now wide.rhs }
-    ensures { T result → Raises out.now v.now wide n }
-{
-    let by = imm(shift_of(n.w));
-    is_made_by(out, v, wide.lhs, BinOp::Shl, Size::S32, n.lhs, by)
-        && is_made_by(out, v, wide.rhs, BinOp::Shl, Size::S32, n.rhs, by)
-}
-
-fn raised(w: &mut Walk, test: Test, cond: Cond, order: Operand, sign: Operand, n: Short) -> Test
-    requires {
-        WalkOk w.old
-        × LiveTest (out_of w.old) test
-        × IsEquality cond
-        × Asks (out_of w.old) (values_of w.old) order sign n
-        × ((u : Width) × ((test ≡ Test.Int cond u order sign)
-              ⊎ (test ≡ Test.Int cond u sign order)))
+/// A number that is not negative is extended with zeros, and two extensions of the sign are one.
+pub fn sext(w: &mut Walk, dest: Dest, from: Width, to: Size, src: Reg) -> Operand
+    requires { WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) (Operand.Reg src) }
+    ensures {
+        Valued w.old w.new dest
+          (Holding (Operand.Reg src))
+          (inst_word (a_inst_sext from to no_reg src))
+          result
     }
-    ensures { KeptTest w.old w.new test result }
 {
-    // Only the contract reads them.
-    let _ = (order, sign);
-    let by = imm(shift_of(n.w));
-    let lhs = arith::plain(w, Dest::Fresh, BinOp::Shl, Size::S32, n.lhs, by);
-    let rhs = arith::plain(w, Dest::Fresh, BinOp::Shl, Size::S32, n.rhs, by);
-    let wide = Narrow { op: n.op, lhs, rhs };
-    let low = wide.emit(w, Dest::Fresh);
-    let sides = sides_of(wide, low);
-    let (lesser, greater) = (sides.lesser, sides.greater);
-    let below = arith::set(w, Dest::Fresh, int(Cond::Slt, lesser, greater));
-    let minus = arith::set(w, Dest::Fresh, int(Cond::Slt, rhs, imm(0)));
-    // Selection joins only these very lines, so a form that was folded is of no use.
-    if !raises(w.out, &w.t.values, wide, n)
-        || !is_result(w.out, &w.t.values, low, wide)
-        || !is_flag(w.out, &w.t.values, below, lesser, greater)
-        || !is_flag(w.out, &w.t.values, minus, rhs, imm(0))
+    if word::bits(from) >= word::bits(word::width_of(to)) {
+        return emit(w, dest, from, to, src);
+    }
+    let is_due = w.stage == Stage::Last || follows_counter(w, reg(src));
+    if is_due && known::is_not_negative(from, w.t.values.known_of(reg(src))) {
+        return zext(w, dest, from, reg(src));
+    }
+    let bare = unextended(w.out, &w.t.values, from, reg(src));
+    if let Inst::Sext {
+        from: inner,
+        to: size,
+        src: first,
+        ..
+    } = def(w.out, &w.t.values, bare)
     {
-        return test;
+        let bits = word::bits(from);
+        if word::bits(inner) <= bits && bits <= word::bits(word::width_of(size)) {
+            return emit(w, dest, inner, to, first);
+        }
     }
-    int(cond, below, minus)
-}
-
-/// It waits for the last walk, since lanes and ranges read the short form.
-pub fn of_overflow(w: &mut Walk, test: Test) -> Test
-    requires { WalkOk w.old × LiveTest (out_of w.old) test }
-    ensures { KeptTest w.old w.new test result }
-{
-    let Test::Int { cond, lhs, rhs, .. } = test else {
-        return test;
-    };
-    if w.stage == Stage::Early || is_imm(rhs) || !is_equality(cond) {
-        return test;
-    }
-    if let Some(n) = asked(w.out, &w.t.values, lhs, rhs) {
-        return raised(w, test, cond, lhs, rhs, n);
-    }
-    match asked(w.out, &w.t.values, rhs, lhs) {
-        Some(n) => raised(w, test, cond, rhs, lhs, n),
-        None => test,
-    }
+    let low = low_bits(w, from, bare);
+    let low = in_reg(w, Dest::Fresh, low);
+    emit(w, dest, from, to, low)
 }

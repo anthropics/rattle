@@ -1,687 +1,389 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a load of the stored word gives, and a store that may go.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.expand_theory.specs.Lemmas.Copies.Moved use Partly, all_moved
+-- What the functions of walk/memory/twins.rt rest on.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.ids.types use Class
+from Rattle.lanes_theory.specs.Lane use result
+from Rattle.lanes_theory.specs.Lemmas.Bits use Each-or, Each-xor
 from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Grown use push_row
-from Rattle.mid.specs.Meaning use Regs, address, effect, operand, write
-from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Dues use All-map
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Meaning use Regs, address, operand
+from Rattle.mid.types use Addr, BinOp, Func, Inst, LaneOp, Operand, Reg-Type as Reg
+from Rattle.simplify.specs.Lemmas.Walking.Division.Dividing use Valued-use
+from Rattle.simplify.specs.Lemmas.Walking.Lanes.Knowing use add_word, and_word
+from Rattle.simplify.specs.Lemmas.Walking.Lanes.Sides use Stands-by, Stands-next
+from Rattle.simplify.specs.Lemmas.Walking.Lanes.Widths.Repacks use Stands-into
 from Rattle.simplify.specs.Lemmas.Walking.Memory.Regrouping use held_of
-from Rattle.simplify.specs.Lemmas.Walking.Memory.Storing use
-    Copy-like, Near-address, Stored-of, held_then, told_forgot, zext_value
-from Rattle.simplify.specs.Lemmas.Walking.Relating.Lasting use Lasted-then, Lasts-copied, Lasts-word
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use Known-Tells
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Ruling use Bound-Makes
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Stepping use Live-more
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling use
-    Gave-read, Has-more, Inside, Stepped-self, widen-Inside, widen_twice
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling.Composing use Gave-then, Stepped-then
-from Rattle.simplify.specs.Rules.Addressing use AddrHas, Folds
-from Rattle.simplify.specs.Walk.Known use k_of
-from Rattle.simplify.specs.Walk.Storing use
-    AlreadyThere, AsLoaded, CopiesSome, CopyLike, Forgets, GivenFor, Lasted, Lasts, StoreLike,
-    Stored, StoredAs, StoredPart, ToStore, WordRow
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use def_Live, def_Shown, is_Makes
+use Rattle.simplify.specs.Lemmas.Walking.Steps.Registering
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling use Agrees-Has
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Matching use word_small
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Matching.Numbers use at_assoc, at_comm
+from Rattle.simplify.specs.Lemmas.Walking.Words.Arming.Bin use Bin-not_nop
+from Rattle.simplify.specs.Lemmas.Walking.Words.Gathered use base_spoken, index_spoken, load_value
+from Rattle.simplify.specs.Rules.Addressing use AddrHas, AddrPremise
+from Rattle.simplify.specs.Rules.Matching use Bitwise
+from Rattle.simplify.specs.Rules.Twins use Copied, Halved, LinkIs, PartsIs, PlaceIs, Twinned, Whole
 from Rattle.simplify.specs.Walk.Table use Finds, Tells
 from Rattle.simplify.specs.Walk.Told use
-    Both, Fixed, Gave, Has, Held, HeldIn, Holding, Knows, Live, Stepped, ToldAt, ValueOf, Valued,
-    WalkOk, Worded, dom_of, expr_word, no_reg, no_word, operand_word, out_of, roles_of, table_of,
-    values_of, widen, word_of
-from Rattle.simplify.specs.Walk.Told.Sides use Reads, Stands
-from Rattle.simplify.specs.Walk.Values use KnownIs
+    Both, Has, HeldIn, Holding, Live, Readable, Speaks, ToldAt, Valued, dom_of, inst_word, no_reg,
+    out_of, table_of, values_of, word_of
+from Rattle.simplify.specs.Walk.Told.Sides use Reads, Stands, StepsBoth, both_of
+from Rattle.simplify.specs.Walk.Values use DefIs
 from Rattle.simplify.types use
-    values-known-Known as Known, walk-memory-Version as Version, walk-state-Dest as Dest,
-    walk-state-Walk as Walk, walk-tables-value_table-Entry as Entry,
-    walk-tables-value_table-Expr as Expr, walk-tables-value_table-Key as Key
-from Rattle.simplify_theory.specs.Blocks use mem_after
-from Rattle.simplify_theory.specs.Uses use All, inputs
-from Rattle.walk_rules.specs.Lemmas.Addresses use Near, sum_of
-from Rattle.walk_rules.specs.Lemmas.Gives use Makes-zext
-from Rattle.walk_rules.specs.Lemmas.Signs use cut-cut
-from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Sound₁, known
-from Rattle.walk_theory.specs.Facts use Fact, Holds, Names, current, loaded
+    walk-lanes-sides-Sides as Sides, walk-memory-twins-Parts as Parts, walk-state-Dest as Dest,
+    walk-state-Walk as Walk, walk-tables-value_table-Key as Key, walk-tables-values-Values as Values
+from Rattle.simplify_theory.specs.Uses use All
+from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On
+from Rattle.walk_rules.specs.Lemmas.Bits use and_is, or_is, xor_is
+from Rattle.walk_rules.specs.Lemmas.Gives use Makes-Bin
+from Rattle.walk_rules.specs.Words use at
+from Rattle.walk_theory.specs.Facts use Fact, Holds, Names, loaded
 from Rattle.walk_theory.specs.Leaves use Under
-use Rattle.walk_theory.specs.Lemmas.Bytes
-from Rattle.walk_theory.specs.Lemmas.Walks use All-split, all_join
-from Rattle.wide_run.specs.Run use AreBytes, Mem, load, refill, store
-from RattleLanguage.Options use only_if as given, ◌>>=◌
-from RattleLemmas.Memory use load_bytes, store_bytes
-from RattleLemmas.Widths use bits, bytes
+from Rattle.walk_theory.specs.Lemmas.Walks use All-split
+from Rattle.wide_run.specs.Run use Floats, Mem, load
+from RattleLemmas.Widths use bytes
 from RattleLemmas.Words use truncate
-from native.Bool use ltb
-from native.List use length
-from std.Bool use Bool, false, true
+from native.Bits use bit_and_self, bit_or_self
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, Option as Std-Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some, some-injective
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- what a load of the stored word gives
--- the word as it stands
-pub loaded_self :
-    (w : Walk) (wd : Width) (o : Operand) → WalkOk w → Live (out_of w) o → AsLoaded w w wd o o
-unfolding Gave-read
-loaded_self w wd o ok live = record {
-  ok = ok;
-  stepped = Stepped-self w;
-  indexes = live;
-  held = λ whole fs sc told pre.
-      Gave-read fs sc w Dest.Fresh no_word (Operand.Imm 0) told omega
-        λ area ρ ρ' ε m under v e. (some-injective _ _ e, tt);
-  has = λ whole fs sc told pre. Has-more sc (widen sc []) (widen-Inside sc []) o pre;
-  same = λ whole fs sc told pre area ρ ρ' ε m under. refl;
-}
+-- ---- words
+whole_lane : (φ : Floats) (op : BinOp)
+    → Whole op
+    → (x y : ℕ) → result φ (LaneOp.Each op) Width.W64 x y ≡ at Size.S64 op x y
+whole_lane φ BinOp.And h x y = and_word φ Width.W64 x y
+whole_lane φ BinOp.Or h x y = Each-or φ Width.W64 x y ∙ sym (or_is Size.S64 x y)
+whole_lane φ BinOp.Xor h x y = Each-xor φ Width.W64 x y ∙ sym (xor_is Size.S64 x y)
+whole_lane φ BinOp.Add h x y = add_word φ x y
+whole_lane φ BinOp.Sub h x y = absurd h
+whole_lane φ BinOp.Mul h x y = absurd h
+whole_lane φ BinOp.MulHigh h x y = absurd h
+whole_lane φ BinOp.Shl h x y = absurd h
+whole_lane φ BinOp.Shr h x y = absurd h
+whole_lane φ BinOp.Sar h x y = absurd h
+whole_lane φ BinOp.Rol h x y = absurd h
+whole_lane φ BinOp.Deposit h x y = absurd h
+whole_lane φ BinOp.Extract h x y = absurd h
+whole_lane φ BinOp.MulHighSigned h x y = absurd h
 
-mod _ (w w₁ w₂ : Walk) (wd : Width) (o : Operand) (src : Reg) (k kl : Known) (r : Operand)
-    (I : HeldIn w w₁ Dest.Fresh o (Operand.Reg src))
-    (known : KnownIs k (values_of w₁) (Operand.Reg src))
-    (sound : Sound₁ (truncate (width wd)) (k_of k) (k_of kl))
-    (V : ValueOf w₁ w₂ Dest.Fresh (Expr.Zext wd src) kl r) where
-  abbrev e₀ : Expr
-  e₀ = Expr.Zext wd src
+at_self : (op : BinOp) → Bitwise op → (x : ℕ) → x < 2 ^ 64 → at Size.S64 op x x ≡ x
+at_self BinOp.And h x small = and_is Size.S64 x x ∙ bit_and_self _ ∙ mod-eq_of_lt small
+at_self BinOp.Or h x small = or_is Size.S64 x x ∙ bit_or_self _ ∙ mod-eq_of_lt small
+at_self BinOp.Add h x small = absurd h
+at_self BinOp.Sub h x small = absurd h
+at_self BinOp.Mul h x small = absurd h
+at_self BinOp.MulHigh h x small = absurd h
+at_self BinOp.Xor h x small = absurd h
+at_self BinOp.Shl h x small = absurd h
+at_self BinOp.Shr h x small = absurd h
+at_self BinOp.Sar h x small = absurd h
+at_self BinOp.Rol h x small = absurd h
+at_self BinOp.Deposit h x small = absurd h
+at_self BinOp.Extract h x small = absurd h
+at_self BinOp.MulHighSigned h x small = absurd h
 
-  abbrev first :
-      (out_of w₂).full ≡ false
-      → (fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w
-      → Has sc o
-      → Gave fs sc w w₁ Dest.Fresh (operand_word o) (Operand.Reg src)
-  first whole fs sc told pre = I.valued.gave (V.valued.stepped.whole whole) fs sc told tt pre
+-- two pairs, joined side by side
+crossed : (op : BinOp)
+    → Bitwise op
+    → (a b c d : ℕ)
+    → at Size.S64 op (at Size.S64 op a c) (at Size.S64 op b d)
+      ≡ at Size.S64 op (at Size.S64 op (at Size.S64 op a b) c) d
+crossed op h a b c d =
+    let s = Size.S64 in
+    sym (at_assoc op h s (at s op a c) b d)
+    ∙ ap (λ (n : ℕ). at s op n d)
+        (at_assoc op h s a c b ∙ ap (at s op a) (at_comm op h s c b) ∙ sym (at_assoc op h s a b c))
 
-  abbrev held₁ : (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
-      → ToldAt fs sc w
-      → Has sc o
-      → Held fs sc w w₁
-  held₁ whole fs sc told pre =
-      held_of fs sc w w₁ (operand_word o) (Operand.Reg src) (first whole fs sc told pre)
-        λ area ρ ρ' ε m under. (operand ρ' o, refl)
+-- ---- what the searches find
+pub Parts-of : (out : Func) (v : Values) (op : BinOp) (d : Reg) (x lhs rhs : Operand)
+    → Whole op
+    → Readable out v
+    → Live out x
+    → DefIs (Inst.Bin op Size.S64 d lhs rhs) out v x
+    → PartsIs out v x (Option.some record { op = op; lhs = lhs; rhs = rhs })
+Parts-of out v op d (Operand.Imm i) lhs rhs h ok live e = absurd (Bin-not_nop e)
+Parts-of out v op d (Operand.Reg x) lhs rhs h ok live e =
+    let inputs = def_Live out v _ (Operand.Reg x) ok live e in
+    (h, inputs.0, inputs.1.0,
+      λ fs sc k has.
+        let shown = def_Shown fs sc out v x (Inst.Bin op Size.S64 d lhs rhs) k has e tt in
+        ((shown.1.0, shown.1.1.0),
+          λ area ρ ρ' ε m under.
+            is_Makes area ρ ρ' ε m x.id d.id _ _ (Makes-Bin op Size.S64 d lhs rhs)
+              (shown.0 area ρ ρ' ε m under)))
 
-  abbrev facts₁ : (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
-      → ToldAt fs sc w
-      → Has sc o
-      → List Fact
-  facts₁ whole fs sc told pre = (first whole fs sc told pre).facts ++ fs
+pub Link-turned : (out : Func) (v : Values) (op : BinOp) (x : Operand) (p : Parts)
+    → Bitwise op
+    → PartsIs out v x (Option.some p)
+    → p.op ≡ op
+    → LinkIs out v op x (Option.some record { op = op; lhs = p.rhs; rhs = p.lhs })
+Link-turned out v op x p h X same = ((rw same at X.0, X.2, X.1,
+      λ fs sc k has.
+        let i = X.3 fs sc k has in
+        ((i.0.1, i.0.0),
+          λ area ρ ρ' ε m under. rw same at (i.1 area ρ ρ' ε m under) ∙ at_comm op h Size.S64 _ _)),
+    refl)
 
-  abbrev scope₁ : (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
-      → ToldAt fs sc w
-      → Has sc o
-      → ℕ
-      → Bool
-  scope₁ whole fs sc told pre = widen sc (first whole fs sc told pre).lines
-
-  worded :
-      (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
-      (pre : Has sc o)
-      → Worded e₀ kl (facts₁ whole fs sc told pre) (scope₁ whole fs sc told pre)
-  worded whole fs sc told pre =
-      let g = first whole fs sc told pre in
-      ((g.result, tt),
-        Bound-Makes (g.facts ++ fs) (Inst.Zext wd no_reg src) 0
-          (λ ρ. truncate (width wd) (ρ src.id)) kl (Makes-zext wd no_reg src)
-          λ area ρ ρ' ε m under. sound (ρ' src.id) (
-            Known-Tells (g.facts ++ fs) (widen sc g.lines) (out_of w₁) (values_of w₁)
-              (Operand.Reg src) k g.told.knows g.result known area ρ ρ' ε m under))
-
-  abbrev second :
-      (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
-      (pre : Has sc o)
-      → Gave
-          (facts₁ whole fs sc told pre)
-          (scope₁ whole fs sc told pre)
-          w₁ w₂ Dest.Fresh
-          (expr_word e₀)
-          r
-  second whole fs sc told pre =
-      V.valued.gave whole (facts₁ whole fs sc told pre) (scope₁ whole fs sc told pre)
-        (first whole fs sc told pre).told tt (worded whole fs sc told pre)
-
-  abbrev held₂ :
-      (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
-      (pre : Has sc o)
-      → Held (facts₁ whole fs sc told pre) (scope₁ whole fs sc told pre) w₁ w₂
-  held₂ whole fs sc told pre =
-      held_of (facts₁ whole fs sc told pre) (scope₁ whole fs sc told pre) w₁ w₂ (expr_word e₀) r
-        (second whole fs sc told pre)
-        λ area ρ ρ' ε m under. (truncate (width wd) (ρ' src.id), zext_value area ρ' m wd no_reg src)
-
-  abbrev both : (whole : (out_of w₂).full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
-      → ToldAt fs sc w
-      → Has sc o
-      → Held fs sc w w₂
-  unfolding held_of
-  both whole fs sc told pre =
-      held_then fs sc w w₁ w₂ whole told (held₁ whole fs sc told pre) I.valued.stepped
-        V.valued.stepped (held₂ whole fs sc told pre)
-
-  -- a zero extension, and the operand that it reads
-  pub loaded_zext : AsLoaded w w₂ wd o r
-  unfolding held_then Gave-then held_of
-  loaded_zext = record {
-    ok = V.valued.ok;
-    stepped = Stepped-then w w₁ w₂ I.valued.stepped V.valued.stepped;
-    indexes = V.valued.indexes;
-    held = both;
-    has = λ whole fs sc told pre.
-        let g = first whole fs sc told pre in
-        Has-more (widen (widen sc g.lines) (second whole fs sc told pre).lines) _
-          (widen_twice sc g.lines (second whole fs sc told pre).lines) r
-          (second whole fs sc told pre).result;
-    same = λ whole fs sc told pre area ρ ρ' ε m u.
-        let g₁ = first whole fs sc told pre in
-        let g₂ = second whole fs sc told pre in
-        let parts = All-split (Holds area ρ ρ' ε m) (g₂.facts ++ g₁.facts) fs u.1 in
-        let ps = All-split (Holds area ρ ρ' ε m) g₂.facts g₁.facts parts.0 in
-        let rest = all_join (Holds area ρ ρ' ε m) g₁.facts fs ps.1 parts.1 in
-        let u₁ : Under (g₁.facts ++ fs) area ρ ρ' ε m = (u.0, rest) in
-        let u₂ : Under (g₂.facts ++ (g₁.facts ++ fs)) area ρ ρ' ε m =
-          (u.0, all_join (Holds area ρ ρ' ε m) g₂.facts (g₁.facts ++ fs) ps.0 rest) in
-        let e₁ : operand ρ' o ≡ ρ' src.id =
-          I.says (V.valued.stepped.whole whole) fs sc told tt pre area ρ ρ' ε m u₁ in
-        let e₂ : operand ρ' r ≡ truncate (width wd) (ρ' src.id) =
-          V.says whole (facts₁ whole fs sc told pre) (scope₁ whole fs sc told pre) g₁.told tt
-            (worded whole fs sc told pre) area ρ ρ' ε m u₂ _ (zext_value area ρ' m wd no_reg src) in
-        rw (e₂, e₁) (cut-cut (width wd) (width wd) (ρ' src.id) omega);
-  }
-
--- what comes before a store: the lines, and that the address stands for the one that the source
--- gives
-pub record Readied (fs : List Fact) (sc : ℕ → Bool) (w w' : Walk) (a b : Addr) : Type 0 where
-  pub gave : Held fs sc w w'
-  pub has : AddrHas (widen sc gave.lines) b
-  pub near : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-      → Under (current w.version.nth ∷ gave.facts ++ fs) area ρ ρ' ε m
-      → Near (sum_of area ρ' b) (sum_of area ρ' a)
-
--- the word as it stands
-pub given_self : (w : Walk) (wd : Width) (src : Operand)
-    → WalkOk w
-    → Live (out_of w) src
-    → GivenFor w w wd src src
-unfolding Gave-read
-given_self w wd src ok live = record {
-  ok = ok;
-  stepped = Stepped-self w;
-  indexes = live;
-  held = λ whole fs sc told has.
-      (Gave-read fs sc w Dest.Fresh no_word (Operand.Imm 0) told omega
-          λ area ρ ρ' ε m under v e. (some-injective _ _ e, tt),
-        Has-more sc (widen sc []) (widen-Inside sc []) src has);
-  same = λ fs sc k has has' area ρ ρ' ε m under. refl;
-}
-
--- the lines of two steps, the second of which reads what the first gave and a number
-two_steps :
-    (fs : List Fact) (sc : ℕ → Bool) (w w₁ w₂ : Walk) (o a r : Operand) (n : ℕ) (f g : Regs → ℕ)
-    → n < 2 ^ 64
-    → (out_of w₂).full ≡ false
-    → ToldAt fs sc w
-    → Has sc o
-    → Valued w w₁ Dest.Fresh (Holding o) (word_of f) a
-    → Valued w₁ w₂ Dest.Fresh (Both a (Operand.Imm n)) (word_of g) r
-    → (h : Held fs sc w w₂) × Has (widen sc h.lines) r
-unfolding held_then Gave-then held_of
-two_steps fs sc w w₁ w₂ o a r n f g small whole told has A B =
-    let whole₁ = B.stepped.whole whole in
-    let G₁ = A.gave whole₁ fs sc told tt has in
-    let H₁ = held_of fs sc w w₁ (word_of f) a G₁ λ area ρ ρ' ε m under. (f ρ', refl) in
-    let G₂ = B.gave whole (H₁.facts ++ fs) (widen sc H₁.lines) H₁.told tt (G₁.result, small) in
-    let H₂ =
-      held_of (H₁.facts ++ fs) (widen sc H₁.lines) w₁ w₂ (word_of g) r G₂
-        λ area ρ ρ' ε m under. (g ρ', refl) in
-    (held_then fs sc w w₁ w₂ whole told H₁ A.stepped B.stepped H₂,
-      Has-more (widen (widen sc H₁.lines) H₂.lines) _ (widen_twice sc H₁.lines H₂.lines) r
-        G₂.result)
-
--- the word that two steps gave, which agrees with src in the width
-pub given_moved : (w w₁ w₂ : Walk) (wd : Width) (src o a r : Operand) (n : ℕ) (f g : Regs → ℕ)
-    → n < 2 ^ 64
-    → Valued w w₁ Dest.Fresh (Holding o) (word_of f) a
-    → Valued w₁ w₂ Dest.Fresh (Both a (Operand.Imm n)) (word_of g) r
-    → ((fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w → Has sc src → Has sc o)
+-- ---- lines
+-- the same lines, with what the facts before them say
+Stands-told :
+    {w w₁ : Walk} {P P' : List Fact → (ℕ → Bool) → Type 0} {rs rs' : List Operand}
+    {S S' : Regs → Mem → Type 0}
+    → Stands w w₁ P rs S
+    → All (Live (out_of w₁)) rs'
+    → ((sc' : ℕ → Bool) → All (Has sc') rs → All (Has sc') rs')
     → ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc (out_of w₂) (values_of w₂)
-        → Has sc src
-        → Has sc r
-        → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
-        → truncate (width wd) (operand ρ' r) ≡ truncate (width wd) (operand ρ' src))
-    → GivenFor w w₂ wd src r
-given_moved w w₁ w₂ wd src o a r n f g small A B pre same = record {
-  ok = B.ok;
-  stepped = Stepped-then w w₁ w₂ A.stepped B.stepped;
-  indexes = B.indexes;
-  held = λ whole fs sc told has.
-      two_steps fs sc w w₁ w₂ o a r n f g small whole told (pre fs sc told has) A B;
-  same = same;
+        → ToldAt fs sc w
+        → P' fs sc
+        → P fs sc
+          × ((area : ℕ) (ρ τ : Regs) (ε : Names) (m : Mem)
+              → Under fs area ρ τ ε m
+              → S τ m
+              → S' τ m))
+    → Stands w w₁ P' rs' S'
+Stands-told E live g f = record {
+  ok = E.ok;
+  stepped = E.stepped;
+  indexes = live;
+  gave = λ whole fs sc told pre.
+      let q = f fs sc told pre in
+      let e = E.gave whole fs sc told q.0 in
+      (e.0, g _ e.1,
+        λ area ρ τ ε m under.
+          q.1 area ρ τ ε m (under.0, (All-split (Holds area ρ τ ε m) e.0.facts fs under.1).1)
+            (e.2 area ρ τ ε m under));
 }
 
--- the same word after all, and the two steps are dead code
-pub given_kept : (w w₁ w₂ : Walk) (wd : Width) (src o a r : Operand) (n : ℕ) (f g : Regs → ℕ)
-    → n < 2 ^ 64
-    → Valued w w₁ Dest.Fresh (Holding o) (word_of f) a
-    → Valued w₁ w₂ Dest.Fresh (Both a (Operand.Imm n)) (word_of g) r
-    → ((fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w → Has sc src → Has sc o)
-    → Live (out_of w) src
-    → GivenFor w w₂ wd src src
-given_kept w w₁ w₂ wd src o a r n f g small A B pre live = record {
-  ok = B.ok;
-  stepped = Stepped-then w w₁ w₂ A.stepped B.stepped;
-  indexes = Live-more (out_of w) (out_of w₂) (omega (A.stepped.regs, B.stepped.regs)) src live;
-  held = λ whole fs sc told has.
-      let h = two_steps fs sc w w₁ w₂ o a r n f g small whole told (pre fs sc told has) A B in
-      (h.0, Has-more sc (widen sc h.0.lines) (widen-Inside sc h.0.lines) src has);
-  same = λ fs sc k has has' area ρ ρ' ε m under. refl;
-}
-
--- the fold, then what stands for the word, and the part of it that is stored
-pub given_ready :
-    (fs : List Fact) (sc : ℕ → Bool) (w w₁ wg : Walk) (width₁ : Width) (a a' : Addr)
-    (src given part : Operand) (A : Folds fs sc w w₁ a a')
-    → GivenFor w₁ wg width₁ src given
-    → StoredPart (out_of wg) (values_of wg) width₁ given part
-    → Stepped w w₁
-    → (out_of wg).full ≡ false
-    → ToldAt fs sc w
-    → Has sc src
-    → (R : Readied fs sc w wg a a') × StoredAs
-        (R.gave.facts ++ fs)
-        (widen sc R.gave.lines)
-        width₁ src part
-unfolding held_then Gave-then
-given_ready fs sc w w₁ wg width₁ a a' src given part A G K s₁ whole told has =
-    let fs₁ = A.gave.facts ++ fs in
-    let sc₁ = widen sc A.gave.lines in
-    let src₁ : Has sc₁ src = Has-more sc sc₁ (widen-Inside sc A.gave.lines) src has in
-    let P = G.held whole fs₁ sc₁ A.gave.told src₁ in
-    let g = P.0 in
-    let H = held_then fs sc w w₁ wg whole told A.gave s₁ G.stepped g in
-    let fs₂ = H.facts ++ fs in
-    let sc₂ = widen sc H.lines in
-    let in₂ : Inside sc₁ sc₂ =
-      λ x t. widen_twice sc A.gave.lines g.lines x (widen-Inside sc₁ g.lines x t) in
-    let src₂ : Has sc₂ src = Has-more sc₁ sc₂ in₂ src src₁ in
-    let given₂ : Has sc₂ given =
-      Has-more (widen sc₁ g.lines) sc₂ (widen_twice sc A.gave.lines g.lines) given P.1 in
-    let S : StoredAs fs₂ sc₂ width₁ given part = K.1 fs₂ sc₂ H.told.knows given₂ in
-    (record {
-      gave = H;
-      has =
-          All-map (Has sc₁) (Has sc₂) (inputs (Inst.Lea no_reg a'))
-            (λ o h. Has-more sc₁ sc₂ in₂ o h) A.has;
-      near = λ area ρ ρ' ε m u.
-          let q₃ = All-split (Holds area ρ ρ' ε m) (g.facts ++ A.gave.facts) fs u.1.1 in
-          let q₂ = All-split (Holds area ρ ρ' ε m) g.facts A.gave.facts q₃.0 in
-          A.near area ρ ρ' ε m
-            (u.0, (u.1.0, all_join (Holds area ρ ρ' ε m) A.gave.facts fs q₂.1 q₃.1));
-    },
-      record {
-        has = S.has;
-        same = λ area ρ ρ' ε m u.
-            S.same area ρ ρ' ε m u ∙ G.same fs₂ sc₂ H.told.knows src₂ given₂ area ρ ρ' ε m u;
-      })
-
--- the bytes of a width hold its bits
-byte_width : (w : Width) → 256 ^ bytes (width w) ≡ 2 ^ bits (width w)
-byte_width Width.W8 = refl
-byte_width Width.W16 = refl
-byte_width Width.W32 = refl
-byte_width Width.W64 = refl
-
--- a store of what a load of the place gives leaves the memory
-store_same : (m m' : Mem) (w : Width) (p v : ℕ)
-    → AreBytes m.at
-    → load m (bytes (width w)) p ≡ some (truncate (width w) v)
-    → store m (bytes (width w)) p v ≡ some m'
-    → m' ≡ m
-store_same m m' w p v small found stored =
-    let n = bytes (width w) in
-    let lies : load_bytes m.at n p ≡ truncate (width w) v = (Bytes.loaded_bytes m n p _ found).1 in
-    let whole : Partly m.at m.at p p 0 n = record {
-      moved = λ x low high. ap m.at omega;
-      others = λ x out. refl;
-    } in
-    let low : v % 256 ^ n ≡ truncate (width w) v % 256 ^ n =
-      rw (byte_width w) (sym (cut-cut (width w) (width w) v omega)) in
-    let same_bytes : store_bytes m.at n p v ≡ m.at =
-      Bytes.same_low m.at n p v (truncate (width w) v) low
-      ∙ rw (← lies) (sym (all_moved m.at m.at p p n small whole)) in
-    (Bytes.stored m m' n p v stored).made ∙ ap (λ b. refill m b m.world) same_bytes
-
--- and so does the line
-store_there : (area : ℕ) (ρ : Regs) (m m' : Mem) (w : Width) (a : Addr) (v : Operand)
-    → AreBytes m.at
-    → load m (bytes (width w)) (address area ρ a) ≡ some (truncate (width w) (operand ρ v))
-    → effect area ρ m (Inst.Store w a v) ≡ some (write m')
-    → m' ≡ m
-unfolding effect
-store_there area ρ m m' w a v small found p =
-    checked (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) refl p
-  where
-    written_is : (n : Mem) → some (write n) ≡ some (write m') → m' ≡ n
-    written_is n r = ap (mem_after n) (sym (some-injective _ _ r))
-
-    by : (o : Option Mem)
-        → store m (bytes (width w)) (address area ρ a) (operand ρ v) ≡ o
-        → (o >>= λ n. some (write n)) ≡ some (write m')
-        → m' ≡ m
-    by none q r = absurd (none-ne-some _ r)
-    by (some n) q r = written_is n r ∙ store_same m n w _ _ small found q
-
-    checked : (t : Bool)
-        → ltb (address area ρ a + bytes (width w)) (2 ^ 64) ≡ t
-        → (given t (address area ρ a) >>= λ x.
-            store m (bytes (width w)) x (operand ρ v) >>= λ n. some (write n))
-          ≡ some (write m')
-        → m' ≡ m
-    checked false u r = absurd (none-ne-some _ r)
-    checked true u r = by (store m (bytes (width w)) (address area ρ a) (operand ρ v)) refl r
-
--- what store leaves where a load of the word gives it already: the fold, the part, and what a load
--- of it gives
-pub Store-Gone :
-    (fs : List Fact) (sc : ℕ → Bool) (w w₁ wz : Walk) (width₁ : Width) (a a' : Addr)
-    (src part word : Operand) (c : Class) (A : Readied fs sc w w₁ a a')
-    → StoredAs (A.gave.facts ++ fs) (widen sc A.gave.lines) width₁ src part
-    → AsLoaded w₁ wz width₁ part word
-    → Stepped w w₁
-    → (out_of wz).full ≡ false
-    → ToldAt fs sc w
-    → Finds
-        (dom_of wz)
-        (table_of wz)
-        (Key.Load width₁ a' c wz.version.nth)
-        wz.block
-        (Std-Option.some word)
-    → AlreadyThere fs sc w wz (StoreLike width₁ a src)
-unfolding held_then Gave-then
-Store-Gone fs sc w w₁ wz width₁ a a' src part word c A S Z s₁ whole told finds =
-    let fs₁ = A.gave.facts ++ fs in
-    let sc₁ = widen sc A.gave.lines in
-    let Zh = Z.held whole fs₁ sc₁ A.gave.told S.has in
-    let Hz = held_then fs sc w w₁ wz whole told A.gave s₁ Z.stepped Zh in
-    let sz = Stepped-then w w₁ wz s₁ Z.stepped in
-    let ver : wz.version.nth ≡ w.version.nth = ap (λ (v : Version). v.nth) sz.fixed.version in
-    let says : Tells (Hz.facts ++ fs) (loaded wz.version.nth word width₁ a') =
-      rw (finds.2, finds.3) at (Hz.told.rows finds.0 finds.1 finds.4) in
+pub Copied-moved : {w w' : Walk} {x r : Operand} → HeldIn w w' Dest.Fresh x r → Copied w w' x r
+unfolding Registering.held_of
+Copied-moved {w} {w'} {x} {r} H =
+    let V = H.valued in
     record {
-      held = Hz;
-      stepped = sz;
-      y = Inst.Store width₁ a' word;
-      alike = (a', word, refl,
-          λ area ρ ρ' ε m u.
-            let q₂ = All-split (Holds area ρ ρ' ε m) Hz.facts fs u.1.1 in
-            let q₁ = All-split (Holds area ρ ρ' ε m) Zh.facts A.gave.facts q₂.0 in
-            let rest = all_join (Holds area ρ ρ' ε m) A.gave.facts fs q₁.1 q₂.1 in
-            (Near-address area ρ' a a' (A.near area ρ ρ' ε m (u.0, (u.1.0, rest))),
-              sym (S.same area ρ ρ' ε m (u.0, rest))
-                ∙ sym (
-                    Z.same whole fs₁ sc₁ A.gave.told S.has area ρ ρ' ε m
-                      (u.0, all_join (Holds area ρ ρ' ε m) Zh.facts fs₁ q₁.0 rest))));
-      there = λ area ρ ρ' ε m m' u e.
-          let lies : load (ε w.version.nth) (bytes (width width₁)) (address area ρ' a')
-              ≡ some (truncate (width width₁) (operand ρ' word)) =
-            rw ver at (says area ρ ρ' ε m (u.0, u.1.1)).1 in
-          store_there area ρ' m m' width₁ a' word u.0.1.0 (rw u.1.0 lies) e;
+      ok = V.ok;
+      stepped = V.stepped;
+      indexes = (V.indexes, tt);
+      gave = λ whole fs sc told pre.
+          let g = V.gave whole fs sc told tt pre.0 in
+          (Registering.held_of fs sc w w' x r g, (g.result, tt),
+            λ area ρ τ ε m under. sym (H.says whole fs sc told tt pre.0 area ρ τ ε m under));
     }
 
--- a copy onto its own source leaves the memory
-copy_there : (area : ℕ) (ρ : Regs) (m m' : Mem) (a : Addr) (n : ℕ) (apart : Bool)
-    → AreBytes m.at
-    → effect area ρ m (Inst.Copy a a n apart) ≡ some (write m')
-    → m' ≡ m
-unfolding effect
-copy_there area ρ m m' a n apart small = checked _
-  where
-    p : ℕ
-    p = address area ρ a
+mod _ (w w₁ : Walk) (x first : Operand) (a : Addr) (place : PlaceIs w x (Option.some a))
+    (V : Valued w w₁ Dest.Fresh
+      (AddrPremise a)
+      (inst_word (Inst.Load Width.W64 no_reg a))
+      first) where
+  told_of : (fs : List Fact) (sc : ℕ → Bool)
+      → ToldAt fs sc w
+      → AddrHas sc a × Tells fs (loaded w.version.nth x Width.W64 a)
+  told_of fs sc told =
+      let f = place.1 in
+      let said : Speaks sc (loaded w.version.nth x Width.W64 a) =
+        rw (f.2, f.3) at (told.spoken f.0 f.1 f.4).0 in
+      ((base_spoken sc a.base λ r n. (said r n).1.0,
+          (index_spoken sc a.index λ r n. (said r n).1.1.0, tt)),
+        rw (f.2, f.3) at (told.rows f.0 f.1 f.4))
 
-    stored : (v : ℕ) (o : Option Mem)
-        → load m n p ≡ some v
-        → store m n p v ≡ o
-        → (o >>= λ k. some (write k)) ≡ some (write m')
-        → m' ≡ m
-    stored v none _ _ r = absurd (none-ne-some _ r)
-    stored v (some k) found q r =
-        let whole : Partly m.at m.at p p 0 n = record {
-          moved = λ x low high. ap m.at omega;
-          others = λ x out. refl;
-        } in
-        let same_bytes : store_bytes m.at n p v ≡ m.at =
-          rw (← (Bytes.loaded_bytes m n p v found).1)
-            (sym (all_moved m.at m.at p p n small whole)) in
-        ap (mem_after k) (sym (some-injective _ _ r))
-        ∙ (Bytes.stored m k n p v q).made
-        ∙ ap (λ b. refill m b m.world) same_bytes
+  -- the load runs, since memory holds the word there
+  ran : (rs : List Operand) (S : Regs → Mem → Type 0)
+      → All (Live (out_of w₁)) rs
+      → ((fs : List Fact) (sc : ℕ → Bool)
+          → ToldAt fs sc w₁
+          → All (Has sc) rs
+            × ((area : ℕ) (ρ τ : Regs) (ε : Names) (m : Mem)
+                → Under fs area ρ τ ε m
+                → Holds area ρ τ ε m (loaded w.version.nth x Width.W64 a)
+                → operand τ x < 2 ^ 64
+                → S τ m))
+      → Stands w w₁ (Reads [ x ]) rs S
+  unfolding held_of
+  ran rs S live then = record {
+    ok = V.ok;
+    stepped = V.stepped;
+    indexes = live;
+    gave = λ whole fs sc told pre.
+        let t = told_of fs sc told in
+        let g = V.gave whole fs sc told tt t.0 in
+        let q = then _ _ g.told in
+        (held_of fs sc w w₁ _ first g λ area ρ ρ' ε m under.
+            let fact = t.1 area ρ ρ' ε m (under.0, under.1.1) in
+            let v = truncate (width Width.W64) (operand ρ' x) in
+            (v,
+              load_value area ρ' m Width.W64 no_reg a v fact.0 (
+                ap (λ (n : Mem). load n (bytes (width Width.W64)) (address area ρ' a)) under.1.0
+                ∙ fact.1)),
+          q.0,
+          λ area ρ τ ε m under.
+            q.1 area ρ τ ε m under
+              (t.1 area ρ τ ε m (under.0, (All-split (Holds area ρ τ ε m) g.facts fs under.1).1))
+              (word_small sc τ m x under.0 pre.0));
+  }
 
-    loaded_as : (o : Option ℕ)
-        → load m n p ≡ o
-        → (o >>= λ v. store m n p v >>= λ k. some (write k)) ≡ some (write m')
-        → m' ≡ m
-    loaded_as none _ r = absurd (none-ne-some _ r)
-    loaded_as (some v) found r = stored v _ found refl r
+  pub Copied-found : (r : Operand)
+      → Finds
+          (dom_of w₁)
+          (table_of w₁)
+          (Key.Load Width.W64 a Class.Float w.version.nth)
+          w₁.block
+          (Option.some r)
+      → Copied w w₁ x r
+  Copied-found r f =
+      ran [ r ] _ (rw f.3 at (V.ok.found f.0 f.1), tt)
+        λ fs sc told.
+          let has : Has sc r = rw f.3 at (told.spoken f.0 f.1 f.4).1 in
+          let says : Tells fs (loaded w.version.nth r Width.W64 a) =
+            rw (f.2, f.3) at (told.rows f.0 f.1 f.4) in
+          ((has, tt),
+            λ area ρ τ ε m under fact small.
+              sym (mod-eq_of_lt (word_small sc τ m r under.0 has))
+              ∙ some-injective _ _ (sym (says area ρ τ ε m under).1 ∙ fact.1)
+              ∙ mod-eq_of_lt small)
 
-    checked : (t : Bool)
-        → (given t n >>= λ _. load m n p >>= λ v. store m n p v >>= λ k. some (write k))
-          ≡ some (write m')
-        → m' ≡ m
-    checked false r = absurd (none-ne-some _ r)
-    checked true r = loaded_as _ refl r
+  pub Copied-after : (w₂ : Walk) (r : Operand) → Copied w₁ w₂ x r → Copied w w₂ x r
+  Copied-after w₂ r C =
+      let E =
+        Stands-next [ x ] [ x ]
+          (ran [] (λ τ m. Unit {0}) tt λ fs sc told. (tt, λ area ρ τ ε m under fact small. tt)) C
+          λ sc pre h. pre in
+      Stands-by E C.indexes (λ fs sc told pre. pre) (λ sc' h. h) λ τ m sound s. s.1
 
--- what copy leaves where both folds give one address
-pub Copy-Gone :
-    (fs : List Fact) (sc : ℕ → Bool) (w w₁ w₂ : Walk) (d s d' s' : Addr) (n : ℕ) (apart : Bool)
-    (a : Folds fs sc w w₁ d d') (b : Folds (a.gave.facts ++ fs) (widen sc a.gave.lines) w₁ w₂ s s')
-    → Stepped w w₁
-    → Stepped w₁ w₂
-    → (out_of w₂).full ≡ false
-    → ToldAt fs sc w
-    → d' ≡ s'
-    → AlreadyThere fs sc w w₂ (CopyLike d s n apart)
-unfolding held_then Gave-then
-Copy-Gone fs sc w w₁ w₂ d s d' s' n apart a b s₁ s₂ whole told same = record {
-  held = held_then fs sc w w₁ w₂ whole told a.gave s₁ s₂ b.gave;
-  stepped = Stepped-then w w₁ w₂ s₁ s₂;
-  y = Inst.Copy d' s' n apart;
-  alike = Copy-like fs sc w w₁ w₂ d s d' s' n apart a b s₁.fixed.version;
-  there = λ area ρ ρ' ε m m' u e. copy_there area ρ' m m' s' n apart u.0.1.0 (rw same at e);
-}
+pub Twinned-copies : {w w₁ w₂ : Walk} (x y r r' : Operand)
+    → Copied w w₁ x r
+    → Copied w₁ w₂ y r'
+    → Twinned w w₂ x y (record { own = r; mate = r' })
+Twinned-copies {w} {w₁} x y r r' C D =
+    let first : Stands w w₁ (Reads [ x, y ]) [ r ] (λ τ m. operand τ r ≡ operand τ x) =
+      Stands-by C C.indexes (λ fs sc told pre. (pre.0, tt)) (λ sc' h. h) λ τ m sound s. s in
+    let E = Stands-next [ x, y ] [ y ] first D λ sc pre h. pre.1 in
+    Stands-by E (E.indexes.1.0, (E.indexes.0, tt)) (λ fs sc told pre. pre)
+      (λ sc' h. (h.1.0, (h.0, tt))) λ τ m sound s. s
 
-pub There-also :
-    (fs : List Fact) (sc : ℕ → Bool) (w w' : Walk) (like like' : List Fact → Inst → Type 0)
-    (S : AlreadyThere fs sc w w' like)
-    → like' (current w.version.nth ∷ S.held.facts ++ fs) S.y
-    → AlreadyThere fs sc w w' like'
-There-also fs sc w w' like like' S alike = record {
-  held = S.held;
-  stepped = S.stepped;
-  y = S.y;
-  alike = alike;
-  there = S.there;
-}
+-- three runs of lines: one over xs, one over ys, and the step over what both left
+three :
+    {w w₁ w₂ w₃ : Walk} {S S' : Regs → Mem → Type 0} (xs ys zs : List Operand) (op : BinOp)
+    (a b r : Sides)
+    → ((sc : ℕ → Bool) → All (Has sc) zs → All (Has sc) xs × All (Has sc) ys)
+    → Stands w w₁ (Reads xs) (both_of a) S
+    → Stands w₁ w₂ (Reads ys) (both_of b) S'
+    → StepsBoth w₂ w₃ (LaneOp.Each op) Width.W64 a b r
+    → Whole op
+    → Stands w w₃ (Reads zs) (both_of r) λ τ m.
+      S τ m
+      × S' τ m
+      × (operand τ r.own ≡ at Size.S64 op (operand τ a.own) (operand τ b.own))
+      × (operand τ r.mate ≡ at Size.S64 op (operand τ a.mate) (operand τ b.mate))
+three {w} {w₁} {S = S} xs ys zs op a b r split A B C h =
+    let first : Stands w w₁ (Reads zs) (both_of a) S =
+      Stands-by A A.indexes (λ fs sc told pre. (split sc pre).0) (λ sc' k. k) λ τ m sound s. s in
+    let two = Stands-next zs ys first B λ sc pre k. (split sc pre).1 in
+    let all =
+      Stands-next zs (both_of a ++ both_of b) two C
+        λ sc pre k. (k.1.1.0, (k.1.1.1.0, (k.0, (k.1.0, tt)))) in
+    Stands-by all C.indexes (λ fs sc told pre. pre) (λ sc' k. (k.0, (k.1.0, tt)))
+      λ τ m sound s. (s.0.0, s.0.1, s.1.0 ∙ whole_lane _ op h _ _, s.1.1 ∙ whole_lane _ op h _ _)
 
--- what the row of a patch owes: rows of lines that came before the store
-abbrev pub RowsLast :
-    Walk
-    → ℕ
-    → ℕ
-    → Width
-    → Addr
-    → Operand
-    → Operand
-    → List Operand
-    → (Regs → Mem → Type 0)
-    → (Entry → Type 0)
-    → Type 0
-RowsLast wh old n wd a r word rs S good =
-    (fs₃ fs₄ : List Fact) (sc₃ sc₄ : ℕ → Bool)
-    → ToldAt fs₃ sc₃ wh
-    → Inside sc₃ sc₄
-    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under fs₄ area ρ ρ' ε m
-        → Under fs₃ area ρ ρ' ε m)
-    → All (Has sc₄) rs
-    → ((area : ℕ) (ρ τ : Regs) (ε : Names) (m : Mem) → Under fs₄ area ρ τ ε m → S τ m)
-    → AddrHas sc₄ a
-    → Has sc₃ word
-    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under (current old ∷ fs₄) area ρ ρ' ε m
-        → truncate (width wd) (operand ρ' word) ≡ truncate (width wd) (operand ρ' r))
-    → (e : Entry) → good e
-    → Lasts fs₄ sc₄ old n (Inst.Store wd a r) e
+pub Twinned-step : (w w₁ w₂ w₃ : Walk) (x y : Operand) (p q : Parts) (a b r : Sides)
+    → PartsIs (out_of w) (values_of w) x (Option.some p)
+    → PartsIs (out_of w) (values_of w) y (Option.some q)
+    → q.op ≡ p.op
+    → Twinned w w₁ p.lhs q.lhs a
+    → Twinned w₁ w₂ p.rhs q.rhs b
+    → StepsBoth w₂ w₃ (LaneOp.Each p.op) Width.W64 a b r
+    → Twinned w w₃ x y r
+Twinned-step w w₁ w₂ w₃ x y p q a b r X Y same A B C =
+    let E =
+      three [ p.lhs, q.lhs ] [ p.rhs, q.rhs ] [ p.lhs, q.lhs, p.rhs, q.rhs ] p.op a b r
+        (λ sc k. ((k.0, (k.1.0, tt)), k.1.1)) A B C X.0 in
+    Stands-told E E.indexes (λ sc' k. k)
+      λ fs sc told pre.
+        let i = X.3 fs sc told.knows pre.0 in
+        let j = Y.3 fs sc told.knows pre.1.0 in
+        ((i.0.0, (j.0.0, (i.0.1, (j.0.1, tt)))),
+          λ area ρ τ ε m under s.
+            (s.2 ∙ ap₂ (at Size.S64 p.op) s.0.0 s.1.0 ∙ sym (i.1 area ρ τ ε m under),
+              s.3 ∙ ap₂ (at Size.S64 p.op) s.0.1 s.1.1 ∙ sym (rw same at (j.1 area ρ τ ε m under))))
 
--- what store leaves: the fold, the part, what a load of it gives, the register that holds it, and
--- the lines and rows of a word that it changes
-pub Store-Stored :
-    (fs : List Fact) (sc : ℕ → Bool) (w w₁ wz wh w₂ p w₃ w₄ w₅ w' : Walk) (width₁ : Width)
-    (a a' : Addr) (src part kept r word : Operand) (rs : List Operand) (S' : Regs → Mem → Type 0)
-    (good : Entry → Type 0) (A : Readied fs sc w w₁ a a')
-    → StoredAs (A.gave.facts ++ fs) (widen sc A.gave.lines) width₁ src part
-    → AsLoaded w₁ wz width₁ part word
-    → ToStore wz width₁ part kept
-    → HeldIn wz wh Dest.Fresh kept r
-    → Stands wh w₂ (Reads [ word ]) rs S'
-    → Stepped w w₁
-    → (out_of w₂).full ≡ false
-    → ToldAt fs sc w
-    → WalkOk w
-    → Fixed w₂ p
-    → out_of p ≡ push_row (out_of w₂) (Inst.Store width₁ a' r)
-    → (out_of w₂).ninsts < length (out_of w₂).insts
-    → values_of p ≡ values_of w₂
-    → table_of p ≡ table_of w₂
-    → roles_of p ≡ roles_of w₂
-    → Forgets p w₃
-    → Lasted w₃ w₄ (CopiesSome w₃ w.version.nth width₁ a')
-    → Lasted w₄ w₅ (WordRow w₄ width₁ a' word)
-    → Lasted w₅ w' good
-    → RowsLast wh w.version.nth w₃.version.nth width₁ a' r word rs S' good
-    → Stored (λ q. Unit {0}) fs sc w w' (StoreLike width₁ a src)
-unfolding held_then Gave-then held_of
-Store-Stored fs sc w w₁ wz wh w₂ p w₃ w₄ w₅ w' width₁ a a' src part kept r word rs S' good A S Z K H
-      E s₁ whole told ok fx eo room ev et er g L₁ L₂ L₃ rows₃ =
-    let wholeh = E.stepped.whole whole in
-    let wholez = H.valued.stepped.whole wholeh in
-    let fs₁ = A.gave.facts ++ fs in
-    let sc₁ = widen sc A.gave.lines in
-    let Zh = Z.held wholez fs₁ sc₁ A.gave.told S.has in
-    let Hz = held_then fs sc w w₁ wz wholez told A.gave s₁ Z.stepped Zh in
-    let sz = Stepped-then w w₁ wz s₁ Z.stepped in
-    let fs₂ = Hz.facts ++ fs in
-    let sc₂ = widen sc Hz.lines in
-    let in₂ : Inside sc₁ sc₂ =
-      λ x t. widen_twice sc A.gave.lines Zh.lines x (widen-Inside sc₁ Zh.lines x t) in
-    let part₂ : Has sc₂ part = Has-more sc₁ sc₂ in₂ part S.has in
-    let K₂ = K.1 fs₂ sc₂ Hz.told part₂ in
-    let G = H.valued.gave wholeh fs₂ sc₂ Hz.told tt K₂.has in
-    let says = H.says wholeh fs₂ sc₂ Hz.told tt K₂.has in
-    let G₂ =
-      held_of fs₂ sc₂ wz wh (operand_word kept) r G λ area ρ ρ' ε m u. (operand ρ' kept, refl) in
-    let Hd = held_then fs sc w wz wh wholeh told Hz sz H.valued.stepped G₂ in
-    let y = Inst.Store width₁ a' r in
-    let fs₃ = Hd.facts ++ fs in
-    let sc₃ = widen sc Hd.lines in
-    let in₃ : Inside sc₂ sc₃ =
-      λ x t. widen_twice sc Hz.lines G.lines x (widen-Inside sc₂ G.lines x t) in
-    let split : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under (current w.version.nth ∷ fs₃) area ρ ρ' ε m
-        → Under (G.facts ++ fs₂) area ρ ρ' ε m
-          × Under (Zh.facts ++ fs₁) area ρ ρ' ε m
-          × Under (current w.version.nth ∷ fs₁) area ρ ρ' ε m
-          × Under fs₂ area ρ ρ' ε m =
-      λ area ρ ρ' ε m u.
-        let q₃ = All-split (Holds area ρ ρ' ε m) (G.facts ++ Hz.facts) fs u.1.1 in
-        let q₂ = All-split (Holds area ρ ρ' ε m) G.facts Hz.facts q₃.0 in
-        let q₁ = All-split (Holds area ρ ρ' ε m) Zh.facts A.gave.facts q₂.1 in
-        let rest₁ = all_join (Holds area ρ ρ' ε m) A.gave.facts fs q₁.1 q₃.1 in
-        let rest₂ = all_join (Holds area ρ ρ' ε m) Hz.facts fs q₂.1 q₃.1 in
-        ((u.0, all_join (Holds area ρ ρ' ε m) G.facts fs₂ q₂.0 rest₂),
-          (u.0, all_join (Holds area ρ ρ' ε m) Zh.facts fs₁ q₁.0 rest₁), (u.0, (u.1.0, rest₁)),
-          (u.0, rest₂)) in
-    let alike : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under (current w.version.nth ∷ fs₃) area ρ ρ' ε m
-        → (address area ρ' a ≡ address area ρ' a')
-          × (truncate (width width₁) (operand ρ' src) ≡ truncate (width width₁) (operand ρ' r)) =
-      λ area ρ ρ' ε m u.
-        let q = split area ρ ρ' ε m u in
-        (Near-address area ρ' a a' (A.near area ρ ρ' ε m q.2),
-          sym (S.same area ρ ρ' ε m (u.0, q.2.1.1))
-            ∙ sym (K₂.same area ρ ρ' ε m q.3)
-            ∙ ap (truncate (width width₁)) (says area ρ ρ' ε m q.0)) in
-    let same_word : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under (current w.version.nth ∷ fs₃) area ρ ρ' ε m
-        → truncate (width width₁) (operand ρ' word) ≡ truncate (width width₁) (operand ρ' r) =
-      λ area ρ ρ' ε m u.
-        let q = split area ρ ρ' ε m u in
-        Z.same wholez fs₁ sc₁ A.gave.told S.has area ρ ρ' ε m q.1
-        ∙ sym (K₂.same area ρ ρ' ε m q.3)
-        ∙ ap (truncate (width width₁)) (says area ρ ρ' ε m q.0) in
-    let has_a : AddrHas sc₃ a' =
-      All-map (Has sc₁) (Has sc₃) (inputs (Inst.Lea no_reg a'))
-        (λ o h. Has-more sc₂ sc₃ in₃ o (Has-more sc₁ sc₂ in₂ o h)) A.has in
-    let Has-word : Has sc₃ word = Has-more sc₂ sc₃ in₃ word (
-      Has-more (widen sc₁ Zh.lines) sc₂ (widen_twice sc A.gave.lines Zh.lines) word
-        (Z.has wholez fs₁ sc₁ A.gave.told S.has)) in
-    let Eg = E.gave whole fs₃ sc₃ Hd.told (Has-word, tt) in
-    let sh = Stepped-then w wz wh sz H.valued.stepped in
-    let Hq = held_then fs sc w wh w₂ whole told Hd sh E.stepped Eg.0 in
-    let fs₄ = Hq.facts ++ fs in
-    let sc₄ = widen sc Hq.lines in
-    let in₄ : Inside sc₃ sc₄ =
-      λ x t. widen_twice sc Hd.lines Eg.0.lines x (widen-Inside sc₃ Eg.0.lines x t) in
-    let split₄ : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under fs₄ area ρ ρ' ε m
-        → All (Holds area ρ ρ' ε m) fs₃ × All (Holds area ρ ρ' ε m) (Eg.0.facts ++ fs₃) =
-      λ area ρ ρ' ε m u.
-        let q = All-split (Holds area ρ ρ' ε m) (Eg.0.facts ++ Hd.facts) fs u.1 in
-        let q₂ = All-split (Holds area ρ ρ' ε m) Eg.0.facts Hd.facts q.0 in
-        let rest = all_join (Holds area ρ ρ' ε m) Hd.facts fs q₂.1 q.1 in
-        (rest, all_join (Holds area ρ ρ' ε m) Eg.0.facts fs₃ q₂.0 rest) in
-    let down : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under fs₄ area ρ ρ' ε m
-        → Under fs₃ area ρ ρ' ε m =
-      λ area ρ ρ' ε m u. (u.0, (split₄ area ρ ρ' ε m u).0) in
-    let upward : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under (current w.version.nth ∷ fs₄) area ρ ρ' ε m
-        → Under (current w.version.nth ∷ fs₃) area ρ ρ' ε m =
-      λ area ρ ρ' ε m u. (u.0, (u.1.0, (down area ρ ρ' ε m (u.0, u.1.1)).1)) in
-    let said : (area : ℕ) (ρ τ : Regs) (ε : Names) (m : Mem) → Under fs₄ area ρ τ ε m → S' τ m =
-      λ area ρ τ ε m u. Eg.2 area ρ τ ε m (u.0, (split₄ area ρ τ ε m u).1) in
-    let told₄ : ToldAt fs₄ sc₄ w₃ = told_forgot fs₄ sc₄ w₂ p w₃ y Hq.told fx eo room ev et g in
-    let has_a₄ : AddrHas sc₄ a' =
-      All-map (Has sc₃) (Has sc₄) (inputs (Inst.Lea no_reg a')) (λ o h. Has-more sc₃ sc₄ in₄ o h)
-        has_a in
-    let word₄ : Has sc₄ word = Has-more sc₃ sc₄ in₄ word Has-word in
-    let same₄ : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-        → Under (current w.version.nth ∷ fs₄) area ρ ρ' ε m
-        → truncate (width width₁) (operand ρ' word) ≡ truncate (width width₁) (operand ρ' r) =
-      λ area ρ ρ' ε m u. same_word area ρ ρ' ε m (upward area ρ ρ' ε m u) in
-    let two =
-      λ (e : Entry). CopiesSome w₃ w.version.nth width₁ a' e ⊎ WordRow w₄ width₁ a' word e in
-    let L₂₃ =
-      Lasted-then w₃ w₄ w₅ (CopiesSome w₃ w.version.nth width₁ a') (WordRow w₄ width₁ a' word) two
-        L₁ L₂ (λ e c. inl c) λ e c. inr c in
-    let L =
-      Lasted-then w₃ w₅ w' two good (λ e. two e ⊎ good e) L₂₃ L₃ (λ e c. inl c) λ e c. inr c in
-    Stored-of fs sc w w₂ p w₃ w' (StoreLike width₁ a src) Hq y (λ e. two e ⊎ good e)
-      (Stepped-then w wh w₂ sh E.stepped) whole ok fx eo room ev et er g refl (λ h. refl)
-      (a', r, refl, λ area ρ ρ' ε m u. alike area ρ ρ' ε m (upward area ρ ρ' ε m u)) L
-      λ i low high. elim (L.added i low high).1 [
-        | inl d ↦ elim d [
-          | inl c ↦
-              Lasts-copied fs₄ sc₄ (out_of w₃) (values_of w₃) (table_of w₃) (dom_of w₃) w₃.block
-                w.version.nth w₃.version.nth width₁ a' r c.0 _ told₄ has_a₄ c.1 c.2
-          | inr c ↦
-              Lasts-word fs₄ sc₄ (out_of w₃) (values_of w₃) w.version.nth w₃.version.nth width₁ a' r
-                word c.1 c.0 _ told₄.knows has_a₄ word₄ (rw L₁.values at c.4) c.5
-                (rw L₁.fixed.version at c.2) c.3 same₄
-        ]
-        | inr c ↦
-            rows₃ fs₃ fs₄ sc₃ sc₄ Hd.told in₄ down
-              (All-map (Has (widen sc₃ Eg.0.lines)) (Has sc₄) rs
-                (λ o h.
-                  Has-more (widen sc₃ Eg.0.lines) sc₄ (widen_twice sc Hd.lines Eg.0.lines) o h)
-                Eg.1)
-              said has_a₄ Has-word same₄ _ c
-      ]
+pub Halved-self : (w w₁ : Walk) (op : BinOp) (x : Operand) (r : Sides)
+    → Bitwise op
+    → Twinned w w₁ x x r
+    → Halved w w₁ op x r
+Halved-self w w₁ op x r h T =
+    Stands-told T T.indexes (λ sc' k. k)
+      λ fs sc told pre. ((pre.0, pre),
+        λ area ρ τ ε m under s.
+          ap₂ (at Size.S64 op) s.0 s.1 ∙ at_self op h _ (word_small sc τ m x under.0 pre.0))
+
+pub Halved-pair : (w w₁ : Walk) (op : BinOp) (x : Operand) (t : Parts) (r : Sides)
+    → PartsIs (out_of w) (values_of w) x (Option.some t)
+    → t.op ≡ op
+    → Twinned w w₁ t.lhs t.rhs r
+    → Halved w w₁ op x r
+Halved-pair w w₁ op x t r X same T =
+    Stands-told T T.indexes (λ sc' k. k)
+      λ fs sc told pre.
+        let i = X.3 fs sc told.knows pre.0 in
+        ((i.0.0, (i.0.1, tt)),
+          λ area ρ τ ε m under s.
+            ap₂ (at Size.S64 op) s.0 s.1 ∙ sym (rw same at (i.1 area ρ τ ε m under)))
+
+pub Halved-more : (w w₁ w₂ w₃ : Walk) (op : BinOp) (x : Operand) (t u : Parts) (a b r : Sides)
+    → Bitwise op
+    → PartsIs (out_of w) (values_of w) x (Option.some t)
+    → PartsIs (out_of w) (values_of w) t.lhs (Option.some u)
+    → t.op ≡ op
+    → u.op ≡ op
+    → Halved w w₁ op u.lhs a
+    → Twinned w₁ w₂ u.rhs t.rhs b
+    → StepsBoth w₂ w₃ (LaneOp.Each op) Width.W64 a b r
+    → Halved w w₃ op x r
+Halved-more w w₁ w₂ w₃ op x t u a b r h X U outer inner A B C =
+    let E =
+      three [ u.lhs ] [ u.rhs, t.rhs ] [ u.lhs, u.rhs, t.rhs ] op a b r (λ sc k. ((k.0, tt), k.1)) A
+        B C (rw outer at X.0) in
+    Stands-told E E.indexes (λ sc' k. k)
+      λ fs sc told pre.
+        let i = X.3 fs sc told.knows pre.0 in
+        let j = U.3 fs sc told.knows i.0.0 in
+        ((j.0.0, (j.0.1, (i.0.1, tt))),
+          λ area ρ τ ε m under s.
+            let left : operand τ t.lhs ≡ at Size.S64 op (operand τ u.lhs) (operand τ u.rhs) =
+              rw inner at (j.1 area ρ τ ε m under) in
+            let top : operand τ x ≡ at Size.S64 op (operand τ t.lhs) (operand τ t.rhs) =
+              rw outer at (i.1 area ρ τ ε m under) in
+            ap₂ (at Size.S64 op) s.2 s.3
+            ∙ crossed op h _ _ _ _
+            ∙ ap₂ (at Size.S64 op) (ap₂ (at Size.S64 op) s.0 s.1.0 ∙ sym left) s.1.1
+            ∙ sym top)
+
+pub Valued-halved :
+    (w w₁ w₂ w₃ w₄ w₅ : Walk) (dest : Dest) (s : Size) (op : BinOp) (a low high word r : Operand)
+    (two : Sides) (mask : ℕ)
+    → Halved w w₁ op a two
+    → Copied w₁ w₂ two.own low
+    → Copied w₂ w₃ two.mate high
+    → Valued w₃ w₄ Dest.Fresh (Both low high) (word_of (On Size.S64 op low high)) word
+    → Valued w₄ w₅ dest (Holding word) (word_of (On s BinOp.And word (Operand.Imm mask))) r
+    → Valued w w₅ dest (Holding a) (word_of (On s BinOp.And a (Operand.Imm mask))) r
+Valued-halved w w₁ w₂ w₃ w₄ w₅ dest s op a low high word r two mask H L R joined masked =
+    let words = Twinned-copies two.own two.mate low high L R in
+    let E = Stands-next [ a ] [ two.own, two.mate ] H words λ sc pre k. k in
+    let lines : Stands w w₃ (Holding a) [ low, high ]
+        (λ τ m. at Size.S64 op (operand τ low) (operand τ high) ≡ operand τ a) =
+      Stands-by E words.indexes (λ fs sc told pre. (pre, tt)) (λ sc' k. (k.0, (k.1.0, tt)))
+        λ τ m sound q. ap₂ (at Size.S64 op) q.1.0 q.1.1 ∙ q.0 in
+    let rest =
+      Valued-use w₃ w₄ w₅ dest (Both low high) (Both low high) (Holding word)
+        (On Size.S64 op low high) (λ n ρ. at s BinOp.And n mask) word r joined masked
+        (λ fs sc told pre. pre) (λ fs sc told pre ls facts has. has)
+        λ fs sc told pre ρ τ agrees n. refl in
+    Stands-into dest _ _ (λ τ m. at s BinOp.And (operand τ a) mask) r lines rest
+      (λ fs fs₁ sc sc₁ pre inside k. (k.0, k.1.0))
+      (λ area τ m q. ap (λ (n : ℕ). some (at s BinOp.And n mask)) q)
+      λ fs sc told pre area ρ ρ' ε m under v e τ agrees.
+        ap (λ (n : ℕ). at s BinOp.And n mask) (Agrees-Has sc ρ' τ a pre agrees)
+        ∙ some-injective _ _ e

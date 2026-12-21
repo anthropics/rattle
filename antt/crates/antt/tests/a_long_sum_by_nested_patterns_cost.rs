@@ -1,81 +1,43 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: three functions between a data type of n constructors and a sum of n units, `Unit ⊎ (Unit ⊎ (… ⊎ ⊥))`. `as-values` sends the i-th constructor to
-//! `inr (inr (… (inl tt)))`, i deep. `make` and `beta` have a clause for every constructor, the i-th on the pattern `inr (inr (… (inl v)))`. (What a front end may generate for
-//! `enum Big { V0, …, V(n-1) }`.)
-//! The clauses compile to a nest of eliminators, and the eliminator at level j has the rest of the sum, n − j nodes, as a parameter.
-//! A step of an eliminator must not cost the size of its parameters: then clause i costs i steps, and all the clauses the square of n, as
-//! the text does.
+//! Cost guard: two functions that match at a type which a recursion over a list computes are compared in steps that grow in a line with the list.
 
-use antt_elab::elab::Phase;
 use antt_elab::session::{Status, check_file};
 
-fn long_sum(n: usize) -> String {
-    let inj = |i: usize, x: &str| format!("{}{x}{}", "inr (".repeat(i), ")".repeat(i));
-    let mut s = String::from(
-        "infixr 2 ◌⊎◌\ninfix 4 ◌≡◌\n\
-         data ◌⊎◌ (A : Type 0) (B : Type 0) : Type 0 where\n  inl : A → A ⊎ B\n  inr : B → A ⊎ B\n\
-         abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0\n◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\
-         abbrev rfl : {A : Type 0} {a : A} → a ≡ a\nrfl {a = a} = λ _. a\n\
-         data Big : Type 0 where\n ",
+fn kernel_steps(mark: &str, line: &str, n: usize) -> u64 {
+    let tag = |name: &str| {
+        format!(
+            "{mark}{name} : (xs : List) → Choice xs → ℕ\n{line}{name} nil c = zero\n{name} (cons x xs) (inl a) = zero\n{name} (cons x xs) (inr c) = suc ({name} xs c)\n\n"
+        )
+    };
+    let all = line.replace('\n', " one other\n");
+    let src = format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata List : Type 0 where\n  nil : List\n  cons : ℕ → List → List\n\n\
+         data Or (A B : Type 0) : Type 0 where\n  inl : A → Or A B\n  inr : B → Or A B\n\n\
+         {mark}Choice : List → Type 0\nChoice nil = ℕ\nChoice (cons x xs) = Or ℕ (Choice xs)\n\n{}{}\
+         abbrev long : ℕ → List\nlong x = {}nil{}\n\n\
+         t : (P : ℕ → Type 0) (x : ℕ) (c : Choice (long x)) → P (one (long x) c) → P (other (long x) c)\n{all}t P x c p = p\n",
+        tag("one"),
+        tag("other"),
+        "cons (suc x) (".repeat(n),
+        ")".repeat(n),
     );
-    for i in 0..n {
-        s += &format!(" V{i}");
-    }
-    s += &format!(
-        " : Big\nabbrev Choice : Type 0\nChoice = {}⊥{}\n",
-        "Unit {0} ⊎ (".repeat(n),
-        ")".repeat(n)
-    );
-    s += "abbrev as-values : Big → Choice\n";
-    for i in 0..n {
-        s += &format!("as-values V{i} = {}\n", inj(i, "inl tt"));
-    }
-    s += "abbrev make : Choice → Big\n";
-    for i in 0..n {
-        s += &format!("make ({}) = V{i}\n", inj(i, "inl v"));
-    }
-    s += &format!("make ({}) = absurd z\n", inj(n, "z"));
-    s += "beta : (c : Choice) → as-values (make c) ≡ c\n";
-    for i in 0..n {
-        s += &format!("beta ({}) = rfl\n", inj(i, "inl v"));
-    }
-    s + &format!("beta ({}) = absurd z\n", inj(n, "z"))
-}
-
-/// Three counts at `n` constructors: the kernel's steps for `make`, the kernel's steps for `beta`, the unifier's steps for `beta`.
-fn steps(n: usize) -> [u64; 3] {
     antt_terms::with_large_stack(move |_| {
-        let c = check_file(&long_sum(n), antt_terms::StackBudget::UNLIMITED);
-        let of = |name: &str| {
-            let d = (c.decls.iter().find(|d| d.name == name))
-                .unwrap_or_else(|| panic!("the checked text has no declaration `{name}`"));
-            assert_eq!(d.status, Status::Admitted, "`{name}`: {:?}", d.errors);
-            d.steps
-        };
-        let unification = (Phase::ALL.iter().position(|p| *p == Phase::Unification))
-            .expect("Phase::ALL holds Unification");
-        let (make, beta) = (of("make"), of("beta"));
-        [make.kernel, beta.kernel, beta.phases.0[unification]]
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        let d = c.decls.iter().find(|d| d.name == "t").expect("t");
+        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
+        d.steps.kernel
     })
 }
 
-/// Tables are weighed from time to time, at the cost of whatever is being done then.
-const WEIGHING: u64 = 5_000;
-
 #[test]
-fn the_steps_grow_no_faster_than_the_text() {
-    let (small, large) = (steps(32), steps(128));
-    let what = [
-        "the kernel's steps for `make`",
-        "the kernel's steps for `beta`",
-        "the unifier's steps for `beta`",
-    ];
-    for ((what, small), large) in what.iter().zip(small).zip(large) {
+fn two_matches_at_a_computed_type_are_compared_in_a_line_with_the_list() {
+    for (mark, line) in [("abbrev ", ""), ("", "unfolding Choice\n")] {
+        let (short, long) = (kernel_steps(mark, line, 100), kernel_steps(mark, line, 400));
         assert!(
-            10 * large <= 176 * small + 10 * WEIGHING,
-            "{what}: {small} at 32 constructors, {large} at 128: more than 17.6 times as many. The steps follow the square of n, as the text does. Does a step of an eliminator evaluate its parameters? See `Ev::waiting_argument` in crates/antt-terms/src/eval.rs"
+            long < 5 * short,
+            "kernel steps with `{mark}Choice`: {short} at 100 elements, {long} at 400; they should grow in a line"
         );
     }
 }

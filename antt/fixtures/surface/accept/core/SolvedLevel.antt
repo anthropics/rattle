@@ -1,17 +1,29 @@
 -- expect: accept
+-- nf: test1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An omitted level argument is a level metavariable, solved only when some comparison forces it
--- (s5 §5.5; principle 1: forced solutions only, never a default). Here one does: checking the
--- written type argument `ℕ` against `Type ?ℓ` compares `Type 0` with `Type ?ℓ`, which solves
--- ?ℓ := 0 (s5 §5.9), and the zonked `id {0} ℕ (suc zero)` is admitted by the kernel. (Before the
--- unification core this file lived under reject/ as UnsolvedLevel, pinning the reporting path.)
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- A solved PATH-valued function implicit applied to an abstraction, read back folded into a
+-- `let`'s type: zonking `?f q (λ j. q j) 0` with `?f := λ h i. h @ i` leaves
+-- `(⟨j⟩ q @ j) @ 0`, an extension application of an abstraction, which the kernel does not
+-- infer — so the zonk reduces it, one abstraction per dimension (elab/termmap.rs; the companion
+-- of SolvedFunctionImplicitAppliedToLambda for the cubical eliminations).
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev id {ℓ} : (A : Type ℓ) → A → A
-id A x = x
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev two : ℕ
-two = id ℕ (suc zero)
+data P (b : Bool) : Type 0 where
+  mk : P b
+
+abbrev K : {f : Path Bool true false → 𝕀 → Bool} → ((h : Path Bool true false) (i : 𝕀) → P (f h i)) → (q : Path Bool true false) → P (f (λ j. q j) 0)
+K g q = g (λ j. q j) 0
+
+abbrev arg : (h : Path Bool true false) (i : 𝕀) → P (h i)
+arg h i = mk
+
+abbrev test : (q : Path Bool true false) → Bool
+test q = let v = K arg q in true
+
+abbrev test1 : Bool
+test1 = true

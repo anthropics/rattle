@@ -1,231 +1,348 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lanes in memory: where they are, and loading them.
+-- Folds with a total of 128 bits, which the destination keeps.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Is, Placement, ◌▹◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, set_register, wrap
-from Rattle.x64_refinement.specs.Convention use bytes_from
-from Rattle.x64_refinement.specs.Instructions use
-    Add, Alu, Mem, Mov, Rcx, Rdi, Reg, Register, Rsi, ShiftImm, Shl
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use index_at, lane_repr, log_size
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use LanePointer, Loads
+from Rattle.assembler.specs.Machine use Core
+from Rattle.x64_refinement.specs.Instructions use Rax, Rdx
+from Rattle.x64_refinement.specs.Internal.Codegen use operand_repr
+from Rattle.x64_refinement.specs.Internal.Frame use an_int, is_signed_long, local_ty
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use lanes_depth
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use FoldPairs, keeps_kind
+from Rattle.x64_refinement.specs.Internal.Long use is_long_operand
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, DescribedIn, Heap, PublicIn, assuming, go, no_reserves, readable_is_low,
-    the_context, the_declarations
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use giving, if_found
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Branches use run_if_active
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Bytes use run_load_bytes
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Choosing use typed_lane
+    Activation, Aim, At, Heap, PublicIn, Shared, assuming, frame_base, the_context
+from Rattle.x64_refinement.specs.Lemmas.Changes use IsInside, with_scratch
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use giving, no_action
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Building use
+    AreOwn, GoesOn, finishing_own
 from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Fetching use
-    AtLane, Yields, no_lanes_yet, run_fetch, with_fewer
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use
-    lane_read, run_lane_of, run_load_lane_number
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Shapes use later_is_higher
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use
-    VectorType, log_is_small, size_bounds
-from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_scalar
-from Rattle.x64_refinement.specs.Lemmas.Places.Accesses use after_load
-from Rattle.x64_refinement.specs.Lemmas.Places.Laws use holds_of_decode
-from RattleDenotation.Context use as_pointer, gives, performs, type_layout
-from RattleDenotation.Denotation use run_action
-from RattleDenotation.Expressions use Locals, read
-from RattleDenotation.Operations use on_memory
-from RattleDenotation.Vectors use is_active, lane_pointer, read_lane_as
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.MemoryOp use load
+    AtLane, Grows, no_lanes_yet, run_fetch, with_fewer
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Kinds use IsInt, int_result_type
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Looping use
+    Counts, depth_order, run_each_lane, run_start_lanes
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use Seen, lanes_seen
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Totals use
+    from_here, none_left, reads_lane
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use is_held, size_bounds
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Words use
+    guarded, guarded_word, guards, has_guarded, word_at_depth
+from Rattle.x64_refinement.specs.Lemmas.Invariant use
+    CanHold, IsFrame, Kept, Ready, Scope, kept, without
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Operands use
+    long_operand, run_load_long, run_store_long
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Rvalues use run_long_binary
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use InPair, long_in_pair
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long
+from Rattle.x64_refinement.specs.Lemmas.Values use own_layout
+from RattleDenotation.Context use Context, concrete, has_type, type_layout
+from RattleDenotation.Denotation use Flow, finish_with, normally, run_action
+from RattleDenotation.Expressions use Locals, gives_in, read, update
+from RattleDenotation.Vectors use fold_from
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Operators use binary_mode, binary_value
 from RattleLanguage.Options use bind
 from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Local, Mask, Operand, Ty, non_null, raw_pointer
+from RattleLanguage.Syntax use
+    BinaryOp, IntTy, Local, Mode, Operand, Ty, any_nan, copy, local_types, u64
 from RattleLanguage.Types use scalar
-from RattleLanguage.Value use Pointer, Value, ptr
+from RattleLanguage.Value use Provenance, Value, fits, int
+from RattleLists.Elements use at_below
 from RattleMachine.Thread use Computation
+from RattleTables.Proofs.Lists use value_in
 from RattleTrees.Tree use ◌>>=◌
-from std.Bool use Bool, cond, false, true
+from native.Bool use eqb, leb, ltb
+from native.List use drop
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pointer_found :
-    (value : Value) (pointer : Pointer) → as_pointer value ≡ some pointer → value ≡ ptr pointer
-pointer_found (ptr _) _ found = cc only found
-pointer_found _ _ never = absurd (cc only never)
+total_type : (operator : BinaryOp) (ty : IntTy) (n : ℤ) (values : List Value) (total : Value)
+    → keeps_kind operator (an_int u64) ≡ true
+    → fold_from operator (int ty n) values ≡ some total
+    → IsInt ty total
+total_type _ _ n [] _ _ found = (n, cc only found)
+total_type operator ty n (first ∷ rest) total keeps found =
+    let (more, applies, later) = bind_found (binary_value operator (int ty n) first) _ found in
+    let (next, same) = int_result_type operator ty n first more keeps applies in
+    total_type operator ty next rest total keeps (rw (← same) at later)
 
-pub lane_layout :
-    {linked : Linked} {this : Activation linked} {local : Local} (it : VectorType this local)
-    → type_layout (the_context this) it.lane ≡ some it.layout
-lane_layout {this} it = by_type it.lane it.is_laid_out.has_lane
+has_same_type : (context : Context) (ty : Ty) (signed : Bool) (old new : ℤ)
+    → has_type context (int (long signed) old) ty ≡ true
+    → fits (long signed) new ≡ true
+    → has_type context (int (long signed) new) ty ≡ true
+has_same_type context ty signed old new is_typed does_fit =
+    let value = int (long signed) old in
+    let (bytes, found) =
+      value_in (bind (type_layout context ty) λ (it : Layout). it.encode 0 value) is_typed in
+    let (layout, has_layout, encodes) = bind_found (type_layout context ty) _ found in
+    let (own, is_own, is_laid_out) =
+      bind_found (concrete context ty) (layout_of context.declarations) has_layout in
+    let (_, _, _, _, which) =
+      own_layout context.declarations own layout 0 value bytes is_laid_out encodes in
+    let is_long : concrete context ty ≡ some (scalar (Ty.int (long signed))) = elim which [
+      | inl same ↦ is_own ∙ ap some (sym same)
+      | inr pointers ↦ absurd (cc only pointers.0)
+    ] in
+    by_sign signed is_long does_fit
   where
-    by_type : (ty : Ty)
-        → layout_of (the_declarations this) (scalar ty) ≡ some it.layout
-        → type_layout (the_context this) ty ≡ some it.layout
-    by_type Ty.unit found = found
-    by_type Ty.bool found = found
-    by_type (Ty.int _) found = found
-    by_type (Ty.float _) found = found
-    by_type (Ty.maybe_nan _) found = found
-    by_type raw_pointer found = found
-    by_type non_null found = found
-    by_type _ never = absurd (cc only never)
+    by_sign : (it : Bool)
+        → concrete context ty ≡ some (scalar (Ty.int (long it)))
+        → fits (long it) new ≡ true
+        → has_type context (int (long it) new) ty ≡ true
+    by_sign true is_long is_inside = rw (is_long, is_inside)
+    by_sign false is_long is_inside = rw (is_long, is_inside)
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {loop lane : ℕ}
-    {local : Local} (it : VectorType this local) (here : AtLane aim scope locals loop it.count lane)
-    (ready : Ready scope scope.bottom locals h.shared (kept s)) (destination : Ty) (nans : ℕ) where
-  pub run_lane_pointer : (stores is_scattered : Bool) (source : Operand) (pointer : Pointer)
-      → LanePointer this.plan loop
-          (cond stores Rdi Rsi)
-          is_scattered source
-          (lane_repr this.plan local)
-          at from to
-      → lane_pointer
-          (the_context this)
-          locals destination nans is_scattered source it.count lane it.layout.size
-        ≡ some pointer
-      → ((t : Core)
-          → Ready scope scope.bottom locals h.shared (kept t)
-          → t.register (cond stores Rdi Rsi) ≡ wrap pointer.address
-          → PublicIn this h.shared pointer.provenance
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_lane_pointer stores true source pointer code found rest =
-      let (value, is_read, is_pointer) =
-        bind_found (lane_read this locals it.count lane source) as_pointer found in
-      let same = pointer_found value pointer is_pointer in
-      run_fetch at _ here (no_lanes_yet here) ready source value code.first is_read
-        λ later t _ has still is_fetched.
-          run_load_scalar at to still _ _ (ptr pointer) code.rest (is_fetched ∙ ap some same)
-            λ word represents.
-              let is_word : word ≡ wrap pointer.address = omega only (represents.0, represents.1) in
-              let Goes = λ (b : Bool).
-                ((u : Core)
-                  → Ready scope scope.bottom locals h.shared (kept u)
-                  → u.register (cond b Rdi Rsi) ≡ wrap pointer.address
-                  → PublicIn this h.shared pointer.provenance
-                  → At aim tree h to u)
-                → At aim tree h to (set_register (cond b Rdi Rsi) word t) in
-              (elim stores as Goes [
-                | true ↦ λ next. next _ (with_fewer has.grows still) is_word represents.2
-                | false ↦ λ next. next _ (with_fewer has.grows still) is_word represents.2
-              ])
-                rest
-  run_lane_pointer stores false source pointer code found rest =
-      let (first, is_first, is_moved) =
-        bind_found (bind (read (the_context this) locals source) as_pointer) _ found in
-      let (value, is_read, is_pointer) =
-        bind_found (read (the_context this) locals source) as_pointer is_first in
-      let log = log_size (lane_repr this.plan local) in
-      let is_log : log % 64 ≡ log = omega only (log_is_small (lane_repr this.plan local)) in
-      let is_offset : wrap (lane * 2 ^ (log % 64)) ≡ lane * it.layout.size =
-        rw (is_log, ← it.has_size)
-          (omega only
-            (it.is_small, later_is_higher lane it.count it.layout.size here.is_inside.0)) in
-      let moved : (pointer.address ≡ first.address + lane * it.layout.size)
-          × (pointer.provenance ≡ first.provenance) =
-        (cc only is_moved, cc only is_moved) in
-      run_load_scalar at _ ready _ source (ptr first) code.first
-        (is_read ∙ ap some (pointer_found value first is_pointer))
-        λ word represents.
-          adds_offset stores word _ code.rest (rw (is_offset, moved.0) (omega only represents.1))
-            λ t still is_at. rest t still is_at (rw moved.1 represents.2)
-    where
-      adds_offset : (b : Bool) (word middle : ℕ)
-          → let (r, log) : Register × ℕ = (cond b Rdi Rsi, log_size (lane_repr this.plan local)) in
-            (Is (Mov Rcx (Mem (index_at loop)))
-                ▹ Is (ShiftImm Shl Rcx log)
-                ▹ Is (Alu Add r (Reg Rcx)))
-              at middle to
-            → wrap (word + wrap (lane * 2 ^ (log % 64)) + 0) ≡ wrap pointer.address
-            → ((t : Core)
-                → Ready scope scope.bottom locals h.shared (kept t)
-                → t.register r ≡ wrap pointer.address
-                → At aim tree h to t)
-            → At aim tree h middle (set_register r word s)
-      adds_offset true _ _ adds is_sum next =
-          run_load_lane_number at _ ready loop lane Rcx adds.first here.has_lane
-            (go adds.rest.first tt tt refl (go adds.rest.rest tt tt refl (next _ ready is_sum)))
-      adds_offset false _ _ adds is_sum next =
-          run_load_lane_number at _ ready loop lane Rcx adds.first here.has_lane
-            (go adds.rest.first tt tt refl (go adds.rest.rest tt tt refl (next _ ready is_sum)))
+pair_fits : (Public : Provenance → Type 0) (low high : ℕ) (signed : Bool) (n : ℤ)
+    → InPair Public low high (int (long signed) n)
+    → fits (long signed) n ≡ true
+pair_fits _ _ _ true _ in_pair = in_pair.0
+pair_fits _ _ _ false _ in_pair = in_pair.0
 
-pub loads_yield :
-    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (locals : Locals) (loop lane from to : ℕ) {local : Local} (it : VectorType this local)
-    (destination : Ty) (nans : ℕ) (is_scattered : Bool) (mask : Mask) (pointer fallback : Operand)
-    → AtLane aim scope locals loop it.count lane
-    → Loads this.plan loop is_scattered mask pointer fallback (lane_repr this.plan local) at from to
-    → Yields aim scope locals from to (
-        bind (is_active (the_context this) locals destination nans mask it.count lane) λ active.
-          bind
-            (read_lane_as (the_context this) locals destination nans it.lane fallback it.count lane)
-            λ other. bind (type_layout (the_context this) it.lane) λ layout.
-              bind
-                (lane_pointer
-                  (the_context this)
-                  locals destination nans is_scattered pointer it.count lane layout.size)
-                λ address.
-                  cond active
-                    (performs (on_memory (load address layout.size layout.align)) layout.decode)
-                    (gives other))
-loads_yield at {this} aim scope locals loop lane from to {local} it destination nans is_scattered
-      mask pointer fallback here code h s next ready rest =
-    let context = the_context this in
-    let size = it.layout.size in
-    if_found next (is_active context locals destination nans mask it.count lane) _ λ active is_it.
-      if_found next (read_lane_as context locals destination nans it.lane fallback it.count lane) _
-        λ other is_other. rw (lane_layout it) (
-          if_found next
-            (lane_pointer context locals destination nans is_scattered pointer it.count lane size) _
-            λ address is_address. by_mask active other address is_it is_other is_address)
-  where
-    by_mask : (active : Bool) (other : Value) (address : Pointer)
-        → is_active (the_context this) locals destination nans mask it.count lane ≡ some active
-        → read_lane_as (the_context this) locals destination nans it.lane fallback it.count lane
-          ≡ some other
-        → lane_pointer
-            (the_context this)
-            locals destination nans is_scattered pointer it.count lane it.layout.size
-          ≡ some address
-        → At aim
-            (run_action (
-                cond active
-                  (performs
-                    (on_memory (load address it.layout.size it.layout.align))
-                    it.layout.decode)
-                  (gives other))
-              >>= next)
-            h from s
-    by_mask false other _ is_it is_other _ = giving next other (
-        run_if_active at to here ready destination nans mask _ _ false code is_it
-          λ t still start end way rejoins.
-            run_lane_of at end still loop it.count lane fallback other way here.has_lane
-              (typed_lane this locals it.count lane destination nans it.lane fallback other
-                is_other)
-              λ u near holds. rejoins _ h u (rest other h u (rw near.keeps still) λ _ _. holds))
-    by_mask true _ address is_it _ is_address =
-        run_if_active at to here ready destination nans mask _ _ true code is_it
-          λ t still start end way rejoins.
-            run_lane_pointer at _ it here still destination nans false is_scattered pointer address
-              way.first is_address
-              λ u now is_at is_public. assuming λ well_formed _.
-                after_load h u now.frame well_formed address is_public it.layout.size
-                  it.layout.align next it.layout.decode
-                  λ loaded value touched decodes _ _ can_read stands.
-                    let after : Heap = record h { touched = touched; reserves = no_reserves } in
-                    let place = wrap address.address in
-                    let (holds, has_size) =
-                      holds_of_decode (the_declarations this) this.host.is_linked.is_for_x86
-                        (DescribedIn this h.shared.tables) h.shared.memory (scalar it.lane)
-                        it.layout loaded value (bytes_from place u.bytes) it.is_laid_out.has_lane
-                        decodes stands in
-                    run_load_bytes at {h = after} end {s = u} place (lane_repr this.plan local)
-                      value way.rest (is_at,
-                        omega only (
-                          readable_is_low this after well_formed place it.layout.size can_read
-                            (omega only (size_bounds it))))
-                      (rw (← it.has_size) can_read) (omega only (has_size, it.has_size)) holds
-                      λ last near in_registers.
-                        rejoins _ after last
-                          (rest value after last (rw near.keeps now) λ _ _. in_registers)
+giving_int :
+    {linked : Linked} {this : Activation linked} {aim : Aim this} {h : Heap} {pc : ℕ} {s : Core}
+    (next : Value → Computation) (mode : Mode) (ty : IntTy) (n : ℤ)
+    → At aim (next (int ty n)) h pc s
+    → At aim (run_action (gives_in mode (int ty n)) >>= next) h pc s
+giving_int next any_nan _ _ _ = no_action next
+giving_int next _ ty n rest = giving next (int ty n) rest
+
+ready_with :
+    {linked : Linked} {this : Activation linked} {scope : Scope this} {few more : Locals}
+    {shared : Shared} {k : Kept}
+    → Ready scope scope.bottom few shared k
+    → IsFrame scope more shared k.bytes
+    → Ready scope scope.bottom more shared k
+ready_with ready frame = record {
+  frame = frame;
+  has_rsp = ready.has_rsp;
+  has_rbp = ready.has_rbp;
+  keeps_others = ready.keeps_others;
+}
+
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (locals : Locals) (lends : this.lends ≡ true) (are_own : AreOwn this locals)
+    (is_running : IsInside this aim.frames) (target : Local) {source : Local}
+    (seen : Seen this locals source) (rest : Flow → Computation) (from to : ℕ) (h : Heap) (s : Core)
+    (ready : Ready scope scope.bottom locals h.shared (kept s)) (goes_on : GoesOn aim scope to rest)
+    (operator : BinaryOp) (start : Operand)
+    (code : FoldPairs this.plan scope.depth target operator start (copy source) at from to) where
+  mod _ (signed : Bool) (last : ℤ) (can_hold : CanHold this target (int (long signed) last))
+      (now_own : AreOwn this (update locals target (int (long signed) last))) where
+    abbrev with_total : ℤ → Locals
+    with_total n = update locals target (int (long signed) n)
+
+    abbrev tree : Computation
+    tree = rest (normally (with_total last))
+
+    record HasTotal (lane : ℕ) (left : Computation) (now : Heap) (bytes : ℕ → ℕ) : Type 0 where
+      same_tree : left ≡ tree
+      same_heap : now ≡ h
+      total : ℤ
+      frame : IsFrame scope (with_total total) h.shared bytes
+      folds :
+          fold_from operator (int (long signed) total) (drop lane (lanes_seen seen))
+          ≡ some (int (long signed) last)
+
+    holds_any : (n : ℤ) → fits (long signed) n ≡ true → CanHold this target (int (long signed) n)
+    holds_any n does_fit = record {
+      exists = can_hold.exists;
+      is_typed =
+          has_same_type (the_context this) (local_ty this.plan target) signed last n
+            can_hold.is_typed does_fit;
+      is_own = can_hold.is_own;
+    }
+
+    is_other : eqb source target ≡ false
+    is_other =
+        by_test (eqb source target)
+          (λ same.
+            let is_target : source ≡ target = grind_qf only same in
+            let held =
+              is_held seen.type (int (long signed) last) (rw is_target can_hold.is_typed) in
+            absurd (cc only held.is_vector))
+          λ differs. differs
+
+    abbrev still_seen : (n : ℤ) → Seen this (with_total n) source
+    still_seen _ = record {
+      type = seen.type;
+      whole = seen.whole;
+      is_read = rw is_other seen.is_read;
+      held = seen.held;
+    }
+
+    has_more : (n : ℤ) → Grows (without locals target) (with_total n)
+    has_more _ local value is_set = grind_qf only is_set
+
+    stay_own : (n : ℤ) → AreOwn this (with_total n)
+    stay_own _ local value is_set =
+        by_test (eqb local target) (λ same. now_own local (int (long signed) last) (rw same))
+          λ differs. are_own local value (rw differs at is_set)
+
+    folds_from : (first : ℤ)
+        → read (the_context this) locals start ≡ some (int (long signed) first)
+        → fold_from operator (int (long signed) first) (lanes_seen seen)
+          ≡ some (int (long signed) last)
+        → At aim tree h from s
+    folds_from first is_first is_total = assuming λ well_formed _.
+        let (keeps, is_long) = code.code.fact in
+        let steps = code.code.code in
+        let it = seen.type in
+        let values = lanes_seen seen in
+        let depth = lanes_depth scope.depth in
+        let order = depth_order scope.depth in
+        run_start_lanes at _ ready source it steps.first λ t still counts has_depth.
+          let has_room : (scope.depth ≤ depth) × (depth ≤ this.plan.greatest_depth) =
+            omega only (order, has_depth) in
+          let same_counts =
+            λ (lane : ℕ) (base : Core) (others : Locals)
+                (before : Ready scope scope.bottom others h.shared (kept base)) (more : Locals)
+                (after : Kept)
+                (inner : Ready (guarded scope depth h.shared base.bytes) scope.bottom more h.shared
+                  after)
+                (old : Counts this scope.depth it.count lane base.bytes).
+              let kept_it = has_guarded depth has_room before inner in
+              let same_word : (own : ℕ)
+                  → (scope.depth + 8 ≤ own) × (own ≤ depth)
+                  → word_at_depth this own after.bytes ≡ word_at_depth this own base.bytes =
+                λ own inside. load_cong 8 _ _ _ _ λ i early. ap (◌% 256) (
+                  kept_it.keeps _
+                    (omega only (inside, early, has_room, scope.places.is_ordered))) in
+              let new : Counts this scope.depth it.count lane after.bytes = record {
+                has_count = same_word _ (omega only order) ∙ old.has_count;
+                has_lane = same_word _ (omega only order) ∙ old.has_lane;
+              } in
+              new in
+          let entered = guards depth has_room still in
+          run_load_long at _ entered Rax Rdx start _ first steps.rest.first (refl, refl) is_first
+            λ _ facts.
+              run_store_long at _ entered target _ steps.rest.rest.first (holds_any first facts.0)
+                (long_in_pair (PublicIn this h.shared) _ _ signed first facts.0 (refl, refl))
+                λ _ stored.
+                  let began = (has_guarded depth has_room still stored).ready in
+                  run_each_lane at aim scope (without locals target) it.count HasTotal has_depth
+                    (size_bounds it).2
+                    (λ _ _ _ _ new wrote old. record {
+                      same_tree = old.same_tree;
+                      same_heap = old.same_heap;
+                      total = old.total;
+                      frame = with_scratch old.frame well_formed new λ a.
+                          let slot = frame_base this - depth in
+                          by_test (leb slot a && ltb a (slot + 8))
+                            (λ inside. inr (inr
+                                (grind_qf only (inside, order, has_room, scope.places.is_ordered))))
+                            λ outside. inl (wrote.keeps a (grind_qf only outside));
+                      folds = old.folds;
+                    })
+                    to
+                    (λ _ _ u (is_ready, _, whole).
+                      let is_all : fold_from operator (int (long signed) whole.total) []
+                          ≡ some (int (long signed) last) =
+                        rw (← seen.held.is_counted, none_left values) at whole.folds in
+                      let same : whole.total ≡ last = cc only is_all in
+                      rw (whole.same_tree, whole.same_heap)
+                        (goes_on _ h u
+                          (ready_with (rw whole.same_heap at is_ready) (
+                            subst (λ n. IsFrame scope (with_total n) h.shared u.bytes) same
+                              whole.frame))
+                          now_own))
+                    _ _ steps.rest.rest.rest
+                    (λ _ end turn lane _ _ u is_inside (is_ready, counted, so_far) next.
+                      let n = so_far.total in
+                      let base = ready_with (rw so_far.same_heap at is_ready) so_far.frame in
+                      let (value, is_there) =
+                        at_below values lane (omega only (is_inside, seen.held.is_counted)) in
+                      let (more, applies, later) =
+                        bind_found (binary_value operator (int (long signed) n) value) _
+                          (rw (from_here values lane is_there) at so_far.folds) in
+                      let (sum, is_sum) =
+                        int_result_type operator (long signed) n value more keeps applies in
+                      let inside = guarded scope depth h.shared u.bytes in
+                      let here : AtLane aim inside (with_total n) scope.depth it.count lane =
+                        record {
+                          lends = lends;
+                          are_own = stay_own n;
+                          has_lane =
+                              rw (← counted.has_lane)
+                                (guarded_word depth has_room base depth (omega only order));
+                          is_inside = (is_inside, (size_bounds it).2);
+                          is_running = is_running;
+                        } in
+                      rw (so_far.same_tree, so_far.same_heap)
+                        (run_fetch at _ here (no_lanes_yet here) (guards depth has_room base)
+                          (copy source) value turn.first
+                          (reads_lane (still_seen n) lane value is_there)
+                          λ lent v _ has now is_fetched.
+                            let is_read = has.grows target (int (long signed) n) (grind_qf only) in
+                            let (own, is_own) =
+                              long_operand now.frame (copy target) _ is_read is_long in
+                            run_long_binary at _ _ now _ own more (copy target)
+                              (is_read ∙ ap some is_own)
+                              (λ w added in_pair.
+                                let is_pair = rw (← is_sum) at in_pair in
+                                run_store_long at end added target (int (long signed) sum)
+                                  turn.rest.rest
+                                  (holds_any sum
+                                    (pair_fits (PublicIn this h.shared) _ _ signed sum is_pair))
+                                  is_pair
+                                  λ _ written.
+                                    let grows : Grows (with_total sum)
+                                        (update lent target (int (long signed) sum)) =
+                                      λ local it is_set.
+                                        by_test (eqb local target)
+                                          (λ same. rw same (rw same at is_set))
+                                          λ differs. rw differs (
+                                            has.grows local it
+                                              (rw differs (rw differs at is_set))) in
+                                    let inner = with_fewer grows written in
+                                    let outer = (has_guarded depth has_room base inner).ready in
+                                    next tree h _ (with_fewer (has_more sum) outer)
+                                      (same_counts lane u _ base _ _ inner counted)
+                                      (record {
+                                        same_tree = refl;
+                                        same_heap = refl;
+                                        total = sum;
+                                        frame = outer.frame;
+                                        folds = rw is_sum later;
+                                      }))
+                              operator _ value turn.rest.first is_fetched
+                              (subst (λ it. binary_value operator it value ≡ some more) is_own
+                                applies)))
+                    it.is_laid_out.has_lanes tree h _ (with_fewer (has_more first) began,
+                      same_counts 0 t _ still _ _ stored counts,
+                      record {
+                        same_tree = refl;
+                        same_heap = refl;
+                        total = first;
+                        frame = began.frame;
+                        folds = is_total;
+                      })
+
+  pub run_fold_pairs : (first total : Value)
+      → is_long_operand this.plan start ≡ true
+      → read (the_context this) locals start ≡ some first
+      → fold_from operator first (lanes_seen seen) ≡ some total
+      → At aim
+          (run_action (gives_in (binary_mode operator) total) >>= λ value.
+            finish_with (the_context this) (local_types this.plan.f) locals target value >>= rest)
+          h from s
+  run_fold_pairs first total is_long is_first is_total =
+      let signed = is_signed_long this.plan.shapes (operand_repr this.plan start) in
+      let (n, same) = long_operand ready.frame start first is_first is_long in
+      let folds : fold_from operator (int (long signed) n) (lanes_seen seen) ≡ some total =
+        subst (λ it. fold_from operator it (lanes_seen seen) ≡ some total) same is_total in
+      let (last, is_last) =
+        total_type operator (long signed) n (lanes_seen seen) total code.code.fact.0 folds in
+      rw (← is_last) (
+        giving_int _ (binary_mode operator) (long signed) last (
+          finishing_own locals target _ rest are_own λ can_hold now_own.
+            folds_from signed last can_hold now_own n (is_first ∙ ap some same)
+              (folds ∙ ap some (sym is_last))))

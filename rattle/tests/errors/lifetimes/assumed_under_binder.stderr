@@ -1,7 +1,19 @@
-error: this type depends on a lifetime of a `for<..>` bound, and nothing here says which
-  --> assumed_under_binder.rt:17:36
-   |
-17 |     fn extend(short: &u8) -> Self::Item {
-   |                                    ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// No one `T` makes `fn(T)` into `fn(&u8)`, so the impl doesn't apply to that.
+
+struct Token<T>(*mut T);
+
+impl<T> Copy for Token<fn(T)> {}
+
+impl<T> Clone for Token<fn(T)> {
+    fn clone(&self) -> Self {
+        loop {}
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Wrapper(Token<fn(&u8)>);
+
+fn lose(token: Token<fn(&u8)>) {}

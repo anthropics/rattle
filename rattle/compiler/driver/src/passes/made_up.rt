@@ -1,259 +1,279 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Refuses a crate in which a made-up part, such as a closure or a string, has another path's id.
-//!
-//! Name resolution does that for every other path, but it doesn't see these.
+//! Tests what the bodies assumed of the crate's futures and returned `impl Trait`s, and exports their markers.
 
+use crate::batch::Kind;
 use crate::checked::Checked;
-use crate::error::{Error, Failure};
+use crate::error::{Error, Failure, Rule};
+use crate::macros::ExpandedBody;
+use crate::outputs::Errors;
+use crate::results;
 use crate::scope::Scope;
-use base::ItemId;
-use elaborate::Elaborated;
-use foreign::Crossing;
-use std::collections::HashMap;
+use crate::session::Session;
+use base::{ItemId, Name, Span};
+use held::{Conditions, Crate, Holdings, Lack, Reason, Rules, Verdict};
+use pool::Pool;
+use resolve::{HiddenMarker, HiddenMarkers};
 use std::sync::Arc;
-use traits::Impls;
-use types::{Item, ItemKind, Items, REAL, RETURNED};
+use types::{Head, Inference, Item, LangItem, Table};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Claim {
-    id: ItemId,
-    /// The item that the part was made for.
-    owner: ItemId,
-}
-
-/// Those that an item has by its header alone.
-pub(super) fn ids_in_header(item: &Item) -> Vec<ItemId> {
-    let mut ids = Vec::new();
-    if Crossing::is_needed(item) {
-        ids.push(Crossing::constant_of(item.id()));
-    }
-    if matches!(item.kind(), ItemKind::Function(it) if it.is_asm()) {
-        ids.push(item.id().child(body::ASM_CODE));
-    }
-    ids
-}
-
-/// `has_value` says whether the body is to be computed.
-pub(super) fn ids_in_body(
-    items: &Items,
-    owner: ItemId,
-    elaborated: &Elaborated,
-    has_value: bool,
-) -> Vec<ItemId> {
-    let mut ids = Vec::new();
-    for local in elaborated.items() {
-        // A body has its own version of a constant's static, and of the type that it returns.
-        if local.name() != lower::VALUE
-            && !matches!(items.find(local.id()), Some(item) if item.path() == local.path())
-        {
-            ids.push(local.id());
-            ids.append(&mut ids_in_header(local));
-        }
-    }
-    for local in elaborated.items() {
-        if local.is_hidden() {
-            ids.push(local.id().child(REAL));
-        }
-    }
-    for &(hidden, _) in elaborated.real_witnesses() {
-        if !ids.contains(&hidden.child(REAL)) {
-            ids.push(hidden.child(REAL));
-        }
-    }
-    for string in elaborated.strings() {
-        ids.push(string.0);
-    }
-    if has_value {
-        ids.push(lower::value_id(owner));
-    }
-
-    // These are claimed already, but one owner's claims are compared only if they are made together.
-    if let Some(item) = items.find(owner) {
-        ids.append(&mut ids_in_header(item));
-    }
-    ids
-}
-
-/// Checks one owner's ids against each other and against the items. [`Claims::check`] does the rest.
-pub(super) fn claim(
-    items: &Items,
-    owner: ItemId,
-    mut ids: Vec<ItemId>,
-    reads: &mut Option<Vec<ItemId>>,
-    claims: &mut Vec<Claim>,
-) -> Result<(), Failure> {
-    if let Some(reads) = reads {
-        reads.extend_from_slice(&ids);
-    }
-
-    ids.sort_unstable();
-    let mut previous = None;
-    for &id in &ids {
-        if previous == Some(id) || items.find(id).is_some() || Impls::is_reserved(id) {
-            return Err(collision(owner));
-        }
-        claims.push(Claim { id, owner });
-        previous = Some(id);
-    }
-    Ok(())
-}
-
-pub fn check_built_ins(items: &Items) -> Result<(), Failure> {
-    for id in lower::built_in_ids(items) {
-        if items.find(id).is_some() {
-            return Err(collision(id));
-        }
-    }
-    Ok(())
-}
-
-/// Some ids have a meaning even if no path has them.
-pub(super) fn check_reserved(items: &Items, item: &Item) -> Result<(), Failure> {
-    // The runtime's statics have some of these too.
-    if Impls::is_reserved(item.id()) {
-        return Err(collision(item.id()));
-    }
-
-    // A function's `impl Trait` is known by its id.
-    if let Some(id) = item.returned_type()
-        && let Some(ty) = items.find(id)
-        && !ty.is_child(item.id(), RETURNED)
-    {
-        return Err(collision(item.id()));
-    }
-    Ok(())
-}
-
-/// Every claim so far, so that an edit pays only for the batches that it changes.
+/// A body's holdings, with what it takes to report a wrong assumption.
 #[derive(Drop)]
-pub struct Claims {
-    owners: HashMap<ItemId, ItemId>,
-    batches: HashMap<ItemId, Arc<Checked>>,
-    /// Whether it has had every batch's.
-    is_whole: bool,
-    /// How many ids it had when they last passed. The number only grows.
-    passed: Option<usize>,
+pub struct Holder {
+    pub(crate) holdings: Holdings,
+    pub(crate) spans: Vec<Span>,
+    /// Where the item started, when it was checked.
+    pub(crate) start: u32,
+    /// As a failure has them.
+    pub(crate) bodies: Vec<Arc<ExpandedBody>>,
 }
 
-impl Claims {
+/// An impl, a hidden type of one of its methods, and a marker that its trait asks of that.
+pub type Promise = (ItemId, ItemId, ItemId);
+
+impl Holder {
+    #[total]
+    pub fn is_same(&self, other: &Holder) -> bool {
+        self.spans.is_empty() && self.holdings.is_same(&other.holdings)
+    }
+
+    fn failure(&self, position: usize, error: Error) -> Failure {
+        let span = self.spans.get(position).copied().unwrap_or(Span::new(0, 0));
+        let mut failure = Failure::new(self.holdings.item(), span, error).counted_from(self.start);
+        failure.bodies = self.bodies.clone();
+        failure
+    }
+}
+
+#[derive(Drop)]
+pub struct Markers {
+    /// The batches with hidden types, as they were when the rules were found.
+    batches: Vec<Arc<Checked>>,
+    rules: Rules,
+    /// For the interface.
+    pub(crate) exported: HiddenMarkers,
+    is_exported: bool,
+}
+
+impl Markers {
     pub fn new() -> Self {
-        Claims {
-            owners: HashMap::new(),
-            batches: HashMap::new(),
-            is_whole: false,
-            passed: None,
+        Markers {
+            batches: Vec::new(),
+            rules: Rules::new(),
+            exported: HiddenMarkers::new(),
+            is_exported: false,
         }
     }
 
-    pub fn has(&self, id: ItemId) -> bool {
-        self.owners.contains_key(&id)
+    /// For when a definition has changed.
+    pub fn forget(&mut self) {
+        (self.rules, self.is_exported) = (Rules::new(), false);
     }
 
-    /// Checks each owner's ids against the other owners', the built-in items', the codegen interfaces', and
-    /// those of modules and macros.
-    pub fn check(
-        &mut self,
-        scope: &Scope,
-        ids: &[ItemId],
-        batches: &[Arc<Checked>],
-    ) -> Result<(), Failure> {
-        if self.add(scope, ids, batches).is_ok() {
-            return Ok(());
+    fn set_batches(&mut self, batches: Vec<Arc<Checked>>) {
+        if batches.len() != self.batches.len()
+            || !batches
+                .iter()
+                .zip(self.batches.iter())
+                .all(|(a, b)| hold_the_same(a, b))
+        {
+            self.forget();
         }
-
-        // An edit may have removed one of the two parts.
-        *self = Claims::new();
-        self.add(scope, ids, batches)
+        self.batches = batches;
     }
 
-    /// Call this before the scope changes.
-    pub fn forget_passing(&mut self) {
-        self.passed = None;
+    fn refute(&mut self, scope: &Scope, checked: &[Arc<Checked>]) -> Vec<Failure> {
+        let (krate, mut failures) = (crate_of(scope, &self.batches), Vec::new());
+        for batch in checked {
+            refute_batch(scope, &krate, &mut self.rules, batch, &mut failures);
+        }
+
+        // A body with an error may have left no holdings.
+        if self.batches.iter().any(|it| !it.failures.is_empty()) {
+            failures.retain(|it| !it.is_internal());
+        }
+        failures
     }
 
-    /// Call this after a check of all the batches.
-    pub fn note_whole(&mut self) {
-        self.is_whole = true;
-    }
-
-    /// The same check, where only these batches have changed since one of all. If it fails, only that
-    /// can tell why.
-    pub fn add_edited(&mut self, scope: &Scope, ids: &[ItemId], batches: &[Arc<Checked>]) -> bool {
-        let (imported, mut fresh) = (&scope.computing.imported, Vec::new());
-        for batch in batches {
-            fresh.extend(batch.claims.iter().map(|it| it.id));
+    /// Says whether they changed.
+    fn export(&mut self, scope: &Scope) -> bool {
+        if self.is_exported {
+            return false;
         }
-        fresh.retain(|id| !self.owners.contains_key(id));
-
-        if !fresh.is_empty() {
-            let built_in = lower::built_in_ids(scope.definitions.items());
-            self.is_whole &= fresh.iter().all(|id| {
-                !built_in.contains(id)
-                    && imported.declaration(*id).is_none()
-                    && imported.header(*id).is_none()
-                    && scope.definitions.path_of(*id).is_none()
-            });
-        }
-        for (id, batch) in ids.iter().zip(batches.iter()) {
-            self.is_whole &= self.add_batch(*id, batch).is_ok();
-        }
-        self.is_whole
-    }
-
-    fn add(
-        &mut self,
-        scope: &Scope,
-        ids: &[ItemId],
-        batches: &[Arc<Checked>],
-    ) -> Result<(), Failure> {
-        add_all(&scope.computing.claims, &mut self.owners)?;
-        for (id, batch) in ids.iter().zip(batches.iter()) {
-            self.add_batch(*id, batch)?;
-        }
-
-        if self.passed == Some(self.owners.len()) {
-            return Ok(());
-        }
-
-        let mut others = scope.computing.imported.ids_for(&self.owners);
-        others.append(&mut lower::built_in_ids(scope.definitions.items()));
-        others.append(&mut scope.definitions.other_paths_for(&self.owners));
-        for id in others {
-            if let Some(owner) = self.owners.get(&id) {
-                return Err(collision(*owner));
+        let (krate, mut all, mut is_same) = (
+            crate_of(scope, &self.batches),
+            HiddenMarkers::new(),
+            true,
+        );
+        for id in krate.hidden_types() {
+            if let Some(item) = scope.definitions.items().find(id) {
+                let found = markers_of(scope, &krate, &mut self.rules, item);
+                is_same &= matches!(self.exported.get(&id), Some(old) if are_same(old, &found));
+                all.insert(id, found);
             }
         }
-        self.passed = Some(self.owners.len());
-        Ok(())
-    }
-
-    fn add_batch(&mut self, id: ItemId, batch: &Arc<Checked>) -> Result<(), Failure> {
-        if !matches!(self.batches.get(&id), Some(old) if Arc::ptr_eq(old, batch)) {
-            add_all(&batch.claims, &mut self.owners)?;
-            self.batches.insert(id, batch.clone());
-        }
-        Ok(())
+        is_same &= all.len() == self.exported.len();
+        (self.exported, self.is_exported) = (all, true);
+        !is_same
     }
 }
 
-/// For a crate whose constants fail, and so has no batches.
-pub fn check_owners(claims: &[Claim]) -> Result<(), Failure> {
-    add_all(claims, &mut HashMap::new())
+fn hold_the_same(new: &Arc<Checked>, old: &Arc<Checked>) -> bool {
+    Arc::ptr_eq(new, old)
+        || (new.holders.len() == old.holders.len()
+            && new
+                .holders
+                .iter()
+                .zip(old.holders.iter())
+                .all(|(a, b)| a.holdings.is_same(&b.holdings)))
 }
 
-/// An owner claims its ids again each time that it is checked.
-fn add_all(claims: &[Claim], owners: &mut HashMap<ItemId, ItemId>) -> Result<(), Failure> {
-    for &Claim { id, owner } in claims {
-        if matches!(owners.get(&id), Some(other) if *other != owner) {
-            return Err(collision(owner));
+fn are_same(these: &[HiddenMarker], those: &[HiddenMarker]) -> bool {
+    these.len() == those.len() && these.iter().zip(those.iter()).all(|(a, b)| a.is_same(b))
+}
+
+fn crate_of<'a>(scope: &'a Scope, batches: &'a [Arc<Checked>]) -> Crate<'a> {
+    let mut krate = Crate::new(scope.definitions.items(), &scope.impls);
+    for batch in batches {
+        for holder in &batch.holders {
+            krate.add(&holder.holdings);
         }
-        owners.insert(id, owner);
     }
+    krate
+}
+
+/// A body with an error leaves no holdings, and is reported by the steps that need its code.
+fn read_holders(session: &mut Session, pool: &Pool) -> Result<(), Errors>
+    ensures { session.new.engine.inputs ≡ session.old.engine.inputs }
+{
+    let batches = session.batches_of(&[Kind::AsyncFunctions]);
+    let checked = results::mir(session, &batches, pool)?;
+    session.markers.set_batches(checked);
     Ok(())
 }
 
-fn collision(owner: ItemId) -> Failure {
-    Failure::at_item(owner, Error::Resolve(resolve::Error::IdCollision))
+/// The failures of the items in these batches that assumed wrongly.
+pub fn refute_assumed(
+    session: &mut Session,
+    checked: &[Arc<Checked>],
+    pool: &Pool,
+) -> Result<Vec<Failure>, Errors>
+    ensures { session.new.engine.inputs ≡ session.old.engine.inputs }
+{
+    if !checked.iter().any(|it| assumes(it)) {
+        return Ok(Vec::new());
+    }
+    read_holders(session, pool)?;
+    Ok(session.markers.refute(&session.passes.scope, checked))
+}
+
+/// Call this before making the crate's interface.
+pub fn export_markers(session: &mut Session, pool: &Pool) -> Result<(), Errors>
+    ensures { session.new.engine.inputs ≡ session.old.engine.inputs }
+{
+    read_holders(session, pool)?;
+    session.is_interface_stale |= session.markers.export(&session.passes.scope);
+    Ok(())
+}
+
+fn assumes(batch: &Checked) -> bool {
+    !batch.promises.is_empty() || batch.holders.iter().any(|it| !it.spans.is_empty())
+}
+
+fn refute_batch(
+    scope: &Scope,
+    krate: &Crate<'_>,
+    rules: &mut Rules,
+    batch: &Checked,
+    failures: &mut Vec<Failure>,
+) {
+    for holder in &batch.holders {
+        if !holder.spans.is_empty()
+            && let Some((position, verdict)) = rules.refute_assumed(krate, &holder.holdings)
+            && let Some(error) = error_of(scope, &verdict)
+        {
+            failures.push(holder.failure(position, error));
+        }
+    }
+    for &(item, hidden, marker) in &batch.promises {
+        if let Some(verdict) = rules.refute_promise(krate, hidden, marker)
+            && let Some(error) = error_of(scope, &verdict)
+        {
+            failures.push(Failure::at_item(item, error));
+        }
+    }
+}
+
+fn error_of(scope: &Scope, verdict: &Verdict) -> Option<Error> {
+    match verdict {
+        Verdict::Holds(_) => None,
+        Verdict::Unchecked => Some(Error::Internal(Rule::HiddenTypesHaveHoldings)),
+        Verdict::Lacks(lack) => Some(explained(scope, lack).unwrap_or(Error::UndecidedMarker)),
+        Verdict::Undecided => Some(Error::UndecidedMarker),
+    }
+}
+
+fn explained(scope: &Scope, lack: &Lack) -> Option<Error> {
+    let (items, mut inference) = (scope.definitions.items(), Inference::new());
+    let ty = lack.copy_into(inference.proved_mut())?;
+    if !items.knows_table(inference.inner.table()) {
+        return Some(Error::Internal(Rule::HeldTypesAreKnown));
+    }
+
+    let function = Name::new(items.find(lack.item)?.name());
+    Some(match lack.reason {
+        Reason::Unimplemented => Error::Holds {
+            function,
+            reason: typeck::unimplemented(
+                items,
+                &scope.impls,
+                &mut inference,
+                lack.item,
+                lack.needed,
+                ty,
+            )?,
+        },
+        Reason::Lifetimes => Error::HoldsAtSomeLifetimes {
+            function,
+            ty: typeck::name_of_type(items, &inference.inner, lack.item, ty)?,
+            marker: Name::new(items.find(lack.needed)?.name()),
+        },
+    })
+}
+
+/// It leaves out a marker that a returned type promises, since it has an impl of that.
+fn markers_of(
+    scope: &Scope,
+    krate: &Crate<'_>,
+    rules: &mut Rules,
+    hidden: &Item,
+) -> Vec<HiddenMarker> {
+    let (items, mut found) = (scope.definitions.items(), Vec::new());
+    for lang in [LangItem::Sync, LangItem::Send] {
+        if let Some(marker) = items.lang(lang)
+            && items.is_closed()
+            && !scope
+                .impls
+                .has_for_head(items, marker, Head::Named(hidden.id()))
+            && let Some(Verdict::Holds(conditions)) = rules.verdict(krate, hidden, marker)
+        {
+            found.extend(stated(scope, hidden, marker, conditions));
+        }
+    }
+    found
+}
+
+fn stated(
+    scope: &Scope,
+    hidden: &Item,
+    marker: ItemId,
+    conditions: &Conditions,
+) -> Option<HiddenMarker> {
+    if let Some(rule) = conditions.on_parameters() {
+        return Some(HiddenMarker::Rule(marker, rule));
+    }
+    let mut table = Table::new();
+    let bounds = conditions.as_bounds(&mut table)?;
+    HiddenMarker::by_impl(&scope.definitions, hidden.id(), marker, &table, &bounds)
 }

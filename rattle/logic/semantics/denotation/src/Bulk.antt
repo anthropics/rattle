@@ -1,52 +1,38 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Copying, filling and comparing runs of bytes, as plain loads and stores at any alignment. A copy
--- keeps provenance and uninitialized bytes.
+-- Where a witness's constants are.
 
-from Prim.Native.Nat use ℕ
-from RattleDenotation.Context use Action, Context, as_number, as_usize, gives, performs
-from RattleDenotation.Operations use on_memory
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, overlap, range, read_number
-from RattleLanguage.MemoryOp use store
-from RattleLanguage.Operators use ordering
-from RattleLanguage.Options use bind, only_if, ◌>>=◌
-from RattleLanguage.Syntax use
-    BulkOp, compare_bytes, copy_bytes, copy_nonoverlapping, fill_bytes, i8, u8
-from RattleLanguage.Target use big_endian
-from RattleLanguage.Value use Pointer, Value, byte, int, no_provenance, ptr, unit
-from std.Bool use not
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use StaticId, TraitId, const_parameter, forwarded, in_static
+from RattleLanguage.Types use
+    Concrete, Declarations, GenericArgs, as_const, from_args, next_arg, no_args, witness_of
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use cond
 from std.Option use Option, none, some
 
--- Some loads, and then one action.
-pub data Transfer : Type 0 where
-  loading : Pointer → (size : ℕ) → (Bytes → Transfer) → Transfer
-  finally : Option Action → Transfer
+pub data Held : Type 0 where
+  by_static : StaticId → Held
+  by_table : ℕ → Held  -- a const argument
 
-abbrev pub storing : Pointer → (size : ℕ) → Bytes → Transfer
-storing to size bytes = finally (performs (on_memory (store to size 1 bytes)) λ _. some unit)
+mod _ (declarations : Declarations) where
+  -- Forwarding goes to a smaller witness, so it needs no limit on depth.
+  abbrev mutual
+    pub constant_of : (witness : Concrete) → TraitId → (index : ℕ) → Option Held
+    constant_of (witness_of id arguments) trait index = bind (declarations.impls id) λ impl.
+        bind (cond (eqb impl.trait trait) (get_elem? impl.constants index) none) (elim [
+          | in_static found ↦ some (by_static found)
+          | forwarded parameter own which ↦ constant_in arguments parameter own which
+          | const_parameter parameter ↦
+              bind (bind (get_elem? (from_args arguments) parameter) as_const)
+                λ n. some (by_table n)
+        ])
+    constant_of _ _ _ = none
 
--- The first byte that differs decides, but every byte has to be initialized.
-abbrev pub comparing : (size : ℕ) (left right : Bytes) → Option Action
-comparing size left right = do
-  a ← read_number big_endian size left
-  b ← read_number big_endian size right
-  gives (int i8 (ordering (pos a) (pos b)))
-
-abbrev pub transfer_of : BulkOp → Pointer → Value → (size : ℕ) → Option Transfer
-transfer_of copy_bytes to (ptr from) size = some (loading from size (storing to size))
-transfer_of copy_nonoverlapping to (ptr from) size =
-    only_if (not (overlap (range to.address size) (range from.address size)))
-      (loading from size (storing to size))
-transfer_of fill_bytes to value size =
-    bind (as_number u8 value) λ n. some (storing to size λ _. byte n no_provenance)
-transfer_of compare_bytes left (ptr right) size =
-    some (loading left size λ a. loading right size λ b. finally (comparing size a b))
-transfer_of _ _ _ _ = none
-
-abbrev pub bulk_transfer : Context → BulkOp → List Value → Option Transfer
-bulk_transfer context op [ ptr first, second, size ] =
-    bind (as_usize context size) (transfer_of op first second)
-bulk_transfer _ _ _ = none
+    pub constant_in : GenericArgs → (parameter : ℕ) → TraitId → (index : ℕ) → Option Held
+    constant_in (next_arg first _) zero trait index = constant_of first trait index
+    constant_in (next_arg _ rest) (suc parameter) trait index =
+        constant_in rest parameter trait index
+    constant_in no_args _ _ _ = none

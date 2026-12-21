@@ -1,218 +1,251 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each operation so far has the form that `IsShaped` asks of it, and reads what has been made.
+-- Where the jumps so far go, and which labels and loops are still to be finished.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Aware use Follows, IsEnd, IsOpenAs, count
-from Rattle.flat.specs.Internal.Shape use
-    AreFineBelow, AreRooms, HasOperands, HasWordsBelow, Keys, StartsWithAny
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use
-    builder-Builder as Builder, builder-Change as Change, builder-Knowledge as Knowledge,
-    fold-Address as Address
-from Rattle.flat_ir.specs.Program use
-    IsOperand, Program, gives_value, is_among, is_jump_to, is_lane, is_valid, kind_at, nothing,
-    op_at, third
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Knowing use IsAvailable, MayRead
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Shape use has_label
+from Rattle.flat.specs.Open use unaimed
+from Rattle.flat.types use builder-Builder as Builder, builder-Target as Target
+from Rattle.flat_ir.specs.Program use is_jump_to, is_label, is_loop, is_loop_end, nothing
+from Rattle.flat_ir.types use Op
+from RattleTables.Table use IsIn
 from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use [], ◌∷◌
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub IsWide : (width : ℕ) → Type 0
-IsWide width = is_among [ 4, 8 ] width ≡ true
+pub record Running : Type 0 where
+  pub label : ℕ
+  pub start : ℕ
 
-abbrev pub IsWidth : (width : ℕ) → Type 0
-IsWidth width = is_among [ 1, 2, 4, 8 ] width ≡ true
+pub record Flow : Type 0 where
+  pub is_open : (label : ℕ) → Bool  -- it may still be bound
+  pub since : (label : ℕ) → ℕ  -- no jump to it is earlier
+  pub is_unused : (label : ℕ) → Bool  -- its entry is as new, if it is open
+  pub loops : List Running  -- innermost first
 
-abbrev pub IsAlu : (operator width : ℕ) → Type 0
-IsAlu operator width = (is_among [ 0, 1, 4, 5, 6 ] operator ≡ true) × IsWide width
+abbrev pub AreNested : List Running → Type 0
+AreNested [] = Unit
+AreNested (first ∷ rest) = ((it : Running) → IsIn it rest → it.start < first.start) × AreNested rest
 
-abbrev pub IsShift : (operator width : ℕ) → Type 0
-IsShift operator width = (is_among [ 4, 5, 7 ] operator ≡ true) × IsWide width
+-- What the invariant reads of a builder.
+pub record Written : Type 0 where
+  pub op : ℕ → Op
+  pub size : ℕ
+  pub jumps : (label : ℕ) → ℕ
+  pub first : (label : ℕ) → ℕ
+  pub labels : ℕ
 
-abbrev pub IsPart : (start width : ℕ) → Type 0
-IsPart start width = (0 < width) × (start + width ≤ 8)
+mod _ (code : Written) where
+  abbrev pub IsJump : (label at : ℕ) → Type 0
+  IsJump label at = is_jump_to label (code.op at) ≡ true
 
-abbrev pub IsLane : (width lane : ℕ) → Type 0
-IsLane width lane = is_lane (record nothing { width = width; x = lane }) ≡ true
+  abbrev pub IsLabel : (label at : ℕ) → Type 0
+  IsLabel label at = is_label label (code.op at) ≡ true
 
-abbrev pub HasPart : Op → Type 0
-HasPart op = op.kind ≡ Kind.Insert → IsPart op.x op.width
+  abbrev pub IsStart : (label at : ℕ) → Type 0
+  IsStart label at = is_loop label (code.op at) ≡ true
+
+  abbrev pub IsEnd : (label at : ℕ) → Type 0
+  IsEnd label at = is_loop_end label (code.op at) ≡ true
+
+  abbrev pub IsBound : (label at : ℕ) → Type 0
+  IsBound label at = IsLabel label at ⊎ IsStart label at
+
+  abbrev pub LastsPast : (loop at : ℕ) → Type 0
+  LastsPast loop at = (end : ℕ) → IsEnd loop end → at < end
+
+  mod _ (flow : Flow) where
+    pub record IsOpen (label : ℕ) : Type 0 where
+      pub exists : label < code.labels
+      pub is_free : (at : ℕ) → ¬ IsBound label at
+      pub is_past : flow.since label ≤ code.size
+      pub is_few : code.jumps label ≤ code.size
+      pub if_unused :
+          flow.is_unused label ≡ true → (code.first label ≡ 2 ^ 32 - 1) × (code.jumps label ≡ 0)
+      pub counts : (from : ℕ)
+          → IsJump label from
+          → (flow.since label ≤ from)
+            × (0 < code.jumps label)
+            × (code.jumps label ≡ 1 → (other : ℕ) → IsJump label other → other ≡ from)
+
+    pub record FlowsIn : Type 0 where
+      pub are_inside : (at : ℕ)
+          → has_label (code.op at).kind ≡ true
+          → (at < code.size) × ((code.op at).c < code.labels)
+      pub are_open : (label : ℕ) → flow.is_open label ≡ true → IsOpen label
+      pub binds_once :
+          (label first second : ℕ) → IsBound label first → IsBound label second → first ≡ second
+      pub will_land : (label from : ℕ)
+          → IsJump label from
+          → (flow.is_open label ≡ true) ⊎ ((at : ℕ) × IsBound label at)
+      pub go_forward : (label from to : ℕ) → IsJump label from → IsLabel label to → from < to
+      pub stay_inside : (label start from : ℕ)
+          → IsStart label start
+          → IsJump label from
+          → (start < from) × LastsPast label from
+      pub one_way_in : (outer start label from to : ℕ)
+          → IsStart outer start
+          → IsJump label from × IsLabel label to
+          → (start < to) × LastsPast outer to
+          → start < from
+      pub are_running : (it : Running)
+          → IsIn it flow.loops
+          → IsStart it.label it.start × ((end : ℕ) → ¬ IsEnd it.label end)
+      pub are_aimed : (it : Running) → IsIn it flow.loops → code.first it.label < 2 ^ 32 - 1
+      pub are_nested : AreNested flow.loops
+      pub will_end : (label start : ℕ)
+          → IsStart label start
+          → IsIn (record { label = label; start = start }) flow.loops
+            ⊎ ((end : ℕ) × IsEnd label end)
+      pub ends_once : (label end : ℕ)
+          → IsEnd label end
+          → (start : ℕ) × IsStart label start
+            × (start < end)
+            × ((other : ℕ) → IsEnd label other → other ≡ end)
+      pub nest : (outer inner start end inner_start : ℕ)
+          → IsStart outer start × IsEnd outer end
+          → IsStart inner inner_start
+          → start < inner_start
+          → (end < inner_start) ⊎ ((inner_end : ℕ) × IsEnd inner inner_end × (inner_end < end))
+
+abbrev pub written : List Op → List Target → Written
+written ops targets = record {
+  op = λ at. get_or ops at nothing;
+  size = length ops;
+  jumps = λ label. (get_or targets label unaimed).jumps;
+  first = λ label. (get_or targets label unaimed).first;
+  labels = length targets;
+}
+
+unfoldable pub Flows : List Op → List Target → Flow → Type 0
+Flows ops targets = FlowsIn (written ops targets)
+
+-- ## Changes
+
+abbrev pub finished : Flow
+finished = record { is_open = λ _. false; since = λ _. 0; is_unused = λ _. false; loops = [] }
+
+abbrev pub opening : (label position : ℕ) (is_unused : Bool) → Flow → Flow
+opening label position is_unused flow = record flow {
+  is_open = λ other. eqb other label || flow.is_open other;
+  since = λ other. cond (eqb other label) position (flow.since other);
+  is_unused = λ other. cond (eqb other label) is_unused (flow.is_unused other);
+}
+
+abbrev pub closing : (label : ℕ) → Flow → Flow
+closing label flow = record flow { is_open = λ other. not (eqb other label) && flow.is_open other }
+
+abbrev pub entering : (label start : ℕ) → Flow → Flow
+entering label start flow = record (closing label flow) {
+  loops = record { label = label; start = start } ∷ flow.loops;
+}
+
+abbrev pub MayJump : Flow → (label : ℕ) → Type 0
+MayJump flow label =
+    ((flow.is_open label ≡ true) × (flow.is_unused label ≡ false))
+    ⊎ ((it : Running) × IsIn it flow.loops × (it.label ≡ label))
+
+abbrev pub MayReach : Flow → (labels : List ℕ) → Type 0
+MayReach flow labels = (label : ℕ) → IsIn label labels → MayJump flow label
+
+-- It was made inside each loop that is running.
+pub record IsOwn (flow : Flow) (label : ℕ) : Type 0 where
+  pub is_open : flow.is_open label ≡ true
+  pub is_used : flow.is_unused label ≡ false
+  pub is_inside : (it : Running) → IsIn it flow.loops → it.start < flow.since label
 
 mod _ (b : Builder) where
-  abbrev pub HasVariable : Op → Type 0
-  HasVariable op = (op.kind ≡ Kind.Get) ⊎ (op.kind ≡ Kind.Set) → op.c < length b.variables
+  abbrev pub HasFlow : Flow → Type 0
+  HasFlow = Flows b.ops b.targets
 
-  abbrev pub IsLiveIn : Program → (value : ℕ) → Type 0
-  IsLiveIn whole value = b.is_reached ≡ true → IsAvailable whole value (count b)
+  abbrev pub IsJumpIn : (label from : ℕ) → Type 0
+  IsJumpIn = IsJump (written b.ops b.targets)
 
-  -- Every way to the next operation has made it.
-  abbrev pub IsLive : (value : ℕ) → Type 0
-  IsLive value = (whole : Program) → IsEnd b whole → IsLiveIn whole value
+  -- No jump to it comes from outside a loop that is running.
+  abbrev pub MayBind : Flow → (label : ℕ) → Type 0
+  MayBind flow label =
+      (flow.is_open label ≡ true)
+      × ((it : Running) (from : ℕ) → IsIn it flow.loops → IsJumpIn label from → it.start < from)
 
-  -- Every way to any later operation has made it.
-  abbrev pub IsLasting : (value : ℕ) → Type 0
-  IsLasting value =
-      (whole : Program)
-      → IsEnd b whole
-      → (position : ℕ) → count b ≤ position
-      → IsAvailable whole value position
+  abbrev pub MayStart : Flow → (label : ℕ) → Type 0
+  MayStart flow label = (flow.is_open label ≡ true) × ((from : ℕ) → ¬ IsJumpIn label from)
 
-  -- It may come next.
-  pub record MayFollow (op : Op) : Type 0 where
-    pub is_valid : is_valid op ≡ true
-    pub has_operands : HasOperands (program_of b) (length b.ops) op
-    pub has_variable : HasVariable op
-    pub are_live : IsLive op.a × IsLive op.b × IsLive (third op)
+  abbrev pub Restarted : Type 0
+  Restarted =
+      (flow : Flow)
+      → flow.loops ≡ []
+      → ((label : ℕ)
+          → flow.is_open label ≡ true
+          → (label < length b.targets) × (flow.since label ≡ 0))
+      → HasFlow flow
 
-  abbrev pub WasMade : (value : ℕ) → Type 0
-  WasMade = IsOperand (program_of b) (length b.ops)
+mod _ (old new : Builder) where
+  abbrev pub KeepsFlowIf : (Allows : Flow → Type 0) → Type 0
+  KeepsFlowIf Allows = (flow : Flow) → Allows flow → HasFlow old flow → HasFlow new flow
 
-  abbrev pub IsThere : (value : ℕ) → Type 0
-  IsThere value =
-      (value < length b.ops)
-      × ((gives_value (kind_at (program_of b) value) ≡ true)
-          ⊎ (kind_at (program_of b) value ≡ Kind.Constant)
-          ⊎ (kind_at (program_of b) value ≡ Kind.Frame))
-      × IsLive value
+  abbrev pub KeepsFlow : Type 0
+  KeepsFlow = (flow : Flow) → HasFlow old flow → HasFlow new flow
 
-  abbrev pub is_on : (is_float : Bool) (value : ℕ) → Bool
-  is_on is_float value =
-      let is_one = eqb (op_at (program_of b) value).class 16 in
-      eqb value 0 || cond is_float is_one (not is_one)
+  abbrev pub Opens : (label : ℕ) → Type 0
+  Opens label =
+      (label ≡ length old.targets)
+      × ((flow : Flow) (is_unused : Bool)
+          → HasFlow old flow
+          → HasFlow new (opening label (length old.ops) is_unused flow))
 
-  -- A float or a word, as said. `ANY` is both.
-  pub record HasSide (is_float : Bool) (value : ℕ) : Type 0 where
-    pub was_made : WasMade value
-    pub side : is_on is_float value ≡ true
+  abbrev pub JumpsTo : (label : ℕ) → Type 0
+  JumpsTo label = KeepsFlowIf λ flow. MayJump flow label
 
-  pub record IsSide (is_float : Bool) (value : ℕ) : Type 0 where
-    pub is_there : IsThere value
-    pub side : is_on is_float value ≡ true
+  abbrev pub Passes : (labels : List ℕ) → Type 0
+  Passes labels = KeepsFlowIf λ flow. MayReach flow labels
 
-  -- What the tables say that a variable holds, or held, suits it.
-  pub record AreSides : Type 0 where
-    pub known : (variable : ℕ) (it : Knowledge)
-        → get_elem? b.variables variable ≡ some it
-        → HasSide it.is_float it.value
-    pub logged : (index : ℕ) (it : Change)
-        → get_elem? b.changes index ≡ some it
-        → (it.variable < length b.variables)
-          × HasSide ((program_of b).is_float it.variable) it.value
+  abbrev pub PassesOwn : (labels : List ℕ) (label : ℕ) → Type 0
+  PassesOwn labels label = KeepsFlowIf λ flow. MayReach flow labels × MayJump flow label
 
-  pub record AreFine : Type 0 where
-    pub starts : StartsWithAny (program_of b)
-    pub each : AreFineBelow (program_of b) (length b.ops)
-    pub variables : (position : ℕ) → HasVariable (op_at (program_of b) position)
-    pub sides : AreSides
-    pub rooms : AreRooms (program_of b)
-    pub is_open : (whole : Program) → IsEnd b whole → IsOpenAs b whole false
-    pub may_read : (whole : Program)
-        → IsEnd b whole
-        → (position : ℕ) → MayRead whole (op_at (program_of b) position) position
+  abbrev pub OpensOwn : (label : ℕ) → Type 0
+  OpensOwn label =
+      (label ≡ length old.targets)
+      × ((flow : Flow) → HasFlow old flow → HasFlow new (opening label (length old.ops) false flow))
 
-  abbrev pub AreWords : (left right : ℕ) → Type 0
-  AreWords left right = IsSide false left × IsSide false right
+  -- Tests of keys so far. `taken` is a label of their own, if it isn't `next`.
+  abbrev pub Tries : (taken next : ℕ) → Type 0
+  Tries taken next =
+      ((taken ≡ next) × JumpsTo next)
+      ⊎ ((taken ≡ length old.targets)
+          × ((flow : Flow)
+              → MayJump flow next
+              → HasFlow old flow
+              → HasFlow new (opening taken (length old.ops) false flow)))
 
-  abbrev pub IsStorable : (width value : ℕ) → Type 0
-  IsStorable width value = (IsSide false value × IsWidth width) ⊎ (IsSide true value × IsWide width)
+  abbrev pub ClosesOwn : (label : ℕ) → Type 0
+  ClosesOwn label =
+      (flow : Flow) → IsOwn flow label → HasFlow old flow → HasFlow new (closing label flow)
 
-  abbrev pub IsConstant : (value : ℕ) → Type 0
-  IsConstant value = (op_at (program_of b) value).kind ≡ Kind.Constant
+  abbrev pub Closes : (label : ℕ) → Type 0
+  Closes label =
+      (flow : Flow) → MayBind old flow label → HasFlow old flow → HasFlow new (closing label flow)
 
-  pub record AreCompared (condition width left right : ℕ) : Type 0 where
-    pub is_condition : condition < 16
-    pub sides :
-        (AreWords left right × (IsWide width ⊎ ((width ≡ 1) × IsConstant right)))
-        ⊎ (IsSide true left × IsSide true right × IsWide width)
+  abbrev pub Ignores : (label : ℕ) → Type 0
+  Ignores label =
+      (flow : Flow)
+      → (flow.is_open label ≡ true) × (flow.is_unused label ≡ true)
+      → HasFlow old flow
+      → new ≡ old
 
-  abbrev pub IsTest : Op → Type 0
-  IsTest op = MayFollow op × ((op.kind ≡ Kind.Compare) ⊎ (op.kind ≡ Kind.Constant)) × (op.class ≡ 1)
+  abbrev pub Enters : (label : ℕ) → Type 0
+  Enters label =
+      (flow : Flow)
+      → MayStart old flow label
+      → HasFlow old flow
+      → HasFlow new (entering label (length old.ops) flow)
 
-  pub record IsAddress (it : Address) : Type 0 where
-    pub base : IsSide false it.base
-    pub index : IsSide false it.index
-    pub scale : it.scale ≤ 3
-    pub offset : it.offset < 2 ^ 32
-
--- ## Words that come in and go out
-
-abbrev pub MovesNoWord : Kind → Type 0
-MovesNoWord kind = ¬ (kind ≡ Kind.Incoming) × ¬ (kind ≡ Kind.Outgoing)
-
-abbrev pub not_sending : Keys
-not_sending = record { is_begun = false; has = λ _. false }
-
-abbrev pub with_key : Keys → (key : ℕ) → Keys
-with_key keys key = record { is_begun = true; has = λ other. eqb other key || keys.has other }
-
-abbrev pub HasWords : Builder → (may_receive : Bool) → Keys → Type 0
-HasWords b = HasWordsBelow (program_of b) (length b.ops)
-
--- No call or return is being put together.
-abbrev pub IsIdle : Builder → Type 0
-IsIdle b = HasWords b false not_sending
-
-abbrev pub KeepsWords : (old new : Builder) → Type 0
-KeepsWords old new =
-    (may_receive : Bool) (sending : Keys)
-    → HasWords old may_receive sending
-    → HasWords new may_receive sending
-
--- ## From one builder to the next
-
--- The value has been made at each jump so far to one of these labels.
-abbrev pub IsSentTo : Builder → (Labels : ℕ → Type 0) → Program → (value : ℕ) → Type 0
-IsSentTo b Labels whole value =
-    (label from : ℕ)
-    → Labels label
-    → is_jump_to label (op_at (program_of b) from) ≡ true
-    → IsAvailable whole value from
-
--- The new jumps go to labels from `least` on.
-abbrev pub AimsFrom : (old new : Builder) (least : ℕ) → Type 0
-AimsFrom old new least =
-    (label from : ℕ)
-    → count old ≤ from
-    → is_jump_to label (op_at (program_of new) from) ≡ true
-    → least ≤ label
-
--- The new code may bind these labels.
-pub record RefinesBinding (old new : Builder) (Labels : ℕ → Type 0) : Type 0 where
-  pub were_fine : AreFine old
-  pub are_fine : AreFine new
-  pub follows : Follows old new
-  pub live : (whole : Program) (value : ℕ)
-      → IsEnd new whole
-      → IsLiveIn old whole value × IsSentTo old Labels whole value
-      → IsLiveIn new whole value
-        × ((position : ℕ)
-            → (count old ≤ position) × (position < count new)
-            → IsAvailable whole value position)
-  pub values : (value : ℕ)
-      → WasMade old value
-      → (value < length new.ops) × (op_at (program_of new) value ≡ op_at (program_of old) value)
-  pub variables : (variable : ℕ)
-      → variable < length old.variables
-      → (variable < length new.variables)
-        × ((program_of new).is_float variable ≡ (program_of old).is_float variable)
-  pub objects : length old.objects ≤ length new.objects
-
-abbrev pub RefinesFrom : (old new : Builder) (fresh : ℕ) → Type 0
-RefinesFrom old new fresh = RefinesBinding old new λ label. fresh ≤ label
-
--- It binds only labels of its own.
-abbrev pub Refines : (old new : Builder) → Type 0
-Refines old new = RefinesFrom old new (length old.targets)
-
-abbrev pub Joins : (old new : Builder) (label : ℕ) → Type 0
-Joins old new label = RefinesBinding old new λ other. other ≡ label
-
-abbrev pub Makes : (old new : Builder) (is_float : Bool) (result : ℕ) → Type 0
-Makes old new is_float result = Refines old new × IsSide new is_float result
+  abbrev pub Leaves : (label : ℕ) → Type 0
+  Leaves label =
+      (flow : Flow) (start : ℕ) (outer : List Running)
+      → flow.loops ≡ record { label = label; start = start } ∷ outer
+      → HasFlow old flow
+      → HasFlow new (record flow { loops = outer })

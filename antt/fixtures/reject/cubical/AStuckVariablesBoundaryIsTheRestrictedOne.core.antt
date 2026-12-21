@@ -1,8 +1,14 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/extension-types.md §12, the row of a variable: under `k = 0` the end of `p` is `f 0`, not `f 1`.
--- twin: accept/cubical/TypeOfAStuckVariableFollowsTheContext.core.antt; its `the-boundary-moves`; broken: the end
+-- A term variable cannot stand for a dimension in a record field that follows an extension type, though the same text stood rightly under a dimension before.
 
-bad : (A : Type 0) (f : 𝕀 → A) (b : A) (k : 𝕀) (p : Path A (f k) b) → [k = 0] → Path A (p @ 0) (f 1)
-bad = λ A f b (k : 𝕀) p. λ [k = 0]. ⟨_⟩ f 1
+data N : Type 0 where
+  z : N
+  s : N → N
+
+axiom P : N → Type 0
+
+axiom p : Path N z z
+
+axiom t : ((i : 𝕀) → (x : N) → P (p @ i)) → (n : N) → {a : Ext (k. N) []; b : P (p @ n)}

@@ -1,708 +1,422 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Damiano Testa. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Callum Sutton, Yury Kudryashov
+-- Authors: Damiano Testa
 -- Modified by Anthropic, 2026-12-13
 --
--- # Additive and multiplicative equivalences associated to `Multiplicative` and `Additive`.
+-- # Squares and even elements
+--
+-- This file defines square and even elements in a monoid.
+--
+-- ## Main declarations
+--
+-- * `IsSquare a` means that there is some `r` such that `a ≡ r * r`
+-- * `Even a` means that there is some `r` such that `a ≡ r + r`
+--
+-- ## Note
+--
+-- * Many lemmas about `Even` / `IsSquare` are in `mathlib.Algebra.Ring.Parity`.
+--
+-- ## See also
+--
+-- `mathlib.Algebra.Ring.Parity` for the definition of odd elements as well as facts about
+-- `Even` / `IsSquare` in rings.
 
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
-    AddEquivClass-to_add_hom_class, MulEquiv-coded, MulEquiv-equiv_like, MulEquiv-equiv_like-coe,
-    MulEquiv-mul_equiv_class, MulEquivClass-to_mul_hom_class, ◌≃*◌, ◌≃+◌
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Basic use
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-add-add_comm, add-zsmul, mul-mul-mul_comm,
+    zpow-add
+use mathlib.Algebra.Group.Commute.Defs.AddCommute
+use mathlib.Algebra.Group.Commute.Defs.Commute
+from mathlib.Algebra.Group.Defs use
+    AddGroup, AddGroup-to_sub_neg_monoid, Group, Group-to_div_inv_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
+    DivisionCommMonoid, DivisionCommMonoid-to_comm_monoid, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid, DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_involutive_inv,
+    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid,
+    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid, SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    ZPow-to_pow, ZSMul-to_smul, div-eq-mul-inv, inv-inv, mul-inv_rev, neg-add_rev, neg-neg,
+    sub-eq-add-neg
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoid-End-coded, AddMonoid-End-has_mul, AddMonoid-End-unwrap-cast, AddMonoid-End-wrap-cast,
-    AddMonoidHom-fun_like-coe, Monoid-End-coded, Monoid-End-has_mul, Monoid-End-unwrap-cast,
-    Monoid-End-wrap-cast, MonoidHom-fun_like-coe, map-add, map-mul, ◌→*◌, ◌→+◌
-use mathlib.Algebra.Group.Hom.Defs.AddMonoid
-use mathlib.Algebra.Group.Hom.Defs.Monoid
+    AddMonoidHomClass, AddMonoidHomClass-to_add_hom_class, MonoidHomClass,
+    MonoidHomClass-to_mul_hom_class, map-add, map-mul
 from mathlib.Algebra.Group.Monoid use
-    AddZeroClass, AddZeroClass-to_add_zero, MulOneClass, MulOneClass-to_mul_one
+    AddCommMonoid-to_add_comm_semigroup, AddMonoid, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero,
+    CommMonoid-to_comm_semigroup, Monoid, Monoid-to_mul_one_class, Monoid-to_npow, MulOne-to_mul,
+    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, add-nsmul,
+    add-zero, mul-one, pow-add, pow-two, two-nsmul
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma, CommMagma-to_mul,
+    CommSemigroup, CommSemigroup-to_comm_magma
 from mathlib.Algebra.Group.TypeTags.Basic use
-    Additive, Additive-add, Additive-add_zero_class, Additive-coded, Multiplicative,
-    Multiplicative-coded, Multiplicative-mul, Multiplicative-mul_one_class, of_add-add,
-    of_add-to_add, of_mul-mul, of_mul-to_mul, to_add-mul, to_add-of_add, to_mul-add, to_mul-of_mul
-use mathlib.Algebra.Group.TypeTags.Basic.Additive
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-use mathlib.Algebra.Group.TypeTags.Hom.AddMonoidHom
-use mathlib.Algebra.Group.TypeTags.Hom.MonoidHom
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add, Pi-has_mul
-from mathlib.Algebra.Notation.Prod use Prod-has_add, Prod-has_mul
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+    Additive, Additive-add, Multiplicative, Multiplicative-mul
+from mathlib.Algebra.Opposites use
+    AddOpposite, AddOpposite-coded, AddOpposite-has_add, MulOpposite, MulOpposite-coded,
+    MulOpposite-has_mul, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.AddOpposite
+use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Core.Data.Function use LeftInverse, RightInverse
-from mathlib.Instances.Parts.Base use encodings
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Core.Data.Function use Surjective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Prelude use DecidablePred, ◌⊆◌
+from mathlib.Core.PropLemmas use decidable_of_iff
+from mathlib.Data.Set.Defs use Set-has_le, Set-has_membership, set_of, ◌''◌
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Add, Coded, Mul, dec, in_all, in_eq, in_refl, recode, refl, Π_coded, Σ_coded, ⇑, ⇓, ◌*◌, ◌+◌,
-    ◌≐◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
-pub mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
-      apply_symm_apply, ext, map-add, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
-pub mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use
-      apply_symm_apply, ext, map-mul, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm
-
+    Add, Coded, El, Mul, ap, ap₂, code_of, dec, enc, iff_by, in_and, in_eq, in_ex, in_refl, obtain,
+    out_eq, out_ex, propext, subst, sym, Ω, ℕ, ℕ#, ℤ, ∃, ∃_reads, ∃ᵖ, ≡_reads, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌
+use std.Logic.Iff
+pub mod Additive where
+  pub from mathlib.Algebra.Group.TypeTags.Basic.Additive use of_mul·, to_mul·
+pub mod Multiplicative where
+  pub from mathlib.Algebra.Group.TypeTags.Basic.Multiplicative use of_add·, to_add·
 mod Root where
-  pub mod AddEquiv where
-    pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use refl
+  pub from mathlib.Algebra.Group.Monoid use two-nsmul
 
-  pub mod MulEquiv where
-    pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use refl
+mod _ {ℓ} {α : Type ℓ} ⦃mulα : Mul α⦄ where
+  unfoldable pub IsSquareᵖ : α → Ω
+  IsSquareᵖ a = code_of (∃ λ (r : α). a ≡ r * r)
 
-pub mod AddEquiv where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃addG : Add G⦄
-      ⦃addH : Add H⦄ where
-    -- Reinterpret `G ≃+ H` as `Multiplicative G ≃* Multiplicative H`.
-    unfoldable pub to_multiplicative : (G ≃+ H) ≃ (Multiplicative G ≃* Multiplicative H)
-    unfolding symm DFunLike.coe MulEquiv.symm Multiplicative
-    to_multiplicative =
-        Equiv.mk
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Multiplicative.of_add· (⟦ f ⟧ (Multiplicative.to_add· x)))
-                  (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-                  (equiv_left f.to_equiv) (equiv_right f.to_equiv);
-            map_mul'' = recode (mathlib.Algebra.Group.Hom.Defs.map-add {M = G} {N = H} f);
-          })
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Multiplicative.to_add· (⟦ f ⟧ (Multiplicative.of_add· x)))
-                  (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-                  (equiv_left f.to_equiv) (equiv_right f.to_equiv);
-            map_add'' = recode (map-mul {M = Multiplicative G} {N = Multiplicative H} f);
-          })
-          (dec (in_all λ x. in_eq (ext λ _. refl)))
-          (dec (in_all λ x. in_eq (MulEquiv.ext λ _. refl)))
+  -- An element `a` of a type `α` with multiplication satisfies `IsSquare a` if `a ≡ r * r`,
+  -- for some root `r : α`.
+  abbrev pub IsSquare : α → Type 0
+  IsSquare a = El (IsSquareᵖ a)
 
-    pub to_multiplicative_apply_symm_apply : (f : G ≃+ H) (x : Multiplicative H)
-        → ⟦ MulEquiv.symm (⟦ to_multiplicative ⟧ f) ⟧ x
-          ≡ Multiplicative.of_add· (⟦ symm f ⟧ (Multiplicative.to_add· x))
-    unfolding to_multiplicative symm DFunLike.coe MulEquiv.symm
-    to_multiplicative_apply_symm_apply f x = refl
+mod _ {ℓ} {α : Type ℓ} ⦃addα : Add α⦄ where
+  unfoldable pub Evenᵖ : α → Ω
+  Evenᵖ a = code_of (∃ λ (r : α). a ≡ r + r)
 
-    pub to_multiplicative_symm_apply_symm_apply : (f : Multiplicative G ≃* Multiplicative H) (x : H)
-        → ⟦ symm (⟦ Equiv.symm to_multiplicative ⟧ f) ⟧ x
-          ≡ Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x))
-    unfolding to_multiplicative symm DFunLike.coe MulEquiv.symm
-    to_multiplicative_symm_apply_symm_apply f x = refl
+  -- An element `a` of a type `α` with addition satisfies `Even a` if `a ≡ r + r`,
+  -- for some `r : α`.
+  abbrev pub Even : α → Type 0
+  Even a = El (Evenᵖ a)
 
-    pub to_multiplicative_apply_apply : (f : G ≃+ H) (x : Multiplicative G)
-        → ⟦ ⟦ to_multiplicative ⟧ f ⟧ x ≡ Multiplicative.of_add· (⟦ f ⟧ (Multiplicative.to_add· x))
-    unfolding to_multiplicative DFunLike.coe Multiplicative Multiplicative.coded
-    to_multiplicative_apply_apply f x = refl
+pub mod IsSquare where
+  pub iff_exists_mul_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ (a : α) → IsSquare a ↔ ∃ λ (r : α). a ≡ r * r
+  unfolding IsSquareᵖ
+  iff_exists_mul_self a = (dec, enc)
 
-    pub to_multiplicative_symm_apply_apply : (f : Multiplicative G ≃* Multiplicative H) (x : G)
-        → ⟦ ⟦ Equiv.symm to_multiplicative ⟧ f ⟧ x
-          ≡ Multiplicative.to_add· (⟦ f ⟧ (Multiplicative.of_add· x))
-    unfolding to_multiplicative DFunLike.coe Multiplicative Multiplicative.coded
-    to_multiplicative_symm_apply_apply f x = refl
+pub mod Even where
+  pub iff_exists_add_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ (a : α) → Even a ↔ ∃ λ (r : α). a ≡ r + r
+  unfolding Evenᵖ
+  iff_exists_add_self a = (dec, enc)
 
-pub mod MulEquiv where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mulG : Mul G⦄
-      ⦃mulH : Mul H⦄ where
-    -- Reinterpret `G ≃* H` as `Additive G ≃+ Additive H`.
-    unfoldable pub to_additive : (G ≃* H) ≃ (Additive G ≃+ Additive H)
-    unfolding AddEquiv.symm Additive DFunLike.coe symm
-    to_additive =
-        Equiv.mk
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Additive.of_mul· (⟦ f ⟧ (Additive.to_mul· x)))
-                  (λ x. Additive.of_mul· (⟦ symm f ⟧ (Additive.to_mul· x))) (equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe symm in equiv_right f.to_equiv;
-            map_add'' = λ x y. unfold Additive DFunLike.coe in f.map_mul'' x y;
-          })
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Additive.to_mul· (⟦ f ⟧ (Additive.of_mul· x)))
-                  (λ x. Additive.to_mul· (⟦ AddEquiv.symm f ⟧ (Additive.of_mul· x)))
-                  (equiv_left f.to_equiv)
-                  unfold AddEquiv.symm Additive DFunLike.coe in equiv_right f.to_equiv;
-            map_mul'' = λ x y. unfold Additive DFunLike.coe in f.map_add'' x y;
-          })
-          (in_all λ f. in_eq (ext λ x. unfold Additive DFunLike.coe in refl))
-          (in_all λ f. in_eq (AddEquiv.ext λ x. unfold Additive DFunLike.coe in refl))
+pub mod IsSquare where
+  pub exists_mul_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ (a : α) → IsSquare a → ∃ λ (r : α). a ≡ r * r
+  exists_mul_self a h = grind iff_exists_mul_self
 
-    pub to_additive_symm_apply_symm_apply : (f : Additive G ≃+ Additive H) (x : H)
-        → ⟦ symm (⟦ Equiv.symm to_additive ⟧ f) ⟧ x
-          ≡ Additive.to_mul· (⟦ AddEquiv.symm f ⟧ (Additive.of_mul· x))
-    unfolding AddEquiv.symm Additive Additive.coded DFunLike.coe to_additive symm
-    to_additive_symm_apply_symm_apply f x = refl
+pub mod Even where
+  pub exists_add_self {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ (a : α) → Even a → ∃ λ (r : α). a ≡ r + r
+  exists_add_self a h = grind iff_exists_add_self
 
-    pub to_additive_apply_symm_apply : (f : G ≃* H) (x : Additive H)
-        → ⟦ AddEquiv.symm (⟦ to_additive ⟧ f) ⟧ x
-          ≡ Additive.of_mul· (⟦ symm f ⟧ (Additive.to_mul· x))
-    unfolding AddEquiv.symm Additive Additive.coded DFunLike.coe to_additive symm
-    to_additive_apply_symm_apply f x = refl
+pub mod IsSquare where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ where
+    pub fold : {a : α} (h : ∃ λ (r : α). a ≡ r * r) → IsSquare a
+    unfolding IsSquareᵖ
+    fold h = enc h
 
-    pub to_additive_symm_apply_apply : (f : Additive G ≃+ Additive H) (x : G)
-        → ⟦ ⟦ Equiv.symm to_additive ⟧ f ⟧ x ≡ Additive.to_mul· (⟦ f ⟧ (Additive.of_mul· x))
-    unfolding Additive Additive.coded DFunLike.coe to_additive
-    to_additive_symm_apply_apply f x = refl
+    pub mul_self : (r : α) → IsSquare (r * r)
+    unfolding IsSquareᵖ
+    mul_self r = in_ex r in_refl
 
-    pub to_additive_apply_apply : (f : G ≃* H) (x : Additive G)
-        → ⟦ ⟦ to_additive ⟧ f ⟧ x ≡ Additive.of_mul· (⟦ f ⟧ (Additive.to_mul· x))
-    unfolding Additive Additive.coded DFunLike.coe to_additive
-    to_additive_apply_apply f x = refl
+pub mod Even where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ where
+    pub fold : {a : α} (h : ∃ λ (r : α). a ≡ r + r) → Even a
+    unfolding Evenᵖ
+    fold h = enc h
 
-pub mod AddEquiv where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mulG : Mul G⦄
-      ⦃addH : Add H⦄ where
-    pub to_multiplicative_right-left_inv-map_add : (f : G ≃* Multiplicative H) (x y : Additive G)
-        → (Equiv.mk
-              (λ (x : Additive G). Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x)))
-              (λ x. Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-              (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in equiv_left f.to_equiv)
-              unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in equiv_right f.to_equiv).0
-            (x + y)
-          ≐ (Equiv.mk
-                (λ (x : Additive G). Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x)))
-                (λ x. Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-                (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in equiv_left f.to_equiv)
-                unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                  equiv_right f.to_equiv).0
-              x
-            + (Equiv.mk
-                  (λ (x : Additive G). Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x)))
-                  (λ x. Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-                  (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_right f.to_equiv).0
-                y
-    unfolding Additive DFunLike.coe MulEquiv.symm Multiplicative
-    to_multiplicative_right-left_inv-map_add f =
-        recode (map-mul ⦃mulM = mulG⦄ ⦃mulN = Multiplicative.mul ⦃addα = addH⦄⦄ f)
+    pub add_self : (r : α) → Even (r + r)
+    unfolding Evenᵖ
+    add_self r = in_ex r in_refl
 
-    pub to_multiplicative_right-left_inv-map_mul : (f : Additive G ≃+ H) (x y : G)
-        → (Equiv.mk
-              (λ (x : G). Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x)))
-              (λ x. Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-              (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-              unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv).0
-            (x * y)
-          ≐ (Equiv.mk
-                (λ (x : G). Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x)))
-                (λ x. Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-                (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv).0
-              x
-            * (Equiv.mk
-                  (λ (x : G). Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x)))
-                  (λ x. Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-                  (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                  unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv).0
-                y
-    unfolding symm Additive DFunLike.coe Multiplicative
-    to_multiplicative_right-left_inv-map_mul f =
-        recode (
-          mathlib.Algebra.Group.Hom.Defs.map-add ⦃addM = Additive.add ⦃mulα = mulG⦄⦄ ⦃addN = addH⦄
-            f)
+pub mod IsSquare where
+  pub «unfold» {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ {a : α} (h : IsSquare a) → ∃ λ (r : α). a ≡ r * r
+  unfolding IsSquareᵖ
+  «unfold» h = dec h
 
-    pub to_multiplicative_right-left_inv :
-        LeftInverse
-          (λ (f : G ≃* Multiplicative H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x)))
-                  (λ x. Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-                  (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_right f.to_equiv;
-            map_add'' = to_multiplicative_right-left_inv-map_add f;
-          })
-          λ (f : Additive G ≃+ H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x)))
-                  (λ x. Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-                  (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                  unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv;
-            map_mul'' = to_multiplicative_right-left_inv-map_mul f;
-          }
-    unfolding Additive DFunLike.coe Multiplicative
-    to_multiplicative_right-left_inv =
-        dec (in_all λ f. in_eq (ext ⦃addM = Additive.add ⦃mulα = _⦄⦄ ⦃addN = _⦄ λ _. refl))
+  pub op_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ {a : α} → IsSquare (MulOpposite.op a) ↔ IsSquare a
+  unfolding MulOpposite
+  op_iff =
+      (λ h. obtain («unfold» h) λ r hr. fold (∣ (MulOpposite.unop r, ap MulOpposite.unop hr) ∣₁),
+        λ h. obtain («unfold» h) λ r hr. fold (∣ (MulOpposite.op r, ap MulOpposite.op hr) ∣₁))
 
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mulG : Mul G⦄
-      ⦃addH : Add H⦄ where
-    pub to_multiplicative_right-right_inv :
-        RightInverse
-          (λ (f : G ≃* Multiplicative H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x)))
-                  (λ x. Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-                  (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_right f.to_equiv;
-            map_add'' = to_multiplicative_right-left_inv-map_add f;
-          })
-          λ (f : Additive G ≃+ H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x)))
-                  (λ x. Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-                  (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                  unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv;
-            map_mul'' = to_multiplicative_right-left_inv-map_mul f;
-          }
-    unfolding Additive DFunLike.coe MulEquiv.symm Multiplicative
-    to_multiplicative_right-right_inv =
-        dec (in_all λ f. in_eq (MulEquiv.ext ⦃mulM = mulG⦄ ⦃mulN = _⦄ λ _. refl))
+pub mod Even where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ {a : α} where
+    pub «unfold» : (h : Even a) → ∃ λ (r : α). a ≡ r + r
+    unfolding Evenᵖ
+    «unfold» h = dec h
 
-    -- Reinterpret `Additive G ≃+ H` as `G ≃* Multiplicative H`.
-    unfoldable pub to_multiplicative_right : (Additive G ≃+ H) ≃ (G ≃* Multiplicative H)
-    to_multiplicative_right =
-        Equiv.mk
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x)))
-                  (λ x. Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x)))
-                  (in_all λ x. in_eq (rw (to_add-of_add, symm_apply_apply, to_mul-of_mul)))
-                  (in_all λ x. in_eq (rw (of_mul-to_mul, apply_symm_apply, of_add-to_add)));
-            map_mul'' = λ x y. in_eq (rw (of_mul-mul, map-add f, of_add-add));
-          })
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x)))
-                  (λ x. Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x)))
-                  (in_all λ x. in_eq (rw (of_add-to_add, MulEquiv.symm_apply_apply, of_mul-to_mul)))
-                  (in_all
-                    λ x. in_eq (rw (to_mul-of_mul, MulEquiv.apply_symm_apply, to_add-of_add)));
-            map_add'' = λ x y. in_eq (rw (to_mul-add, MulEquiv.map-mul f, to_add-mul));
-          })
-          to_multiplicative_right-left_inv to_multiplicative_right-right_inv
+    pub op_iff : Even (AddOpposite.op a) ↔ Even a
+    unfolding AddOpposite.op AddOpposite.unop Evenᵖ
+    op_iff =
+        (λ h.
+            obtain (out_ex h)
+              λ r hr. in_ex (AddOpposite.unop r) (in_eq (ap AddOpposite.unop (out_eq hr))),
+          λ h.
+            obtain (out_ex h)
+              λ r hr. in_ex (AddOpposite.op r) (in_eq (ap AddOpposite.op (out_eq hr))))
 
-    pub to_multiplicative_right_apply_apply : (f : Additive G ≃+ H) (x : G)
-        → ⟦ ⟦ to_multiplicative_right ⟧ f ⟧ x ≡ Multiplicative.of_add· (⟦ f ⟧ (Additive.of_mul· x))
-    unfolding to_multiplicative_right DFunLike.coe
-    to_multiplicative_right_apply_apply f x = refl
+pub mod IsSquare where
+  pub unop_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ {a : α ᵐᵒᵖ}
+      → IsSquare (MulOpposite.unop a) ↔ IsSquare a
+  unfolding IsSquareᵖ MulOpposite
+  unop_iff = simp op_iff Iff.rfl
 
-    pub to_multiplicative_right_apply_symm_apply : (f : Additive G ≃+ H) (x : Multiplicative H)
-        → ⟦ MulEquiv.symm (⟦ to_multiplicative_right ⟧ f) ⟧ x
-          ≡ Additive.to_mul· (⟦ symm f ⟧ (Multiplicative.to_add· x))
-    unfolding to_multiplicative_right DFunLike.coe MulEquiv.symm
-    to_multiplicative_right_apply_symm_apply f x = refl
+pub mod Even where
+  pub unop_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ {a : α ᵃᵒᵖ} → Even (AddOpposite.unop a) ↔ Even a
+  unfolding AddOpposite AddOpposite.op AddOpposite.unop Evenᵖ
+  unop_iff = simp op_iff Iff.rfl
 
-    pub to_multiplicative_right_symm_apply_symm_apply : (f : G ≃* Multiplicative H) (x : H)
-        → ⟦ symm (⟦ Equiv.symm to_multiplicative_right ⟧ f) ⟧ x
-          ≡ Additive.of_mul· (⟦ MulEquiv.symm f ⟧ (Multiplicative.of_add· x))
-    unfolding to_multiplicative_right symm DFunLike.coe
-    to_multiplicative_right_symm_apply_symm_apply f x = refl
+pub mod IsSquare where
+  instance abbrev pub decidable_pred {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃inst : DecidablePred (IsSquareᵖ {α = α})⦄
+      → DecidablePred (IsSquareᵖ {α = α ᵐᵒᵖ})
+  decidable_pred x = decidable_of_iff (IsSquareᵖ (MulOpposite.unop x)) unop_iff
 
-    pub to_multiplicative_right_symm_apply_apply : (f : G ≃* Multiplicative H) (x : Additive G)
-        → ⟦ ⟦ Equiv.symm to_multiplicative_right ⟧ f ⟧ x
-          ≡ Multiplicative.to_add· (⟦ f ⟧ (Additive.to_mul· x))
-    unfolding to_multiplicative_right DFunLike.coe
-    to_multiplicative_right_symm_apply_apply f x = refl
+pub from IsSquare use decidable_pred as IsSquare-decidable_pred
 
-pub mod MulEquiv where
-  -- Reinterpret `G ≃* Multiplicative H` as `Additive G ≃+ H`.
-  abbrev pub to_additive_left {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mulG : Mul G⦄ ⦃addH : Add H⦄
-      → (G ≃* Multiplicative H) ≃ (Additive G ≃+ H)
-  to_additive_left = Equiv.symm AddEquiv.to_multiplicative_right
+pub mod Even where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance abbrev pub decidable_pred :
+        ⦃addα : Add α⦄ ⦃inst : DecidablePred (Evenᵖ {α = α})⦄ → DecidablePred (Evenᵖ {α = α ᵃᵒᵖ})
+    decidable_pred x = decidable_of_iff (Evenᵖ (AddOpposite.unop x)) unop_iff
 
-pub mod AddEquiv where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃addG : Add G⦄
-      ⦃mulH : Mul H⦄ where
-    pub to_multiplicative_left-left_inv-map_add : (f : Multiplicative G ≃* H) (x y : G)
-        → (Equiv.mk
-              (λ (x : G). Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x)))
-              (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-              (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in equiv_left f.to_equiv)
-              unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in equiv_right f.to_equiv).0
-            (x + y)
-          ≐ (Equiv.mk
-                (λ (x : G). Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x)))
-                (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-                (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in equiv_left f.to_equiv)
-                unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                  equiv_right f.to_equiv).0
-              x
-            + (Equiv.mk
-                  (λ (x : G). Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x)))
-                  (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-                  (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_right f.to_equiv).0
-                y
-    unfolding Additive DFunLike.coe MulEquiv.symm Multiplicative
-    to_multiplicative_left-left_inv-map_add f =
-        recode (map-mul ⦃mulM = Multiplicative.mul ⦃addα = addG⦄⦄ ⦃mulN = mulH⦄ f)
+    pub of_mul_iff : ⦃mulα : Mul α⦄ {a : α} → Even (Additive.of_mul· a) ↔ IsSquare a
+    unfolding Additive DFunLike.coe Evenᵖ IsSquareᵖ
+    of_mul_iff = grind
 
-    pub to_multiplicative_left-left_inv-map_mul : (f : G ≃+ Additive H) (x y : Multiplicative G)
-        → (Equiv.mk
-              (λ (x : Multiplicative G). Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x)))
-              (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-              (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-              unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv).0
-            (x * y)
-          ≐ (Equiv.mk
-                (λ (x : Multiplicative G). Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x)))
-                (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-                (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv).0
-              x
-            * (Equiv.mk
-                  (λ (x : Multiplicative G). Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x)))
-                  (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-                  (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                  unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv).0
-                y
-    unfolding symm Additive DFunLike.coe Multiplicative
-    to_multiplicative_left-left_inv-map_mul f =
-        recode (
-          mathlib.Algebra.Group.Hom.Defs.map-add ⦃addM = addG⦄ ⦃addN = Additive.add ⦃mulα = mulH⦄⦄
-            f)
+pub from Even use decidable_pred as Even-decidable_pred
 
-    pub to_multiplicative_left-left_inv :
-        LeftInverse
-          (λ (f : Multiplicative G ≃* H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x)))
-                  (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-                  (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_right f.to_equiv;
-            map_add'' = to_multiplicative_left-left_inv-map_add f;
-          })
-          λ (f : G ≃+ Additive H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x)))
-                  (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-                  (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                  unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv;
-            map_mul'' = to_multiplicative_left-left_inv-map_mul f;
-          }
-    unfolding Additive DFunLike.coe Multiplicative
-    to_multiplicative_left-left_inv = dec (in_all λ x. in_eq (ext ⦃addM = _⦄ ⦃addN = _⦄ λ _. refl))
+pub mod IsSquare where
+  pub to_mul_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ {a : Additive α}
+      → IsSquare (Additive.to_mul· a) ↔ Even a
+  unfolding Additive DFunLike.coe Evenᵖ IsSquareᵖ
+  to_mul_iff = grind
 
-    pub to_multiplicative_left-right_inv :
-        RightInverse
-          (λ (f : Multiplicative G ≃* H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x)))
-                  (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-                  (unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_left f.to_equiv)
-                  unfold Additive DFunLike.coe MulEquiv.symm Multiplicative in
-                    equiv_right f.to_equiv;
-            map_add'' = to_multiplicative_left-left_inv-map_add f;
-          })
-          λ (f : G ≃+ Additive H). record {
-            to_equiv =
-                Equiv.mk
-                  (λ x. Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x)))
-                  (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-                  (unfold symm Additive DFunLike.coe Multiplicative in equiv_left f.to_equiv)
-                  unfold symm Additive DFunLike.coe Multiplicative in equiv_right f.to_equiv;
-            map_mul'' = to_multiplicative_left-left_inv-map_mul f;
-          }
-    unfolding Additive DFunLike.coe Multiplicative
-    to_multiplicative_left-right_inv = dec (
-        in_all
-          λ f. in_eq (MulEquiv.ext ⦃mulM = Multiplicative.mul ⦃addα = _⦄⦄ ⦃mulN = _⦄ λ _. refl))
+pub mod Additive where
+  instance abbrev pub decidable_pred_even {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃inst : DecidablePred (IsSquareᵖ {α = α})⦄
+      → DecidablePred (Evenᵖ {α = Additive α})
+  decidable_pred_even x = decidable_of_iff (IsSquareᵖ (to_mul· x)) IsSquare.to_mul_iff
 
-    pub to_multiplicative_left-left_inv' : (f : G ≃+ Additive H)
-        → LeftInverse
-            (λ (x : H). Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-            λ x. Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x))
-    unfolding symm Additive DFunLike.coe Multiplicative
-    to_multiplicative_left-left_inv' f = equiv_left f.to_equiv
+pub from Additive use decidable_pred_even as Additive-decidable_pred_even
 
-    pub to_multiplicative_left-right_inv' : (f : G ≃+ Additive H)
-        → RightInverse
-            (λ (x : H). Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-            λ x. Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x))
-    unfolding symm Additive DFunLike.coe Multiplicative
-    to_multiplicative_left-right_inv' f = equiv_right f.to_equiv
+pub mod IsSquare where
+  pub of_add_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ {a : α}
+      → IsSquare (Multiplicative.of_add· a) ↔ Even a
+  unfolding DFunLike.coe Evenᵖ IsSquareᵖ Multiplicative
+  of_add_iff = grind
 
-    pub to_multiplicative_left-LeftInverse : (f : Multiplicative G ≃* H)
-        → LeftInverse
-            (λ (x : Additive H). Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-            λ x. Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x))
-    unfolding Additive DFunLike.coe MulEquiv.symm Multiplicative
-    to_multiplicative_left-LeftInverse f = equiv_left f.to_equiv
+pub mod Even where
+  pub to_add_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ {a : Multiplicative α}
+      → Even (Multiplicative.to_add· a) ↔ IsSquare a
+  unfolding DFunLike.coe Evenᵖ IsSquareᵖ Multiplicative
+  to_add_iff = grind
 
-    pub to_multiplicative_left-RightInverse : (f : Multiplicative G ≃* H)
-        → RightInverse
-            (λ (x : Additive H). Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-            λ x. Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x))
-    unfolding Additive DFunLike.coe MulEquiv.symm Multiplicative
-    to_multiplicative_left-RightInverse f = equiv_right f.to_equiv
+pub mod Multiplicative where
+  instance abbrev pub decidable_pred_is_square {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃inst : DecidablePred (Evenᵖ {α = α})⦄
+      → DecidablePred (IsSquareᵖ {α = Multiplicative α})
+  decidable_pred_is_square x = decidable_of_iff (Evenᵖ (to_add· x)) Even.to_add_iff
 
-    -- Reinterpret `G ≃+ Additive H` as `Multiplicative G ≃* H`.
-    unfoldable pub to_multiplicative_left : (G ≃+ Additive H) ≃ (Multiplicative G ≃* H)
-    to_multiplicative_left =
-        Equiv.mk
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x)))
-                  (λ x. Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x)))
-                  (to_multiplicative_left-left_inv' f) (to_multiplicative_left-right_inv' f);
-            map_mul'' = to_multiplicative_left-left_inv-map_mul f;
-          })
-          (λ f. record {
-            to_equiv =
-                Equiv.mk (λ x. Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x)))
-                  (λ x. Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x)))
-                  (to_multiplicative_left-LeftInverse f) (to_multiplicative_left-RightInverse f);
-            map_add'' = to_multiplicative_left-left_inv-map_add f;
-          })
-          to_multiplicative_left-left_inv to_multiplicative_left-right_inv
+pub from Multiplicative use decidable_pred_is_square as Multiplicative-decidable_pred_is_square
 
-    pub to_multiplicative_left_apply_symm_apply : (f : G ≃+ Additive H) (x : H)
-        → ⟦ MulEquiv.symm (⟦ to_multiplicative_left ⟧ f) ⟧ x
-          ≡ Multiplicative.of_add· (⟦ symm f ⟧ (Additive.of_mul· x))
-    unfolding to_multiplicative_left DFunLike.coe MulEquiv.symm
-    to_multiplicative_left_apply_symm_apply f x = refl
+pub mod IsSquare where
+  pub one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃moα : MulOneClass α⦄ → IsSquare (𝟙 {α = α})
+  unfolding IsSquareᵖ
+  one = in_ex 𝟙 (in_eq (sym (mul-one 𝟙)))
 
-    pub to_multiplicative_left_symm_apply_apply : (f : Multiplicative G ≃* H) (x : G)
-        → ⟦ ⟦ Equiv.symm to_multiplicative_left ⟧ f ⟧ x
-          ≡ Additive.of_mul· (⟦ f ⟧ (Multiplicative.of_add· x))
-    unfolding to_multiplicative_left DFunLike.coe
-    to_multiplicative_left_symm_apply_apply f x = refl
+pub mod Even where
+  pub zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃azα : AddZeroClass α⦄ → Even (𝟘 {α = α})
+  unfolding Evenᵖ
+  zero = in_ex 𝟘 (in_eq (sym (add-zero 𝟘)))
 
-    pub to_multiplicative_left_apply_apply : (f : G ≃+ Additive H) (x : Multiplicative G)
-        → ⟦ ⟦ to_multiplicative_left ⟧ f ⟧ x ≡ Additive.to_mul· (⟦ f ⟧ (Multiplicative.to_add· x))
-    unfolding to_multiplicative_left DFunLike.coe
-    to_multiplicative_left_apply_apply f x = refl
+pub mod IsSquare where
+  pub map {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃moα : MulOneClass α⦄ ⦃moβ : MulOneClass β⦄ ⦃flF : FunLike F α β⦄ ⦃mhF : MonoidHomClass F α β⦄
+      {a : α} (f : F)
+      → IsSquare a
+      → IsSquare (⟦ f ⟧⟨ flF ⟩ a)
+  map f h = obtain («unfold» h) λ r hr. fold (∣ (DFunLike.coe f r, rw (hr, map-mul f r r)) ∣₁)
 
-    pub to_multiplicative_left_symm_apply_symm_apply : (f : Multiplicative G ≃* H) (x : Additive H)
-        → ⟦ symm (⟦ Equiv.symm to_multiplicative_left ⟧ f) ⟧ x
-          ≡ Multiplicative.to_add· (⟦ MulEquiv.symm f ⟧ (Additive.to_mul· x))
-    unfolding to_multiplicative_left symm DFunLike.coe
-    to_multiplicative_left_symm_apply_symm_apply f x = refl
+pub mod Even where
+  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃azα : AddZeroClass α⦄ ⦃azβ : AddZeroClass β⦄ ⦃flF : FunLike F α β⦄
+      ⦃amhF : AddMonoidHomClass F α β⦄ where
+    pub map : {a : α} (f : F) → Even a → Even (⟦ f ⟧⟨ flF ⟩ a)
+    unfolding Evenᵖ
+    map f h =
+        obtain (out_ex h) λ r hr. in_ex (⟦ f ⟧⟨ flF ⟩ r) (in_eq (rw (out_eq hr, map-add f r r)))
 
-pub mod MulEquiv where
-  -- Reinterpret `Multiplicative G ≃* H` as `G ≃+ Additive H`.
-  abbrev pub to_additive_right {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃addG : Add G⦄ ⦃mulH : Mul H⦄
-      → (Multiplicative G ≃* H) ≃ (G ≃+ Additive H)
-  to_additive_right = Equiv.symm AddEquiv.to_multiplicative_left
+    pub subset-image-Even : {f : F} (hf : Surjective ⟦ f ⟧⟨ flF ⟩)
+        → set_of (λ b. Evenᵖ b) ⊆ ⟦ f ⟧⟨ flF ⟩ '' set_of λ a. Evenᵖ a
+    unfolding Evenᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    subset-image-Even {f} hf = Set.Subset.fold λ b hb. obtain («unfold» hb) λ s hs.
+        obtain (Surjective.unfold hf s) λ r hr.
+          in_ex (r + r) (in_and (add_self r) (in_eq (map-add f r r ∙ ap₂ ◌+◌ hr hr ∙ sym hs)))
 
-  mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ where
-    -- Multiplicative equivalence between multiplicative endomorphisms of a `MulOneClass` `M`
-    -- and additive endomorphisms of `Additive M`.
-    unfoldable pub monoid_end : Monoid.End M ≃* AddMonoid.End (Additive M)
-    unfolding AddMonoid.End Additive DFunLike.coe Monoid.End MonoidHom.to_additive
-    monoid_end = record { to_equiv = MonoidHom.to_additive; map_mul'' = λ _ _. in_refl }
+pub mod IsSquare where
+  pub subset-image-IsSquare {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃moα : MulOneClass α⦄ ⦃moβ : MulOneClass β⦄ ⦃flF : FunLike F α β⦄ ⦃mhF : MonoidHomClass F α β⦄
+      {f : F} (hf : Surjective ⟦ f ⟧⟨ flF ⟩)
+      → set_of (λ b. IsSquareᵖ b) ⊆ ⟦ f ⟧⟨ flF ⟩ '' set_of λ a. IsSquareᵖ a
+  unfolding IsSquareᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  subset-image-IsSquare {f} hf = Set.Subset.fold λ b hb. obtain («unfold» hb) λ s hs.
+      obtain (Surjective.unfold hf s)
+        λ r hr. in_ex (r * r) (in_and (mul_self r) (in_eq (map-mul f r r ∙ ap₂ ◌*◌ hr hr ∙ sym hs)))
 
-    pub monoid_end_symm_apply_apply : (f : Additive M →+ Additive M) (a : M)
-        → ⟦ ⇓ (⟦ symm monoid_end ⟧ (⇑ f)) ⟧ a ≡ Additive.to_mul· (⟦ f ⟧ (Additive.of_mul· a))
-    unfolding AddMonoid.End Additive Monoid.End monoid_end symm
-    monoid_end_symm_apply_apply f a = search
+  pub iff_exists_sq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α) → IsSquare a ↔ ∃ λ (r : α). a ≡ r ^ₙ 2
+  unfolding IsSquareᵖ
+  iff_exists_sq a = iff_by (simp pow-two)
 
-    pub monoid_end_apply_apply : (f : M →* M) (a : Additive M)
-        → ⟦ ⇓ (⟦ monoid_end ⟧ (⇑ f)) ⟧ a ≡ Additive.of_mul· (⟦ f ⟧ (Additive.to_mul· a))
-    unfolding AddMonoid.End Additive Monoid.End monoid_end
-    monoid_end_apply_apply f a = search
+pub mod Even where
+  pub iff_exists_two-nsmul {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α) → Even a ↔ ∃ λ (r : α). a ≡ ℕ# 2 • r
+  unfolding Evenᵖ
+  iff_exists_two-nsmul a = iff_by (simp Root.two-nsmul)
 
-  mod _ {ℓ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃azA : AddZeroClass A⦄ where
-    -- Multiplicative equivalence between additive endomorphisms of an `AddZeroClass` `A`
-    -- and multiplicative endomorphisms of `Multiplicative A`.
-    unfoldable pub add_monoid_end : AddMonoid.End A ≃* Monoid.End (Multiplicative A)
-    unfolding AddMonoid.End AddMonoidHom.to_multiplicative DFunLike.coe Monoid.End Multiplicative
-    add_monoid_end = record {
-      to_equiv = AddMonoidHom.to_multiplicative;
-      map_mul'' = λ _ _. in_refl;
-    }
+pub mod IsSquare where
+  pub exists_sq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α) → IsSquare a → ∃ λ (r : α). a ≡ r ^ₙ 2
+  exists_sq a h = grind iff_exists_sq
 
-    pub add_monoid_end_apply_apply : (f : A →+ A) (a : Multiplicative A)
-        → ⟦ ⇓ (⟦ add_monoid_end ⟧ (⇑ f)) ⟧ a
-          ≡ Multiplicative.of_add· (⟦ f ⟧ (Multiplicative.to_add· a))
-    unfolding AddMonoid.End Monoid.End add_monoid_end Multiplicative
-    add_monoid_end_apply_apply f a = search
+pub mod Even where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+    -- Alias of the forward direction of `iff_exists_two-nsmul`.
+    pub exists_two-nsmul : (a : α) → Even a → ∃ λ (r : α). a ≡ ℕ# 2 • r
+    exists_two-nsmul a h = grind iff_exists_two-nsmul
 
-    pub add_monoid_end_symm_apply_apply : (f : Multiplicative A →* Multiplicative A) (a : A)
-        → ⟦ ⇓ (⟦ symm add_monoid_end ⟧ (⇑ f)) ⟧ a
-          ≡ Multiplicative.to_add· (⟦ f ⟧ (Multiplicative.of_add· a))
-    unfolding add_monoid_end symm
-    add_monoid_end_symm_apply_apply f a = search
+    pub two-nsmul : (r : α) → Even (ℕ# 2 • r)
+    two-nsmul r = rw (Root.two-nsmul r) (add_self r)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (K : ι → Type κ) ⦃cK : (a : ι) → Coded (K a)⦄
-      ⦃addK : (i : ι) → Add (K i)⦄ where
-    -- `Multiplicative ((i : ι) → K i)` is equivalent to `(i : ι) → Multiplicative (K i)`.
-    unfoldable pub pi_multiplicative :
-        Multiplicative ((i : ι) → K i) ≃* ((i : ι) → Multiplicative (K i))
-    unfolding DFunLike.coe Multiplicative
-    pi_multiplicative = record {
-      to_equiv =
-          Equiv.mk (λ x i. Multiplicative.of_add· (Multiplicative.to_add· x i))
-            (λ x. Multiplicative.of_add· λ i. Multiplicative.to_add· (x i)) (in_all λ _. in_refl)
-            (in_all λ _. in_refl);
-      map_mul'' = λ _ _. in_refl;
-    }
+pub mod IsSquare where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+    pub sq : (r : α) → IsSquare (r ^ₙ 2)
+    unfolding IsSquareᵖ
+    sq r = in_ex r (in_eq (pow-two r))
 
-    pub pi_multiplicative_apply : (x : Multiplicative ((i : ι) → K i)) (i : ι)
-        → ⟦ pi_multiplicative ⟧ x i ≡ Multiplicative.of_add· (Multiplicative.to_add· x i)
-    unfolding DFunLike.coe pi_multiplicative
-    pi_multiplicative_apply x i = refl
+    pub pow : {a : α} (n : ℕ) (ha : IsSquare a) → IsSquare (a ^ n)
+    pow {a} n ha =
+        obtain (exists_mul_self a ha)
+          λ r hr. rw (hr, Commute.mul-pow (Commute.refl r) n) (mul_self (r ^ n))
 
-    pub pi_multiplicative_symm_apply : (x : (i : ι) → Multiplicative (K i))
-        → ⟦ symm pi_multiplicative ⟧ x ≡ Multiplicative.of_add· λ i. Multiplicative.to_add· (x i)
-    unfolding DFunLike.coe pi_multiplicative symm Multiplicative
-    pi_multiplicative_symm_apply x = refl
+pub mod Even where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub nsmul_right : ⦃mα : AddMonoid α⦄ {a : α} (n : ℕ) (ha : Even a) → Even (n • a)
+    nsmul_right {a} n ha =
+        obtain (exists_add_self a ha)
+          λ r hr. rw (hr, AddCommute.add-nsmul (AddCommute.refl r) n) (add_self (n • r))
 
-  -- `Multiplicative (ι → G)` is equivalent to `ι → Multiplicative G`.
-  abbrev pub fun_multiplicative {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄
-      → Multiplicative (ι → G) ≃* (ι → Multiplicative G)
-  fun_multiplicative ι G = pi_multiplicative λ _. G
+    pub IsSquare-pow : ⦃mα : Monoid α⦄ {n : ℕ} (hn : Even n) (a : α) → IsSquare (a ^ n)
+    IsSquare-pow {n} hn a =
+        obtain (exists_add_self n hn) λ r hr. rw (hr, pow-add a r r) (IsSquare.mul_self (a ^ r))
 
-pub mod AddEquiv where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (K : ι → Type κ) ⦃cK : (a : ι) → Coded (K a)⦄
-      ⦃mulK : (i : ι) → Mul (K i)⦄ where
-    -- `Additive ((i : ι) → K i)` is equivalent to `(i : ι) → Additive (K i)`.
-    unfoldable pub pi_additive : Additive ((i : ι) → K i) ≃+ ((i : ι) → Additive (K i))
-    unfolding Additive DFunLike.coe
-    pi_additive = record {
-      to_equiv =
-          Equiv.mk (λ x i. Additive.of_mul· (Additive.to_mul· x i))
-            (λ x. Additive.of_mul· λ i. Additive.to_mul· (x i)) (in_all λ _. in_refl)
-            (in_all λ _. in_refl);
-      map_add'' = λ _ _. in_refl;
-    }
+    pub nsmul_left : ⦃mα : AddMonoid α⦄ {n : ℕ} (hn : Even n) (a : α) → Even (n • a)
+    nsmul_left {n} hn a =
+        obtain (exists_add_self n hn) λ r hr. rw (hr, add-nsmul a r r) (add_self (r • a))
 
-    pub pi_additive_symm_apply : (x : (i : ι) → Additive (K i))
-        → ⟦ symm pi_additive ⟧ x ≡ Additive.of_mul· λ i. Additive.to_mul· (x i)
-    unfolding pi_additive symm Additive DFunLike.coe
-    pi_additive_symm_apply x = refl
+    pub add : ⦃sgα : AddCommSemigroup α⦄ {a b : α} → Even a → Even b → Even (a + b)
+    unfolding Evenᵖ
+    add h₁ h₂ = obtain (out_ex h₁) λ r hr.
+        obtain (out_ex h₂)
+          λ s hs. in_ex (r + s) (in_eq (rw (out_eq hr, out_eq hs) (add-add-add_comm r r s s)))
 
-    pub pi_additive_apply : (x : Additive ((i : ι) → K i)) (i : ι)
-        → ⟦ pi_additive ⟧ x i ≡ Additive.of_mul· (Additive.to_mul· x i)
-    unfolding pi_additive DFunLike.coe
-    pi_additive_apply x i = refl
+pub mod IsSquare where
+  pub mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : CommSemigroup α⦄ {a b : α}
+      → IsSquare a
+      → IsSquare b
+      → IsSquare (a * b)
+  mul h₁ h₂ = obtain («unfold» h₁) λ r hr.
+      obtain («unfold» h₂) λ s hs. fold (∣ (r * s, rw (hr, hs, mul-mul-mul_comm r s r s)) ∣₁)
 
-  -- `Additive (ι → G)` is equivalent to `ι → Additive G`.
-  abbrev pub fun_additive {ℓ κ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄
-      → Additive (ι → G) ≃+ (ι → Additive G)
-  fun_additive ι G = pi_additive λ _. G
+pub is_square-inv {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} → IsSquare (a ⁻¹) ↔ IsSquare a
+is_square-inv {α} {a} = (λ h. rw (inv-inv a) at (g h), g)
+  where
+    g : {b : α} → IsSquare b → IsSquare (b ⁻¹)
+    g {b} hb =
+        obtain (IsSquare.exists_mul_self b hb)
+          λ r hr. rw (hr, mul-inv_rev r r) (IsSquare.mul_self (r ⁻¹))
 
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
-    -- `Additive (Multiplicative G)` is just `G`.
-    unfoldable pub additive_multiplicative : Additive (Multiplicative G) ≃+ G
-    additive_multiplicative =
-        ⟦ MulEquiv.to_additive_left {G = Multiplicative G} {H = G} ⟧
-          (Root.MulEquiv.refl (Multiplicative G))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} where
+  pub even-neg : Even (- a) ↔ Even a
+  unfolding Evenᵖ
+  even-neg =
+      (λ h.
+          obtain (out_ex h)
+            λ r hr. in_ex (- r) (in_eq (sym (neg-neg a) ∙ ap -◌ (out_eq hr) ∙ neg-add_rev r r)),
+        λ h. obtain (out_ex h) λ r hr. in_ex (- r) (in_eq (ap -◌ (out_eq hr) ∙ neg-add_rev r r)))
 
-    pub additive_multiplicative_apply : (x : Additive (Multiplicative G))
-        → ⟦ additive_multiplicative ⟧ x ≡ Multiplicative.to_add· (Additive.to_mul· x)
-    unfolding mathlib.Algebra.Group.Equiv.Defs.MulEquiv.refl additive_multiplicative
-        to_multiplicative_right DFunLike.coe
-    additive_multiplicative_apply x = refl
+  pub even-negᵖ : Evenᵖ (- a) ≡ Evenᵖ a
+  even-negᵖ = propext even-neg
 
-    pub additive_multiplicative_symm_apply :
-        (x : G) → ⟦ symm additive_multiplicative ⟧ x ≡ Additive.of_mul· (Multiplicative.of_add· x)
-    unfolding mathlib.Algebra.Group.Equiv.Defs.MulEquiv.refl additive_multiplicative
-        to_multiplicative_right symm DFunLike.coe MulEquiv.symm
-    additive_multiplicative_symm_apply x = refl
+pub mod Even where
+  pub neg {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} → Even a → Even (- a)
+  neg h = grind even-neg
 
-pub mod MulEquiv where
-  mod _ {ℓ} (H : Type ℓ) ⦃cH : Coded H⦄ ⦃mulH : Mul H⦄ where
-    -- `Multiplicative (Additive H)` is just `H`.
-    unfoldable pub multiplicative_additive : Multiplicative (Additive H) ≃* H
-    multiplicative_additive =
-        ⟦ AddEquiv.to_multiplicative_left {G = Additive H} {H = H} ⟧
-          (Root.AddEquiv.refl (Additive H))
+pub mod IsSquare where
+  pub inv {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} → IsSquare a → IsSquare (a ⁻¹)
+  inv h = grind is_square-inv
 
-    pub multiplicative_additive_symm_apply :
-        (x : H) → ⟦ symm multiplicative_additive ⟧ x ≡ Multiplicative.of_add· (Additive.of_mul· x)
-    unfolding mathlib.Algebra.Group.Equiv.Defs.AddEquiv.refl AddEquiv.to_multiplicative_left
-        AddEquiv.symm DFunLike.coe multiplicative_additive symm
-    multiplicative_additive_symm_apply x = refl
+pub mod Even where
+  pub zsmul_right {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionMonoid α⦄ {a : α} (n : ℤ) → Even a → Even (n • a)
+  zsmul_right {a} n h =
+      obtain (exists_add_self a h)
+        λ r hr. rw (hr, AddCommute.zsmul-add (AddCommute.refl r) n) (add_self (n • r))
 
-    pub multiplicative_additive_apply : (x : Multiplicative (Additive H))
-        → ⟦ multiplicative_additive ⟧ x ≡ Additive.to_mul· (Multiplicative.to_add· x)
-    unfolding mathlib.Algebra.Group.Equiv.Defs.AddEquiv.refl AddEquiv.to_multiplicative_left
-        DFunLike.coe multiplicative_additive
-    multiplicative_additive_apply x = refl
+pub mod IsSquare where
+  pub zpow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ {a : α} (n : ℤ)
+      → IsSquare a
+      → IsSquare (a ^ n)
+  zpow {a} n h =
+      obtain (exists_mul_self a h)
+        λ r hr. rw (hr, Commute.mul-zpow (Commute.refl r) n) (mul_self (r ^ n))
 
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ (H : Type κ) ⦃cH : Coded H⦄ ⦃addG : Add G⦄
-      ⦃addH : Add H⦄ where
-    -- `Multiplicative (G × H)` is equivalent to `Multiplicative G × Multiplicative H`.
-    unfoldable pub prod_multiplicative :
-        Multiplicative (G × H) ≃* (Multiplicative G × Multiplicative H)
-    unfolding DFunLike.coe Multiplicative
-    prod_multiplicative = record {
-      to_equiv =
-          Equiv.mk
-            (λ x. (Multiplicative.of_add· (Multiplicative.to_add· x).0,
-              Multiplicative.of_add· (Multiplicative.to_add· x).1))
-            (λ x. Multiplicative.of_add· (Multiplicative.to_add· x.0, Multiplicative.to_add· x.1))
-            (in_all λ _. in_refl) (in_all λ _. in_refl);
-      map_mul'' = λ _ _. in_refl;
-    }
+pub mod Even where
+  pub sub {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : SubtractionCommMonoid α⦄ {a b : α} (ha : Even a)
+      (hb : Even b)
+      → Even (a - b)
+  sub {a} {b} ha hb = rw (sub-eq-add-neg a b) (add ha (even-neg.1 hb))
 
-    pub prod_multiplicative_apply : (x : Multiplicative (G × H))
-        → ⟦ prod_multiplicative ⟧ x ≡ (Multiplicative.of_add· (Multiplicative.to_add· x).0,
-            Multiplicative.of_add· (Multiplicative.to_add· x).1)
-    unfolding DFunLike.coe prod_multiplicative
-    prod_multiplicative_apply x = refl
+pub mod IsSquare where
+  pub div {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionCommMonoid α⦄ {a b : α} (ha : IsSquare a)
+      (hb : IsSquare b)
+      → IsSquare (a / b)
+  div {a} {b} ha hb = subst IsSquare (sym (div-eq-mul-inv a b)) (mul ha (is_square-inv.1 hb))
 
-    pub prod_multiplicative_symm_apply : (x : Multiplicative G × Multiplicative H)
-        → ⟦ symm prod_multiplicative ⟧ x
-          ≡ Multiplicative.of_add· (Multiplicative.to_add· x.0, Multiplicative.to_add· x.1)
-    unfolding DFunLike.coe prod_multiplicative symm Multiplicative
-    prod_multiplicative_symm_apply x = refl
+pub mod Even where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub IsSquare-zpow : ⦃gα : Group α⦄ {n : ℤ} → Even n → (a : α) → IsSquare (a ^ n)
+    IsSquare-zpow {n} h a =
+        obtain (exists_add_self n h) λ r hr. rw (hr, zpow-add a r r) (IsSquare.mul_self (a ^ r))
 
-pub mod AddEquiv where
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ (H : Type κ) ⦃cH : Coded H⦄ ⦃mulG : Mul G⦄
-      ⦃mulH : Mul H⦄ where
-    -- `Additive (G × H)` is equivalent to `Additive G × Additive H`.
-    unfoldable pub prod_additive : Additive (G × H) ≃+ (Additive G × Additive H)
-    unfolding Additive DFunLike.coe
-    prod_additive = record {
-      to_equiv =
-          Equiv.mk
-            (λ x.
-              (Additive.of_mul· (Additive.to_mul· x).0, Additive.of_mul· (Additive.to_mul· x).1))
-            (λ x. Additive.of_mul· (Additive.to_mul· x.0, Additive.to_mul· x.1))
-            (in_all λ _. in_refl) (in_all λ _. in_refl);
-      map_add'' = λ _ _. in_refl;
-    }
-
-    pub prod_additive_symm_apply : (x : Additive G × Additive H)
-        → ⟦ symm prod_additive ⟧ x ≡ Additive.of_mul· (Additive.to_mul· x.0, Additive.to_mul· x.1)
-    unfolding prod_additive symm Additive DFunLike.coe
-    prod_additive_symm_apply x = refl
-
-    pub prod_additive_apply : (x : Additive (G × H))
-        → ⟦ prod_additive ⟧ x
-          ≡ (Additive.of_mul· (Additive.to_mul· x).0, Additive.of_mul· (Additive.to_mul· x).1)
-    unfolding prod_additive DFunLike.coe
-    prod_additive_apply x = refl
+    pub zsmul_left : ⦃gα : AddGroup α⦄ {n : ℤ} → Even n → (a : α) → Even (n • a)
+    zsmul_left {n} h a =
+        obtain (exists_add_self n h) λ r hr. rw (hr, add-zsmul a r r) (add_self (r • a))
 
 -- ── rulesets
-pub ruleset simps = (MulEquiv.add_monoid_end_apply_apply, MulEquiv.monoid_end_symm_apply_apply,
-    AddEquiv.to_multiplicative_right_apply_apply, AddEquiv.prod_additive_symm_apply,
-    MulEquiv.to_additive_symm_apply_symm_apply, MulEquiv.multiplicative_additive_symm_apply,
-    AddEquiv.additive_multiplicative_apply, MulEquiv.to_additive_apply_symm_apply,
-    MulEquiv.prod_multiplicative_apply, MulEquiv.multiplicative_additive_apply,
-    MulEquiv.monoid_end_apply_apply, MulEquiv.pi_multiplicative_apply, AddEquiv.prod_additive_apply,
-    AddEquiv.to_multiplicative_right_apply_symm_apply, MulEquiv.pi_multiplicative_symm_apply,
-    AddEquiv.pi_additive_symm_apply, AddEquiv.to_multiplicative_right_symm_apply_symm_apply,
-    AddEquiv.pi_additive_apply, MulEquiv.prod_multiplicative_symm_apply,
-    AddEquiv.to_multiplicative_left_apply_symm_apply,
-    AddEquiv.to_multiplicative_left_symm_apply_apply, AddEquiv.additive_multiplicative_symm_apply,
-    MulEquiv.add_monoid_end_symm_apply_apply, AddEquiv.to_multiplicative_apply_symm_apply,
-    AddEquiv.to_multiplicative_symm_apply_symm_apply, MulEquiv.to_additive_symm_apply_apply,
-    AddEquiv.to_multiplicative_left_apply_apply, AddEquiv.to_multiplicative_apply_apply,
-    AddEquiv.to_multiplicative_right_symm_apply_apply,
-    AddEquiv.to_multiplicative_left_symm_apply_symm_apply, MulEquiv.to_additive_apply_apply,
-    AddEquiv.to_multiplicative_symm_apply_apply)
+pub ruleset simps = (is_square-inv, IsSquare.mul_self, IsSquare.of_add_iff, Even.of_mul_iff,
+    IsSquare.one, Even.to_add_iff, even-neg, even-negᵖ, Even.add_self, Even.zero,
+    IsSquare.to_mul_iff, Even.IsSquare-zpow, Even.zsmul_left)

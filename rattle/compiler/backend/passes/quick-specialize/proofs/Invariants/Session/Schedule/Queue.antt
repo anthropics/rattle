@@ -2,43 +2,45 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Queue {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Thread {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.LargeLoops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Waiting use lock_level
 from Rattle.std.contracts {𝓁} use collections-vec_deque-VecDeque-read-Hidden
-from std.List use ◌++◌
-from std.Path use ◌≡◌
 
-abbrev pub session-schedule-queue-impl-Pending-T-fill_run :
+abbrev pub session-schedule-thread-impl-Thread-q-T-follow :
     ⦃hidden-0 : collections-vec_deque-VecDeque-read-Hidden⦄ (generics : _)
-    → goal.session-schedule-queue-impl-Pending-T-fill_run-given {0} generics
-session-schedule-queue-impl-Pending-T-fill_run generics = record {
-  loop-self = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ self-at. Unit;
+    → goal.session-schedule-thread-impl-Thread-q-T-follow-given {1} generics
+session-schedule-thread-impl-Thread-q-T-follow generics = record {
+  loop-id = λ now.
+      loops.Counted now.id-iterator-initial now.id-iterator
+        λ id-index. generics.W-Visitor.leads now.args.visitor.old now.visitor.old;
 }
 
-abbrev pub session-schedule-queue-impl-Pending-T-take_turn :
+abbrev pub session-schedule-thread-impl-Thread-q-T-make_runs :
     ⦃hidden-0 : collections-vec_deque-VecDeque-read-Hidden⦄ (generics : _)
-    → goal.session-schedule-queue-impl-Pending-T-take_turn-given {0} generics
-session-schedule-queue-impl-Pending-T-take_turn generics = record {
-  loop-_index = λ now.
-      loops.Ranged now._index-initial
-        (λ at. now._index-initial ≤ now._index-end → at ≤ now._index-end) now._index
-        λ _index-at. now.turn ++ now.self.old.items ≡ now.args.self.old.items;
+    → goal.session-schedule-thread-impl-Thread-q-T-make_runs-given {1} generics
+session-schedule-thread-impl-Thread-q-T-make_runs generics = record {
+  loop-self = λ now. generics.W-Visitor.leads now.args.visitor.old now.visitor.old;
 }
 
-abbrev pub session-schedule-queue-impl-Queue-T-new :
+abbrev pub session-schedule-thread-impl-Thread-q-T-take_instances :
     ⦃hidden-0 : collections-vec_deque-VecDeque-read-Hidden⦄ (generics : _)
-    → goal.session-schedule-queue-impl-Queue-T-new-given generics
-session-schedule-queue-impl-Queue-T-new generics = record {
-  with_level-ghosts = λ _. record { level = lock_level };
+    → goal.session-schedule-thread-impl-Thread-q-T-take_instances-given {1} generics
+session-schedule-thread-impl-Thread-q-T-take_instances generics = record {
+  loop-self = λ now. generics.W-Visitor.leads now.args.visitor.old now.visitor.old;
 }
 
-abbrev pub session-schedule-queue-impl-Queue-T-next :
+abbrev pub session-schedule-thread-impl-Thread-q-T-visit_each :
     ⦃hidden-0 : collections-vec_deque-VecDeque-read-Hidden⦄ (generics : _)
-    → goal.session-schedule-queue-impl-Queue-T-next-given {0} generics
-session-schedule-queue-impl-Queue-T-next generics = record { loop-is_busy = λ now. Unit }
+    → goal.session-schedule-thread-impl-Thread-q-T-visit_each-given {1} generics
+session-schedule-thread-impl-Thread-q-T-visit_each generics = record {
+  loop-visitor = λ now. generics.W-Visitor.leads now.args.visitor.old now.visitor.old;
+}
+
+abbrev pub session-schedule-thread-take_tasks :
+    ⦃hidden-0 : collections-vec_deque-VecDeque-read-Hidden⦄ (generics : _)
+    → goal.session-schedule-thread-take_tasks-given {1} generics
+session-schedule-thread-take_tasks generics = record {
+  loop-next = λ now. generics.W-Visitor.leads now.args.visitor.old now.visitor.old;
+}

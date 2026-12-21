@@ -1,473 +1,481 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the body of code that needs no tables names.
+-- Code that needs no tables stands for a function that its summary shows.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
+from Rattle.specializer_passes.specs.Lemmas.Summing.Naming use
+    body_is_shown, copied_form, direct_types, no_arguments, simple_names_nothing
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Theorem use argument_is_known
 from Rattle.specializer_passes.specs.Summing use
-    ArePlainArms, IsCalledIn, IsDirectRow, IsPlainBody, IsPlainStatement, is_direct, leaf_names,
-    leaf_uses
-from Rattle.specializer_passes.specs.Uses use NamesNoTerm
-from Rattle.specializer_rules.specs.Lemmas.Alike.Sleeping use row_is_listed
-from Rattle.specializer_rules.specs.Lemmas.Alike.Versions use AreTypes, only_types
+    CanSpell, IsSummary, Shows, Summarizes, constant_terms, leaf_terms, names_type, own_term,
+    parameter_terms, terms_of_row, type_of_constant, value_type
+from Rattle.specializer_rules.specs.Alike use has_place, reads_term, reads_type
+from Rattle.specializer_rules.specs.Building use IsLaid, can_be_read, side_of
+from Rattle.specializer_rules.specs.Finished use KeepsTo
+use Rattle.specializer_rules.specs.Following
+from Rattle.specializer_rules.specs.Lemmas.Alike.Itself use Calls, CanRespell
+from Rattle.specializer_rules.specs.Lemmas.Alike.Layout use
+    Writes, address_is_raw, each_passes, function_for, laid_frame, listing_for, naming, type_at,
+    value_is_typed, variable_is_typed
+from Rattle.specializer_rules.specs.Lemmas.Alike.Respelling use RunsAlike, respelled
+from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use locals_alike, types_alike
+from Rattle.specializer_rules.specs.Lemmas.Alike.Sleeping use body_keeps, row_is_listed, rows_keep
+from Rattle.specializer_rules.specs.Lemmas.Alike.Spelling use AreMentioned, Renames
+from Rattle.specializer_rules.specs.Lemmas.Alike.Versions use AreTypes, is_inside, map_by_index
+from Rattle.specializer_rules.specs.Lemmas.Control use by_weakening
+from Rattle.specializer_rules.specs.Lemmas.Functions use body_replaces
+from Rattle.specializer_rules.specs.Lemmas.Offering use still_a_version
+from RattleDenotation.Context use Context, concrete
+from RattleDenotation.Expressions use holds_of
+from RattleDenotation.Program use Program
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use any, is_some
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use
-    Arms, Body, GenericArg, Intrinsic, Local, Operand, Place, Rvalue, Statement, Ty, VectorOp
-from RattleLists.Members use in_parts
-from RattlePruning.Names use
-    in_arms, in_body, in_intrinsic, in_mask, in_operand, in_place, in_rvalue, in_statement, in_type,
-    in_vector
-from RattleSpecializer.Code use Instruction, Op, by_instance, by_itself
-from RattleSpecializer.Leaves use
-    Mention, Parts, inside, intrinsic_parts, lane_parts, leaf_parts, of_term, of_type, tested_by,
-    vector_parts
+from RattleLanguage.Syntax use Body, Function, FunctionRef, Ty, local_types, skip
+from RattleLanguage.Types use instantiate
+from RattleLanguage.Value use Callee
+from RattleLists.Cases use both_true
+from RattleLists.Elements use at_below, at_front, is_below, or_is
+from RattleLists.Members use
+    at_in, gathered_from, gathers, in_at, in_back, in_front, in_map, in_mapped, in_parts
+from RattleLists.Tests use among, is_among
+from RattleMirOptimizer.Inlined use plain_callee
+from RattleMirOptimizer.Proofs.Hiding.Confined use KnowsFlow
+from RattleMirOptimizer.Sleeping use body_keeps_to
+from RattlePruning.Names use in_body, in_term, in_type
+from RattleSpecializer.Code use
+    Instruction, Op, Reading, Store, blank, by_itself, indices, is_address
+from RattleSpecializer.Leaves use Mention, of_term, of_type
 from RattleSpecializer.Meaning use
-    Acts, Computes, Copies, Each, Frame, IsArgument, IsMention, IsOperand, IsType, PointsTo, Ready,
-    Says, Spells, SpellsArms, Steps, Target, aborts, acts, aligned_as, allocates, an_instance, at,
-    by_folding, by_pointer, calls, computes, copies, encloses, ends, exits, faults, goes_on,
-    is_simple, last_arm, leaves, local_of, next_arm, of_constant, of_position, repeats, returns,
-    sets, skips, steps, stores, switches, tests, the_function, to_element, to_field, to_further
-from RattleSpecializer.Uses use Use, arms_uses, body_uses, statement_uses
+    Each, Frame, IsListingOf, IsMention, IsType, Names, Spells, Written, an_instance, at, frame_of,
+    is_simple, operands_of, the_function
+from RattleSpecializer.Proofs.Spans use in_indices
 from RattleTables.Table use IsIn, gather
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none, some, some-injective
+from std.Option use some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub simple_names_nothing : (ty : Ty) → is_simple ty ≡ true → in_type ty ≡ []
-simple_names_nothing (Mir.array _ _) never = absurd (false≢true never)
-simple_names_nothing (Mir.simd _ _) never = absurd (false≢true never)
-simple_names_nothing (Mir.named _) never = absurd (false≢true never)
-simple_names_nothing (Mir.maybe_uninit _) never = absurd (false≢true never)
-simple_names_nothing _ _ = refl
+abbrev Nothing : Callee → Callee → Type 0
+Nothing _ _ = ⊥
 
--- ## Leaves
+same_at_indices : {A : Type 0} (f g : ℕ → A) (h : ℕ → ℕ) (count start : ℕ)
+    → ((i : ℕ) → start ≤ i → i < start + count → f i ≡ g (h i))
+    → map f (indices start count) ≡ map g (map h (indices start count))
+same_at_indices _ _ _ zero _ _ = refl
+same_at_indices f g h (suc count) start each = λ i.
+    each start omega omega i
+    ∷ same_at_indices f g h count (suc start) (λ n p q. each n (omega p) (omega q)) i
 
-abbrev HaveNoNames : List Operand → Type 0
-HaveNoNames operands = gather in_operand operands ≡ []
+name_nothing : (types : List Ty)
+    → ((ty : Ty) → IsIn ty types → is_simple ty ≡ true)
+    → gather in_type types ≡ []
+name_nothing [] _ = refl
+name_nothing (first ∷ rest) each =
+    rw (simple_names_nothing first (each first (inl refl)))
+      (name_nothing rest λ ty later. each ty (inr later))
 
-abbrev AreSimple : List Mention → Type 0
-AreSimple [] = Unit
-AreSimple (of_type ty ∷ rest) = (in_type ty ≡ []) × AreSimple rest
-AreSimple (of_term _ ∷ rest) = AreSimple rest
+term_is_named : (op : Op) → reads_term op ≡ true → names_type op ≡ true
+term_is_named Op.storage _ = refl
+term_is_named _ is = grind_qf only is
 
-plain_intrinsic :
-    (name : Intrinsic) → AreSimple (intrinsic_parts name).mentions → in_intrinsic name ≡ []
-plain_intrinsic (Mir.transmute _ _) (from, (to, _)) = rw (from, to)
-plain_intrinsic (Mir.wide _ _) simple = simple.0
-plain_intrinsic (Intrinsic.select _) simple = simple.0
-plain_intrinsic (Mir.repeat _) simple = simple.0
-plain_intrinsic (Mir.black_box _) simple = simple.0
-plain_intrinsic (Mir.atomic_load _ _) simple = simple.0
-plain_intrinsic (Mir.atomic_store _ _) simple = simple.0
-plain_intrinsic (Mir.swap _ _) simple = simple.0
-plain_intrinsic (Mir.compare_exchange _ _) simple = simple.0
-plain_intrinsic (Mir.fetch _ _ _) simple = simple.0
-plain_intrinsic _ _ = refl
+place_is_named : (op : Op) → has_place op ≡ true → names_type op ≡ true
+place_is_named Op.storage _ = refl
+place_is_named _ is = grind_qf only is
 
-first_is_empty : (a : Operand) (rest : List Operand) → HaveNoNames (a ∷ rest) → in_operand a ≡ []
-first_is_empty a rest = of_front (in_operand a)
-  where
-    of_front : (front : List ℕ) → front ++ gather in_operand rest ≡ [] → front ≡ []
-    of_front [] _ = refl
-    of_front (_ ∷ _) never = absurd (cc only never)
+type_is_read : (op : Op) → reads_type op ≡ true → can_be_read op ≡ true
+type_is_read Op.literal _ = refl
+type_is_read Op.cast _ = refl
+type_is_read Op.truncating_cast _ = refl
+type_is_read Op.construct _ = refl
+type_is_read _ never = absurd (false≢true never)
 
-pub record IsDirectLeaf (s : Statement) : Type 0 where
-  pub names : in_statement s ≡ leaf_names s
-  pub uses : statement_uses s ≡ leaf_uses s
-  pub is_plain : IsPlainStatement s
+mod _ (store : Store) (reading : Reading) (written : Written) (source : Program)
+    (f shown : Function) (it : IsListingOf store reading written source.declarations f)
+    (summary : IsSummary store reading written source.declarations shown) where
+  abbrev old : Frame
+  old = frame_of store reading written source.declarations f it.terms
 
-abbrev HasPlainParts : {A : Type 0} → Option (Parts A) → Type 0
-HasPlainParts (some it) = HaveNoNames it.operands × AreSimple it.mentions
-HasPlainParts none = ⊥
+  abbrev context : Context
+  context = record { declarations = source.declarations; environment = summary.terms }
 
-from_inside : {A B : Type 0} (make : A → B) (found : Option (Parts A))
-    → HasPlainParts (inside make found)
-    → HasPlainParts found
-from_inside _ (some _) plain = plain
-from_inside _ none never = never
+  abbrev header : List ℕ
+  header = written.result ∷ parameter_terms written
 
-plain_lane : (e : Rvalue) → HasPlainParts (lane_parts e) → in_rvalue e ≡ []
-plain_lane (Mir.operand a) (operands, _) = first_is_empty a [] operands
-plain_lane (Mir.unary _ _ a) (operands, (ty, _)) = rw (ty, first_is_empty a [] operands)
-plain_lane (Mir.binary _ _ _ _) (operands, (ty, _)) = rw (ty, operands)
-plain_lane (Mir.mul_add _ _ _ _ _) (operands, (ty, _)) = rw (ty, operands)
-plain_lane (Mir.cast _ _ a) (operands, (from, (to, _))) =
-    rw (from, to, first_is_empty a [] operands)
-plain_lane (Mir.truncating_cast _ _ a) (operands, (from, (to, _))) =
-    rw (from, to, first_is_empty a [] operands)
-plain_lane (Mir.saturating_cast _ _ a) (operands, (from, (to, _))) =
-    rw (from, to, first_is_empty a [] operands)
-plain_lane (Mir.bit_cast _ _ a) (operands, (from, (to, _))) =
-    rw (from, to, first_is_empty a [] operands)
-plain_lane (Mir.rounding_cast _ _ _ a) (operands, (from, (to, _))) =
-    rw (from, to, first_is_empty a [] operands)
-plain_lane (Mir.choose_bits _ a) (operands, _) = first_is_empty a [] operands
-plain_lane (Mir.intrinsic name _) (operands, types) = rw (plain_intrinsic name types, operands)
-plain_lane _ never = absurd never
+  abbrev others : List ℕ
+  others = written.variables ++ gather (terms_of_row store) written.listing
 
-mask_names : (mask : Mir.Mask) → in_mask mask ≡ in_operand (tested_by mask)
-mask_names (Mir.true_lanes _) = refl
-mask_names _ = refl
+  abbrev has_layout : ℕ → Bool
+  has_layout term = holds_of (reading.value term) λ own. is_some (layout_of source.declarations own)
 
-plain_vector : (op : VectorOp) → HasPlainParts (vector_parts op) → in_vector op ≡ []
-plain_vector (Mir.each_lane e) plain = plain_lane e (from_inside Mir.each_lane (lane_parts e) plain)
-plain_vector (Mir.all_ones_if e) plain =
-    plain_lane e (from_inside Mir.all_ones_if (lane_parts e) plain)
-plain_vector Mir.lane_indices _ = refl
-plain_vector (VectorOp.select mask _ _) (operands, _) = rw (mask_names mask) operands
-plain_vector (Mir.to_bools mask) (operands, _) =
-    mask_names mask ∙ first_is_empty (tested_by mask) [] operands
-plain_vector (Mir.to_bitmask a) (operands, _) = first_is_empty a [] operands
-plain_vector (Mir.from_array a) (operands, _) = first_is_empty a [] operands
-plain_vector (Mir.to_array a) (operands, _) = first_is_empty a [] operands
-plain_vector (Mir.reinterpret a) (operands, _) = first_is_empty a [] operands
-plain_vector (Mir.sha256_schedule a) (operands, _) = first_is_empty a [] operands
-plain_vector (Mir.masked_load _ _ _) never = absurd never
-plain_vector (VectorOp.gather _ _ _) never = absurd never
-plain_vector (Mir.masked_store _ _ _) never = absurd never
-plain_vector (Mir.scatter _ _ _) never = absurd never
-plain_vector _ plain = plain.0
+  abbrev wanted : ℕ → Bool
+  wanted term = any (eqb term) (header ++ others) && has_layout term
 
-direct_leaf : (s : Statement) → is_direct s ≡ true → HasPlainParts (leaf_parts s) → IsDirectLeaf s
-direct_leaf (Mir.assign _ (Mir.mul_add _ _ _ _ _)) _ (operands, (ty, _)) = record {
-  names = rw (ty, operands);
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.saturating_cast _ _ a)) _ (operands, (from, (to, _))) = record {
-  names = rw (from, to, first_is_empty a [] operands);
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.bit_cast _ _ a)) _ (operands, (from, (to, _))) = record {
-  names = rw (from, to, first_is_empty a [] operands);
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.rounding_cast _ _ _ a)) _ (operands, (from, (to, _))) = record {
-  names = rw (from, to, first_is_empty a [] operands);
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.load (Mir.unaligned (Mir.deref a _)))) _ (operands, (ty, _)) =
-    record { names = rw (ty, first_is_empty a [] operands); uses = refl; is_plain = tt }
-direct_leaf (Mir.assign _ (Mir.choose_bits _ a)) _ (operands, _) = record {
-  names = first_is_empty a [] operands;
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.c_function_pointer _)) _ _ = record {
-  names = refl;
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.static_pointer _)) _ _ = record {
-  names = refl;
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.thread_local_pointer _)) _ _ = record {
-  names = refl;
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.intrinsic name _)) _ (operands, types) = record {
-  names = rw (plain_intrinsic name types, operands);
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.assign _ (Mir.size_from _)) never _ = absurd (false≢true never)
-direct_leaf (Mir.assign _ (Mir.align_from _)) never _ = absurd (false≢true never)
-direct_leaf (Mir.assign _ (Mir.is_same _ _)) never _ = absurd (false≢true never)
-direct_leaf (Mir.assign _ (Mir.table_pointer _)) never _ = absurd (false≢true never)
-direct_leaf (Mir.assign _ (Mir.function_pointer _)) never _ = absurd (false≢true never)
-direct_leaf (Mir.assign _ _) _ never = absurd never
-direct_leaf (Mir.bulk _ _ _) _ (operands, _) = record {
-  names = operands;
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.call _ (Mir.indirect a) _) _ (operands, _) = record {
-  names = operands;
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf (Mir.vector _ op) _ plain = record {
-  names = plain_vector op (from_inside (Mir.vector 0) (vector_parts op) plain);
-  uses = refl;
-  is_plain = tt;
-}
-direct_leaf _ never _ = absurd (false≢true never)
+  abbrev Covered : ℕ → Type 0
+  Covered term = IsIn term (header ++ others)
 
-pub direct_types : (s : Statement) (it : Parts Statement)
-    → leaf_parts s ≡ some it
-    → is_direct s ≡ true
-    → AreTypes it.mentions
-direct_types (Mir.bulk _ _ _) it is _ = rw (← some-injective _ it is) tt
-direct_types (Mir.call _ (Mir.indirect _) _) it is _ = rw (← some-injective _ it is) tt
-direct_types (Mir.assign x e) it is direct =
-    only_types (Mir.assign x e) it is (grind_qf only direct)
-direct_types (Mir.vector x op) it is _ = only_types (Mir.vector x op) it is refl
-direct_types _ _ _ never = absurd (false≢true never)
+  spelling : (term : ℕ)
+      → Covered term
+      → (it : CanSpell reading context term) × (IsIn term header → it.0 ≡ summary.chosen term)
+  spelling term covered =
+      by_cases (any (eqb term) header)
+        (λ p. ((summary.chosen term, summary.spells_header term (among term header p)), λ _. refl))
+        λ p.
+          let elsewhere =
+            λ (early : IsIn term header). false≢true (sym p ∙ is_among term header early) in
+          let spelled : CanSpell reading context term = elim (in_parts header others term covered) [
+            | inl early ↦ absurd (elsewhere early)
+            | inr late ↦ elim (in_parts written.variables _ term late) [
+              | inl variable ↦ summary.spells_variables term variable
+              | inr inside ↦
+                  let (row, listed, is) =
+                    gathered_from (terms_of_row store) term written.listing inside in
+                  summary.spells_rows row term listed is
+            ]
+          ] in
+          (spelled, λ early. absurd (elsewhere early))
 
-pub record ShowAlike (s t : Statement) : Type 0 where
-  pub direct : is_direct s ≡ is_direct t
-  pub names : leaf_names s ≡ leaf_names t
-  pub uses : leaf_uses s ≡ leaf_uses t
+  is_covered : (term : ℕ) → wanted term ≡ true → Covered term
+  is_covered term want = among term (header ++ others) (both_true _ (has_layout term) want).0
 
-alike : {s t : Statement}
-    → is_direct s ≡ is_direct t
-    → leaf_names s ≡ leaf_names t
-    → leaf_uses s ≡ leaf_uses t
-    → ShowAlike s t
-alike direct names uses = record { direct = direct; names = names; uses = uses }
+  abbrev writes : Writes reading context wanted
+  writes term own want value =
+      let ((ty, spelled), _) = spelling term (is_covered term want) in
+      let laid = rw value at (both_true (any (eqb term) (header ++ others)) _ want).1 in
+      (ty, (spelled own value laid).0, (spelled own value laid).1)
 
-abbrev SameForm : Statement → Option (Parts Statement) → Type 0
-SameForm s (some it) = ShowAlike s it.left
-SameForm _ none = Unit
+  abbrev new : Frame
+  new =
+      laid_frame store reading written source.declarations shown.generics.terms summary.terms wanted
+        writes
 
-same_vector : (x : Local) (op : VectorOp) (found : Option (Parts VectorOp))
-    → SameForm (Mir.vector x op) (inside (Mir.vector 0) found)
-same_vector _ _ (some _) = alike refl refl refl
-same_vector _ _ none = tt
+  abbrev made : Body → Function
+  made =
+      function_for store reading written source.declarations shown.generics.terms summary.terms
+        wanted writes
 
-same_form : (s : Statement) → SameForm s (leaf_parts s)
-same_form (Mir.assign _ (Mir.mul_add _ _ _ _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.saturating_cast _ _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.bit_cast _ _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.rounding_cast _ _ _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.choose_bits _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.size_from _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.align_from _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.is_same _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.c_function_pointer _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.table_pointer _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.static_pointer _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.thread_local_pointer _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.function_pointer _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.intrinsic _ _)) = alike refl refl refl
-same_form (Mir.assign _ (Mir.load (Mir.unaligned (Mir.deref _ _)))) = alike refl refl refl
-same_form (Mir.assign _ _) = tt
-same_form (Mir.bulk _ _ _) = alike refl refl refl
-same_form (Mir.call _ (Mir.function _ _) _) = alike refl refl refl
-same_form (Mir.call _ (Mir.method _ _ _ _) _) = alike refl refl refl
-same_form (Mir.call _ (Mir.indirect _) _) = alike refl refl refl
-same_form (Mir.call _ (Mir.indirect_c _) _) = alike refl refl refl
-same_form (Mir.vector x op) = same_vector x op (vector_parts op)
-same_form _ = tt
+  is_laid : (term : ℕ) (ty : Ty) → IsType old term ty → IsLaid new term
+  is_laid _ _ (own, value, _, _, laid) = (own, value, laid)
 
-pub copied_form : (it : Frame) (here : ℕ) (s : Statement) (copy : Copies it here s)
-    → ShowAlike s copy.source.statement
-copied_form _ _ s copy =
-    let new = rw copy.are_parts.1 at (same_form s) in
-    let old = rw copy.are_parts.0 at (same_form copy.source.statement) in
-    record {
-      direct = new.direct ∙ ap is_direct copy.same_form ∙ sym old.direct;
-      names = new.names ∙ ap leaf_names copy.same_form ∙ sym old.names;
-      uses = new.uses ∙ ap leaf_uses copy.same_form ∙ sym old.uses;
-    }
+  is_wanted : (term : ℕ) (ty : Ty) → Covered term → IsType old term ty → wanted term ≡ true
+  is_wanted term _ covered (_, value, _, _, laid) =
+      rw (is_among term (header ++ others) covered, value) laid
 
-leaf_names_no_term : (s : Statement) (it : Use) → IsIn it (leaf_uses s) → NamesNoTerm it
-leaf_names_no_term (Mir.assign _ (Mir.c_function_pointer _)) _ (inl same) = rw same tt
-leaf_names_no_term (Mir.assign _ (Mir.c_function_pointer _)) _ (inr never) = absurd never
-leaf_names_no_term _ _ never = absurd never
+  renames : (term : ℕ) → Covered term → Renames new old term term
+  renames term covered _ (own, value, _, _, laid) =
+      let ((ty, spelled), _) = spelling term covered in
+      let (simple, found) = spelled own value laid in (ty, (own, value, found, simple, laid))
 
--- ## Bodies
+  of_row : (row : Instruction) (term : ℕ)
+      → IsIn row written.listing
+      → IsIn term (terms_of_row store row)
+      → Covered term
+  of_row row term listed is = in_back header others term (
+      in_back written.variables _ term
+        (gathers (terms_of_row store) term written.listing row listed is))
 
-mod _ (it : Frame) (shown : Body)
-    (direct : (row : Instruction)
-      → IsIn row it.listing
-      → IsDirectRow it.store it.reading shown row) where
-  pub record IsShown (ids : List ℕ) (used : List Use) (IsPlain : Type 0) : Type 0 where
-    pub names : (id : ℕ) → IsIn id ids → IsIn id (in_body shown)
-    pub uses : (own : Use) → IsIn own used → NamesNoTerm own × IsIn own (body_uses shown)
-    pub is_plain : IsPlain
+  its_type :
+      (row : Instruction) → IsIn row written.listing → can_be_read row.op ≡ true → Covered row.ty
+  its_type row listed typed =
+      let own : IsIn row.ty (value_type row) = rw typed (inl refl) in
+      of_row row row.ty listed (in_front _ _ row.ty own)
 
-  both : {a b : List ℕ} {u v : List Use} {P Q : Type 0}
-      → IsShown a u P
-      → IsShown b v Q
-      → IsShown (a ++ b) (u ++ v) (P × Q)
-  both {a} {b} {u} {v} first second = record {
-    names = λ id found. elim (in_parts a b id found) [
-      | inl p ↦ first.names id p
-      | inr p ↦ second.names id p
-    ];
-    uses = λ own found. elim (in_parts u v own found) [
-      | inl p ↦ first.uses own p
-      | inr p ↦ second.uses own p
-    ];
-    is_plain = (first.is_plain, second.is_plain);
-  }
+  its_term :
+      (row : Instruction) → IsIn row written.listing → names_type row.op ≡ true → Covered row.c
+  its_term row listed names =
+      of_row row row.c listed (in_back (value_type row) _ row.c (rw names (inl refl)))
 
-  names_either : (kind : Bool) (place : Place) → in_place (aligned_as kind place) ≡ in_place place
-  names_either true _ = refl
-  names_either false _ = refl
+  listed : (here : ℕ) (test : Op → Bool)
+      → test Op.nothing ≡ false
+      → test (at old here).op ≡ true
+      → IsIn (at old here) written.listing
+  listed here test fails holds =
+      row_is_listed written.listing here λ is. false≢true (sym fails ∙ sym (ap test is) ∙ holds)
 
-  silent : {names : List ℕ} → names ≡ [] → IsShown names [] Unit
-  silent is = record {
-    names = λ id found. absurd (subst (IsIn id) is found);
-    uses = λ _ never. absurd never;
-    is_plain = tt;
-  }
-
-  nameless : (term : ℕ) (ty : Ty) → IsType it term ty → in_type ty ≡ []
-  nameless _ ty (_, _, _, simple, _) = simple_names_nothing ty simple
-
-  of_operand : {value : ℕ} {a : Operand} → IsOperand it value a → in_operand a ≡ []
-  of_operand (of_position _ _) = refl
-  of_operand (of_constant _ _ _ is) = nameless _ _ is
-
-  of_operands : (values : List ℕ) (operands : List Operand)
-      → Each (IsOperand it) values operands
-      → HaveNoNames operands
-  of_operands [] [] _ = refl
-  of_operands (_ ∷ values) (_ ∷ rest) (first, others) =
-      rw (of_operand first) (of_operands values rest others)
-  of_operands [] (_ ∷ _) never = absurd never
-  of_operands (_ ∷ _) [] never = absurd never
-
-  of_mentions : (terms : List ℕ) (mentions : List Mention)
-      → Each (IsMention it) terms mentions
-      → AreSimple mentions
-  of_mentions [] [] _ = tt
-  of_mentions (_ ∷ terms) (of_type _ ∷ rest) (first, others) =
-      (nameless _ _ first, of_mentions terms rest others)
-  of_mentions (_ ∷ terms) (of_term _ ∷ rest) (_, others) = of_mentions terms rest others
-  of_mentions [] (_ ∷ _) never = absurd never
-  of_mentions (_ ∷ _) [] never = absurd never
-
-  mutual
-    of_place : {value term : ℕ} {place : Place} → PointsTo it value term place → in_place place ≡ []
-    of_place (by_pointer pointer is) = rw (of_operand pointer, nameless _ _ is)
-    of_place (by_folding _ _ step _) = of_step step
-
-    of_step : {row : Instruction} {place : Place} → Steps it row place → in_place place ≡ []
-    of_step (to_field _ base) = of_place base
-    of_step (to_element _ base index) = rw (of_place base, of_operand index)
-    of_step (to_further _ base count) = rw (of_place base, of_operand count)
-
-  abbrev ShowsStatement : Statement → Type 0
-  ShowsStatement s = IsShown (in_statement s) (statement_uses s) (IsPlainStatement s)
-
-  just_as : (x : Local) {e f : Rvalue}
-      → e ≡ f
-      → ShowsStatement (Mir.assign x f)
-      → ShowsStatement (Mir.assign x e)
-  just_as x same = subst (λ e. ShowsStatement (Mir.assign x e)) (sym same)
-
-  computed : (x : Local) (row : Instruction) (op : Op) (e : Rvalue)
-      → Computes it row op e
-      → ShowsStatement (Mir.assign x e)
-  computed x _ Op.literal _ (_, ty, _, _, _, _, is) = just_as x is (silent (nameless _ _ ty))
-  computed x _ Op.size_of _ (_, ty, is) = just_as x is (silent (nameless _ _ ty))
-  computed x _ Op.align_of _ (_, ty, is) = just_as x is (silent (nameless _ _ ty))
-  computed x _ Op.const_value _ (_, _, is) = just_as x is (silent refl)
-  computed x _ Op.get _ (_, is) = just_as x is (silent refl)
-  computed x _ (Op.unary _) _ (_, _, ty, a, is) =
-      just_as x is (silent (rw (nameless _ _ ty, of_operand a)))
-  computed x _ (Op.binary _) _ (_, b, (_, _, ty, a, is)) =
-      just_as x is (silent (rw (nameless _ _ ty, of_operand a, of_operand b)))
-  computed x _ Op.cast _ (_, to, (_, _, from, a, is)) =
-      just_as x is (silent (rw (nameless _ _ from, nameless _ _ to, of_operand a)))
-  computed x _ Op.truncating_cast _ (_, to, (_, _, from, a, is)) =
-      just_as x is (silent (rw (nameless _ _ from, nameless _ _ to, of_operand a)))
-  computed x _ Op.addr _ (_, a, is) = just_as x is (silent (rw (of_operand a)))
-  computed x _ Op.with_addr _ (_, b, (_, a, is)) =
-      just_as x is (silent (rw (of_operand a, of_operand b)))
-  computed x _ Op.construct _ (_, fields, ty, (_, each), is) =
-      just_as x is (silent (rw (nameless _ _ ty, of_operands _ fields each)))
-  computed x _ Op.extract _ (_, a, is) = just_as x is (silent (of_operand a))
-  computed x _ Op.variant_of _ (_, a, is) = just_as x is (silent (of_operand a))
-  computed x _ Op.load _ (_, place, is) = just_as x is (silent (of_place place))
-  computed x _ Op.variant_at _ (_, place, is) = just_as x is (silent (of_place place))
-  computed _ _ _ _ never = absurd never
-
-  row_at : (here : ℕ) (op : Op)
-      → (at it here).op ≡ op
+  listed_as : (here : ℕ) (op : Op)
+      → (at old here).op ≡ op
       → ¬ (op ≡ Op.nothing)
-      → IsDirectRow it.store it.reading shown (at it here)
-  row_at here _ is other = direct _ (row_is_listed it.listing here λ p. other (sym is ∙ p))
+      → IsIn (at old here) written.listing
+  listed_as here _ is other = row_is_listed written.listing here λ p. other (sym is ∙ p)
 
-  pub no_arguments :
-      (arguments : List GenericArg) → Each (IsArgument it) [] arguments → arguments ≡ []
-  no_arguments [] _ = refl
-  no_arguments (_ ∷ _) never = absurd never
+  typed_mentions : (terms : List ℕ) (mentions : List Mention)
+      → ((term : ℕ) → IsIn term terms → Covered term)
+      → AreTypes mentions
+      → Each (IsMention old) terms mentions
+      → AreMentioned new terms mentions
+  typed_mentions [] [] _ _ _ = ([], tt, tt)
+  typed_mentions (term ∷ terms) (of_type ty ∷ rest) covered types each =
+      let (s, is) = renames term (covered term (inl refl)) ty each.0 in
+      let (more, p, q) =
+        typed_mentions terms rest (λ other r. covered other (inr r)) types each.1 in
+      (of_type s ∷ more, (is, p), (tt, q))
+  typed_mentions _ (of_term _ ∷ _) _ never _ = absurd never
+  typed_mentions [] (of_type _ ∷ _) _ _ never = absurd never
+  typed_mentions (_ ∷ _) [] _ _ never = absurd never
 
-  called : (x : Local) (id : ℕ) (arguments : List Operand)
-      → IsCalledIn shown id
-      → HaveNoNames arguments
-      → ShowsStatement (Mir.call x (Mir.function id []) arguments)
-  called _ id _ listed empty = record {
-    names = λ other found. listed.names other (rw empty at found);
-    uses = λ own found. elim found [
-      | inl same ↦ (rw same tt, listed.uses own (inl same))
-      | inr never ↦ absurd never
-    ];
-    is_plain = tt;
+  called : (here : ℕ) (own : FunctionRef)
+      → (at old here).op ≡ Op.call
+      → Names old (at old here).c own
+      → (name : FunctionRef) × Names new (at old here).c name
+        × Calls Nothing new.context old.context name own
+  called _ _ _ (an_instance id callee p q) =
+      (_, an_instance id callee p q, (plain_callee id, plain_callee id, (refl, refl), inl refl))
+  called here _ is (the_function callee more p q are) =
+      let row = summary.are_direct _ (listed_as here Op.call is λ never. cc only never) in
+      let (empty, _) = row.callee callee by_itself is p q in
+      rw (no_arguments old _ summary.are_direct more (rw empty at are)) (Mir.function callee.id [],
+        the_function callee [] p q (rw empty tt), (plain_callee callee.id, plain_callee callee.id,
+        (refl, refl), inl refl))
+
+  has_variable : (number term : ℕ)
+      → get_elem? written.variables number ≡ some term
+      → (wanted term ≡ true) × IsLaid new term
+  has_variable number term found =
+      let (_, variables, _, _) = it.parts in
+      let (ty, _, is) = variables number term found in
+      (is_wanted term ty (in_back header others term (in_front _ _ term (in_at _ number found))) is,
+        is_laid term ty is)
+
+  can : CanRespell Nothing new old
+  can = record {
+    values = λ _ _ value. value;
+    still_open = λ p. p;
+    rows = λ here. record {
+      ty = λ p. renames _ (its_type _ (listed here reads_type refl p) (type_is_read _ p));
+      term = λ p. renames _ (its_term _ (listed here reads_term refl p) (term_is_named _ p));
+      base = λ p _. renames _ (its_term _ (listed here has_place refl p) (place_is_named _ p));
+      number = λ _ is.
+          let row = listed_as here Op.const_value is λ never. cc only never in
+          absurd ((summary.are_direct _ row).no_number is);
+    };
+    storage = λ here is.
+        let row = listed_as here Op.storage is λ never. cc only never in
+        renames _ (its_term _ row (ap names_type is));
+    constants = λ here value own within found.
+        let row = listed_as here _ refl λ is.
+          subst (λ op. IsIn value (operands_of old (record (at old here) { op = op }))) is within in
+        renames _ (
+          of_row _ own.ty row (
+            in_back (value_type (at old here)) _ own.ty (
+              in_back _ _ own.ty
+                (gathers (type_of_constant store) own.ty _ value within (rw found (inl refl))))));
+    mentions = λ here t copy is.
+        let row = listed_as here Op.other is λ never. cc only never in
+        let (direct, _) = (summary.are_direct _ row).leaf copy.source is copy.is_listed in
+        typed_mentions _ _
+          (λ term found.
+            let it = at old here in
+            let own : IsIn term (leaf_terms store it) = rw (is, copy.is_listed) found in
+            of_row _ term row (
+              in_back (value_type it) _ term
+                (in_front _ (constant_terms store it) term (in_back (own_term it) _ term own))))
+          (direct_types t copy.new_parts copy.are_parts.1
+            ((copied_form old here t copy).direct ∙ direct))
+          copy.mentions;
+    names = called;
+    typed = λ here (read, value, there) (ty, _, is).
+        let row = listed_as here _ refl there in
+        value_is_typed store reading written source.declarations shown.generics.terms summary.terms
+          wanted writes here (is_inside written.listing here there) value
+          (is_wanted _ ty (its_type _ row read) is) (is_laid _ ty is);
+    pointers = λ here is _.
+        address_is_raw store reading written source.declarations shown.generics.terms summary.terms
+          wanted writes here
+          (is_inside written.listing here λ p. false≢true (sym (ap is_address p) ∙ is)) is;
+    variables = λ number inside.
+        let (_, variables, _, _) = it.parts in
+        let (term, found) = at_below written.variables number inside in
+        let (want, laid) = has_variable number term found in
+        locals_alike new old refl _ _ term term (λ _ value. value)
+          (variable_is_typed store reading written source.declarations shown.generics.terms
+            summary.terms wanted writes number term found want laid)
+          (variables number term found);
   }
 
-  acted : {here : ℕ} {s : Statement} → Acts it here s → ShowsStatement s
-  acted {here} (computes {e} found _) = computed (local_of it here) (at it here) _ e found
-  acted (steps step _ _) = silent (of_step step)
-  acted (sets _ _ a) = silent (of_operand a)
-  acted (stores {place = to} _ place b) =
-      silent (rw (names_either _ to, of_place place, of_operand b))
-  acted {here} (calls {arguments = arguments} is (an_instance id callee p q) (_, each) _) =
-      called (local_of it here) id arguments
-        ((row_at here Op.call is λ never. cc only never).callee callee (by_instance id) is p q)
-        (of_operands _ arguments each)
-  acted {here} (calls {arguments = arguments} is (the_function callee more p q are) (_, each) _) =
-      let (empty, listed) =
-        (row_at here Op.call is λ never. cc only never).callee callee by_itself is p q in
-      rw (no_arguments more (rw empty at are))
-        (called (local_of it here) callee.id arguments listed (of_operands _ arguments each))
-  acted {here} {s} (copies is copy _) =
-      let (is_leaf, listed) =
-        (row_at here Op.other is λ never. cc only never).leaf copy.source is copy.is_listed in
-      let same = copied_form it here s copy in
-      let leaf =
-        direct_leaf s (same.direct ∙ is_leaf)
-          (rw copy.are_parts.1 (of_operands _ _ copy.operands.1, of_mentions _ _ copy.mentions)) in
+  record IsParameter (index : ℕ) : Type 0 where
+    is_there : index < length written.listing
+    stays : (at old index).folds ≡ false
+    op : (at old index).op ≡ Op.parameter
+    want : wanted (at old index).ty ≡ true
+    laid : IsLaid new (at old index).ty
+
+  parameter : (index : ℕ) → index < written.parameter_count → IsParameter index
+  parameter index below =
+      let (kept, (ty, _, typed), op) = it.parts.0 index below in
+      let there : ¬ ((at old index).op ≡ Op.nothing) = λ never. cc only (op, never) in
       record {
-        names = λ id found. listed.names id (subst (IsIn id) (leaf.names ∙ same.names) found);
-        uses = λ own found.
-            let used = subst (IsIn own) (leaf.uses ∙ same.uses) found in
-            (leaf_names_no_term copy.source.statement own used, listed.uses own used);
-        is_plain = leaf.is_plain;
+        is_there = is_inside written.listing index there;
+        stays = kept;
+        op = op;
+        want = is_wanted _ ty (its_type _ (listed_as index _ refl there) (ap can_be_read op)) typed;
+        laid = is_laid _ ty typed;
       }
 
-  after_nothing :
-      {a b : List ℕ} {u : List Use} {P : Type 0} → a ≡ [] → IsShown b u P → IsShown (a ++ b) u P
-  after_nothing empty rest = rw empty rest
+  abbrev name_for : ℕ → Ty
+  name_for term =
+      (naming store reading written source.declarations shown.generics.terms summary.terms wanted
+        writes term).0
 
-  mutual
-    pub body_is_shown : {around : List Target} {before after : Ready} {from to : ℕ} {body : Body}
-        → Spells it around before from to body after
-        → IsShown (in_body body) (body_uses body) (IsPlainBody body)
-    body_is_shown (ends _) = silent refl
-    body_is_shown (skips _ _ _ rest) = body_is_shown rest
-    body_is_shown (goes_on _ _ first rest) = both (said first) (body_is_shown rest)
+  is_spelled : (term : ℕ)
+      → IsIn term header
+      → wanted term ≡ true
+      → IsLaid new term
+      → name_for term ≡ summary.chosen term
+  is_spelled term early want (own, value, laid) =
+      let named =
+        (naming store reading written source.declarations shown.generics.terms summary.terms wanted
+          writes term).1 in
+      let (_, (_, also, _, same)) = named.names own want value laid in
+      same ∙ (spelling term (is_covered term also)).1 early
 
-    said : {around : List Target} {before after : Ready} {here next : ℕ} {s : Statement}
-        → Says it around before here next s after
-        → ShowsStatement s
-    said (acts act) = acted act
-    said (leaves (exits _ _ _)) = silent refl
-    said (leaves (returns _ a)) = silent (of_operand a)
-    said (leaves (aborts _)) = silent refl
-    said (leaves (faults _)) = silent refl
-    said (allocates _ ty _ body _) = after_nothing (nameless _ _ ty) (body_is_shown body)
-    said (encloses _ body _) = body_is_shown body
-    said (repeats _ _ body _) = body_is_shown body
-    said (tests _ a _ on_true on_false _) =
-        rw (of_operand a) (both (body_is_shown on_true) (body_is_shown on_false))
-    said (switches _ a arms) = after_nothing (of_operand a) (arms_are_shown arms)
+  name_is_simple : (term : ℕ) → is_simple (name_for term) ≡ true
+  name_is_simple term =
+      (naming store reading written source.declarations shown.generics.terms summary.terms wanted
+        writes term).1.is_simple
 
-    arms_are_shown :
-        {around : List Target} {before after : Ready} {start first count here end : ℕ} {arms : Arms}
-        → SpellsArms it start around before first count here end arms after
-        → IsShown (in_arms arms) (arms_uses arms) (ArePlainArms arms)
-    arms_are_shown (last_arm _ _ body _) = body_is_shown body
-    arms_are_shown (next_arm _ _ body rest) = both (body_is_shown body) (arms_are_shown rest)
+  abbrev local : ℕ → Ty
+  local =
+      type_at store reading written source.declarations shown.generics.terms summary.terms wanted
+        writes
+
+  local_is_simple : (x : ℕ) → is_simple (local x) ≡ true
+  local_is_simple =
+      each_passes store reading written source.declarations shown.generics.terms summary.terms
+        wanted writes is_simple refl name_is_simple
+
+  has_result : (wanted written.result ≡ true) × IsLaid new written.result
+  has_result =
+      let (_, _, result, _) = it.parts in
+      (is_wanted _ f.result (inl refl) result, is_laid _ f.result result)
+
+  same_generics : (made skip).generics ≡ shown.generics
+  same_generics =
+      λ i. record { parameter_count = sym summary.is_closed i; terms = shown.generics.terms }
+
+  mod _ (body : Body)
+      (spells : Spells new []
+        (λ value. ltb value written.parameter_count)
+        written.parameter_count
+        (length written.listing)
+        body
+        λ _. false) where
+    abbrev g : Function
+    g = made body
+
+    are_simple : (ty : Ty) → IsIn ty (g.result ∷ local_types g) → is_simple ty ≡ true
+    are_simple _ (inl same) = rw same (name_is_simple written.result)
+    are_simple ty (inr later) = elim (in_parts g.parameters g.variables ty later) [
+      | inl early ↦ let (x, _, same) = in_mapped local _ ty early in rw same (local_is_simple x)
+      | inr late ↦ let (x, _, same) = in_mapped local _ ty late in rw same (local_is_simple x)
+    ]
+
+    shows : Shows source.declarations shown g
+    shows =
+        let own = body_is_shown new _ summary.are_direct spells in
+        record {
+          generics = same_generics;
+          parameters =
+              same_at_indices local summary.chosen _ written.parameter_count 0 (λ index _ below.
+                let early : index < written.parameter_count = omega below in
+                let first : ltb index written.parameter_count ≡ true = grind_qf only early in
+                let it = parameter index early in
+                let counted = in_indices 0 written.parameter_count index omega below in
+                let listed = inr (in_map _ _ index counted) in
+                rw (first, it.op) (is_spelled _ listed it.want it.laid))
+              ∙ sym summary.parameters;
+          result = is_spelled _ (inl refl) has_result.0 has_result.1 ∙ sym summary.result;
+          names = λ id found.
+              let terms = gather in_term shown.generics.terms in
+              let types = gather in_type (shown.result ∷ local_types shown) in
+              let empty = name_nothing (g.result ∷ local_types g) are_simple in
+              let plain : IsIn id (terms ++ in_body body) =
+                subst (λ it. IsIn id (it ++ in_body body))
+                  (ap (λ it. terms ++ it) empty ∙ append-nil terms) found in
+              elim (in_parts terms (in_body body) id plain) [
+                | inl term ↦ in_front _ (in_body shown.body) id (in_front terms types id term)
+                | inr named ↦ in_back (terms ++ types) _ id (own.names id named)
+              ];
+          uses = own.uses;
+          is_plain = own.is_plain;
+        }
+
+    keeps : (may : Bool) → body_keeps_to may f.body ≡ true → body_keeps_to may body ≡ true
+    keeps may was =
+        let (_, _, _, spelled) = it.parts in
+        body_keeps may new
+          (λ row found leaf is.
+            let (position, there) = at_in written.listing found in
+            let same : at old position ≡ row = or_is written.listing position blank there in
+            let late : written.parameter_count ≤ position =
+              by_cases (ltb position written.parameter_count)
+                (λ p. absurd (cc only (is, same, (parameter position (grind_qf only p)).op)))
+                λ p. grind_qf only p in
+            subst (KeepsTo store may) same
+              (rows_keep may old spelled was position late
+                (is_below written.listing position there))
+              leaf is)
+          spells
+
+  pub summarizes : Summarizes store reading written source f shown
+  summarizes =
+      let (was_parameter, _, was_result, spelled) = it.parts in
+      let (body, spells, alike) = respelled old reading summary.terms new.types can spelled in
+      let g = made body in
+      let (listing, is) =
+        listing_for store reading written source.declarations shown.generics.terms summary.terms
+          wanted writes body
+          (record {
+            parameters = λ index below.
+                let own = parameter index below in
+                (own.is_there, own.stays, own.op, own.want, own.laid);
+            variables = has_variable;
+            result = has_result;
+            has_terms =
+                ap (λ it. instantiate source.declarations it []) same_generics ∙ summary.has_terms;
+            exist = summary.exist;
+          })
+          spells in
+      let (is_parameter, _, is_result, _) = listing.parts in
+      let here = frame_of store reading written source.declarations g listing.terms in
+      let runs : RunsAlike Nothing here old g.body f.body = rw is alike in
+      let parameters : map (concrete here.context) g.parameters
+          ≡ map (concrete old.context) f.parameters =
+        map_by_index _ _ g.parameters f.parameters (listing.has_parameters ∙ sym it.has_parameters)
+          λ i s t p q.
+            let below = is_below f.parameters i q in
+            let inside : i < written.parameter_count = omega only (below, it.has_parameters) in
+            let (_, (a, u, x), _) = is_parameter i inside in
+            let (_, (b, v, y), _) = was_parameter i inside in
+            let first =
+              some-injective s a
+                (sym p ∙ sym (at_front g.parameters _ i (is_below g.parameters i p)) ∙ u) in
+            let second = some-injective t b (sym q ∙ sym (at_front f.parameters _ i below) ∙ v) in
+            rw (first, second) (types_alike here old refl _ _ a b (λ _ value. value) x y) in
+      record {
+        new = g;
+        is_listing = listing;
+        is_version = λ instances _ are version.
+            still_a_version source instances (λ _ _. ⊥) are (λ _ _ never. absurd never) g
+              listing.terms version listing.starts
+              λ values result.
+                body_replaces _ source.declarations g f [] listing.terms it.terms listing.starts
+                  it.starts parameters
+                  (types_alike here old refl _ _ _ _ (λ _ value. value) is_result was_result) values
+                  result
+                  λ _.
+                    by_weakening _ (side_of here) (side_of old) _ _
+                      (λ now _ _ (_, knows, p, q).
+                        (p ∙ sym q, rw q (argument_is_known now.known values knows)))
+                      (λ now _ _ (same, knows) value is _.
+                        (same ∙ is, subst (KnowsFlow now.known) is knows))
+                      (runs (Following.among source instances λ _ _. ⊥) λ _ _ never. absurd never);
+        sleeps_apart = λ p.
+            by_cases (body_keeps_to false f.body) (λ q. grind_qf only (keeps body spells false q))
+              λ q. grind_qf only (keeps body spells true (grind_qf only (p, q)));
+        shows = shows body spells;
+      }

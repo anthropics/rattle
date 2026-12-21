@@ -1,244 +1,349 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lines of a block that do the same to neighboring words, as the fields of a point or the row of a
-//! small matrix, come side by side as lines on lanes, where `mates` pairs them. `check` decides.
+//! Checks a function against its source after the lines of blocks changed places. Each line of a
+//! run is one of the source that moved up past lines that are apart from it.
 
-pub mod check;
-pub mod counts;
-mod fields;
-pub mod handing;
-pub mod late;
-mod order;
-mod rising;
-mod search;
-mod sums;
-
-ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
+ghost { from Rattle.mid.specs.Graph use graph };
+ghost { from Rattle.mid.specs.TheConstants use INSTS };
 ghost { from Rattle.mid_func.specs.Filled use Room as Room_ };
+ghost { from Rattle.packs_theory.specs.Packed use Apart as Apart_, Beside, Misses, Packed, Reads };
 ghost { from Rattle.simplify.specs.Kept use Good };
+ghost {
+  from Rattle.simplify.specs.Checks.Packing use
+    AllTaken, Answers, ClearBelow, Movable, Movables, NoneTaken, OutputIs, PackedAt, Plain, Spared,
+    TakenFit, Took, Window, row_at
+};
+ghost { from Rattle.simplify.specs.TheConstants use sink-packs-WINDOW as WINDOW };
+ghost { from RattleLemmas.Tests use Passes as T };
 
 use crate::edit;
 use crate::edit::Written;
-use check::is_movable;
-use crate::sink::copy_row;
-use ids::{Label, Run};
+use crate::motion::hoist_check::same_term;
+use crate::sink::check::{is_listed, is_quiet};
+use crate::sink::packs::WINDOW;
+use crate::walk::memory::carrying;
+use check_reshape::equal;
 use machine::{Float, Width};
-use mid::{Func, INSTS, Inst, LaneOp, LaneSet, REGS};
-use mid_func::build;
-use mid_func::operand::reg;
-use mid_func::regs::{Regs, reads, term_reads};
-pub use search::may_pack;
-
-/// The most lines that are ordered together.
-pub const WINDOW: usize = 512;
-
-/// The words of a register of 32 bytes.
-const LANES: usize = 4;
-
-const PACKS: usize = WINDOW / 2;
-
-/// In no pack, or written by no line of the window.
-const NONE: u16 = u16::MAX;
-
-/// Lines that are to stand side by side, by their places in the window.
-#[derive(Clone, Copy)]
-pub struct Pack {
-    pub lines: [u16; LANES],
-    pub len: u8,
-    /// The packs that give its operands.
-    pub from: [u16; 2],
-    /// What it costs to bring together operands that no pack gives.
-    pub gathers: u32,
-    /// The first pack of those that stand or fall together.
-    pub group: u16,
-    pub is_dropped: bool,
-}
+use mid::{Addr, Func, INSTS, Inst, LaneOp, Reg};
+use mid_func::lanes;
+use mid_func::operand::{reg, same};
+use mid_func::regs::{Regs, reads};
 
 #[derive(Drop)]
-pub struct Tables {
-    /// How many operands name the register, up to 255.
-    pub uses: [u8; REGS],
-    /// The row that writes the register.
-    pub home: [u32; REGS],
-    /// The lines of the window, whose first row is `first`.
-    pub first: u32,
-    pub len: usize,
-    pub pack_of: [u16; WINDOW],
-    /// How many operands of packs name what the line writes.
-    pub packed_uses: [u8; WINDOW],
-    pub packs: [Pack; PACKS],
-    pub npacks: usize,
-    pub order: order::Tables,
-    pub from: check::From,
-    pub taken: check::Taken,
+pub struct Taken {
+    /// The lines of the run that the target has had.
+    pub lines: [bool; WINDOW],
+    pub list: Regs,
 }
 
-/// The operation on doubles as a line on lanes.
-pub fn on_lanes(inst: Inst) -> Inst {
-    match inst {
-        Inst::FloatBin {
-            op,
-            f: Float::F64,
-            dst,
-            lhs,
-            rhs,
-        } => Inst::Lanes {
-            op: LaneOp::Float { op },
-            w: Width::W64,
-            dst,
-            lhs: reg(lhs),
-            rhs: reg(rhs),
-        },
-        _ => inst,
+/// Whether the line may change places with its neighbors. An `Inst::Div` may trap, so it stays.
+pub fn is_movable(inst: &Inst) -> bool
+    ensures { T result → Movable inst.now }
+{
+    match *inst {
+        Inst::Call { .. } | Inst::Havoc { .. } | Inst::Div { .. } => false,
+        Inst::Copy { .. } | Inst::Bulk { .. } => false,
+        _ => true,
     }
 }
 
-impl Tables {
-    fn line(&self, f: &Func, at: usize) -> Inst {
-        f.insts[(self.first as usize).saturating_add(at) % INSTS]
+pub fn only_reads(inst: &Inst) -> bool
+    ensures { T result → Reads inst.now }
+{
+    match *inst {
+        Inst::Load { .. } => true,
+        _ => is_quiet(inst),
     }
+}
 
-    fn note_uses(&mut self, list: &Regs)
-        requires { Room_ list.now }
-    {
-        for k in 0..list.len {
-            let id = list.regs[k].id as usize % REGS;
-            self.uses[id] = self.uses[id].saturating_add(1);
-        }
+fn misses(inst: &Inst, w: Width, at: Addr) -> bool
+    ensures { T result → Misses inst.now w at }
+{
+    match *inst {
+        Inst::Load { w: x, addr, .. } => carrying::are_apart(w, at, x, addr),
+        Inst::Store { w: x, addr, .. } => carrying::are_apart(w, at, x, addr),
+        _ => is_quiet(inst),
     }
+}
 
-    fn survey_rows(&mut self, f: &Func, rows: Run, list: &mut Regs)
-        requires { Good f.now × Within_ rows f.now.ninsts × Room_ list.old }
-        ensures { Room_ list.new }
-    {
-        for row in rows.first..rows.first + rows.len {
-            let inst = &f.insts[row as usize];
-            reads(f, inst, list);
-            self.note_uses(list);
-            if let Written::One { dst } = edit::written_by(inst) {
-                self.home[dst.id as usize % REGS] = row;
-            }
-        }
+fn is_beside(inst: &Inst, store: &Inst) -> bool
+    ensures { T result → Beside inst.now store.now }
+{
+    match *store {
+        Inst::Store { w, addr, .. } => misses(inst, w, addr),
+        _ => false,
     }
+}
 
-    fn survey(&mut self, f: &Func)
-        requires { Good f.now }
-    {
-        let mut list = Regs::new();
-        for r in 0..f.nregs {
-            self.uses[r] = 0;
-            self.home[r] = u32::MAX;
-        }
-        for b in 0..f.nblocks {
-            self.survey_rows(f, f.blocks[b].insts, &mut list);
-            term_reads(f, &f.blocks[b].term, &mut list);
-            self.note_uses(&list);
-        }
+fn output_of(f: &Func, inst: &Inst) -> Option<Reg>
+    requires { Good f.now × Plain inst.now }
+    ensures { OutputIs inst.now result }
+{
+    match edit::written_by(inst) {
+        Written::One { dst } => Some(dst),
+        Written::None => None,
+        Written::Many { .. } => None,
     }
+}
 
-    /// Copies the rows as they stand, each `Nop` too.
-    fn copy_rows(&mut self, f: &Func, out: &mut Func, rows: Run)
-        requires { Good f.now × Sized out.old × Within_ rows f.now.ninsts }
-        ensures { Sized out.new × RowsGrew out.old out.new }
-    {
-        for row in rows.first..rows.first + rows.len {
-            self.from[out.ninsts % INSTS] = row;
-            copy_row(f, out, row);
-        }
-    }
-
-    /// Finds packs and an order for them. With `slow`, slow lines and loads start packs too.
-    fn plan(&mut self, f: &Func, set: &LaneSet, slow: bool) -> bool
-        requires { Good f.now }
-    {
-        let stored = self.find(f, set);
-        let others = slow && self.find_slow(f, set);
-        let risen = slow && self.find_risen(f, set);
-        (stored || others || risen) && self.arrange(f)
-    }
-
-    /// Writes the rows, in a new order if packs pay. Returns whether they do.
-    fn write_window(&mut self, f: &Func, out: &mut Func, set: &LaneSet, rows: Run) -> bool
-        requires { Good f.now × Sized out.old × Within_ rows f.now.ninsts }
-        ensures { Sized out.new × RowsGrew out.old out.new }
-    {
-        self.first = rows.first;
-        self.len = rows.len as usize;
-        if !self.plan(f, set, true) && !self.plan(f, set, false) {
-            self.copy_rows(f, out, rows);
+/// Whether `other` neither reads nor writes the register that `inst` writes.
+fn spares(f: &Func, inst: &Inst, other: &Inst, list: &mut Regs) -> bool
+    requires { Good f.now × Plain inst.now × Plain other.now × Room_ list.old }
+    ensures { Room_ list.new × (T result → Spared inst.now other.now) }
+{
+    let Some(dst) = output_of(f, inst) else {
+        return true;
+    };
+    if let Some(also) = output_of(f, other) {
+        if also.id == dst.id {
             return false;
         }
-        for k in 0..self.len {
-            let at = self.order.placed(k);
-            let inst = self.line(f, at as usize);
-            self.from[out.ninsts % INSTS] = rows.first.saturating_add(at as u32);
-            let is_packed = self.pack_of[at as usize % WINDOW] != NONE;
-            build::push(out, if is_packed { on_lanes(inst) } else { inst });
+    }
+    reads(f, other, list);
+    !is_listed(list, dst)
+}
+
+/// Whether the two lines do the same in either order.
+pub fn are_apart(f: &Func, a: &Inst, b: &Inst, list: &mut Regs) -> bool
+    requires { Good f.now × Room_ list.old }
+    ensures { Room_ list.new × (T result → Apart_ a.now b.now) }
+{
+    if !is_movable(a) || !is_movable(b) {
+        return false;
+    }
+    if !spares(f, a, b, list) || !spares(f, b, a, list) {
+        return false;
+    }
+    if only_reads(a) && only_reads(b) {
+        return true;
+    }
+    if is_beside(a, b) {
+        return true;
+    }
+    is_beside(b, a)
+}
+
+/// Whether row `y` of `target` is row `x` of `source`, or the same as a line on lanes.
+fn answers(source: &Func, target: &Func, x: usize, y: usize) -> bool
+    requires { Good source.now × Good target.now × (x < INSTS) × (y < INSTS) }
+    ensures { T result → Movable (row_at source.now x) → Answers source.now target.now x y }
+{
+    if equal::inst(source, target, x, y) {
+        return true;
+    }
+    let Inst::FloatBin {
+        op,
+        f: Float::F64,
+        dst,
+        lhs,
+        rhs,
+    } = source.insts[x]
+    else {
+        return false;
+    };
+    let Inst::Lanes {
+        op: done,
+        w: Width::W64,
+        dst: to,
+        lhs: a,
+        rhs: b,
+    } = target.insts[y]
+    else {
+        return false;
+    };
+    if !lanes::same(done, LaneOp::Float { op }) || to.id != dst.id || !same(a, reg(lhs)) {
+        return false;
+    }
+    same(b, reg(rhs))
+}
+
+fn are_movable(f: &Func, first: usize, len: usize) -> bool
+    requires { Good f.now × (first + len ≤ INSTS) }
+    ensures { T result → Movables f.now first len }
+{
+    for k in 0..len {
+        if !is_movable(&f.insts[first + k]) {
+            return false;
+        }
+    }
+    true
+}
+
+impl Taken {
+    fn clear(&mut self, len: usize)
+        requires { TakenFit self.old × (len ≤ WINDOW) }
+        ensures { TakenFit self.new × NoneTaken self.new len }
+    {
+        for k in 0..len {
+            self.lines[k] = false;
+        }
+    }
+
+    fn is_all(&self, len: usize) -> bool
+        requires { TakenFit self.now × (len ≤ WINDOW) }
+        ensures { T result → AllTaken self.now len }
+    {
+        for k in 0..len {
+            if !self.lines[k] {
+                return false;
+            }
         }
         true
     }
 
-    fn write_rows(&mut self, f: &Func, out: &mut Func, set: &LaneSet, insts: Run) -> bool
-        requires { Good f.now × Sized out.old × Within_ insts f.now.ninsts }
-        ensures { Sized out.new × RowsGrew out.old out.new }
+    /// Whether line `nth` is apart from each earlier one that is left.
+    fn is_clear(&mut self, f: &Func, first: usize, nth: usize) -> bool
+        requires { Good f.now × TakenFit self.old × (nth < WINDOW) × (first + nth < INSTS) }
+        ensures {
+            TakenFit self.new
+            × (self.new.lines ≡ self.old.lines)
+            × (T result → ClearBelow f.now self.old first nth)
+        }
     {
-        let end = insts.first + insts.len;
-        let mut first = insts.first;
-        let mut any = false;
-        while first < end {
-            let len = movable_rows(f, first, end);
-            if len == 0 {
-                self.copy_rows(f, out, Run { first, len: 1 });
-                first += 1;
-            } else {
-                any |= self.write_window(f, out, set, Run { first, len });
-                first += len;
+        for k in 0..nth {
+            if !self.lines[k] {
+                let (a, b) = (&f.insts[first + k], &f.insts[first + nth]);
+                if !are_apart(f, a, b, &mut self.list) {
+                    return false;
+                }
             }
         }
-        any
+        true
     }
 
-    fn write_block(&mut self, f: &Func, out: &mut Func, set: &LaneSet, b: Label) -> bool
-        requires { Good f.now × Sized out.old × (b.id < f.now.nblocks) }
-        ensures { Sized out.new }
+    /// Takes row `x` of the run for row `y` of `target`.
+    fn take(&mut self, source: &Func, target: &Func, run: Rows, x: usize, y: usize) -> bool
+        requires {
+            Good source.now
+            × Good target.now
+            × TakenFit self.old
+            × (run.len ≤ WINDOW)
+            × (run.first + run.len ≤ INSTS)
+            × (y < INSTS)
+            × Movables source.now run.first run.len
+        }
+        ensures {
+            TakenFit self.new
+            × (T result → Took source.now target.now self.old self.new run.first run.len y)
+        }
     {
-        build::start(out, b);
-        let any = self.write_rows(f, out, set, f.blocks[b.id as usize].insts);
-        let term = edit::copy_term(f, out, f.blocks[b.id as usize].term);
-        build::end(out, b, term);
-        any
+        if x < run.first || x - run.first >= run.len {
+            return false;
+        }
+        let nth = x - run.first;
+        if self.lines[nth] || !answers(source, target, x, y) {
+            return false;
+        }
+        if !self.is_clear(source, run.first, nth) {
+            return false;
+        }
+        self.lines[nth] = true;
+        true
+    }
+
+    /// Whether the rows from `y` on are those of the run in another order.
+    fn takes_all(&mut self, source: &Func, target: &Func, from: &From, run: Rows, y: usize) -> bool
+        requires {
+            Good source.now
+            × Good target.now
+            × TakenFit self.old
+            × (length from.now ≡ INSTS)
+            × (run.len ≤ WINDOW)
+            × (run.first + run.len ≤ INSTS)
+            × (y + run.len ≤ INSTS)
+        }
+        ensures {
+            TakenFit self.new × (T result → Window source.now target.now run.first y run.len)
+        }
+    {
+        if !are_movable(source, run.first, run.len) {
+            return false;
+        }
+        self.clear(run.len);
+        for k in 0..run.len {
+            if !self.take(source, target, run, from[y + k] as usize, y + k) {
+                return false;
+            }
+        }
+        self.is_all(run.len)
     }
 }
 
-/// How many rows from `first` on may change places, up to a window.
-fn movable_rows(f: &Func, first: u32, end: u32) -> u32
-    requires { Good f.now × (first ≤ end) × (end ≤ f.now.ninsts) }
-    ensures { first + result ≤ end }
+/// For each row of the target, the row of the source that it came from.
+pub type From = [u32; INSTS];
+
+#[derive(Clone, Copy)]
+struct Rows {
+    first: usize,
+    len: usize,
+}
+
+/// How many rows from `y` on came from as many from `x` on, up to `most`.
+fn closed_run(from: &From, x: usize, y: usize, most: usize) -> usize
+    requires { (length from.now ≡ INSTS) × (x + most ≤ INSTS) × (y + most ≤ INSTS) × (0 < most) }
+    ensures { (0 < result) × (result ≤ most) }
 {
-    for row in first..end {
-        if !is_movable(&f.insts[row as usize]) || (row - first) as usize == WINDOW {
-            return row - first;
+    let mut last = x;
+    for k in 0..most {
+        last = last.max(from[y + k] as usize);
+        if last <= x + k {
+            return k + 1;
         }
     }
-    end - first
+    most
 }
 
-/// Writes the result to `spare`, and returns whether lines were packed.
-pub fn pack(f: &Func, spare: &mut Func, set: &LaneSet, t: &mut Tables) -> bool
-    requires { Good f.now × Sized spare.old }
-    ensures { Sized spare.new }
+fn block_holds(source: &Func, target: &Func, from: &From, b: usize, t: &mut Taken) -> bool
+    requires {
+        Good source.now
+        × Good target.now
+        × (length from.now ≡ INSTS)
+        × TakenFit t.old
+        × (b < source.now.nblocks)
+        × (b < target.now.nblocks)
+    }
+    ensures { TakenFit t.new × (T result → PackedAt source.now target.now b) }
 {
-    if !search::may_pack(f) {
+    let code = &source.blocks[b];
+    let code2 = &target.blocks[b];
+    if code.insts.len != code2.insts.len || !same_term(source, target, &code.term, &code2.term) {
         return false;
     }
-    t.survey(f);
-    edit::begin(f, spare);
-    edit::name_blocks(f, spare);
-    let mut any = false;
-    for b in 0..f.nblocks {
-        any |= t.write_block(f, spare, set, Label { id: b as u32 });
+    let mut x = code.insts.first as usize;
+    let mut y = code2.insts.first as usize;
+    let mut left = code.insts.len as usize;
+    while left > 0 {
+        let mut len = 1;
+        if from[y] as usize != x || !equal::inst(source, target, x, y) {
+            len = closed_run(from, x, y, left.min(WINDOW));
+            if !t.takes_all(source, target, from, Rows { first: x, len }, y) {
+                return false;
+            }
+        }
+        x += len;
+        y += len;
+        left -= len;
     }
-    any
+    true
+}
+
+/// Whether `target` is `source` with lines in other places.
+pub fn holds(source: &Func, target: &Func, from: &From, t: &mut Taken) -> bool
+    requires { Good source.now × Good target.now }
+    ensures { T result → Packed (graph source.now) (graph target.now) }
+{
+    t.list = Regs::new();
+    if source.nblocks != target.nblocks
+        || source.area != target.area
+        || !equal::results(source, target, source.params, target.params)
+    {
+        return false;
+    }
+    for b in 0..source.nblocks {
+        if !block_holds(source, target, from, b, t) {
+            return false;
+        }
+    }
+    true
 }

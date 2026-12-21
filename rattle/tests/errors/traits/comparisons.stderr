@@ -1,55 +1,32 @@
-error: the field `0` of `Real` doesn't implement `Eq`
- --> comparisons.rt:7:13
-  |
-7 | struct Real(f64);
-  |             ^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: the field `0` of `Holder` doesn't implement `PartialEq`
-  --> comparisons.rt:13:15
-   |
-13 | struct Holder(Opaque);
-   |               ^^^^^^
+// A const argument has its parameter's type.
 
-error: expected `&u8`, found `u8`
-  --> comparisons.rt:16:13
-   |
-16 |     left == right
-   |             ^^^^^
+fn byte<const VALUE: u8>() {}
 
-error: expected `&mut u8`, found `&u8`
-  --> comparisons.rt:20:12
-   |
-20 |     left < right
-   |            ^^^^^
+const WORD: usize = 1;
 
-error: this operator doesn't apply to `&[u8]`
-  --> comparisons.rt:24:5
-   |
-24 |     *left == right
-   |     ^^^^^^^^^^^^^^
+fn wider<const VALUE: u32>() {
+    byte::<VALUE>();
+}
 
-error: this needs a type annotation
-  --> comparisons.rt:28:5
-   |
-28 |     None == None
-   |     ^^^^^^^^^^^^
+fn length<const VALUE: u8>() {
+    let _ = [0u8; VALUE];
+}
 
-error: expected `&[u8]`, found `&[u16]`
-  --> comparisons.rt:32:13
-   |
-32 |     left == right
-   |             ^^^^^
+fn named() {
+    byte::<WORD>();
+}
 
-error: expected `&str`, found `&[u8]`
-  --> comparisons.rt:36:13
-   |
-36 |     left == right
-   |             ^^^^^
+fn large() {
+    byte::<256>();
+}
 
-error: expected `[u8; 1]`, found `&[u8]`
-  --> comparisons.rt:40:12
-   |
-40 |     left < right
-   |            ^^^^^
+trait Repeat {
+    fn times<const COUNT: u8>();
+}
 
-found 9 errors
+impl Repeat for bool {
+    fn times<const COUNT: char>() {}
+}

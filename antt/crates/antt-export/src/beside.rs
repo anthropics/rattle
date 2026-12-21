@@ -1,89 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What stands BESIDE an item's messages, under no digest (`docs/export-format.md`, section 5): names
-//! that the kernel does not hash, what the item mentions, and the parts of a data declaration's
-//! signature that its digest covers only through the types derived from them. Copied from the
-//! kernel's public fields. A reader can hold the signature's parts to the digest by deriving the
-//! formation, constructor and eliminator types from them and comparing with the hashed streams.
+//! The file (`docs/export-format.md`, section 4): a header, then each item as the lister gives it, the
+//! messages under its digests, and what stands beside them.
 
-use crate::stream::{Bytes, root};
+use crate::lister::{kind_byte, list, session_byte};
+use crate::message;
+use crate::stream::Bytes;
 use antt_terms::Globals;
-use antt_terms::data::{DataDecl, FieldKind};
 use antt_terms::globals::ItemRef;
-use antt_terms::syntax::{Args, Fields};
-use std::sync::Arc;
 
-fn names(ns: &[Arc<str>], out: &mut Vec<u8>) {
-    out.count(ns.len());
-    for n in ns {
-        out.str(n);
-    }
+/// What the caller says of the session. The writer holds none of it to the kernel.
+pub struct Header<'a> {
+    /// which sources this antt was built from
+    pub build: &'a str,
+    /// how the session was made, in words: what was read, and the flags that bear on what its
+    /// verdicts rest on
+    pub made_by: &'a str,
 }
 
-/// A telescope: the number of entries, and for each its name and its type's stream.
-fn telescope(g: &Globals, fs: Fields, out: &mut Vec<u8>) {
-    out.count(fs.len());
-    for k in 0..fs.len() {
-        let (f, a) = g.terms().field(fs, k);
-        out.str(&g.terms().name_str(f));
-        root(g.terms(), g, a, out);
-    }
-}
-
-fn terms(g: &Globals, run: Args, out: &mut Vec<u8>) {
-    out.count(run.len());
-    for k in 0..run.len() {
-        root(g.terms(), g, g.terms().arg(run, k), out);
-    }
-}
-
-fn signature(g: &Globals, d: &DataDecl, out: &mut Vec<u8>) {
-    telescope(g, d.params, out);
-    out.count(d.cons.len());
-    for c in &d.cons {
-        telescope(g, c.fields, out);
-        for kind in &c.kinds {
-            match *kind {
-                FieldKind::Ext => out.u8(0),
-                FieldKind::Rec {
-                    sort,
-                    arity,
-                    indices,
-                } => {
-                    out.u8(1);
-                    out.u32(sort);
-                    out.u32(arity);
-                    terms(g, indices, out);
-                }
-            }
-        }
-        terms(g, c.target_indices, out);
-        if let Some(p) = &c.path {
-            out.count(p.dims.len());
-            for &i in &p.dims {
-                out.str(&g.terms().name_str(i));
-            }
-            root(g.terms(), g, p.sort_tm, out);
-            root(g.terms(), g, p.fn_ty, out);
-        }
-    }
-}
-
-/// Append what stands beside `item`'s messages. `mentions`: the places in the file of the items that it mentions.
-pub fn write(g: &Globals, item: ItemRef, mentions: &[u32], out: &mut Vec<u8>) {
+/// The messages under `item`'s digests, in the digests' order.
+pub fn messages<M: Bytes + Default>(g: &Globals, item: ItemRef) -> Vec<M> {
     let held = "the lister lists what the session holds";
-    let level_names = match item {
-        ItemRef::Def(d) => &g.def(d).expect(held).level_names,
-        ItemRef::Data(x) => &g.data(x).expect(held).level_names,
-        ItemRef::Record(r) => &g.record(r).expect(held).level_names,
-    };
-    names(level_names, out);
-    out.count(mentions.len());
-    for &m in mentions {
-        out.u32(m);
+    match item {
+        ItemRef::Def(d) => {
+            let d = g.def(d).expect(held);
+            vec![message::def_interface(g, d), message::def_body(g, d)]
+        }
+        ItemRef::Data(x) => vec![message::data(g, g.data(x).expect(held))],
+        ItemRef::Record(r) => vec![message::record(g, g.record(r).expect(held))],
     }
-    if let ItemRef::Data(x) = item {
-        signature(g, g.data(x).expect(held), out);
+}
+
+/// The whole session.
+pub fn write(g: &Globals, header: &Header<'_>) -> Vec<u8> {
+    write_under::<Globals>(g, header)
+}
+
+/// The same of a session that is clean if a `K` checked it.
+pub fn write_under<K: 'static>(g: &Globals, header: &Header<'_>) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.str("antt stored items 2");
+    out.str(header.build);
+    out.str(header.made_by);
+    out.u8(session_byte::<K>(g));
+    let items = list(g);
+    let places: std::collections::HashMap<ItemRef, u32> =
+        (items.iter().zip(0..)).map(|(l, n)| (l.item, n)).collect();
+    out.count(items.len());
+    for l in &items {
+        // (the lister's three; that they stand before THIS item's messages is believed)
+        out.u8(kind_byte(l.item));
+        out.str(&l.name);
+        out.u32(places[&l.item]);
+        out.u8(l.admission_byte());
+        for (digest, m) in l.digests.iter().zip(messages::<Vec<u8>>(g, l.item)) {
+            out.extend_from_slice(&digest.0);
+            out.bytes(&m);
+        }
+        let mut beside = Vec::new();
+        let mentions = Vec::from_iter(g.mentions_of(l.item).iter().map(|m| places[m]));
+        crate::beside::write(g, l.item, &mentions, &mut beside);
+        out.bytes(&beside);
     }
+    out
 }

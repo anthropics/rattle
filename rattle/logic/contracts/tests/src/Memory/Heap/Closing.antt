@@ -1,286 +1,219 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Closes any crates over the one library: the allocator, `Box`, `Mutex`, `join` and drop glue. The
--- same program may use their total contracts and their plain ones.
-mod Closing {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌
-from RattleContracts.Ambient {𝓁} use only_statics
-from RattleContracts.AtomicSteps {𝓁} use HasAtomicPointers, HasAtomics
-from RattleContracts.Crate {𝓁} use Crate, Exports, Sees, no_exports, specs_of
-from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain, starting
-from RattleContracts.Main {𝓁} use
-    Executable, ExecutableProof, InExecutable, IsAdequate, marked_correct, no_protocol, program_for,
-    runtime, without_started
-from RattleContracts.Opaque {𝓁} use public_part, with_private
-from RattleContracts.Program {𝓁} use SeesAll, has_no_clash
-from RattleContracts.Proofs.Loading {𝓁} use can_load, static_points, statics_load
-from RattleContracts.Proofs.Marking {𝓁} use alike_by, known_by_rules
-from RattleContracts.Theorem {𝓁} use AllLinkable, Linkable, apart, no_more, ◌&◌
-from RattleContractsTests.Memory.Fair.Lock {𝓁} use queue_crate, queue_linked
-from RattleContractsTests.Memory.Heap.Box {𝓁} use
-    box_cost, box_crate, box_defined, box_proved, public_boxes
-from RattleContractsTests.Memory.Heap.BoxLemmas {𝓁} use box_meaning
-from RattleContractsTests.Memory.Heap.Code {𝓁} use the_heap
-from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use allocator_seen, an_allocator
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use HasAllocator, box_exports, plain_heap
-from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
-from RattleContractsTests.Memory.Heap.Pages {𝓁} use pages_crate, pages_proved
-from RattleContractsTests.Memory.Heap.Sleeping {𝓁} use
-    Heap, empty_heap, heap_begins, heap_linked, plain_allocator, sleeping_allocator, sleeping_crate,
-    sleeping_heap
-from RattleContractsTests.Queue.CoreInterface {𝓁} use core_exports
-from RattleContractsTests.Queue.Proofs.Core {𝓁} use core_crate, core_proved
-from RattleContractsTests.Support.Harness {𝓁} use
-    chip_has_atomic_pointers, chip_has_atomics, retargeted
-from RattleContractsTests.Support.Hosted {𝓁} use IsHosted, chip_is_hosted, hosted, hosted_where
-from RattleContractsTests.Support.Impls {𝓁} use
-    Earned, HasImpls, are_followed, are_marked, rules_with
-from RattleContractsTests.Support.Targets use Chip, big64, little32, little64, target_of
-from RattleContractsTests.Threads.Levels.Interface {𝓁} use leveled_exports
-from RattleContractsTests.Threads.Levels.Mutex {𝓁} use
-    leveled_locks, mutex_crate, mutex_proved, plain_locks
-from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use lock_exports
-from RattleContractsTests.Together.Join {𝓁} use sleeping_join_exports
-from RattleContractsTests.Together.JoinProof {𝓁} use sleeping_join_proved
-from RattleContractsTests.Together.JoinRows {𝓁} use join_cost, join_public_part, sleeping_join_crate
-from RattleContractsTests.Types.Objects.Glue {𝓁} use glue, glue_proved
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use glue_exports
-from RattleLanguage.Target use Target
-from RattleMachine.Statics use Placement
-from RattleOwnership.Marking {𝓁} use IsSync, Rules
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use nil
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Values use IsValidTarget
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.State.Initial {𝓁} use static_bytes
-from RattleSpecs.Ambient {𝓁} use HasGlobals, fstatic, fstatics
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Loading {𝓁} use first_value
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, others, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use Protocol, over
-from RattleTypes.Marking {𝓁} use FollowsEach
-from RattleTypes.Rules.Threadless {𝓁} use by_shape
-from std.Bool use Bool, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌≡◌
+-- The MIR of an allocator that terminating code can call, and of a program that does.
+--
+-- The allocator maps each small block by itself, and keeps the freed ones for reuse, behind the queue
+-- lock of `Fair/Code.antt`.
+mod Code {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use cell_replace_id
+from RattleContractsTests.Memory.Fair.Code {𝓁} use dequeue_id, enqueue_id
+from RattleContractsTests.Threads.Levels.Contracts {𝓁} use leveled_lock_id, leveled_unlock_id
+from RattleContractsTests.Queue.Mir.Ids use
+    box_into_inner_id, box_new_id, box_type, cell_type, drop_for_u8_id, fn_once_trait, guard_type,
+    mmap_id, mutex_type
+from RattleContractsTests.Together.JoinCode use sleeping_join_id
+from RattleLanguage.Syntax use
+    Body, Constant, Function, Impl, Local, Operand, Statement, Static, Ty, TypeDefinition, addr,
+    address_of, aggregate_constant, arm, binary, bool, call, constant, construct, copy,
+    default_repr, extract, field_of, function, generic, gt, impl_term, int, intrinsic, known, load,
+    named, named_term, next_constant, no_constants, non_null, operand, otherwise, raw_pointer,
+    return, scalar_constant, skip, static_pointer, store, switch, thread_local_pointer, type_term,
+    u32, u64, u8, unit, unmap_pages, usize, with_storage, ◌⨾◌
+from RattleLanguageTests.Layouts use struct
+from RattleMachineTests.Build use at, fn, generic_fn, over, word, ◌≔◌
+from std.Bool use false, true
+from std.List use [], ◌∷◌
 
-abbrev total_boxes : Exports
-total_boxes = (box_crate sleeping_heap).exports
+abbrev pub exchange_id : ℕ
+exchange_id = 900
 
-abbrev total_contracts : Exports
-total_contracts = record no_exports { specs = total_boxes.specs }
+abbrev pub child_id : ℕ
+child_id = 901
 
-abbrev pub all_boxes : Crate
-all_boxes = record (box_crate plain_heap) {
-  exports = with_private (box_crate plain_heap).exports total_contracts;
+abbrev pub free_slot_id : ℕ
+free_slot_id = 902
+
+abbrev pub local_struct : ℕ
+local_struct = 900
+
+abbrev null : Operand
+null = constant raw_pointer 0
+
+abbrev if_null : (address : Local) (on_null otherwise : Body) → Statement
+if_null address on_null other = switch (copy address) (arm [ 0 ] on_null (otherwise other))
+
+--     struct Heap { tail: AtomicPtr<u32>, head: *mut u8 }
+--     static HEAP: Heap = Heap { tail: null(), head: null() };
+abbrev pub heap_type : ℕ
+heap_type = 903
+
+abbrev pub heap_definition : TypeDefinition
+heap_definition = struct [ raw_pointer, raw_pointer ]
+
+abbrev pub the_heap : Static
+the_heap = record {
+  id = 0;
+  terms = [];
+  type = named heap_type;
+  initial = aggregate_constant (named heap_type) 0 (
+      next_constant (scalar_constant raw_pointer 0)
+        (next_constant (scalar_constant raw_pointer 0) no_constants));
+  writable = true;
 }
 
-abbrev pub with_heap_rules : Option Rules → Rules
-with_heap_rules none = rules_with heap_impls
-with_heap_rules (some own) = rules_with heap_impls ++ own
+-- Gives a block to the free list. Given null, it takes one if there is one.
+abbrev pub exchange : Function
+exchange =
+    fn [ raw_pointer ] raw_pointer
+      [ raw_pointer, non_null, non_null, non_null, raw_pointer, usize, raw_pointer, unit ]
+      λ given node heap tail head taken address next nothing.
+        with_storage node (int u64) (
+          heap ≔ static_pointer 0
+          ⨾ tail ≔ address_of (field_of (at heap (named heap_type)) 0 0)
+          ⨾ head ≔ address_of (field_of (at heap (named heap_type)) 0 1)
+          ⨾ call nothing (function enqueue_id []) [ copy tail, copy node ]
+          ⨾ taken ≔ load (at head raw_pointer)
+          ⨾ address ≔ intrinsic addr [ copy given ]
+          ⨾ if_null address
+              (address ≔ intrinsic addr [ copy taken ]
+                ⨾ if_null address skip (
+                    next ≔ load (at taken raw_pointer)
+                    ⨾ store (at head raw_pointer) (copy next)
+                    ⨾ skip)
+                ⨾ skip)
+              (store (at given raw_pointer) (copy taken)
+                ⨾ store (at head raw_pointer) (copy given)
+                ⨾ taken ≔ operand null
+                ⨾ skip)
+          ⨾ call nothing (function dequeue_id []) [ copy tail, copy node ]
+          ⨾ return (copy taken)
+          ⨾ skip)
+        ⨾ skip
 
-abbrev pub with_heap : Executable → Executable
-with_heap e = record e {
-  rules = some (with_heap_rules e.rules);
-  crates =
-      sleeping_crate ∷ pages_crate ∷ all_boxes ∷ mutex_crate ∷ glue ∷ core_crate
-      ∷ sleeping_join_crate ∷ queue_crate ∷ e.crates;
-  globals = only_statics [ (0, Heap, nil) ];
+abbrev pub allocate : Function
+allocate = fn [ usize ] raw_pointer [ bool, raw_pointer, usize ] λ size large piece address.
+    large ≔ binary gt usize (copy size) (word 64)
+    ⨾ Statement.cond (copy large)
+        (call piece (function mmap_id []) [ copy size ] ⨾ return (copy piece) ⨾ skip) skip
+    ⨾ call piece (function exchange_id []) [ null ]
+    ⨾ address ≔ intrinsic addr [ copy piece ]
+    ⨾ if_null address (call piece (function mmap_id []) [ word 64 ] ⨾ skip) skip
+    ⨾ return (copy piece)
+    ⨾ skip
+
+abbrev pub free : Function
+free = fn [ raw_pointer, usize ] unit [ bool, unit ] λ piece size large nothing.
+    large ≔ binary gt usize (copy size) (word 64)
+    ⨾ Statement.cond (copy large) (nothing ≔ intrinsic unmap_pages [ copy piece, copy size ] ⨾ skip)
+        (call piece (function exchange_id []) [ copy piece ] ⨾ skip)
+    ⨾ return (constant unit 0)
+    ⨾ skip
+
+-- ---- The program
+--
+--     static OUTER: Mutex<(), 1> = Mutex::new(());
+--     thread_local! { static SLOT: Local = Local(Cell::new(null())); }
+--
+--     fn main() {
+--         let guard = OUTER.lock();
+--         let boxed = Box::new(7u8);
+--         guard.unlock();
+--         let keep = |p| move || { SLOT.with(|slot| slot.0.replace(p)); free_slot() };
+--         join(keep(boxed.into_raw()), keep(null()));
+--     }
+
+-- struct Local(Cell<*mut u8>)
+abbrev pub local_definition : TypeDefinition
+local_definition = record {
+  generics = over 0 [ type_term raw_pointer, named_term 910 [ 0 ] ];
+  variants = [ [ generic 1 ] ];
+  repr = default_repr;
+  hides_niche = false;
 }
 
-abbrev StartsEmpty : Executable → Target → Type 0
-StartsEmpty e target =
-    (valid : IsValidTarget target) (placement : Placement target)
-    → first_value (program_for (with_heap (retargeted target valid e))) placement the_heap
-      ≡ some (concrete_of Heap, empty_heap)
+abbrev only_field : Ty → Constant → Constant
+only_field ty field = aggregate_constant ty 0 (next_constant field no_constants)
 
-first_heap : (e : Executable) (chip : Chip) → StartsEmpty e (target_of chip)
-first_heap e little32 = λ _ _. refl
-first_heap e little64 = λ _ _. refl
-first_heap e big64 = λ _ _. refl
+abbrev pub outer_lock : Static
+outer_lock = record {
+  id = 1;
+  terms = [ type_term unit, named_term mutex_type [ 0 ], type_term (int u32),
+      named_term cell_type [ 2 ], named_term cell_type [ 0 ] ];
+  type = generic 1;
+  initial = aggregate_constant (generic 1) 0 (
+      next_constant (only_field (generic 3) (scalar_constant (int u32) 0))
+        (next_constant (only_field (generic 4) (scalar_constant unit 0)) no_constants));
+  writable = true;
+}
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- What the other crates' proofs may assume.
-  pub record OverHeap (e : Executable) : Type (𝓁 + 1) where
-    pub inside : InExecutable (with_heap e)
-    pub host : IsHosted S.declarations
-    pub allocator : HasAllocator plain_heap
-    pub boxes : Sees (box_exports plain_heap (box_cost plain_heap))
-    pub total_allocator : HasAllocator sleeping_heap
-    pub total_boxes : Sees (box_exports sleeping_heap (box_cost sleeping_heap))
-    -- Only for code that belongs in the same crate as `Box`.
-    pub in_core : Defines 900 box_meaning
-    pub locks : Sees lock_exports
-    pub levels : Sees leveled_exports
-    pub joins : Sees (sleeping_join_exports join_cost)
-    pub glues : Sees glue_exports
-    pub core : Sees core_exports
-    pub sees : SeesAll e.crates
-    pub is_sync : (S.mark Heap).is_sync ≡ true
+abbrev pub child_impl : Impl
+child_impl = record {
+  trait = fn_once_trait;
+  generics = over 0 [ type_term raw_pointer ];
+  parts = [ 0 ];
+  constants = [];
+  methods = [ (child_id, []) ];
+}
 
-  abbrev pub heap_globals : {e : Executable} → OverHeap e → HasGlobals
-  heap_globals over = record {
-    globals = only_statics [ (0, Heap, nil) ];
-    defines = over.inside.ambient;
-    are_sync =
-        let is : IsSync (known_by_rules [] tt) Heap = record { is = over.is_sync } in
-        alike_by [] tt (fstatics [ (0, Heap, nil) ]) (hlevel (by_shape, is));
-  }
+abbrev pub child : Function
+child =
+    generic_fn (over 0 [ type_term raw_pointer ]) [ non_null ] unit
+      [ raw_pointer, non_null, non_null, raw_pointer, unit ]
+      λ closure boxed local cell old nothing.
+        boxed ≔ load (at closure raw_pointer)
+        ⨾ local ≔ thread_local_pointer 0
+        ⨾ cell ≔ address_of (field_of (at local (named local_struct)) 0 0)
+        ⨾ call old (function cell_replace_id [ known 0 ]) [ copy cell, copy boxed ]
+        ⨾ call nothing (function free_slot_id []) []
+        ⨾ return (constant unit 0)
+        ⨾ skip
 
-  plain_part : Sees all_boxes.exports → Sees (box_crate plain_heap).exports
-  plain_part = public_part (box_crate plain_heap).exports total_contracts
+-- 0 = *mut u8, 1 = u8, 2 = u8: Drop, 3 = Box<u8>
+abbrev pub free_slot : Function
+free_slot =
+    generic_fn
+      (over 0 [ type_term raw_pointer, type_term (int u8), impl_term drop_for_u8_id [],
+        named_term box_type [ 1 ] ])
+      [] unit [ non_null, non_null, raw_pointer, usize, generic 3, int u8 ]
+      λ local cell old address boxed content.
+        local ≔ thread_local_pointer 0
+        ⨾ cell ≔ address_of (field_of (at local (named local_struct)) 0 0)
+        ⨾ call old (function cell_replace_id [ known 0 ]) [ copy cell, null ]
+        ⨾ address ≔ intrinsic addr [ copy old ]
+        ⨾ if_null address skip (
+            boxed ≔ construct (generic 3) 0 [ copy old ]
+            ⨾ call content (function box_into_inner_id [ known 1, known 2 ]) [ copy boxed ]
+            ⨾ skip)
+        ⨾ return (constant unit 0)
+        ⨾ skip
 
-  total_part : Sees all_boxes.exports → Sees total_boxes
-  total_part both = record {
-    has_types = both.has_types;
-    has_impls = both.has_impls;
-    has_thread_locals = both.has_thread_locals;
-    defines = both.defines;
-    lists = λ it. both.lists (inr it);
-  }
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub over_heap : (e : Executable)
-      → InExecutable (with_heap e)
-      → IsHosted S.declarations
-      → (S.mark Heap).is_sync ≡ true
-      → OverHeap e
-  over_heap e inside host is_sync =
-      let (heap, (_, (boxes, (mutexes, (glues, (core, (joins, (_, sees)))))))) = inside.sees in
-      record {
-        inside = inside;
-        host = host;
-        allocator = plain_allocator heap;
-        boxes = public_boxes plain_heap (plain_part boxes);
-        total_allocator = sleeping_allocator heap;
-        total_boxes = public_boxes sleeping_heap (total_part boxes);
-        in_core = box_defined plain_heap (plain_part boxes);
-        locks = plain_locks mutexes;
-        levels = leveled_locks mutexes;
-        joins = join_public_part joins;
-        glues = glues;
-        core = core;
-        sees = sees;
-        is_sync = is_sync;
-      }
-
-  static_begins : (e : Executable)
-      → OverHeap e
-      → HasAtomicPointers
-      → StartsEmpty e e.platform.target
-      → (placement : Placement e.platform.target)
-      → static_bytes (program_for (with_heap e)) placement the_heap
-        ⇛ mean (fstatic 0 Heap nil) ∗ emp
-  static_begins e over pointers starts placement = by do
-    begin [ "heap" ]
-    let inside = over.inside
-    p ← obtain "heap" (
-        static_points {c = concrete_of Heap} {v = empty_heap} (program_for (with_heap e)) placement
-          the_heap inside.declarations (starts e.platform.valid_target placement))
-    update [ "heap" ] [ "static" ]
-        (heap_begins inside.sees.0 ⦃G = heap_globals over⦄ ⦃A = pointers⦄ inside.sees.1.0 p)
-    finish [ "static" ] alone
-
-  -- The other crates use no statics or foreign code. The equations are `refl`.
-  pub heap_proof : {e : Executable}
-      → OverHeap e
-      → (chip : Chip) → target_of chip ≡ e.platform.target
-      → ◌≡◌ {A = Exports} e.platform.assumed no_exports
-      → AllLinkable e.crates
-      → RunsMain (with_heap e)
-      → ExecutableProof (with_heap e)
-  heap_proof {e} over chip on_chip no_foreign others main =
-      let G = heap_globals over in
-      let (heap, (paging, (boxes, (mutexes, (_, (_, (joins, (queues, _)))))))) = over.inside.sees in
-      let atomics = chip_has_atomics over.inside chip on_chip in
-      let pointers = chip_has_atomic_pointers over.inside chip on_chip in
-      let of_heap = heap_linked over.host G atomics refl queues paging heap in
-      let of_queue = queue_linked over.host atomics pointers queues in
-      let of_boxes : Linkable all_boxes =
-        hosted over.host
-          (boxes & allocator_seen over.allocator & allocator_seen over.total_allocator & no_more)
-          λ R S os runtime boxes plain total f s.
-            let instance mapping = os.mapping in
-            elim [
-              | inl it ↦
-                  box_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄
-                    (plain_part ⦃R = R⦄ ⦃S = S⦄ boxes) (an_allocator plain) f s it
-              | inr it ↦
-                  box_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄
-                    (total_part ⦃R = R⦄ ⦃S = S⦄ boxes) (an_allocator total) f s it
-            ] in
-      let of_mutexes =
-        hosted_where over.host (λ D. HasAtomics ⦃D = D⦄) atomics (mutexes & over.glues & no_more)
-          λ R S os runtime met mutexes glues.
-            let instance threads = os.threads in
-            mutex_proved ⦃R = R⦄ ⦃S = S⦄ mutexes ⦃A = met.0⦄ runtime.builtins glues in
-      let of_glue = apart (over.glues & no_more) λ R S runtime glues.
-        glue_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ runtime.fn_pointers glues in
-      let of_core =
-        apart (over.glues & no_more)
-          λ R S runtime glues. core_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ glues in
-      let of_join =
-        hosted_where over.host (λ D. HasAtomics ⦃D = D⦄) atomics (joins & no_more)
-          λ R S os runtime met joins.
-            let instance threads = os.threads in
-            sleeping_join_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃A = met.0⦄ joins in
-      record {
-        each_crate = (of_heap,
-            (hosted over.host no_more
-              λ R S os _. let instance mapping = os.mapping in pages_proved ⦃R = R⦄ ⦃S = S⦄,
-            (of_boxes, (of_mutexes, (of_glue, (of_core, (of_join, (of_queue, others))))))));
-        foreign = λ f s it.
-            absurd (subst (λ (x : Exports). (specs_of x).Declares f s) no_foreign it).lower;
-        globals = heap_globals over;
-        statics = λ placement.
-            entailed (without_started e.started _ ⨾ first _ ⨾ first _)
-            ▸ static_begins e over pointers (subst (StartsEmpty e) on_chip (first_heap e chip))
-                placement;
-        main = starting _ main;
-      }
-
--- For a program with no protocol. `checks` is `refl`, and `loads` is `λ _. refl`.
-pub record HeapTest (e : Executable) : Type (𝓁 + 3) where
-  pub impls : List Earned
-  pub has_impls : HasImpls (with_heap e) (heap_impls ++ impls)
-  pub chip : Chip
-  pub checks :
-      ◌≡◌ {A = Bool × Protocol × Exports × Target × Option Rules}
-        (has_no_clash e.platform (runtime (with_heap e).globals ∷ (with_heap e).crates),
-          no_protocol, e.platform.assumed, target_of chip, some (rules_with (heap_impls ++ impls)))
-        (true, e.protocol, no_exports, e.platform.target, (with_heap e).rules)
-  pub loads : (placement : Placement e.platform.target)
-      → can_load (program_for (with_heap e)) placement ≡ true
-  pub proof : ⦃R : Resources⦄ ⦃S : Setting⦄
-      → OverHeap e
-      → FollowsEach S.mark (rules_with (heap_impls ++ impls))
-      → AllLinkable e.crates × RunsMain (with_heap e)
-
-pub passes_with_heap : (e : Executable) → HeapTest e → IsAdequate (with_heap e)
-passes_with_heap e test =
-    let silent : no_protocol ≡ e.protocol = λ i. (test.checks i).1 in
-    let impls = heap_impls ++ test.impls in
-    marked_correct (with_heap e) {rules = rules_with impls} (λ i. (test.checks i).4)
-      (record {
-        marked = are_marked (with_heap e) impls test.has_impls;
-        no_clash = λ i. (test.checks i).0;
-        loads = statics_load (program_for (with_heap e)) test.loads;
-        may_be_silent = subst (λ (P : Protocol). P.Allowed []) silent tt;
-        proof = λ ⦃R⦄ ⦃S⦄ inside marks.
-            let over =
-              over_heap e inside (chip_is_hosted inside test.chip λ i. (test.checks i).3)
-                (sym λ i. (marks i Heap).is_sync) in
-            let proof = test.proof over (are_followed (with_heap e) impls test.has_impls marks) in
-            heap_proof over test.chip (λ i. (test.checks i).3) (λ i. (test.checks i).2) proof.0
-              proof.1;
-      })
+-- 0 = (), 1 = Guard<()>, 2 = u8, 3 = u8: Drop, 4 = Box<u8>, 5 = the closure, 6 = its FnOnce.
+-- The lock never uses its glue.
+abbrev pub main : Function
+main =
+    generic_fn
+      (over 0 [ type_term unit, named_term guard_type [ 0 ], type_term (int u8),
+        impl_term drop_for_u8_id [], named_term box_type [ 2 ], type_term raw_pointer,
+        impl_term child_id [] ])
+      [] unit [ non_null, non_null, generic 1, generic 4, unit, non_null, non_null, non_null ]
+      λ guard outer locked boxed nothing place theirs mine.
+        with_storage guard (generic 1) (
+          outer ≔ static_pointer 1
+          ⨾ call locked (function leveled_lock_id [ known 0, known 3 ]) [ copy outer ]
+          ⨾ store (at guard (generic 1)) (copy locked)
+          ⨾ call boxed (function box_new_id [ known 2, known 3 ]) [ constant (int u8) 7 ]
+          ⨾ call nothing (function leveled_unlock_id [ known 0, known 3 ]) [ copy guard ]
+          ⨾ skip)
+        ⨾ place ≔ extract (copy boxed) 0 0
+        ⨾ with_storage theirs raw_pointer (
+            with_storage mine raw_pointer (
+              store (at theirs raw_pointer) (copy place)
+              ⨾ store (at mine raw_pointer) null
+              ⨾ call nothing (function sleeping_join_id [ known 5, known 6, known 5, known 6 ])
+                  [ copy theirs, copy mine ]
+              ⨾ skip)
+            ⨾ skip)
+        ⨾ return (constant unit 0)
+        ⨾ skip

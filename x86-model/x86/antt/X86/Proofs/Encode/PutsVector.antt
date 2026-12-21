@@ -1,761 +1,656 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Readers of vector operands, built from the rules.
-use X86.Base.Size.{Size16Up, Size32Up}
+-- What each reader finds in the bytes of a form.
+use X86.Base.Bits
+use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Size.{Size16Up}
 use X86.Decode.DecodeM
-use X86.Decode.DecodeM.{DecodeM}
-use X86.Decode.Field as DecField
-use X86.Decode.SimdField as DecSimdField
-use X86.Encode.Field as EncField
+use X86.Decode.DecodeM.{DecodeM, DecodeState, ModrmAddress, PrefixField, TupleType, eqPrefixField}
+use X86.Decode.Decoder
+use X86.Decode.Head
+use X86.Decode.Head.{Dialect, Head, MandatoryPrefix, eqMandatoryPrefix}
+use X86.Decode.Line.{Variant, When, eqWhen}
+use X86.Encode.Address as EncAddress
+use X86.Encode.Field
+use X86.Encode.Form
+use X86.Encode.Form.{Form}
 use X86.Encode.Operands.{
-  Operands, blank as Operands-blank, join as Operands-join, merge as Operands-merge,
+  Need, Operands, RegField as Operands-RegField, RegField-number as Operands-RegField-number,
+  RmField, RmField-base as Operands-RmField-base, RmField-isMemory as Operands-RmField-isMemory,
+  RmField-register as Operands-RmField-register,
+  RmField-vectorIndex as Operands-RmField-vectorIndex, blank as Operands-blank,
+  merge as Operands-merge,
 }
-use X86.Encode.SimdField as EncSimdField
-use X86.Init.{List, Option, [], id, none, refl, some, true, !◌, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌}
-use X86.Proofs.Encode.Address.{monad}
-use X86.Proofs.Encode.PutsAddress.{Puts-lane, Puts-mem, Puts-whole}
-use X86.Proofs.Encode.PutsConstant.{Puts-imm8, modeIn_modeByte}
-use X86.Proofs.Encode.PutsGeneral.{Puts-gprMem, Puts-orMem, Puts-orReg}
-use X86.Proofs.Encode.PutsOperand.{
-  Puts-maskOrTileReg, Puts-maskRm, Puts-mmxRm, Puts-onlyGpr, Puts-regBits, Puts-rmBits, Puts-vecReg,
-  Puts-vecRm, Puts-vectorGpr, Puts-vvvvBits, Puts-vvvvVec,
+use X86.Encode.Prefixes
+use X86.Init.{
+  Bool, DecidableEq, List, Nat, Option, [], eqNat, false, inl, inr, modNat, none, ofDiscrete, refl,
+  some, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌++◌, ◌==◌, ◌||◌, ◌∈◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌,
 }
-use X86.Proofs.Encode.PutsPrefix.{
-  Puts-er, Puts-ignoredEr, Puts-length, Puts-masking, Puts-mergeMask, Puts-opSize32or64, Puts-sae,
-  Puts-vexLength, Twin-length, Twin-vexLength,
+use X86.Proofs.Basics.{beq_false_of_ne, by_cases, by_option}
+use X86.Proofs.Encode.Address.{
+  addressParser, monad, originOf, run, run_bind, run_dialect, run_head, run_long, run_pure,
+  run_state,
 }
-use X86.Proofs.Encode.PutsRule.{
-  Puts-next, Puts-notMmx, Puts-of, Puts-one, Puts-over, Puts-still, Puts-then, Steps, Steps-done,
-  Steps-evex, Steps-ifMem, Steps-ifReg, Steps-legacy, Steps-mmx, Steps-to, Steps-vex, Twin-next,
-  Twin-one, Twins-done, Twins-evex, Twins-ifMem, Twins-ifReg, Twins-legacy, Twins-to, Twins-vex,
-  fit, fitMem, fitReg, rules, setsOnly, sides,
-}
-use X86.Proofs.Encode.Reads.{
-  Puts, Puts-impossible, Puts-last, Puts-map, Puts-pure, Puts-widen, Reads-pure, Twin, Twin-other,
-  Twin-same, relax,
-}
+use X86.Proofs.Encode.Slots
 use X86.Proofs.Encode.Slots.{
-  Only, Slot, Slots, eqSlot, immSlots, inRmSlots, maskSlots, memSlots, regSlots, rmSlots,
+  Need-never, Need-steady, Only, Only-blank, Only-both, Only-impossible, Only-need, Only-out,
+  Only-widen, RmField-bare, Slot, Slots, align, apart, apart_out, apart_rm, blank_merge, by_slots,
+  eqSlot, has_seq, lows_out, merge_blank, need_merge, one, one_fields, one_merge, seq, seq_left,
+  seq_right, wellFormed, widens, widens_has, widens_lows, widens_same,
 }
-use X86.State.Mxcsr.{RoundMode}
-use X86.State.Regs.{Gpr, KReg, MReg, VReg}
-use X86.State.Tiles.{TReg}
+use X86.State.Mode
+use X86.State.Regs.{Gpr}
+use X86.Std.BitVec
 use X86.Std.List
-use X86.Syntax.General.{Sign}
-use X86.Syntax.Operand.{
-  Address, Encoding, FloatScalar, FloatSource, GprMem, Length, MaskOperands, Masking, Merged,
-  MmxMem, OrMmx, Packed, Rounding, Scalar, ScalarForm, ScalarSource, Unary, Unmasked, VecDest,
-  VecForm, VecMem, VecSource, VexLength, Writemask,
+use X86.Std.Option
+use X86.Syntax.Operand.{AddrOrigin, Encoding, Length, Scale, eqEncoding}
+use std.List.{append_assoc}
+use std.Path.{ap, subst, sym, ◌∙◌}
+
+abbrev pub Parses :
+    (d : Dialect) (h : Head) (t : TupleType) (size : Size16Up) (rest : List Byte) (A : ModrmAddress)
+    → Type 0
+Parses d h t size rest A =
+    (o : Option ModrmAddress) (u : List PrefixField) (bs : List Byte)
+    → run (addressParser size)
+        (record { dialect = d; head = h; tuple = t; address = o; unused = u }) (rest ++ bs)
+      ≡ some ((A, record { dialect = d; head = h; tuple = t; address = o; unused = u }), bs)
+
+-- A valid form, with its ModRM byte and what apart.
+pub record Ctx (f : Form) : Type 0 where
+  pub d : Dialect
+  pub m : Byte
+  pub rest : List Byte
+  pub found : Option ModrmAddress
+  pub valid : Form.valid d f ≡ true
+  pub digit : Bits.field m 3 3 ≡ Operands-RegField-number (Form.reg f) % 8
+  pub recorded :
+      RmField-bare (Form.rm f) ≡ false
+      → (x : Bits 11) → f.operands.recorded ≡ some x
+      → BitVec.append (Bits.zext 3 (Form.head d f).opcode) m ≡ x
+  pub notMem :
+      Operands-RmField-isMemory (Form.rm f) ≡ false
+      → Bits.field m 6 2 ≡ 3
+        × (Bits.field m 0 3 ≡ Operands-RegField-number (Operands-RmField-register (Form.rm f)) % 8
+            × (rest ≡ [] × found ≡ none))
+  pub notReg : Operands-RmField-isMemory (Form.rm f) ≡ true → Bits.field m 6 2 ≢ 3
+  pub mem : (origin : AddrOrigin) (disp : Bits 0x40) (sib : Bool)
+      → Form.rm f ≡ RmField.mem origin disp sib
+      → (Option.getD f.operands.addressSize (Mode.codeSize d.mode) ≢ Size16Up.b16
+          → sib ≡ true
+          → Bits.field m 0 3 ≡ 4)
+        × ((A : ModrmAddress) × (found ≡ some A
+              × (originOf (Form.head d f).x4 A ≡ origin
+                  × (A.base ≡ EncAddress.baseOf origin
+                      × (A.disp ≡ disp
+                          × Parses d
+                              (record (Form.head d f) { modrm = some m })
+                              f.variant.tuple
+                              (Option.getD f.operands.addressSize (Mode.codeSize d.mode))
+                              rest A)))))
+  pub vsib : (base : Option Gpr) (index : Nat) (scale : Scale) (disp1 : Bits 0x40)
+      → Form.rm f ≡ RmField.vsib base index scale disp1
+      → Bits.field m 0 3 ≡ 4
+        × (found ≡ some (record {
+          ripRelative = false;
+          base = base;
+          index = some (index % 16);
+          scale = scale;
+          disp = disp1;
+        })
+            × Parses d
+                (record (Form.head d f) { modrm = some m })
+                f.variant.tuple Size16Up.b32 rest
+                (record {
+                  ripRelative = false;
+                  base = base;
+                  index = some (index % 16);
+                  scale = scale;
+                  disp = disp1;
+                }))
+
+pub data Phase : Type 0 where
+  start : Phase
+  modrm : Phase
+  address : Phase
+
+instance abbrev pub eqPhase : DecidableEq Phase
+eqPhase = ofDiscrete hlevel
+
+pub record Pos : Type 0 where
+  pub phase : Phase
+  pub used : List PrefixField
+  pub imm : List Byte
+
+unfoldable pub Pos-sawModrm : (p : Pos) → Pos
+Pos-sawModrm p = record p {
+  phase = if p.phase == Phase.address then Phase.address else Phase.modrm;
 }
-use X86.Syntax.Simd.{IeeePrecision, MaskMove, Shifted, SimdConvert}
-use X86.Syntax.VecShape.{VexLength-length}
 
-abbrev pub sourceSlots : Slots
-sourceSlots = Slot.broadcast ∷ rmSlots
+unfoldable pub Pos-sawRm : (p : Pos) → Pos
+Pos-sawRm p = record p { phase = Phase.address }
 
-abbrev pub unarySlots : (T : Slots) → Slots
-unarySlots T = Slot.length ∷ Slot.mask ∷ Slot.zeroing ∷ Slot.reg ∷ T
+unfoldable pub Pos-use : (p : Pos) (g : PrefixField) → Pos
+Pos-use p g = record p { used = g ∷ p.used }
 
-abbrev pub scalarSlots : (T : Slots) → Slots
-scalarSlots T = Slot.mask ∷ Slot.zeroing ∷ Slot.reg ∷ Slot.vvvv ∷ T
+unfoldable pub Pos-uses : (p : Pos) (g : PrefixField) → Bool
+Pos-uses p g = List.contains p.used g || p.phase == Phase.address && g == PrefixField.x4
 
-abbrev pub packedSlots : (T : Slots) → Slots
-packedSlots T = Slot.length ∷ scalarSlots T
+abbrev pub Ctx-h : {f : Form} (c : Ctx f) → Head
+Ctx-h {f} c = Form.head c.d f
 
-pub Puts-mmxReg : {v : MReg} → Puts regSlots DecField.mmxReg v (EncField.mmxReg v)
-unfolding rules DecField.mmxReg EncField.mmxReg
-Puts-mmxReg = Puts-map _ Puts-regBits
+unfoldable pub Ctx-stateWith : {f : Form} (c : Ctx f) (t : TupleType) (p : Pos) → DecodeState
+Ctx-stateWith c t p = record {
+  dialect = c.d;
+  head = record (Ctx-h c) { modrm = if p.phase == Phase.start then none else some c.m };
+  tuple = t;
+  address = if p.phase == Phase.address then c.found else none;
+  unused = List.filter (λ x. ! Pos-uses p x) (Decoder.Head-setFields (Ctx-h c));
+}
 
-pub Puts-maskReg : {v : KReg} → Puts regSlots DecField.maskReg v (EncField.maskReg v)
-unfolding rules DecField.maskReg EncField.maskReg
-Puts-maskReg = Puts-map _ Puts-maskOrTileReg
+abbrev pub Ctx-state : {f : Form} (c : Ctx f) (a : Pos) → DecodeState
+Ctx-state {f} c a = Ctx-stateWith c f.variant.tuple a
 
-pub Puts-tileReg : {v : TReg} → Puts regSlots DecSimdField.tileReg v (EncSimdField.tileReg v)
-unfolding rules DecSimdField.tileReg EncSimdField.tileReg
-Puts-tileReg = Puts-map _ Puts-maskOrTileReg
+unfoldable pub Ctx-bytes : {f : Form} (c : Ctx f) (p : Pos) → List Byte
+Ctx-bytes {f} c p =
+    (Prefixes.byteIf (p.phase == Phase.start && ! RmField-bare (Form.rm f)) c.m
+      ++ (if p.phase == Phase.address then [] else c.rest))
+    ++ p.imm
 
-pub Puts-vvvvMask : {v : KReg} → Puts [ Slot.vvvv ] DecField.vvvvMask v (EncField.vvvvMask v)
-unfolding rules DecField.vvvvMask EncField.vvvvMask
-Puts-vvvvMask = Puts-map _ Puts-vvvvBits
+pub record Reads {α : Type 0} {f : Form} (c : Ctx f) (m : DecodeM α) (p : Pos) (a : α) (q : Pos)
+    : Type 0 where
+  pub out : run m (Ctx-state c p) (Ctx-bytes c p) ≡ some ((a, Ctx-state c q), Ctx-bytes c q)
 
-pub Puts-vvvvTile :
-    {v : TReg} → Puts [ Slot.vvvv ] DecSimdField.vvvvTile v (EncSimdField.vvvvTile v)
-unfolding rules DecSimdField.vvvvTile EncSimdField.vvvvTile
-Puts-vvvvTile = Puts-map _ Puts-vvvvBits
+pub modrm_any :
+    {f : Form} (c : Ctx f) (p : Pos) (t : TupleType) (e : RmField-bare (Form.rm f) ≡ false)
+    → run DecodeM.modrm (Ctx-stateWith c t p) (Ctx-bytes c p)
+      ≡ some ((c.m, Ctx-stateWith c t (Pos-sawModrm p)), Ctx-bytes c (Pos-sawModrm p))
+unfolding monad DecodeM.modrm Ctx-stateWith Ctx-bytes Pos-sawModrm Pos-uses Prefixes.byteIf
+modrm_any {f} c p t e = go p.phase
+  where
+    go : (x : Phase)
+        → let q = record p { phase = x } in
+          run DecodeM.modrm (Ctx-stateWith c t q) (Ctx-bytes c q)
+          ≡ some ((c.m, Ctx-stateWith c t (Pos-sawModrm q)), Ctx-bytes c (Pos-sawModrm q))
+    go start = rw e
+    go _ = refl
 
-pub Puts-neededMask :
-    {k : Writemask} → Puts maskSlots DecSimdField.neededMask k (EncSimdField.neededMask k)
-unfolding DecSimdField.neededMask EncSimdField.neededMask DecodeM.orInvalid
-Puts-neededMask = Puts-then _ Puts-mergeMask λ _ _ _ _. Reads-pure
+pub Reads-bind :
+    {α β : Type 0} {f : Form} {c : Ctx f} {p q r : Pos} {m : DecodeM α} (k : α → DecodeM β) {a : α}
+    {b : β} (x : Reads c m p a q) (y : Reads c (k a) q b r)
+    → Reads c (DecodeM.◌>>=◌ m k) p b r
+Reads-bind {m} k x y = record { out = run_bind _ _ m k ∙ rw x.out y.out }
 
-pub Puts-noEr : {r : Rounding} → Puts [] DecField.noEr r (EncField.noEr r)
-unfolding rules DecField.noEr EncField.noEr
-Puts-noEr {r = Rounding.mxcsr} = Puts-pure refl
-Puts-noEr = Puts-impossible refl
+pub Reads-pure :
+    {α : Type 0} {f : Form} {c : Ctx f} {p : Pos} {a : α} → Reads c (DecodeM.pure a) p a p
+Reads-pure {a} = record { out = run_pure _ _ a }
 
-pub Puts-vecMem : {x : VecMem} → Puts rmSlots DecField.vecMem x (EncField.vecMem x)
-unfolding rules DecField.vecMem EncField.vecMem
-Puts-vecMem {x = VecMem.reg _} = Steps-ifReg _ (Puts-one (Puts-map VecMem.reg Puts-vecRm)) refl
-Puts-vecMem {x = VecMem.mem _} = Steps-ifMem _ (Puts-one (Puts-map VecMem.mem Puts-mem)) refl
+pub Reads-map :
+    {α β : Type 0} {f : Form} {c : Ctx f} {p q : Pos} {m : DecodeM α} (g : α → β) {a : α}
+    (x : Reads c m p a q)
+    → Reads c (DecodeM.◌>>=◌ m λ x1. DecodeM.pure (g x1)) p (g a) q
+Reads-map g x = Reads-bind _ x Reads-pure
 
-pub Puts-mmxMem : {x : MmxMem} → Puts rmSlots DecField.mmxMem x (EncField.mmxMem x)
-unfolding rules DecField.mmxMem EncField.mmxMem EncField.mmxRm
-Puts-mmxMem {x = MmxMem.reg _} = Steps-ifReg _ (Puts-one (Puts-map _ Puts-rmBits)) refl
-Puts-mmxMem {x = MmxMem.mem _} = Steps-ifMem _ (Puts-one (Puts-map MmxMem.mem Puts-mem)) refl
+pub Reads-to :
+    {α : Type 0} {f : Form} {c : Ctx f} {p q : Pos} {m : DecodeM α} {a b : α} (x : Reads c m p a q)
+    (e : a ≡ b)
+    → Reads c m p b q
+Reads-to {c} {p} {q} {m} x e = subst (λ x1. Reads c m p x1 q) e x
 
-pub Puts-vecSource : {x : VecSource} → Puts sourceSlots DecField.vecSource x (EncField.vecSource x)
-unfolding rules DecField.vecSource EncField.vecSource
-Puts-vecSource {x = VecSource.reg _} =
-    Steps-ifReg (DecField.memOrBroadcast VecSource.mem VecSource.broadcast)
-      (Puts-one (Puts-map VecSource.reg Puts-vecRm)) refl
-Puts-vecSource {x = VecSource.mem a} =
-    Steps-ifMem _ (Puts-one (Puts-whole VecSource.mem VecSource.broadcast a)) refl
-Puts-vecSource {x = VecSource.broadcast a1} =
-    Steps-ifMem _ (Puts-one (Puts-lane VecSource.mem VecSource.broadcast a1)) refl
+pub Reads-head : {f : Form} {c : Ctx f} {p : Pos} → Reads c DecodeM.head p (Ctx-state c p).head p
+Reads-head = record { out = run_head _ _ }
 
-pub Puts-floatSource :
-    {T : Slots} {m : DecodeM Rounding} (w : Rounding → Operands)
-    (last : (a : Rounding) → Puts T m a (w a))
-    (k₁ : fitReg [ T, inRmSlots ] (T ++ sourceSlots) ≡ true)
-    (k₂ : fitMem [ Slot.broadcast ∷ memSlots ] (T ++ sourceSlots) ≡ true) {x : FloatSource}
-    → Puts (T ++ sourceSlots) (DecField.floatSource m) x (EncField.floatSource w x)
-unfolding rules DecField.floatSource EncField.floatSource
-Puts-floatSource _ last k₁ _ {x = FloatSource.reg rounding _} =
-    Steps-ifReg (DecField.memOrBroadcast FloatSource.mem FloatSource.broadcast)
-      (Puts-next _ (last rounding) (Puts-next _ Puts-vecRm Steps-done)) k₁
-Puts-floatSource {m} _ _ _ k₂ {x = FloatSource.mem a1} =
-    Steps-ifMem _ (Puts-one (Puts-whole FloatSource.mem FloatSource.broadcast a1)) k₂
-Puts-floatSource {m} _ _ _ k₂ {x = FloatSource.broadcast a2} =
-    Steps-ifMem _ (Puts-one (Puts-lane FloatSource.mem FloatSource.broadcast a2)) k₂
+pub Reads-state : {f : Form} {c : Ctx f} {p : Pos} → Reads c DecodeM.state p (Ctx-state c p) p
+Reads-state = record { out = run_state _ _ }
 
-pub Puts-floatScalar :
-    {T : Slots} {m : DecodeM Rounding} (w : Rounding → Operands)
-    (last : (a : Rounding) → Puts T m a (w a)) (k₁ : fitReg [ T, inRmSlots ] (T ++ rmSlots) ≡ true)
-    (k₂ : fitMem [ memSlots ] (T ++ rmSlots) ≡ true) {x : FloatScalar}
-    → Puts (T ++ rmSlots) (DecField.floatScalar m) x (EncField.floatScalar w x)
-unfolding rules DecField.floatScalar EncField.floatScalar
-Puts-floatScalar _ last k₁ _ {x = FloatScalar.reg rounding _} =
-    Steps-ifReg _ (Puts-next _ (last rounding) (Puts-next _ Puts-vecRm Steps-done)) k₁
-Puts-floatScalar {m} _ _ _ k₂ {x = FloatScalar.mem _} =
-    Steps-ifMem _ (Puts-one (Puts-map FloatScalar.mem Puts-mem)) k₂
+pub Reads-long :
+    {f : Form} {c : Ctx f} {p : Pos} → Reads c DecodeM.in64BitMode p (Head.Dialect-is64Bit c.d) p
+unfolding Ctx-stateWith
+Reads-long {c} {p} = record { out = run_long (Ctx-state c p) _ }
 
-pub Puts-scalarSource :
-    {T : Slots} {m : DecodeM Rounding} (w : Rounding → Operands)
-    (last : (a : Rounding) → Puts T m a (w a)) (k₁ : fitReg [ T, inRmSlots ] (T ++ rmSlots) ≡ true)
-    (k₂ : fitMem [ memSlots ] (T ++ rmSlots) ≡ true)
-    (k₃ : fit (some Encoding.legacy) [ rmSlots ] (T ++ rmSlots) ≡ true)
-    (k₄ : fit (some Encoding.vex) [ rmSlots ] (T ++ rmSlots) ≡ true)
-    (k₅ : fit (some Encoding.evex) [ T ++ rmSlots ] (T ++ rmSlots) ≡ true) {x : ScalarSource}
-    → Puts (T ++ rmSlots) (DecField.scalarSource m) x (EncField.scalarSource w x)
-unfolding rules DecField.scalarSource EncField.scalarSource
-Puts-scalarSource {m} _ _ _ _ k₃ _ _ {x = ScalarSource.legacy _} =
-    Steps-legacy _ _ (Puts-next _ Puts-vecMem Steps-done) k₃
-Puts-scalarSource {m} _ _ _ _ _ k₄ _ {x = ScalarSource.vex _} =
-    Steps-vex _ _ (Puts-next _ Puts-vecMem Steps-done) k₄
-Puts-scalarSource w last k₁ k₂ _ _ k₅ {x = ScalarSource.evex _} =
-    Steps-evex _ _ (Puts-next _ (Puts-floatScalar w last k₁ k₂) Steps-done) k₅
+pub Reads-dialect : {f : Form} {c : Ctx f} {p : Pos} → Reads c DecodeM.dialect p c.d p
+unfolding Ctx-stateWith
+Reads-dialect {c} {p} = record { out = run_dialect (Ctx-state c p) _ }
 
-pub Puts-form :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Puts T m a (w a))
-    (k₁ : fit (some Encoding.legacy) [] (Slot.length ∷ T) ≡ true)
-    (k₂ : fit (some Encoding.vex) [ [ Slot.length ] ] (Slot.length ∷ T) ≡ true)
-    (k₃ : fit (some Encoding.evex) [ [ Slot.length ], T ] (Slot.length ∷ T) ≡ true) {x : VecForm α}
-    → Puts (Slot.length ∷ T) (DecField.form m) x (EncField.form w x)
-unfolding rules DecField.form EncField.form
-Puts-form {m} _ _ k₁ _ _ {x = VecForm.legacy} = Steps-legacy _ _ Steps-done k₁
-Puts-form {m} _ _ _ k₂ _ {x = VecForm.vex _} =
-    Steps-vex (DecodeM.pure VecForm.legacy) _ (Puts-next _ Puts-vexLength Steps-done) k₂
-Puts-form {m} _ last _ _ k₃ {x = VecForm.evex length mask} =
-    Steps-evex (DecodeM.pure VecForm.legacy) _
-      (Puts-next _ Puts-length (Puts-next _ (last mask) Steps-done)) k₃
+pub Reads-require :
+    {f : Form} {c : Ctx f} {p : Pos} {b : Bool} (e : b ≡ true) → Reads c (DecodeM.require b) p tt p
+unfolding DecodeM.require
+Reads-require {c} {p} e = subst (λ x. Reads c (DecodeM.require x) p tt p) (sym e) Reads-pure
 
-pub Puts-scalarForm :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Puts T m a (w a))
-    (k₁ : fit (some Encoding.legacy) [] T ≡ true) (k₂ : fit (some Encoding.vex) [] T ≡ true)
-    (k₃ : fit (some Encoding.evex) [ T ] T ≡ true) {x : ScalarForm α}
-    → Puts T (DecSimdField.scalarForm m) x (EncSimdField.scalarForm w x)
-unfolding rules DecSimdField.scalarForm EncSimdField.scalarForm
-Puts-scalarForm {m} _ _ k₁ _ _ {x = ScalarForm.legacy} =
-    Steps-legacy (DecodeM.pure ScalarForm.vex) _ Steps-done k₁
-Puts-scalarForm {m} _ _ _ k₂ _ {x = ScalarForm.vex} =
-    Steps-vex (DecodeM.pure ScalarForm.legacy) _ Steps-done k₂
-Puts-scalarForm _ last _ _ k₃ {x = ScalarForm.evex mask} =
-    Steps-evex (DecodeM.pure ScalarForm.legacy) (DecodeM.pure ScalarForm.vex)
-      (Puts-next _ (last mask) Steps-done) k₃
+pub Reads-yes :
+    {α : Type 0} {f : Form} {c : Ctx f} {p q : Pos} {b : Bool} {x : DecodeM α} (y : DecodeM α)
+    {a : α} (e : b ≡ true) (h : Reads c x p a q)
+    → Reads c (if b then x else y) p a q
+Reads-yes y e h = rw e h
 
-pub Puts-unary :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Puts T m a (w a))
-    (k₁ : fit (some Encoding.legacy) [ regSlots, rmSlots ] (unarySlots T) ≡ true)
-    (k₂ : fit (some Encoding.vex) [ [ Slot.length ], regSlots, rmSlots ] (unarySlots T) ≡ true)
-    (k₃ : fit (some Encoding.evex) [ [ Slot.length ], maskSlots, regSlots, T ] (unarySlots T)
-      ≡ true)
-    {x : Unary α}
-    → Puts (unarySlots T) (DecField.unary m) x (EncField.unary w x)
-unfolding rules DecField.unary EncField.unary
-Puts-unary {m} _ _ k₁ _ _ {x = Unary.legacy dst _} =
-    Steps-legacy _ _ (Puts-next _ Puts-vecReg (Puts-next _ Puts-vecMem Steps-done)) k₁
-Puts-unary {m} _ _ _ k₂ _ {x = Unary.vex length dst1 _} =
-    Steps-vex _ _
-      (Puts-next _ Puts-vexLength (Puts-next _ Puts-vecReg (Puts-next _ Puts-vecMem Steps-done))) k₂
-Puts-unary {m} _ last _ _ k₃ {x = Unary.evex length1 masking dst2 src} =
-    Steps-evex _ _
-      (Puts-next _ Puts-length
-        (Puts-next _ Puts-masking (Puts-next _ Puts-vecReg (Puts-next _ (last src) Steps-done))))
-      k₃
+pub Reads-no :
+    {α : Type 0} {f : Form} {c : Ctx f} {p q : Pos} {b : Bool} (x : DecodeM α) {y : DecodeM α}
+    {a : α} (e : b ≡ false) (h : Reads c y p a q)
+    → Reads c (if b then x else y) p a q
+Reads-no x e h = rw e h
 
-pub Puts-packed :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Puts T m a (w a))
-    (k₁ : fit (some Encoding.legacy) [ regSlots, rmSlots ] (packedSlots T) ≡ true)
-    (k₂ : fit
-        (some Encoding.vex)
-        [ [ Slot.length ], regSlots, [ Slot.vvvv ], rmSlots ]
-        (packedSlots T)
-      ≡ true)
-    (k₃ : fit
-        (some Encoding.evex)
-        [ [ Slot.length ], maskSlots, regSlots, [ Slot.vvvv ], T ]
-        (packedSlots T)
-      ≡ true)
-    {x : Packed α}
-    → Puts (packedSlots T) (DecField.packed m) x (EncField.packed w x)
-unfolding rules DecField.packed EncField.packed
-Puts-packed {m} _ _ k₁ _ _ {x = Packed.legacy dst _} =
-    Steps-legacy _ _ (Puts-next _ Puts-vecReg (Puts-next _ Puts-vecMem Steps-done)) k₁
-Puts-packed {m} _ _ _ k₂ _ {x = Packed.vex length dst1 left _} =
-    Steps-vex _ _
-      (Puts-next _ Puts-vexLength
-        (Puts-next _ Puts-vecReg (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecMem Steps-done))))
-      k₂
-Puts-packed {m} _ last _ _ k₃ {x = Packed.evex length1 masking dst2 left1 right} =
-    Steps-evex _ _
-      (Puts-next _ Puts-length (
-        Puts-next _ Puts-masking (
-          Puts-next _ Puts-vecReg
-            (Puts-next _ Puts-vvvvVec (Puts-next _ (last right) Steps-done)))))
-      k₃
+pub Reads-modrm : {f : Form} {c : Ctx f} {p : Pos} (e : RmField-bare (Form.rm f) ≡ false)
+    → Reads c DecodeM.modrm p c.m (Pos-sawModrm p)
+Reads-modrm {f} {c} {p} e = record { out = modrm_any c p f.variant.tuple e }
 
-pub Puts-scalar :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Puts T m a (w a))
-    (k₁ : fit (some Encoding.legacy) [ regSlots, rmSlots ] (scalarSlots T) ≡ true)
-    (k₂ : fit (some Encoding.vex) [ regSlots, [ Slot.vvvv ], rmSlots ] (scalarSlots T) ≡ true)
-    (k₃ : fit (some Encoding.evex) [ maskSlots, regSlots, [ Slot.vvvv ], T ] (scalarSlots T) ≡ true)
-    {x : Scalar α}
-    → Puts (scalarSlots T) (DecField.scalar m) x (EncField.scalar w x)
-unfolding rules DecField.scalar EncField.scalar
-Puts-scalar {m} _ _ k₁ _ _ {x = Scalar.legacy dst _} =
-    Steps-legacy _ _ (Puts-next _ Puts-vecReg (Puts-next _ Puts-vecMem Steps-done)) k₁
-Puts-scalar {m} _ _ _ k₂ _ {x = Scalar.vex dst1 left _} =
-    Steps-vex _ _
-      (Puts-next _ Puts-vecReg (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecMem Steps-done))) k₂
-Puts-scalar {m} _ last _ _ k₃ {x = Scalar.evex masking dst2 left1 right} =
-    Steps-evex _ _
-      (Puts-next _ Puts-masking
-        (Puts-next _ Puts-vecReg (Puts-next _ Puts-vvvvVec (Puts-next _ (last right) Steps-done))))
-      k₃
+filter_filter : {α : Type 0} (p q r : α → Bool) (l : List α)
+    → ((x : α) → r x ≡ p x && q x)
+    → List.filter p (List.filter q l) ≡ List.filter r l
+filter_filter p q r [] h = refl
+filter_filter p q r (x ∷ l) h = grind_qf (filter_filter p q r l h, h x)
 
-pub Puts-form_nothing : {x : VecForm Unit}
-    → Puts [ Slot.length ] (DecField.form (DecodeM.pure tt)) x (EncField.form EncField.nothing x)
-unfolding rules EncField.nothing
-Puts-form_nothing = Puts-form _ (λ _. Puts-pure refl) refl refl refl
+pub filter_congr : {α : Type 0} (p q : α → Bool) (l : List α)
+    → ((x : α) → x ∈ l → p x ≡ q x)
+    → List.filter p l ≡ List.filter q l
+filter_congr p q [] h = refl
+filter_congr p q (x ∷ l) h = rw (h x ◌∈◌.head, filter_congr p q l λ y m. h y (◌∈◌.tail m))
 
-pub Puts-form_invalid : {α : Type 0} {x : VecForm α}
-    → Puts
-        [ Slot.length ]
-        (DecField.form (DecodeM.invalid {α = α}))
-        x
-        (EncField.form (EncField.invalid {α = α}) x)
-unfolding rules DecodeM.invalid EncField.invalid
-Puts-form_invalid = Puts-form _ (λ _. Puts-impossible refl) refl refl refl
+pub Reads-consume : {f : Form} {c : Ctx f} {p : Pos} (g : PrefixField)
+    → Reads c (DecodeM.consume g) p tt (Pos-use p g)
+unfolding monad DecodeM.consume Ctx-stateWith Ctx-bytes Pos-use Pos-uses
+Reads-consume {c} {p} g = record {
+  out =
+      ap (λ u. some ((tt, record (Ctx-state c p) { unused = u }), Ctx-bytes c p))
+        (filter_filter _ _ (λ x. ! Pos-uses (Pos-use p g) x) _
+          λ x. by_cases (x == g) (λ e. rw e) λ e. rw e);
+}
 
-pub Puts-unary_invalid : {α : Type 0} {x : Unary α}
-    → Puts
-        (unarySlots rmSlots)
-        (DecField.unary (DecodeM.invalid {α = α}))
-        x
-        (EncField.unary (EncField.invalid {α = α}) x)
-unfolding rules DecodeM.invalid EncField.invalid
-Puts-unary_invalid = Puts-unary _ (λ _. Puts-impossible refl) refl refl refl
+-- A field that is clear counts as used.
+pub Reads-skip :
+    {α : Type 0} {f : Form} {c : Ctx f} {p q : Pos} {m : DecodeM α} {a : α} (g : PrefixField)
+    (x : Reads c m p a q) (e : ¬ (g ∈ Decoder.Head-setFields (Ctx-h c)))
+    → Reads c m p a (Pos-use q g)
+unfolding Ctx-stateWith Ctx-bytes Pos-use Pos-uses
+Reads-skip {c} {q} {a} g x e = record {
+  out =
+      x.out
+      ∙ ap (λ u. some ((a, record (Ctx-state c q) { unused = u }), Ctx-bytes c q))
+          (filter_congr _ (λ y. ! Pos-uses (Pos-use q g) y) _
+            λ y m. rw (beq_false_of_ne y g λ k. e (rw k at m)));
+}
 
-pub Puts-packed_invalid : {α : Type 0} {x : Packed α}
-    → Puts
-        (packedSlots rmSlots)
-        (DecField.packed (DecodeM.invalid {α = α}))
-        x
-        (EncField.packed (EncField.invalid {α = α}) x)
-unfolding rules DecodeM.invalid EncField.invalid
-Puts-packed_invalid = Puts-packed _ (λ _. Puts-impossible refl) refl refl refl
+-- The constant comes next.
+abbrev pub Ready : (f : Form) (p : Pos) → Type 0
+Ready f p = p.phase == Phase.address || RmField-bare (Form.rm f) ≡ true
 
-pub Puts-scalar_invalid : {α : Type 0} {x : Scalar α}
-    → Puts
-        (scalarSlots rmSlots)
-        (DecField.scalar (DecodeM.invalid {α = α}))
-        x
-        (EncField.scalar (EncField.invalid {α = α}) x)
-unfolding rules DecodeM.invalid EncField.invalid
-Puts-scalar_invalid = Puts-scalar _ (λ _. Puts-impossible refl) refl refl refl
+pub ready : {f : Form} (c : Ctx f) (p : Pos) (e : Ready f p) → Ctx-bytes c p ≡ p.imm
+unfolding Ctx-bytes Prefixes.byteIf RmField-bare
+ready c p e = grind_qf c.notMem
 
-pub Puts-unmasked : {x : Unmasked}
-    → Puts (Slot.length ∷ Slot.reg ∷ Slot.vvvv ∷ rmSlots) DecField.unmasked x (EncField.unmasked x)
-unfolding rules DecField.unmasked EncField.unmasked
-Puts-unmasked {x = Unmasked.legacy dst _} =
-    Steps-legacy _ _ (Puts-next _ Puts-vecReg (Puts-next _ Puts-vecMem Steps-done)) refl
-Puts-unmasked {x = Unmasked.vex length dst1 left _} =
-    Steps-vex _ _
-      (Puts-next _ Puts-vexLength
-        (Puts-next _ Puts-vecReg (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecMem Steps-done))))
-      refl
-Puts-unmasked {x = Unmasked.evex length1 dst2 left1 _} =
-    Steps-evex _ _
-      (Puts-next _ Puts-length
-        (Puts-next _ Puts-vecReg (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecMem Steps-done))))
-      refl
+-- Only the size decides 66 and W.
+unfoldable pub plainSize : (map : Nat) (v : Variant) → Bool
+plainSize map v =
+    (v.encoding == Encoding.legacy || map == 4)
+    && Form.prefixIn v.conditions != MandatoryPrefix.p66
+    && ! List.any v.conditions Form.setsW
 
-pub Puts-vecDest : {x : VecDest} → Puts (unarySlots rmSlots) DecField.vecDest x (EncField.vecDest x)
-unfolding rules DecField.vecDest EncField.vecDest
-Puts-vecDest {x = VecDest.reg form dst _} =
-    Steps-ifReg _
-      (Puts-next _ (Puts-form EncField.masking (λ _. Puts-masking) refl refl refl)
-        (Puts-next _ Puts-vecRm (Puts-next _ Puts-vecReg Steps-done)))
-      refl
-Puts-vecDest {x = VecDest.mem form1 dst1 _} =
-    Steps-ifMem _
-      (Puts-next _ (Puts-form EncField.mergeMask (λ _. Puts-mergeMask) refl refl refl)
-        (Puts-next _ Puts-mem (Puts-next _ Puts-vecReg Steps-done)))
-      refl
+unfoldable pub longOnly : (v : Variant) → Bool
+longOnly v = List.contains v.conditions When.only64 && ! List.any v.conditions Form.setsW
 
-pub Puts-maskOperands :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) {x : MaskOperands α}
-    (last : (a : α) → Puts T m a (w a))
-    (k : fit none [ [ Slot.length ], maskSlots, regSlots, [ Slot.vvvv ], T ] (packedSlots T) ≡ true)
-    → Puts (packedSlots T) (DecField.maskOperands m) x (EncField.maskOperands w x)
-unfolding rules DecField.maskOperands EncField.maskOperands
-Puts-maskOperands {m} _ {x} last k =
-    Steps-to
-      (Puts-next _ Puts-length (
-        Puts-next _ Puts-mergeMask (
-          Puts-next _ Puts-maskReg
-            (Puts-next _ Puts-vvvvVec (Puts-next _ (last x.right) Steps-done)))))
-      k
+unfoldable pub setBy : (o : Operands) (a : PrefixField) → Bool
+setBy o PrefixField.lock = o.lock
+setBy _ PrefixField.x4 = false
+setBy o PrefixField.vvvv = Option.isSome o.vvvv
+setBy o PrefixField.v4 =
+    Option.isSome o.vvvv || Option.any (λ x. Option.isSome (Operands-RmField-vectorIndex x)) o.rm
+setBy o PrefixField.aaa = Option.isSome o.mask
+setBy o PrefixField.z = o.zeroing
+setBy o PrefixField.evexB = o.broadcast || Option.isSome o.rounding
+setBy o PrefixField.nd = o.nd
 
-pub Puts-merged :
-    {α β : Type 0} {T D S : Slots} {m : DecodeM α} (w : α → Operands) {d : DecodeM VReg}
-    (wd : VReg → Operands) {s : DecodeM β} (ws : β → Operands) (mask : (a : α) → Puts T m a (w a))
-    (dst : (a1 : VReg) → Puts D d a1 (wd a1)) (src : (a2 : β) → Puts S s a2 (ws a2))
-    (k₁ : fit (some Encoding.legacy) [ D, S ] (((Slot.vvvv ∷ T) ++ D) ++ S) ≡ true)
-    (k₂ : fit (some Encoding.vex) [ D, [ Slot.vvvv ], S ] (((Slot.vvvv ∷ T) ++ D) ++ S) ≡ true)
-    (k₃ : fit (some Encoding.evex) [ T, D, [ Slot.vvvv ], S ] (((Slot.vvvv ∷ T) ++ D) ++ S) ≡ true)
-    {x : Merged α β}
-    → Puts (((Slot.vvvv ∷ T) ++ D) ++ S) (DecField.merged m d s) x (EncField.merged w wd ws x)
-unfolding rules DecField.merged EncField.merged
-Puts-merged {m} _ {d} _ {s} _ _ dst src k₁ _ _ {x = Merged.legacy dst1 src1} =
-    Steps-legacy _ _ (Puts-next _ (dst dst1) (Puts-next _ (src src1) Steps-done)) k₁
-Puts-merged {m} _ {d} _ {s} _ _ dst src _ k₂ _ {x = Merged.vex dst2 left src2} =
-    Steps-vex _ _
-      (Puts-next _ (dst dst2) (Puts-next _ Puts-vvvvVec (Puts-next _ (src src2) Steps-done))) k₂
-Puts-merged _ {d} _ {s} _ mask dst src _ _ k₃ {x = Merged.evex mask1 dst3 left1 src3} =
-    Steps-evex _ _
-      (Puts-next _ (mask mask1)
-        (Puts-next _ (dst dst3) (Puts-next _ Puts-vvvvVec (Puts-next _ (src src3) Steps-done))))
-      k₃
+pub form_base : (f : Form)
+    → Operands-RmField-base (Form.rm f) ≡ Option.bind f.operands.rm λ x. Operands-RmField-base x
+unfolding Form.rm Form.rmBits Operands-RmField-base
+form_base f = go f.operands.rm f.variant.conditions
+  where
+    go : (o : Option RmField) (l : List When)
+        → Operands-RmField-base (
+            Option.getD
+              (Option.or o (List.findSome? Form.rmBits l))
+              (RmField.inOpcode (Operands-RegField.plain 0)))
+          ≡ Option.bind o Operands-RmField-base
+    go (some _) l = refl
+    go none [] = refl
+    go none (When.modrm _ ∷ l) = refl
+    go none (When.register ∷ l) = refl
+    go none (_ ∷ l) = go none l
 
-pub Puts-mergeInto :
-    {α : Type 0} {m : DecodeM α} (w : α → Operands) {x : Merged Unit α}
-    (last : (a : α) → Puts rmSlots m a (w a))
-    → Puts ((Slot.vvvv ∷ regSlots) ++ rmSlots) (DecField.mergeInto m) x (EncField.mergeInto w x)
-unfolding rules DecField.mergeInto EncField.mergeInto EncField.nothing
-Puts-mergeInto w last =
-    Puts-merged _ EncField.vecReg w (λ _. Puts-pure refl) (λ _. Puts-vecReg) last refl refl refl
+-- The form holds `o` in the fields of `T`, and suits the marks.
+pub record Carries {f : Form} (c : Ctx f) (T : Slots) (o : Operands) : Type 0 where
+  pub same : Slots.fields T f.operands ≡ Slots.fields T o
+  pub needs : (n : Need) → n ∈ o.needs → Form.grants c.d f n ≡ true
+  pub modrm : List.contains T Slot.modrm ≡ true → RmField-bare (Form.rm f) ≡ false
+  pub size :
+      List.contains T Slot.size ≡ true → plainSize (Form.mapOf (Form.opcodeKey f)) f.variant ≡ true
+  pub low : f.opcode % align T ≡ 0
+  pub rep : List.contains T Slot.rep ≡ true → f.variant.encoding ≡ Encoding.legacy
+  pub noLength : List.contains T Slot.noLength ≡ true → Form.lengthBits f ≡ 0 # 2
+  pub vsib :
+      List.contains T Slot.vsib ≡ true → f.operands.vvvv ≡ none ⊎ f.variant.encoding ≢ Encoding.evex
+  pub long : List.contains T Slot.long ≡ true → longOnly f.variant ≡ true
+  pub seg :
+      Option.isSome o.seg ≡ true
+      → Operands-RmField-base (Form.rm f) ≡ Option.bind o.rm λ x. Operands-RmField-base x
 
-pub Puts-orMmx :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Puts T m a (w a))
-    (k : fit (some Encoding.legacy) [ regSlots, rmSlots ] (Slot.split ∷ T) ≡ true) {x : OrMmx α}
-    → Puts (Slot.split ∷ T) (DecField.orMmx m) x (EncField.orMmx w x)
-unfolding rules DecField.orMmx EncField.orMmx
-Puts-orMmx {m} _ _ k {x = OrMmx.mmx dst _} =
-    Steps-mmx _ (Puts-next _ Puts-mmxReg (Puts-next _ Puts-mmxMem Steps-done)) k
-Puts-orMmx _ last _ {x = OrMmx.vec operands} =
-    Puts-notMmx _ (Puts-last (Puts-map OrMmx.vec (last operands)))
+pub record Passes (T : Slots) (o : Operands) (p q : Pos) (rest : List Byte) : Type 0 where
+  pub imm : q.imm ≡ rest
+  pub uses : (g : PrefixField) → Pos-uses p g || setBy o g ≡ true → Pos-uses q g ≡ true
+  pub phase :
+      p.phase == Phase.address || List.contains T Slot.operand ≡ true → q.phase ≡ Phase.address
 
-pub Puts-shifted : {x : Shifted}
-    → Puts
-        (Slot.split ∷ Slot.length ∷ Slot.mask ∷ Slot.zeroing ∷ Slot.vvvv ∷ sourceSlots)
-        DecSimdField.shifted x
-        (EncSimdField.shifted x)
-unfolding rules DecSimdField.shifted EncSimdField.shifted
-Puts-shifted {x = Shifted.mmx _} = Steps-mmx _ (Puts-next _ Puts-mmxRm Steps-done) refl
-Puts-shifted {x = Shifted.legacy _} =
-    Puts-notMmx _ (Steps-legacy _ _ (Puts-next _ Puts-vecRm Steps-done) refl)
-Puts-shifted {x = Shifted.vex length dst _} = Puts-notMmx _ (
-    Steps-vex _ _
-      (Puts-next _ Puts-vexLength (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecRm Steps-done)))
-      refl)
-Puts-shifted {x = Shifted.evex length1 masking dst1 _} = Puts-notMmx _ (
-    Steps-evex _ _
-      (Puts-next _ Puts-length (
-        Puts-next _ Puts-masking
-          (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecSource Steps-done))))
-      refl)
+-- In a form that holds `o`, the reader finds a value of which `P` holds.
+abbrev pub Finds : {α : Type 0} (T : Slots) (m : DecodeM α) (P : α → Type 0) (o : Operands) → Type 0
+Finds {α} T m P o =
+    (f : Form) (c : Ctx f) (p : Pos) (rest : List Byte)
+    → Carries c T o
+    → (List.contains T Slot.immFirst ≡ true → Ready f p)
+    → p.imm ≡ o.imm ++ rest
+    → (a : α) × ((q : Pos) × (P a × (Reads c m p a q × Passes T o p q rest)))
 
-pub Puts-shiftedUnmasked : {x : Shifted}
-    → Puts
-        (Slot.length ∷ Slot.vvvv ∷ sourceSlots)
-        DecSimdField.shiftedUnmasked x
-        (EncSimdField.shiftedUnmasked x)
-unfolding rules DecSimdField.shiftedUnmasked EncSimdField.shiftedUnmasked
-Puts-shiftedUnmasked {x = Shifted.mmx _} = Puts-impossible refl
-Puts-shiftedUnmasked {x = Shifted.legacy _} =
-    Steps-legacy _ _ (Puts-next _ Puts-vecRm Steps-done) refl
-Puts-shiftedUnmasked {x = Shifted.vex length dst _} =
-    Steps-vex _ _
-      (Puts-next _ Puts-vexLength (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecRm Steps-done)))
-      refl
-Puts-shiftedUnmasked {x = Shifted.evex length1 Masking.none dst1 _} =
-    Steps-evex _ _
-      (Puts-next _ Puts-length (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vecSource Steps-done)))
-      refl
-Puts-shiftedUnmasked {x = Shifted.evex _ (Masking.merge _) _ _} = Puts-impossible refl
-Puts-shiftedUnmasked {x = Shifted.evex _ (Masking.zero _) _ _} = Puts-impossible refl
+pub record Puts {α : Type 0} (T : Slots) (m : DecodeM α) (a : α) (o : Operands) : Type 0 where
+  pub only : Only T o
+  pub finds : Finds T m (λ x. x ≡ a) o
 
-pub Puts-gprToMask : {dst : KReg} {src : Gpr}
-    → Puts
-        (Slot.reg ∷ inRmSlots)
-        DecSimdField.gprToMask
-        (MaskMove.fromGpr dst src)
-        (Operands-join [ EncField.maskReg dst, EncField.rmGpr src ])
-unfolding rules DecSimdField.gprToMask
-Puts-gprToMask {dst} =
-    Steps-to (Puts-next _ Puts-maskReg (Puts-next _ Puts-onlyGpr Steps-done)) refl
+-- What a processor sees that ignores rounding control or byte 66.
+unfoldable pub relax : (o : Operands) → Operands
+relax o = record o { size = none; length = Option.map (λ _. Length.v128) o.length; rounding = none }
 
-pub Puts-intoMask_copy : {dst src : KReg}
-    → Puts
-        (Slot.reg ∷ inRmSlots)
-        DecSimdField.intoMask
-        (MaskMove.copy dst src)
-        (Operands-join [ EncField.maskReg dst, EncField.maskRm src ])
-unfolding rules DecSimdField.intoMask
-Puts-intoMask_copy {dst} =
-    Steps-to
-      (Puts-next _ Puts-maskReg (
-        Puts-one (Puts-last
-          (Puts-orReg (MaskMove.fromMem dst) (Puts-map (MaskMove.copy dst) Puts-maskRm)))))
-      refl
+pub record Twin {α : Type 0} (T : Slots) (m : DecodeM α) (o : Operands) : Type 0 where
+  pub only : Only T (relax o)
+  pub finds : Finds T m (λ _. Unit) (relax o)
 
-pub Puts-intoMask_mem : {dst : KReg} {src : Address}
-    → Puts
-        (Slot.reg ∷ memSlots)
-        DecSimdField.intoMask
-        (MaskMove.fromMem dst src)
-        (Operands-join [ EncField.maskReg dst, EncField.mem src ])
-unfolding rules DecSimdField.intoMask
-Puts-intoMask_mem {dst} {src} =
-    Steps-to
-      (Puts-next _ Puts-maskReg (Puts-one (Puts-last (Puts-orMem _ (MaskMove.fromMem dst) src))))
-      refl
+pub Carries-at : {f : Form} {c : Ctx f} {T : Slots} {o : Operands} (h : Carries c T o) (s : Slot)
+    → List.contains T s ≡ true
+    → one s f.operands ≡ one s o
+Carries-at {f} {T} {o} h s e =
+    sym (rw e at (one_fields T s f.operands)) ∙ ap (one s) h.same ∙ rw e at (one_fields T s o)
 
-pub Puts-fromGprRounding : {r : Rounding} (s : Size32Up) (p : IeeePrecision)
-    → Puts
-        [ Slot.rounding, Slot.static ]
-        (DecSimdField.fromGprRounding s p)
-        r
-        (EncSimdField.fromGprRounding s p r)
-unfolding rules DecSimdField.fromGprRounding EncSimdField.fromGprRounding
-Puts-fromGprRounding Size32Up.b32 IeeePrecision.double = Puts-widen Puts-ignoredEr refl
-Puts-fromGprRounding _ _ = Puts-er
+abbrev lost : Slot → Bool
+lost s = s == Slot.immFirst || s == Slot.notReg || s == Slot.vexOnly
 
-pub Puts-fromGprRounding_none : (s : Size32Up) (p : IeeePrecision)
-    → Puts
-        [ Slot.rounding, Slot.static ]
-        (DecSimdField.fromGprRounding s p)
-        Rounding.mxcsr Operands-blank
-unfolding rules DecSimdField.fromGprRounding EncField.er EncField.noEr EncField.ignoredEr
-Puts-fromGprRounding_none Size32Up.b32 IeeePrecision.double = Puts-widen Puts-ignoredEr refl
-Puts-fromGprRounding_none _ _ = Puts-er
+one_lost : (s : Slot) (a b : Operands) → lost s ≡ true → one s a ≡ one s b
+unfolding Slots.fields Slots.keep
+one_lost Slot.immFirst a b e = refl
+one_lost _ a b e = cc
 
-pub Puts-convertFromGpr_plain :
-    {g : Sign} {p : IeeePrecision} {s : Size32Up} {x : Merged Unit GprMem}
-    → Puts
-        (Slot.w ∷ Slot.rounding ∷ Slot.static ∷ Slot.reg ∷ Slot.vvvv ∷ rmSlots)
-        (DecSimdField.convertFromGpr g p)
-        (SimdConvert.fromGpr g s p x)
-        (Operands-join [ EncField.opSize32or64 s, EncField.mergeInto EncField.gprMem x ])
-unfolding rules DecSimdField.convertFromGpr
-Puts-convertFromGpr_plain {g} {p} {s} =
-    Steps-to
-      (Puts-next _ Puts-opSize32or64 (
-        Puts-over _ (Puts-fromGprRounding_none s p)
-          (Puts-next _ (Puts-mergeInto EncField.gprMem λ _. Puts-gprMem) Steps-done)))
-      refl
+Carries-part : {f : Form} {c : Ctx f} {T U : Slots} {a o : Operands} (h : Carries c U o)
+    → ((s : Slot) → lost s ≡ false → List.contains T s ≡ true → List.contains U s ≡ true)
+    → ((s : Slot) → List.contains T s ≡ true → one s o ≡ one s a)
+    → ((n : Need) → n ∈ a.needs → n ∈ o.needs)
+    → align U ≡ align T ⊎ align T ≡ 1
+    → (Option.isSome a.seg ≡ true
+        → (Option.isSome o.seg ≡ true)
+          × (Option.bind o.rm Operands-RmField-base ≡ Option.bind a.rm Operands-RmField-base))
+    → Carries c T a
+Carries-part {f} {T} {a} h sub same needs low seg = record {
+  same =
+      by_slots
+        (λ s.
+          rw (one_fields, one_fields)
+            (by_cases (List.contains T s)
+              (λ e.
+                rw e
+                  (by_cases (lost s) (one_lost s _ _) λ k. Carries-at h s (sub s k e) ∙ same s e))
+              λ e. rw e))
+        (unfold Slots.fields in refl) unfold Slots.fields in refl;
+  needs = λ n m. h.needs n (needs n m);
+  modrm = λ e. h.modrm (sub Slot.modrm refl e);
+  size = λ e. h.size (sub Slot.size refl e);
+  low = elim low [ inl e ↦ rw (← e) h.low | inr e ↦ rw e omega ];
+  rep = λ e. h.rep (sub Slot.rep refl e);
+  noLength = λ e. h.noLength (sub Slot.noLength refl e);
+  vsib = λ e. h.vsib (sub Slot.vsib refl e);
+  long = λ e. h.long (sub Slot.long refl e);
+  seg = λ e. h.seg (seg e).0 ∙ (seg e).1;
+}
 
-pub Puts-convertFromGpr_static :
-    {g : Sign} {p : IeeePrecision} {s : Size32Up} {r : RoundMode} {dst left : VReg} {src : GprMem}
-    → Puts
-        (Slot.w ∷ Slot.rounding ∷ Slot.static ∷ Slot.reg ∷ Slot.vvvv ∷ inRmSlots)
-        (DecSimdField.convertFromGpr g p)
-        (SimdConvert.fromGprStatic g s p r dst left src)
-        (Operands-join [ EncField.opSize32or64 s,
-          EncSimdField.fromGprRounding s p (Rounding.static r), EncField.vecReg dst,
-          EncField.vvvvVec left, EncField.vectorGpr src ])
-unfolding rules DecSimdField.convertFromGpr
-Puts-convertFromGpr_static {g} {p} {s} {r} {dst} {left} =
-    Steps-to
-      (Puts-next _ Puts-opSize32or64 (
-        Puts-next _ (Puts-fromGprRounding s p) (
-          Puts-next _ Puts-vecReg
-            (Puts-next _ Puts-vvvvVec (Puts-next _ Puts-vectorGpr Steps-done)))))
-      refl
+pub mem_left : {α : Type 0} {a : α} {xs : List α} (ys : List α) → a ∈ xs → a ∈ xs ++ ys
+mem_left ys ◌∈◌.head = ◌∈◌.head
+mem_left ys (◌∈◌.tail m) = ◌∈◌.tail (mem_left ys m)
 
-mode : {α : Type 0} (g : Option RoundMode → α) (r : Option RoundMode)
-    → Steps
-        [ immSlots ]
-        (DecodeM.◌>>=◌ DecField.imm8 λ x. DecodeM.pure (g (DecField.modeIn x)))
-        (g r)
-        (Operands-join [ EncField.imm8 (EncField.modeByte r) ])
-unfolding rules
-mode g r = Puts-next _ Puts-imm8 (rw modeIn_modeByte Steps-done)
+pub mem_right : {α : Type 0} {a : α} (xs : List α) {ys : List α} → a ∈ ys → a ∈ xs ++ ys
+mem_right [] m = m
+mem_right (x ∷ xs) m = ◌∈◌.tail (mem_right xs m)
+
+pub granted : (d : Dialect) (f : Form) (l : List Need)
+    → ((n : Need) → n ∈ l → Form.grants d f n ≡ true)
+    → List.any l Need-never ≡ false
+unfolding Need-never Form.grants
+granted d f [] h = refl
+granted d f (Need.impossible ∷ l) h = cc (h _ ◌∈◌.head)
+granted d f (_ ∷ l) h = granted d f l λ n m. h n (◌∈◌.tail m)
+
+no_base : {T : Slots} {a : Operands} (x : Only T a)
+    → List.any a.needs Need-never ≡ false
+    → List.contains T Slot.seg ≡ false
+    → Option.bind a.rm Operands-RmField-base ≡ none
+unfolding Operands-RmField-isMemory Operands-RmField-base
+no_base {T} {a} x n e =
+    let m : List.contains T Slot.memory ≡ false =
+      unfold wellFormed Slots.implies in grind_qf x.formed in
+    let k : Option.any Operands-RmField-isMemory a.rm ≡ false =
+      unfold Slots.marked in grind_qf x.marked in
+    grind_qf
+
+Carries-split : {f : Form} {c : Ctx f} {T U : Slots} {a b : Operands} (x : Only T a) (y : Only U b)
+    → apart T U ≡ true
+    → Carries c (seq T U) (Operands-merge a b)
+    → Carries c T a × Carries c U b
+unfolding Operands-merge
+Carries-split {f} {c} {T} {U} {a} {b} x y k h =
+    let left = λ (n : Need). mem_left {a = n} {xs = a.needs} b.needs in
+    let right = λ (n : Need). mem_right {a = n} a.needs {ys = b.needs} in
+    let low : List.contains T Slot.low && List.contains U Slot.low ≡ false =
+      unfold apart Slots.fieldSlots in grind_qf in
+    let seg : List.contains T Slot.seg && List.contains U Slot.seg ≡ false =
+      unfold apart Slots.fieldSlots in grind_qf in
+    let lowT = lows_out U T x.formed in
+    let lowU = lows_out T U y.formed in
+    (Carries-part h (λ s _. seq_left T U s)
+        (λ s e. one_merge s a b ∙ ap (Operands-merge _) ((apart_out x y k s).0 e) ∙ merge_blank _)
+        left (grind_qf (lowT, lowU))
+        (grind_qf (no_seg x, no_base y (granted c.d f _ λ n m. h.needs n (right n m)))),
+      Carries-part h (λ s e. seq_right T U s grind_qf)
+        (λ s e.
+          one_merge s a b
+          ∙ ap (λ o. Operands-merge o (one s b)) ((apart_out x y k s).1 e)
+          ∙ blank_merge _)
+        right (grind_qf (lowT, lowU))
+        (grind_qf
+          (no_seg y, apart_rm x y k, no_base x (granted c.d f _ λ n m. h.needs n (left n m)))))
+  where
+    no_seg : {T : Slots} {a : Operands} → Only T a → List.contains T Slot.seg ≡ false → a.seg ≡ none
+    no_seg x e = unfold Slots.fields Slots.keep Operands-blank in λ i. (Only-out x Slot.seg e i).seg
+
+setBy_merge : (a b : Operands) (g : PrefixField)
+    → setBy (Operands-merge a b) g ≡ true
+    → setBy a g || setBy b g ≡ true
+unfolding setBy Operands-merge
+setBy_merge a b g = grind_qf
+
+pub Finds-bind :
+    {α β : Type 0} {T U : Slots} {m : DecodeM α} {o o' : Operands} (k : α → DecodeM β)
+    (P : α → Type 0) (Q : β → Type 0) (h : Finds T m P o) (r : (a : α) → P a → Finds U (k a) Q o')
+    (l : Only T o) (l' : Only U o') (ok : apart T U ≡ true)
+    → Finds (seq T U) (DecodeM.◌>>=◌ m k) Q (Operands-merge o o')
+Finds-bind {T} {U} {o} {o'} k P Q h r l l' ok f c p rest x first e =
+    let parts = Carries-split l l' ok x in
+    let e' : p.imm ≡ o.imm ++ (o'.imm ++ rest) =
+      unfold Operands-merge in e ∙ append_assoc o.imm o'.imm rest in
+    let (a, (q, (pa, (ra, s)))) =
+      h f c p _ parts.0 (λ i. first (seq_left T U Slot.immFirst i)) e' in
+    let (b, (q', (qb, (rb, t)))) =
+      r a pa f c q rest parts.1 (grind_qf (s.phase, has_seq T U Slot.immFirst)) s.imm in
+    (b, (q', (qb, (Reads-bind k ra rb,
+      record {
+        imm = t.imm;
+        uses = λ g. grind_qf (s.uses g, t.uses g, setBy_merge o o' g);
+        phase = grind_qf (s.phase, t.phase, has_seq T U Slot.operand);
+      }))))
+
+pub Finds-widen :
+    {α : Type 0} {T U : Slots} {m : DecodeM α} {o : Operands} (e : Option Encoding) (P : α → Type 0)
+    (h : Finds T m P o) (k : widens e T U ≡ true)
+    → Finds U m P o
+Finds-widen {T} {U} e P h k f c p rest x first i =
+    let (a, (q, (pa, (ra, s)))) =
+      h f c p rest
+        (Carries-part x (λ s. grind_qf (widens_has e T U s k)) (λ _ _. refl) (λ _ m. m)
+          (inl (widens_lows e T U k).1) λ g. (g, refl))
+        (grind_qf (widens_has e T U Slot.immFirst k)) i in
+    (a, (q, (pa, (ra,
+      record {
+        imm = s.imm;
+        uses = s.uses;
+        phase = rw (widens_same e T U Slot.operand k refl) s.phase;
+      }))))
+
+pub Finds-map :
+    {α β : Type 0} {T : Slots} {m : DecodeM α} {o : Operands} (g : α → β) (P : β → Type 0)
+    (h : Finds T m (λ a. P (g a)) o)
+    → Finds T (DecodeM.◌>>=◌ m λ x. DecodeM.pure (g x)) P o
+Finds-map g P h f c p r x y z =
+    let (a, (q, (e, (k, s)))) = h f c p r x y z in (g a, (q, (e, (Reads-map g k, s))))
+
+pub Finds-mono :
+    {α : Type 0} {T : Slots} {m : DecodeM α} {o : Operands} (P Q : α → Type 0) (h : Finds T m P o)
+    (k : (a : α) → P a → Q a)
+    → Finds T m Q o
+Finds-mono P Q h k f c p r x y z = let (a, (q, (e, s))) = h f c p r x y z in (a, (q, (k a e, s)))
+
+-- `m` acts as `x` if the need is granted.
+pub Finds-need :
+    {α : Type 0} {T : Slots} {x m : DecodeM α} {o : Operands} (n : Need) (P : α → Type 0)
+    → Finds T x P o
+    → ((f : Form) (c : Ctx f) (p : Pos) (a : α) (q : Pos)
+        → Form.grants c.d f n ≡ true
+        → Reads c x p a q
+        → Reads c m p a q)
+    → Finds T m P (Operands-merge (Field.needing n) o)
+unfolding Slots.fields setBy
+Finds-need {o} n P h g = rw (need_merge n o) λ f c p rest k e i.
+    let (a, (q, (pa, (ra, s)))) =
+      h f c p rest
+        (Carries-part k (λ _ _ y. y) (λ _ _. refl) (λ _. ◌∈◌.tail) (inl refl) λ y. (y, refl)) e i in
+    (a, (q, (pa, (g f c p a q (k.needs n ◌∈◌.head) ra,
+      record { imm = s.imm; uses = s.uses; phase = s.phase }))))
+
+pub Puts-pure : {α : Type 0} {a b : α} (e : a ≡ b) → Puts [] (DecodeM.pure a) b Operands-blank
+unfolding Operands-blank setBy
+Puts-pure {a} e = record {
+  only = Only-blank;
+  finds = λ f c p r k _ i.
+      (a, (p, (e, (Reads-pure, record { imm = i; uses = grind_qf; phase = grind_qf }))));
+}
+
+pub Puts-bind :
+    {α β : Type 0} {T U : Slots} {m : DecodeM α} {a : α} {o o' : Operands} (k : α → DecodeM β)
+    {b : β} (h : Puts T m a o) (r : Puts U (k a) b o') (ok : apart T U ≡ true)
+    → Puts (seq T U) (DecodeM.◌>>=◌ m k) b (Operands-merge o o')
+Puts-bind {U} {a} {o'} k {b} h r ok = record {
+  only = Only-both h.only r.only ok;
+  finds =
+      Finds-bind k _ _ h.finds (λ _ e. subst (λ x. Finds U (k x) (λ x1. x1 ≡ b) o') (sym e) r.finds)
+        h.only r.only ok;
+}
+
+-- A reader for which nothing is written.
+pub Puts-skip :
+    {α β : Type 0} {T U : Slots} {m : DecodeM α} {a : α} {o : Operands} (k : α → DecodeM β) {b : β}
+    (h : Puts T m a Operands-blank) (r : Puts U (k a) b o) (ok : apart T U ≡ true)
+    → Puts (seq T U) (DecodeM.◌>>=◌ m k) b o
+Puts-skip k h r ok = rw blank_merge at (Puts-bind k h r ok)
+
+pub Puts-map :
+    {α β : Type 0} {T : Slots} {m : DecodeM α} {a : α} {o : Operands} (g : α → β) (h : Puts T m a o)
+    → Puts T (DecodeM.◌>>=◌ m λ x. DecodeM.pure (g x)) (g a) o
+Puts-map {a} g h = record {
+  only = h.only;
+  finds = Finds-map g (◌≡ g a) (Finds-mono _ _ h.finds λ _. ap g);
+}
+
+pub Puts-to :
+    {α : Type 0} {T : Slots} {m : DecodeM α} {a : α} {o : Operands} {b : α} (h : Puts T m a o)
+    (e : a ≡ b)
+    → Puts T m b o
+Puts-to {T} {m} {o} h e = subst (λ x. Puts T m x o) e h
+
+-- A reader that ends the line.
+pub Puts-last : {α : Type 0} {T : Slots} {m : DecodeM α} {a : α} {o : Operands} (h : Puts T m a o)
+    → Puts T m a (Operands-merge o Operands-blank)
+Puts-last h = rw merge_blank h
+
+pub Puts-widen :
+    {α : Type 0} {T U : Slots} {m : DecodeM α} {a : α} {o : Operands} (h : Puts T m a o)
+    (k : widens none T U ≡ true)
+    → Puts U m a o
+Puts-widen h k = record {
+  only = Only-widen h.only k λ a1. absurd (cc (sym a1));
+  finds = Finds-widen none _ h.finds k;
+}
+
+pub Puts-impossible : {α : Type 0} {T : Slots} {m : DecodeM α} {a : α} (k : wellFormed T ≡ true)
+    → Puts T m a Field.impossible
+unfolding Field.impossible Field.needing Form.grants
+Puts-impossible k = record {
+  only = Only-impossible k;
+  finds = λ f c p r x. absurd (cc (x.needs _ ◌∈◌.head));
+}
 
 -- A part that no reader reads.
-unread : {α : Type 0} {T : Slots} {Ts : List Slots} {o o' : Operands} {m : DecodeM α} {a : α}
-    → Only T o
-    → setsOnly o [] && ! List.contains T Slot.operand ≡ true
-    → Steps Ts m a o'
-    → Steps (T ∷ Ts) m a (Operands-merge o o')
-unfolding monad
-unread {m} l k =
-    Puts-next (λ _. m) (Puts-of {m = DecodeM.pure tt} id [] l grind_qf λ _ _ _ _. Reads-pure)
+pub Puts-need :
+    {α : Type 0} {T : Slots} {m : DecodeM α} {a : α} {o : Operands} (n : Need) (h : Puts T m a o)
+    (k : Need-steady T n ≡ true)
+    → Puts T m a (Operands-merge (Field.needing n) o)
+Puts-need n h k = record {
+  only = Only-need n h.only k;
+  finds = Finds-need n _ h.finds λ _ _ _ _ _ _ x. x;
+}
 
-pub Puts-convertToHalves_plain : {x : VecDest} {r : Option RoundMode}
-    → Puts
-        (Slot.rounding ∷ Slot.imm ∷ unarySlots rmSlots)
-        DecSimdField.convertToHalves
-        (SimdConvert.vcvtps2ph x r)
-        (Operands-join [ EncField.vecDest x, EncField.imm8 (EncField.modeByte r) ])
-unfolding rules DecSimdField.convertToHalves EncField.sae EncField.noEr
-Puts-convertToHalves_plain {x} {r} =
-    Steps-to
-      (Puts-over _ (Puts-sae {r = Rounding.mxcsr})
-        (Puts-next _ Puts-vecDest (mode (SimdConvert.vcvtps2ph x) r)))
-      refl
+pub Twin-other :
+    {α : Type 0} {T : Slots} {m : DecodeM α} {a : α} {o : Operands} (h : Puts T m a (relax o))
+    → Twin T m o
+Twin-other h = record { only = h.only; finds = Finds-mono _ _ h.finds λ _ _. tt }
 
-pub Puts-convertToHalves_sae : {k : Masking} {dst src : VReg} {r : Option RoundMode}
-    → Puts
-        (Slot.rounding ∷ Slot.imm ∷ unarySlots inRmSlots)
-        DecSimdField.convertToHalves
-        (SimdConvert.vcvtps2phSae k dst src r)
-        (Operands-join [ EncField.sae Rounding.sae, EncField.encoding Encoding.evex,
-          EncField.length Length.v512, EncField.masking k, EncField.vecRm dst, EncField.vecReg src,
-          EncField.imm8 (EncField.modeByte r) ])
-unfolding rules sides DecSimdField.convertToHalves EncField.encoding EncField.length
-Puts-convertToHalves_sae {k} {dst} {src} {r} =
-    Steps-to
-      (Puts-next _ Puts-sae (
-        unread {T = []} search refl (
-          unread {T = [ Slot.length ]} search refl (
-            Puts-next _ Puts-masking (
-              Puts-next _ Puts-vecRm
-                (Puts-next _ Puts-vecReg (mode (SimdConvert.vcvtps2phSae k dst src) r)))))))
-      refl
+pub Twin-pure : {α : Type 0} (a : α) → Twin [] (DecodeM.pure a) Operands-blank
+unfolding relax Operands-blank
+Twin-pure a = Twin-other (Puts-pure refl)
 
-pub Twin-floatSource :
-    {T : Slots} {m : DecodeM Rounding} (w : Rounding → Operands)
-    (last : (a : Rounding) → Twin T m (w a))
-    (k₁ : fitReg [ T, inRmSlots ] (T ++ sourceSlots) ≡ true)
-    (k₂ : fitMem [ Slot.broadcast ∷ memSlots ] (T ++ sourceSlots) ≡ true) (x : FloatSource)
-    → Twin (T ++ sourceSlots) (DecField.floatSource m) (EncField.floatSource w x)
-unfolding rules DecField.floatSource EncField.floatSource
-Twin-floatSource _ last k₁ _ (FloatSource.reg rounding _) =
-    Twins-ifReg (DecField.memOrBroadcast FloatSource.mem FloatSource.broadcast)
-      (Twin-next _ (last rounding) rounding
-        λ x1. Puts-still _ Puts-vecRm refl λ x2. Twins-done (FloatSource.reg x1 x2))
-      k₁
-Twin-floatSource {m} _ _ _ k₂ (FloatSource.mem a1) =
-    Twins-ifMem _ (Twin-one (Twin-same (Puts-whole FloatSource.mem FloatSource.broadcast a1) refl))
-      k₂
-Twin-floatSource {m} _ _ _ k₂ (FloatSource.broadcast a2) =
-    Twins-ifMem _ (Twin-one (Twin-same (Puts-lane FloatSource.mem FloatSource.broadcast a2) refl))
-      k₂
+relax_merge : (o o' : Operands) → relax (Operands-merge o o') ≡ Operands-merge (relax o) (relax o')
+unfolding relax Operands-merge
+relax_merge o o' = by_option o.length (λ e. rw e) λ _ e. rw e
 
-pub Twin-floatScalar :
-    {T : Slots} {m : DecodeM Rounding} (w : Rounding → Operands)
-    (last : (a : Rounding) → Twin T m (w a)) (k₁ : fitReg [ T, inRmSlots ] (T ++ rmSlots) ≡ true)
-    (k₂ : fitMem [ memSlots ] (T ++ rmSlots) ≡ true) (x : FloatScalar)
-    → Twin (T ++ rmSlots) (DecField.floatScalar m) (EncField.floatScalar w x)
-unfolding rules DecField.floatScalar EncField.floatScalar
-Twin-floatScalar _ last k₁ _ (FloatScalar.reg rounding _) =
-    Twins-ifReg _
-      (Twin-next _ (last rounding) rounding
-        λ x1. Puts-still _ Puts-vecRm refl λ x2. Twins-done (FloatScalar.reg x1 x2))
-      k₁
-Twin-floatScalar {m} _ _ _ k₂ (FloatScalar.mem _) =
-    Twins-ifMem _ (Twin-one (Twin-same (Puts-map FloatScalar.mem Puts-mem) refl)) k₂
+pub Twin-bind :
+    {α β : Type 0} {T U : Slots} {m : DecodeM α} {o o' : Operands} (k : α → DecodeM β)
+    (h : Twin T m o) (r : (a1 : α) → Twin U (k a1) o') (a : α) (ok : apart T U ≡ true)
+    → Twin (seq T U) (DecodeM.◌>>=◌ m k) (Operands-merge o o')
+Twin-bind k h r a ok = record {
+  only = rw relax_merge (Only-both h.only (r a).only ok);
+  finds = rw relax_merge (Finds-bind k _ _ h.finds (λ a2 _. (r a2).finds) h.only (r a).only ok);
+}
 
-pub Twin-unary :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Twin T m (w a))
-    (k₁ : fit (some Encoding.legacy) [ regSlots, rmSlots ] (unarySlots T) ≡ true)
-    (k₂ : fit (some Encoding.vex) [ [ Slot.length ], regSlots, rmSlots ] (unarySlots T) ≡ true)
-    (k₃ : fit (some Encoding.evex) [ [ Slot.length ], maskSlots, regSlots, T ] (unarySlots T)
+pub Twin-map :
+    {α β : Type 0} {T : Slots} {m : DecodeM α} {o : Operands} (g : α → β) (h : Twin T m o)
+    → Twin T (DecodeM.◌>>=◌ m λ x. DecodeM.pure (g x)) o
+Twin-map g h = record { only = h.only; finds = Finds-map g (λ _. Unit) h.finds }
+
+pub Twin-last : {α : Type 0} {T : Slots} {m : DecodeM α} {o : Operands} (h : Twin T m o)
+    → Twin T m (Operands-merge o Operands-blank)
+Twin-last h = rw merge_blank h
+
+pub Twin-same :
+    {α : Type 0} {T : Slots} {m : DecodeM α} {a : α} {o : Operands} (h : Puts T m a o)
+    (k : ! List.contains T Slot.rounding
+        && ! List.contains T Slot.size
+        && ! List.contains T Slot.length
       ≡ true)
-    (x : Unary α)
-    → Twin (unarySlots T) (DecField.unary m) (EncField.unary w x)
-unfolding rules DecField.unary EncField.unary
-Twin-unary {m} _ _ k₁ _ _ (Unary.legacy _ _) =
-    Twins-legacy _ _
-      (Puts-still _ Puts-vecReg refl
-        λ x1. Puts-still _ Puts-vecMem refl λ x2. Twins-done (Unary.legacy x1 x2))
-      k₁
-Twin-unary {m} _ _ _ k₂ _ (Unary.vex _ _ _) =
-    Twins-vex _ _
-      (Twin-next _ (Twin-vexLength _) VexLength.v128 λ x3.
-        Puts-still _ Puts-vecReg refl
-          λ x4. Puts-still _ Puts-vecMem refl λ x5. Twins-done (Unary.vex x3 x4 x5))
-      k₂
-Twin-unary {m} _ last _ _ k₃ (Unary.evex _ _ _ src) =
-    Twins-evex _ _
-      (Twin-next _ (Twin-length _) Length.v128 λ x6. Puts-still _ Puts-masking refl λ x7.
-        Puts-still _ Puts-vecReg refl
-          λ x8. Twin-next _ (last src) src λ x9. Twins-done (Unary.evex x6 x7 x8 x9))
-      k₃
-
-pub Twin-packed :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Twin T m (w a))
-    (k₁ : fit (some Encoding.legacy) [ regSlots, rmSlots ] (packedSlots T) ≡ true)
-    (k₂ : fit
-        (some Encoding.vex)
-        [ [ Slot.length ], regSlots, [ Slot.vvvv ], rmSlots ]
-        (packedSlots T)
-      ≡ true)
-    (k₃ : fit
-        (some Encoding.evex)
-        [ [ Slot.length ], maskSlots, regSlots, [ Slot.vvvv ], T ]
-        (packedSlots T)
-      ≡ true)
-    (x : Packed α)
-    → Twin (packedSlots T) (DecField.packed m) (EncField.packed w x)
-unfolding rules DecField.packed EncField.packed
-Twin-packed {m} _ _ k₁ _ _ (Packed.legacy _ _) =
-    Twins-legacy _ _
-      (Puts-still _ Puts-vecReg refl
-        λ x1. Puts-still _ Puts-vecMem refl λ x2. Twins-done (Packed.legacy x1 x2))
-      k₁
-Twin-packed {m} _ _ _ k₂ _ (Packed.vex _ _ _ _) =
-    Twins-vex _ _
-      (Twin-next _ (Twin-vexLength _) VexLength.v128 λ x3. Puts-still _ Puts-vecReg refl λ x4.
-        Puts-still _ Puts-vvvvVec refl
-          λ x5. Puts-still _ Puts-vecMem refl λ x6. Twins-done (Packed.vex x3 x4 x5 x6))
-      k₂
-Twin-packed {m} _ last _ _ k₃ (Packed.evex _ _ _ _ right) =
-    Twins-evex _ _
-      (Twin-next _ (Twin-length _) Length.v128 λ x7. Puts-still _ Puts-masking refl λ x8.
-        Puts-still _ Puts-vecReg refl λ x9.
-          Puts-still _ Puts-vvvvVec refl
-            λ x10. Twin-next _ (last right) right λ x11. Twins-done (Packed.evex x7 x8 x9 x10 x11))
-      k₃
-
-pub Twin-scalar :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (last : (a : α) → Twin T m (w a))
-    (k₁ : fit (some Encoding.legacy) [ regSlots, rmSlots ] (scalarSlots T) ≡ true)
-    (k₂ : fit (some Encoding.vex) [ regSlots, [ Slot.vvvv ], rmSlots ] (scalarSlots T) ≡ true)
-    (k₃ : fit (some Encoding.evex) [ maskSlots, regSlots, [ Slot.vvvv ], T ] (scalarSlots T) ≡ true)
-    (x : Scalar α)
-    → Twin (scalarSlots T) (DecField.scalar m) (EncField.scalar w x)
-unfolding rules DecField.scalar EncField.scalar
-Twin-scalar {m} _ _ k₁ _ _ (Scalar.legacy _ _) =
-    Twins-legacy _ _
-      (Puts-still _ Puts-vecReg refl
-        λ x1. Puts-still _ Puts-vecMem refl λ x2. Twins-done (Scalar.legacy x1 x2))
-      k₁
-Twin-scalar {m} _ _ _ k₂ _ (Scalar.vex _ _ _) =
-    Twins-vex _ _
-      (Puts-still _ Puts-vecReg refl λ x3.
-        Puts-still _ Puts-vvvvVec refl
-          λ x4. Puts-still _ Puts-vecMem refl λ x5. Twins-done (Scalar.vex x3 x4 x5))
-      k₂
-Twin-scalar {m} _ last _ _ k₃ (Scalar.evex _ _ _ right) =
-    Twins-evex _ _
-      (Puts-still _ Puts-masking refl λ x6. Puts-still _ Puts-vecReg refl λ x7.
-        Puts-still _ Puts-vvvvVec refl
-          λ x8. Twin-next _ (last right) right λ x9. Twins-done (Scalar.evex x6 x7 x8 x9))
-      k₃
-
-pub Twin-maskOperands :
-    {α : Type 0} {T : Slots} {m : DecodeM α} (w : α → Operands) (x : MaskOperands α)
-    (last : (a : α) → Twin T m (w a))
-    (k : fit none [ [ Slot.length ], maskSlots, regSlots, [ Slot.vvvv ], T ] (packedSlots T) ≡ true)
-    → Twin (packedSlots T) (DecField.maskOperands m) (EncField.maskOperands w x)
-unfolding rules DecField.maskOperands EncField.maskOperands
-Twin-maskOperands {m} _ x last k =
-    Twins-to
-      (Twin-next _ (Twin-length _) Length.v128 λ x1. Puts-still _ Puts-mergeMask refl λ x2.
-        Puts-still _ Puts-maskReg refl λ x3.
-          Puts-still _ Puts-vvvvVec refl
-            λ x4. Twin-next _ (last x.right) x.right λ x5. Twins-done _)
-      k
-
-shortForm : {α : Type 0} → VecForm α → VecForm α
-shortForm VecForm.legacy = VecForm.legacy
-shortForm (VecForm.vex _) = VecForm.vex VexLength.v128
-shortForm (VecForm.evex _ k) = VecForm.evex Length.v128 k
-
-shortened : VecDest → VecDest
-shortened (VecDest.reg f dst src) = VecDest.reg (shortForm f) dst src
-shortened (VecDest.mem f dst src) = VecDest.mem (shortForm f) dst src
-
-relax_dest : (x : VecDest) (r : Option RoundMode)
-    → relax (Operands-join [ EncField.vecDest x, EncField.imm8 (EncField.modeByte r) ])
-      ≡ Operands-join [ EncField.vecDest (shortened x), EncField.imm8 (EncField.modeByte r) ]
-unfolding rules sides relax Operands-merge EncField.encoding EncField.length EncField.vexLength
-    VexLength-length EncField.masking EncField.mergeMask EncField.vecRm EncField.inRm
-    EncField.vecReg EncField.inReg EncField.imm8 EncField.unsigned EncField.vecDest EncField.form
-    EncField.mem EncField.addressSize shortened shortForm
-relax_dest (VecDest.reg (VecForm.evex _ Masking.none) _ _) r = refl
-relax_dest (VecDest.reg _ _ _) r = refl
-relax_dest (VecDest.mem f a src) r = go f a.addressSize
-  where
-    go : (f : VecForm (Option Writemask)) (s : Size16Up)
-        → let x = VecDest.mem f (record a { addressSize = s }) src in
-          relax (Operands-join [ EncField.vecDest x, EncField.imm8 (EncField.modeByte r) ])
-          ≡ Operands-join [ EncField.vecDest (shortened x), EncField.imm8 (EncField.modeByte r) ]
-    go VecForm.legacy Size16Up.b16 = refl
-    go (VecForm.vex _) Size16Up.b16 = refl
-    go (VecForm.evex _ _) Size16Up.b16 = refl
-    go _ _ = refl
-
-pub Twin-convertToHalves_plain : (x : VecDest) (r : Option RoundMode)
-    → Twin
-        (Slot.rounding ∷ Slot.imm ∷ unarySlots rmSlots)
-        DecSimdField.convertToHalves
-        (Operands-join [ EncField.vecDest x, EncField.imm8 (EncField.modeByte r) ])
-Twin-convertToHalves_plain x r =
-    Twin-other (rw (← relax_dest x r) at (Puts-convertToHalves_plain {x = shortened x} {r = r}))
-
-to_register : (f : VecForm Masking) (dst src : VReg) (r : Option RoundMode)
-    → Puts
-        (Slot.rounding ∷ Slot.imm ∷ unarySlots inRmSlots)
-        DecSimdField.convertToHalves
-        (SimdConvert.vcvtps2ph (VecDest.reg f dst src) r)
-        (Operands-join
-          [ EncField.vecDest (VecDest.reg f dst src), EncField.imm8 (EncField.modeByte r) ])
-unfolding rules DecSimdField.convertToHalves EncField.sae EncField.noEr DecField.vecDest
-    EncField.vecDest
-to_register f dst src r =
-    Steps-to
-      (Puts-over _ (Puts-sae {r = Rounding.mxcsr}) (
-        Puts-next _
-          (Steps-ifReg {U = unarySlots inRmSlots} _
-            (Puts-next _ (Puts-form EncField.masking (λ _. Puts-masking) refl refl refl)
-              (Puts-next _ Puts-vecRm (Puts-next _ Puts-vecReg Steps-done)))
-            refl)
-          (mode (SimdConvert.vcvtps2ph (VecDest.reg f dst src)) r)))
-      refl
-
-pub Twin-convertToHalves_sae : (k : Masking) (dst src : VReg) (r : Option RoundMode)
-    → Twin (Slot.rounding ∷ Slot.imm ∷ unarySlots inRmSlots) DecSimdField.convertToHalves (
-        Operands-join [ EncField.sae Rounding.sae, EncField.encoding Encoding.evex,
-          EncField.length Length.v512, EncField.masking k, EncField.vecRm dst, EncField.vecReg src,
-          EncField.imm8 (EncField.modeByte r) ])
-unfolding rules sides relax Operands-merge EncField.sae EncField.encoding EncField.length
-    EncField.masking EncField.mergeMask EncField.vecRm EncField.inRm EncField.vecReg EncField.inReg
-    EncField.imm8 EncField.unsigned EncField.vecDest EncField.form
-Twin-convertToHalves_sae Masking.none dst src r =
-    Twin-other (to_register (VecForm.evex Length.v128 Masking.none) dst src r)
-Twin-convertToHalves_sae k dst src r =
-    Twin-other (to_register (VecForm.evex Length.v128 k) dst src r)
+    → Twin T m o
+unfolding relax Slots.fields Slots.keep Operands-blank
+Twin-same {T} {m} {a} {o} h k =
+    let r = Only-out h.only Slot.rounding grind_qf in
+    let s = Only-out h.only Slot.size grind_qf in
+    let n : o.length ≡ none = λ i. (Only-out h.only Slot.length grind_qf i).length in
+    let l : o.length ≡ Option.map (λ _. Length.v128) o.length = rw n in
+    Twin-other (
+      subst (Puts T m a)
+        (λ i. record o { size = (s i).size; length = l i; rounding = (r i).rounding }) h)

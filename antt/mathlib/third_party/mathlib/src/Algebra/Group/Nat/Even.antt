@@ -1,199 +1,206 @@
--- Copyright (c) 2014 Floris van Doorn (c) 2016 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn, Leonardo de Moura, Jeremy Avigad, Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # `IsSquare` and `Even` for natural numbers
+-- # Extensionality of monoid homs from `ℕ`
 
-from mathlib.Algebra.Arithmetic.Int use
-    dec_le as Int-dec_le, has_add as Int-has_add, has_le as Int-has_le, has_mul as Int-has_mul,
-    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg
-from mathlib.Algebra.Arithmetic.IntDivMod use has_div, has_mod
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul, has_sub as Nat-has_sub
-from mathlib.Algebra.Group.Even use Even, Evenᵖ, IsSquare, IsSquareᵖ
-use mathlib.Algebra.Group.Even.Even
-from mathlib.Algebra.Group.Monoid use Monoid-to_npow, NPow-to_pow
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid, Nat-monoid
-from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Grind.Norm.Grind
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_comm_semiring, Grind-CommSemiring-to_semiring, Grind-Semiring-nat_cast,
-    Grind-Semiring-npow, Grind-Semiring-to_mul
-from mathlib.Core.GrindInstances.Ring.Int use Grind-comm_ring_int
-from mathlib.Core.GrindInstances.Ring.Nat use Grind-comm_semiring_nat
-from mathlib.Core.Prelude use
-    DecidablePred, Nat-dec_lt, Nat-decidable_eq, Nat-has_mod, Nat-nat_pow, has_pow_nat
-from mathlib.Core.PropLemmas use decidable_of_iff, decidable_of_iff'
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Basic use mul-pow, nsmul-add
+from mathlib.Algebra.Group.Equiv.Defs use
+    AddEquiv-equiv_like-coe, MulEquiv-equiv_like-coe, ◌≃*◌, ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Hom.Basic use AddMonoidHom-add, MonoidHom-mul
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, MonoidHom-coded, MonoidHom-fun_like-coe, map-add, map-zero,
+    ◌→*◌, ◌→+◌
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_npow, MulOne-to_mul, MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, add-nsmul,
+    one-nsmul, zero-nsmul
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
+from mathlib.Algebra.Group.TypeTags.Basic use
+    Additive, Additive-add_monoid, Additive-coded, Multiplicative, Multiplicative-coded,
+    Multiplicative-mul_one_class
+use mathlib.Algebra.Group.TypeTags.Basic.Additive
+use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
+from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Data.Function use LeftInverse
 from mathlib.Instances.Parts.Base use basics, class_codes
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    by_em, dec, dec_iff, decode, enc_iff, eq-false, eq_comm, eqv, iff_by, in_eq, in_ex,
-    no_confusion_of_nat, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, out_iff, refl, suc, zero,
-    ℕ, ℕ#, ↔_symm, ∥∥₁_congr, ⊥ᵖ, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+    Coded, ap₂, enc, in_all, in_eq, refl, suc, sym, zero, ℕ, ◌+◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pow-zero, succ-ne_self, two-mul
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-mod_right
-  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mod-two-eq-zero-or-one, mul-mod
-  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
-  pub from mathlib.Data.Nat.Sqrt.Nat use exists_mul_self
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
+from std.Equiv use ◌≃◌
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext
+  unfoldable pub from mathlib.Algebra.Group.TypeTags.Hom.AddMonoidHom use to_multiplicative_left
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use ext
 
-mod Root where
-  pub from mathlib.Algebra.Group.Even use Even
+pub ext_nat' {ℓ κ} :
+    {A : Type ℓ} ⦃cA : Coded A⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℕ A⦄
+    ⦃azA : AddZeroClass A⦄ ⦃amhF : AddMonoidHomClass F ℕ A⦄ (f g : F)
+    (h : ⟦ f ⟧⟨ flF ⟩ 1 ≡ ⟦ g ⟧⟨ flF ⟩ 1)
+    → f ≡ g
+ext_nat' ⦃flF⦄ f g h = DFunLike.ext f g go
+  where
+    go : (n : ℕ) → ⟦ f ⟧⟨ flF ⟩ n ≡ ⟦ g ⟧⟨ flF ⟩ n
+    go zero = map-zero f ∙ sym (map-zero g)
+    go (suc n) = map-add f n 1 ∙ ap₂ ◌+◌ (go n) h ∙ sym (map-add g n 1)
 
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Even.Even use iff_exists_two-nsmul
+pub mod AddMonoidHom where
+  pub ext_nat {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃azA : AddZeroClass A⦄ {f g : ℕ →+ A} → ⟦ f ⟧ 1 ≡ ⟦ g ⟧ 1 → f ≡ g
+  ext_nat {f} {g} h = ext_nat' f g h
 
--- #### Parity
+  pub ext_Nat_iff {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃azA : AddZeroClass A⦄ {f g : ℕ →+ A} → f ≡ g ↔ ⟦ f ⟧ 1 ≡ ⟦ g ⟧ 1
+  ext_Nat_iff = grind (nat_arith, ext_nat)
 
-pub mod Nat where
-  pub mod Even where
-    pub iff : {n : ℕ} → Root.Even n ↔ n % 2 ≡ 0
-    unfolding Evenᵖ
-    iff {n} = (λ h. obtain (out_ex h) λ m hm. rw (out_eq hm, ← two-mul m, mul-mod_right 2 m),
-        λ h. let e : n ≡ n / 2 + n / 2 = omega nat_arith in in_ex (n / 2) (in_eq e))
+pub multiples_hom-right_inv {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (f : ℕ →+ M)
+    → AddMonoidHom.mk
+        (record { to_fun = ◌• ⟦ f ⟧ 1; map_zero'' = in_eq (zero-nsmul (⟦ f ⟧ 1)) })
+        (λ x x'. in_eq (add-nsmul (⟦ f ⟧ 1) x x'))
+      ≐ f
+unfolding DFunLike.coe
+multiples_hom-right_inv M _ = in_eq (AddMonoidHom.ext_nat (one-nsmul _))
 
-  instance abbrev pub decidable_pred_even : DecidablePred (Evenᵖ {α = ℕ})
-  decidable_pred_even x = decidable_of_iff (x % 2 ≡ᵖ 0) (↔_symm (iff_by (eqv (Even.iff {n = x}))))
+pub multiples_hom-left_inv {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+    → LeftInverse
+        (λ (f : ℕ →+ M). ⟦ f ⟧ 1)
+        λ x.
+          AddMonoidHom.mk
+            (record { to_fun = ◌• x; map_zero'' = in_eq (zero-nsmul x) })
+            λ x' x''. in_eq (add-nsmul x x' x'')
+unfolding DFunLike.coe
+multiples_hom-left_inv M = enc (one-nsmul {M = M})
 
-  pub decidable_pred_is_square-IsSquare-iff : (m : ℕ) → IsSquare m ↔ sqrt m * sqrt m ≐ m
-  unfolding IsSquareᵖ
-  decidable_pred_is_square-IsSquare-iff m =
-      simp (← exists_mul_self, decode, ∥∥₁_congr) (simp (eq_comm, ∥∥₁_congr) (iff_by refl))
+-- Additive homomorphisms from `ℕ` are defined by the image of `1`.
+unfoldable pub multiples_hom {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → M ≃ (ℕ →+ M)
+multiples_hom M =
+    Equiv.mk
+      (λ x. record {
+        to_zero_hom = record { to_fun = ◌• x; map_zero'' = in_eq (zero-nsmul x) };
+        map_add'' = λ x' x''. in_eq (add-nsmul x x' x'');
+      })
+      (λ f. ⟦ f ⟧ 1) (multiples_hom-left_inv M) (in_all (multiples_hom-right_inv M))
 
-  -- `IsSquare` can be decided on `ℕ` by checking against the square root.
-  instance abbrev pub decidable_pred_is_square : DecidablePred (IsSquareᵖ {α = ℕ})
-  decidable_pred_is_square m =
-      decidable_of_iff' (sqrt m * sqrt m ≡ᵖ m) (decidable_pred_is_square-IsSquare-iff m)
+pub multiples_hom_apply {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (x : M) (n : ℕ)
+    → ⟦ ⟦ multiples_hom M ⟧ x ⟧ n ≡ n • x
+unfolding DFunLike.coe multiples_hom
+multiples_hom_apply x n = refl
 
-  pub not-Even_iff : {n : ℕ} → ¬ Root.Even n ↔ n % 2 ≡ 1
-  not-Even_iff {n} =
-      dec_iff (by_cases_on (enc_iff (Nat.Even.iff {n = n})) (reify atomₛ) (omega only nat_arith))
+pub multiples_hom_symm_apply {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (f : ℕ →+ M)
+    → ⟦ Equiv.symm (multiples_hom M) ⟧ f ≡ ⟦ f ⟧ 1
+unfolding DFunLike.coe multiples_hom
+multiples_hom_symm_apply f = refl
 
-  pub two-dvd-ne-zero : {n : ℕ} → ¬ 2 ∣ n ↔ n % 2 ≡ 1
-  two-dvd-ne-zero = omega nat_arith
+pub mod AddMonoidHom where
+  pub apply_nat {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (f : ℕ →+ M) (n : ℕ) → ⟦ f ⟧ n ≡ n • ⟦ f ⟧ 1
+  apply_nat {M} f n = rw (← multiples_hom_symm_apply f,
+      ← multiples_hom_apply (⟦ Equiv.symm (multiples_hom M) ⟧ f) n, Equiv.apply_symm_apply)
 
-  pub not-Even-one : ¬ Root.Even (ℕ# 1)
-  not-Even-one = grind (nat_arith, Nat.Even.iff, Grind.iff_eq, Grind.eq-false-eq, Grind.not-not,
-      Classical.by_contradiction, no_confusion_of_nat)
+-- Monoid homomorphisms from `Multiplicative ℕ` are defined by the image of
+-- `Multiplicative.of_add· 1`.
+unfoldable pub powers_hom {ℓ} :
+    (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → M ≃ (Multiplicative ℕ →* M)
+powers_hom M =
+    Equiv.trans Additive.of_mul
+      (Equiv.trans (multiples_hom (Additive M)) AddMonoidHom.to_multiplicative_left)
 
-  pub not-Even-oneᵖ : Evenᵖ (ℕ# 1) ≡ ⊥ᵖ
-  not-Even-oneᵖ = eq-false not-Even-one
+pub powers_hom_apply {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (x : M) (n : Multiplicative ℕ)
+    → ⟦ ⟦ powers_hom M ⟧ x ⟧ n ≡ x ^ Multiplicative.to_add· n
+unfolding AddMonoidHom.to_multiplicative_left Additive DFunLike.coe Equiv.trans multiples_hom
+    powers_hom
+powers_hom_apply x n = refl
 
-  pub mod Even where
-    pub add : {m n : ℕ} → Root.Even (m + n) ↔ (Root.Even m ↔ Root.Even n)
-    add {m} {n} =
-        (λ x. out_iff (
-            (out_iff (
-                by_cases_on
-                  (enc_iff (iff {n = n}) & enc_iff (iff {n = m + n}) & enc_iff (iff {n = m}))
-                  (reify atomₛ) (omega only nat_arith))).0
-              x),
-          λ x.
-            (out_iff (
-                by_cases_on
-                  (enc_iff (iff {n = n}) & enc_iff (iff {n = m + n}) & enc_iff (iff {n = m}))
-                  (reify atomₛ) (omega only nat_arith))).1
-              (enc_iff x))
+pub powers_hom_symm_apply {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (f : Multiplicative ℕ →* M)
+    → ⟦ Equiv.symm (powers_hom M) ⟧ f ≡ ⟦ f ⟧ (Multiplicative.of_add· 1)
+unfolding AddMonoidHom.to_multiplicative_left Additive DFunLike.coe Equiv.trans Multiplicative
+    multiples_hom powers_hom
+powers_hom_symm_apply f = refl
 
-    pub add-one : {n : ℕ} → Root.Even (n + 1) ↔ ¬ Root.Even n
-    add-one {n} = dec_iff (
-        by_cases_on (enc_iff (iff {n = n}) & enc_iff (iff {n = n + 1})) (reify atomₛ)
-          (omega only nat_arith))
+pub mod MonoidHom where
+  pub apply_mnat {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (f : Multiplicative ℕ →* M) (n : Multiplicative ℕ)
+      → ⟦ f ⟧ n ≡ ⟦ f ⟧ (Multiplicative.of_add· 1) ^ Multiplicative.to_add· n
+  apply_mnat {M} f n =
+      let powers_hom_symm_apply = powers_hom_symm_apply {M = M} in
+      grind (nat_arith, powers_hom_apply {M = M}, powers_hom_symm_apply, Equiv.apply_symm_apply)
 
-    pub add-oneᵖ : {n : ℕ} → Evenᵖ (n + 1) ≡ ¬ᵖ Evenᵖ n
-    add-oneᵖ {n} = eqv (add-one {n = n})
+  pub ext_mnat {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {f g : Multiplicative ℕ →* M}
+      (h : ⟦ f ⟧ (Multiplicative.of_add· 1) ≡ ⟦ g ⟧ (Multiplicative.of_add· 1))
+      → f ≡ g
+  ext_mnat {f} {g} h = ext λ n. rw (apply_mnat f n, apply_mnat g n, h)
 
-  pub succ-mod-two-eq-zero_iff : {m : ℕ} → (m + 1) % 2 ≡ 0 ↔ m % 2 ≡ 1
-  succ-mod-two-eq-zero_iff = grind nat_arith
+  pub ext_mnat_iff {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {f g : Multiplicative ℕ →* M}
+      → f ≡ g ↔ ⟦ f ⟧ (Multiplicative.of_add· 1) ≡ ⟦ g ⟧ (Multiplicative.of_add· 1)
+  ext_mnat_iff = grind (nat_arith, ext_mnat)
 
-  pub succ-mod-two-eq-one_iff : {m : ℕ} → (m + 1) % 2 ≡ 1 ↔ m % 2 ≡ 0
-  succ-mod-two-eq-one_iff = grind nat_arith
+-- If `M` is commutative, `multiples_hom` is an additive equivalence.
+unfoldable pub multiples_add_hom {ℓ} :
+    (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ → M ≃+ (ℕ →+ M)
+multiples_add_hom M =
+    let x : M ≃ (ℕ →+ M) = multiples_hom M in
+    record {
+      to_equiv = x;
+      map_add'' =
+          unfold DFunLike.coe multiples_hom in λ _ _. in_eq (AddMonoidHom.ext λ _. simp nsmul-add);
+    }
 
-  pub two-not-dvd-two-mul-add-one : (n : ℕ) → ¬ 2 ∣ 2 * n + 1
-  two-not-dvd-two-mul-add-one n = omega nat_arith
+pub multiples_add_hom_apply {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (x : M) (n : ℕ)
+    → ⟦ ⟦ multiples_add_hom M ⟧ x ⟧ n ≡ n • x
+unfolding DFunLike.coe multiples_add_hom multiples_hom
+multiples_add_hom_apply x n = refl
 
-  pub two-not-dvd-two-mul-sub-one : {n : ℕ} → 0 < n → ¬ 2 ∣ 2 * n - 1
-  unfolding ◌∣ᵖ◌
-  two-not-dvd-two-mul-sub-one {n} h d =
-      obtain (dec {P = ∥ ((c : ℕ) × 2 * n - 1 ≡ 2 * c) ∥₁} d) λ c e. omega nat_arith
+pub multiples_add_hom_symm_apply {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (f : ℕ →+ M)
+    → ⟦ AddEquiv.symm (multiples_add_hom M) ⟧ f ≡ ⟦ f ⟧ 1
+unfolding AddEquiv.symm DFunLike.coe multiples_add_hom multiples_hom
+multiples_add_hom_symm_apply f = refl
 
-  pub mod Even where
-    pub sub : {m n : ℕ} (h : n ≤ m) → Root.Even (m - n) ↔ (Root.Even m ↔ Root.Even n)
-    sub h = simp iff (grind nat_arith)
+-- If `M` is commutative, `powers_hom` is a multiplicative equivalence.
+unfoldable pub powers_mul_hom {ℓ} :
+    (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ → M ≃* (Multiplicative ℕ →* M)
+powers_mul_hom M =
+    let x : M ≃ (Multiplicative ℕ →* M) = powers_hom M in
+    record {
+      to_equiv = x;
+      map_mul'' =
+          unfold AddMonoidHom.to_multiplicative_left Additive DFunLike.coe Equiv.trans multiples_hom
+            powers_hom in
+          λ _ _. in_eq (MonoidHom.ext λ _. simp mul-pow);
+    }
 
-    pub mul : {m n : ℕ} → Root.Even (m * n) ↔ Root.Even m ∨₁ Root.Even n
-    mul {m} {n} = Iff.trans iff (Iff.trans L (Iff.or (Iff.symm iff) (Iff.symm iff)))
-      where
-        L : m * n % 2 ≡ 0 ↔ (m % 2 ≡ 0 ∨₁ n % 2 ≡ 0)
-        L = rw (mul-mod m n 2) (
-            or_elim (mod-two-eq-zero-or-one m)
-              (λ h1.
-                or_elim (mod-two-eq-zero-or-one n) (λ h2. rw (h1, h2) (λ _. or_inl refl, λ _. refl))
-                  λ h2. rw (h1, h2) (λ _. or_inl refl, λ _. refl))
-              λ h1.
-                or_elim (mod-two-eq-zero-or-one n) (λ h2. rw (h1, h2) (λ _. or_inr refl, λ _. refl))
-                  λ h2.
-                    rw (h1, h2) (λ e. absurd (succ-ne_self 0 e),
-                        λ o.
-                          or_elim o (λ e. absurd (succ-ne_self 0 e))
-                            λ e. absurd (succ-ne_self 0 e)))
+pub powers_mul_hom_apply {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (x : M) (n : Multiplicative ℕ)
+    → ⟦ ⟦ powers_mul_hom M ⟧ x ⟧ n ≡ x ^ Multiplicative.to_add· n
+unfolding AddMonoidHom.to_multiplicative_left Additive DFunLike.coe Equiv.trans multiples_hom
+    powers_hom powers_mul_hom
+powers_mul_hom_apply x n = refl
 
-    -- If `m` and `n` are natural numbers, then the natural number `m ^ n` is even if and only if
-    -- `m` is even and `n` is positive.
-    pub pow : {m n : ℕ} → Root.Even (m ^ n) ↔ Root.Even m × n ≢ 0
-    unfolding Nat.pow
-    pow {m} {n = zero} =
-        (λ h. absurd (succ-ne_self 0 (iff.0 (rw (pow-zero m) at h))), λ p. absurd (p.1 refl))
-    pow {n = suc k} =
-        let r = mul in
-        let ih = pow in
-        (λ h.
-            or_elim (r.0 h) (λ a. ((ih.0 a).0, λ e. omega (nat_arith, e)))
-              λ b. (b, λ e. omega (nat_arith, e)),
-          λ p. r.1 (or_inr p.0))
-
-    pub pow' : {m n : ℕ} (h : n ≢ 0) → Root.Even (m ^ n) ↔ Root.Even m
-    pow' h = grind pow
-
-    pub mul-succ_self : (n : ℕ) → Root.Even (n * (n + 1))
-    mul-succ_self n =
-        (mul {n = n + 1}).1
-          (by_em (n % 2 ≡ 0) (λ a. or_inl (iff.1 a)) λ b. or_inr (iff.1 (omega nat_arith)))
-
-    pub mul-pred_self : (n : ℕ) → Root.Even (n * (n - 1))
-    mul-pred_self n = mul.1 (
-        or_elim (mod-two-eq-zero-or-one n) (λ h. or_inl (iff.1 h))
-          λ h. or_inr (iff.1 (omega nat_arith)))
-
-  pub two-mul-div-two_of_Even : {n : ℕ} → Root.Even n → 2 * (n / 2) ≡ n
-  two-mul-div-two_of_Even {n} h = let a : n % 2 ≡ 0 = Nat.Even.iff.0 h in omega nat_arith
-
-  pub div-two-mul-two_of_Even : {n : ℕ} → Root.Even n → n / 2 * 2 ≡ n
-  div-two-mul-two_of_Even h = grind (nat_arith, div-mul_cancel, Root.Even.iff_exists_two-nsmul)
-
-  pub one-lt_of_ne-zero_of_Even : {n : ℕ} (h0 : n ≢ 0) (hn : Root.Even n) → 1 < n
-  one-lt_of_ne-zero_of_Even {n} h0 hn = let a : n % 2 ≡ 0 = Nat.Even.iff.0 hn in omega nat_arith
-
-  pub add-one-lt_of_Even : {m n : ℕ} (hn : Root.Even n) (hm : Root.Even m) (hnm : n < m) → n + 1 < m
-  add-one-lt_of_Even {m} {n} hn hm hnm =
-      let a : n % 2 ≡ 0 = Nat.Even.iff.0 hn in
-      let b : m % 2 ≡ 0 = Nat.Even.iff.0 hm in omega nat_arith
-
-pub from Nat use
-    decidable_pred_even as Nat-decidable_pred_even,
-    decidable_pred_is_square as Nat-decidable_pred_is_square
+pub powers_mul_hom_symm_apply {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (f : Multiplicative ℕ →* M)
+    → ⟦ MulEquiv.symm (powers_mul_hom M) ⟧ f ≡ ⟦ f ⟧ (Multiplicative.of_add· 1)
+unfolding AddMonoidHom.to_multiplicative_left Additive DFunLike.coe Equiv.trans MulEquiv.symm
+    multiples_hom powers_hom powers_mul_hom
+powers_mul_hom_symm_apply f = refl
 
 -- ── rulesets
-pub ruleset parity_simps =
-    (Nat.Even.mul, Nat.Even.pow, Nat.Even.sub, Nat.Even.add-one, Nat.Even.add-oneᵖ, Nat.Even.add)
-
-pub ruleset simps = (Nat.not-Even-one, Nat.not-Even-oneᵖ, Nat.two-dvd-ne-zero)
+pub ruleset simps = (powers_hom_symm_apply, powers_hom_apply, multiples_hom_symm_apply,
+    multiples_hom_apply, powers_mul_hom_apply, multiples_add_hom_apply, powers_mul_hom_symm_apply,
+    multiples_add_hom_symm_apply)

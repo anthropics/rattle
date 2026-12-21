@@ -1,256 +1,352 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2020 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Chris Hughes, Mario Carneiro
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Prime ideals
+-- # Ideals in product rings
 --
--- This file contains the definition of `Ideal.IsPrime` for prime ideals.
+-- For commutative rings `R` and `S` and ideals I ≤ R, J ≤ S, we define `Ideal.prod I J` as the
+-- product I × J, viewed as an ideal of `R × S`. In `Ideal.Ideal-prod-eq` we show that every ideal
+-- of `R × S` is of this form. Furthermore, we show that every prime ideal of `R × S` is of the form
+-- p × S or R × p, where `p` is a prime ideal.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Algebra.Field.Defs use DivisionSemiring, DivisionSemiring-to_semiring
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, MulOne-to_mul, MulOne-to_one, pow-succ, pow-zero
-from mathlib.Algebra.Group.Submonoid.Defs use Submonoid, Submonoid-set_like, Submonoid-set_like-coe
-use mathlib.Algebra.Group.Submonoid.Defs.Submonoid
-from mathlib.Algebra.Group.Units.Defs use IsUnit
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.GroupWithZero.Defs use NoZeroDivisors, mul-eq-zero
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_iff_ne-zero, ◌⁰
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, add-zero, mul-one, one-mul, zero-add
+from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
 from mathlib.Algebra.Module.Defs use Semiring-to_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-coded, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot, Submodule-has_top
-use mathlib.Algebra.Module.Submodule.Lattice.Submodule
-from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Notation.Defs use Zero-nonempty
 from mathlib.Algebra.Ring.Defs use
-    IsDomain, Ring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Semiring, Semiring-to_add_comm_monoid
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Algebra.Ring.Prod.RingEquiv
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use Set, Set-has_membership, Set-wrap-cast
-use mathlib.Data.Set.Defs.Set
-from mathlib.Data.Set.Operations use Set-has_compl
-from mathlib.Instances.Parts.Algebra use basics, class_codes, orders, rings
-from mathlib.Order.BourbakiWitt use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order
-from mathlib.Order.CompleteBooleanAlgebra use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, Order-Frame-to_heyting_algebra
-from mathlib.Order.Heyting.Basic use HeytingAlgebra-to_order_bot
-from mathlib.Order.Notation use ⊤, ⊥ₒ, ◌ᶜ
+from mathlib.Core.Data.Function use Injectiveᵖ
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Set.Defs use Set, Set-has_empty_collection
+from mathlib.Data.Set.Operations use ◌×ˢ◌
+from mathlib.Instances.Parts.Ring use
+    basics, complete_lattices, pairs, ring_homs, semirings, submodules
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Defs.Lattice use inf-le-inf
+from mathlib.Order.Defs.PartialOrder use le_refl
+from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
+use mathlib.Order.Hom.Basic.OrderIso
+from mathlib.Order.Notation use ⊤, ⊥ₒ
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, by_em, by_prf, dec, enc, eq-false, eqv, in_all, in_eq, in_ex, in_false,
-    in_not, in_or, logicᵖ, mere, obtain, of_true, or_elim, or_inl, or_inr, prf, recode, suc,
-    suppose_not, zero, Ω, ℕ, ∃₄, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∨ᵖ◌, ◌∨₁◌,
-    ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, ap, ap₂, by_em, in_all, in_eq, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, sym,
+    ∃, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
 from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Ideal.Maps use Ideal-map_is_prime_of_equiv
+from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-mere
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing, IsPrincipalIdealRing-principal
+use mathlib.RingTheory.Ideal.Span.IsPrincipalIdealRing
 use std.Logic.Iff
 use std.Logic.Or
+
 pub mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use
-      IsTwoSided, mul-mem_left, mul-mem_right, pow-mem_of_mem, zero-mem
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use
-      eq-bot-or-top, eq-top_iff_one, eq-top_of_IsUnit-mem
-mod NoZeroDivisors where
-  pub from mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors use mk
-  pub from mathlib.Algebra.Ring.Basic.NoZeroDivisors use to_IsDomain
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use out
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use add-mem, ext, mul-mem_left, zero-mem
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use ne-top_iff_one
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      comap_mono, comap·, map-map, map-span, map_is_prime_of_equiv, map_mono, map·, mem-comap,
+      mem-map_iff_of_Surjective
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span_mono
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, map
+
+  pub mod IsPrime where
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use iff, intro, mem-or-mem, ne-top
+
+pub mod Prod where
+  pub from mathlib.Algebra.Notation.Prod.Prod use mk-eq-zero, mk-mul-mk
+  pub from mathlib.Base.Data.Prod use mk
+  pub from mathlib.Data.Prod.Basic.Prod use fst-Surjective, snd-Surjective
+  pub from mathlib.Order.Basic.Prod use mk-le-mk
+
+pub mod RingHom where
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
+  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use fst, prod, prod_map, snd
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use not-Nonempty_iff_eq-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty
+  pub from mathlib.Data.Set.Prod.Set use
+      fst-image-prod, fst-image-prod-subset, prod-empty, prod_mono, singleton-prod-singleton,
+      snd-image-prod, snd-image-prod-subset
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-inf, mem-top
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipal, span-empty
+
+  pub mod IsPrincipal where
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use
+        generator, intro, span-singleton-generator
+
 mod Root where
-  pub from mathlib.Prelude.Base use mere, dec
+  pub from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
 
 pub mod Ideal where
-  -- An ideal `P` of a ring `R` is prime if `P ≢ ⊤` and `x * y ∈ P → x ∈ P ∨₁ y ∈ P`
-  pub record IsPrime {ℓ} {α : Type ℓ} ⦃sα : Semiring α⦄ (I : Ideal α) : Type ℓ where
-    -- The prime ideal is not the entire ring.
-    pub ne_top'' : I ≢ ⊤
-    -- If a product lies in the prime ideal, then at least one element lies in the prime ideal.
-    pub mem_or_mem'' : (x y : α) → x * y ∈ I → El (x ∈ᵖ I ∨ᵖ y ∈ᵖ I)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ (I : Ideal R) (J : Ideal S) where
+    -- I × J as an ideal of `R × S`.
+    unfoldable pub prod : Ideal (R × S)
+    prod = comap· (RingHom.fst R S) I ⊓ comap· (RingHom.snd R S) J
 
-  abbrev pub IsPrimeᵖ {ℓ} : {α : Type ℓ} ⦃sα : Semiring α⦄ (I : Ideal α) → Ω
-  IsPrimeᵖ I = ⟪ IsPrime I ⟫
+    pub coe-prod : ⟦ prod ⟧ ≡ ⟦ I ⟧ ×ˢ ⟦ J ⟧
+    unfolding DFunLike.coe prod comap RingHom.fst RingHom.snd Set Set.inter Set.prod SetLike.coe
+        ◌∈ᵖ◌
+    coe-prod = refl
 
-  pub mod IsPrime where
-    mod _ {ℓ} {α : Type ℓ} ⦃sα : Semiring α⦄ where
-      pub enc : (I : Ideal α) → IsPrime I → El (IsPrimeᵖ I)
-      enc I = prf
+    pub mem-prod : {x : R × S} → x ∈ prod ↔ x.0 ∈ I × x.1 ∈ J
+    unfolding DFunLike.coe prod RingHom.fst RingHom.snd
+    mem-prod = Iff.trans Submodule.mem-inf (Iff.and mem-comap mem-comap)
 
-      pub dec : (I : Ideal α) → El (IsPrimeᵖ I) → IsPrime I
-      dec I = Prf.out λ x _ _. x
+pub mod RingHom where
+  pub ker-prod_map {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      {T : Type μ} ⦃cT : Coded T⦄ {U : Type ν} ⦃cU : Coded U⦄ ⦃sT : Semiring T⦄ ⦃sU : Semiring U⦄
+      (f : R →+* S) (g : T →+* U)
+      → ker· (prod_map f g) ≡ Ideal.prod (ker· f) (ker· g)
+  unfolding DFunLike.coe fst prod prod_map snd
+  ker-prod_map f g = Ideal.ext λ (_, _). simp (mem-ker, Prod.mk-eq-zero, Ideal.mem-prod) Iff.rfl
 
-      instance abbrev pub encodes : {I : Ideal α} → Enc (IsPrime I)
-      encodes = by_prf λ x _ _. x
+pub mod Ideal where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ where
+    pub prod-top-top : prod {R = R} {S = S} ⊤ ⊤ ≡ ⊤
+    prod-top-top =
+        ext λ x.
+          (λ _. Submodule.mem-top, λ _. (mem-prod ⊤ ⊤).1 (Submodule.mem-top, Submodule.mem-top))
 
-      instance pub mere : {I : Ideal α} → Mere (IsPrime I)
-      mere = Root.mere λ x _ _. x
+    pub prod-bot-bot : prod {R = R} {S = S} ⊥ₒ ⊥ₒ ≡ ⊥ₒ
+    unfolding DFunLike.coe prod comap Injectiveᵖ RingHom.fst RingHom.snd Set.Unwrapᵖ Set.inter
+        Set.prod Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
+    prod-bot-bot = out_eq (
+        SetLike.coe-Injective
+        ⬝ prod ⊥ₒ ⊥ₒ
+        ⬝ ⊥ₒ
+        ⬝ in_eq (Set.singleton-prod-singleton {α = R} {β = S}))
 
-      pub mk :
-          {I : Ideal α} (ne_top' : I ≢ ⊤)
-          (mem_or_mem' : (x y : α) → x * y ∈ I → El (x ∈ᵖ I ∨ᵖ y ∈ᵖ I))
-          → IsPrime I
-      mk ne_top' mem_or_mem' = record { ne_top'' = ne_top'; mem_or_mem'' = mem_or_mem' }
+    pub prod_mono :
+        {I₁ I₂ : Ideal R} {J₁ J₂ : Ideal S} (hI : I₁ ≤ I₂) (hJ : J₁ ≤ J₂) → prod I₁ J₁ ≤ prod I₂ J₂
+    unfolding DFunLike.coe prod comap RingHom.fst RingHom.snd Set Set.Subsetᵖ Set.inter Set.prod
+        SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    prod_mono hI hJ = Set.prod_mono hI hJ
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {I : Ideal α} where
-      pub ne-top' : ⦃i : IsPrime I⦄ → I ≢ ⊤
-      ne-top' ⦃i⦄ = i.ne_top''
+    pub prod_mono_left : {I₁ I₂ : Ideal R} {J : Ideal S} (hI : I₁ ≤ I₂) → prod I₁ J ≤ prod I₂ J
+    unfolding prod
+    prod_mono_left hI = inf-le-inf (comap_mono hI) (le_refl _)
 
-      pub mem-or-mem' : ⦃i : IsPrime I⦄ {x y : α} → x * y ∈ I → x ∈ I ∨₁ y ∈ I
-      mem-or-mem' ⦃i⦄ {x} {y} h = Root.dec (i.mem_or_mem'' x y h)
+    pub prod_mono_right : {I : Ideal R} {J₁ J₂ : Ideal S} (hJ : J₁ ≤ J₂) → prod I J₁ ≤ prod I J₂
+    unfolding prod
+    prod_mono_right hJ = inf-le-inf (le_refl _) (comap_mono hJ)
 
-      pub intro :
-          (ne_top' : I ≢ ⊤) (mem_or_mem' : (x y : α) → x * y ∈ I → x ∈ I ∨₁ y ∈ I) → IsPrime I
-      intro ne_top' mem_or_mem' = record { ne_top'' = ne_top'; mem_or_mem'' = recode mem_or_mem' }
+    -- Every ideal of the product ring is of the form I × J, where `I` and `J` can be explicitly
+    -- given as the image under the projection maps.
+    pub Ideal-prod-eq :
+        (I : Ideal (R × S)) → I ≡ prod (map· (RingHom.fst R S) I) (map· (RingHom.snd R S) I)
+    unfolding DFunLike.coe RingHom.fst RingHom.snd
+    Ideal-prod-eq I = ext λ x.
+        let hf = mem-map_iff_of_Surjective (RingHom.fst R S) Prod.fst-Surjective in
+        let hs = mem-map_iff_of_Surjective (RingHom.snd R S) Prod.snd-Surjective in
+        (λ h. (mem-prod _ _).1 (hf.1 (∣ (x, (h, refl)) ∣₁), hs.1 (∣ (x, (h, refl)) ∣₁)),
+          λ h. obtain (hf.0 ((mem-prod _ _).0 h).0) λ a ha.
+            obtain (hs.0 ((mem-prod _ _).0 h).1) λ b hb.
+              let e : (𝟙, 𝟘) * a + (𝟘, 𝟙) * b ≡ x =
+                ap₂ (λ p q. (p, q)) (rw (one-mul, zero-mul, add-zero) ha.1)
+                  (rw (zero-mul, one-mul, zero-add) hb.1) in
+              subst (λ z. z ∈ I) e
+                (add-mem I (mul-mem_left I (𝟙, 𝟘) ha.0) (mul-mem_left I (𝟘, 𝟙) hb.0)))
 
-      pub iff : IsPrime I ↔ I ≢ ⊤ × ((x y : α) → x * y ∈ I → x ∈ I ∨₁ y ∈ I)
-      iff = (λ h. (ne-top' ⦃i = h⦄, λ x y. mem-or-mem' ⦃i = h⦄),
-          λ h.
-            let a : I ≢ ⊤ = h.0 in
-            let b : (x y : α) → x * y ∈ I → x ∈ I ∨₁ y ∈ I = h.1 in mk a (recode b))
+    pub map-fst-prod : (I : Ideal R) (J : Ideal S) → map· (RingHom.fst R S) (prod I J) ≡ I
+    unfolding DFunLike.coe RingHom.fst
+    map-fst-prod I K = ext λ x.
+        Iff.trans
+          (mem-map_iff_of_Surjective (RingHom.fst R S) (Surjective.fold λ b. ∣ ((b, 𝟘), refl) ∣₁))
+          (λ h. obtain h λ p hp. rw (← hp.1) ((mem-prod I K).0 hp.0).0,
+            λ h. ∣ ((x, 𝟘), ((mem-prod I K).1 (h, zero-mem K), refl)) ∣₁)
 
-      pub ne-top : (hI : IsPrime I) → I ≢ ⊤
-      ne-top hI = search ne-top'
+    pub map-snd-prod : (I : Ideal R) (J : Ideal S) → map· (RingHom.snd R S) (prod I J) ≡ J
+    unfolding DFunLike.coe RingHom.snd
+    map-snd-prod I K = ext λ x.
+        Iff.trans
+          (mem-map_iff_of_Surjective (RingHom.snd R S) (Surjective.fold λ b. ∣ ((𝟘, b), refl) ∣₁))
+          (λ h. obtain h λ p hp. rw (← hp.1) ((mem-prod I K).0 hp.0).1,
+            λ h. ∣ ((𝟘, x), ((mem-prod I K).1 (zero-mem I, h), refl)) ∣₁)
 
-  from IsPrime use encodes as IsPrime-encodes, mere as IsPrime-mere
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ where
+    pub map-prod_comm-prod : (I : Ideal R) (J : Ideal S)
+        → map· (RingHomClass.to_ring_hom (RingEquiv.prod_comm {R = R} {S = S})) (prod I J)
+          ≡ prod J I
+    map-prod_comm-prod I J =
+        Ideal-prod-eq _
+        ∙ ap₂ prod
+            (map-map (RingHomClass.to_ring_hom RingEquiv.prod_comm) (RingHom.fst S R)
+              ∙ ap (λ g. map g (prod I J)) RingEquiv.fst-comp-coe-prod_comm
+              ∙ map-snd-prod I J)
+            (map-map (RingHomClass.to_ring_hom RingEquiv.prod_comm) (RingHom.snd S R)
+              ∙ ap (λ g. map g (prod I J)) RingEquiv.snd-comp-coe-prod_comm
+              ∙ map-fst-prod I J)
 
-  pub not_mem_of_IsUnit {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ (I : Ideal α) ⦃primeI : IsPrime I⦄ {x : α}
-      (hx : IsUnit x)
-      → x ∉ I
-  not_mem_of_IsUnit I hx = search (IsPrime.ne-top, eq-top_of_IsUnit-mem)
-
-  pub mod IsPrime where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {I : Ideal α} (hI : IsPrime I) where
-      pub one-not_mem : 𝟙 {α = α} ∉ I
-      one-not_mem = search (not_mem_of_IsUnit, IsUnit.one)
-
-      pub one-not_memᵖ : 𝟙 {α = α} ∈ᵖ I ≡ ⊥ᵖ
-      one-not_memᵖ = eq-false one-not_mem
-
-  pub one-not_mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ (I : Ideal α) ⦃hI : IsPrime I⦄ → 𝟙 {α = α} ∉ I
-  one-not_mem I = of_true (simp (IsPrime.one-not_memᵖ, logicᵖ))
-
-  pub mod IsPrime where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {I : Ideal α} (hI : IsPrime I)
-        {x y : α} where
-      pub mem-or-mem : x * y ∈ I → x ∈ I ∨₁ y ∈ I
-      mem-or-mem h = search mem-or-mem'
-
-      pub mul-not_mem : x ∉ I → y ∉ I → x * y ∉ I
-      mul-not_mem h₁ h₂ h = or_elim (mem-or-mem h) h₁ h₂
-
-    pub mem-or-mem_of_mul-eq-zero {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {I : Ideal α} (hI : IsPrime I) {x y : α}
-        (h : x * y ≡ 𝟘)
-        → x ∈ I ∨₁ y ∈ I
-    mem-or-mem_of_mul-eq-zero hI h = grind (mem-or-mem, zero-mem)
-
-    pub mem_of_pow-mem {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {I : Ideal α} (hI : IsPrime I) {r : α} (n : ℕ)
-        (H : r ^ n ∈ I)
-        → r ∈ I
-    mem_of_pow-mem {I} hI {r} n H = go n H
-      where
-        go : (k : ℕ) → r ^ k ∈ I → r ∈ I
-        go zero K = absurd (one-not_mem hI (rw (pow-zero r) at K))
-        go (suc k) K = or_elim (mem-or-mem hI (rw (pow-succ r k) at K)) (go k) λ z. z
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ where
-    pub not-IsPrime_iff : {I : Ideal α}
-        → ¬ IsPrime I ↔ I ≡ ⊤ ∨₁ ∃₄ λ (x : α) (_ : El (x ∉ᵖ I)) (y : α) (_ : El (y ∉ᵖ I)). x * y ∈ I
-    not-IsPrime_iff {I} =
-        (λ n. by_em (I ≡ ⊤) or_inl λ ne. or_inr (
-            suppose_not λ m. n (
-              IsPrime.iff.1 (ne,
-                λ x y hxy. by_em (x ∈ I) or_inl λ hx.
-                  by_em (y ∈ I) or_inr
-                    λ hy. absurd (m (∣ (x, ∣ (enc hx, ∣ (y, ∣ (enc hy, hxy) ∣₁) ∣₁) ∣₁) ∣₁))))),
-          λ h p. or_elim h (IsPrime.ne-top p) λ ex. obtain ex λ x r. obtain r λ hx r2.
-            obtain r2 λ y r3. obtain r3 λ hy hxy.
-              let nx : ¬ (x ∈ I) = dec hx in
-              let ny : ¬ (y ∈ I) = dec hy in or_elim (IsPrime.mem-or-mem p hxy) nx ny)
-
-    instance pub is_prime_bot : ⦃ntα : Nontrivial α⦄ ⦃nzdα : NoZeroDivisors α⦄ → IsPrime {α = α} ⊥ₒ
-    is_prime_bot =
-        let ne : ⊥ₒ ≢ ⊤ =
-          λ e. one-ne-zero ⦃h = NeZero.one⦄ ((Submodule.mem-bot α).0 ((eq-top_iff_one ⊥ₒ).0 e)) in
-        let mm : (x y : α) → x * y ∈ ⊥ₒ → x ∈ ⊥ₒ ∨₁ y ∈ ⊥ₒ = λ x y hxy.
-          Or.imp (Submodule.mem-bot α).1 (Submodule.mem-bot α).1
-            (mul-eq-zero.0 ((Submodule.mem-bot α).0 hxy)) in
-        IsPrime.mk ne (recode mm)
-
-  pub mod IsPrime where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {I : Ideal α} where
-      pub mul-mem_iff_mem-or-mem :
-          ⦃tsI : IsTwoSided I⦄ (hI : IsPrime I) {x y : α} → x * y ∈ I ↔ x ∈ I ∨₁ y ∈ I
-      mul-mem_iff_mem-or-mem hI {x} {y} =
-          (mem-or-mem hI, λ h. or_elim h (mul-mem_right y I) (mul-mem_left I x))
-
-      pub pow-mem_iff_mem : (hI : IsPrime I) {r : α} (n : ℕ) (hn : 0 < n) → r ^ n ∈ I ↔ r ∈ I
-      pow-mem_iff_mem hI n hn = search (mem_of_pow-mem, pow-mem_of_mem)
-
-      pub mul-mem_left_iff :
-          ⦃tsI : IsTwoSided I⦄ ⦃primeI : IsPrime I⦄ {x y : α} (hx : x ∉ I) → x * y ∈ I ↔ y ∈ I
-      mul-mem_left_iff {x} hx =
-          (λ h. or_elim (mem-or-mem' h) (λ a. absurd (hx a)) λ b. b, mul-mem_left I x)
-
-      pub mul-mem_right_iff :
-          ⦃tsI : IsTwoSided I⦄ ⦃primeI : IsPrime I⦄ {x y : α} (hx : y ∉ I) → x * y ∈ I ↔ x ∈ I
-      mul-mem_right_iff ⦃primeI⦄ hx =
-          (λ h. or_elim ((mul-mem_iff_mem-or-mem primeI).0 h) (λ a. a) λ b. absurd (hx b),
-            λ h. (mul-mem_iff_mem-or-mem primeI).1 (or_inl h))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ where
-    -- The complement of a prime ideal P ⊆ R is a submonoid of `R`.
-    unfoldable pub prime_compl : (P : Ideal α) ⦃hp : IsPrime P⦄ → Submonoid α
-    prime_compl P ⦃hp⦄ = record {
-      to_subsemigroup = record {
-        carrier = ⟦ P ⟧ ᶜ;
-        mul_mem'' =
-            unfold Set ◌∈ᵖ◌ in
-            λ x x' hnx hny. in_all λ hxy. or_elim (IsPrime.mem-or-mem hp hxy) (hnx ⬝◌) (hny ⬝◌);
-      };
-      one_mem'' = unfold Set ◌∈ᵖ◌ in in_not (one-not_mem P);
+    -- Ideals of `R × S` are in one-to-one correspondence with pairs of ideals of `R` and ideals of
+    -- `S`.
+    unfoldable pub ideal_prod_equiv : Ideal (R × S) ≃o (Ideal R × Ideal S)
+    ideal_prod_equiv = record {
+      to_equiv =
+          Equiv.mk (λ I. (map· (RingHom.fst R S) I, map· (RingHom.snd R S) I)) (λ I. prod I.0 I.1)
+            (in_all λ I. in_eq (sym (Ideal-prod-eq I)))
+            (in_all λ (I, J). in_eq (simp (map-fst-prod, map-snd-prod)));
+      map_rel_iff'' =
+          unfold DFunLike.coe prod in
+          λ I J.
+            simp Prod.mk-le-mk
+              (λ h.
+                  rw (Ideal-prod-eq I, Ideal-prod-eq J)
+                    (inf-le-inf (comap_mono h.0) (comap_mono h.1)),
+                λ h. (map_mono h, map_mono h));
     }
 
-    pub mem-prime_compl_iff : {P : Ideal α} ⦃primeP : IsPrime P⦄ {x : α} → x ∈ prime_compl P ↔ x ∉ P
-    unfolding prime_compl Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-prime_compl_iff = (dec, enc)
+    pub ideal_prod_equiv_symm_apply :
+        (I : Ideal R) (J : Ideal S) → ⟦ OrderIso.symm ideal_prod_equiv ⟧ (I, J) ≡ prod I J
+    unfolding DFunLike.coe ideal_prod_equiv prod OrderIso.symm RelIso.symm
+    ideal_prod_equiv_symm_apply I J = refl
 
-    pub mem-prime_compl_iffᵖ :
-        {P : Ideal α} ⦃primeP : IsPrime P⦄ {x : α} → x ∈ᵖ prime_compl P ≡ x ∉ᵖ P
-    mem-prime_compl_iffᵖ ⦃primeP⦄ {x} = eqv (mem-prime_compl_iff ⦃primeP = primeP⦄ {x = x})
+    pub span-prod-le : {s : Set R} {t : Set S} → span (s ×ˢ t) ≤ prod (span s) (span t)
+    unfolding DFunLike.coe RingHom.fst RingHom.snd
+    span-prod-le {s} {t} =
+        rw (Ideal-prod-eq (span (s ×ˢ t)), map-span (RingHom.fst R S) (s ×ˢ t),
+            map-span (RingHom.snd R S) (s ×ˢ t))
+          (prod_mono (span_mono (Set.fst-image-prod-subset s t))
+            (span_mono (Set.snd-image-prod-subset s t)))
 
-    pub prime_compl-bot : ⦃ntα : Nontrivial α⦄ ⦃nzdα : NoZeroDivisors α⦄ → prime_compl ⊥ₒ ≡ α ⁰
-    prime_compl-bot = Submonoid.ext λ x.
-        Iff.trans mem-prime_compl_iff
-          (Iff.trans (Iff.not (Submodule.mem-bot α)) (Iff.symm mem-non_zero_divisors_iff_ne-zero))
+    pub span-prod : {s : Set R} {t : Set S} (hst : Set.Nonempty s ↔ Set.Nonempty t)
+        → span (s ×ˢ t) ≡ prod (span s) (span t)
+    unfolding DFunLike.coe RingHom.fst RingHom.snd
+    span-prod {s} {t} hst =
+        by_em (Set.Nonempty s)
+          (λ hs. rw (Ideal-prod-eq (span (s ×ˢ t)), map-span (RingHom.fst R S) (s ×ˢ t),
+            map-span (RingHom.snd R S) (s ×ˢ t), Set.fst-image-prod s (hst.0 hs),
+            Set.snd-image-prod hs t))
+          λ ns. rw (Set.not-Nonempty_iff_eq-empty.0 ns,
+            Set.not-Nonempty_iff_eq-empty.0 λ h. ns (hst.1 h), Set.prod-empty, Submodule.span-empty,
+            Submodule.span-empty, Submodule.span-empty, prod-bot-bot)
 
-pub from Ideal.IsPrime use encodes as Ideal-IsPrime-encodes, mere as Ideal-IsPrime-mere
-pub from Ideal use is_prime_bot as Ideal-is_prime_bot
+    pub prod_inj : {I I' : Ideal R} {J J' : Ideal S} → prod I J ≡ prod I' J' ↔ I ≡ I' × J ≡ J'
+    prod_inj {I} {I'} {J} {J'} =
+        (λ h. (sym (map-fst-prod I J) ∙ ap (map (RingHom.fst R S)) h ∙ map-fst-prod I' J',
+            sym (map-snd-prod I J) ∙ ap (map (RingHom.snd R S)) h ∙ map-snd-prod I' J'),
+          λ (p, q). ap₂ prod p q)
 
-pub mod IsDomain where
-  pub of_bot-IsPrime {ℓ} :
-      (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ ⦃hbp : Ideal.IsPrime {α = A} ⊥ₒ⦄ → IsDomain A
-  unfolding Set Set.singleton SetLike.coe ◌∈ᵖ◌
-  of_bot-IsPrime A ⦃hbp⦄ =
-      NoZeroDivisors.to_IsDomain A
-        ⦃h = Nontrivial.mk
-          (in_ex 𝟙 (in_ex 𝟘 (in_all λ h. in_false (Ideal.IsPrime.one-not_mem hbp h))))⦄
-        ⦃nzdα = NoZeroDivisors.mk λ a b h. in_or (Ideal.IsPrime.mem-or-mem' ⦃i = hbp⦄ (in_eq h))⦄
+    pub prod-eq-bot_iff : {I : Ideal R} {J : Ideal S} → prod I J ≡ ⊥ₒ ↔ I ≡ ⊥ₒ × J ≡ ⊥ₒ
+    prod-eq-bot_iff {I} {J} = subst (λ z. prod I J ≡ z ↔ I ≡ ⊥ₒ × J ≡ ⊥ₒ) prod-bot-bot prod_inj
 
-pub mod Ideal where
-  pub eq-bot_of_IsPrime {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ (I : Ideal K) ⦃h : IsPrime I⦄ → I ≡ ⊥ₒ
-  eq-bot_of_IsPrime I = or_elim (eq-bot-or-top I) (λ e. e) λ t. absurd (IsPrime.ne-top' t)
+    pub prod-eq-top_iff : {I : Ideal R} {J : Ideal S} → prod I J ≡ ⊤ ↔ I ≡ ⊤ × J ≡ ⊤
+    prod-eq-top_iff = rw (← prod-top-top {R = R} {S = S}) prod_inj
+
+  pub mod IsPrime where
+    pub of_IsPrime-prod-top {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+        {I : Ideal R} (h : IsPrime (prod {S = S} I ⊤))
+        → IsPrime I
+    of_IsPrime-prod-top {R} {S} {I} h =
+        intro (λ e. ((iff).0 h).0 (ap (λ K. prod K ⊤) e ∙ prod-top-top))
+          λ x y hxy.
+            let m : Prod.mk x 𝟙 * Prod.mk y 𝟙 ∈ prod I (⊤) =
+              rw (Prod.mk-mul-mk {M = R} {N = S} x y 𝟙 𝟙, mul-one {M = S} 𝟙)
+                ((mem-prod I ⊤).1 (hxy, Submodule.mem-top)) in
+            Or.imp (λ a. ((mem-prod I ⊤).0 a).0) (λ a. ((mem-prod I ⊤).0 a).0) (mem-or-mem h m)
+
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+        ⦃sS : Semiring S⦄ where
+      pub of_IsPrime-prod-top' : {I : Ideal S} (h : IsPrime (prod {R = R} ⊤ I)) → IsPrime I
+      unfolding DFunLike.coe map RingHomClass.to_ring_hom
+      of_IsPrime-prod-top' h = of_IsPrime-prod-top {S = R} (
+          rw (← map-prod_comm-prod)
+            (map_is_prime_of_equiv (RingEquiv.prod_comm {R = R} {S = S}) ⦃primeI = h⦄))
+
+      pub Ideal-prod-top : {I : Ideal R} ⦃h : IsPrime I⦄ → IsPrime (prod {S = S} I ⊤)
+      Ideal-prod-top {I} ⦃h⦄ = iff.1 (λ e. ne-top h (prod-eq-top_iff.0 e).0,
+          λ x y hxy.
+            Or.imp (λ a. (mem-prod I ⊤).1 (a, Submodule.mem-top))
+              (λ b. (mem-prod I ⊤).1 (b, Submodule.mem-top))
+              (mem-or-mem h ((mem-prod I ⊤).0 hxy).0))
+
+      pub Ideal-prod-top' : {I : Ideal S} ⦃h : IsPrime I⦄ → IsPrime (prod {R = R} ⊤ I)
+      Ideal-prod-top' {I} ⦃h⦄ = iff.1 (λ e. ne-top h (prod-eq-top_iff.0 e).1,
+          λ x y hxy.
+            Or.imp (λ a. (mem-prod ⊤ I).1 (Submodule.mem-top, a))
+              (λ b. (mem-prod ⊤ I).1 (Submodule.mem-top, b))
+              (mem-or-mem h ((mem-prod ⊤ I).0 hxy).1))
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
+      ⦃sS : Semiring S⦄ where
+    pub Ideal-prod-IsPrime_aux : {I : Ideal R} {J : Ideal S} → IsPrime (prod I J) → I ≡ ⊤ ∨₁ J ≡ ⊤
+    Ideal-prod-IsPrime_aux {I} {J} h = by_em (I ≡ ⊤) or_inl λ nI. by_em (J ≡ ⊤) or_inr λ nJ.
+        absurd (
+          or_elim
+            (IsPrime.mem-or-mem h {x = (𝟘, 𝟙)} {y = (𝟙, 𝟘)} (
+              (mem-prod I J).1
+                (rw (mul-one 𝟘) (Root.zero-mem I), rw (mul-zero 𝟙) (Root.zero-mem J))))
+            (λ a. (ne-top_iff_one J).0 nJ ((mem-prod I J).0 a).1)
+            λ b. (ne-top_iff_one I).0 nI ((mem-prod I J).0 b).0)
+
+    -- Classification of prime ideals in product rings: the prime ideals of `R × S` are precisely
+    -- the ideals of the form p × S or R × p, where `p` is a prime ideal of `R` or `S`.
+    pub Ideal-prod-IsPrime : (I : Ideal (R × S))
+        → IsPrime I
+          ↔ ∃ (λ (p : Ideal R). IsPrime p × I ≡ prod p ⊤)
+            ∨₁ ∃ λ (p : Ideal S). IsPrime p × I ≡ prod ⊤ p
+    Ideal-prod-IsPrime I =
+        (λ hI.
+            let e = Ideal-prod-eq I in
+            let hI' = rw e at hI in
+            or_elim (Ideal-prod-IsPrime_aux hI')
+              (λ h. or_inr (
+                ∣ (map (RingHom.snd R S) I, (IsPrime.of_IsPrime-prod-top' (rw h at hI'),
+                  rw h at e)) ∣₁))
+              λ h. or_inl (
+                ∣ (map (RingHom.fst R S) I, (IsPrime.of_IsPrime-prod-top (rw h at hI'),
+                  rw h at e)) ∣₁),
+          λ h.
+            or_elim h (λ ex. obtain ex λ p hp. rw hp.1 (IsPrime.Ideal-prod-top ⦃h = hp.0⦄))
+              λ ex. obtain ex λ p hp. rw hp.1 (IsPrime.Ideal-prod-top' ⦃h = hp.0⦄))
+
+pub mod Prod where
+  instance pub is_principal_ideal_ring {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃pirR : IsPrincipalIdealRing R⦄ ⦃pirS : IsPrincipalIdealRing S⦄
+      → IsPrincipalIdealRing (R × S)
+  is_principal_ideal_ring {R} {S} = IsPrincipalIdealRing.mk h
+    where
+      h : (I : Ideal (R × S)) → Submodule.IsPrincipal I
+      h I = Submodule.IsPrincipal.intro (
+          ∣ ((Submodule.IsPrincipal.generator (Ideal.map (RingHom.fst R S) I),
+              Submodule.IsPrincipal.generator (Ideal.map (RingHom.snd R S) I)),
+            Ideal.Ideal-prod-eq I
+              ∙ ap₂ Ideal.prod
+                  (sym (Submodule.IsPrincipal.span-singleton-generator
+                      (Ideal.map (RingHom.fst R S) I)))
+                  (sym (Submodule.IsPrincipal.span-singleton-generator
+                      (Ideal.map (RingHom.snd R S) I)))
+              ∙ sym (Ideal.span-prod (λ _. Set.singleton-Nonempty _, λ _. Set.singleton-Nonempty _))
+              ∙ ap Ideal.span Set.singleton-prod-singleton) ∣₁)
+
+pub from Prod use is_principal_ideal_ring as Prod-is_principal_ideal_ring
 
 -- ── rulesets
-pub ruleset simps = (Ideal.mem-prime_compl_iff, Ideal.mem-prime_compl_iffᵖ)
+pub ruleset simps = (Ideal.mem-prod, Ideal.prod-bot-bot, Ideal.map-fst-prod, Ideal.map-snd-prod,
+    Ideal.prod_inj, Ideal.prod-top-top, Ideal.prod-eq-top_iff, Ideal.map-prod_comm-prod,
+    RingHom.ker-prod_map, Ideal.prod-eq-bot_iff, Ideal.ideal_prod_equiv_symm_apply, Ideal.coe-prod)
+
+pub ruleset gcongr = (Ideal.prod_mono)
+
+pub ruleset grw_rules = (Ideal.prod_mono)

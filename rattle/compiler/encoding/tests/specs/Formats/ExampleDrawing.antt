@@ -2,13 +2,10 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Primitives use list_of, text
-from Rattle.encoding_tests.specs.Formats.ExampleShape use format as format_of_Shape
-from Rattle.encoding_tests.types use example-Drawing as Of-Drawing
+from Rattle.encoding.specs.Primitives use little_endian, one_of
+from Rattle.encoding_tests.types use Circle, Point, example-Shape as Of-Shape
+from RattleLemmas.Widths use w32
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Drawing
-format = do
-  title ← text
-  shapes ← list_of format_of_Shape
-  return (record { title = title; shapes = shapes })
+abbrev pub format : Format Of-Shape
+format = one_of [ return Point, do radius ← little_endian w32; return (Circle radius) ]

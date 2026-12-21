@@ -1,129 +1,167 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a trial run of a loop knows of a value.
+//! Numbers that all the ends of a turn agree on, such as a counter that steps before a `continue`.
 
-ghost { from Rattle.mir_optimizer.specs.Propagating.Facts use Has };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use FactsIn, IfFactsIn };
+ghost { from Rattle.mir_optimizer.specs.Propagating.Facts use facts_of };
 ghost { from Rattle.mir_optimizer.specs.Propagating.Knowledge use IsSized, room };
+ghost {
+  from Rattle.mir_optimizer.specs.Propagating.Propagation use
+    AreCounters, HoldsOwn, KeepsOwn, Regains, held_by, kept_at, with_number
+};
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleMirOptimizer.Propagate use Implies };
 
-use super::lending::Storages;
+use super::facts::{Fact, Facts};
 use super::rvalues::Knowledge;
-use mir::{BinaryOp, IntTy, Local, Mode, Operand, Ty};
+use mir::{Local, Operand, Ty};
 
-/// No sum or product of two numbers below this overflows a word of 64 bits.
-const SMALL: u64 = 1 << 24;
+/// A local, and the `usize` that it holds.
+type Held = (Local, Option<u64>);
 
+const NOTHING: Held = (0, None);
+
+/// What each exit so far to the block at this level has known.
 #[derive(Clone, Copy)]
-pub enum Value {
-    Unknown,
-    Number(u64),
-    Variant(u32),
-    Storage,
-    IntoStorage,
-    /// The start of a static, and what a known index finds there.
-    Static,
-    Entry,
-    /// An address inside storage that this turn has computed.
-    Moved(u64),
+pub struct Kept {
+    level: u32,
+    first: Held,
+    second: Held,
 }
 
-pub fn constant(ty: Ty, bits: u64) -> Value {
-    let is_wide = matches!(
-        ty,
-        Ty::Usize | Ty::Isize | Ty::Int(IntTy::U32 | IntTy::I32 | IntTy::U64 | IntTy::I64)
-    );
-    let is_narrow = matches!(
-        ty,
-        Ty::Bool | Ty::Int(IntTy::U8 | IntTy::I8 | IntTy::U16 | IntTy::I16)
-    );
-    if (is_wide && bits < SMALL) || (is_narrow && bits < 64) {
-        Value::Number(bits)
-    } else {
-        Value::Unknown
-    }
-}
-
-/// Only what propagation folds too, or it would miss the end of a loop that it writes out.
-fn compute(op: BinaryOp, ty: Ty, a: u64, b: u64) -> Option<u64> {
-    let is_signed = matches!(
-        ty,
-        Ty::Isize | Ty::Int(IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64 | IntTy::I128)
-    );
-    match op {
-        BinaryOp::Add(Mode::Strict | Mode::Wrapping) => a.checked_add(b),
-        BinaryOp::Sub(Mode::Strict | Mode::Wrapping) => a.checked_sub(b),
-        BinaryOp::Mul(Mode::Strict | Mode::Wrapping) => a.checked_mul(b),
-        BinaryOp::Div(Mode::Strict) if !is_signed => a.checked_div(b),
-        BinaryOp::Rem(Mode::Strict) if !is_signed => a.checked_rem(b),
-        BinaryOp::BitAnd => Some(a & b),
-        BinaryOp::BitOr => Some(a | b),
-        BinaryOp::BitXor => Some(a ^ b),
-        _ => None,
-    }
-}
-
-fn holds(op: BinaryOp, a: u64, b: u64) -> Option<bool> {
-    match op {
-        BinaryOp::Eq => Some(a == b),
-        BinaryOp::Ne => Some(a != b),
-        BinaryOp::Lt => Some(a < b),
-        BinaryOp::Le => Some(a <= b),
-        BinaryOp::Gt => Some(a > b),
-        BinaryOp::Ge => Some(a >= b),
-        _ => None,
-    }
-}
-
-pub fn binary(op: BinaryOp, ty: Ty, a: Value, b: Value) -> Value {
-    let (Value::Number(a), Value::Number(b)) = (a, b) else {
-        return Value::Unknown;
-    };
-    if let Some(answer) = holds(op, a, b) {
-        return Value::Number(answer as u64);
-    }
-    match compute(op, ty, a, b) {
-        Some(bits) => constant(ty, bits),
-        None => Value::Unknown,
-    }
-}
-
-fn is_storage(knowledge: &Knowledge, lent: &Storages, pointer: Operand) -> bool
-    requires sized { IsSized knowledge.now }
-    requires names { Has (room knowledge.now) pointer }
-{
-    match pointer {
-        Operand::Copy(local) => {
-            knowledge.facts.storage(pointer).is_some() && !lent.is_lent(local)
+impl Kept {
+    pub fn nothing(level: u32) -> Self
+        ensures empty { (held_by result ≡ []) × (result.level ≡ level) }
+        ensures names { (count : ℕ) → KeepsOwn count result }
+    {
+        Kept {
+            level,
+            first: NOTHING,
+            second: NOTHING,
         }
-        _ => false,
+    }
+
+    /// After an exit to that level. The first one looks at the locals that are asked for.
+    pub fn after_exit(
+        self,
+        knowledge: &Knowledge,
+        level: u32,
+        was_exited: bool,
+        asked: Option<(Local, Local)>,
+    ) -> Self
+        requires sized { IsSized knowledge.now }
+        requires names { KeepsOwn (room knowledge.now) self }
+        requires asked { AreCounters (room knowledge.now) asked }
+        ensures names { KeepsOwn (room knowledge.now) result }
+        ensures holds { Implies (facts_of knowledge.now.facts.events) (kept_at result level) }
+        ensures less {
+            (other : ℕ)
+            → (other ≡ level → IsTrue was_exited)
+            → Implies (kept_at self other) (kept_at result other)
+        }
+    {
+        if was_exited {
+            return if self.level == level {
+                self.still(knowledge)
+            } else {
+                self
+            };
+        }
+        match asked {
+            Some((first, second)) => Kept {
+                level,
+                first: held(knowledge, first),
+                second: held(knowledge, second),
+            },
+            None if self.level == level => Kept::nothing(level),
+            None => self,
+        }
+    }
+
+    /// What holds after the block at that level, which has an exit.
+    pub fn at_end(self, knowledge: &Knowledge, level: u32, goes_on: bool) -> Self
+        requires sized { IsSized knowledge.now }
+        requires names { KeepsOwn (room knowledge.now) self }
+        ensures names { KeepsOwn (room knowledge.now) result }
+        ensures less { Implies (kept_at self level) (held_by result) }
+        ensures holds {
+            IsTrue goes_on → Implies (facts_of knowledge.now.facts.events) (held_by result)
+        }
+    {
+        if self.level != level {
+            Kept::nothing(level)
+        } else if goes_on {
+            self.still(knowledge)
+        } else {
+            self
+        }
+    }
+
+    pub fn regain(self, facts: &mut Facts)
+        requires { KeepsOwn facts.old.count self }
+        ensures learns { Regains facts.old.events facts.new.events (held_by self) }
+        ensures count { facts.new.count ≡ facts.old.count }
+        ensures typed { IfFactsIn facts.old λ terms. FactsIn terms facts.new }
+    {
+        regain(facts, self.second);
+        regain(facts, self.first);
+    }
+
+    fn still(self, knowledge: &Knowledge) -> Self
+        requires sized { IsSized knowledge.now }
+        requires names { KeepsOwn (room knowledge.now) self }
+        ensures names { KeepsOwn (room knowledge.now) result }
+        ensures level { result.level ≡ self.level }
+        ensures less { Implies (held_by self) (held_by result) }
+        ensures holds { Implies (facts_of knowledge.now.facts.events) (held_by result) }
+    {
+        Kept {
+            level: self.level,
+            first: still(knowledge, self.first),
+            second: still(knowledge, self.second),
+        }
     }
 }
 
-pub fn is_counter(knowledge: &Knowledge, local: Local) -> bool
+fn held(knowledge: &Knowledge, local: Local) -> Held
     requires sized { IsSized knowledge.now }
     requires names { local < room knowledge.now }
+    ensures names { HoldsOwn (room knowledge.now) result }
+    ensures local { result.0 ≡ local }
+    ensures holds { Implies (facts_of knowledge.now.facts.events) (with_number result []) }
 {
-    matches!(
-        knowledge.facts.equal(Operand::Copy(local)),
-        Some(Operand::Constant(Ty::Usize, _))
-    )
+    match knowledge.facts.equal(Operand::Copy(local)) {
+        Some(Operand::Constant(Ty::Usize, bits)) => (local, Some(bits)),
+        _ => (local, None),
+    }
 }
 
-/// What the local holds at the top of the loop.
-pub fn at_top(knowledge: &Knowledge, lent: &Storages, local: Local) -> Value
+fn still(knowledge: &Knowledge, earlier: Held) -> Held
     requires sized { IsSized knowledge.now }
-    requires names { local < room knowledge.now }
+    requires names { HoldsOwn (room knowledge.now) earlier }
+    ensures names { HoldsOwn (room knowledge.now) result }
+    ensures less { Implies (with_number earlier []) (with_number result []) }
+    ensures holds { Implies (facts_of knowledge.now.facts.events) (with_number result []) }
 {
-    let value = knowledge.value(Operand::Copy(local));
-    if let Operand::Constant(ty, bits) = value {
-        return constant(ty, bits);
+    let (local, Some(old)) = earlier else {
+        return NOTHING;
+    };
+    let now = held(knowledge, local);
+    match now.1 {
+        Some(new) if old == new => now,
+        _ => NOTHING,
     }
-    if let Some(variant) = knowledge.facts.variant(value) {
-        return Value::Variant(variant);
-    }
-    match knowledge.facts.pointee(value) {
-        Some(base) if is_storage(knowledge, lent, base.pointer) => Value::IntoStorage,
-        None if is_storage(knowledge, lent, value) => Value::Storage,
-        _ => Value::Unknown,
+}
+
+fn regain(facts: &mut Facts, held: Held)
+    requires { HoldsOwn facts.old.count held }
+    ensures learns { Regains facts.old.events facts.new.events (with_number held []) }
+    ensures count { facts.new.count ≡ facts.old.count }
+    ensures typed { IfFactsIn facts.old λ terms. FactsIn terms facts.new }
+{
+    if let (local, Some(bits)) = held {
+        let value = Operand::Constant(Ty::Usize, bits);
+        facts.push(local, false, Fact::Value(value));
     }
 }

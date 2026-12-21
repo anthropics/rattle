@@ -1,34 +1,34 @@
-# The types of fields that `crates/antt-elab/src/matter/expected_function_type.rs` declares
+# The types of fields that `crates/antt-elab/src/elab/forms/fields.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `AtBinder`
+## `CutAt`
 
-A binder of a λ.
+The bound for which a walk over the fields of records left fields out.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `name` | `Name` | a name, or `_` | `written: NamedItem` |
-| `pattern-of-a-record` | `PatternOfARecord` | a record's pattern | none |
-| `tuple-pattern` | `TuplePattern` | a tuple pattern | none |
+| `records` | `Records` | it enters so many records that have a field at most, and as many with labels and no name, and goes so deep at most `first_not_entered`: the first record that this bound kept the walk from entering. | `most: u32`; `deep: u32`; `first_not_entered: Option<ShownTerm>` |
+| `steps` | `Steps` | to see which fields are records took more steps of computing than so many | `most: u64` |
 
-## `LeftOver`
+## `NotLookedInto`
 
-The explicit arguments that a call writes beyond what its head takes.
+What a walk over the fields of records could not look into. A clause of a tactic's finding: it says nothing where there is nothing to say.
 
 | Field | Type | What it is |
 |---|---|---|
-| `arguments` | `usize` | how many, the one that is refused among them |
-| `head` | `NamedItem` |  |
+| `bound` | `Option<CutAt>` | the bound for which the walk left fields out, if it met one |
+| `above_type_0` | `Option<ShownTerm>` | the first field that was not entered because its type is a record with a type in it, or one of too many above `Type 0` |
+| `sealed` | `Vec<NamedItem>` | The first few abstract definitions of which the type of a root or of a field is a call where the tactic's call stands: such a type may hide a record. |
+| `and_more_sealed` | `bool` | there are more such definitions than those. (No word says so.) |
 
-## `NoArgumentToMatchOn`
+## `Shut`
 
-What a function type has where an `elim [ … ]` wants an argument to match on.
+A goal, or a part of one, is a record with a field that is private to another module: the call cannot build it from its fields.
 
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `at-no-data-type` | `AtNoDataType` | an argument whose type is no data type | `ty: ShownTerm`; `head: HeadKind` |
-| `none` | `None` | no explicit argument: what is left of the type after its implicit arguments, and that type's head form | `rest: ShownTerm`; `head: HeadKind` |
-| `of-a-binder-sort` | `OfABinderSort` | an argument of one of the three sorts that only a binder ranges over | `sort: BinderSort` |
+| Field | Type | What it is |
+|---|---|---|
+| `record` | `NamedItem` |  |
+| `field` | `NamedItem` | the first such field |

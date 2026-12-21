@@ -1,246 +1,214 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A spec whose triple owns a ghost variable, and the starred clauses that are sugar for it.
+-- One function has a plain contract, rows by hand and clauses about IO, and another crate uses the last two.
 --
---     fn note(x: u8) -> u8 spec { λ run. ∀ γ. total ⊥ (γ ↦ 0 ∗ x < 10) run (γ ↦ result ∗ result < 10) }
---     { x }
---
---     #[total]
---     fn main() -> u8 ensures { result < 10 } { note(7) }
+--     fn main() -> u8 always { ⊥ } ensures { (result ≡ 7) × ([] ≡ io.new) } { seven(); seven() }
 
-mod OwningSpecs {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use never
-from RattleAssertions.Shares use whole
+mod SeveralContracts {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
 from RattleContracts.Steps {𝓁, 𝓁} use implementing, invoking, leaving
 from RattleContractsTests.Support.Harness {𝓁} use HasARun
 from RattleContractsTests.Support.Targets use is_valid, little64
-from RattleDescriptions.Callable {𝓁} use Regions, Written, callable, with_starred
-from RattleDescriptions.Calls use as_a_value
-from RattleDescriptions.Clauses {𝓁} use Starred
+from RattleDescriptions.Calls use needs_for
 from RattleDescriptions.Crate {𝓁} use Contents, CrateIsProved, no_contents
-from RattleDescriptions.Function {𝓁} use FunctionContract
-from RattleDescriptions.Io.Owning {𝓁} use OwningFunction, owning
+from RattleDescriptions.Function {𝓁} use FunctionContract, Offer, partial_offer, ranked_offer
+from RattleDescriptions.Linking.Crates {𝓁} use RankedFunction, inherited_body
+from RattleDescriptions.Linking.Finding {𝓁} use inherited_index
 from RattleDescriptions.Linking.Main use main_function
-from RattleDescriptions.Mode {𝓁} use no_effects
-from RattleDescriptions.Program use MainContract, without_io
-from RattleDescriptions.Spec {𝓁} use
-    Conjuncts, SourceRun, SpecifiedInstance, a_total, for_every, read_rules, some_clauses
-from RattleDescriptions.Use {𝓁} use Use
+from RattleDescriptions.Rows {𝓁} use GenericRows, OneRowEach, calls_rows, row_for_index
+from RattleDescriptions.Use {𝓁} use Use, lower_rank, offered, partial_only, with_body
 from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use
-    Function, Ty, call, constant, copy, function, return, skip, u8, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Value use Value, next_value, no_values
+from RattleLanguage.Syntax use Function, Ty, call, copy, function, return, skip, u8, ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Value use Value
 from RattleMachineTests.Build use fn
-from RattleOwnership.Formula {𝓁} use fvariable
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model, left_of, nil, number, pair
+from RattleOwnership.Formula {𝓁} use ftrue
+from RattleOwnership.Model use number
+from RattleOwnership.Needs use Needs
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use SourceType, unsigned_source
-from RattleOwnership.Values use first_value
-from RattleSep.Ghost {𝓁} use change, exclusive
+from RattleOwnership.Values use int_type
 from RattleSep.Statements.Known use nothing_known
 from RattleSep.Statements.Steps {𝓁} use returning
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, assoc, assoc', first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use basic, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
-from RattleSpecs.Spec {𝓁} use triple
-from RattleStatements.Goal {𝓁} use own_floor, Budget, Goal, at_height
-from RattleStatements.Io.Owning {𝓁} use owning_contract
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use Goal, at_height, own_floor
 from RattleStatements.Linking.Closing {0, 0, 𝓁} use code_of
-from RattleStatements.Linking.Crates {𝓁} use CrateProofs, crate_is_proved
+from RattleStatements.Linking.Crates {𝓁} use CrateProofs, crate_is_proved, in_scope, to_inherit
 from RattleStatements.Linking.Executable {0, 0, 𝓁} use executable_of
 from RattleStatements.Program {𝓁} use all_code
 from RattleStatements.Proofs.Calls {𝓁} use called, declared_at, goal_contract
-from RattleStatements.Proofs.Floors {𝓁} use may_enter_at, covers_height
+from RattleStatements.Proofs.Floors {𝓁} use covers_height, may_enter_at, same_floor
 from RattleStatements.Proofs.Goals {𝓁} use by_goal
-from RattleStatements.Proofs.Owning {𝓁} use by_owning_spec
-from RattleStatements.Use {𝓁} use calls_function
+from RattleStatements.Proofs.Rows {𝓁} use as_asked, by_rows, row_declared
+from RattleStatements.Rows {𝓁} use RowsGoal
+from RattleStatements.Use {𝓁} use ProvedFunction, calls_function, calls_partially
 from RattleStatementsTests.Hosts {𝓁} use
     ProgramIsCorrect, empty_launch, known_test_host, only_functions, ranked, test_host
 from RattleStatementsTests.InStages {𝓁} use linked_correctly, staged
-from RattleTriples.Fold use Fold
+from RattleStatementsTests.Links {𝓁} use
+    gives_only, passed_down, silent-mir, silent-proof, silent_main
 from RattleTriples.Measure use no_calls
 from RattleTypes.Builtin.Owned {𝓁} use scalar_in
-from RattleTypes.Observing use observed_always, observed_mono
-from RattleTypes.Rules.Borrows {𝓁} use ghost
-from RattleTypes.Rules.Loans {𝓁} use new_variable
-from RattleTypes.Setting {𝓁} use ghost_variable
-from std.Bool use false, true
+from RattleTypes.Observing use observed_always
 from std.List use List, [], ◌∷◌
-from std.Logic use Lift
-from std.Option use none
+from std.Option use none, some
 from std.Path use refl, ◌≡◌
 
-abbrev byte : SourceType
-byte = unsigned_source u8
+abbrev plainly : FunctionContract
+plainly = gives_only 32 7
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (fold : Fold) (P pre : Assertion) (Q post : Model → Assertion)
-    (run : SourceRun [ byte ] byte) where
-  -- `owning` is no more and no less than a larger precondition and postcondition.
-  as_conditions :
-      triple fold pre (owning P (λ m _. Q m) run).call post
-      → triple fold (P ∗ pre) run.call λ m. Q m ∗ post m
-  as_conditions it =
-      strengthen (assoc' _ _ _) (weaken it λ _. for_each λ m. choosing _ m (assoc _ _ _))
+abbrev with_io : FunctionContract
+with_io = main_function (record silent_main { id = 32 }) 0
 
-  from_conditions :
-      triple fold (P ∗ pre) run.call (λ m. Q m ∗ post m)
-      → triple fold pre (owning P (λ m _. Q m) run).call post
-  from_conditions it =
-      strengthen (assoc _ _ _) (weaken it λ _. for_each λ m. choosing _ m (assoc' _ _ _))
+abbrev says_nothing : Needs → Contract
+says_nothing needs =
+    contract [] (int_type u8) (Unit {𝓁}) (λ _. []) (λ _. needs) (λ _. []) (λ _. ftrue) λ _ _. ftrue
 
-abbrev on_a_byte : (Ghost : Type 𝓁) → Conjuncts [ byte ] byte Ghost → SpecifiedInstance
-on_a_byte Ghost conjuncts = record {
-  generic_args = [];
-  constraints = [];
-  receiver = as_a_value;
-  lifetime_count = 0;
-  outlives = λ _. [];
-  parameters = λ _. [ byte ];
-  result = λ _. byte;
-  Ghost = Ghost;
-  conjuncts = λ _. conjuncts;
-}
-
--- So the same can be proved from either.
-starred_clauses_are_a_spec : (it : Written [ byte ] byte) (starred : Starred (Regions × Unit {𝓁}))
-    → with_starred
-        (callable as_a_value 0 (λ _. []) (λ _. [ byte ]) (λ _. byte) (Unit {𝓁}) λ _ _. it)
-        starred
-      ≡ with_starred (read_rules (on_a_byte _ (some_clauses it))) starred
-starred_clauses_are_a_spec _ _ = refl
-
-abbrev note : OwningFunction
-note = record {
-  plain = record {
-    id = 31;
-    is_confined = true;
-    Generics = Unit {𝓁 + 1};
-    at_generics = λ _ _. on_a_byte (Lift {0, 𝓁} ℕ × Unit {𝓁}) (
-        for_every (Lift {0, 𝓁} ℕ) λ _.
-          a_total (λ _ _. no_effects) (λ _ x. Lift {0, 𝓁} (x < 10))
-            λ _ _ result. Lift {0, 𝓁} (result < 10));
-  };
-  starred = λ _ _. record {
-    pre = λ a. fvariable ((a.ghost).1).0.lower whole (number 0);
-    post = λ a result _. fvariable ((a.ghost).1).0.lower whole result;
-  };
-}
-
-abbrev note-mir : Function
-note-mir = fn [ Ty.int u8 ] (Ty.int u8) [] λ x. return (copy x) ⨟ skip
-
-abbrev claim : MainContract {0, 0}
-claim = record {
-  id = 30;
-  wanted = record { is_total = true; may_panic = false; limit = none };
-  clauses = without_io λ _ result. result < 10;
-}
-
-abbrev main-contract : FunctionContract
-main-contract = main_function claim 0
+abbrev by_hand : GenericRows plainly
+by_hand _ _ asked = OneRowEach (Unit {0}) λ _. row_of (says_nothing asked.needs)
 
 abbrev main-mir : Function
-main-mir =
-    fn [] (Ty.int u8) [ Ty.int u8 ]
-      λ x. call x (function 31 []) [ constant (Ty.int u8) 7 ] ⨟ return (copy x) ⨟ skip
+main-mir = fn [] (Ty.int u8) [ Ty.int u8 ] λ result.
+    call result (function 32 []) [] ⨟ call result (function 32 []) [] ⨟ return (copy result) ⨟ skip
 
 abbrev main-uses : List Use
-main-uses = [ calls_function (owning_contract note) ]
+main-uses = [ calls_rows lower_rank plainly by_hand,
+    offered lower_rank with_io.id 3 (ranked_offer with_io) ]
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  note-proof : Goal [] note-mir (owning_contract note) none
-  note-proof _ B g _ _ _ =
-      implementing note-mir [] (goal_contract (owning_contract note) none B g) nothing_known refl
-        refl
-        λ a _ _ _ _. do
-          let x = left_of a.0.models
-          have [ "pre" ] [ "x", "small", "variable" ] itself
-          update [ "variable" ] [ "variable" ] (basic (change _ _ _ x))
+  plain-proof : Goal [] silent-mir plainly none
+  plain-proof G B g _ _ _ =
+      implementing silent-mir [] (goal_contract plainly none B g) nothing_known refl refl
+        λ _ _ _ _ _. do
           returning refl
-          leaving [ "x", "small", "variable" ] refl (
-              choosing _ (x, first_value a.0.values)
-                (mono (first _ ⨾ give refl) (mono (observed_mono λ _ h. h.0) itself)))
+          leaving [] refl (
+              choosing _ (number 7) (
+                add_emp
+                ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ (Ty.int u8) (Value.int u8 (pos 7)))
+                    (observed_always λ _. record { lower = refl })))
 
-  -- A caller can't pass the variable and keep it too.
-  it_is_taken :
-      (B : Budget) (a : (goal_contract (owning_contract note) none B tt).Ghost) (kept : Model)
-      → mean ((goal_contract (owning_contract note) none B tt).pre a)
-          ∗ ghost_variable ((a.0.ghost).1).0.lower whole kept
-        ⊢ never
-  it_is_taken _ _ _ = mono (second _ ⨾ second _) itself ⨾ exclusive _ _ _ _ _
+  rows-proof : RowsGoal [] silent-mir plainly by_hand
+  rows-proof _ B _ _ _ _ _ (row_for_index _) =
+      as_asked (λ _. refl)
+        (implementing silent-mir [] (says_nothing (needs_for B.wanted (own_floor B))) nothing_known
+          refl refl λ _ _ _ _ _. do returning refl; leaving [] refl itself)
 
-  main-proof : Goal main-uses main-mir main-contract none
-  main-proof G B g uses _ _ =
-      implementing main-mir [] (goal_contract main-contract none B g) nothing_known refl refl
-        λ _ τ t lasts offers. do
-          let ϝ = B.witnesses.during
-          let seven = Value.int u8 (pos 7)
-          let it =
-              called {is_total = B.wanted.is_total} G (owning_contract note) tt
-                (at_height B ϝ B.witnesses.level 0) uses.0 tt tt
-          let may = covers_height B ϝ 1
-          update [] [ "variable" ] (ghost _ (new_variable (number 0)))
-          γ ← obtain "variable" itself
+  main-proof : Goal main-uses main-mir (main_function silent_main 0) none
+  main-proof G B g uses met _ =
+      implementing main-mir [] (goal_contract (main_function silent_main 0) none B g) nothing_known
+        refl refl
+        λ a τ t lasts offers. do
+          let floor = at_height B B.witnesses.during B.witnesses.level
+          let may = covers_height B B.witnesses.during 1
+          let row =
+              row_declared G plainly by_hand lower_rank g B.wanted (floor 0) (floor 1) uses.0
+                (same_floor (floor 1)) tt (passed_down G B met) (row_for_index tt)
           _ ←
-              invoking τ t (declared_at B.wanted it)
-                (record {
-                  ghost = (λ _. [], (record { lower = γ }, tt));
-                  models = pair (number 7) nil;
-                  values = next_value seven no_values;
-                },
-                  tt)
-                ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [ "variable" ] "post" refl
-                lasts (may.offers t offers) may.fold
-                (add_emp
-                  ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ (Ty.int u8) seven ⨾ alone) (
-                      add_emp
-                      ⨾ mono
-                          (observed_always λ _.
-                            (let small : 7 < 10 = omega in record { lower = small }, λ _. tt,
-                              λ _ no. absurd no.lower, tt))
-                          itself))
-          out ← obtain "post" itself
-          have [ "post" ] [ "result", "small", "variable" ] itself
-          _ ← obtain "result" itself
+              invoking τ t row tt ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [] "_"
+                refl ⊑_static (may.offers t offers) may.fold itself
+          _ ←
+              invoking τ t
+                (declared_at B.wanted
+                  (called G with_io g (floor 0) (uses.1).0 tt (passed_down G B met)))
+                a ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [ "pre" ] "post" refl
+                lasts (may.offers t offers) may.fold itself
           returning refl
-          leaving [ "result", "small" ] refl (choosing _ out.0 itself)
+          leaving [ "post" ] refl itself
 
-abbrev contents : Contents
-contents = record no_contents { functions = [ (31, note-mir), (30, main-mir) ] }
+abbrev library : Contents
+library = record no_contents { functions = [ (32, silent-mir) ] }
 
-abbrev proofs : CrateProofs
-proofs =
-    let functions =
-      [ ranked 0
-          (by_goal [] note-mir (owning_contract note) none λ R S. note-proof ⦃R = R⦄ ⦃S = S⦄),
-        ranked 1
-          (by_goal main-uses main-mir main-contract none λ R S. main-proof ⦃R = R⦄ ⦃S = S⦄) ] in
-    let spec =
-      by_owning_spec [] note-mir note none
-        λ R S. (note-proof ⦃R = R⦄ ⦃S = S⦄, λ _ _ _ _ _ _ _ _. tt) in
-    record (only_functions 2 functions) { more_specs = [ record (ranked 0 spec) { index = 3 } ] }
+abbrev as_offer : (index : ℕ) → ProvedFunction silent-mir → RankedFunction
+as_offer index proved = record (ranked 0 proved) { index = index }
 
-is_proved : CrateIsProved contents [] [ calls_function main-contract ]
-is_proved = crate_is_proved _ _ _ proofs refl
+abbrev library_proofs : (more : List RankedFunction) → CrateProofs
+library_proofs more =
+    record (only_functions 1
+      [ as_offer 0 (by_goal [] silent-mir plainly none λ R S. plain-proof ⦃R = R⦄ ⦃S = S⦄) ]) {
+        more_specs =
+            as_offer 1 (by_rows [] silent-mir plainly by_hand λ R S. rows-proof ⦃R = R⦄ ⦃S = S⦄)
+            ∷ as_offer 3 (by_goal [] silent-mir with_io none λ R S. silent-proof ⦃R = R⦄ ⦃S = S⦄)
+            ∷ more;
+      }
 
-stays_small : ProgramIsCorrect (test_host little64) [ code_of contents ] claim
-stays_small =
-    linked_correctly _ (known_test_host little64) _ [ staged is_proved refl ] _ 0 (refl, tt) refl
-      refl refl refl refl
+library_is_proved : CrateIsProved library [] main-uses
+library_is_proved = crate_is_proved _ _ _ (library_proofs []) refl
+
+abbrev app : Contents
+app = record no_contents { functions = [ (31, main-mir) ] }
+
+app_is_proved : CrateIsProved app main-uses [ calls_function (main_function silent_main 0) ]
+app_is_proved =
+    crate_is_proved _ _ _
+      (only_functions 1
+        [ ranked 0 (
+            by_goal main-uses main-mir (main_function silent_main 0) none
+              λ R S. main-proof ⦃R = R⦄ ⦃S = S⦄) ])
+      refl
+
+stays_silent : ProgramIsCorrect (test_host little64) [ code_of app, code_of library ] silent_main
+stays_silent =
+    linked_correctly _ (known_test_host little64) _
+      [ staged app_is_proved refl, staged library_is_proved refl ] _ 0 (refl, (refl, tt)) refl refl
+      refl refl refl
 
 it_runs : HasARun λ chip.
     executable_of
       (test_host chip)
       (is_valid chip)
-      (all_code [ code_of contents ])
-      claim empty_launch no_calls
+      (all_code [ code_of app, code_of library ])
+      silent_main empty_launch no_calls
 it_runs = refl
+
+-- ---- Another crate gives it an offer, as an impl does that inherits a default body
+
+abbrev again : Offer
+again D markers _ = partial_offer plainly D markers 0
+
+abbrev of_method : (method : ℕ) → Use
+of_method method = offered partial_only 32 (inherited_index method) again
+
+-- It uses its own rows too.
+abbrev from_the_library : RankedFunction
+from_the_library = record {
+  rank = 0;
+  index = inherited_index 8;
+  id = 32;
+  offer = λ _. again;
+  uses = [ of_method 8 ];
+  body = inherited_body (calls_partially plainly);
+  proof = λ ⦃R⦄ ⦃S⦄ _ _ _ _ met _. met;
+}
+
+heir_is_proved : CrateIsProved no_contents [ with_body (calls_partially plainly) ] [ of_method 8 ]
+heir_is_proved = crate_is_proved _ _ _ (only_functions 1 [ from_the_library ]) refl
+
+abbrev from_method : (own other : ℕ) → RankedFunction
+from_method own other = record {
+  rank = 0;
+  index = inherited_index own;
+  id = 32;
+  offer = λ _. again;
+  uses = [];
+  body = inherited_body (of_method other);
+  proof = λ ⦃R⦄ ⦃S⦄ _ _ _ _ met _. met;
+}
+
+abbrev in_circles : CrateProofs
+in_circles = only_functions 1 [ from_method 7 7, from_method 8 9, from_method 9 8 ]
+
+-- The link finds such an offer for a call, but not for a body.
+may_be_called : in_scope no_contents [] [] in_circles 0 (of_method 7) ≡ some (of_method 7)
+may_be_called = refl
+
+not_from_itself : to_inherit no_contents [] [] in_circles 0 (with_body (of_method 7)) ≡ none
+not_from_itself = refl
+
+not_from_each_other : to_inherit no_contents [] [] in_circles 0 (with_body (of_method 9)) ≡ none
+not_from_each_other = refl

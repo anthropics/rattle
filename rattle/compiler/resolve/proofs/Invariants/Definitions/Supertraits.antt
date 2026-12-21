@@ -2,38 +2,51 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Supertraits {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Headers {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod TypeDefinition
+pub mod Traits
+pub mod Sizes
+pub mod Returned
+pub mod Results
+pub mod Opaque
+pub mod Negative
+pub mod Linked
+pub mod Lang
+pub mod Intrinsic
+pub mod Impls
+pub mod Function
+pub mod Families
+pub mod Elision
+pub mod AsmFunction
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.resolve.contracts {𝓁} use
-    definitions-supertraits-Supertraits-invariant-as-written as IsWalk
 from Rattle.resolve.crate.given {𝓁} use
-    definitions-supertraits-impl-Parts-T-next_part-given,
-    definitions-supertraits-impl-Supertraits-a-next-given,
-    definitions-supertraits-push_supertraits-given
-from Rattle.resolve.specs.Supertraits use KeepsSome
-from Rattle.walk.contracts {𝓁} use
-    preorder-Preorder-kept_invariants-Hidden, preorder-Preorder-read-Hidden
-from std.Path use ◌≡◌
+    headers-constant_ids-given, headers-declared_uses-given, headers-member_ids-given,
+    headers-stage_of-given
+from Rattle.resolve.specs.Scopes use Stays
 
-abbrev pub definitions-supertraits-impl-Parts-T-next_part :
-    ⦃hidden-0 : preorder-Preorder-read-Hidden⦄ ⦃hidden-1 : preorder-Preorder-kept_invariants-Hidden⦄
-    (generics : _)
-    → definitions-supertraits-impl-Parts-T-next_part-given {0} generics
-definitions-supertraits-impl-Parts-T-next_part generics = record {
-  loop-self = λ now. KeepsSome now.self-initial.old now.self.old;
+abbrev pub headers-constant_ids : headers-constant_ids-given {0}
+headers-constant_ids = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
 
-abbrev pub definitions-supertraits-impl-Supertraits-a-next :
-    definitions-supertraits-impl-Supertraits-a-next-given {0}
-definitions-supertraits-impl-Supertraits-a-next = record {
-  loop-self = λ now.
-      (now.self.old.definitions.now.items ≡ now.self-initial.old.definitions.now.items)
-      × IsWalk now.self.old;
+abbrev pub headers-declared_uses : headers-declared_uses-given {0}
+headers-declared_uses = record {
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
 }
 
-abbrev pub definitions-supertraits-push_supertraits :
-    definitions-supertraits-push_supertraits-given {0}
-definitions-supertraits-push_supertraits = record {
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
+abbrev pub headers-member_ids : headers-member_ids-given {0}
+headers-member_ids = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub headers-stage_of : headers-stage_of-given {0}
+headers-stage_of = record {
+  loop-path = λ now.
+      loops.Counted now.path-iterator-initial now.path-iterator
+        λ path-index. Stays now.scope-initial.old now.scope.old;
 }

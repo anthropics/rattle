@@ -1,315 +1,408 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The types that an item's header and parts name have terms.
+-- What the headers of traits and families are made of.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.base.specs.Item use child_id
-from Rattle.lower.specs.Internal.Constants use CanKeep
-from Rattle.lower.specs.Internal.Declaring use
-    CanDeclare, HasTable, IsImplOf, IsValueOf, IsWrittenIn
-from Rattle.lower.specs.Internal.Erasures.Erasable use
-    GetsTerm, HasTermIn, HasVisitedAll, IsStarted, IsTraitItem, IsWhole, StaysOn
-from Rattle.lower.specs.Internal.Ready use KnowsTerm, KnowsType, world_by
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Keeping use still_matches, visited_has_term
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Seen use bound_is_seen, is_trait_item, kinded
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Shown use gets_term
-from Rattle.lower.types use context-Context as Context, erasure-Erasure as Erasure
-from Rattle.types.specs.Checks.Declarable use HasTermsInside, inherited_by
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.limits.specs.TheConstants use MAX_TERMS
+from Rattle.lower.specs.Internal.Declaring use CanDeclare
+from Rattle.lower.specs.Internal.Erasures.Erasable use IsCounted, IsTraitItem, asked_by
+from Rattle.lower.specs.Internal.Erasures.Following use Follows
+from Rattle.lower.specs.Internal.Ready use world_by
+from Rattle.lower.specs.Items use HasTerms, LacksTerms, bounds_of, whole_table
+use Rattle.lower.specs.Known as spec
+from Rattle.lower.specs.Known use Known, known_of
+from Rattle.lower.specs.Lemmas.Erasing.Order use visits_see
+from Rattle.lower.specs.Lemmas.Erasing.Seating use passes_few
+from Rattle.lower.specs.Lemmas.Erasing.Tracking use explains_among
+from Rattle.lower.specs.Lemmas.Lists use All-split
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Seen use
+    IsSeenTrait, asked_is_seen, bound_is_seen, family_is_seen, is_trait_item, kinded
+from Rattle.lower.specs.Lemmas.Lookups.OnItems.Kinds use same_trait
+from Rattle.lower.specs.Making use Made, all_found, generics_in, term_in
+from Rattle.lower.specs.Order use entries_below, reached_from
+from Rattle.lower.specs.Refusals use ExplainsTerms
+from Rattle.lower.specs.Terms use parameter_shows
+from Rattle.lower.specs.Traits use
+    ByForm, GivesTraitTyping, HasSeats, LacksSeats, RefusesTraitTyping, family_trait, in_family,
+    in_trait, kinds, method_of, part_kind, plain_trait
+from Rattle.lower.specs.Typing use has_table, of_trait, part_count, typing_of, witness_of
+from Rattle.lower.types use
+    context-Context as Context, context-Error as Error, erasure-Erasure as Erasure,
+    headers-Header as code-Header
+from Rattle.mir.specs.Items use generics_of
+from Rattle.mir.specs.Meaning use term_of
+from Rattle.mir.specs.Types.Items.ItemGenerics use Generics
 from Rattle.types.specs.Checks.Kinds use
-    Extends, HasItsParts, Implements, IsKindedItem, IsListedFamily, World, bound_trait, is_binding,
-    parameter_count, part_shows, shows, trait_in
-from Rattle.types.specs.Checks.Settled use is_function
-from Rattle.types.specs.Closure.Mentions use parts_of, sort_of, variants_of
-from Rattle.types.specs.Families use arguments_of
-from Rattle.types.specs.Items use name_of
+    HasItsParts, IsKindedItem, IsListedFamily, IsParameter, IsPart, World, asked_at, family_in,
+    parameter_count, trait_in
+from Rattle.types.specs.Checks.Tested use is_seen
+from Rattle.types.specs.Closure.Mentions use bound_of, parts_of
+from Rattle.types.specs.Items use find
 from Rattle.types.specs.Known use IsTrait
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Closure.Closed use All-found
 from Rattle.types.specs.Lemmas.Options use IsSomeAnd-value
-from Rattle.types.specs.Table use Has, node_at
+from Rattle.types.specs.Table use HasAny
 from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Types.Items use Items
+from Rattle.types.specs.Views use world_of
 from Rattle.types.types use
-    closed-Sort as Sort, definition-Field as Field, definition-Variant as Variant,
-    head-Head as Head, item-Generics as Generics, item-Impl as Impl, item-ItemKind as ItemKind,
-    item-Part as Part, item-Trait as Trait, item-signature-Signature as Signature, table-Ty as Ty
-from RattleLemmas.Lists use slice
-from RattleLemmas.Options use IfSome, IsSomeAnd
+    item-ItemKind as ItemKind, item-Part as Part, item-Trait as Trait,
+    item-parameters-Parameter as Parameter, table-Ty as Ty
+from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd
+from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
 from RattleLemmas.Proofs.Quantifiers use All-Contains
-from RattleLemmas.Quantifiers use All, Contains
-from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use below_or_beyond, same_some, test_of
-from RattleLists.Elements use at_take
-from native.Bool use eqb
-from native.List use
-    drop, get_elem?, get_elem?-eq-get_or, get_or, get_or-drop, get_or-take, length, length-drop,
-    length-take, take
-from std.Bool use cond, false
-from std.List use List
-from std.Logic use inl, inr
+from RattleLemmas.Proofs.Tests use ltb_of_lt
+from RattleLemmas.Quantifiers use All, Any, Contains
+from RattleLists.Cases use below_or_beyond, same_some
+use RattleTypeCheck.Headers as Check
+from native.Bool use ltb
+from native.List use drop, get_elem?, get_or, length, take
+from std.Bool use Bool, false, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use Option, none as None, some as Some
-from std.Path use refl, subst, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-if_found : {Holds : Header → Type 0} (found : Option Header)
-    → ((it : Header) → found ≡ Some it → Holds it)
-    → IfSome found Holds
-if_found (Some it) holds = holds it refl
-if_found None _ = tt
+found_push : {A : Type 0} (all : List (Option A)) (found : List A) (last : A)
+    → all_found all ≡ Some found
+    → all_found (all ++ [ Some last ]) ≡ Some (found ++ [ last ])
+found_push [] found last is = rw (← same_some {a = []} {b = found} is)
+found_push (None ∷ _) _ _ is = absurd (cc only is)
+found_push {A} (Some first ∷ rest) found last is =
+    let later = λ (others : List A). found_push rest others last in
+    elim (all_found rest)
+        as (λ it.
+          all_found rest ≡ it
+          → all_found (Some first ∷ rest ++ [ Some last ]) ≡ Some (found ++ [ last ])) [
+            | None ↦ λ none. absurd (cc only (rw none at is))
+            | Some others ↦ λ some.
+                rw (later others some, ← same_some {a = first ∷ others} {b = found} (rw some at is))
+          ]
+      refl
 
-add_zero : (n : ℕ) → n + 0 ≡ n
-add_zero _ = omega
+pub found_more :
+    {A B : Type 0} (f : A → Option B) (all : List A) (index : ℕ) (it : A) (found : List B)
+    (last : B)
+    → index < length all
+    → it ≡ get_or all index it
+    → all_found (map f (take index all)) ≡ Some found
+    → f it ≡ Some last
+    → all_found (map f (take (index + 1) all)) ≡ Some (found ++ [ last ])
+found_more f all index it found last inside is before here =
+    rw (take_next-get_or all index it inside, ← is, map-append f (take index all) [ it ], here)
+      (found_push (map f (take index all)) found last before)
 
-pub trait_has_self : (world : World) (item : Header) (kind : ItemKind)
-    → sort_of kind ≡ Sort.Trait
-    → HasItsParts world item kind
-    → 1 < parameter_count item
-trait_has_self _ _ (ItemKind.Trait _) _ parts = omega only parts.0
-trait_has_self _ _ _ never _ = absurd (cc only never)
+mod _ (known : Known) (item : Header) where
+  pub generics_follow : {made : Made} {it : Erasure} (result : Generics)
+      → Follows known item made it
+      → result.parameter_count ≡ it.parameter_count
+      → result.terms ≡ it.terms
+      → generics_of result ≡ generics_in made
+  generics_follow _ follows count terms = λ i. record {
+    parameter_count = (count ∙ follows.tracks.parameter_count) i;
+    terms = (ap (map term_of) terms ∙ follows.tracks.writes ∙ follows.tracks.makes) i;
+  }
 
-family_is_listed : (world : World) (item : Header) (kind : ItemKind)
-    → sort_of kind ≡ Sort.Trait
-    → HasItsParts world item kind
-    → 0 < item.generics.inherited
-    → IsListedFamily world item
-family_is_listed _ _ (ItemKind.Trait _) _ parts = parts.3
-family_is_listed _ _ _ never _ = absurd (cc only never)
+  -- MIR passes only a trait's witness.
+  pub lacks_terms_too : (error : Error)
+      → LacksSeats known item (parameter_count item - 1) error
+      → LacksTerms known item (whole_table known item) error
+  lacks_terms_too Error.TooManyGenerics many =
+      let some : 1 ≤ MAX_TERMS = omega in
+      absurd (omega only (many, some, passes_few known item (parameter_count item - 1) 0))
+  lacks_terms_too error explained =
+      let entries = entries_below (length item.table.entries) in
+      let all = reached_from known item.generics item.table (whole_table known item) in
+      explains_among known item.generics item.table entries all error
+        (All-split (Contains all) (bounds_of known item) entries
+          (visits_see known item.generics item.table (whole_table known item) [])).1
+        explained
 
-mod _ (cx : Context) (table : Table) (generics : Generics) where
-  pub stays_started : {old new : Erasure}
-      → IsStarted cx table generics old
-      → StaysOn cx table old new
-      → IsStarted cx table generics new
-  stays_started started stays = (stays.0, still_matches table generics stays.1.setup started.1)
+  mod _ (world : World) (spare : ℕ) (made : Made) where
+    pub witness_part : (bound : Ty) (kind : Check.Kind)
+        → has_table known item.table bound ≡ true
+        → IfSome (trait_in item.table bound) (λ trait.
+          kind ≡ witness_of world known item.table (term_in known item made) trait bound)
+        → part_kind world known spare item made (Part.Witness bound) ≡ Some kind
+    witness_part bound kind has is = by_trait _ refl
+      where
+        by_trait : (shown : Option ℕ)
+            → spec.trait_in item.table bound ≡ shown
+            → part_kind world known spare item made (Part.Witness bound) ≡ Some kind
+        by_trait (Some trait) shows =
+            let is_not : known.is_marker trait ≡ false = grind_qf only (rw shows at has) in
+            rw (shows, is_not) (ap Some (sym (rw (← same_trait item.table bound, shows) at is)))
+        by_trait None shows = absurd (cc only (rw shows at has))
 
-  pub can_add : (it : Erasure) (ty : Ty)
-      → IsStarted cx table generics it
-      → Has table ty × HasTermIn cx table generics ty
-      → Has table ty × GetsTerm cx table it ty
-  can_add it ty started (has, term) = (has, gets_term cx table generics it started.1 ty term)
+    pub marker_part : (bound : Ty)
+        → has_table known item.table bound ≡ false
+        → part_kind world known spare item made (Part.Witness bound) ≡ Some Check.a_type
+    marker_part bound lacks = by_trait _ refl
+      where
+        by_trait : (shown : Option ℕ)
+            → spec.trait_in item.table bound ≡ shown
+            → part_kind world known spare item made (Part.Witness bound) ≡ Some Check.a_type
+        by_trait (Some trait) shows =
+            let is : known.is_marker trait ≡ true = grind_qf only (rw shows at lacks) in
+            rw (shows, is)
+        by_trait None shows = rw shows
 
-  pub whole_knows : (it : Erasure) (ty : Ty)
-      → IsWhole cx table generics it
-      → Has table ty
-      → HasTermIn cx table generics ty
-      → KnowsTerm it ty × KnowsType it ty
-  unfolding HasVisitedAll
-  whole_knows it ty (started, visited) has term =
-      visited_has_term cx table started.0 ty (gets_term cx table generics it started.1 ty term)
-        (visited ty has)
+    pub type_part : (part : Part)
+        → ((bound : Ty) → part ≢ Part.Witness bound)
+        → ((id : ℕ) → part ≢ Part.Family id)
+        → part_kind world known spare item made part ≡ Some Check.a_type
+    type_part (Part.«Type» _) _ _ = refl
+    type_part (Part.Witness bound) other _ = absurd (other bound refl)
+    type_part (Part.Family id) _ other = absurd (other id refl)
 
-mod _ (cx : Context) (item : Header) (can : CanDeclare cx item) where
-  abbrev parts : Ty → List Ty
-  parts ty = (node_at item.table ty).children
+    -- `Self` has one kind.
+    pub past_self : (seen : World) (count : ℕ)
+        → 0 < count
+        → All (IsParameter seen item.table item.generics) item.generics.parameters
+        → asked_at item 0 ≡ None
+        → kinds world known spare item made (drop 1 (take count item.generics.parameters))
+          ≡ drop 1 (kinds world known spare item made (take count item.generics.parameters))
+    past_self seen count some each none = by_first count item.generics.parameters some refl
+      where
+        by_first : (size : ℕ) (all : List Parameter)
+            → 0 < size
+            → item.generics.parameters ≡ all
+            → kinds world known spare item made (drop 1 (take size all))
+              ≡ drop 1 (kinds world known spare item made (take size all))
+        by_first zero _ never _ = absurd omega
+        by_first (suc _) [] _ _ = refl
+        by_first (suc _) (Parameter.Witness bound ∷ _) _ is =
+            let bounded = (rw is at (each 0 (Parameter.Const []) (rw is omega))).1 in
+            let (_, same, _) = IsSomeAnd-value (trait_in item.table bound) _ bounded in
+            absurd (cc only (same, rw is at none))
+        by_first (suc _) (_ ∷ _) _ _ = refl
 
-  abbrev HasTerm : Ty → Type 0
-  HasTerm = HasTermIn cx item.table item.generics
+mod _ (world : World) (known : Known) (spare : ℕ) (item : Header) (it : Trait)
+    (header : Check.Trait) (declared : List Check.Kind) where
+  pub is_plain_trait : (functions : World)
+      → let inherited = parameter_count item in
+        let made = in_trait known item spare inherited (length it.parts) in
+        IsSomeAnd
+          (all_found (map (part_kind world known spare item made) it.parts))
+          (λ found. declared ≡ found)
+        → all_found (
+            map
+              (λ id.
+                spec.bind
+                  (functions id)
+                  (method_of world known spare item.path.id inherited (length it.parts)))
+              it.methods)
+          ≡ Some header.methods
+        → header.generics ≡ generics_in made
+        → header.parts ≡ declared
+            ++ drop 1
+                (kinds world known spare item made (take (inherited - 1) item.generics.parameters))
+        → IsSomeAnd
+            (plain_trait world known spare functions item it)
+            λ its. of_trait header ≡ of_trait its
+  is_plain_trait _ parts methods generics kinds_are =
+      let made = in_trait known item spare (parameter_count item) (length it.parts) in
+      let (_, are, same) =
+        IsSomeAnd-value (all_found (map (part_kind world known spare item made) it.parts)) _
+          parts in
+      rw (are, ← same, methods)
+        λ i.
+          of_trait (record { generics = generics i; parts = kinds_are i; methods = header.methods })
 
-  inside : (ty : Ty) (head : Head)
-      → Has item.table ty
-      → (node_at item.table ty).head ≡ head
-      → HasTermsInside (world_by cx) item.table item.generics head (parts ty)
-  inside ty _ has is = rw is at (can.settled.inside ty has)
+  pub is_family_trait : (outer : ℕ)
+      → let all = item.generics.parameters in
+        let made = in_family known item spare (part_count world outer) in
+        let own = drop item.generics.inherited (take (length all - 1) all) in
+        spec.bind
+            (get_elem? all (item.generics.inherited - 1))
+            (parameter_shows known item.generics item.table)
+          ≡ Some outer
+        → all_found (map (part_kind world known spare item made) it.parts) ≡ Some declared
+        → header.generics ≡ generics_in made
+        → header.parts ≡ kinds world known spare item made own
+            ++ Check.a_witness outer [] ∷ declared
+        → header.methods ≡ []
+        → IsSomeAnd (family_trait world known spare item it) λ its. of_trait header ≡ of_trait its
+  is_family_trait _ shows parts generics kinds_are none =
+      rw (shows, parts)
+        λ i. of_trait (record { generics = generics i; parts = kinds_are i; methods = none i })
 
-  pub field_is_value : (variants : List Variant) (variant field : ℕ) (its : Variant) (it : Field)
-      → variants_of item.kind ≡ variants
-      → variant < length variants
-      → its ≡ get_or variants variant its
-      → field < length its.fields
-      → it ≡ get_or its.fields field it
-      → IsValueOf cx item it.ty
-  field_is_value variants variant field its it same early is inner is_field =
-      let has = rw (same, ← is) at (can.kinded.types.fields variant its (rw same early)) in
-      let terms = rw (same, ← is) at (can.settled.fields variant its (rw same early)) in
-      (rw (← is_field) at (has field it inner), rw (← is_field) at (terms field it inner))
+mod _ (cx : Context) (item : Header) (it : Trait) (can : CanDeclare cx item)
+    (kind : item.kind ≡ ItemKind.Trait it) where
+  listed_family : (id : ℕ)
+      → Contains it.parts (Part.Family id)
+      → (seen : IsSeenTrait cx.items.now can.can.marks cx.local.now id) × IsKindedItem
+          (world_by cx)
+          seen.item
+        × IsPart (world_by cx) item (Part.Family id)
+  listed_family id listed =
+      let world = world_by cx in
+      let view = can.can.view in
+      let (_, asks, _, _, parts, _, _) = subst (HasItsParts world item) kind can.kinded.parts in
+      let own =
+        asked_is_seen _ _ _ view item.table item.generics can.can.scope can.can.names _ _ asks in
+      let follows = (kinded _ _ _ view _ item can.listed own.seen).1 in
+      let part = All-Contains (IsPart world item) it.parts (Part.Family id) parts listed in
+      let marked =
+        All-Contains
+          (λ its.
+            IfSome (family_in its)
+              λ family. is_seen cx.items.now can.can.marks cx.local.now family ≡ true)
+          it.parts (Part.Family id) (rw kind at follows.families) listed in
+      let seen = family_is_seen _ _ _ view item (Part.Family id) id part marked refl in
+      (seen, (kinded _ _ _ view id seen.item seen.found seen.seen).0, part)
 
-  pub signature_has_values :
-      (it : Signature) → item.kind ≡ ItemKind.Function it → All HasTerm (parts it.ty)
-  signature_has_values it is = by_head _ refl (can.settled.signature it is)
-    where
-      by_head : (head : Head)
-          → (node_at item.table it.ty).head ≡ head
-          → IsTrue (is_function head)
-          → All HasTerm (parts it.ty)
-      by_head (Head.Function _ _) same _ =
-          inside it.ty _ (omega only (rw is at can.kinded.types.ty)) same
-      by_head _ _ never = absurd (cc only never)
+  pub family_is_counted : (id : ℕ)
+      → Contains it.parts (Part.Family id)
+      → IsTrait cx.items.now id × IfSome (find cx.items.now id) (IsCounted cx)
+  family_is_counted id listed =
+      let world = world_by cx in
+      let view = can.can.view in
+      let (seen, its, part) = listed_family id listed in
+      let family = seen.item in
+      let reaches = (kinded _ _ _ view id family seen.found seen.seen).1 in
+      let (is_trait, same) = is_trait_item _ _ _ view id seen in
+      let (_, (extends, more, _)) = rw seen.found at part in
+      let is_asked : (parameter : Parameter)
+          → IsParameter world family.table family.generics parameter
+          → HasAny family.table (bound_of parameter)
+            × IfSome (asked_by family.table parameter) (IsTraitItem cx) =
+        λ parameter.
+          elim parameter
+            as (λ one.
+              IsParameter world family.table family.generics one
+              → HasAny family.table (bound_of one)
+                × IfSome (asked_by family.table one) (IsTraitItem cx)) [
+                  | Parameter.Witness bound ↦ λ is.
+                      let (trait, shows, _) =
+                        IsSomeAnd-value (trait_in family.table bound) _ is.1 in
+                      (omega only is.0,
+                        rw shows (
+                          is_trait_item _ _ _ view trait (
+                            bound_is_seen _ _ _ family.table family.generics its.scope reaches.table
+                              bound trait shows)))
+                  | _ ↦ λ _. (omega only, tt)
+                ] in
+      (is_trait,
+        rw (sym same ∙ seen.found)
+          (λ index other inside. is_asked _ (its.scope.parameters index other inside),
+            omega only (extends.inherited, more)))
 
-  pub value_has_term : (binding : Ty) (head : Head)
-      → Has item.table binding
-      → (node_at item.table binding).head ≡ head
-      → IsTrue (is_binding head)
-      → All HasTerm (parts binding)
-  value_has_term ty (Head.Binding _) has is _ = inside ty _ has is
-  value_has_term _ _ _ _ never = absurd (cc only never)
+  -- So `has_table` and `is_marker` split the witnesses alike.
+  pub witness_names_trait : (bound : Ty)
+      → Contains item.generics.parameters (Parameter.Witness bound)
+      → IsSome (trait_in item.table bound)
+  witness_names_trait bound listed =
+      let is =
+        All-Contains (IsParameter (world_by cx) item.table item.generics) _ _
+          can.kinded.scope.parameters listed in
+      let (_, same, _) = IsSomeAnd-value (trait_in item.table bound) _ is.1 in rw same
 
-  by_bound : (bound : Ty) (head : Head) (trait : ℕ)
-      → Has item.table bound
-      → (node_at item.table bound).head ≡ head
-      → bound_trait head ≡ Some trait
-      → let count = inherited_by (world_by cx) trait in
-        All HasTerm (cond (eqb count 0) (parts bound) (take count (parts bound)))
-  by_bound ty (Head.Bound _ _ id) trait has is same =
-      rw (← same_some {a = id} {b = trait} same) (inside ty _ has is)
-  by_bound _ _ _ _ _ never = absurd (cc only never)
-
-  pub arguments_have_terms : (bound : Ty) (trait : ℕ)
-      → Has item.table bound
-      → trait_in item.table bound ≡ Some trait
-      → inherited_by (world_by cx) trait ≡ 0
-      → All HasTerm (parts bound)
-  arguments_have_terms bound trait has same plain =
-      rw plain at (by_bound bound _ trait has refl same)
-
-  inherited_has_term : (bound argument : Ty) (trait index : ℕ)
-      → Has item.table bound
-      → trait_in item.table bound ≡ Some trait
-      → get_elem? (parts bound) index ≡ Some argument
-      → index ≤ inherited_by (world_by cx) trait - 1
-      → HasTerm argument
-  inherited_has_term bound argument trait index has same found early =
-      let count = inherited_by (world_by cx) trait in
-      let each = by_bound bound _ trait has refl same in
-      elim (test_of (eqb count 0)) [
-        | inl plain ↦ All-found HasTerm (parts bound) index argument (rw plain at each) found
-        | inr other ↦
-            let some : index < count = grind_qf only (other, early) in
-            All-found HasTerm (take count (parts bound)) index argument (rw other at each)
-              (at_take (parts bound) count index some ∙ found)
+  pub plain_unless_listed :
+      ¬ IsSomeAnd
+        (world_by cx item.path.id)
+        (λ its. (0 < its.generics.inherited) × IsListedFamily (world_by cx) its)
+      → item.generics.inherited ≡ 0
+  plain_unless_listed unlisted =
+      let (_, _, _, listed, _, _, _) =
+        subst (HasItsParts (world_by cx) item) kind can.kinded.parts in
+      elim (below_or_beyond 0 item.generics.inherited) [
+        | inl inherits ↦ absurd (unlisted (rw can.listed (inherits, listed inherits)))
+        | inr none ↦ omega only none
       ]
 
-  pub written_has_term : (header ty : Ty) (trait : ℕ)
-      → Has item.table header
-      → trait_in item.table header ≡ Some trait
-      → IsWrittenIn item.table header ty
-      → IsValueOf cx item ty
-  written_has_term header ty trait has same (there, inl first) =
-      (there, inherited_has_term header ty trait 0 has same first (omega only))
-  written_has_term _ ty _ _ _ (there, inr (part, has, binds, listed)) =
-      (there, All-Contains HasTerm _ ty (value_has_term part _ has refl binds) listed)
+  -- A family has none of its own, so no `Apply` is of its witness.
+  pub family_has_no_family :
+      0 < item.generics.inherited → (id : ℕ) → ¬ Contains it.parts (Part.Family id)
+  family_has_no_family inherits id listed =
+      let (seen, its, part) = listed_family id listed in
+      let (count, asks, _, _, _, _, _) =
+        subst (HasItsParts (world_by cx) item) kind can.kinded.parts in
+      let (_, (extends, more, _)) = rw seen.found at part in
+      let last = parameter_count item - 1 in
+      let plain =
+        its.plain last item.path.id (omega only (count, more))
+          (extends.asked last (omega only count) ∙ asks) in
+      omega only (inherits, (rw can.listed at plain).1)
 
-mod _ (cx : Context) (item : Header) (it : Impl) (header : Ty) (trait : ℕ)
-    (is : IsImplOf cx item it header trait) where
-  implements : Implements (world_by cx) item header
-  implements =
-      subst (HasItsParts (world_by cx) item) is.kind is.declares.kinded.parts header is.implements
+mod _ (family marker plain : Type 0) where
+  as_family :
+      (count : ℕ) (is : Bool) → 0 < count → family → ByForm (ltb 0 count) is family marker plain
+  as_family zero _ never _ = absurd omega
+  as_family (suc count) _ some holds = rw (ltb_of_lt 0 (suc count) some) holds
 
-  pub has_header : Has item.table header
-  has_header = omega only (rw (is.kind, is.implements) at is.declares.kinded.types.header)
+  as_other : (count : ℕ) (is : Bool)
+      → count ≡ 0
+      → (is ≡ true → marker)
+      → (is ≡ false → plain)
+      → ByForm (ltb 0 count) is family marker plain
+  as_other _ true none holds _ = rw none (holds refl)
+  as_other _ false none _ holds = rw none (holds refl)
 
-  pub of_trait_item : IsTraitItem cx trait
-  of_trait_item =
-      let can = is.declares.can in
-      is_trait_item _ _ _ can.view trait
-        (bound_is_seen _ _ _ item.table item.generics can.scope can.names header trait is.shows)
+mod _ (items : Items) (local : List Header) (item : Header) (it : Trait) where
+  abbrev known : Known
+  known = known_of items local
 
-  pub trait_is_kinded : (of : Header) → world_by cx trait ≡ Some of → IsKindedItem (world_by cx) of
-  trait_is_kinded of found =
-      let can = is.declares.can in
-      let seen =
-        bound_is_seen _ _ _ item.table item.generics can.scope can.names header trait is.shows in
-      (kinded _ _ _ can.view trait of found seen.seen).0
+  abbrev last : ℕ
+  last = parameter_count item - 1
 
-  pub bound_of_part_is_trait : (of : Header) (bound : Ty)
-      → world_by cx trait ≡ Some of
-      → IfSome (trait_in of.table bound) (IsTrait cx.items.now)
-  bound_of_part_is_trait of bound found = by_trait _ refl
-    where
-      by_trait :
-          (shown : Option ℕ) → trait_in of.table bound ≡ shown → IfSome shown (IsTrait cx.items.now)
-      by_trait None _ = tt
-      by_trait (Some inner) same =
-          let can = is.declares.can in
-          let seen =
-            bound_is_seen _ _ _ item.table item.generics can.scope can.names header trait
-              is.shows in
-          let (its, follows) = kinded _ _ _ can.view trait of found seen.seen in
-          (is_trait_item _ _ _ can.view inner
-            (bound_is_seen _ _ _ of.table of.generics its.scope follows.table bound inner same)).0
+  as_some : (header : code-Header) (found : Option Check.Trait)
+      → IsSomeAnd found (λ its. typing_of header ≡ of_trait its)
+      → IsSomeAnd found λ its. Some (typing_of header) ≡ Some (of_trait its)
+  as_some _ (Some _) is = ap Some is
+  as_some _ None never = never
 
-  pub is_no_family : (of : Header)
-      → world_by cx trait ≡ Some of
-      → sort_of of.kind ≡ Sort.Trait
-      → ¬ ((0 < of.generics.inherited) × IsListedFamily (world_by cx) of)
-      → inherited_by (world_by cx) trait ≡ 0
-  is_no_family of found sort never =
-      let listed = family_is_listed _ of of.kind sort (trait_is_kinded of found).parts in
-      rw found (elim (below_or_beyond 0 of.generics.inherited) [
-        | inl some ↦ absurd (never (some, listed some))
-        | inr none ↦ omega only none
-      ])
+  mod _ (inherits : 0 < item.generics.inherited) where
+    pub gives_family : (header : code-Header)
+        → HasSeats known item last
+        → ((spare : ℕ)
+            → IsSomeAnd
+                (family_trait (find items) known spare item it)
+                λ its. typing_of header ≡ of_trait its)
+        → GivesTraitTyping items local item it (Some header)
+    gives_family header has is =
+        as_family _ _ _ _ _ inherits (has, λ spare. as_some header _ (is spare))
 
-  pub keeps_constant : (of : Header) (its : Trait)
-      → world_by cx trait ≡ Some of
-      → of.kind ≡ ItemKind.Trait its
-      → (declared : ℕ) → Contains its.constants declared
-      → CanKeep cx item declared
-  keeps_constant of its found kind declared listed =
-      let world = world_by cx in
-      let (_, _, _, _, _, _, constants) =
-        subst (HasItsParts world of) kind (trait_is_kinded of found).parts in
-      let (constant, there, _) = IsSomeAnd-value (world declared) _ (
-        All-Contains (λ id. IsSomeAnd (world id) (Extends world of)) _ declared constants listed) in
-      rw there (
-        if_found (world (child_id item.path.id (name_of constant))) λ member is_member.
-          is.declares.settled.constants trait declared of constant member
-            (rw (is.declares.listed, is.kind, is.implements) is.shows) found (rw kind listed) there
-            is_member)
+    pub refuses_family : (error : Error)
+        → LacksSeats known item last error
+        → RefusesTraitTyping items local item it error
+    refuses_family _ lacks = as_family _ _ _ _ _ inherits lacks
 
-  -- `Self` comes first.
-  pub starts_with_type : (other : Ty)
-      → (0 < length (node_at item.table header).children)
-        × (is_binding
-              (node_at item.table (get_or (node_at item.table header).children 0 other)).head
-            ≡ false)
-  starts_with_type other =
-      let (of, found, (sort, (_, arguments, plain, _))) =
-        IsSomeAnd-value (world_by cx trait) _ (rw is.shows at implements.bound) in
-      let some = trait_has_self _ of of.kind sort (trait_is_kinded of found).parts in
-      let parts = (node_at item.table header).children in
-      let given = parameter_count of - 1 - 0 in
-      let first : 0 < length (take given parts) = omega only (arguments.count, some) in
-      (omega only (first, length-take given parts),
-        rw (← get_or-take given parts 0 other (omega only some)) (plain 0 other first))
+  mod _ (plain : item.generics.inherited ≡ 0) where
+    pub refuses_for_terms : (error : Error)
+        → LacksTerms known item (whole_table known item) error
+        → RefusesTraitTyping items local item it error
+    refuses_for_terms _ lacks = as_other _ _ _ _ _ plain (λ _. lacks) λ _. inl lacks
 
-  pub outer_has_term : (family : Header) (arguments : List Ty) (other : Ty)
-      → world_by cx trait ≡ Some family
-      → Some arguments ≡ arguments_of family item
-      → 0 < length arguments
-      → HasTermIn cx item.table item.generics (get_or arguments 0 other)
-  outer_has_term family arguments other found same some =
-      let terms = (node_at item.table header).children in
-      let start = family.generics.inherited - 1 in
-      let range = slice terms start (parameter_count family - 1) in
-      let is_range : arguments ≡ range = grind_qf only (rw (is.kind, is.implements) at same) in
-      let count = parameter_count family - 1 - start in
-      let taken = length-take count (drop start terms) in
-      let dropped = length-drop start terms in
-      let filled : 0 < length range = rw is_range at some in
-      let first : get_elem? terms start ≡ Some (get_or range 0 other) =
-        rw (get_or-take count (drop start terms) 0 other (omega only (filled, taken)),
-            get_or-drop start terms 0 other, add_zero start)
-          (get_elem?-eq-get_or terms other {n = start} (omega only (filled, taken, dropped))) in
-      rw is_range (
-        inherited_has_term cx item is.declares header _ trait start has_header is.shows first
-          (rw found (omega only)))
+    pub gives_marker :
+        it.is_marker ≡ true
+        → HasTerms known item (whole_table known item)
+        → GivesTraitTyping items local item it None
+    gives_marker marker has =
+        as_other _ _ _ _ _ plain (λ _. (has, refl)) λ other. absurd (cc only (marker, other))
 
-  pub witness_has_term : (of : Header) (index : ℕ) (bound witness : Ty)
-      → world_by cx trait ≡ Some of
-      → get_elem? (parts_of of.kind) index ≡ Some (Part.Witness bound)
-      → HasTable cx of.table bound
-      → Contains it.witnesses (index, witness)
-      → Has item.table witness × HasTermIn cx item.table item.generics witness
-  witness_has_term of index bound witness found part table listed =
-      let (wanted, asks, plain) = IsSomeAnd-value (trait_in of.table bound) _ table in
-      let world = world_by cx in
-      let pair : ℕ × Ty = (index, witness) in
-      let (shown, is_part, same) = IsSomeAnd-value (part_shows world trait index) _ (
-        All-Contains
-          (λ (row : ℕ × Ty).
-            IsSomeAnd (part_shows world trait row.0)
-              λ its. shows world item.table item.generics row.1 ≡ Some its)
-          _ pair (implements.witnesses trait is.shows) (rw is.kind listed)) in
-      let equal : shown ≡ wanted = cc only (asks, rw (found, part) at is_part) in
-      (All-Contains (λ (row : ℕ × Ty). Has item.table row.1) _ pair
-          is.declares.kinded.types.witnesses (rw is.kind listed),
-        rw (same, equal) plain)
+    mod _ (other : it.is_marker ≡ false) where
+      pub gives_plain : (header : code-Header)
+          → HasTerms known item (whole_table known item)
+          → All
+              (λ id. IsSomeAnd (world_of items local id) λ method. HasSeats known method last)
+              it.methods
+          → ((spare : ℕ)
+              → IsSomeAnd
+                  (plain_trait (find items) known spare (world_of items local) item it)
+                  λ its. typing_of header ≡ of_trait its)
+          → GivesTraitTyping items local item it (Some header)
+      gives_plain header has methods is =
+          as_other _ _ _ _ _ plain (λ marker. absurd (cc only (marker, other)))
+            λ _. (has, methods, λ spare. as_some header _ (is spare))
+
+      pub refuses_plain : (error : Error)
+          → LacksSeats known item last error
+            ⊎ Any
+                (λ id.
+                  IsSomeAnd (world_of items local id) λ method. LacksSeats known method last error)
+                it.methods
+          → RefusesTraitTyping items local item it error
+      refuses_plain error (inl own) = refuses_for_terms error (lacks_terms_too known item error own)
+      refuses_plain _ (inr method) =
+          as_other _ _ _ _ _ plain (λ marker. absurd (cc only (marker, other))) λ _. inr method

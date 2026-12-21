@@ -3,249 +3,384 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Idempotent complete categories
+-- # Biproducts in the idempotent completion of a preadditive category
 --
--- In this file, we define the notion of idempotent complete categories
--- (also known as Karoubian categories, or pseudoabelian in the case of
--- preadditive categories).
+-- In this file, we show that if `C` is an additive category (i.e. is preadditive and has finite
+-- biproducts), then `Idempotents.Karoubi 𝒞` is also an additive category.
 --
--- ## Main definitions
---
--- - `IsIdempotentComplete C` expresses that `C` is idempotent complete, i.e.
---   all idempotents in `C` split. Other characterizations of idempotent completeness are given
---   by `Idempotents.IsIdempotentComplete-iff_HasEqualizer_of_id-and_idempotent` and
---   `Idempotents.IsIdempotentComplete-iff_idempotents_have_kernels`.
--- - `Idempotents.is_idempotent_complete_of_abelian` expresses that abelian categories are
---   idempotent complete.
--- - `Idempotents.IsIdempotentComplete-iff_of_Equivalence` expresses that if two categories `C` and
---   `D` are equivalent, then `C` is idempotent complete iff `D` is.
--- - `Idempotents.IsIdempotentComplete-iff_opposite` expresses that `C ᵒᵖ` is idempotent complete
---   iff `C` is.
---
--- ## References
--- * [Stacks: Karoubian categories] https://stacks.math.columbia.edu/tag/09SF
+-- We also obtain that for all `P : Idempotents.Karoubi 𝒞` where `C` is a preadditive category `C`,
+-- there is a canonical isomorphism
+-- `P ⊞⟨ 𝒞 ⟩ Idempotents.Karoubi.complement P ≅ (Idempotents.to_karoubi 𝒞).obj P.X` in the category
+-- Karoubi C where `Idempotents.Karoubi.complement P` is the formal direct factor of `P.X`
+-- corresponding to the idempotent endomorphism `𝟙ᶜ P.X - P.p`.
 
-from mathlib.Algebra.Group.Basic use sub-sub_cancel, sub-zero
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ₀
-from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-to_preadditive
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Equivalence.Equivalence
-use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasEqualizer, HasEqualizer-mere, WalkingParallelPair-coded, equalizer, equalizer-condition,
-    equalizer-hom_ext, equalizer-lift, equalizer-lift-ι, equalizer-ι,
-    walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernel
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.CategoryTheory.Idempotents.Karoubi use
+    Idempotents-Karoubi-Hom-coded, Idempotents-Karoubi-category, Idempotents-Karoubi-coded,
+    Idempotents-Karoubi-preadditive, Idempotents-add_comm_group_hom, Karoubiᶜ
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+    HasBinaryBiproduct, biprod-desc, biprod-hom_ext', biprod-inl, biprod-inl-desc_assoc, biprod-inr,
+    biprod-inr-desc_assoc, biprod-lift, ◌⊞⟨◌⟩◌
+from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
+    Bicone, HasBiproductsOfShape-has_biproduct, HasFiniteBiproducts, biproduct-bicone,
+    biproduct-bicone-π, biproduct-hom_ext, biproduct-map, biproduct-map-π, biproduct-map-π_assoc,
+    biproduct-ι, biproduct-ι-map, biproduct-ι-map_assoc, biproduct-ι-π-ne_assoc, biproduct-π,
+    has_biproducts_of_shape_finite, ⨁ᶜ⟨◌⟩
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.Bicone
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.HasBiproductsOfShape
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.HasFiniteBiproducts
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.Instances.Parts.Algebra use add_groups, basics
+from mathlib.CategoryTheory.Preadditive.Biproducts use
+    biprod-lift-desc, biprod-lift-eq, biproduct-map-eq
+use mathlib.CategoryTheory.Preadditive.Biproducts.HasBinaryBiproduct
+use mathlib.CategoryTheory.Preadditive.Biproducts.HasBiproduct
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, SubNegMonoid-to_sub,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    add-eq_left, add-eq_right, add-sub_cancel, sub-zero, sub_self
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, by_prf, enc, in_all, in_and, in_eq, in_ex, in_refl, obtain, obtain₃,
-    out_eq, recode, subst, sym, witness₃, Ω, ∃₃, ∃₃ᵖ, -◌, ◌-◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+    Coded, El-encodes, ap, by_em, dec, in_eq, law, out_eq, path_j, refl, sym, Π_encodes, ⇑, ⇓,
+    ≡_encodes, ≡_mere, 𝟘, ◌-◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Fin-coded, Fin-fintype, Finite, Finite-of_fintype, dite-eq_left, dite-eq_right, diteᶜ
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-id,
-    CategoryStruct-to_quiver, Functor-category, Functor-coded, HasLimit-encodes, Preadditive,
-    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, op-comp,
-    op_op_equivalence, unop-comp, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅⟨◌⟩◌, ◌≌◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-use std.Logic.Iff
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id_assoc, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A category is idempotent complete iff all idempotent endomorphisms `p`
--- split as a composition `p ≡ e ≫ i` with `i ≫ e ≡ 𝟙ᶜ _`
-pub record IsIdempotentComplete {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
-  -- A category is idempotent complete iff all idempotent endomorphisms `p`
-  -- split as a composition `p ≡ e ≫ i` with `i ≫ e ≡ 𝟙ᶜ _`
-  pub idempotents_split' :
-      let instance i𝒞 = 𝒞 in
-      (X : C) (p : X ⟶⟨ 𝒞 ⟩ X)
-      → p ≫ p ≡ p
-      → El (∃₃ᵖ λ (Y : C) (i : Y ⟶⟨ 𝒞 ⟩ X) (e : X ⟶⟨ 𝒞 ⟩ Y). i ≫ e ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y ∧ᵖ e ≫ i ≡ᵖ p)
-
-abbrev pub IsIdempotentCompleteᵖ {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
-IsIdempotentCompleteᵖ 𝒞 = ⟪ IsIdempotentComplete 𝒞 ⟫
-
-pub mod IsIdempotentComplete where
-  instance abbrev pub encodes {ℓ κ} :
-      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Enc (IsIdempotentComplete 𝒞)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (IsIdempotentComplete 𝒞)
-  mere = Root.mere λ x _ _. x
-
-  pub mk {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
-      (idempotents_split : (X : C) (p : X ⟶⟨ 𝒞 ⟩ X)
-        → p ≫ p ≡ p
-        → El (∃₃ᵖ λ (Y : C) (i : Y ⟶⟨ 𝒞 ⟩ X) (e : X ⟶⟨ 𝒞 ⟩ Y). i ≫ e ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y ∧ᵖ e ≫ i ≡ᵖ p))
-      → IsIdempotentComplete 𝒞
-  mk idempotents_split = record { idempotents_split' = idempotents_split }
-
-  pub intro {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (idempotents_split : (X : C) (p : X ⟶⟨ 𝒞 ⟩ X)
-        → p ≫ p ≡ p
-        → ∃₃ λ (Y : C) (i : Y ⟶⟨ 𝒞 ⟩ X) (e : X ⟶⟨ 𝒞 ⟩ Y). i ≫ e ≡ 𝟙⟨ 𝒞 ⟩ Y × e ≫ i ≡ p)
-      → IsIdempotentComplete 𝒞
-  intro idempotents_split = mk (recode idempotents_split)
-
-  pub idempotents_split {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : IsIdempotentComplete 𝒞⦄ (X : C)
-      (p : X ⟶⟨ 𝒞 ⟩ X)
-      → p ≫ p ≡ p
-      → ∃₃ λ (Y : C) (i : Y ⟶⟨ 𝒞 ⟩ X) (e : X ⟶⟨ 𝒞 ⟩ Y). i ≫ e ≡ 𝟙⟨ 𝒞 ⟩ Y × e ≫ i ≡ p
-  idempotents_split ⦃i⦄ = recode i.idempotents_split'
-
-pub from IsIdempotentComplete use
-    encodes as IsIdempotentComplete-encodes, mere as IsIdempotentComplete-mere
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, zero-comp, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 
 pub mod Idempotents where
-  -- A category is idempotent complete iff for all idempotent endomorphisms,
-  -- the equalizer of the identity and this idempotent exists.
-  pub IsIdempotentComplete-iff_HasEqualizer_of_id-and_idempotent {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      → IsIdempotentComplete 𝒞 ↔ ((X : C) (p : X ⟶⟨ 𝒞 ⟩ X) → p ≫ p ≡ p → HasEqualizer (𝟙⟨ 𝒞 ⟩ X) p)
-  IsIdempotentComplete-iff_HasEqualizer_of_id-and_idempotent C ⦃𝒞⦄ =
-      (λ i X p hp. obtain (IsIdempotentComplete.idempotents_split ⦃i = i⦄ X p hp) λ Y r.
-          obtain r λ i' r'. obtain r' λ e hs.
-            let h₁ = hs.0 in
-            let h₂ = hs.1 in
-            let w : i' ≫ 𝟙⟨ 𝒞 ⟩ X ≡ i' ≫ p =
-              rw (Category.comp-id, ← h₂, ← Category.assoc, h₁, Category.id-comp) in
-            record {
-              out = enc (HasLimit.mk' (Nonempty.intro (record {
-                cone = Fork.of_ι i' (in_eq w);
-                is_limit = Fork.IsLimit.mk' _ λ s. (Fork.ι s ≫ e,
-                    in_and (in_eq (rw (Category.assoc, h₂, ← Fork.condition s, Category.comp-id))) (
-                      in_all λ m.
-                        in_all
-                          λ hm. in_eq (rw (← out_eq hm, Category.assoc, h₁, Category.comp-id))));
-              })));
-            },
-        λ h. IsIdempotentComplete.intro λ X p hp.
-          let instance eqz = h X p hp in
-          let w : p ≫ 𝟙⟨ 𝒞 ⟩ X ≡ p ≫ p = Category.comp-id p ∙ sym hp in
-          ∣ (equalizer (𝟙⟨ 𝒞 ⟩ X) p,
-            ∣ (equalizer-ι (𝟙⟨ 𝒞 ⟩ X) p,
-              ∣ (equalizer-lift p (in_eq w),
-                (equalizer-hom_ext (
-                  Category.assoc _ _ _
-                  ∙ ap (λ x. equalizer-ι (𝟙⟨ 𝒞 ⟩ X) p ≫ x) (equalizer-lift-ι p (in_eq w))
-                  ∙ sym (equalizer-condition (𝟙⟨ 𝒞 ⟩ X) p)
-                  ∙ Category.comp-id _
-                  ∙ sym (Category.id-comp _)),
-                equalizer-lift-ι p (in_eq w))) ∣₁) ∣₁) ∣₁)
+  pub from mathlib.CategoryTheory.Idempotents.Basic.Idempotents use idem_of_id-sub_idem
+  pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents use Karoubi, to_karoubi
 
-  -- In a preadditive category, when `p : X ⟶ X` is idempotent,
-  -- then `𝟙ᶜ X - p` is also idempotent.
-  pub idem_of_id-sub_idem {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X : C}
-      (p : X ⟶⟨ 𝒞 ⟩ X) (hp : p ≫ p ≡ p)
-      → (𝟙⟨ 𝒞 ⟩ X - p) ≫ (𝟙⟨ 𝒞 ⟩ X - p) ≡ 𝟙⟨ 𝒞 ⟩ X - p
-  idem_of_id-sub_idem {C} {X} p hp = simp (Preadditive.sub-comp, Preadditive.comp-sub,
-      Category.comp-id {obj = C} {X = X} {Y = X}, Category.id-comp {obj = C} {X = X} {Y = X}, hp,
-      sub_self {G = mathlib.CategoryTheory.Category.Basic.◌⟶ˢ⟨◌⟩◌ X Category-to_category_struct X},
-      sub-zero {G = mathlib.CategoryTheory.Category.Basic.◌⟶ˢ⟨◌⟩◌ X Category-to_category_struct X})
+  pub mod Karoubi where
+    pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use
+        Hom, category, comp-f, decomp_id, decomp_id-i-f, decomp_id-p-f, decomp_id_assoc,
+        eq_to_hom-f, hom_ext, hom_ext_iff, id-f, idem, idem_assoc, sum-hom
+    unfoldable pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use
+        decomp_id_i, decomp_id_p
 
-  -- A preadditive category is pseudoabelian iff all idempotent endomorphisms have a kernel.
-  pub IsIdempotentComplete-iff_idempotents_have_kernels {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      → IsIdempotentComplete 𝒞 ↔ ((X : C) (p : X ⟶⟨ 𝒞 ⟩ X) → p ≫ p ≡ p → HasKernel p)
-  IsIdempotentComplete-iff_idempotents_have_kernels C ⦃𝒞⦄ =
-      Iff.trans (IsIdempotentComplete-iff_HasEqualizer_of_id-and_idempotent C)
-        (λ h X p hp. subst HasKernel (sub-sub_cancel (𝟙⟨ 𝒞 ⟩ X) p) (
-            Preadditive.HasKernel-of_HasEqualizer (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X - p)
-              ⦃equfg = h X (𝟙⟨ 𝒞 ⟩ X - p) (idem_of_id-sub_idem p hp)⦄),
-          λ h X p hp.
-            Preadditive.HasEqualizer-of_HasKernel (𝟙⟨ 𝒞 ⟩ X) p
-              ⦃kerfg = h X (𝟙⟨ 𝒞 ⟩ X - p) (idem_of_id-sub_idem p hp)⦄)
+pub mod Idempotents where
+  pub mod Karoubi where
+    pub mod Biproducts where
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+          ⦃fbC : HasFiniteBiproducts 𝒞⦄ {J : Type 0} ⦃cJ : Coded J⦄ ⦃finJ : Finite J⦄
+          (F : J → Karoubi 𝒞) where
+        pub bicone-idem :
+            biproduct-map (λ (j : J). (F j).p) ≫ biproduct-map (λ (j : J). (F j).p)
+            ≐ biproduct-map λ (j : J). (F j).p
+        bicone-idem = in_eq (
+            biproduct-hom_ext _ _
+              λ j. rw (Category.assoc, biproduct-map-π _ j, biproduct-map-π_assoc _ j, idem))
 
-  -- An abelian category is idempotent complete.
-  instance pub is_idempotent_complete_of_abelian {ℓ κ} :
-      (D : Type ℓ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄ ⦃abD : Abelian 𝒟⦄ → IsIdempotentComplete 𝒟
-  is_idempotent_complete_of_abelian D =
-      (IsIdempotentComplete-iff_idempotents_have_kernels D).1 λ X p _.
-        mathlib.CategoryTheory.Limits.Shapes.Kernels.HasKernels-has_limit
-          ⦃i = mathlib.CategoryTheory.Abelian.Basic.Abelian-has_kernels⦄ p
+        pub bicone-comm : (j : J)
+            → biproduct-map (λ (j : J). (F j).p)
+                ≫ (biproduct-map (λ (j : J). (F j).p) ≫ (biproduct-bicone 𝒞 λ (j : J). (F j).X).π j)
+                ≫ (F j).p
+              ≐ biproduct-map (λ (j : J). (F j).p) ≫ (biproduct-bicone 𝒞 λ (j : J). (F j).X).π j
+        bicone-comm j =
+            in_eq (simp (biproduct-map-π _, Category.assoc, idem, biproduct-map-π_assoc _))
 
-  pub split_imp_of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X X' : C} (φ : X ≅⟨ 𝒞 ⟩ X')
-      (p : X ⟶⟨ 𝒞 ⟩ X) (p' : X' ⟶⟨ 𝒞 ⟩ X') (hpp' : p ≫ φ.hom ≡ φ.hom ≫ p')
-      (h : ∃₃ λ (Y : C) (i : Y ⟶⟨ 𝒞 ⟩ X) (e : X ⟶⟨ 𝒞 ⟩ Y). i ≫ e ≡ 𝟙⟨ 𝒞 ⟩ Y × e ≫ i ≡ p)
-      → ∃₃ λ (Y' : C) (i' : Y' ⟶⟨ 𝒞 ⟩ X') (e' : X' ⟶⟨ 𝒞 ⟩ Y'). i' ≫ e' ≡ 𝟙⟨ 𝒞 ⟩ Y' × e' ≫ i' ≡ p'
-  split_imp_of_iso φ p p' hpp' h = obtain h λ Y h'. obtain h' λ i h''. obtain h'' λ e hh. ∣ (Y,
-      ∣ (i ≫ φ.hom,
-        ∣ (φ.inv ≫ e,
-          (rw (Category.assoc, ← Category.assoc φ.hom, Iso.hom-inv-id, Category.id-comp, hh.0),
-          rw (Category.assoc, ← Category.assoc e, hh.1, hpp', Iso.inv-hom-id_assoc))) ∣₁) ∣₁) ∣₁
+        pub bicone-ι_comm : (j : J)
+            → (F j).p
+                ≫ (biproduct-ι 𝒞 (λ j. (F j).X) j ≫ biproduct-map λ (j : J). (F j).p)
+                ≫ biproduct-map (λ (j : J). (F j).p)
+              ≐ biproduct-ι 𝒞 (λ j. (F j).X) j ≫ biproduct-map λ (j : J). (F j).p
+        bicone-ι_comm j = in_eq (
+            simp (biproduct-ι-map (λ j. (F j).p) j,
+              Category.assoc (F j).p (biproduct-ι 𝒞 (λ j. (F j).X) j)
+                (biproduct-map λ (j : J). (F j).p),
+              idem_assoc (F j) (biproduct-ι 𝒞 (λ j. (F j).X) j)))
 
-  pub split_iff_of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X X' : C} (φ : X ≅⟨ 𝒞 ⟩ X')
-      (p : X ⟶⟨ 𝒞 ⟩ X) (p' : X' ⟶⟨ 𝒞 ⟩ X') (hpp' : p ≫ φ.hom ≡ φ.hom ≫ p')
-      → ∃₃ (λ (Y : C) (i : Y ⟶⟨ 𝒞 ⟩ X) (e : X ⟶⟨ 𝒞 ⟩ Y). i ≫ e ≡ 𝟙⟨ 𝒞 ⟩ Y × e ≫ i ≡ p)
-        ↔ ∃₃ λ (Y' : C) (i' : Y' ⟶⟨ 𝒞 ⟩ X') (e' : X' ⟶⟨ 𝒞 ⟩ Y'). i' ≫ e' ≡ 𝟙⟨ 𝒞 ⟩ Y' × e' ≫ i' ≡ p'
-  split_iff_of_iso φ p p' hpp' = (split_imp_of_iso φ p p' hpp',
-      split_imp_of_iso (Iso.symm φ) p' p
-        let h : φ.inv ≫ p ≡ p' ≫ φ.inv = rw (← Category.comp-id p, ← Iso.hom-inv-id φ,
-            ← Category.assoc p, hpp', Category.assoc, Iso.inv-hom-id_assoc) in
-          sym h)
+        pub bicone-ι-π : (j j' : J)
+            → ⇑
+                  {F = F j ⟶⟨ Karoubiᶜ 𝒞 ⟩ record {
+                    X = ⨁ᶜ⟨ 𝒞 ⟩ λ (j : J). (F j).X;
+                    p = biproduct-map λ (j : J). (F j).p;
+                    idem' = bicone-idem;
+                  }}
+                  (record {
+                    f = biproduct-ι 𝒞 (λ j. (F j).X) j ≫ biproduct-map λ (j : J). (F j).p;
+                    comm' = bicone-ι_comm j;
+                  })
+                ≫ ⇑
+                    {F = record {
+                      X = ⨁ᶜ⟨ 𝒞 ⟩ λ (j : J). (F j).X;
+                      p = biproduct-map λ (j : J). (F j).p;
+                      idem' = bicone-idem;
+                    }
+                      ⟶⟨ Karoubiᶜ 𝒞 ⟩ F j'}
+                    (record {
+                      f =
+                          biproduct-map (λ (j : J). (F j).p)
+                          ≫ (biproduct-bicone 𝒞 λ (j : J). (F j).X).π j';
+                      comm' = bicone-comm j';
+                    })
+              ≐ diteᶜ (j ≡ᵖ j') (λ h. eq_to_hom ((Karoubiᶜ 𝒞) ˢᵗ) (in_eq (ap F (out_eq h)))) λ _. 𝟘
+        bicone-ι-π j j' = in_eq (
+            by_em (j ≡ j')
+              (λ h.
+                hom_ext_iff.1 (unfold CategoryStruct-comp in yes j' (dec (in_eq h)))
+                ∙ sym (
+                    dite-eq_left (in_eq h)
+                      {t = λ h. eq_to_hom (category ˢᵗ) (in_eq (ap F (out_eq h)))} {e = λ _. 𝟘}))
+              λ n.
+                hom_ext_iff.1 (unfold CategoryStruct-comp in no n)
+                ∙ sym (
+                    dite-eq_right (λ e. n (out_eq e))
+                      {t = λ h. eq_to_hom (category ˢᵗ) (in_eq (ap F (out_eq h)))} {e = λ _. 𝟘}))
+          where
+            base :
+                (biproduct-ι 𝒞 (λ i. (F i).X) j ≫ biproduct-map λ i. (F i).p)
+                  ≫ biproduct-map (λ i. (F i).p)
+                  ≫ biproduct-π 𝒞 (λ i. (F i).X) j
+                ≡ (F j).p ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ a. a.X) (ap F refl)))
+            base =
+                let e : eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ a. a.X) (ap F refl))) ≡ 𝟙⟨ 𝒞 ⟩ (F j).X =
+                  eq_to_hom_refl (F j).X (in_eq (ap (λ a. a.X) (ap F refl))) in
+                rw (Category.assoc, biproduct-map-π (λ i. (F i).p) j,
+                    biproduct-map-π_assoc (λ i. (F i).p) j,
+                    Bicone.ι-π_self_assoc (biproduct-bicone 𝒞 λ i. (F i).X) j, idem (F j), e,
+                    Category.comp-id)
+                  refl
 
-  pub Equivalence-is_idempotent_complete {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (ε : 𝒞 ≌ 𝒟) (h : IsIdempotentComplete 𝒞)
-      → IsIdempotentComplete 𝒟
-  Equivalence-is_idempotent_complete ε h = IsIdempotentComplete.mk λ X' p hp.
-      let φ = Iso.app (Iso.symm ε.counit_iso) X' in
-      enc (
-        (split_iff_of_iso φ p (φ.inv ≫ p ≫ φ.hom)
-            (rw (← Category.assoc φ.hom φ.inv, Iso.hom-inv-id φ, Category.id-comp))).1
-          (obtain₃
-            (IsIdempotentComplete.idempotents_split ⦃i = h⦄ (ε.inverse.obj X') (ε.inverse $₁ p)
-              (rw (← Functor.map-comp, hp)))
-            λ Y i e (h₁, h₂).
-              witness₃ (ε.functor.obj Y) (ε.functor $₁ i) (ε.functor $₁ e)
-                (rw (← Functor.map-comp ε.functor i e, h₁) (Functor.map-id ε.functor Y),
-                  simp (← Functor.map-comp, h₂, Equivalence.fun-inv-map))))
+            yes : (k : J) (e : j ≡ k)
+                → (biproduct-ι 𝒞 (λ i. (F i).X) j ≫ biproduct-map λ i. (F i).p)
+                    ≫ biproduct-map (λ i. (F i).p)
+                    ≫ biproduct-π 𝒞 (λ i. (F i).X) k
+                  ≡ (⇓ (eq_to_hom (category ˢᵗ) (in_eq (ap F e)))).f
+            yes k e = rw (eq_to_hom-f (in_eq (ap F e))) (
+                path_j
+                  (λ k e.
+                    (biproduct-ι 𝒞 (λ i. (F i).X) j ≫ biproduct-map λ i. (F i).p)
+                      ≫ biproduct-map (λ i. (F i).p)
+                      ≫ biproduct-π 𝒞 (λ i. (F i).X) k
+                    ≡ (F j).p ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ a. a.X) (ap F e))))
+                  base e)
 
-  -- If `C` and `D` are equivalent categories, then `C` is idempotent complete iff `D` is.
-  pub IsIdempotentComplete-iff_of_Equivalence {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (ε : 𝒞 ≌ 𝒟)
-      → IsIdempotentComplete 𝒞 ↔ IsIdempotentComplete 𝒟
-  IsIdempotentComplete-iff_of_Equivalence ε = (Equivalence-is_idempotent_complete ε,
-      Equivalence-is_idempotent_complete (Equivalence.symm ε))
+            no :
+                j ≢ j'
+                → (biproduct-ι 𝒞 (λ i. (F i).X) j ≫ biproduct-map λ i. (F i).p)
+                    ≫ biproduct-map (λ i. (F i).p)
+                    ≫ biproduct-π 𝒞 (λ i. (F i).X) j'
+                  ≡ (⇓ (𝟘 {α = F j ⟶⟨ category ⟩ F j'})).f
+            no n =
+                rw (Category.assoc, biproduct-map-π (λ i. (F i).p) j',
+                    biproduct-map-π_assoc (λ i. (F i).p) j',
+                    biproduct-ι-π-ne_assoc (λ i. (F i).X) n, zero-comp)
+                  refl
 
-  pub IsIdempotentComplete-of_IsIdempotentComplete-opposite {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (h : IsIdempotentComplete (𝒞 ᵒᵖᶜ))
-      → IsIdempotentComplete 𝒞
-  unfolding CategoryStruct-id
-  IsIdempotentComplete-of_IsIdempotentComplete-opposite h = IsIdempotentComplete.mk λ X p hp.
-      obtain₃ (IsIdempotentComplete.idempotents_split ⦃i = h⦄ (X ᵒᵖ₀) (p ᵒᵖ₁) (rw (← op-comp, hp)))
-        λ Y i e (h₁, h₂). in_ex Y.unop (
-          in_ex (e ᵘⁿᵒᵖ₁) (
-            in_ex (i ᵘⁿᵒᵖ₁)
-              (in_and (simp (← unop-comp, h₁) in_refl) (simp (← unop-comp, h₂) in_refl))))
+      -- The `Bicone` used in order to obtain the existence of the biproduct of a functor
+      -- `𝒥 ⥤ Karoubi C` when the category `C` is additive.
+      abbrev pub bicone {ℓ κ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+          ⦃fbC : HasFiniteBiproducts 𝒞⦄ {J : Type 0} ⦃cJ : Coded J⦄ ⦃finJ : Finite J⦄
+          (F : J → Karoubi 𝒞)
+          → Bicone (Karoubiᶜ 𝒞) F
+      bicone ⦃𝒞⦄ {J} F = record {
+        pt = P;
+        π = λ j. ⇑ (pi j);
+        ι = λ j. ⇑ (io j);
+        ι_π' = bicone-ι-π F;
+      }
+        where
+          ne : {j j' : J}
+              → j ≢ j'
+              → biproduct-ι 𝒞 (λ k. (F k).X) j
+                  ≫ biproduct-map (λ k. (F k).p)
+                  ≫ biproduct-map (λ k. (F k).p)
+                  ≫ biproduct-π 𝒞 (λ k. (F k).X) j'
+                ≡ 𝟘
+          ne n = rw (biproduct-map-π λ k. (F k).p, biproduct-map-π_assoc λ k. (F k).p,
+              biproduct-ι-π-ne_assoc (λ k. (F k).X) n, zero-comp)
 
-  pub IsIdempotentComplete-iff_opposite {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      → IsIdempotentComplete (𝒞 ᵒᵖᶜ) ↔ IsIdempotentComplete 𝒞
-  IsIdempotentComplete-iff_opposite ⦃𝒞⦄ = (IsIdempotentComplete-of_IsIdempotentComplete-opposite,
-      λ h.
-        IsIdempotentComplete-of_IsIdempotentComplete-opposite
-          ((IsIdempotentComplete-iff_of_Equivalence (op_op_equivalence 𝒞)).1 h))
+          P : Karoubi 𝒞
+          P = record {
+            X = ⨁ᶜ⟨ 𝒞 ⟩ λ (j : J). (F j).X;
+            p = biproduct-map λ (j : J). (F j).p;
+            idem' = in_eq (
+                biproduct-hom_ext _ _ λ j.
+                  simp Category.assoc (simp (biproduct-map-π, biproduct-map-π_assoc, idem) refl));
+          }
 
-  instance pub is_idempotent_complete_opposite {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃icC : IsIdempotentComplete 𝒞⦄
-      → IsIdempotentComplete (𝒞 ᵒᵖᶜ)
-  is_idempotent_complete_opposite ⦃icC⦄ = IsIdempotentComplete-iff_opposite.1 icC
+          pi : (j : J) → Hom P (F j)
+          pi j = record {
+            f = biproduct-map (λ (j : J). (F j).p) ≫ (biproduct-bicone 𝒞 λ (j : J). (F j).X).π j;
+            comm' = in_eq (
+                rw biproduct-bicone-π
+                  (simp Category.assoc (simp (biproduct-map-π, biproduct-map-π_assoc, idem) refl)));
+          }
 
-pub from Idempotents use
-    is_idempotent_complete_of_abelian as Idempotents-is_idempotent_complete_of_abelian,
-    is_idempotent_complete_opposite as Idempotents-is_idempotent_complete_opposite
+          io : (j : J) → Hom (F j) P
+          io j = record {
+            f = biproduct-ι 𝒞 (λ j. (F j).X) j ≫ biproduct-map λ (j : J). (F j).p;
+            comm' = in_eq (
+                simp Category.assoc
+                  (simp (biproduct-ι-map, biproduct-ι-map_assoc, idem_assoc) refl));
+          }
+
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+          ⦃fbC : HasFiniteBiproducts 𝒞⦄ {J : Type 0} ⦃cJ : Coded J⦄ ⦃finJ : Finite J⦄
+          (F : J → Karoubi 𝒞) where
+        pub bicone-pt-p : (bicone F).pt.p ≡ biproduct-map λ (j : J). (F j).p
+        bicone-pt-p = refl
+
+        pub bicone-pt-X : (bicone F).pt.X ≡ ⨁ᶜ⟨ 𝒞 ⟩ λ (j : J). (F j).X
+        bicone-pt-X = refl
+
+        pub bicone-ι-f : (j : J)
+            → (⇓ ((bicone F).ι j)).f
+              ≡ biproduct-ι 𝒞 (λ j. (F j).X) j ≫ biproduct-map λ (j : J). (F j).p
+        bicone-ι-f j = refl
+
+        pub bicone-π-f : (j : J)
+            → (⇓ ((bicone F).π j)).f
+              ≡ biproduct-map (λ (j : J). (F j).p) ≫ (biproduct-bicone 𝒞 λ (j : J). (F j).X).π j
+        bicone-π-f j = refl
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+      instance pub karoubi_has_finite_biproducts :
+          ⦃fbC : HasFiniteBiproducts 𝒞⦄ → HasFiniteBiproducts (Karoubiᶜ 𝒞)
+      karoubi_has_finite_biproducts = HasFiniteBiproducts.mk λ n. HasBiproductsOfShape.mk λ F.
+          HasBiproduct.of_total (Biproducts.bicone F) (
+            hom_ext _ _ (
+              sum-hom _ _
+              ∙ unfold CategoryStruct-id in
+                let bip = HasBiproductsOfShape-has_biproduct λ j. (F j).X in
+                simp (comp-f, biproduct-map-π ⦃bipg = bip⦄ _,
+                    biproduct-ι-map ⦃𝒞 = 𝒞⦄ ⦃bipf = bip⦄ _, Category.assoc, idem_assoc)
+                  (sym biproduct-map-eq)))
+
+      -- `complement P` is the formal direct factor of `P.X` given by the idempotent
+      -- endomorphism `𝟙ᶜ P.X - P.p`
+      abbrev pub complement : (P : Karoubi 𝒞) → Karoubi 𝒞
+      complement P = record {
+        X = P.X;
+        p = 𝟙⟨ 𝒞 ⟩ P.X - P.p;
+        idem' = unfold law in in_eq (idem_of_id-sub_idem P.p (idem P));
+      }
+
+      pub complement-X : (P : Karoubi 𝒞) → (complement P).X ≡ P.X
+      complement-X P = refl
+
+      pub complement-p : (P : Karoubi 𝒞) → (complement P).p ≡ 𝟙⟨ 𝒞 ⟩ P.X - P.p
+      complement-p P = refl
+
+      instance pub has_binary_biproduct_complement :
+          (P : Karoubi 𝒞) → HasBinaryBiproduct (Karoubiᶜ 𝒞) P (complement P)
+      unfolding CategoryStruct-comp CategoryStruct-id decomp_id_i decomp_id_p
+      has_binary_biproduct_complement P =
+          HasBinaryBiproduct.of_total
+            (record {
+              pt = (to_karoubi 𝒞).obj P.X;
+              fst = decomp_id_p P;
+              snd = decomp_id_p (complement P);
+              inl = decomp_id_i P;
+              inr = decomp_id_i (complement P);
+              inl_fst' = in_eq (sym (decomp_id P));
+              inl_snd' = in_eq (
+                  hom_ext _ _ (
+                    simp (idem, Preadditive.comp-sub, Category.comp-id,
+                        sub_self {G = P.X ⟶ˢ⟨ Category-to_category_struct ⟩ (complement P).X})
+                      refl));
+              inr_fst' = in_eq (
+                  hom_ext _ _ (
+                    simp (idem, Preadditive.sub-comp, Category.id-comp,
+                        sub_self {G = (complement P).X ⟶ˢ⟨ Category-to_category_struct ⟩ P.X})
+                      refl));
+              inr_snd' = in_eq (sym (decomp_id (complement P)));
+            })
+            (hom_ext _ _ (
+              simp (idem {C = C}, Preadditive.comp-sub, Preadditive.sub-comp,
+                  Category.comp-id {obj = C} {X = ((to_karoubi 𝒞).obj P.X).X}
+                    {Y = (complement P).X},
+                  Category.id-comp,
+                  sub_self
+                    {G = ◌⟶ˢ⟨◌⟩◌ ((to_karoubi 𝒞).obj P.X).X
+                      (Category-to_category_struct {ℓ, κ} {obj = C}) ((to_karoubi 𝒞).obj P.X).X},
+                  sub-zero {G = ((to_karoubi 𝒞).obj P.X).X ⟶⟨ 𝒞 ⟩ ((to_karoubi 𝒞).obj P.X).X},
+                  add-sub_cancel {G = ((to_karoubi 𝒞).obj P.X).X ⟶⟨ 𝒞 ⟩ ((to_karoubi 𝒞).obj P.X).X})
+                refl))
+
+      pub decomposition-hom-inv-id : (P : Karoubi 𝒞)
+          → biprod-desc (decomp_id_i P) (decomp_id_i (complement P))
+              ≫ biprod-lift (decomp_id_p P) (decomp_id_p (complement P))
+            ≐ 𝟙⟨ Karoubiᶜ 𝒞 ⟩ (P ⊞⟨ Karoubiᶜ 𝒞 ⟩ complement P)
+      unfolding decomp_id_i decomp_id_p
+      decomposition-hom-inv-id P =
+          let s = category ⦃𝒞 = 𝒞⦄ in
+          let Q = complement P in
+          in_eq (
+            biprod-hom_ext' _ _
+              (biprod-inl-desc_assoc _ _ _
+                ∙ ap (λ x. decomp_id_i P ≫ x) biprod-lift-eq
+                ∙ Preadditive.comp-add _ _ _ _ _ _
+                ∙ add-eq_left.1 (
+                    sym (Category.assoc _ _ _)
+                    ∙ eq-whisker
+                        (hom_ext _ 𝟘
+                          unfold CategoryStruct-comp in
+                            simp (Preadditive.comp-sub, Category.comp-id ⦃c_obj = cC⦄, idem,
+                              sub_self ⦃cG = Quiver.Hom-coded⦄))
+                        _
+                    ∙ zero-comp)
+                ∙ sym (decomp_id_assoc P (biprod-inl s))
+                ∙ sym (Category.comp-id _))
+              (biprod-inr-desc_assoc _ _ _
+                ∙ ap (λ x. decomp_id_i Q ≫ x) biprod-lift-eq
+                ∙ Preadditive.comp-add _ _ _ _ _ _
+                ∙ add-eq_right.1 (
+                    sym (Category.assoc _ _ _)
+                    ∙ eq-whisker
+                        (hom_ext _ 𝟘
+                          unfold CategoryStruct-comp in
+                            simp (Preadditive.sub-comp, Category.id-comp, idem,
+                              sub_self ⦃cG = Quiver.Hom-coded⦄))
+                        _
+                    ∙ zero-comp)
+                ∙ sym (decomp_id_assoc Q (biprod-inr s))
+                ∙ sym (Category.comp-id _)))
+
+      -- A formal direct factor `P : Karoubi C` of an object `P.X : C` in a preadditive category is
+      -- actually a direct factor of the image `(to_karoubi C).obj P.X` of `P.X` in the
+      -- category `Karoubi C`
+      unfoldable pub decomposition :
+          (P : Karoubi 𝒞) → P ⊞⟨ Karoubiᶜ 𝒞 ⟩ complement P ≅⟨ Karoubiᶜ 𝒞 ⟩ (to_karoubi 𝒞).obj P.X
+      decomposition P = record {
+        hom = biprod-desc (decomp_id_i P) (decomp_id_i (complement P));
+        inv = biprod-lift (decomp_id_p P) (decomp_id_p (complement P));
+        hom_inv_id' = decomposition-hom-inv-id P;
+        inv_hom_id' = in_eq (
+            biprod-lift-desc
+            ∙ hom_ext _ _ (
+                simp (comp-f {C = C}, decomp_id-p-f {C = C}, decomp_id-i-f {C = C}, complement-p,
+                    idem {C = C}, Preadditive.sub-comp {C = C}, Preadditive.comp-sub {C = C},
+                    Category.comp-id {obj = C}, Category.id-comp {obj = C},
+                    sub_self
+                      {G = ((to_karoubi 𝒞).obj P.X).X
+                        ⟶ˢ⟨ Category-to_category_struct ⟩ ((to_karoubi 𝒞).obj P.X).X},
+                    sub-zero {G = ((to_karoubi 𝒞).obj P.X).X ⟶⟨ 𝒞 ⟩ ((to_karoubi 𝒞).obj P.X).X},
+                    add-sub_cancel
+                      {G = ((to_karoubi 𝒞).obj P.X).X ⟶⟨ 𝒞 ⟩ ((to_karoubi 𝒞).obj P.X).X},
+                    id-f {C = C})
+                  refl));
+      }
+
+  from Karoubi use
+      karoubi_has_finite_biproducts as Karoubi-karoubi_has_finite_biproducts,
+      has_binary_biproduct_complement as Karoubi-has_binary_biproduct_complement
+
+pub from Idempotents.Karoubi use
+    karoubi_has_finite_biproducts as Idempotents-Karoubi-karoubi_has_finite_biproducts,
+    has_binary_biproduct_complement as Idempotents-Karoubi-has_binary_biproduct_complement

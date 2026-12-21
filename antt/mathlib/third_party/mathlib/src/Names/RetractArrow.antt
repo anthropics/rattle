@@ -1,42 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `RetractArrow`.
+-- What the library has under `Right`.
 
-pub from mathlib.CategoryTheory.Bicategory.RetractArrow.RetractArrow use
-    to_loc, to_loc-commi, to_loc-commr, to_loc-id₁, to_loc-id₂, to_loc-i₁, to_loc-i₂, to_loc-r₁,
-    to_loc-r₂
-pub from mathlib.CategoryTheory.LiftingProperties.Basic.RetractArrow use
-    left_lifting_property, right_lifting_property
-unfoldable pub from mathlib.CategoryTheory.MorphismProperty.RetractArgument.RetractArrow use
-    of_left_lifting_property, of_right_lifting_property
-pub from mathlib.CategoryTheory.Retract use RetractArrow
-pub from mathlib.CategoryTheory.Retract.RetractArrow use
-    coded, i_w, i_w_assoc, is_split_epi_left_r_arrow, is_split_epi_right_r_arrow,
-    is_split_mono_left_i_arrow, is_split_mono_right_i_arrow, left_i, left_r, map-i_left,
-    map-i_right, map-r_left, map-r_right, op-i, op-r, r_w, r_w_assoc, retract_left,
-    retract_left_assoc, retract_right, retract_right_assoc, right_i, right_r, unop-i, unop-r
-unfoldable pub from mathlib.CategoryTheory.Retract.RetractArrow use left, map, op, right, unop
+pub from mathlib.Algebra.Order.Group.Unbundled.Basic.Right use
+    inv-le-one_iff, inv-le_self, inv-lt-one_iff, inv-lt_self, neg-le_self, neg-lt_self, neg-neg_iff,
+    neg-pos_iff, neg_nonpos_iff, nonneg_neg_iff, one-le-inv_iff, one-lt-inv_iff, self_le-inv,
+    self_le-neg, self_lt-inv, self_lt-neg
+pub from mathlib.Algebra.Order.GroupWithZero.Basic.Right use
+    inv-pos, inv_nonneg, mul-lt-mul_of_nonneg, mul-pos, mul_nonneg, neg_of_mul-neg_left,
+    neg_of_mul-neg_right
+pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right use
+    add-lt-add, add-neg, add-neg', add-neg_of_neg_of_nonpos, add-neg_of_nonpos_of_neg, add-pos,
+    add-pos', add-pos_of_nonneg_of_pos, add-pos_of_pos_of_nonneg, add_nonneg, add_nonpos,
+    min-le-max_of_add-le-add, min-le-max_of_mul-le-mul, mul-le-one, mul-lt-mul, mul-lt-one,
+    mul-lt-one', mul-lt-one_of_le_of_lt, mul-lt-one_of_lt_of_le, one-le-mul, one-lt-mul,
+    one-lt-mul', one-lt-mul_of_le_of_lt, one-lt-mul_of_left, one-lt-mul_of_lt_of_le,
+    one-lt-mul_of_right, pos-add_of_left, pos-add_of_right
+pub from mathlib.Algebra.Order.Monoid.Unbundled.Pow.Right use
+    nsmul-neg, nsmul-neg_iff, nsmul_nonneg, nsmul_nonpos, one-le-pow_of_le, pow-le-one_of_le,
+    pow-lt-one_iff, pow-lt-one_of_lt
+pub from mathlib.Basic.Sign.Defs.Right use sign-neg
 
 -- ── rulesets
-pub ruleset unmarked = (mathlib.CategoryTheory.Retract.RetractArrow.is_split_epi_left_r_arrow,
-    mathlib.CategoryTheory.Retract.RetractArrow.is_split_epi_right_r_arrow,
-    mathlib.CategoryTheory.Retract.RetractArrow.is_split_mono_left_i_arrow,
-    mathlib.CategoryTheory.Retract.RetractArrow.is_split_mono_right_i_arrow)
-
-pub ruleset simps = (mathlib.CategoryTheory.Retract.RetractArrow.left_i,
-    mathlib.CategoryTheory.Retract.RetractArrow.left_r,
-    mathlib.CategoryTheory.Retract.RetractArrow.map-i_left,
-    mathlib.CategoryTheory.Retract.RetractArrow.map-i_right,
-    mathlib.CategoryTheory.Retract.RetractArrow.map-r_left,
-    mathlib.CategoryTheory.Retract.RetractArrow.map-r_right,
-    mathlib.CategoryTheory.Retract.RetractArrow.op-i,
-    mathlib.CategoryTheory.Retract.RetractArrow.op-r,
-    mathlib.CategoryTheory.Retract.RetractArrow.retract_left,
-    mathlib.CategoryTheory.Retract.RetractArrow.retract_left_assoc,
-    mathlib.CategoryTheory.Retract.RetractArrow.retract_right,
-    mathlib.CategoryTheory.Retract.RetractArrow.retract_right_assoc,
-    mathlib.CategoryTheory.Retract.RetractArrow.right_i,
-    mathlib.CategoryTheory.Retract.RetractArrow.right_r,
-    mathlib.CategoryTheory.Retract.RetractArrow.unop-i,
-    mathlib.CategoryTheory.Retract.RetractArrow.unop-r)
+pub ruleset simps = (mathlib.Algebra.Order.Group.Unbundled.Basic.Right.inv-le-one_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.inv-lt-one_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.neg-neg_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.neg-pos_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.neg_nonpos_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.nonneg_neg_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.one-le-inv_iff,
+    mathlib.Algebra.Order.Group.Unbundled.Basic.Right.one-lt-inv_iff)

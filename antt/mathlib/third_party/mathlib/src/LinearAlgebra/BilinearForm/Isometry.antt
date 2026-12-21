@@ -3,253 +3,286 @@
 -- Authors: Sahan Wijetunga
 -- Modified by Anthropic, 2026-12-13
 --
--- # Isometric linear maps
+-- # Isometric equivalences with respect to bilinear forms
 --
--- In this file, we define isometries of bilinear spaces as linear maps that respect the associated
--- bilinear forms.
+-- In this file, we define isometry equivalences of bilinear spaces as linear equivalences that
+-- respect the associated bilinear forms.
 --
 -- ## Main definitions
 --
--- * `LinearMap.BilinForm.Isometry`: linear maps which respect a given pair of bilinear forms
+-- * `LinearMap.BilinForm.IsometryEquiv`: linear equivalences which map between two different
+--   bilinear forms
+-- * `LinearMap.BilinForm.Equivalent`: propositional version of the above
 
+use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
 use mathlib.Algebra.Group.Hom.Defs.AddHom
 use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
-from mathlib.Instances.Parts.Data use basics, class_codes, linear_maps, modules, semirings
+from mathlib.Basic.FunLike.Equiv use EquivLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
+from mathlib.GroupTheory.GroupAction.Hom use map-smulₛₗ
+from mathlib.Instances.Parts.Ring use algebra_homs, basics, class_codes, modules, semirings
+from mathlib.LinearAlgebra.BilinearForm.Isometry use LinearMap-BilinForm-Isometry-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero, CommMonoid-to_monoid, CommSemiring,
-    CommSemiring-to_comm_monoid, LinearMapClass, Module, SMulZeroClass-to_smul,
-    Semiring-to_add_comm_monoid, map-zero, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ⟦◌⟧₂
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero,
+    CommMonoid-to_monoid, CommSemiring, CommSemiring-to_comm_monoid,
+    LinearEquiv-semilinear_equiv_class, LinearEquivClass, Module, SMulZeroClass-to_smul,
+    Semiring-to_add_comm_monoid, map-add, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ⟦◌⟧₂
 from mathlib.Prelude.Base use
-    Coded, CoeFun, Zero, ap, back, codes, enc, in_eq, in_refl, law, out_eq, recode, refl, 𝟘, ◌↔◌,
-    ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use FunLike, Injective, Subsingleton
+    Coded, CoeFun, El, Nonempty, Nonemptyᵖ, ap_proof, ap₂, codes, enc, fun_ext⁻, in_eq, in_refl,
+    out_eq, recode, refl, sym, Ω, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+
 pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      coded, fun_like, id, map-add, map-smul, map-smul', zero_apply
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul'
   pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use BilinForm
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compl₁₂, compl₂, flip, lcompₛₗ, mk₂'ₛₗ
+
+  pub mod BilinForm where
+    pub from mathlib.LinearAlgebra.BilinearForm.Isometry.LinearMap.BilinForm use Isometry
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Hom.LinearMap.BilinForm use comp
+
+mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use «elim»
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod LinearMap where
   pub mod BilinForm where
-    -- An isometry between two bilinear spaces `M₁, B₁` and `M₂, B₂` over a ring `R`,
-    -- is a linear map between `M₁` and `M₂` that commutes with the bilinear forms.
-    pub record Isometry {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄
+    -- An isometric equivalence between two bilinear spaces `M₁, B₁` and `M₂, B₂` over a ring `R`,
+    -- is a linear equivalence between `M₁` and `M₂` that commutes with the bilinear forms.
+    pub record IsometryEquiv {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄
         {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
         ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ (B₁ : BilinForm R M₁)
         (B₂ : BilinForm R M₂) : Type (κ ⊔ μ) where
-      pub to_linear_map : M₁ →ₗ⟨ R ⟩ M₂
-      pub open to_linear_map use *
-      -- The bilinear forms agree across the map.
+      pub to_linear_equiv : M₁ ≃ₗ⟨ R ⟩ M₂
+      pub open to_linear_equiv use *
       pub map_app'' :
-          (m m' : M₁) → ⟦ B₂ ⟧₂ (to_linear_map.to_fun m) (to_linear_map.to_fun m') ≐ ⟦ B₁ ⟧₂ m m'
+          (n m : M₁) → ⟦ B₂ ⟧₂ (to_linear_equiv.to_fun n) (to_linear_equiv.to_fun m) ≐ ⟦ B₁ ⟧₂ n m
 
-    pub mod Isometry where
+    pub mod IsometryEquiv where
       mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
           ⦃cM₂ : Coded M₂⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
           ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁}
           {B₂ : BilinForm R M₂} where
-        instance pub coded : Coded (Isometry B₁ B₂)
-        coded = hlevel (codes, LinearMap.coded)
+        instance pub coded : Coded (IsometryEquiv B₁ B₂)
+        coded = hlevel (codes, LinearEquiv.coded)
 
-        instance abbrev pub fun_like : FunLike (Isometry B₁ B₂) M₁ M₂
-        fun_like = record {
-          coe' = λ f. f.to_fun;
-          coe_injective' =
-              unfold law in
-              Injective.fold λ f g h.
-                let e : f.to_linear_map ≡ g.to_linear_map =
-                  Injective.unfold LinearMap.fun_like.coe_injective' f.to_linear_map g.to_linear_map
-                    h in
-                λ i. record { to_linear_map = e i; map_app'' = rw (back e i) f.map_app'' };
+        abbrev pub mk :
+            (to_linear_equiv : M₁ ≃ₗ⟨ R ⟩ M₂)
+            (map_app' : (n m : M₁)
+              → ⟦ B₂ ⟧₂ (to_linear_equiv.to_fun n) (to_linear_equiv.to_fun m) ≐ ⟦ B₁ ⟧₂ n m)
+            → IsometryEquiv B₁ B₂
+        mk to_linear_equiv map_app' = record {
+          to_linear_equiv = to_linear_equiv;
+          map_app'' = map_app';
         }
 
-        instance pub linear_map_class : LinearMapClass (Isometry B₁ B₂) R M₁ M₂
+        pub map-app' :
+            (e : IsometryEquiv B₁ B₂) (n m : M₁) → ⟦ B₂ ⟧₂ (e.to_fun n) (e.to_fun m) ≡ ⟦ B₁ ⟧₂ n m
+        map-app' e n m = out_eq (e.map_app'' n m)
+
+        instance abbrev pub equiv_like : EquivLike (IsometryEquiv B₁ B₂) M₁ M₂
+        equiv_like = record {
+          coe' = λ f. EquivLike.coe f.to_linear_equiv;
+          inv = λ f. EquivLike.coe (LinearEquiv.symm f.to_linear_equiv);
+          left_inv' = unfold DFunLike.coe in λ f. f.left_inv';
+          right_inv' = unfold DFunLike.coe in λ f. f.right_inv';
+          coe_injective'' =
+              unfold DFunLike.coe in
+              λ f g h _. in_eq (ap_proof mk (LinearEquiv.ext (fun_ext⁻ h)) f.map_app'');
+        }
+
+        instance pub linear_equiv_class : LinearEquivClass (IsometryEquiv B₁ B₂) R M₁ M₂
         unfolding DFunLike.coe
-        linear_map_class =
-            SemilinearMapClass.mk
-              ⦃to_add_hom_class = AddHomClass.mk λ f x y. in_eq (map-add f.to_linear_map x y)⦄
-              ⦃to_mul_action_semi_hom_class = MulActionSemiHomClass.mk
-                λ f c x. in_eq (map-smul f.to_linear_map c x)⦄
+        linear_equiv_class =
+            SemilinearEquivClass.mk
+              ⦃to_add_equiv_class = AddEquivClass.mk
+                ⦃to_add_hom_class = AddHomClass.mk λ f x y. in_eq (map-add f.to_linear_equiv x y)⦄⦄
+              λ f r x. in_eq (
+                map-smulₛₗ
+                  ⦃i = mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass-to_mul_action_semi_hom_class
+                    ⦃i = SemilinearEquivClass.semilinear_map_class _
+                      ⦃s = LinearEquiv.semilinear_equiv_class⦄⦄⦄
+                  f.to_linear_equiv r x)
 
-        pub to_linear_map-Injective : Injective λ (a : Isometry B₁ B₂). a.to_linear_map
-        unfolding DFunLike.coe
-        to_linear_map-Injective =
-            Injective.fold λ f g h. Injective.unfold DFunLike.coe-Injective f g (ap (λ k. ⟦ k ⟧) h)
+    from IsometryEquiv use
+        coded as IsometryEquiv-coded, equiv_like as IsometryEquiv-equiv_like,
+        linear_equiv_class as IsometryEquiv-linear_equiv_class
 
-        instance abbrev pub fun_like-coe : CoeFun (Isometry B₁ B₂)
-        fun_like-coe = record { Arrow = M₁ → M₂; fn = DFunLike.coe {β = λ _. M₂} }
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
+        ⦃cM₂ : Coded M₂⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+        ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ (B₁ : BilinForm R M₁)
+        (B₂ : BilinForm R M₂) where
+      unfoldable pub Equivalentᵖ : Ω
+      Equivalentᵖ = Nonemptyᵖ (IsometryEquiv B₁ B₂)
 
-        pub ext : {f g : Isometry B₁ B₂} (h : (x : M₁) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
-        ext {f} {g} h = DFunLike.ext f g h
+      -- Two bilinear forms over a ring `R` are equivalent
+      -- if there exists an isometric equivalence between them:
+      -- a linear equivalence that transforms one bilinear form into the other.
+      abbrev pub Equivalent : Type 0
+      Equivalent = El Equivalentᵖ
 
-        pub ext_iff : {f g : Isometry B₁ B₂} → f ≡ g ↔ ((x : M₁) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
-        ext_iff = (λ e x. ap (λ k. ⟦ k ⟧ x) e, ext)
-
-        pub map-app : (f : Isometry B₁ B₂) (m m' : M₁) → ⟦ B₂ ⟧₂ (⟦ f ⟧ m) (⟦ f ⟧ m') ≡ ⟦ B₁ ⟧₂ m m'
-        unfolding DFunLike.coe
-        map-app f m m' = out_eq (f.map_app'' m m')
-
-        pub coe-to_linear_map : (f : Isometry B₁ B₂) → ⟦ f.to_linear_map ⟧ ≡ ⟦ f ⟧
-        unfolding DFunLike.coe
-        coe-to_linear_map f = refl
-
-      pub map-app' {ℓ κ μ} :
-          {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-          ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁} {B₂ : BilinForm R M₂}
-          (s : Isometry B₁ B₂) (m m' : M₁)
-          → ⟦ B₂ ⟧₂ (s.to_linear_map.to_fun m) (s.to_linear_map.to_fun m') ≡ ⟦ B₁ ⟧₂ m m'
-      map-app' s m m' = out_eq (s.map_app'' m m')
-
-      mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (B : BilinForm R M) where
-        -- The identity isometry from a bilinear form to itself.
-        unfoldable pub id : Isometry B B
-        id =
-            let x : M →ₗ⟨ R ⟩ M = LinearMap.id in
-            record { to_linear_map = x; map_app'' = λ _ _. in_refl }
-
-        pub id_apply : (x : M) → ⟦ id ⟧ x ≡ x
-        unfolding DFunLike.coe id
-        id_apply x = refl
-
-      mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ where
-        mod _ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄ where
-          -- The identity isometry between equal bilinear forms.
-          unfoldable pub of_eq : {B₁ B₂ : BilinForm R M₁} (h : B₁ ≐ B₂) → Isometry B₁ B₂
-          of_eq h =
-              let x : M₁ →ₗ⟨ R ⟩ M₁ = LinearMap.id in
-              record { to_linear_map = x; map_app'' = λ _ _. rw (← out_eq h) in_refl }
-
-          pub of_eq_apply : {B₁ B₂ : BilinForm R M₁} (h : B₁ ≐ B₂) (x : M₁) → ⟦ of_eq h ⟧ x ≡ x
-          unfolding DFunLike.coe of_eq
-          of_eq_apply h x = refl
-
-          pub of_eq_rfl : {B : BilinForm R M₁} → of_eq in_refl ≡ id B
-          unfolding id of_eq
-          of_eq_rfl = refl
-
-        mod _ {μ ν} {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄
-            ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-            ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-            ⦃modRM₃ : Module R M₃⦄ {B₁ : BilinForm R M₁} {B₂ : BilinForm R M₂} {B₃ : BilinForm R M₃}
-            (g : Isometry B₂ B₃) (f : Isometry B₁ B₂) where
-          -- The composition of two isometries between bilinear forms.
-          unfoldable pub comp : Isometry B₁ B₃
-          comp = record {
-            to_linear_map = record {
-              to_add_hom = record {
-                to_fun = λ x. ⟦ g ⟧ (⟦ f ⟧ x);
-                map_add'' =
-                    unfold DFunLike.coe in
-                    recode (AddHom.map-add' (g.to_linear_map ∘ₗ f.to_linear_map).to_add_hom);
-              };
-              map_smul'' =
-                  unfold DFunLike.coe in enc (map-smul' (g.to_linear_map ∘ₗ f.to_linear_map));
-            };
-            map_app'' = λ x y. rw (← map-app f x y) (in_eq (map-app g (⟦ f ⟧ x) (⟦ f ⟧ y)));
-          }
-
-          pub comp_apply : (x : M₁) → ⟦ comp ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
-          unfolding DFunLike.coe comp
-          comp_apply x = refl
-
-          pub to_linear_map-comp : comp.to_linear_map ≡ g.to_linear_map ∘ₗ f.to_linear_map
-          unfolding DFunLike.coe comp
-          to_linear_map-comp = refl
-
-        mod _ {μ} {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-            ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-            {B₁ : BilinForm R M₁} {B₂ : BilinForm R M₂} (f : Isometry B₁ B₂) where
-          pub id-comp : comp (id B₂) f ≡ f
-          unfolding DFunLike.coe comp id
-          id-comp = refl
-
-          pub comp-id : comp f (id B₁) ≡ f
-          unfolding DFunLike.coe comp id
-          comp-id = refl
-
-      pub comp_assoc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₃}
-          ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ {M₄ : Type ℓ₅} ⦃cM₄ : Coded M₄⦄
-          ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃mM₃ : AddCommMonoid M₃⦄ ⦃mM₄ : AddCommMonoid M₄⦄ ⦃modRM₁ : Module R M₁⦄
-          ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ ⦃modRM₄ : Module R M₄⦄ {B₁ : BilinForm R M₁}
-          {B₂ : BilinForm R M₂} {B₃ : BilinForm R M₃} {B₄ : BilinForm R M₄} (h : Isometry B₃ B₄)
-          (g : Isometry B₂ B₃) (f : Isometry B₁ B₂)
-          → comp (comp h g) f ≡ comp h (comp g f)
-      unfolding DFunLike.coe comp
-      comp_assoc h g f = refl
-
+    pub mod Equivalent where
       mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
           ⦃cM₂ : Coded M₂⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ where
-        -- There is a zero map from any module with the zero form.
-        instance abbrev pub has_zero : {B₂ : BilinForm R M₂} → Zero (Isometry {M₁ = M₁} 𝟘 B₂)
-        has_zero {B₂} = record {
-          zero = record {
-            to_linear_map = 𝟘;
-            map_app'' =
-                unfold DFunLike.coe in
-                λ x _. in_eq (map-zero {M = M₂} (⟦ B₂ ⟧ ((𝟘 {α = M₁ →ₗ⟨ R ⟩ M₂}).to_fun x)));
-          };
+          ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁}
+          {B₂ : BilinForm R M₂} where
+        pub fold : (h : Nonempty (IsometryEquiv B₁ B₂)) → Equivalent B₁ B₂
+        unfolding Equivalentᵖ
+        fold h = h
+
+        pub «unfold» : (h : Equivalent B₁ B₂) → Nonempty (IsometryEquiv B₁ B₂)
+        unfolding Equivalentᵖ
+        «unfold» h = h
+
+    pub mod IsometryEquiv where
+      mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+        mod _ {κ μ} {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
+            ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+            ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁}
+            {B₂ : BilinForm R M₂} where
+          instance abbrev pub equiv_like-coe : CoeFun (IsometryEquiv B₁ B₂)
+          equiv_like-coe = record { Arrow = M₁ → M₂; fn = DFunLike.coe {β = λ _. M₂} }
+
+          pub coe-to_linear_equiv : (f : IsometryEquiv B₁ B₂) → ⟦ f.to_linear_equiv ⟧ ≡ ⟦ f ⟧
+          unfolding DFunLike.coe
+          coe-to_linear_equiv f = mathlib.Prelude.Base.refl
+
+          pub map-app :
+              (f : IsometryEquiv B₁ B₂) (m n : M₁) → ⟦ B₂ ⟧₂ (⟦ f ⟧ n) (⟦ f ⟧ m) ≡ ⟦ B₁ ⟧₂ n m
+          unfolding DFunLike.coe
+          map-app f m n = out_eq (f.map_app'' n m)
+
+        -- The identity isometric equivalence between a bilinear form and itself.
+        unfoldable pub refl {κ} :
+            {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄
+            ⦃modRM : Module R M⦄ (B : BilinForm R M)
+            → IsometryEquiv B B
+        refl {M} B = record {
+          to_linear_equiv = LinearEquiv.refl R M;
+          map_app'' = unfold LinearEquiv.refl in λ _ _. in_refl;
         }
 
-        -- There is a zero map from the trivial module.
-        instance abbrev pub has_zero_of_subsingleton :
-            ⦃ssM₁ : Subsingleton M₁⦄ {B₁ : BilinForm R M₁} {B₂ : BilinForm R M₂}
-            → Zero (Isometry B₁ B₂)
-        has_zero_of_subsingleton {B₁} {B₂} = record {
-          zero =
-              let x : M₁ →ₗ⟨ R ⟩ M₂ = 𝟘 in
+        mod _ {κ μ} {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ where
+          -- The inverse isometric equivalence of an isometric equivalence between two bilinear
+          -- forms.
+          unfoldable pub symm :
+              ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+              ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁}
+              {B₂ : BilinForm R M₂} (f : IsometryEquiv B₁ B₂)
+              → IsometryEquiv B₂ B₁
+          symm {B₂} f =
+              let x : M₂ ≃ₗ⟨ R ⟩ M₁ = LinearEquiv.symm f.to_linear_equiv in
               record {
-                to_linear_map = x;
+                to_linear_equiv = x;
                 map_app'' =
-                    unfold law in
-                    λ x y.
-                      rw (Subsingleton.elim x 𝟘, Subsingleton.elim y 𝟘)
-                        (in_eq (
-                          simp (map-zero {M = M₂} {N = M₂ →ₗ⟨ R ⟩ R} B₂, zero_apply,
-                            map-zero {M = M₁} {N = M₁ →ₗ⟨ R ⟩ R} B₁)));
+                    unfold DFunLike.coe in
+                    λ n m.
+                      let s = (LinearEquiv.symm f.to_linear_equiv).to_fun in
+                      in_eq (
+                        sym (map-app f (s m) (s n))
+                        ∙ ap₂ (λ a b. ⟦ B₂ ⟧₂ a b)
+                            (LinearEquiv.apply_symm_apply f.to_linear_equiv n)
+                            (LinearEquiv.apply_symm_apply f.to_linear_equiv m));
+              }
+
+          -- The composition of two isometric equivalences between bilinear forms.
+          unfoldable pub trans {ν} :
+              {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+              ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₁ : Module R M₁⦄
+              ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ {B₁ : BilinForm R M₁}
+              {B₂ : BilinForm R M₂} {B₃ : BilinForm R M₃} (f : IsometryEquiv B₁ B₂)
+              (g : IsometryEquiv B₂ B₃)
+              → IsometryEquiv B₁ B₃
+          trans {M₃} f g =
+              let x : M₁ ≃ₗ⟨ R ⟩ M₃ = f.to_linear_equiv ≪≫ₗ g.to_linear_equiv in
+              record {
+                to_linear_equiv = x;
+                map_app'' =
+                    unfold DFunLike.coe LinearEquiv.trans in
+                    λ n m. rw (← map-app f m n, ← map-app g (⟦ f ⟧ m) (⟦ f ⟧ n)) in_refl;
+              }
+
+          mod _ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+              ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁}
+              {B₂ : BilinForm R M₂} (g : IsometryEquiv B₁ B₂) where
+            -- Isometric equivalences are isometric maps
+            unfoldable pub to_isometry : Isometry B₁ B₂
+            to_isometry = record {
+              to_linear_map = record {
+                to_add_hom = record {
+                  to_fun = ⟦ g ⟧;
+                  map_add'' = unfold DFunLike.coe in recode (AddHom.map-add' g.to_add_hom);
+                };
+                map_smul'' = unfold DFunLike.coe in enc (map-smul' g.to_linear_map);
               };
+              map_app'' = unfold DFunLike.coe in recode (map-app' g);
+            }
+
+            pub to_isometry_apply : (x : M₁) → ⟦ to_isometry ⟧ x ≡ ⟦ g ⟧ x
+            unfolding DFunLike.coe to_isometry
+            to_isometry_apply x = mathlib.Prelude.Base.refl
+
+    from IsometryEquiv use equiv_like-coe as IsometryEquiv-equiv_like-coe
+
+    pub mod Equivalent where
+      pub refl {ℓ κ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (Q : BilinForm R M)
+          → Equivalent Q Q
+      unfolding Equivalentᵖ
+      refl Q = Nonempty.intro (IsometryEquiv.refl Q)
+
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
+          ⦃cM₂ : Coded M₂⦄ where
+        pub symm :
+            ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
+            ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ {B₁ : BilinForm R M₁}
+            {B₂ : BilinForm R M₂} (h : Equivalent B₁ B₂)
+            → Equivalent B₂ B₁
+        unfolding Equivalentᵖ
+        symm h = Nonempty.elim h λ f. Nonempty.intro (IsometryEquiv.symm f)
+
+        pub trans {ν} :
+            {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+            ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mM₃ : AddCommMonoid M₃⦄ ⦃modRM₁ : Module R M₁⦄
+            ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ {B₁ : BilinForm R M₁}
+            {B₂ : BilinForm R M₂} {B₃ : BilinForm R M₃} (h : Equivalent B₁ B₂)
+            (h' : Equivalent B₂ B₃)
+            → Equivalent B₁ B₃
+        unfolding Equivalentᵖ
+        trans h h' =
+            Nonempty.elim h' λ g. Nonempty.elim h λ f. Nonempty.intro (IsometryEquiv.trans f g)
+
+    -- A bilinear form composed with a linear equivalence is isometric to itself.
+    unfoldable pub isometry_equiv_of_comp_linear_equiv {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄
+        ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM : Module R M⦄
+        ⦃modRM₁ : Module R M₁⦄ (B : BilinForm R M) (f : M₁ ≃ₗ⟨ R ⟩ M)
+        → IsometryEquiv B (comp B f.to_linear_map f.to_linear_map)
+    isometry_equiv_of_comp_linear_equiv {R} {M} {M₁} B f =
+        let x : M ≃ₗ⟨ R ⟩ M₁ = LinearEquiv.symm f in
+        record {
+          to_linear_equiv = x;
+          map_app'' =
+              unfold DFunLike.coe comp compl₁₂ compl₂ flip lcompₛₗ mk₂'ₛₗ in
+              λ _ _. in_eq (simp LinearEquiv.apply_symm_apply);
         }
 
-        -- Maps into the zero module are trivial
-        instance pub subsingleton :
-            ⦃ssM₂ : Subsingleton M₂⦄ {B₁ : BilinForm R M₁} {B₂ : BilinForm R M₂}
-            → Subsingleton (Isometry B₁ B₂)
-        subsingleton = Subsingleton.intro λ a b. in_eq (ext λ _. Subsingleton.elim _ _)
+  from BilinForm.IsometryEquiv use
+      coded as BilinForm-IsometryEquiv-coded, equiv_like as BilinForm-IsometryEquiv-equiv_like,
+      linear_equiv_class as BilinForm-IsometryEquiv-linear_equiv_class,
+      equiv_like-coe as BilinForm-IsometryEquiv-equiv_like-coe
 
-    from Isometry use
-        coded as Isometry-coded, fun_like as Isometry-fun_like,
-        linear_map_class as Isometry-linear_map_class, fun_like-coe as Isometry-fun_like-coe,
-        has_zero as Isometry-has_zero,
-        has_zero_of_subsingleton as Isometry-has_zero_of_subsingleton,
-        subsingleton as Isometry-subsingleton
-
-  from BilinForm.Isometry use
-      coded as BilinForm-Isometry-coded, fun_like as BilinForm-Isometry-fun_like,
-      linear_map_class as BilinForm-Isometry-linear_map_class,
-      fun_like-coe as BilinForm-Isometry-fun_like-coe, has_zero as BilinForm-Isometry-has_zero,
-      has_zero_of_subsingleton as BilinForm-Isometry-has_zero_of_subsingleton,
-      subsingleton as BilinForm-Isometry-subsingleton
-
-pub from LinearMap.BilinForm.Isometry use
-    coded as LinearMap-BilinForm-Isometry-coded, fun_like as LinearMap-BilinForm-Isometry-fun_like,
-    linear_map_class as LinearMap-BilinForm-Isometry-linear_map_class,
-    fun_like-coe as LinearMap-BilinForm-Isometry-fun_like-coe,
-    has_zero as LinearMap-BilinForm-Isometry-has_zero,
-    has_zero_of_subsingleton as LinearMap-BilinForm-Isometry-has_zero_of_subsingleton,
-    subsingleton as LinearMap-BilinForm-Isometry-subsingleton
+pub from LinearMap.BilinForm.IsometryEquiv use
+    coded as LinearMap-BilinForm-IsometryEquiv-coded,
+    equiv_like as LinearMap-BilinForm-IsometryEquiv-equiv_like,
+    linear_equiv_class as LinearMap-BilinForm-IsometryEquiv-linear_equiv_class,
+    equiv_like-coe as LinearMap-BilinForm-IsometryEquiv-equiv_like-coe
 
 -- ── rulesets
-pub ruleset simps = (LinearMap.BilinForm.Isometry.of_eq_rfl, LinearMap.BilinForm.Isometry.map-app,
-    LinearMap.BilinForm.Isometry.id_apply, LinearMap.BilinForm.Isometry.comp-id,
-    LinearMap.BilinForm.Isometry.id-comp, LinearMap.BilinForm.Isometry.coe-to_linear_map,
-    LinearMap.BilinForm.Isometry.of_eq_apply, LinearMap.BilinForm.Isometry.to_linear_map-comp,
-    LinearMap.BilinForm.Isometry.comp_apply)
+pub ruleset simps = (LinearMap.BilinForm.IsometryEquiv.map-app,
+    LinearMap.BilinForm.IsometryEquiv.to_isometry_apply,
+    LinearMap.BilinForm.IsometryEquiv.coe-to_linear_equiv)

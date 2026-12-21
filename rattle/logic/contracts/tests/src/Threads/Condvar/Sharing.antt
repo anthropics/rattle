@@ -1,96 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Making a condition variable out of a `u32` and some promises.
-mod Sharing {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Resources, emp, seen, ◌∗◌
-from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use whole
-from RattleContracts.AtomicSteps {𝓁} use HasAtomics, u32_is_atomic
-from RattleContractsTests.Threads.Condvar.Interface {𝓁} use
-    Condvar, Counts, Notice, fcondvar, fcondvar_body
-from RattleContractsTests.Threads.Condvar.Protocol {𝓁} use
-    all_to_come, condvar_starts, each_promised
-from RattleContractsTests.Threads.Levels.Contracts {𝓁} use Rank, lock_futex
-from RattleContractsTests.Threads.Levels.Protocol {𝓁} use four_bytes
-from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use a_u32
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Value use Pointer
-from RattleMachine.History use View
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use nil
-from RattleOwnership.Place {𝓁} use points
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use int_type
-from RattleSep.Milestones {𝓁} use credit_below
-from RattleSep.Operations.Ledger {𝓁} use await_promise, make_promise
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use obligations, word_at
-from RattleTriples.Obligations use Futex, Obligation
-from RattleTriples.State.Blocks {𝓁} use addresses_at
-from RattleTriples.State.Book use obligation
-from RattleTriples.State.Ledger {𝓁} use promise
-from RattleTriples.State.Messages use first_message
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use ghost
-from RattleTypes.Rules.Invariants {𝓁} use atomic_new
-from RattleTypes.Rules.Loans {𝓁} use make_loan, new_variable, on_ledger
-from RattleTypes.Rules.Words {𝓁} use cut_to, still_represents, word_from
-from native.List use length
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Path use subst
+-- A `wait` that returns on a spurious wake-up doesn't give termination. The waiter takes the lock
+-- after each one, and the notifier always finds it held.
+--
+-- One word serves as lock, condition and futex: 0 is free, 1 is locked, and 2 is free and ready.
+--
+--     fn lock() -> u32 { loop { let old = WORD.swap(1); if old != 1 { return old } wait(&WORD, 1) } }
+--     fn unlock(state: u32) { WORD.store(state); wake_all(&WORD) }
+--     fn notifier() { lock(); unlock(2) }
+--     fn main() { spawn(notifier); while lock() != 2 { unlock(0); wait(&WORD, 0) } }
+from Prim.Native.Nat use ℕ
+from RattleContractsTests.Support.Endless use IsOrdinary, Lasso, never_ends
+from RattleContractsTests.Support.Targets use little64, target_of
+from RattleContractsTests.Threads.Fifo.Starving use unfair
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use
+    Function, Intrinsic, Ty, acquire_release, arm, call, constant, copy, function, function_pointer,
+    int, intrinsic, loop, non_null, otherwise, return, skip, static_pointer, switch, u32, u64, ◌⨾◌
+from RattleMachineTests.Build use first_call, fn, program, ◌≔◌
+from RattleSep.Conclusion use Guarantee, Guarantees
+from RattleTriples.Fold use may_deadlock
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub promise_notice : (me : ℕ) (O : List Obligation) (f : Futex)
-      → obligations me O ∗ credit_below f.credits ∗ credit_below f.credits
-        ⇛ exists λ i.
-          obligations me (obligation i f ∷ O)
-          ∗ promise (obligation i f) true
-          ∗ credit_below f.credits
-  promise_notice me O f = by do
-    begin [ "debts", "credit", "for the write" ]
-    update [ "debts" ] [ "debts" ] (ghost _ (on_ledger (make_promise me O f)))
-    i ← obtain "debts" itself
-    paid ← obtain "credit" itself
-    have [ "debts" ] [ "debts", "promise" ] itself
-    update [ "promise", "credit" ] [ "promise" ]
-        (ghost _ (on_ledger (await_promise _ _ paid.0 paid.1)))
-    finish [ "debts", "promise", "for the write" ] (choosing _ i itself)
+abbrev lock : Function
+lock = fn [] (Ty.int u32) [ non_null, Ty.int u32, Ty.unit ] λ word old done.
+    loop (
+      word ≔ static_pointer 0
+      ⨾ old ≔ intrinsic (Intrinsic.swap acquire_release (Ty.int u32))
+          [ copy word, constant (Ty.int u32) 1 ]
+      ⨾ switch (copy old) (arm [ 1 ] skip (otherwise (return (copy old) ⨾ skip)))
+      ⨾ done ≔ intrinsic Intrinsic.wait [ copy word, constant (Ty.int u32) 1 ]
+      ⨾ skip)
+    ⨾ skip
 
-pub share_condvar :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃A : HasAtomics⦄ (τ : Token) (p : Pointer) (level : Rank)
-    (notices : List Notice)
-    → length notices < 4294967296
-    → points (int_type u32) whole p (a_u32 0)
-        ∗ alive τ
-        ∗ each_promised (lock_futex level p.address) notices
-      ⇛ alive τ
-        ∗ exists λ (z : View × ℕ). mean (
-            fcondvar τ.lifetime
-              (record { word = p; level = level; start = z.0; notices = notices; log = z.1 }))
-share_condvar τ p level notices few = by do
-  begin [ "place", "alive", "promises" ]
-  w ← obtain "place" (word_from {c = int_type u32} p (a_u32 0) u32_is_atomic)
-  have [ "place" ] [ "word", "start", "_" ] (
-      along
-        (λ n. word_at p n w.0 [ first_message n w.1 ] ∗ seen w.0 ∗ addresses_at whole p.address n)
-        four_bytes)
-  update [] [ "log" ] (ghost _ (new_variable nil))
-  log ← obtain "log" itself
-  let c : Condvar = record { word = p; level = level; start = w.0; notices = notices; log = log }
-  let is_zero = subst (λ n. Counts c 0 (cut_to n w.1)) four_bytes (still_represents w.2)
-  have [ "promises" ] [ "promises" ] (all_to_come c notices)
-  have [ "word", "log", "promises" ] [ "body" ] (condvar_starts c (first_message 4 w.1) is_zero)
-  update [ "body" ] [ "loan", "_" ] (ghost _ (make_loan 0 τ.lifetime (fcondvar_body c)))
-  update [ "loan", "alive" ] [ "word", "alive" ] (atomic_new emp τ _ ⊑_refl)
-  finish [ "alive", "start", "word" ] (mono itself (choosing _ (w.0, log) (give few)))
+abbrev unlock : Function
+unlock = fn [ Ty.int u32 ] Ty.unit [ non_null, Ty.unit ] λ state word done.
+    word ≔ static_pointer 0
+    ⨾ done ≔ intrinsic (Intrinsic.atomic_store acquire_release (Ty.int u32))
+        [ copy word, copy state ]
+    ⨾ done ≔ intrinsic Intrinsic.wake [ copy word ]
+    ⨾ return (copy done)
+    ⨾ skip
+
+abbrev notifier : Function
+notifier = fn [ non_null ] Ty.unit [ Ty.int u32, Ty.unit ] λ _ state done.
+    call state (function 1 []) []
+    ⨾ call done (function 2 []) [ constant (Ty.int u32) 2 ]
+    ⨾ return (copy done)
+    ⨾ skip
+
+abbrev main : Function
+main =
+    fn [] Ty.unit [ non_null, non_null, Ty.bool, Ty.int u32, Ty.unit ]
+      λ word entry has_started state done.
+        word ≔ static_pointer 0
+        ⨾ entry ≔ function_pointer (function 3 [])
+        ⨾ has_started ≔ intrinsic Intrinsic.spawn [ copy entry, copy word, constant (int u64) 0 ]
+        ⨾ loop (
+            call state (function 1 []) []
+            ⨾ switch (copy state) (arm [ 2 ] (return (constant Ty.unit 0) ⨾ skip) (otherwise skip))
+            ⨾ call done (function 2 []) [ constant (Ty.int u32) 0 ]
+            ⨾ done ≔ intrinsic Intrinsic.wait [ copy word, constant (Ty.int u32) 0 ]
+            ⨾ skip)
+        ⨾ skip
+
+abbrev pub restless : Program
+restless = record (program (target_of little64) [] [ main, lock, unlock, notifier ]) {
+  statics = (unfair false).statics;
+}
+
+-- `main` locks, the notifier tries, `main` unlocks, the notifier finds no reason to sleep, and
+-- `main` sleeps and wakes.
+abbrev one_round : ℕ × List ℕ
+one_round = (0, [ 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0 ])
+
+starves : Lasso restless (first_call restless [])
+starves = record {
+  count = 2;
+  lead_in = [ 0, 0, 0, 0, 0, 1, 1, 1, 1 ] ++ one_round.0 ∷ one_round.1;
+  cycle = one_round;
+  arrives = refl;
+  repeats = λ _. refl;
+  checks = refl;
+}
+
+pub spurious_returns_never_end {κ} : (g : Guarantee {κ})
+    → IsOrdinary restless g.outside
+    → may_deadlock g.fold ≡ false
+    → ¬ (Guarantees restless (first_call restless []) g)
+spurious_returns_never_end = never_ends starves

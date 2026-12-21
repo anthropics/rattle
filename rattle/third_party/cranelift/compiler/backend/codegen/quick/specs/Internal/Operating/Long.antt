@@ -1,120 +1,162 @@
--- Modified by Anthropic, 2026-12-14
+// Modified by Anthropic, 2026-12-14
 
--- Steps on vectors, by the numbers that their sixteen bytes spell.
+//! Tests of a value against keys that count up, as one jump into a table of jumps.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌^◌
-from Rattle.flat.specs.Internal.Data use Goes, IsWord, Lowers, NoVariable, Runs
-from Rattle.flat.specs.Internal.Operating.Vectors use IsLong, IsVector
-from Rattle.flat.types use data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Meaning use value
-from Rattle.flat_ir.specs.Operators use by_constant, whole_of, width_of
-from Rattle.flat_ir.specs.Words use plain
-from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.flat_rules.specs.Reading.Moving use Facts, nothing
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.x64.specs.Packed use whole_val
-from Rattle.x64.specs.Shuffles use broadcast_val, signs_val
-from RattleTables.Table use IsIn
-from X86.Syntax.Operand use Length
-from native.Bool use eqb
-from std.Bool use Bool, cond, not, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use none, some
-from std.Path use ◌≡◌
+ghost { from Rattle.flat.specs.Internal.Writing.Calculated use IsWord };
+ghost { from Rattle.flat.specs.Internal.Writing.Effects use Writes };
+ghost {
+  from Rattle.flat.specs.Internal.Writing.Emitting use
+    IsGiven, IsNext, SameButCode, Tabled, setup_of
+};
+ghost { from Rattle.flat.specs.Internal.Writing.Forms use IsSize };
+ghost { from Rattle.flat.specs.Internal.Writing.Ranges use CanWrite, HasOperands };
+ghost {
+  from Rattle.flat.specs.Internal.Writing.Tables use
+    CanScan, Clamps, HasEntries, HasKey, Indexes, IsWhole, Lowers, has_entry
+};
+ghost { from Rattle.flat_ir.types use Kind as Kinds };
+ghost { from RattleLemmas.Options use IfSome };
 
-abbrev pub long : ℕ → ℕ
-long n = n % 256 ^ 16
+use crate::builder::Builder;
+use crate::emit::places::{life, place};
+use crate::emit::words::low_part;
+use crate::emit::{Emitter, Place, is_silent};
+use crate::encode::{ENTRY, Encoder, Rm, control, direct, words};
+use flat_ir::*;
 
-abbrev pub on : (code width x y : ℕ) → ℕ
-on code width x y = elim (whole_of code width) [ some by ↦ long (whole_val by x y) | none ↦ 0 ]
+/// The tests, and the jump or the label that follows them.
+#[derive(Clone, Copy)]
+pub struct Run {
+    key: u64,
+    count: u32,
+    last: u32,
+}
 
-abbrev pub spread : (width n : ℕ) → ℕ
-spread width n = long (broadcast_val Length.v128 (width_of width) n)
+pub fn run_from(e: &Emitter<'_>, first: Op, start: u32) -> Option<Run>
+    requires { CanScan e.now start × HasOperands e.now.b.now first }
+    ensures { IfSome result (IsWhole e.now first start) }
+{
+    let key = key_of(e.b, first, first)?;
+    let mut count = 0;
+    for position in start..e.count {
+        let op = e.b.op(position);
+        if matches!(op.kind, Kind::Frame | Kind::Set) {
+            return None;
+        } else if is_silent(op, life(e, position).end) {
+            continue;
+        } else if matches!(op.kind, Kind::Jump | Kind::Label) {
+            let last = position;
+            return Some(Run { key, count, last });
+        } else if key_of(e.b, first, op) != Some(key + count as u64) {
+            return None;
+        }
+        count += 1;
+    }
+    None
+}
 
-abbrev pub moved : (operator width amount x : ℕ) → ℕ
-moved operator width amount x = long (by_constant operator width amount x)
+/// The small constant that this tests the first test's value against.
+fn key_of(b: &Builder, first: Op, op: Op) -> Option<u64>
+    requires { HasOperands b.now op }
+    ensures { IfSome result (HasKey b.now first op) }
+{
+    if op.kind != Kind::Branch || op.x != EQUAL || op.a != first.a || op.width != first.width {
+        return None;
+    }
+    let (value, key) = (b.op(op.a), b.op(op.b));
+    if op.b == ANY || key.kind != Kind::Constant || key.class > 8 || value.class > 8 {
+        return None;
+    }
+    let bits = (key.c as u64 + 0x1_0000_0000 * key.d as u64) & mask(op.width);
+    if bits < 1 << 31 { Some(bits) } else { None }
+}
 
-abbrev pub flip : ℕ → ℕ
-flip x = on 16 8 x (spread 8 (2 ^ 64 - 1))
+pub fn write<level l>(e: &mut Emitter<'_>, first: Op, start: u32, run: Run)
+where
+    l >= 1,
+    logic l
+    requires {
+        CanScan e.old start
+        × CanWrite e.old start first
+        × ((first.kind ≡ Kinds.Branch) × (first.width ≤ 8))
+        × IsWhole e.old first start run
+    }
+    ensures same { SameButCode e.old e.new × (e.new.moves.old ≡ e.old.moves.old) }
+    ensures tabled {
+        (given : IsGiven e.old) (call : ℕ)
+        → IsNext e.old given start first call
+        → Tabled (setup_of given) start e.old.out.old e.new.out.old
+    }
+{
+    let value = place(e, first.a);
+    pick(e.out, value, first.width, run.key, run.count);
+    control::enter_table(e.out);
+    entries(e, start, run.last);
+}
 
-abbrev pub in_order : (is_signed is_strict : Bool) (width high low : ℕ) → ℕ
-in_order is_signed is_strict width high low =
-    cond is_signed (cond is_strict (on 4 width high low) (flip (on 4 width low high))) (
-      cond is_strict (flip (on 3 width (on 8 width high low) low))
-        (on 3 width (on 8 width high low) high))
+fn entries<level l>(e: &mut Emitter<'_>, start: u32, last: u32)
+where
+    l >= 1,
+    logic l
+    requires { CanScan e.old start × (start ≤ last) × (last < e.old.count) }
+    ensures { HasEntries e.old e.new start (last + 1) }
+{
+    for position in start..last + 1 {
+        let op = e.b.op(position);
+        if has_entry(op.kind) & !is_silent(op, life(e, position).end) {
+            e.out.jump(ENTRY, op.c);
+        }
+    }
+}
 
--- Unsigned words are in the order of the signed ones that have the other top bit.
-abbrev pub any_order : (is_signed is_strict : Bool) (width high low : ℕ) → ℕ
-any_order is_signed is_strict width high low =
-    let top = spread 8 (2 ^ 63) in
-    cond (is_signed || not (eqb width 8)) (in_order is_signed is_strict width high low)
-      (in_order true is_strict 8 (on 16 8 high top) (on 16 8 low top))
+fn has_entry(kind: Kind) -> bool
+    ensures { result ≡ has_entry kind }
+{
+    matches!(kind, Kind::Branch | Kind::Jump | Kind::Label)
+}
 
-abbrev pub blended : (picks x y : ℕ) → ℕ
-blended picks x y = on 15 8 (on 13 8 picks x) (on 14 8 picks y)
+/// Leaves in `rax` how far into the table the value's entry is.
+fn pick<level l>(out: &mut Encoder, value: Place, width: u8, key: u64, count: u32)
+where
+    l >= 1,
+    logic l
+    requires { width ≤ 8 }
+    ensures {
+        IsWord value × ((width ≡ 1) ⊎ IsSize width) × (key < 2 ^ 31)
+        → Writes out.old out.new (Indexes value width key count)
+    }
+{
+    low_part(out, RAX, value, width, 0);
+    lower(out, key);
+    clamp(out, count);
+}
 
-abbrev pub chosen : (width mask x y : ℕ) → ℕ
-chosen width mask = blended (on 4 width (spread 8 0) mask)
+fn lower<level l>(out: &mut Encoder, key: u64)
+where
+    l >= 1,
+    logic l
+    ensures { key < 2 ^ 31 → Writes out.old out.new (Lowers key) }
+{
+    if key != 0 {
+        words::immediate(out, SUB, 8, direct(RAX), key);
+    }
+}
 
-abbrev pub IsTest : (code width : ℕ) → Type 0
-IsTest code width =
-    (IsIn code [ 3, 4 ] × IsIn width [ 1, 2, 4, 8 ])
-    ⊎ (IsIn code [ 43, 44, 45, 46 ] × IsIn width [ 4, 8 ])
-
--- The upper half of each word of the first by the lower half of the second's.
-abbrev pub crossed : (x y : ℕ) → ℕ
-crossed x = on 26 8 (moved 5 8 32 x)
-
-abbrev pub carried : (x y : ℕ) → ℕ
-carried x y = moved 4 8 32 (on 0 8 (crossed x y) (crossed y x))
-
-abbrev pub even_products : (x y : ℕ) → ℕ
-even_products x y = on 13 2 (on 2 2 x y) (spread 8 0x00FF00FF00FF00FF)
-
-abbrev pub odd_products : (x y : ℕ) → ℕ
-odd_products x y = moved 4 2 8 (on 2 2 (moved 5 2 8 x) (moved 5 2 8 y))
-
--- Each value has its number.
-abbrev pub AreLong : (it : Run) → MirState → List (ℕ × ℕ) → Facts
-AreLong _ _ [] _ _ = Unit
-AreLong it now (first ∷ rest) regs bytes =
-    IsLong it now first.0 first.1 regs bytes × AreLong it now rest regs bytes
-
-mod _ (old new : Lowerer) (result : ℕ) where
-  pub record Adds (Asked : Type 0) (facts : Asked → List (ℕ × ℕ)) (number : Asked → ℕ)
-      : Type 1 where
-    pub keeps : new ≡ record old { b = new.b }
-    pub is_vector : IsVector new result
-    pub runs : Runs old new NoVariable λ it known now. (asked : Asked)
-        → Goes old new it known now nothing
-            (AreLong it now (facts asked))
-            (IsLong it now result (number asked))
-
-  abbrev pub OnNone : (n : ℕ) → Type 1
-  OnNone n = Lowers old new (Adds Unit (λ _. []) λ _. n)
-
-  abbrev pub OnOne : (a : ℕ) (f : ℕ → ℕ) → Type 1
-  OnOne a f = Lowers old new (IsVector old a → Adds ℕ (λ x. [ (a, x) ]) f)
-
-  abbrev pub OnTwo : (a b : ℕ) (f : ℕ → ℕ → ℕ) → Type 1
-  OnTwo a b f = Lowers old new (
-      IsVector old a × IsVector old b
-      → Adds (ℕ × ℕ) (λ it. [ (a, it.0), (b, it.1) ]) λ it. f it.0 it.1)
-
-  abbrev pub OnThree : (a b c : ℕ) (f : ℕ → ℕ → ℕ → ℕ) → Type 1
-  OnThree a b c f = Lowers old new (
-      IsVector old a × IsVector old b × IsVector old c
-      → Adds (ℕ × ℕ × ℕ) (λ it. [ (a, it.0), (b, it.1), (c, it.2) ]) λ it. f it.0 it.1 it.2)
-
--- The result is a word.
-abbrev pub TakesSigns : (old new : Lowerer) (width mask result : ℕ) → Type 1
-TakesSigns old new width mask result = Lowers old new (
-    IsVector old mask
-    → (new ≡ record old { b = new.b })
-      × IsWord new result
-      × Runs old new NoVariable λ it known now.
-        (x : ℕ)
-        → Goes old new it known now nothing (IsLong it now mask x) λ regs _.
-          value it.program it.placement regs.state result
-          ≡ some (plain (signs_val Length.v128 (width_of width) x)))
+/// Each entry has five bytes.
+fn clamp<level l>(out: &mut Encoder, count: u32)
+where
+    l >= 1,
+    logic l
+    ensures { Writes out.old out.new (Clamps count) }
+{
+    let five_times = Rm {
+        base: RAX,
+        index: RAX,
+        scale: 2,
+        offset: 0,
+    };
+    words::constant(out, R11, count as u64);
+    words::alu(out, CMP, 8, RAX, direct(R11));
+    words::move_unless_below(out, RAX, direct(R11));
+    words::lea(out, 8, RAX, five_times);
+}

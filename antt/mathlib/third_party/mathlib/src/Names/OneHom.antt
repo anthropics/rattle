@@ -1,44 +1,76 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `OneHom`.
+-- What the library has under `OnePoint`.
 
-pub from mathlib.Algebra.Group.Hom.Basic.OneHom use
-    coe-div, coe-inv, coe-mul, div-comp, div_apply, has_div, has_inv, has_mul, inv-comp, inv_apply,
-    mul-comp, mul_apply
-pub from mathlib.Algebra.Group.Hom.Defs use OneHom
-pub from mathlib.Algebra.Group.Hom.Defs.OneHom use
-    cancel_left, cancel_right, coded, coe-coe, coe-comp, coe-copy, coe-copy-eq, coe-id, coe-mk,
-    comp, comp-id, comp-one, comp_apply, comp_assoc, ext, ext_iff, fun_like, has_one, id, id-comp,
-    id_apply, inhabited, inverse_apply, map-one, map-one', mk, mk-coe, one-comp, one_apply,
-    one_hom_class, subsingleton, to_fun-eq-coe
-unfoldable pub from mathlib.Algebra.Group.Hom.Defs.OneHom use copy, inverse
-pub from mathlib.Algebra.Group.Hom.Instances.OneHom use
-    comm_group, comm_monoid, group, has_pow, has_zpow, is_cancel_mul, is_left_cancel_mul,
-    is_right_cancel_mul, monoid, pow_apply, zpow_apply
-pub from mathlib.Algebra.Group.Pi.Lemmas.OneHom use coe-mul_single, mul_single_apply
-unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.OneHom use mul_single
-pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom use
-    with_bot_map_apply, with_top_map_apply
-unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom use
-    with_bot_map, with_top_map
-unfoldable pub from mathlib.Data.ENat.Basic.OneHom use enat_map
+pub from mathlib.Instances.SpecialCases.Topology.OnePoint use t4_space
+pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.OnePoint use IsBoundedAt, IsZeroAt
+unfoldable pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.OnePoint use
+    IsBoundedAtᵖ, IsZeroAtᵖ
+pub from mathlib.NumberTheory.ModularForms.Cusps.OnePoint use exists_mem-Sl2
+unfoldable pub from mathlib.Topology.Compactification.OnePoint.Basic use OnePoint
+pub from mathlib.Topology.Compactification.OnePoint.Basic.OnePoint use
+    Continuous-coe, Continuous-iff, Continuous-iff_from_discrete, Continuous-iff_from_nat,
+    Continuous-map, Continuous-map_iff, ContinuousAt-coe, ContinuousAt-infty, ContinuousAt-infty',
+    DenseRange-coe, HasBasis-nhds-infty, Inseparable-coe, Inseparable-iff, IsClosed-iff_of_mem,
+    IsClosed-iff_of_not_mem, IsClosed-image-coe, IsClosed-infty, IsCompl-range-coe-infty,
+    IsDenseEmbedding-coe, IsOpen-compl-image-coe, IsOpen-def, IsOpen-iff_of_mem, IsOpen-iff_of_mem',
+    IsOpen-iff_of_not_mem, IsOpen-image-coe, IsOpen-range-coe, IsOpenEmbedding-coe, IsOpenMap-coe,
+    Specializes-coe, Tendsto-coe-infty, Tendsto-nhds-infty, Tendsto-nhds-infty',
+    Ultrafilter-le-nhds-infty, coe-Injective, coe-eq-coe, coe-ne-infty, coe-preimage-infty,
+    comap-coe-nhds, comap-coe-nhds-infty, compact_space, compl-image-coe, compl-infty,
+    compl-range-coe, connected_space, elim_infty, elim_some,
+    equiv_of_is_embedding_of_range_eq_apply_coe, equiv_of_is_embedding_of_range_eq_apply_infty,
+    exists, fintype, forall, infinite, infty-mem-opens_of_compl, infty-ne-coe,
+    infty-not_mem-image-coe, infty-not_mem-range-coe, inhabited, insert-infty-range-coe,
+    le-nhds-infty, map-comp, map-id, map-infty, map-some, ne-infty_iff_exists, nhds-coe-eq,
+    nhds-infty-eq, nhds_ne-infty-eq, nhds_ne_coe_ne_bot, nhds_ne_infty_ne_bot, nhds_ne_ne_bot,
+    nhds_within-coe, nhds_within-coe-image, normal_space, not-Continuous-CofiniteTopology_of_symm,
+    not-Inseparable-coe-infty, not-Inseparable-infty-coe, not-Specializes-infty-coe,
+    not_mem-range-coe_iff, range-coe-union-infty, some-eq_iff, subsingleton, t0_space, t1_space,
+    topological_space, totally_separated_space
+unfoldable pub from mathlib.Topology.Compactification.OnePoint.Basic.OnePoint use
+    coded, continuous_map_discrete_equiv, continuous_map_mk, continuous_map_mk_discrete,
+    continuous_map_mk_nat, continuous_map_nat_equiv, «elim», equiv_of_is_embedding_of_range_eq,
+    infty, map, opens_of_compl, rec, some, unwrap, wrap
+pub from mathlib.Topology.Compactification.OnePoint.ProjectiveLine.OnePoint use
+    equiv_projectivization-smul, equiv_projectivization_apply_coe,
+    equiv_projectivization_apply_infinity, equiv_projectivization_symm_apply_mk, gl_action,
+    map-smul, smul-infty-eq-ite, smul-infty-eq_self_iff, smul-infty_def, smul-some-eq-ite
+unfoldable pub from mathlib.Topology.Compactification.OnePoint.ProjectiveLine.OnePoint use
+    equiv_projectivization
+pub from mathlib.Topology.EMetricSpace.Weak.OnePoint use
+    has_edist, weak_emetric_space, weak_pseudo_emetric_space
+pub mod IsBoundedAt where
+  pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.OnePoint.IsBoundedAt use
+      add, fold, iff, iff_exists_Sl2Z, iff_forall_Sl2Z, infty_iff, smul_iff, «unfold»
+pub mod IsZeroAt where
+  pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.OnePoint.IsZeroAt use
+      add, fold, iff, iff_exists_Sl2Z, iff_forall_Sl2Z, infty_iff, smul_iff, «unfold»
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Hom.Basic.OneHom.div_apply,
-    mathlib.Algebra.Group.Hom.Basic.OneHom.inv_apply,
-    mathlib.Algebra.Group.Hom.Basic.OneHom.mul_apply, mathlib.Algebra.Group.Hom.Defs.OneHom.coe-coe,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.coe-comp, mathlib.Algebra.Group.Hom.Defs.OneHom.coe-copy,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.coe-id, mathlib.Algebra.Group.Hom.Defs.OneHom.coe-mk,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.comp-id, mathlib.Algebra.Group.Hom.Defs.OneHom.comp-one,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.id-comp, mathlib.Algebra.Group.Hom.Defs.OneHom.id_apply,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.inverse_apply,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.mk-coe, mathlib.Algebra.Group.Hom.Defs.OneHom.one-comp,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.one_apply,
-    mathlib.Algebra.Group.Hom.Defs.OneHom.to_fun-eq-coe,
-    mathlib.Algebra.Group.Hom.Instances.OneHom.pow_apply,
-    mathlib.Algebra.Group.Hom.Instances.OneHom.zpow_apply,
-    mathlib.Algebra.Group.Pi.Lemmas.OneHom.coe-mul_single,
-    mathlib.Algebra.Group.Pi.Lemmas.OneHom.mul_single_apply,
-    mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom.with_bot_map_apply,
-    mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom.with_top_map_apply)
+pub ruleset fun_prop = (mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.Continuous-coe)
+
+pub ruleset continuity = (mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.Continuous-coe)
+
+pub ruleset simps = (mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.Inseparable-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.IsClosed-image-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.IsOpen-image-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.Specializes-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.coe-ne-infty,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.coe-preimage-infty,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.comap-coe-nhds-infty,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.compl-range-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.elim_infty,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.elim_some,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.equiv_of_is_embedding_of_range_eq_apply_coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.equiv_of_is_embedding_of_range_eq_apply_infty,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.infty-ne-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.insert-infty-range-coe,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.map-id,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.map-infty,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.map-some,
+    mathlib.Topology.Compactification.OnePoint.Basic.OnePoint.some-eq_iff,
+    mathlib.Topology.Compactification.OnePoint.ProjectiveLine.OnePoint.equiv_projectivization_apply_coe,
+    mathlib.Topology.Compactification.OnePoint.ProjectiveLine.OnePoint.equiv_projectivization_apply_infinity,
+    mathlib.Topology.Compactification.OnePoint.ProjectiveLine.OnePoint.equiv_projectivization_symm_apply_mk)

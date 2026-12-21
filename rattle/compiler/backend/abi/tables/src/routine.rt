@@ -1,174 +1,236 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The runtime, as compiled code and the linker see it.
+//! The routines that read and write a laid-out type's tag.
 
-ghost { from Rattle.object.specs.Object use symbol_of };
-ghost { from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol };
-ghost { from Rattle.tables.specs.Labels use IsLabeled };
-ghost {
-  from Rattle.tables.specs.Object use
-    DefinesRuntime, HasProcedures, IsBuiltIn, IsGroup, IsListingAt, IsRoutine, routine_index
+use crate::format::{
+    ENUM, EXPLICIT, FIELD_COUNT, FIRST_OFFSET, FLAGS, HEAD, NICHE_OFFSET, TAG_SIZE,
 };
-ghost { from RattleTableAssembly.Listings use listings };
-ghost { use RattleTables.BuiltIn as spec };
-ghost { from std.List use map };
+use assembler::Address;
+use assembler::AluOp::*;
+use assembler::Condition::*;
+use assembler::Instruction::*;
+use assembler::Register::*;
+use assembler::RelativeOp::*;
+use assembler::Source::*;
+use assembler::Width::*;
+use table_listings::Line;
+use table_listings::Line::*;
 
-use crate::line::assemble;
-use crate::stubs;
-use base::Name;
-use limits::CompilationConfig;
-use object::{Contents, Data, Declaration, Definition, Object, Runtime, Symbol};
-use table_listings::{BUILT_IN, BUILT_IN_BYTES, COUNT, GROUP_0, GROUP_1, GROUP_2, GROUP_3, Line};
+/// The listing that goes from a type with explicit discriminants and a tag to a variant.
+const FIND_VARIANT: u8 = 4;
 
-/// What compiled code calls. A routine takes `rdi`, `rsi`, `rdx` and `rcx` and gives `rax`. It may
-/// change those, `r8` to `r11` and the flags.
-#[derive(Clone, Copy)]
-pub enum Routine {
-    /// Takes a function's recipe, and its descriptor or a plain function's slots. It fills the
-    /// slots, and gives the second argument back.
-    Start = 0,
-    /// From a vtable, an index, and the address and count of more generic arguments, to that
-    /// method's descriptor. It aborts if the method has no value.
-    Method = 1,
-    /// From a vtable and an index, to that constant's address.
-    Constant = 2,
-    /// From a scope's recipe, the enclosing table and a vtable, to the scope's filled table. A scope
-    /// directly in a plain function ignores the second.
-    EnterScope = 3,
-    /// From a laid-out type and a value's address, to the value's variant.
-    ReadVariant = 254,
-    /// Takes a laid-out type, a value's address and a variant.
-    WriteTag = 255,
-}
+// In the type's table.
+const OWN_FLAGS: Address = Address {
+    base: Rdi,
+    offset: FLAGS,
+};
 
-impl Routine {
-    pub fn symbol(self) -> Symbol
-        ensures { result ≡ Symbol.Runtime (Runtime.Table (routine_index self)) }
-    {
-        Symbol::Runtime(Runtime::Table(self as u8))
-    }
-}
+const OWN_TAG_SIZE: Address = Address {
+    base: Rdi,
+    offset: TAG_SIZE,
+};
 
-/// The routines that build witness tables. Every program is linked with this.
-pub fn object(config: CompilationConfig) -> Object
-    ensures defines { DefinesRuntime config result.definitions }
-    ensures imports { result.imports ≡ [] }
-{
-    let mut definitions = procedures(config);
-    definitions.push(built_in());
-    definitions.push(routine(
-        Routine::ReadVariant as u8,
-        "_table_read_variant",
-        stubs::READ_VARIANT,
-        config,
-    ));
-    definitions.push(routine(
-        Routine::WriteTag as u8,
-        "_table_write_tag",
-        stubs::WRITE_TAG,
-        config,
-    ));
-    Object::new(definitions, Vec::new())
-}
+const TAG_OFFSET: Address = Address {
+    base: Rdi,
+    offset: NICHE_OFFSET,
+};
 
-fn built_in() -> Definition
-    ensures { IsBuiltIn result }
-{
-    let data = Data::new(built_in_bytes().to_vec(), Vec::new(), 8);
-    define(
-        Runtime::Table(BUILT_IN),
-        "_table_built_in",
-        Contents::Constant(data),
-    )
-}
+const OWN_FIELD_COUNT: Address = Address {
+    base: Rdi,
+    offset: FIELD_COUNT,
+};
 
-fn built_in_bytes() -> &'static [u8]
-    ensures { result.now ≡ spec.built_in_bytes }
-{
-    BUILT_IN_BYTES
-}
+// The tag words, from the table's address less its offsets.
+const FIRST_TAG: Address = Address {
+    base: Rdi,
+    offset: FIRST_OFFSET,
+};
 
-fn procedures(config: CompilationConfig) -> Vec<Definition>
-    ensures { HasProcedures config result }
-{
-    let mut definitions = Vec::new();
-    for index in 0..COUNT {
-        definitions.push(procedure(index, config));
-    }
-    definitions
-}
+const LOWEST: Address = Address {
+    base: Rdi,
+    offset: FIRST_OFFSET - 8,
+};
 
-fn procedure(index: u8, config: CompilationConfig) -> Definition
-    requires { index < length listings }
-    ensures { (lines : _) × IsListingAt index lines × IsRoutine config result index lines }
-{
-    routine(index, &name_of(index), listing(index), config)
-}
+const TAGGED_COUNT: Address = Address {
+    base: Rdi,
+    offset: FIRST_OFFSET - 6,
+};
 
-fn name_of(index: u8) -> String {
-    format!("_table_{index}")
-}
+const UNTAGGED: Address = Address {
+    base: Rdi,
+    offset: FIRST_OFFSET - 4,
+};
 
-fn listing(index: u8) -> &'static [Line]
-    requires { index < length listings }
-    ensures { IsListingAt index result.now }
-{
-    let all = group(index / 32);
-    all[index as usize % 32]
-}
+// In the value.
+const TAG: Address = Address {
+    base: Rsi,
+    offset: 0,
+};
 
-fn group(number: u8) -> &'static [&'static [Line]]
-    requires { number < 4 }
-    ensures { IsGroup number (map (λ it. it.now) result.now) }
-{
-    match number {
-        0 => group_0(),
-        1 => group_1(),
-        2 => group_2(),
-        _ => group_3(),
-    }
-}
+// How a table leads to its recipe.
+const OWN_HEAD: Address = Address {
+    base: Rdi,
+    offset: HEAD,
+};
 
-fn group_0() -> &'static [&'static [Line]]
-    ensures { IsGroup 0 (map (λ it. it.now) result.now) }
-{
-    GROUP_0
-}
+const DISTANCE_BACK: Address = Address {
+    base: Rdi,
+    offset: 8,
+};
 
-fn group_1() -> &'static [&'static [Line]]
-    ensures { IsGroup 1 (map (λ it. it.now) result.now) }
-{
-    GROUP_1
-}
+// In the recipe.
+const REPR_FLAGS: Address = Address {
+    base: Rdi,
+    offset: 16,
+};
 
-fn group_2() -> &'static [&'static [Line]]
-    ensures { IsGroup 2 (map (λ it. it.now) result.now) }
-{
-    GROUP_2
-}
+// The same, from as many units on as the variant's index.
+const POSITION: Address = Address {
+    base: Rdx,
+    offset: 20,
+};
 
-fn group_3() -> &'static [&'static [Line]]
-    ensures { IsGroup 3 (map (λ it. it.now) result.now) }
-{
-    GROUP_3
-}
+// In the variant's row.
+const ROW_LENGTH: Address = Address {
+    base: Rdi,
+    offset: 2,
+};
 
-fn routine(index: u8, name: &str, lines: &[Line], config: CompilationConfig) -> Definition
-    requires { IsLabeled lines.now }
-    ensures { IsRoutine config result index lines.now }
-{
-    define(
-        Runtime::Table(index),
-        name,
-        Contents::Code(assemble(lines, config)),
-    )
-}
+// The same, from as many units on as it has fields.
+const DISCRIMINANT: Address = Address {
+    base: Rdi,
+    offset: 4,
+};
 
-fn define(symbol: Runtime, name: &str, contents: Contents) -> Definition
-    ensures symbol { symbol_of result ≡ Symbol.Runtime symbol }
-    ensures contents { result.contents ≡ contents }
-{
-    let declaration = Declaration::new(Symbol::Runtime(symbol), Name::new(name), Vec::new());
-    Definition::new(declaration, contents)
-}
+pub const READ_VARIANT: &[Line] = &[
+    Emit(Load(Rax, Bits8, OWN_FLAGS)),
+    Emit(Alu(And, Rax, Imm(ENUM as i32))),
+    Emit(Alu(Cmp, Rax, Imm(0))),
+    Goto(JumpIf(NotEqual), 0),
+    Emit(Ret),
+    Bind(0),
+    Emit(Alu(Add, Rsi, Mem(TAG_OFFSET))),
+    Emit(Load(Rcx, Bits8, OWN_TAG_SIZE)),
+    // The tag goes in `rsi`, and its mask in `r8`.
+    Emit(Alu(Cmp, Rcx, Imm(8))),
+    Goto(JumpIf(NotEqual), 1),
+    Emit(Load(Rsi, Bits64, TAG)),
+    Emit(MovAbs(R8, 0xFFFFFFFFFFFFFFFF)),
+    Goto(Jump, 5),
+    Bind(1),
+    Emit(Alu(Cmp, Rcx, Imm(1))),
+    Goto(JumpIf(NotEqual), 2),
+    Emit(Load(Rsi, Bits8, TAG)),
+    Emit(MovAbs(R8, 0xFF)),
+    Goto(Jump, 5),
+    Bind(2),
+    Emit(Alu(Cmp, Rcx, Imm(4))),
+    Goto(JumpIf(NotEqual), 3),
+    Emit(Load(Rsi, Bits32, TAG)),
+    Emit(MovAbs(R8, 0xFFFFFFFF)),
+    Goto(Jump, 5),
+    Bind(3),
+    Emit(Alu(Cmp, Rcx, Imm(2))),
+    Goto(JumpIf(NotEqual), 4),
+    Emit(Load(Rsi, Bits16, TAG)),
+    Emit(MovAbs(R8, 0xFFFF)),
+    Goto(Jump, 5),
+    Bind(4),
+    Emit(Mov(Rsi, Imm(0))),
+    Emit(Mov(R8, Imm(0))),
+    Bind(5),
+    Emit(Load(Rax, Bits8, OWN_FLAGS)),
+    Emit(Alu(And, Rax, Imm(EXPLICIT as i32))),
+    Emit(Alu(Cmp, Rax, Imm(0))),
+    Goto(JumpIf(Equal), 6),
+    Refer(Jump, FIND_VARIANT),
+    Bind(6),
+    Emit(Load(Rax, Bits16, OWN_FIELD_COUNT)),
+    Emit(Imul(Rax, Imm(-8))),
+    Emit(Alu(Add, Rdi, Reg(Rax))),
+    Emit(Alu(Sub, Rsi, Mem(FIRST_TAG))),
+    Emit(Alu(And, Rsi, Reg(R8))),
+    Emit(Load(Rdx, Bits16, LOWEST)),
+    Emit(Alu(Add, Rdx, Reg(Rsi))),
+    Emit(Load(Rax, Bits16, UNTAGGED)),
+    Emit(Load(Rcx, Bits16, TAGGED_COUNT)),
+    Emit(Alu(Cmp, Rsi, Reg(Rcx))),
+    Emit(Cmov(Below, Rax, Rdx)),
+    Emit(Ret),
+];
+
+pub const WRITE_TAG: &[Line] = &[
+    Emit(Load(Rcx, Bits8, OWN_TAG_SIZE)),
+    Emit(Alu(Cmp, Rcx, Imm(0))),
+    Goto(JumpIf(NotEqual), 0),
+    Bind(5),
+    Emit(Ret),
+    Bind(0),
+    Emit(Alu(Add, Rsi, Mem(TAG_OFFSET))),
+    Emit(Load(Rax, Bits8, OWN_FLAGS)),
+    Emit(Alu(And, Rax, Imm(EXPLICIT as i32))),
+    Emit(Alu(Cmp, Rax, Imm(0))),
+    Goto(JumpIf(Equal), 6),
+    // An explicit discriminant is in the recipe.
+    Emit(Mov(Rax, Mem(OWN_HEAD))),
+    Emit(Alu(Cmp, Rax, Imm(0))),
+    Goto(JumpIf(NotEqual), 7),
+    Emit(Alu(Sub, Rdi, Mem(DISTANCE_BACK))),
+    Goto(Jump, 8),
+    Bind(7),
+    Emit(MovAbs(Rdi, 0xFFFFFFFFFFFF)),
+    Emit(Alu(And, Rdi, Reg(Rax))),
+    Bind(8),
+    Emit(Mov(Rax, Reg(Rdx))),
+    Emit(Load(R8, Bits16, REPR_FLAGS)),
+    Emit(Alu(Cmp, R8, Imm(2))),
+    Goto(JumpIf(Below), 9),
+    Emit(Alu(Add, Rdx, Reg(Rdx))),
+    Emit(Alu(Add, Rdx, Reg(Rdi))),
+    Emit(Load(Rax, Bits16, POSITION)),
+    Emit(Alu(Add, Rax, Reg(Rax))),
+    Emit(Alu(Add, Rdi, Reg(Rax))),
+    Emit(Load(Rax, Bits16, ROW_LENGTH)),
+    Emit(Alu(Add, Rax, Reg(Rax))),
+    Emit(Alu(Add, Rdi, Reg(Rax))),
+    Emit(Mov(Rax, Mem(DISCRIMINANT))),
+    Goto(Jump, 9),
+    Bind(6),
+    Emit(Load(Rax, Bits16, OWN_FIELD_COUNT)),
+    Emit(Imul(Rax, Imm(-8))),
+    Emit(Alu(Add, Rdi, Reg(Rax))),
+    Emit(Load(Rax, Bits16, UNTAGGED)),
+    Emit(Alu(Cmp, Rdx, Reg(Rax))),
+    Goto(JumpIf(Equal), 5),
+    Emit(Load(Rax, Bits16, LOWEST)),
+    Emit(Alu(Sub, Rdx, Reg(Rax))),
+    Emit(Load(Rax, Bits16, TAGGED_COUNT)),
+    Emit(Alu(Cmp, Rdx, Reg(Rax))),
+    Goto(JumpIf(AboveOrEqual), 5),
+    Emit(Mov(Rax, Mem(FIRST_TAG))),
+    Emit(Alu(Add, Rax, Reg(Rdx))),
+    Bind(9),
+    // The tag is in `rax`.
+    Emit(Alu(Cmp, Rcx, Imm(8))),
+    Goto(JumpIf(NotEqual), 1),
+    Emit(Store(Bits64, TAG, Rax)),
+    Emit(Ret),
+    Bind(1),
+    Emit(Alu(Cmp, Rcx, Imm(1))),
+    Goto(JumpIf(NotEqual), 2),
+    Emit(Store(Bits8, TAG, Rax)),
+    Emit(Ret),
+    Bind(2),
+    Emit(Alu(Cmp, Rcx, Imm(4))),
+    Goto(JumpIf(NotEqual), 3),
+    Emit(Store(Bits32, TAG, Rax)),
+    Emit(Ret),
+    Bind(3),
+    Emit(Alu(Cmp, Rcx, Imm(2))),
+    Goto(JumpIf(NotEqual), 4),
+    Emit(Store(Bits16, TAG, Rax)),
+    Emit(Ret),
+    Bind(4),
+    Emit(Ret),
+];

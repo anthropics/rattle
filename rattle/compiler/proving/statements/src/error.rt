@@ -1,457 +1,759 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Why an item has no statement.
+//! A function's clauses and its contract.
 
-use limits::Limit;
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Error {
-    ClauseInConstant,
-    ClauseOnMain,
-    SignatureOfMain,
-    AssumedInBody,
-    ForeignSyncWithoutSend,
-    ForeignRows,
-    ForeignSpecified,
-    AsmNotTotal,
-    PromiseOfUnconfinedMain,
-    ClauseOnUnmarkedMain,
-    IoWithoutAlways,
-    FieldStaysOnThread,
-    MarkerNeverMet,
-    MarkerWithoutRule,
-    PinnedButUnpin,
-    ImplForLinkedType,
-    UnclearAllowances,
-    UnclearImport,
-    ImportOfProofs,
-    UnknownLevelInImport,
-    LevelHidesImport,
-    MemberInImport,
-    RawNameInImport,
-    BitsInImport,
-    GuaranteeOnTrait,
-    TotalDefaultMethod,
-    OverriddenUnderDefault,
-    TotalGenericMethod,
-    MembersOfOwnBound,
-    GuaranteeTwice,
-    DuplicateClauseName,
-    UnknownClause,
-    SpecNotAlone,
-    MisplacedBinder,
-    MisplacedSpec,
-    NotOneTripleOfClauses,
-    MisplacedSpecOfClauses,
-    MarkBesideSpec,
-    SpecUnderAllowance,
-    AliveInSpec,
-    NotSpecOfMark,
-    MixedTriples,
-    MoreThanTriple,
-    ClauseOnImplMethod,
-    ClausesConflict,
-    ClauseOnAsyncFunction,
-    ClauseOnAsyncMethod,
-    CanceledLinearFuture,
-    LongPointerWithContract,
-    PathWithGhosts,
-    PathWithStarred,
-    PathWithoutPlain,
-    ProofInSource,
-    MissingGhostMember,
-    /// Each variant of a type with a model leads back to it.
-    MissingAny,
-    UnknownGhostMember,
-    UnknownGhostArguments,
-    AmbiguousName,
-    Namesakes,
-    PatternBesideClause,
-    BoundsOutOfOrder,
-    EndlessBound,
-    AtSearchLimit,
-    Reached(Limit),
-    NeedsModel,
-    LastValueTooEarly,
-    SingleTuple,
-    SignedParameter,
-    VariableHidesGhost,
-    CaptureHidesField,
-    DifferentParameters,
-    DescribedTwice,
-    PrivateFieldFirst,
-    MisplacedField,
-    FieldsNotInModel,
-    HiddenReadsEnds,
-    IncompleteCore,
-    MethodOfMarker,
-    NoSummary,
-    IllFormed(Flaw),
-    Unsupported(Feature),
+mod accounts;
+pub(crate) mod allowances;
+mod beside;
+mod conflicts;
+mod contents;
+pub(crate) mod dangling;
+pub(crate) mod futures;
+mod guarantees;
+pub(crate) mod idle_bounds;
+mod io;
+mod main_spec;
+mod role;
+pub(crate) mod specs;
+mod summarizing;
+pub(crate) mod values;
+
+use crate::callable::sharing::IN_CONTRACT;
+use crate::callable::{
+    all_constraints, has_traits_spec, is_raised, method_arguments, parameter_count,
+};
+use crate::clauses::{
+    self, all_clauses, all_of, check_keywords, field_names, fields_of, parameter_name,
+    plain_clauses,
+};
+use crate::entry::{self, is_main};
+use crate::names::{Library, Named, list, logic, lowered, quote_bool, quote_id};
+use crate::opaque::{is_apart_from_impl, opaque_type_of};
+use crate::scope::{Shape, Value};
+use crate::stating::{Stated, Written};
+use crate::terms::{Binding, Selection, Terms};
+use crate::traits::default_bodies::{BY_DEFAULT, relied_defaults};
+use crate::traits::generic_methods::{check_generic_method, is_generic_method, own_arguments};
+use crate::{Error, Feature, Ghost, Summary, special};
+use antt::Term;
+use base::Name;
+use role::{Role, role_of};
+pub(crate) use summarizing::{summarize, summarize_unwritten};
+use types::{FunctionRef, Head, OwnerRef};
+
+/// Whether other crates can reach a function. The compiler may call a private lang item for them.
+pub(crate) fn is_exported(function: FunctionRef<'_>) -> bool {
+    let is_method = match &function.owner() {
+        OwnerRef::Module => false,
+        OwnerRef::Trait(..) | OwnerRef::Final(_) => true,
+        OwnerRef::Impl(owner) => owner.implements().is_some(),
+    };
+    let item = function.item();
+    item.is_public() || is_method || item.lang().is_some() || is_main(item.get())
 }
 
-impl From<Limit> for Error {
-    fn from(limit: Limit) -> Error {
-        Error::Reached(limit)
+pub(crate) fn state_function<'a>(
+    written: &Written<'a>,
+    header: FunctionRef<'a>,
+    stated: &mut Stated,
+) -> Result<(), Error>
+    panics_only_if { AnttMayPanic }
+{
+    let summary = written.summaries.required(header.id())?;
+
+    if is_main(written.item.get()) {
+        entry::check_clauses(written, header, summary)?;
     }
+
+    let is_assumed = written.item.get().is_foreign_function() || written.item.get().is_linked();
+    if is_assumed && written.item.path().is_in_block() {
+        return Err(Error::AssumedInBody);
+    }
+    if written.item.get().is_foreign_function() && summary.has_rows {
+        return Err(Error::ForeignRows);
+    }
+    if header.get().is_asm() && !summary.is_marked_total {
+        return Err(Error::AsmNotTotal);
+    }
+
+    let written_spec = specs::spec_of(written.syntax);
+    if written_spec.is_none() {
+        check_keywords(written.syntax)?;
+    }
+
+    // This comes before any check of its binders, since a future's methods have their function's syntax.
+    if (written_spec.is_some() || clauses::limit_of(written.syntax).is_some())
+        && written.syntax.is_some_and(|it| it.is_async())
+    {
+        return Err(Error::MisplacedSpec);
+    }
+
+    let mut terms = Terms::new(written.item)?;
+    terms.unassumed = crate::unassumed_in(written.summaries, header);
+    terms.leave_out_unused(written.summaries);
+    terms.outliving = written.summaries.outliving(header.id());
+    let role = role_of(written, header, summary, &mut terms)?;
+    crate::callable::check_pointers_in_bounds(&mut terms)?;
+    if let Some(text) = written_spec {
+        check_spec(written, header, summary, &role, text)?;
+    }
+    if let Some(text) = clauses::spec_beside(written.syntax) {
+        beside::check(written, header, summary, &role, text)?;
+    }
+    if let Some(text) = clauses::limit_of(written.syntax) {
+        if !conflicts::is_just_a_limit(text.as_str()) {
+            return Err(Error::SpecNotAlone);
+        }
+        specs::check_binders(written, header, summary, text)?;
+    }
+    if let Some(function) = clauses::function_of(written.syntax)
+        && !function.clauses().is_empty()
+    {
+        clauses::refuse_patterns(
+            function.parameters(),
+            clauses::author_of(function.clauses()),
+        )?;
+    }
+    conflicts::check_kinds(written, summary, &role)?;
+    conflicts::check_guarantees(written, header, summary, &role)?;
+    if !matches!(role, Role::Function) && is_generic_method(header) {
+        check_generic_method(written, header, summary, &mut terms)?;
+    }
+    let mut function = Function {
+        written,
+        header,
+        summary,
+        terms,
+        role,
+        library: summary.library(),
+        relied: Vec::new(),
+    };
+
+    function.check_names()?;
+    function.define_ghosts(stated)?;
+    function.define_clauses(stated, written_spec)?;
+
+    if summary.has_io {
+        function.define_io_clause(stated, "requires")?;
+        function.define_io_clause(stated, "always")?;
+        function.define_io_clause(stated, "ensures")?;
+        if summary.has_ensures
+            && summary.ensures_fields.is_empty()
+            && !is_main(written.item.get())
+        {
+            function.define_io_halves(stated)?;
+        }
+    }
+
+    if is_main(written.item.get()) {
+        entry::define_claim(written, summary, stated);
+        return Ok(());
+    }
+    if crate::is_counted(written.summaries, header) {
+        function.define_by_bounds(stated)?;
+    }
+    if function.is_only_declared() {
+        return function.check_callable();
+    }
+    function.define_contract(stated)?;
+    if written.closure.is_some() && summary.binds_account() && written_spec.is_none() {
+        function.define_closure_rule(stated)?;
+    }
+    if let (Some(text), Role::Function | Role::ImplMethod(..)) = (written_spec, &function.role)
+        && !specs::limits_method(header, text)
+    {
+        function.define_specified(stated, text)?;
+    }
+    special::define_others(written, header, &mut function.terms, summary, stated)
 }
 
-impl Error {
-    /// Whether trying another way mustn't hide it. It says nothing of the program, there is no other way,
-    /// or a higher limit might have avoided it.
-    pub fn is_final(self) -> bool {
-        matches!(
-            self,
-            Error::NoSummary
-                | Error::AtSearchLimit
-                | Error::Reached(_)
-                | Error::IllFormed(_)
-                | Error::Unsupported(Feature::BoundAtOtherLifetimes | Feature::FamiliesUnderBinder)
+fn check_spec<'a>(
+    written: &Written<'a>,
+    header: FunctionRef<'a>,
+    summary: &Summary,
+    role: &Role<'a>,
+    text: syntax::Term<'_>,
+) -> Result<(), Error>
+    panics_only_if { AnttMayPanic }
+{
+    let has_place = match role {
+        Role::Function => !is_main(written.item.get()) || specs::is_one_triple(text),
+        // A bound holds only triples.
+        Role::TraitMethod(..) => !summary.is_locking
+            && matches!(specs::conjuncts_of(text), crate::Conjuncts::OnlyTriples),
+        Role::ImplMethod(..) => {
+            summary.is_releasing_drop()
+                || specs::limits_method(header, text) && !is_generic_method(header)
+        }
+    };
+    specs::check_is_alone(written, header.get(), summary, has_place)?;
+
+    // antt checks any other spec as it is written. These are only read in parts.
+    let is_read_in_parts = match role {
+        Role::Function => is_main(written.item.get()),
+        Role::TraitMethod(..) => true,
+        Role::ImplMethod(..) => !summary.is_releasing_drop(),
+    };
+    if is_read_in_parts && !antt::is_just_triples(text.as_str()) {
+        return Err(Error::MoreThanTriple);
+    }
+    specs::check_triples(text)?;
+    specs::check_binders(written, header, summary, text)
+}
+
+#[derive(Drop)]
+struct Function<'w, 'a> {
+    written: &'w Written<'a>,
+    header: FunctionRef<'a>,
+    summary: &'a Summary,
+    terms: Terms<'a>,
+    role: Role<'a>,
+    library: Library,
+    /// The trait's members that the clause being defined has at their defaults.
+    relied: Vec<Name>,
+}
+
+impl<'w, 'a> Function<'w, 'a> {
+    fn define_clauses(
+        &mut self,
+        stated: &mut Stated,
+        written_spec: Option<syntax::Term<'_>>,
+    ) -> Result<(), Error>
+        panics_only_if { AnttMayPanic }
+    {
+        let summary = self.summary;
+        if let Some(text) = written_spec
+            && summary.has_guarantees
+        {
+            if is_main(self.written.item.get()) {
+                self.define_main_triple(stated, text)?;
+            } else if summary.is_locking {
+                self.define_change_rules(stated, text)?;
+            } else if specs::limits_method(self.header, text) {
+                self.define_triple_clause(stated, "requires")?;
+                self.define_triple_clause(stated, "ensures")?;
+                self.define_method_rule(stated, text)?;
+            } else {
+                self.define_rules(stated, text)?;
+            }
+        } else if let Some(future) = &self.header.future() {
+            self.define_triple_clause(stated, "requires")?;
+            self.define_promises(stated, future)?;
+        } else {
+            self.define_triple_clause(stated, "requires")?;
+            self.define_triple_clause(stated, "ensures")?;
+            self.define_ensures_by_default(stated)?;
+            self.define_spec_beside(stated)?;
+            self.define_guarantee(stated, "total_if")?;
+            self.define_limit(stated)?;
+            self.define_guarantees_of_body(stated)?;
+            self.define_defaults(stated)?;
+            if let Some(text) = written_spec
+                && summary.is_releasing_drop()
+            {
+                self.define_change_triples(stated, text)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn define_ensures_by_default(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        self.relied = relied_defaults(self.written.summaries, self.header);
+        if self.relied.is_empty() {
+            return Ok(());
+        }
+        let outcome = self.define_triple_clause(stated, "ensures");
+        self.relied = Vec::new();
+        outcome
+    }
+
+    fn name_for(&self, part: &str) -> String {
+        if self.relied.is_empty() {
+            String::from(part)
+        } else {
+            format!("{part}{BY_DEFAULT}")
+        }
+    }
+
+    fn ghosts(&self) -> &'a [Ghost] {
+        let summary = self.summary;
+        &summary.ghosts
+    }
+
+    /// `f-Ghosts-as-written` is the record of its ghost parameters, if it has any, and `f-Ghosts` lifts it.
+    fn define_ghosts(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let declared = match &self.role {
+            Role::ImplMethod(method, _) => method.id(),
+            _ => self.header.id(),
+        };
+        if self.written.summaries.required(declared)?.ghosts.is_empty() {
+            let (sort, none) = (Term::UniverseAboveLevel(0), logic("Trivial"));
+            self.written
+                .define(stated, self.library, "Ghosts", binders, sort, none);
+            return Ok(());
+        }
+
+        let record = if let Role::ImplMethod(method, witness) = &self.role.clone() {
+            if !self.written.item.impl_results().is_empty() {
+                return Err(Error::Unsupported(Feature::OpaqueInTrait));
+            }
+            self.inherit(*method, &witness, "Ghosts-as-written")?
+        } else if specs::spec_of(self.written.syntax).is_some() {
+            Term::Telescope(Box::new(Named::new().with("triple", logic("ℕ")).into_fields()))
+        } else {
+            let fields = fields_of(self.written, &plain_clauses(self.written.syntax, "ghost"))?;
+            self.members_in_scope()?
+                .into_lets(Term::Telescope(Box::new(fields.into_fields())))
+        };
+        self.written.define(
+            stated,
+            self.library,
+            "Ghosts-as-written",
+            binders,
+            Term::UniverseOfBody,
+            record,
+        );
+
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        self.define_raised(stated, "Ghosts", binders, Named::new());
+        Ok(())
+    }
+
+    /// `f-ensures T .. ghosts this-call x .. result`
+    fn define_triple_clause(&mut self, stated: &mut Stated, keyword: &str) -> Result<(), Error> {
+        let written = self.written;
+        let (binders, values, _) = self.clause_binders(keyword)?;
+
+        if let Role::ImplMethod(method, witness) = &self.role.clone()
+            && !is_apart_from_impl(written.summaries, self.header)
+        {
+            let body = self.inherit(*method, &witness, keyword)?;
+            written.define(
+                stated,
+                self.library,
+                keyword,
+                binders,
+                values.into_pis(Term::UniverseAboveLevel(0)),
+                body,
+            );
+            if is_raised(written.summaries, self.header, keyword)? {
+                let part = format!("{keyword}-as-written");
+                let (binders, values, _) = self.clause_binders(keyword)?;
+                let body = self.inherit(*method, &witness, &part)?;
+                written.define(
+                    stated,
+                    self.library,
+                    &part,
+                    binders,
+                    values.into_pis(Term::UniverseOfBody),
+                    body,
+                );
+            }
+            return Ok(());
+        }
+
+        // This also refuses two clauses of one name.
+        let mut whole = all_of(written, keyword)?;
+        if keyword == "ensures" && self.returns_value() {
+            let result = binders.len().saturating_add(values.len()).saturating_sub(1);
+            let value = match &self.terms.read_constant() {
+                Some((witness, it)) => Term::project(self.terms.members(witness)?, it.item.name()),
+                None => values::cite_value(written.item.get()),
+            };
+            whole = logic("IsValue").apply(Term::Local(result)).apply(value);
+        } else if keyword == "ensures" && self.header.sheds_only_markers() {
+            let result = binders.len().saturating_add(values.len()).saturating_sub(1);
+            whole = logic("IsValue")
+                .apply(Term::Local(result))
+                .apply(Term::Local(result.saturating_sub(1)));
+        }
+
+        let mut fields = Named::new();
+        for (name, clause) in field_names(written.syntax, keyword)
+            .iter()
+            .zip(plain_clauses(written.syntax, keyword).iter())
+        {
+            let part = format!("{keyword}-{}", name.as_str());
+            self.define_clause(stated, keyword, &part, written.snippet(clause.text()))?;
+
+            let mut field = self.library.cite(written.item, &self.name_for(&part));
+            for variable in 0..binders.len().saturating_add(values.len()) {
+                field = field.apply(Term::Local(variable));
+            }
+            fields.push(name.as_str(), field);
+        }
+
+        if fields.len() > 0 {
+            whole = Term::RecordType(Box::new(fields.into_fields()));
+        }
+        if !is_raised(written.summaries, self.header, keyword)? {
+            let body = values.lambdas(logic("Trivial"));
+            written.define(
+                stated,
+                self.library,
+                keyword,
+                binders,
+                values.into_pis(Term::UniverseAboveLevel(0)),
+                body,
+            );
+            return Ok(());
+        }
+        self.define_clause(stated, keyword, &format!("{keyword}-as-written"), whole)?;
+        self.define_raised(stated, keyword, binders, values);
+        Ok(())
+    }
+
+    /// `f-ensures`, at the logic's level, from `f-ensures-as-written`.
+    fn define_raised(&self, stated: &mut Stated, part: &str, binders: Named, values: Named) {
+        let item = self.written.item;
+        let mut claim = self
+            .library
+            .cite(item, &self.name_for(&format!("{part}-as-written")));
+        for variable in 0..binders.len().saturating_add(values.len()) {
+            claim = claim.apply(Term::Local(variable));
+        }
+
+        let body = values.lambdas(logic("Raised").apply(claim));
+        self.written.define(
+            stated,
+            self.library,
+            &self.name_for(part),
+            binders,
+            values.into_pis(Term::UniverseAboveLevel(0)),
+            body,
+        );
+    }
+
+    fn define_clause(
+        &mut self,
+        stated: &mut Stated,
+        keyword: &str,
+        part: &str,
+        claim: Term,
+    ) -> Result<(), Error> {
+        let (binders, values, names) = self.clause_binders(keyword)?;
+        let last = binders.len().saturating_add(values.len()).saturating_sub(1);
+        let body = values.lambdas(
+            self.members_in_scope()?
+                .then(crate::closures::names_in_block(self.written, &self.terms, last)?)
+                .then(self.result_members(keyword)?)
+                .into_lets(names.into_lets(claim)),
+        );
+
+        self.written.define(
+            stated,
+            self.library,
+            &self.name_for(part),
+            binders,
+            values.into_pis(Term::UniverseOfBody),
+            body,
+        );
+        Ok(())
+    }
+
+    /// The binders of the slots, then of the ghosts and the values, and last a name for each ghost.
+    fn clause_binders(&mut self, keyword: &str) -> Result<(Named, Named, Named), Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, names) = self.ghost_parameters(binders.len())?;
+        let call = Term::Local(binders.len().saturating_add(ghosts.len()));
+        Ok((
+            binders,
+            self.value_binders(ghosts, keyword == "ensures")?,
+            entry::with_its_call(self.written.item.get(), names, call),
+        ))
+    }
+
+    /// The binder of the record of ghost parameters, as this variable, and a name for each of them.
+    fn ghost_parameters(&mut self, variable: usize) -> Result<(Named, Named), Error> {
+        let record = self.terms.cite(
+            self.library,
+            self.written.item,
+            "Ghosts",
+            &self.terms.scope.own(),
+            Selection::Plain,
+        )?;
+
+        let mut names = Named::new();
+        for member in self.ghosts() {
+            names.push(
+                member.name.as_str(),
+                Term::project(lowered(Term::Local(variable)), member.name.as_str()),
+            );
+        }
+        Ok((Named::new().with("these-ghosts", record), names))
+    }
+
+    /// Whether it is the function of a constant that has a `NAME-value`.
+    fn returns_value(&self) -> bool {
+        let summary = self.summary;
+        summary.has_ensures && self.written.item.get().constant().is_some()
+    }
+
+    /// A trait's method with no body has nothing to prove, and a bound states it anew. Its contract would
+    /// list every other method, so it gets one only if its starred clauses need that.
+    fn is_only_declared(&self) -> bool {
+        let summary = self.summary;
+        matches!(self.role, Role::TraitMethod(..))
+            && !self.header.get().has_body()
+            && !summary.has_starred
+    }
+
+    /// Reports what a bound couldn't state, at the method itself.
+    fn check_callable(&mut self) -> Result<(), Error> {
+        let (written, own) = (self.written, self.terms.scope.own());
+        self.terms.binding = Binding::Record(1);
+        let _callable = self
+            .terms
+            .callable(written.summaries, self.header, &own, 2)?;
+        Ok(())
+    }
+
+    /// Its `Generics` record and its `FunctionContract`.
+    fn define_contract(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let (written, own) = (self.written, self.terms.scope.own());
+        let (header, summary) = (self.header, self.summary);
+
+        // Each crate states such a constant anew, and two declared records are never the same type.
+        let slots = if self.returns_value() && self.terms.read_constant().is_none() {
+            logic("ConstantGenerics")
+        } else {
+            Term::Declared(Box::new(self.terms.bind(Selection::All, 0)?.into_fields()))
+        };
+        written.define(
+            stated,
+            self.library,
+            "Generics",
+            Named::new(),
+            Term::UniverseAboveLevel(1),
+            slots,
+        );
+
+        self.terms.binding = Binding::Record(1);
+        let (asked, mut constraints) = (
+            all_constraints(&mut self.terms, written.summaries)?,
+            Vec::new(),
+        );
+        for constraint in &asked {
+            constraints.push(
+                self.terms
+                    .constraint(written.summaries, constraint, IN_CONTRACT)?,
+            );
+        }
+
+        let callable = match &self.role {
+            Role::TraitMethod(..) if !self.has_traits_spec()? && !header.is_supplied() => self
+                .terms
+                .default_callable(written.summaries, self.library, header, &own, 2)?,
+            Role::TraitMethod(..) | Role::ImplMethod(..) => self
+                .terms
+                .callable(written.summaries, header, &own, 2)?,
+            Role::Function => {
+                let plain = self.terms.callable(written.summaries, header, &own, 2)?;
+                special::with_starred(written, header, &mut self.terms, plain)?
+            }
+        };
+        let (code, passed) = self.terms.code_of(header, &own)?;
+        let generic_args = self.terms.generic_args(&passed)?;
+        if let Some(shared) = &mut stated.shared {
+            for (constraint, term) in asked.iter().zip(&mut constraints) {
+                shared.cite_in(written, self.library, &mut self.terms, constraint, term);
+            }
+        }
+        let instance = Named::new()
+            .with("generic_args", generic_args)
+            .with("constraints", list(constraints))
+            .with("callable", callable);
+
+        // With IO clauses, this is the contract that leaves them out.
+        let is_confined = !summary.is_unconfined && !summary.has_io;
+        let contract = Named::new()
+            .with("id", quote_id(code))
+            .with("is_confined", quote_bool(is_confined))
+            .with("Generics", self.library.cite(written.item, "Generics"))
+            .with(
+                "at_generics",
+                Term::lambda(
+                    "this-declarations",
+                    Term::lambda("_", instance.into_record()),
+                ),
+            );
+
+        written.define(
+            stated,
+            self.library,
+            "contract",
+            Named::new(),
+            logic("FunctionContract"),
+            contract.into_record(),
+        );
+        Ok(())
+    }
+
+    fn has_traits_spec(&self) -> Result<bool, Error> {
+        has_traits_spec(self.written.summaries, self.header)
+    }
+
+    /// Whether it is a method of an opaque type. Its source is then the function that returns the type.
+    fn is_hidden_method(&self) -> bool {
+        let item = self.written.item;
+        matches!(self.role, Role::ImplMethod(..))
+            && matches!(opaque_type_of(item), Some(own) if own.get().body() != Some(item.id()))
+    }
+
+    fn value_binders(&mut self, binders: Named, has_result: bool) -> Result<Named, Error> {
+        self.parameter_binders(
+            binders.with(
+                if is_main(self.written.item.get()) {
+                    "_"
+                } else {
+                    "this-call"
+                },
+                logic("ThisCall"),
+            ),
+            has_result,
         )
     }
 
-    pub fn message(self) -> &'static str {
-        match self {
-            Error::ClauseInConstant =>
-                "this closure is never called, so nothing would check its clauses",
-            Error::ClauseOnMain =>
-                "`main` may have only `ensures` and `always` clauses, or a `spec`",
-            Error::AsmNotTotal =>
-                "an `asm fn` has to be `#[total]`, since its machine code always returns",
-            Error::ForeignRows =>
-                "a foreign function can't have `spec rows`, since a row claims to do nothing that it doesn't ask for",
-            Error::ForeignSpecified =>
-                "only a foreign `drop`'s own text says what is assumed, so specs/Impls.antt can't give its impl a member",
-            Error::ForeignSyncWithoutSend =>
-                "a proof may send whatever is `Sync`, so a foreign type that lists `Sync` has to list `Send` too",
-            Error::AssumedInBody =>
-                "the contract of a function in an `extern` block is assumed, so a body can't declare one",
-            Error::SignatureOfMain =>
-                "a `main` at a crate's root is stated as a program's, even in a library, so it can't have parameters or generics, or be `async`",
-            Error::PromiseOfUnconfinedMain =>
-                "an unconfined `main` may exit with any status, so it can't promise anything",
-            Error::ClauseOnUnmarkedMain =>
-                "a `main` that a macro writes is unconfined in this crate, so its clause needs `#[unconfined]`; add that, or write `main` without a macro",
-            Error::IoWithoutAlways =>
-                "`ensures io` says nothing of a run that doesn't end, so `main` also needs `always io`",
-            Error::UnclearImport =>
-                "expected one import in antt's syntax, like `from M use a, b as c` or `use M {0} as N`; it can't have a glob, a mark or a dash in its path",
-            Error::ImportOfProofs =>
-                "of a crate, an import can name only `Rattle.NAME.specs` and `Rattle.NAME.types`",
-            Error::UnknownLevelInImport =>
-                "an import can name only the levels of the trait or impl that it is in",
-            Error::LevelHidesImport =>
-                "a level of this item hides one that an import around it names; rename it",
-            Error::MemberInImport =>
-                "of its trait or impl, an import can name only the generics, and no member or field",
-            Error::RawNameInImport =>
-                "a name with `r#` can't be in an import's terms yet; rename it",
-            Error::BitsInImport =>
-                "an import can't name a signed or `bool` const parameter yet; pass it in the clause",
-            Error::UnclearAllowances =>
-                "`Allows.antt` must have its entries in a list after `allowances = [`, each as in `(\"slice::iter\", no_more)`, with no repeated path or block comment",
-            Error::MarkerNeverMet =>
-                "this function has a `Send` or `Sync` bound that no proof can meet, so its contract would say nothing",
-            Error::PinnedButUnpin =>
-                "a type with an `impl Owns` and a `pin` field must never be `Unpin`, or a contract with that bound could say nothing of it",
-            Error::MarkerWithoutRule =>
-                "this type's fields make it `Send` or `Sync`, but no proof can show that, so a contract with such a bound would say nothing of it",
-            Error::ImplForLinkedType =>
-                "a later crate says what this `extern \"Rattle\"` type owns, so it can't implement `Copy`, `Drop`, `Sync`, `Model` or `Owns`",
-            Error::FieldStaysOnThread =>
-                "this impl lets another thread have a field that isn't `Send` or `Sync`; add a bound, or an `impl Owns`",
-            Error::GuaranteeOnTrait =>
-                "a trait's method can't say when it ends or panics unless it is `final`; say so on each impl's method",
-            Error::TotalDefaultMethod =>
-                "a default method may be `#[total]` or `#[never_panics]` if it has no `spec`, and otherwise promises nothing",
-            Error::OverriddenUnderDefault =>
-                "the method whose `ensures` applies this member has a default body that is proved only for the member's default; write that method here too",
-            Error::MembersOfOwnBound =>
-                "a clause of a trait's generic method can name the method's own bound only if that trait declares ghost members, and isn't `Drop` or a closure's; to call a closure, add the bound `Unconditional`",
-            Error::TotalGenericMethod =>
-                "a generic method can't have a clause about when it ends or panics, nor a mark if its trait is unsafe; mark it `#[partial]`",
-            Error::GuaranteeTwice => "this says twice when it ends, or when it may panic",
-            Error::DuplicateClauseName =>
-                "two clauses have the same name; a first `ensures` with no name is called `value`",
-            Error::UnknownClause => "one of these clauses isn't allowed here",
-            Error::SpecNotAlone =>
-                "a `spec` takes the place of every other clause and mark, its crate's and its impls' too; under `#![total]`, add `#[partial]`",
-            Error::MisplacedBinder =>
-                "each condition of a `spec` must be one λ that has the parameters and any `result` in order, each by its own name or `_`, and only a triple may be called `partial` or `total`",
-            Error::MisplacedSpec =>
-                "an `async fn` can't have a `spec`; a trait's method may have only `partial` and `total`, `main` or a closure only one of those, and an impl's method one of those, `total_if`, or `releasing` if it is a `drop`",
-            Error::NotOneTripleOfClauses =>
-                "a `spec` that names the other clauses must be just `λ run.` and one `partial`, `total` or `total_if` that ends in `requires run ensures`, with each condition in parentheses and no comment or tab",
-            Error::MisplacedSpecOfClauses =>
-                "a `spec` can't name the other clauses yet on an unconfined `main`, an `async fn`, a trait's method, `drops_nothing`, or a function with no Rattle body",
-            Error::MarkBesideSpec =>
-                "this `spec` says when the function ends and what it may do, so remove its mark, `total_if`, `panics_only_if`, `spec rows` or `spec defaults`",
-            Error::SpecUnderAllowance =>
-                "`Allows.antt` limits this function, so this `spec` can limit only its panics; use `limited_to`, or list it as `unrestricted`",
-            Error::AliveInSpec =>
-                "this `spec` can't have `AreAlive` or `MayLockAtExit` yet, so use a `total_if` clause in its place",
-            Error::NotSpecOfMark =>
-                "on `main` or an impl of a generic method, this `spec` can only be the one that `#[total]`, `#[never_panics]` or `#[partial]` stands for, and `main`'s can't cancel `#![never_panics]`",
-            Error::MoreThanTriple =>
-                "on `main`, a closure or a trait's method, a triple has only its λs and the run for arguments, and no operator around it",
-            Error::MixedTriples =>
-                "a `spec`'s triples must all bind the thread's account or all not, and `acquiring` or `releasing` must be its only one",
-            Error::ClauseOnImplMethod =>
-                "an impl's method takes its `ghost`, `requires` and `ensures` clauses from its trait",
-            Error::ClausesConflict =>
-                "a function may have only one of starred and IO clauses, and a trait's method only starred ones",
-            Error::ClauseOnAsyncMethod =>
-                "a trait's method with no body can't have a clause yet if it, or an impl of it, is `async`",
-            Error::ClauseOnAsyncFunction =>
-                "an `async fn` may have only plain clauses, and no ghost parameters",
-            Error::LongPointerWithContract =>
-                "a pointer to a function of over 16 parameters can't carry its `requires` or `ensures`, so give the function fewer, such as one tuple",
-            Error::PathWithGhosts =>
-                "a function with ghost parameters or several triples can't be used as a closure, so write one that calls it",
-            Error::PathWithStarred =>
-                "a function with starred clauses can't be used as a closure, so write one that calls it",
-            Error::PathWithoutPlain =>
-                "a function whose contract is about IO or locks can't be used as a closure, so write one that calls it",
-            Error::CanceledLinearFuture =>
-                "a linear future can't be dropped, so it can't have a `canceled` clause",
-            Error::ProofInSource =>
-                "`agrees`, `keeps_invariants` and `reads_ends` can only be `true` or be left out; the proof of `agrees` goes in proofs/",
-            Error::MissingGhostMember =>
-                "a ghost member is missing, or lacks its type or its value",
-            Error::MissingAny =>
-                "each variant of this type leads back to it, so its `impl Model` needs `ghost any = { .. };`, which is any one of its values",
-            Error::UnknownGhostMember => "a ghost member is unknown, given twice, or given a type",
-            Error::UnknownGhostArguments =>
-                "a type here has ghost parameters, and nothing says what they are",
-            Error::AmbiguousName =>
-                "two things would have the same name in a clause, where `result` and `tt` are taken, and only a variable or a field may hide `specs`, `types` or `contracts`",
-            Error::Namesakes =>
-                "a `result-Trait` or `dyn-Trait` here could mean several bounds, counting supertraits; rename a trait, or put the `dyn` that it means first",
-            Error::BoundsOutOfOrder => "a bound mentions an associated type of a later bound",
-            Error::EndlessBound => "a trait's associated types have bounds that lead back to it",
-            Error::AtSearchLimit =>
-                "the bounds here lead back to themselves, or are too large or deep for `--search-depth`",
-            Error::Reached(limit) => limit.message(),
-            Error::LastValueTooEarly =>
-                "this kind of clause can't read a parameter's `new`; its value at the call is `old`",
-            Error::SingleTuple =>
-                "a clause here sees a tuple of one as its content, so its `.0` would be the content's",
-            Error::SignedParameter => "a clause can't name an `isize` const parameter yet",
-            Error::VariableHidesGhost =>
-                "this closure's clause names a ghost parameter, and a variable has the same name",
-            Error::CaptureHidesField =>
-                "this closure borrows a value whose field has the name of the reference's `now`, `old` or `new`",
-            Error::NeedsModel =>
-                "this type recurs in a way that hides its fields from contracts and invariants; try an `impl Model`, or recur only through `Box`, `Vec`, `Option`, arrays and pairs",
-            Error::PatternBesideClause =>
-                "beside a clause, each parameter must be a name or `_`; take it apart in the body",
-            Error::DescribedTwice => "a type may have only one `impl Owns` or `impl Model`",
-            Error::DifferentParameters =>
-                "an `impl Owns` or `impl Model` must have its type's parameters, under the same names",
-            Error::FieldsNotInModel =>
-                "a derive compares fields, so the type's model has to be its one field, or a record or tuple like the struct, or else `specs/` has to have an `abbrev pub NAME-fields`; if the model forgets a field, write the impl",
-            Error::HiddenReadsEnds =>
-                "this type's value depends on `ends`, so its fields can't be hidden from other crates; add `ghost reads_ends = { true };` to its `impl Model`, or to the `impl Owns` whose `decode` reads them",
-            Error::PrivateFieldFirst =>
-                "a type that has an `impl Model`, or that an `impl Owns`, a starred clause or a row can see, must declare its public fields first",
-            Error::MisplacedField =>
-                "a model's λ must list named fields in order, each by its own name or `_`, as in `λ low high. high - low`; write a name that antt reserves as `«open»`",
-            Error::IncompleteCore => "this needs a lang item, or a method of one, that core lacks",
-            Error::MethodOfMarker => "a marker trait can't have a method",
-            Error::NoSummary =>
-                "this needs the contract of an item that its crate's proofs don't list; prove that crate again",
-            Error::IllFormed(flaw) => flaw.message(),
-            Error::Unsupported(feature) => feature.message(),
+    fn parameter_binders(&mut self, mut binders: Named, has_result: bool) -> Result<Named, Error> {
+        let (result_type, parameters) = self
+            .terms
+            .split_signature(self.header, &self.terms.scope.own())?;
+
+        for (index, parameter) in parameters.iter().enumerate() {
+            let name = if self.is_hidden_method() {
+                "_"
+            } else {
+                parameter_name(self.written.syntax, self.header, index)?
+            };
+            binders.push(name, self.terms.value_type(parameter)?);
         }
-    }
-}
-
-/// Passes on an error that is final. It gives `None` for any other error.
-pub fn if_stated<T: Drop>(outcome: Result<T, Error>) -> Result<Option<T>, Error> {
-    match outcome {
-        Ok(it) => Ok(Some(it)),
-        Err(error) if error.is_final() => Err(error),
-        Err(_) => Ok(None),
-    }
-}
-
-/// The same for what a statement can do without, such as a marker's rule. So no missing feature is final.
-pub(crate) fn if_supported<T: Drop>(outcome: Result<T, Error>) -> Result<Option<T>, Error> {
-    match outcome {
-        Err(Error::Unsupported(_)) => Ok(None),
-        other => if_stated(other),
-    }
-}
-
-/// What no program that has been checked should have.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Flaw {
-    MissingArgument,
-    UndeclaredLifetime,
-    MissingSlot,
-    MissingMember,
-    ImplUnlikeTrait,
-    WitnessWithoutTrait,
-    WitnessAsType,
-    TypeAsBound,
-    ClosureOutsideFunction,
-    ClosureUnlikeBody,
-    FactorOutsideText,
-    SourceUnlikeSignature,
-    UnsettledNames,
-}
-
-impl Flaw {
-    fn message(self) -> &'static str {
-        match self {
-            Flaw::MissingArgument => "internal error: an item has too few generic arguments",
-            Flaw::UndeclaredLifetime => "internal error: a lifetime isn't declared",
-            Flaw::MissingSlot => "internal error: a statement has no variable for a generic",
-            Flaw::MissingMember => "internal error: a bound lacks one of its trait's members",
-            Flaw::ImplUnlikeTrait => "internal error: an impl doesn't have its trait's members",
-            Flaw::WitnessWithoutTrait => "internal error: an inherent impl is used for a bound",
-            Flaw::WitnessAsType => "internal error: a bound's witness is used as a type",
-            Flaw::TypeAsBound => "internal error: a `dyn` lists something other than a bound",
-            Flaw::ClosureOutsideFunction => "internal error: a closure isn't in a function",
-            Flaw::ClosureUnlikeBody => "internal error: a closure's body doesn't fit its header",
-            Flaw::SourceUnlikeSignature =>
-                "internal error: a function's type has more parameters than its source",
-            Flaw::FactorOutsideText => "internal error: a conjunct of a `spec` isn't in its text",
-            Flaw::UnsettledNames => "internal error: a header's readings differ in their bounds",
+        if has_result {
+            binders.push("result", self.terms.value_type(&result_type)?);
         }
+        Ok(binders)
     }
-}
 
-/// What the language has and statements don't yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Feature {
-    BlockGivesOpaque,
-    BoundOfGenericMember,
-    BoundOnCycle,
-    RoutesDiffer,
-    BuiltInWitness,
-    Closure,
-    Dyn,
-    RecursiveDyn,
-    Family,
-    FamilyBesideOpaque,
-    OpaqueInTrait,
-    FamilyBinding,
-    NestedFamily,
-    FamiliesUnderBinder,
-    BoundOfFamily,
-    BoundAtOtherLifetimes,
-    FamilyInDyn,
-    FamilyInHeader,
-    DeriveOnField,
-    DeriveOnType,
-    DeriveOverWritten,
-    DeriveInRing,
-    SecondCopyLaw,
-    FactsAtLevels,
-    FamilyMembersInDyn,
-    FamilyMembersInDerive,
-    GenericMethod,
-    RankedGenericMethod,
-    NestedRankedBound,
-    HigherRankedMarker,
-    AnyOfBuiltType,
-    PointerInBound,
-    OtherInvariant,
-    KeptInvariants,
-    UnkeptBound,
-    TraitConstant,
-    Given,
-    HeldGiven,
-    OtherType,
-    PartInField,
-    RecursiveType,
-    UnmodeledRing,
-}
-
-impl Feature {
-    fn message(self) -> &'static str {
-        match self {
-            Feature::BoundOfGenericMember =>
-                "proofs don't support this bound on a trait's generic member yet, since the bound's trait has ghost members that it can't choose, an associated type that is generic or is left open under `for<..>`, starred clauses or a `spec`; move the parameter to the trait, or write `final fn` if it is a method with a body that no impl replaces",
-            Feature::BlockGivesOpaque =>
-                "proofs don't support an `async` block whose output has a future yet",
-            Feature::BuiltInWitness => "proofs don't support this built-in impl yet",
-            Feature::Closure => "proofs don't support this closure yet",
-            Feature::Dyn =>
-                "proofs don't support a `dyn` that leaves an associated type, or a ghost member of its trait's bounds, open yet",
-            Feature::RecursiveDyn =>
-                "proofs don't support a `dyn` in its own trait's signatures yet, if that has other arguments than the trait's own, or the trait has clauses, associated types or const parameters; a struct can wrap it there",
-            Feature::Family =>
-                "proofs don't support an associated type that takes both a lifetime and a type, or a type with associated types, yet",
-            Feature::OpaqueInTrait =>
-                "proofs don't support a type, a trait, a level or a ghost parameter here that depends on an impl whose method gives a future yet",
-            Feature::FamilyBesideOpaque =>
-                "proofs don't support this bound on a function that is `async` yet: it has a generic associated type, or is `Unconditional`",
-            Feature::FamilyBinding =>
-                "proofs don't support a generic associated type that a bound or a `dyn` fixes, unless it has one value for all its lifetimes",
-            Feature::NestedFamily =>
-                "proofs don't support a generic associated type in the bound of another yet",
-            Feature::FamiliesUnderBinder =>
-                "proofs don't support giving a generic associated type both a lifetime of a `for<'a>` and another such type with a lifetime yet",
-            Feature::RankedGenericMethod =>
-                "proofs don't support `for<'a>` on a trait whose generic method has a bound that names `'a` yet",
-            Feature::NestedRankedBound =>
-                "proofs don't support a method's `for<'a>` bound on a generic associated type yet, if that bound has a generic method, or the method's trait bounds such a type",
-            Feature::GenericMethod =>
-                "proofs don't support a trait's generic method with a starred clause or a `spec` yet",
-            Feature::HigherRankedMarker =>
-                "proofs don't support an `Any` bound that is for all lifetimes yet",
-            Feature::AnyOfBuiltType =>
-                "proofs support an `Any` bound only on a type parameter with no `DynDrop` bound, or an associated type",
-            Feature::BoundOfFamily =>
-                "proofs don't support a bound on a generic associated type that is higher-ranked, leaves an associated type open, or has starred clauses or a `spec` yet",
-            Feature::BoundAtOtherLifetimes =>
-                "proofs don't support a type that keeps a bound with lifetimes, in or around a generic associated type that takes types, yet",
-            Feature::FamilyInDyn =>
-                "proofs don't support a `dyn` of a trait with an associated type that takes types yet",
-            Feature::FamilyInHeader =>
-                "proofs don't support a header that relies on a generic associated type's bound yet",
-            Feature::SecondCopyLaw =>
-                "proofs support only one impl of `Copy` for a type with an `impl Owns`",
-            Feature::DeriveOnField =>
-                "proofs can't find a field's impl for this derive, so write the impl",
-            Feature::DeriveOnType =>
-                "proofs can't derive this for a type that recurs through more than `Box`, `Vec`, `Option`, arrays and pairs, recurs under a model or with written discriminants, or has an `impl Owns`, so write the impl",
-            Feature::DeriveOverWritten =>
-                "this trait's laws are about an impl that is written by hand, so write this one too",
-            Feature::DeriveInRing =>
-                "this type recurs through another that doesn't derive this trait, so derive it for all or for none",
-            Feature::FactsAtLevels => "a type with further levels can't state `facts` yet",
-            Feature::FamilyMembersInDerive =>
-                "proofs don't support deriving this trait yet under a bound whose trait has a bound on a `type Of<T>`; write the impl",
-            Feature::FamilyMembersInDyn =>
-                "proofs don't yet support a `dyn` of a trait that bounds a type other than `Self` and has clauses or ghost members",
-            Feature::RoutesDiffer =>
-                "proofs don't support two bounds that lead to one trait, and aren't known to get the same impl of it, yet",
-            Feature::BoundOnCycle =>
-                "proofs can't yet use a bound on a trait's parameter that leads back to that trait",
-            Feature::PointerInBound =>
-                "a bound's method takes this type of function pointer with the default contract; add `where fn(..): Unconditional`",
-            Feature::KeptInvariants =>
-                "a generic type that holds an invariant over a bound can't yet be mutually recursive, or have a generic associated type in a field",
-            Feature::Given =>
-                "a model with `given` needs a type that has a const parameter or is keyed by a bound, and can't yet be part of a recursion, take levels or state `facts`",
-            Feature::HeldGiven =>
-                "a generic type or future can't yet hold, at its own parameters, a type whose model has `given`",
-            Feature::UnkeptBound =>
-                "a ghost field can't yet cite a bound that has a generic associated type, or an open one under `for<..>`",
-            Feature::OtherInvariant =>
-                "proofs don't support a ghost field of a type with an `impl Owns`",
-            Feature::TraitConstant =>
-                "proofs don't support a trait's constant yet if its value's type is generic, or the trait is unsafe and has ghost members",
-            Feature::OtherType => "proofs don't support a type here yet",
-            Feature::PartInField =>
-                "proofs don't support a field that takes this from a bound yet; make it a parameter too",
-            Feature::RecursiveType => "proofs don't support this recursive type yet",
-            Feature::UnmodeledRing =>
-                "proofs don't support this recursive type yet; each type on the way round that has a ghost field needs an `impl Model`, and only the likes of `Box`, `Vec` and `Arc` can be between them",
+    fn check_names(&self) -> Result<(), Error>
+        panics_only_if { AnttMayPanic }
+    {
+        let (written, summary) = (self.written, self.summary);
+        if self.is_hidden_method() || all_clauses(written.syntax).is_empty() {
+            return Ok(());
         }
+
+        let mut names = if summary.has_io {
+            vec!["io"]
+        } else {
+            Vec::new()
+        };
+        let names_clauses = clauses::spec_beside(written.syntax).is_some();
+        if summary.has_limit || names_clauses {
+            names.extend(specs::EFFECT_WORDS.iter().copied());
+        }
+        if names_clauses {
+            names.push("requires");
+            names.push("ensures");
+        }
+        if clauses::limit_of(written.syntax).is_some() {
+            names.push("limited_to");
+        }
+        for slot in self.terms.scope.slots() {
+            names.push(slot.name.as_str());
+        }
+
+        let mut parameters = Vec::new();
+        for index in 0..parameter_count(self.header) {
+            let name = parameter_name(written.syntax, self.header, index)?;
+            if name != "result" || clauses::name_result(written.syntax) {
+                parameters.push(name);
+            }
+        }
+        names.extend_from_slice(&parameters);
+
+        for parameter in self.ghosts() {
+            names.push(parameter.name.as_str());
+        }
+        if let Role::TraitMethod(owner, _) = &self.role {
+            for member in &written.summaries.required(*owner)?.ghosts {
+                names.push(member.name.as_str());
+            }
+        }
+        clauses::check_names(&names, &parameters)
+    }
+
+    /// Each function pointer's contract, and an impl's `Self` or a trait's ghost members by their own names.
+    fn members_in_scope(&mut self) -> Result<Named, Error> {
+        let mut names = Named::new();
+        let (_, parameters) = self
+            .terms
+            .split_signature(self.header, &self.terms.scope.own())?;
+        let mut slots = Vec::new();
+        for ty in &parameters {
+            slots.push(self.terms.scope.slot_for(ty));
+        }
+
+        for (index, ty) in parameters.iter().enumerate() {
+            // Two pointers of one type share a contract, so neither gets a name that suggests its own.
+            let slot = self.terms.scope.slot_for(ty);
+            let is_alone = slots.iter().filter(|other| **other == slot).count() == 1;
+
+            if is_alone
+                && let Shape::Built(Head::Function { .. }) = ty.shape()
+                && let Some(contract) = self.terms.choice_for(ty)
+            {
+                let name = parameter_name(self.written.syntax, self.header, index)?;
+                names.push(&format!("{name}-fn"), contract);
+                names.push(
+                    &format!("{name}-fn-is_total"),
+                    self.terms.pointer_is_total(ty),
+                );
+            }
+        }
+
+        if let Some(self_type) = self.terms.self_type()? {
+            names.push(
+                &self.terms.binder_of_self(),
+                self.terms.value_type(&self_type)?,
+            );
+        }
+        if let Role::TraitMethod(owner, witness) = &self.role.clone() {
+            let mut earlier: Vec<Name> = Vec::new();
+            for member in &self.written.summaries.required(*owner)?.ghosts {
+                let name = member.name.as_str();
+                let mut value = Term::project(self.terms.members(&witness)?, name);
+                if self.relied.contains(&member.name) {
+                    value = self.terms.cite_trait(&witness, &format!("default-{name}"))?;
+                    for other in &earlier {
+                        value = value.apply(Term::Variable(other.clone()));
+                    }
+                }
+                names.push(name, value);
+                earlier.push(member.name.clone());
+            }
+        }
+        Ok(names)
+    }
+
+    fn inherit(
+        &mut self,
+        method: FunctionRef<'a>,
+        witness: &Value<'a>,
+        part: &str,
+    ) -> Result<Term, Error> {
+        let (_, mut at) = self.terms.scope.bound_of(witness)?;
+        at.values.extend_from_slice(
+            &own_arguments(self.written.item, &self.terms.scope.own()).values,
+        );
+        self.terms.cite(
+            Library::Contracts,
+            method.item(),
+            part,
+            &method_arguments(method.item(), at),
+            Selection::Plain,
+        )
     }
 }

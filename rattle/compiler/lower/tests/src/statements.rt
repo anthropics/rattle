@@ -2,119 +2,92 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use crate::fixture::{Fixture, Outcome, site};
-use body::{Coroutine, Home, Operand, Place, Rvalue, Statement, Step, Variable};
-use known::Source;
-use types::Head;
+use base::ItemId;
+use body::{Home, Statement};
+use lower::Error;
+use types::{Head, LangItem, Ty};
 
-const NESTED: u32 = 100_000;
+/// More levels than a thread's stack has room for frames.
+const DEEP: u32 = 1_000_000;
 
-const STEPS: u32 = 1_000_000;
-
-/// With one variable, and its place.
-fn with_variable(home: Home) -> (Fixture, Variable, Place) {
-    let mut it = Fixture::new();
-    let word = it.word();
-    let x = it.declare(word, home);
-    let place = it.builder.place_of(x);
-    (it, x, place)
+fn lower_with(mut it: Fixture, head: Head, children: &[Ty]) -> Outcome {
+    let ty = it.ty(head, children);
+    it.declare(ty, Home::InLocal);
+    it.lower(1)
 }
 
-fn scope_that_lists(count: usize) -> Outcome {
-    let (mut it, x, place) = with_variable(Home::InLocal);
-    it.builder.flag(place);
+fn array_with(count: usize) -> Outcome {
+    let mut it = Fixture::new();
+    let (word, two) = (it.word(), it.ty(Head::Number(2), &[]));
+    let children = [word, two, word];
+    lower_with(
+        it,
+        Head::Array,
+        children.get(..count).expect("there are three"),
+    )
+}
+
+#[test]
+fn an_array_with_a_third_argument_is_refused() {
+    assert!(array_with(2) == Outcome::Lowered);
+    assert!(array_with(3) == Outcome::Refused);
+}
+
+#[test]
+fn an_unknown_type_is_refused() {
+    assert!(lower_with(Fixture::new(), Head::Never, &[]) == Outcome::Lowered);
+    assert!(lower_with(Fixture::new(), Head::Unknown(0), &[]) == Outcome::Refused);
+}
+
+fn part_of_witness(is_marker: bool) -> Outcome {
+    let mut it = Fixture::new();
+    let trait_id = it.add_trait("Shown", None, is_marker);
+    let witness = it.add_impl(trait_id);
+    lower_with(it, Head::Part(0), &[witness])
+}
+
+#[test]
+fn a_part_of_a_marker_is_refused() {
+    assert!(part_of_witness(false) == Outcome::Lowered);
+    assert!(part_of_witness(true) == Outcome::Refused);
+}
+
+#[test]
+fn a_lang_item_may_not_have_a_built_in_types_id() {
+    let mut it = Fixture::new();
+    let id = it.add_type("{never}", Some(LangItem::Table));
+    assert!(lower_with(it, Head::Never, &[]) == Outcome::Failed(Error::IdTaken(id)));
+}
+
+fn drop_beside(name: &str) -> Outcome {
+    let mut it = Fixture::new();
+    it.add_type(name, None);
+    let (drop_trait, word) = (it.add_trait("Drop", Some(LangItem::Drop), false), it.word());
+    let (witness, x) = (
+        it.ty(Head::BuiltIn(drop_trait), &[word]),
+        it.declare(word, Home::OnStack),
+    );
+
+    let place = it.builder.place_of(x);
     it.builder.begin_scope(site());
-    it.builder.end_scope(&vec![x; count]);
+    it.builder.push(site(), Statement::Drop(place, witness));
+    it.builder.end_scope(&[x]);
     it.lower(0)
 }
 
 #[test]
-fn a_variable_that_is_listed_twice_is_refused() {
-    assert!(scope_that_lists(1) == Outcome::Lowered);
-    assert!(scope_that_lists(2) == Outcome::Refused);
-}
-
-/// Of an array in memory.
-fn flag_on(step: Step) -> Outcome {
-    let (mut it, _, _) = with_variable(Home::InLocal);
-    let (word, two) = (it.word(), it.ty(Head::Number(2), &[]));
-    let words = it.ty(Head::Array, &[word, two]);
-    let array = it.declare(words, Home::OnStack);
-
-    let whole = it.builder.place_of(array);
-    let part = it.builder.step(whole, step, word);
-    it.builder.flag(part);
-    it.builder.begin_scope(site());
-    it.builder.end_scope(&[array]);
-    it.lower(1)
+fn an_item_may_not_have_a_built_in_impls_id() {
+    let id = ItemId::root("{drop nothing}");
+    assert!(drop_beside("Other") == Outcome::Lowered);
+    assert!(drop_beside("{drop nothing}") == Outcome::Failed(Error::IdTaken(id)));
 }
 
 #[test]
-fn a_flagged_element_is_refused() {
-    assert!(flag_on(Step::Field(0)) == Outcome::Lowered);
-    assert!(flag_on(Step::Element(Variable::from_index(0))) == Outcome::Refused);
-}
-
-#[test]
-fn deeply_nested_statements_are_lowered() {
-    let (mut it, _, place) = with_variable(Home::OnStack);
-    for _ in 0..NESTED {
-        it.builder.begin_scope(site());
-        it.builder.begin_loop(site());
-        it.builder.begin_switch(site(), place, &[0]);
+fn a_deeply_nested_type_is_lowered() {
+    let mut it = Fixture::new();
+    let mut ty = it.word();
+    for _ in 0..DEEP {
+        ty = it.ty(Head::MaybeUninit, &[ty]);
     }
-    let word = it.word();
-    for _ in 0..NESTED {
-        it.builder.begin_otherwise();
-        it.builder.end();
-        it.builder.end();
-        let own = it.declare(word, Home::OnStack);
-        it.builder.end_scope(&[own]);
-    }
-    assert!(it.lower(1) == Outcome::Lowered);
-}
-
-#[test]
-fn a_place_with_many_steps_is_lowered() {
-    let (mut it, x, _) = with_variable(Home::InLocal);
-    let word = it.word();
-    let single = it.ty(Head::Tuple, &[word]);
-    let outer = it.declare(single, Home::OnStack);
-
-    let mut place = it.builder.place_of(outer);
-    for _ in 0..STEPS {
-        place = it.builder.step(place, Step::Field(0), single);
-    }
-    place = it.builder.step(place, Step::Field(0), word);
-    it.builder
-        .push(site(), Statement::Write(place, Operand::Copy(x)));
-    assert!(it.lower(2) == Outcome::Lowered);
-}
-
-// Coroutines
-
-fn linear(it: &mut Fixture, parameter_count: u32) -> Coroutine {
-    let id = it.add_type("frame", None);
-    let frame = it.ty(Head::Named(id), &[]);
-    it.finish_linear(parameter_count, frame)
-}
-
-fn cancel_with(takes_address: bool) -> Outcome {
-    let (mut it, x, place) = with_variable(Home::InLocal);
-    let value = if takes_address {
-        Rvalue::Address(place)
-    } else {
-        Rvalue::Read(place)
-    };
-    it.builder.push(site(), Statement::Unreachable);
-    it.builder.begin_cancel();
-    it.builder.push(site(), Statement::Assign(x, value));
-
-    let coroutine = linear(&mut it, 1);
-    it.lower_source(Source::Coroutine(&coroutine))
-}
-
-#[test]
-fn a_linear_coroutines_canceling_is_tested() {
-    assert!(cancel_with(false) == Outcome::Lowered);
-    assert!(cancel_with(true) == Outcome::Refused);
+    assert!(lower_with(it, Head::Tuple, &[ty]) == Outcome::Lowered);
 }

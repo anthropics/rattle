@@ -2,134 +2,146 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.ShadowFrame
-public import X86.Sem.Fault
-public import X86.Syntax.System
+public import X86.Msr.Msr
 public import X86.Insn.ReadWrite
+public import X86.Syntax.System
 
-/-! Managing the shadow stack. To switch stacks, RSTORSSP takes a token from the new stack and
-SAVEPREVSSP leaves one on the old. In a token, bit 0 marks 64-bit mode, and bit 1 marks the token
-that RSTORSSP leaves for SAVEPREVSSP. SDM 1 18.2.5, APM 2 18.10. -/
+/-! Enclaves, trusted launch, memory encryption and wrapped keys. No modelled state has an enclave,
+an encrypted guest or memory under a programmed key. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-def requireShadowStack : Sem Unit := do udIf (!(← regs).shadowActive)
+def udUnlessCpl0 : Sem Unit := do udIf ((← regs).cpl != ring0)
 
-/-- SDM 2B RDSSP does not exclude the 8086 modes. -/
-def readsShadow : Sem Bool := do
+def blockAt (g : Gpr) (alignment : Nat) : Sem Address := do
+  let a : Address := .inReg .ds g (if (← regs).in64BitMode then .b64 else .b32)
+  requireAligned a alignment
+  pure a
+
+def requireEnclaves : Sem Unit := do
+  gpIf (!(← regs).cr0.pg)
+  gpIf (!(← PlatformMsr.setting IntelMsr.featureControl).any IntelMsr.enablesEnclaves)
+
+def requireSmx : Sem Unit := do udIf (!(← regs).cr4.smxe)
+
+def execEncls : Sem Unit := do
+  udIn8086Mode
+  udUnlessCpl0
+  requireEnclaves
+  stuck .system
+
+def eenter : Bits 32 := 2#32
+def eresume : Bits 32 := 3#32
+
+/-- Outside an enclave only these two functions are allowed. They fault if RBX points to RAM;
+enclave memory is not RAM, so reaching it is stuck. -/
+def execEnclu : Sem Unit := do
   let r ← regs
-  if r.shadowEnabled && r.in8086Mode then shows .rdsspIn8086Mode else pure r.shadowActive
+  udIn8086Mode
+  nmIf r.cr0.ts
+  udIf (!r.inUserMode)
+  gpIf (![eenter, eresume].contains (← readGpr .b32 .rax))
+  gpIf (!r.cr0.ne || r.cs.codeSize == .code16)
+  requireEnclaves
+  mayGpIf (!r.in64BitMode)
+  let thread ← blockAt .rbx pageBytes
+  let kind ← anyOf AccessKind.read [.write]
+  void (locateMem thread 1 kind)
+  let la ← linearPart thread 0 1 kind
+  raise (.pageFault la (← programAccess kind) (← anyOf .notEnclave [.permissions]))
 
-def requireSupervisorShadowStack : Sem Unit := do
-  let r ← regs
-  udIf (r.cr4.fred || !{ r with cpl := ring0 }.shadowActive)
-  requireCpl0
-
-/-- AMD may raise #GP, even for SS, if the segment cannot be written or has a system type.
-A writable one that a host left absent is not modelled. `spareBits` has the present bit (7) and the
-write bit (1) only for system and unusable segments. -/
-def checkOperandSegment (seg : Seg) : Sem Unit := do
-  let r ← regs
-  let s := r.segment seg
-  when (!r.in64BitMode && (← quirk .narrowCetDiffers)) do
-    let system := s.spareBits.bit 7
-    let absentWritable := !s.readable && s.spareBits.bit 1
-    mayGpIf (!s.writable || system)
-    when absentWritable (maybe (stuck .system))
-
-/-- Alignment is checked first under `first`, else after the first byte or the whole operand. A tag
-may be dropped, kept or refused. -/
-def alignedAddress (first : Choice) (a : Address) (bytes : Nat) : Sem (Bits 64) := do
-  checkOperandSegment a.seg
-  let whole ← linearStart a
-  when (whole.toNat % bytes != 0) do
-    whenShown first gp
-    void (linearAddress a.seg (← effectiveAddress a) 1 .shadowWrite)
-    maybe gp
-  let la ← linearAddress a.seg (← effectiveAddress a) bytes .shadowWrite
-  when (whole != la) (maybe (raise (Segmentation.fault a.seg)))
-  gpIf (la.toNat % bytes != 0)
-  if whole == la then pure la else anyOf la [whole]
-
-/-- Where the token that restores `ssp` is kept. -/
-def tokenSlot (ssp : Bits 64) : Bits 64 := (ssp &&& ~~~7#64) - 8#64
-
-def restoreToken (r : Regs) (ssp : Bits 64) : Bits 64 := ssp.splice 0 (Bits.ofBool 2 r.in64BitMode)
-
-def previousToken (r : Regs) : Bits 64 := (restoreToken r r.ssp).setBit 1 true
-
-/-- CF reports four bytes of padding, which 64-bit code never has. -/
-def popPadding : Sem Unit := do
-  let r ← regs
-  when r.flags.cf do
-    gpIf r.in64BitMode
-    gpIf ((← loadShadow 32 r.ssp) != 0#32)
-    addSsp 4#64
-
-/-- Only APM 3 SAVEPREVSSP checks the mode bit. -/
-def checkPrevious (token : Bits 64) : Sem Unit := do
-  let r ← regs
-  gpIf (!token.bit 1 || r.addressWidth.wrap token != token)
-  gpIf (← showsIf .saveprevsspChecksMode (token.bit 0 != r.in64BitMode))
-
-def execClrssbsy (token : Address) : Sem Unit := do
-  let valid ← markToken (← alignedAddress .clrssbsyAlignedFirst token 8) false
-  setOnlyFlag .cf (!valid)
-  unlessShownIf .clrssbsyKeepsStack (!valid) (setSsp 0#64)
-
-def CetInstr.run : CetInstr → Sem Unit
-  | .endbr32 => do when (!(← regs).in64BitMode) (setTracker .idle)
-  | .endbr64 => do when (← regs).in64BitMode (setTracker .idle)
-  | .rdssp size dst => do
-    when (← readsShadow) (writeGpr size.size dst (Bits.zext size.bits (← regs).ssp))
-  | .incssp size count => do
-    requireShadowStack
-    let ssp := (← regs).ssp
-    let distance := (← readGpr .b8 count).toNat * size.bytes
-    let last := ssp + Bits.ofNat 64 (distance - size.bytes)
-    void (inTurn .shadowOrderFree (loadShadow size.bits ssp) (loadShadow size.bits last))
-    addSsp (Bits.ofNat 64 distance)
-  | .rstorssp token => do
-    requireShadowStack
-    let la ← alignedAddress .rstorsspAlignedFirst token 8
-    let r ← regs
-    let previous := previousToken r
-    let valid := fun t => r.addressWidth.wrap t == restoreToken r t && tokenSlot t == la
-    let old ← lockedRmw (← locateShadow la 8 .shadowWrite) fun t => if valid t then previous else t
-    raiseIf (!valid old) (.controlProtection .rstorssp)
-    setSsp la
-    setOnlyFlag .cf (old.bit 2)
-  | .saveprevssp => do
-    requireShadowStack
-    let r ← regs
-    gpIf (r.ssp.toNat % 8 != 0)
-    addSsp 8#64
-    readingAhead [scratch popPadding] do
-      let token ← loadShadow 64 r.ssp
-      popPadding
-      checkPrevious token
-      storeShadow (token.splice 0 0#2 - 4#64) 0#32
-      storeShadow (tokenSlot token) (restoreToken r token)
-  | .wrss size dst src => do
-    requireShadowStack
-    udIf (!(← regs).cetControl.wrShStkEn)
-    storeShadow (← alignedAddress .wrssAlignedFirst dst size.bytes) (← readGpr size.size src)
-  | .wruss size dst src => do
-    udIn8086Mode
-    udIf (!(← regs).cr4.cet)
+/-- Functions 0 and 6 report what the platform supports. The others are for the kernel. -/
+def execGetsec : Sem Unit := do
+  requireSmx
+  let function ← readGpr .b32 .rax
+  let report := fun (g : Gpr) => do setGpr g (← anyBits 64)
+  when (function != 0#32) (maybe ud)
+  if function == 0#32 then report .rax
+  else if function == 6#32 then Sem.forM report [.rax, .rbx, .rcx]
+  else do
     requireCpl0
-    withRegs { ← regs with cpl := ring3 } do
-      let la ← alignedAddress .wrussAlignedFirst dst size.bytes
-      storeShadow la (← readGpr size.size src)
-  | .setssbsy => do
-    requireSupervisorShadowStack
-    let ssp ← mayNarrow ((← regs).cet.plSsp.get ring0)
-    gpIf (ssp.toNat % 8 != 0)
-    takeToken ssp false (.controlProtection .setssbsy)
-  | .clrssbsy token => do
-    requireSupervisorShadowStack
-    execClrssbsy token
+    stuck .system
+
+/-- Invalid until bit 24 enables the table of page owners, which a hypervisor may hide.
+Narrower code faults as user code does. APM 2 3.2.1 and 15.36.2. -/
+def refuseSnp : Sem Unit := do
+  if (← regs).cpl == ring0 && (← regs).in64BitMode then do
+    stuckIf ((← cpu).has .hypervisor)
+    stuckIf (← PlatformMsr.isSet AmdMsr.syscfg 24)
+  else maybe gp
+  ud
+
+/-- RMPADJUST and RMPQUERY need an encrypted guest. -/
+def SnpOp.run : SnpOp → Sem Unit
+  | .rmpadjust | .rmpquery => udWithoutVm
+  | .rmpread | .rmpupdate | .psmash => refuseSnp
+
+/-- Outside an encrypted guest it returns 0, and CF says that the page is unchanged. -/
+def execPvalidate (seg : Seg) (addressSize : Size16Up) : Sem Unit := do
+  requireCpl0
+  let page := Bits.zext 64 (← readGpr addressSize.size .rax) &&& ~~~0xFFF#64
+  whenShown .pvalidateChecksPage (void (locate seg page 1 .read))
+  setGpr .rax 0#64
+  setOnlyFlag .cf true
+  setFlags fun f => { f with zf := true, pf := true }
+
+/-- Any byte of a block may be the first to fault. -/
+def touchBlock (a : Address) (kind : AccessKind) : Sem Unit := do
+  void (locatePart a (← anyBits 8).toNat 1 kind)
+
+def reportStatus (code : Bits 64) : Sem Unit := do
+  setGpr .rax code
+  setOnlyFlag .zf (code != 0#64)
+
+/-- The keys are not modelled, so any request may be refused or fail. A bad request may give an
+unlisted status instead of #GP (Intel erratum ADL077). SDM 2B PCONFIG. -/
+def execPconfig : Sem Unit := do
+  udUnlessCpl0
+  let function ← readGpr .b32 .rax
+  gpIf (Bits.ult (if (← regs).in64BitMode then 2#32 else 0#32) function)
+  maybe gp
+  touchBlock (← blockAt (if function == 2#32 then .rcx else .rbx) 256) .read
+  maybe gp
+  reportStatus (Bits.zext 64 (← anyBits 3))
+
+def blockField (firstByte bits : Nat) : Bits 2048 :=
+  Bits.zext 2048 (Bits.allOnes bits) <<< (8 * firstByte)
+
+/-- The fields that depend on the platform's secret key get any value. SDM 2B Table 4-13. -/
+def execPbndkb : Sem Unit := do
+  udUnlessCpl0
+  let src ← blockAt .rbx 256
+  let dst ← blockAt .rcx 256
+  gpIf ((← gpr .rbx) == (← gpr .rcx))
+  maybe (touchBlock dst .write)
+  touchBlock src .read
+  let block ← loadAt .bytewise .ds (← gpr .rbx) 2048
+  let sealed := blockField 0 128 ||| blockField 24 96 ||| blockField 64 512
+  let challenge := blockField 128 256
+  let control := blockField 160 1
+  gpIf (block &&& ~~~(sealed ||| challenge ||| control) != 0#2048)
+  if ← anyBool then reportStatus 1#64 else do
+    touchBlock dst .write
+    let result := ((← anyBits 2048) &&& sealed) ||| (block &&& control)
+    storeAt .bytewise .plain .ds (← gpr .rcx) result
+    reportStatus 0#64
+
+def Confidential.run : Confidential → Sem Unit
+  | .encls => execEncls
+  | .enclu => execEnclu
+  | .getsec => execGetsec
+  | .pconfig => execPconfig
+  | .pbndkb => execPbndkb
+  | .tdcall => do
+    udIf (!(← cpu).has .hypervisor)
+    requireCpl0
+    stuck .system
+  | .snp op => op.run
+  | .pvalidate seg addressSize => execPvalidate seg addressSize
+  | .keyLocker _ => do
+    udIf (!(← regs).cr4.kl)
+    stuck .system
 
 end X86.Insn

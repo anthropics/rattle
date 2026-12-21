@@ -1,19 +1,14 @@
 -- expect: accept-with-holes
 -- flags: --allow-holes
--- message: use -> flat
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- AHoleAsAWrittenMotivesBody written otherwise: in `flat` the hole stands for the whole `elim`; in
--- `nested` the motive is filled, and a hole stands in a case. Each is admitted by its signature, and `use` rests on `flat`.
+-- In a sketch: a hole as the WHOLE of an `elim` expression's written motive. It is a goal at the motive's own type, `⊢ ℕ → Type 0`; the `elim` and
+-- its cases are accepted for now, and are checked again when the hole is filled; `m` stands by its signature (matches §16.2, §16.6). Guards against
+-- a refusal (`CannotInfer`: "a motive is not checked against a type, so nothing says
+-- what type the hole has"). As the motive's body: AHoleAsAWrittenMotivesBody.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev flat : ℕ → ℕ
-flat x = ?
-
-abbrev nested : ℕ → ℕ
-nested x = elim x as (λ _. ℕ) [ zero ↦ zero | suc zero ↦ zero | suc (suc n) ↦ ? ]
-
-abbrev «use» : ℕ
-«use» = suc (flat zero)
+abbrev m : ℕ → ℕ
+m x = elim x as ? [ zero ↦ zero | suc n ↦ zero ]

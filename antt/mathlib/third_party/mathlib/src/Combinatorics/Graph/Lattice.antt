@@ -1,158 +1,242 @@
 -- Copyright (c) 2026 Jun Kwon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Peter Nelson, Jun Kwon
+-- Authors: Jun Kwon, Peter Nelson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Intersection and union of graphs
+-- # Maps between graphs
 --
--- This file defines the lattice-like structures on graphs.
+-- This file defines vertex map between graphs `Graph α β`.
 --
--- ## Main results
+-- ## Main definitions
 --
--- - `SemilatticeInf (Graph α β)`
---
--- ## Implementation notes
---
--- Intersections are defined here as the maximal mutual subgraph of the given graphs.
--- This has the effect of, when taking the intersection of non-compatible graphs,
--- **any non-compatible edges are removed**.
+-- * `map`: the map on graphs induced by a function on vertices `f : α → α'`
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Combinatorics.Graph.Basic use Graph, Graph-IsLink, Graph-coded
-from mathlib.Combinatorics.Graph.Subgraph use Graph-order_bot, Graph-partial_order
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Order.Disjoint.Disjoint
+from mathlib.Combinatorics.Graph.Basic use Graph, Graph-IsLink
+from mathlib.Combinatorics.Graph.Subgraph use Graph-IsSubgraph-encodes, Graph-partial_order
+from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.Logic.Relation use Std-Symm-map
+use mathlib.Logic.Relation.Relation
 from mathlib.Prelude.Base use
-    Coded, H, dec, enc, iff_by, in_and, in_ex, in_iff, law, obtain, out_ex, out_iff, refl, ∀₂ᵖ, ∃,
-    ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, BiheytingAlgebra-to_heyting_algebra,
-    BooleanAlgebra-to_biheyting_algebra, CoheytingAlgebra-to_generalized_coheyting_algebra,
-    Disjoint, GeneralizedCoheytingAlgebra-to_lattice, HeytingAlgebra-to_order_bot, SemilatticeInf,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-has_inter,
-    Set-has_membership, le_antisymm, set_of
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+    Coded, El, ap, dec, enc, iff_by, in_eq, in_ex, in_left, in_right, obtain, obtain₂, or_elim,
+    out_ex, refl, subst, sym, witness₂, ∃, ∃₂, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Prelude.Basic use EqOn, Set-has_membership, id, ◌''◌, ◌∘◌
+mod EqOn where
+  pub from mathlib.Data.Set.Function.EqOn use eq_of_mem
+  pub from mathlib.Data.Set.Operations.EqOn use fold
 
 pub mod Graph where
   pub from mathlib.Combinatorics.Graph.Basic.Graph use
-      Compatible, Inc, IsLink-IsLink-iff_Sym2-eq, IsLink-edge-mem, IsLink-left_eq-or-eq,
-      IsLink-left_mem, IsLink-self_iff, IsLink-symm, IsLoopAt, IsNonloopAt
-  pub from mathlib.Combinatorics.Graph.Subgraph.Graph use partial_order, vertex_set-eq-empty_iff
-  unfoldable pub from mathlib.Combinatorics.Graph.Basic.Graph use Compatibleᵖ, Incᵖ, IsNonloopAtᵖ
+      Adj, Adjᵖ, Inc, IsLink-edge-mem, IsLink-left_eq-or-eq, IsLink-left_mem, IsLink-right_mem,
+      IsLoopAt, exists_IsLink_of_mem-edge_set, ext
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph use IsSpanningSubgraph, IsSubgraph
+  unfoldable pub from mathlib.Combinatorics.Graph.Basic.Graph use Incᵖ, IsLoopAtᵖ
+
+  pub mod Adj where
+    pub from mathlib.Combinatorics.Graph.Basic.Graph.Adj use fold, «unfold»
+
+  pub mod Inc where
+    pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use fold, «unfold»
+
+  pub mod IsSpanningSubgraph where
+    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSpanningSubgraph use intro, vertex_set-eq
 
   pub mod IsSubgraph where
-    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph use iff_le, mk
+    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph use
+        IsLink-mono, mk, vertex_set_mono
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right, subset-inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty
+  pub from mathlib.Data.Set.Defs.Set use image
+  pub from mathlib.Data.Set.Image.Set use image-id', image-image, image_congr
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Std where
+  pub from mathlib.Core.Core.Std use Symm
+
+  pub mod Symm where
+    pub from mathlib.Logic.Relation.Std.Symm use map
 
 pub mod Graph where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- The infimum of two graphs `G` and `H`. The edges are precisely those on which `G` and `H`
-    -- agree, and the edge set is a subset of `G.edge_set ∩ H.edge_set`, with equality if `G` and
-    -- `H` are compatible.
-    instance abbrev pub semilattice_inf : SemilatticeInf (Graph α β)
-    semilattice_inf = record {
-      to_partial_order = partial_order;
-      inf = λ G H. record {
-        vertex_set = G.vertex_set ∩ H.vertex_set;
-        IsLink = λ e x y. G.IsLink e x y ∧ᵖ H.IsLink e x y;
-        edge_set =
-            set_of λ e.
-              e ∈ᵖ G.edge_set ∩ H.edge_set ∧ᵖ ∀₂ᵖ λ (x y : α). G.IsLink e x y ↔ᵖ H.IsLink e x y;
-        is_link_symm' = λ e _. record {
-          symm' = λ x y h. in_and (IsLink-symm {G = G} (h ⬝₀)) (IsLink-symm {G = H} (h ⬝₁));
-        };
-        eq_or_eq_of_is_link_of_is_link' =
-            unfold law in
-            λ x x' x'' x₃ x₄ h h'. enc (
-              IsLink-left_eq-or-eq {x = x'} {y = x''} {z = x₃} {w = x₄} {e = x} {G = G} (h ⬝₀)
-                (h' ⬝₀));
-        edge_mem_iff_exists_is_link' =
-            unfold Set Set.inter ◌∈ᵖ◌ in
-            λ e.
-              (λ h. obtain (out_ex ((G.edge_mem_iff_exists_is_link' e).0 (h ⬝₀ ⬝₀))) λ x h'.
-                  obtain (out_ex h')
-                    λ y k. in_ex x (in_ex y (in_and k ((out_iff (h ⬝₁ ⬝ x ⬝ y)).0 k))),
-                λ h. obtain (out_ex h) λ x h'. obtain (out_ex h') λ y k.
-                  in_and (in_and (IsLink-edge-mem {G = G} (k ⬝₀)) (IsLink-edge-mem {G = H} (k ⬝₁)))
-                    (in_all₂ λ z w.
-                      let a = IsLink-IsLink-iff_Sym2-eq {G = G} (k ⬝₀) in
-                      let b = IsLink-IsLink-iff_Sym2-eq {G = H} (k ⬝₁) in
-                      in_iff (λ l. b.1 (a.0 l)) λ l. a.1 (b.0 l)));
-        left_mem_of_is_link' =
-            unfold Set Set.inter ◌∈ᵖ◌ in
-            λ e x y h.
-              in_and (IsLink-left_mem {x = x} {y = y} {e = e} {G = G} (h ⬝₀))
-                (IsLink-left_mem {x = x} {y = y} {e = e} {G = H} (h ⬝₁));
-      };
-      inf_le_left' =
-          λ G H. IsSubgraph.iff_le.0 (IsSubgraph.mk Set.inter-subset_left λ e x y h. h ⬝₀);
-      inf_le_right' =
-          λ G H. IsSubgraph.iff_le.0 (IsSubgraph.mk Set.inter-subset_right λ e x y h. h ⬝₁);
-      le_inf' =
-          unfold law in
-          λ H G₁ G₂ h₁ h₂.
-            let d₁ = (IsSubgraph.iff_le {H = H}).1 h₁ in
-            let d₂ = (IsSubgraph.iff_le {H = H}).1 h₂ in
-            IsSubgraph.iff_le.0 (
-              IsSubgraph.mk (Set.subset-inter d₁.vertex_set_mono' d₂.vertex_set_mono')
-                λ e x y h. in_and (d₁.is_link_mono' e x y h) (d₂.is_link_mono' e x y h));
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ}
+      ⦃cβ : Coded β⦄ where
+    -- Map `G : Graph α β` to a `Graph α' β` with the same edge set by applying a function
+    -- `f : α → α'` to each vertex. Edges between identified vertices become loops.
+    unfoldable pub map : (f : α → α') (G : Graph α β) → Graph α' β
+    map f G = record {
+      vertex_set = f '' G.vertex_set;
+      IsLink = λ e. Relation.Mapᵖ (G.IsLink e) f f;
+      edge_set = G.edge_set;
+      is_link_symm' = λ x he.
+          let this : Std.Symm (G.IsLink x) = G.is_link_symm' x he in Std.Symm.map ⦃symmr = this⦄ f;
+      eq_or_eq_of_is_link_of_is_link' = λ e _ _ _ _ a b.
+          obtain₂ (Relation.Map.unfold a) λ x y (hxy, (l, _)).
+            obtain₂ (Relation.Map.unfold b) λ z w (hzw, (l', r')).
+              or_elim (IsLink-left_eq-or-eq {G = G} hxy hzw)
+                (λ h. in_left (in_eq (sym l ∙ ap f h ∙ l')))
+                λ h. in_right (in_eq (sym l ∙ ap f h ∙ r'));
+      edge_mem_iff_exists_is_link' = λ e.
+          (λ h. obtain₂ (exists_IsLink_of_mem-edge_set {G = G} h) λ (x : α) y hxy.
+              in_ex (f x) (in_ex (f y) (Relation.Map.fold (witness₂ x y (hxy, (refl, refl))))),
+            λ x. obtain₂ {P = Relation.Map (G.IsLink e) f f} (dec x) λ (_ : α') _ h.
+              obtain₂ (Relation.Map.unfold h) λ w w' (h'', (_, _)). IsLink-edge-mem {G = G} h'');
+      left_mem_of_is_link' = λ e _ _ a.
+          obtain₂ (Relation.Map.unfold a)
+            λ x y (h, (l, _)). rw (← l) (Set.mem-image_of_mem f (IsLink-left_mem {G = G} h));
     }
 
-    pub vertex_set-inf : (G H : Graph α β) → (G ⊓ H).vertex_set ≡ G.vertex_set ∩ H.vertex_set
-    vertex_set-inf G H = refl
+    pub vertex_set-map : (f : α → α') (G : Graph α β) → (map f G).vertex_set ≡ f '' G.vertex_set
+    unfolding map
+    vertex_set-map f G = refl
 
-    pub edge_set-inf : (G H : Graph α β)
-        → (G ⊓ H).edge_set
-          ≡ set_of
-              λ e. e ∈ᵖ G.edge_set ∩ H.edge_set ∧ᵖ ∀₂ᵖ λ (x y : α). G.IsLink e x y ↔ᵖ H.IsLink e x y
-    edge_set-inf G H = refl
+    pub map-IsLink : (f : α → α') (G : Graph α β) (e : β) (a b : α')
+        → (map f G).IsLink e a b ≡ Relation.Mapᵖ (G.IsLink e) f f a b
+    unfolding map
+    map-IsLink f G e a b = refl
 
-    pub inf-IsLink : {x y : α} {e : β} {G H : Graph α β}
-        → Graph-IsLink (G ⊓ H) e x y ↔ Graph-IsLink G e x y × Graph-IsLink H e x y
-    inf-IsLink = iff_by refl
+    pub edge_set-map : (f : α → α') (G : Graph α β) → (map f G).edge_set ≡ G.edge_set
+    unfolding map
+    edge_set-map f G = refl
 
-    pub inf-Inc_iff : {x : α} {e : β} {G H : Graph α β}
-        → Inc (G ⊓ H) e x ↔ ∃ λ (y : α). Graph-IsLink G e x y × Graph-IsLink H e x y
+    pub IsLink-map : {G : Graph α β} {u v : α} {e : β} (f : α → α') (h : Graph-IsLink G e u v)
+        → Graph-IsLink (map f G) e (f u) (f v)
+    unfolding map
+    IsLink-map {u} {v} f h = Relation.Map.fold (witness₂ u v (h, (refl, refl)))
+
+    pub map-Inc : {G : Graph α β} {e : β} {x : α'} (f : α → α')
+        → Inc (map f G) e x ↔ ∃ λ (v : α). Inc G e v × x ≡ f v
     unfolding Incᵖ
-    inf-Inc_iff = iff_by refl
+    map-Inc f =
+        (λ h. obtain (out_ex h) λ y k.
+            obtain₂ (Relation.Map.unfold (rw map-IsLink at k))
+              λ a b r. ∣ (a, (in_ex b r.0, sym r.1.0)) ∣₁,
+          λ h. obtain h λ v (i, w). rw w (
+            obtain (out_ex i) λ z l.
+              in_ex (f z)
+                (rw map-IsLink (Relation.Map.fold (∣ (v, ∣ (z, (l, (refl, refl))) ∣₁) ∣₁)))))
 
-    pub inf-IsLoopAt_iff :
-        {x : α} {e : β} {G H : Graph α β} → IsLoopAt (G ⊓ H) e x ↔ IsLoopAt G e x × IsLoopAt H e x
-    inf-IsLoopAt_iff = simp (← IsLink-self_iff) (iff_by refl)
+  pub mod Inc where
+    pub map {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {G : Graph α β} {v : α} {e : β} (f : α → α') (h : Inc G e v)
+        → Inc (Graph.map f G) e (f v)
+    map f h = obtain (Graph.Inc.unfold h) λ w hw. fold (∣ (f w, IsLink-map f hw) ∣₁)
 
-    pub inf-IsNonloopAt_iff : {x : α} {e : β} {G H : Graph α β}
-        → IsNonloopAt (G ⊓ H) e x
-          ↔ ∃ λ (y : α). y ≢ x × (Graph-IsLink G e x y × Graph-IsLink H e x y)
-    unfolding IsNonloopAtᵖ
-    inf-IsNonloopAt_iff = iff_by refl
+  pub map-IsLoopAt {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {G : Graph α β} {e : β} {x : α'} (f : α → α')
+      → IsLoopAt (map f G) e x ↔ ∃₂ λ (u v : α). Graph-IsLink G e u v × (f u ≡ x × f v ≡ x)
+  unfolding map IsLoopAtᵖ Relation.Mapᵖ
+  map-IsLoopAt f = iff_by refl
 
-    pub Disjoint-iff : {G H : Graph α β} → Disjoint G H ↔ Disjoint G.vertex_set H.vertex_set
-    Disjoint-iff {G} {H} = Iff.trans Disjoint.iff (
-        Iff.trans (Iff.symm vertex_set-eq-empty_iff)
-          (rw (vertex_set-inf G H) (Iff.symm Set.Disjoint.iff_inter-eq-empty)))
+  pub mod IsLoopAt where
+    pub map {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {G : Graph α β} {v : α} {e : β} (f : α → α') (h : IsLoopAt G e v)
+        → IsLoopAt (Graph.map f G) e (f v)
+    unfolding IsLoopAtᵖ
+    map f h = IsLink-map f h
 
-  pub mod Compatible where
-    pub edge_set-inf {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β}
-        (h : Compatible G H)
-        → (G ⊓ H).edge_set ≡ G.edge_set ∩ H.edge_set
-    unfolding Compatibleᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    edge_set-inf h =
-        le_antisymm (dec (Set.Subset.fold λ _ a. dec (a ⬝₀)))
-          (dec (Set.Subset.fold λ e a. dec (in_and a (h ⬝ e ⬝ (a ⬝₀) ⬝ (a ⬝₁)))))
+  pub map-Adj {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {G : Graph α β} {x y : α'} (f : α → α')
+      → Adj (map f G) x y ↔ Relation.Map (Adjᵖ G) f f x y
+  map-Adj {G} {x} {y} f =
+      (λ h. obtain (Adj.unfold h) λ e he.
+          obtain₂ (Relation.Map.unfold (subst El (map-IsLink f G e x y) he))
+            λ a b r. Relation.Map.fold (witness₂ a b (Adj.fold (∣ (e, r.0) ∣₁), r.1)),
+        λ h. obtain₂ (Relation.Map.unfold h) λ a b r.
+          rw (← r.1.0, ← r.1.1)
+            (obtain (Adj.unfold r.0) λ e he. Adj.fold (∣ (e, IsLink-map f he) ∣₁)))
 
-pub from Graph use semilattice_inf as Graph-semilattice_inf
+  pub mod Adj where
+    pub map {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {G : Graph α β} {u v : α} (f : α → α') (h : Adj G u v)
+        → Adj (Graph.map f G) (f u) (f v)
+    map f h = obtain (Graph.Adj.unfold h) λ e he. fold (∣ (e, IsLink-map f he) ∣₁)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub map-id {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β} → map id G ≡ G
+    map-id {G} =
+        ext (vertex_set-map id G ∙ Set.image-id' _)
+          λ a _ _. iff_by (rw (map-IsLink, Relation.map-id-id (G.IsLink a)))
+
+    pub map-map {κ μ ν} :
+        {α' : Type κ} ⦃cα' : Coded α'⦄ {α'' : Type μ} ⦃cα'' : Coded α''⦄ {β : Type ν} ⦃cβ : Coded β⦄
+        {G : Graph α β} (f : α → α') (f' : α' → α'')
+        → map f' (map f G) ≡ map (f' ∘ f) G
+    map-map {G} f f' =
+        ext
+          (rw (vertex_set-map f' (map f G), vertex_set-map f G, vertex_set-map (f' ∘ f) G,
+            Set.image-image f' f G.vertex_set))
+          λ e a b.
+            (λ l. rw (map-IsLink (f' ∘ f) G e a b) (
+                obtain₂ (Relation.Map.unfold (rw (map-IsLink f' (map f G) e a b) at l)) λ a1 b1 r.
+                  obtain₂ (Relation.Map.unfold (rw (map-IsLink f G e a1 b1) at r.0)) λ a2 b2 s.
+                    Relation.Map.fold
+                      (witness₂ a2 b2 (s.0, (ap f' s.1.0 ∙ r.1.0, ap f' s.1.1 ∙ r.1.1)))),
+              λ l. rw (map-IsLink f' (map f G) e a b) (
+                obtain₂ (Relation.Map.unfold (rw (map-IsLink (f' ∘ f) G e a b) at l))
+                  λ a2 b2 s. Relation.Map.fold (witness₂ (f a2) (f b2) (IsLink-map f s.0, s.1))))
+
+  pub mod IsSubgraph where
+    pub map {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {G H : Graph α β} (f : α → α') (h : G ≤ H)
+        → Graph.map f G ≤ Graph.map f H
+    unfolding ◌≤ᵖ◌
+    map {G} {H} f h =
+        let s : IsSubgraph G H = dec h in
+        enc (
+          mk {H = Graph.map f G} {G = Graph.map f H}
+            (rw (vertex_set-map f G, vertex_set-map f H)
+              (dec (
+                Set.Subset.fold λ z hz. obtain ((Set.mem-image f G.vertex_set z).0 hz) λ a ha.
+                  (Set.mem-image f H.vertex_set z).1
+                    (∣ (a, (Set.Subset.unfold (vertex_set_mono s) a ha.0, ha.1)) ∣₁))))
+            λ e x y l. rw (map-IsLink f H e x y) (
+              obtain₂ (Relation.Map.unfold (rw (map-IsLink f G e x y) at l))
+                λ a b r. Relation.Map.fold (witness₂ a b (IsLink-mono s r.0, r.1))))
+
+  pub map_mono {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {G H : Graph α β} (f : α → α') (h : G ≤ H)
+      → map f G ≤ map f H
+  map_mono f h = IsSubgraph.map f h
+
+  pub mod IsSpanningSubgraph where
+    pub map {ℓ κ μ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {G H : Graph α β} (f : α → α') (hsle : IsSpanningSubgraph G H)
+        → IsSpanningSubgraph (Graph.map f G) (Graph.map f H)
+    unfolding ◌≤ᵖ◌
+    map {G} {H} f hsle =
+        intro (dec (IsSubgraph.map f (dec (enc hsle.le'))))
+          (vertex_set-map f G ∙ ap (Set.image f) (vertex_set-eq hsle) ∙ sym (vertex_set-map f H))
+
+  pub map-eq_of_EqOn {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {G : Graph α β} {f g : α → α'} (h : EqOn f g G.vertex_set)
+      → map f G ≡ map g G
+  map-eq_of_EqOn {α} {α'} {β} {G} {f} {g} h =
+      ext (rw (vertex_set-map f G, vertex_set-map g G) (Set.image_congr λ a. EqOn.eq_of_mem h))
+        λ e x y. (L f g h e x y, L g f (EqOn.fold λ z hz. sym (EqOn.eq_of_mem h hz)) e x y)
+    where
+      L : (f₁ f₂ : α → α') (q : EqOn f₁ f₂ G.vertex_set) (e : β) (x y : α')
+          → Graph-IsLink (map f₁ G) e x y
+          → Graph-IsLink (map f₂ G) e x y
+      L f₁ f₂ q e x y hl = subst El (sym (map-IsLink f₂ G e x y)) (
+          Relation.Map.fold (
+            obtain₂ (Relation.Map.unfold (subst El (map-IsLink f₁ G e x y) hl)) λ a b r.
+              witness₂ a b (r.0, (sym (EqOn.eq_of_mem q (IsLink-left_mem {G = G} r.0)) ∙ r.1.0,
+                sym (EqOn.eq_of_mem q (IsLink-right_mem {G = G} r.0)) ∙ r.1.1))))
 
 -- ── rulesets
-pub ruleset simps =
-    (Graph.inf-IsNonloopAt_iff, Graph.inf-IsLoopAt_iff, Graph.inf-Inc_iff, Graph.Disjoint-iff)
+pub ruleset simps = (Graph.vertex_set-map, Graph.map-IsLink, Graph.map-map, Graph.map-id,
+    Graph.map-Adj, Graph.map-Inc, Graph.edge_set-map, Graph.map-IsLoopAt)
+
+pub ruleset gcongr = (Graph.IsSubgraph.map, Graph.IsSpanningSubgraph.map, Graph.map-eq_of_EqOn)
+
+pub ruleset grw_rules = (Graph.IsSubgraph.map)

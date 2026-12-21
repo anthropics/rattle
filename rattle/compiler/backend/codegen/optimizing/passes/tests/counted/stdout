@@ -1,11 +1,23 @@
-none: true, depths [1, 1, 1, 1], counts []
-the store is rare: true, depths [1, 0, 1, 1], counts [12, 3, 12, 12]
-the move was passed: true, depths [1, 0, 1, 1], counts [12, 3, 12, 12]
-the join was copied: true, depths [1, 0, 1, 1], counts [12, 3, 12, 12]
-another shape: true, depths [1, 1, 1, 1], counts []
-too many: true, depths [1, 1, 1, 1], counts []
-none again: true, depths [1, 1, 1, 1], counts []
-one went: true, depths [1, 0, 1, 1], counts [12, 3, 12, 12]
-two swapped: true, depths [1, 0, 1, 1], counts [12, 3, 12, 12]
-the store is new: true, depths [1, 1, 1, 1], counts [12, 12, 8, 12]
-most runs went: true, depths [1, 1, 1, 1], counts []
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "o3_flag_tests",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/codegen/common/graph:o3_graph",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/low:wide_low",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/passes:o3_passes",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/codegen/optimizing/x86/low:wide_x64_low",
+        "//compiler/backend/x86/machine",
+        "//library/std",
+    ],
+)

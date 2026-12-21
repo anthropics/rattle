@@ -1,1220 +1,1031 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The names that a term binds and mentions, read off its tree with no session, so with nothing at hand that says what a name means:
-//! [`names_in_term`]. And the same of a whole file: [`names_in_file`].
+//! What antt knows of a name that nothing binds, as data ([`NotInScope`]; docs/elaborator/messages-as-data.md).
 //!
-//! The walk goes through a term as the scope checker does (`Scoper::term`), and through a file's declarations likewise (`Scoper::file`), and
-//! brings each name into scope and takes it out again at the same points. It looks nothing up. Whoever changes what a form binds, or
-//! how far, changes it in both places: the tests `term_names::the_walk_and_the_scope_checker_agree` and
-//! `term_names::the_walk_of_a_file_and_the_scope_checker_agree` hold the two against each other. Each `match` here on a kind of tree names all the
-//! variants, or hands the rest to one that does, so that a new form does not compile until its names are decided.
+//! The words are made of the data, in `matter/scope.rs`.
 
-use super::{DO_BIND, DO_THEN, Dotted, LIST_CONS, LIST_NIL};
-use crate::cst::{self, Cst, Decl, DeclId, Expr, ExprId, Item};
-use crate::error::SyntaxError;
-use crate::hash::TextMap;
-use crate::plugin::Refusal;
-use crate::span::Span;
-use crate::token::{Guests, SyntaxImport, TokIx, TokKind, Tokens};
+use super::*;
+use crate::fixity::Operators;
+use crate::matter::scope::{self as home, Guess, HowToBind, NotInScope, Unbound};
+use crate::nearest::Near;
 
-/// What [`names_in_term`] finds. Each list is in the order in which the names stand in the text.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TermNames {
-    pub bound: Vec<Bound>,
-    pub mentioned: Vec<Mentioned>,
-    /// The explicit binders of the λs with which the term begins, through parentheses: where each name is written ([`Bound::at`]), or `None` for `_` and for a pattern. Empty
-    /// for a file.
-    pub leading: Vec<Option<Span>>,
+/// `Foo-a` read as the `a` of a module `Foo`.
+struct Below {
+    /// `Foo.a`
+    name: String,
+    /// the module's whole name
+    module: String,
+    /// the module's table has `a`. A child's table is not at hand, so it is not asked
+    confirmed: bool,
 }
 
-/// A name that a term binds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Bound {
-    pub name: String,
-    /// where the name is written
-    pub at: Span,
-    /// The stretch of the text in which the name means this binder, but for the scope of a binder of the same spelling inside it.
-    /// It begins where the name comes into scope: after its own group of binders, after the value of its `let` or `←`, after its
-    /// case's left side. It ends where the form that binds the name ends. So in `(x : A) (y : B x) → C` the scope of `x` is
-    /// ` (y : B x) → C` and that of `y` is ` → C`. Two scopes of a term's binders lie one inside the other, or apart.
-    pub scope: Span,
-    /// The name stands in the left side of a case of an `elim`, where a constructor's name could stand. It binds unless the scope in which
-    /// the term is read makes it such a name, or a part of an operator, or a section of one (its name with only some of its holes kept):
-    /// only a reading of the term in that scope tells ([`crate::session::entry::Built::pattern_variables`] lists those that bind). If it does not bind, it is a mention, its `scope` says nothing, and a mention that
-    /// has it for its [`Mentioned::binder`] means what the name means outside the case. So a host that must be sure treats such a name
-    /// as both bound and mentioned.
-    pub in_pattern: bool,
-    pub kind: BoundKind,
+/// Whether `Foo.a` is a better guess for `written`, `Foo-a`, than the `nearest` name. It is not if that differs from `written` in joints and case alone. One that no table has
+/// `confirmed` gives way to any near name but `Foo` itself.
+fn goes_before(nearest: Option<(Near, &str)>, written: &str, confirmed: bool) -> bool {
+    let first = at_its_first_joint(written).map(|it| it.0);
+    nearest.is_none_or(|(near, name)| near.edits > 0 && (confirmed || Some(name) == first))
 }
 
-/// What kind of name a [`Bound`] is. A term binds variables alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BoundKind {
-    /// a variable: of a λ, a Π, a `let`, a `←`, a pattern, a telescope
-    Variable,
-    /// a level parameter, `{ℓ}` after a declared name or `module _`. Only a level's name means it ([`MentionKind::Level`])
-    Level,
-    /// A name that a declaration declares: a definition, a data type, a constructor, a record, a field, a set of lemmas, a function of
-    /// a `where` block.
-    Declared,
-    /// a name that an `open` line brings
-    Opened,
+/// `Foo` and `a` of `Foo::a`, `Foo-a`, `Foo·a` or `Foo_a`. `None`: the name has a dot or a hole, or no joint inside it.
+fn at_its_first_joint(name: &str) -> Option<(&str, &str)> {
+    let (first, rest) = (name.split_once("::")).or_else(|| name.split_once(['-', '·', '_']))?;
+    let plain = !name.contains('.') && !atoms::has_a_hole(name);
+    (plain && !first.is_empty() && !rest.is_empty()).then_some((first, rest))
 }
 
-/// A name that a term mentions.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Mentioned {
-    pub name: String,
-    /// Where the name is written. A name that a `do` block stands for is written nowhere: this is its `←`, or for `◌>>◌` the whole statement.
-    pub at: Span,
-    pub kind: MentionKind,
-    /// Where the binder stands that the name means, if the term itself binds it ([`Bound::at`]): the nearest one around the mention that
-    /// is spelled like its [`Mentioned::head`]. `None`: the name is free in the term, and means whatever the scope around the term says.
-    /// The names that a host has to supply are among the free ones; so are the parts of operators and a tactic's words.
-    /// [`names_in_term`] lists the mentions that no binder takes.
-    pub binder: Option<Span>,
+pub(super) struct Free {
+    /// where the undotted, unescaped names stand that no binder takes; without names like a variable's, names with a `◌` and names in probes
+    all: Vec<Span>,
+    /// what the file declares or opens, the parts of the operators that it binds, tactics' words, and what has been told
+    left_out: TextSet<String>,
+    /// the places of the names that the text binds
+    bound: Vec<Span>,
+    /// the last names of its dotted names, which may begin operators
+    last: TextSet<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MentionKind {
-    /// One word. Which words are parts of operators, or words of a tactic's call, depends on all that is in scope. So each word of `a + b`
-    /// is given by itself, `+` and not `◌+◌`, and is matched to the term's binders by its own spelling alone: in `λ ⟨◌⟩ a. ⟨ a ⟩` the `⟨`
-    /// has no binder, and in `λ at. rw e at h` the second `at` has one. A host that must be sure looks at whether the term binds an
-    /// operator's name ([`crate::fixity::is_operator_name`]).
-    Name,
-    /// A dotted name, `A.b.c`, whole: where the module ends in it only a look-up knows. Its first name is read as a name by itself is,
-    /// and after a variable the others are projections.
-    Path {
-        /// it is written after `package.`, which is no part of [`Mentioned::name`]: its first name is a library's, whatever the term binds
-        rooted: bool,
-    },
-    /// A level's name, as in `Type ℓ`. It is looked up among the level parameters alone, and no term binds one: a declaration does
-    /// ([`BoundKind::Level`]).
-    Level,
-}
-
-impl Mentioned {
-    /// The name that is looked up where the mention stands: a path's first name, and otherwise the whole.
-    pub fn head(&self) -> &str {
-        // (no name holds a dot, escaped or not)
-        self.name.split('.').next().unwrap_or(&self.name)
-    }
-}
-
-/// The names that the antt term written at `at`, a range of `src`, binds and mentions, with `syntax` in force and the plug-ins among
-/// `guests` saying where their uses end. The term is lexed, laid out and parsed, and nothing is looked up: no session is needed. For a
-/// host that has to know which of its own names a term needs, and which it hides, before the term is built.
-///
-/// Each name is given in its canonical spelling, as [`Tokens::text`] gives it: `«in»` is `in`. [`crate::names::written`] writes it back into
-/// antt's text. Each place is a range of `src`.
-///
-/// Left out: `_`, which binds nothing; a label, which is looked up in a type and not in the scope (`.f`, the `x` of `{x = e}`, a field of
-/// a record literal); a hole's name; comments and quoted texts; and all that stands in a use of `syntax`, which is its plug-in's to read
-/// ([`crate::plugin::uses_in_term_with`] lists the uses).
-///
-/// Some mentions do not go by the nearest binder. A level's name and a path after `package.` have none ([`MentionKind`]). Nor has a name
-/// after `unfold`, which means a definition. And a `do` block mentions `◌>>=◌` at each `←`, and `◌>>◌` at each statement that is an
-/// expression with another statement after it: both mean what they mean where the block begins. A list `[ a, b ]` mentions `◌∷◌` at its
-/// opening bracket and `[]` at its closing one.
-///
-/// Refused: an `at` that is no range of `src`; what the lexer, the layout or the parser refuses, at its place and in its words; and a term
-/// that is nested deeper than the stack of `guests` can follow. What only the scope checker refuses is not refused here, and of such a
-/// term the answer follows the text's shape: a name that one λ binds twice has two binders.
-pub fn names_in_term(
-    src: &str,
-    at: Span,
-    syntax: &[SyntaxImport],
-    guests: Guests<'_>,
-) -> Result<TermNames, Refusal> {
-    // (The lines of these tokens are not those of `src`, and a refusal of the layout's or the parser's may name a token's place by its
-    // line. So a refusal is made again over tokens that carry the lines of `src`, for which all of `src` is gone through.)
-    let toks = crate::plugin::tokens_in_term(src, at, syntax, guests)?;
-    names_of(src, at, toks, guests.stack).or_else(|_| {
-        let lines = crate::span::LineMap::new(src);
-        let toks = crate::token::lex_stretch(src, at, syntax, &lines, guests)?;
-        Ok(names_of(src, at, toks, guests.stack)?)
-    })
-}
-
-/// [`names_in_term`] of the term's tokens.
-fn names_of(
-    src: &str,
-    at: Span,
-    toks: Tokens,
-    stack: antt_terms::StackBudget,
-) -> Result<TermNames, SyntaxError> {
-    let toks = crate::layout::layout_term(src, toks)?;
-    let (cst, term) = crate::parse::parse_term(src, &toks, 0, stack)?;
-    names_in_expr((src, &toks, &cst), term, stack)
-        .ok_or_else(|| SyntaxError::too_deep(at, stack.bytes()))
-}
-
-/// [`names_in_term`] of a term that is parsed already. `None`: it is nested too deep.
-pub(super) fn names_in_expr(
-    (src, toks, cst): (&str, &Tokens, &Cst),
-    term: ExprId,
-    stack: antt_terms::StackBudget,
-) -> Option<TermNames> {
-    let mut walk = Walk {
-        src,
-        toks,
-        cst,
-        stack,
-        found: TermNames::default(),
-        open: Vec::new(),
-        around_the_do: None,
-        innermost: TextMap::default(),
-        too_deep: false,
-        decls: Vec::new(),
-        in_a_where: false,
-        definition: None,
-        ahead: Default::default(),
-        came_ahead: Vec::new(),
-    };
-    walk.expr(term);
-    if walk.too_deep {
-        return None;
-    }
-    // (a group's type is read before its names are bound, and a `←`'s value before its binder)
-    let mut found = walk.found;
-    found.leading = leading(toks, cst, term);
-    found.bound.sort_by_key(|b| b.at.start);
-    found.mentioned.sort_by_key(|m| m.at.start);
-    Some(found)
-}
-
-/// [`TermNames::leading`]
-fn leading(toks: &Tokens, cst: &Cst, mut term: ExprId) -> Vec<Option<Span>> {
-    use cst::LamBinder::{Annotated, Implicit, Name, Record, Tuple, Typed, Underscore};
-    let named = |t: &TokIx| (toks.kind(*t) == TokKind::Name).then(|| toks.span(*t));
-    let mut all = Vec::new();
-    loop {
-        term = match cst.expr(term) {
-            Expr::Lam { binders, body, .. } => {
-                for binder in binders {
-                    match binder {
-                        Name(t) => all.push(named(t)),
-                        Typed(group) => all.extend(group.names.iter().map(named)),
-                        Underscore(_) | Tuple { .. } | Record { .. } | Annotated { .. } => {
-                            all.push(None);
-                        }
-                        Implicit { .. } => {}
-                    }
-                }
-                *body
-            }
-            Expr::Seq(items) => {
-                let [Item::Paren { inner, .. }] = items[..] else {
-                    return all;
-                };
-                inner
-            }
-            Expr::Let { .. }
-            | Expr::Unfold { .. }
-            | Expr::Do(_)
-            | Expr::Pi { .. }
-            | Expr::Arrow { .. } => return all,
+impl Scoper<'_, '_> {
+    /// What is known of `text`, a name that nothing binds: that it is [`Self::hidden`] here (`text` may be dotted: its first segment is looked at); that a module on a `use` line has it, which the
+    /// line left out or renamed; that `Prim.Axiom` or a native extension's module has it; that it is a part of an operator of such a module; that a signature being read binds it; or that
+    /// punctuation is glued to it.
+    pub(super) fn unbound(&self, text: &str) -> NotInScope {
+        let of = |why| NotInScope {
+            name: Self::name_spelling(text),
+            why,
+            also: None,
+            option_of: None,
+            guess: None,
         };
-    }
-}
-
-/// What [`names_in_file`] finds.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct FileNames {
-    /// Where each declaration stands, in the order of the text, with its marks and its `where` block. A signature and each clause are
-    /// declarations apart. A `module _` block is given as its header, from `module` to `where`, and then each declaration in it; a `mutual`
-    /// block as its members.
-    pub decls: Vec<Span>,
-    /// What the file binds and mentions, as [`names_in_term`] gives it of a term. Each [`Bound::scope`] is a range of the file, so what is in
-    /// scope at a place is what has that place in its scope.
-    pub names: TermNames,
-}
-
-/// The names that the antt file `src` binds and mentions, with the plug-ins among `guests` saying where the uses of their syntax end. The file is
-/// lexed, laid out and parsed, and nothing is looked up: no session is needed, and no import is read. For a host that has to know
-/// which names are in scope at a place of a file, a use of its syntax say ([`crate::plugin::uses_in_file_with`] lists the uses), before
-/// the file is checked.
-///
-/// All that [`names_in_term`] says of a term holds here of each term of the file. Beside variables a file binds level parameters, the names
-/// that it declares, and those that its `open` lines bring ([`BoundKind`]). What a `use` line brings is bound nowhere in the file: a
-/// mention of it is free. So is a mention of what the `*` of a record's `open` line brings.
-///
-/// WHICH BINDER A MENTION MEANS. The scope checker looks among the variables first. So a variable hides a declared or an opened name of its
-/// spelling wherever both are in scope, whichever of them came later; among variables, and among the rest, the one whose scope begins
-/// last. (A record's field counts as a variable in the fields after it.) [`Mentioned::binder`] goes by that.
-///
-/// In a clause's left side each name counts as in a case's ([`Bound::in_pattern`]), but for the function's own name and the parts of it, where a
-/// signature stands before the clause; with none, those too.
-///
-/// AHEAD OF ITS DECLARATION a name is in scope in two places. In a `mutual` block each signature's name, each data type and each constructor
-/// reaches the whole block. And a function of a `where` block, or a name that is opened there, reaches its clause's right side, which stands above the block.
-///
-/// WHERE A SCOPE SAYS TOO MUCH, being one range. A `where` block's function does not reach the functions before it in the block, which its
-/// scope spans. And in a `where` block the scope checker refuses the name of the function that the block stands under, and those of the other
-/// functions of that one's `mutual` block, whose scopes span it too. Of constructors that share a name the nearest is given, though the type
-/// chooses; in the fields and indices of their own declaration or `mutual` block the name means an outer block's constructors, if any.
-///
-/// What a named block binds ends with it, and is not seen again where the block is opened a second time.
-///
-/// Refused: what the lexer, the layout or the parser refuses, and a file that is nested deeper than the stack of `guests` can follow.
-pub fn names_in_file(src: &str, guests: Guests<'_>) -> Result<FileNames, SyntaxError> {
-    let toks = crate::layout::layout(src, crate::token::lex_with(src, guests)?)?;
-    let cst = crate::parse::parse(src, &toks, guests.stack)?;
-    names_in_parsed((src, &toks, &cst), guests.stack)
-        .ok_or_else(|| SyntaxError::too_deep(Span::new(0, src.len()), guests.stack.bytes()))
-}
-
-/// [`names_in_file`] of a file that is parsed already. `None`: it is nested too deep.
-pub(super) fn names_in_parsed(
-    (src, toks, cst): (&str, &Tokens, &Cst),
-    stack: antt_terms::StackBudget,
-) -> Option<FileNames> {
-    let mut walk = Walk {
-        src,
-        toks,
-        cst,
-        stack,
-        found: TermNames::default(),
-        open: Vec::new(),
-        around_the_do: None,
-        innermost: TextMap::default(),
-        too_deep: false,
-        decls: Vec::new(),
-        in_a_where: false,
-        definition: None,
-        ahead: Default::default(),
-        came_ahead: Vec::new(),
-    };
-    let last = walk.block(&cst.file, TokIx::default());
-    walk.leave(0, last);
-    if walk.too_deep {
-        return None;
-    }
-    let (mut names, mut decls) = (walk.found, walk.decls);
-    // (the header's `module` line is walked after the `use` lines below it)
-    decls.sort_by_key(|at| at.start);
-    names.bound.sort_by_key(|b| b.at.start);
-    names.mentioned.sort_by_key(|m| m.at.start);
-    Some(FileNames { decls, names })
-}
-
-struct Walk<'a> {
-    src: &'a str,
-    toks: &'a Tokens,
-    cst: &'a Cst,
-    stack: antt_terms::StackBudget,
-    found: TermNames,
-    /// the binders in scope, innermost last
-    open: Vec<Open<'a>>,
-    /// how many binders are in scope where the innermost `do` block around the walk begins: there a nested action's `◌>>=◌` is looked up
-    around_the_do: Option<usize>,
-    /// for each spelling that is bound here, the place in `open` of its innermost binder: a mention costs a look-up, and passes over
-    /// binders of its own spelling alone
-    innermost: TextMap<&'a str, usize>,
-    /// the walk has run out of stack, and has gone no further down since
-    too_deep: bool,
-    /// where each declaration stands ([`FileNames::decls`])
-    decls: Vec<Span>,
-    /// the walk stands in a `where` block, whose declarations are parts of their clause and are not listed
-    in_a_where: bool,
-    /// The definition in hand: the name in its signature, and how many names were in scope before that. Its level parameters reach its clauses.
-    definition: Option<(TokIx, usize)>,
-    /// The names that came into scope ahead of their declarations: those of a `mutual` block's members, and of a `where` block's. Each with its
-    /// number in [`TermNames::bound`], and whether it is in scope now.
-    ahead: crate::hash::Map<TokIx, (usize, bool)>,
-    /// those names, in the order in which they came
-    came_ahead: Vec<TokIx>,
-}
-
-/// A binder in scope.
-struct Open<'a> {
-    name: &'a str,
-    /// its number in [`TermNames::bound`]
-    bound: usize,
-    /// the place in [`Walk::open`] of the binder of the same spelling that it hides
-    hides: Option<usize>,
-    life: Life,
-    /// A variable to the scope checker, which looks among variables first: so it hides a declared or an opened name of its spelling,
-    /// whichever of the two came into scope later. (A field is one, for the fields after it.)
-    local: bool,
-}
-
-/// How long a name stays in scope.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Life {
-    /// to the end of the form, or of the declaration, that binds it
-    Form,
-    /// to the end of the block that its declaration stands in: what a `module _` header binds, what an `open` line brings
-    Block,
-    /// beyond that too, where the block is a `module _`: what is declared in one is declared for what follows it
-    Beyond,
-}
-
-impl Walk<'_> {
-    /// Whether the stack has run out, here or earlier. [`Self::expr`], [`Self::pattern`] and [`Self::cof`] ask first of all, and every cycle
-    /// of the walk goes through one of them.
-    fn gives_out(&mut self) -> bool {
-        self.too_deep |= self.stack.exhausted();
-        self.too_deep
-    }
-
-    fn last(&self, e: ExprId) -> TokIx {
-        self.cst.expr_toks(e).1
-    }
-
-    /// The name at `t` comes into scope after the token `after`. [`Self::leave`] says where its scope ends.
-    fn bind(&mut self, t: TokIx, after: TokIx, in_pattern: bool) {
-        // (`_` binds nothing; a numeral comes here as a field's label)
-        if !matches!(self.toks.kind(t), TokKind::Name | TokKind::Numeral(_)) {
-            return;
+        // (a name part, and what is no name, are stated as the text has them)
+        let as_it_stands = || Self::as_it_is_kept(text);
+        let head = text.split('.').next().unwrap_or(text);
+        let refused = self.the_host_refuses(head);
+        if let Some((f, why)) = (self.hidden.iter().rev())
+            .find(|(o, _)| o.as_str() == head || !refused && atoms::atoms(o).any(|p| p == text))
+        {
+            let (owner, name_part) = (Self::name_spelling(f), (f != head).then(|| name_part(text)));
+            let whose = match why {
+                Hidden::OwnWhere => home::WhoseWhere::ItsOwn,
+                Hidden::SiblingsWhere => home::WhoseWhere::OfAFunctionOfItsMutualBlock,
+                Hidden::ByTheHost(reason) => {
+                    let why = Unbound::RefusedByTheHost { reason: *reason };
+                    let name = owner;
+                    return NotInScope { name, ..of(why) };
+                }
+                Hidden::Fields => return of(Unbound::InItsOwnFields { record: owner }),
+                Hidden::Own(part) => {
+                    return of(Unbound::InItsOwn {
+                        owner,
+                        part: *part,
+                        name_part,
+                    });
+                }
+            };
+            return of(Unbound::InAWhereBlock {
+                function: owner,
+                whose,
+                name_part,
+                in_a_pattern: self.pattern_mode,
+            });
         }
-        let (name, bound) = (self.toks.text(self.src, t), self.found.bound.len());
-        let hides = self.innermost.insert(name, self.open.len());
-        self.open.push(Open {
-            name,
-            bound,
-            hides,
-            life: Life::Form,
-            local: true,
-        });
-        self.found.bound.push(Bound {
-            name: name.to_string(),
-            at: self.toks.span(t),
-            scope: Span::at(self.toks.span(after).end as usize),
-            in_pattern,
-            kind: BoundKind::Variable,
-        });
-    }
-
-    /// [`Self::bind`] of a name of this kind, which stays in scope so long.
-    fn bind_as(&mut self, kind: BoundKind, life: Life, t: TokIx, after: TokIx) {
-        let before = self.found.bound.len();
-        self.bind(t, after, false);
-        if let (Some(b), Some(open)) = (self.found.bound.get_mut(before), self.open.last_mut()) {
-            (b.kind, open.life, open.local) = (kind, life, kind == BoundKind::Variable);
+        let prim = crate::session::PRIM_MODULE_NAME;
+        // (behind a named block's name a member of a type of that name comes first, on a `use` line too)
+        let covered = |e: &ModuleExports| {
+            let shared = e.block_path().and_then(|it| self.shared(it));
+            shared.is_some_and(|item| self.has_member(item, text))
+        };
+        let mut imported: Vec<(&str, &ModuleExports)> = (self.named_on_lines())
+            .filter(|(q, e)| *q != prim && self.asked.has_a_row(e, text))
+            .filter(|(_, e)| !covered(e))
+            .map(|(q, e)| (q, &**e))
+            .collect();
+        imported.sort_unstable_by_key(|(q, _)| *q);
+        let has = |e: &ModuleExports, g| {
+            (self.asked.named(e, text).iter()).any(|it| it.global == g && e.passes(it).is_empty())
+        };
+        let brought = |g| {
+            Some(format!(
+                "{}.{text}",
+                imported.iter().find(|it| has(it.1, g))?.0
+            ))
+        };
+        let a_block = self.it_is_a_block(text, brought);
+        if self.frames.means(text).is_none() && self.frames.means_past(text, true).is_some() {
+            return of(a_block.unwrap_or(Unbound::AModule));
         }
-    }
-
-    /// The declaration at hand declares the name at `t`, which comes into scope after `after`. If it was in scope ahead of that, it has its
-    /// binder already: it stays in scope, or comes back into it.
-    fn declare(&mut self, t: TokIx, after: TokIx) {
-        match self.ahead.get_mut(&t) {
-            None => self.bind_as(BoundKind::Declared, Life::Beyond, t, after),
-            Some((_, true)) => {}
-            Some((bound, open)) => {
-                let (name, bound) = (self.toks.text(self.src, t), *bound);
-                *open = true;
-                let hides = self.innermost.insert(name, self.open.len());
-                self.open.push(Open {
-                    name,
-                    bound,
-                    hides,
-                    life: Life::Beyond,
-                    local: false,
+        if let Some((q, e)) = imported.first() {
+            if let Some(alias) =
+                (self.asked.named(e, text).iter()).find_map(|i| self.frames.spelling_of(i.global))
+                && alias != text
+            {
+                return of(Unbound::BroughtUnderAnotherName {
+                    from: Self::as_it_is_kept(&crate::names::written(&self.mounts.written(q))),
+                    alias: Self::name_spelling(alias),
+                });
+            }
+            let module =
+                |q: &str| Self::as_it_is_kept(&crate::names::written(&self.mounts.written(q)));
+            return of(Unbound::AModuleHasIt {
+                add: self.line_bringing(q, text),
+                group: Self::as_it_is_kept(&match self.applied_as_written(q, text) {
+                    Some((group, true)) => crate::names::without_parentheses(&group).to_string(),
+                    Some(_) => String::new(),
+                    None => self.group_as_written(q),
+                }),
+                module: module(q),
+                also: imported[1..].iter().map(|(q, _)| module(q)).collect(),
+            });
+        }
+        let axiom = crate::session::AXIOM_MODULE_NAME;
+        let has_it = |e: &Result<Arc<ModuleExports>, _>| {
+            (e.as_ref()).is_ok_and(|e| self.asked.has_a_row(e, text))
+        };
+        if self.available.get(axiom).is_some_and(has_it)
+            && !self.taken_from.has(&Unmarked::of(axiom))
+        {
+            let add = crate::message::Import::of(axiom, text);
+            return of(Unbound::TheAxiomModuleHasIt { add });
+        }
+        let mut native: Vec<&str> = (self.available.sorted())
+            .filter(|(m, e)| {
+                m.starts_with(crate::session::NATIVE_MODULE_PREFIX)
+                    && has_it(e)
+                    && !self.taken_from.has(&Unmarked::of(m.as_str()))
+            })
+            .map(|(m, _)| m.as_str())
+            .collect();
+        native.sort_unstable();
+        if let Some(m) = native.first() {
+            return of(Unbound::ANativeModuleHasIt {
+                module: Self::as_it_is_kept(m),
+                add: crate::message::Import::of(m, text),
+            });
+        }
+        if !atoms::has_a_hole(text) {
+            let mut ops: Vec<(String, &str)> = (self.named_on_lines())
+                .filter(|(q, _)| *q != prim)
+                .flat_map(|(q, e)| {
+                    (self.asked.all_of(e).some_names().not_on_a_shelf().iter())
+                        .filter(|i| {
+                            atoms::has_a_hole(&i.spelling)
+                                && atoms::atoms(&i.spelling).any(|p| p == text)
+                        })
+                        .map(move |i| (i.spelling.clone(), q))
+                })
+                .filter(|(op, _)| self.frames.means(op).is_none())
+                .collect();
+            ops.sort_unstable();
+            ops.dedup();
+            if let [(op, q)] = ops.as_slice() {
+                return of(Unbound::NamePartOfAnOperatorNotBrought {
+                    name_part: name_part(text),
+                    operator: Self::name_spelling(op),
+                    module: Self::as_it_is_kept(&crate::names::written(&self.mounts.written(q))),
+                    add: self.line_bringing(q, op),
                 });
             }
         }
-    }
-
-    /// [`Self::leave`], but that the names which stay longer than `life` stay.
-    fn leave_all_of(&mut self, life: Life, outside: usize, last: TokIx) {
-        let stay: Vec<(&str, usize, Life, bool)> = (self.open[outside..].iter())
-            .filter(|open| open.life > life)
-            .map(|open| (open.name, open.bound, open.life, open.local))
-            .collect();
-        self.leave(outside, last);
-        for (name, bound, life, local) in stay {
-            let hides = self.innermost.insert(name, self.open.len());
-            self.open.push(Open {
-                name,
-                bound,
-                hides,
-                life,
-                local,
+        if let Some((f, how)) = (self.signatures.iter().rev())
+            .find_map(|f| Some((f, self.bound_by_telescope(f.ty, text)?)))
+        {
+            return of(Unbound::BoundByTheSignature {
+                function: self.named_at(f.name),
+                remedy: self.how_to_bind_it(f, &how, text, text),
             });
+        }
+        if let Some(part) = crate::token::glued_punctuation(text) {
+            return of(Unbound::GluedPunctuation {
+                written: as_it_stands(),
+                part: Self::as_it_is_kept(part),
+            });
+        }
+        let declared = || self.named_with_underscores(text);
+        if let Some(meant) = crate::names::with_holes(text).or_else(declared) {
+            return of(Unbound::UnderscoresForHoles {
+                meant: Self::as_it_is_kept(&meant),
+            });
+        }
+        match self.a_block_that_has(text, false) {
+            Some(in_it) => of(Unbound::ABlockHasIt { in_it }),
+            None => of(a_block.unwrap_or(Unbound::NothingMoreIsKnown)),
         }
     }
 
-    /// All but the first `outside` of the binders in scope go out of it, after the token `last`.
-    fn leave(&mut self, outside: usize, last: TokIx) {
-        for gone in self.open.drain(outside..).rev() {
-            self.found.bound[gone.bound].scope.end = self.toks.span(last).end;
-            match gone.hides {
-                Some(outer) => self.innermost.insert(gone.name, outer),
-                None => self.innermost.remove(gone.name),
+    /// The operator of which `part` would be a part, if a name in scope looks like it with `_` for each hole: `◌::◌` of `::`, where `_::_` is in scope. Of the local
+    /// names only those count that have no letter or digit.
+    fn named_with_underscores(&self, part: &str) -> Option<String> {
+        let locals = (self.locals.iter().filter_map(|local| local.name.as_deref()))
+            .filter(|name| !name.contains(char::is_alphanumeric));
+        (self.frames.all_spellings().chain(locals))
+            .filter_map(crate::names::with_holes)
+            .filter(|meant| atoms::atoms(meant).any(|it| it == part))
+            .min()
+    }
+
+    /// `refusal`, of the text at `within`. But if that binds a name with no letter or digit, as `x :: xs` binds `::`, and `_::_` is in scope: what a term is told of `::`.
+    #[cold]
+    pub(super) fn unless_a_sign_was_bound(&self, refusal: ScopeError, within: Span) -> ScopeError {
+        let inside = |at: Span| within.start <= at.start && at.end <= within.end;
+        let mut bound = self.locals.iter().filter(|local| inside(local.site));
+        let told = bound.find_map(|local| {
+            let sign = (local.name.as_deref()).filter(|n| !n.contains(char::is_alphanumeric))?;
+            let meant = Self::as_it_is_kept(&self.named_with_underscores(sign)?);
+            let what = Box::new(NotInScope {
+                name: Self::name_spelling(sign),
+                why: Unbound::UnderscoresForHoles { meant },
+                also: None,
+                option_of: None,
+                guess: None,
+            });
+            Some(ScopeError::of(
+                local.site,
+                home::Finding::NotInScope { what },
+            ))
+        });
+        told.unwrap_or(refusal)
+    }
+
+    /// What [`Self::not_meant`] adds to the refusal of a use of `name`, as data. `to_unfold`: it is a name to unfold, so no constructor is offered.
+    pub(super) fn not_meant_either(
+        &self,
+        name: &str,
+        to_unfold: bool,
+    ) -> Option<home::NotMeantEither> {
+        let stated = || Self::name_spelling(name);
+        let others = match self.lookup_frames(name) {
+            Some(Visible::Global(g)) => vec![g],
+            Some(Visible::Cons(gs) | Visible::Ambiguous(gs)) => gs,
+            Some(Visible::Where(_) | Visible::Opened(_)) => Vec::new(),
+            None if self.frames.qualifier(name).is_some() => {
+                return Some(home::NotMeantEither::AModule { name: stated() });
+            }
+            None => return None,
+        };
+        let mut qualified: Vec<String> = (others.iter())
+            .filter_map(|g| {
+                (self.frames.qualifiers().into_iter()).find_map(|(q, e)| {
+                    let export = (self.asked.all_of(e).names().iter()).find(|i| i.global == *g)?;
+                    (self.passes_alike(e, export, name)).then(|| format!("{q}.{}", export.spelling))
+                })
+            })
+            .collect();
+        let imported = !qualified.is_empty();
+        qualified.retain(|q| q.split('.').next() != Some(name));
+        let behind_its_type = |g: &GlobalId| {
+            let row = self.globals.get(*g);
+            let GlobalKind::Con { sort } = row.kind else {
+                return None;
+            };
+            let names_it = |it: &&str| {
+                matches!(self.lookup_frames(it), Some(Visible::Global(g)) if g == sort)
+                    && self.lookup_local(it).is_none()
+                    && !self.is_refused_here(it)
+            };
+            let ty = self.frames.all_spellings().find(names_it)?;
+            let own = antt_text::names::bare(row.name);
+            Some(Self::name_spelling(&format!("{ty}.{own}")))
+        };
+        let write: Vec<_> = others.iter().filter_map(behind_its_type).collect();
+        // (a constructor that is declared under a brought name has to give way, so the advice to rename stays)
+        let clashes = self.hidden.why(name) == Some(Hidden::Own(home::OwnPart::Type));
+        if !imported && !to_unfold && !clashes && !write.is_empty() {
+            let name = stated();
+            return Some(home::NotMeantEither::AConstructor { name, write });
+        }
+        Some(match (imported, qualified.is_empty()) {
+            (true, false) => home::NotMeantEither::Brought {
+                name: stated(),
+                write: qualified.iter().map(|q| Self::name_spelling(q)).collect(),
+            },
+            (true, true) => home::NotMeantEither::BroughtWithItsModuleSoNamed { name: stated() },
+            (false, _) if self.lookup_blocks(name).is_none() => {
+                home::NotMeantEither::BroughtWithoutItsModule { name: stated() }
+            }
+            (false, _) => home::NotMeantEither::AnotherOfTheFile { name: stated() },
+        })
+    }
+
+    /// What to do about `bound`, a name that the signature of `f` binds as [`Self::bound_by_telescope`] says, so that the clause's text can write it as `written`.
+    fn how_to_bind_it(&self, f: &InHand, how: &BoundSo, bound: &str, written: &str) -> HowToBind {
+        let left_out = how.kind.is_implicit() && (how.again || !self.has_the_label(f, bound));
+        let (function, bound, written) = (
+            self.named_at(f.name),
+            Self::name_spelling(bound).of_an_instance(how.kind == BinderKind::Instance),
+            Self::name_spelling(written),
+        );
+        match (left_out, how.explicit_before) {
+            (true, false) => HowToBind::OnTheLeft {
+                function,
+                bound,
+                written,
+            },
+            (true, true) => HowToBind::AtItsPlaceAmongTheArguments {
+                function,
+                bound,
+                written,
+            },
+            (false, _) => HowToBind::UseWhatTheLeftWrites,
+        }
+    }
+
+    /// If `e` refuses the declaration `name` for a name that is not in scope, notes a refusal for each other plain name in `group` that nothing binds ([`Admit::refused_too`]).
+    /// Call it in the scope of the block around. It notes nothing where a `use *` could bring names, or a missing word is of another language ([`crate::habits`]).
+    pub(super) fn may_miss_more(&mut self, name: Option<TokIx>, group: &[DeclId], e: &ScopeError) {
+        let missed = e.message.matter().map(|it| it.code()) == Some("not-in-scope");
+        let told = missed && !self.reads_on && self.names_may_be_lent.is_none();
+        let (Some(name), Some(first), Some(last), true) = (name, group.first(), group.last(), told)
+        else {
+            return;
+        };
+        let (first, last) = (
+            self.whole.first_of_a_decl(*first),
+            self.whole.last_of_a_decl(*last),
+        );
+        let a_star = |k| {
+            self.toks.kind(TokIx(k)) == TokKind::Rw(crate::token::Rw::Use)
+                && self.text(TokIx(k + 1)) == "*"
+        };
+        if (first.0..last.0).any(a_star) {
+            return;
+        }
+        let mut free = (self.free_names.take()).unwrap_or_else(|| self.names_that_may_be_missing());
+        let (
+            Free {
+                all,
+                left_out,
+                bound,
+                last,
+            },
+            group,
+        ) = (&mut free, self.span(first).join(self.span(last)));
+        left_out.insert(e.span.text(self.src).to_string());
+        let from = all.partition_point(|at| at.start < group.start);
+        let more = self.leaving_no_mark(|this| {
+            let here = all[from..].iter().take_while(|at| at.end <= group.end);
+            let here = here.map(|at| (*at, at.text(this.src)));
+            let bound = bound.iter().filter(|at| group.covers(**at));
+            let bound = TextSet::from_iter(bound.map(|at| at.text(this.src)));
+            let missing = here.filter(|(_, it)| {
+                !(left_out.contains(*it) || bound.contains(it) || this.means_something(it))
+            });
+            let missing = Vec::from_iter(missing);
+            let foreign = |it: &str| {
+                (crate::habits::way(it).or(crate::habits::way_of_a_name(it))).is_some()
+                    && it.starts_with(|c: char| c.is_ascii())
+            };
+            let words = missing.iter().map(|it| it.1).chain([e.span.text(this.src)]);
+            let told = (!{ words }.any(foreign)).then_some(missing);
+            let new = |(_, it): &(_, &str)| left_out.insert(it.to_string());
+            Vec::from_iter(
+                told.into_iter()
+                    .flatten()
+                    .filter(new)
+                    .filter_map(|(at, it)| {
+                        let what = Box::new(this.unbound(it));
+                        if let Unbound::NamePartOfAnOperatorNotBrought { operator, .. } = &what.why
+                            && atoms::atoms(operator.spelled()).any(|part| last.contains(part))
+                        {
+                            return None;
+                        }
+                        let finding = crate::matter::scope::Finding::NotInScope { what };
+                        Some(ScopeError::of(at, finding))
+                    }),
+            )
+        });
+        let name = self.span(name);
+        self.missed.extend(more.into_iter().map(|it| (name, it)));
+        self.free_names = Some(free);
+    }
+
+    fn names_that_may_be_missing(&mut self) -> Free {
+        use term_names::{BoundKind, MentionKind};
+        let read = term_names::names_in_parsed((self.src, self.toks, self.whole), self.stack);
+        let names = read.map(|it| it.names).unwrap_or_default();
+        let items = self.whole.exprs().iter().flat_map(|it| match it {
+            cst::Expr::Seq(items) => &items[..],
+            _ => &[],
+        });
+        let mut probes = Vec::from_iter(items.filter_map(|it| match it {
+            Item::HoleFilled { open, close, .. } => Some(self.span(*open).join(self.span(*close))),
+            _ => None,
+        }));
+        probes.sort_by_key(|it| std::cmp::Reverse(it.start));
+        let free = names.mentioned.iter().filter(|it| {
+            while probes.pop_if(|probe| probe.end <= it.at.start).is_some() {}
+            it.kind == MentionKind::Name
+                && it.binder.is_none()
+                && it.at.text(self.src) == it.name
+                && !atoms::has_a_hole(&it.name)
+                && !crate::names::like_a_variable(&it.name)
+                && !probes.last().is_some_and(|probe| probe.covers(it.at))
+        });
+        let all = Vec::from_iter(free.map(|it| it.at));
+        let words = self.leaving_no_mark(|this| {
+            let brought = (this.frames.lines().map(|it| &it.imports))
+                .flat_map(|all| all.spellings().filter_map(|it| all.members(it).next()));
+            let tables = this.frames.qualifiers().into_iter();
+            let tables = tables.flat_map(|it| this.asked.all_of(it.1).names());
+            let all = (brought.map(|it| it.global)).chain(tables.map(|it| it.global));
+            let tactics = all.map(|it| this.globals.get(it).kind);
+            Vec::from_iter(tactics.flat_map(|kind| match kind {
+                GlobalKind::Tactic(shapes, besides) => {
+                    let places = shapes.iter().flat_map(|it| it.places);
+                    let words = places.filter_map(|it| match it {
+                        crate::tactic::Place::Word(word) => Some(*word),
+                        _ => None,
+                    });
+                    words
+                        .chain(besides.options.iter().map(|it| it.word))
+                        .collect()
+                }
+                _ => Vec::new(),
+            }))
+        });
+        let its_own =
+            |it: &&term_names::Bound| it.kind != BoundKind::Variable || atoms::has_a_hole(&it.name);
+        let own = (names.bound.iter().filter(its_own)).flat_map(|it| atoms::atoms(&it.name));
+        let left_out = own.chain(words).chain([crate::tactic::BACK_MARK]);
+        let left_out = left_out.map(str::to_string).collect();
+        let dotted = names
+            .mentioned
+            .iter()
+            .filter_map(|it| it.name.rsplit_once('.'));
+        Free {
+            all,
+            left_out,
+            bound: names.bound.iter().map(|it| it.at).collect(),
+            last: dotted.map(|it| it.1.to_string()).collect(),
+        }
+    }
+
+    /// [`Self::unbound`], which goes through all that is in scope, if someone is told; else the bare refusal.
+    pub(super) fn unbound_if_told(&self, text: &str) -> NotInScope {
+        match self.refusals_are_untold() {
+            true => NotInScope {
+                name: Self::name_spelling(text),
+                why: Unbound::NothingMoreIsKnown,
+                also: None,
+                option_of: None,
+                guess: None,
+            },
+            false => self.unbound(text),
+        }
+    }
+
+    fn has_the_label(&self, f: &InHand, name: &str) -> bool {
+        f.labels.iter().any(|label| self.text(*label) == name)
+    }
+
+    /// [`Self::unbound_at`] without the guess.
+    fn unbound_as_far_as_is_known(&self, text: &str, start: usize, at: Span) -> NotInScope {
+        let mut said = self.unbound(text);
+        if let Some((before, from)) = self.src.split_at_checked(at.start as usize)
+            && before.ends_with(['(', '{', '⦃'])
+            && let Some(names) = from.split(['(', ')', '{', '}', '"', '\n']).next()
+            && let Some(tight) = (names
+                .split(' ')
+                .take_while(|it| *it != ":" && !it.starts_with("--")))
+            .find(|word| {
+                let a_type = |(_, ty): (&str, &str)| ty.starts_with(char::is_alphabetic);
+                (word.ends_with(':') && !word.ends_with("::")
+                    || word.split_once(':').is_some_and(a_type))
+                    && self.lookup_local(word).is_none()
+                    && self.lookup_frames(word).is_none()
+            })
+        {
+            let written = Self::as_it_is_kept(tight);
+            said.why = Unbound::ColonSetTight { written };
+            return said;
+        }
+        let line_to_add = match &said.why {
+            Unbound::AModuleHasIt { add, .. }
+            | Unbound::TheAxiomModuleHasIt { add }
+            | Unbound::ANativeModuleHasIt { add, .. }
+            | Unbound::NamePartOfAnOperatorNotBrought { add, .. } => Some(add),
+            _ => None,
+        };
+        // (No line can bring a name that the file declares, or that a child module of it has, so the advice to add one gives way, and the line goes with it. It is met under a glob: the
+        // module has the name, and the declaration further down covers the glob's row.)
+        if let Some(line) = line_to_add {
+            let instead = match self.declared_below(text, at) {
+                Some(line) => Some(Unbound::DeclaredFurtherDown { line: line as u64 }),
+                None => {
+                    let is_a_childs = |c: &Unmarked<'_>| takes_the_name(text, c);
+                    let a_child = self.declared_children().any(|c| is_a_childs(&c))
+                        || self.given_children.iter().any(is_a_childs);
+                    // (of `(a.b t)` the path alone)
+                    let mut words = line.path.trim_start_matches('(').split([' ', '{']);
+                    let written = words.find(|word| line.path_is_text && !word.is_empty());
+                    let path =
+                        || written.map_or_else(|| self.on_a_line(&line.path), str::to_string);
+                    a_child.then(|| Unbound::AChildModuleIsSoNamed {
+                        of_module: Self::as_it_is_kept(&path()),
+                    })
+                }
+            };
+            if let Some(why) = instead {
+                said.why = why;
+                return said;
+            }
+        }
+        if let Unbound::ABlockHasIt { .. } = said.why
+            && let Some(line) = self.declared_below(text, at)
+        {
+            said.why = Unbound::DeclaredFurtherDown { line: line as u64 };
+        }
+        if matches!(said.why, Unbound::NothingMoreIsKnown) {
+            said.why = self.what_else_is_known(text, start, at);
+        }
+        said
+    }
+
+    /// [`Self::unbound_as_far_as_is_known`] of a name of which [`Self::unbound`] knows no more than that it is not in scope.
+    fn what_else_is_known(&self, text: &str, start: usize, at: Span) -> Unbound {
+        if let Some(line) = self.declared_below(text, at) {
+            return Unbound::DeclaredFurtherDown { line: line as u64 };
+        }
+        let in_force = |(label, binder): &&(TokIx, TokIx)| {
+            let means = self.lookup_local(self.text(*binder));
+            self.text(*label) == text && means.is_some_and(|(_, l)| l.site == self.span(*binder))
+        };
+        if let Some((_, binder)) = self.labels_before_as.iter().rev().find(in_force) {
+            let binder = self.named_at(*binder);
+            return Unbound::ALabelBeforeAs { binder };
+        }
+        let mut locals = self.locals.iter().rev().filter_map(|it| it.name.as_deref());
+        let tight = |it: &&str| {
+            let ty = it.strip_prefix(text).and_then(|it| it.strip_prefix(':'));
+            ty.is_some_and(|ty| ty.is_empty() || ty.starts_with(char::is_alphabetic))
+        };
+        if let Some(binder) = locals.find(tight) {
+            let written = Self::as_it_is_kept(binder);
+            return Unbound::ColonSetTight { written };
+        }
+        let before =
+            (self.src.get(..at.start as usize)).and_then(|it| it.split_whitespace().last());
+        if let Some(part) = before.map(|before| format!("{before}{text}"))
+            && !part.contains(char::is_alphanumeric)
+            && self.ops_at(start).is_part(&part)
+        {
+            let write = Self::as_it_is_kept(&part);
+            return Unbound::SetApartFromItsOperator { write };
+        }
+        // (Rust's byte string is read as the name `b` and a quoted text)
+        let quoted =
+            text == "b" && (self.src.get(at.end as usize..)).is_some_and(|t| t.starts_with('"'));
+        let module = Unmarked::of(text);
+        // (not in a term that a front end hands over, whose modules its author does not see)
+        if !quoted
+            && self.mod_lines.is_some()
+            && (self.frames.qualifier(module.characters()).is_some()
+                || self.declared_children().any(|c| c == module))
+        {
+            return Unbound::AModule;
+        }
+        let spelled = match text {
+            _ if quoted => "b\"a\"",
+            _ if crate::token::begins_like_a_list(text) => "[x]",
+            _ => text,
+        };
+        // (`-3` may be `- 3`, which is looked at first)
+        let signed = (text.strip_prefix('-')).is_some_and(crate::token::Numeral::is);
+        let elsewhere = crate::habits::way(spelled).is_some() && !self.is_the_files_own(text);
+        if quoted || elsewhere && !signed {
+            let written = Self::as_it_is_kept(spelled);
+            return Unbound::WrittenSoElsewhere { written };
+        }
+        let bound = |name: &str| {
+            name.is_empty()
+                || crate::token::Numeral::is(name)
+                || self.lookup_local(name).is_some()
+                || self.lookup_pending(name).is_some()
+                || self.lookup_frames(name).is_some()
+        };
+        let declared = |name: &str| {
+            self.lookup_local(name).is_none()
+                && (self.lookup_pending(name).is_some() || self.lookup_frames(name).is_some())
+        };
+        let cuts: Vec<usize> = (text.char_indices().map(|(i, _)| i))
+            .chain([text.len()])
+            .collect();
+        if cuts.len() > 40 {
+            return Unbound::NothingMoreIsKnown;
+        }
+        let ops = self.ops_at(start);
+        // (working back from the end: how the name from each cut on splits into names and operator parts in turn, at the fewest parts; an empty name only at either end)
+        let mut words: Vec<Option<Vec<&str>>> = vec![None; cuts.len()];
+        for (k, &from) in cuts.iter().enumerate().rev() {
+            let ends = || (k..cuts.len()).flat_map(|i| (i + 1..cuts.len()).map(move |j| (i, j)));
+            let cut = |(i, j): (usize, usize)| {
+                let (left, part) = (&text[from..cuts[i]], &text[cuts[i]..cuts[j]]);
+                let rest = words[j].as_ref()?;
+                (part != text
+                    && (from == 0 || !left.is_empty())
+                    && !part.chars().any(char::is_alphanumeric)
+                    // (a dash between two declared names is how a lemma is named, `length-map`)
+                    && (part != "-" || !(declared(left) && declared(rest[0])))
+                    && ops.is_part(part)
+                    && bound(left))
+                .then(|| [&[left, part], &rest[..]].concat())
+            };
+            let whole = Some(vec![&text[from..]]).filter(|it| bound(it[0]));
+            words[k] = whole.or_else(|| ends().filter_map(cut).min_by_key(Vec::len));
+        }
+        // (`-x` is offered as `- x` only if `-` is a prefix operator or the word before can end an operand)
+        let wants_more = |word: &str| {
+            let operators = ops.with_part(word);
+            word.ends_with(['(', '[', '{', '=', ',', ';', '.', '|', ':', '↦', '→', '←'])
+                || word == "in"
+                || !operators.is_empty()
+                    && !operators.iter().any(|op| ops.name(*op).ends_with(word))
+        };
+        let reads = |words: &Vec<&str>| {
+            !words[0].is_empty()
+                || ops.starting_with(false, words[1]).next().is_some()
+                || before.is_some_and(|word| !wants_more(word))
+        };
+        match words[0].take().filter(|it| it.len() > 1 && reads(it)) {
+            None if elsewhere => Unbound::WrittenSoElsewhere {
+                written: Self::as_it_is_kept(spelled),
+            },
+            Some(mut words) => Unbound::ReadAsOneName {
+                part: Self::as_it_is_kept(words[1]),
+                several: words.len() > 3,
+                write: {
+                    words.retain(|word| !word.is_empty());
+                    Self::as_it_is_kept(&words.join(" "))
+                },
+            },
+            None => match text.strip_prefix('⟨') {
+                Some(dim) if !dim.trim_end_matches('⟩').is_empty() => {
+                    let dim = dim.strip_suffix('⟩').unwrap_or(dim);
+                    if dim.contains(['⟨', '⟩']) {
+                        return Unbound::NothingMoreIsKnown;
+                    }
+                    Unbound::TheCoreTextsAbstraction {
+                        dimension: Self::as_it_is_kept(dim),
+                        next: Self::as_it_is_kept(if dim == "j" { "k" } else { "j" }),
+                    }
+                }
+                None if text == "‹private" => Unbound::MarkOfAPrivateItem,
+                None if text == "‹out" => Unbound::MarkOfWhatIsOutOfReach,
+                _ => Unbound::NothingMoreIsKnown,
+            },
+        }
+    }
+
+    /// What [`Self::not_in_scope_at`] says, as data: its doc lists what is looked at, and in which order.
+    pub(super) fn unbound_at(&self, text: &str, start: usize, at: Span) -> NotInScope {
+        let mut said = self.unbound_as_far_as_is_known(text, start, at);
+        // (a lemma is often named by several operators, `n+0≡n`: a near name comes first)
+        let several = matches!(said.why, Unbound::ReadAsOneName { several: true, .. });
+        // (`arith` keeps its hint beside the near name: a project may have a set of rules of its own)
+        let arith = text == "arith" && matches!(said.why, Unbound::WrittenSoElsewhere { .. });
+        if several || arith || matches!(said.why, Unbound::NothingMoreIsKnown) {
+            said.guess = (self.as_a_goal_shows_it(text, start)).or_else(|| {
+                let nearest = self.the_nearest_name(text);
+                let near = nearest.as_ref().map(|it| (it.0, it.1));
+                if !near.is_some_and(|it| self.is_the_files_own(it.1))
+                    && self.is_named_so_elsewhere(text)
+                {
+                    return Some(Guess::NamedSoElsewhere);
+                }
+                let path = (self.in_a_module(text)).filter(|it| goes_before(near, text, it.0));
+                (path.map(|it| it.1).or(nearest.map(|it| it.2))).or_else(|| self.a_hidden_one(text))
+            });
+            if said.guess.is_some() && !arith {
+                said.why = Unbound::NothingMoreIsKnown;
+            }
+        }
+        // (a near name that is in scope may be what was meant)
+        if let Some((place, tactic, options)) = &self.anothers_option
+            && *place == at
+            && matches!(said.why, Unbound::NothingMoreIsKnown)
+            && !matches!(said.guess, Some(Guess::DidYouMean { add: None, .. }))
+        {
+            said.guess = None;
+            said.why = Unbound::NoOptionOfThisTactic {
+                tactic: Self::name_spelling(tactic),
+                options: (options.iter().map(|o| Self::word_of_a_tactic(o.word))).collect(),
             };
         }
+        if let Some((place, tactic, word)) = &self.a_word_with_no_numeral
+            && *place == at
+            && *word == text
+        {
+            said.option_of = Some(Self::name_spelling(tactic));
+        }
+        said
     }
 
-    /// A mention that only the first `among` of the binders in scope can take.
-    fn mention(&mut self, name: &str, at: Span, kind: MentionKind, among: usize) {
-        let (name, binder) = (name.to_string(), None);
-        let mut m = Mentioned {
-            name,
-            at,
-            kind,
-            binder,
+    /// Whether [`crate::habits::NAMES`] has `text`, and the file binds or declares no such name, nor a field.
+    fn is_named_so_elsewhere(&self, text: &str) -> bool {
+        let is = |t| self.text(t) == text || parts_of(self.text(t)).any(|part| part == text);
+        crate::habits::way_of_a_name(text).is_some()
+            && !self.is_the_files_own(text)
+            && !self.cst.has_a_field(is)
+    }
+
+    /// What the name `text`, which is not in scope, is if it was pasted from a goal: `two'` where the signature of a function being defined binds `two` as an implicit argument. A goal shows that argument, which is out of
+    /// scope in a clause that does not bind it, with a suffix where the plain spelling means something else. Otherwise the suffix tells another variable from the argument.
+    /// The scope checker cannot know where a text came from, so this is said with an "if", as advice that may not bear on what was found, and only where nothing surer is known.
+    fn as_a_goal_shows_it(&self, text: &str, start: usize) -> Option<Guess> {
+        let plain = with_the_displays_suffix_off(text);
+        let binding = |bound| {
+            (self.signatures.iter().rev())
+                .filter_map(move |f| Some((f, self.bound_by_telescope(f.ty, bound)?)))
         };
-        // The nearest binder of the spelling that `takes` it.
-        let nearest = |walk: &Self, takes: &dyn Fn(&Open<'_>, usize) -> bool| {
-            let mut nearest = walk.innermost.get(m.head()).copied();
-            while let Some(place) = nearest.filter(|&place| !takes(&walk.open[place], place)) {
-                nearest = walk.open[place].hides;
-            }
-            nearest
+        let (bound, (f, how)) = (plain.iter()).find_map(|it| Some((it, binding(it).next()?)))?;
+        let so_named = |local: &&Local<'_>| local.name.as_deref() == Some(bound);
+        let variables = self.locals.iter().filter(so_named).count();
+        // (then it may as well be a variable that another hides, or the signature's earlier one)
+        if variables > 1 || how.again {
+            return None;
+        }
+        // (also in another clause's `where` block, off whose names the display keeps too)
+        let is = |it: TokIx| self.text(it) == bound || parts_of(self.text(it)).any(|p| p == bound);
+        let declares = |d: &cst::Decl| match d {
+            cst::Decl::Sig { name, .. } => is(*name),
+            cst::Decl::Open(o) => o.using.items.iter().any(|it| is(it.local())),
+            _ => false,
         };
-        let is_level =
-            |walk: &Self, open: &Open<'_>| walk.found.bound[open.bound].kind == BoundKind::Level;
-        let nearest = match kind {
-            // (a level's name means a level parameter, and nothing else does)
-            MentionKind::Level => nearest(self, &|open, _| is_level(self, open)),
-            // (as the scope checker looks: among the variables, and only then among what is declared and opened)
-            _ => nearest(self, &|open, place| open.local && place < among).or_else(|| {
-                nearest(self, &|open, _| {
-                    !open.local && !is_level(self, open) && among > 0
-                })
-            }),
+        let means_something_else = variables == 1
+            || self.cst.decls.iter().any(declares)
+            || self.lookup_pending(bound).is_some()
+            || self.lookup_frames(bound).is_some()
+            || self.level_index(bound).is_some()
+            || self.ops_at(start).is_part(bound)
+            || crate::tactic::is_the_preludes(bound)
+            || atoms::has_a_hole(bound);
+        let from_a_goal = |f: &InHand, how: &BoundSo| Guess::FromAGoal {
+            bound: Self::name_spelling(bound),
+            function: self.named_at(f.name),
+            remedy: self.how_to_bind_it(f, how, bound, text),
         };
-        m.binder = nearest.map(|place| self.found.bound[self.open[place].bound].at);
-        self.found.mentioned.push(m);
-    }
-
-    /// [`Self::mention`] of the name at `t`, dotted or not.
-    fn named(&mut self, t: TokIx, among: usize) {
-        let Dotted { rooted, names } = Dotted::at(self.src, self.toks, t);
-        let kind = match self.toks.kind(t) {
-            TokKind::QName => MentionKind::Path { rooted },
-            _ => MentionKind::Name,
+        // (an outer function's argument gives way to the inner one's)
+        let left_out =
+            |(f, how): &(&InHand, BoundSo)| how.kind.is_implicit() && !self.has_the_label(f, bound);
+        if let Some((f, how)) = binding(bound).skip(1).find(left_out) {
+            return (!means_something_else).then(|| from_a_goal(f, &how));
+        }
+        let passed_over = || Guess::PassedOver {
+            bound: Self::name_spelling(bound),
+            function: self.named_at(f.name),
+            written: Self::name_spelling(text),
         };
-        self.mention(
-            names,
-            self.toks.span(t),
-            kind,
-            if rooted { 0 } else { among },
-        );
+        (how.kind.is_implicit()).then(|| {
+            match self.has_the_label(f, bound) || !means_something_else {
+                true => passed_over(),
+                false => from_a_goal(f, &how),
+            }
+        })
     }
 
-    /// [`Self::named`] of a name that means something declared, whatever variables are in scope: a definition after `unfold` or on an `unfolding`
-    /// line, the record of an `open` line.
-    fn definition_named(&mut self, t: TokIx) {
-        self.named(t, 0);
-        let m = self.found.mentioned.last_mut().expect("just made");
-        if m.kind == (MentionKind::Path { rooted: true }) {
-            return;
-        }
-        let mut nearest = self.innermost.get(m.head()).copied();
-        while let Some(place) = nearest {
-            let b = &self.found.bound[self.open[place].bound];
-            if b.kind == BoundKind::Declared {
-                m.binder = Some(b.at);
-                break;
-            }
-            nearest = self.open[place].hides;
-        }
+    /// `n'` under two variables `n`: a goal shows the outer one so.
+    fn a_hidden_one(&self, text: &str) -> Option<Guess> {
+        with_the_displays_suffix_off(text).iter().find_map(|it| {
+            let (slot, nearest) = self.lookup_local(it)?;
+            self.locals.lookup_among(it, slot)?;
+            let written = nearest.site.holds_in(self.src) && nearest.site != Span::default();
+            written.then(|| Guess::Hidden {
+                bound: Self::name_spelling(it),
+                nearer: crate::message::Place::new(self.src, self.lines(), nearest.site),
+            })
+        })
     }
 
-    fn exprs(&mut self, es: &[ExprId]) {
-        for &e in es {
-            self.expr(e);
+    /// "did you mean `le_trans`?": a guess at what the name `text`, which is not in scope, was meant to be. The candidates are the names in scope here and, after them, the
+    /// names that the modules named on this file's `use` lines have and the lines do not bring: such a one comes with the line to add. Only the one that is strictly nearest is given, and
+    /// [`crate::nearest`] alone says what is near and how; the words go by that. Of a name that differs only in a hole for a `_`, that is said.
+    /// It is a guess, so it is put as a question, and as advice that may not bear on what was found: what was found is the same with the guess and without. A
+    /// qualified name gets none. What is looked through is marked as neither used nor read.
+    fn the_nearest_name(&self, text: &str) -> Option<(Near, &str, Guess)> {
+        if text.contains('.') {
+            return None;
         }
-    }
-
-    /// What `e` brings into scope goes out of it where `e` ends.
-    fn expr(&mut self, e: ExprId) {
-        if self.gives_out() {
-            return;
-        }
-        let (cst, outside) = (self.cst, self.open.len());
-        match cst.expr(e) {
-            Expr::Seq(items) => items.iter().for_each(|it| self.item(it)),
-            Expr::Lam { binders, body, .. } => {
-                binders.iter().for_each(|b| self.lam_binder(b, None));
-                self.expr(*body);
-            }
-            Expr::Let {
-                lhs, ty, val, body, ..
-            } => {
-                self.let_head(lhs, *ty, *val);
-                self.expr(*body);
-            }
-            Expr::Unfold { names, body, .. } => {
-                names.iter().for_each(|&t| self.definition_named(t));
-                self.expr(*body);
-            }
-            Expr::Do(block) => {
-                let (last, others) = block.items.split_last().expect("a block has a statement");
-                let around = self.around_the_do.replace(outside);
-                others.iter().for_each(|s| self.stmt(s, true, outside));
-                self.stmt(last, false, outside);
-                self.around_the_do = around;
-            }
-            Expr::Pi { binders, cod, .. } => {
-                for b in binders {
-                    match b {
-                        cst::Binder::Typed(g) | cst::Binder::Implicit(g) => self.group(g, g.close),
-                        cst::Binder::Cof { cof, .. } => _ = self.cof(cof),
-                    }
-                }
-                self.expr(*cod);
-            }
-            Expr::Arrow { dom, cod, .. } => self.exprs(&[*dom, *cod]),
-        }
-        self.leave(outside, self.last(e));
-    }
-
-    /// A statement of a `do` block. `goes_on`: another comes after it. `outside`: how many binders are in scope where the block begins.
-    fn stmt(&mut self, s: &cst::Stmt, goes_on: bool, outside: usize) {
-        match s {
-            cst::Stmt::Bind { binder, arrow, val } => {
-                self.mention(DO_BIND, self.toks.span(*arrow), MentionKind::Name, outside);
-                self.expr(*val);
-                self.lam_binder(binder, Some(self.last(*val)));
-            }
-            cst::Stmt::Let { lhs, ty, val, .. } => self.let_head(lhs, *ty, *val),
-            cst::Stmt::Expr(e) => {
-                if goes_on {
-                    let at = self.cst.expr_span(self.toks, *e);
-                    self.mention(DO_THEN, at, MentionKind::Name, outside);
-                }
-                self.expr(*e);
-            }
-        }
-    }
-
-    /// `lhs : ty = val`, whose names come into scope after `val`.
-    fn let_head(&mut self, lhs: &cst::LetLhs, ty: Option<(TokIx, ExprId)>, val: ExprId) {
-        self.exprs(ty.map(|(_, ty)| ty).as_slice());
-        self.expr(val);
-        match lhs {
-            cst::LetLhs::Name(t) | cst::LetLhs::Instance(t) => self.bind(*t, self.last(val), false),
-            cst::LetLhs::Tuple { elems, .. } => self.patterns(elems, self.last(val), false),
-            cst::LetLhs::Record { fields, .. } => {
-                (fields.iter()).for_each(|f| self.pattern(f.val, self.last(val), false));
-            }
-        }
-    }
-
-    /// `(x y : A)`: `A` is read under none of the names, which come into scope after `after`.
-    fn group(&mut self, group: &cst::TypedBinder, after: TokIx) {
-        self.expr(group.ty);
-        (group.names.iter()).for_each(|&t| self.bind(t, after, false));
-    }
-
-    /// A binder of a λ, whose names come into scope after it; or of a `←`, where they do so after `after`.
-    fn lam_binder(&mut self, b: &cst::LamBinder, after: Option<TokIx>) {
-        let after = |own: TokIx| after.unwrap_or(own);
-        match b {
-            cst::LamBinder::Name(t) => self.bind(*t, after(*t), false),
-            cst::LamBinder::Underscore(_) => {}
-            cst::LamBinder::Implicit {
-                name,
-                rename,
-                close,
-                ..
-            } => self.bind(rename.map_or(*name, |(_, y)| y), after(*close), false),
-            cst::LamBinder::Typed(g) => self.group(g, after(g.close)),
-            cst::LamBinder::Tuple { elems, close, .. } => {
-                self.patterns(elems, after(*close), false);
-            }
-            cst::LamBinder::Record { fields, close, .. } => {
-                (fields.iter()).for_each(|f| self.pattern(f.val, after(*close), false));
-            }
-            // (the type stands under none of the pattern's names)
-            cst::LamBinder::Annotated { pat, ty, close, .. } => {
-                self.expr(*ty);
-                pat.parts()
-                    .for_each(|e| self.pattern(e, after(*close), false));
-            }
-        }
-    }
-
-    fn patterns(&mut self, es: &[ExprId], after: TokIx, in_case: bool) {
-        for &e in es {
-            self.pattern(e, after, in_case);
-        }
-    }
-
-    /// A pattern, whose names come into scope after `after`. `in_case`: a name in it may turn out to be a constructor's
-    /// ([`Bound::in_pattern`]).
-    fn pattern(&mut self, e: ExprId, after: TokIx, in_case: bool) {
-        if self.gives_out() {
-            return;
-        }
-        let cst = self.cst;
-        let Expr::Seq(items) = cst.expr(e) else {
-            return self.expr(e);
+        let plain = with_the_displays_suffix_off(text);
+        let refused = |name: &str| self.the_host_refuses(name) && self.lookup_local(name).is_none();
+        let another = |name: &str| !plain.iter().any(|base| base == name) && !refused(name);
+        let here = (self.locals.iter().filter_map(|l| l.name.as_deref()))
+            .chain(self.pending.iter().map(|p| p.name.as_str()))
+            .chain(self.frames.all_spellings())
+            .filter(|name| another(name))
+            .map(|name| (name, None));
+        let prim = crate::session::PRIM_MODULE_NAME;
+        let (near, name, module) = (self.asked).for_what_only_a_refusal_tells(|| {
+            let elsewhere = (self.named_on_lines())
+                .filter(|(q, _)| *q != prim)
+                .map(|it| (it, self.asked.all_of(it.1).some_names().spellings()))
+                .flat_map(|(it, names)| names.into_iter().map(move |name| (name, Some(it))))
+                .filter(|(name, _)| another(name));
+            crate::nearest::nearest(text, here.chain(elsewhere))
+        })?;
+        // (a row for an item of a file from which no line brought any need not be looked up)
+        let is_brought = |table: &ModuleExports| {
+            let brought = (self.frames.lines().map(|it| &it.imports))
+                .flat_map(|all| all.spellings().flat_map(|it| all.members(it)));
+            let mut files = brought.map(|it| self.globals.file_of(it.global));
+            let home = self.asked.all_of(table).some_names().late_row(name);
+            home.is_none_or(|it| files.any(|file| file == it.of.2))
+                && (self.asked.named(table, name).first())
+                    .is_some_and(|it| self.frames.spelling_of(it.global).is_some())
         };
-        items
-            .iter()
-            .for_each(|it| self.pattern_item(it, after, in_case));
-    }
-
-    fn names_of_a_list(&mut self, open: TokIx, close: TokIx) {
-        for (name, at) in [(LIST_CONS, open), (LIST_NIL, close)] {
-            self.mention(name, self.toks.span(at), MentionKind::Name, self.open.len());
-        }
-    }
-
-    /// One item of a pattern.
-    fn pattern_item(&mut self, it: &Item, after: TokIx, in_case: bool) {
-        let cst = self.cst;
-        match it {
-            Item::Name(t) => self.bind(*t, after, in_case),
-            Item::Paren { inner, .. } => match cst.expr(*inner) {
-                // (`(x → h)`, a field and its induction hypothesis: neither can be a constructor's name)
-                Expr::Arrow { dom, cod, .. } => self.patterns(&[*dom, *cod], after, false),
-                _ => self.pattern(*inner, after, in_case),
-            },
-            Item::Tuple { elems, .. } => self.patterns(elems, after, in_case),
-            Item::List { open, elems, close } => {
-                self.names_of_a_list(*open, *close);
-                self.patterns(elems, after, in_case)
+        let add = match module {
+            None => None,
+            Some((_, it)) if (self.asked).for_what_only_a_refusal_tells(|| is_brought(it)) => {
+                return None;
             }
-            // (a record's pattern: its labels bind nothing, its parts are patterns)
-            Item::RecordLit { fields, .. } => {
-                (fields.iter()).for_each(|f| self.pattern(f.val, after, in_case));
-            }
-            Item::NamedArg { val, .. } => self.pattern(*val, after, in_case),
-            // (`{x}` binds the implicit argument `x` under its own name)
-            Item::Levels { levels, .. } => match levels.as_slice() {
-                [cst::Level::Var(t)] => self.bind(*t, after, false),
-                _ => self.item(it),
-            },
-            Item::InstancePun { name, .. } => self.bind(*name, after, false),
-            _ => self.item(it),
-        }
-    }
-
-    /// `name. body`
-    fn under(&mut self, name: TokIx, body: ExprId) {
-        let outside = self.open.len();
-        self.bind(name, name, false);
-        self.expr(body);
-        self.leave(outside, self.last(body));
-    }
-
-    fn tubes(&mut self, tubes: &cst::Tubes) {
-        for t in &tubes.tubes {
-            self.cof(&t.cof);
-            self.under(t.name, t.body);
-        }
-    }
-
-    fn item(&mut self, it: &Item) {
-        match it {
-            Item::Name(t) | Item::QName(t) => self.named(*t, self.open.len()),
-            Item::Numeral(_)
-            | Item::Text(_)
-            | Item::Underscore(_)
-            | Item::Hole(_)
-            | Item::Syntax { .. }
-            | Item::Proj(_)
-            | Item::Times(_)
-            | Item::InstancePun { .. }
-            | Item::I(_)
-            | Item::F(_) => {}
-            Item::HoleFilled { inner, .. } => self.exprs(inner.as_slice()),
-            // (its names stay in scope to the end of the sequence, where [`Self::expr`] takes them out)
-            Item::SigmaBinder { binder, .. } => self.group(binder, binder.close),
-            Item::Paren { inner: e, .. } | Item::Tail(e) | Item::NamedArg { val: e, .. } => {
-                self.expr(*e)
-            }
-            // (It runs before its statement, and is walked where it stands: antt lifts it through nothing that binds, so the same names reach it at both
-            // places. What it binds no text names.)
-            // (Outside a `do` block it is a tactic's list, and `←` a word of the call, given by itself as such words are. In a block it may be either:
-            // which names are tactics' depends on all that is in scope.)
-            Item::Action { arrow, inner, .. } => {
-                match self.around_the_do {
-                    Some(outside) => {
-                        self.mention(DO_BIND, self.toks.span(*arrow), MentionKind::Name, outside);
-                    }
-                    None => self.named(*arrow, self.open.len()),
-                }
-                self.expr(*inner);
-            }
-            Item::Tuple { elems, .. } => self.exprs(elems),
-            Item::List { open, elems, close } => {
-                self.names_of_a_list(*open, *close);
-                self.exprs(elems)
-            }
-            Item::CofParen { cof, .. } | Item::CofBrack { cof, .. } => _ = self.cof(cof),
-            Item::Sys(sys) => {
-                for face in &sys.faces {
-                    self.cof(&face.cof);
-                    self.expr(face.body);
-                }
-            }
-            Item::Levels { levels, .. } => levels.iter().for_each(|l| self.level(l)),
-            Item::RecordLit { fields, .. } => fields.iter().for_each(|f| self.expr(f.val)),
-            Item::RecordUpdate { of, fields, .. } => {
-                self.expr(*of);
-                fields.iter().for_each(|f| self.expr(f.val));
-            }
-            // (a label is in scope in the types of the later fields)
-            Item::RecTy { fields, close, .. } => {
-                let outside = self.open.len();
-                for f in fields {
-                    self.expr(f.val);
-                    self.bind(f.binder(), self.last(f.val), false);
-                }
-                self.leave(outside, *close);
-            }
-            Item::Type { level, .. } => self.level(level),
-            Item::Coe {
-                r, s, line, body, ..
-            } => {
-                self.exprs(&[*r, *s]);
-                self.under(line.name, line.body);
-                self.expr(*body);
-            }
-            Item::Hcom {
-                r, s, cap, tubes, ..
-            } => {
-                self.exprs(&[*r, *s, *cap]);
-                self.tubes(tubes);
-            }
-            Item::Com {
-                r,
-                s,
-                line,
-                cap,
-                tubes,
-                ..
-            } => {
-                self.exprs(&[*r, *s]);
-                self.under(line.name, line.body);
-                self.expr(*cap);
-                self.tubes(tubes);
-            }
-            Item::Elim {
-                scrut,
-                motives,
-                cases,
-                ..
-            } => {
-                self.exprs(scrut.as_slice());
-                if let Some((_, motives)) = motives {
-                    self.exprs(motives);
-                }
-                for case in &cases.cases {
-                    let outside = self.open.len();
-                    self.pattern(case.lhs, self.last(case.lhs), true);
-                    self.expr(case.body);
-                    self.leave(outside, self.last(case.body));
-                }
-            }
-        }
-    }
-
-    /// Gives back the formula's last token. To find it anew at each `∀` of a nest would cost the square of the nest's depth.
-    fn cof(&mut self, c: &cst::Cof) -> TokIx {
-        if self.gives_out() {
-            return TokIx::default();
-        }
-        match c {
-            cst::Cof::Eq(r, _, s) => {
-                for d in [r, s] {
-                    match d {
-                        cst::Dim::End(_) => {}
-                        cst::Dim::Var(t) => self.named(*t, self.open.len()),
-                    }
-                }
-                cst::dim_tok(*s)
-            }
-            cst::Cof::Joined(a, op, b) => {
-                self.cof(a);
-                self.named(*op, self.open.len());
-                self.cof(b)
-            }
-            cst::Cof::Forall { kw, name, body, .. } => {
-                let outside = self.open.len();
-                self.named(*kw, outside);
-                self.bind(*name, *name, false);
-                let last = self.cof(body);
-                self.leave(outside, last);
-                last
-            }
-            cst::Cof::Paren { inner, close, .. } => {
-                self.cof(inner);
-                *close
-            }
-            cst::Cof::Var(t) => {
-                self.named(*t, self.open.len());
-                *t
-            }
-        }
-    }
-
-    /// By a loop: a chain of `+ 1` can be longer than any stack is deep ([`cst::Level`]).
-    fn level(&mut self, l: &cst::Level) {
-        let mut todo = vec![l];
-        while let Some(l) = todo.pop() {
-            match l {
-                cst::Level::Num(_) => {}
-                // (a blank's token is no name)
-                cst::Level::Var(t) if self.toks.kind(*t) != TokKind::Name => {}
-                cst::Level::Var(t) => {
-                    let name = self.toks.text(self.src, *t);
-                    self.mention(
-                        name,
-                        self.toks.span(*t),
-                        MentionKind::Level,
-                        self.open.len(),
-                    );
-                }
-                cst::Level::Plus(a, ..) | cst::Level::Paren { inner: a, .. } => todo.push(a),
-                cst::Level::Max(a, _, b) => todo.extend([&**b, &**a]),
-            }
-        }
-    }
-
-    // ---- declarations
-
-    /// The declarations of the block that the token `opened_by` opens, or of the file. What outlives them is still in scope when this returns:
-    /// whoever calls takes it out. Gives back the block's last token.
-    fn block(&mut self, items: &[DeclId], opened_by: TokIx) -> TokIx {
-        let around = self.definition.take();
-        // (a block may be empty)
-        let mut last = opened_by;
-        for &d in items {
-            last = self.decl(d, None, last);
-        }
-        self.definition_ends(last);
-        self.definition = around;
-        last
-    }
-
-    /// The definition in hand, if there is one, ends after `last`: its level parameters go out of scope.
-    fn definition_ends(&mut self, last: TokIx) {
-        if let Some((_, outside)) = self.definition.take() {
-            self.leave_all_of(Life::Form, outside, last);
-        }
-    }
-
-    /// `{ℓ ℓ'}` after a declared name
-    fn level_params(&mut self, levels: &Option<cst::LevelParams>, life: Life) {
-        if let Some(l) = levels {
-            for &t in &l.names {
-                let bound = l.bounds.iter().find(|it| it.name == t);
-                bound.inspect(|it| self.level(&it.least));
-                // (a later bound may name it)
-                let from = bound.and_then(|it| Some(it.parentheses?.1)).unwrap_or(t);
-                let from = if l.bounds.is_empty() { l.close } else { from };
-                self.bind_as(BoundKind::Level, life, t, from);
-            }
-        }
-    }
-
-    /// A telescope of parameters, each of which reaches those after it. Gives back its last token, if it has any.
-    fn params(&mut self, binders: &[cst::Binder], life: Life) -> Option<TokIx> {
-        let mut last = None;
-        for b in binders {
-            let from = self.open.len();
-            last = Some(match b {
-                cst::Binder::Typed(g) | cst::Binder::Implicit(g) => {
-                    self.group(g, g.close);
-                    g.close
-                }
-                cst::Binder::Cof { cof, close, .. } => {
-                    self.cof(cof);
-                    *close
-                }
-            });
-            self.open[from..]
-                .iter_mut()
-                .for_each(|open| open.life = life);
-        }
-        last
-    }
-
-    /// The names that `d` declares or opens for the block that it stands in come into scope here, after `after`, ahead of `d` itself.
-    fn declared_ahead(&mut self, d: DeclId, after: TokIx) {
-        let (cst, mut d) = (self.cst, d);
-        // (by a loop: a chain of marks is as long as the text that writes it)
-        while let Decl::Marked { inner, .. } = cst.decl(d) {
-            d = *inner;
-        }
-        let kind = match cst.decl(d) {
-            Decl::Open(_) => BoundKind::Opened,
-            _ => BoundKind::Declared,
+            Some((q, _)) => Some(self.line_bringing(q, name)),
         };
-        let names: Vec<TokIx> = match cst.decl(d) {
-            Decl::Sig { name, .. } => vec![*name],
-            Decl::Open(o) => o.using.items.iter().map(|item| item.local()).collect(),
-            // (with its constructors)
-            Decl::Data(data) => {
-                let of_a_line = |con: &cst::ConDecl| match con {
-                    cst::ConDecl::Con { names, .. } => names.clone(),
-                    cst::ConDecl::Fixity(_) => Vec::new(),
-                };
-                let cons = data.cons.items.iter().flat_map(of_a_line);
-                std::iter::once(data.name).chain(cons).collect()
-            }
-            // (the scope checker takes none of these in such a block; the marks are gone through)
-            Decl::Marked { .. }
-            | Decl::Fixity(_)
-            | Decl::Def { .. }
-            | Decl::Record(_)
-            | Decl::Mutual(_)
-            | Decl::Ruleset { .. }
-            | Decl::Module { .. }
-            | Decl::Use(_)
-            | Decl::Mod { .. }
-            | Decl::Unfolding { .. }
-            | Decl::Bundle { .. } => Vec::new(),
-        };
-        for t in names {
-            let bound = self.found.bound.len();
-            self.bind_as(kind, Life::Beyond, t, after);
-            // (`_` binds nothing)
-            if bound < self.found.bound.len() {
-                self.ahead.insert(t, (bound, true));
-                self.came_ahead.push(t);
-            }
-        }
+        let marks = (near == Near::SAME_CHARACTERS).then(|| match name.contains(atoms::HOLE) {
+            true => home::WhichHasTheHole::ThatName,
+            false => home::WhichHasTheHole::ThisName,
+        });
+        let (spelled, name) = (name, Self::name_spelling(name));
+        Some((near, spelled, Guess::DidYouMean { name, add, marks }))
     }
 
-    /// One declaration. `from`: the first of the marks before it. `before`: the last token of the declaration before it. Gives back its
-    /// last token.
-    fn decl(&mut self, d: DeclId, from: Option<TokIx>, before: TokIx) -> TokIx {
-        if self.gives_out() {
-            return before;
+    /// `Foo-a`, `Foo·a` or `Foo_a`, which is not in scope, as `Foo.a`: if a module is in scope as `Foo` and has `a`, or if one module alone on a `use` line has a module `Foo` ([`Self::below`]).
+    /// Not if the text binds or declares `Foo` itself. With the guess, [`Below::confirmed`].
+    fn in_a_module(&self, text: &str) -> Option<(bool, Guess)> {
+        let (first, rest) = at_its_first_joint(text)?;
+        if self.is_the_files_own(first) {
+            return None;
         }
-        let cst = self.cst;
-        // (a definition's clauses follow its signature, with its `unfolding` line and fixity lines among them)
-        if !matches!(
-            cst.decl(d),
-            Decl::Def { .. } | Decl::Unfolding { .. } | Decl::Fixity(_) | Decl::Marked { .. }
-        ) {
-            self.definition_ends(before);
-        }
-        let outside = self.open.len();
-        let (first, last) = match cst.decl(d) {
-            Decl::Marked { kw, inner, .. } => {
-                return self.decl(*inner, Some(from.unwrap_or(*kw)), before);
+        let (name, add, confirmed) = (self.asked).for_what_only_a_refusal_tells(|| {
+            let behind = |q: &str, module| {
+                let name = format!("{q}.{}", self.however_joined(module, rest)?);
+                Some((name, None, true))
+            };
+            let as_a_module = Unmarked::of(first);
+            if let Some(module) = self.frames.qualifier(as_a_module.characters()) {
+                return behind(first, module);
             }
-            Decl::Mutual(block) => {
-                (block.items.iter()).for_each(|&d| self.declared_ahead(d, block.kw));
-                return self.block(&block.items, block.kw);
+            let mut found =
+                (self.taken_from.in_words()).filter_map(|(q, e)| Some((q, self.below(e, text)?)));
+            let (q, below) = found.next().filter(|_| found.next().is_none())?;
+            if let Some((alias, module)) = self.frames.qualifier_of(&below.module) {
+                return behind(alias, module);
             }
-            Decl::Module {
-                kw,
-                name,
-                again,
-                levels,
-                params,
-                body,
-                ..
-            } => {
-                self.level_params(levels, Life::Block);
-                self.params(params, Life::Block);
-                for it in again {
-                    if let cst::LamBinder::Name(name) | cst::LamBinder::Implicit { name, .. } = it {
-                        self.bind_as(BoundKind::Variable, Life::Block, *name, body.kw);
-                    }
-                }
-                self.stands(from.unwrap_or(*kw), body.kw);
-                let last = self.block(&body.items, body.kw);
-                match name {
-                    Some(_) => self.leave(outside, last),
-                    None => self.leave_all_of(Life::Block, outside, last),
-                }
-                return last;
+            let taken = self.row_spelled_for(RowFor::ModuleBrought(&as_a_module), None);
+            let line = crate::message::Import::module(&below.module);
+            let line = line.by_the_path(&format!("{q}.{first}"));
+            (taken.is_none()).then_some((below.name, Some(line), below.confirmed))
+        })?;
+        let (name, marks) = (Self::name_spelling(&name), None);
+        Some((confirmed, Guess::DidYouMean { name, add, marks }))
+    }
+
+    /// `Foo-a`, `Foo·a` or `Foo_a` as `Foo.a`, if `table` has a row for a module `Foo` that has `a`, or its module has a child `Foo` other than this file.
+    fn below(&self, table: &ModuleExports, name: &str) -> Option<Below> {
+        let (first, rest) = at_its_first_joint(name)?;
+        let (rest, module, confirmed) = match self.asked.module_named(table, &Unmarked::of(first)) {
+            Some(row) => {
+                let rest = self.however_joined(&row.table, rest)?;
+                (rest.to_string(), row.table.module.clone(), true)
             }
-            Decl::Fixity(f) => (f.kw, *f.names.last().unwrap_or(&f.level)),
-            Decl::Use(u) => {
-                let (first, last) = u.span_tokens();
-                if u.in_the_body {
-                    (u.applied.iter()).for_each(|applied| self.expr(applied.whole));
-                    for leaf in u.leaves(false, false) {
-                        self.bind_as(BoundKind::Opened, Life::Block, leaf.local(), last);
-                    }
-                }
-                (first, last)
-            }
-            Decl::Mod { kw, name } => (*kw, *name),
-            Decl::Sig {
-                name, levels, ty, ..
-            } => {
-                self.level_params(levels, Life::Form);
-                self.expr(*ty);
-                self.declare(*name, self.last(*ty));
-                self.definition = Some((*name, outside));
-                // (what the signature binds goes out of scope with the definition)
-                self.stands(from.unwrap_or(*name), self.last(*ty));
-                return self.last(*ty);
-            }
-            Decl::Unfolding { kw, names } => {
-                names.iter().for_each(|&t| self.definition_named(t));
-                (*kw, *names.last().unwrap_or(kw))
-            }
-            Decl::Bundle {
-                kw,
-                name,
-                names,
-                last,
-                ..
-            } => {
-                names.iter().for_each(|&t| self.definition_named(t));
-                self.declare(*name, *last);
-                (*kw, *last)
-            }
-            Decl::Def { lhs, eq, body, wh } => {
-                self.left_side(*lhs);
-                // Each function of the `where` block reaches the right side, which stands above the block. In the block it reaches its own
-                // clauses and the functions after it.
-                let (above, came) = (self.open.len(), self.came_ahead.len());
-                if let Some(block) = wh {
-                    (block.items.iter()).for_each(|&d| self.declared_ahead(d, *eq));
-                }
-                self.expr(*body);
-                let last = match wh {
-                    Some(block) => {
-                        for t in &self.came_ahead[came..] {
-                            self.ahead.get_mut(t).expect("it came ahead").1 = false;
-                        }
-                        self.leave(above, self.last(*body));
-                        let around = std::mem::replace(&mut self.in_a_where, true);
-                        let last = self.block(&block.items, block.kw);
-                        self.in_a_where = around;
-                        last
-                    }
-                    None => self.last(*body),
-                };
-                // (a function of a `where` block is the clause's own)
-                self.leave(outside, last);
-                (self.cst.expr_toks(*lhs).0, last)
-            }
-            Decl::Data(data) => {
-                self.level_params(&data.levels, Life::Form);
-                self.params(&data.params, Life::Form);
-                self.expr(data.ty);
-                // (the type reaches its constructors' types, and a constructor those after it)
-                self.declare(data.name, data.cons.kw);
-                let mut last = data.cons.kw;
-                for con in &data.cons.items {
-                    last = match con {
-                        cst::ConDecl::Con { names, ty, .. } => {
-                            self.expr(*ty);
-                            (names.iter()).for_each(|&t| self.declare(t, self.last(*ty)));
-                            self.last(*ty)
-                        }
-                        cst::ConDecl::Fixity(f) => *f.names.last().unwrap_or(&f.level),
-                    };
-                }
-                (data.kw, last)
-            }
-            Decl::Record(record) => {
-                self.level_params(&record.levels, Life::Form);
-                self.params(&record.params, Life::Form);
-                self.expr(record.ty);
-                let (fields, mut last) = (self.open.len(), record.fields.kw);
-                for field in &record.fields.items {
-                    last = match field {
-                        // (a field is a variable to the fields after it)
-                        cst::FieldDecl::Field {
-                            name,
-                            alias,
-                            ty,
-                            opened,
-                            ..
-                        } => {
-                            self.expr(*ty);
-                            let (after, before) = (self.last(*ty), self.open.len());
-                            self.bind_as(BoundKind::Declared, Life::Form, *name, after);
-                            self.open[before..]
-                                .iter_mut()
-                                .for_each(|open| open.local = true);
-                            if let Some(line) = opened {
-                                self.named(line.field, self.open.len());
-                            }
-                            // (behind `as` the label binds nothing: only the `open` line names it)
-                            if let Some((_, binder)) = alias {
-                                self.leave(before, opened.as_ref().map_or(after, |o| o.field));
-                                self.bind(*binder, after, false);
-                            }
-                            let last = opened.as_ref().map_or(after, |line| line.last);
-                            let list = opened.iter().flat_map(|line| &line.list);
-                            for item in list.flat_map(|list| &list.items) {
-                                self.bind_as(BoundKind::Opened, Life::Form, item.local(), last);
-                            }
-                            last
-                        }
-                        cst::FieldDecl::Fixity(f) => *f.names.last().unwrap_or(&f.level),
-                    };
-                }
-                // (A record is not recursive: its name is there once the declaration is.)
-                let of_the_fields = (record.fields.items.iter().rev())
-                    .find_map(|field| match field {
-                        cst::FieldDecl::Field { ty, opened, .. } => {
-                            Some((opened.as_ref()).map_or(self.last(*ty), |line| line.last))
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or(record.fields.kw);
-                self.leave(fields, of_the_fields);
-                self.declare(record.name, last);
-                (record.kw, last)
-            }
-            Decl::Open(o) => {
-                self.expr(o.value);
-                let last = o.using.close;
-                for name in o.using.items.iter().map(|item| item.local()) {
-                    match self.ahead.contains_key(&name) {
-                        // (in a `where` block)
-                        true => self.declare(name, last),
-                        false => self.bind_as(BoundKind::Opened, Life::Block, name, last),
-                    }
-                }
-                (o.kw, last)
-            }
-            Decl::Ruleset { kw, name, list, .. } => {
-                self.expr(*list);
-                self.declare(*name, self.last(*list));
-                (*kw, self.last(*list))
+            None => {
+                let child = self.a_child_to_be_named(&table.module, first)?;
+                (rest.replace('·', "-"), child, false)
             }
         };
-        self.leave_all_of(Life::Form, outside, last);
-        self.stands(from.unwrap_or(first), last);
-        last
+        (self.module_name.as_ref() != Some(&module)).then(|| Below {
+            name: format!("{first}.{rest}"),
+            module,
+            confirmed,
+        })
     }
 
-    /// A declaration stands from the token `first` to the token `last`.
-    fn stands(&mut self, first: TokIx, last: TokIx) {
-        if !self.in_a_where {
-            (self.decls).push(self.toks.span(first).join(self.toks.span(last)));
+    /// The name of `table` that is `name`, or is `name` but for how it is joined and cased.
+    fn however_joined<'t>(&self, table: &'t ModuleExports, name: &str) -> Option<&'t str> {
+        let is_there = self.asked.has_a_row(table, name);
+        let names = self.asked.all_of(table).some_names().spellings();
+        if is_there {
+            return names.into_iter().find(|it| *it == name);
         }
+        let names = names.into_iter().map(|it| (it, ()));
+        let (near, name, ()) = crate::nearest::nearest(name, names)?;
+        (near.edits == 0).then_some(name)
     }
 
-    /// A clause's left side: the function of the definition in hand applied to patterns, in prefix or in operator form. Its own name, and the
-    /// parts of that, are mentions; every other name is as in a case's left side.
-    fn left_side(&mut self, lhs: ExprId) {
-        let (cst, after) = (self.cst, self.last(lhs));
-        let own = self
-            .definition
-            .map(|(name, _)| self.toks.text(self.src, name));
-        let Expr::Seq(items) = cst.expr(lhs) else {
-            return self.expr(lhs);
-        };
-        for it in items {
-            match it {
-                Item::Name(t)
-                    if own.is_some_and(|own| {
-                        let written = self.toks.text(self.src, *t);
-                        written == own
-                            || own
-                                .split(antt_text::atoms::HOLE)
-                                .any(|part| part == written)
-                    }) =>
-                {
-                    self.named(*t, self.open.len())
-                }
-                _ => {
-                    // (one item of the sequence, as [`Self::pattern`] reads the items of a pattern)
-                    self.pattern_item(it, after, true);
-                }
+    /// Advice for the dotted name `text`, if its last two names with a dash or a `_` between them are one name.
+    pub(super) fn with_a_dash(&self, text: &str) -> Option<crate::message::Parts> {
+        let (before, last) = text.rsplit_once('.')?;
+        (['-', '_'].iter())
+            .find_map(|joint| self.as_one_name(before, format!("{before}{joint}{last}")))
+    }
+
+    /// Advice to write `dashed`, which begins with `before`, if it names something: behind the names before its last, or in scope, or in a module on a `use` line. In a pattern, only
+    /// if that is a constructor.
+    fn as_one_name(&self, before: &str, dashed: String) -> Option<crate::message::Parts> {
+        let line = (self.asked).for_what_only_a_refusal_tells(|| {
+            let fits = |g| {
+                !self.pattern_mode || matches!(self.globals.get(g).kind, GlobalKind::Con { .. })
+            };
+            // (a row that has not been looked up is no constructor's)
+            let has_it = |e: &ModuleExports, name| match e.waits_for(name) {
+                true => !self.pattern_mode,
+                false => (self.asked.named(e, name).first())
+                    .is_some_and(|row| !self.pattern_mode || self.is_a_constructor(row.global)),
+            };
+            if before.contains('.') {
+                let begins = self.path_begins(Dotted::plain(&dashed));
+                let found = matches!(begins, Begins::Modules(e, name) if has_it(&e, name));
+                return found.then_some(None);
             }
+            match self.lookup_frames(&dashed) {
+                Some(Visible::Cons(_)) => return Some(None),
+                Some(Visible::Global(g)) => return fits(g).then_some(None),
+                Some(_) => return (!self.pattern_mode).then_some(None),
+                None => {}
+            }
+            // (A note asks this of text that is admitted too, at each projection from an item. So what no module has is asked once.)
+            if self.no_module_has.borrow().contains(&dashed) {
+                return None;
+            }
+            let found = (self.taken_from.in_words()).find(|(_, e)| has_it(e, &dashed));
+            if found.is_none() && !self.pattern_mode {
+                self.no_module_has.borrow_mut().insert(dashed.clone());
+            }
+            Some(Some(self.line_bringing(found?.0, &dashed)))
+        })?;
+        let asked = format!("did you mean `{}`?", crate::names::shown(&dashed));
+        Some(match line {
+            None => asked.into(),
+            Some(line) => crate::m![asked, " If so, add `", line, "`"],
+        })
+    }
+
+    /// `Foo-a` or `Foo_a` for the path `Foo.a` of a `use` line, if `table` has such a name.
+    pub(super) fn dashed_in(&self, table: &ModuleExports, path: &str) -> Option<String> {
+        let mut joined = ["-", "_"].map(|joint| path.replace('.', joint)).into_iter();
+        let found = || joined.find(|it| it != path && self.asked.has_a_row(table, it));
+        self.asked.for_what_only_a_refusal_tells(found)
+    }
+
+    /// The name of `table` that is nearest to `name`, which it lacks, or the path into a module below it that is spelled as `name` is, but first the name with a sign for `<=`, `>=`, `==` or `!=`; or else those of its names that begin as `name` does.
+    pub(super) fn the_nearest_in(&self, table: &ModuleExports, name: &str) -> Option<home::Hint> {
+        (self.asked).for_what_only_a_refusal_tells(|| {
+            let names = self.asked.all_of(table).some_names().spellings();
+            let names = || names.iter().copied();
+            let nearest = crate::nearest::nearest(name, names().map(|n| (n, ())));
+            let nearest = nearest.map(|it| (it.0, it.1));
+            let path =
+                (self.below(table, name)).filter(|it| goes_before(nearest, name, it.confirmed));
+            let with_a_sign = [("<=", "≤"), (">=", "≥"), ("==", "≡"), ("!=", "≢")]
+                .map(|(ascii, sign)| name.replace(ascii, sign))
+                .into_iter()
+                .find(|it| names().any(|offered| offered == it));
+            let meant = (path.map(|it| it.name)).or(nearest.map(|it| it.1.to_string()));
+            if let Some(meant) = with_a_sign.or(meant) {
+                let name = Self::name_spelling(&meant);
+                return Some(home::Hint::DidYouMean { name });
+            }
+            let alike = crate::nearest::beginning_alike(name, names());
+            let names: Vec<_> = alike.into_iter().map(Self::name_spelling).collect();
+            (!names.is_empty()).then_some(home::Hint::BeginAlike { names })
+        })
+    }
+
+    /// The data type `sort`, as the refusal of its member `member` tells of it.
+    #[cold]
+    pub(super) fn a_data_type_that_lacks(
+        &self,
+        sort: GlobalId,
+        member: &str,
+    ) -> home::OwnerOfMembers {
+        const DERIVED_BEGIN: [&str; 12] = [
+            "ap_", "ap-", "tail_", "tail-", "noconf", "no_conf", "no-conf", "diag", "below", "rec",
+            "is_", "isset",
+        ];
+        let lower = crate::names::before_it_gave_way(member).to_lowercase();
+        let named = |g| Self::name_spelling(self.globals.get(g).name);
+        home::OwnerOfMembers::DataType {
+            constructors: (self.globals.looks().cons_of(sort).into_iter())
+                .map(named)
+                .collect(),
+            like_a_derived_name: !self.pattern_mode
+                && DERIVED_BEGIN.iter().any(|it| lower.starts_with(it)),
         }
+    }
+
+    /// The module below `table` that is nearest to `name`, which it lacks, and at most `most` edits away: a child that this file may name, or a module that the table passes on.
+    pub(super) fn the_nearest_module_in(
+        &self,
+        table: &ModuleExports,
+        name: &str,
+        most: usize,
+    ) -> Option<home::Hint> {
+        (self.asked).for_what_only_a_refusal_tells(|| {
+            let lines = self.mod_lines_for_the_leaves.iter();
+            let children = (lines.flat_map(|lines| lines.children(&table.module)))
+                .filter(|child| self.a_child_to_be_named(&table.module, child).is_some());
+            let rows = self.asked.all_of(table).modules().into_iter();
+            let modules = children.chain(rows.map(|row| row.spelling.characters()));
+            let (near, meant, ()) = crate::nearest::nearest(name, modules.map(|it| (it, ())))?;
+            let name = Self::name_spelling(meant);
+            (near.edits <= most).then_some(home::Hint::DidYouMean { name })
+        })
     }
 }

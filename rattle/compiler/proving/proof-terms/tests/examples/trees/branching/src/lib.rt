@@ -1,36 +1,10 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! Public types that recur through more than a `Box`. No clause sees their fields, but they are safe to use.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-pub trait Weighs {
-    fn weight(&self) -> u8;
-}
+from Rattle.trees.crate.given use clear-given
 
-#[derive(Clone, Drop)]
-pub enum Tree {
-    Leaf(u8),
-    Fork(Branches),
-}
-
-/// Other crates can't see that this leads back to a `Tree`.
-#[derive(Clone, Drop)]
-pub struct Branches {
-    pub count: u8,
-    left: Option<Box<Tree>>,
-}
-
-impl Branches {
-    pub fn new(left: Tree) -> Self {
-        Branches {
-            count: 1,
-            left: Some(Box::new(left)),
-        }
-    }
-}
-
-#[derive(Drop)]
-pub struct Chain {
-    pub value: u8,
-    pub next: Option<Box<Chain>>,
-}
+abbrev pub clear {𝓁} : clear-given {𝓁, _}
+clear = record { loop-chain = λ _. Unit {0} }

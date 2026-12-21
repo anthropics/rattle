@@ -1,341 +1,532 @@
--- Copyright (c) 2026 Raphael Douglas Giles. All rights reserved.
+-- Copyright (c) 2025 Brian Nugent. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Raphael Douglas Giles
+-- Authors: Brian Nugent
 -- Modified by Anthropic, 2026-12-13
 --
--- # Algebraic Cycles
+-- # Artinian and Locally Artinian Schemes
 --
--- In this file we define algebraic cycles on a scheme `X` with coefficients in a type `R` and
--- provide some basic API for working with them. We define an algebraic cycle on a scheme `X` with
--- coefficients in a type `R` to be functions `c : X → R` whose support is locally finite.
+-- We define and prove basic properties about Artinian and locally Artinian Schemes.
 --
--- ## Implementation notes
+-- ## Main definitions
 --
--- Here we're making use of the equivalence between irreducible closed subsets of a scheme and their
--- generic points in order to reuse the API in `Function.LocallyFinsupp`, hence the slightly
--- nonstandard definition.
+-- * `IsLocallyArtinian`: A scheme is locally Artinian if for all open affines,
+--   the section ring is an Artinian ring.
+--
+-- * `IsArtinianScheme`: A scheme is Artinian if it is locally Artinian and
+--   quasi-compact.
+--
+-- ## Main results
+--
+-- * `IsLocallyArtinian.iff_IsLocallyNoetherian-and-DiscreteTopology`: A scheme is locally Artinian
+--   if and only if it is locally Noetherian and it has the discrete topology.
+--
+-- * `IsArtinianScheme.iff_IsNoetherian-and-DiscreteTopology`: A scheme is Artinian
+--   if and only if it is Noetherian and has the discrete topology.
+--
+-- * `IsArtinianScheme.finite`: An Artinian scheme is finite.
+--
+-- * `Scheme.IsArtinianScheme-Spec`: A commutative ring R is Artinian if and only if
+--   Spec R is Artinian.
 
-from mathlib.Algebra.BigOperators.Finprod use
-    finsum-add_distrib, finsum-eq-finset_sum_of_support-subset, finsum-mem-univ, finsum-zero,
-    finsum_congr, ∑ᶠ◌
-from mathlib.Algebra.Category.Ring.Basic use CommRingCat-category, CommRingCat-coded
-from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupport, HasFiniteSupportᵖ
-use mathlib.Algebra.Group.Semigroup.Commute
-from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact use QuasiCompact, quasi_compact_of_is_iso
-use mathlib.AlgebraicGeometry.Properties.TopCat
-from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, ↥ˢ◌
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.Category.Ring.Basic use CommRingCat, CommRingCat-carrier-coded
+from mathlib.AlgebraicGeometry.AffineScheme use
+    IsAffine, IsAffineOpen, exists_IsAffineOpen-mem-and-subset, is_affine_spec
+use mathlib.AlgebraicGeometry.AffineScheme.IsAffineOpen
+from mathlib.AlgebraicGeometry.Cover.MorphismProperty use Scheme-jointly_surjective
+from mathlib.AlgebraicGeometry.Limits use is_affine_of_finite_discrete
+from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion use IsClosedImmersion-of_is_iso_scheme
+from mathlib.AlgebraicGeometry.Morphisms.Immersion use
+    IsImmersion, IsImmersion-locally_of_finite_type, IsImmersion-of_is_closed_immersion,
+    IsImmersion-to_is_preimmersion
+from mathlib.AlgebraicGeometry.Noetherian use
+    AlgebraicGeometry-IsNoetherian-encodes, IsLocallyNoetherian, IsLocallyNoetherian-encodes,
+    is_locally_noetherian_spec, is_noetherian_spec
+use mathlib.AlgebraicGeometry.Noetherian.IsLocallyNoetherian
+use mathlib.AlgebraicGeometry.Noetherian.LocallyOfFiniteType
+from mathlib.AlgebraicGeometry.OpenImmersion use IsOpenImmersion, ◌''ᵁ◌
+from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, Spec, Γˢ, ↥ˢ◌
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.ENat.Basic use ENat-has_one
-from mathlib.Data.ENat.Defs use ENat-coded
-use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
-use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
-from mathlib.Instances.Parts.Data use basics, complete_lattices, modules, rings, sets
-use mathlib.Order.KrullDimension.Order
+use mathlib.Basic.Unique.Unique
+from mathlib.CategoryTheory.Category.Basic use ◌⟶◌
+from mathlib.Core.Wf use WellFounded-encodes
+from mathlib.Data.ENat.Defs use ℕ∞
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Instances.Parts.Commutative use ring_categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use
+    basics, class_codes, extended_naturals, orders, ring_homs, sets, with_ends
 from mathlib.Prelude.Algebra use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddGroup,
-    AddGroup-to_subtraction_monoid, AddMonoid, AddMonoidHom-fun_like-coe, AddSubgroup,
-    AddSubgroup-set_like, AddZero-to_add, AddZero-to_zero, NSMul-to_smul, Nat-monoid, Nat-semiring,
-    NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    SMulZeroClass-to_smul, Semiring, Semiring-to_add_comm_monoid, mul-zero, nsmul-eq-mul,
-    nsmul-zero, smul-add, smul-ite, zero-mul, zero-nsmul, ℕ↑, ◌→+◌
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add,
+    Distrib-to_mul, Field-to_division_ring, Ring-to_add_comm_group, Semiring-to_module,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring
 from mathlib.Prelude.Base use
-    Coded, El, Zero, by_em, enc, eq_self, in_all, in_eq, in_refl, logicᵖ, of_eq-true, out_eq,
-    out_not, refl, Ω, ℕ, ⇓, ∀ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀,
-    ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, U, by_prf, mere, obtain, obtain₂, or_elim, refl, subst, sym, Ω, 𝟘, ↥₁◌,
+    ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≤◌, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, DecidableEq, Finset-set_like, Set, Unique,
-    Unique-inhabited, and_impᵖ, default, forall_eqᵖ, ite-eq_left, ite-eq_right_iffᵖ, ite_self,
-    le_trans, not_impᵖ, set_of, if◌then◌else◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ, ｛◌｝ᶠ
-from mathlib.Prelude.Category use CategoryStruct-id, IsIso-id, Quiver-Hom-unwrap-cast, 𝟙ˡ, ◌⟶◌
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier-coded, TopCat-concrete_category-coe, TopCat-str
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
-from mathlib.Topology.Defs.Filter use CompactSpace
-from mathlib.Topology.LocallyFinsupp use
-    Function-LocallyFinsuppWithin-add_group, Function-LocallyFinsuppWithin-add_monoid,
-    Function-LocallyFinsuppWithin-coded, Function-LocallyFinsuppWithin-fun_like-coe,
-    Function-LocallyFinsuppWithin-has_neg, Function-LocallyFinsuppWithin-has_sub,
-    Function-LocallyFinsuppWithin-has_zero
-from std.Logic use ◌≢◌
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
+    ConditionallyCompleteLattice-to_sup_set, Finite, Finite-of_subsingleton, IsEmpty,
+    Lattice-to_semilattice_sup, OrderTop-to_top, SemilatticeSup-to_partial_order, Set,
+    Set-has_singleton, Set-unique_singleton, Subsingleton, Unique-subsingleton, WithBot, le_trans,
+    ⊤, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    CompactSpace, CompactSpace-encodes, DiscreteTopology, DiscreteTopology-encodes,
+    Subsingleton-discrete_topology, indiscrete_topology_of_subsingleton
+from mathlib.RingTheory.Artinian.Defs use IsArtinianRing
+use mathlib.RingTheory.Artinian.Module.Surjective
+from mathlib.RingTheory.FiniteLength use is_artinian_of_is_semisimple_module
+from mathlib.RingTheory.Finiteness.Basic use Module-Finite-self
+from mathlib.RingTheory.HopkinsLevitzki use is_noetherian_ring_of_is_artinian_ring
+from mathlib.RingTheory.KrullDimension.Basic use ring_krull_dim
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_semisimple_module_of_is_simple_module, is_semisimple_ring_of_subsingleton, is_simple_module
+from mathlib.RingTheory.Spectrum.Prime.Defs use
+    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-partial_order
+from mathlib.RingTheory.Spectrum.Prime.Noetherian use
+    IsArtinianRing-discrete_topology_prime_spectrum
+use mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
+use mathlib.Topology.Category.TopCat.Basic.TopCat
+use mathlib.Topology.Compactness.Compact.Finite
+use mathlib.Topology.Defs.Basic.IsOpenMap
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.Irreducible use preirreducible_space_of_indiscrete_topology
+use mathlib.Topology.Irreducible.IrreducibleSpace
+from mathlib.Topology.KrullDimension use
+    topological_krull_dim, topological_krull_dim-zero_of_DiscreteTopology,
+    topological_krull_dim_subspace_le
+use mathlib.Topology.KrullDimension.IsHomeomorph
+use mathlib.Topology.Maps.Basic.IsEmbedding
+use mathlib.Topology.Order.Defs.DiscreteTopology
+from mathlib.Topology.Sets.OpenCover use IsOpenCover
+use mathlib.Topology.Sets.OpenCover.IsOpenCover
+from mathlib.Topology.Sets.Opens use Opens
+use mathlib.Topology.Sets.Opens.Opens
 use std.Logic.Iff
-mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use neg-mem, neg-mem_iff, sub-mem
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
-  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton, mem-singleton
 
-mod Function where
-  pub from mathlib.Algebra.Group.Support.Function use support-add
-  pub from mathlib.Algebra.Notation.Support.Function use mem-supportᵖ
-  pub from mathlib.Topology.LocallyFinsupp.Function use LocallyFinsupp
-  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
+mod AlgebraicGeometry where
+  pub from mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry use IsNoetherian
+  pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry use IsReduced
 
-  pub mod LocallyFinsupp where
-    pub from mathlib.Topology.LocallyFinsupp.Function.LocallyFinsupp use Finite-support, coded
-    pub from mathlib.Topology.LocallyFinsupp.Pushforward.Function.LocallyFinsupp use map-id
-    unfoldable pub from mathlib.Topology.LocallyFinsupp.Pushforward.Function.LocallyFinsupp use map
+  pub mod IsIntegral where
+    pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsIntegral use
+        iff_IrreducibleSpace-and-IsReduced
 
-  pub mod LocallyFinsuppWithin where
-    pub from mathlib.Topology.LocallyFinsupp.Function.LocallyFinsuppWithin use
-        coe-add, coe-zero, single, single_apply, support
-    unfoldable pub from mathlib.Topology.LocallyFinsupp.Function.LocallyFinsuppWithin use
-        mk_of_mem_add_submonoid, supported
+  pub mod IsNoetherian where
+    pub from mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry.IsNoetherian use iff, mk
 
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast-Commute
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
+  pub mod IsReduced where
+    pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsReduced use of_IsOpenImmersion
 
-mod Scheme where
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use base, preorder_carrier_carrier_comm_ring_cat
+mod CommRingCat where
+  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use carrier-coded
+  pub from mathlib.AlgebraicGeometry.Limits.CommRingCat use carrier-subsingleton
+
+mod IsArtinianRing where
+  pub from mathlib.RingTheory.HopkinsLevitzki.IsArtinianRing use iff_KrullDimLe-zero
+  pub from mathlib.RingTheory.Spectrum.Prime.Noetherian.IsArtinianRing use
+      discrete_topology_prime_spectrum
+
+mod IsField where
+  pub from mathlib.Algebra.Field.IsField.IsField use to_field
+  pub from mathlib.AlgebraicGeometry.Properties.IsField use of_IsIntegral_of_Subsingleton
+
+mod IsOpen where
+  pub from mathlib.Topology.Constructions.IsOpen use trans
+  pub from mathlib.Topology.Order.Defs.IsOpen use discrete
+
+mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use to_is_embedding
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use is_open_map
+
+mod Iso where
+  pub from mathlib.Algebra.Category.Ring.Basic.Iso use comm_ring_cat_iso_to_ring_equiv
+  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_hom
+
+mod Ring where
+  pub mod KrullDimLe where
+    pub from mathlib.RingTheory.KrullDimension.Basic.Ring.KrullDimLe use iff
+
+mod RingEquiv where
+  pub from mathlib.Algebra.Ring.Equiv.RingEquiv use surjective
+  pub from mathlib.RingTheory.Artinian.Module.RingEquiv use is_artinian_ring
+
+pub mod Scheme where
+  pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use compact_space_of_is_affine, iso_spec
+  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use OpenCover, is_open_immersion_f
+  pub from mathlib.AlgebraicGeometry.Restrict.Scheme use open_cover_of_is_open_cover
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Opens, top, Γ_spec_iso
+  unfoldable pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use affine_opens
+
+  pub mod Cover where
+    pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme.Cover use exists_eq
 
   pub mod Hom where
-    pub from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact.Scheme.Hom use is_spectral_map
-    pub from mathlib.AlgebraicGeometry.ResidueField.Scheme.Hom use residue_degree, residue_degree-id
+    pub from mathlib.AlgebraicGeometry.Morphisms.Preimmersion.Scheme.Hom use is_embedding
+    pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme.Hom use app_iso, is_open_embedding
+    pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use homeomorph
+
+  pub mod Opens where
+    pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use
+        is_open_immersion_ι, to_scheme, to_scheme-carrier, ι
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall, union-subset
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use subset-singleton_iffᵖ
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, singleton
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-singleton
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod Unique where
-  pub from mathlib.Basic.Unique.Unique use eq_default
+-- A scheme `X` is locally Artinian if 𝒪ₓ(U) is Artinian for all affine `U`.
+pub record IsLocallyArtinian {ℓ} (X : Scheme {ℓ}) : Type ℓ where
+  pub is_artinian_ring_presheaf_obj :
+      (U : ↥ (Scheme.affine_opens X)) → IsArtinianRing (↥₁ (Γˢ X U.0))
 
--- Algebraic cycle on a scheme `X` with coefficients in a type `R` is just a function from `X` to
--- `R` with locally finite support (see the module documentation for more details).
-abbrev pub AlgebraicCycle {ℓ κ} : (X : Scheme {ℓ}) (R : Type κ) ⦃zeroR : Zero R⦄ → Type (ℓ ⊔ κ)
-AlgebraicCycle X R = Function.LocallyFinsupp (↥ˢ X) R
+abbrev pub IsLocallyArtinianᵖ {ℓ} : (X : Scheme {ℓ}) → Ω
+IsLocallyArtinianᵖ X = ⟪ IsLocallyArtinian X ⟫
 
-pub mod AlgebraicCycle where
-  abbrev pub coded {ℓ κ} :
-      {X : Scheme {ℓ}} {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ → Coded (AlgebraicCycle X R)
-  coded = Function.LocallyFinsupp.coded
+pub mod IsLocallyArtinian where
+  instance abbrev pub encodes {ℓ} : {X : Scheme {ℓ}} → Enc (IsLocallyArtinian X)
+  encodes = by_prf λ x _ _. x
 
-  -- Implementation detail for `AlgebraicCycle.map`: function used to define the coefficient of the
-  -- pushforward of a cycle `c` at a point z = f x.
-  unfoldable pub map_coeff {ℓ κ} :
-      {N : Type κ} ⦃dN : DecidableEq N⦄ {X Y : Scheme {ℓ}} (f : X ⟶ Y) (wx : ↥ˢ X → N)
-      (wy : ↥ˢ Y → N) (x : ↥ˢ X)
-      → ℕ
-  map_coeff f wx wy x =
-      if wx x ≡ᵖ wy (⟦ Scheme.base (⇓ f) ⟧ x) then Scheme.Hom.residue_degree f x else 0
+  instance pub mere {ℓ} : {X : Scheme {ℓ}} → Mere (IsLocallyArtinian X)
+  mere = Root.mere λ x _ _. x
 
-  mod _ {ℓ κ} {R : Type κ} ⦃cR : Coded R⦄ where
-    -- The pushforward of algebraic cycles with respect to a quasicompact morphism of schemes. The
-    -- arguments `wx` and `wy` are certain weight functions used to calculate how the weights of the
-    -- algebraic cycle should be adjusted to make the pushforward operation functorial. Typically in
-    -- applications these will be some notions of dimension or codimension. The most common notion
-    -- of dimension is `Order.height`, and the most common notion of codimension is
-    -- `Order.coheight`, though more sophisticated notions exist in the literature which are useful
-    -- when sufficient equidimensionality hypotheses cannot be assumed.
-    unfoldable pub map {μ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃sR : Semiring R⦄ {N : Type μ} ⦃dN : DecidableEq N⦄
-        ⦃qcf : QuasiCompact f⦄ (wx : ↥ˢ X → N) (wy : ↥ˢ Y → N) (c : AlgebraicCycle X R)
-        → AlgebraicCycle Y R
-    map {Y} f wx wy c =
-        Function.LocallyFinsupp.map ⟦ Scheme.base (⇓ f) ⟧ (λ x. ℕ↑ (map_coeff f wx wy x))
-          ⦃preY = TopCat.carrier-prespectral_space {X = Y}⦄ (Scheme.Hom.is_spectral_map f) c
+  pub mk {ℓ} :
+      {X : Scheme {ℓ}}
+      (is_artinian_ring_presheaf_obj : (U : ↥ (Scheme.affine_opens X))
+        → IsArtinianRing (↥₁ (Γˢ X U.0)))
+      → IsLocallyArtinian X
+  mk is_artinian_ring_presheaf_obj = record {
+    is_artinian_ring_presheaf_obj = is_artinian_ring_presheaf_obj;
+  }
 
-    pub map-id {μ} :
-        ⦃sR : Semiring R⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃dN : DecidableEq N⦄ {X : Scheme {ℓ}}
-        (wx : ↥ˢ X → N) (c : AlgebraicCycle X R)
-        → map (𝟙ˡ X) wx wx c ≡ c
-    unfolding map map_coeff CategoryStruct-id ContinuousMap.id DFunLike.coe LocallyRingedSpace.id
-        PresheafedSpace.id
-    map-id {X} wx c =
-        Function.LocallyFinsupp.map-id _ c ⦃preX = TopCat.carrier-prespectral_space {X = X}⦄
-          λ z. simp (ite-eq_left in_refl, Scheme.Hom.residue_degree-id, Nat.cast-one {R = R})
+pub from IsLocallyArtinian use encodes as IsLocallyArtinian-encodes, mere as IsLocallyArtinian-mere
 
-    mod _ {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃mR : AddCommMonoid R⦄ ⦃cptX : CompactSpace (↥ˢ X)⦄ where
-      -- The degree of a zero-cycle `D` with respect to a morphism `f : X ⟶ Y`. Note that this
-      -- definition is closely related to the pushforward of `D` along `f` (see stacks 0AZ1). In
-      -- applications, typically `f` is proper (so the pushforward respects rational equivalence)
-      -- and `Y` is `Spec k` for some field `k`.
-      unfoldable pub degree : AlgebraicCycle X R →+ R
-      degree = record {
-        to_zero_hom = record {
-          to_fun = λ D. ∑ᶠ λ (x : ↥ˢ X). Scheme.Hom.residue_degree f x • ⟦ D ⟧ x;
-          map_zero'' =
-              in_eq
-                (simp (Function.LocallyFinsuppWithin.coe-zero, nsmul-zero {M = R}, finsum-zero));
-        };
-        map_add'' =
-            unfold Function.support HasFiniteSupportᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            λ D D'.
-              let h : (E : AlgebraicCycle X R)
-                  → HasFiniteSupport λ x. Scheme.Hom.residue_degree f x • ⟦ E ⟧ x =
-                λ E.
-                  Set.Finite.subset (Function.LocallyFinsupp.Finite-support E) (
-                    Set.Subset.fold λ _ hx. in_all λ e. hx ⬝ in_eq (simp (out_eq e, nsmul-zero))) in
-              grind only (Function.LocallyFinsuppWithin.coe-add, smul-add {M = ℕ} {A = R} _,
-                in_eq (finsum-add_distrib (h D) (h D')));
-      }
+pub IsLocallyArtinian-is_artinian_ring_presheaf_obj {ℓ} :
+    {X : Scheme {ℓ}} ⦃i : IsLocallyArtinian X⦄ (U : ↥ (Scheme.affine_opens X))
+    → IsArtinianRing (↥₁ (Γˢ X U.0))
+IsLocallyArtinian-is_artinian_ring_presheaf_obj ⦃i⦄ U = i.is_artinian_ring_presheaf_obj U
 
-      pub degree_apply : (D : AlgebraicCycle X R)
-          → ⟦ degree ⟧ D ≡ ∑ᶠ λ (x : ↥ˢ X). Scheme.Hom.residue_degree f x • ⟦ D ⟧ x
-      unfolding degree DFunLike.coe
-      degree_apply D = refl
+pub mod IsLocallyArtinian where
+  instance pub is_locally_noetherian {ℓ} :
+      {X : Scheme {ℓ}} ⦃h : IsLocallyArtinian X⦄ → IsLocallyNoetherian X
+  is_locally_noetherian = IsLocallyNoetherian.mk λ U.
+      is_noetherian_ring_of_is_artinian_ring _
+        ⦃arR = IsLocallyArtinian-is_artinian_ring_presheaf_obj U⦄
 
-      pub degree-single : ⦃dX : DecidableEq (↥ˢ X)⦄ (p : ↥ˢ X) (r : R)
-          → ⟦ degree ⟧ (Function.LocallyFinsuppWithin.single p r)
-            ≡ Scheme.Hom.residue_degree f p • r
-      unfolding degree DFunLike.coe
-      degree-single p r =
-          simp (λ (x : ↥ˢ X). Function.LocallyFinsuppWithin.single_apply {x₁ = p} {x₂ = x} {y = r},
-            λ (x : ↥ˢ X). smul-ite (x ≡ᵖ p) r 𝟘 (Scheme.Hom.residue_degree f x),
-            λ (x : ↥ˢ X). nsmul-zero {M = R} (Scheme.Hom.residue_degree f x),
-            finsum-eq-finset_sum_of_support-subset
-              (λ (i : ↥ˢ X). if i ≡ᵖ p then Scheme.Hom.residue_degree f i • r else 𝟘) {s = ｛ p ｝ᶠ}
-              (of_eq-true (
-                simp (Finset.coe-singleton, Set.subset-singleton_iffᵖ, Function.mem-supportᵖ,
-                  ite-eq_right_iffᵖ, not_impᵖ, and_impᵖ, forall_eqᵖ, logicᵖ))),
-            Finset.sum-ite-eq' ｛ p ｝ᶠ p λ x. Scheme.Hom.residue_degree f x • r,
-            ite-eq_left {h = Finset.decidable_mem p ｛ p ｝ᶠ} (simp Finset.mem-singleton)
-              {t = Scheme.Hom.residue_degree f p • r} {e = 𝟘})
+  pub is_artinian_ring_of_is_affine {ℓ} :
+      {X : Scheme {ℓ}} ⦃h : IsLocallyArtinian X⦄ ⦃affX : IsAffine X⦄ → IsArtinianRing (↥₁ (Γˢ X ⊤))
+  unfolding Scheme.affine_opens Set ◌∈ᵖ◌
+  is_artinian_ring_of_is_affine {X} ⦃h⦄ = h.is_artinian_ring_presheaf_obj (⊤, IsAffineOpen.top X)
 
-    pub degree-eq-map_of_Unique {μ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃sR : Semiring R⦄ {N : Type μ} ⦃cN : Coded N⦄
-        ⦃dN : DecidableEq N⦄ ⦃cptX : CompactSpace (↥ˢ X)⦄ ⦃qcf : QuasiCompact f⦄ (wx : ↥ˢ X → N)
-        (wy : ↥ˢ Y → N) ⦃uqY : Unique (↥ˢ Y)⦄ (D : AlgebraicCycle X R)
-        (hw : (x : ↥ˢ X)
-          → ⟦ D ⟧ x ≢ 𝟘
-          → Scheme.Hom.residue_degree f x ≢ 0
-          → wx x ≡ wy (⟦ Scheme.base (⇓ f) ⟧ x))
-        → ⟦ degree f ⟧ D ≡ ⟦ map f wx wy D ⟧ default
-    unfolding degree map map_coeff DFunLike.coe Function.LocallyFinsupp.map
-    degree-eq-map_of_Unique {X} f wx wy D hw = rw (hs, finsum-mem-univ) (finsum_congr step)
-      where
-        hs : Set.preimage ⟦ Scheme.base (⇓ f) ⟧ ｛ default ｝ˢ ≡ Set.univ
-        hs = Set.eq-univ_of_forall λ x. unfold Set Set.singleton ◌∈ᵖ◌ in in_eq (Unique.eq_default _)
+  pub of_topological_krull_dim-le-zero {ℓ} :
+      {X : Scheme {ℓ}} ⦃lnX : IsLocallyNoetherian X⦄ (h : topological_krull_dim (↥ˢ X) ≤ 𝟘)
+      → IsLocallyArtinian X
+  unfolding ring_krull_dim
+  of_topological_krull_dim-le-zero {X} h = mk λ U.
+      let instance n = IsLocallyNoetherian.component_noetherian U in
+      IsArtinianRing.iff_KrullDimLe-zero.1 (Ring.KrullDimLe.iff.1 (
+        rw (← Nat.cast-zero {R = WithBot ℕ∞}) at (
+          subst (λ z. z ≤ 𝟘) (PrimeSpectrum.topological_krull_dim-eq-ring_krull_dim (↥₁ Γˢ X U.0))
+            (top U))))
+    where
+      a0 : (U : ↥ Scheme.affine_opens X)
+          → topological_krull_dim (↥ U.0.carrier) ⦃tT = Subtype.topological_space⦄ ≤ 𝟘
+      a0 U = le_trans (topological_krull_dim_subspace_le (↥ˢ X) U.0.carrier) h
 
-        step : (x : ↥ˢ X)
-            → Scheme.Hom.residue_degree f x • ⟦ D ⟧ x ≡ ⟦ D ⟧ x * ℕ↑ (map_coeff f wx wy x)
-        step x =
-            by_em (⟦ D ⟧ x ≡ 𝟘) (λ h1. rw (h1, nsmul-zero {M = R}, zero-mul {M₀ = R}))
-              λ h1.
-                by_em (Scheme.Hom.residue_degree f x ≡ 0)
-                  (λ h2. rw (h2, zero-nsmul {M = R}, ite_self {α = ℕ}, Nat.cast-zero {R = R},
-                    mul-zero {M₀ = R}))
-                  λ h2.
-                    rw (ite-eq_left {c = wx x ≡ᵖ wy (⟦ Scheme.base (⇓ f) ⟧ x)} (in_eq (hw x h1 h2)),
-                      nsmul-eq-mul {α = R}, Commute.eq (Nat.cast-Commute _ (⟦ D ⟧ x)))
+      a : (U : ↥ Scheme.affine_opens X)
+          → topological_krull_dim (↥ˢ Scheme.Opens.to_scheme {X = X} U.0) ≤ 𝟘
+      a U = unfold Set SetLike.coe TopCat-carrier TopCat.carrier-coded ◌∈ᵖ◌ in a0 U
 
-    mod _ ⦃zeroR : Zero R⦄ {X : Scheme {ℓ}} (D : AlgebraicCycle X R) where
-      unfoldable pub IsWeilDivisorᵖ : Ω
-      IsWeilDivisorᵖ =
-          Function.LocallyFinsuppWithin.support D
-          ⊆ᵖ set_of λ x.
-            Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ᵖ 𝟙
+      b : (U : ↥ Scheme.affine_opens X) → topological_krull_dim (↥ˢ Spec (Γˢ X U.0)) ≤ 𝟘
+      b U =
+          let e = IsAffineOpen.iso_spec {X = X} unfold Scheme.affine_opens Set ◌∈ᵖ◌ in U.1 in
+          subst (λ z. z ≤ 𝟘)
+            (IsHomeomorph.topological_krull_dim-eq _
+              (Homeomorph.is_homeomorph (Scheme.Hom.homeomorph e.hom ⦃isof = Iso.is_iso_hom e⦄)))
+            (a U)
 
-      -- A Weil divisor is an algebraic cycle supported purely in codimension one
-      abbrev pub IsWeilDivisor : Type 0
-      IsWeilDivisor = El IsWeilDivisorᵖ
+      top : (U : ↥ Scheme.affine_opens X)
+          → topological_krull_dim
+              (PrimeSpectrum (↥₁ Γˢ X U.0))
+              ⦃tT = PrimeSpectrum.zariski_topology⦄
+            ≤ 𝟘
+      top U = unfold Set TopCat-carrier TopCat.carrier-coded in b U
 
-  pub mod IsWeilDivisor where
-    mod _ {ℓ κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {X : Scheme {ℓ}}
-        {D : AlgebraicCycle X R} where
-      pub fold :
-          (h : Function.LocallyFinsuppWithin.support D
-            ⊆ set_of λ x.
-              Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ᵖ 𝟙)
-          → IsWeilDivisor {X = X} D
-      unfolding IsWeilDivisorᵖ
-      fold h = h
+  pub of_IsLocallyNoetherian_of_DiscreteTopology {ℓ} :
+      {X : Scheme {ℓ}} ⦃lnX : IsLocallyNoetherian X⦄ ⦃dtX : DiscreteTopology (↥ˢ X)⦄
+      → IsLocallyArtinian X
+  of_IsLocallyNoetherian_of_DiscreteTopology =
+      search (of_topological_krull_dim-le-zero, topological_krull_dim-zero_of_DiscreteTopology)
 
-      pub «unfold» : (h : IsWeilDivisor {X = X} D)
-          → Function.LocallyFinsuppWithin.support D
-            ⊆ set_of λ x.
-              Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ᵖ 𝟙
-      unfolding IsWeilDivisorᵖ
-      «unfold» h = h
+  -- See `IsLocallyArtinian.of_IsImmersion`.
+  pub of_IsOpenImmersion {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃oiXY : El (IsOpenImmersion X Y f)⦄ ⦃laY : IsLocallyArtinian Y⦄
+      → IsLocallyArtinian X
+  unfolding Scheme.affine_opens Set ◌∈ᵖ◌
+  of_IsOpenImmersion {Y} f ⦃laY⦄ = mk λ U.
+      let this : IsArtinianRing (↥₁ Γˢ Y (f ''ᵁ U.0)) =
+        laY.is_artinian_ring_presheaf_obj
+          (f ''ᵁ U.0, IsAffineOpen.image_of_IsOpenImmersion U.1 f) in
+      Surjective.is_artinian_ring
+        (RingEquiv.surjective (Iso.comm_ring_cat_iso_to_ring_equiv (Scheme.Hom.app_iso f U.0)))
+        ⦃H = this⦄
 
-    mod _ {ℓ κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {X : Scheme {ℓ}}
-        {D : AlgebraicCycle X R} where
-      pub iff :
-          IsWeilDivisor {X = X} D
-          ↔ Function.LocallyFinsuppWithin.support D
-            ⊆ set_of λ x.
-              Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ᵖ 𝟙
-      unfolding IsWeilDivisorᵖ
-      iff = Iff.rfl
+pub from IsLocallyArtinian use is_locally_noetherian as IsLocallyArtinian-is_locally_noetherian
 
-      pub coheight-eq-one : (hD : IsWeilDivisor {X = X} D) {x : ↥ˢ X} (hx : ⟦ D ⟧ x ≢ 𝟘)
-          → Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ 𝟙
-      unfolding IsWeilDivisorᵖ Function.support Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      coheight-eq-one hD {x} hx = out_eq (hD ⬝ x ⬝ enc hx)
+pub is_locally_artinian_to_scheme {ℓ} :
+    {X : Scheme {ℓ}} ⦃laX : IsLocallyArtinian X⦄ {U : Scheme.Opens X}
+    → IsLocallyArtinian (Scheme.Opens.to_scheme {X = X} U)
+is_locally_artinian_to_scheme {X} {U} =
+    IsLocallyArtinian.of_IsOpenImmersion {Y = X} (Scheme.Opens.ι U)
+      ⦃oiXY = Scheme.Opens.is_open_immersion_ι U⦄
 
-    pub zero {ℓ κ} : {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {X : Scheme {ℓ}}
-        → IsWeilDivisor {R = R} {X = X} 𝟘
-    unfolding IsWeilDivisorᵖ DFunLike.coe Function.support Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    zero = in_all λ x. in_all λ hx. absurd (out_not hx in_refl)
+pub is_locally_artinian_x_scheme {ℓ κ} :
+    {X : Scheme {ℓ}} ⦃laX : IsLocallyArtinian X⦄ {U : Scheme.OpenCover {ℓ, κ} X} (i : U.I₀.carrier)
+    → IsLocallyArtinian (U.X i)
+is_locally_artinian_x_scheme {U} i =
+    IsLocallyArtinian.of_IsOpenImmersion (U.to_pre_zero_hypercover.f i)
+      ⦃oiXY = Scheme.is_open_immersion_f U i⦄
 
-    pub add {ℓ κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : AddMonoid R⦄ {X : Scheme {ℓ}} {D E : AlgebraicCycle X R}
-        (hD : IsWeilDivisor {X = X} D) (hE : IsWeilDivisor {X = X} E)
-        → IsWeilDivisor {X = X} (D + E)
-    unfolding IsWeilDivisorᵖ DFunLike.coe Function.LocallyFinsuppWithin.mk_of_mem_add_submonoid
-    add {D} {E} hD hE = le_trans (Function.support-add ⟦ D ⟧ ⟦ E ⟧) (Set.union-subset hD hE)
+pub mod IsLocallyArtinian where
+  pub discrete_topology {ℓ} : {X : Scheme {ℓ}} ⦃laX : IsLocallyArtinian X⦄ → DiscreteTopology (↥ˢ X)
+  unfolding Scheme.affine_opens Set SetLike.coe TopCat-carrier ◌∈ᵖ◌
+  discrete_topology {X} ⦃laX⦄ =
+      let cX = TopCat.carrier-coded {s = Scheme.top X} in
+      let tX = TopCat-str (Scheme.top X) in
+      (DiscreteTopology.iff_IsOpen-singleton ⦃cα = _⦄ ⦃tα = _⦄).1 λ x.
+        obtain
+          (exists_IsAffineOpen-mem-and-subset {U = (Opens.complete_lattice ⦃cα = cX⦄ ⦃tα = tX⦄).top}
+            (Opens.mem-top ⦃cα = cX⦄ ⦃tα = tX⦄ x))
+          λ W (hW1, (hW2, _)).
+            let S = Spec (Γˢ X W) in
+            let cS = TopCat.carrier-coded {s = Scheme.top S} in
+            let cW = TopCat.carrier-coded {s = Scheme.top (Scheme.Opens.to_scheme {X = X} W)} in
+            let iso = IsAffineOpen.iso_spec hW1 in
+            let spec_disc : DiscreteTopology (↥ˢ S) ⦃cα = cS⦄ ⦃t = TopCat-str (Scheme.top S)⦄ =
+              IsArtinianRing.discrete_topology_prime_spectrum (↥₁ Γˢ X W) ⦃cR = _⦄
+                ⦃arR = laX.is_artinian_ring_presheaf_obj (W, hW1)⦄ in
+            let W_disc =
+              Homeomorph.discrete_topology ⦃cX = _⦄ ⦃cY = cW⦄ ⦃tX = _⦄ ⦃tY = _⦄ ⦃dtX = spec_disc⦄ (
+                Homeomorph.symm ⦃cX = cW⦄ ⦃cY = cS⦄ ⦃tX = _⦄ ⦃tY = _⦄
+                  (Scheme.Hom.homeomorph iso.hom ⦃isof = Iso.is_iso_hom iso⦄)) in
+            simp
+              (Set.image-singleton ⦃cα = Subtype.coded ⦃cα = TopCat.carrier-coded⦄⦄
+                ⦃cβ = TopCat.carrier-coded⦄)
+              at
+              (IsOpen.trans ⦃cX = cX⦄ ⦃tX = _⦄
+                (IsOpen.discrete ⦃cα = _⦄ ⦃tα = _⦄ ⦃dtα = W_disc⦄ ｛ (x, hW2) ｝ˢ) W.is_open'')
 
-  -- The Weil divisors on `X`, as a subgroup of the algebraic cycles
-  unfoldable pub weil_divisors {ℓ κ} :
-      (X : Scheme {ℓ}) (R : Type κ) ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄
-      → AddSubgroup (AlgebraicCycle X R)
-  weil_divisors X R = Function.LocallyFinsuppWithin.supported R Set.univ (
-      set_of
-        λ x. Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ᵖ 𝟙)
+  pub iff_IsLocallyNoetherian-and-DiscreteTopology {ℓ} :
+      {X : Scheme {ℓ}} → IsLocallyArtinian X ↔ IsLocallyNoetherian X × DiscreteTopology (↥ˢ X)
+  iff_IsLocallyNoetherian-and-DiscreteTopology =
+      (λ h. (is_locally_noetherian ⦃h = h⦄, discrete_topology ⦃laX = h⦄),
+        λ p. of_IsLocallyNoetherian_of_DiscreteTopology ⦃lnX = p.0⦄ ⦃dtX = p.1⦄)
 
-  mod _ {ℓ κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ {X : Scheme {ℓ}}
-      {D : AlgebraicCycle X R} where
-    pub mem-weil_divisors : D ∈ weil_divisors X R ↔ IsWeilDivisor {X = X} D
-    unfolding IsWeilDivisorᵖ weil_divisors Function.LocallyFinsuppWithin.supported Set SetLike.coe
-        ◌∈ᵖ◌
-    mem-weil_divisors = Iff.rfl
+  pub of_IsImmersion {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃immf : IsImmersion f⦄ ⦃laY : IsLocallyArtinian Y⦄
+      → IsLocallyArtinian X
+  of_IsImmersion {Y} f =
+      iff_IsLocallyNoetherian-and-DiscreteTopology.1 (LocallyOfFiniteType.is_locally_noetherian f,
+        IsEmbedding.discrete_topology ⦃dtY = discrete_topology {X = Y}⦄ (Scheme.Hom.is_embedding f))
 
-    pub is_weil_divisor-neg : IsWeilDivisor {X = X} (- D) ↔ IsWeilDivisor {X = X} D
-    unfolding IsWeilDivisorᵖ weil_divisors Function.LocallyFinsuppWithin.supported Set SetLike.coe
-        ◌∈ᵖ◌
-    is_weil_divisor-neg = AddSubgroup.neg-mem_iff (weil_divisors X R)
+pub mod Scheme where
+  -- A commutative ring `R` is Artinian if and only if `Spec R` is a locally Artinian scheme.
+  pub is_locally_artinian_scheme-Spec {ℓ} :
+      {R : CommRingCat {ℓ}} → IsLocallyArtinian (Spec R) ↔ IsArtinianRing (↥₁ R)
+  unfolding Set TopCat-carrier
+  is_locally_artinian_scheme-Spec {R} =
+      let c = CommRingCat.carrier-coded in
+      (λ x.
+          RingEquiv.is_artinian_ring ⦃cR = CommRingCat.carrier-coded⦄
+            ⦃cS = CommRingCat.carrier-coded⦄ (Iso.comm_ring_cat_iso_to_ring_equiv (Γ_spec_iso R))
+            ⦃arR = IsLocallyArtinian.is_artinian_ring_of_is_affine ⦃h = x⦄⦄,
+        λ x.
+          IsLocallyArtinian.of_topological_krull_dim-le-zero
+            ⦃lnX = is_locally_noetherian_spec
+              ⦃nrR = is_noetherian_ring_of_is_artinian_ring (↥₁ R) ⦃cR = c⦄ ⦃arR = x⦄⦄⦄
+            (topological_krull_dim-zero_of_DiscreteTopology (PrimeSpectrum (↥₁ R)) ⦃cX = _⦄ ⦃tX = _⦄
+              ⦃dtX = IsArtinianRing.discrete_topology_prime_spectrum (↥₁ R) ⦃cR = c⦄ ⦃arR = x⦄⦄))
 
-  pub mod IsWeilDivisor where
-    mod _ {ℓ κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ {X : Scheme {ℓ}}
-        {D : AlgebraicCycle X R} where
-      pub neg : (hD : IsWeilDivisor {X = X} D) → IsWeilDivisor {X = X} (- D)
-      unfolding IsWeilDivisorᵖ weil_divisors Function.LocallyFinsuppWithin.supported Set.Unwrapᵖ
-          SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      neg hD = AddSubgroup.neg-mem (weil_divisors X R) hD
+pub mod IsLocallyArtinian where
+  pub iff_OpenCover {ℓ κ} : {X : Scheme {ℓ}} (𝒰 : Scheme.OpenCover {ℓ, κ} X)
+      → IsLocallyArtinian X ↔ ((i : 𝒰.I₀.carrier) → IsLocallyArtinian (𝒰.X i))
+  iff_OpenCover 𝒰 = (λ h. is_locally_artinian_x_scheme ⦃laX = h⦄ {U = 𝒰},
+      λ H.
+        iff_IsLocallyNoetherian-and-DiscreteTopology.1
+          ((IsLocallyNoetherian.iff_OpenCover 𝒰).1 λ i. is_locally_noetherian ⦃h = H i⦄,
+            DiscreteTopology.iff_IsOpen-singleton.1 λ x.
+              obtain₂ (Scheme.Cover.exists_eq 𝒰 x) λ i x h. rw (← h) (
+                simp Set.image-singleton at (
+                  IsOpenMap.unfold
+                    (IsOpenEmbedding.is_open_map
+                      (Scheme.Hom.is_open_embedding (𝒰.f i) ⦃H = Scheme.is_open_immersion_f 𝒰 i⦄))
+                    ｛ x ｝ˢ (IsOpen.discrete ⦃dtα = discrete_topology ⦃laX = H i⦄⦄ ｛ x ｝ˢ)))))
 
-      pub sub :
-          {E : AlgebraicCycle X R} (hD : IsWeilDivisor {X = X} D) (hE : IsWeilDivisor {X = X} E)
-          → IsWeilDivisor {X = X} (D - E)
-      unfolding IsWeilDivisorᵖ weil_divisors Function.LocallyFinsuppWithin.supported Set SetLike.coe
-          ◌∈ᵖ◌
-      sub hD hE = AddSubgroup.sub-mem (weil_divisors X R) hD hE
+  pub iff_of_IsOpenCover {ℓ κ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ {X : Scheme {ℓ}} {U : ι → Scheme.Opens X} (hU : IsOpenCover U)
+      (hU' : (i : ι) → IsAffineOpen {X = X} (U i))
+      → IsLocallyArtinian X ↔ ((i : ι) → IsArtinianRing (↥₁ (Γˢ X (U i))))
+  unfolding Scheme.affine_opens Set ◌∈ᵖ◌
+  iff_of_IsOpenCover {ι} {X} {U} hU hU' = (λ x x'. x.is_artinian_ring_presheaf_obj (U x', hU' x'),
+      λ H.
+        (iff_OpenCover (Scheme.open_cover_of_is_open_cover X U hU)).1
+          let this : (i : ι) → IsLocallyArtinian (Spec (Γˢ X (U i))) =
+              simp (Scheme.is_locally_artinian_scheme-Spec) H in
+            λ i.
+              let instance ithis = this i in
+              let instance ii = Iso.is_iso_hom (IsAffineOpen.iso_spec (hU' i)) in
+              of_IsImmersion (IsAffineOpen.iso_spec (hU' i)).hom)
 
-    pub single {ℓ κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {X : Scheme {ℓ}} ⦃dX : DecidableEq (↥ˢ X)⦄
-        {x : ↥ˢ X}
-        (hx : Order.coheight ⦃oα = Scheme.preorder_carrier_carrier_comm_ring_cat {X = X}⦄ x ≡ 𝟙)
-        (r : R)
-        → IsWeilDivisor {X = X} (Function.LocallyFinsuppWithin.single x r)
-    unfolding IsWeilDivisorᵖ ◌≤ᵖ◌
-    single hx r = Set.Subset.fold λ _ h. of_eq-true (
-        simp
-          (out_eq (
-              (simp (Function.mem-supportᵖ, Function.LocallyFinsuppWithin.single_apply,
-                  ite-eq_right_iffᵖ, not_impᵖ)
-                at h) ⬝₀),
-            Set.mem-of_pred-eq, hx, eq_self))
+instance pub is_locally_artinian_of_is_empty {ℓ} :
+    {X : Scheme {ℓ}} ⦃empX : IsEmpty (↥ˢ X)⦄ → IsLocallyArtinian X
+is_locally_artinian_of_is_empty {X} = IsLocallyArtinian.mk λ U.
+    let instance i = CommRingCat.carrier-subsingleton {X = X} U.0 in
+    is_artinian_of_is_semisimple_module
+
+instance pub is_locally_artinian_of_discrete_topology {ℓ} :
+    {X : Scheme {ℓ}} ⦃dtX : DiscreteTopology (↥ˢ X)⦄ ⦃redX : AlgebraicGeometry.IsReduced X⦄
+    → IsLocallyArtinian X
+unfolding SetLike.coe
+is_locally_artinian_of_discrete_topology {X} =
+    let V : ↥ˢ X → Opens (↥ˢ X) = λ x. record { carrier = ｛ x ｝ˢ; is_open'' = IsOpen.discrete _ } in
+    let 𝒰 = Scheme.open_cover_of_is_open_cover X V (
+      IsOpenCover.mk (
+        Opens.i_sup-mk (λ (x : ↥ˢ X). ｛ x ｝ˢ) (λ _. IsOpen.discrete _)
+        ∙ Opens.ext (
+            Set.ext λ y. (λ _. Set.mem-univ y,
+              λ _. Set.mem-i_union.1 (∣ (y, Set.mem-singleton_iff.1 refl) ∣₁))))) in
+    (IsLocallyArtinian.iff_OpenCover 𝒰).1 λ i.
+      let o = Scheme.is_open_immersion_f 𝒰 i in
+      go (𝒰.X i)
+        ⦃d = IsEmbedding.discrete_topology (IsOpenEmbedding.to_is_embedding
+            (Scheme.Hom.is_open_embedding (𝒰.f i) ⦃H = o⦄))⦄
+        ⦃r = AlgebraicGeometry.IsReduced.of_IsOpenImmersion (𝒰.f i) ⦃oiXY = o⦄⦄
+        ⦃s = subst (λ (T : U). Subsingleton T.carrier)
+          (sym (Scheme.Opens.to_scheme-carrier {X = X} (V i))) Unique.subsingleton⦄
+  where
+    go :
+        (Y : Scheme {ℓ}) ⦃d : DiscreteTopology (↥ˢ Y)⦄ ⦃r : AlgebraicGeometry.IsReduced Y⦄
+        ⦃s : Subsingleton (↥ˢ Y)⦄
+        → IsLocallyArtinian Y
+    go Y ⦃r⦄ =
+        or_elim (IsEmpty.or-Nonempty (↥ˢ Y)) (λ e. is_locally_artinian_of_is_empty ⦃empX = e⦄)
+          λ n.
+            let instance fY = IsField.to_field (
+              IsField.of_IsIntegral_of_Subsingleton Y
+                ⦃intX = (AlgebraicGeometry.IsIntegral.iff_IrreducibleSpace-and-IsReduced Y).1
+                  (IrreducibleSpace.mk n, r)⦄) in
+            let e = Scheme.iso_spec Y in
+            let instance h = Iso.is_iso_hom e in
+            IsLocallyArtinian.of_IsImmersion e.hom
+              ⦃laY = Scheme.is_locally_artinian_scheme-Spec.1 (is_artinian_of_is_semisimple_module)⦄
+
+-- A scheme is Artinian if it is locally Artinian and quasi-compact
+pub record IsArtinianScheme {ℓ} (X : Scheme {ℓ}) : Type ℓ where
+  pub to_is_locally_artinian : IsLocallyArtinian X
+  pub open to_is_locally_artinian use *
+  pub to_compact_space : CompactSpace (↥ˢ X)
+  pub open to_compact_space use *
+
+abbrev pub IsArtinianSchemeᵖ {ℓ} : (X : Scheme {ℓ}) → Ω
+IsArtinianSchemeᵖ X = ⟪ IsArtinianScheme X ⟫
+
+pub mod IsArtinianScheme where
+  instance abbrev pub encodes {ℓ} : {X : Scheme {ℓ}} → Enc (IsArtinianScheme X)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ} : {X : Scheme {ℓ}} → Mere (IsArtinianScheme X)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ} :
+      {X : Scheme {ℓ}} ⦃to_is_locally_artinian : IsLocallyArtinian X⦄
+      ⦃to_compact_space : CompactSpace (↥ˢ X)⦄
+      → IsArtinianScheme X
+  mk ⦃to_is_locally_artinian⦄ ⦃to_compact_space⦄ = record {
+    to_is_locally_artinian = to_is_locally_artinian;
+    to_compact_space = to_compact_space;
+  }
+
+pub from IsArtinianScheme use encodes as IsArtinianScheme-encodes, mere as IsArtinianScheme-mere
+
+pub IsArtinianScheme-to_compact_space {ℓ} :
+    {X : Scheme {ℓ}} ⦃i : IsArtinianScheme X⦄ → CompactSpace (↥ˢ X)
+IsArtinianScheme-to_compact_space ⦃i⦄ = i.to_compact_space
+
+instance pub IsArtinianScheme-to_is_locally_artinian {ℓ} :
+    {X : Scheme {ℓ}} ⦃i : IsArtinianScheme X⦄ → IsLocallyArtinian X
+IsArtinianScheme-to_is_locally_artinian ⦃i⦄ = i.to_is_locally_artinian
+
+pub mod IsArtinianScheme where
+  pub iff {ℓ} : (X : Scheme {ℓ}) → IsArtinianScheme X ↔ IsLocallyArtinian X × CompactSpace (↥ˢ X)
+  iff X = (λ h. (h.to_is_locally_artinian, h.to_compact_space),
+      λ p. mk ⦃to_is_locally_artinian = p.0⦄ ⦃to_compact_space = p.1⦄)
+
+  -- The underlying type of an Artinian Scheme is finite
+  pub finite {ℓ} : {X : Scheme {ℓ}} ⦃asX : IsArtinianScheme X⦄ → Finite (↥ˢ X)
+  finite ⦃asX⦄ =
+      Finite.of_compact_of_discrete ⦃cptX = asX.to_compact_space⦄
+        ⦃dtX = IsLocallyArtinian.discrete_topology ⦃laX = asX.to_is_locally_artinian⦄⦄
+
+  instance pub is_noetherian_scheme {ℓ} :
+      {X : Scheme {ℓ}} ⦃asX : IsArtinianScheme X⦄ → AlgebraicGeometry.IsNoetherian X
+  is_noetherian_scheme {X} =
+      AlgebraicGeometry.IsNoetherian.mk
+        ⦃to_compact_space = IsArtinianScheme-to_compact_space {X = X}⦄
+
+  -- A scheme is Artinian if and only if it is Noetherian and has the discrete topology.
+  pub iff_IsNoetherian-and-DiscreteTopology {ℓ} : {X : Scheme {ℓ}}
+      → IsArtinianScheme X ↔ AlgebraicGeometry.IsNoetherian X × DiscreteTopology (↥ˢ X)
+  iff_IsNoetherian-and-DiscreteTopology {X} =
+      (λ h.
+          let a = (iff X).0 h in
+          let b = IsLocallyArtinian.iff_IsLocallyNoetherian-and-DiscreteTopology.0 a.0 in
+          ((AlgebraicGeometry.IsNoetherian.iff X).1 (b.0, a.1), b.1),
+        λ p.
+          let n = (AlgebraicGeometry.IsNoetherian.iff X).0 p.0 in
+          (iff X).1
+            (IsLocallyArtinian.iff_IsLocallyNoetherian-and-DiscreteTopology.1 (n.0, p.1), n.1))
+
+pub from IsArtinianScheme use is_noetherian_scheme as IsArtinianScheme-is_noetherian_scheme
+
+instance pub is_artinian_scheme_spec {ℓ} :
+    {R : CommRingCat {ℓ}} ⦃arR : IsArtinianRing (↥₁ R)⦄ → IsArtinianScheme (Spec R)
+unfolding Set TopCat-carrier
+is_artinian_scheme_spec {R} ⦃arR⦄ =
+    let l = CommRingCat.carrier-coded in
+    IsArtinianScheme.iff_IsNoetherian-and-DiscreteTopology.1
+      (is_noetherian_spec
+          ⦃nrR = is_noetherian_ring_of_is_artinian_ring (↥₁ R) ⦃cR = l⦄ ⦃arR = arR⦄⦄,
+        IsArtinianRing.discrete_topology_prime_spectrum (↥₁ R) ⦃cR = l⦄ ⦃arR = arR⦄)
+
+-- Spec of a field is artinian.
+instance pub is_artinian_scheme_of_subsingleton {ℓ} :
+    {X : Scheme {ℓ}} ⦃ssX : Subsingleton (↥ˢ X)⦄ ⦃redX : AlgebraicGeometry.IsReduced X⦄
+    → IsArtinianScheme X
+is_artinian_scheme_of_subsingleton {X} =
+    IsArtinianScheme.mk ⦃to_compact_space = Scheme.compact_space_of_is_affine X⦄
+
+pub mod Scheme where
+  -- A commutative ring `R` is Artinian if and only if `Spec R` is an Artinian scheme
+  pub IsArtinianScheme-Spec {ℓ} :
+      {R : CommRingCat {ℓ}} → IsArtinianScheme (Spec R) ↔ IsArtinianRing (↥₁ R)
+  IsArtinianScheme-Spec {R} =
+      Iff.trans (IsArtinianScheme.iff (Spec R)) (λ h. is_locally_artinian_scheme-Spec.0 h.0,
+        λ h. (is_locally_artinian_scheme-Spec.1 h, compact_space_of_is_affine (Spec R)))
 
 -- ── rulesets
-pub ruleset simps = (AlgebraicCycle.degree-single, AlgebraicCycle.is_weil_divisor-neg,
-    AlgebraicCycle.map-id, AlgebraicCycle.mem-weil_divisors)
+pub ruleset unmarked = (IsLocallyArtinian-is_artinian_ring_presheaf_obj,
+    IsLocallyArtinian.is_artinian_ring_of_is_affine, IsLocallyArtinian.discrete_topology,
+    is_locally_artinian_x_scheme, IsArtinianScheme-to_compact_space, is_locally_artinian_to_scheme,
+    IsArtinianScheme.finite)
+
+pub ruleset simps = (Scheme.is_locally_artinian_scheme-Spec)

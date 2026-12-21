@@ -1,881 +1,499 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Values back to the session's terms, to be shown: closures are entered, and a face is put into what stands under it.
+//! The way to the judgment at which conversion answers "different". Each judgment that does not hold comes down
+//! to others, in order, of which the first that does not hold is the next.
 
-use super::calls::{Asked, WrittenCalls};
-use super::lets::Variables;
-use super::proofs::Proofs;
-use crate::elab::termmap::{Uncounted, map_nodes_of_a_graph};
-use crate::hash::{Map, Set};
-use antt_terms::Globals;
-use antt_terms::globals::DefBody;
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::native::Field;
-use antt_terms::syntax::{
-    ConRef, DataId, DefId, Ix, LevelArgs, LevelId, Lit, MetaId, Name, RecordId, SortRef, Terms, Tm,
-    TmId,
-};
-use antt_text::readback::Stands;
-use antt_values::globals::Extension;
-use antt_values::{self as new, Kind, Lenv, Machine, Run, Scope, Subst, Tag, Val, View};
-use std::cell::{Cell, RefCell};
-use std::sync::Arc;
+use super::read::{At, Frame, METAS, Q, Reader, Spine, Unfolding};
+use antt_terms::syntax::DefId;
+use antt_values::{FIELDS, Kind, Machine, Name, Run, Tag, Val, View};
 
-/// The level of the first metavariable.
-pub(crate) const METAS: u32 = 1 << 28;
+/// The most nodes of a side that is short.
+pub(crate) const SHORT: usize = 200;
 
-/// How many units of the machine's work a step of a reading is.
-pub(crate) const A_STEP: u64 = 2;
-/// About the bytes that a value takes once it is written.
-const A_NODE: usize = 40;
-
-pub(crate) struct Reader<'a, 'h> {
-    pub(crate) m: &'a mut Machine<'h>,
-    pub(crate) g: &'a Globals,
-    pub(crate) ts: &'a Terms,
-    names: Map<new::Name, Name>,
-    levels: Map<new::Level, LevelId>,
-    /// the machine's terms for those with no metavariable
-    taken: Map<TmId, new::Tm>,
-    /// those known to hold one; and the values of such terms, by scope
-    open: Set<TmId>,
-    values: Map<(Scope, TmId), Val>,
-    pub(super) metas: super::metas::Metas,
-    /// a number for the faces under which the reading stands, and the last that was given
-    pub(super) face: (u32, u32),
-    /// a computed form has shown something else than a call as it stood
-    pub(crate) moved: bool,
-    /// what a frame came to that waited for what is below it
-    came_to: Map<Val, Val>,
-    /// the variables that ways to a refusal have bound, each with its type and the place after the one around it
-    pub(super) bound: Vec<(new::Name, Val, u32)>,
-    /// what had been spent at the last successor of a numeral, and what these have been let off
-    successors: (u64, u64),
-    /// values read since they were last weighed
-    read: u16,
-    /// a reading is under way that has a share of its steps alone
-    pub(crate) has_a_share: bool,
-    /// no term that it is given holds a metavariable, so none is searched for one
-    pub(crate) meets_no_meta: bool,
-    pub(super) so_far: &'a super::SoFar,
-    /// of a data declaration that the session does not hold: each constructor's name and its sort's
-    pub(super) own_names: Vec<[String; 2]>,
-}
-
-/// How many variables there are, and the count of steps after which everything is left out.
-#[derive(Clone, Copy)]
-pub(crate) struct Q {
-    pub(crate) lvl: u32,
-    pub(crate) until: u64,
-    /// beneath how many constructors of one field the reading stands
-    pub(crate) links: u32,
-}
-
-impl Q {
-    pub(crate) fn new(lvl: u32) -> Q {
-        let (until, links) = (u64::MAX, 0);
-        Q { lvl, until, links }
-    }
-
-    pub(crate) fn bind(self) -> Q {
-        let lvl = self.lvl + 1;
-        Q { lvl, ..self }
-    }
-
-    pub(crate) fn until(self, until: u64) -> Q {
-        Q { until, ..self }
-    }
-
-    pub(crate) fn within(self, until: u64) -> Q {
-        self.until(until.min(self.until))
-    }
-}
-
-/// A head form. `glued`: a reference as it stands, which has not been asked what it unfolds to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Whnf {
-    pub(crate) v: Val,
-    pub(crate) glued: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Frame {
-    App(Val),
-    Proj(new::Name),
-    /// the elimination itself: its dimensions are its parts from 1 on
-    ExtApp(Val),
-    Elim(Val),
-}
-
-/// A neutral or a folded call: a variable, a reference or a stuck form of the cube, under frames.
 #[derive(Clone)]
-pub(crate) struct Spine {
-    /// of a reference, the object that holds its first arguments
-    pub(crate) head: Val,
-    pub(crate) frames: Vec<Frame>,
-    /// the object that holds each frame, and the argument's place there
-    holders: Vec<(Val, u32)>,
+pub(crate) struct Pair {
+    /// how many variables were bound on the way, and the place after the last of them in `Reader::bound`
+    bound: [u32; 2],
+    /// one of them is of the cube, or a face was assumed
+    pub(crate) in_the_cube: bool,
+    /// what differs at a metavariable alone is passed over
+    past_metas: bool,
+    /// only whether there is another difference is asked
+    asked: bool,
+    /// `NONE`: two types
+    pub(crate) ty: Val,
+    pub(crate) sides: [Val; 2],
 }
 
-impl Spine {
-    /// Where the type of the argument that is frame `k` is to be had.
-    pub(crate) fn at(&self, k: usize) -> At<'static> {
-        At::Arg(self.holders[k].0, self.holders[k].1)
+impl Pair {
+    pub(crate) fn new(ty: Val, sides: [Val; 2]) -> Pair {
+        let (bound, in_the_cube, past_metas, asked) = Default::default();
+        Pair {
+            bound,
+            in_the_cube,
+            past_metas,
+            asked,
+            ty,
+            sides,
+        }
     }
 
-    /// How many of the first frames are arguments.
-    pub(crate) fn arguments(&self) -> usize {
-        let is = |it: &&Frame| matches!(it, Frame::App(_));
-        self.frames.iter().take_while(is).count()
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unfolding {
-    Nothing,
-    Everything,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct How<'a> {
-    pub(crate) unfolding: Unfolding,
-    /// the own arguments of an eliminator are read folded
-    pub(crate) eliminators_as_written: bool,
-    /// set if calls are opened by the rule of the computed goal, with where the value stands
-    pub(crate) calls: Option<Stands>,
-    pub(crate) written: Option<&'a Written>,
-    pub(crate) asked: Option<&'a Asked<'a>>,
-    pub(crate) written_calls: Option<&'a WrittenCalls<'a>>,
-    /// this stuck value is read as it stands; it holds for the value alone
-    pub(crate) as_it_stands: bool,
-    pub(crate) within: Option<&'a Within<'a>>,
-    /// where nothing else is unfolded: solved metavariables are read through, but for these
-    pub(crate) solved_except: Option<&'a [MetaId]>,
-    pub(crate) variables: Option<Variables<'a>>,
-    pub(crate) sharing: Option<&'a super::share::Sharing>,
-    /// `sharing` has been told of this value; it holds for the value alone
-    pub(crate) in_position: bool,
-    /// the definitions whose calls are read through
-    pub(crate) names_through: Option<&'a dyn Fn(DefId) -> bool>,
-}
-
-impl From<Unfolding> for How<'_> {
-    fn from(unfolding: Unfolding) -> Self {
-        How {
-            unfolding,
-            eliminators_as_written: false,
-            calls: None,
-            written: None,
-            asked: None,
-            written_calls: None,
-            as_it_stands: false,
-            within: None,
-            solved_except: None,
-            variables: None,
-            sharing: None,
-            in_position: false,
-            names_through: None,
+    fn at(&self, ty: Val, sides: [Val; 2]) -> Pair {
+        Pair {
+            ty,
+            sides,
+            ..self.clone()
         }
     }
 }
 
-impl<'a> How<'a> {
-    /// While a reading checks that a form can be written: the cell to set if it cannot.
-    pub(crate) fn checks(&self) -> Option<(&'a Cell<bool>, &'a WrittenCalls<'a>)> {
-        let counting = self.asked?.counting.as_ref().filter(|it| !it.get());
-        counting.zip(self.written_calls)
-    }
-
-    /// Which arguments of `head` a reading passes over that only counts words.
-    pub(crate) fn uncounted(&self, head: Tm) -> u64 {
-        let counts = (self.asked).is_some_and(|it| it.counting.as_ref().is_some_and(Cell::get));
-        (self.written_calls.filter(|_| counts)).map_or(0, |calls| calls.left_out(head))
-    }
-
-    pub(crate) fn for_an_eliminators_own(&self) -> How<'a> {
-        How {
-            written: self.within.and_then(|it| it.own),
-            ..Unfolding::Nothing.into()
-        }
-    }
-}
-
-/// What a reading as a graph has written, by value and depth; but for the forms that the type of their place has a hand in.
-#[derive(Default)]
-pub(crate) struct Written {
-    pub(super) terms: RefCell<Map<(Val, u32), TmId>>,
-    /// such a form is kept if it used nothing of its place; else it is read once more where it is met again, with no type asked for
-    pub(super) by_places: bool,
-    /// how many λs have bound their variable at a type that came down from the place of a form that is being read
-    pub(super) by_the_place: Cell<u64>,
-    pub(super) for_a_place: RefCell<Set<(Val, u32)>>,
-}
-
-/// What one reading may still read, and which calls it may leave folded.
-pub(crate) struct Within<'a> {
-    /// one more than the values that may still be read; 0 once the room has ended
-    pub(crate) room: Cell<u64>,
-    pub(crate) proofs: Option<&'a Proofs<'a>>,
-    /// the eliminators' own arguments are read as one graph
-    pub(crate) own: Option<&'a Written>,
-    pub(crate) fired: Option<&'a super::fired::FiredCalls<'a>>,
-    /// the reading ends at what is no constructor, record or literal, and this is set
-    pub(crate) data_alone: Option<Cell<bool>>,
-    /// what a value costs, in steps of the task's limit, beside the work of reading it
-    pub(crate) price: u64,
-}
-
-impl Within<'_> {
-    pub(crate) fn room(room: u64) -> Self {
-        let (proofs, own, fired) = (None, None, None);
-        Within {
-            room: room.into(),
-            proofs,
-            own,
-            fired,
-            data_alone: None,
-            price: 0,
-        }
-    }
-}
-
-/// Where the type of a value is to be had. It is worked out where a λ is met, whose variable takes its boundaries from it.
-#[derive(Clone, Copy)]
-pub(crate) enum At<'a> {
-    Unknown,
-    Type(Val),
-    /// the codomain of this Π at this argument
-    Cod(Val, Val),
-    Applied(&'a At<'a>, Val),
-    /// the body of a `⟨i⟩`
-    Layer(&'a At<'a>, Val),
-    /// the operand of an `in_s`
-    Base(&'a At<'a>),
-    /// part `k` of this record or constructor
-    Part(&'a At<'a>, Val, usize),
-    /// argument `k` of this application or constant
-    Arg(Val, u32),
-    Under(&'a At<'a>, Subst),
-}
-
-impl<'a> At<'a> {
-    pub(crate) fn part(&'a self, inner: impl FnOnce(&'a At<'a>) -> At<'a>) -> At<'a> {
-        match self {
-            At::Unknown => At::Unknown,
-            known => inner(known),
-        }
-    }
-}
-
-impl<'a, 'h> Reader<'a, 'h> {
-    pub(super) fn new(g: &'a Globals, m: &'a mut Machine<'h>, so_far: &'a super::SoFar) -> Self {
-        m.names_lines = true;
-        Reader {
-            m,
-            g,
-            ts: g.terms(),
-            names: Map::default(),
-            levels: Map::default(),
-            taken: Map::default(),
-            open: Set::default(),
-            values: Map::default(),
-            metas: Default::default(),
-            face: (0, 0),
-            moved: false,
-            came_to: Map::default(),
-            bound: Vec::new(),
-            successors: (0, 0),
-            read: 0,
-            has_a_share: false,
-            meets_no_meta: false,
-            so_far,
-            own_names: Vec::new(),
-        }
-    }
-
-    /// All that the task has read.
-    pub(crate) fn reads(&mut self) -> std::cell::Ref<'a, antt_terms::trace::Trace> {
-        super::note_reads(self.g, self.m, self.so_far);
-        std::cell::Ref::map(self.so_far.0.borrow(), |it| &it.0)
-    }
-
-    /// As far as [`Self::reads`] has been asked.
-    pub(crate) fn reads_noted(&self) -> std::cell::Ref<'a, antt_terms::trace::Trace> {
-        std::cell::Ref::map(self.so_far.0.borrow(), |it| &it.0)
-    }
-
-    pub(crate) fn steps(&self) -> u64 {
-        self.m.meter.spent().saturating_sub(self.successors.1) / A_STEP
-    }
-
-    /// A numeral is tidied, copied and printed as one thing: opened and read, a successor counts for half a step.
-    #[expect(clippy::disallowed_methods, reason = "the value holds it")]
-    pub(super) fn note_a_successor(&mut self, con: ConRef) {
-        let shape = self.g.data(con.data).and_then(antt_text::copy::unary_shape);
-        if shape.is_some_and(|it| it.1 == con.con) {
-            let (now, (since, off)) = (self.m.meter.spent(), self.successors);
-            let its = now.saturating_sub(since).min(A_STEP + 1);
-            self.successors = (now, off + its.saturating_sub(A_STEP / 2));
-        }
-    }
-
-    /// It checks the stack too.
-    #[inline(always)]
-    pub(crate) fn step(&mut self) {
-        self.m.meter.tick(A_STEP - 1);
-        self.read = self.read.wrapping_add(1);
-        if self.read == 0 {
-            self.m.holds_beside(A_NODE << 16);
-        }
-        self.m.deeper();
-    }
-
-    /// The machine's term for `t`, and the values of the further variables that stand for its metavariables; `full`: their solutions.
-    pub(super) fn taken(&mut self, t: TmId, full: bool) -> (new::Tm, Vec<Val>) {
-        if self.meets_no_meta {
-            return (self.by_its_parts(t), Vec::new());
-        }
-        let (ts, mut own) = (self.ts, Vec::new());
-        let (mut todo, mut seen) = (vec![t], Set::new());
-        while let Some(it) = todo.pop() {
-            if !self.taken.contains_key(&it) && seen.insert(it) {
-                own.extend(if let Tm::Meta(m) = ts.get(it) {
-                    Some(m)
-                } else {
-                    None
-                });
-                ts.each_child(it, &mut |part| todo.push(part));
-            }
-        }
-        own.sort_by_key(|m| m.0);
-        own.dedup();
-        let free = &mut Uncounted::in_a_task(self.g.limits().stack);
-        let more = own.len() as u32;
-        let put = &mut |_: &mut _, under, t| match ts.get(t) {
-            Tm::Var(i) if i.0 >= under => Some(ts.add(Tm::Var(Ix(i.0 + more)))),
-            Tm::Meta(m) => {
-                let k = own.binary_search_by_key(&m.0, |it| it.0).expect("listed");
-                Some(ts.add(Tm::Var(Ix(under + k as u32))))
-            }
-            _ => None,
-        };
-        let t = if more == 0 {
-            t
-        } else {
-            map_nodes_of_a_graph(ts, free, t, false, put)
-        };
-        let values = own.iter().rev().map(|&m| self.meta_as(m, full)).collect();
-        (self.by_its_parts(t), values)
-    }
-
-    /// Each application, constructor, record and projection is made of its parts, which are kept: a walk down a term takes each part again.
-    fn by_its_parts(&mut self, whole: TmId) -> new::Tm {
-        let (ts, star) = (self.ts, self.ts.add(Tm::Prf));
-        let (mut todo, mut order, mut asked) = (vec![(whole, false)], Vec::new(), Vec::new());
-        let mut seen = Set::new();
-        while let Some((t, done)) = todo.pop() {
-            if done {
-                order.push(t);
-            } else if !self.taken.contains_key(&t) && seen.insert(t) {
-                let parts = ts.children(t);
-                match ts.get(t) {
-                    Tm::App(..) => {}
-                    Tm::Con(..) | Tm::Rec(_) | Tm::Proj(..) if !parts.is_empty() => {
-                        asked.push((t, ts.rebuild(t, &vec![star; parts.len()])))
-                    }
-                    _ => {
-                        asked.push((t, t));
-                        continue;
-                    }
-                }
-                todo.push((t, true));
-                todo.extend(parts.into_iter().map(|it| (it, false)));
-            }
-        }
-        let forms = super::taken(self.g, self.m, &Vec::from_iter(asked.iter().map(|it| it.1)));
-        self.taken.extend(asked.iter().map(|it| it.0).zip(forms));
-        for t in order {
-            let parts = Vec::from_iter(ts.children(t).iter().map(|it| self.taken[it]));
-            let made = match self.taken.get(&t) {
-                Some(&form) => self.m.out().remake(form, &parts),
-                None => self.m.out().app(parts[0], &parts[1..]),
-            };
-            self.taken.insert(t, made);
-        }
-        self.taken[&whole]
-    }
-
-    /// Whether it holds a metavariable.
-    fn is_open(&mut self, whole: TmId) -> bool {
-        let (ts, mut todo, mut seen) = (self.ts, vec![(whole, false)], Set::new());
-        while let Some((t, done)) = todo.pop() {
-            if done {
-                let mut open = matches!(ts.get(t), Tm::Meta(_));
-                ts.each_child(t, &mut |it| open |= self.open.contains(&it));
-                self.open.extend(open.then_some(t));
-            } else if !self.taken.contains_key(&t) && !self.open.contains(&t) && seen.insert(t) {
-                todo.push((t, true));
-                ts.each_child(t, &mut |it| todo.push((it, false)));
-            }
-        }
-        self.open.contains(&whole)
-    }
-
-    /// [`Self::taken`]; but a form that binds nothing and holds a metavariable stands over the values of its parts.
-    fn over_its_parts(&mut self, at: Scope, t: TmId) -> (new::Tm, Vec<Val>) {
-        let ts = self.ts;
-        if !matches!(
-            ts.get(t),
-            Tm::App(..) | Tm::Con(..) | Tm::Rec(_) | Tm::Proj(..)
-        ) || self.meets_no_meta
-            || !self.is_open(t)
-        {
-            return self.taken(t, false);
-        }
-        self.m.deeper();
-        let (mut head, mut spine) = (t, Vec::new());
-        while let Tm::App(f, a) = ts.get(head) {
-            spine.push(a);
-            head = f;
-        }
-        // (applied one at a time, a long spine is copied at each argument)
-        if let Tm::Meta(_) = ts.get(head) {
-            spine.push(head);
-            let each = Vec::from_iter((0..spine.len() as u32).rev().map(|k| self.m.out().var(k)));
-            let form = self.m.out().app(each[0], &each[1..]);
-            return (
-                form,
-                spine
-                    .into_iter()
-                    .rev()
-                    .map(|it| self.later(at, it))
-                    .collect(),
-            );
-        }
-        let parts = ts.children(t);
-        let each = Vec::from_iter(
-            (0..parts.len() as u32)
-                .rev()
-                .map(|k| ts.add(Tm::Var(Ix(k)))),
-        );
-        let form = self.by_its_parts(ts.rebuild(t, &each));
-        (
-            form,
-            parts.into_iter().map(|it| self.later(at, it)).collect(),
+impl<'h> Reader<'_, 'h> {
+    fn differ(&mut self, depth: u32, it: &Pair) -> bool {
+        !self.m.conv(
+            (depth + it.bound[0]) as usize,
+            it.ty,
+            it.sides[0],
+            it.sides[1],
         )
     }
 
-    pub(crate) fn eval(&mut self, at: Scope, t: TmId) -> Val {
-        let (t, more) = self.over_its_parts(at, t);
-        self.m.eval_with(at, &more, t)
-    }
-
-    pub(crate) fn later(&mut self, at: Scope, t: TmId) -> Val {
-        if let Some(&known) = self.values.get(&(at, t)) {
-            return known;
+    /// An elimination that waits, or a value stuck on one. Two such are compared by code that no author wrote.
+    pub(crate) fn waits_to_eliminate(&mut self, mut v: Val) -> bool {
+        while v.stuck() {
+            v = match self.m.kind(v) {
+                Kind::Elim | Kind::StuckHCom => return true,
+                Kind::StuckCoe | Kind::StuckTCoe => self.m.force(self.m.part(v, 3)),
+                _ if self.m.is_frame(v) => self.m.open(self.m.part(v, 0)),
+                _ => return false,
+            };
         }
-        let (form, more) = self.over_its_parts(at, t);
-        let v = self.m.later_with(at, &more, form);
-        if !more.is_empty() {
-            self.values.insert((at, t), v);
+        false
+    }
+
+    /// The judgments from `first` down, with their sides in head form; none, if it holds.
+    pub(crate) fn way_to_the_refusal(&mut self, depth: u32, first: Pair) -> Vec<Pair> {
+        let (mut way, mut next) = (Vec::new(), self.differ(depth, &first).then_some(first));
+        while let Some(mut it) = next {
+            self.in_head_form(&mut it);
+            next = self.below(depth, &it);
+            way.push(it);
         }
-        v
+        way
     }
 
-    /// A cell, whatever the term is.
-    pub(crate) fn thunk(&mut self, at: Scope, t: TmId) -> Val {
-        let (t, more) = self.taken(t, false);
-        let at = self.m.push_all(at, more);
-        let delayed = self.m.delay_in(at, t);
-        self.m.part(delayed, 0)
+    fn in_head_form(&mut self, it: &mut Pair) {
+        self.step();
+        it.ty = self.m.force(it.ty);
+        let eta = match self.m.view(it.ty) {
+            View::Pi(..) | View::Ext(..) => true,
+            View::RecTy(..) | View::Record(..) => !it.sides.iter().all(|&v| self.force(v).glued),
+            _ => false,
+        };
+        it.sides = it.sides.map(|v| {
+            if eta {
+                self.force(v).v
+            } else {
+                self.m.force(v)
+            }
+        });
     }
 
-    pub(crate) fn variable(&self, q: Q, level: u32) -> TmId {
-        let bound = || Tm::Var(Ix(q.lvl - 1 - level));
-        self.ts
-            .add(self.meta_at(level).map_or_else(bound, Tm::Meta))
+    /// Of a long judgment that does not hold, the first short one on the way to a difference at no metavariable, or else the last, of those that name nothing that was bound on the way.
+    /// `most`: the nodes of a short side. `computed`: the last is the one at which they part, with a long side in head form.
+    pub(crate) fn a_short_part(
+        &mut self,
+        depth: u32,
+        first: Pair,
+        (most, computed): (usize, bool),
+    ) -> Option<Pair> {
+        let read = |r: &mut Self, it: &Pair, most| {
+            let under = it.bound[0];
+            let until = r.steps() + 64 * SHORT as u64;
+            let both = (it.sides).map(|v| {
+                r.quote_as_a_graph(
+                    Q::new(depth + under).until(until),
+                    v,
+                    Unfolding::Nothing.into(),
+                )
+            });
+            let outside = |&t: &_| !crate::elab::names_a_variable(r.ts, t, under);
+            let short = |&t: &_| crate::elab::termmap::size_at_most(r.ts, t, most).is_some();
+            (r.steps() <= until && both.iter().all(outside)).then(|| both.iter().all(short))
+        };
+        (read(self, &first, most) != Some(true)).then_some(())?;
+        let (mut it, mut last) = (
+            Pair {
+                past_metas: true,
+                ..first
+            },
+            None,
+        );
+        loop {
+            let (sides, heads) = (it.sides, it.sides.map(|v| self.m.force(v)));
+            let next = match it.ty != Val::NONE && heads.iter().all(|v| v.stuck()) {
+                true => {
+                    let [x, y] = heads.map(|v| self.spine(v));
+                    self.between_spines(depth, &it, &x, &y)
+                }
+                false => {
+                    self.in_head_form(&mut it);
+                    self.below(depth, &it)
+                }
+            };
+            let Some(next) = next.filter(|it| !it.in_the_cube) else {
+                let mut there = Pair { sides: heads, ..it };
+                for k in (0..2).filter(|_| computed) {
+                    if read(self, &there.at(there.ty, [sides[k]; 2]), SHORT) == Some(true) {
+                        there.sides[k] = sides[k];
+                    }
+                }
+                return (computed && read(self, &there, most).is_some())
+                    .then_some(there)
+                    .or(last);
+            };
+            match read(self, &next, most) {
+                Some(true) => return Some(next),
+                Some(false) => last = Some(next.clone()),
+                None => {}
+            }
+            it = next;
+        }
     }
 
-    // Names and items.
-
-    pub(crate) fn name(&mut self, n: new::Name) -> Name {
-        *(self.names.entry(n)).or_insert_with(|| self.ts.name(&self.m.text_of(n)))
+    fn ends_at_a_metavariable(&mut self, depth: u32, it: &Pair) -> bool {
+        self.m.meter.probe();
+        if !self.differ(depth, it) {
+            return true;
+        }
+        let mut it = Pair {
+            asked: true,
+            ..it.clone()
+        };
+        loop {
+            self.in_head_form(&mut it);
+            match self.below(depth, &it) {
+                // (`first_of` has found a part that ends elsewhere)
+                Some(next) if !next.past_metas => return false,
+                Some(next) => it = next,
+                None => break,
+            }
+        }
+        // (parts differ, and each of them ends so)
+        if self
+            .below(
+                depth,
+                &Pair {
+                    past_metas: false,
+                    ..it.clone()
+                },
+            )
+            .is_some()
+        {
+            return true;
+        }
+        let open = |v: Val| {
+            let head = v.stuck().then(|| self.spine(v).head);
+            head.is_some_and(|it| matches!(self.m.view(it), View::Var(METAS..)))
+        };
+        it.sides.into_iter().any(open)
     }
 
-    pub(crate) fn level(&mut self, l: new::Level) -> LevelId {
-        *self.levels.entry(l).or_insert_with(|| {
-            let pairs = self.m.terms.level_pairs(l).map(|(p, k)| (LevelParam(p), k));
-            let (n, pairs) = (self.m.terms.level_constant(l), Vec::from_iter(pairs));
-            (self.ts).level(Level::from_summands(n, &pairs).expect("a level"))
+    /// The first that does not hold. `sure`: one does not, so the last is not asked.
+    fn first_of(&mut self, depth: u32, all: Vec<Pair>, sure: bool) -> Option<Pair> {
+        let last = all.len();
+        let differs = |(it, k): &(Pair, usize)| match it.past_metas {
+            true => !self.ends_at_a_metavariable(depth, it),
+            false => sure && *k == last || self.differ(depth, it),
+        };
+        let (it, _) = all.into_iter().zip(1..).find(differs)?;
+        Some(Pair {
+            past_metas: it.past_metas && !it.asked,
+            ..it
         })
     }
 
-    pub(crate) fn level_args(&mut self, ls: new::Levels) -> LevelArgs {
-        let all = self.m.terms.levels(ls);
-        let all = Vec::from_iter(all.iter().map(|&l| self.level(l)));
-        self.ts.level_args(&all)
+    fn bind(&mut self, depth: u32, it: &mut Pair, name: Name, ty: Val) -> Val {
+        let ty = self.m.force(ty);
+        let x = self.m.variable(depth + it.bound[0], ty).1;
+        it.in_the_cube |= x.tag() != Tag::Var;
+        self.bound.push((name, ty, it.bound[1]));
+        it.bound = [it.bound[0] + 1, self.bound.len() as u32];
+        x
     }
 
-    pub(crate) fn def(&self, d: new::DefId) -> DefId {
-        DefId(self.m.outer_id(d.0).1)
+    /// The variables that were bound on the way to it, with their types.
+    pub(crate) fn bound_on_the_way(&self, it: &Pair) -> Vec<(Name, Val)> {
+        let at = |after: u32| Some(self.bound[after.checked_sub(1)? as usize]);
+        let inside_out = std::iter::successors(at(it.bound[1]), |it| at(it.2));
+        let mut all = Vec::from_iter(inside_out.map(|it| (it.0, it.1)));
+        all.reverse();
+        all
     }
 
-    pub(crate) fn con(&self, c: new::ConId) -> ConRef {
-        let it = self.m.con_ref(c);
-        let data = DataId(self.m.outer_id(it.data.0).1);
-        ConRef { data, con: it.at }
+    fn dimensions(&mut self, depth: u32, it: &mut Pair, ext: Val) -> Run<'h> {
+        let all = (0..self.m.binds(ext)).map(|_| self.bind(depth, it, Name(0), Val::INTERVAL));
+        let all = Vec::from_iter(all);
+        self.m.run_of(&all)
     }
 
-    /// The definition that heads a spine, with what it is read under.
-    pub(crate) fn reference(&self, head: Val) -> Option<(DefId, Lenv)> {
-        match self.m.view(head) {
-            View::Call(d, lv, _) | View::Rigid(d, lv, _) => Some((self.def(d), lv)),
+    fn arguments(&mut self, it: &Pair, holder: Val, xs: Run<'h>, ys: Run<'h>) -> Vec<Pair> {
+        let one = |(k, (x, y))| Some(it.at(self.type_at(&At::Arg(holder, k))?, [x, y]));
+        (0..).zip(xs.iter().zip(ys.iter())).map_while(one).collect()
+    }
+
+    fn below(&mut self, depth: u32, it: &Pair) -> Option<Pair> {
+        let (ty, [a, b], mut under) = (it.ty, it.sides, it.clone());
+        let binder = |r: &Self, pi: Val| r.m.terms.binder(r.m.text_in(pi));
+        let over_a_proof = |r: &mut Self, pi| {
+            let dom = r.m.pi_dom(pi);
+            let dom = r.m.force(dom);
+            r.m.kind_of(dom) == Some(Kind::ProofSort)
+        };
+        match self.m.view(ty) {
+            View::Pi(..) if over_a_proof(self, ty) => None,
+            View::Pi(..) => {
+                let (name, dom) = (binder(self, ty), self.m.pi_dom(ty));
+                let x = self.bind(depth, &mut under, name, dom);
+                Some(under.at(self.m.pi_cod(ty, x), [a, b].map(|f| self.m.app(f, x))))
+            }
+            View::Ext(..) => {
+                let dims = self.dimensions(depth, &mut under, ty);
+                Some(under.at(
+                    self.m.family(ty, dims),
+                    [a, b].map(|e| self.m.ext_app(e, dims, ty)),
+                ))
+            }
+            View::Sub(of, ..) => Some(it.at(of, [a, b].map(|v| self.m.out_s(v)))),
+            View::RecTy(..) | View::Record(..) => {
+                let labels = self.m.terms.labels(self.m.labels(ty)).iter().enumerate();
+                let field = |(k, &l)| {
+                    it.at(
+                        self.m.field_type(ty, a, k),
+                        [a, b].map(|v| self.m.proj(v, l)),
+                    )
+                };
+                let fields = labels.map(field).collect();
+                self.first_of(depth, fields, true)
+            }
+            View::Type(_) => Some(it.at(Val::NONE, [a, b])),
+            _ if a.stuck() && b.stuck() => {
+                let [x, y] = [a, b].map(|v| self.spine(v));
+                self.between_spines(depth, it, &x, &y)
+            }
+            View::Data(..) => self.between_constructors(depth, it.clone()),
+            View::Nothing => match (self.m.view(a), self.m.view(b)) {
+                (View::Pi(..), View::Pi(..)) => {
+                    let doms = it.at(ty, [a, b].map(|pi| self.m.pi_dom(pi)));
+                    if self.differ(depth, &doms) {
+                        return Some(doms);
+                    }
+                    (!over_a_proof(self, a)).then_some(())?;
+                    let x = self.bind(depth, &mut under, binder(self, a), doms.sides[0]);
+                    Some(under.at(ty, [a, b].map(|pi| self.m.pi_cod(pi, x))))
+                }
+                (View::Ext(n, ..), View::Ext(k, ..)) if n == k => {
+                    let dims = self.dimensions(depth, &mut under, a);
+                    let mut all = vec![under.at(ty, [a, b].map(|it| self.m.family(it, dims)))];
+                    for (k, end) in (0..dims.len()).flat_map(|k| [(k, Val::ZERO), (k, Val::ONE)]) {
+                        let mut there = dims.to_vec();
+                        there[k] = end;
+                        let there = self.m.run_of(&there);
+                        if let [Some(u), Some(w)] = [a, b].map(|it| self.m.on_a_face(it, there)) {
+                            all.push(under.at(self.m.family(a, there), [u, w]));
+                        }
+                    }
+                    self.first_of(depth, all, false)
+                }
+                (View::Sub(x, ..), View::Sub(y, ..)) => {
+                    self.first_of(depth, vec![it.at(ty, [x, y])], false)
+                }
+                (View::RecTy(ours, _), View::RecTy(theirs, _)) => {
+                    let [ours, theirs] = [ours, theirs].map(|it| self.m.terms.labels(it));
+                    let mut earlier = Vec::new();
+                    for k in (0..ours.len())
+                        .take_while(|&k| ours.len() == theirs.len() && ours[k] == theirs[k])
+                    {
+                        let types =
+                            [a, b].map(|it| self.m.entry_type(it, FIELDS, k, |_, j| earlier[j]));
+                        if self.differ(depth, &under.at(ty, types)) {
+                            return Some(under.at(ty, types));
+                        }
+                        earlier.push(self.bind(depth, &mut under, ours[k], types[0]));
+                    }
+                    None
+                }
+                (View::Data(d, s, _, xs), View::Data(e, t, _, ys)) if (d, s) == (e, t) => {
+                    let all = self.arguments(it, a, xs, ys);
+                    self.first_of(depth, all, false)
+                }
+                (View::Record(d, _, xs), View::Record(e, _, ys)) if d == e => {
+                    let all = self.arguments(it, a, xs, ys);
+                    self.first_of(depth, all, false)
+                }
+                _ => None,
+            },
             _ => None,
         }
     }
 
-    pub(crate) fn quote_def_ref(&mut self, d: DefId, lv: Lenv) -> TmId {
-        let ls = self.level_args(lv.levels());
-        self.ts.add(Tm::Def(d, ls))
-    }
-
-    /// The head of a declared constant, and its arguments.
-    pub(crate) fn constant(&mut self, v: Val) -> (TmId, Run<'h>) {
-        let (id, parts) = (self.m.aux(v), self.m.parts(v));
-        let ls = self.level_args(Lenv::of(parts.get(0)).levels());
-        let sort = |r: &Self| SortRef {
-            data: DataId(r.m.outer_id(id).1),
-            sort: parts.get(1).as_nat().expect("a sort") as u32,
-        };
-        let (head, front) = match self.m.kind(v) {
-            Kind::Data | Kind::DataPart => (Tm::DataTy(sort(self), ls), 2),
-            Kind::ElimPart => (Tm::Elim(sort(self), ls), 2),
-            Kind::Record | Kind::RecordPart => {
-                (Tm::RecordTy(RecordId(self.m.outer_id(id).1), ls), 1)
-            }
-            _ => (Tm::PathCon(self.con(new::ConId(id)), ls), 1),
-        };
-        (self.ts.add(head), parts.from(front))
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a value holds the literal, so its extension is enabled"
-    )]
-    pub(crate) fn literal(&mut self, v: Val) -> TmId {
-        let (of, bytes) = self.payload(v);
-        let ext = self.g.natives().registry().get(of).expect("enabled").0;
-        self.ts.add(Tm::Lit(self.ts.lit(Lit { ext, bytes }).0))
-    }
-
-    /// A literal's extension, and its bytes in the extension's own form.
-    pub(crate) fn payload(&mut self, v: Val) -> (&'static str, Arc<[u8]>) {
-        let (of, bytes) = match self.m.view(v) {
-            View::Char(c) => (
-                "char",
-                char::from_u32(c).expect("a character").to_string().into(),
-            ),
-            View::Str => ("string", self.m.as_text(v).into_bytes()),
-            View::Nat(0) => ("nat", Vec::new()),
-            _ => ("nat", self.m.as_wide(v).to_bytes_le()),
-        };
-        self.m.meter.tick(bytes.len() as u64 / 8);
-        (of, bytes.into())
-    }
-
-    /// The head form of a closed value; of a sort that has literals, the literal, however it was made. `None`: a constructor of such a sort over something stuck.
-    pub(crate) fn datum(&mut self, v: Val) -> Option<Val> {
-        let v = self.m.force(v);
-        let View::Con(c, _) = self.m.view(v) else {
-            return Some(v);
-        };
-        let of = Some(self.m.con_place(c).0);
-        let mut all = [Extension::Nat, Extension::Char, Extension::String].into_iter();
-        match all.find(|&x| self.m.literal_sort(x) == of) {
-            Some(x) => self.m.literal(x, v),
-            None => Some(v),
-        }
-    }
-
-    /// The constructor at fields that have been read; of a sort that has literals, the literal, if they are.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a binding is made with its data type, which the value holds"
-    )]
-    pub(crate) fn constructor_at(&mut self, con: ConRef, fields: &[TmId]) -> TmId {
-        let (ts, natives) = (self.ts, self.g.native_bindings());
-        let mut folded = || {
-            let ext = natives.ext_of_data(con.data)?;
-            let scalar = natives.scalar(ext)?;
-            let kinds = scalar.shape().get(con.con as usize)?;
-            let payload = |(&t, _): (&TmId, _)| match ts.get(t) {
-                Tm::Lit(l) => Some(ts.get_lit(l).bytes),
-                _ => None,
+    /// A recursive field that is a constructor on both sides is no judgment of its own.
+    fn between_constructors(&mut self, depth: u32, mut it: Pair) -> Option<Pair> {
+        loop {
+            self.step();
+            let [a, b] = it.sides;
+            (!(Machine::is_literal(a) && Machine::is_literal(b))).then_some(())?;
+            let ((c, xs), (d, ys)) = self.m.as_con(a).zip(self.m.as_con(b))?;
+            let its =
+                matches!(self.m.view(it.ty), View::Data(of, ..) if of == self.m.con_ref(c).data);
+            (c == d && its).then_some(())?;
+            let (at, ty, info) = (self.m.con_ref(c).at, it.ty, self.m.con_of(c).3);
+            let field = |k| {
+                it.at(
+                    self.m.entry_type(ty, at, k, |_, j| xs.get(j)),
+                    [xs.get(k), ys.get(k)],
+                )
             };
-            let given = fields.iter().zip(*kinds).filter(|it| *it.1 != Field::Proof);
-            let given = given.map(payload).collect::<Option<Vec<_>>>()?;
-            // (what a proof field states: the number is a character's)
-            if kinds.contains(&Field::Proof) {
-                let n = given[0]
+            let fields = Vec::from_iter((0..xs.len()).map(field));
+            let next = self.first_of(depth, fields, true)?;
+            if it.asked {
+                return Some(next);
+            }
+            let k = (xs.iter().zip(ys.iter())).position(|(x, y)| [x, y] == next.sides)?;
+            let sides = next.sides.map(|v| self.force(v).v);
+            let plain = info.recs[k].as_ref().is_some_and(|it| it.doms == 0);
+            if !plain
+                || !sides
                     .iter()
-                    .rfold(0u64, |n, b| n.saturating_mul(256) | u64::from(*b));
-                char::from_u32(u32::try_from(n).ok()?)?;
+                    .all(|v| matches!(v.tag(), Tag::Con | Tag::Con0))
+            {
+                return Some(next);
             }
-            let given = Vec::from_iter(given.iter().map(|it| &**it));
-            let bytes = scalar.construct(con.con, &given);
-            self.m.holds_beside(bytes.len());
-            let bytes = bytes.into();
-            Some(Tm::Lit(ts.lit(Lit { ext, bytes }).0))
+            it = next.at(self.m.force(next.ty), sides);
+        }
+    }
+
+    fn between_spines(&mut self, depth: u32, it: &Pair, x: &Spine, y: &Spine) -> Option<Pair> {
+        let one_head = match (self.m.view(x.head), self.m.view(y.head)) {
+            (View::Var(k), View::Var(l)) => k == l,
+            (View::Rigid(d, lv, _), View::Rigid(e, lw, _)) => d == e && lv.levels() == lw.levels(),
+            _ => false,
         };
-        ts.add(folded().unwrap_or_else(|| Tm::Con(con, ts.args(fields))))
-    }
-
-    // Head forms and spines.
-
-    /// Up to a folded reference under arguments, fields, dimensions and eliminators.
-    pub(crate) fn force(&mut self, mut v: Val) -> Whnf {
-        // the frames that wait for what is below them, or with `true` for what has come of that
-        let mut above = Vec::new();
-        loop {
-            v = self.m.open(v);
-            if v.waits() && v.tag() != Tag::Call {
-                let below = self.is_a_frame(v).then(|| self.m.open(self.m.part(v, 0)));
-                match (below.filter(|it| it.waits()), self.came_to.get(&v)) {
-                    (Some(_), Some(&known)) => v = known,
-                    (Some(below), None) => {
-                        above.push((v, false));
-                        v = below;
-                        continue;
-                    }
-                    (None, _) => {
-                        v = self.m.step(v);
-                        continue;
-                    }
+        (one_head && x.frames.len() == y.frames.len()).then_some(())?;
+        for (k, both) in x.frames.iter().zip(&y.frames).enumerate() {
+            let all = match both {
+                (&Frame::App(u), &Frame::App(w)) => vec![it.at(self.type_at(&x.at(k))?, [u, w])],
+                (&Frame::Elim(e), &Frame::Elim(f)) => {
+                    let [e, f] = [e, f].map(|it| self.eliminator(it));
+                    let [xs, ys] = [e, f].map(|it| self.m.parts(it).from(2));
+                    self.arguments(it, e, xs, ys)
                 }
-            }
-            while let Some((frame, done)) = above.pop() {
-                if done {
-                    self.came_to.insert(frame, v);
-                } else if v == self.m.open(self.m.part(frame, 0)) {
-                    v = frame;
-                } else {
-                    let on = v;
-                    above.push((frame, true));
-                    v = self.m.replay(frame, on);
-                    if !(on.waits() && self.is_a_frame(v) && self.m.part(v, 0) == on) {
-                        break;
-                    }
+                (Frame::Proj(f), Frame::Proj(g)) if f == g => continue,
+                (&Frame::ExtApp(e), &Frame::ExtApp(f))
+                    if self.m.parts(e).from(1).same(self.m.parts(f).from(1)) =>
+                {
+                    continue;
                 }
-            }
-            if above.is_empty() {
-                let mut head = v;
-                while self.is_a_frame(head) {
-                    head = self.m.open(self.m.part(head, 0));
-                }
-                let glued = matches!(
-                    self.m.kind_of(head),
-                    Some(Kind::Call | Kind::Op | Kind::Rigid)
-                );
-                return Whnf { v, glued };
-            }
-        }
-    }
-
-    pub(crate) fn force_full(&mut self, v: Val) -> Whnf {
-        let v = self.head_form(v);
-        Whnf { v, glued: false }
-    }
-
-    /// What a glued form unfolds to; a reference that has no body here, to itself. One to a sealed constant is looked through with the call that it equals.
-    #[expect(
-        clippy::disallowed_methods,
-        clippy::disallowed_fields,
-        reason = "the machine notes what it opens"
-    )]
-    pub(crate) fn unfolding(&mut self, w: Whnf) -> Whnf {
-        self.m.meter.probe();
-        let head = self.m.principal_of(w.v);
-        let (mut v, mut now) = (w.v, head);
-        while v.waits() && now == head {
-            v = self.m.step(v);
-            now = self.m.principal_of(v);
-        }
-        let new = self.force(v);
-        let [d, e] = [head, self.m.principal_of(new.v)].map(|it| self.reference(it).map(|it| it.0));
-        // (an operation that does not compute, or a body that never came)
-        if d == e && !new.v.waits() {
-            return Whnf {
-                glued: false,
-                ..new
+                _ => return None,
             };
-        }
-        let holder = d
-            .and_then(|d| self.g.def(d))
-            .and_then(|it| match self.ts.get(it.ty) {
-                Tm::SubTy(_, _, u) if it.body == DefBody::Sealed => Some(head_of(self.ts, u)),
-                _ => None,
-            });
-        match holder.map(|it| self.ts.get(it)) {
-            Some(Tm::Def(it, _)) if new.glued && e == Some(it) => self.unfolding(new),
-            _ => new,
-        }
-    }
-
-    fn is_a_frame(&self, v: Val) -> bool {
-        v.neutral()
-            && matches!(
-                self.m.kind(v),
-                Kind::App | Kind::Proj | Kind::ExtApp | Kind::Elim
-            )
-    }
-
-    pub(crate) fn spine(&mut self, mut v: Val) -> Spine {
-        let (mut frames, mut holders) = (Vec::new(), Vec::new());
-        loop {
-            let (args, last) = match self.m.view(v) {
-                View::App(_, args) => (args, None),
-                View::Call(.., args) | View::Rigid(.., args) => (args, None),
-                View::Proj(_, label) => (Run::EMPTY, Some(Frame::Proj(label))),
-                View::ExtApp(..) => (Run::EMPTY, Some(Frame::ExtApp(v))),
-                View::Elim(..) => (Run::EMPTY, Some(Frame::Elim(v))),
-                _ => (Run::EMPTY, None),
-            };
-            frames.extend(args.iter().rev().map(Frame::App).chain(last));
-            holders.extend(
-                (0..args.len() as u32)
-                    .rev()
-                    .chain(last.map(|_| 0))
-                    .map(|k| (v, k)),
-            );
-            if !self.is_a_frame(v) {
-                frames.reverse();
-                holders.reverse();
-                self.m.meter.tick(frames.len() as u64 / 8);
-                return Spine {
-                    head: v,
-                    frames,
-                    holders,
-                };
+            if let found @ Some(_) = self.first_of(depth, all, false) {
+                return found;
             }
-            v = self.m.open(self.m.part(v, 0));
         }
+        None
     }
 
-    /// The value without its frames from number `n` on, which it has.
-    pub(crate) fn upto(&mut self, s: &Spine, n: usize) -> Val {
-        let (holder, k) = s.holders[n];
-        let parts = self.m.parts(holder);
-        match self.m.view(holder) {
-            View::Call(d, lv, args) | View::Rigid(d, lv, args) => {
-                self.m.call(d, lv, args.to(k as usize))
+    /// The judgment at which two types differ, as it is shown, and the two sides at which they part; whether it is the outermost pair of eliminations that wait, with the refusal beneath them; and whether nothing on the way is
+    /// stuck but on a variable, and its sides on nothing. Two types of paths are asked of their ends, of a `refl` the second end first. `natives`: the native operations.
+    pub(crate) fn refused_at(
+        &mut self,
+        depth: u32,
+        types: [Val; 2],
+        natives: &[DefId],
+    ) -> Option<(Pair, [Val; 2], [bool; 2])> {
+        let mut way = self.way_at_an_end(depth, types).unwrap_or_default();
+        if way.is_empty() {
+            way = self.way_to_the_refusal(depth, Pair::new(Val::NONE, types));
+        }
+        let wait = |it: &Pair| it.sides.iter().all(|&v| self.waits_to_eliminate(v));
+        let waits = way.iter().position(wait);
+        way.truncate(waits.map_or(way.len(), |at| at + 1));
+        let parted = way.last()?.sides;
+        let around = |r: &mut Self| r.arithmetic_around(depth, natives, &way);
+        if let Some(at) = self.within(64 * SHORT as u64, around).flatten() {
+            return Some((way.swap_remove(at), parted, [false; 2]));
+        }
+        if waits.is_some() {
+            return Some((way.pop()?, parted, [true, false]));
+        }
+        let mut all = way.iter().flat_map(|it| [it.ty, it.sides[0], it.sides[1]]);
+        let may_open = all.any(|v| v.stuck() && self.spine(v).head.tag() != Tag::Var);
+        let last = way.pop()?;
+        let for_good = !may_open && !last.sides.iter().any(|&v| self.m.force(v).stuck());
+        Some((last, parted, [false, for_good]))
+    }
+
+    /// Of the calls of native operations right around the last judgment, the outermost pair that differs in more than one argument. It is told whole:
+    /// `a + b + 0` against `a + b` is no matter of `a + b` against `a`.
+    fn arithmetic_around(&mut self, depth: u32, natives: &[DefId], way: &[Pair]) -> Option<usize> {
+        let mut found = None;
+        for (at, it) in way.iter().enumerate().rev().skip(1) {
+            if !it.sides.iter().all(|v| v.stuck()) {
+                break;
             }
-            _ if k == 0 => self.m.open(parts.get(0)),
-            _ => self
-                .m
-                .apps(parts.get(0), parts.from(1).to(k as usize).iter()),
+            let [x, y] = it.sides.map(|v| self.spine(v));
+            let heads = [&x, &y].map(|it| self.rigid(it.head));
+            if !matches!(heads[0], Some((d, true)) if heads[0] == heads[1] && natives.contains(&d))
+            {
+                break;
+            }
+            let mut apart = 0;
+            for (k, both) in x.frames.iter().zip(&y.frames).enumerate() {
+                if let (&Frame::App(u), &Frame::App(w)) = both {
+                    let ty = self.type_at(&x.at(k))?;
+                    apart += self.differ(depth, &it.at(ty, [u, w])) as u32;
+                }
+            }
+            found = (apart > 1).then_some(at).or(found);
         }
+        found
     }
 
-    /// The type of `whole`, whose spine is `s`, without its frames from number `n` on.
-    pub(crate) fn stuck_type_under(&mut self, whole: Val, s: &Spine, n: usize) -> Option<Val> {
-        self.step();
-        let v = if n < s.frames.len() {
-            self.upto(s, n)
-        } else {
-            whole
+    fn way_at_an_end(&mut self, depth: u32, types: [Val; 2]) -> Option<Vec<Pair>> {
+        let types = types.map(|it| self.m.force(it));
+        (types
+            .iter()
+            .all(|&it| matches!(self.m.view(it), View::Ext(1, ..))))
+        .then_some(())?;
+        let mut at = |end| {
+            let end = self.m.run_of(&[end]);
+            let [a, b] = types.map(|it| self.m.on_a_face(it, end));
+            Some((end, [a?, b?]))
         };
-        self.m.type_of(v).some()
-    }
-
-    /// Two eliminators with the same cases.
-    pub(crate) fn same_eliminator(&self, a: Val, b: Val) -> bool {
-        self.m.aux(a) == self.m.aux(b) && self.m.parts(a).from(1).same(self.m.parts(b).from(1))
-    }
-
-    /// The eliminator of the frame, at all but what it eliminates.
-    pub(crate) fn eliminator(&mut self, frame: Val) -> Val {
-        let (sort, parts) = (self.m.aux(frame), self.m.parts(frame));
-        let part = self.m.elim_part(parts.get(1), Some(sort));
-        self.m.apps(part, parts.from(2).iter())
-    }
-
-    pub(crate) fn former(&mut self, at: &At<'_>, kinds: &[Kind]) -> Option<Val> {
-        let ty = self.type_at(at)?;
-        let ty = self.m.force(ty);
-        kinds.contains(&self.m.kind_of(ty)?).then_some(ty)
-    }
-
-    pub(crate) fn type_at(&mut self, at: &At<'_>) -> Option<Val> {
-        if let At::Unknown = at {
-            return None;
+        let mut ends = [at(Val::ZERO)?, at(Val::ONE)?];
+        if ends[0].1[0] == ends[1].1[0] {
+            ends.reverse();
         }
-        self.step();
-        match *at {
-            At::Unknown => None,
-            At::Type(ty) => ty.some(),
-            At::Cod(pi, x) => Some(self.m.pi_cod(pi, x)),
-            At::Applied(round, x) => {
-                let pi = self.former(round, &[Kind::Pi])?;
-                Some(self.m.pi_cod(pi, x))
-            }
-            // (an extension type takes as many of the layers' dimensions as it binds, and its family the rest)
-            At::Layer(..) => {
-                let (mut dims, mut round) = (Vec::new(), at);
-                loop {
-                    round = match *round {
-                        At::Layer(further, i) => {
-                            dims.push(i);
-                            further
-                        }
-                        _ => break,
-                    }
-                }
-                dims.reverse();
-                let (mut ty, mut left) = (self.type_at(round)?, self.m.run_of(&dims));
-                while !left.is_empty() {
-                    let ext = self.former(&At::Type(ty), &[Kind::Ext])?;
-                    let n = Some(self.m.binds(ext)).filter(|n| *n <= left.len())?;
-                    (ty, left) = (self.m.family(ext, left.to(n)), left.from(n));
-                }
-                Some(ty)
-            }
-            At::Base(round) => {
-                let sub = self.former(round, &[Kind::Sub])?;
-                Some(self.m.part(sub, 0))
-            }
-            At::Part(round, whole, k) => {
-                let ty = self.former(round, &[Kind::RecTy, Kind::Record, Kind::Data])?;
-                let which = match (self.m.view(whole), self.m.view(ty)) {
-                    (View::Con(c, _), View::Data(of, ..)) if self.m.con_ref(c).data == of => {
-                        self.m.con_ref(c).at
-                    }
-                    (View::Rec(labels, _), View::RecTy(..) | View::Record(..))
-                        if labels == self.m.labels(ty) =>
-                    {
-                        new::FIELDS
-                    }
-                    _ => return None,
-                };
-                let parts = self.m.parts(whole);
-                (self.m.tele(ty, which).len() == parts.len()).then_some(())?;
-                Some(self.m.entry_type(ty, which, k, |_, j| parts.get(j)))
-            }
-            At::Arg(holder, k) => {
-                let (ty, args) = self.m.function(holder);
-                self.m.along(ty, args.to(k as usize), true).some()
-            }
-            At::Under(round, s) => {
-                let ty = self.type_at(round)?;
-                Some(self.m.subst(ty, s))
-            }
-        }
+        ends.into_iter().find_map(|(end, sides)| {
+            let [found, ty] = types.map(|it| self.m.family(it, end));
+            self.m.conv_ty(depth as usize, found, ty).then_some(())?;
+            Some(self.way_to_the_refusal(depth, Pair::new(ty, sides))).filter(|it| !it.is_empty())
+        })
     }
-}
 
-fn head_of(ts: &Terms, mut t: TmId) -> TmId {
-    while let Tm::App(f, _) = ts.get(t) {
-        t = f;
+    /// The axioms and sealed constants that head the sides on the way.
+    pub(crate) fn assumed_where_they_differ(&mut self, depth: u32, first: Pair) -> Vec<DefId> {
+        let way = self.way_to_the_refusal(depth, first.clone());
+        let head = |v| {
+            let v = Some(self.m.force(v)).filter(|v| v.stuck())?;
+            let head = self.spine(v).head;
+            self.rigid(head).map(|it| it.0)
+        };
+        [first]
+            .iter()
+            .chain(&way)
+            .flat_map(|it| it.sides)
+            .filter_map(head)
+            .collect()
     }
-    t
 }

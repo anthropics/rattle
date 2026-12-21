@@ -1,113 +1,96 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sorting a few small items by a fixed list of exchanges, so that nothing branches on how they compare.
+//! The ways to say how items compare.
 
-use super::Order;
-use super::merge::either;
-use crate::slot::{Slot, with_slots};
+use crate::cell::Seen;
+use crate::cmp::Ordering;
+use crate::lang::rust::LooseOrd;
+use crate::marker::PhantomData;
 
-pub(super) const MAX_NETWORK_LEN: usize = 16;
+pub trait Order<level l, T> logic l {
+    /// Its answers will agree with this order, if that is total.
+    ghost goes_by: { Self → (T → T → specs.cmp.Ordering) → Type l };
+    /// The items that it can be asked about.
+    ghost serving: { specs.sorting.Serving {l} Self T } = { specs.sorting.any_items };
 
-/// Each exchange moves both of its items, which pays only if they fit in a register.
-pub(super) const MAX_NETWORK_SIZE: usize = 8;
-
-/// Where the exchanges for each length start.
-const STARTS: &[u16; 18] = &[0, 0, 0, 1, 4, 9, 18, 30, 46, 65, 91, 122, 159, 200, 248, 301, 360, 423];
-
-/// Merge exchange, for each length from 2 on. An exchange's two digits are its places.
-const EXCHANGES: &[u8; 423] = &[
-    0x01, // 2
-    0x02, 0x01, 0x12, // 3
-    0x02, 0x13, 0x01, 0x23, 0x12, // 4
-    0x04, 0x02, 0x13, 0x24, 0x01, 0x23, 0x14, 0x12, 0x34, // 5
-    0x04, 0x15, 0x02, 0x13, 0x24, 0x35, 0x01, 0x23, 0x45, 0x14, 0x12, 0x34, // 6
-    0x04, 0x15, 0x26, 0x02, 0x13, 0x46, 0x24, 0x35, 0x01, 0x23, 0x45, 0x14, 0x36, 0x12, 0x34, 0x56, // 7
-    0x04, 0x15, 0x26, 0x37, 0x02, 0x13, 0x46, 0x57, 0x24, 0x35, 0x01, 0x23, 0x45, 0x67, 0x14, 0x36, // 8
-    0x12, 0x34, 0x56,
-    0x08, 0x04, 0x15, 0x26, 0x37, 0x48, 0x02, 0x13, 0x46, 0x57, 0x28, 0x24, 0x35, 0x68, 0x01, 0x23, // 9
-    0x45, 0x67, 0x18, 0x14, 0x36, 0x58, 0x12, 0x34, 0x56, 0x78,
-    0x08, 0x19, 0x04, 0x15, 0x26, 0x37, 0x48, 0x59, 0x02, 0x13, 0x46, 0x57, 0x28, 0x39, 0x24, 0x35, // 10
-    0x68, 0x79, 0x01, 0x23, 0x45, 0x67, 0x89, 0x18, 0x14, 0x36, 0x58, 0x12, 0x34, 0x56, 0x78,
-    0x08, 0x19, 0x2a, 0x04, 0x15, 0x26, 0x37, 0x48, 0x59, 0x6a, 0x02, 0x13, 0x46, 0x57, 0x8a, 0x28, // 11
-    0x39, 0x24, 0x35, 0x68, 0x79, 0x01, 0x23, 0x45, 0x67, 0x89, 0x18, 0x3a, 0x14, 0x36, 0x58, 0x7a,
-    0x12, 0x34, 0x56, 0x78, 0x9a,
-    0x08, 0x19, 0x2a, 0x3b, 0x04, 0x15, 0x26, 0x37, 0x48, 0x59, 0x6a, 0x7b, 0x02, 0x13, 0x46, 0x57, // 12
-    0x8a, 0x9b, 0x28, 0x39, 0x24, 0x35, 0x68, 0x79, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0x18, 0x3a,
-    0x14, 0x36, 0x58, 0x7a, 0x12, 0x34, 0x56, 0x78, 0x9a,
-    0x08, 0x19, 0x2a, 0x3b, 0x4c, 0x04, 0x15, 0x26, 0x37, 0x8c, 0x48, 0x59, 0x6a, 0x7b, 0x02, 0x13, // 13
-    0x46, 0x57, 0x8a, 0x9b, 0x28, 0x39, 0x6c, 0x24, 0x35, 0x68, 0x79, 0xac, 0x01, 0x23, 0x45, 0x67,
-    0x89, 0xab, 0x18, 0x3a, 0x5c, 0x14, 0x36, 0x58, 0x7a, 0x9c, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc,
-    0x08, 0x19, 0x2a, 0x3b, 0x4c, 0x5d, 0x04, 0x15, 0x26, 0x37, 0x8c, 0x9d, 0x48, 0x59, 0x6a, 0x7b, // 14
-    0x02, 0x13, 0x46, 0x57, 0x8a, 0x9b, 0x28, 0x39, 0x6c, 0x7d, 0x24, 0x35, 0x68, 0x79, 0xac, 0xbd,
-    0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0x18, 0x3a, 0x5c, 0x14, 0x36, 0x58, 0x7a, 0x9c, 0x12,
-    0x34, 0x56, 0x78, 0x9a, 0xbc,
-    0x08, 0x19, 0x2a, 0x3b, 0x4c, 0x5d, 0x6e, 0x04, 0x15, 0x26, 0x37, 0x8c, 0x9d, 0xae, 0x48, 0x59, // 15
-    0x6a, 0x7b, 0x02, 0x13, 0x46, 0x57, 0x8a, 0x9b, 0xce, 0x28, 0x39, 0x6c, 0x7d, 0x24, 0x35, 0x68,
-    0x79, 0xac, 0xbd, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0x18, 0x3a, 0x5c, 0x7e, 0x14, 0x36,
-    0x58, 0x7a, 0x9c, 0xbe, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde,
-    0x08, 0x19, 0x2a, 0x3b, 0x4c, 0x5d, 0x6e, 0x7f, 0x04, 0x15, 0x26, 0x37, 0x8c, 0x9d, 0xae, 0xbf, // 16
-    0x48, 0x59, 0x6a, 0x7b, 0x02, 0x13, 0x46, 0x57, 0x8a, 0x9b, 0xce, 0xdf, 0x28, 0x39, 0x6c, 0x7d,
-    0x24, 0x35, 0x68, 0x79, 0xac, 0xbd, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x18, 0x3a,
-    0x5c, 0x7e, 0x14, 0x36, 0x58, 0x7a, 0x9c, 0xbe, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde,
-];
-
-pub(super) fn sort_by_network<T, O: Order<T>>(items: &mut [T], order: &mut O)
-    requires { length items.old ≤ 16 }
-    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
-    ensures {
-        specs.sorting.Under O-Order.goes_by order λ cmp.
-          specs.sorting.Arranges specs.sorting.always_less cmp items.old items.new
-    }
-    ensures stays { specs.sorting.Stays O-Order.serving order }
-{
-    let work = move |slots: &mut [Slot<T>]|
-        requires full { specs.sorting.IsFilled slots.old }
-        requires fits { length slots.old ≤ 16 }
-        requires serves { specs.sorting.Serves O-Order.serving order.old (specs.slot.contents slots.old) }
-        ensures full { specs.sorting.IsFilled slots.new }
-        ensures sorts {
-            specs.sorting.Under O-Order.goes_by order λ cmp.
-              specs.sorting.Arranges specs.sorting.always_less cmp (specs.slot.contents slots.old)
-                (specs.slot.contents slots.new)
-        }
-        ensures stays { specs.sorting.Stays O-Order.serving order }
-    {
-        let order = order;
-        let (len, exchanges) = (slots.len(), EXCHANGES);
-        let (mut index, end) = (STARTS[len] as usize, STARTS[len + 1] as usize);
-        while index < end {
-            let places = exchanges[index] as usize;
-            let (low, high) = (places / 16, places % 16);
-
-            // Both are read whole first, so that no field's load waits for a branch.
-            let (one, other) = (slots[low].take(), slots[high].take());
-            let falls = order.is_less(&other, &one);
-            slots[low].put(one);
-            slots[high].put(other);
-            exchange_if(falls, slots, low, high);
-            index += 1;
-        }
-    };
-    with_slots(items, work);
+    fn is_less(&mut self, left: &T, right: &T) -> bool
+        requires { specs.sorting.Serves serving self.old [ left.now, right.now ] }
+        ensures { specs.sorting.Under goes_by self λ cmp. specs.sorting.Answers cmp left.now right.now result }
+        ensures stays { specs.sorting.Stays serving self };
 }
 
-#[inline]
-fn exchange_if<T>(swaps: bool, slots: &mut [Slot<T>], low: usize, high: usize)
-    requires apart { low < high }
-    requires full { specs.slot.IsFullAt slots.old low × specs.slot.IsFullAt slots.old high }
-    ensures {
-        (x y : T) → specs.slot.get_elem? slots.old low ≡ Some (Some x)
-        → specs.slot.get_elem? slots.old high ≡ Some (Some y)
-        → slots.new
-          ≡ specs.slot.set (specs.slot.set slots.old low (Some (specs.sorting.cond swaps y x))) high
-              (Some (specs.sorting.cond swaps x y))
+#[derive(Drop)]
+pub struct ByOrd;
+
+impl<level l, T: Ord> Order<l, T> for ByOrd {
+    ghost goes_by = { λ _ cmp. Lift {0, l} ((x y : T) → T-Ord.cmp x y ≡ cmp x y) };
+
+    #[inline]
+    fn is_less(&mut self, left: &T, right: &T) -> bool {
+        left < right
     }
-{
-    let (front, back) = slots.split_at_mut(high);
-    let (one, other) = (&mut front[low], &mut back[0]);
-    let first = either(swaps, other, one).take();
-    let second = either(swaps, one, other).take();
-    one.put(first);
-    other.put(second);
+}
+
+/// By an order that has no laws, so a sort promises only a permutation.
+#[derive(Drop)]
+pub struct ByLooseOrd;
+
+impl<level l, T: LooseOrd> Order<l, T> for ByLooseOrd {
+    ghost goes_by = { λ _ _. Lift {0, l} ⊥ };
+
+    #[inline]
+    fn is_less(&mut self, left: &T, right: &T) -> bool {
+        T::lt(left, right)
+    }
+}
+
+/// What a slice held when a sort began, for contracts.
+type Items<'a, T> = Seen<&'a mut [T]>;
+
+pub struct By<'a, T, F>(pub F, pub Items<'a, T>);
+
+impl<'a, T, F: Drop> Drop for By<'a, T, F> {
+    fn drop(&mut self);
+}
+
+impl<'a, T, F: FnMut(&T, &T) -> Ordering> Order<T> for By<'a, T, F> {
+    ghost goes_by = { λ it. specs.sort.GoesBy F-FnMut.post it.field-0 };
+    ghost serving = {
+        record {
+          is_ready = λ it. specs.sorting.TakesPairs F-FnMut.pre F-FnMut.post it.field-0 it.field-1.1.old;
+          items = λ it. Some it.field-1.1.old;
+        }
+    };
+
+    #[inline]
+    fn is_less(&mut self, left: &T, right: &T) -> bool {
+        (self.0)(left, right).is_lt()
+    }
+}
+
+pub struct ByKey<'a, T, F, K>(pub F, pub Items<'a, T>, pub PhantomData<K>);
+
+impl<'a, T, F: Drop, K> Drop for ByKey<'a, T, F, K> {
+    fn drop(&mut self);
+}
+
+impl<'a, T, K: Ord + Drop, F: FnMut(&T) -> K> Order<T> for ByKey<'a, T, F, K> {
+    ghost goes_by = {
+        λ it cmp. (part : T → K)
+          × specs.search.Computes F-FnMut.post it.field-0 part
+          × ((x y : T) → K-Ord.cmp (part x) (part y) ≡ cmp x y)
+    };
+    ghost serving = {
+        record {
+          is_ready = λ it. specs.sorting.TakesEach F-FnMut.pre F-FnMut.post it.field-0 it.field-1.1.old;
+          items = λ it. Some it.field-1.1.old;
+        }
+    };
+
+    #[inline]
+    fn is_less(&mut self, left: &T, right: &T) -> bool {
+        let (left, right) = ((self.0)(left), (self.0)(right));
+        K::lt(&left, &right)
+    }
 }

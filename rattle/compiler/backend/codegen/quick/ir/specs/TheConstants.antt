@@ -1,33 +1,108 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.flat_ir.types use
-    ABOVE, ABOVE_OR_EQUAL, ADD, AND, ATOMIC_LOAD, ATOMIC_STORE, A_WITH_C, BELOW, BELOW_OR_EQUAL,
-    BY_DESCRIPTOR, BY_POINTER, B_WITH_C, CMP, COMPARE_SWAP, C_WITH_A, C_WITH_B, C_WITH_D, DOWN,
-    EQUAL, FETCH_ADD, FIRST_IS_WORD, SECOND_IS_WORD, WEAVE_FOURS, WEAVE_HIGH, WEAVE_LOW, WOVEN,
-    FLOAT, FOR_GOOD, GREATER, GREATER_OR_EQUAL, IN_TABLE, LANE_ADD, LANE_ADD_CLAMPED,
-    LANE_ADD_CLAMPED_SIGNED, LANE_ALIGN, LANE_ALL_LEFT, LANE_ALL_RIGHT, LANE_ALL_RIGHT_SIGNED,
-    LANE_AND, LANE_AND_NOT, LANE_DISTANCES, LANE_DOUBLES_TO_INTS, LANE_DOUBLES_TO_SINGLES,
-    LANE_EACH_LEFT, LANE_EACH_RIGHT, LANE_EACH_RIGHT_SIGNED, LANE_EQUAL, LANE_EXTEND,
-    LANE_FLOAT_ADD, LANE_FLOAT_DIVIDE, LANE_FLOAT_DOWN, LANE_FLOAT_EQUAL, LANE_FLOAT_LESS,
-    LANE_FLOAT_LESS_OR_EQUAL, LANE_FLOAT_MAX, LANE_FLOAT_MIN, LANE_FLOAT_MULTIPLY,
-    LANE_FLOAT_NOT_EQUAL, LANE_FLOAT_ROOT, LANE_FLOAT_SUB, LANE_FLOAT_TO_ZERO, LANE_FLOAT_UP,
-    LANE_GREATER, LANE_INTS_TO_DOUBLES, LANE_INTS_TO_SINGLES, LANE_MAGNITUDE, LANE_MAX,
-    LANE_MAX_SIGNED, LANE_MIN, LANE_MIN_SIGNED, LANE_MULTIPLY, LANE_MULTIPLY_HIGH,
-    LANE_MULTIPLY_HIGH_SIGNED, LANE_MULTIPLY_LONG, LANE_MULTIPLY_LONG_SIGNED, LANE_OR,
-    LANE_PACK_DOUBLES, LANE_PACK_DOUBLES_SIGNED, LANE_PACK_WORDS, LANE_PACK_WORDS_SIGNED, LANE_PICK,
-    LANE_SINGLES_TO_DOUBLES, LANE_SINGLES_TO_INTS, LANE_SPREAD, LANE_SUB, LANE_SUB_CLAMPED,
-    LANE_SUB_CLAMPED_SIGNED, LANE_UNPACK_HIGH, LANE_UNPACK_LOW, LANE_XOR, LAST_ALIGN, LEADING_ZEROS,
-    LESS, LESS_OR_EQUAL, NONE, NOT_EQUAL, NO_PARITY, ONES, ON_STACK, OR, PARITY, PAUSES, R10, R11,
-    RAX, RCX, RDI, RDX, REMAINDER, RSI, RSP, SAR, SHL, SHR, SHUFFLE, SIGNED, STARTS_TABLE, SUB,
-    SWAP, SWAP_BYTES, TO_EVEN, TO_ZERO, TRAILING_ZEROS, UP, VECTOR_BYTES, XMM0, XMM14, XMM15, XOR
+-- The words that operations compute with.
+--
+-- A byte may be unknown, as padding is. It may also be marked as part of a pointer to a hidden
+-- object, which has no place in the processor's memory.
 
-abbrev pub ANY : ℕ
-ANY = 0
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from RattleLanguage.Options use is_some
+from native.Bool use all_below, eqb, leb, ltb
+from std.Bool use Bool, cond, false, not, ◌||◌
+from std.Option use Option, none, some
 
-abbrev pub LASTING : ℕ
-LASTING = 4294967294
+pub record Byte : Type 0 where
+  pub bits : Option ℕ
+  pub mark : Option ℕ  -- the object
 
-abbrev pub SHARED : ℕ
-SHARED = 4294967293
+-- Only the first eight bytes count, lowest first, or sixteen in a vector register.
+abbrev pub Word : Type 0
+Word = (index : ℕ) → Byte
+
+abbrev pub unknown_byte : Byte
+unknown_byte = record { bits = none; mark = none }
+
+abbrev pub unknown : Word
+unknown _ = unknown_byte
+
+abbrev pub digit : (number index : ℕ) → ℕ
+digit number index = number / 256 ^ index % 256
+
+abbrev pub pointing : (mark : Option ℕ) (number : ℕ) → Word
+pointing mark number index = record { bits = some (digit number index); mark = mark }
+
+abbrev pub plain : (number : ℕ) → Word
+plain = pointing none
+
+-- ## Reading
+
+-- The low bytes as a number, where those of `fill` stand for the unknown ones.
+unfoldable pub settled : (width : ℕ) → Word → (fill : ℕ) → ℕ
+settled zero _ _ = 0
+settled (suc width) word fill =
+    settled width word fill
+    + 256 ^ width * (elim (word width).bits [ some n ↦ n % 256 | none ↦ digit fill width ])
+
+abbrev pub is_known : (width : ℕ) → Word → Bool
+is_known width word = all_below width λ index. is_some (word index).bits
+
+abbrev pub number_in : (width : ℕ) → Word → Option ℕ
+number_in width word = cond (is_known width word) (some (settled width word 0)) none
+
+abbrev pub is_marked : (width : ℕ) → Word → Bool
+is_marked width word = not (all_below width λ index. not (is_some (word index).mark))
+
+abbrev pub has_mark : (object : ℕ) → Byte → Bool
+has_mark object it = elim it.mark [ some own ↦ eqb own object | none ↦ false ]
+
+-- The object that the whole word points into.
+abbrev pub target_of : Word → Option ℕ
+target_of word = elim (word 0).mark [
+  | some object ↦ cond (all_below 8 λ index. has_mark object (word index)) (some object) none
+  | none ↦ none
+]
+
+abbrev pub is_zero : Byte → Bool
+is_zero it = elim it.bits [ some n ↦ eqb (n % 256) 0 | none ↦ false ]
+
+-- The bytes from this one on are zero.
+abbrev pub ends_at : (width : ℕ) → Word → Bool
+ends_at width word = all_below 8 λ index. ltb index width || is_zero (word index)
+
+abbrev pub is_blank : (width : ℕ) → Word → Bool
+is_blank width word =
+    all_below width λ index. not (is_some (word index).bits || is_some (word index).mark)
+
+-- Nothing is known of what is made of unknown bytes alone, so that `ANY` may stand for it.
+abbrev pub unless_blank : (width : ℕ) (source made : Word) → Word
+unless_blank width source made = cond (is_blank width source) unknown made
+
+-- ## Moving bytes
+
+abbrev pub low_part : (width : ℕ) → Word → (above : Word) → Word
+low_part width word above index = cond (ltb index width) (word index) (above index)
+
+abbrev pub moved_down : (count : ℕ) → Word → Word
+moved_down count word index = cond (ltb (index + count) 8) (word (index + count)) (plain 0 index)
+
+-- The high bytes of a word, with zeros above them.
+abbrev pub high_part : (count : ℕ) → Word → Word
+high_part count word = let part = moved_down count word in unless_blank (8 - count) part part
+
+-- Copies of the sign of byte `width - 1`.
+abbrev pub signs : (width : ℕ) → Word → Word
+signs width word _ = elim (word (width - 1)).bits [
+  | some n ↦ plain (cond (leb 128 (n % 256)) 255 0) 0
+  | none ↦ unknown_byte
+]
+
+abbrev pub woven : (from : ℕ → ℕ) (first second : Word) → Word
+woven from first second index =
+    cond (ltb index 16)
+      (cond (ltb (from index) 16) (first (from index)) (second (from index - 16))) unknown_byte
+
+abbrev pub inserted : Word → (start width : ℕ) (part above : Word) → Word
+inserted word start width part above index =
+    cond (ltb index start) (word index)
+      (cond (ltb index (start + width)) (part (index - start)) (above index))

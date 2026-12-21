@@ -1,154 +1,87 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Numbers from 0 up to 1, with a fixed number of places.
+//! Compares a power with a mark exactly.
 
-use crate::intrinsics::truncating_cast;
-use crate::num::elementary::nearest::limbs::{add, complement, divide, multiply};
+use super::compare::{odd_and_twos, ratio};
+use crate::marker::Model;
+use crate::num::elementary::nearest::marks::ONE;
 
-/// The lowest limb is first. An operation that rounds goes down, by at most one in the last place.
+/// Whether `base^exponent` is the value.
+pub(super) fn is_exact(base: u64, is_negative: bool, exponent: u64, value: u64) -> bool
+    requires { specs.vast.AreGiven base exponent value }
+    ensures { result ≡ true → specs.vast.IsExact base is_negative exponent value }
+{
+    Gap::new(base, is_negative, exponent, value).is_zero()
+}
+
+/// `over^p * 1^q - under^p * value^q`, with each mark times 2^1075. It has the sign of `(over / under)^(p / q) - value`.
 #[derive(Clone, Copy)]
-pub(super) struct Fraction<const N: usize> {
-    pub(super) limbs: [u64; N],
-
-    ghost fit: { specs.limbs.AreLimbs limbs },
-    ghost count: { specs.fractions.IsCount N },
+struct Gap {
+    over: u64,
+    under: u64,
+    value: u64,
+    p: u128,
+    q: u128,
 }
 
-impl<const N: usize> Fraction<N> {
-    #[inline]
-    pub(super) fn zero() -> Fraction<N>
-        requires { specs.fractions.IsCount N }
-        ensures { specs.limbs.number result.limbs ≡ 0 }
-    {
-        Fraction { limbs: [0; N] }
-    }
+impl Model for Gap {
+    ghost Value = { specs.vast.Gap };
+    ghost Gap = { λ over under value p q. record { over = over; under = under; value = value; p = p; q = q } };
+}
 
-    /// It adds `digits / 2^places`.
+impl Gap {
     #[inline]
-    pub(super) fn plus(self, digits: u64, places: u64) -> Fraction<N>
-        requires { places ≤ 64 * N }
-        ensures { specs.fractions.Adds N self.limbs digits places result.limbs }
+    fn new(base: u64, is_negative: bool, exponent: u64, value: u64) -> Gap
+        requires { specs.vast.AreGiven base exponent value }
+        ensures { specs.vast.IsGapOf base is_negative exponent value result }
     {
-        let mut limbs = self.limbs;
-        add(&mut limbs, digits, 64 * N as u64 - places);
-        Fraction { limbs }
-    }
-
-    /// `1 - self`
-    #[inline]
-    pub(super) fn lack(self) -> Fraction<N>
-        ensures { specs.fractions.Lacks N self.limbs result.limbs }
-    {
-        let mut limbs = self.limbs;
-        complement(&mut limbs);
-        Fraction { limbs }
-    }
-
-    #[inline]
-    pub(super) fn over(self, divisor: u64) -> Fraction<N>
-        requires { 0 < divisor }
-        ensures { specs.fractions.Divides N self.limbs divisor result.limbs }
-    {
-        let mut limbs = self.limbs;
-        divide(&mut limbs, divisor);
-        Fraction { limbs }
-    }
-
-    /// The product, and whether it fits.
-    #[inline]
-    pub(super) fn multiple(self, factor: u64) -> (Fraction<N>, bool)
-        ensures { specs.fractions.Scales N self.limbs factor result.0.limbs result.1 }
-    {
-        let mut limbs = self.limbs;
-        let fits = multiply(&mut limbs, factor);
-        (Fraction { limbs }, fits)
-    }
-
-    #[inline]
-    pub(super) fn halved(self, times: u128) -> Fraction<N>
-        requires { specs.fractions.IsCount N }
-        ensures { specs.fractions.Halves N self.limbs times result.limbs }
-    {
-        if times == 0 {
-            return self;
+        let (p, q) = ratio(exponent);
+        let (over, under) = if is_negative {
+            (ONE, base)
+        } else {
+            (base, ONE)
+        };
+        Gap {
+            over,
+            under,
+            value,
+            p,
+            q,
         }
-        if times > 64 * N as u128 {
-            return Fraction::zero();
-        }
-        self.times(Fraction::zero().plus(1, times as u64))
     }
 
-    #[inline]
-    pub(super) fn times(self, other: Fraction<N>) -> Fraction<N>
-        ensures { specs.fractions.Multiplies N self.limbs other.limbs result.limbs }
+    /// The two sides need the same twos, and the same odd part. One of `over` and `under` is 1.
+    fn is_zero(self) -> bool
+        requires { specs.vast.IsInRange self }
+        ensures { result ≡ eqb (specs.vast.left self) (specs.vast.right self) }
     {
-        // Nearly all of a mark's limbs are 0.
-        let (factors, mut index) = (other.limbs, 0);
-        while index + 2 < N && factors[index] == 0 {
-            index += 1;
-        }
-
-        let mut product = Fraction::zero();
-        while index < N {
-            product = self.add_row(product, factors[index]);
-            index += 1;
-        }
-        product
-    }
-
-    /// `(sum + self * factor) / 2^64`
-    #[inline(always)]
-    fn add_row(self, sum: Fraction<N>, factor: u64) -> Fraction<N>
-        ensures { specs.fractions.AddsRow self.limbs sum.limbs factor result.limbs }
-    {
-        let (mut limbs, mut index) = ([0; N], 0);
-        let mut carry = mul_add(self.limbs[0], factor, sum.limbs[0], 0).1;
-        while index + 1 < N {
-            let (low, high) = mul_add(self.limbs[index + 1], factor, sum.limbs[index + 1], carry);
-            limbs[index] = low;
-            carry = high;
-            index += 1;
-        }
-        limbs[index] = carry;
-        Fraction { limbs }
-    }
-
-    /// Whether it is above the other by more than 2^lost in the last place.
-    pub(super) fn surely_exceeds(self, other: Fraction<N>, lost: u64) -> bool
-        ensures { specs.fractions.SurelyExceeds N self.limbs other.limbs lost result }
-    {
-        let (limbs, mut limit) = (self.limbs, other.limbs);
-        if lost > 64 * N as u64 {
+        let (over, over_twos) = odd_and_twos(self.over);
+        let (under, under_twos) = odd_and_twos(self.under);
+        let (value, value_twos) = odd_and_twos(self.value);
+        if under != 1
+            || self.p * over_twos + self.q * 1075 != self.p * under_twos + self.q * value_twos
+        {
             return false;
         }
-        if add(&mut limit, 1, lost) > 0 {
+        are_equal_powers(over, self.p, value, self.q)
+    }
+}
+
+/// If they are equal and p is at least q, then a divides b, and `a^(p - q)` is `(b / a)^q`.
+fn are_equal_powers(mut a: u64, mut p: u128, mut b: u64, mut q: u128) -> bool
+    requires { (0 < a) × (0 < b) × (0 < q) }
+    ensures { result ≡ eqb (a ^ p) (b ^ q) }
+{
+    while a > 1 && p > 0 {
+        if p < q {
+            (a, p, b, q) = (b, q, a, p);
+        }
+        if b % a != 0 {
             return false;
         }
-        exceeds(limbs, limit)
+        b /= a;
+        p -= q;
     }
-}
-
-/// The low and the high word of `a * b + c + d`.
-#[inline(always)]
-pub(super) fn mul_add(a: u64, b: u64, c: u64, d: u64) -> (u64, u64)
-    ensures { result.0 + result.1 * 2 ^ 64 ≡ a * b + c + d }
-{
-    let wide = a as u128 * b as u128 + c as u128 + d as u128;
-    (truncating_cast(wide), (wide >> 64) as u64)
-}
-
-#[inline]
-fn exceeds<const N: usize>(left: [u64; N], right: [u64; N]) -> bool
-    requires { specs.limbs.AreLimbs left × specs.limbs.AreLimbs right }
-    ensures { specs.fractions.ExceedsBelow left right N result }
-{
-    let (mut exceeds, mut index) = (false, 0);
-    while index < N {
-        if left[index] != right[index] {
-            exceeds = left[index] > right[index];
-        }
-        index += 1;
-    }
-    exceeds
+    b == 1
 }

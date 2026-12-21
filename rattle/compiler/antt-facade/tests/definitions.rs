@@ -1,487 +1,383 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Generated data types, recursion and levels, as an author's file sees them.
+//! Faults of the facade that would change what a term means, or leave a stale result.
 
-use antt_facade::Error;
 use antt_facade::Fields;
 use antt_facade::Files;
+use antt_facade::Level;
 use antt_facade::Module;
+use antt_facade::Packer;
 use antt_facade::Path;
-use antt_facade::Preorder;
 use antt_facade::Project;
+use antt_facade::Report;
+use antt_facade::Signature;
 use antt_facade::Term;
 
-fn path(names: &[&str]) -> Path {
+const LOGIC: &str = "from Prim.Native.Nat use ℕ, ◌+◌
+pub data Two : Type 0 where
+  left : Two
+  right : Two
+pub data Bytes : Type 0 where
+  end : Bytes
+  more : ℕ → Bytes → Bytes
+pub data Found : Type 0 where
+  nothing : Found
+  found : Bytes → Found
+abbrev pub Same : ℕ → ℕ → Type 0
+Same a b = Id ℕ a b
+pub same : {a : ℕ} → Same a a
+same = refl
+abbrev pub one : ℕ
+one = 1
+";
+
+fn path(name: &str) -> Path {
     let mut path = Path::default();
-    names.iter().for_each(|name| path.push(name));
+    name.split('.').for_each(|part| path.push(part));
     path
 }
 
-fn own(item: &str) -> Term {
-    Term::global(path(&["Own"]), item)
+fn global(module: &str, item: &str) -> Term {
+    Term::global(path(module), item)
 }
 
-fn native(item: &str) -> Term {
-    Term::global(path(&["Prim", "Native", "Nat"]), item)
+fn natural() -> Term {
+    global("Prim.Native.Nat", "ℕ")
 }
 
-fn call<const N: usize>(function: Term, arguments: [Term; N]) -> Term {
-    arguments.into_iter().fold(function, Term::apply)
+fn applied(head: Term, arguments: impl IntoIterator<Item = Term>) -> Term {
+    arguments.into_iter().fold(head, Term::apply)
 }
 
-fn arrow(domain: Term, codomain: Term) -> Term {
-    Term::pi("_", domain, codomain)
-}
-
-fn fields<const N: usize>(list: [(&str, Term); N]) -> Fields {
-    let mut fields = Fields::default();
-    list.into_iter()
-        .for_each(|(name, term)| fields.push(name, term));
-    fields
-}
-
-/// Checks the definitions, each a name, a type and a body, and a file that imports them as `Own`.
-fn check(definitions: Vec<(&str, Term, Term)>, file: &str) -> Result<(), Error> {
-    check_in(Module::default(), definitions, file)
-}
-
-const LOGIC: &str = "mod Logic {𝓁} where
-
-pub record Setting : Type (𝓁 + 1) where
-  pub Claim : Type 𝓁
-
-abbrev pub Holds : ⦃S : Setting⦄ → Type 𝓁
-Holds ⦃S⦄ = S.Claim
-
-abbrev pub Small : Type 0
-Small = Unit
-";
-
-fn check_in(
-    mut module: Module,
-    definitions: Vec<(&str, Term, Term)>,
-    file: &str,
-) -> Result<(), Error> {
-    let mut logic = Files::default();
-    logic.add("Lib.antt", LOGIC, 2);
-
-    for (name, ty, body) in definitions {
-        module.define(name, ty, body, false, 0);
-    }
+fn add_file(project: &mut Project, library: &str, text: &str) {
     let mut files = Files::default();
-    files.add(
-        "Lib.antt",
-        &format!("use Own\nfrom Prim.Native.Nat use ℕ\n{file}\n"),
-        1,
-    );
+    files.add("Lib.antt", text, 1000);
+    project.add_files(&path(library), files);
+}
 
+/// The module is `Own`, between the logic and an author's file.
+fn project_of(module: Module, file: &str) -> Project {
     let mut project = Project::default();
-    project.add_files(&path(&["Logic"]), logic);
-    project.add_module(&path(&["Own"]), module);
-    project.add_files(&path(&["User"]), files);
-
-    let cache = format!(
-        "antt-facade-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    );
-    let cache = std::env::temp_dir().join(cache);
-    let report = antt_facade::check(project, cache.to_str().unwrap(), 2);
-    if report.is_accepted() {
-        Ok(())
-    } else {
-        Err(report.error(0))
-    }
+    add_file(&mut project, "Logic", LOGIC);
+    add_file(&mut project, "Other", "from Prim.Native.Nat use ℕ\nabbrev pub one : ℕ\none = 2\n");
+    project.add_module(&path("Own"), module);
+    add_file(&mut project, "User", file);
+    project
 }
 
-#[test]
-fn data_types_may_be_mutually_recursive() {
-    let of_label = |name| call(own(name), [Term::Local(0)]);
-    let data = |name, constructors| {
-        (
-            name,
-            Term::pi("T", Term::Universe(0), Term::Universe(0)),
-            Term::lambda("T", Term::Data(constructors)),
-        )
-    };
-
-    let node = arrow(Term::Local(0), arrow(of_label("Forest"), of_label("Tree")));
-    let more = arrow(
-        of_label("Tree"),
-        arrow(of_label("Forest"), of_label("Forest")),
-    );
-
-    // The first cites later ones, and shares a constructor's name with one of them.
-    let definitions = vec![
-        data(
-            "Other",
-            fields([("Node", arrow(of_label("Tree"), of_label("Other")))]),
-        ),
-        data("Tree", fields([("Node", node)])),
-        data(
-            "Forest",
-            fields([("Empty", of_label("Forest")), ("More", more)]),
-        ),
-    ];
-    check(
-        definitions,
-        "leaves : Own.Forest ℕ\nleaves = Own.More (Own.Tree.Node 7 Own.Empty) Own.Empty",
-    )
-    .unwrap();
+/// A test's checks share a cache.
+fn check(project: Project, test: &str) -> Report {
+    let cache = std::env::temp_dir().join(format!("antt-facade-{}-faults-{test}", std::process::id()));
+    antt_facade::check(project, cache.to_str().unwrap(), 2)
 }
 
-#[test]
-fn a_snippet_cannot_name_an_unnamed_variable() {
-    let body = Term::lambda("_", Term::snippet("unnamed-variable", 4, 0, ""));
-    let error = check(vec![("f", arrow(native("ℕ"), native("ℕ")), body)], "").unwrap_err();
-    assert!(error.message().contains("not in scope"), "{error:?}");
-}
-
-#[test]
-fn a_whole_folder_must_be_readable() {
-    let mut project = Project::default();
-    project.add_folder("Missing", "/missing");
-    project.check_whole("Missing");
-    assert!(!antt_facade::check(project, "/missing", 1).is_accepted());
-}
-
-#[test]
-fn recursion_must_end() {
-    let falsity = || Term::pi("A", Term::Universe(0), Term::Local(0));
-
-    for definitions in [
-        vec![("first", falsity(), own("first"))],
-        vec![
-            ("first", falsity(), own("second")),
-            ("second", falsity(), own("first")),
-        ],
-    ] {
-        let error = check(definitions, "").unwrap_err();
-        assert_eq!(error.location_id(), 0, "{error:?}");
-    }
-}
-
-#[test]
-fn a_definition_by_cases_may_recur_on_a_part() {
-    let with_call = |argument: Term| {
-        let chain = fields([
-            ("End", own("Chain")),
-            ("More", arrow(own("Chain"), own("Chain"))),
-        ]);
-        let more = Term::lambda("rest", call(own("last"), [argument]));
-        let cases = fields([("End", Term::Number(0)), ("More", more)]);
-        let last = Term::cases(path(&["Own"]), cases);
-
-        let definitions = vec![
-            ("Chain", Term::Universe(0), Term::Data(chain)),
-            ("last", arrow(own("Chain"), native("ℕ")), last),
-        ];
-        check(definitions, "")
-    };
-
-    with_call(Term::Local(0)).unwrap();
-    with_call(call(own("More"), [Term::Local(0)])).unwrap_err();
-}
-
-#[test]
-fn a_data_type_must_be_positive() {
-    let bad = fields([("Bad-new", arrow(arrow(own("Bad"), own("Bad")), own("Bad")))]);
-    let error = check(vec![("Bad", Term::Universe(0), Term::Data(bad))], "").unwrap_err();
-    assert!(error.message().contains("positiv"), "{error:?}");
-}
-
-#[test]
-fn a_text_writes_the_level_by_its_name() {
+fn fingerprint(define: impl FnOnce(&mut Module)) -> u64 {
     let mut module = Module::default();
-    module.take_level();
-    module.open(path(&["Logic"]));
-    module.use_module(path(&["Logic"]));
+    define(&mut module);
+    module.fingerprint().word(0)
+}
 
-    // Nothing in the type of `Small` would determine its level.
-    let logic = |item| Term::global(path(&["Logic"]), item);
-    let definitions = vec![
-        ("Cited", Term::Universe(0), logic("Small")),
-        (
-            "Written",
-            Term::Universe(0),
-            Term::snippet("Small {l} → Logic.Small {l}", 4, 0, "l"),
-        ),
-        (
-            "Claim",
-            Term::instance_pi("S", logic("Setting"), Term::UniverseAboveLevel(0)),
-            arrow(own("Cited"), logic("Holds")),
-        ),
+#[test]
+fn a_fingerprint_has_each_part_of_a_definition() {
+    let sum = |last| applied(natural(), [Term::Number(2), Term::Number(1), Term::Number(last)]);
+    let text = |text, column, id, level| Term::snippet(text, column, id, level);
+    let both = |first, second| Term::pair(text("a", 0, first, ""), text("b", 0, second, ""));
+    let plain = |ty: Term, body: Term| fingerprint(|it| it.define("x", ty, body, false, 0));
+    let all = [
+        plain(natural(), sum(1)),
+        plain(natural(), sum(2)),
+        plain(natural(), sum(3)),
+        plain(sum(1), natural()),
+        plain(sum(2), natural()),
+        plain(natural(), text("1", 0, 5, "")),
+        plain(natural(), text("2", 0, 5, "")),
+        plain(natural(), text("1", 1, 5, "")),
+        plain(natural(), text("1", 0, 5, "l")),
+        plain(natural(), both(5, 6)),
+        plain(natural(), both(6, 5)),
+        fingerprint(|it| it.define("y", natural(), sum(1), false, 0)),
+        fingerprint(|it| it.define("x", natural(), sum(1), true, 0)),
+        fingerprint(|it| {
+            let mut signature = Signature::above(Level::number(0));
+            signature.allow_empty();
+            it.set_signature(signature);
+            it.define("x", natural(), sum(1), false, 0);
+            it.set_signature(Signature::above(Level::number(0)));
+        }),
     ];
-
-    let file = "use Logic\nlarge : ⦃S : Logic.Setting {3}⦄ → Type 3\nlarge = Own.Claim {3}";
-    check_in(module, definitions, file).unwrap();
+    let distinct = std::collections::BTreeSet::from(all);
+    assert_eq!(distinct.len(), all.len(), "{all:?}");
 }
 
+/// So many nodes don't fit the narrower indices.
 #[test]
-fn an_opened_fields_fields_show_through() {
-    let declared = |name, list| (name, Term::Universe(0), Term::Declared(list));
-    let definitions = vec![
-        declared("Before", fields([("count", native("ℕ"))])),
-        declared("After", fields([("before", Term::opened(own("Before")))])),
-    ];
-    check(
-        definitions,
-        "count : Own.After → ℕ\ncount after = after.count",
-    )
-    .unwrap();
-}
-
-#[test]
-fn a_variable_is_the_innermost_of_its_name() {
-    let ty = arrow(native("ℕ"), arrow(native("ℕ"), native("ℕ")));
-    let body = Term::lambda("x", Term::lambda("x", Term::variable("x")));
-    check(
-        vec![("second", ty, body)],
-        "same : Path ℕ (Own.second 1 2) 2\nsame = λ _. 2",
-    )
-    .unwrap();
-}
-
-#[test]
-fn a_fingerprint_tells_modules_apart() {
-    let fingerprint = |number| {
+fn a_term_with_many_nodes_has_its_value() {
+    for count in [300, 70_000] {
+        let mut level = Vec::from_iter((0..count).map(Term::Number));
+        while level.len() > 1 {
+            let mut rest = level.into_iter();
+            let mut next = Vec::new();
+            while let Some(first) = rest.next() {
+                next.push(match rest.next() {
+                    Some(second) => applied(global("Prim.Native.Nat", "◌+◌"), [first, second]),
+                    None => first,
+                });
+            }
+            level = next;
+        }
+        let expected = Term::Number(count * (count - 1) / 2);
         let mut module = Module::default();
-        module.define("it", native("ℕ"), Term::Number(number), false, 0);
-        [0, 1, 2, 3].map(|index| module.fingerprint().word(index))
-    };
-
-    assert_eq!(fingerprint(1), fingerprint(1));
-    for (one, two) in fingerprint(1).into_iter().zip(fingerprint(2)) {
-        assert_ne!(one, two);
+        let claim = applied(global("Logic", "Same"), [level.remove(0), expected]);
+        module.define("sum", claim, global("Logic", "same"), true, 0);
+        assert!(check(project_of(module, ""), "many").is_accepted(), "{count}");
     }
 }
 
 #[test]
-fn nodes_in_preorder_make_a_term() {
-    let sent = |nodes: Vec<Term>| {
-        let mut preorder = Preorder::default();
-        nodes.into_iter().for_each(|node| preorder.push(node));
-
-        let ty = Term::RecordType(fields([("a", native("ℕ")), ("b", native("ℕ"))]));
-        let file = "same : Path ℕ Own.it.b 2\nsame = λ _. 2";
-        check(vec![("it", ty, preorder.finish())], file)
-    };
-    let nodes = || {
-        vec![
-            Term::Record(fields([("a", Term::Missing), ("b", Term::Missing)])),
-            Term::Number(0),
-            Term::let_in("x", Term::Missing, Term::Missing),
-            native("ℕ"),
-            Term::Number(2),
-        ]
-    };
-
-    sent(nodes()).unwrap();
-    sent(nodes().into_iter().take(4).collect()).unwrap_err();
-    sent(nodes().into_iter().chain(nodes()).collect()).unwrap_err();
-}
-
-#[test]
-fn a_term_that_is_too_deep_is_refused() {
-    let deep = (0..400_000).fold(Term::Number(0), |body, _| {
-        Term::let_in("x", native("ℕ"), body)
+fn a_sent_word_keeps_its_last_character() {
+    let whole = fingerprint(|it| it.define("x", Term::variable("a'"), Term::variable("a"), false, 0));
+    let sent = fingerprint(|it| {
+        let mut terms = Packer::of(it);
+        for name in ["a'", "a"] {
+            terms.variable(name);
+            terms.finish();
+        }
+        it.define_sent("x", &mut terms, false, 0);
     });
-    let error = check(vec![("it", native("ℕ"), deep)], "").unwrap_err();
-    assert!(error.message().contains("deep"), "{error:?}");
+    assert_eq!(whole, sent);
 }
 
 #[test]
-fn an_unnamed_instance_binds_no_variable() {
-    let setting = || Term::global(path(&["Logic"]), "Setting");
-    let given = |ty| Term::InstancePi(String::new(), setting().into(), Box::new(ty));
-
-    let identity = given(Term::pi(
-        "A",
-        Term::Universe(0),
-        arrow(Term::Local(0), Term::Local(0)),
-    ));
-    let sort = given(Term::pi("A", Term::Universe(0), Term::Universe(0)));
-    let definitions = vec![
-        (
-            "identity",
-            identity,
-            Term::lambda("A", Term::lambda("x", Term::Local(1))),
-        ),
-        (
-            "Holder",
-            sort,
-            Term::lambda("A", Term::Declared(fields([("it", Term::Local(0))]))),
-        ),
-    ];
-
+fn cases_import_the_module_of_their_constructors() {
+    let mut cases = Fields::default();
+    cases.push("left", Term::Number(0));
+    cases.push("right", Term::Number(1));
+    let mut types = Module::default();
+    types.define("T", Term::Universe(0), Term::pi("_", global("Logic", "Two"), natural()), false, 0);
     let mut module = Module::default();
-    module.take_level();
-    check_in(module, definitions, "").unwrap();
-}
-
-#[test]
-fn a_declarations_parameters_have_one_name_each() {
-    let sort = Term::pi("A", Term::Universe(0), Term::Universe(0));
-    let body = Term::lambda("B", Term::Declared(fields([("it", Term::Local(0))])));
-
-    let error = check(vec![("Holder", sort, body)], "").unwrap_err();
-    assert!(error.message().contains("lacks"), "{error:?}");
-}
-
-#[test]
-fn only_names_are_passed_on() {
-    let passing = |item, definitions| {
-        let mut module = Module::default();
-        module.pass_on(path(&["Logic"]), item);
-        check_in(module, definitions, "").unwrap_err()
-    };
-
-    let impostor = vec![("Holds", Term::Universe(0), native("ℕ"))];
-    for error in [
-        passing("Setting.Claim", Vec::new()),
-        passing("Holds", impostor),
-    ] {
-        assert!(error.message().contains("may only pass on"), "{error:?}");
-    }
-}
-
-#[test]
-fn a_hash_covers_the_length() {
-    // This is the SHA-256 of eight zero bytes.
-    let hash = "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc";
-    assert!(antt_facade::has_hash(b"", hash));
-    assert!(!antt_facade::has_hash(&[0; 8], hash));
-}
-
-#[test]
-fn a_snippet_cannot_call_a_search_by_mistake() {
-    let body = Term::lambda("i", Term::snippet("search i", 4, 0, ""));
-    let error = check(vec![("f", arrow(native("ℕ"), native("ℕ")), body)], "").unwrap_err();
-    assert!(error.message().contains("not in scope"), "{error:?}");
-}
-
-#[test]
-fn nor_reach_one_by_a_path() {
-    for text in ["Prim.search", "package.Prim.search", "«Prim».«search»"] {
-        let body = Term::lambda("i", Term::snippet(text, 4, 0, ""));
-        let error = check(vec![("f", arrow(native("ℕ"), native("ℕ")), body)], "").unwrap_err();
-        assert!(error.message().contains("may not be called here"), "{error:?}");
-    }
-}
-
-#[test]
-fn a_global_keeps_the_level_that_it_was_exported_at() {
-    let library = |text| {
-        let mut files = Files::default();
-        files.add("Lib.antt", text, 1);
-        files
-    };
-
-    let mut module = Module::default();
-    module.take_level();
-    let setting = Term::global(path(&["Fixed"]), "Setting");
-    module.define("It", Term::Universe(4), setting, false, 0);
+    module.define("f", global("Types", "T"), Term::cases(path("Logic"), cases), false, 0);
 
     let mut project = Project::default();
-    project.add_files(&path(&["Logic"]), library(LOGIC));
-    project.add_files(&path(&["Fixed"]), library("pub from Logic {3} use Setting"));
-    project.add_module(&path(&["Own"]), module);
-
-    let cache = std::env::temp_dir().join(format!("antt-facade-{}-fixed", std::process::id()));
-    assert!(antt_facade::check(project, cache.to_str().unwrap(), 1).is_accepted());
+    add_file(&mut project, "Logic", LOGIC);
+    project.add_module(&path("Types"), types);
+    project.add_module(&path("Own"), module);
+    assert!(check(project, "cases").is_accepted());
 }
 
 #[test]
-fn a_withheld_name_means_only_a_variable() {
-    let with = |body| {
+fn a_level_has_its_name_in_one_text() {
+    let is_accepted = |second| {
         let mut module = Module::default();
         module.take_level();
-        module.open(path(&["Logic"]));
-        module.withhold(7, "Small");
-
-        let other = Term::snippet("Small {l}", 4, 8, "l");
-        check_in(
-            module,
-            vec![
-                ("It", Term::Universe(0), body),
-                ("Other", Term::Universe(0), other),
-            ],
-            "",
-        )
+        let text = |id, level| Term::snippet("Type l", 0, id, level);
+        let both = Term::pi("_", text(1, "l"), text(2, second));
+        module.define("T", Term::UniverseAboveLevel(1), both, false, 0);
+        check(project_of(module, ""), "level").is_accepted()
     };
-
-    let small = || Term::snippet("Small", 4, 7, "");
-    with(Term::Let(
-        "Small".to_string(),
-        native("ℕ").into(),
-        small().into(),
-    ))
-    .unwrap();
-
-    let error = with(small()).unwrap_err();
-    assert!(error.message().contains("not in scope"), "{error:?}");
+    assert!(is_accepted("l"));
+    assert!(!is_accepted(""));
 }
 
 #[test]
-fn a_tactic_proves_only_what_is_true() {
-    let prove = |tactic, low: u128, high: u128| {
-        let claim = call(native("◌≤◌"), [Term::Number(low), Term::Number(high)]);
-        let first = Term::tactic(tactic, Fields::default());
-        let second = Term::tactic("grind_qf", Fields::default());
-        let proof = Term::tactic("first_of", fields([("", first), ("", second)]));
-        check(vec![("holds", claim, proof)], "")
+fn only_bytes_are_computed() {
+    let computed = |number| {
+        let mut module = Module::default();
+        let list = applied(global("Logic", "more"), [Term::Number(number), global("Logic", "end")]);
+        let code = Term::apply(global("Logic", "found"), list);
+        module.define("code", global("Logic", "Found"), code, false, 0);
+        let mut project = project_of(module, "");
+        project.compute(&path("Own"), "code");
+        check(project, "bytes").computed(0).to_vec()
     };
-
-    prove("omega", 1, 2).unwrap();
-    prove("omega", 2, 1).unwrap_err();
-    assert!(prove("assume", 1, 2).unwrap_err().is_undefined());
+    assert_eq!(computed(255), [255]);
+    assert!(computed(256).is_empty());
 }
 
+/// The module is divided, so its root has only lines that pass items on.
 #[test]
-fn a_case_binds_its_constructors_arguments() {
-    let own = |name| Term::global(path(&["Own"]), name);
-    let both = arrow(native("ℕ"), arrow(native("ℕ"), own("Two")));
-    let two = Term::Data(fields([("Neither", own("Two")), ("Both", both)]));
-
-    let second = Term::lambda("x", Term::lambda("y", Term::Local(1)));
-    let cases = fields([("Neither", Term::Number(0)), ("Both", second)]);
-    let definitions = vec![
-        (
-            "second",
-            arrow(own("Two"), native("ℕ")),
-            Term::cases(path(&["Own"]), cases),
-        ),
-        ("Two", Term::Universe(0), two),
-    ];
-
-    let file = "same : (P : ℕ → Type 0) → P (Own.second (Own.Both 1 2)) → P 2\nsame _ it = it";
-    check(definitions, file).unwrap();
-}
-
-#[test]
-fn a_term_keeps_its_last_node_however_many_it_has() {
-    fn last_of(numbers: std::ops::Range<u128>) -> Term {
-        let middle = numbers.start.midpoint(numbers.end);
-        if middle == numbers.start {
-            return Term::Number(middle);
+fn an_edit_of_what_is_passed_on_is_seen() {
+    let is_accepted = |from, kept: &str| {
+        let mut module = Module::default();
+        module.pass_on(path(from), "one");
+        for index in 0..256 {
+            module.define(&format!("n{index}"), natural(), Term::Number(1), false, index);
         }
-        let halves = [last_of(numbers.start..middle), last_of(middle..numbers.end)];
-        call(own("second"), halves)
-    }
+        module.define(kept, natural(), Term::Number(1), false, 0);
+        let file = "from Logic use Same, same\nfrom Own use kept, one\nx : Same one kept\nx = same\n";
+        check(project_of(module, file), "passed").is_accepted()
+    };
+    assert!(is_accepted("Logic", "kept"));
+    assert!(!is_accepted("Other", "kept"));
+    assert!(is_accepted("Logic", "kept"));
+    assert!(!is_accepted("Logic", "gone"));
+}
 
-    // An application and `second` come before the numbers.
-    for nodes in [256, 257, 259, 65_536, 65_537, 65_539] {
-        let is_accepted = |claimed| {
-            let second = Term::lambda("x", Term::lambda("y", Term::Local(1)));
-            let ty = arrow(native("ℕ"), arrow(native("ℕ"), native("ℕ")));
-            let definitions = vec![
-                ("second", ty, second),
-                ("last", native("ℕ"), last_of(0..nodes - 2)),
-            ];
-            let file = format!("same : (P : ℕ → Type 0) → P Own.last → P {claimed}\nsame _ it = it");
-            check(definitions, &file).is_ok()
-        };
-        assert!(is_accepted(nodes - 3) && !is_accepted(0), "{nodes}");
+#[test]
+fn a_divided_module_passes_on_only_what_there_is() {
+    let mut module = Module::default();
+    module.pass_on(path("Logic"), "absent");
+    for index in 0..256 {
+        module.define(&format!("n{index}"), natural(), Term::Number(1), false, index);
     }
+    assert!(!check(project_of(module, ""), "absent").is_accepted());
+}
+
+/// One definition moves to a piece for its level, and the other stays.
+#[test]
+fn an_edit_of_what_an_exported_module_keeps_is_seen() {
+    let is_accepted = |number| {
+        let mut module = Module::default();
+        module.take_level();
+        let claim = applied(global("Logic", "Same"), [Term::Number(number), Term::Number(1)]);
+        module.define("kept", claim, global("Logic", "same"), true, 0);
+        module.set_signature(Signature::above(Level::number(1)));
+        module.define("moved", natural(), Term::Number(0), false, 1);
+        let mut project = project_of(module, "");
+        project.export(&path("Own"));
+        check(project, "kept").is_accepted()
+    };
+    assert!(is_accepted(1));
+    assert!(!is_accepted(2));
+}
+
+#[test]
+fn the_logics_level_has_the_number_zero() {
+    let is_accepted = |number| {
+        let mut level = Level::blank();
+        level.raise_to_logic(0);
+        let mut module = Module::default();
+        module.take_level();
+        let claim = applied(global("Logic", "Same"), [Term::LevelNumber(level), Term::Number(number)]);
+        module.define("it", claim, global("Logic", "same"), true, 0);
+        check(project_of(module, ""), "zero").is_accepted()
+    };
+    assert!(is_accepted(0));
+    assert!(!is_accepted(1));
+}
+
+/// From 256 values on, it is checked in layers.
+fn exported_module(count: u32, wrong: &[u32]) -> Module {
+    let mut module = Module::default();
+    for index in 0..count {
+        let (value, ty) = (format!("value{index}-it"), format!("type{index}-it"));
+        let body = if wrong.contains(&index) { global("Logic", "Two") } else { natural() };
+        module.define(&value, global("Crate.Own", &ty), Term::Number(index.into()), false, index);
+        module.define(&ty, Term::Universe(0), body, wrong.contains(&index), index);
+    }
+    module
+}
+
+fn check_exported(count: u32, wrong: &[u32]) -> Report {
+    let mut project = Project::default();
+    add_file(&mut project, "Logic", LOGIC);
+    project.add_module(&path("Crate.Own"), exported_module(count, wrong));
+    project.export(&path("Crate.Own"));
+    check(project, &format!("exported-{count}-{}", wrong.len()))
+}
+
+#[test]
+fn errors_in_layers_read_as_in_the_whole_module() {
+    let words = |count| {
+        let report = check_exported(count, &[3, 50]);
+        Vec::from_iter((0..report.error_count()).map(|it| report.error(it).message().to_string()))
+    };
+    assert_eq!(words(600).len(), 2);
+    assert_eq!(words(600), words(60));
+}
+
+#[test]
+fn a_text_finds_each_item_of_a_layered_module() {
+    let below = check_exported(600, &[]);
+    for (text, is_imported) in [("Own.value8-it", false), ("it", true)] {
+        let mut module = Module::default();
+        let cited = |item| global("Crate.Own", item);
+        module.define("cited", cited("type7-it"), cited("value7-it"), false, 0);
+        module.define("written", natural(), Term::snippet(text, 0, 1, ""), false, 2);
+        if is_imported {
+            module.import_line(1, "from Crate.Own use value8-it as it", "", 3);
+        } else {
+            module.use_module(path("Crate.Own"));
+        }
+        let mut project = Project::default();
+        project.add_interface(below.interface());
+        project.add_module(&path("Upper"), module);
+        assert!(check(project, "finds").is_accepted(), "{text}");
+    }
+}
+
+fn exported(count: u32) -> Vec<u8> {
+    let numbers = (0..count).map(|it| format!("abbrev pub n{it} : ℕ\nn{it} = 7\n"));
+    let mut project = Project::default();
+    add_file(&mut project, "A", &format!("from Prim.Native.Nat use ℕ\n{}", String::from_iter(numbers)));
+    project.export(&path("A"));
+    check(project, &format!("exported-{count}")).interface().to_vec()
+}
+
+/// Whether a check that imports nothing of it takes the stored interface.
+fn is_taken(records: &[u8], rest: &[u8], checksum: &[u8], test: &str) -> bool {
+    let file = std::env::temp_dir().join(format!("antt-facade-{}-faults-{test}.stored", std::process::id()));
+    std::fs::write(&file, rest).unwrap();
+    let mut project = Project::default();
+    project.add_stored_interface(records, file.to_str().unwrap(), 0, rest.len() as u64, checksum, true, false);
+    add_file(&mut project, "B", "");
+    check(project, test).is_accepted()
+}
+
+#[test]
+fn damage_is_found_where_nothing_is_read() {
+    let interface = exported(2000);
+    let (records, rest) = interface.split_at(antt_facade::records_length(&interface));
+    assert!(rest.len() > 1 << 18 && is_taken(records, rest, &rest[..16], "unread"));
+
+    let mut damaged = rest.to_vec();
+    damaged[rest.len() / 2] ^= 1;
+    assert!(!is_taken(records, &damaged, &rest[..16], "unread"));
+}
+
+#[test]
+fn an_interface_and_its_records_are_whole() {
+    let interface = exported(1);
+    let (records, rest) = interface.split_at(antt_facade::records_length(&interface));
+    assert!(is_taken(records, rest, &rest[..16], "whole"));
+    assert!(!is_taken(&records[..records.len() - 1], rest, &rest[..16], "whole"));
+    assert!(!is_taken(&[records, b"junk\n"].concat(), rest, &rest[..16], "whole"));
+
+    // The last 32 bytes are its hash.
+    let (before, hash) = rest.split_at(rest.len() - 32);
+    for kept in 32..before.len() {
+        assert!(!is_taken(records, &[&before[..kept], hash].concat(), &rest[..16], "whole"), "{kept}");
+    }
+}
+
+fn folder(name: &str, files: &[(&str, &str)]) -> String {
+    let folder = std::env::temp_dir().join(format!("antt-facade-{}-faults-{name}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (file, text) in files {
+        std::fs::write(folder.join(file), text).unwrap();
+    }
+    folder.to_str().unwrap().to_string()
+}
+
+#[test]
+fn a_renamed_file_is_another_text() {
+    let logic = folder("renamed", &[("Lib.antt", "pub mod Child\n"), ("Child.antt", "")]);
+    let with_logic = || {
+        let mut project = Project::default();
+        project.add_folder("Logic", &logic);
+        project
+    };
+    let mut whole = with_logic();
+    whole.check_whole("Logic");
+    assert!(check(whole, "checked").is_accepted());
+
+    let is_accepted = |step| {
+        let mut project = with_logic();
+        project.add_cache(&folder("checked", &[]));
+        add_file(&mut project, "User", "from Logic.Child use\n");
+        check(project, step).is_accepted()
+    };
+    assert!(is_accepted("before"));
+    std::fs::rename(format!("{logic}/Child.antt"), format!("{logic}/Chile.antt")).unwrap();
+    assert!(!is_accepted("after"));
 }

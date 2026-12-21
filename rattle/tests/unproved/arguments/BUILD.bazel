@@ -1,13 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! A program that is built at O3 with no verdict can read its arguments.
 
-program_test(
-    name = "arguments",
-    interpret = False,
-    o3 = True,
-    proved = False,
-    whole_program = True,
-    deps = ["//library/std"],
-)
+fn main() -> u8 {
+    match std::env::args().next() {
+        Some(path) if path.contains("arguments") => 0,
+        _ => 1,
+    }
+}

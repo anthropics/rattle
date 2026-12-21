@@ -1,131 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the code for a tag reads from its type's table, and what it writes.
+-- What the code for a term's table or an open place does, in a call.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.ids.types use Label
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use Addr, BinOp, Operand as Word, Reg-Type as Reg
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌, ◌≤◌
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use address
+from Rattle.mid.types use Addr, Operand as Word
+from Rattle.mir.specs.Meaning use operand_of, place_of, ty_of
+from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
+from Rattle.mir.types use ty-Ty as Ty
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Shared.Delivering use Transfers
-from Rattle.o3_tracking.specs.Shared.Tags use CanBuild, plain_size, tag_words
-from Rattle.o3_tracking.specs.Statements use ground_at
-from Rattle.to_mid.specs.Internal.Branches use Branches, Quietly
-from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, Deed, taken_by
-from Rattle.to_mid.specs.Internal.Moves use CanRead, CanWrite, Nowhere, world_at
-from Rattle.to_mid.specs.Internal.Shared.Tables.Places use Cache, IsSeen, IsValueAt, cache_in
-from Rattle.to_mid.specs.Internal.Temporaries use ComputesWhen, World, address_at
-from Rattle.to_mid.specs.Internal.Words use bytes_in, or_zero, truncate, whole
-from Rattle.to_mid.types use builder-Builder as Builder
-from Rattle.wide_run.specs.Run use AreBytes
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Internal.Shapes use tag_bytes, tag_for
-from RattleIntegers.Integer use negsuc, ℤ
-from RattleLanguage.Bytes use Range, in_range, range
+from Rattle.o3_tracking.specs.Admitting use place_is_closed
+from Rattle.o3_tracking.specs.Builtins.Finding use FindsWord
+from Rattle.o3_tracking.specs.Builtins.Memory use MayRead
+use Rattle.o3_tracking.specs.Builtins.Tables
+from Rattle.o3_tracking.specs.Builtins.Tables use declared
+from Rattle.o3_tracking.specs.Known use Known, Run, Scope, base, types
+from Rattle.o3_tracking.specs.Places use Found, is_projected
+from Rattle.o3_tracking.specs.Reaching use Aborts, FindsPlace, HasLayout
+from Rattle.o3_tracking.specs.Reading.Builtins.Tables use IsTableWord
+from Rattle.o3_tracking.specs.Statements use Facts, ground_at, reader_of
+from Rattle.o3_tracking.specs.Tables use ReadsTerm
+from Rattle.o3_tracking.specs.Within use Taken
+from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
+from Rattle.to_mid.specs.Internal.Builtins.Finding use Finds, Yields
+from Rattle.to_mid.specs.Internal.Places use is_based
+from Rattle.to_mid.specs.Internal.Shared.Tables.Places use IsThere, IsValueAt, cache_in
+from Rattle.to_mid.specs.Internal.Slots use IsWordFor
+from Rattle.to_mid.specs.Internal.Temporaries use count, is_earlier, is_earlier_address
+from Rattle.to_mid.types use
+    builder-Builder as Builder, function-Lowering as Lowering, shared-Shared as Shared,
+    shared-place-Located as Located
+from Rattle.x64_backend.specs.Thunks use names_type
+from Rattle.x64_refinement.specs.Internal.Shapes use tag_bytes, variant_with
+from RattleIntegers.Integer use ℤ
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use TermIndex
 from RattleLanguage.Types use Concrete
-from RattleLemmas.Memory use load_bytes, store_bytes
-from RattleLemmas.Words use displace
-from native.Bool use eqb
-from std.Bool use false, true
-from std.Option use Option, none, some
+from RattleLemmas.Memory use load_bytes
+from RattleMachine.Thread use Computation
+use RattleTables.Stored
+from std.Bool use Bool, true, ◌||◌
+from std.List use map
+from std.Option use some
 from std.Path use ◌≡◌
 
-mod _ (world : World) where
-  abbrev pub bits_at : (pointer : ℕ) (offset : ℤ) (size : ℕ) → ℕ
-  bits_at pointer offset size = load_bytes world.memory.at size (displace pointer offset)
+abbrev pub HasVariant :
+    Run → MirState → (pointer table : Word) (start : ℕ) → Concrete → (variant : ℕ) → Facts
+HasVariant it now pointer table start ty variant regs bytes =
+    let place = tag_bytes (declared it) ty in
+    IsValueAt (cache_in it now.tables) regs pointer table start ty
+    × MayRead (ground_at it now) (start + place.start) place.size
+    × (variant_with (declared it) ty (load_bytes bytes place.size (start + place.start))
+        ≡ some variant)
 
-  abbrev pub CanReadAt : (pointer : ℕ) (offset : ℤ) (size : ℕ) → Type 0
-  CanReadAt pointer offset = CanRead world (displace pointer offset)
+pub record ReadsVariant (it : Run) (taken : Taken) (from to : Code) (pointer table result : Word)
+    : Type 1 where
+  pub reads :
+      (known : Known) (now : MirState) (tree : Computation) (start : ℕ) (ty : Concrete)
+      (variant : ℕ)
+      → FindsWord it taken from to known now tree
+          (HasVariant it now pointer table start ty variant)
+          result
+          λ n _. n ≡ variant
 
-  abbrev pub size_at : (table : ℕ) → ℕ
-  size_at table = plain_size (bits_at table (negsuc 14) 1) (bits_at table (negsuc 12) 1)
+abbrev pub ReadsOpenVariant : (old new : Builder) (pointer table result : Word) → Type 1
+ReadsOpenVariant old new pointer table result =
+    Yields old new result
+      λ it _ from to. ReadsVariant it (taken_by old) from to pointer table result
 
-  abbrev pub words_at : (table : ℕ) → ℕ
-  words_at table = tag_words table (bits_at table (negsuc 9) 2)
+abbrev pub HasTypes : Run → Shared → Type 0
+HasTypes it shared = map ty_of shared.types ≡ types it
 
-  abbrev pub tag_at : (table pointer : ℕ) → ℕ
-  tag_at table pointer = (pointer + bits_at table (negsuc 23) 8) % 2 ^ 64
+mod _ (old new : Lowering) where
+  abbrev pub LaysOut : TermIndex → (result : Word) → Type 1
+  LaysOut term result =
+      Finds old new result
+        λ it _ from to. Tables.LaysOut it (taken_by old.out) from to (Mir.known term) result
 
-  -- How far the tag at this address is past the first one.
-  abbrev pub steps_at : Width → (address words : ℕ) → ℕ
-  steps_at width address words = truncate width (
-      whole BinOp.Sub (load_bytes world.memory.at (bytes_in width) address)
-        (bits_at words (negsuc 47) 8))
+  pub record FindsValue (pointer : Word) (term : TermIndex) (result : Located) : Type 1 where
+    pub lays_out : Finds old new result.table λ it _ from to.
+        Tables.LaysOut it (taken_by old.out) from to (Mir.known term) result.table
+        × IsTableWord (reader_of it) result.own
+    pub is_given : (result.pointer ≡ pointer) × (result.term ≡ term)
+    pub is_named : result.is_named ≡ names_type old.generics.now term
+    pub is_there : IsThere new.out result
 
--- A variant with no tag writes no bytes.
-abbrev pub written : Range → (tag : Option ℕ) → ℕ
-written place (some _) = place.size
-written _ none = 0
+  pub record FindsRoot (place : Place) (result : Located) : Type 1 where
+    pub value : FindsValue result.pointer result.term result
+    pub is_term : place.ty ≡ Ty.Term result.term
+    pub is_word : IsWordFor (operand_of place.pointer) result.pointer
 
-pub record IsTagged (cache : Cache) (pointer table : Word) (start : ℕ) (ty : Concrete)
-    (world : World) (regs : Regs) : Type 0 where
-  pub are_bytes : AreBytes world.memory.at
-  pub is_seen : IsSeen cache world
-  pub is_at : IsValueAt cache regs pointer table start ty
+-- ## Places
 
-abbrev pub Tagging : (old new : Builder) (pointer table : Word) (variant : ℕ) → Deed
-Tagging old new pointer table variant it graph from to =
-    (now : MirState) (start : ℕ) (ty : Concrete)
-    → CanBuild it.context.declarations ty variant
-    → let place = tag_bytes it.context.declarations ty in
-      let tag = tag_for it.context.declarations ty variant in
-      Transfers it (taken_by old) from to now (start + place.start) (written place tag)
-        (λ regs bytes.
-          IsTagged (cache_in it now.tables) pointer table start ty
-            (world_at graph (ground_at it now) new.pieces bytes) regs)
-        λ i found. found ≡ word_bytes (or_zero tag) i
+mod _ (it : Run) (taken : Taken) (from to : Code) (place : Mir.Place) where
+  pub record Reaches (may_abort : Bool) (Located : Found → Stored.Tables → Facts) : Type 1 where
+    pub aborts : (scope : Scope)
+        → scope.depth ≤ taken.depth
+        → may_abort || is_projected place ≡ true
+        → Aborts it scope from place
+    pub finds : (scope : Scope)
+        → FindsPlace it scope from place taken to
+            (λ found. may_abort ≡ true → HasLayout it found)
+            λ _. Located
 
-mod _ (old new : Builder) where
-  abbrev pub FindsSize : (table result : Word) → Type 0
-  FindsSize table result =
-      ComputesWhen old new
-        (λ world regs.
-          CanReadAt world (operand regs table) (negsuc 14) 1
-          × CanReadAt world (operand regs table) (negsuc 12) 1)
-        λ world regs. operand regs result ≡ size_at world (operand regs table)
+mod _ (old new : Lowering) (place : Place) where
+  pub record Locates (pointer table : Word) : Type 1 where
+    pub finds : Finds old new pointer λ it _ from to. (may_abort : Bool)
+        → may_abort || is_projected (place_of place) ≡ true
+        → place_is_closed it.plan.is_open (place_of place) ≡ true
+        → Reaches it (taken_by old.out) from to (place_of place) may_abort λ found tables regs _.
+          IsValueAt (cache_in it tables) regs pointer table found.0.address found.1
+    pub is_there : is_earlier (count new.out) table ≡ true
 
-  abbrev pub FindsWords : (table result : Word) → Type 0
-  FindsWords table result =
-      ComputesWhen old new (λ world regs. CanReadAt world (operand regs table) (negsuc 9) 2)
-        λ world regs. operand regs result ≡ words_at world (operand regs table)
-
-  abbrev pub FindsTag : (table pointer : Word) (result : Addr) → Type 0
-  FindsTag table pointer result =
-      ComputesWhen old new (λ world regs. CanReadAt world (operand regs table) (negsuc 23) 8)
-        λ world regs.
-          address_at world regs result ≡ tag_at world (operand regs table) (operand regs pointer)
-
-  abbrev pub LoadsIf : Width → (size : Word) → Addr → (words : Word) (steps : Reg) → Label → Type 0
-  LoadsIf width size address words steps loaded =
-      Branches old new loaded (λ register. eqb register steps.id) Nowhere
-        (λ world regs.
-          operand regs size < 2 ^ 64
-          × (operand regs size ≡ bytes_in width
-              → CanRead world (address_at world regs address) (bytes_in width)
-                × CanReadAt world (operand regs words) (negsuc 47) 8))
-        (λ _ regs new_regs. (new_regs ≡ regs) × ¬ (operand regs size ≡ bytes_in width))
-        (Quietly λ world regs new_regs.
-          (operand regs size ≡ bytes_in width)
-          × (new_regs steps.id
-              ≡ steps_at world width (address_at world regs address) (operand regs words)))
-
-  abbrev pub StoresIf : Width → (size : Word) → Addr → (tag : Word) → Label → Type 0
-  StoresIf width size address tag done =
-      Branches old new done (λ _. false)
-        (λ world regs it.
-          (operand regs size ≡ bytes_in width)
-          × (in_range (range (address_at world regs address) (bytes_in width)) it ≡ true))
-        (λ world regs.
-          operand regs size < 2 ^ 64
-          × (operand regs size ≡ bytes_in width
-              → CanWrite world (address_at world regs address) (bytes_in width)))
-        (λ _ regs new_regs. (new_regs ≡ regs) × ¬ (operand regs size ≡ bytes_in width))
-        λ world regs _ new_bytes.
-          (operand regs size ≡ bytes_in width)
-          × (new_bytes ≡ store_bytes world.memory.at (bytes_in width)
-                (address_at world regs address) (operand regs tag))
-
-  abbrev pub WritesTag : (pointer table : Word) (variant : ℕ) → Type 1
-  WritesTag pointer table variant = Acts old new (Tagging old new pointer table variant)
+  pub record FindsAddress (is_accessed : Bool) (result : Addr) : Type 1 where
+    pub finds : Finds old new (Word.Imm 0) λ it _ from to.
+        place_is_closed it.plan.is_open (place_of place) ≡ true
+        → Reaches it
+            (taken_by old.out)
+            from to
+            (place_of place)
+            is_accessed
+            λ found _ regs _. address (base it) regs result ≡ found.0.address % 2 ^ 64
+    pub is_there : is_earlier_address (count new.out) result ≡ true
+    pub is_based : is_based result ≡ true

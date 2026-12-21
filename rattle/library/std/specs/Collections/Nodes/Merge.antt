@@ -1,106 +1,76 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Adding entries at a map's end, and merging two maps' entries. No public contract cites these.
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+-- The entry that a `Position` names. No public contract cites these.
+from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Cmp use IsTotalOrder, Less, Ordering
-from Rattle.std.specs.Collections.BTree use Ascends
-from Rattle.std.specs.Collections.Merging use all_inserted
-from Rattle.std.specs.Collections.Nodes.Balance use IsBalanced, IsEven, IsFull, IsSmall
-from Rattle.std.specs.Collections.Nodes.Raw use IsValid, RawMap
-from Rattle.std.specs.Collections.Nodes use Node, in_root, shape_of
-from RattleOwnership.References use MutValue, RefValue
-from native.List use length
-from std.List use List, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+from Rattle.std.specs.Collections.Nodes use first_digit, other_digits
+from Rattle.std.specs.Collections.Nodes.Balance use IsBalanced, IsCut, Shape, below, own, totals
+from native.Bool use eqb
+from native.List use get_or, take
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- ---- Adding at the end
+-- How many entries are in the first few children.
+abbrev pub before : (few : ℕ) → Shape → ℕ
+before few it = totals (take few (below it))
 
-mod _ {K V : Type 0} where
-  abbrev pub Counts : RawMap K V → Type 0
-  Counts map = map.len ≡ length map.entries
+-- The digits lead to the entry at this index, in at most so many levels.
+abbrev pub Names : (levels : ℕ) → Shape → (digit rest index : ℕ) → Type 0
+Names zero _ _ _ _ = ⊥
+Names (suc levels) it digit rest index =
+    digit ≤ own it
+    × (((rest ≡ 0) × 0 < digit × (index + 1 ≡ before digit it + digit))
+      ⊎ (0 < rest × (child : Shape) × (inner : ℕ) × HasAt (below it) digit child
+          × Names levels child (first_digit rest) (other_digits rest) inner
+          × (index ≡ before digit it + digit + inner)))
 
-  abbrev pub Extends : (old new : RawMap K V) (added : List (K × V)) → Type 0
-  Extends old new added = (new.entries ≡ old.entries ++ added) × (Counts old → Counts new)
+abbrev pub IsAt : (levels : ℕ) → Shape → (position index : ℕ) → Type 0
+IsAt levels it position = Names levels it (first_digit position) (other_digits position)
 
-  abbrev pub IsSubtree : Node K V → Type 0
-  IsSubtree it = IsEven (shape_of it) × it.entry_count ≤ 63
+-- The index that they lead to, if they lead to an entry.
+abbrev pub index_in : (levels : ℕ) → Shape → (digit rest : ℕ) → ℕ
+index_in zero _ _ _ = 0
+index_in (suc levels) it digit rest =
+    cond (eqb rest 0) (before digit it + digit - 1)
+      (before digit it + digit + index_in levels (get_or (below it) digit it) (first_digit rest) (other_digits rest))
 
-  -- A node's entries, and those that didn't fit.
-  abbrev pub with_next : Node K V → Option ((K × V) × Node K V) → List (K × V)
-  with_next it none = it.all
-  with_next it (some next) = it.all ++ next.0 ∷ next.1.all
+abbrev pub index_at : Shape → (position : ℕ) → ℕ
+index_at it position = index_in 10 it (first_digit position) (other_digits position)
 
-  abbrev pub Overflows : (height : ℕ) (old new : Node K V) → Option ((K × V) × Node K V) → Type 0
-  Overflows height old new none =
-      old.entry_count ≤ new.entry_count × new.entry_count ≤ 63 × IsBalanced height (shape_of new)
-  Overflows height _ new (some next) = IsFull height (shape_of new) × IsFull height (shape_of next.1)
+abbrev pub NamesEntry : Shape → (position : ℕ) → Type 0
+NamesEntry it position = IsAt 10 it position (index_at it position)
 
-pub record Building (K V : Type 0) : Type 0 where
-  pub map : RawMap K V
-  pub row : List (K × V)
-  pub width : ℕ
+abbrev pub NamesNone : Shape → (position : ℕ) → Type 0
+NamesNone it position = (levels index : ℕ) → ¬ (IsAt levels it position index)
 
-mod _ {K V : Type 0} where
-  abbrev pub built : Building K V → List (K × V)
-  built it = it.map.entries ++ it.row
+-- It has digits for a tree of this height, and the first may be that of a node that is too full.
+abbrev pub Fits : (height position : ℕ) → Type 0
+Fits height position = position < 65 * 2 ^ 57 × (digits : ℕ) × (position ≡ digits * 2 ^ (57 - 6 * height))
 
-  abbrev pub IsReady : Building K V → Type 0
-  IsReady it = Counts it.map × it.map.len < 2 ^ 64 × length it.row ≤ 63 × it.width ≤ 63
+abbrev pub IsPlaced : (height : ℕ) → Shape → (position index : ℕ) → Type 0
+IsPlaced height it position index = Fits height position × IsAt (suc height) it position index
 
-  -- The bound shows that a loop ends.
-  abbrev pub Grows : (old new : Building K V) → Type 0
-  Grows old new = IsReady new × length (built old) < length (built new) × length (built new) < 2 ^ 65
+-- A position in the tree is one in the root, after the digits of a `Path`. So many entries precede the tree.
+abbrev pub Reaches : (root tree : Shape) (levels digits shift earlier : ℕ) → Type 0
+Reaches root tree levels digits shift earlier =
+    (low index : ℕ) → low < 64 * 2 ^ shift
+    → IsAt levels tree (low * 2 ^ (57 - shift)) index
+    → IsAt 10 root (bit_or digits low) (earlier + index)
 
--- ---- Merging
+abbrev pub IsWithin : {A : Type 0} (all part : List A) (earlier : ℕ) → Type 0
+IsWithin {A} all part earlier = (index : ℕ) (it : A) → HasAt part index it → HasAt all (earlier + index) it
 
-mod _ {K V : Type 0} where
-  abbrev pub StaysSmall : (it : MutValue (Node K V)) (run : List (K × V)) → Type 0
-  StaysSmall it run =
-      (height : ℕ) → IsSmall height (shape_of it.old) → IsSmall height (shape_of it.new) × length run ≤ 63
+abbrev pub AfterSplit : (index kept position result : ℕ) → Type 0
+AfterSplit index kept position result =
+    let middle = (kept + 1) * 2 ^ 57 in
+    index ≤ 63 → position < 65 * 2 ^ 57
+    → (position < middle → result ≡ index * 2 ^ 57 + position / 64)
+      × (middle ≤ position → result ≡ (index + 1) * 2 ^ 57 + (position - middle) / 64)
 
-  abbrev pub HasSmallNodes : Option (Node K V) → Type 0
-  HasSmallNodes none = Unit {0}
-  HasSmallNodes (some root) = (height : ℕ) × IsSmall height (shape_of root)
-
--- A tree that is taken apart.
-pub record Source (K V : Type 0) : Type 0 where
-  pub run : List (K × V)
-  pub rest : Option (Node K V)
-
-mod _ {K V : Type 0} where
-  abbrev pub left : Source K V → List (K × V)
-  left it = it.run ++ in_root it.rest
-
-  abbrev pub HasShortRuns : Source K V → Type 0
-  HasShortRuns it = length it.run ≤ 63 × HasSmallNodes it.rest
-
--- A closure computes this order.
-pub record Compares {ℓ} {K : Type 0} (gives : RefValue K × RefValue K → Ordering → Type ℓ) (cmp : K → K → Ordering) :
-    Type ℓ where
-  pub answers : (keys : RefValue K × RefValue K) (answer : Ordering) → gives keys answer
-      → answer ≡ cmp keys.0.now keys.1.now
-  pub total : IsTotalOrder cmp
-
-mod _ {K V : Type 0} (cmp : K → K → Ordering) where
-  abbrev pub Inserts : (old new : RawMap K V) (added : List (K × V)) → Type 0
-  Inserts old new added =
-      IsValid cmp old → Ascends cmp added → IsValid cmp new × (new.entries ≡ all_inserted cmp old.entries added)
-
-  abbrev pub Meet : (front back : List (K × V)) → Type 0
-  Meet front back =
-      (last first : K × V) → HasAt front (length front - 1) last → HasAt back 0 first → cmp last.0 first.0 ≡ Less
-
-  -- A merge has finished some entries, and has yet to add the new ones to the old.
-  pub record Reaches (goal done old new : List (K × V)) : Type 0 where
-    pub old_ascend : Ascends cmp old
-    pub new_ascend : Ascends cmp new
-    pub outcome : done ++ all_inserted cmp old new ≡ goal
-
-  -- It finishes more, from the front of two runs, whatever follows each.
-  abbrev pub Advances : (done more : List (K × V)) (old new : MutValue (List (K × V))) → Type 0
-  Advances done more old new =
-      (goal rest later : List (K × V))
-      → Reaches goal done (old.old ++ rest) (new.old ++ later) → Reaches goal more (old.new ++ rest) (new.new ++ later)
+abbrev pub IsSplitRoot : (kept : ℕ) (old new : Shape) → Type 0
+IsSplitRoot kept old new =
+    (own new ≡ 1) × (lower : Shape) × (upper : Shape) × IsCut 63 kept old lower upper × (below new ≡ [ lower, upper ])
+    × ((height : ℕ) → IsBalanced height old → height < 9)

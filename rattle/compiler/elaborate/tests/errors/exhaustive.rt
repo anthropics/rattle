@@ -1,79 +1,67 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this `match` has no arm for some values
+ --> exhaustive.rt:9:40
+  |
+9 | fn bad_all_addresses(n: usize) { match n { 0..=usize::MAX => {} } }
+  |                                        ^
 
-// A function is refused exactly if its name starts with `bad`.
+error: this `match` has no arm for some values
+  --> exhaustive.rt:14:55
+   |
+14 | fn bad_through_pattern(it: &Result<u8, Void>) { match it { Ok(_) => {} } }
+   |                                                       ^^
 
-#[derive(Clone, Copy)]
-enum Void {}
+error: this `match` has no arm for some values
+  --> exhaustive.rt:15:56
+   |
+15 | fn bad_through_place(it: &(Result<u8, Void>,)) { match it.0 { Ok(_) => {} } }
+   |                                                        ^^^^
 
-fn bad_all_addresses(n: usize) { match n { 0..=usize::MAX => {} } }
-fn all_bytes(n: u8) { match n { 0..=u8::MAX => {} } }
+error: this pattern may not match
+  --> exhaustive.rt:16:48
+   |
+16 | fn bad_in_slice(it: &[Result<u8, Void>]) { let Ok(_) = it[0]; }
+   |                                                ^^^^^
 
-fn owned(it: (Result<u8, Void>,)) { match it.0 { Ok(_) => {} } }
-fn nothing(it: &Void) { match *it {} }
-fn bad_through_pattern(it: &Result<u8, Void>) { match it { Ok(_) => {} } }
-fn bad_through_place(it: &(Result<u8, Void>,)) { match it.0 { Ok(_) => {} } }
-fn bad_in_slice(it: &[Result<u8, Void>]) { let Ok(_) = it[0]; }
+error: this `match` doesn't cover `Three::Unnamed`
+  --> exhaustive.rt:21:50
+   |
+21 | fn bad_after_an_empty_variant(it: Three) { match it { Three::Named => {} } }
+   |                                                  ^^
 
-#[derive(Clone, Copy)]
-enum Three { Empty(Void), Named, Unnamed }
+error: this `match` has no arm for some values
+  --> exhaustive.rt:22:38
+   |
+22 | fn bad_between_ranges(n: u8) { match n { 0..=4 | 4 | 6.. => {} } }
+   |                                      ^
 
-fn bad_after_an_empty_variant(it: Three) { match it { Three::Named => {} } }
-fn bad_between_ranges(n: u8) { match n { 0..=4 | 4 | 6.. => {} } }
+error: this `match` has no arm for some values
+  --> exhaustive.rt:49:11
+   |
+49 |     match hand {
+   |           ^^^^
 
-// Trying each combination of variants would never finish.
-#[derive(Clone, Copy)]
-enum D { A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z }
+error: this `match` has no arm for some values
+  --> exhaustive.rt:69:11
+   |
+69 |     match holder {
+   |           ^^^^^^
 
-fn many_columns(it: ([D; 8], bool)) {
-    match it {
-        ([D::A, ..], true) | ([_, D::A, ..], true) | ([_, _, D::A, ..], true) => {}
-        ([.., D::A], true) | ([.., D::A, _], true) | ([.., D::A, _, _], true) => {}
-        ([_, _, _, D::A, ..], true) | ([.., D::A, _, _, _], true) => {}
-        (_, true) | (_, false) => {}
-    }
-}
+error: this pattern may not match
+  --> exhaustive.rt:75:27
+   |
+75 | fn bad_unassigned() { let Some(_): Option<u8>; }
+   |                           ^^^^^^^
 
-#[derive(Clone, Copy, PartialEq)]
-enum Side {
-    Left,
-    Right,
-}
+error: this `match` has no arm for some values
+  --> exhaustive.rt:78:44
+   |
+78 | fn bad_before_surrogates(it: char) { match it { ..'\u{D7FF}' | '\u{E000}'.. => {} } }
+   |                                            ^^
 
-#[derive(Clone, Copy, PartialEq)]
-struct Hand(Side);
+error: this `match` has no arm for some values
+  --> exhaustive.rt:79:43
+   |
+79 | fn bad_after_surrogates(it: char) { match it { ..='\u{D7FF}' | '\u{E001}'.. => {} } }
+   |                                           ^^
 
-const LEFT: Hand = Hand(Side::Left);
-
-fn bad_wrapped_variant(hand: Hand) {
-    match hand {
-        LEFT => {}
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Unequal;
-
-impl PartialEq for Unequal {
-    fn eq(&self, _other: &Unequal) -> bool {
-        false
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Holder(Unequal);
-
-const HELD: Holder = Holder(Unequal);
-
-fn bad_written_equality(holder: Holder) {
-    match holder {
-        HELD => {}
-    }
-}
-
-fn unassigned() { let (Ok(_), _): (Result<u8, Void>, u8); }
-fn bad_unassigned() { let Some(_): Option<u8>; }
-
-fn all_chars(it: char) { match it { ..='\u{D7FF}' | '\u{E000}'.. => {} } }
-fn bad_before_surrogates(it: char) { match it { ..'\u{D7FF}' | '\u{E000}'.. => {} } }
-fn bad_after_surrogates(it: char) { match it { ..='\u{D7FF}' | '\u{E001}'.. => {} } }
+found 11 errors

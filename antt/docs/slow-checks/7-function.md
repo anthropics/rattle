@@ -1,23 +1,41 @@
-# 7. The function does more work than it has to
+# 8. The time goes into loading, the cache or `-j`
 
 *[The index](../slow-checks.md) has the looks and the words.*
 
 **Symptom.**
-An evaluation (a fact by `refl`, a checker that is run in a type) grows faster than the work that the function has to do on paper.
-At a limit it reads like entry [4](4-long-run.md), or ends out of stack.
+Seconds at every run, and few steps in your own file.
 
-**Confirm it.**
-State the same fact at sizes n, n + 4 and n + 8, take look 1, and hold the steps against the calls that the function must make.
-A run of 2ⁿ machine steps that costs 2ⁿ is not this entry; a walk over a list of n that costs 2ⁿ is.
+**Test.**
+The summary line of `antt check` says what came from the cache; lines on axioms or on the verdict may follow it.
+Look 1 with `--no-cache` gives your own declarations' microseconds: if they are small, it is the imports.
+If they are large and the steps are few, it is work that no step counts (a known fault).
 
-**What is not the cause.**
-An argument, a constructor's field and what a `let` binds are computed when something first reads them.
-So two recursive calls handed to something that picks one cost what the one costs (`E7Open`: K 87 at a list of 24; by an `elim`, a `let` or a function, 77 to 91), unused fuel costs nothing (`E7Fuel`), and so does a field that nobody reads (`E7Field`).
+A file on cardinality in a math library has 336 imported modules, and E 22,233, K 2,958 of its own (release build, one run each, a busy machine):
 
-**Known faults:**
+| `antt check` | the last line | seconds |
+|---|---|---|
+| `--no-cache -j 1` | | 7 |
+| `--no-cache -j 4` | | 3 |
+| `-j 4`, an empty cache | "nothing from the cache (336 imported module(s) elaborated)" | 3.5 |
+| over the cache | "from the cache ON TRUST … 336 of 336 imported module(s) whole" | 0.3 |
+| `-j 4` over the cache, `--memory-limit 2GiB` or `--step-limit 10000000` | "nothing from the cache" | 4 |
+
+**Cure.**
+Leave the cache on while you work; `--no-cache` is for a hand-over and for measuring (primer §2.1).
+Keep to one set of limits: a run takes a cached module only if it has the step limit under which that was checked, and at least its memory limit.
+Give each build of AnTT, and each tree whose texts differ, an `ANTT_CACHE_DIR` of its own, by an absolute path (`antt help`, "the cache directory").
+`-j N` elaborates modules side by side, on threads (`parallelism.md`, "Modules side by side").
+In a long file idle threads check the bodies of abstract definitions. The rest of a file goes on one thread, and so does each declaration with its tactics' calls. `antt report FILE` takes no `-j`.
+
+**Price.**
+A cached verdict rests on the cache directory; N threads can hold N tasks' memory, in one process.
+
+**What users have met** (known faults):
 
 | what happens | way round |
 |---|---|
-| `f (suc n) a = f n (f n a)` can cost 2ⁿ, in E or in K, if the base case is a folded call | write the base case by clauses |
-| a recursion through an indexed value that `subst`, `rw` or `coe` has moved | build the value by recursion, or keep it abstract |
-| the check that an implicit argument is determined computes a large unary number | make the argument explicit |
+| one costly proof, or definitions that aren't abstract, set the time of the whole check | split the proof |
+| after a run with `--allow-holes`, the first plain run checks again what rests on a hole | keep to the flag, or give flagged runs a cache of their own |
+| some modules that stop are read anew at each check, with all above them | mend that line first |
+| a tactic's kept refusal is made again when only the spelling of a name in its words has moved | an import that gives the file its own way to the name |
+| some other refusals are made anew after each edit | none known |

@@ -1,126 +1,322 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What lets a future move to another thread: each type that it holds is `Send`, and each that it has
--- shared is `Sync`.
-mod Sending {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleChecker.Meaning {𝓁} use picked
-from RattleChecker.Places.Outlines {𝓁} use Naming
+-- What a future owns in each of its states. At an `await`, that is what the checker's state there means.
+mod States {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from RattleChecker.Async.Frames {𝓁} use
+    FrameMemory, concrete_of_use, fcopies, fdeeds, state_at, vacancies
+from RattleChecker.Async.Framing {𝓁} use frame_memory
+from RattleChecker.Async.Pins {𝓁} use
+    pinned_outline, projecting_outline, sends_pinned, sends_projecting, with_pinned_parts
+from RattleChecker.Async.Rules {𝓁} use own_residents, saved_state, taken_slots
+from RattleChecker.Async.Sending {𝓁} use
+    Sender, Sending, fsent, is_vacated, listed_parts, senders, types_with
+from RattleChecker.Checking {𝓁} use Exit, Way, asks
+from RattleChecker.Goals {𝓁} use Cut, Models, not_ready, with_model
+from RattleChecker.Invariant {𝓁} use FlagsIn, addresses_of, full_depth, site_for
+from RattleChecker.Meaning {𝓁} use atom_under, lifetime_for, region_under
+from RattleChecker.Places {𝓁} use binding_of, is_alive, is_bound
+from RattleChecker.Places.Outlines {𝓁} use Naming, Outline, Site, at_pointer, in_value, outlines
+from RattleChecker.Proofs.Invariant.Snapshots {𝓁} use beyond_all
+from RattleChecker.Proofs.Paths.Ties {𝓁} use AreTied
+from RattleChecker.Proofs.Regions {𝓁} use entered_lifetime, live_of
+from RattleChecker.Proofs.Tests {𝓁} use Listed
+from RattleChecker.Rules.Damage {𝓁} use narrowed
+from RattleChecker.Rules.Flags {𝓁} use has_flag
+from RattleChecker.Rules.Keyed use entries
+from RattleChecker.Steps {𝓁} use Await, Binding, Case, Label, State, Steps, Tie, Variable, await
 from RattleChecker.Tables {𝓁} use
-    Scheme, TypeInfo, is_a_dyn_reference, is_a_slice, is_an_array, is_data, pins_its_dyn
+    Kind, LocalUse, Region, Tables, TypeInfo, entered_positions, entered_region, has_places, info,
+    is_projected
+from RattleChecker.Tests use Test, always, for_every, is, nth, ◌&◌
+from RattleCoroutines.Frames {𝓁} use Contents, Slots, fframe
+from RattleCoroutines.Suspending {𝓁} use fin_state
 from RattleDescriptions.Callable {𝓁} use Regions
-from RattleOwnership.Formula {𝓁} use Formula, fas_free
-from RattleOwnership.Marking {𝓁} use Marker, send, sendable, sync
-from RattleOwnership.Name {𝓁} use Name, args, nothing
-from RattleTyping.Holders.Objects {𝓁} use dyn_name, like_pointer
-from RattleTyping.Loans {𝓁} use
-    Loans, a_move, a_reader, a_writer, any_of, behind, below, has, has_key, left, marks, right
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], ◌∷◌
+from RattleFutures.Hidden {𝓁} use fall_alive, fall_dead, fvariable_of, no_token
+from RattleFutures.Marking {𝓁} use like_future
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, Values, ptr
+from RattleOwnership.Builtin {𝓁} use field_names
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use Formula, fas_free, feither, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fobservation, fsome
+from RattleOwnership.Formula.Forms {𝓁} use ffalse
+from RattleOwnership.Marking {𝓁} use Marker, has_marker, send, sync
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Needs use Mark
+from RattleOwnership.Values use first_value, non_null_type, or_else, other_values, unit_type
+from RattleSep.Statements.Symbolic use Assigned, Typed, local_value
+from RattleTyping.Context {𝓁} use foperands, outermost
+from RattleTyping.Entry {𝓁} use as_operands
+from RattleTyping.Loans {𝓁} use Atoms, Key, Loans, has_key, is_whole_behind, without_ended
+from RattleTyping.Values {𝓁} use fforeseen
+from native.Bool use leb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
--- The types that have each marker whenever the future is `Send`.
-pub record Sending : Type 0 where
-  pub id : ℕ
-  pub sends : List ℕ
-  pub syncs : List ℕ
+-- An `await` that the checker came to.
+pub record Suspension : Type 0 where
+  pub at : Await
+  pub on_cancel : Steps
+  -- The state before it.
+  pub before : State
 
-abbrev pub types_with : Sending → Marker → List ℕ
-types_with it send = it.sends
-types_with it sync = it.syncs
+abbrev pub with_suspension : Way → List Suspension → List Suspension
+with_suspension (asks (await a on_cancel) s) later =
+    record { at = a; on_cancel = on_cancel; before = s } ∷ later
+with_suspension _ later = later
 
--- ---- The test, which follows a variable's outline
+abbrev pub suspensions : List Exit → List Suspension
+suspensions [] = []
+suspensions (e ∷ rest) = with_suspension e.0 (suspensions rest)
 
-abbrev pub Sender : Type 0
-Sender = (type : ℕ) (is_in_memory : Bool) → Loans → Bool
+-- What is known while it is pending. Only the future has changed since the label.
+abbrev pub IsWaiting : Cut → (future : Variable) (sizes : List ℕ) → Ends → Models → Type 𝓁
+IsWaiting it x sizes π all =
+    (first : Models) × (now : Model) × (with_model x now first ≡ all)
+    × it.Known sizes π first
+    × it.Waited π (first x) now not_ready
 
-mod _ (part : Sender) (is_in_memory : Bool) where
-  abbrev pub sends_fields : List Scheme → Loans → Bool
-  sends_fields [] _ = true
-  sends_fields (it ∷ rest) L =
-      part it.type is_in_memory (below left L) && sends_fields rest (below right L)
+-- What the states depend on. The future's name carries all but the first two, which aren't generic.
+pub record Hiding : Type (𝓁 + 1) where
+  pub tables : Tables
+  pub sending : Option Sending
+  pub parameters : Name
+  pub naming : Naming
+  pub lifetimes : Regions
+  pub fixed_atoms : Key → ℕ
+  pub frame : Concrete
+  pub measured : (arguments : Model) → Label → List Variable
+  pub Requires : Ends → (arguments : Model) → Type 𝓁
+  pub Waiting :
+      (arguments : Model) → Label → (future : Variable) (sizes : List ℕ) → Ends → Models → Type 𝓁
 
-  abbrev pub sends_variants : List (List Scheme) → Loans → Bool
-  sends_variants [] _ = true
-  sends_variants (it ∷ rest) L =
-      sends_fields it (below left L) && sends_variants rest (below right L)
+abbrev pub AreSent : (mark : Name → Mark) → Hiding → Option Sending → Type 0
+AreSent _ _ none = Unit {0}
+AreSent mark H (some it) =
+    (mark (like_future it.id H.parameters)).is_send ≡ true
+    → (marker : Marker) (type : ℕ) (κ : Regions) → has_key (types_with it marker) type ≡ true
+    → has_marker marker (mark (H.naming.name type κ)) ≡ true
 
-mod _ (it : Sending) (info_of : ℕ → TypeInfo) where
-  abbrev pub sends_whole : Sender
-  sends_whole type _ L =
-      has_key it.sends type && cond (has a_reader (marks L)) (has_key it.syncs type) true
+abbrev pub lists_each : List Kind → Option Sending → Bool
+lists_each (own ∷ rest) (some it) = has_key it.sends own.type && lists_each rest (some it)
+lists_each _ _ = true
 
-  abbrev pub sends_others : (part : Sender) → Sender
-  sends_others part type is_in_memory L =
-      let kind = (info_of type).sequence in
-      let target = (info_of type).referent.type in
-      let inner = below behind (below left L) in
-      cond (is_a_slice true kind) (part target true (below left (below left inner))) (
-        cond (is_an_array kind)
-          (cond is_in_memory (part target true (below left (below left L))) true)
-          (cond (is_a_dyn_reference true kind) (sends_whole target true inner) true))
+-- The data in a `Seat`.
+pub record Sitting : Type 0 where
+  pub value : Value
+  pub case : Case
+  pub damage : Loans
 
-  abbrev pub sends_parts : (part shallower : Sender) → Sender
-  sends_parts part shallower type is_in_memory L =
-      let target = (info_of type).referent.type in
-      let as_mut =
-        cond is_in_memory (shallower target true (below behind (below left L)))
-          (part target true (below behind L)) in
-      cond (is_data (info_of type)) (sends_variants part is_in_memory (info_of type).variants L)
-        (cond (info_of type).is_mut as_mut (sends_others part type is_in_memory L))
+abbrev pub sitting_loans : Sitting → Loans
+sitting_loans it = narrowed it.case.loans it.damage
 
-  -- At this depth, and at the one before it.
-  abbrev pub senders : (depth : ℕ) → Sender × Sender
-  senders zero = (sends_whole, sends_whole)
-  senders (suc depth) =
-      let each = senders depth in
-      (λ type is_in_memory L.
-          sends_whole type is_in_memory L && sends_parts each.0 each.1 type is_in_memory L,
-        each.0)
+-- What varies from one run to the next at an `await`. It is a `World` that fits in a formula.
+pub record Stop : Type 0 where
+  pub atoms : Key → ℕ
+  pub ended : List ℕ
+  pub addresses : Variable → Pointer
+  pub assigned : Assigned
+  pub seats : Variable → Sitting
+  pub models : Ends → Models
+  pub sizes : List ℕ
 
--- Only its memory is kept, so its type doesn't matter.
-abbrev pub is_vacated : Loans → Bool
-is_vacated L = has a_move (marks L) && not (any_of false [ a_writer, a_reader ] L)
+abbrev pub copy_in : Assigned → (local : ℕ) → Value
+copy_in A x = (or_else {A = Typed} (unit_type, Value.unit) (local_value A x)).1
 
--- ---- What a state says. Each name here is a list, which has the markers that all its types have.
+-- With no ties, a seat needn't narrow its case.
+abbrev pub kept_damage : List Tie → (loans damage : Loans) → Loans
+kept_damage [] loans _ = loans
+kept_damage _ _ damage = damage
 
-abbrev pub Namer : Type (𝓁 + 1)
-Namer = (type : ℕ) → Regions → Name
+abbrev pub is_always_vacant : List Tie → Loans → Bool
+is_always_vacant [] L = is_vacated (narrowed L L)
+is_always_vacant _ _ = false
 
-mod _ (part : Namer) (κ : Regions) where
-  abbrev pub of_fields : List Scheme → Name
-  of_fields [] = nothing
-  of_fields (it ∷ rest) = args (part it.type (picked κ it)) (of_fields rest)
+abbrev pub sends_variable : Tables → (ℕ → TypeInfo) → (part : Sender) → Sender
+sends_variable P info_of part type true =
+    cond (has_places P true type) (part type true) (sends_pinned info_of part type)
+sends_variable P info_of part type false =
+    cond (is_projected P false type) (sends_projecting info_of part type) (part type false)
 
-  abbrev pub of_variants : List (List Scheme) → Name
-  of_variants [] = nothing
-  of_variants (it ∷ rest) = args (of_fields it) (of_variants rest)
+abbrev pub sends_at : Tables → (depth : ℕ) → (ℕ → TypeInfo) → Sending → Binding → Loans → Bool
+sends_at P depth info_of it b =
+    sends_variable P info_of (senders it info_of depth).0 b.kind.type b.is_in_memory
 
-mod _ (N : Naming) where
-  -- Its outline spells a `&mut dyn` this way.
-  abbrev pub as_mut_dyn : Namer
-  as_mut_dyn type κ =
-      cond (is_a_dyn_reference true (N.info type).sequence)
-        (dyn_name (
-          like_pointer (pins_its_dyn (N.info type).sequence) (N.name type λ _. []) (κ 0)
-            (N.name (N.info type).referent.type (picked κ (N.info type).referent))))
-        nothing
+-- This never computes, so the test spells its depth out.
+abbrev pub sends_binding : Tables → (ℕ → TypeInfo) → Sending → Binding → Loans → Bool
+sends_binding P = sends_at P (full_depth P)
 
-mod _ (N : Naming) (listed : List ℕ) where
-  abbrev pub if_listed : Namer
-  if_listed type κ = cond (has_key listed type) (args (N.name type κ) (as_mut_dyn N type κ)) nothing
+mod _ (P : Tables) (s : State) where
+  abbrev pub may_send_case : Sending → Binding → Case → Test
+  may_send_case it b c = cond (is_always_vacant c.ties c.loans) always (
+      is_alive P s (entered_region P b.kind)
+      & is (is_whole_behind c.loans)
+      & is (sends_at P (P.longest_path + 2) (info P) it b c.loans))
 
-  abbrev pub listed_parts : (depth : ℕ) → Namer × Namer
-  listed_parts zero = (if_listed, if_listed)
-  listed_parts (suc depth) =
-      let each = listed_parts depth in
-      (λ type κ.
-          let at =
-            λ (part : Namer). part (N.info type).referent.type (picked κ (N.info type).referent) in
-          args (args (if_listed type κ) (of_variants each.0 κ (N.info type).variants))
-            (args (at if_listed) (args (at each.0) (at each.1))),
-        each.0)
+  abbrev pub may_send : Option Sending → Test
+  may_send none = always
+  may_send (some it) =
+      for_every (λ (x : Variable × Binding). for_every (may_send_case it x.1) x.1.cases)
+        (entries s.variables)
 
--- The formula, and that these types are `Send` if `like` is.
-abbrev pub fsent : (like types : Name) → Formula → Formula
-fsent like = fas_free (args like sendable)
+mod _ ⦃D : Declarations⦄ (H : Hiding) where
+  open H use tables as P
+
+  abbrev pub hidden_name : (type : ℕ) → Name
+  hidden_name type = H.naming.name type λ _. []
+
+  abbrev pub hidden_concrete : (type : ℕ) → Concrete
+  hidden_concrete type = concrete_of (hidden_name type)
+
+  abbrev pub hidden_memory : Pointer → FrameMemory
+  hidden_memory = frame_memory P hidden_name H.frame
+
+  abbrev pub hidden_lifetimes : (atoms : Key → ℕ) → List Region → Regions
+  hidden_lifetimes atoms regions i =
+      region_under
+        (λ key.
+          cond (leb key P.lifetime_count) (lifetime_for H.lifetimes key)
+            [ atom_under P H.fixed_atoms atoms key ])
+        (nth [] regions i)
+
+  abbrev pub outline_for : (its_kind : Kind) → Regions → Site → Outline
+  outline_for its_kind κ site =
+      let ϝ = entered_lifetime κ (entered_positions P its_kind) in
+      let part = (outlines H.naming ϝ (full_depth P)).0 in
+      let type = its_kind.type in
+      elim site [
+        | in_value r ↦
+            cond (is_projected P false type) (projecting_outline H.naming part ϝ type κ r)
+              (part type κ (in_value r))
+        | at_pointer p ↦
+            cond (has_places P true type) (part type κ (at_pointer p))
+              (pinned_outline H.naming part type κ p)
+      ]
+
+  mod _ (s : State) (z : Stop) where
+    -- What `Seat` says of a variable.
+    abbrev pub IsSitting : Variable → Binding → Sitting → Type 0
+    IsSitting x b seat =
+        Listed seat.case b.cases
+        × (local_value z.assigned x
+            ≡ some (
+                cond {A = Typed} b.is_in_memory (non_null_type, ptr (z.addresses x))
+                  (hidden_concrete b.kind.type, seat.value)))
+        × ((flag : ℕ × Bool) → has_flag seat.case.flags flag ≡ true → FlagsIn P z.assigned x flag)
+        × AreTied (FlagsIn P z.assigned x) seat.damage seat.case.ties
+
+    abbrev pub AreSitting : Type 0
+    AreSitting =
+        (x : Variable)
+        → is_bound s.variables x ≡ true
+        → IsSitting x (binding_of s.variables x) (z.seats x)
+
+    abbrev pub stopped_atoms : Atoms
+    stopped_atoms = record {
+      live = live_of (atom_under P H.fixed_atoms z.atoms) s.alive;
+      ended = z.ended;
+      token = no_token;
+      most_guards = P.most_guards;
+    }
+
+    abbrev pub sitting_outline : Variable → Outline
+    sitting_outline x =
+        let b = binding_of s.variables x in
+        outline_for b.kind (hidden_lifetimes z.atoms b.kind.regions)
+          (site_for b.is_in_memory (z.addresses x) (z.seats x).value)
+
+    abbrev pub fsitting_with : Atoms → Variable → Formula
+    fsitting_with E x =
+        fvariable_of (sitting_outline x).form (sitting_loans (z.seats x)) (λ π. z.models π x) E
+
+    abbrev pub fvacated : Variable → Formula
+    fvacated x = (sitting_outline x).cell.empty ⋆ fforeseen outermost λ π. z.models π x
+
+    abbrev pub held_types : Sending → Marker → Variable → Name
+    held_types it marker x =
+        let own = (binding_of s.variables x).kind in
+        with_pinned_parts H.naming.info
+          (listed_parts H.naming (types_with it marker) (full_depth P)).0 own.type
+          (hidden_lifetimes z.atoms own.regions)
+
+    -- It keeps no share for a loan that has ended, as that would be the last thread's.
+    abbrev pub fin_transit : Sending → Variable → Formula
+    fin_transit it x =
+        let like = like_future it.id H.parameters in
+        fgiven
+          (sends_binding P H.naming.info it (binding_of s.variables x) (z.seats x).case.loans
+            ≡ true)
+          (fsent like (held_types it send x)
+            (fas_free like (held_types it sync x) (fsitting_with (without_ended stopped_atoms) x)))
+
+    abbrev pub fsitting_as : Option Sending → Variable → Formula
+    fsitting_as none x = fsitting_with stopped_atoms x
+    fsitting_as (some it) x =
+        cond (is_vacated (sitting_loans (z.seats x))) (fvacated x) (fin_transit it x)
+
+    -- What one variable owns.
+    abbrev pub fsitting : Variable → Formula
+    fsitting = fsitting_as H.sending
+
+    abbrev pub fsitting_below : ℕ → Formula
+    fsitting_below zero = ftrue
+    fsitting_below (suc x) =
+        cond (is_bound s.variables x) (fsitting x ⋆ fsitting_below x) (fsitting_below x)
+
+  abbrev pub fstopped : Await → (saved : State) → Pointer → (arguments : Model) → Stop → Formula
+  fstopped a s p arguments z =
+      let M = hidden_memory p in
+      let own = own_residents s in
+      fgiven (AreSitting s z) (
+        fdeeds M own (addresses_of z.addresses own)
+        ⋆ fcopies M (copy_in z.assigned) a.kept (taken_slots own)
+        ⋆ fall_alive (live_of (atom_under P H.fixed_atoms z.atoms) s.alive)
+        ⋆ fall_dead z.ended
+        ⋆ fsitting_below s z (beyond_all s.variables)
+        ⋆ fobservation λ π. H.Waiting arguments a.label a.future z.sizes π (z.models π))
+
+  abbrev pub fwaiting : Pointer → (arguments : Model) → Suspension → Formula
+  fwaiting p arguments it =
+      fin_state (state_at (hidden_memory p)) it.at.state
+      ⋆ fsome Stop (fstopped it.at (saved_state P it.at it.before) p arguments)
+
+  abbrev pub fwaiting_at_any : Pointer → (arguments : Model) → List Suspension → Formula
+  fwaiting_at_any _ _ [] = ffalse
+  fwaiting_at_any p arguments (it ∷ rest) =
+      feither (fwaiting p arguments it) (fwaiting_at_any p arguments rest)
+
+  -- ---- Before the first poll, each parameter is in its slot.
+
+  abbrev pub captured_slots : List Kind → List LocalUse → Values → Slots
+  captured_slots (_ ∷ rest) (it ∷ slots) values =
+      (concrete_of_use hidden_concrete it, Contents.holding (first_value values))
+      ∷ captured_slots rest slots (other_values values)
+  captured_slots _ slots _ = vacancies hidden_concrete slots λ _. false
+
+  abbrev pub parameter_names : List Kind → Name
+  parameter_names all =
+      field_names
+        (map (λ (it : Kind). H.naming.name it.type (hidden_lifetimes (λ _. 0) it.regions)) all)
+
+  abbrev pub fif_sent : Option Sending → (types : Name) → Formula → Formula
+  fif_sent none _ Q = Q
+  fif_sent (some it) types Q = fsent (like_future it.id H.parameters) types Q
+
+  abbrev pub fcaptured : List Kind → Pointer → (arguments : Model) → Values → Formula
+  fcaptured parameters p arguments values =
+      fframe H.frame p (captured_slots parameters P.frame.slots values)
+      ⋆ fif_sent H.sending (parameter_names parameters)
+          (foperands (as_operands (parameter_names parameters) arguments values))
+      ⋆ fobservation λ π. H.Requires π arguments
+
+  abbrev pub fsuspended :
+      (parameters : List Kind) → List Suspension → Pointer → (arguments : Model) → Formula
+  fsuspended parameters all p arguments =
+      feither
+        (fin_state (state_at (hidden_memory p)) 0 ⋆ fsome _ (fcaptured parameters p arguments))
+        (fwaiting_at_any p arguments all)

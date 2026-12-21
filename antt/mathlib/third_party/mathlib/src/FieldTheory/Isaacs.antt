@@ -1,417 +1,375 @@
--- Copyright (c) 2024 Junyan Xu. All rights reserved.
+-- Copyright (c) 2024 F. Nuccio, H. Zheng, W. He, S. Wu, Y. Yuan, W. Jiao. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Junyan Xu
+-- Authors: Filippo A. E. Nuccio, Huanyu Zheng, Sihan Wu, Wanyi He, Weichen Jiao, Yi Yuan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Algebraic extensions are determined by their sets of minimal polynomials up to isomorphism
+-- # The Jacobson-Noether theorem
 --
--- ## Main results
+-- This file contains a proof of the Jacobson-Noether theorem and some auxiliary lemmas.
+-- Here we discuss different cases of characteristics of
+-- the noncommutative division algebra `D` with center `k`.
 --
--- `Field.Nonempty-AlgHom_of_exists_root` says if E/F and K/F are field extensions
--- with E/F algebraic, and if the minimal polynomial of every element of `E` over `F` has a root
--- in `K`, then there exists an `F`-embedding of `E` into `K`. If E/F and K/F have the same
--- set of minimal polynomials, then `E` and `K` are isomorphic as `F`-algebras. As a corollary:
+-- ## Main Results
 --
--- `IsAlgClosure.of_exists_root`: if E/F is algebraic and every monic irreducible polynomial
--- in `F [X]` has a root in `E`, then `E` is an algebraic closure of `F`.
+-- - `JacobsonNoether.exists_IsSeparable-and-not-IsCentral` : (Jacobson-Noether theorem) For a
+--   non-commutative algebraic division algebra `D` (with base ring
+--   being its center `k`), then there exist an element `x` of
+--   `D ∖ k` that is separable over its center.
+-- - `JacobsonNoether.exists_IsSeparable-and-not-IsCentral'` : (Jacobson-Noether theorem) For a
+--   non-commutative algebraic division algebra `D` (with base ring
+--   being a field `L`), if the center of `D` over `L` is `L`,
+--   then there exist an element `x` of `D ∖ L` that is separable over `L`.
+--
+-- ## Notation
+--
+-- - `D` is a noncommutative division algebra
+-- - `k` is the center of `D`
+--
+-- ## Implementation Notes
+--
+-- Mathematically, `JacobsonNoether.exists_IsSeparable-and-not-IsCentral` and
+-- `JacobsonNoether.exists_IsSeparable-and-not-IsCentral'` are equivalent.
+--
+-- The difference however, is that the former takes `D` as the only variable and fixing `D` would
+-- force `k`. Whereas the latter takes `D` and `L` as separate variables constrained by certain
+-- relations.
 --
 -- ## References
 --
--- [Isaacs1980] *Roots of Polynomials in Algebraic Extensions of Fields*,
--- The American Mathematical Monthly
+-- * <https://ysharifi.wordpress.com/2011/09/30/the-jacobson-noether-theorem/>
 
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
 from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like, Subalgebra-set_like-sort
+    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like,
+    Subalgebra-set_like-sort, Subalgebra-to_semiring
 use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-use mathlib.Algebra.Module.Submodule.Lattice.Submodule
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.CharP.Defs use ExpChar
+from mathlib.Algebra.CharP.Lemmas use add-pow-ExpChar-pow_of_Commute, sub-pow-ExpChar-pow_of_Commute
+from mathlib.Algebra.CharP.LinearMaps use LinearMap-exp_char
+from mathlib.Algebra.Field.Basic use DivisionRing-is_domain
+use mathlib.Algebra.Group.Commute.Defs.Commute
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.GroupWithZero.Conj.GroupWithZero
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Lie.Basic use
+    LieAlgebra-to_module, LieHom-fun_like-coe, LieRing-to_add_comm_group
+from mathlib.Algebra.Lie.OfAssociative use
+    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
+use mathlib.Algebra.Lie.OfAssociative.LieAlgebra
+use mathlib.Algebra.Lie.OfAssociative.LieModule
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+use mathlib.Algebra.Ring.Equiv.RingEquiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Basic.Finite.Defs.Finite
+from mathlib.Algebra.Ring.Subring.Basic use Subring-field, Subring-has_top
+from mathlib.Algebra.Ring.Subring.Defs use Subring-coded, Subring-set_like, Subring-set_like-sort
+use mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use AlgHom-finite
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-algebra', IntermediateField-coded,
-    IntermediateField-set_like, IntermediateField-set_like-sort, IntermediateField-to_field
-from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosure
-from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-aeval, minpoly-eq-zero, minpoly-irreducible, minpoly-monic, minpoly-ne-zero
-from mathlib.FieldTheory.Minpoly.Field use minpoly-eq_iff_aeval-minpoly-eq-zero
-from mathlib.FieldTheory.SplittingField.Construction use
-    Polynomial-IsSplittingField-finite_dimensional_splitting_field,
-    Polynomial-SplittingField-algebra_of_algebra, Polynomial-SplittingField-coded,
-    Polynomial-SplittingField-field, Polynomial-SplittingField-is_scalar_tower
-use mathlib.GroupTheory.CosetCover.Subspace
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+use mathlib.Core.Data.Function.Injective
+use mathlib.FieldTheory.PurelyInseparable.Basic.IsPurelyInseparable
+from mathlib.FieldTheory.Separable use IsSeparable
+use mathlib.FieldTheory.Separable.IsSeparable
+use mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoid-to_add_monoid, AlgHom-coded, AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra,
-    Algebra-id, Algebra-to_module, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_non_assoc_comm_ring, CommSemiring-to_comm_monoid_with_zero,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_mul_action, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, IsDomain-to_no_zero_divisors, IsScalarTower-left,
-    Module-to_distrib_mul_action, MulZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
-    Polynomial-coded, Polynomial-comm_ring, Polynomial-comm_semiring, Polynomial-no_zero_divisors,
-    Polynomial-nontrivial, Polynomial-semiring, Ring-to_add_comm_group, Ring-to_semiring,
-    RingHom-fun_like-coe, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid, Submodule, Submodule-coded,
-    Submodule-has_top, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    algebra_map, distrib_of_semiring, is_domain_of_semifield, mul_zero_class_of_semiring, ∏∈, ◌[X],
-    ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌
+    AddCancelMonoid-to_add_right_cancel_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_one,
+    AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Algebra, Algebra-id, Algebra-subtype_mem_subring_center, Algebra-to_smul,
+    Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring,
+    Distrib-to_add, Distrib-to_mul, DistribMulAction-to_mul_action,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, DivisionRing,
+    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_semifield,
+    GroupWithZero-to_division_monoid, InvOneClass-to_inv, IsScalarTower-left, IsScalarTower-right,
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    Module-End-algebra, Module-End-ring, Module-to_distrib_mul_action, Monoid-to_mul_one_class,
+    Monoid-to_npow, MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-has_le, Nat-has_sub, Nat-monoid,
+    NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, NonUnitalSemiring-to_semigroup_with_zero,
+    Pi-has_zero, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    RingHom-fun_like-coe, Semifield-to_comm_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_sub_neg_zero_monoid, algebra_map,
+    distrib_of_semiring, eq_of_sub-eq-zero, inv-mul_cancel₀, iterate-map-zero, mul-inv_cancel₀,
+    mul-one, mul-sub, mul_assoc, mul_zero_one_class_of_semiring, one-mul, one-ne-zero, one-pow,
+    pow-one, pow-zero, right_eq-add, smul_comm_class_self, sub-eq-zero_of_eq, sub-eq_iff_eq-add,
+    ◌≃+*◌, ◌≃ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, Nonempty, ap, fun_ext⁻, in_eq, in_ex, in_refl, nonempty_elim, obtain,
-    or_elim, out_eq, out_ex, refl, subst, sym, Π_coded, Σ_coded, Ω_coded, ∃, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere,
-    ⊥_mere, 𝟘, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, ap, ap₂, by_em, fun_ext, fun_ext⁻, in_eq, obtain, refl,
+    subst, suc, suppose_not, sym, zero, Π_encodes, Σ_coded, ℕ, ∃, ∥∥₁_mere, ≡_encodes, ≡_mere,
+    ⊥_mere, 𝟘, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order, Finite-of_fintype,
-    Finset, Finset-set_like, Finset-set_like-coe, FinsetCoe-fintype, Injective, OrderBot-to_bot,
-    OrderEmbedding-fun_like-coe, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
-    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership,
-    SetLike-has_membership, ge_of_eq, le_of_eq, set_of, smul_of_mul, top-le_iff, ⊤, ⊥ₒ, ⋃◌, ◌⊆◌,
-    ｛◌｝ˢ
-from mathlib.RingTheory.AdjoinRoot use AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring
-use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
-from mathlib.RingTheory.Algebraic.Integral use
-    Algebra-IsAlgebraic-is_integral, Algebra-IsAlgebraic-of_finite
-use mathlib.RingTheory.Algebraic.Integral.IsIntegral
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-use mathlib.RingTheory.SimpleRing.Basic.RingHom
-use std.Logic.Iff
-mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use coe-to_alg_hom, of_bijective, symm, to_alg_hom
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use of_injective
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, comp_apply, fun_like
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict, mem-range, range
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    OrderBot-to_bot, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeSup-to_partial_order, Set-has_membership, SetLike-has_membership, le-bot_iff, mt,
+    ne_of_eq_of_ne, not_forall, smul_of_mul, ⊤, ⊥ₒ
+from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-is_integral
+use mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring
 
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use top-to_subring
+  pub from mathlib.Algebra.Central.Defs.Algebra use IsCentral
   pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      bot_equiv, bot_equiv_of_injective, gi
 
   pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use AlgHom-Bijective₂
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use mk
+    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use tower_top
+    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use is_integral
 
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
+  pub mod IsCentral where
+    pub from mathlib.Algebra.Central.Defs.Algebra.IsCentral use out
 
-pub mod Field where
-  pub from mathlib.FieldTheory.PrimitiveElement.Field use exists_primitive_element_of_Finite-bot
+mod ExpChar where
+  pub from mathlib.Algebra.CharP.Defs.ExpChar use exists
+  pub from mathlib.Algebra.CharP.Subring.ExpChar use ExpChar-center_iff
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use dvd-prod_of_mem
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+mod Function where
+  pub from mathlib.Algebra.Notation.Pi.Defs.Function use const-zero
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-add, iterate-succ_apply'
 
-mod IntermediateField where
-  pub from mathlib.FieldTheory.Extension.IntermediateField use exists_AlgHom-adjoin_of_Splits
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
-      AdjoinRoot-Equiv-adjoin, AdjoinRoot-Equiv-adjoin_symm_apply_gen, FiniteDimensional-adjoin
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, adjoin_simple_le_iff, mem-bot, mem-top, subset-adjoin
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      mem-restrict_scalars, mem-to_subalgebra, restrict_scalars
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      comap, inclusion
+mod LinearMap where
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use
+      Commute-mul_left_right, pow-mul_left, pow-mul_right
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      mul_left_apply, mul_right_apply, sub_apply
 
-  pub mod AdjoinSimple where
-    unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.AdjoinSimple use
-        gen
+mod Module where
+  pub mod End where
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use pow_apply
 
-  pub mod Lifts where
-    pub from mathlib.FieldTheory.Extension.IntermediateField.Lifts use
-        Nonempty-AlgHom_of_exist_Lifts-Finset, mk
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right, sub-eq_iff_eq-add
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-pub mod IsAlgClosure where
-  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosure use of_Splits
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use mem-range
 
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
+mod Subring where
+  pub from mathlib.Algebra.Ring.Subring.Basic.Subring use eq-top_iff', mem-center_iff
+  pub from mathlib.Algebra.Ring.Subring.Defs.Subring use zero-mem
+  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.Subring use center
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod JacobsonNoether where
+  mod _ {ℓ} {D : Type ℓ} ⦃cD : Coded D⦄ ⦃rD : DivisionRing D⦄
+      ⦃algD : Algebra.IsAlgebraic (↥ (Subring.center D)) D⦄ (p : ℕ) where
+    -- If `D` is a purely inseparable extension of `k` with characteristic `p`,
+    -- then for every element `a` of `D`, there exists a natural number `n`
+    -- such that `a ^ (p ^ n)` is contained in `k`.
+    pub exists_pow-mem-center_of_inseparable :
+        ⦃hchar : ExpChar D p⦄ (a : D)
+        (hinsep : (x : D) → IsSeparable (↥ (Subring.center D)) x → x ∈ Subring.center D)
+        → ∃ λ (n : ℕ). a ^ p ^ n ∈ Subring.center D
+    unfolding DFunLike.coe
+    exists_pow-mem-center_of_inseparable ⦃hchar⦄ a hinsep =
+        obtain
+          ((IsPurelyInseparable.iff_pow-mem (↥ (Subring.center D)) p
+              ⦃ecFq = ExpChar.ExpChar-center_iff.1 hchar⦄).0
+            (IsPurelyInseparable.mk Algebra.IsAlgebraic.is_integral λ x hx.
+              (RingHom.mem-range {f = algebra_map (↥ (Subring.center D)) D}).1
+                (∣ ((x, hinsep x hx), refl) ∣₁))
+            a)
+          λ n h.
+            obtain ((RingHom.mem-range {f = algebra_map (↥ (Subring.center D)) D}).0 h)
+              λ m hm. ∣ (n, subst (λ z. z ∈ Subring.center D) hm m.1) ∣₁
 
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use Monic
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂, map
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use map-dvd-map', map-ne-zero
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-  pub from mathlib.FieldTheory.SplittingField.Construction.Polynomial use SplittingField
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
+    -- If `D` is a purely inseparable extension of `k` with characteristic `p`,
+    -- then for every element `a` of `D ∖ k`, there exists a natural number `n`
+    -- **greater than 0** such that `a ^ (p ^ n)` is contained in `k`.
+    pub exists_pow-mem-center_of_inseparable' :
+        ⦃ecDp : ExpChar D p⦄ {a : D} (ha : a ∉ Subring.center D)
+        (hinsep : (x : D) → IsSeparable (↥ (Subring.center D)) x → x ∈ Subring.center D)
+        → ∃ λ (n : ℕ). 1 ≤ n × a ^ p ^ n ∈ Subring.center D
+    exists_pow-mem-center_of_inseparable' {a} ha hinsep =
+        obtain (exists_pow-mem-center_of_inseparable a hinsep) λ n hn. ∣ (n,
+          (Nat.one-le_iff_ne-zero.1 λ e. ha (rw (e, pow-zero {M = ℕ}, pow-one {M = D}) at hn),
+          hn)) ∣₁
 
-  pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use of_AlgHom, of_dvd
+    -- If `D` is a purely inseparable extension of `k` of characteristic `p`,
+    -- then for every element `a` of `D ∖ k`, there exists a natural number `m`
+    -- greater than 0 such that `(a * x - x * a) ^ n ≡ 𝟘` (as linear maps) for
+    -- every `n` greater than `(p ^ m)`.
+    pub exist_pow-eq-zero_of_le :
+        ⦃hchar : ExpChar D p⦄ {a : D} (ha : a ∉ Subring.center D)
+        (hinsep : (x : D) → IsSeparable (↥ (Subring.center D)) x → x ∈ Subring.center D)
+        → ∃ λ (m : ℕ).
+          1 ≤ m
+          × ((n : ℕ) → p ^ m ≤ n → ⟦ ⟦ LieAlgebra.ad (↥ (Subring.center D)) D ⟧ a ⟧ ^⟨ n ⟩ ≡ 𝟘)
+    exist_pow-eq-zero_of_le {a} ha hinsep =
+        obtain (exists_pow-mem-center_of_inseparable' ha hinsep) λ m hm. ∣ (m, (hm.0,
+          λ n hn.
+            let k = ↥ (Subring.center D) in
+            let inter : ⟦ ⟦ LieAlgebra.ad k D ⟧ a ⟧ ^⟨ p ^ m ⟩ ≡ 𝟘 = fun_ext λ x.
+              rw (LieAlgebra.ad-eq-lmul_left_sub-lmul_right {R = k} D,
+                  ← Module.End.pow_apply {R = k} {M = D} _,
+                  sub-pow-ExpChar-pow_of_Commute p m (LinearMap.Commute-mul_left_right {R = k} a a),
+                  LinearMap.sub_apply, LinearMap.pow-mul_left k D, LinearMap.mul_left_apply k,
+                  LinearMap.pow-mul_right k D a (p ^ m), LinearMap.mul_right_apply k,
+                  (Subring.mem-center_iff {z = a ^ p ^ m}).0 hm.1 x)
+                (sub-eq-zero_of_eq refl) in
+            rw ((Nat.sub-eq_iff_eq-add hn).0 refl, Function.iterate-add, inter,
+                Pi.comp-zero {α = D} (⟦ ⟦ LieAlgebra.ad k D ⟧ a ⟧ ^⟨ n - p ^ m ⟩), iterate-map-zero)
+              Function.const-zero)) ∣₁
 
-  pub mod SplittingField where
-    pub from mathlib.FieldTheory.SplittingField.Construction.Polynomial.SplittingField use splits
+  -- Jacobson-Noether theorem: For a non-commutative division algebra
+  -- `D` that is algebraic over its center `k`, there exists an element
+  -- `x` of `D ∖ k` that is separable over `k`.
+  pub exists_IsSeparable-and-not-IsCentral {ℓ} :
+      (D : Type ℓ) ⦃cD : Coded D⦄ ⦃rD : DivisionRing D⦄
+      ⦃algD : Algebra.IsAlgebraic (↥ (Subring.center D)) D⦄ (H : Subring.center D ≢ ⊤)
+      → ∃ λ (x : D). x ∉ Subring.center D × IsSeparable (↥ (Subring.center D)) x
+  unfolding Nat.iterate
+  exists_IsSeparable-and-not-IsCentral D H = obtain (ExpChar.exists D) λ p hp. suppose_not λ ns.
+      let ins : (x : D) → IsSeparable (↥ Subring.center D) x → x ∈ Subring.center D =
+        λ x h. suppose_not λ hx. ns (∣ (x, (hx, h)) ∣₁) in
+      obtain (not_forall.0 (mt (Subring.eq-top_iff' _).1 H)) λ a ha.
+        obtain (not_forall.0 λ h. ha (Subring.mem-center_iff.1 h)) λ b hb.
+          obtain (exist_pow-eq-zero_of_le p ⦃hchar = hp⦄ ha ins) λ m hm.
+            let f = ⟦ ⟦ LieAlgebra.ad (↥ Subring.center D) D ⟧ a ⟧ in
+            obtain
+              (step_l (λ n. (f ^⟨ n ⟩) b) (p ^ m)
+                (fun_ext⁻ (hm.1 (suc (p ^ m)) (Nat.le-add_right _ 1)) b ∙ Pi.zero_apply b)
+                λ z. hb (sym (eq_of_sub-eq-zero (sym (ad_e a b) ∙ z))))
+              λ k hk.
+                let c = (f ^⟨ suc k ⟩) b in
+                let e = (f ^⟨ k ⟩) b in
+                let d = c ⁻¹ * a * e in
+                let ha0 : a ≢ 𝟘 = λ z. ha (rw z (Subring.zero-mem _)) in
+                let hac =
+                  eq_of_sub-eq-zero
+                    (sym (ad_e a c) ∙ sym (Function.iterate-succ_apply' f (suc k) b) ∙ hk.1) in
+                let ca =
+                  mul_assoc (c ⁻¹) a c
+                  ∙ ap (λ x. c ⁻¹ * x) hac
+                  ∙ sym (mul_assoc (c ⁻¹) c a)
+                  ∙ ap (◌* a) (inv-mul_cancel₀ hk.0)
+                  ∙ one-mul a in
+                let dq =
+                  ap₂ ◌-◌
+                    (sym (mul_assoc a (c ⁻¹ * a) e)
+                      ∙ ap (◌* e) (
+                          sym (mul_assoc a (c ⁻¹) a)
+                          ∙ ap (◌* a) (
+                              sym (
+                                sym (mul-one (c ⁻¹ * a))
+                                ∙ ap (λ x. c ⁻¹ * a * x) (sym (mul-inv_cancel₀ hk.0))
+                                ∙ sym (mul_assoc (c ⁻¹ * a) c (c ⁻¹))
+                                ∙ ap (λ x. x * c ⁻¹) ca)))
+                      ∙ mul_assoc (c ⁻¹ * a) a e)
+                    (mul_assoc (c ⁻¹ * a) e a)
+                  ∙ sym (mul-sub (c ⁻¹ * a) (a * e) (e * a))
+                  ∙ ap (λ x. c ⁻¹ * a * x)
+                      (sym (ad_e a e) ∙ sym (Function.iterate-succ_apply' f k b))
+                  ∙ ca in
+                obtain (exists_pow-mem-center_of_inseparable p ⦃hchar = hp⦄ d ins) λ r hr.
+                  one-ne-zero ⦃h = NeZero.one⦄ (
+                    right_eq-add.0 (
+                      ap (λ x. x ^ p ^ r)
+                        (sub-eq_iff_eq-add.0 (
+                          sym (
+                            mul-sub (a ⁻¹) (a * d) (d * a)
+                            ∙ ap₂ ◌-◌
+                                (sym (mul_assoc (a ⁻¹) a d)
+                                  ∙ ap (◌* d) (inv-mul_cancel₀ ha0)
+                                  ∙ one-mul d)
+                                (sym (mul_assoc (a ⁻¹) d a)))
+                          ∙ ap (λ x. a ⁻¹ * x) dq
+                          ∙ inv-mul_cancel₀ ha0))
+                      ∙ add-pow-ExpChar-pow_of_Commute p r ⦃hR = hp⦄
+                          (Commute.one_left (a ⁻¹ * d * a))
+                      ∙ ap₂ ◌+◌ (one-pow (p ^ r)) (
+                          GroupWithZero.conj-pow₀ ha0
+                          ∙ mul_assoc (a ⁻¹) (d ^ p ^ r) a
+                          ∙ ap (λ x. a ⁻¹ * x) (sym (Subring.mem-center_iff.0 hr a))
+                          ∙ sym (mul_assoc (a ⁻¹) a (d ^ p ^ r))
+                          ∙ ap (λ x. x * d ^ p ^ r) (inv-mul_cancel₀ ha0)
+                          ∙ one-mul (d ^ p ^ r))))
+    where
+      ad_e : (a b : D) → ⟦ ⟦ LieAlgebra.ad (↥ Subring.center D) D ⟧ a ⟧ b ≡ a * b - b * a
+      ad_e a b = unfold DFunLike.coe LieAlgebra.ad LieModule.to_end in refl
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+      step_l : (g : ℕ → D) (N : ℕ)
+          → g (suc N) ≡ 𝟘
+          → g 1 ≢ 𝟘
+          → ∃ λ (m : ℕ). g (suc m) ≢ 𝟘 × g (suc (suc m)) ≡ 𝟘
+      step_l g zero h n = absurd (n h)
+      step_l g (suc N) h n = by_em (g (suc N) ≡ 𝟘) (λ z. step_l g N z n) λ z. ∣ (N, (z, h)) ∣₁
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  -- Jacobson-Noether theorem: For a non-commutative division algebra `D`
+  -- that is algebraic over a field `L`, if the center of
+  -- `D` coincides with `L`, then there exist an element `x` of `D ∖ L`
+  -- that is separable over `L`.
+  pub exists_IsSeparable-and-not-IsCentral' {ℓ κ} :
+      {L : Type ℓ} ⦃cL : Coded L⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃fL : Field L⦄ ⦃rD : DivisionRing D⦄
+      ⦃algLD : Algebra L D⦄ ⦃algLD' : Algebra.IsAlgebraic L D⦄ ⦃cenLD : Algebra.IsCentral L D⦄
+      (hneq : ⊥ₒ {α = Subalgebra L D} ≢ ⊤)
+      → ∃ λ (x : D). x ∉ ⊥ₒ {α = Subalgebra L D} × IsSeparable L x
+  unfolding MulEquiv.to_monoid_hom RingEquiv.symm Subring.center ◌∈ᵖ◌
+  exists_IsSeparable-and-not-IsCentral' {L} {D} hneq =
+      let instance i1 = RingHom.to_algebra (RingEquiv.to_ring_hom equiv) in
+      let instance i2 = RingHom.to_algebra (RingEquiv.to_ring_hom (RingEquiv.symm equiv)) in
+      let instance t1 =
+        IsScalarTower.of_algebra_map-eq {R = L} {S = ↥ Subring.center D} {A = D} λ r.
+          unfold AlgEquiv.of_bijective AlgEquiv.symm AlgEquiv.trans Algebra.bot_equiv
+            Algebra.bot_equiv_of_injective Algebra.gi Algebra.of_id DFunLike.coe Equiv.of_bijective
+            Equiv.trans MulEquiv.symm MulEquiv.to_monoid_hom MulEquiv.trans
+            NonUnitalSubsemiring.center RingEquiv.of_bijective RingEquiv.symm RingEquiv.to_ring_hom
+            RingEquiv.trans RingHomClass.to_ring_hom SetLike.coe Subalgebra.center Subalgebra.copy
+            Subalgebra.equiv_of_eq Subring.center Subsemigroup.center Subsemiring.center ◌∈ᵖ◌ in
+          refl in
+      let instance t2 =
+        IsScalarTower.of_algebra_map-eq {R = ↥ Subring.center D} {S = L} {A = D} λ c.
+          rw (IsScalarTower.algebra_map_apply L (↥ Subring.center D) D)
+            (ap (λ y. ⟦ algebra_map (↥ Subring.center D) D ⟧ y) (sym (back c))) in
+      obtain
+        (exists_IsSeparable-and-not-IsCentral D
+          ⦃algD = Algebra.IsAlgebraic.tower_top {K = L} (↥ Subring.center D)⦄
+          (ne_of_eq_of_ne
+            (sym (Subalgebra.center-to_subring L D) ∙ ap Subalgebra.to_subring hcenter)
+            (subst (λ t. Subalgebra.to_subring (⊥ₒ {α = Subalgebra L D}) ≢ t) Algebra.top-to_subring
+              (Injective.ne Subalgebra.to_subring-Injective hneq))))
+        λ x hx. ∣ (x,
+          (λ h. hx.0 (
+            subst (λ S. x ∈ S) (Subalgebra.center-to_subring L D)
+              (Subalgebra.mem-to_subring.1 (subst (λ S. x ∈ S) (sym hcenter) h))),
+          IsSeparable.tower_top L hx.1)) ∣₁
+    where
+      hcenter : Subalgebra.center L D ≡ ⊥ₒ
+      hcenter = le-bot_iff.0 Algebra.IsCentral.out
 
-pub mod Field where
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ where
-    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃fK : Field K⦄ ⦃algFE : Algebra F E⦄ ⦃algFK : Algebra F K⦄
-        ⦃algFE' : Algebra.IsAlgebraic F E⦄ where
-      Nonempty-AlgHom_of_exists_root_aux :
-          (h : (x : E) → ∃ λ (y : K). Polynomial.aeval· y (minpoly F x) ≡ 𝟘) (S : Finset E)
-          → Nonempty (↥ IntermediateField.adjoin F ⟦ S ⟧ →ₐ⟨ F ⟩ K)
-      Nonempty-AlgHom_of_exists_root_aux h S = obtain good λ ω hω.
-          let Rg = AlgHom.range f in
-          let instance sB = Subalgebra.to_semiring Rg in
-          let instance aB = Subalgebra.algebra Rg in
-          Nonempty.intro (
-            AlgHom.comp (AlgEquiv.to_alg_hom (AlgEquiv.symm (AlgEquiv.of_injective f inj)))
-              (AlgHom.cod_restrict ω Rg hω))
-        where
-          P : K [X]
-          P = ∏∈ S λ x. Polynomial.map (algebra_map F K) (minpoly F x)
+      φ : ↥ ⊥ₒ {α = Subalgebra L D} ≃ₐ⟨ L ⟩ ↥ Subalgebra.center L D
+      φ = Subalgebra.equiv_of_eq ⊥ₒ (Subalgebra.center L D) (in_eq (sym hcenter))
 
-          FS : IntermediateField F E
-          FS = IntermediateField.adjoin F ⟦ S ⟧
+      e0 : L ≃+* ↥ Subalgebra.center L D
+      e0 = AlgEquiv.to_ring_equiv (AlgEquiv.trans (AlgEquiv.symm (Algebra.bot_equiv L D)) φ)
 
-          int : (x : E) → IsIntegral F x
-          int x = Algebra.IsIntegral.is_integral x
+      equiv : L ≃+* ↥ Subring.center D
+      equiv =
+          unfold NonUnitalSubsemiring.center SetLike.coe Subalgebra.center Subring.center
+            Subsemigroup.center Subsemiring.center ◌∈ᵖ◌ in
+          e0
 
-          aeval_e : (β : K) (p : F [X])
-              → Polynomial.aeval· β p
-                ≡ Polynomial.eval₂
-                    (RingHomClass.to_ring_hom ⦃flF = AlgHom.fun_like⦄ (Algebra.of_id F K))
-                    β p
-          aeval_e β p =
-              unfold DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval₂_alg_hom
-                Polynomial.eval₂_ring_hom' RingHomClass.to_ring_hom in
-              refl
-
-          splits : (s : E)
-              → s ∈ S
-              → Polynomial.Splits
-                  (Polynomial.map (algebra_map F (Polynomial.SplittingField P)) (minpoly F s))
-          splits s hs =
-              Polynomial.Splits.of_dvd (Polynomial.SplittingField.splits P)
-                (Polynomial.map-ne-zero (
-                  Finset.prod-ne-zero_iff.1
-                    λ a _. Polynomial.map-ne-zero (minpoly-ne-zero (int a))))
-                (rw (IsScalarTower.algebra_map-eq F K (Polynomial.SplittingField P),
-                    ← Polynomial.map-map)
-                  ((Polynomial.map-dvd-map' _).1 (
-                    Finset.dvd-prod_of_mem (λ x. Polynomial.map (algebra_map F K) (minpoly F x))
-                      hs)))
-
-          f : K →ₐ⟨ F ⟩ Polynomial.SplittingField P
-          f = IsScalarTower.to_alg_hom F K (Polynomial.SplittingField P)
-
-          fmap : (β : K) → ⟦ f ⟧ β ≡ ⟦ algebra_map K (Polynomial.SplittingField P) ⟧ β
-          fmap β = unfold DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom in refl
-
-          inj : Injective ⟦ f ⟧
-          inj =
-              unfold DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom in
-              RingHom.injective (algebra_map K (Polynomial.SplittingField P))
-
-          fd : FiniteDimensional F (↥ FS)
-          fd = IntermediateField.FiniteDimensional-adjoin λ x _. int x
-
-          K₀ : IntermediateField F (Polynomial.SplittingField P)
-          K₀ =
-              IntermediateField.restrict_scalars F
-                (⊥ₒ {α = IntermediateField K (Polynomial.SplittingField P)})
-
-          N : (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P) → IntermediateField F (↥ FS)
-          N ω = IntermediateField.comap ω K₀
-
-          M : (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P) → Submodule F (↥ FS)
-          M ω = ⟦ Subalgebra.to_submodule {R = F} {A = ↥ FS} ⟧ (N ω).to_subalgebra
-
-          mem_n : (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P) (x : ↥ FS)
-              → x ∈ N ω ↔ ∃ λ (β : K). ⟦ algebra_map K (Polynomial.SplittingField P) ⟧ β ≡ ⟦ ω ⟧ x
-          mem_n ω x = Iff.trans (Iff.symm (IntermediateField.mem-to_subalgebra (N ω) x)) (
-              Iff.trans
-                (unfold IntermediateField.comap in Subalgebra.mem-comap K₀.to_subalgebra ω x)
-                (Iff.trans (IntermediateField.mem-to_subalgebra K₀ (⟦ ω ⟧ x)) (
-                  Iff.trans (IntermediateField.mem-restrict_scalars F)
-                    (Iff.trans IntermediateField.mem-bot Set.mem-range))))
-
-          MN : (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P) (x : ↥ FS) → ◌∈◌ x (M ω) ↔ x ∈ N ω
-          MN ω x =
-              Iff.trans (Subalgebra.mem-to_submodule (N ω).to_subalgebra)
-                (IntermediateField.mem-to_subalgebra (N ω) x)
-
-          top : (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P) → ⊤ ≤ N ω → (x : ↥ FS) → x ∈ N ω
-          top ω t x = subst (λ Q. x ∈ Q) (sym (top-le_iff.0 t)) IntermediateField.mem-top
-
-          out_n : (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P) (x : ↥ FS)
-              → x ∈ N ω
-              → ⟦ ω ⟧ x ∈ AlgHom.range f
-          out_n ω x hx =
-              (AlgHom.mem-range f).1 (∥∥₁_map ((mem_n ω x).0 hx) λ (β, e). (β, fmap β ∙ e))
-
-          incl : (x : ↥ FS) (hL : IntermediateField.adjoin F ｛ x.0 ｝ˢ ≤ FS)
-              → ⟦ IntermediateField.inclusion hL ⟧ (IntermediateField.AdjoinSimple.gen F x.0) ≡ x
-          incl x hL =
-              unfold IntermediateField.AdjoinSimple.gen IntermediateField.inclusion
-                Subalgebra.inclusion in
-              refl
-
-          cover : (x : ↥ FS)
-              → ∃ λ (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P).
-                ∃ λ (β : K). ⟦ algebra_map K (Polynomial.SplittingField P) ⟧ β ≡ ⟦ ω ⟧ x
-          cover x = obtain (h x.0) λ β hβ.
-              let hβ' = sym (aeval_e β (minpoly F x.0)) ∙ hβ in
-              let lift =
-                AdjoinRoot.lift_alg_hom (minpoly F x.0) (Algebra.of_id F K) β (in_eq hβ') in
-              let eqv = AlgEquiv.symm (IntermediateField.AdjoinRoot-Equiv-adjoin F (int x.0)) in
-              let g0 = IntermediateField.AdjoinSimple.gen F x.0 in
-              let φ = AlgHom.comp f (AlgHom.comp lift (AlgEquiv.to_alg_hom eqv)) in
-              let key : ⟦ φ ⟧ g0 ≡ ⟦ f ⟧ β =
-                AlgHom.comp_apply f (AlgHom.comp lift (AlgEquiv.to_alg_hom eqv)) g0
-                ∙ ap (λ y. ⟦ f ⟧ y)
-                    (AlgHom.comp_apply lift (AlgEquiv.to_alg_hom eqv) g0
-                      ∙ ap (λ y. ⟦ lift ⟧ y)
-                          (fun_ext⁻ (AlgEquiv.coe-to_alg_hom eqv) g0
-                            ∙ IntermediateField.AdjoinRoot-Equiv-adjoin_symm_apply_gen F (int x.0))
-                      ∙ AdjoinRoot.lift_alg_hom-root (minpoly F x.0) (Algebra.of_id F K) β
-                          (in_eq hβ')) in
-              let hL : IntermediateField.adjoin F ｛ x.0 ｝ˢ ≤ FS =
-                IntermediateField.adjoin_simple_le_iff.1 x.1 in
-              obtain
-                (IntermediateField.exists_AlgHom-adjoin_of_Splits
-                  (λ s hs. (int s, splits s (Finset.mem-coe.0 hs))) φ hL)
-                λ ω hω. ∣ (ω,
-                  ∣ (β,
-                    sym (
-                      ap (λ y. ⟦ ω ⟧ y) (sym (incl x hL))
-                      ∙ sym (AlgHom.comp_apply ω (IntermediateField.inclusion hL) g0)
-                      ∙ ap (λ g. ⟦ g ⟧ g0) hω
-                      ∙ key
-                      ∙ fmap β)) ∣₁) ∣₁
-
-          union_m : ⋃ (λ (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P). ⟦ M ω ⟧) ≡ Set.univ
-          union_m = Set.eq-univ_of_forall λ x.
-              Set.mem-i_union.1
-                (∥∥₁_map (cover x) λ (ω, e). (ω, SetLike.mem-coe.1 ((MN ω x).1 ((mem_n ω x).1 e))))
-
-          good : ∃ λ (ω : ↥ FS →ₐ⟨ F ⟩ Polynomial.SplittingField P).
-              (x : ↥ FS) → ⟦ ω ⟧ x ∈ AlgHom.range f
-          good =
-              let instance d = fd in
-              or_elim (Finite.or-Infinite F)
-                (λ hF.
-                  let instance i = hF in
-                  obtain (exists_primitive_element_of_Finite-bot F (↥ FS)) λ α hα.
-                    obtain (cover α) λ ω hω. ∣ (ω,
-                      λ x. out_n ω x (
-                        top ω
-                          (subst (λ Q. Q ≤ N ω) hα
-                            (IntermediateField.adjoin_simple_le_iff.1 ((mem_n ω α).1 hω)))
-                          x)) ∣₁)
-                λ hF.
-                  let instance i = hF in
-                  obtain (Subspace.exists_eq-top_of_i_union-eq-univ union_m) λ ω hω. ∣ (ω,
-                    λ x. out_n ω x ((MN ω x).0 (subst (λ Q. x ∈ Q) (sym hω) Submodule.mem-top))) ∣₁
-
-      pub Nonempty-AlgHom_of_exists_root :
-          (h : (x : E) → ∃ λ (y : K). Polynomial.aeval· y (minpoly F x) ≡ 𝟘)
-          → Nonempty (E →ₐ⟨ F ⟩ K)
-      Nonempty-AlgHom_of_exists_root h =
-          IntermediateField.Lifts.Nonempty-AlgHom_of_exist_Lifts-Finset λ S.
-            nonempty_elim (Nonempty-AlgHom_of_exists_root_aux h S) λ φ.
-              ∣ (IntermediateField.Lifts.mk (IntermediateField.adjoin F ⟦ S ⟧) φ,
-                IntermediateField.subset-adjoin F ⟦ S ⟧) ∣₁
-
-      pub Nonempty-AlgHom_of_minpoly-eq :
-          (h : (x : E) → ∃ λ (y : K). minpoly F x ≡ minpoly F y) → Nonempty (E →ₐ⟨ F ⟩ K)
-      Nonempty-AlgHom_of_minpoly-eq h =
-          Nonempty-AlgHom_of_exists_root
-            λ x. ∥∥₁_map (h x) λ (y, hy). (y, rw (hy, minpoly-aeval F y))
-
-      pub Nonempty-AlgHom_of_range-minpoly-subset :
-          (h : Set.range (minpoly F {B = E}) ⊆ Set.range (minpoly F {B = K}))
-          → Nonempty (E →ₐ⟨ F ⟩ K)
-      unfolding Set.Subsetᵖ Set.Unwrapᵖ Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-      Nonempty-AlgHom_of_range-minpoly-subset h = Nonempty-AlgHom_of_minpoly-eq λ x.
-          ∥∥₁_map (out_ex (Set.Subset.unfold h (minpoly F x) (in_ex x in_refl)))
-            λ (y, hy). (y, sym (out_eq hy))
-
-    mod _ {κ μ} {E : Type κ} ⦃cE : Coded E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃fK : Field K⦄ ⦃algFE : Algebra F E⦄ ⦃algFK : Algebra F K⦄
-        ⦃algFE' : Algebra.IsAlgebraic F E⦄ where
-      pub Nonempty-AlgEquiv_of_range-minpoly-eq :
-          (h : Set.range (minpoly F {B = E}) ≡ Set.range (minpoly F {B = K}))
-          → Nonempty (E ≃ₐ⟨ F ⟩ K)
-      unfolding Set.Subsetᵖ Set.Unwrapᵖ Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-      Nonempty-AlgEquiv_of_range-minpoly-eq h =
-          nonempty_elim (Nonempty-AlgHom_of_range-minpoly-subset (le_of_eq h)) λ σ.
-            let i : Algebra.IsAlgebraic F K = Algebra.IsAlgebraic.mk λ y. IsIntegral.is_algebraic (
-              Classical.by_contradiction λ hy.
-                obtain (out_ex (Set.Subset.unfold (ge_of_eq h) (minpoly F y) (in_ex y in_refl)))
-                  λ x hx.
-                    minpoly-ne-zero (Algebra.IsIntegral.is_integral x)
-                      (out_eq hx ∙ minpoly-eq-zero hy)) in
-            nonempty_elim (Nonempty-AlgHom_of_range-minpoly-subset ⦃algFE' = i⦄ (ge_of_eq h)) λ τ.
-              Nonempty.intro (AlgEquiv.of_bijective σ (Algebra.IsAlgebraic.AlgHom-Bijective₂ σ τ).0)
-
-      pub Nonempty-AlgHom_of_aeval-eq-zero-subset :
-          (h : set_of (λ (p : F [X]). ∃ᵖ λ (x : E). Polynomial.aeval· x p ≡ᵖ 𝟘)
-            ⊆ set_of λ p. ∃ᵖ λ (y : K). Polynomial.aeval· y p ≡ᵖ 𝟘)
-          → Nonempty (E →ₐ⟨ F ⟩ K)
-      unfolding Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      Nonempty-AlgHom_of_aeval-eq-zero-subset h = Nonempty-AlgHom_of_minpoly-eq λ x.
-          ∥∥₁_map (out_ex (Set.Subset.unfold h (minpoly F x) (in_ex x (in_eq (minpoly-aeval F x)))))
-            λ (y, hy). (y,
-              (minpoly-eq_iff_aeval-minpoly-eq-zero (Algebra.IsIntegral.is_integral x)).1
-                (out_eq hy))
-
-    pub Nonempty-AlgEquiv_of_aeval-eq-zero-eq {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-        ⦃fK : Field K⦄ ⦃algFE : Algebra F E⦄ ⦃algFK : Algebra F K⦄
-        ⦃algFE' : Algebra.IsAlgebraic F E⦄ ⦃algFK' : Algebra.IsAlgebraic F K⦄
-        (h : set_of (λ (p : F [X]). ∃ᵖ λ (x : E). Polynomial.aeval· x p ≡ᵖ 𝟘)
-          ≡ set_of λ p. ∃ᵖ λ (y : K). Polynomial.aeval· y p ≡ᵖ 𝟘)
-        → Nonempty (E ≃ₐ⟨ F ⟩ K)
-    Nonempty-AlgEquiv_of_aeval-eq-zero-eq h =
-        nonempty_elim (Nonempty-AlgHom_of_aeval-eq-zero-subset (le_of_eq h)) λ σ.
-          nonempty_elim (Nonempty-AlgHom_of_aeval-eq-zero-subset (ge_of_eq h)) λ τ.
-            Nonempty.intro (AlgEquiv.of_bijective σ (Algebra.IsAlgebraic.AlgHom-Bijective₂ σ τ).0)
-
-pub mod IsAlgClosure where
-  pub of_exists_root {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄
-      (h : (p : F [X])
-        → Polynomial.Monic p
-        → Irreducible p
-        → ∃ λ (x : E). Polynomial.aeval· x p ≡ 𝟘)
-      → IsAlgClosure F E
-  of_exists_root h = of_Splits λ p _ _.
-      nonempty_elim
-        (Field.Nonempty-AlgHom_of_exists_root λ x.
-          let i = Algebra.IsIntegral.is_integral x in h _ (minpoly-monic i) (minpoly-irreducible i))
-        (Polynomial.Splits.of_AlgHom (Polynomial.SplittingField.splits p))
+      back : (c : ↥ Subring.center D)
+          → ⟦ RingEquiv.to_ring_hom equiv ⟧ (⟦ RingEquiv.to_ring_hom (RingEquiv.symm equiv) ⟧ c) ≡ c
+      back c =
+          unfold DFunLike.coe RingEquiv.to_ring_hom RingHomClass.to_ring_hom in
+          RingEquiv.apply_symm_apply equiv c

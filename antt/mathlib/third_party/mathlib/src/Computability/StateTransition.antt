@@ -1,539 +1,199 @@
--- Copyright (c) 2025 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2025 Tanner Duve. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Pim Spelier, Daan van Gent
+-- Authors: Tanner Duve, Elan Roth
 -- Modified by Anthropic, 2026-12-13
 --
--- # State Transition Systems
+-- # Turing degrees
 --
--- This file contains simple definitions and lemmas for reasoning about state transition systems
--- defined by a function `σ → Option σ`, where `σ` is the type of states.
+-- This file defines Turing reducibility and equivalence, proves that Turing equivalence is an
+-- equivalence relation, and defines Turing degrees as the quotient under this relation.
+--
+-- ## Main definitions
+--
+-- - `TuringReducible`: A relation defining Turing reducibility between partial functions.
+-- - `TuringEquivalent`: An equivalence relation defining Turing equivalence between partial
+--   functions.
+-- - `TuringDegree`: The type of Turing degrees, defined as the quotient of partial functions under
+--   `TuringEquivalent`.
+--
+-- ## Notation
+--
+-- - `TuringReducible f g` : `f` is Turing reducible to `g`.
+-- - `TuringEquivalent f g` : `f` is Turing equivalent to `g`.
+--
+-- ## References
+--
+-- * [Odifreddi1989] Odifreddi, Piergiorgio.
+--   *Classical Recursion Theory: The Theory of Functions and Sets of Natural Numbers,
+--   Vol. I*. Springer-Verlag, 1989.
+--
+-- ## Tags
+--
+-- Computability, Oracle, Turing Degrees, Reducibility, Equivalence Relation
 
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Data.Option.Basic use Option-monad
-from mathlib.Core.Data.Option.Instances use Option-has_membership
-use mathlib.Data.PFun.PFun
-from mathlib.Data.Part use Part, Part-has_membership, Part-monad
+from mathlib.Computability.Partrec use Partrec
+from mathlib.Computability.Primrec.Basic use Primcodable-of_denumerable
+from mathlib.Computability.RecursiveIn use RecursiveIn, RecursiveInᵖ
+use mathlib.Computability.RecursiveIn.RecursiveIn
+use mathlib.Core.Core.Lean
+from mathlib.Data.PFun use ◌→∙◌
+from mathlib.Data.Part use Part, Part-coded
 use mathlib.Data.Part.Part
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-use mathlib.Logic.Function.Iterate.Nat
-use mathlib.Logic.Relator.Relator
-from mathlib.Prelude.Algebra use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono, Nat-add_comm_monoid,
-    Nat-has_add, Nat-has_le, Nat-is_ordered_add_monoid, add-le-add
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-reads, Option, by_fields, code_of, dec, dec_iff,
-    decode, enc, enc_iff, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, no_confusion_of_nat, none,
-    obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, prf, props, refl, some,
-    subst, sym, witness₂, ×_encodes, Π_congr, Π_encodes, Π_reads, Σ_coded, Ω, ℕ, ↔_mpr, ∀₂ᵖ, ∃,
-    ∃_encodes, ∃ᵖ, ∃₂, ∥∥₁_congr, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ⊥_mere, ◌+◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫
+use mathlib.Data.Set.Insert.Set
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Order.Antisymmetrization use
+    AntisymmRel, AntisymmRelᵖ, Antisymmetrization, Antisymmetrization-coded,
+    Antisymmetrization-partial_order
+use mathlib.Order.Antisymmetrization.AntisymmRel
+use mathlib.Order.Defs.Unbundled.IsPreorder
+use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Prelude.Base use Coded, El, iff_by, refl, Ω, ℕ, ¬ᵖ◌, ◌<ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌≤ᵖ◌
 from mathlib.Prelude.Basic use
-    Monad-to_bind, Nat-preorder, Option-coded, Preorder-to_le, Sum-coded, exists_eq_left', flip,
-    forall_eq', id, le_refl, ◌<$>⟨◌⟩◌, ◌>>=◌
-use std.Logic.Iff
-mod Option where
-  pub from mathlib.Core.Data.Option.Instances.Option use mem_def
-  pub from mathlib.Core.Data.Option.Lemmas.Option use eq-none_iff_forall_not-mem, mem_unique
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use rec
+    Denumerable-nat, IsPreorder, Le-le-is_preorder, PartialOrder, Preorder, Preorder-to_le, ｛◌｝ˢ
+pub mod Antisymmetrization where
+  pub from mathlib.Order.Antisymmetrization.Antisymmetrization use coded, partial_order
+pub mod Partrec where
+  pub from mathlib.Computability.RecursiveIn.Partrec use recursive_in
+mod Setoid where
+  pub from mathlib.Core.Core.Setoid use iseqv
 
-mod Relation where
-  pub from mathlib.Core.Core.Relation use TransGen, TransGenᵖ
-  pub from mathlib.Logic.Relation.Relation use ReflTransGen, ReflTransGenᵖ
+mod Std where
+  pub mod Refl where
+    pub from mathlib.Core.Core.Std.Refl use mk
 
-  pub mod ReflTransGen where
-    pub from mathlib.Logic.Relation.Relation.ReflTransGen use
-        cases_head, head, head_induction_on, iff_eq, iff_eq-or-TransGen, rec, refl, tail,
-        total_of_right_unique, trans
+mod Root where
+  pub from mathlib.Prelude.Base use refl
 
-  pub mod TransGen where
-    pub from mathlib.Core.Core.Relation.TransGen use rec, single, trans
-    pub from mathlib.Logic.Relation.Relation.TransGen use
-        head, head'_iff, to_ReflTransGen, trans_right
+abbrev pub TuringReducibleᵖ : (f g : ℕ →∙ ℕ) → Ω
+TuringReducibleᵖ f g = RecursiveInᵖ ｛ g ｝ˢ f
 
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
+-- `f` is Turing reducible to `g` if `f` is partial recursive given access to the oracle `g`
+abbrev pub TuringReducible : (f g : ℕ →∙ ℕ) → Type 0
+TuringReducible f g = El (TuringReducibleᵖ f g)
 
-pub mod StateTransition where
-  mod _ {ℓ} {σ : Type ℓ} (f : σ → Option σ) where
-    -- Run a state transition function `σ → Option σ` "to completion". The return value is the last
-    -- state returned before a `none` result. If the state transition function always returns
-    -- `some`, then the computation diverges, returning `Part.none`.
-    unfoldable pub eval : σ → Part σ
-    eval a = PFun.fix (λ s. Part.some (Option.elim (f s) (Sum.inl s) Sum.inr)) a
+pub mod TuringReducible where
+  mod _ {f g : ℕ →∙ ℕ} where
+    pub fold : (h : RecursiveIn ｛ g ｝ˢ f) → TuringReducible f g
+    fold h = h
 
-    unfoldable pub Reachesᵖ : σ → σ → Ω
-    Reachesᵖ a b = Relation.ReflTransGenᵖ (λ a b. b ∈ᵖ f a) a b
+    pub «unfold» : (h : TuringReducible f g) → RecursiveIn ｛ g ｝ˢ f
+    «unfold» h = h
 
-    -- The reflexive transitive closure of a state transition function.
-    -- `Reaches f a b` means there is a finite sequence of steps `f a ≡ some a₁`,
-    -- `f a₁ ≡ some a₂`, ... such that `aₙ ≡ b`. This relation permits zero steps of the state
-    -- transition function.
-    abbrev pub Reaches : σ → σ → Type 0
-    Reaches a b = El (Reachesᵖ a b)
+abbrev pub TuringEquivalentᵖ : (f g : ℕ →∙ ℕ) → Ω
+TuringEquivalentᵖ f g = AntisymmRelᵖ TuringReducibleᵖ f g
 
-    unfoldable pub Reaches₁ᵖ : σ → σ → Ω
-    Reaches₁ᵖ a b = Relation.TransGenᵖ (λ a b. b ∈ᵖ f a) a b
+-- `f` is Turing equivalent to `g` if `f` is reducible to `g` and `g` is reducible to `f`.
+abbrev pub TuringEquivalent : (f g : ℕ →∙ ℕ) → Type 0
+TuringEquivalent f g = El (TuringEquivalentᵖ f g)
 
-    -- The transitive closure of a state transition function. `Reaches₁ f a b` means
-    -- there is a nonempty finite sequence of steps `f a ≡ some a₁`, `f a₁ ≡ some a₂`, ... such that
-    -- `aₙ ≡ b`. This relation does not permit zero steps of the state transition function.
-    abbrev pub Reaches₁ : σ → σ → Type 0
-    Reaches₁ a b = El (Reaches₁ᵖ a b)
+pub mod TuringEquivalent where
+  mod _ {f g : ℕ →∙ ℕ} where
+    pub fold : (h : AntisymmRel TuringReducibleᵖ f g) → TuringEquivalent f g
+    fold h = h
 
-  pub mod Reaches where
-    mod _ {ℓ} {σ : Type ℓ} {f : σ → Option σ} {a b : σ} where
-      pub fold : (h : Relation.ReflTransGen (λ a b. b ∈ᵖ f a) a b) → Reaches f a b
-      unfolding Reachesᵖ
-      fold h = h
+    pub «unfold» : (h : TuringEquivalent f g) → AntisymmRel TuringReducibleᵖ f g
+    «unfold» h = h
 
-      pub «unfold» : (h : Reaches f a b) → Relation.ReflTransGen (λ a b. b ∈ᵖ f a) a b
-      unfolding Reachesᵖ
-      «unfold» h = h
+pub mod Partrec where
+  -- If a function is partial recursive, then it is recursive in every partial function.
+  pub turing_reducible : {f g : ℕ →∙ ℕ} (pF : Partrec f) → TuringReducible f g
+  turing_reducible pF = recursive_in pF
 
-  pub mod Reaches₁ where
-    mod _ {ℓ} {σ : Type ℓ} {f : σ → Option σ} {a b : σ} where
-      pub fold : (h : Relation.TransGen (λ a b. b ∈ᵖ f a) a b) → Reaches₁ f a b
-      unfolding Reaches₁ᵖ
-      fold h = h
+pub mod TuringReducible where
+  -- If a function is recursive in a constant partial function, then it is partial recursive.
+  pub Partrec-of_const : {f : ℕ →∙ ℕ} {s : Part ℕ} (hf : TuringReducible f λ _. s) → Partrec f
+  Partrec-of_const hf = RecursiveIn.Partrec-of_const hf
 
-      pub «unfold» : (h : Reaches₁ f a b) → Relation.TransGen (λ a b. b ∈ᵖ f a) a b
-      unfolding Reaches₁ᵖ
-      «unfold» h = h
+pub mod Partrec where
+  -- A partial function `f` is partial recursive if and only if it is recursive in
+  -- every partial function `g`.
+  pub iff_forall_TuringReducible : {f : ℕ →∙ ℕ} → Partrec f ↔ ((g : ℕ →∙ ℕ) → TuringReducible f g)
+  iff_forall_TuringReducible =
+      (λ hf g. turing_reducible hf, λ hf. TuringReducible.Partrec-of_const (hf λ _. Part.none))
 
-    pub eq {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (h : f a ≡ f b)
-        → Reaches₁ f a c ↔ Reaches₁ f b c
-    unfolding Reaches₁ᵖ
-    eq h = Iff.trans Relation.TransGen.head'_iff (rw h (Iff.symm Relation.TransGen.head'_iff))
+pub mod TuringReducible where
+  pub refl : (f : ℕ →∙ ℕ) → TuringReducible f f
+  refl f = RecursiveIn.oracle f (Set.mem-singleton_iff.1 Root.refl)
 
-  pub mod Reaches where
-    pub total {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (hab : Reaches f a b)
-        (hac : Reaches f a c)
-        → Reaches f b c ∨₁ Reaches f c b
-    unfolding Relator.RightUniqueᵖ Reachesᵖ
-    total hab hac =
-        Relation.ReflTransGen.total_of_right_unique
-          (in_all₃ λ x y z. in_all λ h1. in_all λ h2. in_eq (Option.mem_unique h1 h2)) hab hac
+  pub rfl : {f : ℕ →∙ ℕ} → TuringReducible f f
+  rfl = refl _
 
-  pub mod Reaches₁ where
-    pub fwd {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (h₁ : Reaches₁ f a c)
-        (h₂ : b ∈ f a)
-        → Reaches f b c
-    unfolding Reachesᵖ Reaches₁ᵖ
-    fwd {f} {c} h₁ h₂ =
-        obtain (Relation.TransGen.head'_iff.0 h₁)
-          λ b' p. subst (λ x. Reaches f x c) (Option.mem_unique p.0 h₂) p.1
+  pub trans :
+      {f g h : ℕ →∙ ℕ} (hg : TuringReducible f g) (hh : TuringReducible g h) → TuringReducible f h
+  trans hg hh = RecursiveIn.subst hg λ k hk. rw (Set.mem-singleton_iff.0 hk) hh
 
-  mod _ {ℓ} {σ : Type ℓ} (f : σ → Option σ) where
-    unfoldable pub Reaches₀ᵖ : σ → (b : σ) → Ω
-    Reaches₀ᵖ a b = code_of ((c : σ) → Reaches₁ f b c → Reaches₁ f a c)
+pub mod PFun where
+  instance pub is_preorder : IsPreorder (ℕ →∙ ℕ) TuringReducibleᵖ
+  is_preorder =
+      IsPreorder.mk ⦃to_refl = Std.Refl.mk λ _. TuringReducible.rfl⦄
+        ⦃to_is_trans = IsTrans.mk λ _ _ _. TuringReducible.trans⦄
 
-    -- A variation on `Reaches`. `Reaches₀ f a b` holds if whenever
-    -- `Reaches₁ f b c` then `Reaches₁ f a c`. This is a weaker
-    -- property than `Reaches` and is useful for replacing states with equivalent
-    -- states without taking a step.
-    abbrev pub Reaches₀ : σ → (b : σ) → Type 0
-    Reaches₀ a b = El (Reaches₀ᵖ a b)
+pub from PFun use is_preorder as PFun-is_preorder
 
-  pub mod Reaches₀ where
-    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} where
-      pub fold : {a b : σ} (h : (c : σ) → Reaches₁ f b c → Reaches₁ f a c) → Reaches₀ f a b
-      unfolding Reaches₀ᵖ
-      fold h = enc h
+pub mod TuringEquivalent where
+  pub equivalence : Lean.Equivalence TuringEquivalentᵖ
+  equivalence = Setoid.iseqv ⦃i = AntisymmRel.setoid (ℕ →∙ ℕ) TuringReducibleᵖ⦄
 
-      pub «unfold» : {a b : σ} (h : Reaches₀ f a b) (c : σ) → Reaches₁ f b c → Reaches₁ f a c
-      unfolding Reaches₀ᵖ
-      «unfold» h = dec h
+  pub refl : (f : ℕ →∙ ℕ) → TuringEquivalent f f
+  refl f = Lean.Equivalence.refl equivalence f
 
-      pub trans : {a b c : σ} (h₁ : Reaches₀ f a b) (h₂ : Reaches₀ f b c) → Reaches₀ f a c
-      trans h₁ h₂ = fold λ x h3. «unfold» h₁ x («unfold» h₂ x h3)
+  pub symm : {f g : ℕ →∙ ℕ} (h : TuringEquivalent f g) → TuringEquivalent g f
+  symm h = Lean.Equivalence.symm equivalence h
 
-      pub refl : (a : σ) → Reaches₀ f a a
-      refl a = fold λ x h. h
+  pub trans : (f g h : ℕ →∙ ℕ) (h₁ : TuringEquivalent f g) (h₂ : TuringEquivalent g h)
+      → TuringEquivalent f h
+  trans f g h h₁ h₂ = Lean.Equivalence.trans equivalence h₁ h₂
 
-      pub single : {a b : σ} (h : b ∈ f a) → Reaches₀ f a b
-      unfolding Reaches₁ᵖ
-      single h = fold λ x. Relation.TransGen.head h
+-- Turing degrees are the equivalence classes of partial functions under Turing equivalence.
+abbrev pub TuringDegree : Type 0
+TuringDegree = Antisymmetrization (ℕ →∙ ℕ) TuringReducibleᵖ
 
-      pub head : {a b c : σ} (h : b ∈ f a) (h₂ : Reaches₀ f b c) → Reaches₀ f a c
-      head h h₂ = trans (single h) h₂
+pub mod TuringDegree where
+  abbrev pub coded : Coded TuringDegree
+  coded = Antisymmetrization.coded
 
-      pub tail : {a b c : σ} (h₁ : Reaches₀ f a b) (h : c ∈ f b) → Reaches₀ f a c
-      tail h₁ h = trans h₁ (single h)
+pub mod PFun where
+  instance abbrev pub preorder : Preorder (ℕ →∙ ℕ)
+  preorder = record {
+    to_le = record { le = TuringReducibleᵖ };
+    to_lt = record { lt = λ a b. TuringReducibleᵖ a b ∧ᵖ ¬ᵖ TuringReducibleᵖ b a };
+    le_refl' = unfold ◌≤ᵖ◌ in TuringReducible.refl;
+    le_trans' = unfold ◌≤ᵖ◌ in λ _ _ x. TuringReducible.trans;
+    lt_iff_le_not_ge' = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in λ _ _. iff_by refl;
+  }
 
-      pub eq : {a b : σ} (e : f a ≡ f b) → Reaches₀ f a b
-      eq e = fold λ x. (Reaches₁.eq e).1
+pub from PFun use preorder as PFun-preorder
 
-  pub mod Reaches₁ where
-    pub to₀ {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} (h : Reaches₁ f a b)
-        → Reaches₀ f a b
-    unfolding Reaches₁ᵖ
-    to₀ h = Reaches₀.fold λ x. Relation.TransGen.trans h
+pub mod Antisymmetrization where
+  unfoldable abbrev pub cast_antisymmetrization :
+      (x : TuringDegree) → Antisymmetrization (ℕ →∙ ℕ) ◌≤ᵖ◌
+  unfolding ◌≤ᵖ◌
+  cast_antisymmetrization x = x
 
-  pub mod Reaches where
-    pub to₀ {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} (h : Reaches f a b)
-        → Reaches₀ f a b
-    unfolding Reachesᵖ Reaches₁ᵖ
-    to₀ h = Reaches₀.fold λ c. Relation.TransGen.trans_right h
+pub mod Preorder where
+  abbrev pub via_antisymmetrization :
+      (x : Preorder (Antisymmetrization (ℕ →∙ ℕ) ◌≤ᵖ◌)) → Preorder TuringDegree
+  via_antisymmetrization x = record {
+    to_le = record {
+      le = λ a a'.
+          x.to_le.le (Antisymmetrization.cast_antisymmetrization a)
+            (Antisymmetrization.cast_antisymmetrization a');
+    };
+    to_lt = record {
+      lt = λ a a'.
+          x.to_lt.lt (Antisymmetrization.cast_antisymmetrization a)
+            (Antisymmetrization.cast_antisymmetrization a');
+    };
+    le_refl' = unfold ◌≤ᵖ◌ in x.le_refl';
+    le_trans' = unfold ◌≤ᵖ◌ in x.le_trans';
+    lt_iff_le_not_ge' = unfold ◌≤ᵖ◌ in x.lt_iff_le_not_ge';
+  }
 
-  pub mod Reaches₀ where
-    pub tail' {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b c : σ} (h : Reaches₀ f a b)
-        (h₂ : c ∈ f b)
-        → Reaches₁ f a c
-    unfolding Reaches₁ᵖ
-    tail' {c} h h₂ = «unfold» h c (Relation.TransGen.single h₂)
+pub mod TuringDegree where
+  instance abbrev pub partial_order : PartialOrder TuringDegree
+  partial_order = record {
+    to_preorder = Preorder.via_antisymmetrization Antisymmetrization.partial_order.to_preorder;
+    le_antisymm' = unfold ◌≤ᵖ◌ in Antisymmetrization.partial_order.le_antisymm';
+  }
 
-  -- (co-)Induction principle for `eval`. If a property `C` holds of any point `a`
-  -- evaluating to `b` which is either terminal (meaning `a ≡ b`) or where the next point also
-  -- satisfies `C`, then it holds of any point where `eval f a` evaluates to `b`. This
-  -- formalizes the notion that if `eval f a` evaluates to `b` then it reaches
-  -- terminal state `b` in finitely many steps.
-  unfoldable pub eval_induction {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {C : σ → Type κ} {f : σ → Option σ} {b a : σ} (h : b ∈ eval f a)
-      (H : (a : σ) → b ∈ eval f a → ((a' : σ) → f a ≐ some a' → C a') → C a)
-      → C a
-  unfolding Option.elim eval
-  eval_induction h H =
-      PFun.fix_induction h
-        λ a' ha' h'. H a' ha' λ b' e. h' b' (↔_mpr Part.mem-some_iff (rw (out_eq e)))
-
-  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} where
-    pub mem-eval : b ∈ eval f a ↔ Reaches f a b × f b ≡ none
-    unfolding Option.elim Part.Memᵖ Reachesᵖ eval ◌∈ᵖ◌
-    mem-eval =
-        (λ h. eval_induction h λ (a : σ) h IH.
-            (elim (f a) as (λ x. f a ≡ x → Reaches f a b × f b ≡ none) [
-              | none ↦ λ e.
-                  rw
-                    (Part.mem_unique {b = a} h
-                      (PFun.mem-fix_iff.1 (or_inl (Part.mem-some_iff.1 (rw e)))))
-                    (Relation.ReflTransGen.refl, e)
-              | some a' ↦ λ e.
-                  let (h₁, h₂) = IH a' (in_eq e) in (Relation.ReflTransGen.head (in_eq e) h₁, h₂)
-            ])
-              refl,
-          λ (h₁, h₂). Part.Mem.fold (dec (
-              Relation.ReflTransGen.head_induction_on {motive = λ x _. b ∈ eval f x} h₁
-                (PFun.mem-fix_iff.1 (or_inl (rw h₂ (Part.mem-some _))))
-                λ _ c h _ IH.
-                  PFun.mem-fix_iff.1 (or_inr (∣ (c, (rw (out_eq h) (Part.mem-some _), IH)) ∣₁)))))
-
-    pub eval_maximal₁ : (h : b ∈ eval f a) (c : σ) → ¬ Reaches₁ f b c
-    unfolding Option.ctor_idx Reaches₁ᵖ ◌∈ᵖ◌
-    eval_maximal₁ h c bc =
-        let (_, b0) = mem-eval.0 h in
-        obtain (Relation.TransGen.head'_iff.0 bc)
-          λ b' hb. out_false (no_confusion_of_nat Option.ctor_idx (sym b0 ∙ out_eq hb.0))
-
-    pub eval_maximal : (h : b ∈ eval f a) {c : σ} → Reaches f b c ↔ c ≡ b
-    unfolding Option.ctor_idx Reachesᵖ ◌∈ᵖ◌
-    eval_maximal h =
-        let (_, b0) = mem-eval.0 h in
-        Relation.ReflTransGen.iff_eq
-          λ b' h'. out_false (no_confusion_of_nat Option.ctor_idx (sym b0 ∙ out_eq h'))
-
-  pub mod Reaches where
-    pub eval {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a b : σ} (ab : Reaches f a b)
-        → StateTransition.eval f a ≡ StateTransition.eval f b
-    unfolding Reachesᵖ
-    eval ab = Part.ext λ x.
-        (λ h.
-            let (p, c) = mem-eval.0 h in
-            mem-eval.1
-              (or_elim (total ab p) id λ q. rw (← (eval_maximal h).0 q) Relation.ReflTransGen.refl,
-                c),
-          λ h. let (p, c) = mem-eval.0 h in mem-eval.1 (Relation.ReflTransGen.trans ab p, c))
-
-  pub mod Respects where
-    abbrev pub cases {ℓ κ} :
-        {σ₁ : Type ℓ} (motive : Option σ₁ → Type κ) (x : Option σ₁)
-        (h₁ : (b₁ : σ₁) → motive (some b₁)) (h₂ : Unit {0} → motive none)
-        → motive x
-    cases motive x h₁ h₂ = elim x as motive [ none ↦ h₂ tt | some val ↦ h₁ val ]
-
-  mod _ {ℓ κ} {σ₁ : Type ℓ} {σ₂ : Type κ} (f₁ : σ₁ → Option σ₁) (f₂ : σ₂ → Option σ₂)
-      (tr : σ₁ → σ₂ → Ω) where
-    unfoldable pub Respectsᵖ : Ω
-    Respectsᵖ = ∀₂ᵖ λ (a₁ : σ₁) (a₂ : σ₂). tr a₁ a₂ →ᵖ (elim (f₁ a₁) as (λ _. Ω) [
-      | none ↦ f₂ a₂ ≡ᵖ none
-      | some b₁ ↦ ∃ᵖ λ (b₂ : σ₂). tr b₁ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂
-    ])
-
-    -- Given a relation `tr : σ₁ → σ₂ → Ω` between state spaces, and state transition functions
-    -- `f₁ : σ₁ → Option σ₁` and `f₂ : σ₂ → Option σ₂`, `Respects f₁ f₂ tr` means that
-    -- if `tr a₁ a₂` holds initially and `f₁` takes a step to `a₂` then `f₂` will take one or more
-    -- steps before reaching a state `b₂` satisfying `tr a₂ b₂`, and if `f₁ a₁` terminates then
-    -- `f₂ a₂` also terminates. Such a relation `tr` is also known as a refinement.
-    abbrev pub Respects : Type 0
-    Respects = El Respectsᵖ
-
-  pub mod Respects where
-    mod _ {ℓ κ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ where
-      mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} where
-        pub «unfold» : (h : Respects f₁ f₂ tr) (a₁ : σ₁) (a₂ : σ₂)
-            → El (tr a₁ a₂)
-            → El (elim (f₁ a₁) as (λ _. Ω) [
-              | none ↦ f₂ a₂ ≡ᵖ none
-              | some b₁ ↦ ∃ᵖ λ (b₂ : σ₂). tr b₁ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂
-            ])
-        unfolding Respectsᵖ
-        «unfold» h = dec h
-
-  mod _ {ℓ κ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ where
-    mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} where
-      pub tr-Reaches₁ :
-          (H : Respects f₁ f₂ tr) {a₁ : σ₁} {a₂ : σ₂} (aa : El (tr a₁ a₂)) {b₁ : σ₁}
-          (ab : Reaches₁ f₁ a₁ b₁)
-          → ∃ λ (b₂ : σ₂). El (tr b₁ b₂) × Reaches₁ f₂ a₂ b₂
-      unfolding Reaches₁ᵖ ◌∈ᵖ◌
-      tr-Reaches₁ H {a₁} {a₂} aa ab = dec (
-          Relation.TransGen.rec (λ _ ac. rw (out_eq ac) at (Respects.unfold H a₁ a₂ aa))
-            (λ c₁ d₁ _ cd IH. obtain (out_ex IH) λ c₂ p.
-              obtain (out_ex (rw (out_eq cd) at (Respects.unfold H c₁ c₂ (p ⬝₀))))
-                λ d₂ q. in_ex d₂ (in_and (q ⬝₀) (Relation.TransGen.trans (p ⬝₁) (q ⬝₁))))
-            ab)
-
-    mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} (H : Respects f₁ f₂ tr)
-        {a₁ : σ₁} {a₂ : σ₂} (aa : El (tr a₁ a₂)) where
-      pub tr-Reaches :
-          {b₁ : σ₁} (ab : Reaches f₁ a₁ b₁) → ∃ λ (b₂ : σ₂). El (tr b₁ b₂) × Reaches f₂ a₂ b₂
-      unfolding Reachesᵖ Reaches₁ᵖ
-      tr-Reaches ab =
-          or_elim (Relation.ReflTransGen.iff_eq-or-TransGen.0 ab)
-            (λ e. ∣ (a₂, (subst (λ x. El (tr x a₂)) (sym e) aa, Relation.ReflTransGen.refl)) ∣₁)
-            λ t.
-              ∥∥₁_map (tr-Reaches₁ H aa t)
-                λ (b₂, (bb, r)). (b₂, (bb, Relation.TransGen.to_ReflTransGen r))
-
-      pub tr-Reaches_rev : {b₂ : σ₂} (ab : Reaches f₂ a₂ b₂)
-          → ∃₂ λ (c₁ : σ₁) (c₂ : σ₂). Reaches f₂ b₂ c₂ × (El (tr c₁ c₂) × Reaches f₁ a₁ c₁)
-      unfolding Reachesᵖ Reaches₁ᵖ ◌∈ᵖ◌
-      tr-Reaches_rev ab =
-          Prf.rec (hlevel props) (λ q. q)
-            (Relation.ReflTransGen.rec
-              {motive = λ c _.
-                El (⟪ (∃₂ λ c₁ c₂. Reaches f₂ c c₂ × (El (tr c₁ c₂) × Reaches f₁ a₁ c₁)) ⟫)}
-              (prf (witness₂ a₁ a₂ (Relation.ReflTransGen.refl, (aa, Relation.ReflTransGen.refl))))
-              (λ x y _ h' IH. prf (
-                obtain₂ (Prf.rec (hlevel props) (λ q. q) IH) λ e₁ e₂ hh.
-                  or_elim (Relation.ReflTransGen.cases_head hh.0)
-                    (λ p.
-                      case_a y e₁ e₂ (rw p at h') hh.1.1 (f₁ e₁) refl
-                        (Respects.unfold H e₁ e₂ hh.1.0))
-                    λ ex. obtain ex λ d hd.
-                      let m₁ : y ∈ f₂ x = h' in
-                      let m₂ : d ∈ f₂ x = hd.0 in
-                      witness₂ e₁ e₂ (rw (Option.mem_unique m₁ m₂) hd.1, hh.1)))
-              ab)
-        where
-          case_a : (y : σ₂) (e₁ : σ₁) (e₂ : σ₂)
-              → y ∈ f₂ e₂
-              → Reaches f₁ a₁ e₁
-              → (o : Option σ₁) → f₁ e₁ ≡ o
-              → El (elim o as (λ _. Ω) [
-                | none ↦ f₂ e₂ ≡ᵖ none
-                | some w ↦ ∃ᵖ λ (z : σ₂). tr w z ∧ᵖ Reaches₁ᵖ f₂ e₂ z
-              ])
-              → ∃₂ λ c₁ c₂. Reaches f₂ y c₂ × (El (tr c₁ c₂) × Reaches f₁ a₁ c₁)
-          case_a y e₁ e₂ m₁ ae none eg R = absurd (
-              subst (λ o. elim o as (λ _. Type 0) [ none ↦ ⊥ | some z ↦ Unit {0} ])
-                (sym (Option.mem_def.0 m₁) ∙ out_eq R) tt)
-          case_a y e₁ e₂ m₁ ae (some g₁) eg R = obtain (out_ex R) λ g₂ hg.
-              obtain (Relation.TransGen.head'_iff.0 (hg ⬝₁)) λ d hd.
-                let m₂ : d ∈ f₂ e₂ = hd.0 in
-                let m₃ : g₁ ∈ f₁ e₁ = Option.mem_def.1 eg in
-                witness₂ g₁ g₂
-                  (rw (Option.mem_unique m₁ m₂) hd.1, (hg ⬝₀, Relation.ReflTransGen.tail ae m₃))
-
-    mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} (H : Respects f₁ f₂ tr)
-        {a₁ : σ₁} where
-      pub tr-eval : {b₁ : σ₁} {a₂ : σ₂} (aa : El (tr a₁ a₂)) (ab : b₁ ∈ eval f₁ a₁)
-          → ∃ λ (b₂ : σ₂). El (tr b₁ b₂) × b₂ ∈ eval f₂ a₂
-      tr-eval {b₁} aa ab =
-          let (ab', b0) = mem-eval.0 ab in
-          ∥∥₁_map (tr-Reaches H aa ab') λ (b₂, (bb, r)).
-            (b₂, (bb, mem-eval.1 (r, out_eq (rw b0 at (Respects.unfold H b₁ b₂ bb)))))
-
-      pub tr-eval_rev : {b₂ a₂ : σ₂} (aa : El (tr a₁ a₂)) (ab : b₂ ∈ eval f₂ a₂)
-          → ∃ λ (b₁ : σ₁). El (tr b₁ b₂) × b₁ ∈ eval f₁ a₁
-      unfolding Reachesᵖ Reaches₁ᵖ
-      tr-eval_rev {b₂} aa ab =
-          let (ab', b0) = mem-eval.0 ab in
-          let nm : (x : σ₂) → El (x ∈ᵖ f₂ b₂) → ⊥ = Option.eq-none_iff_forall_not-mem.0 b0 in
-          obtain₂ (tr-Reaches_rev H aa ab') λ c₁ c₂ p.
-            let e : c₂ ≡ b₂ = (Relation.ReflTransGen.iff_eq nm).0 p.0 in
-            let cc = subst (λ z. El (tr c₁ z)) e p.1.0 in
-            ∣ (c₁, (cc, mem-eval.1 (p.1.1, g c₁ (f₁ c₁) refl nm (Respects.unfold H c₁ b₂ cc)))) ∣₁
-        where
-          g : (c : σ₁) (o : Option σ₁)
-              → f₁ c ≡ o
-              → ((x : σ₂) → El (x ∈ᵖ f₂ b₂) → ⊥)
-              → El (elim o as (λ _. Ω) [
-                | none ↦ f₂ b₂ ≡ᵖ none
-                | some b₁ ↦ ∃ᵖ λ (d₂ : σ₂). tr b₁ d₂ ∧ᵖ Reaches₁ᵖ f₂ b₂ d₂
-              ])
-              → f₁ c ≡ none
-          g c none e nm h = e
-          g c (some d) e nm h = absurd (
-              obtain (out_ex h)
-                λ d₂ p. obtain (Relation.TransGen.head'_iff.0 (p ⬝₁)) λ x q. nm x q.0)
-
-      pub tr-eval-Dom : {a₂ : σ₂} (aa : El (tr a₁ a₂)) → El (eval f₂ a₂).Dom ↔ El (eval f₁ a₁).Dom
-      unfolding Part.Memᵖ ◌∈ᵖ◌
-      tr-eval-Dom aa =
-          (λ h. obtain (tr-eval_rev aa (in_ex h in_refl)) λ _ (_, m). obtain (out_ex m) λ d _. d,
-            λ h. obtain (tr-eval aa (in_ex h in_refl)) λ _ (_, m). obtain (out_ex m) λ d _. d)
-
-  pub mod Respects where
-    mod _ {ℓ κ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ where
-      mod _ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂ → Ω} where
-        pub fold :
-            (h : (a₁ : σ₁) (a₂ : σ₂)
-              → El (tr a₁ a₂)
-              → El (elim (f₁ a₁) as (λ _. Ω) [
-                | none ↦ f₂ a₂ ≡ᵖ none
-                | some b₁ ↦ ∃ᵖ λ (b₂ : σ₂). tr b₁ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂
-              ]))
-            → Respects f₁ f₂ tr
-        unfolding Respectsᵖ
-        fold h = enc h
-
-  mod _ {ℓ κ} {σ₁ : Type ℓ} {σ₂ : Type κ} (f₂ : σ₂ → Option σ₂) (tr : σ₁ → σ₂) (a₂ : σ₂) where
-    unfoldable pub FRespectsᵖ : Option σ₁ → Ω
-    FRespectsᵖ o = elim o [ none ↦ f₂ a₂ ≡ᵖ none | some b₁ ↦ Reaches₁ᵖ f₂ a₂ (tr b₁) ]
-
-    -- A simpler version of `Respects` when the state transition relation `tr` is a
-    -- function.
-    abbrev pub FRespects : Option σ₁ → Type 0
-    FRespects o = El (FRespectsᵖ o)
-
-  pub mod FRespects where
-    pub eq {ℓ κ} :
-        {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ {f₂ : σ₂ → Option σ₂}
-        {tr : σ₁ → σ₂} {a₂ b₂ : σ₂} (h : f₂ a₂ ≡ f₂ b₂) {b₁ : Option σ₁}
-        → FRespects f₂ tr a₂ b₁ ↔ FRespects f₂ tr b₂ b₁
-    unfolding FRespectsᵖ
-    eq h {b₁ = some x} = Reaches₁.eq h
-    eq h {b₁ = none} = (λ e. in_eq (sym h ∙ out_eq e), λ e. in_eq (h ∙ out_eq e))
-
-  mod _ {ℓ} {σ₁ : Type ℓ} ⦃cσ₁ : Coded σ₁⦄ where
-    pub fun-Respects {κ} :
-        {σ₂ : Type κ} ⦃cσ₂ : Coded σ₂⦄ {f₁ : σ₁ → Option σ₁} {f₂ : σ₂ → Option σ₂} {tr : σ₁ → σ₂}
-        → Respects f₁ f₂ (λ a b. tr a ≡ᵖ b) ↔ ((a₁ : σ₁) → FRespects f₂ tr (tr a₁) (f₁ a₁))
-    unfolding FRespectsᵖ Respectsᵖ
-    fun-Respects {σ₂} {f₁} {f₂} {tr} = dec_iff (enc_iff (
-          Π_congr λ (a₁ : σ₁).
-            (elim (f₁ a₁)
-                as (λ t.
-                  f₁ a₁ ≡ t
-                  → ((a₂ : σ₂)
-                      → tr a₁ ≐ a₂
-                      → El (
-                          Respects.cases (λ _. Ω) (f₁ a₁)
-                            (λ b₁. ∃ᵖ λ (b₂ : σ₂). tr b₁ ≡ᵖ b₂ ∧ᵖ Reaches₁ᵖ f₂ a₂ b₂)
-                            λ _. f₂ a₂ ≡ᵖ none))
-                    ↔ FRespects f₂ tr (tr a₁) (f₁ a₁)) [
-                      | none ↦ λ h. rw h (simp (forall_eq', decode) Iff.rfl)
-                      | some _ ↦
-                          λ h. rw h (simp (exists_eq_left', forall_eq', decode, ∥∥₁_congr) Iff.rfl)
-                    ])
-              refl))
-
-    pub tr-eval' :
-        {σ₂ : Type ℓ} ⦃cσ₂ : Coded σ₂⦄ (f₁ : σ₁ → Option σ₁) (f₂ : σ₂ → Option σ₂) (tr : σ₁ → σ₂)
-        (H : Respects f₁ f₂ λ a b. tr a ≡ᵖ b) (a₁ : σ₁)
-        → eval f₂ (tr a₁) ≡ tr <$>⟨ Part.monad.to_functor ⟩ eval f₁ a₁
-    tr-eval' f₁ f₂ tr H a₁ = Part.ext λ b₂.
-        (λ h.
-            obtain (tr-eval_rev H in_refl h)
-              λ b₁ (bb, hb). (Part.mem-map_iff tr).1 (∣ (b₁, (hb, out_eq bb)) ∣₁),
-          λ h.
-            obtain ((Part.mem-map_iff tr).0 h)
-              λ b₁ (ab, bb). obtain (tr-eval H in_refl ab) λ c (e, m). rw (← bb, out_eq e) m)
-
-  -- A "proof" of the fact that `f` eventually reaches `b` when repeatedly evaluated on `a`,
-  -- remembering the number of steps it takes.
-  pub record EvalsTo {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) (a : σ) (b : Option σ)
-      : Type 0 where
-    -- number of steps taken
-    pub steps : ℕ
-    pub evals_in_steps' :
-        (flip (◌>>=◌ {m = λ α. Option α.carrier} {β = σ}) f ^⟨ steps ⟩) (some a) ≐ b
-
-  pub mod EvalsTo where
-    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a : σ} {b : Option σ} where
-      instance abbrev pub coded : Coded (EvalsTo f a b)
-      coded =
-          by_fields (_ × _) (λ s. (s.steps, s.evals_in_steps'))
-            (λ t. record { steps = t.0; evals_in_steps' = t.1 }) λ _. Id.refl
-
-      pub evals_in_steps : (t : EvalsTo f a b)
-          → (flip (◌>>=◌ {m = λ α. Option α.carrier}) f ^⟨ t.steps ⟩) (some a) ≡ b
-      evals_in_steps t = dec t.evals_in_steps'
-
-  from EvalsTo use coded as EvalsTo-coded
-
-  -- A "proof" of the fact that `f` eventually reaches `b` in at most `m` steps when repeatedly
-  -- evaluated on `a`, remembering the number of steps it takes.
-  pub record EvalsToInTime {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) (a : σ) (b : Option σ)
-      (m : ℕ) : Type 0 where
-    pub to_evals_to : EvalsTo f a b
-    pub open to_evals_to use *
-    pub steps_le_m' : to_evals_to.steps ≤ m
-
-  pub mod EvalsToInTime where
-    instance abbrev pub coded {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a : σ} {b : Option σ} {m : ℕ}
-        → Coded (EvalsToInTime f a b m)
-    coded =
-        by_fields (_ × _) (λ s. (s.to_evals_to, s.steps_le_m'))
-          (λ t. record { to_evals_to = t.0; steps_le_m' = t.1 }) λ _. Id.refl
-
-    pub steps-le-m {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {f : σ → Option σ} {a : σ} {b : Option σ} {m : ℕ}
-        (s : EvalsToInTime f a b m)
-        → s.to_evals_to.steps ≤ m
-    steps-le-m s = s.steps_le_m'
-
-  from EvalsToInTime use coded as EvalsToInTime-coded
-
-  pub mod EvalsTo where
-    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) (a : σ) where
-      -- Reflexivity of `EvalsTo` in 0 steps.
-      unfoldable pub refl : EvalsTo f a (some a)
-      unfolding Nat.iterate
-      refl = record { steps = 0; evals_in_steps' = in_refl }
-
-      -- Transitivity of `EvalsTo` in the sum of the numbers of steps.
-      unfoldable pub trans :
-          (b : σ) (c : Option σ) (h₁ : EvalsTo f a (some b)) (h₂ : EvalsTo f b c) → EvalsTo f a c
-      trans b c h₁ h₂ = record {
-        steps = h₂.steps + h₁.steps;
-        evals_in_steps' = rw (Function.iterate-add_apply, evals_in_steps, evals_in_steps) in_refl;
-      }
-
-  pub mod EvalsToInTime where
-    mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (f : σ → Option σ) where
-      -- Reflexivity of `EvalsToInTime` in 0 steps.
-      unfoldable pub refl : (a : σ) → EvalsToInTime f a (some a) 0
-      unfolding EvalsTo.refl
-      refl a = record { to_evals_to = EvalsTo.refl f a; steps_le_m' = le_refl 0 }
-
-      -- Transitivity of `EvalsToInTime` in the sum of the numbers of steps.
-      unfoldable pub trans :
-          (m₁ m₂ : ℕ) (a b : σ) (c : Option σ) (h₁ : EvalsToInTime f a (some b) m₁)
-          (h₂ : EvalsToInTime f b c m₂)
-          → EvalsToInTime f a c (m₂ + m₁)
-      trans m₁ m₂ a b c h₁ h₂ = record {
-        to_evals_to = EvalsTo.trans f a b c h₁.to_evals_to h₂.to_evals_to;
-        steps_le_m' = unfold EvalsTo.trans in add-le-add h₂.steps_le_m' h₁.steps_le_m';
-      }
-
-pub from StateTransition.EvalsTo use coded as StateTransition-EvalsTo-coded
-pub from StateTransition.EvalsToInTime use coded as StateTransition-EvalsToInTime-coded
+pub from TuringDegree use partial_order as TuringDegree-partial_order

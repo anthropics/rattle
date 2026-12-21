@@ -1,130 +1,201 @@
--- Copyright (c) 2023 Bulhwi Cha. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bulhwi Cha, Mario Carneiro
--- Modified by Anthropic, 2026-12-13
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_lt as Nat-has_lt
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Data.String.Bootstrap use String-Pos-Raw-has_of_nat
-from mathlib.Core.Data.String.PosRaw use String-Pos-Raw-has_hadd
-from mathlib.Core.Prelude use
-    Char, Char-coded, Decidable, HAdd-hadd, Nat-dec_lt, Nat-decidable_eq, String-Pos-Raw-coded,
-    String-Pos-Raw-decidable_eq, decide, infer_instance
-use mathlib.Core.Prelude.ByteArray
-from mathlib.Core.PropLemmas use decide-eq-decide
-from mathlib.Core.SimpLemmas use ite-eq_right_of_eq-false, ite_congr
-from mathlib.Prelude.Base use
-    #', El, List, ap, ap₂, out_eq, out_false, propext, refl, sym, Ω, ℕ, ≡_encodes, ◌+◌, ◌<ᵖ◌, ◌<◌,
-    ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌
-from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-mod Char where
-  pub from mathlib.Core.Data.String.Decode.Char use utf8_size-pos
-  pub from mathlib.Core.Prelude.Char use utf8_size
-mod List where
-  pub from mathlib.Core.Data.ByteArray.Lemmas.List use size-to_byte_array
-  pub from mathlib.Core.Data.List.Lemmas.List use singleton-append
-  pub from mathlib.Core.Data.String.Defs.List use utf8_encode-singleton
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add_comm, add_right_comm
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_right_cancel_iffᵖ
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use add-pos_right
-  pub from mathlib.Core.Prelude.Nat use dec_lt
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-pub mod String where
-  pub from mathlib.Core.Data.String.Basic.String use of_list-append, to_list-of_list
-  pub from mathlib.Core.Data.String.Decode.String use length-utf8_encode_char
-  pub from mathlib.Core.Data.String.Defs.String use
-      size-to_byte_array, utf8_byte_size-append, utf8_byte_size-empty
-  pub from mathlib.Core.Prelude.String.Pos use Raw as Pos-Raw
-  pub from mathlib.Core.Prelude.String use of_list, raw_end_pos, utf8_byte_size
+   1. Definitions.
 
-  pub mod Legacy where
-    pub mod Iterator where
-      unfoldable pub from mathlib.Core.Data.String.Iterator.String.Legacy.Iterator use has_next
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
 
-  pub mod Pos where
-    pub mod Raw where
-      pub from mathlib.Core.Data.String.PosRaw.String.Pos.Raw use ext, ext_iffᵖ, ne_of_lt
-      pub from mathlib.Core.Prelude.String.Pos.Raw use mk
-      unfoldable pub from mathlib.Core.Data.String.Basic.String.Pos.Raw use get, utf8_get_aux
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
 
-pub mod String where
-  -- The UTF-8 byte length of a list of characters. (This is intended for specification purposes.)
-  unfoldable pub utf8_len : List Char → ℕ
-  utf8_len [] = 0
-  utf8_len (c ∷ cs) = utf8_len cs + Char.utf8_size c
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
 
-  pub utf8_byte_size-of_list : (cs : List Char) → utf8_byte_size (of_list cs) ≡ utf8_len cs
-  unfolding utf8_len
-  utf8_byte_size-of_list [] = utf8_byte_size-empty
-  utf8_byte_size-of_list (c ∷ cs) =
-      ap (λ l. utf8_byte_size (of_list l)) (sym (List.singleton-append {x = c} {l = cs}))
-      ∙ ap utf8_byte_size (of_list-append {l₁ = [ c ]} {l₂ = cs})
-      ∙ utf8_byte_size-append {s = of_list [ c ]} {t = of_list cs}
-      ∙ Nat.add_comm (utf8_byte_size (of_list [ c ])) (utf8_byte_size (of_list cs))
-      ∙ ap₂ ◌+◌ (utf8_byte_size-of_list cs) (
-          size-to_byte_array {s = of_list [ c ]}
-          ∙ ap ByteArray.size (List.utf8_encode-singleton {c = c})
-          ∙ List.size-to_byte_array
-          ∙ length-utf8_encode_char c)
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
 
-  pub raw_end_pos-of_list : (cs : List Char) → raw_end_pos (of_list cs) ≡ Pos.Raw.mk (utf8_len cs)
-  raw_end_pos-of_list cs = Pos.Raw.ext (utf8_byte_size-of_list cs)
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
 
-  pub mod Pos where
-    pub mod Raw where
-      pub zero-ne-AddChar : {i : Pos-Raw} {c : Char} → #' {α = Pos-Raw} 0 ≢ HAdd-hadd i c
-      zero-ne-AddChar = ne_of_lt unfold ◌<ᵖ◌ in search (Char.utf8_size-pos, Nat.add-pos_right)
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
 
-  pub utf8_get_aux-add_right_cancel : (s : List Char) (i p n : ℕ)
-      → Pos.Raw.utf8_get_aux s (Pos.Raw.mk (i + n)) (Pos.Raw.mk (p + n))
-        ≡ Pos.Raw.utf8_get_aux s (Pos.Raw.mk i) (Pos.Raw.mk p)
-  unfolding Pos.Raw.utf8_get_aux
-  utf8_get_aux-add_right_cancel [] i p n = refl
-  utf8_get_aux-add_right_cancel (c ∷ cs) i p n =
-      ite_congr {c = Pos.Raw.mk i ≡ᵖ Pos.Raw.mk p}
-        (simp (Pos.Raw.ext_iffᵖ, Nat.add_right_cancel_iffᵖ) refl) (λ _. refl)
-        λ _.
-          ap (λ k. Pos.Raw.utf8_get_aux cs (Pos.Raw.mk k) (Pos.Raw.mk (p + n)))
-            (Nat.add_right_comm i n (Char.utf8_size c))
-          ∙ utf8_get_aux-add_right_cancel cs (i + Char.utf8_size c) p n
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
 
-  pub utf8_get_aux-AddChar_right_cancel : (s : List Char) (i p : Pos-Raw) (c : Char)
-      → Pos.Raw.utf8_get_aux s (HAdd-hadd i c) (HAdd-hadd p c) ≡ Pos.Raw.utf8_get_aux s i p
-  utf8_get_aux-AddChar_right_cancel s i p c =
-      utf8_get_aux-add_right_cancel s i.byte_idx p.byte_idx (Char.utf8_size c)
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
 
-  pub get-cons-AddChar : (c : Char) (cs : List Char) (i : Pos-Raw)
-      → Pos.Raw.get (of_list (c ∷ cs)) (HAdd-hadd i c) ≡ Pos.Raw.get (of_list cs) i
-  unfolding Pos.Raw.get Pos.Raw.utf8_get_aux
-  get-cons-AddChar c cs i =
-      ap (λ l. Pos.Raw.utf8_get_aux l (#' 0) (HAdd-hadd i c)) (to_list-of_list {l = c ∷ cs})
-      ∙ ite-eq_right_of_eq-false {dc = infer_instance} _ _ (
-          propext (λ e. absurd (Pos.Raw.zero-ne-AddChar {i = i} {c = c} (out_eq e)),
-            λ b. absurd (out_false b)))
-      ∙ utf8_get_aux-AddChar_right_cancel cs (#' 0) i c
-      ∙ ap (λ l. Pos.Raw.utf8_get_aux l (#' 0) i) (sym (to_list-of_list {l = cs}))
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
 
-  pub mod Legacy where
-    pub mod Iterator where
-      pub has_next-cons-AddChar : (c : Char) (cs : List Char) (i : Pos-Raw)
-          → has_next (record { s = of_list (c ∷ cs); i = HAdd-hadd i c })
-            ≡ has_next (record { s = of_list cs; i = i })
-      unfolding utf8_len has_next
-      has_next-cons-AddChar c cs i = d {x = Nat.dec_lt _ _} {y = Nat.dec_lt _ _} (
-          g i.byte_idx (Char.utf8_size c) (utf8_byte_size (of_list cs)) (
-            utf8_byte_size-of_list (c ∷ cs)
-            ∙ sym (ap (◌+ Char.utf8_size c) (utf8_byte_size-of_list cs))))
-        where
-          g : (a k n : ℕ) {m : ℕ} → m ≡ n + k → a + k < m ↔ a < n
-          g a k n e = rw e (grind nat_arith)
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
 
-          d : {p q : Ω} {x : Decidable p} {y : Decidable q}
-              → (El p ↔ El q)
-              → decide p ⦃i = x⦄ ≡ decide q ⦃i = y⦄
-          d {x} {y} h = (decide-eq-decide {dp = x} {dq = y}).1 h
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
 
--- ── rulesets
-pub ruleset simps = (String.raw_end_pos-of_list)
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.

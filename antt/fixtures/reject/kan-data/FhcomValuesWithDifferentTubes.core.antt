@@ -1,15 +1,18 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At a higher sort hcom is the value fhcom (docs/kernel/kan-data.md "Composition"; Cavallo–Harper
--- Fig. 7), equal to another only if r, s, the cap and the TUBES agree. The two composites share
--- their cap base and their faces; on i = 0 one runs round loop and the other stays at base. At i
--- = 0 they are loop 1 and base, which agree, so no boundary rule separates them: only the
--- comparison of tubes does.
+-- An hcom goes under a constructor that heads the tube under EVERY disjunct of its face (docs/kernel/theory-data.md, G1).
+-- twin: accept/theory/G1ATubeGivenByCases.core.antt; broken: under i = 1 the tube is stuck
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-bad : (i : 𝕀) → Path S¹ (hcom 0 1 S¹ [i = 0 ↦ k. loop k | i = 1 ↦ k. base] base) (hcom 0 1 S¹ [i = 0 ↦ k. base | i = 1 ↦ k. base] base)
-bad = λ (i : 𝕀). ⟨_⟩ hcom 0 1 S¹ [i = 0 ↦ k. loop k | i = 1 ↦ k. base] base
+data Empty : Type 0 where
+
+data Bool : Type 0 where
+  tt : Bool
+  ff : Bool
+
+t : (i : 𝕀) → (p : (j : 𝕀) → Sub Bool [j = 0 ↦ tt]) → (P : Bool → Type 0) → P tt → P (hcom 0 1 Bool [i = 0 ∨ i = 1 ↦ j. [i = 0 ↦ tt | i = 1 ↦ out_s (p j)]] tt)
+t = λ (i : 𝕀) p P v. v

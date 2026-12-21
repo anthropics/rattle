@@ -3,219 +3,124 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Center of a linear category
+-- # Localization of the center of a category
 --
--- If `C` is an `R`-linear category, we define a ring morphism `R →+* CatCenter C`
--- and conversely, if `C` is a preadditive category, and `φ : R →+* CatCenter C`
--- is a ring morphism, we define an `R`-linear structure on `C` attached to `φ`.
+-- Given a localization functor `L : 𝒞 ⥤ 𝒟` with respect to `W : MorphismProperty C`,
+-- we define a localization map `CatCenter C → CatCenter D` for the centers
+-- of these categories. In case `L` is an additive functor between preadditive
+-- categories, we promote this to a ring morphism `CatCenter C →+* CatCenter D`.
 
-from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul, one-smul, smul-smul
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, map-add, map-mul, map-one, map-zero
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, zero-smul
-from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Ring.Defs use
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring,
-    Ring-to_semiring, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, ◌→+*◌
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
 use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.Center.Basic use CatCenter
-from mathlib.CategoryTheory.Endomorphism use End-coded, End-has_mul
+from mathlib.CategoryTheory.Endomorphism use End-has_mul, End-has_one
 use mathlib.CategoryTheory.Endomorphism.End
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module
-from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
-use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.CategoryTheory.Localization.Predicate use CategoryTheory-Localization-Lifting-id
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
 from mathlib.CategoryTheory.Preadditive.FunctorCategory use functor_category_preadditive
-from mathlib.Core.Prelude use ◌•⟨◌⟩◌
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Instances.Parts.Algebra use hom_classes, modules, semirings
-from mathlib.Prelude.Base use
-    Coded, El-encodes, SMul, ap, ap₂, enc, in_eq, law, out_eq, refl, sym, Π_encodes, ⇑, ⇓, 𝟘, ◌*◌,
-    ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Instances.Parts.Algebra use semirings
+from mathlib.Prelude.Base use Coded, ap, in_eq, sym, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Category use
     Category, Category-to_category_struct, CategoryStruct-id, Functor-category, Functor-coded,
-    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Preadditive-ring_end, Preadditive-semiring_end,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, comp-zero, zero-comp, 𝟭, ◌$₁◌,
-    ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, 𝟙⟨◌⟩
-mod CatCenter where
-  pub from mathlib.CategoryTheory.Center.Basic.CatCenter use
-      app, ext, mul-app', mul-app_assoc, naturality
-  pub from mathlib.CategoryTheory.Center.Preadditive.CatCenter use app-add, app-zero
-pub mod Linear where
-  pub from mathlib.CategoryTheory.Linear.Basic.Linear use comp-smul, of_defaults
+    Preadditive, Preadditive-preadditive_has_zero_morphisms, Preadditive-semiring_end, 𝟭, ◌$₁◌, ◌ˢᵗ,
+    ◌⥤◌
+pub mod CatCenter where
+  pub from mathlib.CategoryTheory.Center.Basic.CatCenter use app, mul-app
+  pub from mathlib.CategoryTheory.Center.Preadditive.CatCenter use app-zero
 
-pub mod Linear where
-  pub to_cat_center-naturality {ℓ κ μ} :
-      (R : Type ℓ) ⦃rR : Ring R⦄ (C : Type κ) ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃linRC : Linear R 𝒞⦄ (a : R) (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → 𝟭 𝒞 $₁ f ≫ (a • 𝟙⟨ 𝒞 ⟩ Y) ≐ (a • 𝟙⟨ 𝒞 ⟩ X) ≫ 𝟭 𝒞 $₁ f
-  to_cat_center-naturality R C ⦃𝒞⦄ ⦃linRC⦄ a X Y f = in_eq (
-      simp (out_eq (linRC.comp_smul' X Y Y f a (𝟙⟨ 𝒞 ⟩ Y)), out_eq (𝒞.comp_id' X Y f),
-        out_eq (linRC.smul_comp' X X Y a (𝟙⟨ 𝒞 ⟩ X) f), out_eq (𝒞.id_comp' X Y f)))
+mod CategoryTheory where
+  pub mod Localization where
+    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        lift_nat_trans, lift_nat_trans-app, nat_trans_ext
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    pub to_cat_center-map-add' {κ μ} :
-        (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃linRC : Linear R 𝒞⦄ (a b : R)
-        → End.of (
-            ⇑ {F = 𝟭 𝒞 ⟹ 𝟭 𝒞} (
-              NatTrans-mk
-                (λ X. (a + b) • 𝟙⟨ 𝒞 ⟩ X)
-                (enc (to_cat_center-naturality R C ⦃𝒞 = 𝒞⦄ (a + b)))))
-          ≐ End.of (⇑ (record {
-            app = λ X. a • 𝟙⟨ 𝒞 ⟩ X;
-            naturality' = enc (to_cat_center-naturality R C ⦃𝒞 = 𝒞⦄ a);
-          }))
-            + End.of (⇑ (record {
-              app = λ X. b • 𝟙⟨ 𝒞 ⟩ X;
-              naturality' = enc (to_cat_center-naturality R C ⦃𝒞 = 𝒞⦄ b);
-            }))
-    to_cat_center-map-add' C a b = in_eq (CatCenter.ext _ _ λ X. add-smul a b _)
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
+  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, map-add
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
 
-    -- The canonical morphism `R →+* CatCenter C` when `C` is an `R`-linear category.
-    unfoldable pub to_cat_center {κ μ} :
-        {C : Type κ} ⦃cC : Coded C⦄ (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄
-        ⦃linRC : Linear R 𝒞⦄
-        → R →+* CatCenter 𝒞
-    to_cat_center {C} 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        record {
-          to_monoid_hom = record {
-            to_one_hom = record {
-              to_fun = ce;
-              map_one'' =
-                  in_eq
-                    (CatCenter.ext _ _ λ X. one-smul R (𝟙⟨ 𝒞 ⟩ X) ∙ sym (NatTrans.id-app (𝟭 𝒞) X));
-            };
-            map_mul'' = λ a b. in_eq (
-                CatCenter.ext _ _ λ X.
-                  sym (smul-smul a b _)
-                  ∙ ap (a •◌) (sym (Category.comp-id _))
-                  ∙ sym (comp-smul X X X _ a _)
-                  ∙ sym (CatCenter.mul-app' (ce a) (ce b) X));
-          };
-          map_zero'' = in_eq (CatCenter.ext _ _ λ X. zero-smul R _);
-          map_add'' = to_cat_center-map-add' C;
-        }
-      where
-        ce : R → CatCenter 𝒞
-        ce a =
-            let instance j𝒞 = 𝒞 in
-            record {
-              as_hom = ⇑ (record {
-                app = λ X. a • 𝟙⟨ 𝒞 ⟩ X;
-                naturality' = enc (to_cat_center-naturality R C ⦃𝒞 = 𝒞⦄ a);
-              });
-            }
-
-    pub to_cat_center_apply_as_hom-app {κ μ} :
-        (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        ⦃linRC : Linear R 𝒞⦄ (a : R) (X : C)
-        → (⇓ (⟦ to_cat_center 𝒞 ⟧ a).as_hom).app X ≡ a • 𝟙⟨ 𝒞 ⟩ X
-    unfolding DFunLike.coe to_cat_center
-    to_cat_center_apply_as_hom-app C a X = refl
-
-  -- The scalar multiplication by `R` on the type `X ⟶ Y` of morphisms in
-  -- a category `C` equipped with a ring morphism `R →+* CatCenter C`.
-  abbrev pub smul_of_ring_morphism {ℓ κ μ} :
-      {R : Type ℓ} ⦃rR : Ring R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      ⦃paC : Preadditive 𝒞⦄ (φ : R →+* CatCenter 𝒞) (X Y : C)
-      → SMul R (X ⟶⟨ 𝒞 ⟩ Y)
-  smul_of_ring_morphism φ X Y = record { smul = λ a f. CatCenter.app (⟦ φ ⟧ a) X ≫ f }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {C : Type κ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ (φ : R →+* CatCenter 𝒞) where
-    pub smul_of_ring_morphism-smul-eq : {X Y : C} (a : R) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → a •⟨ smul_of_ring_morphism φ X Y ⟩ f ≡ CatCenter.app (⟦ φ ⟧ a) X ≫ f
-    smul_of_ring_morphism-smul-eq a f = refl
-
-    -- `a • f ≡ f ≫ CatCenter.app (⟦ φ ⟧ a) Y`.
-    pub smul_of_ring_morphism-smul-eq' : {X Y : C} (a : R) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → a •⟨ smul_of_ring_morphism φ X Y ⟩ f ≡ f ≫ CatCenter.app (⟦ φ ⟧ a) Y
-    smul_of_ring_morphism-smul-eq' a f =
-        smul_of_ring_morphism-smul-eq a f ∙ sym (CatCenter.naturality (⟦ φ ⟧ a) f)
-
-    -- The `R`-module structure on the type `X ⟶ Y` of morphisms in
-    -- a category `C` equipped with a ring morphism `R →+* CatCenter C`.
-    abbrev pub hom_module_of_ring_morphism : (X Y : C) → Module R (X ⟶⟨ 𝒞 ⟩ Y)
-    hom_module_of_ring_morphism X Y = record {
-      to_distrib_mul_action = record {
-        to_mul_action = record {
-          to_semigroup_action = record {
-            to_smul = smul_of_ring_morphism φ X Y;
-            mul_smul' =
-                unfold law in
-                λ a b f. in_eq (
-                  smul_of_ring_morphism-smul-eq (a * b) f
-                  ∙ ap (λ z. CatCenter.app z X ≫ f) (map-mul φ a b)
-                  ∙ CatCenter.mul-app_assoc (⟦ φ ⟧ a) (⟦ φ ⟧ b) X f
-                  ∙ sym (
-                      smul_of_ring_morphism-smul-eq a _
-                      ∙ ap (λ g. CatCenter.app (⟦ φ ⟧ a) X ≫ g)
-                          (smul_of_ring_morphism-smul-eq b f)));
-          };
-          one_smul' = unfold CategoryStruct-id in λ x. in_eq (simp (map-one φ, Category.id-comp x));
-        };
-        smul_zero' = λ a. in_eq (smul_of_ring_morphism-smul-eq a 𝟘 ∙ comp-zero);
-        smul_add' =
-            unfold law in
-            λ a f g. in_eq (
-              smul_of_ring_morphism-smul-eq a (f + g)
-              ∙ Preadditive.comp-add _ _ _ _ f g
-              ∙ sym (
-                  ap₂ ◌+◌ (smul_of_ring_morphism-smul-eq a f) (smul_of_ring_morphism-smul-eq a g)));
-      };
-      add_smul' =
-          unfold law in
-          λ a b f. in_eq (
-            smul_of_ring_morphism-smul-eq (a + b) f
-            ∙ ap (λ z. CatCenter.app z X ≫ f) (map-add φ a b)
-            ∙ ap (λ g. g ≫ f) (CatCenter.app-add (⟦ φ ⟧ a) (⟦ φ ⟧ b) X)
-            ∙ Preadditive.add-comp _ _ _ _ _ f
-            ∙ sym
-                (ap₂ ◌+◌ (smul_of_ring_morphism-smul-eq a f) (smul_of_ring_morphism-smul-eq b f)));
-      zero_smul' =
-          unfold law in
-          λ f. in_eq (
-            smul_of_ring_morphism-smul-eq 𝟘 f
-            ∙ ap (λ z. CatCenter.app z X ≫ f) (map-zero φ)
-            ∙ ap (λ g. g ≫ f) (CatCenter.app-zero X)
-            ∙ zero-comp);
+pub mod CatCenter where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ where
+    -- Given `r : CatCenter C` and `L : 𝒞 ⥤ 𝒟` a localization functor with respect to
+    -- `W : MorphismProperty C`, this is the induced element in `CatCenter D` obtained by
+    -- localization.
+    unfoldable pub localization :
+        (r : CatCenter 𝒞) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
+        ⦃locLW : Functor.IsLocalization L W⦄
+        → CatCenter 𝒟
+    localization r L W = record {
+      as_hom =
+          CategoryTheory.Localization.lift_nat_trans L W L L (𝟭 𝒟) (𝟭 𝒟)
+            (Functor.whisker_right r.as_hom L);
     }
 
-    pub of_ring_morphism-smul-comp : (X Y : C)
-        → let instance iY = hom_module_of_ring_morphism X Y in
-          (Z : C)
-          → let instance iZ = hom_module_of_ring_morphism X Z in
-            (r : R) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → (r • f) ≫ g ≐ r • f ≫ g
-    of_ring_morphism-smul-comp X _ _ r f g =
-        in_eq (simp (Category.assoc (CatCenter.app (⟦ φ ⟧ r) X) f g))
+    pub localization-app :
+        (r : CatCenter 𝒞) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
+        ⦃locLW : Functor.IsLocalization L W⦄ (X : C)
+        → app (localization r L W) (L.obj X) ≡ L $₁ app r X
+    unfolding localization
+    localization-app r L W X =
+        rw
+          (CategoryTheory.Localization.lift_nat_trans-app L W L L (𝟭 𝒟) (𝟭 𝒟)
+            (Functor.whisker_right r.as_hom L) X)
+          (Category.id-comp _ ∙ Category.comp-id _)
 
-    pub of_ring_morphism-comp-smul : (X Y Z : C)
-        → let instance iZ = hom_module_of_ring_morphism Y Z in
-          let instance i = hom_module_of_ring_morphism X Z in
-          (f : X ⟶⟨ 𝒞 ⟩ Y) (r : R) (g : Y ⟶⟨ 𝒞 ⟩ Z) → f ≫ (r • g) ≐ r • f ≫ g
-    of_ring_morphism-comp-smul _ _ Z f r g = in_eq (
-        simp (smul_of_ring_morphism-smul-eq' r g, smul_of_ring_morphism-smul-eq' r (f ≫ g),
-          Category.assoc f g (CatCenter.app (⟦ φ ⟧ r) Z)))
+    pub ext_of_localization :
+        (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : Functor.IsLocalization L W⦄
+        (r s : CatCenter 𝒟) (h : (X : C) → app r (L.obj X) ≡ app s (L.obj X))
+        → r ≡ s
+    ext_of_localization L W r s h = search (CategoryTheory.Localization.nat_trans_ext, End.ext)
 
-    -- The `R`-linear structure on a preadditive category `C` equipped with
-    -- a ring morphism `R →+* CatCenter C`.
-    abbrev pub of_ring_morphism : Linear R 𝒞
-    of_ring_morphism =
-        of_defaults hom_module_of_ring_morphism of_ring_morphism-smul-comp
-          of_ring_morphism-comp-smul
+    pub localization-one :
+        (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : Functor.IsLocalization L W⦄
+        → localization 𝟙 L W ≡ 𝟙
+    unfolding CategoryStruct-id
+    localization-one L W = search (ext_of_localization, localization-app, Functor.map-id)
+
+    pub localization-mul :
+        (r s : CatCenter 𝒞) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
+        ⦃locLW : Functor.IsLocalization L W⦄
+        → localization (r * s) L W ≡ localization r L W * localization s L W
+    localization-mul r s L W =
+        search (ext_of_localization, localization-app, mul-app, Functor.map-comp)
+
+    pub localization-zero :
+        (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
+        ⦃locLW : Functor.IsLocalization L W⦄ ⦃addL : Functor.Additive L⦄
+        → localization 𝟘 L W ≡ 𝟘
+    localization-zero L W = ext_of_localization L W _ _ λ X.
+        localization-app 𝟘 L W X
+        ∙ ap (L.map X X) (app-zero X)
+        ∙ Functor.map-zero L X X
+        ∙ sym (app-zero (L.obj X))
+
+    pub localization-add :
+        (r s : CatCenter 𝒞) (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃paC : Preadditive 𝒞⦄
+        ⦃paD : Preadditive 𝒟⦄ ⦃locLW : Functor.IsLocalization L W⦄ ⦃addL : Functor.Additive L⦄
+        → localization (r + s) L W ≡ localization r L W + localization s L W
+    localization-add r s L W = search (ext_of_localization, localization-app, Functor.map-add)
+
+    -- The morphism of rings `CatCenter C →+* CatCenter D` when `L : 𝒞 ⥤ 𝒟`
+    -- is an additive localization functor between preadditive categories.
+    unfoldable pub localization_ring_hom :
+        (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
+        ⦃locLW : Functor.IsLocalization L W⦄ ⦃addL : Functor.Additive L⦄
+        → CatCenter 𝒞 →+* CatCenter 𝒟
+    localization_ring_hom L W = record {
+      to_monoid_hom = record {
+        to_one_hom = record {
+          to_fun = λ r. localization r L W;
+          map_one'' = in_eq (localization-one L W);
+        };
+        map_mul'' = λ x x'. in_eq (localization-mul x x' L W);
+      };
+      map_zero'' = in_eq (localization-zero L W);
+      map_add'' = λ x x'. in_eq (localization-add x x' L W);
+    }
 
 -- ── rulesets
-pub ruleset simps = (Linear.to_cat_center_apply_as_hom-app)
+pub ruleset simps = (CatCenter.localization-app)

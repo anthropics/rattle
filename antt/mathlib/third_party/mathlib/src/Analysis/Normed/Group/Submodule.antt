@@ -1,218 +1,228 @@
--- Copyright (c) 2018 Patrick Massot. All rights reserved.
+-- Copyright (c) 2024 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot, Johannes Hölzl, Yaël Dillies
+-- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Submodules of normed groups
+-- # Tannery's theorem
+--
+-- Tannery's theorem gives a sufficient criterion for the limit of an infinite sum (with respect to
+-- an auxiliary parameter) to equal the sum of the pointwise limits. See
+-- https://en.wikipedia.org/wiki/Tannery%27s_theorem. It is a special case of the dominated
+-- convergence theorem (with the measure chosen to be the counting measure); but we give here a
+-- direct proof, in order to avoid some unnecessary hypotheses that appear when specializing the
+-- general measure-theoretic result.
 
-use mathlib.Algebra.Group.DivInvMonoid.ZSMul
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
-use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.Module.Submodule.Defs.SubmoduleClass
-use mathlib.Algebra.Ring.Defs.Ring
-use mathlib.Analysis.Normed.Group.Basic.SeminormedAddGroup
-from mathlib.Analysis.Normed.Group.Defs use
-    Norm-norm, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_seminormed_add_comm_group,
-    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_norm, norm, ‖◌‖
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-has_zero
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Int.Cast.Defs.AddGroupWithOne
-from mathlib.Instances.Parts.Topology use
-    basics, class_codes, metric_spaces, modules, monoid_homs, number_modules, product_spaces, rings,
-    submodules
+use mathlib.Algebra.Group.Defs.AddCommGroup
+from mathlib.Analysis.Normed.Group.InfiniteSum use norm-tsum-le-tsum-norm
+from mathlib.Base.Real use Real-coded
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddMonoid-to_add, AddMonoid-to_zero, AddSubgroupClass-has_zsmul, AddSubgroupClass-sub,
-    AddSubmonoidClass-has_nsmul, AddSubmonoidClass-to_add_comm_monoid, AddZero-to_add,
-    AddZero-to_zero, Int-has_nat_cast, Int-monoid, Int-semiring, LinearMap-fun_like-coe, Module,
-    NegMemClass-neg, NegZeroClass-to_neg, NegZeroClass-to_zero, Ring, SMulZeroClass-to_smul,
-    Semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, Submodule,
-    Submodule-add_comm_group, ZSMul-to_smul, nat_cast-zsmul, neg-mem, neg_succ-zsmul, sub-mem,
-    ◌→+*◌, ◌→ₛₗ⟨◌⟩◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddGroup-to_sub_neg_monoid,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZeroClass-to_add_zero, DivInvMonoid-to_div,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, MulZeroClass-to_zero, Real-floor_ring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, eq-sub_iff_add-eq', mul_zero_class_of_semiring,
+    ∑∈, #◌
+from mathlib.Prelude.Analysis use
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedCommRing-to_seminormed_comm_ring, Real-add_comm_group, Real-add_group,
+    Real-div_inv_monoid, Real-field, Real-has_le, Real-has_lt, Real-has_nat_cast,
+    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-linear_order,
+    Real-normed_comm_ring, Real-partial_order, Real-preorder, Real-ring, Real-semiring,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_norm, SeminormedCommRing-to_non_unital_seminormed_comm_ring, dist-eq-norm,
+    norm-add-le, norm-norm, norm-sub-le, norm-sub_rev, tendsto-norm, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, ap, in_eq, law, refl, suc, sym, ℤ_coded, -◌, ↥◌, ◌+◌, ◌-◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use ⟮◌，◌⟯
-from mathlib.Prelude.Topology use Continuous, Subtype-metric_space, TopologicalSpace, dist
-from mathlib.Topology.Algebra.Module.ClosedSubmodule use
-    ClosedSubmodule, ClosedSubmodule-add_submonoid_class, ClosedSubmodule-coded,
-    ClosedSubmodule-set_like, ClosedSubmodule-set_like-sort, ClosedSubmodule-smul_mem_class
-use mathlib.Topology.Constructions.Pi
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-mod AddCommGroup where
-  pub from mathlib.Algebra.Group.Defs.AddCommGroup use to_add_comm_monoid
-  pub from mathlib.Algebra.Module.NatInt.AddCommGroup use int_is_scalar_tower, to_int_module
-pub mod ClosedSubmodule where
-  pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use
-      add_submonoid_class, coded, set_like
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-dom_restrict, dom_restrict
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add_comm_group, add_comm_monoid, coded, has_module, set_like
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Topology.MetricSpace.Basic.Subtype use metric_space
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Subtype use pseudo_metric_space
+    Coded, El-coded, El-encodes, El-mere, U-coded, in_all, obtain, or_elim, Π_encodes, Σ_coded,
+    ℚ_coded, ∀ᵖ, 𝟘, ↥◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Finset, Finset-coded, Finset-set_like-coe, PartialOrder-to_preorder, Preorder-to_le,
+    Set-Elem-sort, Set-has_compl, Set-has_membership, le_trans, lt_of_le_of_lt, ◌ᶜ
+from mathlib.Prelude.Topology use
+    CompleteSpace, EMetricSpace-metrizable_space, Filter, IsTopologicalAddGroup-to_continuous_add,
+    MetricSpace-to_emetric_space, NeBot, OrderTopology-to_order_closed_topology,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-is_uniform_add_group,
+    Real-metric_space, Real-order_topology, Real-pseudo_metric_space, Tendsto,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
+    closed_iic_topology, le_of_Tendsto, ∀ᶠ, 𝓝◌
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-empty
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, Summableᵘ, Summableᵘᵖ, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter-ne_bot_finset_filter, SummationFilter-ne_bot_unconditional
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+from mathlib.Topology.UniformSpace.Real use Real-complete_space
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
+  pub from mathlib.Data.Finset.Defs.Finset use set_like-coe
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use le-norm_self
+  pub from mathlib.Basic.Real.Basic.Real use add_comm_group
+  pub from mathlib.Base.Real.Cut.Real use coded
 
-pub mod Submodule where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ where
-    mod _ ⦃gE : SeminormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-      pub seminormed_add_comm_group-dist-eq : (s : Submodule 𝕜 E) (x y : ↥ s)
-          → dist x y ≐ ‖ ⟦ LinearMap.to_add_monoid_hom (subtype s) ⟧ (- x + y) ‖
-      unfolding DFunLike.coe LinearMap.to_add_monoid_hom subtype norm
-      seminormed_add_comm_group-dist-eq s =
-          (SeminormedAddGroup.induced (↥ s) E (LinearMap.to_add_monoid_hom (subtype s))).dist_eq'
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use has_compl
 
-      -- A submodule of a seminormed group is also a seminormed group, with the restriction of the
-      -- norm.
-      instance abbrev pub seminormed_add_comm_group :
-          (s : Submodule 𝕜 E) → SeminormedAddCommGroup (↥ s)
-      seminormed_add_comm_group s = record {
-        to_norm = record { norm = λ a. Norm-norm (⟦ LinearMap.to_add_monoid_hom (subtype s) ⟧ a) };
-        to_add_comm_group = add_comm_group s;
-        to_pseudo_metric_space = Subtype.pseudo_metric_space;
-        dist_eq' =
-            unfold DFunLike.coe LinearMap.to_add_monoid_hom subtype dist norm in
-            (SeminormedAddGroup.induced (↥ s) E (LinearMap.to_add_monoid_hom (subtype s))).dist_eq';
-      }
+  pub mod Elem where
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
 
-      -- If `x` is an element of a submodule `s` of a normed group `E`, its norm in `E` is equal to
-      -- its norm in `s`.
-      pub norm-coe : {s : Submodule 𝕜 E} (x : ↥ s) → ‖ x.0 ‖ ≡ ‖ x ‖
-      unfolding DFunLike.coe LinearMap.to_add_monoid_hom subtype norm
-      norm-coe x = refl
+mod Summable where
+  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use of_norm, of_norm_bounded
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use «unfold»
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use
+      sub, subtype, sum-add-tsum-compl, tsum-sub
+  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use tsum-le-tsum
 
-    -- A submodule of a normed group is also a normed group, with the restriction of the norm.
-    instance abbrev pub normed_add_comm_group :
-        ⦃gE : NormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (s : Submodule 𝕜 E)
-        → NormedAddCommGroup (↥ s)
-    normed_add_comm_group s = record {
-      to_norm = (seminormed_add_comm_group s).to_norm;
-      to_add_comm_group = (seminormed_add_comm_group s).to_add_comm_group;
-      to_metric_space = Subtype.metric_space;
-      dist_eq' = (seminormed_add_comm_group s).dist_eq';
-    }
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use bot, comp
+  pub from mathlib.Topology.Algebra.Monoid.Tendsto use finset_sum
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
 
-pub from Submodule use
-    seminormed_add_comm_group as Submodule-seminormed_add_comm_group,
-    normed_add_comm_group as Submodule-normed_add_comm_group
+pub mod Tendsto where
+  -- **Tannery's theorem**: topological sums commute with termwise limits, when the norms of the
+  -- summands are eventually uniformly bounded by a summable function.
+  --
+  -- (This is the special case of the Lebesgue dominated convergence theorem for the counting
+  -- measure on a discrete set. However, we prove it under somewhat weaker assumptions than the
+  -- general measure-theoretic result, e.g. `G` is not assumed to be an `ℝ`-vector space or second
+  -- countable, and the limit is along an arbitrary filter rather than `at_top ℕ`.)
+  --
+  -- See also:
+  -- * `Tendsto.integral_of_dominated_convergence` (for general integrals, but
+  --   with more assumptions on `G`)
+  -- * `Continuous.tsum` (continuity of infinite sums in a parameter)
+  pub tsum_of_dominated_convergence {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Type μ} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃cplG : CompleteSpace G⦄ {𝓕 : Filter α} {f : α → β → G}
+      {g : β → G} {bound : β → ℝ} (h_sum : Summableᵘ bound)
+      (hab : (k : β) → Tendsto (λ x. f x k) 𝓕 (𝓝 (g k)))
+      (h_bound : ∀ᶠ 𝓕 λ n. ∀ᵖ λ (k : β). ‖ f n k ‖ ≤ᵖ bound k)
+      → Tendsto (λ x. ∑' (f x)) 𝓕 (𝓝 ∑' g)
+  unfolding HasSumᵖ
+  tsum_of_dominated_convergence {α} ⦃cα⦄ {β} ⦃cβ⦄ {G} ⦃cG⦄ ⦃gG⦄ {𝓕} {f} {g} {bound} h_sum hab
+        h_bound =
+      or_elim (IsEmpty.or-Nonempty β) (λ e. simp (tsum-empty ⦃empβ = e⦄) const-nhds)
+        λ _. or_elim (Filter.eq-or-NeBot 𝓕) (λ e. rw e bot) λ nb. main ⦃nb = nb⦄
+    where
+      h_g_le : ⦃nb : NeBot 𝓕⦄ (k : β) → ‖ g k ‖ ≤ bound k
+      h_g_le k = le_of_Tendsto (comp tendsto-norm (hab k)) (Eventually.mono h_bound λ n h. h ⬝ k)
 
-pub mod ClosedSubmodule where
-  pub seminormed_add_comm_group-coe-mem-to_submodule {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
-      ⦃gE : SeminormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (s : ClosedSubmodule 𝕜 E) (a : ↥ s)
-      → a.0 ∈ s.to_submodule
-  unfolding SetLike.coe ◌∈ᵖ◌
-  seminormed_add_comm_group-coe-mem-to_submodule s a = a.1
+      h_sumg : ⦃nb : NeBot 𝓕⦄ → Summableᵘ λ k. ‖ g k ‖
+      h_sumg = Summable.of_norm_bounded h_sum λ k. rw (norm-norm (g k)) (h_g_le k)
 
-  -- A closed submodule of a seminormed group is also a seminormed group, with the restriction of
-  -- the norm.
-  instance abbrev pub seminormed_add_comm_group {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
-      ⦃gE : SeminormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (s : ClosedSubmodule 𝕜 E)
-      → SeminormedAddCommGroup (↥ s)
-  seminormed_add_comm_group {𝕜} {E} s = record {
-    to_norm = record {
-      norm = λ a. Norm-norm (
-          ⟦ LinearMap.to_add_monoid_hom (Submodule.subtype s.to_submodule) ⟧
-            (⟮ a.0 ， seminormed_add_comm_group-coe-mem-to_submodule s a ⟯));
-    };
-    to_add_comm_group = record {
-      to_add_group = record {
-        to_sub_neg_monoid = record {
-          to_add_monoid = AddSubmonoidClass.to_add_monoid s;
-          to_neg = record {
-            neg = λ a. (- a.0, unfold SetLike.coe ◌∈ᵖ◌ in neg-mem {s = s.to_submodule} a.1);
-          };
-          to_sub = record {
-            sub =
-                λ a b. (a.0 - b.0, unfold SetLike.coe ◌∈ᵖ◌ in sub-mem {H = s.to_submodule} a.1 b.1);
-          };
-          to_zsmul =
-              ZSMul.of_smul
-                ⦃smulM = (DistribMulAction.to_distrib_smul
-                  ⦃actMA = (SubmoduleClass.module'
-                    ⦃smulSR = ZSMul.to_smul
-                      ⦃zmM = (AddGroupWithOne.to_add_group
-                        ⦃i = Ring.to_add_group_with_one⦄).to_zsmul⦄⦄
-                    ⦃modSM = AddCommGroup.to_int_module E⦄
-                    ⦃stS = AddCommGroup.int_is_scalar_tower {R = 𝕜} {M = E}⦄
-                    s).to_distrib_mul_action⦄).to_smul⦄;
-          sub_eq_add_neg' =
-              unfold SetLike.coe ◌∈ᵖ◌ in
-              AddSubgroupClass.to_add_group-sub-eq-add-neg s.to_submodule;
-          zsmul_zero'' =
-              unfold SetLike.coe ◌∈ᵖ◌ in AddSubgroupClass.to_add_group-zsmul-zero' s.to_submodule;
-          zsmul_succ'' =
-              unfold SetLike.coe ◌∈ᵖ◌ in AddSubgroupClass.to_add_group-zsmul-succ' s.to_submodule;
-          zsmul_neg'' =
-              unfold law in
-              λ n a. in_eq (
-                Injective.unfold Subtype.coe-Injective _ _
-                  (neg_succ-zsmul a.0 n ∙ ap (λ x. - x) (sym (nat_cast-zsmul a.0 (suc n)))));
-        };
-        neg_add_cancel' =
-            unfold SetLike.coe ◌∈ᵖ◌ in AddSubgroupClass.to_add_group-neg-add_cancel s.to_submodule;
-      };
-      add_comm' =
-          unfold SetLike.coe ◌∈ᵖ◌ in AddSubgroupClass.to_add_comm_group-add_comm s.to_submodule;
-    };
-    to_pseudo_metric_space = Subtype.pseudo_metric_space;
-    dist_eq' =
-        unfold SetLike.coe ◌∈ᵖ◌ dist norm in
-        Submodule.seminormed_add_comm_group-dist-eq s.to_submodule;
-  }
+      h_suma : ∀ᶠ 𝓕 λ n. Summableᵘᵖ λ k. ‖ f n k ‖
+      h_suma =
+          Eventually.mono h_bound
+            λ n h. Summable.of_norm_bounded h_sum λ k. rw (norm-norm (f n k)) (h ⬝ k)
 
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄ where
-    -- If `x` is an element of a closed submodule `s` of a normed group `E`, its norm in `s` is
-    -- equal to its norm in `E`.
-    pub norm-coe :
-        ⦃gE : SeminormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : ClosedSubmodule 𝕜 E} (x : ↥ s)
-        → ‖ x.0 ‖ ≡ ‖ x ‖
-    unfolding DFunLike.coe LinearMap.to_add_monoid_hom Submodule.subtype norm
-    norm-coe x = refl
+      tailb : (φ : β → G)
+          → Summableᵘ (λ k. ‖ φ k ‖)
+          → ((k : β) → ‖ φ k ‖ ≤ bound k)
+          → (T : Finset β) → ‖ ∑' (λ (k : ↥ ⟦ T ⟧ ᶜ). φ k.0) ‖ ≤ ∑' λ (k : ↥ ⟦ T ⟧ ᶜ). bound k.0
+      tailb φ hφ hle T =
+          let s = Summable.subtype hφ λ x. x ∈ᵖ ⟦ T ⟧ ᶜ in
+          le_trans (norm-tsum-le-tsum-norm {f = λ (k : ↥ ⟦ T ⟧ ᶜ). φ k.0} s)
+            (Summable.tsum-le-tsum (λ k. hle k.0) s (Summable.subtype h_sum λ x. x ∈ᵖ ⟦ T ⟧ ᶜ))
 
-    -- A closed submodule of a normed group is also a normed group, with the restriction of the
-    -- norm.
-    instance abbrev pub normed_add_comm_group :
-        ⦃gE : NormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (s : ClosedSubmodule 𝕜 E)
-        → NormedAddCommGroup (↥ s)
-    normed_add_comm_group s = record {
-      to_norm = (seminormed_add_comm_group s).to_norm;
-      to_add_comm_group = (seminormed_add_comm_group s).to_add_comm_group;
-      to_metric_space = Subtype.metric_space;
-      dist_eq' =
-          unfold SetLike.coe ◌∈ᵖ◌ dist norm in
-          (Submodule.seminormed_add_comm_group s.to_submodule).dist_eq';
-    }
+      addlt : {a b c d : ℝ} → a < b → c < d → a + c < b + d
+      addlt h₁ h₂ = linarith (over_field ℝ ⨾ h₁ ⨾ h₂) (reify terms) found tt
 
-pub from ClosedSubmodule use
-    seminormed_add_comm_group as ClosedSubmodule-seminormed_add_comm_group,
-    normed_add_comm_group as ClosedSubmodule-normed_add_comm_group
-
-pub mod LinearMap where
-  pub Continuous-dom_restrict {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃sR' : Semiring R'⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM : Module R M⦄ ⦃modR'M' : Module R' M'⦄ {σ₁₂ : R →+* R'}
-      (f : M →ₛₗ⟨ σ₁₂ ⟩ M') ⦃tM : TopologicalSpace M⦄ ⦃tM' : TopologicalSpace M'⦄
-      (hf : Continuous ⟦ f ⟧) (p : Submodule R M)
-      → Continuous ⟦ dom_restrict f p ⟧
-  unfolding ◌∈ᵖ◌
-  Continuous-dom_restrict f hf p =
-      rw (coe-dom_restrict f p) (Pi.Continuous-dom_restrict_apply ⟦ p ⟧ hf)
-
--- ── rulesets
-pub ruleset fun_prop = (LinearMap.Continuous-dom_restrict)
-
-pub ruleset continuity = (LinearMap.Continuous-dom_restrict)
+      main : ⦃nb : NeBot 𝓕⦄ → Tendsto (λ x. ∑' f x) 𝓕 (𝓝 ∑' g)
+      main = Metric.Tendsto-nhds.1 λ ε hε.
+          let e3 : ε / # 3 > 𝟘 = linarith (over_field ℝ ⨾ hε) (reify terms) found tt in
+          let e : ε ≡ ε / # 3 + (ε / # 3 + ε / # 3) = by_field (reify terms) tt in
+          obtain (Summable.unfold h_sum) λ S hS.
+            obtain
+              (Eventually.exists
+                ⦃nef = SummationFilter.ne_bot_finset_filter (SummationFilter.unconditional β)⦄
+                (Metric.Tendsto-nhds.0 hS (ε / # 3) e3))
+              λ T hT.
+                let hh : ∑' (λ (k : ↥ ⟦ T ⟧ ᶜ). bound k.0) < ε / # 3 =
+                  lt_of_le_of_lt
+                    (Real.le-norm_self (
+                      ∑'◌ {α = ℝ} ⦃cα = Real.coded⦄
+                        {β = ↥◌ ⦃d = Set.Elem.sort {α = β}⦄ (
+                          ◌ᶜ ⦃complα = Set.has_compl {α = β}⦄
+                            (⟦◌⟧ ⦃d = Finset.set_like-coe {α = β}⦄ T))}
+                        ⦃mα = AddCommGroup.to_add_comm_monoid {G = ℝ} ⦃i = Real.add_comm_group⦄⦄
+                        λ k. bound k.0))
+                    (rw
+                      (eq-sub_iff_add-eq'.1
+                          (Summable.sum-add-tsum-compl {s = T} h_sum ∙ HasSum.tsum-eq hS),
+                        ← norm-sub_rev (∑∈ T bound) S, ← dist-eq-norm (∑∈ T bound) S)
+                      hT) in
+                Eventually.mp h_bound (
+                  Eventually.mp h_suma (
+                    Eventually.mono (Metric.Tendsto-nhds.0 (finset_sum T λ i _. hab i) (ε / # 3) e3)
+                      λ n hn. in_all λ hs. in_all λ hb.
+                        let sf : Summableᵘ (f n) = Summable.of_norm hs in
+                        let sg : Summableᵘ g = Summable.of_norm h_sumg in
+                        let sf' : Summableᵘ (λ (k : ↥ ⟦ T ⟧ ᶜ). f n k.0) =
+                          Summable.of_norm (Summable.subtype hs λ x. x ∈ᵖ ⟦ T ⟧ ᶜ) in
+                        let sg' : Summableᵘ (λ (k : ↥ ⟦ T ⟧ ᶜ). g k.0) =
+                          Summable.of_norm (Summable.subtype h_sumg λ x. x ∈ᵖ ⟦ T ⟧ ᶜ) in
+                        rw (dist-eq-norm (∑' (f n)) (∑' g), e, ← Summable.tsum-sub sf sg,
+                            ← Summable.sum-add-tsum-compl {s = T} (Summable.sub sf sg))
+                          (lt_of_le_of_lt
+                            (norm-add-le
+                              (∑∈ {M = G} ⦃cM = cG⦄
+                                ⦃mM = AddCommGroup.to_add_comm_monoid {G = G}
+                                  ⦃i = NormedAddCommGroup-to_add_comm_group {E = G} ⦃i = gG⦄⦄⦄
+                                T
+                                λ x.
+                                  ◌-◌
+                                    ⦃i = SubNegMonoid-to_sub {G = G}
+                                      ⦃i = AddGroup-to_sub_neg_monoid {A = G}
+                                        ⦃i = AddCommGroup-to_add_group {G = G}
+                                          ⦃i = NormedAddCommGroup-to_add_comm_group {E = G}
+                                            ⦃i = gG⦄⦄⦄⦄⦄
+                                    (f n x) (g x))
+                              (∑'◌ {α = G} ⦃cα = cG⦄
+                                {β = ↥◌ ⦃d = Set.Elem.sort {α = β}⦄ (
+                                  ◌ᶜ ⦃complα = Set.has_compl {α = β}⦄
+                                    (⟦◌⟧ ⦃d = Finset.set_like-coe {α = β}⦄ T))}
+                                ⦃mα = AddCommGroup.to_add_comm_monoid {G = G}
+                                  ⦃i = NormedAddCommGroup-to_add_comm_group {E = G} ⦃i = gG⦄⦄⦄
+                                λ x.
+                                  ◌-◌
+                                    ⦃i = SubNegMonoid-to_sub {G = G}
+                                      ⦃i = AddGroup-to_sub_neg_monoid {A = G}
+                                        ⦃i = AddCommGroup-to_add_group {G = G}
+                                          ⦃i = NormedAddCommGroup-to_add_comm_group {E = G}
+                                            ⦃i = gG⦄⦄⦄⦄⦄
+                                    (f n x.0) (g x.0)))
+                            (addlt
+                              (rw (Finset.sum-sub_distrib {s = T} (λ k. f n k) g,
+                                  ← dist-eq-norm (∑∈ T λ k. f n k) (∑∈ T g))
+                                hn)
+                              (rw (Summable.tsum-sub sf' sg') (
+                                lt_of_le_of_lt
+                                  (norm-sub-le
+                                    (∑'◌ {α = G} ⦃cα = cG⦄
+                                      {β = ↥◌ ⦃d = Set.Elem.sort {α = β}⦄ (
+                                        ◌ᶜ ⦃complα = Set.has_compl {α = β}⦄
+                                          (⟦◌⟧ ⦃d = Finset.set_like-coe {α = β}⦄ T))}
+                                      ⦃mα = AddCommGroup.to_add_comm_monoid {G = G}
+                                        ⦃i = NormedAddCommGroup-to_add_comm_group {E = G} ⦃i = gG⦄⦄⦄
+                                      λ k. f n k.0)
+                                    (∑'◌ {α = G} ⦃cα = cG⦄
+                                      {β = ↥◌ ⦃d = Set.Elem.sort {α = β}⦄ (
+                                        ◌ᶜ ⦃complα = Set.has_compl {α = β}⦄
+                                          (⟦◌⟧ ⦃d = Finset.set_like-coe {α = β}⦄ T))}
+                                      ⦃mα = AddCommGroup.to_add_comm_monoid {G = G}
+                                        ⦃i = NormedAddCommGroup-to_add_comm_group {E = G} ⦃i = gG⦄⦄⦄
+                                      λ k. g k.0))
+                                  (addlt (lt_of_le_of_lt (tailb (f n) hs (λ k. hb ⬝ k) T) hh)
+                                    (lt_of_le_of_lt (tailb g h_sumg h_g_le T) hh))))))))

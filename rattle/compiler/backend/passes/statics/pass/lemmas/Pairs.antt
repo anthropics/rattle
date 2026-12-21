@@ -1,30 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lists of pairs of terms that are spelled alike.
+-- What an assignment to a steady local has to find.
 
 from Prim.Native.Nat use ℕ
-from Rattle.static_loads.specs.Scalars use AllSame
-from RattleLanguage.Syntax use Term
-from RattleMirOptimizer.Proofs.Lists use in_either, in_left, in_right
-from RattleStaticReads.Folded use SameTerm
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from Rattle.static_loads.specs.Scalars use KeepsSteady
+from RattleLanguage.Syntax use Rvalue
+from RattleLemmas.Options use IfSome
+from RattleStaticReads.Folded use Known, found_by
+from std.Option use Option as prelude-Option, none as None, none-ne-some, some, some as Some
+from std.Path use ◌∙◌, ◌≡◌
 
-mod _ (own other : List Term) (pairs : List (ℕ × ℕ)) (last : ℕ × ℕ) where
-  pub with_last :
-      AllSame own other pairs
-      → SameTerm own other last.0 last.1
-      → AllSame own other (pairs ++ [ last ])
-  with_last all one it listed = elim (in_either it pairs [ last ] listed) [
-    | inl earlier ↦ all it earlier
-    | inr (inl same) ↦ rw same one
-    | inr (inr never) ↦ absurd never
-  ]
-
-  pub without_last :
-      AllSame own other (pairs ++ [ last ])
-      → AllSame own other pairs × SameTerm own other last.0 last.1
-  without_last all = (λ it listed. all it (in_left it pairs [ last ] listed),
-      all last (in_right last pairs [ last ] (inl refl)))
+pub kept : (seen steady : Known) (target : ℕ) (rvalue : Rvalue) (it : prelude-Option ℕ)
+    → IfSome it (λ id. found_by seen rvalue ≡ some id)
+    → KeepsSteady steady target it
+    → (id : ℕ) → steady target ≡ some id
+    → found_by seen rvalue ≡ some id
+kept _ _ _ _ None _ keeps id p = absurd (none-ne-some id (keeps id p))
+kept _ _ _ _ (Some _) found keeps id p = found ∙ keeps id p

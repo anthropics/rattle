@@ -2,39 +2,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `rw` and `simp` tell two proofs of one statement apart. `any_proof` gives an equation at
--- whichever proof the goal has.
-from mathlib.Base.Mere use Mere
-from mathlib.Base.Prop use El, Ω
-from std.Logic use ◌↔◌
-from std.Path use ap, ◌∙◌, ◌≡◌
+-- The axiom `eps` of the library `coded`, and the proof from `ac` and `lem` that such a function
+-- merely exists at each level.
+from Prim.Axiom use ac
+pub from coded.Choice use Eps, eps
+from mathlib.Base.Codes use U, U-coded, of_prop, Σ_coded
+from mathlib.Base.Sets.Iter use Coded
+from std.Logic use ∥∥₁_map
+mod Coded where
+  pub from mathlib.Base.Sets.Iter.Coded use set
 
-pub any_proof {ℓ} : {p : Ω} {A : Type ℓ} (f : El p → A) {x y : El p} {b : A} → f x ≡ b → f y ≡ b
-any_proof f e = e
-
-pub any_proof₂ {ℓ} :
-    {p : Ω} {q : El p → Ω} {A : Type ℓ} (f : (x : El p) → El (q x) → A) {x y : El p} {x' : El (q x)}
-    {y' : El (q y)} {b : A}
-    → f x x' ≡ b
-    → f y y' ≡ b
-any_proof₂ f e = e
-
-pub any_proof₃ {ℓ} :
-    {p q r : Ω} {A : Type ℓ} (f : El p → El q → El r → A) {x y : El p} {x' y' : El q}
-    {x'' y'' : El r} {b : A}
-    → f x x' x'' ≡ b
-    → f y y' y'' ≡ b
-any_proof₃ f e = e
-
-pub any_proofₘ {ℓ κ} :
-    {P : Type κ} ⦃m : Mere P⦄ {A : Type ℓ} (f : P → A) {x y : P} {b : A} → f x ≡ b → f y ≡ b
-any_proofₘ ⦃m⦄ f {x} {y} e = ap f (m.prop y x) ∙ e
-
-pub any_proof_iff {ℓ κ} :
-    {p : Ω} (F : El p → Type ℓ) {x y : El p} {B : Type κ} → (F x ↔ B) → F y ↔ B
-any_proof_iff F e = e
-
--- `ap` in the argument before the last.
-pub ap_left {ℓ κ μ} :
-    {A : Type ℓ} {B : Type κ} {C : Type μ} (f : A → B → C) {x y : A} {b : B} → x ≡ y → f x b ≡ f y b
-ap_left f {b} e = λ i. f (e i) b
+pub eps_exists {ℓ} : ∥ Eps {ℓ} ∥₁
+eps_exists =
+    ∥∥₁_map
+      (ac ((A : U {ℓ}) × ∥ A.carrier ∥₁) (Coded.set (Σ_coded ⦃b = λ _. of_prop squash₁⦄))
+        (λ x. x.0.carrier) (λ x. Coded.set x.0.coded) λ x. x.1)
+      λ f. record { pick = λ α ⦃c⦄ h. f (record { carrier = α; coded = c }, h) }

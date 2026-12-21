@@ -1,85 +1,122 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The step by which a caller resumes a coroutine that it has pinned.
-mod Calling {𝓁} where
-from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists
-from RattleContracts.Steps {0, 𝓁} use IsCall, after_call, invoking_by, unused_by_calls
-from RattleContracts.Thread {𝓁} use MayEnter
-from RattleCoroutines.Functions {𝓁} use Resumption, with_pinned_self
-from RattleLanguage.Syntax use FunctionRef, Operand, Statement
-from RattleLanguage.Value use Callee, Pointer, Value
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Lifetime use ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Place.Pin {𝓁} use pinned_place
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Tokens use Token
-from RattleSep.Statements.Control {𝓁} use Activation, Stack
-from RattleSep.Statements.Steps {𝓁} use After, At
-from RattleSep.Statements.Symbolic use Assigned, CallTarget, Resolves
-from RattleSpecs.Accounts use Thread
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, have, hypothesis, remove, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Steps {0, 𝓁} use on_thread
-from RattleTriples.Fold use MayCall
-from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
-from RattleTypes.Pin {𝓁} use HasPin, end_pinned_loan, lend_pinned_briefly
-from RattleTypes.Rules.Borrows {𝓁} use within
-from std.List use List, [], ◌∷◌
-from std.Option use none
+-- A coroutine's frame is its state, and then a slot for each variable that lives across a label.
+mod Frames {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Ghost {𝓁} use slots
+from RattleAssertions.Shares use whole
+from RattleLanguage.Syntax use
+    Body, Operand, Place, Rvalue, Statement, Ty, address_of, assign, constant, construct, copy,
+    deref, field_of, seq, u32
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Atom {𝓁} use has_room
+from RattleOwnership.Formula {𝓁} use Formula, fatom, fpoints, ftrue, fwand, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven
+from RattleOwnership.Values use IsPlace, field_pointer, int_type
+use RattleSep.Statements.Symbolic as Symbolic
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌∷◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub after_resuming : Name → (r : Resumption) → r.rest.Ghost → Pointer → Value → Assertion
-  after_resuming T r g p v = exists λ m. pinned_place T m p ∗ mean (r.after g v m)
+pub data Contents : Type 0 where
+  vacant : Contents
+  in_use : Contents  -- a variable lives there, and owns the memory
+  holding : Value → Contents  -- a copy of a local
 
-  -- A call on `&pin mut` of the place in the hypothesis `self`, lent for just this call.
-  pub calling_pinned :
-      ⦃P : HasPin⦄ {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ}
-      {name : FunctionRef} {sources : List Operand}
-      {found : List RattleSep.Statements.Symbolic.Typed} {target : CallTarget} {f : Callee}
-      (τ : Token) (t : Thread) (T : Name) (r : Resumption)
-      → Resolves X.frame.known target f
-      → Declared f (row_of (with_pinned_self T r))
-      → (g : r.rest.Ghost) ⦃calm : MayEnter (r.rest.fold g) t⦄ (p : Pointer) (self : String)
-      → IsCall X Γ A none target x name sources (with_pinned_self T r) (g, [], 0, p) τ t found
-      → τ.lifetime ⊑ r.rest.during g
-      → r.rest.Suits g t
-      → MayCall X.claim.fold (r.rest.fold g)
-      → hypothesis self (unused_by_calls Γ) ⊢ pinned_place T (r.before g) p ∗ mean (r.rest.pre g)
-      → ((v : Value)
-          → After X
-              (after_call τ t self (after_resuming T r g p v) (remove self (unused_by_calls Γ)))
-              ((x, (r.rest.result, v)) ∷ A)
-              s)
-      → At X Γ A (Statement.call x name sources) s
-  calling_pinned {X} {Γ} {A} {s} {x} {found} τ t T r resolves declared g ⦃calm⦄ p self e lasts suits
-        may pre next =
-      do
-        have [ "alive", "thread", self ] [ "alive", "thread", "place", "pre" ]
-            (mono (along (λ a. a) λ i. (e i).0.0) (mono (along (λ a. a) λ i. (e i).0.1) pre))
-        update [ "place", "alive" ] [ "all" ] (lend_pinned_briefly T (r.before g) p τ)
-        z ← obtain "all" itself
-        have [ "all" ] [ "reference", "lender", "alive" ] itself
-        v ←
-            invoking_by {found = found} (within z.0 τ) t resolves declared
-              (g, z.0 ∷ τ.lifetime, z.1, p) ⦃calm = calm⦄ [ "reference", "pre" ] "post"
-              (λ i. ((alive (within z.0 τ), on_thread t), (e i).1, (e i).2, (e i).3))
-              (⊑_meet ⊑_refl (⊑_trans ⊑_parent lasts)) suits may itself
-        m ← obtain "post" itself
-        have [ "post" ] [ "last", "post" ] itself
-        update [ "lender", "alive", "last" ] [ "place", "alive" ] (end_pinned_loan T m p z τ)
-        have [ "alive", "thread", "place", "post" ] [ "alive", "thread", self ]
-            (mono itself (mono itself (choosing _ m itself ⨾ same (after_resuming T r g p v))))
-        next v
+abbrev pub Slots : Type 0
+Slots = List (Concrete × Contents)
+
+abbrev pub with_slot : (slot : ℕ) → Contents → Slots → Slots
+with_slot _ _ [] = []
+with_slot zero new (it ∷ rest) = (it.0, new) ∷ rest
+with_slot (suc slot) new (it ∷ rest) = it ∷ with_slot slot new rest
+
+abbrev pub without_copy : Contents → Contents
+without_copy in_use = in_use
+without_copy _ = vacant
+
+abbrev pub without_copies : Slots → Slots
+without_copies [] = []
+without_copies (it ∷ rest) = (it.0, without_copy it.1) ∷ without_copies rest
+
+abbrev pub any_in_use : Slots → Bool
+any_in_use [] = false
+any_in_use ((_, in_use) ∷ _) = true
+any_in_use (_ ∷ rest) = any_in_use rest
+
+abbrev pub fslot : Pointer → Concrete → Contents → Formula
+fslot p c vacant = fatom (has_room c p)
+fslot _ _ in_use = ftrue
+fslot p c (holding v) = fpoints c whole p v
+
+-- The slots, and that their memory makes `all`.
+abbrev pub fslots : (address : ℕ → Pointer) → Slots → (all : Formula) → Formula
+fslots _ [] all = all
+fslots address (it ∷ rest) all =
+    fslot (address 0) it.0 it.1
+    ⋆ fslots (λ i. address (suc i)) rest (fwand (fatom (has_room it.0 (address 0))) all)
+
+mod _ ⦃D : Declarations⦄ (frame : Concrete) (p : Pointer) where
+  abbrev pub tag_address : Pointer
+  tag_address = field_pointer frame 0 0 p
+
+  abbrev pub slot_address : ℕ → Pointer
+  slot_address slot = field_pointer frame 0 (suc slot) p
+
+  -- All of a frame but its state.
+  unfoldable pub fframe : Slots → Formula
+  fframe slots = fgiven (IsPlace frame p) (
+      fslots slot_address slots
+        (fwand (fatom (has_room (int_type u32) tag_address)) (fatom (has_room frame p))))
+
+-- ---- The code. Local 0 points to the frame.
+
+pub record FrameCode : Type 0 where
+  pub ty : Ty
+  pub cursor : ℕ
+
+-- A local that has to survive a label.
+pub data Kept : Type 0 where
+  copied : (local slot : ℕ) → Ty → Kept
+  pointing : (local slot : ℕ) → Kept  -- to a variable in that slot
+
+mod _ (code : FrameCode) where
+  abbrev pub whole_frame : Place
+  whole_frame = deref (copy 0) code.ty
+
+  abbrev pub point_at : (local slot : ℕ) → Statement
+  point_at local slot = assign local (address_of (field_of whole_frame 0 (suc slot)))
+
+  abbrev pub set_state : ℕ → Statement
+  set_state k = Statement.store (field_of whole_frame 0 0) (constant (Ty.int u32) k)
+
+  abbrev pub save_all : List Kept → (rest : Body) → Body
+  save_all [] rest = rest
+  save_all (copied x slot ty ∷ more) rest =
+      seq (point_at code.cursor slot)
+        (seq (Statement.store (deref (copy code.cursor) ty) (copy x)) (save_all more rest))
+  save_all (pointing _ _ ∷ more) rest = save_all more rest
+
+  abbrev pub restore_all : List Kept → (rest : Body) → Body
+  restore_all [] rest = rest
+  restore_all (copied x slot ty ∷ more) rest =
+      seq (point_at code.cursor slot)
+        (seq (assign x (Rvalue.load (deref (copy code.cursor) ty))) (restore_all more rest))
+  restore_all (pointing x slot ∷ more) rest = seq (point_at x slot) (restore_all more rest)
+
+-- What a slot starts with.
+pub data Initial : Type 0 where
+  captured : (local : ℕ) → Concrete → Value → Initial
+  blank : Ty → Concrete → Initial
+
+abbrev pub initial_operand : Initial → Operand
+initial_operand (captured x _ _) = copy x
+initial_operand (blank ty _) = constant ty 0
+
+abbrev pub initial_slot : Initial → Concrete × Contents
+initial_slot (captured _ c v) = (c, holding v)
+initial_slot (blank _ c) = (c, vacant)
+
+abbrev pub new_frame : Ty → List Initial → Rvalue
+new_frame ty slots = construct ty 0 (constant (Ty.int u32) 0 ∷ map initial_operand slots)

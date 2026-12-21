@@ -1,10 +1,19 @@
--- expect: reject [IndexEquationNotSolved] f
--- message: antt does not delete an equation (that would be axiom K)
--- code: match-equation-sides-are-the-same f
+-- expect: reject [NotStructural] g
+-- message: the call `f (suc (suc n))` is not structural: nothing that it passes is a proper part of a pattern of the clause in which it stands
+-- code: match-not-structural g
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The result type `P refl` does not speak of the matched value, but the type of `p`, which the clause can name, does: admitted, the body would hand
--- `p : P e` out at `P refl`: K. The equation `a ≗ a` is not deleted (matches §7.10).
--- twin: accept/clauses/AReflexiveIndexEquationIsLeftStandingTwin.antt; its `f`; broken: stated at `Id A a a`, with a later argument whose type speaks of the matched value
-abbrev f : (A : Type 0) → (a : A) → (e : Id A a a) → (P : Id A a a → Type 0) → P e → P refl
-f A a refl P p = p
+-- The refusal of a `mutual` block stands at the call that is at fault, in its own clause, whichever function of the block that is (matches §11.9.2, 3): here the second
+-- function's. `g n`, in `f`, is blameless: `n` is a proper part of `suc n`. What to write: `g (suc n) = f n`.
+-- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `g-e`; broken: `g-e` calls `f-e` on `suc (suc n)`
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+abbrev mutual
+  f : ℕ → ℕ
+  f zero    = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero    = zero
+  g (suc n) = f (suc (suc n))

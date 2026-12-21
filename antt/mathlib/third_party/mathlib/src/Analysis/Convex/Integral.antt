@@ -1,699 +1,970 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2023 Paul Reichert. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Paul Reichert, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Jensen's inequality for integrals
+-- # Intrinsic frontier and interior
 --
--- In this file we prove several forms of Jensen's inequality for integrals.
+-- This file defines the intrinsic frontier, interior and closure of a set in a normed additive
+-- torsor. These are also known as relative frontier, interior, closure.
 --
--- - for convex sets: `Convex.average-mem`, `Convex.Set-average-mem`, `Convex.integral-mem`;
+-- The intrinsic frontier/interior/closure of a set `s` is the frontier/interior/closure of `s`
+-- considered as a set in its affine span.
 --
--- - for convex functions: `ConvexOn.average-mem_epigraph`, `ConvexOn.map-average-le`,
---   `ConvexOn.Set-average-mem_epigraph`, `ConvexOn.map-Set-average-le`, `ConvexOn.map-integral-le`;
+-- The intrinsic interior is in general greater than the topological interior, the intrinsic
+-- frontier in general less than the topological frontier, and the intrinsic closure in cases of
+-- interest the same as the topological closure.
 --
--- - for strictly convex sets: `StrictConvex.ae-eq-const-or-average-mem-interior`;
+-- ## Definitions
 --
--- - for a closed ball in a strictly convex normed space:
---   `ae-eq-const-or-norm-integral-lt_of_norm-le-const`;
+-- * `intrinsic_interior`: Intrinsic interior
+-- * `intrinsic_frontier`: Intrinsic frontier
+-- * `intrinsic_closure`: Intrinsic closure
 --
--- - for strictly convex functions: `StrictConvexOn.ae-eq-const-or-map-average-lt`.
+-- ## Results
 --
--- ## Tags
+-- The main results are:
+-- * `AffineIsometry.intrinsic_interior-image`/`AffineIsometry.intrinsic_frontier-image`/
+--   `AffineIsometry.intrinsic_closure-image`: Intrinsic interiors/frontiers/closures commute with
+--   taking the image under an affine isometry.
+-- * `Set.Nonempty.intrinsic_interior`: The intrinsic interior of a nonempty convex set is nonempty.
 --
--- convex, integral, center mass, average value, Jensen's inequality
+-- ## References
+--
+-- * Chapter 8 of [Barry Simon, *Convexity*][simon2011]
+-- * Chapter 1 of [Rolf Schneider, *Convex Bodies: The Brunn-Minkowski theory*][schneider2014].
 
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Torsor.Basic use Prod-add_torsor
+from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor, AddTorsor, vsub-vadd
+use mathlib.Analysis.Convex as Up
 from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Function use ConcaveOn, ConvexOn, StrictConcaveOn, StrictConvexOn
-from mathlib.Analysis.Convex.Segment use open_segment, open_segment_same
-from mathlib.Analysis.Convex.Strict use StrictConvex
-from mathlib.Analysis.Convex.StrictConvexSpace use StrictConvexSpace
-from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
-use mathlib.Analysis.Normed.Group.Real.Real
-from mathlib.Analysis.Normed.Module.RcLike.Real use interior-closed_ball
-from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Base.Encode use the
+from mathlib.Analysis.Convex.Segment use open_segment
+from mathlib.Analysis.Normed.Affine.Isometry use AffineIsometry-fun_like, ◌→ᵃⁱ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃⁱ
+use mathlib.Analysis.Normed.Affine.Isometry.AffineIsometryEquiv
+from mathlib.Analysis.Normed.Group.AddTorsor use
+    AffineSubspace-to_normed_add_torsor, NormedAddTorsor,
+    SeminormedAddCommGroup-to_normed_add_torsor
+use mathlib.Analysis.Normed.Module.Basic.Submodule
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-use mathlib.Core.Prelude.Function
-use mathlib.Data.Prod.Basic.Prod
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
 from mathlib.Instances.Parts.Analysis use
-    add_groups, algebras, basics, extended_reals, groups_with_zero, naturals, normed_spaces,
-    ordered_modules, ordered_rings, orders, real_numbers, sets
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, integrable_congr
-from mathlib.MeasureTheory.Function.SimpleFunc use SimpleFunc-fun_like-coe
-use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable
-from mathlib.MeasureTheory.Integral.Average use
-    average, average-eq, average-eq-integral, average-fun-neg, average-mem-open_segment-compl_self,
-    average-pair, average-zero, average_congr, measure-smul-average, measure-smul-set_average, ⨍∂
-from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral-zero-measure, integral_congr_ae, integral_undef, ∫∂, ∫∈∂
-use mathlib.MeasureTheory.Integral.Bochner.Basic.Tendsto
-from mathlib.MeasureTheory.Integral.Bochner.L1 use weighted_smul
-from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral-const
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
-use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
-from mathlib.MeasureTheory.Measure.Filter use ae-zero, ne_bot_ae_measure_of_ne_zero
-from mathlib.MeasureTheory.Measure.Module use Measure-has_smul, Measure-has_zero
-from mathlib.MeasureTheory.Measure.Real use measure_real-restrict_apply_univ, measure_real_congr
-from mathlib.MeasureTheory.Measure.Restrict use Measure-restrict-ne_zero, ae-restrict_of_ae
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, Restrict-is_finite_measure, measure-lt-top, measure-ne-top
-use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsProbabilityMeasure, IsProbabilityMeasure-has_ne_zero,
-    IsZeroOrProbabilityMeasure-to_is_finite_measure, is_probability_measure_smul,
-    is_zero_or_probability_measure_of_probability, measure-univ
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Defs.Filter
+    basics, complete_lattices, fields, modules, normed_products, normed_spaces, sets
+from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use
+    AffineEquiv-coded, AffineEquiv-equiv_like, ◌≃ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃᵉ
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
+    AffineSubspace-to_add_torsor, affine_span-coe-preimage-eq-top, affine_span-prod-eq
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
+    AffineSubspace, AffineSubspace-coded, AffineSubspace-partial_order, AffineSubspace-set_like,
+    AffineSubspace-set_like-coe, AffineSubspace-set_like-sort, Subtype-nonempty, affine_span,
+    affine_span-le, affine_span_mono, mem-affine_span, subset-affine_span
+from mathlib.LinearAlgebra.AffineSpace.Restrict use AffineSubspace-nonempty_map
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-finite_dimensional_submodule
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    Algebra-id, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, Pi-has_zero, SMulZeroClass-to_smul,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_monoid, SubNegMonoid-to_add_monoid, abs_of_pos, add-le-add, distrib_of_semiring,
-    div-eq-inv-mul, div-lt_iff₀', inv-zero, mul-le-mul_of_nonneg_left, neg-le-neg_iffᵖ,
-    pos_iff_ne-zero, smul-zero, zero-smul
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, DivisionRing-to_ring, Field, Module,
+    Prod-add_comm_group, Ring, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SubNegMonoid-to_add_monoid, Submodule-add_comm_group, Submodule-has_module, Submodule-set_like,
+    Submodule-set_like-sort, Submodule-smul_mem_class, zero-vadd, ◌-ᵥ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
-    EnnReal-comm_semiring, InnerProductSpace-to_normed_space, NormedAddCommGroup,
-    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm, NormedSpace, Prod-normed_space,
-    Real-add_comm_group, Real-field, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_add_group,
-    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space, mem-ball-zero_iff,
-    mem-closed_ball-zero_iffᵖ, norm-inv, norm-le-zero_iff, norm-zero, ℝ, ∞, ‖◌‖
+    NontriviallyNormedField, NormedAddCommGroup, NormedField, NormedField-to_field, NormedSpace,
+    Real-normed_field, Real-partial_order, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, enc, in_all, in_and, in_eq, in_refl, logic, obtain, obtain₂, or_elim,
-    or_inl, out_and, out_eq, subst, suppose_not, sym, via, ↔-true, ∃, ∨_congr, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌<◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, Nonempty, ap, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_ex, in_not, in_refl,
+    nonempty_elim, obtain, or_elim, out_ex, out_false, refl, subst, suppose_not, sym, ∃, ∃ᵖ, ∅, ⊥ᵖ,
+    𝟘, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    OrderTop-to_top, Set, eq-or-lt_of_le, eq-or-ne, le-or-gt, le-top, le_of_lt, le_rfl, le_trans,
-    lt_of_lt_of_le, ne_of_gt, nonempty_of_inhabited, or_iff_not_imp_right, set_of, ◌ᶜ, ◌∘◌, （◌，◌）
-from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, MeasurableSet, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, ae, ae-eq-univ, borel,
-    measure-to_measurable, measure_real_def, to_measurable, ∀ᵐ, ◌=ᵐ⟨◌⟩◌
+    ChainCompletePartialOrder-to_partial_order, Equiv-equiv_like-coe, EquivLike-to_fun_like,
+    LinearOrder, PartialOrder, SemilatticeInf-to_partial_order, Set, Set-Elem-nonempty_image,
+    exists_eq-Subtype-mk_iff, ge_of_eq, le_antisymm, le_refl, le_trans, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌,
+    ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompleteSpace, CompleteSpace-prod, ContinuousOn, EMetricSpace-to_pseudo_emetric_space,
-    EventuallyEqᵖ, Eventuallyᵖ, IsClosed, PseudoEMetricSpace-to_uniform_space, closure, interior,
+    CompleteSpace, IsClosed, IsOpen, IsOpenᵖ, IsTopologicalAddGroup, PseudoMetricSpace,
+    TopologicalSpace, closure, closure-eq-interior-union-frontier, closure-sdiff-frontier,
+    closure-univ, closure_mono, continuous-Subtype-val, frontier, frontier-empty,
+    frontier-subset-closure, frontier-univ, interior, interior-empty, interior-prod-eq,
+    interior-subset, interior-univ, mem-closure_iff, preimage-interior-subset-interior-preimage,
     subset-closure
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Topology.Algebra.Group.Defs.ContinuousOn
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric
-from std.Logic use ◌≢◌
-use std.Logic.Or
-pub mod ConcaveOn where
-  pub from mathlib.Analysis.Convex.Function.ConcaveOn use neg
+from mathlib.Topology.Algebra.AffineSubspace use AffineSubspace-is_topological_add_torsor
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.ContinuousAffineEquiv use
+    ContinuousAffineEquiv-coded, ContinuousAffineEquiv-fun_like, ◌≃ᴬ⟨◌，◌，◌⟩◌, ⟦◌⟧ᴬᵉ
+from mathlib.Topology.Algebra.Group.Torsor use is_topological_add_torsor
+from mathlib.Topology.Algebra.Module.Basic use
+    Submodule-is_topological_add_group, Subtype-continuous_const_smul
+use mathlib.Topology.Defs.Basic.IsClosedMap
+from mathlib.Topology.Homeomorph.Defs use
+    Homeomorph-equiv_like-coe, IsHomeomorph, image-closure-preimage-comp,
+    image-frontier-preimage-comp, image-interior-preimage-comp, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.IsHomeomorph
+use mathlib.Topology.Maps.Basic.IsClosedEmbedding
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+use std.Logic.Iff
+pub mod AffineEquiv where
+  unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineEquiv use
+      to_continuous_affine_equiv
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use
+      of_bijective, to_affine_map, trans, vadd_const
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineEquiv use of_eq
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineEquiv use affine_subspace_map
+pub mod AffineIsometry where
+  pub from mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry use coe-to_affine_map
+mod AffineMap where
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use comp
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineMap use restrict
+mod AffineSubspace where
+  pub from mathlib.Analysis.Convex.Basic.AffineSubspace use convex
+  pub from mathlib.Analysis.Normed.Group.AddTorsor.AffineSubspace use to_normed_add_torsor
+  pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineSubspace use
+      IsClosed-of_FiniteDimensional
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
+      comap-span, comap-top, map, map-span, mem-affine_span-singleton,
+      preimage-coe-affine_span-singleton, to_add_torsor
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use direction
+  pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineSubspace use nonempty_map
+  unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.AffineSubspace use
+      equiv_map_of_injective, isometry_equiv_map
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
+      prod, subtype
+  unfoldable pub from mathlib.Topology.Algebra.AffineSubspace.AffineSubspace use of_eq
+mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use inclusion
+  pub from mathlib.Topology.Continuous.Continuous use
+      closure-preimage-subset, frontier-preimage-subset
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
+pub mod ContinuousAffineEquiv where
+  unfoldable pub from mathlib.Topology.Algebra.AffineSubspace.ContinuousAffineEquiv use
+      affine_subspace_map
+  unfoldable pub from mathlib.Topology.Algebra.ContinuousAffineEquiv.ContinuousAffineEquiv use
+      to_homeomorph, trans
 pub mod Convex where
-  pub from mathlib.Analysis.Convex.Combination.Convex use sum-mem
+  pub from mathlib.Analysis.Convex.Basic.Convex use affine-preimage, inter
   pub from mathlib.Analysis.Convex.Topology.Convex use
-      closure, open_segment-interior-closure-subset-interior
-pub mod ConvexOn where
-  pub from mathlib.Analysis.Convex.Function.ConvexOn use Convex-epigraph
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      to_real, to_real-one, to_real-top, to_real-zero, to_real_nonneg
-  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use to_real-sum
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-pos_iff
-mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic use EventuallyEq-rw as rw
-mod Integrable where
-  pub from mathlib.MeasureTheory.Function.AeEqOfIntegral.Integrable use
-      ae-eq_of_forall_set_integral-eq
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      aestrongly_measurable, const, neg, prod_mk, to_average
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use integrable_on
-mod IsClosed where
-  pub from mathlib.Topology.Closure.IsClosed use closure
-  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use epigraph
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure use
-      ae_mono', smul-AbsolutelyContinuous
-  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use measure-univ-eq-zero
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-eq-zero, restrict-to_measurable, restrict-univ, restrict_congr_Set
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+      closure, open_segment-image-interior-closure-preimage-subset
+  pub from mathlib.Analysis.Normed.Affine.AddTorsorBases.Convex use
+      interior-Nonempty_iff_affine_span-eq-top
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Image.Set use forall_mem-range
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective, refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use subtype_prod-Equiv-Prod
+
+  pub mod Set where
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on, prod
+
+mod Homeomorph where
+  pub from mathlib.Topology.Algebra.Group.Torsor.Homeomorph use vadd_const_apply
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use
+      image-interior, image_symm, is_homeomorph, preimage-closure, preimage-interior
+  unfoldable pub from mathlib.Topology.Algebra.Group.Torsor.Homeomorph use vadd_const
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm, trans
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
+
+  pub mod Set where
+    unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph.Set use prod
+
+pub mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use empty
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq, frontier, frontier-subset
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+
+mod IsInducing where
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Maps.Basic.IsInducing use closure-eq-preimage-closure-image
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod Set where
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, union_comm
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold» as Nonempty-unfold
+  pub from mathlib.Data.Set.Image.Set use
+      image-Nonempty, image-comp, image-empty, image-preimage-eq-inter-range,
+      image-preimage-eq_of_subset, image-sdiff, image-subset-range, image-subset_iff, image-union,
+      image-univ, image_congr, image_mono, preimage-image-eq
+  pub from mathlib.Data.Set.Inclusion.Set use inclusion
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-preimage
+  pub from mathlib.Data.Set.Prod.Set use prod-image-image-eq
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+      Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter, singleton
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+
+  pub mod Elem where
+    pub from mathlib.Data.Set.Image.Set.Elem use nonempty_image
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use coe-sort, iff_ne-empty, mono, to_subtype
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod SimpleFunc where
-  pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
-      mem-range, sum-range-measure-preimage-singleton
-  pub from mathlib.MeasureTheory.Function.SimpleFuncDense.SimpleFunc use approx_on, approx_on-mem
-  unfoldable pub from mathlib.MeasureTheory.Integral.Bochner.L1.SimpleFunc use integral
-  unfoldable pub from mathlib.MeasureTheory.Integral.FinMeasAdditive.SimpleFunc use
-      set_to_simple_func
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Set.Image.Subtype use range-coe, range-coe-Subtype
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.Subtype use nonempty
 
-pub mod StrictConcaveOn where
-  pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use neg
+mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (V : Type κ) ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+    ⦃atVP : AddTorsor V P⦄ (s : Set P) where
+  -- The intrinsic interior of a set is its interior considered as a set in its affine span.
+  unfoldable pub intrinsic_interior : Set P
+  intrinsic_interior = (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) '' interior ((λ a. a.0) ⁻¹' s)
 
-pub mod StrictConvex where
-  pub from mathlib.Analysis.Convex.Strict.StrictConvex use convex, open_segment-subset
-  pub from mathlib.Analysis.Convex.StrictConvexSpace.StrictConvex use closed_ball
+  -- The intrinsic frontier of a set is its frontier considered as a set in its affine span.
+  unfoldable pub intrinsic_frontier : Set P
+  intrinsic_frontier = (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) '' frontier ((λ a. a.0) ⁻¹' s)
 
-pub mod StrictConvexOn where
-  pub from mathlib.Analysis.Convex.Function.StrictConvexOn use convex_on, «unfold»
+  -- The intrinsic closure of a set is its closure considered as a set in its affine span.
+  unfoldable pub intrinsic_closure : Set P
+  intrinsic_closure = (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) '' closure ((λ a. a.0) ⁻¹' s)
 
-mod TopologicalSpace where
-  pub mod IsSeparable where
-    pub from mathlib.Topology.Bases.TopologicalSpace.IsSeparable use mono
-    pub from mathlib.Topology.Metrizable.Basic.TopologicalSpace.IsSeparable use separable_space
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+    ⦃atVP : AddTorsor V P⦄ where
+  pub mem-intrinsic_interior : {s : Set P} {x : P}
+      → x ∈ intrinsic_interior 𝕜 V s
+        ↔ ∃ λ (y : ↥ (affine_span 𝕜 {V = V} s)).
+          y ∈ interior ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s) × y.0 ≡ x
+  unfolding intrinsic_interior
+  mem-intrinsic_interior = Set.mem-image _ _ _
 
-mod Root where
-  pub from mathlib.Prelude.Topology use closure
+  pub mem-intrinsic_frontier : {s : Set P} {x : P}
+      → x ∈ intrinsic_frontier 𝕜 V s
+        ↔ ∃ λ (y : ↥ (affine_span 𝕜 {V = V} s)).
+          y ∈ frontier ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s) × y.0 ≡ x
+  unfolding intrinsic_frontier
+  mem-intrinsic_frontier = Set.mem-image _ _ _
 
-  pub mod Or where
-    pub from mathlib.Core.SimpLemmas.Or use imp_right
+  pub mem-intrinsic_closure : {s : Set P} {x : P}
+      → x ∈ intrinsic_closure 𝕜 V s
+        ↔ ∃ λ (y : ↥ (affine_span 𝕜 {V = V} s)).
+          y ∈ closure ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s) × y.0 ≡ x
+  unfolding intrinsic_closure
+  mem-intrinsic_closure = Set.mem-image _ _ _
 
-pub mod Convex where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ where
-    -- ### Non-strict Jensen's inequality
+  pub intrinsic_interior-subset : {s : Set P} → intrinsic_interior 𝕜 V s ⊆ s
+  unfolding intrinsic_interior
+  intrinsic_interior-subset = Set.image-subset_iff.1 interior-subset
 
-    -- If `μ` is a probability measure on `α`, `s` is a convex closed set in `E`, and `f` is an
-    -- integrable function sending `μ`-a.e. points to `s`, then the expected value of `f` belongs to
-    -- `s`: `∫∂ μ (λ x. f x) ∈ s`. See also `Convex.sum-mem` for a finite sum version of this lemma.
-    pub integral-mem :
-        {μ : Measure α} {s : Set E} {f : α → E} ⦃pmμ : IsProbabilityMeasure μ⦄ (hs : Convex ℝ s)
-        (hsc : IsClosed s) (hf : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ)
-        → ∫∂ μ f ∈ s
-    unfolding ContinuousLinearMap.id DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Measure.real Set.Subsetᵖ
-        Set.inter SimpleFunc.integral SimpleFunc.set_to_simple_func weighted_smul ◌∈ᵖ◌ ◌≤ᵖ◌
-    integral-mem {μ} {s} {f} hs hsc hf hfi =
-        let instance b = borel E in
-        let instance e = BorelSpace.mk {α = E} in_refl in
-        obtain (AeStronglyMeasurable.unfold (Integrable.aestrongly_measurable {α = α} {ε = E} hfi))
-          λ g hg.
-            let m = StronglyMeasurable.measurable {α = α} {β = E} hg.0 in
-            let instance k = TopologicalSpace.IsSeparable.separable_space {X = E} (
-              TopologicalSpace.IsSeparable.mono (StronglyMeasurable.IsSeparable-range hg.0)
-                (Set.inter-subset_left {t = s})) in
-            obtain
-              (Eventually.exists {f = ae μ}
-                (Eventually.and {q = λ x. f x ≡ᵖ g x} {f = ae μ} hf hg.1))
-              λ x h.
-                let R = Set.range g ∩ s in
-                let r : (a : α) → g a ∈ s → g a ∈ R =
-                  λ a h. unfold Set in in_and (Set.mem-range_self a) h in
-                let y = r x (rw (out_eq (h ⬝₁)) at (h ⬝₀)) in
-                let c : ∀ᵐ μ λ x. g x ∈ᵖ Root.closure R =
-                  Filter.mp_mem {f = ae μ} (EventuallyEq.rw {l = ae μ} hg.1 (λ _ y. y ∈ᵖ s) hf) (
-                    Filter.univ-mem' {f = ae μ} λ a.
-                      unfold Set in in_all λ h. Set.Subset.unfold subset-closure (g a) (r a h)) in
-                let G = SimpleFunc.approx_on g m R (g x) y in
-                rw (integral_congr_ae hg.1) (
-                  IsClosed.mem_of_Tendsto hsc
-                    (Tendsto.integral-approx_on_of_Measurable ((integrable_congr hg.1).0 hfi) m c y
-                      (Integrable.const _))
-                    (Eventually.of_forall {f = mathlib.Order.Filter.AtTopBot.Defs.at_top} λ n.
-                      sum-mem hs (λ _ _. EnnReal.to_real_nonneg)
-                        (sym (EnnReal.to_real-sum λ a _. measure-ne-top μ _)
-                          ∙ ap EnnReal.to_real (
-                              SimpleFunc.sum-range-measure-preimage-singleton (G n) μ
-                              ∙ measure-univ {μ = μ})
-                          ∙ EnnReal.to_real-one)
-                        λ i hi.
-                          (Set.forall_mem-range {p = λ a. a ∈ s}).1
-                            (λ z.
-                              Set.Subset.unfold Set.inter-subset_right _
-                                (SimpleFunc.approx_on-mem m y n z))
-                            i (SimpleFunc.mem-range.0 hi)))
+  pub intrinsic_frontier-subset : {s : Set P} (hs : IsClosed s) → intrinsic_frontier 𝕜 V s ⊆ s
+  unfolding intrinsic_frontier
+  intrinsic_frontier-subset hs = Set.image-subset_iff.1 (IsClosed.frontier-subset
+        (IsClosed.preimage Continuous.induced_dom hs))
 
-    -- If `μ` is a non-zero finite measure on `α`, `s` is a convex closed set in `E`, and `f` is an
-    -- integrable function sending `μ`-a.e. points to `s`, then the average value of `f` belongs to
-    -- `s`: `⨍∂ μ f ∈ s`. See also `Convex.center_mass-mem` for a finite sum version of this lemma.
-    pub average-mem :
-        {μ : Measure α} {s : Set E} {f : α → E} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃nzμ : NeZero μ⦄
-        (hs : Convex ℝ s) (hsc : IsClosed s) (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ)
-        → ⨍∂ μ f ∈ s
-    unfolding Eventuallyᵖ average ◌≤ᵖ◌
-    average-mem hs hsc hfs hfi =
-        integral-mem ⦃pmμ = is_probability_measure_smul⦄ hs hsc
-          (Measure.ae_mono' Measure.smul-AbsolutelyContinuous ⬝ _ ⬝ hfs) (Integrable.to_average hfi)
+  pub intrinsic_frontier-subset-intrinsic_closure :
+      {s : Set P} → intrinsic_frontier 𝕜 V s ⊆ intrinsic_closure 𝕜 V s
+  unfolding intrinsic_closure intrinsic_frontier
+  intrinsic_frontier-subset-intrinsic_closure = Set.image_mono frontier-subset-closure
 
-    -- If `μ` is a non-zero finite measure on `α`, `s` is a convex closed set in `E`, and `f` is an
-    -- integrable function sending `μ`-a.e. points to `s`, then the average value of `f` belongs to
-    -- `s`: `⨍∂ μ f ∈ s`. See also `Convex.center_mass-mem` for a finite sum version of this lemma.
-    pub Set-average-mem :
-        {μ : Measure α} {s : Set E} {t : Set α} {f : α → E} (hs : Convex ℝ s) (hsc : IsClosed s)
-        (h0 : ⟦ μ ⟧ t ≢ 𝟘) (ht : ⟦ μ ⟧ t ≢ ∞) (hfs : ∀ᵐ (Measure.restrict μ t) λ (x : α). f x ∈ᵖ s)
-        (hfi : IntegrableOn f t μ)
-        → ⨍∂ (Measure.restrict μ t) f ∈ s
-    unfolding IntegrableOnᵖ
-    Set-average-mem hs hsc h0 ht hfs hfi =
-        let instance i = Fact.mk (Ne.lt-top ht) in
-        let instance j = NeZero.mk h0 in average-mem hs hsc hfs hfi
+  pub subset-intrinsic_closure : {s : Set P} → s ⊆ intrinsic_closure 𝕜 V s
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  subset-intrinsic_closure {s} = dec (
+      Set.Subset.fold λ x hx.
+        let m = Set.Subset.unfold (subset-affine_span 𝕜 s) x hx in
+        mem-intrinsic_closure.1
+          (∣ ((x, m), (Set.Subset.unfold subset-closure (x, m) (dec hx), refl)) ∣₁))
 
-    -- If `μ` is a non-zero finite measure on `α`, `s` is a convex set in `E`, and `f` is an
-    -- integrable function sending `μ`-a.e. points to `s`, then the average value of `f` belongs to
-    -- `closure s`: `⨍∂ μ f ∈ closure s`. See also `Convex.center_mass-mem` for a finite sum version
-    -- of this lemma.
-    pub Set-average-mem-closure :
-        {μ : Measure α} {s : Set E} {t : Set α} {f : α → E} (hs : Convex ℝ s) (h0 : ⟦ μ ⟧ t ≢ 𝟘)
-        (ht : ⟦ μ ⟧ t ≢ ∞) (hfs : ∀ᵐ (Measure.restrict μ t) λ (x : α). f x ∈ᵖ s)
-        (hfi : IntegrableOn f t μ)
-        → ⨍∂ (Measure.restrict μ t) f ∈ Root.closure s
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    Set-average-mem-closure {f} hs h0 ht hfs hfi =
-        Set-average-mem (closure hs) IsClosed.closure h0 ht
-          (Eventually.mono hfs λ x. Set.Subset.unfold subset-closure (f x)) hfi
+  pub intrinsic_interior-empty : intrinsic_interior 𝕜 V {P = P} ∅ ≡ ∅
+  unfolding Set Set.image intrinsic_interior ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  intrinsic_interior-empty = rw (interior-empty, Set.image-empty)
 
-pub mod ConvexOn where
-  pub average-mem_epigraph {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃nzμ : NeZero μ⦄
-      (hg : ConvexOn ℝ s g) (hgc : ContinuousOn g s) (hsc : IsClosed s)
-      (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → （ ⨍∂ μ f ， (⨍∂ μ λ x. g (f x)) ） ∈ set_of λ (p : E × ℝ). p.0 ∈ᵖ s ∧ᵖ g p.0 ≤ᵖ p.1
-  unfolding Set ◌∈ᵖ◌
-  average-mem_epigraph {E} {s} {g} hg hgc hsc hfs hfi hgi =
-      let ht_mem = Eventually.mono hfs λ _ hx. in_and hx le_rfl in
-      subst (◌∈ set_of λ (p : E × ℝ). p.0 ∈ᵖ s ∧ᵖ g p.0 ≤ᵖ p.1) (average-pair hfi hgi) (
-        Convex.average-mem (Convex-epigraph hg) (IsClosed.epigraph hsc hgc) ht_mem
-          (Integrable.prod_mk hfi hgi))
+  pub intrinsic_frontier-empty : intrinsic_frontier 𝕜 V {P = P} ∅ ≡ ∅
+  unfolding Set Set.image intrinsic_frontier ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  intrinsic_frontier-empty = rw (frontier-empty, Set.image-empty)
 
-pub mod ConcaveOn where
-  pub average-mem_hypograph {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃nzμ : NeZero μ⦄
-      (hg : ConcaveOn ℝ s g) (hgc : ContinuousOn g s) (hsc : IsClosed s)
-      (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → （ ⨍∂ μ f ， (⨍∂ μ λ x. g (f x)) ） ∈ set_of λ (p : E × ℝ). p.0 ∈ᵖ s ∧ᵖ p.1 ≤ᵖ g p.0
-  unfolding Set ◌∈ᵖ◌
-  average-mem_hypograph hg hgc hsc hfs hfi hgi =
-      via
-        (ConvexOn.average-mem_epigraph (neg hg) (ContinuousOn.neg hgc) hsc hfs hfi
-          (Integrable.neg hgi))
-        (simp (average-fun-neg, neg-le-neg_iffᵖ {α = ℝ} {a = _}))
+  pub intrinsic_closure-empty : intrinsic_closure 𝕜 V {P = P} ∅ ≡ ∅
+  unfolding Set Set.image intrinsic_closure ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  intrinsic_closure-empty = rw (IsClosed.closure-eq IsClosed.empty, Set.image-empty)
 
-pub mod ConvexOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is convex and continuous on a convex closed
-  -- set `s`, `μ` is a finite non-zero measure on `α`, and `f : α → E` is a function sending
-  -- `μ`-a.e. points to `s`, then the value of `g` at the average value of `f` is less than or equal
-  -- to the average value of `g ∘ f` provided that both `f` and `g ∘ f` are integrable. See also
-  -- `ConvexOn.map-center_mass-le` for a finite sum version of this lemma.
-  pub map-average-le {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃nzμ : NeZero μ⦄
-      (hg : ConvexOn ℝ s g) (hgc : ContinuousOn g s) (hsc : IsClosed s)
-      (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → g (⨍∂ μ f) ≤ ⨍∂ μ λ x. g (f x)
-  unfolding Set ◌∈ᵖ◌
-  map-average-le hg hgc hsc hfs hfi hgi = average-mem_epigraph hg hgc hsc hfs hfi hgi ⬝₁
+  pub intrinsic_closure-Nonempty :
+      {s : Set P} → Set.Nonempty (intrinsic_closure 𝕜 V s) ↔ Set.Nonempty s
+  intrinsic_closure-Nonempty =
+      (λ h.
+          Set.Nonempty.iff_ne-empty.1
+            λ e. Set.Nonempty.iff_ne-empty.0 h (rw e intrinsic_closure-empty),
+        Set.Nonempty.mono subset-intrinsic_closure)
 
-pub mod ConcaveOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is concave and continuous on a convex closed
-  -- set `s`, `μ` is a finite non-zero measure on `α`, and `f : α → E` is a function sending
-  -- `μ`-a.e. points to `s`, then the average value of `g ∘ f` is less than or equal to the value of
-  -- `g` at the average value of `f` provided that both `f` and `g ∘ f` are integrable. See also
-  -- `ConcaveOn.le-map-center_mass` for a finite sum version of this lemma.
-  pub le-map-average {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃nzμ : NeZero μ⦄
-      (hg : ConcaveOn ℝ s g) (hgc : ContinuousOn g s) (hsc : IsClosed s)
-      (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → ⨍∂ μ (λ x. g (f x)) ≤ g (⨍∂ μ f)
-  unfolding Set ◌∈ᵖ◌
-  le-map-average hg hgc hsc hfs hfi hgi = average-mem_hypograph hg hgc hsc hfs hfi hgi ⬝₁
+pub mod Set where
+  pub mod Nonempty where
+    pub intrinsic_closure {ℓ κ μ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+        ⦃atVP : AddTorsor V P⦄ {s : Set P}
+        → Nonempty s
+        → Nonempty (Up.Intrinsic.intrinsic_closure 𝕜 V s)
+    intrinsic_closure h = intrinsic_closure-Nonempty.1 h
 
-pub mod ConvexOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is convex and continuous on a convex closed
-  -- set `s`, `μ` is a finite non-zero measure on `α`, and `f : α → E` is a function sending
-  -- `μ`-a.e. points of a set `t` to `s`, then the value of `g` at the average value of `f` over `t`
-  -- is less than or equal to the average value of `g ∘ f` over `t` provided that both `f` and
-  -- `g ∘ f` are integrable.
-  pub Set-average-mem_epigraph {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {t : Set α} {f : α → E} {g : E → ℝ} (hg : ConvexOn ℝ s g) (hgc : ContinuousOn g s)
-      (hsc : IsClosed s) (h0 : ⟦ μ ⟧ t ≢ 𝟘) (ht : ⟦ μ ⟧ t ≢ ∞)
-      (hfs : ∀ᵐ (Measure.restrict μ t) λ (x : α). f x ∈ᵖ s) (hfi : IntegrableOn f t μ)
-      (hgi : IntegrableOn (g ∘ f) t μ)
-      → （ ⨍∂ (Measure.restrict μ t) f ， (⨍∂ (Measure.restrict μ t) λ x. g (f x)) ）
-        ∈ set_of λ (p : E × ℝ). p.0 ∈ᵖ s ∧ᵖ g p.0 ≤ᵖ p.1
-  unfolding IntegrableOnᵖ
-  Set-average-mem_epigraph hg hgc hsc h0 ht hfs hfi hgi =
-      let instance i = Fact.mk (Ne.lt-top ht) in
-      let instance j = NeZero.mk h0 in average-mem_epigraph hg hgc hsc hfs hfi hgi
+    pub of_intrinsic_closure {ℓ κ μ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+        ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+        ⦃atVP : AddTorsor V P⦄ {s : Set P}
+        → Nonempty (Up.Intrinsic.intrinsic_closure 𝕜 V s)
+        → Nonempty s
+    of_intrinsic_closure h = intrinsic_closure-Nonempty.0 h
 
-pub mod ConcaveOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is concave and continuous on a convex closed
-  -- set `s`, `μ` is a finite non-zero measure on `α`, and `f : α → E` is a function sending
-  -- `μ`-a.e. points of a set `t` to `s`, then the average value of `g ∘ f` over `t` is less than or
-  -- equal to the value of `g` at the average value of `f` over `t` provided that both `f` and
-  -- `g ∘ f` are integrable.
-  pub Set-average-mem_hypograph {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {t : Set α} {f : α → E} {g : E → ℝ} (hg : ConcaveOn ℝ s g)
-      (hgc : ContinuousOn g s) (hsc : IsClosed s) (h0 : ⟦ μ ⟧ t ≢ 𝟘) (ht : ⟦ μ ⟧ t ≢ ∞)
-      (hfs : ∀ᵐ (Measure.restrict μ t) λ (x : α). f x ∈ᵖ s) (hfi : IntegrableOn f t μ)
-      (hgi : IntegrableOn (g ∘ f) t μ)
-      → （ ⨍∂ (Measure.restrict μ t) f ， (⨍∂ (Measure.restrict μ t) λ x. g (f x)) ）
-        ∈ set_of λ (p : E × ℝ). p.0 ∈ᵖ s ∧ᵖ p.1 ≤ᵖ g p.0
-  unfolding Set ◌∈ᵖ◌
-  Set-average-mem_hypograph hg hgc hsc h0 ht hfs hfi hgi =
-      via
-        (ConvexOn.Set-average-mem_epigraph (neg hg) (ContinuousOn.neg hgc) hsc h0 ht hfs hfi
-          (IntegrableOn.neg hgi))
-        (simp (average-fun-neg, neg-le-neg_iffᵖ {α = ℝ} {a = _}))
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+    ⦃atVP : AddTorsor V P⦄ where
+  pub intrinsic_interior-singleton : (x : P) → intrinsic_interior 𝕜 V ｛ x ｝ˢ ≡ ｛ x ｝ˢ
+  unfolding intrinsic_interior ◌∈ᵖ◌
+  intrinsic_interior-singleton x =
+      rw (AffineSubspace.preimage-coe-affine_span-singleton 𝕜 V x, interior-univ, Set.image-univ,
+          Subtype.range-coe-Subtype)
+        (Set.ext λ y.
+          Iff.trans (λ h. unfold Set in h, λ h. unfold Set in h)
+            (Iff.trans (AffineSubspace.mem-affine_span-singleton 𝕜 V)
+              (Iff.symm Set.mem-singleton_iff)))
 
-pub mod ConvexOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is convex and continuous on a convex closed
-  -- set `s`, `μ` is a finite non-zero measure on `α`, and `f : α → E` is a function sending
-  -- `μ`-a.e. points of a set `t` to `s`, then the value of `g` at the average value of `f` over `t`
-  -- is less than or equal to the average value of `g ∘ f` over `t` provided that both `f` and
-  -- `g ∘ f` are integrable.
-  pub map-Set-average-le {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {t : Set α} {f : α → E} {g : E → ℝ} (hg : ConvexOn ℝ s g) (hgc : ContinuousOn g s)
-      (hsc : IsClosed s) (h0 : ⟦ μ ⟧ t ≢ 𝟘) (ht : ⟦ μ ⟧ t ≢ ∞)
-      (hfs : ∀ᵐ (Measure.restrict μ t) λ (x : α). f x ∈ᵖ s) (hfi : IntegrableOn f t μ)
-      (hgi : IntegrableOn (g ∘ f) t μ)
-      → g (⨍∂ (Measure.restrict μ t) f) ≤ ⨍∂ (Measure.restrict μ t) λ x. g (f x)
-  unfolding Set ◌∈ᵖ◌
-  map-Set-average-le hg hgc hsc h0 ht hfs hfi hgi =
-      dec (Set-average-mem_epigraph hg hgc hsc h0 ht hfs hfi hgi ⬝₁)
+  pub intrinsic_frontier-singleton : (x : P) → intrinsic_frontier 𝕜 V ｛ x ｝ˢ ≡ ∅
+  unfolding intrinsic_frontier
+  intrinsic_frontier-singleton x =
+      rw (AffineSubspace.preimage-coe-affine_span-singleton 𝕜 V x, frontier-univ, Set.image-empty)
 
-pub mod ConcaveOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is concave and continuous on a convex closed
-  -- set `s`, `μ` is a finite non-zero measure on `α`, and `f : α → E` is a function sending
-  -- `μ`-a.e. points of a set `t` to `s`, then the average value of `g ∘ f` over `t` is less than or
-  -- equal to the value of `g` at the average value of `f` over `t` provided that both `f` and
-  -- `g ∘ f` are integrable.
-  pub le-map-Set-average {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {t : Set α} {f : α → E} {g : E → ℝ} (hg : ConcaveOn ℝ s g)
-      (hgc : ContinuousOn g s) (hsc : IsClosed s) (h0 : ⟦ μ ⟧ t ≢ 𝟘) (ht : ⟦ μ ⟧ t ≢ ∞)
-      (hfs : ∀ᵐ (Measure.restrict μ t) λ (x : α). f x ∈ᵖ s) (hfi : IntegrableOn f t μ)
-      (hgi : IntegrableOn (g ∘ f) t μ)
-      → ⨍∂ (Measure.restrict μ t) (λ x. g (f x)) ≤ g (⨍∂ (Measure.restrict μ t) f)
-  unfolding Set ◌∈ᵖ◌
-  le-map-Set-average hg hgc hsc h0 ht hfs hfi hgi =
-      dec (Set-average-mem_hypograph hg hgc hsc h0 ht hfs hfi hgi ⬝₁)
+  pub intrinsic_closure-singleton : (x : P) → intrinsic_closure 𝕜 V ｛ x ｝ˢ ≡ ｛ x ｝ˢ
+  unfolding Set Set.singleton affine_span intrinsic_closure ◌∈ᵖ◌
+  intrinsic_closure-singleton x =
+      rw (AffineSubspace.preimage-coe-affine_span-singleton 𝕜 V x, closure-univ, Set.image-univ,
+          Subtype.range-coe-Subtype)
+        (Set.ext λ y. (λ h. dec (enc ((AffineSubspace.mem-affine_span-singleton 𝕜 V).0 h)),
+          λ h. (AffineSubspace.mem-affine_span-singleton 𝕜 V).1 (dec (enc h))))
 
-pub mod ConvexOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is convex and continuous on a convex closed
-  -- set `s`, `μ` is a probability measure on `α`, and `f : α → E` is a function sending `μ`-a.e.
-  -- points to `s`, then the value of `g` at the expected value of `f` is less than or equal to the
-  -- expected value of `g ∘ f` provided that both `f` and `g ∘ f` are integrable. See also
-  -- `ConvexOn.map-center_mass-le` for a finite sum version of this lemma.
-  pub map-integral-le {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃pmμ : IsProbabilityMeasure μ⦄ (hg : ConvexOn ℝ s g)
-      (hgc : ContinuousOn g s) (hsc : IsClosed s) (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s)
-      (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → g (∫∂ μ f) ≤ ∫∂ μ λ x. g (f x)
-  map-integral-le {μ} {f} {g} hg hgc hsc hfs hfi hgi =
-      rw (← average-eq-integral μ f, ← average-eq-integral μ λ x. g (f x))
-        (map-average-le hg hgc hsc hfs hfi hgi)
+  -- Note that neither `intrinsic_interior` nor `intrinsic_frontier` is monotone.
 
-pub mod ConcaveOn where
-  -- **Jensen's inequality**: if a function `g : E → ℝ` is concave and continuous on a convex closed
-  -- set `s`, `μ` is a probability measure on `α`, and `f : α → E` is a function sending `μ`-a.e.
-  -- points to `s`, then the expected value of `g ∘ f` is less than or equal to the value of `g` at
-  -- the expected value of `f` provided that both `f` and `g ∘ f` are integrable.
-  pub le-map-integral {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃pmμ : IsProbabilityMeasure μ⦄ (hg : ConcaveOn ℝ s g)
-      (hgc : ContinuousOn g s) (hsc : IsClosed s) (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s)
-      (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → ∫∂ μ (λ x. g (f x)) ≤ g (∫∂ μ f)
-  le-map-integral {μ} {f} {g} hg hgc hsc hfs hfi hgi =
-      rw (← average-eq-integral μ f, ← average-eq-integral μ λ x. g (f x))
-        (le-map-average hg hgc hsc hfs hfi hgi)
-
--- ### Strict Jensen's inequality
-
--- If `f : α → E` is an integrable function, then either it is a.e. equal to the constant `⨍∂ μ f`
--- or there exists a measurable set `t` such that `⟦ μ ⟧ t ≢ 𝟘`, `⟦ μ ⟧ (t ᶜ) ≢ 𝟘`, and the average
--- values of `f` over `t` and `t ᶜ` are different.
-pub ae-eq-const-or_exists_average-ne-compl {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-    {f : α → E} ⦃fmμ : IsFiniteMeasure μ⦄ (hfi : Integrable f μ)
-    → f =ᵐ⟨ μ ⟩ Function.const α (⨍∂ μ f)
-      ∨₁ ∃ λ (t : Set α).
-        MeasurableSet t
-        × (⟦ μ ⟧ t ≢ 𝟘
-            × (⟦ μ ⟧ (t ᶜ) ≢ 𝟘 × ⨍∂ (Measure.restrict μ t) f ≢ ⨍∂ (Measure.restrict μ (t ᶜ)) f))
-unfolding Function.const
-ae-eq-const-or_exists_average-ne-compl {μ} {f} hfi = or_iff_not_imp_right.1 λ H.
-    Integrable.ae-eq_of_forall_set_integral-eq f _ hfi (Integrable.const _) λ t ht _.
-      (by_em (⟦ μ ⟧ t ≡ 𝟘)
-        (λ h₀.
-          rw (Measure.restrict-eq-zero.1 h₀, integral-zero-measure f)
-            (sym (
-              ap (λ r. r • ⨍∂ μ f)
-                (measure_real_def μ t ∙ ap EnnReal.to_real h₀ ∙ EnnReal.to_real-zero)
-              ∙ zero-smul ℝ (⨍∂ μ f))))
-        λ h₀.
-          by_em (⟦ μ ⟧ (t ᶜ) ≡ 𝟘)
-            (λ h₀'.
-              let e = ae-eq-univ.1 h₀' in
-              rw (Measure.restrict_congr_Set e, Measure.restrict-univ, measure_real_congr e)
-                (sym (measure-smul-average μ f)))
-            λ h₀'.
-              let q : ⨍∂ (Measure.restrict μ t) f ≡ ⨍∂ (Measure.restrict μ (t ᶜ)) f =
-                suppose_not λ n. H (∣ (t, (ht, (h₀, (h₀', n)))) ∣₁) in
-              let this : ⨍∂ μ f ≡ ⨍∂ (Measure.restrict μ t) f = Set.mem-singleton_iff.0 (
-                rw (← q, open_segment_same ℝ _) at
-                  (average-mem-open_segment-compl_self (MeasurableSet.null_measurable_set ht) h₀ h₀'
-                    hfi)) in
-              sym (measure-smul-set_average f (measure-ne-top μ t))
-              ∙ ap (λ y. Measure.real μ t • y) (sym this))
-      ∙ sym (set_integral-const (⨍∂ μ f))
-
-pub mod Convex where
-  -- If an integrable function `f : α → E` takes values in a convex set `s` and for some set `t` of
-  -- positive measure, the average value of `f` over `t` belongs to the interior of `s`, then the
-  -- average of `f` over the whole space belongs to the interior of `s`.
-  pub average-mem-interior_of_Set {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {t : Set α} {f : α → E} ⦃fmμ : IsFiniteMeasure μ⦄ (hs : Convex ℝ s)
-      (h0 : ⟦ μ ⟧ t ≢ 𝟘) (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ)
-      (ht : ⨍∂ (Measure.restrict μ t) f ∈ interior s)
-      → ⨍∂ μ f ∈ interior s
-  unfolding ◌≤ᵖ◌
-  average-mem-interior_of_Set {μ} {t} hs h0 hfs hfi ht =
-      by_em (⟦ μ ⟧ ((to_measurable μ t) ᶜ) ≡ 𝟘)
-        (λ h0'.
-          rw (← Measure.restrict-to_measurable (measure-ne-top μ t),
-              Measure.restrict_congr_Set (ae-eq-univ.1 h0'), Measure.restrict-univ)
-            at ht)
-        λ h0'.
-          Set.Subset.unfold
-            (open_segment-interior-closure-subset-interior hs
-              (rw (← Measure.restrict-to_measurable (measure-ne-top μ t)) at ht)
-              (Set-average-mem-closure hs h0' (measure-ne-top μ ((to_measurable μ t) ᶜ))
-                (ae-restrict_of_ae hfs) (Integrable.integrable_on hfi)))
-            _
-            (average-mem-open_segment-compl_self
-              (MeasurableSet.null_measurable_set (MeasurableSet.to_measurable μ t))
-              (rw (← measure-to_measurable) at h0) h0' hfi)
-
-pub mod StrictConvex where
-  -- If an integrable function `f : α → E` takes values in a strictly convex closed set `s`, then
-  -- either it is a.e. equal to its average value, or its average value belongs to the interior of
-  -- `s`.
-  pub ae-eq-const-or-average-mem-interior {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} ⦃fmμ : IsFiniteMeasure μ⦄ (hs : StrictConvex ℝ s) (hsc : IsClosed s)
-      (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s) (hfi : Integrable f μ)
-      → f =ᵐ⟨ μ ⟩ Function.const α (⨍∂ μ f) ∨₁ ⨍∂ μ f ∈ interior s
-  unfolding ◌≤ᵖ◌
-  ae-eq-const-or-average-mem-interior {α} {μ} {s} {f} hs hsc hfs hfi =
-      let this : (t : Set α) → ⟦ μ ⟧ t ≢ 𝟘 → ⨍∂ (Measure.restrict μ t) f ∈ s = λ t ht.
-        Convex.Set-average-mem (convex hs) hsc ht (measure-ne-top μ t) (ae-restrict_of_ae hfs)
-          (Integrable.integrable_on hfi) in
-      Root.Or.imp_right
-        (λ a. obtain a λ t (hm, (h₀, (h₀', hne))).
-          Set.Subset.unfold (open_segment-subset hs (this t h₀) (this (t ᶜ) h₀') hne) _
-            (average-mem-open_segment-compl_self (MeasurableSet.null_measurable_set hm) h₀ h₀' hfi))
-        (ae-eq-const-or_exists_average-ne-compl hfi)
-
-pub mod StrictConvexOn where
-  -- **Jensen's inequality**, strict version: if an integrable function `f : α → E` takes values in
-  -- a convex closed set `s`, and `g : E → ℝ` is continuous and strictly convex on `s`, then either
-  -- `f` is a.e. equal to its average value, or `g (⨍∂ μ f) < ⨍∂ μ λ x. g (f x)`.
-  pub ae-eq-const-or-map-average-lt {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ (hg : StrictConvexOn ℝ s g)
-      (hgc : ContinuousOn g s) (hsc : IsClosed s) (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s)
-      (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → f =ᵐ⟨ μ ⟩ Function.const α (⨍∂ μ f) ∨₁ g (⨍∂ μ f) < ⨍∂ μ λ x. g (f x)
-  unfolding IntegrableOnᵖ Set open_segment ◌∈ᵖ◌
-  ae-eq-const-or-map-average-lt {E} {μ} {s} {f} {g} hg hgc hsc hfs hfi hgi =
-      let c = convex_on hg in
-      Root.Or.imp_right
-        (λ a. obtain a λ t (hm, (h₀, (h₀', hne))).
-          let P = out_and (
-            ConvexOn.Set-average-mem_epigraph c hgc hsc h₀ (measure-ne-top μ t)
-              (ae-restrict_of_ae hfs) (Integrable.integrable_on hfi)
-              (Integrable.integrable_on hgi)) in
-          let Q = out_and (
-            ConvexOn.Set-average-mem_epigraph c hgc hsc h₀' (measure-ne-top μ (t ᶜ))
-              (ae-restrict_of_ae hfs) (Integrable.integrable_on hfi)
-              (Integrable.integrable_on hgi)) in
-          obtain₂ {β = λ _. ℝ}
-            {P = λ a b.
-              𝟘 < a
-              × (𝟘 < b
-                  × (a + b ≡ 𝟙
-                      × a • ⨍∂ {E = E × ℝ} (Measure.restrict μ t) (λ x. (f x, (g ∘ f) x))
-                          + b • ⨍∂ (Measure.restrict μ (t ᶜ)) (λ x. (f x, (g ∘ f) x))
-                        ≡ ⨍∂ μ λ x. (f x, (g ∘ f) x)))}
+  pub intrinsic_closure_mono :
+      {s t : Set P} (h : s ⊆ t) → intrinsic_closure 𝕜 V s ⊆ intrinsic_closure 𝕜 V t
+  unfolding Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  intrinsic_closure_mono {s} {t} h = dec (
+      Set.Subset.fold λ x hx. obtain (mem-intrinsic_closure.0 hx) λ y (hy, e).
+        let k : ⟦ affine_span 𝕜 {V = V} s ⟧ ⊆ ⟦ affine_span 𝕜 {V = V} t ⟧ =
+          dec (affine_span_mono 𝕜 h) in
+        let T = (λ (a : ↥ (affine_span 𝕜 {V = V} t)). a.0) ⁻¹' t in
+        mem-intrinsic_closure.1 (
+          ∣ (Set.inclusion k y,
             (dec (
-              average-mem-open_segment-compl_self (MeasurableSet.null_measurable_set hm) h₀ h₀'
-                (Integrable.prod_mk hfi hgi)))
-            λ (a : ℝ) b (ha, (hb, (hab, h_avg))).
-              let h₃ = simp Prod.mk_inj at (
-                rw (average-pair hfi hgi,
-                    average-pair (Integrable.integrable_on {s = t} hfi)
-                      (Integrable.integrable_on {s = t} hgi),
-                    average-pair {F = ℝ} (Integrable.integrable_on {s = t ᶜ} hfi)
-                      (Integrable.integrable_on hgi))
-                  at h_avg) in
-              rw (← h₃.0, ← h₃.1)
-                (lt_of_lt_of_le ((StrictConvexOn.unfold hg).1 _ P.0 _ Q.0 hne a b ha hb hab) (
-                  add-le-add (mul-le-mul_of_nonneg_left P.1 (le_of_lt ha))
-                    (mul-le-mul_of_nonneg_left Q.1 (le_of_lt hb)))))
-        (ae-eq-const-or_exists_average-ne-compl hfi)
+              Set.Subset.unfold (Continuous.closure-preimage-subset (Continuous.inclusion k) T) y (
+                Set.Subset.unfold
+                  (closure_mono (dec
+                      (Set.Subset.fold λ z hz. dec (Set.Subset.unfold h z.0 (dec hz)))))
+                  y hy)),
+            e)) ∣₁))
 
-pub mod StrictConcaveOn where
-  -- **Jensen's inequality**, strict version: if an integrable function `f : α → E` takes values in
-  -- a convex closed set `s`, and `g : E → ℝ` is continuous and strictly concave on `s`, then either
-  -- `f` is a.e. equal to its average value, or `⨍∂ μ (λ x. g (f x)) < g (⨍∂ μ f)`.
-  pub ae-eq-const-or-lt-map-average {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α}
-      {s : Set E} {f : α → E} {g : E → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ (hg : StrictConcaveOn ℝ s g)
-      (hgc : ContinuousOn g s) (hsc : IsClosed s) (hfs : ∀ᵐ μ λ (x : α). f x ∈ᵖ s)
-      (hfi : Integrable f μ) (hgi : Integrable (g ∘ f) μ)
-      → f =ᵐ⟨ μ ⟩ Function.const α (⨍∂ μ f) ∨₁ ⨍∂ μ (λ x. g (f x)) < g (⨍∂ μ f)
-  ae-eq-const-or-lt-map-average {μ} {f} {g} hg hgc hsc hfs hfi hgi =
-      Or.imp (λ h. h)
-        (λ h.
-          let h' : - g (⨍∂ μ f) < ⨍∂ μ (λ x. - g (f x)) = h in
-          let h2 : - g (⨍∂ μ f) < - ⨍∂ μ (λ x. g (f x)) =
-            rw (average-fun-neg μ λ x. g (f x)) at h' in
-          k _ _ h2)
-        (StrictConvexOn.ae-eq-const-or-map-average-lt (neg hg) (ContinuousOn.neg hgc) hsc hfs hfi
-          (Integrable.neg hgi))
-    where
-      k : (a b : ℝ) → - a < - b → b < a
-      k a b h = linarith (over_field ℝ ⨾ h) (reify terms) found tt
+  pub interior-subset-intrinsic_interior : {s : Set P} → interior s ⊆ intrinsic_interior 𝕜 V s
+  unfolding Set Set.image intrinsic_interior ◌∈ᵖ◌ ◌≤ᵖ◌
+  interior-subset-intrinsic_interior {s} = dec (
+      Set.Subset.fold λ x hx.
+        let m =
+          Set.Subset.unfold (subset-affine_span 𝕜 s) x (Set.Subset.unfold interior-subset x hx) in
+        dec (
+          in_ex (x, m)
+            (in_and
+              (Set.Subset.unfold (preimage-interior-subset-interior-preimage continuous-Subtype-val)
+                (x, m) (dec hx))
+              in_refl)))
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃m0 : MeasurableSpace α⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-    ⦃scE : StrictConvexSpace ℝ E⦄ where
-  -- If `E` is a strictly convex normed space and `f : α → E` is a function such that `‖ f x ‖ ≤ C`
-  -- a.e., then either this function is a.e. equal to its average value, or the norm of its average
-  -- value is strictly less than `C`.
-  pub ae-eq-const-or-norm-average-lt_of_norm-le-const :
-      {μ : Measure α} {f : α → E} {C : ℝ} (h_le : ∀ᵐ μ λ (x : α). ‖ f x ‖ ≤ᵖ C)
-      → f =ᵐ⟨ μ ⟩ Function.const α (⨍∂ μ f) ∨₁ ‖ ⨍∂ μ f ‖ < C
-  unfolding EventuallyEqᵖ Function.const Measure.real
-  ae-eq-const-or-norm-average-lt_of_norm-le-const {μ} {f} {C} h_le =
-      or_elim (le-or-gt C 𝟘)
-        (λ h.
-          let t : f =ᵐ⟨ μ ⟩ 𝟘 =
-            Eventually.mono h_le λ _ x. in_eq (norm-le-zero_iff.0 (le_trans x h)) in
-          simp (average_congr t, average-zero) (or_inl t))
-        λ h.
-          by_em (Integrable f μ)
-            (λ i.
-              or_elim (eq-or-lt_of_le le-top)
-                (λ e.
-                  simp (average-eq, e, EnnReal.to_real-top, the (inv-zero {G₀ = ℝ}),
-                      zero-smul ℝ {A = E} _, the (norm-zero {E = E}), ↔-true h, logic)
-                    tt)
-                λ e.
-                  simp (interior-closed_ball {E = E} _ (ne_of_gt h),
-                      mem-ball-zero_iff {E = E} {a = _}, ∨_congr)
-                    at
-                    (StrictConvex.ae-eq-const-or-average-mem-interior ⦃fmμ = IsFiniteMeasure.mk e⦄
-                      (StrictConvex.closed_ball ℝ 𝟘 C) Metric.IsClosed-closed_ball
-                      (simp (mem-closed_ball-zero_iffᵖ {E = E} {a = _}) h_le) i))
-            λ i.
-              simp (average-eq, integral_undef i, smul-zero {M = ℝ} {A = E} _,
-                  the (norm-zero {E = E}), ↔-true h, logic)
-                tt
+  pub intrinsic_closure-subset-closure : {s : Set P} → intrinsic_closure 𝕜 V s ⊆ closure s
+  unfolding intrinsic_closure
+  intrinsic_closure-subset-closure {s} =
+      Set.image-subset_iff.1 (Continuous.closure-preimage-subset continuous-Subtype-val s)
 
-  -- If `E` is a strictly convex normed space and `f : α → E` is a function such that `‖ f x ‖ ≤ C`
-  -- a.e., then either this function is a.e. equal to its average value, or the norm of its integral
-  -- is strictly less than `Measure.real μ Set.univ * C`.
-  pub ae-eq-const-or-norm-integral-lt_of_norm-le-const :
-      {μ : Measure α} {f : α → E} {C : ℝ} ⦃fmμ : IsFiniteMeasure μ⦄
-      (h_le : ∀ᵐ μ λ (x : α). ‖ f x ‖ ≤ᵖ C)
-      → f =ᵐ⟨ μ ⟩ Function.const α (⨍∂ μ f) ∨₁ ‖ ∫∂ μ f ‖ < Measure.real μ Set.univ * C
-  unfolding EventuallyEqᵖ Measure.real
-  ae-eq-const-or-norm-integral-lt_of_norm-le-const {μ} {f} {C} h_le =
-      or_elim (eq-or-ne μ 𝟘) (λ h₀. or_inl (rw (h₀, ae-zero) Eventually.bot))
-        λ h₀.
-          let hμ' : 𝟘 < Measure.real μ Set.univ =
-            EnnReal.to_real-pos_iff.1 (pos_iff_ne-zero.1 λ e. h₀ (Measure.measure-univ-eq-zero.0 e),
-              measure-lt-top μ Set.univ) in
-          Or.imp (λ h. h)
-            (λ H. (div-lt_iff₀' hμ').0 (
-              subst (λ x. x < C)
-                (ap (λ x. ‖ x ‖) (average-eq μ f)
-                  ∙ norm-smul ((Measure.real μ Set.univ) ⁻¹) (∫∂ μ f)
-                  ∙ ap (λ x. x * ‖ ∫∂ μ f ‖)
-                      (norm-inv (Measure.real μ Set.univ)
-                        ∙ ap (λ x. x ⁻¹)
-                            (Real.norm-eq-abs (Measure.real μ Set.univ) ∙ abs_of_pos hμ'))
-                  ∙ sym (div-eq-inv-mul (‖ ∫∂ μ f ‖) (Measure.real μ Set.univ)))
-                H))
-            (ae-eq-const-or-norm-average-lt_of_norm-le-const h_le)
+  pub intrinsic_frontier-subset-frontier : {s : Set P} → intrinsic_frontier 𝕜 V s ⊆ frontier s
+  unfolding intrinsic_frontier
+  intrinsic_frontier-subset-frontier {s} =
+      Set.image-subset_iff.1 (Continuous.frontier-preimage-subset continuous-Subtype-val s)
 
-  -- If `E` is a strictly convex normed space and `f : α → E` is a function such that `‖ f x ‖ ≤ C`
-  -- a.e. on a set `t` of finite measure, then either this function is a.e. equal to its average
-  -- value on `t`, or the norm of its integral over `t` is strictly less than
-  -- `Measure.real μ t * C`.
-  pub ae-eq-const-or-norm-set_integral-lt_of_norm-le-const :
-      {μ : Measure α} {t : Set α} {f : α → E} {C : ℝ} (ht : ⟦ μ ⟧ t ≢ ∞)
-      (h_le : ∀ᵐ (Measure.restrict μ t) λ (x : α). ‖ f x ‖ ≤ᵖ C)
-      → f =ᵐ⟨ Measure.restrict μ t ⟩ Function.const α (⨍∂ (Measure.restrict μ t) f)
-        ∨₁ ‖ ∫∈∂ t μ f ‖ < Measure.real μ t * C
-  ae-eq-const-or-norm-set_integral-lt_of_norm-le-const {t} ht h_le =
-      let instance i = Fact.mk (enc (Ne.lt-top ht)) in
-      rw (← measure_real-restrict_apply_univ t)
-        (ae-eq-const-or-norm-integral-lt_of_norm-le-const h_le)
+  pub intrinsic_closure-subset-affine_span :
+      {s : Set P} → intrinsic_closure 𝕜 V s ⊆ ⟦ affine_span 𝕜 {V = V} s ⟧
+  unfolding Set SetLike.coe intrinsic_closure ◌∈ᵖ◌
+  intrinsic_closure-subset-affine_span =
+      le_trans (Set.image-subset-range _ _) (rw Subtype.range-coe-Subtype (le_refl _))
+
+  pub intrinsic_closure-sdiff-intrinsic_frontier :
+      (s : Set P) → intrinsic_closure 𝕜 V s ∖ intrinsic_frontier 𝕜 V s ≡ intrinsic_interior 𝕜 V s
+  unfolding intrinsic_closure intrinsic_frontier intrinsic_interior
+  intrinsic_closure-sdiff-intrinsic_frontier s =
+      sym (Set.image-sdiff Subtype.coe-Injective _ _)
+      ∙ ap (Set.image λ a. a.0) (closure-sdiff-frontier _)
+
+  pub intrinsic_closure-sdiff-intrinsic_interior :
+      (s : Set P) → intrinsic_closure 𝕜 V s ∖ intrinsic_interior 𝕜 V s ≡ intrinsic_frontier 𝕜 V s
+  unfolding frontier intrinsic_closure intrinsic_frontier intrinsic_interior
+  intrinsic_closure-sdiff-intrinsic_interior s = sym (Set.image-sdiff Subtype.coe-Injective _ _)
+
+  pub intrinsic_interior-union-intrinsic_frontier :
+      (s : Set P) → intrinsic_interior 𝕜 V s ∪ intrinsic_frontier 𝕜 V s ≡ intrinsic_closure 𝕜 V s
+  unfolding intrinsic_closure intrinsic_frontier intrinsic_interior
+  intrinsic_interior-union-intrinsic_frontier s =
+      sym (Set.image-union _ _ _)
+      ∙ ap (Set.image λ a. a.0) (sym (closure-eq-interior-union-frontier _))
+
+  pub intrinsic_frontier-union-intrinsic_interior :
+      (s : Set P) → intrinsic_frontier 𝕜 V s ∪ intrinsic_interior 𝕜 V s ≡ intrinsic_closure 𝕜 V s
+  intrinsic_frontier-union-intrinsic_interior s =
+      Set.union_comm _ _ ∙ intrinsic_interior-union-intrinsic_frontier s
+
+  pub is_closed-intrinsic_closure :
+      {s : Set P} (hs : IsClosed ⟦ affine_span 𝕜 {V = V} s ⟧) → IsClosed (intrinsic_closure 𝕜 V s)
+  unfolding intrinsic_closure ◌∈ᵖ◌
+  is_closed-intrinsic_closure hs =
+      IsClosedMap.unfold
+        (IsClosedEmbedding.is_closed_map (IsClosed.IsClosedEmbedding-subtype_val hs)) _
+        IsClosed.closure
+
+  pub affine_span-intrinsic_closure :
+      (s : Set P) → affine_span 𝕜 {V = V} (intrinsic_closure 𝕜 V s) ≡ affine_span 𝕜 s
+  affine_span-intrinsic_closure s =
+      le_antisymm (affine_span-le.1 intrinsic_closure-subset-affine_span)
+        (affine_span_mono 𝕜 subset-intrinsic_closure)
+
+pub mod IsClosed where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+      ⦃atVP : AddTorsor V P⦄ where
+    pub intrinsic_closure :
+        {s : Set P} (hs : IsClosed ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s))
+        → Up.Intrinsic.intrinsic_closure 𝕜 V s ≡ s
+    unfolding Up.Intrinsic.intrinsic_closure ◌∈ᵖ◌
+    intrinsic_closure {s} hs = rw (IsClosed.closure-eq hs) (
+        Set.image-preimage-eq_of_subset
+          (le_trans (subset-affine_span 𝕜 s) (ge_of_eq Subtype.range-coe)))
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+    ⦃atVP : AddTorsor V P⦄ where
+  pub intrinsic_closure_idem :
+      (s : Set P) → intrinsic_closure 𝕜 V (intrinsic_closure 𝕜 V s) ≡ intrinsic_closure 𝕜 V s
+  unfolding intrinsic_closure
+  intrinsic_closure_idem s = (IsClosed.intrinsic_closure {𝕜 = 𝕜} {V = V} {P = P}) (
+      subst
+        (λ A. IsClosed (
+          (λ (a : ↥ A). a.0)
+          ⁻¹' ((λ (a : ↥ affine_span 𝕜 {V = V} s). a.0) '' closure ((λ a. a.0) ⁻¹' s))))
+        (sym ((affine_span-intrinsic_closure {𝕜 = 𝕜} {V = V} {P = P}) s))
+        (subst IsClosed (sym (Set.preimage-image-eq _ Subtype.coe-Injective)) IsClosed.closure))
+
+  pub intrinsic_closure-eq-closure-inter-affine_span :
+      (s : Set P) → intrinsic_closure 𝕜 V s ≡ closure s ∩ ⟦ affine_span 𝕜 {V = V} s ⟧
+  unfolding intrinsic_closure ◌∈ᵖ◌
+  intrinsic_closure-eq-closure-inter-affine_span s =
+      let f = λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0 in
+      let h0 : intrinsic_closure 𝕜 V s ≡ f '' closure (f ⁻¹' s) = refl in
+      rw (h0, IsInducing.closure-eq-preimage-closure-image IsInducing.subtype_val (f ⁻¹' s),
+        Set.image-preimage-eq-inter-range,
+        Set.image-preimage-eq_of_subset (rw Subtype.range-coe (subset-affine_span 𝕜 s)),
+        Subtype.range-coe)
+
+pub mod IsClosed where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
+      ⦃atVP : AddTorsor V P⦄ where
+    pub intrinsic_frontier : {s : Set P} (hs : IsClosed ⟦ affine_span 𝕜 {V = V} s ⟧)
+        → IsClosed (Up.Intrinsic.intrinsic_frontier 𝕜 V s)
+    unfolding Up.Intrinsic.intrinsic_frontier ◌∈ᵖ◌
+    intrinsic_frontier hs =
+        IsClosedMap.unfold
+          (IsClosedEmbedding.is_closed_map (IsClosed.IsClosedEmbedding-subtype_val hs)) _
+          IsClosed.frontier
+
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+    ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃r𝕜 : Ring 𝕜⦄
+    ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
+    ⦃gW : AddCommGroup W⦄ ⦃mod𝕜W : Module 𝕜 W⦄ ⦃tQ : TopologicalSpace Q⦄
+    ⦃atWQ : AddTorsor W Q⦄ where
+  pub intrinsic_interior-prod-eq : (s : Set P) (t : Set Q)
+      → intrinsic_interior 𝕜 (V × W) (s ×ˢ t) ≡ intrinsic_interior 𝕜 V s ×ˢ intrinsic_interior 𝕜 W t
+  unfolding AffineSubspace.prod DFunLike.coe Equiv.Set.prod Equiv.refl Equiv.subtype_equiv
+      Equiv.subtype_equiv_prop Equiv.subtype_prod-Equiv-Prod Equiv.trans Homeomorph.Set.prod
+      Homeomorph.set_congr Homeomorph.symm Homeomorph.trans Set.equiv_of_eq SetLike.coe
+      intrinsic_interior
+  intrinsic_interior-prod-eq s t =
+      let A = affine_span 𝕜 {V = V} s in
+      let B = affine_span 𝕜 {V = W} t in
+      let e =
+        Homeomorph.trans
+          (Homeomorph.set_congr (in_eq
+              (ap (λ (X : AffineSubspace 𝕜 (V × W) (P × Q)). ⟦ X ⟧) (affine_span-prod-eq s t))))
+          (Homeomorph.Set.prod ⟦ A ⟧ ⟦ B ⟧) in
+      let f = λ (a : ↥ A). a.0 in
+      let g = λ (a : ↥ B). a.0 in
+      let S = interior (f ⁻¹' s) in
+      let T = interior (g ⁻¹' t) in
+      let h = λ (a : ↥ (affine_span 𝕜 {V = V × W} (s ×ˢ t))). a.0 in
+      ap (λ X. h '' X) (sym (Homeomorph.preimage-interior e ((f ⁻¹' s) ×ˢ (g ⁻¹' t))))
+      ∙ ap (λ X. h '' (⟦ e ⟧ ⁻¹' X)) (interior-prod-eq (f ⁻¹' s) (g ⁻¹' t))
+      ∙ coe 0 1 (i. h '' Homeomorph.image_symm e i (S ×ˢ T) ≡ (f '' S) ×ˢ (g '' T)) (
+          sym (Set.image-comp h ⟦ Homeomorph.symm e ⟧ (S ×ˢ T))
+          ∙ Set.image_congr (λ a _. refl)
+          ∙ sym Set.prod-image-image-eq)
+
+  -- If `f` agrees with a homeomorphism between the affine spans of `s` and `f '' s`, then pulling
+  -- `f '' s` back to the affine span of `s` recovers `s` itself.
+  preimage-image-eq_of_IsHomeomorph-affine_span :
+      {f : P → Q} {s : Set P} (e : ↥ (affine_span 𝕜 {V = V} s) → ↥ (affine_span 𝕜 {V = W} (f '' s)))
+      (he_homeo : IsHomeomorph e) (he : (x : ↥ (affine_span 𝕜 {V = V} s)) → (e x).0 ≡ f x.0)
+      → f ∘ (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' (f '' s) ≡ (λ a. a.0) ⁻¹' s
+  unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  preimage-image-eq_of_IsHomeomorph-affine_span {f} {s} e he_homeo he = Set.ext λ x.
+      (λ x'. obtain {P = λ w. w ∈ s × f w ≡ f x.0} (dec x') λ w (hy, hfy).
+          let m = Set.Subset.unfold (subset-affine_span 𝕜 s) w hy in
+          let a : x.0 ≡ w = exists_eq-Subtype-mk_iff.0 (
+            ∣ (m,
+              Injective.unfold (IsHomeomorph.injective he_homeo) x (w, m)
+                (Subtype.ext (rw (he x, he (w, m)) (sym hfy)))) ∣₁) in
+          dec (rw a hy),
+        λ hx. dec (in_ex x.0 (in_and hx in_refl)))
+
+  mod _ {f : P → Q} {s : Set P}
+      (e : Nonempty (↥ s) → ↥ (affine_span 𝕜 {V = V} s) → ↥ (affine_span 𝕜 {V = W} (f '' s)))
+      (he_homeo : (i : Nonempty (↥ s)) → IsHomeomorph (e i))
+      (he : (i : Nonempty (↥ s)) (x : ↥ (affine_span 𝕜 {V = V} s)) → (e i x).0 ≡ f x.0) where
+    -- Naturality of intrinsic interior under a map whose induced map on affine spans is a
+    -- homeomorphism. It is introduced here to share the proof of the affine equivalence and affine
+    -- isometry versions below.
+    intrinsic_interior-image_of_IsHomeomorph-affine_span :
+        intrinsic_interior 𝕜 W (f '' s) ≡ f '' intrinsic_interior 𝕜 V s
+    unfolding Set Set.image
+    intrinsic_interior-image_of_IsHomeomorph-affine_span =
+        or_elim (Set.eq-empty-or-Nonempty s)
+          (λ h. rw (h, Set.image-empty, intrinsic_interior-empty, intrinsic_interior-empty,
+            Set.image-empty))
+          λ hs.
+            let i = Set.Nonempty.to_subtype hs in
+            unfold intrinsic_interior in
+            rw (← image-interior-preimage-comp (e i) (he_homeo i)) (
+              simp (he i) (
+                rw (← preimage-image-eq_of_IsHomeomorph-affine_span (e i) (he_homeo i) (he i),
+                  ← Set.image-comp f λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0)))
+
+    -- Naturality of intrinsic frontier under a map whose induced map on affine spans is a
+    -- homeomorphism. It is introduced here to share the proof of the affine equivalence and affine
+    -- isometry versions below.
+    intrinsic_frontier-image_of_IsHomeomorph-affine_span :
+        intrinsic_frontier 𝕜 W (f '' s) ≡ f '' intrinsic_frontier 𝕜 V s
+    unfolding Set Set.image
+    intrinsic_frontier-image_of_IsHomeomorph-affine_span =
+        or_elim (Set.eq-empty-or-Nonempty s)
+          (λ h. rw (h, Set.image-empty, intrinsic_frontier-empty, intrinsic_frontier-empty,
+            Set.image-empty))
+          λ hs.
+            let i = Set.Nonempty.to_subtype hs in
+            unfold intrinsic_frontier in
+            rw (← image-frontier-preimage-comp (e i) (he_homeo i)) (
+              simp (he i) (
+                rw (← preimage-image-eq_of_IsHomeomorph-affine_span (e i) (he_homeo i) (he i),
+                  ← Set.image-comp f λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0)))
+
+    -- Naturality of intrinsic closure under a map whose induced map on affine spans is a
+    -- homeomorphism. It is introduced here to share the proof of the affine equivalence and affine
+    -- isometry versions below.
+    intrinsic_closure-image_of_IsHomeomorph-affine_span :
+        intrinsic_closure 𝕜 W (f '' s) ≡ f '' intrinsic_closure 𝕜 V s
+    unfolding Set Set.image
+    intrinsic_closure-image_of_IsHomeomorph-affine_span =
+        or_elim (Set.eq-empty-or-Nonempty s)
+          (λ h.
+            rw (h, Set.image-empty, intrinsic_closure-empty, intrinsic_closure-empty,
+              Set.image-empty))
+          λ hs.
+            let i = Set.Nonempty.to_subtype hs in
+            unfold intrinsic_closure in
+            rw (← image-closure-preimage-comp (e i) (he_homeo i)) (
+              simp (he i) (
+                rw (← preimage-image-eq_of_IsHomeomorph-affine_span (e i) (he_homeo i) (he i),
+                  ← Set.image-comp f λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0)))
+
+pub mod ContinuousAffineEquiv where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+      ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃r𝕜 : Ring 𝕜⦄
+      ⦃gV : AddCommGroup V⦄ ⦃gW : AddCommGroup W⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃mod𝕜W : Module 𝕜 W⦄
+      ⦃tP : TopologicalSpace P⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃atWQ : AddTorsor W Q⦄ (φ : P ≃ᴬ⟨ 𝕜 ， V ， W ⟩ Q) (s : Set P) where
+    pub intrinsic_interior-image :
+        intrinsic_interior 𝕜 W (⟦ φ ⟧ᴬᵉ '' s) ≡ ⟦ φ ⟧ᴬᵉ '' intrinsic_interior 𝕜 V s
+    unfolding AffineEquiv.affine_subspace_map AffineEquiv.of_bijective AffineEquiv.of_eq
+        AffineEquiv.to_affine_map AffineEquiv.trans AffineMap.restrict AffineSubspace.of_eq
+        affine_subspace_map to_homeomorph trans Equiv.of_bijective Equiv.trans
+    intrinsic_interior-image =
+        intrinsic_interior-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
+          (λ i. Homeomorph.is_homeomorph (e i)) λ _ _. refl
+      where
+        e : (i : Nonempty (↥ s))
+            → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᴬᵉ '' s)
+        e i =
+            to_homeomorph ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄ (
+              trans ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
+                ⦃gV₃ = _⦄ ⦃modkV₃ = _⦄ ⦃atV₃P₃ = _⦄
+                (affine_subspace_map φ (affine_span 𝕜 s) ⦃nePs = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄)
+                (AffineSubspace.of_eq
+                  ⦃nePs = AffineSubspace.nonempty_map ⦃neP₁E = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄⦄
+                  ⦃nePt = Subtype.nonempty 𝕜
+                    ⦃nes = Set.Elem.nonempty_image (DFunLike.coe φ) s ⦃nes = i⦄⦄⦄
+                  (in_eq
+                    (AffineSubspace.map-span (AffineEquiv.to_affine_map φ.to_affine_equiv) s))))
+
+    pub intrinsic_frontier-image :
+        intrinsic_frontier 𝕜 W (⟦ φ ⟧ᴬᵉ '' s) ≡ ⟦ φ ⟧ᴬᵉ '' intrinsic_frontier 𝕜 V s
+    unfolding AffineEquiv.affine_subspace_map AffineEquiv.of_bijective AffineEquiv.of_eq
+        AffineEquiv.to_affine_map AffineEquiv.trans AffineMap.restrict AffineSubspace.of_eq
+        affine_subspace_map to_homeomorph trans Equiv.of_bijective Equiv.trans
+    intrinsic_frontier-image =
+        intrinsic_frontier-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
+          (λ i. Homeomorph.is_homeomorph (e i)) λ _ _. refl
+      where
+        e : (i : Nonempty (↥ s))
+            → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᴬᵉ '' s)
+        e i =
+            to_homeomorph ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄ (
+              trans ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
+                ⦃gV₃ = _⦄ ⦃modkV₃ = _⦄ ⦃atV₃P₃ = _⦄
+                (affine_subspace_map φ (affine_span 𝕜 s) ⦃nePs = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄)
+                (AffineSubspace.of_eq
+                  ⦃nePs = AffineSubspace.nonempty_map ⦃neP₁E = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄⦄
+                  ⦃nePt = Subtype.nonempty 𝕜
+                    ⦃nes = Set.Elem.nonempty_image (DFunLike.coe φ) s ⦃nes = i⦄⦄⦄
+                  (in_eq
+                    (AffineSubspace.map-span (AffineEquiv.to_affine_map φ.to_affine_equiv) s))))
+
+    pub intrinsic_closure-image :
+        intrinsic_closure 𝕜 W (⟦ φ ⟧ᴬᵉ '' s) ≡ ⟦ φ ⟧ᴬᵉ '' intrinsic_closure 𝕜 V s
+    unfolding AffineEquiv.affine_subspace_map AffineEquiv.of_bijective AffineEquiv.of_eq
+        AffineEquiv.to_affine_map AffineEquiv.trans AffineMap.restrict AffineSubspace.of_eq
+        affine_subspace_map to_homeomorph trans Equiv.of_bijective Equiv.trans
+    intrinsic_closure-image =
+        intrinsic_closure-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
+          (λ i. Homeomorph.is_homeomorph (e i)) λ _ _. refl
+      where
+        e : (i : Nonempty (↥ s))
+            → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᴬᵉ '' s)
+        e i =
+            to_homeomorph ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄ (
+              trans ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
+                ⦃gV₃ = _⦄ ⦃modkV₃ = _⦄ ⦃atV₃P₃ = _⦄
+                (affine_subspace_map φ (affine_span 𝕜 s) ⦃nePs = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄)
+                (AffineSubspace.of_eq
+                  ⦃nePs = AffineSubspace.nonempty_map ⦃neP₁E = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄⦄
+                  ⦃nePt = Subtype.nonempty 𝕜
+                    ⦃nes = Set.Elem.nonempty_image (DFunLike.coe φ) s ⦃nes = i⦄⦄⦄
+                  (in_eq
+                    (AffineSubspace.map-span (AffineEquiv.to_affine_map φ.to_affine_equiv) s))))
+
+pub mod AffineIsometry where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+      ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gV : SeminormedAddCommGroup V⦄ ⦃gW : SeminormedAddCommGroup W⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄
+      ⦃n𝕜W : NormedSpace 𝕜 W⦄ ⦃metP : MetricSpace P⦄ ⦃metQ : PseudoMetricSpace Q⦄
+      ⦃natVP : NormedAddTorsor V P⦄ ⦃natWQ : NormedAddTorsor W Q⦄ (φ : P →ᵃⁱ⟨ 𝕜 ， V ， W ⟩ Q)
+      (s : Set P) where
+    pub intrinsic_interior-image :
+        intrinsic_interior 𝕜 W (⟦ φ ⟧ᵃⁱ '' s) ≡ ⟦ φ ⟧ᵃⁱ '' intrinsic_interior 𝕜 V s
+    intrinsic_interior-image =
+        let f = ⟦ φ ⟧ᵃⁱ in
+        let e : Nonempty (↥ s) → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ (affine_span 𝕜 {V = W} (f '' s)) =
+          λ i.
+            let hspan =
+              AffineSubspace.map-span φ.to_affine_map s
+              ∙ ap (λ g. affine_span 𝕜 (g '' s)) (coe-to_affine_map φ) in
+            let hne : Nonempty (↥ (affine_span 𝕜 {V = W} (f '' s))) =
+              nonempty_elim i
+                λ x. Nonempty.intro (f x.0, mem-affine_span 𝕜 (Set.mem-image_of_mem f x.1)) in
+            ContinuousAffineEquiv.to_homeomorph ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ (
+              ContinuousAffineEquiv.trans ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ ⦃atV₃P₃ = _⦄
+                (AffineIsometryEquiv.to_continuous_affine_equiv ⦃natVP = _⦄ ⦃natV₂P₂ = _⦄ (
+                  AffineSubspace.isometry_equiv_map φ (affine_span 𝕜 s)
+                    ⦃neP₁'E = nonempty_elim i λ x. Nonempty.intro (x.0, mem-affine_span 𝕜 x.1)⦄))
+                (AffineSubspace.of_eq ⦃nePs = subst (λ t. Nonempty (↥ t)) (sym hspan) hne⦄
+                  ⦃nePt = hne⦄ (in_eq hspan))) in
+        intrinsic_interior-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
+          (λ i. Homeomorph.is_homeomorph (e i))
+          λ _ _.
+            unfold AffineEquiv.of_eq AffineEquiv.trans
+              AffineIsometryEquiv.to_continuous_affine_equiv AffineSubspace.equiv_map_of_injective
+              AffineSubspace.isometry_equiv_map AffineSubspace.of_eq
+              ContinuousAffineEquiv.to_homeomorph ContinuousAffineEquiv.trans DFunLike.coe
+              Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl Equiv.subtype_equiv
+              Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq in
+            refl
+
+    pub intrinsic_frontier-image :
+        intrinsic_frontier 𝕜 W (⟦ φ ⟧ᵃⁱ '' s) ≡ ⟦ φ ⟧ᵃⁱ '' intrinsic_frontier 𝕜 V s
+    intrinsic_frontier-image =
+        let f = ⟦ φ ⟧ᵃⁱ in
+        let e : Nonempty (↥ s) → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ (affine_span 𝕜 {V = W} (f '' s)) =
+          λ i.
+            let hspan =
+              AffineSubspace.map-span φ.to_affine_map s
+              ∙ ap (λ g. affine_span 𝕜 (g '' s)) (coe-to_affine_map φ) in
+            let hne : Nonempty (↥ (affine_span 𝕜 {V = W} (f '' s))) =
+              nonempty_elim i
+                λ x. Nonempty.intro (f x.0, mem-affine_span 𝕜 (Set.mem-image_of_mem f x.1)) in
+            let hs = nonempty_elim i λ x. Nonempty.intro (x.0, mem-affine_span 𝕜 x.1) in
+            ContinuousAffineEquiv.to_homeomorph ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ (
+              ContinuousAffineEquiv.trans ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ ⦃atV₃P₃ = _⦄
+                (AffineIsometryEquiv.to_continuous_affine_equiv ⦃natVP = _⦄ ⦃natV₂P₂ = _⦄
+                  (AffineSubspace.isometry_equiv_map φ (affine_span 𝕜 s) ⦃neP₁'E = hs⦄))
+                (AffineSubspace.of_eq ⦃nePs = subst (λ t. Nonempty (↥ t)) (sym hspan) hne⦄
+                  ⦃nePt = hne⦄ (in_eq hspan))) in
+        intrinsic_frontier-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
+          (λ i. Homeomorph.is_homeomorph (e i))
+          λ _ _.
+            unfold AffineEquiv.of_eq AffineEquiv.trans
+              AffineIsometryEquiv.to_continuous_affine_equiv AffineSubspace.equiv_map_of_injective
+              AffineSubspace.isometry_equiv_map AffineSubspace.of_eq
+              ContinuousAffineEquiv.to_homeomorph ContinuousAffineEquiv.trans DFunLike.coe
+              Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl Equiv.subtype_equiv
+              Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq in
+            refl
+
+    pub intrinsic_closure-image :
+        intrinsic_closure 𝕜 W (⟦ φ ⟧ᵃⁱ '' s) ≡ ⟦ φ ⟧ᵃⁱ '' intrinsic_closure 𝕜 V s
+    intrinsic_closure-image =
+        intrinsic_closure-image_of_IsHomeomorph-affine_span (λ i. ⟦ H i ⟧)
+          (λ i. Homeomorph.is_homeomorph (H i))
+          λ i x.
+            unfold AffineEquiv.of_eq AffineEquiv.trans
+              AffineIsometryEquiv.to_continuous_affine_equiv AffineSubspace.equiv_map_of_injective
+              AffineSubspace.isometry_equiv_map AffineSubspace.of_eq
+              ContinuousAffineEquiv.to_homeomorph ContinuousAffineEquiv.trans DFunLike.coe
+              Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl Equiv.subtype_equiv
+              Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq in
+            refl
+      where
+        nA : Nonempty (↥ s) → Nonempty (↥ affine_span 𝕜 {V = V} s)
+        nA i = nonempty_elim i λ x. Nonempty.intro (x.0, mem-affine_span 𝕜 x.1)
+
+        nC : Nonempty (↥ s) → Nonempty (↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᵃⁱ '' s))
+        nC i =
+            nonempty_elim i λ x.
+              Nonempty.intro (⟦ φ ⟧ᵃⁱ x.0, mem-affine_span 𝕜 (Set.mem-image_of_mem ⟦ φ ⟧ᵃⁱ x.1))
+
+        H : Nonempty (↥ s) → ↥ affine_span 𝕜 {V = V} s ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᵃⁱ '' s)
+        H i =
+            let a = nA i in
+            let nM = AffineSubspace.nonempty_map ⦃neP₁E = a⦄ in
+            let tA = AffineSubspace.to_normed_add_torsor (affine_span 𝕜 {V = V} s) ⦃nePs = a⦄ in
+            let tM =
+              AffineSubspace.to_normed_add_torsor
+                (AffineSubspace.map φ.to_affine_map (affine_span 𝕜 {V = V} s)) ⦃nePs = nM⦄ in
+            let tC =
+              AffineSubspace.to_normed_add_torsor (affine_span 𝕜 {V = W} (⟦ φ ⟧ᵃⁱ '' s))
+                ⦃nePs = nC i⦄ in
+            ContinuousAffineEquiv.to_homeomorph ⦃atV₁P₁ = tA.to_add_torsor⦄
+              ⦃atV₂P₂ = tC.to_add_torsor⦄
+              (ContinuousAffineEquiv.trans ⦃atV₁P₁ = tA.to_add_torsor⦄ ⦃atV₂P₂ = tM.to_add_torsor⦄
+                ⦃atV₃P₃ = tC.to_add_torsor⦄
+                (AffineIsometryEquiv.to_continuous_affine_equiv ⦃natVP = tA⦄ ⦃natV₂P₂ = tM⦄
+                  (AffineSubspace.isometry_equiv_map φ (affine_span 𝕜 s) ⦃neP₁'E = a⦄))
+                (AffineSubspace.of_eq ⦃nePs = nM⦄ ⦃nePt = nC i⦄ (
+                  in_eq (
+                    AffineSubspace.map-span φ.to_affine_map s
+                    ∙ ap (λ g. affine_span 𝕜 (g '' s)) (coe-to_affine_map φ)))))
+
+pub mod AffineEquiv where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+      ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃gV : NormedAddCommGroup V⦄
+      ⦃n𝕜V : NormedSpace 𝕜 V⦄ ⦃fd𝕜V : FiniteDimensional 𝕜 V⦄ ⦃gW : NormedAddCommGroup W⦄
+      ⦃n𝕜W : NormedSpace 𝕜 W⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
+      ⦃metQ : MetricSpace Q⦄ ⦃natWQ : NormedAddTorsor W Q⦄ (φ : P ≃ᵃ⟨ 𝕜 ， V ， W ⟩ Q)
+      (s : Set P) where
+    pub intrinsic_interior-image :
+        intrinsic_interior 𝕜 W (⟦ φ ⟧ᵃᵉ '' s) ≡ ⟦ φ ⟧ᵃᵉ '' intrinsic_interior 𝕜 V s
+    unfolding to_continuous_affine_equiv DFunLike.coe
+    intrinsic_interior-image =
+        ContinuousAffineEquiv.intrinsic_interior-image
+          (⟦ to_continuous_affine_equiv {𝕜 = 𝕜} {E = V} {F = W} {PE = P} {PF = Q} ⟧ φ) s
+
+    pub intrinsic_frontier-image :
+        intrinsic_frontier 𝕜 W (⟦ φ ⟧ᵃᵉ '' s) ≡ ⟦ φ ⟧ᵃᵉ '' intrinsic_frontier 𝕜 V s
+    unfolding to_continuous_affine_equiv DFunLike.coe
+    intrinsic_frontier-image =
+        ContinuousAffineEquiv.intrinsic_frontier-image
+          (⟦ to_continuous_affine_equiv {𝕜 = 𝕜} {E = V} {F = W} {PE = P} {PF = Q} ⟧ φ) s
+
+    pub intrinsic_closure-image :
+        intrinsic_closure 𝕜 W (⟦ φ ⟧ᵃᵉ '' s) ≡ ⟦ φ ⟧ᵃᵉ '' intrinsic_closure 𝕜 V s
+    unfolding to_continuous_affine_equiv DFunLike.coe
+    intrinsic_closure-image =
+        ContinuousAffineEquiv.intrinsic_closure-image
+          (⟦ to_continuous_affine_equiv {𝕜 = 𝕜} {E = V} {F = W} {PE = P} {PF = Q} ⟧ φ) s
+
+pub intrinsic_closure-eq-closure {ℓ κ μ} :
+    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃gV : NormedAddCommGroup V⦄
+    ⦃n𝕜V : NormedSpace 𝕜 V⦄ ⦃fd𝕜V : FiniteDimensional 𝕜 V⦄ ⦃metP : MetricSpace P⦄
+    ⦃natVP : NormedAddTorsor V P⦄ (s : Set P)
+    → intrinsic_closure 𝕜 V s ≡ closure s
+unfolding IsOpenᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+intrinsic_closure-eq-closure 𝕜 {V} s = Set.ext λ x.
+    (λ a. obtain (mem-intrinsic_closure.0 a) λ y (hy, r). mem-closure_iff.1 λ t ht hx.
+        obtain
+          (Set.Nonempty-unfold (
+            mem-closure_iff.0 hy ((λ a. a.0) ⁻¹' t) (Continuous.induced_dom.is_open_preimage' t ht)
+              (dec (rw (← r) at hx))))
+          λ z hz. Set.Nonempty.fold (∣ (z.0, dec hz) ∣₁),
+      λ h.
+        let H = mem-closure_iff.0 h in
+        let q : El (x ∈ᵖ affine_span 𝕜 {V = V} s) = suppose_not λ hc.
+          obtain
+            (Set.Nonempty-unfold (
+              H (⟦ affine_span 𝕜 {V = V} s ⟧ ᶜ)
+                (AffineSubspace.IsClosed-of_FiniteDimensional (affine_span 𝕜 s)).is_open_compl'
+                (dec (in_not hc))))
+            λ z hz.
+              out_false ((hz ⬝₀) ⬝ Set.Subset.unfold (subset-affine_span 𝕜 s) z (dec (hz ⬝₁))) in
+        mem-intrinsic_closure.1 (
+          ∣ ((x, q),
+            (mem-closure_iff.1 λ o ho hxo.
+              obtain {P = λ t. IsOpen t × (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' t ≡ o}
+                (dec ho)
+                λ t (ht, r). rw (← r) (
+                  obtain (Set.Nonempty-unfold (H t ht (dec (rw (← r) at hxo)))) λ y hy.
+                    Set.Nonempty.fold (
+                      ∣ ((y, Set.Subset.unfold (subset-affine_span 𝕜 s) y (dec (hy ⬝₁))),
+                        dec hy) ∣₁)),
+            refl)) ∣₁))
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ where
+  mod _ {μ} {P : Type μ} ⦃cP : Coded P⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
+      ⦃gV : NormedAddCommGroup V⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ ⦃fd𝕜V : FiniteDimensional 𝕜 V⦄
+      ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (s : Set P) where
+    pub closure-sdiff-intrinsic_interior :
+        closure s ∖ intrinsic_interior 𝕜 V s ≡ intrinsic_frontier 𝕜 V s
+    closure-sdiff-intrinsic_interior =
+        rw (← intrinsic_closure-eq-closure 𝕜 {V = V} s)
+          (intrinsic_closure-sdiff-intrinsic_interior s)
+
+    pub closure-sdiff-intrinsic_frontier :
+        closure s ∖ intrinsic_frontier 𝕜 V s ≡ intrinsic_interior 𝕜 V s
+    closure-sdiff-intrinsic_frontier =
+        rw (← intrinsic_closure-eq-closure 𝕜 {V = V} s)
+          (intrinsic_closure-sdiff-intrinsic_frontier s)
+
+pub mod Convex where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ where
+    pub intrinsic_closure :
+        ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄
+        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+        ⦃ccsm𝕜V : ContinuousConstSMul 𝕜 V⦄ {s : Set V} (hs : Convex 𝕜 s)
+        → Convex 𝕜 (Up.Intrinsic.intrinsic_closure 𝕜 V s)
+    intrinsic_closure {s} hs =
+        rw (intrinsic_closure-eq-closure-inter-affine_span s)
+          (Convex.inter (Convex.closure hs) (AffineSubspace.convex (affine_span 𝕜 s)))
+
+  -- If `x ∈ intrinsic_interior 𝕜 E C` and `y ∈ intrinsic_closure 𝕜 E C`, then the open segment from
+  -- `x` to `y` stays in `intrinsic_interior 𝕜 E C`. This is the intrinsic version of
+  -- `Convex.open_segment-interior-closure-subset-interior`.
+  pub open_segment-intrinsic_interior-intrinsic_closure-subset-intrinsic_interior {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄ {C : Set E}
+      (hC : Convex 𝕜 C) {x y : E} (hx : x ∈ intrinsic_interior 𝕜 E C)
+      (hy : y ∈ Up.Intrinsic.intrinsic_closure 𝕜 E C)
+      → open_segment 𝕜 x y ⊆ intrinsic_interior 𝕜 E C
+  open_segment-intrinsic_interior-intrinsic_closure-subset-intrinsic_interior {𝕜} {E} {C} hC hx hy =
+      obtain (mem-intrinsic_interior.0 hx) λ xA h1. obtain (mem-intrinsic_closure.0 hy) λ yA h2.
+        let S = affine_span 𝕜 {V = E} C in
+        let D = ↥ AffineSubspace.direction S in
+        let I = intrinsic_interior 𝕜 E C in
+        let instance ne = Nonempty.intro xA in
+        let instance T = AffineSubspace.to_add_torsor S in
+        let h = Homeomorph.vadd_const {V = D} ⦃atVP = T⦄ xA in
+        let A = AffineMap.comp ⦃atV2P2 = T⦄ (AffineSubspace.subtype S) (
+          AffineEquiv.to_affine_map ⦃atV₂P₂ = T⦄
+            (AffineEquiv.vadd_const 𝕜 {V₁ = D} ⦃atV₁P₁ = T⦄ xA)) in
+        let v : D = ◌-ᵥ⟨◌⟩◌ yA D ⦃vsGP = T.to_vsub⦄ xA in
+        let hA : (w : D) → ⟦ A ⟧ᵃ w ≡ (⟦ h ⟧ w).0 = λ w.
+          unfold AffineEquiv.to_affine_map AffineEquiv.vadd_const AffineMap.comp
+            AffineSubspace.subtype DFunLike.coe Homeomorph.vadd_const in
+          refl in
+        let pre : ⟦ A ⟧ᵃ ⁻¹' C ≡ ⟦ h ⟧ ⁻¹' ((λ (a : ↥ S). a.0) ⁻¹' C) =
+          unfold Set ◌∈ᵖ◌ in rw (fun_ext hA) refl in
+        let e0 : ⟦ h ⟧ 𝟘 ≡ xA =
+          Homeomorph.vadd_const_apply ⦃atVP = T⦄ xA 𝟘 ∙ zero-vadd D ⦃actMα = T.to_add_action⦄ xA in
+        let ev : ⟦ h ⟧ v ≡ yA =
+          Homeomorph.vadd_const_apply ⦃atVP = T⦄ xA v ∙ vsub-vadd ⦃T = T⦄ yA xA in
+        let img : ⟦ A ⟧ᵃ '' interior (⟦ A ⟧ᵃ ⁻¹' C) ≡ I =
+          unfold intrinsic_interior in
+          rw (fun_ext hA) (
+            image-interior-preimage-comp ⟦ h ⟧ (Homeomorph.is_homeomorph h) (λ (a : ↥ S). a.0) C) in
+        rw (← h1.1, ← h2.1)
+          (subst (λ q. open_segment 𝕜 xA.0 q ⊆ I) (hA v ∙ ap (λ a. a.0) ev)
+            (subst (λ p. open_segment 𝕜 p (⟦ A ⟧ᵃ v) ⊆ I) (hA 𝟘 ∙ ap (λ a. a.0) e0)
+              (subst (λ s. open_segment 𝕜 (⟦ A ⟧ᵃ 𝟘) (⟦ A ⟧ᵃ v) ⊆ s) img
+                (open_segment-image-interior-closure-preimage-subset {A = A} hC
+                  (rw (pre, ← Homeomorph.preimage-interior h)
+                    (Set.mem-preimage.1 (rw (← e0) at h1.0)))
+                  (rw (pre, ← Homeomorph.preimage-closure h)
+                    (Set.mem-preimage.1 (rw (← ev) at h2.0)))))))
+
+pub mod Set where
+  Intrinsic-aux {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ (φ : α ≃ₜ β) (s : Set β)
+      → Nonempty (interior s) ↔ Nonempty (interior (⟦ φ ⟧ ⁻¹' s))
+  Intrinsic-aux φ s =
+      rw (← fun_ext⁻ (Homeomorph.image_symm φ) s, ← Homeomorph.image-interior (Homeomorph.symm φ) s)
+        (Iff.symm image-Nonempty)
+
+  pub mod Nonempty where
+    -- The intrinsic interior of a nonempty convex set is nonempty.
+    pub intrinsic_interior {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
+        ⦃fdV : FiniteDimensional ℝ V⦄ {s : Set V} (hscv : Convex ℝ s) (hsne : Nonempty s)
+        → Nonempty (Up.Intrinsic.intrinsic_interior ℝ V s)
+    unfolding AffineEquiv.to_affine_map AffineIsometryEquiv.to_homeomorph
+        AffineIsometryEquiv.to_isometry_equiv AffineMap.comp AffineSubspace.subtype DFunLike.coe
+        IsometryEquiv.to_homeomorph Set Nonemptyᵖ Up.Intrinsic.intrinsic_interior ◌∈ᵖ◌ ◌≤ᵖ◌
+    intrinsic_interior {V} {s} hscv hsne =
+        let n = Subtype.nonempty ℝ {V = V} {s = s} ⦃nes = Nonempty.coe-sort {s = s} hsne⦄ in
+        let t = AffineSubspace.to_normed_add_torsor {R = ℝ} (affine_span ℝ {V = V} s) ⦃nePs = n⦄ in
+        obtain (out_ex hsne) λ p hp.
+          let e = AffineIsometryEquiv.symm ⦃natVP = _⦄ ⦃n𝕜V₂ = Submodule.normed_space {𝕜 = ℝ} _⦄ (
+            AffineIsometryEquiv.const_vsub ℝ ⦃natVP = t⦄
+              (p, Subset.unfold (subset-affine_span ℝ {V = V} s) p hp)) in
+          image-Nonempty.1 (
+            (Set.Intrinsic-aux (AffineIsometryEquiv.to_homeomorph ⦃natV₂P₂ = t⦄ e) _).1 (
+              (Convex.interior-Nonempty_iff_affine_span-eq-top (
+                  Convex.affine-preimage
+                    (AffineMap.comp ⦃atV2P2 = _⦄
+                      (AffineSubspace.subtype (affine_span ℝ s) ⦃nePs = n⦄)
+                      (AffineEquiv.to_affine_map ⦃atV₂P₂ = _⦄ e.to_affine_equiv))
+                    hscv)).1
+                (rw (← AffineSubspace.comap-span ⦃atV₂P₂ = _⦄ e.to_affine_equiv ((λ a. a.0) ⁻¹' s),
+                  affine_span-coe-preimage-eq-top,
+                  AffineSubspace.comap-top ⦃atV₂P₂ = t.to_add_torsor⦄
+                    {f = AffineEquiv.to_affine_map ⦃atV₂P₂ = _⦄ e.to_affine_equiv}))))
+
+pub intrinsic_interior-Nonempty {ℓ} :
+    {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
+    ⦃fdV : FiniteDimensional ℝ V⦄ {s : Set V} (hs : Convex ℝ s)
+    → Set.Nonempty (intrinsic_interior ℝ V s) ↔ Set.Nonempty s
+intrinsic_interior-Nonempty hs =
+    (λ h.
+        Set.Nonempty.iff_ne-empty.1
+          λ e. Set.Nonempty.iff_ne-empty.0 h (rw e intrinsic_interior-empty),
+      Set.Nonempty.intrinsic_interior hs)
+
+-- ── rulesets
+pub ruleset simps = (intrinsic_closure-sdiff-intrinsic_frontier, mem-intrinsic_closure,
+    intrinsic_closure-eq-closure, closure-sdiff-intrinsic_frontier, mem-intrinsic_frontier,
+    intrinsic_closure-empty, ContinuousAffineEquiv.intrinsic_closure-image,
+    intrinsic_frontier-empty, ContinuousAffineEquiv.intrinsic_frontier-image,
+    intrinsic_interior-empty, affine_span-intrinsic_closure, intrinsic_closure_idem,
+    intrinsic_closure-singleton, intrinsic_closure-sdiff-intrinsic_interior,
+    AffineIsometry.intrinsic_closure-image, intrinsic_interior-singleton,
+    AffineIsometry.intrinsic_frontier-image, intrinsic_frontier-singleton,
+    intrinsic_closure-Nonempty, mem-intrinsic_interior,
+    ContinuousAffineEquiv.intrinsic_interior-image, AffineEquiv.intrinsic_interior-image,
+    AffineIsometry.intrinsic_interior-image, AffineEquiv.intrinsic_frontier-image,
+    closure-sdiff-intrinsic_interior, intrinsic_interior-union-intrinsic_frontier,
+    AffineEquiv.intrinsic_closure-image, intrinsic_frontier-union-intrinsic_interior)

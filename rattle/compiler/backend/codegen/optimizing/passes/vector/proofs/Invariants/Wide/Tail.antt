@@ -2,20 +2,25 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tail {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod Widths {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.vector.crate.given {𝓁} as goal
+from Rattle.vector.specs.Sizes use WidthsSized
 from Rattle.vector.specs.View use len_of
-from Rattle.vector.specs.Wide use ReadsAt
-from std.Path use ◌≡◌
 
-abbrev pub wide-tail-works_in_place : goal.wide-tail-works_in_place-given {0}
-wide-tail-works_in_place = record {
+abbrev pub widths-impl-Widths-fill : goal.widths-impl-Widths-fill-given {0}
+widths-impl-Widths-fill = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (row-at ≤ now.row-end)
-          × (now.row-end ≡ len_of now.f.now now.t.now)
-          × ((u : ℕ) → u < row-at → ReadsAt now.f.now now.t.now now.p.now u);
+        λ row-at. (row-at ≤ now.row-end) × WidthsSized now.self.old;
+  loop-row-2 = λ now. (now.row ≤ len_of now.f.now now.t.now) × WidthsSized now.self.old;
+  loop-row-2-measure = λ now. now.row;
+}
+
+abbrev pub widths-impl-Widths-working : goal.widths-impl-Widths-working-given {0}
+widths-impl-Widths-working = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Unit;
 }

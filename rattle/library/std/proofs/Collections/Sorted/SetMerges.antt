@@ -1,183 +1,196 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A merge of two sets yields what its rule picks.
+-- One side of a merge of two sets.
 from RattleGenerated.Prelude use ThisTarget
-mod SetMerges {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool, equals_itself, flipped, less_of_at_most
-from Rattle.core.specs.Traits.Cmp use Equal, Greater, IsTotalOrder, Ordering
+mod Sides {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Traits.Cmp use IsTotalOrder, Less, Ordering
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Ordered.Map {𝓁} use lawful
-from Rattle.std.crate.proofs.Collections.Ordered.Places.Located {𝓁} use found_at
-from Rattle.std.crate.proofs.Collections.OrderedSets {𝓁} use
-    is_empty, is_found, keys_rise, picks_merged, picks_searched, subset_is_no_larger, turned
-from Rattle.std.specs.Collections.BTree use both_now, keys
-from Rattle.std.specs.Collections.OrderedSets use Picks, Rises, is_among, merged, picked
-from Rattle.std.specs.Collections.RawTree use IsValid
-from Rattle.std.specs.Collections.SetOperations use Rule, difference, rule
-from Rattle.std.specs.Collections.Sides use AreLess, AreSorted, Side, Sides, merging_of
-from native.List use length, lengths
-from std.Bool use cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use
+    drop_at, each_of_both, each_of_parts, is_nil
+from Rattle.std.crate.proofs.Collections.Ordered.Raw {𝓁} use all_within, none_within
+from Rattle.std.crate.proofs.Collections.Ordered.Walks.Pairing {𝓁} use zipped_keys
+from Rattle.std.crate.proofs.Collections.OrderedSets {𝓁} use keys_rise
+from Rattle.std.specs.Collections.BTree use Each, both_now, keys, seen
+from Rattle.std.specs.Collections.Nodes.Gaps use last
+from Rattle.std.specs.Collections.OrderedSets use Rises
+from Rattle.std.specs.Collections.RawTree use RawMap, within
+from Rattle.std.specs.Collections.Sides use AreLess, IsLessAt, Starts, keys_after, side
+from RattleOwnership.References use RefValue
+from native.List use drop, get_elem?, length, lengths, map-drop
+from std.List use List, [], append-nil, map-append, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-mod _ {K : Type 0} {cmp : K → K → Ordering} (order : IsTotalOrder cmp) where
-  begins : (it : Sides K)
-      → IsValid cmp it.left.set → IsValid cmp it.right.set
-      → it.left.keys ≡ keys it.left.set.entries
-      → it.right.keys ≡ cond it.is_searched [] (keys it.right.set.entries)
-      → (it.is_searched ≡ true → it.rule.right ≡ false)
-      → AreSorted cmp it × Picks cmp it.rule it.left.set.entries it.right.set.entries (picked cmp (merging_of it))
-  begins it one other left right unwanted =
-      let rises = subst (Rises cmp) (sym left) (keys_rise cmp _ one.ascends) in
-      by_bool it.is_searched
-        (λ is. (
-          ((one, rises), (other, rw (right, is) tt), λ _. rw (right, is) refl),
-          rw (left, is) (picks_searched order it.rule _ _ one.ascends other.ascends (unwanted is))))
-        λ is. (
-          ((one, rises), (other, rw (right, is) (keys_rise cmp _ other.ascends)), λ never.
-            absurd (cc only (is, never))),
-          rw (left, right, is) (picks_merged order it.rule _ _ one.ascends other.ascends))
+keys_of_both : {K V : Type 0} (front back : List (K × V)) → keys (front ++ back) ≡ keys front ++ keys back
+keys_of_both = map-append _
 
-  rest_rises : (passed rest : List K) → Rises cmp (passed ++ rest) → Rises cmp rest
-  rest_rises [] _ rises = rises
-  rest_rises (_ ∷ passed) rest rises = rest_rises passed rest rises.1
+none_after : {K V : Type 0} (set : RawMap K V) (gap : ℕ) → last ≤ gap → keys_after set gap ≡ []
+none_after set gap ended = ap keys (none_within set gap last ended)
 
-  -- A merge passes the unwanted keys of one side that are below the other's first.
-  mod _ (kept : Rule) (key : K) (left right : List K) where
-    skips_left : kept.left ≡ false → (passed : List K) → AreLess cmp key passed
-        → merged cmp kept (passed ++ left) (key ∷ right) ≡ merged cmp kept left (key ∷ right)
-    skips_left _ [] _ = refl
-    skips_left unwanted (_ ∷ passed) (less, others) = grind only (less, unwanted, skips_left unwanted passed others)
+none_left : {A : Type 0} (list : List A) (index : ℕ) → length list ≤ index → drop index list ≡ []
+none_left list index past = is_nil (drop index list) (grind only (past, lengths))
 
-    skips_right : kept.right ≡ false → (passed : List K) → AreLess cmp key passed
-        → merged cmp kept (key ∷ left) (passed ++ right) ≡ merged cmp kept (key ∷ left) right
-    skips_right _ [] _ = refl
-    skips_right unwanted (first ∷ passed) (less, others) =
-        let more : cmp key first ≡ Greater = flipped order less in
-        grind only (more, unwanted, skips_right unwanted passed others)
+pub collections-btree_map-runs-impl-Run-a-K-V-keys-returns :
+    needs.collections-btree_map-runs-impl-Run-a-K-V-keys-returns-goal
+collections-btree_map-runs-impl-Run-a-K-V-keys-returns _ it =
+    let own = it.fields_of-self in
+    grind (map-drop, zipped_keys own.keys.now own.values.now, none_left own.keys.now own.start,
+      none_left own.keys.now it.min.result)
 
-  skips_both : (old : Sides K) (left right : Side K) (one other : K)
-      → old.rule.both ≡ false → cmp one other ≡ Equal → AreSorted cmp old
-      → (old.left.set ≡ left.set) × (old.left.keys ≡ one ∷ left.keys)
-      → (old.right.set ≡ right.set) × (old.right.keys ≡ other ∷ right.keys)
-      → let new = record old { left = left; right = right } in
-        AreSorted cmp new × (picked cmp (merging_of new) ≡ picked cmp (merging_of old))
-  skips_both old _ _ _ _ unwanted tie (ours, theirs, unsearched) (our_set, our_keys) (their_set, their_keys) =
-      let merges : old.is_searched ≡ false = grind only (unsearched, their_keys) in
-      (((subst (IsValid cmp) our_set ours.0, (subst (Rises cmp) our_keys ours.1).1),
-          (subst (IsValid cmp) their_set theirs.0, (subst (Rises cmp) their_keys theirs.1).1),
-          λ never. absurd (cc only (merges, never))),
-        rw (merges, our_keys, their_keys) (grind only (unwanted, tie)))
+pub collections-btree_map-ranges-impl-RawMap-K-V-first_keys-returns :
+    needs.collections-btree_map-ranges-impl-RawMap-K-V-first_keys-returns-goal
+collections-btree_map-ranges-impl-RawMap-K-V-first_keys-returns _ it =
+    grind (keys_of_both, all_within it.args.self.now it.end_run-run.result.1.field-0)
 
-  not_below : (key : K) (list : List K) → AreLess cmp key list → is_among cmp key list ≡ false
-  not_below _ [] _ = refl
-  not_below key (first ∷ rest) (less, others) =
-      let more : cmp key first ≡ Greater = flipped order less in grind only (more, not_below key rest others)
+pub collections-btree_map-ranges-impl-RawMap-K-V-refilled-loop-run-preserved :
+    needs.collections-btree_map-ranges-impl-RawMap-K-V-refilled-loop-run-preserved-goal
+collections-btree_map-ranges-impl-RawMap-K-V-refilled-loop-run-preserved _ it =
+    grind (is_nil it.loop-run.run)
 
-pub collections-btree_set-merge-impl-Merge-a-K-new-returns-clause-picks :
-    needs.collections-btree_set-merge-impl-Merge-a-K-new-returns-clause-picks-goal
-collections-btree_set-merge-impl-Merge-a-K-new-returns-clause-picks g it cmp order left right =
-    let kept = rule it.args.kept.left it.args.kept.both it.args.kept.right in
-    let made : Sides g.K.Value = record {
-      left = it.new.result; right = it.if-is_searched.right; is_searched = it.after-if-not-right.is_searched; rule =
-        kept;
-    } in
-    elim it.after-if-not-left.branch [
-      | inl way ↦
-          let one : made.left.set ≡ it.args.right.now = grind in
-          let other : made.right.set ≡ it.args.left.now = grind in
-          let (sorted, picks) = begins order made (rw one right) (rw other left) grind grind grind in
-          (sorted,
-            turned kept _ _ _ (way.if-not-left.is ∙ sym (it.requires.with_right way.if-not-left.is))
-              (rw (← one, ← other) picks))
-      | inr way ↦
-          let one : made.left.set ≡ it.args.left.now = grind in
-          let other : made.right.set ≡ it.args.right.now = grind in
-          rw (← one, ← other) (begins order made (rw one left) (rw other right) grind grind grind)
-    ]
+pub collections-btree_map-ranges-impl-RawMap-K-V-refilled-returns-clause-ends :
+    needs.collections-btree_map-ranges-impl-RawMap-K-V-refilled-returns-clause-ends-goal
+collections-btree_map-ranges-impl-RawMap-K-V-refilled-returns-clause-ends _ it empty =
+    none_within it.args.self.now _ last (grind empty)
 
-pub collections-btree_set-merge-impl-Merge-a-K-next_as-loop-left-preserved-2 :
-    needs.collections-btree_set-merge-impl-Merge-a-K-next_as-loop-left-preserved-2-goal
-collections-btree_set-merge-impl-Merge-a-K-next_as-loop-left-preserved-2 _ it =
-    let kept = it.args.self.old.rule in
-    let (one, other) : _ × _ = (it.in-Some.field-0.now, it.in-Some-peek.field-0.now) in
-    let (left, left_is, _) = rw it.in-Some.is at it.peek.ensures.value in
-    let (right, right_is, _) = rw it.in-Some-peek.is at it.peek-other.ensures.value in
-    let before = it.loop-left in
-    let after = it.after-match-compare in
-    let shrinks : length after.left.keys + length after.right.keys
-        ≤ length before.left.keys + length before.right.keys =
-      elim after.branch [ inl way ↦ grind | inr (inl way) ↦ grind | inr (inr way) ↦ grind lengths ] in
-    (omega only (shrinks, before.invariant.0), λ cmp compares was.
-      let order = compares.total in
-      let (sorted, same) = it.loop-left.invariant.1 cmp compares was in
-      let answer = compares.answers _ _ it.compare.ensures.value in
-      elim it.after-match-compare.branch [
-        | inl way ↦
-            let (passed, is, less) =
-              way.skip_below.ensures.skips cmp compares (grind sorted) (one, grind left_is, grind answer) in
-            let rest = way.borrow-skip_below.new.keys in
-            grind (sorted, same, is, right_is, rest_rises order passed rest,
-              skips_left order kept other rest right grind passed less)
-        | inr (inl way) ↦
-            let more : cmp one other ≡ Greater = grind answer in
-            let (passed, is, less) =
-              way.skip_below-then-not-right.ensures.skips cmp compares (grind sorted)
-                (other, grind right_is, flipped order more) in
-            let rest = way.borrow-skip_below-then-not-right.new.keys in
-            grind (sorted, same, is, left_is, right_is, rest_rises order passed rest,
-              skips_right order kept one left rest grind passed less)
-        | inr (inr way) ↦
-            let now = record it.args.self.old { left = before.left; right = before.right } in
-            let (still, alike) =
-              skips_both order now after.left after.right one other grind (grind answer) sorted (grind left_is)
-                (grind right_is) in
-            (still, alike ∙ same)
-      ])
+pub collections-btree_map-ranges-impl-RawMap-K-V-next_keys-returns :
+    needs.collections-btree_map-ranges-impl-RawMap-K-V-next_keys-returns-goal
+collections-btree_map-ranges-impl-RawMap-K-V-next_keys-returns _ it =
+    grind keys_of_both
 
-pub collections-btree_set-merge-has-returns :
-    needs.collections-btree_set-merge-has-returns-goal
-collections-btree_set-merge-has-returns _ it cmp compares valid =
-    let query = cmp it.args.key.now in
-    let finds =
-      it.get_by.ensures.value cmp query
-        (lawful compares.total query (less_of_at_most compares.total it.args.key.now) λ key answer call.
-          compares.answers (it.args.key, key) answer (grind call))
-        valid in
-    grind finds
+pub collections-btree_map-ranges-impl-RawMap-K-V-next_keys-returns-clause-ends :
+    needs.collections-btree_map-ranges-impl-RawMap-K-V-next_keys-returns-clause-ends-goal
+collections-btree_map-ranges-impl-RawMap-K-V-next_keys-returns-clause-ends _ it =
+    grind lengths
 
-pub collections-btree_set-merge-impl-RawMap-K-is_subset_by-returns-then-ends_below :
-    needs.collections-btree_set-merge-impl-RawMap-K-is_subset_by-returns-then-ends_below-goal
-collections-btree_set-merge-impl-RawMap-K-is_subset_by-returns-then-ends_below _ it cmp compares part whole =
-    let order = compares.total in
+-- ---- A key at a time
+
+pub collections-btree_set-merge-impl-Side-a-K-peek-returns-then-is_last :
+    needs.collections-btree_set-merge-impl-Side-a-K-peek-returns-then-is_last-goal
+collections-btree_set-merge-impl-Side-a-K-peek-returns-then-is_last _ it =
+    let own = it.fields_of-self in
+    grind (none_left own.run.now own.index, none_after own.set.now own.gap.field-0)
+
+pub collections-btree_set-merge-impl-Side-a-K-peek-returns-then-index-len-clause-stays :
+    needs.collections-btree_set-merge-impl-Side-a-K-peek-returns-then-index-len-clause-stays-goal
+collections-btree_set-merge-impl-Side-a-K-peek-returns-then-index-len-clause-stays _ it =
+    grind (none_left it.fields_of-self.run.now it.fields_of-self.index)
+
+starts : {K : Type 0} (set : RawMap K (Unit {0})) (gap : ℕ) (run : List K) (first : Option (RefValue K))
+    → seen first ≡ get_elem? run 0 → (length run ≡ 0 → keys_after set gap ≡ []) → Starts (side run 0 set gap) first
+starts _ _ [] none _ ends = ends refl
+starts _ _ [] (some _) is _ = absurd (grind only is)
+starts _ _ (_ ∷ _) none is _ = absurd (grind only is)
+starts set gap (_ ∷ rest) (some _) is _ = (rest ++ keys_after set gap, grind only is, grind only)
+
+pub collections-btree_set-merge-impl-Side-a-K-peek-returns-then-index-len :
+    needs.collections-btree_set-merge-impl-Side-a-K-peek-returns-then-index-len-goal
+collections-btree_set-merge-impl-Side-a-K-peek-returns-then-index-len _ it =
+    let next = it.next_keys-run in
+    rw it.end-self (starts it.fields_of-self.set.now next.result.1.field-0 next.result.0.now it.first.result grind
+      next.ensures.ends)
+
+pub collections-btree_set-merge-impl-Side-a-K-peek-returns :
+    needs.collections-btree_set-merge-impl-Side-a-K-peek-returns-goal
+collections-btree_set-merge-impl-Side-a-K-peek-returns _ it =
+    let own = it.fields_of-self in
+    (drop (suc own.index) own.run.now ++ keys_after own.set.now own.gap.field-0,
+      grind (drop_at own.run.now own.index it.element-self-run.value), grind)
+
+one_fewer : {A : Type 0} (run later : List A) (index : ℕ)
+    → index < length run → drop (suc index) run ++ later ≡ drop 1 (drop index run ++ later)
+one_fewer [] _ _ inside = absurd (grind only inside)
+one_fewer (_ ∷ _) _ zero _ = refl
+one_fewer (_ ∷ rest) later (suc index) inside = one_fewer rest later index (grind only inside)
+
+pub collections-btree_set-merge-impl-Side-a-K-step-returns :
+    needs.collections-btree_set-merge-impl-Side-a-K-step-returns-goal
+collections-btree_set-merge-impl-Side-a-K-step-returns _ it =
+    let own = it.fields_of-self in
+    grind (one_fewer own.run.now (keys_after own.set.now own.gap.field-0) own.index)
+
+pub collections-btree_set-merge-impl-Side-a-K-clear-returns :
+    needs.collections-btree_set-merge-impl-Side-a-K-clear-returns-goal
+collections-btree_set-merge-impl-Side-a-K-clear-returns _ it =
+    let own = it.fields_of-self in
+    grind (none_left own.run.now it.len.result, none_after own.set.now it.last.result.field-0)
+
+-- ---- Skipping
+
+mod _ {K : Type 0} {cmp : K → K → Ordering} (order : IsTotalOrder cmp) (key : K) where
+  all_less : (run later : List K) → Rises cmp (run ++ later) → IsLessAt cmp key run (length run - 1)
+      → AreLess cmp key run
+  all_less [] _ _ _ = tt
+  all_less [ _ ] _ _ (_, at, less) = (grind only (at, less), tt)
+  all_less (first ∷ next ∷ rest) later (above, rises) (it, at, less) =
+      let others = all_less (next ∷ rest) later rises (it, grind only at, less) in
+      (order.trans first next key above.0 others.0, others)
+
+pub key_at : {K V : Type 0} (list : List (K × V)) (index : ℕ) (entry : K × V)
+    → HasAt list index entry → HasAt (keys list) index entry.0
+key_at [] _ _ at = absurd (grind only at)
+key_at (_ ∷ _) zero _ at = grind only at
+key_at (_ ∷ rest) (suc index) entry at = key_at rest index entry at
+
+no_last : {A : Type 0} (list : List A) → none ≡ get_elem? list (length list - 1) → list ≡ []
+no_last [] _ = refl
+no_last [ _ ] is = absurd (grind only is)
+no_last (_ ∷ next ∷ rest) is = absurd (grind only (no_last (next ∷ rest) (grind only is)))
+
+pub collections-btree_set-merge-ends_below-returns-else-last_key_value :
+    needs.collections-btree_set-merge-ends_below-returns-else-last_key_value-goal
+collections-btree_set-merge-ends_below-returns-else-last_key_value _ it _ _ _ _ =
+    rw (no_last it.args.set.now.entries grind) tt
+
+pub collections-btree_set-merge-ends_below-returns :
+    needs.collections-btree_set-merge-ends_below-returns-goal
+collections-btree_set-merge-ends_below-returns _ it is_less cmp compares valid =
+    let all = it.args.set.now.entries in
     let entry = both_now it.in-Some.field-0 in
-    let all = it.args.self.now.entries in
-    let (has_it, _, _) =
-      found_at cmp (cmp entry.0) (less_of_at_most order entry.0) all (length all - 1) entry part.ascends grind
-        (equals_itself order entry.0) in
-    let lacks_it =
-      is_found order entry.0 _ whole.ascends
-      ∙ not_below order entry.0 _ (it.ends_below.ensures.value grind cmp compares whole) in
-    (λ never. absurd (grind only never), λ within. absurd (grind only (has_it, lacks_it, within entry.0)))
+    all_less compares.total _ (keys all) [] (rw (append-nil (keys all)) (keys_rise cmp all valid.ascends))
+      (entry.0, grind (lengths, key_at all (length all - 1) entry),
+        grind (compares.answers _ _ it.compare.ensures.value))
 
-pub collections-btree_set-merge-impl-RawMap-K-is_subset_by-returns :
-    needs.collections-btree_set-merge-impl-RawMap-K-is_subset_by-returns-goal
-collections-btree_set-merge-impl-RawMap-K-is_subset_by-returns _ it cmp compares part whole =
-    let (sorted, picks) = it.new.ensures.picks cmp compares.total part whole in
-    let ends =
-      is_empty compares.total difference _ _ (merging_of it.new.result) (merging_of it.borrow-next_as.new)
-        it.next_as.result picks (it.next_as.ensures.value cmp compares sorted).1 in
-    (λ yes key found. grind only (found, ends.0 (grind only (yes, it.is_none.ensures.value)) key),
-      λ within. grind only (it.is_none.ensures.value, ends.1 λ key. grind only (within key)))
+is_next : {A : Type 0} (run later : List A) (index : ℕ) (it : A)
+    → index < length run → HasAt (drop index run ++ later) 0 it
+    → drop index run ++ later ≡ it ∷ (drop (index + 1) run ++ later)
+is_next [] _ _ _ inside _ = absurd (grind only inside)
+is_next (_ ∷ _) _ zero _ _ at = grind only at
+is_next (_ ∷ rest) later (suc index) it inside at = grind only (is_next rest later index it (grind only inside) at)
 
--- ---- With `Ord`
+pub collections-btree_set-merge-impl-Side-a-K-skip_below-returns-then-not-is_lt-clause-skips :
+    needs.collections-btree_set-merge-impl-Side-a-K-skip_below-returns-then-not-is_lt-clause-skips-goal
+collections-btree_set-merge-impl-Side-a-K-skip_below-returns-then-not-is_lt-clause-skips _ it _ _ _ (first, has, less) =
+    let own = it.fields_of-self in
+    let later = keys_after own.set.now own.gap.field-0 in
+    rw (own.is, it.end-self) ([ first ], is_next own.run.now later own.index first grind (rw own.is at has), (less, tt))
 
-pub collections-btree_set-impl-BTreeSet-K-2-is_subset-returns-then-len-len :
-    needs.collections-btree_set-impl-BTreeSet-K-2-is_subset-returns-then-len-len-goal
-collections-btree_set-impl-BTreeSet-K-2-is_subset-returns-then-len-len g it =
-    (λ never. absurd (grind only never), λ within. absurd (
-      omega only (it.if-len-len.is, it.len.ensures.value, it.len-2.ensures.value,
-        subset_is_no_larger g.K-Ord.total _ _ it.len.ensures.valid.ascends it.len-2.ensures.valid.ascends within)))
+pub collections-btree_set-merge-impl-Side-a-K-skip_below-returns-then-ends_below-clause-skips :
+    needs.collections-btree_set-merge-impl-Side-a-K-skip_below-returns-then-ends_below-clause-skips-goal
+collections-btree_set-merge-impl-Side-a-K-skip_below-returns-then-ends_below-clause-skips _ it cmp compares
+  (valid, rises) _ =
+    let own = it.fields_of-self in
+    let gap = own.gap.field-0 in
+    let later = keys_after own.set.now gap in
+    let IsLess = λ (other : _). cmp other it.args.key.now ≡ Less in
+    let at_start : own.index ≡ 0 = grind in
+    let in_run =
+      all_less compares.total it.args.key.now own.run.now later (rw (own.is, at_start) at rises)
+        (it.element-run.value, grind, grind (compares.answers _ _ it.compare.ensures.value)) in
+    let in_set = it.ends_below.ensures.value grind cmp compares (rw own.is at valid) in
+    let parts =
+      ap keys (all_within own.set.now gap) ∙ keys_of_both (within own.set.now 0 gap) (within own.set.now gap last) in
+    (own.run.now ++ later, grind (append-nil (own.run.now ++ later)),
+      each_of_both IsLess _ later in_run (each_of_parts IsLess _ later (subst (Each IsLess) parts in_set)).1)
+
+pub collections-btree_set-merge-impl-Side-a-K-skip_below-returns-clause-skips :
+    needs.collections-btree_set-merge-impl-Side-a-K-skip_below-returns-clause-skips-goal
+collections-btree_set-merge-impl-Side-a-K-skip_below-returns-clause-skips _ it cmp compares (_, rises) _ =
+    let own = it.fields_of-self in
+    let later = keys_after own.set.now own.gap.field-0 in
+    let at_start : own.index ≡ 0 = grind in
+    (own.run.now, grind (none_left own.run.now (length own.run.now)),
+      all_less compares.total it.args.key.now own.run.now later (rw (own.is, at_start) at rises)
+        (it.element-run.value, grind, grind (compares.answers _ _ it.compare.ensures.value)))

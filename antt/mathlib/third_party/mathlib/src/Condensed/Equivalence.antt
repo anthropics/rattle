@@ -1,252 +1,324 @@
--- Copyright (c) 2023 Adam Topaz. All rights reserved.
+-- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adam Topaz, Nikolas Kuhn, Dagur Asgeirsson
+-- Authors: Dagur Asgeirsson, Riccardo Brasca, Filippo A. E. Nuccio
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sheaves on CompHaus are equivalent to sheaves on Stonean
+-- # The explicit sheaf condition for condensed sets
 --
--- The forgetful functor from extremally disconnected spaces `Stonean` to compact Hausdorff spaces
--- `CompHaus` has the marvelous property that it induces an equivalence of categories between
--- sheaves on these two sites. With the terminology of nLab, `Stonean` is a *dense subsite* of
--- `CompHaus`: see https://ncatlab.org/nlab/show/dense+sub-site
+-- We give the following three explicit descriptions of condensed objects:
 --
--- Since Stonean spaces are the projective objects in `CompHaus`, which has enough projectives, and
--- the notions of effective epimorphism, epimorphism and surjective continuous map are equivalent in
--- `CompHaus` and `Stonean`, we can use the general setup in
--- `mathlib.CategoryTheory.Sites.Coherent.SheafComparison` to deduce the equivalence of categories.
--- We give the corresponding statements for `Profinite` as well.
+-- * `Condensed.of_sheaf_stonean`: A finite-product-preserving presheaf on `Stonean`.
 --
--- ## Main results
+-- * `Condensed.of_sheaf_profinite`: A finite-product-preserving presheaf on `Profinite`, satisfying
+--   `regular_topology-EqualizerCondition`.
 --
--- * `Condensed.StoneanCompHaus-equivalence`: the equivalence from coherent sheaves on `Stonean` to
---   coherent sheaves on `CompHaus` (i.e. condensed sets).
--- * `Condensed.StoneanProfinite.equivalence`: the equivalence from coherent sheaves on `Stonean` to
---   coherent sheaves on `Profinite`.
--- * `Condensed.ProfiniteCompHaus-equivalence`: the equivalence from coherent sheaves on `Profinite`
---   to coherent sheaves on `CompHaus` (i.e. condensed sets).
+-- * `Condensed.of_sheaf_comp_haus`: A finite-product-preserving presheaf on `CompHaus`, satisfying
+--   `regular_topology-EqualizerCondition`.
+--
+-- The property `regular_topology-EqualizerCondition` is defined in
+-- `mathlib.CategoryTheory.Sites.Coherent.RegularSheaves` and it says that for any effective epi
+-- `X ⟶ B` (in this case that is equivalent to being a continuous surjection), the presheaf `F`
+-- exhibits F(B) as the equalizer of the two maps F(X) ⇉ F(X ×_B X).
+--
+-- We also give variants for condensed objects in concrete categories whose forgetful functor
+-- reflects finite limits (resp. products), where it is enough to check the sheaf condition after
+-- postcomposing with the forgetful functor.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use StructuredArrowᶜ
-from mathlib.CategoryTheory.EffectiveEpi.Basic use EffectiveEpi-encodes
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat, ModuleCat-coded, ModuleCat-module_category
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
+from mathlib.Algebra.Category.ModuleCat.Limits use ModuleCat-has_limits'
+from mathlib.Algebra.Ring.Defs use Ring
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+    StructuredArrow-category, StructuredArrowᶜ
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
 from mathlib.CategoryTheory.Extensive use FinitaryExtensive-to_finitary_pre_extensive
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteProducts, ReflectsFiniteLimits, ReflectsFiniteProducts
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullback-encodes
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limits_of_shape
+use mathlib.CategoryTheory.Opposites.Functor
 from mathlib.CategoryTheory.Sites.Coherent.Basic use coherent_topology
 from mathlib.CategoryTheory.Sites.Coherent.Comparison use precoherent_of_finitary_pre_extensive
-from mathlib.CategoryTheory.Sites.Coherent.SheafComparison use coherent_topology-equivalence'
-from mathlib.CategoryTheory.Sites.Sheaf use Sheafᶜ
-use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
-from mathlib.Condensed.Basic use Condensed
-from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, dec, enc, refl, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded,
-    ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes,
-    ⊥_mere, ↥₁◌
-from mathlib.Prelude.Basic use
-    Nat-decidable_eq, Not-decidable, Opposite-coded, PUnit-coded, Set, of_decide-eq-true, ◌ᵒᵖ
+from mathlib.CategoryTheory.Sites.Coherent.RegularSheaves use regular_topology-EqualizerCondition
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf
+from mathlib.Condensed.Basic use Condensed, CondensedSet
+from mathlib.Condensed.Module use CondensedMod
+from mathlib.Instances.Parts.Topology use basics, product_spaces
+from mathlib.Prelude.Base use Coded, recode, ↔_mpr, ↥₁◌, ↥◌, ◌≡ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use FunLike, Opposite-coded, Set-Elem-sort, set_of, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Comma-coded, Discrete-coded, Epi-encodes, Functor-coded,
-    HasLimitsOfShape, ObjectProperty-FullSubcategory-coded, discrete_category, ⌜◌⌝, ◌≌◌, ◌⋙◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.Topology.Category.CompHaus.Basic use CompHaus
+    Category, Category-opposite, Comma-coded, ConcreteCategory, Discrete-coded, HasLimit-encodes,
+    HasLimitsOfShape, WalkingPair-coded, discrete_category,
+    has_limits_of_shape_of_has_limits_of_size, has_limits_of_size_shrink, types, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⋙◌, ◌⥤◌
+from mathlib.Topology.Category.CompHaus.Basic use CompHaus, CompHaus-has_prop_true
 from mathlib.Topology.Category.CompHaus.EffectiveEpi use CompHaus-preregular
 from mathlib.Topology.Category.CompHaus.Limits use
     CompHaus-has_explicit_finite_coproducts_true, CompHaus-has_explicit_pullbacks_true
 from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category-coe,
-    CompHausLike-faithful_to_comp_haus_like, CompHausLike-full_to_comp_haus_like
-use mathlib.Topology.Category.CompHausLike.Basic.ContinuousMap
+    CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded,
+    CompHausLike-concrete_category-coe
 from mathlib.Topology.Category.CompHausLike.Limits use
+    CompHausLike-HasExplicitPullback-encodes, CompHausLike-HasExplicitPullback-of,
     CompHausLike-finitary_extensive_of_explicit_pullbacks,
-    CompHausLike-has_explicit_pullbacks_of_inclusions,
-    CompHausLike-preserves_finite_coproducts_to_comp_haus_like
-from mathlib.Topology.Category.Profinite.Basic use Profinite, profinite_to_comp_haus
-from mathlib.Topology.Category.Profinite.EffectiveEpi use
-    Profinite-effectively_enough_to_comp_haus, Profinite-preregular,
-    Profinite-preserves_effective_epis_to_comp_haus, Profinite-reflects_effective_epis_to_comp_haus
+    CompHausLike-has_explicit_pullbacks_of_inclusions
+use mathlib.Topology.Category.CompHausLike.Limits.CompHausLike
+from mathlib.Topology.Category.Profinite.Basic use
+    Profinite, Profinite-has_prop_totally_disconnected, profinite_to_comp_haus
+use mathlib.Topology.Category.Profinite.Basic.Profinite
+from mathlib.Topology.Category.Profinite.EffectiveEpi use Profinite-preregular
 from mathlib.Topology.Category.Profinite.Limits use
     Profinite-has_explicit_finite_coproducts, Profinite-has_explicit_pullbacks_totally_disconnected
-from mathlib.Topology.Category.Stonean.Basic use Profinite-presentation-epi_π, Stonean
-from mathlib.Topology.Category.Stonean.EffectiveEpi use
-    Stonean-effectively_enough_comp_haus_to_comp_haus, Stonean-preregular,
-    Stonean-preserves_effective_epis_to_comp_haus, Stonean-reflects_effective_epis_to_comp_haus
+from mathlib.Topology.Category.Stonean.Basic use Stonean, Stonean-projective
+from mathlib.Topology.Category.Stonean.EffectiveEpi use Stonean-preregular
 from mathlib.Topology.Category.Stonean.Limits use
     Stonean-has_explicit_finite_coproducts, Stonean-has_explicit_pullbacks_of_inclusions
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
+    TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
 from mathlib.Topology.Connected.TotallyDisconnected use
-    TotallyDisconnectedSpace-encodes, TotallySeparatedSpace-totally_disconnected_space
-use mathlib.Topology.Connected.TotallyDisconnected.TotallySeparatedSpace
-from mathlib.Topology.ExtremallyDisconnected use totally_separated_space_of_extremally_disconnected
-mod CompHausLike where
-  pub from mathlib.Topology.Category.CompHausLike.Basic.CompHausLike use
-      faithful_to_comp_haus_like, full_to_comp_haus_like
-  pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use
-      preserves_finite_coproducts_to_comp_haus_like
+    Prod-totally_disconnected_space, Subtype-totally_disconnected_space
+pub mod Condensed where
+  pub from mathlib.Condensed.Equivalence.Condensed use
+      ProfiniteCompHaus-equivalence, StoneanCompHaus-equivalence
 
-mod Functor where
-  pub from mathlib.CategoryTheory.EffectiveEpi.Enough.Functor use
-      EffectivePresentation, EffectivelyEnough
-  pub from mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor use
-      PreservesEffectiveEpis, ReflectsEffectiveEpis
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-
-  pub mod EffectivelyEnough where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Enough.Functor.EffectivelyEnough use mk
-
-  pub mod IsDenseSubsite where
-    unfoldable pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor.IsDenseSubsite use
-        sheaf_equiv
-
-  pub mod PreservesEffectiveEpis where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor.PreservesEffectiveEpis use mk
-
-  pub mod ReflectsEffectiveEpis where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor.ReflectsEffectiveEpis use mk
-
-mod List where
-  pub mod Tfae where
-    pub from mathlib.Data.List.Tfae.List.Tfae use out
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Profinite where
-  pub from mathlib.Topology.Category.Profinite.EffectiveEpi.Profinite use EffectiveEpi-Tfae
-  pub from mathlib.Topology.Category.Stonean.Basic.Profinite use
-      presentation, presentation-epi_π, presentation-π
+mod Presheaf where
+  pub mod IsSheaf where
+    pub from mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.IsSheaf use
+        coherent_of_HasPullbacks_of_comp, coherent_of_Projective_of_comp,
+        iff_PreservesFiniteProducts-and-EqualizerCondition,
+        iff_PreservesFiniteProducts_of_Projective
 
 mod Stonean where
-  pub from mathlib.Topology.Category.Stonean.Basic.Stonean use
-      extremally_disconnected_carrier_to_top, to_comp_haus, to_profinite
-  pub from mathlib.Topology.Category.Stonean.EffectiveEpi.Stonean use EffectiveEpi-Tfae
+  pub from mathlib.Topology.Category.Stonean.Basic.Stonean use to_comp_haus
+  pub from mathlib.Topology.Category.Stonean.EffectiveEpi.Stonean use preregular
 
 pub mod Condensed where
-  -- The equivalence from coherent sheaves on `Stonean` to coherent sheaves on `CompHaus`
-  -- (i.e. condensed sets).
-  unfoldable pub StoneanCompHaus-equivalence {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ, κ} A)
+  -- The condensed object associated to a finite-product-preserving presheaf on `Stonean`.
+  unfoldable pub of_sheaf_stonean {ℓ κ μ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄
       ⦃losA : (X : (CompHaus {μ}) ᵒᵖ)
         → HasLimitsOfShape (StructuredArrowᶜ X (Functor.op (Stonean.to_comp_haus {μ}))) 𝒜⦄
-      → let instance i𝒜 = 𝒜 in
-        Sheafᶜ (coherent_topology ⌜ Stonean {μ} ⌝) 𝒜 ≌ Sheafᶜ (coherent_topology ⌜ CompHaus {μ} ⌝) 𝒜
-  StoneanCompHaus-equivalence 𝒜 = coherent_topology-equivalence' Stonean.to_comp_haus 𝒜
+      (F : ⌜ Stonean {μ} ⌝ ᵒᵖᶜ ⥤ 𝒜) ⦃pfpF : PreservesFiniteProducts F⦄
+      → Condensed {ℓ, κ, μ} 𝒜
+  of_sheaf_stonean ⦃𝒜⦄ F ⦃pfpF⦄ = (StoneanCompHaus-equivalence 𝒜).functor.obj (record {
+    obj = F;
+    property' = ↔_mpr (Presheaf.IsSheaf.iff_PreservesFiniteProducts_of_Projective _) pfpF;
+  })
 
-  pub mod StoneanProfinite where
-    instance pub preserves_effective_epis {ℓ} :
-        Functor.PreservesEffectiveEpis (Stonean.to_profinite {ℓ})
-    unfolding ContinuousMap.cast_of Nat.sub Set TopCat-carrier
-    preserves_effective_epis = Functor.PreservesEffectiveEpis.mk λ X Y f h. dec (
-        (List.Tfae.out (Profinite.EffectiveEpi-Tfae _) 1 3 refl refl (omega nat_arith)
-            (omega nat_arith)).1
-          ((List.Tfae.out (Stonean.EffectiveEpi-Tfae f) 1 3 refl refl (omega nat_arith)
-              (omega nat_arith)).0
-            (enc h)))
+  -- The condensed object associated to a presheaf on `Stonean` whose postcomposition with the
+  -- forgetful functor preserves finite products.
+  unfoldable pub of_sheaf_forget_stonean {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
+      ⦃losA : (X : (CompHaus {ℓ₃}) ᵒᵖ)
+        → HasLimitsOfShape (StructuredArrowᶜ X (Functor.op (Stonean.to_comp_haus {ℓ₃}))) 𝒜⦄
+      (FA : A → A → Type ℓ₄) ⦃cFA : (a a' : A) → Coded (FA a a')⦄ (CA : A → Type ℓ₅)
+      ⦃cCA : (a : A) → Coded (CA a)⦄ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄
+      ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄ ⦃rfpA : ReflectsFiniteProducts forget⟨ conAFA ⟩⦄
+      (F : ⌜ Stonean {ℓ₃} ⌝ ᵒᵖᶜ ⥤ 𝒜) ⦃pfpFA : PreservesFiniteProducts (F ⋙ forget⟨ conAFA ⟩)⦄
+      → Condensed {ℓ₁, ℓ₂, ℓ₃} 𝒜
+  of_sheaf_forget_stonean ⦃𝒜⦄ FA CA ⦃conAFA⦄ F ⦃pfpFA⦄ =
+      (StoneanCompHaus-equivalence 𝒜).functor.obj (record {
+        obj = F;
+        property' = Presheaf.IsSheaf.coherent_of_Projective_of_comp F forget⟨ conAFA ⟩ (
+            ↔_mpr
+              (Presheaf.IsSheaf.iff_PreservesFiniteProducts_of_Projective ⦃𝒜 = types⦄ _
+                ⦃preC = Stonean.preregular⦄)
+              pfpFA);
+      })
 
-    instance pub reflects_effective_epis {ℓ} :
-        Functor.ReflectsEffectiveEpis (Stonean.to_profinite {ℓ})
-    unfolding ContinuousMap.cast_of Nat.sub Set TopCat-carrier
-    reflects_effective_epis = Functor.ReflectsEffectiveEpis.mk λ X Y f h. dec (
-        (List.Tfae.out (Stonean.EffectiveEpi-Tfae f) 1 3 refl refl (omega nat_arith)
-            (omega nat_arith)).1
-          ((List.Tfae.out (Profinite.EffectiveEpi-Tfae _) 1 3 refl refl (omega nat_arith)
-              (omega nat_arith)).0
-            (enc h)))
-
-    -- An effective presentation of an `X : Profinite` with respect to the inclusion functor from
-    -- `Stonean`
-    unfoldable pub stonean_to_profinite_effective_presentation {ℓ} :
-        (X : Profinite {ℓ}) → Functor.EffectivePresentation Stonean.to_profinite X
-    stonean_to_profinite_effective_presentation X = record {
-      p = Profinite.presentation X;
-      f = Profinite.presentation-π X;
-      effective_epi' =
-          unfold Nat.sub in
-          dec (
-            (List.Tfae.out (Profinite.EffectiveEpi-Tfae (Profinite.presentation-π X)) 1 2 refl refl
-                (dec (of_decide-eq-true refl)) (dec (of_decide-eq-true refl))).1
-              (enc (Profinite.presentation-epi_π X)));
-    }
-
-    instance pub effectively_enough {ℓ} : Functor.EffectivelyEnough (Stonean.to_profinite {ℓ})
-    effectively_enough =
-        Functor.EffectivelyEnough.mk
-          λ X. dec (Nonempty.intro (stonean_to_profinite_effective_presentation X))
-
-    -- The equivalence from coherent sheaves on `Stonean` to coherent sheaves on `Profinite`.
-    unfoldable pub equivalence {ℓ κ μ} :
-        {A : Type ℓ} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ, κ} A)
-        ⦃losA : (X : (Profinite {μ}) ᵒᵖ)
-          → HasLimitsOfShape (StructuredArrowᶜ X (Functor.op (Stonean.to_profinite {μ}))) 𝒜⦄
-        → let instance i𝒜 = 𝒜 in
-          Sheafᶜ (coherent_topology ⌜ Stonean {μ} ⌝) 𝒜
-          ≌ Sheafᶜ (coherent_topology ⌜ Profinite {μ} ⌝) 𝒜
-    equivalence 𝒜 =
-        coherent_topology-equivalence' Stonean.to_profinite
-          ⦃fullF = CompHausLike.full_to_comp_haus_like λ x.
-            let instance ix = Stonean.extremally_disconnected_carrier_to_top x in
-            let instance ix' = x.is_hausdorff in
-            λ _. enc (TotallySeparatedSpace.totally_disconnected_space (↥₁ x.to_top))⦄
-          ⦃faiF = CompHausLike.faithful_to_comp_haus_like λ x.
-            let instance ix = Stonean.extremally_disconnected_carrier_to_top x in
-            let instance ix' = x.is_hausdorff in
-            λ _. enc (TotallySeparatedSpace.totally_disconnected_space (↥₁ x.to_top))⦄
-          ⦃pfcF = CompHausLike.preserves_finite_coproducts_to_comp_haus_like λ x.
-            let instance ix = Stonean.extremally_disconnected_carrier_to_top x in
-            let instance ix' = x.is_hausdorff in
-            λ _. enc (TotallySeparatedSpace.totally_disconnected_space (↥₁ x.to_top))⦄
-          𝒜
-
-  from StoneanProfinite use
-      preserves_effective_epis as StoneanProfinite-preserves_effective_epis,
-      reflects_effective_epis as StoneanProfinite-reflects_effective_epis,
-      effectively_enough as StoneanProfinite-effectively_enough
-
-  -- The equivalence from coherent sheaves on `Profinite` to coherent sheaves on `CompHaus`
-  -- (i.e. condensed sets).
-  unfoldable pub ProfiniteCompHaus-equivalence {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ, κ} A)
+  -- The condensed object associated to a presheaf on `Profinite` which preserves finite products
+  -- and satisfies the equalizer condition.
+  unfoldable pub of_sheaf_profinite {ℓ κ μ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄
       ⦃losA : (X : (CompHaus {μ}) ᵒᵖ)
         → HasLimitsOfShape (StructuredArrowᶜ X (Functor.op (profinite_to_comp_haus {μ}))) 𝒜⦄
-      → let instance i𝒜 = 𝒜 in
-        Sheafᶜ (coherent_topology ⌜ Profinite {μ} ⌝) 𝒜
-        ≌ Sheafᶜ (coherent_topology ⌜ CompHaus {μ} ⌝) 𝒜
-  ProfiniteCompHaus-equivalence 𝒜 = coherent_topology-equivalence' profinite_to_comp_haus 𝒜
+      (F : ⌜ Profinite {μ} ⌝ ᵒᵖᶜ ⥤ 𝒜) ⦃pfpF : PreservesFiniteProducts F⦄
+      (hF : regular_topology-EqualizerCondition F)
+      → Condensed {ℓ, κ, μ} 𝒜
+  of_sheaf_profinite ⦃𝒜⦄ F ⦃pfpF⦄ hF = (ProfiniteCompHaus-equivalence 𝒜).functor.obj (record {
+    obj = F;
+    property' =
+        (Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition F
+            ⦃h = λ Y _ f _.
+              let instance i = Profinite.totally_disconnected_space_carrier_to_top {X = Y} in
+              recode (
+                CompHausLike.has_limit_walking_cospan_cospan f f
+                  ⦃epfg = recode (Profinite.has_prop_totally_disconnected
+                      (↥ set_of λ (p : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ p.0 ≡ᵖ ⟦ f ⟧ p.1))⦄)⦄).1
+          (pfpF, hF);
+  })
 
-  pub is_sheaf_profinite {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ (X : Condensed {ℓ, κ, μ} 𝒜)
-      ⦃losA : (Y : (CompHaus {μ}) ᵒᵖ)
-        → HasLimitsOfShape (StructuredArrowᶜ Y (Functor.op (profinite_to_comp_haus {μ}))) 𝒜⦄
-      → Presheaf.IsSheaf
-          (coherent_topology ⌜ Profinite {μ} ⌝)
-          (Functor.op (profinite_to_comp_haus {μ}) ⋙ X.obj)
-  unfolding ProfiniteCompHaus-equivalence Functor.IsDenseSubsite.sheaf_equiv
-      coherent_topology-equivalence'
-  is_sheaf_profinite ⦃𝒜⦄ X = ((ProfiniteCompHaus-equivalence 𝒜).inverse.obj X).property'
+  -- The condensed object associated to a presheaf on `Profinite` whose postcomposition with the
+  -- forgetful functor preserves finite products and satisfies the equalizer condition.
+  unfoldable pub of_sheaf_forget_profinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
+      ⦃losA : (X : (CompHaus {ℓ₃}) ᵒᵖ)
+        → HasLimitsOfShape (StructuredArrowᶜ X (Functor.op (profinite_to_comp_haus {ℓ₃}))) 𝒜⦄
+      {FA : A → A → Type ℓ₄} ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₅}
+      ⦃cCA : (a : A) → Coded (CA a)⦄ {flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)}
+      ⦃conAFA : ConcreteCategory 𝒜 FA CA ⦃flFC = flFA⦄⦄
+      ⦃rflA : ReflectsFiniteLimits forget⟨ conAFA ⟩⦄ (F : ⌜ Profinite {ℓ₃} ⌝ ᵒᵖᶜ ⥤ 𝒜)
+      ⦃pfpFA : PreservesFiniteProducts (F ⋙ forget⟨ conAFA ⟩)⦄
+      (hF : regular_topology-EqualizerCondition (F ⋙ forget⟨ conAFA ⟩))
+      → Condensed {ℓ₁, ℓ₂, ℓ₃} 𝒜
+  of_sheaf_forget_profinite ⦃𝒜⦄ ⦃conAFA⦄ F ⦃pfpFA⦄ hF =
+      (ProfiniteCompHaus-equivalence 𝒜).functor.obj (record {
+        obj = F;
+        property' =
+            Presheaf.IsSheaf.coherent_of_HasPullbacks_of_comp F forget⟨ conAFA ⟩
+              ⦃h = λ Y _ f _.
+                let instance i = Profinite.totally_disconnected_space_carrier_to_top {X = Y} in
+                recode (
+                  CompHausLike.has_limit_walking_cospan_cospan f f
+                    ⦃epfg = recode (Profinite.has_prop_totally_disconnected
+                        (↥ set_of λ (p : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ p.0 ≡ᵖ ⟦ f ⟧ p.1))⦄)⦄
+              ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
+                  ⦃h = λ Y _ f _.
+                    let instance i = Profinite.totally_disconnected_space_carrier_to_top {X = Y} in
+                    recode (
+                      CompHausLike.has_limit_walking_cospan_cospan f f
+                        ⦃epfg = recode (Profinite.has_prop_totally_disconnected (
+                            ↥ set_of
+                              λ (p : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ p.0 ≡ᵖ ⟦ f ⟧ p.1))⦄)⦄).1
+                (pfpFA, hF));
+      })
 
-  pub is_sheaf_stonean {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ (X : Condensed {ℓ, κ, μ} 𝒜)
-      ⦃losA : (Y : (CompHaus {μ}) ᵒᵖ)
-        → HasLimitsOfShape (StructuredArrowᶜ Y (Functor.op (Stonean.to_comp_haus {μ}))) 𝒜⦄
-      → Presheaf.IsSheaf
-          (coherent_topology ⌜ Stonean {μ} ⌝)
-          (Functor.op (Stonean.to_comp_haus {μ}) ⋙ X.obj)
-  unfolding StoneanCompHaus-equivalence Functor.IsDenseSubsite.sheaf_equiv
-      coherent_topology-equivalence'
-  is_sheaf_stonean ⦃𝒜⦄ X = ((StoneanCompHaus-equivalence 𝒜).inverse.obj X).property'
+  -- The condensed object associated to a presheaf on `CompHaus` which preserves finite products and
+  -- satisfies the equalizer condition.
+  unfoldable pub of_sheaf_comp_haus {ℓ κ μ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ (F : ⌜ CompHaus {μ} ⌝ ᵒᵖᶜ ⥤ 𝒜)
+      ⦃pfpF : PreservesFiniteProducts F⦄ (hF : regular_topology-EqualizerCondition F)
+      → Condensed {ℓ, κ, μ} 𝒜
+  of_sheaf_comp_haus F ⦃pfpF⦄ hF = record {
+    obj = F;
+    property' =
+        ↔_mpr
+          (Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
+            ⦃h = λ _ _ f _. recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄)
+          (pfpF, hF);
+  }
 
-pub from Condensed.StoneanProfinite use
-    preserves_effective_epis as Condensed-StoneanProfinite-preserves_effective_epis,
-    reflects_effective_epis as Condensed-StoneanProfinite-reflects_effective_epis,
-    effectively_enough as Condensed-StoneanProfinite-effectively_enough
+  -- The condensed object associated to a presheaf on `CompHaus` whose postcomposition with the
+  -- forgetful functor preserves finite products and satisfies the equalizer condition.
+  unfoldable pub of_sheaf_forget_comp_haus {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄ {FA : A → A → Type ℓ₃}
+      ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₄} ⦃cCA : (a : A) → Coded (CA a)⦄
+      {flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)}
+      ⦃conAFA : ConcreteCategory 𝒜 FA CA ⦃flFC = flFA⦄⦄
+      ⦃rflA : ReflectsFiniteLimits forget⟨ conAFA ⟩⦄ (F : ⌜ CompHaus {ℓ₅} ⌝ ᵒᵖᶜ ⥤ 𝒜)
+      ⦃pfpFA : PreservesFiniteProducts (F ⋙ forget⟨ conAFA ⟩)⦄
+      (hF : regular_topology-EqualizerCondition (F ⋙ forget⟨ conAFA ⟩))
+      → Condensed {ℓ₁, ℓ₂, ℓ₅} 𝒜
+  of_sheaf_forget_comp_haus ⦃conAFA⦄ F ⦃pfpFA⦄ hF = record {
+    obj = F;
+    property' =
+        Presheaf.IsSheaf.coherent_of_HasPullbacks_of_comp F forget⟨ conAFA ⟩
+          ⦃h = λ _ _ f _. recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄
+          (↔_mpr
+            (Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition ⦃𝒜 = types⦄ _
+              ⦃h = λ _ _ f _. recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄)
+            (pfpFA, hF));
+  }
+
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ where
+    -- A condensed object satisfies the equalizer condition.
+    pub equalizer_condition {μ} :
+        (X : Condensed {ℓ, κ, μ} 𝒜) → regular_topology-EqualizerCondition X.obj
+    equalizer_condition X =
+        ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
+            ⦃h = λ _ _ f _. recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄).0
+          X.property').1
+
+    -- A condensed object preserves finite products.
+    pub preserves_finite_products_opposite_comp {μ} :
+        (X : Condensed {ℓ, κ, μ} 𝒜) → PreservesFiniteProducts X.obj
+    preserves_finite_products_opposite_comp X =
+        ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
+            ⦃h = λ _ _ f _. recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄).0
+          X.property').0
+
+    -- A condensed object regarded as a sheaf on `Profinite` preserves finite products.
+    pub preserves_finite_products_opposite_profinite {μ} :
+        (X : Sheaf (coherent_topology ⌜ Profinite {μ} ⌝) 𝒜) → PreservesFiniteProducts X.obj
+    preserves_finite_products_opposite_profinite X =
+        ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition X.obj
+            ⦃h = λ Y _ f _.
+              let instance i = Profinite.totally_disconnected_space_carrier_to_top {X = Y} in
+              recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄).0
+          X.property').0
+
+    -- A condensed object regarded as a sheaf on `Profinite` satisfies the equalizer condition.
+    pub EqualizerCondition-Profinite {μ} : (X : Sheaf (coherent_topology ⌜ Profinite {μ} ⌝) 𝒜)
+        → regular_topology-EqualizerCondition X.obj
+    EqualizerCondition-Profinite X =
+        ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition X.obj
+            ⦃h = λ Y _ f _.
+              let instance i = Profinite.totally_disconnected_space_carrier_to_top {X = Y} in
+              recode (CompHausLike.has_limit_walking_cospan_cospan f f)⦄).0
+          X.property').1
+
+    -- A condensed object regarded as a sheaf on `Stonean` preserves finite products.
+    pub preserves_finite_products_opposite_stonean {μ} :
+        (X : Sheaf (coherent_topology ⌜ Stonean {μ} ⌝) 𝒜) → PreservesFiniteProducts X.obj
+    preserves_finite_products_opposite_stonean X =
+        (Presheaf.IsSheaf.iff_PreservesFiniteProducts_of_Projective _).0 X.property'
+
+pub mod CondensedSet where
+  -- A `CondensedSet` version of `Condensed.of_sheaf_stonean`.
+  abbrev pub of_sheaf_stonean {ℓ} :
+      (F : ⌜ Stonean {ℓ} ⌝ ᵒᵖᶜ ⥤ types {ℓ + 1}) ⦃pfpF : PreservesFiniteProducts F⦄
+      → CondensedSet {ℓ}
+  of_sheaf_stonean F = Condensed.of_sheaf_stonean F
+
+  -- A `CondensedSet` version of `Condensed.of_sheaf_profinite`.
+  abbrev pub of_sheaf_profinite {ℓ} :
+      (F : ⌜ Profinite {ℓ} ⌝ ᵒᵖᶜ ⥤ types {ℓ + 1}) ⦃pfpF : PreservesFiniteProducts F⦄
+      (hF : regular_topology-EqualizerCondition F)
+      → CondensedSet {ℓ}
+  of_sheaf_profinite F hF = Condensed.of_sheaf_profinite F hF
+
+  -- A `CondensedSet` version of `Condensed.of_sheaf_comp_haus`.
+  abbrev pub of_sheaf_comp_haus {ℓ} :
+      (F : ⌜ CompHaus {ℓ} ⌝ ᵒᵖᶜ ⥤ types {ℓ + 1}) ⦃pfpF : PreservesFiniteProducts F⦄
+      (hF : regular_topology-EqualizerCondition F)
+      → CondensedSet {ℓ}
+  of_sheaf_comp_haus F hF = Condensed.of_sheaf_comp_haus F hF
+
+pub mod CondensedMod {ℓ} (R : Type (ℓ + 1)) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+  -- A `CondensedMod` version of `Condensed.of_sheaf_stonean`.
+  abbrev pub of_sheaf_stonean :
+      (F : ⌜ Stonean {ℓ} ⌝ ᵒᵖᶜ ⥤ ModuleCat.module_category {ℓ + 1, ℓ + 1} R)
+      ⦃pfpF : PreservesFiniteProducts F⦄
+      → CondensedMod R
+  of_sheaf_stonean F =
+      Condensed.of_sheaf_stonean
+        ⦃losA = λ _.
+          has_limits_of_shape_of_has_limits_of_size
+            ⦃losC = has_limits_of_size_shrink {ℓ + 2, ℓ + 1, ℓ, ℓ + 1, ℓ + 1, ℓ + 1} (ModuleCat R)⦄⦄
+        F
+
+  -- A `CondensedMod` version of `Condensed.of_sheaf_profinite`.
+  abbrev pub of_sheaf_profinite :
+      (F : ⌜ Profinite {ℓ} ⌝ ᵒᵖᶜ ⥤ ModuleCat.module_category {ℓ + 1, ℓ + 1} R)
+      ⦃pfpF : PreservesFiniteProducts F⦄ (hF : regular_topology-EqualizerCondition F)
+      → CondensedMod R
+  of_sheaf_profinite F hF =
+      Condensed.of_sheaf_profinite
+        ⦃losA = λ _.
+          has_limits_of_shape_of_has_limits_of_size
+            ⦃losC = has_limits_of_size_shrink {ℓ + 2, ℓ + 1, ℓ, ℓ + 1, ℓ + 1, ℓ + 1} (ModuleCat R)⦄⦄
+        F hF
+
+  -- A `CondensedMod` version of `Condensed.of_sheaf_comp_haus`.
+  abbrev pub of_sheaf_comp_haus :
+      (F : ⌜ CompHaus {ℓ} ⌝ ᵒᵖᶜ ⥤ ModuleCat.module_category {ℓ + 1, ℓ + 1} R)
+      ⦃pfpF : PreservesFiniteProducts F⦄ (hF : regular_topology-EqualizerCondition F)
+      → CondensedMod R
+  of_sheaf_comp_haus F hF = Condensed.of_sheaf_comp_haus F hF
+
+-- ── rulesets
+pub ruleset unmarked = (Condensed.preserves_finite_products_opposite_profinite,
+    Condensed.preserves_finite_products_opposite_comp,
+    Condensed.preserves_finite_products_opposite_stonean)

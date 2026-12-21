@@ -2,94 +2,90 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Step
+public import X86.Base.Bits
 
-/-! Where a run has got to. `(x86 cfg).EndsIn s t .halted` says that some run from `s` reaches `t`,
-where every processor has stopped, nothing under way can wake one, and no shootdown or processor's
-store is pending. Even if devices then stay idle, accessed flags may be set, a store that a
-device buffered may reach memory, and a processor may write memory that it leases or find it
-changed. -/
+/-! The levels of the page-table tree and the fields of an entry. SDM 3A 5.3 to 5.5, APM 2 5.4.1. -/
 
 @[expose] public section
 namespace X86
-variable {n : Nat}
 
-inductive Outcome
-  /-- A processor has not stopped or may wake, or its store or a shootdown is pending. A timer or a
-  message on its way counts even if held off by its priority or an illegal vector. -/
-  | running
-  /-- Every processor has stopped, and only a device could wake one. -/
-  | halted
-  /-- As `halted`, and some processor stopped on a fault it could not deliver. -/
-  | shutdown
-  /-- Some processor has left what the model covers. -/
-  | stuck (reason : Unmodelled)
+/-- `pt` tables hold the entries for the smallest pages. -/
+inductive PageLevel
+  | pt | pd | pdpt | pml4 | pml5
+  /-- The four entries above `pd` for 32-bit addresses. They have no rights or accessed flag. -/
+  | paePdpt
+  /-- Tables of 4-byte entries. -/
+  | pt32 | pd32
   deriving DecidableEq
 
-/-- An INIT, or an event for guest mode, can be taken. -/
-def Processor.initOrDivertedReady (c : Processor) : Bool :=
-  (c.regs.takes c.apic .init && c.apic.initPending) ||
-    Arrival.all.any fun x => c.status.accepts (.diverted x) && c.regs.diverts c.apic x
+/-- An entry at this level decides `2 ^ shift` bytes. -/
+def PageLevel.shift : PageLevel → Nat
+  | .pt | .pt32 => 12
+  | .pd => 21
+  | .pd32 => 22
+  | .pdpt | .paePdpt => 30
+  | .pml4 => 39
+  | .pml5 => 48
 
-/-- An NMI, INIT or event for guest mode can be taken. -/
-def Processor.nmiOrInitReady (c : Processor) : Bool :=
-  (c.regs.takesNmi c.apic && c.apic.nmiPending) || c.initOrDivertedReady
+def PageLevel.below : PageLevel → Option PageLevel
+  | .pt | .pt32 => none
+  | .pd => some .pt
+  | .pdpt | .paePdpt => some .pd
+  | .pml4 => some .pdpt
+  | .pml5 => some .pml4
+  | .pd32 => some .pt32
 
-def Processor.interruptReady (c : Processor) : Bool :=
-  c.regs.takesInterrupts c.apic && (c.apic.extIntPending.isSome || c.apic.raced ||
-    c.apic.deliverable.any fun v => !c.regs.masks v)
+/-- The address bits that index a table. -/
+def PageLevel.indexBits : PageLevel → Nat
+  | .paePdpt => 2
+  | .pt32 | .pd32 => 10
+  | _ => 9
 
-/-- A wait may end at any time, so a waiting processor counts as running. -/
-def Processor.outcome (c : Processor) : Outcome :=
-  match c.status with
-  | .running _ (.exit (.stuck reason)) => .stuck reason
-  | .running _ _ | .ready | .stopped (.waiting _) => .running
-  | .stopped .halted => if c.nmiOrInitReady || c.interruptReady then .running else .halted
-  | .stopped .shutdown => if c.nmiOrInitReady then .running else .shutdown
-  | .stopped .waitForSipi =>
-    if c.initOrDivertedReady || (c.regs.takes c.apic .sipi && c.apic.sipiVector.isSome)
-    then .running else .halted
+def PageLevel.is32 (level : PageLevel) : Bool := level == .pt32 || level == .pd32
 
-/-- The outcome of two parts of a machine together. -/
-def Outcome.join : Outcome → Outcome → Outcome
-  | .stuck reason, _ | _, .stuck reason => .stuck reason
-  | .running, _ | _, .running => .running
-  | .shutdown, _ | _, .shutdown => .shutdown
-  | .halted, .halted => .halted
+def PageLevel.entryBytes (level : PageLevel) : Nat := if level.is32 then 4 else 8
 
-/-- The signal would not wake a stopped processor. The error for an illegal vector might.
-`ignoresTimer` covers what an expiry requests. -/
-def Processor.ignores (c : Processor) : ApicSignal → Bool
-  | .fixed vector _ =>
-    legalVector vector && !(c.status.accepts (.deliver (.external vector)) &&
-      (c.regs.takesInterrupts c.apic || c.regs.route c.apic.preemptionTimer .interrupt == .divert))
-  | .timer => true
-  | _ => false
+/-- A 4-byte entry is the lower half. -/
+abbrev PageEntry := Bits 64
 
-def Processor.ignoresTimer (c : Processor) : Bool :=
-  (c.apic.timer.silent || c.ignores (.fixed c.apic.timer.vector .edge)) &&
-    c.apic.timerPending.all (fun vector => c.ignores (.fixed vector .edge)) &&
-    [.stopped, .expired].contains c.apic.preemptionTimer
+namespace PageEntry
 
-/-- Messages and timers are ignored, and no shootdown or processor's store is pending. -/
-def Machine.quiescent (s : X86Machine n) : Bool :=
-  s.platform.inFlight.all (fun x => (s.processors.get x.1).ignores x.2) &&
-    s.platform.shootdowns.isEmpty &&
-    (List.finRange n).all fun i => s.mem.drained (.processor i) && (s.processors.get i).ignoresTimer
+/-- The bytes that an entry at `level` has, with zeros above. -/
+def trim (e : PageEntry) (level : PageLevel) : PageEntry :=
+  if level.is32 then Bits.zext 64 (Bits.zext 32 e) else e
 
-def Machine.outcome (s : X86Machine n) : Outcome :=
-  (List.finRange n).foldr (fun i rest => (s.processors.get i).outcome.join rest)
-    (if s.quiescent then .halted else .running)
+abbrev present (e : PageEntry) : Bool := Bits.bit e 0
+abbrev writable (e : PageEntry) : Bool := Bits.bit e 1
+abbrev user (e : PageEntry) : Bool := Bits.bit e 2
+abbrev accessed (e : PageEntry) : Bool := Bits.bit e 5
+abbrev dirty (e : PageEntry) : Bool := Bits.bit e 6
+/-- Above `pt`: the entry maps a large page instead of naming a table. -/
+abbrev large (e : PageEntry) : Bool := Bits.bit e 7
+abbrev global (e : PageEntry) : Bool := Bits.bit e 8
+abbrev noExecute (e : PageEntry) : Bool := Bits.bit e 63
+abbrev key (e : PageEntry) : Bits 4 := Bits.slice e 59 4
 
-def Lts.EndsIn {L : Type} (S : Lts L (X86Machine n)) (s t : X86Machine n) (o : Outcome) : Prop :=
-  S.Reachable s t ∧ t.outcome = o
+/-- The address held in bits `low` to 51. -/
+def frame (e : PageEntry) (low : Nat) : Nat := Bits.field e low (52 - low) * 2 ^ low
 
-/-- No processor is stuck. -/
-def Machine.NotStuck {Mem : Type} (s : Machine n Mem) : Prop :=
-  ∀ i reason, (s.processors.get i).outcome ≠ .stuck reason
+/-- A 4 MiB page of 32-bit paging has address bits 32 to 39 in bits 13 to 20 of its entry. -/
+def pageBase (e : PageEntry) (level : PageLevel) : Nat :=
+  match level with
+  | .pd32 => Bits.field e 13 8 * 2 ^ 32 + Bits.field e 22 10 * 2 ^ 22
+  | _ => e.frame level.shift
 
-/-- The machine never leaves what the model covers. It may still shut down. -/
-def Lts.Defined {L Mem : Type} (S : Lts L (Machine n Mem)) (s : Machine n Mem) : Prop :=
-  S.Always s Machine.NotStuck
+/-- The index of the memory type of the table this entry names. -/
+def tableType (e : PageEntry) : Nat := Bits.field e 3 2
 
+/-- The index of the page's memory type. Its top bit, PAT, is bit 7 of the entry for a 4 KiB page
+and bit 12 for a larger one. SDM 3A 5.9.2. -/
+def pageType (e : PageEntry) (level : PageLevel) : Nat :=
+  e.tableType + 4 * Bits.field e (if level.shift == 12 then 7 else 12) 1
+
+def setAccessed (e : PageEntry) : PageEntry := e ||| 0x20#64
+
+/-- Also sets the accessed flag. -/
+def setDirty (e : PageEntry) : PageEntry := e ||| 0x60#64
+
+end PageEntry
 end X86

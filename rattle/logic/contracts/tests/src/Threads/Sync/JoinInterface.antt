@@ -1,120 +1,113 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The queue program's `join`, of two closures behind a `&`. It only calls `Together/Join.antt`'s.
-mod JoinInterface {𝓁} where
-from RattleAssertions.Shares use Share
-from RattleContracts.Crate {𝓁} use Exports, no_exports
-from RattleContracts.Thread {𝓁} use MayEnter, with_share
-from RattleContractsTests.Queue.Mir.Ids use fn_once_trait, fn_trait, join_id
-from RattleContractsTests.Threads.Sync.JoinCode use adapter_id
-from RattleContractsTests.Together.Join {𝓁} use fsent
-from RattleDenotation.Expressions use method_of
-from RattleLanguage.Syntax use Impl
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Callee, Pointer, ptr
-from RattleMachineTests.Build use over
-from RattleOwnership.Formula {𝓁} use Formula, Row, fdeclared, ◌⋆◌
+-- The proof of `join`. No other crate imports this file.
+mod JoinProof {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Bounds {𝓁} use impl_method, satisfying
+from RattleContracts.Crate {𝓁} use Crate, Implements, Proved, Sees, crate, declares, known_from
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_by, leaving
+from RattleContracts.Witness {𝓁} use partial_covers
+from RattleContractsTests.Queue.Mir.Ids use join_id
+from RattleContractsTests.Threads.Sync.JoinCode use adapter, adapter_id, join_shared
+from RattleContractsTests.Threads.Sync.JoinInterface {𝓁} use
+    IsCallOf, MayJoin, Side, adapter_contract, adapter_declared, join_callee, join_contract,
+    join_declared, join_exports, side_contract
+from RattleContractsTests.Together.Join {𝓁} use
+    Job, is_job, plain_join_contract, plain_join_declared, sleeping_join_exports
+from RattleLanguage.Types use next_arg, no_args, witness_of
+from RattleOwnership.Formula {𝓁} use fdeclared
 from RattleOwnership.Formula.Binders use fgiven
 from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Setting {𝓁} use
-    the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use non_null_type, unit_type
-from RattleSpecs.Accounts use Thread
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Shift {𝓁} use Alike
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSep.Statements.Symbolic use by_witness
+from RattleSpecs.Bounds {𝓁} use Satisfied
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleTriples.Fold use Fold, partial_fold
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, give₁, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, ◌>>=◌, ◌>>◌
+from RattleTriples.Fold use partial_fold
+from RattleTriples.Measure use Cost
 from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use ◌≡◌
+from std.Path use refl
 
--- One side of a join: a closure behind a `&`, and what calling it once takes and gives.
-pub record Side : Type (𝓁 + 1) where
-  -- Its type, its drop glue and its witness of `Fn`, whose method is the callee.
-  pub closure : Concrete
-  pub glue : Concrete
-  pub witness : Concrete
-  pub callee : Callee
-  pub pointer : Pointer
-  pub Suits : Thread → Type 0
-  pub pre : Formula
-  pub post : Formula
+abbrev pub join_crate : Crate
+join_crate = crate join_exports [ (join_id, join_shared), (adapter_id, adapter) ]
 
-abbrev pub side_contract : Lifetime → Fold → Side → Contract
-side_contract κ fold side = record {
-  parameters = [ non_null_type ];
-  result = unit_type;
-  Ghost = Unit {0};
-  arguments = λ _. [ ptr side.pointer ];
-  fold = λ _. fold;
-  during = λ _. κ;
-  Suits = λ _ t. side.Suits t × MayEnter fold t;
-  pre = λ _. side.pre;
-  post = λ _ _. side.post;
-}
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {cost : Cost} (library : Sees (sleeping_join_exports cost))
+    (this : Sees join_exports) where
+  abbrev job_of : Lifetime → Side → Job
+  job_of κ a = record {
+    type = a.closure;
+    witness =
+        witness_of adapter_id (next_arg a.closure (next_arg a.glue (next_arg a.witness no_args)));
+    Ghost = Unit {0};
+    pointer = λ _. a.pointer;
+    Suits = (adapter_contract κ (IsCallOf a) a).Suits tt;
+    pre = (adapter_contract κ (IsCallOf a) a).pre;
+    post = λ _. a.post;
+  }
 
--- fn join<A: Fn() + Sync, B: Fn()>(a: &'κ A, b: &'κ B)
-abbrev pub join_contract : Lifetime → Fold → (a b : Side) → Contract
-join_contract κ fold a b = record {
-  parameters = [ non_null_type, non_null_type ];
-  result = unit_type;
-  Ghost = Unit {0};
-  arguments = λ _. [ ptr a.pointer, ptr b.pointer ];
-  fold = λ _. fold;
-  during = λ _. κ;
-  Suits = λ _ t. b.Suits t × MayEnter fold t;
-  pre = λ _.
-      fdeclared a.callee (row_of (side_contract κ fold a))
-        (fdeclared b.callee (row_of (side_contract κ fold b)) (fsent a.pre a.post ⋆ a.pre ⋆ b.pre));
-  post = λ _ _. a.post ⋆ b.post;
-}
+  adapted : (κ : Lifetime) (a : Side) → Satisfied (is_job κ partial_fold (job_of κ a))
+  adapted κ a = impl_method _ _ _ (known_from this) (declares this (adapter_declared κ a)) refl
 
-abbrev pub join_callee : (a b : Side) → Callee
-join_callee a b = record {
-  id = join_id;
-  generic_args = [ a.closure, a.glue, a.witness, b.closure, b.glue, b.witness ];
-}
+  adapter_meets : (κ : Lifetime) (a : Side)
+      → Implements adapter
+          [ a.closure, a.glue, a.witness ]
+          (row_of (adapter_contract κ (IsCallOf a) a))
+  adapter_meets κ a =
+      implementing adapter [ a.closure, a.glue, a.witness ] (adapter_contract κ (IsCallOf a) a)
+        (known_from this) refl refl
+        λ _ τ t lasts suits. do
+          resolves ← obtain "pre" itself
+          declared ← obtain₁ "pre" itself
+          _ ←
+              invoking_by _ _ (by_witness resolves) declared tt ⦃calm = suits.1⦄ [ "pre" ] "post"
+                refl lasts suits partial_covers.fold itself
+          returning refl
+          leaving [ "post" ] refl itself
 
--- Calls the closure at an address, and leaves it there.
-abbrev pub once_for_shared : Impl
-once_for_shared = record {
-  trait = fn_once_trait;
-  generics = over 3 [];
-  parts = [ 0, 1 ];
-  constants = [];
-  methods = [ (adapter_id, [ 0, 1, 2 ]) ];
-}
+  join_meets : (κ : Lifetime) (a b : Side)
+      → MayJoin a b
+      → Implements join_shared
+          (join_callee a b).generic_args
+          (row_of (join_contract κ partial_fold a b))
+  join_meets κ a b may =
+      implementing join_shared (join_callee a b).generic_args (join_contract κ partial_fold a b)
+        (known_from this) refl refl
+        λ _ τ t lasts suits. do
+          let one = job_of κ a
+          let two = job_of κ b
+          let joins =
+              satisfying [ is_job κ partial_fold one, is_job κ partial_fold two ]
+                (row_of (plain_join_contract κ one two))
+                (declares library
+                  (plain_join_declared κ one two λ u clear. (may.anywhere u, clear)))
+                (adapted κ a, (adapted κ b, tt))
+          first_declared ← obtain₁ "pre" itself
+          second_declared ← obtain₁ "pre" itself
+          have [ "pre" ] [ "sent", "pre" ] itself
+          have [ "sent" ] [ "takes", "gives" ] itself
+          takes ← obtain₁ "takes" itself
+          gives ← obtain₁ "gives" itself
+          let adapter_takes : Alike S.mark (one.pre tt) = λ h i.
+              fgiven (IsCallOf a)
+                (fdeclared a.callee (row_of (side_contract κ partial_fold a)) (takes h i))
+          _ ←
+              invoking _ _ joins (tt, tt) ⦃calm = suits.1⦄ [ "pre" ] "post" refl lasts
+                (λ q. (may.any_share t q suits.0, suits.1), suits.1) partial_covers.fold
+                (mono (give₁ first_declared ⨾ give may.first_is)
+                    (give₁ second_declared ⨾ give may.second_is)
+                  ⨾ add_emp
+                  ⨾ mono (alone ⨾ mono (give₁ adapter_takes) (give₁ gives)) itself)
+          returning refl
+          leaving [ "post" ] refl itself
 
-abbrev pub adapter_contract : Lifetime → (Resolves : Type 0) → Side → Contract
-adapter_contract κ Resolves a = record (side_contract κ partial_fold a) {
-  pre = λ _. fgiven Resolves (fdeclared a.callee (row_of (side_contract κ partial_fold a)) a.pre);
-}
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub IsCallOf : Side → Type 0
-  IsCallOf side = method_of D side.witness fn_trait 0 [] ≡ some side.callee
-
-  pub record MayJoin (a b : Side) : Type 0 where
-    pub first_is : IsCallOf a
-    pub second_is : IsCallOf b
-    -- This is `A: Sync`.
-    pub anywhere : (t : Thread) → a.Suits t
-    -- The second runs while half the caller's share is lent out.
-    pub any_share : (t : Thread) (q : Share) → b.Suits t → b.Suits (with_share t q)
-
-  pub data JoinDeclares : Callee → Row → Type (𝓁 + 1) where
-    join_declared : (κ : Lifetime) (a b : Side)
-        → MayJoin a b
-        → JoinDeclares (join_callee a b) (row_of (join_contract κ partial_fold a b))
-    -- This is private to `join`.
-    adapter_declared : (κ : Lifetime) (a : Side)
-        → JoinDeclares
-            (record { id = adapter_id; generic_args = [ a.closure, a.glue, a.witness ] })
-            (row_of (adapter_contract κ (IsCallOf a) a))
-
-abbrev pub join_exports : Exports
-join_exports = record no_exports {
-  impls = [ (adapter_id, once_for_shared) ];
-  specs = one_triple_each JoinDeclares;
-}
+  pub join_proved : Proved join_crate
+  join_proved _ _ (join_declared κ a b may) = join_meets κ a b may
+  join_proved _ _ (adapter_declared κ a) = adapter_meets κ a

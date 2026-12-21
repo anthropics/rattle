@@ -1,61 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The numbers of `wait4` and `waitid`.
-use X86.Base.Bits.{Bits}
-use X86.Init.{Nat, ◌#◌}
-use X86User.Machine.Interface.{U64}
+-- What it means for a file to be correct under Linux. docs/CLAIM.md states the claim about real
+-- systems.
+use X86.Init.{List, [], ◌≡◌}
+use X86.Machine.Processor.{Isa}
+use X86User.Abi.Elf.{File}
+use X86User.Linux.Execve.Loaded.{Launch, Loaded}
+use X86User.Linux.Host
+use X86User.Linux.Host.{Host}
+use X86User.Linux.Interface.{ExitStatus, interface}
+use X86User.Linux.Kernel.{kernel}
+use X86User.Linux.Mm.Allocator.{Allocator}
+use X86User.Linux.State.{Scope, State}
+use X86User.Machine.Closed.{Closed}
+use X86User.Machine.Interface.{Event}
+use X86User.Machine.Properties.{Total}
+use X86User.Machine.World.{World}
 
-abbrev pub WNOHANG : U64
-WNOHANG = 0x1 # 64
+-- The file has just been loaded, in an initial state of the world.
+pub record Start {ω : Type 0} (h : Host) (W : World interface ω) (f : File) (launch : Launch)
+    (s : Closed interface State ω) : Type 0 where
+  pub machine : Loaded s.machine (Host.boot h) f launch
+  pub world : W.Initial s.kernel.pid s.world
+  pub trace : s.trace ≡ []
 
--- `WSTOPPED` in `waitid`.
-abbrev pub WUNTRACED : U64
-WUNTRACED = 0x2 # 64
-
-abbrev pub WEXITED : U64
-WEXITED = 0x4 # 64
-
-abbrev pub WCONTINUED : U64
-WCONTINUED = 0x8 # 64
-
-abbrev pub WNOWAIT : U64
-WNOWAIT = 0x1000000 # 64
-
-abbrev pub WNOTHREAD : U64
-WNOTHREAD = 0x20000000 # 64
-
-abbrev pub WALL : U64
-WALL = 0x40000000 # 64
-
-abbrev pub WCLONE : U64
-WCLONE = 0x80000000 # 64
-
-abbrev pub P_ALL : Nat
-P_ALL = 0
-
-abbrev pub P_PID : Nat
-P_PID = 1
-
-abbrev pub P_PGID : Nat
-P_PGID = 2
-
-abbrev pub P_PIDFD : Nat
-P_PIDFD = 3
-
-abbrev pub CLD_EXITED : Bits 32
-CLD_EXITED = 1 # 32
-
-abbrev pub CLD_KILLED : Bits 32
-CLD_KILLED = 2 # 32
-
-abbrev pub CLD_DUMPED : Bits 32
-CLD_DUMPED = 3 # 32
-
-abbrev pub CLD_TRAPPED : Bits 32
-CLD_TRAPPED = 4 # 32
-
-abbrev pub CLD_STOPPED : Bits 32
-CLD_STOPPED = 5 # 32
-
-abbrev pub CLD_CONTINUED : Bits 32
-CLD_CONTINUED = 6 # 32
+-- The file can start, so it is `loadable`. However Linux loads it on `h`, it and its descendants in
+-- `scope` stay `Defined` and run to an end that `post` allows.
+abbrev pub Correct :
+    {ω : Type 0} (isa : Isa) (h : Host) (A : Allocator) (scope : Scope) (W : World interface ω)
+    (f : File) (launch : Launch) (post : ω → List (Event interface) → ExitStatus → Type 0)
+    → Type 0
+Correct {ω} isa h A scope W f launch post =
+    ((s : Closed interface State ω) × Start h W f launch s)
+    × ((s : Closed interface State ω)
+        → Start h W f launch s
+        → Total isa h.config (kernel A scope) W s post)

@@ -1,73 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `enclosing` is, once the openings are found and the outermost numbers are made.
+-- A list of numbers, read as `Opening.antt`'s `Numbers`.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.body.specs.Lowering use cursor_local, plain, table_local
-from Rattle.body.specs.Opening use Numbers, in_body, outermost_locals, outermost_terms
-from Rattle.body.specs.Ranges use variables_of
-from Rattle.body.specs.Renaming use rename_type
-from Rattle.body.specs.Types.Function use Function
-from Rattle.lower.specs.Internal.Ready use flags_in
-from Rattle.lower.specs.Internal.Renumbering use new_type
-from Rattle.lower.specs.Internal.Rewriting use body_in, job_with
-from Rattle.lower.specs.Internal.Scoping use Declares, locals_of, opening_of, terms_of
-from Rattle.lower.specs.Known use Known
-from Rattle.lower.specs.Lang use lang_of
-from Rattle.lower.specs.Lowers use typed
-from Rattle.lower.specs.Opens use enclosing, opened, opening_for, opens, terms_before
-from Rattle.lower.types use
-    openings-Opening as Opening, openings-numbering-Numbering as Numbering,
-    openings-numbering-Scope as Scope
-from Rattle.mir.specs.Meaning use term_of, ty_of
-from RattleLanguage.Options use bind, traverse
-use RattleLanguage.Syntax as Mir
-from native.List use drop, length, length-map
-from std.List use List, map
-from std.Option use Option, none, some
-from std.Path use ap₂, sym, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Opening use Numbers, number, pass_over
+from Rattle.lower.specs.Internal.Renumbering use Gives, number_in
+from Rattle.lower.specs.Internal.Scoping use numbers_in
+from RattleLanguage.Options use only_if
+from RattleLemmas.Proofs.Lists.Appending use get_elem?-push, get_elem?-push_other
+from RattleLemmas.Quantifiers use AllZip
+from RattleLists.Cases use same_or_not
+from RattleLists.Elements use at_other, at_set
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_elem?-eq-none, length, set
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+use std.Option as spec
+from std.Option use Option, none, none as None, some, some as Some
+from std.Path use ap, fun_ext, refl, sym, ◌≡◌
 
-mod _ (known : Known) (f : Function) (own : ℕ) (generic : Mir.Function) where
-  pub finds_no_openings :
-      traverse (opening_for known f) (opened known f) ≡ none → enclosing known f own generic ≡ none
-  unfolding enclosing
-  finds_no_openings fails = rw fails
+mod _ (numbers : List (Option ℕ)) (index : ℕ) where
+  pub has_no_slot : get_elem? numbers index ≡ None → number_in numbers index ≡ none
+  unfolding number_in
+  has_no_slot is = rw is
 
-  abbrev cursor : ℕ
-  cursor = variables_of f + flags_in f
+  pub reads_slot : (slot : Option ℕ)
+      → get_elem? numbers index ≡ Some slot
+      → Gives (number_in numbers index) (λ it. it) slot
+  unfolding number_in
+  reads_slot None is = rw is
+  reads_slot (Some _) is = rw is
 
-  cursor_is : cursor_local (lang_of known f.table) (typed known f) plain ≡ cursor
-  cursor_is = simp length-map omega
+  pub is_past_the_end : length numbers ≤ index → number_in numbers index ≡ none
+  is_past_the_end is = has_no_slot (get_elem?-eq-none numbers {n = index} is)
 
-  table_is : table_local (lang_of known f.table) (typed known f) plain ≡ cursor + 1
-  table_is = simp length-map omega
+same_slot : (these those : List (Option ℕ)) (index : ℕ)
+    → get_elem? these index ≡ get_elem? those index
+    → number_in these index ≡ number_in those index
+unfolding number_in
+same_slot _ _ _ is = rw is
 
-  mod _ (openings : List Opening) where
-    abbrev finished : List Mir.Term × Numbers → List Mir.Ty × Numbers → Option Mir.Function
-    finished terms locals =
-        bind (traverse (rename_type terms.1.of) generic.parameters) λ parameters.
-          bind (rename_type terms.1.of generic.result) λ result.
-            bind
-              (in_body (opens known) (map opening_of openings) cursor (cursor + 1) generic terms.1
-                locals.1 generic.body)
-              λ body. some (record {
-                generics = record { parameter_count = terms_before known f own; terms = terms.0 };
-                parameters = parameters;
-                result = result;
-                variables = drop (length generic.parameters) locals.0;
-                body = body;
-              })
+same_numbers : (these those : ℕ → spec.Option ℕ) (next : ℕ)
+    → ((index : ℕ) → these index ≡ those index)
+    → ◌≡◌ {A = Numbers} (record { of = these; next = next }) (record { of = those; next = next })
+same_numbers these those next same =
+    ap {B = Numbers} (λ (its : ℕ → spec.Option ℕ). record { of = its; next = next })
+      (fun_ext {f = these} {g = those} same)
 
-    abbrev pub finished_with : Scope → Numbering → Option Mir.Function
-    finished_with scope it =
-        finished (map term_of scope.terms, terms_of it) (map ty_of scope.variables, locals_of it)
+mod _ (old new : List (Option ℕ)) (index next : ℕ) where
+  numbers_one :
+      get_elem? new index ≡ Some (Some next)
+      → ((other : ℕ) → ¬ (other ≡ index) → get_elem? new other ≡ get_elem? old other)
+      → numbers_in new (next + 1) ≡ number index (numbers_in old next)
+  numbers_one here elsewhere = same_numbers _ _ (next + 1) λ other. elim (same_or_not other index) [
+    | inl same ↦
+        let test : eqb other index ≡ true = grind_qf only same in
+        rw (test, same) (reads_slot new index (Some next) here)
+    | inr apart ↦
+        let test : eqb other index ≡ false = grind_qf only apart in
+        rw test (same_slot new old other (elsewhere other apart))
+  ]
 
-    pub is_finished_with : (scope : Scope) (it : Numbering)
-        → traverse (opening_for known f) (opened known f) ≡ some (map opening_of openings)
-        → let terms = outermost_terms generic (terms_before known f own) in
-          Declares generic terms (outermost_locals generic terms.1) scope it
-          → enclosing known f own generic ≡ finished_with scope it
-    unfolding enclosing
-    is_finished_with _ _ found declares =
-        rw (found, cursor_is, table_is) (sym (ap₂ finished declares.terms declares.locals))
+mod _ (old : List (Option ℕ)) (next : ℕ) where
+  pub numbers_by_set : (index : ℕ)
+      → index < length old
+      → numbers_in (set old index (Some next)) (next + 1) ≡ number index (numbers_in old next)
+  numbers_by_set index inside =
+      numbers_one old _ index next (at_set old index _ inside) λ other. at_other old index other _
+
+  pub numbers_by_push :
+      numbers_in (old ++ [ Some next ]) (next + 1) ≡ number (length old) (numbers_in old next)
+  numbers_by_push =
+      numbers_one old _ (length old) next (get_elem?-push old _ _ refl) (get_elem?-push_other old _)
+
+  pub passes_by_push : numbers_in (old ++ [ None ]) (next + 1) ≡ pass_over (numbers_in old next)
+  passes_by_push = same_numbers _ _ (next + 1) λ other. elim (same_or_not other (length old)) [
+    | inl same ↦
+        rw (same, is_past_the_end old (length old) omega)
+          (reads_slot (old ++ [ None ]) (length old) None (get_elem?-push old _ _ refl))
+    | inr apart ↦ same_slot _ old other (get_elem?-push_other old _ other apart)
+  ]
+
+pub same_if_clones : {A : Type 0} (IsClone : A → A → Type 0) (list clone : List A)
+    → AllZip IsClone list clone
+    → ((a b : A) → IsClone a b → b ≡ a)
+    → clone ≡ list
+same_if_clones _ [] [] _ _ = refl
+same_if_clones _ [] (_ ∷ _) never _ = absurd never
+same_if_clones _ (_ ∷ _) [] never _ = absurd never
+same_if_clones IsClone (a ∷ list) (b ∷ clone) (first, rest) same =
+    rw (same a b first, same_if_clones IsClone list clone rest same)
+
+-- The first `count` entries keep their numbers.
+abbrev pub first_few : (count next : ℕ) → Numbers
+first_few count next = record { of = λ index. only_if (ltb index count) index; next = next }
+
+pub starts_empty : numbers_in [] 0 ≡ record { of = λ _. none; next = 0 }
+starts_empty = same_numbers _ _ 0 λ index. has_no_slot [] index refl
+
+pub keeps_none : numbers_in [] 0 ≡ first_few 0 0
+keeps_none =
+    same_numbers _ _ 0
+      λ index. let test : ltb index 0 ≡ false = grind_qf in rw test (has_no_slot [] index refl)
+
+pub keeps_next :
+    (count : ℕ) → number count (first_few count count) ≡ first_few (count + 1) (count + 1)
+keeps_next count = same_numbers _ _ (count + 1) λ index. grind_qf

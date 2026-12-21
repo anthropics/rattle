@@ -1,11 +1,21 @@
-4 lanes: 4 indices, down from 3
-16 lanes: 16 indices, down from 15
-64 lanes: 64 indices, down from 63
-past 127: by a vector
-unknown: by a vector
-4 lanes folded: 4 indices, down from 3
-64 lanes folded: 64 indices, down from 63
-folded past 127: by a vector
-not folded: by a vector
-indices that are a parameter: the call stays: false
-indices from vectors alone: the call stays: true
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+printing_test(
+    name = "optimizer_single",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/passes/optimize/tests/rewritten",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/base",
+        "//compiler/interpreter",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

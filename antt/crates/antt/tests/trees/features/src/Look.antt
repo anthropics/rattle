@@ -1,27 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from feat.Base use N, z, D, get, get2, ◌≡◌, rfl
-from feat.Pass use n_d, m_d, o_d, both
-from feat.Inst use O, W, w, T, Boxed, boxed_d
+from feat.Base use N, z, s, ◌≡◌, rfl
 
-abbrev pub x : N
-x = get N
+pub record Q : Type 0 where
+  pub 0 : N
+  pub 1 as one : N
+  pub ok : one ≡ s z
 
-abbrev pub xo : O × N
-xo = get (O × N)
+abbrev pub q : Q
+q = record { 0 = z; 1 = s z; ok = rfl }
 
-abbrev pub two : N × N
-two = get2 N
+abbrev pub y : N
+y = q.1
 
-abbrev pub at_t : T
-at_t = get T
+pub e : y ≡ s z
+e = rfl
 
-abbrev pub in_a_field : N
-in_a_field = w.f
+open q use «0» as n0, «1» as n1
 
-pub sealed : Boxed
-sealed = get Boxed
+pub e2 : n1 ≡ s z
+e2 = rfl
 
-abbrev pub local : N
-local = let instance e = m_d in get N ⦃d = e⦄
+pub e3 : q.«1» ≡ s z
+e3 = rfl
+
+abbrev pub byte : N
+byte = b'\x02'
+
+pub e4 : byte ≡ s (s z)
+e4 = rfl

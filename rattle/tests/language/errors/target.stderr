@@ -1,7 +1,14 @@
-error: this crate doesn't support `x86_64-linux`
- --> target.rt:1:1
-  |
-1 | // Copyright 2026 Anthropic PBC
-  | ^
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "app",
+    # The contracts that are generated for it don't check yet.
+    proved = False,
+    deps = [
+        "//library/std",
+        "//tests/language/families/lending",
+    ],
+)

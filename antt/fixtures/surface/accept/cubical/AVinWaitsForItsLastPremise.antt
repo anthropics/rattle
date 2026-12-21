@@ -1,10 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `vin i a b` has the type `V i ℕ ℕ e` only if `e.0 a ≡ b` under `i = 0` (docs/elaborator/s4 §4.8). Here `b` is `sel m (e.0 a) (suc (e.0 a))`, so the premise cannot be decided
--- until the blank `m` is, and a metavariable stands for the `vin` meanwhile (s5 §5.3), so `P i v` in `u`'s type is applied to that metavariable, not to the unchecked `vin` (the audit test
--- `a_vin_waits_for_its_last_premise` checks that). `q` decides `m` as `zero`.
--- The same text with `m` decided as `suc zero`: reject/cubical/AVinWaitsForItsLastPremiseTwin.antt.
+-- `vproj i v e'` is well typed only if `e'` is the equivalence of `v`'s own type (docs/elaborator/s4 §4.8). Here `e'` is `selE m e e'`, which cannot be compared with `e` until the blank
+-- `m` is decided, and a metavariable stands for the `vproj` meanwhile (s5 §5.3; the audit test `a_vproj_waits_for_its_equivalence` checks that). `q` decides `m` as `zero`.
+-- The same text with `m` decided as `suc zero`: reject/cubical/AVprojWaitsForItsEquivalenceTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -32,5 +31,9 @@ abbrev sel : ℕ → ℕ → ℕ → ℕ
 sel zero x y = x
 sel (suc m) x y = y
 
-abbrev w : (e : Eqv ℕ ℕ) (P : (i : 𝕀) → V i ℕ ℕ e → ℕ) (a : ℕ) (i : 𝕀) → ℕ
-w e P a i = let m : ℕ = _ in let v : V i ℕ ℕ e = vin i a (sel m (e.0 a) (suc (e.0 a))) in let u : Vec ℕ (sel m zero (P i v)) = nil in let q : Eq ℕ m zero = rfl in zero
+abbrev selE : ℕ → Eqv ℕ ℕ → Eqv ℕ ℕ → Eqv ℕ ℕ
+selE zero x y = x
+selE (suc m) x y = y
+
+abbrev w : (e e' : Eqv ℕ ℕ) (i : 𝕀) (v : V i ℕ ℕ e) → ℕ
+w e e' i v = let m : ℕ = _ in let b : ℕ = vproj i v (selE m e e') in let u : Vec ℕ (sel m zero b) = nil in let q : Eq ℕ m zero = rfl in zero

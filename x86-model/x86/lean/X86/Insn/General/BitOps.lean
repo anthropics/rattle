@@ -2,120 +2,115 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.General.FlagChange
-public import X86.Arith.Crypto.Galois
+public import X86.Insn.ReadWrite
+public import X86.Syntax.General
+public import X86.Arith.Scalar
+public import X86.Sem.Stack
 
-/-! Bit tests, scans, counts and fields, SETcc and CRC32. -/
+/-! Near jumps, calls and returns. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-variable {n : Nat} {size : Size}
+def relativeTarget (size : Size) (offset : Bits 64) : Sem (Bits size.bits) := do
+  pure (Bits.zext size.bits ((← regs).rip + offset))
 
-def setBitTestFlags (bit : Bool) : Sem Unit := do
-  setFlag .cf bit
-  undefine .bitTest [Bits.ofBool 1 bit] [.pf, .af, .sf, .of]
-  whenShown .bitTestFreesZero do setFlag .zf (← anyBool)
+def jumpTo (size : Size) (target : Bits size.bits) : Sem Unit := jump (Bits.zext 64 target)
 
-/-- A register holds a signed offset into a bit string; a constant stays inside one word. -/
-def bitOffset : RegImm size → Sem (Bits 64)
-  | .imm v => pure (Bits.ofNat 64 (v.toNat % size.bits))
-  | .reg r => do return Bits.sext 64 (← readReg r)
+def jumpIf (taken : Bool) (size : Size) (offset : Bits 64) : Sem Unit := do
+  let r ← regs
+  when taken do
+    whenShownIf .lastBranchFaults (!r.in64BitMode && r.rip == Bits.zext 64 r.cs.limit + 1#64) gp
+    jumpTo size (← relativeTarget size offset)
 
-/-- The word of memory that holds bit `k`. It may be just one byte. -/
-def bitAddress (size : Size) (k : Bits 64) (a : Address) : Sem (Size × Address) := do
-  let accessed := if ← shows .bitTestByteAccess then Size.b8 else size
-  let bytes := Bits.sshiftRight k 3 &&& -Bits.ofNat 64 accessed.bytes
-  pure (accessed, { a with disp := a.disp + bytes })
+/-- A 16-bit address takes 32 bits of shadow stack. -/
+def shadowBits (size : Size) : Nat := max 32 size.bits
 
-def readBit (k : Bits 64) : RegMem size → Sem Bool
-  | .reg r => do return (← readReg r).bit (k.toNat % size.bits)
-  | .mem a => do
-    let (width, word) ← bitAddress size k a
-    pure ((← readMem width word).bit (k.toNat % width.bits))
+/-- `guard` runs before the ordinary push, perhaps after the push to the shadow stack. -/
+def pushReturn (size : Size) (shadowed : Bool) (guard : Sem Unit) : Sem Unit := do
+  let r ← regs
+  let next := Bits.zext size.bits r.rip
+  let slot := Bits.ofNat 64 (shadowBits size / 8)
+  if shadowed && r.shadowActive then do
+    let push : Sem Unit := do
+      guard
+      store (← stackSlot size.bits 1) next
+    let saved := if ← showsIf .shadowSavesWholeIp (size == .b16) then r.rip else Bits.zext 64 next
+    let shadow := storeShadow (r.ssp - slot) (Bits.zext (shadowBits size) saved)
+    let early ← quirk .shadowPushedFirst
+    void (parAllUnder .shadowOrderFree (if early then [shadow, push] else [push, shadow]))
+    moveStack (-Bits.ofNat 64 size.bytes)
+    addSsp (-slot)
+  else do
+    guard
+    pushValue next
 
-def BtOp.inWord (op : BtOp) (k : Bits 64) (size : Size) (word : RmwDest size) : Sem Bool := do
-  let i := k.toNat % size.bits
-  word.flagsFirst fun a => setBitTestFlags (a.bit i)
-  pure ((← word.modify fun a => op.apply a i).bit i)
+def popReturn (size : Size) : Sem (Bits size.bits) := do
+  let r ← regs
+  if r.shadowActive then do
+    let top : Sem (Bits size.bits) := do
+      let target ← load size.bits (← locate .ss (← stackOffset 0#64) size.bytes .read)
+      whenShown .returnTargetCheckedFirst (checkTarget (Bits.zext 64 target))
+      pure target
+    let (target, saved) ← inTurn .shadowOrderFree top (loadShadow (shadowBits size) r.ssp)
+    raiseIf (Bits.zext (shadowBits size) target != saved) (.controlProtection .nearReturn)
+    moveStack (Bits.ofNat 64 size.bytes)
+    addSsp (Bits.ofNat 64 (shadowBits size / 8))
+    pure target
+  else popValue size.bits
 
-def BtOp.run (op : BtOp) (k : Bits 64) : RmwDest size → Sem Bool
-  | .reg r => op.inWord k size (.reg r)
-  | .mem lock a => do
-    let (width, word) ← bitAddress size k a
-    op.inWord k width (.mem lock word)
+/-- Outside 64-bit mode a fault after the push may pop the shadow stack, even if the call pushed
+nothing there. -/
+def popAtFault (size : Size) (check : Sem Unit) : Sem Unit := do
+  let r ← regs
+  when (r.shadowActive && !r.in64BitMode) (beforeFault check (maybe do
+    addSsp (Bits.ofNat 64 (shadowBits size / 8))
+    let ssp := (← regs).ssp
+    persist fun s => { s with ssp := ssp }))
 
-/-- A zero source usually leaves `dst` alone. -/
-def writeIndex (start : Half) (size : Size) (dst : Gpr) (x : Bits size.bits) : Sem Unit := do
-  let old ← readGpr size dst
-  if x.toNat == 0 then do
-    whenShownIf .zeroScanClearsUpperHalf (size == .b32) (writeGpr size dst old)
-  else writeGpr size dst (Bits.ofNat size.bits (start.firstSet x))
+/-- A bad target faults before or after the push, or once the stack slot is checked. -/
+def callTo (size : Size) (target : Bits size.bits) (shadowed : Bool) : Sem Unit := do
+  let check := checkTarget (Bits.zext 64 target)
+  let early := beforeFault check (whenShown .badCallChecksStack (void (stackSlot size.bits 1)))
+  pushReturn size shadowed (unlessShown .badCallPushes early)
+  popAtFault size check
+  jumpTo size target
 
-/-- Intel usually clears the flags other than ZF, but chips and SDM 2A BSF differ on PF. -/
-def setScanFlags (u : ChipResult) (x : Bits n) : Sem Unit := do
-  let empty := x.toNat == 0
-  setFlag .zf empty
-  if ← quirk .scanFreesFlags then undefine u [x] [.cf, .pf, .af, .sf, .of]
-  else unlessShown .scanKeepsFlags do
-    setOnlyFlag .zf empty
-    undefine u [x] [.pf]
+def Tracking.apply (t : Tracking) : Sem Unit := do
+  when (t == .tracked || !(← regs).cetControl.noTrackEn) waitUnlessSuppressed
 
-def writeNat (size : Size) (dst : Gpr) (k : Nat) : Sem Unit :=
-  writeGpr size dst (Bits.ofNat size.bits k)
+def Branch.conditional : Branch → Bool
+  | .jcc _ _ _ | .jrcxz _ _ _ | .loop _ _ _ _ => true
+  | _ => false
 
-def BlsOp.undefined : BlsOp → ChipResult
-  | .blsi => .blsi
-  | .blsmsk => .blsmsk
-  | .blsr => .blsr
+/-- Whether the instruction branches. A loop has already counted down. -/
+def Branch.taken : Branch → Sem Bool
+  | .jcc cond _ _ => do return cond.holds (← regs).flags
+  | .jrcxz counter _ _ => do return (← readGpr counter.size .rcx).toNat == 0
+  | .loop op counter _ _ => do
+    pure ((← readGpr counter.size .rcx).toNat != 0 && op.continues (← regs).flags)
+  | .jmp _ _ | .jmpabs _ | .jmpIndirect _ _ _ | .call _ _ | .callIndirect _ _ _ | .ret _ _ =>
+    pure true
 
-/-- PF and AF are undefined, and so are the flags in `more`. -/
-def bitFieldFlags (u : ChipResult) (x : Bits n) (carry : Bool) (more : List Flag) : FlagChange :=
-  .leaving (fun f => { resultFlags x f with cf := carry, of := false })
-    (.pf :: .af :: more) u [x]
-
-def writeWithFlags (effect : FlagEffect) (u : ChipResult) (size : Size) (dst : Gpr)
-    (x : Bits size.bits) (carry : Bool) : Sem Unit := do
-  writeGpr size dst x
-  effect.write (bitFieldFlags u x carry [])
-
-def BitOps.run : BitOps → Sem Unit
-  | .bt _ base offset => do setBitTestFlags (← readBit (← bitOffset offset) base)
-  | .bitModify op _ base offset => do setBitTestFlags (← op.run (← bitOffset offset) base)
-  | .scan start size dst src => do  -- BSF BSR
-    let x ← src.read
-    writeIndex start size.size dst x
-    setScanFlags (start.pick .bsf .bsr) x
-  | .countZeros start size dst src effect => do  -- TZCNT LZCNT
-    let x ← src.read
-    writeNat size.size dst (start.zeros x)
-    effect.write (.leaving (fun f => { f with cf := x.toNat == 0, zf := start.zeros x == 0 })
-      [.pf, .af, .sf, .of] (start.pick .tzcnt .lzcnt) [x])
-  | .popcnt size dst src effect => do
-    let x ← src.read
-    writeNat size.size dst (Bits.onePositions x).length
-    effect.write (.exact (Flags.only .zf (x.toNat == 0)))
-  | .bls op size dst src effect => do
-    let x ← src.read
-    writeWithFlags effect op.undefined size.size dst (op.apply x) (op.carry x)
-  | .andn size dst left right effect => do
-    let x := ~~~(← readGpr size.size left) &&& (← right.read)
-    writeWithFlags effect .andn size.size dst x false
-  | .bextr size dst src control effect => do
-    let c ← gpr control
-    let x := lowBits ((← src.read) >>> c.field 0 8) (c.field 8 8)
-    writeGpr size.size dst x
-    effect.write (bitFieldFlags .bextr x false [.sf])
-  | .bzhi size dst src index effect => do
-    let k := (← gpr index).field 0 8
-    writeWithFlags effect .bzhi size.size dst (lowBits (← src.read) k) (size.bits ≤ᵇ k)
-  | .pdep size dst src mask => do
-    writeGpr size.size dst (Bits.pdep (← readGpr size.size src) (← mask.read))
-  | .pext size dst src mask => do
-    writeGpr size.size dst (Bits.pext (← readGpr size.size src) (← mask.read))
-  | .setcc cond dst => do dst.write (Bits.ofBool 8 (cond.holds (← regs).flags))
-  | .setzucc cond dst => do setGpr dst (Bits.ofBool 64 (cond.holds (← regs).flags))
-  | .crc32 _ dst src => do writeGpr .b32 dst (crc32c (← readGpr .b32 dst) (← src.read))
+def Branch.run (i : Branch) : Sem Unit :=
+  match i with
+  | .jcc _ size offset | .jrcxz _ size offset => do jumpIf (← i.taken) size.size offset
+  | .loop _ counter size offset => do
+    writeGpr counter.size .rcx ((← readGpr counter.size .rcx) - 1#counter.bits)
+    jumpIf (← i.taken) size.size offset
+  | .jmp size offset => do jumpTo size.size (← relativeTarget size.size offset)
+  | .jmpabs target => jump target
+  | .jmpIndirect tracking size target => do
+    jumpTo size.size (← target.read)
+    tracking.apply
+  -- A CALL to the next instruction, used to read RIP, leaves the shadow stack alone.
+  | .call size offset => do callTo size.size (← relativeTarget size.size offset) (offset != 0#64)
+  | .callIndirect tracking size target => do
+    callTo size.size (← target.read) true
+    tracking.apply
+  | .ret size popBytes => do
+    jumpTo size.size (← popReturn size.size)
+    moveStack (Bits.zext 64 popBytes)
 
 end X86.Insn

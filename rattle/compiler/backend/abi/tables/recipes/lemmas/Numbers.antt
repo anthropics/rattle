@@ -1,238 +1,359 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas about words, widths and lists.
+-- Each way of adding to a graph keeps it in order.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mir.specs.Items use integer_of
-from Rattle.recipes.specs.Numbers use AreWords, IsWord, IsWordAt, low_part
-from RattleIntegers.Integer use
-    modulo, negative_part, negsuc, pos, pos as prelude-pos, positive_part, ℤ, ℤ as prelude-ℤ
-from RattleLanguage.Layout.Rules use fits_in, largest
-from RattleLanguage.Syntax use Repr
-from RattleLists.Cases use same_found
-from RattleLists.Elements use at_below, front_or_end, is_below, mapped_at, or_is
-from RattleTables.Metadata use IsWidth, all_fields, discriminant_word, first_field
-from native.Bool use all_below
-from native.Decide use dec_lt
-from native.List use get_elem?, get_or, get_or-eq_default, length, length-append, take
-from std.Bool use Bool, true, ◌&&◌
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.mir.specs.Types.Items.ItemGenerics use Generics as mir_generics-Generics
+from Rattle.mir.specs.Types.TyTerm use Term as mir_term-Term
+from Rattle.mir.types use
+    ty-Format as Format, ty-IntTy as IntTy, ty-Term as mir_term-Term-variants, ty-Ty as mir_ty-Ty
+from Rattle.recipes.specs.Cells use Each
+from Rattle.recipes.specs.Functions use Enters, IsScopeGraph
+from Rattle.recipes.specs.Graphs use
+    AddsAnswer, AddsAsk, AddsTerm, Call, Evaluates, Formula, IsGraphOf, Values, argument_of, built,
+    call_on, gone_out, gone_to, next_node, no_values, scalar_for, scalar_number, value_for,
+    with_answer, with_argument, with_arguments, with_holder, with_node, with_outer, with_risky,
+    with_term
+from Rattle.recipes.specs.Lemmas.Lists use all_along, bound_from
+from Rattle.recipes.specs.Loops use Repeats, again, never, times
+from Rattle.recipes.specs.Order use AreAmong, IsAmong, IsOrdered, held_in, uses_of
+from Rattle.recipes.specs.Slots use is_risky
+from Rattle.recipes.specs.Types.ScopeDescent use Descent
+from Rattle.recipes.specs.Types.SlotsAsk use Ask
+from Rattle.recipes.specs.Types.SlotsWants use Wants
+from Rattle.recipes.types use
+    form-Shape as Shape, graph-Holder as Holder, graph-Operation as Operation, graph-Value as Value
+from Rattle.table_linking.specs.Written use Use
+from RattleLanguage.Options use traverse
+from RattleLists.Cases use either_way, not_none, same_some
+from RattleLists.Elements use front_or_end
+from RattleLists.Members use in_at, in_parts
+from RattleLists.Traversals use traversed
+from RattleTables.Table use IsIn
+from native.Bool use ltb
+from native.List use get_elem?, length, length-append
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use some
-from std.Path use ap, refl, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, subst⁻¹, ◌≡◌
 
-pub each_below : (count : ℕ) (test : ℕ → Bool)
-    → ((index : ℕ) → index < count → test index ≡ true)
-    → all_below count test ≡ true
-each_below zero _ _ = refl
-each_below (suc count) test each =
-    let earlier = each_below count test λ index inside. each index (omega only inside) in
-    grind_qf only (earlier, each count omega)
+among_more : {few many : ℕ} → few ≤ many → (it : Value) → IsAmong few it → IsAmong many it
+among_more more (Value.Node _) inside = omega only (more, inside)
+among_more _ (Value.Scalar _) inside = inside
+among_more _ (Value.Argument _) _ = tt
+among_more _ (Value.Plain _) _ = tt
 
-pub same_below : (count : ℕ) (f g : ℕ → Bool)
-    → ((index : ℕ) → index < count → f index ≡ g index)
-    → all_below count f ≡ all_below count g
-same_below zero _ _ _ = refl
-same_below (suc count) f g each =
-    let earlier = same_below count f g λ index inside. each index (omega only inside) in
-    grind_qf only (earlier, each count omega)
+mod _ {count : ℕ} where
+  pub none_among : AreAmong count []
+  none_among = record { each = λ _ never. absurd never }
 
-pub next_below : (count next : ℕ) (test : ℕ → Bool)
-    → next ≡ suc count
-    → (all_below count test && test count) ≡ all_below next test
-next_below count next test same =
-    subst⁻¹ (λ it. (all_below count test && test count) ≡ all_below it test) same grind_qf
+  pub one_more_among : {first : Value} {rest : List Value}
+      → IsAmong count first
+      → AreAmong count rest
+      → AreAmong count (first ∷ rest)
+  one_more_among first rest = record {
+    each = λ it is_in. elim is_in [
+      | inl same ↦ subst⁻¹ (IsAmong count) same first
+      | inr later ↦ rest.each it later
+    ];
+  }
 
-mod _ {A : Type 0} where
-  pub regroup : (a b c : List A) → a ++ b ++ c ≡ a ++ (b ++ c)
-  regroup [] _ _ = refl
-  regroup (first ∷ rest) b c = λ i. first ∷ regroup rest b c i
+  pub both_among : {front back : List Value}
+      → AreAmong count front
+      → AreAmong count back
+      → AreAmong count (front ++ back)
+  both_among {front} {back} early late = record {
+    each = λ it is_in. elim (in_parts front back it is_in) [
+      | inl here ↦ early.each it here
+      | inr there ↦ late.each it there
+    ];
+  }
 
-  pub fields_before : (variants : List (List A)) (count : ℕ)
-      → length (all_fields (take count variants)) ≡ first_field variants count
-  fields_before [] zero = refl
-  fields_before [] (suc _) = refl
-  fields_before (_ ∷ _) zero = refl
-  fields_before (first ∷ rest) (suc count) =
-      omega only (fields_before rest count, length-append first (all_fields (take count rest)))
+  all_among_more :
+      {many : ℕ} {values : List Value} → count ≤ many → AreAmong count values → AreAmong many values
+  all_among_more more all = record { each = λ it is_in. among_more more it (all.each it is_in) }
 
-  pub no_fields : (variants : List (List A)) → all_fields (take 0 variants) ≡ []
-  no_fields [] = refl
-  no_fields (_ ∷ _) = refl
+  pub nodes_among :
+      {values : List Value} → AreAmong count values → Each (λ index. index < count) values
+  nodes_among all = record { node = λ index is_in. all.each (Value.Node index) is_in }
 
-  pub next_fields : (variants : List (List A)) (count : ℕ)
-      → all_fields (take count variants) ++ get_or variants count []
-        ≡ all_fields (take (suc count) variants)
-  next_fields [] zero = refl
-  next_fields [] (suc _) = refl
-  next_fields (first ∷ rest) zero = sym (ap (first ++◌) (no_fields rest) ∙ append-nil first)
-  next_fields (first ∷ rest) (suc count) =
-      regroup first (all_fields (take count rest)) (get_or rest count [])
-      ∙ ap (first ++◌) (next_fields rest count)
+  pub found_among : {A : Type 0} (find : A → Option Value) (items : List A) {values : List Value}
+      → ((item : A) (it : Value) → find item ≡ some it → IsAmong count it)
+      → traverse find items ≡ some values
+      → AreAmong count values
+  found_among _ [] _ found = subst (AreAmong count) (same_some found) none_among
+  found_among find (item ∷ rest) each found =
+      let (first, later, here, others, all) = traversed find item rest found in
+      subst⁻¹ (AreAmong count) all
+        (one_more_among (each item first here) (found_among find rest each others))
 
-  pub next_first : (variants : List (List A)) (count : ℕ)
-      → first_field variants (suc count)
-        ≡ first_field variants count + length (get_or variants count [])
-  next_first variants count = omega only (fields_before variants count,
-      fields_before variants (suc count), ap length (next_fields variants count),
-      length-append (all_fields (take count variants)) (get_or variants count []))
+few_scalars : (ty : mir_ty-Ty) (index : ℕ) → scalar_number ty ≡ some index → index < 18
+few_scalars (mir_ty-Ty.Term _) _ found = absurd (not_none found)
+few_scalars (mir_ty-Ty.Int IntTy.U8) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.U16) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.U32) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.U64) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.U128) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.I8) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.I16) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.I32) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.I64) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Int IntTy.I128) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Float Format.Binary32) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.Float Format.Binary64) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.MaybeNan Format.Binary32) _ found = omega only (same_some found)
+few_scalars (mir_ty-Ty.MaybeNan Format.Binary64) _ found = omega only (same_some found)
+few_scalars mir_ty-Ty.Unit _ found = omega only (same_some found)
+few_scalars mir_ty-Ty.Bool _ found = omega only (same_some found)
+few_scalars mir_ty-Ty.RawPointer _ found = omega only (same_some found)
+few_scalars mir_ty-Ty.NonNull _ found = omega only (same_some found)
+few_scalars mir_ty-Ty.Usize _ found = omega only (same_some found)
+few_scalars mir_ty-Ty.Isize _ found = omega only (same_some found)
 
-  pub take_all : (items : List A) (count : ℕ) → length items ≤ count → take count items ≡ items
-  take_all [] zero _ = refl
-  take_all [] (suc _) _ = refl
-  take_all (_ ∷ _) zero enough = absurd (omega only enough)
-  take_all (first ∷ rest) (suc count) enough =
-      ap (first ∷◌) (take_all rest count (omega only enough))
+scalar_among :
+    (count : ℕ) (ty : mir_ty-Ty) (value : Value) → scalar_for ty ≡ some value → IsAmong count value
+scalar_among count ty _ found =
+    let (index, is_scalar, same) = bound_from (scalar_number ty) _ found in
+    subst (IsAmong count) (same_some same) (few_scalars ty index is_scalar)
 
-mod _ {A B : Type 0} (f : A → B) where
-  pub map_both : (a b : List A) → map f (a ++ b) ≡ map f a ++ map f b
-  map_both [] _ = refl
-  map_both (first ∷ rest) b = λ i. f first ∷ map_both rest b i
+mod _ {it : Values} (ordered : IsOrdered it) where
+  pub term_among : (index : ℕ) (value : Value)
+      → get_elem? it.terms index ≡ some value
+      → IsAmong (length it.nodes) value
+  term_among index value found = ordered.terms.each value (in_at it.terms index found)
 
-  pub or_mapped : (lists : List (List A)) (index : ℕ)
-      → get_or (map (map f) lists) index [] ≡ map f (get_or lists index [])
-  or_mapped [] zero = refl
-  or_mapped [] (suc _) = refl
-  or_mapped (_ ∷ _) zero = refl
-  or_mapped (_ ∷ rest) (suc index) = or_mapped rest index
+  pub value_among : (ty : mir_ty-Ty) (value : Value)
+      → value_for it ty ≡ some value
+      → IsAmong (length it.nodes) value
+  value_among (mir_ty-Ty.Term index) value found = term_among index value found
+  value_among (mir_ty-Ty.Int kind) value found = scalar_among _ (mir_ty-Ty.Int kind) value found
+  value_among (mir_ty-Ty.Float kind) value found = scalar_among _ (mir_ty-Ty.Float kind) value found
+  value_among (mir_ty-Ty.MaybeNan kind) value found =
+      scalar_among _ (mir_ty-Ty.MaybeNan kind) value found
+  value_among mir_ty-Ty.Unit value found = scalar_among _ mir_ty-Ty.Unit value found
+  value_among mir_ty-Ty.Bool value found = scalar_among _ mir_ty-Ty.Bool value found
+  value_among mir_ty-Ty.RawPointer value found = scalar_among _ mir_ty-Ty.RawPointer value found
+  value_among mir_ty-Ty.NonNull value found = scalar_among _ mir_ty-Ty.NonNull value found
+  value_among mir_ty-Ty.Usize value found = scalar_among _ mir_ty-Ty.Usize value found
+  value_among mir_ty-Ty.Isize value found = scalar_among _ mir_ty-Ty.Isize value found
 
--- ## Widths
+  after_node :
+      (call : Call) → AreAmong (length it.nodes) (uses_of call) → IsOrdered (with_node it call)
+  after_node call uses =
+      let longer = length-append it.nodes [ call ] in
+      let more : length it.nodes ≤ length (it.nodes ++ [ call ]) = omega only longer in
+      record {
+        nodes = record {
+          each = λ index found there. elim (front_or_end it.nodes call index there) [
+            | inl earlier ↦ ordered.nodes.each index found earlier
+            | inr (is_last, same) ↦ rw (is_last, ← same) uses
+          ];
+        };
+        terms = all_among_more more ordered.terms;
+        risky = all_among_more more ordered.risky;
+        answers = all_among_more more ordered.answers;
+        holder = all_among_more more ordered.holder;
+        outer = all_among_more more ordered.outer;
+      }
 
-pub by_width : (Holds : ℕ → Type 0) (size : ℕ)
-    → IsWidth size
-    → Holds 0
-    → Holds 1
-    → Holds 2
-    → Holds 4
-    → Holds 8
-    → Holds size
-by_width Holds _ (inl same) it _ _ _ _ = subst⁻¹ Holds same it
-by_width Holds _ (inr (inl same)) _ it _ _ _ = subst⁻¹ Holds same it
-by_width Holds _ (inr (inr (inl same))) _ _ it _ _ = subst⁻¹ Holds same it
-by_width Holds _ (inr (inr (inr (inl same)))) _ _ _ it _ = subst⁻¹ Holds same it
-by_width Holds _ (inr (inr (inr (inr same)))) _ _ _ _ it = subst⁻¹ Holds same it
+  mod _ {value : Value} (among : IsAmong (length it.nodes) value) where
+    after_term : IsOrdered (with_term it value)
+    after_term = record {
+      nodes = ordered.nodes;
+      terms = both_among ordered.terms (one_more_among among none_among);
+      risky = ordered.risky;
+      answers = ordered.answers;
+      holder = ordered.holder;
+      outer = ordered.outer;
+    }
 
-mod _ (size : ℕ) (is_width : IsWidth size) where
-  pub low_part_is : (n : ℕ) → low_part n size ≡ n % 256 ^ size
-  low_part_is n =
-      by_width (λ it. low_part n it ≡ n % 256 ^ it) size is_width omega refl refl refl refl
+    after_risky : IsOrdered (with_risky it value)
+    after_risky = record {
+      nodes = ordered.nodes;
+      terms = ordered.terms;
+      risky = both_among ordered.risky (one_more_among among none_among);
+      answers = ordered.answers;
+      holder = ordered.holder;
+      outer = ordered.outer;
+    }
 
-  pub low_of_word : (n : ℕ) → low_part (n % 2 ^ 64) size ≡ n % 256 ^ size
-  low_of_word n =
-      by_width (λ it. low_part (n % 2 ^ 64) it ≡ n % 256 ^ it) size is_width omega omega omega omega
-        omega
+    after_answer : IsOrdered (with_answer it value)
+    after_answer = record {
+      nodes = ordered.nodes;
+      terms = ordered.terms;
+      risky = ordered.risky;
+      answers = both_among ordered.answers (one_more_among among none_among);
+      holder = ordered.holder;
+      outer = ordered.outer;
+    }
 
-  pub low_of_signed : (n : ℤ) → low_part (modulo n (2 ^ 64)) size ≡ modulo n (256 ^ size)
-  low_of_signed (pos n) = low_of_word n
-  low_of_signed (negsuc n) =
-      by_width (λ it. low_part (modulo (negsuc n) (2 ^ 64)) it ≡ modulo (negsuc n) (256 ^ it)) size
-        is_width omega omega omega omega omega
+    after_outer : IsOrdered (with_outer it value)
+    after_outer = record {
+      nodes = ordered.nodes;
+      terms = ordered.terms;
+      risky = ordered.risky;
+      answers = ordered.answers;
+      holder = ordered.holder;
+      outer = both_among ordered.outer (one_more_among among none_among);
+    }
 
-  -- Taking `first` away undoes adding it, either way round.
-  pub goes_back : (first n : ℕ)
-      → first < 2 ^ 64
-      → n < 256 ^ size
-      → (((first + n) % 256 ^ size + 2 ^ 64 - first) % 256 ^ size ≡ n)
-        × ((first + (n + 2 ^ 64 - first) % 256 ^ size) % 256 ^ size ≡ n)
-  goes_back first n fits =
-      by_width
-        (λ it.
-          n < 256 ^ it
-          → (((first + n) % 256 ^ it + 2 ^ 64 - first) % 256 ^ it ≡ n)
-            × ((first + (n + 2 ^ 64 - first) % 256 ^ it) % 256 ^ it ≡ n))
-        size is_width (λ low. (omega only (fits, low), omega only (fits, low)))
-        (λ low. (omega only (fits, low), omega only (fits, low)))
-        (λ low. (omega only (fits, low), omega only (fits, low)))
-        (λ low. (omega only (fits, low), omega only (fits, low)))
-        λ low. (omega only (fits, low), omega only (fits, low))
+  after_holder : (holder : Holder)
+      → AreAmong (length it.nodes) (held_in holder)
+      → IsOrdered (with_holder it holder)
+  after_holder _ held = record {
+    nodes = ordered.nodes;
+    terms = ordered.terms;
+    risky = ordered.risky;
+    answers = ordered.answers;
+    holder = held;
+    outer = ordered.outer;
+  }
 
-  pub low_is_small : (n : ℕ) → low_part n size < 256 ^ size
-  low_is_small n =
-      by_width (λ it. low_part n it < 256 ^ it) size is_width omega omega omega omega omega
+abbrev Gives : Values × Value → Type 0
+Gives made = IsOrdered made.0 × IsAmong (length made.0.nodes) made.1
 
--- ## Discriminants
+is_latest : (it : Values) (call : Call) → IsAmong (length (with_node it call).nodes) (next_node it)
+is_latest it call = omega only (length-append it.nodes [ call ])
 
-pub word_is : (repr : Repr) (words : List ℕ) (variant : ℕ)
-    → AreWords repr.discriminants words
-    → variant < 2 ^ 64
-    → get_or words variant variant ≡ discriminant_word repr variant
-word_is repr words variant are fits = elim (dec_lt variant (length words)) [
-  | yes inside ↦
-      let (word, found) = at_below words variant inside in
-      let (n, listed, is_word) = are.each variant word found in
-      or_is words variant variant found
-      ∙ is_word.0
-      ∙ ap (λ it. modulo it (2 ^ 64)) (sym (or_is repr.discriminants variant (pos variant) listed))
-  | no beyond ↦
-      let same : variant ≡ variant % 2 ^ 64 = omega only fits in
-      get_or-eq_default words variant (omega only beyond)
-      ∙ same
-      ∙ ap (λ it. modulo it (2 ^ 64))
-          (sym
-            (get_or-eq_default repr.discriminants (pos variant) (omega only (beyond, are.as_many))))
-]
+gives_added : {it : Values} (call : Call)
+    → IsOrdered it
+    → AreAmong (length it.nodes) (uses_of call)
+    → Gives (with_node it call, next_node it)
+gives_added {it} call ordered uses = (after_node ordered call uses, is_latest it call)
 
-largest_is_within : (f : ℤ → ℕ) (most : ℕ) (numbers : List ℤ)
-    → ((index : ℕ) (n : ℤ) → get_elem? numbers index ≡ some n → f n ≤ most)
-    → largest f numbers ≤ most
-largest_is_within _ _ [] _ = omega
-largest_is_within f most (first ∷ rest) each =
-    omega only (each 0 first refl, largest_is_within f most rest λ index. each (suc index))
+gives_argument : {it : Values} (holder : Holder) (index : ℕ)
+    → IsOrdered it
+    → AreAmong (length it.nodes) (held_in holder)
+    → Gives (argument_of it holder index)
+gives_argument Holder.Own _ ordered _ = (ordered, tt)
+gives_argument (Holder.Other table) index ordered held =
+    gives_added (call_on (Operation.ArgumentOf index) table [] []) ordered held
 
-pub words_fit : (numbers : List ℤ) (words : List ℕ)
-    → AreWords numbers words
-    → fits_in 8 (negsuc 0 ∷ numbers) ≡ true
-words_fit numbers words are =
-    let each : (index : ℕ) (n : ℤ)
-        → get_elem? numbers index ≡ some n
-        → negative_part n ≤ 2 ^ 63 × positive_part n < 2 ^ 63 =
-      λ index n found.
-        let (word, at) =
-          at_below words index (omega only (is_below numbers index found, are.as_many)) in
-        let (own, listed, is_word) = are.each index word at in
-        ((subst (λ it. IsWord it word) (same_found listed found) is_word).1,
-          (subst (λ it. IsWord it word) (same_found listed found) is_word).2) in
-    let low = largest_is_within negative_part (2 ^ 63) numbers λ i n found. (each i n found).0 in
-    let high =
-      largest_is_within positive_part (2 ^ 63 - 1) numbers
-        λ i n found. omega only (each i n found).1 in
-    grind_qf only (low, high)
+gives_built : {it : Values} (shape : Shape) (call : Call)
+    → IsOrdered it
+    → AreAmong (length it.nodes) (uses_of call)
+    → Gives (built it shape call)
+gives_built Shape.Subject call ordered uses = (ordered, uses.each call.subject (inl refl))
+gives_built (Shape.Plain _) _ ordered _ = (ordered, tt)
+gives_built Shape.Node call ordered uses = gives_added call ordered uses
+gives_built {it} (Shape.Counted count) call ordered uses =
+    let number = call_on (Operation.Const count) (Value.Scalar 0) [] [] in
+    let (between, is_there) = gives_added number ordered (one_more_among omega none_among) in
+    let subject =
+      among_more (omega only (length-append it.nodes [ number ])) call.subject
+        (uses.each call.subject (inl refl)) in
+    gives_added (call_on call.operation call.subject [ next_node it ] []) between
+      (one_more_among subject (one_more_among is_there none_among))
+gives_built {it} Shape.Copied call ordered uses =
+    let wrapped = call_on Operation.MaybeUninit call.subject [] [] in
+    let (between, is_there) =
+      gives_added wrapped ordered (one_more_among (uses.each call.subject (inl refl)) none_among) in
+    gives_added (call_on (Operation.ArgumentOf 0) (next_node it) [] []) between
+      (one_more_among is_there none_among)
 
-pub each_pushed : {A : Type 0} (Holds : ℕ → A → Type 0) (old : List A) (last : A) {new : List A}
-    → new ≡ old ++ [ last ]
-    → ((index : ℕ) (a : A) → get_elem? old index ≡ some a → Holds index a)
-    → Holds (length old) last
-    → (index : ℕ) (a : A) → get_elem? new index ≡ some a
-    → Holds index a
-each_pushed Holds old last pushed before is_last index _ found =
-    elim (front_or_end old last index (ap (λ list. get_elem? list index) (sym pushed) ∙ found)) [
-      | inl early ↦ before index _ early
-      | inr (at_last, same) ↦ subst₂ Holds (sym at_last) same is_last
-    ]
+gives_value : {old new : Values} {form : Formula} {value : Value}
+    → IsOrdered old
+    → Evaluates old form new value
+    → Gives (new, value)
+gives_value {old} {form = form} ordered it =
+    let uses =
+      one_more_among (value_among ordered form.subject it.subject it.has_subject)
+        (found_among _ form.terms (term_among ordered) it.has_inputs) in
+    rw (it.adds, it.gives)
+      (gives_built form.shape (call_on form.operation it.subject it.inputs form.path) ordered uses)
 
-pub long_pushed : {A : Type 0} (old : List A) (last : A) {new : List A}
-    → new ≡ old ++ [ last ]
-    → length new ≡ length old + 1
-long_pushed old last pushed = ap length pushed ∙ length-append old [ last ]
+each_time : (once : Values → ℕ → Values)
+    → ((it : Values) (count : ℕ) → IsOrdered it → IsOrdered (once it count))
+    → (first : Values) (count : ℕ) → IsOrdered first
+    → IsOrdered (times once first count)
+each_time _ _ _ zero ordered = ordered
+each_time once keeps first (suc count) ordered =
+    keeps _ count (each_time once keeps first count ordered)
 
-pub word_is_listed : (numbers : List prelude-ℤ) (index own word : ℕ)
-    → IsWordAt numbers own word
-    → own < length numbers
-    → index ≡ own
-    → (n : ℤ) × (get_elem? (map integer_of numbers) index ≡ some n) × IsWord n word
-word_is_listed numbers _ own word is_word inside same =
-    let (n, found) = at_below numbers own inside in
-    (integer_of n,
-      ap (get_elem? (map integer_of numbers)) same ∙ mapped_at integer_of numbers own found,
-      subst (λ it. IsWord (integer_of it) word) (or_is numbers own (prelude-pos 0) found) is_word)
+after_going : (it : Values) (level : ℕ) (known : Option Value)
+    → get_elem? it.outer level ≡ known
+    → IsOrdered it
+    → IsOrdered (gone_to it known)
+after_going it level (some table) found ordered =
+    after_holder ordered (Holder.Other table)
+      (one_more_among (ordered.outer.each table (in_at it.outer level found)) none_among)
+after_going it _ none _ ordered =
+    let (between, among) = gives_argument it.holder 1 ordered ordered.holder in
+    after_holder (after_outer between among) (Holder.Other _) (one_more_among among none_among)
 
-pub at_next : (Holds : ℕ → Type 0) (count : ℕ) → Holds (suc count) → Holds (count + 1)
-at_next Holds count = let same : suc count ≡ count + 1 = omega in subst Holds same
+after_arguments :
+    (it : Values) (levels count : ℕ) → IsOrdered it → IsOrdered (with_arguments it levels count)
+after_arguments it levels count ordered =
+    let goes_out = λ (now : Values) (level : ℕ). after_going now level _ refl in
+    let takes = λ (now : Values) (index : ℕ) (holds : IsOrdered now).
+      let (between, among) = gives_argument now.holder index holds holds.holder in
+      after_term between among in
+    either_way IsOrdered (ltb 0 count) _ it
+      (each_time with_argument takes _ count
+        (each_time gone_out goes_out _ levels (after_holder ordered Holder.Own none_among)))
+      ordered
 
-pub is_found : (items : List ℕ) (index : ℕ)
-    → index < length items
-    → get_elem? items (length items - 1 - index) ≡ some (get_or items (length items - 1 - index) 0)
-is_found items index inside =
-    let (_, found) = at_below items (length items - 1 - index) (omega only inside) in
-    found ∙ ap some (sym (or_is items _ 0 found))
+repeatedly :
+    {A : Type 0} {Once : Values → A → Values → Type 0} {first last : Values} {items : List A}
+    → ((old new : Values) (item : A) → Once old item new → IsOrdered old → IsOrdered new)
+    → Repeats Once first items last
+    → IsOrdered first
+    → IsOrdered last
+repeatedly _ never ordered = ordered
+repeatedly keeps (again item earlier once) ordered =
+    keeps _ _ item once (repeatedly keeps earlier ordered)
+
+after_terms : {old new : Values} {terms : List mir_term-Term}
+    → Repeats AddsTerm old terms new
+    → IsOrdered old
+    → IsOrdered new
+after_terms = repeatedly λ _ _ term it ordered.
+    let (between, among) = gives_value ordered it.evaluates in
+    subst⁻¹ IsOrdered it.adds (
+      either_way (λ (now : Values). IsOrdered (with_term now it.value)) (is_risky term) _ _
+        (after_term (after_risky between among) among) (after_term between among))
+
+pub after_added_answer :
+    {old new : Values} {form : Formula} → AddsAnswer old form new → IsOrdered old → IsOrdered new
+after_added_answer it ordered =
+    let (between, among) = gives_value ordered it.evaluates in
+    subst⁻¹ IsOrdered it.adds (after_answer between among)
+
+pub after_asks : {uses : List Use} {old new : Values} {asks : List Ask}
+    → Repeats (AddsAsk uses) old asks new
+    → IsOrdered old
+    → IsOrdered new
+after_asks =
+    repeatedly
+      λ _ _ _. elim [ inl it ↦ after_added_answer it.1 | inr it ↦ after_added_answer it.adds ]
+
+pub started_in_order : {generics : mir_generics-Generics} {levels : ℕ} {it : Values}
+    → IsGraphOf generics levels it
+    → IsOrdered it
+started_in_order {generics} {levels} it = after_terms it (
+    after_arguments no_values levels generics.parameter_count record {
+      nodes = record { each = λ _ _ never. absurd (not_none never) };
+      terms = none_among;
+      risky = none_among;
+      answers = none_among;
+      holder = none_among;
+      outer = none_among;
+    })
+
+after_entering : {scope : Wants} {old new : Descent}
+    → Enters scope old new
+    → IsOrdered old.graph
+    → IsOrdered new.graph
+after_entering {old = old} {new = new} it ordered =
+    after_terms it.terms (after_arguments old.graph new.levels 1 ordered)
+
+pub scope_in_order :
+    {generics : mir_generics-Generics} {scopes : List Wants} {scope : Wants} {graph : Values}
+    → IsScopeGraph generics scopes scope graph
+    → IsOrdered graph
+scope_in_order {generics} it = subst⁻¹ IsOrdered it.ends.0 (
+    after_entering it.enters (
+      all_along (λ (now : Descent). IsOrdered now.graph) (λ _ _ step. after_entering step.2)
+        it.descends
+        (started_in_order {generics = generics} {levels = it.first.levels} it.begins.1)))

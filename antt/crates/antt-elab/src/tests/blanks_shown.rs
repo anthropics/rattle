@@ -1,244 +1,264 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A metavariable is shown without the variables that no text can name at the place, so that what a goal shows can be pasted
-//! back: antt reads `?0 k` as a blank if `k` is in scope.
+//! Which parameters of its `mod _` blocks a definition uses, as `antt report` tells it.
 
-use crate::session::{Checked, Status, check_file};
+use crate::elab::modules::BlockUse;
+use crate::session::{CheckOptions, Checked, Status, check_file_with};
 
-const PRELUDE: &str = "\
-data ℕ : Type 0 where
+const SRC: &str = "data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+data Way : ℕ → ℕ → Type 0 where
+  base : Way zero zero
+  more : (n m : ℕ) → Way n m → Way (suc n) (suc n)
 
-pick : {A : Type 0} (n : ℕ) → Vec A n → ℕ
-pick n v = n
+outside : ℕ
+outside = zero
 
+mod _ {n m : ℕ} (w : Way n m) (k : ℕ) where
+  abbrev up : ℕ
+  up = suc n
+
+  by-the-body : ℕ
+  by-the-body = suc k
+
+  by-a-type : Way n m
+  by-a-type = w
+
+  by-a-sibling : ℕ → ℕ
+  by-a-sibling x = by-the-body
+
+  step : Way up up
+  step = more n m w
+
+  sealed : ℕ
+  sealed = suc n
+
+  by-a-sealed-one : Way sealed sealed → ℕ
+  by-a-sealed-one _ = zero
+
+  wrong : ℕ
+  wrong = w
+
+after : Way (up base zero) (up base zero)
+after = step base zero
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+mod _ (a : ℕ) where
+  outer : ℕ
+  outer = zero
+
+  mod _ (b : ℕ) where
+    inner : ℕ
+    inner = a
+
+    idle : ℕ
+    idle = outer
+
+    mod _ (c : ℕ) where
+      deep : ℕ
+      deep = inner
+
+  after-the-inner-block : ℕ
+  after-the-inner-block = idle zero
+
+mod _ (a b : ℕ) where
+  fn : ℕ → ℕ
+  fn x = x
+
+  a-longer-spine : fn zero ≡ fn zero
+  a-longer-spine = λ _. fn zero
+
+mod _ (a : ℕ) where
+  mutual
+    ev : ℕ → ℕ
+    ev zero = zero
+    ev (suc x) = od x
+
+    od : ℕ → ℕ
+    od zero = a
+    od (suc x) = ev x
+
+  after-the-mutual-block : ℕ
+  after-the-mutual-block = ev zero
+
+mod _ (i : 𝕀) (φ : 𝔽) (p : zero ≡ zero) where
+  at-a-dimension : ℕ
+  at-a-dimension = p i
 ";
 
-fn with<R: Send + 'static>(src: &str, f: impl FnOnce(&Checked) -> R + Send + 'static) -> R {
-    let src = format!("{PRELUDE}{src}");
-    super::with_large_stack(move |_| f(&check_file(&src, antt_terms::StackBudget::UNLIMITED)))
+fn with<R: Send + 'static>(
+    for_a_report: bool,
+    f: impl FnOnce(&Checked) -> R + Send + 'static,
+) -> R {
+    antt_terms::with_large_stack(move |stack| {
+        f(&check_file_with(
+            SRC,
+            CheckOptions {
+                for_a_report,
+                ..CheckOptions::on(stack)
+            },
+        ))
+    })
 }
 
-/// The type of `name`'s second goal, and the names of its context's lines, a `!` before each that is not in scope.
-fn second_goal(c: &Checked, name: &str) -> (String, String) {
-    goal(c, name, 1)
+fn of<'c>(c: &'c Checked, n: &str) -> Option<&'c BlockUse> {
+    let d = (c.decls.iter().find(|d| d.name == n)).unwrap_or_else(|| panic!("no report for {n}"));
+    d.block_use.as_deref()
 }
 
-/// The same of its `k`-th goal, counted from 0.
-fn goal(c: &Checked, name: &str, k: usize) -> (String, String) {
-    let d = c.decls.iter().find(|d| d.name == name).expect(name);
-    let g = &d.goals[k];
-    let lines = (g.context.iter())
-        .map(|e| format!("{}{}", if e.in_scope { "" } else { "!" }, e.name))
-        .collect::<Vec<_>>();
-    (
-        g.goal.as_ref().expect("a type").glued.clone(),
-        lines.join(" "),
-    )
+/// The names of the parameters at which `mask` holds.
+fn names<'u>(u: &'u BlockUse, mask: &[bool]) -> Vec<&'u str> {
+    (u.parameters.iter().zip(mask))
+        .filter(|(_, on)| **on)
+        .map(|(name, _)| name.as_str())
+        .collect()
 }
 
-/// An implicit argument that the clause names stays among the arguments. One that it does not name is left out of them, and keeps its line.
+/// A parameter is used if the elaborated signature or body mentions it, or if the type of a used parameter does. A sibling's mention counts by what
+/// the sibling uses, though in the term it is applied to all the block's parameters.
 #[test]
-fn an_implicit_that_the_clause_does_not_name_is_left_out() {
-    let src = "\
-named : {A : Type 0} (k : ℕ) → Vec A k → ℕ
-named {A = A} k v = pick ?a ?b
+fn what_a_definition_uses_of_its_blocks_parameters() {
+    with(true, |c| {
+        for (n, by_signature, used) in [
+            ("up", vec![], vec!["n"]),
+            ("by-the-body", vec![], vec!["k"]),
+            ("by-a-type", vec!["n", "m"], vec!["n", "m", "w"]),
+            ("by-a-sibling", vec![], vec!["k"]),
+            ("step", vec!["n"], vec!["n", "m", "w"]),
+        ] {
+            let u = of(c, n).unwrap_or_else(|| panic!("{n} stands under a block"));
+            assert_eq!(u.parameters, ["n", "m", "w", "k"], "{n}");
+            assert_eq!(
+                names(u, &u.by_signature),
+                by_signature,
+                "{n}: by its signature"
+            );
+            assert_eq!(names(u, &u.used), used, "{n}: by signature and body");
+        }
+    });
+}
 
-unnamed : {A : Type 0} (k : ℕ) → Vec A k → ℕ
-unnamed k v = pick ?a ?b
-";
-    with(src, |c| {
+/// Nested blocks are one telescope, and a sibling of an outer block counts by its shorter set. A parameter over `𝕀` or `𝔽` counts like any other. Where
+/// the analysis cannot tell, it says "used": of a definition of an inner block that is named after that block, and of a member of a `mutual` block.
+#[test]
+fn nested_blocks_and_where_it_errs() {
+    with(true, |c| {
+        for (n, parameters, used) in [
+            ("idle", vec!["a", "b"], vec![]),
+            ("deep", vec!["a", "b", "c"], vec!["a"]),
+            ("at-a-dimension", vec!["i", "φ", "p"], vec!["i", "p"]),
+            // (`idle` uses nothing, but here it is applied to `a` and `zero`, not to its blocks' own variables)
+            ("after-the-inner-block", vec!["a"], vec!["a"]),
+            // (`ev` uses `a` through `od`; the analysis knows nothing of either)
+            ("after-the-mutual-block", vec!["a"], vec!["a"]),
+        ] {
+            let u = of(c, n).unwrap_or_else(|| panic!("{n} stands under a block"));
+            assert_eq!(u.parameters, parameters, "{n}");
+            assert_eq!(names(u, &u.used), used, "{n}");
+        }
+        assert!(of(c, "ev").is_none() && of(c, "od").is_none());
+    });
+}
+
+/// A signature that names a definition which takes more than it uses carries the rest, at each mention, from inside the block and from outside, unless it is cited by its twin. The
+/// definition goes by its kernel name, as in `depends_on`.
+#[test]
+fn what_a_signature_carries() {
+    with(true, |c| {
+        let rows = |n: &str| -> Vec<(String, u32, u32)> {
+            (of(c, n)
+                .map(|u| u.carried.clone())
+                .unwrap_or_default()
+                .into_iter())
+            .map(|r| {
+                let name = crate::report::definition_name(c, r.definition);
+                (name.expect("it is admitted"), r.mentions, r.unused)
+            })
+            .collect()
+        };
         assert_eq!(
-            second_goal(c, "named"),
-            ("Vec (?2 A k v) (?0 A k v)".into(), "A k v".into())
+            rows("by-a-sealed-one"),
+            [("scratch.T.sealed".to_string(), 2, 3)]
         );
-        assert_eq!(
-            second_goal(c, "unnamed"),
-            ("Vec (?2 k v) (?0 k v)".into(), "!A k v".into())
-        );
+        // (an `abbrev`'s mention from inside its block is its twin, which takes just what it uses)
+        assert_eq!(rows("step"), []);
+        assert_eq!(rows("by-a-type"), []);
+        // (applied to more than its blocks' parameters: one mention for each spine)
+        assert_eq!(rows("a-longer-spine"), [("scratch.T.fn".to_string(), 2, 2)]);
+        // (under no block itself)
+        assert_eq!(rows("after"), [("scratch.T.up".to_string(), 2, 3)]);
+        assert!(of(c, "after").is_some_and(|u| u.parameters.is_empty()));
     });
 }
 
-/// So do a variable that a nearer binder of its spelling hides, an argument that a pattern has replaced, and an induction hypothesis that no
-/// pattern names.
+/// Nothing is told of a definition under no parameter whose signature carries nothing, of one that is refused, or where it was not asked for. The verdicts and the steps are the same
+/// with it and without.
 #[test]
-fn what_is_hidden_or_replaced_is_left_out() {
-    let src = "\
-shadowed : (k : ℕ) → Vec ℕ k → ℕ
-shadowed k v = let g : ℕ → ℕ = λ k. pick ?a ?b in g zero
+fn where_nothing_is_told() {
+    let told = with(true, |c| {
+        assert!(of(c, "outside").is_none());
+        let wrong = (c.decls.iter().find(|d| d.name == "wrong")).expect("a report");
+        assert_eq!(wrong.status, Status::Rejected);
+        assert!(wrong.block_use.is_none());
+        (c.decls.iter().map(|d| {
+            (
+                d.name.clone(),
+                d.status,
+                d.steps.elaboration,
+                d.steps.kernel,
+            )
+        }))
+        .collect::<Vec<_>>()
+    });
+    let untold = with(false, |c| {
+        assert!(c.decls.iter().all(|d| d.block_use.is_none()));
+        (c.decls.iter().map(|d| {
+            (
+                d.name.clone(),
+                d.status,
+                d.steps.elaboration,
+                d.steps.kernel,
+            )
+        }))
+        .collect::<Vec<_>>()
+    });
+    assert_eq!(told, untold);
+}
 
-matched : (k : ℕ) → Vec ℕ k → ℕ
-matched zero v = zero
-matched (suc k) v = pick ?a ?b
+/// What has no body in sight may use all that it takes.
+#[test]
+fn a_mention_of_what_has_no_body_uses_all() {
+    const TEXT: &str = "data ℕ : Type 0 where
+  zero : ℕ
+
+mod _ (a b : ℕ) where
+  wrong : ℕ
+  wrong = ℕ
+
+  axiom assumed : ℕ
+
+  over-the-refused : ℕ
+  over-the-refused = wrong
+
+  over-the-axiom : ℕ
+  over-the-axiom = assumed
 ";
-    with(src, |c| {
-        assert_eq!(
-            second_goal(c, "shadowed"),
-            ("Vec (?2 v k) (?0 v k)".into(), "!k' v k".into())
-        );
-        assert_eq!(
-            second_goal(c, "matched"),
-            ("Vec (?2 k v) (?0 k v)".into(), "k v".into())
-        );
+    antt_terms::with_large_stack(|stack| {
+        let opts = CheckOptions {
+            for_a_report: true,
+            allow_holes: true,
+            ..CheckOptions::on(stack)
+        };
+        let c = check_file_with(TEXT, opts);
+        for n in ["over-the-refused", "over-the-axiom"] {
+            let its = of(&c, n).expect("told");
+            assert_eq!(names(its, &its.used), ["a", "b"], "{n}");
+        }
     });
-}
-
-/// What such a goal shows is read back at its hole: the printed type is written as the type of a `let` around the term that stood there.
-#[test]
-fn what_the_goal_shows_is_read_back() {
-    let src = "\
-unnamed : {A : Type 0} (k : ℕ) → Vec A k → ℕ
-unnamed k v = pick k (let h : Vec (?0 k v) (?1 k v) = v in h)
-";
-    with(src, |c| {
-        let d = c
-            .decls
-            .iter()
-            .find(|d| d.name == "unnamed")
-            .expect("unnamed");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-    });
-}
-
-const MORE: &str = "\
-data Px : ℕ → Type 0 where
-  px : (n : ℕ) → Px n
-
-data Eq : ℕ → ℕ → Type 0 where
-  refl : (n : ℕ) → Eq n n
-
-";
-
-/// A metavariable's solution may name what the printer left out of its arguments. Here the blank in the hole's type is solved after the hole is
-/// met, to the induction hypothesis that no pattern names, and to a field that the pattern leaves as `_`. The record that is filled in
-/// at the declaration's end shows the recursive call for the hypothesis, and has a name and a line for the field.
-#[test]
-fn what_was_left_out_has_its_name_and_its_line_if_a_solution_names_it() {
-    let src = format!(
-        "{MORE}\
-pair : {{a : ℕ}} → Px a → Eq a a → ℕ
-pair p e = zero
-
-f : ℕ → ℕ
-f zero = zero
-f (suc n) = pair ? (refl (f n))
-
-data W : Type 0 where
-  tip : W
-  sup : (ℕ → W) → W
-
-h : W → ℕ → ℕ
-h tip m = zero
-h (sup n) m = let p : (ℕ → ℕ) → ℕ = λ k. h (n (k m)) m in pair ? (refl (p (λ z. z)))
-
-data Tn : ℕ → Type 0 where
-  tn : {{n : ℕ}} → Px n → Tn n
-
-g : (n : ℕ) → Tn n
-g zero = tn (px zero)
-g (suc _) = tn ?
-"
-    );
-    with(&src, |c| {
-        assert_eq!(goal(c, "f", 0), ("Px (f n)".into(), "n".into()));
-        assert_eq!(goal(c, "h", 0), ("Px (h (n m) m)".into(), "n m p".into()));
-        let (ty, lines) = goal(c, "g", 0);
-        assert!(!ty.contains('‹') && !lines.contains('‹'), "{ty} | {lines}");
-    });
-}
-
-/// A line of the context that holds a blank solved later is filled in, though another blank of the record stays open and was applied to
-/// variables that have no line any more.
-#[test]
-fn a_line_is_filled_in_beside_a_blank_that_stays_open() {
-    let src = format!(
-        "{MORE}\
-on2 : {{A : Type 0}} {{n : ℕ}} → (A → Px n) → A → ℕ
-on2 g a = zero
-
-frozen : ℕ → ℕ → ℕ
-frozen zero m = zero
-frozen (suc n) m = on2 (λ x. ?) m
-"
-    );
-    with(&src, |c| {
-        let d = c.decls.iter().find(|d| d.name == "frozen").expect("frozen");
-        let x = (d.goals[0].context.iter())
-            .find(|e| e.name == "x")
-            .expect("x");
-        assert_eq!(x.ty.as_ref().expect("a type").glued, "ℕ");
-        assert_eq!(goal(c, "frozen", 0), ("Px (?1 n m)".into(), "n m x".into()));
-    });
-}
-
-/// The second print, by the saved names, leaves out what the first left out: `?0` is solved after the hole and `?1` stays open.
-#[test]
-fn the_print_at_the_declarations_end_leaves_the_same_out() {
-    let src = format!(
-        "{MORE}\
-data Pr : ℕ → ℕ → Type 0 where
-  pr : (a b : ℕ) → Pr a b
-
-two : {{a b : ℕ}} → Pr a b → Px a → ℕ
-two r p = zero
-
-u : {{A : Type 0}} (k : ℕ) → A → Px k → ℕ
-u k a p = two ? p
-"
-    );
-    with(&src, |c| assert_eq!(goal(c, "u", 0).0, "Pr k (?1 k a p)"));
-}
-
-/// A message does not explain a name that it does not show.
-#[test]
-fn a_message_explains_no_variable_that_was_left_out() {
-    let src = "\
-data T : Type 0 where
-  leaf : T
-  node : T → T
-  sq : (t : T) (i : 𝕀) → T [ i = 0 ↦ node t | i = 1 ↦ t ]
-
-abbrev g : T → ℕ
-g leaf = zero
-g (node t) = suc _
-g (sq t i) = zero
-";
-    with(src, |c| {
-        let d = c.decls.iter().find(|d| d.name == "g").expect("g");
-        let said = d.errors[0].message.to_string();
-        assert!(
-            said.contains("where `suc (?0 t)` is wanted")
-                && said.contains(" — here `?0` is the `_` written at "),
-            "{said}"
-        );
-        assert!(
-            !said.contains("is the induction hypothesis of a field"),
-            "{said}"
-        );
-    });
-}
-
-/// A `let` that has come to a blank under λs names that blank in a goal, which then pastes.
-#[test]
-fn a_let_that_is_a_blank_under_lambdas_names_it() {
-    let text = |ty: &str| {
-        format!(
-            "sq : (b : 𝕀 → ℕ) → ((i j : 𝕀) → ℕ [ i = 0 ↦ b j | j = 0 ↦ b 0 ]) → ℕ\nsq b s = zero\n\n\
-             t : ℕ → ℕ\nt k = sq _ (let b : 𝕀 → ℕ = _ in let hh : {ty} = ?q in hh)\n"
-        )
-    };
-    let written = "(i j : 𝕀) → ℕ [ i = 0 ↦ b j | j = 0 ↦ b 0 ]";
-    with(&text(written), move |c| {
-        assert_eq!(goal(c, "t", 0), (written.into(), "k b".into()))
-    });
-    // (not where another variable has its name)
-    let hidden = "sq : (b : ℕ → ℕ) → ((n : ℕ) → Vec ℕ (b n)) → ℕ\nsq b s = zero\n\n\
-        t : ℕ → ℕ\nt k = sq _ (let b : ℕ → ℕ = _ in let hh : (n : ℕ) → Vec ℕ (b n) = λ b. ?q in hh)\n";
-    with(hidden, |c| assert_eq!(goal(c, "t", 0).0, "Vec ℕ (?1 k b)"));
 }

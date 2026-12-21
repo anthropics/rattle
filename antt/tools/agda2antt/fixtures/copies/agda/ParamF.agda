@@ -1,12 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module ParamF (F : Set → Set) where
+-- Applied with the parameters swapped, inside a module with parameters of its own.
+module Perm (X Y : Set) where
 
-open import Base
+open import Param2 Y X public
 
-data Wrap : Set where
-  wrap : F ℕ → Wrap
+inlFn : Y → Either
+inlFn = inl
 
-unwrap : Wrap → F ℕ
-unwrap (wrap x) = x
+pair : Y → X → Both
+pair y = both y

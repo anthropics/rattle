@@ -2,155 +2,121 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Expressions {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
+mod Fields {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.syntax.crate.needs {𝓁} as goal
-from Rattle.syntax.specs.Internal.Nesting use nested_rule
 from Rattle.syntax.specs.Internal.Productions use
-    borrow, condition, expression, expression_list, member, name, no_suffix, operator,
-    optional_operand, range, segment, segment_arguments, suffix, unary
-from Rattle.syntax.specs.Internal.State use state_of
-from Rattle.syntax.specs.Internal.Steps use Nested, absent, comma, keep, keep_bytes, token, ◌>>◌
-from Rattle.syntax.specs.Internal.Tests use at_suffix
-from Rattle.syntax.specs.Lemmas.Grammar.Fuel use unlimited_unfolds
-from Rattle.syntax.specs.Lemmas.Loops use repeat_down
-from Rattle.syntax.specs.Lemmas.Progress use empty_is_at_end
-from Rattle.syntax.specs.Lookahead use at_list_end, non, same_kind, second_is
-from Rattle.syntax.specs.Operators use at_operator, precedence
-from Rattle.syntax.types use End
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+    fields, named_field, optional_pin, tuple_field, variant, variant_list
+from Rattle.syntax.specs.Internal.Steps use comma, ◌>>◌
+from Rattle.syntax.specs.Lemmas.Loops use repeat_step
+from Rattle.syntax.specs.Lookahead use at_list_end
+from Rattle.syntax.types use CloseBrace, CloseParen
 
-pub parser-expressions-after_primary-returns : goal.parser-expressions-after_primary-returns-goal
-parser-expressions-after_primary-returns known =
-    (grind_qf
-        (repeat_down MAX_FILE_BYTES (non at_suffix) (suffix known.args.start.stack_len)
-            (state_of known.args.parser.old),
-          repeat_down MAX_FILE_BYTES (non (at_operator known.args.lowest))
-            (operator known.args.start.stack_len known.args.structs)
-            (state_of known.args.parser.old)),
-      grind)
+pub parser-fields-fields-returns : goal.parser-fields-fields-returns-goal
+unfolding fields
+parser-fields-fields-returns known = (grind_qf, grind)
 
-end_is_no_operator : precedence End ≡ 0
-unfolding precedence same_kind
-end_is_no_operator = refl
+pub parser-fields-named_field-returns : goal.parser-fields-named_field-returns-goal
+unfolding named_field
+parser-fields-named_field-returns known = (grind_qf, grind)
 
-pub parser-expressions-at_operator-returns-clause-text :
-    goal.parser-expressions-at_operator-returns-clause-text-goal
-parser-expressions-at_operator-returns-clause-text known =
-    grind_qf (empty_is_at_end known.args.parser.now.tokens.rest, end_is_no_operator)
-
-pub parser-expressions-binary-returns : goal.parser-expressions-binary-returns-goal
-unfolding nested_rule unary
-parser-expressions-binary-returns known =
+pub parser-fields-named_fields-returns-then-at_list_end :
+    goal.parser-fields-named_fields-returns-then-at_list_end-goal
+parser-fields-named_fields-returns-then-at_list_end known =
     (grind_qf (
-        unlimited_unfolds (Nested.binary known.args.lowest known.args.structs)
-          (state_of known.args.parser.old)),
+        repeat_step (at_list_end CloseBrace) (named_field >> comma CloseBrace) known.args.parser.old
+          known.loop-parser.for-counter known.loop-parser.parser),
       grind)
 
-pub parser-expressions-borrow-returns : goal.parser-expressions-borrow-returns-goal
-unfolding borrow
-parser-expressions-borrow-returns known = (grind_qf, grind)
+pub parser-fields-named_fields-loop-parser-preserved :
+    goal.parser-fields-named_fields-loop-parser-preserved-goal
+parser-fields-named_fields-loop-parser-preserved known =
+    loops.ranged_at (known.loop-parser.for-counter + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          (grind_qf (
+              repeat_step (at_list_end CloseBrace) (named_field >> comma CloseBrace)
+                known.args.parser.old known.loop-parser.for-counter known.loop-parser.parser),
+            grind);
+    })
 
-pub parser-expressions-condition-returns : goal.parser-expressions-condition-returns-goal
-unfolding condition
-parser-expressions-condition-returns known = (grind_qf, grind)
-
-pub parser-expressions-expression-returns : goal.parser-expressions-expression-returns-goal
-unfolding expression
-parser-expressions-expression-returns known = (grind_qf, grind)
-
-pub parser-expressions-expression_list-returns :
-    goal.parser-expressions-expression_list-returns-goal
-unfolding expression_list
-parser-expressions-expression_list-returns known = (grind_qf, grind)
-
-pub parser-expressions-expressions-returns : goal.parser-expressions-expressions-returns-goal
-parser-expressions-expressions-returns known =
+pub parser-fields-named_fields-returns : goal.parser-fields-named_fields-returns-goal
+parser-fields-named_fields-returns known =
     (grind_qf (
-        repeat_down known.args.limit (at_list_end known.args.closer)
-          (expression >> comma known.args.closer) (state_of known.args.parser.old)),
+        repeat_step (at_list_end CloseBrace) (named_field >> comma CloseBrace) known.args.parser.old
+          known.loop-parser.for-counter known.loop-parser.parser),
       grind)
 
-pub parser-expressions-member-returns : goal.parser-expressions-member-returns-goal
-unfolding member segment name keep keep_bytes second_is segment_arguments token
-parser-expressions-member-returns known = elim known.if-eat.branch [
-  | inl way ↦ (grind_qf, grind)
-  | inr way ↦ elim way.if-at.branch [
-    | inl way_2 ↦ (grind_qf, grind)
-    | inr way_2 ↦ elim way_2.if-at-else-at.branch [
-      | inl way_3 ↦ elim way_3.if-at-then-at.branch [
-        | inl way_4 ↦ (grind_qf, grind)
-        | inr way_4 ↦ elim way_4.if-at-else-at-2.branch [
-          | inl way_5 ↦ (grind_qf steps 10000000, grind)
-          | inr way_5 ↦ (grind_qf, grind)
-        ]
-      ]
-      | inr way_3 ↦ elim way_3.after-if-second_is.branch [
-        | inl way_4 ↦ elim way_4.after-if-second_is-else-at.branch [
-          | inl way_5 ↦ (grind_qf, grind)
-          | inr way_5 ↦ (grind_qf, grind)
-        ]
-        | inr way_4 ↦ (grind_qf, grind)
-      ]
-    ]
-  ]
-]
+pub parser-fields-optional_pin-returns : goal.parser-fields-optional_pin-returns-goal
+unfolding optional_pin
+parser-fields-optional_pin-returns known = (grind_qf, grind)
 
-pub parser-expressions-no_suffix-returns : goal.parser-expressions-no_suffix-returns-goal
-unfolding no_suffix
-parser-expressions-no_suffix-returns known = (grind_qf, grind)
+pub parser-fields-tuple_field-returns : goal.parser-fields-tuple_field-returns-goal
+unfolding tuple_field
+parser-fields-tuple_field-returns known = (grind_qf, grind)
 
-pub parser-expressions-operator-returns-then-level-ge12 :
-    goal.parser-expressions-operator-returns-then-level-ge12-goal
-unfolding operator
-parser-expressions-operator-returns-then-level-ge12 known = (grind_qf, grind)
-
-pub parser-expressions-operator-returns-then-level-eq2 :
-    goal.parser-expressions-operator-returns-then-level-eq2-goal
-unfolding operator
-parser-expressions-operator-returns-then-level-eq2 known = (grind_qf, grind)
-
-pub parser-expressions-operator-returns : goal.parser-expressions-operator-returns-goal
-unfolding operator
-parser-expressions-operator-returns known = (grind_qf, grind)
-
-pub parser-expressions-operators-returns : goal.parser-expressions-operators-returns-goal
-parser-expressions-operators-returns known =
+pub parser-fields-tuple_fields-returns-then-at_list_end :
+    goal.parser-fields-tuple_fields-returns-then-at_list_end-goal
+parser-fields-tuple_fields-returns-then-at_list_end known =
     (grind_qf (
-        repeat_down known.args.limit (non (at_operator known.args.lowest))
-          (operator known.args.start.stack_len known.args.structs)
-          (state_of known.args.parser.old)),
+        repeat_step (at_list_end CloseParen) (tuple_field >> comma CloseParen) known.args.parser.old
+          known.loop-parser.for-counter known.loop-parser.parser),
       grind)
 
-pub parser-expressions-optional_operand-returns :
-    goal.parser-expressions-optional_operand-returns-goal
-unfolding optional_operand
-parser-expressions-optional_operand-returns known = (grind_qf, grind)
+pub parser-fields-tuple_fields-loop-parser-preserved :
+    goal.parser-fields-tuple_fields-loop-parser-preserved-goal
+parser-fields-tuple_fields-loop-parser-preserved known =
+    loops.ranged_at (known.loop-parser.for-counter + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          (grind_qf (
+              repeat_step (at_list_end CloseParen) (tuple_field >> comma CloseParen)
+                known.args.parser.old known.loop-parser.for-counter known.loop-parser.parser),
+            grind);
+    })
 
-pub parser-expressions-range-returns : goal.parser-expressions-range-returns-goal
-unfolding range
-parser-expressions-range-returns known = (grind_qf, grind)
-
-pub parser-expressions-suffix-returns : goal.parser-expressions-suffix-returns-goal
-unfolding suffix
-parser-expressions-suffix-returns known = (grind_qf, grind)
-
-pub parser-expressions-suffixes-returns : goal.parser-expressions-suffixes-returns-goal
-parser-expressions-suffixes-returns known =
+pub parser-fields-tuple_fields-returns : goal.parser-fields-tuple_fields-returns-goal
+parser-fields-tuple_fields-returns known =
     (grind_qf (
-        repeat_down known.args.limit (non at_suffix) (suffix known.args.start.stack_len)
-          (state_of known.args.parser.old)),
+        repeat_step (at_list_end CloseParen) (tuple_field >> comma CloseParen) known.args.parser.old
+          known.loop-parser.for-counter known.loop-parser.parser),
       grind)
 
-pub parser-expressions-unary-range-requires-clause-text :
-    goal.parser-expressions-unary-range-requires-clause-text-goal
-unfolding absent same_kind
-parser-expressions-unary-range-requires-clause-text known =
-    grind_qf (empty_is_at_end known.args.parser.old.tokens.rest)
+pub parser-fields-variant-returns : goal.parser-fields-variant-returns-goal
+unfolding variant
+parser-fields-variant-returns known = (grind_qf, grind)
 
-pub parser-expressions-unary-returns : goal.parser-expressions-unary-returns-goal
-unfolding unary
-parser-expressions-unary-returns known = (grind_qf, grind)
+pub parser-fields-variant_list-returns : goal.parser-fields-variant_list-returns-goal
+unfolding variant_list
+parser-fields-variant_list-returns known = (grind_qf, grind)
+
+pub parser-fields-variants-returns-then-at_list_end :
+    goal.parser-fields-variants-returns-then-at_list_end-goal
+parser-fields-variants-returns-then-at_list_end known =
+    (grind_qf (
+        repeat_step (at_list_end CloseBrace) (variant >> comma CloseBrace) known.args.parser.old
+          known.loop-parser.for-counter known.loop-parser.parser),
+      grind)
+
+pub parser-fields-variants-loop-parser-preserved :
+    goal.parser-fields-variants-loop-parser-preserved-goal
+parser-fields-variants-loop-parser-preserved known =
+    loops.ranged_at (known.loop-parser.for-counter + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          (grind_qf (
+              repeat_step (at_list_end CloseBrace) (variant >> comma CloseBrace)
+                known.args.parser.old known.loop-parser.for-counter known.loop-parser.parser),
+            grind);
+    })
+
+pub parser-fields-variants-returns : goal.parser-fields-variants-returns-goal
+parser-fields-variants-returns known =
+    (grind_qf (
+        repeat_step (at_list_end CloseBrace) (variant >> comma CloseBrace) known.args.parser.old
+          known.loop-parser.for-counter known.loop-parser.parser),
+      grind)

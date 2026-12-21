@@ -1,34 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A step that gives rights only within some pages opens no other.
+-- Linux may grow its stack to a buffer that isn't mapped. The buffers of this process always are.
 
-from Prim.Native.Nat use ℕ, ◌/◌
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Layouts use by_cases
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Windows use Opens
-from Rattle.linux.specs.Lemmas.Follows.Space use Layout, Loading, frame_for, is_read_only
-use X86.Base.Table
-from std.Bool use Bool, false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, none-ne-some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.linux.specs.Lemmas.Follows.Buffers use waits_on_present
+from Rattle.linux.specs.Lemmas.Follows.Follows use Folds, Guards, Stay, Wp
+from Rattle.linux.specs.Lemmas.Follows.Relation use guarded_has_right, scene_has_pages
+from Rattle.linux.specs.Lemmas.Follows.Rules use asks_weaken, unchanged
+from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, allocator_of, pages_in
+from Rattle.x86_processor.specs.Lemmas.User.Kernel use Throughout, buffer_is_placed
+from Rattle.x86_processor.specs.Lemmas.User.Matches use has_right
+from X86.Base.Bits use toNat
+from X86.State.Regs use UserRegs
+from X86.State.Translation use AccessKind
+from X86User.Linux.Interface use interface
+from X86User.Linux.Mm.Stack use MmState-unreached, growingStack, stillHeld, unreachedBuffers
+from X86User.Linux.Mm.Touch use touchingBuffers
+from X86User.Linux.Monad use M, forM, getMm, when
+from X86User.Linux.State use State
+from X86User.Machine.AddressSpace use Buffer, Buffer-forStore, Buffer-word32
+from X86User.Machine.KernelOps use get, getModifyState, request
+use X86User.Machine.KernelProg
+from X86User.Machine.KernelProg use KernelReq, KernelReq-Ans, KernelReq-ranges, ask
+from X86User.Proofs.Reach use MmState-reached
+from std.Bool use false
+from std.List use []
+from std.Path use ◌≡◌
 
--- Any other page stays as it is, or goes.
-pub opens_within :
-    (loading : Loading) (old new : Layout) {window : ℕ → Bool} (in_part : (page : ℕ) → Bool)
-    → ((page : ℕ)
-        → in_part page ≡ false
-        → (Table.get new.pages page ≡ Table.get old.pages page) ⊎ (Table.get new.pages page ≡ none))
-    → ((address : ℕ)
-        → in_part (address / 4096) ≡ true
-        → (loading.is_loaded address ≡ false) × (window address ≡ true))
-    → ((page : ℕ) → in_part page ≡ true → is_read_only (Table.get new.pages page) ≡ false)
-    → Opens loading old new window
-unfolding frame_for
-opens_within _ _ _ in_part outside inside writable kind page frame found =
-    by_cases (in_part page)
-      (λ on. inr (writable page on, λ address same. inside address (ap in_part same ∙ on)))
-      λ off. elim (outside page off) [
-        | inl same ↦ inl (sym (ap (frame_for kind) same) ∙ found)
-        | inr gone ↦ absurd (none-ne-some frame (sym (ap (frame_for kind) gone) ∙ found))
-      ]
+mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup) {now : Scene setup}
+    (sees : Sees slot stay.local now) (buffer : Buffer) where
+  is_reached :
+      Throughout (toNat buffer.start) buffer.size (has_right (pages_in now) buffer.kind)
+      → MmState-unreached now.kernel.mm buffer ≡ false
+  is_reached rights =
+      MmState-reached now.kernel.mm buffer
+        (buffer_is_placed (scene_has_pages sees.scene) buffer rights).1
+
+  pub guarded_is_reached :
+      Guards setup stay.local.task buffer → MmState-unreached now.kernel.mm buffer ≡ false
+  guarded_is_reached guards = is_reached (guarded_has_right sees.knows sees.sound buffer guards)
+
+mod _ {setup : Setup} (slot : ℕ) (Returns : UserRegs → Stay setup → Type 0)
+    (Fails : ℕ → Stay setup → Type 0) where
+  only_looks :
+      (asked : KernelReq interface State) (next : KernelReq-Ans asked → M UserRegs)
+      (stay : Stay setup)
+      → Folds slot Returns Fails (ask asked λ it. growingStack [] (next it)) stay
+      → Folds slot Returns Fails (growingStack [] (ask asked next)) stay
+  unfolding growingStack unreachedBuffers stillHeld KernelReq-ranges KernelProg.bind request get
+      getModifyState getMm forM when
+  only_looks (KernelReq.peek it) _ stay h =
+      λ now sees. (_, unchanged sees, rw (guarded_is_reached stay sees it (h now sees).0) h)
+  only_looks (KernelReq.pinRead it) _ stay h =
+      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
+  only_looks (KernelReq.pin it) _ stay h =
+      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
+  only_looks (KernelReq.pinLoose it) _ stay h =
+      λ _ sees. (_, unchanged sees, rw (guarded_is_reached stay sees it h.0) h)
+  only_looks (KernelReq.store start bytes) _ stay h = λ _ sees.
+      (_, unchanged sees, rw (guarded_is_reached stay sees (Buffer-forStore start bytes) h.0) h)
+  only_looks (KernelReq.load start _) _ stay h = λ _ sees. (_, unchanged sees,
+      rw
+        (is_reached stay sees (Buffer-word32 start AccessKind.read)
+          (waits_on_present sees (toNat start) h.1))
+        h)
+  only_looks (KernelReq.rmw _ _) _ _ never = absurd never
+  only_looks _ _ _ h = h
+
+  never_grows : (program : M UserRegs) (stay : Stay setup)
+      → Folds slot Returns Fails program stay
+      → Folds slot Returns Fails (growingStack [] program) stay
+  unfolding growingStack
+  never_grows (ask asked next) stay h = only_looks asked next stay (
+      asks_weaken slot stay asked (λ it. Folds slot Returns Fails (next it))
+        (λ it. Folds slot Returns Fails (growingStack [] (next it))) (λ it. never_grows (next it))
+        h)
+  never_grows _ _ h = h
+
+pub wp_paged :
+    {setup : Setup} {slot : ℕ} {Returns : UserRegs → Stay setup → Type 0}
+    {Fails : ℕ → Stay setup → Type 0} {program : M UserRegs} {stay : Stay setup}
+    → Wp slot Returns Fails program stay
+    → Wp slot Returns Fails (touchingBuffers (allocator_of setup) program) stay
+unfolding touchingBuffers
+wp_paged {slot} {Returns} {Fails} {program} {stay} h = record {
+  holds = never_grows slot Returns Fails program stay h.holds;
+}

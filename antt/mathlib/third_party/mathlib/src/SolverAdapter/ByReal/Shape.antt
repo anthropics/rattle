@@ -2,317 +2,378 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Terms as they are written, the hints that `Closers` takes, and small tools for the searches.
--- Nothing is proved of them.
-from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌
-use mathlib.SolverAdapter.ByReal.Cone
-from mathlib.SolverAdapter.ByReal.Cone use
-    alone, constant, invert, is_eq, lead, minus, one, same, scale
-from native.Bool use eqb
-from native.List use length
-use solver.Numbers.Q
-from solver.Numbers.Q use Q
-use solver.Poly
-from solver.Poly use Base, Exp, Exps, Mono, Poly, atom, cast, factor, nil, recip, sum, term, unit
-from solver.Simplex use add_new
-from std.Bool use Bool, cond, false, not, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+-- What `by_real` reads: terms, codes and plain statements. All else is an atom.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, ℕ
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌈◌⌉₊, ⌊◌⌋, ⌊◌⌋₊
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.Normed.Group.Real.Real use norm as Real-norm
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Data use Bool, false, true
+use mathlib.Base.Notation
+from mathlib.Base.Prop use ⟪◌⟫
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.NnReal.Defs use ℝ≥0, ↑ℝ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Classical use classical, ifᶜ◌then◌else◌
+from mathlib.Core.Data.OfScientific.Basic use OfScientific-of_scientific, ◌×10⁻◌
+from mathlib.Core.Prelude use decide
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.Algebra use all_algebra
+from mathlib.Prelude.Base use
+    El, Ω, ℤ, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔ᵖ◌, ◌∈ᵖ◌,
+    ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.SolverAdapter.ByReal.Instances use by_real_instances
+from mathlib.SolverAdapter.ByReal.Natively use im_part, mark, re_part
+pub from mathlib.SolverAdapter.ByReal.Natively use natively
+use mathlib.Topology.MetricSpace.Pseudo.Defs as Metric
+from mathlib.Topology.MetricSpace.Pseudo.Defs use
+    PseudoMetricSpace-to_dist, Real-pseudo_metric_space
+from solver.Exponent use at
+from solver.Linarith use Times
+from std.List use List
+from std.Logic use ◌⊎◌
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Basic.Complex.Basic.Complex use I, mk
+mod Int where
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use fract
+  pub from mathlib.Base.Int.Int use nat_abs, neg_succ, to_nat
+mod Nat where
+  pub from mathlib.Base.Nat.Nat use pow, sub
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan
+  pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc
 
--- `app` has a head, three arguments, and the polynomial that stands for the call.
-pub data Shape (H : Type 0) : Type 0 where
-  leaf : Poly Q → Shape H
-  add mul : Shape H → Shape H → Shape H
-  neg inv : Shape H → Shape H
-  pow : Shape H → Exps → Shape H
-  app : H → Shape H → Shape H → Shape H → Poly Q → Shape H
+mutual
+  -- `a - b` computes to `a + - b`, and `a ⁺` to `max a 𝟘`. An `if` on an order or equation of ℝ
+  -- is an `ifᶜ`.
+  -- `raised` and `lowered` have a numeral as exponent, which is cheaper to read.
+  pub data Term : Type 0 where
+    var lit : ℕ → Term
+    zero one pi : Term
+    nat : Natural → Term
+    int : Integer → Term
+    rat : Rational → Term
+    size : Size → Term
+    re im : Plane → Term
+    tenths tens : ℕ → ℕ → Term
+    add mul div max min rpow : Term → Term → Term
+    neg inv abs sqrt exp log sin cos fract : Term → Term
+    norm : Term → Term
+    dist : Term → Term → Term
+    raised lowered : Term → ℕ → Term
+    pow : Term → Natural → Term
+    zpow : Term → Integer → Term
+    nsmul : Natural → Term → Term
+    ite : Code → Term → Term → Term
+    arctan : Term → Term
 
--- `sides` has the number of a fact on ± (b − a), with a and b
--- as written; the goal's denial is first.
-pub record Hints (H X : Type 0) : Type 0 where
-  pub sides : List (ℕ × Shape H × Shape H)
-  -- what an atom stands for
-  pub expand : Base Q → Shape H
-  -- laws on the sign of a call, and on the order of two terms
-  pub signs : Shape H → List X
-  pub between : Shape H → Shape H → List X
+  -- A prime marks the operation of `Prim.Native.Nat` where Lean's is read too. The other
+  -- `+ * / %` are native; `natively` brings Lean's `+` and `%` to them.
+  pub data Natural : Type 0 where
+    nvar nlit : ℕ → Natural
+    nsuc : Natural → Natural
+    nadd nmul nsub nsub' ndiv nmod npow npow' nmin nmin' nmax nmax' : Natural → Natural → Natural
+    nfloor nceil : Term → Natural
+    to_nat nat_abs : Integer → Natural
 
-abbrev pub if_so {ℓ} : {A : Type ℓ} → Bool → (Unit {0} → List A) → List A
-if_so true f = f tt
-if_so false f = []
+  pub data Integer : Type 0 where
+    zvar : ℕ → Integer
+    znat neg_succ : Natural → Integer
+    zadd zsub zmul zdiv zmod zmin zmax : Integer → Integer → Integer
+    zneg zabs : Integer → Integer
+    zpower : Integer → Natural → Integer
+    floor ceil : Term → Integer
+    qfloor qceil : Rational → Integer
 
-abbrev pub only {ℓ} : {A : Type ℓ} → Bool → A → List A
-only true x = [ x ]
-only false x = []
+  pub data Rational : Type 0 where
+    qvar : ℕ → Rational
+    qnat : Natural → Rational
+    qint : Integer → Rational
+    qtenths : ℕ → ℕ → Rational
+    qadd qsub qmul qdiv qmin qmax : Rational → Rational → Rational
+    qneg qinv qabs : Rational → Rational
+    qzpow : Rational → Integer → Rational
 
-abbrev pub filter : {A : Type 0} → (A → Bool) → List A → List A
-filter f [] = []
-filter f (x ∷ l) = elim (f x) [ true ↦ x ∷ filter f l | false ↦ filter f l ]
+  -- terms of ℝ≥0
+  pub data Size : Type 0 where
+    svar : ℕ → Size
+    szero sone : Size
+    snat : Natural → Size
+    clipped : Term → Size
+    sadd ssub smul sdiv smin smax : Size → Size → Size
+    sinv : Size → Size
+    spow : Size → Natural → Size
 
-abbrev pub some_of : {A : Type 0} → (A → Bool) → List A → Bool
-some_of f [] = false
-some_of f (x ∷ l) = elim (f x) [ true ↦ true | false ↦ some_of f l ]
+  -- Terms of ℂ. `point` reads all that the others don't, by its two parts.
+  pub data Plane : Type 0 where
+    point : Term → Term → Plane
+    unit_i : Plane
+    cadd csub cmul cdiv : Plane → Plane → Plane
+    cneg cinv cconj cexp : Plane → Plane
+    cpow : Plane → Natural → Plane
 
-abbrev pub all_of : {A : Type 0} → (A → Bool) → List A → Bool
-all_of f [] = true
-all_of f (x ∷ l) = elim (f x) [ true ↦ all_of f l | false ↦ false ]
+  pub data Boolean : Type 0 where
+    bvar : ℕ → Boolean
+    btrue bfalse : Boolean
+    decided : Code → Boolean
+    bite : Code → Boolean → Boolean → Boolean
 
-abbrev pub joined : {A B : Type 0} → (A → List B) → List A → List B
-joined f [] = []
-joined f (x ∷ l) = f x ++ joined f l
+  pub data Interval : Type 0 where
+    ioo ioc ico icc u_icc : Term → Term → Interval
+    ioi ici iio iic : Term → Interval
 
--- f at each two entries, the later one second
-abbrev pub pairs : {A B : Type 0} → (A → A → List B) → List A → List B
-pairs f [] = []
-pairs f (x ∷ l) = joined (f x) l ++ pairs f l
+  -- A negation is an implication. `of_code`, `of_eq` and `of_nat_le` are
+  -- plain statements in `⟪ ⟫`.
+  pub data Code : Type 0 where
+    prop : ℕ → Code
+    top bot : Code
+    and or imp iff : Code → Code → Code
+    le lt eq of_eq : Term → Term → Code
+    nat_le nat_lt nat_eq of_nat_le : Natural → Natural → Code
+    int_le int_lt int_eq : Integer → Integer → Code
+    bool_eq : Boolean → Boolean → Code
+    inside : Term → Interval → Code
+    of_code : Code → Code
 
-abbrev pub copies : {A : Type 0} → A → ℕ → List A → List A
-copies x zero l = l
-copies x (suc k) l = x ∷ copies x k l
+-- `at_most` and `less` spare most calls the reading of `Code`.
+pub data Statement : Type 0 where
+  atom : ℕ → Statement
+  unit never : Statement
+  holds : Code → Statement
+  boxed mere : Statement → Statement
+  equal at_most less : Term → Term → Statement
+  nat_equal native_le : Natural → Natural → Statement
+  int_equal : Integer → Integer → Statement
+  rat_equal : Rational → Rational → Statement
+  size_equal : Size → Size → Statement
+  plane_equal : Plane → Plane → Statement
+  bool_equal : Boolean → Boolean → Statement
+  pair sum implies times : Statement → Statement → Statement
+  triple : Statement → Statement → Statement → Statement
+  four : Statement → Statement → Statement → Statement → Statement
 
-abbrev pub is_empty : {A : Type 0} → List A → Bool
-is_empty [] = true
-is_empty (x ∷ l) = false
+pub ruleset reals = (var, nvar, zvar, qvar, svar, bvar, prop, atom)
 
--- without repeats
-abbrev pub once : {A : Type 0} → (A → A → Bool) → List A → List A
-once e [] = []
-once e (x ∷ l) = x ∷ filter (λ y. not (e x y)) (once e l)
+-- the atoms of each type of terms
+pub record Values : Type 0 where
+  pub reals : List ℝ
+  pub naturals : List ℕ
+  pub integers : List ℤ
+  pub rationals : List ℚ
+  pub sizes : List ℝ≥0
+  pub booleans : List Bool
+  pub codes : List Ω
 
--- ---- polynomials
-abbrev pub single : Mono Q → Poly Q
-single m = term Q.one m nil
+mod _ (V : Values) where
+  abbrev mutual
+    pub run : Term → ℝ
+    run (var i) = at 𝟘 V.reals i
+    run (lit n) = ℕ↑ n
+    run zero = 𝟘
+    run one = 𝟙
+    run pi = π
+    run (nat a) = ℕ↑ (num a)
+    run (int a) = ℤ↑ (whole a)
+    run (rat a) = ℚ↑ (ratio a)
+    run (size a) = ↑ℝ (extent a)
+    run (re a) = re_part (complex a)
+    run (im a) = im_part (complex a)
+    run (tenths m e) = m ×10⁻ e
+    run (tens m e) = OfScientific-of_scientific m false e
+    run (add a b) = run a + run b
+    run (mul a b) = run a * run b
+    run (div a b) = run a / run b
+    run (max a b) = Notation.max (run a) (run b)
+    run (min a b) = Notation.min (run a) (run b)
+    run (rpow a b) = run a ^ run b
+    run (neg a) = - run a
+    run (inv a) = run a ⁻¹
+    run (abs a) = ∣ run a ∣
+    run (norm a) = ‖ run a ‖
+    run (dist a b) = Metric.dist (run a) (run b)
+    run (sqrt a) = √ run a
+    run (exp a) = Real.exp (run a)
+    run (log a) = Real.log (run a)
+    run (sin a) = Real.sin (run a)
+    run (cos a) = Real.cos (run a)
+    run (fract a) = Int.fract (run a)
+    run (raised a n) = run a ^ n
+    run (lowered a n) = run a ^ (- ↑ℤ n)
+    run (pow a n) = run a ^ num n
+    run (zpow a n) = run a ^ whole n
+    run (nsmul n a) = num n • run a
+    run (ite p x y) = ifᶜ code p then run x else run y
+    run (arctan a) = Real.arctan (run a)
 
-abbrev pub monic : Poly Q → Poly Q
-monic p = scale (Q.inv (lead p)) p
+    pub num : Natural → ℕ
+    num (nvar i) = at 0 V.naturals i
+    num (nlit n) = n
+    num (nsuc a) = suc (num a)
+    num (nadd a b) = num a N.+ num b
+    num (nmul a b) = num a N.* num b
+    num (nsub a b) = Nat.sub (num a) (num b)
+    num (nsub' a b) = num a N.- num b
+    num (ndiv a b) = num a N./ num b
+    num (nmod a b) = num a N.% num b
+    num (npow a b) = Nat.pow (num a) (num b)
+    num (npow' a b) = num a N.^ num b
+    num (nmin a b) = Notation.min (num a) (num b)
+    num (nmin' a b) = N.min (num a) (num b)
+    num (nmax a b) = Notation.max (num a) (num b)
+    num (nmax' a b) = N.max (num a) (num b)
+    num (nfloor a) = ⌊ run a ⌋₊
+    num (nceil a) = ⌈ run a ⌉₊
+    num (to_nat a) = Int.to_nat (whole a)
+    num (nat_abs a) = Int.nat_abs (whole a)
 
-abbrev pub same_mono : Mono Q → Mono Q → Bool
-same_mono m n = is_eq (Poly.order Q.numbers m n)
+    pub whole : Integer → ℤ
+    whole (zvar i) = at (↑ℤ 0) V.integers i
+    whole (znat a) = ↑ℤ num a
+    whole (neg_succ a) = Int.neg_succ (num a)
+    whole (zadd a b) = whole a + whole b
+    whole (zsub a b) = whole a - whole b
+    whole (zmul a b) = whole a * whole b
+    whole (zdiv a b) = whole a / whole b
+    whole (zmod a b) = whole a % whole b
+    whole (zmin a b) = Notation.min (whole a) (whole b)
+    whole (zmax a b) = Notation.max (whole a) (whole b)
+    whole (zneg a) = - whole a
+    whole (zabs a) = ∣ whole a ∣
+    whole (zpower a n) = whole a ^ num n
+    whole (floor a) = ⌊ run a ⌋
+    whole (ceil a) = ⌈ run a ⌉
+    whole (qfloor a) = ⌊ ratio a ⌋
+    whole (qceil a) = ⌈ ratio a ⌉
 
-abbrev pub same_base : Base Q → Base Q → Bool
-same_base a b = is_eq (Poly.order_base Q.numbers a b)
+    pub ratio : Rational → ℚ
+    ratio (qvar i) = at 𝟘 V.rationals i
+    ratio (qnat a) = ℕ↑ (num a)
+    ratio (qint a) = ℤ↑ (whole a)
+    ratio (qtenths m e) = m ×10⁻ e
+    ratio (qadd a b) = ratio a + ratio b
+    ratio (qsub a b) = ratio a - ratio b
+    ratio (qmul a b) = ratio a * ratio b
+    ratio (qdiv a b) = ratio a / ratio b
+    ratio (qmin a b) = Notation.min (ratio a) (ratio b)
+    ratio (qmax a b) = Notation.max (ratio a) (ratio b)
+    ratio (qneg a) = - ratio a
+    ratio (qinv a) = ratio a ⁻¹
+    ratio (qabs a) = ∣ ratio a ∣
+    ratio (qzpow a n) = ratio a ^ whole n
 
-abbrev pub is_number : Poly Q → Bool
-is_number nil = true
-is_number (term c unit p) = true
-is_number (term c (factor b e k m) p) = false
+    pub extent : Size → ℝ≥0
+    extent (svar i) = at 𝟘 V.sizes i
+    extent szero = 𝟘
+    extent sone = 𝟙
+    extent (snat a) = ℕ↑ (num a)
+    extent (clipped a) = Real.to_nn_real (run a)
+    extent (sadd a b) = extent a + extent b
+    extent (ssub a b) = extent a - extent b
+    extent (smul a b) = extent a * extent b
+    extent (sdiv a b) = extent a / extent b
+    extent (smin a b) = Notation.min (extent a) (extent b)
+    extent (smax a b) = Notation.max (extent a) (extent b)
+    extent (sinv a) = extent a ⁻¹
+    extent (spow a n) = extent a ^ num n
 
-abbrev pub monomials : Poly Q → List (Mono Q)
-monomials nil = []
-monomials (term c unit p) = []
-monomials (term c (factor b e k m) p) = factor b e k m ∷ monomials p
+    pub complex : Plane → ℂ
+    complex (point a b) = Complex.mk (run a) (run b)
+    complex unit_i = Complex.I
+    complex (cadd a b) = complex a + complex b
+    complex (csub a b) = complex a - complex b
+    complex (cmul a b) = complex a * complex b
+    complex (cdiv a b) = complex a / complex b
+    complex (cneg a) = - complex a
+    complex (cinv a) = complex a ⁻¹
+    complex (cconj a) = ⟦ conj ℂ ⟧ (complex a)
+    complex (cexp a) = Complex.exp (complex a)
+    complex (cpow a n) = complex a ^ num n
 
-abbrev pub coefficient : Mono Q → Poly Q → Q
-coefficient m nil = Q.of_nat 0
-coefficient m (term c n p) = elim (same_mono m n) [ true ↦ c | false ↦ coefficient m p ]
+    pub truth : Boolean → Bool
+    truth (bvar i) = at true V.booleans i
+    truth btrue = true
+    truth bfalse = false
+    truth (decided p) = decide (code p) ⦃i = classical⦄
+    truth (bite p x y) = ifᶜ code p then truth x else truth y
 
-abbrev pub atoms_in : Mono Q → List (Mono Q)
-atoms_in unit = []
-atoms_in (factor b e k m) = factor b e 0 unit ∷ atoms_in m
+    pub interval : Interval → Set ℝ
+    interval (ioo a b) = Set.Ioo (run a) (run b)
+    interval (ioc a b) = Set.Ioc (run a) (run b)
+    interval (ico a b) = Set.Ico (run a) (run b)
+    interval (icc a b) = Set.Icc (run a) (run b)
+    interval (u_icc a b) = Set.u_icc (run a) (run b)
+    interval (ioi a) = Set.Ioi (run a)
+    interval (ici a) = Set.Ici (run a)
+    interval (iio a) = Set.Iio (run a)
+    interval (iic a) = Set.Iic (run a)
 
-abbrev pub factors_in : Mono Q → List (Mono Q)
-factors_in unit = []
-factors_in (factor b e k m) = factor b e k unit ∷ factors_in m
+    pub code : Code → Ω
+    code (prop i) = at ⊤ᵖ V.codes i
+    code top = ⊤ᵖ
+    code bot = ⊥ᵖ
+    code (and p q) = code p ∧ᵖ code q
+    code (or p q) = code p ∨ᵖ code q
+    code (imp p q) = code p →ᵖ code q
+    code (iff p q) = code p ↔ᵖ code q
+    code (le a b) = run a ≤ᵖ run b
+    code (lt a b) = run a <ᵖ run b
+    code (eq a b) = run a ≡ᵖ run b
+    code (of_eq a b) = ⟪ run a ≡ run b ⟫
+    code (nat_le a b) = num a ≤ᵖ num b
+    code (nat_lt a b) = num a <ᵖ num b
+    code (nat_eq a b) = num a ≡ᵖ num b
+    code (of_nat_le a b) = ⟪ num a N.≤ num b ⟫
+    code (int_le a b) = whole a ≤ᵖ whole b
+    code (int_lt a b) = whole a <ᵖ whole b
+    code (int_eq a b) = whole a ≡ᵖ whole b
+    code (bool_eq a b) = truth a ≡ᵖ truth b
+    code (inside x s) = run x ∈ᵖ interval s
+    code (of_code p) = ⟪ El (code p) ⟫
 
-abbrev pub base_of : Mono Q → Base Q
-base_of unit = sum nil
-base_of (factor b e k m) = b
+  mod _ (θ : List (Type 0)) where
+    abbrev pub States : Statement → Type 0
+    States (atom i) = at (Unit {0}) θ i
+    States unit = Unit {0}
+    States never = ⊥
+    States (holds p) = El (code p)
+    States (boxed s) = El ⟪ States s ⟫
+    States (mere s) = ∥ States s ∥₁
+    States (equal a b) = run a ≡ run b
+    States (at_most a b) = El (run a ≤ᵖ run b)
+    States (less a b) = El (run a <ᵖ run b)
+    States (nat_equal a b) = num a ≡ num b
+    States (native_le a b) = num a N.≤ num b
+    States (int_equal a b) = whole a ≡ whole b
+    States (rat_equal a b) = ratio a ≡ ratio b
+    States (size_equal a b) = extent a ≡ extent b
+    States (plane_equal a b) = complex a ≡ complex b
+    States (bool_equal a b) = truth a ≡ truth b
+    States (pair s t) = States s × States t
+    States (sum s t) = States s ⊎ States t
+    States (implies s t) = States s → States t
+    States (times s t) = Times (States s) (States t)
+    States (triple s t u) = States s × States t × States u
+    States (four s t u v) = States s × States t × States u × States v
 
-abbrev pub size : Poly Q → ℕ
-size nil = 0
-size (term c m p) = suc (size p)
-
-abbrev pub mono_degree : Mono Q → ℕ
-mono_degree unit = 0
-mono_degree (factor b e k m) = suc k + mono_degree m
-
-abbrev pub degree : Poly Q → ℕ
-degree nil = 0
-degree (term c m p) = max (mono_degree m) (degree p)
-
--- an atom or a cast, alone
-abbrev pub is_plain : Mono Q → Bool
-is_plain (factor (atom i) [] zero unit) = true
-is_plain (factor (cast i) [] zero unit) = true
-is_plain m = false
-
-abbrev pub as_poly : Base Q → Poly Q
-as_poly (sum p) = p
-as_poly b = alone b
-
-abbrev pub with_exp : Exp → List ℕ → List ℕ
-with_exp [] l = l
-with_exp (i ∷ e) l = add_new (2 * i + 1) (with_exp e l)
-
--- a sorted list of numbers for the atoms and the casts, added to l
-abbrev mutual
-  pub codes : Poly Q → List ℕ → List ℕ
-  codes nil l = l
-  codes (term c m p) l = codes_mono m (codes p l)
-
-  pub codes_mono : Mono Q → List ℕ → List ℕ
-  codes_mono unit l = l
-  codes_mono (factor b e k m) l = codes_base b (with_exp e (codes_mono m l))
-
-  pub codes_base : Base Q → List ℕ → List ℕ
-  codes_base (atom i) l = add_new (2 * i) l
-  codes_base (cast i) l = add_new (2 * i + 1) l
-  codes_base (sum p) l = codes p l
-  codes_base (recip b) l = codes_base b l
-
-abbrev pub meets : List ℕ → List ℕ → Bool
-meets l r = some_of (λ i. some_of (eqb i) r) l
-
-abbrev pub occurs : Base Q → Poly Q → Bool
-occurs b p = meets (codes_base b []) (codes p [])
-
-abbrev pub literal : Exps → Option ℕ
-literal [] = some 0
-literal ((k, []) ∷ s) = elim (literal s) [ none ↦ none | some n ↦ some (suc k + n) ]
-literal ((k, i ∷ e) ∷ s) = none
-
-abbrev pub is_even : ℕ → Bool
-is_even n = eqb (n % 2) 0
-
-abbrev pub half : Exps → Option Exps
-half [] = some []
-half (x ∷ s) = elim (cond (is_even x.0) none (half s)) [
-  | none ↦ none
-  | some t ↦ some ((x.0 / 2, x.1) ∷ t)
-]
-
-mod _ {H : Type 0} where
-  abbrev pub side : Bool → Poly Q → Poly Q
-  side u p = cond u p (invert p)
-
-  abbrev pub form_at : Bool → Shape H → Poly Q
-  form_at u (leaf p) = side u p
-  form_at u (add a b) = side u (Cone.add (form_at true a) (form_at true b))
-  form_at u (mul a b) = Cone.mul (form_at u a) (form_at u b)
-  form_at u (neg a) = minus (form_at u a)
-  form_at u (inv a) = form_at (not u) a
-  form_at u (pow a s) = Cone.pow (form_at u a) s
-  form_at u (app h x y z r) = side u r
-
-  abbrev pub form : Shape H → Poly Q
-  form = form_at true
-
-  abbrev pub under : Bool → Shape H → Shape H
-  under u a = cond u a (inv a)
-
-  -- with each inverse moved down to a sum or an atom
-  abbrev pub pushed : Bool → Shape H → Shape H
-  pushed u (leaf p) = cond (is_number p) (leaf (side u p)) (under u (leaf p))
-  pushed u (add a b) = under u (add (pushed true a) (pushed true b))
-  pushed u (mul a b) = mul (pushed u a) (pushed u b)
-  pushed u (neg a) = neg (pushed u a)
-  pushed u (inv a) = pushed (not u) a
-  pushed u (pow a s) = pow (pushed u a) s
-  pushed u (app h x y z r) = under u (app h (pushed true x) (pushed true y) (pushed true z) r)
-
-  abbrev pub alike : Shape H → Shape H → Bool
-  alike a b = same (form a) (form b)
-
-  abbrev pub multiplied : List (Shape H) → Shape H
-  multiplied [] = leaf one
-  multiplied [ a ] = a
-  multiplied (a ∷ b ∷ l) = mul a (multiplied (b ∷ l))
-
-  abbrev pub raised_to : Shape H → Exp → ℕ → Shape H
-  raised_to a [] zero = a
-  raised_to a e k = pow a [ (k, e) ]
-
-  abbrev pub with_number : Q → Shape H → Shape H
-  with_number c a = cond (is_eq (Q.compare c Q.one)) a (mul (leaf (constant c)) a)
-
-  mod _ (expand : Base Q → Shape H) where
-    abbrev mutual
-      pub shape : Poly Q → Shape H
-      shape nil = leaf nil
-      shape (term c unit p) = leaf (term c unit p)
-      shape (term c m nil) = with_number c (shape_mono m)
-      shape (term c m p) = add (with_number c (shape_mono m)) (shape p)
-
-      pub shape_mono : Mono Q → Shape H
-      shape_mono unit = leaf one
-      shape_mono (factor b e k unit) = raised_to (shape_base b) e k
-      shape_mono (factor b e k m) = mul (raised_to (shape_base b) e k) (shape_mono m)
-
-      pub shape_base : Base Q → Shape H
-      shape_base (atom i) = expand (atom i)
-      shape_base (cast i) = expand (cast i)
-      shape_base (sum p) = shape p
-      shape_base (recip b) = inv (shape_base b)
-
-    abbrev pub opened : Shape H → Shape H
-    opened (leaf p) = shape p
-    opened a = a
-
-  -- the numeric factor and the other factors, added to l
-  abbrev pub factors : Shape H → Q × List (Shape H) → Q × List (Shape H)
-  factors (mul a b) l = factors a (factors b l)
-  factors (neg a) l = factors a (Q.neg l.0, l.1)
-  factors (leaf p) l = cond (is_number p) (Q.mul (lead p) l.0, l.1) (l.0, leaf p ∷ l.1)
-  factors a l = (l.0, a ∷ l.1)
-
-  -- the terms of a sum that are not linear, without their numbers, each with its sign
-  abbrev pub summands : Bool → Shape H → List (Bool × Shape H) → List (Bool × Shape H)
-  summands u (add a b) l = summands u a (summands u b l)
-  summands u (neg a) l = summands (not u) a l
-  summands u (leaf p) l = l
-  summands u a l =
-      let f = factors a (Q.one, []) in (cond (Q.is_pos f.0) u (not u), multiplied f.1) ∷ l
-
-  -- the list without its first entry that equals a
-  abbrev pub without : Shape H → List (Shape H) → Option (List (Shape H))
-  without a [] = none
-  without a (b ∷ l) = elim (alike a b) [
-    | true ↦ some l
-    | false ↦ elim (without a l) [ none ↦ none | some r ↦ some (b ∷ r) ]
-  ]
-
-  -- what the lists share, and what is left of each
-  abbrev pub shared :
-      List (Shape H) → List (Shape H) → List (Shape H) × List (Shape H) × List (Shape H)
-  shared [] r = ([], [], r)
-  shared (a ∷ l) r = elim (without a r) [
-    | some s ↦ let o = shared l s in (a ∷ o.0, o.1, o.2)
-    | none ↦ let o = shared l r in (o.0, a ∷ o.1, o.2)
-  ]
-
-  abbrev pub is_inv : Shape H → Bool
-  is_inv (inv a) = true
-  is_inv (pow a s) = is_inv a
-  is_inv a = false
-
-  abbrev pub is_leaf : Shape H → Bool
-  is_leaf (leaf p) = true
-  is_leaf a = false
-
-  abbrev pub kind : Shape H → ℕ
-  kind (app h x y z r) = 1
-  kind (pow a s) = 2
-  kind (add a b) = 3
-  kind (neg a) = kind a
-  kind a = 0
-
-  abbrev pub is_sum : Shape H → Bool
-  is_sum a = eqb (kind a) 3
-
-  abbrev pub zip : List (Shape H) → List (Shape H) → List (Shape H × Shape H)
-  zip (a ∷ l) (b ∷ r) = (a, b) ∷ zip l r
-  zip l r = []
-
-  abbrev pub matched : List (Shape H) → List (Shape H) → List (Shape H × Shape H)
-  matched [] r = map (λ b. (leaf one, b)) r
-  matched l [] = map (λ a. (a, leaf one)) l
-  matched l r = cond (eqb (length l) (length r)) (zip l r) [ (multiplied l, multiplied r) ]
-
-  -- the terms under an inverse, added to l
-  abbrev pub denominators : Shape H → List (Shape H) → List (Shape H)
-  denominators (add a b) l = denominators a (denominators b l)
-  denominators (mul a b) l = denominators a (denominators b l)
-  denominators (neg a) l = denominators a l
-  denominators (inv a) l = a ∷ denominators a l
-  denominators (pow a s) l = denominators a l
-  denominators a l = l
+-- what `reify` finds for the facts and the goal, and `mark ≡ mark` for `natively` to rewrite
+abbrev pub Read : Type 0 → Type 0 → Type 1
+Read F G =
+    (V : Values) × (θ : List (Type 0)) × (f : Statement) × (g : Statement) × (States V θ f ≡ F)
+    × (States V θ g ≡ G)
+    × (mark ≡ mark)

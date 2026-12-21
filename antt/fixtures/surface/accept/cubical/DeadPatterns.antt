@@ -1,12 +1,18 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A clause's patterns after a proof position stand under its cofibration, like the body. When that can
--- never hold they are text in a dead position: they bind nothing, the kernel is handed one `[]` for
--- them and the body, and a note at the body says so, even if the body is `[ ]`
--- (docs/kernel/cubical.md "Dead positions", "Surface text"). The type has no place for `x`, `y` and `z`.
-abbrev fine : [ 0 = 1 ] → [ ]
-fine = [ ]
+-- An operator section checked at a type with a proof position stands under its cofibration past that
+-- position. When that can never hold the section is text in a dead position: it is not elaborated, a
+-- λ over the places before the hypothesis is handed to the kernel with `[]` for the rest, and a note at
+-- the section says so (docs/kernel/cubical.md "Dead positions", "Surface text").
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-abbrev dead : [ 0 = 1 ] → [ ]
-dead x y z = [ ]
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
+
+abbrev dead : ℕ → [ 0 = 1 ] → [ ]
+dead = (◌+ zero)

@@ -1,5 +1,5 @@
 -- expect: reject [Scope] bad
--- message: `_+_` is not in scope: an operator's argument places are written `◌`, as in `◌+◌`
+-- message: `_+` is not in scope: an operator's argument places are written `◌`, as in `◌+`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- A `_` in a name marks nothing (docs/elaborator/s2-lexing-layout-mixfix.md §2.1).
@@ -12,8 +12,8 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
-abbrev fine : ℕ
-fine = ◌+◌ zero zero
+abbrev fine : ℕ → ℕ
+fine = (◌+ zero)
 
-abbrev bad : ℕ
-bad = _+_ zero zero
+abbrev bad : ℕ → ℕ
+bad = (_+ zero)

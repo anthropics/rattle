@@ -1,95 +1,103 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A comparison that must wait is taken apart under an axiom or a shut definition, as under a variable.
+//! A recursion whose two calls differ in an argument that is built from a variable. A constructor over the same parts is one value, so each call
+//! is made once.
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
+use antt_elab::session::{Status, check_file};
 
-/// Under an axiom or a shut definition the later places solve `q` and `a`, or show a mismatch. Not where the definition is open, and not
-/// under a native operation.
-#[test]
-fn a_constants_arguments_are_taken_apart() {
-    let (axiom, shut) = (
-        "axiom H : ℕ → (ℕ → ℕ) → ℕ → Type 0",
-        "H : ℕ → (ℕ → ℕ) → ℕ → Type 0\nH n q a = ℕ",
-    );
-    let sum = "axiom E : ℕ → Type 0\n\nabbrev H : ℕ → (ℕ → ℕ) → ℕ → Type 0\nH n q a = E (n + a)";
-    for (head, last, line, status) in [
-        (axiom, "x", "", Status::Admitted),
-        (shut, "x", "", Status::Admitted),
-        (axiom, "y", "", Status::Rejected),
-        (shut, "y", "", Status::Rejected),
-        (shut, "x", "unfolding H\n", Status::Unsolved),
-        (sum, "x", "", Status::Unsolved),
-    ] {
-        let text = format!(
-            "from Prim.Native.Nat use ℕ, ◌+◌\n\n{head}\n\n\
-             test : ((q : ℕ → ℕ) (a : ℕ) → H (q a) q a) → (f : ℕ → ℕ) (x y : ℕ) → H (f x) f {last}\n{line}test lemma f x y = lemma _ _\n"
-        );
-        antt_terms::with_large_stack(move |stack| {
-            let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL).select("nat");
-            let options = CheckOptions {
-                natives: natives.expect("nat is offered"),
-                ..CheckOptions::on(stack)
-            };
-            let c = check_file_with(&text, options);
-            let test = c.decls.iter().find(|x| x.name == "test").expect("test");
-            assert_eq!(test.status, status, "{text}{:?}", test.errors);
-        });
-    }
+const NATURALS: &str = "data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data L {ℓ} (A : Type ℓ) : Type ℓ where
+  nil : L A
+  cons : A → L A → L A
+
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc n + m = suc (n + m)
+
+";
+
+fn numeral(n: usize) -> String {
+    (0..n).fold("zero".to_string(), |k, _| format!("(suc {k})"))
 }
 
-/// `first` has a hole, so it does not compute yet. `first x x` and `first ? y` may be equal once both are filled, and the sketch keeps its goal.
-#[test]
-fn a_definition_with_holes_is_no_constant() {
-    let text = "data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev first : ℕ → ℕ → ℕ\nfirst a b = ?\n\n\
-         test : (P : ℕ → Type 0) (x y : ℕ) → P (first x x) → ℕ\ntest P x y p = let q : P (first ? y) = p in zero\n";
+/// The steps of `t` in `text`, in its elaboration and in the kernel's check together.
+fn steps(text: String) -> u64 {
     antt_terms::with_large_stack(move |stack| {
-        let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
-        };
-        let c = check_file_with(text, options);
-        let test = c.decls.iter().find(|x| x.name == "test").expect("test");
-        assert_eq!(test.status, Status::HasHoles, "{:?}", test.errors);
+        let c = check_file(&format!("{NATURALS}{text}"), stack);
+        let t = c.decls.iter().find(|d| d.name == "t").expect("t");
+        assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
+        t.steps.elaboration + t.steps.kernel
+    })
+}
+
+/// Twice the number: four times the calls, and not a doubling at each unit.
+#[track_caller]
+fn grows_with_the_square(text: impl Fn(&str, &str) -> String) {
+    let at = |n| steps(text(&numeral(n), &numeral(n + 1)));
+    let (small, large) = (at(20), at(40));
+    assert!(small < 10_000 && large < 5 * small, "{small} {large}");
+}
+
+#[test]
+fn a_successor_of_a_variable_is_one_value() {
+    grows_with_the_square(|n, next| {
+        format!(
+            "abbrev cnt : ℕ → ℕ → ℕ
+cnt zero x = x
+cnt (suc n) x = cnt n x + cnt n (suc x)
+
+t : (P : ℕ → Type 0) → ((k : ℕ) → P (cnt {next} k)) → (k : ℕ) → P (cnt {n} k + cnt {n} (suc k))
+t P h k = h k
+"
+        )
     });
 }
 
-/// Beside long types a refusal leads with the pair at which the comparison parts. Two calls of a native operation that differ in more than one argument are that pair, if it can be shown whole.
+/// The variable tells the parameter of the first cell's type, and each cell that of the next.
 #[test]
-fn a_refusal_tells_two_sums_whole_where_no_one_argument_is_the_difference() {
-    let long = Vec::from_iter((0..300).map(|k| format!("(g {k})"))).join(" ");
-    let arrows = "ℕ → ".repeat(301);
-    let many = Vec::from_iter((0..90).map(|k| format!("g {k}"))).join(" + ");
-    let too_long = [format!("{many} + a + b"), format!("{many} + b + c")];
-    for (found, expected, pair) in [
-        (&*too_long[0], &*too_long[1], ["b", "a"]),
-        ("a + b", "a + b + 0", ["a + b + 0", "a + b"]),
-        ("a + b + c", "a + b + c + 0", ["a + b + c + 0", "a + b + c"]),
-        ("a + b", "b + a", ["b + a", "a + b"]),
-        ("g (a + b) + a", "g (a + b + 0) + c", ["a + b + 0", "a + b"]),
-        ("a + b + c", "a + c + c", ["c", "b"]),
-        ("g a + a", "g b + c", ["b", "a"]),
-        // (it waits for nothing: 3 is not 4)
-        ("3 + shut a", "4 + a", ["4 + a", "3 + shut a"]),
-    ] {
-        let text = format!(
-            "from Prim.Native.Nat use ℕ, ◌+◌\n\nshut : ℕ → ℕ\nshut n = n\n\n\
-             test : (P : {arrows}Type 0) (g : ℕ → ℕ) (a b c : ℕ) → P {long} ({found}) → P {long} ({expected})\ntest P g a b c p = p\n"
-        );
-        antt_terms::with_large_stack(move |stack| {
-            let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL).select("nat");
-            let options = CheckOptions {
-                natives: natives.expect("nat is offered"),
-                ..CheckOptions::on(stack)
-            };
-            let c = check_file_with(&text, options);
-            let test = c.decls.iter().find(|x| x.name == "test").expect("test");
-            let (said, [expected, found]) = (test.errors[0].words(), pair);
-            let leads = format!(
-                "compared part by part, the two types first differ where one has `{expected}` (expected) and the other has `{found}` (found); as printed, "
-            );
-            assert!(said.starts_with(&leads), "{said:.300}");
-        });
-    }
+fn a_cell_over_a_variable_and_a_list_is_one_value() {
+    grows_with_the_square(|n, next| {
+        format!(
+            "abbrev cnt : ℕ → L ℕ → ℕ → ℕ
+cnt zero l x = x
+cnt (suc n) l x = cnt n l x + cnt n (cons x l) x
+
+t : (P : ℕ → Type 0) → ((k : ℕ) → P (cnt {next} nil k)) → (k : ℕ) → P (cnt {n} nil k + cnt {n} (cons k nil) k)
+t P h k = h k
+"
+        )
+    });
+}
+
+/// A long list of a variable on both sides is one value now. It spends the allowance of decisions in place as the walk along two lists did, so the attempt on
+/// `wrap` fails late, `ignores` is unfolded, and the two trees of 2¹⁶ calls are never compared.
+#[test]
+fn a_long_value_that_is_equal_at_sight_spends_what_its_walk_spent() {
+    let list = (0..70).fold("nil".to_string(), |l, _| format!("(cons n {l})"));
+    let depth = numeral(16);
+    let cost = steps(format!(
+        "data T : Type 0 where
+  leaf : T
+  node : T → T → T
+
+abbrev tree : ℕ → ℕ → T
+tree x zero = leaf
+tree x (suc d) = node (tree (x + x) d) (tree (suc (x + x)) d)
+
+abbrev wrap : L ℕ → ℕ → ℕ → T
+wrap xs b d = tree b d
+
+abbrev ignores : T → ℕ
+ignores t = zero
+
+t : (P : ℕ → Type 0) (n : ℕ) → P (ignores (wrap {list} zero {depth})) → P (ignores (wrap {list} (suc zero) {depth}))
+t P n h = h
+"
+    ));
+    assert!(cost < 10_000, "{cost}");
 }

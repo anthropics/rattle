@@ -1,71 +1,34 @@
-error: can't move from behind a reference or a pointer, or out of a static or an array
-  --> pinned_boxes.rt:21:6
-   |
-21 |     *boxed.as_mut()
-   |      ^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: can't move out of a pinned place
-  --> pinned_boxes.rt:21:6
-   |
-21 |     *boxed.as_mut()
-   |      ^^^^^^^^^^^^^^
+//! A closure can't pin what it captures, since nothing would then keep that in place.
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_boxes.rt:25:20
-   |
-25 |     std::mem::swap(&mut *boxed.as_mut(), &mut Fixed);
-   |                    ^^^^^^^^^^^^^^^^^^^^
+#[derive(Drop)]
+struct Fixed;
 
-error: `Box<dyn Job + Drop>` doesn't implement `FromSized<PinBox<dyn Job + Drop>>`
-  --> pinned_boxes.rt:29:5
-   |
-29 |     boxed
-   |     ^^^^^
+impl !Unpin for Fixed {}
 
-error: `&pin mut dyn Job + Drop` can't lend this kind of reference
-  --> pinned_boxes.rt:33:5
-   |
-33 |     &mut *job
-   |     ^^^^^^^^^
+fn keep<T>(_: &pin mut T) {}
 
-error: `&pin mut dyn Job + Drop` has no method `reset` in scope
-  --> pinned_boxes.rt:37:9
-   |
-37 |     job.reset();
-   |         ^^^^^
+fn by_borrow(mut fixed: Fixed) -> Fixed {
+    (|| keep(&pin mut fixed))();
+    fixed
+}
 
-error: `&mut dyn Job + Drop` can't lend this kind of reference
-  --> pinned_boxes.rt:41:5
-   |
-41 |     &pin mut *job
-   |     ^^^^^^^^^^^^^
+fn by_move(mut fixed: Fixed) {
+    let mut pins = move || keep(&pin mut fixed);
+    pins();
+    let moved = pins;
+}
 
-error: `Box<dyn Job + Drop>` has no method `step` in scope
-  --> pinned_boxes.rt:45:9
-   |
-45 |     job.step();
-   |         ^^^^
+// These two are accepted.
 
-error: this is mutably borrowed while it is already borrowed
-  --> pinned_boxes.rt:50:5
-   |
-50 |     job.step();
-   |     ^^^
-note: the borrow is at pinned_boxes.rt:49:17
-   |
-49 |     let first = job.step();
-   |                 ^^^
+fn pinned_outside(mut fixed: Fixed) {
+    let pinned = &pin mut fixed;
+    (move || keep(pinned))();
+}
 
-error: expected `Box<Fixed, Global>`, found `Box<Fixed, A>`
-  --> pinned_boxes.rt:55:19
-   |
-55 |     Box::into_pin(boxed);
-   |                   ^^^^^
-
-error: `&mut dyn Ends + Drop` doesn't implement `Ends`
-  --> pinned_boxes.rt:63:5
-   |
-63 |     Ends::end(lent);
-   |     ^^^^^^^^^^^^^^^
-
-found 11 errors
+fn may_move(mut number: u8) -> u8 {
+    (|| keep(&pin mut number))();
+    number
+}

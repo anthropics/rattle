@@ -1,19 +1,24 @@
-error: `Wrap<()>` doesn't implement `TryFrom<i32>`
-  --> open_types.rt:25:13
-   |
-25 |     let _ = Wrap::<()>::try_from(1);
-   |             ^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this needs a type annotation
-  --> open_types.rt:29:16
-   |
-29 |     let cast = twice as _;
-   |                ^^^^^^^^^^
+// Each of these has two readings that would run different code, so it is refused.
 
-error: this needs a type annotation
-  --> open_types.rt:39:17
-   |
-39 |     slot = Some(match slot {
-   |                 ^^^^^^^^^^^^
+trait Source {
+    type Item;
+}
 
-found 3 errors
+impl<T> Source for Option<T> {
+    type Item = u8;
+}
+
+fn bound_is_ignored() where Option<bool>: Source {}
+
+trait Takes<T> {
+    fn take(&self, value: T);
+}
+
+trait TakesBoth: Takes<u8> + Takes<i32> {}
+
+fn through_dyn(both: &dyn TakesBoth) {
+    both.take(0);
+}

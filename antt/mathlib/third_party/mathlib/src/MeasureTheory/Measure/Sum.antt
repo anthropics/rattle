@@ -1,263 +1,466 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2025 Jon Bannon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Jon Bannon, Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sums of measures
+-- # Support of a Measure
 --
--- Given `μ : ι → Measure α`, we define `Measure.sum μ` as the measure which to a measurable set `s`
--- associates `∑' λ i. μ i s`.
+-- This file develops the theory of the **support** of a measure `μ` on a
+-- topological measurable space. The support is defined as the set of points whose every open
+-- neighborhood has positive measure. We give equivalent characterizations, prove basic
+-- measure-theoretic properties, and study interactions with sums, restrictions, and
+-- absolute continuity. Under various Lindelöf or regularity conditions, the support is conull,
+-- and various descriptions of the complement of the support are provided.
+--
+-- ## Main definitions
+--
+-- * `Measure.support` : the support of a measure `μ`, defined as
+--   `set_of λ x. ∃ᶠᵖ (Filter.small_sets (𝓝 x)) λ u. 𝟘 <ᵖ ⟦ μ ⟧ u` — equivalently, every
+--   neighborhood of `x` has positive `μ`-measure.
+--
+-- ## Main results
+--
+-- * `Measure.compl-support-eq-s_union` and `Measure.support-eq-s_inter` : the complement of the
+--   support is the union of open measure-zero sets, and the support is the intersection of closed
+--   sets whose complements have measure zero.
+-- * `Measure.IsClosed-support` : the support is a closed set.
+-- * `Measure.support-mem-ae_of_IsLindelof` and `Measure.support-mem-ae` : under Lindelöf (or
+--   hereditarily Lindelöf) hypotheses, the support is conull.
+-- * `Measure.support-mem-ae_of_InnerRegularWrt-IsCompact-IsOpen` and
+--   `Measure.measure-compl-support_of_InnerRegularWrt-IsCompact-IsOpen` : inner regularity by
+--   compact sets on open sets imply that the support is conull.
 --
 -- ## Tags
 --
--- measure, sum
+-- measure, support, Lindelöf
 
-from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid
+from mathlib.Basic.EnnReal.Basic use EnnReal, EnnReal-add_comm_monoid, ℝ≥0∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Fintype.BigOperators.Fintype
-from mathlib.Instances.Parts.Topology use
-    basics, extended_real_line, finsets, orders, sets, topological_spaces
-use mathlib.Logic.Function.Basic.Function
-from mathlib.MeasureTheory.MeasurableSpace.Defs use
-    MeasurableSet, MeasurableSpace, MeasurableSpace-coded, MeasurableSpace-complete_lattice,
-    MeasurableSpace-partial_order
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+use mathlib.Core.Core.And
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Set.Image.Involutive
+from mathlib.Instances.Parts.Ring use basics, complete_lattices, extended_reals, semirings, sets
+from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
 from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
-    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
-    exists_measurable_superset_forall_eq
-from mathlib.MeasureTheory.Measure.Module use
-    Measure-add_comm_monoid, Measure-has_add, Measure-has_zero
+from mathlib.MeasureTheory.Measure.Module use Measure-has_add, Measure-has_zero
 from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
 use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
-from mathlib.MeasureTheory.Measure.OuterMeasure use
-    le-to_measure_apply, le-to_outer_measure-caratheodory, to_measure_apply
-from mathlib.MeasureTheory.OuterMeasure.Ae use ae, ae_iff, measure_congr, ∀ᵐ
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
-from mathlib.Prelude.Algebra use Pi-has_zero, ∑∈, ∑◌
+from mathlib.MeasureTheory.OuterMeasure.Basic use
+    measure-empty, measure-union_null, measure_mono, measure_mono_null, pos_mono
+use mathlib.MeasureTheory.OuterMeasure.Defs.OuterMeasure
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Heyting.Basic.Le
+from mathlib.Prelude.Algebra use
+    AddMonoidWithOne-to_add_monoid, add-pos_iffᵖ, is_bot_zero_class, nonpos_iff_eq-zero,
+    nonpos_iff_eq-zeroᵖ, pos_iff_ne-zero
 from mathlib.Prelude.Base use
-    Bool, Coded, ap, eqv, false, fun_ext, iff_by, obtain, subst, sym, true, Ω, ℕ, ∀ᵖ, 𝟘, ↥◌, ◌+◌,
-    ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, El, ap, dec, enc, eqv, iff_by, in_all, in_and, in_eq, logicᵖ, obtain, of_true, out_eq,
+    out_not, suppose_not, Ω, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_congr, ∨_congr, 𝟘, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bool-fintype, Countable, Equiv-equiv_like-coe, Finset, Fintype, Injective, IsEmpty, Set, cond,
-    funextˢ⁰, le-i_inf, le_antisymm, le_refl, le_trans, set_of, ◌ᶜ, ◌∘◌, ⨆◌
-from mathlib.Prelude.Topology use Eventuallyᵖ, Filter-has_membership, Filter-sup_set
-from mathlib.Solve.Omega use nat_arith
-from mathlib.Topology.Algebra.InfiniteSum.Basic use
-    tsum-Fintype, tsum-empty, tsum-extend-zero, tsum-zero
-use mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv
-use mathlib.Topology.Algebra.InfiniteSum.Basic.Summable
-from mathlib.Topology.Algebra.InfiniteSum.Defs use tsum_along, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from std.Equiv use ◌≃◌
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order,
+    SemilatticeInf-to_partial_order, Set, Set-bounded_order, and_impᵖ, and_right_commᵖ,
+    compl-Involutive, compl-compl, le_refl, le_trans, lt_of_lt_of_le, lt_self_iff_false, not-lt,
+    not-ltᵖ, not-not, not_forall, not_forallᵖ, not_impᵖ, set_of, ⋂₀◌, ⋃₀◌, ◌ᶜ, ◌⊆◌
+from mathlib.Prelude.Measure use
+    MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, OpensMeasurableSpace, ae, compl-mem-ae_iff,
+    countable_inter_filter_ae, mem-ae_iff
+from mathlib.Prelude.Topology use
+    Filter-has_membership, IsClosed, IsClosedᵖ, IsCompact, IsCompactᵖ, IsOpen, IsOpenᵖ,
+    TopologicalSpace, closure, interior, interior-subset, nhds-basis_opens, subset-closure, ∀ᶠ, ∃ᶠ,
+    ∃ᶠᵖ, 𝓝◌, 𝓝⟨◌⟩
+use mathlib.Topology.Compactness.Compact.IsCompact
+from mathlib.Topology.Compactness.Lindelof use HereditarilyLindelofSpace, IsLindelof
+use mathlib.Topology.Compactness.Lindelof.HereditarilyLindelofSpace
+use mathlib.Topology.Compactness.Lindelof.IsLindelof
+from mathlib.Topology.NhdsWithin use mem-nhds_within_of_mem-nhds, nhds_within-basis-IsOpen
+from std.Logic use ◌≢◌
 use std.Logic.Iff
+mod Disjoint where
+  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_right
+  pub from mathlib.Order.Disjoint.Disjoint use eq-bot
 
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use mem-i_sup
-  pub from mathlib.Order.Filter.Defs.Filter use ext
+pub mod Filter where
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis, basis_sets
+  pub from mathlib.Order.Filter.Basic.Filter use not-Frequently
+  pub from mathlib.Order.Filter.SmallSets.Filter use small_sets
   unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
       of_countable_inter, of_countable_union
 
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Frequently-iff
+    pub from mathlib.Order.Filter.SmallSets.Filter.HasBasis use Frequently-small_sets
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-coe-sort
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Frequently where
+  pub from mathlib.Order.Filter.Basic.Frequently use false, mp, or_distrib
+
+mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
+  pub from mathlib.Topology.Neighborhoods.IsClosed use iff_Frequently
+
+mod IsOpen where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.Topology.Basic.IsOpen use compl_iff, compl_iffᵖ
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.NhdsWithin.IsOpen use nhds_within-eq
 
 pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff, measure-univ-eq-zero
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
-  pub from mathlib.MeasureTheory.Measure.Module.Measure use add_apply, coe-zero, finset_sum_apply
+  pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+      pos_mono as AbsolutelyContinuous-pos_mono
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use measure-univ-pos
+  pub from mathlib.MeasureTheory.Measure.OpenPos.Measure use
+      IsOpenPosMeasure, measure-pos_of_mem-nhds
+  pub from mathlib.MeasureTheory.Measure.Regular.Measure use InnerRegular, InnerRegularWrt, Regular
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
+      restrict, restrict-le_self, restrict_apply
 
-mod OuterMeasure where
-  pub from mathlib.MeasureTheory.Measure.OuterMeasure.OuterMeasure use to_measure
-  pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure use le-sum-caratheodory
-  unfoldable pub from mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure use sum
+  pub mod AbsolutelyContinuous where
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+        of_le
+
+  pub mod InnerRegular where
+    pub from mathlib.MeasureTheory.Measure.Regular.Measure.InnerRegular use inner_regular
+
+  pub mod InnerRegularWrt where
+    pub from mathlib.MeasureTheory.Measure.Regular.Measure.InnerRegularWrt use fold, «unfold»
+
+  pub mod Regular where
+    pub from mathlib.MeasureTheory.Measure.Regular.Measure.Regular use inner_regular
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-univ_iff_forall, inter-subset-inter, mem-union, not-Nonempty_iff_eq-empty, subset-inter
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, ext_iffᵖ, univ
+  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff_Nonempty-inter
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use compl-s_union
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl
+  pub from mathlib.Order.SetNotation.Set use mem-s_unionᵖ, s_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use right
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Root where
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+
+  pub mod NullMeasurableSet where
+    pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use of_null, compl_iff
 
 pub mod Measure where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ where
-    -- Sum of an indexed family of measures.
-    unfoldable pub sum : (μ : ι → Measure α) → Measure α
-    sum μ = OuterMeasure.to_measure (OuterMeasure.sum λ (i : ι). (μ i).to_outer_measure) (
-        le_trans (le-i_inf λ (x : ι). le-to_outer_measure-caratheodory (μ x))
-          (OuterMeasure.le-sum-caratheodory λ i. (μ i).to_outer_measure))
+  -- A point `x` is in the support of `μ` if any open neighborhood of `x` has positive measure. We
+  -- provide the definition in terms of the filter-theoretic equivalent
+  -- `∃ᶠ (Filter.small_sets (𝓝 x)) λ u. 𝟘 < ⟦ μ ⟧ u`.
+  unfoldable pub support {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄
+      (μ : Measure X)
+      → Set X
+  support μ = set_of λ x. ∃ᶠᵖ (Filter.small_sets (𝓝 x)) λ u. 𝟘 <ᵖ ⟦ μ ⟧ u
 
-    pub le-sum_apply : (μ : ι → Measure α) (s : Set α) → ∑' (λ (i : ι). ⟦ μ i ⟧ s) ≤ ⟦ sum μ ⟧ s
-    unfolding DFunLike.coe sum OuterMeasure.sum tsum_along
-    le-sum_apply μ s =
-        le-to_measure_apply _
-          (le_trans (le-i_inf λ (x : ι). le-to_outer_measure-caratheodory ⦃ms = mα⦄ (μ x))
-            (OuterMeasure.le-sum-caratheodory λ i. (μ i).to_outer_measure))
-          s
+pub mod Filter where
+  pub mod HasBasis where
+    pub mem-measure_support {ℓ κ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ {ι : Type κ}
+        ⦃cι : Coded ι⦄ {μ : Measure X} {p : ι → Ω} {s : ι → Set X} {x : X} (hl : HasBasis (𝓝 x) p s)
+        → x ∈ Measure.support μ ↔ ((i : ι) → El (p i) → 𝟘 < ⟦ μ ⟧ (s i))
+    unfolding Measure.support Set ◌∈ᵖ◌
+    mem-measure_support hl =
+        let h = Frequently-small_sets {hl = hl} λ a b hab h. pos_mono hab (dec h) in
+        (h.0, λ b. h.1 b)
 
-    pub sum_apply : {s : Set α} (μ : ι → Measure α) (hs : MeasurableSet s)
-        → ⟦ sum μ ⟧ s ≡ ∑' λ (i : ι). ⟦ μ i ⟧ s
-    unfolding DFunLike.coe sum OuterMeasure.sum tsum_along
-    sum_apply μ hs =
-        to_measure_apply _
-          (le_trans (le-i_inf λ (x : ι). le-to_outer_measure-caratheodory ⦃ms = mα⦄ (μ x))
-            (OuterMeasure.le-sum-caratheodory λ i. (μ i).to_outer_measure))
-          hs
+pub mod Measure where
+  pub mod AbsolutelyContinuous where
+    pub support_mono {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄
+        {μ ν : Measure X} (hμν : μ ≪ ν)
+        → support μ ⊆ support ν
+    unfolding support Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    support_mono hμν = dec (
+        Set.Subset.fold λ y hy.
+          Frequently.mp hy
+            (Eventually.of_forall λ u'. in_all λ h. AbsolutelyContinuous-pos_mono hμν (dec h)))
 
-    pub sum_apply₀ : {s : Set α} (μ : ι → Measure α) (hs : NullMeasurableSet s (sum μ))
-        → ⟦ sum μ ⟧ s ≡ ∑' λ (i : ι). ⟦ μ i ⟧ s
-    sum_apply₀ {s} μ hs =
-        le_antisymm
-          (obtain (NullMeasurableSet.exists_measurable_subset-ae-eq hs) λ t h.
-            let (ts, (tm, ht)) = h in
-            let e : ⟦ sum μ ⟧ s ≡ ∑' (λ (i : ι). ⟦ μ i ⟧ t) =
-              measure_congr (Filter.EventuallyEqSet.symm ht) ∙ sum_apply μ tm in
-            rw e (EnnReal.tsum-le-tsum λ i. measure_mono ts))
-          (le-sum_apply μ s)
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄
+      {μ : Measure X} where
+    -- A point `x` is in the support of measure `μ` iff any neighborhood of `x` contains a
+    -- subset with positive measure.
+    pub mem-support_iff : {x : X} → x ∈ support μ ↔ ∃ᶠ (Filter.small_sets (𝓝 x)) λ u. 𝟘 <ᵖ ⟦ μ ⟧ u
+    unfolding support Set ◌∈ᵖ◌
+    mem-support_iff = Iff.rfl
 
-    -- For the next theorem, the countability assumption is necessary. For a counterexample,
-    -- consider an uncountable space, with a distinguished point `x₀`, and the sigma-algebra made of
-    -- countable sets not containing `x₀`, and their complements. All points but `x₀` are
-    -- measurable. Consider the sum of the Dirac masses at points different from `x₀`, and
-    -- `s ≡ ｛ x₀ ｝`. For any Dirac mass δ_x, we have δ_x({x₀}) = 0, so ∑_x δ_x({x₀}) = 0. On the
-    -- other hand, the measure ∑_x δ_x gives mass one to each point different from `x₀`, so it gives
-    -- infinite mass to any measurable set containing `x₀` (as such a set is uncountable), and by
-    -- outer regularity one gets (∑_x δ_x)({x₀}) = ∞.
+    -- A point `x` is in the support of measure `μ` iff every neighborhood of `x` has positive
+    -- measure.
+    pub mem-support_iff_forall : (x : X) → x ∈ support μ ↔ ((U : Set X) → U ∈ 𝓝 x → 𝟘 < ⟦ μ ⟧ U)
+    mem-support_iff_forall x =
+        let h = Filter.HasBasis.mem-measure_support (Filter.basis_sets (𝓝 x)) in (h.0, λ b. h.1 b)
 
-    pub sum_apply_of_Countable :
-        ⦃cntι : Countable ι⦄ (μ : ι → Measure α) (s : Set α) → ⟦ sum μ ⟧ s ≡ ∑' λ (i : ι). ⟦ μ i ⟧ s
-    sum_apply_of_Countable μ s =
-        le_antisymm
-          (obtain (exists_measurable_superset_forall_eq μ s) λ t h.
-            let (hst, (htm, ht)) = h in
-            let e : ∑' (λ (i : ι). ⟦ μ i ⟧ t) ≤ ∑' (λ (i : ι). ⟦ μ i ⟧ s) =
-              subst (λ f. ∑' f ≤ ∑' λ (i : ι). ⟦ μ i ⟧ s) (sym (fun_ext ht)) (le_refl _) in
-            le_trans (measure_mono hst) (rw (sum_apply μ htm) e))
-          (le-sum_apply μ s)
+    mem-support_iff_forallᵖ : (x : X) → x ∈ᵖ support μ ≡ ∀ᵖ λ (U : Set X). U ∈ᵖ 𝓝 x →ᵖ 𝟘 <ᵖ ⟦ μ ⟧ U
+    mem-support_iff_forallᵖ x = eqv (mem-support_iff_forall x)
 
-    pub le-sum : (μ : ι → Measure α) (i : ι) → μ i ≤ sum μ
-    le-sum μ i = le_iff.1 λ s hs. rw (sum_apply μ hs) (EnnReal.le-tsum i)
+    pub support-eq-univ : ⦃opmμ : IsOpenPosMeasure μ⦄ → support μ ≡ Set.univ
+    support-eq-univ =
+        Set.eq-univ_iff_forall.1 λ x. (mem-support_iff_forall x).1 λ U. measure-pos_of_mem-nhds μ
 
-    pub sum_apply_eq-zero : ⦃cntι : Countable ι⦄ {s : Set α} {μ : ι → Measure α}
-        → ⟦ sum μ ⟧ s ≡ 𝟘 ↔ ((i : ι) → ⟦ μ i ⟧ s ≡ 𝟘)
-    sum_apply_eq-zero {s} {μ} = rw (sum_apply_of_Countable μ s) EnnReal.tsum-eq-zero
+    pub support_mono : {ν : Measure X} (h : μ ≤ ν) → support μ ⊆ support ν
+    support_mono h = AbsolutelyContinuous.support_mono (AbsolutelyContinuous.of_le h)
 
-    pub sum_apply_eq-zeroᵖ : ⦃cntι : Countable ι⦄ {s : Set α} {μ : ι → Measure α}
-        → ⟦ sum μ ⟧ s ≡ᵖ 𝟘 ≡ ∀ᵖ λ (i : ι). ⟦ μ i ⟧ s ≡ᵖ 𝟘
-    sum_apply_eq-zeroᵖ {s} {μ} = eqv (sum_apply_eq-zero {s = s} {μ = μ})
+    -- A point `x` lies outside the support of `μ` iff all of the subsets of one of its
+    -- neighborhoods have measure zero.
+    pub not_mem-support_iff :
+        {x : X} → x ∉ support μ ↔ ∀ᶠ (Filter.small_sets (𝓝 x)) λ u. ⟦ μ ⟧ u ≡ᵖ 𝟘
+    not_mem-support_iff {x} =
+        simp (mem-support_iff, Filter.not-Frequently, not-ltᵖ,
+            λ (x : Set X). nonpos_iff_eq-zeroᵖ {a = ⟦ μ ⟧ x})
+          Iff.rfl
 
-    pub sum_apply_eq-zero' : {s : Set α} {μ : ι → Measure α} (hs : MeasurableSet s)
-        → ⟦ sum μ ⟧ s ≡ 𝟘 ↔ ((i : ι) → ⟦ μ i ⟧ s ≡ 𝟘)
-    sum_apply_eq-zero' {μ} hs = rw (sum_apply μ hs) EnnReal.tsum-eq-zero
+pub mod Filter where
+  pub mod HasBasis where
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄
+        {ι : Type κ} ⦃cι : Coded ι⦄ {μ : Measure X} {p : ι → Ω} {s : ι → Set X} {x : X}
+        (hl : HasBasis (𝓝 x) p s) where
+      pub not_mem-measure_support : x ∉ Measure.support μ ↔ ∃ λ (i : ι). El (p i) × ⟦ μ ⟧ (s i) ≡ 𝟘
+      not_mem-measure_support =
+          simp (mem-measure_support hl, not_forall, Iff.trunc)
+            (λ h.
+                obtain h
+                  λ i t. obtain t λ hp hn. ∣ (i, (hp, nonpos_iff_eq-zero.0 (not-lt.0 hn))) ∣₁,
+              λ h. obtain h λ i q. ∣ (i, ∣ (q.0, not-lt.1 (nonpos_iff_eq-zero.1 q.1)) ∣₁) ∣₁)
 
-    pub sum-eq-zero : {μ : ι → Measure α} → sum μ ≡ 𝟘 ↔ ((i : ι) → μ i ≡ 𝟘)
-    sum-eq-zero {μ} =
-        (λ e i. measure-univ-eq-zero.0 (
-            EnnReal.tsum-eq-zero.0 (sym (sum_apply μ MeasurableSet.univ) ∙ measure-univ-eq-zero.1 e)
-              i),
-          λ h. measure-univ-eq-zero.0 (
-            sum_apply μ MeasurableSet.univ
-            ∙ EnnReal.tsum-eq-zero.1 λ i. measure-univ-eq-zero.1 (h i)))
+      pub not_mem-measure_supportᵖ : x ∉ᵖ Measure.support μ ≡ ∃ᵖ λ (i : ι). p i ∧ᵖ ⟦ μ ⟧ (s i) ≡ᵖ 𝟘
+      not_mem-measure_supportᵖ = eqv not_mem-measure_support
 
-    pub sum-eq-zeroᵖ : {μ : ι → Measure α} → sum μ ≡ᵖ 𝟘 ≡ ∀ᵖ λ (i : ι). μ i ≡ᵖ 𝟘
-    sum-eq-zeroᵖ {μ} = eqv (sum-eq-zero {μ = μ})
+pub mod Measure where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ where
+    pub support-zero : support {X = X} 𝟘 ≡ ∅
+    unfolding DFunLike.coe Set ◌∈ᵖ◌
+    support-zero = Set.ext λ y.
+        (λ h. absurd (
+            Frequently.false _ (
+              Frequently.mp (mem-support_iff.0 h) (
+                Eventually.of_forall
+                  λ u'. in_all λ k. enc ((lt_self_iff_false {α = EnnReal} 𝟘).0 (dec k))))),
+          λ h. absurd (dec {P = ⊥} h))
 
-    pub sum-zero : sum (λ (_ : ι). 𝟘) ≡ 𝟘
-    unfolding DFunLike.coe SummationFilter.unconditional
-    sum-zero = ext λ s hs. sum_apply _ hs ∙ tsum-zero
+    -- The support of the sum of two measures is the union of the supports.
+    pub support-add : (μ ν : Measure X) → support (μ + ν) ≡ support μ ∪ support ν
+    unfolding DFunLike.coe
+    support-add μ ν = Set.ext λ _.
+        simp (mem-support_iff, add-pos_iffᵖ, Frequently.or_distrib, Set.mem-union, ∨_congr) Iff.rfl
 
-    pub ae-sum_iff : ⦃cntι : Countable ι⦄ {μ : ι → Measure α} {p : α → Ω}
-        → ∀ᵐ (sum μ) (λ (x : α). p x) ↔ ((i : ι) → ∀ᵐ (μ i) λ (x : α). p x)
-    ae-sum_iff =
-        let e = sum_apply_eq-zero in
-        (λ h i. ae_iff.1 (e.0 (ae_iff.0 h) i), λ h. ae_iff.1 (e.1 λ i. ae_iff.0 (h i)))
+    -- A point `x` lies outside the support of `μ` iff some neighborhood of `x` has measure zero.
+    pub not_mem-support_iff_exists :
+        {μ : Measure X} {x : X} → x ∉ support μ ↔ ∃ λ (U : Set X). U ∈ 𝓝 x × ⟦ μ ⟧ U ≡ 𝟘
+    unfolding Set ∃ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌
+    not_mem-support_iff_exists {μ} {x} = iff_by (
+        simp (mem-support_iff_forallᵖ, not_forallᵖ, not_impᵖ, not-ltᵖ {α = ℝ≥0∞} {a = _},
+          λ (x : Set X). nonpos_iff_eq-zeroᵖ {a = ⟦ μ ⟧ x}))
 
-    pub ae-sum_iff' : {μ : ι → Measure α} {p : α → Ω} (h : MeasurableSet (set_of p))
-        → ∀ᵐ (sum μ) (λ (x : α). p x) ↔ ((i : ι) → ∀ᵐ (μ i) λ (x : α). p x)
-    unfolding Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae
-    ae-sum_iff' {μ} h = iff_by (eqv (sum_apply_eq-zero' {μ = μ} (MeasurableSet.compl h)))
+    -- The support of a measure equals the set of points whose open neighborhoods
+    -- all have positive measure.
+    pub support-eq_forall_IsOpen : {μ : Measure X}
+        → support μ ≡ set_of λ x. ∀ᵖ λ (u : Set X). x ∈ᵖ u →ᵖ IsOpenᵖ u →ᵖ 𝟘 <ᵖ ⟦ μ ⟧ u
+    unfolding Set ◌∈ᵖ◌
+    support-eq_forall_IsOpen {μ} = of_true (
+        simp (Set.ext_iffᵖ,
+          λ (x : X). eqv (Filter.HasBasis.mem-measure_support {μ = μ} (nhds-basis_opens x)),
+          and_impᵖ, logicᵖ))
 
-    pub sum-Fintype : ⦃ftι : Fintype ι⦄ (μ : ι → Measure α) → sum μ ≡ ∑ μ
-    sum-Fintype μ =
-        ext λ s hs. sum_apply μ hs ∙ tsum-Fintype _ ∙ sym (finset_sum_apply Finset.univ μ s)
+    pub IsClosed-support : {μ : Measure X} → IsClosed (support μ)
+    IsClosed-support = IsClosed.iff_Frequently.1 λ x hf.
+        (Filter.HasBasis.mem-measure_support (nhds-basis_opens x)).1 λ U hU.
+          obtain ((Filter.HasBasis.Frequently-iff (nhds-basis_opens x)).0 hf U hU) λ y (hyU, hy).
+            (Filter.HasBasis.mem-measure_support (nhds-basis_opens y)).0 hy U (in_and hyU (hU ⬝₁))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {ι' : Type ℓ₃}
-      ⦃cι' : Coded ι'⦄ ⦃mα : MeasurableSpace α⦄ (μ : ι → ι' → Measure α) where
-    pub sum-sum : sum (λ (n : ι). sum (μ n)) ≡ sum λ (p : ι × ι'). μ p.0 p.1
-    sum-sum = ext λ s hs.
-        sum_apply (λ n. sum (μ n)) hs
-        ∙ ap (λ f. ∑' f) (fun_ext λ n. sum_apply (μ n) hs)
-        ∙ sym EnnReal.tsum-prod'
-        ∙ sym (sum_apply (λ (p : ι × ι'). μ p.0 p.1) hs)
+    pub IsOpen-compl-support : {μ : Measure X} → IsOpen ((support μ) ᶜ)
+    IsOpen-compl-support = IsOpen.compl_iff.1 IsClosed-support
 
-    pub sum_comm : sum (λ (n : ι). sum (μ n)) ≡ sum λ (m : ι'). sum λ (n : ι). μ n m
-    sum_comm = ext λ s hs.
-        sum_apply _ hs
-        ∙ ap (λ g. ∑' g) (fun_ext λ n. sum_apply (μ n) hs)
-        ∙ EnnReal.tsum_comm
-        ∙ sym (sum_apply _ hs ∙ ap (λ g. ∑' g) (fun_ext λ m. sum_apply (λ n. μ n m) hs))
+    pub subset-compl-support_of_IsOpen :
+        {μ : Measure X} {t : Set X} (ht : IsOpen t) (h : ⟦ μ ⟧ t ≡ 𝟘) → t ⊆ (support μ) ᶜ
+    unfolding Set Set.Subsetᵖ ◌≤ᵖ◌
+    subset-compl-support_of_IsOpen {μ} {t} ht h = Set.Subset.fold λ x hx.
+        (Set.mem-compl_iff (support μ) x).1
+          (not_mem-support_iff_exists.1 (∣ (t, (IsOpen.mem-nhds ht hx, h)) ∣₁))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sum-coe-Finset {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (s : Finset ι) (μ : ι → Measure α)
-        → sum (λ (i : ↥ s). μ i.0) ≡ ∑∈ s μ
-    sum-coe-Finset s μ = rw sum-Fintype (Finset.sum-coe-sort s μ)
+    pub support-subset_of_IsClosed :
+        {μ : Measure X} {t : Set X} (ht : IsClosed t) (h : t ∈ ae {α = X} μ) → support μ ⊆ t
+    unfolding Filter.of_countable_inter Filter.of_countable_union Set.Unwrapᵖ ae ◌∈ᵖ◌
+    support-subset_of_IsClosed ht h =
+        Set.compl-subset-compl.0
+          (subset-compl-support_of_IsOpen (IsClosed.IsOpen-compl ⦃i = ht⦄) (out_eq h))
 
-    pub ae-sum-eq {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃cntι : Countable ι⦄
-        (μ : ι → Measure α)
-        → ae {α = α} (sum μ) ≡ ⨆ λ (i : ι). ae (μ i)
-    unfolding Eventuallyᵖ Set
-    ae-sum-eq {ι} μ = Filter.ext λ x.
-        Iff.trans {B = (i : ι) → ∀ᵐ (μ i) x} (iff_by (eqv (ae-sum_iff {μ = μ} {p = x})))
-          (Iff.symm (iff_by (eqv (Filter.mem-i_sup {x = set_of x} {f = λ i. ae (μ i)}))))
+    pub compl-support-eq-s_union :
+        {μ : Measure X} → (support μ) ᶜ ≡ ⋃₀ (set_of λ t. IsOpenᵖ t ∧ᵖ ⟦ μ ⟧ t ≡ᵖ 𝟘)
+    unfolding Set ◌∈ᵖ◌
+    compl-support-eq-s_union = Set.ext λ x. iff_by (
+        simp (Filter.HasBasis.not_mem-measure_supportᵖ (nhds-basis_opens x), Set.mem-s_unionᵖ,
+          and_right_commᵖ, And.commᵖ))
 
-    pub sum-Bool : ⦃mα : MeasurableSpace α⦄ (μ : Bool → Measure α) → sum μ ≡ μ true + μ false
-    sum-Bool μ = rw (sum-Fintype μ, Fintype.sum-Bool μ)
+    pub support-eq-s_inter :
+        {μ : Measure X} → support μ ≡ ⋂₀ (set_of λ t. IsClosedᵖ t ∧ᵖ ⟦ μ ⟧ (t ᶜ) ≡ᵖ 𝟘)
+    support-eq-s_inter {μ} =
+        rw (← compl-compl (support μ), compl-support-eq-s_union, Set.compl-s_union,
+            Involutive.image-eq-preimage_symm compl-Involutive)
+          (ap Set.s_inter (Set.ext λ t. unfold Set ◌∈ᵖ◌ in iff_by (simp IsOpen.compl_iffᵖ)))
 
-    pub sum-cond :
-        ⦃mα : MeasurableSpace α⦄ (μ ν : Measure α) → sum (λ (b : Bool). cond b μ ν) ≡ μ + ν
-    sum-cond μ ν = sum-Bool _
+    -- Any compact set contained in the complement of the support has zero measure.
+    pub measure-eq-zero_of_IsCompact-subset-compl-support :
+        {μ : Measure X} {K : Set X} (hK : IsCompact K) (h_ksub : K ⊆ (support μ) ᶜ) → ⟦ μ ⟧ K ≡ 𝟘
+    unfolding ◌≤ᵖ◌
+    measure-eq-zero_of_IsCompact-subset-compl-support hK h_ksub =
+        IsCompact.induction_on hK measure-empty (λ _ _. measure_mono_null)
+          (λ _ _. measure-union_null)
+          λ x hxK.
+            obtain
+              (not_mem-support_iff_exists.0
+                (out_not unfold Set ◌∈ᵖ◌ in Set.Subset.unfold h_ksub x hxK))
+              λ U (h_unhds, hU0). ∣ (U, (mem-nhds_within_of_mem-nhds h_unhds, hU0)) ∣₁
 
-    pub sum_of_IsEmpty {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃empι : IsEmpty ι⦄ (μ : ι → Measure α)
-        → sum μ ≡ 𝟘
-    sum_of_IsEmpty μ = measure-univ-eq-zero.0 (sum_apply μ MeasurableSet.univ ∙ tsum-empty)
+    -- A measure which is compact-inner-regular on open sets has conull support.
+    pub support-mem-ae_of_InnerRegularWrt-IsCompact-IsOpen :
+        {μ : Measure X} (hμ : InnerRegularWrt μ IsCompactᵖ IsOpenᵖ) → support μ ∈ ae {α = X} μ
+    unfolding Filter.of_countable_inter Filter.of_countable_union ae
+    support-mem-ae_of_InnerRegularWrt-IsCompact-IsOpen {μ} hμ = suppose_not λ hne.
+        obtain
+          (InnerRegularWrt.unfold hμ (support μ ᶜ) IsOpen-compl-support 𝟘
+            (pos_iff_ne-zero.1 λ a. hne (dec (in_eq a))))
+          λ _ (h_ksub, (h_kcompact, h_kpos)).
+            simp (measure-eq-zero_of_IsCompact-subset-compl-support h_kcompact h_ksub,
+                lt_self_iff_false _)
+              at h_kpos
 
-    pub sum-add-sum-compl {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (s : Set ι) (μ : ι → Measure α)
-        → sum (λ (i : ↥ s). μ i.0) + sum (λ (i : ↥ (s ᶜ)). μ i.0) ≡ sum μ
-    sum-add-sum-compl s μ = ext λ t ht.
-        rw (add_apply, sum_apply (λ (i : ↥ s). μ i.0) ht, sum_apply (λ (i : ↥ (s ᶜ)). μ i.0) ht,
-            sum_apply μ ht)
-          (Summable.tsum-add-tsum-compl EnnReal.summable EnnReal.summable)
+    -- A measure which is compact-inner-regular on open sets has conull support.
+    pub measure-compl-support_of_InnerRegularWrt-IsCompact-IsOpen :
+        {μ : Measure X} (hμ : InnerRegularWrt μ IsCompactᵖ IsOpenᵖ) → ⟦ μ ⟧ ((support μ) ᶜ) ≡ 𝟘
+    unfolding Filter.of_countable_inter Filter.of_countable_union ae ◌∈ᵖ◌
+    measure-compl-support_of_InnerRegularWrt-IsCompact-IsOpen hμ =
+        dec (support-mem-ae_of_InnerRegularWrt-IsCompact-IsOpen hμ)
 
-    pub sum_congr :
-        ⦃mα : MeasurableSpace α⦄ {μ ν : ℕ → Measure α} (h : (n : ℕ) → μ n ≡ ν n) → sum μ ≡ sum ν
-    sum_congr h = grind (nat_arith, funextˢ⁰)
+    -- An inner regular measure has conull support when open sets are measurable.
+    pub support-mem-ae_of_InnerRegular :
+        ⦃omX : OpensMeasurableSpace X⦄ {μ : Measure X} ⦃irμ : InnerRegular μ⦄
+        → support μ ∈ ae {α = X} μ
+    support-mem-ae_of_InnerRegular = support-mem-ae_of_InnerRegularWrt-IsCompact-IsOpen (
+        InnerRegularWrt.fold
+          λ U hU. InnerRegularWrt.unfold InnerRegular.inner_regular U (IsOpen.measurable_set hU))
 
-    pub sum-add-sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (μ ν : ι → Measure α)
-        → sum μ + sum ν ≡ sum λ (n : ι). μ n + ν n
-    sum-add-sum μ ν = ext λ t ht.
-        rw (add_apply, sum_apply μ ht, sum_apply ν ht, sum_apply (λ n. μ n + ν n) ht)
-          (simp add_apply (sym (Summable.tsum-add EnnReal.summable EnnReal.summable)))
+    -- An inner regular measure has conull support when open sets are measurable.
+    pub measure-compl-support_of_InnerRegular :
+        ⦃omX : OpensMeasurableSpace X⦄ {μ : Measure X} ⦃irμ : InnerRegular μ⦄
+        → ⟦ μ ⟧ ((support μ) ᶜ) ≡ 𝟘
+    unfolding Filter.of_countable_inter Filter.of_countable_union ae ◌∈ᵖ◌
+    measure-compl-support_of_InnerRegular = dec support-mem-ae_of_InnerRegular
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {ι' : Type ℓ₃}
-      ⦃cι' : Coded ι'⦄ ⦃mα : MeasurableSpace α⦄ where
-    pub sum-comp-equiv : (e : ι' ≃ ι) (μ : ι → Measure α) → sum (μ ∘ ⟦ e ⟧) ≡ sum μ
-    sum-comp-equiv e μ =
-        ext λ s hs. rw (sum_apply (μ ∘ ⟦ e ⟧) hs, sum_apply μ hs) (Equiv.tsum-eq e λ n. ⟦ μ n ⟧ s)
+    -- A regular measure has conull support.
+    pub support-mem-ae_of_Regular : {μ : Measure X} ⦃regμ : Regular μ⦄ → support μ ∈ ae {α = X} μ
+    support-mem-ae_of_Regular =
+        support-mem-ae_of_InnerRegularWrt-IsCompact-IsOpen Regular.inner_regular
 
-    pub sum-extend-zero :
-        {f : ι → ι'} (hf : Injective f) (μ : ι → Measure α) → sum (Function.extend f μ 𝟘) ≡ sum μ
-    sum-extend-zero {f} hf μ = ext λ s hs.
-        rw (sum_apply (Function.extend f μ 𝟘) hs, sum_apply μ hs)
-          let h1 : (λ (y : ι'). ⟦ Function.extend f μ 𝟘 y ⟧ s)
-                ≡ (λ (y : ι'). Function.extend f (λ i. ⟦ μ i ⟧ s) 𝟘 y) =
-              fun_ext λ y.
-                Function.apply_extend (λ (m : Measure α). ⟦ m ⟧ s) f 𝟘 y
-                ∙ ap (λ z. Function.extend f (λ i. ⟦ μ i ⟧ s) z y)
-                    (fun_ext λ x. ap (λ g. g s) coe-zero) in
-            ap (λ z. ∑' z) h1 ∙ tsum-extend-zero hf λ i. ⟦ μ i ⟧ s
+    -- A regular measure has conull support.
+    pub measure-compl-support_of_Regular :
+        {μ : Measure X} ⦃regμ : Regular μ⦄ → ⟦ μ ⟧ ((support μ) ᶜ) ≡ 𝟘
+    unfolding Filter.of_countable_inter Filter.of_countable_union ae ◌∈ᵖ◌
+    measure-compl-support_of_Regular = dec support-mem-ae_of_Regular
+
+    -- If the complement of the support is Lindelöf, then the support of a measure is conull.
+    pub support-mem-ae_of_IsLindelof :
+        {μ : Measure X} (h : IsLindelof ((support μ) ᶜ)) → support μ ∈ ae {α = X} μ
+    support-mem-ae_of_IsLindelof {μ} h = rw (← compl-compl (support μ)) (
+        IsLindelof.compl-mem_sets_of_nhds_within h λ _ hs.
+          simp (IsOpen.nhds_within-eq IsOpen-compl-support hs, compl-mem-ae_iff, ∥∥₁_congr)
+            (not_mem-support_iff_exists.0 (out_not unfold Set ◌∈ᵖ◌ in hs)))
+
+    mod _ ⦃hlX : HereditarilyLindelofSpace X⦄ {μ : Measure X} where
+      -- In a hereditarily Lindelöf space, the support of a measure is conull.
+      pub support-mem-ae : support μ ∈ ae {α = X} μ
+      support-mem-ae = support-mem-ae_of_IsLindelof (HereditarilyLindelofSpace.is_lindelof _)
+
+      pub measure-compl-support : ⟦ μ ⟧ ((support μ) ᶜ) ≡ 𝟘
+      unfolding Filter.of_countable_inter Filter.of_countable_union ae ◌∈ᵖ◌
+      measure-compl-support = dec support-mem-ae
+
+      pub Nonempty-inter-support_of_pos :
+          {s : Set X} (hμ : 𝟘 < ⟦ μ ⟧ s) → Set.Nonempty (s ∩ support μ)
+      unfolding DFunLike.coe
+      Nonempty-inter-support_of_pos hμ = Set.not-Disjoint_iff_Nonempty-inter.0 λ hd.
+          not-lt.1
+            (le_trans (OuterMeasure.mono μ.to_outer_measure (Disjoint.subset-compl_right hd))
+              (rw measure-compl-support (Std.le_refl 𝟘)))
+            hμ
+
+      pub Nonempty-support : (hμ : μ ≢ 𝟘) → Set.Nonempty (support μ)
+      Nonempty-support hμ =
+          Set.Nonempty.right (Nonempty-inter-support_of_pos (measure-univ-pos.1 hμ))
+
+      pub Nonempty-support_iff : Set.Nonempty (support μ) ↔ μ ≢ 𝟘
+      Nonempty-support_iff =
+          (λ h e. Set.not-Nonempty_iff_eq-empty.1 (ap support e ∙ support-zero) h, Nonempty-support)
+
+      pub support-eq-empty_iff : support μ ≡ ∅ ↔ μ ≡ 𝟘
+      support-eq-empty_iff =
+          Iff.trans (Iff.symm Set.not-Nonempty_iff_eq-empty)
+            (Iff.trans (Iff.not Nonempty-support_iff) not-not)
+
+    mod _ ⦃omX : OpensMeasurableSpace X⦄ {μ : Measure X} {s : Set X} where
+      pub mem-support-restrict :
+          {x : X} → x ∈ support (restrict μ s) ↔ ∃ᶠ (Filter.small_sets (𝓝⟨ s ⟩ x)) λ u. 𝟘 <ᵖ ⟦ μ ⟧ u
+      mem-support-restrict {x} =
+          Iff.trans (Filter.HasBasis.mem-measure_support (nhds-basis_opens x)) (
+            Iff.trans (λ h u hu. rw (restrict_apply (IsOpen.measurable_set (hu ⬝₁))) at (h u hu),
+                λ h u hu. rw (restrict_apply (IsOpen.measurable_set (hu ⬝₁))) (h u hu))
+              (Iff.symm (
+                Filter.HasBasis.Frequently-small_sets {hl = nhds_within-basis-IsOpen x s}
+                  λ a b. pos_mono)))
+
+      pub interior-inter-support : interior s ∩ support μ ⊆ support (restrict μ s)
+      unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+      interior-inter-support = dec (
+          Set.Subset.fold λ x hx. mem-support-restrict.1 (
+            (Filter.HasBasis.Frequently-small_sets {hl = nhds_within-basis-IsOpen x s}
+                λ a b. pos_mono).1
+              λ u' hu.
+                lt_of_lt_of_le
+                  ((Filter.HasBasis.mem-measure_support (nhds-basis_opens x)).0 (hx ⬝₁)
+                    (u' ∩ interior s)
+                    (in_and (in_and (hu ⬝₀) (hx ⬝₀)) (IsOpen.inter (hu ⬝₁) IsOpen.interior)))
+                  (measure_mono (Set.inter-subset-inter (le_refl u') interior-subset))))
+
+      pub support-restrict-subset : support (restrict μ s) ⊆ closure s ∩ support μ
+      unfolding DFunLike.coe
+      support-restrict-subset =
+          Set.subset-inter
+            (support-subset_of_IsClosed IsClosed.closure (
+              mem-ae_iff.1
+                let e : closure s ᶜ ∩ s ≡ ∅ =
+                    Disjoint.eq-bot (Le.le-Disjoint-compl_left subset-closure) in
+                  rw
+                    (restrict_apply (IsOpen.measurable_set
+                          (IsClosed.IsOpen-compl ⦃i = IsClosed.closure⦄)),
+                      e)
+                    (OuterMeasure.empty μ.to_outer_measure)))
+            (support_mono restrict-le_self)
+
+  pub mod NullMeasurableSet where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄
+        ⦃hlX : HereditarilyLindelofSpace X⦄ {μ : Measure X} where
+      -- Under the assumption `OpensMeasurableSpace`, this is redundant because
+      -- the complement of the support is open, and therefore measurable.
+      pub compl-support : Root.NullMeasurableSet ((Measure.support μ) ᶜ) μ
+      compl-support = Root.NullMeasurableSet.of_null measure-compl-support
+
+      -- Under the assumption `OpensMeasurableSpace`, this is redundant because
+      -- the support is closed, and therefore measurable.
+      pub support : Root.NullMeasurableSet (Measure.support μ) μ
+      support = Root.NullMeasurableSet.compl_iff.0 compl-support
 
 -- ── rulesets
-pub ruleset simps = (Measure.sum_apply, Measure.sum-Fintype, Measure.sum_apply_eq-zero,
-    Measure.sum_apply_eq-zeroᵖ, Measure.sum-comp-equiv, Measure.ae-sum-eq, Measure.sum-eq-zero,
-    Measure.sum-eq-zeroᵖ, Measure.sum-zero, Measure.sum_of_IsEmpty, Measure.sum-extend-zero)
+pub ruleset simps = (Measure.measure-compl-support_of_InnerRegular, Measure.measure-compl-support,
+    Measure.support-zero, Measure.support-eq-empty_iff,
+    Measure.measure-compl-support_of_InnerRegularWrt-IsCompact-IsOpen,
+    Measure.measure-compl-support_of_Regular)

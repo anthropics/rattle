@@ -1,107 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a caller has to show, and what it learns.
+-- A bound with an associated type. That type is one more generic parameter of the statement, and each
+-- clause is its own definition over plain types.
+--
+--     pub fn apply<F: FnOnce()>(f: F) -> F::Output
+--         requires { F.requires f }
+--         ensures { F.ensures f result }
+--     { f() }
 
-mod Clauses {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from RattleDescriptions.Callable {𝓁} use Callable, callable, clauses_at
-from RattleDescriptions.Calls use Floor, Wanted, as_a_value, needs_for, no_cost, panic
-from RattleDescriptions.Clauses {𝓁} use Clauses
-from RattleDescriptions.Mode {𝓁} use panics_only_if
-from RattleLanguage.Syntax use u8, user_abort
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model, listed, nil, number
-from RattleOwnership.References use mut
-from RattleOwnership.Source {𝓁} use mut_source, unit_source, unsigned_source
-use RattleOwnership.Stage
-from RattleStatements.Mode {𝓁} use all_but_panics
-from RattleStatements.Proofs.Effects {𝓁} use lets_all_but_panics
-from RattleTriples.Fold use Fold, MayAbort, MayCall
-from RattleTriples.Measure use no_calls, unbounded
-from std.Bool use Bool, false, false≢true, true
+mod Closures {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Proofs.Parts {𝓁} use if_part_is_named
+from RattleContracts.Steps {𝓁, 𝓁} use implementing, invoking_method, leaving
+from RattleDescriptions.Callable {𝓁} use Callable, callable
+from RattleDescriptions.Calls use ThisCall, as_a_value, panic
+from RattleDescriptions.Function {𝓁} use FunctionContract, method_is, part_is
+from RattleDescriptions.Mode {𝓁} use Effects, panics_only_if
+from RattleLanguage.Syntax use
+    Function, call, copy, generic, known, method, part_term, return, skip, ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Types use Concrete, Environment
+from RattleMachineTests.Build use generic_fn, over
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Source {𝓁} use SourceType
+from RattleSep.Statements.Known use nothing_known
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use Goal, own_floor
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, met_above, method_found
+from RattleStatements.Proofs.Effects {𝓁} use covered_too, only_panics
+from RattleStatements.Proofs.Floors {𝓁} use covers_height, may_enter_at, to_height
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Observing use observed_mono
+from std.Bool use true
 from std.List use [], ◌∷◌
-from std.Logic use Lift
-from std.Option use none
-from std.Path use refl, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl
 
---     fn bump(x: &mut u8)
---         requires { x.old < 255 }
---         total_if { x.old < 100 }
---         panics_only_if { x.old < 1 }
---         ensures { x.new ≡ x.old + 1 }
-abbrev bump : Callable
-bump =
-    callable as_a_value 1 (λ _. []) (λ κ. [ mut_source (κ 0) (unsigned_source u8) ])
-      (λ _. unit_source) (Unit {𝓁})
+abbrev fn_once_trait : ℕ
+fn_once_trait = 3
+
+record FnOnce-Members (Self Output : Type 0) : Type (𝓁 + 1) where
+  requires : Self → Type 𝓁
+  ensures : Self → Output → Type 𝓁
+  call_once-total_if : ThisCall → Self → Type 𝓁
+  call_once-allows : ThisCall → Self → Effects
+
+abbrev FnOnce-call_once :
+    (Self Output : SourceType) → FnOnce-Members Self.Value Output.Value → Callable
+FnOnce-call_once Self Output members =
+    callable as_a_value 0 (λ _. []) (λ _. [ Self ]) (λ _. Output) (Unit {𝓁})
       λ _ _. record {
-        requires = λ _ x. Lift {0, 𝓁} (x.old < 255);
-        total_if = λ _ x. Lift {0, 𝓁} (x.old < 100);
-        allows = λ _ x. panics_only_if (Lift {0, 𝓁} (x.old < 1));
-        ensures = λ _ x _. Lift {0, 𝓁} (x.new ≡ x.old + 1);
+        requires = λ _. members.requires;
+        ensures = λ _. members.ensures;
+        total_if = members.call_once-total_if;
+        allows = members.call_once-allows;
       }
 
-abbrev floor : Floor
-floor = record {
-  measure = no_calls;
-  generic = no_cost;
-  during = [];
-  level = 0;
-  alive = Stage.below 0;
-  depth = unbounded;
-  rank = 0;
-  is_deep = λ _ _. tt;
+mod _ (F Output : Type 0) (F-FnOnce : FnOnce-Members F Output) where
+  abbrev apply-requires : ThisCall → F → Type 𝓁
+  apply-requires _ f = F-FnOnce.requires f
+
+  abbrev apply-ensures : ThisCall → F → Output → Type 𝓁
+  apply-ensures _ f result = F-FnOnce.ensures f result
+
+  -- With no clause of its own, it keeps what its bounds' methods keep at all their arguments.
+  abbrev apply-total_if : ThisCall → F → Type 𝓁
+  apply-total_if this _ = (any : F) → F-FnOnce.call_once-total_if this any
+
+  abbrev apply-allows : ThisCall → F → Effects
+  apply-allows this _ = panics_only_if ((any : F) × F-FnOnce.call_once-allows this any panic)
+
+record apply-Generics : Type (𝓁 + 1) where
+  F : SourceType
+  Output : SourceType
+  witness : Concrete
+  F-FnOnce : FnOnce-Members F.Value Output.Value
+
+abbrev apply-contract : FunctionContract
+apply-contract = record {
+  id = 300;
+  is_confined = true;
+  Generics = apply-Generics;
+  at_generics = λ _ g. record {
+    generic_args = [ concrete_of g.F.name, g.witness ];
+    constraints = [ part_is g.witness 1 (concrete_of g.Output.name),
+        method_is g.witness fn_once_trait 0 (FnOnce-call_once g.F g.Output g.F-FnOnce) ];
+    callable =
+        callable as_a_value 0 (λ _. []) (λ _. [ g.F ]) (λ _. g.Output) (Unit {𝓁})
+          λ _ _. record {
+            requires = apply-requires g.F.Value g.Output.Value g.F-FnOnce;
+            ensures = apply-ensures g.F.Value g.Output.Value g.F-FnOnce;
+            total_if = apply-total_if g.F.Value g.Output.Value g.F-FnOnce;
+            allows = apply-allows g.F.Value g.Output.Value g.F-FnOnce;
+          };
+  };
 }
 
-abbrev wanting : (is_total may_panic : Bool) → Wanted
-wanting is_total may_panic = record { is_total = is_total; may = all_but_panics may_panic }
+abbrev apply-mir : Function
+apply-mir =
+    generic_fn (over 2 [ part_term 1 1 ]) [ generic 0 ] (generic 2) [ generic 2 ] λ f result.
+      call result (method (known 1) fn_once_trait 0 []) [ copy f ] ⨟ return (copy result) ⨟ skip
 
-abbrev triple : (is_total may_panic : Bool) → Clauses
-triple is_total may_panic =
-    clauses_at (bump.stated (λ _. [], tt)) (wanting is_total may_panic) floor
-
-abbrev pointing_to : ℕ → Model
-pointing_to n = listed [ mut 0 (number n) ]
-
-abbrev ending_as : ℕ → Ends
-ending_as n _ = number n
-
-abbrev MayBump : (is_total may_panic : Bool) → ℕ → Type 𝓁
-MayBump is_total may_panic n = (triple is_total may_panic).Requires (pointing_to n) (ending_as 0)
-
-ends_with_no_panic : MayBump true false 7
-ends_with_no_panic = (record { lower = omega }, λ _. record { lower = omega },
-    lets_all_but_panics (panics_only_if (Lift {0, 𝓁} (7 < 1))) false
-      λ h. let small : 7 < 1 = h.lower in absurd (omega only small),
-    tt)
-
-the_lender_gets_one_more : (triple true false).Ensures (pointing_to 7) nil (ending_as 8)
-the_lender_gets_one_more = record { lower = refl }
-
--- A caller that claims less has less to show.
-may_panic_at_zero : MayBump true true 0
-may_panic_at_zero = (omega, λ _. omega, lets_all_but_panics _ true λ _. refl, tt)
-
-may_loop_at_200 : MayBump false true 200
-may_loop_at_200 =
-    (record { lower = omega }, λ e. absurd (false≢true e), lets_all_but_panics _ true λ _. refl, tt)
-
--- ---- Wrong calls
-
-breaking_requires : ¬ (MayBump false true 255)
-breaking_requires h = let small : 255 < 255 = h.0.lower in omega only small
-
-forbidding_its_panic : ¬ (MayBump false false 0)
-forbidding_its_panic h = false≢true (h.2 panic (record { lower = omega }))
-
-claiming_that_it_ends : ¬ (MayBump true true 200)
-claiming_that_it_ends h = let small : 200 < 100 = (h.1 refl).lower in omega only small
-
-abbrev fold_for : (is_total may_panic : Bool) → Fold
-fold_for is_total may_panic = (needs_for (wanting is_total may_panic) floor).fold
-
-total_calling_partial : ¬ (MayCall (fold_for true true) (fold_for false true))
-total_calling_partial h = h.1
-
-panicking_when_forbidden : ¬ (MayAbort (fold_for false false) user_abort)
-panicking_when_forbidden = false≢true
+apply-proof : ⦃R : Resources⦄ ⦃S : Setting⦄ → Goal [] apply-mir apply-contract none
+apply-proof G B g _ bounds _ =
+    let F = concrete_of g.F.name in
+    let with_output : Option Concrete → Option Environment =
+      λ found. some [ some F, some g.witness, found ] in
+    let c = goal_contract apply-contract none B g in
+    if_part_is_named apply-mir [ F, g.witness ] (row_of c) refl g.witness 1 2 refl
+      bounds.0.satisfied.fact.lower
+      λ has_output.
+        implementing {environment = [ some F, some g.witness, some (concrete_of g.Output.name) ]}
+          apply-mir [ F, g.witness ] c nothing_known (ap with_output has_output) refl
+          λ a τ t lasts offers. do
+            let ϝ = B.witnesses.during
+            let call_once =
+                method_found B.wanted (met_above G _ _ (to_height B ϝ 0 ⊑_refl) (bounds.1).0)
+            let may = covers_height B ϝ 0
+            _ ←
+                invoking_method τ t call_once a
+                  ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [ "pre" ] "post" refl
+                  lasts (may.offers t offers) may.fold
+                  (mono itself (
+                    observed_mono λ _ h. (h.0, λ e. h.1 e _,
+                      covered_too B.wanted.may (only_panics _ _ λ panics. (_, panics)) h.2, tt)))
+            returning refl
+            leaving [ "post" ] refl itself

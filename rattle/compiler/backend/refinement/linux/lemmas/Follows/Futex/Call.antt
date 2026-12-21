@@ -1,160 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The `futex` system call gives the middle machine's waits and wakes.
+-- A buffer that the middle machine guards does not fault.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, Provides, entering
-from Rattle.linux.specs.Lemmas.Follows.Follows use Wp
-from Rattle.linux.specs.Lemmas.Follows.Futex.Queue use private_key
-from Rattle.linux.specs.Lemmas.Follows.Futex.Wait use is_not_external, wp_wait
-from Rattle.linux.specs.Lemmas.Follows.Futex.Wake use wp_wake
-from Rattle.linux.specs.Lemmas.Follows.Rules use wp_bind, wp_get, wp_if, wp_pure, wp_same, wp_weaken
-from Rattle.linux.specs.Lemmas.Follows.Scene use Setup
-from Rattle.linux.specs.Lemmas.Services use least_woken, register, service_of_call, services
-from Rattle.x86_processor.specs.Instruction use Registers
-from RattleLanguage.Bytes use range
-from RattleLanguage.Options use bind, find, only_if
-from RattleMemory.Memory use ThreadId
-from RattleThreads.Kernel use Service, waits, wakes
-from RattleThreads.Machine use entered, in_kernel
-from RattleX86Words.Proofs.Words use word_arithmetic
-use X86.Base.Bits
+from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Follows use Guards, Stay, Wp, is_steady, range_of
+from Rattle.linux.specs.Lemmas.Follows.Relation use steady_is_present
+from Rattle.linux.specs.Lemmas.Follows.Rules use own_task, wp_bind, wp_get, wp_pure, wp_when
+from Rattle.linux.specs.Lemmas.Follows.Scene use Local, Scene, Sees, Setup, pages_in
+from Rattle.linux.specs.Lemmas.Follows.Space use in_task_size, layout_has_pages, right_is_present
+from Rattle.x86_processor.specs.Lemmas.User.Matches use has_right
+from RattleLanguage.Bytes use in_range
+from RattleThreads.Runs use is_being_filled
 from X86.Base.Bits use ofNat, toNat
-use X86.Base.Table
-from X86.Init use ◌#◌
-from X86.Proofs.Basics use by_cases
-from X86.State.Regs use r10, r8, r9, rax, rdi, rdx, rsi
 use X86.Std.BitVec
-from X86User.Abi.Flags use has
-use X86User.Abi.Sysno
-from X86User.Abi.Sysno use Sysno
-from X86User.Linux.Futex use
-    FutexOp-decode, State-isExternalFutex, decodeOrFail, futex, internalFutex
-from X86User.Linux.Monad use M, negErrno, returnZero, syscallArgs, when
-from X86User.Linux.State use State
-from X86User.Linux.Syscalls use doSyscall
-from X86User.Machine.Interface use U64
-from X86User.Proofs.Basics use ofNat_toNat
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false≢true, true, ◌&&◌
-from std.Option use Option, none-ne-some, some, some-injective
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+use X86.Std.List
+from X86User.Linux.Mm.PageRange use pagesFor
+from X86User.Linux.Mm.Pages use MmState-bufferMustFault, MmState-mustFault
+from X86User.Linux.Mm.UserCopy use failIfFaults, splitByPage
+from X86User.Linux.Monad use getMm
+from X86User.Machine.AddressSpace use Buffer
+from std.Bool use Bool, false, false≢true, not, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub low_half : (word : U64) → toNat (Bits.slice word 0 32) ≡ toNat word % 2 ^ 32
-unfolding word_arithmetic
-low_half _ = omega
+keeps_no_image : {A B : Type 0} (test : B → Bool) (make : A → B) (items : List A)
+    → ((item : A) → test (make item) ≡ false)
+    → List.filter test (List.map make items) ≡ []
+keeps_no_image _ _ [] _ = refl
+keeps_no_image test make (item ∷ rest) fails = rw (fails item) (keeps_no_image test make rest fails)
 
-is_word : (word : U64) (n : ℕ) → eqb (toNat word) n ≡ true → word ≡ n # 64
-is_word word n same =
-    let equal : toNat word ≡ n = grind_qf only same in sym (ofNat_toNat word) ∙ ap (ofNat 64) equal
+mod _ {setup : Setup} {slot : ℕ} {local : Local setup} {now : Scene setup}
+    (sees : Sees slot local now) (buffer : Buffer) (guards : Guards setup local.task buffer) where
+  is_granted : (address : ℕ)
+      → in_range (range_of buffer) address ≡ true
+      → has_right (pages_in now) buffer.kind address ≡ true
+  is_granted address inside = elim (guards.1 address inside) [
+    | inl reads ↦
+        ap (λ kind. has_right (pages_in now) kind address) reads.0
+        ∙ steady_is_present now local.id address
+            (ap (λ task. is_steady setup task address) (own_task sees guards.0) ∙ reads.1)
+            sees.sound
+    | inr writes ↦
+        ap (λ kind. has_right (pages_in now) kind address) writes.0
+        ∙ ((sees.sound local.id).fills address (
+            ap (λ task. is_being_filled task address) (own_task sees guards.0)
+            ∙ writes.1)).is_mapped
+  ]
 
-abbrev futex_service : (address command value time : U64) → Option Service
-futex_service address command value time =
-    cond (eqb (toNat command) 128)
-      (some (
-        waits (toNat address) (toNat value % 2 ^ 32)
-          (only_if (ltb 0 (toNat time)) (range (toNat time) 16))))
-      (only_if (eqb (toNat command) 129)
-        (wakes (toNat address) (least_woken (toNat value % 2 ^ 32))))
+  pub guarded_is_low :
+      (address : ℕ) → in_range (range_of buffer) address ≡ true → address + 4096 < 2 ^ 47
+  guarded_is_low address inside =
+      in_task_size sees.scene.layout address
+        (right_is_present sees.scene.layout buffer.kind address (is_granted address inside))
 
-names_futex : (registers : Registers)
-    → register registers rax ≡ Sysno.number Sysno.futex
-    → service_of_call registers
-      ≡ futex_service
-          (Table.get registers.gpr rdi)
-          (Table.get registers.gpr rsi)
-          (Table.get registers.gpr rdx)
-          (Table.get registers.gpr r10)
-names_futex registers same =
-    let number : Sysno.number Sysno.futex ≡ 202 = unfold Sysno.number Sysno.numbers in refl in
-    ap
-      (λ n.
-        bind (find (λ (row : ℕ × Option Service). eqb row.0 n) (services (register registers)))
-          λ row. row.1)
-      (same ∙ number)
+  abbrev piece : (first size : ℕ) → Buffer
+  piece first size = record { start = ofNat 64 first; size = size; kind = buffer.kind }
 
-mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) where
-  abbrev Serves : M U64 → Service → Type 0
-  Serves program service =
-      Wp slot (HasResult slot registers service)
-        (λ code. HasResult slot registers service (negErrno code)) program
-        (entering setup id (in_kernel registers service entered))
+  -- An empty piece can't fault, wherever it lies. Any other begins at a byte of the buffer.
+  piece_is_accepted : (first size : ℕ)
+      → toNat buffer.start ≤ first
+      → size ≤ toNat buffer.start + buffer.size - first
+      → MmState-bufferMustFault now.kernel.mm (piece first size) ≡ false
+  unfolding MmState-bufferMustFault MmState-mustFault
+  piece_is_accepted _ zero _ _ = refl
+  piece_is_accepted first (suc _) above does_fit =
+      let inside : in_range (range_of buffer) first ≡ true = grind_qf only (above, does_fit) in
+      let is_exact : toNat (ofNat 64 first) ≡ first =
+        BitVec.toNat_ofNat 64 first ∙ omega (guarded_is_low first inside) in
+      let found =
+        (layout_has_pages sees.scene.layout).looks_up buffer.kind first (is_granted first inside) in
+      rw (is_exact, found) (grind_qf only)
 
-  mod _ (address value time other last : U64) where
-    never_external : (kernel : State) (rest : Bool)
-        → ¬ (State-isExternalFutex kernel (private_key address) && rest ≡ true)
-    never_external kernel rest holds =
-        false≢true (ap (◌&& rest) (sym (is_not_external kernel address)) ∙ holds)
+  pub none_is_refused :
+      List.filter (MmState-bufferMustFault now.kernel.mm) (splitByPage buffer) ≡ []
+  unfolding splitByPage
+  none_is_refused =
+      let low = toNat buffer.start in
+      let high = low + buffer.size in
+      let first_in : ℕ → ℕ = λ page. max low (page * 4096) in
+      let size_in : ℕ → ℕ = λ page. min high ((page + 1) * 4096) - first_in page in
+      keeps_no_image (MmState-bufferMustFault now.kernel.mm)
+        (λ page. piece (first_in page) (size_in page))
+        (List.range' (low / 4096) (pagesFor high - low / 4096))
+        λ page. piece_is_accepted (first_in page) (size_in page) omega omega
 
-    serves_wait : Serves (futex slot address (128 # 64) value time other last) (
-        waits
-          (toNat address)
-          (toNat (Bits.slice value 0 32))
-          (only_if (ltb 0 (toNat time)) (range (toNat time) 16)))
-    unfolding futex word_arithmetic Bits.field BitVec.~~~◌ has FutexOp-decode decodeOrFail
-        internalFutex returnZero when
-    serves_wait = wp_bind _ _ (
-        wp_get λ now _. wp_bind _ _ (
-          wp_pure (
-            wp_if _ _ _ (λ holds. absurd (never_external now.kernel true holds))
-              λ _. wp_bind _ _ (
-                wp_weaken
-                  (wp_wait setup slot id registers address (Bits.slice value 0 32) _ time refl)
-                  (λ _ _ rest. wp_bind _ _ (wp_weaken rest (λ _ _ it. wp_pure it) λ _ _ it. it))
-                  λ _ _ it. it))))
-
-    serves_wake :
-        Serves
-          (futex slot address (129 # 64) value time other last)
-          (wakes (toNat address) (least_woken (toNat (Bits.slice value 0 32))))
-    unfolding futex word_arithmetic Bits.field BitVec.~~~◌ has FutexOp-decode decodeOrFail
-        internalFutex when
-    serves_wake = wp_bind _ _ (
-        wp_get λ now _. wp_bind _ _ (
-          wp_pure (
-            wp_if _ _ _ (λ holds. absurd (never_external now.kernel true holds))
-              λ _. wp_wake setup slot id registers address (toNat (Bits.slice value 0 32)))))
-
-    serves_futex : (command : U64) (service : Service)
-        → futex_service address command value time ≡ some service
-        → Serves (futex slot address command value time other last) service
-    serves_futex command service found =
-        let waiting = λ (n : ℕ).
-          waits (toNat address) n (only_if (ltb 0 (toNat time)) (range (toNat time) 16)) in
-        let waking = λ (n : ℕ). wakes (toNat address) (least_woken n) in
-        let either = λ (a b : Bool).
-          cond a (some (waiting (toNat value % 2 ^ 32)))
-            (only_if b (waking (toNat value % 2 ^ 32))) in
-        let finish =
-          λ (n : ℕ) (named : ℕ → Service) (is_it : eqb (toNat command) n ≡ true)
-              (same : some (named (toNat value % 2 ^ 32)) ≡ some service)
-              (proof : Serves (futex slot address (n # 64) value time other last)
-                (named (toNat (Bits.slice value 0 32)))).
-            wp_same (futex slot address (n # 64) value time other last)
-              (ap (λ it. futex slot address it value time other last) (is_word command n is_it))
-              (subst (Serves (futex slot address (n # 64) value time other last))
-                (ap named (low_half value) ∙ some-injective _ _ same) proof) in
-        by_cases (eqb (toNat command) 128)
-          (λ is_wait.
-            finish 128 waiting is_wait
-              (ap (λ a. either a (eqb (toNat command) 129)) (sym is_wait) ∙ found) serves_wait)
-          λ no_wait.
-            by_cases (eqb (toNat command) 129)
-              (λ is_wake.
-                finish 129 waking is_wake (sym (ap₂ either no_wait is_wake) ∙ found) serves_wake)
-              λ no_wake. absurd (none-ne-some service (sym (ap₂ either no_wait no_wake) ∙ found))
-
-pub provides_futex : (setup : Setup) → Provides setup Sysno.futex
-unfolding doSyscall syscallArgs
-provides_futex setup slot id registers context service given is_futex found _ =
-    let word = Table.get context.gpr in
-    let same : futex_service (word rdi) (word rsi) (word rdx) (word r10)
-        ≡ futex_service (Table.get registers.gpr rdi) (Table.get registers.gpr rsi)
-            (Table.get registers.gpr rdx) (Table.get registers.gpr r10) =
-      λ i.
-        futex_service (given.same_gpr rdi (λ e. cc) (λ e. cc) i)
-          (given.same_gpr rsi (λ e. cc) (λ e. cc) i) (given.same_gpr rdx (λ e. cc) (λ e. cc) i)
-          (given.same_gpr r10 (λ e. cc) (λ e. cc) i) in
-    serves_futex setup slot id registers (word rdi) (word rdx) (word r10) (word r8) (word r9)
-      (word rsi) service (same ∙ sym (names_futex registers is_futex) ∙ found)
+pub wp_fail_if_faults :
+    {setup : Setup} {slot : ℕ} {Fails : ℕ → Stay setup → Type 0} {stay : Stay setup}
+    {Returns : Unit {0} → Stay setup → Type 0} (buffer : Buffer)
+    → Guards setup stay.local.task buffer
+    → Returns tt stay
+    → Wp slot Returns Fails (failIfFaults buffer) stay
+unfolding failIfFaults getMm
+wp_fail_if_faults buffer guards h = wp_bind _ _ (
+    wp_bind _ _ (
+      wp_get λ _ sees. wp_pure (
+        wp_when _ _
+          (λ refused. absurd (false≢true (
+              ap (λ (parts : List Buffer). not (List.isEmpty parts))
+                (sym (none_is_refused sees buffer guards))
+              ∙ refused)))
+          λ _. h)))

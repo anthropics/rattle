@@ -1,186 +1,371 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A refused declaration is told how its patterns read a bare name that may have been meant otherwise ([`crate::scope::Admit::patterns_read`]):
-//! a variable that hides an item, and a constructor where a refusal stands at it.
+//! A place that an error's words name is a part of them ([`Part::Place`]), with its range in the text.
 
-use crate::session::{CheckOptions, Checked, DeclReport, Status, check_file_with};
+use super::nm;
+use crate::build::{Lhs, Node};
+use crate::fmt::FmtScope;
+use crate::message::{Message, Part, Place};
+use crate::plugin::{
+    Bracket, BuiltModule, Filling, Plugin, PluginModule, Plugins, Refusal, Scope, WithPlugins,
+};
+use crate::session::entry::{Declared, DeclaredKind, GuestScope};
+use crate::session::{
+    Cache, CheckOptions, DeclReport, LibraryChecked, MemoryModules, Status, check_modules,
+};
+use crate::span::{LineMap, Span};
+use antt_terms::StackBudget;
+use std::sync::Arc;
 
-const PRE: &str = "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev refl : {A : Type 0} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
-";
-
-fn check(text: &str) -> (String, Checked) {
-    let src = format!("{PRE}{text}");
-    let text = src.clone();
-    let checked =
-        antt_terms::with_large_stack(move |stack| check_file_with(&src, CheckOptions::on(stack)));
-    (text, checked)
-}
-
-fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
-    (c.decls.iter())
-        .find(|d| d.name == name)
-        .unwrap_or_else(|| panic!("no declaration `{name}`"))
-}
-
-/// The notes of `d` that tell of a pattern's variable, each with the text at its place.
-fn told<'c>(src: &'c str, d: &'c DeclReport) -> Vec<(&'c str, &'c str)> {
-    (d.notes.iter())
-        .filter(|(_, words)| words.contains("binds a new variable, hiding"))
-        .map(|(at, words)| (at.text(src), words.as_str()))
+/// The places among the parts of `message`.
+fn places(message: &Message) -> Vec<Place> {
+    (message.found().iter())
+        .chain(message.advice().unwrap_or_default())
+        .filter_map(|part| match part {
+            Part::Place(place) => Some(*place),
+            _ => None,
+        })
         .collect()
 }
 
-/// Whoever writes `refl` in a pattern at a path type may mean a match. It is a variable, and the `refl` on the right is that variable,
-/// so the refusal speaks of the variable's type. A note at the pattern says what was read.
-#[test]
-fn a_refused_clause_is_told_of_the_variable_that_hides_a_definition() {
-    let (src, c) = check("t : (n m : ℕ) → n ≡ m → m ≡ n\nt n m refl = refl\n");
-    let t = decl(&c, "t");
-    assert_eq!(t.status, Status::Rejected, "{:?}", t.errors);
-    assert_eq!(
-        told(&src, t),
-        [(
-            "refl",
-            "the pattern `refl` binds a new variable, hiding the definition `refl`: only a constructor can be matched"
-        )]
-    );
-}
-
-/// Of a type's name, of a `where` function's patterns, and once for a `mutual` block.
-#[test]
-fn it_is_told_of_whatever_item_the_variable_hides_and_wherever_the_pattern_stands() {
-    let (src, c) = check("f : Type 0 → ℕ\nf ℕ = ℕ\n");
-    let said = told(&src, decl(&c, "f"));
-    assert!(
-        said.len() == 1 && said[0].1.contains("hiding the data type `ℕ`"),
-        "{said:?}"
-    );
-    let (src, c) =
-        check("g : ℕ → ℕ\ng n = go n n\n  where\n    go : ℕ → ℕ → ℕ\n    go refl m = refl m\n");
-    let said = told(&src, decl(&c, "g"));
-    assert!(
-        said.len() == 1 && said[0].0 == "refl",
-        "{said:?} {:?}",
-        decl(&c, "g").errors
-    );
-    let (src, c) = check(
-        "mutual\n  a : (n m : ℕ) → n ≡ m → m ≡ n\n  a n m refl = refl\n\n  b : ℕ → ℕ\n  b n = n\n",
-    );
-    let said: Vec<_> = (c.decls.iter()).flat_map(|d| told(&src, d)).collect();
-    assert!(said.len() == 1 && said[0].0 == "refl", "{said:?}");
-}
-
-/// Nothing is said of a declaration that is admitted, of a variable that hides nothing, or of a constructor, which is matched. What a
-/// refused declaration bound is not said of the next, also where the first fell in scope checking. A spelling is told once,
-/// however many clauses bind it. One that means a variable there hides that variable, no item. And a declaration that was not
-/// checked, because it depends on a refused one, is told nothing.
-#[test]
-fn it_is_told_of_a_refusal_alone_and_of_that_declarations_own_patterns() {
-    let (src, c) = check(
-        "s : (n m : ℕ) → n ≡ m → n ≡ m\ns n m refl = refl\n\nt : (n m : ℕ) → n ≡ m → m ≡ n\nt n m refl = refl\n\nu : ℕ → ℕ → ℕ\nu zero p = u\nu (suc k) p = p\n",
-    );
-    assert_eq!(decl(&c, "s").status, Status::Admitted);
-    assert!(told(&src, decl(&c, "s")).is_empty());
-    assert_eq!(told(&src, decl(&c, "t")).len(), 1);
-    assert_eq!(decl(&c, "u").status, Status::Rejected);
-    assert!(told(&src, decl(&c, "u")).is_empty());
-    let (src, c) = check("a : ℕ → ℕ\na refl = nowhere\n\nb : ℕ → ℕ\nb n = b\n");
-    assert_eq!(decl(&c, "b").status, Status::Rejected);
-    assert!(told(&src, decl(&c, "b")).is_empty());
-    let (src, c) = check("f : ℕ → ℕ → ℕ\nf zero refl = f\nf (suc n) refl = refl\n");
-    assert_eq!(told(&src, decl(&c, "f")).len(), 1);
-    let (src, c) = check("mod _ (refl : ℕ) where\n  k : ℕ → ℕ\n  k refl = k\n");
-    assert_eq!(decl(&c, "k").status, Status::Rejected);
-    assert!(told(&src, decl(&c, "k")).is_empty());
-    let (src, c) = check("bad : ℕ\nbad = bad\n\ng : (n m : ℕ) → n ≡ m → ℕ\ng n m refl = bad\n");
-    assert_eq!(
-        decl(&c, "g").status,
-        Status::Skipped,
-        "{:?}",
-        decl(&c, "bad").errors
-    );
-    assert!(told(&src, decl(&c, "g")).is_empty());
-    // (nor a `mutual` block that was not checked, one member of which then counts as rejected, with no error of its own)
-    let (src, c) = check(
-        "mutual\n  data Tree : Type 0 where\n    leaf : Tree\n    node : Forest → Tree\n  data Forest : Type 0 where\n    nil : Forest\n    cons : Tree → Forest → Forest\n\nbad : ℕ\nbad = bad\n\nmutual\n  sizeT : Tree → ℕ\n  sizeT leaf = bad\n  sizeT (node f) = sizeF f\n\n  sizeF : Forest → ℕ\n  sizeF nil = zero\n  sizeF (cons refl f) = sizeF f\n",
-    );
-    assert_eq!(
-        (decl(&c, "sizeT").status, decl(&c, "sizeF").status),
-        (Status::Skipped, Status::Rejected),
-        "{:?}",
-        decl(&c, "sizeT").errors
-    );
-    assert!(c.decls.iter().all(|d| told(&src, d).is_empty()));
-}
-
-/// The notes of `d` that tell of a pattern read as a constructor, each with the text at its place.
-fn matched<'c>(src: &'c str, d: &'c DeclReport) -> Vec<(&'c str, &'c str)> {
-    (d.notes.iter())
-        .filter(|(_, words)| words.contains("binds no variable"))
-        .map(|(at, words)| (at.text(src), words.as_str()))
+/// What stands in `text` at each place of `message`. Asserts that each place is a range of `text`, and
+/// that antt prints it as the line and column where that range starts.
+#[track_caller]
+fn read_in<'t>(message: &Message, text: &'t str) -> Vec<&'t str> {
+    let lines = LineMap::new(text);
+    (places(message).into_iter())
+        .map(|place| {
+            let at = place.at();
+            assert!(at.holds_in(text), "{at:?} is no range of the text");
+            let (line, column) = lines.line_col(text, at.start);
+            assert_eq!(
+                Part::Place(place).print().into_text(),
+                format!("{line}:{column}")
+            );
+            at.text(text)
+        })
         .collect()
 }
 
-const TWO: &str =
-    "data Two : Type 0 where\n  no yes : Two\n\ndata Three : Type 0 where\n  no mid : Three\n\n";
-
-/// Whoever names a binder `yes` while a constructor `yes` is in scope has written a constructor pattern. Where the refusal stands at that
-/// pattern, a note there says what was read and what to do: at a type that is no data type, at another data type, in a tuple, under
-/// a constructor of an `elim` case, and where two data types have a constructor so spelled.
-#[test]
-fn a_refusal_at_a_bare_constructor_pattern_is_told_that_it_binds_no_variable() {
-    let whole = "`yes` here is a constructor of `Two`, so this pattern matches it and binds no variable. To bind a variable, use another name";
-    for text in [
-        "f : (ℕ → ℕ) → ℕ\nf yes = yes zero\n",
-        "f : ℕ → ℕ\nf yes = yes\n",
-        "f : ℕ × (ℕ → ℕ) → ℕ\nf (a, yes) = yes a\n",
-        "f : ℕ → ℕ\nf n = elim n [ zero ↦ zero | suc yes ↦ yes ]\n",
-    ] {
-        let (src, c) = check(&format!("{TWO}{text}"));
-        let f = decl(&c, "f");
-        assert_eq!(f.status, Status::Rejected, "{text}");
-        assert_eq!(matched(&src, f), [("yes", whole)], "{text}: {:?}", f.errors);
-        let words = f.errors[0].message.to_string();
-        let advice = "`yes` is a constructor, so a variable wants another name";
-        assert!(words.contains(advice), "{text}: {words}");
-    }
-    let (src, c) = check(&format!("{TWO}f : ℕ → ℕ\nf no = no\n"));
-    let said = matched(&src, decl(&c, "f"));
-    let begins = "`no` here is a constructor of `Three` and of `Two`, ";
-    assert!(said.len() == 1 && said[0].1.starts_with(begins), "{said:?}");
-    // a constructor that wants arguments and is written bare may be a binder too
-    let (src, c) = check("f : ℕ → ℕ\nf suc = zero\n");
-    let said = matched(&src, decl(&c, "f"));
-    assert!(said.len() == 1 && said[0].0 == "suc", "{said:?}");
+/// Whether `words` write out a line and a column, as `3:5`.
+fn write_out_a_place(words: &str) -> bool {
+    (words.as_bytes().windows(3))
+        .any(|w| w[0].is_ascii_digit() && w[1] == b':' && w[2].is_ascii_digit())
 }
 
-/// It is not told where nobody can have meant a variable, or where the refusal is about something else: a pattern that is meant and
-/// stands in a declaration refused elsewhere; a refusal at the pattern that is not about its fit (a label that the function lacks); a
-/// pattern with arguments; a name behind its data type; the head of an `elim` case, where no variable can stand.
-#[test]
-fn a_constructor_pattern_is_told_of_only_where_the_refusal_stands_at_it_and_a_variable_could() {
-    for text in [
-        "f : Two → ℕ\nf yes = f\nf no = zero\n",
-        "f : {n : ℕ} → ℕ → ℕ\nf {m = zero} k = k\n",
-        "f : (ℕ → ℕ) → ℕ\nf (suc n) = zero\n",
-        "f : (ℕ → ℕ) → ℕ\nf Two.yes = zero\n",
-        "f : ℕ → ℕ\nf n = elim n [ yes ↦ zero | suc m ↦ m ]\n",
-    ] {
-        let (src, c) = check(&format!("{TWO}{text}"));
-        let f = decl(&c, "f");
-        assert_eq!(f.status, Status::Rejected, "{text}");
-        assert!(matched(&src, f).is_empty(), "{text}: {:?}", f.notes);
+fn syntax_error(src: &str) -> crate::error::SyntaxError {
+    match crate::parse_file(src, StackBudget::UNLIMITED) {
+        Ok(_) => panic!("it parses: {src}"),
+        Err(e) => e,
     }
+}
+
+#[test]
+fn the_lexer_the_layout_pass_and_the_parser_name_a_place_by_a_part() {
+    for (src, says, at) in [
+        (
+            "f = (a b",
+            "the `(` at 1:5 is never closed (reached end of file)",
+            "(",
+        ),
+        (
+            "f (s as) = as",
+            "expected `)` to close the `(` at 1:3, found ",
+            "(",
+        ),
+        (
+            "f = record { x = do a ; b ; y = c }",
+            " (note: the `;` at 1:23 is the record's: ",
+            ";",
+        ),
+        (
+            "f = g (h [ z ↦ k\n) ]",
+            ", but the `[` opened at 1:10 is still open; indent it past column 1 ",
+            "[",
+        ),
+        (
+            "mod _ (B : T) where\n  mod _ (A : T)\n    k : A\n",
+            " under the header at 2:3 as a member would be, ",
+            "mod",
+        ),
+        (
+            "from M use syntax ⟦◌⟧\nfrom N use syntax ⟦◌⟧\n",
+            "`⟦` already opens the syntax imported at 1:19; import this one ",
+            "⟦◌⟧",
+        ),
+        ("f = λ_. t", " (note: at 1:5, `λ_` is one name; ", "λ_"),
+    ] {
+        let e = syntax_error(src);
+        let words = e.message.to_string();
+        assert!(words.contains(says), "{src}: {words}");
+        assert_eq!(read_in(&e.message, src), [at], "{src}: {words}");
+        let written_out = (e.message.found().iter())
+            .filter(|part| !matches!(part, Part::Place(_)))
+            .find(|part| write_out_a_place(&part.print()));
+        assert_eq!(written_out, None, "{src}");
+    }
+}
+
+fn options(stack: StackBudget, cache: Option<std::path::PathBuf>) -> CheckOptions {
+    CheckOptions {
+        cache: cache.map(|dir| Cache { dir, threads: 0 }),
+        ..CheckOptions::on(stack)
+    }
+}
+
+/// An importer's report quotes the error that stopped the import. The place in the quotation lies in
+/// the import's text, so the quotation spells it out in words and holds no `Place` part.
+#[test]
+fn a_place_is_a_range_of_the_text_of_the_module_whose_report_holds_the_error() {
+    let bad = "\n\npub x : Type 1\nx = (Type 0\n";
+    let files = [("Bad", bad), ("Top", "from Bad use x\n")]
+        .iter()
+        .map(|(name, text)| (name.to_string(), text.to_string()))
+        .collect();
+    let c = antt_terms::with_large_stack(move |stack| {
+        let roots = ["Top".to_string()];
+        check_modules(&roots, &mut MemoryModules(files), options(stack, None)).expect("opens")
+    });
+    let stopped = |name: &str| {
+        let m = c.module(name).expect("reported");
+        (m.stopped.as_ref().expect("stopped"), &*m.src)
+    };
+    let (e, text) = stopped("Bad");
+    assert_eq!((read_in(&e.message, text), text), (vec!["("], bad));
+    let (e, _) = stopped("Top");
+    let words = e.words();
+    assert!(
+        words.contains("`Bad`") && words.contains("the `(` at 4:5 is never closed"),
+        "{words}"
+    );
+    assert_eq!(places(&e.message), []);
+}
+
+/// A plug-in with one module, `Toy.M`, which it fills from a text of its own. A line
+/// `name : { type } = { term }` of the text declares a name, and antt reads the type and the term where
+/// they stand. Any other line is skipped. A type that antt refuses stops the module. The module
+/// exports the syntax `⟦◌⟧`, whose body is an antt term.
+struct Lines {
+    text: String,
+    /// what [`Filling::term`] refused
+    refused: crate::tests::cells::RefCell<Vec<Refusal>>,
+}
+
+impl Plugin for Lines {
+    fn root(&self) -> &str {
+        "Toy"
+    }
+    fn describe(&self) -> String {
+        "a toy that reads lines".into()
+    }
+    fn children(&self, name: &str) -> Option<Vec<crate::session::Child>> {
+        Some(crate::session::Child::among(["Toy.M"], name))
+    }
+    fn module(&self, name: &str) -> Result<PluginModule, String> {
+        if name != "Toy.M" {
+            return Err(format!("the toy has no module `{name}`"));
+        }
+        Ok(PluginModule {
+            built: Some(BuiltModule {
+                stretches: vec![crate::plugin::Stretch::at_the_margin(
+                    self.text.clone(),
+                    crate::span::Handle(0),
+                )],
+                uses: Vec::new(),
+                imports: Vec::new(),
+                ..BuiltModule::default()
+            }),
+            syntax: vec!["⟦◌⟧".into()],
+            identity: String::new(),
+            keeps_its_imports: false,
+        })
+    }
+    fn build(&self, at: &Bracket<'_>, cx: &mut Scope<'_, '_, '_>) -> Result<Node, Refusal> {
+        let body = at.body.text(at.written).trim();
+        match body.strip_prefix("local ") {
+            Some("before") => cx.local(&nm("x"), Span::new(0, 3)).map(|_| unreachable!()),
+            Some(name) => (cx.local(&nm(name), at.body)?)
+                .ok_or_else(|| Refusal::new(at.whole, "no such variable")),
+            None => cx.term(at.body),
+        }
+    }
+    fn format(&self, at: &Bracket<'_>, _: &mut FmtScope<'_>) -> Result<String, Refusal> {
+        Err(Refusal::new(at.whole, "the toy formats nothing"))
+    }
+    fn fill<'t>(
+        &self,
+        _: &str,
+        mut m: Filling<'_, 't>,
+        mut names: crate::names::NameTable<'_, 't>,
+    ) -> Result<(), Refusal> {
+        let scope = GuestScope::default();
+        let mut line_at = 0;
+        for line in m.written(0).split_inclusive('\n') {
+            let name_at = line_at;
+            line_at += line.len();
+            let Some((name, rest)) = line.split_once(" : { ") else {
+                continue;
+            };
+            let (ty, rest) = rest.split_once(" } = { ").expect("a type, then a term");
+            let term = rest
+                .trim_end()
+                .strip_suffix(" }")
+                .expect("a term in braces");
+            let ty_at = name_at + name.len() + " : { ".len();
+            let term_at = ty_at + ty.len() + " } = { ".len();
+            let mut g = m.builder().group(&[], &[]);
+            let f = names.name(&nm(name), Span::new(name_at, name_at + name.len()))?;
+            let ty = m.term(
+                &mut names,
+                &mut g,
+                Span::new(ty_at, ty_at + ty.len()),
+                &scope,
+            )?;
+            let term_at = Span::new(term_at, term_at + term.len());
+            match m.term(&mut names, &mut g, term_at, &scope) {
+                Ok(term) => {
+                    g.clause(Lhs::Alias, term, Vec::new(), names.span(f));
+                    m.submit(&names, &g.function(f, ty).expect("closes"));
+                }
+                Err(refusal) => {
+                    self.refused.borrow_mut().push(refusal.clone());
+                    let declared = Declared {
+                        name: f,
+                        kind: DeclaredKind::Def,
+                        private: false,
+                        fixity: None,
+                    };
+                    m.submit_refused(&names, &[declared], refusal.into());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+const GOOD_AND_BAD: &str = "good : { Type 1 } = { Type 0 }\nbad : { Type 1 } = { (Type 0 }\n";
+
+const LIB: &str = "from Toy.M use good\n\nabbrev pub x : Type 1\nx = good\n";
+
+/// The module `Lib`, whose text is `lib`, checked with `Toy.M` filled from `text`, over the cache
+/// directory `cache` if one is given; and what [`Filling::term`] refused.
+fn filled(
+    text: &str,
+    lib: &str,
+    cache: Option<&std::path::Path>,
+) -> (LibraryChecked, Vec<Refusal>) {
+    let (text, lib) = (text.to_string(), lib.to_string());
+    let cache = cache.map(std::path::Path::to_path_buf);
+    antt_terms::with_large_stack(move |stack| {
+        let toy = Arc::new(Lines {
+            text,
+            refused: Default::default(),
+        });
+        let plugins = Plugins::new(vec![Arc::clone(&toy) as Arc<dyn Plugin>]).expect("one");
+        let files = [("Lib".to_string(), lib)].into_iter().collect();
+        let mut resolve = WithPlugins::new(Box::new(MemoryModules(files)), plugins)
+            .expect("each root is a library");
+        let c = check_modules(&["Lib".to_string()], &mut resolve, options(stack, cache))
+            .expect("opens");
+        (c, toy.refused.take())
+    })
+}
+
+/// The report of `name` in `module`, and the module's text.
+fn declared<'c>(c: &'c LibraryChecked, module: &str, name: &str) -> (&'c DeclReport, &'c str) {
+    let m = c.module(module).expect("reported");
+    let d = m.decls.iter().find(|d| d.name == name).expect("declared");
+    (d, &m.src)
+}
+
+/// antt's refusal of a term goes to the plug-in, which hands it back for the module's report.
+#[test]
+fn a_place_goes_through_a_plugin_as_a_range_of_the_text_that_it_fills_from() {
+    let text = format!("a line of the front end's own\n{GOOD_AND_BAD}");
+    let (c, refused) = filled(&text, LIB, None);
+    let [refusal] = &refused[..] else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(read_in(&refusal.message, &text), ["("]);
+    let (bad, src) = declared(&c, "Toy.M", "bad");
+    assert_eq!((bad.status, src), (Status::Rejected, text.as_str()));
+    assert_eq!(read_in(&bad.errors[0].message, src), ["("]);
+    let words = bad.errors[0].words();
+    assert!(
+        words.starts_with("the `(` at 3:22 is never closed"),
+        "{words}"
+    );
+}
+
+/// A refusal that the plug-in returns from [`Plugin::fill`] stops the module.
+#[test]
+fn a_place_goes_through_a_plugin_that_stops_its_module() {
+    let text = "\nworse : { (Type 1 } = { Type 0 }\n";
+    let (c, _) = filled(text, LIB, None);
+    let m = c.module("Toy.M").expect("reported");
+    let stopped = m.stopped.as_ref().expect("stopped");
+    assert_eq!(read_in(&stopped.message, &m.src), ["("]);
+}
+
+/// A term in a use of the plug-in's syntax, which the plug-in has antt read ([`Scope::term`]), stands in
+/// the text of the module that uses the syntax.
+#[test]
+fn a_place_in_a_use_of_syntax_is_a_range_of_the_text_that_the_use_stands_in() {
+    let lib = "from Toy.M use syntax ⟦◌⟧\n\nabbrev pub y : Type 1\ny = ⟦ (Type 0 ⟧\n";
+    let (c, _) = filled(GOOD_AND_BAD, lib, None);
+    let (y, src) = declared(&c, "Lib", "y");
+    assert_eq!((y.status, src), (Status::Rejected, lib));
+    assert_eq!(read_in(&y.errors[0].message, src), ["("]);
+}
+
+/// A plug-in takes a variable of the text by its name: the nearest, also one that the text must escape; and nothing else that the name may mean.
+#[test]
+fn a_plugin_takes_a_variable_by_its_name() {
+    let lib = |name: &str| {
+        format!(
+            "from Toy.M use good, syntax ⟦◌⟧\n\nabbrev pub f : good → Type 2 → Type 1 → Type 2\nf x a_b = λ x. ⟦ local {name} ⟧\n"
+        )
+    };
+    let status = |name| {
+        let (c, _) = filled(GOOD_AND_BAD, &lib(name), None);
+        let (f, _) = declared(&c, "Lib", "f");
+        (f.status, f.errors.first().map(|e| e.words().into_owned()))
+    };
+    assert_eq!(status("a_b"), (Status::Admitted, None));
+    let (_, nearest) = status("x");
+    assert!(nearest.is_some_and(|said| said.contains("Type 1")));
+    let (_, elsewhere) = status("before");
+    assert!(elsewhere.is_some_and(|said| said.contains("outside")));
+    let (_, no_variable) = status("good");
+    assert!(no_variable.is_some_and(|said| said.contains("no such variable")));
+}
+
+/// No record in the cache holds an error, so an error's words are made anew in each run. Here lines
+/// are put in above two groups: one is installed from its record, and the other has the error.
+#[test]
+fn after_a_group_has_moved_its_errors_places_are_ranges_of_the_new_text() {
+    let dir = std::env::temp_dir().join(format!("antt-place-moved-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let above = "two lines\nput in above\n";
+    let run = |text: &str| {
+        let (c, _) = filled(text, LIB, Some(&dir));
+        let (bad, src) = declared(&c, "Toy.M", "bad");
+        assert_eq!(src, text);
+        assert_eq!(read_in(&bad.errors[0].message, src), ["("]);
+        let place = places(&bad.errors[0].message)[0];
+        let reused = declared(&c, "Toy.M", "good").0.reused;
+        (
+            place.at().start as usize,
+            Part::Place(place).print().into_text(),
+            reused,
+        )
+    };
+    let (at, spelled, reused) = run(GOOD_AND_BAD);
+    assert_eq!((spelled.as_str(), reused), ("2:22", false));
+    assert_eq!(
+        run(&format!("{above}{GOOD_AND_BAD}")),
+        (at + above.len(), "4:22".to_string(), true)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

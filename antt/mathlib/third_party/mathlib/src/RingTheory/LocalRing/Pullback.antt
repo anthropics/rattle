@@ -1,243 +1,375 @@
--- Copyright (c) 2026 Bingyu Xia. All rights reserved.
+-- Copyright (c) 2024 Riccardo Brasca. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bingyu Xia
+-- Authors: Andrew Yang, Riccardo Brasca
 -- Modified by Anthropic, 2026-12-13
 --
--- # Local Ring Properties of Equalizers and Pullbacks
---
--- In this file we provide basic lemmas for the equalizers and the pullbacks of ring homomorphisms
--- and algebra homomorphisms. We show that they preserve the property of being a local ring under
--- suitable conditions.
---
--- ## Main definitions
---
--- * `RingHom.pullback`: The pullback of two ring homomorphisms `f : R →+* T` and `g : S →+* T`,
---   defined as the subring of `R × S` consisting of pairs `(r, s)` such that `f r ≡ g s`.
---
--- * `RingHom.pullback_fst`, `RingHom.pullback_snd`: The canonical projection maps from the
---   pullback to `R` and `S`.
---
--- ## Main results
---
--- * `RingHom.IsLocalRing-eq_locus`: The equalizer of two ring homomorphisms from a local
---   ring is again a local ring.
---
--- * `RingHom.IsLocalRing-pullback`: The pullback of `f : R →+* T` and `g : S →+* T` is a
---   local ring, provided that `R` is a local ring and `g` is a local homomorphism.
+-- We gather results about the quotients of local rings.
 
-from mathlib.Algebra.Algebra.Prod use Prod-algebra
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-set_like, Subalgebra-set_like-sort,
-    Subalgebra-subsemiring_class, Subalgebra-to_semiring
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-use mathlib.Algebra.Group.Prod.Prod
-from mathlib.Algebra.Group.Units.Hom use IsLocalHom
-use mathlib.Algebra.Group.Units.Hom.IsLocalHom
-use mathlib.Algebra.Group.Units.Hom.IsUnit
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Prod use Prod-non_assoc_semiring, Prod-ring, Prod-semiring
-from mathlib.Algebra.Ring.Subring.Defs use
-    Subring, Subring-coded, Subring-set_like, Subring-set_like-sort, Subring-subring_class,
-    Subring-to_ring, SubringClass-to_subsemiring_class
-use mathlib.Algebra.Ring.Subring.Defs.Subring
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-to_submonoid_class
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Hom.IsScalarTower
+from mathlib.Algebra.Algebra.NonUnitalHom use
+    AlgHom-non_unital_alg_hom_class, NonUnitalAlgHomClass-linear_map_class
+from mathlib.Algebra.Algebra.Operations use Submodule-has_pow, Submodule-idem_semiring
+use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semilattice_sup, IdemSemiring-to_semiring
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Set.Defs.Set
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+use mathlib.Data.Fintype.Defs.Finset
+use mathlib.Data.SetLike.Fintype.SetLike
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Constructions use finrank-le_of_span-eq-top
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Dimension.OrzechProperty use
+    basis_of_top_le_span_of_card_eq_finrank, coe-basis_of_top_le_span_of_card_eq_finrank
+use mathlib.LinearAlgebra.Finsupp.LinearCombination.Fintype
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-ChooseBasisIndex-coded
+from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Free-ChooseBasisIndex-fintype
+from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-add_comm_monoid,
+    Submodule-Quotient-has_smul_ring, Submodule-Quotient-has_zero, Submodule-Quotient-module'
 from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
     AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra,
-    CommSemiring, IsUnit, MonoidWithZeroHomClass-to_monoid_hom_class,
-    MonoidWithZeroHomClass-to_zero_hom_class, NonAssocRing-to_non_assoc_semiring,
-    NonAssocSemiring-to_mul_zero_one_class, Prod-monoid, Ring, Ring-to_non_assoc_ring,
-    Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring, Submodule-coded,
-    Submodule-partial_order, SubmonoidClass-to_monoid, map-zero, ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    AddZeroClass-to_add_zero, AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like, Algebra,
+    Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_semiring,
+    DFinsupp-equiv_like_linear_equiv, Distrib-to_mul, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, Finsupp-add_comm_monoid, HasQuotient-Quotient-coded,
+    Ideal, Ideal-is_two_sided, IsScalarTower-left, IsScalarTower-right, LinearMap-fun_like-coe,
+    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_npow,
+    MonoidWithZeroHomClass-to_monoid_hom_class, MulZeroClass-to_zero, NPow-to_pow,
+    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-Function-has_module,
+    Pi-add_comm_monoid, Ring-to_add_comm_group, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
+    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_add_monoid_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomInvPair-ids, RingHomSurjective-ids,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid, Submodule-coded,
+    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_top, Submodule-order_top,
+    Submodule-partial_order, Submodule-set_like, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, algebra_map, distrib_of_semiring, map-sum,
+    mul_zero_class_of_semiring, ∑◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, ap, dec, in_eq, out_eq, refl, sym, Σ_coded, ∥∥₁_map, ≡_encodes, 𝟘,
-    ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, SetLike-has_membership, Surjective, le_antisymm
-use mathlib.RingTheory.Ideal.Maps.Ideal
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
-from mathlib.RingTheory.LocalRing.RingHom.Basic use is_local_hom_to_ring_hom
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, in_refl, obtain, of_eq-true, out_eq,
+    subst, sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded,
+    ℤ_coded, →_encodes, ∃, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘,
+    ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, EquivLike-to_fun_like, Finite,
+    Finite-encodes, Finite-mere, Finite-of_fintype, Finite-to_well_founded_lt, Finsupp-coded,
+    Finsupp-fun_like-coe, Fintype, Nat-inhabited, Nat-partial_order, Nontrivial, OrderBot-to_bot,
+    PartialOrder-to_preorder, Preorder-to_le, Set, SetLike-has_membership, bot-ne-top,
+    exists_constᵖ, ge_of_eq, le-topᵖ, le_antisymm, nonempty_of_inhabited, sup-eq_left, top-le_iff,
+    ⊤, ⊥ₒ, ◌''◌, ◌∘◌
+from mathlib.RingTheory.Artinian.Defs use IsArtinianRing
+from mathlib.RingTheory.Artinian.Module use is_artinian_of_fg_of_artinian'
+use mathlib.RingTheory.Artinian.Ring.IsArtinianRing
+from mathlib.RingTheory.FiniteType use CommRing-orzech_property
+from mathlib.RingTheory.Finiteness.Basic use Module-Finite-quotient, Module-Finite-self
+from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-is_prime', Ideal-nontrivial
+from mathlib.RingTheory.Ideal.Nonunits use map-mem-nonunits_iff
+from mathlib.RingTheory.Ideal.Over use
+    Ideal-Quotient-algebra_quotient_map_quotient, Ideal-Quotient-tower_quotient_map_quotient
+from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-field, Ideal-Quotient-is_domain
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+    Ideal-Quotient-comm_ring, Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-comm_semiring,
+    Ideal-Quotient-ring, Ideal-Quotient-semiring, Ideal-has_quotient, Ideal-has_quotient_ring
+from mathlib.RingTheory.Ideal.Quotient.Operations use
+    Ideal-Quotient-is_scalar_tower, Ideal-algebra_quotient
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing, IsLocalRing-to_nontrivial
+from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic use IsLocalRing-maximal_ideal-is_maximal
+use mathlib.RingTheory.LocalRing.RingHom.Basic.IsLocalHom
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
 use std.Logic.Iff
-pub mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use ext, fun_like
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
-  unfoldable pub from mathlib.Algebra.Algebra.Prod.AlgHom use fst, snd
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use equalizer
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, ext
-  pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use mem-eq_locus
-  pub from mathlib.Algebra.Ring.Subring.Units.RingHom use IsUnit-eq_locus-mk_iff
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
-  pub from mathlib.RingTheory.LocalRing.RingHom.Basic.RingHom use domain-IsLocalRing
-  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use fst, snd
-  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use eq_locus
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use span-eq
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use repr_symm_apply, sum-repr
+mod Finite where
+  pub from mathlib.Data.Fintype.Card.Finite use to_well_founded_lt
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_Surjective
+mod Finsupp where
+  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
+      linear_equiv_fun_on_finite, linear_equiv_fun_on_finite_symm_coe
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
+      linear_combination-eq-Fintype-linear_combination_apply
 
-pub mod RingHom where
-  pub IsLocalRing-eq_locus {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {T : Type κ} ⦃cT : Coded T⦄ ⦃rR : Ring R⦄ ⦃sT : Semiring T⦄
-      ⦃lrR : IsLocalRing R⦄ (f g : R →+* T)
-      → IsLocalRing (↥ (eq_locus f g))
-  unfolding DFunLike.coe eq_locus Set.Unwrapᵖ SetLike.coe Subring.subtype ◌∈ᵖ◌
-  IsLocalRing-eq_locus f g =
-      domain-IsLocalRing ⦃sR = _⦄ (Subring.subtype (eq_locus f g))
-        ⦃lhf = IsLocalHom.mk ⦃mR = _⦄ λ a. (IsUnit-eq_locus-mk_iff f g a.1).1⦄
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      map, map-eq-bot_iff_le-ker, map-pow, map·, smul-top-eq-map
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use nontrivial
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use zero-eq-bot
+  pub from mathlib.RingTheory.Ideal.Quotient.Index.Ideal use Finite-quotient-pow
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use mem-quotient_iff_mem-sup, mk-ker
+  pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃sT : Semiring T⦄ where
-    -- The subring of pairs `(r, s) : R × S` such that `f r ≡ g s`, i.e.,
-    -- the pullback of `f : R →+* T` and `g : S →+* T` as a subring of `R × S`.
-    abbrev pub pullback : (f : R →+* T) (g : S →+* T) → Subring (R × S)
-    pullback f g = eq_locus (comp f (fst R S)) (comp g (snd R S))
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Over.Ideal.Quotient use mk-smul-mk-quotient-map-quotient
+    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use Nontrivial-iff
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
+        eq-zero_iff_mem, factor, factor-Surjective, mk, mk-Surjective
 
-    -- The first projection from the pullback of `f : R →+* T` and `g : S →+* T` to `R`.
-    abbrev pub pullback_fst : (f : R →+* T) (g : S →+* T) → ↥ (pullback f g) →+* R
-    pullback_fst f g = comp (fst R S) (Subring.subtype (pullback f g))
+pub mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.Basic.IsLocalRing use of_Surjective'
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use
+      jacobson-eq-maximal_ideal, le-maximal_ideal, mem-maximal_ideal
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
 
-    -- The second projection from the pullback of `f : R →+* T` and `g : S →+* T` to `S`.
-    abbrev pub pullback_snd : (f : R →+* T) (g : S →+* T) → ↥ (pullback f g) →+* S
-    pullback_snd f g = comp (snd R S) (Subring.subtype (pullback f g))
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use mem-ker
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range-eq-top
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class
 
-    pub pullback-CommSq :
-        (f : R →+* T) (g : S →+* T) → comp f (pullback_fst f g) ≡ comp g (pullback_snd f g)
-    unfolding DFunLike.coe eq_locus Set SetLike.coe Subring.subtype ◌∈ᵖ◌
-    pullback-CommSq f g = ext ⦃sα = _⦄ λ x. out_eq x.1
+mod Module where
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-eq-card-ChooseBasisIndex
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use finrank-eq-card-Basis
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.LinearAlgebra.FreeModule.Pid.Module use free_of_finite_type_torsion_free'
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-    pub IsUnit-pullback-mk_iff : (f : R →+* T) (g : S →+* T) {a : R × S} (a_in : a ∈ pullback f g)
-        → IsUnit {M = ↥ (pullback f g)} (a, a_in) ↔ IsUnit a.0 × IsUnit a.1
-    unfolding eq_locus Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    IsUnit-pullback-mk_iff f g a_in = Iff.trans (IsUnit-eq_locus-mk_iff _ _ a_in) Prod.IsUnit-iff
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use of_restrict_scalars-Finite
+    pub from mathlib.RingTheory.Finiteness.Defs.Module.Finite use def
 
-    instance pub is_local_hom_pullback_fst : (f : R →+* T) (g : S →+* T) ⦃lhg : IsLocalHom S T g⦄
-        → IsLocalHom (↥ (pullback f g)) R (pullback_fst f g)
-    unfolding DFunLike.coe eq_locus fst snd Set Set.Unwrapᵖ SetLike.coe Subring.subtype ◌∈ᵖ◌
-    is_local_hom_pullback_fst f g = IsLocalHom.mk ⦃mR = _⦄ λ x ha.
-        let h : x.0 ∈ pullback f g = x.1 in
-        let e : ⟦ f ⟧ x.0.0 ≡ ⟦ g ⟧ x.0.1 = out_eq h in
-        let u' : IsUnit (⟦ f ⟧ x.0.0) = IsUnit.map f ha in
-        (IsUnit-pullback-mk_iff f g h).1 (ha, IsUnit.of_map-IsUnit g _ (rw e at u'))
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use choose_basis
 
-    instance pub is_local_hom_pullback_snd : (f : R →+* T) (g : S →+* T) ⦃lhf : IsLocalHom R T f⦄
-        → IsLocalHom (↥ (pullback f g)) S (pullback_snd f g)
-    unfolding DFunLike.coe eq_locus fst snd Set Set.Unwrapᵖ SetLike.coe Subring.subtype ◌∈ᵖ◌
-    is_local_hom_pullback_snd f g = IsLocalHom.mk ⦃mR = _⦄ λ x ha.
-        let h : x.0 ∈ pullback f g = x.1 in
-        let e : ⟦ f ⟧ x.0.0 ≡ ⟦ g ⟧ x.0.1 = out_eq h in
-        let u' : IsUnit (⟦ g ⟧ x.0.1) = IsUnit.map g ha in
-        (IsUnit-pullback-mk_iff f g h).1 (IsUnit.of_map-IsUnit f _ (rw (← e) at u'), ha)
+    pub mod ChooseBasisIndex where
+      pub from mathlib.LinearAlgebra.FreeModule.Finite.Basic.Module.Free.ChooseBasisIndex use
+          fintype
 
-    pub Surjective-pullback_fst_of_Surjective :
-        (f : R →+* T) (g : S →+* T) (h : Surjective ⟦ g ⟧) → Surjective ⟦ pullback_fst f g ⟧
-    unfolding DFunLike.coe eq_locus fst snd Set.Unwrapᵖ SetLike.coe Subring.subtype ◌∈ᵖ◌ ◌≡ᵖ◌
-    Surjective-pullback_fst_of_Surjective f g h =
-        Surjective.fold
-          λ r. ∥∥₁_map (Surjective.unfold h (⟦ f ⟧ r)) λ (s, hs). (((r, s), in_eq (sym hs)), refl)
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use range-comp
+  pub from mathlib.Data.Set.Operations.Set use range
 
-    pub Surjective-pullback_snd_of_Surjective :
-        (f : R →+* T) (g : S →+* T) (h : Surjective ⟦ f ⟧) → Surjective ⟦ pullback_snd f g ⟧
-    unfolding DFunLike.coe eq_locus fst snd Set.Unwrapᵖ SetLike.coe Subring.subtype ◌∈ᵖ◌ ◌≡ᵖ◌
-    Surjective-pullback_snd_of_Surjective f g h =
-        Surjective.fold
-          λ s. ∥∥₁_map (Surjective.unfold h (⟦ g ⟧ s)) λ (r, hr). (((r, s), in_eq hr), refl)
+mod Submodule where
+  pub from mathlib.Algebra.Algebra.Tower.Submodule use restrict_scalars-span
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, mem-comap
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
+  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
+      restrict_scalars, restrict_scalars-eq-top_iff, restrict_scalars-mem, restrict_scalars-top
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use comap-map-eq, map-span
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  pub from mathlib.RingTheory.Nakayama.Submodule use le_of_le-smul_of_le-jacobson-bot
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
 
-    pub map-pullback_snd-ker-pullback_fst-eq : (f : R →+* T) (g : S →+* T)
-        → Ideal.map· (pullback_snd f g) (ker· (pullback_fst f g)) ≡ ker· g
-    unfolding DFunLike.coe Ideal.comap eq_locus fst ker snd Set Set.Unwrapᵖ Set.singleton
-        SetLike.coe Subring.subtype ◌∈ᵖ◌ ◌≤ᵖ◌ ◌≡ᵖ◌
-    map-pullback_snd-ker-pullback_fst-eq f g =
-        let p = (Subring.to_ring (pullback f g)).to_semiring in
-        let z = map-zero {M = R} {N = T} f in
-        let q = pullback_snd f g in
-        let r = pullback_fst f g in
-        let k = ker T g in
+pub mod IsLocalRing where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃lrR : IsLocalRing R⦄
+      ⦃finRS : Module.Finite R S⦄ where
+    pub quotient-span-eq-top_iff_span-eq-top : (s : Set S)
+        → Submodule.span
+              (R ⧸ maximal_ideal R)
+              (⟦ Ideal.Quotient.mk (Ideal.map· (algebra_map R S) (maximal_ideal R)) ⟧ '' s)
+            ≡ ⊤
+          ↔ Submodule.span R s ≡ ⊤
+    unfolding DFunLike.coe IsScalarTower.to_alg_hom LinearMap.of_class ◌≤ᵖ◌
+    quotient-span-eq-top_iff_span-eq-top s =
+        let m = maximal_ideal R in
+        let p = Ideal.map {S = S} (algebra_map R S) m in
+        let f = LinearMap.of_class {σ = RingHom.id R} (IsScalarTower.to_alg_hom R S (S ⧸ p)) in
+        let H : Submodule.restrict_scalars R (Submodule.span (R ⧸ m) (⟦ Ideal.Quotient.mk p ⟧ '' s))
+            ≡ Submodule.map f (Submodule.span R s) =
+          Submodule.restrict_scalars-span R (R ⧸ m) Ideal.Quotient.mk-Surjective (⟦ f ⟧ '' s)
+          ∙ sym (Submodule.map-span f s) in
+        let k = Submodule.ext λ (x : S). Iff.trans (LinearMap.mem-ker {f = f}) (
+          Iff.trans Ideal.Quotient.eq-zero_iff_mem
+            (Iff.symm (Submodule.restrict_scalars-mem R p x))) in
+        let fwd : Submodule.span (R ⧸ m) (⟦ Ideal.Quotient.mk p ⟧ '' s) ≡ ⊤
+            → Submodule.span R s ≡ ⊤ =
+          λ hs. top-le_iff.0 (
+            Submodule.le_of_le-smul_of_le-jacobson-bot (Module.Finite.def.0 finRS)
+              (ge_of_eq (jacobson-eq-maximal_ideal {R = R} ⊥ₒ bot-ne-top))
+              (rw (Ideal.smul-top-eq-map {S = S} m) (
+                dec (
+                  in_all₂ λ x _. rw (← k) (
+                    subst (λ X. x ∈ X) (Submodule.comap-map-eq f (Submodule.span R s))
+                      ((Submodule.mem-comap {f = f}).1 (
+                        subst (λ X. ⟦ f ⟧ x ∈ X)
+                          (sym (Submodule.restrict_scalars-top R (R ⧸ m) (S ⧸ p))
+                            ∙ ap (Submodule.restrict_scalars R) (sym hs)
+                            ∙ H)
+                          Submodule.mem-top))))))) in
+        (fwd,
+          λ hs. (Submodule.restrict_scalars-eq-top_iff R (R ⧸ m) (S ⧸ p)).0 (
+            H
+            ∙ ap (Submodule.map f) hs
+            ∙ Submodule.map-top f
+            ∙ (LinearMap.range-eq-top {f = f}).1 Ideal.Quotient.mk-Surjective))
+
+    pub finrank-quotient-map : ⦃freeRS : Module.Free R S⦄
+        → finrank (R ⧸ maximal_ideal R) (S ⧸ Ideal.map· (algebra_map R S) (maximal_ideal R))
+          ≡ finrank R S
+    finrank-quotient-map =
+        let m = maximal_ideal R in
+        let I = Ideal.map {S = S} (algebra_map R S) m in
+        let this = Module.Finite.of_restrict_scalars-Finite R (R ⧸ m) (S ⧸ I) in
+        let quot_free = Module.free_of_finite_type_torsion_free' ⦃finRM = this⦄ in
+        let mk_surj = Surjective.unfold Ideal.Quotient.mk-Surjective in
+        let b = Module.Free.choose_basis (R ⧸ m) (S ⧸ I) ⦃freeRM = quot_free⦄ in
+        let g = ⟦ Ideal.Quotient.mk (Ideal.map {S = S} (algebra_map R S) (maximal_ideal R)) ⟧ in
+        let f₀ = ⟦ Module.Free.choose_basis R S ⟧ᵇ in
+        let c = λ (y : S ⧸ I). Classical.choose (enc (mk_surj y)) in
+        let v = c ∘ ⟦ b ⟧ᵇ in
+        let hv : g ∘ v ≡ ⟦ b ⟧ᵇ =
+          fun_ext λ i. out_eq (Classical.choose_spec (enc (mk_surj (⟦ b ⟧ᵇ i)))) in
         le_antisymm
-          ((Ideal.map-le_iff_le-comap {S = S} ⦃sR = p⦄ {f = q} {I = ker R ⦃sR = p⦄ r} {K = k}).1 (
-            dec (
-              in_all₂ λ x h. (Ideal.mem-comap {S = S} ⦃sR = p⦄ {f = q} {K = k} {x = x}).1 (
-                (mem-ker {R = S} {f = g}).1 (
-                  sym (out_eq x.1)
-                  ∙ ap ⟦ f ⟧ ((mem-ker {S = R} ⦃sR = p⦄ {f = r} {r = x}).0 (dec h))
-                  ∙ z)))))
-          (dec (
-            in_all₂ λ s hs.
-              let a : ↥ (pullback f g) =
-                ((𝟘, s), in_eq (z ∙ sym ((mem-ker {R = S} {f = g}).0 hs))) in
-              Ideal.mem-map_of_mem {S = S} ⦃sR = _⦄ q {x = a}
-                ((mem-ker {S = R} ⦃sR = p⦄ {f = r} {r = a}).1 refl)))
+          (subst (λ n. finrank (R ⧸ m) (S ⧸ I) ≤ n)
+            (sym (Module.finrank-eq-card-ChooseBasisIndex R S))
+            (finrank-le_of_span-eq-top (
+              subst (λ X. Submodule.span (R ⧸ m) X ≡ ⊤) (sym (Set.range-comp g f₀))
+                ((quotient-span-eq-top_iff_span-eq-top _).1
+                  (Basis.span-eq (Module.Free.choose_basis R S))))))
+          (subst (λ n. finrank R S ≤ n)
+            (sym (Module.finrank-eq-card-ChooseBasisIndex _ _ ⦃freeRM = quot_free⦄ ⦃finRM = this⦄))
+            (finrank-le_of_span-eq-top
+              ⦃ftι = Module.Free.ChooseBasisIndex.fintype _ _ ⦃freeRM = quot_free⦄ ⦃finRM = this⦄⦄
+              ((quotient-span-eq-top_iff_span-eq-top _).0 (
+                subst (λ X. Submodule.span (R ⧸ m) X ≡ ⊤)
+                  (ap Set.range (sym hv) ∙ Set.range-comp g v) (Basis.span-eq b)))))
 
-    pub IsLocalRing-pullback :
-        ⦃lrR : IsLocalRing R⦄ (f : R →+* T) (g : S →+* T) ⦃lhg : IsLocalHom S T g⦄
-        → IsLocalRing (↥ (pullback f g))
-    IsLocalRing-pullback f g =
-        domain-IsLocalRing (pullback_fst f g) ⦃lhf = is_local_hom_pullback_fst f g⦄
+    -- Given a basis of `S`, the induced basis of `S ⧸ Ideal.map· (algebra_map R S) p`.
+    unfoldable pub basis_quotient {μ} :
+        ⦃freeRS : Module.Free R S⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (b : Basis ι R S)
+        → Basis ι (R ⧸ maximal_ideal R) (S ⧸ Ideal.map· (algebra_map R S) (maximal_ideal R))
+    basis_quotient b =
+        basis_of_top_le_span_of_card_eq_finrank
+          (⟦ Ideal.Quotient.mk (Ideal.map· (algebra_map R S) (maximal_ideal R)) ⟧ ∘ ⟦ b ⟧ᵇ)
+          (rw (Set.range-comp _ (⟦ b ⟧ᵇ))
+            (ge_of_eq ((quotient-span-eq-top_iff_span-eq-top _).1 (Basis.span-eq b))))
+          (rw (finrank-quotient-map, Module.finrank-eq-card-Basis b) in_refl)
 
-pub from RingHom use
-    is_local_hom_pullback_fst as RingHom-is_local_hom_pullback_fst,
-    is_local_hom_pullback_snd as RingHom-is_local_hom_pullback_snd
+    pub basis_quotient_apply {μ} :
+        ⦃freeRS : Module.Free R S⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (b : Basis ι R S)
+        (i : ι)
+        → ⟦ basis_quotient b ⟧ᵇ i
+          ≡ ⟦ Ideal.Quotient.mk (Ideal.map· (algebra_map R S) (maximal_ideal R)) ⟧ (⟦ b ⟧ᵇ i)
+    unfolding basis_quotient
+    basis_quotient_apply b i =
+        fun_ext⁻
+          (coe-basis_of_top_le_span_of_card_eq_finrank _ _
+            (in_eq (sym (finrank-quotient-map ∙ Module.finrank-eq-card-Basis b))))
+          i
 
-pub mod AlgHom where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ {C : Type ν} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ where
-    mod _ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄
-        ⦃sC : Semiring C⦄ ⦃algRC : Algebra R C⦄ (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C) where
-      -- The subalgebra of pairs `(a, b) : A × B` such that `f a ≡ g b`, i.e.,
-      -- the pullback of f and g as a subalgebra of A × B.
-      abbrev pub pullback : Subalgebra R (A × B)
-      pullback = equalizer (comp f (fst R A B)) (comp g (snd R A B))
+    pub basis_quotient-repr {μ} :
+        ⦃freeRS : Module.Free R S⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (b : Basis ι R S)
+        (x : S) (i : ι)
+        → ⟦ ⟦ (basis_quotient b).repr ⟧
+              (⟦ Ideal.Quotient.mk (Ideal.map· (algebra_map R S) (maximal_ideal R)) ⟧ x) ⟧
+            i
+          ≡ ⟦ Ideal.Quotient.mk (maximal_ideal R) ⟧ (⟦ ⟦ b.repr ⟧ x ⟧ i)
+    basis_quotient-repr {ι} b x i =
+        let k = R ⧸ maximal_ideal R in
+        let fun_equiv = LinearEquiv.symm (Finsupp.linear_equiv_fun_on_finite k k ι) in
+        let I = Ideal.map {S = S} (algebra_map R S) (maximal_ideal R) in
+        let quot_mk = Ideal.Quotient.mk I in
+        let B = basis_quotient b in
+        let r = ⟦ B.repr ⟧ in
+        let t = ⟦ LinearEquiv.symm B.repr ⟧ in
+        let f₂ = ⟦ fun_equiv ⟧ in
+        let br = ⟦ b.repr ⟧ x in
+        let coords = ⟦ r (⟦ quot_mk ⟧ x) ⟧ in
+        let mk_coords = ⟦ Ideal.Quotient.mk (maximal_ideal R) ⟧ ∘ ⟦ br ⟧ in
+        let e₁ : f₂ coords ≡ r (⟦ quot_mk ⟧ x) = rw Finsupp.linear_equiv_fun_on_finite_symm_coe in
+        let lhs : t (f₂ coords) ≡ ⟦ quot_mk ⟧ x =
+          ap t e₁ ∙ LinearEquiv.symm_apply_apply B.repr (⟦ quot_mk ⟧ x) in
+        let rhs : t (f₂ mk_coords) ≡ ⟦ quot_mk ⟧ x =
+          Basis.repr_symm_apply B (f₂ mk_coords)
+          ∙ Finsupp.linear_combination-eq-Fintype-linear_combination_apply k ⟦ B ⟧ᵇ mk_coords
+          ∙ Fintype.linear_combination_apply k ⟦ B ⟧ᵇ mk_coords
+          ∙ ap (λ g. ∑ g)
+              (fun_ext λ j.
+                ap (λ y. mk_coords j • y) (basis_quotient_apply b j)
+                ∙ Ideal.Quotient.mk-smul-mk-quotient-map-quotient (⟦ br ⟧ j) (⟦ b ⟧ᵇ j)
+                ∙ ap ⟦ quot_mk ⟧ (sym (Algebra.smul_def (⟦ br ⟧ j) (⟦ b ⟧ᵇ j))))
+          ∙ sym (map-sum quot_mk (λ (j : ι). ⟦ br ⟧ j • ⟦ b ⟧ᵇ j) Finset.univ)
+          ∙ ap ⟦ quot_mk ⟧ (Basis.sum-repr b x) in
+        fun_ext⁻
+          (Injective.unfold (LinearEquiv.injective fun_equiv) coords mk_coords (
+            Injective.unfold (LinearEquiv.injective (LinearEquiv.symm B.repr)) (f₂ coords)
+              (f₂ mk_coords) (lhs ∙ sym rhs)))
+          i
 
-      -- The first projection from the pullback of `f` and `g` to `A`.
-      abbrev pub pullback_fst : ↥ pullback →ₐ⟨ R ⟩ A
-      pullback_fst = comp (fst R A B) (Subalgebra.val pullback)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄ where
+    pub exists_maximal_ideal-pow-le_of_IsArtinianRing-quotient :
+        (I : Ideal R) ⦃arRI : IsArtinianRing (R ⧸ I)⦄ → ∃ λ (n : ℕ). maximal_ideal R ^ n ≤ I
+    exists_maximal_ideal-pow-le_of_IsArtinianRing-quotient I ⦃arRI⦄ =
+        by_em (I ≡ ⊤) (λ hI. dec (of_eq-true (simp (hI, le-topᵖ, exists_constᵖ))))
+          λ hI.
+            let t : Nontrivial (R ⧸ I) = Ideal.Quotient.Nontrivial-iff.1 hI in
+            let q = Ideal.Quotient.mk I in
+            let sj = Ideal.Quotient.mk-Surjective in
+            let M = maximal_ideal R in
+            let l = of_Surjective' ⦃ntS = t⦄ q sj in
+            let h = IsLocalHom.of_Surjective ⦃ntS = t⦄ q sj in
+            obtain {P = λ n. Ideal.jacobson ⊥ₒ ^ n ≡ 𝟘}
+              (IsNilpotent.unfold (IsArtinianRing.IsNilpotent-jacobson-bot ⦃arR = arRI⦄))
+              λ (n : ℕ) hn.
+                let e = Ideal.ext λ (x : R ⧸ I). obtain (Surjective.unfold sj x) λ x k. rw (← k) (
+                  Iff.trans Ideal.mem-quotient_iff_mem-sup (
+                    Iff.trans
+                      (subst (λ X. x ∈ X ↔ x ∈ M) (sym (sup-eq_left.1 (le-maximal_ideal hI)))
+                        Iff.rfl)
+                      (Iff.trans (mem-maximal_ideal x) (
+                        Iff.trans (Iff.symm (map-mem-nonunits_iff q ⦃lhf = h⦄ x))
+                          (Iff.symm (mem-maximal_ideal ⦃lrR = l⦄ (⟦ q ⟧ x))))))) in
+                let j =
+                  jacobson-eq-maximal_ideal ⦃lrR = l⦄ ⊥ₒ
+                    (bot-ne-top ⦃ntα = Ideal.nontrivial ⦃ntα = t⦄⦄) in
+                let hn' : Ideal.map q (M ^ n) ≡ ⊥ₒ =
+                  Ideal.map-pow q M n ∙ ap (λ X. X ^ n) (e ∙ sym j) ∙ hn ∙ Ideal.zero-eq-bot in
+                ∣ (n,
+                  subst (λ X. M ^ n ≤ X) Ideal.mk-ker ((Ideal.map-eq-bot_iff_le-ker q).0 hn')) ∣₁
 
-      -- The second projection from the pullback of `f` and `g` to `B`.
-      abbrev pub pullback_snd : ↥ pullback →ₐ⟨ R ⟩ B
-      pullback_snd = comp (snd R A B) (Subalgebra.val pullback)
+    mod _ ⦃nrR : IsNoetherianRing R⦄ ⦃finR : Finite (ResidueField R)⦄ where
+      instance pub finite_quotient_ideal : (n : ℕ) → Finite (R ⧸ maximal_ideal R ^ n)
+      unfolding Ideal.Fgᵖ ResidueField Submodule.Fgᵖ
+      finite_quotient_ideal n =
+          Ideal.Finite-quotient-pow (IsNoetherian.noetherian (maximal_ideal R)) n
 
-      pub pullback-CommSq : comp f pullback_fst ≡ comp g pullback_snd
-      unfolding comp equalizer DFunLike.coe RingHomClass.to_ring_hom Set.wrap SetLike.coe
-          Subalgebra.val ◌∈ᵖ◌
-      pullback-CommSq = ext ⦃sA = _⦄ ⦃algRA = _⦄ λ x. out_eq x.1
+      pub Finite-quotient_iff :
+          {I : Ideal R} → Finite (R ⧸ I) ↔ ∃ λ (n : ℕ). maximal_ideal R ^ n ≤ I
+      Finite-quotient_iff {I} =
+          (λ x.
+              exists_maximal_ideal-pow-le_of_IsArtinianRing-quotient I
+                ⦃arRI = is_artinian_of_fg_of_artinian'
+                  ⦃arR = Finite.to_well_founded_lt ⦃finα = SetLike.finite ⦃finB = x⦄⦄⦄⦄,
+            λ x. obtain x λ _ hn.
+              Finite.of_Surjective ⟦ Ideal.Quotient.factor hn ⟧
+                (Ideal.Quotient.factor-Surjective hn))
 
-    mod _ ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ ⦃rB : Ring B⦄ ⦃algRB : Algebra R B⦄ ⦃sC : Semiring C⦄
-        ⦃algRC : Algebra R C⦄ where
-      pub IsUnit-pullback-mk_iff :
-          (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C) {a : A × B} (a_in : a ∈ pullback f g)
-          → IsUnit {M = ↥ (pullback f g)} (a, a_in) ↔ IsUnit a.0 × IsUnit a.1
-      unfolding comp equalizer fst snd DFunLike.coe RingHom.eq_locus RingHomClass.to_ring_hom
-          SetLike.coe ◌∈ᵖ◌
-      IsUnit-pullback-mk_iff f g a_in =
-          RingHom.IsUnit-pullback-mk_iff (RingHomClass.to_ring_hom f) (RingHomClass.to_ring_hom g)
-            a_in
-
-      pub Surjective-pullback_fst_of_Surjective :
-          (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C) (h : Surjective ⟦ g ⟧)
-          → Surjective ⟦ pullback_fst f g ⟧
-      unfolding comp equalizer fst snd DFunLike.coe RingHom.eq_locus RingHomClass.to_ring_hom
-          SetLike.coe Subalgebra.val Subring.subtype ◌∈ᵖ◌
-      Surjective-pullback_fst_of_Surjective f g h =
-          RingHom.Surjective-pullback_fst_of_Surjective (RingHomClass.to_ring_hom f)
-            (RingHomClass.to_ring_hom g) h
-
-      pub Surjective-pullback_snd_of_Surjective :
-          (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C) (h : Surjective ⟦ f ⟧)
-          → Surjective ⟦ pullback_snd f g ⟧
-      unfolding comp equalizer fst snd DFunLike.coe RingHom.eq_locus RingHomClass.to_ring_hom
-          SetLike.coe Subalgebra.val Subring.subtype ◌∈ᵖ◌
-      Surjective-pullback_snd_of_Surjective f g h =
-          RingHom.Surjective-pullback_snd_of_Surjective (RingHomClass.to_ring_hom f)
-            (RingHomClass.to_ring_hom g) h
-
-      pub IsLocalRing-pullback :
-          ⦃lrA : IsLocalRing A⦄ (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C) ⦃lhg : IsLocalHom B C g⦄
-          → IsLocalRing (↥ (pullback f g))
-      unfolding comp equalizer fst snd DFunLike.coe RingHom.eq_locus RingHomClass.to_ring_hom
-          SetLike.coe ◌∈ᵖ◌
-      IsLocalRing-pullback f g =
-          RingHom.IsLocalRing-pullback (RingHomClass.to_ring_hom f) (RingHomClass.to_ring_hom g)
-            ⦃lhg = is_local_hom_to_ring_hom {flF = fun_like} g⦄
+pub from IsLocalRing use finite_quotient_ideal as IsLocalRing-finite_quotient_ideal

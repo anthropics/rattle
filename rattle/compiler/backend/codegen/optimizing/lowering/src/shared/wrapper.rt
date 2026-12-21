@@ -1,604 +1,508 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The x86-64 code that sets aside what only tables can measure, and then calls the body.
-//!
-//! It keeps a frame pointer as the one-pass backend does, and passes that in place of the descriptor.
-//! Below it is a list of words that says where things are.
+//! Statements and control flow.
 
-ghost { from Rattle.assembler.specs.Assembler use Appends, ForEach, When };
-ghost { from Rattle.assembler.specs.Labels use IsMade, SettlesWithin };
-ghost { from Rattle.assembler.types use instruction-Register as Register };
-ghost { from Rattle.ids.types use At };
-ghost { from Rattle.limits.specs.TheConstants use MAX_OFFSET, MAX_SHARED_BUFFERS };
-ghost { from Rattle.o3_graph.specs.Meaning use place_of };
-ghost { use Rattle.o3_interface.specs.Names };
-ghost { use Rattle.o3_tracking.specs.Shared.Wrapper as spec };
-ghost { from Rattle.to_mid.specs.Internal.Calls use AreNumbered, floats_for };
+ghost { from Prim.Native.Nat use suc };
+ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
+ghost { from Rattle.mir.specs.Meaning use abort_kind_of, ty_of };
+ghost { from Rattle.mir.specs.Size use body_size, statement_size };
+ghost { from Rattle.o3_tracking.specs.Reading.Statements use target_at };
+ghost { from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreOfOthers };
+ghost { from Rattle.o3_tracking.specs.Shared.Spots use ends_path };
+ghost { from Rattle.to_mid.specs.Internal.Calls use Traps };
+ghost { from Rattle.to_mid.specs.Internal.Code use Writes };
+ghost { from Rattle.to_mid.specs.Internal.Control.Following use Follows };
+ghost { from Rattle.to_mid.specs.Internal.Control.Scopes use Begins, Goes, left_with };
 ghost {
-  from Rattle.to_mid.specs.Internal.Shared.Wrapping use
-    AreBelow, AreInScope, AreInTable, AreSaved, CanArrive, HasOffsets, IsHome, IsSmall, IsWrapper,
-    can_arrive, home_of, homes_of, place_from, registers_in, weight, wrapper_of
+  from Rattle.to_mid.specs.Internal.Control.Walking use
+    CoversNames, IsClosed, Joins, WalksBody, WalksFront, WalksLeaves, WalksStatement, type_in
 };
-ghost { from Rattle.to_mid.specs.TheConstants use shared-wrapper-CODE_ALIGN as CODE_ALIGN };
-ghost { from Rattle.x64_refinement.specs.Internal.Codegen use CheckStack, JumpWhen, LowerStack };
-ghost { from Rattle.x64_refinement.specs.Internal.Frame use above, below };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from std.List use map };
+ghost {
+  from Rattle.to_mid.specs.Internal.Existing use
+    Calls, Grows, HasFrame, IsSet as IsSet_, IsSound, KeepsFrame, Knows, Proceeds, Stays, borrowers,
+    named_by_leaf
+};
+ghost { from Rattle.to_mid.specs.Internal.Shaped use NamesSized, is_direct };
+ghost { from Rattle.to_mid.specs.Internal.Shared.Hints use HasHints, Takes, TakesBut };
+ghost { from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of };
+ghost { from Rattle.to_mid.specs.Internal.Shared.Storing use AllocatesIn };
+ghost { from Rattle.to_mid.specs.Internal.Slots use fixed, is_away_in };
+ghost {
+  from Rattle.to_mid.specs.Internal.Statements use
+    LowersStatement, MayWrite, exits_in, labels_of, loans_in, owned_in
+};
+ghost { use Rattle.x64_refinement.specs.Internal.Statement as Emitting };
+ghost { use RattleLanguage.Syntax as Mir };
+ghost { from RattleLemmas.Tests use IsFalse, IsTrue };
+ghost { from native.List use get_or };
 
-use crate::generic::is_in_scope;
-use assembler::Instruction::*;
-use assembler::Precision::Double;
-use assembler::Register::*;
-use assembler::RelativeOp::{Call, JumpIf, LoadAddress};
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::Width::{Bits8, Bits64};
-use assembler::{Address, AluOp, Assembler, Condition, Label, Register, ShiftOp, Source, Xmm};
-use base::ItemId;
-use ids::At;
-use limits::{MAX_OFFSET, MAX_SHARED_BUFFERS};
-use mir::{Generics, TermIndex};
-use object::{Code, Runtime, Symbol};
-use tables::{ALIGN_LOG, FIRST_SLOT, INFO, Routine, SIZE};
+mod compound;
+pub(crate) mod dispatch;
+mod ended;
+mod scope;
 
-/// Where the list has the function's own table.
-pub const TABLE_OFFSET: i32 = -8;
+use crate::builder::Builder;
+use crate::call::{callees, results};
+use crate::function::{Lowering, names};
+use crate::loans::Loan;
+use crate::place::{access, bulk, storage};
+use crate::shared::hints::{Hint, Hints};
+use crate::shared::spots::{answer, relay};
+use crate::shared::wrapper::Chain;
+use crate::shared::{Shared, leaves};
+use crate::{Declined, assign, call, coroutine, loans, vector};
+use ended::Ended;
+use ids::Label;
+use mid::Term;
+use mir::{AbortKind, Body, Local, Operand, Statement, Ty, Walk};
+use o3_graph::Target;
+use object::{Runtime, Symbol};
+use scope::{Next, Scope};
 
-/// Where the list has the address at which the outermost storage ends.
-pub const STORAGE_OFFSET: i32 = -16;
-
-/// Aligns the body, and with it its constant pool. No proof relies on that.
-const CODE_ALIGN: usize = 16;
-
-/// A register that brings an argument.
-#[derive(Clone, Copy)]
-pub enum Saved {
-    Word(Register),
-    Float(Xmm),
-}
-
-/// The types of storage that nest, from the innermost.
+/// A compound statement, with the depth of the temporaries before it.
 #[derive(Drop)]
-pub struct Chain {
-    pub terms: Vec<TermIndex>,
+struct Begun<'a> {
+    scope: Scope<'a>,
+    depth: u32,
 }
 
-/// Where the descriptor has a chain's types.
-#[derive(Drop)]
-pub struct Offsets {
-    pub each: Vec<i32>,
-}
-
-#[derive(Drop)]
-pub struct Wrapper {
-    pub id: ItemId,
-    pub has_steps: bool,
-    pub saved: Vec<Saved>,
-    pub stack_words: u32,
-    /// These two say where the descriptor has each type.
-    pub buffers: Vec<i32>,
-    pub chains: Vec<Offsets>,
-}
-
-fn at(base: Register, offset: i32) -> Address
-    ensures { result ≡ record { base = base; offset = offset } }
-{
-    Address { base, offset }
-}
-
-fn buffer_depth(position: usize) -> u32
-    requires { position ≤ MAX_SHARED_BUFFERS }
-    ensures { result ≡ spec.buffer_depth position }
-{
-    24 + 8 * position as u32
-}
-
-/// Where the list has a buffer's address.
-pub fn buffer_offset(position: usize) -> i32
-    requires { position ≤ MAX_SHARED_BUFFERS }
-    ensures { result ≡ (below Register.Rbp (spec.buffer_depth position)).offset }
-{
-    in_list(buffer_depth(position)).offset
-}
-
-fn in_list(depth: u32) -> Address
-    requires { depth ≤ MAX_OFFSET }
-    ensures { result ≡ below Register.Rbp depth }
-{
-    at(Rbp, -(depth as i32))
-}
-
-fn over(base: Register, distance: u32) -> Address
-    requires { distance ≤ MAX_OFFSET }
-    ensures { result ≡ above base distance }
-{
-    at(base, distance as i32)
-}
-
-/// The table is in `rax`.
-fn in_table(slot: i32) -> Address
-    requires { IsHome slot }
-    ensures { result ≡ spec.home_in Register.Rax (home_of slot) }
-{
-    at(Rax, slot)
-}
-
-/// The wrapper reads these types' tables before the body runs.
-pub fn are_in_scope(chains: &[Chain], generics: &Generics<'_>) -> bool
-    ensures {
-        IsTrue result
-        → AreInScope (generics.now.parameter_count + length generics.now.terms) chains.now
+pub(crate) fn lower_body<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &mut Shared,
+    hints: &mut Hints,
+    body: Body<'_>,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HasFrame pass.old shared.old
+        × HasHints pass.old shared.old hints.old (body_size (body_of body))
     }
+    ensures hints { Takes hints.old hints.new (body_size (body_of body)) }
+    ensures value { WalksBody pass.old pass.new shared.old shared.new (body_of body) }
+    ensures exists { Proceeds pass.old pass.new × KeepsFrame pass.new shared.old shared.new }
 {
-    for chain in chains {
-        if !are_below(&chain.terms, generics) {
-            return false;
+    let mut walk = Walk::new(body);
+    let mut ended = Ended::new();
+    'walk: loop {
+        if let Some(statement) = walk.next() {
+            let (depth, mut rest) = (pass.out.depth, walk.rest());
+            ended.pass(&statement);
+            let next = lower_statement(pass, shared, hints, statement, &mut rest);
+            ended.enter(pass, depth, &next);
+            walk.go_to(rest);
+            go_on(&mut pass.out, &mut walk, depth, next);
+        } else if let Some(Begun { scope, depth }) = walk.leave() {
+            let part = ended.leave(&scope);
+            let next = compound::resume(pass, shared, hints, scope);
+            ended.enter(pass, depth, &next);
+            go_on(&mut pass.out, &mut walk, depth, next);
+            ended::forget(&mut pass.out, part);
+        } else {
+            return;
         }
     }
-    true
 }
 
-fn are_below(terms: &[TermIndex], generics: &Generics<'_>) -> bool
-    ensures {
-        IsTrue result
-        → AreBelow (generics.now.parameter_count + length generics.now.terms) terms.now
-    }
+#[inline(always)]
+fn go_on<'a>(out: &mut Builder, walk: &mut Walk<'a, Begun<'a>>, depth: u32, next: Next<'a>)
+    requires { IsSound out.old × (depth ≤ out.old.graph.area) }
+    ensures value { Follows out.old out.new walk.old walk.new depth next }
+    ensures exists { Grows out.old out.new }
 {
-    for term in terms {
-        if !is_in_scope(generics, *term) {
-            return false;
-        }
+    match next {
+        Some((scope, body)) => walk.enter(body, Begun { scope, depth }),
+        None => free_temporaries(out, depth),
     }
-    true
 }
 
-pub fn inside(outer: &[TermIndex], term: TermIndex) -> Chain
-    ensures { result.terms ≡ term ∷ outer.now }
+pub(crate) fn free_temporaries(out: &mut Builder, depth: u32)
+    requires { IsSound out.old × (depth ≤ out.old.graph.area) }
+    ensures within { out.old.depth ≤ out.old.graph.area }
+    ensures sets { out.new ≡ record out.old { depth = depth } }
+    ensures exists { Grows out.old out.new }
 {
-    let mut terms = Vec::new();
-    terms.push(term);
-    terms.extend_from_slice(outer);
-    Chain { terms }
+    out.depth = depth;
 }
 
-/// The registers among these, but for `r10`.
-pub fn saved(locations: &[At]) -> Vec<Saved>
-    requires places { CanArrive (map place_of locations.now) }
-    requires numbered { AreNumbered locations.now }
-    ensures value { AreSaved (map place_of locations.now) (map place_from result) }
-    ensures few { length result ≤ 16 }
-{
-    let mut all = Vec::new();
-    for location in locations {
-        add_saved(&mut all, *location);
+/// It may take the next statement too, if that stores the value.
+fn lower_statement<'a, level l>(
+    pass: &mut Lowering<'_>,
+    shared: &mut Shared,
+    hints: &mut Hints,
+    statement: Statement<'a>,
+    rest: &mut Body<'_>,
+) -> Next<'a>
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HasFrame pass.old shared.old
+        × HasHints pass.old shared.old hints.old
+            (statement_size (statement_of statement) + body_size (body_of rest.old))
     }
-    all
-}
-
-fn add_saved(all: &mut Vec<Saved>, location: At)
-    requires place { can_arrive (place_of location) ≡ true }
-    requires numbered { floats_for location ≤ 8 }
+    ensures hints {
+        TakesBut hints.old hints.new
+          (statement_size (statement_of statement) + body_size (body_of rest.old))
+          (left_with result + body_size (body_of rest.new))
+    }
     ensures value {
-        (earlier : List Names.Place)
-        → AreSaved earlier (map place_from all.old)
-        → AreSaved (earlier ++ [ place_of location ]) (map place_from all.new)
+        Goes
+          (λ last after.
+            WalksFront pass.old last shared.old after
+              (statement_of statement)
+              (body_of rest.old)
+              (body_of rest.new))
+          pass.new shared.new result
     }
-    ensures few { length all.new ≤ length all.old + registers_in [ place_of location ] }
+    ensures exists { Begins pass.old pass.new result × KeepsFrame pass.new shared.old shared.new }
 {
-    match location {
-        At::Stack { nth: _nth } => {}
-        At::Gpr { n } => {
-            if n != 10 {
-                all.push(Saved::Word(argument_register(n)));
-            }
+    hooks::statement(
+        &statement,
+        &pass.out.graph,
+        &pass.out.block,
+        pass.out.pending.len(),
+    );
+    if names::named_by_leaf(&statement) > pass.types.len() as u64 {
+        pass.out.declined = Some(Declined::IllTyped);
+        return None;
+    } else if let Some(first) = pass.out.declined {
+        pass.out.declined = Some(first);
+        return None;
+    } else if writes_owned(pass, &statement) {
+        pass.out.declined = Some(Declined::Storage);
+        return None;
+    }
+
+    let hint = leaves::take_hint(pass, shared, hints);
+    match statement {
+        Statement::WithStorage(pointer, ty, body) => compound::with_storage(
+            pass, shared, pointer, ty, body,
+        ),
+        Statement::Cond(condition, on_true, on_false) => compound::cond(
+            pass, shared, hints, hint, condition, on_true, on_false,
+        ),
+        Statement::Switch(value, arms, otherwise) => compound::switch(
+            pass, shared, hints, hint, value, arms, otherwise,
+        ),
+        Statement::Block(body) => compound::block(pass, shared, hints, hint, body),
+        Statement::Loop(body) => compound::loop_forever(pass, shared, hints, hint, body),
+        Statement::Exit(count) => {
+            exit(pass, count as usize);
+            leaves::end_path(pass, shared, hints);
+            None
         }
-        At::Xmm { n } => all.push(Saved::Float(float_register(n))),
+        Statement::Label(number) => {
+            label(pass, number);
+            None
+        }
+        leaf => {
+            lower_any_leaf(pass, shared, hints, hint, leaf, rest);
+            None
+        }
     }
 }
 
-fn argument_register(n: u8) -> Register
-    requires { (can_arrive (place_of (At.Gpr n)) ≡ true) × ¬ (n ≡ 10) }
-    ensures place { Names.in_register result ≡ place_of (At.Gpr n) }
-    ensures can { spec.can_save (Names.in_register result) ≡ true }
+fn lower_any_leaf<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &mut Shared,
+    hints: &mut Hints,
+    hint: Hint,
+    statement: Statement<'_>,
+    rest: &mut Body<'_>,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HasFrame pass.old shared.old
+        × Knows pass.old (named_by_leaf statement)
+        × HasHints pass.old shared.old hints.old (body_size (body_of rest.old))
+    }
+    ensures hints {
+        TakesBut hints.old hints.new (body_size (body_of rest.old)) (body_size (body_of rest.new))
+    }
+    ensures value {
+        CoversNames pass.old shared.old (statement_of statement)
+        → WalksLeaves pass.old pass.new shared.old shared.new
+            (statement_of statement)
+            (body_of rest.old)
+            (body_of rest.new)
+    }
+    ensures exists { Stays pass.old pass.new × KeepsFrame pass.new shared.old shared.new }
 {
-    match n {
-        1 => Rcx,
-        2 => Rdx,
-        6 => Rsi,
-        7 => Rdi,
-        8 => R8,
-        9 => R9,
-        11 => R11,
+    if shared.is_generic {
+        leaves::lower_leaf(pass, shared, hints, hint, statement, rest);
+    } else if ends_path(&statement) {
+        leaves::lower_closed(pass, shared, statement);
+        leaves::end_path(pass, shared, hints);
+    } else if !answer::answer(pass, shared, hints, &statement, rest) {
+        lower_with_next(pass, shared, hints, statement, rest);
+    }
+}
+
+fn lower_with_next<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &Shared,
+    hints: &Hints,
+    statement: Statement<'_>,
+    rest: &mut Body<'_>,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × HasFrame pass.old shared.now
+        × Knows pass.old (named_by_leaf statement)
+        × (shared.now.is_generic ≡ false)
+    }
+    ensures shorter { body_size (body_of rest.new) ≤ body_size (body_of rest.old) }
+    ensures value {
+        CoversNames pass.old shared.now (statement_of statement)
+        → WalksLeaves pass.old pass.new shared.now shared.now
+            (statement_of statement)
+            (body_of rest.old)
+            (body_of rest.new)
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    match statement {
+        Statement::Assign(local, rvalue) => relay::assign(pass, shared, hints, local, rvalue, rest),
+        other => leaves::lower_closed(pass, shared, other),
+    }
+}
+
+fn ends_path(statement: &Statement<'_>) -> bool
+    ensures { IsTrue result → ends_path (statement_of statement.now) ≡ true }
+{
+    matches!(
+        statement,
+        Statement::Return(_) | Statement::Abort(_) | Statement::Unreachable
+    )
+}
+
+/// A statement that has no body, doesn't exit and names nothing open.
+pub(crate) fn lower_leaf<level l>(pass: &mut Lowering<'_>, statement: Statement<'_>)
+where
+    l >= 1,
+    logic l
+    requires exist {
+        IsSet_ pass.old × Knows pass.old (named_by_leaf statement) × NamesSized pass.old statement
+    }
+    requires kind { is_direct statement ≡ true }
+    ensures value { LowersStatement pass.old pass.new (statement_of statement) }
+    ensures exists { Stays pass.old pass.new }
+{
+    match statement {
+        Statement::Assign(local, rvalue) => assign::assign(pass, local, rvalue),
+        Statement::Store(place, value) => access::store(pass, place, value),
+        Statement::Bulk(local, op, operands) => bulk::bulk(pass, local, op, operands),
+        Statement::Call(local, callee, arguments) => call::call(pass, local, callee, arguments),
+
+        Statement::Return(value) => results::return_value(pass, value),
+        Statement::Abort(kind) => abort(pass, kind),
+        Statement::Unreachable => unreachable(pass),
+
+        Statement::Vector(local, op) => vector::vector(pass, local, op),
         _ => unreachable!(),
     }
 }
 
-fn float_register(n: u8) -> Xmm
-    requires { n < 8 }
-    ensures { Names.in_xmm result ≡ place_of (At.Xmm n) }
+fn is_open<level l>(pass: &Lowering<'_>, shared: &Shared, local: Local) -> bool
+where
+    l >= 1,
+    logic l
+    requires { HasFrame pass.now shared.now × Knows pass.now (suc local) }
+    ensures value {
+        IsFalse result
+        → shared.now.is_generic ≡ true
+        → IsClosed pass.now shared.now (Mir.copy local)
+    }
+    ensures own {
+        IsFalse result → shared.now.is_generic ≡ false → is_away_in (fixed pass.now) local ≡ false
+    }
+    ensures free { IsFalse result → AreOfOthers (loans_in pass.now) local }
 {
-    match n {
-        0 => Xmm::Xmm0,
-        1 => Xmm::Xmm1,
-        2 => Xmm::Xmm2,
-        3 => Xmm::Xmm3,
-        4 => Xmm::Xmm4,
-        5 => Xmm::Xmm5,
-        6 => Xmm::Xmm6,
-        7 => Xmm::Xmm7,
-        _ => unreachable!(),
+    !(leaves::is_closed(pass, shared, Operand::Copy(local)) & loans::lack(&pass.loans, local))
+}
+
+fn allocate_storage<level l>(
+    pass: &mut Lowering<'_>,
+    shared: &mut Shared,
+    pointer: Local,
+    ty: Ty,
+) -> Option<Chain>
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old × HasFrame pass.old shared.old × Knows pass.old (suc pointer) }
+    ensures value {
+        (shared.old.is_generic ≡ true → IsClosed pass.old shared.old (Mir.copy pointer))
+        → (shared.old.is_generic ≡ false → is_away_in (fixed pass.old) pointer ≡ false)
+        → (shared.old.is_generic ≡ false → get_or pass.old.ceding pointer None ≡ None)
+        → AreOfOthers (loans_in pass.old) pointer
+        → AllocatesIn pass.old pass.new shared.old shared.new pointer (ty_of ty) result
+    }
+    ensures exists { Stays pass.old pass.new × KeepsFrame pass.new shared.old shared.new }
+{
+    if shared.is_generic {
+        return leaves::allocate_storage(pass, shared, pointer, ty);
+    }
+    if storage::is_unread(pass, pointer) {
+        storage::hide_storage(pass, pointer, ty);
+        None
+    } else {
+        storage::allocate_storage(pass, pointer, ty);
+        None
     }
 }
 
-pub fn stack_words(locations: &[At]) -> u64
-    ensures { result ≡ Names.stack_words (map place_of locations.now) }
+/// MIR doesn't find a label inside storage.
+fn label<level l>(pass: &mut Lowering<'_>, number: u32)
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old }
+    ensures value {
+        (shared : _) → WalksStatement pass.old pass.new shared shared (Mir.label number)
+    }
+    ensures exists { Proceeds pass.old pass.new }
 {
-    let mut words: u64 = 0;
-    let mut first = locations.len();
-    while first > 0 {
-        first -= 1;
-        if let At::Stack { nth } = locations[first] {
-            words = words.max(nth as u64 + 1);
+    if pass.owned.is_empty() {
+        pass.loans.clear();
+        coroutine::resume_here(pass, number as usize);
+    } else {
+        pass.out.declined = Some(Declined::Storage);
+    }
+}
+
+pub(crate) fn owned_type(pass: &Lowering<'_>, local: Local) -> Option<Ty>
+    ensures { type_in result ≡ owned_in pass.now.owned local }
+{
+    for &(own, ty) in &pass.owned {
+        if own == local {
+            return Some(ty);
         }
     }
-    words
+    None
 }
 
-/// The body follows this.
-pub fn code(it: &Wrapper) -> Code
-    requires small { IsSmall it.now }
-    requires offsets { HasOffsets it.now.buffers it.now.chains }
-    ensures { IsWrapper (wrapper_of it.now) result }
+fn writes_owned(pass: &Lowering<'_>, statement: &Statement<'_>) -> bool
+    ensures { IsFalse result → MayWrite pass.now (statement_of statement.now) }
 {
-    let unpadded = assemble(it, 0).bytes().len();
-    assemble(it, (CODE_ALIGN - unpadded % CODE_ALIGN) % CODE_ALIGN)
-}
-
-fn assemble(it: &Wrapper, padding: usize) -> Code
-    requires small { IsSmall it.now × (padding < CODE_ALIGN) }
-    requires offsets { HasOffsets it.now.buffers it.now.chains }
-    ensures { IsWrapper (wrapper_of it.now) result }
-{
-    let mut asm = Assembler::new();
-    let body = asm.new_label();
-    let to_body = body.label();
-
-    open_list(&mut asm, it);
-    borrow_registers(&mut asm, it);
-    find_table(&mut asm, it);
-    asm.emit(Store(Bits64, at(Rbp, TABLE_OFFSET), Rax));
-    take_buffers(&mut asm, &it.buffers);
-    take_storage(&mut asm, it);
-    forward_all(&mut asm, it);
-
-    asm.emit(Mov(R10, Reg(Rbp)));
-    asm.jump(Call, to_body);
-    close_frame(&mut asm);
-    asm.emit(Ret);
-
-    pad(&mut asm, padding);
-    asm.bind(body);
-    asm.finish_short()
-}
-
-fn descriptor_depth(it: &Wrapper) -> u32
-    requires { IsSmall it.now }
-    ensures value { result ≡ spec.descriptor_depth (wrapper_of it.now) }
-    ensures small { result ≤ 40000 }
-{
-    buffer_depth(it.buffers.len())
-}
-
-fn check_stack(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new CheckStack }
-    ensures settles { SettlesWithin asm.old asm.new 128 }
-{
-    asm.emit(Alu(AluOp::Cmp, Rsp, Reg(R15)));
-    asm.refer(JumpIf(Condition::Less), Symbol::Runtime(Runtime::Overflow));
-}
-
-/// `rsp` moves only after the test, so that a signal's handler never runs far off the stack.
-fn lower_stack(asm: &mut Assembler, to: Register)
-    ensures appends { Appends asm.old asm.new (LowerStack to) }
-    ensures settles { SettlesWithin asm.old asm.new 128 }
-{
-    asm.emit(Alu(AluOp::Cmp, to, Reg(R15)));
-    asm.refer(JumpIf(Condition::Less), Symbol::Runtime(Runtime::Overflow));
-    asm.emit(Mov(Rsp, Reg(to)));
-}
-
-fn jump_when(asm: &mut Assembler, left: Register, test: Condition, right: Source, to: Label)
-    requires { IsMade asm.old to }
-    ensures appends { Appends asm.old asm.new (JumpWhen left test right to) }
-    ensures settles { SettlesWithin asm.old asm.new 32 }
-{
-    asm.emit(Alu(AluOp::Cmp, left, right));
-    asm.jump(JumpIf(test), to);
-}
-
-fn close_frame(asm: &mut Assembler)
-    ensures appends { Appends asm.old asm.new spec.CloseFrame }
-    ensures settles { SettlesWithin asm.old asm.new 32 }
-{
-    asm.emit(Lea(Rsp, at(Rbp, 8)));
-    asm.emit(Mov(Rbp, Mem(at(Rbp, 0))));
-}
-
-fn list_size(it: &Wrapper) -> u32
-    requires { IsSmall it.now }
-    ensures value { result ≡ spec.list_size (wrapper_of it.now) }
-    ensures small { result ≤ MAX_OFFSET }
-{
-    (descriptor_depth(it) + 8 + 8 * it.saved.len() as u32 + 15) / 16 * 16
-}
-
-fn open_list(asm: &mut Assembler, it: &Wrapper)
-    requires { IsSmall it.now }
-    ensures appends { Appends asm.old asm.new (spec.OpenList (wrapper_of it.now)) }
-    ensures settles { SettlesWithin asm.old asm.new 256 }
-{
-    asm.emit(Store(Bits64, at(Rsp, -8), Rbp));
-    asm.emit(Lea(Rbp, at(Rsp, -8)));
-    asm.emit(Lea(Rax, in_list(list_size(it))));
-    lower_stack(asm, Rax);
-}
-
-fn borrow_registers(asm: &mut Assembler, it: &Wrapper)
-    requires { IsSmall it.now }
-    ensures appends {
-        let own = wrapper_of it.now in
-        Appends asm.old asm.new (
-          When
-            (spec.has_storage own)
-            (spec.EachWord spec.Save (spec.descriptor_depth own) (spec.borrowed own)))
-    }
-    ensures settles { SettlesWithin asm.old asm.new 32 }
-{
-    if it.chains.len() > 0 {
-        let depth = descriptor_depth(it);
-        asm.emit(Store(Bits64, in_list(depth), R10));
-        asm.emit(Store(Bits64, in_list(depth + 8), R11));
+    match *statement {
+        Statement::Assign(local, _)
+        | Statement::Vector(local, _)
+        | Statement::Bulk(local, ..)
+        | Statement::Call(local, ..)
+        | Statement::ReadConstant(local, ..)
+        | Statement::WithStorage(local, ..) => owned_type(pass, local).is_some(),
+        _ => false,
     }
 }
 
-fn save(asm: &mut Assembler, depth: u32, place: Saved)
-    requires { depth ≤ MAX_OFFSET }
-    ensures appends { Appends asm.old asm.new (spec.Save depth (place_from place)) }
-    ensures settles { SettlesWithin asm.old asm.new 32 }
+/// Goes on with only these loans.
+pub(crate) fn join(pass: &mut Lowering<'_>, after: Vec<Loan>)
+    requires { IsSet_ pass.old × Knows pass.old (borrowers after) }
+    ensures value { Joins pass.old pass.new (loans_of after) }
+    ensures exists { Stays pass.old pass.new }
 {
-    match place {
-        Saved::Word(register) => asm.emit(Store(Bits64, in_list(depth), register)),
-        Saved::Float(register) => {
-            asm.emit(FromXmm(Double, Rax, register));
-            asm.emit(Store(Bits64, in_list(depth), Rax));
-        }
+    if !loans::covers(&pass.loans, &after) {
+        pass.out.declined = Some(Declined::Borrow);
+    }
+    pass.loans = after;
+}
+
+fn exit<level l>(pass: &mut Lowering<'_>, depth: usize)
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old }
+    ensures value { (shared : _) → WalksStatement pass.old pass.new shared shared (Mir.exit depth) }
+    ensures exists { Stays pass.old pass.new }
+{
+    if depth >= pass.exits.len() {
+        return pass.out.declined = Some(Declined::IllTyped);
+    }
+    let label = target(pass, depth);
+    if !covers_exit(pass, depth) {
+        pass.out.declined = Some(Declined::Borrow);
+        return;
+    }
+    pass.out.jump(label);
+}
+
+fn covers_exit(pass: &Lowering<'_>, depth: usize) -> bool
+    requires { depth < length pass.now.exits }
+    ensures {
+        let exits = exits_in pass.now in
+        IsTrue result → AreAmong (get_or exits (length exits - 1 - depth) []) (loans_in pass.now)
+    }
+{
+    loans::covers(&pass.loans, &pass.exits[pass.exits.len() - 1 - depth].loans)
+}
+
+fn target(pass: &Lowering<'_>, depth: usize) -> Label
+    requires { depth < length pass.now.exits }
+    ensures { result.id ≡ target_at (labels_of pass.now) depth }
+{
+    pass.exits[pass.exits.len() - 1 - depth].target
+}
+
+fn unreachable<level l>(pass: &mut Lowering<'_>)
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old }
+    ensures value { LowersStatement pass.old pass.new Mir.unreachable }
+    ensures exists { Stays pass.old pass.new }
+{
+    pass.out.end(Term::Stuck);
+}
+
+pub(crate) fn abort<level l>(pass: &mut Lowering<'_>, kind: AbortKind)
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old }
+    ensures value { LowersStatement pass.old pass.new (Mir.abort (abort_kind_of kind)) }
+    ensures exists { Stays pass.old pass.new }
+{
+    trap(&mut pass.out, kind);
+}
+
+pub(crate) fn trap(out: &mut crate::builder::Builder, kind: AbortKind)
+    requires { IsSound out.old }
+    ensures value { Writes out.old out.new (Traps (abort_kind_of kind)) }
+    ensures exists { Calls out.old out.new }
+{
+    let target = Target::Symbol(Symbol::Runtime(trap_for(kind)));
+    let callee = callees::callee(out, target, &[], &[]);
+    out.call_bare(callee);
+    out.end(Term::Stuck);
+}
+
+fn trap_for(kind: AbortKind) -> Runtime
+    ensures { result ≡ Emitting.trap_for (abort_kind_of kind) }
+{
+    match kind {
+        AbortKind::UserAbort => Runtime::Panic,
+        _ => Runtime::Overflow,
     }
 }
 
-fn restore(asm: &mut Assembler, depth: u32, place: Saved)
-    requires { depth ≤ MAX_OFFSET }
-    ensures appends { Appends asm.old asm.new (spec.Restore depth (place_from place)) }
-    ensures settles { SettlesWithin asm.old asm.new 32 }
+/// Code after it could have a label.
+fn is_unreachable(mut body: Body<'_>) -> bool
+    ensures { IsTrue result → body_of body ≡ Mir.◌⨾◌ Mir.unreachable Mir.skip }
 {
-    match place {
-        Saved::Word(register) => asm.emit(Mov(register, Mem(in_list(depth)))),
-        Saved::Float(register) => {
-            asm.emit(Mov(R10, Mem(in_list(depth))));
-            asm.emit(ToXmm(register, R10));
-        }
-    }
-}
-
-fn save_all(asm: &mut Assembler, depth: u32, places: &[Saved])
-    requires { depth + 8 * length places.now ≤ MAX_OFFSET }
-    ensures appends {
-        Appends asm.old asm.new (spec.EachWord spec.Save depth (map place_from places.now))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (32 * length places.now) }
-{
-    let mut next = depth;
-    for &place in places {
-        save(asm, next, place);
-        next += 8;
-    }
-}
-
-fn restore_all(asm: &mut Assembler, depth: u32, places: &[Saved])
-    requires { depth + 8 * length places.now ≤ MAX_OFFSET }
-    ensures appends {
-        Appends asm.old asm.new (spec.EachWord spec.Restore depth (map place_from places.now))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (32 * length places.now) }
-{
-    let mut next = depth;
-    for &place in places {
-        restore(asm, next, place);
-        next += 8;
-    }
-}
-
-/// Leaves the descriptor in `rax` with its slots filled, and keeps the arguments.
-fn find_table(asm: &mut Assembler, it: &Wrapper)
-    requires { IsSmall it.now }
-    ensures appends { Appends asm.old asm.new (spec.FindTable (wrapper_of it.now)) }
-    ensures settles { SettlesWithin asm.old asm.new 2048 }
-{
-    if it.has_steps {
-        fill_slots(asm, it);
-    }
-    asm.emit(Mov(Rax, Reg(R10)));
-}
-
-fn fill_slots(asm: &mut Assembler, it: &Wrapper)
-    requires { IsSmall it.now }
-    ensures appends { Appends asm.old asm.new (spec.FillSlots (wrapper_of it.now)) }
-    ensures settles { SettlesWithin asm.old asm.new 2000 }
-{
-    let depth = descriptor_depth(it) + 16;
-    let filled = asm.new_label();
-    let to_filled = filled.label();
-    asm.emit(Mov(Rax, Mem(at(R10, FIRST_SLOT))));
-    jump_when(asm, Rax, Condition::NotEqual, Imm(0), to_filled);
-    save_all(asm, depth, &it.saved);
-    asm.refer(LoadAddress(Rdi), Symbol::Recipe(it.id));
-    asm.emit(Mov(Rsi, Reg(R10)));
-    asm.refer(Call, Routine::Start.symbol());
-    restore_all(asm, depth, &it.saved);
-    asm.emit(Mov(R10, Reg(Rax)));
-    asm.bind(filled);
-}
-
-/// Two sizes could wrap around, so each buffer has a check, and `rsp` moves only after it.
-fn take_buffer(asm: &mut Assembler, position: usize, slot: i32)
-    requires { (position ≤ MAX_SHARED_BUFFERS) × IsHome slot }
-    ensures appends {
-        (it : spec.Wrapper) → Appends asm.old asm.new (spec.TakeBuffer it position (home_of slot))
-    }
-    ensures settles { SettlesWithin asm.old asm.new 256 }
-{
-    asm.emit(Mov(R10, Mem(in_table(slot))));
-    asm.emit(Mov(R10, Mem(at(R10, SIZE))));
-    asm.emit(Imul(R10, Imm(-1)));
-    asm.emit(Alu(AluOp::Add, R10, Reg(Rsp)));
-    asm.emit(Alu(AluOp::And, R10, Imm(-8)));
-    lower_stack(asm, R10);
-    asm.emit(Store(Bits64, in_list(buffer_depth(position)), Rsp));
-}
-
-fn take_buffers(asm: &mut Assembler, buffers: &[i32])
-    requires small { length buffers.now ≤ MAX_SHARED_BUFFERS }
-    requires offsets { AreInTable buffers.now }
-    ensures appends {
-        (it : spec.Wrapper)
-        → Appends asm.old asm.new (spec.TakeBuffers it 0 (map home_of buffers.now))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (256 * MAX_SHARED_BUFFERS) }
-{
-    for position in 0..buffers.len() {
-        take_buffer(asm, position, buffers[position]);
-    }
-}
-
-/// Lowers `r11` to where the storage starts. A type with no layout takes no room.
-fn lower(asm: &mut Assembler, slot: i32)
-    requires { IsHome slot }
-    ensures appends { (it : spec.Wrapper) → Appends asm.old asm.new (spec.Lower it (home_of slot)) }
-    ensures settles { SettlesWithin asm.old asm.new 512 }
-{
-    let finished = asm.new_label();
-    let to_finished = finished.label();
-    asm.emit(Mov(Rax, Mem(at(Rbp, TABLE_OFFSET))));
-    asm.emit(Mov(Rax, Mem(in_table(slot))));
-    asm.emit(Mov(R10, Mem(at(Rax, INFO))));
-    jump_when(asm, R10, Condition::Equal, Imm(0), to_finished);
-    asm.emit(Alu(AluOp::Sub, R11, Mem(at(Rax, SIZE))));
-
-    // A shift takes its count in `rcx`, which may hold an argument.
-    asm.emit(Mov(R10, Reg(Rcx)));
-    asm.emit(Load(Rcx, Bits8, at(Rax, ALIGN_LOG)));
-    asm.emit(Shift(ShiftOp::Shr, R11));
-    asm.emit(Shift(ShiftOp::Shl, R11));
-    asm.emit(Mov(Rcx, Reg(R10)));
-
-    asm.emit(Alu(AluOp::Cmp, R11, Reg(R15)));
-    asm.refer(JumpIf(Condition::Less), Symbol::Runtime(Runtime::Overflow));
-    asm.bind(finished);
-}
-
-/// From the outermost storage inward.
-fn lower_all(asm: &mut Assembler, chain: &[i32])
-    requires { AreInTable chain.now }
-    ensures appends {
-        (it : spec.Wrapper) → Appends asm.old asm.new (spec.LowerAll it (map home_of chain.now))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (512 * length chain.now) }
-{
-    for index in (0..chain.len()).rev() {
-        lower(asm, chain[index]);
-    }
-}
-
-fn take_chain(asm: &mut Assembler, chain: &[i32])
-    requires { AreInTable chain.now }
-    ensures appends {
-        (it : spec.Wrapper) → Appends asm.old asm.new (spec.TakeChain it (map home_of chain.now))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (512 * (1 + length chain.now)) }
-{
-    asm.emit(Mov(R11, Mem(at(Rbp, STORAGE_OFFSET))));
-    lower_all(asm, chain);
-    asm.emit(Alu(AluOp::Cmp, R11, Reg(Rsp)));
-    asm.emit(Cmov(Condition::Below, Rsp, R11));
-}
-
-fn take_chains(asm: &mut Assembler, it: &Wrapper)
-    requires { HasOffsets it.now.buffers it.now.chains }
-    ensures appends {
-        Appends asm.old asm.new (spec.TakeChains (wrapper_of it.now) (homes_of it.now.chains))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (512 * weight (homes_of it.now.chains)) }
-{
-    for chain in &it.chains {
-        take_chain(asm, &chain.each);
-    }
-}
-
-fn take_storage(asm: &mut Assembler, it: &Wrapper)
-    requires small { IsSmall it.now }
-    requires offsets { HasOffsets it.now.buffers it.now.chains }
-    ensures appends {
-        let own = wrapper_of it.now in
-        Appends asm.old asm.new (When (spec.has_storage own) (spec.TakeStorage own))
-    }
-    ensures settles { SettlesWithin asm.old asm.new (2048 * MAX_SHARED_BUFFERS) }
-{
-    if it.chains.len() > 0 {
-        check_stack(asm);
-        asm.emit(Store(Bits64, at(Rbp, STORAGE_OFFSET), Rsp));
-        take_chains(asm, it);
-        asm.emit(Mov(R11, Mem(in_list(descriptor_depth(it) + 8))));
-    }
-}
-
-fn make_room(asm: &mut Assembler, words: u32)
-    requires { words < 256 }
-    ensures appends { Appends asm.old asm.new (spec.MakeRoom words) }
-    ensures settles { SettlesWithin asm.old asm.new 16 }
-{
-    if words > 0 {
-        asm.emit(Alu(AluOp::Sub, Rsp, Imm(8 * words as i32)));
-    }
-}
-
-fn forward_words(asm: &mut Assembler, it: &Wrapper)
-    requires { it.now.stack_words < 256 }
-    ensures appends {
-        Appends asm.old asm.new (ForEach it.now.stack_words (spec.Forward (wrapper_of it.now)))
-    }
-    ensures settles { SettlesWithin asm.old asm.new 8192 }
-{
-    for index in 0..it.stack_words {
-        asm.emit(Mov(Rax, Mem(over(Rbp, 16 + 8 * index))));
-        asm.emit(Store(Bits64, over(Rsp, 8 * index), Rax));
-    }
-}
-
-fn forward_all(asm: &mut Assembler, it: &Wrapper)
-    requires { IsSmall it.now }
-    ensures appends { Appends asm.old asm.new (spec.ForwardAll (wrapper_of it.now)) }
-    ensures settles { SettlesWithin asm.old asm.new 16384 }
-{
-    make_room(asm, it.stack_words);
-    asm.emit(Alu(AluOp::And, Rsp, Imm(-16)));
-    check_stack(asm);
-    forward_words(asm, it);
-}
-
-fn pad(asm: &mut Assembler, count: usize)
-    ensures appends { (it : spec.Wrapper) → Appends asm.old asm.new (spec.Padding it) }
-    ensures settles { SettlesWithin asm.old asm.new (16 * count) }
-{
-    for _index in 0..count {
-        asm.emit(Ret);
-    }
+    let Some(Statement::Unreachable) = body.next() else {
+        return false;
+    };
+    body.is_empty()
 }

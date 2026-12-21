@@ -1,13 +1,19 @@
--- expect: reject [InvalidSignature] X
+-- expect: reject [ExtBoundaryScope] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": a face of a constructor is one equation over the constructor's own dimensions (docs/kernel/signatures.md, R4).
+-- docs/kernel/sealed.md, "The symbol": a face of an extension type is built from its own dimensions alone, which keeps the type Kan
+-- (docs/kernel/extension-types.md §1). A symbol is refused there as a cofibration variable is.
 
-symbol υa
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-δa : Type 1
-δa = Type 0
+symbol υf
 
-data X : Type 0 where
-  pt : X
-  seg : (i : 𝕀) → X [Υ υa ↦ pt]
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
+
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+
+claim : Type 0
+claim = Ext (i. ℕ) [Υ υf ↦ zero]

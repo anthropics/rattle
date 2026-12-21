@@ -3,32 +3,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
 -- tried in its place.
--- As AnObjectMapMeetsItsFunctorFolded, with three fields that are numbers, each used twice, and depth 10. A rule
--- that opens `optObj` first stays linear here and is twelve times dearer.
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- `f`, the later, unfolds onto the alias `a`; the sides meet there and the argument is compared once. `a` uses its
+-- variable sixty times; a rule that opens it first compares the sixty occurrences, ten times the steps.
+data T : Type 0 where
+  leaf : T
+  node : T → T → T
+  w : T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T
 
-pub record Obj : Type 0 where
-  pub f0 : ℕ
-  pub f1 : ℕ
-  pub f2 : ℕ
+abbrev p : T → T
+p x = node x leaf
 
-abbrev lift : ℕ → ℕ → ℕ
-lift zero b = b
-lift (suc a) b = suc a
+abbrev q : T → T
+q x = let z : T = x in p z
 
-abbrev of : (ℕ) → (ℕ) → (ℕ) → Obj
-of f0 f1 f2 = record { f0 = f0; f1 = f1; f2 = f2 }
+abbrev a : T → T
+a x = w x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x
 
-abbrev optObj : Obj → Obj
-optObj X = of (lift X.f0 X.f0) (lift X.f1 X.f1) (lift X.f2 X.f2)
+abbrev f : T → T
+f x = let z : T = x in a z
 
-pub record Functor : Type 0 where
-  pub obj : Obj → Obj
-
-abbrev optF : Functor
-optF = record { obj = optObj }
-
-abbrev t : (P : Obj → Type 0) (A : Obj) → P (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj A)))))))))) → P (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj A))))))))))
-t P A p = p
+abbrev t : (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 : T) → Id T (node (a (p (p (p x0)))) (node (a (p (p (p x1)))) (node (a (p (p (p x2)))) (node (a (p (p (p x3)))) (node (a (p (p (p x4)))) (node (a (p (p (p x5)))) (node (a (p (p (p x6)))) (node (a (p (p (p x7)))) (node (a (p (p (p x8)))) (node (a (p (p (p x9)))) (node (a (p (p (p x10)))) (node (a (p (p (p x11)))) (node (a (p (p (p x12)))) (node (a (p (p (p x13)))) (node (a (p (p (p x14)))) (node (a (p (p (p x15)))) (node (a (p (p (p x16)))) (node (a (p (p (p x17)))) (node (a (p (p (p x18)))) (node (a (p (p (p x19)))) leaf)))))))))))))))))))) (node (f (q (q (q x0)))) (node (f (q (q (q x1)))) (node (f (q (q (q x2)))) (node (f (q (q (q x3)))) (node (f (q (q (q x4)))) (node (f (q (q (q x5)))) (node (f (q (q (q x6)))) (node (f (q (q (q x7)))) (node (f (q (q (q x8)))) (node (f (q (q (q x9)))) (node (f (q (q (q x10)))) (node (f (q (q (q x11)))) (node (f (q (q (q x12)))) (node (f (q (q (q x13)))) (node (f (q (q (q x14)))) (node (f (q (q (q x15)))) (node (f (q (q (q x16)))) (node (f (q (q (q x17)))) (node (f (q (q (q x18)))) (node (f (q (q (q x19)))) leaf))))))))))))))))))))
+t x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 = refl

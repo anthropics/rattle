@@ -1,34 +1,81 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The usual lemmas for a `default_tactic`.
+-- Facts about lists that callers of slices and vectors need.
 
-from Rattle.core.specs.Lemmas.Lists use at_pushed, at_replicate, before_pushed
-from Rattle.core.specs.Lemmas.Numbers.Integers.Bits use one_shifted
-from Rattle.core.specs.Lemmas.Text.Pattern use strips_shorten
-from Rattle.core.specs.Lemmas.Traits.Clone use
-    clone_of_repeated, equal_clones, equal_copies, exact_clones, exact_copies, length-clones
-from Rattle.core.specs.Lemmas.Traits.CmpLists use
-    list_cmp_itself, list_eq_itself, same_if_list_cmp, same_if_list_eq
-from RattleIntegers.Proofs.Integer use integers
-from RattleTypes.Model use unlisted_listed
-from native.Bits use
-    bit_and-le_left, bit_and-le_right, bit_or-lt-two-pow, bit_xor-lt-two-pow, two-pow-le-two-pow,
-    two-pow-lt-two-pow, two-pow-pos
-from native.List use Perm-length-eq, get_elem?-eq-get_or, get_or-eq_default, lengths
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use still_member
+from Rattle.core.specs.Sequences.Slice use HasAt
+from native.List use get_elem?, get_or, length, replicate, take, take_left
+from std.Bool use Bool, ◌&&◌
+from std.List use List, Memᴰ, Permᴰ, [], all, map, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub ruleset auto = (integers, lengths, unlisted_listed, bit_and-le_left, bit_and-le_right,
-    bit_or-lt-two-pow, bit_xor-lt-two-pow, equal_clones, equal_copies, length-clones)
+mod _ {A : Type 0} where
+  pub map_same : (f : A → A) (xs : List A) → ((x : A) → f x ≡ x) → map f xs ≡ xs
+  map_same _ [] _ = refl
+  map_same f (x ∷ xs) same = λ i. same x i ∷ map_same f xs same i
 
--- For code that requires `IsEquality` of a bound's `is_clone`. In `auto` they cost other generic code its proofs.
-pub ruleset with_exact_clones = (auto, exact_clones, exact_copies)
+  pub all-append : (front back : List A) (test : A → Bool)
+      → all (front ++ back) test ≡ (all front test && all back test)
+  unfolding all
+  all-append [] _ _ = refl
+  all-append (first ∷ rest) back test = grind only (all-append rest back test)
 
--- For a shift by a variable. These aren't in `auto`, since they also fit the target's alignments.
-pub ruleset with_powers = (auto, two-pow-pos, two-pow-le-two-pow, two-pow-lt-two-pow, one_shifted)
+  pub at_replicate : (count i : ℕ) (x : A) → i < count → get_elem? (replicate count x) i ≡ some x
+  unfolding replicate
+  at_replicate zero _ _ below = absurd (omega only below)
+  at_replicate (suc _) zero _ _ = refl
+  at_replicate (suc count) (suc i) x below = at_replicate count i x (omega only below)
 
--- For code that compares, sorts, fills or trims lists and text. In `auto` they cost other code its proofs.
-pub ruleset with_lists = (auto, Perm-length-eq, at_replicate, clone_of_repeated, list_eq_itself, list_cmp_itself,
-    same_if_list_eq, same_if_list_cmp, strips_shorten)
+  -- ---- A `pop` after a `push`. The position is any number, so that a tactic can match it.
 
--- For code that pops what it pushed, or whose spec reads a list by `get_or`.
-pub ruleset with_elements = (with_lists, at_pushed, before_pushed, get_elem?-eq-get_or, get_or-eq_default)
+  pub before_pushed : (list more : List A) (count : ℕ)
+      → count ≡ length list → take count (list ++ more) ≡ list
+  before_pushed list more _ is_all = ap (λ it. take it (list ++ more)) is_all ∙ take_left list more
+
+  at_end : (list : List A) (x : A) → get_elem? (list ++ [ x ]) (length list) ≡ some x
+  at_end [] _ = refl
+  at_end (_ ∷ rest) x = at_end rest x
+
+  pub at_pushed : (list : List A) (x : A) (i : ℕ)
+      → i ≡ length list → get_elem? (list ++ [ x ]) i ≡ some x
+  at_pushed list x _ is_last = ap (get_elem? (list ++ [ x ])) is_last ∙ at_end list x
+
+  -- ---- An array, spelled out as its elements
+
+  -- At a written number, this computes to a list of that many reads.
+  abbrev pub read_from : List A → (otherwise : A) (start count : ℕ) → List A
+  read_from _ _ _ zero = []
+  read_from list otherwise start (suc count) =
+      get_or list start otherwise ∷ read_from list otherwise (suc start) count
+
+  after_first : (first otherwise : A) (rest : List A) (start count : ℕ)
+      → read_from (first ∷ rest) otherwise (suc start) count ≡ read_from rest otherwise start count
+  after_first _ _ _ _ zero = refl
+  after_first first otherwise rest start (suc count) =
+      ap (λ it. get_or rest start otherwise ∷ it) (after_first first otherwise rest (suc start) count)
+
+  pub spelled_out : (list : List A) (otherwise : A) (count : ℕ)
+      → length list ≡ count → list ≡ read_from list otherwise 0 count
+  spelled_out [] _ zero _ = refl
+  spelled_out [] _ (suc _) long = absurd (omega only long)
+  spelled_out (_ ∷ _) _ zero long = absurd (omega only long)
+  spelled_out (first ∷ rest) otherwise (suc count) long =
+      ap (λ it. first ∷ it)
+        (spelled_out rest otherwise count (omega only long) ∙ sym (after_first first otherwise rest 0 count))
+
+  -- ---- Where a permutation puts an element
+
+  place_of : {x : A} {list : List A} → Memᴰ x list → (i : ℕ) × HasAt list i x
+  place_of (Memᴰ.head same) = (0, ap some (sym same))
+  place_of (Memᴰ.tail later) = let (i, at) = place_of later in (suc i, at)
+
+  member_at : (list : List A) (i : ℕ) (x : A) → HasAt list i x → Memᴰ x list
+  member_at [] _ _ found = absurd (grind only found)
+  member_at (_ ∷ _) zero _ found = Memᴰ.head (grind only found)
+  member_at (_ ∷ rest) (suc i) x found = Memᴰ.tail (member_at rest i x found)
+
+  pub moves_to : {old new : List A} → Permᴰ old new → (i : ℕ) (x : A) → HasAt old i x → (j : ℕ) × HasAt new j x
+  moves_to {old} moves i x found = place_of (still_member moves (member_at old i x found))

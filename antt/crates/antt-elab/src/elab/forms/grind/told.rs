@@ -1,517 +1,269 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `grind` finds, as data and in words.
+//! What `grw` finds, as data and in words.
 
 use super::*;
-use antt_elab::matter::any_tactic::Recurs;
 
 antt_elab::shaped! {
-/// What `grind`'s own code finds. `tactic`: `grind`, or `grind_qf`, which runs the same code on facts alone.
+/// What `grw`'s own code finds.
 pub enum Finding of a tactic {
-    /// It stopped at a limit of its own.
-    CountMet = "grind-count-met" in TacticRefused, BoundMet {
-        tactic: NamedItem,
-        count: Count,
-        /// the call's `steps n` or `fits n` has lowered the limit
-        lowered: bool,
-        /// with `Splits`: what was met is how deep a split stands in cases and binders, not how many were made
-        too_deep: bool,
-        /// values at which the goal fails by the facts that it had used
-        so_far: Option<Box<FailsAt>>,
-        not_taken: Box<NotTaken>,
-        /// with `Nesting`: a function in which it nests, if one is known
-        recurs: Option<Box<Recurs>>,
+    /// The kernel infers no type for an entry that is a term, and `grw` applies its entries.
+    EntryHasNoInferredType = "grw-entry-has-no-inferred-type" in TacticRefused, EntryUnusable { entry: Quoted },
+    /// An entry is a rule, a congruence, a transitivity or a reflexivity by the shape of its type, and this one's has none of those shapes.
+    EntryIsOfNoKind = "grw-entry-is-of-no-kind" in TacticRefused, EntryUnusable { entry: Quoted, why: NoKind },
+    /// Something that `grw` goes by is not determined yet. The elaborator's own refusal says what.
+    GoesByWhatIsNotDetermined = "grw-goes-by-what-is-not-determined" in RewriteUndetermined, NotDeterminedYet {
+        refusal: HeldMessage,
+        needs: Needs,
     },
-    /// The kernel has checked that the hypotheses hold, and the goal fails, at closed values for all the variables: these, among others.
-    GoalFails = "grind-goal-fails" in NoProofFound, NothingFound {
-        at: Box<FailsAt>,
-        /// variables that the text can't write, such as the result of a recursive call: only their types are known
-        unnamed: Vec<ShownTerm>,
+    /// No entry of the list is a rule.
+    ListHasNoRule = "grw-list-has-no-rule" in TacticRefused, CallIllFormed,
+    /// The mark `←` stands on an entry that is no rule.
+    MarkOnNoRule = "grw-mark-on-no-rule" in TacticRefused, EntryUnusable {
+        entry: Quoted,
+        /// what it is instead, by the shape of its type
+        is: NoRule,
     },
-    /// The goal is not determined yet. The elaborator's own refusal says which unknown is open.
-    GoalIsNotDetermined = "grind-goal-is-not-determined" in CannotInfer, NotDeterminedYet { tactic: NamedItem, refusal: HeldMessage },
-    /// The call does not have the theorems of the `nat` extension, from which the tactic builds its proofs.
-    NoKit = "grind-has-no-kit" in TacticRefused, CallIllFormed {
-        tactic: NamedItem,
-        /// the `use` line that brings them
-        add: Box<antt_elab::message::Import>,
-    },
-    /// The mark `←` stands on an entry.
-    MarkOnAnEntry = "grind-mark-on-an-entry" in TacticRefused, EntryUnusable { tactic: NamedItem, entry: Quoted },
-    /// The list of `grind_qf` names a lemma, which it takes at no term.
-    LemmaInTheList = "grind-qf-lemma-in-the-list" in TacticRefused, EntryUnusable { entry: Quoted },
-    /// The goal does not follow from the facts alone: it fails at these values, if nothing more is known of the terms that are named.
-    NotFromTheFacts = "grind-qf-not-from-the-facts" in NoProofFound, NothingFound {
-        /// terms that it read as unknowns
-        terms: Vec<ShownTerm>,
-        /// pairs of terms of a recursive type, of which only induction tells whether they are equal
-        equations: Vec<TermAt>,
-        at: Box<FailsAt>,
-    },
-    /// No proof was found, and something in sight is outside the fragment that `grind_qf` decides: the goal may hold.
-    BeyondTheFragment = "grind-qf-beyond-the-fragment" in TacticRefused, NothingFound {
-        /// statements that bind a variable or equate what is not plain data, and terms that hold code, have a dependent type or were too slow to read
-        parts: Vec<ShownTerm>,
-        /// how many more it met
-        more: usize,
-        /// values at which the goal fails by the other facts
-        at: Box<FailsAt>,
-    },
-    /// It found no proof. Any values that it shows may not respect what it did not look into: no counterexample.
-    NotLookedInto = "grind-not-looked-into" in NoProofFound, NothingFound {
-        /// terms whose meaning no listed lemma gives
-        terms: Vec<ShownTerm>,
-        /// pairs of terms of which it did not settle whether they are equal
-        equations: Vec<TermAt>,
-        /// a hypothesis speaks of all values of a variable, and was taken at some
-        a_general_fact: bool,
-        /// lemmas that the list names, of which it had taken no instance when it stopped
-        fit_nothing: Vec<Quoted>,
-        /// others that it names, of which it had applied no instance
-        never_applied: Vec<Quoted>,
-        not_taken: Box<NotTaken>,
-        at: Box<FailsAt>,
-    },
-    /// The kernel refuses the proof that was written: a step rewrites what a type beside it depends on, or takes a term at another type.
-    ProofIsIllTyped = "grind-proof-is-ill-typed" in RewriteMotiveIllTyped, KernelRefusedWhatWasBuilt { tactic: NamedItem, refusal: Box<KernelsRefusal> },
-    /// It met a form of which it can build no proof.
-    OutsideTheFragment = "grind-outside-the-fragment" in TacticRefused, NothingFound {
-        tactic: NamedItem,
-        met: Outside,
-        /// the call is `grind_qf`'s, or was made as one to its end
-        facts_alone: bool,
+    /// After the last rule no listed reflexivity proves what is left, and the call has no last argument.
+    NoReflexivityClosesWhatIsLeft = "grw-no-reflexivity-closes-what-is-left" in TacticRefused, NothingFound { left: ShownTerm },
+    /// No listed transitivity reads the goal's two sides. `listed`: the list's first transitivity, if it has one.
+    NoTransitivityFits = "grw-no-transitivity-fits" in TacticRefused, NothingFound { goal: ShownTerm, listed: Option<Box<Quoted>> },
+    /// A rule has no instance at any place of the goal that a listed congruence reaches. The error's place is the rule.
+    RuleRewritesNothing = "grw-rule-rewrites-nothing" in RewriteNoOccurrence, NothingFound {
+        goal: ShownTerm,
+        rule: Quoted,
+        /// the rule is marked `←`: an instance of its right side is looked for
+        back: bool,
+        /// an instance stands there that does not show all of the rule's arguments
+        an_instance_leaves_arguments_open: bool,
+        /// an instance stands where only a lemma that runs the other way would be sound
+        an_instance_runs_the_other_way: bool,
+        unfinished: Option<Box<Unfinished>>,
+        /// the first few places into which no listed congruence goes
+        stopped_at: Vec<ShownTerm>,
+        /// there are more such places than those
+        and_more_stopped: bool,
     },
 }
 }
 
 antt_elab::shaped! {
-/// Values at which the goal fails.
-pub struct FailsAt {
-    /// which found them
-    pub tactic: NamedItem,
-    /// the part of the goal that was to be proved; none where it is too long to show
-    pub part: Option<ShownTerm>,
-    pub values: Vec<TermAt>,
-    /// how many more terms have a value
-    pub more: usize,
-    /// that part, if the call cannot build it from its fields, and the values are not checked
-    pub shut: Option<Shut>,
+/// What an entry that is no rule is, by the shape of its type.
+pub enum NoRule {
+    /// it carries a relation from arguments to a whole
+    Congruence,
+    /// it ends in `R a c`, from `R a b` and `R b c`
+    Transitivity,
+    /// it ends in `R a a`
+    Reflexivity,
 }
 }
 
 antt_elab::shaped! {
-/// What had no instance in the first search.
-pub struct NotTaken {
-    /// the first few hypotheses, or fields of such, that it read as lemmas
-    pub hypotheses: Vec<Quoted>,
+/// Why an entry's type has the shape of no kind of entry.
+pub enum NoKind {
+    /// it ends in no relation applied to two sides
+    EndsInNoRelation,
+    /// both its sides are bare variables, and it is no transitivity
+    FitsEverything,
+    /// it carries a proof under an argument of its own
+    CarriesAProofUnderItsOwnArgument,
 }
 }
 
 antt_elab::shaped! {
-/// A term and the value that it is taken to have; or the two sides of an equation.
-pub struct TermAt {
-    pub term: ShownTerm,
-    pub value: ShownTerm,
+/// What `grw` needs determined, and for what.
+pub enum Needs {
+    /// what is left of the goal after the last rule, to close it by a reflexivity
+    WhatIsLeft,
+    /// a side of the goal, to walk it
+    ASideOfTheGoal,
+    /// the goal, to read its two sides by a listed transitivity
+    TheGoalsTwoSides,
 }
 }
 
 antt_elab::shaped! {
-/// A count of `grind`'s.
-pub enum Count {
-    /// the steps that the call may take
-    Steps { most: u64 },
-    /// case splits
-    Splits,
-    /// the cases of `-`, `min`, `max`, `%` and `≢` inside the arithmetic
-    Cases,
-    /// terms in sight
-    Terms,
-    /// instances of lemmas
-    Instances,
-    /// the ways in which one lemma's key fits the terms in sight
-    Ways,
-    /// how far from the text, or from the goal, a lemma is taken
-    Reach,
-    /// the times that a lemma's key is held against a term
-    Matches,
-    /// comparisons of terms that differ only in code that is not looked into, and attempts to prove premises as goals of their own
-    Comparisons,
-    /// the work of the solver for numbers
-    Arithmetic,
-    /// how deep a statement is taken apart
-    Depth,
-    /// the types that are read to see whether they are statements
-    Types,
-    /// the parts of one statement
-    Parts,
-    /// the pairs of parts that are gone through in two values that are to be equal
-    Pairs,
-    /// the terms split on in one case, past which no term of a recursive type is split on
-    Unrolled,
-    /// the arguments of a function that is read as a lemma
-    Arguments,
-    /// records and pairs opened
-    Records,
-    /// the size of a term that is written into the proof
-    Size,
-    /// the steps for computing the goal and the hypotheses at trial values
-    Check,
-    /// how deep a computation nests
-    Nesting,
+/// A congruence that fitted a place, and could not be used there.
+pub struct Unfinished {
+    pub congruence: Quoted,
+    /// its right side is the one that was tried, and it fitted: only the side that the wanted proof starts from is tried
+    pub back: bool,
+    pub place: ShownTerm,
+    pub fell_at: WhereItFell,
 }
 }
 
 antt_elab::shaped! {
-/// A form that is outside what `grind` builds proofs of.
-pub enum Outside {
-    /// a function of a dimension, of a cofibration or of a face's proof
-    GoalOverTheInterval,
-    /// a field of the goal that is a value, where no value that was tried proves the later fields
-    ValueToBeFound,
-    /// a data type with indices or path constructors
-    DataType,
-    /// an equation under a function or record type that binds a variable
-    UnderABinder,
-    /// a term whose type or parts it cannot work out
-    TypeNotTold,
-    /// a chain of equations that changes type more than once
-    TypeChangesTwice,
+/// Where the use of a congruence fell.
+pub enum WhereItFell {
+    /// the place does not show this argument of the congruence
+    ArgumentNotShown { argument: NamedItem },
+    /// what the place gives for this argument is not of the argument's type
+    ArgumentOfAnotherType { argument: NamedItem },
+    /// a part was rewritten, and this premise, which relates no part, was left
+    APremiseIsLeft { premise: ShownTerm },
+    /// not known
+    Elsewhere,
 }
 }
 
-impl Worded for FailsAt {
-    fn word(&self, to: &mut Wording) {
-        to.words("the goal fails");
-        if let Some(part) = &self.part {
-            let goes_on = if self.values.is_empty() { "`" } else { "`," };
-            to.words(", where it asks for `").term(part).words(goes_on);
-        }
-        for (i, TermAt { term, value }) in self.values.iter().enumerate() {
-            to.words(if i == 0 { " at `" } else { ", `" })
-                .term(term)
-                .words("` = `")
-                .term(value)
-                .words("`");
-        }
-        if self.more > 0 {
-            to.words(", and ")
-                .number(self.more as u64)
-                .words(" more terms");
-        }
-        if let Some(shut) = &self.shut {
-            to.clause(shut);
+impl NoKind {
+    pub(crate) fn words(&self) -> &'static str {
+        match self {
+            NoKind::EndsInNoRelation => {
+                "its type ends in no relation applied to two sides, as `R a b` is"
+            }
+            NoKind::FitsEverything => {
+                "both its sides are bare variables, so it would fit everything, and it is no transitivity `R a b → R b c → R a c`"
+            }
+            NoKind::CarriesAProofUnderItsOwnArgument => {
+                "it carries a proof under an argument of its own, as `R (G a) (G b)` does, and an argument applied or eliminated fits no place"
+            }
         }
     }
 }
 
-impl Count {
-    pub(crate) fn word<'w>(
-        &self,
-        to: &'w mut Wording,
-        (tactic, too_deep): (&NamedItem, bool),
-        recurs: Option<&Recurs>,
-    ) -> &'w mut Wording {
+impl Needs {
+    /// how the message ends
+    pub(crate) fn then(&self) -> &'static str {
         match self {
-            Count::Steps { most } => to
-                .number(*most)
-                .words(" steps (`steps n` at the end of a call of `")
-                .name(tactic)
-                .words("` sets it, up to 12800000)"),
-            Count::Splits if !too_deep => to.words("case splits"),
-            Count::Splits => {
-                to.words("depth for a case split (each case and each binder around it counts)")
+            Needs::WhatIsLeft => {
+                ". `grw L` closes it by a reflexivity only once it is fully determined: give a proof of it as a last argument, `grw L t`"
             }
-            Count::Cases => {
-                to.words("cases inside the arithmetic (`-`, `min`, `max`, `%` and `≢` make them)")
+            Needs::ASideOfTheGoal => {
+                ". `grw` walks a side of the goal only once that side is fully determined, and this rule rewrites nothing in the other"
             }
-            Count::Terms => to.words("terms"),
-            Count::Instances => to.words("instances of lemmas"),
-            Count::Ways => to.words("ways to fit one lemma to the terms in sight"),
-            Count::Reach => to.words("distance from the text at which lemmas are taken"),
-            Count::Matches => to.words("matches of lemmas against terms"),
-            Count::Comparisons => to.words("comparisons of terms and attempts to prove premises"),
-            Count::Arithmetic => to.words("work on numbers"),
-            Count::Depth => to.words("depth in a statement"),
-            Count::Types => to.words("types looked through for statements"),
-            Count::Parts => to.words("parts in one statement"),
-            Count::Pairs => to.words("parts compared in values that are to be equal"),
-            Count::Unrolled => to.words("splits in one case, past which no list or tree is split"),
-            Count::Arguments => to.words("arguments of a lemma"),
-            Count::Records => to.words("records and pairs opened"),
-            Count::Size => to.words("term size"),
-            Count::Check => {
-                to.words("steps for computing the goal and the hypotheses at trial values")
-            }
-            Count::Nesting => {
-                to.words("depth in what it computes");
-                if let Some(it) = recurs {
-                    to.words(", in `").name(&it.function).words("`");
-                }
-                to.words(" (no option changes that)")
+            Needs::TheGoalsTwoSides => {
+                ". `grw` reads the goal's two sides by a listed transitivity, and none fits the goal as far as it is determined"
             }
         }
+    }
+}
+
+pub(crate) fn side(back: bool) -> &'static str {
+    match back {
+        false => "left",
+        true => "right",
     }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
         match self {
-            Finding::CountMet {
-                tactic,
-                count,
-                lowered,
-                too_deep,
-                so_far,
-                not_taken: _,
-                recurs,
-            } => {
-                ticked(to, tactic).words(" stopped at its own limit of ");
-                count.word(to, (tactic, *too_deep), recurs.as_deref());
-                if *lowered {
-                    to.words(" (lowered by this call's `steps n` or `fits n`)");
-                }
-                to.words(", so the goal may hold");
-                if let Some(at) = so_far {
-                    to.words(". By the facts that it had used, ").clause(&**at);
-                }
-                to.advice().words(
-                    "prove a part of the goal as a lemma of its own, with fewer hypotheses in reach",
-                );
-                if let Some(it) = recurs {
-                    to.clause(&**it);
-                }
+            Finding::EntryHasNoInferredType { entry } => {
+                to.words("`grw` cannot use `").quoted(entry).words("` as it stands: the kernel infers no type for it (a constructor, a λ, a record value and the like are only checked), and `grw` applies its entries to what it finds. Declare a lemma for it, with a signature, and list that");
             }
-            Finding::GoalFails { at, unnamed } => {
-                ticked(to, &at.tactic).words(": the goal does not follow");
-                for (i, term) in unnamed.iter().enumerate() {
-                    to.words(match i {
-                        0 => " as it is posed here, where nothing but the type is known of `",
-                        _ => ", `",
-                    });
-                    to.term(term).words("`");
-                }
-                to.words(". The hypotheses hold, and ").clause(&**at);
-                to.advice().words(match at.values.is_empty() {
-                    true => "change the statement, or bring in a hypothesis that makes it hold",
-                    false => "change the statement, or bring in a hypothesis that rules out the values shown",
-                });
-            }
-            Finding::GoalIsNotDetermined { tactic, refusal } => {
-                ticked(to, tactic).words(": ").held(refusal);
-            }
-            Finding::NoKit { tactic, add } => {
-                omega::has_no_kit(ticked(to, tactic), add);
-            }
-            Finding::LemmaInTheList { entry } => {
-                to.words("`grind_qf` takes facts alone, and `")
+            Finding::EntryIsOfNoKind { entry, why } => {
+                to.words("`grw` cannot use `")
                     .quoted(entry)
-                    .words("` is a lemma with variables");
-                to.advice()
-                    .words("list it at its arguments, or call `grind`, which looks for them");
+                    .words("`: ")
+                    .words(why.words());
             }
-            Finding::NotFromTheFacts {
-                terms,
-                equations,
-                at,
-            } => {
-                to.words("`grind_qf` finds no proof");
-                if let (true, Some(part)) = (at.values.is_empty(), &at.part) {
-                    to.words(" of `").term(part).words("`");
-                }
-                to.words(" from the facts alone");
-                if !at.values.is_empty() {
-                    to.words(". As far as they tell, ").clause(&**at);
-                }
-                for (i, term) in terms.iter().enumerate() {
-                    to.words(if i == 0 {
-                        ". It knows nothing more about `"
-                    } else {
-                        ", `"
-                    })
-                    .term(term)
-                    .words("`");
-                }
-                for TermAt { term, value } in equations {
-                    to.words(". It does not settle whether `")
-                        .term(term)
-                        .words("` is `")
-                        .term(value)
-                        .words("`");
-                }
-                to.advice().words("list the fact that is missing, such as a lemma at its arguments; or call `grind`, which looks for one");
+            Finding::GoesByWhatIsNotDetermined { refusal, needs } => {
+                to.words("`grw`: ").held(refusal).words(needs.then());
             }
-            Finding::BeyondTheFragment { parts, more, at } => {
-                to.words("`grind_qf` finds no proof, but the goal may hold: it decides only first-order, simply typed facts and goals, and leaves a slow value far down in a list unread");
-                for (i, part) in parts.iter().enumerate() {
-                    to.words(if i == 0 { ". Outside that: `" } else { ", `" })
-                        .term(part)
-                        .words("`");
-                }
-                if *more > 0 {
-                    to.words(if parts.is_empty() {
-                        ". Parts outside that: "
-                    } else {
-                        ", and more: "
-                    })
-                    .number(*more as u64);
-                }
-                if !at.values.is_empty() {
-                    to.words(". By the other facts alone, ").clause(&**at);
-                }
-                to.advice().words(
-                    "list a hypothesis at its arguments, write the step by hand, or call `grind`",
-                );
+            Finding::ListHasNoRule => {
+                to.words("`grw` needs a rule in its list: a lemma that ends in `R a b` and is no congruence, transitivity or reflexivity");
             }
-            Finding::MarkOnAnEntry { tactic, entry } => {
-                ticked(to, tactic).words(" takes an equation either way round, so its list has no use for the mark in `")
+            Finding::MarkOnNoRule { entry, .. } => {
+                to.words("`grw`: `←` turns a rule round, and `")
                     .quoted(entry)
-                    .words("`");
-                to.advice().words("take the mark off");
-            }
-            Finding::NotLookedInto {
-                terms,
-                equations,
-                a_general_fact,
-                fit_nothing,
-                never_applied,
-                not_taken: _,
-                at,
-            } => {
-                let nothing = terms.is_empty() && equations.is_empty() && !a_general_fact;
-                let values = !at.values.is_empty();
-                to.words("`grind` found no proof");
-                if let (false, Some(part)) = (values, &at.part) {
-                    to.words(" of `").term(part).words("`");
-                }
-                to.words(match (nothing, values) {
-                    (true, true) => ", and could not check its values",
-                    (true, false) => "",
-                    (false, _) => ". It did not look into ",
-                });
-                for (i, term) in terms.iter().enumerate() {
-                    to.words(if i == 0 { "`" } else { ", `" })
-                        .term(term)
-                        .words("`");
-                }
-                for (i, TermAt { term, value }) in equations.iter().enumerate() {
-                    to.words(if i == 0 && terms.is_empty() {
-                        "whether `"
-                    } else {
-                        ", whether `"
-                    })
-                    .term(term)
-                    .words("` is `")
-                    .term(value)
-                    .words("`");
-                }
-                if *a_general_fact {
-                    to.words(if terms.is_empty() && equations.is_empty() {
-                        ""
-                    } else {
-                        ", nor "
-                    })
                     .words(
-                        "every instance of a hypothesis that holds for all values of a variable",
+                        "` is no rule: drop the `←`. It is used whichever way the walk needs it",
                     );
+            }
+            Finding::NoReflexivityClosesWhatIsLeft { left } => {
+                to.words("`grw`: after the last rule the goal is `")
+                    .term(left)
+                    .words("`, which no reflexivity of the list proves. Give a proof of it as a last argument, `grw L t`");
+            }
+            Finding::NoTransitivityFits { goal, listed } => {
+                to.words("`grw`: no transitivity of the list fits the goal `")
+                    .term(goal)
+                    .words("`. ");
+                if let Some(listed) = listed {
+                    to.words("If `").quoted(listed).words("` is meant, write the arguments that the goal does not show, such as the structure that its relation comes from. Otherwise list");
+                } else {
+                    to.words("List");
                 }
-                if values {
-                    to.words(", so these may not break the goal: ")
-                        .clause(&**at);
+                to.words(" a lemma of the form `R a b → R b c → R a c` for the goal's relation");
+            }
+            Finding::RuleRewritesNothing {
+                goal,
+                rule,
+                back,
+                an_instance_leaves_arguments_open,
+                an_instance_runs_the_other_way,
+                unfinished,
+                stopped_at,
+                and_more_stopped: _,
+            } => {
+                to.words("`grw`: this rule rewrites nothing in the goal `")
+                    .term(goal)
+                    .words("`. It looks for an instance of the ")
+                    .words(side(*back))
+                    .words(" side of `")
+                    .quoted(rule)
+                    .words("`, and only where a listed congruence reaches");
+                if *an_instance_leaves_arguments_open {
+                    to.words(". An instance stands there that does not show all of the rule's arguments: write them");
                 }
-                let unused = [
-                    (
-                        fit_nothing,
-                        ". Up to there it found no term at which to take `",
-                    ),
-                    (never_applied, ". Up to there it did not apply `"),
-                ];
-                for (lemmas, first) in unused {
-                    for (i, lemma) in lemmas.iter().enumerate() {
-                        to.words(if i == 0 { first } else { ", `" })
-                            .quoted(lemma)
-                            .words("`");
+                if *an_instance_runs_the_other_way {
+                    to.words(". An instance stands where only a lemma that runs the other way would be sound: `grw` uses no symmetry");
+                }
+                if let Some(unfinished) = unfinished {
+                    let Unfinished {
+                        congruence,
+                        back,
+                        place,
+                        fell_at,
+                    } = &**unfinished;
+                    to.words(". The ")
+                        .words(side(*back))
+                        .words(" side of `")
+                        .quoted(congruence)
+                        .words("` fits `")
+                        .term(place)
+                        .words("`, but ");
+                    match fell_at {
+                        WhereItFell::ArgumentNotShown { argument } => {
+                            to.words("does not show its argument `")
+                                .name(argument)
+                                .words("`, so `grw` did not look inside `")
+                                .term(place)
+                                .words("`: give that argument in the list");
+                        }
+                        WhereItFell::ArgumentOfAnotherType { argument } => {
+                            to.words("what that gives for its argument `")
+                                .name(argument)
+                                .words("` is not of the argument's type, so `grw` did not look inside `")
+                                .term(place)
+                                .words("`");
+                        }
+                        WhereItFell::APremiseIsLeft { premise } => {
+                            to.words("`grw` does not prove its premise `")
+                                .term(premise)
+                                .words("`: list that congruence applied to a proof of it, with `_` for each explicit argument before the proof");
+                        }
+                        WhereItFell::Elsewhere => {
+                            to.words("`grw` could not use it there, and did not look inside `")
+                                .term(place)
+                                .words("`");
+                        }
                     }
                 }
-                if !never_applied.is_empty() {
-                    to.words(": a premise was not proved, or the conclusion said nothing new");
+                if !stopped_at.is_empty() {
+                    to.words(". No listed congruence goes into ").list(
+                        stopped_at,
+                        ", ",
+                        |to, place| {
+                            to.words("`").term(place).words("`");
+                        },
+                    );
                 }
-                if let Some(lemma) = fit_nothing.first().or(never_applied.first()) {
-                    to.advice()
-                        .words("`")
-                        .quoted(lemma)
-                        .words("` was not used so far: list it with the arguments that you mean, or list another lemma; to apply it backward from the goal, try `search` with it");
-                    return;
-                }
-                to.advice().words(match (nothing, terms.is_empty() && equations.is_empty()) {
-                    (true, _) if !values => "list a lemma or a constructor that proves it, or write the proof by hand",
-                    (true, _) => "check the values shown by hand: change the goal if they break it, or list a lemma that rules them out",
-                    (false, true) => "list the instance that you need, `grind (h a)`",
-                    (false, false) if *a_general_fact => "list a lemma about the terms that it did not look into, or the instance that you need, `grind (h a)`",
-                    (false, false) => "list a lemma about the terms that it did not look into",
-                });
-            }
-            Finding::ProofIsIllTyped { tactic, refusal } => {
-                ticked(to, tactic).words(": the proof that it wrote is not well typed: ");
-                refusal.sentence(to);
-                to.words(". That says nothing against the goal: a step rewrites what a type beside it depends on, or takes a term at another type");
-                refusal.whose_and_then(to);
-                to.advice()
-                    .words("take a step yourself and call it on the rest: `rw e ")
-                    .name(tactic)
-                    .words("` with an equation in reach, or a clause for each case of a variable; or bind an equation that is not needed as `_`");
-            }
-            Finding::OutsideTheFragment {
-                tactic,
-                met,
-                facts_alone,
-            } => {
-                ticked(to, tactic)
-                    .words(" builds no proof here: it met ")
-                    .words(match met {
-                        Outside::GoalOverTheInterval => "a function of a dimension or of a face",
-                        Outside::ValueToBeFound => {
-                            "a field that is a value, and found no value for it at which it proves the later fields"
-                        }
-                        Outside::DataType => "a data type with indices or path constructors",
-                        Outside::UnderABinder => {
-                            "an equation under a function or record type that binds a variable"
-                        }
-                        Outside::TypeNotTold => "a term whose type or parts it cannot work out",
-                        Outside::TypeChangesTwice => {
-                            "a chain of equations that changes type more than once"
-                        }
-                    });
-                let Outside::ValueToBeFound = met else {
-                    (to.advice().words("write that step by hand, and call `"))
-                        .name(tactic)
-                        .words("` for what is left");
-                    return;
-                };
-                to.advice();
-                if !facts_alone {
-                    to.words("if a hypothesis is needed at a variable that the goal binds, try `grind_qf` with only facts in its list; otherwise ");
-                }
-                (to.words("write each value, and call `").name(tactic))
-                    .words("` for each other field: `(v, ")
-                    .name(tactic)
-                    .words(" L, ")
-                    .name(tactic)
-                    .words(" L)` for a value and two fields after it");
             }
         }
     }
-}
-
-pub(crate) fn ticked<'w>(to: &'w mut Wording, tactic: &NamedItem) -> &'w mut Wording {
-    to.words("`").name(tactic).words("`")
-}
-
-/// Whether `refusal` is `grind`'s, and has [`FailsAt::shut`].
-pub(crate) fn tells_of_a_private_field(refusal: &HeldMessage) -> bool {
-    let by = refusal.message().matter().and_then(|it| it.by_a_tactic());
-    matches!(
-        by.and_then(|it| it.as_a::<Finding>()),
-        Some(Finding::NotLookedInto { at, .. } | Finding::CountMet { so_far: Some(at), .. }) if at.shut.is_some()
-    )
 }

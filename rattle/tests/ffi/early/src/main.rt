@@ -1,11 +1,18 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A program starts with its `main`, so a call from one of C's constructors panics.
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//tests:defs.bzl", "OVERFLOWED", "program_test")
 
-#[unsafe(no_mangle)]
-pub extern "C" fn too_soon() {}
+cc_library(
+    name = "callers",
+    srcs = ["callers.c"],
+)
 
-fn main() -> u8 {
-    0
-}
+program_test(
+    name = "endless",
+    cc_deps = [":callers"],
+    interpret = False,
+    proved = False,
+    status = OVERFLOWED,
+)

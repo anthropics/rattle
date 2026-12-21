@@ -1,191 +1,161 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Operands as values, writes to locals, and a call's words.
+-- What the code for a place computes.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.layout.specs.Internal.Functions use answers_of
+pub mod Accesses
+pub mod Tags
+pub mod Leaves
+pub mod Relaying
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
+from Rattle.layout.specs.Shape use at_field, offsets_in
+from Rattle.layout.specs.Soundness use AreSound
+from Rattle.layout.specs.Types.Layouts use Layouts
 from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, address
-from Rattle.mid.types use Addr, Operand as Word
-from Rattle.mir.specs.Meaning use operand_of, ty_of
-from Rattle.mir.types use rvalue-Operand as Operand, ty-Ty as Ty
-from Rattle.o3_interface.specs.Boundary use IsAtEntry
-from Rattle.o3_interface.specs.Lowered use MirState
-use Rattle.o3_tracking.specs.Activation
-from Rattle.o3_tracking.specs.Activation use Public
-from Rattle.o3_tracking.specs.Admitting use Admits
-from Rattle.o3_tracking.specs.Homes use IsImage, unread
-from Rattle.o3_tracking.specs.Known use
-    IsPlaced, IsSettled, Known, Opens, Run, Scope, Shows, this, types, with_value
-from Rattle.o3_tracking.specs.Shared.Loans use AreOfOthers
-from Rattle.o3_tracking.specs.Statements use Computes
-from Rattle.to_mid.specs.Internal.Control.Hiding use CanHide
-from Rattle.to_mid.specs.Internal.Moves use Assigns, IsMadeOf, Joins, ReadsLong, StoresApart
-from Rattle.to_mid.specs.Internal.Statements use
-    Achieves, IsReady, loans_in, operand_type, owned_in, scope_of, setting, shape_size, types_of
-from Rattle.to_mid.specs.Internal.Temporaries use World
-from Rattle.to_mid.specs.Internal.Words.Kinds use is_number_kind
-from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, operator-long-Long as Long,
-    value-Source as Source, value-Value as Value
-from Rattle.wide_run.specs.Run use Bytes
-from RattleDenotation.Context use has_type, type_layout
-from RattleFunction.Agreement use IsWellFormed
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Bytes use range
-from RattleLanguage.Layout use Layout
-use RattleLanguage.Syntax
-use RattleLanguage.Value as Values
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Meaning use Regs, operand
+from Rattle.mid.types use Addr, Base, BinOp, Inst, Operand as Word, Reg-Type as Reg
+from Rattle.mir.specs.Meaning use place_of
+from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
+from Rattle.mir.types use rvalue-Projection as Projection
+from Rattle.o3_tracking.specs.Places use Found, IsAddressOf, IsWholeWord, Locates
+from Rattle.to_mid.specs.Internal.Slots use IsCovered, IsWordFor, word_for
+from Rattle.to_mid.specs.Internal.Temporaries use Computes, address_in, count, is_earlier_address
+from Rattle.to_mid.specs.Internal.Values use bits_of, is_compound
+use Rattle.to_mid.specs.Internal.Words
+from Rattle.to_mid.types use builder-Builder as Builder, place-address-Movement as Movement
+from RattleDenotation.Context use Context
+from RattleDenotation.Expressions use Locals, read
+from RattleLanguage.Options use is_some
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value
+from RattleLemmas.Widths use bytes as Widths-bytes
+from native.Bool use eqb, leb
+from std.Bool use Bool, false, true, ◌||◌
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none, none as None, some, some as Some
+from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-mod _ (old new : Lowering) where
-  -- A scalar other than `()`.
-  abbrev pub is_number : Ty → Bool
-  is_number ty = elim ((answers_of old.layouts.now).shape ty) [
-    | Some shape ↦ is_number_kind ((answers_of old.layouts.now).kind shape)
-    | None ↦ false
+abbrev pub IsWord : Value → Type 0
+IsWord value = IsCovered value × ((is_compound value ≡ false) × ¬ (value ≡ Value.unit))
+
+-- If the operand's local holds a word, its own register has the bits.
+abbrev pub HoldsWord : Locals → Regs → Mir.Operand → Type 0
+HoldsWord locals regs (Mir.copy local) =
+    (value : Value) → locals local ≡ some value → IsWord value → regs local ≡ bits_of value
+HoldsWord _ _ (Mir.constant _ _) = Unit
+
+abbrev pub is_based : Addr → Bool
+is_based address = elim address.base [ Base.Area ↦ false | Base.Reg _ ↦ true ]
+
+abbrev pub Addresses : (old new : Builder) → Addr → (value : Regs → ℕ) → Type 0
+Addresses old new address value =
+    (is_based address ≡ true)
+    × Computes old new (λ _. true) λ regs. address_in regs address ≡ value regs % 2 ^ 64
+
+abbrev pub distance : Regs → Movement → ℕ
+distance _ (Movement.Bytes bytes) = bytes
+distance regs (Movement.Steps steps stride) =
+    Words.binary BinOp.Mul Size.S64 (operand regs steps) stride
+
+abbrev pub size_for : prelude-Option Width → ℕ
+size_for (Some w) = Widths-bytes (width w)
+size_for None = 0
+
+-- One access reaches this many bytes, or none is needed.
+abbrev pub is_access_size : ℕ → Bool
+is_access_size size = leb size 2 || eqb size 4 || eqb size 8
+
+abbrev pub loading : Reg → prelude-Option Width → Addr → Inst
+loading to (Some w) address = Inst.Load w to address
+loading to None _ = Inst.Move to (Word.Imm 0)
+
+abbrev pub pausing : (is_needed : Bool) → List Inst
+pausing true = [ Inst.Nop ]
+pausing false = []
+
+mod _ (context : Context) (locals : Locals) (regs : Regs) where
+  abbrev pub HasWord : Mir.Operand → Type 0
+  HasWord source =
+      (word : Word) (value : Value)
+      → IsWordFor source word
+      → read context locals source ≡ some value
+      → IsWholeWord (operand regs word) value
+
+  -- Each operand of the place is in its word.
+  abbrev pub HasWords : Mir.Place → Type 0
+  HasWords (Mir.deref source _) = HasWord source
+  HasWords (Mir.field_of place _ _) = HasWords place
+  HasWords (Mir.element_of place source) = HasWords place × HasWord source
+  HasWords (Mir.further place source) = HasWords place × HasWord source
+  HasWords (Mir.unaligned place) = HasWords place
+
+mod _ (layouts : Layouts) where
+  abbrev pub HasFields : prelude-Option ShapeId → Shape → Type 0
+  HasFields (Some shape) own = Some own ≡ (answers_of layouts).get shape
+  HasFields None _ = ⊥
+
+  abbrev pub offset_of : ShapeId → (variant index : ℕ) → Option ℕ
+  offset_of shape variant index = elim ((answers_of layouts).get shape) [
+    | Some own ↦ at_field (offsets_in own.parts) variant index
+    | None ↦ none
   ]
 
-  abbrev pub HasSize : Ty → Value → Type 0
-  HasSize ty result =
-      (shape : ShapeId) × ((answers_of old.layouts.now).shape ty ≡ Some shape)
-      × (result.size ≡ min (shape_size old.layouts.now (Some shape)) (2 ^ 31))
+  abbrev pub tag_size : ShapeId → ℕ
+  tag_size shape = elim ((answers_of layouts).get shape) [ Some own ↦ own.tag.size | None ↦ 0 ]
 
-  -- A constant that isn't a scalar is uninitialized.
-  abbrev pub Denotes : Operand → Value → Type 0
-  Denotes (Operand.Copy local) result = (new ≡ old) × (get_elem? old.homes local ≡ some result)
-  Denotes (Operand.Constant ty bits) result =
-      (new ≡ old)
-      × ((result.start ≡ 0) × (bits < 2 ^ 64))
-      × HasSize ty result
-      × (result.source ≡ cond (is_number ty) (Source.Bits bits)
-            (Source.Pieces (record { first = 0; len = 0 })))
-  Denotes (Operand.WideConstant ty bits) result =
-      ((setting new ≡ setting old) × (bits < 2 ^ 128))
-      × HasSize ty result
-      × Joins old.out new.out [ Word.Imm (bits % 2 ^ 64), Word.Imm (bits / 2 ^ 64) ] result.size
-          result
+  abbrev pub HasOffsets : ShapeId → (variant count : ℕ) → Type 0
+  HasOffsets shape variant count =
+      (index : ℕ) → index < count → is_some (offset_of shape variant index) ≡ true
 
-  abbrev pub Sets : (local : ℕ) → Value → Type 0
-  Sets local value =
-      (home : Value) × (get_elem? old.homes local ≡ some home)
-      × (setting new ≡ setting old)
-      × Assigns old.out new.out home [ (0, value) ]
+  abbrev pub Projects :
+      prelude-Option ShapeId → Projection → Movement → (inner : prelude-Option ShapeId) → Type 0
+  Projects ty Projection.Unaligned movement inner = (movement ≡ Movement.Bytes 0) × (inner ≡ ty)
+  Projects None _ _ _ = ⊥
+  Projects (Some shape) (Projection.Field variant index) movement inner =
+      let offset = Words.or_zero (offset_of shape variant index) in
+      (movement ≡ Movement.Bytes offset)
+      × (inner ≡ (answers_of layouts).field shape variant index)
+      × (offset_of shape variant index ≡ some offset)
+  Projects (Some shape) (Projection.Element index) movement inner =
+      (movement ≡ Movement.Steps (word_for index) (Words.or_zero (offset_of shape 0 1)))
+      × (inner ≡ (answers_of layouts).element shape)
+  Projects (Some shape) (Projection.Further steps) movement inner =
+      (movement ≡ Movement.Steps (word_for steps) ((answers_of layouts).layout shape).size)
+      × (inner ≡ Some shape)
 
-  abbrev pub SetsFrom : (local : ℕ) → Addr → Type 0
-  SetsFrom local start =
-      (home : Value) × (get_elem? old.homes local ≡ some home)
-      × Sets local (record { source = Source.Memory start; start = 0; size = home.size })
+  abbrev pub Describes : Context → prelude-Option ShapeId → Concrete → Type 0
+  Describes context (Some shape) ty = StandsFor layouts context.declarations shape ty
+  Describes _ None _ = Unit
 
--- What `Denotes` says of the registers at the end of the code.
-abbrev pub IsDenoted : Lowering → Operand → Value → World → Regs → Type 0
-IsDenoted pass (Operand.WideConstant ty bits) result world regs =
-    ((result.start ≡ 0) × (bits < 2 ^ 128))
-    × HasSize pass pass ty result
-    × IsMadeOf world regs result [ Word.Imm (bits % 2 ^ 64), Word.Imm (bits / 2 ^ 64) ]
-IsDenoted pass source result _ _ = Denotes pass pass source result
+  abbrev pub Trusts : Context → Type 0
+  Trusts context =
+      (context.declarations.target ≡ x86_64)
+      × AreSound (answers_of layouts) context.declarations context.environment
+          (StandsFor layouts context.declarations)
 
-abbrev pub HasShape : Lowering → Operand → ShapeId → Type 0
-HasShape pass source shape =
-    (ty : Ty) × (ty_of ty ≡ operand_type (types_of pass) (operand_of source))
-    × ((answers_of pass.layouts.now).shape ty ≡ Some shape)
+  -- If MIR finds the place, it has this address, and a type of this shape.
+  pub record IsFoundAt (place : Mir.Place) (address : ℕ) (shape : prelude-Option ShapeId)
+      (regs : Regs) : Type 0 where
+    pub out : (context : Context) (locals : Locals) (found : Found)
+        → Trusts context
+        → HasWords context locals regs place
+        → Locates context locals place found
+        → IsAddressOf address found.0 × Describes context shape found.1
 
--- The code gives the local MIR's pointer to this address.
-abbrev pub PointsTo : Run → Scope → (pointer start : ℕ) (from to : Code) → Type 0
-PointsTo it scope pointer start from to =
-    (known : Known) (now : MirState) (given : Values.Pointer) (own : Syntax.Ty) (any_bytes : Bytes)
-    → given.address ≡ start
-    → (start < 2 ^ 63 → Public (this it) now given.provenance)
-    → IsSettled it scope known now
-    → IsWellFormed (Activation.setting it.call) now.memory any_bytes
-    → (get_elem? (types it) pointer ≡ some own)
-      × (has_type it.context (Values.ptr given) own ≡ true)
-    → (image : Mir.Bytes) × IsImage it.context.declarations (Values.ptr given) image
-      × Computes it now from to (Shows it known now)
-          (Shows it (with_value known pointer (Values.ptr given) image) now)
-
-abbrev pub two_words : Value
-two_words = record { source = Source.Bits 0; start = 0; size = 16 }
-
-abbrev pub IsWideNumber : Lowering → Operand → Long → Type 0
-IsWideNumber pass (Operand.WideConstant ty bits) result =
-    (bits < 2 ^ 128)
-    × HasSize pass pass ty two_words
-    × (result ≡ record { low = Word.Imm (bits % 2 ^ 64); high = Word.Imm (bits / 2 ^ 64) })
-IsWideNumber _ _ _ = ⊥
-
-mod _ (old new : Lowering) where
-  -- A number of two words is read with no value and no code.
-  abbrev pub ReadsThrough : (middle : Lowering) → Option Value → Operand → Long → Type 0
-  ReadsThrough middle (Some value) source result =
-      Denotes old middle source value
-      × (setting new ≡ setting middle)
-      × ReadsLong middle.out new.out value result
-  ReadsThrough _ None source result = (new ≡ old) × IsWideNumber old source result
-
-  abbrev pub ReadsOperand : Operand → Long → Type 0
-  ReadsOperand source result =
-      (middle : Lowering) × (value : Option Value) × ReadsThrough middle value source result
-
-  abbrev pub SetsWords : (local : ℕ) → List Word → Type 0
-  SetsWords local words =
-      (home : Value) × (middle : Builder) × (value : Value) × (get_elem? old.homes local
-        ≡ some home)
-      × Joins old.out middle words home.size value
-      × Sets (record old { out = middle }) new local value
-
-  abbrev pub StoresOperand : Addr → Operand → Type 0
-  StoresOperand to source =
-      (middle : Lowering) × (value : Value) × Denotes old middle source value
-      × (setting new ≡ setting middle)
-      × StoresApart middle.out new.out to value
-
-  abbrev pub Copies : (local : ℕ) → Operand → Type 0
-  Copies local source =
-      (middle : Lowering) × (value : Value) × Denotes old middle source value
-      × Sets middle new local value
-
-  -- The premises of `storage_rule`.
-  abbrev pub GivesStorage :
-      (in_shadow : Bool) (pointer : ℕ) → Syntax.Ty → Run → (from to : Code) → Type 1
-  GivesStorage in_shadow pointer ty it from to =
-      let outer = scope_of old in
-      let inner = record (scope_of new) {
-        owned = λ local. cond (eqb pointer local) (some ty) (outer.owned local);
-      } in
-      IsAtEntry it.call.frame × IsPlaced it × (it.plan.cedes pointer ≡ none)
-      → Unit {1}
-        × (layout : Layout) × (start : ℕ) × (type_layout it.context ty ≡ some layout)
-        × (in_shadow ≡ true → 2 ^ 63 ≤ start)
-        × (start % layout.align ≡ 0)
-        × ((known : Known) (now : MirState) (any_bytes : Bytes)
-            → IsSettled it outer known now
-            → IsWellFormed (Activation.setting it.call) now.memory any_bytes
-            → Opens it outer inner pointer ty (range start layout.size))
-        × PointsTo it (scope_of new) pointer start from to
-
-  abbrev pub HidesStorage : (pointer : ℕ) → Syntax.Ty → Type 1
-  HidesStorage pointer ty =
-      CanHide old.layouts.now ty
-      → IsReady old
-      → owned_in old.owned pointer ≡ none
-      → (setting new ≡ setting old)
-        × Achieves old new λ it _ from to.
-          (it.plan.home pointer ≡ unread) × AreOfOthers (loans_in old) pointer
-          → GivesStorage true pointer ty it from to
-
-  abbrev pub Allocates : (pointer : ℕ) → Syntax.Ty → Type 1
-  Allocates pointer ty =
-      IsReady old
-      → owned_in old.owned pointer ≡ none
-      → (setting new ≡ setting old)
-        × Achieves old new λ it _ from to.
-          Admits it (Syntax.with_storage pointer ty Syntax.skip)
-          → GivesStorage false pointer ty it from to
+abbrev pub HasLocated : (old new : Builder)
+    → Layouts
+    → (root : ShapeId) → Place
+    → Addr
+    → prelude-Option ShapeId
+    → Type 0
+HasLocated old new layouts root place address shape =
+    (answers_of layouts).shape place.ty ≡ Some root
+    → ((is_based address ≡ true) × (is_earlier_address (count new) address ≡ true))
+      × Computes old new (λ _. true)
+          λ regs. IsFoundAt layouts (place_of place) (address_in regs address) shape regs

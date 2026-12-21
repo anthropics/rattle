@@ -1,476 +1,470 @@
-//===-- Memmove implementation for x86_64 -----------------------*- C++ -*-===//
-//
-// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-// See https://llvm.org/LICENSE.txt for license information.
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//===----------------------------------------------------------------------===//
-// Modified by Anthropic, 2026-12-14
+-- ===-- Memset implementation for x86_64 ------------------------*- C++ -*-===//
+--
+-- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+-- See https://llvm.org/LICENSE.txt for license information.
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--
+-- ===----------------------------------------------------------------------===//
+-- Modified by Anthropic, 2026-12-14
 
-//! A copy whose length is in a register, and whose ranges may meet. It loads a piece at each end,
-//! and stores both last. Where they leave a gap, one loop moves the rest in between.
+-- The ways of a spelled fill by its length.
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.expand_theory.specs.Expanded use Flows, steps, there
+from Rattle.expand_theory.specs.Lemmas.Bulk.Covered use bare
+from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Pieces use Lies-at, Lies-past, put_pairs, put_word
+from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use
+    Both, Early, Ending, Fill, Filled, Fills, Holding, Room, Spread, pairs, stored
+from Rattle.expand_theory.specs.Lemmas.Bulk.Wide use
+    at_reg, jumps, past, sets, small_size, wide, words
+from Rattle.expand_theory.specs.Lemmas.Bulk.Widening use
+    Closing-End, Closing-Into, Closing-Lines, Closing-so, Closing-with, Labeled, forked
+from Rattle.expand_theory.specs.Lemmas.Copies.Long use leaves
+from Rattle.expand_theory.specs.Lemmas.Moves.Ends use onward
+from Rattle.expand_theory.specs.Lemmas.Moves.Stated use Stands, Under
+from Rattle.expand_theory.specs.Running use Closing, Into, Lines
+from Rattle.ids.types use Label
+from Rattle.lower_build.specs.Emits use Whole
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Graph use Code, Graph, Line, branch, jump, plain
+from Rattle.mid.specs.Grown use closed, opened
+from Rattle.mid.specs.Meaning use Regs, State, effect, operand, set, state, test
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond, Func, Inst, Operand, Reg-Type as Reg, Term
+from Rattle.wide_run.specs.Run use Mem
+from RattleIntegers.Integer use pos
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Memory use update_other, update_same
+from RattleLemmas.Proofs.Tests use
+    Passes-leb, Passes-ltb, false_unless_Passes, le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
+from RattleLemmas.Widths use bytes
+from native.Bits use bit_and-le_right
+from native.Bool use leb, ltb
+from native.Decide use dec_lt
+from native.List use get_elem?
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-ghost { from Rattle.expand.specs.View use Walks as Fair, ends_of, move_of };
-ghost {
-  from Rattle.expand_theory.specs.Lemmas.Moves.Stated use
-    Between, Holding, Moves, MovesBy, Putting, Starting
-};
-ghost { from Rattle.expand_theory.specs.Running use Begun, Closing, Expands, Into };
-ghost { from Rattle.machine.types use Size };
-ghost { from Rattle.mid.specs.Graph use plain };
-ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS, REGS };
-ghost { from Rattle.mid.types use BinOp, Inst, Operand, Work };
+pub Early-more : (x : Operand) (n n' : ℕ) → n ≤ n' → Early x n → Early x n'
+Early-more (Operand.Reg r) n n' more h = omega
+Early-more (Operand.Imm k) n n' more h = tt
 
-use crate::bulk::{at, past};
-use crate::emit::{bin, bin_to, branch, test};
-use crate::parted::{load_pieces, store_pieces};
-use ids::{Class, Label};
-use machine::Size;
-use mid::{BinOp, Cond, Func, Inst, Lengths, Operand, Reg, Term, Test, Work};
-use mid_func::build;
-use mid_func::operand::{imm, reg};
-use support::word;
+pub Early-kept :
+    (x : Operand) (n : ℕ) (ρ ρ' : Regs) → Early x n → Under n ρ ρ' → operand ρ' x ≡ operand ρ x
+Early-kept (Operand.Reg r) n ρ ρ' h kept = kept _ h
+Early-kept (Operand.Imm k) n ρ ρ' h kept = refl
 
-/// The bytes that a vector register holds.
-pub const VECTOR: u32 = 16;
+Holding-more :
+    (p : Option Both) (n n' : ℕ) (ρ : Regs) (b : ℕ) → n ≤ n' → Holding p n ρ b → Holding p n' ρ b
+Holding-more none n n' ρ b more h = tt
+Holding-more (some p) n n' ρ b more (low, high, x, y) = (omega, omega, x, y)
 
-/// The pieces of a copy have at least this many bytes, where it is that long.
-pub const NARROWEST: u32 = 4;
+-- fewer lengths, and fewer registers that stay
+pub Fills-less :
+    (v : Fill) (p : Option Both) (n n' least least' most most' next : ℕ) (G : Graph) (c : Code)
+    → n ≤ n'
+    → least' ≤ least
+    → most ≤ most'
+    → Fills v p n' least' most' next G c
+    → Fills v p n least most next G c
+Fills-less v p n n' least least' most most' next G c more low high h (n₁, n₂, n₃) c' at area ρ m b
+      enough few room spread held =
+    onward G _ c' n' ρ area _ _ m
+      (h (omega, Early-more v.word n n' more n₂, omega) c' at area ρ m b omega omega room spread
+        (Holding-more p n n' ρ b more held))
+      λ ρ' m' kept done. there (refl, refl, refl, λ r l. kept r omega, done)
 
-/// Where the bytes go, where they come from, and how many they are.
-#[derive(Clone, Copy)]
-pub struct Move {
-    pub to: Reg,
-    pub from: Reg,
-    pub len: Reg,
-}
+pub narrowed :
+    (o o' : Func) (h : ℕ) (v : Fill) (p : Option Both) (n least least' most most' next : ℕ)
+    → least' ≤ least
+    → most ≤ most'
+    → Closing o o' h (Fills v p n least' most' next)
+    → Closing o o' h (Fills v p n least most next)
+narrowed o o' h v p n least least' most most' next low high a =
+    Closing-so o o' h _ _ a
+      λ u G c x. Fills-less v p n n least least' most most' next G c omega low high x
 
-/// The registers from `head` on hold the first bytes, and those from `tail` on the bytes from
-/// `last` to the end.
-#[derive(Clone, Copy)]
-struct Ends {
-    last: Reg,
-    head: Reg,
-    tail: Reg,
-}
+-- no range that may be written is longer
+pub unbounded : (o o' : Func) (h : ℕ) (v : Fill) (p : Option Both) (n least least' most next : ℕ)
+    → least' ≤ least
+    → Closing o o' h (Fills v p n least' (2 ^ 64) next)
+    → Closing o o' h (Fills v p n least most next)
+unbounded o o' h v p n least least' most next low a =
+    Closing-so o o' h _ _ a λ u G c x named c' at area ρ m b enough few room.
+      let target = room.target in x named c' at area ρ m b omega omega room
 
-/// How the loop goes. A turn moves `piece` bytes, up or down as `work` says or a test finds. Going
-/// up, the pieces start at a multiple of `up` in the destination, and going down at a multiple of
-/// `down`. The copy moves `most` bytes at most.
-#[derive(Clone, Copy)]
-struct Gait {
-    piece: u32,
-    up: u64,
-    down: u64,
-    work: Work,
-    most: u64,
-}
+-- a test of the length against k
+pub parted :
+    (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ : Func) (h : ℕ) (v : Fill) (p : Option Both) (few more : Label)
+    (least k most next : ℕ)
+    → k < 2 ^ 64
+    → Labeled o o₁ more
+    → Labeled o₁ o₂ few
+    → (Whole o₃ → o₃ ≡ closed o₂ h (Term.Branch (words Cond.Ule v.len (Operand.Imm k)) few more))
+    → o₄ ≡ opened o₃ few.id
+    → Closing o₄ o₅ few.id (Fills v p o₄.nregs least k next)
+    → o₆ ≡ opened o₅ more.id
+    → Closing o₆ o₇ more.id (Fills v p o₆.nregs (k + 1) most next)
+    → Closing o o₇ h (Fills v p o.nregs least most next)
+unfolding compare
+parted o o₁ o₂ o₃ o₄ o₅ o₆ o₇ h v p few more least k most next word at_more at_few ended started x
+      started' y =
+    Closing-so o o₇ h _ _
+      (forked h o o₁ o₂ o₃ o₄ o₅ o₆ o₇ few more _ _ _ at_more at_few ended started x started' y)
+      λ u G c (a₁, a₂, is, (c₁, at₁, x₁), (c₂, at₂, x₂)) named c' at area ρ m b enough little room
+          spread held.
+        let len = ρ v.len.id in
+        let target = room.target in
+        let t = words Cond.Ule v.len (Operand.Imm k) in
+        let told : test ρ t ≡ leb (len % 2 ^ 64) (k % 2 ^ 64) = refl in
+        rw is (elim (dec_lt k len) [
+          | yes over ↦
+              steps _ m
+                (leaves G t few.id more.id ρ area m more.id c₂
+                  (rw (told,
+                      false_unless_Passes (leb (len % 2 ^ 64) (k % 2 ^ 64))
+                        λ z. let le = le_of_Passes-leb _ _ z in omega)
+                    refl)
+                  at₂)
+                λ z.
+                  Fills-less v p o.nregs o₆.nregs (k + 1) (k + 1) most most next G c₂ a₂ omega omega
+                    x₂ named c' at area ρ m b omega little room spread held
+          | no under ↦
+              steps _ m
+                (leaves G t few.id more.id ρ area m few.id c₁
+                  (rw
+                    (told, true_of_Passes (leb (len % 2 ^ 64) (k % 2 ^ 64)) (Passes-leb _ _ omega))
+                    refl)
+                  at₁)
+                λ z.
+                  Fills-less v p o.nregs o₄.nregs least least k k next G c₁ a₁ omega omega x₁ named
+                    c' at area ρ m b enough omega room spread held
+        ])
 
-/// A turn moves 64 bytes, and going up starts at a multiple of the widest vector.
-fn gait_for(work: Work, most: u64) -> Gait
-    ensures { Fair result × (result.work ≡ work) × (result.most ≡ most) }
-{
-    Gait {
-        piece: 64,
-        up: 32,
-        down: 32,
-        work,
-        most,
-    }
-}
+-- a word at each end
+pub two_words : (o o₁ o₂ o₃ o₄ : Func) (h : ℕ) (v : Fill) (w : Width) (last : Reg) (next : Label)
+    → Lines o o₁ (stored w (at_reg v.to) 0 v.word ∷ [])
+    → Into o₁ o₂
+        (Inst.Bin BinOp.Sub Size.S64 last (Operand.Reg v.len) (Operand.Imm (bytes (width w))))
+        last
+    → Lines o₂ o₃ (stored w (past v.to last (pos 0)) 0 v.word ∷ [])
+    → (Whole o₄ → o₄ ≡ closed o₃ h (Term.Jump next))
+    → Closing o o₄ h (Fills v none o.nregs (bytes (width w)) (2 * bytes (width w)) next.id)
+unfolding effect bin
+two_words o o₁ o₂ o₃ o₄ h v w last next first less second ended whole =
+    let rest =
+      Closing-Into o₁ o₂ o₄ h _ last _ less
+        (Closing-with o₂ o₃ o₄ h _ (Term.Jump next) (jump next.id) second ended λ f q. refl) in
+    let grew : o.nregs ≤ o₁.nregs = (first.1 (rest whole).0).2.0 in
+    Closing-so o o₄ h _ _ (Closing-Lines o o₁ o₄ h _ _ first rest)
+      (λ u G c (c₁, e₁, (new, old, (c₂, e₂, e₃))) (n₁, n₂, n₃) c' at area ρ m b least most room
+          spread held.
+        let s = bytes (width w) in
+        let few = small_size w in
+        let t = ρ v.to.id in
+        let n = ρ v.len.id in
+        let target = room.target in
+        let value : (n % 2 ^ 64 + 2 ^ 64 - s % 2 ^ 64) % 2 ^ 64 ≡ n - s = omega in
+        let ρ₁ = update ρ last.id (n - s) in
+        let kept : Under o.nregs ρ ρ₁ = λ r l. update_other ρ last.id (n - s) r λ q. omega in
+        let end = stored w (past v.to last (pos 0)) 0 v.word in
+        rw (e₁, e₂, e₃)
+          (put_word G area _ ρ m t n b room (at_reg v.to) 0 (Lies-at area ρ v.to) w 0 v.word
+            ([ wide BinOp.Sub last v.len (Operand.Imm s), end ], jump next.id) m 0 spread omega
+            omega omega (bare m _ t room.bytes)
+            λ m₁ hi₁ a₁ b₁ d₁ h₁.
+              sets G area _ _ ([ end ], jump next.id) ρ m₁ last.id (n - s)
+                (ap (λ (y : ℕ). some (set last.id y)) value)
+                (put_word G area _ ρ₁ m t n b room (past v.to last (pos 0)) (n - s)
+                  (rw (← kept _ n₁)
+                    (Lies-past area ρ₁ v.to last (n - s) (update_same ρ last.id (n - s))))
+                  w 0 v.word ([], jump next.id) m₁ hi₁
+                  (rw (Early-kept v.word o.nregs ρ ρ₁ n₂ kept) spread) omega d₁ omega h₁
+                  λ m₂ hi₂ a₂ b₂ d₂ h₂.
+                    let all : hi₂ ≡ n = omega in
+                    jumps G area _ next.id c' ρ₁ m₂ at
+                      (there (refl, refl, refl, kept, rw all at h₂)))))
+      whole
 
-fn next_reg(out: &Func) -> Reg
-    requires { Sized out.now }
-    ensures { result.id ≡ out.now.nregs }
-{
-    Reg {
-        id: out.nregs as u32,
-    }
-}
+pub ending : (o g o' : Func) (h : ℕ) (v : Fill) (p : Both) (last : Reg) (k : ℕ) (next : Label)
+    → Lines o g (pairs (past v.to last (pos 0)) p k)
+    → (Whole o' → o' ≡ closed g h (Term.Jump next))
+    → Closing o o' h (Ending v p last k next.id)
+ending o g o' h v p last k next lines ended =
+    Closing-so o o' h _ _
+      (Closing-Lines o g o' h _ _ lines
+        (Closing-End g o' h (Term.Jump next) (jump next.id) ended λ f q. refl))
+      λ u G c (c₁, e₁, e₂) c' at area len hi b n ρ m₀ m enough at_last room low high from to filled.
+        rw (e₁, e₂)
+          (put_pairs G area _ ρ m₀ (ρ v.to.id) len b room (past v.to last (pos 0)) (len - 16 * k)
+            (Lies-past area ρ v.to last _ at_last) p k ([], jump next.id) m hi low high from to
+            omega filled
+            λ m₁ hi₁ a₁ b₁ d₁ h₁.
+              let all : hi₁ ≡ len = omega in
+              jumps G area _ next.id c' ρ m₁ at
+                (there (refl, refl, refl, λ r l. refl, rw all at h₁)))
 
-/// Loads `bytes` bytes at each end.
-fn hold(out: &mut Func, m: Move, bytes: u32) -> Ends
-    requires { Sized out.old × (bytes ≤ 128) }
-    ensures {
-        Sized out.new
-        × (result.head.id ≤ REGS)
-        × (result.tail.id ≤ REGS)
-        × Holding out.old out.new (move_of m) (ends_of result) bytes
-    }
-{
-    let last = bin(out, BinOp::Sub, Size::S64, m.len, imm(bytes as u64));
-    let head = next_reg(out);
-    load_pieces(out, at(m.from), bytes, bytes >= VECTOR);
-    let tail = next_reg(out);
-    load_pieces(out, past(m.from, last, 0), bytes, bytes >= VECTOR);
-    Ends { last, head, tail }
-}
+-- k vectors from the start, and j that end with the range
+pub uneven : (o o₁ o₂ o₃ : Func) (h : ℕ) (v : Fill) (p : Both) (last : Reg) (k j next : ℕ)
+    → j ≤ k
+    → k ≤ 64
+    → Lines o o₁ (pairs (at_reg v.to) p k)
+    → Into o₁ o₂ (Inst.Bin BinOp.Sub Size.S64 last (Operand.Reg v.len) (Operand.Imm (16 * j))) last
+    → Closing o₂ o₃ h (Ending v p last j next)
+    → Closing o o₃ h (Fills v (some p) o.nregs (16 * k) (16 * k + 16 * j) next)
+unfolding effect bin
+uneven o o₁ o₂ o₃ h v p last k j next fewer few first less end whole =
+    let rest = Closing-Into o₁ o₂ o₃ h _ last _ less end in
+    let grew : o.nregs ≤ o₁.nregs = (first.1 (rest whole).0).2.0 in
+    Closing-so o o₃ h _ _ (Closing-Lines o o₁ o₃ h _ _ first rest)
+      (λ u G c (c₁, e₁, (new, old, (c₂, e₂, ends))) (n₁, n₂, n₃) c' at area ρ m b least most room
+          spread (p₁, p₂, low, high).
+        let t = ρ v.to.id in
+        let n = ρ v.len.id in
+        let target = room.target in
+        let x = n - 16 * j in
+        let value : (n % 2 ^ 64 + 2 ^ 64 - 16 * j % 2 ^ 64) % 2 ^ 64 ≡ x = omega in
+        let ρ₁ = update ρ last.id x in
+        let kept : Under o.nregs ρ ρ₁ = λ r l. update_other ρ last.id x r λ q. omega in
+        let to : ρ₁ v.to.id ≡ t = kept _ n₁ in
+        rw (e₁, e₂)
+          (put_pairs G area _ ρ m t n b room (at_reg v.to) 0 (Lies-at area ρ v.to) p k
+            (wide BinOp.Sub last v.len (Operand.Imm (16 * j)) ∷ c₂.0, c₂.1) m 0 low high omega omega
+            omega (bare m _ t room.bytes)
+            λ m₁ hi₁ a₁ b₁ d₁ h₁.
+              sets G area _ _ c₂ ρ m₁ last.id x (ap (λ (y : ℕ). some (set last.id y)) value) (
+                onward G _ c' o.nregs ρ₁ area _ _ m₁
+                  (ends c' at area n hi₁ b o.nregs ρ₁ m m₁ omega (update_same ρ last.id x)
+                    (rw to room) (rw (kept _ p₁) low) (rw (kept _ p₂) high) omega d₁ (rw to h₁))
+                  λ ρ₂ m₂ kept₂ done.
+                    there (refl, refl, refl, λ r l. kept₂ r l ∙ kept r l, rw to at done))))
+      whole
 
-/// Ends `block` with the stores of both ends.
-fn put(out: &mut Func, block: Label, m: Move, e: Ends, bytes: u32, next: Label)
-    requires {
-        Sized out.old
-        × (block.id < BLOCKS)
-        × (bytes ≤ 128)
-        × (e.head.id ≤ REGS)
-        × (e.tail.id ≤ REGS)
-        × Begun out.old block.id
-    }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Putting (move_of m) (ends_of e) bytes next.id)
-    }
-{
-    store_pieces(out, at(m.to), bytes, e.head);
-    store_pieces(out, past(m.to, e.last, 0), bytes, e.tail);
-    build::end(out, block, Term::Jump { to: next });
-}
+-- k vectors at each end
+pub two : (o o₁ o₂ o₃ : Func) (h : ℕ) (v : Fill) (p : Both) (last : Reg) (k next : ℕ)
+    → k ≤ 8
+    → Lines o o₁ (pairs (at_reg v.to) p k)
+    → Into o₁ o₂ (Inst.Bin BinOp.Sub Size.S64 last (Operand.Reg v.len) (Operand.Imm (16 * k))) last
+    → Closing o₂ o₃ h (Ending v p last k next)
+    → Closing o o₃ h (Fills v (some p) o.nregs (16 * k) (32 * k) next)
+two o o₁ o₂ o₃ h v p last k next few first less end =
+    narrowed _ _ _ v (some p) _ _ _ (32 * k) (16 * k + 16 * k) _ omega omega
+      (uneven o o₁ o₂ o₃ h v p last k k next omega omega first less end)
 
-/// Ends `block` with a copy that two pieces of `bytes` bytes cover.
-fn two(out: &mut Func, block: Label, m: Move, bytes: u32, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × (bytes ≤ 128) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (Moves (move_of m) out.old.nregs bytes (2 * bytes) next.id)
-    }
-{
-    let e = hold(out, m, bytes);
-    put(out, block, m, e, bytes, next);
-}
+abbrev pub round : Fill → Both → Reg → ℕ → List Line
+round v p done k =
+    pairs (past v.to done (pos 0)) p k ++ wide BinOp.Add done done (Operand.Imm (16 * k)) ∷ []
 
-pub fn less(out: &mut Func, lhs: Operand, by: Reg) -> Reg
-    requires { Sized out.old }
-    ensures {
-        Sized out.new
-        × Into out.old out.new (Inst.Bin BinOp.Sub Size.S64 result lhs (Operand.Reg by)) result
-    }
-{
-    let dst = build::fresh(out, Class::Int);
-    let line = Inst::Bin {
-        op: BinOp::Sub,
-        s: Size::S64,
-        dst,
-        lhs,
-        rhs: reg(by),
-    };
-    build::push(out, line);
-    dst
-}
+mod _ (G : Graph) (v : Fill) (p : Both) (last done : Reg) (k base top after next : ℕ) (c₂ c' : Code)
+    (area : ℕ) (ρ₀ : Regs) (m₀ : Mem) (n b : ℕ) (some_k : 1 ≤ k) (few : k ≤ 8)
+    (at_top : get_elem? G.blocks top
+      ≡ some (round v p done k, branch (words Cond.Ult done (Operand.Reg last)) top after))
+    (at_after : get_elem? G.blocks after ≡ some c₂) (ends : Ending v p last k next G c₂)
+    (at_next : get_elem? G.blocks next ≡ some c') (room : Room m₀ (ρ₀ v.to.id) n)
+    (long : 16 * k ≤ n)
+    (names : (v.to.id < base)
+      × (p.low.id < base)
+      × (p.high.id < base)
+      × (base ≤ last.id)
+      × (last.id < done.id))
+    (low : Spread (ρ₀ p.low.id) b) (high : Spread (ρ₀ p.high.id) b) where
+  abbrev t : ℕ
+  t = ρ₀ v.to.id
 
-fn pick(out: &mut Func, test: Test, yes: Operand, no: Operand) -> Reg
-    requires { Sized out.old }
-    ensures { Sized out.new × Into out.old out.new (Inst.Select test result yes no) result }
-{
-    let dst = build::fresh(out, Class::Int);
-    build::push(out, Inst::Select { test, dst, yes, no });
-    dst
-}
+  abbrev again : Code
+  again = ([], branch (words Cond.Ult done (Operand.Reg last)) top after)
 
-/// Where the first piece starts, and how far the next one lies from it.
-#[derive(Clone, Copy)]
-struct Start {
-    done: Reg,
-    step: Operand,
-}
+  abbrev Goal : State → Mem → Type 0
+  Goal = Stands c' base ρ₀ area λ ρ'. Filled m₀ b t n
 
-fn start_up(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting Work.Up out.old out.new (move_of m) last g.piece result.done result.step
-    }
-{
-    let step = imm(g.piece as u64);
-    let past_up = bin(out, BinOp::And, Size::S64, m.to, imm(g.up - 1));
-    let done = less(out, step, past_up);
-    Start { done, step }
-}
+  told : (x : ℕ) (ρ : Regs)
+      → ρ last.id ≡ n - 16 * k
+      → ρ done.id ≡ x
+      → test ρ (words Cond.Ult done (Operand.Reg last)) ≡ ltb (x % 2 ^ 64) ((n - 16 * k) % 2 ^ 64)
+  unfolding compare
+  told x ρ at_last at_done = rw (at_done, at_last) refl
 
-fn start_down(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting Work.Down out.old out.new (move_of m) last g.piece result.done result.step
-    }
-{
-    let to_last = bin(out, BinOp::Add, Size::S64, m.to, reg(last));
-    let past_down = bin(out, BinOp::And, Size::S64, to_last, imm(g.down - 1));
-    let aligned = bin(out, BinOp::Sub, Size::S64, last, reg(past_down));
-    let done = bin(out, BinOp::Sub, Size::S64, aligned, imm(g.down));
-    let step = imm(word::neg(g.piece as u64));
-    Start { done, step }
-}
+  out : (x hi : ℕ) (ρ : Regs) (m : Mem)
+      → Under base ρ₀ ρ
+      → ρ last.id ≡ n - 16 * k
+      → ρ done.id ≡ x
+      → n - 16 * k ≤ x
+      → x ≤ hi
+      → hi ≤ n
+      → Filled m₀ b t hi m
+      → Flows G Goal (state again ρ area) m
+  out x hi ρ m kept at_last at_done over from to filled =
+      let (n₁, n₂, n₃, n₄, n₅) = names in
+      let target = room.target in
+      let here : ρ v.to.id ≡ t = kept _ n₁ in
+      steps _ m
+        (leaves G _ top after ρ area m after c₂
+          (rw (told x ρ at_last at_done,
+              false_unless_Passes (ltb (x % 2 ^ 64) ((n - 16 * k) % 2 ^ 64))
+                λ z. let lt = lt_of_Passes-ltb _ _ z in omega)
+            refl)
+          at_after)
+        λ z.
+          onward G _ c' base ρ area _ _ m
+            (ends c' at_next area n hi b base ρ m₀ m long at_last (rw here room)
+              (rw (kept _ n₂) low) (rw (kept _ n₃) high) omega to (rw here filled))
+            λ ρ₂ m₂ kept₂ all. there (refl, refl, refl, λ r l. kept₂ r l ∙ kept r l, rw here at all)
 
-fn start_of(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting g.work out.old out.new (move_of m) last g.piece result.done result.step
-    }
-{
-    match g.work {
-        Work::Up => start_up(out, m, last, g),
-        Work::Down => start_down(out, m, last, g),
-        Work::Move => start_either(out, m, last, g),
-    }
-}
+  -- the test before a round, of which at most j follow
+  pub rounds : (j x hi : ℕ) (ρ : Regs) (m : Mem)
+      → Under base ρ₀ ρ
+      → ρ last.id ≡ n - 16 * k
+      → ρ done.id ≡ x
+      → n ≤ x + j
+      → x ≤ hi
+      → hi ≤ n
+      → Filled m₀ b t hi m
+      → Flows G Goal (state again ρ area) m
+  unfolding effect bin
+  rounds zero x hi ρ m kept at_last at_done fuel from to filled =
+      out x hi ρ m kept at_last at_done omega from to filled
+  rounds (suc j) x hi ρ m kept at_last at_done fuel from to filled =
+      let (n₁, n₂, n₃, n₄, n₅) = names in
+      let target = room.target in
+      elim (dec_lt x (n - 16 * k)) [
+        | no over ↦ out x hi ρ m kept at_last at_done omega from to filled
+        | yes going ↦
+            steps _ m
+              (leaves G _ top after ρ area m top _
+                (rw (told x ρ at_last at_done,
+                    true_of_Passes (ltb (x % 2 ^ 64) ((n - 16 * k) % 2 ^ 64))
+                      (Passes-ltb _ _ omega))
+                  refl)
+                at_top)
+              λ z.
+                let y = x + 16 * k in
+                let value : (ρ done.id % 2 ^ 64 + 16 * k % 2 ^ 64) % 2 ^ 64 ≡ y =
+                  rw at_done omega in
+                put_pairs G area _ ρ m₀ t n b room (past v.to done (pos 0)) x
+                  (rw (← kept _ n₁) (Lies-past area ρ v.to done x at_done)) p k
+                  ([ wide BinOp.Add done done (Operand.Imm (16 * k)) ], again.1) m hi
+                  (rw (kept _ n₂) low) (rw (kept _ n₃) high) from to omega filled
+                  λ m₁ hi₁ a₁ b₁ d₁ h₁.
+                    sets G area _ _ again ρ m₁ done.id y
+                      (ap (λ (q : ℕ). some (set done.id q)) value)
+                      (rounds j y hi₁ (update ρ done.id y) m₁
+                        (λ r l. update_other ρ done.id y r (λ q. omega) ∙ kept r l)
+                        (update_other ρ done.id y _ (λ q. omega) ∙ at_last)
+                        (update_same ρ done.id y) omega b₁ d₁ h₁)
+      ]
 
-/// The loop goes up, unless the destination starts within the source.
-fn start_either(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting Work.Move out.old out.new (move_of m) last g.piece result.done result.step
-    }
-{
-    let piece = imm(g.piece as u64);
-    let past_up = bin(out, BinOp::And, Size::S64, m.to, imm(g.up - 1));
-    let up = less(out, piece, past_up);
-    let to_last = bin(out, BinOp::Add, Size::S64, m.to, reg(last));
-    let past_down = bin(out, BinOp::And, Size::S64, to_last, imm(g.down - 1));
-    let aligned = bin(out, BinOp::Sub, Size::S64, last, reg(past_down));
-    let down = bin(out, BinOp::Sub, Size::S64, aligned, imm(g.down));
-    let gap = bin(out, BinOp::Sub, Size::S64, m.to, reg(m.from));
-    let rises = test(Cond::Uge, gap, reg(m.len));
-    let done = pick(out, rises, reg(up), reg(down));
-    let step = pick(out, rises, piece, imm(word::neg(g.piece as u64)));
-    Start {
-        done,
-        step: reg(step),
-    }
-}
+-- u vectors, the loop from a multiple of them on, and the last k vectors
+pub long :
+    (o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ g₀ g₁ g₃ : Func) (h : ℕ) (v : Fill) (p : Both)
+    (last over done : Reg) (u k next : ℕ) (top after : Label)
+    → 1 ≤ u
+    → u ≤ k
+    → k ≤ 8
+    → Lines o o₁ (pairs (at_reg v.to) p u)
+    → Into o₁ o₂ (Inst.Bin BinOp.Sub Size.S64 last (Operand.Reg v.len) (Operand.Imm (16 * k))) last
+    → Into o₂ o₃
+        (Inst.Bin BinOp.And Size.S64 over (Operand.Reg v.to) (Operand.Imm (16 * u - 1)))
+        over
+    → Into o₃ o₄ (Inst.Bin BinOp.Sub Size.S64 done (Operand.Imm (16 * u)) (Operand.Reg over)) done
+    → Labeled o₄ o₅ after
+    → Labeled o₅ o₆ top
+    → (Whole o₇ → o₇ ≡ closed o₆ h (Term.Branch (words Cond.Ult done (Operand.Reg last)) top after))
+    → o₈ ≡ opened o₇ top.id
+    → Lines o₈ o₉ (round v p done k)
+    → (Whole g₀
+        → g₀ ≡ closed o₉ top.id (Term.Branch (words Cond.Ult done (Operand.Reg last)) top after))
+    → g₁ ≡ opened g₀ after.id
+    → Closing g₁ g₃ after.id (Ending v p last k next)
+    → Closing o g₃ h (Fills v (some p) o.nregs (16 * k) (2 ^ 64) next)
+unfolding effect bin
+long o o₁ o₂ o₃ o₄ o₅ o₆ o₇ o₈ o₉ g₀ g₁ g₃ h v p last over done u k next top after some_u low_u few
+      first i₁ i₂ i₃ at_after at_top ended started turn branched started' end whole =
+    let more = words Cond.Ult done (Operand.Reg last) in
+    let loop =
+      Closing-with o₈ o₉ g₀ top.id _ (Term.Branch more top after) (branch more top.id after.id) turn
+        branched λ f q. refl in
+    let both =
+      forked h o₄ o₅ o₆ o₇ o₈ g₀ g₁ g₃ top after _ _ _ at_after at_top ended started loop started'
+        end in
+    let rest =
+      Closing-Into o₁ o₂ g₃ h _ last _ i₁
+        (Closing-Into o₂ o₃ g₃ h _ over _ i₂ (Closing-Into o₃ o₄ g₃ h _ done _ i₃ both)) in
+    let grew : o.nregs ≤ o₁.nregs = (first.1 (rest whole).0).2.0 in
+    Closing-so o g₃ h _ _ (Closing-Lines o o₁ g₃ h _ _ first rest)
+      (λ w G c (c₁, e₁, (l₁, h₁, (c₂, e₂, (l₂, h₂, (c₃, e₃, (l₃, h₃, (c₄, e₄, (q₁, q₂, e₅,
+            (c₅, at₅, e₆), (c₆, at₆, ends)))))))))
+          (n₁, n₂, n₃) c' at area ρ m b least most room spread (p₁, p₂, low, high).
+        let t = ρ v.to.id in
+        let n = ρ v.len.id in
+        let target = room.target in
+        let x₁ = n - 16 * k in
+        let v₁ : (n % 2 ^ 64 + 2 ^ 64 - 16 * k % 2 ^ 64) % 2 ^ 64 ≡ x₁ = omega in
+        let ρ₁ = update ρ last.id x₁ in
+        let x₂ = bit_and (ρ₁ v.to.id % 2 ^ 64) ((16 * u - 1) % 2 ^ 64) in
+        let small = bit_and-le_right (ρ₁ v.to.id % 2 ^ 64) ((16 * u - 1) % 2 ^ 64) in
+        let ρ₂ = update ρ₁ over.id x₂ in
+        let x₃ = 16 * u - x₂ in
+        let v₃ : (16 * u % 2 ^ 64 + 2 ^ 64 - ρ₂ over.id % 2 ^ 64) % 2 ^ 64 ≡ x₃ =
+          rw (update_same ρ₁ over.id x₂) omega in
+        let ρ₃ = update ρ₂ done.id x₃ in
+        let kept : Under o.nregs ρ ρ₃ = λ r l.
+          update_other ρ₂ done.id x₃ r (λ q. omega)
+          ∙ update_other ρ₁ over.id x₂ r (λ q. omega)
+          ∙ update_other ρ last.id x₁ r λ q. omega in
+        let at_last : ρ₃ last.id ≡ x₁ =
+          update_other ρ₂ done.id x₃ _ (λ q. omega)
+          ∙ update_other ρ₁ over.id x₂ _ (λ q. omega)
+          ∙ update_same ρ last.id x₁ in
+        let e = branch more top.id after.id in
+        let s₃ =
+          [ plain (Inst.Bin BinOp.Sub Size.S64 done (Operand.Imm (16 * u)) (Operand.Reg over)) ] in
+        let s₂ = wide BinOp.And over v.to (Operand.Imm (16 * u - 1)) ∷ s₃ in
+        rw (e₁, e₂, e₃, e₄, e₅)
+          (put_pairs G area _ ρ m t n b room (at_reg v.to) 0 (Lies-at area ρ v.to) p u
+            (wide BinOp.Sub last v.len (Operand.Imm (16 * k)) ∷ s₂, e) m 0 low high omega omega
+            omega (bare m _ t room.bytes)
+            λ m₁ hi₁ a₁ b₁ d₁ f₁.
+              sets G area _ _ (s₂, e) ρ m₁ last.id x₁ (ap (λ (y : ℕ). some (set last.id y)) v₁)
+                (sets G area _ _ (s₃, e) ρ₁ m₁ over.id x₂ refl
+                  (sets G area _ _ ([], e) ρ₂ m₁ done.id x₃
+                    (ap (λ (y : ℕ). some (set done.id y)) v₃)
+                    (rounds G v p last done k o.nregs top.id after.id next c₆ c' area ρ m n b omega
+                      few (at₅ ∙ ap some e₆) at₆ ends at room least (n₁, p₁, p₂, omega, omega) low
+                      high n x₃ hi₁ ρ₃ m₁ kept at_last (update_same ρ₂ done.id x₃) omega omega d₁
+                      f₁)))))
+      whole
 
-/// Ends `block` with the loop, whose pieces reach from the first piece of the copy to `last`.
-fn between(out: &mut Func, block: Label, m: Move, last: Reg, g: Gait, after: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (Between g.work (move_of m) out.old.nregs last g.piece after.id)
-    }
-{
-    let Start { done, step } = start_of(out, m, last, g);
-    let top = build::label(out);
-    build::end(out, block, Term::Jump { to: top });
-    build::start(out, top);
-    let copy = Inst::Copy {
-        dst: past(m.to, done, 0),
-        src: past(m.from, done, 0),
-        len: g.piece,
-        apart: false,
-    };
-    build::push(out, copy);
-    bin_to(out, BinOp::Add, Size::S64, done, done, step);
-    branch(out, top, test(Cond::Ult, done, reg(last)), top, after);
-}
-
-/// Ends `block` with a copy of a piece or more.
-fn long(out: &mut Func, block: Label, m: Move, g: Gait, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs g.piece (2 ^ 64) next.id)
-    }
-{
-    let e = hold(out, m, g.piece);
-    let after = build::label(out);
-    let rest = build::label(out);
-    let gapped = test(Cond::Ugt, m.len, imm(2 * g.piece as u64));
-    branch(out, block, gapped, rest, after);
-    build::start(out, rest);
-    between(out, rest, m, e.last, g, after);
-    build::start(out, after);
-    put(out, after, m, e, g.piece, next);
-}
-
-/// Ends `block` with a copy of a piece or more, and without the loop where `g.most` needs none.
-fn long_within(out: &mut Func, block: Label, m: Move, g: Gait, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs g.piece g.most next.id)
-    }
-{
-    if g.most <= 2 * g.piece as u64 {
-        return two(out, block, m, g.piece, next);
-    }
-    long(out, block, m, g, next);
-}
-
-/// Ends `block` with a copy of `bytes` bytes or more, where that is a vector or more.
-fn wide(out: &mut Func, mut block: Label, m: Move, mut bytes: u32, g: Gait, next: Label)
-    requires {
-        Sized out.old
-        × (block.id < BLOCKS)
-        × Begun out.old block.id
-        × Fair g
-        × (16 ≤ bytes)
-        × (bytes < g.piece)
-    }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs bytes g.most next.id)
-    }
-{
-    'sizes: while bytes < g.piece {
-        if g.most <= 2 * bytes as u64 {
-            return two(out, block, m, bytes, next);
-        }
-        let more = build::label(out);
-        let few = build::label(out);
-        let covered = test(Cond::Ule, m.len, imm(2 * bytes as u64));
-        branch(out, block, covered, few, more);
-        build::start(out, few);
-        two(out, few, m, bytes, next);
-        build::start(out, more);
-        block = more;
-        bytes *= 2;
-    }
-    long_within(out, block, m, g, next);
-}
-
-/// Ends `block` with a copy of 4 to 16 bytes.
-fn narrow(out: &mut Func, block: Label, m: Move, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 4 16 next.id)
-    }
-{
-    let eight = build::label(out);
-    let four = build::label(out);
-    branch(out, block, test(Cond::Ule, m.len, imm(7)), four, eight);
-    build::start(out, four);
-    two(out, four, m, NARROWEST, next);
-    build::start(out, eight);
-    two(out, eight, m, 2 * NARROWEST, next);
-}
-
-/// Ends `block` with a copy of at most 3 bytes: none, or two pieces of 1 or of 2.
-fn tiny(out: &mut Func, block: Label, m: Move, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 0 3 next.id)
-    }
-{
-    let some = build::label(out);
-    let none = build::label(out);
-    branch(out, block, test(Cond::Ule, m.len, imm(0)), none, some);
-    build::start(out, none);
-    build::end(out, none, Term::Jump { to: next });
-    build::start(out, some);
-    let pairs = build::label(out);
-    let one = build::label(out);
-    branch(out, some, test(Cond::Ule, m.len, imm(1)), one, pairs);
-    build::start(out, one);
-    two(out, one, m, 1, next);
-    build::start(out, pairs);
-    two(out, pairs, m, 2, next);
-}
-
-/// Ends `block` with a copy of at most 16 bytes.
-fn short(out: &mut Func, block: Label, m: Move, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 0 16 next.id)
-    }
-{
-    let more = build::label(out);
-    let few = build::label(out);
-    branch(out, block, test(Cond::Ule, m.len, imm(3)), few, more);
-    build::start(out, few);
-    tiny(out, few, m, next);
-    build::start(out, more);
-    narrow(out, more, m, next);
-}
-
-/// Ends `block` with a copy of `least` to 16 bytes.
-fn in_vector(out: &mut Func, block: Label, m: Move, least: u32, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs least 16 next.id)
-    }
-{
-    if least < NARROWEST {
-        short(out, block, m, next);
-    } else {
-        narrow(out, block, m, next);
-    }
-}
-
-/// Ends `block` with a copy of `least` bytes or more, where that is under 16.
-fn any(out: &mut Func, block: Label, m: Move, least: u32, g: Gait, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs least g.most next.id)
-    }
-{
-    let most = if least < NARROWEST {
-        VECTOR
-    } else {
-        VECTOR - 1
-    };
-    if g.most <= most as u64 {
-        return in_vector(out, block, m, least, next);
-    }
-    let more = build::label(out);
-    let few = build::label(out);
-    branch(
-        out,
-        block,
-        test(Cond::Ule, m.len, imm(most as u64)),
-        few,
-        more,
-    );
-    build::start(out, few);
-    in_vector(out, few, m, least, next);
-    build::start(out, more);
-    wide(out, more, m, VECTOR, g, next);
-}
-
-/// Ends `block` with the ways that a copy of `within.least` bytes or more can take.
-fn from_least(out: &mut Func, block: Label, m: Move, within: Lengths, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy within.work (move_of m) out.old.nregs within.least within.most next.id)
-    }
-{
-    let g = gait_for(within.work, within.most);
-    let least = within.least;
-    if least >= g.piece {
-        return long_within(out, block, m, g, next);
-    }
-    if least >= 2 * VECTOR {
-        return wide(out, block, m, 2 * VECTOR, g, next);
-    }
-    if least >= VECTOR {
-        return wide(out, block, m, VECTOR, g, next);
-    }
-    any(out, block, m, least, g, next);
-}
-
-/// Ends `block`, and returns the open block in which the code after the copy continues.
-pub fn spell(out: &mut Func, block: Label, m: Move, within: Lengths) -> Label
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures sized_begun { Sized out.new × (result.id < BLOCKS) × Begun out.new result.id }
-    ensures expands {
-        Expands out.old out.new block.id result.id (plain (Inst.Bulk m.to m.from m.len within))
-    }
-{
-    let next = build::label(out);
-    from_least(out, block, m, within, next);
-    build::start(out, next);
-    next
-}
+-- the word goes to both registers
+pub held : (o o₁ o₂ o₃ : Func) (h : ℕ) (v : Fill) (p : Both) (least most next : ℕ)
+    → Into o o₁ (Inst.Move p.low v.word) p.low
+    → Into o₁ o₂ (Inst.Move p.high v.word) p.high
+    → Closing o₂ o₃ h (Fills v (some p) o₂.nregs least most next)
+    → Closing o o₃ h (Fills v none o.nregs least most next)
+unfolding effect
+held o o₁ o₂ o₃ h v p least most next i₁ i₂ rest =
+    Closing-so o o₃ h _ _
+      (Closing-Into o o₁ o₃ h _ p.low _ i₁ (Closing-Into o₁ o₂ o₃ h _ p.high _ i₂ rest))
+      λ u G c (l₁, h₁, (c₁, e₁, (l₂, h₂, (c₂, e₂, fills)))) (n₁, n₂, n₃) c' at area ρ m b enough few
+          room spread none_yet.
+        let x = operand ρ v.word in
+        let ρ₁ = update ρ p.low.id x in
+        let kept₁ : Under o.nregs ρ ρ₁ = λ r l. update_other ρ p.low.id x r λ q. omega in
+        let ρ₂ = update ρ₁ p.high.id x in
+        let kept : Under o.nregs ρ ρ₂ =
+          λ r l. update_other ρ₁ p.high.id x r (λ q. omega) ∙ kept₁ r l in
+        let to = kept _ n₁ in
+        let len = kept _ n₃ in
+        let low : ρ₂ p.low.id ≡ x =
+          update_other ρ₁ p.high.id x _ (λ q. omega) ∙ update_same ρ p.low.id x in
+        rw (e₁, e₂)
+          (sets G area _ _ (plain (Inst.Move p.high v.word) ∷ c₂.0, c₂.1) ρ m p.low.id x refl
+            (sets G area _ _ c₂ ρ₁ m p.high.id x
+              (ap (λ (y : ℕ). some (set p.high.id y)) (Early-kept v.word o.nregs ρ ρ₁ n₂ kept₁))
+              (onward G _ c' o₂.nregs ρ₂ area _ _ m
+                (fills (omega, Early-more v.word o.nregs o₂.nregs omega n₂, omega) c' at area ρ₂ m b
+                  (rw len enough) (rw len few) (rw (to, len) room)
+                  (rw (Early-kept v.word o.nregs ρ ρ₂ n₂ kept) spread)
+                  (omega, h₂, rw low spread, rw (update_same ρ₁ p.high.id x) spread))
+                λ ρ₃ m₃ kept₃ done.
+                  there (refl, refl, refl, λ r l. kept₃ r omega ∙ kept r l, rw (to, len) at done))))

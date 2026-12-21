@@ -1,16 +1,12 @@
--- expect: reject [IllSorted] t
+-- expect: reject [IllSorted] moved
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The line of a `tcoe` is a sort at its parameters at every point of the line (docs/kernel/kan-data.md, "Typing of the kernel-internal
--- formers"). This one is a path between two such sorts: it is one at 0 and at 1, and stuck between.
+-- The line of a tcoe is a function of the indices, so it has η. Here its value is the sort at a generic `i`, and an
+-- equal λ at `i = 0`. A rule on the value would admit this text and refuse its instance (docs/kernel/theory-data.md, R12).
+-- twin: accept/indexed-families/TcoeMovesItsIndices.core.antt; its `moved`; broken: the line is a split
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+data Fam (A : Type 0) : (x : A) → Type 0 where
+  mk : (a : A) → Fam A a
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil  : Vec A zero
-  vcons : (n : ℕ) → A → Vec A n → Vec A (suc n)
-
-t : (A B : Type 0) (p : Path (ℕ → Type 0) (Vec A) (Vec B)) (n : ℕ) → Vec A n → Vec B n
-t = λ A B p n v. tcoe 0 1 (z. p @ z) ⟨n⟩ v
+moved : (i : 𝕀) (P : 𝕀 → Type 0) (e : P 0) (t : Fam (P 0) e) → Fam (P 1) (coe 0 1 (z. P z) e)
+moved = λ (i : 𝕀) P e t. tcoe 0 1 (z. the ((x : P z) → Type 0) [i = 0 ↦ λ x. Fam (P z) x | ⊤ ↦ Fam (P z)]) ⟨e⟩ t

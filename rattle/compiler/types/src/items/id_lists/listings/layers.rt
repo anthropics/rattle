@@ -1,233 +1,157 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Several libraries' lists as one.
+//! Lays a library's lists out for its file.
 
-ghost { use Rattle.types.specs.Internal.Layered as spec };
+ghost { from Rattle.encoding.specs.Keys use FindsAll, NeverFall, Rise };
+ghost { use Rattle.types.specs.Internal.Relisted as spec };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Sorting use IsPermutation };
+ghost { from native.List use get_elem? as slice_get };
 
-use super::writing::{in_columns, keys_of};
-use super::{Listings, Pair, Table};
+use super::{Pair, Stored};
 use base::checked::to_u32;
 use base::{ItemId, ItemIndex};
-use encoding::Keys;
-use std::sync::Arc;
+use encoding::{Keys, Numbers, Words};
 
-/// The two longest aren't copied, but for the keys that another has too.
-#[derive(Drop)]
-pub(super) struct Layers {
-    longest: Arc<Table>,
-    second: Arc<Table>,
-    others: Joined,
-    /// Says which of them may have a key that starts with these 16 bits.
-    marks: Vec<u8>,
-    ghost has_marks: {
-        (length marks ≡ 65536)
-          × spec.AreMarked marks longest.keys.keys 1
-          × spec.AreMarked marks second.keys.keys 2
-          × spec.AreMarked marks others.keys.keys 3
-    },
-}
+const KEYS_IN_A_BUCKET: usize = 2;
 
-const IN_LONGEST: u8 = 1;
+const WHOLE: u128 = 1 << 64;
 
-const IN_SECOND: u8 = 2;
-
-const IN_ANY: u8 = 3;
-
-/// Lists in the order of their keys.
-#[derive(Drop)]
-struct Joined {
-    keys: Keys,
-    /// Where each list starts, and where the last ends.
-    starts: Vec<u32>,
-    ids: Vec<ItemId>,
-    ghost has_lists: { spec.HasLists keys.keys starts ids },
-}
-
-impl Layers {
-    pub(super) fn of(longest: Arc<Table>, second: Arc<Table>, others: &[&Listings]) -> Self
-        ensures { spec.Joins result longest second (spec.all_pairs others.now) }
-    {
-        let mut marks = Vec::new();
-        marks.resize_with_copies(0x1_0000, 0u8);
-        mark_all(&mut marks, &longest.keys, IN_LONGEST);
-        let unfiled = unfiled(&longest, &second, &pairs_of(others));
-        let others = Joined::of(&to_join(&longest, &second, &unfiled, &marks));
-        mark_all(&mut marks, &second.keys, IN_SECOND);
-        mark_all(&mut marks, &others.keys, IN_ANY);
-        Layers {
-            longest,
-            second,
-            others,
-            marks,
-        }
+pub(super) fn stored(pairs: &[Pair], known: &[ItemId]) -> Stored
+    ensures {
+        NeverFall known.now → length pairs.now < 2 ^ 32 → spec.GivesBack result known.now pairs.now
     }
-
-    #[inline(always)]
-    pub(super) fn get(&self, key: ItemId) -> Option<&[ItemId]>
-        ensures { spec.ids_in result ≡ spec.layered self.now key }
-    {
-        match self.marks[mark_of(key)] {
-            0 => None,
-            IN_LONGEST => self.longest.get(key),
-            IN_SECOND => self.second.get(key),
-            _ => self.get_from_any(key),
-        }
-    }
-
-    #[inline(never)]
-    fn get_from_any(&self, key: ItemId) -> Option<&[ItemId]>
-        ensures { spec.ids_in result ≡ spec.layered self.now key }
-    {
-        if let Some(ids) = self.others.list(key) {
-            return Some(ids);
-        }
-        match self.longest.get(key) {
-            Some(ids) => Some(ids),
-            None => self.second.get(key),
-        }
-    }
-}
-
-#[inline(always)]
-fn mark_of(key: ItemId) -> usize
-    ensures value { result ≡ key / 2 ^ 48 }
-    ensures small { result < 65536 }
 {
-    (key.to_bits() / 0x1_0000_0000_0000) as usize
+    let (keys, starts, ids) = in_columns(pairs);
+    let (listed, others) = positions_of(&ids, known);
+    (
+        (
+            Keys::columns(&keys, KEYS_IN_A_BUCKET),
+            Numbers::columns(&starts),
+        ),
+        (Numbers::columns(&listed), Words::of(&others)),
+    )
 }
 
-fn mark_all(marks: &mut Vec<u8>, keys: &Keys, mark: u8)
-    requires { length marks.old ≡ 65536 }
-    ensures marked { (length marks.new ≡ 65536) × spec.AreMarked marks.new keys.now.keys mark }
-    ensures keeps { spec.StayAllowed marks.old marks.new }
+pub(super) fn keys_of(keys: &[u64]) -> Keys
+    requires { Rise keys.now (length keys.now) × (length keys.now < 2 ^ 32) }
+    ensures { (result.keys ≡ keys.now) × FindsAll result.keys result.starts }
 {
-    for position in 0..keys.len() {
-        let at = mark_of(ItemId::from_bits(keys.get(position)));
-        marks[at] = if marks[at] == 0 || marks[at] == mark {
-            mark
-        } else {
-            IN_ANY
-        };
-    }
+    Keys::new(Keys::columns(keys, KEYS_IN_A_BUCKET))
 }
 
-fn pairs_of(all: &[&Listings]) -> Vec<Pair>
-    ensures { result ≡ spec.all_pairs all.now }
+/// The keys, where each one's list starts, and the lists.
+pub(super) fn in_columns(pairs: &[Pair]) -> (Vec<u64>, Vec<u32>, Vec<ItemId>)
+    ensures { spec.AreColumns pairs.now result.0 result.1 result.2 }
 {
-    let mut pairs = Vec::new();
-    for index in 0..all.len() {
-        all[index].push_pairs(&mut pairs);
-    }
-    pairs
+    columns_of(&distinct(&sorted(numbered(pairs))))
 }
 
-/// A library that another one exports again adds few pairs.
-fn unfiled(longest: &Table, second: &Table, pairs: &[Pair]) -> Vec<Pair>
-    ensures { spec.AreUnfiled longest.now second.now pairs.now result (length pairs.now) }
+/// Each key above its id, which sorts as the pair does.
+fn numbered(pairs: &[Pair]) -> Vec<u128>
+    ensures value { result ≡ spec.numbers_for pairs.now }
+    ensures fit { All (λ it. it.1 < 2 ^ 64) pairs.now }
 {
-    let mut kept = Vec::new();
+    let mut numbers = Vec::with_capacity(pairs.len());
     for index in 0..pairs.len() {
         let (key, id) = pairs[index];
-        if !files(second, key, id) && !files(longest, key, id) {
-            kept.push((key, id));
+        numbers.push(key.to_bits() as u128 * WHOLE + id.to_bits() as u128);
+    }
+    numbers
+}
+
+fn sorted(mut numbers: Vec<u128>) -> Vec<u128>
+    ensures moved { IsPermutation numbers result }
+    ensures sorted { NeverFall result }
+{
+    numbers.sort_unstable();
+    numbers
+}
+
+fn distinct(sorted: &[u128]) -> Vec<u128>
+    requires { NeverFall sorted.now }
+    ensures { spec.AreDistinct sorted.now result (length sorted.now) }
+{
+    let mut kept = Vec::with_capacity(sorted.len());
+    for index in 0..sorted.len() {
+        if index == 0 || sorted[index - 1] != sorted[index] {
+            kept.push(sorted[index]);
         }
     }
     kept
 }
 
-/// It may miss an id in a list that doesn't rise.
-fn files(table: &Table, key: ItemId, id: ItemId) -> bool
-    ensures { result ≡ true → spec.Files table.now key id }
+fn columns_of(order: &[u128]) -> (Vec<u64>, Vec<u32>, Vec<ItemId>)
+    requires { Rise order.now (length order.now) }
+    ensures { spec.AreGrouped order.now result.0 result.1 result.2 (length order.now) }
 {
-    let Some(position) = table.find(key) else {
-        return false;
-    };
-    let (mut low, mut high) = (table.lists.start(position), table.lists.start(position + 1));
-    while low < high {
-        let middle = low + (high - low) / 2;
-        match table.lists.id(middle) {
-            Some(found) if found == id => return true,
-            Some(found) if found < id => low = middle + 1,
-            _ => high = middle,
+    let (mut keys, mut starts) = (Vec::new(), Vec::new());
+    let mut ids = Vec::with_capacity(order.len());
+    for index in 0..order.len() {
+        let both = order[index];
+        if index == 0 || order[index - 1] / WHOLE != both / WHOLE {
+            keys.push((both / WHOLE) as u64);
+            starts.push(to_u32(index));
+        }
+        ids.push(ItemId::from_bits((both % WHOLE) as u64));
+    }
+    (keys, starts, ids)
+}
+
+/// Where each id is among those that are known, and then the others.
+fn positions_of(ids: &[ItemId], known: &[ItemId]) -> (Vec<u32>, Vec<u64>)
+    ensures {
+        NeverFall known.now → spec.ArePlaced known.now result.1 ids.now result.0 (length ids.now)
+    }
+{
+    let (mut listed, mut others) = (Vec::with_capacity(ids.len()), Others::new());
+    let first = to_u32(known.len()) as usize;
+    for index in 0..ids.len() {
+        let position = match find(known, ids[index]) {
+            Some(position) => position,
+            None => first + others.position_of(ids[index]),
+        };
+        listed.push(to_u32(position));
+    }
+    let Others { ids, .. } = others;
+    (listed, ids)
+}
+
+fn find(known: &[ItemId], id: ItemId) -> Option<usize>
+    ensures { NeverFall known.now → IfSome result λ it. slice_get known.now it ≡ Some id }
+{
+    known.binary_search(&id).ok()
+}
+
+/// In the order in which they are first met.
+#[derive(Drop)]
+struct Others {
+    ids: Vec<u64>,
+    index: ItemIndex,
+    ghost is_indexed: { spec.IsIndexed ids index },
+}
+
+impl Others {
+    fn new() -> Self {
+        Others {
+            ids: Vec::new(),
+            index: ItemIndex::new(),
         }
     }
-    false
-}
 
-/// These, with the tables' lists for their keys and for the keys that both tables have.
-fn to_join(longest: &Table, second: &Table, others: &[Pair], marks: &[u8]) -> Vec<Pair>
-    requires { (length marks.now ≡ 65536) × spec.AreMarked marks.now longest.now.keys.keys 1 }
-    ensures { spec.AreToJoin longest.now second.now others.now result }
-{
-    let (mut pairs, mut taken) = (Vec::new(), ItemIndex::new());
-    pairs.extend_from_copies(others);
-    'others: for index in 0..others.len() {
-        take(
-            longest,
-            second,
-            others,
-            others[index].0,
-            &mut pairs,
-            &mut taken,
-        );
-    }
-    'second: for position in 0..second.keys.len() {
-        let key = ItemId::from_bits(second.keys.get(position));
-        if marks[mark_of(key)] != 0 && longest.find(key).is_some() {
-            take(longest, second, others, key, &mut pairs, &mut taken);
-        }
-    }
-    pairs
-}
-
-fn take(
-    longest: &Table,
-    second: &Table,
-    _others: &[Pair],
-    key: ItemId,
-    pairs: &mut Vec<Pair>,
-    taken: &mut ItemIndex,
-)
-    requires { spec.AreTaken longest.now second.now _others.now pairs.old taken.old }
-    ensures taken { spec.AreTaken longest.now second.now _others.now pairs.new taken.new }
-    ensures has { spec.IsTaken taken.new key }
-    ensures keeps { (other : ℕ) → spec.IsTaken taken.old other → spec.IsTaken taken.new other }
-{
-    if taken.get(key).is_none() {
-        taken.insert(key, 0);
-        push_pairs(longest, key, pairs);
-        push_pairs(second, key, pairs);
-    }
-}
-
-fn push_pairs(table: &Table, key: ItemId, pairs: &mut Vec<Pair>)
-    ensures { pairs.new ≡ pairs.old ++ spec.pairs_at table.now key }
-{
-    if let Some(position) = table.find(key) {
-        table.push_pairs_at(position, pairs);
-    }
-}
-
-impl Joined {
-    fn of(pairs: &[Pair]) -> Self
-        ensures { spec.IsJoined result pairs.now }
+    fn position_of(&mut self, id: ItemId) -> usize
+        ensures found { slice_get self.new.ids result ≡ Some id }
+        ensures keeps { spec.StayAt self.old.ids self.new.ids }
+        ensures small { result < 2 ^ 63 }
     {
-        let (keys, mut starts, ids) = in_columns(pairs);
-        starts.push(to_u32(ids.len()));
-        Joined {
-            keys: keys_of(&keys),
-            starts,
-            ids,
+        if let Some(position) = self.index.get(id) {
+            return position;
         }
-    }
-
-    #[inline(always)]
-    fn list(&self, key: ItemId) -> Option<&[ItemId]>
-        ensures { spec.found_in result ≡ spec.joined self.now key }
-    {
-        let position = self.keys.position(key.to_bits())?;
-        let (start, end) = (self.starts[position], self.starts[position + 1]);
-        Some(&self.ids[start as usize..end as usize])
+        let position = self.ids.len();
+        self.index.insert(id, position);
+        self.ids.push(id.to_bits());
+        position
     }
 }

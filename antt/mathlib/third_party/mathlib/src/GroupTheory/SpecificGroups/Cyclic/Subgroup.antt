@@ -1,1161 +1,838 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2020 Shing Tak Lam. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Shing Tak Lam
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subgroups of cyclic groups
+-- # Dihedral Groups
 --
--- Develop properties of finite cyclic groups and subgroups of cyclic groups.
+-- We define the dihedral groups `DihedralGroup n`, with elements `r i` and `sr i` for `i : ZMod n`.
 --
--- ## Main statements
---
--- * `IsCyclic.of_Prime-card` proves that a finite group of prime order is cyclic.
--- * `Subgroup.is_cyclic` proves that subgroups of cyclic groups are cyclic.
---
--- ## Tags
---
--- cyclic group
+-- For `n ≢ 0`, `DihedralGroup n` represents the symmetry group of the regular `n`-gon.
+-- `DihedralGroup.r i` represents the rotations of the `n`-gon by 2πi/n, and `sr i` represents the
+-- reflections of the `n`-gon. `DihedralGroup 0` corresponds to the infinite dihedral group.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_lt as Int-has_lt, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast,
-    has_neg as Int-has_neg, ℤ↑
-from mathlib.Algebra.Arithmetic.IntDivMod use has_div, has_mod
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul
-from mathlib.Algebra.Group.Action.Defs use
-    MulAction-to_semigroup_action, MulDistribMulAction, MulDistribMulAction-to_mul_action,
-    SemigroupAction-to_smul, mul-smul, one-smul
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zsmul,
-    mul-zsmul', neg-zsmul, zpow-add, zpow-mul, zpow-mul', zpow-neg
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid, Group, Group-to_cancel_monoid, Group-to_div_inv_monoid,
-    Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
-    InvOneClass-to_one, IsAddCyclic, IsAddCyclic-mere, IsCyclic, IsCyclic-mere,
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, ZPow-to_pow, ZSMul-to_smul, exists_zpow-Surjective,
-    exists_zsmul-Surjective, nat_cast-zsmul, zero-zsmul, zpow-nat_cast, zpow-neg_succ, zpow-one,
-    zpow-zero
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like,
-    AddEquivClass-add_monoid_hom_class, MulEquiv-coded, MulEquiv-equiv_like,
-    MulEquiv-mul_equiv_class, MulEquivClass-monoid_hom_class
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, MonoidHom-fun_like-coe, ◌→*◌, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_left_cancel_monoid, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CancelMonoid-to_left_cancel_monoid,
-    Monoid, Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, mul-nsmul, pow-mul
-from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup, AddSubgroup-coded, AddSubgroup-partial_order, AddSubgroup-set_like,
-    AddSubgroup-set_like-coe, AddSubgroup-set_like-sort, AddSubgroup-to_add_group, Subgroup,
-    Subgroup-coded, Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe,
-    Subgroup-set_like-sort, Subgroup-subgroup_class, Subgroup-to_group
-from mathlib.Algebra.Group.Subgroup.Finite use
-    AddSubgroup-finite_subtype_mem, AddSubgroup-fintype_subtype_mem, Subgroup-finite_subtype_mem,
-    Subgroup-fintype_subtype_mem
-from mathlib.Algebra.Group.Subgroup.Lattice use
-    AddSubgroup-has_bot, AddSubgroup-has_top, Subgroup-has_bot, Subgroup-has_top
-from mathlib.Algebra.Group.Subgroup.ZPowers.Basic use
-    AddSubgroup-decidable_mem_zmultiples, Subgroup-decidable_mem_zpowers
-from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid-has_top, AddSubmonoid-set_like, Submonoid-has_top, Submonoid-set_like
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class, mul-zero
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Notation.Defs use One-nonempty, Zero-nonempty
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-use mathlib.Algebra.Ring.Defs as AlgebraRing
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring, Ring-to_add_group_with_one,
-    mul_zero_one_class_of_semiring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.GcdMonoid.Basic use dvd-lcm_left, dvd-lcm_right, lcm, lcm-dvd
+from mathlib.Algebra.GcdMonoid.Nat use Nat-gcd_monoid
+from mathlib.Algebra.Group.Conj use ConjClasses, ConjClasses-coded
+use mathlib.Algebra.Group.Defs.Group
+from mathlib.Algebra.Group.Even use Even
+use mathlib.Algebra.Group.Even.Even
+use mathlib.Algebra.Group.Semigroup.IsMulCommutative
+from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-has_bot
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.Order.Monoid.NatCast use two-pos
+from mathlib.Algebra.Ring.Parity use Odd
+from mathlib.Base.Codes.Inductive use ind_tag, leaf, leaf_inj, tags_apart, untag
+from mathlib.Base.Solve use nat_ops
+from mathlib.Basic.Finite.Prod use Finite-has_prod
+from mathlib.Basic.Finite.Sum use Finite-has_sum
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
 use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_int_cast
-from mathlib.Data.Int.Gcd use gcd-nsmul-eq-zero, pow-gcd-eq-one
-use mathlib.Data.ZMod.Basic.ZMod
-from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Data.Nat.Prime.Defs use Nat-fact_prime_two
+from mathlib.Data.ZMod.Basic use ZMod-char_zero
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-infinite
+use mathlib.GroupTheory.Exponent.Monoid
+from mathlib.GroupTheory.GroupAction.CardCommute use card_comm_eq-card-ConjClasses-mul-card
 from mathlib.GroupTheory.OrderOfElement use
-    add_order_of, add_order_of-dvd_of_nsmul-eq-zero, add_order_of-le-card,
-    add_order_of-le_of_nsmul-eq-zero, add_order_of-nsmul, card-nsmul-eq-zero,
-    image-range-add_order_of, image-range-order_of, mem-multiples_iff_mem-zmultiples,
-    mem-powers_iff_mem-zpowers, nsmul-eq-nsmul_iff_ModEq, order_of, order_of-dvd-nat_card,
-    order_of-dvd_of_pow-eq-one, order_of-le-card, order_of-le_of_pow-eq-one, order_of-pow,
-    pow-card-eq-one, pow-eq-pow_iff_ModEq, zpow-eq-zpow_iff_ModEq, zsmul-eq-zsmul_iff_ModEq
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use
-    is_add_cyclic_of_subsingleton, is_cyclic_of_subsingleton
-use mathlib.Logic.Equiv.Basic.Equiv
+    order_of, order_of-dvd_iff_pow-eq-one, order_of-dvd_of_pow-eq-one, order_of-eq-Prime,
+    order_of-eq-zero_iff', order_of-pos, order_of-pow, pow-order_of-eq-one
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use IsCyclic-is_mul_commutative
+from mathlib.GroupTheory.SpecificGroups.KleinFour use IsKleinFour
+from mathlib.Instances.Parts.Ring use
+    basics, fields, linear_ordered_monoids, naturals, orders, set_like, zmods
+from mathlib.Prelude.Algebra use
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_add, CancelMonoid-to_left_cancel_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring, Commute,
+    Commuteᵖ, DivInvMonoid-to_monoid, Group, Group-to_cancel_monoid, Group-to_division_monoid,
+    Int-has_add, Int-has_mul, Int-has_nat_cast, InvOneClass-to_inv, InvOneClass-to_one, IsCyclic,
+    IsMulCommutative, IsMulCommutative-mere, IsOrderedAddMonoid-to_add_left_mono,
+    Monoid-to_mul_one_class, MulOne-to_mul, Nat-comm_monoid_with_zero, Nat-comm_semiring,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, SemiconjByᵖ,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, Subgroup-set_like, SubtractionMonoid-to_sub_neg_monoid, Units,
+    Units-has_inv, add-zero, add_assoc, add_comm, add_left_cancel, eq-zero-or-NeZero, left_eq-add,
+    mul-add, mul-one, mul-pos, mul-zero, mul_comm, neg-add_cancel, neg-eq_iff_add-eq-zero,
+    neg-mul-eq-mul-neg, neg-sub, one-add-one-eq-two, one-mul, one-ne-zero, pow-add, pow-one,
+    pow-zero, sq, sub-eq-add-neg, sub-eq-zero, sub-eq_iff_eq-add, sub-zero, sub_self, two-mul,
+    zero-add, zero-sub, zpow-nat_cast, zpow-neg_succ, zpow-of_nat, ℕ↑, ℤ#, ℤ↑, #◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-prop, ap, by_em, dec, enc, fun_ext⁻, in_all,
-    in_and, in_eq, in_ex, in_exists, obtain, or_elim, out_eq, refl, subst, suppose_not, sym,
-    Π_encodes, Σ_coded, Ω, ℕ, ℤ, ℤ_coded, →_encodes, ↔_mp, ∃, ∃_congr, ∃_encodes, ∃ᵖ, ∥∥₁_congr,
-    ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, 𝟙, -◌, ↥◌, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌,
-    ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, Prf, Subtype, V⁰, ap, ap₂, by_em, in_all, in_eq, in_ex, in_refl, law,
+    no_confusion_of_nat, obtain, or_elim, or_inl, or_inr, out_eq, out_false, propext, refl, subst,
+    suc, suppose_not, sym, via, zero, ℕ, ℤ, ↔-false, ↔_mpr, ∃, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, DecidablePred, EquivLike-to_fun_like, Fact, Finite, Finite-of_fintype, Finset,
-    Finset-partial_order, Finset-set_like, Fintype, Fintype-ne_zero_nat_card, Infinite, Injective,
-    Nat-linear_order, Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
-    Set, Set-Elem-sort, Set-fintype_univ, Set-has_membership, SetLike-has_membership,
-    Subtype-fintype, Surjectiveᵖ, and_iff_right_of_imp, by_contradiction, exists_ne, exists_prop,
-    ge_of_eq, le_antisymm, le_trans, not-lt, ⊤, ⊥ₒ, ◌⊆◌, ♯◌
-use mathlib.SetTheory.Cardinal.NatCard.Finite
-use std.Logic.Iff
-use std.Logic.Or
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use of_injective
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddMonoidHom use map-zmultiples
-pub mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use
-      add-mem_cancel_right, ext, inclusion, inclusion-Injective, neg-mem_iff, zero-mem, zsmul-mem
-  pub from mathlib.Algebra.Group.Subgroup.Finite.AddSubgroup use
-      card-eq_iff_eq-top, card-top, eq-bot_iff_card, fintype_subtype_mem
-  pub from mathlib.Algebra.Group.Subgroup.Ker.AddSubgroup use
-      map-subtype_inj, map-top, range-subtype
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use eq-top_iff', mem-bot, mem-top
-  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use map
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use
-      mem-zmultiples, mem-zmultiples_iff, nsmul-mem-zmultiples, zmultiples-eq-bot,
-      zmultiples-le_of_mem, zmultiples-neg
-  pub from mathlib.GroupTheory.Coset.Card.AddSubgroup use card-AddSubgroup-dvd-card
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use zmultiples
-mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Subgroup.Pointwise.AddSubmonoid use multiples-le-zmultiples
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use ext, mem-top
-  pub from mathlib.Algebra.Group.Submonoid.Membership.AddSubmonoid use mem-multiples_iff, multiples
-mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card
-  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use image
-  pub from mathlib.Data.Finset.Range.Finset use range
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
+    Decidable, DecidableEq, Equiv-equiv_like-coe, Finite-of_fintype, Fintype, Infinite, Inhabited,
+    Nat-nontrivial, Nontrivial, Sum-infinite_of_right, eq-or-ne, lt-or-eq_of_le, ne_of_gt, ne_of_lt,
+    ⊥ₒ, （◌，◌）
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_nat, by_ring
+from mathlib.SolverAdapter.Shut use marked, sealed
+from mathlib.SolverAdapter.Syntax use sealing
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
+mod Commute where
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use refl
+  pub from mathlib.Algebra.Group.Semigroup.Commute use eq
+mod DecidableEq where
+  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
+mod Equiv where
+  pub from mathlib.Basic.Finite.Defs.Equiv use Infinite-iff
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
 mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card, card-eq-zero_iff, card_congr, card_congr'
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-  pub from mathlib.GroupTheory.OrderOfElement.Fintype use card-zmultiples, card-zpowers
-
+  pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use card-eq
+  pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
+  pub from mathlib.Data.Fintype.Sum.Fintype use card-sum
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use of_nat-eq-nat_cast
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use nat_cast-ne-zero_iff_pos
-  pub from mathlib.Algebra.Arithmetic.IntOrder use
-      eq-Nat-or-neg, nat_abs-eq, nat_abs-eq-zero, nat_abs-nat_cast, nat_abs-neg_succ,
-      nat_abs_of_nonneg, nat_cast-pos, of_nat-lt
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
-  pub from mathlib.Base.Int.Int use nat_abs, rec
-  pub from mathlib.Base.Int.Facts.Int use emod-add-mul-ediv
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use
-      dvd_of_emod-eq-zero, emod-lt_of_pos, emod_nonneg, mul-ediv_cancel'
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-one
-
-  pub mod ModEq where
-    pub from mathlib.Data.Int.ModEq.Int.ModEq use comm, iff_add_fac, of_dvd
-
-pub mod IsAddCyclic where
-  pub from mathlib.Algebra.Group.DivInvMonoid.IsAddCyclic use exists_zsmul-Surjective, mk
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsAddCyclic use of_Surjective
-
-pub mod IsCyclic where
-  pub from mathlib.Algebra.Group.DivInvMonoid.IsCyclic use mk
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use of_Surjective
-
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use of_injective
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.MonoidHom use map-zpowers
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.MonoidHom use map-IsCyclic
-
-pub mod MulDistribMulAction where
-  pub from mathlib.Algebra.Group.Action.Basic.MulDistribMulAction use
-      to_monoid_hom, to_monoid_hom_apply
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
+mod IsCyclic where
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use is_mul_commutative
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.IsCyclic use exponent-eq-card
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic use of_Prime-card
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul_comm, ne-zero_of_lt, pos_of_ne-zero, zero-mul
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div_cancel
-  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel, dvd_of_mul-dvd-mul_right, le_of_dvd
-  pub from mathlib.Algebra.Arithmetic.NatGcd use
-      gcd, gcd-dvd_left, gcd-dvd_right, gcd-mul_left_left, gcd-pos_of_pos_left
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-div_cancel_left'
-  pub from mathlib.Data.Nat.Find.Nat use find, find-min, find_spec
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ, dvd-Prime
-  pub from mathlib.Data.ZMod.QuotientGroup.Nat use card-zmultiples, card-zpowers
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+      mod-eq_of_lt, mul-div-mul_left, mul-div_left, zero-div
+  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel, dvd_antisymm, dvd_trans, le_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd-dvd_left
+  pub from mathlib.Algebra.Arithmetic.NatLcm use lcm_self
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-two, cast-zero
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use dvd-Prime
   pub from mathlib.SetTheory.Cardinal.Finite.Nat use
-      Finite-of_card-ne-zero, card, card-eq-Fintype-card, card-eq-one_iff_unique,
-      card-eq-zero_of_Infinite, card-pos
+      card, card-ZMod, card-eq-Fintype-card, card-eq-zero_of_Infinite, card-prod, card-sum,
+      card_congr
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-unary
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatLcm use lcm
+
+  pub mod Odd where
+    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use iff
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero, one-lt
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use Coprime-iff_not-dvd, two
 
-mod Set where
-  pub from mathlib.Data.Fintype.Card.Set use to_finset-card
-  pub from mathlib.Data.Fintype.Sets.Set use
-      mem-to_finset, to_finset, to_finset-univ, to_finset_congr
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+mod NeZero where
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
+  pub from mathlib.Core.Data.NeZero.NeZero use mk
 
-pub mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use
-      coe-one, coe-zpow, ext, inclusion, inclusion-Injective, inv-mem_iff, mul-mem_cancel_right,
-      one-mem, zpow-mem
-  pub from mathlib.Algebra.Group.Subgroup.Finite.Subgroup use
-      card-eq_iff_eq-top, card-top, eq-bot_iff_card
-  pub from mathlib.Algebra.Group.Subgroup.Ker.Subgroup use map-subtype_inj, map-top, range-subtype
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use eq-top_iff', mem-bot, mem-top
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+mod Odd where
+  pub from mathlib.Algebra.Order.Ring.Canonical.Odd use pos
+  pub from mathlib.Algebra.Ring.Parity.Odd use not-two-dvd_nat
+
+mod Std where
+  pub mod Commutative where
+    pub from mathlib.Core.Core.Std.Commutative use comm, mk
+
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use
+      eq-bot_iff_forall, mem-closure-singleton
   pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use
-      mem-zpowers, mem-zpowers_iff, npow-mem-zpowers, zpowers-eq-bot, zpowers-inv, zpowers-le_of_mem
-  pub from mathlib.GroupTheory.Coset.Card.Subgroup use card-Subgroup-dvd-card
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers
+      zpowers, zpowers-eq-closure, zpowers-one-eq-bot
+  pub from mathlib.GroupTheory.Subgroup.Center.Subgroup use center, mem-center_iff
 
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Subgroup.Pointwise.Submonoid use powers-le-zpowers
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use ext, mem-top
-  pub from mathlib.Algebra.Group.Submonoid.Membership.Submonoid use mem-powers_iff, powers
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Data.Fintype.EquivFin.Sum use infinite_of_right
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Data.Subtype.Basic.Subtype use exists
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Core.Prelude.Subtype use mk, property
-  pub from mathlib.Data.Fintype.EquivFin.Subtype use finite
-  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use
+      add_self_eq-zero_iff_eq-zero, coe-unit_of_coprime, nat_cast-ZMod-val, nat_cast-eq-zero_iff,
+      nat_cast_self, neg-eq_self_iff, nontrivial, unit_of_coprime, val, val-eq-zero, val-nat_cast,
+      val-two-eq-two-mod
+  pub from mathlib.Data.ZMod.Defs.ZMod use card, decidable_eq, fintype, unwrap, wrap
 
 mod Root where
-  pub from mathlib.Algebra.Group.DivInvMonoid use exists_zsmul-Surjective
-  pub from mathlib.GroupTheory.OrderOfElement use image-range-order_of
+  pub mod Id where
+    pub from mathlib.Base.Codes.Inductive.Id use cong
 
-pub mod IsAddCyclic where
-  pub exists_generator {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃acα : IsAddCyclic α⦄
-      → ∃ λ (g : α). (x : α) → x ∈ AddSubgroup.zmultiples g
-  unfolding Surjectiveᵖ
-  exists_generator {α} =
-      ∥∥₁_map (Root.exists_zsmul-Surjective α)
-        λ (g, hs). (g, λ x. AddSubgroup.mem-zmultiples_iff.1 (dec (hs ⬝ x)))
+-- For `n ≢ 0`, `DihedralGroup n` represents the symmetry group of the regular `n`-gon.
+-- `DihedralGroup.r i` represents the rotations of the `n`-gon by 2πi/n, and `sr i` represents the
+-- reflections of the `n`-gon. `DihedralGroup 0` corresponds to the infinite dihedral group.
+pub data DihedralGroup (n : ℕ) : Type 0 where
+  r : ZMod n → DihedralGroup n
+  sr : ZMod n → DihedralGroup n
 
-pub mod IsCyclic where
-  pub exists_generator {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃cycα : IsCyclic α⦄
-      → ∃ λ (g : α). (x : α) → x ∈ Subgroup.zpowers g
-  unfolding Surjectiveᵖ
-  exists_generator {α} =
-      ∥∥₁_map (exists_zpow-Surjective α)
-        λ (g, hs). (g, λ x. Subgroup.mem-zpowers_iff.1 (dec (hs ⬝ x)))
+pub mod DihedralGroup where
+  abbrev pub code : {n : ℕ} → DihedralGroup n → V⁰ {0}
+  code (DihedralGroup.r a) = ind_tag 0 (leaf a)
+  code (DihedralGroup.sr a) = ind_tag 1 (leaf a)
 
-pub mod IsAddCyclic where
-  pub iff_exists_zmultiples-eq-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄
-      → IsAddCyclic α ↔ ∃ λ (g : α). AddSubgroup.zmultiples g ≡ ⊤
-  unfolding Surjectiveᵖ
-  iff_exists_zmultiples-eq-top =
-      simp (AddSubgroup.eq-top_iff', AddSubgroup.mem-zmultiples_iff, ∥∥₁_congr)
-        (λ x. let x' = x in dec (in_exists (exists_zsmul-Surjective ⦃i = x'⦄)), λ h. mk (enc h))
+  abbrev pub code_inj :
+      {n : ℕ} (x y : DihedralGroup n) → Prf (code x ≡ code y) → Id {0} (DihedralGroup n) x y
+  code_inj (DihedralGroup.r _) (DihedralGroup.r _) p =
+      Root.Id.cong DihedralGroup.r (leaf_inj (untag p))
+  code_inj (DihedralGroup.sr _) (DihedralGroup.sr _) p =
+      Root.Id.cong DihedralGroup.sr (leaf_inj (untag p))
+  code_inj _ _ p = tags_apart p tt
 
-pub mod IsCyclic where
-  pub iff_exists_zpowers-eq-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → IsCyclic α ↔ ∃ λ (g : α). Subgroup.zpowers g ≡ ⊤
-  unfolding Surjectiveᵖ
-  iff_exists_zpowers-eq-top {α} =
-      (λ c.
-          ∥∥₁_map (exists_generator ⦃cycα = c⦄)
-            λ (g, hs). (g, (Subgroup.eq-top_iff' (Subgroup.zpowers g)).1 hs),
-        λ h.
-          let t : ∥ ((g : α) × El (Surjectiveᵖ λ x. g ^ x)) ∥₁ = ∥∥₁_map h λ (g, e). (g,
-            in_all λ b. enc (Subgroup.mem-zpowers_iff.0
-                ((Subgroup.eq-top_iff' (Subgroup.zpowers g)).0 e b))) in
-          mk (enc t))
+  instance abbrev pub coded : {n : ℕ} → Coded (DihedralGroup n)
+  coded = record { code = code; inj = code_inj }
 
-pub mod AddSubgroup where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub IsAddCyclic-iff_exists_zmultiples-eq-top : ⦃gα : AddGroup α⦄ (H : AddSubgroup α)
-        → IsAddCyclic (↥ H) ↔ ∃ λ (g : α). AddSubgroup.zmultiples g ≡ H
-    unfolding AddSubgroup.subtype DFunLike.coe
-    IsAddCyclic-iff_exists_zmultiples-eq-top H =
-        (λ c. ∥∥₁_map (IsAddCyclic.iff_exists_zmultiples-eq-top.0 c) λ (g, e). (g.0,
-            sym (AddMonoidHom.map-zmultiples (AddSubgroup.subtype H) g)
-              ∙ ap (AddSubgroup.map (AddSubgroup.subtype H)) e
-              ∙ AddSubgroup.map-top (AddSubgroup.subtype H)
-              ∙ AddSubgroup.range-subtype H),
-          λ h. IsAddCyclic.iff_exists_zmultiples-eq-top.1 (
-            ∥∥₁_map h λ (g, e).
-              let hg : g ∈ H = subst (λ K. g ∈ K) e (AddSubgroup.mem-zmultiples g) in
-              (Subtype.mk g hg,
-                AddSubgroup.map-subtype_inj.0 (
-                  AddMonoidHom.map-zmultiples (AddSubgroup.subtype H) (Subtype.mk g hg)
-                  ∙ e
-                  ∙ sym (AddSubgroup.range-subtype H)
-                  ∙ sym (AddSubgroup.map-top (AddSubgroup.subtype H))))))
+  abbrev pub r-at : {n : ℕ} → ZMod n → DihedralGroup n
+  r-at a = DihedralGroup.r a
 
-pub mod Subgroup where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub IsCyclic-iff_exists_zpowers-eq-top :
-        ⦃gα : Group α⦄ (H : Subgroup α) → IsCyclic (↥ H) ↔ ∃ λ (g : α). Subgroup.zpowers g ≡ H
-    unfolding DFunLike.coe Subgroup.subtype
-    IsCyclic-iff_exists_zpowers-eq-top H = Iff.trans IsCyclic.iff_exists_zpowers-eq-top (
-        simp (← Subgroup.map-subtype_inj, ∥∥₁_congr)
-          (rw (Subgroup.map-top, Subgroup.range-subtype)
-            (simp MonoidHom.map-zpowers (
-              simp Subtype.exists (
-                simp (exists_prop, ∥∥₁_congr)
-                  (∃_congr λ g. and_iff_right_of_imp λ h. rw (← h) (Subgroup.mem-zpowers g)))))))
+  abbrev pub sr-at : {n : ℕ} → ZMod n → DihedralGroup n
+  sr-at a = DihedralGroup.sr a
 
-pub mod AddSubgroup where
-  instance pub is_add_cyclic_zmultiples {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (g : G) → IsAddCyclic (↥ (zmultiples g))
-  is_add_cyclic_zmultiples g =
-      (IsAddCyclic-iff_exists_zmultiples-eq-top (zmultiples g)).1 (∣ (g, refl) ∣₁)
+  unfoldable pub decidable_eq-dec_eq : {n : ℕ} (x y : DihedralGroup n) → Decidable (x ≡ᵖ y)
+  decidable_eq-dec_eq {n} x y =
+      DecidableEq.of_discrete (hlevel (DecidableEq.discrete (ZMod.decidable_eq n))) x y
 
-pub from AddSubgroup use is_add_cyclic_zmultiples as AddSubgroup-is_add_cyclic_zmultiples
+  instance abbrev pub decidable_eq : {n : ℕ} → DecidableEq (DihedralGroup n)
+  decidable_eq = decidable_eq-dec_eq
 
-pub mod Subgroup where
-  instance pub is_cyclic_zpowers {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (g : G) → IsCyclic (↥ (zpowers g))
-  is_cyclic_zpowers g = (IsCyclic-iff_exists_zpowers-eq-top (zpowers g)).1 (∣ (g, refl) ∣₁)
+  -- Multiplication of the dihedral group.
+  unfoldable pub mul : {n : ℕ} → DihedralGroup n → DihedralGroup n → DihedralGroup n
+  mul a b = elim a [
+    | DihedralGroup.r i ↦ elim b [
+      | DihedralGroup.r j ↦ DihedralGroup.r (i + j)
+      | DihedralGroup.sr j ↦ DihedralGroup.sr (j - i)
+    ]
+    | DihedralGroup.sr i ↦ elim b [
+      | DihedralGroup.r j ↦ DihedralGroup.sr (i + j)
+      | DihedralGroup.sr j ↦ DihedralGroup.r (j - i)
+    ]
+  ]
 
-pub from Subgroup use is_cyclic_zpowers as Subgroup-is_cyclic_zpowers
+  -- The identity `𝟙` is the rotation by `𝟘`.
+  unfoldable pub one : {n : ℕ} → DihedralGroup n
+  one = DihedralGroup.r 𝟘
 
-pub mod IsAddCyclic where
-  pub iff_exists_add_order_of-eq-nat_card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃finα : Finite α⦄
-      → IsAddCyclic α ↔ ∃ λ (g : α). add_order_of g ≡ Nat.card α
-  iff_exists_add_order_of-eq-nat_card = Iff.trans iff_exists_zmultiples-eq-top (
-      ∃_congr λ g.
-        Iff.trans (Iff.symm (AddSubgroup.card-eq_iff_eq-top (AddSubgroup.zmultiples g)))
-          (rw (Nat.card-zmultiples g) Iff.rfl))
+  instance abbrev pub inhabited : {n : ℕ} → Inhabited (DihedralGroup n)
+  inhabited = record { default = one }
 
-pub mod IsCyclic where
-  pub iff_exists_order_of-eq-nat_card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃finα : Finite α⦄
-      → IsCyclic α ↔ ∃ λ (g : α). order_of g ≡ Nat.card α
-  iff_exists_order_of-eq-nat_card = Iff.trans iff_exists_zpowers-eq-top (
-      ∃_congr λ g.
-        Iff.trans (Iff.symm (Subgroup.card-eq_iff_eq-top (Subgroup.zpowers g)))
-          (rw (Nat.card-zpowers g) Iff.rfl))
+  -- The inverse of an element of the dihedral group.
+  unfoldable pub inv : {n : ℕ} → DihedralGroup n → DihedralGroup n
+  inv a = elim a [
+    | DihedralGroup.r i ↦ DihedralGroup.r (- i)
+    | DihedralGroup.sr i ↦ DihedralGroup.sr i
+  ]
 
-pub mod IsAddCyclic where
-  pub iff_exists_nat_card-le-add_order_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃finα : Finite α⦄
-      → IsAddCyclic α ↔ ∃ λ (g : α). Nat.card α ≤ add_order_of g
-  iff_exists_nat_card-le-add_order_of =
-      (λ c. ∥∥₁_map (iff_exists_add_order_of-eq-nat_card.0 c) λ (g, e). (g, ge_of_eq e),
-        λ d.
-          iff_exists_add_order_of-eq-nat_card.1
-            (∥∥₁_map d λ (g, l). (g, le_antisymm add_order_of-le-card l)))
+  pub group-one-mul : {n : ℕ} (a : DihedralGroup n) → mul one a ≐ a
+  unfolding mul one
+  group-one-mul a = in_eq (elim a as (λ x. mul one x ≡ x) [
+    | DihedralGroup.r a ↦ ap r-at (zero-add a)
+    | DihedralGroup.sr a ↦ ap sr-at (sub-zero a)
+  ])
 
-pub mod IsCyclic where
-  pub iff_exists_nat_card-le-order_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃finα : Finite α⦄
-      → IsCyclic α ↔ ∃ λ (g : α). Nat.card α ≤ order_of g
-  iff_exists_nat_card-le-order_of =
-      (λ c. ∥∥₁_map (iff_exists_order_of-eq-nat_card.0 c) λ (g, e). (g, ge_of_eq e),
-        λ d.
-          iff_exists_order_of-eq-nat_card.1
-            (∥∥₁_map d λ (g, l). (g, le_antisymm order_of-le-card l)))
-
-pub mod IsAddCyclic where
-  pub of_add_order_of-eq-card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃finα : Finite α⦄ (x : α)
-      (hx : add_order_of x ≡ Nat.card α)
-      → IsAddCyclic α
-  of_add_order_of-eq-card x hx = grind iff_exists_add_order_of-eq-nat_card
-
-pub mod IsCyclic where
-  pub of_order_of-eq-card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃finα : Finite α⦄ (x : α)
-      (hx : order_of x ≡ Nat.card α)
-      → IsCyclic α
-  of_order_of-eq-card x hx = grind iff_exists_order_of-eq-nat_card
-
-pub mod IsAddCyclic where
-  pub of_card-le-add_order_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃finα : Finite α⦄ (x : α)
-      (hx : Nat.card α ≤ add_order_of x)
-      → IsAddCyclic α
-  of_card-le-add_order_of x hx = grind iff_exists_nat_card-le-add_order_of
-
-pub mod IsCyclic where
-  pub of_card-le-order_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃finα : Finite α⦄ (x : α)
-      (hx : Nat.card α ≤ order_of x)
-      → IsCyclic α
-  of_card-le-order_of x hx = grind iff_exists_nat_card-le-order_of
-
-pub mod Subgroup where
-  pub eq-bot-or-eq-top_of_Prime-card {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G)
-      ⦃hp : Fact (Nat.Primeᵖ (Nat.card G))⦄
-      → H ≡ ⊥ₒ ∨₁ H ≡ ⊤
-  eq-bot-or-eq-top_of_Prime-card H =
-      let pr = Fact.out in
-      let fin = Nat.Finite-of_card-ne-zero (Nat.Prime.ne-zero pr) in
-      Or.imp (eq-bot_iff_card H).1 (card-eq_iff_eq-top H ⦃finGH = Subtype.finite ⦃finα = fin⦄⦄).0
-        ((Nat.dvd-Prime pr).0 (card-Subgroup-dvd-card H))
-
-pub mod AddSubgroup where
-  pub eq-bot-or-eq-top_of_Prime-card {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G)
-      ⦃hp : Fact (Nat.Primeᵖ (Nat.card G))⦄
-      → H ≡ ⊥ₒ ∨₁ H ≡ ⊤
-  eq-bot-or-eq-top_of_Prime-card H =
-      let pr = Fact.out in
-      let fin = Nat.Finite-of_card-ne-zero (Nat.Prime.ne-zero pr) in
-      Or.imp (eq-bot_iff_card H).1 (card-eq_iff_eq-top H ⦃finGH = Subtype.finite ⦃finα = fin⦄⦄).0
-        ((Nat.dvd-Prime pr).0 (card-AddSubgroup-dvd-card H))
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  -- Any non-identity element of a finite group of prime order generates the group.
-  pub zpowers-eq-top_of_Prime-card :
-      ⦃gG : Group G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g : G} (hg : g ≢ 𝟙)
-      → Subgroup.zpowers g ≡ ⊤
-  zpowers-eq-top_of_Prime-card ⦃hp⦄ h {g} hg =
-      or_elim
-        (Subgroup.eq-bot-or-eq-top_of_Prime-card (Subgroup.zpowers g)
-          ⦃hp = subst (λ n. Fact (Nat.Primeᵖ n)) (sym h) hp⦄)
-        (λ b. absurd (hg (Subgroup.zpowers-eq-bot.0 b))) λ t. t
-
-  -- Any non-identity element of a finite group of prime order generates the group.
-  pub zmultiples-eq-top_of_Prime-card :
-      ⦃gG : AddGroup G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g : G} (hg : g ≢ 𝟘)
-      → AddSubgroup.zmultiples g ≡ ⊤
-  zmultiples-eq-top_of_Prime-card ⦃hp⦄ h {g} hg =
-      or_elim
-        (AddSubgroup.eq-bot-or-eq-top_of_Prime-card (AddSubgroup.zmultiples g)
-          ⦃hp = subst (λ n. Fact (Nat.Primeᵖ n)) (sym h) hp⦄)
-        (λ b. absurd (hg (AddSubgroup.zmultiples-eq-bot.0 b))) λ t. t
-
-  pub mem-zpowers_of_Prime-card :
-      ⦃gG : Group G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g g' : G} (hg : g ≢ 𝟙)
-      → g' ∈ Subgroup.zpowers g
-  mem-zpowers_of_Prime-card h {g'} hg = rw (zpowers-eq-top_of_Prime-card h hg) (Subgroup.mem-top g')
-
-  mod _ ⦃gG : AddGroup G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g g' : G}
-      (hg : g ≢ 𝟘) where
-    pub mem-zmultiples_of_Prime-card : g' ∈ AddSubgroup.zmultiples g
-    mem-zmultiples_of_Prime-card =
-        rw (zmultiples-eq-top_of_Prime-card h hg) (AddSubgroup.mem-top g')
-
-    pub mem-multiples_of_Prime-card : g' ∈ AddSubmonoid.multiples g
-    mem-multiples_of_Prime-card =
-        let pr = Fact.out in
-        let fin = Nat.Finite-of_card-ne-zero (rw h (Nat.Prime.ne-zero pr)) in
-        (mem-multiples_iff_mem-zmultiples ⦃finG = fin⦄).1 mem-zmultiples_of_Prime-card
-
-  pub mem-powers_of_Prime-card :
-      ⦃gG : Group G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g g' : G} (hg : g ≢ 𝟙)
-      → g' ∈ Submonoid.powers g
-  mem-powers_of_Prime-card h hg =
-      (mem-powers_iff_mem-zpowers
-          ⦃finG = Nat.Finite-of_card-ne-zero λ e. Nat.Prime.ne-zero Fact.out (sym h ∙ e)⦄).1
-        (mem-zpowers_of_Prime-card h hg)
-
-  pub multiples-eq-top_of_Prime-card :
-      ⦃gG : AddGroup G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g : G} (hg : g ≢ 𝟘)
-      → AddSubmonoid.multiples g ≡ ⊤
-  multiples-eq-top_of_Prime-card h hg =
-      AddSubmonoid.ext λ x. (λ _. AddSubmonoid.mem-top x, λ _. mem-multiples_of_Prime-card h hg)
-
-  pub powers-eq-top_of_Prime-card :
-      ⦃gG : Group G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (h : Nat.card G ≡ p) {g : G} (hg : g ≢ 𝟙)
-      → Submonoid.powers g ≡ ⊤
-  powers-eq-top_of_Prime-card h hg =
-      Submonoid.ext λ x. (λ _. Submonoid.mem-top x, λ _. mem-powers_of_Prime-card h hg)
-
-pub mod IsCyclic where
-  -- A finite group of prime order is cyclic.
-  pub of_Prime-card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (h : Nat.card α ≡ p)
-      → IsCyclic α
-  of_Prime-card {p} h = mk (
-      obtain
-        (exists_ne
-          ⦃ntα = (Finite.one-lt-card_iff_Nontrivial
-              ⦃finα = Nat.Finite-of_card-ne-zero (rw h (Nat.Prime.ne-zero pr))⦄).0
-            (rw h (Nat.Prime.one-lt pr))⦄
-          𝟙)
-        λ g hg.
-          in_ex g
-            (Surjective.fold λ x. Subgroup.mem-zpowers_iff.0 (mem-zpowers_of_Prime-card h hg)))
+  pub group-mul_assoc : {n : ℕ} (a b c : DihedralGroup n) → mul (mul a b) c ≐ mul a (mul b c)
+  unfolding mul
+  group-mul_assoc {n} a b c = in_eq (go a b c)
     where
-      pr : Nat.Prime p
-      pr = Fact.out
+      go : (a b c : DihedralGroup n) → mul (mul a b) c ≡ mul a (mul b c)
+      go (DihedralGroup.r i) (DihedralGroup.r j) (DihedralGroup.r k) =
+          ap DihedralGroup.r (by_ring (reify terms) tt)
+      go (DihedralGroup.r i) (DihedralGroup.r j) (DihedralGroup.sr k) =
+          ap DihedralGroup.sr (by_ring (reify terms) tt)
+      go (DihedralGroup.r i) (DihedralGroup.sr j) (DihedralGroup.r k) =
+          ap DihedralGroup.sr (by_ring (reify terms) tt)
+      go (DihedralGroup.r i) (DihedralGroup.sr j) (DihedralGroup.sr k) =
+          ap DihedralGroup.r (by_ring (reify terms) tt)
+      go (DihedralGroup.sr i) (DihedralGroup.r j) (DihedralGroup.r k) =
+          ap DihedralGroup.sr (by_ring (reify terms) tt)
+      go (DihedralGroup.sr i) (DihedralGroup.r j) (DihedralGroup.sr k) =
+          ap DihedralGroup.r (by_ring (reify terms) tt)
+      go (DihedralGroup.sr i) (DihedralGroup.sr j) (DihedralGroup.r k) =
+          ap DihedralGroup.r (by_ring (reify terms) tt)
+      go (DihedralGroup.sr i) (DihedralGroup.sr j) (DihedralGroup.sr k) =
+          ap DihedralGroup.sr (by_ring (reify terms) tt)
 
-pub mod IsAddCyclic where
-  -- A finite group of prime order is cyclic.
-  pub of_Prime-card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (h : Nat.card α ≡ p)
-      → IsAddCyclic α
-  of_Prime-card {p} h = mk (
-      obtain
-        (exists_ne
-          ⦃ntα = (Finite.one-lt-card_iff_Nontrivial
-              ⦃finα = Nat.Finite-of_card-ne-zero (rw h (Nat.Prime.ne-zero pr))⦄).0
-            (rw h (Nat.Prime.one-lt pr))⦄
-          𝟘)
-        λ g hg. in_ex g (
-          Surjective.fold
-            λ x. AddSubgroup.mem-zmultiples_iff.0 (mem-zmultiples_of_Prime-card h hg)))
+  pub group-mul-one : {n : ℕ} (a : DihedralGroup n) → mul a one ≐ a
+  unfolding mul one
+  group-mul-one a = in_eq (elim a as (λ x. mul x one ≡ x) [
+    | DihedralGroup.r a ↦ ap r-at (add-zero a)
+    | DihedralGroup.sr a ↦ ap sr-at (add-zero a)
+  ])
+
+  pub group-inv-mul_cancel : {n : ℕ} (a : DihedralGroup n) → mul (inv a) a ≐ one
+  unfolding inv mul one
+  group-inv-mul_cancel a = in_eq (elim a as (λ x. mul (inv x) x ≡ one) [
+    | DihedralGroup.r a ↦ ap r-at (neg-add_cancel a)
+    | DihedralGroup.sr a ↦ ap r-at (sub_self a)
+  ])
+
+  -- The group structure on `DihedralGroup n`.
+  instance abbrev pub group : {n : ℕ} → Group (DihedralGroup n)
+  group =
+      Group.of_defaults ⦃oneG = record { one = one }⦄ ⦃mulG = record { mul = mul }⦄ group-mul_assoc
+        group-one-mul group-mul-one ⦃invG = record { inv = inv }⦄ group-inv-mul_cancel
+
+  pub r-mul-r :
+      {n : ℕ} (i j : ZMod n) → DihedralGroup.r i * DihedralGroup.r j ≡ DihedralGroup.r (i + j)
+  unfolding mul
+  r-mul-r i j = refl
+
+  pub r-mul-sr :
+      {n : ℕ} (i j : ZMod n) → DihedralGroup.r i * DihedralGroup.sr j ≡ DihedralGroup.sr (j - i)
+  unfolding mul
+  r-mul-sr i j = refl
+
+  pub sr-mul-r :
+      {n : ℕ} (i j : ZMod n) → DihedralGroup.sr i * DihedralGroup.r j ≡ DihedralGroup.sr (i + j)
+  unfolding mul
+  sr-mul-r i j = refl
+
+  pub sr-mul-sr :
+      {n : ℕ} (i j : ZMod n) → DihedralGroup.sr i * DihedralGroup.sr j ≡ DihedralGroup.r (j - i)
+  unfolding mul
+  sr-mul-sr i j = refl
+
+  pub inv-r : {n : ℕ} (i : ZMod n) → (DihedralGroup.r i) ⁻¹ ≡ DihedralGroup.r (- i)
+  unfolding inv
+  inv-r i = refl
+
+  pub inv-sr : {n : ℕ} (i : ZMod n) → (DihedralGroup.sr i) ⁻¹ ≡ DihedralGroup.sr i
+  unfolding inv
+  inv-sr i = refl
+
+  pub r-zero : {n : ℕ} → r-at {n = n} 𝟘 ≡ 𝟙
+  unfolding one
+  r-zero = refl
+
+  pub one_def : {n : ℕ} → 𝟙 {α = DihedralGroup n} ≡ DihedralGroup.r 𝟘
+  unfolding one
+  one_def = refl
+
+  pub r-pow : {n : ℕ} (i : ZMod n) (k : ℕ) → DihedralGroup.r i ^ k ≡ DihedralGroup.r (i * ℕ↑ k)
+  unfolding one
+  r-pow i zero = rw (pow-zero _, Nat.cast-zero, mul-zero i) refl
+  r-pow {n} i (suc k) =
+      rw (pow-add {M = DihedralGroup n} _ k 1, pow-one {M = DihedralGroup n}, r-pow i k, r-mul-r,
+          Nat.cast-add {R = ZMod n} k 1, Nat.cast-one {R = ZMod n}, mul-add {R = ZMod n},
+          mul-one {M = ZMod n})
+        refl
+
+  pub r-zpow : {n : ℕ} (i : ZMod n) (k : ℤ) → DihedralGroup.r i ^ k ≡ DihedralGroup.r (i * ℤ↑ k)
+  unfolding inv
+  r-zpow {n} i k =
+      Int.cases_on {motive = λ k. DihedralGroup.r i ^ k ≡ DihedralGroup.r (i * ℤ↑ k)} k
+        (λ _. simp (zpow-nat_cast, r-pow, Int.cast-nat_cast))
+        λ a. simp (zpow-neg_succ, r-pow, neg-mul-eq-mul-neg {α = ZMod n} _,
+          Int.cast-neg_succ {R = ZMod n} _)
+
+  -- The equivalence between the dihedral group and the sum of `ZMod`s.
+  unfoldable pub equiv_sum : {n : ℕ} → DihedralGroup n ≃ ZMod n ⊎ ZMod n
+  equiv_sum {n} = Equiv.mk f g (in_all λ x. in_eq (l x)) (in_all λ x. in_eq (r' x))
     where
-      pr : Nat.Prime p
-      pr = Fact.out
+      f : DihedralGroup n → ZMod n ⊎ ZMod n
+      f x = elim x as (λ _. ZMod n ⊎ ZMod n) [
+        | DihedralGroup.r j ↦ Sum.inl j
+        | DihedralGroup.sr j ↦ Sum.inr j
+      ]
 
-pub mod IsCyclic where
-  -- A finite group of order dividing a prime is cyclic.
-  pub of_card-dvd-Prime {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (h : Nat.card α ∣ p)
-      → IsCyclic α
-  of_card-dvd-Prime h =
-      or_elim ((Nat.dvd-Prime Fact.out).0 h)
-        (λ e. is_cyclic_of_subsingleton ⦃ssα = (Nat.card-eq-one_iff_unique.0 e).0⦄) of_Prime-card
+      g : ZMod n ⊎ ZMod n → DihedralGroup n
+      g x = elim x as (λ _. DihedralGroup n) [
+        | Sum.inl j ↦ DihedralGroup.r j
+        | Sum.inr j ↦ DihedralGroup.sr j
+      ]
 
-pub mod IsAddCyclic where
-  -- A finite group of order dividing a prime is cyclic.
-  pub of_card-dvd-Prime {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (h : Nat.card α ∣ p)
-      → IsAddCyclic α
-  of_card-dvd-Prime h =
-      or_elim ((Nat.dvd-Prime Fact.out).0 h)
-        (λ e. is_add_cyclic_of_subsingleton ⦃ssα = (Nat.card-eq-one_iff_unique.0 e).0⦄)
-        of_Prime-card
+      l : (x : DihedralGroup n) → g (f x) ≡ x
+      l (DihedralGroup.r j) = refl
+      l (DihedralGroup.sr j) = refl
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub order_of-eq-card_of_forall_mem-zpowers :
-      ⦃gα : Group α⦄ {g : α} (hx : (x : α) → x ∈ Subgroup.zpowers g) → order_of g ≡ Nat.card α
-  order_of-eq-card_of_forall_mem-zpowers {g} hx =
-      rw (← Nat.card-zpowers g, (Subgroup.eq-top_iff' (Subgroup.zpowers g)).1 hx, Subgroup.card-top)
+      r' : (x : ZMod n ⊎ ZMod n) → f (g x) ≡ x
+      r' (Sum.inl j) = refl
+      r' (Sum.inr j) = refl
 
-  pub add_order_of-eq-card_of_forall_mem-zmultiples :
-      ⦃gα : AddGroup α⦄ {g : α} (hx : (x : α) → x ∈ AddSubgroup.zmultiples g)
-      → add_order_of g ≡ Nat.card α
-  add_order_of-eq-card_of_forall_mem-zmultiples {g} hx = rw (← Nat.card-zmultiples g,
-      (AddSubgroup.eq-top_iff' (AddSubgroup.zmultiples g)).1 hx, AddSubgroup.card-top)
+  pub equiv_sum_apply : {n : ℕ} (x : DihedralGroup n)
+      → ⟦ equiv_sum {n = n} ⟧ x ≡ elim x as (λ _. ZMod n ⊎ ZMod n) [
+        | DihedralGroup.r j ↦ Sum.inl j
+        | DihedralGroup.sr j ↦ Sum.inr j
+      ]
+  unfolding DFunLike.coe equiv_sum
+  equiv_sum_apply x = refl
 
-  pub order_of-eq-card_of_forall_mem-powers :
-      ⦃gα : Group α⦄ {g : α} (hx : (x : α) → x ∈ Submonoid.powers g) → order_of g ≡ Nat.card α
-  unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  order_of-eq-card_of_forall_mem-powers {g} hx =
-      order_of-eq-card_of_forall_mem-zpowers λ x. Submonoid.powers-le-zpowers g ⬝ x ⬝ hx x
+  pub equiv_sum_symm_apply : {n : ℕ} (x : ZMod n ⊎ ZMod n)
+      → ⟦ Equiv.symm (equiv_sum {n = n}) ⟧ x ≡ elim x as (λ _. DihedralGroup n) [
+        | Sum.inl j ↦ DihedralGroup.r j
+        | Sum.inr j ↦ DihedralGroup.sr j
+      ]
+  unfolding DFunLike.coe equiv_sum
+  equiv_sum_symm_apply x = refl
 
-  pub add_order_of-eq-card_of_forall_mem-multiples :
-      ⦃gα : AddGroup α⦄ {g : α} (hx : (x : α) → x ∈ AddSubmonoid.multiples g)
-      → add_order_of g ≡ Nat.card α
-  unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  add_order_of-eq-card_of_forall_mem-multiples {g} hx =
-      add_order_of-eq-card_of_forall_mem-zmultiples
-        λ x. AddSubmonoid.multiples-le-zmultiples g ⬝ x ⬝ hx x
+  -- If `0 < n`, then `DihedralGroup n` is a finite group.
+  instance abbrev pub fintype : {n : ℕ} ⦃nzn : NeZero n⦄ → Fintype (DihedralGroup n)
+  fintype {n} = Fintype.of_equiv (ZMod n ⊎ ZMod n) (Equiv.symm equiv_sum)
 
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  pub order_of-eq-card_of_zpowers-eq-top :
-      ⦃gG : Group G⦄ {g : G} (h : Subgroup.zpowers g ≡ ⊤) → order_of g ≡ Nat.card G
-  order_of-eq-card_of_zpowers-eq-top h =
-      grind (order_of-eq-card_of_forall_mem-zpowers, Subgroup.mem-top, ge_of_eq)
+  instance pub infinite : Infinite (DihedralGroup 0)
+  infinite = (Equiv.Infinite-iff (Equiv.symm equiv_sum)).0 Sum.infinite_of_right
 
-  pub add_order_of-eq-card_of_zmultiples-eq-top :
-      ⦃gG : AddGroup G⦄ {g : G} (h : AddSubgroup.zmultiples g ≡ ⊤) → add_order_of g ≡ Nat.card G
-  add_order_of-eq-card_of_zmultiples-eq-top h =
-      grind (add_order_of-eq-card_of_forall_mem-zmultiples, AddSubgroup.mem-top, ge_of_eq)
+  instance pub nontrivial : {n : ℕ} → Nontrivial (DihedralGroup n)
+  nontrivial =
+      Nontrivial.mk
+        (in_ex (DihedralGroup.r 𝟘) (in_ex (DihedralGroup.sr 𝟘) (in_all λ h. cc only (out_eq h))))
 
-  pub exists_nsmul-ne-zero_of_IsAddCyclic :
-      ⦃gG : AddGroup G⦄ ⦃acG : IsAddCyclic G⦄ {k : ℕ} (k_pos : k ≢ 0) (k_lt_card_G : k < Nat.card G)
-      → ∃ λ (a : G). k • a ≢ 𝟘
-  exists_nsmul-ne-zero_of_IsAddCyclic k_pos k_lt_card_G =
-      obtain IsAddCyclic.exists_generator λ a ha. ∣ (a,
-        λ e.
-          not-lt.1
-            (rw (add_order_of-eq-card_of_forall_mem-zmultiples ha) at
-              (add_order_of-le_of_nsmul-eq-zero (Nat.pos_of_ne-zero k_pos) e))
-            k_lt_card_G) ∣₁
+  -- If `0 < n`, then `DihedralGroup n` has `2 * n` elements.
+  pub card : {n : ℕ} ⦃nzn : NeZero n⦄ → Fintype.card (DihedralGroup n) ≡ 2 * n
+  card =
+      rw (← Fintype.card-eq.1 (Nonempty.intro (Equiv.symm equiv_sum)), Fintype.card-sum, ZMod.card)
+        (omega nat_arith)
 
-  pub exists_pow-ne-one_of_IsCyclic :
-      ⦃gG : Group G⦄ ⦃cycG : IsCyclic G⦄ {k : ℕ} (k_pos : k ≢ 0) (k_lt_card_G : k < Nat.card G)
-      → ∃ λ (a : G). a ^ k ≢ 𝟙
-  exists_pow-ne-one_of_IsCyclic k_pos k_lt_card_G = obtain IsCyclic.exists_generator λ a ha. ∣ (a,
-      λ e.
-        not-lt.1
-          (rw (order_of-eq-card_of_forall_mem-zpowers ha) at
-            (order_of-le_of_pow-eq-one (Nat.pos_of_ne-zero k_pos) e))
-          k_lt_card_G) ∣₁
+  pub Nat-card : {n : ℕ} → Nat.card (DihedralGroup n) ≡ 2 * n
+  Nat-card {n = zero} = Nat.card-eq-zero_of_Infinite
+  Nat-card {n = suc m} = rw Nat.card-eq-Fintype-card card
 
-pub mod Infinite {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub order_of-eq-zero_of_forall_mem-zpowers :
-      ⦃gα : Group α⦄ ⦃infα : Infinite α⦄ {g : α} (h : (x : α) → x ∈ Subgroup.zpowers g)
-      → order_of g ≡ 0
-  order_of-eq-zero_of_forall_mem-zpowers h =
-      rw (order_of-eq-card_of_forall_mem-zpowers h, Nat.card-eq-zero_of_Infinite)
+  pub r-one-pow : {n : ℕ} (k : ℕ) → r-at {n = n} 𝟙 ^ k ≡ DihedralGroup.r (ℕ↑ k)
+  r-one-pow k = rw (r-pow, one-mul) refl
 
-  pub add_order_of-eq-zero_of_forall_mem-zmultiples :
-      ⦃gα : AddGroup α⦄ ⦃infα : Infinite α⦄ {g : α} (h : (x : α) → x ∈ AddSubgroup.zmultiples g)
-      → add_order_of g ≡ 0
-  add_order_of-eq-zero_of_forall_mem-zmultiples h =
-      add_order_of-eq-card_of_forall_mem-zmultiples h ∙ Nat.card-eq-zero_of_Infinite
+  pub r-one-zpow : {n : ℕ} (k : ℤ) → r-at {n = n} 𝟙 ^ k ≡ DihedralGroup.r (ℤ↑ k)
+  r-one-zpow k = rw (r-zpow, one-mul) refl
 
-pub mod Bot {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  instance pub is_add_cyclic : ⦃gα : AddGroup α⦄ → IsAddCyclic (↥ (⊥ₒ {α = AddSubgroup α}))
-  unfolding Surjectiveᵖ
-  is_add_cyclic = IsAddCyclic.mk (
-      in_ex 𝟘 (
-        in_all λ b. in_ex (# 0) (
-          in_eq (Subtype.ext (
-            ap (λ z. z.0) (zero-zsmul {G = ↥ (⊥ₒ {α = AddSubgroup α})} 𝟘)
-            ∙ sym (AddSubgroup.mem-bot.0 (Subtype.property b)))))))
+  pub r-one-pow-n : {n : ℕ} → r-at {n = n} 𝟙 ^ n ≡ 𝟙
+  unfolding one
+  r-one-pow-n {n} = rw (r-pow, CharP.cast-eq-zero (ZMod n) n, mul-zero) refl
 
-  instance pub is_cyclic : ⦃gα : Group α⦄ → IsCyclic (↥ (⊥ₒ {α = Subgroup α}))
-  is_cyclic = IsCyclic.mk (
-      in_ex 𝟙 (
-        Surjective.fold λ x. ∣ (# 0,
-          zpow-zero 𝟙
-            ∙ Subtype.ext
-                (Subgroup.coe-one ⊥ₒ ∙ sym (Subgroup.mem-bot.0 (Subtype.property x)))) ∣₁))
+  pub sr-mul_self : {n : ℕ} (i : ZMod n) → DihedralGroup.sr i * DihedralGroup.sr i ≡ 𝟙
+  unfolding mul one
+  sr-mul_self i = rw (sub_self i) refl
 
-pub from Bot use is_add_cyclic as Bot-is_add_cyclic, is_cyclic as Bot-is_cyclic
-
-pub mod AddSubgroup where
-  instance pub is_add_cyclic {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃acα : IsAddCyclic α⦄ (H : AddSubgroup α)
-      → IsAddCyclic (↥ H)
-  is_add_cyclic {α} H = obtain IsAddCyclic.exists_generator λ g hg.
-      by_em (∃ λ (x : α). (x ∈ H) × (x ≢ 𝟘))
-        (λ hx. obtain hx λ x hx'. obtain (mem-zmultiples_iff.0 (hg x)) λ k hk.
-          let c : El (Int.nat_abs k • g ∈ᵖ H) =
-            or_elim (Int.nat_abs-eq k) (λ e. rw (← nat_cast-zsmul g (Int.nat_abs k), ← e, hk) hx'.0)
-              λ e.
-                let d : (- ℕ↑ {R = ℤ} (Int.nat_abs k)) • g ∈ H = rw (← e, hk) hx'.0 in
-                rw (nat_cast-zsmul g) at ((neg-mem_iff H).0 (rw (neg-zsmul g) at d)) in
-          cyc g hg (
-            ∣ (Int.nat_abs k,
-              in_and
-                (Nat.pos_of_ne-zero λ e. hx'.1 (rw (← hk, Int.nat_abs-eq-zero.0 e) (zero-zsmul g)))
-                c) ∣₁))
-        λ hx.
-          subst (λ K. IsAddCyclic (↥ K))
-            (sym (
-              ext λ x. (λ h. mem-bot.1 (by_contradiction λ n. hx (∣ (x, (h, n)) ∣₁)),
-                λ h. rw (mem-bot.0 h) (zero-mem H))))
-            Bot.is_add_cyclic
+  -- `sr i` has order 2.
+  pub order_of-sr : {n : ℕ} (i : ZMod n) → order_of (DihedralGroup.sr i) ≡ 2
+  order_of-sr {n} i =
+      order_of-eq-Prime (rw (sq, sr-mul_self i))
+        λ e. out_false (no_confusion_of_nat k (e ∙ one_def))
     where
-      P : α → ℕ → Ω
-      P g n = (0 <ᵖ n) ∧ᵖ (n • g ∈ᵖ H)
+      k : DihedralGroup n → ℕ
+      k (DihedralGroup.r a) = 0
+      k (DihedralGroup.sr a) = 1
 
-      cyc : (g : α) → ((x : α) → x ∈ zmultiples g) → ∃ (λ (n : ℕ). El (P g n)) → IsAddCyclic (↥ H)
-      cyc g hg hex =
-          let instance d : DecidablePred (P g) = λ n. Classical.prop_decidable _ in
-          let m = Nat.find (in_exists hex) in
-          let sp : El (P g m) = Nat.find_spec (in_exists hex) in
-          IsAddCyclic.mk (
-            in_ex (m • g, sp ⬝₁)
-              (Surjective.fold λ b. obtain (mem-zmultiples_iff.0 (hg b.0)) λ k hk.
-                let r = Int.nat_abs (k % ℕ↑ m) in
-                let hk₃ : (k % ℕ↑ m) • g ∈ H =
-                  (add-mem_cancel_right H (zsmul-mem H (sp ⬝₁) (k / ℕ↑ m))).0 (
-                    rw (← nat_cast-zsmul g m, ← mul-zsmul' g, ← add-zsmul g, Int.emod-add-mul-ediv,
-                        hk)
-                      b.1) in
-                let hk₄ : ℕ↑ r ≡ k % ℕ↑ m =
-                  Int.nat_abs_of_nonneg
-                    (Int.emod_nonneg k (Int.nat_cast-ne-zero_iff_pos.1 (sp ⬝₀))) in
-                let hk₅ : r • g ∈ H = rw (← nat_cast-zsmul g r, hk₄) hk₃ in
-                let lt₀ : ℕ↑ r < ℕ↑ m =
-                  rw hk₄ (Int.emod-lt_of_pos k (Int.nat_cast-pos.1 (sp ⬝₀))) in
-                let z : k % ℕ↑ m ≡ # 0 = Int.nat_abs-eq-zero.0 (
-                  by_contradiction λ ne.
-                    Nat.find-min (in_exists hex) (Int.of_nat-lt.0 lt₀)
-                      (in_and (Nat.pos_of_ne-zero ne) hk₅)) in
-                let t : (k / ℕ↑ m) • (m • g) ≡ b.0 =
-                  rw (← nat_cast-zsmul g m, ← mul-zsmul' g,
-                      Int.mul-ediv_cancel' (Int.dvd_of_emod-eq-zero z))
-                    hk in
-                ∣ (k / ℕ↑ m, Subtype.ext_iff.1 t) ∣₁))
+  -- `r 𝟙` has order `n`.
+  pub order_of-r-one : {n : ℕ} → order_of (r-at {n = n} 𝟙) ≡ n
+  unfolding one
+  order_of-r-one {n} =
+      or_elim (eq-zero-or-NeZero n)
+        (λ h. rw h (
+          order_of-eq-zero_iff'.1
+            λ k hk e. ne_of_gt hk ((Nat.cast-eq-zero).0 (ap f (rw r-one-pow at e)))))
+        λ hn.
+          let instance i = fintype ⦃nzn = hn⦄ in
+          Or.resolve_left
+            (lt-or-eq_of_le
+              (Nat.le_of_dvd (NeZero.pos n ⦃nza = hn⦄) (order_of-dvd_of_pow-eq-one r-one-pow-n)))
+            λ h. ne_of_lt (order_of-pos (r-at 𝟙)) (
+              sym (
+                rw (ZMod.val-nat_cast, Nat.mod-eq_of_lt h) at
+                  ((ZMod.val-eq-zero _).1
+                    (ap f (rw r-one-pow at (pow-order_of-eq-one (r-at {n = n} 𝟙)))))))
+    where
+      f : {m : ℕ} → DihedralGroup m → ZMod m
+      f (DihedralGroup.r j) = j
+      f (DihedralGroup.sr j) = j
 
-pub from AddSubgroup use is_add_cyclic as AddSubgroup-is_add_cyclic
+  -- If `0 < n`, then `r i` has order `n / gcd n i`.
+  pub order_of-r : {n : ℕ} ⦃nzn : NeZero n⦄ (i : ZMod n)
+      → order_of (DihedralGroup.r i) ≡ n / Nat.gcd n (ZMod.val i)
+  order_of-r i = rw (← ZMod.nat_cast-ZMod-val i, ← r-one-pow, order_of-pow, order_of-r-one,
+      ZMod.nat_cast-ZMod-val i)
 
-pub mod Subgroup where
-  instance pub is_cyclic {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃cycα : IsCyclic α⦄ (H : Subgroup α)
-      → IsCyclic (↥ H)
-  is_cyclic {α} H = IsCyclic.mk (
-      obtain IsCyclic.exists_generator λ g hg.
-        by_em (∃ λ (x : α). x ∈ H × x ≢ 𝟙)
+  pub exponent : {n : ℕ} → Monoid.exponent (DihedralGroup n) ≡ lcm n 2
+  unfolding Nat.gcd Nat.gcd-unary Nat.lcm ◌∣ᵖ◌
+  exponent {n} =
+      or_elim (eq-zero-or-NeZero n)
+        (λ h. rw h (Monoid.exponent-eq-zero_of_order-zero order_of-r-one))
+        λ hn.
+          Nat.dvd_antisymm
+            (Monoid.exponent-dvd_of_forall_pow-eq-one (elim [
+              | DihedralGroup.r m ↦ order_of-dvd_iff_pow-eq-one.0 (
+                  rw (order_of-r ⦃nzn = hn⦄) (
+                    Nat.dvd_trans
+                      (in_ex (Nat.gcd n (ZMod.val m))
+                        (in_eq (sym (Nat.div-mul_cancel (Nat.gcd-dvd_left n (ZMod.val m))))))
+                      (dvd-lcm_left n 2)))
+              | DihedralGroup.sr _ ↦
+                  order_of-dvd_iff_pow-eq-one.0 (rw order_of-sr (dvd-lcm_right n 2))
+            ]))
+            (lcm-dvd {c = 2} (rw order_of-r-one at (Monoid.order-dvd-exponent (r-at {n = n} 𝟙)))
+              (rw order_of-sr at (Monoid.order-dvd-exponent (sr-at {n = n} 𝟘))))
+
+  pub not-commutative : {n : ℕ} → n ≢ 1 → n ≢ 2 → ¬ IsMulCommutative (DihedralGroup n)
+  not-commutative {n} h₁ h₂ h' = fin n h₁ h₂ (
+      rw ZMod.val-two-eq-two-mod at (
+        (ZMod.val-eq-zero (# 2)).1 (
+          rw one-add-one-eq-two at (
+            neg-eq_iff_add-eq-zero.0 (
+              rw (zero-sub, zero-add) at
+                (ap proj (
+                  rw (r-mul-sr, sr-mul-r) at
+                    (Std.Commutative.comm ⦃i = h'.is_comm⦄ (DihedralGroup.r 𝟙)
+                      (DihedralGroup.sr 𝟘)))))))))
+    where
+      proj : DihedralGroup n → ZMod n
+      proj (DihedralGroup.r i) = i
+      proj (DihedralGroup.sr i) = i
+
+      fin : (k : ℕ) → k ≢ 1 → k ≢ 2 → 2 % k ≡ 0 → ⊥
+      fin zero _ _ e = omega nat_arith
+      fin (suc zero) a _ _ = a refl
+      fin (suc (suc zero)) _ b _ = b refl
+      fin (suc (suc (suc j))) _ _ e = omega nat_arith
+
+  pub commutative_iff : {n : ℕ} → IsMulCommutative (DihedralGroup n) ↔ n ≡ 1 ∨₁ n ≡ 2
+  unfolding mul
+  commutative_iff =
+      (λ h. suppose_not λ c. not-commutative (λ e. c (or_inl e)) (λ e. c (or_inr e)) h,
+        λ h. or_elim h (λ e. rw e (c h1)) λ e. rw e (c h2))
+    where
+      fm : {m x y : ℕ} {hx : x < m} {hy : y < m} → x ≡ y → Fin.mk x hx ≡ Fin.mk y hy
+      fm {m} {x} {hx} {hy} e =
+          subst (λ z. (hz : z < m) → Fin.mk x hx ≡ Fin.mk z hz) e (λ hz. refl) hy
+
+      h1 : (i j : ZMod 1) → j - i ≡ j + i
+      h1 i j =
+          let e : (1 - (ZMod.unwrap i).val + (ZMod.unwrap j).val) % 1
+              ≡ ((ZMod.unwrap j).val + (ZMod.unwrap i).val) % 1 =
+            omega nat_arith in
+          ap ZMod.wrap (fm e)
+
+      h2 : (i j : ZMod 2) → j - i ≡ j + i
+      h2 i j =
+          let a = Fin.is_lt (ZMod.unwrap i) in
+          let b = Fin.is_lt (ZMod.unwrap j) in
+          let e : (2 - (ZMod.unwrap i).val + (ZMod.unwrap j).val) % 2
+              ≡ ((ZMod.unwrap j).val + (ZMod.unwrap i).val) % 2 =
+            omega nat_arith in
+          ap ZMod.wrap (fm e)
+
+      comm :
+          {m : ℕ} → ((i j : ZMod m) → j - i ≡ j + i) → (a b : DihedralGroup m) → mul a b ≡ mul b a
+      comm h (DihedralGroup.r i) (DihedralGroup.r j) = ap DihedralGroup.r (add_comm i j)
+      comm h (DihedralGroup.r i) (DihedralGroup.sr j) = ap DihedralGroup.sr (h i j)
+      comm h (DihedralGroup.sr i) (DihedralGroup.r j) = sym (ap DihedralGroup.sr (h j i))
+      comm h (DihedralGroup.sr i) (DihedralGroup.sr j) =
+          ap DihedralGroup.r (h i j ∙ add_comm j i ∙ sym (h j i))
+
+      c : {m : ℕ} → ((i j : ZMod m) → j - i ≡ j + i) → IsMulCommutative (DihedralGroup m)
+      c h = IsMulCommutative.mk ⦃mulM = _⦄ (Std.Commutative.mk λ a b. in_eq (comm h a b))
+
+  pub not-IsCyclic : {n : ℕ} (h1 : n ≢ 1) → ¬ IsCyclic (DihedralGroup n)
+  not-IsCyclic {n} h1 h =
+      by_em (n ≡ 2)
+        (λ e. via (IsCyclic.exponent-eq-card ⦃cycα = h⦄) (
+          simp (exponent, e, Nat.lcm_self, Nat-card)
+            (propext (λ b. absurd (out_false b), λ p. absurd (omega nat_arith)))))
+        λ e. not-commutative h1 e (IsCyclic.is_mul_commutative ⦃cycα = h⦄)
+
+  pub IsCyclic-iff : {n : ℕ} → IsCyclic (DihedralGroup n) ↔ n ≡ 1
+  IsCyclic-iff = (λ h. suppose_not λ n1. not-IsCyclic n1 h,
+      λ h. IsCyclic.of_Prime-card {p = 2} (rw (Nat-card, h)))
+
+  instance pub is_klein_four : IsKleinFour (DihedralGroup 2)
+  unfolding Nat.gcd Nat.gcd-unary Nat.lcm
+  is_klein_four = record { card_four' = in_eq Nat-card; exponent_two' = in_eq exponent }
+
+  -- If n is odd, then the Dihedral group of order 2n has n(n+3) pairs (represented as
+  -- `n + n + n + n * n`) of commuting elements.
+  unfoldable pub odd_commute_equiv : {n : ℕ} (hn : Odd n)
+      → Subtype (λ (p : DihedralGroup n × DihedralGroup n). Commuteᵖ p.0 p.1)
+        ≃ ZMod n ⊎ ZMod n ⊎ ZMod n ⊎ ZMod n × ZMod n
+  unfolding Commuteᵖ mul SemiconjByᵖ
+  odd_commute_equiv {n} hn =
+      Equiv.mk to of (in_all λ x. in_eq (li x.0.0 x.0.1 x.1)) (in_all λ y. in_eq (ri y))
+    where
+      S : Type 0
+      S = ZMod n ⊎ ZMod n ⊎ ZMod n ⊎ ZMod n × ZMod n
+
+      C : Type 0
+      C = Subtype λ (p : DihedralGroup n × DihedralGroup n). Commuteᵖ p.0 p.1
+
+      c : Nat.Coprime 2 n
+      c = (Nat.Prime.Coprime-iff_not-dvd Nat.Prime.two).1 (Odd.not-two-dvd_nat hn)
+
+      u : Units (ZMod n)
+      u = ZMod.unit_of_coprime 2 c
+
+      g : ZMod n → S
+      g z = Sum.inr (Sum.inr (Sum.inl z))
+
+      pr : DihedralGroup n → DihedralGroup n → DihedralGroup n × DihedralGroup n
+      pr a b = (a, b)
+
+      to : C → S
+      to x =
+          (elim x.0.0 as (λ a. Commute a x.0.1 → S) [
+            | DihedralGroup.r a ↦ λ h.
+                (elim x.0.1 as (λ b. Commute (DihedralGroup.r a) b → S) [
+                  | DihedralGroup.r j ↦ λ _. Sum.inr (Sum.inr (Sum.inr (a, j)))
+                  | DihedralGroup.sr j ↦ λ _. Sum.inr (Sum.inl j)
+                ])
+                  h
+            | DihedralGroup.sr a ↦ λ h.
+                (elim x.0.1 as (λ b. Commute (DihedralGroup.sr a) b → S) [
+                  | DihedralGroup.r _ ↦ λ _. Sum.inl a
+                  | DihedralGroup.sr j ↦ λ _. Sum.inr (Sum.inr (Sum.inl (a + j)))
+                ])
+                  h
+          ])
+            x.1
+
+      of : S → C
+      of x = elim x as (λ _. C) [
+        | Sum.inl i ↦ ((DihedralGroup.sr i, DihedralGroup.r 𝟘),
+            in_eq (ap (λ (z : ZMod n). DihedralGroup.sr z) (add-zero i ∙ sym (sub-zero i))))
+        | Sum.inr x ↦ elim x [
+          | Sum.inl j ↦ ((DihedralGroup.r 𝟘, DihedralGroup.sr j),
+              in_eq (ap (λ (z : ZMod n). DihedralGroup.sr z) (sub-zero j ∙ sym (add-zero j))))
+          | Sum.inr x ↦ elim x [
+            | Sum.inl k ↦ ((DihedralGroup.sr ((u ⁻¹).val * k), DihedralGroup.sr ((u ⁻¹).val * k)),
+                Commute.refl (DihedralGroup.sr ((u ⁻¹).val * k)))
+            | Sum.inr p ↦ ((DihedralGroup.r p.0, DihedralGroup.r p.1),
+                in_eq (ap (λ (z : ZMod n). DihedralGroup.r z) (add_comm p.0 p.1)))
+          ]
+        ]
+      ]
+
+      idx : DihedralGroup n → ZMod n
+      idx (DihedralGroup.r i) = i
+      idx (DihedralGroup.sr i) = i
+
+      cm : {a b : DihedralGroup n} → Commute a b → idx (a * b) ≡ idx (b * a)
+      cm h = ap idx (Commute.eq h)
+
+      hu : {a : ZMod n} → a + a ≡ 𝟘 → a ≡ 𝟘
+      hu e = (ZMod.add_self_eq-zero_iff_eq-zero hn).0 e
+
+      two : (a : ZMod n) → u.val * a ≡ a + a
+      two a = ap (◌* a) (ZMod.coe-unit_of_coprime 2 c ∙ Nat.cast-two) ∙ two-mul a
+
+      li : (a b : DihedralGroup n) (h : Commute a b) → of (to ((a, b), h)) ≡ ((a, b), h)
+      li (DihedralGroup.r _) (DihedralGroup.r _) _ = refl
+      li (DihedralGroup.r i) (DihedralGroup.sr j) h = Subtype.ext (
+          ap (λ (z : ZMod n). pr (DihedralGroup.r z) (DihedralGroup.sr j))
+            (sym (hu (neg-eq_iff_add-eq-zero.0 (add_left_cancel (
+                sym (sub-eq-add-neg j i)
+                ∙ cm {a = DihedralGroup.r i} {b = DihedralGroup.sr j} h))))))
+      li (DihedralGroup.sr i) (DihedralGroup.r j) h = Subtype.ext (
+          ap (λ (z : ZMod n). pr (DihedralGroup.sr i) (DihedralGroup.r z))
+            (sym (hu (neg-eq_iff_add-eq-zero.0 (sym (add_left_cancel
+                (cm {a = DihedralGroup.sr i} {b = DihedralGroup.r j} h ∙ sub-eq-add-neg i j)))))))
+      li (DihedralGroup.sr i) (DihedralGroup.sr j) h =
+          let e = sub-eq-zero.0 (hu (neg-eq_iff_add-eq-zero.0
+              (neg-sub i j ∙ cm {a = DihedralGroup.sr i} {b = DihedralGroup.sr j} h))) in
+          let d =
+            ap (λ (z : ZMod n). (u ⁻¹).val * (i + z)) (sym e)
+            ∙ ap ((u ⁻¹).val *◌) (sym (two i))
+            ∙ Units.inv-mul_cancel_left u i in
+          Subtype.ext
+            (ap₂ (λ (a b : ZMod n). pr (DihedralGroup.sr a) (DihedralGroup.sr b)) d (d ∙ e))
+
+      ri : (y : S) → to (of y) ≡ y
+      ri (Sum.inl _) = refl
+      ri (Sum.inr (Sum.inl _)) = refl
+      ri (Sum.inr (Sum.inr (Sum.inl k))) =
+          ap g (sym (two ((u ⁻¹).val * k)) ∙ Units.mul-inv_cancel_left u k)
+      ri (Sum.inr (Sum.inr (Sum.inr _))) = refl
+
+  pub odd_commute_equiv_apply :
+      {n : ℕ} (hn : Odd n) (x : Subtype λ (p : DihedralGroup n × DihedralGroup n). Commuteᵖ p.0 p.1)
+      → ⟦ odd_commute_equiv hn ⟧ x
+        ≡ (elim x.0.0
+              as (λ x'.
+                Commute (（ x' ， x.0.1 ）).0 (（ x' ， x.0.1 ）).1
+                → ZMod n ⊎ ZMod n ⊎ ZMod n ⊎ ZMod n × ZMod n) [
+                  | DihedralGroup.r a ↦ λ property.
+                      (elim x.0.1
+                          as (λ x.
+                            Commute (（ DihedralGroup.r a ， x ）).0 (（ DihedralGroup.r a ， x ）).1
+                            → ZMod n ⊎ ZMod n ⊎ ZMod n ⊎ ZMod n × ZMod n) [
+                              | DihedralGroup.r j ↦ λ _. Sum.inr (Sum.inr (Sum.inr (a, j)))
+                              | DihedralGroup.sr j ↦ λ _. Sum.inr (Sum.inl j)
+                            ])
+                        property
+                  | DihedralGroup.sr a ↦ λ property.
+                      (elim x.0.1
+                          as (λ x.
+                            Commute (（ DihedralGroup.sr a ， x ）).0 (（ DihedralGroup.sr a ， x ）).1
+                            → ZMod n ⊎ ZMod n ⊎ ZMod n ⊎ ZMod n × ZMod n) [
+                              | DihedralGroup.r _ ↦ λ _. Sum.inl a
+                              | DihedralGroup.sr j ↦ λ _. Sum.inr (Sum.inr (Sum.inl (a + j)))
+                            ])
+                        property
+                ])
+            x.1
+  unfolding DFunLike.coe odd_commute_equiv
+  odd_commute_equiv_apply hn x = refl
+
+  pub odd_commute_equiv_symm_apply :
+      {n : ℕ} (hn : Odd n) (x : ZMod n ⊎ ZMod n ⊎ ZMod n ⊎ ZMod n × ZMod n)
+      → ⟦ Equiv.symm (odd_commute_equiv hn) ⟧ x
+        ≡ (elim x as (λ _. Subtype λ (p : DihedralGroup n × DihedralGroup n). Commuteᵖ p.0 p.1) [
+          | Sum.inl i ↦ ((DihedralGroup.sr i, DihedralGroup.r 𝟘),
+              unfold Commuteᵖ mul SemiconjByᵖ in
+                in_eq (ap sr-at (marked (simp sealing (by_ring ⦃md = sealed⦄ (reify terms) tt)))))
+          | Sum.inr val ↦ elim val [
+            | Sum.inl j ↦ ((DihedralGroup.r 𝟘, DihedralGroup.sr j),
+                unfold Commuteᵖ mul SemiconjByᵖ in
+                  in_eq (ap sr-at (marked (simp sealing (by_ring ⦃md = sealed⦄ (reify terms) tt)))))
+            | Sum.inr val ↦ elim val [
+              | Sum.inl k ↦
+                  ((DihedralGroup.sr (
+                        ((ZMod.unit_of_coprime 2
+                          unfold law in
+                            ↔_mpr
+                              (Nat.Prime.Coprime-iff_not-dvd Nat.Prime.two)
+                              (Odd.not-two-dvd_nat hn)) ⁻¹).val
+                        * k),
+                      DihedralGroup.sr (
+                        ((ZMod.unit_of_coprime 2
+                          unfold law in
+                            ↔_mpr
+                              (Nat.Prime.Coprime-iff_not-dvd Nat.Prime.two)
+                              (Odd.not-two-dvd_nat hn)) ⁻¹).val
+                        * k)),
+                    unfold Commuteᵖ SemiconjByᵖ in in_refl)
+              | Sum.inr val ↦ ((DihedralGroup.r val.0, DihedralGroup.r val.1),
+                  unfold Commuteᵖ mul SemiconjByᵖ in in_eq (ap r-at (add_comm val.0 val.1)))
+            ]
+          ]
+        ])
+  unfolding DFunLike.coe odd_commute_equiv
+  odd_commute_equiv_symm_apply hn x = refl
+
+  -- If n is odd, then the Dihedral group of order `2 * n` has `n * (n + 3)` pairs of commuting
+  -- elements.
+  pub card-Commute-Odd : {n : ℕ} (hn : Odd n)
+      → Nat.card (Subtype λ (p : DihedralGroup n × DihedralGroup n). Commuteᵖ p.0 p.1) ≡ n * (n + 3)
+  card-Commute-Odd {n} hn =
+      let hn' : NeZero n = NeZero.mk (ne_of_gt (Odd.pos hn)) in
+      let instance ihn' = ZMod.fintype n ⦃nzn = hn'⦄ in
+      rw (Nat.card_congr (odd_commute_equiv hn)) (
+        simp Nat.card-sum
+          (rw (Nat.card-prod, Nat.card-ZMod) (simp nat_ops (by_nat (reify terms) tt))))
+
+  pub card-ConjClasses-Odd :
+      {n : ℕ} (hn : Odd n) → Nat.card (ConjClasses (DihedralGroup n)) ≡ (n + 3) / 2
+  card-ConjClasses-Odd {n} hn = rw (← Nat.mul-div-mul_left (n + 3) 2 (Odd.pos hn),
+      ← card-Commute-Odd hn, mul_comm n 2, card_comm_eq-card-ConjClasses-mul-card (DihedralGroup n),
+      Nat-card,
+      Nat.mul-div_left (Nat.card (ConjClasses (DihedralGroup n))) (mul-pos two-pos (Odd.pos hn)))
+
+  -- If `n` is odd and `n ≢ 1`, then the Dihedral group of order `2 * n` has trivial center.
+  pub center-eq-bot_of_Odd-ne-one :
+      {n : ℕ} (hodd : Odd n) (hne1 : n ≢ 1) → Subgroup.center (DihedralGroup n) ≡ ⊥ₒ
+  unfolding mul one
+  center-eq-bot_of_Odd-ne-one {n} hodd hne1 =
+      simp (Subgroup.eq-bot_iff_forall, Subgroup.mem-center_iff)
+        (elim [
+          | DihedralGroup.r i ↦ λ h. simp (
+              simp (sub_self {G = ZMod n} _, ZMod.add_self_eq-zero_iff_eq-zero hodd) at
+                (ap g (h (DihedralGroup.sr i))))
+          | DihedralGroup.sr _ ↦ λ h.
+              let l : 1 < n = let o = Nat.Odd.iff.0 hodd in omega nat_arith in
+              absurd (
+                simp (sub-eq_iff_eq-add {G = ZMod n} {a = _}, add_assoc {G = ZMod n} _,
+                    left_eq-add {M = ZMod n} {a = _}, ZMod.add_self_eq-zero_iff_eq-zero hodd,
+                    ↔-false
+                      (one-ne-zero ⦃h = NeZero.one ⦃ntM₀ = ZMod.nontrivial n ⦃hn = Fact.mk l⦄⦄⦄))
+                  at (ap g (h (DihedralGroup.r 𝟙))))
+        ])
+    where
+      g : DihedralGroup n → ZMod n
+      g (DihedralGroup.r i) = i
+      g (DihedralGroup.sr i) = i
+
+  -- If `n` is even and `n ≢ 2`, then the Dihedral group of order `2 * n` has center equal to the
+  -- subgroup generated by `DihedralGroup.r (ℕ↑ (n / 2))`. It is also true when `n ≡ 0`, since D₀ is
+  -- the infinite dihedral group whose center is trivial.
+  pub center-eq-closure_of_Even-ne-two : {n : ℕ} (heven : Even n) (hn2 : n ≢ 2)
+      → Subgroup.center (DihedralGroup n) ≡ Subgroup.zpowers (DihedralGroup.r (ℕ↑ (n / 2)))
+  unfolding mul one
+  center-eq-closure_of_Even-ne-two {n} heven hn2 =
+      rw Subgroup.zpowers-eq-closure
+        (Subgroup.ext λ x. simp (Subgroup.mem-center_iff, Subgroup.mem-closure-singleton) (main x))
+    where
+      hm : n ≡ n / 2 + n / 2
+      hm = obtain (Even.unfold heven) λ r' hr. omega nat_arith
+
+      ha : Path (ZMod n) (ℕ↑ (n / 2) + ℕ↑ (n / 2)) 𝟘
+      ha = rw (← Nat.cast-add, ← hm, ZMod.nat_cast_self) refl
+
+      srv : DihedralGroup n → ZMod n
+      srv (DihedralGroup.r a) = a
+      srv (DihedralGroup.sr a) = a
+
+      IsR : DihedralGroup n → Type 0
+      IsR (DihedralGroup.r a) = Unit
+      IsR (DihedralGroup.sr a) = ⊥
+
+      comm : (m c : ZMod n)
+          → m + m ≡ 𝟘
+          → (g : DihedralGroup n) → g * DihedralGroup.r (m * c) ≡ DihedralGroup.r (m * c) * g
+      comm m c h (DihedralGroup.r j) = ap DihedralGroup.r (add_comm j _)
+      comm m c h (DihedralGroup.sr j) =
+          ap DihedralGroup.sr
+            let e1 : j + m * c ≡ j - m * c + (m + m) * c = by_ring (reify terms) tt in
+              let e2 : j - m * c + 𝟘 * c ≡ j - m * c = by_ring (reify terms) tt in
+              e1 ∙ ap (λ t. j - m * c + t * c) h ∙ e2
+
+      main : (x : DihedralGroup n)
+          → ((g : DihedralGroup n) → g * x ≡ x * g)
+            ↔ ∃ λ (k : ℤ). DihedralGroup.r (ℕ↑ (n / 2)) ^ k ≡ x
+      main (DihedralGroup.r i) =
           (λ hx.
-            let P : ℕ → Ω = λ n. 0 <ᵖ n ∧ᵖ g ^ n ∈ᵖ H in
-            let dP : DecidablePred P = λ n. Classical.prop_decidable (P n) in
-            let hex : ∃ λ (n : ℕ). El (P n) = obtain hx λ x hx'.
-              obtain (mem-zpowers_iff.0 (hg x)) λ k hk. ∣ (Int.nat_abs k,
-                in_and
-                  (Nat.pos_of_ne-zero λ h. hx'.1 (rw (← hk, Int.nat_abs-eq-zero.0 h, zpow-zero g)))
-                  (Int.rec {motive = λ k. g ^ k ∈ H → g ^ Int.nat_abs k ∈ H}
-                    (λ n h.
-                      rw (Int.of_nat-eq-nat_cast n, Int.nat_abs-nat_cast n)
-                        (rw (Int.of_nat-eq-nat_cast n, zpow-nat_cast g n) at h))
-                    (λ n h.
-                      rw (Int.nat_abs-neg_succ n) ((inv-mem_iff H).0 (rw (zpow-neg_succ g n) at h)))
-                    k (rw hk hx'.0))) ∣₁ in
-            let N = Nat.find ⦃dp = dP⦄ (in_exists hex) in
-            let hN : El (P N) = Nat.find_spec ⦃dp = dP⦄ (in_exists hex) in
-            in_ex (g ^ N, hN ⬝₁)
-              (Surjective.fold λ y. obtain (mem-zpowers_iff.0 (hg y.0)) λ k hk.
-                let hk₄ =
-                  Int.nat_abs_of_nonneg
-                    (Int.emod_nonneg k (Int.nat_cast-ne-zero_iff_pos.1 (hN ⬝₀))) in
-                let hk₆ : Int.nat_abs (k % ℕ↑ N) ≡ 0 = suppose_not λ h.
-                  Nat.find-min ⦃dp = dP⦄ (in_exists hex)
-                    (Int.of_nat-lt.0
-                      (rw (← hk₄) at (Int.emod-lt_of_pos k (Int.nat_cast-pos.1 (hN ⬝₀)))))
-                    (in_and (Nat.pos_of_ne-zero h) (
-                      rw (← zpow-nat_cast g, hk₄)
-                        ((mul-mem_cancel_right H (
-                            rw (← zpow-nat_cast g N, ← zpow-mul g) at
-                              (zpow-mem H (hN ⬝₁) (k / ℕ↑ N)))).0
-                          (rw (← zpow-add g, Int.emod-add-mul-ediv k (ℕ↑ N), hk) y.1)))) in
-                ∣ (k / ℕ↑ N,
-                  Subtype.ext_iff.1 (
-                    coe-zpow H (g ^ N, hN ⬝₁) (k / ℕ↑ N)
-                    ∙ ap (λ (z : α). z ^ (k / ℕ↑ N)) (sym (zpow-nat_cast g N))
-                    ∙ sym (zpow-mul g (ℕ↑ N) (k / ℕ↑ N))
-                    ∙ ap (λ (z : ℤ). g ^ z)
-                        (Int.mul-ediv_cancel' (Int.dvd_of_emod-eq-zero (Int.nat_abs-eq-zero.0 hk₆)))
-                    ∙ hk)) ∣₁))
-          λ hn.
-            subst (λ (K : Subgroup α). El (∃ᵖ λ (c : ↥ K). Surjectiveᵖ λ (k : ℤ). c ^ k))
-              (sym (
-                ext λ x. (λ h. mem-bot.1 (suppose_not λ ne. hn (∣ (x, (h, ne)) ∣₁)),
-                  λ h. rw (mem-bot.0 h) (one-mem H))))
-              Bot.is_cyclic.exists_zpow_surjective')
+              let e : 𝟘 + i ≡ 𝟘 - i = ap srv (hx (DihedralGroup.sr 𝟘)) in
+              or_elim ((ZMod.neg-eq_self_iff i).0 (sym (rw (zero-add, zero-sub) at e)))
+                (λ h0. ∣ (ℤ# 0, rw (zpow-of_nat, pow-zero, h0) refl) ∣₁)
+                λ h2.
+                  or_elim (eq-or-ne n 0)
+                    (λ hn0. ∣ (ℤ# 0,
+                      rw (zpow-of_nat, pow-zero, (ZMod.val-eq-zero i).0 (omega nat_arith)) refl) ∣₁)
+                    λ hn0. ∣ (ℤ# 1,
+                      rw (zpow-of_nat, pow-one)
+                        (ap DihedralGroup.r
+                          let hv : n / 2 ≡ ZMod.val i = omega nat_arith in
+                            rw hv (ZMod.nat_cast-ZMod-val ⦃nzn = NeZero.mk hn0⦄ i))) ∣₁,
+            λ h g. obtain h λ k hk. rw (← hk, r-zpow) (comm _ _ ha g))
+      main (DihedralGroup.sr i) =
+          (λ hx.
+              let e1 : i + 𝟙 - (i - 𝟙) ≡ ℕ↑ 2 = by_ring (reify terms) tt in
+              let e2 : i - 𝟙 - (i - 𝟙) ≡ 𝟘 = by_ring (reify terms) tt in
+              absurd (
+                or_elim
+                  ((Nat.dvd-Prime Nat.Prime.two).0 (
+                    (ZMod.nat_cast-eq-zero_iff 2 n).0
+                      (sym e1 ∙ ap (◌- (i - 𝟙)) (sym (ap srv (hx (DihedralGroup.r 𝟙)))) ∙ e2)))
+                  (λ h1. let h₀ = hm in omega nat_arith) hn2),
+            λ h. absurd (obtain h λ k hk. subst IsR (rw r-zpow at hk) tt))
 
-pub from Subgroup use is_cyclic as Subgroup-is_cyclic
+  pub center-eq-bot_of_zero : Subgroup.center (DihedralGroup 0) ≡ ⊥ₒ
+  unfolding one
+  center-eq-bot_of_zero =
+      center-eq-closure_of_Even-ne-two (Even.fold (∣ (0, refl) ∣₁)) (λ e. omega nat_arith)
+      ∙ ap (λ x. Subgroup.zpowers (DihedralGroup.r x))
+          (ap ℕ↑ (Nat.zero-div 2) ∙ CharP.cast-eq-zero (ZMod 0) 0)
+      ∙ Subgroup.zpowers-one-eq-bot
 
-pub mod IsAddCyclic where
-  pub of_Injective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : AddGroup G⦄
-      ⦃gG' : AddGroup G'⦄ ⦃acG' : IsAddCyclic G'⦄ (f : G →+ G') (hf : Injective ⟦ f ⟧)
-      → IsAddCyclic G
-  of_Injective f hf =
-      of_Surjective (AddEquiv.symm (AddMonoidHom.of_injective hf))
-        (AddEquiv.surjective (AddEquiv.symm (AddMonoidHom.of_injective hf)))
+pub from DihedralGroup use
+    coded as DihedralGroup-coded, decidable_eq as DihedralGroup-decidable_eq,
+    inhabited as DihedralGroup-inhabited, group as DihedralGroup-group,
+    fintype as DihedralGroup-fintype, infinite as DihedralGroup-infinite,
+    nontrivial as DihedralGroup-nontrivial, is_klein_four as DihedralGroup-is_klein_four
 
-pub mod IsCyclic where
-  pub of_Injective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
-      ⦃cycG' : IsCyclic G'⦄ (f : G →* G') (hf : Injective ⟦ f ⟧)
-      → IsCyclic G
-  of_Injective f hf =
-      of_Surjective (MulEquiv.symm (MonoidHom.of_injective hf))
-        (MulEquiv.surjective (MulEquiv.symm (MonoidHom.of_injective hf)))
-
-pub mod AddSubgroup where
-  pub IsAddCyclic-of_le {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H H' : AddSubgroup G} (h : H ≤ H')
-      ⦃acGH' : IsAddCyclic (↥ H')⦄
-      → IsAddCyclic (↥ H)
-  IsAddCyclic-of_le h = IsAddCyclic.of_Injective (inclusion h) (inclusion-Injective h)
-
-pub mod Subgroup where
-  pub IsCyclic-of_le {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H H' : Subgroup G} (h : H ≤ H')
-      ⦃cycGH' : IsCyclic (↥ H')⦄
-      → IsCyclic (↥ H)
-  IsCyclic-of_le h = IsCyclic.of_Injective (inclusion h) (inclusion-Injective h)
-
-pub mod AddSubgroup where
-  pub le-zmultiples_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (g : G) (H : AddSubgroup G)
-      → H ≤ zmultiples g ↔ ∃ λ (n : ℕ). H ≡ zmultiples (n • g)
-  unfolding ◌≤ᵖ◌
-  le-zmultiples_iff {G} g H =
-      (λ h.
-          obtain
-            ((IsAddCyclic-iff_exists_zmultiples-eq-top _).0
-              (IsAddCyclic-of_le {H = H} {H' = zmultiples g} h))
-            λ x h'.
-              rw (← h')
-                let h'' = rw (← h') at h in
-                  obtain (mem-zmultiples_iff.0 (h'' ⬝ x ⬝ mem-zmultiples x)) λ k h. rw (← h) (
-                    obtain (Int.eq-Nat-or-neg k) λ n h.
-                      or_elim h (λ h. rw h (∣ (n, rw nat_cast-zsmul) ∣₁))
-                        λ h.
-                          rw h
-                            (∣ (n, simp (neg-zsmul {α = G} _, nat_cast-zsmul, zmultiples-neg)) ∣₁)),
-        λ a. obtain a λ k h. rw h (zmultiples-le_of_mem (nsmul-mem-zmultiples g k)))
-
-pub mod Subgroup where
-  pub le-zpowers_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (g : G) (H : Subgroup G)
-      → H ≤ zpowers g ↔ ∃ λ (n : ℕ). H ≡ zpowers (g ^ n)
-  unfolding ◌≤ᵖ◌
-  le-zpowers_iff {G} g H =
-      (λ h.
-          obtain
-            ((IsCyclic-iff_exists_zpowers-eq-top _).0 (IsCyclic-of_le {H = H} {H' = zpowers g} h))
-            λ x h'.
-              rw (← h')
-                let h'' = rw (← h') at h in
-                  obtain (mem-zpowers_iff.0 (h'' ⬝ x ⬝ mem-zpowers x)) λ k h. rw (← h) (
-                    obtain (Int.eq-Nat-or-neg k) λ n h.
-                      or_elim h (λ h. rw h (∣ (n, rw zpow-nat_cast) ∣₁))
-                        λ h.
-                          rw h (∣ (n, simp (zpow-neg {α = G} _, zpow-nat_cast, zpowers-inv)) ∣₁)),
-        λ a. obtain a λ k h. rw h (zpowers-le_of_mem (npow-mem-zpowers g k)))
-
-pub mod IsCyclic where
-  pub card-pow-eq-one-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄
-      ⦃cycα : IsCyclic α⦄ {n : ℕ} (hn0 : 0 < n)
-      → ♯ (Finset.filter (λ (a : α). a ^ n ≡ᵖ 𝟙) Finset.univ) ≤ n
-  card-pow-eq-one-le {α} ⦃ftα⦄ {n} hn0 = obtain exists_generator go
-    where
-      d : ℕ
-      d = Nat.gcd n (Fintype.card α)
-
-      k : ℕ
-      k = Fintype.card α / d
-
-      F : (g : α) → Fintype (↥ (SetLike.coe {B = α} (Subgroup.zpowers g)))
-      F g =
-          let instance dd : DecidablePred
-              (λ (x : α). x ∈ᵖ SetLike.coe {B = α} (Subgroup.zpowers g)) =
-            λ x. Classical.prop_decidable _ in
-          Fintype.of_finite _
-
-      S : α → Finset α
-      S g = Set.to_finset (SetLike.coe (Subgroup.zpowers (g ^ k))) ⦃fts = F _⦄
-
-      hkd : k * d ≡ Fintype.card α
-      hkd = Nat.div-mul_cancel (Nat.gcd-dvd_right n (Fintype.card α))
-
-      go : (g : α)
-          → ((x : α) → x ∈ Subgroup.zpowers g)
-          → ♯ (Finset.filter (λ (a : α). a ^ n ≡ᵖ 𝟙) Finset.univ) ≤ n
-      go g hg =
-          let ho : order_of g ≡ Fintype.card α =
-            order_of-eq-card_of_forall_mem-zpowers hg ∙ Nat.card-eq-Fintype-card in
-          let sub : Finset.filter (λ (a : α). a ^ n ≡ᵖ 𝟙) Finset.univ ⊆ S g =
-            Finset.subset_iff.1 λ x hx. (Set.mem-to_finset ⦃fts = F _⦄).1 (
-              (SetLike.mem-coe).1 (
-                obtain ((Submonoid.mem-powers_iff x g).0 (mem-powers_iff_mem-zpowers.1 (hg x)))
-                  λ m hm.
-                    let e : g ^ (m * d) ≡ 𝟙 =
-                      rw (pow-mul, hm)
-                        (pow-gcd-eq-one.1 (dec (Finset.mem-filter.0 hx).1, pow-card-eq-one)) in
-                    Subgroup.mem-zpowers_iff.1 (
-                      ∣ (ℕ↑ (m / k),
-                        rw (zpow-nat_cast, ← pow-mul,
-                            Nat.mul-div_cancel_left' (
-                              Nat.dvd_of_mul-dvd-mul_right
-                                (Nat.gcd-pos_of_pos_left (Fintype.card α) hn0)
-                                (rw hkd (rw ho at (order_of-dvd_of_pow-eq-one e)))),
-                            hm)
-                          refl) ∣₁))) in
-          let e1 : ♯ S g ≡ order_of (g ^ k) =
-            Set.to_finset-card _ ⦃fts = _⦄
-            ∙ Fintype.card_congr' ⦃ftα = _⦄ (SetLike.coe-sort-coe _)
-            ∙ Fintype.card-zpowers in
-          le_trans (Finset.card-le-card sub) (
-            rw
-              (e1
-                ∙ order_of-pow g
-                ∙ ap (λ z. z / Nat.gcd z k) (ho ∙ sym (Nat.mul_comm d k ∙ hkd))
-                ∙ ap (λ z. d * k / z) (Nat.gcd-mul_left_left d k)
-                ∙ Nat.mul-div_cancel d (
-                    Nat.pos_of_ne-zero λ h0.
-                      IsEmpty.elim'
-                        (Fintype.card-eq-zero_iff.0 (sym hkd ∙ ap (λ z. z * d) h0 ∙ Nat.zero-mul d))
-                        𝟙))
-              (Nat.le_of_dvd hn0 (Nat.gcd-dvd_left n (Fintype.card α))))
-
-pub mod IsAddCyclic where
-  pub card-nsmul-eq-zero-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄
-      ⦃acα : IsAddCyclic α⦄ {n : ℕ} (hn0 : 0 < n)
-      → ♯ (Finset.filter (λ (a : α). n • a ≡ᵖ 𝟘) Finset.univ) ≤ n
-  unfolding ◌≤ᵖ◌
-  card-nsmul-eq-zero-le {α} ⦃ftα⦄ {n} hn0 = obtain exists_generator λ g hg.
-      le_trans {α = ℕ} (Finset.card-le-card (sub g hg)) (
-        rw (Set.to_finset-card _, cardeq g, Fintype.card-zmultiples, add_order_of-nsmul g,
-            add_order_of-eq-card_of_forall_mem-zmultiples hg, Nat.card-eq-Fintype-card)
-          fin)
-    where
-      fs' : (g : α)
-          → Fintype (
-              ↥ (
-                SetLike.coe {B = α}
-                  (AddSubgroup.zmultiples ((Fintype.card α / Nat.gcd n (Fintype.card α)) • g))))
-      fs' g = Subtype.fintype _ ⦃dp = λ x. Classical.prop_decidable _⦄
-
-      cardeq : (g : α)
-          → Fintype.card
-              (↥ (
-                SetLike.coe {B = α}
-                  (AddSubgroup.zmultiples ((Fintype.card α / Nat.gcd n (Fintype.card α)) • g))))
-              ⦃ftα = fs' g⦄
-            ≡ Fintype.card
-                (↥ (AddSubgroup.zmultiples ((Fintype.card α / Nat.gcd n (Fintype.card α)) • g)))
-                ⦃ftα = AddSubgroup.fintype_subtype_mem (AddSubgroup.zmultiples
-                    ((Fintype.card α / Nat.gcd n (Fintype.card α)) • g))⦄
-      cardeq g =
-          Fintype.card_congr ⦃ftα = _⦄ ⦃ftβ = _⦄ (Equiv.subtype_equiv_right λ x. SetLike.mem-coe)
-
-      fin :
-          Fintype.card α / Nat.gcd (Fintype.card α) (Fintype.card α / Nat.gcd n (Fintype.card α))
-          ≤ n
-      fin =
-          let e : Nat.gcd n (Fintype.card α) * (Fintype.card α / Nat.gcd n (Fintype.card α))
-              ≡ Fintype.card α =
-            Nat.mul-div_cancel_left' (Nat.gcd-dvd_right n _) in
-          let dpos : 0 < Fintype.card α / Nat.gcd n (Fintype.card α) = Nat.pos_of_ne-zero λ h0.
-            IsEmpty.elim'
-              (Fintype.card-eq-zero_iff.0 (
-                sym (subst (λ z. Nat.gcd n (Fintype.card α) * z ≡ Fintype.card α) h0 e)
-                ∙ mul-zero (Nat.gcd n (Fintype.card α))))
-              𝟘 in
-          rw
-            (ap (λ z. Nat.gcd z (Fintype.card α / Nat.gcd n (Fintype.card α))) (sym e)
-                ∙ Nat.gcd-mul_left_left (Nat.gcd n (Fintype.card α))
-                    (Fintype.card α / Nat.gcd n (Fintype.card α)),
-              ap (λ z. z / (Fintype.card α / Nat.gcd n (Fintype.card α))) (sym e)
-                ∙ Nat.mul-div_cancel (Nat.gcd n (Fintype.card α)) dpos)
-            (Nat.le_of_dvd hn0 (Nat.gcd-dvd_left n (Fintype.card α)))
-
-      hdvd : (g : α)
-          → ((x : α) → x ∈ AddSubgroup.zmultiples g)
-          → (x : α) → x ∈ Finset.filter (λ (a : α). n • a ≡ᵖ 𝟘) Finset.univ
-          → (m : ℕ) → m • g ≡ x
-          → Fintype.card α / Nat.gcd n (Fintype.card α) ∣ m
-      hdvd g hg x hx m hm =
-          Nat.dvd_of_mul-dvd-mul_right (Nat.gcd-pos_of_pos_left (Fintype.card α) hn0) (
-            rw (Nat.div-mul_cancel (Nat.gcd-dvd_right n (Fintype.card α))) (
-              rw (add_order_of-eq-card_of_forall_mem-zmultiples hg, Nat.card-eq-Fintype-card) at
-                (add_order_of-dvd_of_nsmul-eq-zero (
-                  mul-nsmul g m _
-                  ∙ ap (λ z. Nat.gcd n (Fintype.card α) • z) hm
-                  ∙ gcd-nsmul-eq-zero.1 (out_eq (Finset.mem-filter.0 hx).1, card-nsmul-eq-zero)))))
-
-      sub : (g : α)
-          → ((x : α) → x ∈ AddSubgroup.zmultiples g)
-          → Finset.filter (λ (a : α). n • a ≡ᵖ 𝟘) Finset.univ
-            ⊆ Set.to_finset
-                (SetLike.coe {B = α}
-                  (AddSubgroup.zmultiples ((Fintype.card α / Nat.gcd n (Fintype.card α)) • g)))
-                ⦃fts = fs' g⦄
-      sub g hg = in_all₂ λ x hx.
-          obtain
-            ((AddSubmonoid.mem-multiples_iff x g).0 (mem-multiples_iff_mem-zmultiples.1 (hg x)))
-            λ m hm. (Set.mem-to_finset ⦃fts = _⦄).1 (
-              SetLike.mem-coe.1 (AddSubgroup.mem-zmultiples_iff.1 (
-                ∣ (ℕ↑ (m / (Fintype.card α / Nat.gcd n (Fintype.card α))),
-                  nat_cast-zsmul _ _
-                    ∙ sym (mul-nsmul g _ _)
-                    ∙ ap (λ z. z • g) (Nat.mul-div_cancel_left' (hdvd g hg x hx m hm))
-                    ∙ hm) ∣₁)))
-
-pub mod IsCyclic where
-  pub exists_monoid-generator {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃finα : Finite α⦄ ⦃cycα : IsCyclic α⦄
-      → ∃ λ (x : α). (y : α) → y ∈ Submonoid.powers x
-  exists_monoid-generator =
-      ∥∥₁_map exists_generator λ (x, hx). (x, λ y. mem-powers_iff_mem-zpowers.1 (hx y))
-
-pub mod IsAddCyclic where
-  pub exists_add_monoid-generator {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃finα : Finite α⦄ ⦃acα : IsAddCyclic α⦄
-      → ∃ λ (x : α). (y : α) → y ∈ AddSubmonoid.multiples x
-  exists_add_monoid-generator =
-      ∥∥₁_map exists_generator λ (x, hx). (x, λ y. mem-multiples_iff_mem-zmultiples.1 (hx y))
-
-pub mod IsCyclic where
-  pub exists_of_order-eq-nat_card {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃h : IsCyclic α⦄
-      → ∃ λ (g : α). order_of g ≡ Nat.card α
-  exists_of_order-eq-nat_card =
-      obtain exists_generator λ g hg. ∣ (g, order_of-eq-card_of_forall_mem-zpowers hg) ∣₁
-
-pub mod IsAddCyclic where
-  pub exists_of_order-eq-nat_card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃h : IsAddCyclic α⦄
-      → ∃ λ (g : α). add_order_of g ≡ Nat.card α
-  exists_of_order-eq-nat_card =
-      ∥∥₁_map exists_generator λ (g, hg). (g, add_order_of-eq-card_of_forall_mem-zmultiples hg)
-
-pub mod MulDistribMulAction where
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄
-      ⦃cycG : IsCyclic G⦄ ⦃actMG : MulDistribMulAction M G⦄ {n : ℕ} (hn : Nat.card G ≐ n) where
-    pub to_monoid_hom_zmod_of_is_cyclic-map-one' :
-        ℤ↑ {R = ZMod n} (Exists.choose (enc (MonoidHom.map-IsCyclic (to_monoid_hom {M = M} G 𝟙))))
-        ≐ 𝟙
-    to_monoid_hom_zmod_of_is_cyclic-map-one' =
-        obtain (IsCyclic.exists_of_order-eq-nat_card {α = G}) λ (g : G) hg.
-          rw (← Int.cast-one {R = ZMod n}, ZMod.int_cast-eq-int_cast_iffᵖ, ← out_eq hn, ← hg)
-            ((zpow-eq-zpow_iff_ModEq {x = g}).0 (
-              grind only (zpow-one,
-                out_eq (
-                  Exists.choose_spec (enc (MonoidHom.map-IsCyclic (to_monoid_hom {M = M} G 𝟙)))
-                  ⬝ g),
-                to_monoid_hom_apply, one-smul _, El-prop)))
-
-    -- A distributive action of a monoid on a finite cyclic group of order `n` factors through an
-    -- action on `ZMod n`.
-    unfoldable pub to_monoid_hom_zmod_of_is_cyclic : M →* ZMod n
-    to_monoid_hom_zmod_of_is_cyclic = record {
-      to_one_hom = record {
-        to_fun = λ m. ℤ↑ (Exists.choose (enc (MonoidHom.map-IsCyclic (to_monoid_hom G m))));
-        map_one'' = to_monoid_hom_zmod_of_is_cyclic-map-one';
-      };
-      map_mul'' = λ m n'. obtain (IsCyclic.exists_of_order-eq-nat_card {α = G}) λ g hg.
-          rw (← Int.cast-mul {α = ZMod n} _, ZMod.int_cast-eq-int_cast_iffᵖ, ← out_eq hn, ← hg)
-            (↔_mp (zpow-eq-zpow_iff_ModEq {x = g}) (
-              rw (zpow-mul' {α = G} _, ← s m _, ← s n' g, ← s (m * n') g,
-                to_monoid_hom_apply G (m * n') g, to_monoid_hom_apply G m, to_monoid_hom_apply,
-                mul-smul m n' g)));
-    }
-      where
-        s : (k : M) (x : G)
-            → ⟦ to_monoid_hom G k ⟧ x
-              ≡ x ^ Exists.choose (enc (MonoidHom.map-IsCyclic (to_monoid_hom G k)))
-        s k x = out_eq (Exists.choose_spec (enc (MonoidHom.map-IsCyclic (to_monoid_hom G k))) ⬝ x)
-
-  pub to_monoid_hom_zmod_of_is_cyclic_apply {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄
-      ⦃cycG : IsCyclic G⦄ ⦃actMG : MulDistribMulAction M G⦄ {n : ℕ} (hn : Nat.card G ≐ n) (m : M)
-      (g : G) (k : ℤ) (h : ⟦ to_monoid_hom_zmod_of_is_cyclic G M hn ⟧ m ≡ ℤ↑ k)
-      → m • g ≡ g ^ k
-  unfolding DFunLike.coe to_monoid_hom_zmod_of_is_cyclic
-  to_monoid_hom_zmod_of_is_cyclic_apply {G} hn m g k h =
-      rw (← to_monoid_hom_apply,
-          out_eq (Exists.choose_spec (enc (MonoidHom.map-IsCyclic (to_monoid_hom G m))) ⬝ g))
-        (zpow-eq-zpow_iff_ModEq.1 (
-          Int.ModEq.of_dvd (Int.nat_cast-dvd-nat_cast.1 (order_of-dvd-nat_card g))
-            (rw (out_eq hn) (simp (← ZMod.int_cast-eq-int_cast_iff) h))))
-
-pub mod IsCyclic where
-  pub unique_zpow-ZMod {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃ftα : Fintype α⦄ {a : α}
-      (ha : (x : α) → x ∈ Subgroup.zpowers a) (x : α)
-      → ∃! λ (n : ZMod (Fintype.card α)). x ≡ᵖ a ^ ZMod.val n
-  unfolding Set Set.range SetLike.coe Subgroup.zpowers ◌∈ᵖ◌
-  unique_zpow-ZMod {α} {a} ha x =
-      let d : ∃ λ n. a ^ n ≡ x = dec (ha x) in
-      obtain d λ n hn.
-        ExistsUnique.intro (ℤ↑ n) (in_eq (sym hn ∙ (key n (ℤ↑ n)).1 refl))
-          λ y hy. sym ((key n y).0 (hn ∙ out_eq hy))
-    where
-      key : (n : ℤ) (z : ZMod (Fintype.card α)) → (a ^ n ≡ a ^ ZMod.val z) ↔ (ℤ↑ n ≡ z)
-      key n z =
-          Iff.trans
-            (rw (order_of-eq-card_of_forall_mem-zpowers ha, Nat.card-eq-Fintype-card,
-                zpow-nat_cast a (ZMod.val z))
-              at (zpow-eq-zpow_iff_ModEq {x = a} {m = n} {n = ℕ↑ (ZMod.val z)}))
-            (Iff.trans Int.ModEq.comm (
-              Iff.trans Int.ModEq.iff_add_fac
-                (Iff.symm (ZMod.int_cast-eq_iff (Fintype.card α) n z))))
-
-pub mod IsAddCyclic where
-  pub unique_zsmul-ZMod {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃ftα : Fintype α⦄ {a : α}
-      (ha : (x : α) → x ∈ AddSubgroup.zmultiples a) (x : α)
-      → ∃! λ (n : ZMod (Fintype.card α)). x ≡ᵖ ZMod.val n • a
-  unfolding AddSubgroup.zmultiples Set Set.range SetLike.coe ◌∈ᵖ◌
-  unique_zsmul-ZMod {α} {a} ha x =
-      let d : ∃ λ n. n • a ≡ x = dec (ha x) in
-      obtain d λ n hn.
-        ExistsUnique.intro (ℤ↑ n) (in_eq (sym hn ∙ (key n (ℤ↑ n)).1 refl))
-          λ y hy. sym ((key n y).0 (hn ∙ out_eq hy))
-    where
-      key : (n : ℤ) (z : ZMod (Fintype.card α)) → (n • a ≡ ZMod.val z • a) ↔ (ℤ↑ n ≡ z)
-      key n z =
-          Iff.trans
-            (rw (add_order_of-eq-card_of_forall_mem-zmultiples ha, Nat.card-eq-Fintype-card,
-                nat_cast-zsmul a (ZMod.val z))
-              at (zsmul-eq-zsmul_iff_ModEq {x = a} {m = n} {n = ℕ↑ (ZMod.val z)}))
-            (Iff.trans Int.ModEq.comm (
-              Iff.trans Int.ModEq.iff_add_fac
-                (Iff.symm (ZMod.int_cast-eq_iff (Fintype.card α) n z))))
-
-pub mod IsCyclic where
-  pub image-range-order_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄ {a : α}
-      (ha : (x : α) → x ∈ Subgroup.zpowers a)
-      → Finset.image (a ^◌) (Finset.range (order_of a)) ≡ Finset.univ
-  unfolding ◌∈ᵖ◌
-  image-range-order_of ha =
-      Root.image-range-order_of
-      ∙ Set.to_finset_congr (Set.eq-univ_iff_forall.1 ha)
-      ∙ Set.to_finset-univ
-
-pub mod IsAddCyclic where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄
-      {a : α} (ha : (x : α) → x ∈ AddSubgroup.zmultiples a) where
-    pub image-range-add_order_of : Finset.image (◌• a) (Finset.range (add_order_of a)) ≡ Finset.univ
-    unfolding ◌∈ᵖ◌
-    image-range-add_order_of =
-        mathlib.GroupTheory.OrderOfElement.image-range-add_order_of
-        ∙ Set.to_finset_congr (Set.eq-univ_iff_forall.1 ha)
-        ∙ Set.to_finset-univ
-
-    pub image-range-card : Finset.image (◌• a) (Finset.range (Nat.card α)) ≡ Finset.univ
-    image-range-card =
-        rw (← add_order_of-eq-card_of_forall_mem-zmultiples ha) image-range-add_order_of
-
-pub mod IsCyclic where
-  pub image-range-card {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄ {a : α}
-      (ha : (x : α) → x ∈ Subgroup.zpowers a)
-      → Finset.image (a ^◌) (Finset.range (Nat.card α)) ≡ Finset.univ
-  image-range-card ha = rw (← order_of-eq-card_of_forall_mem-zpowers ha) (image-range-order_of ha)
-
-  pub ext {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃cycG : IsCyclic G⦄ {d : ℕ}
-      {a b : ZMod d} (h_gcard : Nat.card G ≡ d) (h : (t : G) → t ^ ZMod.val a ≡ t ^ ZMod.val b)
-      → a ≡ b
-  ext {d} {a} {b} hGcard h = out_eq (
-      obtain exists_generator λ g hg. in_eq (
-        sym (cv a)
-        ∙ (ZMod.nat_cast-eq-nat_cast_iff (ZMod.val a) (ZMod.val b) d).1 (
-            rw (order_of-eq-card_of_forall_mem-zpowers hg, hGcard) at
-              (pow-eq-pow_iff_ModEq.0 (h g)))
-        ∙ cv b))
-    where
-      cv : (c : ZMod d) → ℕ↑ ⦃ncR = AlgebraRing.NonAssocRing-to_nat_cast⦄ (ZMod.val c) ≡ c
-      cv c =
-          ZMod.nat_cast-val
-            ⦃nzn = record {
-              out' = dec (enc {P = d ≢ 0} (rw (← hGcard) (Nat.ne-zero_of_lt Nat.card-pos)));
-            }⦄
-            c
-          ∙ fun_ext⁻ ZMod.cast-id' c
-
-pub mod IsAddCyclic where
-  pub ext {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃finG : Finite G⦄ ⦃acG : IsAddCyclic G⦄ {d : ℕ}
-      {a b : ZMod d} (h_gcard : Nat.card G ≡ d) (h : (t : G) → ZMod.val a • t ≡ ZMod.val b • t)
-      → a ≡ b
-  ext {d} {a} {b} hGcard h = out_eq (
-      obtain exists_generator λ g hg. in_eq (
-        sym (cv a)
-        ∙ (ZMod.nat_cast-eq-nat_cast_iff (ZMod.val a) (ZMod.val b) d).1 (
-            rw (add_order_of-eq-card_of_forall_mem-zmultiples hg, hGcard) at
-              (nsmul-eq-nsmul_iff_ModEq.0 (h g)))
-        ∙ cv b))
-    where
-      cv : (c : ZMod d) → ℕ↑ ⦃ncR = AlgebraRing.NonAssocRing-to_nat_cast⦄ (ZMod.val c) ≡ c
-      cv c =
-          ZMod.nat_cast-val
-            ⦃nzn = record {
-              out' = dec (enc {P = d ≢ 0} (rw (← hGcard) (Nat.ne-zero_of_lt Nat.card-pos)));
-            }⦄
-            c
-          ∙ fun_ext⁻ ZMod.cast-id' c
+-- ── rulesets
+pub ruleset simps = (DihedralGroup.r-mul-r, DihedralGroup.r-pow, DihedralGroup.r-zpow,
+    DihedralGroup.order_of-r-one, DihedralGroup.order_of-sr, DihedralGroup.sr-mul-r,
+    DihedralGroup.r-mul-sr, DihedralGroup.inv-r, DihedralGroup.equiv_sum_apply,
+    DihedralGroup.odd_commute_equiv_apply, DihedralGroup.sr-mul-sr, DihedralGroup.r-zero,
+    DihedralGroup.equiv_sum_symm_apply, DihedralGroup.inv-sr,
+    DihedralGroup.odd_commute_equiv_symm_apply)

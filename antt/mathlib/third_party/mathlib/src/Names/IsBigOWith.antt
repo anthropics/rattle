@@ -1,35 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsBigOWith`.
+-- What the library has under `IsBot`.
 
-pub from mathlib.Analysis.Asymptotics.Arith.IsBigOWith use
-    abs-abs, abs_left, abs_right, add, add-IsLittleO, add-add, comm, const-const, eq-zero_imp,
-    fun-sum, neg_left, neg_right, of_abs-abs, of_abs_left, of_abs_right, of_neg_left, of_neg_right,
-    sub, sub-IsLittleO, sum, sum_congr, sum_congr', symm, triangle, zero, zero', zero_right_iff
-pub from mathlib.Analysis.Asymptotics.Basic.IsBigOWith use
-    bot, comp-Tendsto, congr, congr', congr_const, congr_left, congr_right, exists_nonneg,
-    exists_pos, insert, inv, is_big_o, map, mono, norm-norm, norm_left, norm_right, of_le, of_le',
-    of_norm-norm, of_norm_left, of_norm_right, pure, refl, sup, sup', trans, trans_IsLittleO,
-    trans_le, weaken
-pub from mathlib.Analysis.Asymptotics.Defs use IsBigOWith
-pub from mathlib.Analysis.Asymptotics.Defs.IsBigOWith use bound, fold, iff, of_bound, «unfold»
-pub from mathlib.Analysis.Asymptotics.Lemmas.IsBigOWith use
-    const-one, const-smul_left, const-smul_self, exists_eq-mul, iff_exists_eq-mul,
-    mul_iff_IsBigOWith-div, of_div-Tendsto-nhds, of_eq-mul, pi, principal, right_le-add_of_lt-one,
-    right_le-sub_of_lt-one, smul, top
-pub from mathlib.Analysis.Asymptotics.Prod.IsBigOWith use
-    fst-prod, prod_left, prod_left_fst, prod_left_same, prod_left_snd, prod_rightl, prod_rightr,
-    snd-prod
-pub from mathlib.Analysis.Asymptotics.Ring.IsBigOWith use
-    const-mul_left, const-mul_right, const-mul_right', const-mul_self, eventually_mul-div_cancel,
-    inv_rev, mul, of_const-mul_right, of_pow, pow, pow', self_const-mul, self_const-mul'
-pub from mathlib.Analysis.SpecialFunctions.Pow.Asymptotics.IsBigOWith use rpow
+pub from mathlib.Algebra.Order.IsBotOne.IsBot use one, zero
+pub from mathlib.Order.BoundedOrder.Basic.IsBot use bot, botᵖ, eq-bot, iff_eq-bot
+unfoldable pub from mathlib.Order.BoundedOrder.Basic.IsBot use rec
+pub from mathlib.Order.CompactlyGenerated.Basic.IsBot use is_compact_element
+pub from mathlib.Order.Directed.IsBot use iff_IsMin, or_exists_lt
+pub from mathlib.Order.Filter.AtTopBot.Defs.IsBot use at_bot-eq
+pub from mathlib.Order.Interval.Set.Basic.IsBot use Ici-eq
+pub from mathlib.Order.Max use IsBot
+pub from mathlib.Order.Max.IsBot use
+    IsMin-iff, fold, fst, is_min, lt_of_ne, lt_of_ne', mono, not-IsMax, not-IsTop, of_dual,
+    of_dual_iff, prod_mk, snd, to_dual, to_dual_iff, «unfold»
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Asymptotics.Arith.IsBigOWith.zero_right_iff,
-    mathlib.Analysis.Asymptotics.Basic.IsBigOWith.bot,
-    mathlib.Analysis.Asymptotics.Basic.IsBigOWith.map,
-    mathlib.Analysis.Asymptotics.Basic.IsBigOWith.pure,
-    mathlib.Analysis.Asymptotics.Lemmas.IsBigOWith.principal,
-    mathlib.Analysis.Asymptotics.Lemmas.IsBigOWith.top)
+pub ruleset simps = (mathlib.Order.BoundedOrder.Basic.IsBot.bot,
+    mathlib.Order.BoundedOrder.Basic.IsBot.botᵖ, mathlib.Order.BoundedOrder.Basic.IsBot.iff_eq-bot,
+    mathlib.Order.Max.IsBot.of_dual_iff, mathlib.Order.Max.IsBot.to_dual_iff)

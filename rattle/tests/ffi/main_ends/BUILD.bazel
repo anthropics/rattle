@@ -1,21 +1,17 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//tests:defs.bzl", "program_test")
+#include <pthread.h>
+#include <unistd.h>
 
-cc_library(
-    name = "callers",
-    srcs = ["callers.c"],
-)
+static void *outlive(void *unused) {
+    usleep(200000);
+    return 0;
+}
 
-program_test(
-    name = "main_ends",
-    cc_deps = [":callers"],
-    interpret = False,
-    proved = False,
-    deps = [
-        "//library/access",
-        "//library/std",
-    ],
-)
+// The first thread ends, and the process lives until the other one does.
+void end_this_thread(void) {
+    pthread_t thread;
+    pthread_create(&thread, 0, outlive, 0);
+    pthread_exit(0);
+}

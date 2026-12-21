@@ -1,823 +1,627 @@
--- Copyright (c) 2021 Riccardo Brasca. All rights reserved.
+-- Copyright (c) 2024 Jz Pan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca
+-- Authors: Jz Pan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Rank of free modules
+-- # Some results on free modules over rings satisfying strong rank condition
 --
--- ## Main result
--- - `Module.Nonempty-LinearEquiv_iff_lift-rank-eq`:
---   Two free modules are isomorphic iff they have the same dimension.
--- - `Module.fin_basis`:
---   An arbitrary basis of a finite free module indexed by `Fin n` given `finrank R M ≡ n`.
+-- This file contains some results on free modules over rings satisfying strong rank condition. Most
+-- of them are generalized from the same result assuming the base ring being a division ring.
 
-use mathlib.Algebra.Algebra.Basic.Bijective
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module
-from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, algebra_map
 use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, mul-smul, smul-eq-mul
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-to_equiv
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid,
-    NSMul-to_smul, mul-one
-from mathlib.Algebra.Group.Nat.Defs use Nat-comm_semigroup, Nat-has_one, Nat-semigroup
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddMonoid-nat_smul_comm_class', SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHom-fun_like-coe
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_one_class
+from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+    Subalgebra, Subalgebra-subsingleton_of_subsingleton
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
 from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    LinearMap-has_module, LinearMap-has_smul, LinearMap-inhabited, LinearMap-semilinear_map_class,
-    ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
-from mathlib.Algebra.Order.IsBotOne use zero-le
+from mathlib.Algebra.Module.Equiv.Defs use ◌≪≫ₗ◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_group, Submodule-smul_mem_class
+use mathlib.Algebra.Module.Submodule.Range.LinearMap
+from mathlib.Algebra.NeZero use one-ne-zero, zero-ne-one
 from mathlib.Algebra.Order.Ring.Defs use IsOrderedRing-to_zero_le_one_class
-from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class, zero-lt-one
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Nat use Nat-semiring
+    CommRing, CommRing-to_comm_semiring, CommSemiring-to_semiring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, Ring, Ring-to_add_group_with_one,
+    Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ, ∃!
-from mathlib.Basic.Finite.Defs use Finite, Infinite
+from mathlib.Basic.Finite.Defs use Finite, Finite-mere
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
 from mathlib.Basic.IsEmpty.Defs use IsEmpty
 from mathlib.Basic.Nontrivial.Defs use Nontrivial
-from mathlib.Basic.Unique use Fin-unique, Unique
-use mathlib.Core.Classical.Exists
-from mathlib.Core.Core use Subsingleton
-from mathlib.Core.Data.Function use Injective, Surjective
-from mathlib.Core.Prelude use ◌∘◌
-use mathlib.Core.Prelude.Or
-from mathlib.Core.PropLemmas use exists_const
-from mathlib.Data.Fin.SuccPred use fin_congr
-from mathlib.Data.Finsupp.Defs use Finsupp-subsingleton, ◌→₀◌
-use mathlib.Data.Finsupp.Defs.Finsupp
+from mathlib.Basic.Unique use Unique, Unique-subsingleton
+from mathlib.Core.Core use Subsingleton, Subsingleton-mere
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Prelude use default, id
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset, Finset-set_like-coe
+from mathlib.Data.Finsupp.Defs use Finsupp-subsingleton
 from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Fintype.EquivFin use Infinite-nontrivial
-use mathlib.Data.Fintype.EquivFin.Finite
-use mathlib.Data.Fintype.EquivFin.Infinite
-from mathlib.Data.Nat.Basic use Nat-partial_order, Nat-preorder
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Instances.Parts.Data use
-    basics, cardinals, finiteness, finsupps, linear_ordered_monoids, modules, ring_homs, semirings,
-    sets
-from mathlib.LinearAlgebra.Basis.Defs use Basis
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.Dimension.StrongRankCondition use Algebra-IsQuadraticExtension-to_free
-from mathlib.LinearAlgebra.FreeModule.Basic use
-    Module-Free-ChooseBasisIndex-coded, Module-Free-ChooseBasisIndex-nonempty, Module-Free-self
-from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Free-ChooseBasisIndex-fintype
+from mathlib.Data.Fintype.Basic use Unique-fintype
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_one
+from mathlib.Data.Set.Defs use Set, ｛◌｝ˢ
+from mathlib.Data.Set.Finite.Basic use Set-fintype_singleton
+use mathlib.Data.Set.Finite.Basic.Finset
+from mathlib.Data.Set.Insert use Set-unique_singleton
+from mathlib.Instances.Parts.Ring use
+    add_groups, basics, cardinals, equivs, finsupps, modules, naturals, orders, ring_homs, sets,
+    subalgebras, submodules
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Basic use lift-rank-range-le, rank-top
+from mathlib.LinearAlgebra.Dimension.Constructions use rank-span-le
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank, finrank-top
+from mathlib.LinearAlgebra.Dimension.Subsingleton use rank-Subsingleton'
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul
 from mathlib.LinearAlgebra.InvariantBasisNumber use
     StrongRankCondition, invariant_basis_number_of_rank_condition,
-    nontrivial_of_invariant_basis_number, rank_condition_of_strong_rank_condition,
-    strong_rank_condition_of_orzech_property
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+    nontrivial_of_invariant_basis_number, rank_condition_of_strong_rank_condition
+from mathlib.LinearAlgebra.LinearIndependent.Defs use
+    LinearIndepOn, LinearIndepOnᵖ, LinearIndependent
 use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndepOn
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
-use mathlib.Logic.Function.Basic.Injective
-from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
-use mathlib.Order.BoundedOrder.Basic.Ne
-from mathlib.Order.Defs.LinearOrder use not-lt
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder-to_preorder, Preorder-to_lt, le_of_eq, le_of_lt, le_trans, lt_of_lt_of_le,
-    ne_of_gt, ne_of_lt
-from mathlib.Order.MinMax use max-eq_iff
-from mathlib.Order.Nat use Nat-order_bot
+from mathlib.LinearAlgebra.Span.Defs use ◌∙ₛ◌
+from mathlib.Logic.Function.Defs use Bijective
+from mathlib.Order.BoundedOrder.Basic use
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot-to_bot, OrderTop-to_top,
+    bot_unique
+from mathlib.Order.CompleteLattice.Defs use CompleteLattice-to_bounded_order
+from mathlib.Order.Defs.LinearOrder use not-le
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_eq, le_trans, lt_of_le_of_ne
+from mathlib.Order.Notation use ⊤, ⊥ₒ
 from mathlib.Prelude.Base use
-    Coded, Fin, Nonempty, Nonemptyᵖ, ap, by_em, dec, enc, fun_ext⁻, in_all, in_and, in_eq, in_refl,
-    logic, nonempty_elim, obtain, or_elim, or_inr, out_eq, refl, subst, suc, suppose_not, sym, ℕ,
-    ↔_mpr, ∃, 𝟘, 𝟙, ↥◌, ◌*◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.RingTheory.Finiteness.Defs use Module-Finite-mere
-from mathlib.RingTheory.OrzechProperty use OrzechProperty
-from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Module use by_semimodule
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
-from mathlib.SolverAdapter.Shut use marked, sealed
-from mathlib.SolverAdapter.Syntax use sealing
-from mathlib.SolverAdapter.Vectors use vectors
+    Coded, Nonempty, Subtype, ap, by_em, dec, eq_comm, in_eq, in_ex, le_of_le_of_eq, nonempty_elim,
+    obtain, or_elim, out_eq, refl, subst, suppose_not, sym, ℕ, ∃, ∥∥₁_map, 𝟘, 𝟙, ↥◌, ◌<◌, ◌^◌, ◌•◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, Cardinal-has_pow, ℵ₀, ♯ᶜ◌
 use mathlib.Tactic.Nontriviality.Core.Nontriviality
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-
 pub mod Algebra where
-  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Algebra use IsQuadraticExtension
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-
-  pub mod IsQuadraticExtension where
-    pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Algebra.IsQuadraticExtension use
-        finrank-eq-two
-
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      Surjective-algebra_map_iff, mem-bot, to_submodule-bot
 pub mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use
-      Injective-constr_of_LinearIndependent, linear_independent
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use constr, equiv, reindex
-  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Basis use mk-eq-rank, mk-eq-rank''
-  pub from mathlib.RingTheory.AlgebraTower.Basis use smul_tower
-
-mod Cardinal where
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use linear_independent, span-eq
+  pub from mathlib.LinearAlgebra.Basis.Cardinality.Basis use Finite_of_Finite_spans
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use reindex_range
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Basis use mk-eq-rank''
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Basic.Basis use empty
+mod Bijective where
+  pub from mathlib.Algebra.Algebra.Basic.Bijective use algebra_map_of_LinearEquiv
+  pub from mathlib.Logic.Function.Basic.Bijective use surjective
+  pub from mathlib.Logic.Function.Defs.Bijective use fold
+pub mod Cardinal where
   pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use
-      Infinite-iff, aleph0-le-mk, mk-lt-aleph0_iff, nsmul-lt-aleph0_iff_of_ne-zero
+      eq-one_iff_unique, le-mk_iff_exists_subset, le-one_iff_Subsingleton, lt-aleph0_of_Finite,
+      lt-one_iff, mk-Set-eq-Nat_iff_Finset, power-lt-aleph0
   pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use
-      lift, lift-aleph0, lift-eq-id, lift-id, lift-lift, lift-mk-eq, lift-mk-eq', lift-one,
-      lift_umax, mk-eq-zero_iff, mk-prod
-  pub from mathlib.SetTheory.Cardinal.Finsupp.Cardinal use mk-Finsupp-lift_of_Infinite'
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use
-      aleph0-le-lift, lift-eq-one, lift-le, lift-max, lift-mk-le', lift-nat_cast, lift_inj,
-      mk-Fintype
-  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use
-      to_nat-eq-one, to_nat-eq-zero, to_nat-lift, to_nat-mul, to_nat-nat_cast
-  unfoldable pub from mathlib.SetTheory.Cardinal.ENat.Cardinal use to_enat, to_enat_aux
-  unfoldable pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat
-
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  unfoldable pub from mathlib.Core.Classical.Classical use prop_decidable
-
-mod ENat where
-  unfoldable pub from mathlib.Data.ENat.Basic.ENat use to_nat
-  unfoldable pub from mathlib.Data.ENat.Monoid.ENat use to_nat_hom
-
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use
-      card-eq-one_iff_Nonempty-Unique, equiv_fin_of_card_eq, of_finite
-
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, map-eq-zero_iff, map-smul, map-zero, symm, symm_apply_apply, to_add_equiv
-  pub from mathlib.LinearAlgebra.Dimension.Basic.LinearEquiv use lift-rank-eq, rank-eq
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv use finrank-eq
-
+      lift, lift-eq-id, lift-lift, lift-mk-eq', lift-one, lift-power, lift_umax, mk-arrow,
+      mk-eq-zero_iff
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-le-one_iff, lift-lt-aleph0, mk-Fintype
+  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat-eq-one
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use subsingleton
+  pub from mathlib.SetTheory.Cardinal.Defs.Equiv use Cardinal-eq
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use equiv_fun_on_finite, subsingleton
+  pub from mathlib.LinearAlgebra.Finsupp.Pi.Finsupp use unique_linear_equiv
 mod LinearIndependent where
   pub from mathlib.LinearAlgebra.Dimension.Basic.LinearIndependent use Cardinal-le-rank
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use comp
-
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      ext, id, id_apply, map-smul, smul_apply
-  pub from mathlib.LinearAlgebra.Dimension.Basic.LinearMap use lift-rank-le_of_Injective
+  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use map'
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use LinearIndepOn-id
 
 pub mod Module where
-  pub from mathlib.Algebra.Module.Defs.Module use nontrivial, subsingleton
-  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use
-      exists_Set-LinearIndependent_of_lt-lift-rank, rank
+  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use basis_unique
   pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use
-      finrank-bot-le-finrank_of_IsScalarTower, finrank-eq-card-Basis, finrank-eq-rank,
-      finrank-pos_iff_of_Free, finrank-top-le-finrank_of_IsScalarTower, rank_self
+      finrank-eq-card-Basis, finrank-eq-rank, finrank-eq-zero_of_Subsingleton,
+      finrank_of_Bijective-algebra_map, rank-lt-aleph0, rank_self
   pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
   pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-  pub mod Finite where
-    pub from mathlib.LinearAlgebra.FreeModule.Finite.Basic.Module.Finite use of_Basis
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use trans
-    pub from mathlib.RingTheory.Finiteness.Cardinality.Module.Finite use Finite-Basis
-
   pub mod Free where
-    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use
-        ChooseBasisIndex, choose_basis, exists_Basis, exists_Set
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use exists_Basis, of_equiv
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt_of_sub-eq-succ
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-eq_of_eq-mul_left, div-eq_of_eq-mul_right
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le-one
 
-pub mod Nonempty where
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+
+mod Nonempty where
   pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-pub mod OrzechProperty where
-  pub from mathlib.RingTheory.OrzechProperty.OrzechProperty use Bijective-of_Surjective_of_Injective
+mod Set where
+  pub from mathlib.Data.Set.Finite.Basic.Set use fintype_singleton
+  pub from mathlib.Data.Set.Image.Set use range-eq-empty
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-mod Subsingleton where
-  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
-  pub from mathlib.Core.Core.Subsingleton use «elim»
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Image.Set.Subsingleton use range
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use eq-singleton_of_mem
 
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+pub mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
+      subsingleton_of_subsingleton, to_submodule
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv
+  pub from mathlib.LinearAlgebra.Dimension.Constructions.Subalgebra use
+      rank-to_submodule, rank-top, top-finrank-eq-Submodule-top-finrank
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use val
 
-mod Root where
-  pub from mathlib.Basic.Finite.Defs use Finite
+pub mod Submodule where
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use one-eq-range
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_monoid, coe-smul, ext
+  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use ker-inclusion
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-bot_iff, mem-top, top_equiv
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      IsPrincipal, le-span-singleton_iff, mem-span-singleton, span, span-empty,
+      span-singleton-le_iff_mem
 
-  pub mod Finite where
-    pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use «unfold»
 
-mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ where
-  -- Tower law: if `A` is a `K`-module and `K` is an extension of `F` then
-  -- rank_F(A) = rank_F(K) * rank_K(A).
-  --
-  -- The universe polymorphic version of `rank-mul-rank` below.
-  pub lift-rank-mul-lift-rank {μ} :
-      (A : Type μ) ⦃cA : Coded A⦄ ⦃sF : Semiring F⦄ ⦃sK : Semiring K⦄ ⦃mA : AddCommMonoid A⦄
-      ⦃modFK : Module F K⦄ ⦃modKA : Module K A⦄ ⦃modFA : Module F A⦄ ⦃stF : IsScalarTower F K A⦄
-      ⦃srcF : StrongRankCondition F⦄ ⦃srcK : StrongRankCondition K⦄ ⦃freeFK : Module.Free F K⦄
-      ⦃freeKA : Module.Free K A⦄
-      → Cardinal.lift {κ, μ} (Module.rank F K) * Cardinal.lift {μ, κ} (Module.rank K A)
-        ≡ Cardinal.lift {μ, κ} (Module.rank F A)
-  lift-rank-mul-lift-rank A =
-      rw (← Basis.mk-eq-rank'' (Module.Free.choose_basis F K),
-          ← Basis.mk-eq-rank'' (Module.Free.choose_basis K A))
-        (sym (Cardinal.mk-prod _ _)
-          ∙ sym (Cardinal.lift-id _)
-          ∙ fun_ext⁻ Cardinal.lift_umax _
-          ∙ Basis.mk-eq-rank
-              (Basis.smul_tower (Module.Free.choose_basis F K) (Module.Free.choose_basis K A))
-          ∙ fun_ext⁻ Cardinal.lift_umax _)
+  pub mod IsPrincipal where
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use iff, intro
 
-  -- Tower law: if `A` is a `K`-module and `K` is an extension of `F` then
-  -- rank_F(A) = rank_F(K) * rank_K(A).
-  --
-  -- This is a simpler version of `lift-rank-mul-lift-rank` with `K` and `A` in the same universe.
-  pub rank-mul-rank :
-      ⦃sF : Semiring F⦄ ⦃sK : Semiring K⦄ ⦃modFK : Module F K⦄ ⦃srcF : StrongRankCondition F⦄
-      ⦃srcK : StrongRankCondition K⦄ ⦃freeFK : Module.Free F K⦄ (A : Type κ) ⦃cA : Coded A⦄
-      ⦃mA : AddCommMonoid A⦄ ⦃modKA : Module K A⦄ ⦃modFA : Module F A⦄ ⦃stF : IsScalarTower F K A⦄
-      ⦃freeKA : Module.Free K A⦄
-      → Module.rank F K * Module.rank K A ≡ Module.rank F A
-  rank-mul-rank A =
-      rw (Cardinal.lift-id, Cardinal.lift-id, Cardinal.lift-id) at (lift-rank-mul-lift-rank A)
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
-pub mod Module where
-  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (A : Type μ) ⦃cA : Coded A⦄
-      ⦃sF : Semiring F⦄ ⦃sK : Semiring K⦄ ⦃mA : AddCommMonoid A⦄ ⦃modFK : Module F K⦄
-      ⦃modKA : Module K A⦄ ⦃modFA : Module F A⦄ ⦃stF : IsScalarTower F K A⦄
-      ⦃srcF : StrongRankCondition F⦄ ⦃srcK : StrongRankCondition K⦄ ⦃freeFK : Free F K⦄
-      ⦃freeKA : Free K A⦄ where
-    -- Tower law: if `A` is a `K`-module and `K` is an extension of `F` then
-    -- rank_F(A) = rank_F(K) * rank_K(A).
-    --
-    -- See `Module.finrank-mul-finrank'` for a variant over a tower of domains that assumes the
-    -- rings are module-finite rather than the modules being free.
-    pub finrank-mul-finrank : finrank F K * finrank K A ≡ finrank F A
-    unfolding finrank
-    finrank-mul-finrank = rw (← Cardinal.to_nat-lift {κ, μ} (rank F K),
-        ← Cardinal.to_nat-lift {μ, κ} (rank K A), ← Cardinal.to_nat-mul,
-        lift-rank-mul-lift-rank F K A, Cardinal.to_nat-lift)
-
-    pub finrank-dvd-finrank_left : finrank K A ∣ finrank F A
-    finrank-dvd-finrank_left = Dvd.intro_left (finrank F K) finrank-mul-finrank
-
-    pub finrank-dvd-finrank_right : finrank F K ∣ finrank F A
-    finrank-dvd-finrank_right = Dvd.intro (finrank K A) finrank-mul-finrank
-
-    pub finrank-div-finrank_cancel_right :
-        (h : finrank K A ≢ 0) → finrank F A / finrank K A ≡ finrank F K
-    finrank-div-finrank_cancel_right h =
-        Nat.div-eq_of_eq-mul_left (Ne.bot-lt h) (sym finrank-mul-finrank)
-
-    pub finrank-div-finrank_cancel_left :
-        (h : finrank F K ≢ 0) → finrank F A / finrank F K ≡ finrank K A
-    finrank-div-finrank_cancel_left h =
-        Nat.div-eq_of_eq-mul_right (Ne.bot-lt h) (sym finrank-mul-finrank)
-
-    pub finrank-div-finrank_cancel_right_of_Nontrivial :
-        ⦃ntA : Nontrivial A⦄ ⦃finKA : Finite K A⦄ → finrank F A / finrank K A ≡ finrank F K
-    finrank-div-finrank_cancel_right_of_Nontrivial ⦃ntA⦄ =
-        finrank-div-finrank_cancel_right (ne_of_gt ((finrank-pos_iff_of_Free K A).1 ntA))
-
-    pub finrank-div-finrank_cancel_left_of_Nontrivial :
-        ⦃ntK : Nontrivial K⦄ ⦃finFK : Finite F K⦄ → finrank F A / finrank F K ≡ finrank K A
-    finrank-div-finrank_cancel_left_of_Nontrivial ⦃ntK⦄ =
-        finrank-div-finrank_cancel_left (ne_of_gt ((finrank-pos_iff_of_Free F K).1 ntK))
-
-  pub mod Free where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄ where
-      pub exists_LinearMap-Injective_of_LinearIndependent_of_lift-rank-le {μ ν} :
-          {N' : Type μ} ⦃cN' : Coded N'⦄ ⦃mN' : AddCommMonoid N'⦄ ⦃modRN' : Module R N'⦄
-          {ι : Type ν} ⦃cι : Coded ι⦄ {v : ι → N'} (hv : LinearIndependent R v)
-          (cnd : Cardinal.lift {κ, ν} (rank R M) ≤ Cardinal.lift {ν, κ} (♯ᶜ ι))
-          → ∃ λ (f : M →ₗ⟨ R ⟩ N'). Injective ⟦ f ⟧
-      exists_LinearMap-Injective_of_LinearIndependent_of_lift-rank-le {N'} {ι} {v} hv cnd =
-          Nontriviality.Subsingleton-or-Nontrivial_elim {α = M}
-            (λ a. simp (Injective.of_Subsingleton {β = N'} ⦃ssα = a⦄, exists_const, logic) tt)
-            λ a.
-              let this = nontrivial R M ⦃ntM = a⦄ in
-              obtain (exists_Set R M) λ w h. nonempty_elim h λ B.
-                let cnd' =
-                  le_trans
-                    (↔_mpr (Cardinal.lift-le {κ, ν}) (
-                      LinearIndependent.Cardinal-le-rank ⦃ntR = this⦄ (Basis.linear_independent B)))
-                    cnd in
-                nonempty_elim ((Cardinal.lift-mk-le' {α = ↥ w} {β = ι}).0 cnd') λ val.
-                  ∣ (⟦ Basis.constr {M' = N'} B ℕ ⟧ (v ∘ val.to_fun),
-                    Basis.Injective-constr_of_LinearIndependent B
-                      (LinearIndependent.comp hv val.to_fun val.inj'')) ∣₁
-
-      pub exists_LinearMap-Injective_of_LinearIndependent_of_rank-le :
-          {N : Type κ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ {ι : Type κ}
-          ⦃cι : Coded ι⦄ {v : ι → N} (hv : LinearIndependent R v) (cnd : rank R M ≤ ♯ᶜ ι)
-          → ∃ λ (f : M →ₗ⟨ R ⟩ N). Injective ⟦ f ⟧
-      exists_LinearMap-Injective_of_LinearIndependent_of_rank-le {ι} hv cnd =
-          exists_LinearMap-Injective_of_LinearIndependent_of_lift-rank-le hv
-            (subst (λ g. g (rank R M) ≤ g (♯ᶜ ι)) (sym Cardinal.lift-eq-id) cnd)
-
-      pub exists_LinearMap-Injective_of_lift-rank-lt {μ} :
-          {N' : Type μ} ⦃cN' : Coded N'⦄ ⦃mN' : AddCommMonoid N'⦄ ⦃modRN' : Module R N'⦄
-          (cnd : Cardinal.lift {κ, μ} (rank R M) < Cardinal.lift {μ, κ} (rank R N'))
-          → ∃ λ (f : M →ₗ⟨ R ⟩ N'). Injective ⟦ f ⟧
-      exists_LinearMap-Injective_of_lift-rank-lt cnd =
-          obtain (exists_Set-LinearIndependent_of_lt-lift-rank cnd) λ s hs.
-            exists_LinearMap-Injective_of_LinearIndependent_of_lift-rank-le
-              (LinearIndepOn.linear_independent hs.1) (le_of_eq (sym hs.0))
-
-      pub exists_LinearMap-Injective_of_rank-lt :
-          {N : Type κ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-          (cnd : rank R M < rank R N)
-          → ∃ λ (f : M →ₗ⟨ R ⟩ N). Injective ⟦ f ⟧
-      exists_LinearMap-Injective_of_rank-lt cnd =
-          exists_LinearMap-Injective_of_lift-rank-lt (rw (Cardinal.lift-eq-id {κ}) cnd)
-
-    -- The rank of a free module `M` over `R` is the cardinality of
-    -- `Module.Free.ChooseBasisIndex R M`.
-    pub rank-eq-card-ChooseBasisIndex {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄
-        ⦃srcR : StrongRankCondition R⦄
-        → rank R M ≡ ♯ᶜ (ChooseBasisIndex R M)
-    rank-eq-card-ChooseBasisIndex R M = sym (Basis.mk-eq-rank'' (choose_basis R M))
-
-  -- The `finrank` of a free module `M` over `R` is the cardinality of
-  -- `Module.Free.ChooseBasisIndex R M`.
-  pub finrank-eq-card-ChooseBasisIndex {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄ ⦃srcR : StrongRankCondition R⦄
-      ⦃finRM : Finite R M⦄
-      → finrank R M ≡ Fintype.card (Free.ChooseBasisIndex R M)
-  unfolding finrank
-  finrank-eq-card-ChooseBasisIndex R M = rw (Free.rank-eq-card-ChooseBasisIndex R M,
-      Cardinal.mk-Fintype (Free.ChooseBasisIndex R M), Cardinal.to_nat-nat_cast)
-
-  pub mod Free where
-    -- The rank of a free module `M` over an infinite scalar ring `R` is the cardinality of `M`
-    -- whenever `♯ᶜ R < ♯ᶜ M`.
-    pub rank-eq-mk_of_Infinite-lt {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄
-        ⦃srcR : StrongRankCondition R⦄ ⦃infR : Infinite R⦄
-        (h_lt : Cardinal.lift {ℓ, κ} (♯ᶜ R) < Cardinal.lift {κ, ℓ} (♯ᶜ M))
-        → rank R M ≡ ♯ᶜ M
-    rank-eq-mk_of_Infinite-lt R M h_lt =
-        let instance i =
-          Infinite.nontrivial M
-            ⦃infα = (Cardinal.Infinite-iff).1 (
-              (Cardinal.lift-le).0 (
-                le_trans
-                  (simp (Cardinal.lift-aleph0, Cardinal.aleph0-le-lift) (Cardinal.aleph0-le-mk R))
-                  (le_of_lt h_lt)))⦄ in
-        (Cardinal.lift_inj).0
-          (Or.resolve_right
-            (max-eq_iff.0 (sym (
-                rw (Cardinal.mk-Finsupp-lift_of_Infinite', ← rank-eq-card-ChooseBasisIndex,
-                    Cardinal.lift-max, Cardinal.lift-lift {κ, ℓ, κ} (rank R M), Cardinal.lift-lift)
-                  at
-                  ((Cardinal.lift-mk-eq' {α = M} {β = ChooseBasisIndex R M →₀ R}).1
-                    (Nonempty.intro (EquivLike.to_equiv (choose_basis R M).repr))))))
-            λ p. ne_of_lt (rw (Cardinal.lift_umax {κ, ℓ}) h_lt) p.0).0
-
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-  pub lift-rank-le_iff_exists_LinearMap {μ} :
-      {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃freeRM : Module.Free R M⦄ ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄
-      ⦃freeRM' : Module.Free R M'⦄ ⦃srcR : StrongRankCondition R⦄
-      → Cardinal.lift {κ, μ} (Module.rank R M) ≤ Cardinal.lift {μ, κ} (Module.rank R M')
-        ↔ ∃ λ (f : M →ₗ⟨ R ⟩ M'). Injective ⟦ f ⟧
-  lift-rank-le_iff_exists_LinearMap {M'} =
-      (λ h. obtain (Module.Free.exists_Set R M') λ S hB. nonempty_elim hB λ B.
-          Module.Free.exists_LinearMap-Injective_of_LinearIndependent_of_lift-rank-le
-            (Basis.linear_independent B) (rw (Basis.mk-eq-rank'' B) h),
-        λ p. obtain p LinearMap.lift-rank-le_of_Injective)
-
-  pub rank-le_iff_exists_LinearMap :
-      {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃freeRM : Module.Free R M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
-      ⦃freeRM₁ : Module.Free R M₁⦄ ⦃srcR : StrongRankCondition R⦄
-      → Module.rank R M ≤ Module.rank R M₁ ↔ ∃ λ (f : M →ₗ⟨ R ⟩ M₁). Injective ⟦ f ⟧
-  rank-le_iff_exists_LinearMap {M₁} =
-      rw (Cardinal.lift-eq-id {κ}) at (lift-rank-le_iff_exists_LinearMap {M' = M₁})
-
-  pub finrank-le_iff_exists_LinearMap {μ} :
-      {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃freeRM : Module.Free R M⦄ ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄
-      ⦃freeRM' : Module.Free R M'⦄ ⦃srcR : StrongRankCondition R⦄ ⦃finRM : Module.Finite R M⦄
-      ⦃finRM' : Module.Finite R M'⦄
-      → finrank R M ≤ finrank R M' ↔ ∃ λ (f : M →ₗ⟨ R ⟩ M'). Injective ⟦ f ⟧
-  finrank-le_iff_exists_LinearMap {M'} = Iff.trans (Iff.symm Nat.cast-le) (
-      rw (← Module.finrank-eq-rank R M, ← Module.finrank-eq-rank R M', Cardinal.lift-nat_cast,
-          Cardinal.lift-nat_cast)
-        at (lift-rank-le_iff_exists_LinearMap {M' = M'}))
-
-pub mod Nonempty where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- Two vector spaces are isomorphic if they have the same dimension.
-    pub LinearEquiv_of_lift-rank-eq {μ} :
-        {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        ⦃freeRM : Module.Free R M⦄ ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄
-        ⦃freeRM' : Module.Free R M'⦄ ⦃srcR : StrongRankCondition R⦄
-        (cnd : Cardinal.lift {κ, μ} (Module.rank R M) ≡ Cardinal.lift {μ, κ} (Module.rank R M'))
-        → Nonempty (M ≃ₗ⟨ R ⟩ M')
-    LinearEquiv_of_lift-rank-eq {M'} cnd =
-        cases_on {motive = λ _. Nonemptyᵖ (M ≃ₗ⟨ R ⟩ M')} (Module.Free.exists_Basis R M) λ p.
-          cases_on {motive = λ _. Nonemptyᵖ (M ≃ₗ⟨ R ⟩ M')} (Module.Free.exists_Basis R M') λ q.
-            cases_on {motive = λ _. Nonemptyᵖ (M ≃ₗ⟨ R ⟩ M')}
-              ((Cardinal.lift-mk-eq {κ, _, 0} ⦃cα = p.fst.coded⦄ ⦃cβ = q.fst.coded⦄).0 (
-                rw (Basis.mk-eq-rank'' ⦃cι = p.fst.coded⦄ p.snd,
-                    Basis.mk-eq-rank'' ⦃cι = q.fst.coded⦄ q.snd)
-                  cnd))
-              λ e. intro (Basis.equiv ⦃cι' = q.fst.coded⦄ ⦃cι = p.fst.coded⦄ p.snd q.snd e)
-
-    -- Two vector spaces are isomorphic if they have the same dimension.
-    pub LinearEquiv_of_rank-eq :
-        {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        ⦃freeRM : Module.Free R M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃freeRM₁ : Module.Free R M₁⦄ ⦃srcR : StrongRankCondition R⦄
-        (cond : Module.rank R M ≡ Module.rank R M₁)
-        → Nonempty (M ≃ₗ⟨ R ⟩ M₁)
-    LinearEquiv_of_rank-eq cond = LinearEquiv_of_lift-rank-eq (ap Cardinal.lift cond)
-
-pub mod LinearEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ where
-    -- Two vector spaces are isomorphic if they have the same dimension.
-    unfoldable pub of_lift_rank_eq {μ} :
-        (M' : Type μ) ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        ⦃freeRM : Module.Free R M⦄ ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄
-        ⦃freeRM' : Module.Free R M'⦄ ⦃srcR : StrongRankCondition R⦄
-        (cond : Cardinal.lift {κ, μ} (Module.rank R M) ≐ Cardinal.lift {μ, κ} (Module.rank R M'))
-        → M ≃ₗ⟨ R ⟩ M'
-    of_lift_rank_eq M' cond = Classical.choice (Nonempty.LinearEquiv_of_lift-rank-eq (dec cond))
-
-    -- Two vector spaces are isomorphic if they have the same dimension.
-    unfoldable pub of_rank_eq :
-        (M₁ : Type κ) ⦃cM₁ : Coded M₁⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        ⦃freeRM : Module.Free R M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃freeRM₁ : Module.Free R M₁⦄ ⦃srcR : StrongRankCondition R⦄
-        (cond : Module.rank R M ≐ Module.rank R M₁)
-        → M ≃ₗ⟨ R ⟩ M₁
-    of_rank_eq M₁ cond = Classical.choice (Nonempty.LinearEquiv_of_rank-eq (dec cond))
-
-pub mod Module where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- Two vector spaces are isomorphic if and only if they have the same dimension.
-    pub Nonempty-LinearEquiv_iff_lift-rank-eq {μ} :
-        {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        ⦃freeRM : Free R M⦄ ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ ⦃freeRM' : Free R M'⦄
-        ⦃srcR : StrongRankCondition R⦄
-        → Nonempty (M ≃ₗ⟨ R ⟩ M')
-          ↔ Cardinal.lift {κ, μ} (rank R M) ≡ Cardinal.lift {μ, κ} (rank R M')
-    Nonempty-LinearEquiv_iff_lift-rank-eq =
-        (λ h. nonempty_elim h LinearEquiv.lift-rank-eq, Nonempty.LinearEquiv_of_lift-rank-eq)
-
-    -- Two vector spaces are isomorphic if and only if they have the same dimension.
-    pub Nonempty-LinearEquiv_iff_rank-eq :
-        {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        ⦃freeRM : Free R M⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃modRM₁ : Module R M₁⦄ ⦃freeRM₁ : Free R M₁⦄
-        ⦃srcR : StrongRankCondition R⦄
-        → Nonempty (M ≃ₗ⟨ R ⟩ M₁) ↔ rank R M ≡ rank R M₁
-    Nonempty-LinearEquiv_iff_rank-eq =
-        (λ h. nonempty_elim h LinearEquiv.rank-eq, Nonempty.LinearEquiv_of_rank-eq)
-
-pub mod FiniteDimensional {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄
-    {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-    ⦃freeRM : Module.Free R M⦄ ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄
-    ⦃freeRM' : Module.Free R M'⦄ ⦃srcR : StrongRankCondition R⦄ ⦃finRM : Module.Finite R M⦄
-    ⦃finRM' : Module.Finite R M'⦄ where
-  -- Two finite and free modules are isomorphic if they have the same (finite) rank.
-  pub Nonempty-LinearEquiv_of_finrank-eq :
-      (cond : finrank R M ≡ finrank R M') → Nonempty (M ≃ₗ⟨ R ⟩ M')
-  Nonempty-LinearEquiv_of_finrank-eq cond = Nonempty.LinearEquiv_of_lift-rank-eq (
-      rw (← Module.finrank-eq-rank R M, ← Module.finrank-eq-rank R M', cond, Cardinal.lift-nat_cast,
-          Cardinal.lift-nat_cast)
-        refl)
-
-  -- Two finite and free modules are isomorphic if and only if they have the same (finite) rank.
-  pub Nonempty-LinearEquiv_iff_finrank-eq : Nonempty (M ≃ₗ⟨ R ⟩ M') ↔ finrank R M ≡ finrank R M'
-  Nonempty-LinearEquiv_iff_finrank-eq =
-      (λ e. out_eq (Nonempty.cases_on e λ f. in_eq (LinearEquiv.finrank-eq f)),
-        Nonempty-LinearEquiv_of_finrank-eq)
-
-pub mod LinearEquiv where
-  -- Two finite and free modules are isomorphic if they have the same (finite) rank.
-  unfoldable pub of_finrank_eq {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ (M' : Type μ) ⦃cM' : Coded M'⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Module.Free R M⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ ⦃freeRM' : Module.Free R M'⦄
-      ⦃srcR : StrongRankCondition R⦄ ⦃finRM : Module.Finite R M⦄ ⦃finRM' : Module.Finite R M'⦄
-      (cond : finrank R M ≐ finrank R M')
-      → M ≃ₗ⟨ R ⟩ M'
-  of_finrank_eq M M' cond =
-      Classical.choice (FiniteDimensional.Nonempty-LinearEquiv_of_finrank-eq (dec cond))
-
-pub mod Module where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄
-      ⦃srcR : StrongRankCondition R⦄ where
-    -- A free module of rank zero is trivial.
-    pub Subsingleton-of_rank-zero : (h : rank R M ≡ 𝟘) → Subsingleton M
-    Subsingleton-of_rank-zero h =
-        go ⦃e = Cardinal.mk-eq-zero_iff.0 (Basis.mk-eq-rank'' (Free.choose_basis R M) ∙ h)⦄
-      where
-        go : ⦃e : IsEmpty (Free.ChooseBasisIndex R M)⦄ → Subsingleton M
-        go = Equiv.subsingleton (AddEquiv-to_equiv
-              (LinearEquiv.to_add_equiv (Free.choose_basis R M).repr))
-
-    -- See `Module.rank-lt-aleph0` for the inverse direction without `Module.Free R M`.
-    pub rank-lt-aleph0_iff : rank R M < ℵ₀ ↔ Finite R M
-    rank-lt-aleph0_iff = rw (Free.rank-eq-card-ChooseBasisIndex R M) (
-        Iff.trans Cardinal.mk-lt-aleph0_iff
-          (λ h. Finite.of_Basis ⦃finι = h⦄ (Free.choose_basis R M), λ I. back ⦃I = I⦄))
-      where
-        back : ⦃I : Finite R M⦄ → Root.Finite (Free.ChooseBasisIndex R M)
-        back = Root.Finite.of_fintype (Free.ChooseBasisIndex R M)
-
-    pub finrank_of_not-Finite : (h : ¬ Finite R M) → finrank R M ≡ 0
-    unfolding finrank
-    finrank_of_not-Finite h =
-        Cardinal.to_nat-eq-zero.1 (or_inr (not-lt.0 λ l. h (rank-lt-aleph0_iff.0 l)))
-
-  pub mod Finite where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄
-        ⦃srcR : StrongRankCondition R⦄ where
-      pub of_finrank-pos : (h : 0 < finrank R M) → Finite R M
-      of_finrank-pos h =
-          suppose_not
-            λ n. let h2 : 0 < 0 = rw (finrank_of_not-Finite n) at h in absurd (omega nat_arith)
-
-      pub of_finrank-eq-succ : {n : ℕ} (hn : finrank R M ≡ suc n) → Finite R M
-      of_finrank-eq-succ hn = grind (nat_arith, of_finrank-pos, Nat.succ-pos)
-
-      pub iff_of_rank-eq-nsmul :
-          {W : Type κ} ⦃cW : Coded W⦄ ⦃mW : AddCommMonoid W⦄ ⦃modRW : Module R W⦄
-          ⦃freeRW : Free R W⦄ {n : ℕ} (hn : n ≢ 0) (hVW : rank R M ≡ n • rank R W)
-          → Finite R M ↔ Finite R W
-      iff_of_rank-eq-nsmul {W} hn hVW =
-          let h : rank R M < ℵ₀ ↔ Finite R W =
-            rw hVW (Iff.trans (Cardinal.nsmul-lt-aleph0_iff_of_ne-zero hn) rank-lt-aleph0_iff) in
-          Iff.trans (Iff.symm rank-lt-aleph0_iff) h
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
-    -- Also see `Module.finrank-top-le-finrank_of_IsScalarTower`
-    -- for a version with different class constraints.
-    pub finrank-top-le-finrank_of_IsScalarTower_of_Free {κ μ} :
-        (S : Type κ) ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃srcR : StrongRankCondition R⦄ ⦃sS : Semiring S⦄
-        ⦃srcS : StrongRankCondition S⦄ ⦃modSM : Module S M⦄ ⦃modRS : Module R S⦄
-        ⦃fsmRS : FaithfulSMul R S⦄ ⦃finRS : Finite R S⦄ ⦃stR : IsScalarTower R S S⦄
-        ⦃stR' : IsScalarTower R S M⦄ ⦃freeSM : Free S M⦄
-        → finrank S M ≤ finrank R M
-    unfolding finrank
-    finrank-top-le-finrank_of_IsScalarTower_of_Free S M =
-        by_em (Finite S M)
-          (λ H.
-            finrank-top-le-finrank_of_IsScalarTower R S M ⦃finRM = Finite.trans S M ⦃finAM = H⦄⦄)
-          λ n.
-            rw (Cardinal.to_nat-eq-zero.1 (or_inr (not-lt.0 λ l. n (rank-lt-aleph0_iff.0 l))))
-              zero-le
-
-    -- Also see `Module.finrank-bot-le-finrank_of_IsScalarTower`
-    -- for a version with different class constraints.
-    pub finrank-bot-le-finrank_of_IsScalarTower_of_Free {κ μ} :
-        ⦃sR : Semiring R⦄ ⦃srcR : StrongRankCondition R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ)
-        ⦃cT : Coded T⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄ ⦃modRT : Module R T⦄ ⦃modST : Module S T⦄
-        ⦃modRS : Module R S⦄ ⦃stR : IsScalarTower R S T⦄ ⦃stS : IsScalarTower S T T⦄
-        ⦃fsmST : FaithfulSMul S T⦄ ⦃finST : Finite S T⦄ ⦃freeRS : Free R S⦄
-        → finrank R S ≤ finrank R T
-    unfolding finrank
-    finrank-bot-le-finrank_of_IsScalarTower_of_Free S T =
-        by_em (Finite R S)
-          (λ H.
-            finrank-bot-le-finrank_of_IsScalarTower R S T ⦃finRT = Finite.trans S T ⦃finRA = H⦄⦄)
-          λ n.
-            rw (Cardinal.to_nat-eq-zero.1 (or_inr (not-lt.0 λ l. n (rank-lt-aleph0_iff.0 l))))
-              zero-le
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄
-      ⦃srcR : StrongRankCondition R⦄ where
-    pub Nonempty-LinearEquiv_iff_rank-eq-one : Nonempty (R ≃ₗ⟨ R ⟩ M) ↔ rank R M ≡ 𝟙
-    Nonempty-LinearEquiv_iff_rank-eq-one =
-        Iff.trans Nonempty-LinearEquiv_iff_lift-rank-eq
-          (λ e. Cardinal.lift-eq-one.0 (sym e ∙ ap Cardinal.lift (rank_self R) ∙ Cardinal.lift-one),
-            λ e.
-              (ap Cardinal.lift (rank_self R) ∙ Cardinal.lift-one) ∙ sym (Cardinal.lift-eq-one.1 e))
-
-    -- See also `finrank-eq-one_iff`
-    pub Nonempty-LinearEquiv_iff_finrank-eq-one : Nonempty (R ≃ₗ⟨ R ⟩ M) ↔ finrank R M ≡ 1
-    unfolding finrank
-    Nonempty-LinearEquiv_iff_finrank-eq-one =
-        Iff.trans Nonempty-LinearEquiv_iff_rank-eq-one (Iff.symm Cardinal.to_nat-eq-one)
-
-    pub Nonempty-LinearEquiv_of_finrank-eq-one : finrank R M ≡ 1 → Nonempty (R ≃ₗ⟨ R ⟩ M)
-    Nonempty-LinearEquiv_of_finrank-eq-one h = grind Nonempty-LinearEquiv_iff_finrank-eq-one
-
-  pub Nonempty-AlgEquiv_iff_finrank-eq-one {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃srcR : StrongRankCondition R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄ ⦃freeRS : Free R S⦄
-      → Nonempty (R ≃ₐ⟨ R ⟩ S) ↔ finrank R S ≡ 1
-  unfolding Algebra.of_id DFunLike.coe
-  Nonempty-AlgEquiv_iff_finrank-eq-one {R} {S} =
-      Iff.trans (λ h. nonempty_elim h λ e. Nonempty.intro (AlgEquiv.to_linear_equiv e),
-          λ h. nonempty_elim h λ e.
-            Nonempty.intro
-              (AlgEquiv.of_bijective (Algebra.of_id R S) (Bijective.algebra_map_of_LinearEquiv e)))
-        Nonempty-LinearEquiv_iff_finrank-eq-one
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄ ⦃srcR : StrongRankCondition R⦄
-      ⦃finRM : Finite R M⦄ where
-    -- A finite rank free module has a basis indexed by `Fin (finrank R M)`.
-    unfoldable pub fin_basis : Basis (Fin (finrank R M)) R M
-    fin_basis =
-        Basis.reindex (Free.choose_basis R M)
-          (Fintype.equiv_fin_of_card_eq (in_eq (sym (finrank-eq-card-ChooseBasisIndex R M))))
-
-    -- A rank `n` free module has a basis indexed by `Fin n`.
-    unfoldable pub fin_basis_of_finrank_eq : {n : ℕ} (hn : finrank R M ≐ n) → Basis (Fin n) R M
-    fin_basis_of_finrank_eq hn = Basis.reindex fin_basis (fin_congr hn)
-
-  -- A free module with rank 1 has a basis with one element.
-  unfoldable pub basis_unique {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄ ⦃srcR : StrongRankCondition R⦄
-      (ι : Type μ) ⦃cι : Coded ι⦄ ⦃uqι : Unique ι⦄ (h : finrank R M ≐ 1)
-      → Basis ι R M
-  basis_unique {R} {M} ι h =
-      Basis.reindex
-        (fin_basis_of_finrank_eq R M
-          ⦃finRM = Finite.of_finrank-pos
-            (lt_of_lt_of_le (zero-lt-one {α = ℕ}) (le_of_eq (sym (dec h))))⦄
-          h)
-        (Equiv.of_unique (Fin 1) ι)
+mod Unique where
+  pub from mathlib.Basic.Unique.Unique use iff_Subsingleton-and-Nonempty, subsingleton
+  pub from mathlib.Data.Fintype.Basic.Unique use fintype
 
 pub mod Basis where
-  -- If a finite module of `finrank` 1 has a basis, then this basis has a unique element.
-  pub Nonempty-Unique_index_of_finrank-eq-one {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Module.Free R M⦄
-      ⦃srcR : StrongRankCondition R⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (b : Basis ι R M)
-      (d1 : finrank R M ≡ 1)
-      → Nonempty (Unique ι)
-  unfolding Cardinal.to_enat Cardinal.to_enat_aux Cardinal.to_nat Classical.prop_decidable
-      DFunLike.coe ENat.to_nat ENat.to_nat_hom MonoidWithZeroHom.comp Nat.sub
-      RingHomClass.to_ring_hom WithTop.rec_top_coe WithTop.untop_d finrank
-  Nonempty-Unique_index_of_finrank-eq-one {R} {ι} b d1 =
-      let instance f =
-        Fintype.of_finite ι
-          ⦃finα = Module.Finite.Finite-Basis ⦃ntR = nontrivial_of_invariant_basis_number R⦄
-            ⦃finRM = Module.Finite.of_finrank-pos (Nat.lt_of_sub-eq-succ d1)⦄ b⦄ in
-      Fintype.card-eq-one_iff_Nonempty-Unique.0 (sym (Module.finrank-eq-card-Basis b) ∙ d1)
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+      ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+      ⦃freeKV : Module.Free K V⦄ where
+    pub of_rank_eq_zero-subsingleton : (hV : Module.rank K V ≐ 𝟘) → Subsingleton V
+    of_rank_eq_zero-subsingleton hV = nonempty_elim freeKV.exists_basis' λ val.
+        let instance cval = val.fst.coded in
+        let this = (Cardinal.mk-eq-zero_iff).0 (rw (← out_eq hV) (mk-eq-rank'' val.snd)) in
+        Equiv.subsingleton (LinearEquiv.to_equiv val.snd.repr)
+          ⦃ssβ = Finsupp.subsingleton ⦃empα = this⦄⦄
+
+    -- The `ι` indexed basis on `V`, where `ι` is an empty type and `V` is zero-dimensional.
+    --
+    -- See also `Module.fin_basis`.
+    unfoldable pub of_rank_eq_zero {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ (hV : Module.rank K V ≐ 𝟘) → Basis ι K V
+    of_rank_eq_zero hV = empty V ⦃ssM = of_rank_eq_zero-subsingleton hV⦄
+
+    pub of_rank_eq_zero_apply {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ (hV : Module.rank K V ≐ 𝟘) (i : ι)
+        → ⟦ of_rank_eq_zero hV ⟧ᵇ i ≡ 𝟘
+    unfolding of_rank_eq_zero empty DFunLike.coe
+    of_rank_eq_zero_apply hV i = refl
+
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+    ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+    ⦃freeKV : Module.Free K V⦄ where
+  pub le-rank_iff_exists_LinearIndependent :
+      {c : Cardinal {κ}} → c ≤ Module.rank K V ↔ ∃ λ (s : Set V). ♯ᶜ ↥ s ≡ c × LinearIndepOn K id s
+  unfolding LinearIndepOnᵖ
+  le-rank_iff_exists_LinearIndependent =
+      (λ h. nonempty_elim (Module.Free.exists_Basis K V) λ p.
+          let b = p.snd in
+          obtain
+            (Cardinal.le-mk_iff_exists_subset.0
+              (rw (← Basis.mk-eq-rank'' (Basis.reindex_range ⦃cι = p.fst.coded⦄ b)) at h))
+            λ t ht. ∣ (t, (ht.1,
+              LinearIndepOn.mono
+                (LinearIndependent.LinearIndepOn-id ⦃cι = _⦄
+                  (Basis.linear_independent ⦃cι = p.fst.coded⦄ b))
+                ht.0)) ∣₁,
+        λ e. obtain e λ s hs.
+          rw (← hs.0) (
+            LinearIndependent.Cardinal-le-rank ⦃ntR = nontrivial_of_invariant_basis_number K⦄ hs.1))
+
+  pub le-rank_iff_exists_LinearIndependent-Finset : {n : ℕ}
+      → ℕ↑ n ≤ Module.rank K V
+        ↔ ∃ λ (s : Finset V).
+          ♯ s ≡ n × LinearIndependent K λ (a : Subtype λ (x : V). x ∈ᵖ ⟦ s ⟧). a.0
+  unfolding LinearIndepOnᵖ
+  le-rank_iff_exists_LinearIndependent-Finset =
+      (λ h. obtain (le-rank_iff_exists_LinearIndependent.0 h) λ s hs.
+          obtain (Cardinal.mk-Set-eq-Nat_iff_Finset.0 hs.0) λ t ht. ∣ (t, (ht.1, rw ht.0 hs.1)) ∣₁,
+        λ e. obtain e λ t ht.
+          le-rank_iff_exists_LinearIndependent.1
+            (∣ (⟦ t ⟧, (Cardinal.mk-Set-eq-Nat_iff_Finset.1 (∣ (t, (refl, ht.0)) ∣₁), ht.1)) ∣₁))
+
+  -- A vector space has dimension at most `1` if and only if there is a
+  -- single vector of which all vectors are multiples.
+  pub rank-le-one_iff : Module.rank K V ≤ 𝟙 ↔ ∃ λ (v₀ : V). (v : V) → ∃ λ (r : K). r • v₀ ≡ v
+  rank-le-one_iff =
+      (λ hd. nonempty_elim (Module.Free.exists_Basis K V) λ p.
+          let b = p.snd in
+          let hs : Subsingleton p.fst.carrier =
+            (Cardinal.le-one_iff_Subsingleton ⦃cα = p.fst.coded⦄).0
+              (subst (λ c. c ≤ 𝟙) (sym (Basis.mk-eq-rank'' ⦃cι = p.fst.coded⦄ b)) hd) in
+          or_elim (IsEmpty.or-Nonempty p.fst.carrier ⦃cα = p.fst.coded⦄)
+            (λ he.
+              let e : ⊤ ≡ ⊥ₒ =
+                sym (Basis.span-eq ⦃cι = p.fst.coded⦄ b)
+                ∙ ap (Submodule.span K) (Set.range-eq-empty ⦃cι = p.fst.coded⦄ ⦃empι = he⦄ _)
+                ∙ Submodule.span-empty in
+              ∣ (𝟘,
+                λ v. ∣ (𝟘,
+                  smul-zero {M = K} 𝟘
+                    ∙ sym ((Submodule.eq-bot_iff ⊤).0 e v Submodule.mem-top)) ∣₁) ∣₁)
+            λ hn. nonempty_elim hn λ i.
+              let h' : K ∙ₛ ⟦ b ⟧ᵇ i ≡ ⊤ =
+                sym (
+                  ap (Submodule.span K) (
+                    Set.Subsingleton.eq-singleton_of_mem
+                      (Set.Subsingleton.range ⦃cα = p.fst.coded⦄ ⦃ssα = hs⦄ ⟦ b ⟧ᵇ)
+                      (Set.mem-range_self ⦃cι = p.fst.coded⦄ i)))
+                ∙ Basis.span-eq ⦃cι = p.fst.coded⦄ b in
+              ∣ (⟦ b ⟧ᵇ i,
+                λ v.
+                  let hv : v ∈ K ∙ₛ ⟦ b ⟧ᵇ i = subst (λ S. v ∈ S) (sym h') Submodule.mem-top in
+                  Submodule.mem-span-singleton.0 hv) ∣₁,
+        λ ex. obtain ex λ v₀ hv.
+          let h : K ∙ₛ v₀ ≡ ⊤ =
+            Submodule.ext
+              λ x. (λ _. Submodule.mem-top, λ _. Submodule.mem-span-singleton.1 (hv x)) in
+          subst (λ c. c ≤ 𝟙) (rank-top K V)
+            (subst (λ S. Module.rank K (↥ S) ≤ 𝟙) h
+              (le_of_le_of_eq (rank-span-le _) (
+                Cardinal.mk-Fintype _ ⦃h = Unique.fintype⦄
+                ∙ ap ℕ↑ (Fintype.card-Unique ⦃h = Unique.fintype⦄)
+                ∙ Nat.cast-one))))
+
+  -- A vector space has dimension `1` if and only if there is a
+  -- single non-zero vector of which all vectors are multiples.
+  pub rank-eq-one_iff :
+      Module.rank K V ≡ 𝟙 ↔ ∃ λ (v₀ : V). v₀ ≢ 𝟘 × ((v : V) → ∃ λ (r : K). r • v₀ ≡ v)
+  rank-eq-one_iff =
+      (λ h. obtain (rank-le-one_iff.0 (le_of_eq h)) λ v₀ hv. ∣ (v₀,
+          (λ hz. one-ne-zero ⦃h = NeZero.char_zero_one⦄ (
+            sym h
+            ∙ rank-Subsingleton' K V ⦃ntR = nontrivial_of_invariant_basis_number K⦄
+                ⦃ssM = Subsingleton.intro λ a c. obtain (hv a) λ r e. obtain (hv c) λ s e'. in_eq (
+                  sym e
+                  ∙ ap (r •◌) hz
+                  ∙ smul-zero r
+                  ∙ sym (smul-zero s)
+                  ∙ ap (s •◌) (sym hz)
+                  ∙ e')⦄),
+          hv)) ∣₁,
+        λ ex. obtain ex λ v₀ hp. le_antisymm (rank-le-one_iff.1 (∣ (v₀, hp.1) ∣₁)) (
+          suppose_not λ H. nonempty_elim (Module.Free.exists_Basis K V) λ p.
+            let b = p.snd in
+            let he : IsEmpty p.fst.carrier =
+              (Cardinal.mk-eq-zero_iff ⦃cα = p.fst.coded⦄).0
+                (Basis.mk-eq-rank'' ⦃cι = p.fst.coded⦄ b ∙ Cardinal.lt-one_iff.0 (not-le.0 H)) in
+            let e : ⊤ ≡ ⊥ₒ =
+              sym (Basis.span-eq ⦃cι = p.fst.coded⦄ b)
+              ∙ ap (Submodule.span K) (Set.range-eq-empty ⦃cι = p.fst.coded⦄ ⦃empι = he⦄ _)
+              ∙ Submodule.span-empty in
+            hp.0 ((Submodule.eq-bot_iff ⊤).0 e v₀ Submodule.mem-top)))
+
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+    ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (s : Submodule K V)
+    ⦃freeKV : Module.Free K (↥ s)⦄ where
+  -- A submodule has dimension at most `1` if and only if there is a
+  -- single vector in the submodule such that the submodule is contained in
+  -- its span.
+  pub rank-Submodule-le-one_iff : Module.rank K (↥ s) ≤ 𝟙 ↔ ∃ λ (v₀ : V). v₀ ∈ s × s ≤ K ∙ₛ v₀
+  rank-Submodule-le-one_iff =
+      Iff.trans rank-le-one_iff
+        (λ h. ∥∥₁_map h λ p. (p.0.0, (p.0.1,
+            Submodule.le-span-singleton_iff.1 λ v' hv.
+              ∥∥₁_map (p.1 (v', hv))
+                λ q. (q.0, sym (Submodule.coe-smul q.0 p.0) ∙ ap (λ x. x.0) q.1))),
+          λ h. ∥∥₁_map h λ p. ((p.0, p.1.0),
+            λ v'.
+              ∥∥₁_map (Submodule.le-span-singleton_iff.0 p.1.1 v'.0 v'.1)
+                λ q. (q.0, Subtype.ext_iff.1 (Submodule.coe-smul q.0 (p.0, p.1.0) ∙ q.1))))
+
+  -- A submodule has dimension `1` if and only if there is a
+  -- single non-zero vector in the submodule such that the submodule is contained in
+  -- its span.
+  pub rank-Submodule-eq-one_iff :
+      Module.rank K (↥ s) ≡ 𝟙 ↔ ∃ λ (v₀ : V). v₀ ∈ s × (v₀ ≢ 𝟘 × s ≤ K ∙ₛ v₀)
+  rank-Submodule-eq-one_iff =
+      Iff.trans rank-eq-one_iff
+        (λ h. ∥∥₁_map h λ p. (p.0.0, (p.0.1, (λ h'. p.1.0 (Subtype.ext_iff.1 h'),
+            Submodule.le-span-singleton_iff.1 λ v' hv.
+              ∥∥₁_map (p.1.1 (v', hv))
+                λ q. (q.0, sym (Submodule.coe-smul q.0 p.0) ∙ ap (λ x. x.0) q.1)))),
+          λ h. ∥∥₁_map h λ p. ((p.0, p.1.0), (λ h'. p.1.1.0 (ap (λ x. x.0) h'),
+            λ v'.
+              ∥∥₁_map (Submodule.le-span-singleton_iff.0 p.1.1.1 v'.0 v'.1)
+                λ q. (q.0, Subtype.ext_iff.1 (Submodule.coe-smul q.0 (p.0, p.1.0) ∙ q.1)))))
+
+  -- A submodule has dimension at most `1` if and only if there is a
+  -- single vector, not necessarily in the submodule, such that the
+  -- submodule is contained in its span.
+  pub rank-Submodule-le-one_iff' : Module.rank K (↥ s) ≤ 𝟙 ↔ ∃ λ (v₀ : V). s ≤ K ∙ₛ v₀
+  rank-Submodule-le-one_iff' = (λ h. ∥∥₁_map ((rank-Submodule-le-one_iff).0 h) λ p. (p.0, p.1.1),
+      λ h. obtain h λ v₀ hv. nonempty_elim (Module.Free.exists_Basis K (↥ s)) λ p.
+        let H =
+          le_trans
+            (LinearIndependent.Cardinal-le-rank ⦃ntR = nontrivial_of_invariant_basis_number K⦄
+              ⦃cι = p.fst.coded⦄
+              (LinearIndependent.map' ⦃cι = p.fst.coded⦄
+                (Basis.linear_independent ⦃cι = p.fst.coded⦄ p.snd) (Submodule.inclusion hv)
+                (Submodule.ker-inclusion _ _ hv)))
+            (rank-span-le ｛ v₀ ｝ˢ) in
+        rw (← Basis.mk-eq-rank'' ⦃cι = p.fst.coded⦄ p.snd) (
+          rw (Cardinal.mk-Fintype (↥ ｛ v₀ ｝ˢ) ⦃h = Set.fintype_singleton v₀⦄,
+              Fintype.card-Unique ⦃h = Set.fintype_singleton v₀⦄, Nat.cast-one {R = Cardinal})
+            at H))
+
+pub mod Submodule where
+  pub rank-le-one_iff_IsPrincipal {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+      ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (W : Submodule K V)
+      ⦃freeKV : Module.Free K (↥ W)⦄
+      → Module.rank K (↥ W) ≤ 𝟙 ↔ IsPrincipal W
+  rank-le-one_iff_IsPrincipal W =
+      Iff.trans rank-le-one_iff
+        (λ h. IsPrincipal.intro (
+            ∥∥₁_map h λ (m, hm). (m.0,
+              le_antisymm
+                (le-span-singleton_iff.1 λ v' hv.
+                  ∥∥₁_map (hm (v', hv)) λ (r, e). (r, sym (coe-smul r m) ∙ ap (λ x. x.0) e))
+                ((span-singleton-le_iff_mem m.0 W).1 m.1))),
+          λ hP. ∥∥₁_map ((IsPrincipal.iff W).0 hP) λ (a, ha).
+            let am = (span-singleton-le_iff_mem a W).0 (le_of_eq (sym ha)) in
+            ((a, am),
+              λ v'.
+                ∥∥₁_map (le-span-singleton_iff.0 (le_of_eq ha) v'.0 v'.1)
+                  λ (r, e). (r, Subtype.ext (coe-smul r (a, am) ∙ e))))
 
 pub mod Module where
-  pub basis_unique-repr-eq-zero_iff {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Free R M⦄ ⦃srcR : StrongRankCondition R⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃uqι : Unique ι⦄ {h : finrank R M ≐ 1} {v : M} {i : ι}
-      → ⟦ ⟦ (basis_unique ι h).repr ⟧ v ⟧ i ≡ 𝟘 ↔ v ≡ 𝟘
-  basis_unique-repr-eq-zero_iff {ι} {h} {i} =
-      let e = (basis_unique ι h).repr in
-      (λ hv.
-          (LinearEquiv.map-eq-zero_iff e).0
-            (Finsupp.ext λ j. rw (← Subsingleton.elim i j, Finsupp.zero_apply) hv),
-        λ hv. rw (hv, LinearEquiv.map-zero e, Finsupp.zero_apply))
+  pub rank-le-one_iff_top-IsPrincipal {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+      ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃freeKV : Free K V⦄
+      → rank K V ≤ 𝟙 ↔ Submodule.IsPrincipal {R = K} {M = V} ⊤
+  rank-le-one_iff_top-IsPrincipal {K} {V} =
+      let i = Free.of_equiv (LinearEquiv.symm Submodule.top_equiv) in
+      rw (← rank-top K V) (Submodule.rank-le-one_iff_IsPrincipal ⊤ ⦃freeKV = i⦄)
 
-pub mod OrzechProperty where
-  pub Bijective-of_Surjective_of_finrank-le {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Module.Free R M⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ ⦃freeRM' : Module.Free R M'⦄
-      ⦃opR : OrzechProperty R⦄ ⦃finRM : Module.Finite R M⦄ ⦃finRM' : Module.Finite R M'⦄
-      (f : M →ₗ⟨ R ⟩ M') (hf : Surjective ⟦ f ⟧) (h : finrank R M ≤ finrank R M')
-      → Bijective ⟦ f ⟧
-  unfolding Bijectiveᵖ
-  Bijective-of_Surjective_of_finrank-le {R} {M} f hf h =
-      or_elim (Subsingleton.or-Nontrivial R)
-        (λ hs.
-          let sM = Module.subsingleton R M ⦃ssR = hs⦄ in
-          in_and (Injective.of_Subsingleton ⦃ssα = sM⦄ ⟦ f ⟧) hf)
-        λ hn.
-          obtain
-            ((finrank-le_iff_exists_LinearMap
-                ⦃srcR = strong_rank_condition_of_orzech_property R ⦃ntR = hn⦄⦄).0
-              h)
-            λ i hi. Bijective-of_Surjective_of_Injective i f hi hf
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+    ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+    ⦃freeKV : Module.Free K V⦄ where
+  -- A module has dimension 1 iff there is some `v : V` so `｛ v ｝` is a basis.
+  --
+  -- See also `Basis.Nonempty-Unique_index_of_finrank-eq-one`
+  pub finrank-eq-one_iff {μ} :
+      (ι : Type μ) ⦃cι : Coded ι⦄ ⦃uqι : Unique ι⦄ → finrank K V ≡ 1 ↔ Nonempty (Basis ι K V)
+  finrank-eq-one_iff ι = (λ h. Nonempty.intro (Module.basis_unique ι (in_eq h)),
+      λ b.
+        out_eq
+          (Nonempty.cases_on b λ bb. in_eq (Module.finrank-eq-card-Basis bb ∙ Fintype.card-Unique)))
 
-pub mod LinearMap where
-  pub ExistsUnique-eq-smul-id_of_finrank-eq-one {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃srcR : StrongRankCondition R⦄ {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Module.Free R M⦄
-      (d1 : finrank R M ≡ 1) (u : M →ₗ⟨ R ⟩ M)
-      → ∃! λ (c : R). u ≡ᵖ c • id
-  unfolding DFunLike.coe ExistsUniqueᵖ
-  ExistsUnique-eq-smul-id_of_finrank-eq-one {R} {M} d1 u =
-      let c = ⟦ LinearEquiv.symm e ⟧ (⟦ u ⟧ (⟦ e ⟧ 𝟙)) in
-      let hc0 = hx (⟦ u ⟧ (⟦ e ⟧ 𝟙)) in
-      let P : ∃ λ (x : R). (u ≡ x • id) × ((y : R) → u ≡ y • id → y ≡ x) =
-        ∣ (c, (hu c hc0, uniq c hc0)) ∣₁ in
-      enc P
-    where
-      e : R ≃ₗ⟨ R ⟩ M
-      e = Nonempty.some (Module.Nonempty-LinearEquiv_of_finrank-eq-one d1)
+  -- A module has dimension 1 iff there is some nonzero `v : V` so every vector is a multiple of
+  -- `v`.
+  pub finrank-eq-one_iff' :
+      finrank K V ≡ 1 ↔ ∃ λ (v : V). v ≢ 𝟘 × ((w : V) → ∃ λ (c : K). c • v ≡ w)
+  unfolding finrank
+  finrank-eq-one_iff' = Iff.trans Cardinal.to_nat-eq-one rank-eq-one_iff
 
-      he : (r : R) → ⟦ e ⟧ r ≡ r • ⟦ e ⟧ 𝟙
-      he r = ap (λ z. ⟦ e ⟧ z) (sym (smul-eq-mul r 𝟙 ∙ mul-one r)) ∙ LinearEquiv.map-smul e r 𝟙
+  -- A finite-dimensional module has dimension at most 1 iff
+  -- there is some `v : V` so every vector is a multiple of `v`.
+  pub finrank-le-one_iff :
+      ⦃finKV : Module.Finite K V⦄ → finrank K V ≤ 1 ↔ ∃ λ (v : V). (w : V) → ∃ λ (c : K). c • v ≡ w
+  finrank-le-one_iff =
+      Iff.trans
+        (Iff.symm (
+          rw (Module.finrank-eq-rank K V) at
+            (Nat.cast-le-one {α = Cardinal {κ}} {n = finrank K V})))
+        rank-le-one_iff
 
-      hx : (x : M) → x ≡ ⟦ LinearEquiv.symm e ⟧ x • ⟦ e ⟧ 𝟙
-      hx x = sym (LinearEquiv.apply_symm_apply e x) ∙ he (⟦ LinearEquiv.symm e ⟧ x)
+pub mod Submodule where
+  pub finrank-le-one_iff_IsPrincipal {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+      ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (W : Submodule K V)
+      ⦃freeKV : Module.Free K (↥ W)⦄ ⦃finKV : Module.Finite K (↥ W)⦄
+      → finrank K (↥ W) ≤ 1 ↔ IsPrincipal W
+  finrank-le-one_iff_IsPrincipal {K} W =
+      Iff.trans
+        (Iff.symm (
+          rw (Module.finrank-eq-rank K (↥ W) ⦃mM = add_comm_monoid W⦄) at
+            (Nat.cast-le-one {α = Cardinal {κ}} {n = finrank K (↥ W) ⦃mM = add_comm_monoid W⦄})))
+        (rank-le-one_iff_IsPrincipal W)
 
-      hs : (d : R) (y : M) (f : M →ₗ⟨ R ⟩ M) → f ≡ d • id → ⟦ f ⟧ y ≡ d • y
-      hs d y f h =
-          ap (λ g. ⟦ g ⟧ y) h
-          ∙ smul_apply {R = R} {R₂ = R} {S = R} d id y
-          ∙ ap (λ z. d • z) (id_apply {R = R} y)
+pub mod Module where
+  pub finrank-le-one_iff_top-IsPrincipal {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+      ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃freeKV : Free K V⦄
+      ⦃finKV : Finite K V⦄
+      → finrank K V ≤ 1 ↔ Submodule.IsPrincipal {R = K} {M = V} ⊤
+  finrank-le-one_iff_top-IsPrincipal {K} {V} =
+      Iff.trans (Iff.symm Nat.cast-le-one)
+        (rw (← finrank-eq-rank K V) at (rank-le-one_iff_top-IsPrincipal {K = K} {V = V}))
 
-      hm : (a b : R) → a * b ≡ b * a
-      hm a b = by_semiring (reify terms) tt
+mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ where
+  pub lift-cardinal_mk-eq-lift-cardinal_mk-field-pow-lift-rank {κ} :
+      (V : Type κ) ⦃cV : Coded V⦄ ⦃rK : Ring K⦄ ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modKV : Module K V⦄ ⦃freeKV : Module.Free K V⦄ ⦃finKV : Module.Finite K V⦄
+      → Cardinal.lift {κ, ℓ} (♯ᶜ V)
+        ≡ Cardinal.lift {ℓ, κ} (♯ᶜ K) ^ Cardinal.lift {κ, ℓ} (Module.rank K V)
+  lift-cardinal_mk-eq-lift-cardinal_mk-field-pow-lift-rank V ⦃freeKV⦄ ⦃finKV⦄ =
+      nonempty_elim freeKV.exists_basis' λ val.
+        let instance cval = val.fst.coded in
+        let this : Finite val.fst.carrier = obtain (Submodule.Fg.unfold finKV.fg_top') λ t ht.
+          Basis.Finite_of_Finite_spans ⦃ntR = nontrivial_of_invariant_basis_number K⦄
+            (Finset.Finite-to_set t) ht val.snd in
+        let this' = (Cardinal.lift-mk-eq').1 (Nonempty.intro (LinearEquiv.to_equiv val.snd.repr)) in
+        rw (Equiv.Cardinal-eq (Finsupp.equiv_fun_on_finite {M = K} ⦃finα = this⦄),
+            Cardinal.mk-arrow, Basis.mk-eq-rank'' val.snd, Cardinal.lift-power,
+            Cardinal.lift-lift {ℓ, κ, κ} (♯ᶜ K), Cardinal.lift-lift, Cardinal.lift_umax {κ, ℓ})
+          at this'
 
-      hu : (c : R) → ⟦ u ⟧ (⟦ e ⟧ 𝟙) ≡ c • ⟦ e ⟧ 𝟙 → u ≡ c • id
-      hu c hc = ext λ x.
-          let s = ⟦ LinearEquiv.symm e ⟧ x in
-          ap (λ z. ⟦ u ⟧ z) (hx x)
-          ∙ map-smul u s (⟦ e ⟧ 𝟙)
-          ∙ ap (λ z. s • z) (hc ∙ sym (he c))
-          ∙ sym (LinearEquiv.map-smul e s c)
-          ∙ ap (λ z. ⟦ e ⟧ z) (smul-eq-mul s c ∙ hm s c ∙ sym (smul-eq-mul c s))
-          ∙ LinearEquiv.map-smul e c s
-          ∙ ap (λ z. c • z) (LinearEquiv.apply_symm_apply e x)
-          ∙ sym (hs c x (c • id) refl)
+  pub cardinal_mk-eq-cardinal_mk-field-pow-rank :
+      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃rK : Ring K⦄ ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modKV : Module K V⦄ ⦃freeKV : Module.Free K V⦄ ⦃finKV : Module.Finite K V⦄
+      → ♯ᶜ V ≡ ♯ᶜ K ^ Module.rank K V
+  cardinal_mk-eq-cardinal_mk-field-pow-rank V =
+      simp Cardinal.lift-eq-id at (lift-cardinal_mk-eq-lift-cardinal_mk-field-pow-lift-rank V)
 
-      uniq : (c : R) → ⟦ u ⟧ (⟦ e ⟧ 𝟙) ≡ c • ⟦ e ⟧ 𝟙 → (d : R) → u ≡ d • id → d ≡ c
-      uniq c hc d h =
-          sym (LinearEquiv.symm_apply_apply e d)
-          ∙ ap (λ z. ⟦ LinearEquiv.symm e ⟧ z) (he d ∙ sym (hs d (⟦ e ⟧ 𝟙) u h) ∙ hc ∙ sym (he c))
-          ∙ LinearEquiv.symm_apply_apply e c
+pub mod Cardinal where
+  pub lt-aleph0_of_FiniteDimensional {ℓ κ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃rK : Ring K⦄
+      ⦃srcK : StrongRankCondition K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃finK : Finite K⦄
+      ⦃freeKV : Module.Free K V⦄ ⦃finKV : Module.Finite K V⦄
+      → ♯ᶜ V < ℵ₀
+  lt-aleph0_of_FiniteDimensional K V = lift-lt-aleph0.0 (
+      rw (← lift-cardinal_mk-eq-lift-cardinal_mk-field-pow-lift-rank K V) at (
+        power-lt-aleph0 ((lift-lt-aleph0 {ℓ, κ}).1 (lt-aleph0_of_Finite K))
+          ((lift-lt-aleph0 {κ, ℓ}).1 (Module.rank-lt-aleph0 K V))))
 
-pub mod LinearEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃srcR : StrongRankCondition R⦄
-      {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃freeRM : Module.Free R M⦄ (d1 : finrank R M ≐ 1) where
-    -- Endomorphisms of a free module of rank one are homotheties.
-    unfoldable pub smul_id_of_finrank_eq_one : R ≃ₗ⟨ R ⟩ (M →ₗ⟨ R ⟩ M)
-    unfolding DFunLike.coe ExistsUniqueᵖ
-    smul_id_of_finrank_eq_one = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = ◌• LinearMap.id;
-          map_add'' = λ _ _.
-              in_eq (marked (simp sealing (by_semimodule ⦃md = sealed⦄ R (reify vectors) tt)));
-        };
-        map_smul'' = in_all₂ λ c d. in_eq (mul-smul c d LinearMap.id);
-      };
-      inv_fun = λ u. Exists.choose (LinearMap.ExistsUnique-eq-smul-id_of_finrank-eq-one (dec d1) u);
-      left_inv' = in_all λ c. in_eq (sym (out_eq (
-            Exists.choose_spec
-              (LinearMap.ExistsUnique-eq-smul-id_of_finrank-eq-one (dec d1)
-                (c • LinearMap.id ⦃modRM = modRM⦄)) ⬝₁
-            ⬝ c
-            ⬝ in_refl)));
-      right_inv' = in_all λ u. in_eq (sym (dec (
-            Exists.choose_spec
-              (LinearMap.ExistsUnique-eq-smul-id_of_finrank-eq-one (dec d1) u) ⬝₀)));
-    }
+pub mod Subalgebra where
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rF : CommRing F⦄
+      ⦃srcF : StrongRankCondition F⦄ ⦃rE : Ring E⦄ ⦃algFE : Algebra F E⦄ where
+    pub eq-bot_of_rank-le-one :
+        {S : Subalgebra F E} (h : Module.rank F (↥ S) ≤ 𝟙) ⦃freeFE : Module.Free F (↥ S)⦄ → S ≡ ⊥ₒ
+    unfolding DFunLike.coe Set Set.range val ◌∈ᵖ◌ ◌≤ᵖ◌
+    eq-bot_of_rank-le-one {S} h ⦃freeFE⦄ = dec (
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+          (λ a. in_eq (Subsingleton.elim ⦃h = subsingleton_of_subsingleton ⦃ssA = a⦄⦄ S ⊥ₒ))
+          λ a. nonempty_elim freeFE.exists_basis' λ p.
+            let instance c = p.fst.coded in
+            by_em (Module.rank F (↥ S) ≡ 𝟙)
+              (λ h1. in_eq (bot_unique (dec (
+                  in_all₂ λ x hx. Algebra.mem-bot.1 (
+                    nonempty_elim
+                      ((Unique.iff_Subsingleton-and-Nonempty _).1
+                        (Cardinal.eq-one_iff_unique.0 (Basis.mk-eq-rank'' p.snd ∙ h1)))
+                      λ u'.
+                        obtain
+                          (Surjective.unfold
+                            (Bijective.surjective (Bijective.algebra_map_of_LinearEquiv (
+                              LinearEquiv.symm (
+                                p.snd.repr
+                                ≪≫ₗ Finsupp.unique_linear_equiv F F
+                                    ⦃ssα = Unique.subsingleton ⦃uqα = u'⦄⦄
+                                    (default ⦃i = u'.to_inhabited⦄)))))
+                            (x, hx))
+                          λ y hy. dec (in_ex y (in_eq (ap (λ a. a.0) hy))))))))
+              λ h1. absurd (
+                one-ne-zero ⦃h = NeZero.one ⦃ntM₀ = a⦄⦄ (
+                  ap ⟦ val S ⟧ (
+                    Subsingleton.elim
+                      ⦃h = Equiv.subsingleton (LinearEquiv.to_equiv p.snd.repr)
+                        ⦃ssβ = Finsupp.subsingleton
+                          ⦃empα = Cardinal.mk-eq-zero_iff.0 (
+                            Basis.mk-eq-rank'' p.snd
+                            ∙ Cardinal.lt-one_iff.0 (lt_of_le_of_ne h h1))⦄⦄⦄
+                      𝟙 𝟘))))
 
-    pub smul-id_of_finrank-eq-one_apply :
-        (c : R) → ⟦ smul_id_of_finrank_eq_one ⟧ c ≡ c • LinearMap.id
-    unfolding DFunLike.coe smul_id_of_finrank_eq_one
-    smul-id_of_finrank-eq-one_apply c = refl
+    pub eq-bot_of_finrank-one :
+        {S : Subalgebra F E} (h : finrank F (↥ S) ≡ 1) ⦃freeFE : Module.Free F (↥ S)⦄ → S ≡ ⊥ₒ
+    unfolding finrank
+    eq-bot_of_finrank-one h = eq-bot_of_rank-le-one (le_of_eq (Cardinal.to_nat-eq-one.0 h))
+
+    pub rank-eq-one_iff : ⦃ntE : Nontrivial E⦄ {S : Subalgebra F E} ⦃freeFE : Module.Free F (↥ S)⦄
+        → Module.rank F (↥ S) ≡ 𝟙 ↔ S ≡ ⊥ₒ
+    unfolding DFunLike.coe Subalgebra.val
+    rank-eq-one_iff ⦃freeFE⦄ = (λ h. eq-bot_of_rank-le-one (le_of_eq h),
+        λ a.
+          subst (λ T. Module.Free F (↥ T) → Module.rank F (↥ T) ≡ 𝟙) (sym a)
+            (λ i. nonempty_elim i.exists_basis' λ val.
+              let instance cval = val.fst.coded in
+              le_antisymm
+                (let h = lift-rank-range-le (Algebra.linear_map F E) in
+                  let e1 : LinearMap.range (Algebra.linear_map F E)
+                      ≡ ⟦ to_submodule {R = F} {A = E} ⟧ (⊥ₒ) =
+                    sym Submodule.one-eq-range ∙ sym Algebra.to_submodule-bot in
+                  let e2 =
+                    ap (λ N. Cardinal.lift (Module.rank F (↥ N))) e1
+                    ∙ ap Cardinal.lift (rank-to_submodule ⊥ₒ) in
+                  let e3 =
+                    ap (Cardinal.lift {ℓ, κ}) (Module.rank_self F) ∙ Cardinal.lift-one {ℓ, κ} in
+                  (Cardinal.lift-le-one_iff).0 (
+                    subst (λ c. c ≤ 𝟙) e2
+                      (subst
+                        (λ c.
+                          Cardinal.lift
+                            (Module.rank F (↥ (LinearMap.range (Algebra.linear_map F E))))
+                          ≤ c)
+                        e3 h)))
+                (suppose_not λ H. one-ne-zero ⦃h = NeZero.one⦄ (
+                  ap ⟦ Subalgebra.val ⦃algRA = algFE⦄ ⊥ₒ ⟧ (
+                    Subsingleton.elim
+                      ⦃h = Equiv.subsingleton (LinearEquiv.to_equiv val.snd.repr)
+                        ⦃ssβ = Finsupp.subsingleton
+                          ⦃empα = (Cardinal.mk-eq-zero_iff).0 (
+                            Basis.mk-eq-rank'' val.snd
+                            ∙ (Cardinal.lt-one_iff).0 ((not-le {α = Cardinal {κ}}).0 H))⦄⦄⦄
+                      𝟙 𝟘))))
+            freeFE)
+
+    pub finrank-eq-one_iff :
+        ⦃ntE : Nontrivial E⦄ {S : Subalgebra F E} ⦃freeFE : Module.Free F (↥ S)⦄
+        → finrank F (↥ S) ≡ 1 ↔ S ≡ ⊥ₒ
+    unfolding finrank
+    finrank-eq-one_iff = Iff.trans Cardinal.to_nat-eq-one rank-eq-one_iff
+
+    pub bot-eq-top_iff_rank-eq-one : ⦃ntE : Nontrivial E⦄ ⦃freeFE : Module.Free F E⦄
+        → ⊥ₒ {α = Subalgebra F E} ≡ ⊤ ↔ Module.rank F E ≡ 𝟙
+    bot-eq-top_iff_rank-eq-one =
+        let i : Module.Free F (↥ (⊤ {α = Subalgebra F E})) =
+          Module.Free.of_equiv (LinearEquiv.symm (AlgEquiv.to_linear_equiv top_equiv)) in
+        rw (← rank-top) (Iff.trans eq_comm (Iff.symm (rank-eq-one_iff ⦃freeFE = i⦄)))
+
+    pub bot-eq-top_iff_finrank-eq-one : ⦃ntE : Nontrivial E⦄ ⦃freeFE : Module.Free F E⦄
+        → ⊥ₒ {α = Subalgebra F E} ≡ ⊤ ↔ finrank F E ≡ 1
+    bot-eq-top_iff_finrank-eq-one =
+        let i : Module.Free F (↥ (⊤ {α = Subalgebra F E})) =
+          Module.Free.of_equiv (LinearEquiv.symm (AlgEquiv.to_linear_equiv top_equiv)) in
+        rw (← finrank-top F E, ← top-finrank-eq-Submodule-top-finrank {F = F} {E = E})
+          (Iff.trans eq_comm (Iff.symm (finrank-eq-one_iff {S = ⊤} ⦃freeFE = i⦄)))
+
+    pub bot-eq-top_of_rank-eq-one : ⦃ntE : Nontrivial E⦄ ⦃freeFE : Module.Free F E⦄
+        → Module.rank F E ≡ 𝟙
+        → ⊥ₒ {α = Subalgebra F E} ≡ ⊤
+    bot-eq-top_of_rank-eq-one h = grind bot-eq-top_iff_rank-eq-one
+
+    pub bot-eq-top_of_finrank-eq-one : ⦃ntE : Nontrivial E⦄ ⦃freeFE : Module.Free F E⦄
+        → finrank F E ≡ 1
+        → ⊥ₒ {α = Subalgebra F E} ≡ ⊤
+    bot-eq-top_of_finrank-eq-one h = grind bot-eq-top_iff_finrank-eq-one
 
 pub mod Algebra where
-  instance pub finite {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃srcR : StrongRankCondition R⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄
-      ⦃qeRS : IsQuadraticExtension R S⦄
-      → Module.Finite R S
-  finite R S = Module.Finite.of_finrank-eq-succ (IsQuadraticExtension.finrank-eq-two R S)
-
-pub from Algebra use finite as Algebra-finite
+  pub finrank-eq-one_iff_Bijective-algebra_map {ℓ κ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rF : CommRing F⦄
+      ⦃srcF : StrongRankCondition F⦄ ⦃rE : Ring E⦄ ⦃algFE : Algebra F E⦄ ⦃freeFE : Module.Free F E⦄
+      → finrank F E ≡ 1 ↔ Bijective ⟦ algebra_map F E ⟧
+  finrank-eq-one_iff_Bijective-algebra_map {F} {E} =
+      (λ h.
+          Nontriviality.Subsingleton-or-Nontrivial_elim
+            (λ ss. absurd (zero-ne-one
+                (sym (Module.finrank-eq-zero_of_Subsingleton F E ⦃ssM = ss⦄) ∙ h)))
+            λ nt.
+              let instance int = nt in
+              Bijective.fold (FaithfulSMul.algebra_map-Injective F E,
+                Surjective-algebra_map_iff.1 (sym (Subalgebra.bot-eq-top_iff_finrank-eq-one.1 h))),
+        Module.finrank_of_Bijective-algebra_map)
 
 -- ── rulesets
-pub ruleset simps =
-    (Module.basis_unique-repr-eq-zero_iff, LinearEquiv.smul-id_of_finrank-eq-one_apply)
+pub ruleset simps = (Subalgebra.rank-eq-one_iff, Subalgebra.bot-eq-top_of_rank-eq-one,
+    Subalgebra.finrank-eq-one_iff, Subalgebra.bot-eq-top_of_finrank-eq-one,
+    Basis.of_rank_eq_zero_apply)

@@ -1,139 +1,192 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Fields and variants.
+//! Skips the attributes that say nothing of what a program means.
 
+ghost { from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES };
 ghost {
-  from Rattle.syntax.specs.Internal.Productions use
-    fields, named_field, named_fields, optional_pin, tuple_field, tuple_fields, variant,
-    variant_list, variants
+  from Rattle.syntax.specs.Hints use
+    after_bracket, after_hint, after_hints, at_call, at_delimiter, at_hint_name, at_hinted_call,
+    at_lint, at_mark, at_prefix, at_real_name, at_stray, at_tool
 };
-ghost { from Rattle.syntax.specs.Internal.State use Parses };
+ghost { from Rattle.syntax.specs.Internal.State use Parses, passes };
+ghost { from Rattle.syntax.specs.Internal.Steps use hints, skip_hints };
+ghost { from Rattle.syntax.specs.Lookahead use at_word, second_is };
+ghost { from RattleLemmas.Tests use if◌then◌else◌ };
 
-use crate::error::Error;
-use crate::form::Form;
+use crate::lexer::Lexer;
 use crate::parser::Parser;
-use crate::parser::items::{attribute_list, visibility};
-use crate::parser::tasks::Task;
-use crate::parser::types::at_pin;
-use crate::token::TokenKind::*;
+use crate::parser::macros::{is_at, move_past};
+use crate::token::TokenKind::{self, *};
 use limits::MAX_FILE_BYTES;
 
-pub(super) fn fields(parser: &mut Parser<'_>)
-    ensures { Parses fields parser.old parser.new }
+#[inline(always)]
+pub(super) fn hints(parser: &mut Parser<'_>)
+    ensures { Parses hints parser.old parser.new }
 {
-    let start = parser.mark();
-    if parser.eat(OpenBrace) {
-        named_fields(parser);
-        parser.expect(CloseBrace);
-        parser.close(start, Form::NamedFields);
-    } else if parser.eat(OpenParen) {
-        tuple_fields(parser);
-        parser.expect(CloseParen);
-        parser.close(start, Form::TupleFields);
-    } else {
-        parser.absent();
+    if parser.at(Pound) {
+        skip_hints(parser, false);
     }
 }
 
-fn named_fields(parser: &mut Parser<'_>)
-    ensures { Parses named_fields parser.old parser.new }
+#[cold]
+pub(super) fn skip_hints(parser: &mut Parser<'_>, is_closure: bool)
+    ensures { Parses (skip_hints is_closure) parser.old parser.new }
+{
+    let end = after_hints(&parser.tokens, is_closure);
+    let len = parser.tokens.unread().saturating_sub(end.unread());
+    parser.tokens.advance(len);
+}
+
+pub(super) fn at_hinted_call(parser: &Parser<'_>) -> bool
+    ensures { result ≡ passes at_hinted_call parser.now }
+{
+    at_call(&after_hints(&parser.tokens, false))
+}
+
+fn after_hints<'src>(tokens: &Lexer<'src>, is_closure: bool) -> Lexer<'src>
+    ensures rest { result.rest ≡ after_hints MAX_FILE_BYTES is_closure tokens.now.rest }
+    ensures input { result.input ≡ tokens.now.input }
+{
+    let mut end = tokens.checkpoint();
+    for _ in 0..MAX_FILE_BYTES {
+        let mut ahead = end.checkpoint();
+        if !skip_hint(&mut ahead, is_closure) {
+            return end;
+        }
+        end = ahead;
+    }
+    end
+}
+
+fn skip_hint(tokens: &mut Lexer<'_>, is_closure: bool) -> bool
+    ensures rest {
+        after_hint is_closure tokens.old.rest ≡ (if result then Some tokens.new.rest else None)
+    }
+    ensures input { tokens.new.input ≡ tokens.old.input }
+{
+    if !is_at(tokens, Pound) {
+        return false;
+    }
+    tokens.advance(tokens.token_len());
+
+    move_past(tokens, Bang);
+    if !is_at(tokens, OpenBracket) {
+        return false;
+    }
+    tokens.advance(tokens.token_len());
+
+    move_past(tokens, OpenPath);
+    at_hint_name(tokens, is_closure) && skip_bracket(tokens)
+}
+
+fn skip_bracket(tokens: &mut Lexer<'_>) -> bool
+    ensures rest {
+        after_bracket MAX_FILE_BYTES tokens.old.rest
+        ≡ (if result then Some tokens.new.rest else None)
+    }
+    ensures input { tokens.new.input ≡ tokens.old.input }
 {
     for _ in 0..MAX_FILE_BYTES {
-        if parser.at_list_end(CloseBrace) {
-            return;
+        if at_stray(tokens) {
+            return false;
         }
-        named_field(parser);
-        parser.comma(CloseBrace);
-    }
-    parser.fail(Error::TooLong);
-}
-
-fn named_field(parser: &mut Parser<'_>)
-    ensures { Parses named_field parser.old parser.new }
-{
-    let start = parser.mark();
-    attribute_list(parser);
-    visibility(parser);
-    if parser.eat(Ghost) {
-        parser.token(Identifier);
-        parser.expect(Colon);
-        parser.braced_antt();
-        parser.close(start, Form::GhostField);
-    } else {
-        optional_pin(parser);
-        parser.token(Identifier);
-        parser.expect(Colon);
-        parser.run(Task::Type);
-        parser.close(start, Form::Field);
-    }
-}
-
-fn optional_pin(parser: &mut Parser<'_>)
-    ensures { Parses optional_pin parser.old parser.new }
-{
-    if at_pin(parser) {
-        parser.keep()
-    } else {
-        parser.absent()
-    }
-}
-
-fn tuple_fields(parser: &mut Parser<'_>)
-    ensures { Parses tuple_fields parser.old parser.new }
-{
-    for _ in 0..MAX_FILE_BYTES {
-        if parser.at_list_end(CloseParen) {
-            return;
+        let is_last = is_at(tokens, CloseBracket);
+        tokens.advance(tokens.token_len());
+        if is_last {
+            return true;
         }
-        tuple_field(parser);
-        parser.comma(CloseParen);
     }
-    parser.fail(Error::TooLong);
+    false
 }
 
-fn tuple_field(parser: &mut Parser<'_>)
-    ensures { Parses tuple_field parser.old parser.new }
+fn at_hint_name(tokens: &Lexer<'_>, is_closure: bool) -> bool
+    ensures { result ≡ at_hint_name is_closure tokens.now.rest }
 {
-    let start = parser.mark();
-    attribute_list(parser);
-    visibility(parser);
-    optional_pin(parser);
-    parser.absent();
-    parser.run(Task::Type);
-    parser.close(start, Form::Field);
+    at_tool(tokens)
+        || !is_second(tokens, ColonColon)
+            && (at_lint(tokens)
+                || is_word(tokens, "doc")
+                || (is_closure && (is_word(tokens, "cold") || is_word(tokens, "inline"))))
 }
 
-pub(super) fn variant_list(parser: &mut Parser<'_>)
-    ensures { Parses variant_list parser.old parser.new }
+fn at_lint(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_lint tokens.now.rest }
 {
-    let start = parser.mark();
-    parser.expect(OpenBrace);
-    variants(parser);
-    parser.expect(CloseBrace);
-    parser.close(start, Form::List);
+    is_word(tokens, "allow")
+        || is_word(tokens, "deny")
+        || is_word(tokens, "expect")
+        || is_word(tokens, "forbid")
+        || is_word(tokens, "warn")
 }
 
-fn variants(parser: &mut Parser<'_>)
-    ensures { Parses variants parser.old parser.new }
+pub(super) fn at_tool(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_tool tokens.now.rest }
 {
-    for _ in 0..MAX_FILE_BYTES {
-        if parser.at_list_end(CloseBrace) {
-            return;
-        }
-        variant(parser);
-        parser.comma(CloseBrace);
-    }
-    parser.fail(Error::TooLong);
+    (is_word(tokens, "clippy") || is_word(tokens, "diagnostic") || is_word(tokens, "rattlefmt"))
+        && is_second(tokens, ColonColon)
 }
 
-fn variant(parser: &mut Parser<'_>)
-    ensures { Parses variant parser.old parser.new }
+fn at_stray(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_stray tokens.now.rest }
 {
-    let start = parser.mark();
-    attribute_list(parser);
-    parser.token(Identifier);
-    fields(parser);
-    parser.run(Task::Initializer);
-    parser.close(start, Form::Variant);
+    at_delimiter(tokens) || at_prefix(tokens) || at_real_name(tokens) || at_mark(tokens)
+}
+
+fn at_delimiter(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_delimiter tokens.now.rest }
+{
+    is_at(tokens, End)
+        || is_at(tokens, Unknown)
+        || is_at(tokens, SlashStar)
+        || is_at(tokens, OpenBracket)
+        || is_at(tokens, OpenBrace)
+        || is_at(tokens, CloseBrace)
+        || is_at(tokens, Pound)
+}
+
+fn at_prefix(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_prefix tokens.now.rest }
+{
+    is_second(tokens, Quoted)
+        && !(is_at(tokens, Eq)
+            || is_at(tokens, OpenParen)
+            || is_at(tokens, Comma)
+            || is_at(tokens, OpenExpression))
+}
+
+fn at_real_name(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_real_name tokens.now.rest }
+{
+    is_word(tokens, "derive") || is_word(tokens, "global_allocator") || is_word(tokens, "test")
+}
+
+fn at_mark(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_mark tokens.now.rest }
+{
+    is_word(tokens, "never_panics")
+        || is_word(tokens, "partial")
+        || is_word(tokens, "total")
+        || is_word(tokens, "unconfined")
+}
+
+fn at_call(tokens: &Lexer<'_>) -> bool
+    ensures { result ≡ at_call tokens.now.rest }
+{
+    is_at(tokens, Identifier)
+        && (is_second(tokens, Bang) || is_second(tokens, ColonColon))
+        && !is_word(tokens, "macro_rules")
+}
+
+#[inline(always)]
+fn is_word(tokens: &Lexer<'_>, word: &str) -> bool
+    ensures { result ≡ at_word word.now tokens.now.rest }
+{
+    tokens.token_text() == word.as_bytes()
+}
+
+fn is_second(tokens: &Lexer<'_>, kind: TokenKind) -> bool
+    ensures { result ≡ second_is kind tokens.now.rest }
+{
+    tokens.second() == kind
 }

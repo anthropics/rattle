@@ -1,12 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ATupleAfterAnUnwrittenKeptProofIsReadWhileOnlyTheExpectedTypeDecidesABlank, in a call with one argument more than the clauses bind (`z`). A cure whose own
--- walk to the expected type was not run when the call has an argument beyond the clauses' positions lost this one, as did the two forms before it,
--- which had no such walk.
+-- As ATupleAfterAnUnwrittenKeptProofIsReadWhileOnlyTheExpectedTypeDecidesABlank; here the vector, just before the tuple, decides what is open. A cure that let a
+-- metavariable stand for `{e}` until every argument was read lost this one.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
+
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
 data Vec (A : Type 0) : ℕ → Type 0 where
   nil  : Vec A zero
@@ -15,9 +17,18 @@ data Vec (A : Type 0) : ℕ → Type 0 where
 data R (n m : ℕ) (e : Id ℕ n m) : Type 0 where
   rr : ℕ → R n m e
 
+abbrev pick : ℕ → ℕ → ℕ
+pick zero n = n
+pick (suc m) n = zero
+
+abbrev rd : {n m : ℕ} → {e : Id ℕ n m} → R n m e → ℕ
+rd (rr k) = k
+
 abbrev E2 : (n m : ℕ) → Id ℕ n m → Type 0
 E2 n m refl = ℕ × ℕ
 
-abbrev g : (n m : ℕ) → {e : Id ℕ n m} → Vec ℕ (suc n) → E2 n m e → ℕ → R n m e
-g n m {e = refl} (cons x nil) q = λ z. rr m
-g n m {e = refl} (cons x (cons {n = b} y ys)) q = λ z. let r : R b b refl = g b _ (cons y ys) (zero, zero) z in rr z
+abbrev g : {n : ℕ} → {m : ℕ} → {e : Id ℕ n m} → Vec ℕ (suc n) → E2 n m e → R n m e
+g {n} {m} {e = refl} (cons x nil) q = rr m
+g {n} {m} {e = refl} (cons x (cons {n = b} y ys)) q =
+  let r : R b b refl = g {m = b} (cons y ys) (zero, zero) in
+  rr (rd r)

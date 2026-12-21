@@ -1,55 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- IEEE 754's operations at 64 bits. A contract sees an `f64` or a `MaybeNan<f64>` as a `Float`.
+-- What the operators' traits and the casts say of floats. None says which NaN it gives.
+--
+-- Rounding an operand to its own format only forgets a NaN's bits.
 
-pub mod Methods
-pub mod Operators
-pub mod OrNan
-pub mod Plain
-from Prim.Native.Nat use ℕ
-use RattleIeee.Arithmetic
-use RattleIeee.Bits
-from RattleIeee.Float use Float, binary32, binary64, canonicalize, with_sign
-use RattleIeee.Convert
-pub from RattleIeee.Float use is_nan
-from RattleIntegers.Integer use ℤ
-from std.Bool use false
+from RattleIeee.Arithmetic use add, div, mul, rem, sub
+from RattleIeee.Convert use rounded
+from RattleIeee.Float use Float, Format, canonicalize, neg
 from std.Path use ◌≡◌
 
-abbrev pub NotNan : Float → Type 0
-NotNan x = is_nan x ≡ false
+abbrev pub IsSum : Format → (a b result : Float) → Type 0
+IsSum f a b result = canonicalize result ≡ add f (rounded f a) (rounded f b)
 
--- Every NaN becomes the canonical one.
-abbrev pub forget_nan_bits : Float → Float
-forget_nan_bits = canonicalize
+abbrev pub IsDifference : Format → (a b result : Float) → Type 0
+IsDifference f a b result = canonicalize result ≡ sub f (rounded f a) (rounded f b)
 
-abbrev pub sqrt : Float → Float
-sqrt = Arithmetic.sqrt binary64
+abbrev pub IsProduct : Format → (a b result : Float) → Type 0
+IsProduct f a b result = canonicalize result ≡ mul f (rounded f a) (rounded f b)
 
-abbrev pub mul_add : Float → Float → Float → Float
-mul_add = Arithmetic.mul_add binary64
+abbrev pub IsQuotient : Format → (a b result : Float) → Type 0
+IsQuotient f a b result = canonicalize result ≡ div f (rounded f a) (rounded f b)
 
--- The nearest `f32`.
-abbrev pub narrowed : Float → Float
-narrowed = Convert.rounded binary32
+abbrev pub IsRemainder : Format → (a b result : Float) → Type 0
+IsRemainder f a b result = canonicalize result ≡ rem f a b
 
-abbrev pub abs : Float → Float
-abs = with_sign false
+abbrev pub IsNegation : (a result : Float) → Type 0
+IsNegation a result = result ≡ neg a
 
-abbrev pub to_bits : Float → ℕ
-to_bits = Bits.to_bits binary64
-
-abbrev pub from_bits : ℕ → Float
-from_bits = Bits.of_bits binary64
-
--- Positive zero, as an `f64` and as an `f32`.
-abbrev pub zero : Float
-zero = from_bits 0
-
-abbrev pub narrow_zero : Float
-narrow_zero = Bits.of_bits binary32 0
-
--- The nearest float, with ties to even.
-abbrev pub rounded : ℤ → Float
-rounded = Convert.of_int binary64
+abbrev pub IsRounded : Format → (a result : Float) → Type 0
+IsRounded f a result = canonicalize result ≡ rounded f a

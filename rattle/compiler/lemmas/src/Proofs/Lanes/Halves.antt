@@ -1,219 +1,175 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An operation on sixteen bytes is the same operation on each of two words.
+-- Splitting a vector into lanes, and joining them again. A premise `size % bytes w ≡ 0` says
+-- that the vector has a whole number of lanes.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleLanguage.Options use pair_up
-from RattleLemmas.Lanes use
-    Halves, byte_product_sums, distance_sums, high_word, interleave, interleave_low, join_lanes,
-    lanes, lanewise, lanewise3, low_word, map_lanes, pack, pair_sums, product_sums, saturate_signed,
-    sign_mask
-from RattleLemmas.Proofs.Digits use bitmask-append
-from RattleLemmas.Proofs.Lanes.Joining use
-    join_lanes-append, join_lanes-lt, lanes-add, lanes-mod, lanes_of_halves, length-lanes,
-    length-pair_up-lanes
-from RattleLemmas.Proofs.Lists.Pairs use pair_up-append
-from RattleLemmas.Proofs.Widths use divides_half_word, divides_word
-from RattleLemmas.Widths use Width, bits, bytes, w16, w32, w64, w8
-from RattleLemmas.Words use sign_bit, sign_extend, truncate, twice
-from native.List use length, length-append, length-map
+from RattleLemmas.Digits use of_digits, to_digits
+from RattleLemmas.Lanes use join_lanes, lanes, lanewise, lanewise3, map_lanes, sign_mask
+from RattleLemmas.Proofs.Digits use
+    bitmask-lt, length-to_digits, map-mod-to_digits, of_digits-append, of_digits-to_digits,
+    to_digits-add, to_digits-mod
+from RattleLemmas.Proofs.Lists.Pairs use length-pair_up_of_eq
+from RattleLemmas.Proofs.Widths use pow-bytes
+from RattleLemmas.Proofs.Words use truncate-lt
+from RattleLemmas.Widths use Width, bits, bytes, w8
+from RattleLemmas.Words use sign_bit, truncate
+from native.Bits use two-pow-le-two-pow, two-pow-pos
+from native.List use length, length-map
+from native.Nat use div-le_self, mul-le-mul_left, one-le-pow, pow-add, pow-le-pow_right, pow-succ'
 from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-narrow_counts : (w : Width)
-    → bits w ≤ 32
-    → (bits (twice w) ≤ 64)
-      × (2 * (8 / bytes (twice w)) ≡ 8 / bytes w)
-      × (2 * (4 / bytes w) ≡ 8 / bytes w)
-narrow_counts w8 _ = (omega, refl, refl)
-narrow_counts _ narrow = (omega, omega, omega)
+size_in_lanes : (size more : ℕ) (w : Width)
+    → (size / bytes w * bytes w + size % bytes w ≡ size)
+      × (size % bytes w ≡ 0 → (size + more) / bytes w ≡ size / bytes w + more / bytes w)
+size_in_lanes _ _ w8 = (omega, λ whole. omega)
+size_in_lanes _ _ _ = (omega, λ whole. omega)
 
-interleave-append : (a more b rest : List ℕ)
-    → length a ≡ length b
-    → (interleave (a ++ more) (b ++ rest) ≡ interleave a b ++ interleave more rest)
-      × (length (interleave a b) ≡ 2 * length a)
-interleave-append [] _ [] _ _ = (refl, refl)
-interleave-append (x ∷ a) more (y ∷ b) rest long =
-    let (same, doubled) = interleave-append a more b rest (omega only long) in
-    (ap (λ it. x ∷ y ∷ it) same, omega only doubled)
-interleave-append _ _ _ _ never = absurd (omega only never)
+pow-lanes : (w : Width) (count : ℕ) → (2 ^ bits w) ^ count ≡ 256 ^ (count * bytes w)
+pow-lanes w zero = let nothing : 0 * bytes w ≡ 0 = omega in rw nothing omega
+pow-lanes w (suc count) =
+    let next : suc count * bytes w ≡ bytes w + count * bytes w = omega in
+    rw (next, pow-add 256 (bytes w) (count * bytes w), pow-succ' (2 ^ bits w) count,
+      pow-lanes w count, pow-bytes w)
+
+pow-size :
+    (size : ℕ) (w : Width) → size % bytes w ≡ 0 → (2 ^ bits w) ^ (size / bytes w) ≡ 256 ^ size
+pow-size size w whole =
+    pow-lanes w _ ∙ ap (λ (n : ℕ). 256 ^ n) (omega only (whole, (size_in_lanes size 0 w).0))
+
+-- ## Splitting
+
+mod _ (size : ℕ) (w : Width) (vector : ℕ) where
+  unfolding lanes
+
+  pub length-lanes : length (lanes size w vector) ≡ size / bytes w
+  length-lanes = length-to_digits _ _ vector
+
+  pub lanes-mod : size % bytes w ≡ 0 → lanes size w (vector % 256 ^ size) ≡ lanes size w vector
+  lanes-mod whole =
+      let same : size / bytes w + 0 ≡ size / bytes w = omega in
+      rw (same, pow-size size w whole) at
+        (to_digits-mod (2 ^ bits w) (two-pow-pos (bits w)) (size / bytes w) 0 vector)
+
+  pub lanes-add : (more : ℕ)
+      → size % bytes w ≡ 0
+      → lanes (size + more) w vector ≡ lanes size w vector ++ lanes more w (vector / 256 ^ size)
+  lanes-add more whole =
+      rw ((size_in_lanes size more w).1 whole, ← pow-size size w whole)
+        (to_digits-add (2 ^ bits w) (size / bytes w) (more / bytes w) vector)
+
+pub lanes_of_halves : (size : ℕ) (w : Width) (vector : ℕ)
+    → size % bytes w ≡ 0
+    → lanes (size + size) w vector
+      ≡ lanes size w (vector % 256 ^ size) ++ lanes size w (vector / 256 ^ size % 256 ^ size)
+lanes_of_halves size w vector whole = cc only (lanes-add size w vector size whole,
+    lanes-mod size w vector whole, lanes-mod size w (vector / 256 ^ size) whole)
+
+-- ## Joining
 
 mod _ (w : Width) where
-  pub lanes-low_word : (vector : ℕ) → bits w ≤ 64 → lanes 8 w (low_word vector) ≡ lanes 8 w vector
-  lanes-low_word vector narrow = lanes-mod 8 w vector (divides_word w narrow)
+  unfolding join_lanes
 
-  pub lanes_of_words : (vector : ℕ)
-      → bits w ≤ 64
-      → lanes 16 w vector ≡ lanes 8 w (low_word vector) ++ lanes 8 w (high_word vector)
-  lanes_of_words vector narrow = lanes_of_halves 8 w vector (divides_word w narrow)
+  join_lanes-lt-pow : (values : List ℕ) → join_lanes w values < (2 ^ bits w) ^ length values
+  join_lanes-lt-pow [] = one-le-pow 0 (2 ^ bits w) (two-pow-pos (bits w))
+  join_lanes-lt-pow (first ∷ rest) = omega only (truncate-lt w first,
+      mul-le-mul_left (2 ^ bits w) (join_lanes-lt-pow rest), pow-succ' (2 ^ bits w) (length rest))
 
-  pub Halves-join_lanes : (low high : List ℕ)
-      → bits w ≤ 64
-      → length low ≡ 8 / bytes w
-      → length high ≡ 8 / bytes w
-      → Halves (join_lanes w (low ++ high)) (join_lanes w low) (join_lanes w high)
-  Halves-join_lanes low high narrow first second =
-      let whole = join_lanes-append 8 w low high (divides_word w narrow) first in
-      let low_fits = join_lanes-lt 8 w low first in
-      let high_fits = join_lanes-lt 8 w high second in
-      record { low = omega only (whole, low_fits); high = omega only (whole, low_fits, high_fits) }
+mod _ (size : ℕ) (w : Width) where
+  pub join_lanes-lt :
+      (values : List ℕ) → length values ≡ size / bytes w → join_lanes w values < 256 ^ size
+  join_lanes-lt values long =
+      let within : 256 ^ (size / bytes w * bytes w) ≤ 256 ^ size =
+        pow-le-pow_right omega (omega only (size_in_lanes size 0 w).0) in
+      omega only (rw (long, pow-lanes w (size / bytes w)) at (join_lanes-lt-pow w values), within)
 
-  -- Pairing with the lanes of a vector goes word by word.
-  pair_up-lanes : {A B : Type 0} (f : A → ℕ → B) (low high : List A) (vector : ℕ)
-      → bits w ≤ 64
-      → length low ≡ 8 / bytes w
-      → pair_up f (low ++ high) (lanes 16 w vector)
-        ≡ pair_up f low (lanes 8 w (low_word vector))
-          ++ pair_up f high (lanes 8 w (high_word vector))
-  pair_up-lanes f low high vector narrow long =
-      rw (lanes_of_words vector narrow)
-        (pair_up-append f low high _ _ (long ∙ sym (length-lanes 8 w (low_word vector))))
+  pub join_lanes-lanes :
+      (vector : ℕ) → size % bytes w ≡ 0 → join_lanes w (lanes size w vector) ≡ vector % 256 ^ size
+  unfolding join_lanes lanes
+  join_lanes-lanes vector whole =
+      rw (map-mod-to_digits (2 ^ bits w) (size / bytes w) vector, ← pow-size size w whole)
+        (of_digits-to_digits (2 ^ bits w) (two-pow-pos (bits w)) (size / bytes w) vector)
 
-  pub Halves-map_lanes : (f : ℕ → ℕ) (a : ℕ)
-      → bits w ≤ 64
-      → Halves (map_lanes 16 w f a) (map_lanes 8 w f (low_word a)) (map_lanes 8 w f (high_word a))
-  Halves-map_lanes f a narrow =
-      let long = λ (word : ℕ). length-map (lanes 8 w word) f ∙ length-lanes 8 w word in
-      rw (lanes_of_words a narrow, map-append f (lanes 8 w (low_word a)) (lanes 8 w (high_word a)))
-        (Halves-join_lanes _ _ narrow (long (low_word a)) (long (high_word a)))
+  pub join_lanes-append : (low high : List ℕ)
+      → size % bytes w ≡ 0
+      → length low ≡ size / bytes w
+      → join_lanes w (low ++ high) ≡ join_lanes w low + 256 ^ size * join_lanes w high
+  unfolding join_lanes
+  join_lanes-append low high whole long = rw (map-append (truncate w) low high,
+      of_digits-append (2 ^ bits w) (map (truncate w) low) (map (truncate w) high),
+      length-map low (truncate w), long, pow-size size w whole)
 
-  pub Halves-lanewise : (f : ℕ → ℕ → ℕ) (a b : ℕ)
-      → bits w ≤ 64
-      → Halves
-          (lanewise 16 w f a b)
-          (lanewise 8 w f (low_word a) (low_word b))
-          (lanewise 8 w f (high_word a) (high_word b))
-  Halves-lanewise f a b narrow =
-      let long =
-        λ (half : ℕ → ℕ). length-pair_up-lanes 8 w f _ (half b) (length-lanes 8 w (half a)) in
-      rw (lanes_of_words a narrow,
-          pair_up-lanes f _ (lanes 8 w (high_word a)) b narrow (length-lanes 8 w (low_word a)))
-        (Halves-join_lanes _ _ narrow (long low_word) (long high_word))
+  -- ## Each result fits its vector
 
-  pub Halves-lanewise3 : (f : ℕ → ℕ → ℕ → ℕ) (a b c : ℕ)
-      → bits w ≤ 64
-      → Halves
-          (lanewise3 16 w f a b c)
-          (lanewise3 8 w f (low_word a) (low_word b) (low_word c))
-          (lanewise3 8 w f (high_word a) (high_word b) (high_word c))
-  Halves-lanewise3 f a b c narrow =
-      let apply = λ (partial : ℕ → ℕ) (last : ℕ). partial last in
-      let pairs =
-        λ (half : ℕ → ℕ). length-pair_up-lanes 8 w f _ (half b) (length-lanes 8 w (half a)) in
-      let long = λ (half : ℕ → ℕ). length-pair_up-lanes 8 w apply _ (half c) (pairs half) in
-      rw (lanes_of_words a narrow,
-          pair_up-lanes f _ (lanes 8 w (high_word a)) b narrow (length-lanes 8 w (low_word a)),
-          pair_up-lanes apply _ (pair_up f (lanes 8 w (high_word a)) (lanes 8 w (high_word b))) c
-            narrow (pairs low_word))
-        (Halves-join_lanes _ _ narrow (long low_word) (long high_word))
+  pub length-pair_up-lanes : {A B : Type 0} (f : A → ℕ → B) (left : List A) (vector : ℕ)
+      → length left ≡ size / bytes w
+      → length (pair_up f left (lanes size w vector)) ≡ size / bytes w
+  length-pair_up-lanes f left vector long =
+      length-pair_up_of_eq f left _ (long ∙ sym (length-lanes size w vector)) ∙ long
 
-  pub Halves-interleave_low : (a b : ℕ)
-      → bits w ≤ 32
-      → Halves
-          (interleave_low 16 w a b)
-          (interleave_low 8 w (low_word a) (low_word b))
-          (interleave_low 8 w (low_word a / 2 ^ 32) (low_word b / 2 ^ 32))
-  Halves-interleave_low a b narrow =
-      let first = λ (vector : ℕ). lanes 4 w (low_word vector) in
-      let second = λ (vector : ℕ). lanes 4 w (low_word vector / 2 ^ 32) in
-      let split : (vector : ℕ) → lanes 8 w vector ≡ first vector ++ second vector = λ vector.
-        sym (lanes-low_word vector omega)
-        ∙ lanes-add 4 w (low_word vector) 4 (divides_half_word w narrow) in
-      let count = length-lanes 4 w in
-      let (same, low) =
-        interleave-append (first a) (second a) (first b) (second b) (count _ ∙ sym (count _)) in
-      let (_, high) = interleave-append (second a) [] (second b) [] (count _ ∙ sym (count _)) in
-      let doubled = (narrow_counts w narrow).2 in
-      rw (split a, split b, same)
-        (Halves-join_lanes (interleave (first a) (first b)) (interleave (second a) (second b))
-          (omega only narrow) (rw (low, count (low_word a)) doubled)
-          (rw (high, count (low_word a / 2 ^ 32)) doubled))
+  pub map_lanes-lt : (f : ℕ → ℕ) (a : ℕ) → map_lanes size w f a < 256 ^ size
+  map_lanes-lt f a = join_lanes-lt _ (length-map _ f ∙ length-lanes size w a)
 
-pub Halves-interleave_low-w64 :
-    (a b : ℕ) → Halves (interleave_low 16 w64 a b) (low_word a) (low_word b)
-unfolding join_lanes lanes
-Halves-interleave_low-w64 _ _ = record { low = omega; high = omega }
+  pub lanewise-lt : (f : ℕ → ℕ → ℕ) (a b : ℕ) → lanewise size w f a b < 256 ^ size
+  lanewise-lt f a b = join_lanes-lt _ (length-pair_up-lanes f _ b (length-lanes size w a))
 
-pub Halves-pack : (w : Width) (f : ℕ → ℕ) (a b : ℕ)
-    → bits w ≤ 32
-    → Halves
-        (pack 16 w f a b)
-        (pack 8 w f (low_word a) (high_word a))
-        (pack 8 w f (low_word b) (high_word b))
-Halves-pack w f a b narrow =
-    let (wide, doubled, _) = narrow_counts w narrow in
-    let source = lanes 16 (twice w) in
-    let words = λ (vector : ℕ). lanes_of_words (twice w) vector wide in
-    let long : (vector : ℕ) → length (map f (source vector)) ≡ 8 / bytes w = λ vector.
-      rw (length-map (source vector) f, words vector)
-        (simp (length-append, length-lanes 8 (twice w)) (omega only doubled)) in
-    rw (← words a, ← words b, map-append f (source a) (source b))
-      (Halves-join_lanes w _ _ (omega only narrow) (long a) (long b))
+  pub lanewise3-lt : (f : ℕ → ℕ → ℕ → ℕ) (a b c : ℕ) → lanewise3 size w f a b c < 256 ^ size
+  lanewise3-lt f a b c =
+      join_lanes-lt _
+        (length-pair_up-lanes _ _ c (length-pair_up-lanes f _ b (length-lanes size w a)))
 
--- ## Sums of neighbors
--- The widths are fixed, so once each vector is split, antt computes the lists.
+  pub sign_mask-lt : (a : ℕ) → sign_mask size w a < 2 ^ size
+  sign_mask-lt a =
+      let flags =
+        rw (length-map (lanes size w a) (sign_bit w), length-lanes size w a) at
+          (bitmask-lt (map (sign_bit w) (lanes size w a))) in
+      omega only (flags, two-pow-le-two-pow _ size (div-le_self size (bytes w)))
 
-by_words : (from to : Width) (results : List ℕ → List ℕ → List ℕ)
-    → bits from ≤ 64
-    → bits to ≤ 64
-    → (let of = lanes 8 from in
-        (a b c d : ℕ)
-        → (results (of a ++ of c) (of b ++ of d) ≡ results (of a) (of b) ++ results (of c) (of d))
-          × (length (results (of a) (of b)) ≡ 8 / bytes to))
-    → (a b : ℕ)
-    → let op = λ (size x y : ℕ). join_lanes to (results (lanes size from x) (lanes size from y)) in
-      Halves (op 16 a b) (op 8 (low_word a) (low_word b)) (op 8 (high_word a) (high_word b))
-by_words from to results before after splits a b =
-    let (same, low) = splits (low_word a) (low_word b) (high_word a) (high_word b) in
-    rw (lanes_of_words from a before, lanes_of_words from b before, same)
-      (Halves-join_lanes to _ _ after low (splits (high_word a) (high_word b) 0 0).1)
+-- ## Only what a function does with words matters
 
-pub Halves-product_sums : (a b : ℕ)
-    → Halves
-        (product_sums 16 a b)
-        (product_sums 8 (low_word a) (low_word b))
-        (product_sums 8 (high_word a) (high_word b))
-unfolding lanes
-Halves-product_sums =
-    by_words w16 w32
-      (λ a b. pair_sums (pair_up (λ x y. sign_extend w16 w32 x * sign_extend w16 w32 y) a b)) omega
-      omega λ _ _ _ _. (refl, refl)
+mod _ (w : Width) where
+  same_pairs : (f g : ℕ → ℕ → ℕ)
+      → ((x y : ℕ) → x < 2 ^ bits w → y < 2 ^ bits w → truncate w (f x y) ≡ truncate w (g x y))
+      → (count a b : ℕ)
+      → let results = λ (h : ℕ → ℕ → ℕ).
+        map
+          (truncate w)
+          (pair_up h (to_digits (2 ^ bits w) count a) (to_digits (2 ^ bits w) count b)) in
+        results f ≡ results g
+  same_pairs _ _ _ zero _ _ = refl
+  same_pairs f g same (suc count) a b = λ i.
+      same _ _ (truncate-lt w a) (truncate-lt w b) i
+      ∷ same_pairs f g same count (a / 2 ^ bits w) (b / 2 ^ bits w) i
 
-pub Halves-byte_product_sums : (a b : ℕ)
-    → Halves
-        (byte_product_sums 16 a b)
-        (byte_product_sums 8 (low_word a) (low_word b))
-        (byte_product_sums 8 (high_word a) (high_word b))
-unfolding lanes
-Halves-byte_product_sums =
-    by_words w8 w16
-      (λ a b.
-        map (saturate_signed w16)
-          (map (truncate w32) (pair_sums (pair_up (λ x y. x * sign_extend w8 w32 y) a b))))
-      omega omega λ _ _ _ _. (refl, refl)
+  same_triples : (f g : ℕ → ℕ → ℕ → ℕ)
+      → ((x y z : ℕ) → x < 2 ^ bits w → y < 2 ^ bits w → z < 2 ^ bits w → f x y z ≡ g x y z)
+      → (count a b c : ℕ)
+      → let digits = to_digits (2 ^ bits w) count in
+        let results = λ (h : ℕ → ℕ → ℕ → ℕ).
+          pair_up
+            (λ (partial : ℕ → ℕ) (last : ℕ). partial last)
+            (pair_up h (digits a) (digits b))
+            (digits c) in
+        results f ≡ results g
+  same_triples _ _ _ zero _ _ _ = refl
+  same_triples f g same (suc count) a b c = λ i.
+      same _ _ _ (truncate-lt w a) (truncate-lt w b) (truncate-lt w c) i
+      ∷ same_triples f g same count (a / 2 ^ bits w) (b / 2 ^ bits w) (c / 2 ^ bits w) i
 
-pub Halves-distance_sums : (a b : ℕ)
-    → Halves
-        (distance_sums 16 a b)
-        (distance_sums 8 (low_word a) (low_word b))
-        (distance_sums 8 (high_word a) (high_word b))
-unfolding lanes
-Halves-distance_sums =
-    by_words w8 w64
-      (λ a b. pair_sums (pair_sums (pair_sums (pair_up (λ x y. (x - y) + (y - x)) a b)))) omega
-      omega λ _ _ _ _. (refl, refl)
+mod _ (size : ℕ) (w : Width) where
+  unfolding join_lanes lanes
 
--- ## Sign masks
+  pub lanewise_alike : (f g : ℕ → ℕ → ℕ)
+      → ((x y : ℕ) → x < 2 ^ bits w → y < 2 ^ bits w → truncate w (f x y) ≡ truncate w (g x y))
+      → (a b : ℕ) → lanewise size w f a b ≡ lanewise size w g a b
+  lanewise_alike f g same a b =
+      ap (of_digits (2 ^ bits w)) (same_pairs w f g same (size / bytes w) a b)
 
-pub sign_mask_of_halves : (size : ℕ) (w : Width) (a : ℕ)
-    → size % bytes w ≡ 0
-    → sign_mask (size + size) w a
-      ≡ sign_mask size w (a % 256 ^ size)
-        + 2 ^ (size / bytes w) * sign_mask size w (a / 256 ^ size % 256 ^ size)
-sign_mask_of_halves size w a whole =
-    let low = lanes size w (a % 256 ^ size) in
-    let high = lanes size w (a / 256 ^ size % 256 ^ size) in
-    rw (lanes_of_halves size w a whole, map-append (sign_bit w) low high,
-      bitmask-append (map (sign_bit w) low) (map (sign_bit w) high), length-map low (sign_bit w),
-      length-lanes size w (a % 256 ^ size))
+  pub lanewise3_alike : (f g : ℕ → ℕ → ℕ → ℕ)
+      → ((x y z : ℕ) → x < 2 ^ bits w → y < 2 ^ bits w → z < 2 ^ bits w → f x y z ≡ g x y z)
+      → (a b c : ℕ) → lanewise3 size w f a b c ≡ lanewise3 size w g a b c
+  lanewise3_alike f g same a b c =
+      ap (join_lanes w) (same_triples w f g same (size / bytes w) a b c)

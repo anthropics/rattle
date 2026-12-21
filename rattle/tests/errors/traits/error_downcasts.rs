@@ -1,21 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `Box<Error, Global>` doesn't implement `NotGeneric`
+  --> error_downcasts.rs:10:11
+   |
+10 |     error.is::<Box<fmt::Error>>()
+   |           ^^
 
-// An error downcasts only to a type with no type parameter, and only from a `dyn Error + 'static`.
+error: `T` doesn't implement `NotGeneric`
+  --> error_downcasts.rs:14:11
+   |
+14 |     error.is::<T>()
+   |           ^^
 
-use std::error::Error;
-use std::fmt;
+error: a lifetime may not live long enough
+  --> error_downcasts.rs:18:5
+   |
+18 |     error.is::<fmt::Error>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn generic_target(error: &(dyn Error + 'static)) -> bool {
-    error.is::<Box<fmt::Error>>()
-}
-
-fn parameter<T: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
-    error.is::<T>()
-}
-
-fn borrowed<'a>(error: &'a (dyn Error + 'a)) -> bool {
-    error.is::<fmt::Error>()
-}
-
-fn main() {}
+found 3 errors

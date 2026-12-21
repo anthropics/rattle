@@ -1,200 +1,181 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How writes, and opening and closing bodies, add up.
+-- The instances of the graph's nodes, and the sources of the jobs.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.mir.specs.Bodies use Body as Packed, arms_with, body_of
-from Rattle.mir.specs.Meaning use operand_of as mir-specs-Meaning-operand_of, project
-from Rattle.mir.specs.Types.BodyArm use Arm
-from Rattle.mir.types use rvalue-Operand as WrittenOperand, rvalue-Projection as Projection
-from Rattle.mir_optimizer.specs.Traversal.Walking use
-    IsBranchOf, Rewrites, RewritesArms, RewritesStatement, Rules, Wrote, cond_branch, first_arm,
-    other_arms, rewrite_arm, rewrite_cond, rewrite_next, rewrite_nothing, rewrite_otherwise,
-    rewrite_switch, switch_branch
-from Rattle.mir_optimizer.specs.Traversal.Writing use
-    IsWhole, after_writing, arm_bodies, first_body, keyed_bodies, new_branch, optional,
-    other_bodies, pushed_on, stacked, text, texts, with_bodies
-from Rattle.mir_optimizer.types use walk-Branch as Branch, writer-Writer as Writer
-from RattleDenotation.Coroutine use append
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use Arms, Body, Operand, Place, Statement, arm, otherwise, skip, ◌⨾◌
-from RattleMirOptimizer.Matching use
-    Matching, Pairs, SamePlace, next_pair, no_pairs, same_field, same_unaligned
-from RattleMirOptimizer.Proofs.Bodies use append-skip
-from RattlePlans.Proofs.Emission use append_assoc
-from native.List use length, length-map
-from std.Bool use cond
-from std.List use List, [], map-append, ◌++◌, ◌∷◌
-from std.Option use Option, none as None, some as Some
+from Prim.Native.Nat use ℕ
+from Rattle.mir.types use ty-Ty as Written
+from Rattle.mir_library.specs.Functions use has_function
+from Rattle.mir_library.specs.Types.LibraryLent use Lent
+from Rattle.mir_optimizer.specs.Lemmas.Lists use after_push, at_end
+from Rattle.mir_optimizer.specs.Lemmas.TermTables.Terms use callee_of-instance, from_args-to_args
+from Rattle.mir_optimizer.specs.Terms use
+    IsHead, IsInstance, Known, Knows, Learns, StandsFor, as_callee, made, value_of
+from Rattle.mir_optimizer.specs.Waves.Calls use
+    AreFree, AreLent, AreNew, EachJob, HasFunction, HasSourceAt, IsInstanceOf, IsResolved,
+    KeepsSources, is_call_of
+from Rattle.mir_optimizer.types use
+    heuristics-graph-Node as Node, terms-node-Head as Head, terms-node-Instance as Instance,
+    waves-jobs-Job as Job
+from Rattle.rewrite.specs.Internal.Rewrite use Item, has_id
+from RattleDenotation.Context use Context
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use FunctionId
+from RattleLanguage.Types use
+    Concrete, GenericArgs, from_args, next_arg, no_args, to_args, witness_of
+from RattleLanguage.Value use Callee
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
+from RattleLemmas.Proofs.Quantifiers use All-head, All-tail
+from RattleLemmas.Quantifiers use All
+from RattleLists.Elements use at_front
+from RattleLists.Ends use is_empty
+from native.List use get_elem?, length, length-append
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+use std.Option as maybe
+from std.Option use Option, none as None, some, some as Some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub writes_nothing : (body : Body) → body ≡ after_writing skip body
-writes_nothing body = sym (append-skip body)
+abbrev pub HasCallee : Context → (term : ℕ) → FunctionId → (is_instance : Bool) → Type 0
+HasCallee c term function is_instance =
+    (callee : Callee) × IsInstance c term callee
+    × (callee.id ≡ function)
+    × (is_instance ≡ false → callee.generic_args ≡ [])
 
-pub writes_both : (a u v : Body) {b c : Body}
-    → b ≡ after_writing u a
-    → c ≡ after_writing v b
-    → c ≡ after_writing (append u v) a
-writes_both a u v p q = q ∙ ap (after_writing v) p ∙ append_assoc a u v
+same_arguments : (one other : List Concrete) → to_args one ≡ to_args other → one ≡ other
+same_arguments one other same =
+    sym (from_args-to_args one) ∙ ap from_args same ∙ from_args-to_args other
 
--- A body has been opened and written.
-pub writes_inside :
-    (written : Body) {b c : Body} → b ≡ skip → c ≡ after_writing written b → c ≡ written
-writes_inside written p q = q ∙ ap (after_writing written) p
+to_args-from_args : (arguments : GenericArgs) → to_args (from_args arguments) ≡ arguments
+to_args-from_args no_args = refl
+to_args-from_args (next_arg first rest) = λ i. next_arg first (to_args-from_args rest i)
 
--- It has then been closed.
-pub writes_around : (around : Body → Body) (written : Body) {b c d outer first : Body}
-    → (b ≡ skip) × (outer ≡ first)
-    → c ≡ after_writing written b
-    → d ≡ after_writing (around c) outer
-    → d ≡ after_writing (around written) first
-writes_around around written (empty, same) p q =
-    q ∙ λ i. after_writing (around (writes_inside written empty p i)) (same i)
+pub witness_has_values : (c : Context) (head : Head) (values : List Concrete) (callee : Callee)
+    → IsHead head
+    → made c head values ≡ some (witness_of callee.id (to_args callee.generic_args))
+    → callee.generic_args ≡ values
+witness_has_values _ (Head.Scalar (Written.Term _)) _ _ never _ = absurd never
+witness_has_values _ (Head.Applied _) values callee _ same =
+    same_arguments callee.generic_args values (cc only same)
+witness_has_values _ _ _ _ _ never = absurd (cc only never)
 
-pub texts_last :
-    (arms : List Packed) (last : Packed) → texts (arms ++ [ last ]) ≡ texts arms ++ [ body_of last ]
-texts_last arms last = map-append body_of arms [ last ]
+mod _ {terms : Known} {term : ℕ} {function : FunctionId} {is_instance : Bool} where
+  pub is_instance_of :
+      Knows terms (λ c. HasCallee c term function is_instance)
+      → IsInstanceOf terms term function is_instance
+  is_instance_of knows = record {
+    calls = λ c fits.
+        let (callee, has_term, has_id, has_none) = knows c fits in
+        ap (is_call_of function is_instance) (callee_of-instance c term callee has_term)
+        ∙ passes callee is_instance has_id has_none;
+  }
+    where
+      passes : (callee : Callee) (counts : Bool)
+          → callee.id ≡ function
+          → (counts ≡ false → callee.generic_args ≡ [])
+          → is_call_of function counts (some callee) ≡ true
+      passes _ true has_id _ = grind_qf only has_id
+      passes _ false has_id has_none = grind_qf only (has_id, ap length (has_none refl))
 
--- Or it has become the next arm.
-pub next_text : (old : List Packed) (last : Packed) {new : List Packed} {written : Body}
+  pub has_callee :
+      IsInstanceOf terms term function is_instance
+      → Knows terms λ c. HasCallee c term function is_instance
+  has_callee it c fits = by_value (value_of c term) refl (it.calls c fits)
+    where
+      by_value : (value : maybe.Option Concrete)
+          → value_of c term ≡ value
+          → is_call_of function is_instance (bind value as_callee) ≡ true
+          → HasCallee c term function is_instance
+      by_value (some (witness_of id arguments)) same calls =
+          (record { id = id; generic_args = from_args arguments },
+            same ∙ λ i. some (witness_of id (sym (to_args-from_args arguments) i)),
+            grind_qf only calls, λ is_plain. is_empty _ (grind_qf only (calls, is_plain)))
+      by_value _ _ never = absurd (cc only never)
+
+pub still_resolved : {old new : Known} {P : Context → Type 0} (all : List Instance)
+    → Learns old new P
+    → All (IsResolved old) all
+    → All (IsResolved new) all
+still_resolved _ learns each k other inside = record {
+  calls = λ c fits. (each k other inside).calls c (learns c fits).0;
+}
+
+pub resolved_if_found :
+    {old new : Known} (P : Context → Instance → Callee → Type 0) (found : Option Instance)
+    → Learns old new
+        (λ c. IfSome found λ it. (callee : Callee) × P c it callee × StandsFor c it callee)
+    → IfSome found (IsResolved new)
+resolved_if_found _ None _ = tt
+resolved_if_found _ (Some _) learns = is_instance_of λ c fits.
+    let (callee, _, (has_term, has_id)) = (learns c fits).1 in
+    (callee, has_term, has_id, λ never. absurd (cc only never))
+
+pub still_have_functions : {old new : Known} {P : Context → Type 0} (nodes : List Node)
+    → Learns old new P
+    → All (HasFunction old) nodes
+    → All (HasFunction new) nodes
+still_have_functions _ learns each k other inside = record {
+  calls = λ c fits. (each k other inside).calls c (learns c fits).0;
+}
+
+mod _ (P : Item → Type 0) (place : ℕ) where
+  pub source_at : (sources : List Item)
+      → HasSourceAt sources place P
+      → (it : Item) × (get_elem? sources place ≡ Some it) × P it
+  source_at sources (inside, holds) = elim (get_elem?_cases sources place).1 [
+    | inl (it, _, found, _) ↦ (it, found, holds it found)
+    | inr (past, _) ↦ absurd (omega only (inside, past))
+  ]
+
+  pub still_has_source : (old new : List Item)
+      → KeepsSources old new
+      → HasSourceAt old place P
+      → HasSourceAt new place P
+  still_has_source _ _ keeps (inside, holds) =
+      ((keeps place inside).0, λ it found. holds it (sym (keeps place inside).1 ∙ found))
+
+pub has_last_source : (P : Item → Type 0) (old : List Item) (last : Item) {new : List Item}
     → new ≡ old ++ [ last ]
-    → body_of last ≡ written
-    → texts new ≡ texts old ++ [ written ]
-next_text old last p q = ap texts p ∙ texts_last old last ∙ λ i. texts old ++ [ q i ]
+    → P last
+    → HasSourceAt new (length old) P
+has_last_source P old last pushed holds = rw pushed (omega only (length-append old [ last ]),
+    λ it found. subst P (cc only (found, at_end old last)) holds)
 
-length-pushed_on :
-    (later earlier : List Body) → length (pushed_on later earlier) ≡ length later + length earlier
-length-pushed_on [] _ = omega only
-length-pushed_on (first ∷ rest) earlier = omega only (length-pushed_on rest (first ∷ earlier))
+pub keeps_sources :
+    (old more : List Item) {new : List Item} → new ≡ old ++ more → KeepsSources old new
+keeps_sources old more added place inside =
+    rw added (omega only (inside, length-append old more), at_front old more place inside)
 
-pushed_on-last : (first : List Body) (last : Body) (earlier : List Body)
-    → pushed_on (first ++ [ last ]) earlier ≡ last ∷ pushed_on first earlier
-pushed_on-last [] _ _ = refl
-pushed_on-last (body ∷ rest) last earlier = pushed_on-last rest last (body ∷ earlier)
-
-pub length-stacked : (items : List Packed) → length (stacked items) ≡ length items
-length-stacked items = omega only (length-pushed_on (texts items) [], length-map items body_of)
-
-pub stacked-push : (old : List Packed) (last : Packed) {new : List Packed}
+pub each_job_pushed :
+    (P : (node : ℕ) → Job → Type 0) (old : List (Option Job)) (last : Option Job)
+    {new : List (Option Job)}
     → new ≡ old ++ [ last ]
-    → stacked new ≡ body_of last ∷ stacked old
-stacked-push old last p =
-    ap (λ it. pushed_on it []) (next_text old last p refl)
-    ∙ pushed_on-last (texts old) (body_of last) []
+    → EachJob old P
+    → IfSome last (P (length old))
+    → EachJob new P
+each_job_pushed P old last pushed each holds node job =
+    after_push old last (λ index it. IfSome it (P index)) pushed before holds node (Some job)
+  where
+    before : (index : ℕ) (it : Option Job) → get_elem? old index ≡ Some it → IfSome it (P index)
+    before _ None _ = tt
+    before index (Some own) found = each index own found
 
-pub length-keyed_bodies : (arms : List Arm) (rest : List Body)
-    → length (keyed_bodies arms rest) ≡ length arms + length rest
-length-keyed_bodies [] _ = omega
-length-keyed_bodies (_ ∷ arms) rest = omega (length-keyed_bodies arms rest)
+mod _ (library : Lent) where
+  lacks_id : (sources : List Item) (id : FunctionId)
+      → AreLent library sources
+      → has_function library id ≡ false
+      → has_id sources id ≡ false
+  lacks_id [] _ _ _ = refl
+  lacks_id (first ∷ rest) id lent lacks =
+      let IsLent = λ (it : Item). has_function library it.id ≡ true in
+      grind_qf only (All-head IsLent first rest lent, lacks,
+        lacks_id rest id (All-tail IsLent first rest lent) lacks)
 
-pub count_arms : (it : Branch)
-    → IsWhole it
-    → length (arm_bodies it) ≡ cond (is_some it.on_true) 2 (length it.keyed + 1)
-count_arms record { otherwise = None; .. } (never, _) = absurd (cc only never)
-count_arms record { on_true = Some _; .. } (_, none) = rw (none refl)
-count_arms record { keyed = keyed; otherwise = Some last; .. } _ =
-    length-keyed_bodies keyed [ body_of last ]
-
--- The arms that have been written, and then others.
-abbrev pub arms_before : List Arm → Arms → Arms
-arms_before [] rest = rest
-arms_before (first ∷ others) rest = arm first.keys (body_of first.body) (arms_before others rest)
-
-pub arms_before-last : (arms : List Arm) (last : Arm) (rest : Arms)
-    → arms_before (arms ++ [ last ]) rest
-      ≡ arms_before arms (arm last.keys (body_of last.body) rest)
-arms_before-last [] _ _ = refl
-arms_before-last (first ∷ others) last rest =
-    ap (arm first.keys (body_of first.body)) (arms_before-last others last rest)
-
-pub arms_with-before : (arms : List Arm) (last : Packed)
-    → arms_with body_of arms last ≡ arms_before arms (otherwise (body_of last))
-arms_with-before [] _ = refl
-arms_with-before (first ∷ others) last =
-    ap (arm first.keys (body_of first.body)) (arms_with-before others last)
-
-abbrev pub TakesArm : (old : Branch) → Option Arm → (new : Branch) → Type 0
-TakesArm old None _ = arm_bodies old ≡ []
-TakesArm old (Some first) new = arm_bodies old ≡ body_of first.body ∷ arm_bodies new
-
-takes_first : (it : Branch) → TakesArm it (first_arm it) (other_arms it)
-takes_first record { on_true = Some _; .. } = refl
-takes_first record { keyed = _ ∷ _; .. } = refl
-takes_first record { otherwise = Some _; .. } = refl
-takes_first _ = refl
-
-pub takes_arm : (old : Branch) {first : Option Arm} {new : Branch}
-    → first ≡ first_arm old
-    → new ≡ other_arms old
-    → TakesArm old first new
-takes_arm old {new} p q =
-    subst (λ it. TakesArm old it new) (sym p)
-      (subst (TakesArm old (first_arm old)) (sym q) (takes_first old))
-
-pub is_whole : {s : Statement} {it : Branch} → IsBranchOf s it → IsWhole it
-is_whole (cond_branch _ _ _) = (refl, λ _. refl)
-is_whole (switch_branch _ _) = (refl, λ never. absurd (cc only never))
-
-mod _ (rules : Rules) (depth : ℕ) where
-  abbrev Leads : (old new : List Body) → Type 0
-  Leads [] _ = ⊤
-  Leads (first ∷ rest) new =
-      Rewrites rules depth first (first_body new) × Leads rest (other_bodies new)
-
-  leads : {old new : List Body} → Pairs (Rewrites rules depth) old new → Leads old new
-  leads no_pairs = tt
-  leads (next_pair first rest) = (first, leads rest)
-
-  rewrites_arms : (arms : List Arm) (last : Packed) (new : List Body)
-      → Leads (keyed_bodies arms [ body_of last ]) new
-      → RewritesArms rules depth (arms_with body_of arms last) (with_bodies arms new)
-  rewrites_arms [] _ _ h = rewrite_otherwise h.0
-  rewrites_arms (_ ∷ arms) last new h =
-      rewrite_arm h.0 (rewrites_arms arms last (other_bodies new) h.1)
-
-  pub rewrites_branch : {s : Statement} {it : Branch}
-      → IsBranchOf s it
-      → (test : Operand) (new : List Body) → rules.Test (mir-specs-Meaning-operand_of it.test) test
-      → Pairs (Rewrites rules depth) (arm_bodies it) new
-      → RewritesStatement rules depth s (new_branch test it new)
-  rewrites_branch (cond_branch _ _ _) _ _ test h = rewrite_cond test (leads h).0 (leads h).1.0
-  rewrites_branch (switch_branch it last) _ new test h =
-      rewrite_switch test (rewrites_arms it.keyed last new (leads h))
-
-abbrev pub SamePath : Matching → (old new : List Projection) → Type 0
-SamePath m old new = (p q : Place) → SamePlace m p q → SamePlace m (project p old) (project q new)
-
-pub same_step : (m : Matching) (it : Projection)
-    → ((a : WrittenOperand) → it ≡ Projection.Element a → ⊥)
-    → ((a : WrittenOperand) → it ≡ Projection.Further a → ⊥)
-    → SamePath m [ it ] [ it ]
-same_step _ (Projection.Element a) h _ = absurd (h a refl)
-same_step _ (Projection.Further a) _ h = absurd (h a refl)
-same_step _ (Projection.Field _ _) _ _ = λ _ _. same_field
-same_step _ Projection.Unaligned _ _ = λ _ _. same_unaligned
-
-project-first : (place : Place) (first : Projection) (rest : List Projection)
-    → project place (first ∷ rest) ≡ project (project place [ first ]) rest
-project-first _ Projection.Unaligned _ = refl
-project-first _ _ _ = refl
-
-pub same_steps : (m : Matching) (a b : Projection) (old new : List Projection)
-    → SamePath m [ a ] [ b ]
-    → SamePath m old new
-    → SamePath m (a ∷ old) (b ∷ new)
-same_steps m a b old new first rest p q h =
-    std.Path.subst₂ (SamePlace m) (sym (project-first p a old)) (sym (project-first q b new))
-      (rest _ _ (first p q h))
-
--- What is still to be written, after one more statement has been.
-pub writes_next : (a : Body) (s : Statement) (rest : Body) {b : Body}
-    → b ≡ after_writing (s ⨾ skip) a
-    → after_writing rest b ≡ after_writing (s ⨾ rest) a
-writes_next a s rest p = writes_both a (s ⨾ skip) rest p refl
-
-pub length-optional : (it : Option Packed) (rest : List Body)
-    → length (optional it rest) ≡ cond (is_some it) 1 0 + length rest
-length-optional None _ = omega
-length-optional (Some _) _ = omega
+  pub are_new : (sources : List Item) (jobs : List (Option Job))
+      → AreLent library sources
+      → AreFree library jobs
+      → AreNew sources jobs
+  are_new sources _ lent free node job is_job is_instance =
+      lacks_id sources job.id lent (free node job is_job is_instance)

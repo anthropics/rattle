@@ -1,19 +1,40 @@
-error: `Box<Error, Global>` doesn't implement `NotGeneric`
-  --> error_downcasts.rs:10:11
-   |
-10 |     error.is::<Box<fmt::Error>>()
-   |           ^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `T` doesn't implement `NotGeneric`
-  --> error_downcasts.rs:14:11
-   |
-14 |     error.is::<T>()
-   |           ^^
+trait Shape {
+    fn sides(&self) -> u8;
 
-error: a lifetime may not live long enough
-  --> error_downcasts.rs:18:5
-   |
-18 |     error.is::<fmt::Error>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+    final fn is_triangle(&self) -> bool {
+        self.sides() == 3
+    }
+}
 
-found 3 errors
+struct Square;
+
+impl Shape for Square {
+    fn sides(&self) -> u8 {
+        4
+    }
+
+    fn is_triangle(&self) -> bool {
+        true
+    }
+}
+
+impl Iterator for Square {
+    type Item = u8;
+
+    fn next(&mut self) -> Option<u8> {
+        None
+    }
+}
+
+// Every iterator has this already.
+impl IntoIterator for Square {
+    type Item = u8;
+    type IntoIter = Square;
+
+    fn into_iter(self) -> Square {
+        self
+    }
+}

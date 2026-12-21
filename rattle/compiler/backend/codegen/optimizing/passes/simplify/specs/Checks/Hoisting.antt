@@ -1,140 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the check of hoisting decides.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.check_reshape.specs.Paths use block_at, code_at, line_at
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Float, Size
-from Rattle.mid.specs.Graph use graph, line_of, plain
-from Rattle.mid.specs.Shape use Below, line_reads, line_writes
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use DivOp, Func, Inst, Operand, ThreeOp
-from Rattle.simplify.specs.Kept use Good, SsaBy
-from Rattle.simplify.specs.View use order_of, parent_of, phi_of
-from Rattle.simplify.types use
-    analyses-Analyses as Analyses, link-Link as Link, motion-hoist-Tables as Tables,
-    ssa-roles-Roles as Roles
+-- What the check of lines that changed places decides.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.check_reshape.specs.Paths use code_at, line_at, lines
+from Rattle.mid.specs.Graph use line_of, plain
+from Rattle.mid.specs.Shape use InstRuns
+from Rattle.mid.types use Func, Inst, Reg-Type as Reg
+from Rattle.mid_func.specs.Filled use Room
+from Rattle.packs_theory.specs.Packed use Apart, Certain, PackedCode, Pulls, Stands_for
+from Rattle.simplify.specs.TheConstants use sink-packs-WINDOW as WINDOW
+from Rattle.simplify.types use sink-packs-check-Taken as Taken
+from Rattle.simplify_theory.specs.Sunk use Spares
 from Rattle.simplify_theory.specs.Uses use output
-from Rattle.walk_theory.specs.Defined use Raised, pure_out, start_of, tree_for
-from Rattle.walk_theory.specs.Formed use skeleton
-from Rattle.walk_theory.specs.Walked use Strict
-from RattleLemmas.Widths use bits
-from RattleLemmas.Words use truncate
-from native.Bool use leb
 from native.List use get_or, length
-from std.Bool use Bool, false, true
-from std.List use []
-from std.Option use none, some
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Unsigned : DivOp → Type 0
-Unsigned DivOp.Div = Unit {0}
-Unsigned DivOp.Rem = Unit {0}
-Unsigned DivOp.SignedDiv = ⊥
-Unsigned DivOp.SignedRem = ⊥
+abbrev pub row_at : Func → ℕ → Inst
+row_at f k = get_or f.insts k Inst.Nop
 
--- an unsigned division by a number other than 0
-abbrev pub ByNumber : DivOp → Size → Operand → Type 0
-ByNumber op s (Operand.Reg r) = ⊥
-ByNumber op s (Operand.Imm n) = Unsigned op × (0 < truncate (size s) n)
+-- no call
+abbrev pub Plain : Inst → Type 0
+Plain i = (f : Func) → (line_of f i ≡ plain i) × InstRuns f i
 
--- a line that runs wherever what it reads is a word
-abbrev pub Total : Inst → Type 0
-Total Inst.Nop = ⊥
-Total (Inst.Move v₁ v₂) = Unit {0}
-Total (Inst.Bin v₁ v₂ v₃ v₄ v₅) = Unit {0}
-Total (Inst.Div op s d a b) = ByNumber op s b
-Total (Inst.Un v₁ v₂ v₃ v₄) = Unit {0}
-Total (Inst.Zext v₁ v₂ v₃) = Unit {0}
-Total (Inst.Sext w s d a) = leb (bits (width w)) (bits (size s)) ≡ true
-Total (Inst.AssumeFits v₁ v₂ v₃) = ⊥
-Total (Inst.AssumeIs v₂ v₃ v₁) = ⊥
-Total (Inst.Set v₁ v₂) = Unit {0}
-Total (Inst.Select v₁ v₂ v₃ v₄) = Unit {0}
-Total (Inst.Lea v₁ v₂) = Unit {0}
-Total (Inst.Load v₁ v₂ v₃) = ⊥
-Total (Inst.Store v₁ v₂ v₃) = ⊥
-Total (Inst.Copy v₁ v₂ v₃ v₄) = ⊥
-Total (Inst.Bulk v₁ v₂ v₃ v₄) = ⊥
-Total (Inst.FloatBin op f d a b) = f ≡ Float.F64
-Total (Inst.Three (ThreeOp.Fma f) d a b c) = f ≡ Float.F64
-Total (Inst.Three (ThreeOp.Sum l) d a b c) = ⊥
-Total (Inst.Three (ThreeOp.Carry l) d a b c) = ⊥
-Total (Inst.Three (ThreeOp.Divide l) d a b c) = ⊥
-Total (Inst.Block op hi d a b c) = Unit {0}
-Total (Inst.Lanes v₁ v₂ v₃ v₄ v₅) = Unit {0}
-Total (Inst.Address v₃ v₂) = Unit {0}
-Total (Inst.FloatNeg f d a) = f ≡ Float.F64
-Total (Inst.IntToFloat v₁ v₂ v₃ v₄) = Unit {0}
-Total (Inst.FloatToInt v₁ v₂ v₃ v₄) = Unit {0}
-Total (Inst.FloatToFloat v₁ v₂ v₃) = Unit {0}
-Total (Inst.Call v₁ v₂ v₃) = ⊥
-Total (Inst.Havoc v₁) = ⊥
+abbrev pub Movable : Inst → Type 0
+Movable i = Plain i × Certain i
 
--- what is asked of what a check reads: registers in range
-abbrev pub Fit : Inst → Type 0
-Fit x = (f : Func) × Below REGS (line_reads (line_of f x)) × Below REGS (line_writes (line_of f x))
+abbrev pub Movables : Func → ℕ → ℕ → Type 0
+Movables f first n = (k : ℕ) → k < n → Movable (row_at f (first + k))
 
--- the line writes no phi register
-abbrev pub Philess : Roles → Inst → Bool → Type 0
-Philess roles x r = r ≡ false → (d : ℕ) → output x ≡ some d → phi_of roles d ≡ none
+abbrev pub OutputIs : Inst → Option Reg → Type 0
+OutputIs i Option.none = output i ≡ none
+OutputIs i (Option.some r) = output i ≡ some r.id
 
--- the line may stand in any block that its inputs stand in
-pub record Moves (roles : Roles) (x : Inst) : Type 0 where
-  pub d : ℕ
-  pub pure : pure_out x ≡ some d
-  pub total : Total x
-  pub free : phi_of roles d ≡ none
-  pub no_start : (b : ℕ) → start_of (phi_of roles) b (plain x) ≡ []
+abbrev pub Spared : Inst → Inst → Type 0
+Spared i j = (d : ℕ) → output i ≡ some d → Spares j d
 
--- what the check starts from
-abbrev pub Sides : Func → Func → Analyses → Roles → Type 0
-Sides f g a roles = Good f × Good g × SsaBy f a roles
+-- row y of g stands for row x of f
+abbrev pub Answers : Func → Func → ℕ → ℕ → Type 0
+Answers f g x y = (j : Inst) × (line_at g y ≡ plain j) × Stands_for j (row_at f x)
 
--- the row x of f leaves for a block above b, where g has it
-pub record Left (f g : Func) (a : Analyses) (roles : Roles) (b x : ℕ) : Type 0 where
-  pub h : ℕ
-  pub row : ℕ
-  pub moves : Moves roles (get_or f.insts x Inst.Nop)
-  pub above : Strict (skeleton (parent_of a)) h b
-  pub in_block : h < g.nblocks
-  pub low : (block_at g h).insts.first ≤ row
-  pub high : row < (block_at g h).insts.first + (block_at g h).insts.len
-  pub in_rows : row < length g.insts
-  pub same : line_at g row ≡ line_at f x
+abbrev pub TakenFit : Taken → Type 0
+TakenFit t = (length t.lines ≡ WINDOW) × Room t.list
 
-abbrev pub Raises : Func → Func → Analyses → Roles → ℕ → Type 0
-Raises f g a roles b =
-    SsaBy g a roles
-    → ((code_at g b).1 ≡ (code_at f b).1)
-      × Raised (graph f) (graph g) (phi_of roles) (order_of a) (parent_of a)
-          (tree_for (graph f) (graph g) (phi_of roles) (order_of a) (parent_of a)) b (code_at g b)
-          (code_at f b).0 (code_at g b).0
+abbrev pub taken : List Bool → ℕ → Bool
+taken ls k = get_or ls k false
 
--- the block that each register of the function was last put in
-abbrev pub home_of : Tables → ℕ → ℕ
-home_of t r = (get_or t.home r (record { id = 0 })).id
+abbrev pub NoneTaken : Taken → ℕ → Type 0
+NoneTaken t n = (k : ℕ) → k < n → taken t.lines k ≡ false
 
-abbrev pub Homes : Func → Tables → (ℕ → Type 0) → Type 0
-Homes f t P = (r : ℕ) → r < f.nregs → P (home_of t r)
+abbrev pub AllTaken : Taken → ℕ → Type 0
+AllTaken t n = (k : ℕ) → k < n → taken t.lines k ≡ true
 
--- the tables other than the lists of rows are unchanged
-abbrev pub SameHomes : Tables → Tables → Type 0
-SameHomes t t' = (t'.home ≡ t.home) × (t'.regs ≡ t.regs)
+abbrev pub ClearUpto : Func → Taken → ℕ → ℕ → ℕ → Type 0
+ClearUpto f t first nth n =
+    (k : ℕ)
+    → k < n
+    → taken t.lines k ≡ false
+    → Apart (row_at f (first + k)) (row_at f (first + nth))
 
--- a link of the lists is a row of the function
-abbrev pub LinkIn : Func → Link → Type 0
-LinkIn f Link.End = Unit {0}
-LinkIn f (Link.Row r) = r < f.ninsts
+abbrev pub ClearBelow : Func → Taken → ℕ → ℕ → Type 0
+ClearBelow f t first nth = ClearUpto f t first nth nth
 
-abbrev pub Links : Func → Tables → Type 0
-Links f t =
-    ((b : ℕ)
-      → b < f.nblocks
-      → LinkIn f (get_or t.first b Link.End) × LinkIn f (get_or t.last b Link.End))
-    × ((x : ℕ) → x < f.ninsts → LinkIn f (get_or t.next x Link.End))
+-- of n lines from line k of the run on, those that are left
+abbrev pub left : Func → List Bool → ℕ → ℕ → ℕ → List Inst
+left f ls first k zero = []
+left f ls first k (suc n) =
+    cond (taken ls k) (left f ls first (suc k) n) (row_at f (first + k) ∷ left f ls first (suc k) n)
 
--- the last row of a list is a row below n
-abbrev pub LastIn : ℕ → Tables → ℕ → Type 0
-LastIn n t b = (r : ℕ) → get_or t.last b Link.End ≡ Link.Row r → r < n
+-- all of them
+abbrev pub run_of : Func → ℕ → ℕ → ℕ → List Inst
+run_of f first = left f [] first
+
+-- row y of g is a line that was left, and may move up
+abbrev pub Took : Func → Func → Taken → Taken → ℕ → ℕ → ℕ → Type 0
+Took f g t t' first n y =
+    (j : Inst) × (line_at g y ≡ plain j)
+    × ((js : List Inst)
+        → Pulls (left f t'.lines first 0 n) js
+        → Pulls (left f t.lines first 0 n) (j ∷ js))
+
+-- from y on, n rows of g are the lines js
+abbrev pub Shows : Func → ℕ → ℕ → List Inst → Type 0
+Shows g y n js =
+    (e : ℕ) → y + n ≤ e → e ≤ length g.insts → lines g y e ≡ map plain js ++ lines g (y + n) e
+
+abbrev pub Window : Func → Func → ℕ → ℕ → ℕ → Type 0
+Window f g x y n = Movables f x n × ((js : List Inst) × Pulls (run_of f x 0 n) js × Shows g y n js)
+
+abbrev pub PackedAt : Func → Func → ℕ → Type 0
+PackedAt f g b = PackedCode (code_at f b) (code_at g b)

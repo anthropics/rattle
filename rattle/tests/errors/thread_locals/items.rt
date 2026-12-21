@@ -1,15 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected a thread local, or a type that has `uses`
+ --> items.rt:8:21
+  |
+8 | #[thread_local(uses(SHARED))]
+  |                     ^^^^^^
 
-// A thread local can't use a plain static, and any other static needs a value.
+error: this attribute is given twice
+  --> items.rt:12:3
+   |
+12 | #[thread_local(uses(USER))]
+   |   ^^^^^^^^^^^^
 
-static SHARED: u8 = 0;
+error: this needs a body or a value
+  --> items.rt:15:1
+   |
+15 | static NO_VALUE: u8;
+   | ^^^^^^^^^^^^^^^^^^^^
 
-#[thread_local(uses(SHARED))]
-static USER: u8 = 0;
-
-#[thread_local]
-#[thread_local(uses(USER))]
-static TWICE: u8 = 0;
-
-static NO_VALUE: u8;
+found 3 errors

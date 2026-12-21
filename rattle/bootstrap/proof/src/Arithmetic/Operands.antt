@@ -1,327 +1,315 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Operands and results, and the tests that other operators use.
+-- Products, carries and casts that saturate.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from Rattle.assembler.specs.Instructions use Bits16, Bits32, Bits8, Width
-from Rattle.assembler.specs.Loaded use sign_extend
-from Rattle.assembler.specs.Machine use bit, bit_count, signed_shr
-from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, magnitude as size_of, modulo, neg_ℤ, negsuc, pos, ℤ
-from RattleLanguage.Operators use wrap
-from RattleLanguage.Syntax use IntTy, i128, i16, i32, i64, i8, u128, u16, u32, u64, u8
-from RattleLanguage.Value use Value, bool, fits, int, to_bits, unsigned_of, width
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Machine use bit
+from RattleIntegers.Integer use
+    floor_div, magnitude as size_of, modulo, neg_ℤ, negsuc, pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+from RattleLanguage.Operators use clamp, wrap
+from RattleLanguage.Syntax use IntTy, i128, i16, i32, i64, i8, u128, u64, u8
+from RattleLanguage.Value use fits, int, is_signed, max_value, min_value, to_bits, width
 from RattleMini.Arithmetic use
-    equal, extended, is_long, is_negative, less, magnitude, negated_if, sign_extended, signs_differ,
-    with_sign, zero_extended
-from RattleMini.Arithmetic.Terms use differ, is_before
-from RattleMini.Numbers use Number, literal
-from RattleMini.Words use
-    Word, is_below, is_equal, is_less, shift_right_signed, sign_extend_from, zero_extend
+    add_overflows, carry_overflows, high_half, is_long, largest, magnitude, mul_overflows,
+    saturating_cast, signs_differ, sub_overflows
+from RattleMini.Arithmetic.Terms use
+    differ, difference, either, is_before, product, product_is_long, sum
+from RattleMini.Numbers use Number, of_word
+from RattleMini.Words use Word, is_below, multiply_high, shift_right
+from RattleMiniProof.Arithmetic.Operands use
+    GivesValue, Means, differ_by, gives_int, is_before_is, is_below_zero, is_negative_is, low_bits,
+    magnitude_is, signs_differ_is
+from RattleMiniProof.Arithmetic.Sums use
+    IsNear, add_overflows_is, as_wrapped, both_by, difference_means, either_by, fits-wrap,
+    is_outside_is, largest_is, product_means, saturates, sub_overflows_is, sum_is_near, sum_means,
+    wrapped_means
 from RattleMiniProof.Arithmetic.Terms use
-    IsLong, are_equal_is, binary_is, denotes_of_long, differ_is, difference_is, gives_of_long,
-    is_also, is_word, itself, literal_is, long_also, long_is_small, long_of_denotes, number_is,
-    pair_is, pick_by, picked_by, unary_is, word_is_long
-from RattleMiniProof.Machine.Scene use Denotes, Gives, Is, Scene
-from RattleMiniProof.Scalars use bits_of, scalar_size
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false, true, xor
-from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+    IsLong, are_equal_is, binary_is, is_also, number_is, opposite_is, plus_is, product_is, times_is,
+    word_is_long
+from RattleMiniProof.Machine.Scene use Is, Scene
+from native.Bool use eqb, leb, ltb
+from native.Nat use mul-le-mul
+from std.Bool use Bool, cond, false, not, true, xor, ◌&&◌, ◌||◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ (scene : Scene) where
-  abbrev pub GivesValue : Number → Value → Type 0
-  GivesValue it v = Gives scene (scalar_size v) it (bits_of v)
+magnitude-mul : (x y : ℤ) → size_of (x *ℤ y) ≡ size_of x * size_of y
+magnitude-mul x y = by_cases x y
+  where
+    negative_size : (n : ℕ) → size_of (RattleIntegers.Integer.negative n) ≡ n
+    negative_size n = grind_qf
 
-  -- An operand that is an integer or a Boolean.
-  abbrev pub IsOperand : Number → Value → Type 0
-  IsOperand it (int ty n) = (fits ty n ≡ true) × Denotes scene it n
-  IsOperand it (bool b) = Denotes scene it (pos (cond b 1 0))
-  IsOperand _ _ = ⊥
+    by_cases : (a b : ℤ) → size_of (a *ℤ b) ≡ size_of a * size_of b
+    by_cases (pos _) (pos _) = refl
+    by_cases (pos _) (negsuc _) = negative_size _
+    by_cases (negsuc _) (pos _) = negative_size _
+    by_cases (negsuc _) (negsuc _) = refl
 
-  abbrev pub AreOperands : List Number → List Value → Type 0
-  AreOperands (first ∷ rest) (v ∷ others) = IsOperand first v × AreOperands rest others
-  AreOperands [] [] = Unit
-  AreOperands _ _ = ⊥
+-- The product has the sign that the operands' signs give it, or is zero.
+product_sign : (x y : ℤ)
+    → x *ℤ y
+      ≡ cond
+          (xor (is_below_zero x) (is_below_zero y))
+          (neg_ℤ (pos (size_of x * size_of y)))
+          (pos (size_of x * size_of y))
+unfolding xor
+product_sign (pos m) (pos n) = grind_qf
+product_sign (pos m) (negsuc n) = grind_qf
+product_sign (negsuc m) (pos n) = grind_qf
+product_sign (negsuc m) (negsuc n) = grind_qf
 
-  -- The same as `Denotes`.
-  abbrev pub Means : Number → ℤ → Type 0
-  Means it n = IsLong scene it (modulo n (2 ^ 128))
+abbrev greatest : IntTy → ℕ
+greatest ty = cond (is_signed ty) (2 ^ (width ty - 1)) (2 ^ width ty - 1)
 
-abbrev pub is_below_zero : ℤ → Bool
-is_below_zero n = ltb_ℤ n (pos 0)
+size_is_bounded : (ty : IntTy) (x : ℤ) → fits ty x ≡ true → size_of x ≤ greatest ty
+size_is_bounded u8 _ holds = grind_qf only holds
+size_is_bounded _ _ holds = grind_qf only holds
 
-pub byte_modulus : (ty : IntTy) → 256 ^ (width ty / 8) ≡ 2 ^ width ty
-byte_modulus u8 = refl
-byte_modulus _ = refl
+signs_agree : (ty : IntTy) (x y : ℤ)
+    → is_signed ty ≡ false
+    → fits ty x ≡ true
+    → fits ty y ≡ true
+    → xor (is_below_zero x) (is_below_zero y) ≡ false
+unfolding xor
+signs_agree u8 _ _ _ p q = grind_qf only (p, q)
+signs_agree _ _ _ unsigned p q = grind_qf only (unsigned, p, q)
 
-pub low_bits : (ty : IntTy) (n : ℤ) → modulo n (2 ^ 128) % 2 ^ width ty ≡ to_bits ty n
-low_bits u8 (pos n) = omega
-low_bits u8 (negsuc n) = omega
-low_bits _ (pos n) = omega
-low_bits _ (negsuc n) = omega
+signed_is_near : (ty : IntTy) (flips : Bool) (n : ℕ)
+    → n ≤ greatest ty * greatest ty
+    → (is_signed ty ≡ false → flips ≡ false)
+    → IsNear ty (cond flips (neg_ℤ (pos n)) (pos n))
+signed_is_near u8 false _ small _ = omega only small
+signed_is_near _ false _ small _ = omega only small
+signed_is_near i8 true zero _ _ = omega
+signed_is_near i8 true (suc _) small _ = omega only small
+signed_is_near i16 true zero _ _ = omega
+signed_is_near i16 true (suc _) small _ = omega only small
+signed_is_near i32 true zero _ _ = omega
+signed_is_near i32 true (suc _) small _ = omega only small
+signed_is_near i64 true zero _ _ = omega
+signed_is_near i64 true (suc _) small _ = omega only small
+signed_is_near i128 true zero _ _ = omega
+signed_is_near i128 true (suc _) small _ = omega only small
+signed_is_near _ true _ _ never = let it = never refl in absurd (cc only it)
 
-pub to_bits-wrap : (ty : IntTy) (n : ℤ) → to_bits ty (wrap ty n) ≡ to_bits ty n
-to_bits-wrap u8 (pos n) = grind_qf
-to_bits-wrap u8 (negsuc n) = grind_qf
-to_bits-wrap _ (pos n) = grind_qf
-to_bits-wrap _ (negsuc n) = grind_qf
+product_is_near : (ty : IntTy) (x y : ℤ) → fits ty x ≡ true → fits ty y ≡ true → IsNear ty (x *ℤ y)
+product_is_near ty x y p q = rw (product_sign x y) (
+    signed_is_near ty _ _ (mul-le-mul (size_is_bounded ty x p) (size_is_bounded ty y q))
+      λ unsigned. signs_agree ty x y unsigned p q)
 
-pub to_bits-mod : (ty : IntTy) (n : ℤ) → to_bits ty n % 2 ^ width ty ≡ to_bits ty n
-to_bits-mod u8 (pos n) = omega
-to_bits-mod u8 (negsuc n) = omega
-to_bits-mod _ (pos n) = omega
-to_bits-mod _ (negsuc n) = omega
+long_by_parts : (p q r s : ℕ)
+    → p < 2 ^ 64
+    → r < 2 ^ 64
+    → let middle = (p * s % 2 ^ 64 + q * r % 2 ^ 64) % 2 ^ 64 in
+      ((ltb 0 q && ltb 0 s) || (ltb 0 (p * s / 2 ^ 64) || ltb 0 (q * r / 2 ^ 64)))
+        || ltb ((middle + p * r / 2 ^ 64) % 2 ^ 64) middle
+      ≡ leb (2 ^ 128) ((p + 2 ^ 64 * q) * (r + 2 ^ 64 * s))
+long_by_parts p q r s p_small r_small =
+    let whole : (p + 2 ^ 64 * q) * (r + 2 ^ 64 * s)
+        ≡ p * r + 2 ^ 64 * (p * s) + 2 ^ 64 * (q * r) + 2 ^ 128 * (q * s) =
+      omega in
+    let low : p * r ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) =
+      mul-le-mul {n₂ = 2 ^ 64 - 1} {m₂ = 2 ^ 64 - 1} (omega only p_small) (omega only r_small) in
+    rw whole (by_atoms q s (p * r) (p * s) (q * r) (q * s) low (zeros q s p r))
+  where
+    zeros : (q s p r : ℕ)
+        → (q ≡ 0 → (q * r ≡ 0) × (q * s ≡ 0))
+          × (s ≡ 0 → (p * s ≡ 0) × (q * s ≡ 0))
+          × (0 < q → 0 < s → 0 < q * s)
+    zeros q s p r = (λ none. rw none (omega, omega), λ none. rw none (omega, omega),
+        λ some_q some_s. mul-le-mul some_q some_s)
+
+    by_atoms : (q s pr ps qr qs : ℕ)
+        → pr ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1)
+        → (q ≡ 0 → (qr ≡ 0) × (qs ≡ 0)) × (s ≡ 0 → (ps ≡ 0) × (qs ≡ 0)) × (0 < q → 0 < s → 0 < qs)
+        → let middle = (ps % 2 ^ 64 + qr % 2 ^ 64) % 2 ^ 64 in
+          ((ltb 0 q && ltb 0 s) || (ltb 0 (ps / 2 ^ 64) || ltb 0 (qr / 2 ^ 64)))
+            || ltb ((middle + pr / 2 ^ 64) % 2 ^ 64) middle
+          ≡ leb (2 ^ 128) (pr + 2 ^ 64 * ps + 2 ^ 64 * qr + 2 ^ 128 * qs)
+    by_atoms zero s pr ps qr qs low facts = let it = facts.0 refl in grind_qf only (low, it)
+    by_atoms (suc _) zero pr ps qr qs low facts = let it = facts.1 refl in grind_qf only (low, it)
+    by_atoms (suc _) (suc _) pr ps qr qs low facts =
+        let it = facts.2 omega omega in grind_qf only it
+
+long_mul : (ty : IntTy) (flips : Bool) (n : ℕ)
+    → is_long ty ≡ true
+    → (is_signed ty ≡ false → flips ≡ false)
+    → leb (2 ^ 128) n || ltb (to_bits ty (cond flips (min_value ty) (max_value ty))) (n % 2 ^ 128)
+      ≡ not (fits ty (cond flips (neg_ℤ (pos n)) (pos n)))
+long_mul u128 false _ _ _ = grind_qf
+long_mul u128 true _ _ never = let it = never refl in absurd (cc only it)
+long_mul i128 false _ _ _ = grind_qf
+long_mul i128 true _ _ _ = grind_qf
+long_mul _ _ _ never _ = absurd (cc only never)
+
+pub product_goes_down : (ty : IntTy) (x y : ℤ)
+    → fits ty (x *ℤ y) ≡ false
+    → xor (is_below_zero x) (is_below_zero y) ≡ is_below_zero (x *ℤ y)
+product_goes_down ty x y fails =
+    rw (product_sign x y) (by_sign ty _ _ (rw (product_sign x y) at fails))
+  where
+    by_sign : (own : IntTy) (flips : Bool) (n : ℕ)
+        → fits own (cond flips (neg_ℤ (pos n)) (pos n)) ≡ false
+        → flips ≡ is_below_zero (cond flips (neg_ℤ (pos n)) (pos n))
+    by_sign _ false _ _ = grind_qf
+    by_sign u8 true _ it = grind_qf only it
+    by_sign _ true _ it = grind_qf only it
 
 mod _ {scene : Scene} where
-  -- A number whose low bits are right.
-  pub gives_int : (ty : IntTy) (n : ℤ) {it : Number} {m : ℕ}
-      → IsLong scene it m
-      → m % 2 ^ width ty ≡ to_bits ty n
-      → GivesValue scene it (int ty n)
-  gives_int ty n long same =
-      gives_of_long (width ty / 8) long (rw (byte_modulus ty, to_bits-mod ty n) same)
+  is_nonzero : {w : Word} {x : ℕ}
+      → Is scene w x
+      → Is scene (RattleMini.Words.binary is_below (RattleMini.Words.number 0) w) (bit (ltb 0 x))
+  is_nonzero it = binary_is is_below tt (number_is 0) it
 
-  pub means_gives :
-      (ty : IntTy) (n : ℤ) {it : Number} → Means scene it n → GivesValue scene it (int ty n)
-  means_gives ty n long = gives_int ty n long (low_bits ty n)
-
-  pub means_gives_wrapped : (ty : IntTy) (n : ℤ) {it : Number}
-      → Means scene it n
-      → GivesValue scene it (int ty (wrap ty n))
-  means_gives_wrapped ty n long =
-      gives_int ty (wrap ty n) long (rw (to_bits-wrap ty n) (low_bits ty n))
-
-  pub gives_bool : (b : Bool) {word : Word}
-      → Is scene word (bit b)
-      → GivesValue scene (RattleMini.Numbers.of_word word) (bool b)
-  gives_bool _ it = gives_of_long 1 (word_is_long it) refl
-
-  pub literal_denotes : (n : ℕ) → Denotes scene (literal n) (pos n)
-  literal_denotes n = denotes_of_long (pos n) (literal_is n)
-
-  pub operand_gives : (ty : IntTy) {it : Number} {n : ℤ}
-      → Denotes scene it n
-      → GivesValue scene it (int ty n) × GivesValue scene it (int ty (wrap ty n))
-  operand_gives ty {n} it =
-      (means_gives ty n (long_of_denotes it), means_gives_wrapped ty n (long_of_denotes it))
-
-  -- ---- Extending
-
-  pub with_sign_is : {a : Word} {x : ℕ}
-      → Is scene a x
-      → IsLong scene (with_sign a) (cond (ltb x (2 ^ 63)) x (x + (2 ^ 128 - 2 ^ 64)))
-  unfolding signed_shr
-  with_sign_is it =
-      long_also (grind_qf only (is_word it))
-        (pair_is it (binary_is shift_right_signed tt it (number_is 63)))
-
-  zero_extends : (w : Width) {a : Number} {x : ℕ}
-      → Is scene a.low x
-      → IsLong scene (zero_extended w a) (x % 2 ^ bit_count w)
-  zero_extends w it = word_is_long (unary_is (zero_extend w) it)
-
-  sign_extends : (w : Width) {a : Number} {x : ℕ}
-      → Is scene a.low x
-      → let y = sign_extend (bit_count w) x in
-        IsLong scene (sign_extended w a) (cond (ltb y (2 ^ 63)) y (y + (2 ^ 128 - 2 ^ 64)))
-  sign_extends w it = with_sign_is (unary_is (sign_extend_from w) it)
-
-  short_extends : (ty : IntTy) {a : Number} {x : ℕ} (n : ℤ)
-      → is_long ty ≡ false
-      → fits ty n ≡ true
-      → Is scene a.low x
-      → x % 2 ^ width ty ≡ to_bits ty n
-      → Means scene (extended ty a) n
-  unfolding extended sign_extend
-  short_extends u8 {a} n _ small it same =
-      long_also (grind_qf only (small, same)) (zero_extends Bits8 {a = a} it)
-  short_extends u16 {a} n _ small it same =
-      long_also (grind_qf only (small, same)) (zero_extends Bits16 {a = a} it)
-  short_extends u32 {a} n _ small it same =
-      long_also (grind_qf only (small, same)) (zero_extends Bits32 {a = a} it)
-  short_extends u64 n _ small it same =
-      long_also (grind_qf only (small, same, is_word it)) (word_is_long it)
-  short_extends i8 {a} n _ small it same =
-      long_also (grind_qf only (small, same)) (sign_extends Bits8 {a = a} it)
-  short_extends i16 {a} n _ small it same =
-      long_also (grind_qf only (small, same)) (sign_extends Bits16 {a = a} it)
-  short_extends i32 {a} n _ small it same =
-      long_also (grind_qf only (small, same)) (sign_extends Bits32 {a = a} it)
-  short_extends i64 n _ small it same =
-      long_also (grind_qf only (small, same, is_word it)) (with_sign_is it)
-  short_extends u128 _ never _ _ _ = absurd (cc only never)
-  short_extends i128 _ never _ _ _ = absurd (cc only never)
-
-  pub extended_means : (ty : IntTy) {it : Number} (n : ℤ)
-      → fits ty n ≡ true
-      → GivesValue scene it (int ty n)
-      → Means scene (extended ty it) n
-  unfolding extended
-  extended_means u128 n _ it =
-      let long = pair_is (itself it.low) (itself (it.high omega)) in
-      long_also (omega only (it.has_bits, long_is_small long, to_bits-mod u128 n)) long
-  extended_means i128 n _ it =
-      let long = pair_is (itself it.low) (itself (it.high omega)) in
-      long_also (omega only (it.has_bits, long_is_small long, to_bits-mod i128 n)) long
-  extended_means u8 {it = a} n small it =
-      short_extends u8 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod u8 n))
-  extended_means u16 {it = a} n small it =
-      short_extends u16 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod u16 n))
-  extended_means u32 {it = a} n small it =
-      short_extends u32 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod u32 n))
-  extended_means u64 {it = a} n small it =
-      short_extends u64 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod u64 n))
-  extended_means i8 {it = a} n small it =
-      short_extends i8 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod i8 n))
-  extended_means i16 {it = a} n small it =
-      short_extends i16 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod i16 n))
-  extended_means i32 {it = a} n small it =
-      short_extends i32 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod i32 n))
-  extended_means i64 {it = a} n small it =
-      short_extends i64 {a = a} n refl small (itself it.low)
-        (omega only (it.has_bits, to_bits-mod i64 n))
-
-  pub extended_denotes : (ty : IntTy) {it : Number} {n : ℤ}
-      → fits ty n ≡ true
-      → GivesValue scene it (int ty n)
-      → Denotes scene (extended ty it) n
-  extended_denotes ty {n} small it = denotes_of_long n (extended_means ty n small it)
-
-  -- An operand's own bits, with zeros above them.
-  pub unsigned_is : (ty : IntTy) {a : Number} (x : ℤ)
-      → Means scene a x
-      → IsLong scene (extended (unsigned_of ty) a) (to_bits ty x)
-  unsigned_is ty x it = long_also (is_small ty x) (
-      extended_means (unsigned_of ty) (pos (to_bits ty x)) (does_fit ty x)
-        (gives_int (unsigned_of ty) (pos (to_bits ty x)) it (same_bits ty x)))
-    where
-      is_small : (own : IntTy) (n : ℤ) → to_bits own n % 2 ^ 128 ≡ to_bits own n
-      is_small u8 n = omega only (to_bits-mod u8 n)
-      is_small own n = omega only (to_bits-mod own n)
-
-      does_fit : (own : IntTy) (n : ℤ) → fits (unsigned_of own) (pos (to_bits own n)) ≡ true
-      does_fit u8 n = grind_qf only (to_bits-mod u8 n)
-      does_fit own n = grind_qf only (to_bits-mod own n)
-
-      same_bits : (own : IntTy) (n : ℤ)
-          → modulo n (2 ^ 128) % 2 ^ width (unsigned_of own)
-            ≡ to_bits (unsigned_of own) (pos (to_bits own n))
-      same_bits u8 n = omega only (low_bits u8 n, to_bits-mod u8 n)
-      same_bits own n = omega only (low_bits own n, to_bits-mod own n)
-
-  -- ---- Tests
-
-  pub is_before_is : (signed : Bool) {a b : Number} {m n : ℕ}
+  product_is_long_is : {a b : Number} {m n : ℕ}
       → IsLong scene a m
       → IsLong scene b n
-      → Is scene
-          (is_before signed a b)
-          (bit (cond signed (ltb ((m + 2 ^ 127) % 2 ^ 128) ((n + 2 ^ 127) % 2 ^ 128)) (ltb m n)))
-  unfolding is_before
-  is_before_is true {m} {n} first second =
-      pick_by (eqb (m / 2 ^ 64) (n / 2 ^ 64)) (binary_is is_equal tt first.high second.high)
-        (λ same.
-          is_also (grind_qf only (same, long_is_small first, long_is_small second))
-            (binary_is is_below tt first.low second.low))
-        λ differs.
-          is_also (grind_qf only (differs, long_is_small first, long_is_small second))
-            (binary_is is_less tt first.high second.high)
-  is_before_is false {m} {n} first second =
-      pick_by (eqb (m / 2 ^ 64) (n / 2 ^ 64)) (binary_is is_equal tt first.high second.high)
-        (λ same. is_also (grind_qf only same) (binary_is is_below tt first.low second.low))
-        λ differs. is_also (grind_qf only differs) (binary_is is_below tt first.high second.high)
-
-  pub is_negative_is : (ty : IntTy) {a : Number} (x : ℤ)
-      → fits ty x ≡ true
-      → Means scene a x
-      → Is scene (is_negative ty a) (bit (is_below_zero x))
-  unfolding is_negative
-  is_negative_is i128 x small it =
-      is_also (grind_qf only small) (binary_is is_less tt it.high (number_is 0))
-  is_negative_is i64 x small it =
-      is_also (grind_qf only small) (binary_is is_less tt it.low (number_is 0))
-  is_negative_is i32 x small it =
-      is_also (grind_qf only small) (binary_is is_less tt it.low (number_is 0))
-  is_negative_is i16 x small it =
-      is_also (grind_qf only small) (binary_is is_less tt it.low (number_is 0))
-  is_negative_is i8 x small it =
-      is_also (grind_qf only small) (binary_is is_less tt it.low (number_is 0))
-  is_negative_is _ x small it = is_also (grind_qf only small) (number_is 0)
+      → Is scene (product_is_long a b) (bit (leb (2 ^ 128) (m * n)))
+  unfolding product_is_long
+  product_is_long_is {m} {n} first second =
+      let middle = plus_is (times_is first.low second.high) (times_is first.high second.low) in
+      let m_parts : m % 2 ^ 64 + 2 ^ 64 * (m / 2 ^ 64) ≡ m = omega in
+      let n_parts : n % 2 ^ 64 + 2 ^ 64 * (n / 2 ^ 64) ≡ n = omega in
+      is_also
+        (ap bit (
+          long_by_parts (m % 2 ^ 64) (m / 2 ^ 64) (n % 2 ^ 64) (n / 2 ^ 64) omega omega ∙ λ i.
+          leb (2 ^ 128) (m_parts i * n_parts i)))
+        (either_by _ _
+          (either_by _ _ (both_by _ _ (is_nonzero first.high) (is_nonzero second.high)) (
+            either_by _ _ (is_nonzero (binary_is multiply_high tt first.low second.high))
+              (is_nonzero (binary_is multiply_high tt first.high second.low))))
+          (binary_is is_below tt (plus_is middle (binary_is multiply_high tt first.low second.low))
+            middle))
 
   mod _ {a b : Number} (x y : ℤ) (first : Means scene a x) (second : Means scene b y) where
-    pub equal_is : (ty : IntTy)
+    long_mul_is : (ty : IntTy)
+        → is_long ty ≡ true
         → fits ty x ≡ true
         → fits ty y ≡ true
-        → Is scene (equal ty a b) (bit (eqb_ℤ x y))
-    unfolding equal
-    equal_is u128 p q = is_also (grind_qf only (p, q)) (are_equal_is first second)
-    equal_is i128 p q = is_also (grind_qf only (p, q)) (are_equal_is first second)
-    equal_is _ p q = is_also (grind_qf only (p, q)) (binary_is is_equal tt first.low second.low)
+        → Is scene
+            (either (product_is_long (magnitude ty a) (magnitude ty b)) (
+              is_before false
+                (largest ty (signs_differ ty a b))
+                (product (magnitude ty a) (magnitude ty b))))
+            (bit (not (fits ty (x *ℤ y))))
+    long_mul_is ty long p q =
+        let left = magnitude_is ty x p first in
+        let right = magnitude_is ty y q second in
+        rw (product_sign x y) (
+          is_also (ap bit (long_mul ty _ _ long λ unsigned. signs_agree ty x y unsigned p q)) (
+            either_by _ _ (product_is_long_is left right) (
+              is_before_is false (largest_is ty _ (signs_differ_is ty x y p q first second))
+                (product_is left right))))
 
-    pub less_is : (ty : IntTy)
+    pub mul_overflows_is : (ty : IntTy)
         → fits ty x ≡ true
         → fits ty y ≡ true
-        → Is scene (less ty a b) (bit (ltb_ℤ x y))
-    unfolding less
-    less_is u128 p q = is_also (grind_qf only (p, q)) (is_before_is false first second)
-    less_is i128 p q = is_also (grind_qf only (p, q)) (is_before_is true first second)
-    less_is i64 p q = is_also (grind_qf only (p, q)) (binary_is is_less tt first.low second.low)
-    less_is i32 p q = is_also (grind_qf only (p, q)) (binary_is is_less tt first.low second.low)
-    less_is i16 p q = is_also (grind_qf only (p, q)) (binary_is is_less tt first.low second.low)
-    less_is i8 p q = is_also (grind_qf only (p, q)) (binary_is is_less tt first.low second.low)
-    less_is _ p q = is_also (grind_qf only (p, q)) (binary_is is_below tt first.low second.low)
+        → Is scene (mul_overflows ty a b) (bit (not (fits ty (x *ℤ y))))
+    unfolding mul_overflows
+    mul_overflows_is u128 p q = long_mul_is u128 refl p q
+    mul_overflows_is i128 p q = long_mul_is i128 refl p q
+    mul_overflows_is ty p q =
+        is_outside_is ty (x *ℤ y) refl (product_is_near ty x y p q) (product_means x y first second)
 
-  pub differ_by : {a b : Word} (p q : Bool)
-      → Is scene a (bit p)
-      → Is scene b (bit q)
-      → Is scene (differ a b) (bit (xor p q))
-  unfolding xor
-  differ_by true true first second = differ_is first second
-  differ_by true false first second = differ_is first second
-  differ_by false true first second = differ_is first second
-  differ_by false false first second = differ_is first second
+    mod _ {c : Number} (carry : Bool) (third : Means scene c (pos (cond carry 1 0))) where
+      abbrev z : ℤ
+      z = pos (cond carry 1 0)
 
-  pub signs_differ_is : (ty : IntTy) {a b : Number} (x y : ℤ)
-      → fits ty x ≡ true
-      → fits ty y ≡ true
+      two_steps : (ty : IntTy)
+          → is_long ty ≡ true
+          → fits ty x ≡ true
+          → fits ty y ≡ true
+          → (fits ty z ≡ true)
+            × (xor (not (fits ty (x +ℤ y))) (not (fits ty (wrap ty (x +ℤ y) +ℤ z)))
+                ≡ not (fits ty (x +ℤ y +ℤ z)))
+            × (xor (not (fits ty (x -ℤ y))) (not (fits ty (wrap ty (x -ℤ y) -ℤ z)))
+                ≡ not (fits ty (x -ℤ y -ℤ z)))
+      unfolding xor
+      two_steps u128 _ p q = (grind_qf only tt, grind_qf only (p, q), grind_qf only (p, q))
+      two_steps i128 _ p q = (grind_qf only tt, grind_qf only (p, q), grind_qf only (p, q))
+      two_steps _ never _ _ = absurd (cc only never)
+
+      long_carry : (ty : IntTy)
+          → is_long ty ≡ true
+          → fits ty x ≡ true
+          → fits ty y ≡ true
+          → Is scene
+              (differ (add_overflows ty a b) (add_overflows ty (sum a b) c))
+              (bit (not (fits ty (x +ℤ y +ℤ z))))
+            × Is scene
+                (differ (sub_overflows ty a b) (sub_overflows ty (difference a b) c))
+                (bit (not (fits ty (x -ℤ y -ℤ z))))
+      long_carry ty long p q =
+          let facts = two_steps ty long p q in
+          (is_also (ap bit facts.1) (
+              differ_by _ _ (add_overflows_is x y first second ty p q) (
+                add_overflows_is (wrap ty (x +ℤ y)) z
+                  (as_wrapped ty (x +ℤ y) long (sum_means x y first second)) third ty
+                  (fits-wrap ty (x +ℤ y)) facts.0)),
+            is_also (ap bit facts.2) (
+              differ_by _ _ (sub_overflows_is x y first second ty p q) (
+                sub_overflows_is (wrap ty (x -ℤ y)) z
+                  (as_wrapped ty (x -ℤ y) long (difference_means x y first second)) third ty
+                  (fits-wrap ty (x -ℤ y)) facts.0)))
+
+      pub carry_overflows_is : (ty : IntTy)
+          → fits ty x ≡ true
+          → fits ty y ≡ true
+          → Is scene
+              (carry_overflows ty sum (add_overflows ty) a b c)
+              (bit (not (fits ty (x +ℤ y +ℤ pos (cond carry 1 0)))))
+            × Is scene
+                (carry_overflows ty difference (sub_overflows ty) a b c)
+                (bit (not (fits ty (x -ℤ y -ℤ pos (cond carry 1 0)))))
+      unfolding carry_overflows
+      carry_overflows_is u128 p q = long_carry u128 refl p q
+      carry_overflows_is i128 p q = long_carry i128 refl p q
+      carry_overflows_is ty p q =
+          let near = sum_is_near ty x y carry p q in
+          (is_outside_is ty (x +ℤ y +ℤ z) refl near.0
+              (sum_means (x +ℤ y) z (sum_means x y first second) third),
+            is_outside_is ty (x -ℤ y -ℤ z) refl near.1
+              (difference_means (x -ℤ y) z (difference_means x y first second) third))
+
+  pub high_half_gives : (ty : IntTy) {a : Number} (n : ℤ)
+      → is_long ty ≡ false
+      → Means scene a n
+      → GivesValue scene (of_word (high_half ty a)) (int ty (floor_div n (2 ^ width ty)))
+  unfolding high_half
+  high_half_gives u128 _ never _ = absurd (cc only never)
+  high_half_gives i128 _ never _ = absurd (cc only never)
+  high_half_gives u64 n _ it =
+      gives_int u64 (floor_div n (2 ^ 64)) (word_is_long it.high) (grind_qf only tt)
+  high_half_gives i64 n _ it =
+      gives_int i64 (floor_div n (2 ^ 64)) (word_is_long it.high) (grind_qf only tt)
+  high_half_gives ty n _ it =
+      gives_int ty (floor_div n (2 ^ width ty))
+        (word_is_long (binary_is shift_right tt it.low (number_is (width ty)))) (grind_qf only tt)
+
+  pub saturating_cast_gives : (from to : IntTy) {a : Number} (x : ℤ)
+      → fits from x ≡ true
       → Means scene a x
-      → Means scene b y
-      → Is scene (signs_differ ty a b) (bit (xor (is_below_zero x) (is_below_zero y)))
-  unfolding signs_differ
-  signs_differ_is ty x y p q first second =
-      differ_by _ _ (is_negative_is ty x p first) (is_negative_is ty y q second)
-
-  pub negated_if_means : (ty : IntTy) {test : Word} {a : Number} (holds : Bool) (x : ℤ)
-      → Is scene test (bit holds)
-      → Means scene a x
-      → Means scene (negated_if ty test a) (cond holds (neg_ℤ x) x)
-  unfolding negated_if
-  negated_if_means _ holds x is_test it =
-      picked_by holds is_test
-        (λ yes. rw yes (long_also (negates x) (difference_is (literal_is 0) it))) λ no. rw no it
+      → GivesValue scene (saturating_cast from to a) (int to (clamp to x))
+  unfolding saturating_cast xor
+  saturating_cast_gives from to x small it =
+      let kept = wrapped_means to x it in
+      let sign = is_negative_is from x small it in
+      saturates to x (is_below_zero x)
+        (is_also (ap bit (is_kept to x (is_wide from x small))) (
+          either_by _ _ (opposite_is _ (are_equal_is it kept))
+            (differ_by _ _ sign (is_negative_is to (wrap to x) (fits-wrap to x) kept))))
+        sign (λ _. refl) _ it λ _. low_bits to x
     where
-      negates : (n : ℤ)
-          → (0 % 2 ^ 128 + (2 ^ 128 - modulo n (2 ^ 128))) % 2 ^ 128 ≡ modulo (neg_ℤ n) (2 ^ 128)
-      negates n = grind_qf
+      is_wide : (ty : IntTy) (n : ℤ) → fits ty n ≡ true → fits u128 n || fits i128 n ≡ true
+      is_wide u8 _ holds = grind_qf only holds
+      is_wide _ _ holds = grind_qf only holds
 
-  pub magnitude_is : (ty : IntTy) {a : Number} (x : ℤ)
-      → fits ty x ≡ true
-      → Means scene a x
-      → IsLong scene (magnitude ty a) (size_of x)
-  unfolding magnitude
-  magnitude_is ty x small it =
-      long_also (is_size ty x small) (negated_if_means ty _ x (is_negative_is ty x small it) it)
-    where
-      is_size : (own : IntTy) (n : ℤ)
-          → fits own n ≡ true
-          → modulo (cond (is_below_zero n) (neg_ℤ n) n) (2 ^ 128) ≡ size_of n
-      is_size u8 n holds = grind_qf only holds
-      is_size _ n holds = grind_qf only holds
+      is_kept : (ty : IntTy) (n : ℤ)
+          → fits u128 n || fits i128 n ≡ true
+          → not (eqb (modulo n (2 ^ 128)) (modulo (wrap ty n) (2 ^ 128)))
+              || xor (is_below_zero n) (is_below_zero (wrap ty n))
+            ≡ not (fits ty n)
+      is_kept u8 (pos _) holds = grind_qf only holds
+      is_kept u8 (negsuc _) holds = grind_qf only holds
+      is_kept _ (pos _) holds = grind_qf only holds
+      is_kept _ (negsuc _) holds = grind_qf only holds

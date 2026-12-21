@@ -1,6 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-fn main() -> u8 {
-    tool::main(14)
-}
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "tool",
+    # It has forms that proofs don't support yet.
+    proved = False,
+    deps = ["//library/std"],
+)

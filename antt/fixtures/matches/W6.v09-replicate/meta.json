@@ -1,14 +1,8 @@
-{
- "functions": [
-  "replicate"
- ],
- "verdict": "admitted",
- "rules": [
-  "11.4 ind",
-  "11.5 empty reach",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/v09-replicate/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub replicate : {A : Type 0} (n : ℕ) → A → Vec A n
+replicate zero x = nil
+replicate (suc n) x = cons x (replicate n x)

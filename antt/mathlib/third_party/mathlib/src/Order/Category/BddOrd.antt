@@ -3,639 +3,1063 @@
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of bounded orders
+-- # The category of Boolean algebras
 --
--- This defines `BddOrd`, the category of bounded orders.
+-- This defines `BoolAlg`, the category of Boolean algebras.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Category.Bipointed use
-    Bipointed, Bipointed-X-type, Bipointed-coded, Bipointed-has_forget, Bipointed-large_category
-use mathlib.CategoryTheory.Category.Bipointed.Bipointed
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩, forget⟨◌⟩
+from mathlib.CategoryTheory.ConcreteCategory.Forget use
+    HasForget₂, HasForget₂-forget₂, forget₂⟨◌⟩, forget⟨◌⟩
 use mathlib.CategoryTheory.Elementwise.Iso
+use mathlib.CategoryTheory.Functor.Basic.Functor
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.Core.Prelude.Subtype
-from mathlib.Core.Prelude.Subtype use coded as Subtype-coded
-from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.Instances.Parts.Order use basics, lattices
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Category.PartOrd use
-    PartOrd, PartOrd-carrier, PartOrd-carrier-coded, PartOrd-carrier-type,
-    PartOrd-carrier-wrap-cast, PartOrd-category, PartOrd-coded, PartOrd-concrete_category,
-    PartOrd-str
-use mathlib.Order.Category.PartOrd.PartOrd
-use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Order.BooleanAlgebra.Basic.OrderDual
+from mathlib.Order.BooleanAlgebra.Defs use
+    BooleanAlgebra, BooleanAlgebra-coded, BooleanAlgebra-to_bounded_order,
+    BooleanAlgebra-to_distrib_lattice, PUnit-boolean_algebra
+use mathlib.Order.BooleanAlgebra.Defs.PUnit
+use mathlib.Order.BooleanAlgebra.Set.Set
+from mathlib.Order.Category.BddDistLat use
+    BddDistLat, BddDistLat-category, BddDistLat-coded, BddDistLat-concrete_category
+use mathlib.Order.Category.BddDistLat.BddDistLat
+from mathlib.Order.Category.DistLat use
+    DistLat-carrier, DistLat-carrier-coded, DistLat-carrier-type, DistLat-carrier-wrap-cast,
+    DistLat-str
+from mathlib.Order.Category.HeytAlg use
+    HeytAlg, HeytAlg-carrier, HeytAlg-carrier-coded, HeytAlg-carrier-type, HeytAlg-category,
+    HeytAlg-coded, HeytAlg-concrete_category, HeytAlg-str
+use mathlib.Order.Category.HeytAlg.HeytAlg
+from mathlib.Order.Heyting.Hom use
+    BiheytingHomClass-to_heyting_hom_class, CoheytingHomClass-to_bounded_lattice_hom_class,
+    HeytingHom, OrderIsoClass-to_coheyting_hom_class,
+    coe_tc_heyting_hom_of_heyting_hom_class-map-inf',
+    coe_tc_heyting_hom_of_heyting_hom_class-map-sup', map-himp
+use mathlib.Order.Heyting.Hom.BiheytingHomClass
+use mathlib.Order.Heyting.Hom.HeytingHomClass
 use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.Bounded use
-    BoundedOrderHom, BoundedOrderHom-coded, BoundedOrderHom-fun_like, BoundedOrderHom-fun_like-coe,
-    OrderIsoClass-to_bounded_order_hom_class
-use mathlib.Order.Hom.Bounded.BoundedOrderHomClass
-use mathlib.Order.OrderDual.OrderDual
+from mathlib.Order.Hom.Bounded use map-bot, map-top
+from mathlib.Order.Hom.BoundedLattice use
+    BoundedLatticeHom, BoundedLatticeHom-bounded_lattice_hom_class, BoundedLatticeHom-coded,
+    BoundedLatticeHom-fun_like, BoundedLatticeHom-fun_like-coe,
+    BoundedLatticeHomClass-to_inf_top_hom_class, BoundedLatticeHomClass-to_sup_bot_hom_class,
+    InfTopHomClass-to_inf_hom_class, InfTopHomClass-to_top_hom_class,
+    SupBotHomClass-to_bot_hom_class, SupBotHomClass-to_sup_hom_class,
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot',
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf',
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup',
+    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top'
+from mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom use mk as BoundedLatticeHom-mk
+use mathlib.Order.Hom.BoundedLattice.SupBotHomClass
+from mathlib.Order.Hom.CompleteLattice use
+    CompleteLatticeHom-coded, CompleteLatticeHom-complete_lattice_hom_class,
+    CompleteLatticeHom-fun_like, CompleteLatticeHom-fun_like-coe,
+    CompleteLatticeHomClass-to_bounded_lattice_hom_class
+use mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom
+from mathlib.Order.Hom.Lattice use map-inf, map-sup
+use mathlib.Order.Hom.Lattice.InfHom
+use mathlib.Order.Hom.Lattice.LatticeHom
+use mathlib.Order.Hom.Lattice.SupHom
 use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, CoeFun, PUnit, U, ap, codes, enc, in_all, in_eq, in_refl, law, refl, Π_coded', ⇑, ⇓, ↥₁◌,
-    ◌↔◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
+    Coded, CoeFun, CoeType, Le, Lt, PUnit, SDiff, U, Unwrap, Wrap, ap, codes, enc, in_all, in_eq,
+    in_refl, law, recode, refl, ⇑, ⇓, ↥₁◌, ◌↔◌, ◌∈ᵖ◌, ◌∖◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Bot, BoundedOrder, BoundedOrder-coded, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order,
-    Equiv-equiv_like-coe, FunLike, Inhabited, OrderBot, OrderBot-to_bot, OrderDual,
-    OrderDual-bounded_order, OrderDual-coded, OrderDual-partial_order, OrderDual-preorder,
-    OrderIso-equiv_like, OrderIso-fun_like, OrderIso-order_iso_class, OrderTop, OrderTop-to_top,
-    PUnit-complete_boolean_algebra, PartialOrder, RelIso-coded, Top, id, ⊤, ⊥ₒ, ◌ᵒᵈ, ◌→o◌, ◌∘◌, ◌≃o◌
+    BiheytingAlgebra-to_coheyting_algebra, BiheytingAlgebra-to_heyting_algebra,
+    BooleanAlgebra-to_biheyting_algebra, Bot, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    Compl, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_lattice, DistribLattice,
+    Equiv-equiv_like-coe, FunLike, GeneralizedHeytingAlgebra-to_himp,
+    GeneralizedHeytingAlgebra-to_lattice, HImp, HeytingAlgebra-to_bounded_order,
+    HeytingAlgebra-to_generalized_heyting_algebra, Inhabited, Lattice, OrderBot-to_bot, OrderDual,
+    OrderDual-boolean_algebra, OrderDual-bounded_order, OrderDual-coded, OrderDual-lattice,
+    OrderIso-equiv_like, OrderIso-fun_like, OrderIso-fun_like-coe, OrderIso-order_iso_class,
+    OrderTop-to_top, PartialOrder, Preorder, RelIso-coded, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup, Set, Set-boolean_algebra,
+    Set-complete_atomic_boolean_algebra, Top, id, ⊤, ⊥ₒ, ◌ᵒᵈ, ◌ᵒᵖ₀, ◌ᶜ, ◌⇨◌, ◌∘◌, ◌≃o◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
-    ConcreteCategory-of_hom, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category-coe, types, 𝟙ˡ, 𝟭, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌,
-    ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
-pub mod BoundedOrder where
-  pub from mathlib.Order.BoundedOrder.Basic.BoundedOrder use coded
-pub mod BoundedOrderHom where
-  pub from mathlib.Order.Hom.Bounded.BoundedOrderHom use coded, ext, fun_like, map-bot', map-top'
-  unfoldable pub from mathlib.Order.Hom.Bounded.BoundedOrderHom use comp, dual, id
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom, Functor-coded, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category-coe, types, 𝟙ˡ, 𝟭,
+    hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
+pub mod BooleanAlgebra where
+  pub from mathlib.Order.BooleanAlgebra.Defs.BooleanAlgebra use coded
+pub mod BoundedLatticeHom where
+  pub from mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom use coded, ext, fun_like
+  unfoldable pub from mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom use comp, dual, id
+mod BoundedLatticeHomClass where
+  pub from mathlib.Order.Heyting.Hom.BoundedLatticeHomClass use to_biheyting_hom_class
+  pub from mathlib.Order.Hom.BoundedLattice.BoundedLatticeHomClass use
+      to_inf_top_hom_class, to_sup_bot_hom_class
+mod HeytingHom where
+  unfoldable pub from mathlib.Order.Category.HeytAlg.HeytingHom use cast_of
+  unfoldable pub from mathlib.Order.Heyting.Hom.HeytingHom use comp, id
 
 mod Root where
   pub mod Iso where
     pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
 
--- The category of bounded orders with monotone functions.
-pub record BddOrd {ℓ} : Type (ℓ + 1) where
-  -- The underlying object in the category of partial orders.
-  pub to_part_ord : PartOrd {ℓ}
-  pub open to_part_ord use *
-  pub is_bounded_order : BoundedOrder (↥₁ to_part_ord)
+-- The category of Boolean algebras.
+pub record BoolAlg {ℓ} : Type (ℓ + 1) where
+  -- The underlying Boolean algebra.
+  pub carrier : U {ℓ}
+  pub str : BooleanAlgebra carrier.carrier
 
-pub mod BddOrd where
-  instance pub coded {ℓ} : Coded (BddOrd {ℓ})
-  coded = hlevel (codes, PartOrd.coded, PartOrd.carrier-coded, BoundedOrder.coded)
+pub mod BoolAlg where
+  instance pub coded {ℓ} : Coded (BoolAlg {ℓ})
+  coded = hlevel (codes, BooleanAlgebra.coded)
 
-pub from BddOrd use coded as BddOrd-coded
+  abbrev pub of {ℓ} : (carrier : U {ℓ}) ⦃str : BooleanAlgebra carrier.carrier⦄ → BoolAlg {ℓ}
+  of carrier ⦃str⦄ = record { carrier = carrier; str = str }
+
+pub from BoolAlg use coded as BoolAlg-coded
+
+unfoldable pub BoolAlg-carrier {ℓ} : (s : BoolAlg {ℓ}) → Type ℓ
+BoolAlg-carrier s = s.carrier.carrier
+
+pub mod BoolAlg where
+  instance unfoldable abbrev pub carrier-coded {ℓ} : {s : BoolAlg {ℓ}} → Coded (BoolAlg-carrier s)
+  unfolding BoolAlg-carrier
+  carrier-coded {s} = s.carrier.coded
+
+  instance abbrev pub carrier-type {ℓ} : CoeType (BoolAlg {ℓ})
+  carrier-type = record { sort = λ s. BoolAlg-carrier s }
+
+  unfoldable abbrev pub carrier-wrap {ℓ} : {s : BoolAlg {ℓ}} (x : s.carrier.carrier) → ↥₁ s
+  unfolding BoolAlg-carrier
+  carrier-wrap x = x
+
+  instance abbrev pub carrier-wrap-cast {ℓ} : {s : BoolAlg {ℓ}} → Wrap (↥₁ s)
+  carrier-wrap-cast {s} = record { Inner = s.carrier.carrier; fn = carrier-wrap }
+
+unfoldable pub from BoolAlg use carrier-coded as BoolAlg-carrier-coded
+pub from BoolAlg use
+    carrier-type as BoolAlg-carrier-type, carrier-wrap-cast as BoolAlg-carrier-wrap-cast
 
 pub mod Bot where
-  abbrev pub via_part_ord_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : Bot α) → Bot (↥₁ (PartOrd.of ⟨ α ⟩))
-  via_part_ord_of x = record { bot = ⇑ (⊥ₒ ⦃botα = x⦄) }
+  abbrev pub via_bool_alg_carrier {ℓ} : {a : BoolAlg {ℓ}} (x : Bot a.carrier.carrier) → Bot (↥₁ a)
+  via_bool_alg_carrier x = record { bot = ⇑ (⊥ₒ ⦃botα = x⦄) }
 
-pub mod OrderBot where
-  pub via_part_ord_of-bot_le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : OrderBot α) (a : ↥₁ (PartOrd.of ⟨ α ⟩))
-      → ⊥ₒ ⦃botα = Bot.via_part_ord_of x.to_bot⦄ ≤ a
-  unfolding PartOrd-carrier
-  via_part_ord_of-bot_le x = x.bot_le'
+pub mod BoolAlg where
+  unfoldable abbrev pub carrier-unwrap {ℓ} : {s : BoolAlg {ℓ}} (x : ↥₁ s) → s.carrier.carrier
+  unfolding BoolAlg-carrier
+  carrier-unwrap x = x
 
-  abbrev pub via_part_ord_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : OrderBot α)
-      → OrderBot (↥₁ (PartOrd.of ⟨ α ⟩))
-  via_part_ord_of x = record {
-    to_bot = Bot.via_part_ord_of x.to_bot;
-    bot_le' = via_part_ord_of-bot_le x;
-  }
+  instance abbrev pub carrier-unwrap-cast {ℓ} : {s : BoolAlg {ℓ}} → Unwrap (↥₁ s)
+  carrier-unwrap-cast {s} = record { Inner = s.carrier.carrier; fn = carrier-unwrap }
+
+pub from BoolAlg use carrier-unwrap-cast as BoolAlg-carrier-unwrap-cast
+
+pub mod Compl where
+  abbrev pub via_carrier_boolean {ℓ} :
+      {a : BoolAlg {ℓ}} (x : Compl a.carrier.carrier) → Compl (↥₁ a)
+  via_carrier_boolean x = record { compl = λ a. ⇑ (◌ᶜ ⦃complα = x⦄ (⇓ a)) }
+
+pub mod HImp where
+  abbrev pub via_carrier_boolean_algebra {ℓ} :
+      {a : BoolAlg {ℓ}} (x : HImp a.carrier.carrier) → HImp (↥₁ a)
+  via_carrier_boolean_algebra x = record { himp = λ a a''. ⇑ (◌⇨◌ ⦃hiα = x⦄ (⇓ a) (⇓ a'')) }
+
+pub mod SDiff where
+  abbrev pub via_carrier_boolean_algebra {ℓ} :
+      {a : BoolAlg {ℓ}} (x : SDiff a.carrier.carrier) → SDiff (↥₁ a)
+  via_carrier_boolean_algebra x = record { sdiff = λ a a''. ⇑ (◌∖◌ ⦃i = x⦄ (⇓ a) (⇓ a'')) }
 
 pub mod Top where
-  abbrev pub via_part_ord_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : Top α) → Top (↥₁ (PartOrd.of ⟨ α ⟩))
-  via_part_ord_of x = record { top = ⇑ (⊤ ⦃topα = x⦄) }
+  abbrev pub via_carrier_boolean_alg {ℓ} :
+      {a : BoolAlg {ℓ}} (x : Top a.carrier.carrier) → Top (↥₁ a)
+  via_carrier_boolean_alg x = record { top = ⇑ (⊤ ⦃topα = x⦄) }
 
-pub mod OrderTop where
-  pub via_part_ord_of-le_top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : OrderTop α) (a : ↥₁ (PartOrd.of ⟨ α ⟩))
-      → a ≤ ⊤ ⦃topα = Top.via_part_ord_of x.to_top⦄
-  unfolding PartOrd-carrier
-  via_part_ord_of-le_top x = x.le_top'
+pub mod Le where
+  abbrev pub via_carrier_bool_alg {ℓ} : {a : BoolAlg {ℓ}} (x : Le a.carrier.carrier) → Le (↥₁ a)
+  via_carrier_bool_alg x = record { le = λ a a''. x.le (⇓ a) (⇓ a'') }
 
-  abbrev pub via_part_ord_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : OrderTop α)
-      → OrderTop (↥₁ (PartOrd.of ⟨ α ⟩))
-  via_part_ord_of x = record {
-    to_top = Top.via_part_ord_of x.to_top;
-    le_top' = via_part_ord_of-le_top x;
+pub mod Lt where
+  abbrev pub via_carrier_bool_alg {ℓ} : {a : BoolAlg {ℓ}} (x : Lt a.carrier.carrier) → Lt (↥₁ a)
+  via_carrier_bool_alg x = record { lt = λ a a''. x.lt (⇓ a) (⇓ a'') }
+
+pub mod Preorder where
+  abbrev pub via_carrier_po {ℓ} :
+      {a : BoolAlg {ℓ}} (x : Preorder a.carrier.carrier) → Preorder (↥₁ a)
+  via_carrier_po x = record {
+    to_le = Le.via_carrier_bool_alg x.to_le;
+    to_lt = Lt.via_carrier_bool_alg x.to_lt;
+    le_refl' = unfold BoolAlg-carrier in x.le_refl';
+    le_trans' = unfold BoolAlg-carrier in x.le_trans';
+    lt_iff_le_not_ge' = unfold BoolAlg-carrier in x.lt_iff_le_not_ge';
   }
 
-pub mod BoundedOrder where
-  abbrev pub via_part_ord_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (x : BoundedOrder α)
-      → BoundedOrder (↥₁ (PartOrd.of ⟨ α ⟩))
-  via_part_ord_of x = record {
-    to_order_top = OrderTop.via_part_ord_of x.to_order_top;
-    to_order_bot = OrderBot.via_part_ord_of x.to_order_bot;
+pub mod PartialOrder where
+  abbrev pub via_bool_alg_carrier {ℓ} :
+      {a : BoolAlg {ℓ}} (x : PartialOrder a.carrier.carrier) → PartialOrder (↥₁ a)
+  via_bool_alg_carrier x = record {
+    to_preorder = Preorder.via_carrier_po x.to_preorder;
+    le_antisymm' = unfold BoolAlg-carrier in x.le_antisymm';
   }
 
-pub mod BddOrd where
-  -- Construct a bundled `BddOrd` from the underlying type and class.
-  abbrev pub of {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃oX : PartialOrder X⦄ ⦃oX' : BoundedOrder X⦄ → BddOrd {ℓ}
-  of X ⦃oX⦄ ⦃oX'⦄ = record {
-    to_part_ord = record { carrier = ⟨ X ⟩; str = oX };
-    is_bounded_order = BoundedOrder.via_part_ord_of oX';
+pub mod SemilatticeSup where
+  abbrev pub via_carrier_lattice {ℓ} :
+      {a : BoolAlg {ℓ}} (x : SemilatticeSup a.carrier.carrier) → SemilatticeSup (↥₁ a)
+  via_carrier_lattice x = record {
+    to_partial_order = PartialOrder.via_bool_alg_carrier x.to_partial_order;
+    sup = λ a a''. ⇑ (x.sup (⇓ a) (⇓ a''));
+    le_sup_left' = unfold BoolAlg-carrier in x.le_sup_left';
+    le_sup_right' = unfold BoolAlg-carrier in x.le_sup_right';
+    sup_le' = unfold BoolAlg-carrier in x.sup_le';
   }
 
-  -- The type of morphisms in `BddOrd`.
-  pub record Hom {ℓ} (X Y : BddOrd {ℓ}) : Type ℓ where
-    -- The underlying `BoundedOrderHom`.
-    pub hom' :
-        BoundedOrderHom
-          (↥₁ X.to_part_ord)
-          (↥₁ Y.to_part_ord)
-          ⦃oα' = X.is_bounded_order⦄
-          ⦃oβ' = Y.is_bounded_order⦄
+pub mod Lattice where
+  abbrev pub via_carrier_distrib_lattice {ℓ} :
+      {a : BoolAlg {ℓ}} (x : Lattice a.carrier.carrier) → Lattice (↥₁ a)
+  via_carrier_distrib_lattice x = record {
+    to_semilattice_sup = SemilatticeSup.via_carrier_lattice x.to_semilattice_sup;
+    inf = λ a a''. ⇑ (x.inf (⇓ a) (⇓ a''));
+    inf_le_left' = unfold BoolAlg-carrier in x.inf_le_left';
+    inf_le_right' = unfold BoolAlg-carrier in x.inf_le_right';
+    le_inf' = unfold BoolAlg-carrier in x.le_inf';
+  }
+
+pub mod DistribLattice where
+  abbrev pub via_carrier_boolean {ℓ} :
+      {a : BoolAlg {ℓ}} (x : DistribLattice a.carrier.carrier) → DistribLattice (↥₁ a)
+  via_carrier_boolean x = record {
+    to_lattice = Lattice.via_carrier_distrib_lattice x.to_lattice;
+    le_sup_inf' = unfold BoolAlg-carrier in x.le_sup_inf';
+  }
+
+pub mod BooleanAlgebra where
+  abbrev pub via_bool_alg_carrier {ℓ} :
+      {a : BoolAlg {ℓ}} (x : BooleanAlgebra a.carrier.carrier) → BooleanAlgebra (↥₁ a)
+  via_bool_alg_carrier x = record {
+    to_distrib_lattice = DistribLattice.via_carrier_boolean x.to_distrib_lattice;
+    to_compl = Compl.via_carrier_boolean x.to_compl;
+    to_sdiff = SDiff.via_carrier_boolean_algebra x.to_sdiff;
+    to_himp = HImp.via_carrier_boolean_algebra x.to_himp;
+    to_top = Top.via_carrier_boolean_alg x.to_top;
+    to_bot = Bot.via_bool_alg_carrier x.to_bot;
+    inf_compl_le_bot' = unfold BoolAlg-carrier in x.inf_compl_le_bot';
+    top_le_sup_compl' = unfold BoolAlg-carrier in x.top_le_sup_compl';
+    le_top' = unfold BoolAlg-carrier in x.le_top';
+    bot_le' = unfold BoolAlg-carrier in x.bot_le';
+    sdiff_eq' = unfold BoolAlg-carrier in x.sdiff_eq';
+    himp_eq' = unfold BoolAlg-carrier in x.himp_eq';
+  }
+
+instance abbrev pub BoolAlg-str {ℓ} : (s : BoolAlg {ℓ}) → BooleanAlgebra (↥₁ s)
+BoolAlg-str s = BooleanAlgebra.via_bool_alg_carrier s.str
+
+pub mod BoolAlg where
+  -- The type of morphisms in `BoolAlg`.
+  pub record Hom {ℓ} (X Y : BoolAlg {ℓ}) : Type ℓ where
+    -- The underlying `BoundedLatticeHom`.
+    pub hom' : BoundedLatticeHom (↥₁ X) (↥₁ Y)
 
   pub mod Hom where
-    instance pub coded {ℓ} : {X Y : BddOrd {ℓ}} → Coded (Hom X Y)
-    coded = hlevel (codes, PartOrd.carrier-coded, BoundedOrderHom.coded)
+    mod _ {ℓ} {X Y : BoolAlg {ℓ}} where
+      instance pub coded : Coded (Hom X Y)
+      coded = hlevel (codes, carrier-coded, BoundedLatticeHom.coded)
 
-    abbrev pub mk_internal {ℓ} :
-        {X Y : BddOrd {ℓ}}
-        (hom' : BoundedOrderHom
-          (↥₁ X.to_part_ord)
-          (↥₁ Y.to_part_ord)
-          ⦃oα' = X.is_bounded_order⦄
-          ⦃oβ' = Y.is_bounded_order⦄)
-        → Hom X Y
-    mk_internal hom' = record { hom' = hom' }
+      abbrev pub mk_internal : (hom' : BoundedLatticeHom (↥₁ X) (↥₁ Y)) → Hom X Y
+      mk_internal hom' = record { hom' = hom' }
 
-    pub ext {ℓ} : {X Y : BddOrd {ℓ}} {x y : Hom X Y} (hom' : x.hom' ≡ y.hom') → x ≡ y
-    ext hom' i = record { hom' = hom' i }
+      pub ext : {x y : Hom X Y} (hom' : x.hom' ≡ y.hom') → x ≡ y
+      ext hom' i = record { hom' = hom' i }
 
-    pub ext_iff {ℓ} : {X Y : BddOrd {ℓ}} {x y : Hom X Y} → x ≡ y ↔ x.hom' ≡ y.hom'
-    ext_iff = (ap λ z. z.hom', ext)
+      pub ext_iff : {x y : Hom X Y} → x ≡ y ↔ x.hom' ≡ y.hom'
+      ext_iff = (ap λ z. z.hom', ext)
 
   from Hom use coded as Hom-coded
 
-  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} BddOrd
+  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} BoolAlg
   category = record {
     to_category_struct = record {
       to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
-      id = λ x.
-          ⇑ (Hom.mk_internal (BoundedOrderHom.id (↥₁ x.to_part_ord) ⦃oα' = x.is_bounded_order⦄));
-      comp = λ _ _ _ f g. ⇑ (Hom.mk_internal
-            (BoundedOrderHom.comp ⦃oα' = _⦄ ⦃oβ' = _⦄ ⦃oγ' = _⦄ (⇓ g).hom' (⇓ f).hom'));
+      id = λ X. ⇑ (Hom.mk_internal (BoundedLatticeHom.id (↥₁ X)));
+      comp = λ _ _ _ f g. ⇑ (Hom.mk_internal (BoundedLatticeHom.comp (⇓ g).hom' (⇓ f).hom'));
     };
     id_comp' =
-        unfold BoundedOrderHom.comp BoundedOrderHom.id CategoryStruct-comp CategoryStruct-id
-          DFunLike.coe OrderHom.comp OrderHom.id in
-        λ _ _ _. in_refl;
+        unfold BoundedLatticeHom.comp BoundedLatticeHom.id CategoryStruct-comp CategoryStruct-id
+          DFunLike.coe LatticeHom.comp LatticeHom.id SupHom.comp in
+        λ _ _ f. in_refl;
     comp_id' =
-        unfold BoundedOrderHom.comp BoundedOrderHom.id CategoryStruct-comp CategoryStruct-id
-          DFunLike.coe OrderHom.comp OrderHom.id in
-        λ _ _ _. in_refl;
+        unfold BoundedLatticeHom.comp BoundedLatticeHom.id CategoryStruct-comp CategoryStruct-id
+          DFunLike.coe LatticeHom.comp LatticeHom.id SupHom.comp in
+        λ _ _ f. in_refl;
     assoc' =
-        unfold BoundedOrderHom.comp CategoryStruct-comp DFunLike.coe OrderHom.comp in
-        λ _ _ _ _ _ _ _. in_refl;
+        unfold BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe LatticeHom.comp
+          SupHom.comp in
+        λ _ _ _ _ f g h. in_refl;
   }
 
-  pub concrete_category-comp_apply {ℓ} :
-      (X Y Z : BddOrd {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X.to_part_ord)
+  pub concrete_category-comp_apply {ℓ} : (X Y Z : BoolAlg {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X)
       → ⟦ (⇓ (f ≫ g)).hom' ⟧ x ≐ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ f).hom' ⟧ x)
-  unfolding BoundedOrderHom.comp CategoryStruct-comp DFunLike.coe OrderHom.comp
+  unfolding BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe LatticeHom.comp SupHom.comp
   concrete_category-comp_apply _ _ _ _ _ _ = in_refl
 
   instance abbrev pub concrete_category {ℓ} :
-      ConcreteCategory
-        ⌜ BddOrd {ℓ} ⌝
-        (λ x₁ x₂.
-          BoundedOrderHom
-            (↥₁ x₁.to_part_ord)
-            (↥₁ x₂.to_part_ord)
-            ⦃oα' = x₁.is_bounded_order⦄
-            ⦃oβ' = x₂.is_bounded_order⦄)
-        λ X. ↥₁ X.to_part_ord
+      ConcreteCategory ⌜ BoolAlg {ℓ} ⌝ (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁) (↥₁ x₂)) ↥₁◌
   concrete_category = record {
     hom = λ _ _ a. (⇓ a).hom';
     of_hom = λ _ _ a. ⇑ (Hom.mk_internal a);
     hom_of_hom' = unfold law in λ _ _ _. in_refl;
     of_hom_hom' = unfold law in λ _ _ _. in_refl;
     id_apply' =
-        unfold BoundedOrderHom.id CategoryStruct-id DFunLike.coe OrderHom.id in
+        unfold BoundedLatticeHom.id CategoryStruct-id DFunLike.coe LatticeHom.id in
         in_all λ _. in_all λ _. in_refl;
     comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
   }
 
   pub mod Hom where
-    -- Turn a morphism in `BddOrd` back into a `BoundedOrderHom`.
-    abbrev pub hom {ℓ} : {X Y : BddOrd {ℓ}} (f : Hom X Y)
-        → BoundedOrderHom
-            (↥₁ X.to_part_ord)
-            (↥₁ Y.to_part_ord)
-            ⦃oα' = X.is_bounded_order⦄
-            ⦃oβ' = Y.is_bounded_order⦄
+    -- Turn a morphism in `BoolAlg` back into a `BoundedLatticeHom`.
+    abbrev pub hom {ℓ} : {X Y : BoolAlg {ℓ}} (f : Hom X Y) → BoundedLatticeHom (↥₁ X) (↥₁ Y)
     hom {X} {Y} f = hom⟨ concrete_category ⟩ (⇑ {F = X ⟶ Y} f)
 
-pub from BddOrd.Hom use coded as BddOrd-Hom-coded
-pub from BddOrd use category as BddOrd-category, concrete_category as BddOrd-concrete_category
+pub from BoolAlg.Hom use coded as BoolAlg-Hom-coded
+pub from BoolAlg use category as BoolAlg-category, concrete_category as BoolAlg-concrete_category
 
-pub mod BoundedOrderHom where
+pub mod BoundedLatticeHom where
   unfoldable abbrev pub cast_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃oα₁ : PartialOrder α₁⦄
-      ⦃oα₁' : BoundedOrder α₁⦄ ⦃oα₂ : PartialOrder α₂⦄ ⦃oα₂' : BoundedOrder α₂⦄
-      (x : BoundedOrderHom α₁ α₂)
-      → BoundedOrderHom
-          (↥₁ (BddOrd.of α₁).to_part_ord)
-          (↥₁ (BddOrd.of α₂).to_part_ord)
-          ⦃oα' = (BddOrd.of α₁).is_bounded_order⦄
-          ⦃oβ' = (BddOrd.of α₂).is_bounded_order⦄
-  unfolding PartOrd-carrier
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃algα₁ : BooleanAlgebra α₁⦄
+      ⦃algα₂ : BooleanAlgebra α₂⦄ (x : BoundedLatticeHom α₁ α₂)
+      → BoundedLatticeHom (↥₁ (BoolAlg.of ⟨ α₁ ⟩)) (↥₁ (BoolAlg.of ⟨ α₂ ⟩))
+  unfolding BoolAlg-carrier
   cast_of x = x
 
-pub mod BddOrd where
-  -- View a `BoundedOrderHom` as a morphism in `BddOrd`.
+pub mod BoolAlg where
+  -- View a `BoundedLatticeHom` as a morphism in `BoolAlg`.
   abbrev pub of_hom {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃oX : PartialOrder X⦄
-      ⦃oX' : BoundedOrder X⦄ ⦃oY : PartialOrder Y⦄ ⦃oY' : BoundedOrder Y⦄ (f : BoundedOrderHom X Y)
-      → of X ⟶ of Y
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃algX : BooleanAlgebra X⦄
+      ⦃algY : BooleanAlgebra Y⦄ (f : BoundedLatticeHom X Y)
+      → of ⟨ X ⟩ ⟶ BoolAlg.of ⟨ Y ⟩
   of_hom f =
-      ConcreteCategory-of_hom ⌜ BddOrd ⌝ (λ X. ↥₁ X.to_part_ord) ⦃i = concrete_category⦄
-        (BoundedOrderHom.cast_of f)
+      ConcreteCategory-of_hom ⌜ BoolAlg ⌝ ↥₁◌ ⦃i = concrete_category⦄ (BoundedLatticeHom.cast_of f)
 
-  instance abbrev pub concrete_category-coe {ℓ} : {X Y : BddOrd {ℓ}} → CoeFun (X ⟶ Y)
+  instance abbrev pub concrete_category-coe {ℓ} : {X Y : BoolAlg {ℓ}} → CoeFun (X ⟶ Y)
   concrete_category-coe {X} {Y} = record {
-    Arrow = ↥₁ X.to_part_ord → ↥₁ Y.to_part_ord;
+    Arrow = ↥₁ X → ↥₁ Y;
     fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
   }
 
-  pub coe-id {ℓ} : {X : BddOrd {ℓ}} → ⟦ 𝟙ˡ X ⟧ ≡ id
-  unfolding BoundedOrderHom.id CategoryStruct-id DFunLike.coe OrderHom.id
+  pub coe-id {ℓ} : {X : BoolAlg {ℓ}} → ⟦ 𝟙ˡ X ⟧ ≡ id
+  unfolding BoundedLatticeHom.id CategoryStruct-id DFunLike.coe LatticeHom.id
   coe-id = refl
 
-  pub coe-comp {ℓ} : {X Y Z : BddOrd {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
-  unfolding BoundedOrderHom.comp CategoryStruct-comp DFunLike.coe OrderHom.comp
+  pub coe-comp {ℓ} : {X Y Z : BoolAlg {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
+  unfolding BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe LatticeHom.comp SupHom.comp
   coe-comp = refl
 
-  abbrev pub forget {ℓ} : ⌜ BddOrd {ℓ} ⌝ ⥤ ⌜ U {ℓ} ⌝
+  abbrev pub forget {ℓ} : ⌜ BoolAlg {ℓ} ⌝ ⥤ ⌜ U {ℓ} ⌝
   forget = forget⟨ concrete_category ⟩
 
-  pub forget-map {ℓ} : {X Y : BddOrd {ℓ}} (f : X ⟶ Y) → ⟦ forget $₁ f ⟧ ≡ ⟦ f ⟧
+  pub forget-map {ℓ} : {X Y : BoolAlg {ℓ}} (f : X ⟶ Y) → ⟦ forget $₁ f ⟧ ≡ ⟦ f ⟧
   unfolding DFunLike.coe
   forget-map f = refl
 
-  abbrev pub hom_coded {ℓ} : (x x' : BddOrd {ℓ})
-      → Coded (
-          BoundedOrderHom
-            (↥₁ x.to_part_ord)
-            (↥₁ x'.to_part_ord)
-            ⦃oα' = x.is_bounded_order⦄
-            ⦃oβ' = x'.is_bounded_order⦄)
-  hom_coded x x' = BoundedOrderHom.coded ⦃oα' = x.is_bounded_order⦄ ⦃oβ' = x'.is_bounded_order⦄
+  abbrev pub hom_coded {ℓ} : (x x' : BoolAlg {ℓ}) → Coded (BoundedLatticeHom (↥₁ x) (↥₁ x'))
+  hom_coded _ _ = BoundedLatticeHom.coded
 
-  abbrev pub carrier_coded {ℓ} : (x : BddOrd {ℓ}) → Coded (↥₁ x.to_part_ord)
-  carrier_coded _ = PartOrd.carrier-coded
+  abbrev pub carrier_coded {ℓ} : (x : BoolAlg {ℓ}) → Coded (↥₁ x)
+  carrier_coded _ = carrier-coded
 
-  pub ext {ℓ} :
-      {X Y : BddOrd {ℓ}} {f g : X ⟶ Y} (w : (x : ↥₁ X.to_part_ord) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
-  ext w = ConcreteCategory.hom_ext ⦃conCFC = concrete_category⦄ _ _ w
+  mod _ {ℓ} {X Y : BoolAlg {ℓ}} {f g : X ⟶ Y} where
+    pub ext : (w : (x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
+    ext w = ConcreteCategory.hom_ext ⦃conCFC = concrete_category⦄ f g w
 
-  pub ext_iff {ℓ} :
-      {X Y : BddOrd {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ ((x : ↥₁ X.to_part_ord) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
-  ext_iff = grind ext
+    pub ext_iff : f ≡ g ↔ ((x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
+    ext_iff = grind ext
 
-  pub coe_of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃oX : PartialOrder X⦄ ⦃oX' : BoundedOrder X⦄
-      → ⟨ ↥₁ (of X).to_part_ord ⟩ ≡ ⟨ X ⟩
-  unfolding PartOrd-carrier
+  pub coe_of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃algX : BooleanAlgebra X⦄ → ⟨ ↥₁ (of ⟨ X ⟩) ⟩ ≡ ⟨ X ⟩
+  unfolding BoolAlg-carrier
   coe_of X = refl
 
-  pub hom-id {ℓ} : {X : BddOrd {ℓ}}
-      → let instance iX = X.is_bounded_order in
-        Hom.hom (⇓ (𝟙ˡ X)) ≡ BoundedOrderHom.id (↥₁ X.to_part_ord)
-  unfolding BoundedOrderHom.id CategoryStruct-id
+  pub hom-id {ℓ} : {X : BoolAlg {ℓ}} → Hom.hom (⇓ (𝟙ˡ X)) ≡ BoundedLatticeHom.id (↥₁ X)
+  unfolding BoundedLatticeHom.id CategoryStruct-id
   hom-id = refl
 
-  pub id_apply {ℓ} : (X : BddOrd {ℓ}) (x : ↥₁ X.to_part_ord) → ⟦ 𝟙ˡ X ⟧ x ≡ x
-  unfolding BoundedOrderHom.id CategoryStruct-id DFunLike.coe OrderHom.id
+  pub id_apply {ℓ} : (X : BoolAlg {ℓ}) (x : ↥₁ X) → ⟦ 𝟙ˡ X ⟧ x ≡ x
+  unfolding BoundedLatticeHom.id CategoryStruct-id DFunLike.coe LatticeHom.id
   id_apply X x = refl
 
-  pub hom-comp {ℓ} : {X Y Z : BddOrd {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
-      → let instance iX = X.is_bounded_order in
-        let instance iZ = Z.is_bounded_order in
-        Hom.hom (⇓ (f ≫ g)) ≡ BoundedOrderHom.comp ⦃oβ' = _⦄ (Hom.hom (⇓ g)) (Hom.hom (⇓ f))
-  unfolding BoundedOrderHom.comp CategoryStruct-comp
-  hom-comp f g = refl
+  mod _ {ℓ} {X Y Z : BoolAlg {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) where
+    pub hom-comp : Hom.hom (⇓ (f ≫ g)) ≡ BoundedLatticeHom.comp (Hom.hom (⇓ g)) (Hom.hom (⇓ f))
+    unfolding BoundedLatticeHom.comp CategoryStruct-comp
+    hom-comp = refl
 
-  pub comp_apply {ℓ} : {X Y Z : BddOrd {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X.to_part_ord)
-      → ⟦ f ≫ g ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
-  unfolding BoundedOrderHom.comp CategoryStruct-comp DFunLike.coe OrderHom.comp
-  comp_apply f g x = refl
+    pub comp_apply : (x : ↥₁ X) → ⟦ f ≫ g ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
+    unfolding BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe LatticeHom.comp SupHom.comp
+    comp_apply x = refl
 
-  pub hom_ext {ℓ} : {X Y : BddOrd {ℓ}} {f g : X ⟶ Y} (hf : Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)) → f ≡ g
-  hom_ext hf i = ⇑ (Hom.ext hf i)
+  mod _ {ℓ} {X Y : BoolAlg {ℓ}} {f g : X ⟶ Y} where
+    pub hom_ext : (hf : Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)) → f ≡ g
+    hom_ext hf i = ⇑ (Hom.ext hf i)
 
-  pub hom_ext_iff {ℓ} : {X Y : BddOrd {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)
-  hom_ext_iff = grind hom_ext
+    pub hom_ext_iff : f ≡ g ↔ Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)
+    hom_ext_iff = grind hom_ext
 
   pub hom-of_hom {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃oX : PartialOrder X⦄
-      ⦃oX' : BoundedOrder X⦄ ⦃oY : PartialOrder Y⦄ ⦃oY' : BoundedOrder Y⦄ (f : BoundedOrderHom X Y)
-      → Hom.hom (⇓ (of_hom f)) ≡ BoundedOrderHom.cast_of f
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃algX : BooleanAlgebra X⦄
+      ⦃algY : BooleanAlgebra Y⦄ (f : BoundedLatticeHom X Y)
+      → Hom.hom (⇓ (of_hom f)) ≡ BoundedLatticeHom.cast_of f
   hom-of_hom f = refl
 
-  unfoldable abbrev pub of_hom-hom-cast {ℓ} : {a b : BddOrd {ℓ}} (x : a ⟶ b)
-      → of (↥₁ a.to_part_ord) ⦃oX' = a.is_bounded_order⦄
-        ⟶ of (↥₁ b.to_part_ord) ⦃oX' = b.is_bounded_order⦄
-  unfolding PartOrd-carrier
-  of_hom-hom-cast x = x
+pub from BoolAlg use concrete_category-coe as BoolAlg-concrete_category-coe
 
-  pub of_hom-hom {ℓ} : {X Y : BddOrd {ℓ}} (f : X ⟶ Y)
-      → let instance iX = X.is_bounded_order in
-        let instance iY = Y.is_bounded_order in of_hom (Hom.hom (⇓ f)) ≡ of_hom-hom-cast f
-  unfolding of_hom-hom-cast
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_bool_alg {ℓ} : {a b : BoolAlg {ℓ}} (x : a ⟶ b)
+      → BoolAlg.of ⟨ ↥₁ a ⟩ ⟶ record { carrier = ⟨ ↥₁ b ⟩; str = BoolAlg-str b }
+  unfolding BoolAlg-carrier
+  Hom-cast_bool_alg x = x
+
+pub mod BoolAlg where
+  pub of_hom-hom {ℓ} :
+      {X Y : BoolAlg {ℓ}} (f : X ⟶ Y) → of_hom (Hom.hom (⇓ f)) ≡ Quiver.Hom-cast_bool_alg f
+  unfolding Quiver.Hom-cast_bool_alg
   of_hom-hom f = refl
 
-  pub of_hom-id {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃oX : PartialOrder X⦄ ⦃oX' : BoundedOrder X⦄
-      → of_hom (BoundedOrderHom.id X) ≡ 𝟙ˡ (of X)
-  unfolding BoundedOrderHom.cast_of CategoryStruct-id
+  pub of_hom-id {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃algX : BooleanAlgebra X⦄
+      → of_hom (BoundedLatticeHom.id X) ≡ 𝟙ˡ (BoolAlg.of ⟨ X ⟩)
+  unfolding BoundedLatticeHom.cast_of CategoryStruct-id
   of_hom-id = refl
 
-  pub of_hom-comp {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄
-      ⦃oX : PartialOrder X⦄ ⦃oX' : BoundedOrder X⦄ ⦃oY : PartialOrder Y⦄ ⦃oY' : BoundedOrder Y⦄
-      ⦃oZ : PartialOrder Z⦄ ⦃oZ' : BoundedOrder Z⦄ (f : BoundedOrderHom X Y)
-      (g : BoundedOrderHom Y Z)
-      → of_hom (BoundedOrderHom.comp g f) ≡ of_hom f ≫ of_hom g
-  unfolding BoundedOrderHom.cast_of CategoryStruct-comp
-  of_hom-comp f g = refl
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ where
+    pub of_hom-comp :
+        {Z : Type ℓ} ⦃cZ : Coded Z⦄ ⦃algX : BooleanAlgebra X⦄ ⦃algY : BooleanAlgebra Y⦄
+        ⦃algZ : BooleanAlgebra Z⦄ (f : BoundedLatticeHom X Y) (g : BoundedLatticeHom Y Z)
+        → of_hom (BoundedLatticeHom.comp g f) ≡ of_hom f ≫ of_hom g
+    unfolding BoundedLatticeHom.cast_of CategoryStruct-comp
+    of_hom-comp f g = refl
 
-  pub of_hom_apply {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃oX : PartialOrder X⦄
-      ⦃oX' : BoundedOrder X⦄ ⦃oY : PartialOrder Y⦄ ⦃oY' : BoundedOrder Y⦄ (f : BoundedOrderHom X Y)
-      (x : X)
-      → ⟦ of_hom f ⟧ (⇑ x) ≡ ⇑ (⟦ f ⟧ x)
-  unfolding BoundedOrderHom.cast_of PartOrd-carrier
-  of_hom_apply f x = refl
+    pub of_hom_apply :
+        ⦃algX : BooleanAlgebra X⦄ ⦃algY : BooleanAlgebra Y⦄ (f : BoundedLatticeHom X Y) (x : X)
+        → ⟦ of_hom f ⟧ (carrier-wrap x) ≡ carrier-wrap (⟦ f ⟧ x)
+    unfolding BoolAlg-carrier BoundedLatticeHom.cast_of
+    of_hom_apply f x = refl
 
-  pub inv-hom_apply {ℓ} :
-      {X Y : BddOrd {ℓ}} (e : X ≅ Y) (x : ↥₁ X.to_part_ord) → ⟦ e.inv ⟧ (⟦ e.hom ⟧ x) ≡ x
-  inv-hom_apply e x = Root.Iso.hom-inv-id_apply e ⦃conCF = concrete_category⦄ x
+  mod _ {ℓ} {X Y : BoolAlg {ℓ}} (e : X ≅ Y) where
+    pub inv-hom_apply : (x : ↥₁ X) → ⟦ e.inv ⟧ (⟦ e.hom ⟧ x) ≡ x
+    inv-hom_apply x = Root.Iso.hom-inv-id_apply e ⦃conCF = concrete_category⦄ x
 
-  pub hom-inv_apply {ℓ} :
-      {X Y : BddOrd {ℓ}} (e : X ≅ Y) (s : ↥₁ Y.to_part_ord) → ⟦ e.hom ⟧ (⟦ e.inv ⟧ s) ≡ s
-  hom-inv_apply e s = Root.Iso.inv-hom-id_apply e ⦃conCF = concrete_category⦄ s
+    pub hom-inv_apply : (s : ↥₁ Y) → ⟦ e.hom ⟧ (⟦ e.inv ⟧ s) ≡ s
+    hom-inv_apply s = Root.Iso.inv-hom-id_apply e ⦃conCF = concrete_category⦄ s
 
-  instance abbrev pub inhabited {ℓ} : Inhabited (BddOrd {ℓ})
-  inhabited = record { default = of PUnit }
+  instance abbrev pub inhabited {ℓ} : Inhabited (BoolAlg {ℓ})
+  inhabited = record { default = record { carrier = ⟨ PUnit ⟩; str = PUnit.boolean_algebra } }
 
-  abbrev pub hom_fun_like {ℓ} : (x x' : BddOrd {ℓ})
-      → FunLike
-          (BoundedOrderHom
-            (↥₁ x.to_part_ord)
-            (↥₁ x'.to_part_ord)
-            ⦃oα' = x.is_bounded_order⦄
-            ⦃oβ' = x'.is_bounded_order⦄)
-          (↥₁ x.to_part_ord)
-          (↥₁ x'.to_part_ord)
-  hom_fun_like x x' =
-      BoundedOrderHom.fun_like ⦃oα' = x.is_bounded_order⦄ ⦃oβ' = x'.is_bounded_order⦄
+  -- Turn a `BoolAlg` into a `BddDistLat` by forgetting its complement operation.
+  abbrev pub to_bdd_dist_lat {ℓ} : (X : BoolAlg {ℓ}) → BddDistLat {ℓ}
+  to_bdd_dist_lat X = BddDistLat.of (↥₁ X)
 
-  unfoldable abbrev pub has_forget_to_part_ord-cast_map {ℓ} :
-      {a b : BddOrd {ℓ}}
-      (x : PartOrd.of ⟨ ↥₁ a.to_part_ord ⟩
-        ⟶ record { carrier = ⟨ ↥₁ b.to_part_ord ⟩; str = PartOrd-str b.to_part_ord })
-      → a.to_part_ord ⟶ b.to_part_ord
-  unfolding PartOrd-carrier
-  has_forget_to_part_ord-cast_map x = x
+  pub coe-to_bdd_dist_lat {ℓ} :
+      (X : BoolAlg {ℓ}) → ⟨ ↥₁ (to_bdd_dist_lat X).to_dist_lat ⟩ ≡ ⟨ ↥₁ X ⟩
+  unfolding DistLat-carrier
+  coe-to_bdd_dist_lat X = refl
 
-  instance abbrev pub has_forget_to_part_ord {ℓ} :
+  abbrev pub hom_fun_like {ℓ} :
+      (x x' : BoolAlg {ℓ}) → FunLike (BoundedLatticeHom (↥₁ x) (↥₁ x')) (↥₁ x) (↥₁ x')
+  hom_fun_like _ _ = BoundedLatticeHom.fun_like
+
+  instance abbrev pub has_forget_to_bdd_dist_lat {ℓ} :
       HasForget₂
-        ⌜ BddOrd {ℓ} ⌝
-        (λ x₁ x₂.
-          BoundedOrderHom
-            (↥₁ x₁.to_part_ord)
-            (↥₁ x₂.to_part_ord)
-            ⦃oα' = x₁.is_bounded_order⦄
-            ⦃oβ' = x₂.is_bounded_order⦄)
-        (λ X. ↥₁ X.to_part_ord)
-        ⌜ PartOrd ⌝
-        (λ x₁ x₂. ↥₁ x₁ →o ↥₁ x₂)
-        ⦃cFD = PartOrd.hom_coded⦄
+        ⌜ BoolAlg {ℓ} ⌝
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁) (↥₁ x₂))
         ↥₁◌
-        ⦃flFD = PartOrd.hom_fun_like⦄
-  has_forget_to_part_ord = record {
+        ⌜ BddDistLat ⌝
+        (λ x₁ x₂.
+          BoundedLatticeHom
+            (↥₁ x₁.to_dist_lat)
+            (↥₁ x₂.to_dist_lat)
+            ⦃oα = x₁.is_bounded_order⦄
+            ⦃oβ = x₂.is_bounded_order⦄)
+        λ X. ↥₁ X.to_dist_lat
+  has_forget_to_bdd_dist_lat = record {
     forget₂ = record {
-      obj = λ X. X.to_part_ord;
-      map = λ X Y f.
-          has_forget_to_part_ord-cast_map {a = X} {b = Y}
-            (PartOrd.of_hom (Hom.hom (⇓ f)).to_order_hom);
-      map_id' = unfold BoundedOrderHom.id CategoryStruct-id PartOrd-carrier in λ _. in_refl;
-      map_comp' =
-          unfold BoundedOrderHom.comp CategoryStruct-comp PartOrd-carrier in λ _ _ _ _ _. in_refl;
+      obj = λ X. BddDistLat.of (↥₁ X);
+      map = λ _ _ f. BddDistLat.of_hom (Hom.hom (⇓ f));
+      map_id' = unfold CategoryStruct-id DistLat-carrier in λ _. in_refl;
+      map_comp' = unfold CategoryStruct-comp DistLat-carrier in λ _ _ _ _ _. in_refl;
     };
-    forget_comp' =
-        unfold BoundedOrderHom.id CategoryStruct-id DFunLike.coe PartOrd-carrier in in_refl;
+    forget_comp' = unfold CategoryStruct-id DistLat-carrier in in_refl;
   }
 
-  instance abbrev pub has_forget_to_bipointed {ℓ} :
-      HasForget₂
-        ⌜ BddOrd {ℓ} ⌝
-        (λ x₁ x₂.
-          BoundedOrderHom
-            (↥₁ x₁.to_part_ord)
-            (↥₁ x₂.to_part_ord)
-            ⦃oα' = x₁.is_bounded_order⦄
-            ⦃oβ' = x₂.is_bounded_order⦄)
-        (λ X. ↥₁ X.to_part_ord)
-        ⌜ Bipointed ⌝
-        Bipointed.HomSubtype
-        ⦃cFD = λ a a'. Subtype.coded ⦃cα = Π_coded' (↥₁ a) (λ _. ↥₁ a') a.X.coded λ _. a'.X.coded⦄⦄
-        ↥₁◌
-        ⦃cCD = Bipointed.carrier_coded⦄
-        ⦃flFD = Bipointed.hom_fun_like⦄
-  has_forget_to_bipointed = record {
-    forget₂ = record {
-      obj = λ X.
-          let instance iX = X.is_bounded_order in
-          record { X = ⟨ ↥₁ X.to_part_ord ⟩; to_prod = (⊥ₒ, ⊤) };
-      map = λ X.
-          let instance iX = X.is_bounded_order in
-          λ Y f. record {
-            out = record {
-              to_fun = ⟦ f ⟧;
-              map_fst' =
-                  unfold DFunLike.coe in
-                  let instance iX = X.is_bounded_order in
-                  let instance iY = Y.is_bounded_order in
-                  in_eq (BoundedOrderHom.map-bot' (Hom.hom (⇓ f)));
-              map_snd' =
-                  unfold DFunLike.coe in
-                  let instance iX = X.is_bounded_order in
-                  let instance iY = Y.is_bounded_order in
-                  in_eq (BoundedOrderHom.map-top' (Hom.hom (⇓ f)));
-            };
+  mod _ {ℓ} {X Y : BoolAlg {ℓ}} (f : X ⟶ Y) where
+    pub has_forget_to_heyt_alg-map-sup' :
+        (a b : ↥₁ X) → ⟦ Hom.hom (⇓ f) ⟧ (a ⊔ b) ≐ ⟦ Hom.hom (⇓ f) ⟧ a ⊔ ⟦ Hom.hom (⇓ f) ⟧ b
+    has_forget_to_heyt_alg-map-sup' = recode (
+        map-sup
+          ⦃i = (BoundedLatticeHomClass.to_sup_bot_hom_class {α = ↥₁ X} {β = ↥₁ Y}).to_sup_hom_class⦄
+          (Hom.hom (⇓ f)))
+
+    pub has_forget_to_heyt_alg-map-inf' :
+        (a b : ↥₁ X) → ⟦ Hom.hom (⇓ f) ⟧ (a ⊓ b) ≐ ⟦ Hom.hom (⇓ f) ⟧ a ⊓ ⟦ Hom.hom (⇓ f) ⟧ b
+    has_forget_to_heyt_alg-map-inf' = recode (
+        map-inf
+          ⦃i = (BoundedLatticeHomClass.to_inf_top_hom_class {α = ↥₁ X} {β = ↥₁ Y}).to_inf_hom_class⦄
+          (Hom.hom (⇓ f)))
+
+    pub has_forget_to_heyt_alg-map-himp' :
+        (a b : ↥₁ X) → ⟦ Hom.hom (⇓ f) ⟧ (a ⇨ b) ≐ ⟦ Hom.hom (⇓ f) ⟧ a ⇨ ⟦ Hom.hom (⇓ f) ⟧ b
+    has_forget_to_heyt_alg-map-himp' a b = in_eq (
+        map-himp
+          ⦃i = BiheytingHomClass.to_heyting_hom_class
+            ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+          (Hom.hom (⇓ f)) a b)
+
+  pub has_forget_to_heyt_alg-map-id {ℓ} : (X : BoolAlg {ℓ})
+      → HeytAlg.of_hom (record {
+        to_lattice_hom = record {
+          to_sup_hom = record {
+            to_fun = ⟦ Hom.hom (⇓ (𝟙ˡ X)) ⟧;
+            map_sup'' =
+                coe_tc_heyting_hom_of_heyting_hom_class-map-sup'
+                  ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                    ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                  (Hom.hom (⇓ (𝟙ˡ X)));
           };
-      map_id' =
-          unfold Bipointed.Hom.id BoundedOrderHom.id CategoryStruct-id DFunLike.coe OrderHom.id in
-          λ _. in_refl;
-      map_comp' =
-          unfold Bipointed.Hom.comp BoundedOrderHom.comp CategoryStruct-comp DFunLike.coe
-            OrderHom.comp in
-          λ _ _ _ _ _. in_refl;
+          map_inf'' =
+              coe_tc_heyting_hom_of_heyting_hom_class-map-inf'
+                ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                  ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                (Hom.hom (⇓ (𝟙ˡ X)));
+        };
+        map_bot'' = in_eq (
+            map-bot
+              ⦃i = SupBotHomClass.to_bot_hom_class
+                ⦃sbhF = BoundedLatticeHomClass.to_sup_bot_hom_class
+                  ⦃blhF = HeytingHomClass.to_bounded_lattice_hom_class
+                    ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                      ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄⦄⦄⦄
+              (Hom.hom (⇓ (𝟙ˡ X))));
+        map_himp'' = recode (
+            map-himp {α = ↥₁ X} {β = ↥₁ X}
+              ⦃i = BiheytingHomClass.to_heyting_hom_class
+                ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+              (Hom.hom (⇓ (𝟙ˡ X))));
+      })
+        ≐ 𝟙ˡ (HeytAlg.of (↥₁ X))
+  unfolding BoundedLatticeHom.id CategoryStruct-id DFunLike.coe HeytAlg-carrier HeytingHom.id
+      LatticeHom.id
+  has_forget_to_heyt_alg-map-id = λ _. in_refl
+
+  pub has_forget_to_heyt_alg-map-comp {ℓ} : (X Y Z : BoolAlg {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z)
+      → HeytAlg.of_hom {X = ↥₁ X} {Y = ↥₁ Z} (record {
+        to_lattice_hom = record {
+          to_sup_hom = record {
+            to_fun = ⟦ Hom.hom (⇓ (f ≫ g)) ⟧;
+            map_sup'' =
+                coe_tc_heyting_hom_of_heyting_hom_class-map-sup'
+                  ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                    ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                  (Hom.hom (⇓ (f ≫ g)));
+          };
+          map_inf'' =
+              coe_tc_heyting_hom_of_heyting_hom_class-map-inf'
+                ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                  ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                (Hom.hom (⇓ (f ≫ g)));
+        };
+        map_bot'' = in_eq (
+            map-bot
+              ⦃i = SupBotHomClass.to_bot_hom_class
+                ⦃sbhF = BoundedLatticeHomClass.to_sup_bot_hom_class
+                  ⦃blhF = HeytingHomClass.to_bounded_lattice_hom_class
+                    ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                      ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄⦄⦄⦄
+              (Hom.hom (⇓ (f ≫ g))));
+        map_himp'' = recode (
+            map-himp {α = ↥₁ X} {β = ↥₁ Z}
+              ⦃i = BiheytingHomClass.to_heyting_hom_class
+                ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+              (Hom.hom (⇓ (f ≫ g))));
+      })
+        ≐ HeytAlg.of_hom {X = ↥₁ X} {Y = ↥₁ Y} (record {
+          to_lattice_hom = record {
+            to_sup_hom = record {
+              to_fun = ⟦ Hom.hom (⇓ f) ⟧;
+              map_sup'' =
+                  coe_tc_heyting_hom_of_heyting_hom_class-map-sup'
+                    ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                      ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                    (Hom.hom (⇓ f));
+            };
+            map_inf'' =
+                coe_tc_heyting_hom_of_heyting_hom_class-map-inf'
+                  ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                    ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                  (Hom.hom (⇓ f));
+          };
+          map_bot'' = in_eq (
+              map-bot
+                ⦃i = SupBotHomClass.to_bot_hom_class
+                  ⦃sbhF = BoundedLatticeHomClass.to_sup_bot_hom_class
+                    ⦃blhF = HeytingHomClass.to_bounded_lattice_hom_class
+                      ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                        ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄⦄⦄⦄
+                (Hom.hom (⇓ f)));
+          map_himp'' = recode (
+              map-himp {α = ↥₁ X} {β = ↥₁ Y}
+                ⦃i = BiheytingHomClass.to_heyting_hom_class
+                  ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                (Hom.hom (⇓ f)));
+        })
+          ≫ HeytAlg.of_hom (record {
+            to_lattice_hom = record {
+              to_sup_hom = record {
+                to_fun = ⟦ Hom.hom (⇓ g) ⟧;
+                map_sup'' =
+                    coe_tc_heyting_hom_of_heyting_hom_class-map-sup'
+                      ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                        ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                      (Hom.hom (⇓ g));
+              };
+              map_inf'' =
+                  coe_tc_heyting_hom_of_heyting_hom_class-map-inf'
+                    ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                      ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                    (Hom.hom (⇓ g));
+            };
+            map_bot'' = in_eq (
+                map-bot
+                  ⦃i = SupBotHomClass.to_bot_hom_class
+                    ⦃sbhF = BoundedLatticeHomClass.to_sup_bot_hom_class
+                      ⦃blhF = HeytingHomClass.to_bounded_lattice_hom_class
+                        ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                          ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄⦄⦄⦄
+                  (Hom.hom (⇓ g)));
+            map_himp'' = recode (
+                map-himp {α = ↥₁ Y} {β = ↥₁ Z}
+                  ⦃i = BiheytingHomClass.to_heyting_hom_class
+                    ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                  (Hom.hom (⇓ g)));
+          })
+  unfolding BoundedLatticeHom.comp CategoryStruct-comp DFunLike.coe HeytingHom.cast_of
+      HeytingHom.comp LatticeHom.comp SupHom.comp
+  has_forget_to_heyt_alg-map-comp = λ _ _ _ _ _. in_refl
+
+  pub has_forget_to_heyt_alg-forget-comp {ℓ} :
+      Functor.mk ⦃𝒞 = category {ℓ}⦄ ⦃𝒟 = HeytAlg.category {ℓ}⦄
+          (λ X. HeytAlg.of (↥₁ X))
+          (λ X Y f. HeytAlg.of_hom (record {
+            to_lattice_hom = record {
+              to_sup_hom = record {
+                to_fun = ⟦ Hom.hom (⇓ f) ⟧;
+                map_sup'' =
+                    coe_tc_heyting_hom_of_heyting_hom_class-map-sup'
+                      ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                        ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                      (Hom.hom (⇓ f));
+              };
+              map_inf'' =
+                  coe_tc_heyting_hom_of_heyting_hom_class-map-inf'
+                    ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                      ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                    (Hom.hom (⇓ f));
+            };
+            map_bot'' = in_eq (
+                map-bot
+                  ⦃i = SupBotHomClass.to_bot_hom_class
+                    ⦃sbhF = BoundedLatticeHomClass.to_sup_bot_hom_class
+                      ⦃blhF = HeytingHomClass.to_bounded_lattice_hom_class
+                        ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                          ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄⦄⦄⦄
+                  (Hom.hom (⇓ f)));
+            map_himp'' = recode (
+                map-himp {α = ↥₁ X} {β = ↥₁ Y}
+                  ⦃i = BiheytingHomClass.to_heyting_hom_class
+                    ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                  (Hom.hom (⇓ f)));
+          }))
+          (has_forget_to_heyt_alg-map-id {ℓ})
+          (has_forget_to_heyt_alg-map-comp {ℓ})
+        ⋙ HeytAlg.forget {ℓ}
+      ≐ forget
+  unfolding BoundedLatticeHom.id HeytingHom.id LatticeHom.id
+  has_forget_to_heyt_alg-forget-comp = unfold DFunLike.coe HeytAlg-carrier in in_refl
+
+  instance abbrev pub has_forget_to_heyt_alg {ℓ} :
+      HasForget₂
+        ⌜ BoolAlg {ℓ} ⌝
+        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁) (↥₁ x₂))
+        ↥₁◌
+        ⌜ HeytAlg ⌝
+        (λ x₁ x₂. HeytingHom (↥₁ x₁) (↥₁ x₂))
+        ⦃cFD = HeytAlg.hom_coded⦄
+        ↥₁◌
+        ⦃flFD = HeytAlg.hom_fun_like⦄
+  has_forget_to_heyt_alg = record {
+    forget₂ = record {
+      obj = λ X. HeytAlg.of (↥₁ X);
+      map = λ _ _ f. HeytAlg.of_hom (record {
+        to_lattice_hom = record {
+          to_sup_hom = record {
+            to_fun = ⟦ Hom.hom (⇓ f) ⟧;
+            map_sup'' =
+                coe_tc_heyting_hom_of_heyting_hom_class-map-sup'
+                  ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                    ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                  (Hom.hom (⇓ f));
+          };
+          map_inf'' =
+              coe_tc_heyting_hom_of_heyting_hom_class-map-inf'
+                ⦃hhF = BiheytingHomClass.to_heyting_hom_class
+                  ⦃bhF = BoundedLatticeHomClass.to_biheyting_hom_class⦄⦄
+                (Hom.hom (⇓ f));
+        };
+        map_bot'' = in_eq (map-bot (Hom.hom (⇓ f)));
+        map_himp'' = has_forget_to_heyt_alg-map-himp' f;
+      });
+      map_id' = has_forget_to_heyt_alg-map-id;
+      map_comp' = has_forget_to_heyt_alg-map-comp;
     };
-    forget_comp' = unfold DFunLike.coe in in_refl;
+    forget_comp' = has_forget_to_heyt_alg-forget-comp;
   }
+
+  pub has_forget_to_heyt_alg-forget₂-map {ℓ} : {X Y : BoolAlg {ℓ}} (f : X ⟶ Y)
+      → forget₂⟨ has_forget_to_heyt_alg ⟩ $₁ f
+        ≡ HeytAlg.of_hom (record {
+          to_lattice_hom =
+              LatticeHom.mk
+                (SupHom.mk ⟦ Hom.hom (⇓ f) ⟧ (has_forget_to_heyt_alg-map-sup' f))
+                (has_forget_to_heyt_alg-map-inf' f);
+          map_bot'' = in_eq (map-bot (Hom.hom (⇓ f)));
+          map_himp'' = has_forget_to_heyt_alg-map-himp' f;
+        })
+  has_forget_to_heyt_alg-forget₂-map f = refl
+
+  pub has_forget_to_heyt_alg-forget₂-obj-coe {ℓ} : (X : BoolAlg {ℓ})
+      → let instance c'' = HeytAlg.hom_coded {ℓ} in
+        let instance j = HeytAlg.hom_fun_like {ℓ} in
+        ⟨ ↥₁ (
+          (HasForget₂-forget₂
+              ⌜ BoolAlg ⌝
+              (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁) (↥₁ x₂))
+              BoolAlg-carrier
+              ⌜ HeytAlg ⌝
+              (λ x₁ x₂. HeytingHom (↥₁ x₁) (↥₁ x₂))
+              HeytAlg-carrier).obj
+            X) ⟩
+        ≡ ⟨ ↥₁ X ⟩
+  unfolding HeytAlg-carrier
+  has_forget_to_heyt_alg-forget₂-obj-coe X = refl
+
+  pub mod Iso where
+    mod _ {ℓ} {α β : BoolAlg {ℓ}} (e : ↥₁ α ≃o ↥₁ β) where
+      pub mk-map-sup : (a b : ↥₁ α) → ⟦ e ⟧ (a ⊔ b) ≐ ⟦ e ⟧ a ⊔ ⟦ e ⟧ b
+      mk-map-sup =
+          recode (SupHom.map-sup' (SupHom.mk ⟦ e ⟧ (recode (map-sup {α = ↥₁ α} {β = ↥₁ β} e))))
+
+      pub mk-map-inf : (a b : ↥₁ α) → ⟦ e ⟧ (a ⊓ b) ≐ ⟦ e ⟧ a ⊓ ⟦ e ⟧ b
+      mk-map-inf a b = in_eq (map-inf e a b)
+
+      pub mk-symm_map-sup :
+          (a b : ↥₁ β) → ⟦ OrderIso.symm e ⟧ (a ⊔ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊔ ⟦ OrderIso.symm e ⟧ b
+      mk-symm_map-sup = recode (SupHom.map-sup' (
+            SupHom.mk ⟦ OrderIso.symm e ⟧
+              (recode (map-sup {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e)))))
+
+      pub mk-symm_map-inf :
+          (a b : ↥₁ β) → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b
+      mk-symm_map-inf a b = in_eq (map-inf (OrderIso.symm e) a b)
+
+    mod _ {ℓ} {a b : BoolAlg {ℓ}} where
+      unfoldable abbrev pub mk-cast :
+          (x : of ⟨ ↥₁ a ⟩ ⟶ record { carrier = ⟨ ↥₁ b ⟩; str = BoolAlg-str b }) → a ⟶ b
+      unfolding BoolAlg-carrier
+      mk-cast x = x
+
+      unfoldable abbrev pub mk-cast_inv :
+          (x : of ⟨ ↥₁ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = BoolAlg-str a }) → b ⟶ a
+      unfolding BoolAlg-carrier
+      mk-cast_inv x = x
+
+      unfoldable abbrev pub mk-inv-cast :
+          (x : b ⟶ a) → of ⟨ ↥₁ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = BoolAlg-str a }
+      unfolding BoolAlg-carrier
+      mk-inv-cast x = x
+
+    mod _ {ℓ} {α β : BoolAlg {ℓ}} (e : ↥₁ α ≃o ↥₁ β) where
+      pub mk-hom-inv-id :
+          mk-cast (of_hom (record {
+            to_lattice_hom = record {
+              to_sup_hom = record {
+                to_fun = ⟦ e ⟧;
+                map_sup'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e;
+              };
+              map_inf'' = recode (LatticeHom.map-inf' (
+                    LatticeHom.mk
+                      (SupHom.mk
+                        ⟦ e ⟧
+                        (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
+                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e)));
+            };
+            map_top'' = in_eq (map-top e);
+            map_bot'' = in_eq (map-bot e);
+          }))
+            ≫ mk-cast_inv (of_hom (record {
+              to_lattice_hom = record {
+                to_sup_hom = record {
+                  to_fun = ⟦ OrderIso.symm e ⟧;
+                  map_sup'' =
+                      coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                        (OrderIso.symm e);
+                };
+                map_inf'' = recode (LatticeHom.map-inf' (
+                      LatticeHom.mk
+                        (SupHom.mk ⟦ OrderIso.symm e ⟧ (
+                          coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                            (OrderIso.symm e)))
+                        (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                          (OrderIso.symm e))));
+              };
+              map_top'' = in_eq (map-top (OrderIso.symm e));
+              map_bot'' = in_eq (map-bot (OrderIso.symm e));
+            }))
+          ≐ 𝟙ˡ α
+      unfolding BoundedLatticeHom.comp BoundedLatticeHom.id LatticeHom.comp LatticeHom.id
+          SupHom.comp
+      mk-hom-inv-id = in_eq (hom_ext (
+            BoundedLatticeHom.ext λ a.
+              unfold CategoryStruct-id DFunLike.coe in
+              (unfold BoolAlg-carrier CategoryStruct-comp in refl)
+              ∙ OrderIso.symm_apply_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e a))
+
+      pub mk-inv-hom-id :
+          mk-cast_inv (of_hom (record {
+            to_lattice_hom = record {
+              to_sup_hom = record {
+                to_fun = ⟦ OrderIso.symm e ⟧;
+                map_sup'' =
+                    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                      (OrderIso.symm e);
+              };
+              map_inf'' = recode (LatticeHom.map-inf' (
+                    LatticeHom.mk
+                      (SupHom.mk ⟦ OrderIso.symm e ⟧ (
+                        coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
+                          (OrderIso.symm e)))
+                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
+                        (OrderIso.symm e))));
+            };
+            map_top'' = in_eq (map-top (OrderIso.symm e));
+            map_bot'' = in_eq (map-bot (OrderIso.symm e));
+          }))
+            ≫ mk-cast (of_hom (record {
+              to_lattice_hom = record {
+                to_sup_hom = record {
+                  to_fun = ⟦ e ⟧;
+                  map_sup'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e;
+                };
+                map_inf'' = recode (LatticeHom.map-inf' (
+                      LatticeHom.mk
+                        (SupHom.mk
+                          ⟦ e ⟧
+                          (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
+                        (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e)));
+              };
+              map_top'' = in_eq (map-top e);
+              map_bot'' = in_eq (map-bot e);
+            }))
+          ≐ 𝟙ˡ β
+      unfolding BoundedLatticeHom.comp BoundedLatticeHom.id LatticeHom.comp LatticeHom.id
+          SupHom.comp
+      mk-inv-hom-id = in_eq (hom_ext (
+            BoundedLatticeHom.ext λ a.
+              unfold CategoryStruct-id DFunLike.coe in
+              (unfold BoolAlg-carrier CategoryStruct-comp in refl)
+              ∙ OrderIso.apply_symm_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e a))
+
+      -- Constructs an equivalence between Boolean algebras from an order isomorphism between them.
+      unfoldable pub mk : α ≅ β
+      mk = record {
+        hom = mk-cast (of_hom (record {
+          to_lattice_hom = record {
+            to_sup_hom = record {
+              to_fun = ⟦ e ⟧;
+              map_sup'' =
+                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' {β = ↥₁ β} e;
+            };
+            map_inf'' = λ a b. in_eq (map-inf e a b);
+          };
+          map_top'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' e;
+          map_bot'' = coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' e;
+        }));
+        inv = mk-cast_inv (of_hom (record {
+          to_lattice_hom = record {
+            to_sup_hom = record {
+              to_fun = ⟦ OrderIso.symm e ⟧;
+              map_sup'' =
+                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' {β = ↥₁ α}
+                    (OrderIso.symm e);
+            };
+            map_inf'' = λ a b. in_eq (map-inf (OrderIso.symm e) a b);
+          };
+          map_top'' =
+              coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-top' (OrderIso.symm e);
+          map_bot'' =
+              coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-bot' (OrderIso.symm e);
+        }));
+        hom_inv_id' = mk-hom-inv-id;
+        inv_hom_id' = mk-inv-hom-id;
+      }
+
+      pub mk-inv :
+          mk-inv-cast mk.inv
+          ≡ of_hom (
+              BoundedLatticeHom-mk
+                (LatticeHom.mk
+                  (SupHom.mk ⟦ OrderIso.symm e ⟧ (mk-symm_map-sup e))
+                  (mk-symm_map-inf e))
+                (in_eq (map-top (OrderIso.symm e)))
+                (in_eq (map-bot (OrderIso.symm e))))
+      unfolding mk mk-inv-cast
+      mk-inv = refl
+
+      pub mk-hom :
+          Quiver.Hom-cast_bool_alg mk.hom
+          ≡ of_hom (
+              BoundedLatticeHom-mk
+                (LatticeHom.mk (SupHom.mk ⟦ e ⟧ (mk-map-sup e)) (mk-map-inf e))
+                (in_eq (map-top e))
+                (in_eq (map-bot e)))
+      unfolding mk Quiver.Hom-cast_bool_alg
+      mk-hom = refl
 
   -- `OrderDual` as a functor.
-  abbrev pub dual {ℓ} : ⌜ BddOrd {ℓ} ⌝ ⥤ ⌜ BddOrd {ℓ} ⌝
+  abbrev pub dual {ℓ} : ⌜ BoolAlg {ℓ} ⌝ ⥤ ⌜ BoolAlg {ℓ} ⌝
   dual = record {
-    obj = λ X. let instance iX = X.is_bounded_order in of ((↥₁ X.to_part_ord) ᵒᵈ);
-    map = λ X.
-        let instance iX = X.is_bounded_order in
-        λ Y.
-          let instance iY = Y.is_bounded_order in
-          λ f. of_hom (
-            ⟦ BoundedOrderHom.dual {α = ↥₁ X.to_part_ord} {β = ↥₁ Y.to_part_ord} ⟧ (Hom.hom (⇓ f)));
+    obj = λ X. record { carrier = ⟨ (↥₁ X) ᵒᵈ ⟩; str = OrderDual.boolean_algebra };
+    map = λ X Y f. of_hom (⟦ BoundedLatticeHom.dual {α = ↥₁ X} {β = ↥₁ Y} ⟧ (Hom.hom (⇓ f)));
     map_id' =
-        unfold BoundedOrderHom.dual BoundedOrderHom.id CategoryStruct-id DFunLike.coe Equiv.refl
-          OrderDual.of_dual OrderDual.to_dual OrderHom.dual OrderHom.id PartOrd-carrier in
+        unfold BoolAlg-carrier BoundedLatticeHom.dual BoundedLatticeHom.id CategoryStruct-id
+          InfHom.dual LatticeHom.dual LatticeHom.id in
         λ _. in_refl;
     map_comp' =
-        unfold BoundedOrderHom.comp BoundedOrderHom.dual CategoryStruct-comp DFunLike.coe Equiv.refl
-          OrderDual.of_dual OrderDual.to_dual OrderHom.comp OrderHom.dual PartOrd-carrier in
+        unfold BoolAlg-carrier BoundedLatticeHom.comp BoundedLatticeHom.dual CategoryStruct-comp
+          InfHom.dual LatticeHom.comp LatticeHom.dual SupHom.comp in
         λ _ _ _ _ _. in_refl;
   }
 
-  pub dual-map {ℓ} : {X Y : BddOrd {ℓ}} (f : X ⟶ Y)
-      → let instance iX = X.is_bounded_order in
-        let instance iY = Y.is_bounded_order in
-        dual $₁ f
-        ≡ of_hom
-            (⟦ BoundedOrderHom.dual {α = ↥₁ X.to_part_ord} {β = ↥₁ Y.to_part_ord} ⟧ (Hom.hom (⇓ f)))
+  pub dual-map {ℓ} : {X Y : BoolAlg {ℓ}} (f : X ⟶ Y)
+      → dual $₁ f ≡ of_hom (⟦ BoundedLatticeHom.dual {α = ↥₁ X} {β = ↥₁ Y} ⟧ (Hom.hom (⇓ f)))
   dual-map f = refl
 
-  pub mod Iso where
-    unfoldable abbrev pub mk-cast {ℓ} :
-        {a b : BddOrd {ℓ}}
-        (x : of (↥₁ b.to_part_ord) ⦃oX' = b.is_bounded_order⦄
-          ⟶ of (↥₁ a.to_part_ord) ⦃oX' = a.is_bounded_order⦄)
-        → b ⟶ a
-    unfolding PartOrd-carrier
-    mk-cast x = x
+  mod _ {ℓ} {a : BoolAlg {ℓ}} (x : ↥₁ a ≃o (↥₁ a) ᵒᵈ ᵒᵈ) where
+    unfoldable abbrev pub dual_equiv-cast :
+        ↥₁ ((𝟭 ⌜ BoolAlg {ℓ} ⌝).obj a) ≃o ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a)
+    unfolding BoolAlg-carrier
+    dual_equiv-cast = x
 
-    unfoldable abbrev pub mk-cast_hom {ℓ} :
-        {a b : BddOrd {ℓ}}
-        (x : of (↥₁ a.to_part_ord) ⦃oX' = a.is_bounded_order⦄
-          ⟶ of (↥₁ b.to_part_ord) ⦃oX' = b.is_bounded_order⦄)
-        → a ⟶ b
-    unfolding PartOrd-carrier
-    mk-cast_hom x = x
+    unfoldable abbrev pub dual_equiv-cast_dual_dual :
+        ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a) ≃o ↥₁ ((𝟭 ⌜ BoolAlg {ℓ} ⌝).obj a)
+    unfolding BoolAlg-carrier OrderDual ◌≤ᵖ◌
+    dual_equiv-cast_dual_dual = x
 
-    -- Constructs an equivalence between bounded orders from an order isomorphism between them.
-    unfoldable pub mk {ℓ} : {α β : BddOrd {ℓ}} (e : ↥₁ α.to_part_ord ≃o ↥₁ β.to_part_ord) → α ≅ β
-    mk {α} {β} e =
-        let instance iα' = α.is_bounded_order in
-        let instance iβ' = β.is_bounded_order in
-        record {
-          hom = mk-cast_hom (of_hom (
-                BoundedOrderHomClass.to_bounded_order_hom
-                  ⦃oα = (PartOrd-str α.to_part_ord).to_preorder⦄
-                  ⦃oβ = (PartOrd-str β.to_part_ord).to_preorder⦄ e));
-          inv = mk-cast (of_hom (
-                BoundedOrderHomClass.to_bounded_order_hom
-                  ⦃oα = (PartOrd-str β.to_part_ord).to_preorder⦄
-                  ⦃oβ = (PartOrd-str α.to_part_ord).to_preorder⦄ (OrderIso.symm e)));
-          hom_inv_id' =
-              unfold BoundedOrderHom.comp BoundedOrderHom.id
-                BoundedOrderHomClass.to_bounded_order_hom CategoryStruct-comp CategoryStruct-id
-                DFunLike.coe OrderHom.comp OrderHom.id PartOrd-carrier in
-              in_eq (hom_ext (
-                BoundedOrderHom.ext ⦃cα = PartOrd.carrier-coded {o = α.to_part_ord}⦄
-                  ⦃cβ = PartOrd.carrier-coded {o = α.to_part_ord}⦄ ⦃oα = _⦄ ⦃oβ = _⦄
-                  (OrderIso.symm_apply_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e)));
-          inv_hom_id' =
-              unfold BoundedOrderHom.comp BoundedOrderHom.id
-                BoundedOrderHomClass.to_bounded_order_hom CategoryStruct-comp CategoryStruct-id
-                DFunLike.coe OrderHom.comp OrderHom.id PartOrd-carrier in
-              in_eq (hom_ext (
-                BoundedOrderHom.ext ⦃cα = PartOrd.carrier-coded {o = β.to_part_ord}⦄
-                  ⦃cβ = PartOrd.carrier-coded {o = β.to_part_ord}⦄ ⦃oα = _⦄ ⦃oβ = _⦄
-                  (OrderIso.apply_symm_apply ⦃cα = _⦄ ⦃cβ = _⦄ ⦃leα = _⦄ ⦃leβ = _⦄ e)));
-        }
-
-    unfoldable abbrev pub mk-hom-cast {ℓ} : {a b : BddOrd {ℓ}} (x : a ⟶ b)
-        → of (↥₁ a.to_part_ord) ⦃oX' = a.is_bounded_order⦄
-          ⟶ of (↥₁ b.to_part_ord) ⦃oX' = b.is_bounded_order⦄
-    unfolding PartOrd-carrier
-    mk-hom-cast x = x
-
-    pub mk-hom {ℓ} : {α β : BddOrd {ℓ}} (e : ↥₁ α.to_part_ord ≃o ↥₁ β.to_part_ord)
-        → let instance iα = α.is_bounded_order in
-          let instance iβ = β.is_bounded_order in
-          mk-hom-cast (mk e).hom ≡ of_hom (BoundedOrderHomClass.to_bounded_order_hom e)
-    unfolding mk mk-hom-cast
-    mk-hom e = refl
-
-    unfoldable abbrev pub mk-inv-cast {ℓ} : {a b : BddOrd {ℓ}} (x : b ⟶ a)
-        → of (↥₁ b.to_part_ord) ⦃oX' = b.is_bounded_order⦄
-          ⟶ of (↥₁ a.to_part_ord) ⦃oX' = a.is_bounded_order⦄
-    unfolding PartOrd-carrier
-    mk-inv-cast x = x
-
-    pub mk-inv {ℓ} : {α β : BddOrd {ℓ}} (e : ↥₁ α.to_part_ord ≃o ↥₁ β.to_part_ord)
-        → let instance iβ = β.is_bounded_order in
-          let instance iα = α.is_bounded_order in
-          mk-inv-cast (mk e).inv
-          ≡ of_hom (BoundedOrderHomClass.to_bounded_order_hom (OrderIso.symm e))
-    unfolding mk mk-inv-cast
-    mk-inv e = refl
-
-  unfoldable abbrev pub dual_equiv-cast {ℓ} :
-      {a : BddOrd {ℓ}} (x : ↥₁ a.to_part_ord ≃o (↥₁ a.to_part_ord) ᵒᵈ ᵒᵈ)
-      → ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a).to_part_ord ≃o ↥₁ ((𝟭 ⌜ BddOrd {ℓ} ⌝).obj a).to_part_ord
-  unfolding OrderDual PartOrd-carrier ◌≤ᵖ◌
-  dual_equiv-cast x = x
-
-  unfoldable abbrev pub dual_equiv-cast_unit_iso {ℓ} :
-      {a : BddOrd {ℓ}} (x : ↥₁ a.to_part_ord ≃o (↥₁ a.to_part_ord) ᵒᵈ ᵒᵈ)
-      → ↥₁ ((𝟭 ⌜ BddOrd {ℓ} ⌝).obj a).to_part_ord ≃o ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a).to_part_ord
-  unfolding PartOrd-carrier
-  dual_equiv-cast_unit_iso x = x
-
-  -- The equivalence between `BddOrd` and itself induced by `OrderDual` both ways.
-  unfoldable pub dual_equiv {ℓ} : ⌜ BddOrd {ℓ} ⌝ ≌ ⌜ BddOrd {ℓ} ⌝
-  unfolding Iso.mk BoundedOrderHom.comp BoundedOrderHom.dual BoundedOrderHom.id
-      BoundedOrderHomClass.to_bounded_order_hom CategoryStruct-comp CategoryStruct-id DFunLike.coe
-      Equiv.refl OrderDual.of_dual OrderDual.to_dual OrderHom.comp OrderHom.dual OrderHom.id
-      OrderIso.dual_dual OrderIso.refl PartOrd-carrier RelIso.refl
+  -- The equivalence between `BoolAlg` and itself induced by `OrderDual` both ways.
+  unfoldable pub dual_equiv {ℓ} : ⌜ BoolAlg {ℓ} ⌝ ≌ ⌜ BoolAlg {ℓ} ⌝
+  unfolding Iso.mk BoolAlg-carrier BoundedLatticeHom.comp BoundedLatticeHom.dual
+      BoundedLatticeHom.id CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.refl InfHom.dual
+      LatticeHom.comp LatticeHom.dual LatticeHom.id OrderIso.dual_dual OrderIso.refl RelIso.refl
+      SupHom.comp
   dual_equiv = record {
     functor = dual;
     inverse = dual;
     unit_iso =
         NatIso.of_components ⦃cC = coded⦄ ⦃cD = coded⦄
-          (λ X. Iso.mk (
-            dual_equiv-cast_unit_iso {a = X}
-              (OrderIso.dual_dual (↥₁ X.to_part_ord) ⦃cα = carrier_coded X⦄ ⦃leα = _⦄)))
+          (λ X. Iso.mk (dual_equiv-cast {a = X} (OrderIso.dual_dual (↥₁ X) ⦃cα = _⦄ ⦃leα = _⦄)))
           λ _ _ _. in_refl;
     counit_iso =
         NatIso.of_components ⦃cC = coded⦄ ⦃cD = coded⦄
-          (λ X. Iso.mk (
-            dual_equiv-cast {a = X}
-              (OrderIso.dual_dual (↥₁ X.to_part_ord) ⦃cα = carrier_coded X⦄ ⦃leα = _⦄)))
+          (λ X.
+            Iso.mk
+              (dual_equiv-cast_dual_dual {a = X} (OrderIso.dual_dual (↥₁ X) ⦃cα = _⦄ ⦃leα = _⦄)))
           λ _ _ _. in_refl;
     functor_unit_iso_comp' = λ _. in_refl;
   }
-
-  pub dual_equiv-inverse {ℓ} : (dual_equiv {ℓ}).inverse ≡ dual
-  unfolding dual_equiv
-  dual_equiv-inverse = refl
 
   pub dual_equiv-functor {ℓ} : (dual_equiv {ℓ}).functor ≡ dual
   unfolding dual_equiv
   dual_equiv-functor = refl
 
-  pub dual-comp-forget_to_PartOrd {ℓ} :
-      dual {ℓ} ⋙ forget₂⟨ has_forget_to_part_ord ⟩
-      ≡ forget₂⟨ has_forget_to_part_ord ⟩ ⋙ PartOrd.dual
-  unfolding has_forget_to_part_ord-cast_map BoundedOrderHom.dual DFunLike.coe OrderHom.dual
-  dual-comp-forget_to_PartOrd = refl
+  pub dual_equiv-inverse {ℓ} : (dual_equiv {ℓ}).inverse ≡ dual
+  unfolding dual_equiv
+  dual_equiv-inverse = refl
 
-  pub dual-comp-forget_to_Bipointed {ℓ} :
-      dual {ℓ} ⋙ forget₂⟨ has_forget_to_bipointed ⟩
-      ≡ forget₂⟨ has_forget_to_bipointed ⟩ ⋙ Bipointed.swap
-  unfolding BoundedOrderHom.cast_of BoundedOrderHom.dual DFunLike.coe Equiv.refl OrderDual.of_dual
-      OrderDual.to_dual OrderHom.dual PartOrd-carrier
-  dual-comp-forget_to_Bipointed = refl
+  pub dual-comp-forget_to_BddDistLat {ℓ} :
+      dual {ℓ} ⋙ forget₂⟨ has_forget_to_bdd_dist_lat ⟩
+      ≡ forget₂⟨ has_forget_to_bdd_dist_lat ⟩ ⋙ BddDistLat.dual
+  unfolding BoundedLatticeHom.cast_of DistLat-carrier
+  dual-comp-forget_to_BddDistLat = refl
 
-pub from BddOrd use
-    concrete_category-coe as BddOrd-concrete_category-coe, inhabited as BddOrd-inhabited,
-    has_forget_to_part_ord as BddOrd-has_forget_to_part_ord,
-    has_forget_to_bipointed as BddOrd-has_forget_to_bipointed
+pub from BoolAlg use
+    inhabited as BoolAlg-inhabited,
+    has_forget_to_bdd_dist_lat as BoolAlg-has_forget_to_bdd_dist_lat,
+    has_forget_to_heyt_alg as BoolAlg-has_forget_to_heyt_alg
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ (f : ⟨ X ⟩ ⟶ ⟨ Y ⟩) where
+  pub type_to_bool_alg_op-preimage-sup : (a b : Set Y)
+      → ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧ (a ⊔ b)
+        ≐ ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧ a ⊔ ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧ b
+  type_to_bool_alg_op-preimage-sup = recode (SupHom.map-sup' (
+        SupHom.mk ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧
+          (recode (map-sup {α = Set Y} {β = Set X} (CompleteLatticeHom.set_preimage ⟦ f ⟧)))))
+
+  pub type_to_bool_alg_op-preimage-inf : (a b : Set Y)
+      → ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧ (a ⊓ b)
+        ≐ ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧ a ⊓ ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧ b
+  type_to_bool_alg_op-preimage-inf a b = in_eq (map-inf (CompleteLatticeHom.set_preimage ⟦ f ⟧) a b)
+
+-- The powerset functor. `Set` as a contravariant functor.
+abbrev pub type_to_bool_alg_op {ℓ} : ⌜ U {ℓ} ⌝ ⥤ ⌜ BoolAlg {ℓ} ⌝ ᵒᵖᶜ
+type_to_bool_alg_op = record {
+  obj = λ X.
+      let instance cX = X.coded in
+      record { unop = record { carrier = ⟨ Set X.carrier ⟩; str = Set.boolean_algebra } };
+  map = λ X.
+      let instance cX = X.coded in
+      λ Y.
+        let instance cY = Y.coded in
+        λ f.
+          let s = CompleteLatticeHom.set_preimage ⟦ f ⟧ in
+          BoolAlg.of_hom
+            (record {
+              to_lattice_hom = record {
+                to_sup_hom = record { to_fun = ⟦ s ⟧; map_sup'' = λ a b. in_eq (map-sup s a b) };
+                map_inf'' = λ a b. in_eq (map-inf s a b);
+              };
+              map_top'' = in_eq (map-top s);
+              map_bot'' = in_eq (map-bot s);
+            }) ᵒᵖ₁;
+  map_id' =
+      unfold BoolAlg-carrier BoundedLatticeHom.id CategoryStruct-id CompleteLatticeHom.set_preimage
+        DFunLike.coe LatticeHom.id Set ◌∈ᵖ◌ in
+      λ _. in_refl;
+  map_comp' =
+      unfold BoolAlg-carrier BoundedLatticeHom.comp CategoryStruct-comp
+        CompleteLatticeHom.set_preimage DFunLike.coe LatticeHom.comp Set SupHom.comp ◌∈ᵖ◌ in
+      λ _ _ _ _ _. in_refl;
+}
+
+pub type_to_bool_alg_op-map {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ (f : ⟨ X ⟩ ⟶ ⟨ Y ⟩)
+    → type_to_bool_alg_op $₁ f
+      ≡ (BoolAlg.of_hom (
+          BoundedLatticeHom-mk
+            (LatticeHom.mk
+              (SupHom.mk
+                ⟦ CompleteLatticeHom.set_preimage ⟦ f ⟧ ⟧
+                (type_to_bool_alg_op-preimage-sup f))
+              (type_to_bool_alg_op-preimage-inf f))
+            (in_eq (map-top (CompleteLatticeHom.set_preimage ⟦ f ⟧)))
+            (in_eq (map-bot (CompleteLatticeHom.set_preimage ⟦ f ⟧))))) ᵒᵖ₁
+type_to_bool_alg_op-map f = refl
+
+pub type_to_bool_alg_op-obj {ℓ} :
+    (X : Type ℓ) ⦃cX : Coded X⦄ → type_to_bool_alg_op.obj ⟨ X ⟩ ≡ (BoolAlg.of ⟨ Set X ⟩) ᵒᵖ₀
+type_to_bool_alg_op-obj X = refl
 
 -- ── rulesets
-pub ruleset simps = (BddOrd.dual_equiv-inverse, BddOrd.Iso.mk-hom, BddOrd.hom-id, BddOrd.forget-map,
-    BddOrd.hom-comp, BddOrd.of_hom-hom, BddOrd.of_hom-comp, BddOrd.coe-comp, BddOrd.coe-id,
-    BddOrd.of_hom-id, BddOrd.Iso.mk-inv, BddOrd.dual_equiv-functor)
+pub ruleset simps = (BoolAlg.hom-comp, BoolAlg.of_hom-hom, BoolAlg.Iso.mk-inv,
+    BoolAlg.coe-to_bdd_dist_lat, BoolAlg.has_forget_to_heyt_alg-forget₂-obj-coe,
+    BoolAlg.dual_equiv-functor, BoolAlg.dual_equiv-inverse, BoolAlg.forget-map, BoolAlg.Iso.mk-hom,
+    BoolAlg.coe-comp, BoolAlg.of_hom-comp, BoolAlg.hom-id, BoolAlg.coe-id, BoolAlg.of_hom-id)

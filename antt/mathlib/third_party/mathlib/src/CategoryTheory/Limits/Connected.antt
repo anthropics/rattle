@@ -1,438 +1,267 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Joël Riou
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Connected limits
+-- # Morphisms between (co)filtered (co)limits
 --
--- A connected limit is a limit whose shape is a connected category.
---
--- We show that constant functors from a connected category have a limit
--- and a colimit. From this we deduce that a cocone `c` over a connected diagram
--- is a colimit cocone if and only if `colim_map c.ι` is an isomorphism (where
--- `c.ι : F ⟶ const c.pt` is the natural transformation that defines the
--- cocone).
---
--- We give examples of connected categories, and prove
--- that the functor given by `(X × -)` preserves any connected limit.
--- That is, any limit of shape `J` where `J` is a connected category is
--- preserved by the functor `(X × -)`.
+-- Let `D : ℐ ⥤ 𝒞` and `D' : ℐ' ⥤ 𝒞` be cofiltered diagrams with limit cones `c` and `c'` and let
+-- `f : c.pt ⟶ c'.pt` be an arbitrary morphism between the limits. We show that if Hom(-, D'(i'))
+-- preserves the colimit of `D.op`, then `f` is induced by a natural transformation of diagrams. We
+-- also show the dual result.
 
-use mathlib.Basic.Nonempty.Classical
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Adjunction.Basic use
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_colimits_of_shape
+use mathlib.CategoryTheory.Adjunction.Limits.Adjunction
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-use mathlib.CategoryTheory.Functor.Const.Functor
-from mathlib.CategoryTheory.IsConnected use
-    CategoryTheory-IsConnected-to_is_preconnected, constant_of_preserves_morphisms,
-    nat_trans_from_IsConnected
-use mathlib.CategoryTheory.IsConnected.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
+from mathlib.CategoryTheory.Comma.Over.Basic use Under-category, Underᶜ
+use mathlib.CategoryTheory.Comma.Over.Basic.StructuredArrow
+use mathlib.CategoryTheory.Comma.Over.Basic.Under
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+    CostructuredArrow-category, CostructuredArrowᶜ
+from mathlib.CategoryTheory.Filtered.Basic use
+    IsCofiltered, IsCofiltered-encodes, IsCofiltered-mere, IsCofiltered-to_is_cofiltered_or_empty,
+    IsCofilteredᵖ, IsFiltered, IsFiltered-encodes, IsFilteredᵖ, is_cofiltered_op_of_is_filtered,
+    is_filtered_op_of_is_cofiltered
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryProduct-of, HasBinaryProducts, prod-fst, prod-functor, prod-hom_ext, prod-lift,
-    prod-map, prod-map-fst, prod-map-snd, prod-snd
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    WalkingParallelPair, WalkingParallelPair-coded, WalkingParallelPairHom,
-    walking_parallel_pair_hom_category
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-coded
-use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape use
-    Hom as WidePullbackShape-Hom
-use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePushoutShape
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePushoutShape use
-    Hom as WidePushoutShape-Hom
-from mathlib.Core.Prelude use Option-coded
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+from mathlib.CategoryTheory.Limits.Final use
+    Functor-Final-encodes, Functor-Initial-encodes, Functor-final_of_is_right_adjoint
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Opposites use op_equiv
+use mathlib.CategoryTheory.Opposites.NatTrans
+use mathlib.CategoryTheory.Opposites.Quiver
+from mathlib.CategoryTheory.Presentable.Basic use
+    exists_eq_of_PreservesColimit-yoneda_self, exists_hom_of_PreservesColimit-yoneda
+from mathlib.CategoryTheory.Yoneda use coyoneda, yoneda
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Category use basics, categories, class_codes
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Nonempty, ap, dec, enc, in_eq, in_refl, none, nonempty_elim, refl, some, sym,
-    via, Π_encodes, ⇑, ⇓, ≡_encodes, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El, U, ap, dec, enc, in_eq, obtain, obtain₂, prf, refl, sym, unbox, witness₂, witness₃,
+    ⇓, ∃₄, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone, Cone,
-    Discrete-coded, Functor-category, Functor-coded, HasColimit, HasLimit, HasLimit-encodes,
-    IsColimit, IsIso, IsIso-mere, IsLimit, PreservesLimitsOfShape, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, SmallCategory, WalkingPair-coded, as_iso,
-    colim_map, colimit-comp-cocone_point_unique_up_to_iso-hom,
-    colimit-comp-cocone_point_unique_up_to_iso-hom_assoc,
-    colimit-comp-cocone_point_unique_up_to_iso-inv, colimit-hom_ext, colimit-is_colimit, colimit-ι,
-    discrete_category, get_limit_cone, has_limit_of_has_limits_of_shape, lim_map, lim_map-π,
-    limit-cone_point_unique_up_to_iso-hom-comp, limit-cone_point_unique_up_to_iso-inv-comp,
-    limit-hom_ext, limit-is_limit, limit-lift-π, limit-π, ι-colim_map, ι-colim_map_assoc, 𝟙ᶠ, ⌜◌⌝ₛ,
-    ◌$₁◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-pub mod Cocone where
-  pub from mathlib.CategoryTheory.Limits.Cones.Cocone use ext, w
-pub mod Cone where
-  pub from mathlib.CategoryTheory.Limits.Cones.Cone use ext, w
-pub mod IsColimit where
-  pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use
-      cocone_point_unique_up_to_iso, of_iso_colimit
-pub mod IsLimit where
-  pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
-      cone_point_unique_up_to_iso, fac, of_iso_limit, uniq
+    Category, CategoryStruct-comp, Cocone, Comma, Commaᶜ, Cone, IsColimit, IsColimit-coded, IsLimit,
+    IsLimit-coded, PreservesColimit, PreservesColimitsOfShape-preserves_colimit, comma_category,
+    comp_preserves_colimit, is_equivalence_opposite_op_op, is_equivalence_opposite_unop_unop,
+    op-comp, op_op, types, unop_unop, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+mod Comma where
+  pub from mathlib.CategoryTheory.Comma.Basic.Comma use fst, snd
+  pub from mathlib.CategoryTheory.Comma.Final.Comma use
+      Initial-fst_of_IsCofiltered-CostructuredArrow, Initial-snd_of_IsConnected-CostructuredArrow,
+      IsCofiltered-of_IsCofiltered-CostructuredArrow
+mod Cone where
+  pub from mathlib.CategoryTheory.Limits.ConeCategory.Cone use to_structured_arrow
+  pub from mathlib.CategoryTheory.Limits.Cones.Cone use whisker
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use
+      Finalᵖ, Initial, Initialᵖ, final_opposite_left_op
+  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Functor use left_op_comp_op
+
+  pub mod Final where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use
+        PreservesColimit-comp_iff, is_colimit_whisker_equiv
+
+  pub mod Initial where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use is_limit_whisker_equiv
+
+mod IsCofiltered where
+  pub from mathlib.CategoryTheory.Filtered.Connected.IsCofiltered use is_connected
+  pub from mathlib.CategoryTheory.Filtered.Final.IsCofiltered use
+      CostructuredArrow_of_IsCofiltered_of_exists
+
+mod IsColimit where
+  pub from mathlib.CategoryTheory.Limits.HasLimits.IsColimit use op
+  pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use map, ι-map
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
-    (𝒞 : Category {μ, ν} C) (X : C) where
-  -- The obvious cone of a constant functor.
-  abbrev pub const_cone : Cone ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ ((Functor.const 𝒥 𝒞).obj X)
-  const_cone = record { pt = X; π = 𝟙ᶠ ((Functor.const 𝒥 𝒞).obj X) }
+pub mod ConstructLimitMap where
+  abbrev pub left {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃ℐ : Category {μ, ν} I⦄ {D : ℐ ⥤ 𝒞} (c : Cone D)
+      → ℐ ⥤ Underᶜ 𝒞 c.pt
+  left {D} c = Cone.to_structured_arrow c ⋙ StructuredArrow.to_under c.pt D
 
-  -- The obvious cocone of a constant functor.
-  abbrev pub const_cocone : Cocone ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ ((Functor.const 𝒥 𝒞).obj X)
-  const_cocone = record { pt = X; ι = 𝟙ᶠ ((Functor.const 𝒥 𝒞).obj X) }
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {I : Type ℓ₃}
+      ⦃cI : Coded I⦄ ⦃ℐ : Category {ℓ₃, ℓ₄} I⦄ {I' : Type ℓ₅} ⦃cI' : Coded I'⦄
+      ⦃ℐ' : Category {ℓ₅, ℓ₆} I'⦄ {D : ℐ ⥤ 𝒞} {D' : ℐ' ⥤ 𝒞} {c : Cone D} where
+    abbrev pub right : (c' : Cone D') (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt) → ℐ' ⥤ Underᶜ 𝒞 c.pt
+    right c' f = (Cone.to_structured_arrow c' ⋙ StructuredArrow.to_under c'.pt D') ⋙ Under.map f
 
-mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ (X : C) where
-  pub const_cone-π : (const_cone 𝒥 𝒞 X).π ≡ 𝟙ᶠ ((Functor.const 𝒥 𝒞).obj X)
-  const_cone-π = refl
+    -- The tautological natural transformation on the comma category of `f`-compatible squares,
+    -- inducing `f` on limits.
+    unfoldable pub map : {c' : Cone D'} (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt)
+        → Comma.fst (left c) (right c' f) ⋙ D ⟹ Comma.snd (left c) (right c' f) ⋙ D'
+    map {c'} f = record {
+      out = record {
+        app = λ A. Under.Hom.right A.hom;
+        naturality' =
+            unfold CategoryStruct-comp in
+            enc
+              {P = (x x' : Comma (left c) (right c' f)) (u : x ⟶⟨ Commaᶜ (left c) (right c' f) ⟩ x')
+                → (Comma.fst (left c) (right c' f) ⋙ D) $₁ u ≫ Under.Hom.right x'.hom
+                  ≐ Under.Hom.right x.hom ≫ (Comma.snd (left c) (right c' f) ⋙ D') $₁ u}
+              λ x x' u. in_eq (ap Under.Hom.right (CommaMorphism.w (⇓ u)));
+      };
+    }
 
-  pub const_cone-pt : (const_cone 𝒥 𝒞 X).pt ≡ X
-  const_cone-pt = refl
+    map-app : {c' : Cone D'} (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt) (A : Comma (left c) (right c' f))
+        → (⇓ (map {c' = c'} f)).app A ≡ Under.Hom.right {X = c.pt} A.hom
+    unfolding map
+    map-app f A = refl
 
-  pub const_cocone-ι : (const_cocone 𝒥 𝒞 X).ι ≡ 𝟙ᶠ ((Functor.const 𝒥 𝒞).obj X)
-  const_cocone-ι = refl
+    pub IsCofiltered-CostructuredArrow :
+        {c' : Cone D'} (hc : IsLimit c) (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt) ⦃cofI : IsCofiltered ℐ⦄
+        ⦃pcDD' : (i : I') → PreservesColimit (Functor.op D) ((yoneda 𝒞).obj (D'.obj i))⦄ (i' : I')
+        → IsCofiltered (CostructuredArrowᶜ (left c) ((right c' f).obj i'))
+    unfolding CategoryStruct-comp
+    IsCofiltered-CostructuredArrow {c'} hc f i' =
+        IsCofiltered.CostructuredArrow_of_IsCofiltered_of_exists (left c) ((right c' f).obj i')
+          (obtain₂ (exists_hom_of_PreservesColimit-yoneda hc (f ≫ (⇓ c'.π).app i'))
+            λ j p hp. ∣ (j, Nonempty.intro (Under.hom_mk p (in_eq hp))) ∣₁)
+          λ a s s'.
+            obtain₂
+              (exists_eq_of_PreservesColimit-yoneda_self hc (Under.Hom.right s) (Under.Hom.right s')
+                (Under.w s ∙ sym (Under.w s')))
+              λ (j : I) t ht. witness₂ j t (Under.UnderMorphism-ext ht)
 
-  pub const_cocone-pt : (const_cocone 𝒥 𝒞 X).pt ≡ X
-  const_cocone-pt = refl
+    pub Initial-snd :
+        {c' : Cone D'} (hc : IsLimit c) (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt) ⦃cofI : IsCofiltered ℐ⦄
+        ⦃pcDD' : (i : I') → PreservesColimit (Functor.op D) ((yoneda 𝒞).obj (D'.obj i))⦄
+        → Functor.Initial (Comma.snd (left c) (right c' f))
+    Initial-snd {c'} hc f =
+        Comma.Initial-snd_of_IsConnected-CostructuredArrow (left c) (right c' f)
+          ⦃conLR = λ i'.
+            IsCofiltered.is_connected _ ⦃cofC = IsCofiltered-CostructuredArrow {c' = c'} hc f i'⦄⦄
 
-pub is_limit_const_cone-fac {ℓ κ μ ν} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ (X : C) ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    (s : Cone ((Functor.const 𝒥 𝒞).obj X)) (j : J)
-    → (⇓ s.π).app (Classical.arbitrary J ⦃h = conJ.is_nonempty⦄) ≫ (⇓ (const_cone 𝒥 𝒞 X).π).app j
-      ≐ (⇓ s.π).app j
-is_limit_const_cone-fac J ⦃𝒥⦄ X ⦃conJ⦄ =
-    let instance iconJ = conJ.is_nonempty in
-    λ s j.
-      simp (const_cone-π _, NatTrans.id-app)
-        (rw Category.comp-id (
-          in_eq (
-            constant_of_preserves_morphisms (⇓ s.π).app
-              (λ _ _ f. simp Category.comp-id at (Cone.w s f)) (Classical.arbitrary J) j)))
+-- A morphism `f` between cofiltered limits, where every object of the target diagram is
+-- presentable relative to the source diagram, is initially induced by a natural transformation of
+-- diagrams.
+pub exists_eq-is_limit_map_of_PreservesColimit-yoneda {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {I : Type ℓ₃} ⦃cI : Coded I⦄
+    ⦃ℐ : Category {ℓ₃, ℓ₄} I⦄ {I' : Type ℓ₅} ⦃cI' : Coded I'⦄ ⦃ℐ' : Category {ℓ₅, ℓ₆} I'⦄
+    {D : ℐ ⥤ 𝒞} {D' : ℐ' ⥤ 𝒞} {c : Cone D} {c' : Cone D'} (hc : IsLimit c) (hc' : IsLimit c')
+    (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt) ⦃cofI : IsCofiltered ℐ⦄ ⦃cofI' : IsCofiltered ℐ'⦄
+    ⦃pcDD' : (i : I') → PreservesColimit (Functor.op D) ((yoneda 𝒞).obj (D'.obj i))⦄
+    → ∃₄ λ (J : U {ℓ₃ ⊔ ℓ₅ ⊔ ℓ₂}).
+      let instance cJ = J.coded in
+      λ (x : Category {ℓ₃ ⊔ ℓ₅ ⊔ ℓ₂, ℓ₄ ⊔ ℓ₆} J.carrier).
+        let instance x' = x in
+        λ (_ : El (IsCofilteredᵖ x)) (G : x ⥤ ℐ).
+          ∃₄
+            λ (G' : x ⥤ ℐ') (_ : El (Functor.Initialᵖ G)) (x : El (Functor.Initialᵖ G'))
+                (g : G ⋙ D ⟹ G' ⋙ D').
+              f ≡ IsLimit.map
+                (Cone.whisker G c)
+                (⟦ Equiv.symm (Functor.Initial.is_limit_whisker_equiv G' ⦃iniF = dec x⦄ c') ⟧ hc')
+                g
+unfolding ConstructLimitMap.map
+exists_eq-is_limit_map_of_PreservesColimit-yoneda {c} {c'} hc hc' f =
+    let L = ConstructLimitMap.left c in
+    let R = ConstructLimitMap.right {c = c} c' f in
+    let h = ConstructLimitMap.IsCofiltered-CostructuredArrow {c' = c'} hc f in
+    let i = ConstructLimitMap.Initial-snd {c' = c'} hc f in
+    let m = ConstructLimitMap.map {c = c} {c' = c'} f in
+    let s =
+      ⟦ Equiv.symm (Functor.Initial.is_limit_whisker_equiv (Comma.snd L R) ⦃iniF = i⦄ c') ⟧ hc' in
+    witness₂ ⟨ Comma L R ⟩ (Commaᶜ L R) (
+      witness₃ (enc (Comma.IsCofiltered-of_IsCofiltered-CostructuredArrow L R ⦃cofLR = h⦄))
+        (Comma.fst L R) (Comma.snd L R)
+        (witness₃ (enc (Comma.Initial-fst_of_IsCofiltered-CostructuredArrow L R ⦃cofLR = h⦄))
+          (enc i) m
+          (IsLimit.hom_ext s
+            λ A. sym (Under.w A.hom) ∙ sym (IsLimit.map-π (Cone.whisker (Comma.fst L R) c) s m A))))
 
--- When `J` is a connected category, the limit of a
--- constant functor `𝒥 ⥤ 𝒞` with value `X : C` identifies to `X`.
-unfoldable pub is_limit_const_cone {ℓ κ μ ν} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
-    (𝒞 : Category {μ, ν} C) (X : C) ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    → IsLimit ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ (const_cone 𝒥 𝒞 X)
-is_limit_const_cone {J} 𝒥 𝒞 X ⦃conJ⦄ = record {
-  lift = λ s. (⇓ s.π).app (Classical.arbitrary J ⦃h = conJ.is_nonempty⦄);
-  fac' = is_limit_const_cone-fac J ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ X;
-  uniq' =
-      let instance iconJ = conJ.is_nonempty in
-      λ _ _ hm.
-        via (hm (Classical.arbitrary J)) (simp (const_cone-π _, NatTrans.id-app, Category.comp-id));
-}
-
-pub is_colimit_const_cocone-fac {ℓ κ μ ν} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ (X : C) ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    (s : Cocone ((Functor.const 𝒥 𝒞).obj X)) (j : J)
-    → (⇓ (const_cocone 𝒥 𝒞 X).ι).app j ≫ (⇓ s.ι).app (Classical.arbitrary J ⦃h = conJ.is_nonempty⦄)
-      ≐ (⇓ s.ι).app j
-is_colimit_const_cocone-fac J ⦃𝒥⦄ X ⦃conJ⦄ =
-    let instance iconJ = conJ.is_nonempty in
-    λ s j.
-      simp (const_cocone-ι _, NatTrans.id-app)
-        (rw Category.id-comp (
-          in_eq (
-            constant_of_preserves_morphisms (⇓ s.ι).app
-              (λ _ _ f. simp Category.id-comp at (sym (Cocone.w s f))) (Classical.arbitrary J) j)))
-
--- When `J` is a connected category, the colimit of a
--- constant functor `𝒥 ⥤ 𝒞` with value `X : C` identifies to `X`.
-unfoldable pub is_colimit_const_cocone {ℓ κ μ ν} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
-    (𝒞 : Category {μ, ν} C) (X : C) ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    → IsColimit ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ (const_cocone 𝒥 𝒞 X)
-is_colimit_const_cocone {J} 𝒥 𝒞 X ⦃conJ⦄ = record {
-  desc = λ s. (⇓ s.ι).app (Classical.arbitrary J ⦃h = conJ.is_nonempty⦄);
-  fac' = is_colimit_const_cocone-fac J ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ X;
-  uniq' =
-      let instance iconJ = conJ.is_nonempty in
-      λ _ _ hm.
-        via (hm (Classical.arbitrary J))
-          (simp (const_cocone-ι _, NatTrans.id-app, Category.id-comp));
-}
-
-instance pub has_limit_const_of_is_connected {ℓ κ μ ν} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ (X : C) ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    → HasLimit ((Functor.const 𝒥 𝒞).obj X)
-has_limit_const_of_is_connected J ⦃𝒥⦄ ⦃𝒞⦄ X = HasLimit.mk' (Nonempty.intro
-      (record { cone = const_cone 𝒥 𝒞 X; is_limit = is_limit_const_cone 𝒥 𝒞 X }))
-
-instance pub has_colimit_const_of_is_connected {ℓ κ μ ν} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ (X : C) ⦃conJ : CategoryTheory.IsConnected 𝒥⦄
-    → HasColimit ((Functor.const 𝒥 𝒞).obj X)
-has_colimit_const_of_is_connected J ⦃𝒥⦄ ⦃𝒞⦄ X = HasColimit.mk' (Nonempty.intro
-      (record { cocone = const_cocone 𝒥 𝒞 X; is_colimit = is_colimit_const_cocone 𝒥 𝒞 X }))
-
-pub mod Cone where
-  -- If `J` is connected, `F : 𝒥 ⥤ 𝒞` and `c` is a cone on `F`, then to check that `c` is a
-  -- limit it is sufficient to check that `lim_map c.π` is an isomorphism. The converse is also
-  -- true, see `Cone.IsLimit-iff_IsIso-lim_map-π`.
-  unfoldable pub is_limit_of_is_iso_lim_map_π {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {F : 𝒥 ⥤ 𝒞}
-      ⦃limitF : HasLimit F⦄ (c : Cone F) ⦃isoc : IsIso (lim_map c.π)⦄
-      → IsLimit c
-  is_limit_of_is_iso_lim_map_π ⦃𝒥⦄ ⦃𝒞⦄ {F} c = IsLimit.of_iso_limit (limit-is_limit F) (
-      ext
-        (Iso.symm (as_iso (lim_map c.π))
-          ≪≫ IsLimit.cone_point_unique_up_to_iso (limit-is_limit ((Functor.const 𝒥 𝒞).obj c.pt))
-              (is_limit_const_cone 𝒥 𝒞 c.pt))
-        λ j.
-          let a : limit-π ((Functor.const 𝒥 𝒞).obj c.pt) j
-              ≡ (IsLimit.cone_point_unique_up_to_iso (limit-is_limit ((Functor.const 𝒥 𝒞).obj c.pt))
-                  (is_limit_const_cone 𝒥 𝒞 c.pt)).hom =
-            simp (← Iso.inv-comp-eq-id, limit-cone_point_unique_up_to_iso-inv-comp, const_cone-π _,
-              NatTrans.id-app) in
-          simp (Category.assoc, IsIso.eq-inv-compᵖ, lim_map-π) (rw (← a) in_refl))
-
-pub mod IsLimit where
-  pub IsIso-lim_map-π {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {F : 𝒥 ⥤ 𝒞}
-      ⦃limitF : HasLimit F⦄ {c : Cone F} (hc : IsLimit c)
-      → IsIso (lim_map c.π)
-  unfolding CategoryStruct-id
-  IsIso-lim_map-π ⦃𝒥⦄ ⦃𝒞⦄ {F} {c} hc =
-      let const_pt = (Functor.const 𝒥 𝒞).obj c.pt in
-      let lim_iso =
-        cone_point_unique_up_to_iso (limit-is_limit const_pt) (is_limit_const_cone 𝒥 𝒞 c.pt) in
-      let total_iso = lim_iso ≪≫ cone_point_unique_up_to_iso hc (limit-is_limit F) in
-      rw
-        (limit-hom_ext {f = lim_map c.π} {f' = total_iso.hom} λ j.
-          simp (lim_map-π, Category.assoc, limit-cone_point_unique_up_to_iso-hom-comp)
-            let a : limit-π const_pt j ≡ lim_iso.hom =
-                simp (← Iso.inv-comp-eq-id, limit-cone_point_unique_up_to_iso-inv-comp) refl in
-              rw (← a))
-        (Iso.is_iso_hom total_iso)
-
-pub mod Cone where
-  pub IsLimit-iff_IsIso-lim_map-π {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {F : 𝒥 ⥤ 𝒞}
-      ⦃limitF : HasLimit F⦄ (c : Cone F)
-      → Nonempty (IsLimit c) ↔ IsIso (lim_map c.π)
-  IsLimit-iff_IsIso-lim_map-π c = (λ n. nonempty_elim n IsLimit.IsIso-lim_map-π,
-      λ i. Nonempty.intro (is_limit_of_is_iso_lim_map_π c ⦃isoc = i⦄))
-
-pub mod Cocone where
-  -- If `J` is connected, `F : 𝒥 ⥤ 𝒞` and `c` is a cocone on `F`, then to check that `c` is a
-  -- colimit it is sufficient to check that `colim_map c.ι` is an isomorphism. The converse is also
-  -- true, see
-  -- `Cocone.IsColimit-iff_IsIso-colim_map-ι`.
-  unfoldable pub is_colimit_of_is_iso_colim_map_ι {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {F : 𝒥 ⥤ 𝒞}
-      ⦃colF : HasColimit F⦄ (c : Cocone F) ⦃isoc : IsIso (colim_map c.ι)⦄
-      → IsColimit c
-  is_colimit_of_is_iso_colim_map_ι ⦃𝒥⦄ ⦃𝒞⦄ {F} ⦃colF⦄ c =
-      IsColimit.of_iso_colimit (colimit-is_colimit F) (
-        ext
-          (as_iso (colim_map c.ι)
-            ≪≫ IsColimit.cocone_point_unique_up_to_iso
-                (colimit-is_colimit ((Functor.const 𝒥 𝒞).obj c.pt))
-                (is_colimit_const_cocone 𝒥 𝒞 c.pt))
-          λ _. in_eq (
-            simp (ι-colim_map_assoc ⦃colG = colF⦄ _, colimit-comp-cocone_point_unique_up_to_iso-hom,
-              const_cocone-ι _, NatTrans.id-app, Category.comp-id)))
-
-pub mod IsColimit where
-  pub IsIso-colim_map-ι {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {F : 𝒥 ⥤ 𝒞}
-      ⦃colF : HasColimit F⦄ {c : Cocone F} (hc : IsColimit c)
-      → IsIso (colim_map c.ι)
-  unfolding CategoryStruct-id
-  IsIso-colim_map-ι ⦃𝒥⦄ ⦃𝒞⦄ {F} {c} hc =
-      let const_pt = (Functor.const 𝒥 𝒞).obj c.pt in
-      let colim_iso =
-        cocone_point_unique_up_to_iso (is_colimit_const_cocone 𝒥 𝒞 c.pt)
-          (colimit-is_colimit const_pt) in
-      let total_iso = cocone_point_unique_up_to_iso (colimit-is_colimit F) hc ≪≫ colim_iso in
-      rw
-        (colimit-hom_ext {f = colim_map c.ι} {f' = total_iso.hom} λ j.
-          rw
-            (ι-colim_map _, colimit-comp-cocone_point_unique_up_to_iso-hom_assoc hc j colim_iso.hom)
-            let e : colimit-ι const_pt j ≡ colim_iso.hom =
-                simp (← Iso.comp-inv-eq-id, colimit-comp-cocone_point_unique_up_to_iso-inv) refl in
-              rw e)
-        (Iso.is_iso_hom total_iso)
-
-pub mod Cocone where
-  pub IsColimit-iff_IsIso-colim_map-ι {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {F : 𝒥 ⥤ 𝒞}
-      ⦃colF : HasColimit F⦄ (c : Cocone F)
-      → Nonempty (IsColimit c) ↔ IsIso (colim_map c.ι)
-  IsColimit-iff_IsIso-colim_map-ι c = (λ n. nonempty_elim n IsColimit.IsIso-colim_map-ι,
-      λ i. Nonempty.intro (is_colimit_of_is_iso_colim_map_ι c ⦃isoc = i⦄))
-
-instance pub wide_pullback_shape_connected {ℓ} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ → CategoryTheory.IsConnected (WidePullbackShape.category {J = J})
-wide_pullback_shape_connected J = CategoryTheory.IsConnected.of_induct ⦃𝒥 = _⦄ λ p hp t j.
-    elim j as (λ z. ◌∈◌ ⦃i = _⦄ z p) [
-      | none ↦ hp
-      | some k ↦ (t (some k) none (⇑ (WidePullbackShape-Hom.term k))).1 hp
-    ]
-
-instance pub wide_pushout_shape_connected {ℓ} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ → CategoryTheory.IsConnected (WidePushoutShape.category {J = J})
-wide_pushout_shape_connected J = CategoryTheory.IsConnected.of_induct ⦃𝒥 = _⦄ λ p hp t j.
-    elim j.out as (λ z. ◌∈◌ ⦃i = _⦄ (WidePushoutShape.wrap z) p) [
-      | none ↦ hp
-      | some k ↦
-          (t (WidePushoutShape.wrap none) (WidePushoutShape.wrap (some k))
-              (⇑ (WidePushoutShape-Hom.init k))).0
-            hp
-    ]
-
-instance pub parallel_pair_connected : CategoryTheory.IsConnected ⌜ WalkingParallelPair ⌝ₛ
-parallel_pair_connected = CategoryTheory.IsConnected.of_induct λ p hp t j.
-    elim j as (λ z. ◌∈◌ ⦃i = _⦄ z p) [
-      | WalkingParallelPair.zero ↦
-          (t WalkingParallelPair.zero WalkingParallelPair.one (⇑ WalkingParallelPairHom.left)).1 hp
-      | WalkingParallelPair.one ↦ hp
-    ]
-
-pub mod ProdPreservesConnectedLimits {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    ⦃bpC : HasBinaryProducts 𝒞⦄ {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ where
-  mod _ {K : 𝒥 ⥤ 𝒞} (X : C) where
-    -- (Impl). The obvious natural transformation from (X × K -) to K.
-    unfoldable pub γ₂ : K ⋙ (prod-functor 𝒞).obj X ⟹ K
-    γ₂ = ⇑ (record {
-      app = λ _. prod-snd 𝒞;
-      naturality' =
-          enc
-            {P = (X' Y : J) (f : X' ⟶⟨ 𝒥 ⟩ Y)
-              → (K ⋙ (prod-functor 𝒞).obj X) $₁ f ≫ prod-snd 𝒞 ≐ prod-snd 𝒞 ≫ K $₁ f}
-            λ _ _ _. in_eq (simp prod-map-snd);
-    })
-
-    pub γ₂-app : (x : J) → (⇓ γ₂).app x ≡ prod-snd 𝒞
-    unfolding γ₂ get_limit_cone
-    γ₂-app x = refl
-
-    -- (Impl). The obvious natural transformation from (X × K -) to X
-    unfoldable pub γ₁ : K ⋙ (prod-functor 𝒞).obj X ⟹ (Functor.const 𝒥 𝒞).obj X
-    γ₁ = ⇑ (record {
-      app = λ x. prod-fst 𝒞;
-      naturality' =
-          enc
-            {P = (X' Y : J) (f : X' ⟶⟨ 𝒥 ⟩ Y)
-              → (K ⋙ (prod-functor 𝒞).obj X) $₁ f ≫ prod-fst 𝒞
-                ≐ prod-fst 𝒞 ≫ (Functor.const 𝒥 𝒞).obj X $₁ f}
-            λ _ _ _. in_eq (simp (prod-map-fst, Category.comp-id));
-    })
-
-    pub γ₁-app : (x : J) → (⇓ γ₁).app x ≡ prod-fst 𝒞
-    unfolding γ₁ get_limit_cone
-    γ₁-app x = refl
-
-  mod _ {X : C} {K : 𝒥 ⥤ 𝒞} (s : Cone (K ⋙ (prod-functor 𝒞).obj X)) where
-    -- (Impl).
-    -- Given a cone for (X × K -), produce a cone for K using the natural transformation `γ₂`
-    abbrev pub forget_cone : Cone K
-    forget_cone = record { pt = s.pt; π = s.π ≫ γ₂ X }
-
-    pub forget_cone-π : forget_cone.π ≡ s.π ≫ γ₂ X
-    forget_cone-π = refl
-
-    pub forget_cone-pt : forget_cone.pt ≡ s.pt
-    forget_cone-pt = refl
-
--- The functor `(X × -)` preserves any connected limit. Note that this functor does not preserve the
--- two most obvious disconnected limits - that is, `(X × -)` does not preserve products or terminal
--- object, e.g. `(X ⨯⟨ 𝒞 ⟩ A) ⨯⟨ 𝒞 ⟩ (X ⨯⟨ 𝒞 ⟩ B)` is not isomorphic to `X ⨯⟨ 𝒞 ⟩ (A ⨯⟨ 𝒞 ⟩ B)` and
--- `X ⨯⟨ 𝒞 ⟩ ⊤_ 𝒞` is not isomorphic to `⊤_ 𝒞`.
-pub prod-preserves_connected_limits {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ {J : Type κ}
-    ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ (X : C)
-    → PreservesLimitsOfShape 𝒥 ((prod-functor 𝒞).obj X)
-unfolding CategoryStruct-comp ProdPreservesConnectedLimits.γ₁
-prod-preserves_connected_limits ⦃𝒞⦄ {J} ⦃𝒥⦄ ⦃conJ⦄ X = PreservesLimitsOfShape.mk λ K.
-    PreservesLimit.mk λ c l.
-      let j0 : J =
-        Classical.arbitrary J ⦃h = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄ ⦃i = conJ⦄⦄ in
-      let H : (s : Cone (K ⋙ (prod-functor 𝒞).obj X)) (j : J)
-          → (⇓ (ProdPreservesConnectedLimits.forget_cone s).π).app j ≡ (⇓ s.π).app j ≫ prod-snd 𝒞 =
-        λ s j.
-          ap (λ t. (⇓ t).app j) (ProdPreservesConnectedLimits.forget_cone-π s)
-          ∙ ap ((⇓ s.π).app j ≫◌) (ProdPreservesConnectedLimits.γ₂-app {K = K} X j) in
-      let e₁ : (s : Cone (K ⋙ (prod-functor 𝒞).obj X))
-          → prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                (l.lift (ProdPreservesConnectedLimits.forget_cone s))
-              ≫ prod-fst 𝒞 {X = X} {Y = c.pt}
-            ≡ (⇓ s.π).app j0 ≫ prod-fst 𝒞 =
-        λ s. rw limit-lift-π in
-      let e₂ : (s : Cone (K ⋙ (prod-functor 𝒞).obj X))
-          → prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                (l.lift (ProdPreservesConnectedLimits.forget_cone s))
-              ≫ prod-snd 𝒞 {X = X}
-            ≡ l.lift (ProdPreservesConnectedLimits.forget_cone s) =
-        λ s. rw limit-lift-π in
-      dec (Nonempty.intro (record {
-        lift = λ s.
-            prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-              (l.lift (ProdPreservesConnectedLimits.forget_cone s));
-        fac' = λ s j. in_eq (
-            prod-hom_ext
-              (Category.assoc
-                  (prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                    (l.lift (ProdPreservesConnectedLimits.forget_cone s)))
-                  (prod-map (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j)) (prod-fst 𝒞 {X = X} {Y = K.obj j})
-                ∙ ap
-                    (prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                      (l.lift (ProdPreservesConnectedLimits.forget_cone s)) ≫◌)
-                    (prod-map-fst (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j)
-                      ∙ Category.comp-id (prod-fst 𝒞 {X = X} {Y = c.pt}))
-                ∙ e₁ s
-                ∙ nat_trans_from_IsConnected (s.π ≫ ProdPreservesConnectedLimits.γ₁ X) j0 j)
-              (Category.assoc
-                  (prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                    (l.lift (ProdPreservesConnectedLimits.forget_cone s)))
-                  (prod-map (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j)) (prod-snd 𝒞 {X = X})
-                ∙ ap
-                    (prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                      (l.lift (ProdPreservesConnectedLimits.forget_cone s)) ≫◌)
-                    (prod-map-snd (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j))
-                ∙ sym (
-                    Category.assoc
-                      (prod-lift ((⇓ s.π).app j0 ≫ prod-fst 𝒞)
-                        (l.lift (ProdPreservesConnectedLimits.forget_cone s)))
-                      (prod-snd 𝒞 {X = X}) ((⇓ c.π).app j))
-                ∙ ap (◌≫ (⇓ c.π).app j) (e₂ s)
-                ∙ IsLimit.fac l (ProdPreservesConnectedLimits.forget_cone s) j
-                ∙ H s j));
-        uniq' = λ s m L. in_eq (
-            prod-hom_ext
-              (sym (
-                  ap (m ≫◌) (
-                    prod-map-fst (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j0)
-                    ∙ Category.comp-id (prod-fst 𝒞 {X = X} {Y = c.pt})))
-                ∙ sym (
-                    Category.assoc m (prod-map (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j0))
-                      (prod-fst 𝒞 {X = X} {Y = K.obj j0}))
-                ∙ ap (◌≫ prod-fst 𝒞 {X = X} {Y = K.obj j0}) (L j0)
-                ∙ sym (e₁ s))
-              (IsLimit.uniq l (ProdPreservesConnectedLimits.forget_cone s) (m ≫ prod-snd 𝒞 {X = X})
-                  (λ j.
-                    Category.assoc m (prod-snd 𝒞 {X = X}) ((⇓ c.π).app j)
-                    ∙ sym (ap (m ≫◌) (prod-map-snd (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j)))
+-- A morphism `f` between filtered colimits, where every object of the source diagram is presentable
+-- relative to the target diagram, is finally induced by a natural transformation of diagrams.
+pub exists_eq-is_colimit_map_of_PreservesColimit-coyoneda {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {I : Type ℓ₃} ⦃cI : Coded I⦄
+    ⦃ℐ : Category {ℓ₃, ℓ₄} I⦄ {I' : Type ℓ₅} ⦃cI' : Coded I'⦄ ⦃ℐ' : Category {ℓ₅, ℓ₆} I'⦄
+    {D : ℐ ⥤ 𝒞} {D' : ℐ' ⥤ 𝒞} {c : Cocone D} {c' : Cocone D'} (hc : IsColimit c)
+    (hc' : IsColimit c') (f : c.pt ⟶⟨ 𝒞 ⟩ c'.pt) ⦃filI : IsFiltered ℐ⦄ ⦃filI' : IsFiltered ℐ'⦄
+    ⦃pcD'D : (i : I) → PreservesColimit D' ((coyoneda 𝒞).obj ((D.obj i) ᵒᵖ₀))⦄
+    → ∃₄ λ (J : U {ℓ₃ ⊔ ℓ₅ ⊔ ℓ₂}).
+      let instance cJ = J.coded in
+      λ (x : Category {ℓ₃ ⊔ ℓ₅ ⊔ ℓ₂, ℓ₄ ⊔ ℓ₆} J.carrier).
+        let instance x' = x in
+        λ (_ : El (IsFilteredᵖ x)) (G : x ⥤ ℐ).
+          ∃₄
+            λ (G' : x ⥤ ℐ') (x : El (Functor.Finalᵖ G)) (_ : El (Functor.Finalᵖ G'))
+                (g : G ⋙ D ⟹ G' ⋙ D').
+              f ≡ IsColimit.map
+                (⟦ Equiv.symm (Functor.Final.is_colimit_whisker_equiv G ⦃finalF = dec x⦄ c) ⟧ hc)
+                (Cocone.whisker G' c')
+                g
+unfolding CategoryStruct-comp op_equiv Cocone.op-cast DFunLike.coe Equiv.to_iso
+    Functor.left_op_comp_op
+exists_eq-is_colimit_map_of_PreservesColimit-coyoneda ⦃𝒞⦄ {I} {I'} ⦃ℐ'⦄ {D} {D'} {c} {c'} hc hc' f
+      ⦃pcD'D⦄ =
+    obtain
+      (exists_eq-is_limit_map_of_PreservesColimit-yoneda (IsColimit.op hc') (IsColimit.op hc)
+        (f ᵒᵖ₁) ⦃pcDD' = pres⦄)
+      λ J h. obtain h λ cat h. obtain h λ cof h. obtain h λ G h. obtain h λ G' h. obtain h λ iG h.
+        obtain h λ iG' h. obtain h λ g hg.
+          let instance cJ = J.coded in
+          let instance icat = cat in
+          let instance iniG = dec {P = Functor.Initial G} iG in
+          let instance iniG' = dec {P = Functor.Initial G'} iG' in
+          let L' = Functor.left_op G' in
+          let s =
+            ⟦ Equiv.symm (Functor.Initial.is_limit_whisker_equiv G' (Cocone.op c)) ⟧
+              (IsColimit.op hc) in
+          let g' =
+            (Functor.left_op_comp_op G' D).inv
+            ≫ NatTrans.left_op g
+            ≫ (Functor.left_op_comp_op G D').hom in
+          witness₂ ⟨ J.carrier ᵒᵖ ⟩ (cat ᵒᵖᶜ) (
+            witness₃ (prf (is_filtered_op_of_is_cofiltered J.carrier ⦃cofC = unbox cof⦄)) L'
+              (Functor.left_op G)
+              (witness₃ (enc (Functor.final_opposite_left_op G'))
+                (enc (Functor.final_opposite_left_op G)) g'
+                (Injective.unfold Quiver.Hom-op_inj f _ (
+                  hg
+                  ∙ IsLimit.hom_ext s λ k.
+                    IsLimit.map-π (Cone.whisker G (Cocone.op c')) s g k
+                    ∙ sym (op-comp ∙ ap (◌≫◌ _) (ap ◌ᵒᵖ₁ (Category.id-comp _ ∙ Category.comp-id _)))
                     ∙ sym (
-                        Category.assoc m (prod-map (𝟙⟨ 𝒞 ⟩ X) ((⇓ c.π).app j)) (prod-snd 𝒞 {X = X}))
-                    ∙ ap (◌≫ prod-snd 𝒞 {X = X} {Y = K.obj j}) (L j)
-                    ∙ sym (H s j))
-                ∙ sym (e₂ s)));
-      }))
+                        ap ◌ᵒᵖ₁ (
+                          IsColimit.ι-map
+                            (⟦ Equiv.symm
+                                (Functor.Final.is_colimit_whisker_equiv L' ⦃finalF = _⦄ c) ⟧
+                              hc)
+                            (Cocone.whisker (Functor.left_op G) c') g' (k ᵒᵖ₀)))
+                    ∙ op-comp))))
+  where
+    yiso : (i : I ᵒᵖ)
+        → (yoneda (𝒞 ᵒᵖᶜ)).obj ((Functor.op D).obj i)
+          ≅ᶠ (unop_unop 𝒞 ⋙ (coyoneda 𝒞).obj (D.obj i.unop ᵒᵖ₀))
+    yiso i =
+        NatIso.of_components (λ W. Equiv.to_iso (op_equiv 𝒞 W.unop ((Functor.op D).obj i)))
+          λ _ _ _. in_eq refl
 
--- ── rulesets
-pub ruleset simps = (ProdPreservesConnectedLimits.γ₂-app, ProdPreservesConnectedLimits.γ₁-app)
+    pres : (i : I ᵒᵖ)
+        → PreservesColimit
+            (Functor.op (Functor.op D'))
+            ((yoneda (𝒞 ᵒᵖᶜ)).obj ((Functor.op D).obj i))
+    pres i =
+        let Y = (coyoneda 𝒞).obj (D.obj i.unop ᵒᵖ₀) in
+        PreservesColimit.of_nat_iso _ (Iso.symm (yiso i))
+          ⦃pcKF = comp_preserves_colimit (unop_unop 𝒞) Y
+            ⦃pcKF = ((Adjunction.is_equivalence_preserves_colimits
+                  (unop_unop 𝒞)).preserves_colimits_of_shape
+                ⟨ I' ᵒᵖ ᵒᵖ ⟩ (ℐ' ᵒᵖᶜ ᵒᵖᶜ)).preserves_colimit
+              _⦄
+            ⦃pcKF' = (Functor.Final.PreservesColimit-comp_iff (op_op ℐ')).0
+              (PreservesColimit.of_iso_diagram Y (Iso.refl (ℐ' ⥤ᶜ 𝒞) D'))⦄⦄

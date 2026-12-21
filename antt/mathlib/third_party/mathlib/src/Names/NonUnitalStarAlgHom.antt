@@ -1,73 +1,62 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `NonUnitalStarAlgHom`.
+-- What the library has under `NonUnitalStarAlgebra`.
 
-pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom use
-    Injective-cod_restrict, coe-cod_restrict, coe-range, map-adjoin, map-adjoin-singleton,
-    mem-equalizer, mem-range, mem-range_self, range-comp, range-comp-le-range, range_restrict,
-    subsingleton, subtype-comp-cod_restrict
-unfoldable pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom use
-    cod_restrict, equalizer, range
-pub from mathlib.Algebra.Star.StarAlgHom use NonUnitalStarAlgHom
-pub from mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom use
-    coded, coe-comp, coe-copy, coe-id, coe-inl, coe-inr, coe-mk, coe-mk', coe-of_class, coe-one,
-    coe-prod, coe-restrict_scalars, coe-restrict_scalars', coe-to_non_unital_alg_hom, coe-zero,
-    comp-id, comp_apply, comp_assoc, copy-eq, ext, ext_iff, fst-prod, fst_apply, fun_like, has_zero,
-    id-comp, inhabited, inl_apply, inr_apply, map-star', mk, mk-coe, monoid, monoid_with_zero,
-    non_unital_alg_hom_class, one_apply, prod-fst-snd, prod_apply, prod_equiv_apply,
-    prod_equiv_symm_apply, restrict_scalars-Injective, restrict_scalars_apply, snd-prod, snd_apply,
-    star_hom_class, zero_apply
-unfoldable pub from mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom use
-    comp, copy, fst, id, inl, inr, of_class, prod, prod_equiv, restrict_scalars, snd
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.NonUnitalStarAlgHom use
-    ext_ContinuousMap
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom use
-    Continuous-real_continuous_map_zero_of_nn_real, map-cfcₙ,
-    real_continuous_map_zero_of_nn_real-Injective, real_continuous_map_zero_of_nn_real-map-smul,
-    real_continuous_map_zero_of_nn_real_apply,
-    real_continuous_map_zero_of_nn_real_apply_comp-to_real
-unfoldable pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom use
-    real_continuous_map_zero_of_nn_real
-pub from mathlib.Analysis.CStarAlgebra.Hom.NonUnitalStarAlgHom use
-    isometry, map-le-map_iff, map-lt-map_iff, nnnorm-map, norm-map
-unfoldable pub from mathlib.Analysis.CStarAlgebra.Hom.NonUnitalStarAlgHom use to_order_embedding
-pub from mathlib.Analysis.CStarAlgebra.Spectrum.NonUnitalStarAlgHom use
-    continuous_linear_map_class_complex, nnnorm_apply_le, norm_apply_le
+pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra use
+    Commute-of_mem-adjoin-singleton_of_Commute, Commute-of_mem-adjoin_of_forall_mem-Commute,
+    Commute-of_mem-adjoin_self, IsMulCommutative-adjoin, adjoin-eq, adjoin-eq-span,
+    adjoin-eq-star_closure-adjoin, adjoin-le, adjoin-le-centralizer-centralizer, adjoin-le_iff,
+    adjoin-to_non_unital_subalgebra, adjoin_induction, adjoin_mono, coe-bot, coe-i_inf, coe-inf,
+    coe-s_inf, coe-top, comap-top, complete_lattice_non_unital_star_subalgebra, eq-top_iff, gc,
+    i_inf-to_non_unital_subalgebra, inf-to_non_unital_subalgebra,
+    inhabited_non_unital_star_subalgebra, is_mul_commutative_adjoin,
+    is_mul_commutative_adjoin_singleton, is_mul_commutative_to_non_unital_subalgebra, map-bot,
+    map-i_inf, map-inf, map-sup, map-top, mem-adjoin_of_mem, mem-bot, mem-i_inf, mem-inf, mem-s_inf,
+    mem-sup_left, mem-sup_right, mem-top, mul-mem-sup, range-eq-top, range-id,
+    s_inf-to_non_unital_subalgebra, self_mem-adjoin-singleton, span-eq-to_submodule,
+    star-subset-adjoin, star_self_mem-adjoin-singleton, subset-adjoin, to_non_unital_subalgebra-bot,
+    to_non_unital_subalgebra-eq-top, top-to_non_unital_subalgebra
+unfoldable pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra use
+    adjoin, gi, to_top
+pub from mathlib.Algebra.Star.Subalgebra.NonUnitalStarAlgebra use adjoin-le-star_algebra-adjoin
+pub from mathlib.Topology.Algebra.NonUnitalStarAlgebra.NonUnitalStarAlgebra use
+    elemental-IsClosedEmbedding-coe, elemental-complete_space_subtype_mem, elemental-is_closed,
+    elemental-is_mul_commutative, elemental-le-centralizer-centralizer, elemental-le_iff_mem,
+    elemental-le_of_mem, elemental-self_mem, elemental-star_self_mem
+unfoldable pub from mathlib.Topology.Algebra.NonUnitalStarAlgebra.NonUnitalStarAlgebra use elemental
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.coe-cod_restrict,
-    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.coe-range,
-    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.map-adjoin-singleton,
-    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.mem-equalizer,
-    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.mem-range,
-    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.subtype-comp-cod_restrict,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-comp,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-copy,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-id,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-inl,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-inr,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-mk',
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-of_class,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-one,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-to_non_unital_alg_hom,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-zero,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.comp-id,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.comp_apply,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.comp_assoc,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.fst-prod,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.fst_apply,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.id-comp,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.mk-coe,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod-fst-snd,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod_apply,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod_equiv_apply,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod_equiv_symm_apply,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.restrict_scalars_apply,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.snd-prod,
-    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.snd_apply,
-    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom.real_continuous_map_zero_of_nn_real_apply,
-    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom.real_continuous_map_zero_of_nn_real_apply_comp-to_real)
+pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.adjoin-eq,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.adjoin-le_iff,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.coe-bot,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.coe-i_inf,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.coe-inf,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.coe-s_inf,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.coe-top,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.comap-top,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.i_inf-to_non_unital_subalgebra,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.inf-to_non_unital_subalgebra,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.map-bot,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.map-top,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.mem-i_inf,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.mem-inf,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.mem-s_inf,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.mem-top,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.range-id,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.s_inf-to_non_unital_subalgebra,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.self_mem-adjoin-singleton,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.span-eq-to_submodule,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.star-subset-adjoin,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.subset-adjoin,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.to_non_unital_subalgebra-eq-top,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.top-to_non_unital_subalgebra,
+    mathlib.Topology.Algebra.NonUnitalStarAlgebra.NonUnitalStarAlgebra.elemental-self_mem,
+    mathlib.Topology.Algebra.NonUnitalStarAlgebra.NonUnitalStarAlgebra.elemental-star_self_mem)
 
-pub ruleset fun_prop =
-    (mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom.Continuous-real_continuous_map_zero_of_nn_real)
+pub ruleset gcongr = (mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.adjoin_mono)
+
+pub ruleset grw_rules = (mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.adjoin_mono)
+
+pub ruleset unmarked =
+    (mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgebra.is_mul_commutative_to_non_unital_subalgebra)

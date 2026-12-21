@@ -1,115 +1,173 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Cell`'s sharing laws.
-mod CellSharing {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
-from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use whole
-from RattleContracts.Crate {𝓁} use Sees
-from RattleContracts.Threads.Cells {𝓁} use thread_cell_new, thread_cell_twice
-from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use
-    Cell, cell_defined, cell_definition, cell_exports, cell_in, cell_meaning, cell_of, cell_out,
-    cell_value, content_of, fany_place, flent_cell
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Formula {𝓁} use fborrow
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, shared
-from RattleOwnership.Model use Model, nil
-from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, fixed, item, sub_fixed
-from RattleOwnership.Place {𝓁} use points
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Meaning {𝓁} use or_no_type
-from RattleOwnership.Stored.Setting {𝓁} use included
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use HasLayout, HasVariants
-from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
-from RattleSep.Places.Laws {𝓁} use hidden_niche, lent_without_niche, points_without_niche
-from RattleSep.Places.Typing use declared_variants, the_variant
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, assoc', itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Owned {𝓁} use place_in
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use borrow_open, lend_one
-from RattleTypes.Rules.Ownership {𝓁} use
-    Shares, look, share_lent, shared_included, shared_place, shared_twice
-from std.Bool use true
-from std.List use [], ◌∷◌
-from std.Path use ap, refl, sym
+-- The MIR of `Cell`, `RefCell` and `Rc`. Each function's generic parameter 0 is T.
+from Prim.Native.Nat use ℕ
+from RattleContractsTests.Queue.Mir.Core use is_overaligned, no_room_if
+from RattleContractsTests.Queue.Mir.Ids use allocate_id, drop_trait, free_id
+from RattleLanguage.Syntax use
+    Body, Function, Generics, Place, Statement, Term, Ty, abort, add, addr, address_of, align_of,
+    arm, binary, bool, call, constant, construct, copy, eq, extract, field_of, function, generic,
+    intrinsic, known, load, lt, method, named_term, non_null, otherwise, raw_pointer, return,
+    size_of, skip, store, strict, sub, switch, unit, user_abort, usize, ◌⨾◌
+from RattleMachineTests.Build use at, generic_fn, over, word, ◌≔◌
+from std.List use List, [], ◌∷◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃C : Sees cell_exports⦄ where
-  pub cell_variants : (T : Name) → HasVariants (cell_of (concrete_of T)) true [ [ concrete_of T ] ]
-  cell_variants T = declared_variants (C.has_types 910 cell_definition refl) _ refl
+abbrev finished : Body
+finished = return (constant unit 0) ⨾ skip
 
-  cell_shares : (T : Name) (ϝ κ : Lifetime) (m : Model) (p : Pointer) (b : Name) (β : Lifetime)
-      → Subtype b (fixed T)
-      → Shares
-          (item (cell_of (concrete_of T)) 910 b)
-          (cell_meaning b)
-          ϝ κ β m p
-          (exists λ α. included κ α ∗ mean (flent_cell T S.home α p))
-  cell_shares T ϝ κ m p _ β sub_fixed = record {
-    begins = λ r G σ live _. by do
-      begin [ "borrow", "alive" ]
-      let c = cell_of (concrete_of T)
-      let fields = the_variant (cell_variants T) 0 refl
-      let hidden = λ (laid : HasLayout c). hidden_niche laid (cell_variants T)
-      update [ "borrow", "alive" ] [ "opened", "place" ] (borrow_open _ _ _ live)
-      v ← obtain "place" itself
-      have [ "place" ] [ "bytes", "value" ]
-          (mono (lent_without_niche _ _ _ _ hidden) (cell_out T m v))
-      x ← obtain "value" itself
-      model ← obtain "value" itself
-      have [ "bytes" ] [ "bytes", "rest" ]
-          (along (points c whole p) (sym x.1) ⨾ points_fields _ _ fields (x.0, tt))
-      have [ "bytes", "value" ] [ "content" ]
-          (choosing _ model (place_in _ _ _ T) ⨾ same (mean (fany_place T (content_of T p))))
-      update [ "opened", "content", "rest" ] [ "borrow", "_", "alive" ] (
-          lend_one _ _ _ (flent_place (Cell T) r m p) (fany_place T (content_of T p))
-            (⊑_refl {α = β})
-            (by do
-              from [ "content", "rest" ]
-              last ← obtain "content" itself
-              y ← obtain "content" itself
-              have [ "content" ] [ "bytes", "value" ]
-                  (mono itself (choosing _ last itself ⨾ cell_in T m y))
-              have [ "bytes", "rest" ] [ "bytes" ]
-                  (fields_points whole p fields (y, tt) ⨾ points_without_niche c r p _ hidden)
-              exact [ "bytes", "value" ] (choosing _ (cell_value (concrete_of T) y) itself)))
-      update [ "borrow" ] [ "cell" ]
-          (thread_cell_new _ S.home p.address (fborrow β (fany_place T (content_of T p))))
-      finish [ "cell", "alive" ] itself;
-    begins_pinned = tt;
-    twice = thread_cell_twice S.home p.address _;
-    shortens = choosing _ β itself;
-  }
+abbrev panic : Body
+panic = abort user_abort ⨾ skip
 
-  pub look_cell : {κ : Lifetime} (τ : Token) (m : Model) (p : Pointer) (T : Name)
-      → τ.lifetime ⊑ κ
-      → shared (Cell T) κ m p ∗ alive τ
-        ⇛ (exists λ β. included κ β ∗ mean (flent_cell T S.home β p)) ∗ alive τ
-  look_cell {κ} τ m p T live =
-      look _ _ _ _ _ cell_defined (fixed T) live (cell_shares T τ.lifetime κ m p)
+-- Field i of the struct that a local points to, whose type is the given term.
+abbrev field : (pointer term i : ℕ) → Place
+field pointer term = field_of (at pointer (generic term)) 0
 
-  -- A `&Cell` doesn't depend on the model.
-  pub cell_at_nil : {κ : Lifetime} (T : Name) (τ : Token) (m : Model) (p : Pointer)
-      → τ.lifetime ⊑ κ
-      → shared (Cell T) κ m p ∗ alive τ ⇛ shared (Cell T) κ nil p ∗ alive τ
-  cell_at_nil T τ m p live = by do
-    begin [ "cell", "alive" ]
-    have [ "cell" ] [ "cell", "copy" ] (shared_twice _ _ _ _)
-    update [ "copy", "alive" ] [ "alive" ] (shared_place (Cell T) τ m p live)
-    may ← obtain "alive" itself
-    update [ "cell", "alive" ] [ "cell", "alive" ] (look_cell _ _ _ T live)
-    β ← obtain "cell" itself
-    have [ "cell" ] [ "included", "cell" ] itself
-    update [ "cell" ] [ "cell" ]
-        (share_lent _ (Cell T) β nil p (ap (or_no_type (fixed T)) cell_defined.is) may)
-    finish [ "included", "cell", "alive" ] (assoc' _ _ _ ⨾ mono (shared_included _ _ _ _ _) itself)
+-- Adds one to a count, unless it is too large.
+abbrev count_up : (count test : ℕ) → Place → Body → Body
+count_up count test place rest =
+    test ≔ binary lt usize (copy count) (word 1000000)
+    ⨾ Statement.cond (copy test) skip panic
+    ⨾ count ≔ binary (add strict) usize (copy count) (word 1)
+    ⨾ store place (copy count)
+    ⨾ rest
+
+-- ---- 1 = Cell<T>
+
+abbrev of_cell : Generics
+of_cell = over 1 [ named_term 910 [ 0 ] ]
+
+abbrev pub cell_new : Function
+cell_new =
+    generic_fn of_cell [ generic 0 ] (generic 1) [ generic 1 ]
+      λ value cell. cell ≔ construct (generic 1) 0 [ copy value ] ⨾ return (copy cell) ⨾ skip
+
+abbrev pub cell_replace : Function
+cell_replace =
+    generic_fn of_cell [ non_null, generic 0 ] (generic 0) [ generic 0 ] λ cell value old.
+      old ≔ load (field cell 1 0) ⨾ store (field cell 1 0) (copy value) ⨾ return (copy old) ⨾ skip
+
+abbrev pub cell_swap : Function
+cell_swap =
+    generic_fn of_cell [ non_null, non_null ] unit [ usize, usize, bool, generic 0, generic 0 ]
+      λ a b here there test x y.
+        here ≔ intrinsic addr [ copy a ]
+        ⨾ there ≔ intrinsic addr [ copy b ]
+        ⨾ test ≔ binary eq usize (copy here) (copy there)
+        ⨾ Statement.cond (copy test) finished skip
+        ⨾ x ≔ load (field a 1 0)
+        ⨾ y ≔ load (field b 1 0)
+        ⨾ store (field a 1 0) (copy y)
+        ⨾ store (field b 1 0) (copy x)
+        ⨾ finished
+
+-- ---- 1 = RefCell<T>, and 2 = either guard
+
+abbrev of_refcell : Generics
+of_refcell = over 1 [ named_term 911 [ 0 ], named_term 912 [ 0 ] ]
+
+abbrev pub refcell_new : Function
+refcell_new =
+    generic_fn of_refcell [ generic 0 ] (generic 1) [ generic 1 ] λ value cell.
+      cell ≔ construct (generic 1) 0 [ word 1, copy value ] ⨾ return (copy cell) ⨾ skip
+
+abbrev pub refcell_borrow : Function
+refcell_borrow =
+    generic_fn of_refcell [ non_null ] (generic 2) [ usize, bool, generic 2 ]
+      λ cell flag test guard.
+        flag ≔ load (field cell 1 0)
+        ⨾ switch (copy flag) (arm [ 0 ] panic (otherwise skip))
+        ⨾ count_up flag test (field cell 1 0)
+            (guard ≔ construct (generic 2) 0 [ copy cell ] ⨾ return (copy guard) ⨾ skip)
+
+abbrev pub refcell_borrow_mut : Function
+refcell_borrow_mut =
+    generic_fn of_refcell [ non_null ] (generic 2) [ usize, generic 2 ] λ cell flag guard.
+      flag ≔ load (field cell 1 0)
+      ⨾ switch (copy flag) (arm [ 1 ] skip (otherwise panic))
+      ⨾ store (field cell 1 0) (word 0)
+      ⨾ guard ≔ construct (generic 2) 0 [ copy cell ]
+      ⨾ return (copy guard)
+      ⨾ skip
+
+-- From a reference to a pointer of type 2, to the second field of the type 1 that it points to.
+abbrev through : Generics → Function
+through generics =
+    generic_fn generics [ non_null ] non_null [ generic 2, non_null, non_null ]
+      λ this pointer both content.
+        pointer ≔ load (at this (generic 2))
+        ⨾ both ≔ extract (copy pointer) 0 0
+        ⨾ content ≔ address_of (field both 1 1)
+        ⨾ return (copy content)
+        ⨾ skip
+
+abbrev pub guard_deref : Function
+guard_deref = through of_refcell
+
+abbrev pub reading_drop : Function
+reading_drop =
+    generic_fn of_refcell [ non_null ] unit [ generic 2, non_null, usize ] λ this guard cell flag.
+      guard ≔ load (at this (generic 2))
+      ⨾ cell ≔ extract (copy guard) 0 0
+      ⨾ flag ≔ load (field cell 1 0)
+      ⨾ flag ≔ binary (sub strict) usize (copy flag) (word 1)
+      ⨾ store (field cell 1 0) (copy flag)
+      ⨾ finished
+
+abbrev pub writing_drop : Function
+writing_drop = generic_fn of_refcell [ non_null ] unit [ generic 2, non_null ] λ this guard cell.
+    guard ≔ load (at this (generic 2))
+    ⨾ cell ≔ extract (copy guard) 0 0
+    ⨾ store (field cell 1 0) (word 1)
+    ⨾ finished
+
+-- ---- 1 = a count and a T, and 2 = Rc<T>
+
+abbrev rc_terms : List Term
+rc_terms = [ named_term 913 [ 0 ], named_term 914 [ 0 ] ]
+
+abbrev pub rc_new : Function
+rc_new =
+    generic_fn (over 1 rc_terms) [ generic 0 ] (generic 2)
+      [ usize, raw_pointer, generic 1, generic 2, Ty.bool ]
+      λ value size place both rc test.
+        size ≔ align_of (generic 1)
+        ⨾ test ≔ is_overaligned size
+        ⨾ no_room_if test
+        ⨾ size ≔ size_of (generic 1)
+        ⨾ call place (function allocate_id []) [ copy size ]
+        ⨾ both ≔ construct (generic 1) 0 [ word 1, copy value ]
+        ⨾ store (at place (generic 1)) (copy both)
+        ⨾ rc ≔ construct (generic 2) 0 [ copy place ]
+        ⨾ return (copy rc)
+        ⨾ skip
+
+abbrev pub rc_clone : Function
+rc_clone =
+    generic_fn (over 1 rc_terms) [ non_null ] (generic 2) [ generic 2, non_null, usize, bool ]
+      λ this rc both count test.
+        rc ≔ load (at this (generic 2))
+        ⨾ both ≔ extract (copy rc) 0 0
+        ⨾ count ≔ load (field both 1 0)
+        ⨾ count_up count test (field both 1 0) (return (copy rc) ⨾ skip)
+
+abbrev pub rc_deref : Function
+rc_deref = through (over 1 rc_terms)
+
+-- Here 1 = T: Drop, and the other two come after it.
+abbrev pub rc_drop : Function
+rc_drop =
+    generic_fn (over 2 rc_terms) [ non_null ] unit
+      [ generic 3, non_null, usize, non_null, usize, unit ]
+      λ this rc both count content size nothing.
+        rc ≔ load (at this (generic 3))
+        ⨾ both ≔ extract (copy rc) 0 0
+        ⨾ count ≔ load (field both 2 0)
+        ⨾ count ≔ binary (sub strict) usize (copy count) (word 1)
+        ⨾ store (field both 2 0) (copy count)
+        ⨾ switch (copy count) (arm [ 0 ] skip (otherwise finished))
+        ⨾ content ≔ address_of (field both 2 1)
+        ⨾ call nothing (method (known 1) drop_trait 0 []) [ copy content ]
+        ⨾ size ≔ size_of (generic 2)
+        ⨾ call nothing (function free_id []) [ copy both, copy size ]
+        ⨾ finished

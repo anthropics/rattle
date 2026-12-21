@@ -1,27 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsMax`.
+-- What the library has under `IsMaxOn`.
 
-pub from mathlib.Algebra.Order.GroupWithZero.Canonical.IsMax use with_zero
-pub from mathlib.Order.BoundedOrder.Basic.IsMax use eq-top, iff_eq-top, top, topᵖ
-pub from mathlib.Order.Directed.IsMax use is_top, not-IsMin, not-IsMin'
-pub from mathlib.Order.Grade.IsMax use grade, grade_iff
-pub from mathlib.Order.Interval.Finset.Basic.IsMax use finset_ioi-eq
-pub from mathlib.Order.Interval.Set.Basic.IsMax use Ici-eq, Ioi-eq
-pub from mathlib.Order.Irreducible.IsMax use not-InfIrred, not-InfPrime
-pub from mathlib.Order.Max use IsMax
-pub from mathlib.Order.Max.IsMax use
-    eq_of_ge, eq_of_le, fold, fst, iff_forall_not-lt, mono, not-lt, of_dual, of_dual_iff, prod_mk,
-    snd, to_dual, to_dual_iff, «unfold»
-pub from mathlib.Order.SuccPred.Basic.IsMax use of_succ-le, of_succ-not_mem, succ-eq, succ-le
-pub from mathlib.Order.SuccPred.Limit.IsMax use is_pred_prelimit, not-IsPredLimit
-pub from mathlib.Order.WithBot.IsMax use with_bot
-pub from mathlib.Topology.Order.DenselyOrdered.IsMax use of_Disjoint-nhds-Ioi
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.BoundedOrder.Basic.IsMax.iff_eq-top,
-    mathlib.Order.BoundedOrder.Basic.IsMax.top, mathlib.Order.BoundedOrder.Basic.IsMax.topᵖ,
-    mathlib.Order.Grade.IsMax.grade_iff, mathlib.Order.Interval.Finset.Basic.IsMax.finset_ioi-eq,
-    mathlib.Order.Interval.Set.Basic.IsMax.Ioi-eq, mathlib.Order.Max.IsMax.of_dual_iff,
-    mathlib.Order.Max.IsMax.to_dual_iff)
+pub from mathlib.Analysis.Calculus.DerivativeTest.IsMaxOn use
+    Icc_of_deriv, Ici_of_deriv, Ico_of_deriv, Iic_of_deriv, Iio_of_deriv, Ioc_of_deriv,
+    Ioi_of_deriv, Ioo_of_deriv, univ_of_deriv
+pub from mathlib.Analysis.Calculus.LocalExtr.LineDeriv.IsMaxOn use
+    HasLineDerivAt-eq-zero, HasLineDerivWithinAt-eq-zero, line_deriv-eq-zero,
+    line_deriv_within-eq-zero
+pub from mathlib.Analysis.Convex.Extrema.IsMaxOn use
+    of_IsLocalMaxOn_of_ConcaveOn, of_IsLocalMax_of_convex_univ
+pub from mathlib.Analysis.Normed.Module.Extr.IsMaxOn use norm-add-SameRay, norm-add_self
+pub from mathlib.Order.Filter.Extr use IsMaxOn
+pub from mathlib.Order.Filter.Extr.IsMaxOn use
+    Icc_of_mono_anti, Ici_of_mono_anti, Ico_of_mono_anti, Iic_of_mono_anti, Iio_of_mono_anti,
+    Ioc_of_mono_anti, Ioi_of_mono_anti, Ioo_of_mono_anti, add, bdd_above, bicomp_mono,
+    comp-Antitone, comp_mono, comp_of_MapsTo, const, dual, dual_iff, fold, i_sup-eq, iff, iffᵖ, inf,
+    inter, is_extr_on, is_lub, max, min, neg, of_subset, preimage, sub, sup, undual, «unfold»,
+    univ_iff, univ_of_mono_anti
+pub from mathlib.Topology.Order.ExtrClosure.IsMaxOn use closure
+pub from mathlib.Topology.Order.LocalExtr.IsMaxOn use is_local_max, is_local_max_on

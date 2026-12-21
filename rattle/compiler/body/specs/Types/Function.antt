@@ -1,88 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function's value, with what its builder made true.
+-- A coroutine's value, with what its plan made true.
 
-from Prim.Native.Nat use ℕ
-from Rattle.body.specs.Storage use is_built, stored
-from Rattle.body.types use function-Tables as Tables, handle-Body as Body
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
+from Rattle.body.specs.Storage use awaits_in, is_planned, stored
+from Rattle.body.specs.Types.Function use Function, empty
+from Rattle.body.specs.Writer.Keeping use holds_kept
+from Rattle.body.types use
+    handle-Body as Body, handle-Variable as Variable, statement-Await as Await
+from Rattle.types.types use table-Ty as Ty
 from RattleLemmas.Tests use IsTrue
 from std.Bool use Bool, false, true
-from std.List use []
-from std.Path use refl, ◌≡◌
+from std.List use List, [], map
+from std.Path use refl, sym, ◌≡◌
 
-pub record Function : Type 0 where
-  pub table : Table
-  pub generics : Generics
-  pub parameter_count : ℕ
-  pub result : Ty
-  pub body : Body
-  pub tables : Tables
-  pub is_built : IsTrue (is_built (stored tables) body)
+abbrev pub members : List (Ty × List Variable) → List (List Variable)
+members = map λ it. it.1
 
-mod _ (table : Table) (generics : Generics) (parameter_count : ℕ) (result : Ty) (body : Body)
-    (tables : Tables) where
-  abbrev pub emptied : Tables
-  emptied = record tables {
-    nodes = [];
-    sites = [];
-    declarations = [];
-    places = record { entries = []; roots = [] };
-    flagged = [];
+pub record Coroutine : Type 0 where
+  pub function : Function
+  pub frame : Ty
+  pub poll : Ty
+  pub shared : List (Ty × List Variable)
+  pub is_linear : Bool
+  pub fields : List Variable
+  pub awaits : List (Await × Body)
+  pub is_planned :
+      IsTrue (is_planned (stored function.tables) function.body function.parameter_count fields)
+  pub lists_awaits : awaits ≡ awaits_in function.tables.nodes
+  pub holds_kept : IsTrue (holds_kept fields (members shared) (stored function.tables))
+
+mod _ (function : Function) (frame poll : Ty) (shared : List (Ty × List Variable))
+    (is_linear : Bool) (fields : List Variable) (awaits : List (Await × Body)) where
+  abbrev pub planned : Bool
+  planned = is_planned (stored function.tables) function.body function.parameter_count fields
+
+  abbrev pub held : Bool
+  held = holds_kept fields (members shared) (stored function.tables)
+
+  abbrev idle : Function
+  idle =
+      empty function.table function.generics function.parameter_count function.result function.body
+        function.tables
+
+  idle_is_planned : IsTrue (is_planned (stored idle.tables) idle.body 0 [])
+  unfolding is_planned
+  idle_is_planned = refl
+
+  idle_holds : IsTrue (holds_kept [] [] (stored idle.tables))
+  unfolding holds_kept
+  idle_holds = refl
+
+  abbrev by_tests : (first second : Bool) → planned ≡ first → held ≡ second → Coroutine
+  by_tests true true plans holds = record {
+    function = function;
+    frame = frame;
+    poll = poll;
+    shared = shared;
+    is_linear = is_linear;
+    fields = fields;
+    awaits = awaits_in function.tables.nodes;
+    is_planned = plans;
+    lists_awaits = refl;
+    holds_kept = holds;
   }
-
-  abbrev pub nothing : Body
-  nothing = record { field-0 = record { start = 0; end = 0 } }
-
-  pub empty_is_built : IsTrue (is_built (stored emptied) nothing)
-  unfolding is_built
-  empty_is_built = refl
-
-  -- It has no statement and no variable.
-  abbrev pub empty : Function
-  empty = record {
-    table = table;
-    generics = generics;
-    parameter_count = 0;
-    result = result;
-    body = nothing;
-    tables = emptied;
-    is_built = empty_is_built;
+  by_tests _ _ _ _ = record {
+    function = idle;
+    frame = frame;
+    poll = poll;
+    shared = [];
+    is_linear = is_linear;
+    fields = [];
+    awaits = [];
+    is_planned = idle_is_planned;
+    lists_awaits = refl;
+    holds_kept = idle_holds;
   }
-
-  abbrev by_test : (test : Bool) → is_built (stored tables) body ≡ test → Function
-  by_test true holds = record {
-    table = table;
-    generics = generics;
-    parameter_count = parameter_count;
-    result = result;
-    body = body;
-    tables = tables;
-    is_built = holds;
-  }
-  by_test false _ = empty
 
   -- A value is a function of the fields alone, so this tests the invariant. It always holds.
-  pub view : Function
-  view = by_test _ refl
+  pub view : Coroutine
+  view = by_tests _ _ refl refl
 
-  abbrev pub HasFields : Function → Type 0
+  abbrev pub HasFields : Coroutine → Type 0
   HasFields it =
-      (it.table ≡ table)
-      × (it.generics ≡ generics)
-      × (it.parameter_count ≡ parameter_count)
-      × (it.result ≡ result)
-      × (it.body ≡ body)
-      × (it.tables ≡ tables)
+      (it.function ≡ function)
+      × (it.frame ≡ frame)
+      × (it.poll ≡ poll)
+      × (it.shared ≡ shared)
+      × (it.is_linear ≡ is_linear)
+      × (it.fields ≡ fields)
+      × (it.awaits ≡ awaits)
 
-  tested_fields : (test : Bool) (is : is_built (stored tables) body ≡ test)
-      → test ≡ true
-      → HasFields (by_test test is)
-  tested_fields true _ _ = (refl, refl, refl, refl, refl, refl)
-  tested_fields false _ never = absurd cc
+  tested_fields : (first second : Bool) (plans : planned ≡ first) (holds : held ≡ second)
+      → first ≡ true
+      → awaits ≡ awaits_in function.tables.nodes
+      → second ≡ true
+      → HasFields (by_tests first second plans holds)
+  tested_fields true true _ _ _ lists _ = (refl, refl, refl, refl, refl, refl, sym lists)
+  tested_fields true false _ _ _ _ never = absurd cc
+  tested_fields false _ _ _ never _ _ = absurd cc
 
-  pub view_fields : IsTrue (is_built (stored tables) body) → HasFields view
+  pub view_fields :
+      IsTrue planned → awaits ≡ awaits_in function.tables.nodes → IsTrue held → HasFields view
   unfolding view
-  view_fields = tested_fields _ refl
+  view_fields = tested_fields _ _ refl refl

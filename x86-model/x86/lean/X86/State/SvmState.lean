@@ -2,42 +2,64 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Address
+public import X86.Base.Bits
+public import X86.Base.Table
 
-/-! What a processor holds while it runs an SVM guest. APM 2 15.5. -/
+/-! AMX tiles: eight matrices of up to 16 rows of 64 bytes. SDM 1 ch. 19. -/
 
 @[expose] public section
 namespace X86
 
-/-- The first half of a VMCB page. The rest holds records, such as the branch stack that an exit
-saves, which nothing modelled reads. -/
-abbrev Vmcb := Bits 16384
+/-- A tile register. -/
+structure TReg where
+  number : Bits 3
+  deriving DecidableEq, Hashable
 
-/-- The pages that identify a virtual processor under AVIC: the guest's table of processors and
-nested root, and its own backing page. -/
-structure AvicPages where
-  (table root backing : Nat)
-  deriving DecidableEq
+structure Tile where
+  rowCount : Bits 8
+  rowBytes : Bits 16
+  row : Table (Bits 4) (Bits 512)
 
-/-- They share the table or the root. Processors of one guest may use copies of one of the two. -/
-def AvicPages.sameGuest (a b : AvicPages) : Bool := a.table == b.table || a.root == b.root
+structure Tiles where
+  /-- Zero when tiles are not configured. -/
+  palette : Bits 8
+  /-- Where an interrupted load or store resumes. -/
+  startRow : Bits 8
+  tile : Table TReg Tile
 
-structure SvmGuest where
-  (address saveArea : PAddr)
-  /-- The controls in force, and the host's registers in the same layout. -/
-  (vmcb host : Vmcb)
-  /-- VMRUN has yet to deliver the injected event, or a #GP. -/
-  owesEvent : Bool
-  /-- A hypervisor lets interrupts exit in an interrupt shadow, and NMIs even if blocked. -/
-  exitsEarly : Bool
-  /-- PAUSE instructions left before one exits. -/
-  pauses : Nat
-  /-- The offset and loaded value of each field that VMRUN could not load as written. -/
-  adjusted : List (Nat × Bits 64)
-  /-- The highest request at AVIC's last look, and the interrupt that it found deliverable. -/
-  (seen offered : Option (Bits 8))
-  /-- What AVIC remembers of PPR, and of the class in service. -/
-  level : Bits 8
-  busy : Bits 4
+def Tiles.initial : Tiles :=
+  { palette := 0#8, startRow := 0#8, tile := Table.const ⟨0#8, 0#16, Table.const 0#512⟩ }
+
+def Tiles.withRows (s : Tiles) (t : TReg) (rows : Table (Bits 4) (Bits 512)) : Tiles :=
+  { s with tile := s.tile.set t { s.tile.get t with row := rows } }
+
+/-- The configuration as it is laid out in memory. SDM 2A LDTILECFG. -/
+def Tiles.config (s : Tiles) : Bits 512 :=
+  let widths := Bits.ofLanes 128 16 fun t => (s.tile.get ⟨Bits.ofNat 3 t⟩).rowBytes
+  let heights := Bits.ofLanes 64 8 fun t => (s.tile.get ⟨Bits.ofNat 3 t⟩).rowCount
+  ((Bits.zext 512 (s.startRow ++ s.palette)).splice 128 widths).splice 384 heights
+
+def Tiles.withConfig (s : Tiles) (x : Bits 512) : Tiles :=
+  { palette := x.lane 8 0, startRow := x.lane 8 1
+    tile := Table.ofFn fun t =>
+      ⟨x.lane 8 (48 + t.number.toNat), x.lane 16 (8 + t.number.toNat), (s.tile.get t).row⟩ }
+
+def Tile.fits (t : Tile) : Bool :=
+  Bits.ule t.rowCount 16#8 && Bits.ule t.rowBytes 64#16 &&
+    (t.rowCount == 0#8) == (t.rowBytes == 0#16)
+
+/-- Whether `x` is a valid configuration for palette 1, the only one with tiles. -/
+def Tiles.configures (x : Bits 512) : Bool :=
+  let s := Tiles.initial.withConfig x
+  s.palette == 1#8 && s.config == x &&
+    (List.range 8).all fun t => (s.tile.get ⟨Bits.ofNat 3 t⟩).fits
+
+def Tile.element (t : Tile) (row column : Nat) : Bits 32 :=
+  (t.row.get (Bits.ofNat 4 row)).lane 32 column
+
+def Tile.columns (t : Tile) : Nat := t.rowBytes.toNat / 4
+
+/-- Configured, with rows of whole 32-bit elements. -/
+def Tile.usable (t : Tile) : Bool := t.rowCount != 0#8 && t.rowBytes.toNat % 4 == 0
 
 end X86

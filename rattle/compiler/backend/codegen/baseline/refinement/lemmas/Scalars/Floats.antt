@@ -1,450 +1,266 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code for an operator or a cast on floats computes its result.
+-- Arithmetic on words agrees with arithmetic on the integers that they stand for.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Machine use Core
-from Rattle.x64_refinement.specs.Instructions use Rax, Rcx, Register
-from Rattle.x64_refinement.specs.Internal.Codegen use IsScalar, as_scalar, has_sign
-from Rattle.x64_refinement.specs.Internal.Frame use
-    Repr, Scalar, a_float, an_int, repr_of_scalar, scalar_repr
-from Rattle.x64_refinement.specs.Internal.Number.Float use
-    ChangeFormat, ConvertToFloat, FloatOperator, FloatUnary
-from Rattle.x64_refinement.specs.Internal.Number.Scalar use ConvertScalar
-from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, Aim, At, Heap, PublicIn
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCasts use
-    HasWholePart, run_change_format, run_convert_to_float, run_convert_to_int,
-    whole_part_of_truncated, whole_part_of_whole
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatOperators use
-    run_binary_on_floats, run_sign_from, run_unary_on_float
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use IsPattern, to_bits-rounded
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use
-    IsFloatOperand, float_operand, float_type, int_is_no_float, represents_result, seen
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use WithValue, as_word
-from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, Represents, scalar_of
-from RattleIeee.Bits use of_bits, to_bits
-use RattleIeee.Compare
-from RattleIeee.Convert use of_int, rounded, to_signed, whole
-from RattleIeee.Float use
-    Float, Format, binary32, binary64, inf, is_nan, is_sign_negative, nan, with_sign
-from RattleIntegers.Integer use modulo, ℤ
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Loaded use sign_extend
+from Rattle.assembler.specs.Machine use
+    invert, negate, signed_div, signed_rem, signed_shr, test_words, wrap
+from Rattle.x64_refinement.specs.Instructions use
+    Above, AboveOrEqual, Below, BelowOrEqual, Equal, Greater, GreaterOrEqual, Less, LessOrEqual
+from Rattle.x64_refinement.specs.Internal.Frame use an_int
+pub from Rattle.x64_refinement.specs.Internal.Value.Words use to_word
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use
+    fits-not, fits-wrap, to_bits-add, to_bits-mul, to_bits-neg, to_bits-sub, to_bits-wrap
+from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, extend
+from RattleIntegers.Integer use
+    eqb_ℤ, floor_div, leb_ℤ, ltb_ℤ, neg_ℤ, negsuc, pos, ℤ, ◌%ℤ◌, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌/ℤ◌
 from RattleLanguage.Bytes use in_range
-from RattleLanguage.Floats use
-    FloatTy, as_float, as_float_type, common_type, float_result, float_value
-from RattleLanguage.Operators use
-    binary_value, cast_value, exact, float_binary, float_unary, rounded_value, truncated_value,
-    unary_value
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use
-    BinaryOp, IntTy, Mode, Ty, UnaryOp, any_nan, copy_sign, i128, neg, strict, u128
-from RattleLanguage.Value use Value, eqb_Format, fits, float, int, maybe_nan, width
-from RattleLists.Cases use guarded
-from RattleMachine.Thread use Computation
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+use RattleLanguage.Operators as Mir
+from RattleLanguage.Operators use bitwise
+from RattleLanguage.Proofs.Value use to_bits-from_bits, to_bits-lt
+from RattleLanguage.Syntax use IntTy, i128, i64, u128, u64
+from RattleLanguage.Value use fits, from_bits, is_signed, to_bits, width
+from native.Bits use
+    bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-zero, bit_and_self, bit_or-div-two-pow,
+    bit_or-mod-two-pow, bit_or-zero, bit_or_self, bit_xor-div-two-pow, bit_xor-mod-two-pow,
+    bit_xor-two-pow-sub-one, bit_xor-zero, bit_xor_self, zero-bit_and, zero-bit_or, zero-bit_xor
+from native.Nat use div-le_self, mod-eq_of_lt, mod-le, mul-mod-mod
+from std.Bool use Bool, cond, false, true
+from std.Logic use ◌⊎◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
--- `rounded_value`, without the case that it refuses.
-abbrev pub rounds_to : Mode → Ty → Value → Option Value
-rounds_to mode to (int _ n) =
-    bind (as_float_type to) λ ty. float_result mode ty (of_int ty.format n)
-rounds_to mode to a =
-    bind (as_float_type to)
-      λ ty. bind (as_float a) λ it. float_result mode ty (rounded ty.format it.1)
+pub to_word-lt : (n : ℤ) → to_word n < 2 ^ 64
+to_word-lt = to_bits-lt u64
 
-pub rounds_to_of_rounded : (mode : Mode) (to : Ty) (a result : Value)
-    → rounded_value mode to a ≡ some result
-    → rounds_to mode to a ≡ some result
-rounds_to_of_rounded any_nan (Ty.maybe_nan _) _ _ casts = absurd (cc only casts)
-rounds_to_of_rounded _ _ (int _ _) _ casts = casts
-rounds_to_of_rounded _ _ _ _ casts = casts
+-- ## Extending
 
--- One of the casts that keep or round a number gives this result.
-abbrev pub Converts : (to : Ty) (a result : Value) → Type 0
-Converts to a result =
-    (cast_value to a ≡ some result) ⊎ ((mode : Mode) × (rounds_to mode to a ≡ some result))
+abbrev pub extend_int : IntTy → (word : ℕ) → ℕ
+extend_int ty = extend (an_int ty)
 
-pub is_scalar_as : (repr : Repr) (kind : Scalar) → repr ≡ scalar_repr kind → IsScalar repr
-is_scalar_as _ _ same = subst⁻¹ IsScalar same refl
+pub low_bits-to_word :
+    (ty : IntTy) (n : ℤ) → IsWordSized ty → to_word n % 2 ^ width ty ≡ to_bits ty n
+low_bits-to_word u128 _ never = absurd never
+low_bits-to_word i128 _ never = absurd never
+low_bits-to_word _ n _ = grind_qf
 
-pub sized_type : (ty : IntTy)
-    → IsScalar (repr_of_scalar (Ty.int ty))
-    → IsWordSized ty × (repr_of_scalar (Ty.int ty) ≡ scalar_repr (an_int ty))
-sized_type u128 is_scalar = absurd (cc only is_scalar)
-sized_type i128 is_scalar = absurd (cc only is_scalar)
-sized_type _ _ = (tt, refl)
+pub extend_int-low_bits : (ty : IntTy) (n : ℤ) (word : ℕ)
+    → IsWordSized ty
+    → fits ty n ≡ true
+    → word < 2 ^ 64
+    → word % 2 ^ width ty ≡ to_bits ty n
+    → extend_int ty word ≡ to_word n
+unfolding sign_extend
+extend_int-low_bits u128 _ _ never _ _ _ = absurd never
+extend_int-low_bits i128 _ _ never _ _ _ = absurd never
+extend_int-low_bits _ n word _ in_range is_word low_bits = grind_qf
 
--- ## What MIR does with a float
+pub extend_int-to_word :
+    (ty : IntTy) (n : ℤ) → IsWordSized ty → extend_int ty (to_word n) ≡ to_word (Mir.wrap ty n)
+extend_int-to_word ty n is_sized =
+    extend_int-low_bits ty (Mir.wrap ty n) (to_word n) is_sized (fits-wrap ty n) (to_word-lt n)
+      (low_bits-to_word ty n is_sized ∙ sym (to_bits-wrap ty n))
 
-mod _ {format : Format} where
-  pub unary_value-float : (operator : UnaryOp) (a : Value)
-      → scalar_of a ≡ some (a_float format)
-      → unary_value operator a ≡ bind (as_float a) λ it. float_unary operator it.0 it.1
-  unary_value-float neg (float _ _) _ = refl
-  unary_value-float neg (maybe_nan _ _) _ = refl
-  unary_value-float _ (float _ _) _ = refl
-  unary_value-float _ (maybe_nan _ _) _ = refl
-  unary_value-float _ (int ty n) has_kind = absurd (int_is_no_float ty n format has_kind)
-  unary_value-float _ _ has_kind = absurd (cc only has_kind)
+pub shift_left-to_word :
+    (a : ℤ) (amount : ℕ) → wrap (to_word a * 2 ^ amount) ≡ to_word (a *ℤ pos (2 ^ amount))
+shift_left-to_word a amount =
+    sym (to_bits-mul u64 a (pos (2 ^ amount)) ∙ mul-mod-mod (to_word a) (2 ^ amount) (2 ^ 64))
 
-abbrev pub on_floats : BinaryOp → (left right : FloatTy × Float) → Option Value
-on_floats copy_sign left right =
-    some (float_value left.0 (with_sign (is_sign_negative right.1) left.1))
-on_floats operator left right =
-    bind (common_type left.0 right.0) λ ty. float_binary operator ty left.1 right.1
+pub add-to_word : (a b : ℤ) → wrap (to_word a + to_word b + 0) ≡ to_word (a +ℤ b)
+add-to_word a b = omega only (to_bits-add u64 a b)
 
--- Both operands are floats, and one that gives its sign has one.
-abbrev pub OnFloats : BinaryOp → (a b result : Value) → Type 0
-OnFloats operator a b result =
-    (bind (as_float a) (λ left. bind (as_float b) (on_floats operator left)) ≡ some result)
-    × ((other : Format) → operator ≡ copy_sign → ¬ (b ≡ maybe_nan other none))
+pub sub-to_word : (a b : ℤ) → wrap (to_word a + negate (to_word b + 0)) ≡ to_word (a -ℤ b)
+sub-to_word a b = omega only (to_bits-sub u64 a b)
 
-pub binary_value-float : {format : Format} (operator : BinaryOp) (a b result : Value)
-    → scalar_of a ≡ some (a_float format)
-    → binary_value operator a b ≡ some result
-    → OnFloats operator a b result
-binary_value-float copy_sign (float own _) (float other _) _ _ gives =
-    (ap some (only_if_found (eqb_Format own other) _ gives).1,
-      λ _ _ is_unsigned. cc only is_unsigned)
-binary_value-float copy_sign (float own _) (maybe_nan other _) _ _ gives = absurd (
-    cc only
-      (bind_found (common_type (float_type own false) (float_type other true)) (λ _. none) gives).2)
-binary_value-float copy_sign (maybe_nan own _) (float other _) _ _ gives =
-    (ap some (only_if_found (eqb_Format own other) _ gives).1,
-      λ _ _ is_unsigned. cc only is_unsigned)
-binary_value-float copy_sign (maybe_nan own _) (maybe_nan other _) _ _ gives = absurd (
-    cc only
-      (bind_found (common_type (float_type own true) (float_type other true)) (λ _. none) gives).2)
-binary_value-float _ (float _ _) _ _ _ gives =
-    (gives, λ _ copies is_unsigned. cc only (copies, is_unsigned))
-binary_value-float _ (maybe_nan _ _) _ _ _ gives =
-    (gives, λ _ copies is_unsigned. cc only (copies, is_unsigned))
-binary_value-float {format} _ (int ty n) _ _ has_kind _ =
-    absurd (int_is_no_float ty n format has_kind)
-binary_value-float _ _ _ _ has_kind _ = absurd (cc only has_kind)
+pub negate-to_word : (a : ℤ) → wrap (to_word a * (2 ^ 64 - 1)) ≡ to_word (neg_ℤ a)
+negate-to_word a = omega (to_bits-neg u64 a, to_word-lt a)
 
-pub kind_of_float : (b : Value) (it : FloatTy × Float)
-    → as_float b ≡ some it
-    → (format : Format) × (scalar_of b ≡ some (a_float format))
-kind_of_float (float format _) _ _ = (format, refl)
-kind_of_float (maybe_nan format _) _ _ = (format, refl)
-kind_of_float _ _ is_float = absurd (cc only is_float)
+-- ## Bitwise operators
 
-pub same_format : (a b : Format) → eqb_Format a b ≡ true → b ≡ a
-same_format binary32 binary32 _ = refl
-same_format binary64 binary64 _ = refl
-same_format _ _ same = absurd (cc only same)
+pub xor-all_ones : (word : ℕ) → word < 2 ^ 64 → bit_xor word (2 ^ 64 - 1) ≡ invert word
+xor-all_ones word is_word = grind_qf (bit_xor-two-pow-sub-one 64 word, mod-eq_of_lt is_word)
 
--- What all three kinds of cast do with a float.
-abbrev FromFloat : (to : Ty) → Float → (result : Value) → Type 0
-FromFloat (Ty.int ty) x result =
-    IsWordSized ty → (n : ℤ) × HasWholePart x n × (exact ty n ≡ some result)
-FromFloat (Ty.float format) x result =
-    (mode : Mode) × (float_result mode (float_type format false) (rounded format x) ≡ some result)
-FromFloat (Ty.maybe_nan format) x result =
-    (mode : Mode) × (float_result mode (float_type format true) (rounded format x) ≡ some result)
-FromFloat _ _ _ = ⊥
+low_bits-invert : (ty : IntTy) (word : ℕ)
+    → IsWordSized ty
+    → word < 2 ^ 64
+    → invert word % 2 ^ width ty ≡ 2 ^ width ty - 1 - word % 2 ^ width ty
+low_bits-invert u128 _ never _ = absurd never
+low_bits-invert i128 _ never _ = absurd never
+low_bits-invert _ word _ is_word = omega
 
-exactly_rounded : (format : Format) (forgets : Bool) (x : Float) (result : Value)
-    → cond
-        (Compare.eq (rounded format x) x)
-        (float_result strict (float_type format forgets) x)
-        none
-      ≡ some result
-    → float_result strict (float_type format forgets) (rounded format x) ≡ some result
-exactly_rounded format forgets x result casts =
-    let (is_exact, gives) = guarded _ _ _ casts in
-    let (same_kind, same_bits) = to_bits-rounded format x is_exact in
-    ap (λ b. from_parts b (to_bits format (rounded format x))) same_kind
-    ∙ ap (from_parts (is_nan x)) same_bits
-    ∙ gives
-  where
-    from_parts : (is_a_nan : Bool) (bits : ℕ) → Option Value
-    from_parts b bits =
-        only_if (forgets || not b)
-          (cond forgets (maybe_nan format (only_if (not b) bits)) (float format bits))
+pub not-to_word : (ty : IntTy) (a : ℤ)
+    → IsWordSized ty
+    → extend_int ty (bit_xor (to_word a) (2 ^ 64 - 1))
+      ≡ to_word (from_bits ty (2 ^ width ty - 1 - to_bits ty a))
+not-to_word ty a is_sized =
+    let inverted = 2 ^ width ty - 1 - to_bits ty a in
+    let low_bits : invert (to_word a) % 2 ^ width ty ≡ to_bits ty (from_bits ty inverted) =
+      cc (low_bits-invert ty (to_word a) is_sized (to_word-lt a), low_bits-to_word ty a is_sized,
+        to_bits-from_bits ty inverted (omega (to_bits-lt ty a))) in
+    ap (extend_int ty) (xor-all_ones (to_word a) (to_word-lt a))
+    ∙ extend_int-low_bits ty (from_bits ty inverted) (invert (to_word a)) is_sized (fits-not ty a)
+        omega low_bits
 
--- The three casts, of a value that is known to be a float.
-abbrev pub CastsFloat : (to : Ty) → Option (FloatTy × Float) → (result : Value) → Type 0
-CastsFloat (Ty.int ty) found result =
-    (bind found (λ it. cond (whole it.0.format it.1) (exact ty (to_signed 64 it.1)) none)
-      ≡ some result)
-    ⊎ (bind found (λ it. cond (is_nan it.1) none (exact ty (to_signed (width ty + 1) it.1)))
-        ≡ some result)
-CastsFloat to found result =
-    (bind (as_float_type to) (λ ty.
-        bind found
-          λ it. cond (Compare.eq (rounded ty.format it.1) it.1) (float_result strict ty it.1) none)
-      ≡ some result)
-    ⊎ ((mode : Mode) × (bind (as_float_type to)
-            (λ ty. bind found λ it. float_result mode ty (rounded ty.format it.1))
-          ≡ some result))
+-- An operator that works on each bit alone.
+pub record IsBitwise (f : ℕ → ℕ → ℕ) : Type 0 where
+  pub on_low : (k a b : ℕ) → f a b % 2 ^ k ≡ f (a % 2 ^ k) (b % 2 ^ k)
+  pub on_high : (k a b : ℕ) → f a b / 2 ^ k ≡ f (a / 2 ^ k) (b / 2 ^ k)
+  pub on_signs :
+      (ones a b : ℕ) → (a ≡ 0) ⊎ (a ≡ ones) → (b ≡ 0) ⊎ (b ≡ ones) → (f a b ≡ 0) ⊎ (f a b ≡ ones)
 
-pub casts_float : {format : Format} (a : Value) (to : Ty) (result : Value)
-    → scalar_of a ≡ some (a_float format)
-    → Converts to a result ⊎ (truncated_value to a ≡ some result)
-    → CastsFloat to (as_float a) result
-casts_float (float _ _) (Ty.int _) _ _ (inl (inr (_, gives))) = absurd (cc only gives)
-casts_float (float _ _) (Ty.int _) _ _ (inr gives) = inr gives
-casts_float (float _ _) _ _ _ (inl (inl gives)) = inl gives
-casts_float (float _ _) _ _ _ (inl (inr gives)) = inr gives
-casts_float (float _ _) _ _ _ (inr gives) = absurd (cc only gives)
-casts_float (maybe_nan _ _) (Ty.int _) _ _ (inl (inr (_, gives))) = absurd (cc only gives)
-casts_float (maybe_nan _ _) (Ty.int _) _ _ (inr gives) = inr gives
-casts_float (maybe_nan _ _) _ _ _ (inl (inl gives)) = inl gives
-casts_float (maybe_nan _ _) _ _ _ (inl (inr gives)) = inr gives
-casts_float (maybe_nan _ _) _ _ _ (inr gives) = absurd (cc only gives)
-casts_float {format} (int ty n) _ _ has_kind _ = absurd (int_is_no_float ty n format has_kind)
-casts_float _ _ _ has_kind _ = absurd (cc only has_kind)
+pub and_is_bitwise : IsBitwise bit_and
+and_is_bitwise = record {
+  on_low = bit_and-mod-two-pow;
+  on_high = bit_and-div-two-pow;
+  on_signs = λ ones a b. grind_qf (zero-bit_and b, bit_and-zero a, bit_and_self ones);
+}
 
-from_float : (to : Ty) (own : FloatTy) (x : Float) (result : Value)
-    → CastsFloat to (some (own, x)) result
-    → FromFloat to x result
-from_float (Ty.int ty) own x result = elim [
-  | inl casts ↦
-      let (is_whole, gives) = guarded _ _ _ casts in
-      λ _. (to_signed 64 x, whole_part_of_whole own.format x is_whole, gives)
-  | inr casts ↦
-      (elim (is_nan x)
-          as (λ b.
-            is_nan x ≡ b
-            → cond b none (exact ty (to_signed (width ty + 1) x)) ≡ some result
-            → FromFloat (Ty.int ty) x result) [
-              | true ↦ λ _ gives. absurd (cc only gives)
-              | false ↦ λ is_number gives is_sized.
-                  let n = to_signed (width ty + 1) x in
-                  (n,
-                    whole_part_of_truncated ty x is_sized is_number
-                      (only_if_found (fits ty n) (int ty n) gives).0,
-                    gives)
-            ])
-        refl casts
-]
-from_float (Ty.float format) _ x result = elim [
-  | inl casts ↦ (strict, exactly_rounded format false x result casts)
-  | inr casts ↦ casts
-]
-from_float (Ty.maybe_nan format) _ x result = elim [
-  | inl casts ↦ (strict, exactly_rounded format true x result casts)
-  | inr casts ↦ casts
-]
-from_float _ _ _ _ = elim [ inl casts ↦ cc only casts | inr casts ↦ cc only casts.1 ]
+pub or_is_bitwise : IsBitwise bit_or
+or_is_bitwise = record {
+  on_low = bit_or-mod-two-pow;
+  on_high = bit_or-div-two-pow;
+  on_signs = λ ones a b. grind_qf (zero-bit_or b, bit_or-zero a, bit_or_self ones);
+}
 
-pub from_int : (to : Ty) (format : Format) (old : IntTy) (n : ℤ) (result : Value)
-    → repr_of_scalar to ≡ scalar_repr (a_float format)
-    → Converts to (int old n) result
-    → (mode : Mode) × (forgets : Bool) × (float_result mode
-          (float_type format forgets)
-          (of_int format n)
-        ≡ some result)
-from_int to format old n result has_repr converts = by_type to has_repr converts
-  where
-    Rounds : Format → Type 0
-    Rounds f =
-        (mode : Mode) × (forgets : Bool) × (float_result mode (float_type f forgets) (of_int f n)
-          ≡ some result)
+pub xor_is_bitwise : IsBitwise bit_xor
+xor_is_bitwise = record {
+  on_low = bit_xor-mod-two-pow;
+  on_high = bit_xor-div-two-pow;
+  on_signs = λ ones a b. grind_qf (zero-bit_xor b, bit_xor-zero a, bit_xor_self ones);
+}
 
-    by_type : (ty : Ty)
-        → repr_of_scalar ty ≡ scalar_repr (a_float format)
-        → Converts ty (int old n) result
-        → Rounds format
-    by_type (Ty.float own) is_float casts =
-        let same : own ≡ format = cc only is_float in
-        subst Rounds same (elim casts [
-          | inl gives ↦ (strict, false, (guarded _ _ _ gives).1)
-          | inr gives ↦ (gives.0, false, gives.1)
-        ])
-    by_type (Ty.maybe_nan own) is_float casts =
-        let same : own ≡ format = cc only is_float in
-        subst Rounds same (elim casts [
-          | inl gives ↦ (strict, true, (guarded _ _ _ gives).1)
-          | inr gives ↦ (gives.0, true, gives.1)
-        ])
-    by_type (Ty.int ty) is_float _ =
-        absurd (cc only (is_float, (sized_type ty (is_scalar_as _ _ is_float)).1))
-    by_type _ is_float _ = absurd (cc only is_float)
+abbrev value_bits : IntTy → ℕ
+value_bits ty = cond (is_signed ty) (width ty - 1) (width ty)
 
--- ## The code
+abbrev sign_bits : IntTy → ℕ
+sign_bits ty = cond (is_signed ty) (2 ^ (64 - value_bits ty) - 1) 0
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} (a result : Value)
-    (is_a : Represents (PublicIn this h.shared) (s.register Rax) a) where
-  pub run_float_unary : (operator : UnaryOp) (format : Format)
-      → FloatUnary format operator at from to
-      → scalar_of a ≡ some (a_float format)
-      → unary_value operator a ≡ some result
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_float_unary operator format code has_kind gives rest =
-      let (forgets, left) = float_operand _ _ a format is_a has_kind in
-      run_unary_on_float at to format result rest left.is_small forgets operator code (
-        subst
-          (λ (found : Option (FloatTy × Float)).
-            bind found (λ it. float_unary operator it.0 it.1) ≡ some result)
-          left.reads_as (sym (unary_value-float operator a has_kind) ∙ gives))
+-- The bits above the value are all zeros or, for a signed type, all ones.
+abbrev IsExtended : IntTy → (word : ℕ) → Type 0
+IsExtended ty word = (word / 2 ^ value_bits ty ≡ 0) ⊎ (word / 2 ^ value_bits ty ≡ sign_bits ty)
 
-  pub run_float_operator : (operator : BinaryOp) (format : Format) (b : Value) (right : Scalar)
-      → FloatOperator format right operator at from to
-      → scalar_of a ≡ some (a_float format)
-      → scalar_of b ≡ some right
-      → Represents (PublicIn this h.shared) (s.register Rcx) b
-      → binary_value operator a b ≡ some result
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_float_operator operator format b right code has_kind has_right is_b gives rest =
-      let (on_both, has_sign) = binary_value-float operator a b result has_kind gives in
-      let (forgets, left) = float_operand _ _ a format is_a has_kind in
-      let first : FloatTy × Float =
-        (float_type format forgets, seen forgets (of_bits format (s.register Rax))) in
-      let on_right =
-        subst
-          (λ (found : Option (FloatTy × Float)).
-            bind found (λ it. bind (as_float b) (on_floats operator it)) ≡ some result)
-          left.reads_as on_both in
-      let (second, is_float, _) = bind_found (as_float b) (on_floats operator first) on_right in
-      let (other, has_other) = kind_of_float b second is_float in
-      let (also_forgets, operand) = float_operand _ _ b other is_b has_other in
-      let same : right ≡ a_float other = cc only (has_right, has_other) in
-      by_operator operator other forgets also_forgets left.is_small operand (has_sign other)
-        (subst (λ kind. FloatOperator format kind operator at from to) same code)
-        (subst
-          (λ (found : Option (FloatTy × Float)).
-            bind found (on_floats operator first) ≡ some result)
-          operand.reads_as on_right)
-    where
-      read_from : Register → Format → Bool → FloatTy × Float
-      read_from r f forgets = (float_type f forgets, seen forgets (of_bits f (s.register r)))
+to_word_is_extended :
+    (ty : IntTy) (n : ℤ) → IsWordSized ty → fits ty n ≡ true → IsExtended ty (to_word n)
+to_word_is_extended u128 _ never _ = absurd never
+to_word_is_extended i128 _ never _ = absurd never
+to_word_is_extended _ n _ in_range = grind_qf
 
-      in_common : (o : BinaryOp) (other : Format) (c d : Bool)
-          → IsPattern format (s.register Rax)
-          → IsPattern other (s.register Rcx)
-          → FloatOperator format (a_float format) o at from to
-          → bind
-              (common_type (float_type format c) (float_type other d))
-              (λ ty. float_binary o ty (read_from Rax format c).1 (read_from Rcx other d).1)
-            ≡ some result
-          → At aim tree h from s
-      in_common o other c d has_left is_small own computes =
-          let (ty, is_common, on_same) = bind_found _ _ computes in
-          let (are_equal, is_ty) =
-            only_if_found (eqb_Format format other) (float_type format (c || d)) is_common in
-          let same = same_format format other are_equal in
-          run_binary_on_floats at to format result rest has_left (c || d) c d o own
-            (subst (λ f. IsPattern f (s.register Rcx)) same is_small)
-            (subst
-              (λ f.
-                float_binary o (float_type format (c || d)) (read_from Rax format c).1
-                  (read_from Rcx f d).1
-                ≡ some result)
-              same
-              (subst⁻¹
-                (λ it.
-                  float_binary o it (read_from Rax format c).1 (read_from Rcx other d).1
-                  ≡ some result)
-                is_ty on_same))
+to_word-from_bits : (ty : IntTy) (word : ℕ)
+    → IsWordSized ty
+    → IsExtended ty word
+    → word ≡ to_word (from_bits ty (word % 2 ^ width ty))
+to_word-from_bits u128 _ never _ = absurd never
+to_word-from_bits i128 _ never _ = absurd never
+to_word-from_bits _ word _ is_extended = grind_qf
 
-      by_operator : (o : BinaryOp) (other : Format) (c d : Bool)
-          → IsPattern format (s.register Rax)
-          → IsFloatOperand (s.register Rcx) b other d
-          → (o ≡ copy_sign → ¬ (b ≡ maybe_nan other none))
-          → FloatOperator format (a_float other) o at from to
-          → on_floats o (read_from Rax format c) (read_from Rcx other d) ≡ some result
-          → At aim tree h from s
-      by_operator copy_sign other c d has_left operand has_sign own computes =
-          elim operand.has_sign [
-            | inl is_unsigned ↦ absurd (has_sign refl is_unsigned)
-            | inr same ↦
-                run_sign_from at to format result rest has_left other c own operand.is_small (
-                  subst
-                    (λ y.
-                      on_floats copy_sign (read_from Rax format c) (float_type other d, y)
-                      ≡ some result)
-                    same computes)
-          ]
-      by_operator o other c d has_left operand _ own computes =
-          in_common o other c d has_left operand.is_small own computes
+pub bitwise-to_word : {f : ℕ → ℕ → ℕ} (laws : IsBitwise f) (ty : IntTy) (a b : ℤ)
+    → IsWordSized ty
+    → fits ty a ≡ true
+    → fits ty b ≡ true
+    → f (to_word a) (to_word b) ≡ to_word (bitwise f ty a b)
+bitwise-to_word {f} laws ty a b is_sized a_fits b_fits =
+    let is_extended : IsExtended ty (f (to_word a) (to_word b)) =
+      rw (laws.on_high (value_bits ty) (to_word a) (to_word b)) (
+        laws.on_signs _ _ _ (to_word_is_extended ty a is_sized a_fits)
+          (to_word_is_extended ty b is_sized b_fits)) in
+    let low_bits : f (to_word a) (to_word b) % 2 ^ width ty ≡ f (to_bits ty a) (to_bits ty b) =
+      rw (laws.on_low (width ty) (to_word a) (to_word b), low_bits-to_word ty a is_sized,
+        low_bits-to_word ty b is_sized) in
+    to_word-from_bits ty _ is_sized is_extended ∙ ap (λ bits. to_word (from_bits ty bits)) low_bits
 
-  pub run_from_float : (format : Format) (ty : Ty) (new : Scalar)
-      → ConvertScalar (a_float format) new at from to
-      → scalar_of a ≡ some (a_float format)
-      → repr_of_scalar ty ≡ scalar_repr new
-      → Converts ty a result ⊎ (truncated_value ty a ≡ some result)
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_from_float format ty new code has_kind has_repr converts rest =
-      let (forgets, source) = float_operand _ _ a format is_a has_kind in
-      by_type ty forgets (is_scalar_as _ new has_repr) source.is_small
-        (subst⁻¹ (λ repr. ConvertScalar (a_float format) (as_scalar repr) at from to) has_repr code)
-        (from_float ty _ _ result (
-          subst (λ found. CastsFloat ty found result) source.reads_as
-            (casts_float a ty result has_kind converts)))
-    where
-      is_number :
-          (forgets : Bool) (x : Float) (n : ℤ) → HasWholePart (seen forgets x) n → HasWholePart x n
-      is_number true (nan _ _ _) _ has = absurd (cc only has.is_number)
-      is_number _ _ _ has = has
+-- ## Operators that depend only on whether the type is signed
 
-      rounds_alike :
-          (forgets : Bool) (x : Float) (f : Format) → rounded f x ≡ rounded f (seen forgets x)
-      rounds_alike true (inf _) _ = refl
-      rounds_alike _ _ _ = refl
+abbrev pub FitsWord : (signed : Bool) → ℤ → Type 0
+FitsWord signed n = fits (cond signed i64 u64) n ≡ true
 
-      to_format : (f : Format) (c forgets : Bool)
-          → IsPattern format (s.register Rax)
-          → ChangeFormat format f at from to
-          → (mode : Mode) × (float_result mode
-                (float_type f c)
-                (rounded f (seen forgets (of_bits format (s.register Rax))))
-              ≡ some result)
-          → At aim tree h from s
-      to_format f c forgets is_small own (mode, gives) =
-          run_change_format at to format f own is_small λ word has.
-            as_word s word result
-              (represents_result _ f word _ mode c result has
-                (ap (float_result mode (float_type f c)) (rounds_alike forgets _ f) ∙ gives))
-              rest
+pub fits_word : (ty : IntTy) (n : ℤ) → IsWordSized ty → fits ty n ≡ true → FitsWord (is_signed ty) n
+fits_word u128 _ never _ = absurd never
+fits_word i128 _ never _ = absurd never
+fits_word _ n _ in_range = grind_qf
 
-      by_type : (target : Ty) (forgets : Bool)
-          → IsScalar (repr_of_scalar target)
-          → IsPattern format (s.register Rax)
-          → ConvertScalar (a_float format) (as_scalar (repr_of_scalar target)) at from to
-          → FromFloat target (seen forgets (of_bits format (s.register Rax))) result
-          → At aim tree h from s
-      by_type (Ty.int target) forgets is_scalar is_small written truncates =
-          let (is_sized, is_int) = sized_type target is_scalar in
-          let own =
-            subst (λ repr. ConvertScalar (a_float format) (as_scalar repr) at from to) is_int
-              written in
-          let (n, has, gives) = truncates is_sized in
-          let (in_range, is_result) = only_if_found (fits target n) (int target n) gives in
-          run_convert_to_int at to format target n own is_small (is_number forgets _ n has) is_sized
-            in_range
-            (as_word s _ result
-              (subst (Represents (PublicIn this h.shared) (modulo n (2 ^ 64))) is_result
-                (in_range, refl, is_sized))
-              rest)
-      by_type (Ty.float f) forgets _ is_small own gives =
-          to_format f false forgets is_small own gives
-      by_type (Ty.maybe_nan f) forgets _ is_small own gives =
-          to_format f true forgets is_small own gives
-      by_type _ _ _ _ _ gives = absurd gives
+pub equal-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → test_words Equal (to_word a) (to_word b) ≡ eqb_ℤ a b
+equal-to_word true a b a_fits b_fits = grind_qf
+equal-to_word false a b a_fits b_fits = grind_qf
 
-  pub run_to_float : (old : IntTy) (n : ℤ) (ty : Ty) (format : Format)
-      → ConvertToFloat old format at from to
-      → a ≡ int old n
-      → repr_of_scalar ty ≡ scalar_repr (a_float format)
-      → Converts ty a result
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_to_float old n ty format code is_int has_repr converts rest =
-      let (in_range, has_word, is_sized) =
-        subst (Represents (PublicIn this h.shared) (s.register Rax)) is_int is_a in
-      let (mode, forgets, gives) =
-        from_int ty format old n result has_repr
-          (subst (λ it. Converts ty it result) is_int converts) in
-      run_convert_to_float at to format old n code is_sized in_range has_word λ word has.
-        as_word s word result (represents_result _ format word _ mode forgets result has gives) rest
+pub less-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → test_words (cond signed Less Below) (to_word a) (to_word b) ≡ ltb_ℤ a b
+less-to_word true a b a_fits b_fits = grind_qf
+less-to_word false a b a_fits b_fits = grind_qf
+
+pub at_most-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → test_words (cond signed LessOrEqual BelowOrEqual) (to_word a) (to_word b) ≡ leb_ℤ a b
+at_most-to_word true a b a_fits b_fits = grind_qf
+at_most-to_word false a b a_fits b_fits = grind_qf
+
+pub greater-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → test_words (cond signed Greater Above) (to_word a) (to_word b) ≡ ltb_ℤ b a
+greater-to_word true a b a_fits b_fits = grind_qf
+greater-to_word false a b a_fits b_fits = grind_qf
+
+pub at_least-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → test_words (cond signed GreaterOrEqual AboveOrEqual) (to_word a) (to_word b) ≡ leb_ℤ b a
+at_least-to_word true a b a_fits b_fits = grind_qf
+at_least-to_word false a b a_fits b_fits = grind_qf
+
+abbrev pub shift_right : (signed : Bool) (word amount : ℕ) → ℕ
+shift_right signed word amount = cond signed (signed_shr word amount) (word / 2 ^ amount)
+
+pub shift_right-to_word : (signed : Bool) (a : ℤ) (amount : ℕ)
+    → FitsWord signed a
+    → shift_right signed (to_word a) amount ≡ to_word (floor_div a (2 ^ amount))
+unfolding signed_shr
+shift_right-to_word true (pos m) amount a_fits = grind_qf (div-le_self m (2 ^ amount))
+shift_right-to_word true (negsuc m) amount a_fits = grind_qf (div-le_self m (2 ^ amount))
+shift_right-to_word false (pos m) amount a_fits = grind_qf (div-le_self m (2 ^ amount))
+shift_right-to_word false (negsuc m) amount a_fits = grind_qf
+
+abbrev pub quotient : (signed : Bool) (x y : ℕ) → ℕ
+quotient signed x y = cond signed (signed_div x y) (x / y)
+
+abbrev pub remainder : (signed : Bool) (x y : ℕ) → ℕ
+remainder signed x y = cond signed (signed_rem x y) (x % y)
+
+abbrev pub CanDivide : (signed : Bool) (x y : ℕ) → Type 0
+CanDivide signed x y = (¬ (y ≡ 0)) × (signed ≡ true → ¬ ((x ≡ 2 ^ 63) × (y ≡ negate 1)))
+
+pub can_divide-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → eqb_ℤ b (pos 0) ≡ false
+    → FitsWord signed (a /ℤ b)
+    → CanDivide signed (to_word a) (to_word b)
+can_divide-to_word true (negsuc m) (negsuc n) a_fits b_fits not_zero quotient_fits = grind_qf
+can_divide-to_word true (pos m) (pos n) a_fits b_fits not_zero quotient_fits = grind_qf
+can_divide-to_word _ _ _ a_fits b_fits not_zero quotient_fits = grind_qf
+
+pub quotient-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → quotient signed (to_word a) (to_word b) ≡ to_word (a /ℤ b)
+unfolding signed_div
+quotient-to_word signed (pos m) (pos n) a_fits b_fits = grind_qf (div-le_self m n)
+quotient-to_word signed (pos m) (negsuc n) a_fits b_fits = grind_qf (div-le_self m (suc n))
+quotient-to_word signed (negsuc m) (pos n) a_fits b_fits = grind_qf (div-le_self (suc m) n)
+quotient-to_word signed (negsuc m) (negsuc n) a_fits b_fits = grind_qf (div-le_self (suc m) (suc n))
+
+pub remainder-to_word : (signed : Bool) (a b : ℤ)
+    → FitsWord signed a
+    → FitsWord signed b
+    → remainder signed (to_word a) (to_word b) ≡ to_word (a %ℤ b)
+unfolding signed_rem
+remainder-to_word signed (pos m) (pos n) a_fits b_fits = grind_qf (mod-le m n)
+remainder-to_word signed (pos m) (negsuc n) a_fits b_fits = grind_qf (mod-le m (suc n))
+remainder-to_word signed (negsuc m) (pos n) a_fits b_fits = grind_qf (mod-le (suc m) n)
+remainder-to_word signed (negsuc m) (negsuc n) a_fits b_fits = grind_qf (mod-le (suc m) (suc n))

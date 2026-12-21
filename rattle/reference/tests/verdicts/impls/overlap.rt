@@ -3,7 +3,11 @@
 
 //= invalid: two impls overlap
 
-trait A {}
-impl<T> A for (T, u8) {}
-impl<T> A for (u8, T) {}
+struct W<T>(T);
+impl W<u8> {
+    fn f() {}
+}
+impl<T> W<T> {
+    fn f() {}
+}
 fn main() -> u8 { 0 }

@@ -1,157 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Values that have been computed stay so, and the code that follows needs no others.
+-- Which terms the code names as types.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Code.Control use gives_no_value
+from Rattle.flat.specs.Internal.Code.Handle use Handle, tables_in
+from Rattle.flat.specs.Internal.Code.Named use IsNamed, NamesBelow
+from Rattle.flat.specs.Internal.Code.Sized use CanRead, GivesValue, IsRowAt, NamesType, rows_of
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Fitting use is_listed, op_is
+from Rattle.flat.specs.Types.FromCodeReader use Reader
+from Rattle.specializer.specs.Handles use specializer_in
+from Rattle.specializer.specs.Internal.Summary use IsTermOf
+from Rattle.specializer.specs.Internal.Tables use instruction_of, op_of, tables_of
+from Rattle.specializer.specs.Lemmas.Sessions.Serving use names_terms
+from Rattle.specializer.specs.Session use IsServing
+from Rattle.specializer.types use code-Instruction as Instruction
+from Rattle.specializer_passes.specs.Lemmas.Readable use first_is_read, listed_is_read
+from Rattle.specializer_passes.specs.Readable use HasLeaf
+from Rattle.specializer_passes.specs.Summing use HoldsOfRow, names_type
+from Rattle.specializer_rules.specs.Building use can_be_read, has_list, is_target
+from Rattle.specializer_rules.specs.Source use closes
+from RattleLists.Members use in_at
+from RattleSpecializer.Code use Op, blank, reads_a
+from RattleSpecializer.Proofs.Spans use in_slice
+from native.List use get_elem?-eq-get_or, get_or
+from std.Bool use false, true
+from std.Option use some as Some
+from std.Path use refl, ◌≡◌
 
-from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Code.Made use AreLanded, AreMade, IsMade, MayLand, StayMade
-from Rattle.flat.specs.Internal.Code.Reading use missing
-from Rattle.flat.types use data-Datum as Datum, from_code-Owner as Owner
-from Rattle.specializer.specs.Types.CodeStore use Store
-from Rattle.specializer_passes.specs.Lemmas.Needed use
-    holds_in_arm, holds_more, holds_next, holds_past_arm, holds_past_exit
-from Rattle.specializer_passes.specs.Needed use IsCaseOf, falls_through
-from Rattle.specializer_passes.specs.Nested use IsEnd, c_at, op_at
-from Rattle.specializer_rules.specs.Building use can_be_read
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
-from RattleLists.Cases use by_test
-from RattleLists.Elements use at_set, or_is
-from RattleSpecializer.Code use Listing, Op
-from native.Bool use eqb
-from native.List use length, set
-from std.Bool use false, false≢true, true
-from std.List use List
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+pub is_term : (s : Handle) (term : ℕ)
+    → IsServing s.session.old
+    → s.session.old.parts.latest ≡ Some s.code
+    → IsNamed (tables_in s) s.code term × (20 ≤ term)
+    → IsTermOf (specializer_in s).b.terms term
+is_term s _ serving latest (named, late) =
+    named.is_term late _ (names_terms s.session.old s.code serving latest)
 
-abbrev pub IsValue : Datum → Type 0
-IsValue it = ¬ (it.ty.size ≡ 2 ^ 32 - 1)
+mod _ (r : Reader) (s : Handle) where
+  pub scalar_is_named : (term : ℕ) → term < 20 → NamesType r s term
+  scalar_is_named _ early = record { is_term = λ late. absurd (omega only (early, late)) }
 
-pub made_here : (old : List Datum) {new : List Datum} (position : ℕ) (it : Datum)
-    → (new ≡ set old position it) × (position < length old)
-    → IsValue it
-    → IsMade new position
-made_here old position it (put, inside) is =
-    rw (put, or_is _ position missing (at_set old position it inside)) is
+  pub result_is_named : NamesType r s r.code.result
+  result_is_named = record { is_term = λ _ _ names. names.result }
 
--- ## Values stay
-
-mod _ {rows : Listing} where
-  pub stay_as_they_are : {old new : List Datum} → new ≡ old → StayMade rows old new
-  stay_as_they_are same = record { each = λ _ _ made. rw same made }
-
-  pub stay_then : {first second third : List Datum}
-      → StayMade rows first second
-      → StayMade rows second third
-      → StayMade rows first third
-  stay_then early late = record {
-    each = λ value can made. late.each value can (early.each value can made);
+  pub variable_is_named : (number : ℕ) {term : ℕ}
+      → number < r.code.variables.len
+      → get_or (tables_in s).lists (r.code.variables.start + number) 0 ≡ term
+      → NamesType r s term
+  variable_is_named number within is = record {
+    is_term = λ _ _ names. rw (← is) (
+        names.variables _ (
+          in_slice (tables_in s).lists r.code.variables.start r.code.variables.len _ (omega only)
+            (omega only within)));
   }
 
-  stay_but_here : {old new : List Datum} (position : ℕ) (it : Datum)
-      → new ≡ set old position it
-      → (can_be_read (op_at rows position) ≡ true → IsMade new position)
-      → StayMade rows old new
-  stay_but_here {old} position it put own = record {
-    each = λ value can made.
-        by_test (eqb value position)
-          (λ is. let same : value ≡ position = grind_qf only is in rw same (own (rw same at can)))
-          λ other.
-            rw (put, get_or-set_other old position value it missing (grind_qf only other)) made;
-  }
+  mod _ (position : ℕ) (it : Instruction) (row : IsRowAt r s position it) where
+    own : (count : ℕ)
+        → NamesBelow (tables_in s) r.code count
+        → HoldsOfRow (tables_of (tables_in s)) (λ term. term < count) (instruction_of it)
+    own _ names =
+        let found = get_elem?-eq-get_or (rows_of r s) blank (is_listed r s position it row) in
+        names.rows _ (rw row.is_row (in_at (rows_of r s) position found))
 
-  pub stay_with_value : {old new : List Datum} (position : ℕ) (it : Datum)
-      → (new ≡ set old position it) × (position < length old)
-      → IsValue it
-      → StayMade rows old new
-  stay_with_value {old} position it put is =
-      stay_but_here position it put.0 λ _. made_here old position it put is
+    pub parameter_is_named : position < r.code.parameter_count → NamesType r s it.ty
+    parameter_is_named early = record {
+      is_term = λ _ _ names. rw (← row.is_row) at (names.parameters position early);
+    }
 
-  pub stay_with_label : {old new : List Datum} (position : ℕ) (it : Datum)
-      → new ≡ set old position it
-      → can_be_read (op_at rows position) ≡ false
-      → StayMade rows old new
-  stay_with_label position it put unread =
-      stay_but_here position it put λ never. absurd (false≢true (sym unread ∙ never))
+    pub type_is_named : can_be_read (op_of it.op) ≡ true → NamesType r s it.ty
+    type_is_named gives = record { is_term = λ _ count names. (own count names).ty gives }
 
--- ## Going on
+    pub value_is_named : GivesValue r s position → NamesType r s it.ty
+    value_is_named gives = type_is_named (rw (← op_is r s position it row) gives)
 
-mod _ {store : Store} {rows : Listing} {values : List Datum} {here : ℕ}
-    (made : AreMade store rows values here) where
-  pub still_made : {new : List Datum} → StayMade rows values new → AreMade store rows new here
-  still_made stay = record { each = holds_more made.each stay.each }
+    pub term_is_below :
+        names_type (op_of it.op) ≡ true
+        → (count : ℕ) → NamesBelow (tables_in s) r.code count
+        → it.c < count
+    term_is_below names count all = (own count all).own names
 
-  pub made_for_next : (next : ℕ)
-      → (falls_through (op_at rows here) ≡ true) × (here < length rows)
-      → next ≡ suc here
-      → (can_be_read (op_at rows here) ≡ true → IsMade values here)
-      → AreMade store rows values next
-  made_for_next next falls is_next own = record {
-    each = holds_next made.each next falls is_next own;
-  }
+    pub term_is_named : names_type (op_of it.op) ≡ true → NamesType r s it.c
+    term_is_named names = record { is_term = λ _. term_is_below names }
 
-  -- Past a row that gives no value.
-  pub made_past : (next : ℕ) {op : Op}
-      → (op_at rows here ≡ op) × (here < length rows)
-      → (falls_through op ≡ true) × (can_be_read op ≡ false)
-      → next ≡ suc here
-      → AreMade store rows values next
-  made_past next (is, inside) (falls, unread) is_next =
-      made_for_next next (rw is falls, inside) is_next
-        λ never. absurd (false≢true (sym unread ∙ rw is at never))
+    pub mention_is_named : (leaf : HasLeaf (tables_of (tables_in s)) (instruction_of it))
+        → (op_of it.op ≡ Op.other) × (0 < leaf.leaf.term_count)
+        → NamesType r s (get_or (tables_in s).lists (it.a + it.b) 0)
+    mention_is_named leaf (is, any) = record {
+      is_term = λ _ count names. (own count names).leaf _ (
+          rw (is, leaf.is_listed)
+            (in_slice (tables_in s).lists (it.a + it.b) leaf.leaf.term_count _ (omega only)
+              (omega only any)));
+    }
 
-  pub made_past_exit : (end : ℕ)
-      → op_at rows here ≡ Op.exit
-      → op_at rows (c_at rows here) ≡ Op.block
-      → IsEnd rows (c_at rows here) end
-      → AreMade store rows values end
-  made_past_exit end is target is_end = record {
-    each = holds_past_exit made.each end is target is_end;
-  }
+    pub first_gives_value :
+        CanRead r s → reads_a (op_of it.op) ≡ true → it.a < 2 ^ 31 → GivesValue r s it.a
+    first_gives_value can reads small =
+        let found = get_elem?-eq-get_or (rows_of r s) blank (is_listed r s position it row) in
+        let is_read = first_is_read (tables_of (tables_in s)) (instruction_of it) _ reads in
+        (can.is_readable.tidy.earlier position it.a _ found (rw (← row.is_row) is_read) small).1
 
-  pub made_in_arm : (case next : ℕ)
-      → op_at rows here ≡ Op.switch
-      → IsCaseOf rows here case
-      → next ≡ suc case
-      → AreMade store rows values next
-  made_in_arm case next is own is_next = record {
-    each = holds_in_arm made.each case next is own is_next;
-  }
+    pub listed_gives_value :
+        CanRead r s
+        → (index : ℕ) → has_list (op_of it.op) ≡ true
+        → (it.a ≤ index) × (index < it.a + it.b)
+        → let value = get_or (tables_in s).lists index 0 in value < 2 ^ 31 → GivesValue r s value
+    listed_gives_value can index lists range small =
+        let found = get_elem?-eq-get_or (rows_of r s) blank (is_listed r s position it row) in
+        let is_read =
+          listed_is_read (tables_of (tables_in s)) (instruction_of it) _ index lists range in
+        (can.is_readable.tidy.earlier position _ _ found (rw (← row.is_row) is_read) small).1
 
-  pub made_past_arm : (start end : ℕ)
-      → IsCaseOf rows start here
-      → IsEnd rows start end
-      → AreMade store rows values end
-  made_past_arm start end own is_end = record {
-    each = holds_past_arm made.each start end own is_end;
-  }
-
--- ## Landing
-
-mod _ {store : Store} {rows : Listing} {values : List Datum} {owners : List Owner}
-    (landed : AreLanded store rows values owners) where
-  pub still_landed : {new : List Datum} → StayMade rows values new → AreLanded store rows new owners
-  still_landed stay = record {
-    each = λ start end kind is_end gone. still_made (landed.each start end kind is_end gone) stay;
-  }
-
-  pub landed_with_owner : {new : List Owner} (position : ℕ) (it : Owner)
-      → new ≡ set owners position it
-      → MayLand store rows values position
-      → AreLanded store rows values new
-  landed_with_owner position it put may = record {
-    each = λ start end kind is_end gone.
-        by_test (eqb start position)
-          (λ is.
-            let same : start ≡ position = grind_qf only is in
-            may end (rw same at kind) (rw same at is_end))
-          λ other.
-            let kept = get_or-set_other owners position start it Owner.Gone (grind_qf only other) in
-            landed.each start end kind is_end (rw (put, kept) at gone);
-  }
-
-pub nothing_lands : {store : Store} {rows : Listing} {values : List Datum} (position : ℕ)
-    → ¬ (op_at rows position ≡ Op.block) × ¬ (op_at rows position ≡ Op.switch)
-    → MayLand store rows values position
-nothing_lands _ (other, _) _ (inl is) _ = absurd (other is)
-nothing_lands _ (_, other) _ (inr is) _ = absurd (other is)
+pub gives_value : (op : Op)
+    → (gives_no_value op ≡ false) × (is_target op ≡ false)
+    → ¬ (op ≡ Op.switch) × (closes op ≡ false)
+    → can_be_read op ≡ true
+gives_value Op.switch _ (other, _) = absurd (other refl)
+gives_value _ kind (_, goes_on) = grind_qf only (kind, goes_on)

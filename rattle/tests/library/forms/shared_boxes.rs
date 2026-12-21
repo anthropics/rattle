@@ -1,43 +1,14 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! A boxed `dyn` moves into an `Rc` or an `Arc`, whatever its size and alignment.
-
-use std::fmt::Debug;
-use std::rc::Rc;
-use std::sync::Arc;
-
-#[derive(Debug)]
-#[repr(align(64))]
-struct Wide(u8);
-
-impl Drop for Wide {
-    fn drop(&mut self) {
-        println!("dropped {} at {}", self.0, std::ptr::from_ref(&*self).addr() % 64);
-    }
-}
-
-fn boxes() -> [Box<dyn Debug>; 4] {
-    [
-        Box::new(()),
-        Box::new([1u8, 2, 3]),
-        Box::new(String::from("text")),
-        Box::new(Wide(4)),
-    ]
-}
-
-fn main() {
-    for boxed in boxes() {
-        let counted: Rc<dyn Debug> = boxed.into();
-        let (other, weak) = (counted.clone(), Rc::downgrade(&counted));
-        drop(counted);
-        println!("{other:?} {} {}", Rc::strong_count(&other), Rc::weak_count(&other));
-        drop(other);
-        println!("{:?}", weak.upgrade());
-    }
-
-    for boxed in boxes() {
-        let mut shared: Arc<dyn Debug> = Arc::from(boxed);
-        println!("{:?}", Arc::get_mut(&mut shared));
-    }
-}
+() 1 1
+None
+[1, 2, 3] 1 1
+None
+"text" 1 1
+None
+Wide(4) 1 1
+dropped 4 at 0
+None
+Some(())
+Some([1, 2, 3])
+Some("text")
+Some(Wide(4))
+dropped 4 at 0

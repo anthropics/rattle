@@ -2,7 +2,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Cast {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Float {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim use grind
 from Prim.Native.Nat use ◌-◌
 from Rattle.assembler.specs.Lemmas.Appends use appending
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
@@ -10,40 +11,33 @@ use Rattle.x64_backend.crate.needs {𝓁} as goal
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 
-pub number-cast-cast_integer-returns : goal.number-cast-cast_integer-returns-goal
-number-cast-cast_integer-returns known = elim known.after-match-to.branch [
+pub number-float-impl-Codegen-a-align_sign-returns :
+    goal.number-float-impl-Codegen-a-align_sign-returns-goal
+number-float-impl-Codegen-a-align_sign-returns known = grind (usual, appending)
+
+pub number-float-impl-Codegen-a-float_to_float-returns :
+    goal.number-float-impl-Codegen-a-float_to_float-returns-goal
+number-float-impl-Codegen-a-float_to_float-returns known = grind (usual, appending)
+
+pub number-float-impl-Codegen-a-float_unary-returns :
+    goal.number-float-impl-Codegen-a-float_unary-returns-goal
+number-float-impl-Codegen-a-float_unary-returns known = elim known.match-op.branch [
   | inl way ↦ grind (usual, appending)
-  | inr (inl way) ↦ elim way.after-match-to-3.branch [
-    | inl way_2 ↦ grind (usual, appending)
-    | inr way_2 ↦ grind (usual, appending)
-  ]
-  | inr (inr way) ↦ elim way.after-match-to-2.branch [
-    | inl way_2 ↦ grind (usual, appending)
-    | inr (inl way_2) ↦ grind (usual, appending)
-    | inr (inr way_2) ↦ grind (usual, appending)
-  ]
+  | inr (inl way) ↦ grind (usual, appending)
+  | inr (inr (inl way)) ↦ grind (usual, appending)
+  | inr (inr (inr (inl way))) ↦ grind (usual, appending)
+  | inr (inr (inr (inr (inl way)))) ↦ grind (usual, appending)
+  | inr (inr (inr (inr (inr way)))) ↦ grind (usual, appending)
 ]
 
-pub number-cast-impl-Codegen-a-long_cast_from-returns :
-    goal.number-cast-impl-Codegen-a-long_cast_from-returns-goal
-number-cast-impl-Codegen-a-long_cast_from-returns known = elim known.after-match-from.branch [
+pub number-float-impl-Codegen-a-round-returns : goal.number-float-impl-Codegen-a-round-returns-goal
+number-float-impl-Codegen-a-round-returns known = elim known.match-rounding.branch [
   | inl way ↦ grind (usual, appending)
-  | inr way ↦ elim way.after-match-from-2.branch [
-    | inl way_2 ↦ grind (usual, appending)
-    | inr (inl way_2) ↦ grind (usual, appending)
-    | inr (inr (inl way_2)) ↦ grind (usual, appending)
-    | inr (inr (inr (inl way_2))) ↦ grind (usual, appending)
-    | inr (inr (inr (inr way_2))) ↦ grind (usual, appending)
-  ]
+  | inr (inl way) ↦ grind (usual, appending)
+  | inr (inr (inl way)) ↦ grind (usual, appending)
+  | inr (inr (inr (inl way))) ↦ grind (usual, appending)
+  | inr (inr (inr (inr way))) ↦ grind (usual, appending)
 ]
 
-pub number-cast-impl-Codegen-a-long_to_float-returns :
-    goal.number-cast-impl-Codegen-a-long_to_float-returns-goal
-number-cast-impl-Codegen-a-long_to_float-returns known = grind (usual, appending)
-
-pub number-cast-impl-Codegen-a-saturate_pair-returns :
-    goal.number-cast-impl-Codegen-a-saturate_pair-returns-goal
-number-cast-impl-Codegen-a-saturate_pair-returns known = elim known.match-as_long.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr way ↦ grind (usual, appending)
-]
+pub number-float-u64_to_float-returns : goal.number-float-u64_to_float-returns-goal
+number-float-u64_to_float-returns known = grind (usual, appending)

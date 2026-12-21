@@ -1,265 +1,179 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the fields of an `ArcInner` lie, from its value's size and alignment alone.
-mod ObjectLayout {𝓁} where
-from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.std.crate.proofs.Shared.Words {𝓁} use
-    HasAtomicWords, about_words, atomic_usize, usize_is_atomic, word_range
-from Rattle.std.specs.Owners.Arc {𝓁} use inner_type
-from Rattle.std.specs.Owners.SharedObject {𝓁} use IsBlock, count_size, rounded, value_offset
-use Rattle.std.types {𝓁} as types
-from RattleLanguage.Layout use Layout, extent_of, layout_within
-from RattleLanguage.Layout.Rules use Plan, case_of, round_up
-from RattleLanguage.Layout.Shapes use Shape
-from RattleLanguage.Options use traverse
-from RattleLanguage.Proofs.Usable.Layouts use is_proper_within
-from RattleLanguage.Syntax use TypeDefinition, default_repr
-from RattleLanguage.Target use PointerSize, bits32, bits64, unsigned_word
-from RattleLanguage.Types use Concrete, Declarations, to_args
-from RattleLanguage.Value use Pointer, width
-from RattleOwnership.Place.Alignments use IsAlignment
-from RattleOwnership.Stored.Meaning {𝓁} use defined
-from RattleOwnership.Values use
-    HasLayout, HasVariants, IsPlace, field_pointer, layout_for, offset_in, or_else, shape_for,
-    type_align, type_size
-from RattleSep.Places.Aggregates use arranged
-from RattleSep.Places.Alignments use
-    alignment_bounds, as_alignment, multiple_of_multiple, rounding, sum_aligned
-from RattleSep.Places.Floats use is_plain
-from RattleSep.Places.Layouts use is_arranged
-from RattleSep.Places.Plans use one_case
-from RattleSep.Places.Shapes use IfAny, if_found
-from RattleSep.Places.Typing use
-    align_fits, alignment_of, field_has_layout, layout_is, regular_for, size_fits, structure_of,
-    the_variant
-from RattleSep.Places.Variants use deeper
-from RattleSep.Proofs.Ieee.Numbers use pow-add
-from RattleSep.Statements.Scalars use of_size, usize_type
-from RattleTriples.Locations use offset_by
-from native.List use get_elem?
-from native.Nat use mod-eq_of_lt
-from std.Bool use false
+-- Lending the value of a pointer to a `dyn` that is its block's only pointer.
+mod ObjectLending {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from Rattle.core.specs.Lemmas.Objects.Tails.Cells {𝓁} use unit_is_empty
+from Rattle.core.specs.Lemmas.Objects.Tails.Marks {𝓁} use plain_marks
+from Rattle.core.specs.Lemmas.Objects.Tails.References {𝓁} use Opens
+from Rattle.core.specs.Objects.Tail {𝓁} use MayEndIn, Placed, fopened, tail_offset
+from Rattle.std.crate.proofs.Shared.ObjectLaws {𝓁} use IsWide, Wide, wide_of
+from Rattle.std.specs.Owners.Arc {𝓁} use frest, funique, observers_in, owners_in, value_in
+from Rattle.std.specs.Owners.SharedObject {𝓁} use Form, Holding, IsBlock, fcell_table
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, exists₁, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use whole
+from RattleContracts.Proofs.Dyn {𝓁} use table_of, table_twice
+from RattleDescriptions.Heads use TypeHead
+from RattleLanguage.Layout.Rules use round_up
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, Scalar
+from RattleOwnership.Formula.Forms {𝓁} use fplace
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Model use Model, pair
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Place {𝓁} use points, room
+from RattleOwnership.References use mut
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Meaning {𝓁} use is_below
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use a_usize, pointer_of, type_align, type_size, usize_type
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Alignments use rounding
+from RattleSep.Places.Laws {𝓁} use points_place
+from RattleSep.Places.Typing use alignment_of
+from RattleSpecs.Objects {𝓁} use SizedTable, wide_pointer
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, assuming, choosing₁, first, for_each₁, forget, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, exact, finish, from, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use whole_world
+from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_drop, opened_mut
+from RattleTypes.Name {𝓁} use shortened_concrete
+from RattleTypes.Rules.Invariants {𝓁} use law_new
+from RattleTypes.Rules.Ownership {𝓁} use below_refl, place_below
+from RattleTypes.Slice.References {𝓁} use mut_onto
+from RattleTypes.Tracking {𝓁} use tracks_ends
+from native.Nat use zero-mod
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, ◌∙◌, ◌≡◌
 
-record Numbers : Type 0 where
-  pub owners : ℕ
-  pub observers : ℕ
-  pub value : ℕ
-  pub size : ℕ
-  pub align : ℕ
+abbrev pub no_cell : Name
+no_cell = Scalar Ty.unit
 
--- For a word of w bytes, and a value of size s and alignment a.
-abbrev AsExpected : (w s a : ℕ) → Numbers → Type 0
-AsExpected w s a it =
-    (0 ≡ it.owners) × (w ≡ it.observers) × (rounded a (2 * w) ≡ it.value)
-    × (rounded (rounded a (2 * w) + s) w ≡ it.size)
-    × (rounded a w ≡ it.align)
+abbrev pub plain : Name → Form
+plain D = (D, no_cell, D)
 
-abbrev by_the_rules : (w wa s a : ℕ) → Numbers
-by_the_rules w wa s a =
-    let o₀ = round_up 0 wa in
-    let o₁ = round_up (o₀ + w) wa in
-    let o₂ = round_up (o₁ + w) a in
-    let most = max 1 (max wa (max wa (max a 0))) in
-    let total = round_up (max (o₀ + w) (max (o₁ + w) (max (o₂ + s) 0))) most in
-    record {
-      owners = o₀;
-      observers = o₁;
-      value = o₂;
-      size = round_up (max total 0) (max 1 (max most 0));
-      align = max 1 (max most 0);
-    }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  opens_itself : (V O : Name)
+      → MayEndIn (concrete_of no_cell) (concrete_of O) (concrete_of V) (concrete_of V)
+      → Opens V V no_cell O
+  opens_itself V O ends (m, p, (has_cell, has_outer)) = entailed (
+      by do
+        let c = concrete_of V
+        from [ "value" ]
+        is_place ← learn [ "value" ] (for_each λ _. first _ ⨾ points_place _ _ _ _)
+        let valid = is_place.valid_target
+        let outer = ((ends valid is_place.has_layout has_cell).1 has_outer).outer
+        let size = type_size (concrete_of O)
+        let none_before = λ (n : ℕ) (e : n ≡ 0).
+          ap (λ k. round_up k (type_align c)) e
+          ∙ (rounding 0 (alignment_of valid is_place.has_layout)).1 (zero-mod (type_align c))
+        let same : p.address ≡ p.address + tail_offset (concrete_of no_cell) (concrete_of O) c =
+          omega only (none_before size (omega only (outer, unit_is_empty)),
+            none_before (type_size (concrete_of no_cell) - size) (omega only unit_is_empty))
+        exact [ "value" ] (
+            choosing _ m (
+              alone
+              ⨾ mono itself (assuming emp (room c p) (room c p) (second _))
+              ⨾ along
+                  (λ a. let q = record p { address = a } in place V m q ∗ (room c q -∗ room c p))
+                  same)))
 
-abbrev FollowsRules : (w s a : ℕ) → Type 0
-FollowsRules w s a = AsExpected w s a (by_the_rules w w s a)
+  abbrev pub Retyped : Name → (table : Value) → Type (𝓁 + 1)
+  Retyped T table =
+      (V : Name) × (concrete_of T ≡ concrete_of V) × SizedTable (concrete_of V) table
 
-mod _ (s a : ℕ) (power : IsAlignment a) (fills : s % a ≡ 0) (large : 0 < a × (a % 32 ≡ 0)) where
-  first_multiple : (n : ℕ) → 0 < n → n < 32 → round_up n a ≡ a
-  first_multiple n positive bounded =
-      let small : n < a = omega in
-      let rest : a - n < a = omega in
-      ap (λ k. n + (a - k) % a) (mod-eq_of_lt small)
-      ∙ ap (λ k. n + k) (mod-eq_of_lt rest)
-      ∙ omega
+  -- The block's type is below the table's, which can take its place.
+  pub retyping : (T D : Name) (tag : Model) (table : Value)
+      → Update whole_world (mean (fcell_table T (plain D) tag table)) (
+          exists₁ λ (z : Retyped T table).
+            table_of z.0 D tag table ∗ is_below T z.0 ∗ mean (fcell_table z.0 (plain D) tag table))
+  retyping T D tag table = by do
+    begin [ "table" ]
+    (V, found) ← obtain₁ "table" itself
+    have [ "table" ] [ "table", "tail" ] itself
+    listed ← obtain "tail" itself
+    ends ← obtain "tail" (for_each λ _. itself)
+    have [ "tail" ] [ "below" ] (first _)
+    same ← learn [ "below" ] (for_each₁ λ z. forget ⨾ give (shortened_concrete {T = T} z.0 V z.1))
+    let again =
+        subst (λ u. MayEndIn (concrete_of no_cell) (concrete_of D) u (concrete_of V)) same ends
+    update [] [ "opens" ] (
+        law_new (Placed no_cell D) (λ z. fplace V z.0 z.1) (λ z. fopened V V no_cell D z.1)
+          (opens_itself V D again))
+    have [ "table" ] [ "table", "kept" ] (table_twice V D tag table)
+    finish [ "table", "below", "kept", "opens" ] (
+        choosing₁ _ (V, same, found) (
+          mono itself (
+            mono itself (
+              choosing₁ _ (V, found) (
+                mono itself (
+                  add_emp
+                  ⨾ mono (below_refl V) itself
+                  ⨾ give again
+                  ⨾ give (plain_marks V D no_cell listed)
+                  ⨾ give listed))))))
 
-  divides : s % 32 ≡ 0
-  divides = multiple_of_multiple s 32 a large.1 fills
+  mod _ ⦃B : HasBuiltins⦄ {head : TypeHead} {owned : Holding} {lent : Lifetime → Holding}
+      (it : IsWide head owned lent) (Self : Concrete) (D : Name) (κ : Lifetime) (τ : Token) (γ : ℕ)
+      (v : Value) (T : Name) (tag : Model) (p : Pointer) (table : Value)
+      (block : IsBlock (concrete_of T) p) where
+    abbrev words : Assertion
+    words = points Self whole (pointer_of v) (wide_pointer Self p table)
 
-  no_padding : (n most : ℕ) → a + s ≡ n → a ≡ most → round_up n most ≡ a + s
-  no_padding _ _ e f =
-      (λ i. round_up (sym e i) (sym f i))
-      ∙ (rounding (a + s) power).1 (sum_aligned a a s (alignment_bounds power).2 fills)
+    pub unchanged : (object : Model)
+        → opened_mut κ (Wide head Self (plain D)) γ v τ
+            ∗ words
+            ∗ mean (fcell_table T (plain D) tag table)
+            ∗ mean (owned (object, tag) T p)
+          ⇛ observed (λ π. π γ ≡ object) ∗ alive τ
+    unchanged object = by do
+      begin [ "opened", "words", "table", "block" ]
+      have [ "words", "table", "block" ] [ "self" ] (
+          choosing _ (wide_pointer Self p table) (
+            mono itself
+              (choosing₁ _ (T, (tag, block)) itself ⨾ wide_of it Self object (plain D) p table)))
+      update [ "opened", "self" ] [ "all" ] (mut_close emp κ τ (Wide head Self (plain D)) γ object v)
+      finish [ "all" ] (mono (mut_drop κ (Wide head Self (plain D)) γ object v ⨾ tracks_ends γ object) itself)
 
-  over_aligned_4 : FollowsRules 4 s a
-  over_aligned_4 =
-      let start = first_multiple 8 omega omega in
-      let most = max 1 (max 4 (max 4 (max a 0))) in
-      let last = max 4 (max 8 (max (round_up 8 a + s) 0)) in
-      let total = no_padding last most omega omega in
-      let again = no_padding (max (round_up last most) 0) (max 1 (max most 0)) omega omega in
-      (refl, refl, omega only (start, large), omega only (again, large, divides), omega only large)
-
-  over_aligned_8 : FollowsRules 8 s a
-  over_aligned_8 =
-      let start = first_multiple 16 omega omega in
-      let most = max 1 (max 8 (max 8 (max a 0))) in
-      let last = max 8 (max 16 (max (round_up 16 a + s) 0)) in
-      let total = no_padding last most omega omega in
-      let again = no_padding (max (round_up last most) 0) (max 1 (max most 0)) omega omega in
-      (refl, refl, omega only (start, large), omega only (again, large, divides), omega only large)
-
-by_exponent : (s n : ℕ) → s % 2 ^ n ≡ 0 → FollowsRules 4 s (2 ^ n) × FollowsRules 8 s (2 ^ n)
-by_exponent s zero fills = ((refl, refl, refl, omega, refl), (refl, refl, refl, omega, refl))
-by_exponent s (suc zero) fills = ((refl, refl, refl, omega, refl), (refl, refl, refl, omega, refl))
-by_exponent s (suc (suc zero)) fills = ((refl, refl, refl, omega, refl), (refl, refl, refl, omega, refl))
-by_exponent s (suc (suc (suc zero))) fills = ((refl, refl, refl, omega, refl), (refl, refl, refl, omega, refl))
-by_exponent s (suc (suc (suc (suc zero)))) fills = ((refl, refl, refl, omega, refl), (refl, refl, refl, omega, refl))
-by_exponent s (suc (suc (suc (suc (suc n))))) fills =
-    let k = suc (suc (suc (suc (suc n)))) in
-    let power = as_alignment (k, refl) in
-    let is : 2 ^ k ≡ 2 ^ n * 32 = ap (λ j. 2 ^ j) omega ∙ pow-add 2 n 5 in
-    let large : 0 < 2 ^ k × (2 ^ k % 32 ≡ 0) = omega only (is, (alignment_bounds power).0) in
-    (over_aligned_4 s (2 ^ k) power fills large, over_aligned_8 s (2 ^ k) power fills large)
-
-by_word : (size : PointerSize) (s a : ℕ)
-    → FollowsRules 4 s a × FollowsRules 8 s a
-    → FollowsRules (width (unsigned_word (of_size size)) / 8) s a
-by_word bits32 _ _ h = h.0
-by_word bits64 _ _ h = h.1
-
-word_is : (size : PointerSize)
-    → let w = width (unsigned_word (of_size size)) / 8 in (4 ≡ w) ⊎ (8 ≡ w)
-word_is bits32 = inl refl
-word_is bits64 = inr refl
-
--- No step of the code's sums overflows.
-abbrev pub AreSmall : (limit w s a : ℕ) → Type 0
-AreSmall limit w s a =
-    0 < w × 2 * w < limit × a + (2 * w - 1) < limit
-    × rounded a (2 * w) + s + (w - 1) < limit
-    × w ≤ rounded a (2 * w)
-    × rounded a (2 * w) ≤ rounded (rounded a (2 * w) + s) w
-
-are_small : (limit w s a : ℕ)
-    → (4 ≡ w) ⊎ (8 ≡ w)
-    → 4294967296 ≤ limit × 1 ≤ a × a < limit / 2
-    → rounded (rounded a (2 * w) + s) w < limit / 2
-    → AreSmall limit w s a
-are_small limit w s a is h =
-    let P = λ (k : ℕ). rounded (rounded a (2 * k) + s) k < limit / 2 → AreSmall limit k s a in
-    let at_4 : P 4 = λ fitting. omega in
-    let at_8 : P 8 = λ fitting. omega in
-    elim is as (λ _. P w) [ inl e ↦ subst P e at_4 | inr e ↦ subst P e at_8 ]
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev numbers_in : Shape → Numbers
-  numbers_in shape =
-      let at_index = offset_in (or_else [] (get_elem? shape.variants 0)) in
-      record {
-        owners = at_index 0;
-        observers = at_index 1;
-        value = at_index 2;
-        size = shape.size;
-        align = shape.align;
-      }
-
-  arranged_so : (w v : Layout)
-      → by_the_rules w.size w.align v.size v.align
-        ≡ numbers_in (arranged default_repr [ [ w, w, v ] ])
-  arranged_so w v =
-      let case = case_of default_repr 0 [ extent_of w, extent_of w, extent_of v ] in
-      ap {B = Numbers}
-        (λ (plan : Plan).
-          let o₀ = round_up (plan.start case) w.align in
-          let o₁ = round_up (o₀ + w.size) w.align in
-          record {
-            owners = o₀;
-            observers = o₁;
-            value = round_up (o₁ + w.size) v.align;
-            size = plan.size;
-            align = plan.align;
-          })
-        (one_case D.target case)
-
-  abbrev IsOwnLayout : Concrete → Option Layout → Type 0
-  IsOwnLayout c o = (l : Layout) → o ≡ some l → layout_for c ≡ l
-
-  own_layouts : (c : Concrete) (a b : Option Layout)
-      → IsOwnLayout usize_type a
-      → IsOwnLayout c b
-      → IfAny (λ ls. [ [ layout_for usize_type, layout_for usize_type, layout_for c ] ] ≡ ls)
-          (traverse (traverse λ (o : Option Layout). o) [ [ a, a, b ] ])
-  own_layouts _ none _ _ _ = tt
-  own_layouts _ (some _) none _ _ = tt
-  own_layouts _ (some w) (some v) e f = λ i. [ [ e w refl i, e w refl i, f v refl i ] ]
-
-  pub is_block : ⦃A : HasAtomicWords⦄ {d : TypeDefinition} (c : Concrete) (p : Pointer)
-      → D.types types.sync-arc-ArcInner-head.id ≡ some d
-      → d.repr ≡ default_repr
-      → HasVariants (inner_type c) false [ [ usize_type, usize_type, c ] ]
-      → IsPlace (inner_type c) p
-      → IsBlock c p
-  unfolding field_pointer
-  is_block ⦃A⦄ {d} c p defined is_plain declared it =
-      let depth = D.limits.max_type_depth in
-      let f = layout_within D depth in
-      let shape = shape_for (inner_type c) in
-      let built = structure_of it.has_layout declared in
-      let fields = the_variant declared 0 refl in
-      let how =
-        is_arranged f (is_proper_within D depth) _ (to_args [ c ]) d shape defined built.has_shape in
-      let is_own = λ (e : Concrete) (l : Layout) (h : f e ≡ some l).
-        layout_is e l (deeper depth e l h) in
-      let w = layout_for usize_type in
-      let v = layout_for c in
-      let layouts : [ [ w, w, v ] ] ≡ how.layouts =
-        if_found (λ ls. [ [ w, w, v ] ] ≡ ls)
-          (ap (traverse (traverse f))
-              (some-injective _ how.types (sym declared.variants_are ∙ how.are_types))
-            ∙ how.laid_out)
-          (own_layouts c (f usize_type) (f c) (is_own usize_type) (is_own c)) in
-      let has = field_has_layout it.has_layout fields 2 refl in
-      let power = alignment_of it.valid_target has in
-      let either_word =
-        subst (λ a. v.size % a ≡ 0 → FollowsRules 4 v.size a × FollowsRules 8 v.size a) power.is
-          (by_exponent v.size power.exponent) ((regular_for has).size_aligned it.valid_target) in
-      let all : AsExpected w.size v.size v.align (numbers_in shape) =
-        subst (AsExpected w.size v.size v.align)
-          (ap (λ wa. by_the_rules w.size wa v.size v.align) (sym (usize_is_atomic A.aligned).aligned)
-            ∙ arranged_so w v
-            ∙ ap numbers_in ((λ i. arranged (sym is_plain i) (layouts i)) ∙ how.is))
-          (subst (λ (l : Layout). FollowsRules l.size v.size v.align) atomic_usize.is
-            (by_word D.target.pointer_size v.size v.align either_word)) in
-      let same_address : p.address ≡ p.address + 0 = omega in
-      record {
-        is_place = it;
-        fields = fields;
-        owners = ap (λ a. record p { address = a }) same_address ∙ ap (offset_by p) all.0;
-        observers = ap (offset_by p) all.1;
-        value = ap (offset_by p) all.2;
-        size = all.3 ∙ ap (λ (l : Layout). l.size) built.is;
-        align = all.4 ∙ ap (λ (l : Layout). l.align) built.is;
-      }
-
-  mod _ {c : Concrete} {p : Pointer} (it : IsBlock c p) where
-    pub value_layout : HasLayout c
-    value_layout = field_has_layout it.is_place.has_layout it.fields 2 refl
-
-    pub block_bounds :
-        AreSmall word_range count_size (type_size c) (type_align c)
-        × p.address + rounded (value_offset c + type_size c) count_size < word_range
-        × rounded (type_align c) count_size < word_range
-    block_bounds =
-        let valid = it.is_place.valid_target in
-        (are_small word_range count_size (type_size c) (type_align c)
-            (subst (λ (l : Layout). (4 ≡ l.size) ⊎ (8 ≡ l.size)) atomic_usize.is
-              (word_is D.target.pointer_size))
-            (about_words.0, (alignment_bounds (alignment_of valid value_layout)).0,
-              align_fits valid value_layout)
-            (omega only (it.size, size_fits it.is_place.has_layout)),
-          omega only (it.size, it.is_place.in_space),
-          omega only (it.align, align_fits valid it.is_place.has_layout))
+    pub lending : (m : Model) (z : Retyped T table)
+        → ((x : Model) → mean (funique (concrete_of z.0) z.0 x p) ⊢ mean (owned (pair tag x, tag) z.0 p))
+        → let c = concrete_of T in
+          opened_mut κ (Wide head Self (plain D)) γ v τ
+            ∗ words
+            ∗ is_below T z.0
+            ∗ mean (fcell_table z.0 (plain D) tag table)
+            ∗ place T m (value_in c p)
+            ∗ points usize_type whole (owners_in c p) (a_usize 1)
+            ∗ points usize_type whole (observers_in c p) (a_usize 1)
+            ∗ mean (frest c p)
+          ⇛ exists λ ε.
+            own (Mut κ z.0) (mut ε m) (ptr (value_in c p)) ∗ observed (λ π. π γ ≡ pair tag (π ε)) ∗ alive τ
+    lending m (V, same, _) unique = by do
+      let c = concrete_of T
+      begin [ "opened", "words", "below", "table", "value", "owners", "observers", "rest" ]
+      have [ "below", "value" ] [ "value" ] (place_below T V m (value_in c p))
+      update [ "opened", "value", "words", "table", "owners", "observers", "rest" ] [ "all" ] (
+          mut_onto emp _ κ τ (Wide head Self (plain D)) γ v V m (value_in c p) (pair tag)
+            λ x. by do
+              from [ "value", "words", "table", "owners", "observers", "rest" ]
+              have [ "value", "owners", "observers", "rest" ] [ "block" ]
+                  (along (λ d. mean (funique d V x p)) same ⨾ unique x)
+              exact [ "words", "table", "block" ] (
+                  choosing _ (wide_pointer Self p table) (
+                    mono itself (
+                      choosing₁ _ (V, (tag, subst (λ d. IsBlock d p) same block)) itself
+                      ⨾ wide_of it Self (pair tag x) (plain D) p table))))
+      finish [ "all" ] itself

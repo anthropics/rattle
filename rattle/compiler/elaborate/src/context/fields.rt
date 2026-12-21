@@ -1,55 +1,101 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a type's definition shows of its fields.
+//! The generics of a new item or body.
 
-ghost { from Rattle.elaborate.specs.Internal.Typing use InTable };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Tests use IsTrue };
+use crate::writer::Writer;
+use base::Name;
+use types::{Generics, Head, Item, ItemKind, Outlives, Parameter};
 
-use types::{Definition, Field, ProofView, Table};
-
-pub(crate) fn field_of(it: &Definition, variant: u32, index: u32) -> Option<&Field> {
-    it.variants()
-        .get(variant as usize)?
-        .fields()
-        .get(index as usize)
-}
-
-pub(crate) fn is_just_its_fields(it: &Definition) -> bool {
-    it.body().is_none()
-        && !it.has_written_drop()
-        && it.proof_view() != ProofView::Custom
-        && !hides_fields(it)
-}
-
-pub(crate) fn hides_fields(it: &Definition) -> bool {
-    // A future has no variant, since all of it is hidden.
-    match it.variants().first() {
-        Some(only) => !it.is_enum() && only.has_hidden_fields(),
-        None => !it.is_enum(),
+impl Writer {
+    /// An item's generics, with unnamed lifetimes up to this count, and then more type parameters.
+    pub fn generics(&mut self, item: &Item, lifetime_count: usize, more: Vec<Name>) -> Generics {
+        let mut generics = self.extended(item, lifetime_count, more, item.generics().inherited());
+        generics.set_levels(item.generics().levels_for_part(false));
+        generics
     }
-}
 
-pub(crate) fn has_pinned_field(it: &Definition) -> bool {
-    for variant in it.variants() {
-        for field in variant.fields() {
-            if field.is_pinned() {
-                return true;
+    /// An upcast has lifetimes of its own, so it needs no bound between its caller's.
+    pub fn generics_of_upcast(&mut self, caller: &Item, lifetime_count: usize) -> Generics {
+        let all = self.generics(caller, lifetime_count, Vec::new());
+        let mut outlives = Vec::new();
+        for &relation in all.outlives() {
+            if let Outlives::Type(..) = relation {
+                outlives.push(relation);
             }
         }
+
+        let (lifetimes, parameters) = (all.lifetimes().to_vec(), all.parameters().to_vec());
+        let mut generics = Generics::new(
+            lifetimes,
+            parameters,
+            outlives,
+            Vec::new(),
+            all.inherited(),
+        );
+        generics.set_levels(caller.generics().levels_for_part(false));
+        generics
     }
-    false
+
+    pub fn extended(
+        &mut self,
+        item: &Item,
+        lifetime_count: usize,
+        more: Vec<Name>,
+        inherited: u32,
+    ) -> Generics {
+        let old = item.generics();
+        let mut lifetimes = Vec::with_capacity(lifetime_count.max(old.lifetimes().len()));
+        for name in old.lifetimes() {
+            lifetimes.push(name.clone());
+        }
+        while lifetimes.len() < lifetime_count.max(self.opened.lifetime_count) {
+            lifetimes.push(Name::new(""));
+        }
+
+        let mut parameters = Vec::new();
+        for parameter in old.parameters() {
+            parameters.push(match parameter {
+                Parameter::Witness(bound) => Parameter::Witness(self.copy(item.table(), *bound)),
+                other => other.clone(),
+            });
+        }
+        parameters.extend_from_slice(&self.opened.parameters);
+        for name in more {
+            parameters.push(Parameter::Type(name));
+        }
+
+        let mut outlives = Vec::new();
+        for &relation in old.outlives() {
+            if is_promise(item, relation) {
+                continue;
+            }
+            outlives.push(match relation {
+                Outlives::Type(ty, lifetime) => Outlives::Type(
+                    self.copy(item.table(), ty),
+                    lifetime,
+                ),
+                other => other,
+            });
+        }
+        let mut generics = Generics::new(lifetimes, parameters, outlives, Vec::new(), inherited);
+        generics.set_const_types(old.const_types().to_vec());
+        generics
+    }
 }
 
-pub(crate) fn has_discriminants(table: &Table, it: &Definition) -> bool
-    ensures { IsTrue result → All (λ x. InTable table.now x.1) it.now.discriminants }
-{
-    let written = it.discriminants();
-    for index in 0..written.len() {
-        if !table.has(written[index].1) {
-            return false;
-        }
+/// Whether this is a family's bound on its own type, as in `type Of<'a>: 'a`. A constant in the family's
+/// header takes its generics, but only the family may name a part of its witness.
+fn is_promise(item: &Item, relation: Outlives) -> bool {
+    let (table, generics) = (item.table(), item.generics());
+    if let Outlives::Type(ty, _) = relation
+        && matches!(item.kind(), ItemKind::Trait(_))
+        && generics.inherited() > 0
+        && table.has(ty)
+        && let &[witness] = table.children_at(ty)
+        && let Head::Parameter(index) = table.head_at(witness)
+    {
+        return index as usize + 1 == generics.parameters().len();
     }
-    true
+    false
 }

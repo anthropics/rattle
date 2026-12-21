@@ -1,82 +1,48 @@
--- expect: reject [ExpectedRecord] at-named-fields
+-- expect: reject [ExpectedRecord] one-before-naught
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: a tuple pattern stands here, and the type of what it matches, `XY`, is a declared record
+-- message: is a record type whose fields are not `0`, `1`, … in this order
 -- message: bind a name and project its fields, or write a record's pattern
--- also: [ExpectedRecord] at-numbered-fields
--- also: [ExpectedRecord] one-before-naught
--- also: [ExpectedRecord] naught-and-two
+-- also: [ExpectedRecord] at-named-fields
 -- also: [ExpectedRecord] nested
+-- also: [ExpectedRecord] under-a-constructor
 -- also: [ExpectedRecord] a-constructor-inside
--- also: [ExpectedRecord] at-a-field
--- code: match-tuple-pattern-at-no-record at-named-fields
--- code: match-tuple-pattern-at-no-record at-numbered-fields
+-- also: [ExpectedRecord] at-a-solved-slot
 -- code: match-tuple-pattern-at-no-record one-before-naught
--- Matches §8.1: a WRITTEN tuple pattern is a `×` type's. A declared record is nominal: its fields go by their labels, in whatever order it declares them, and a tuple's parts go by their places.
--- A tuple PATTERN is not read at such a record, though a tuple is a VALUE of a record whose labels are just `0`, `1`, ….
--- Read by the fields' places, `one-before-naught` would get another meaning than it has as written: the record declares
--- `1` before `0`, the value `(z, s z)` is `record { 0 = z ; 1 = s z }`, and `one-before-naught (z, s z)` would compute to `s z` under the clause `one-before-naught (a, b) = a`.
--- What to write stands below each: a name, and its fields projected. (Or a record's pattern, `record { 0 = a ; 1 = b }`.)
--- `at-the-product`: the same text at `N × N` is read as ever. `opened-for-a-component`: a declared record's VARIABLE is still opened where a component of it is solved (§8.2): no pattern is written there.
-data N : Type 0 where
-  z : N
-  s : N → N
-record XY : Type 0 where
-  pub x : N
-  pub y : N
-record VR : Type 0 where
-  pub 0 : N
-  pub 1 : N
-record Swap : Type 0 where
-  pub 1 : N
-  pub 0 : N
-record Gap : Type 0 where
-  pub 0 : N
-  pub 2 : N
-record Nest : Type 0 where
-  pub 0 : VR
-  pub 1 : N
-data W : Type 0 where
-  w : VR → W
-data D : N → Type 0 where
-  c : (a : N) → D (s a)
+-- code: match-tuple-pattern-at-no-record at-named-fields
+-- code: match-tuple-pattern-at-no-record nested
+-- code: match-tuple-pattern-at-no-record under-a-constructor
+-- code: match-tuple-pattern-at-no-record a-constructor-inside
+-- code: match-tuple-pattern-at-no-record at-a-solved-slot
+-- A tuple's parts go by their places. At a record type with no name the pattern fits only the labels `0`, `1`, … in this order, as a tuple does; `in-order` is admitted.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-at-named-fields : XY → N
-at-named-fields (a, b) = a
+data Box : Type 0 where
+  mk : record { 1 : ℕ ; 0 : ℕ } → Box
 
-at-named-fields' : XY → N
-at-named-fields' r = r.x
+in-order : record { 0 : ℕ ; 1 : ℕ } → ℕ
+in-order (a , b) = a
 
-at-numbered-fields : VR → N
-at-numbered-fields (a, b) = a
+one-before-naught : record { 1 : ℕ ; 0 : ℕ } → ℕ
+one-before-naught (a , b) = a
 
-at-numbered-fields' : VR → N
-at-numbered-fields' r = r.0
+at-named-fields : record { y : ℕ ; x : ℕ } → ℕ
+at-named-fields (a , b) = a
 
-one-before-naught : Swap → N
-one-before-naught (a, b) = a
+nested : ℕ × record { y : ℕ ; x : ℕ } → ℕ
+nested (n , (a , b)) = a
 
-abbrev one-before-naught' : Swap → N
-one-before-naught' r = r.0
+under-a-constructor : Box → ℕ
+under-a-constructor (mk (a , b)) = a
 
-by-the-label : Id N (one-before-naught' (z, s z)) z
-by-the-label = refl
+a-constructor-inside : record { y : ℕ ; x : ℕ } → ℕ
+a-constructor-inside (zero , b) = b
+a-constructor-inside (suc a , b) = a
 
-naught-and-two : Gap → N
-naught-and-two (a, b) = a
+data Same (r : record { y : ℕ ; x : ℕ }) : record { y : ℕ ; x : ℕ } → Type 0 where
+  same : Same r r
 
-nested : Nest → N
-nested ((a, b), n) = b
-
-a-constructor-inside : VR → N
-a-constructor-inside (z, b) = b
-a-constructor-inside (s a, b) = a
-
-at-a-field : W → N
-at-a-field (w (a, b)) = a
-
-at-the-product : N × N → N
-at-the-product (a, b) = a
-
-opened-for-a-component : (v : VR) → D v.0 → N
-opened-for-a-component v (c a) = a
+at-a-solved-slot : (r s : record { y : ℕ ; x : ℕ }) → Same r s → ℕ
+at-a-solved-slot r (a , b) same = a

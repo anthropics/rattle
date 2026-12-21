@@ -1,101 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the rules for fields, calls and coercions take from a typed body.
+-- Why a witness has the evidence that its type says.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.body.specs.Typing use
-    Accepts, Allows, Gives, HasField, HasTrait, Includes, IsDynAt, IsMethod, IsStatic,
-    IsTypedStatement, OfVariable, Shows, Takes, supertrait_at
-from Rattle.body.types use
-    handle-Variable as Variable, place-Step as Step, statement-Callee as Callee,
-    statement-Operand as Operand, statement-Rvalue as Rvalue, statement-Statement as Statement
-from Rattle.borrowck.specs.Ids.Body use body_of
-from Rattle.borrowck.specs.Ids.Tables use HasEvidence, Sizes
-from Rattle.borrowck.specs.Internal.Known.Roles use IsOf
-from Rattle.borrowck.specs.Types.Context use Context
-from Rattle.borrowck.types use facts-places-Projection as Projection
-from Rattle.known.specs.Scopes use reach, seen
-from Rattle.known.specs.Typed use ListsField
-from Rattle.known.specs.World use IsTrait
-from Rattle.known.types use scope-Scope as Scope
-from Rattle.types.specs.Checks.Kinds use AreArguments, IsA, World, lifetime_count, shows, trait_in
-from Rattle.types.specs.Closure.Mentions use parts_of, variants_of
-from Rattle.types.specs.Table use Has, node_at
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.borrowck.specs.Internal.Known.Roles use AllFix, Fixes, IsOf, role_for
+from Rattle.borrowck.types use
+    regions-Instance as Instance, regions-shapes-Entry as Entry, witnesses-Evidence as Evidence,
+    witnesses-Source as Source
+from Rattle.known.specs.Roles use Role, Rows, asked, asked_by, filled, plain, witness
+from Rattle.known.specs.Witnesses use BindsWitness, IsBindingOf
+from Rattle.known.specs.World use lifetimes_of, parameters_of
+from Rattle.types.specs.Checks.Kinds use
+    World, asked_at, impl_shows, is_binding, named_in, shows, trait_in
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.specs.Table use node_at
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use closed-Sort as Sort, definition-Variant as Variant, table-Ty as Ty
-from RattleLemmas.Options use IsSomeAnd, and_then, map_or
+from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Options use IsSomeAnd
+from RattleLemmas.Quantifiers use All, StartsWith
 from native.List use get_elem?, length
+from std.Bool use false
 from std.List use List
-from std.Option use Option, map, none as None, some as Some
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub DeclaresField : World → (id variant index : ℕ) → Type 0
-DeclaresField world id variant index = IsA world Sort.Data id λ item. ListsField item variant index
+abbrev pub IsNamedBy : World → Table → Ty → Header → Type 0
+IsNamedBy world table ty item =
+    IsSomeAnd (named_in (node_at table ty).head) λ id. world id ≡ Some item
 
-abbrev pub receiver_type : {Rest : Type 0} → Option (Ty × Rest) → Option Ty
-receiver_type {Rest} = map λ (it : Ty × Rest). it.0
+abbrev pub IsTraitOf : World → Table → (bound : Ty) → Header → Type 0
+IsTraitOf world table bound item =
+    (trait_in table bound ≡ Some item.path.id) × (world item.path.id ≡ Some item)
 
-abbrev pub IsShownBy : Scope → Sizes → (evidence trait : ℕ) → Type 0
-IsShownBy scope tables evidence trait =
-    HasEvidence tables evidence
-    × IsOf tables.rows evidence (Some trait)
-    × IsTrait (reach scope) trait
+-- The generics start with the item's.
+pub record StartsLike (world : World) (table : Table) (generics : Generics) (item : ℕ)
+    : Type 0 where
+  pub parameters : StartsWith (asked table generics) (asked_by world item)
+  pub lifetimes : lifetimes_of world item ≤ length generics.lifetimes
 
-abbrev pub IsWitnessOf : Scope → (trait : ℕ) → Ty → Type 0
-IsWitnessOf scope trait ty = shows (seen scope) scope.table.now scope.generics.now ty ≡ Some trait
+abbrev pub IsOwn : Rows → Table → Generics → Instance → Type 0
+IsOwn rows table generics it =
+    min (it.arguments.end - it.arguments.start) (length generics.parameters)
+    ≤ filled rows it.arguments.start (asked table generics)
 
-abbrev pub step_of : Projection → (index : Variable) → Option Step
-step_of Projection.Root _ = None
-step_of (Projection.Field index) _ = Some (Step.Field index)
-step_of (Projection.Payload variant index) _ = Some (Step.Payload variant index)
-step_of Projection.Element index = Some (Step.Element index)
-step_of _ _ = Some Step.Deref
+mod _ (world : World) (rows : Rows) where
+  abbrev pub Implements : (trait : ℕ) → Source → Type 0
+  Implements trait (Source.Impl id it) =
+      (impl_shows world id ≡ Some trait)
+      × (parameters_of world id ≤ filled rows it.arguments.start (asked_by world id))
+      × (it.is_own ≡ false)
+  Implements trait (Source.General shown _) = IsOf rows shown (Some trait)
+  Implements _ _ = ⊤
 
-abbrev pub Follows : Step → Projection → Type 0
-Follows step projection = (index : Variable) × (step_of projection index ≡ Some step)
+  -- A bound has its trait's arguments, and then values for the trait's parts.
+  pub record IsAtPlace (trait : Header) (index : ℕ) (role : Role) : Type 0 where
+    pub given :
+        index + 1 < length trait.generics.parameters → role ≡ role_for (asked_at trait index)
+    pub value : length trait.generics.parameters ≤ index + 1 → Fixes world rows trait.path.id role
 
-mod _ (context : Context) where
-  abbrev pub seen_in : World
-  seen_in = seen context.scope
+  -- Its arguments suit its trait, whose own witness is left out.
+  pub record IsWhole (it : Evidence) : Type 0 where
+    pub arguments :
+        parameters_of world it.trait_id
+        ≤ filled rows it.of.arguments.start (asked_by world it.trait_id) + 1
+    pub values : AllFix world rows it.trait_id it.fixed.start it.fixed.end
+    pub source : Implements it.trait_id it.source
 
-  abbrev pub IsTyped : Statement → Type 0
-  IsTyped = IsTypedStatement seen_in (body_of context)
+  mod _ (table : Table) (generics : Generics) where
+    abbrev pub IsKnownOf : Ty → Entry → Type 0
+    IsKnownOf ty (Entry.Witness id) = IsOf rows id (shows world table generics ty)
+    IsKnownOf ty (Entry.Recent id _) = IsOf rows id (shows world table generics ty)
+    IsKnownOf _ _ = ⊤
 
-  abbrev pub Sets : Variable → Rvalue → Type 0
-  Sets x value = OfVariable seen_in (body_of context) x (Gives seen_in (body_of context) value)
+    -- What an argument of a type is for.
+    pub record Stands (ty : Ty) (role : Role) : Type 0 where
+      pub is_plain : is_binding (node_at table ty).head ≡ false → role ≡ plain
+      pub fixes : (missing trait : ℕ)
+          → IsBindingOf world table generics missing trait ty
+          → Fixes world rows trait role
 
-  -- It is a witness in the body's table, and not of a family.
-  abbrev pub IsPlainWitness : Ty → Type 0
-  IsPlainWitness ty = Has (body_of context).table ty × Shows seen_in (body_of context) ty
+    abbrev pub StandsAt : (types : List Ty) (index : ℕ) → Role → Type 0
+    StandsAt types index role = (ty : Ty) → get_elem? types index ≡ Some ty → Stands ty role
 
-  abbrev pub IsCalled : Callee → Type 0
-  IsCalled callee = (operands : List Operand) × Accepts seen_in (body_of context) callee operands
+    pub record StandFor (types : List Ty) (start : ℕ) : Type 0 where
+      pub each : (index : ℕ) (ty : Ty)
+          → get_elem? types index ≡ Some ty
+          → IsSomeAnd (get_elem? rows.roles (start + index)) (Stands ty)
 
-  -- A value of the type has such a part.
-  abbrev pub Reaches : Projection → Ty → Type 0
-  Reaches Projection.Root _ = ⊥
-  Reaches (Projection.Field index) ty = HasField seen_in (body_of context) 0 index ty
-  Reaches (Projection.Payload variant index) ty =
-      HasField seen_in (body_of context) variant index ty
-  Reaches Projection.Element ty =
-      Allows seen_in (body_of context) (Step.Element (record { field-0 = 0 })) ty
-  Reaches _ ty = Allows seen_in (body_of context) Step.Deref ty
+    -- The evidence for a witness, or for a binding of one.
+    pub record Witnesses (ty : Ty) (role : Role) : Type 0 where
+      pub shows_it :
+          is_binding (node_at table ty).head ≡ false
+          → role ≡ witness (shows world table generics ty)
+      pub fixes :
+          (trait : ℕ) → BindsWitness world table generics trait ty → Fixes world rows trait role
 
-  -- The bound is of the trait, or of one that has it as a supertrait.
-  abbrev pub LeadsTo : (wanted : ℕ) (bound : Ty) → Type 0
-  LeadsTo wanted bound =
-      IsSomeAnd (trait_in (body_of context).table bound) λ trait. Includes seen_in trait wanted
-
-  abbrev pub PointsToDyn : (trait : ℕ) → Ty → Type 0
-  PointsToDyn trait = IsDynAt seen_in (body_of context) 0 (HasTrait seen_in (body_of context) trait)
-
-  -- It takes this many operands. The receiver is the type of the pointer that the call goes through.
-  abbrev pub Calls : Callee → (receiver : Option Ty) (count : ℕ) → Type 0
-  Calls (Callee.DynMethod _ trait index arguments) receiver count =
-      IsSomeAnd receiver (PointsToDyn trait)
-      × (0 < count)
-      × IsMethod seen_in (body_of context) trait index arguments count
-  Calls (Callee.Indirect _) receiver count =
-      IsSomeAnd receiver (Takes seen_in (body_of context) count)
-  Calls callee _ count = IsStatic seen_in (body_of context) callee count
+    unfoldable pub AreWhole : List Evidence → List Entry → (own : Instance) → Type 0
+    AreWhole evidence entries own =
+        All IsWhole evidence
+        × IsOwn rows table generics own
+        × ((ty : Ty) (it : Entry) → get_elem? entries ty.index ≡ Some it → IsKnownOf ty it)

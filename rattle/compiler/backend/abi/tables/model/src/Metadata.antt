@@ -1,169 +1,145 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The words that hold a type's layout.
+-- What compiled code knows of the tables that it holds. Each of these stays true as the view grows.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleIntegers.Integer use modulo, pos
-from RattleLanguage.Bytes use in_range, range
-from RattleLanguage.Layout use layout_of, layout_within, shape_of
-from RattleLanguage.Layout.Scalars use Layout, Niche
-from RattleLanguage.Layout.Shapes use Field, Shape, tag_of_variant, variant_of_tag
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Syntax use Repr, TypeDefinition
-from RattleLanguage.Target use max_type_size, x86_64
-from RattleLanguage.Types use Concrete, Declarations, instance_of, scalar
-from RattleLanguage.Value use is_signed, width
-from RattleTables.Format use
-    enum_flag, explicit_flag, info_at, layout_slots, niche_count_at, niche_offset_at,
-    niche_start_at, scalar_flag, signed_flag, size_at, uninhabited_flag
-from RattleTables.Table use slot_at
-from RattleTables.View use Settles
-from native.Bool use eqb, leb, ltb
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleDenotation.Constants use Held, by_static, by_table, constant_of
+from RattleDenotation.Expressions use method_of
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use is_some, traverse
+from RattleLanguage.Syntax use TermIndex, TraitId
+from RattleLanguage.Types use Concrete, Declarations, Environment, lookup, part_of, witness_of
+from RattleLanguage.Value use Callee, Provenance, to_function, to_table
+from RattleTables.Executable use Executable, environment_of, needs_of
+from RattleTables.Format use first_argument, first_part, info_at, ready_slot
+from RattleTables.Metadata use HasLayout
+from RattleTables.Requests use
+    Home, Needs, Request, along, callee_request, constant_request, field_request, has_layouts,
+    has_method, in_argument, in_slot, method_request, offset_request, term_request, vtable_request
+from RattleTables.Table use
+    IsIn, Table, descriptor, function_item, globals, slot_at, uncallable, vtable, word_at
+from RattleTables.View use Represents, View
+from native.List use length
+from std.Bool use true
+from std.List use List, []
 from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub digit_of : (n position width : ℕ) → ℕ
-digit_of n position width = n / 2 ^ position % 2 ^ width
+abbrev pub address_of : Table → (table : ℕ) → Home → ℕ
+address_of _ table (in_argument index) = word_at table (first_argument + index)
+address_of (globals _) table (in_slot index) = word_at table index
+address_of _ table (in_slot index) = slot_at table (ready_slot + index)
 
-abbrev pub has_flag : (info flag : ℕ) → Bool
-has_flag info flag = eqb (digit_of info 24 8 / flag % 2) 1
+mod _ (executable : Executable) (view : View) where
+  abbrev declarations : Declarations
+  declarations = executable.program.declarations
 
-abbrev pub is_scalar_type : Concrete → Bool
-is_scalar_type (scalar _) = true
-is_scalar_type _ = false
+  abbrev pub part_at : (witness : Concrete) (index : ℕ) → Option Concrete
+  part_at = part_of declarations declarations.limits.max_type_depth
 
--- How many bytes a tag or a niche can have.
-abbrev pub IsWidth : ℕ → Type 0
-IsWidth n = (n ≡ 0) ⊎ (n ≡ 1) ⊎ (n ≡ 2) ⊎ (n ≡ 4) ⊎ (n ≡ 8)
+  abbrev pub IsLaidOut : (table : ℕ) → Concrete → Type 0
+  IsLaidOut table ty = Represents view table ty × HasLayout declarations view.word table ty
 
-mod _ {A : Type 0} where
-  abbrev pub all_fields : (variants : List (List A)) → List A
-  all_fields [] = []
-  all_fields (fields ∷ rest) = fields ++ all_fields rest
+  abbrev pub KnowsLayout : (table : ℕ) → Concrete → Type 0
+  KnowsLayout table ty =
+      Represents view table ty × (is_some (layout_of declarations ty) ≡ true → IsLaidOut table ty)
 
-  -- How many fields come before a variant's.
-  abbrev pub first_field : (variants : List (List A)) (variant : ℕ) → ℕ
-  first_field [] _ = 0
-  first_field (_ ∷ _) zero = 0
-  first_field (fields ∷ rest) (suc variant) = length fields + first_field rest variant
+  -- MIR faults on a call with the wrong number of generic arguments, but may overflow first.
+  abbrev pub CanCall : (address : ℕ) → Callee → Type 0
+  CanCall address callee =
+      (view.table_at address ≡ some (descriptor callee))
+      ⊎ ((view.table_at address ≡ some uncallable)
+          × (needs : Needs) × (executable.needs (function_item callee.id) ≡ some needs)
+          × ¬ (length callee.generic_args ≡ needs.generics.parameter_count))
 
--- ## Tags
+  -- The runtime overflows when it finds a method that is too deep, so code needs no test.
+  abbrev pub Finds : (address : ℕ) → Option Callee → Type 0
+  Finds address (some callee) = CanCall address callee
+  Finds _ none = ⊥
 
--- `first` and `packed` are an enum's tag words.
-mod _ (size first packed : ℕ) where
-  abbrev pub decode_tag : (tag : ℕ) → ℕ
-  decode_tag tag =
-      let steps = (tag + 2 ^ 64 - first) % 256 ^ size in
-      cond (ltb steps (digit_of packed 16 16)) (digit_of packed 0 16 + steps)
-        (digit_of packed 32 16)
+  abbrev pub IsMethod :
+      (address : ℕ) (witness : Concrete) (index : ℕ) (more : List Concrete) → Type 0
+  IsMethod address witness index more =
+      (trait : TraitId)
+      → has_method declarations witness trait index ≡ true
+      → Finds address (method_of declarations witness trait index more)
 
-  abbrev pub encode_tag : (variant : ℕ) → Option ℕ
-  encode_tag variant =
-      only_if
-        (in_range (range (digit_of packed 0 16) (digit_of packed 16 16)) variant
-          && not (eqb variant (digit_of packed 32 16)))
-        ((first + (variant - digit_of packed 0 16)) % 256 ^ size)
+  abbrev pub Holds : (address : ℕ) → Held → Type 0
+  Holds address (by_static id) = executable.static_address id ≡ some address
+  Holds address (by_table n) = view.word address ≡ some n
 
-  pub record AreTagWords (shape : Shape) : Type 0 where
-    pub decodes : (tag variant : ℕ)
-        → tag < 256 ^ size
-        → variant_of_tag shape tag ≡ some variant
-        → decode_tag tag ≡ variant
-    -- With the tag in front, a variant that has no values still gets one.
-    pub encodes : (variant : ℕ)
-        → variant < length shape.variants
-        → (encode_tag variant ≡ tag_of_variant shape variant)
-          ⊎ ((shape.untagged ≡ none) × (tag_of_variant shape variant ≡ none))
-    pub skips : (variant : ℕ) → shape.untagged ≡ some variant → variant ≡ digit_of packed 32 16
+  abbrev pub IsConstant : (address : ℕ) (witness : Concrete) (index : ℕ) → Type 0
+  IsConstant address witness index =
+      (trait : TraitId) (held : Held)
+      → constant_of declarations witness trait index ≡ some held
+      → Holds address held
 
-abbrev pub discriminant_word : Repr → (variant : ℕ) → ℕ
-discriminant_word repr variant = modulo (get_or repr.discriminants variant (pos variant)) (2 ^ 64)
+  pub record HasMethods (address : ℕ) (witness : Concrete) : Type 0 where
+    pub is_vtable : view.table_at address ≡ some (vtable witness)
+    pub method : (trait : TraitId) (index : ℕ)
+        → has_method declarations witness trait index ≡ true
+        → (n : ℕ) × (view.word (slot_at address index) ≡ some n) × IsMethod n witness index []
 
-abbrev pub extended : (is_signed : Bool) (size tag : ℕ) → ℕ
-extended is_signed size tag =
-    cond (is_signed && leb (256 ^ size / 2) tag) (tag + 2 ^ 64 - 256 ^ size) tag
+  abbrev pub IsPart : (address : ℕ) → Concrete → Type 0
+  IsPart address (witness_of id arguments) = HasMethods address (witness_of id arguments)
+  IsPart address value = KnowsLayout address value
 
-pub record HasDiscriminants (repr : Repr) (shape : Shape) (is_signed : Bool) : Type 0 where
-  pub is_in_front : (shape.untagged ≡ none) × 0 < shape.tag.size
-  pub decodes : (tag variant other : ℕ)
-      → variant_of_tag shape tag ≡ some variant
-      → other < length shape.variants
-      → cond
-          (is_some repr.tag)
-          (eqb (discriminant_word repr other % 256 ^ shape.tag.size) tag)
-          (eqb (discriminant_word repr other) (extended is_signed shape.tag.size tag))
-        ≡ eqb other variant
-  pub encodes : (variant tag : ℕ)
-      → tag_of_variant shape variant ≡ some tag
-      → discriminant_word repr variant % 256 ^ shape.tag.size ≡ tag
+  pub record IsDyn (address : ℕ) (witness : Concrete) : Type 0 where
+    pub own : HasMethods address witness
+    pub part : (index : ℕ) (value : Concrete)
+        → part_at witness index ≡ some value
+        → (n : ℕ) × (view.word (word_at address (first_part + index)) ≡ some n) × IsPart n value
 
--- ## Layouts
+  -- A pointer to a plain function is a constant, and no table. The backend says which those are.
+  abbrev pub Describes : (IsInImage : Provenance → Type 0) → Provenance → Type 0
+  Describes _ (to_table origin witness) = IsDyn origin witness
+  Describes IsInImage (to_function origin callee) =
+      CanCall origin callee ⊎ IsInImage (to_function origin callee)
+  Describes IsInImage other = IsInImage other
 
--- The words may be the cache's or the executable's.
-mod _ (declarations : Declarations) (word : (address : ℕ) → Option ℕ) (table : ℕ) where
-  abbrev pub Has : (slot n : ℕ) → Type 0
-  Has slot n = word (slot_at table slot) ≡ some n
+  mod _ (environment : Environment) where
+    abbrev pub ForTerm : TermIndex → (Concrete → Type 0) → Type 0
+    ForTerm term Claim = (value : Concrete) → lookup environment term ≡ some value → Claim value
 
-  pub record HasMembers (info : ℕ) (definition : TypeDefinition) (shape : Shape) : Type 0 where
-    pub offsets : (variant index : ℕ) (field : Field)
-        → bind (get_elem? shape.variants variant) (λ fields. get_elem? fields index) ≡ some field
-        → Has (layout_slots + first_field definition.variants variant + index) field.offset
-    pub if_explicit :
-        has_flag info explicit_flag ≡ true
-        → HasDiscriminants definition.repr shape (has_flag info signed_flag)
+    abbrev pub ForTerms : List TermIndex → (List Concrete → Type 0) → Type 0
+    ForTerms terms Claim =
+        (values : List Concrete) → traverse (lookup environment) terms ≡ some values → Claim values
 
-  pub record HasTag (info : ℕ) (shape : Shape) : Type 0 where
-    pub size : (digit_of info 8 8 ≡ shape.tag.size) × IsWidth shape.tag.size
-    pub offset : (n : ℕ) × Has niche_offset_at n × (0 < shape.tag.size → n ≡ shape.tag.start)
-    pub unless_enum :
-        has_flag info enum_flag ≡ false
-        → (shape.tag.size ≡ 0)
-          × ((variant : ℕ) → variant_of_tag shape 0 ≡ some variant → variant ≡ 0)
-    pub if_enum :
-        has_flag info enum_flag ≡ true
-        → has_flag info explicit_flag ≡ false
-        → (first : ℕ) × (packed : ℕ) × Has (layout_slots + digit_of info 48 16) first
-          × Has (layout_slots + digit_of info 48 16 + 1) packed
-          × AreTagWords shape.tag.size first packed shape
+    abbrev pub Answers : (n : ℕ) → Request → Type 0
+    Answers n (term_request term) = ForTerm term (Represents view n)
+    Answers n (offset_request term path) =
+        ForTerm term
+          λ ty. (last : ℕ × Concrete) → along declarations path ty ≡ some last → n ≡ last.0
+    Answers n (field_request term path) = ForTerm term λ ty.
+        ((last : ℕ × Concrete) → along declarations path ty ≡ some last → IsLaidOut n last.1)
+        × (layout_of declarations ty ≡ none → view.word (slot_at n info_at) ≡ some 0)
+    Answers n (callee_request id terms) =
+        ForTerms terms
+          λ values. view.table_at n ≡ some (descriptor (record { id = id; generic_args = values }))
+    Answers n (method_request term index more) =
+        ForTerm term λ witness. ForTerms more (IsMethod n witness index)
+    Answers n (vtable_request term) = ForTerm term (IsDyn n)
+    Answers n (constant_request term index) = ForTerm term λ witness. IsConstant n witness index
 
-  -- Only the runtime reads this.
-  pub record HasNiche (info : ℕ) (gap : Niche) : Type 0 where
-    pub offset : ℕ
-    pub start : ℕ
-    pub words :
-        Has niche_offset_at offset × Has niche_start_at start × Has niche_count_at gap.numbers.size
-    pub if_any :
-        0 < gap.numbers.size
-        → (offset ≡ gap.bytes.start)
-          × (digit_of info 16 8 ≡ gap.bytes.size)
-          × (start ≡ gap.numbers.start % 256 ^ gap.bytes.size)
+    -- The table of code that is running.
+    pub record Serves (address : ℕ) (table : Table) (needs : Needs) : Type 0 where
+      pub has_values : (term : TermIndex)
+          → needs.first_checked ≤ term
+          → term < length environment
+          → is_some (lookup environment term) ≡ true
+      pub required : has_layouts declarations environment needs.required ≡ true
+      pub laid_out : (term : TermIndex)
+          → IsIn term needs.required
+          → ForTerm term λ ty. (own : ℕ) × IsLaidOut own ty
+      pub asked : (home : Home) (request : Request)
+          → IsIn (home, request) needs.asked
+          → (n : ℕ) × (view.word (address_of table address home) ≡ some n) × Answers n request
 
-  abbrev pub definition_of : Concrete → Option TypeDefinition
-  definition_of (instance_of id _) = declarations.types id
-  definition_of _ = none
-
-  pub record HasLayout (ty : Concrete) : Type 0 where
-    pub layout : Layout
-    pub info : ℕ
-    pub has_layout : layout_of declarations ty ≡ some layout
-    pub words : Has size_at layout.size × Has info_at info
-    pub is_small : layout.size ≤ max_type_size x86_64 × layout.align ≤ max_type_size x86_64
-    pub align : 2 ^ digit_of info 0 8 ≡ layout.align
-    pub flags :
-        (has_flag info scalar_flag ≡ is_scalar_type ty)
-        × (has_flag info uninhabited_flag ≡ not layout.inhabited)
-    pub explicit_is_named :
-        has_flag info explicit_flag ≡ true
-        → has_flag info enum_flag && is_some (definition_of ty) ≡ true
-    pub depth : Settles (λ limit. layout_within declarations limit ty) (digit_of info 32 16) layout
-    pub has_niche : HasNiche info layout.niche
-    pub tag : (shape : Shape) → shape_of declarations ty ≡ some shape → HasTag info shape
-    pub members : (definition : TypeDefinition) (shape : Shape)
-        → definition_of ty ≡ some definition
-        → shape_of declarations ty ≡ some shape
-        → HasMembers info definition shape
+  abbrev pub IsStarted : (address : ℕ) → Table → Type 0
+  IsStarted address table =
+      (needs : Needs) (environment : Environment)
+      → needs_of executable table ≡ some needs
+      → environment_of executable table ≡ some environment
+      → Serves environment address table needs

@@ -1,144 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the first slot of a variable is found, one list at a time.
+-- How a builder's invariant passes from one call to the next, and what it gives at the end.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.body.specs.Internal.Slots use Adds, or_in, slot_in
-from Rattle.body.specs.Storage use slot_of
-from Rattle.body.specs.Writer.Keeping use has_room
-from Rattle.body.types use handle-Variable as Variable, slots-Slots as Slots
-from RattleLanguage.Options use any, is_some
-from native.Bool use eqb
-from native.List use get_or, get_or-set-ne, get_or-set_same, length, set
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, map as option_map, none as None, some as Some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.body.specs.Internal.Building use
+    Building, HasItsArms, HasPoints, IsBuilding, IsEmpty, has_body, points_of, span, starts_of
+from Rattle.body.specs.Internal.Given use given, given_both
+from Rattle.body.specs.Internal.Placing use HasPlaces, Placing, placing
+from Rattle.body.specs.Lemmas.Bodies use body_stays
+from Rattle.body.specs.Lemmas.Built use built_from_parts
+from Rattle.body.specs.Lemmas.Growing use
+    flagged_pass, flags_pass, no_places, places_pass, roots_pass
+from Rattle.body.specs.Lemmas.Nesting use contents
+from Rattle.body.specs.Lemmas.Points use
+    ends_are_bodies, no_points, point_is_added, statement_is_begun
+from Rattle.body.specs.Storage use Stored, is_built, stored
+from Rattle.body.types use
+    builder-Builder as Builder, builder-Open as Open, function-Node as Node,
+    function-Tables as Tables, handle-Arm as Arm, handle-Extent as Extent,
+    statement-Statement as Statement
+from RattleLemmas.Proofs.Lists.Appending use length-push
+from RattleLemmas.Proofs.Tests use eq_of_eqb, eqb_of_eq
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Tests use IsTrue, ◌==◌
+from RattleLists.Ends use is_empty
+from native.List use length, length as vec_len, length-map
+from std.Bool use false, true
+from std.List use List, List as Vec, [], append-nil, ◌++◌, ◌∷◌
+from std.Option use Option, get_or, none as None
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev has : Variable → List Variable → Bool
-has x = any λ (y : Variable). eqb x.field-0 y.field-0
+mod _ {places : Placing} {points : Stored} {spare : List Tables} {opened : List Open}
+    {starts : List ℕ} {body_end : Option ℕ}
+    (old : Building places points spare opened starts body_end) where
+  pub with_places : {later : Placing}
+      → (HasPlaces places → HasPlaces later)
+      → Building later points spare opened starts body_end
+  with_places step = given old λ it. record {
+    has_places = step it.has_places;
+    has_points = it.has_points;
+    spare_is_empty = it.spare_is_empty;
+  }
 
-by_test : {A : Type 0} (test : Bool) → (test ≡ true → A) → (test ≡ false → A) → A
-by_test true passes _ = passes refl
-by_test false _ fails = fails refl
+  pub with_points : {later : Stored} {opened' : List Open} {starts' : List ℕ} {body_end' : Option ℕ}
+      → (HasPoints points opened starts body_end → HasPoints later opened' starts' body_end')
+      → Building places later spare opened' starts' body_end'
+  with_points step = given old λ it. record {
+    has_places = it.has_places;
+    has_points = step it.has_points;
+    spare_is_empty = it.spare_is_empty;
+  }
 
-itself : (found : Option ℕ) → found ≡ cond (is_some found) found None
-itself None = refl
-itself (Some _) = refl
+pub empty_is_building : (tables : Tables) (spare : List Tables) (arm_starts : List (ℕ × Extent))
+    → IsEmpty tables
+    → All IsEmpty spare
+    → IsBuilding tables spare [] arm_starts None
+empty_is_building tables _ arm_starts empty all_empty = record {
+  has_places = rw (empty.declarations, empty.places, empty.roots, empty.flagged) no_places;
+  has_points = no_points (points_of (stored tables)) (starts_of arm_starts) empty.nodes empty.sites;
+  spare_is_empty = all_empty;
+}
 
-pub none_is_added :
-    (first : List (Option ℕ)) (x : ℕ) → get_or (first ++ [ None ]) x None ≡ get_or first x None
-none_is_added [] zero = refl
-none_is_added [] (suc _) = refl
-none_is_added (_ ∷ _) zero = refl
-none_is_added (_ ∷ rest) (suc x) = none_is_added rest x
+-- `begin`: a statement's place was written, and it is pushed on the open ones.
+pub building_is_begun : (old new : Builder) (node : Node) (inner : Open)
+    → IsBuilding old.tables old.spare old.open old.arm_starts old.body_end
+    → IsBuilding new.tables new.spare new.open new.arm_starts new.body_end
+    → new.tables.nodes ≡ old.tables.nodes ++ [ node ]
+    → node ≡ record {
+      statement = Statement.Unreachable;
+      end = record { field-0 = length new.tables.sites };
+    }
+    → length new.tables.sites ≡ length old.tables.sites + 1
+    → new.tables.arms ≡ old.tables.arms
+    → inner.point ≡ length old.tables.nodes
+    → inner.outer_arms ≡ length old.arm_starts
+    → IsBuilding new.tables new.spare (old.open ++ [ inner ]) old.arm_starts old.body_end
+building_is_begun old new node inner before after nodes is sites arms point outer_arms =
+    let count : length new.tables.nodes ≡ inner.point + 1 = rw (nodes, point) (length-push _ _) in
+    let arm_count : inner.outer_arms ≡ length (starts_of old.arm_starts) =
+      rw length-map outer_arms in
+    record {
+      has_places = after.has_places;
+      has_points =
+          let (has, around, own) =
+            point_is_added _ _ _ _ (points_of (stored new.tables)) node nodes sites arms (rw is)
+              (rw is) (rw is tt) before.has_points in
+          statement_is_begun _ _ _ _ _ arm_count count (rw point around) (rw point own) has;
+      spare_is_empty = after.spare_is_empty;
+    }
 
-mod _ (first : List (Option ℕ)) (added : Variable) (slot : ℕ) where
-  pub slot_is_set :
-      added.field-0 < length first
-      → is_some (get_or first added.field-0 None) ≡ false
-      → (x : Variable)
-      → get_or (set first added.field-0 (Some slot)) x.field-0 None
-        ≡ or_in (get_or first x.field-0 None) [ added ] slot x
-  slot_is_set inside unset x =
-      by_test (eqb x.field-0 added.field-0)
-        (λ is.
-          let same : x.field-0 ≡ added.field-0 = grind_qf in
-          rw (is, same, unset) (get_or-set_same first added.field-0 (Some slot) None inside))
-        λ is.
-          let other : added.field-0 ≢ x.field-0 = grind_qf in
-          rw (is, get_or-set-ne first added.field-0 x.field-0 (Some slot) None other) (itself _)
+pub building_is_built : (it : Stored) (starts : List ℕ) (body_end : Option ℕ)
+    → HasPlaces (placing it)
+    → HasPoints (points_of it) [] starts body_end
+    → IsTrue (is_built it (record { field-0 = span 0 (get_or body_end (length it.nodes)) }))
+building_is_built it _ body_end places points =
+    let stays = λ (extent : Extent).
+      body_stays (λ _. 0) (points_of it) it extent points.arms_inside ([], append-nil it.arms) omega
+        λ _ _ _. refl in
+    let end = get_or body_end (length it.nodes) in
+    let (whole, rest) = ends_are_bodies (points_of it) body_end points.bodies in
+    built_from_parts it (record { field-0 = span 0 end })
+      (record {
+        places = places_pass it places;
+        roots = roots_pass it places;
+        root_count = eqb_of_eq _ _ places.root_count;
+        flags = flags_pass it places;
+        flagged = flagged_pass it places;
+        site_count = eqb_of_eq _ _ points.site_count;
+        starts = refl;
+        whole = stays (span 0 end) whole;
+        rest = stays (span end (length it.nodes)) rest;
+      })
 
-  pub slot_stays :
-      is_some (get_or first added.field-0 None) ≡ true
-      → (x : Variable)
-      → get_or first x.field-0 None ≡ or_in (get_or first x.field-0 None) [ added ] slot x
-  slot_stays is_set x =
-      by_test (eqb x.field-0 added.field-0)
-        (λ is. let same : x.field-0 ≡ added.field-0 = grind_qf in rw (same, is_set))
-        λ is. rw is (itself _)
+pub plain_contains_nothing : (it : Stored) (statement : Statement)
+    → has_body statement ≡ false
+    → (contents it.arms statement ≡ []) × HasItsArms it statement
+plain_contains_nothing _ (Statement.Scope _ _) never = absurd cc
+plain_contains_nothing _ (Statement.Branch _ _ _) never = absurd cc
+plain_contains_nothing _ (Statement.Switch _ _ _) never = absurd cc
+plain_contains_nothing _ (Statement.Block _) never = absurd cc
+plain_contains_nothing _ (Statement.Loop _) never = absurd cc
+plain_contains_nothing _ (Statement.Await _ _) never = absurd cc
+plain_contains_nothing _ _ _ = (refl, tt)
 
-has_more : (x : Variable) (front back : List Variable)
-    → has x (front ++ back) ≡ (has x front || has x back)
-has_more _ [] _ = refl
-has_more x (first ∷ rest) back =
-    by_test (eqb x.field-0 first.field-0) (λ is. rw is) λ is. rw (is, has_more x rest back)
-
-last_slot : (slots : List (List Variable)) (last : List Variable) (x : Variable)
-    → slot_of (slots ++ [ last ]) x ≡ or_in (slot_of slots x) last (length slots) x
-last_slot [] last x = by_test (has x last) (λ is. rw is) λ is. rw is
-last_slot (first ∷ rest) last x =
-    by_test (has x first) (λ is. rw is)
-      λ is. rw (is, last_slot rest last x) (later (slot_of rest x) (has x last))
-  where
-    later : (found : Option ℕ) (is_last : Bool)
-        → let next = option_map λ (slot : ℕ). slot + 1 in
-          next (cond (is_some found) found (cond is_last (Some (length rest)) None))
-          ≡ cond (is_some (next found)) (next found) (cond is_last (Some (suc (length rest))) None)
-    later (Some _) _ = refl
-    later None true = ap Some omega
-    later None false = refl
-
-abbrev pub FindsIn : Slots → List (List Variable) → Type 0
-FindsIn it slots = (x : Variable) → slot_in it x ≡ slot_of slots x
-
-pub finds_more : (old new : Slots) (slots : List (List Variable)) (last : List Variable) (slot : ℕ)
-    → slot ≡ length slots
-    → FindsIn old slots
-    → Adds old new last slot
-    → FindsIn new (slots ++ [ last ])
-finds_more old new slots last slot is_next finds adds x =
-    rw (adds x, finds x, is_next, last_slot slots last x)
-
-further : (found : Option ℕ) → is_some (option_map (λ (slot : ℕ). slot + 1) found) ≡ is_some found
-further None = refl
-further (Some _) = refl
-
-pub slot_is_room : (fields : List Variable) (shared : List (List Variable)) (x : Variable)
-    → is_some (slot_of (map (λ y. [ y ]) fields ++ shared) x) ≡ has_room fields shared x
-slot_is_room [] _ _ = refl
-slot_is_room (first ∷ rest) shared x =
-    by_test (eqb x.field-0 first.field-0) (λ is. rw is)
-      λ is. rw is (further _ ∙ slot_is_room rest shared x)
-
-abbrev pub ShowsRoom : Slots → List Variable → List (List Variable) → Type 0
-ShowsRoom it fields shared = (x : Variable) → is_some (slot_in it x) ≡ has_room fields shared x
-
-pub shows_more :
-    (old new : Slots) (fields : List Variable) (shared : List (List Variable)) (added : Variable)
-    (slot : ℕ)
-    → ShowsRoom old fields shared
-    → Adds old new [ added ] slot
-    → ShowsRoom new (fields ++ [ added ]) shared
-shows_more old new fields shared added slot shows adds x =
-    rw (adds x, has_more x fields [ added ])
-      (by_parts (slot_in old x) (has x fields) (has x [ added ]) _ (shows x))
-  where
-    by_parts : (earlier : Option ℕ) (is_field is_added is_shared : Bool)
-        → is_some earlier ≡ (is_field || is_shared)
-        → is_some (cond (is_some earlier) earlier (cond is_added (Some slot) None))
-          ≡ ((is_field || is_added) || is_shared)
-    by_parts (Some _) true _ _ _ = refl
-    by_parts (Some _) false true _ _ = refl
-    by_parts (Some _) false false _ same = same
-    by_parts None true true _ _ = refl
-    by_parts None true false _ same = same
-    by_parts None false true _ _ = refl
-    by_parts None false false _ same = same
-
-pub has_either_way : (x : Variable) (all : List Variable)
-    → has x all ≡ any (λ (y : Variable). eqb y.field-0 x.field-0) all
-has_either_way _ [] = refl
-has_either_way x (first ∷ rest) =
-    let swapped : eqb x.field-0 first.field-0 ≡ eqb first.field-0 x.field-0 = grind_qf in
-    rw (has_either_way x rest, swapped)
-
-pub slot_is_listed : {A : Type 0} (members : A → List Variable) (slots : List A) (x : Variable)
-    → is_some (slot_of (map members slots) x)
-      ≡ any (λ slot. any (λ (y : Variable). eqb y.field-0 x.field-0) (members slot)) slots
-slot_is_listed _ [] _ = refl
-slot_is_listed members (first ∷ rest) x =
-    by_test (has x (members first)) (λ is. rw (← has_either_way x (members first), is))
-      λ is. rw (← has_either_way x (members first), is) (further _ ∙ slot_is_listed members rest x)
+pub none_is_open : (opened : List Open) → (length opened == 0) ≡ true → opened ≡ []
+none_is_open opened test = is_empty opened (eq_of_eqb _ _ test)

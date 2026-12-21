@@ -1,34 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Likewise, with the blank for the whole field `s : Q`. Guards against a refusal.
+-- The match on `e1 p` states an index equation, so `n`, which the index names, is a parameter of the hypothesis that the call supplies. The call has
+-- a bare blank for the whole argument `wn n`, and later text decides it as `wn (suc (suc k))`. `n` has no default: it is not the clause's `suc k`.
+-- antt refuses it (NotStructural).
+data ZZ0 : Type 0 where
+  zz0c : ZZ0
+  zz1c : ZZ0
+
+zzdd : ZZ0 → ZZ0
+zzdd x = x
+
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+abbrev pz : ℕ → ℕ
+pz zero = zero
+pz (suc n) = zero
 
-dd : ℕ → ℕ
-dd n = n
+data T5 : ℕ → Type 0 where
+  e0 : {b : ℕ} → T5 b
+  e1 : {b : ℕ} → T5 b → T5 b
 
-abbrev idn : ℕ → ℕ
-idn n = n
+data Wn : Type 0 where
+  wn : ℕ → Wn
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+abbrev fld : Wn → ℕ
+fld (wn n) = n
 
-abbrev idw : {A : Type 0} → ℕ → A → A
-idw zero x = x
-idw (suc n) x = x
+data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
+  zzjr : ZZJ a a
 
-data Q : Type 0 where
-  pc : ℕ → Q
+abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
+zzsame b x r p = r
 
-data P2 : Type 0 where
-  mk2 : Q → ℕ → P2
-
-abbrev f : P2 → ℕ → ℕ
-f (mk2 s zero) w = w
-f (mk2 s (suc k)) w = let z0 : ℕ = unfold dd in zero in let m : Q = _ in f (mk2 m k) (let e : Eq Q m (pc zero) = rfl in w)
+abbrev f : (w : Wn) → T5 (pz (fld w)) → ℕ
+f (wn n) e0 = zero
+f (wn zero) (e1 p) = zero
+f (wn (suc k)) (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzb : Wn = _ in zzsame zzb (wn (suc (suc k))) (suc (f zzb p)) zzjr

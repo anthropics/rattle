@@ -1,1086 +1,1100 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What the proofs about rows compute with.
-unfoldable pub tables : Unit {0}
-unfolding
-  X86.Base.Address.overlap
-  X86.Base.Address.Loc-place
-  X86.Base.Address.Loc-change
-  X86.Base.Address.Bytes-loc
-  X86.Base.Address.oldBytes
-  X86.Base.Address.newBytes
-  X86.Base.Address.byteAfter
-  X86.Base.Address.Contents-holds
-  X86.Base.Address.Contents-write
-  X86.Base.Address.Contents-read
-  X86.Base.Address.Size32Up-wrap
-  X86.Base.Bits.ofBool
-  X86.Base.Bits.allOnes
-  X86.Base.Bits.bit
-  X86.Base.Bits.msb
-  X86.Base.Bits.toInt
-  X86.Base.Bits.ofInt
-  X86.Base.Bits.ult
-  X86.Base.Bits.ule
-  X86.Base.Bits.slt
-  X86.Base.Bits.sle
-  X86.Base.Bits.sshiftRight
-  X86.Base.Bits.zext
-  X86.Base.Bits.sext
-  X86.Base.Bits.slice
-  X86.Base.Bits.field
-  X86.Base.Bits.splice
-  X86.Base.Bits.setBit
-  X86.Base.Bits.ofFlags
-  X86.Base.Bits.lane
-  X86.Base.Bits.ofList
-  X86.Base.Bits.ofLanes
-  X86.Base.Bits.toBytes
-  X86.Base.Bits.ofBytes
-  X86.Base.Bits.subsetOf
-  X86.Base.Bits.onePositions
-  X86.Base.Bits.pdep
-  X86.Base.Bits.pext
-  X86.Base.Size.bytes
-  X86.Base.Size.Size32Up-embed
-  X86.Base.Table.ofFn
-  X86.Base.Table.const
-  X86.Base.Table.get
-  X86.Base.Table.set
-  X86.Base.Table.map
-  X86.Base.Table.cover
-  X86.Config.Config.Vendor-signature
-  X86.Config.Config.Vendor-signatureEnd
-  X86.Config.Config.CpuModel-reports
-  X86.Config.Config.CpuModel-has
-  X86.Config.Config.CpuModel-asReported
-  X86.Config.Config.CpuModel-vendorLeaf
-  X86.Config.Config.CpuModel-modelLeaf
-  X86.Config.Config.CpuModel-topologyLeaf
-  X86.Config.Config.CpuModel-addressLeaf
-  X86.Config.Config.CpuModel-lastLeaf
-  X86.Config.Config.CpuModel-avx10Version
-  X86.Config.Config.CpuModel-hasLaterAvx10
-  X86.Config.Config.CpuModel-apicId
-  X86.Config.Config.CpuModel-physBits
-  X86.Config.Config.CpuModel-plainBits
-  X86.Config.Config.CpuModel-encryptionBit
-  X86.Config.Config.CpuModel-linearBits
-  X86.Config.Config.CpuModel-signExtend
-  X86.Config.Config.CpuModel-canonical
-  X86.Config.Config.isRam
-  X86.Config.Feature.CpuidResult-get
-  X86.Config.Feature.sse3
-  X86.Config.Feature.pclmulqdq
-  X86.Config.Feature.monitor
-  X86.Config.Feature.vmx
-  X86.Config.Feature.smx
-  X86.Config.Feature.speedStep
-  X86.Config.Feature.ssse3
-  X86.Config.Feature.fma
-  X86.Config.Feature.cmpxchg16b
-  X86.Config.Feature.xtpr
-  X86.Config.Feature.pcid
-  X86.Config.Feature.sse41
-  X86.Config.Feature.sse42
-  X86.Config.Feature.x2apic
-  X86.Config.Feature.movbe
-  X86.Config.Feature.popcnt
-  X86.Config.Feature.tscDeadline
-  X86.Config.Feature.aes
-  X86.Config.Feature.xsave
-  X86.Config.Feature.osxsave
-  X86.Config.Feature.avx
-  X86.Config.Feature.f16c
-  X86.Config.Feature.rdrand
-  X86.Config.Feature.hypervisor
-  X86.Config.Feature.fpu
-  X86.Config.Feature.debugExtensions
-  X86.Config.Feature.pse
-  X86.Config.Feature.tsc
-  X86.Config.Feature.msr
-  X86.Config.Feature.pae
-  X86.Config.Feature.cmpxchg8b
-  X86.Config.Feature.apic
-  X86.Config.Feature.sep
-  X86.Config.Feature.globalPages
-  X86.Config.Feature.cmov
-  X86.Config.Feature.pat
-  X86.Config.Feature.pse36
-  X86.Config.Feature.clflush
-  X86.Config.Feature.mmx
-  X86.Config.Feature.fxsave
-  X86.Config.Feature.sse
-  X86.Config.Feature.sse2
-  X86.Config.Feature.thermalMonitor
-  X86.Config.Feature.maskedWake
-  X86.Config.Feature.monitorlessWait
-  X86.Config.Feature.turbo
-  X86.Config.Feature.fsgsbase
-  X86.Config.Feature.tscAdjust
-  X86.Config.Feature.sgxPresent
-  X86.Config.Feature.bmi1
-  X86.Config.Feature.hle
-  X86.Config.Feature.avx2
-  X86.Config.Feature.x87DataOnException
-  X86.Config.Feature.smep
-  X86.Config.Feature.bmi2
-  X86.Config.Feature.invpcid
-  X86.Config.Feature.rtm
-  X86.Config.Feature.x87NoSelectors
-  X86.Config.Feature.avx512f
-  X86.Config.Feature.avx512dq
-  X86.Config.Feature.rdseed
-  X86.Config.Feature.adx
-  X86.Config.Feature.smap
-  X86.Config.Feature.avx512ifma
-  X86.Config.Feature.clflushopt
-  X86.Config.Feature.clwb
-  X86.Config.Feature.avx512pf
-  X86.Config.Feature.avx512er
-  X86.Config.Feature.avx512cd
-  X86.Config.Feature.sha
-  X86.Config.Feature.avx512bw
-  X86.Config.Feature.avx512vl
-  X86.Config.Feature.avx512vbmi
-  X86.Config.Feature.umip
-  X86.Config.Feature.pku
-  X86.Config.Feature.ospke
-  X86.Config.Feature.waitpkg
-  X86.Config.Feature.avx512vbmi2
-  X86.Config.Feature.cetSs
-  X86.Config.Feature.gfni
-  X86.Config.Feature.vaes
-  X86.Config.Feature.vpclmulqdq
-  X86.Config.Feature.avx512vnni
-  X86.Config.Feature.avx512bitalg
-  X86.Config.Feature.avx512vpopcntdq
-  X86.Config.Feature.la57
-  X86.Config.Feature.rdpid
-  X86.Config.Feature.keyLocker
-  X86.Config.Feature.busLockDetect
-  X86.Config.Feature.cldemote
-  X86.Config.Feature.movdiri
-  X86.Config.Feature.movdir64b
-  X86.Config.Feature.enqcmd
-  X86.Config.Feature.pks
-  X86.Config.Feature.avx512x4vnniw
-  X86.Config.Feature.avx512x4fmaps
-  X86.Config.Feature.uintr
-  X86.Config.Feature.avx512vp2intersect
-  X86.Config.Feature.rtmAlwaysAborts
-  X86.Config.Feature.serialize
-  X86.Config.Feature.hybrid
-  X86.Config.Feature.tsxLdtrk
-  X86.Config.Feature.pconfig
-  X86.Config.Feature.cetIbt
-  X86.Config.Feature.amxBf16
-  X86.Config.Feature.avx512fp16
-  X86.Config.Feature.amxTile
-  X86.Config.Feature.amxInt8
-  X86.Config.Feature.ibrs
-  X86.Config.Feature.stibp
-  X86.Config.Feature.ssbd
-  X86.Config.Feature.sha512
-  X86.Config.Feature.sm3
-  X86.Config.Feature.sm4
-  X86.Config.Feature.raoInt
-  X86.Config.Feature.avxVnni
-  X86.Config.Feature.avx512bf16
-  X86.Config.Feature.lass
-  X86.Config.Feature.cmpccxadd
-  X86.Config.Feature.fred
-  X86.Config.Feature.lkgs
-  X86.Config.Feature.wrmsrns
-  X86.Config.Feature.nmiSource
-  X86.Config.Feature.amxFp16
-  X86.Config.Feature.hreset
-  X86.Config.Feature.avxIfma
-  X86.Config.Feature.lam
-  X86.Config.Feature.msrlist
-  X86.Config.Feature.movrs
-  X86.Config.Feature.pbndkb
-  X86.Config.Feature.msrImm
-  X86.Config.Feature.avxVnniInt8
-  X86.Config.Feature.avxNeConvert
-  X86.Config.Feature.amxComplex
-  X86.Config.Feature.avxVnniInt16
-  X86.Config.Feature.userMsr
-  X86.Config.Feature.uiretUif
-  X86.Config.Feature.avx10
-  X86.Config.Feature.apx
-  X86.Config.Feature.mwait
-  X86.Config.Feature.psfd
-  X86.Config.Feature.ipredCtrl
-  X86.Config.Feature.rrsbaCtrl
-  X86.Config.Feature.ddpdU
-  X86.Config.Feature.bhiCtrl
-  X86.Config.Feature.xsaveopt
-  X86.Config.Feature.xsavec
-  X86.Config.Feature.xgetbvInUse
-  X86.Config.Feature.xsaves
-  X86.Config.Feature.xfd
-  X86.Config.Feature.sgx
-  X86.Config.Feature.ptwrite
-  X86.Config.Feature.aesKeyLocker
-  X86.Config.Feature.amxFp8
-  X86.Config.Feature.amxAvx512
-  X86.Config.Feature.amxMovrs
-  X86.Config.Feature.avx10v2
-  X86.Config.Feature.avx10Aux
-  X86.Config.Feature.apxNciNddNf
-  X86.Config.Feature.lahf
-  X86.Config.Feature.svm
-  X86.Config.Feature.altMovCr8
-  X86.Config.Feature.lzcnt
-  X86.Config.Feature.sse4a
-  X86.Config.Feature.misalignedSse
-  X86.Config.Feature.xop
-  X86.Config.Feature.skinit
-  X86.Config.Feature.lwp
-  X86.Config.Feature.fma4
-  X86.Config.Feature.tce
-  X86.Config.Feature.tbm
-  X86.Config.Feature.perfctrCore
-  X86.Config.Feature.northbridgeCounters
-  X86.Config.Feature.breakpointMasks
-  X86.Config.Feature.cacheCounters
-  X86.Config.Feature.monitorx
-  X86.Config.Feature.wideBreakpointMasks
-  X86.Config.Feature.syscall
-  X86.Config.Feature.nx
-  X86.Config.Feature.mmxExt
-  X86.Config.Feature.fastFxsave
-  X86.Config.Feature.page1gb
-  X86.Config.Feature.rdtscp
-  X86.Config.Feature.longMode
-  X86.Config.Feature.amd3dNow
-  X86.Config.Feature.clzero
-  X86.Config.Feature.retiredCounter
-  X86.Config.Feature.x87PointersZeroed
-  X86.Config.Feature.invlpgb
-  X86.Config.Feature.rdpru
-  X86.Config.Feature.mcommit
-  X86.Config.Feature.wbnoinvd
-  X86.Config.Feature.amdIbpb
-  X86.Config.Feature.interruptibleWbinvd
-  X86.Config.Feature.amdIbrs
-  X86.Config.Feature.amdStibp
-  X86.Config.Feature.noLongModeLimits
-  X86.Config.Feature.invlpgbNested
-  X86.Config.Feature.amdSsbd
-  X86.Config.Feature.amdPsfd
-  X86.Config.Feature.pml
-  X86.Config.Feature.enhancedTlbi
-  X86.Config.Feature.x2avicExtended
-  X86.Config.Feature.nestedPaging
-  X86.Config.Feature.lbrVirt
-  X86.Config.Feature.svmLock
-  X86.Config.Feature.nrips
-  X86.Config.Feature.tscRatio
-  X86.Config.Feature.vmcbClean
-  X86.Config.Feature.flushByAsid
-  X86.Config.Feature.decodeAssists
-  X86.Config.Feature.pmcVirt
-  X86.Config.Feature.pauseFilter
-  X86.Config.Feature.pauseThreshold
-  X86.Config.Feature.avic
-  X86.Config.Feature.vmsaveVirt
-  X86.Config.Feature.vgif
-  X86.Config.Feature.gmet
-  X86.Config.Feature.x2avic
-  X86.Config.Feature.sssCheck
-  X86.Config.Feature.specCtrlVirt
-  X86.Config.Feature.rogpt
-  X86.Config.Feature.tlbiControl
-  X86.Config.Feature.vnmi
-  X86.Config.Feature.ibsVirt
-  X86.Config.Feature.avicExtendedLvt
-  X86.Config.Feature.vmcbAddressCheck
-  X86.Config.Feature.busLockThreshold
-  X86.Config.Feature.idleHltIntercept
-  X86.Config.Feature.sev
-  X86.Config.Feature.sevEs
-  X86.Config.Feature.snp
-  X86.Config.Feature.rmpquery
-  X86.Config.Feature.transparentEncryption
-  X86.Config.Feature.rmpread
-  X86.Config.Feature.nullSelectorClearsBase
-  X86.Config.Feature.upperAddressIgnore
-  X86.Config.Feature.automaticIbrs
-  X86.Config.Feature.cpuidFaulting
-  X86.Config.Feature.avx512Bmm
-  X86.Config.Feature.eraps
-  X86.Config.Feature.sbpb
-  X86.Config.Feature.lbrStack
-  X86.Config.Feature.CpuidResult-without
-  X86.Config.Profile.Policy-admits
-  X86.Config.Profile.Policy-pick
-  X86.Config.Profile.strict
-  X86.Config.Profile.all
-  X86.Config.Profile.withExactTraps
-  X86.Config.Profile.withCurrentCode
-  X86.Config.Profile.withOrderedShootdowns
-  X86.Config.Profile.withOrderedStartup
-  X86.Config.Quirk.vendor
-  X86.Config.Quirk.CpuModel-hasQuirk
-  X86.Config.Quirk.CpuModel-hidesFma4
-  X86.Config.Vmx.VmxSupport-absent
-  X86.Decode.DecodeM.broadcastBytes
-  X86.Decode.DecodeM.operandBytes
-  X86.Decode.Decoder.lines
-  X86.Decode.Decoder.linesByByte
-  X86.Decode.Decoder.candidates
-  X86.Decode.Decoder.zeroingChoice
-  X86.Decode.Decoder.onRegister
-  X86.Decode.Decoder.Head-isLongScalar
-  X86.Decode.Decoder.Head-setFields
-  X86.Decode.Decoder.Head-isUdWithOperand
-  X86.Decode.Encodable.decodeBytes
-  X86.Decode.Extent.among
-  X86.Decode.Field.asSource
-  X86.Decode.Field.condOf
-  X86.Decode.Field.modeIn
-  X86.Decode.GeneralField.halfOf
-  X86.Decode.Head.Dialect-is64Bit
-  X86.Decode.Head.Dialect-apx
-  X86.Decode.Head.MandatoryPrefix-ofBits
-  X86.Decode.Head.empty
-  X86.Decode.Head.opcodeKey
-  X86.Decode.Head.mandatory
-  X86.Decode.Head.withRex
-  X86.Decode.Head.withPrefix
-  X86.Decode.Head.allowsRex2
-  X86.Decode.Head.inverted
-  X86.Decode.Head.withPayload
-  X86.Decode.Head.vectorMaps
-  X86.Decode.Head.MandatoryPrefix-rep
-  X86.Decode.Head.asLegacy
-  X86.Decode.Head.maxLength
-  X86.Decode.Line.given
-  X86.Decode.Line.lenient
-  X86.Decode.Line.reserved
-  X86.Decode.Line.ops
-  X86.Decode.Line.op
-  X86.Decode.Line.map4
-  X86.Decode.Line.promoted
-  X86.Decode.Line.vectors
-  X86.Decode.Line.vector
-  X86.Decode.Line.variant
-  X86.Decode.Line.sse
-  X86.Decode.Line.mmx
-  X86.Decode.Line.mmxOfSse
-  X86.Decode.Line.vex128
-  X86.Decode.Line.vex256
-  X86.Decode.Line.vex
-  X86.Decode.Line.vexInt
-  X86.Decode.Line.needing
-  X86.Decode.Line.vexOrApx
-  X86.Decode.Line.evexAt
-  X86.Decode.Line.evex128
-  X86.Decode.Line.evex512
-  X86.Decode.Line.evexScalar
-  X86.Decode.Line.withVl
-  X86.Decode.Line.evexWhen
-  X86.Decode.Line.evex
-  X86.Decode.Line.evex256Up
-  X86.Decode.Line.vexAvx
-  X86.Decode.Line.vexAvx128
-  X86.Decode.Line.evexBw
-  X86.Decode.Line.evex16
-  X86.Decode.Line.evex32
-  X86.Decode.Line.evex64
-  X86.Decode.Line.evexScalar16
-  X86.Decode.Line.evexScalar32
-  X86.Decode.Line.evexScalar64
-  X86.Decode.Line.bfloat16Op
-  X86.Decode.Line.sinceMmx
-  X86.Decode.Line.sinceSse1
-  X86.Decode.Line.sinceSse2
-  X86.Decode.Line.sinceSsse3
-  X86.Decode.Line.sinceSse41
-  X86.Decode.Map.Map0F.row0F0x
-  X86.Decode.Map.Map0F.row0F1x
-  X86.Decode.Map.Map0F.row0F2x
-  X86.Decode.Map.Map0F.row0F3x
-  X86.Decode.Map.Map0F.row0F4x
-  X86.Decode.Map.Map0F.row0F5x
-  X86.Decode.Map.Map0F.row0F6x
-  X86.Decode.Map.Map0F.row0F7x
-  X86.Decode.Map.Map0F.row0F8x
-  X86.Decode.Map.Map0F.row0F9x
-  X86.Decode.Map.Map0F.row0FAx
-  X86.Decode.Map.Map0F.row0FBx
-  X86.Decode.Map.Map0F.row0FCx
-  X86.Decode.Map.Map0F.row0FDx
-  X86.Decode.Map.Map0F.row0FEx
-  X86.Decode.Map.Map0F.row0FFx
-  X86.Decode.Map.Map0F.map0FLines
-  X86.Decode.Map.Map0F38.row0F380x
-  X86.Decode.Map.Map0F38.row0F381x
-  X86.Decode.Map.Map0F38.row0F382x
-  X86.Decode.Map.Map0F38.row0F383x
-  X86.Decode.Map.Map0F38.row0F384x
-  X86.Decode.Map.Map0F38.row0F385x
-  X86.Decode.Map.Map0F38.row0F386x
-  X86.Decode.Map.Map0F38.row0F387x
-  X86.Decode.Map.Map0F38.row0F388x
-  X86.Decode.Map.Map0F38.row0F389x
-  X86.Decode.Map.Map0F38.row0F38Ax
-  X86.Decode.Map.Map0F38.row0F38Bx
-  X86.Decode.Map.Map0F38.row0F38Cx
-  X86.Decode.Map.Map0F38.row0F38Dx
-  X86.Decode.Map.Map0F38.row0F38Ex
-  X86.Decode.Map.Map0F38.row0F38Fx
-  X86.Decode.Map.Map0F38.map0F38Lines
-  X86.Decode.Map.Map0F3A.row0F3A0x
-  X86.Decode.Map.Map0F3A.row0F3A1x
-  X86.Decode.Map.Map0F3A.row0F3A2x
-  X86.Decode.Map.Map0F3A.row0F3A3x
-  X86.Decode.Map.Map0F3A.row0F3A4x
-  X86.Decode.Map.Map0F3A.row0F3A5x
-  X86.Decode.Map.Map0F3A.row0F3A6x
-  X86.Decode.Map.Map0F3A.row0F3A7x
-  X86.Decode.Map.Map0F3A.row0F3ACx
-  X86.Decode.Map.Map0F3A.row0F3ADx
-  X86.Decode.Map.Map0F3A.row0F3AFx
-  X86.Decode.Map.Map0F3A.map0F3ALines
-  X86.Decode.Map.Map4.row040x
-  X86.Decode.Map.Map4.row041x
-  X86.Decode.Map.Map4.row042x
-  X86.Decode.Map.Map4.row043x
-  X86.Decode.Map.Map4.row044x
-  X86.Decode.Map.Map4.row046x
-  X86.Decode.Map.Map4.row048x
-  X86.Decode.Map.Map4.row04Ax
-  X86.Decode.Map.Map4.row04Cx
-  X86.Decode.Map.Map4.row04Dx
-  X86.Decode.Map.Map4.row04Fx
-  X86.Decode.Map.Map4.map4Lines
-  X86.Decode.Map.Map5.row051x
-  X86.Decode.Map.Map5.row052x
-  X86.Decode.Map.Map5.row055x
-  X86.Decode.Map.Map5.row056x
-  X86.Decode.Map.Map5.row057x
-  X86.Decode.Map.Map5.row05Fx
-  X86.Decode.Map.Map5.map5Lines
-  X86.Decode.Map.Map6.row061x
-  X86.Decode.Map.Map6.row062x
-  X86.Decode.Map.Map6.row064x
-  X86.Decode.Map.Map6.row065x
-  X86.Decode.Map.Map6.row068x
-  X86.Decode.Map.Map6.row069x
-  X86.Decode.Map.Map6.row06Ax
-  X86.Decode.Map.Map6.row06Bx
-  X86.Decode.Map.Map6.row06Dx
-  X86.Decode.Map.Map6.map6Lines
-  X86.Decode.Map.Map7.map7Lines
-  X86.Decode.Map.OneByte.row0x
-  X86.Decode.Map.OneByte.row1x
-  X86.Decode.Map.OneByte.row2x
-  X86.Decode.Map.OneByte.row3x
-  X86.Decode.Map.OneByte.row4x
-  X86.Decode.Map.OneByte.row5x
-  X86.Decode.Map.OneByte.row6x
-  X86.Decode.Map.OneByte.row7x
-  X86.Decode.Map.OneByte.row8x
-  X86.Decode.Map.OneByte.row9x
-  X86.Decode.Map.OneByte.rowAx
-  X86.Decode.Map.OneByte.rowBx
-  X86.Decode.Map.OneByte.rowCx
-  X86.Decode.Map.OneByte.rowDx
-  X86.Decode.Map.OneByte.rowEx
-  X86.Decode.Map.OneByte.rowFx
-  X86.Decode.Map.OneByte.oneByteLines
-  X86.Decode.Map.X87Escape.x87Op
-  X86.Decode.Map.X87Escape.rowD8
-  X86.Decode.Map.X87Escape.rowD9
-  X86.Decode.Map.X87Escape.rowDA
-  X86.Decode.Map.X87Escape.rowDB
-  X86.Decode.Map.X87Escape.rowDC
-  X86.Decode.Map.X87Escape.rowDD
-  X86.Decode.Map.X87Escape.rowDE
-  X86.Decode.Map.X87Escape.rowDF
-  X86.Decode.Map.X87Escape.x87EscapeLines
-  X86.Decode.Parser.run
-  X86.Decode.SimdField.FloatPredicate-ofByte
-  X86.Decode.SimdField.halfAt
-  X86.Decode.Unmodelled.xeonPhiFeatures
-  X86.Decode.Unmodelled.retiredFeatures
-  X86.Decode.Unmodelled.Head-amongOmitted
-  X86.Decode.Unmodelled.Head-amongFma4
-  X86.Decode.Unmodelled.Head-mayBeOmitted
-  X86.Encode.Address.signedBytes
-  X86.Encode.Address.modrmBytes
-  X86.Encode.Address.displaced
-  X86.Encode.Address.baseless
-  X86.Encode.Address.rm16
-  X86.Encode.Address.address16
-  X86.Encode.Address.withSib
-  X86.Encode.Address.address32
-  X86.Encode.Address.addressBytes
-  X86.Encode.Address.baseOf
-  X86.Encode.Address.indexOf
-  X86.Encode.Encoder.forms
-  X86.Encode.Encoder.leastBytes
-  X86.Encode.Encoder.Form-unusual
-  X86.Encode.Encoder.best
-  X86.Encode.Encoder.everyWidth
-  X86.Encode.Encoder.encodings
-  X86.Encode.Encoder.encode
-  X86.Encode.Field.gpr
-  X86.Encode.Field.highNumber
-  X86.Encode.Field.register
-  X86.Encode.Field.condCode
-  X86.Encode.Field.unlocked
-  X86.Encode.Field.sources
-  X86.Encode.Field.modeByte
-  X86.Encode.Form.prefixIn
-  X86.Encode.Form.setsW
-  X86.Encode.Form.regBits
-  X86.Encode.Form.rmBits
-  X86.Encode.Form.shortest
-  X86.Encode.Form.opcodeKey
-  X86.Encode.Form.reg
-  X86.Encode.Form.rm
-  X86.Encode.Form.vvvv
-  X86.Encode.Form.length
-  X86.Encode.Form.lengthBits
-  X86.Encode.Form.segOverride
-  X86.Encode.Form.mapOf
-  X86.Encode.Form.upper
-  X86.Encode.Form.head
-  X86.Encode.Form.writing
-  X86.Encode.Form.operandBytes
-  X86.Encode.Form.wAllows
-  X86.Encode.Form.shownLength
-  X86.Encode.Form.meets
-  X86.Encode.Form.isMmx
-  X86.Encode.Form.grants
-  X86.Encode.Form.segmentFits
-  X86.Encode.Form.broadcastFits
-  X86.Encode.Form.roundingFits
-  X86.Encode.Form.valid
-  X86.Encode.Form.bytes
-  X86.Encode.Form.withApx
-  X86.Encode.Form.promoted
-  X86.Encode.Form.vector
-  X86.Encode.Form.onlyIf
-  X86.Encode.GeneralField.wide
-  X86.Encode.GeneralField.sourceCode
-  X86.Encode.Map.Amx.tileOp
-  X86.Encode.Map.Amx.tileMove
-  X86.Encode.Map.Amx.rowOp
-  X86.Encode.Map.Amx.multiplyAdd
-  X86.Encode.Map.Amx.rowByReg
-  X86.Encode.Map.Amx.rowByImm
-  X86.Encode.Map.Amx.amxForms
-  X86.Encode.Map.Arithmetic.aluPlace
-  X86.Encode.Map.Arithmetic.carryPlace
-  X86.Encode.Map.Arithmetic.withRax
-  X86.Encode.Map.Arithmetic.toReg
-  X86.Encode.Map.Arithmetic.twoOperand
-  X86.Encode.Map.Arithmetic.promotedTwoOperand
-  X86.Encode.Map.Arithmetic.adxPrefix
-  X86.Encode.Map.Arithmetic.countReg
-  X86.Encode.Map.Arithmetic.testRax
-  X86.Encode.Map.Arithmetic.legacyArithmetic
-  X86.Encode.Map.Arithmetic.multiplyBy
-  X86.Encode.Map.Arithmetic.promotedArithmetic
-  X86.Encode.Map.Arithmetic.arithmeticForms
-  X86.Encode.Map.BitOps.count
-  X86.Encode.Map.BitOps.blsPlace
-  X86.Encode.Map.BitOps.bitOpsForms
-  X86.Encode.Map.Branch.loops
-  X86.Encode.Map.Branch.branchForms
-  X86.Encode.Map.CacheInstr.cacheForms
-  X86.Encode.Map.CetInstr.cetForms
-  X86.Encode.Map.Confidential.keyLockerOp
-  X86.Encode.Map.Confidential.confidentialForms
-  X86.Encode.Map.Crypto.blockwise
-  X86.Encode.Map.Crypto.galois
-  X86.Encode.Map.Crypto.cryptoForms
-  X86.Encode.Map.Exchange.exchangeWithRax
-  X86.Encode.Map.Exchange.raoPrefix
-  X86.Encode.Map.Exchange.exchangeForms
-  X86.Encode.Map.FarInstr.farForms
-  X86.Encode.Map.FlagInstr.flagForms
-  X86.Encode.Map.MmxMove.mmxMoveForms
-  X86.Encode.Map.Move.shortMov
-  X86.Encode.Map.Move.load
-  X86.Encode.Map.Move.movrs
-  X86.Encode.Map.Move.extendRax
-  X86.Encode.Map.Move.movsxd
-  X86.Encode.Map.Move.extendDouble
-  X86.Encode.Map.Move.extend
-  X86.Encode.Map.Move.ifGpr
-  X86.Encode.Map.Move.promotedMove
-  X86.Encode.Map.Move.nops
-  X86.Encode.Map.Move.moveForms
-  X86.Encode.Map.Opmask.maskSizes
-  X86.Encode.Map.Opmask.maskGprSizes
-  X86.Encode.Map.Opmask.kmov
-  X86.Encode.Map.Opmask.maskOp
-  X86.Encode.Map.Opmask.kshift
-  X86.Encode.Map.Opmask.kunpck
-  X86.Encode.Map.Opmask.signsToMask
-  X86.Encode.Map.Opmask.maskToLanes
-  X86.Encode.Map.Opmask.opmaskForms
-  X86.Encode.Map.PortInstr.portForms
-  X86.Encode.Map.Privileged.privilegedForms
-  X86.Encode.Map.SegmentInstr.baseOp
-  X86.Encode.Map.SegmentInstr.segmentForms
-  X86.Encode.Map.Shift.shiftPlace
-  X86.Encode.Map.Shift.carryRotatePlace
-  X86.Encode.Map.Shift.counted
-  X86.Encode.Map.Shift.doubleShiftPlace
-  X86.Encode.Map.Shift.shiftxPrefix
-  X86.Encode.Map.Shift.legacyShift
-  X86.Encode.Map.Shift.promotedShift
-  X86.Encode.Map.Shift.shiftForms
-  X86.Encode.Map.SimdCompare.pcmpeq
-  X86.Encode.Map.SimdCompare.pcmpgt
-  X86.Encode.Map.SimdCompare.fixedTest
-  X86.Encode.Map.SimdCompare.vpcmp
-  X86.Encode.Map.SimdCompare.vpcmpu
-  X86.Encode.Map.SimdCompare.indexBit
-  X86.Encode.Map.SimdCompare.pcmpstr
-  X86.Encode.Map.SimdCompare.simdCompareForms
-  X86.Encode.Map.SimdConvert.floatRoundingTo
-  X86.Encode.Map.SimdConvert.intRounding
-  X86.Encode.Map.SimdConvert.fractionRounding
-  X86.Encode.Map.SimdConvert.byteRounding
-  X86.Encode.Map.SimdConvert.floatToFloat
-  X86.Encode.Map.SimdConvert.intToFloat
-  X86.Encode.Map.SimdConvert.roundedToInt
-  X86.Encode.Map.SimdConvert.truncatedToInt
-  X86.Encode.Map.SimdConvert.avx10v2Op
-  X86.Encode.Map.SimdConvert.toSaturated
-  X86.Encode.Map.SimdConvert.toByte
-  X86.Encode.Map.SimdConvert.conversion
-  X86.Encode.Map.SimdConvert.scalarToScalar
-  X86.Encode.Map.SimdConvert.evexInt32
-  X86.Encode.Map.SimdConvert.evexInt64
-  X86.Encode.Map.SimdConvert.fromGpr
-  X86.Encode.Map.SimdConvert.toGpr
-  X86.Encode.Map.SimdConvert.toGprSaturated
-  X86.Encode.Map.SimdConvert.loadSingles
-  X86.Encode.Map.SimdConvert.fp8Code
-  X86.Encode.Map.SimdConvert.toFp8
-  X86.Encode.Map.SimdConvert.toHalves
-  X86.Encode.Map.SimdConvert.simdConvertForms
-  X86.Encode.Map.SimdFloat.floatCode
-  X86.Encode.Map.SimdFloat.floatRounding
-  X86.Encode.Map.SimdFloat.floatLowest
-  X86.Encode.Map.SimdFloat.floatLanes
-  X86.Encode.Map.SimdFloat.fmaRow
-  X86.Encode.Map.SimdFloat.fmaColumn
-  X86.Encode.Map.SimdFloat.alternatingColumn
-  X86.Encode.Map.SimdFloat.fmaLowest
-  X86.Encode.Map.SimdFloat.fmaLanes
-  X86.Encode.Map.SimdFloat.dpp
-  X86.Encode.Map.SimdFloat.cmpScalarToMask
-  X86.Encode.Map.SimdFloat.complexScalar
-  X86.Encode.Map.SimdFloat.complexPacked
-  X86.Encode.Map.SimdFloat.cmpPackedToMask
-  X86.Encode.Map.SimdFloat.comis
-  X86.Encode.Map.SimdFloat.vcomx
-  X86.Encode.Map.SimdFloat.simdFloatForms
-  X86.Encode.Map.SimdInt.packedBinary
-  X86.Encode.Map.SimdInt.logicCode
-  X86.Encode.Map.SimdInt.packedUnary
-  X86.Encode.Map.SimdInt.pairwise
-  X86.Encode.Map.SimdInt.laneShift
-  X86.Encode.Map.SimdInt.laneShiftImm
-  X86.Encode.Map.SimdInt.laneDoubleShift
-  X86.Encode.Map.SimdInt.laneDoubleShiftImm
-  X86.Encode.Map.SimdInt.slidingSum
-  X86.Encode.Map.SimdInt.vnni
-  X86.Encode.Map.SimdInt.vnniInt8
-  X86.Encode.Map.SimdInt.vnniInt16
-  X86.Encode.Map.SimdInt.vpdp
-  X86.Encode.Map.SimdInt.simdIntForms
-  X86.Encode.Map.SimdMath.roundScalar
-  X86.Encode.Map.SimdMath.reduceScalar
-  X86.Encode.Map.SimdMath.getexpScalar
-  X86.Encode.Map.SimdMath.getmantScalar
-  X86.Encode.Map.SimdMath.scalefScalar
-  X86.Encode.Map.SimdMath.rangeScalar
-  X86.Encode.Map.SimdMath.minmaxScalar
-  X86.Encode.Map.SimdMath.fixupimmScalar
-  X86.Encode.Map.SimdMath.roundPacked
-  X86.Encode.Map.SimdMath.reducePacked
-  X86.Encode.Map.SimdMath.getexpPacked
-  X86.Encode.Map.SimdMath.getmantPacked
-  X86.Encode.Map.SimdMath.scalefPacked
-  X86.Encode.Map.SimdMath.rangePacked
-  X86.Encode.Map.SimdMath.minmaxPacked
-  X86.Encode.Map.SimdMath.fixupimmPacked
-  X86.Encode.Map.SimdMath.fineEstimateScalar
-  X86.Encode.Map.SimdMath.fineEstimatePacked
-  X86.Encode.Map.SimdMath.fpclassScalar
-  X86.Encode.Map.SimdMath.fpclassPacked
-  X86.Encode.Map.SimdMath.simdMathForms
-  X86.Encode.Map.SimdMove.wholeVector
-  X86.Encode.Map.SimdMove.only128
-  X86.Encode.Map.SimdMove.since10v2
-  X86.Encode.Map.SimdMove.vecLoad
-  X86.Encode.Map.SimdMove.vecStore
-  X86.Encode.Map.SimdMove.vmovrs
-  X86.Encode.Map.SimdMove.fromInt
-  X86.Encode.Map.SimdMove.toInt
-  X86.Encode.Map.SimdMove.lowestLoad
-  X86.Encode.Map.SimdMove.lowestStore
-  X86.Encode.Map.SimdMove.scalarMove
-  X86.Encode.Map.SimdMove.pextr
-  X86.Encode.Map.SimdMove.pinsr
-  X86.Encode.Map.SimdMove.widen
-  X86.Encode.Map.SimdMove.narrow
-  X86.Encode.Map.SimdMove.vmaskmovLoad
-  X86.Encode.Map.SimdMove.vmaskmovStore
-  X86.Encode.Map.SimdMove.vgatherVex
-  X86.Encode.Map.SimdMove.vgather
-  X86.Encode.Map.SimdMove.vscatter
-  X86.Encode.Map.SimdMove.vinsert
-  X86.Encode.Map.SimdMove.vextract
-  X86.Encode.Map.SimdMove.simdMoveForms
-  X86.Encode.Map.SimdShuffle.punpck
-  X86.Encode.Map.SimdShuffle.unpck
-  X86.Encode.Map.SimdShuffle.blendv
-  X86.Encode.Map.SimdShuffle.vblendv
-  X86.Encode.Map.SimdShuffle.pack
-  X86.Encode.Map.SimdShuffle.shuffle
-  X86.Encode.Map.SimdShuffle.vshuf
-  X86.Encode.Map.SimdShuffle.vperm
-  X86.Encode.Map.SimdShuffle.blend
-  X86.Encode.Map.SimdShuffle.vblendm
-  X86.Encode.Map.SimdShuffle.vbroadcast
-  X86.Encode.Map.SimdShuffle.vpbroadcastGpr
-  X86.Encode.Map.SimdShuffle.vbroadcastBlock
-  X86.Encode.Map.SimdShuffle.vcompress
-  X86.Encode.Map.SimdShuffle.vexpand
-  X86.Encode.Map.SimdShuffle.simdShuffleForms
-  X86.Encode.Map.StackInstr.stackForms
-  X86.Encode.Map.StateInstr.stateForms
-  X86.Encode.Map.StringInstr.stringOp
-  X86.Encode.Map.StringInstr.stringForms
-  X86.Encode.Map.SystemInstr.userMsr
-  X86.Encode.Map.SystemInstr.systemForms
-  X86.Encode.Map.TsxInstr.rtmOp
-  X86.Encode.Map.TsxInstr.tsxForms
-  X86.Encode.Map.UintrInstr.uintrForms
-  X86.Encode.Map.Virtualization.vmxPointer
-  X86.Encode.Map.Virtualization.invalidation
-  X86.Encode.Map.Virtualization.vmxForms
-  X86.Encode.Map.Virtualization.svmForms
-  X86.Encode.Map.WaitInstr.waitForms
-  X86.Encode.Map.X87Instr.inMemory
-  X86.Encode.Map.X87Instr.onStack
-  X86.Encode.Map.X87Instr.withCmov
-  X86.Encode.Map.X87Instr.fisttp
-  X86.Encode.Map.X87Instr.x87Fixed
-  X86.Encode.Map.X87Instr.formatCode
-  X86.Encode.Map.X87Instr.st0Place
-  X86.Encode.Map.X87Instr.stiPlace
-  X86.Encode.Map.X87Instr.numericForms
-  X86.Encode.Map.X87Instr.x87Forms
-  X86.Encode.Operands.join
-  X86.Encode.Operands.RegField-number
-  X86.Encode.Operands.RegField-needsRex
-  X86.Encode.Operands.RegField-fits
-  X86.Encode.Operands.RmField-register
-  X86.Encode.Operands.RmField-isRegister
-  X86.Encode.Operands.RmField-isMemory
-  X86.Encode.Operands.RmField-base
-  X86.Encode.Operands.RmField-baseNumber
-  X86.Encode.Operands.RmField-indexNumber
-  X86.Encode.Operands.RmField-vectorIndex
-  X86.Encode.Portable.baseline
-  X86.Encode.Portable.Need-lasts
-  X86.Encode.Portable.lastingForms
-  X86.Encode.Portable.variations
-  X86.Encode.Portable.portableBytes
-  X86.Encode.Portable.portableEncodings
-  X86.Encode.Portable.encodePortably
-  X86.Encode.Prefixes.byte
-  X86.Encode.Prefixes.flag
-  X86.Encode.Prefixes.bit3
-  X86.Encode.Prefixes.bit4
-  X86.Encode.Prefixes.byteIf
-  X86.Encode.Prefixes.segPrefix
-  X86.Encode.Prefixes.ppBits
-  X86.Encode.Prefixes.addressPrefixes
-  X86.Encode.Prefixes.legacyPrefixes
-  X86.Encode.Prefixes.wrxb
-  X86.Encode.Prefixes.legacyEscape
-  X86.Encode.Prefixes.notRxb
-  X86.Encode.Prefixes.vvvvByte
-  X86.Encode.Prefixes.vexEscape
-  X86.Encode.Prefixes.evexEscape
-  X86.Encode.Prefixes.escape
-  X86.Encode.Prefixes.headBytes
-  X86.Encode.Prefixes.noEvexFields
-  X86.Encode.Prefixes.escapeValid
-  X86.Encode.Prefixes.headValid
-  X86.Encode.SimdField.bfloat16Op
-  X86.Encode.SimdField.charBit
-  X86.Encode.SimdField.aggregationBits
-  X86.Encode.SimdField.polarityBits
-  X86.Encode.SimdField.outputBit
-  X86.Encode.SimdField.signals
-  X86.Encode.SimdField.predicateCode
-  X86.Encode.SimdField.suppresses
-  X86.Encode.SimdField.intervalBits
-  X86.Encode.SimdField.signBit
-  X86.Encode.SimdField.negativesBit
-  X86.Encode.SimdField.rangeBits
-  X86.Encode.SimdField.rangeSignBits
-  X86.Encode.SimdField.nanBit
-  X86.Proofs.Encode.Address.run
-  X86.Proofs.Encode.Address.addressSizeOf
-  X86.Proofs.Encode.Address.valueOf
-  X86.Proofs.Encode.Address.originOf
-  X86.Proofs.Encode.Address.scales
-  X86.Proofs.Encode.Address.baseFrom
-  X86.Proofs.Encode.Complete.isBytes
-  X86.Proofs.Encode.Complete.isPrefix
-  X86.Proofs.Encode.Complete.firstLength
-  X86.Proofs.Encode.Complete.digitOf
-  X86.Proofs.Encode.Complete.rmOf
-  X86.Proofs.Encode.Complete.settled
-  X86.Proofs.Encode.Complete.stands
-  X86.Proofs.Encode.Complete.isLengthIn
-  X86.Proofs.Encode.Complete.allows
-  X86.Proofs.Encode.Complete.covers
-  X86.Proofs.Encode.Complete.entry
-  X86.Proofs.Encode.Complete.precedes
-  X86.Proofs.Encode.Complete.scaled
-  X86.Proofs.Encode.Feed.Parser-feed
-  X86.Proofs.Encode.Feed.Parser-patient
-  X86.Proofs.Encode.GetsField.rightSlots
-  X86.Proofs.Encode.GetsField.nddSlots
-  X86.Proofs.Encode.GetsField.lastSlots
-  X86.Proofs.Encode.GetsField.laneSlots
-  X86.Proofs.Encode.GetsField.vectorSlots
-  X86.Proofs.Encode.GetsField.formSlots
-  X86.Proofs.Encode.GetsField.shiftSlots
-  X86.Proofs.Encode.GetsParts.byteSlots
-  X86.Proofs.Encode.GetsParts.opcodeSlots
-  X86.Proofs.Encode.GetsParts.roundSlots
-  X86.Proofs.Encode.Head.startsOpcode
-  X86.Proofs.Encode.Head.prefixesOf
-  X86.Proofs.Encode.Head.legacyOf
-  X86.Proofs.Encode.Parsed.prefixCount
-  X86.Proofs.Encode.Parsed.headLength
-  X86.Proofs.Encode.PutsPrefix.afterLength
-  X86.Proofs.Encode.PutsRule.seqs
-  X86.Proofs.Encode.PutsRule.chain
-  X86.Proofs.Encode.PutsRule.fit
-  X86.Proofs.Encode.PutsRule.fitReg
-  X86.Proofs.Encode.PutsRule.fitMem
-  X86.Proofs.Encode.PutsRule.setsOnly
-  X86.Proofs.Encode.PutsRule.afterModrm
-  X86.Proofs.Encode.Reads.Pos-sawModrm
-  X86.Proofs.Encode.Reads.Pos-sawRm
-  X86.Proofs.Encode.Reads.Pos-use
-  X86.Proofs.Encode.Reads.Pos-uses
-  X86.Proofs.Encode.Reads.Ctx-stateWith
-  X86.Proofs.Encode.Reads.Ctx-bytes
-  X86.Proofs.Encode.Reads.plainSize
-  X86.Proofs.Encode.Reads.longOnly
-  X86.Proofs.Encode.Reads.setBy
-  X86.Proofs.Encode.Rows.movrsRead
-  X86.Proofs.Encode.Rows.notRax
-  X86.Proofs.Encode.Rows.xchgSlots
-  X86.Proofs.Encode.Rows.xchgRead
-  X86.Proofs.Encode.Rows.factsFrom
-  X86.Proofs.Encode.Select.lengthOf
-  X86.Proofs.Encode.Select.test
-  X86.Proofs.Encode.Select.readsModrm
-  X86.Proofs.Encode.Select.excludes
-  X86.Proofs.Encode.Select.surely
-  X86.Proofs.Encode.Select.never
-  X86.Proofs.Encode.Select.leads
-  X86.Proofs.Encode.Select.twoSizes
-  X86.Proofs.Encode.Select.possible
-  X86.Proofs.Encode.Select.opcodeRows
-  X86.Proofs.Encode.Select.spans
-  X86.Proofs.Encode.Select.rowsAt
-  X86.Proofs.Encode.Select.linesAt
-  X86.Proofs.Encode.Slots.fieldSlots
-  X86.Proofs.Encode.Slots.keep
-  X86.Proofs.Encode.Slots.lows
-  X86.Proofs.Encode.Slots.align
-  X86.Proofs.Encode.Slots.implies
-  X86.Proofs.Encode.Slots.wellFormed
-  X86.Proofs.Encode.Slots.RmField-bare
-  X86.Proofs.Encode.Slots.Need-legacy
-  X86.Proofs.Encode.Slots.Need-never
-  X86.Proofs.Encode.Slots.stable
-  X86.Proofs.Encode.Slots.Need-steady
-  X86.Proofs.Encode.Slots.isStatic
-  X86.Proofs.Encode.Slots.marked
-  X86.Proofs.Encode.Slots.seq
-  X86.Proofs.Encode.Slots.apart
-  X86.Proofs.Encode.Slots.follows
-  X86.Proofs.Encode.Slots.widens
-  X86.Proofs.Encode.Sound.shapeOf
-  X86.Proofs.Encode.Sound.isFarLoad
-  X86.Proofs.Encode.Sound.noLength
-  X86.Proofs.Encode.Sound.scalarOpcodes
-  X86.Proofs.Encode.Sound.opcodeOk
-  X86.Proofs.Encode.Sound.suits
-  X86.Proofs.Encode.Sound.factIf
-  X86.Proofs.Encode.Sound.plainFacts
-  X86.Proofs.Encode.Sound.factsOf
-  X86.Proofs.Encode.Sound.select
-  X86.Proofs.Encode.Sound.fill
-  X86.Proofs.Encode.Sound.calm
-  X86.Proofs.Encode.Sound.aboutLength
-  X86.Proofs.Encode.Sound.alone
-  X86.Proofs.Encode.Sound.relaxes
-  X86.Proofs.Encode.Sound.portable
-  X86.Proofs.Encode.Sound.opRows
-  X86.Proofs.Encode.Sound.map4Rows
-  X86.Proofs.Encode.Sound.vectorRows
-  X86.Proofs.Encode.Yields.Spot-sawModrm
-  X86.Proofs.Encode.Yields.Spot-sawRm
-  X86.Proofs.Encode.Yields.Spot-sawImm
-  X86.Proofs.Encode.Yields.Spot-hasModrm
-  X86.Proofs.Encode.Yields.rmBytes
-  X86.Proofs.Encode.Yields.lasting
-  X86.State.Mode.is64Bit
-  X86.State.Mode.codeSize
-  X86.State.Mode.lowVectors
-  X86.State.Mode.hasVex
-  X86.State.Mode.CodeSize-mode
-  X86.State.Mode.CodeSize-realMode
-  X86.State.Mode.CodeSize-v86Mode
-  X86.State.Mode.Regs-mode
-  X86.State.Mode.Regs-consistent
-  X86.State.Mode.Regs-in64BitMode
-  X86.State.Mode.Regs-inRealMode
-  X86.State.Mode.Regs-inV86Mode
-  X86.State.Mode.Regs-in8086Mode
-  X86.State.Mode.Regs-inUserMode
-  X86.State.Mode.Regs-ioPrivileged
-  X86.State.Mode.Regs-ioplSensitive
-  X86.State.Mode.Regs-virtualInterrupts
-  X86.State.Mode.Regs-pushfImage
-  X86.State.Mode.Segment-runnable
-  X86.State.Mode.Regs-addressWidth
-  X86.State.Mode.Regs-systemWidth
-  X86.State.Mode.Regs-tagStart
-  X86.State.Mode.Regs-ignoresTags
-  X86.State.Mode.Regs-cetControl
-  X86.State.Mode.Regs-shadowEnabled
-  X86.State.Mode.Regs-shadowActive
-  X86.State.Mode.Regs-sspTooHigh
-  X86.State.Mode.Regs-tracking
-  X86.State.Mode.Regs-awaitsEndbranch
-  X86.State.Mode.Regs-withTracker
-  X86.State.Mode.Regs-userCetEnabled
-  X86.State.Mode.Regs-stepsInstructions
-  X86.State.Mode.Regs-trapPending
-  X86.State.Mode.Regs-trapDue
-  X86.State.Mode.Regs-mutesBreakpoints
-  X86.State.Mode.Regs-runsPlainly
-  X86.State.Mxcsr.FloatException-positions
-  X86.State.Mxcsr.FloatExceptions-toBits
-  X86.State.Mxcsr.FloatExceptions-ofBits
-  X86.State.Mxcsr.FloatExceptions-adding
-  X86.State.Mxcsr.RoundMode-toBits
-  X86.State.Mxcsr.RoundMode-ofBits
-  X86.State.Mxcsr.toBits
-  X86.State.Mxcsr.ofBits
-  X86.State.Mxcsr.allMasked
-  X86.State.Mxcsr.flagging
-  X86.State.Mxcsr.initial
-  X86.State.Mxcsr.flushing
-  X86.State.Mxcsr.FloatException-isEarly
-  X86.State.Regs.Gpr-ofBits
-  X86.State.Regs.Gpr-ofNumber
-  X86.State.Regs.Gpr-number
-  X86.State.Regs.Seg-all
-  X86.State.Regs.Seg-number
-  X86.State.Regs.HiddenRegs-initial
-  X86.State.Regs.rflags
-  X86.State.Regs.timeStamp
-  X86.State.Regs.timerTime
-  X86.State.Regs.pasidValid
-  X86.State.Regs.userMsrsEnabled
-  X86.State.Regs.segment
-  X86.State.Regs.setSegment
-  X86.State.Regs.xsaveState
-  X86.State.Regs.withXsaveState
-  X86.Std.BitVec.toNat
-  X86.Std.BitVec.ofNat
-  X86.Std.BitVec.ofInt
-  X86.Std.BitVec.allOnes
-  X86.Std.BitVec.add
-  X86.Std.BitVec.sub
-  X86.Std.BitVec.mul
-  X86.Std.BitVec.udiv
-  X86.Std.BitVec.umod
-  X86.Std.BitVec.neg
-  X86.Std.BitVec.◌&&&◌
-  X86.Std.BitVec.◌|||◌
-  X86.Std.BitVec.◌^^^◌
-  X86.Std.BitVec.~~~◌
-  X86.Std.BitVec.◌<<<◌
-  X86.Std.BitVec.◌>>>◌
-  X86.Std.BitVec.append
-  X86.Std.BitVec.getLsbD
-  X86.Std.BitVec.toInt
-  X86.Std.BitVec.sshiftRight
-  X86.Std.BitVec.setWidth
-  X86.Std.BitVec.signExtend
-  X86.Syntax.LaneSize.Conversion-source
-  X86.Syntax.LaneSize.Conversion-target
-  X86.Syntax.LaneSize.Widths-narrow
-  X86.Syntax.LaneSize.Widths-wide
-  X86.Syntax.LaneSize.Widths-narrowBits
-  X86.Syntax.LaneSize.ShuffleOp-lane
-  X86.Syntax.LaneSize.PairwiseOp-lane
-  X86.Syntax.LaneSize.PmaddOp-lane
-  X86.Syntax.Operand.Scale-shift
-  X86.Syntax.VecShape.VexLength-length
-  X86.Syntax.VecShape.Half-index
-  X86.Syntax.VecShape.xmm0
-  X86.Syntax.VecShape.Writemask-reg
-  X86.Syntax.VecShape.Shape-bytes
-  X86.Syntax.VecShape.Shape-lanes
-  X86.Syntax.VecShape.VecForm-shape
-  X86.Syntax.VecShape.merging
-  X86.Syntax.VecShape.VecMem-source
-  X86.Syntax.VecShape.FloatSource-source
-  X86.Syntax.VecShape.FloatScalar-source
-  X86.Syntax.VecShape.VecSource-names
-  X86.Syntax.VecShape.ScalarSource-shape
-  X86.Syntax.VecShape.ScalarSource-source
-  X86.Syntax.VecShape.ScalarForm-shape
-  X86.Syntax.VecShape.Merged-form
-  X86.Syntax.VecShape.Merged-dst
-  X86.Syntax.VecShape.Merged-left
-  X86.Syntax.VecShape.Merged-src
-  X86.Syntax.VecShape.VecDest-shape
-  X86.Syntax.VecShape.VecDest-src
-  X86.Syntax.VecShape.MaskOperands-shape
-  X86.Syntax.VecShape.Shifted-embed
-  X86.Syntax.VecShape.SignBlend-sources
-  X86.Syntax.VecShape.SignBlend-selector
-  X86.Syntax.VecShape.VecForm-encoding
-  X86.Syntax.VecShape.Unary-encoding
-  X86.Syntax.VecShape.Packed-encoding
-  X86.Syntax.VecShape.Unmasked-encoding
-  X86.Syntax.VecShape.Scalar-encoding
-  X86.Syntax.VecShape.ScalarSource-encoding
-  X86.Syntax.VecShape.Merged-encoding
-  X86.Syntax.VecShape.VecDest-encoding
-  X86.Syntax.VecShape.FloatSource-rounding
-  X86.Syntax.VecShape.FloatScalar-rounding
-  X86.Syntax.VecShape.Unary-rounding
-  X86.Syntax.VecShape.Packed-rounding
-  X86.Syntax.VecShape.Scalar-rounding
-  X86.Syntax.VecShape.ScalarSource-rounding
-tables = tt
+-- What each reader yields can be written with the prefixes that were read.
+use X86.Base.Bits
+use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Size.{Size16To32, Size16Up, eqSize16To32, eqSize16Up}
+use X86.Config.Choice.{Choice}
+use X86.Decode.DecodeM
+use X86.Decode.DecodeM.{
+  DecodeM, DecodeState, ModrmAddress, PrefixField, TupleType, eqPrefixField, usualSeg,
+}
+use X86.Decode.Field as DecField
+use X86.Decode.Head
+use X86.Decode.Head.{Dialect, Head}
+use X86.Decode.Line.{Variant, WBit, When}
+use X86.Encode.Address as EncAddress
+use X86.Encode.Address.{RmBytes, Writing}
+use X86.Encode.Field as EncField
+use X86.Encode.Form
+use X86.Encode.Operands.{
+  Need, Operands, RegField, RegField-fits as Operands-RegField-fits,
+  RegField-needsRex as Operands-RegField-needsRex, RegField-number as Operands-RegField-number,
+  RmField, RmField-base as Operands-RmField-base, RmField-baseNumber as Operands-RmField-baseNumber,
+  RmField-indexNumber as Operands-RmField-indexNumber,
+  RmField-isMemory as Operands-RmField-isMemory, RmField-isRegister as Operands-RmField-isRegister,
+  RmField-register as Operands-RmField-register,
+  RmField-vectorIndex as Operands-RmField-vectorIndex, blank as Operands-blank,
+  merge as Operands-merge,
+}
+use X86.Encode.Prefixes
+use X86.Init.{
+  Bool, DecidableEq, List, Nat, Option, [], addNat, eqBits, eqBool, eqNat, eqOption, false, inl,
+  inr, modNat, none, ofDiscrete, refl, some, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌++◌,
+  ◌+◌, ◌<◌, ◌==◌, ◌||◌, ◌∈◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌,
+}
+use X86.Proofs.Basics.{and_left, and_right, by_option, eq_of_beq, or_true}
+use X86.Proofs.Encode.Address
+use X86.Proofs.Encode.Address.{monad, run, run_bind, run_modrm}
+use X86.Proofs.Encode.Feed.{bits, length_append, none_ne, of_bind, some_inj}
+use X86.Proofs.Encode.Head.{long_of_apx}
+use X86.Proofs.Encode.Parsed.{Parsed, headLength}
+use X86.Proofs.Encode.Select.{lengthOf, linesAt, test}
+use X86.Proofs.Encode.Slots
+use X86.Proofs.Encode.Slots.{
+  Only, Only-blank, Only-merge, Only-widen, RmField-bare, Slot, Slots, align, all_has, blank_merge,
+  eqSlot, follows, has_seq, merge_blank, seq, widens, widens_has,
+}
+use X86.State.Mode
+use X86.State.Regs.{Seg}
+use X86.Std.BitVec
+use X86.Std.List
+use X86.Std.Option
+use X86.Syntax.Instr.{Instr}
+use X86.Syntax.Operand.{Encoding, Length, Length-code, Rep, eqEncoding}
+use std.Path.{ap, subst, sym, ◌∙◌}
+
+-- A head that was read, the variant it selected, and the next byte.
+pub record Seen : Type 0 where
+  pub d : Dialect
+  pub h : Head
+  pub v : Variant
+  pub m : Byte
+  pub parsed : Parsed d h
+  pub high : Head.Dialect-is64Bit d ≡ false → h.v4 ≡ 0
+  pub encoding : v.encoding ≡ h.encoding
+  pub holds : (c : When) → c ∈ v.conditions → test d h m c ≡ true
+  pub scale : DecodeM.dispScale h v.tuple ∈ Address.scales
+  pub first :
+      (read : DecodeM Instr) × List.find?
+          (λ x. List.all x.0.conditions (test d h m))
+          (linesAt (Head.opcodeKey h) h.encoding)
+        ≡ some (v, read)
+
+pub data Stage : Type 0 where
+  start : Stage
+  modrm : Stage
+  address : Stage
+  bare : Stage
+
+instance abbrev pub eqStage : DecidableEq Stage
+eqStage = ofDiscrete hlevel
+
+-- How far reading is, and the bytes needed for the address and constants so far.
+pub record Spot : Type 0 where
+  pub stage : Stage
+  pub spent : Nat
+
+unfoldable pub Spot-sawModrm : (p : Spot) → Spot
+Spot-sawModrm p = record p {
+  stage = if p.stage == Stage.address then Stage.address else Stage.modrm;
+}
+
+unfoldable pub Spot-sawRm : (p : Spot) (n : Nat) → Spot
+Spot-sawRm p n = record { stage = Stage.address; spent = p.spent + n }
+
+unfoldable pub Spot-sawImm : (p : Spot) (n : Nat) → Spot
+Spot-sawImm p n = record {
+  stage = if p.stage == Stage.start then Stage.bare else p.stage;
+  spent = p.spent + n;
+}
+
+unfoldable pub Spot-hasModrm : (p : Spot) → Bool
+Spot-hasModrm p = p.stage == Stage.modrm || p.stage == Stage.address
+
+pub record At (d : Dialect) (h : Head) (m : Byte) (t : TupleType) (p : Spot) (s : DecodeState)
+    (bs : List Byte) : Type 0 where
+  pub dialect : s.dialect ≡ d
+  pub head : s.head ≡ (record h { modrm = s.head.modrm })
+  pub tuple : s.tuple ≡ t
+  pub fresh : p.stage ≢ Stage.address → s.address ≡ none
+  pub modrm :
+      s.head.modrm ≡ some m
+      ⊎ s.head.modrm ≡ none
+        × (Spot-hasModrm p ≡ false × (p.stage ≡ Stage.start → Option.getD (List.head? bs) m ≡ m))
+  pub room :
+      headLength h + Prefixes.flag (Option.isSome s.head.modrm) + p.spent + List.length bs
+      ≤ Head.maxLength
+
+pub record Yields {α : Type 0} (w : Seen) (m : DecodeM α) (p : Spot) (Q : α → Spot → Type 0)
+    : Type 0 where
+  pub out : (s : DecodeState) (bs : List Byte) (a : α) (s' : DecodeState) (bs' : List Byte)
+      → At w.d w.h w.m w.v.tuple p s bs
+      → run m s bs ≡ some ((a, s'), bs')
+      → (q : Spot) × (At w.d w.h w.m w.v.tuple q s' bs' × Q a q)
+
+-- A reader that takes no bytes.
+pub Yields-of :
+    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {m : DecodeM α}
+    (f : DecodeState → α × DecodeState)
+    (r : (s : DecodeState) (bs : List Byte) → run m s bs ≡ some (f s, bs))
+    (k : (s : DecodeState) (bs : List Byte)
+      → At w.d w.h w.m w.v.tuple p s bs
+      → At w.d w.h w.m w.v.tuple p (f s).1 bs × Q (f s).0 p)
+    → Yields w m p Q
+Yields-of {α} {w} {p} {Q} f r k = record {
+  out = λ s bs a s' bs' t e. (p,
+      subst {A = (α × DecodeState) × List Byte}
+        (λ x. At w.d w.h w.m w.v.tuple p x.0.1 x.1 × Q x.0.0 p) (some_inj (sym (r s bs) ∙ e))
+        (k s bs t));
+}
+
+pub Yields-none :
+    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {m : DecodeM α}
+    (r : (s : DecodeState) (bs : List Byte) → run m s bs ≡ none)
+    → Yields w m p Q
+Yields-none r = record { out = λ s bs a s' bs' t e. none_ne (sym (r s bs) ∙ e) }
+
+run_unread : (s : DecodeState) (bs : List Byte)
+    → s.head.modrm ≡ none
+    → run DecodeM.modrm s bs
+      ≡ Option.map
+          (λ b. ((b, record s { head = record (s.head) { modrm = some b } }), List.drop 1 bs))
+          (List.head? bs)
+unfolding monad DecodeM.modrm
+run_unread s [] e = rw e
+run_unread s (b ∷ bs) e = rw e
+
+pub At-read :
+    {d : Dialect} {h : Head} {m : Byte} {t : TupleType} {p : Spot} {s : DecodeState}
+    {bs : List Byte} {a : Byte} {s' : DecodeState} {bs' : List Byte} (x : At d h m t p s bs)
+    (n : p.stage ≢ Stage.bare) (e : run DecodeM.modrm s bs ≡ some ((a, s'), bs'))
+    → a ≡ m × At d h m t (Spot-sawModrm p) s' bs'
+unfolding Spot-sawModrm Spot-hasModrm Prefixes.flag
+At-read {d} {h} {m} {t} {p} {s} {bs} {a} {s'} {bs'} x n e =
+    let P : (Byte × DecodeState) × List Byte → Type 0 =
+      λ z. z.0.0 ≡ m × At d h m t (Spot-sawModrm p) z.0.1 z.1 in
+    let f : (Spot-sawModrm p).stage ≢ Stage.address → s.address ≡ none = λ c. x.fresh grind_qf in
+    elim x.modrm [
+      | inl k ↦ subst P (some_inj (sym (run_modrm s bs m k) ∙ e)) (refl,
+          record {
+            dialect = x.dialect;
+            head = x.head;
+            tuple = x.tuple;
+            fresh = f;
+            modrm = inl k;
+            room = x.room;
+          })
+      | inr k ↦
+          by_option (List.head? bs) (λ c. none_ne (sym (rw c at (run_unread s bs k.0)) ∙ e))
+            λ b c.
+              let q : b ≡ m = rw c at (k.1.1 (grind_qf k.1.0)) in
+              subst P (some_inj (sym (rw c at (run_unread s bs k.0)) ∙ e)) (q,
+                record {
+                  dialect = x.dialect;
+                  head = λ i. record (x.head i) { modrm = some b };
+                  tuple = x.tuple;
+                  fresh = f;
+                  modrm = inl (ap some q);
+                  room = grind_qf (x.room, k.0);
+                })
+    ]
+
+pub Yields-bind :
+    {α β : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {m : DecodeM β} (k : β → DecodeM α)
+    (x : Yields w m p λ a q. Yields w (k a) q Q)
+    → Yields w (DecodeM.◌>>=◌ m k) p Q
+Yields-bind {m} k x = record {
+  out = λ s bs a s' bs' t e.
+      let (y, c) =
+        of_bind (run m s bs) (λ x. run (k x.0.0) x.0.1 x.1) (sym (run_bind s bs m k) ∙ e) in
+      let z = x.out s bs y.0.0 y.0.1 y.1 t c.0 in z.1.1.out y.0.1 y.1 a s' bs' z.1.0 c.1;
+}
+
+pub Yields-pure : {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} (a : α) (k : Q a p)
+    → Yields w (DecodeM.pure a) p Q
+Yields-pure a k = Yields-of (λ s. (a, s)) (λ s bs. Address.run_pure s bs a) λ _ _ t. (t, k)
+
+pub Yields-map :
+    {α β : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {m : DecodeM β} (g : β → α)
+    (x : Yields w m p λ a q. Q (g a) q)
+    → Yields w (DecodeM.◌>>=◌ m λ x1. DecodeM.pure (g x1)) p Q
+Yields-map g x = Yields-bind _ (record {
+  out = λ s bs a s' bs' t e.
+      let y = x.out s bs a s' bs' t e in (y.0, (y.1.0, Yields-pure (g a) y.1.1));
+})
+
+pub Yields-invalid :
+    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} → Yields w DecodeM.invalid p Q
+Yields-invalid = Yields-none Address.run_invalid
+
+pub Yields-ite :
+    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {b : Bool} {x y : DecodeM α}
+    (yes' : b ≡ true → Yields w x p Q) (no' : b ≡ false → Yields w y p Q)
+    → Yields w (if b then x else y) p Q
+Yields-ite {b = false} _ no' = no' refl
+Yields-ite {b = true} yes' _ = yes' refl
+
+pub Yields-state :
+    {w : Seen} {p : Spot} {Q : DecodeState → Spot → Type 0}
+    (k : (o : Option Byte) (a : Option ModrmAddress) (u : List PrefixField)
+      → Q
+          (record {
+            dialect = w.d;
+            head = record w.h { modrm = o };
+            tuple = w.v.tuple;
+            address = a;
+            unused = u;
+          })
+          p)
+    → Yields w DecodeM.state p Q
+Yields-state {p} {Q} k =
+    Yields-of (λ s. (s, s)) Address.run_state
+      λ s _ t. (t,
+        subst (λ x. Q x p)
+          (sym λ i. record s { dialect = t.dialect i; head = t.head i; tuple = t.tuple i })
+          (k s.head.modrm s.address s.unused))
+
+pub Yields-head :
+    {w : Seen} {p : Spot} {Q : Head → Spot → Type 0}
+    (k : (o : Option Byte) → Q (record w.h { modrm = o }) p)
+    → Yields w DecodeM.head p Q
+unfolding DecodeM.head
+Yields-head k = Yields-map _ (Yields-state λ o1 _ _. k o1)
+
+pub Yields-dialect :
+    {w : Seen} {p : Spot} {Q : Dialect → Spot → Type 0} (k : Q w.d p) → Yields w DecodeM.dialect p Q
+unfolding DecodeM.dialect
+Yields-dialect k = Yields-map _ (Yields-state λ _ _ _. k)
+
+pub Yields-long :
+    {w : Seen} {p : Spot} {Q : Bool → Spot → Type 0} (k : Q (Head.Dialect-is64Bit w.d) p)
+    → Yields w DecodeM.in64BitMode p Q
+unfolding Head.Dialect-is64Bit DecodeM.in64BitMode
+Yields-long k = Yields-map Head.Dialect-is64Bit (Yields-dialect k)
+
+pub Yields-require :
+    {w : Seen} {p : Spot} {b : Bool} {Q : Unit → Spot → Type 0} (k : b ≡ true → Q tt p)
+    → Yields w (DecodeM.require b) p Q
+unfolding DecodeM.require
+Yields-require k = Yields-ite (λ e. Yields-pure tt (k e)) λ _. Yields-invalid
+
+pub Yields-consume : {w : Seen} {p : Spot} (g : PrefixField) {Q : Unit → Spot → Type 0} (k : Q tt p)
+    → Yields w (DecodeM.consume g) p Q
+unfolding DecodeM.consume
+Yields-consume g k =
+    Yields-of (λ s. (tt, record s { unused = List.filter (◌!= g) s.unused }))
+      (λ s bs. Address.run_change s bs _) λ _ _ t. (assumption t, k)
+
+pub Yields-modrm :
+    {w : Seen} {p : Spot} {Q : Byte → Spot → Type 0} (n : p.stage ≢ Stage.bare)
+    (k : Q w.m (Spot-sawModrm p))
+    → Yields w DecodeM.modrm p Q
+Yields-modrm {p} {Q} n k = record {
+  out = λ _ _ _ _ _ t e.
+      let x = At-read t n e in
+      (Spot-sawModrm p, (x.1, subst (λ a. Q a (Spot-sawModrm p)) (sym x.0) k));
+}
+
+pub Yields-saw : (p : Spot) → (Spot-sawModrm p).stage ≢ Stage.bare
+unfolding Spot-sawModrm
+Yields-saw p = grind_qf
+
+pub Yields-isRegister :
+    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {x y : DecodeM α}
+    (n : p.stage ≢ Stage.bare)
+    (yes' : Bits.field w.m 6 2 == 3 ≡ true → Yields w x (Spot-sawModrm p) Q)
+    (no' : Bits.field w.m 6 2 == 3 ≡ false → Yields w y (Spot-sawModrm p) Q)
+    → Yields w (DecodeM.◌>>=◌ DecodeM.isRegister λ x1. if x1 then x else y) p Q
+unfolding Bits.field Spot-sawModrm DecodeM.isRegister
+Yields-isRegister {x} {y} n yes' no' =
+    Yields-bind _ (Yields-map _ (Yields-modrm n (Yields-ite yes' no')))
+
+-- ModRM may be read, and no address was.
+abbrev pub Yields-Early : (p : Spot) → Type 0
+Yields-Early p = p.stage == Stage.start || p.stage == Stage.modrm ≡ true
+
+pub Yields-Early-open : (p : Spot) (e : Yields-Early p) → p.stage ≢ Stage.bare
+Yields-Early-open p e = grind_qf
+
+pub Yields-Early-saw : (p : Spot) (e : Yields-Early p) → Yields-Early (Spot-sawModrm p)
+unfolding Spot-sawModrm
+Yields-Early-saw p e = grind_qf
+
+pub Yields-narrow : (w : Seen) (l : Head.Dialect-is64Bit w.d ≡ false) → w.h.x4 ≡ 0
+unfolding Prefixes.headValid Prefixes.escapeValid
+Yields-narrow w l =
+    grind_qf (w.parsed.valid, long_of_apx w.d, w.parsed.tidy.legacy, w.parsed.tidy.rex2)
+
+pub Yields-mono :
+    {α : Type 0} {w : Seen} {p : Spot} {Q : α → Spot → Type 0} {m : DecodeM α}
+    {R : α → Spot → Type 0} (x : Yields w m p R) (k : (a : α) (q : Spot) → R a q → Q a q)
+    → Yields w m p Q
+Yields-mono x k = record {
+  out = λ s bs a s' bs' t e. let y = x.out s bs a s' bs' t e in (y.0, (y.1.0, k a y.0 y.1.1));
+}
+
+pub Yields-At-take :
+    {p : Spot} {d : Dialect} {h : Head} {m : Byte} {t : TupleType} {s : DecodeState}
+    {bs bs' : List Byte} (n : Nat) (x : At d h m t p s bs)
+    (e : List.length bs ≡ n + List.length bs')
+    → At d h m t (Spot-sawImm p n) s bs'
+unfolding Spot-sawImm Spot-hasModrm
+Yields-At-take n x e = record {
+  dialect = x.dialect;
+  head = x.head;
+  tuple = x.tuple;
+  fresh = λ c. x.fresh grind_qf;
+  modrm = grind_qf x.modrm;
+  room = omega x.room;
+}
+
+abbrev pub RegOk : (w : Seen) (r : RegField) → Type 0
+RegOk w r =
+    Operands-RegField-fits w.d w.h r ≡ true × Address.Within (Operands-RegField-number r) w.h.r
+
+abbrev pub VvvvOk : (w : Seen) (r : RegField) → Type 0
+VvvvOk w r =
+    Operands-RegField-fits w.d w.h r ≡ true
+    × (Prefixes.bit4 (Operands-RegField-number r) ≤ Prefixes.bit4 w.h.v4
+        × ((w.h.encoding ≡ Encoding.legacy → Operands-RegField-number r % 16 ≡ 0)
+            × ((Head.Dialect-is64Bit w.d ≡ false → Operands-RegField-number r % 16 < 8)
+                × Operands-RegField-needsRex r ≡ false)))
+
+unfoldable pub rmBytes :
+    (long : Bool) (size : Size16Up) (how : Bool → Writing) (a : RmField) → Option RmBytes
+rmBytes _ _ _ (RmField.inOpcode r) =
+    some (record { modBits = 3; rm = Operands-RegField-number r % 8; rest = [] })
+rmBytes _ _ _ (RmField.reg r1) =
+    some (record { modBits = 3; rm = Operands-RegField-number r1 % 8; rest = [] })
+rmBytes long size how (RmField.mem origin disp sib) =
+    EncAddress.addressBytes long size (how sib) disp origin
+rmBytes _ _ how (RmField.vsib base index scale disp1) =
+    EncAddress.withSib (how true) scale index disp1 base
+
+-- The operand fits in `n` bytes. Unless it is loose, it does so with the ModRM bits that were
+-- read, too.
+pub record RmOk (w : Seen) (loose : Bool) (size : Size16Up) (x : RmField) (n : Nat) : Type 0 where
+  pub fits : Operands-RegField-fits w.d w.h (Operands-RmField-register x) ≡ true
+  pub base : Address.Within (Operands-RmField-baseNumber x) w.h.b
+  pub index : Address.Within (Operands-RmField-indexNumber x) (w.h.x + w.h.x4)
+  pub vector : (r : RegField) → Operands-RmField-vectorIndex x ≡ some r → VvvvOk w r
+  pub short :
+      (rb : RmBytes) × (rmBytes
+            (Head.Dialect-is64Bit w.d)
+            size
+            (λ x1. record { dispUnit = DecodeM.dispScale w.h w.v.tuple; least = 0; sib = x1 })
+            x
+          ≡ some rb
+        × List.length rb.rest ≤ n)
+  pub kind :
+      loose ≡ false
+      → RmField-bare x ≡ false
+      → Bits.field w.m 6 2 == 3 ≡ Operands-RmField-isRegister x
+  pub exact :
+      loose ≡ false
+      → RmField-bare x ≡ false
+      → (rb1 : RmBytes) × (rmBytes
+              (Head.Dialect-is64Bit w.d)
+              size
+              (λ x2. record {
+                dispUnit = DecodeM.dispScale w.h w.v.tuple;
+                least = Bits.field w.m 6 2;
+                sib = x2 || Bits.field w.m 0 3 == 4;
+              })
+              x
+            ≡ some rb1
+          × (List.length rb1.rest ≤ n
+              × (rb1.modBits ≡ Bits.field w.m 6 2 × rb1.rm ≡ Bits.field w.m 0 3)))
+
+-- Conditions that stay true when prefixes are dropped.
+unfoldable pub lasting : (a : When) → Bool
+lasting (When.w WBit.size32) = true
+lasting (When.w _) = false
+lasting When.apx = true
+lasting When.only64 = true
+lasting When.not64 = true
+lasting (When.has _) = true
+lasting When.amd = true
+lasting When.intel = true
+lasting _ = false
+
+abbrev pub Granted : (w : Seen) (T : Slots) (a : Need) → Type 0
+Granted w _ (Need.holds c) = lasting c ≡ true × test w.d w.h w.m c ≡ true
+Granted w _ (Need.fails c1) =
+    lasting c1 ≡ true × (c1 ≢ When.w WBit.size32 × test w.d w.h w.m c1 ≡ false)
+Granted w _ (Need.either c2 d) =
+    lasting c2 ≡ true
+    × (lasting d ≡ true × (test w.d w.h w.m c2 ≡ true ⊎ test w.d w.h w.m d ≡ true))
+Granted w _ (Need.encoding e) = w.h.encoding ≡ e
+Granted w _ (Need.notEncoding e1) = w.h.encoding ≢ e1
+Granted w _ Need.mmx = Form.isMmx w.h ≡ true
+Granted w T Need.notMmx = Form.isMmx w.h ≡ false × List.contains T Slot.split ≡ true
+Granted w _ Need.noRounding = ¬ (w.h.evexB ≡ true × Bits.field w.m 6 2 ≡ 3)
+Granted w _ Need.tracked = ¬ (w.h.prefix3E ≡ true × Option.getD w.h.seg Seg.ds ≡ Seg.ds)
+Granted _ _ Need.impossible = ⊥
+
+-- The operands can be written with the prefixes that were read and `n` more bytes.
+pub record Ok (w : Seen) (T : Slots) (o : Operands) (n : Nat) : Type 0 where
+  pub size : (s : Size16To32)
+      → o.size ≡ some s
+      → (s == Size16To32.b16) != (Mode.codeSize w.d.mode == Size16Up.b16) ≡ true
+      → w.h.prefix66 ≡ true
+  pub addr :
+      (s1 : Size16Up) → o.addressSize ≡ some s1 → s1 ≢ Mode.codeSize w.d.mode → w.h.prefix67 ≡ true
+  pub seg : (s2 : Seg)
+      → o.seg ≡ some s2
+      → s2 ≡ Option.getD w.h.seg (usualSeg (Option.bind o.rm λ x. Operands-RmField-base x))
+  pub rep : (r : Rep) → o.rep ≡ some r → r ≢ Rep.none → w.h.rep ≢ Rep.none
+  pub low : o.low ≡ Bits.toNat w.h.opcode % align T
+  pub reg : (r1 : RegField) → o.reg ≡ some r1 → RegOk w r1
+  pub vvvv : (r2 : RegField) → o.vvvv ≡ some r2 → VvvvOk w r2
+  pub rm :
+      (k : Nat) × (k + List.length o.imm ≤ n
+        × ((x1 : RmField)
+            → o.rm ≡ some x1
+            → RmOk w
+                (List.contains T Slot.loose)
+                (Option.getD o.addressSize (Mode.codeSize w.d.mode))
+                x1 k))
+  pub length : (l : Length) → o.length ≡ some l → Length-code l ≡ lengthOf w.h w.m
+  pub rounding : Option.isSome o.rounding ≡ true → w.h.evexB ≡ true × Bits.field w.m 6 2 ≡ 3
+  pub mask : (Option.getD o.mask (0 # 3) ≢ 0 # 3 ⊎ o.zeroing ≡ true) → w.h.encoding ≡ Encoding.evex
+  pub wide : o.w ≡ true → w.h.w ≡ true
+  pub lock : o.lock ≡ true → w.h.lock ≡ true
+  pub noTrack : o.noTrack ≡ true → w.h.prefix3E ≡ true × Option.getD w.h.seg Seg.ds ≡ Seg.ds
+  pub broadcast :
+      List.contains T Slot.broadcast ≡ true
+      → o.broadcast ≡ Option.any (λ x2. Operands-RmField-isMemory x2) o.rm
+          && (w.h.evexB && Option.isSome (DecodeM.broadcastBytes w.v.tuple))
+  pub nd : o.nd ≡ true → w.h.nd ≡ true
+  pub recorded :
+      (x3 : Bits 11) → o.recorded ≡ some x3 → x3 ≡ BitVec.append (Bits.zext 3 w.h.opcode) w.m
+  pub needs : (x4 : Need) → x4 ∈ o.needs → Granted w T x4
+
+-- What the line must ensure.
+pub record Allows (w : Seen) (T : Slots) (p : Spot) : Type 0 where
+  pub length : List.contains T Slot.length ≡ true → lengthOf w.h w.m < 3
+  pub vexOnly : List.contains T Slot.vexOnly ≡ true → w.h.encoding ≢ Encoding.evex
+  pub modrm : List.contains T Slot.modrm ≡ true → p.stage ≢ Stage.bare
+  pub early : List.contains T Slot.rm ≡ true → List.contains T Slot.modrm ≡ true → Yields-Early p
+  pub isReg : List.contains T Slot.isReg ≡ true → Bits.field w.m 6 2 ≡ 3
+
+pub record Leaves (T : Slots) (p q : Spot) : Type 0 where
+  pub modrm : List.contains T Slot.immFirst ≡ false → p.stage ≢ Stage.bare → q.stage ≢ Stage.bare
+  pub early :
+      List.contains T Slot.immFirst ≡ false
+      → List.contains T Slot.operand ≡ false
+      → Yields-Early p
+      → Yields-Early q
+  pub seen : Spot-hasModrm p || List.contains T Slot.operand ≡ true → Spot-hasModrm q ≡ true
+
+abbrev pub Arrives :
+    {α : Type 0} (w : Seen) (T : Slots) (R : α → Operands → Type 0) (p : Spot) (a : α) (q : Spot)
+    → Type 0
+Arrives w T R p a q =
+    (o : Operands) × ((n : Nat) × (R a o
+        × (Only T o × (Ok w T o n × (p.spent + n ≤ q.spent × Leaves T p q)))))
+
+-- Whatever the reader yields is related by `R` to operands that can be written.
+pub record Gets {α : Type 0} (w : Seen) (T : Slots) (m : DecodeM α) (R : α → Operands → Type 0)
+    : Type 0 where
+  pub out : (p : Spot) → Allows w T p → Yields w m p (Arrives w T R p)
+
+pub record Undoes {α : Type 0} (w : Seen) (T : Slots) (m : DecodeM α) (write : α → Operands)
+    : Type 0 where
+  pub gets : Gets w T m λ a o. o ≡ write a
+
+-- Operands that can be written in `n` bytes after ModRM.
+pub record Gives (w : Seen) (T : Slots) (o : Operands) (n : Nat) : Type 0 where
+  pub only : Only T o
+  pub ok : Ok w T o n
+
+not_both : (T U : Slots)
+    → follows T U ≡ true
+    → (s : Slot) → List.contains Slots.fieldSlots s ≡ true
+    → ! (List.contains T s && List.contains U s) ≡ true
+unfolding follows
+not_both T U k s = all_has _ (λ t. ! (List.contains T t && List.contains U t)) s (and_left _ _ k)
+
+not_never : (w : Seen) (T : Slots) (x : Need) → Granted w T x → Slots.Need-never x ≡ false
+unfolding Slots.Need-never
+not_never w T Need.impossible g = absurd g
+not_never w T _ g = refl
+
+pub possible : (w : Seen) (T : Slots) (xs : List Need)
+    → ((x : Need) → x ∈ xs → Granted w T x)
+    → List.any xs Slots.Need-never ≡ false
+possible w T [] g = refl
+possible w T (x ∷ xs) g =
+    rw (not_never w T x (g x ◌∈◌.head)) (possible w T xs λ y m. g y (◌∈◌.tail m))
+
+-- An operand in memory comes with its slots.
+memory_of : {w : Seen} {T : Slots} {a : Operands} {n : Nat} (x : Ok w T a n) (l : Only T a)
+    → Option.any (λ r. Operands-RmField-isMemory r) a.rm ≡ true
+    → List.contains T Slot.memory ≡ true
+      × List.contains T Slot.seg ≡ true
+      × List.contains T Slot.addr ≡ true
+unfolding Slots.marked Slots.wellFormed Slots.implies
+memory_of {w} {T} {a} x l e =
+    let m = rw (possible w T a.needs x.needs) at l.marked in
+    let c : List.contains T Slot.memory ≡ true = grind_qf in grind_qf l.formed
+
+formed : (T : Slots)
+    → Slots.wellFormed T ≡ true
+    → (List.contains T Slot.operand ≡ true
+        → List.contains T Slot.rm ≡ true × List.contains T Slot.modrm ≡ true)
+      × (List.contains T Slot.broadcast ≡ true → List.contains T Slot.rm ≡ true)
+      × (List.contains T Slot.low8 || List.contains T Slot.low16 ≡ true
+          → List.contains T Slot.low ≡ true)
+unfolding Slots.wellFormed Slots.implies
+formed T k = grind_qf
+
+no_base : (o : Option RmField)
+    → ¬ (Option.any (λ r. Operands-RmField-isMemory r) o ≡ true)
+    → Option.bind o (λ r. Operands-RmField-base r) ≡ none
+unfolding Operands-RmField-isMemory Operands-RmField-base
+no_base r e = grind_qf
+
+resize : (l : Bool) (s s' : Size16Up) (h : Bool → Writing) (x : RmField)
+    → (Operands-RmField-isMemory x ≡ true → s ≡ s')
+    → rmBytes l s' h x ≡ rmBytes l s h x
+unfolding Operands-RmField-isMemory rmBytes
+resize l s s' h (RmField.mem _ _ _) e = rw (e refl)
+resize l s s' h _ e = refl
+
+RmOk-move :
+    {w : Seen} {l l' : Bool} {s s' : Size16Up} {x : RmField} {n n' : Nat} (r : RmOk w l s x n)
+    → (l' ≡ false → l ≡ false)
+    → (Operands-RmField-isMemory x ≡ true → s ≡ s')
+    → n ≤ n'
+    → RmOk w l' s' x n'
+RmOk-move {s} {s'} {x} r f e k = record {
+  fits = r.fits;
+  base = r.base;
+  index = r.index;
+  vector = r.vector;
+  short = (r.short.0, (resize _ s s' _ x e ∙ r.short.1.0, omega r.short.1.1));
+  kind = λ a. r.kind (f a);
+  exact = λ a b.
+      let y = r.exact (f a) b in (y.0, (resize _ s s' _ x e ∙ y.1.0, (omega y.1.1.0, y.1.1.1)));
+}
+
+pub RmOk-mono :
+    {w : Seen} {n : Nat} {a b : Bool} {s : Size16Up} {x : RmField} (h : RmOk w a s x n)
+    (l : b ≡ false → a ≡ false)
+    → RmOk w b s x n
+RmOk-mono h l = RmOk-move h l (λ _. refl) omega
+
+pub RmOk-resize :
+    {w : Seen} {n : Nat} {a : Bool} {s t : Size16Up} {x : RmField} (h : RmOk w a s x n)
+    (e : Operands-RmField-isMemory x ≡ false)
+    → RmOk w a t x n
+RmOk-resize h e = RmOk-move h (λ c. c) (λ c. cc) omega
+
+Granted-move : (w : Seen) (T U : Slots)
+    → (List.contains T Slot.split ≡ true → List.contains U Slot.split ≡ true)
+    → (x : Need) → Granted w T x
+    → Granted w U x
+Granted-move w T U f Need.notMmx g = (g.0, f g.1)
+Granted-move w T U f _ g = g
+
+forall_append : {α : Type 0} {P : α → Type 0} (xs ys : List α)
+    → ((x : α) → x ∈ xs → P x)
+    → ((x : α) → x ∈ ys → P x)
+    → (x : α) → x ∈ xs ++ ys
+    → P x
+forall_append [] ys f g x m = g x m
+forall_append (_ ∷ xs) ys f g x ◌∈◌.head = f x ◌∈◌.head
+forall_append (_ ∷ xs) ys f g x (◌∈◌.tail m) = forall_append xs ys (λ y k. f y (◌∈◌.tail k)) g x m
+
+either : {α : Type 0} {P : α → Type 0} {a b : Option α}
+    → ((x : α) → a ≡ some x → P x)
+    → ((x : α) → b ≡ some x → P x)
+    → (x : α) → Option.or a b ≡ some x
+    → P x
+either {a = some _} f g = f
+either {a = none} f g = g
+
+pub both : {a b : Bool} {P : Type 0} → (a ≡ true → P) → (b ≡ true → P) → a || b ≡ true → P
+both {a = true} f g = f
+both {a = false} f g = g
+
+-- What a slot that is left out says of its field.
+kept : {T : Slots} {a : Operands} (l : Only T a)
+    → (List.contains T Slot.seg ≡ false → a.seg ≡ none)
+      × (List.contains T Slot.addr ≡ false → a.addressSize ≡ none)
+      × (List.contains T Slot.rm ≡ false → a.rm ≡ none)
+      × (List.contains T Slot.broadcast ≡ false → a.broadcast ≡ false)
+unfolding Slots.fields Slots.keep
+kept l = (λ e. sym (rw e at (ap (λ o. o.seg) l.within)),
+    λ e. sym (rw e at (ap (λ o. o.addressSize) l.within)),
+    λ e. sym (rw e at (ap (λ o. o.rm) l.within)),
+    λ e. sym (rw e at (ap (λ o. o.broadcast) l.within)))
+
+Ok-merge :
+    {w : Seen} {T U : Slots} {a b : Operands} {n k : Nat} (x : Ok w T a n) (y : Ok w U b k)
+    (l : Only T a) (l' : Only U b) (ok : follows T U ≡ true)
+    → Ok w (seq T U) (Operands-merge a b) (n + k)
+unfolding Operands-merge align Slots.fieldSlots
+Ok-merge {w} {T} {U} {a} {b} {n} {k} x y l l' ok =
+    let seg = not_both T U ok Slot.seg refl in
+    let loose = has_seq T U Slot.loose in
+    let split = has_seq T U Slot.split in
+    record {
+      size = either x.size y.size;
+      addr = either x.addr y.addr;
+      seg =
+          either
+            (λ s e.
+              x.seg s e
+              ∙ ap (λ o. Option.getD w.h.seg (usualSeg o))
+                  (grind_qf (no_base b.rm λ m. grind_qf (seg, (memory_of y l' m).1, (kept l).0))))
+            λ s e.
+              y.seg s e
+              ∙ ap (λ o. Option.getD w.h.seg (usualSeg o))
+                  (grind_qf (no_base a.rm λ m. grind_qf (seg, (memory_of x l m).1, (kept l').0),
+                    not_both T U ok Slot.rm refl, (kept l).2, (kept l').2));
+      rep = either x.rep y.rep;
+      low =
+          rw (has_seq T U Slot.low, has_seq T U Slot.low8, has_seq T U Slot.low16)
+            (grind_qf (x.low, y.low, (formed T l.formed).2, (formed U l'.formed).2,
+              not_both T U ok Slot.low refl));
+      reg = either x.reg y.reg;
+      vvvv = either x.vvvv y.vvvv;
+      rm = (x.rm.0 + y.rm.0, (omega (x.rm.1.0, y.rm.1.0, length_append a.imm b.imm),
+          either
+            (λ r e.
+              RmOk-move (x.rm.1.1 r e) (grind_qf loose)
+                (λ m.
+                  grind_qf
+                    ((memory_of x l (rw e m)).2, not_both T U ok Slot.addr refl, (kept l').1))
+                omega)
+            λ r e.
+              RmOk-move (y.rm.1.1 r e) (grind_qf loose)
+                (λ m.
+                  grind_qf
+                    ((memory_of y l' (rw e m)).2, not_both T U ok Slot.addr refl, (kept l).1))
+                omega));
+      length = either x.length y.length;
+      rounding = grind_qf (x.rounding, y.rounding);
+      mask = grind_qf (x.mask, y.mask);
+      wide = both x.wide y.wide;
+      lock = both x.lock y.lock;
+      noTrack = both x.noTrack y.noTrack;
+      broadcast = rw (has_seq T U Slot.broadcast) (
+          grind_qf (x.broadcast, y.broadcast, (formed T l.formed).1, (formed U l'.formed).1,
+            not_both T U ok Slot.rm refl, (kept l).2, (kept l).3, (kept l').2, (kept l').3));
+      nd = both x.nd y.nd;
+      recorded = either x.recorded y.recorded;
+      needs =
+          forall_append a.needs b.needs
+            (λ c m. Granted-move w T (seq T U) (grind_qf split) c (x.needs c m))
+            λ c m. Granted-move w U (seq T U) (grind_qf split) c (y.needs c m);
+    }
+
+pub Gives-merge :
+    {w : Seen} {T U : Slots} {o o' : Operands} {n k : Nat} (g : Gives w T o n) (h : Gives w U o' k)
+    (ok : follows T U ≡ true)
+    → Gives w (seq T U) (Operands-merge o o') (n + k)
+Gives-merge g h ok = record {
+  only = Only-merge g.only h.only ok;
+  ok = Ok-merge g.ok h.ok g.only h.only ok;
+}
+
+pub Ok-start : {w : Seen} {T : Slots} {n l : Nat} (e : l ≡ Bits.toNat w.h.opcode % align T)
+    → Ok w T (record Operands-blank { low = l }) n
+unfolding Operands-blank
+Ok-start e = record {
+  size = λ _. none_ne;
+  addr = λ _. none_ne;
+  seg = λ _. none_ne;
+  rep = λ _. none_ne;
+  low = e;
+  reg = λ _. none_ne;
+  vvvv = λ _. none_ne;
+  rm = (0, (omega, λ _. none_ne));
+  length = λ _. none_ne;
+  rounding = grind_qf;
+  mask = grind_qf;
+  wide = grind_qf;
+  lock = grind_qf;
+  noTrack = grind_qf;
+  broadcast = λ _. refl;
+  nd = grind_qf;
+  recorded = λ _. none_ne;
+  needs = λ _ m. elim m [ ];
+}
+
+pub Ok-blank : {w : Seen} {T : Slots} {n : Nat} (e : align T ≡ 1) → Ok w T Operands-blank n
+unfolding Operands-blank
+Ok-blank e = Ok-start (rw e omega)
+
+pub Gives-blank : {w : Seen} → Gives w [] Operands-blank 0
+unfolding align
+Gives-blank = record { only = Only-blank; ok = Ok-blank refl }
+
+pub all_one : {α : Type 0} (P : α → Type 0) {a : α} → P a → (x : α) → x ∈ [ a ] → P x
+all_one P g x ◌∈◌.head = g
+all_one P g x (◌∈◌.tail m) = elim m [ ]
+
+pub Gives-need :
+    {w : Seen} (c : Need) (g : Granted w [] c) (e : Slots.marked [] (EncField.needing c) ≡ true)
+    → Gives w [] (EncField.needing c) 0
+unfolding EncField.needing Operands-blank align Slots.wellFormed Slots.implies Slots.fields
+    Slots.keep
+Gives-need {w} c g e =
+    let x : Ok w [] Operands-blank 0 = Ok-blank refl in
+    record {
+      only = record { formed = refl; within = refl; marked = rw (e, or_true) };
+      ok = assumption (x, all_one (Granted w []) g);
+    }
+
+pub evexOnly : (w : Seen) (e : w.h.encoding ≢ Encoding.evex)
+    → w.h.aaa ≡ 0 # 3 × (w.h.z ≡ false × (w.h.evexB ≡ false × Bits.toNat w.h.ll < 2))
+unfolding Prefixes.headValid Prefixes.escapeValid Prefixes.noEvexFields bits
+evexOnly w e = grind_qf (w.parsed.valid, eq_of_beq w.h.aaa (0 # 3),
+    λ (c : w.h.ll == 0 # 2 ≡ true). ap Bits.toNat (eq_of_beq w.h.ll (0 # 2) c))
+
+widens_back : (e : Option Encoding) (T U : Slots)
+    → widens e T U ≡ true
+    → Slots.wellFormed U ≡ true
+      × (List.contains U Slot.operand ≡ true → List.contains T Slot.operand ≡ true)
+      × align T ≡ align U
+      × (List.contains U Slot.broadcast ≡ true
+          → List.contains T Slot.broadcast ≡ false
+          → List.contains T Slot.memory ≡ true
+          → Option.any (λ x. x != Encoding.evex) e ≡ true)
+unfolding widens align
+widens_back e T U k =
+    let f = λ (s : Slot). widens_has e T U s k in
+    (grind_qf, grind_qf, grind_qf (f Slot.low, f Slot.low8, f Slot.low16), grind_qf)
+
+Ok-widen :
+    {w : Seen} {T : Slots} {o : Operands} {n : Nat} (U : Slots) (e : Option Encoding)
+    (x : Ok w T o n) (l : Only T o) (k : widens e T U ≡ true)
+    (c : Option.getD e w.h.encoding ≡ w.h.encoding)
+    → Ok w U o n
+Ok-widen {w} {T} {o} U e x l k c =
+    let f = λ (s : Slot). widens_has e T U s k in
+    let g = widens_back e T U k in
+    record {
+      size = x.size;
+      addr = x.addr;
+      seg = x.seg;
+      rep = x.rep;
+      low = rw (← g.2) x.low;
+      reg = x.reg;
+      vvvv = x.vvvv;
+      rm = (x.rm.0, (x.rm.1.0,
+          λ r q. RmOk-move (x.rm.1.1 r q) (grind_qf (f Slot.loose)) (λ _. refl) omega));
+      length = x.length;
+      rounding = x.rounding;
+      mask = x.mask;
+      wide = x.wide;
+      lock = x.lock;
+      noTrack = x.noTrack;
+      broadcast = grind_qf (g.3, x.broadcast, (kept l).3, memory_of x l,
+          λ (v : w.h.encoding ≢ Encoding.evex). (evexOnly w v).1.1.0);
+      nd = x.nd;
+      recorded = x.recorded;
+      needs = λ y m. Granted-move w T U (grind_qf (f Slot.split)) y (x.needs y m);
+    }
+
+named : {a : Encoding} (e : Option Encoding)
+    → ((x : Encoding) → e ≡ some x → a ≡ x)
+    → Option.getD e a ≡ a
+named none l = refl
+named (some x) l = sym (l x refl)
+
+pub Allows-widen :
+    {w : Seen} {p : Spot} {T U : Slots} {e : Option Encoding} (j : widens e T U ≡ true)
+    (l : (x : Encoding) → e ≡ some x → w.h.encoding ≡ x) (a : Allows w U p)
+    → Allows w T p
+Allows-widen {T} {U} {e} j l a =
+    let f = λ (s : Slot). widens_has e T U s j in
+    record {
+      length = λ s. a.length (grind_qf (f Slot.length));
+      vexOnly = grind_qf (f Slot.vexOnly, a.vexOnly, named e l);
+      modrm = λ s. a.modrm (grind_qf (f Slot.modrm));
+      early = λ s t. a.early (grind_qf (f Slot.rm)) (grind_qf (f Slot.modrm));
+      isReg = λ s. a.isReg (grind_qf (f Slot.isReg));
+    }
+
+pub Gives-widen :
+    {w : Seen} {T U : Slots} {o : Operands} {n : Nat} {e : Option Encoding}
+    (j : widens e T U ≡ true) (l : (x : Encoding) → e ≡ some x → w.h.encoding ≡ x)
+    (g : Gives w T o n) (c : e ≡ some Encoding.legacy → List.any o.needs Slots.Need-legacy ≡ true)
+    → Gives w U o n
+Gives-widen {U} {e} j l g c = record {
+  only = Only-widen g.only j c;
+  ok = Ok-widen U e g.ok g.only j (named e l);
+}
+
+pub Leaves-widen :
+    {p : Spot} {T U : Slots} {q : Spot} (e : Option Encoding) (j : widens e T U ≡ true)
+    (a : Leaves T p q)
+    → Leaves U p q
+Leaves-widen {T} {U} e j a =
+    let f = λ (s : Slot). widens_has e T U s j in
+    record {
+      modrm = λ s. a.modrm (grind_qf (f Slot.immFirst));
+      early = λ s t. a.early (grind_qf (f Slot.immFirst)) (grind_qf (f Slot.operand));
+      seen = λ s. a.seen (grind_qf ((widens_back e T U j).1));
+    }
+
+pub Allows-left :
+    {w : Seen} {p : Spot} {T : Slots} (U : Slots) (a : Allows w (seq T U) p) → Allows w T p
+Allows-left {T} U a =
+    let f = has_seq T U in
+    record {
+      length = λ s. a.length (rw (f, s));
+      vexOnly = λ s. a.vexOnly (rw (f, s));
+      modrm = λ s. a.modrm (rw (f, s));
+      early = λ s t. a.early (rw (f, s)) (rw (f, t));
+      isReg = λ s. a.isReg (rw (f, s));
+    }
+
+first : (T U : Slots)
+    → follows T U ≡ true
+    → ! (List.contains T Slot.immFirst && List.contains U Slot.modrm) ≡ true
+unfolding follows
+first T U = and_right _ _
+
+pub Allows-right :
+    {w : Seen} {p : Spot} {T U : Slots} {q : Spot} (a : Allows w (seq T U) p) (l : Leaves T p q)
+    (f : Slots.wellFormed T ≡ true) (ok : follows T U ≡ true)
+    → Allows w U q
+unfolding Slots.fieldSlots
+Allows-right {T} {U} a l f ok =
+    let c = has_seq T U in
+    let i = first T U ok in
+    record {
+      length = λ s. a.length (rw (c, s, or_true));
+      vexOnly = λ s. a.vexOnly (rw (c, s, or_true));
+      modrm = λ s. l.modrm (grind_qf i) (a.modrm (rw (c, s, or_true)));
+      early = λ s t.
+          l.early (grind_qf i) (grind_qf ((formed T f).0, not_both T U ok Slot.rm refl))
+            (a.early (rw (c, s, or_true)) (rw (c, t, or_true)));
+      isReg = λ s. a.isReg (rw (c, s, or_true));
+    }
+
+pub Allows-saw : {w : Seen} {p : Spot} {T : Slots} (a : Allows w T p) → Allows w T (Spot-sawModrm p)
+Allows-saw {p} a = record {
+  length = a.length;
+  vexOnly = a.vexOnly;
+  modrm = λ _. Yields-saw p;
+  early = λ s u. Yields-Early-saw p (a.early s u);
+  isReg = a.isReg;
+}
+
+pub Leaves-trans : {p : Spot} {T U : Slots} {q r : Spot} (a : Leaves T p q) (b : Leaves U q r)
+    → Leaves (seq T U) p r
+unfolding Spot-hasModrm
+Leaves-trans {T} {U} a b =
+    let f = has_seq T U in
+    record {
+      modrm = grind_qf (f Slot.immFirst, a.modrm, b.modrm, a.seen, b.seen);
+      early = grind_qf (f Slot.immFirst, f Slot.operand, a.early, b.early);
+      seen = grind_qf (f Slot.operand, a.seen, b.seen);
+    }
+
+pub Leaves-same : {p : Spot} {T : Slots} (e : List.contains T Slot.operand ≡ false) → Leaves T p p
+Leaves-same e = grind_qf
+
+pub Leaves-saw : {p : Spot} {T : Slots} → Leaves T p (Spot-sawModrm p)
+unfolding Spot-sawModrm Spot-hasModrm
+Leaves-saw = grind_qf
+
+pub Leaves-later :
+    {p : Spot} {T : Slots} {q : Spot} (a : Leaves T (Spot-sawModrm p) q) → Leaves T p q
+Leaves-later {p} {T} a = record {
+  modrm = λ s _. a.modrm s (Yields-saw p);
+  early = λ s u e. a.early s u (Yields-Early-saw p e);
+  seen = λ s. a.seen (rw ((Leaves-saw {T = T}).seen s));
+}
+
+pub Arrives-same :
+    {α : Type 0} {w : Seen} (p : Spot) {T : Slots} (R : α → Operands → Type 0) {o : Operands}
+    (a : α) (r : R a o) (g : Gives w T o 0) (e : List.contains T Slot.operand ≡ false)
+    → Arrives w T R p a p
+Arrives-same p R a r g e = (_, (0, (r, (g.only, (g.ok, (omega, Leaves-same e))))))
+
+pub Arrives-saw :
+    {α : Type 0} {w : Seen} (p : Spot) {T : Slots} (R : α → Operands → Type 0) {o : Operands}
+    (a : α) (r : R a o) (g : Gives w T o 0)
+    → Arrives w T R p a (Spot-sawModrm p)
+unfolding Spot-sawModrm
+Arrives-saw p R a r g = (_, (0, (r, (g.only, (g.ok, (omega, Leaves-saw))))))
+
+pub Arrives-later :
+    {α : Type 0} {w : Seen} (p : Spot) {T : Slots} (R : α → Operands → Type 0) {q : Spot} (a : α)
+    → Arrives w T R (Spot-sawModrm p) a q
+    → Arrives w T R p a q
+unfolding Spot-sawModrm
+Arrives-later p R a =
+    λ (o, (n, (r, (l, (y, (le, z)))))). (o, (n, (r, (l, (y, (le, Leaves-later z))))))
+
+pub Gets-pure : {α : Type 0} {w : Seen} {R : α → Operands → Type 0} (a : α) (h : R a Operands-blank)
+    → Gets w [] (DecodeM.pure a) R
+Gets-pure {R} a h = record { out = λ p _. Yields-pure a (Arrives-same p R a h Gives-blank refl) }
+
+pub Gets-bind :
+    {α β : Type 0} {w : Seen} {T U : Slots} {R : α → Operands → Type 0} {m : DecodeM β}
+    (k : β → DecodeM α) (h : Gets w T m λ a o. Gets w U (k a) λ b o'. R b (Operands-merge o o'))
+    (ok : follows T U ≡ true)
+    → Gets w (seq T U) (DecodeM.◌>>=◌ m k) R
+Gets-bind {U} k h ok = record {
+  out = λ p a. Yields-bind k (
+      Yields-mono (h.out p (Allows-left U a)) λ _ q (o, (n, (r, (b, (c, (d, e)))))).
+        Yields-mono (r.out q (Allows-right a e b.formed ok))
+          λ _ _ (o', (n', (r', (b', (c', (d', e')))))). (_, (n + n', (r', (Only-merge b b' ok,
+            (Ok-merge c c' b b' ok, (omega, Leaves-trans e e')))))));
+}
+
+pub Gets-mono :
+    {α : Type 0} {w : Seen} {T : Slots} {m : DecodeM α} {R Q : α → Operands → Type 0}
+    (h : Gets w T m Q) (k : (a : α) (o : Operands) → Q a o → R a o)
+    → Gets w T m R
+Gets-mono h k = record {
+  out = λ p x. Yields-mono (h.out p x) λ a q y. (y.0, (y.1.0, (k a y.0 y.1.1.0, y.1.1.1)));
+}
+
+pub Gets-undoes :
+    {α : Type 0} {w : Seen} {T : Slots} {m : DecodeM α} {R : α → Operands → Type 0}
+    {write : α → Operands} (h : Undoes w T m write) (r : (a : α) → R a (write a))
+    → Gets w T m R
+Gets-undoes {R} h r = Gets-mono h.gets λ a o e. subst (R a) (sym e) (r a)
+
+pub Gets-step :
+    {α β : Type 0} {w : Seen} {T U : Slots} {R : α → Operands → Type 0} {m : DecodeM β}
+    (k : β → DecodeM α) {write : β → Operands} (h : Undoes w T m write)
+    (r : (a : β) → Gets w U (k a) λ b o. R b (Operands-merge (write a) o)) (ok : follows T U ≡ true)
+    → Gets w (seq T U) (DecodeM.◌>>=◌ m k) R
+Gets-step {w} {U} {R} k h r = Gets-bind k (Gets-undoes h r)
+
+-- A reader for which nothing is written.
+pub Gets-skip :
+    {α β : Type 0} {w : Seen} {T U : Slots} {R : α → Operands → Type 0} {m : DecodeM β}
+    (k : β → DecodeM α) (h : Gets w T m λ a o. o ≡ Operands-blank × Gets w U (k a) R)
+    (ok : follows T U ≡ true)
+    → Gets w (seq T U) (DecodeM.◌>>=◌ m k) R
+Gets-skip {R} k h =
+    Gets-bind k (Gets-mono h λ a o e. Gets-mono e.1 λ b o' r. rw (e.0, blank_merge o') r)
+
+pub Gets-map :
+    {α β : Type 0} {w : Seen} {T : Slots} {R : α → Operands → Type 0} {m : DecodeM β} (g : β → α)
+    (h : Gets w T m λ a. R (g a))
+    → Gets w T (DecodeM.◌>>=◌ m λ x. DecodeM.pure (g x)) R
+Gets-map g h = record { out = λ p a. Yields-map g (h.out p a) }
+
+pub Gets-last :
+    {α : Type 0} {w : Seen} {T : Slots} {m : DecodeM α} {R : α → Operands → Type 0}
+    (h : Gets w T m λ a o. R a (Operands-merge o Operands-blank))
+    → Gets w T m R
+Gets-last {R} h = Gets-mono h λ a o r. subst (R a) (merge_blank o) r
+
+pub Gets-widenIn :
+    {α : Type 0} {w : Seen} {T U : Slots} {m : DecodeM α} {R : α → Operands → Type 0}
+    {e : Option Encoding}
+    (h : Gets w T m
+      λ a o. R a o × (e ≡ some Encoding.legacy → List.any o.needs Slots.Need-legacy ≡ true))
+    (l : (x : Encoding) → e ≡ some x → w.h.encoding ≡ x) (k : widens e T U ≡ true)
+    → Gets w U m R
+Gets-widenIn {e} h l k = record {
+  out = λ p a. Yields-mono (h.out p (Allows-widen k l a)) λ _ q (o, (n, (r, (b, (c, (d, z)))))).
+      let g = Gives-widen k l (record { only = b; ok = c }) r.1 in
+      (o, (n, (r.0, (g.only, (g.ok, (d, Leaves-widen e k z))))));
+}
+
+pub Gets-widen :
+    {α : Type 0} {w : Seen} {T U : Slots} {m : DecodeM α} {R : α → Operands → Type 0}
+    (h : Gets w T m R) (k : widens none T U ≡ true)
+    → Gets w U m R
+Gets-widen h k = Gets-widenIn (Gets-mono h λ _ _ r. (r, none_ne)) (λ _. none_ne) k
+
+-- A part for which nothing more is read.
+pub Gets-add :
+    {α : Type 0} {w : Seen} {T U : Slots} {m : DecodeM α} {R : α → Operands → Type 0} {o : Operands}
+    (g : Gives w T o 0) (h : Gets w U m λ a o'. R a (Operands-merge o o'))
+    (ok : ! List.contains T Slot.operand && follows T U ≡ true)
+    → Gets w (seq T U) m R
+unfolding monad
+Gets-add {w} {U} {m} {R} g h ok =
+    Gets-bind {m = DecodeM.pure tt} (λ _. m)
+      (record {
+        out = λ p _.
+            Yields-pure tt (
+              Arrives-same p (λ _ o. Gets w U m λ a o'. R a (Operands-merge o o')) tt h g grind_qf);
+      })
+      (and_right _ _ ok)
+
+pub Gets-invalid :
+    {α : Type 0} {w : Seen} {T : Slots} {R : α → Operands → Type 0} → Gets w T DecodeM.invalid R
+Gets-invalid = record { out = λ _ _. Yields-invalid }
+
+pub Gets-unmodelled :
+    {α : Type 0} {w : Seen} {T : Slots} {R : α → Operands → Type 0} → Gets w T DecodeM.unmodelled R
+unfolding monad DecodeM.unmodelled
+Gets-unmodelled = record { out = λ _ _. Yields-none λ _ _. refl }
+
+pub Gets-mayReject :
+    {α : Type 0} {w : Seen} {T : Slots} {R : α → Operands → Type 0} (d : Choice)
+    (k : Unit → DecodeM α)
+    → Gets w T (DecodeM.◌>>=◌ (DecodeM.mayReject d) k) R
+unfolding monad
+Gets-mayReject d k = record { out = λ _ _. Yields-none λ _ _. refl }
+
+pub Gets-reserved :
+    {α : Type 0} {w : Seen} {T : Slots} {R : α → Operands → Type 0} (d : Choice)
+    (k : Unit → DecodeM α)
+    → Gets w T (DecodeM.◌>>=◌ (DecodeM.reservedIf d true) k) R
+unfolding monad DecodeM.reservedIf
+Gets-reserved d k = record { out = λ _ _. Yields-none λ _ _. refl }
+
+pub Gets-head :
+    {α : Type 0} {w : Seen} {T : Slots} {R : α → Operands → Type 0} (k : Head → DecodeM α)
+    (h : (c : Option Byte) → Gets w T (k (record w.h { modrm = c })) R)
+    → Gets w T (DecodeM.◌>>=◌ DecodeM.head k) R
+Gets-head k h = record { out = λ p a. Yields-bind k (Yields-head λ c. (h c).out p a) }
+
+pub Gets-branch :
+    {α : Type 0} {w : Seen} {T U : Slots} {m : DecodeM α} {R : α → Operands → Type 0} {e : Encoding}
+    (h : Gets w T m λ a o. R a (Operands-merge (EncField.encoding e) o)) (c : w.h.encoding ≡ e)
+    (k : widens (some e) T U ≡ true)
+    → Gets w U m R
+unfolding EncField.encoding EncField.needing seq follows Slots.fieldSlots Operands-merge
+    Operands-blank Slots.marked Slots.lows Slots.Need-legacy Slots.Need-steady
+Gets-branch {T} {e} h c k =
+    Gets-widenIn {T = seq [] T} {e = some e}
+      (Gets-add (Gives-need (Need.encoding e) c refl)
+        (Gets-mono h λ _ _ x. (x, λ t. rw (some_inj t))) refl)
+      (λ _ l. c ∙ some_inj l) k
+
+pub Gets-byEncoding :
+    {α : Type 0} {w : Seen} {U : Slots} {x y z : DecodeM α} {R : α → Operands → Type 0}
+    {T₁ T₂ T₃ : Slots}
+    (a : Gets w T₁ x λ a1 o. R a1 (Operands-merge (EncField.encoding Encoding.legacy) o))
+    (b : Gets w T₂ y λ a2 o1. R a2 (Operands-merge (EncField.encoding Encoding.vex) o1))
+    (c : Gets w T₃ z λ a3 o2. R a3 (Operands-merge (EncField.encoding Encoding.evex) o2))
+    (k : widens (some Encoding.legacy) T₁ U
+        && widens (some Encoding.vex) T₂ U
+        && widens (some Encoding.evex) T₃ U
+      ≡ true)
+    → Gets w U (DecField.byEncoding x y z) R
+unfolding DecField.byEncoding
+Gets-byEncoding {w} {U} {x} {y} {z} {R} a b c k = Gets-head _ λ _. go w.h.encoding refl
+  where
+    go : (e : Encoding)
+        → w.h.encoding ≡ e
+        → Gets w U (elim e [ Encoding.legacy ↦ x | Encoding.vex ↦ y | Encoding.evex ↦ z ]) R
+    go Encoding.legacy e = Gets-branch a e grind_qf
+    go Encoding.vex e = Gets-branch b e grind_qf
+    go Encoding.evex e = Gets-branch c e grind_qf
+
+-- `r` may use that the operand is a register.
+pub Gets-isRegister :
+    {α : Type 0} {w : Seen} {T U V' : Slots} {x y : DecodeM α} {R : α → Operands → Type 0}
+    (r : Bits.field w.m 6 2 ≡ 3 → Gets w T x R) (a : Gets w U y R)
+    (k : widens none T V' && widens none U V' && List.contains V' Slot.modrm ≡ true)
+    → Gets w V' (DecodeM.◌>>=◌ DecodeM.isRegister λ x1. if x1 then x else y) R
+Gets-isRegister {V'} {R} r a k = record {
+  out = λ p c.
+      Yields-isRegister (c.modrm grind_qf)
+        (λ e.
+          Yields-mono ((Gets-widen {U = V'} (r (eq_of_beq _ _ e)) grind_qf).out _ (Allows-saw c))
+            λ a _. Arrives-later p R a)
+        λ _.
+          Yields-mono ((Gets-widen {U = V'} a grind_qf).out _ (Allows-saw c))
+            λ a _. Arrives-later p R a;
+}

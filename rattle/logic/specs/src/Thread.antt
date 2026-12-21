@@ -1,83 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What every call passes of its thread. `Ambient.antt` defines the two opaque parts.
+-- Using a function at a spec that its declared ones imply: as a witness, in a `dyn` or as a pointer.
+--
+-- `Declared` is part of what formulas mean, so it can't ask whether one formula implies another.
+-- Instead a crate lists its weakenings as data, and its theorem proves them.
 
-mod Thread {𝓁} where
-from Prim.Native.Nat use suc, ℕ
-from RattleAssertions.Shares use Piece, Share, whole
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use scalar
-from RattleLanguage.Value use unit
-from RattleOwnership.Atom {𝓁} use
-    has_cells, has_obligations, has_running, is_atom_alive, is_bound_to_end
-from RattleOwnership.Formula {𝓁} use Formula, fatom, fown, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Model use Model, nil, number, pair
-from RattleOwnership.Name {𝓁} use Name, item, nothing
-from RattleOwnership.Needs use Home
-from RattleOwnership.Stage use Alive, Extent, unbounded, up_to
-from RattleSpecs.Accounts use Thread
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
+mod Weakening {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌
+from RattleAssertions.Derived {𝓁} use step_to
+from RattleAssertions.Quantifiers use exists, for_any
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value
+from RattleOwnership.Formula {𝓁} use Row
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Setting {𝓁} use Setting, the_base
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
+from RattleTriples.Fold use CanFall, Fold, Includes, IsTotal
+from std.List use List
+from std.Path use ◌≡◌
 
-abbrev pub ambient_id : ℕ
-ambient_id = 90
+pub record ClaimsLess (weak strong : Fold) : Type 0 where
+  pub includes : Includes weak strong
+  pub decreases : (callee : Fold) → CanFall strong callee → CanFall weak callee
+  pub is_total : IsTotal weak → IsTotal strong
 
--- A ghost type, which the link defines once it knows every static and thread local.
-abbrev pub Ambient : Name
-Ambient = item (scalar Ty.unit) ambient_id nothing
+pub record Weakening : Type (𝓁 + 2) where
+  pub Case : Type (𝓁 + 1)
+  -- Each call may use a different one of the stronger rows.
+  pub Index : Case → Type 0
+  pub stronger : (c : Case) → Index c → Row
+  pub weaker : Case → Row
 
--- A home is a ghost name, whose cells form five rows: the atom of its clock, the atom of its thread
--- locals' lifetime, a key for each of its `Cell`s, a key for each stage of its thread locals, and
--- its exit level.
-abbrev pub in_row : (row : ℕ) → (ℕ → Piece Model) → ℕ → ℕ → Piece Model
-in_row row pieces j k = cond (eqb j row) (pieces k) none
+-- A ghost of the stronger spec that suits a call by the weaker one, whose ghost is z.
+pub record Substitute (stronger weaker : Row) (z : weaker.Ghost) : Type 𝓁 where
+  pub picked : stronger.Ghost
+  pub same_call :
+      ◌≡◌ {A = List Concrete × Concrete × ℕ}
+        (weaker.parameters, weaker.result, (weaker.claim z).thread)
+        (stronger.parameters, stronger.result, (stronger.claim picked).thread)
+  pub claims_less : ClaimsLess (weaker.claim z).fold (stronger.claim picked).fold
 
-abbrev pub fatom_of : Home → (row atom : ℕ) → Formula
-fatom_of home row a = fsome Share λ q. fatom (has_cells home (in_row row λ _. some (q, number a)))
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- The stronger row's precondition, and a ghost step from its postcondition to the weaker one's.
+  abbrev pub substituted : (stronger weaker : Row) → weaker.Ghost → List Value → Assertion
+  substituted stronger weaker z arguments = exists λ (u : Substitute stronger weaker z).
+      mean (stronger.pre u.picked arguments)
+      ∗ for_any λ v. step_to (world emp) (mean (stronger.post u.picked v)) (mean (weaker.post z v))
 
--- The right to open this thread's cells, its thread locals, and a `&` to every static.
-unfoldable pub fambient : (id : ℕ) → Home → Formula
-fambient id home = fown Ambient (pair (number id) (number home)) unit
+  -- It takes only ghost steps, so it can't rest on a call or on another weakening.
+  abbrev pub Implies : (Index : Type 0) → (Index → Row) → Row → Type (𝓁 + 1)
+  Implies Index stronger weaker =
+      (z : weaker.Ghost) (arguments : List Value)
+      → mean (weaker.pre z arguments) ⇛ exists λ i. substituted (stronger i) weaker z arguments
 
-abbrev pub is_alive : (stage : ℕ) (stages : Extent) → Bool
-is_alive _ unbounded = true
-is_alive stage (up_to limit) = ltb stage limit
+  pub record IsSound (w : Weakening) : Type (𝓁 + 2) where
+    pub implies : (c : w.Case) → Implies (w.Index c) (w.stronger c) (w.weaker c)
 
-abbrev pub fstage_keys : Home → (stages : Extent) → Formula
-fstage_keys home a =
-    fatom (has_cells home (in_row 3 λ stage. cond (is_alive stage a) (some (whole, nil)) none))
-
-abbrev pub extent_code : Extent → ℕ
-extent_code unbounded = 0
-extent_code (up_to n) = suc n
-
--- It never changes, so this can be copied.
-abbrev pub fexit_level : Home → Extent → Formula
-fexit_level home level = fatom_of home 4 (extent_code level)
-
-unfoldable pub flocals_last : Home → Share → Alive → Formula
-flocals_last home r a = fsome ℕ λ ν.
-    fatom_of home 1 ν
-    ⋆ fatom (is_atom_alive ν λ _. r)
-    ⋆ fstage_keys home a.stages
-    ⋆ fexit_level home a.exit_level
-
-abbrev pub fown_share : (id : ℕ) → Option Share → Formula
-fown_share _ (some q) = fatom (has_running q)
-fown_share id none = fatom (is_bound_to_end id)
-
-abbrev pub fspare : List Share → Formula
-fspare [] = ftrue
-fspare (q ∷ rest) = fatom (has_running q) ⋆ fspare rest
-
-unfoldable pub fstanding : (id : ℕ) → Option Share → (spare : List Share) → Formula
-fstanding id own spare = fown_share id own ⋆ fspare spare
-
-abbrev pub fthread : Thread → Formula
-fthread t =
-    (fambient t.id t.home ⋆ flocals_last t.home t.share t.alive ⋆ fstanding t.id t.running t.spare)
-    ⋆ fatom (has_obligations t.id t.owes)
+  -- The program lists this weakening.
+  pub record MayWeaken (w : Weakening) : Type (𝓁 + 1) where
+    pub listed : (c : w.Case) → S.interface.Weakens (w.Index c) (w.stronger c) (w.weaker c)

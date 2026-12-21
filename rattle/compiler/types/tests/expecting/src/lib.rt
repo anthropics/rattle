@@ -1,14 +1,65 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Readers for tests. Each aborts unless what it is asked for is there.
+ghost { from Rattle.types.specs.Table use Has };
+ghost { from RattleLemmas.Quantifiers use All };
 
-#![targets("x86_64-linux")]
+use types::{Head, Interner, Lifetime, Table, Ty};
 
-mod inference;
-mod items;
-mod tables;
+pub(crate) fn expect_type(table: &Table, ty: Ty)
+    ensures { Has table.now ty }
+{
+    assert!(table.has(ty), "a type isn't in its table");
+}
 
-pub use inference::ExpectInInference;
-pub use items::{ExpectInClosedItems, ExpectInItems, new_item};
-pub use tables::{ExpectInInterner, ExpectInTable};
+pub(crate) fn expect_all(table: &Table, types: &[Ty])
+    ensures { All (Has table.now) types.now }
+{
+    for ty in types {
+        expect_type(table, *ty);
+    }
+}
+
+pub trait ExpectInTable {
+    fn head(&self, ty: Ty) -> Head;
+
+    fn children(&self, ty: Ty) -> &[Ty];
+
+    fn lifetimes(&self, ty: Ty) -> &[Lifetime];
+}
+
+impl ExpectInTable for Table {
+    fn head(&self, ty: Ty) -> Head
+        panics_only_if { ⊤ }
+    {
+        expect_type(self, ty);
+        self.head_at(ty)
+    }
+
+    fn children(&self, ty: Ty) -> &[Ty]
+        panics_only_if { ⊤ }
+    {
+        expect_type(self, ty);
+        self.children_at(ty)
+    }
+
+    fn lifetimes(&self, ty: Ty) -> &[Lifetime]
+        panics_only_if { ⊤ }
+    {
+        expect_type(self, ty);
+        self.lifetimes_at(ty)
+    }
+}
+
+pub trait ExpectInInterner {
+    fn intern(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty;
+}
+
+impl ExpectInInterner for Interner {
+    fn intern(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty
+        panics_only_if { ⊤ }
+    {
+        self.try_add(head, lifetimes, children)
+            .expect("a type isn't in its table")
+    }
+}

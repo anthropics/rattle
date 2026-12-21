@@ -1,24 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Beneath `elim x [ … ]` the call writes `x` only inside `mkd x zero`, an argument that the hypothesis keeps and that hands nothing over. But that argument's TYPE, `Dd x`, decides the blank at
--- the first argument, which the hypothesis takes. So `x` reaches the call's term, and is refused (docs/elaborator/s4 §4.10).
+-- A right text. The call leaves the implicit `{a}` out; nothing is carried from the reading of the clause as written (the `unfold`). The first attempt is refused for the dimension, which the call varies; the second binds dimensions and matches from the left, and there the call is not the
+-- hypothesis: `a` is kept as `suc m`, so `q m`, which the hypothesis takes, does not fit its place: a `TypeMismatch`, after a recursive call. The third attempt
+-- serves. Guards against making it on `NotStructural` alone.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data L : Type 0 where
-  lnil : L
-  lcons : ℕ → L → L
+data Q : ℕ → Type 0 where
+  q : (n : ℕ) → Q n
 
-data Dd (m : ℕ) : Type 0 where
-  dd1 : ℕ → Dd m
+dd : ℕ → ℕ
+dd n = n
 
-abbrev mkd : (c b : ℕ) → Dd c
-mkd c b = dd1 b
-
-abbrev w : (n m : ℕ) → Id ℕ n m → Dd n → L → ℕ
-w n m refl (dd1 zero) lnil = n
-w n m refl (dd1 (suc c)) lnil = n
-w n m refl (dd1 (suc c)) (lcons x xs) = zero
-w n m refl (dd1 zero) (lcons x xs) = elim x [ zero ↦ w _ _ refl (mkd x zero) xs | suc k ↦ zero ]
+abbrev f : (i : 𝕀) → {a : ℕ} → Q a → ℕ → ℕ
+f i {a = zero} p zero = zero
+f i {a = zero} p (suc b) = b
+f i {a = suc m} p zero = m
+f i {a = suc m} p (suc b) = let z0 : ℕ = unfold dd in zero in f 0 (q m) b

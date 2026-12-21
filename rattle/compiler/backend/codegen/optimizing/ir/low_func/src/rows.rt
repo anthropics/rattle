@@ -1,25 +1,59 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reading a row of a function's tables.
+//! Whether a function's calls fit what `regs` asks of them.
 
-ghost { from Rattle.wide_low.specs.TheConstants use BLOCKS, INSTS };
-ghost { from native.List use get_or };
+ghost { from Rattle.low_func.specs.Named use CallFits, SignatureFits, WordsFit };
+ghost { from Rattle.wide_low.specs.Edges use CasesFit, edge_at, edge_count };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use wide_low::Rows;
+use crate::regs;
+use ids::{ATS, FNS, FnId, Run, Signatures};
+use support::run;
+use wide_low::{Func, Inst, Term};
 
-pub fn inst<I, K>(f: &Rows<I, K>, k: usize) -> &I
-    requires { k < INSTS }
-    ensures { ((d : I) → result.now ≡ get_or f.now.insts k d) × (length f.now.insts ≡ INSTS) }
+const MAX_WORDS: u32 = ids::MAX_WORDS as u32;
+
+fn run_fits(run: Run) -> bool
+    ensures { result ≡ true → WordsFit run }
 {
-    let rows: &[I] = &f.insts;
-    &rows[k]
+    run.len <= MAX_WORDS && run::within(run, ATS)
 }
 
-pub fn block<I, K>(f: &Rows<I, K>, b: usize) -> &K
-    requires { b < BLOCKS }
-    ensures { ((d : K) → result.now ≡ get_or f.now.blocks b d) × (length f.now.blocks ≡ BLOCKS) }
+pub fn signature_fits(sigs: &Signatures, id: FnId) -> bool
+    ensures { result ≡ true → SignatureFits sigs.now id }
 {
-    let rows: &[K] = &f.blocks;
-    &rows[b]
+    if id.id as usize >= FNS {
+        return false;
+    }
+    let signature = &sigs.of[id.id as usize];
+    run_fits(signature.params) && run_fits(signature.results)
+}
+
+pub fn inst_fits<O>(sigs: &Signatures, inst: &Inst<O>) -> bool
+    ensures { result ≡ true → CallFits sigs.now inst.now }
+{
+    match *inst {
+        Inst::Call { callee } => signature_fits(sigs, callee),
+        Inst::Nop
+        | Inst::Op { .. }
+        | Inst::Move { .. }
+        | Inst::Havoc { .. }
+        | Inst::Address { .. } => true,
+    }
+}
+
+/// Whether each edge of `term` goes to a block of `f`.
+pub fn edges_fit<O, C>(f: &Func<O, C>, term: &Term<C>) -> bool
+    requires { CasesFit term.now }
+    ensures {
+        T result → (k : ℕ) → k < edge_count term.now → (edge_at f.now term.now k).id < f.now.nblocks
+    }
+{
+    for k in 0..regs::edges(term) {
+        if regs::edge(f, term, k).id as usize >= f.nblocks {
+            return false;
+        }
+    }
+    true
 }

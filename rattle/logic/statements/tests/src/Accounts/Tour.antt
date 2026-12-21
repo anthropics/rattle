@@ -1,147 +1,107 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a thread owes and its shares of the right to start endless threads are one value, its account.
--- `partial` and `total` leave it alone. A function that returns or takes a guard or a handle writes
--- `partial_triple` or `total_triple`, whose conditions also bind the account before and after the call.
-mod Tour {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleAssertions.Shares use Share, half
-from RattleDenotation.Operations use Builtin
-from RattleDescriptions.Calls use Wanted
-from RattleDescriptions.Changing {𝓁} use changes_from
-from RattleDescriptions.Locking use Owes, owing, owing_only
-from RattleDescriptions.Mode {𝓁} use any_effects, no_effects, panics_only_if, when_partial
-from RattleDescriptions.Spec {𝓁} use
-    Assumes, HasChange, Limit, Post, PostAt, Pre, SourceRun, first_account, partial, partial_triple,
-    says, total, total_triple, unchanged, while_owing_nothing
-from RattleOwnership.Model use left_of
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
-from RattleOwnership.Source {𝓁} use SourceType, unit_source
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleStatements.Changing {𝓁} use ChangingGoal
-from RattleStatements.Locking {𝓁} use lending_half, regaining
-from RattleStatements.Proofs.Triples {𝓁} use
-    never_entered, partial_is_a_triple, total_is_a_triple, triple_is_partial, triple_is_total
-from RattleStatementsTests.Accounts.Guards {𝓁} use
-    MayLock, Meets, Runs, a_lie_would_link, byte, guard, has_a_level, has_guards, it_returns_seven,
-    lock, lock-mir, lock-proof, never_returns, not_while_free, owes_nothing, release-mir,
-    release-proof, releasing_links, serve-mir, serve-proof, serving_links, unlock, unlock-mir,
-    unlock-proof, unlocking
-from RattleStatementsTests.Accounts.Handles {𝓁} use
-    JoiningLinks, joining_links, handle, joining, main_is_accepted, spawning
-from RattleTriples.Obligations use Obligation
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
+-- What a caller has to show, and what it learns.
+
+mod Clauses {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from RattleDescriptions.Callable {𝓁} use Callable, callable, clauses_at
+from RattleDescriptions.Calls use Floor, Wanted, as_a_value, needs_for, no_cost, panic
+from RattleDescriptions.Clauses {𝓁} use Clauses
+from RattleDescriptions.Mode {𝓁} use panics_only_if
+from RattleLanguage.Syntax use u8, user_abort
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Model use Model, listed, nil, number
+from RattleOwnership.References use mut
+from RattleOwnership.Source {𝓁} use mut_source, unit_source, unsigned_source
+use RattleOwnership.Stage
+from RattleStatements.Mode {𝓁} use all_but_panics
+from RattleStatements.Proofs.Effects {𝓁} use lets_all_but_panics
+from RattleTriples.Fold use Fold, MayAbort, MayCall
+from RattleTriples.Measure use no_calls, unbounded
+from std.Bool use Bool, false, false≢true, true
+from std.List use [], ◌∷◌
 from std.Logic use Lift
-from std.Option use some
+from std.Option use none
 from std.Path use refl, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- `partial` and `total` are the triples that give the account back
+--     fn bump(x: &mut u8)
+--         requires { x.old < 255 }
+--         total_if { x.old < 100 }
+--         panics_only_if { x.old < 1 }
+--         ensures { x.new ≡ x.old + 1 }
+abbrev bump : Callable
+bump =
+    callable as_a_value 1 (λ _. []) (λ κ. [ mut_source (κ 0) (unsigned_source u8) ])
+      (λ _. unit_source) (Unit {𝓁})
+      λ _ _. record {
+        requires = λ _ x. Lift {0, 𝓁} (x.old < 255);
+        total_if = λ _ x. Lift {0, 𝓁} (x.old < 100);
+        allows = λ _ x. panics_only_if (Lift {0, 𝓁} (x.old < 1));
+        ensures = λ _ x _. Lift {0, 𝓁} (x.new ≡ x.old + 1);
+      }
 
-  mod _ {parameters : List SourceType} {result : SourceType} (run : SourceRun parameters result)
-      (allows : Limit parameters) (pre : Pre parameters) (post : Post parameters result) where
-    abbrev as_it_was : PostAt parameters result
-    as_it_was = unchanged parameters result post
+abbrev floor : Floor
+floor = record {
+  measure = no_calls;
+  generic = no_cost;
+  during = [];
+  level = 0;
+  alive = Stage.below 0;
+  depth = unbounded;
+  rank = 0;
+  is_deep = λ _ _. tt;
+}
 
-    partial_is_for_a_thread_that_owes_nothing :
-        (partial allows pre run post
-          → partial_triple allows (while_owing_nothing parameters λ _. pre) run as_it_was)
-        × (partial_triple allows (while_owing_nothing parameters λ _. pre) run as_it_was
-            → partial allows pre run post)
-    partial_is_for_a_thread_that_owes_nothing =
-        (partial_is_a_triple run allows pre post, triple_is_partial run allows pre post)
+abbrev wanting : (is_total may_panic : Bool) → Wanted
+wanting is_total may_panic = record { is_total = is_total; may = all_but_panics may_panic }
 
-    total_is_for_any_thread :
-        (total allows pre run post → total_triple allows (λ _. pre) run as_it_was)
-        × (total_triple allows (λ _. pre) run as_it_was → total allows pre run post)
-    total_is_for_any_thread =
-        (total_is_a_triple run allows pre post, triple_is_total run allows pre post)
+abbrev triple : (is_total may_panic : Bool) → Clauses
+triple is_total may_panic =
+    clauses_at (bump.stated (λ _. [], tt)) (wanting is_total may_panic) floor
 
-  -- ---- fn lock(level: u8) -> Guard, and fn unlock(g: Guard)
+abbrev pointing_to : ℕ → Model
+pointing_to n = listed [ mut 0 (number n) ]
 
-  abbrev lock-spec : SourceRun [ byte ] guard → Type (𝓁 + 2)
-  lock-spec run =
-      let post : PostAt [ byte ] guard = λ t _ level g after.
-        Lift {0, 𝓁} ((g.level ≡ level) × (g.is_owed ≡ has_a_level level) × (owing g t ≡ after)) in
-      partial_triple (λ _ _. no_effects) (λ t _ level. Lift {0, 𝓁} (MayLock level t)) run post
-      × total_triple (λ _ _. no_effects)
-          (λ t _ level. Lift {0, 𝓁} (MayLock level t) × Lift {0, 𝓁} (has_a_level level ≡ true)) run
-          post
+abbrev ending_as : ℕ → Ends
+ending_as n _ = number n
 
-  abbrev unlock-spec : SourceRun [ guard ] unit_source → Type (𝓁 + 2)
-  unlock-spec run =
-      (it : Lift {0, 𝓁} (List Obligation))
-      → let others = it.lower in
-        total_triple (λ _ _. no_effects) (λ t _ g. Lift {0, 𝓁} (Owes t g others)) run
-          λ t _ _ _ after. Lift {0, 𝓁} (owing_only others t ≡ after)
+abbrev MayBump : (is_total may_panic : Bool) → ℕ → Type 𝓁
+MayBump is_total may_panic n = (triple is_total may_panic).Requires (pointing_to n) (ending_as 0)
 
-  these_are_their_specs :
-      ((run : SourceRun [ byte ] guard)
-        → says _ ((lock.at_generics S.declarations tt).conjuncts λ _. []) run ≡ lock-spec run)
-      × ((run : SourceRun [ guard ] unit_source) → says _ unlocking run ≡ unlock-spec run)
-  these_are_their_specs = (λ _. refl, λ _. refl)
+ends_with_no_panic : MayBump true false 7
+ends_with_no_panic = (record { lower = omega }, λ _. record { lower = omega },
+    lets_all_but_panics (panics_only_if (Lift {0, 𝓁} (7 < 1))) false
+      λ h. let small : 7 < 1 = h.lower in absurd (omega only small),
+    tt)
 
-  both_are_accepted :
-      ChangingGoal [ has_guards ] lock-mir (changes_from lock)
-      × ChangingGoal [ has_guards ] unlock-mir (changes_from unlock)
-  both_are_accepted = (lock-proof, unlock-proof)
+the_lender_gets_one_more : (triple true false).Ensures (pointing_to 7) nil (ending_as 8)
+the_lender_gets_one_more = record { lower = refl }
 
-  -- ---- fn spawn() -> Handle, and fn finish(h: Handle)
+-- A caller that claims less has less to show.
+may_panic_at_zero : MayBump true true 0
+may_panic_at_zero = (omega, λ _. omega, lets_all_but_panics _ true λ _. refl, tt)
 
-  abbrev spawn-spec : SourceRun [] handle → Type (𝓁 + 2)
-  spawn-spec run =
-      partial_triple (λ _. any_effects) (λ t _. Lift {0, 𝓁} (t.owes ≡ [])) run
-        λ t _ h after.
-          Lift {0, 𝓁}
-            ((q : Share) × (t.running ≡ some q) × (h ≡ half q) × (lending_half q t ≡ after))
+may_loop_at_200 : MayBump false true 200
+may_loop_at_200 =
+    (record { lower = omega }, λ e. absurd (false≢true e), lets_all_but_panics _ true λ _. refl, tt)
 
-  abbrev finish-spec : SourceRun [ handle ] unit_source → Type (𝓁 + 2)
-  finish-spec run =
-      total_triple (λ _ _. panics_only_if (Lift {0, 𝓁} ⊥)) (λ _ _ _. Unit {𝓁}) run
-        λ t _ h _ after. Lift {0, 𝓁} (regaining h t ≡ after)
+-- ---- Wrong calls
 
-  and_these :
-      ((run : SourceRun [] handle) → says _ spawning run ≡ spawn-spec run)
-      × ((run : SourceRun [ handle ] unit_source) → says _ joining run ≡ finish-spec run)
-  and_these = (λ _. refl, λ _. refl)
+breaking_requires : ¬ (MayBump false true 255)
+breaking_requires h = let small : 255 < 255 = h.0.lower in omega only small
 
--- A partial `main` starts two threads and joins the older first, so it ends with its whole share.
-main_joins : JoiningLinks
-main_joins = joining_links main_is_accepted
+forbidding_its_panic : ¬ (MayBump false false 0)
+forbidding_its_panic h = false≢true (h.2 panic (record { lower = omega }))
 
--- ---- A function that releases a leveled guard, and can't be total
+claiming_that_it_ends : ¬ (MayBump true true 200)
+claiming_that_it_ends h = let small : 200 < 100 = (h.1 refl).lower in omega only small
 
--- A triple for threads that owe nothing says nothing of it, whatever its code and postcondition.
-no_row_while_free :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ (run : SourceRun [ guard ] unit_source)
-    (post : PostAt [ guard ] unit_source) (may : Builtin → Bool)
-    → let wanted : Wanted = record { is_total = false; may = may } in
-      let pre : Pre [ guard ] =
-        λ _ g. Lift {0, 𝓁} (Owes (first_account run) g [] × (g.is_owed ≡ true)) in
-      HasChange run wanted false (Assumes run when_partial (λ _ _. no_effects) pre may) post
-no_row_while_free run post may =
-    never_entered run (record { is_total = false; may = may }) false _ post
-      λ offers _ π given.
-        not_while_free (first_account run) (guard.decode π (left_of run.arguments)) offers.0
-          given.0.lower.0 given.0.lower.1
+abbrev fold_for : (is_total may_panic : Bool) → Fold
+fold_for is_total may_panic = (needs_for (wanting is_total may_panic) floor).fold
 
--- `partial_triple` also has a row for threads in debt. fn serve(g) { unlock(g); loop {} } meets it,
-serve_is_accepted : Meets serve-mir never_returns
-serve_is_accepted R S = serve-proof ⦃R = R⦄ ⦃S = S⦄
+total_calling_partial : ¬ (MayCall (fold_for true true) (fold_for false true))
+total_calling_partial h = h.1
 
--- and main { let g = lock(1); serve(g); .. } calls it with the lock held.
-serve_is_called : Runs serve-mir 7
-serve_is_called = serving_links serve_is_accepted
-
--- fn release(g) { unlock(g) } returns owing nothing,
-release_is_accepted : Meets release-mir owes_nothing
-release_is_accepted R S = release-proof ⦃R = R⦄ ⦃S = S⦄
-
-release_is_called : Runs release-mir 7
-release_is_called = releasing_links release_is_accepted
-
--- and can't claim that it never returns.
-a_false_postcondition_is_refused : ¬ (Meets release-mir never_returns)
-a_false_postcondition_is_refused proof = it_returns_seven (a_lie_would_link proof)
+panicking_when_forbidden : ¬ (MayAbort (fold_for false false) user_abort)
+panicking_when_forbidden = false≢true

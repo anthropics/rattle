@@ -1,64 +1,43 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What arith.rt's `set` comes to.
-from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.mid.specs.Meaning use Regs, operand, test
-from Rattle.mid.types use Operand, Test-Type as Test
+-- The words that the arms speak of.
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.machine.types use Size
+from Rattle.mid.specs.Meaning use Regs, operand
+from Rattle.mid.types use BinOp, Operand, UnOp
 from Rattle.walk_rules.specs.Lemmas.Gives use Equal
-from Rattle.walk_theory.specs.Facts use Fact
-from Rattle.walk_theory.specs.Leaves use Decides, TestsAs
-from RattleLemmas.Tests use differ
-from RattleLemmas.Widths use of_bool
-from std.Bool use Bool, cond, false, true
+from Rattle.walk_rules.specs.Words use at, low, one
+from Rattle.walk_theory.specs.Facts use Fact, Names
+from Rattle.walk_theory.specs.Leaves use Under
+from Rattle.wide_run.specs.Run use Mem
+from RattleLemmas.Widths use Width
+from RattleLemmas.Words use truncate
 from std.List use List
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ◌≡◌
 
-plain : (x : Bool) → differ false x ≡ x
-plain true = refl
-plain false = refl
+-- what an operation gives on two operands, and the low bits of an operand
+abbrev pub On : Size → BinOp → Operand → Operand → Regs → ℕ
+On s o a b ρ = at s o (operand ρ a) (operand ρ b)
 
-abbrev pub Set : Test → Regs → ℕ
-Set t ρ = of_bool (test ρ t)
+abbrev pub Un : Size → UnOp → Operand → Regs → ℕ
+Un s o a ρ = one s o (operand ρ a)
 
-abbrev pub Select : Test → Operand → Operand → Regs → ℕ
-Select t a b ρ = cond (test ρ t) (operand ρ a) (operand ρ b)
+abbrev pub Cut : Size → Operand → Regs → ℕ
+Cut s a ρ = low s (operand ρ a)
 
--- ---- set
--- the test's simplest form
-pub set_same : (fs : List Fact) (t t' : Test) → TestsAs fs t t' false → Equal fs (Set t) (Set t')
-set_same fs t t' same area ρ ρ' ε m under =
-    rw (same area ρ ρ' ε m under) (ap of_bool (plain (test ρ' t')))
+-- under the facts, the operand holds that word
+abbrev pub Reads : List Fact → Operand → (Regs → ℕ) → Type 0
+Reads fs o f = Equal fs (λ ρ. operand ρ o) f
 
--- a test whose simplest form is decided, which holds where the test does, or with `f` where it does
--- not
-pub set_decided : (fs : List Fact) (t t' : Test) (f b : Bool)
-    → TestsAs fs t t' f
-    → Decides fs t' b
-    → Equal fs (Set t) λ ρ. of_bool (differ f b)
-set_decided fs t t' f b simple decided area ρ ρ' ε m under =
-    ap of_bool (simple area ρ ρ' ε m under ∙ ap (differ f) (decided area ρ ρ' ε m under))
+-- an equation that needs no fact
+pub always : (fs : List Fact) (f g : Regs → ℕ) → ((ρ : Regs) → f ρ ≡ g ρ) → Equal fs f g
+always fs f g same area ρ ρ' ε m under = same ρ'
 
--- ---- select
-swap_arms : (x : Bool) (a b : ℕ) → cond (differ true x) a b ≡ cond x b a
-swap_arms true a b = refl
-swap_arms false a b = refl
+-- the low bits of an operand at a width
+abbrev pub Zx : Width → Operand → Regs → ℕ
+Zx w a ρ = truncate w (operand ρ a)
 
-pub Select-flipped : (fs : List Fact) (t t' : Test) (a b : Operand)
-    → TestsAs fs t t' true
-    → Equal fs (Select t a b) (Select t' b a)
-Select-flipped fs t t' a b flipped area ρ ρ' ε m under =
-    rw (flipped area ρ ρ' ε m under) (swap_arms (test ρ' t') (operand ρ' a) (operand ρ' b))
-
-pub Select-kept : (fs : List Fact) (t t' : Test) (a b : Operand)
-    → TestsAs fs t t' false
-    → Equal fs (Select t a b) (Select t' a b)
-Select-kept fs t t' a b same area ρ ρ' ε m under =
-    rw (same area ρ ρ' ε m under)
-      (ap (λ (x : Bool). cond x (operand ρ' a) (operand ρ' b)) (plain (test ρ' t')))
-
-pub Select-decided : (fs : List Fact) (t : Test) (a b : Operand) (x : Bool)
-    → Decides fs t x
-    → Equal fs (Select t a b) λ ρ. cond x (operand ρ a) (operand ρ b)
-Select-decided fs t a b x decided area ρ ρ' ε m under =
-    ap (λ (y : Bool). cond y (operand ρ' a) (operand ρ' b)) (decided area ρ ρ' ε m under)
+-- what a known range says of a word: it is below n
+abbrev pub Below : List Fact → (Regs → ℕ) → ℕ → Type 0
+Below fs f n = (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m → f ρ' < n

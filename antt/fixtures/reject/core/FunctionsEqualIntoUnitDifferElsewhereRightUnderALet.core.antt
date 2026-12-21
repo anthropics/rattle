@@ -1,27 +1,18 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two functions that are equal at unit types differ at a two-element type, the right one standing under a let.
+-- The comment after `A` reads as closed on its own line, but U+200B (ZERO WIDTH SPACE) stands
+-- between its `-` and its `}`, so it runs on to the last line, and `B`, which reads as a checked
+-- declaration, is comment. A comment is under the same rule as code.
+-- Twin:
+-- accept/core/HiddenCharacterInCommentEndTwin.core.antt.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+A : Type 1
+A = Type 0
 
-U : Type 0
-U = {}
+{- a note -​}
 
-axiom A : Type 0
+B : Type 1
+B = A
 
-axiom a : A
-
-axiom s : A → A
-
-ka : A
-ka = a
-
-axiom g : (B → B → B → B → B → B → B → B → B → B → B → B → B) → A
-
-axiom h : (U → U → U → U → U → U → U → U → U → U → U → U → U) → A
-
-t : (P Q : A → Type 0) → P (h (λ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11. x0)) → Q (g (λ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11. x0)) → P (h (let z : A = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (ka)))))))))))))))))))))))))))))))))))))))) in λ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11. x11)) × Q (g (let z : A = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (ka)))))))))))))))))))))))))))))))))))))))) in λ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11. x11))
-t = λ P Q x y. record {0 = x; 1 = y}
+{- the end -}

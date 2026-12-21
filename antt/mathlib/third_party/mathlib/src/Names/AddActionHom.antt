@@ -1,49 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddActionHom`.
+-- What the library has under `AddAut`.
 
-pub from mathlib.GroupTheory.GroupAction.FixedPoints.AddActionHom use
-    map-mem-fixed_by, map-mem-fixed_points
-pub from mathlib.GroupTheory.GroupAction.Hom use AddActionHom
-pub from mathlib.GroupTheory.GroupAction.Hom.AddActionHom use
-    add_action, add_action_semi_hom_class, coded, coe-vadd, comp, comp-id, comp-inverse',
-    comp_apply, comp_assoc, congr_fun, ext, ext_iff, fst-comp-prod, fst_apply, fun_like, has_vadd,
-    id, id-comp, id_apply, inverse'-comp, inverse'-inverse', inverse'_apply, inverse-eq-inverse',
-    inverse_apply, map-vadd, map-vadd', mk, of_eq-coe, of_eq_apply, prod-fst-snd, prod_apply,
-    prod_map_apply, snd-comp-prod, snd_apply
-unfoldable pub from mathlib.GroupTheory.GroupAction.Hom.AddActionHom use
-    fst, inverse, inverse', of_eq, prod, prod_map, snd
-pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.AddActionHom use
-    zero_embedding_map-Bijective
-unfoldable pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.AddActionHom use
-    emb_map, zero_embedding_map
-pub mod End where
-  pub from mathlib.GroupTheory.GroupAction.Hom.AddActionHom.End use
-      add_def, add_monoid, add_opposite_equiv_apply, add_opposite_equiv_symm_apply_apply,
-      equiv_add_opposite_apply, equiv_add_opposite_symm_apply_apply
-  unfoldable pub from mathlib.GroupTheory.GroupAction.Hom.AddActionHom.End use
-      add_opposite_equiv, equiv_add_opposite
+pub from mathlib.Algebra.Group.Action.End.AddAut use
+    apply_add_action, apply_add_distrib_add_action, apply_faithful_vadd, vadd_def
+pub from mathlib.Algebra.Group.End use AddAut
+pub from mathlib.Algebra.Group.End.AddAut use
+    add_apply, add_conj-neg_apply, add_conj_apply, add_conj_symm_apply, add_def, add_group,
+    apply_neg_self, coded, coe-add, coe-neg, coe-zero, congr_apply, congr_symm_apply, inhabited,
+    neg_apply, neg_apply_self, neg_def, neg_symm, symm_neg, zero_apply, zero_def
+unfoldable pub from mathlib.Algebra.Group.End.AddAut use add_conj, congr, to_perm
+pub from mathlib.Algebra.Group.Subgroup.Basic.AddAut use
+    characteristic_apply_apply_coe, characteristic_apply_symm_apply_coe
+unfoldable pub from mathlib.Algebra.Group.Subgroup.Basic.AddAut use characteristic
+pub from mathlib.Algebra.Ring.AddAut.AddAut use
+    mul_left_apply_apply, mul_left_apply_symm_apply, mul_right_apply, mul_right_symm_apply
+unfoldable pub from mathlib.Algebra.Ring.AddAut.AddAut use mul_left, mul_right
 
 -- ── rulesets
-pub ruleset simps = (mathlib.GroupTheory.GroupAction.Hom.AddActionHom.End.add_opposite_equiv_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.End.add_opposite_equiv_symm_apply_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.End.equiv_add_opposite_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.End.equiv_add_opposite_symm_apply_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.coe-vadd,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.comp-id,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.comp_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.comp_assoc,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.fst-comp-prod,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.fst_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.id-comp,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.id_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.inverse'_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.inverse_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.of_eq-coe,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.of_eq_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.prod-fst-snd,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.prod_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.prod_map_apply,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.snd-comp-prod,
-    mathlib.GroupTheory.GroupAction.Hom.AddActionHom.snd_apply)
+pub ruleset simps = (mathlib.Algebra.Group.End.AddAut.add_apply,
+    mathlib.Algebra.Group.End.AddAut.add_conj_apply,
+    mathlib.Algebra.Group.End.AddAut.add_conj_symm_apply, mathlib.Algebra.Group.End.AddAut.coe-add,
+    mathlib.Algebra.Group.End.AddAut.coe-zero, mathlib.Algebra.Group.End.AddAut.congr_apply,
+    mathlib.Algebra.Group.End.AddAut.congr_symm_apply, mathlib.Algebra.Group.End.AddAut.neg_symm,
+    mathlib.Algebra.Group.End.AddAut.symm_neg, mathlib.Algebra.Group.End.AddAut.zero_apply,
+    mathlib.Algebra.Group.Subgroup.Basic.AddAut.characteristic_apply_apply_coe,
+    mathlib.Algebra.Group.Subgroup.Basic.AddAut.characteristic_apply_symm_apply_coe,
+    mathlib.Algebra.Ring.AddAut.AddAut.mul_left_apply_apply,
+    mathlib.Algebra.Ring.AddAut.AddAut.mul_left_apply_symm_apply,
+    mathlib.Algebra.Ring.AddAut.AddAut.mul_right_apply,
+    mathlib.Algebra.Ring.AddAut.AddAut.mul_right_symm_apply)

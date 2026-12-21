@@ -1,153 +1,169 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- π / 2 to 1320 binary places, and 2 / π to 1216.
-from Rattle.core.specs.Lemmas.Numbers.Elementary.TrigValues use cos_at, cos_value, evaluates, slack
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use ℕ, ◌^◌
-from reals.Analysis.Pi use In-π/2, cos-π/2, π/2
-from reals.Analysis.Trig use cos_falls
+-- The reduction of exp's argument, logarithms in other bases, powers, roots and hypot.
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln, ln_2_near
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogSeries use rat-power
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_first, ln_2_bounds
+from Rattle.core.specs.Numbers.Elementary.Functions use
+    cbrt, hypot, ln, ln_10, ln_10-pos, ln_2, ln_2-pos, log10, log2, pow
+from Prim.Native.Nat use ℕ
+from reals.Analysis.Exp use
+    exp, exp-add, exp-neg, exp-whole-mul, exp-zero, exp_injective, exp_lower, exp_nonneg,
+    exp_reflects
+from reals.Analysis.Sqrt use sqrt, sqrt-mul-sqrt_of_nonneg, sqrt_nonneg, sqrt_unique
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, inv, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤±◌, ◌≤◌
-from reals.Field.FieldLaws use
-    <_of_<_of_≤, mul-inv, rat-add, rat_mono, rat_reflects, ≤_of_<, ≤_of_not-≤, ≤_trans
-from reals.Field.Size use zero-≤-one
-from reals.Field.Solve use algebra, fold-rat, follows, lin, of_≡, over, reify, ◌&◌, ◌✕◌
-from reals.Field.Strict use inv-pos, zero-lt-one
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use mul-inv, mul_nonneg, rat_mono
+from reals.Field.Size use ≤±-mul
+from reals.Field.Solve use
+    algebra, alike, decide, fold-rat, follows, lin, multiple, of_≡, over, reify, ring, square, to_≡,
+    var, ◌&◌, ◌⊗◌, ◌✕◌
 use reals.Rational.Rat as Q
 from reals.Rational.Rat use ℚ, ◌//◌
 from std.Logic use inr
-from std.Path use ◌≡◌
+from std.Path use ap, ap₂, subst₂, sym, ◌∙◌, ◌≡◌
 
-abbrev pub quarter_digits : ℕ
-quarter_digits =
-    35951263111351127645273033269842024094314049055835670303604102755182015754841526870625783502076553072566757294020183140572597153656892601749100688483873565525733044570374243907180155773743067027088424654258204752917330271649130510780612125156130503071853832976754705248597327129472888718412937703495342593665029521984132107264343428513357808716051189851743618790427227521517481695094408106977434773
+-- ---- exp's argument
 
-abbrev pub quarter_low : ℚ
-quarter_low = quarter_digits // (2 ^ 1320)
-
-abbrev pub quarter_high : ℚ
-quarter_high = Nat.◌+◌ quarter_digits 1 // (2 ^ 1320)
-
-below_zero : (q : ℚ) (n : ℕ)
-    → Nat.◌≤◌ 3 n
-    → Q.◌≤◌ Q.𝟘 q
-    → Q.◌≤◌ (Q.neg (Q.nat 2)) q × Q.◌≤◌ q (Q.nat 2)
-    → Q.◌<◌ (Q.◌+◌ (cos_at n q) (slack n)) Q.𝟘
-    → π/2 ≤ rat q
-below_zero q n h nonneg small below = ≤_of_not-≤ _ _ λ before. below (
-    rat_reflects ℝ _ _ (
-      rw (rat-add (cos_at n q) (slack n)) (
-        go _ _ _ _ (cos_value n q h small) cos-π/2
-          (cos_falls _ _ (rat_mono ℝ _ _ nonneg) before In-π/2.1))))
+-- c is about 1 / ln 2, and k about x c
+pub reduced_small : (x c k : ℝ)
+    → x ≤± whole 801
+    → c - rat (14426950 // 10000000) ≤± rat (1 // 10000000)
+    → x * c - k ≤± rat (5001 // 10000)
+    → x - k * ln_2 ≤± rat (347 // 1000)
+reduced_small x c k h u v =
+    let l = size _ ln_2_bounds in
+    go x c k _ (≤±-mul _ _ _ _ h (unit c _ u ln_2_near (≤±-mul _ _ _ _ u l))) (≤±-mul _ _ _ _ l v)
   where
-    go : (c v e z : ℝ) → c - v ≤± e → z ≡ 𝟘 → z ≤ c → 𝟘 ≤ v + e
-    go =
-        over (algebra ℝ) 4 _
-          λ ρ. simp (reify, fold-rat ρ) λ p q r. lin (p.1 & of_≡ q & r) unfold follows in tt
-
-above_zero : (q : ℚ) (n : ℕ)
-    → Nat.◌≤◌ 3 n
-    → Q.◌≤◌ (Q.neg (Q.nat 2)) q × Q.◌≤◌ q (Q.nat 2)
-    → Q.◌<◌ (slack n) (cos_at n q)
-    → rat q ≤ π/2
-above_zero q n h small above = ≤_of_not-≤ _ _ λ after. above (
-    rat_reflects ℝ _ _ (
-      go _ _ _ _ (cos_value n q h small) cos-π/2
-        (cos_falls _ _ (≤_trans _ _ _ (zero-≤-one ℝ) In-π/2.0) after (rat_mono ℝ _ _ small.1))))
-  where
-    go : (c v e z : ℝ) → c - v ≤± e → z ≡ 𝟘 → c ≤ z → v ≤ e
-    go =
-        over (algebra ℝ) 4 _
-          λ ρ. simp (reify, fold-rat ρ) λ p q r. lin (p.0 & of_≡ q & r) unfold follows in tt
-
-pub quarter_digits_hold : In (rat quarter_low) (rat quarter_high) π/2
-quarter_digits_hold =
-    (above_zero quarter_low 250 omega (unfold evaluates in (tt, tt)) unfold evaluates in λ h. h,
-      below_zero quarter_high 250 omega (unfold evaluates in tt) (unfold evaluates in (tt, tt))
-        unfold evaluates in λ h. h)
-
-pub π/2_within : In (rat (157 // 100)) (rat (158 // 100)) π/2
-π/2_within =
-    (≤_trans _ _ _ (rat_mono ℝ _ quarter_low unfold Q.computes in tt) quarter_digits_hold.0,
-      ≤_trans _ _ _ quarter_digits_hold.1 (rat_mono ℝ quarter_high _ unfold Q.computes in tt))
-
--- ---- Parts of π / 2, each a binary64
-
-abbrev pub quarter_first : ℚ
-quarter_first = 884279719003555 // (2 ^ 49)
-
-abbrev pub quarter_second : ℚ
-quarter_second = 4967757600021511 // (2 ^ 106)
-
--- It is taken away.
-abbrev pub quarter_third : ℚ
-quarter_third = 2188430490166255 // (2 ^ 160)
-
-pub two_parts : π/2 - (rat quarter_first + rat quarter_second) ≤± rat (1 // (2 ^ 109))
-two_parts = go _ quarter_digits_hold
-  where
-    go : (p : ℝ)
-        → In (rat quarter_low) (rat quarter_high) p
-        → p - (rat quarter_first + rat quarter_second) ≤± rat (1 // (2 ^ 109))
-    go = over (algebra ℝ) 1 _ λ ρ.
+    size : (l : ℝ) → (rat (693 // 1000) ≤ l) × (l ≤ rat (6932 // 10000)) → l ≤± rat (6932 // 10000)
+    size = over (algebra ℝ) 1 _ λ ρ.
         simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
 
-pub three_parts :
-    π/2 - (rat quarter_first + rat quarter_second - rat quarter_third) ≤± rat (1 // (2 ^ 163))
-three_parts = go _ quarter_digits_hold
+    unit : (c l : ℝ)
+        → c - rat (14426950 // 10000000) ≤± rat (1 // 10000000)
+        → l
+            - rat (
+                6931471805599453094172321214581765680755
+                // 10000000000000000000000000000000000000000)
+          ≤± rat (1 // 100000000000000000000000000000000000000)
+        → (c - rat (14426950 // 10000000)) * l ≤± rat (1 // 10000000) * rat (6932 // 10000)
+        → 𝟙 - c * l ≤± rat (1 // 10000000)
+    unit = over (algebra ℝ) 2 _ λ ρ.
+        simp (reify, fold-rat ρ)
+          λ u h k. (lin (h.0 & h.1 & k.0 & k.1) unfold follows in tt,
+            lin (h.0 & h.1 & k.0 & k.1) unfold follows in tt)
+
+    go : (x c k l : ℝ)
+        → x * (𝟙 - c * l) ≤± whole 801 * rat (1 // 10000000)
+        → l * (x * c - k) ≤± rat (6932 // 10000) * rat (5001 // 10000)
+        → x - k * l ≤± rat (347 // 1000)
+    go = over (algebra ℝ) 4 _ λ ρ.
+        simp (reify, fold-rat ρ)
+          λ h k. (lin (h.0 & k.0) unfold follows in tt, lin (h.1 & k.1) unfold follows in tt)
+
+-- a small addition to the argument
+pub exp_shifted : (r t e : ℝ) → t ≤± e → e ≤ 𝟙 → exp (r + t) - (exp r + t * exp r) ≤± e * e * exp r
+exp_shifted r t e h k = go _ _ _ t _ (exp-add r t) (exp_nonneg r) (exp_first t e h k)
   where
-    go : (p : ℝ)
-        → In (rat quarter_low) (rat quarter_high) p
-        → p - (rat quarter_first + rat quarter_second - rat quarter_third) ≤± rat (1 // (2 ^ 163))
-    go = over (algebra ℝ) 1 _ λ ρ.
-        simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
+    go : (a b c t u : ℝ) → a ≡ b * c → 𝟘 ≤ b → c - 𝟙 - t ≤± u → a - (b + t * b) ≤± u * b
+    go = over (algebra ℝ) 5 _ λ ρ.
+        simp (reify, fold-rat ρ)
+          λ s p h. (lin (of_≡ s & p ✕ h.0) unfold follows in tt,
+            lin (of_≡ s & p ✕ h.1) unfold follows in tt)
 
--- ---- 2 / π
-
-pub π/2-pos : 𝟘 < π/2
-π/2-pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) In-π/2.0
-
-unfoldable pub 2/π : ℝ
-2/π = inv π/2 (inr π/2-pos)
-
-pub π/2-mul-2/π : π/2 * 2/π ≡ 𝟙
-unfolding 2/π
-π/2-mul-2/π = mul-inv _ _
-
-pub 2/π_nonneg : 𝟘 ≤ 2/π
-unfolding 2/π
-2/π_nonneg = ≤_of_< _ _ (inv-pos _ _ π/2-pos)
-
--- The 19 words of the table, as one number.
-abbrev pub turn_digits : ℕ
-turn_digits =
-    718381021399624732299735595385274618619477110114933939970624867101253838698409286420830629356098736488792170213291607745084880478721844605528653174581686922300486202694505885421890960380964262732784826317141842042973213136030346079209958129780529826118029123024124693399903324560936792704036471745513563425349871428881185122831297174569766706936548088547134192446379
-
-pub turn_digits_hold :
-    In (rat (turn_digits // (2 ^ 1216))) (rat (Nat.◌+◌ turn_digits 1 // (2 ^ 1216))) 2/π
-turn_digits_hold = go _ _ quarter_digits_hold π/2-mul-2/π 2/π_nonneg
+pub exp_reduced_range :
+    (r : ℝ) → r ≤± rat (7 // 20) → (rat (13 // 20) ≤ exp r) × (exp r ≤ rat (3 // 2))
+exp_reduced_range r h = go _ r h (exp_first r _ h (one r)) (exp_lower r)
   where
-    go : (p i : ℝ)
-        → In (rat quarter_low) (rat quarter_high) p
-        → p * i ≡ 𝟙
-        → 𝟘 ≤ i
-        → In (rat (turn_digits // (2 ^ 1216))) (rat (Nat.◌+◌ turn_digits 1 // (2 ^ 1216))) i
+    one : (r : ℝ) → rat {R = ℝ} (7 // 20) ≤ 𝟙
+    one = over (algebra ℝ) 1 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+    go : (y r : ℝ)
+        → r ≤± rat (7 // 20)
+        → y - 𝟙 - r ≤± rat (7 // 20) * rat (7 // 20)
+        → 𝟙 + r ≤ y
+        → (rat (13 // 20) ≤ y) × (y ≤ rat (3 // 2))
     go = over (algebra ℝ) 2 _ λ ρ.
         simp (reify, fold-rat ρ)
-          λ h e k. (lin (h.1 ✕ k & of_≡ e) unfold follows in tt,
-            lin (h.0 ✕ k & of_≡ e) unfold follows in tt)
+          λ h k l. (lin (h.0 & l) unfold follows in tt, lin (h.1 & k.1) unfold follows in tt)
 
--- The binary64 nearest to 2 / π.
-abbrev pub turns_in_one : ℚ
-turns_in_one = 5734161139222659 // (2 ^ 53)
+-- ---- ln
 
-pub turns_in_one_near : 2/π - rat turns_in_one ≤± rat (1 // (2 ^ 54))
-turns_in_one_near = go _ turn_digits_hold
+pub ln-one : ln Q.𝟙 ≡ 𝟘
+ln-one = exp_injective _ _ (exp-ln Q.𝟙 (unfold Q.computes in λ h. h) ∙ sym exp-zero)
+
+pub ln_mono : (p q : ℚ) → Q.◌<◌ Q.𝟘 p → Q.◌<◌ Q.𝟘 q → Q.◌≤◌ p q → ln p ≤ ln q
+ln_mono p q h k l =
+    exp_reflects _ _ (subst₂ ◌≤◌ (sym (exp-ln p h)) (sym (exp-ln q k)) (rat_mono ℝ p q l))
+
+pub ln_unique : (q : ℚ) (l : ℝ) → Q.◌<◌ Q.𝟘 q → exp l ≡ rat q → ln q ≡ l
+ln_unique q l h e = exp_injective _ _ (exp-ln q h ∙ sym e)
+
+pub log2-mul : (q : ℚ) → log2 q * ln_2 ≡ ln q
+log2-mul q = go _ _ _ (mul-inv _ (inr ln_2-pos))
   where
-    go : (i : ℝ)
-        → In (rat (turn_digits // (2 ^ 1216))) (rat (Nat.◌+◌ turn_digits 1 // (2 ^ 1216))) i
-        → i - rat turns_in_one ≤± rat (1 // (2 ^ 54))
-    go = over (algebra ℝ) 1 _ λ ρ.
-        simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
+    go : (a l i : ℝ) → l * i ≡ 𝟙 → a * i * l ≡ a
+    go = over (algebra ℝ) 3 _ λ ρ.
+        simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (var 0) (of_≡ e)) unfold follows in tt)
+
+pub log10-mul : (q : ℚ) → log10 q * ln_10 ≡ ln q
+log10-mul q = go _ _ _ (mul-inv _ (inr ln_10-pos))
+  where
+    go : (a l i : ℝ) → l * i ≡ 𝟙 → a * i * l ≡ a
+    go = over (algebra ℝ) 3 _ λ ρ.
+        simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (var 0) (of_≡ e)) unfold follows in tt)
+
+-- ---- Powers
+
+pub pow-zero : (q : ℚ) → pow q 𝟘 ≡ 𝟙
+pow-zero q = ap exp (go _) ∙ exp-zero
+  where
+    go : (l : ℝ) → 𝟘 * l ≡ 𝟘
+    go = over (algebra ℝ) 1 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
+
+pub one-pow : (y : ℝ) → pow Q.𝟙 y ≡ 𝟙
+one-pow y = ap exp (go y _ ln-one) ∙ exp-zero
+  where
+    go : (y l : ℝ) → l ≡ 𝟘 → y * l ≡ 𝟘
+    go = over (algebra ℝ) 2 _ λ ρ.
+        simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (var 0) (of_≡ e)) unfold follows in tt)
+
+pub pow-whole : (q : ℚ) (n : ℕ) → Q.◌<◌ Q.𝟘 q → pow q (whole n) ≡ rat (Q.◌^◌ q n)
+pow-whole q n h = exp-whole-mul n _ ∙ ap (λ w. w ^ n) (exp-ln q h) ∙ sym (rat-power q n)
+
+pub pow-neg : (q : ℚ) (y : ℝ) → pow q y * pow q (neg y) ≡ 𝟙
+pow-neg q y = ap (λ w. pow q y * exp w) (go y _) ∙ exp-neg _
+  where
+    go : (y l : ℝ) → neg y * l ≡ neg (y * l)
+    go = over (algebra ℝ) 2 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
+
+pub cbrt_cubed : (q : ℚ) → Q.◌<◌ Q.𝟘 q → cbrt q * cbrt q * cbrt q ≡ rat q
+cbrt_cubed q h =
+    ap (λ w. w * cbrt q) (sym (exp-add _ _)) ∙ sym (exp-add _ _) ∙ ap exp (go _) ∙ exp-ln q h
+  where
+    go : (l : ℝ) → rat (1 // 3) * l + rat (1 // 3) * l + rat (1 // 3) * l ≡ l
+    go = over (algebra ℝ) 1 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
+
+-- ---- hypot
+
+pub hypot_squared : (x y : ℝ) → hypot x y * hypot x y ≡ x * x + y * y
+hypot_squared x y = sqrt-mul-sqrt_of_nonneg _ (go x y)
+  where
+    go : (x y : ℝ) → 𝟘 ≤ x * x + y * y
+    go =
+        over (algebra ℝ) 2 _
+          λ ρ. simp (reify, fold-rat ρ) (lin (square (var 0) & square (var 1)) unfold follows in tt)
+
+pub hypot_of_squares : (x y u v : ℝ) → x * x ≡ u * u → y * y ≡ v * v → hypot x y ≡ hypot u v
+hypot_of_squares x y u v h k = ap sqrt (ap₂ ◌+◌ h k)
+
+pub hypot_scaled : (c x y : ℝ) → 𝟘 ≤ c → hypot (x * c) (y * c) ≡ hypot x y * c
+hypot_scaled c x y h =
+    sqrt_unique _ _ (mul_nonneg _ _ (sqrt_nonneg _) h) (go c x y _ (hypot_squared x y))
+  where
+    go : (c x y s : ℝ) → s * s ≡ x * x + y * y → s * c * (s * c) ≡ x * c * (x * c) + y * c * (y * c)
+    go =
+        over (algebra ℝ) 4 _
+          λ ρ. simp reify λ e. to_≡ (lin (multiple (var 0 ⊗ var 0) (of_≡ e)) unfold follows in tt)

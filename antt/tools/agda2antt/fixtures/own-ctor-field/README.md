@@ -1,11 +1,15 @@
-# An own name that a nearer name hides
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-`agda/OwnCtorField.agda`: a data constructor `x` declared in a named submodule `Sub`, then a record with a field `x` and a field `c : Sub.x ≡ x`.
-Agda accepts it, since `Sub.x` is not in scope bare.
-The converter spells an own constructor by its last segment, `x`, and inside a record's declaration AnTT reads a bare `x` as the field, so `c : … x x` would be field ≡ field: another record, which AnTT admits.
-So the converter writes the constructor's whole path there, `package.L.OwnCtorField.x`.
-The function `f` has the same clash under a hidden argument `{x : Sub.T}`, whose name is a label that the converter does not prime.
-The data type `W` stands under such an argument in its own declaration, where AnTT reads no whole path: the converter writes a hole and says why.
-It is not part of a fixture library, whose modules must all be admitted; a unit test in `src/main.rs` emits the dump and reads the text.
+module Base where
 
-`fixtures/redump.sh` makes the dump again (Agda 2.8.0).
+data ℕ : Set where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data Bool : Set where
+  false : Bool
+  true  : Bool
+
+data _≡_ {A : Set} (x : A) : A → Set where
+  refl : x ≡ x

@@ -1,201 +1,410 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Keeps a switch that only picks numbers in the form that a table can replace: threading copies no
-//! code into its arms, and copies the moves that stand between an arm and the join.
+//! Runs of checks of neighboring indices against one length. After the first check, one test of the
+//! room that is left leads to a copy of the run, whose checks the next walk decides.
 
-ghost { from Rattle.simplify.specs.Bounds.Copying use OnlyListed };
+ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS, REGS };
+ghost { from Rattle.simplify.specs.Bounds.Copying use Grew };
 ghost { from Rattle.simplify.specs.Kept use Good };
+ghost { from Rattle.simplify.specs.Renaming use EndsIn };
+ghost { from Rattle.simplify.specs.TheConstants use branches-runs-RUNS as RUNS };
 
 use crate::analyses::Analyses;
-use crate::diamonds::Threaded;
-use crate::walk::threading::{Copied, Copies};
-use expand::picks::{case_to, may_be_table, table_join};
-use ids::{Label, Run};
-use mid::{BLOCKS, Func, INSTS, Inst, Otherwise, Term};
+use crate::analyses::marks::Marks;
+use crate::branches::copies::{has_room, redirect};
+use crate::edit;
+use crate::unroll::copying::{branch, copy_block, set_end};
+use crate::unroll::measure::def;
+use crate::unroll::{counted, empty_block};
+use check_reshape::Origin;
+use ids::Label;
+use machine::{Size, Width};
+use mid::{BLOCKS, BinOp, Cond, Func, INSTS, Inst, Operand, REGS, Reg, Term, Test};
+use mid_func::build;
+use mid_func::operand::{imm, reg};
 
-/// Whether some switch only picks numbers.
-pub fn has_table(f: &Func) -> bool {
-    for b in 0..f.nblocks.min(BLOCKS) {
-        if table_join(f, f.blocks[b].term).is_some() {
-            return true;
-        }
-    }
-    false
+pub const RUNS: usize = 64;
+
+/// The difference and its test take as many lines as one check and a third.
+const FEWEST: u32 = 2;
+
+const MAX_BLOCKS: u32 = 24;
+
+const MAX_ROWS: u32 = 12;
+
+const MAX_ABOVE: u32 = 4;
+
+const FARTHEST: u64 = 4096;
+
+/// The blocks from `start` on check `base` plus at most `most`, and `first` leads to them.
+#[derive(Clone, Copy)]
+struct Run {
+    first: Label,
+    start: Label,
+    blocks: u32,
+    base: Reg,
+    len: Reg,
+    most: u64,
+    /// Nothing shows that the base is at most the length, so a test has to.
+    orders: bool,
 }
 
-/// A longer block is not worth a look.
-const MAX_MOVES: u32 = 24;
+#[derive(Drop)]
+pub struct Runs {
+    list: [Run; RUNS],
+    pub count: usize,
+}
 
-/// Whether the lines are no code.
-fn is_no_code(f: &Func, insts: Run) -> bool {
-    if insts.len > MAX_MOVES {
+/// The block goes on where `base + by` is below `len`.
+#[derive(Clone, Copy)]
+struct Check {
+    base: Reg,
+    by: u64,
+    len: Reg,
+}
+
+fn term_of(f: &Func, b: Label) -> Term
+    requires { Sized f.now }
+{
+    f.blocks[b.id as usize % BLOCKS].term
+}
+
+fn stops(f: &Func, b: Label) -> bool
+    requires { Sized f.now }
+{
+    match term_of(f, b) {
+        Term::Stuck => true,
+        Term::Jump { to } => matches!(term_of(f, to), Term::Stuck),
+        _ => false,
+    }
+}
+
+/// Where the block goes on, if any other way stops.
+fn way_on(f: &Func, b: Label) -> Option<Label>
+    requires { Sized f.now }
+{
+    match term_of(f, b) {
+        Term::Jump { to } => Some(to),
+        Term::Branch { yes, no, .. } if stops(f, yes) != stops(f, no) => {
+            Some(if stops(f, no) { yes } else { no })
+        }
+        _ => None,
+    }
+}
+
+fn check_of(f: &Func, writers: &counted::Tables, b: Label) -> Option<Check>
+    requires { Sized f.now }
+{
+    let Term::Branch { test, yes, .. } = term_of(f, b) else {
+        return None;
+    };
+    let Test::Int {
+        cond,
+        w: Width::W64,
+        lhs: Operand::Reg { reg: x },
+        rhs: Operand::Reg { reg: y },
+    } = test
+    else {
+        return None;
+    };
+    let holds = way_on(f, b)?.id == yes.id;
+    let (index, len) = match cond {
+        Cond::Ult | Cond::Uge if holds == (cond == Cond::Ult) => (x, y),
+        Cond::Ugt | Cond::Ule if holds == (cond == Cond::Ugt) => (y, x),
+        _ => return None,
+    };
+    match def(f, writers, index) {
+        Inst::Bin {
+            op: BinOp::Add,
+            s: Size::S64,
+            lhs: Operand::Reg { reg: base },
+            rhs: Operand::Imm { bits: by },
+            ..
+        } if by <= FARTHEST => Some(Check { base, by, len }),
+        _ => Some(Check {
+            base: index,
+            by: 0,
+            len,
+        }),
+    }
+}
+
+fn is_light(f: &Func, b: Label) -> bool
+    requires { Sized f.now }
+{
+    let insts = f.blocks[b.id as usize % BLOCKS].insts;
+    if insts.len > MAX_ROWS {
         return false;
     }
     for k in 0..insts.len {
-        match f.insts[(insts.first as usize + k as usize) % INSTS] {
-            Inst::Nop | Inst::Move { .. } | Inst::Havoc { .. } | Inst::AssumeFits { .. } => {}
-            _ => return false,
+        let inst = f.insts[insts.first.wrapping_add(k) as usize % INSTS];
+        if matches!(
+            inst,
+            Inst::Call { .. } | Inst::Copy { .. } | Inst::Bulk { .. }
+        ) {
+            return false;
         }
     }
     true
 }
 
-/// How many of the first `most` blocks from `start` only move.
-fn free_blocks(f: &Func, start: Label, most: u32) -> u32 {
-    let mut at = start;
-    for count in 0..most {
-        let block = f.blocks[at.id as usize % BLOCKS];
-        if !is_no_code(f, block.insts) {
-            return count;
-        }
-        let Term::Jump { to } = block.term else {
-            return count + 1;
-        };
-        at = to;
-    }
-    most
-}
-
-/// The most blocks of moves between an arm and the join.
-const MAX_JUMPS: u32 = 3;
-
-/// Where the jumps from an arm end, and how many blocks of moves they pass after it.
-#[derive(Clone, Copy)]
-struct Way {
-    end: Label,
-    passed: u32,
-}
-
-fn way_from(f: &Func, a: &Analyses, arm: Label) -> Option<Way> {
-    let Term::Jump { to } = f.blocks[arm.id as usize % BLOCKS].term else {
-        return None;
-    };
-    let mut end = to;
-    for passed in 0..MAX_JUMPS {
-        let block = f.blocks[end.id as usize % BLOCKS];
-        match block.term {
-            Term::Jump { to: next }
-                if is_no_code(f, block.insts) && !a.loops.is_head[end.id as usize % BLOCKS] => {
-                end = next
-            }
-            _ => return Some(Way { end, passed }),
-        }
-    }
-    None
-}
-
-/// Whether the arms only compute from numbers, and come to one block past moves.
-fn arms_meet(f: &Func, a: &Analyses, cases: Run) -> Option<Label> {
-    if !may_be_table(f, cases) {
-        return None;
-    }
-    let join = way_from(f, a, case_to(f, cases, 0))?.end;
-    for k in 0..cases.len {
-        if way_from(f, a, case_to(f, cases, k))?.end.id != join.id {
-            return None;
-        }
-    }
-    Some(join)
-}
-
-fn ends_in_picks(f: &Func, a: &Analyses, b: Label) -> bool {
-    match f.blocks[b.id as usize % BLOCKS].term {
-        Term::Switch { cases, .. } => arms_meet(f, a, cases).is_some(),
-        _ => false,
-    }
-}
-
-/// An arm may lie below a test of what the switch picked, which threading decides.
-const MAX_LEVELS: u32 = 3;
-
-/// Whether the block ends in such a switch, or only blocks of moves lie between one and its end.
-fn leads_to_join(f: &Func, a: &Analyses, b: Label) -> bool {
-    let mut at = b;
-    for counter in 0..MAX_LEVELS {
-        if ends_in_picks(f, a, at) {
-            return true;
-        }
-        if !is_no_code(f, f.blocks[at.id as usize % BLOCKS].insts) {
-            return false;
-        }
+/// Whether a block soon above tests the register against a number, as a checked sum does.
+fn is_bounded(f: &Func, a: &Analyses, from: Label, base: Reg) -> bool
+    requires { Sized f.now }
+{
+    let mut at = from;
+    for counter in 0..MAX_ABOVE {
         at = a.dom.idom[at.id as usize % BLOCKS];
+        if let Term::Branch {
+            test: Test::Int {
+                lhs: Operand::Reg { reg },
+                rhs: Operand::Imm { .. },
+                ..
+            },
+            ..
+        } = term_of(f, at)
+        {
+            if reg.id == base.id {
+                return true;
+            }
+        }
     }
     false
 }
 
-/// Drops each copy of code onto a way from such a switch to its join.
-fn spare(f: &Func, a: &Analyses, copies: &mut Copies)
-    ensures { OnlyListed copies.old copies.new }
+impl Check {
+    fn is_past(self, first: Check) -> bool {
+        self.base.id == first.base.id && self.len.id == first.len.id && self.by > first.by
+    }
+}
+
+fn run_from(f: &Func, a: &Analyses, writers: &counted::Tables, first: Label) -> Option<Run>
+    requires { Sized f.now }
 {
-    for k in 0..copies.take_all() {
-        let edge = copies.list[k];
-        let free = free_blocks(f, edge.to, edge.blocks);
-        if free == edge.blocks || !leads_to_join(f, a, edge.from) {
-            copies.keep(edge);
+    let check = check_of(f, writers, first)?;
+    let start = way_on(f, first)?;
+    let (mut at, mut checks, mut blocks, mut most) = (start, 0u32, 0, check.by);
+    for k in 0..MAX_BLOCKS {
+        if a.graph.preds[at.id as usize % BLOCKS].len != 1 || !is_light(f, at) {
+            break;
+        }
+        let Some(next) = way_on(f, at) else {
+            break;
+        };
+        match check_of(f, writers, at) {
+            Some(other) if other.is_past(check) => {
+                checks = checks.saturating_add(1);
+                blocks = k + 1;
+                most = most.max(other.by);
+            }
+            _ => {}
+        }
+        at = next;
+    }
+    if checks < FEWEST {
+        return None;
+    }
+    let Check { base, len, by } = check;
+    let orders = by > 0 && !is_bounded(f, a, first, base);
+    Some(Run {
+        first,
+        start,
+        blocks,
+        base,
+        len,
+        most,
+        orders,
+    })
+}
+
+fn mark(f: &Func, run: Run, taken: &mut Marks)
+    requires { Sized f.now }
+{
+    let mut at = run.start;
+    for counter in 0..run.blocks {
+        taken[at.id as usize % BLOCKS] = true;
+        at = way_on(f, at).unwrap_or(at);
+    }
+}
+
+impl Runs {
+    /// No block lies in two runs. `taken` is clear.
+    pub fn find(f: &Func, a: &Analyses, writers: &counted::Tables, taken: &mut Marks) -> Runs
+        requires { Sized f.now }
+        ensures { result.count ≤ RUNS }
+    {
+        let (block, word) = (Label { id: 0 }, Reg { id: 0 });
+        let none = Run {
+            first: block,
+            start: block,
+            blocks: 0,
+            base: word,
+            len: word,
+            most: 0,
+            orders: false,
+        };
+        let mut runs = Runs {
+            list: [none; RUNS],
+            count: 0,
+        };
+        for i in 0..a.graph.norder {
+            let first = a.graph.order[i % BLOCKS];
+            if runs.count >= RUNS {
+                return runs;
+            }
+            if !taken[first.id as usize % BLOCKS] {
+                if let Some(run) = run_from(f, a, writers, first) {
+                    mark(f, run, taken);
+                    runs.list[runs.count] = run;
+                    runs.count += 1;
+                }
+            }
+        }
+        runs
+    }
+
+    fn push_rooms(&self, out: &mut Func, b: Label, rooms: usize)
+        requires { Sized out.old × (rooms ≤ REGS) }
+        ensures { Sized out.new × RowsGrew out.old out.new }
+    {
+        for k in 0..self.count.min(RUNS) {
+            let run = self.list[k];
+            if run.first.id == b.id {
+                let (op, s, dst) = (
+                    BinOp::Sub,
+                    Size::S64,
+                    Reg {
+                        id: (rooms + k) as u32,
+                    },
+                );
+                let (lhs, rhs) = (reg(run.len), reg(run.base));
+                build::push(
+                    out,
+                    Inst::Bin {
+                        op,
+                        s,
+                        dst,
+                        lhs,
+                        rhs,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Copies the block. If it leads to a run, it computes the room in a register after those of `f`.
+    pub fn copy_with_room(&self, f: &Func, out: &mut Func, b: Label)
+        requires { Good f.now × Sized out.old × (b.id < f.now.nblocks) }
+        ensures { Sized out.new }
+    {
+        build::start(out, b);
+        edit::copy_insts(f, out, f.blocks[b.id as usize].insts);
+        self.push_rooms(out, b, f.nregs);
+        let term = edit::copy_term(f, out, f.blocks[b.id as usize].term);
+        build::end(out, b, term);
+    }
+
+    /// Puts two empty blocks before each run, for the test of the room and, before it, of the order.
+    pub fn add_gates(&self, out: &mut Func, origins: &mut [Origin])
+        requires { Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
+        ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+    {
+        for k in 0..self.count.min(RUNS) {
+            let run = self.list[k];
+            let room = empty_block(out, origins, Origin::Inserted, Term::Jump { to: run.start });
+            let order = empty_block(out, origins, Origin::Inserted, Term::Jump { to: room });
+            if (run.first.id as usize) < out.nblocks {
+                redirect(out, run.first, run.start, order);
+            }
+        }
+    }
+
+    /// The gates are the blocks from `gates` on, and the rooms the registers from `rooms` on.
+    pub fn copy(&self, f: &Func, out: &mut Func, origins: &mut [Origin], gates: usize, rooms: usize)
+        requires {
+            Good f.now
+            × Sized out.old
+            × EndsIn out.old
+            × (length origins.old ≡ BLOCKS)
+            × (gates + 2 * RUNS ≤ BLOCKS)
+            × (rooms ≤ REGS)
+        }
+        ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+    {
+        for k in 0..self.count.min(RUNS) {
+            if !has_room(out) {
+                return;
+            }
+            let copy = copy_run(f, out, origins, self.list[k]);
+            let gate = Label {
+                id: (gates + 2 * k) as u32,
+            };
+            let room = Reg {
+                id: (rooms + k) as u32,
+            };
+            set_tests(out, self.list[k], gate, room, copy);
         }
     }
 }
 
-/// Proposes the copy that brings the arm to the join in one jump.
-fn shorten(
-    f: &Func,
-    a: &Analyses,
-    copies: &mut Copies,
-    ends: &mut Threaded,
-    arm: Label,
-    join: Label,
-)
-    ensures { OnlyListed copies.old copies.new }
+/// Returns the start of the copy.
+fn copy_run(f: &Func, out: &mut Func, origins: &mut [Origin], run: Run) -> Label
+    requires { Good f.now × Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
 {
-    let Term::Jump { to } = f.blocks[arm.id as usize % BLOCKS].term else {
-        return;
+    let start = Label {
+        id: out.nblocks as u32,
     };
-    let Some(way) = way_from(f, a, arm) else {
-        return;
-    };
-    if way.passed > 0 && way.end.id == join.id && !ends.is_left(arm) {
-        let (from, blocks) = (arm, way.passed);
-        ends.add(copies, Copied { from, to, blocks });
-    }
-}
-
-fn shorten_all(
-    f: &Func,
-    a: &Analyses,
-    copies: &mut Copies,
-    ends: &mut Threaded,
-    cases: Run,
-    otherwise: Otherwise,
-)
-    ensures { OnlyListed copies.old copies.new }
-{
-    let Some(join) = arms_meet(f, a, cases) else {
-        return;
-    };
-    for k in 0..cases.len {
-        shorten(f, a, copies, ends, case_to(f, cases, k), join);
-    }
-    if let Otherwise::Goto { to } = otherwise {
-        shorten(f, a, copies, ends, to, join);
-    }
-}
-
-/// Changes what threading proposed for the arms of such switches.
-pub fn keep(f: &Func, a: &Analyses, copies: &mut Copies, ends: &mut Threaded)
-    requires { Good f.now }
-    ensures { OnlyListed copies.old copies.new }
-{
-    spare(f, a, copies);
-    ends.fill(f, copies);
-    for i in 0..a.graph.norder.min(BLOCKS) {
-        if let Term::Switch {
-            cases,
-            otherwise,
-            ..
-        } = f.blocks[a.graph.order[i].id as usize % BLOCKS].term
-        {
-            shorten_all(f, a, copies, ends, cases, otherwise);
+    let mut at = run.start;
+    for left in (0..run.blocks).rev() {
+        let copy = out.nblocks;
+        if at.id as usize >= f.nblocks {
+            return start;
+        }
+        copy_block(f, out, origins, at);
+        at = way_on(f, at).unwrap_or(at);
+        if left > 0 && copy < out.nblocks {
+            redirect(
+                out,
+                Label { id: copy as u32 },
+                at,
+                Label {
+                    id: copy as u32 + 1,
+                },
+            );
         }
     }
+    start
+}
+
+fn unsigned(cond: Cond, lhs: Reg, rhs: Operand) -> Test {
+    Test::Int {
+        cond,
+        w: Width::W64,
+        lhs: reg(lhs),
+        rhs,
+    }
+}
+
+/// The walk takes a first edge first, and the old run's tests would hide the first check from the
+/// copy's. Where a gate tests the order, the copy needs no earlier check, and the second edge is
+/// the one that falls through.
+fn set_tests(out: &mut Func, run: Run, gate: Label, room: Reg, copy: Label)
+    requires { Sized out.old × EndsIn out.old × (gate.id + 1 < BLOCKS) }
+    ensures { Grew out.old out.new }
+{
+    if !run.orders {
+        let test = unsigned(Cond::Ugt, room, imm(run.most));
+        return set_end(out, gate, branch(test, copy, run.start));
+    }
+    let test = unsigned(Cond::Ule, room, imm(run.most));
+    set_end(out, gate, branch(test, run.start, copy));
+    let test = unsigned(Cond::Ult, run.len, reg(run.base));
+    set_end(
+        out,
+        Label { id: gate.id + 1 },
+        branch(test, run.start, gate),
+    );
 }

@@ -1,14 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= undecided: a bound needs itself
+//= invalid: a bound is ambiguous
 
 trait A {}
-struct W<T>(T);
-unsafe impl<T: A> Send for W<T> {}
-impl<T> A for T where W<T>: Send {}
-fn g<T: Send>() {}
+impl A for bool {}
+fn g<T: A>() {}
 fn main() -> u8 {
-    g::<W<u8>>();
+    g();
     0
 }

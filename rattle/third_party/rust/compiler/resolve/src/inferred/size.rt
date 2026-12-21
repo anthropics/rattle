@@ -1,168 +1,92 @@
 // Modified by Anthropic, 2026-12-14
 
-ghost { from Rattle.types.specs.Fits use HasVariants };
-ghost { from Rattle.types.specs.Ranges use HasAll };
+//! A type's parameters that nothing decides.
+
 ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Options use IfSome };
 
-use crate::inferred::field_types;
-use base::ItemId;
-use stack::Stack;
-use std::collections::{HashMap, HashSet};
-use types::{Definition, Head, Item, ItemKind, Items, Table, Ty};
+use super::fields_of;
+use types::{Head, Item, Lifetime, Parameter, Table, Ty, Variance};
+use walk::Preorder;
 
-/// Returns the types that contain themselves.
-///
-/// This sees only public fields of other crates' types, so layout has to catch the rest.
-pub(crate) fn find_endless(items: &Items, types: &[ItemId]) -> HashSet<ItemId> {
-    search_all(items, types, usize::MAX)
-}
-
-/// For some of a crate's types. The rest aren't in order, so it also says yes if they nest deeply.
-pub(crate) fn may_be_endless(items: &Items, types: &[ItemId]) -> bool {
-    !search_all(items, types, limits::MAX_SHARED_SEARCH_DEPTH).is_empty()
-}
-
-fn search_all(items: &Items, types: &[ItemId], max_depth: usize) -> HashSet<ItemId> {
-    let mut search = Search {
-        items,
-        max_depth,
-        inline_parameters: HashMap::new(),
-        waiting: Stack::new(),
-        endless: HashSet::new(),
-    };
-    for &id in types {
-        search.run(id);
+/// A parameter that no field uses is still decided by `T: Trait<Name = U>`, once `T` is.
+pub(crate) fn has_unused(item: &Item, variances: &[Option<Variance>]) -> bool {
+    let mut unused = Vec::new();
+    for slot in 0..variances.len() {
+        if variances[slot].is_none() {
+            unused.push(slot);
+        }
     }
-    let Search { endless, .. } = search;
-    endless
+
+    while !unused.is_empty() {
+        let count = unused.len();
+        remove_decided(item, &mut unused);
+        if unused.len() == count {
+            return true;
+        }
+    }
+    false
 }
 
-#[derive(Drop)]
-struct Search<'a> {
-    items: &'a Items,
-    max_depth: usize,
-    /// The parameters that each type holds without a pointer in between, or `None` if it is open.
-    inline_parameters: HashMap<ItemId, Option<Vec<u32>>>,
-    waiting: Stack<Waiting<'a>>,
-    endless: HashSet<ItemId>,
+/// Such a parameter ends up invariant, so the type's holders have to count it that way from the start.
+pub(super) fn is_in_no_field(item: &Item, slot: usize) -> bool {
+    let (table, first_type) = (item.own_table(), item.generics().lifetimes().len());
+    let (fields, mut used) = (fields_of(item), Vec::new());
+    for &field in fields.as_slice() {
+        push_slots(table, field, first_type, true, &mut used);
+    }
+    !used.contains(&slot)
 }
 
-/// A type whose fields are being searched.
-#[derive(Drop)]
-struct Open {
-    id: ItemId,
-    /// How many types are open, with this one.
-    depth: usize,
-    parameters: Vec<u32>,
+fn remove_decided(item: &Item, unused: &mut Vec<usize>) {
+    let (table, first_type) = (item.own_table(), item.generics().lifetimes().len());
+    for parameter in item.generics().parameters() {
+        if let Parameter::Witness(bound) = parameter {
+            remove_decided_by(table, *bound, first_type, unused);
+        }
+    }
 }
 
-#[derive(Drop)]
-enum Waiting<'a> {
-    Type(Inline<'a>),
-    /// A use of the innermost open type, and the open type that holds it.
-    Arguments(Inline<'a>, Open),
-}
+fn remove_decided_by(table: &Table, bound: Ty, first_type: usize, unused: &mut Vec<usize>)
+    requires { Has table.now bound }
+{
+    let (mut inputs, mut outputs) = (Vec::new(), Vec::new());
+    push_lifetimes(table.lifetimes_at(bound), &mut inputs);
+    for &part in table.children_at(bound) {
+        if matches!(table.head_at(part), Head::Binding(_)) {
+            push_slots(table, part, first_type, false, &mut outputs);
+        } else {
+            push_slots(table, part, first_type, true, &mut inputs);
+        }
+    }
 
-/// A type that an open type holds with no pointer between.
-#[derive(Clone, Copy)]
-struct Inline<'a> {
-    table: &'a Table,
-    ty: Ty,
-    ghost has: { Has table.now ty },
-}
-
-impl<'a> Search<'a> {
-    fn run(&mut self, id: ItemId) {
-        let Some((mut innermost, item, definition)) = self.open(id, 0) else {
+    for slot in &inputs {
+        if unused.contains(slot) {
             return;
-        };
-
-        self.visit_all(item.own_table(), &field_types(definition));
-        while let Some(waiting) = self.waiting.pop() {
-            match waiting {
-                Waiting::Type(inline) => self.visit(inline, &mut innermost),
-                Waiting::Arguments(inline, outer) => {
-                    let named = self.close(std::mem::replace(&mut innermost, outer));
-                    self.visit_arguments(inline, named);
-                }
-            }
-        }
-        self.close(innermost);
-    }
-
-    /// Gives the type if its fields have to be visited. It is inside `outer` open types.
-    fn open(&mut self, id: ItemId, outer: usize) -> Option<(Open, &'a Item, &'a Definition)>
-        ensures { IfSome result (λ it. HasVariants it.1.now.table it.2.now.variants) }
-    {
-        let known = self.inline_parameters.get(&id).map(|it| it.is_some());
-        if known == Some(true) {
-            return None;
-        }
-        if outer >= self.max_depth || known.is_some() {
-            self.endless.insert(id);
-            return None;
-        }
-
-        // Only a damaged interface can lack one here, and closing the items reports that.
-        let item = self.items.find(id)?;
-        let (ItemKind::Type(definition), _table) = (item.kind(), item.own_table()) else {
-            return None;
-        };
-        self.inline_parameters.insert(id, None);
-        let opened = Open {
-            id,
-            depth: outer + 1,
-            parameters: Vec::new(),
-        };
-        Some((opened, item, definition))
-    }
-
-    fn close(&mut self, finished: Open) -> ItemId {
-        let Open { id, parameters, .. } = finished;
-        self.inline_parameters.insert(id, Some(parameters));
-        id
-    }
-
-    fn visit(&mut self, inline: Inline<'a>, innermost: &mut Open) {
-        match inline.table.head_at(inline.ty) {
-            Head::Parameter(index) if !innermost.parameters.contains(&index) => {
-                innermost.parameters.push(index);
-            }
-            Head::Named(id) => match self.open(id, innermost.depth) {
-                Some((opened, item, definition)) => {
-                    let outer = std::mem::replace(innermost, opened);
-                    self.waiting.push(Waiting::Arguments(inline, outer));
-                    self.visit_all(item.own_table(), &field_types(definition));
-                }
-                None => self.visit_arguments(inline, id),
-            },
-            Head::Array | Head::Tuple | Head::MaybeUninit => {
-                self.visit_all(inline.table, inline.table.children_at(inline.ty))
-            }
-            _ => {}
         }
     }
+    unused.retain(|slot| !outputs.contains(slot));
+}
 
-    /// A type that isn't finished holds none of them.
-    fn visit_arguments(&mut self, inline: Inline<'a>, named: ItemId) {
-        let (table, arguments) = (inline.table, inline.table.children_at(inline.ty));
-        if let Some(Some(parameters)) = self.inline_parameters.get(&named) {
-            for index in (0..arguments.len()).rev() {
-                if parameters.contains(&(index as u32)) {
-                    let ty = arguments[index];
-                    self.waiting.push(Waiting::Type(Inline { table, ty }));
-                }
-            }
+fn push_slots(table: &Table, ty: Ty, first_type: usize, enters_parts: bool, slots: &mut Vec<usize>)
+    requires { Has table.now ty }
+{
+    let mut walk = Preorder::new(ty);
+    while let Some(part) = walk.next() {
+        let head = table.head_at(part);
+        if let Head::Parameter(index) = head {
+            slots.push(first_type.saturating_add(index as usize));
+        }
+        if enters_parts || !matches!(head, Head::Part(_)) {
+            push_lifetimes(table.lifetimes_at(part), slots);
+            walk.enter(table.children_at(part));
         }
     }
+}
 
-    fn visit_all(&mut self, table: &'a Table, types: &[Ty])
-        requires { HasAll table.now types.now }
-    {
-        for index in (0..types.len()).rev() {
-            let ty = types[index];
-            self.waiting.push(Waiting::Type(Inline { table, ty }));
+fn push_lifetimes(lifetimes: &[Lifetime], slots: &mut Vec<usize>) {
+    for &lifetime in lifetimes {
+        if let Lifetime::Declared(index) = lifetime {
+            slots.push(index as usize);
         }
     }
 }

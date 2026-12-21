@@ -1,11 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module ParsesWith: `a ⊕ b ⊕ c` parses as `a ⊕ (b ⊕ c)` under Ops's `infixr 7`, which is what
--- the constant path states; under `infixl` it would denote `(a ⊕ b) ⊕ c`, not judgmentally equal
--- for variables, and `assocR` would be refused. A fixity change in Ops must re-elaborate it.
-from incr.Base use ℕ, Path
-from incr.Ops use ◌⊕◌
+-- Module Paths: the upper module on the way to Paths.Inner and Paths.Inner.Deep, which NamesByPath, PathsNamed and PathsNamedBeside name by paths, with
+-- no `use` line for either. With the `pub` of `pub mod Inner` gone, both lower modules are as they were, and no module outside Paths may name them.
+pub mod Inner
 
-abbrev assocR : (a b c : ℕ) → Path ℕ (a ⊕ b ⊕ c) (a ⊕ (b ⊕ c))
-assocR a b c = λ i. a ⊕ (b ⊕ c)
+abbrev pub top : Type 1
+top = Type 0

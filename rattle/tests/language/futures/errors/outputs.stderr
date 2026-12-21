@@ -1,13 +1,7 @@
-error: a lifetime may not live long enough
- --> outputs.rt:9:14
-  |
-9 |     let Task(future) = task;
-  |              ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a lifetime may not live long enough
-  --> outputs.rt:14:5
-   |
-14 |     task
-   |     ^^^^
-
-found 2 errors
+// `map` holds the future that it is given, though its signature doesn't say so.
+async fn forever() {
+    tasks::map(forever(), |()| ()).await
+}

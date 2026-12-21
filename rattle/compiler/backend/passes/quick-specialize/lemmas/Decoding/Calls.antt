@@ -1,439 +1,570 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call gets a row, and its callee a site.
+-- The builder stays whole around the bodies that `decode` opens and closes.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌
 from Rattle.specializer.specs.Internal.Building use
-    callee_at, nothing_stored, row_of, state_of, variable_of
+    ArmsExist, CanStore, Does, DoesIf, Exits, IsBlockAt, IsNextArm, IsOpenAt, IsWhole, StaysWhole,
+    arm_count, nothing_stored, row_of, state_of
 from Rattle.specializer.specs.Internal.Decoding use
-    Advanced, IsFairValue, IsFunction, IsLastList, IsListRead, IsOrderly, IsResolved, Notes, Step,
-    is_callee
-from Rattle.specializer.specs.Internal.Nested.Reading use Reads
-from Rattle.specializer.specs.Internal.Tables use instruction_of, tables_of
-from Rattle.specializer.specs.Internal.Terms.Meaning use
-    AreIn, Graph, Mean, Scope, bound_by, called, callee_in, closed, is_wrapper, known, meant,
-    method_by, method_in, of_callee, scope_at, valued
-from Rattle.specializer.specs.Internal.Terms.Reading use IsCallee, MeansOwn
-from Rattle.specializer.specs.Internal.Terms.Steps use IfFound, IsBefore, Steps
-from Rattle.specializer.specs.Internal.Terms.Table use HasKind, graph_of, no_index
-from Rattle.specializer.specs.Lemmas.Building use advances_itself, seen_before
-from Rattle.specializer.specs.Lemmas.Decoding.Actions use Yields, before_it
-from Rattle.specializer.specs.Lemmas.Decoding.Pushing use Quietly, lists_last, pushed, termed
-from Rattle.specializer.specs.Lemmas.Decoding.Steps use
-    advanced_then, all_fair, known_still, notes_then, served_before, step_then, step_to
-from Rattle.specializer.specs.Lemmas.Prefixes use still_at, still_listed
-from Rattle.specializer.specs.Lemmas.Terms.Growing use
-    grows_trans, has_unit, mean_before, still_in, still_kind
-from Rattle.specializer.specs.Lemmas.Terms.Meanings use meant_before
+    AddsArms, AreAmongScopes, CanDecodeInto, CanExtend, Continues, Extended
+from Rattle.specializer.specs.Internal.Tables use HasFlags, instruction_of, op_of, tables_of
+from Rattle.specializer.specs.Lemmas.Builder.Terms use
+    AreLeft, can_still_store, can_store_own, counted, storages_last
+from Rattle.specializer.specs.Lemmas.Builder.Whole use whole_with_floor
+from Rattle.specializer.specs.Lemmas.Decoding.Extending use
+    AllIn, continues, continues_below, continues_itself, continues_then, continues_with, keeps_op,
+    no_value, one_value, rows_are, stays, then, with_tables
+from Rattle.specializer.specs.Lemmas.Prefixes use is_itself
+from Rattle.specializer.specs.Lemmas.Walk.Steady.Basics use written, written_exists
 from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.specs.Types.DecodeDecoder use Decoder
-from Rattle.specializer.specs.Types.Terms use Terms
+from Rattle.specializer.specs.Types.CodeStore use Store
 from Rattle.specializer.types use
-    builder-Variable as Variable, code-Op as Op, table-Span as Span, terms-Kind as Kind
-from Rattle.specializer_rules.specs.Decoded use Given, ReadsList
-from Rattle.specializer_rules.specs.Decoding use HasAll
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Calls use Resolves, reads_call
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use one_then
-use Rattle.specializer_rules.specs.Lemmas.Scoping
-from Rattle.specializer_rules.specs.Moves use Names
-from RattleDenotation.Context use Context
-from RattleDenotation.Expressions use Locals, impl_of, method_of, read_known
-from RattleLanguage.Options use is_some, traverse
-from RattleLanguage.Proofs.Options use bind_found
+    builder-Arms as Arms, builder-Stored as Stored, code-Instruction as Instruction, code-Op as Kind
+from Rattle.specializer_passes.specs.Lemmas.Opening use adds_case, adds_end, adds_start
+from Rattle.specializer_passes.specs.Nested use IsNesting, is_final, opens, start_for
+from Rattle.specializer_rules.specs.Building use
+    Scene, State, has_list, is_lasting, is_target, no_index
+use Rattle.specializer_rules.specs.Decoded
+from Rattle.specializer_rules.specs.Finished use operands_in
+from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use begins_itself
+from Rattle.specializer_rules.specs.Lemmas.Building.Listing use
+    op_is_inside, row_end, row_found, row_is
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Branching use keys_are_listed, some_arms
+from Rattle.specializer_rules.specs.Moves use HasArms
+from Rattle.specializer_rules.specs.Open use row
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use
-    Concrete, Declarations, Environment, from_args, instantiate, lookup, witness_of
-from RattleLanguage.Value use Callee
-from RattleLists.Cases use test_of
-from RattleLists.Elements use at_end, front_or_end, is_below, mapped_at
-from RattleLists.Members use in_front_or_last, last_is_in
+from RattleLemmas.Options use IfSome, MatchOption
+from RattleLists.Elements use is_below
+from RattleLists.Ends use length_next, same_ends
+from RattleLists.Members use in_front_or_last
 use RattleSpecializer.Code as Theory
-from native.Bool use eqb
-from native.List use get_elem?, length, length-append, length-map
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst₂, sym, ◌∙◌, ◌≡◌
+from RattleSpecializer.Code use Op
+from RattleTables.Table use IsIn
+from native.List use length, length-map
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option as Maybe, none as None, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## What a name means
+-- The row that was written after `old` starts a body, which has no end yet.
+pub record Opened (targets : List ℕ) (old new : Builder) (kind : Op) : Type 0 where
+  pub continues : Continues old new
+  pub is : (row (state_of new).out (length old.out)).op ≡ kind
+  pub is_open : is_target kind ≡ true → IsOpenAt new (length old.out)
+  pub nests : (scopes : List ℕ)
+      → AreAmongScopes targets scopes
+      → IsNesting (state_of old).out scopes
+      → IsNesting (state_of new).out (length old.out ∷ scopes)
 
-same_arguments : (context : Context) (m : Locals) (arguments : List Mir.GenericArg)
-    → traverse (read_known context m) arguments
-      ≡ traverse (known context.declarations context.environment) arguments
-same_arguments _ _ [] = refl
-same_arguments context m (Mir.known _ ∷ rest) = rw (same_arguments context m rest) refl
-same_arguments _ _ (_ ∷ _) = refl
+abbrev MayHold : Builder → Stored → Type 0
+MayHold b stored = (stored ≡ b.stored) ⊎ (stored.storage ≡ no_index)
 
-method_alike :
-    (declarations : Declarations) (witness : Concrete) (trait index : ℕ) (more : List Concrete)
-    (callee : Callee)
-    → method_in declarations witness index more ≡ some callee
-    → (impl : Mir.Impl) × (impl_of declarations witness ≡ some impl)
-      × (eqb impl.trait trait ≡ true
-          → (method_of declarations witness trait index more ≡ some callee)
-            × (is_some (method_of declarations witness trait index []) ≡ true))
-      × (eqb impl.trait trait ≡ false → method_of declarations witness trait index more ≡ none)
-method_alike declarations (witness_of id arguments) _ index _ _ found =
-    let (impl, declared, first) = bind_found (declarations.impls id) _ found in
-    let (environment, started, second) =
-      bind_found (instantiate declarations impl.generics (from_args arguments)) _ first in
-    let (entry, listed, third) = bind_found (get_elem? impl.methods index) _ second in
-    let (_, made, is) = bind_found (method_by declarations environment entry) _ third in
-    let (_, picked, is_own) = bind_found (traverse (lookup environment) entry.1) _ made in
-    (impl, declared,
-      λ same.
-        (rw (declared, started, listed, picked, same) (rw (← some-injective _ _ is_own) at is),
-          rw (declared, started, listed, picked, same) refl),
-      λ other. rw (declared, started, listed, picked, other) refl)
-method_alike _ _ _ _ _ callee never = absurd (none-ne-some callee never)
+-- It starts or ends a body, and all that it names is there.
+record Marks (b : Builder) (it : Instruction) : Type 0 where
+  has_flags : HasFlags it
+  kind : (opens (op_of it.op) ≡ true) ⊎ (is_final (op_of it.op) ≡ true)
+  no_block_ends : ¬ (op_of it.op ≡ Op.end_block)
+  unlinked : is_target (op_of it.op) ≡ true → it.b ≡ no_index
+  operands : AllIn b (operands_in (tables_of b.store) (instruction_of it))
+  arms : op_of it.op ≡ Op.switch → HasArms (tables_of b.store) it.c it.b
+  returned : op_of it.op ≡ Op.block → it.ty ≡ no_index
+  term : op_of it.op ≡ Op.storage → it.c < length b.terms.nodes
 
-resolves : (context : Context) (name : Mir.FunctionRef) (callee : Callee)
-    → callee_in context.declarations context.environment name ≡ some callee
-    → Resolves context name callee
-resolves context (Mir.function _ arguments) _ found =
-    (λ _. refl, inl (rw (same_arguments context (λ _. none) arguments) found))
-resolves context (Mir.method (Mir.known own) trait index arguments) callee found =
-    let (witness, has, later) = bind_found (lookup context.environment own) _ found in
-    let (more, are_known, is) =
-      bind_found (traverse (known context.declarations context.environment) arguments) _ later in
-    let (impl, declared, if_same, if_other) =
-      method_alike context.declarations witness trait index more callee is in
-    elim (test_of (eqb impl.trait trait)) [
-      | inl same ↦ (λ _. rw (has, (if_same same).1) refl,
-          inl (rw (has, same_arguments context (λ _. none) arguments, are_known) (if_same same).0))
-      | inr other ↦ (λ _. rw (has, declared, other) (grind_qf only),
-          inr λ m. rw (has, same_arguments context m arguments, are_known) (if_other other))
-    ]
-resolves _ _ callee never = absurd (none-ne-some callee never)
+is_not : (op other : Op)
+    → (opens op ≡ true) ⊎ (is_final op ≡ true)
+    → (opens other ≡ false) × (is_final other ≡ false)
+    → ¬ (op ≡ other)
+is_not _ _ (inl is) (never, _) same = false≢true (sym never ∙ sym (ap opens same) ∙ is)
+is_not _ _ (inr is) (_, never) same = false≢true (sym never ∙ sym (ap is_final same) ∙ is)
 
--- ## The term of a callee
+has_no_list : (op : Op) → (opens op ≡ true) ⊎ (is_final op ≡ true) → has_list op ≡ false
+has_no_list Op.construct kind = absurd (is_not Op.construct Op.construct kind (refl, refl) refl)
+has_no_list Op.call kind = absurd (is_not Op.call Op.call kind (refl, refl) refl)
+has_no_list Op.other kind = absurd (is_not Op.other Op.other kind (refl, refl) refl)
+has_no_list _ _ = refl
 
-abbrev pub scope_for : Declarations → (is_closed : Bool) → List Concrete → Scope
-scope_for declarations is_closed arguments =
-    cond is_closed closed (scope_at declarations declarations.limits.max_type_depth arguments)
+mod _ (old : Builder) (it : Instruction) (is_reachable : Bool) (stored : Stored)
+    (held : MayHold old stored) (marks : Marks old it) where
+  abbrev new : Builder
+  new = written old it is_reachable stored
 
-pub record StandsFor (declarations : Declarations) (terms : Terms) (is_closed : Bool) (term : ℕ)
-    (name : Mir.FunctionRef) : Type 0 where
-  pub kind : HasKind (graph_of terms) term λ kind. is_callee kind ≡ true
-  pub given : is_closed ≡ true → IsFunction (graph_of terms) term
-  pub means : (arguments : List Concrete) (environment : Environment)
-      → (is_closed ≡ true → arguments ≡ [])
-      → Mean
-          (scope_at declarations declarations.limits.max_type_depth arguments)
-          (graph_of terms)
-          terms.own
-          (map valued environment)
-      → meant (scope_for declarations is_closed arguments) (graph_of terms) term
-        ≡ called (callee_in declarations environment name)
+  marked : CanExtend old → Continues old new
+  marked can =
+      continues_with old it is_reachable stored held can
+        (marks.has_flags, (is_not _ Op.exit marks.kind (refl, refl), marks.no_block_ends))
+        marks.unlinked (λ never. absurd (false≢true (sym (has_no_list _ marks.kind) ∙ never)))
+        (record {
+          operands = marks.operands;
+          variable = elim [
+            | inl never ↦ absurd (is_not _ Op.get marks.kind (refl, refl) never)
+            | inr never ↦ absurd (is_not _ Op.set marks.kind (refl, refl) never)
+          ];
+          arms = marks.arms;
+          returned = λ is never. absurd (omega only (marks.returned is, never));
+        },
+          record {
+            of_storage = λ is. omega only (marks.term is, counted old.terms);
+            of_field = λ never. absurd (is_not _ Op.field marks.kind (refl, refl) never);
+          })
 
-pub found_callee : {a b c : Terms} (name : Mir.FunctionRef) (is_closed : Bool) (term value : ℕ)
-    → Steps a b (λ declarations.
-      MeansOwn declarations b term
-        (λ _ environment. called (callee_in declarations environment name))
-      × IsCallee b term)
-    → Steps b c
-        (λ declarations. IfFound value (IsResolved declarations (graph_of c) is_closed term value))
-    → (b.own ≡ a.own) × (c.own ≡ b.own)
-    → ¬ (value ≡ no_index)
-    → Steps a c
-        λ declarations. AreIn (graph_of a) a.own → StandsFor declarations c is_closed value name
-found_callee {a} {c = c} name is_closed term value first second (same, own) is_found = record {
-  at = λ declarations table.
-      let (middle, early, (means, kind)) = first.at declarations table in
-      let (last, grows, resolved) = second.at declarations middle in
-      (last, grows_trans early grows,
-        λ inside.
-          by_kind declarations is_closed (resolved is_found) (still_kind grows.graph term _ kind)
-            (has_unit c last).1
-            λ arguments environment it.
-              let (there, is) = means declarations.limits.max_type_depth arguments environment (
-                mean_before grows.graph (rw same (still_in early.graph a.own inside))
-                  (rw own at it)) in
-              meant_before (scope_at declarations declarations.limits.max_type_depth arguments) term
-                grows.graph there
-              ∙ is);
-}
-  where
-    by_kind : (declarations : Declarations) (test : Bool)
-        → IsResolved declarations (graph_of c) test term value
-        → IsCallee c term
-        → bound_by (graph_of c) 0 ≡ some []
-        → ((arguments : List Concrete) (environment : Environment)
-            → Mean
-                (scope_at declarations declarations.limits.max_type_depth arguments)
-                (graph_of c)
-                c.own
-                (map valued environment)
-            → meant
-                (scope_at declarations declarations.limits.max_type_depth arguments)
-                (graph_of c)
-                term
-              ≡ called (callee_in declarations environment name))
-        → StandsFor declarations c test value name
-    by_kind _ true ((evaluates, keeps), given) kind unbound meaning = record {
-      given = λ _. (keeps kind, given.1 (keeps kind));
-      kind = let (head, there, is) = keeps kind in (head, there, rw is refl);
-      means = λ arguments environment empty it.
-          sym (evaluates [] unbound).same ∙ meaning [] environment (rw (empty refl) at it);
-    }
-    by_kind _ false same (head, there, is) _ meaning = record {
-      given = λ never. absurd (false≢true never);
-      kind = (head, rw same there, elim is [ inl p ↦ rw p refl | inr p ↦ rw p refl ]);
-      means = λ arguments environment _ it. rw same (meaning arguments environment it);
-    }
-
--- ## Sites
-
-mod _ (b : Builder) (d : Decoder) (callee : ℕ) where
-  abbrev pub with_site : Decoder
-  with_site = record d {
-    mentioned = d.mentioned ++ [ callee ];
-    sites = d.sites ++ [ (length d.mentioned, d.loops) ];
-  }
-
-  pub adds_site : {declarations : Declarations} {site : ℕ}
-      → IsOrderly b d declarations site
-      → HasKind (graph_of b.terms) callee (λ kind. is_callee kind ≡ true)
-      → (d.is_closed ≡ true → IsFunction (graph_of b.terms) callee)
-      → Advanced declarations site b b d with_site
-  adds_site orderly kind given =
-      let mentioned : IsBefore d.mentioned with_site.mentioned = record {
-        more = [ callee ];
-        is = refl;
-      } in
-      let notes : Notes d with_site = record {
-        same = (refl, refl);
-        is_supported = λ p. p;
-        sleeps = λ p. p;
-        asks = λ p. p;
-        mentioned = mentioned;
-        sites = record { more = [ (length d.mentioned, d.loops) ]; is = refl };
-        types = λ _ p. p;
-        late = λ _ p. p;
-      } in
-      let known = known_still b with_site orderly (notes, advances_itself b 0) (refl, refl, refl) in
+  started : {targets : List ℕ}
+      → CanExtend old
+      → opens (op_of it.op) ≡ true
+      → Opened targets old new (op_of it.op)
+  started can starts =
+      let out = (state_of old).out in
+      let rows = rows_are old it is_reachable stored held in
+      let size = length-map old.out instruction_of in
+      let is : (row (state_of new).out (length old.out)).op ≡ op_of it.op =
+        rw (rows, ← size)
+          (ap (λ (x : Theory.Instruction). x.op) (row_end out (instruction_of it))) in
       record {
-        orderly = record {
-          sound = orderly.sound;
-          dated = orderly.dated;
-          floor = orderly.floor;
-          first_list = orderly.first_list;
-          are_open = orderly.are_open;
-          inside = (orderly.inside.0,
-              λ term listed. elim (in_front_or_last d.mentioned callee term listed) [
-                | inl was ↦ orderly.inside.1 term was
-                | inr last ↦ rw last (is_below (graph_of b.terms) callee kind.1)
-              ]);
-          counted = orderly.counted;
-          uses = known.uses;
-          scoping = orderly.scoping;
-          rows = known.rows;
-          removable = known.removable;
-          callees = λ is_closed term listed.
-              elim (in_front_or_last d.mentioned callee term listed) [
-                | inl was ↦ orderly.callees is_closed term was
-                | inr last ↦ rw last (given is_closed)
-              ];
-          sites = λ index position loops late found. elim (front_or_end d.sites _ index found) [
-            | inl was ↦
-                let (term, there, is) = orderly.sites index position loops late was in
-                (term, still_at mentioned position there, is)
-            | inr (_, same) ↦
-                let is : position ≡ length d.mentioned = sym λ i. (same i).0 in
-                (callee, rw is (at_end d.mentioned callee), λ _. kind)
-          ];
-          started =
-              omega only (orderly.started, length-append d.sites [ (length d.mentioned, d.loops) ]);
-          covered = λ position term found. elim (front_or_end d.mentioned callee position found) [
-            | inl was ↦ elim (orderly.covered position term was) [
-              | inl (index, loops, late, there) ↦
-                  inl (index, loops, late, still_at notes.sites index there)
-              | inr own ↦ inr own
-            ]
-            | inr (place, _) ↦ inl (length d.sites, d.loops, orderly.started,
-                rw place (at_end d.sites (length d.mentioned, d.loops)))
-          ];
+        continues = marked can;
+        is = is;
+        is_open = λ target. record {
+          is_one = ap is_target is ∙ target;
+          not_ended = λ end ends later.
+              let inside = op_is_inside (state_of new).out end λ never. cc only (ends, never) in
+              absurd (
+                omega only
+                  (inside, later, ap length rows, size, length_next out (instruction_of it)));
         };
-        advances = advances_itself b 0;
-        notes = notes;
-        trail = omega only;
-        count = refl;
-        frees = λ _ p. p;
+        nests = λ scopes _ nesting.
+            rw (rows, ← size) (adds_start out scopes (instruction_of it) starts nesting);
       }
 
--- ## The row
-
-is_no_wrapper : (kind : Kind) → is_callee kind ≡ true → is_wrapper kind ≡ false
-is_no_wrapper Kind.Function _ = refl
-is_no_wrapper Kind.Method _ = refl
-is_no_wrapper _ never = absurd (false≢true never)
-
-calls_itself : (scope : Scope) (graph : Graph) (term : ℕ) (callee : Callee)
-    → HasKind graph term (λ kind. is_callee kind ≡ true)
-    → meant scope graph term ≡ some (of_callee callee)
-    → callee_at scope graph term ≡ some callee
-calls_itself _ _ _ _ (head, found, kind) means =
-    rw (found, is_no_wrapper head.kind kind, means) refl
-
-in_scope :
-    (declarations : Declarations) (is_closed : Bool) (scope : Scope) (arguments : List Concrete)
-    → cond is_closed
-        ((scope ≡ closed) × (arguments ≡ []))
-        (scope ≡ scope_at declarations declarations.limits.max_type_depth arguments)
-    → (scope ≡ scope_for declarations is_closed arguments) × (is_closed ≡ true → arguments ≡ [])
-in_scope _ true _ _ (is, empty) = (is, λ _. empty)
-in_scope _ false _ _ is = (is, λ never. absurd (false≢true never))
-
-is_found : (found : Option Callee)
-    → is_some (called found) ≡ true
-    → (callee : Callee) × (found ≡ some callee)
-is_found (some callee) _ = (callee, refl)
-is_found none never = absurd (false≢true never)
-
-mod _ (old : Builder) (d : Decoder) (terms : Terms) (target : ℕ) (entry : Variable)
-    (name : Mir.FunctionRef) (term : ℕ) (operands : List Mir.Operand) where
-  abbrev named : Builder
-  named = record old { terms = terms }
-
-  pub yields_call : (listed : Builder) (later : Decoder) (span : Span) (Q : Type 0)
-      → get_elem? old.variables target ≡ some entry
-      → Steps old.terms terms (λ declarations.
-        AreIn (graph_of old.terms) old.terms.own
-        → StandsFor declarations terms d.is_closed term name)
-        × (terms.own ≡ old.terms.own)
-      → Step Unit
-          (IsListRead named listed later span.start span.len)
-          named listed
-          (with_site named d term)
-          later
-          (λ scene source _ first second.
-            ReadsList scene source first second operands span.start span.len)
-      → (listed.is_reachable ≡ old.is_reachable) × IsLastList named listed span
-      → let it = row_of Op.Call 4 entry.ty span.start span.len term in
-        let new = record listed { out = listed.out ++ [ it ]; stored = nothing_stored } in
-        Step Q
-          (IsFairValue new later (length listed.out))
-          old new d later
-          (Yields (Mir.call target name operands) (length listed.out))
-  yields_call listed later span _ found (steps, own) reads (alive, (start, end)) = record {
-    at = λ declarations site orderly _.
-        let it = row_of Op.Call 4 entry.ty span.start span.len term in
-        let row = instruction_of it in
-        let size = length-map listed.out instruction_of in
-        let typed = mapped_at variable_of old.variables target found in
-        let stands = (steps.at declarations orderly.sound.table).2 orderly.inside.0 in
-        let (first, _, quiet) =
-          (termed old d terms (λ _. Unit) Unit
-              (λ all table _. let (a, b, _) = steps.at all table in (a, b, tt)) own).at
-            declarations site orderly tt in
-        let second = adds_site named d term first.orderly stands.kind stands.given in
-        let (third, (nothing, fair), finds) = reads.at declarations site second.orderly tt in
-        let so_far = advanced_then first (advanced_then second third) in
-        let grows = third.advances.terms.graph in
-        let inside = is_below (graph_of terms) term stands.kind.1 in
-        let is_listed = still_listed third.notes.mentioned term (last_is_in d.mentioned term) in
-        let (same, there, same_type) = so_far.advances.lasts.variables target _ typed in
-        let (fourth, was_pushed, pushes) =
-          (pushed listed later it nothing_stored listed.is_reachable (inr refl)).at declarations
-            site third.orderly
-            (record {
-              has_flags = inl refl;
-              is_plain = (λ never. cc only never, λ never. cc only never);
-              unlinked = λ never. absurd (false≢true never);
-              lists_last =
-                  lists_last row (second.orderly, third) nothing
-                    (start, omega only end, λ never. absurd (cc only never));
-              fair = elim third.orderly.uses [
-                | inl over ↦ inl over
-                | inr uses ↦ elim (all_fair listed later _ λ value p. (fair value p).0) [
-                  | inl over ↦ inl over
-                  | inr each ↦
-                      inr
-                        (record {
-                          ty = λ _. rw (← same_type) (uses.variables target same there).0;
-                          term = λ never. absurd (grind_qf only never);
-                          leaf = λ _ _ never _ _. absurd (cc only never);
-                        },
-                          each)
-                ]
-              ];
-              known = record {
-                call = λ _. is_listed;
-                other = λ never. absurd (cc only never);
-                address = λ (never, _) _. absurd (false≢true never);
-                valued = λ (never, _). absurd (false≢true never);
-              };
-              removable = λ never. absurd (cc only never);
-              reads =
-                  (Scoping.reads_values _ (tables_of listed.store) row λ value p. (fair value p).1,
-                    λ never. absurd (false≢true never));
-            }) in
-        (advanced_then so_far fourth, (was_pushed.there refl, λ _. was_pushed.free (refl, refl)),
-          λ scope scene source watched sees serves rest ready before _ here.
-            let s = Mir.call target name operands in
-            let world = sees.is_world in
-            let is_source = serves.is_source in
-            let marked = here.under_way.marked in
-            let long : scene.mark ≤ length listed.trail = omega only (marked, so_far.trail) in
-            let at_listed = seen_before (long, long) fourth.advances sees in
-            let at_named = seen_before (marked, long) third.advances at_listed in
-            let served =
-              served_before third.orderly (refl, fourth.advances.terms.graph) fourth.notes serves in
-            let earlier =
-              served_before first.orderly (third.advances.own, grows)
-                (notes_then second.notes third.notes) served in
-            let (is_scope, empty) =
-              in_scope declarations d.is_closed scope earlier.arguments earlier.in_scope in
-            let means : meant scope (graph_of listed.terms) term
-                ≡ called (callee_in declarations source.context.environment name) =
-              meant_before scope term grows inside
-              ∙ rw is_scope
-                  (stands.means earlier.arguments source.context.environment empty earlier.means) in
-            let (callee, is_callee_in) =
-              is_found (callee_in declarations source.context.environment name)
-                (rw means at (serves.callees term is_listed)) in
-            let calls : scene.world.frame.reading.callee term ≡ some callee =
-              served.calls term callee (
-                calls_itself scope (graph_of listed.terms) term callee
-                  (still_kind grows term _ stands.kind) (means ∙ ap called is_callee_in)) in
-            let resolved = resolves source.context name callee (
-              ap (λ all. callee_in all source.context.environment name)
-                (sym is_source.same_program ∙ sees.same_program)
-              ∙ is_callee_in) in
-            let (expects, is_new, _) = pushes scope scene source watched sees serves in
-            subst₂
-              (λ state value.
-                (P : Locals → Type 0) × ((m : Locals) → P m → HasAll before m)
-                × Names scene (state_of old) state ready (Given scene source rest P target value)
-                    value)
-              (sym is_new) size
-              (reads_call scene world source is_source (before_it source ready before s rest) rest
-                target name operands callee (state_of old) (state_of named) (state_of listed) row
-                (here, λ _ _. refl, resolved)
-                ((quiet scope scene source watched at_named earlier).0,
-                  finds scope scene source watched at_listed served, here.is_reachable,
-                  alive ∙ here.is_reachable, tt)
-                expects (refl, refl, calls,
-                  sees.foresees.expects.variables target same there ∙ ap some same_type)));
+  ended : {targets : List ℕ} {first : Builder}
+      → Opened targets first old (start_for (op_of it.op))
+      → (is_final (op_of it.op) ≡ true) × (it.c ≡ length first.out)
+      → Extended targets first new []
+  ended opened (final, start) = record {
+    continues = continues_then opened.continues (marked opened.continues.can);
+    given = no_value new;
+    nests = λ scopes among nesting. rw (rows_are old it is_reachable stored held) (
+        adds_end (state_of old).out scopes (instruction_of it) (final, rw start opened.is)
+          (rw start (opened.nests scopes among nesting)));
   }
 
-pub after_terms :
-    {old new : Builder} {d later : Decoder} {Q : Type 0} {P : Declarations → Type 0} (terms : Terms)
-    (s : Mir.Statement)
-    → Steps old.terms terms P
-    → terms.own ≡ old.terms.own
-    → Step Q Unit (record old { terms = terms }) new d later (Reads d.targets s)
-    → Step Q Unit old new d later (Reads d.targets s)
-after_terms {old} {d = d} {Q = Q} terms _ steps own next =
-    step_then {P = Quietly} Q
-      (step_to
-        (termed old d terms (λ _. Unit) Q
-          (λ all table _. let (a, b, _) = steps.at all table in (a, b, tt)) own)
-        (λ _ _ _ q. q) (λ _ _ _ q _. q) λ _ _ _ _ _ it. it.0)
-      next (λ _ _ _ _ q. (q, λ _ _. tt))
-      λ scene source _ setup quiet reads visit ready before after is_of assigns begins.
-        let step = quiet begins.0.marked ready _ begins.0 in
-        one_then scene setup.sees.is_world source setup.serves.is_source step
-          (reads visit step.more before after is_of assigns (step.under_way, begins.1, tt))
+block_or_lasting : (op : Op) → (is_target op ≡ true) ⊎ (is_lasting op ≡ true) ⊎ (opens op ≡ false)
+block_or_lasting Op.block = inl refl
+block_or_lasting Op.end_block = inr (inr refl)
+block_or_lasting Op.exit = inr (inr refl)
+block_or_lasting _ = inr (inl refl)
+
+mod _ {targets : List ℕ} {old middle new : Builder} {kind : Op}
+    (opened : Opened targets old middle kind) (starts : opens kind ≡ true) where
+  still_opened :
+      Continues middle new
+      → ((scopes : List ℕ)
+          → AreAmongScopes targets scopes
+          → IsNesting (state_of middle).out (length old.out ∷ scopes)
+          → IsNesting (state_of new).out (length old.out ∷ scopes))
+      → Opened targets old new kind
+  still_opened step nests = record {
+    continues = continues_then opened.continues step;
+    is = elim (block_or_lasting kind) [
+      | inl target ↦ (step.opens _ (opened.is_open target)).1 ∙ opened.is
+      | inr (inl lasting) ↦
+          keeps_op (state_of middle).out (state_of new).out _ kind step.rows
+            (opened.is, lasting, λ never. false≢true (sym (ap opens never) ∙ starts))
+      | inr (inr never) ↦ absurd (false≢true (sym never ∙ starts))
+    ];
+    is_open = λ target. (step.opens _ (opened.is_open target)).0;
+    nests = λ scopes among nesting. nests scopes among (opened.nests scopes among nesting);
+  }
+
+  pub goes_on :
+      {results : List ℕ} → Extended targets middle new results → Opened targets old new kind
+  goes_on it =
+      still_opened it.continues
+        λ scopes among. it.nests (length old.out ∷ scopes) λ target p. inr (among target p)
+
+  -- The body may exit to its own start too.
+  pub goes_on_inside : {results : List ℕ}
+      → Extended (targets ++ [ length old.out ]) middle new results
+      → Opened targets old new kind
+  goes_on_inside it = still_opened it.continues λ scopes among.
+      it.nests (length old.out ∷ scopes) λ target p.
+        elim (in_front_or_last targets (length old.out) target p) [
+          | inl outer ↦ inr (among target outer)
+          | inr own ↦ inl own
+        ]
+
+pub can_read_inside : {old new : Builder} {kind : Op} {earlier later : List ℕ}
+    → CanDecodeInto old earlier
+    → Opened earlier old new kind × (is_target kind ≡ true)
+    → later ≡ earlier ++ [ length old.out ]
+    → CanDecodeInto new later
+can_read_inside {old} {earlier = earlier} (_, are_open) (opened, target) pushed =
+    (opened.continues.can,
+      λ other p. elim (in_front_or_last earlier (length old.out) other (rw pushed at p)) [
+        | inl outer ↦ (opened.continues.opens other (are_open other outer)).0
+        | inr own ↦ rw own (opened.is_open target)
+      ])
+
+with_floor : {targets : List ℕ} (b : Builder) (floor : ℕ)
+    → CanExtend b
+    → Extended targets b (record b { floor = floor }) []
+with_floor b floor can =
+    let same = continues_itself can in
+    record {
+      continues = record {
+        can = record {
+          whole = (whole_with_floor b can.whole floor).whole;
+          first_list = can.first_list;
+        };
+        still = λ _ p. p;
+        rows = same.rows;
+        opens = same.opens;
+        store = same.store;
+        first_list = refl;
+        count = same.count;
+        terms = same.terms;
+      };
+      given = λ _ never. absurd never;
+      nests = λ _ _ p. p;
+    }
+
+mod _ (targets : List ℕ) (b : Builder) (can : CanExtend b) where
+  pub opens_storage : (out : List Instruction) (ty term : ℕ)
+      → (out ≡ b.out ++ [ row_of Kind.Storage 64 ty 0 0 term ]) × (term < length b.terms.nodes)
+      → Opened targets b (record b { out = out }) Op.storage
+        × Extended [] (record b { out = out }) (record b { out = out }) [ length b.out ]
+  opens_storage _ ty term (is, below) =
+      let it = row_of Kind.Storage 64 ty 0 0 term in
+      let opened =
+        started b it b.is_reachable b.stored (inl refl)
+          (record {
+            has_flags = inl refl;
+            kind = inl refl;
+            no_block_ends = λ never. cc only never;
+            unlinked = λ never. absurd (false≢true never);
+            operands = no_value b;
+            arms = λ never. absurd (cc only never);
+            returned = λ never. absurd (cc only never);
+            term = λ _. below;
+          })
+          {targets = targets} can refl in
+      rw is (opened,
+        stays _ opened.continues.can (
+          one_value (written b it b.is_reachable b.stored)
+            (written_exists b it b.is_reachable b.stored refl)))
+
+  pub opens_block : (new : Builder) (mark : ℕ)
+      → new ≡ record b { out = b.out ++ [ row_of Kind.Block 64 no_index mark no_index 0 ] }
+      → Opened targets b new Op.block
+  opens_block _ mark is = rw is (
+      started b (row_of Kind.Block 64 no_index mark no_index 0) b.is_reachable b.stored (inl refl)
+        (record {
+          has_flags = inl refl;
+          kind = inl refl;
+          no_block_ends = λ never. cc only never;
+          unlinked = λ _. refl;
+          operands = no_value b;
+          arms = λ never. absurd (cc only never);
+          returned = λ _. refl;
+          term = λ never. absurd (cc only never);
+        })
+        can refl)
+
+  pub opens_loop : (new : Builder) (floor : ℕ)
+      → new ≡ record b {
+        out = b.out ++ [ row_of Kind.Loop 64 0 0 no_index 0 ];
+        stored = nothing_stored;
+      }
+      → Opened targets b (record new { floor = floor }) Op.loop
+  opens_loop new floor is =
+      let opened : Opened targets b new Op.loop = rw is (
+        started b (row_of Kind.Loop 64 0 0 no_index 0) b.is_reachable nothing_stored (inr refl)
+          (record {
+            has_flags = inl refl;
+            kind = inl refl;
+            no_block_ends = λ never. cc only never;
+            unlinked = λ _. refl;
+            operands = no_value b;
+            arms = λ never. absurd (cc only never);
+            returned = λ never. absurd (cc only never);
+            term = λ never. absurd (cc only never);
+          })
+          can refl) in
+      goes_on opened refl (with_floor new floor opened.continues.can)
+
+  pub exits : {new : Builder} (target : ℕ)
+      → IsIn target targets × IsOpenAt b target
+      → Exits b new target × StaysWhole b new []
+      → ((scopes : List ℕ)
+          → IsIn target scopes
+          → IsNesting (state_of b).out scopes
+          → IsNesting (state_of new).out scopes)
+      → Extended targets b new []
+  exits target (listed, is_open) (does, whole) nests = record {
+    continues = continues can (whole.whole, (does.at _ can.whole.sound is_open).1);
+    given = whole.given;
+    nests = λ scopes among. nests scopes (among target listed);
+  }
+
+mod _ {targets : List ℕ} {first last : Builder} where
+  pub ends_storage :
+      Opened targets first last Op.storage
+      → Extended targets first
+          (record last {
+            out = last.out ++ [ row_of Kind.EndStorage 16 0 0 0 (length first.out) ];
+          })
+          []
+  ends_storage opened =
+      ended last (row_of Kind.EndStorage 16 0 0 0 (length first.out)) last.is_reachable last.stored
+        (inl refl)
+        (record {
+          has_flags = inl refl;
+          kind = inr refl;
+          no_block_ends = λ never. cc only never;
+          unlinked = λ never. absurd (false≢true never);
+          operands = no_value last;
+          arms = λ never. absurd (cc only never);
+          returned = λ never. absurd (cc only never);
+          term = λ never. absurd (cc only never);
+        })
+        opened (refl, refl)
+
+  pub ends_loop : (floor : ℕ)
+      → Opened targets first last Op.loop
+      → Extended targets first
+          (record last {
+            out = last.out ++ [ row_of Kind.EndLoop 16 0 0 0 (length first.out) ];
+            is_reachable = false;
+            floor = floor;
+          })
+          []
+  ends_loop floor opened =
+      let closed =
+        ended last (row_of Kind.EndLoop 16 0 0 0 (length first.out)) false last.stored (inl refl)
+          (record {
+            has_flags = inl refl;
+            kind = inr refl;
+            no_block_ends = λ never. cc only never;
+            unlinked = λ never. absurd (false≢true never);
+            operands = no_value last;
+            arms = λ never. absurd (cc only never);
+            returned = λ never. absurd (cc only never);
+            term = λ never. absurd (cc only never);
+          })
+          opened (refl, refl) in
+      then closed (with_floor _ floor closed.continues.can)
+
+  pub is_block : Opened targets first last Op.block → IsBlockAt last (length first.out)
+  is_block opened = (opened.is_open refl, opened.is)
+
+  pub ends_block : {new : Builder} {P : Scene → State → State → Type 1}
+      → Opened targets first last Op.block
+      → DoesIf (IsBlockAt last (length first.out)) last new (length first.out) P
+      → StaysWhole last new []
+      → ((outer : List ℕ)
+          → IsNesting (state_of last).out (length first.out ∷ outer)
+          → IsNesting (state_of new).out outer)
+      → Extended targets first new []
+  ends_block opened does whole nests = record {
+    continues =
+        continues_below opened.continues
+          (whole.whole, (does.at _ opened.continues.can.whole.sound (is_block opened)).1)
+          λ _. omega only;
+    given = whole.given;
+    nests = λ scopes among nesting. nests scopes (opened.nests scopes among nesting);
+  }
+
+-- ## Switches
+
+-- So many arms are yet to be opened.
+pub record Forked (targets : List ℕ) (old new : Builder) (arms : Arms) (left : ℕ) : Type 0 where
+  pub opened : Opened targets old new Op.switch
+  pub position : arms.position ≡ length old.out
+  pub exist : ArmsExist new arms
+  pub counted : (arms.count + left ≡ arm_count new arms) × (arm_count new arms < 2 ^ 32)
+
+pub opens_switch :
+    {old b new : Builder} {arms : Arms} {test count first : ℕ} (targets : List ℕ) (left : ℕ)
+    → Extended [] old b [ test ]
+    → HasArms (tables_of b.store) first count × (count < 2 ^ 32) × (left ≡ count)
+    → (new ≡ record b {
+      out = b.out ++ [ row_of Kind.Switch 65 0 test count first ];
+      is_reachable = false;
+    })
+      × (arms ≡ record {
+        position = length b.out;
+        count = 0;
+        mark = length b.trail;
+        before = b.stored;
+        after = None;
+      })
+    → Forked targets b new arms left
+opens_switch {b = b} {test = test} {count} {first} targets _ read (has, small, all_left)
+      (is_new, is_arms) =
+    let it = row_of Kind.Switch 65 0 test count first in
+    let opened =
+      started b it false b.stored (inl refl)
+        (record {
+          has_flags = inl refl;
+          kind = inl refl;
+          no_block_ends = λ never. cc only never;
+          unlinked = λ never. absurd (false≢true never);
+          operands = read.given;
+          arms = λ _. has;
+          returned = λ never. absurd (cc only never);
+          term = λ never. absurd (cc only never);
+        })
+        {targets = targets} read.continues.can refl in
+    let is : (row (map instruction_of (b.out ++ [ it ])) (length b.out)).b ≡ count =
+      rw (map-append instruction_of b.out [ it ], ← (length-map b.out instruction_of))
+        (ap (λ (x : Theory.Instruction). x.b) (row_end (state_of b).out (instruction_of it))) in
+    rw (is_new, is_arms, all_left)
+      (record {
+        opened = opened;
+        position = refl;
+        exist = record {
+          is_switch = opened.is;
+          before = can_store_own _ opened.continues.can.whole.intact;
+          after = tt;
+        };
+        counted = omega only (is, small);
+      })
+
+mod _ {targets : List ℕ} {first b : Builder} {arms : Arms} where
+  pub can_end_arm : {left : ℕ} → Forked targets first b arms left → IsWhole b × ArmsExist b arms
+  can_end_arm forked = (forked.opened.continues.can.whole, forked.exist)
+
+  pub can_open_arm : {left : ℕ}
+      → Forked targets first b arms (suc left)
+      → IsWhole b × ArmsExist b arms × (arms.count < arm_count b arms)
+  can_open_arm forked = (forked.opened.continues.can.whole, forked.exist, omega only forked.counted)
+
+pub cond_has_arms : {b : Builder} → CanExtend b → HasArms (tables_of b.store) 0 2
+cond_has_arms {b} can =
+    let stocked = can.whole.sound.stocked in
+    record {
+      counted = (omega only, λ _. refl);
+      listed = λ index inside.
+          let which : (index ≡ 0) ⊎ (index ≡ 1) = omega only inside in
+          elim which [
+            | inl is ↦ rw is (_, stocked.cond_keys.0,
+                inl (omega only (is_below b.store.keys 0 stocked.cond_keys.1)),
+                λ never. absurd (omega only never))
+            | inr is ↦ rw is (_, stocked.cond_last, inr refl, λ _. refl)
+          ];
+    }
+
+mod _ {b : Builder} (store : Store) (all : Mir.Arms) (can : CanExtend b)
+    (adds : AddsArms b.store store all) where
+  pub with_arms : Extended [] b (record b { store = store }) []
+  with_arms =
+      with_tables store can
+        (rw adds.is (record {
+          instructions = is_itself _;
+          lists = is_itself _;
+          constants = is_itself _;
+          arms = record { more = map _ adds.arms; is = map-append _ b.store.arms adds.arms };
+          keys = record { more = adds.keys; is = refl };
+          others = is_itself _;
+        }))
+        (rw adds.is refl, rw adds.is refl)
+
+  pub switch_has_arms : HasArms (tables_of store) (length b.store.arms) (Decoded.arm_count all)
+  switch_has_arms = record {
+    counted = (some_arms all,
+        λ never. absurd (
+          omega only (never, length-map b.store.arms _,
+            is_below (tables_of b.store).arms 1 can.whole.sound.stocked.cond_last)));
+    listed = λ index.
+        keys_are_listed (tables_of store) all _ index
+          (adds.listed (tables_of store) (begins_itself _));
+  }
+
+mod _ {old new : Builder} (step : Continues old new) where
+  are_left : AreLeft old new
+  are_left = (step.still, storages_last (state_of old) (state_of new) step.rows)
+
+  still_after : (after : Maybe Stored) → IfSome after (CanStore old) → IfSome after (CanStore new)
+  still_after (Some it) can = can_still_store old new it are_left can
+  still_after None _ = tt
+
+  same_switch : (position : ℕ)
+      → (row (state_of old).out position).op ≡ Op.switch
+      → row (state_of new).out position ≡ row (state_of old).out position
+  same_switch position is =
+      let inside = op_is_inside (state_of old).out position λ never. cc only (is, never) in
+      let (later, there, like) =
+        step.rows position _ (row_found _ position inside) (ap is_lasting is) in
+      row_is _ position later there
+      ∙ elim like [ inl same ↦ same | inr (never, _) ↦ absurd (cc only (is, never)) ]
+
+rows_with : (old new : Builder) (it : Instruction)
+    → new.out ≡ old.out ++ [ it ]
+    → (state_of new).out ≡ (state_of old).out ++ [ instruction_of it ]
+rows_with old _ it is = rw is (map-append instruction_of old.out [ it ])
+
+mod _ {targets : List ℕ} {first old new : Builder} {arms : Arms} where
+  pub reads_in_arm : {left : ℕ} {results : List ℕ}
+      → Forked targets first old arms left
+      → Extended targets old new results
+      → Forked targets first new arms left
+  reads_in_arm forked it =
+      let same = same_switch it.continues arms.position forked.exist.is_switch in
+      record {
+        opened = goes_on forked.opened refl it;
+        position = forked.position;
+        exist = record {
+          is_switch = rw same forked.exist.is_switch;
+          before = can_still_store old new arms.before (are_left it.continues) forked.exist.before;
+          after = still_after it.continues arms.after forked.exist.after;
+        };
+        counted = rw same forked.counted;
+      }
+
+  pub opens_arm : {left : ℕ} {P : Scene → State → State → Type 1} (next : Arms)
+      → Forked targets first old arms (suc left)
+      → Does old new P
+      → (StaysWhole old new [] × ArmsExist new next) × IsNextArm arms old next
+      → new.out ≡ old.out ++ [ row_of Kind.Case 80 0 0 0 arms.position ]
+      → Forked targets first new next left
+  opens_arm next forked does ((whole, exist), follows) is =
+      let can = forked.opened.continues.can in
+      let step = continues can (whole.whole, (does.at _ can.whole.sound tt).1) in
+      let same = same_switch step arms.position forked.exist.is_switch in
+      let count : arm_count new next ≡ arm_count old arms = rw (follows.same.0, same) refl in
+      record {
+        opened = still_opened forked.opened refl step λ scopes _ nesting.
+            rw (rows_with old new _ is, ← forked.position)
+              (adds_case (state_of old).out scopes _ (refl, forked.exist.is_switch)
+                (rw forked.position nesting));
+        position = follows.same.0 ∙ forked.position;
+        exist = exist;
+        counted = omega only (forked.counted, follows.count, count);
+      }
+
+  pub ends_switch : {left : ℕ} {P : Scene → State → State → Type 1}
+      → Forked targets first old arms left
+      → Does old new P
+      → StaysWhole old new []
+      → new.out ≡ old.out ++ [ row_of Kind.EndSwitch 16 0 0 0 arms.position ]
+      → Extended targets first new []
+  ends_switch forked does whole is =
+      let can = forked.opened.continues.can in
+      record {
+        continues =
+            continues_then forked.opened.continues
+              (continues can (whole.whole, (does.at _ can.whole.sound tt).1));
+        given = whole.given;
+        nests = λ scopes among nesting. rw (rows_with old new _ is) (
+            adds_end (state_of old).out scopes _ (refl, forked.exist.is_switch)
+              (rw forked.position (forked.opened.nests scopes among nesting)));
+      }
+
+pub popped : (old later targets : List ℕ) (result : Maybe ℕ) (own : ℕ)
+    → old ≡ targets ++ [ own ]
+    → MatchOption result ((old ≡ []) × (later ≡ [])) (λ last. old ≡ later ++ [ last ])
+    → later ≡ targets
+popped _ later targets (Some last) own pushed is =
+    (same_ends later targets last own (sym is ∙ pushed)).0
+popped _ _ targets None own pushed (empty, _) =
+    absurd (omega only (ap length (sym empty ∙ pushed), length_next targets own))

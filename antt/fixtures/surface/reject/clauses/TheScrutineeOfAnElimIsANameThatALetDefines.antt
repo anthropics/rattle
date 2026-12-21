@@ -1,19 +1,20 @@
--- expect: reject [ScrutineeInCase] p
--- message: inside this case of `elim k [ … ]`, `k` is `suc j`
+-- expect: reject [ScrutineeInCase] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The matches specification, 12.1; docs/elaborator/s4-bidirectional-rules.md §4.10. In a case of an `elim` with no motive the name that is matched on would mean the unmatched
--- value. That holds of any local name, and as much of one that a `let` defines as of a bound variable. With a motive the cases may use it (`with-a-motive`), and the name that the `let` was given
--- is another name (`the-other-name`).
+-- As TheScrutineeInATuplesComponentThatTheHypothesisTakes.antt, with the variable as the scrutinee of an inner `elim`. Admitted, `f (1, 2)` would be 4,
+-- where the text reads 3: inside the case `n` is `suc k`, so the inner `elim` is `k`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-with-a-motive : ℕ → ℕ
-with-a-motive n = let k = n in elim k as (λ _. ℕ) [ zero ↦ zero | suc j ↦ k ]
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-the-other-name : ℕ → ℕ
-the-other-name n = let k = n in elim k [ zero ↦ zero | suc j ↦ n ]
+infixl 20 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc n + m = suc (n + m)
 
-p : ℕ → ℕ
-p n = let k = n in elim k [ zero ↦ zero | suc j ↦ k ]
+abbrev f : ℕ × ℕ → ℕ
+f (zero, n) = n
+f (suc m, n) = elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f (m, elim n [ zero ↦ zero | suc j ↦ j ])) ]

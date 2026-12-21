@@ -1,33 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Survey
-pub mod Root
-pub mod Packing
-pub mod Lives
-pub mod Lending
-pub mod Classes
-pub mod Choice
-pub from Rattle.o3_homes.crate.invariants.Choice {𝓁} use
-    choice-all_alone, choice-choose, choice-find_built, choice-find_relays, choice-find_words,
-    choice-follow, choice-limit_opened, choice-reconsider, choice-with_links,
-    choice-written_in_parts
-pub from Rattle.o3_homes.crate.invariants.Classes {𝓁} use
-    classes-alone, classes-has_parameter, classes-impl-Classes-any_clash,
-    classes-impl-Classes-members, classes-impl-Classes-move_members, classes-is_any_reached,
-    classes-is_read_in_place, classes-mark_missed, classes-spoil_arguments, classes-spoils,
-    classes-unite
-pub from Rattle.o3_homes.crate.invariants.Lending {𝓁} use
-    lending-given_by_lent, lending-in_order, lending-keep_largest, lending-largest_fields,
-    lending-lend
-pub from Rattle.o3_homes.crate.invariants.Lives {𝓁} use lives-find, lives-graph_of, lives-ranges
-pub from Rattle.o3_homes.crate.invariants.Packing {𝓁} use
-    packing-impl-Frame-find, packing-impl-Frame-settle, packing-lasting, packing-lay, packing-list,
-    packing-pack, packing-spans
-pub from Rattle.o3_homes.crate.invariants.Root {𝓁} use plain, plain_beside
-pub from Rattle.o3_homes.crate.invariants.Survey.Control {𝓁} use
-    survey-control-body, survey-control-impl-Survey-a-join
-pub from Rattle.o3_homes.crate.invariants.Survey {𝓁} use
-    survey-examine, survey-impl-Survey-a-call, survey-impl-Survey-a-construct,
-    survey-impl-Survey-a-intrinsic, survey-rows_for
+from RattleGenerated.Prelude use ThisTarget
+mod Choice {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.o3_homes.crate.given {𝓁} as goal
+from Rattle.o3_homes.specs.Bounds use AreLinks
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub choice-all_alone : goal.choice-all_alone-given {0}
+choice-all_alone = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. length now.alone ≡ row-at;
+}
+
+abbrev pub choice-choose : goal.choice-choose-given {0}
+choice-choose = record {
+  loop-round = λ now.
+      loops.Ranged now.round-initial (λ at. now.round-initial ≤ now.round-end → at ≤ now.round-end)
+        now.round λ round-at. length now.rows.old ≡ length now.args.rows.old;
+}
+
+abbrev pub choice-find_built : goal.choice-find_built-given {0}
+choice-find_built = record {
+  loop-_round = λ now.
+      loops.Ranged now._round-initial
+        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
+        λ _round-at. length now.rows.old ≡ length now.args.rows.old;
+  loop-link = λ now.
+      loops.Counted now.link-iterator-initial now.link-iterator
+        λ link-index. length now.rows.old ≡ length now.args.rows.old;
+}
+
+abbrev pub choice-find_relays : goal.choice-find_relays-given {0}
+choice-find_relays = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. length now.rows.old ≡ length now.args.rows.old;
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          ((length now.rows.old ≡ length now.args.rows.old)
+            × (length now.links.old ≡ length now.args.links.old))
+          × AreLinks now.links.old (length now.args.rows.old);
+}
+
+abbrev pub choice-find_words : goal.choice-find_words-given {0}
+choice-find_words = record {
+  loop-row = λ now.
+      loops.Counted now.row-iterator-initial now.row-iterator
+        λ row-index. length now.in_words ≡ row-index;
+  loop-_round = λ now.
+      loops.Ranged now._round-initial
+        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
+        λ _round-at. length now.in_words ≡ length now.rows.now;
+  loop-link = λ now.
+      loops.Counted now.link-iterator-initial now.link-iterator
+        λ link-index. length now.in_words ≡ length now.rows.now;
+}
+
+abbrev pub choice-follow : goal.choice-follow-given {0}
+choice-follow = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. length now.rows.old ≡ length now.args.rows.old;
+}
+
+abbrev pub choice-limit_opened : goal.choice-limit_opened-given {0}
+choice-limit_opened = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. length now.rows.old ≡ length now.args.rows.old;
+}
+
+abbrev pub choice-reconsider : goal.choice-reconsider-given {0}
+choice-reconsider = record {
+  loop-_round = λ now.
+      loops.Ranged now._round-initial
+        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
+        λ _round-at. length now.rows.old ≡ length now.args.rows.old;
+}
+
+abbrev pub choice-with_links : goal.choice-with_links-given {0}
+choice-with_links = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. length now.costs ≡ length now.rows.now;
+  loop-link = λ now.
+      loops.Counted now.link-iterator-initial now.link-iterator
+        λ link-index. length now.costs ≡ length now.rows.now;
+}
+
+abbrev pub choice-written_in_parts : goal.choice-written_in_parts-given {0}
+choice-written_in_parts = record {
+  loop-row = λ now.
+      loops.Counted now.row-iterator-initial now.row-iterator
+        λ row-index. length now.in_parts ≡ row-index;
+  loop-link = λ now.
+      loops.Counted now.link-iterator-initial now.link-iterator
+        λ link-index. length now.in_parts ≡ length now.rows.now;
+}

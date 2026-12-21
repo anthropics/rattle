@@ -1,117 +1,74 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A test above a switch made one switch, which keeps what the function does, and the same with the
--- test's key sent to the wrong block, which is no such step.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌^◌
+-- A cut may go where it writes a loose register, and not elsewhere. A line, a call or a return that
+-- needs the upper half takes no loose register.
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, End, Graph, branch, jump, return, stuck, switch
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.mid.specs.Ops use compare
-from Rattle.mid.types use Cond, Operand, Reg-Type as Reg, Test-Type as Test
-from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Laddered use Laddered, Through
-from Rattle.simplify_theory.specs.Lemmas.Laddered use tests_key
-from native.Bool use eqb
-from native.List use get_elem?
+from Rattle.mid.specs.Graph use call, return
+from Rattle.mid.specs.Meaning use Effect, Regs, effect, havoc, nothing, set, write
+from Rattle.mid.types use Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Loosened use
+    Alike, Becomes, Close, Ends, Fate, Near, calls, havocs, idles, sets, settles, writes
+from Rattle.wide_run.specs.Run use Mem
 from std.Bool use Bool, false, true, true≢false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
-from std.Option use some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.List use [], ◌∷◌
+from std.Option use none-ne-some, some-injective
+from std.Path use refl, sym, ◌≡◌
 
-abbrev key : Reg
-key = record { id = 0 }
+-- register 0 alone is loose
+abbrev loose : ℕ → Bool
+loose zero = true
+loose (suc r) = false
 
-abbrev hits : Test
-hits = Test.Int Cond.Eq Width.W64 (Operand.Reg key) (Operand.Imm 1)
+abbrev r₀ : Reg
+r₀ = record { id = 0 }
 
-abbrev below : End
-below = switch 0 [ (2, 3) ] (some 4)
+abbrev r₁ : Reg
+r₁ = record { id = 1 }
 
-abbrev joined : ℕ → End
-joined to = switch 0 [ (1, to), (2, 3) ] (some 4)
+abbrev clean : Regs
+clean r = 0
 
-abbrev rest : List Code
-rest = [ ([], return []), ([], below), ([], return []), ([], return []) ]
+abbrev raised : Regs
+raised zero = 2 ^ 32
+raised (suc r) = 0
 
-abbrev source : Graph
-source = record { blocks = ([], branch hits 1 2) ∷ rest; params = []; area = 0 }
+near : Near loose clean raised
+near zero = (refl, λ no. absurd (true≢false no))
+near (suc r) = (refl, λ no. refl)
 
-abbrev target : ℕ → Graph
-target to = record { blocks = ([], joined to) ∷ rest; params = []; area = 0 }
+pub cut_goes : Becomes loose (Inst.Zext Width.W32 r₀ r₁) (Inst.Move r₀ (Operand.Reg r₁))
+unfolding effect
+cut_goes area ρ ρ' m e h p = (_, refl,
+    rw (← some-injective _ _ p) (sets 0 _ _ (omega only (h 1).0, λ no. absurd (true≢false no))))
 
-others : (to x : ℕ) → ¬ (x ≡ 0) → get_elem? (target to).blocks x ≡ get_elem? source.blocks x
-others to zero ne = absurd (ne refl)
-others to (suc x) ne = refl
+abbrev Sets : Effect → Effect → Type 0
+Sets (set d v) (set d' v') = Close loose d v v'
+Sets e e' = Unit {0}
 
-abbrev word_of : Regs → ℕ
-word_of ρ = ρ 0 % 2 ^ 64
+sets_close : {e e' : Effect} → Alike loose e e' → Sets e e'
+sets_close idles = tt
+sets_close (sets d v v' c) = c
+sets_close (havocs d) = tt
+sets_close (settles d v small) = tt
+sets_close (writes m) = tt
 
-way : (ρ : Regs) (v : Bool)
-    → eqb 1 (word_of ρ) ≡ v
-    → (next (joined 1) ρ ≡ next (branch hits 1 2) ρ) ⊎ Through source (branch hits 1 2) (joined 1) ρ
-way ρ true e = inl (rw (tests_key key 1 ρ omega, e) refl)
-way ρ false e = inr record {
-  second = 2;
-  nops = [];
-  last = below;
-  passes = refl;
-  empty = tt;
-  leaves = tt;
-  enters = rw (tests_key key 1 ρ omega, e) refl;
-  same = rw e refl;
-}
+pub cut_stays :
+    (m : Mem) → ¬ Becomes loose (Inst.Zext Width.W32 r₁ r₀) (Inst.Move r₁ (Operand.Reg r₀))
+unfolding effect
+cut_stays m becomes =
+    let (e, p, alike) = becomes 0 clean raised m _ near refl in
+    let close = sets_close (rw (← some-injective _ _ p) at alike) in omega only (close.1 refl)
 
-pub laddered : Laddered source (target 1)
-laddered = record {
-  b = 0;
-  lines = [];
-  first = branch hits 1 2;
-  new = joined 1;
-  area = refl;
-  params = refl;
-  source = refl;
-  target = refl;
-  others = others 1;
-  leaves = tt;
-  goes = λ ρ. way ρ _ refl;
-}
+pub assume_refused :
+    (m : Mem) → ¬ Becomes loose (Inst.AssumeFits Width.W32 r₁ r₀) (Inst.AssumeFits Width.W32 r₁ r₀)
+unfolding effect
+assume_refused m becomes =
+    let (e, p, alike) = becomes 0 clean raised m _ near refl in none-ne-some e p
 
--- ---- the key sent to block 3: from 1 the source returns at block 1, which is no empty block on
--- the way to 3
-abbrev is_branch : End → Bool
-is_branch (branch t a c) = true
-is_branch (jump l) = false
-is_branch (switch r cases o) = false
-is_branch (return vs) = false
-is_branch stuck = false
+pub argument_refused : ¬ Fate loose (call 0 [ Operand.Reg r₀ ] []) (call 0 [ Operand.Reg r₀ ] [])
+argument_refused (calls g args results firm) = true≢false firm.0
 
-abbrev ones : Regs
-ones r = 1
-
-first_block : (b : ℕ)
-    → ((x : ℕ) → ¬ (x ≡ b) → get_elem? (target 3).blocks x ≡ get_elem? source.blocks x)
-    → b ≡ 0
-first_block zero h = refl
-first_block (suc b) h =
-    let same : ([], joined 3) ≡ ([], branch hits 1 2) = some-injective _ _ (h 0 λ e. omega) in
-    let n : false ≡ true = ap (λ (c : Code). is_branch c.1) same in absurd (true≢false (sym n))
-
-pub not-laddered : Laddered source (target 3) → ⊥
-unfolding compare
-not-laddered H =
-    let at₀ : H.b ≡ 0 = first_block H.b H.others in
-    let c₁ : (H.lines, H.first) ≡ ([], branch hits 1 2) =
-      some-injective _ _ (sym H.source ∙ rw at₀ refl) in
-    let c₂ : (H.lines, H.new) ≡ ([], joined 3) = some-injective _ _ (sym H.target ∙ rw at₀ refl) in
-    let first_is : H.first ≡ branch hits 1 2 = ap (λ (c : Code). c.1) c₁ in
-    let new_is : H.new ≡ joined 3 = ap (λ (c : Code). c.1) c₂ in
-    ⊎_elim (λ a. let q = some-injective 3 1 (rw (first_is, new_is) at a) in omega)
-      (λ w.
-        let second_is : w.second ≡ 1 = sym (some-injective _ _ (rw first_is at w.enters)) in
-        let c₃ : ([], return []) ≡ (w.nops, w.last) =
-          some-injective _ _ (rw second_is at w.passes) in
-        let last_is : w.last ≡ return [] = sym (ap (λ (c : Code). c.1) c₃) in
-        rw last_is at w.leaves)
-      (H.goes ones)
+pub return_refused : ¬ Ends loose (return [ Operand.Reg r₀ ])
+return_refused firm = true≢false firm.0

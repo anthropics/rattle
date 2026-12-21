@@ -19,56 +19,90 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of instructions on segment registers and descriptors.
+-- Forms of shifts and rotates.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Base.Size.{Size32Up}
 use X86.Config.Feature
 use X86.Decode.Head.{MandatoryPrefix}
-use X86.Decode.Line.When.{digit, has, mandatory, not64, only64, register}
-use X86.Encode.Field.{mem, opSize, opSize32or64, regGpr, regMem16, rm, rmGpr, stackOpSize}
-use X86.Encode.Form.{Form, op}
-use X86.Encode.GeneralField.{loadableSeg, segReg}
-use X86.Init.{List, Nat, [], ◌∷◌}
-use X86.State.Regs.{Gpr}
-use X86.State.Regs.Seg.{cs, ds, es, fs, gs, ss}
-use X86.Syntax.General.{SegmentInstr}
-use X86.Syntax.General.BaseSeg.{fs, gs}
-use X86.Syntax.General.SegmentInstr.{
-  arpl, lar, loadFar, lsl, movFromSeg, movToSeg, popSeg, pushSeg, readBase, verr, verw, writeBase,
+use X86.Decode.Head.MandatoryPrefix.{p66, pF2, pF3}
+use X86.Decode.Line.{WBit, vexOrApx}
+use X86.Decode.Line.When.{digit}
+use X86.Encode.Field.{
+  flagEffect, imm8, ndd, opSize, opSize32or64, opSizeOrByte, regGpr, rm, vvvvGpr,
 }
-use X86.Syntax.Operand.LoadableSeg.{ds, es, fs, gs, ss}
+use X86.Encode.Form.{Form, onlyIf, op, promoted, vector}
+use X86.Encode.Operands.{Operands}
+use X86.Init.{List, Nat, [], addNat, eqBits, ◌#◌, ◌++◌, ◌+◌, ◌==◌, ◌∷◌}
+use X86.Syntax.General.{Direction, PlainShift, Shift, ShiftOp}
+use X86.Syntax.General.Direction.{left, right}
+use X86.Syntax.General.FlagEffect.{set}
+use X86.Syntax.General.PlainShift.{sar, shl, shr}
+use X86.Syntax.General.Shift.{carryRotate, doubleShift, rorx, shift, shiftx}
+use X86.Syntax.General.ShiftOp.{rol, ror, sar, shl, shr}
+use X86.Syntax.Operand.{ShiftCount}
+use X86.Syntax.Operand.Ndd.{inPlace}
+use X86.Syntax.Operand.ShiftCount.{cl, imm}
 
-unfoldable pub baseOp : (n : Nat) (sz : Size32Up) (r : Gpr) → List Form
-baseOp n sz r =
-    op 0x0FAE [ only64, mandatory MandatoryPrefix.pF3, register, digit n, has Feature.fsgsbase ]
-      [ opSize32or64 sz, rmGpr r ]
+unfoldable pub shiftPlace : ShiftOp → Nat
+shiftPlace rol = 0
+shiftPlace ror = 1
+shiftPlace shl = 4
+shiftPlace shr = 5
+shiftPlace sar = 7
 
-unfoldable pub segmentForms : SegmentInstr → List Form
-segmentForms (movToSeg dst src) = op 0x8E [] [ loadableSeg dst, rm src ]  -- MOV
-segmentForms (movFromSeg dst src) = op 0x8C [] [ regMem16 dst, segReg src ]  -- MOV
-segmentForms (pushSeg sz es) = op 0x06 [ not64 ] [ stackOpSize sz ]  -- PUSH
-segmentForms (pushSeg sz cs) = op 0x0E [ not64 ] [ stackOpSize sz ]  -- PUSH
-segmentForms (pushSeg sz ss) = op 0x16 [ not64 ] [ stackOpSize sz ]  -- PUSH
-segmentForms (pushSeg sz ds) = op 0x1E [ not64 ] [ stackOpSize sz ]  -- PUSH
-segmentForms (pushSeg sz fs) = op 0x0FA0 [] [ stackOpSize sz ]  -- PUSH
-segmentForms (pushSeg sz gs) = op 0x0FA8 [] [ stackOpSize sz ]  -- PUSH
-segmentForms (popSeg sz es) = op 0x07 [ not64 ] [ stackOpSize sz ]  -- POP
-segmentForms (popSeg sz ss) = op 0x17 [ not64 ] [ stackOpSize sz ]  -- POP
-segmentForms (popSeg sz ds) = op 0x1F [ not64 ] [ stackOpSize sz ]  -- POP
-segmentForms (popSeg sz fs) = op 0x0FA1 [] [ stackOpSize sz ]  -- POP
-segmentForms (popSeg sz gs) = op 0x0FA9 [] [ stackOpSize sz ]  -- POP
-segmentForms (loadFar sz es dst src) = op 0xC4 [ not64 ] [ opSize sz, regGpr dst, mem src ]  -- LES
-segmentForms (loadFar sz ss dst src) = op 0x0FB2 [] [ opSize sz, regGpr dst, mem src ]  -- LSS
-segmentForms (loadFar sz ds dst src) = op 0xC5 [ not64 ] [ opSize sz, regGpr dst, mem src ]  -- LDS
-segmentForms (loadFar sz fs dst src) = op 0x0FB4 [] [ opSize sz, regGpr dst, mem src ]  -- LFS
-segmentForms (loadFar sz gs dst src) = op 0x0FB5 [] [ opSize sz, regGpr dst, mem src ]  -- LGS
-segmentForms (readBase sz dst fs) = baseOp 0 sz dst  -- RDFSBASE
-segmentForms (readBase sz dst gs) = baseOp 1 sz dst  -- RDGSBASE
-segmentForms (writeBase sz fs src) = baseOp 2 sz src  -- WRFSBASE
-segmentForms (writeBase sz gs src) = baseOp 3 sz src  -- WRGSBASE
-segmentForms (lar sz dst selector) = op 0x0F02 [] [ opSize sz, regGpr dst, rm selector ]
-segmentForms (lsl sz dst selector) = op 0x0F03 [] [ opSize sz, regGpr dst, rm selector ]
-segmentForms (verr selector) = op 0x0F00 [ digit 4 ] [ rm selector ]
-segmentForms (verw selector) = op 0x0F00 [ digit 5 ] [ rm selector ]
-segmentForms (arpl dst src) = op 0x63 [ not64 ] [ rm dst, regGpr src ]
+unfoldable pub carryRotatePlace : Direction → Nat
+carryRotatePlace left = 2  -- RCL
+carryRotatePlace right = 3  -- RCR
+
+-- By one, by a constant and by CL. `forms` takes the last opcode byte and the count.
+unfoldable pub counted : (forms : Nat → List Operands → List Form) → ShiftCount → List Form
+counted forms (imm k) = onlyIf (k == 1 # 8) (forms 0xD0 []) ++ forms 0xC0 [ imm8 k ]
+counted forms cl = forms 0xD2 []
+
+unfoldable pub doubleShiftPlace : Direction → Nat
+doubleShiftPlace left = 0  -- SHLD
+doubleShiftPlace right = 8  -- SHRD
+
+unfoldable pub shiftxPrefix : PlainShift → MandatoryPrefix
+shiftxPrefix shl = p66  -- SHLX
+shiftxPrefix shr = pF2  -- SHRX
+shiftxPrefix sar = pF3  -- SARX
+
+unfoldable pub legacyShift : Shift → List Form
+legacyShift (shift o sz (inPlace dst) count set) =
+    counted (λ code k. op code [ digit (shiftPlace o) ] (opSizeOrByte sz ∷ rm dst ∷ k)) count
+legacyShift (doubleShift o sz (inPlace dst) fill (imm k) set) =
+    op (0x0FA4 + doubleShiftPlace o) [] [ opSize sz, rm dst, regGpr fill, imm8 k ]
+legacyShift (doubleShift o sz (inPlace dst) fill cl set) =
+    op (0x0FA5 + doubleShiftPlace o) [] [ opSize sz, rm dst, regGpr fill ]
+legacyShift (carryRotate o sz (inPlace dst) count) =
+    counted (λ code k. op code [ digit (carryRotatePlace o) ] (opSizeOrByte sz ∷ rm dst ∷ k)) count
+legacyShift (shiftx o sz dst src count) =
+    vector (shiftxPrefix o) 0x0F38F7 [ vexOrApx [ Feature.bmi2 ] WBit.wig ]
+      [ opSize32or64 sz, regGpr dst, rm src, vvvvGpr count ]
+legacyShift (rorx sz dst src count) =
+    vector pF2 0x0F3AF0 [ vexOrApx [ Feature.bmi2 ] WBit.wig ]
+      [ opSize32or64 sz, regGpr dst, rm src, imm8 count ]
+legacyShift _ = []
+
+unfoldable pub promotedShift : Shift → List Form
+promotedShift (shift o sz x count e) =
+    counted
+      (λ code k.
+        promoted (0x0400 + code) [ digit (shiftPlace o) ]
+          (opSizeOrByte sz ∷ ndd rm x ∷ k ++ [ flagEffect e ]))
+      count
+promotedShift (doubleShift o sz x fill (imm k) e) =
+    promoted (0x0424 + doubleShiftPlace o) []
+      [ opSize sz, ndd rm x, regGpr fill, imm8 k, flagEffect e ]
+promotedShift (doubleShift o sz x fill cl e) =
+    promoted (0x04A5 + doubleShiftPlace o) [] [ opSize sz, ndd rm x, regGpr fill, flagEffect e ]
+promotedShift (carryRotate o sz x count) =
+    counted
+      (λ code k.
+        promoted (0x0400 + code) [ digit (carryRotatePlace o) ] (opSizeOrByte sz ∷ ndd rm x ∷ k))
+      count
+promotedShift _ = []
+
+unfoldable pub shiftForms : (i : Shift) → List Form
+shiftForms i = legacyShift i ++ promotedShift i

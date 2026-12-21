@@ -1,445 +1,276 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Turns a draft into a function, with only the locals and terms that its body uses, and spares.
+//! Computes operators on constant integers and Booleans of up to 64 bits.
+//!
+//! An operation that would fault may give any value, or none.
 
-ghost { from Rattle.mir.specs.Bodies use body_of };
-ghost { from Rattle.mir.specs.Items use function_of };
-ghost { from Rattle.mir.types use item-Entry as Entry_variants_ };
+ghost { from Rattle.mir.specs.Meaning use binary_op_of, mode_of, operand_of, ty_of, unary_op_of };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use ValueIn };
+ghost { from Rattle.mir_optimizer.specs.Propagating.Facts use Has };
 ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-    AreTyped, HasItsTerms, IsTyped, IsTypedDraft, reads_in
+  from Rattle.mir_optimizer.specs.Propagating.Folding use
+    Folds, IsInteger, IsNarrow, scalar_in, word_width
 };
-ghost {
-  from Rattle.mir_optimizer.specs.Copies use
-    AreWrittenAs, Finishes, IsFinished, IsWrittenAs, context_in, drafted, finished, finishes,
-    maps_by, rewrites_by
-};
-ghost { from Rattle.mir_optimizer.specs.Numbering use number_of };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use HasItsLocals, IsScoped, below, up_to
-};
-ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use IsPlain, IsTame };
-ghost {
-  from Rattle.mir_optimizer.specs.Terms use
-    AreLaidOut, AreWritten, Fits, IsTypeBelow, KeepsItems, count_of
-};
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleMirOptimizer.Copying use Copies, Host, names };
-ghost { from RattleMirOptimizer.Renaming use SameTerm };
-ghost { from native.List use get_elem? as slice_get };
+ghost { from Rattle.mir_optimizer.specs.Terms use IsTypeBelow };
+ghost { from RattleDenotation.Context use Context };
+ghost { use RattleLanguage.Syntax };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { use RattleMirOptimizer.Folding };
 ghost { from std.Option use some };
 
-use crate::draft::Draft;
-use crate::mapping::{Mapping, map_leaf};
-use crate::numbering::Numbering;
-use crate::table::Table;
-use crate::terms::{Mentioned, TermId, Terms};
-use crate::walk::{Nesting, Rewriter, TOP, rewrite};
-use crate::writer::Writer;
-use mir::{
-    Body, BodyBuf, Entry, Function, Generics, List, Local, Operand, PackedFunction, Place,
-    Statement, TermBuf, TermIndex, Ty,
-};
-use std::mem::swap;
+use mir::{BinaryOp, Mode, Operand, Ty, UnaryOp};
 
-/// In bytes. Storage between these sizes may get a spare variable.
-const LARGEST_PAIR: u64 = 16;
-
-const LARGEST_SPARE: u64 = 1 << 20;
-
-/// A thread reuses one, since its tables are as long as the table of terms.
-#[derive(Drop)]
-pub struct Finisher<'a> {
-    /// The draft's, while it works.
-    table: Terms<'a>,
-    terms: Mentioned,
-    locals: Numbering,
-    /// How many locals the draft has.
-    local_count: u32,
-    /// How many of them keep their numbers.
-    kept: u32,
-    ghost has_kept: { kept ≤ length locals.items },
-    ghost has_written: { AreWritten table terms.numbering.items terms.written },
+#[derive(Clone, Copy)]
+pub struct Integer {
+    ty: Ty,
+    width: u32,
+    /// How many values it has.
+    count: u128,
+    /// The sign bit's weight, or 0.
+    sign: u128,
 }
 
-impl<'a> Finisher<'a> {
-    pub fn new(draft: &Draft<'a>) -> Self {
-        Finisher {
-            table: draft.terms.blank(),
-            terms: Mentioned::new(),
-            locals: Numbering::new(),
-            local_count: 0,
-            kept: 0,
+impl Integer {
+    pub fn of(ty: Ty) -> Option<Integer>
+        ensures narrow { IfSome result IsNarrow }
+        ensures own {
+            IfSome result λ it.
+              (it.ty ≡ ty) × ((context : Context) → word_width context ≡ 64 → IsInteger context it)
         }
-    }
-
-    /// It adds a variable of each type that is wanted.
-    pub fn finish(
-        &mut self,
-        body: Body<'_>,
-        wanted: &[TermId],
-        draft: &mut Draft<'a>,
-        out: &mut Writer,
-    ) -> PackedFunction
-        requires parameters { draft.old.parameter_count ≤ length draft.old.locals }
-        requires body { IsScoped (length draft.old.locals) (body_of body) }
-        requires tame { IsTame 0 (body_of body) }
-        requires typed { IsTypedDraft draft.old (body_of body) }
-        requires wanted { All (below (count_of draft.old.terms)) wanted.now }
-        ensures scoped { HasItsLocals result }
-        ensures tame { IsTame 0 (body_of result.body) }
-        ensures learns {
-            (host : Host)
-            → Fits (context_in host) draft.new.terms
-            → Fits (context_in host) draft.old.terms
-              × (AreLaidOut (context_in host) (draft.old.result ∷ draft.old.locals)
-                  → IsFinished host.program host.instances host.terms draft.old
-                      (body_of body)
-                      (function_of result))
-        }
-        ensures items { KeepsItems draft.old.terms draft.new.terms }
-        ensures terms { HasItsTerms result }
-        ensures plain { IsPlain result }
-    {
-        self.kept = 0;
-        self.terms.clear();
-        self.locals.clear();
-        self.local_count = draft.locals.len();
-        swap(&mut self.table, &mut draft.terms);
-
-        keep_first(draft.parameter_count, &mut self.locals);
-        self.kept = draft.parameter_count;
-        let returned = self.number_type(draft.result);
-        let copy = self.copy(body, out);
-        let kept = self.kept;
-        let used = self.locals.items().as_slice().to_vec();
-        let types = self.write_types(used.as_slice(), &draft.locals);
-        let spares = self.write_spares(wanted);
-        let all = joined(&types, &spares);
-        let function = pack(self.terms.written(), all.as_slice(), kept, returned, &copy);
-
-        self.terms.clear();
-        swap(&mut self.table, &mut draft.terms);
-        function
-    }
-
-    fn copy(&mut self, body: Body<'_>, out: &mut Writer) -> BodyBuf
-        requires listed { All (below self.old.local_count) self.old.locals.items }
-        requires body { IsScoped self.old.local_count (body_of body) }
-        requires tame { IsTame 0 (body_of body) }
-        requires typed { IsTyped (count_of self.old.table) (body_of body) }
-        ensures listed { All (below self.old.local_count) self.new.locals.items }
-        ensures scoped { IsScoped (length self.new.locals.items) (body_of result) }
-        ensures tame { IsTame 0 (body_of result) }
-        ensures learns {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w. Copies (finished w) (drafted w) 0 (body_of body) (body_of result)
-        }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { IsTyped (length self.new.terms.numbering.items) (body_of result) }
-    {
-        let outer = out.open();
-        rewrite(body, TOP, self, out);
-        out.close(outer)
-    }
-
-    fn write_types(&mut self, locals: &[Local], tys: &Table<Ty>) -> Table<Ty>
-        requires listed { All (below (length tys.now)) locals.now }
-        requires typed { AreTyped (count_of self.old.table) tys.now }
-        ensures locals { self.new.locals ≡ self.old.locals }
-        ensures count { length result ≡ length locals.now }
-        ensures types {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w. AreWrittenAs w tys.now locals.now result
-        }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { AreTyped (length self.new.terms.numbering.items) result }
-    {
-        let mut written = Table::new();
-        for local in locals {
-            let ty = self.write_local(*local, tys);
-            written.push(ty);
-        }
-        written
-    }
-
-    /// The types of variables that nothing names.
-    fn write_spares(&mut self, wanted: &[TermId]) -> Table<Ty>
-        requires { All (below (count_of self.old.table)) wanted.now }
-        ensures locals { self.new.locals ≡ self.old.locals }
-        ensures types {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w. AreLaidOut (context_in (finished w)) result
-        }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { AreTyped (length self.new.terms.numbering.items) result }
-    {
-        let mut written = Table::new();
-        for &term in wanted {
-            self.write_spare(term, &mut written);
-        }
-        written
-    }
-
-    fn write_spare(&mut self, term: TermId, written: &mut Table<Ty>)
-        requires written { AreTyped (length self.old.terms.numbering.items) written.old }
-        requires term { term < count_of self.old.table }
-        ensures locals { self.new.locals ≡ self.old.locals }
-        ensures types {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w.
-                AreLaidOut (context_in (finished w)) written.old
-                → AreLaidOut (context_in (finished w)) written.new
-        }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { AreTyped (length self.new.terms.numbering.items) written.new }
-    {
-        let Some(size) = self.table.size(Ty::Term(term)) else {
-            return;
-        };
-        if !is_spared(size.bytes) {
-            return;
-        }
-        if !self.table.has_layout(Ty::Term(term)) {
-            return;
-        }
-        let ty = self.number_type(Ty::Term(term));
-        written.push(ty);
-    }
-
-    fn write_local(&mut self, local: Local, tys: &Table<Ty>) -> Ty
-        requires listed { local < length tys.now }
-        requires typed { AreTyped (count_of self.old.table) tys.now }
-        ensures locals { self.new.locals ≡ self.old.locals }
-        ensures ty {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w. (old : _) × (slice_get tys.now local ≡ Some old) × IsWrittenAs w old result
-        }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { IsTypeBelow (length self.new.terms.numbering.items) result }
-    {
-        self.number_type(tys.item(local))
-    }
-
-    fn number_type(&mut self, ty: Ty) -> Ty
-        requires { IsTypeBelow (count_of self.old.table) ty }
-        ensures count { self.new.local_count ≡ self.old.local_count }
-        ensures locals { self.new.locals ≡ self.old.locals }
-        ensures ty {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w. IsWrittenAs w ty result
-        }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { IsTypeBelow (length self.new.terms.numbering.items) result }
     {
         match ty {
-            Ty::Term(index) => Ty::Term(self.number_term(index)),
-            _ => ty,
+            Ty::Bool => Integer::new(ty, 1, false),
+            Ty::Usize => Integer::new(ty, 64, false),
+            Ty::Isize => Integer::new(ty, 64, true),
+            Ty::Int(int) => Integer::new(ty, int.width(), int.is_signed()),
+            _ => None,
         }
     }
 
-    fn number_term(&mut self, term: TermId) -> TermIndex
-        requires { term < count_of self.old.table }
-        ensures count { self.new.local_count ≡ self.old.local_count }
-        ensures locals { self.new.locals ≡ self.old.locals }
-        ensures term {
-            Finishes
-              (self.old.table, self.old.terms.numbering, self.old.locals, self.old.kept)
-              (self.new.table, self.new.terms.numbering, self.new.locals, self.new.kept)
-              λ w. SameTerm (names (finished w) (drafted w)) term result
+    fn new(ty: Ty, width: u32, is_signed: bool) -> Option<Integer>
+        ensures narrow { IfSome result IsNarrow }
+        ensures own {
+            IfSome result λ it.
+              (width ≤ 64)
+              × (it ≡ record {
+                ty = ty;
+                width = width;
+                count = 2 ^ width;
+                sign = cond is_signed (2 ^ width / 2) 0;
+              })
         }
-        ensures items { KeepsItems self.old.table self.new.table }
-        ensures grows {
-            length self.old.terms.numbering.items ≤ length self.new.terms.numbering.items
-        }
-        ensures typed { result < length self.new.terms.numbering.items }
     {
-        self.table.mention(term, &mut self.terms)
+        if width > 64 {
+            return None;
+        }
+        let count = power_of_two(width);
+        Some(Integer {
+            ty,
+            width,
+            count,
+            sign: if is_signed { count / 2 } else { 0 },
+        })
+    }
+
+    pub fn unary(self, op: UnaryOp, operand: Operand) -> Option<Operand>
+        requires { IsNarrow self }
+        ensures learns {
+            (context : Context)
+            → IsInteger context self
+            → Folds context
+                (Syntax.unary (unary_op_of op) (ty_of self.ty) (operand_of operand))
+                result
+        }
+        ensures names { (count : ℕ) → IfSome result (Has count) }
+        ensures typed { (count : ℕ) → IsTypeBelow count self.ty → IfSome result (ValueIn count) }
+    {
+        let bits = bits_of(operand)?;
+        match op {
+            UnaryOp::Neg => Some(Operand::constant(
+                self.ty,
+                self.wrap(self.count.saturating_sub(bits)),
+            )),
+            UnaryOp::Not => Some(Operand::constant(self.ty, (self.count - 1).saturating_sub(bits))),
+            _ => None,
+        }
+    }
+
+    /// For a cast that keeps the number, or truncates it.
+    pub fn cast(self, to: Integer, operand: Operand) -> Option<Operand>
+        requires { IsNarrow self × IsNarrow to }
+        ensures learns {
+            (context : Context)
+            → IsInteger context self
+            → IsInteger context to
+            → Folds context (Syntax.cast (ty_of self.ty) (ty_of to.ty) (operand_of operand)) result
+              × Folds context
+                  (Syntax.truncating_cast (ty_of self.ty) (ty_of to.ty) (operand_of operand))
+                  result
+        }
+        ensures names { (count : ℕ) → IfSome result (Has count) }
+        ensures typed { (count : ℕ) → IsTypeBelow count to.ty → IfSome result (ValueIn count) }
+    {
+        let bits = bits_of(operand)?;
+        let extended = self.rank(bits) + (0x1_0000_0000_0000_0000 - self.sign);
+        Some(Operand::constant(to.ty, to.wrap(extended)))
+    }
+
+    pub fn binary(self, op: BinaryOp, left: Operand, right: Operand) -> Option<Operand>
+        requires { IsNarrow self }
+        ensures learns {
+            (context : Context)
+            → IsInteger context self
+            → Folds context
+                (Syntax.binary
+                  (binary_op_of op)
+                  (ty_of self.ty)
+                  (operand_of left)
+                  (operand_of right))
+                result
+        }
+        ensures names { (count : ℕ) → Has count left → IfSome result (Has count) }
+        ensures typed {
+            (count : ℕ)
+            → IsTypeBelow count self.ty
+            → ValueIn count left
+            → IfSome result (ValueIn count)
+        }
+    {
+        let b = bits_of(right)?;
+        if is_identity(op, b) {
+            return Some(left);
+        }
+
+        let a = bits_of(left)?;
+        if let Some(holds) = compare(op, self.rank(a), self.rank(b)) {
+            return Some(Operand::Constant(Ty::Bool, holds as u64));
+        }
+        let bits = self.compute(op, a, b)?;
+        if bits < self.count {
+            Some(Operand::constant(self.ty, bits))
+        } else {
+            None
+        }
+    }
+
+    fn compute(self, op: BinaryOp, a: u128, b: u128) -> Option<u128>
+        requires { IsNarrow self × (a < 2 ^ 64) × (b < 2 ^ 64) }
+        ensures { IfSome result (Folding.Computes (scalar_in self) a b (binary_op_of op)) }
+    {
+        match op {
+            BinaryOp::Add(mode) => only_if(may_wrap(mode), self.wrap(a + b)),
+            BinaryOp::Sub(mode) => only_if(
+                may_wrap(mode),
+                self.wrap(a + self.count.saturating_sub(b)),
+            ),
+            BinaryOp::Mul(mode) => only_if(may_wrap(mode), self.wrap(product(a, b))),
+            BinaryOp::Shl(_) => Some(self.wrap(product(a, self.weight(b)?))),
+            BinaryOp::Shr(_) => only_if(self.sign == 0, a.checked_div(self.weight(b)?)?),
+            BinaryOp::Div(Mode::Strict) => only_if(self.sign == 0, a.checked_div(b)?),
+            BinaryOp::Rem(Mode::Strict) => only_if(self.sign == 0, a.checked_rem(b)?),
+            BinaryOp::BitAnd => Some(a & b),
+            BinaryOp::BitOr => Some(a | b),
+            BinaryOp::BitXor => Some(a ^ b),
+            _ => None,
+        }
+    }
+
+    fn wrap(self, number: u128) -> u128
+        requires { IsNarrow self }
+        ensures value { result ≡ number % self.count }
+        ensures small { result < 2 ^ 64 }
+    {
+        if number < self.count {
+            number
+        } else {
+            number % self.count
+        }
+    }
+
+    /// This puts signed numbers in order.
+    fn rank(self, bits: u128) -> u128
+        requires { IsNarrow self × (bits < 2 ^ 64) }
+        ensures value { result ≡ Folding.rank (scalar_in self) bits }
+        ensures small { result < 2 ^ 64 }
+    {
+        self.wrap(bits + self.sign)
+    }
+
+    /// The weight of the bit at this position, if the type has one.
+    fn weight(self, position: u128) -> Option<u128>
+        requires { IsNarrow self }
+        ensures {
+            IfSome result λ it. (position < self.width) × (it ≡ 2 ^ position) × (it < 2 ^ 64)
+        }
+    {
+        if position < self.width as u128 {
+            Some(power_of_two(position as u32))
+        } else {
+            None
+        }
     }
 }
 
-impl<'a> Mapping for Finisher<'a> {
-    ghost maps = {
-        maps_by
-          (finishes λ (it : Self). (it.table, it.terms.numbering, it.locals, it.kept))
-          finished drafted
-    };
-
-    ghost table = { λ (it : Self). it.table };
-
-    ghost scoping = {
-        record {
-          IsSound = λ (it : Self). All (below it.local_count) it.locals.items;
-          Kept = ℕ;
-          kept = λ (it : Self). it.local_count;
-          given = up_to;
-          Suffices = λ count (it : Self). length it.locals.items ≤ count;
-        }
-    };
-
-    ghost reading = { reads_in λ (it : Self). it.table };
-
-    ghost typing = { λ _ to (it : Self). length it.terms.numbering.items ≤ to };
-
-    fn operand(&mut self, operand: Operand) -> Operand {
-        match operand {
-            Operand::Copy(local) => Operand::Copy(self.local(local)),
-            Operand::Constant(ty, bits) => Operand::Constant(self.ty(ty), bits),
-            Operand::WideConstant(ty, bits) => Operand::WideConstant(self.ty(ty), bits),
-        }
+fn bits_of(operand: Operand) -> Option<u128>
+    ensures small { IfSome result λ bits. bits < 2 ^ 64 }
+    ensures own {
+        IfSome result λ bits. (ty : Syntax.Ty) × (operand_of operand ≡ Syntax.constant ty bits)
     }
-
-    fn local(&mut self, local: Local) -> Local {
-        self.locals.number(local)
-    }
-
-    fn ty(&mut self, ty: Ty) -> Ty {
-        self.number_type(ty)
-    }
-
-    fn term(&mut self, index: TermIndex) -> TermIndex {
-        self.number_term(index)
-    }
-
-    /// `Layouts` finds a field only if the function mentions its type. This refuses a step whose type
-    /// has no value: it is past a limit (a vector's lanes, a type's depth), or the step or the
-    /// declaration is ill typed.
-    fn notice(&mut self, place: &Place<'_>) {
-        let (mut ty, mut projections) = (place.ty, place.projections.clone());
-        while let Some(projection) = projections.next() {
-            let Some(part) = self.table.project(ty, projection) else {
-                return self.table.refuse();
-            };
-            ty = part;
-            self.ty(ty);
-        }
-    }
-}
-
-impl<'a> Rewriter for Finisher<'a> {
-    ghost rewriting = {
-        rewrites_by
-          (finishes λ (it : Self). (it.table, it.terms.numbering, it.locals, it.kept))
-          finished drafted
-          λ _. ⊤
-    };
-
-    ghost table = { λ (it : Self). it.table };
-
-    ghost scoping = {
-        record {
-          IsSound = λ (it : Self). All (below it.local_count) it.locals.items;
-          Kept = ℕ;
-          kept = λ (it : Self). it.local_count;
-          given = up_to;
-          Suffices = λ count (it : Self). length it.locals.items ≤ count;
-        }
-    };
-
-    ghost reading = { reads_in λ (it : Self). it.table };
-
-    ghost typing = { λ _ to (it : Self). length it.terms.numbering.items ≤ to };
-
-    fn leaf(&mut self, leaf: Statement<'_>, _nesting: Nesting, out: &mut Writer) {
-        map_leaf(leaf, self, out);
-    }
-
-    fn test(&mut self, test: Operand) -> Operand {
-        self.operand(test)
-    }
-
-    fn storage(&mut self, pointer: Local, ty: Ty, _out: &mut Writer) -> (Local, Ty) {
-        (self.local(pointer), self.ty(ty))
-    }
-
-    fn refuse(&mut self) {
-        self.table.refuse();
-    }
-}
-
-pub(crate) fn is_spared(bytes: u64) -> bool {
-    LARGEST_PAIR < bytes && bytes <= LARGEST_SPARE
-}
-
-fn joined(first: &Table<Ty>, second: &Table<Ty>) -> Vec<Ty>
-    ensures { result ≡ first.now ++ second.now }
 {
-    let mut all = first.as_slice().to_vec();
-    all.extend_from_slice(second.as_slice());
-    all
-}
-
-/// Gives the parameters their own numbers.
-fn keep_first(count: u32, locals: &mut Numbering)
-    requires { locals.old.items ≡ [] }
-    ensures numbers { (x : ℕ) → x < count → number_of locals.new x ≡ some x }
-    ensures count { length locals.new.items ≡ count }
-    ensures listed { All (below count) locals.new.items }
-{
-    for parameter in 0..count {
-        locals.add(parameter);
+    match operand {
+        Operand::Constant(_, bits) => Some(bits as u128),
+        _ => None,
     }
 }
 
-fn pack<'b>(
-    terms: &'b TermBuf,
-    tys: &'b [Ty],
-    parameter_count: u32,
-    returned: Ty,
-    body: &'b BodyBuf,
-) -> PackedFunction
-    requires { parameter_count ≤ length tys.now }
-    ensures header {
-        (result.generics ≡ record { parameter_count = 0; terms = terms.now })
-        × (result.result ≡ returned)
-    }
-    ensures locals {
-        (length result.parameters ≡ parameter_count)
-        × (result.parameters ++ result.variables ≡ tys.now)
-    }
-    ensures body { (result.entry ≡ Entry_variants_.Start) × (result.body ≡ body.now) }
+fn compare(op: BinaryOp, a: u128, b: u128) -> Option<bool>
+    ensures { IfSome result λ holds. Folding.compared (binary_op_of op) a b ≡ some holds }
 {
-    let count = parameter_count as usize;
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: terms.as_list(),
-        },
-        parameters: List::new(&tys[..count]),
-        result: returned,
-        variables: List::new(&tys[count..]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
+    match op {
+        BinaryOp::Eq => Some(a == b),
+        BinaryOp::Ne => Some(a != b),
+        BinaryOp::Lt => Some(a < b),
+        BinaryOp::Le => Some(a <= b),
+        BinaryOp::Gt => Some(a > b),
+        BinaryOp::Ge => Some(a >= b),
+        _ => None,
+    }
+}
+
+/// Whether the operator gives its left operand.
+fn is_identity(op: BinaryOp, right: u128) -> bool
+    ensures { result ≡ Folding.is_identity (binary_op_of op) right }
+{
+    match op {
+        BinaryOp::Add(mode) | BinaryOp::Sub(mode) => may_wrap(mode) && right == 0,
+        BinaryOp::Mul(mode) => may_wrap(mode) && right == 1,
+        _ => false,
+    }
+}
+
+fn may_wrap(mode: Mode) -> bool
+    ensures { result ≡ Folding.may_wrap (mode_of mode) }
+{
+    matches!(mode, Mode::Strict | Mode::Wrapping)
+}
+
+fn only_if(condition: bool, bits: u128) -> Option<u128>
+    ensures { IfSome result λ it. (condition ≡ true) × (it ≡ bits) }
+{
+    if condition { Some(bits) } else { None }
+}
+
+fn product(a: u128, b: u128) -> u128
+    requires { (a < 2 ^ 64) × (b < 2 ^ 64) }
+    ensures { result ≡ a * b }
+{
+    a * b
+}
+
+fn power_of_two(exponent: u32) -> u128
+    requires { exponent ≤ 64 }
+    ensures { result ≡ 2 ^ exponent }
+{
+    1 << exponent
 }

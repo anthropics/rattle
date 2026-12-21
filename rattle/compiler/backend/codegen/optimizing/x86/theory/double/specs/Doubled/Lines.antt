@@ -1,86 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The forms of line that a walk knows.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.machine.types use Vreg, Width
-from Rattle.wide_low.types use Inst, Loc
-from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
-from Rattle.wide_x64_low.specs.Low use LowInst
-from Rattle.x64.specs.State use address as reached
-from Rattle.x64.types use
-    Mem-Type as Mem, Op-Type as Op, Xm, vector-LaneOp as LaneOp, vector-Long as Long,
-    vector-Whole as Whole
-from Rattle.x64_double_theory.specs.Table use Gets, Same, Table, Zips
-from Rattle.x64_halves.types use Halves, Name, Term, Value
-from Rattle.x64_support.specs.Vectors use to_doubles
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
+-- Where each register sits, and what is known where a block starts.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.x64_double_theory.specs.Table use entry, nothing, unknown, zero
+from Rattle.x64_halves.types use Fact, Halves, Seat, Value
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, ◌&&◌
 from std.Path use ◌≡◌
 
--- ---- lines of one function alone
-abbrev pub Line : Type 0
-Line = LowInst
+-- ---- where each register sits, and what is known where a block starts
+pub record Plan : Type 0 where
+  pub old : ℕ  -- the registers of the function before are below this
+  pub new : ℕ  -- the registers of the function after are below this
+  pub of : ℕ → Seat
+  pub facts : ℕ → Fact
+  pub nfacts : ℕ
+  pub numbers : ℕ → ℕ  -- the fact that says what number the register holds, or 512
+  pub known : ℕ → ℕ → Bool  -- whether the fact holds where the block starts
+  -- an old register that is unknown where each block starts, and need not sit where it ends
+  pub local : ℕ → Bool
 
-abbrev pub vec_move : Vreg → Vreg → Line
-vec_move d x = Inst.Move (Loc.Xmm d) (Loc.Xmm x)
+-- an old register sits alone, or in a pair that names each other; a pair is of virtual registers
+abbrev pub SeatFits : Plan → ℕ → Seat → Type 0
+SeatFits P n Seat.Alone = Unit {0}
+SeatFits P n (Seat.Low h) = (32 ≤ n) × (h < P.old) × (P.of h ≡ Seat.High n)
+SeatFits P n (Seat.High l) = (32 ≤ n) × (l < P.old) × (P.of l ≡ Seat.Low n)
+SeatFits P n (Seat.Twice a k) = ⊥
+SeatFits P n Seat.New = ⊥
 
-abbrev pub word_at : Halves → ℕ → Name
-word_at v n =
-    cond (eqb (n % 4) 0) v.low.low
-      (cond (eqb (n % 4) 1) v.low.high (cond (eqb (n % 4) 2) v.high.low v.high.high))
+abbrev pub SeatNew : Plan → ℕ → Seat → Type 0
+SeatNew P n Seat.Alone = ⊥
+SeatNew P n (Seat.Low h) = ⊥
+SeatNew P n (Seat.High l) = ⊥
+SeatNew P n (Seat.Twice a k) =
+    (a < P.old) × (k < P.nfacts) × (P.facts k ≡ Fact.Twice (record { n = a }) (record { n = n }))
+SeatNew P n Seat.New = Unit {0}
 
--- the second address is a half after the first
-abbrev pub Follows : Mem → Mem → Type 0
-Follows a b = (g : ℕ → ℕ) → reached g b ≡ (reached g a + 16) % 2 ^ 64
+-- the fact says that the register holds 0
+abbrev pub Says : Fact → ℕ → Type 0
+Says (Fact.Twice a w) n = ⊥
+Says (Fact.Zero a) n = a ≡ record { n = n }
 
--- the operation on 128 bits that makes 128 bits of 64, and its form on 256 bits, which makes 256 of
--- 128
-pub data WidenedBy (d x : Vreg) : Whole → Long → Type 0 where
-  lanes : (w : Width) → WidenedBy d x (Whole.Lanes LaneOp.Extend w) (Long.Widen true w d (Xm.Xmm x))
-  floats :
-      (i : Bool) → WidenedBy d x (Whole.Packed (to_doubles i)) (Long.WidenFloats i d (Xm.Xmm x))
+pub record Seated (P : Plan) : Type 0 where
+  pub real : 32 ≤ P.old
+  pub within : P.old ≤ P.new
+  pub apart : (n : ℕ) → n < P.old → SeatFits P n (P.of n)
+  pub added : (n : ℕ) → P.old ≤ n → n < P.new → SeatNew P n (P.of n)
+  pub numbers : (n : ℕ)
+      → n < P.old
+      → P.numbers n < 512
+      → (P.numbers n < P.nfacts) × Says (P.facts (P.numbers n)) n
+  pub few : P.nfacts ≤ 512
+  pub kept : (n : ℕ) → n < 32 → P.local n ≡ false
 
--- what a paired operation may name: no more of a register than a half
-abbrev pub Within : Op → Type 0
-Within (Op.Long l) = ⊥
-Within o = Unit {0}
+abbrev pub is_known : Plan → ℕ → ℕ → Bool
+is_known P b k = P.known b k
 
-abbrev pub SameHalves : Halves → Halves → Type 0
-SameHalves a b = Same a.low b.low × Same a.high b.high
+-- what the register of the function before holds where the block starts
+abbrev pub old_value : Plan → ℕ → ℕ → Value
+old_value P b x =
+    cond (P.local x) unknown
+      (cond (ltb (P.numbers x) 512 && is_known P b (P.numbers x)) zero (entry x))
 
--- a place that no name stands for
-abbrev pub Plain : Loc → Type 0
-Plain (Loc.Gpr r) = Unit {0}
-Plain (Loc.Xmm x) = ⊥
-Plain (Loc.In k) = Unit {0}
-Plain (Loc.Out k) = Unit {0}
-
--- what a call gives back in a vector register, it gives in the processor's
-abbrev pub Real : Where → Type 0
-Real (gpr r) = Unit {0}
-Real (vec x) = x < 32
-Real (stack k) = Unit {0}
-
--- a widening by four and the width between
-pub data GrowsFour : Width → Width → Width → Type 0 where
-  bytes : GrowsFour Width.W8 Width.W16 Width.W32
-  words : GrowsFour Width.W16 Width.W32 Width.W64
-
--- one step of a widening of a word
-pub data GrowStep (t : Table) : Bool → Width → Name → Value → Table → Type 0 where
-  zip : {w : Width} {a : Name} {v : Value} {t' : Table}
-      → Zips t w a Name.Zero v t'
-      → GrowStep t false w a v t'
-  extend : {w : Width} {a : Name} {v : Value} {t' : Table}
-      → Gets t (Term.Extend (Whole.Lanes LaneOp.Extend w) a) v t'
-      → GrowStep t true w a v t'
-
--- both halves of the lanes of u of the name a at the width v
-pub data Grows (s : Bool) : Width → Width → Name → Table → Value → Value → Table → Type 0 where
-  four : {u m v : Width} {a : Name} {p l h : Value} {t t₁ t₂ t₃ : Table}
-      → GrowsFour u m v
-      → GrowStep t s u a p t₁
-      → GrowStep t₁ s m p.low l t₂
-      → GrowStep t₂ s m p.high h t₃
-      → Grows s u v a t l h t₃
+abbrev pub seat_start : Plan → ℕ → ℕ → Seat → Halves
+seat_start P b x Seat.Alone = record { low = old_value P b x; high = unknown }
+seat_start P b x (Seat.Low h) = record { low = old_value P b x; high = old_value P b h }
+seat_start P b x (Seat.High l) = nothing
+seat_start P b x (Seat.Twice a k) =
+    cond (is_known P b k) (record { low = old_value P b a; high = old_value P b a }) nothing
+seat_start P b x Seat.New = nothing

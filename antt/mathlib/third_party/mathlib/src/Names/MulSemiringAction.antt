@@ -1,36 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MulSemiringAction`.
+-- What the library has under `MulSemiringActionHom`.
 
-pub from mathlib.Algebra.Algebra.Equiv.MulSemiringAction use
-    to_alg_aut_apply, to_alg_equiv-Injective, to_alg_equiv-to_equiv, to_alg_equiv_apply,
-    to_alg_equiv_symm_apply, to_ring_equiv-AlgEquiv
-unfoldable pub from mathlib.Algebra.Algebra.Equiv.MulSemiringAction use to_alg_aut, to_alg_equiv
-pub from mathlib.Algebra.Algebra.Hom.MulSemiringAction use to_alg_hom-Injective, to_alg_hom_apply
-unfoldable pub from mathlib.Algebra.Algebra.Hom.MulSemiringAction use to_alg_hom
-pub from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction
-pub from mathlib.Algebra.Ring.Action.Basic.MulSemiringAction use
-    coded, comp_hom, smul-mul, smul-one, to_mul_distrib_mul_action, to_ring_hom_apply
-unfoldable pub from mathlib.Algebra.Ring.Action.Basic.MulSemiringAction use to_ring_hom
-pub from mathlib.Algebra.Ring.Action.End.MulSemiringAction use to_ring_aut_apply
-unfoldable pub from mathlib.Algebra.Ring.Action.End.MulSemiringAction use to_ring_aut
-pub from mathlib.Algebra.Ring.Action.Group.MulSemiringAction use
-    to_ring_equiv_apply_apply, to_ring_equiv_apply_symm_apply
-unfoldable pub from mathlib.Algebra.Ring.Action.Group.MulSemiringAction use to_ring_equiv
-pub from mathlib.RingTheory.Invariant.Basic.MulSemiringAction use
-    Monic-charpoly, Splits-charpoly, charpoly-eq, charpoly-eq-prod-smul, eval-charpoly,
-    smul-charpoly, smul-coeff-charpoly
-unfoldable pub from mathlib.RingTheory.Invariant.Basic.MulSemiringAction use charpoly
+pub from mathlib.Algebra.Polynomial.GroupRingAction.MulSemiringActionHom use coe-polynomial
+unfoldable pub from mathlib.Algebra.Polynomial.GroupRingAction.MulSemiringActionHom use polynomial
+pub from mathlib.GroupTheory.GroupAction.Hom use MulSemiringActionHom
+pub from mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom use
+    coded, coe-fn-coe, coe-fn-coe', comp, comp-id, comp_apply, ext, ext_iff, fun_like, id, id-comp,
+    id_apply, inverse'-to_fun, inverse-to_fun, map-add, map-mul, map-mul', map-neg, map-one,
+    map-one', map-smul, map-smulₛₗ, map-sub, map-zero, mk, mul_semiring_action_semi_hom_class,
+    to_ring_hom
+unfoldable pub from mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom use inverse, inverse'
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Algebra.Equiv.MulSemiringAction.to_alg_aut_apply,
-    mathlib.Algebra.Algebra.Equiv.MulSemiringAction.to_alg_equiv-to_equiv,
-    mathlib.Algebra.Algebra.Equiv.MulSemiringAction.to_alg_equiv_apply,
-    mathlib.Algebra.Algebra.Equiv.MulSemiringAction.to_alg_equiv_symm_apply,
-    mathlib.Algebra.Algebra.Equiv.MulSemiringAction.to_ring_equiv-AlgEquiv,
-    mathlib.Algebra.Algebra.Hom.MulSemiringAction.to_alg_hom_apply,
-    mathlib.Algebra.Ring.Action.Basic.MulSemiringAction.to_ring_hom_apply,
-    mathlib.Algebra.Ring.Action.End.MulSemiringAction.to_ring_aut_apply,
-    mathlib.Algebra.Ring.Action.Group.MulSemiringAction.to_ring_equiv_apply_apply,
-    mathlib.Algebra.Ring.Action.Group.MulSemiringAction.to_ring_equiv_apply_symm_apply)
+pub ruleset simps = (mathlib.Algebra.Polynomial.GroupRingAction.MulSemiringActionHom.coe-polynomial,
+    mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom.comp-id,
+    mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom.comp_apply,
+    mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom.id-comp,
+    mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom.id_apply,
+    mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom.inverse'-to_fun,
+    mathlib.GroupTheory.GroupAction.Hom.MulSemiringActionHom.inverse-to_fun)

@@ -1,76 +1,112 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Why a `Block` is `Send` and `Sync`, and why a type may recur through it.
-from RattleGenerated.Prelude use ThisTarget
-mod Markers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
-from Rattle.alloc.specs.Lemmas.Threadless {𝓁} use in_block
-from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use Slot, slots_agree
-use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.specs.Collections.Nodes.Rows.Block use
-    definition, key_slots, shortcut_in, start_in, value_slots
-use Rattle.std.types {𝓁} as types
-from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
-from RattleDescriptions.Reader use model_size
-from RattleLanguage.Types use Concrete, Declarations
-from RattleOwnership.Marking {𝓁} use IsSend, IsSync, LendsThreadless, OwnsThreadless, Rules
-from RattleOwnership.Marking use Known
-from RattleOwnership.Model use Model, left_of, number, pair, right_of
-from RattleOwnership.Name {𝓁} use Name
-from RattleStatements.Proofs.Reader {𝓁} use lists_agree
-from RattleTypes.Rules.Threadless {𝓁} use
-    by_shape, in_both, in_either, in_places, in_shared_places, in_some
-from native.List use drop
-from reals.Analysis.Pi use π
+-- What a row's slots hold.
+mod Holding {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_bound, at_set_other, at_set_same, has_some, same_elements
+from Rattle.core.specs.Unsafe.Slot use AreFullIn, contents, filled
+from Rattle.std.crate.proofs.Collections.Deque.Lists use by_index
+from Rattle.std.crate.proofs.Collections.Ordered.Walks.Pairing {𝓁} use zip_length
+use Rattle.std.specs.Collections.BTree as btree
+from Rattle.std.specs.Collections.Nodes.Rows use Columns, IsFullTo, entries_in
+from native.List use get_elem?, get_elem?-eq-none, length, lengths, take
+from std.List use List, [], zip, zip_with, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {relied_on : Rules} {it : Known relied_on} ⦃D : Declarations⦄ (self : Concrete)
-    (K V : Name) where
-  block_owns : IsSend it (Slot K) → IsSend it (Slot V) → OwnsThreadless it (definition self K V)
-  block_owns for_keys for_values m _ _ =
-      in_both _ _
-        (in_some _ _ λ _. in_both _ _ (in_places (Slot K) _ (key_slots m) for_keys) (
-          in_both _ _ (in_places (Slot V) _ (value_slots m) for_values)
-            (in_either _ _ (hlevel by_shape) (in_both _ _ (hlevel by_shape) (in_block _ _ _)))))
-        (hlevel by_shape)
+mod _ {K V : Type 0} where
+  abbrev pub both : Option (Option K) → Option (Option V) → Option (K × V)
+  both (some (some key)) (some (some value)) = some (key, value)
+  both _ _ = none
 
-  block_lends : IsSync it (Slot K) → IsSync it (Slot V) → LendsThreadless it (definition self K V)
-  block_lends for_keys for_values κ m _ = in_some _ _ λ _. in_both _ _ (hlevel by_shape) (
-      in_both _ _ (in_shared_places (Slot K) κ _ (key_slots m) for_keys)
-        (in_shared_places (Slot V) κ _ (value_slots m) for_values))
+  abbrev pub entry_in : Columns K V → (index : ℕ) → Option (K × V)
+  entry_in block index = both (get_elem? block.keys index) (get_elem? block.values index)
 
-pub collections-btree_map-block-Block-threads-by_hand :
-    goals.collections-btree_map-block-Block-threads
-collections-btree_map-block-Block-threads-by_hand D _ a =
-    let instance declarations = D in
-    let self = (fixed_in a).self in
-    let K = parameter_in types.collections-btree_map-block-Block-head a 0 in
-    let V = parameter_in types.collections-btree_map-block-Block-head a 1 in
-    (λ keys values. block_owns self K V (search by_shape depth 12) (search by_shape depth 12),
-      λ keys values. block_lends self K V (search by_shape depth 12) (search by_shape depth 12),
-      λ keys values sends.
-        let for_keys = sends.each _ keys in
-        let for_values = sends.each _ values in
-        block_owns self K V (search (by_shape, for_keys) depth 12)
-          (search (by_shape, for_values) depth 12))
+  paired : (len : ℕ) (keys : List (Option K)) (values : List (Option V))
+      → len ≤ length keys → len ≤ length values → AreFullIn keys 0 len → AreFullIn values 0 len
+      → let entries = zip (contents (take len keys)) (contents (take len values)) in
+        (take len keys ≡ filled (btree.keys entries)) × (take len values ≡ filled (btree.values entries))
+        × (length entries ≡ len)
+        × ((i : ℕ) → i < len → get_elem? entries i ≡ both (get_elem? keys i) (get_elem? values i))
+  unfolding zip zip_with
+  paired zero _ _ _ _ _ _ = (refl, refl, refl, λ _ never. absurd (omega only never))
+  paired (suc _) [] _ never _ _ _ = absurd (grind only never)
+  paired (suc _) (_ ∷ _) [] _ never _ _ = absurd (grind only never)
+  paired (suc _) (none ∷ _) (_ ∷ _) _ _ full _ = absurd (full 0 omega omega refl)
+  paired (suc _) (some _ ∷ _) (none ∷ _) _ _ _ full = absurd (full 0 omega omega refl)
+  paired (suc len) (some key ∷ keys) (some value ∷ values) keys_fit values_fit full_keys full_values =
+      let (first, second, count, each) =
+        paired len keys values (grind only keys_fit) (grind only values_fit)
+          (λ i _ less. full_keys (suc i) omega (omega only less))
+          (λ i _ less. full_values (suc i) omega (omega only less)) in
+      (λ i. some key ∷ first i, λ i. some value ∷ second i, ap suc count,
+        elim [ zero ↦ λ _. refl | suc i ↦ λ less. each i (omega only less) ])
 
-no_larger :
-    (m : Model) → model_size (left_of m) ≤ model_size m × model_size (right_of m) ≤ model_size m
-no_larger (number _) = (omega, omega)
-no_larger (pair _ _) = (omega, omega)
+  fewer : {A : Type 0} (slots : List (Option A)) → length (contents slots) ≤ length slots
+  fewer [] = omega
+  fewer (none ∷ rest) = grind only (fewer rest)
+  fewer (some _ ∷ rest) = grind only (fewer rest)
 
-pub collections-btree_map-block-Block-agrees-by_hand :
-    goals.collections-btree_map-block-Block-agrees
-collections-btree_map-block-Block-agrees-by_hand _ _ _ π _ _ _ keys _ _ values = record {
-  on = λ m small.
-      let (_, both) = no_larger m in
-      let (left, right) = no_larger (right_of m) in
-      let same_keys = (lists_agree (slots_agree π keys)).on (left_of (right_of m)) omega in
-      let same_values = (lists_agree (slots_agree π values)).on (right_of (right_of m)) omega in
-      λ i. record {
-        start = start_in m;
-        shortcut = shortcut_in m;
-        keys = drop (start_in m) (same_keys i);
-        values = drop (start_in m) (same_values i);
-      };
-}
+  pub at_most_len : (block : Columns K V) (len : ℕ) → length (entries_in block len) ≤ len
+  unfolding entries_in
+  at_most_len block len = grind only (lengths, zip_length, fewer (take len block.keys))
+
+  mod _ (block : Columns K V) (len : ℕ) (full : IsFullTo block len) where
+    pub columns_are :
+        (take len block.keys ≡ filled (btree.keys (entries_in block len)))
+        × (take len block.values ≡ filled (btree.values (entries_in block len)))
+    unfolding entries_in
+    columns_are = let it = paired len block.keys block.values full.0 full.1 full.2 full.3 in (it.0, it.1)
+
+    pub count_is : length (entries_in block len) ≡ len
+    unfolding entries_in
+    count_is = (paired len block.keys block.values full.0 full.1 full.2 full.3).2
+
+    pub entry_is : (i : ℕ) → i < len → get_elem? (entries_in block len) i ≡ entry_in block i
+    unfolding entries_in
+    entry_is = (paired len block.keys block.values full.0 full.1 full.2 full.3).3
+
+    pub entries_are : (list : List (K × V))
+        → length list ≡ len
+        → ((i : ℕ) → i < len → entry_in block i ≡ get_elem? list i)
+        → entries_in block len ≡ list
+    entries_are list count each =
+        same_elements _ list λ i. grind only (count, count_is, each i, entry_is i, get_elem?-eq-none)
+
+  are_full : (key : Option (Option K)) (value : Option (Option V)) (entry : K × V)
+      → both key value ≡ some entry
+      → (key ≡ some (some entry.0)) × (value ≡ some (some entry.1))
+  are_full (some (some _)) (some (some _)) _ is = (grind only is, grind only is)
+  are_full (some (some _)) (some none) _ is = absurd (grind only is)
+  are_full (some (some _)) none _ is = absurd (grind only is)
+  are_full (some none) _ _ is = absurd (grind only is)
+  are_full none _ _ is = absurd (grind only is)
+
+  -- The same as `entries_are`, for slots that aren't known to be full.
+  pub holds : (block : Columns K V) (list : List (K × V))
+      → ((i : ℕ) → i < length list → entry_in block i ≡ get_elem? list i)
+      → entries_in block (length list) ≡ list
+  holds block list each =
+      let slots = λ (i : ℕ) (inside : i < length list).
+        let (entry, at) = has_some list i inside in
+        are_full (get_elem? block.keys i) (get_elem? block.values i) entry (each i inside ∙ at) in
+      let last = length list - 1 in
+      entries_are block (length list)
+        (grind only (λ (inside : last < length list). at_bound block.keys last (slots last inside).0),
+          grind only (λ (inside : last < length list). at_bound block.values last (slots last inside).1),
+          λ i _ inside. grind only (slots i inside).0, λ i _ inside. grind only (slots i inside).1)
+        list refl each
+
+pub unfilled : {A : Type 0} (one other : List A) → filled one ≡ filled other → one ≡ other
+unfilled one other same = sym (of_filled one) ∙ ap contents same ∙ of_filled other
+  where
+    of_filled : {A : Type 0} (list : List A) → contents (filled list) ≡ list
+    of_filled [] = refl
+    of_filled (first ∷ rest) = ap (λ it. first ∷ it) (of_filled rest)
+
+pub ruleset in_rows = (auto, at_most_len)
+
+pub ruleset by_slot = (by_index, at_set_same, at_set_other)

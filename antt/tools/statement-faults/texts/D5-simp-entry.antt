@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropped text: an ill-typed entry of a `simp` list.
+-- Dropped text: an ill-typed entry of an `rw` list, which `rw` leaves out.
 -- WATCH: s
 
 infixl 6 ◌+◌
@@ -24,4 +24,4 @@ abbrev +-zero : (n : ℕ) → n + zero ≡ n
 +-zero (suc n) = ap suc (+-zero n)
 
 abbrev s : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
-s f k = simp (+-zero, ign bt zero) refl
+s f k = rw (+-zero, ign bt zero) refl

@@ -2,104 +2,118 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.System.ControlReg
-public import X86.Virt.ControlMemory
-public import X86.Machine.Guest.TlbFlush
-public import X86.Machine.Guest.GuestTlb
+public import X86.Virt.Svm.Event
+public import X86.Virt.Vmx.Boundary
+public import X86.Virt.Vmx.Signal
 
-/-! How entries and exits switch address spaces. -/
+/-! Guest mode is a handler around the programs that a guest runs. It follows the saved registers
+and the event being delivered, and replaces the rest of a program by an exit where the host takes a
+fault or a notice. Fault handlers inside the program see a refusal by the host's page tables as a
+page fault, and see no other exit. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem
-
-def Regs.hostPaging (r : Regs) : HostPaging :=
-  ⟨r.efer.lma, r.cr4.la57, r.cr4.pae, r.cr4.pse, r.efer.nxe, r.cr0.cd, r.pat⟩
-
-/-- The log of dirty pages has 512 entries and is filled downwards. SDM 3C 31.3.6,
-APM 2 15.25.15. -/
-def logRoom (index : Bits 64) : Nat := if index.toNat <ᵇ 512 then index.toNat + 1 else 0
-
+open Sem
 namespace Virt
 
-def changeTlb (v : TlbOp) : Sem Unit := ask (.changeTlb v)
+/-- Run the case for the kind of guest. -/
+def byGuest (vmx : VmxGuest → Sem Unit) (svm : SvmGuest → Sem Unit) (host : Sem Unit) :
+    Sem Unit := do
+  match (← regs).virt.mode with
+  | .vmxGuest g => vmx g
+  | .svmGuest g => svm g
+  | _ => host
 
-/-- Before an entry or exit, with whether long mode is on after it. -/
-def leaveLongModeUnless (long : Bool) : Sem Unit := do
-  whenShownIf .switchLosesRegisters ((← regs).efer.lma && !long)
-    (Sem.forM ControlReg.forgetRegisters (List.range' 8 24))
+def whenVmx (m : VmxGuest → Sem Unit) : Sem Unit := byGuest m (fun _ => pure ()) (pure ())
 
-def flushEach (flushes : List TlbFlush) : Sem Unit :=
-  Sem.forM (fun f => changeTlb (.flush f)) flushes
+def onException (during : ExitContext) (e : Exception) : Sem Unit :=
+  byGuest (·.onException during e) (·.onException during e) (pure ())
 
-/-- The flushes come before the walker sees the new registers. -/
-def switchTo (s : GuestSpace) (flushes : List TlbFlush) : Sem Unit := do
-  flushEach flushes
-  setVirt fun v => { v with space := s }
-  commit
-  unlessShown .guestSwitchKeepsPrefetch discardPrefetch
+/-- A program raises a double fault only in place of an alignment fault that shuts the processor
+down. -/
+def asRaised : Exception → Exception
+  | .doubleFault => .alignmentCheck true
+  | e => e
 
-/-- Older stores reach memory first. -/
-def flush (f : TlbFlush) : Sem Unit := do
-  fence .drain
-  changeTlb (.flush f)
+/-- The host may take the fault, or what it turns into. SDM 3C 28.2, APM 2 15.7.3. -/
+def onRaise (during : ExitContext) (raised : Exception) : Sem Unit := do
+  let e ← orSpurious raised
+  noteNestedFault e
+  dropFaulted e
+  onException during (asRaised e)
+  modifyRegs e.report
+  match e.escalate ((← regs).delivering.getD .benign) with
+  | some .doubleFault => onException during .doubleFault
+  | some _ => pure ()
+  | none => byGuest (·.onShutdown during) (·.onShutdown during) (pure ())
+  raise e
 
-/-- Take over what is cached for the new space. -/
-def adoptCached : Sem Unit := do
-  changeTlb .vmEntry
-  misusedIf (← ask (.virt .unflushed))
+def onRequest (during : ExitContext) (q : Req) : Sem Unit :=
+  byGuest (fun g => onFault (g.onRequest during q) (onRaise during)) (·.onRequest during q)
+    (pure ())
 
-def enterSpace (s : GuestSpace) : Sem Unit := do
-  unlessShown .entryKeepsBuffer (fence .drain)
-  switchTo s (if s.asid == 0#32 then [.withoutVpids] else [])
-  adoptCached
+def answer : (q : Req) → Sem q.Ans
+  | .translate la acc => do
+    match (← regs).virt.mode with
+    | .vmxGuest g => g.translate la acc
+    | _ => ask (.translate la acc)
+  | q => ask q
 
-/-- An exit for a nested fault starts with this. -/
-def noteNestedFault : Exception → Sem Unit
-  | .pageFault la acc (.nested f) => do
-    misusedIf (f.cause == .misplaced)
-    let a := f.target.address
-    let q := if f.target.purpose == .direct then Lookup.physical a acc.kind else .linear la acc
-    let site := q.site (← regs).paging a
-    when (f.cause == .notPresent || f.cause == .permissions)
-      (setVirt fun v => { v with space.refused := some site })
-  | _ => pure ()
+/-- What a request adds to the record. -/
+def ExitContext.after (during : ExitContext) : Req → ExitContext
+  | .virt (.notify (.delivering e returnTo)) =>
+    { during with event := some (e, returnTo), activity := .active }
+  | .virt (.notify .delivered) => { during with event := none }
+  | .virt (.notify .userInterrupt) => { during with userInterrupt := true }
+  | .virt (.notify (.refused next b)) => { during with next := some next, readsFirst := b }
+  | .virt (.notify (.writesApic offset)) => { during with apicWrite := some offset }
+  | .virt (.notify .lockedBus) => { during with lockedBus := true }
+  | .rmw _ loc _ =>
+    { during with lockedBus := during.lockedBus || crossesLine (loc.headD 0) loc.length }
+  | _ => during
 
-def settleNestedFault (r : Regs) : Sem Unit :=
-  Sem.forM (fun site => changeTlb (.settle site)) r.virt.space.refused.toList
+def savedAfter (saved : Regs) : Req → Regs
+  | .persist f => f saved
+  | _ => saved
 
-/-- The host's own translations may date from before the entry. An exit that flushes waits for
-older stores. An exit to PAE paging and an entry that fails need not. -/
-def leaveSpace (refused : Option GuestSpace) : Sem Unit := do
-  let left := (← startRegs).paging.space.or refused
-  let now ← regs
-  misusedIf (now.cr0.pg && left.any fun s => s.asid != 0#32 && !s.host.sameMode now.hostPaging)
-  let shared := if left.any (·.asid == 0#32) then [TlbFlush.withoutVpids] else []
-  when (← startRegs).virt.inGuest do
-    let early ← showsIf .pdptesPassStores now.paging.usesPae
-    when (!early && !(← showsIf .exitKeepsBuffer shared.isEmpty)) (fence .drain)
-  switchTo .blank shared
-  settleNestedFault now
-  dropPdptes
-  when (← regs).paging.usesPae (flushEach shared)
-  changeTlb .newControls
+/-- Runs on the saved registers. -/
+def supervise (during : ExitContext) : Prog Regs → Sem Unit
+  | .ret r => do
+    modifyRegs fun _ => r
+    whenVmx (·.onDone during)
+  | .exit (.raise e) => onRaise during e
+  | .exit (.stop s) => do
+    byGuest (·.onStop during s) (·.onStop during s) (pure ())
+    stop s
+  | .exit x => lift (.exit x)
+  | .ask q k => do
+    onRequest during q
+    let a ← answer q
+    modifyRegs (savedAfter · q)
+    supervise (during.after q) (k a)
 
-/-- The processor may fill the free entries at any time. -/
-def openLog (page index : Bits 64) : Sem Unit := do
-  let free := 8 * logRoom index
-  when (free != 0) (occupy page.toNat free)
-  when (free != pageBytes) (lease (page.toNat + free) (pageBytes - free))
+def forgetInjected : Sem Unit := do
+  when (← regs).virt.injected.isSome (persistVirt fun v => { v with injected := none })
 
-/-- No flag is set from here on. Returns the new index. -/
-def closeLog (page index : Bits 64) : Sem (Bits 64) := do
-  persistVirt fun v => { v with space.logRoom := some 0 }
-  let pages ← ask (.virt .logged)
-  Sem.forM (fun x => storePhysical (page.toNat + 8 * (index.toNat - x.2)) (Bits.ofNat 64 x.1))
-    pages.reverse.zipIdx
-  return (index - Bits.ofNat 64 pages.length) &&& 0xFFFF#64
+def supervised (stopped : Option Stop) (m : Sem Unit) : Sem Unit := do
+  forgetInjected
+  supervise (.start (.ofStop stopped)) (m.run (← cpu) (← regs))
+
+/-- For work that starts between instructions, which may start the instruction time-out. -/
+def started (stopped : Option Stop) (m : Sem Unit) : Sem Unit := do
+  whenVmx (·.startTimeout stopped)
+  supervised stopped m
+
+def boundary (stopped : Option Stop) (otherwise : Sem Unit) : Sem Unit :=
+  byGuest (·.boundary stopped otherwise) (·.boundary stopped otherwise) otherwise
+
+def delivering (m : Sem Unit) : Sem Unit := byGuest (·.throughApic .other m) (fun _ => m) m
+
+def arrive (stopped : Option Stop) : Arrival → Sem Unit
+  | .virtualNmi | .owed | .preemption => boundary stopped (stuck .system)
+  | x =>
+    byGuest (fun g => do vmExit (.vmx (← g.exitOnArrival (.ofStop stopped) x)))
+      (·.arrive stopped x) (stuck .system)
 
 end Virt
-
-def NestedFault.physical (f : NestedFault) : Bits 64 := Bits.ofNat 64 f.target.address
-
 end X86

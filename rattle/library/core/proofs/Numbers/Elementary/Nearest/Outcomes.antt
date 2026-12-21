@@ -1,244 +1,301 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each way through `exp_nearest` and `ln_nearest` gives the nearest float. b is the argument's bits.
+-- Sums and quotients of pairs of floats, and products of approximations.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌ as ◌^ℕ◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use either
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use rounds, ◌≤±◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Clear use loose, tight
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Curves use answer-range
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Estimate use clear_exp, clear_ln
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Hyperbolic use exp-above_zero
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks use
-    at, place-one, place-range, place-zero, place_mono
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Search use
-    exp_of_finite, exp_of_huge, exp_of_tiny, finite_bits, ln_of_one, ln_of_other, ln_of_positive,
-    not_finite, rounds_between
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Growth use below_limit
+from Prim.Native.Nat use ◌^◌ as ◌^ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real, real-within
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Clear use
+    Estimates, clear, tight, tight_allows
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use
+    About, moved, times, within_size
 from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use Is
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Rows use stepped
-use Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Wide
-from Rattle.core.crate.proofs.Numbers.Floats.Limbs use found
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use log_range
-use Rattle.core.specs.Numbers.Elementary as It
-from Rattle.core.specs.Numbers.Elementary use Near64, Nearest64
-from Rattle.core.specs.Numbers.Elementary.Curves use IsAsked, answer, of_exp, value
-from Rattle.core.specs.Numbers.Elementary.Functions use ln
-from Rattle.core.specs.Numbers.Elementary.Marks use IsBetween, place
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use
+    of_abs, rounded, rounded_to, to_abs, ◌≤±◌
+from Rattle.core.specs.Numbers.Elementary.Curves use value
+use Rattle.core.specs.Numbers.Elementary.Models.Double as D
 from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
 use Rattle.core.specs.Numbers.Elementary.Models.Estimate as Model
-from Rattle.core.specs.Numbers.Elementary.Models.Exp use HasSteps
-use Rattle.core.specs.Numbers.Elementary.Models.Log
-from Rattle.core.specs.Numbers.Limbs use number
+use Rattle.core.specs.Numbers.Elementary.Models.Ops
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary64, fin, fits, inf, nan, of_bits, to_bits
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.Real use rat_mono
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Proofs.ErrorFree use
+    Good, Good-neg, Held-val, add_good, canonicalize_finite, div-fits, fast_sum_exact,
+    fast_sum_leads, in_range, mul_add_good, two_sum_exact
+from RattleFloats.Proofs.Exact use Multiple
+from RattleFloats.Proofs.ExactSteps use Leads-of_Multiple
+from RattleFloats.Proofs.FloatOps use div_val
+from RattleFloats.Proofs.Held use Multiple-nat, binade
+from RattleFloats.Proofs.Real use rat-add, rat-mul
 from RattleFloats.Rounds use Rounds
-from RattleFloats.Solve.Rat use alike, atom, follows, lin, ◌&◌
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, square, ◌&◌, ◌✕◌
 use RattleFloats.Solve.Real as S
 from RattleFloats.Solve.Real use of_≡
-from RattleFloats.Support.Numbers use leb
-from RattleFloats.Tracking use tests
-from RattleFloats.Value use HasVal, IsFinite, signed, val
-from RattleIeee.Float use is_nan
-from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
-from native.Decide use dec_le, ℕ_discrete
+from RattleFloats.Value use val
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-use reals.Field.CompleteField as R
-from reals.Field.CompleteField use ◌≤◌ as ◌≤ℝ◌
+from reals.Field.CompleteField use ◌*◌ as ◌*ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌ as ◌≤±ℝ◌
+from reals.Field.Size use ≤±-mul
 from reals.Rational.Dec use T
-from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use ≤_antisymm
-from std.Bool use Bool, cond, false, false≢true, true
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from reals.Rational.Rat use abs, inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use mul-inv
+from std.Bool use true
+from std.Path use ap, subst, sym, ◌≡◌
 
-limit : Is (of_bits binary64 0x4085900000000000) (nat 690)
-unfolding tests
-limit = ((tt, tt), ≤_antisymm _ _ tt tt)
+pub multiplied : {v w : ℝ} {q e p f a b : ℚ}
+    → About v q e
+    → About w p f
+    → q ≤± a
+    → p ≤± b
+    → About (v *ℝ w) (q * p) (a * f + b * e + e * f)
+multiplied {v} {w} {q} {e} {p} {f} {a} {b} first second h k = record {
+  is =
+      S.lin
+        (≤±-mul _ _ _ _ (real-within _ _ h) second.is
+          & ≤±-mul _ _ _ _ (real-within _ _ k) first.is
+          & ≤±-mul _ _ _ _ first.is second.is
+          & of_≡ (rat-mul q p)
+          & of_≡ (rat-mul a f)
+          & of_≡ (rat-mul b e)
+          & of_≡ (rat-mul e f)
+          & of_≡ (rat-add (a * f + b * e) (e * f))
+          & of_≡ (rat-add (a * f) (b * e)))
+        (reify atom) unfold follows in tt;
+}
 
-pub same_number : (r : Float) → IsFinite (F.canonicalize r) → F.canonicalize r ≡ r
-same_number (nan _ _ _) h = absurd h
-same_number (inf _) _ = refl
-same_number (fin _ _ _) _ = refl
+pub about : (v : ℝ) (q e : ℚ) → v -ℝ real q ≤±ℝ real e → About v q e
+about v q e h = record { is = S.lin h (reify atom) unfold follows in tt }
 
-pub chosen : (v : ℝ) (r y : Float)
-    → F.canonicalize r ≡ y
-    → IsFinite y
-    → Rounds binary64 v y
-    → Rounds binary64 v r
-chosen v r y e finite h =
-    subst (Rounds binary64 v) (sym e ∙ same_number r (subst IsFinite (sym e) finite)) h
+pub size_moves : (p q e : ℚ) → p - q ≤± e → abs p - abs q ≤± e
+size_moves p q e h =
+    lin
+      (to_abs p (abs q + e) (lin (h & within_size q) (reify atom) unfold follows in tt)
+        & to_abs q (abs p + e) (lin (h & within_size p) (reify atom) unfold follows in tt))
+      (reify atom) unfold follows in tt
 
-abbrev pub with_size : (is_negative : Bool) (bits : ℕ) → Float
-with_size s bits = cond s (F.neg (of_bits binary64 bits)) (of_bits binary64 bits)
+pub negated : (x : Float) → Good x → Is (Ops.neg x) (neg (val x))
+negated x X =
+    let it = Good-neg x X in subst (λ y. Is y (neg (val x))) (sym (canonicalize_finite _ it.0.0)) it
 
-pub rounds_with_sign : (s : Bool) (v : ℝ) (found : ℕ)
-    → ¬ (It.signed s v ≤ℝ real 𝟘) × (s ≡ true → It.signed s v ≤ℝ real (nat 746))
-    → IsBetween (It.signed s v) found
-    → Rounds binary64 v (with_size s found)
-rounds_with_sign false v found range between = (rounds_between v found range.0 between).0
-rounds_with_sign true v found range between =
-    subst (λ it. Rounds binary64 it (with_size true found)) {x = R.neg (R.neg v)}
-      (S.ring (reify atom) unfold alike in tt)
-      ((rounds_between (R.neg v) found range.0 between).1 (range.1 refl))
+-- The pair's sum is q, and its high part is that rounded.
+pub record Splits (it : Double) (q : ℚ) : Type 0 where
+  pub good : Good it.0 × Good it.1
+  pub sum : val it.0 + val it.1 ≡ q
+  pub low : val it.1 ≤± 1 // (2 ^ℕ 53) * abs (val it.0) + 1 // (2 ^ℕ 1075)
 
-exp_of_nan : (x : Float) → is_nan x ≡ true → Nearest64 (It.exp x) x
-exp_of_nan (nan _ _ _) h = h
-exp_of_nan (inf _) h = absurd (false≢true h)
-exp_of_nan (fin _ _ _) h = absurd (false≢true h)
+splits : (a b low : Float)
+    → Good a
+    → Good b
+    → abs (val a) ≤ nat (2 ^ℕ 1000)
+    → abs (val b) ≤ nat (2 ^ℕ 1000)
+    → Good low × (val low ≡ val a + val b + neg (val (F.add binary64 a b)))
+    → Splits (F.add binary64 a b, low) (val a + val b)
+splits a b low A B h k (L, rest) =
+    let (H, high) =
+      add_good a b A B
+        (to_abs _ _ (lin (of_abs _ _ h & of_abs _ _ k) (reify atom) unfold follows in tt)) in
+    record {
+      good = (H, L);
+      sum = lin rest (reify atom) unfold follows in tt;
+      low =
+          lin (rest & high & ap abs high & rounded_to (val a + val b)) (reify atom)
+            unfold follows in tt;
+    }
 
-exp_of_infinity :
-    (s : Bool) → Nearest64 (It.exp (inf s)) (of_bits binary64 (cond s 0 0x7ff0000000000000))
-exp_of_infinity false = refl
-exp_of_infinity true = refl
+pub sum_splits : (a b : Float)
+    → Good a
+    → Good b
+    → (val a ≤± nat (2 ^ℕ 1000)) × (val b ≤± nat (2 ^ℕ 1000))
+    → Splits (D.sum a b) (val a + val b)
+sum_splits a b A B (h, k) =
+    splits a b _ A B (to_abs _ _ h) (to_abs _ _ k)
+      (two_sum_exact a b A B (to_abs _ _ h) (to_abs _ _ k))
 
-nan_is_not_finite : (x : Float) → is_nan x ≡ true → ¬ IsFinite x
-nan_is_not_finite (nan _ _ _) _ h = h
-nan_is_not_finite (inf _) _ h = h
-nan_is_not_finite (fin _ _ _) h _ = false≢true h
+pub fast_sum_splits : (a b : Float)
+    → Good a
+    → Good b
+    → (val b ≤± abs (val a)) × (abs (val a) ≤ nat (2 ^ℕ 1000))
+    → Splits (D.fast_sum a b) (val a + val b)
+fast_sum_splits a b A B (h, k) =
+    splits a b _ A B k (to_abs _ _ (lin (h & k) (reify atom) unfold follows in tt))
+      (fast_sum_exact a b A B (to_abs _ _ h) k)
 
-pub exp_by_estimate : (x r : Float) (sum : Double)
-    → T (fits binary64 x)
-    → F.lt (F.with_sign false x) (of_bits binary64 0x4085900000000000) ≡ true
-    → (HasSteps (F.canonicalize x) → sum ≡ Model.exp (F.canonicalize x))
-    → Model.is_clear sum loose ≡ true
-    → F.canonicalize r ≡ sum.0
-    → Nearest64 (It.exp x) r
-exp_by_estimate x r sum fit below is test result =
-    let y = F.canonicalize x in
-    let (G, size) =
-      below_limit (λ y. Good y × (val y ≤± nat 690)) _ _ limit (λ _ a b. (a, b)) x fit below in
-    let same = is (stepped y G (lin size (reify atom) unfold follows in tt)).has_steps in
-    let (H, rounds) = clear_exp y G size (sym (ap (λ it. Model.is_clear it loose) same) ∙ test) in
-    subst (λ z. Nearest64 (It.exp z) r) (same_number x G.0)
-      (exp_of_finite y r _ (G.0, refl)
-        (chosen _ r _ (result ∙ ap (λ (it : Double). it.0) same) H.0 rounds))
+pub zero_sum_splits : (a b : Float)
+    → Good a
+    → Good b
+    → (val a ≡ 𝟘) × (val b ≤± nat (2 ^ℕ 1000))
+    → Splits (D.fast_sum a b) (val a + val b)
+zero_sum_splits a b A B (none, size) =
+    let (k, inside) = binade binary64 (val b) in
+    let whole =
+      subst (Multiple binary64 k) {y = val a} (lin none (reify atom) unfold follows in tt)
+        (Multiple-nat binary64 k 0) in
+    let small = to_abs (val a) (nat (2 ^ℕ 1000)) (lin none (reify atom) unfold follows in tt) in
+    let it =
+      fast_sum_leads a b A B (Leads-of_Multiple binary64 k _ _ whole (Held-val b B) inside.0) small
+        (to_abs _ _ size) in
+    splits a b _ A B small (to_abs _ _ size) (it.2, it.3)
 
-mod _ (x : Float) (b : ℕ) (fit : T (fits binary64 x)) (bits : b ≡ to_bits binary64 x) where
-  abbrev sign : Bool
-  sign = leb (2 ^ℕ 63) b
+-- An estimate that is ready for the test, with a relative error of e.
+pub record IsNormal (e : ℚ) (v : ℝ) (it : Double) : Type 0 where
+  pub good : Good it.0 × Good it.1
+  pub range : (1 // (2 ^ℕ 100) ≤ abs (val it.0)) × (abs (val it.0) ≤ nat (2 ^ℕ 1000))
+  pub low : val it.1 ≤± 1 // (2 ^ℕ 52) * abs (val it.0)
+  pub near : About v (val it.0 + val it.1) (e * abs (val it.0))
 
-  abbrev mark : ℕ
-  mark = b % 2 ^ℕ 63 *ℕ 2
+pub normalized : (e : ℚ) {v : ℝ} {q error : ℚ} (high low : Float)
+    → Good high
+    → Good low
+    → About v q error
+    → let size = abs (val high) in
+      ((1 // (2 ^ℕ 99) ≤ size) × (size ≤ nat (2 ^ℕ 999)) × (val low ≤± 1 // 1024 * size))
+        × (𝟘 ≤ e)
+        × (val high + val low - q ≤± 99 // 100 * e * size - error)
+      → IsNormal e v (D.fast_sum high low)
+normalized e high low H L near (sizes, some, close) =
+    let it = fast_sum_splits high low H L (lin sizes (reify atom) unfold follows in tt) in
+    let new = abs (val (D.fast_sum high low).0) in
+    let moves =
+      size_moves (val (D.fast_sum high low).0) (val high)
+        (1 // 1000 * abs (val high) + 1 // (2 ^ℕ 53) * new)
+        (lin (it.sum & it.low & sizes) (reify atom) unfold follows in tt) in
+    let large : 99 // 100 * abs (val high) ≤ new =
+      lin (moves & sizes) (reify atom) unfold follows in tt in
+    record {
+      good = it.good;
+      range = lin (moves & sizes) (reify atom) unfold follows in tt;
+      low = lin (it.low & large & sizes) (reify atom) unfold follows in tt;
+      near = moved near _ _ (lin (it.sum & close & large ✕ some) (reify atom) unfold follows in tt);
+    }
 
-  decoded : of_bits binary64 b ≡ x
-  decoded = ap (of_bits binary64) bits ∙ of_bits-to_bits binary64 x fit
+abbrev pub IsTight : ℝ → Double → Type 0
+IsTight v it = Estimates (1 // (2 ^ℕ 66)) v it × (𝟘 < abs (val it.0))
 
-  pub has_value : mark <ℕ 0xffe0000000000000 → HasVal x (signed sign (place mark))
-  has_value h =
-      subst (λ y. HasVal y (signed sign (place mark))) decoded
-        (finite_bits (b % 2 ^ℕ 63) (omega only h) sign b refl refl)
+pub is_tight : {e : ℚ} {v : ℝ} {it : Double} → IsNormal e v it → e ≤ 1 // (2 ^ℕ 66) → IsTight v it
+is_tight {it = it} h most =
+    (record {
+      good = h.good;
+      sizes = lin (h.range & h.low) (reify atom) unfold follows in tt;
+      near = moved h.near _ _ (lin (most & most ✕ h.range.0) (reify atom) unfold follows in tt);
+    },
+      lin h.range (reify atom) unfold follows in tt)
 
-  has_size : b <ℕ 0x7ff0000000000000 → HasVal x (place (b *ℕ 2))
-  has_size h =
-      subst (λ y. HasVal y (place (b *ℕ 2))) decoded
-        (finite_bits b h false b grind_qf (omega only h))
+pub clear_tightly :
+    (v : ℝ) (it : Double) → IsTight v it → Model.is_clear it tight ≡ true → Rounds binary64 v it.0
+clear_tightly v it h =
+    clear tight_allows v it h.0
+      λ e. h.1 (to_abs (val it.0) 𝟘 (lin e (reify atom) unfold follows in tt))
 
-  pub is_not_finite : 0xffe0000000000000 ≤ℕ mark → ¬ IsFinite x
-  is_not_finite h finite =
-      either (ℕ_discrete mark 0xffe0000000000000)
-        (λ e. subst IsFinite (sym decoded ∙ (not_finite b (omega only h)).0 (omega only e)) finite)
-        λ e.
-          nan_is_not_finite x
-            (sym (ap is_nan decoded) ∙ (not_finite b (omega only h)).1 (omega only (h, e))) finite
+-- ---- Quotients
 
-  pub exp_by_nan : 0xffe0000000000000 <ℕ mark → Nearest64 (It.exp x) x
-  exp_by_nan h =
-      exp_of_nan x (sym (ap is_nan decoded) ∙ (not_finite b (omega only h)).1 (omega only h))
+pub inverse_of : (d : ℚ) → 𝟘 < d → (d * inv d ≡ 𝟙) × (𝟘 ≤ inv d)
+inverse_of d positive =
+    let undone = mul-inv d λ e. lin (e & positive) (reify atom) unfold follows in tt in
+    (undone,
+      lin (multiple (inv d) undone & square (inv d) ✕ positive) (reify atom) unfold follows in tt)
 
-  pub exp_by_tiny :
-      mark <ℕ 0x7920000000000000 → Nearest64 (It.exp x) (of_bits binary64 0x3ff0000000000000)
-  exp_by_tiny h =
-      exp_of_finite x _ _ (has_value (omega only h)) (exp_of_tiny sign mark (omega only h))
+pub over : (n d b : ℚ) → 𝟘 < d → n ≤± b * d → n * inv d ≤± b
+over n d b positive h =
+    let it = inverse_of d positive in
+    lin (h ✕ it.1 & multiple b it.0) (reify atom) unfold follows in tt
 
-  pub exp_by_huge : (r : Float)
-      → 0x810e980000000000 ≤ℕ mark
-      → mark ≤ℕ 0xffe0000000000000
-      → r ≡ of_bits binary64 (cond sign 0 0x7ff0000000000000)
-      → Nearest64 (It.exp x) r
-  exp_by_huge r large number is = subst (Nearest64 (It.exp x)) (sym is) (
-      either (ℕ_discrete mark 0xffe0000000000000)
-        (λ e.
-          subst (λ y. Nearest64 (It.exp y) (of_bits binary64 (cond sign 0 0x7ff0000000000000)))
-            (sym ((not_finite b (omega only e)).0 (omega only e)) ∙ decoded) (exp_of_infinity sign))
-        λ e. exp_of_finite x _ _ (has_value (omega only (e, number))) (exp_of_huge sign mark large))
+pub div_near : (x y : Float) (b : ℚ)
+    → Good x
+    → Good y
+    → (𝟘 < val y) × (val x ≤± b * val y) × (b ≤ nat (2 ^ℕ 1000))
+    → Good (F.div binary64 x y)
+      × (val (F.div binary64 x y) - val x * inv (val y) ≤± 1 // (2 ^ℕ 53) * b + 1 // (2 ^ℕ 1075))
+div_near x y b X Y (positive, size, most) =
+    let within = over _ _ b positive size in
+    let (finite, value) =
+      div_val binary64 x y X.0 Y.0 (λ e. lin (e & positive) (reify atom) unfold follows in tt)
+        (in_range _ (to_abs _ _ (lin (within & most) (reify atom) unfold follows in tt))) in
+    ((finite, div-fits binary64 x y),
+      lin (value & rounded _ _ within) (reify atom) unfold follows in tt)
 
-  pub exp_by_search : (r : Float) (found : ℕ)
-      → mark <ℕ 0x810e980000000000
-      → IsBetween (answer of_exp false sign mark) found
-      → r ≡ of_bits binary64 found
-      → Nearest64 (It.exp x) r
-  unfolding answer
-  exp_by_search r found h between is = subst (Nearest64 (It.exp x)) (sym is) (
-      exp_of_finite x _ _ (has_value (omega only h))
-        (rounds_between _ found (exp-above_zero _) between).0)
-
-  pub ln_by_guess : (r : Float)
-      → ¬ ((0 <ℕ b) × (b <ℕ 0x7ff0000000000000))
-      → Near64 (It.ln x) r
-      → Nearest64 (It.ln x) r
-  ln_by_guess r outside = ln_of_other x r λ finite.
-      either (dec_le 0xffe0000000000000 mark) (λ h. absurd (is_not_finite h finite))
-        λ h.
-          lin ((has_value (omega only h)).1 & not_above sign refl h) (reify atom)
-            unfold follows in tt
-    where
-      not_above : (s : Bool) → sign ≡ s → ¬ (0xffe0000000000000 ≤ℕ mark) → signed s (place mark) ≤ 𝟘
-      not_above true _ _ =
-          lin (place-zero & place_mono 0 mark omega) (reify atom) unfold follows in tt
-      not_above false e h =
-          let below : b <ℕ 2 ^ℕ 63 = grind only e in
-          let none : ¬ (0 <ℕ b) = λ k. outside (k, omega only (h, below)) in
-          lin (place-zero & place_mono mark 0 (omega only none)) (reify atom) unfold follows in tt
-
-  pub ln_by_one : b ≡ 0x3ff0000000000000 → Nearest64 (It.ln x) (of_bits binary64 0)
-  ln_by_one e =
-      let it = has_size (omega only e) in
-      ln_of_positive x _ 𝟙
-        (it.0, it.1 ∙ ap place {x = b *ℕ 2} {y = 0x7fe0000000000000} (omega only e) ∙ place-one.1)
-        (lin tt (reify atom) unfold follows in tt) ln_of_one
-
-  pub ln_by_search : (s : Bool) (found : ℕ)
-      → (0 <ℕ b) × (b <ℕ 0x7ff0000000000000)
-      → IsAsked of_exp true s (b *ℕ 2)
-      → IsBetween (answer of_exp true s (b *ℕ 2)) found
-      → Nearest64 (It.ln x) (with_size s found)
-  unfolding answer
-  ln_by_search s found range asked between =
-      ln_of_positive x _ _ (has_size range.1)
-        (lin (place-range (b *ℕ 2) (omega only range.0, omega only range.1)) (reify atom)
-          unfold follows in tt)
-        (rounds_with_sign s _ found (answer-range of_exp true s _ asked) between)
-
-  pub ln_by_estimate : (r : Float) (sum : Double)
-      → (2 ^ℕ 52 ≤ℕ b) × (b <ℕ 0x7ff0000000000000)
-      → sum ≡ Log.evaluate_wide (Log.reduce b Log.usual)
-      → Model.is_clear sum tight ≡ true
-      → F.canonicalize r ≡ sum.0
-      → Nearest64 (It.ln x) r
-  ln_by_estimate r sum range is test result =
-      let (finite, value) = has_size range.1 in
-      let size : (1 // (2 ^ℕ 1022) ≤ val x) × (val x ≤ nat (2 ^ℕ 1024)) =
+-- The quotient is at most w in size, and each low part at most a part in 1 / e.
+pub quotient_near : (top bottom : Double) (w e : ℚ)
+    → Good top.0 × Good top.1
+    → Good bottom.0 × Good bottom.1
+    → let d = val bottom.0 in
+      (((1 // (2 ^ℕ 100) ≤ d) × (d ≤ nat (2 ^ℕ 100)))
+          × ((1 // (2 ^ℕ 200) ≤ w) × (w ≤ nat (2 ^ℕ 100))))
+        × ((1 // (2 ^ℕ 51) ≤ e) × (e ≤ 1 // (2 ^ℕ 40)))
+        × (val bottom.1 ≤± e * d)
+        × ((val top.0 ≤± w * d) × (val top.1 ≤± e * w * d))
+      → let it = Model.quotient top bottom in
+        (Good it.0 × Good it.1)
+        × (val it.1 ≤± 5 // 2 * e * w)
+        × (val it.0 + val it.1 - (val top.0 + val top.1) * inv (d + val bottom.1)
+            ≤± nat 8 * e * e * w)
+unfolding Model.quotient
+quotient_near top bottom w e T B ((divisor, range), part, little, sizes) =
+    let d = val bottom.0 in
+    let positive : 𝟘 < d = lin divisor (reify atom) unfold follows in tt in
+    let undone = (inverse_of d positive).0 in
+    let size : 𝟘 ≤ w * d =
+      lin (divisor & range & divisor.0 ✕ range.0) (reify atom) unfold follows in tt in
+    let ranges =
+      divisor
+      & range
+      & part
+      & divisor.0 ✕ range.0
+      & divisor.1 ✕ range.0
+      & part ✕ size
+      & part.0 ✕ part.0 ✕ size
+      & part ✕ range.0 in
+    let high = F.div binary64 top.0 bottom.0 in
+    let (H, h) =
+      div_near top.0 bottom.0 w T.0 B.0 (lin (ranges & sizes) (reify atom) unfold follows in tt) in
+    let (N, n) = negated high H in
+    let size : val (Ops.neg high) ≤± 101 // 100 * w =
+      lin (n & h & range & over _ d w positive sizes.0) (reify atom) unfold follows in tt in
+    let left : val (Ops.neg high) * d + val top.0 ≤± 9 // 32 * e * w * d =
+      lin (multiple d n & h ✕ positive & multiple (val top.0) undone & ranges) (reify atom)
+        unfold follows in tt in
+    let right : val (Ops.neg high) * val bottom.1 + val top.1 ≤± 65 // 32 * e * w * d =
+      lin (times size little & sizes) (reify atom) unfold follows in tt in
+    let first = Ops.mul_add (Ops.neg high) bottom.0 top.0 in
+    let second = Ops.mul_add (Ops.neg high) bottom.1 top.1 in
+    let (A, a) =
+      mul_add_good _ _ _ N B.0 T.0
+        (to_abs _ _ (lin (left & ranges) (reify atom) unfold follows in tt)) in
+    let (C, c) =
+      mul_add_good _ _ _ N B.1 T.1
+        (to_abs _ _ (lin (right & ranges) (reify atom) unfold follows in tt)) in
+    let facts = ranges & a & c & rounded _ _ left & rounded _ _ right in
+    let both : val first + val second ≤± 75 // 32 * e * w * d =
+      lin (facts & left & right) (reify atom) unfold follows in tt in
+    let rest = F.add binary64 first second in
+    let (R, r) =
+      add_good first second A C
+        (to_abs _ _ (lin (both & ranges) (reify atom) unfold follows in tt)) in
+    let small : val rest ≤± 76 // 32 * e * w * d =
+      lin (ranges & r & both & rounded _ _ both) (reify atom) unfold follows in tt in
+    let low = F.div binary64 rest bottom.0 in
+    let (L, l) =
+      div_near rest bottom.0 (76 // 32 * e * w) R B.0
+        (positive, small, lin ranges (reify atom) unfold follows in tt) in
+    let least : val low ≤± 5 // 2 * e * w =
+      lin (l & ranges & over _ d _ positive small) (reify atom) unfold follows in tt in
+    let all = d + val bottom.1 in
+    let most : 99 // 100 * d ≤ all =
+      lin (little & positive & part.1 ✕ positive) (reify atom) unfold follows in tt in
+    let weight : 𝟘 ≤ e * e * w =
+      lin (square e & square e ✕ range.0) (reify atom) unfold follows in tt in
+    let some : 𝟘 < all = lin (divisor & most) (reify atom) unfold follows in tt in
+    let error =
+      over ((val high + val low) * all - (val top.0 + val top.1)) all (nat 8 * e * e * w) some (
         lin
-          (value
-            & at (2 ^ℕ 53) (2 ^ℕ 53) 0 refl refl
-            & place_mono (2 ^ℕ 53) (b *ℕ 2) (omega only range.0)
-            & place-range (b *ℕ 2) (omega only range.0, omega only range.1))
-          (reify atom) unfold follows in tt in
-      let positive : 𝟘 < val x = lin size (reify atom) unfold follows in tt in
-      let same =
-        Wide.ln_of_normal x (finite, fit) size.0
-        ∙ sym (is ∙ ap (λ it. Log.evaluate_wide (Log.reduce it Log.usual)) bits) in
-      let it = subst (Wide.Is (ln (val x))) same (Wide.ln_exactly x (finite, fit) positive) in
-      let facts = of_≡ (exp-ln _ positive) & rat_mono _ _ size.0 & rat_mono _ _ size.1 in
-      ln_of_positive x r _ (finite, refl) positive
-        (chosen _ r _ result it.0.0 (
-          clear_ln _ sum it
-            (log_range (ln (val x)) (S.lin facts (reify atom) unfold follows in tt)
-              (S.lin facts (reify atom) unfold follows in tt))
-            test))
+          (facts
+            & r
+            & rounded _ _ both
+            & multiple all n
+            & l ✕ positive
+            & multiple (val rest) undone
+            & times least little
+            & most ✕ weight)
+          (reify atom) unfold follows in tt) in
+    ((H, L), least,
+      lin (error & multiple (val high + val low) (inverse_of all some).0) (reify atom)
+        unfold follows in tt)

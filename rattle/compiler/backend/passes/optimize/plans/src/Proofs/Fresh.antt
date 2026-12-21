@@ -1,313 +1,190 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a load from fresh storage gives, by type.
+-- What is true of a part stays true while the plan grows around it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌/◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from RattleDenotation.Context use Context, concrete, type_layout
-from RattleDenotation.Expressions use holds_of, scalar_value
-from RattleLanguage.Bytes use read_number, to_list
-from RattleLanguage.Floats use float_size
-from RattleLanguage.Layout use if_small, is_vector, layout_of, layout_within, shape_of
-from RattleLanguage.Layout.Scalars use Layout, is_byte, maybe_uninit_layout
-from RattleLanguage.Layout.Shapes use
-    Shape, aggregate_layout, array_shape, decode_fields, read_variant, variant_of_tag
-from RattleLanguage.Options use all, bind, is_some, only_if, repeat
-from RattleLanguage.Proofs.Bytes use same_type_iff
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use
-    IntTy, Local, Ty, TypeDefinition, assign, constant, isize, maybe_uninit, non_null, operand,
-    raw_pointer, simd, skip, u8, usize, ◌⨾◌
-from RattleLanguage.Target use
-    Endianness, big_endian, little_endian, signed_word, unsigned_word, word_bytes
-from RattleLanguage.Types use Concrete, Declarations, maybe_uninit_of, scalar, simd_of
-from RattleLanguage.Value use
-    Byte, Value, Values, aggregate, any_bytes, bits_type, next_value, no_values, uninit, unit, width
-from RattleMirOptimizer.Promote.Parts use NewLocals, blank_value, field_type, field_types
-from RattleMirOptimizer.Proofs.Promote.Fields use FieldValues, IsLaid, tag_at, taken_apart
-from RattlePlans.Code use WholeStarts, has_digits
-from RattlePlans.Plan use HasTag, IsDefinedAs, NeedsBytes
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind, is_some
+from RattleLanguage.Syntax use Local, Ty, TypeDefinition
+from RattleLanguage.Types use Concrete
+from RattleMirOptimizer.Promote.Parts use field_type, field_types
+from RattleMirOptimizer.Proofs.Promote.Fields use field_facts
+from RattlePlans.Code use CanStart
+from RattlePlans.Plan use
+    Covers, Extends, FieldIsRight, Head, IsArray, IsDefinedAs, IsEnum, IsFresh, NeedsBytes, PartId,
+    PartIsRight, Plan, Refines, RootIsRight, VariantIsRight, fresh_field, fresh_root
 from RattlePlans.Proofs.Trees use as_defined
-from native.Bool use eqb, ltb
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from native.List use get_elem?-eq-get_or, get_or, length
+from std.Bool use false≢true, true
+from std.List use []
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-unreadable : {A : Type 0} (order : Endianness) (size : ℕ) (k : ℕ → Option A)
-    → 0 < size
-    → bind (read_number order size λ _. uninit) k ≡ none
-unreadable _ zero _ wrong = absurd (omega only wrong)
-unreadable little_endian (suc _) _ _ = refl
-unreadable big_endian (suc _) _ _ = refl
+record SameHead (old new : Plan) (id : PartId) : Type 0 where
+  type : new.type id ≡ old.type id
+  cover : new.cover id ≡ old.cover id
+  has_variants : new.has_variants id ≡ old.has_variants id
+  is_array : new.is_array id ≡ old.is_array id
+  is_blank : new.is_blank id ≡ old.is_blank id
+  parent : new.parent id ≡ old.parent id
+  variant : new.variant id ≡ old.variant id
+  index : new.index id ≡ old.index id
+  stays : new.stays id ≡ old.stays id
 
-int_has_bytes : (ty : IntTy) → 0 < width ty / 8
-int_has_bytes u8 = omega
-int_has_bytes _ = omega
-
-mod _ (context : Context) where
-  abbrev declarations : Declarations
-  declarations = context.declarations
-
-  scalar_faults : (ty : Ty) → has_digits ty ≡ true → blank_value declarations (scalar ty) ≡ none
-  scalar_faults Ty.bool _ = unreadable declarations.target.endianness 1 _ omega
-  scalar_faults (Ty.int ty) _ =
-      unreadable declarations.target.endianness (width ty / 8) _ (int_has_bytes ty)
-  scalar_faults (Ty.float format) _ =
-      unreadable declarations.target.endianness (float_size format) _
-        (int_has_bytes (bits_type format))
-  scalar_faults (Ty.maybe_nan format) _ =
-      unreadable declarations.target.endianness (float_size format) _
-        (int_has_bytes (bits_type format))
-  scalar_faults raw_pointer _ =
-      unreadable declarations.target.endianness (word_bytes declarations.target) _ grind_qf
-  scalar_faults non_null _ =
-      unreadable declarations.target.endianness (word_bytes declarations.target) _ grind_qf
-  scalar_faults Ty.unit wrong = absurd (false≢true wrong)
-  scalar_faults _ _ = refl
-
-  as_scalar : (ty : Ty)
-      → has_digits ty ≡ true
-      → (own : Ty) × (has_digits own ≡ true) × (concrete context ty ≡ some (scalar own))
-  as_scalar usize _ = (Ty.int (unsigned_word declarations.target), refl, refl)
-  as_scalar isize _ = (Ty.int (signed_word declarations.target), refl, refl)
-  as_scalar (Ty.array _ _) wrong = absurd (false≢true wrong)
-  as_scalar (simd _ _) wrong = absurd (false≢true wrong)
-  as_scalar (Ty.named _) wrong = absurd (false≢true wrong)
-  as_scalar (maybe_uninit _) wrong = absurd (false≢true wrong)
-  as_scalar (Ty.generic _) wrong = absurd (false≢true wrong)
-  as_scalar ty holds = (ty, holds, refl)
-
-  lane_faults : (ty : Ty) (count : ℕ)
-      → is_vector (scalar ty) count ≡ true
-      → blank_value declarations (scalar ty) ≡ none
-  lane_faults Ty.unit _ wrong = absurd (false≢true wrong)
-  lane_faults Ty.bool _ _ = scalar_faults Ty.bool refl
-  lane_faults (Ty.int ty) _ _ = scalar_faults (Ty.int ty) refl
-  lane_faults (Ty.float format) _ _ = scalar_faults (Ty.float format) refl
-  lane_faults (Ty.maybe_nan format) _ _ = scalar_faults (Ty.maybe_nan format) refl
-  lane_faults raw_pointer _ _ = scalar_faults raw_pointer refl
-  lane_faults non_null _ _ = scalar_faults non_null refl
-  lane_faults _ _ _ = refl
-
-  abbrev Faults : Option Layout → Type 0
-  Faults found = (bind found λ (it : Layout). it.decode λ _. uninit) ≡ none
-
-  lane_faults_within : (depth : ℕ) (lane : Concrete) (count : ℕ)
-      → is_vector lane count ≡ true
-      → Faults (layout_within declarations depth lane)
-  lane_faults_within zero _ _ _ = refl
-  lane_faults_within (suc _) (scalar ty) count is = lane_faults ty count is
-  lane_faults_within (suc _) _ _ wrong = absurd (false≢true wrong)
-
-  has_lanes : (lane : Concrete) → is_vector lane 0 ≡ true → ⊥
-  has_lanes (scalar Ty.unit) wrong = false≢true wrong
-  has_lanes (scalar _) wrong = false≢true wrong
-  has_lanes _ wrong = false≢true wrong
-
-  abbrev vector_shape : Layout → (count : ℕ) → Shape
-  vector_shape layout count = record (array_shape layout count) { align = count * layout.size }
-
-  first_lane_faults : (ty : Concrete) (layout : Layout) (others : ℕ) (is_small : Bool)
-      → layout.decode (λ _. uninit) ≡ none
-      → Faults (
-          bind
-            (only_if is_small (vector_shape layout (suc others)))
-            λ shape. some (aggregate_layout declarations.target ty shape))
-  first_lane_faults _ _ _ false _ = refl
-  first_lane_faults ty layout others true faults =
-      go (read_number declarations.target.endianness 0 λ _. uninit)
-    where
-      go : (tag : Option ℕ)
-          → (bind (bind tag (variant_of_tag (vector_shape layout (suc others)))) λ variant.
-              bind (get_elem? (vector_shape layout (suc others)).variants variant) λ fields.
-                bind
-                  (decode_fields fields λ _. uninit)
-                  λ values. some (aggregate ty variant values))
-            ≡ none
-      go none = refl
-      go (some _) = rw faults refl
-
-  vector_faults : (ty : Concrete) (count : ℕ) (found : Option Layout)
-      → (count ≡ 0 → found ≡ none)
-      → Faults found
-      → Faults (
-          bind
-            (bind (bind found λ layout. some (vector_shape layout count)) (if_small declarations))
-            λ shape. some (aggregate_layout declarations.target ty shape))
-  vector_faults _ _ none _ _ = refl
-  vector_faults _ zero (some layout) empty _ = absurd (none-ne-some layout (sym (empty refl)))
-  vector_faults ty (suc others) (some layout) _ faults = first_lane_faults ty layout others _ faults
-
-  checked_lane : (lane : Concrete) (count : ℕ) (is : Bool)
-      → is_vector lane count ≡ is
-      → let found =
-          bind (only_if is lane) (layout_within declarations declarations.limits.max_type_depth) in
-        (count ≡ 0 → found ≡ none) × Faults found
-  checked_lane _ _ false _ = (λ _. refl, refl)
-  checked_lane lane count true is =
-      (λ empty. absurd (has_lanes lane (ap (is_vector lane) (sym empty) ∙ is)),
-        lane_faults_within declarations.limits.max_type_depth lane count is)
-
-  pub vector_needs_bytes : (ty : Ty) (lane : Concrete) (count : ℕ)
-      → concrete context ty ≡ some (simd_of lane count)
-      → NeedsBytes context ty
-  vector_needs_bytes ty lane count e = record {
-    faults = λ own value is found.
-        let (empty, faults) = checked_lane lane count (is_vector lane count) refl in
-        none-ne-some value (
-          sym (vector_faults (simd_of lane count) count _ empty faults)
-          ∙ ap (blank_value declarations) (some-injective (simd_of lane count) own (sym e ∙ is))
-          ∙ found);
-  }
-
-  mod _ (ty : Ty) (definition : TypeDefinition)
-      (is_defined : IsDefinedAs context ty definition) where
-    record Blank (own : Concrete) : Type 0 where
-      variant : ℕ
-      reads : tag_at declarations own 0 (λ _. uninit) ≡ some variant
-      exists : variant < length definition.variants
-      each : (index : ℕ)
-          → index < length (get_or definition.variants variant [])
-          → (inner : Concrete) × (value : Value) × (field_type declarations own variant index
-              ≡ some inner)
-            × (blank_value declarations inner ≡ some value)
-
-    one_value : (at : Concrete → Option Value) (types : List Concrete) (values : Values) (i : ℕ)
-        → FieldValues (λ _. at) types values
-        → i < length types
-        → (inner : Concrete) × (value : Value) × (get_elem? types i ≡ some inner)
-          × (at inner ≡ some value)
-    one_value _ [] _ _ _ small = absurd (omega only small)
-    one_value _ (_ ∷ _) no_values _ found _ = absurd found
-    one_value _ (inner ∷ _) (next_value value _) zero found _ = (inner, value, refl, found.0)
-    one_value at (_ ∷ types) (next_value _ values) (suc i) found small =
-        one_value at types values i found.1 (omega only small)
-
-    needing :
-        ((own : Concrete) → concrete context ty ≡ some own → Blank own → ⊥) → NeedsBytes context ty
-    needing never = record {
-      faults = λ own value is found.
-          let laid =
-            ap is_some
-              (bind_found (layout_of declarations own) (λ layout. layout.decode λ _. uninit)
-                found).1 in
-          let (count, fields, _, named) = as_defined context ty own definition is_defined is laid in
-          let (variant, values, _, reads, exists, each, _) =
-            taken_apart declarations named 0 (λ _. uninit) value found in
-          never own is (record {
-            variant = variant;
-            reads = reads;
-            exists = omega only (exists, count);
-            each = λ index small.
-                one_value (blank_value declarations) (field_types declarations own variant) values
-                  index each (omega only (small, fields variant));
-          });
+same_head : (old new : Plan) → Extends old new → (id : PartId) → id < old.size → SameHead old new id
+same_head _ _ extends id exists =
+    let same = extends.1 id exists in
+    record {
+      type = ap (λ (it : Head). it.type) same;
+      cover = ap (λ (it : Head). it.cover) same;
+      has_variants = ap (λ (it : Head). it.has_variants) same;
+      is_array = ap (λ (it : Head). it.is_array) same;
+      is_blank = ap (λ (it : Head). it.is_blank) same;
+      parent = ap (λ (it : Head). it.parent) same;
+      variant = ap (λ (it : Head). it.variant) same;
+      index = ap (λ (it : Head). it.index) same;
+      stays = ap (λ (it : Head). it.stays) same;
     }
 
-    pub empty_needs_bytes : length definition.variants ≡ 0 → NeedsBytes context ty
-    empty_needs_bytes empty = needing λ _ _ blank. omega only (empty, blank.exists)
+pub extends_then : (a b c : Plan) → Extends a b → Extends b c → Extends a c
+extends_then _ _ _ first second = (omega only (first.0, second.0),
+    λ id exists. second.1 id (omega only (exists, first.0)) ∙ first.1 id exists)
 
-    pub tag_needs_bytes :
-        ((own : Concrete) → concrete context ty ≡ some own → HasTag context.declarations own)
-        → NeedsBytes context ty
-    tag_needs_bytes has_tag =
-        needing
-          λ own is blank. go (shape_of declarations own) blank.variant (has_tag own is) blank.reads
-      where
-        go : (found : Option Shape) (variant : ℕ)
-            → holds_of found (λ shape. ltb 0 shape.tag.size) ≡ true
-            → (bind found λ shape. read_variant shape declarations.target λ _. uninit)
-              ≡ some variant
-            → ⊥
-        go none _ wrong _ = false≢true wrong
-        go (some shape) variant holds reads = none-ne-some variant (
-            sym (
-              unreadable declarations.target.endianness shape.tag.size (variant_of_tag shape)
-                (grind_qf only holds))
-            ∙ reads)
+pub refines_then :
+    {a b c : Plan} {first : PartId} → Refines a b first → Refines b c first → Refines a c first
+refines_then {a} {b} {c} earlier later = record {
+  locals = later.locals ∙ earlier.locals;
+  roots = λ pointer id found. earlier.roots pointer id (later.roots pointer id found);
+  parts = extends_then a b c earlier.parts later.parts;
+  variants = λ id before exists.
+      later.variants id before (omega only (exists, earlier.parts.0))
+      ∙ earlier.variants id before exists;
+}
 
-    pub field_needs_bytes : (index : ℕ) (inner : Ty)
-        → length definition.variants ≡ 1
-        → index < length (get_or definition.variants 0 [])
-        → ((outer own : Concrete)
-            → concrete context ty ≡ some outer
-            → field_type context.declarations outer 0 index ≡ some own
-            → concrete context inner ≡ some own)
-        → NeedsBytes context inner
-        → NeedsBytes context ty
-    field_needs_bytes index _ one small is_field needs = needing λ own is blank.
-        let first : blank.variant ≡ 0 = omega only (one, blank.exists) in
-        let (inner, value, has, found) = blank.each index (rw first small) in
-        needs.faults inner value
-          (is_field own inner is (ap (λ v. field_type declarations own v index) (sym first) ∙ has))
-          found
+pub was_fresh : {old new : Plan} {first id : PartId}
+    → Refines old new first
+    → IsFresh new id
+    → id ≤ first
+    → id < old.size
+    → IsFresh old id
+was_fresh {old} {new} refines (fresh_root id top found) _ exists =
+    let same = same_head old new refines.parts id exists in
+    fresh_root id (omega only (top, same.parent))
+      (refines.roots (old.index id) id (ap new.root (sym same.index) ∙ found))
+was_fresh {old} {new} {first} refines (fresh_field id less one above) before exists =
+    let same = same_head old new refines.parts id exists in
+    let early : new.parent id < first = omega only (less, before) in
+    let there : new.parent id < old.size = omega only (less, exists) in
+    fresh_field id (omega only (less, same.parent))
+      (ap old.variants (sym same.parent) ∙ sym (refines.variants _ early there) ∙ one)
+      (subst (IsFresh old) same.parent (was_fresh refines above (omega only early) there))
 
-mod _ (frame : NewLocals) (local : Local) where
-  pub starts_empty : (ty : Ty) → NeedsBytes frame.context ty → WholeStarts frame ty local skip
-  starts_empty _ needs = record {
-    out = λ own is _. inl (go _ λ value. needs.faults own value is, refl);
-  }
-    where
-      go : (found : Option Value) → ((value : Value) → found ≡ some value → ⊥) → found ≡ none
-      go none _ = refl
-      go (some value) never = absurd (never value refl)
+pub can_still_start : {old new : Plan} {first : PartId} (context : Context) (id : PartId)
+    → Refines old new first
+    → id < first
+    → id < old.size
+    → CanStart old context id
+    → CanStart new context id
+can_still_start {old} {new} context id refines before exists starts = λ whole fresh filled moves.
+    let same = same_head old new refines.parts id exists in
+    subst (NeedsBytes context) (sym same.type) (
+      starts (sym (refines.variants id before exists) ∙ whole)
+        (was_fresh refines fresh (omega only before) exists) (sym same.is_blank ∙ filled)
+        (sym same.stays ∙ moves))
 
-  pub unit_starts :
-      WholeStarts frame Ty.unit local (assign local (operand (constant Ty.unit 0)) ⨾ skip)
-  unit_starts = record {
-    out = λ own is _. inr (Ty.unit, unit, is,
-        ap (blank_value frame.context.declarations) (sym (some-injective _ own is)), refl, refl);
-  }
+pub root_stays : (old new : Plan) (pointer : Local)
+    → Extends old new
+    → ((id : PartId) → new.root pointer ≡ some id → old.root pointer ≡ some id)
+    → RootIsRight old pointer
+    → RootIsRight new pointer
+root_stays old new _ extends was right = λ id found.
+    let (exists, parent, index) = right id (was id found) in
+    let same = same_head old new extends id exists in
+    (omega only (exists, extends.0), same.parent ∙ parent, same.index ∙ index)
 
-  blank_bytes : (size : ℕ)
-      → (to_list size (λ _. uninit) ≡ repeat size uninit)
-        × (length (repeat {A = Byte} size uninit) ≡ size)
-        × (all is_byte (repeat size uninit) ≡ true)
-  blank_bytes zero = (refl, refl, refl)
-  blank_bytes (suc size) =
-      let it = blank_bytes size in (ap (λ rest. uninit ∷ rest) it.0, ap suc it.1, it.2)
+mod _ (old new : Plan) (extends : Extends old new) (context : Context) (id : PartId)
+    (exists : id < old.size) where
+  pub field_stays : (variant index : ℕ)
+      → new.first_field id variant ≡ old.first_field id variant
+      → FieldIsRight old context id variant index
+      → FieldIsRight new context id variant index
+  field_stays variant index first (later, inside, parent, its_variant, its_index, typed) =
+      let own = same_head old new extends (old.first_field id variant + index) inside in
+      let outer = same_head old new extends id exists in
+      rw first (later, omega only (inside, extends.0), own.parent ∙ parent,
+        own.variant ∙ its_variant, own.index ∙ its_index,
+        λ whole inner is found.
+          ap (concrete context) own.type
+          ∙ typed whole inner (ap (concrete context) (sym outer.type) ∙ is) found)
 
-  pub uninit_starts : (ty : Ty) (inner : Concrete)
-      → concrete frame.context ty ≡ some (maybe_uninit_of inner)
-      → WholeStarts frame ty local (assign local (operand (constant ty 0)) ⨾ skip)
-  uninit_starts ty inner e = record {
-    out = λ own is laid.
-        let same = some-injective own (maybe_uninit_of inner) (sym is ∙ e) in
-        let (layout, found) =
-          uninit_layout (ap (λ it. is_some (layout_of declarations it)) (sym same) ∙ laid) in
-        let value = any_bytes inner (repeat layout.size uninit) in
-        inr (ty, value, is,
-          ap (blank_value declarations) same
-            ∙ ap (λ o. bind o λ (it : Layout). it.decode λ _. uninit) found
-            ∙ ap {B = Option Value} (λ it. some (any_bytes inner it)) (blank_bytes layout.size).0,
-          reads layout found, refl);
-  }
-    where
-      declarations : Declarations
-      declarations = frame.context.declarations
+  pub variant_stays : (variant : ℕ)
+      → new.first_field id variant ≡ old.first_field id variant
+      → new.fields id variant ≡ old.fields id variant
+      → VariantIsRight old context id variant
+      → VariantIsRight new context id variant
+  variant_stays variant first count (definition, is_defined, counted, each) = (definition,
+      subst (λ ty. IsDefinedAs context ty definition)
+        (sym (same_head old new extends id exists).type) is_defined,
+      count ∙ counted,
+      λ index few. field_stays variant index first (each index (omega only (few, count))))
 
-      uninit_layout :
-          IsLaid declarations (maybe_uninit_of inner)
-          → (layout : Layout) × (layout_of declarations (maybe_uninit_of inner)
-              ≡ some (maybe_uninit_layout inner layout))
-      uninit_layout = go (layout_within declarations declarations.limits.max_type_depth inner)
-        where
-          go : (found : Option Layout)
-              → is_some (bind found λ it. some (maybe_uninit_layout inner it)) ≡ true
-              → (layout : Layout) × ((bind found λ it. some (maybe_uninit_layout inner it))
-                  ≡ some (maybe_uninit_layout inner layout))
-          go none wrong = absurd (false≢true wrong)
-          go (some layout) _ = (layout, refl)
+  abbrev pub IsSplitAlike : Type 0
+  IsSplitAlike =
+      (new.variants id ≡ old.variants id)
+      × ((variant : ℕ)
+          → variant < old.variants id
+          → (new.first_field id variant ≡ old.first_field id variant)
+            × (new.fields id variant ≡ old.fields id variant))
 
-      reads : (layout : Layout)
-          → layout_of declarations (maybe_uninit_of inner) ≡ some (maybe_uninit_layout inner layout)
-          → scalar_value frame.context ty 0 ≡ some (any_bytes inner (repeat layout.size uninit))
-      reads layout found =
-          let has : type_layout frame.context ty ≡ some (maybe_uninit_layout inner layout) =
-            ap (λ o. bind o (layout_of declarations)) e ∙ found in
-          let long : eqb (length (repeat {A = Byte} layout.size uninit)) layout.size ≡ true =
-            grind_qf only (blank_bytes layout.size).1 in
-          rw (has, e) (simp ((same_type_iff inner inner).1 refl, long, (blank_bytes layout.size).2))
+  pub part_stays : IsSplitAlike → PartIsRight old context id → PartIsRight new context id
+  part_stays (count, alike) (laid, split, tagged, covered, listed) =
+      let same = same_head old new extends id exists in
+      let as_enum = subst (IsEnum context) (sym same.type) in
+      (ap (λ ty. is_some (type_layout context ty)) same.type ∙ laid,
+        λ some_variants.
+          let it = split (omega only (some_variants, count)) in
+          record {
+            definition = it.definition;
+            is_defined =
+                subst (λ ty. IsDefinedAs context ty it.definition) (sym same.type) it.is_defined;
+            is_plain = it.is_plain;
+            count = count ∙ it.count;
+            has_tag = λ several. as_enum (it.has_tag (omega only (several, count)));
+            each = λ variant few.
+                let small : variant < old.variants id = omega only (few, count) in
+                variant_stays variant (alike variant small).0 (alike variant small).1
+                  (it.each variant small);
+          },
+        λ flagged. as_enum (tagged (sym same.has_variants ∙ flagged)),
+        λ ty found. subst (Covers context ty) (sym same.type) (covered ty (sym same.cover ∙ found)),
+        λ flagged.
+          subst (λ ty. (count : ℕ) × IsArray context ty count) (sym same.type)
+            (listed (sym same.is_array ∙ flagged)))
+
+-- A field of a type that has a layout has one too.
+pub field_is_laid :
+    (context : Context) (ty field : Ty) (definition : TypeDefinition) (variant index : ℕ)
+    → is_some (type_layout context ty) ≡ true
+    → IsDefinedAs context ty definition
+    → index < length (get_or definition.variants variant [])
+    → ((whole inner : Concrete)
+        → concrete context ty ≡ some whole
+        → field_type context.declarations whole variant index ≡ some inner
+        → concrete context field ≡ some inner)
+    → is_some (type_layout context field) ≡ true
+field_is_laid context ty field definition variant index laid is_defined few typed =
+    go (concrete context ty) refl laid
+  where
+    go : (found : Option Concrete)
+        → concrete context ty ≡ found
+        → is_some (bind found (layout_of context.declarations)) ≡ true
+        → is_some (type_layout context field) ≡ true
+    go none _ wrong = absurd (false≢true wrong)
+    go (some whole) is own =
+        let (_, counts, _, named) = as_defined context ty whole definition is_defined is own in
+        let types = field_types context.declarations whole variant in
+        let has = get_elem?-eq-get_or types whole (omega only (few, counts variant)) in
+        ap (λ it. is_some (bind it (layout_of context.declarations))) (typed whole _ is has)
+        ∙ (field_facts context.declarations named variant index _ has).0

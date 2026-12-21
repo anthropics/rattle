@@ -1,52 +1,69 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor may take a dimension its boundary says nothing about (Cavallo–Harper, CHTT Part
--- IV Def. 3.1: the faces constrain a subset of x̄; an EMPTY boundary with dimensions is a point
--- constructor taking dimension arguments). The method is an element of the extension type over
--- ALL the constructor's dimensions, constrained or not (docs/kernel/extension-types.md §7, one
--- rule): for `ln`, with no face at all, `Ext (i. P (ln i)) []` — the type of lines; the Π line
--- (i : 𝕀) → P (ln i) is a pretype with the same elements up to ⟨i⟩/application; for `strip` (i constrained,
--- j free) and `band` (i free, j constrained) binary extension types with two faces each. `ind` states those
--- types by hand; ι at variables by refl for each.
+-- Cavallo–Harper's "globular" torus (CHTT Part IV §7.2, second presentation): the square's x-faces
+-- are the point and its y-faces are COMPOSITES of boundary terms —
+--   surf : x y. [x=0 ↦ b | x=1 ↦ b | y=0 ↦ fhcom 0 1 (loopa x; x=0 ↦ z.b, x=1 ↦ z.loopb z)
+--                                  | y=1 ↦ fhcom 0 1 (loopb x; x=0 ↦ z.b, x=1 ↦ z.loopa z)]
+-- An `hcom` at the sort instance whose cap and tubes are boundary terms is a boundary term (CH Fig. 2,
+-- fhcom; docs/kernel/hits.md "This stage"); the corners agree because under x = ε the composite
+-- reduces to its true tube's end (`b`, resp. `loopb 1 ≡ b`). Its DEPENDENT reading is com in the
+-- motive along the filler (CH Def. 6.24): the method for `surf` is the extension type over the
+-- square whose y-faces are `com 0 1 (z. P (F x z)) [x=0 ↦ z. mb | x=1 ↦ z. mlb @ z] (mla @ x)` with F the
+-- filler — written out by hand below (as hcom-after-coe, which is how the kernel spells com), so
+-- `ind` checks only if the kernel derived exactly that. ι on `surf x y` at variables by refl.
 
-data F : Type 0 where
-  a     : F
-  b     : F
-  ln    : (i : 𝕀) → F
-  strip : (i j : 𝕀) → F [i = 0 ↦ a | i = 1 ↦ b]
-  band  : (i j : 𝕀) → F [j = 0 ↦ ln i | j = 1 ↦ ln i]
+data T : Type 0 where
+  b     : T
+  loopa : (x : 𝕀) → T [x = 0 ↦ b | x = 1 ↦ b]
+  loopb : (x : 𝕀) → T [x = 0 ↦ b | x = 1 ↦ b]
+  surf  : (x y : 𝕀) → T
+            [ x = 0 ↦ b
+            | x = 1 ↦ b
+            | y = 0 ↦ hcom 0 1 T [x = 0 ↦ z. b | x = 1 ↦ z. loopb z] (loopa x)
+            | y = 1 ↦ hcom 0 1 T [x = 0 ↦ z. b | x = 1 ↦ z. loopa z] (loopb x) ]
 
-ind : (P : F → Type 0) (ma : P a) (mb : P b) (ml : Ext (i. P (ln i)) [])
-    → (ms : Ext (i j. P (strip i j)) [i = 0 ↦ ma | i = 1 ↦ mb])
-    → (mn : Ext (i j. P (band i j)) [j = 0 ↦ ml @ i | j = 1 ↦ ml @ i])
-    → (x : F) → P x
-ind = λ P ma mb ml ms mn x. elim F {0} P ma mb ml ms mn x
+-- the fillers of the two composite faces, and the faces by computation
+Fa : 𝕀 → 𝕀 → T
+Fa = λ (x z : 𝕀). hcom 0 z T [x = 0 ↦ z. b | x = 1 ↦ z. loopb z] (loopa x)
+Fb : 𝕀 → 𝕀 → T
+Fb = λ (x z : 𝕀). hcom 0 z T [x = 0 ↦ z. b | x = 1 ↦ z. loopa z] (loopb x)
 
--- a Π line is not the method, but its abstraction is
-fromLine : (P : F → Type 0) → ((i : 𝕀) → P (ln i)) → Ext (i. P (ln i)) []
-fromLine = λ P l. ⟨i⟩ l i
+face-y0 : (x : 𝕀) → Path T (surf x 0) (Fa x 1)
+face-y0 = λ (x : 𝕀). ⟨_⟩ Fa x 1
+corner : Path T (surf 1 0) b
+corner = ⟨_⟩ b
 
-ind-ln : (P : F → Type 0) (ma : P a) (mb : P b) (ml : Ext (i. P (ln i)) [])
-    → (ms : Ext (i j. P (strip i j)) [i = 0 ↦ ma | i = 1 ↦ mb])
-    → (mn : Ext (i j. P (band i j)) [j = 0 ↦ ml @ i | j = 1 ↦ ml @ i])
-    → (i : 𝕀) → Path (P (ln i)) (ind P ma mb ml ms mn (ln i)) (ml @ i)
-ind-ln = λ P ma mb ml ms mn (i : 𝕀). ⟨_⟩ ml @ i
+-- the y-endpoints of the method, read dependently: com along the filler, as hcom after coe
+Ea : (P : T → Type 0) (mb : P b) (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb) (x : 𝕀) → P (Fa x 1)
+Ea = λ P mb mla mlb (x : 𝕀).
+  hcom 0 1 (P (Fa x 1))
+    [ x = 0 ↦ z. coe z 1 (z. P (Fa x z)) mb
+    | x = 1 ↦ z. coe z 1 (z. P (Fa x z)) (mlb @ z) ]
+    (coe 0 1 (z. P (Fa x z)) (mla @ x))
+Eb : (P : T → Type 0) (mb : P b) (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb) (x : 𝕀) → P (Fb x 1)
+Eb = λ P mb mla mlb (x : 𝕀).
+  hcom 0 1 (P (Fb x 1))
+    [ x = 0 ↦ z. coe z 1 (z. P (Fb x z)) mb
+    | x = 1 ↦ z. coe z 1 (z. P (Fb x z)) (mla @ z) ]
+    (coe 0 1 (z. P (Fb x z)) (mlb @ x))
 
-ind-strip : (P : F → Type 0) (ma : P a) (mb : P b) (ml : Ext (i. P (ln i)) [])
-    → (ms : Ext (i j. P (strip i j)) [i = 0 ↦ ma | i = 1 ↦ mb])
-    → (mn : Ext (i j. P (band i j)) [j = 0 ↦ ml @ i | j = 1 ↦ ml @ i])
-    → (i j : 𝕀) → Path (P (strip i j)) (ind P ma mb ml ms mn (strip i j)) (ms @ i j)
-ind-strip = λ P ma mb ml ms mn (i j : 𝕀). ⟨_⟩ ms @ i j
+ind : (P : T → Type 0) (mb : P b)
+    → (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb)
+    → (ms : Ext (x y. P (surf x y)) [x = 0 ↦ mb | x = 1 ↦ mb | y = 0 ↦ Ea P mb mla mlb x | y = 1 ↦ Eb P mb mla mlb x])
+    → (t : T) → P t
+ind = λ P mb mla mlb ms t. elim T {0} P mb mla mlb ms t
 
-ind-band : (P : F → Type 0) (ma : P a) (mb : P b) (ml : Ext (i. P (ln i)) [])
-    → (ms : Ext (i j. P (strip i j)) [i = 0 ↦ ma | i = 1 ↦ mb])
-    → (mn : Ext (i j. P (band i j)) [j = 0 ↦ ml @ i | j = 1 ↦ ml @ i])
-    → (i j : 𝕀) → Path (P (band i j)) (ind P ma mb ml ms mn (band i j)) (mn @ i j)
-ind-band = λ P ma mb ml ms mn (i j : 𝕀). ⟨_⟩ mn @ i j
+ind-surf : (P : T → Type 0) (mb : P b)
+    → (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb)
+    → (ms : Ext (x y. P (surf x y)) [x = 0 ↦ mb | x = 1 ↦ mb | y = 0 ↦ Ea P mb mla mlb x | y = 1 ↦ Eb P mb mla mlb x])
+    → (x y : 𝕀) → Path (P (surf x y)) (ind P mb mla mlb ms (surf x y)) (ms @ x y)
+ind-surf = λ P mb mla mlb ms (x y : 𝕀). ⟨_⟩ ms @ x y
 
--- faces by computation; a free dimension has none (ln 0 is a value, not a)
-strip0 : (j : 𝕀) → Path F (strip 0 j) a
-strip0 = λ (j : 𝕀). ⟨_⟩ a
-band1 : (i : 𝕀) → Path F (band i 1) (ln i)
-band1 = λ (i : 𝕀). ⟨_⟩ ln i
+-- and under y = 0 at a variable x the elimination IS the com (the boundary of the type of ms, value route)
+cached : (P : T → Type 0) (mb : P b)
+    → (mla : PathP (x. P (loopa x)) mb mb) (mlb : PathP (x. P (loopb x)) mb mb)
+    → (ms : Ext (x y. P (surf x y)) [x = 0 ↦ mb | x = 1 ↦ mb | y = 0 ↦ Ea P mb mla mlb x | y = 1 ↦ Eb P mb mla mlb x])
+    → (x y : 𝕀) (u : P (surf x y)) → Path (P (surf x y)) (elim T {0} P mb mla mlb ms (surf x y)) u
+    → [y = 0] → Path (P (Fa x 1)) (Ea P mb mla mlb x) u
+cached = λ P mb mla mlb ms (x y : 𝕀) u α. λ [y = 0]. α

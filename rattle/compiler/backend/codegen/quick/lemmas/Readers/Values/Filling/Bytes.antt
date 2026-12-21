@@ -1,279 +1,686 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An array whose bytes are all the same is filled by the runtime's routine.
+-- A loop that exchanges until it finds what it expects.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Adding use Finds, always, the_word
-from Rattle.flat.specs.Internal.Aggregates use HoldsByte, HoldsCopies, IsOnlyByte
+from Prim.Native.Nat use min, suc, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Adding use Computes, Has, extracted
 from Rattle.flat.specs.Internal.Data use
-    Goes, Holds, IsEndOf, IsFree, IsNumber, IsThere, IsUnder, IsWord, NoVariable, Points, Runs,
-    made_of
-from Rattle.flat.specs.Internal.Fine use IsSide, Makes
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Copying use TransfersAll
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use folds_constant
+    Extends, Goes, IsFit, IsNumber, IsWord, NoVariable, Runs, WritesAiming, code_of, made_of
+from Rattle.flat.specs.Internal.Fine use AreCompared, AreFine, IsConstant, IsSide, Makes, Refines
+from Rattle.flat.specs.Internal.Operating.Actions use WritesAnyAction, retried_by
+from Rattle.flat.specs.Internal.Operating.Intrinsics use IsLike, accessed_in
+from Rattle.flat.specs.Internal.Types use is_scalar
+from Rattle.flat.specs.Lemmas.Fine.Adding use
+    any_side, has_value, makes_word, refines_then, side_stays
+use Rattle.flat.specs.Lemmas.Fine.Refining
+from Rattle.flat.specs.Lemmas.Folds.Keeping use Pushed
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Branching use
+    Turns, decided_by_numbers, turns_by_branch
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Flow use extends_by_loop, is_next, last_op
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use folds_low
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    both_last, fact_lasts, free_lasts, goes_keeping, goes_less, goes_then, is_further, number_lasts,
-    points_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use kept_alone
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use has_op, runs_on
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use ends_before
+    fact_lasts, goes_earlier, goes_keeping, goes_less, goes_next, is_further, number_lasts
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_word
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Rooms use adds_none, adds_one_more
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
+    runs_as, runs_less, runs_on, runs_pushing, runs_then, same_lists, still_fit
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Variables use InVariable, runs_get, runs_set
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use
+    extends_then, start_is_shorter, writes_aiming_then, writes_from, writes_then
+from Rattle.flat.specs.Lemmas.Readers.Operating.Acting use
+    are_before, is_access, operand_is_taken, operand_is_word
+from Rattle.flat.specs.Lemmas.Readers.Operating.Atomics use
+    HasNext, accessing, has_size, has_width, pushes_access
+from Rattle.flat.specs.Lemmas.Readers.Values.Learning use Acts, Both, Family, acts_as, acts_both
+from Rattle.flat.specs.Lemmas.Readers.Values.Looping use
+    Circles, IsCount, IsCounter, counts_last, entry_of, learns_label, number_of_value,
+    still_counter, value_of_number, writes_loop
+from Rattle.flat.specs.Open use
+    AddsLabel, AddsVariable, EndsLoop, Gets, Sets, StartsLoop, count, unknown
+from Rattle.flat.specs.Parts use Branches
 from Rattle.flat.specs.View use program_of
 from Rattle.flat.types use
-    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Lemmas.Positions use listed_at, op_found
-from Rattle.flat_ir.specs.Meaning use value
-from Rattle.flat_ir.specs.Program use op_at
-use Rattle.flat_ir.specs.Words as Flat
-from Rattle.flat_ir.specs.Words use digit, plain
-from Rattle.flat_rules.specs.Holding use Hiding, Stands
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, covers_nothing, moves_never
+    builder-Builder as Builder, data-Lowerer as Lowerer, data-Type as Data-Type
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Rattle.flat_ir.specs.Meaning use word
+from Rattle.flat_ir.specs.Operators use is_width, width_of, words_test
+from Rattle.flat_ir.specs.Words use number_in
+from Rattle.flat_rules.specs.Lemmas.Acting.Retrying use
+    HasNumber, IsOnBits, IsRetryLoop, and_is_on_bits, combining, fetches_by_retrying, or_is_on_bits,
+    xor_is_on_bits
+from Rattle.flat_rules.specs.Lemmas.Acting.Rules use acts_less
+from Rattle.flat_rules.specs.Lemmas.Pointing use number_is_short
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
+    Covers, covers_itself, covers_nothing, no_further
+from Rattle.flat_rules.specs.Lemmas.Reading.Operations use setting_only
 from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use Run, this
-from Rattle.flat_rules.specs.Reading.Moving use behind, nothing
-from Rattle.mir.types use operator-BulkOp as BulkOp
+from Rattle.flat_rules.specs.Reading.Known use Run
+from Rattle.flat_rules.specs.Reading.Moving use Facts, Travels, nothing
+from Rattle.mid.specs.Ops use compare
+from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
+from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-Intrinsic as Intrinsic-variants
 from Rattle.o3_interface.specs.Lowered use MirState
-use Rattle.o3_tracking.specs.Activation as Shared
-use Rattle.wide_run.specs.Run as Machine
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Value use Byte, byte, no_provenance, uninit
-from RattleLists.Cases use by_test
-from native.Bool use eqb, ltb
-from native.Nat use div-lt_iff_lt-mul, div-mul-le_self, lt-div-mul-add
-from std.Bool use false
+from Rattle.o3_tracking.specs.Known use Known
+from Rattle.wide_run.specs.Run use Bytes
+from RattleLanguage.Proofs.Options use bind_found
+use RattleLanguage.Syntax
+from RattleLists.Elements use at_end, is_below
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length, take
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some, some as Some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub IsAll : (bits low size : ℕ) → Type 0
-IsAll bits low size =
-    ((size ≡ 1) × (bits % 0x100 ≡ low))
-    ⊎ ((size ≡ 2) × (bits % 0x10000 ≡ low * 0x0101))
-    ⊎ ((size ≡ 4) × (bits % 0x100000000 ≡ low * 0x01010101))
-    ⊎ ((size ≤ 8) × (bits ≡ low * 0x0101010101010101))
+tests_differ : (x y : ℕ) → words_test 5 (width_of 8) x y ≡ some (not (eqb x y))
+unfolding compare
+tests_differ _ _ = refl
 
-pub has_only_digit :
-    (bits low size : ℕ) → low < 256 → IsAll bits low size → (i : ℕ) → i < size → digit bits i ≡ low
-has_only_digit _ _ _ small all i inside =
-    let cases : (i ≡ 0) ⊎ (i ≡ 1) ⊎ (i ≡ 2) ⊎ (i ≡ 3) ⊎ (i ≡ 4) ⊎ (i ≡ 5) ⊎ (i ≡ 6) ⊎ (i ≡ 7) =
-      grind_qf only (all, inside) in
-    elim cases [
-      | inl same ↦ rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inl same) ↦ rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inr (inl same)) ↦ rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inr (inr (inl same))) ↦ rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inr (inr (inr (inl same)))) ↦ rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inr (inr (inr (inr (inl same))))) ↦
-          rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inr (inr (inr (inr (inr (inl same)))))) ↦
-          rw same (grind_qf only (small, all, rw same at inside))
-      | inr (inr (inr (inr (inr (inr (inr same)))))) ↦
-          rw same (grind_qf only (small, all, rw same at inside))
-    ]
+abbrev Counts : (guess : ℕ) → Family ℕ
+Counts guess = InVariable IsCount false guess
 
-mod _ (it : Run) (now : MirState) (n : ℕ) where
-  abbrev IsPlain : Byte → Type 0
-  IsPlain own = Shared.Stands (this it) now own n
+abbrev IsCode : (code : ℕ) → Type 0
+IsCode code = (code ≡ 4) ⊎ (code ≡ 1) ⊎ (code ≡ 6)
 
-  is_plain : (hiding : Hiding) (own : Byte)
-      → n < 256
-      → Stands (this it) hiding now own (record { bits = some n; mark = none })
-      → IsPlain own
-  is_plain _ uninit _ _ = tt
-  is_plain _ (byte _ _) small ((m, found, low), inl public) =
-      let same : n ≡ m = cc only found in (omega only (small, same, low), public)
-  is_plain _ (byte _ _) _ (_, inr (_, _, _, _, never)) = absurd (cc only never)
+-- ## The variable gets a value's low bytes
 
-  is_unset : (hiding : Hiding) (own : Byte)
-      → Stands (this it) hiding now own Flat.unknown_byte
-      → IsPlain own
-  is_unset _ uninit _ = tt
-  is_unset _ (byte _ _) ((_, never, _), _) = absurd (cc only never)
+pub record Remembers (old widened new : Builder) (guess value width result : ℕ) : Type 1 where
+  pub widens : Has old value → Computes old widened result (extracted value 0 width false)
+  pub makes :
+      AreFine old
+      → IsSide old false value × (0 < width) × (width ≤ 8)
+      → Makes old widened false result
+  pub varies : ¬ (IsConstant old value) → ¬ (IsConstant widened result)
+  pub sets : Sets widened new guess result false
+  pub refines :
+      AreFine widened
+      → guess < length widened.variables
+      → IsSide widened ((program_of widened).is_float guess) result
+      → Refines widened new
 
-  in_memory : (own : Byte) (actual : ℕ)
-      → IsPlain own
-      → Shared.Stands (this it) now (byte n no_provenance) actual
-      → Shared.Stands (this it) now own actual
-  in_memory uninit _ _ _ = tt
-  in_memory (byte _ _) _ (same, public) (is_it, _) = (is_it ∙ same, public)
+record Remembered (old new : Lowerer) (guess value width result : ℕ) : Type 1 where
+  runs :
+      Acts
+        (λ own. own ≡ guess)
+        ℕ
+        (λ _ _. setting_only guess)
+        old new
+        (λ it _. HasNumber it width value)
+        (Both (Counts guess) λ it now. IsNumber it now result)
+  is_word : IsWord new result
+  is_counter : IsCounter new.b guess
+  varies : ¬ (IsConstant old.b value) → ¬ (IsConstant new.b result)
 
-  in_object : (hiding : Hiding) (own : Byte) (actual : Flat.Byte)
-      → IsPlain own
-      → Stands (this it) hiding now (byte n no_provenance) actual
-      → Stands (this it) hiding now own actual
-  in_object _ uninit _ _ _ = tt
-  in_object _ (byte _ _) _ (same, public) ((m, found, low), _) =
-      ((m, found, low ∙ same), inl public)
+remembers : (l : Lowerer) {widened new : Builder} {guess value width result : ℕ}
+    → Remembers l.b widened new guess value width result
+    → IsFit l.b × IsWord l value × (is_width width ≡ true)
+    → IsCounter l.b guess × (guess < 2 ^ 32)
+    → Remembered l (record l { b = new }) guess value width result
+remembers l {widened} {new} {guess} {value} {width} {result} does (fit, side, sized)
+      (counter, small) =
+    let made = does.makes fit.1 (side, grind_qf only sized, grind_qf only sized) in
+    let still = still_counter guess made.0 counter in
+    let (known, exists, kind) = entry_of widened guess still in
+    let set = does.refines made.0.are_fine still.0 (rw still.1 made.1) in
+    let Is : Family ℕ = λ it now. IsNumber it now result in
+    record {
+      runs =
+          acts_both {Between = Is}
+            (acts_as (λ n. n) (λ _ _ _ _ _. Unit)
+              (folds_low l widened value width result
+                (does.widens (has_value l.b value side.is_there)).0 made sized)
+              (λ _ never. absurd never) (λ it _ _. (covers_nothing it _ _, fact_lasts it Unit))
+              (λ _ _ _ _ _ has. (has, tt)) λ _ _ _ _ _ both. both.0)
+            (acts_as (λ n. n) Is
+              (runs_set IsCount false (record l { b = widened }) new guess result known does.sets
+                (exists, kind, small) made.1)
+              (λ _ same. same)
+              (λ it now n. (covers_itself it _ _, number_lasts it now result n made.1.is_there.0))
+              (λ it now n regs bytes has. (value_of_number it now result n regs bytes has, has))
+              λ _ _ _ _ _ both. both);
+      is_word = side_stays set made.1;
+      is_counter = still_counter guess set still;
+      varies = λ other kind.
+          does.varies other
+            (rw (set.values result (Refining.made_of _ _ made.1.is_there)).1 at kind);
+    }
 
-  abbrev ArePlain : (size : ℕ) → Bytes → Type 0
-  ArePlain size image = (i : ℕ) → i < size → IsPlain (image i)
+-- ## The code
 
-  under_plain :
-      (mark : Option ℕ) (target size : ℕ) (image : Bytes) (regs : Regs) (bytes : Machine.Bytes)
-      → ArePlain size image
-      → IsUnder it now mark target size (λ _. byte n no_provenance) regs bytes
-      → IsUnder it now mark target size image regs bytes
-  under_plain _ _ _ image _ _ each (inl (may, shared)) = inl (may,
+-- What the builder's functions have done, in their order.
+pub record Written (l : Lowerer) (pointer given code width : ℕ) (last : Builder) (result : ℕ)
+    : Type 1 where
+  pub declared : Builder
+  pub labeled : Builder
+  pub loaded : Builder
+  pub widened : Builder
+  pub primed : Builder
+  pub top : Builder
+  pub read : Builder
+  pub combined : Builder
+  pub tried : Builder
+  pub narrowed : Builder
+  pub counted : Builder
+  pub forked : Builder
+  pub closed : Builder
+  pub guess : ℕ
+  pub again : ℕ
+  pub load : ℕ
+  pub first : ℕ
+  pub old : ℕ
+  pub new : ℕ
+  pub there : ℕ
+  pub found : ℕ
+  pub declares : AddsVariable l.b declared false guess × (guess < 2 ^ 32)
+  pub labels : AddsLabel declared labeled again × (again < 2 ^ 32)
+  pub loads : Pushed labeled loaded (accessing [ pointer ] 0 width) load × (load < 2 ^ 32)
+  pub primes : Remembers loaded widened primed guess load width first
+  pub starts : StartsLoop primed top again
+  pub reads : Gets top read guess old false
+  pub combines : Pushed read combined (combining code old given) new
+  pub tries :
+      Pushed combined tried (accessing [ pointer, old, new ] 4 width) there × (there < 2 ^ 32)
+  pub counts : Remembers tried narrowed counted guess there width found
+  pub branches : Has counted found → Has counted old → Branches counted forked 5 8 found old again
+  pub refines : AreFine counted → AreCompared counted 5 8 found old → Refines counted forked
+  pub goes_on : ¬ (IsConstant counted found) → counted.is_reached ≡ true → forked.is_reached ≡ true
+  pub ends : EndsLoop forked closed again
+  pub gives : Gets closed last guess result false
+
+mod _ {l : Lowerer} {pointer given code width : ℕ} {last : Builder} {result : ℕ}
+    (c : Written l pointer given code width last result) (fit : IsFit l.b)
+    (sides : IsWord l pointer × IsWord l given)
+    (valid : (is_width width ≡ true) × IsCode code) where
+  abbrev with : Builder → Lowerer
+  with b = record l { b = b }
+
+  abbrev IsGuess : (variable : ℕ) → Type 0
+  IsGuess own = own ≡ c.guess
+
+  abbrev Keeps : (from to : Builder) (value whole : ℕ) (it : Run) → Known → MirState → Type 1
+  Keeps from to value whole it known now =
+      (n : ℕ)
+      → Goes (with from) (with to) it known now (setting_only c.guess) (HasNumber it width value n)
+          (Both (Counts c.guess) (λ own state. IsNumber own state whole) it now n)
+
+  abbrev Recalls : (from to : Builder) (value : ℕ) (it : Run) → Known → MirState → Type 1
+  Recalls from to value it known now =
+      (n : ℕ)
+      → Goes (with from) (with to) it known now nothing (Counts c.guess it now n)
+          (IsNumber it now value n)
+
+  recalls : (from to : Builder) (value : ℕ)
+      → Gets from to c.guess value false
+      → AreFine from × IsCounter from c.guess
+      → Makes from to false value × Runs (with from) (with to) NoVariable (Recalls from to value)
+  recalls from to value gets (fine, counter) =
+      let made : Makes from to false value = rw counter.1 at (gets.fine fine counter.0) in
+      (made,
+        runs_as
+          (runs_get IsCount false (with from) to c.guess value gets (made.1, made.0, counter.0))
+          λ it _ now _ moving n.
+            goes_less it (covers_itself it _ _) (λ _ _ _ has. has) (moving n)
+              λ regs bytes _. number_of_value it now value n regs bytes)
+
+  -- ### Before the loop
+
+  record Begins (it : Run) (known : Known) (now : MirState) : Type 1 where
+    loads : HasNext c.labeled c.loaded (accessing [ pointer ] 0 width) it
+    primes : Keeps c.loaded c.primed c.load c.first it known now
+
+  record IsPrimed : Type 1 where
+    runs : Runs l (with c.primed) NoVariable Begins
+    is_counter : IsCounter c.primed c.guess
+    loaded : Extends l (with c.loaded)
+    is_first : count c.labeled ≡ count l.b
+    has_label : (length l.b.targets ≤ c.again) × (c.again < length c.primed.targets)
+
+  primed : IsPrimed
+  primed =
+      let one =
+        (adds_one_more c.declared false 0 c.guess fit (adds_none l false) c.declares).runs in
+      let two = learns_label (with c.declared) c.labeled c.again c.labels.0 in
+      let named : Runs l (with c.labeled) NoVariable (λ _ _ _. Unit) =
+        runs_on one two λ _ _ _ _ _ _. tt in
+      let is_fit = still_fit named.writes fit in
+      let any = any_side c.labeled is_fit.1 false in
+      let (side, three) =
+        pushes_access (with c.labeled) c.loaded [ pointer ] 0 width c.load c.loads
+          (valid.0, omega only) (still_word named.writes.extends fit.1 sides.0, any, any) in
+      let loaded = runs_on named three λ _ _ _ _ _ did. did in
+      let found : get_elem? c.declared.variables c.guess ≡ some (unknown false) =
+        rw (c.declares.0.is_next, c.declares.0.adds) (at_end l.b.variables _) in
+      let counter =
+        still_counter c.guess
+          (refines_then (two.writes.extends.refines (still_fit one.writes fit).1)
+            (three.writes.extends.refines is_fit.1))
+          (is_below _ c.guess found, rw found) in
+      let four =
+        remembers (with c.loaded) c.primes (still_fit loaded.writes fit, side, valid.0)
+          (counter, c.declares.1) in
+      let (is_label, exists) = is_next c.declared c.labeled c.again c.labels.0 in
       record {
-        is_real = shared.is_real;
-        spells = λ i inside. in_memory (image i) _ (each i inside) (shared.spells i inside);
-      })
-  under_plain _ _ _ image regs _ each (inr (object, marked, hidden)) = inr (object, marked,
+        runs =
+            runs_then loaded four.runs (λ _ same. inr (omega only (same, c.declares.0.is_next)))
+              λ _ _ _ _ loads primes. record { loads = loads; primes = primes };
+        is_counter = four.is_counter;
+        loaded = loaded.writes.extends;
+        is_first = rw (c.labels.0.keeps, c.declares.0.keeps);
+        has_label = (omega only (is_label, one.writes.extends.targets),
+            omega only (exists, three.writes.extends.targets, four.runs.writes.extends.targets));
+      }
+
+  -- ### One round
+
+  record Prepares (it : Run) (known : Known) (now : MirState) : Type 1 where
+    reads : Recalls c.top c.read c.old it known now
+    combines : HasNext c.read c.combined (combining code c.old given) it
+
+  record Tries (it : Run) (known : Known) (now : MirState) : Type 1 where
+    exchanges : HasNext c.combined c.tried (accessing [ pointer, c.old, c.new ] 4 width) it
+    counts : Keeps c.tried c.counted c.there c.found it known now
+
+  record IsRound : Type 1 where
+    runs :
+        Runs
+          (with c.top)
+          (with c.counted)
+          IsGuess
+          λ it known now. Prepares it known now × Tries it known now
+    entered : Extends (with c.primed) (with c.top)
+    tried : Extends (with c.top) (with c.tried)
+    is_early : (c.old < count c.read) × (count c.top ≤ count c.read) × (c.old < count c.tried)
+    are_words : IsSide c.counted false c.found × IsSide c.counted false c.old
+    varies : ¬ (IsConstant c.counted c.found)
+
+  round : IsRound
+  round =
+      let was = still_fit primed.runs.writes fit in
+      let opening = extends_by_loop (with c.primed) c.top c.again c.labels.1 c.starts.0 in
+      let opened = opening.refines was.1 in
+      let fit_top : IsFit c.top = (c.starts.0.builds.values was.0, opened.are_fine) in
+      let counter = still_counter c.guess opened primed.is_counter in
+      let (old, one) = recalls c.top c.read c.old c.reads (fit_top.1, counter) in
+      let at_read =
+        extends_then (extends_then primed.runs.writes.extends opening) one.writes.extends in
+      let op = combining code c.old given in
+      let new =
+        makes_word c.combines old.0.are_fine (old.1, still_word at_read fit.1 sides.1)
+          (grind_qf only valid.1, omega only) refl (inl refl) in
+      let two : Runs (with c.read) (with c.combined) NoVariable
+          (λ it _ _. HasNext c.read c.combined op it) =
+        runs_pushing (with c.read) c.combined op (c.combines.keeps ∙ rw c.combines.pushes)
+          (refl, (λ kind. cc only kind, λ kind. cc only kind)) (λ _. new.0)
+          λ _ _ _ _ (found, next). record { found = found; next = next } in
+      let prepared : Runs (with c.top) (with c.combined) NoVariable Prepares =
+        runs_on one two λ _ _ _ _ reads combines. record { reads = reads; combines = combines } in
+      let (side, three) =
+        pushes_access (with c.combined) c.tried [ pointer, c.old, c.new ] 4 width c.there c.tries
+          (valid.0, omega only) (still_word (extends_then at_read two.writes.extends) fit.1 sides.0,
+            side_stays new.0 old.1, new.1) in
+      let exchanged = three.writes.extends.refines new.0.are_fine in
+      let fit_tried = still_fit three.writes (still_fit prepared.writes fit_top) in
+      let four =
+        remembers (with c.tried) c.counts (fit_tried, side, valid.0)
+          (still_counter c.guess (refines_then old.0 (refines_then new.0 exchanged)) counter,
+            c.declares.1) in
+      let tried : Runs (with c.combined) (with c.counted) IsGuess Tries =
+        runs_then (runs_less three (λ _ never. absurd never) λ _ _ _ _ did. did) four.runs
+          (λ _ same. inl same)
+          λ _ _ _ _ exchanges counts. record { exchanges = exchanges; counts = counts } in
+      let is_access =
+        op_found (program_of c.tried) c.there (accessing [ pointer, c.old, c.new ] 4 width)
+          (rw (c.tries.0.value, c.tries.0.pushes) (at_end c.combined.ops _)) in
       record {
-        reaches = hidden.reaches;
-        spells =
-            λ i inside. in_object regs.hiding (image i) _ (each i inside) (hidden.spells i inside);
-      })
+        runs =
+            runs_then (runs_less prepared (λ _ never. absurd never) λ _ _ _ _ did. did) tried
+              (λ _ same. inl same) λ _ _ _ _ early late. (early, late);
+        entered = opening;
+        tried = extends_then prepared.writes.extends three.writes.extends;
+        is_early = (old.1.is_there.0, one.writes.extends.ops,
+            omega only (old.1.is_there.0, two.writes.extends.ops, three.writes.extends.ops));
+        are_words = (four.is_word,
+            side_stays (four.runs.writes.extends.refines fit_tried.1)
+              (side_stays exchanged (side_stays new.0 old.1)));
+        varies = four.varies λ kind. cc only (rw is_access at kind);
+      }
 
-  mod _ (l : Lowerer) (element : Datum) (only : (n < 256) × IsOnlyByte l.b element n)
-      (side : IsSide l.b false element.at) (ends : IsEndOf l it.program) where
-    element_is_plain : (source : ℕ) (image : Bytes) (regs : Regs) (bytes : Machine.Bytes)
-        → Holds it now l element source image regs bytes
-        → ArePlain element.ty.size image
-    element_is_plain _ image regs _ holds i inside =
-        let (small, (scalar, is_word, bits, (kind, same), digits)) = only in
-        let op = op_at (program_of l.b) element.at in
-        let found = op_found it.program element.at op (
-          has_op element.at op ends.is_end (listed_at (program_of l.b) element.at side.is_there.0)
-            λ other. cc only (kind, other)) in
-        let (own, is_read, (spells, _, short)) = rw (kept_alone l element scalar) at holds in
-        let has : value it.program it.placement regs.state element.at ≡ some own =
-          grind_qf only is_read in
-        let place : i % 8 ≡ i = omega only (inside, short) in
-        let stands = rw place at (spells i inside) in
-        by_test (eqb element.at 0)
-          (λ any.
-            is_unset regs.hiding (image i) (rw (← some-injective _ own (rw any at has)) at stands))
-          λ other.
-            let is_own : plain bits ≡ own =
-              some-injective _ own (rw (other, found, kind, ← same) at has) in
-            is_plain regs.hiding (image i) small (rw (← is_own, digits i inside) at stands)
+  -- ### The loop
 
-    copies_are_plain : (source count size : ℕ) (image : Bytes) (regs : Regs) (bytes : Machine.Bytes)
-        → count * element.ty.size ≡ size
-        → HoldsCopies it now l element source count image regs bytes
-        → ArePlain size image
-    copies_are_plain source count _ image regs bytes total copies i inside =
-        let stride = element.ty.size in
-        let positive : 0 < stride =
-          by_test (eqb stride 0)
-            (λ empty.
-              let none_at_all : stride ≡ 0 = grind_qf only empty in
-              absurd (omega only (inside, rw none_at_all at total)))
-            λ other. grind_qf only other in
-        let index = i / stride in
-        let low = div-mul-le_self i stride in
-        let place : index * stride + (i - index * stride) ≡ i = omega only low in
-        rw place at (
-          element_is_plain source _ regs bytes
-            (copies index ((div-lt_iff_lt-mul positive).1 (rw total inside))) (i - index * stride)
-            (omega only (low, lt-div-mul-add {a = i} positive)))
+  still_reached : (c.counted.is_reached ≡ true) × (c.forked.is_reached ≡ true)
+  still_reached = let is = round.runs.same_reach ∙ c.starts.1 in (is, c.goes_on round.varies is)
 
-pub fills_copies :
-    (old new : Lowerer) (bytes counted : Builder) (start size n only count : ℕ) (element : Datum)
-    → ((n < 256) × IsOnlyByte old.b element n) × IsSide old.b false element.at
-    → IsWord old start × (size < 2 ^ 64)
-    → Finds old.b bytes (the_word only) (always (plain n)) × Makes old.b bytes false only
-    → Finds bytes counted (the_word count) (always (plain size)) × Makes bytes counted false count
-    → TransfersAll (record old { b = counted }) new BulkOp.FillBytes start only count
-    → Runs old new NoVariable λ it known now.
-      (source many : ℕ) (image : Bytes) (mark : Option ℕ) (target : ℕ)
-      → many * element.ty.size ≡ size
-      → Goes old new it known now
-          (behind it mark target size)
-          (λ regs own.
-            HoldsCopies it now old element source many image regs own
-            × IsFree it now start mark target size regs own)
-          λ regs own.
-            Points it now start mark target regs own
-            × IsUnder it now mark target size image regs own
-fills_copies old _ bytes counted start size n only count element (is_only, side) (pointer, short)
-      has_byte has_count fills =
-    let first = record old { b = bytes } in
-    let second = record old { b = counted } in
-    let early = pointer.is_there.0 in
-    let one = folds_constant old bytes n only has_byte.0 has_byte.1 (omega only is_only.0) in
-    let ready : Runs old second NoVariable (λ it known now.
-      (mark : Option ℕ) (target : ℕ)
-      → Goes old second it known now nothing (IsFree it now start mark target size) λ regs own.
-        IsFree it now start mark target size regs own
-        × IsNumber it now only n regs own
-        × IsNumber it now count size regs own) =
-      runs_on one (folds_constant first counted size count has_count.0 has_count.1 short)
-        λ it _ now _ gets_byte gets_count mark target.
-          goes_then it (made_of first) (IsFree it now start mark target size)
-            (is_further it one.writes.extends) (covers_itself it _ _, covers_itself it _ _)
-            (free_lasts it now start mark target size early) (λ _ _ _ free. (tt, free))
-            (gets_byte tt) (λ _ _ _ both. (tt, both))
-            (goes_less it (covers_itself it _ _) (λ _ _ _ needed. needed)
-              (goes_keeping it
-                (both_last it (number_lasts it now only n has_byte.1.1.is_there.0) (
-                  free_lasts it now start mark target size
-                    (omega only (early, one.writes.extends.ops))))
-                (gets_count tt))
-              λ _ _ _ (has, (also, free)). (free, also, has)) in
-    runs_on ready fills λ it _ now ends prepares does source many image mark target total.
-      let Plain = ArePlain it now n size image in
-      let at_old = ends_before ready.writes it.program (ends_before fills.writes it.program ends) in
-      goes_then it (made_of second) (λ _ _. Plain) (is_further it ready.writes.extends)
-        (covers_nothing it _ _, covers_itself it _ _) (fact_lasts it Plain)
-        (λ regs own _ (copies, free). (free,
-          copies_are_plain it now n old element is_only side at_old source many size image regs own
-            total copies))
-        (prepares mark target) (λ _ _ _ (given, plainly). (given, (plainly, given.0.0)))
-        (goes_less it (covers_itself it _ _) (λ _ _ _ needed. needed)
-          (goes_keeping it
-            (both_last it (fact_lasts it Plain) (
-              points_lasts it now start mark target (omega only (early, ready.writes.extends.ops))))
-            (does mark target n size is_only.0))
-          λ regs own _ (under, (plainly, points)).
-            (points, under_plain it now n mark target size image regs own plainly under))
+  abbrev Branched : Run → Type 1
+  Branched = Turns (with c.counted) 5 8 c.found c.old c.forked c.again
 
-pub fills_known : (old new : Lowerer) (counted : Builder) (start size count : ℕ) (element : Datum)
-    → ((element.ty.form ≡ Form.Unsigned) × (element.ty.size ≡ 1)) × IsSide old.b false element.at
-    → IsWord old start × (size < 2 ^ 64)
-    → Finds old.b counted (the_word count) (always (plain size)) × Makes old.b counted false count
-    → TransfersAll (record old { b = counted }) new BulkOp.FillBytes start element.at count
-    → Runs old new NoVariable λ it known now. (n : ℕ) (image : Bytes) (mark : Option ℕ) (target : ℕ)
-        → Goes old new it known now
-            (behind it mark target size)
-            (λ regs own.
-              HoldsByte it now element n size image regs own
-              × IsFree it now start mark target size regs own)
-            λ regs own.
-              Points it now start mark target regs own
-              × IsUnder it now mark target size image regs own
-fills_known old _ counted start size count element (is_byte, side) (pointer, short) has_count
-      fills =
-    let second = record old { b = counted } in
-    let early = pointer.is_there.0 in
-    let ready = folds_constant old counted size count has_count.0 has_count.1 short in
-    runs_on ready fills λ it _ now _ gets_count does n image mark target.
-      let Plain = ArePlain it now n size image in
-      by_test (ltb n 256)
-        (λ small.
-          goes_less it (covers_itself it _ _)
-            (λ _ _ _ (known_byte, free).
-              let (number, (_, plainly)) = known_byte is_byte in (plainly, (number, free)))
-            (goes_then it (made_of second)
-              (λ regs own.
-                Plain
-                × (IsNumber it now element.at n regs own
-                    × IsFree it now start mark target size regs own))
-              (is_further it ready.writes.extends) (covers_nothing it _ _, covers_itself it _ _)
-              (both_last it (fact_lasts it Plain) (
-                both_last it (number_lasts it now element.at n side.is_there.0)
-                  (free_lasts it now start mark target size early)))
-              (λ _ _ _ given. (tt, given)) (gets_count tt)
-              (λ _ _ _ (has, (plainly, (number, free))). ((free, number, has), (plainly, free.0)))
-              (goes_less it (covers_itself it _ _) (λ _ _ _ needed. needed)
-                (goes_keeping it
-                  (both_last it (fact_lasts it Plain) (
-                    points_lasts it now start mark target
-                      (omega only (early, ready.writes.extends.ops))))
-                  (does mark target n size (grind_qf only small)))
-                λ regs own _ (under, (plainly, points)).
-                  (points, under_plain it now n mark target size image regs own plainly under)))
-            λ _ _ _ done. done)
-        λ large.
-          moves_never it λ _ _ (known_byte, _). grind_qf only (large, (known_byte is_byte).1.0)
+  abbrev Rounds : Run → Type 1
+  Rounds it = (known : Known) (now : MirState) → Prepares it known now × Tries it known now
+
+  record Loops (it : Run) : Type 1 where
+    circles : Circles (with c.primed) c.top (with c.forked) c.closed c.again it
+    rounds : Rounds it
+    turns : Branched it
+
+  looped :
+      WritesAiming (with c.primed) (with c.closed) IsGuess Loops (length c.primed.targets) c.again
+  looped =
+      let exists : c.again < length c.top.targets =
+        omega only (primed.has_label, c.starts.0.header.counts.1) in
+      let (_, branch) =
+        turns_by_branch (with c.counted) 5 8 c.found c.old c.forked c.again
+          (c.branches (has_value c.counted _ round.are_words.0.is_there)
+            (has_value c.counted _ round.are_words.1.is_there))
+          (λ fine.
+              c.refines fine
+                (record { is_condition = omega only; sides = inl (round.are_words, inl refl) }),
+            omega only (exists, round.runs.writes.extends.targets)) in
+      writes_loop (with c.primed) c.top (with c.forked) c.closed c.again
+        (c.labels.1, primed.has_label.1) (c.starts, c.ends)
+        (writes_aiming_then {Deed = λ it. Rounds it × Branched it}
+          (round.runs.writes.extends.targets, omega only)
+          (writes_from _ c.again (inl (omega only), omega only exists) round.runs.writes) branch
+          (λ _ never. absurd never) λ _ _ _ one other. (one, other))
+        λ _ circles (rounds, turns). record { circles = circles; rounds = rounds; turns = turns }
+
+  ended :
+      Makes c.closed last false result
+      × Runs (with c.closed) (with last) NoVariable (Recalls c.closed last result)
+  ended =
+      let fine = looped.extends.refines (still_fit primed.runs.writes fit).1 in
+      recalls c.closed last result c.gives
+        (fine.are_fine, still_counter c.guess fine primed.is_counter)
+
+  -- ### How a run goes
+
+  mod _ (it : Run) (begins : (known : Known) (now : MirState) → Begins it known now)
+      (loops : Loops it)
+      (ends : (known : Known) (now : MirState) → Recalls c.closed last result it known now) where
+    -- The variable is the loop's own.
+    is_own : Covers it (made_of l) (setting_only c.guess) nothing
+    is_own = record {
+      variables = λ _ same. inr (omega only (same, c.declares.0.is_next));
+      hidden = λ _ _ never. absurd never;
+      objects = omega only;
+      addresses = λ _ never. absurd never;
+    }
+
+    mod _ (known : Known) (now : MirState) where
+      abbrev Inside : (from : ℕ) (to : Option ℕ) (Needs Gives : Facts) → Type 1
+      Inside from to Needs Gives =
+          Travels it (made_of (with c.primed)) (some from) to known now (setting_only c.guess) Needs
+            λ _ _. Gives
+
+      abbrev Outside : (from to : ℕ) (Needs Gives : Facts) → Type 1
+      Outside from to Needs Gives =
+          Travels it (made_of l) (some from) (some to) known now nothing Needs λ _ _. Gives
+
+      abbrev Exchanged : (expected found : ℕ) → Facts
+      Exchanged expected found regs bytes =
+          HasNumber it width c.there found regs bytes × IsNumber it now c.old expected regs bytes
+
+      outside : {from to : ℕ} {Needs Gives : Facts}
+          → Inside from (some to) Needs Gives
+          → Outside from to Needs Gives
+      outside =
+          goes_earlier it (made_of (with c.primed)) (is_further it primed.runs.writes.extends)
+            is_own
+
+      then : {from middle : ℕ} {to : Option ℕ} {Needs Between Gives : Facts}
+          → Inside from (some middle) Needs Between
+          → Inside middle to Between Gives
+          → Inside from to Needs Gives
+      then = goes_next it _ (no_further it _) (covers_itself it _ _, covers_itself it _ _)
+
+      keeping : {from : ℕ} {to : Option ℕ} {Needs : Facts} (n : ℕ)
+          → Travels it
+              (made_of (with c.primed))
+              (some from)
+              to known now nothing Needs
+              (λ _ _ _ _. Unit)
+          → Inside from to
+              (λ regs bytes. Needs regs bytes × Counts c.guess it now n regs bytes)
+              (Counts c.guess it now n)
+      keeping n moving =
+          goes_less it (covers_nothing it _ _) (λ _ _ _ both. both)
+            (goes_keeping it (counts_last it now _ c.guess n primed.is_counter.0) moving)
+            λ _ _ _ both. both.1
+
+      over : {from to : ℕ} (n : ℕ)
+          → Travels it
+              (made_of (with c.primed))
+              (some from)
+              (some to)
+              known now nothing
+              (λ _ _. Unit)
+              (λ _ _ _ _. Unit)
+          → Inside from (some to) (Counts c.guess it now n) (Counts c.guess it now n)
+      over n moving =
+          goes_less it (covers_itself it _ _) (λ _ _ _ has. (tt, has)) (keeping n moving)
+            λ _ _ _ has. has
+
+      reads : (n : ℕ)
+          → Inside
+              (count c.top)
+              (some (count c.read))
+              (Counts c.guess it now n)
+              (IsNumber it now c.old n)
+      reads n =
+          goes_earlier it _ (is_further it round.entered) (covers_nothing it _ _)
+            ((loops.rounds known now).0.reads n)
+
+      tests : (expected found : ℕ) (holds : Bool)
+          → not (eqb found expected) ≡ holds
+          → Inside
+              (count c.tried)
+              (cond holds (some (count c.top)) (code_of (with c.forked)))
+              (Exchanged expected found)
+              (Counts c.guess it now found)
+      tests expected found holds test =
+          let exact =
+            λ (regs : Regs) (bytes : Bytes) (at n : ℕ) (has : IsNumber it now at n regs bytes).
+              let (own, _, is_it) =
+                bind_found (word it.program it.placement regs.state at) (number_in 8) has in
+              mod-eq_of_lt (number_is_short 8 n own is_it) in
+          then
+            (goes_earlier it _ (is_further it (extends_then round.entered round.tried))
+              (covers_itself it _ _)
+              (goes_keeping it (number_lasts it now c.old expected round.is_early.2)
+                ((loops.rounds known now).1.counts found)))
+            (goes_less it (covers_itself it _ _)
+              (λ regs bytes _ ((counter, is_found), is_old).
+                (decided_by_numbers l it now regs bytes 5 8 c.found c.old found expected holds refl
+                    (is_found, is_old)
+                    (tests_differ _ _
+                      ∙ rw (exact regs bytes c.found found is_found,
+                          exact regs bytes c.old expected is_old, test)),
+                  counter))
+              (keeping found (
+                loops.turns _ known now holds (some (count c.top))
+                  (is_further it (extends_then round.entered round.runs.writes.extends),
+                    still_reached.0)
+                  λ jumps. (count c.top, refl, omega only (last_op c.starts.0).1,
+                    loops.circles.returns _ jumps)))
+              λ _ _ _ has. has)
+
+      enters : (n : ℕ)
+          → Outside
+              (count c.loaded)
+              (count c.read)
+              (HasNumber it width c.load n)
+              (IsNumber it now c.old n)
+      enters n =
+          goes_next it (made_of l) (no_further it _) (covers_itself it _ _, covers_itself it _ _)
+            (goes_earlier it _ (is_further it primed.loaded) is_own (
+              goes_less it (covers_itself it _ _) (λ _ _ _ has. has) ((begins known now).primes n)
+                λ _ _ _ both. both.0))
+            (outside (then (over n (loops.circles.enters _ known now (omega only))) (reads n)))
+
+      goes_round : (expected found : ℕ)
+          → eqb found expected ≡ false
+          → Outside
+              (count c.tried)
+              (count c.read)
+              (Exchanged expected found)
+              (IsNumber it now c.old found)
+      goes_round expected found differs =
+          outside (then (tests expected found true (rw differs)) (reads found))
+
+      leaves :
+          (n : ℕ) → Outside (count c.tried) (count last) (Exchanged n n) (IsNumber it now result n)
+      leaves n =
+          let same : eqb n n ≡ true = grind_qf only in
+          outside (
+            then (rw still_reached.1 at (tests n n false (rw same))) (
+              then (over n (loops.circles.leaves _ known now (omega only))) (
+                goes_earlier it _ (is_further it looped.extends) (covers_nothing it _ _)
+                  (ends known now n))))
+
+    is_loop :
+        Known
+        → MirState
+        → IsRetryLoop it (made_of l) (some (count last)) pointer given code width result
+    is_loop known now =
+        let loads = (begins known now).loads in
+        let (prepares, tries) = loops.rounds known now in
+        let is_load : c.load ≡ count l.b = c.loads.0.value ∙ primed.is_first in
+        let loaded : count c.loaded ≡ suc (count l.b) = rw (← primed.is_first) loads.next in
+        let combined = prepares.combines.next in
+        let is_there : c.there ≡ suc (count c.read) = c.tries.0.value ∙ combined in
+        let tried : count c.tried ≡ suc (suc (count c.read)) =
+          rw (← combined) tries.exchanges.next in
+        record {
+          old = c.old;
+          turn = count c.read;
+          in_order =
+              (omega only (primed.runs.writes.extends.ops, (last_op c.starts.0).1, round.is_early),
+                round.is_early.0);
+          load = record {
+            op = accessing [ pointer ] 0 width;
+            found = rw (← primed.is_first) loads.found;
+            kind = (refl, refl, refl, refl);
+            operands = (refl, refl, refl);
+            is_valid = (valid.0, omega only);
+          };
+          combines = prepares.combines.found;
+          exchange = record {
+            op = accessing [ pointer, c.old, c.new ] 4 width;
+            found = rw (← combined) tries.exchanges.found;
+            kind = (refl, refl, refl, refl);
+            operands = (refl, refl, c.combines.value);
+            is_valid = (valid.0, omega only);
+          };
+          enters = λ own state n. rw (loaded, is_load) at (enters own state n);
+          goes_round = λ own state expected found differs.
+              rw (tried, is_there) at (goes_round own state expected found differs);
+          leaves = λ own state n. rw (tried, is_there) at (leaves own state n);
+        }
+
+  retries :
+      l.b.is_reached ≡ true
+      → Runs l
+          (with last)
+          NoVariable
+          λ it _ _. IsRetryLoop it (made_of l) (some (count last)) pointer given code width result
+  retries is_reached =
+      let is_new : (variable : ℕ)
+          → IsGuess variable
+          → NoVariable variable ⊎ (length l.b.variables ≤ variable) =
+        λ _ same. inr (omega only (same, c.declares.0.is_next)) in
+      record {
+        writes =
+            writes_then
+              (writes_aiming_then
+                {Deed = λ it. ((known : Known) (now : MirState) → Begins it known now) × Loops it}
+                (primed.runs.writes.extends.targets, primed.has_label.0) primed.runs.writes looped
+                is_new λ _ _ _ begins loops. (begins, loops))
+              ended.1.writes (λ _ never. absurd never)
+              λ it _ _ (begins, loops) ends. is_loop it begins loops ends;
+        same_reach = ended.1.same_reach ∙ c.ends.1 ∙ still_reached.1 ∙ sym is_reached;
+      }
+
+-- ## The intrinsic
+
+record IsRetried (performed : Syntax.Intrinsic) (code : ℕ) : Type 0 where
+  operator : Syntax.BinaryOp
+  order : Syntax.Ordering
+  ty : Syntax.Ty
+  is_accessed : accessed_in performed ≡ some ty
+  is_fetch : performed ≡ Syntax.fetch operator order ty
+  bits : IsOnBits operator code
+
+mod _ (code : ℕ) where
+  is_code : (name : Intrinsic) → retried_by name ≡ Some code → IsCode code
+  is_code (Intrinsic-variants.Fetch BinaryOp.BitAnd _ _) is = inl (cc only is)
+  is_code (Intrinsic-variants.Fetch BinaryOp.BitOr _ _) is = inr (inl (cc only is))
+  is_code (Intrinsic-variants.Fetch BinaryOp.BitXor _ _) is = inr (inr (cc only is))
+  is_code _ never = absurd (cc only never)
+
+  retried :
+      {performed : Syntax.Intrinsic} {operator : Syntax.BinaryOp} {order : Syntax.Ordering}
+      {own : ℕ}
+      → IsOnBits operator own × (Some own ≡ Some code)
+      → (ty : Syntax.Ty) × (accessed_in performed ≡ some ty)
+        × (performed ≡ Syntax.fetch operator order ty)
+      → IsRetried performed code
+  retried {operator} {order} {own} (bits, is) (ty, found, same) =
+      let is_own : own ≡ code = cc only is in
+      record {
+        operator = operator;
+        order = order;
+        ty = ty;
+        is_accessed = found;
+        is_fetch = same;
+        bits = subst (IsOnBits operator) is_own bits;
+      }
+
+  is_retried : (name : Intrinsic) (performed : Syntax.Intrinsic)
+      → retried_by name ≡ Some code
+      → IsLike performed name
+      → IsRetried performed code
+  is_retried (Intrinsic-variants.Fetch BinaryOp.BitAnd _ _) performed is like =
+      retried (and_is_on_bits, is) (is_access performed _ refl like)
+  is_retried (Intrinsic-variants.Fetch BinaryOp.BitOr _ _) performed is like =
+      retried (or_is_on_bits, is) (is_access performed _ refl like)
+  is_retried (Intrinsic-variants.Fetch BinaryOp.BitXor _ _) performed is like =
+      retried (xor_is_on_bits, is) (is_access performed _ refl like)
+  is_retried _ _ never _ = absurd (cc only never)
+
+pub writes_retry :
+    (l : Lowerer) (last : Builder) (words : List ℕ) (how_many : ℕ) (name : Intrinsic)
+    (accessed : Data-Type) (code result : ℕ)
+    → (retried_by name ≡ Some code) × (is_scalar accessed.form ≡ true)
+    → Written l (get_or words 0 0) (get_or words 1 0) code (min accessed.size 8) last result
+    → WritesAnyAction l (record l { b = last }) words how_many name accessed result
+writes_retry l last words how_many name accessed code result (is, scalar) written = record {
+  was_supported = λ was. was;
+  claim = λ _ fit (operands, is_type, is_reached).
+      let (sized, whole) = has_width accessed (is_type, scalar) in
+      let c =
+        subst (λ width. Written l (get_or words 0 0) (get_or words 1 0) code width last result)
+          whole written in
+      let sides : IsWord l (get_or words 0 0) × IsWord l (get_or words 1 0) =
+        (operand_is_word operands 0 (omega only), operand_is_word operands 1 (omega only)) in
+      let valid : (is_width accessed.size ≡ true) × IsCode code = (sized, is_code code name is) in
+      let runs = retries c fit sides valid is_reached in
+      record {
+        lists = same_lists l last l.words;
+        is_word = (ended c fit sides valid).0.1;
+        runs =
+            runs_as runs
+              λ it _ _ ends loop performed sources values _ (like, is_accessed) (are_words, _) _.
+                let own = is_retried code name performed is like in
+                rw own.is_fetch (
+                  acts_less it (λ _ _ _ both. both.0)
+                    (fetches_by_retrying it own.bits own.order own.ty
+                      (has_size it performed accessed is_accessed own.ty own.is_accessed)
+                      (take how_many words) values sources
+                      (omega only (runs.writes.extends.objects,
+                          start_is_shorter last.objects it.program.objects ends.is_end.objects),
+                        are_before operands)
+                      are_words
+                      (rw (← operand_is_taken operands 0, ← operand_is_taken operands 1) loop)));
+      };
+}

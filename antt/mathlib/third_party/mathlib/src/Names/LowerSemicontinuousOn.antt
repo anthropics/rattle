@@ -1,19 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LowerSemicontinuousOn`.
+-- What the library has under `LowerSemicontinuousWithinAt`.
 
-pub from mathlib.Analysis.Convex.Approximation.LowerSemicontinuousOn use IsClosed-re_epigraph
-pub from mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousOn use
-    BddBelow-of_IsCompact, Disjoint-bi_inter-preimage-Iic_iff_exists_Finset,
-    IsCompact-inter-preimage-Iic, add, add', bi_sup, ci_sup, exists_IsMinOn, i_sup,
-    iff_IsClosed_epigraph, iff_le-liminf, iff_preimage-Iic, iff_preimage-Ioi, inf, inv, inv_iff,
-    le-liminf, neg, neg_iff, of_forall_IsMaxOn-and-mem, sum, sup, tsum
-pub from mathlib.Topology.Semicontinuity.Defs use LowerSemicontinuousOn
-pub from mathlib.Topology.Semicontinuity.Defs.LowerSemicontinuousOn use
-    comp, const, fold, frequently, iff, iff_Frequently, lower_semicontinuous_within_at, mono,
-    of_Frequently, «unfold», univ_iff
+pub from mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousWithinAt use
+    add, add', bi_sup, ci_sup, i_sup, iff_le-liminf, inf, inv, inv_iff, le-liminf, neg, neg_iff,
+    sum, sup, tsum
+pub from mathlib.Topology.Semicontinuity.Defs use LowerSemicontinuousWithinAt
+pub from mathlib.Topology.Semicontinuity.Defs.LowerSemicontinuousWithinAt use
+    comp, congr_of_EventuallyEq, const, fold, frequently, iff, iff_Frequently, mono, of_Frequently,
+    «unfold», univ_iff
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousOn.inv_iff,
-    mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousOn.neg_iff)
+pub ruleset simps = (mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousWithinAt.inv_iff,
+    mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousWithinAt.neg_iff)

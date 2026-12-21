@@ -1,119 +1,50 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules for a tree of requests.
+-- Whether a state is a user's depends only on its fixed part.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from RattleX86Execution.Trees use Allows, IsAnswer, IsRaising, Space, TreeWp, memory_after
-from X86.Base.Address use Contents
-from X86.Init use Bool, false, inl, inr, refl, true, if◌then◌else◌, ◌≡◌, ◌⊎◌
-use X86.Machine.Prog
-from X86.Machine.Prog use Exit, Prog
-from X86.Machine.Request use Req, Req-Ans
-from X86.State.Interrupt use Exception
+from RattleX86Execution.User use IsUserState, fixed_part
+use X86.Base.Bits
+from X86.Base.Size use Size32Up
+from X86.Init use [], true, ◌#◌, ◌≡◌, ◌≢◌
+use X86.State.Debug
+from X86.State.Debug use BreakpointKind, Debug
+from X86.State.Mode use
+    Regs-addressWidth, Regs-cetControl, Regs-in64BitMode, Regs-in8086Mode, Regs-inRealMode,
+    Regs-inUserMode, Regs-inV86Mode, Regs-mode, Regs-shadowActive, Regs-shadowEnabled,
+    Regs-tracking, Regs-trapPending, is64Bit
+from X86.State.Regs use Regs
+use X86.Std.BitVec
+from std.Path use ap, refl, subst⁻¹, ◌∙◌
 
-pub IsRaising_weaken : {Old New : Exception → Type 0} (reason : Exit)
-    → IsRaising Old reason
-    → ((fault : Exception) → Old fault → New fault)
-    → IsRaising New reason
-IsRaising_weaken (Exit.raise fault) raised implies = implies fault raised
-IsRaising_weaken _ never _ = never
+pub IsUserState_of_fixed :
+    {old : Regs} (new : Regs) → fixed_part new ≡ fixed_part old → IsUserState old → IsUserState new
+unfolding fixed_part Regs-mode Regs-inUserMode Regs-in8086Mode Regs-inRealMode Regs-inV86Mode
+    Regs-trapPending Regs-cetControl Regs-shadowEnabled Regs-shadowActive Regs-tracking
+IsUserState_of_fixed {old} _ same is_user =
+    let fixed : IsUserState (fixed_part old) = assumption in
+    assumption (subst⁻¹ IsUserState same fixed)
 
-mod _ {space : Space} {Faults : Exception → Contents → Type 0} {A : Type 0}
-    {Then : A → Contents → Type 0} {memory : Contents} where
-  pub TreeWp-ret :
-      {result : A} → Then result memory → TreeWp space Faults (Prog.ret result) memory Then
-  TreeWp-ret holds = record { out = holds }
+none_enabled : (debug : Debug) (kind : BreakpointKind)
+    → kind ≢ BreakpointKind.off
+    → Debug.watching (record debug { dr7.enables = 0 # 8 }) kind ≡ []
+unfolding Debug.watching Debug.Dr7-kind Bits.bit BitVec.getLsbD Bits.lane Bits.slice Bits.zext
+    BitVec.setWidth BitVec.◌>>>◌ BitVec.toNat BitVec.ofNat
+none_enabled _ BreakpointKind.off is_on = absurd (is_on refl)
+none_enabled _ _ _ = refl
 
-  pub TreeWp-raise : {fault : Exception}
-      → Faults fault memory
-      → TreeWp space Faults (Prog.exit (Exit.raise fault)) memory Then
-  TreeWp-raise holds = record { out = holds }
+mod _ {regs : Regs} (is_user : IsUserState regs) where
+  pub IsUserState-in64BitMode : Regs-in64BitMode regs ≡ true
+  unfolding Regs-in64BitMode is64Bit
+  IsUserState-in64BitMode = rw is_user.is_long_mode
 
-  pub TreeWp-if : (test : Bool) {yes no : Prog A}
-      → (test ≡ true → TreeWp space Faults yes memory Then)
-      → (test ≡ false → TreeWp space Faults no memory Then)
-      → TreeWp space Faults (if test then yes else no) memory Then
-  TreeWp-if true on_true _ = on_true refl
-  TreeWp-if false _ on_false = on_false refl
+  pub IsUserState-addressWidth : Regs-addressWidth regs ≡ Size32Up.b64
+  unfolding Regs-addressWidth
+  IsUserState-addressWidth = rw IsUserState-in64BitMode
 
-  mod _ {request : Req} {next : Req-Ans request → Prog A} where
-    pub TreeWp-ask :
-        Allows space request
-        → ((answer : Req-Ans request)
-            → IsAnswer space memory request answer
-            → TreeWp space Faults (next answer) (memory_after request memory) Then)
-        → TreeWp space Faults (Prog.ask request next) memory Then
-    TreeWp-ask allowed rest = record { out = (allowed, λ answer fits. (rest answer fits).out) }
-
-    pub TreeWp_answer :
-        TreeWp space Faults (Prog.ask request next) memory Then
-        → (answer : Req-Ans request) → IsAnswer space memory request answer
-        → TreeWp space Faults (next answer) (memory_after request memory) Then
-    TreeWp_answer holds answer fits = record { out = holds.out.1 answer fits }
-
-mod _ {space : Space} {Faults : Exception → Contents → Type 0} {A : Type 0} where
-  pub TreeWp_weaken_both :
-      {NewFaults : Exception → Contents → Type 0} {Old Then : A → Contents → Type 0} {tree : Prog A}
-      {memory : Contents}
-      → TreeWp space Faults tree memory Old
-      → ((fault : Exception) (last : Contents) → Faults fault last → NewFaults fault last)
-      → ((result : A) (last : Contents) → Old result last → Then result last)
-      → TreeWp space NewFaults tree memory Then
-  TreeWp_weaken_both {tree = Prog.ret _} holds _ on_return = TreeWp-ret (on_return _ _ holds.out)
-  TreeWp_weaken_both {tree = Prog.exit reason} {memory} holds on_fault _ = record {
-    out = IsRaising_weaken reason holds.out λ fault. on_fault fault memory;
-  }
-  TreeWp_weaken_both {tree = Prog.ask _ next} holds on_fault on_return =
-      TreeWp-ask holds.out.0 λ answer fits.
-        TreeWp_weaken_both {tree = next answer} (TreeWp_answer holds answer fits) on_fault on_return
-
-  pub TreeWp_weaken : {Old Then : A → Contents → Type 0} {tree : Prog A} {memory : Contents}
-      → TreeWp space Faults tree memory Old
-      → ((result : A) (last : Contents) → Old result last → Then result last)
-      → TreeWp space Faults tree memory Then
-  TreeWp_weaken holds = TreeWp_weaken_both holds λ _ _ same. same
-
-  mod _ {B : Type 0} {Then : B → Contents → Type 0} {second : A → Prog B} where
-    pub TreeWp-bind : {first : Prog A} {memory : Contents}
-        → TreeWp space Faults first memory
-            (λ result between. TreeWp space Faults (second result) between Then)
-        → TreeWp space Faults (Prog.bind first second) memory Then
-    unfolding Prog.bind
-    TreeWp-bind {first = Prog.ret _} holds = holds.out
-    TreeWp-bind {first = Prog.exit _} holds = record { out = holds.out }
-    TreeWp-bind {first = Prog.ask _ next} holds =
-        TreeWp-ask holds.out.0
-          λ answer fits. TreeWp-bind {first = next answer} (TreeWp_answer holds answer fits)
-
-  pub TreeWp-attempt :
-      {Then : Exception ⊎ A → Contents → Type 0} (tree : Prog A) {memory : Contents}
-      → TreeWp space (λ fault. Then (inl fault)) tree memory (λ result. Then (inr result))
-      → TreeWp space Faults (Prog.attempt tree) memory Then
-  unfolding Prog.attempt
-  TreeWp-attempt (Prog.ret _) holds = TreeWp-ret holds.out
-  TreeWp-attempt (Prog.exit (Exit.raise _)) holds = TreeWp-ret holds.out
-  TreeWp-attempt (Prog.exit _) never = absurd never.out
-  TreeWp-attempt (Prog.ask _ next) holds =
-      TreeWp-ask holds.out.0
-        λ answer fits. TreeWp-attempt (next answer) (TreeWp_answer holds answer fits)
-
-pub TreeWp-request :
-    {space : Space} {Faults : Exception → Contents → Type 0} (request : Req)
-    {Then : Req-Ans request → Contents → Type 0} {memory : Contents}
-    → Allows space request
-    → ((answer : Req-Ans request)
-        → IsAnswer space memory request answer
-        → Then answer (memory_after request memory))
-    → TreeWp space Faults (Prog.request request) memory Then
-unfolding Prog.request
-TreeWp-request _ allowed rest = TreeWp-ask allowed λ answer fits. TreeWp-ret (rest answer fits)
-
-pub TreeWp-anyUpTo :
-    {space : Space} {Faults : Exception → Contents → Type 0} (bound : ℕ)
-    {Then : ℕ → Contents → Type 0} {memory : Contents}
-    → ((n : ℕ) → n ≤ bound → Then n memory)
-    → TreeWp space Faults (Prog.anyUpTo bound) memory Then
-unfolding Prog.anyUpTo
-TreeWp-anyUpTo bound rest =
-    TreeWp-if _ (λ _. TreeWp-ret (rest 0 omega)) λ _. TreeWp-request (Req.any bound) tt rest
+  pub IsUserState-watching :
+      (kind : BreakpointKind) → kind ≢ BreakpointKind.off → Debug.watching regs.debug kind ≡ []
+  IsUserState-watching kind is_on =
+      ap (λ bits. Debug.watching (record regs.debug { dr7.enables = bits }) kind)
+        is_user.no_breakpoints
+      ∙ none_enabled regs.debug kind is_on

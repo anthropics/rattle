@@ -1,232 +1,194 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Following an `Emitted` along the one run of straight-line code that ends in a trap.
+-- The premises hold of a function that uses the stack check, a result's address, symbols and the pool.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Encoding use InRange, encode
-from Rattle.assembler.specs.Follows use Allows, Shows
-from Rattle.assembler.specs.Loaded use HasText
-from Rattle.assembler.specs.Machine use CanExecute, Core, access_of, destination, execute
-from Rattle.assembler_theory.specs.Lemmas.Chip use x86_chip
-from Rattle.o3_emission_tests.specs.World use World, few_rights, may_read
-from Rattle.o3_interface.specs.Boundary use AtReturn, entry_words
-from Rattle.o3_interface.specs.Compiled use host_of, scene_of
-from Rattle.o3_interface.specs.Emitted use Emitted, Performs, Runs, arrives, assumes, executes
-from Rattle.o3_interface.specs.Frame use Frame, GrantsSpills, IsWithin, Scene, core, space
-from Rattle.o3_interface.specs.Held use memory_of
-from Rattle.o3_interface.specs.Names use Names
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.machine.types use Size, Width
+from Rattle.o3_bytes.specs.Lines use Line
+from Rattle.o3_bytes.specs.Relocated use Relocated
+from Rattle.o3_emission.specs.Assembled use IsAssembled
+from Rattle.o3_emission.specs.Lemmas.Entering use each_at
+from Rattle.o3_emission.specs.Rewritten use
+    Rewritten, SparesReserved, above, checking, checking_late, register, spell, spell_all
+from Rattle.o3_emission_tests.specs.Lemmas.Assembling use assemble, computes, is_relocated
+from Rattle.o3_emission_tests.specs.Lemmas.Standing use
+    always_framed, fits_when_checked, keeps_no_base
+from Rattle.o3_emission_tests.specs.Samples use relay, relay_names, relay_places
 from Rattle.object.specs.Code use Code
-from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
-from Rattle.wide_run.specs.Run use Bytes, Fun, Junk, Mem, go, ret
-from Rattle.x64_refinement.specs.Instructions use Instruction
-from Rattle.x86_processor.specs.Instruction use MayRun, Registers, Step, is_kernel_entry
-from RattleFunction.Processor use Cpu
-from RattleLanguage.Bytes use in_range
-from RattleLemmas.Memory use unmapped
-from native.List use length
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Rattle.wide_x64_low.specs.Low use Code as Block
+from Rattle.x64.specs.Exec use meaning
+from Rattle.x64.types use AluOp, Coding, Imm, Inst, Op-Type as Op, Rm
+from Rattle.x64_asm.types use Item
+from Rattle.x64_layout_theory.specs.Agrees use Apart, Layout
+from Rattle.x64_layout_theory.specs.Laid use At, Begins, Bumps, IsHome, Laid, Opens, Passes, Sends
+from Rattle.x64_layout_theory.specs.Lemmas.Moving use PlacedMove, placed_Moves
+from RattleIntegers.Integer use pos
+from native.List use drop, get_elem?, take
+from std.Bool use Bool, false, not, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use refl, ◌≡◌
 
-mod _ {names : Names} {f : Fun} {code : Code} (it : World names f code) where
-  abbrev pub scene : Scene
-  scene = scene_of (host_of it.x86) names it.floats it.entry 0 f
+abbrev operation : Op → Item
+operation it = Item.Inst (Inst.Op Coding.Plain it)
 
-  abbrev pub first : Core
-  first = core scene it.start
+abbrev move_stack : AluOp → Item
+move_stack by = operation (Op.AluImm by (Rm.Reg (register 4)) (Imm.I64 (pos 8)))
 
-  abbrev placed : Placement
-  placed = record { image = it.linked; base = 0; offset = λ _. 0; has_label = λ _. omega }
+abbrev items : List Item
+items = [ move_stack AluOp.Sub, Item.Here (record { id = 0 }),
+    operation (Op.Store Width.W64 (above 4 (pos 0)) (register 11)), Item.Call (record { id = 2 }),
+    operation (Op.Mov Size.S64 (register 11) (Rm.Mem (above 4 (pos 0)))),
+    Item.Address (register 1) 0, Item.Address (register 7) 1, move_stack AluOp.Add,
+    Item.Tail (record { id = 2 }) ]
 
-  abbrev pub IsNotAbort : (at : ℕ) → Type 0
-  IsNotAbort at = ¬ (at ≡ it.linked.address (Symbol.Runtime Runtime.Overflow))
+-- ## The layout
 
-  mod _ (Always : Core → Type 0) where
-    -- These instructions run in turn, the last goes to a trap, and `Always` holds all the way.
-    abbrev pub IsLine : List Instruction → (from : ℕ) → Core → Type 0
-    IsLine [] from s =
-        Always s × IsNotAbort from × (is_kernel_entry it.x86.setting.image from ≡ true)
-    IsLine (i ∷ rest) from s =
-        let next = from + length (encode i) in
-        Always s
-        × IsNotAbort from
-        × InRange i
-        × HasText it.linked.text from (encode i)
-        × CanExecute i next s
-        × Allows (few_rights it.x86.setting) (access_of i s)
-        × ((result : ℕ) → IsLine rest (destination i next s) (execute i next result s))
+abbrev one_cell : Layout
+one_cell = record {
+  outgoing = 0;
+  area = 0;
+  vectors = 0;
+  nvectors = 0;
+  cells = 0;
+  ncells = 1;
+  top = 8;
+  incoming = 0;
+  span = 16;
+  lowered = false;
+}
 
-    -- The processor has this many of them left to run.
-    pub record IsOnLine (left : ℕ) (cpu : Cpu Registers) : Type 0 where
-      pub line : List Instruction
-      pub has_left : length line ≡ left
-      pub at : ℕ
-      pub s : Core
-      pub shows : Shows (x86_chip it.x86.machine) cpu.registers at s
-      pub has_bytes : s.bytes ≡ cpu.bytes
-      pub is_line : IsLine line at s
-      pub is_live : it.Live cpu
+is_apart : Apart one_cell
+is_apart = record { span = inl refl; area = omega; vectors = omega; cells = omega }
 
-    pub holds_always : (line : List Instruction) (at : ℕ) (s : Core) → IsLine line at s → Always s
-    holds_always [] _ _ is_line = is_line.0
-    holds_always (_ ∷ _) _ _ is_line = is_line.0
+abbrev home : ℕ → Option ℕ
+home zero = some 1
+home (suc _) = none
 
-    never_aborts : (line : List Instruction) (at : ℕ) (s : Core) → IsLine line at s → IsNotAbort at
-    never_aborts [] _ _ is_line = is_line.1
-    never_aborts (_ ∷ _) _ _ is_line = is_line.1
+sends : Sends one_cell (relay_places 2)
+sends = grind_qf
 
-    moves : (cpu : Cpu Registers) (line : List Instruction) (at : ℕ) (s : Core)
-        → Shows (x86_chip it.x86.machine) cpu.registers at s
-        → s.bytes ≡ cpu.bytes
-        → IsLine line at s
-        → it.Live cpu
-        → MayRun it.x86.machine it.x86.setting.image (few_rights it.x86.setting) cpu
-        → (later : Cpu Registers) × (left : ℕ) × (suc left ≡ length line)
-          × Step it.x86.machine it.x86.setting.image (few_rights it.x86.setting) cpu later
-          × IsOnLine left later
-    unfolding MayRun
-    moves _ [] _ _ shows _ (_, _, traps) _ may_run = absurd (
-        cc only (traps,
-          subst (λ pc. is_kernel_entry it.x86.setting.image pc ≡ false) shows.is_at may_run.0))
-    moves cpu (i ∷ rest) at s shows same (_, _, in_range, text, can, allows, goes_on) live may_run =
-        let (later, step, still) = it.retires cpu live may_run in
-        let sane = it.is_sane cpu live in
-        let (result, _, now_shows, has_bytes) =
-          (it.x86.follows.executes it.x86.setting.image placed (few_rights it.x86.setting) i at _
-              cpu.registers s it.x86.is_linked.has_code
-              (record { has_text = text; ends = refl; in_range = in_range }) shows
-              (λ address. subst⁻¹ (λ (b : Bytes). b address < 256) same (sane.has_bytes address))
-              (λ address n found.
-                subst (λ x. x < 256) (sane.has_image address n found) (sane.has_bytes address))
-              can allows tt).1
-            later
-            (subst⁻¹
-              (λ b.
-                Step it.x86.machine it.x86.setting.image (few_rights it.x86.setting)
-                  (record cpu { bytes = b }) later)
-              same step) in
-        (later, length rest, refl, step,
-          record {
-            line = rest;
-            has_left = refl;
-            at = _;
-            s = _;
-            shows = now_shows;
-            has_bytes = sym has_bytes;
-            is_line = goes_on result;
-            is_live = still;
-          })
+passes : Passes one_cell (relay_places 2)
+passes = grind_qf
 
-    follow : {Goal : ℕ → Cpu Registers → Type 0} {count : ℕ} {cpu : Cpu Registers}
-        → Runs scene (may_read it.x86.setting) (in_range it.x86.setting.stack) Goal count cpu
-        → (left : ℕ) → IsOnLine left cpu
-        → (later : Cpu Registers) × (made : ℕ) × (fewer : ℕ) × (made + fewer ≡ count + left)
-          × IsOnLine fewer later
-          × Goal made later
-    follow {count} {cpu} (arrives goal) left on = (cpu, count, left, refl, on, goal)
-    follow {cpu} (assumes next) left on =
-        follow (next (it.is_sane cpu on.is_live) it.is_mapped) left on
-    follow {cpu} (executes may_run next) left on =
-        let (later, fewer, fell, step, still) =
-          moves cpu on.line on.at on.s on.shows on.has_bytes on.is_line on.is_live may_run in
-        let (last, made, fewest, counted, there, goal) = follow (next later step) fewer still in
-        (last, made, fewest, omega only (counted, fell, on.has_left), there, goal)
+has_homes : (number i : ℕ)
+    → home number ≡ some i
+    → (block : Block) × (get_elem? relay.blocks number ≡ some block)
+      × IsHome relay_places relay items one_cell home i block
+has_homes (suc _) _ never = absurd (none-ne-some _ never)
+has_homes zero _ found = rw (← some-injective _ _ found) (_, refl, (_, refl,
+    At.move Coding.Plain refl
+      (placed_Moves is_apart (PlacedMove.to_cell {k = 0} omega refl omega refl))
+      (At.call false refl (inl refl) refl sends (
+        At.move Coding.Plain refl
+          (placed_Moves is_apart (PlacedMove.from_cell {k = 0} omega refl omega refl))
+          (At.address refl omega (
+            At.address refl omega
+              (At.tail passes (inl refl) (Bumps.moved (pos 8) refl refl) refl)))))))
 
-    mod _ (base : ℕ)
-        (emitted : Emitted {scene = scene} (record { start = it.start; base = base }) f) where
-      abbrev pub frame : Frame scene
-      frame = record { start = it.start; base = base }
+is_laid : Laid relay_places relay items 16
+is_laid = record {
+  layout = one_cell;
+  apart = is_apart;
+  coded = λ _ _ _ _ is_wider. absurd (omega only is_wider);
+  outgoing = refl;
+  area = refl;
+  incoming = refl;
+  sized = refl;
+  aligned = λ never. absurd (omega only never);
+  params = grind_qf;
+  results = tt;
+  home = home;
+  blocks = has_homes;
+  lone = λ _. refl;
+  first = 0;
+  begins = Begins.at_once;
+  start = 1;
+  opens = Opens.plain omega (Bumps.moved (pos 8) refl refl);
+  entry = At.falls refl;
+}
 
-      abbrev pub memory : Bytes → Mem
-      memory = memory_of (space frame) λ _. unmapped
+-- ## The lines, with the check before or after the frame is made
 
-      grants_spills : GrantsSpills frame (may_read it.x86.setting) (in_range it.x86.setting.stack)
-      grants_spills address is_spill = grind_qf only is_spill
+abbrev spelling : ℕ → Item → List Line
+spelling i =
+    spell relay_names (λ _. false) 8 (λ it. it) 0 (λ it. it) (always_framed true i)
+      (always_framed true i)
 
-      is_within :
-          IsWithin frame (λ _. unmapped) (may_read it.x86.setting) (in_range it.x86.setting.stack)
-      is_within address = grind_qf
+abbrev lines : (is_late : Bool) → List Line
+lines is_late =
+    checking (not is_late) 16
+    ++ spell_all spelling 0 (take 1 items)
+    ++ checking_late is_late
+    ++ spell_all spelling 1 (drop 1 items)
 
-      -- The function is in this state, and the code is still on its line.
-      pub record Reached (s : f.S) (rank left : ℕ) : Type 0 where
-        pub bytes : Bytes
-        pub cpu : Cpu Registers
-        pub holds : emitted.Holds rank s bytes cpu
-        pub is_on_line : IsOnLine left cpu
+is_rewritten : (is_late : Bool)
+    → (it : Rewritten relay_names relay_places relay items 16 (lines is_late)) × (it.is_late
+        ≡ is_late)
+unfolding meaning
+is_rewritten is_late =
+    (record {
+      pauses = λ _. false;
+      is_checked = true;
+      is_late = is_late;
+      shift = λ it. it;
+      base = 0;
+      rebase = λ it. it;
+      known = always_framed true;
+      has_lines = refl;
+      may_wait = λ _. (refl, (pos 8, refl, refl, omega, omega));
+      receives = grind_qf;
+      matches = grind_qf;
+      calls_out = λ _ _ _ _ _. refl;
+      may_skip = λ never. absurd (cc only never);
+      fits = λ i it found.
+          fits_when_checked relay_names items 16 i is_late it
+            (each_at SparesReserved items i it grind_qf found);
+      may_be_bare = λ _ never. absurd (cc only never);
+      stacks = λ _ _ _ never. absurd (cc only never);
+      is_tested = λ _ _. inl refl;
+      spares_reserved = grind_qf;
+      base_is_near = omega;
+      starts_unbased = refl;
+      keeps_base = λ i it _. keeps_no_base relay_names items 16 i is_late it;
+      rebases = λ _ _ _ _ _. inl refl;
+    },
+      refl)
 
-      pub enters : (line : List Instruction)
-          → IsLine line it.entry first
-          → (junk : Junk) × (rank : ℕ) × (left : ℕ) × Reached
-              (f.enter base (entry_words frame) junk)
-              rank left
-      enters line is_line =
-          let (cpu, _, left, _, on, goal) =
-            follow
-              (emitted.opens _ _
-                (record {
-                  is_at = it.is_at_entry.is_at;
-                  is_called = it.is_at_entry.is_called;
-                  is_on_stack = it.is_at_entry.is_on_stack;
-                })
-                λ address inside. grind_qf only inside)
-              _
-              (record {
-                line = line;
-                has_left = refl;
-                at = it.entry;
-                s = first;
-                shows = record {
-                  is_at = it.is_at_entry.is_at;
-                  register = refl;
-                  xmm = refl;
-                  wide = refl;
-                  flags = it.x86.follows.has_unknown_flags it.start.registers;
-                };
-                has_bytes = refl;
-                is_line = is_line;
-                is_live = it.starts_live;
-              }) in
-          elim goal [
-            | inl overflows ↦
-                absurd (
-                  never_aborts on.line on.at on.s on.is_line (sym on.shows.is_at ∙ overflows.is_at))
-            | inr (_, rank, junk, holds) ↦ (junk, rank, left,
-                record { bytes = cpu.bytes; cpu = cpu; holds = holds; is_on_line = on })
-          ]
+-- Where the label is.
+abbrev label_place : (is_late : Bool) → ℕ
+label_place true = 13
+label_place false = 18
 
-      pub steps : {s : f.S} {rank left : ℕ} (next : Junk → f.S)
-          → ((bytes : Bytes) → f.act s (memory bytes) ≡ go next (memory bytes))
-          → Reached s rank left
-          → (junk : Junk) × (new_rank : ℕ) × (fewer : ℕ) × Reached (next junk) new_rank fewer
-            × ((fewer < left) ⊎ ((fewer ≡ left) × (new_rank < rank)))
-      steps {s} {rank} {left} next acts now =
-          let (cpu, _, fewer, counted, on, (junk, new_rank, fell, holds)) =
-            follow
-              (subst (Performs frame f emitted.Holds rank (λ _. unmapped) now.bytes now.cpu)
-                (acts now.bytes)
-                (emitted.performs rank (λ _. unmapped) s now.bytes now.cpu (λ _ _. refl) now.holds)
-                _ _ is_within grants_spills)
-              left now.is_on_line in
-          (junk, new_rank, fewer,
-            record { bytes = now.bytes; cpu = cpu; holds = holds; is_on_line = on },
-            omega only (counted, fell))
+has_bytes : (is_late : Bool) → Relocated (lines is_late) [ 42 ] (assemble (lines is_late) [ 42 ])
+unfolding computes
+has_bytes true =
+    is_relocated (λ _. label_place true) (lines true) grind_qf [ 42 ] (λ _. omega) (inl omega) refl
+      refl
+has_bytes false =
+    is_relocated (λ _. label_place false) (lines false) grind_qf [ 42 ] (λ _. omega) (inl omega)
+      refl refl
 
-      pub returns : {s : f.S} {rank left : ℕ} (words : List ℕ)
-          → ((bytes : Bytes) → f.act s (memory bytes) ≡ ret words)
-          → Reached s rank left
-          → (cpu : Cpu Registers) × (bytes : Bytes) × (last : Core) × AtReturn frame words bytes cpu
-            × ((core scene cpu).register ≡ last.register)
-            × Always last
-      returns {s} {rank} {left} words acts now =
-          let (cpu, _, _, _, on, at_return) =
-            follow
-              (subst (Performs frame f emitted.Holds rank (λ _. unmapped) now.bytes now.cpu)
-                (acts now.bytes)
-                (emitted.performs rank (λ _. unmapped) s now.bytes now.cpu (λ _ _. refl) now.holds)
-                _ _ grants_spills)
-              left now.is_on_line in
-          (cpu, now.bytes, on.s, at_return, on.shows.register,
-            holds_always on.line on.at on.s on.is_line)
+is_assembled : (is_late : Bool)
+    → (code : Code) × (it : IsAssembled relay_names relay_places relay [ 42 ] code)
+      × (it.rewritten.is_late ≡ is_late)
+is_assembled is_late = (assemble (lines is_late) [ 42 ],
+    record {
+      items = items;
+      size = 16;
+      lines = lines is_late;
+      laid = is_laid;
+      rewritten = (is_rewritten is_late).0;
+      relocated = has_bytes is_late;
+    },
+    (is_rewritten is_late).1)
+
+pub relay_is_assembled : (code : Code) × IsAssembled relay_names relay_places relay [ 42 ] code
+relay_is_assembled = ((is_assembled false).0, (is_assembled false).1)
+
+pub late_check_is_assembled :
+    (code : Code) × (it : IsAssembled relay_names relay_places relay [ 42 ] code)
+    × (it.rewritten.is_late ≡ true)
+late_check_is_assembled = is_assembled true

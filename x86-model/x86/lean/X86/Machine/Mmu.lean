@@ -2,105 +2,94 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Guest.GuestPaging
+public import X86.Machine.Step
 
-/-! The translations that a processor caches. The rules are those of `Tlb` outside guests, and of
-`GuestTlb` inside them and for physical addresses. -/
+/-! Where a run has got to. `(x86 cfg).EndsIn s t .halted` says that some run from `s` reaches `t`,
+where every processor has stopped, nothing under way can wake one, and no shootdown or processor's
+store is pending. Even if devices then stay idle, accessed flags may be set, a store that a
+device buffered may reach memory, and a processor may write memory that it leases or find it
+changed. -/
 
 @[expose] public section
 namespace X86
+variable {n : Nat}
 
-/-- The host's walks change under a guest only by a flush that names them. -/
-def Tlb.changeHost (t : Tlb) (r : Paging) (v : TlbOp) : Tlb :=
-  match v, r.space with
-  | .flush f, some s => if f.asids.has 0#32 then t.change (s.host.view r) v else t
-  | .flush f, none => if f.asids.has 0#32 then t.change r v else t
-  | _, some _ => t
-  | _, none => t.change r v
+inductive Outcome
+  /-- A processor has not stopped or may wake, or its store or a shootdown is pending. A timer or a
+  message on its way counts even if held off by its priority or an illegal vector. -/
+  | running
+  /-- Every processor has stopped, and only a device could wake one. -/
+  | halted
+  /-- As `halted`, and some processor stopped on a fault it could not deliver. -/
+  | shutdown
+  /-- Some processor has left what the model covers. -/
+  | stuck (reason : Unmodelled)
+  deriving DecidableEq
 
-def TlbFlush.dropsHost (f : TlbFlush) (r : Paging) (w : Walk) : Bool :=
-  (Tlb.changeHost [w] r (.flush f)).isEmpty
+/-- An INIT, or an event for guest mode, can be taken. -/
+def Processor.initOrDivertedReady (c : Processor) : Bool :=
+  (c.regs.takes c.apic .init && c.apic.initPending) ||
+    Arrival.all.any fun x => c.status.accepts (.diverted x) && c.regs.diverts c.apic x
 
-structure Mmu where
-  tlb : Tlb
-  guestTlb : GuestTlb
+/-- An NMI, INIT or event for guest mode can be taken. -/
+def Processor.nmiOrInitReady (c : Processor) : Bool :=
+  (c.regs.takesNmi c.apic && c.apic.nmiPending) || c.initOrDivertedReady
 
-namespace Mmu
-variable (p : Profile) (cpu : CpuModel) (isRam : PAddr → Bool) (r : Paging) (m : Mmu)
+def Processor.interruptReady (c : Processor) : Bool :=
+  c.regs.takesInterrupts c.apic && (c.apic.extIntPending.isSome || c.apic.raced ||
+    c.apic.deliverable.any fun v => !c.regs.masks v)
 
-def empty : Mmu := ⟨[], .empty⟩
+/-- A wait may end at any time, so a waiting processor counts as running. -/
+def Processor.outcome (c : Processor) : Outcome :=
+  match c.status with
+  | .running _ (.exit (.stuck reason)) => .stuck reason
+  | .running _ _ | .ready | .stopped (.waiting _) => .running
+  | .stopped .halted => if c.nmiOrInitReady || c.interruptReady then .running else .halted
+  | .stopped .shutdown => if c.nmiOrInitReady then .running else .shutdown
+  | .stopped .waitForSipi =>
+    if c.initOrDivertedReady || (c.regs.takes c.apic .sipi && c.apic.sipiVector.isSome)
+    then .running else .halted
 
-def change (v : TlbOp) : Mmu := ⟨m.tlb.changeHost r v, m.guestTlb.change r v⟩
+/-- The outcome of two parts of a machine together. -/
+def Outcome.join : Outcome → Outcome → Outcome
+  | .stuck reason, _ | _, .stuck reason => .stuck reason
+  | .running, _ | _, .running => .running
+  | .shutdown, _ | _, .shutdown => .shutdown
+  | .halted, .halted => .halted
 
-/-- Nothing that `f` names is held. -/
-def spared (f : TlbFlush) : Bool :=
-  !m.tlb.any (f.dropsHost r)
-    && m.guestTlb.linear.all (fun x => !x.1.drops x.2 r (.flush f))
-    && m.guestTlb.nested.all fun w => !w.droppedBy (.flush f)
+/-- The signal would not wake a stopped processor. The error for an illegal vector might.
+`ignoresTimer` covers what an expiry requests. -/
+def Processor.ignores (c : Processor) : ApicSignal → Bool
+  | .fixed vector _ =>
+    legalVector vector && !(c.status.accepts (.deliver (.external vector)) &&
+      (c.regs.takesInterrupts c.apic || c.regs.route c.apic.preemptionTimer .interrupt == .divert))
+  | .timer => true
+  | _ => false
 
-/-- Carry out `f`, but keep the pages of linear addresses, marked stale. -/
-def expire (f : TlbFlush) : Mmu :=
-  let rest := m.change r (.flush f)
-  let host := m.tlb.filter (f.dropsHost r)
-  let guest := m.guestTlb.linear.filter fun x => x.1.drops x.2 r (.flush f)
-  { rest with
-    tlb := rest.tlb ++ host.filterMap Walk.lingering
-    guestTlb.linear := rest.guestTlb.linear ++ guest.filterMap fun x => x.2.lingering.map (x.1, ·) }
+def Processor.ignoresTimer (c : Processor) : Bool :=
+  (c.apic.timer.silent || c.ignores (.fixed c.apic.timer.vector .edge)) &&
+    c.apic.timerPending.all (fun vector => c.ignores (.fixed vector .edge)) &&
+    [.stopped, .expired].contains c.apic.preemptionTimer
 
-/-- Drop the stale pages that `f` names. -/
-def sweep (f : TlbFlush) : Mmu :=
-  { m with
-    tlb := m.tlb.filter fun w => !(w.stale && f.dropsHost r w)
-    guestTlb.linear :=
-      m.guestTlb.linear.filter fun x => !(x.2.stale && x.1.drops x.2 r (.flush f)) }
+/-- Messages and timers are ignored, and no shootdown or processor's store is pending. -/
+def Machine.quiescent (s : X86Machine n) : Bool :=
+  s.platform.inFlight.all (fun x => (s.processors.get x.1).ignores x.2) &&
+    s.platform.shootdowns.isEmpty &&
+    (List.finRange n).all fun i => s.mem.drained (.processor i) && (s.processors.get i).ignoresTimer
 
-def stale : Mmu :=
-  ⟨m.tlb.filter (·.stale), { GuestTlb.empty with linear := m.guestTlb.linear.filter (·.2.stale) }⟩
+def Machine.outcome (s : X86Machine n) : Outcome :=
+  (List.finRange n).foldr (fun i rest => (s.processors.get i).outcome.join rest)
+    (if s.quiescent then .halted else .running)
 
-inductive Translate : Lookup → Option MemEvent → Translation → Mmu → Prop
-  | host {la : Bits 64} {acc : Access} {e : Option MemEvent} {a : Translation} {t : Tlb}
-      (answer : Tlb.Translate p cpu isRam r la acc m.tlb e a t) (outside : r.inGuest = false) :
-      Translate (.linear la acc) e a { m with tlb := t }
-  | guest {q : Lookup} {e : Option MemEvent} {a : Translation} {g : GuestTlb}
-      (answer : GuestTlb.Translate p cpu isRam r m.guestTlb q e a g)
-      (inside : r.inGuest || q.linear?.isNone) : Translate q e a { m with guestTlb := g }
+def Lts.EndsIn {L : Type} (S : Lts L (X86Machine n)) (s t : X86Machine n) (o : Outcome) : Prop :=
+  S.Reachable s t ∧ t.outcome = o
 
-inductive Fill (e : MemEvent) : Mmu → Prop
-  | host {t : Tlb} (fill : Tlb.Fill p cpu r m.tlb e t) (outside : r.inGuest = false) :
-      Fill e { m with tlb := t }
-  | guest {g : GuestTlb} (fill : GuestTlb.Fill p cpu r m.guestTlb e g) (inside : r.inGuest) :
-      Fill e { m with guestTlb := g }
+/-- No processor is stuck. -/
+def Machine.NotStuck {Mem : Type} (s : Machine n Mem) : Prop :=
+  ∀ i reason, (s.processors.get i).outcome ≠ .stuck reason
 
-/-- Dirty flags set while a write waits for its translation, in the second table if `nested`. -/
-inductive SetDirty : Lookup → (nested : Bool) → MemEvent → Mmu → Prop
-  | host {la : Bits 64} {acc : Access} {e : MemEvent} {t : Tlb}
-      (marked : Tlb.SetDirty p cpu r la acc m.tlb e t) (outside : r.inGuest = false) :
-      SetDirty (.linear la acc) false e { m with tlb := t }
-  | guest {q : Lookup} {nested : Bool} {e : MemEvent} {g : GuestTlb}
-      (marked : GuestTlb.SetDirty p cpu r m.guestTlb q nested e g) (inside : r.inGuest) :
-      SetDirty q nested e { m with guestTlb := g }
+/-- The machine never leaves what the model covers. It may still shut down. -/
+def Lts.Defined {L Mem : Type} (S : Lts L (Machine n Mem)) (s : Machine n Mem) : Prop :=
+  S.Always s Machine.NotStuck
 
-inductive Evict : Mmu → Prop
-  | host (before after : Tlb) (w : Walk) (held : m.tlb = before ++ w :: after) :
-      Evict { m with tlb := before ++ after }
-  | linear (k : Nat) (held : k < m.guestTlb.linear.length) :
-      Evict { m with guestTlb.linear := m.guestTlb.linear.eraseIdx k }
-  | nested (k : Nat) (held : k < m.guestTlb.nested.length) :
-      Evict { m with guestTlb.nested := m.guestTlb.nested.eraseIdx k }
-
-def executable (a : PAddr) : Bool :=
-  if r.inGuest then m.guestTlb.executable isRam r a else m.tlb.executable isRam r a
-
-/-- Under `patchUndefined` only serializing makes another's code safe to run. SDM 3A 11.1.3. -/
-def mayHoldCode (a : PAddr) : Bool :=
-  (p.allows .patchUndefined && isRam a) || m.executable isRam r a
-
-def entries (la : Bits 64) (acc : Access) : List (PAddr × PageLevel) :=
-  if r.inGuest then m.guestTlb.entries cpu r la acc else m.tlb.entries r la
-
-def targets (la : Bits 64) : List (WalkPair × PAddr) :=
-  let plain := (m.tlb.targets r la).map fun x => (WalkPair.mk (some x.1) none, x.2)
-  (if r.inGuest then m.guestTlb.targets r la else plain).filter fun x => isRam x.2
-
-end Mmu
 end X86

@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- N1 beside a tactic's call on a face of an `hcom`.
+-- N1 beside a tactic's call that each side of a face makes for itself, with another term.
 -- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
@@ -12,8 +12,8 @@ same i = ℕ
 abbrev at : (ℕ → ℕ) → ℕ
 at g = g zero
 
-abbrev f : P → ℕ
-f (mk a b) = let h : (j : 𝕀) → ℕ [ ] = λ j. hcom 0 1 zero [ j = 0 ↦ _. rw same zero ] in a
+abbrev f : P → ((i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ n1 ]) → 𝕀 → ℕ
+f (mk a b) p j = let h : ℕ = hcom 0 1 (p j) [ j = 0 ∨ j = 1 ↦ _. rw same (p j) ] in a
 
-ok : Id ℕ (f (mk zero n1)) zero
-ok = refl
+ok : (p : (i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ n1 ]) → Id ℕ (f (mk zero n1) p 0) zero
+ok p = refl

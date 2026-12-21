@@ -2,14 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from feat.Base use N, z, s, D, get, ◌≡◌, rfl
-from feat.Inst use n_d
+from feat.Blocks use f, g, lifted, n_d, n_e
 
-mod _ (e : get N ≡ z) where
-  pub first : N
-  first = z
+abbrev pub x : N
+x = f
 
-  instance abbrev pub inner : D N
-  inner = record { value = s z }
+abbrev pub y : N × N
+y = get (N × N)
 
-  pub second : N
-  second = get N ⦃d = inner⦄
+pub e : y.0 ≡ z
+e = rfl
+
+abbrev pub w : N
+w = g
+
+abbrev pub here : N
+here = get N
+  where
+    instance h : D N
+    h = record { value = w }
+
+abbrev mutual
+  pub a : N → N
+  a z = get N
+  a (s n) = b n
+
+  pub b : N → N
+  b z = x
+  b (s n) = a n

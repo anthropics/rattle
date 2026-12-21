@@ -1,63 +1,116 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! In the logic, an impl's methods work only while its lifetimes last. So a solution ends a new `dyn` with
-//! each lifetime in its bounds, unless the caller needs it for longer. What is accepted doesn't depend on this.
+//! A solution beside the body that it is for.
 
-ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin };
+ghost { from Rattle.body.specs.Ranges use HasPoint, HasVariable, points_of, variables_of };
+ghost { from Rattle.body.specs.Reading use read };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::families::projections::flows_to;
-use crate::ids::OriginId;
-use crate::regions::{Region, Regions, Relations};
+use super::{LocalLifetime, Moment, Origin, Solution, Statement};
+use base::Id;
+use body::{Point, Ranged, Variable};
 
-/// `own` is the first of the `dyn`'s regions.
-pub(crate) fn note_object(relations: &mut Relations, mut regions: Regions, own: OriginId)
-    requires regions { regions.end ≤ relations.old.tables.regions }
-    requires own { HasOrigin relations.old.tables own }
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    regions.pop_front();
-    while let Some(region) = regions.pop_front() {
-        relations.tables.push_in_object(region, own);
-    }
+/// Its readers take a proof that the point or the variable is the body's.
+#[derive(Clone, Copy)]
+pub struct Solved<'a> {
+    function: Ranged<'a>,
+    solution: &'a Solution,
+    ghost has_points: { points_of (read function) ≤ length solution.now.statements },
+    ghost has_variables: { variables_of (read function) ≤ length solution.now.variables },
 }
 
-pub(super) fn shorten_objects(relations: &mut Relations)
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    while let Some((region, own, step)) = relations.tables.pop_in_object() {
-        if let Region::Origin(inner) = relations.tables.region(region)
-            && may_end_with(relations, own, inner)
+impl<'a> Solved<'a> {
+    /// `None` if the solution is for a body of another size.
+    pub fn new(function: Ranged<'a>, solution: &'a Solution) -> Option<Self>
+        ensures { IfSome result λ it. read it.function ≡ read function }
+    {
+        if solution.statements.len() != function.on_cancel().end().index()
+            || solution.variables.len() != function.variable_count()
         {
-            relations.tables.add_flow(inner, own, step);
+            return None;
         }
+        Some(Solved { function, solution })
     }
-}
 
-/// Whether `other` already outlives each of the caller's lifetimes that `origin` has to.
-fn may_end_with(relations: &mut Relations, origin: OriginId, other: OriginId) -> bool
-    requires origin { HasOrigin relations.old.tables origin }
-    requires other { HasOrigin relations.old.tables other }
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    let mut named = relations.tables.named_origins();
-    while let Some(wanted) = named.pop_front() {
-        if flows_to(relations, origin, wanted) && !outlives_named(relations, other, wanted) {
-            return false;
-        }
+    #[inline]
+    pub fn function(self) -> Ranged<'a>
+        ensures { read result ≡ read self.function }
+    {
+        self.function
     }
-    true
-}
 
-fn outlives_named(relations: &mut Relations, origin: OriginId, wanted: OriginId) -> bool
-    requires { HasOrigin relations.old.tables origin }
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    let mut named = relations.tables.named_origins();
-    while let Some(between) = named.pop_front() {
-        if relations.is_known(between, wanted) && flows_to(relations, origin, between) {
-            return true;
+    /// For a loop, this is its head.
+    #[inline]
+    pub fn before(self, point: Point) -> Moment
+        requires { HasPoint (read self.function) point }
+    {
+        self.statement(point).before
+    }
+
+    /// When a statement sets its variable.
+    #[inline]
+    pub fn during(self, point: Point) -> Moment
+        requires { HasPoint (read self.function) point }
+    {
+        self.statement(point).during
+    }
+
+    /// A branch's paths have joined there.
+    #[inline]
+    pub fn after(self, point: Point) -> Moment
+        requires { HasPoint (read self.function) point }
+    {
+        self.statement(point).after
+    }
+
+    /// The callee's lifetime parameters, and then the free lifetimes in each of its type arguments.
+    #[inline]
+    pub fn origins_of_call(self, call: Point) -> &'a [Origin]
+        requires { HasPoint (read self.function) call }
+    {
+        self.statement(call).callee.as_slice()
+    }
+
+    /// There is none if the borrow lasts past the return, or is behind a `&` or a raw pointer.
+    pub fn loan_at(self, borrow: Point) -> Option<LocalLifetime>
+        requires { HasPoint (read self.function) borrow }
+    {
+        let loan = self.statement(borrow).loan?;
+        if self.solution.is_given_to_caller(loan, self.before(borrow)) {
+            None
+        } else {
+            Some(loan)
         }
     }
-    false
+
+    /// The free lifetimes in its type, outermost first. A parameter has none, since the signature
+    /// gives them.
+    #[inline]
+    pub fn origins_of(self, variable: Variable) -> &'a [Origin]
+        requires { HasVariable (read self.function) variable }
+    {
+        self.solution
+            .variables
+            .at(Id::new(variable.index()))
+            .0
+            .as_slice()
+    }
+
+    /// For a variable whose type has a lifetime.
+    pub fn is_used_later(self, variable: Variable, moment: Moment) -> bool
+        requires { HasVariable (read self.function) variable }
+    {
+        match self.solution.variables.at(Id::new(variable.index())).1 {
+            Some(steps) => self.solution.includes(steps, moment),
+            None => true,
+        }
+    }
+
+    #[inline]
+    fn statement(self, point: Point) -> &'a Statement
+        requires { HasPoint (read self.function) point }
+    {
+        self.solution.statements.at(Id::new(point.index()))
+    }
 }

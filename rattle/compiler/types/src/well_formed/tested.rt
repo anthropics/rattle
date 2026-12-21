@@ -1,319 +1,313 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Testing each item when a check first reaches it.
+//! Looking items up as one function sees them.
 
-ghost { from Rattle.types.specs.Internal.Library use MarksLibrary, MarksLibraryIf };
-ghost { from Rattle.types.specs.Internal.Marking use HasRoom };
-ghost { from Rattle.types.specs.Checks.Kinds use IsScope };
-ghost { from Rattle.types.specs.Layout.Lookup use item_at };
-ghost { from Rattle.types.specs.Checks.Reachable use AreShared, HasLibrary, IsGood, or_local };
+ghost { from Rattle.std.specs.Collections.Hashed use referent as option_copied };
+ghost { from Rattle.types.specs.Internal.LocalIndex use IsIndexOf };
+ghost { from Rattle.types.specs.Internal.Recent use AreFound, IsRecent };
+ghost { from Rattle.types.specs.Items use lang_id };
 ghost {
-  from Rattle.types.specs.Checks.Tested use AreTested, NamesSeen, StayMarked, is_marked, is_seen
+  from Rattle.types.specs.Checks.Kinds use
+    IsPlain, asked_at, family_at, impl_shows, lifetime_count, parameter_count, parameter_shows,
+    part_at, part_shows, trait_in
 };
-ghost { from Rattle.types.specs.Views use world_of };
-ghost { from RattleLemmas.Options use IfSome, IsSome };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.types.specs.Closure.Mentions use header_of, id_in, parts_of, sort_of };
+ghost { from Rattle.types.specs.Views use has_id, is_real, real_count, world_of };
+ghost { from RattleLanguage.Options use find };
+ghost { from RattleLemmas.Options use IfSome, IsSome, and_then as option_and_then };
 ghost { from RattleLemmas.Tests use IsTrue };
 
-use super::kept::KeptMarks;
-use super::local_index::LocalIndex;
-use super::search::Search;
-use super::view::{View, id_in};
-use crate::{Generics, Item, Items, LangItem, Table, Ty};
-use base::{ItemId, Snapshot};
-use std::sync::Arc;
+use super::local_index::{LocalIndex, find_indexed};
+use super::recent::{Found, Recent, recall};
+use crate::{
+    Generics, Head, Item, ItemKind, Items, LangItem, Origin, Parameter, Part, Sort, Table, Ty,
+};
+use base::ItemId;
 
-/// A crate's items, with a mark on each that has passed along with all that it leads to.
-#[derive(Drop)]
-pub struct Tested<'a> {
+/// A crate's items, and those that one function adds.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
     items: &'a Items,
-    search: Search<'a>,
-    has_library: bool,
-    ghost has_room: { HasRoom items.now search },
-    ghost are_tested: { AreTested items.now search.marks },
-    ghost library: { MarksLibraryIf has_library items.now search.marks },
+    local: &'a [Item],
+    recent: &'a [Option<Found<'a>>],
+    index: LocalIndex<'a>,
+    ghost are_found: { AreFound items.now recent.now },
+    ghost is_indexed: { IsIndexOf index local.now },
 }
 
-impl<'a> Tested<'a> {
-    ghost { from Rattle.types.specs.Internal.LocalIndex use IsIndexOf };
-    ghost { from Rattle.types.specs.Internal.Marks use marks_of };
-
-    pub fn new(items: &'a Items) -> Self
-        ensures { result.items.now ≡ items.now }
+impl<'a> View<'a> {
+    pub fn new(items: &'a Items, local: &'a [Item]) -> Self
+        ensures { (result.items.now ≡ items.now) × (result.local.now ≡ local.now) }
     {
-        Tested {
+        View {
             items,
-            search: Search::new(items),
-            has_library: false,
+            local,
+            recent: &[],
+            index: LocalIndex::none(),
         }
     }
 
-    /// It starts from those marks, if the items haven't changed since.
-    pub fn resume(items: &'a Items, kept: &KeptMarks) -> Self
-        ensures { result.items.now ≡ items.now }
+    /// The same, but it tries these first.
+    #[inline]
+    pub(super) fn recalling(items: &'a Items, local: &'a [Item], recent: &'a Recent<'a>) -> Self
+        requires { IsRecent items.now recent.now }
+        ensures { (result.items.now ≡ items.now) × (result.local.now ≡ local.now) }
     {
-        match items.stamp() {
-            Some(stamp) if Arc::ptr_eq(stamp, &kept.stamp) => Tested {
-                items,
-                search: Search::with_marks(items, &kept.marks),
-                has_library: kept.has_library,
-            },
-            _ => Tested::new(items),
+        View {
+            items,
+            local,
+            recent: recent.slots(),
+            index: LocalIndex::none(),
         }
     }
 
-    pub fn keep(&self) -> Option<KeptMarks> {
-        Some(KeptMarks {
-            stamp: self.items.stamp()?.clone(),
-            marks: self.search.copy_marks(),
-            has_library: self.has_library,
-        })
+    /// The same, but it finds local items by the index.
+    #[inline]
+    pub fn indexed(self, index: LocalIndex<'a>) -> Self
+        requires { IsIndexOf index self.local.now }
+        ensures {
+            (result.items.now ≡ self.items.now) × (result.local.now ≡ self.local.now)
+        }
+    {
+        View {
+            items: self.items,
+            local: self.local,
+            recent: self.recent,
+            index,
+        }
+    }
+
+    /// A returned `impl Trait` has its field only among the first local items.
+    #[inline(always)]
+    pub fn find(self, id: ItemId) -> Option<&'a Item>
+        ensures { option_copied result ≡ world_of self.items.now self.local.now id }
+    {
+        if let Some(first) = self.first_local(id) {
+            return Some(first);
+        }
+        if let Some(found) = recall(self.recent, id) {
+            return Some(found.item);
+        }
+        match self.items.find(id) {
+            Some(item) => Some(item),
+            None => self.find_local(id),
+        }
     }
 
     #[inline]
-    pub fn items(&self) -> &'a Items
-        ensures same { result.now ≡ self.now.items.now }
-        ensures tested { AreTested result.now (marks_of self.now) }
+    pub(super) fn first_local(self, id: ItemId) -> Option<&'a Item>
+        ensures {
+            option_copied result
+            ≡ find (has_id id) (take (real_count self.local.now) self.local.now)
+        }
     {
-        self.items
+        find_among(&self.local[..real_count(self.local)], id)
     }
 
-    /// It finds sooner what was tested last.
-    #[inline]
-    pub fn view<'b>(&'b self, local: &'b [Item]) -> View<'b>
-        ensures items { result.items.now ≡ self.now.items.now }
-        ensures local { result.local.now ≡ local.now }
+    #[inline(always)]
+    pub fn find_local(self, id: ItemId) -> Option<&'a Item>
+        ensures { option_copied result ≡ find (has_id id) self.local.now }
     {
-        self.search.view(self.items, local)
-    }
-
-    pub fn marks(&self) -> Snapshot<Vec<bool>>
-        ensures { result.value ≡ marks_of self.now }
-    {
-        self.search.marks()
-    }
-
-    /// Whether there is such an item, and it passes with all that it leads to. The answer doesn't
-    /// depend on earlier calls.
-    pub fn reach(&mut self, id: ItemId) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures marked {
-            IsTrue result → IsTrue (is_marked self.old.items.now (marks_of self.new) id)
+        if let Some(index) = self.index.positions() {
+            return find_indexed(self.local, index, id);
         }
-        ensures found { IsTrue result → IsSome (item_at self.old.items.now id) }
-        ensures complete {
-            (good : _) → IsGood self.old.items.now good → IsTrue (good id) → IsTrue result
-        }
-    {
-        self.search.reach(self.items, id)
-    }
-
-    /// The same, but it may also be one of a function's own items, which this doesn't test.
-    #[inline]
-    pub fn see(&mut self, local: &[Item], id: ItemId) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result → IsTrue (is_seen self.old.items.now (marks_of self.new) local.now id)
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → IsTrue (or_local good local.now id)
-            → IsTrue result
-        }
-        ensures found { IsTrue result → IsSome (world_of self.old.items.now local.now id) }
-    {
-        self.see_indexed(local, LocalIndex::none(), id)
-    }
-
-    /// The same, but it finds those by the index.
-    #[inline]
-    pub fn see_indexed(&mut self, local: &[Item], by_id: LocalIndex<'_>, id: ItemId) -> bool
-        requires { IsIndexOf by_id local.now }
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result → IsTrue (is_seen self.old.items.now (marks_of self.new) local.now id)
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → IsTrue (or_local good local.now id)
-            → IsTrue result
-        }
-        ensures found { IsTrue result → IsSome (world_of self.old.items.now local.now id) }
-    {
-        self.search.recalls_mark(self.items, id)
-            || View::new(self.items, local)
-                .indexed(by_id)
-                .find_local(id)
-                .is_some()
-            || self.reach(id)
-    }
-
-    pub fn reach_table(&mut self, local: &[Item], table: &Table) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result
-            → NamesSeen (is_seen self.old.items.now (marks_of self.new) local.now) table.now
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → NamesSeen (or_local good local.now) table.now
-            → IsTrue result
-        }
-    {
-        for index in 0..table.len() {
-            if !self.see_any(local, id_in(table.head_at(Ty::from_index(index)))) {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// The same, along with the test of the table itself, which looks up the same items.
-    pub fn reach_scope<'b>(
-        &mut self,
-        local: &'b [Item],
-        by_id: LocalIndex<'b>,
-        table: &Table,
-        generics: &Generics,
-    ) -> bool
-    where
-        'a: 'b,
-        requires { IsIndexOf by_id local.now }
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result
-            → NamesSeen (is_seen self.old.items.now (marks_of self.new) local.now) table.now
-        }
-        ensures scope {
-            IsTrue result → IsScope (world_of self.old.items.now local.now) table.now generics.now
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → AreShared self.old.items.now good local.now
-            → NamesSeen (or_local good local.now) table.now
-            → IsScope (world_of self.old.items.now local.now) table.now generics.now
-            → IsTrue result
-        }
-    {
-        self.search
-            .reach_scope(self.items, local, by_id, table, generics)
-    }
-
-    /// What lowering calls by name. Only the first success costs anything.
-    #[inline]
-    pub fn reach_library(&mut self) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures marked { IsTrue result → MarksLibrary self.old.items.now (marks_of self.new) }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → HasLibrary self.old.items.now good
-            → IsTrue result
-        }
-    {
-        if !self.has_library && self.test_library() {
-            self.has_library = true;
-        }
-        self.has_library
-    }
-
-    fn test_library(&mut self) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures marked { IsTrue result → MarksLibrary self.old.items.now (marks_of self.new) }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → HasLibrary self.old.items.now good
-            → IsTrue result
-        }
-    {
-        let items = self.items;
-        let impls = View::new(items, &[]).drop_impls();
-        if !self.reach_any(items.lang(LangItem::Drop)) {
-            return false;
-        }
-        if !self.reach_any(items.lang(LangItem::Future)) {
-            return false;
-        }
-        self.reach_present(&impls)
-    }
-
-    fn reach_any(&mut self, id: Option<ItemId>) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures marked {
-            IsTrue result
-            → IfSome id λ it. IsTrue (is_marked self.old.items.now (marks_of self.new) it)
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → IfSome id (λ it. IsTrue (good it))
-            → IsTrue result
-        }
-    {
-        match id {
-            Some(id) => self.reach(id),
-            None => true,
-        }
-    }
-
-    fn reach_present(&mut self, ids: &[ItemId]) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures marked {
-            IsTrue result
-            → All
-                (λ id.
-                  IsSome (item_at self.old.items.now id)
-                  → IsTrue (is_marked self.old.items.now (marks_of self.new) id))
-                ids.now
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → All (λ id. IsSome (item_at self.old.items.now id) → IsTrue (good id)) ids.now
-            → IsTrue result
-        }
-    {
-        for &id in ids {
-            if self.items.find(id).is_some() && !self.reach(id) {
-                return false;
-            }
-        }
-        true
+        find_among(self.local, id)
     }
 
     #[inline]
-    fn see_any(&mut self, local: &[Item], id: Option<ItemId>) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result
-            → IfSome id λ it. IsTrue (is_seen self.old.items.now (marks_of self.new) local.now it)
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → IfSome id (λ it. IsTrue (or_local good local.now it))
-            → IsTrue result
+    pub(super) fn named_by(self, head: Head) -> Option<&'a Item>
+        ensures {
+            option_copied result
+            ≡ option_and_then (world_of self.items.now self.local.now) (id_in head)
         }
     {
-        match id {
-            Some(id) => self.see(local, id),
-            None => true,
+        self.find(id_in(head)?)
+    }
+
+    #[inline]
+    pub fn find_a(self, sort: Sort, id: ItemId) -> Option<&'a Item>
+        ensures found {
+            IfSome result λ it.
+              (world_of self.items.now self.local.now id ≡ Some it.now)
+              × (sort_of it.now.kind ≡ sort)
+        }
+        ensures complete {
+            (it : _)
+            → world_of self.items.now self.local.now id ≡ Some it
+            → sort_of it.kind ≡ sort
+            → IsSome result
+        }
+    {
+        let item = self.find(id)?;
+        if Sort::of(item) == sort {
+            Some(item)
+        } else {
+            None
         }
     }
+
+    pub(super) fn part_at(self, trait_id: ItemId, index: u32) -> Option<&'a Part>
+        ensures {
+            option_copied result
+            ≡ part_at (world_of self.items.now self.local.now) trait_id index
+        }
+    {
+        parts_of(self.find(trait_id)?).get(index as usize)
+    }
+
+    pub fn part_shows(self, trait_id: ItemId, index: u32) -> Option<ItemId>
+        ensures {
+            result ≡ part_shows (world_of self.items.now self.local.now) trait_id index
+        }
+    {
+        let item = self.find(trait_id)?;
+        match parts_of(item).get(index as usize)? {
+            Part::Witness(bound) => trait_in(item.table(), *bound),
+            _ => None,
+        }
+    }
+
+    pub(super) fn family_at(self, trait_id: ItemId, index: u32) -> Option<ItemId>
+        ensures {
+            result ≡ family_at (world_of self.items.now self.local.now) trait_id index
+        }
+    {
+        match self.part_at(trait_id, index)? {
+            Part::Family(id) => Some(*id),
+            _ => None,
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn impl_shows(self, id: ItemId) -> Option<ItemId>
+        ensures { result ≡ impl_shows (world_of self.items.now self.local.now) id }
+    {
+        implemented_by(self.find(id)?)
+    }
+
+    #[inline]
+    pub fn lang(self, lang: LangItem) -> Option<ItemId>
+        ensures { result ≡ lang_id self.items.now lang }
+    {
+        self.items.lang(lang)
+    }
+
+    pub fn is_plain(self, id: ItemId) -> bool
+        ensures { IsTrue result ↔ IsPlain (world_of self.items.now self.local.now) id }
+    {
+        matches!(
+            self.find(id),
+            Some(item) if Sort::of(item) == Sort::Trait && item.generics().inherited() == 0
+        )
+    }
+}
+
+#[inline]
+#[inline]
+pub(super) fn id_in(head: Head) -> Option<ItemId>
+    ensures { result ≡ id_in head }
+{
+    match head {
+        Head::Named(id) | Head::Impl(id) | Head::BuiltIn(id) => Some(id),
+        Head::Bound { trait_id, .. } => Some(trait_id),
+        _ => None,
+    }
+}
+
+pub fn parts_of(item: &Item) -> &[Part]
+    ensures { result.now ≡ parts_of item.now.kind }
+{
+    match item.kind() {
+        ItemKind::Trait(it) => it.parts(),
+        _ => &[],
+    }
+}
+
+/// A type that the table lacks is no bound.
+#[inline]
+pub fn trait_in(table: &Table, bound: Ty) -> Option<ItemId>
+    ensures { result ≡ trait_in table.now bound }
+{
+    if !table.has(bound) {
+        return None;
+    }
+    match table.head_at(bound) {
+        Head::Bound { trait_id, .. } => Some(trait_id),
+        _ => None,
+    }
+}
+
+#[inline]
+pub(super) fn implemented_by(item: &Item) -> Option<ItemId>
+    ensures { result ≡ option_and_then (trait_in item.now.table) (header_of item.now.kind) }
+{
+    match item.kind() {
+        ItemKind::Impl(it) => trait_in(item.table(), it.implements()?),
+        _ => None,
+    }
+}
+
+#[inline]
+pub(super) fn parameter_shows(table: &Table, generics: &Generics, index: usize) -> Option<ItemId>
+    ensures { result ≡ parameter_shows table.now generics.now index }
+{
+    match generics.parameters().get(index)? {
+        Parameter::Witness(bound) => trait_in(table, *bound),
+        _ => None,
+    }
+}
+
+#[inline]
+pub(super) fn asked_at(item: &Item, index: usize) -> Option<ItemId>
+    ensures { result ≡ asked_at item.now index }
+{
+    parameter_shows(item.table(), item.generics(), index)
+}
+
+#[inline]
+pub fn lifetime_count(item: &Item) -> u64
+    ensures value { result ≡ lifetime_count item.now }
+    ensures few { result ≤ 4294967295 }
+{
+    item.generics().lifetime_count() as u64
+}
+
+#[inline]
+pub fn parameter_count(item: &Item) -> u64
+    ensures value { result ≡ parameter_count item.now }
+    ensures few { result ≤ 4294967295 }
+{
+    item.generics().parameter_count() as u64
+}
+
+#[inline]
+fn find_among<'a>(local: &'a [Item], id: ItemId) -> Option<&'a Item>
+    ensures { option_copied result ≡ find (has_id id) local.now }
+{
+    for item in local {
+        if item.id() == id {
+            return Some(item);
+        }
+    }
+    None
+}
+
+/// A function's own items start with this many returned `impl Trait`s, each with its field.
+#[inline]
+pub fn real_count(local: &[Item]) -> usize
+    ensures { (result ≡ real_count local.now) × (result ≤ length local.now) }
+{
+    let mut count = 0;
+    while count < local.len() && is_real(&local[count]) {
+        count += 1;
+    }
+    count
+}
+
+#[inline]
+fn is_real(item: &Item) -> bool
+    ensures { result ≡ is_real item.now }
+{
+    matches!(item.kind(), ItemKind::Type(it) if matches!(it.origin(), Origin::Derived))
 }

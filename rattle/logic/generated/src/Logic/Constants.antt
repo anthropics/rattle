@@ -1,75 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The value of a constant or a static. The compiler computes it, and writes down its model.
+-- A derived drop ends and panics just as dropping what it holds does.
 
-mod Constants {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleDescriptions.Linking.Constant {𝓁} use scalar_with
-from RattleGenerated.Statics.Integers {𝓁} use integer_model
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Operators use wrap
-from RattleLanguage.Syntax use IntTy, Ty
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Model use Model, listed, nil
-from RattleOwnership.References use scalar_model, variant
-from RattleOwnership.Source {𝓁} use SourceType
-from RattleOwnership.Values use integer_of
-from RattleSpecs.Markers {𝓁} use Holding
-from native.Bool use eqb
-from std.Bool use Bool, not
-from std.List use List
-from std.Option use none
-from std.Path use ◌≡◌
+mod Contents {𝓁} where
+from RattleDescriptions.Calls use panic
+from RattleDescriptions.Mode {𝓁} use Effects
+from RattleGenerated.Logic.Claims {𝓁} use AllOf, AnyOf
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from std.List use [], ◌∷◌
+from std.Logic use Lift, ◌⊎◌
 
-abbrev pub constant_scalar : Ty → (bits : ℕ) → Model
-constant_scalar ty bits = scalar_model (scalar_with x86_64 ty bits)
+abbrev pub OptionEnds : {T : Type 0} → (T → Type 𝓁) → Option T → Type 𝓁
+OptionEnds _ None = Unit
+OptionEnds ends (Some value) = ends value
 
-abbrev pub constant_integer : Ty → (bits : ℕ) → Model
-constant_integer ty bits = integer_model (integer_of (scalar_with x86_64 ty bits))
+abbrev pub OptionPanics : {T : Type 0} → (T → Effects) → Option T → Type 𝓁
+OptionPanics _ None = Lift {0, 𝓁} ⊥
+OptionPanics allows (Some value) = allows value panic
 
--- A const parameter's value, as code reads it from the bits.
-abbrev pub signed_parameter : IntTy → (bits : ℕ) → ℤ
-signed_parameter ty bits = wrap ty (pos bits)
+abbrev pub ResultEnds : {T E : Type 0} → (T → Type 𝓁) → (E → Type 𝓁) → Result T E → Type 𝓁
+ResultEnds ends _ (Ok value) = ends value
+ResultEnds _ ends (Err error) = ends error
 
-abbrev pub bool_parameter : (bits : ℕ) → Bool
-bool_parameter bits = not (eqb bits 0)
+abbrev pub ResultPanics : {T E : Type 0} → (T → Effects) → (E → Effects) → Result T E → Type 𝓁
+ResultPanics allows _ (Ok value) = allows value panic
+ResultPanics _ allows (Err error) = allows error panic
 
-abbrev pub constant_elements : List Model → Model
-constant_elements = listed
+abbrev pub EachEnds : {T : Type 0} → (T → Type 𝓁) → Type 𝓁
+EachEnds {T} ends = AllOf [ (value : T) → ends value ]
 
-abbrev pub constant_variant : ℕ → (fields : List Model) → Model
-constant_variant = variant
+abbrev pub SomePanics : {T : Type 0} → (T → Effects) → Type 𝓁
+SomePanics {T} allows = AnyOf [ (value : T) × allows value panic ]
 
-abbrev pub no_generics : record {}
-no_generics = record {}
+abbrev pub ByEither : (Marks Fields : Type 𝓁) → Type 𝓁
+ByEither Marks Fields = Marks ⊎ Fields
 
-pub record ConstantGenerics : Type (𝓁 + 1) where
+abbrev pub ByBoth : (Marks Fields : Type 𝓁) → Type 𝓁
+ByBoth Marks Fields = Marks × Fields
 
-abbrev pub with_wide_words : Declarations
-with_wide_words = record {
-  target = x86_64;
-  limits = record { max_type_depth = 0 };
-  types = λ _. none;
-  impls = λ _. none;
-  any_trait = 0;
-  thread_locals = λ _. none;
-}
+abbrev pub NothingShown {κ} : Type κ
+NothingShown = Unit {κ}
 
--- It holds no `&mut`, and only a negative `isize` depends on the declarations.
-abbrev pub constant_value : (T : Declarations → SourceType) → Model → (T with_wide_words).Value
-constant_value T = (T with_wide_words).decode λ _. nil
-
-abbrev pub IsValue : {A : Type 0} → A → A → Type 0
-IsValue result value = result ≡ value
-
--- A trait's constant has this value.
-abbrev pub holding_value : (T : SourceType) → T.Value → Holding
-holding_value T value = record { type = T.name; Is = λ m π. T.decode π m ≡ value }
-
-abbrev pub ConstantSource : Type (𝓁 + 1)
-ConstantSource = Declarations → SourceType
-
-abbrev pub HeldConstant : Type (𝓁 + 1)
-HeldConstant = Declarations → Holding
+abbrev pub BothShown {κ} : (One Other : Type κ) → Type κ
+BothShown One Other = One × Other

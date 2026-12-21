@@ -1,157 +1,92 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How large a type is, against the limits and against another type.
+//! The unknowns that have been set, in order.
 
-ghost { from Rattle.types.specs.Table use Has };
+ghost { from Rattle.types.specs.Layout.Trail use Records, Rises };
+ghost { from Rattle.types.types use inference-trail-Step as Step, table-Ty as Ty };
+ghost { from native.List use get_elem? as slice_get };
 
-use crate::Ty;
-use crate::inference::unknowns::unknown_at;
-use crate::inference::{Inference, Survey};
-use limits::EffortConfig;
-use walk::Preorder;
+use crate::{Ty, UnknownKind};
+use std::marker::Model;
 
-impl Inference {
-    /// It calls `give_up` if the type is too large.
-    pub fn is_too_large(&self, ty: Ty, limits: &EffortConfig) -> bool
-        requires { Has self.now.table ty }
-    {
-        self.survey(ty, limits) == Survey::TooLarge
-    }
+#[derive(Clone, Copy)]
+pub(crate) struct Step {
+    pub(crate) unknown: u32,
+    pub(crate) kind: UnknownKind,
+    /// The newest type that this step or an earlier one chose.
+    newest: u32,
+}
 
-    /// It calls `give_up` if the type is too large.
-    #[inline]
-    pub fn survey(&self, ty: Ty, limits: &EffortConfig) -> Survey
-        requires { Has self.now.table ty }
-    {
-        match self.survey_within(ty, limits.max_type_size()) {
-            Survey::TooLarge => self.survey_large(ty, limits),
-            found => found,
-        }
-    }
+#[derive(Drop)]
+pub(crate) struct Trail {
+    steps: Vec<Step>,
+    ghost invariant: {
+        Rises steps
+    },
+}
 
-    /// Each witness that a type holds repeats the type's arguments, so a nest of such types is
-    /// exponentially larger than it reads. Those witnesses get the larger limit.
-    #[cold]
-    fn survey_large(&self, ty: Ty, limits: &EffortConfig) -> Survey
-        requires { Has self.now.table ty }
-    {
-        let found = if self.fits_without_witnesses(ty, limits.max_type_size()) {
-            self.survey_within(ty, limits.max_inferred_size())
-        } else {
-            Survey::TooLarge
-        };
-        if found == Survey::TooLarge {
-            self.give_up();
-        }
-        found
-    }
+impl Model for Trail {
+    ghost Value = { List Step };
 
-    /// A witness counts as one node.
-    fn fits_without_witnesses(&self, ty: Ty, most: u32) -> bool
-        requires { Has self.now.table ty }
-    {
-        let (mut left, mut walk) = (most, Preorder::new(ty));
-        while let Some(written) = walk.next() {
-            if left == 0 {
-                return false;
-            }
-            left -= 1;
-            let part = self.resolve(written);
-            if !self.table.head_at(part).is_impl_or_rule() {
-                walk.enter(self.table.children_at(part));
-            }
-        }
-        true
+    ghost Trail = {
+        λ steps. steps
+    };
+}
+
+impl Trail {
+    pub(crate) fn new() -> Self {
+        Trail { steps: Vec::new() }
     }
 
     #[inline]
-    fn survey_within(&self, ty: Ty, most: u32) -> Survey
-        requires { Has self.now.table ty }
-    {
-        let mut found = Survey::Known;
-        let mut left = most.saturating_sub(1) as usize;
-        let mut walk = Preorder::new(ty);
-        while let Some(written) = walk.next() {
-            let part = self.resolve(written);
-            let size = self.unknowns.settled_size(part) as usize;
-            if size > 0 {
-                if size - 1 > left {
-                    return Survey::TooLarge;
-                }
-                left -= size - 1;
-                continue;
-            }
-
-            let children = self.table.children_at(part);
-            if children.len() > left {
-                return Survey::TooLarge;
-            }
-            if children.is_empty() && unknown_at(&self.table, part).is_some() {
-                found = Survey::HasUnknown;
-            }
-            left -= children.len();
-            walk.enter(children);
+    pub(crate) fn push(&mut self, unknown: u32, kind: UnknownKind, ty: Ty)
+        ensures added { Records self.new unknown ty }
+        ensures kept {
+            (other : ℕ) (its : Ty) → Records self.old other its → Records self.new other its
         }
-        found
+    {
+        let before = newest(self.steps.as_slice());
+        self.steps.push(Step {
+            unknown,
+            kind,
+            newest: before.max(ty.index()),
+        });
     }
 
-    /// Like `is_too_large`, with the limit for any type in a body. It may miss one that has unknowns.
-    #[inline]
-    pub fn is_too_large_to_infer(&mut self, ty: Ty, limits: &EffortConfig) -> bool
-        requires { Has self.old.table ty }
-        ensures { self.new ≡ self.old }
-    {
-        let resolved = self.resolve(ty);
-        if self.table.children_at(resolved).is_empty() {
-            return false;
-        }
-        self.unknowns.measure(&self.table, resolved);
-        if self.unknowns.least_size(resolved) <= limits.max_inferred_size() {
-            return false;
-        }
-        self.give_up();
-        true
+    pub(crate) fn steps(&self) -> &[Step] {
+        self.steps.as_slice()
     }
 
-    /// The same for each entry of the table, with or without the witnesses by an impl or a rule.
-    pub fn any_is_too_large_to_infer(&mut self, limits: &EffortConfig, with_witnesses: bool) -> bool
-        ensures { self.new ≡ self.old }
+    /// Gives `None` once no step chose a type from `first` on.
+    pub(crate) fn pop_from(&mut self, first: u32) -> Option<Step>
+        ensures done {
+            result ≡ None
+            → (other : ℕ) (its : Ty) → Records self.old other its
+            → Records self.new other its × (its.index < first)
+        }
+        ensures kept {
+            (step : Step)
+            → result ≡ Some step
+            → (other : ℕ) (its : Ty) → step.unknown ≢ other
+            → Records self.old other its
+            → Records self.new other its
+        }
     {
-        let limit = limits.max_inferred_size();
-        let is_too_large = self
-            .unknowns
-            .any_is_larger(&self.table, limit, with_witnesses);
-        if is_too_large {
-            self.give_up();
+        if newest(self.steps.as_slice()) < first {
+            return None;
         }
-        is_too_large
+        self.steps.pop()
     }
+}
 
-    /// A measured type has no unknown, but not every such type is measured.
-    #[inline]
-    pub fn is_measured(&self, ty: Ty) -> bool
-        requires { Has self.now.table ty }
-    {
-        self.unknowns.settled_size(self.resolve(ty)) > 0
-    }
-
-    /// Whether a type is a child of another, or was measured to have fewer nodes.
-    #[inline(always)]
-    pub fn is_smaller(&self, ty: Ty, than: Ty) -> bool {
-        if !self.table.has(ty) || !self.table.has(than) {
-            return false;
-        }
-        let (found, larger) = (self.resolve(ty), self.resolve(than));
-        let size = self.unknowns.settled_size(found);
-        if size > 0 && size < self.unknowns.settled_size(larger) {
-            return true;
-        }
-        for &child in self.table.children_at(larger) {
-            if self.resolve(child) == found {
-                return true;
-            }
-        }
-        false
+#[inline]
+fn newest(steps: &[Step]) -> u32
+    requires { Rises steps.now }
+    ensures { (i : ℕ) (step : Step) → slice_get steps.now i ≡ Some step → step.newest ≤ result }
+{
+    match steps.len() {
+        0 => 0,
+        count => steps[count - 1].newest,
     }
 }

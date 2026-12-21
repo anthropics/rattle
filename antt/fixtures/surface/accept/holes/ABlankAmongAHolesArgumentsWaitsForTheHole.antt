@@ -2,32 +2,32 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/holes/AComparisonThatWaitedIsRunAgainAgainstTheHole with a `_` for the last argument of `h3`'s call of `h2`. Nothing determines it while the hole is open:
--- the faces of the `s3p` case come to it only among the hole's arguments, in comparisons that wait for the hole. So the `_` hangs on the hole and waits for it (docs/elaborator/s5 §5.7, "A blank
--- that hangs on a hole").
+-- (A case that no clause reaches, and that its own index equations do not refute, wants its
+-- absurd clause written: matches §4.8. So `pq k (pc zero s) x = elim x [ ]` is written. Where the words below tell how such a match is
+-- compiled, they tell of an earlier compiler.)
+-- The case `north`, `fs z` is unfinished, and the faces of `merid`'s cases read it, so it stands for them as a constant. The match on `suc a` binds an induction
+-- hypothesis that no call reaches, so the later match on `Fin k` leaves it behind at a stale type (matches §11.5). The blank
+-- `{X}` of `cst` does not list that hypothesis (matches §5). Guards against antt's own error, "the eliminator's motive built here is not a type family the kernel accepts".
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
+data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
 abbrev cst : {X : Type 0} → X → ℕ → ℕ
 cst x y = y
-
-mutual
-  data S1 (A : Type 0) : Type 0 where
-    s1 : A → S1 A
-  data S2 (A : Type 0) : Type 0 where
-    s2 : S1 A → S2 A
-    s2p : (k : A) (i : 𝕀) → S2 A [ i = 0 ↦ s2 (s1 k) | i = 1 ↦ s2 (s1 k) ]
-  data S3 (A : Type 0) : Type 0 where
-    s3 : S2 A → S3 A
-    s3p : (k : A) (i j : 𝕀) → S3 A [ i = 0 ↦ s3 (s2p k j) | i = 1 ↦ s3 (s2p k j) | j = 0 ↦ s3 (s2 (s1 k)) | j = 1 ↦ s3 (s2 (s1 k)) ]
-
-abbrev mutual
-  h1 : (m : ℕ) → (A : Type 0) → S1 A → ℕ → ℕ
-  h1 m A (s1 k) y = ?
-  h3 : (m : ℕ) → (A : Type 0) → S3 A → ℕ → ℕ
-  h3 m A (s3 x) y = h2 m A x _
-  h3 m A (s3p k i j) y = cst k y
-  h2 : (m : ℕ) → (A : Type 0) → S2 A → ℕ → ℕ
-  h2 m A (s2 x) y = h1 m A x y
-  h2 m A (s2p k i) y = cst k y
+data Susp (A : Type 0) : Type 0 where
+  north south : Susp A
+  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
+data P : ℕ → Type 0 where
+  pc : (k' : ℕ) → Susp ℕ → P k'
+abbrev pq : (k : ℕ) → P k → Fin k → ℕ
+pq k (pc zero s) x = elim x [ ]
+pq k (pc (suc a) north) fz = a
+pq k (pc (suc a) north) (fs z) = cst ?h a
+pq k (pc (suc a) south) fz = a
+pq k (pc (suc a) south) (fs z) = a
+pq k (pc (suc a) (merid zero j)) fz = a
+pq k (pc (suc a) (merid zero j)) (fs z) = a
+pq k (pc (suc a) (merid (suc c) j)) fz = a
+pq k (pc (suc a) (merid (suc c) j)) (fs z) = a

@@ -3,9 +3,6 @@
 
 //= valid
 
-struct L(u8, Option<Box<L>>);
 fn g<T: Send>() {}
-fn main() -> u8 {
-    g::<L>();
-    0
-}
+fn h<T: Sync, U: Send>() { g::<(&T, &mut U, [U; 2], fn(*mut u8))>(); }
+fn main() -> u8 { 0 }

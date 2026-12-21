@@ -1,299 +1,498 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Statements that leave, and statements with bodies.
+-- One step back keeps what is known of the values' lives.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.specializer_passes.specs.Lemmas.Packing.Packed use
-    CanLeave, Ends, Lands, Packed, Runs, Scope, both_go_on, both_leave, both_return, ends_later,
-    gone_on, inside, landed, lands_later, over_is_no_set
-from Rattle.specializer_passes.specs.Lemmas.Packing.Reading use first_alike, same_type
-from Rattle.specializer_passes.specs.Lemmas.Packing.State use
-    InStep, IsPacking, both_write, new_side, old_side, widened
-from Rattle.specializer_passes.specs.Lemmas.Packing.Valuing use typed_as
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Packing.Rows use is_inside, loops_step, no_loops_after
 from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
 use Rattle.specializer_passes.specs.Packing as New
 from Rattle.specializer_passes.specs.Packing use
-    HasHome, MayShare, Packing, gives_value, new_context
-from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use operand_is_known
-from Rattle.specializer_rules.specs.Lemmas.Control use
-    by_abort, by_loop, by_new_block, by_new_cond, by_new_exit, by_new_return, by_new_switch,
-    by_old_block, by_old_cond, by_old_exit, by_old_return, by_old_switch, by_unreachable,
-    by_weakening
-from Rattle.specializer_rules.specs.Lemmas.Memory use by_storage
-from RattleDenotation.Context use as_bits, as_bool
-from RattleDenotation.Denotation use Flow, after_block, after_iteration
-from RattleDenotation.Expressions use Locals, read
-from RattleLanguage.Options use bind
+    AreAround, AreLives, AreNested, IsShared, Reads, loops_at, loops_before, no_home
+from Rattle.specializer_passes.specs.Scanning use
+    Decides, IsFound, IsOutside, ReadsEarlier, Rises, Scan, first_start, homes_in, loop_end,
+    needed_until
+from RattleDenotation.Expressions use read
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Arms, Body, Operand, Statement, Ty, skip, ◌⨾◌
-from RattleLanguage.Value use ptr
-from RattleMirOptimizer.Copying use local_type
-from RattleMirOptimizer.Operands use arm_for
-from RattleMirOptimizer.Proofs.Hiding.Laws use Either
-from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
-from RattleMirOptimizer.Proofs.Refinement.Relation use Setting
-from RattleMirOptimizer.Sleeping use arms_keep_to, body_keeps_to
-from RattleSpecializer.Code use Instruction, Op, is_address
+from RattleLists.Members use in_back, in_front, in_parts
+from RattleSpecializer.Code use Op, is_address
 use RattleSpecializer.Meaning as Old
-from RattleSpecializer.Meaning use
-    AreAmong, CanRun, Closes, HasType, Ready, Target, also, at, local_of
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true, true≢false, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
+from RattleSpecializer.Meaning use Closes, Frame, at, operands_of
+from RattleTables.Table use IsIn
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use cond, false, true, true≢false
+from std.List use List, [], reverse, reverse-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Packing) (is : IsPacking it) (scope : Scope it) (before after : Ready) (here : ℕ) where
-  abbrev i : Instruction
-  i = at it.old here
+-- ## Loops
 
-  is_kept : {op : Op} → i.op ≡ op → is_address op ≡ false → it.homes.folds here ≡ false
-  is_kept own other =
-      by_cases (it.homes.folds here)
-        (λ folds. absurd (true≢false
-            (sym (is.homes.lives.is_address here folds) ∙ ap is_address own ∙ other)))
-        λ kept. kept
+abbrev Loops : Type 0
+Loops = List (ℕ × ℕ)
 
-  abbrev Done : (next : ℕ) (new old : Statement) → Type 1
-  Done next new old = Packed it scope before here next (new ⨾ skip) (old ⨾ skip) after
+starts_before : (position : ℕ) (loops : Loops) (loop : ℕ × ℕ)
+    → AreAround position loops
+    → IsIn loop loops
+    → loop.0 < position
+starts_before _ [] _ _ never = absurd never
+starts_before _ (_ ∷ _) _ (first, _) (inl same) = rw same first
+starts_before _ (inner ∷ outer) loop (first, rest) (inr listed) =
+    omega (first, starts_before inner.0 outer loop rest listed)
 
-  pub packed_exit : (depth : ℕ) (target : Target)
-      → i.op ≡ Op.exit
-      → get_elem? scope.around depth ≡ some target
-      → AreAmong target.1 before
-      → CanLeave it scope here
-      → Done (suc here) (Mir.exit depth) (Mir.exit depth)
-  packed_exit depth target own found among can = record {
-    follows = λ setting. by_old_exit setting (new_side it) (old_side it) _ _ depth (
-        by_new_exit setting (new_side it) (old_side it) _ _ depth λ now l was h m same.
-          let is_m : was ≡ m = cc only same in
-          both_leave depth target found (
-            subst (InStep it (scope.resume depth) target.1 now l) is_m
-              (landed it (can.each depth target found) omega among (λ p. cc only (p, own)) h)));
-    keeps_to = λ _ p. p;
-  }
+at_most_first : (position : ℕ) (loops : Loops) (loop : ℕ × ℕ)
+    → AreAround position loops
+    → IsIn loop loops
+    → loop.0 ≤ first_start loops
+at_most_first _ [] _ _ never = absurd never
+at_most_first _ (_ ∷ _) _ _ (inl same) = rw same omega
+at_most_first _ (inner ∷ outer) loop (_, rest) (inr listed) =
+    omega (starts_before inner.0 outer loop rest listed)
 
-  pub packed_return : {a b : Operand}
-      → i.op ≡ Op.return
-      → CanRun it.old before here
-      → New.IsOperand it here i.a a
-      → Old.IsOperand it.old i.a b
-      → Done (suc here) (Mir.return a) (Mir.return b)
-  packed_return {a} {b} own can x y = record {
-    follows = λ setting. by_old_return setting (new_side it) (old_side it) _ _ b λ value.
-        by_new_return setting (new_side it) (old_side it) _ _ a λ now _ m (h, found). (value,
-          first_alike it is h can (is_kept own refl) own (refl, refl) x y ∙ found,
-          both_return value (operand_is_known now.known it.old.context m b value h.knows found));
-    keeps_to = λ _ p. p;
-  }
+-- The last of them starts first.
+starts_first : (position : ℕ) (inner : Loops) (outer loop : ℕ × ℕ)
+    → AreAround position (inner ++ [ outer ])
+    → IsIn loop inner
+    → outer.0 < loop.0
+starts_first _ [] _ _ _ never = absurd never
+starts_first _ (first ∷ rest) outer _ (_, around) (inl same) =
+    rw same (starts_before first.0 _ outer around (in_back rest [ outer ] outer (inl refl)))
+starts_first _ (first ∷ rest) outer loop (_, around) (inr listed) =
+    starts_first first.0 rest outer loop around listed
 
-  pub packed_abort : (kind : Mir.AbortKind) → Done (suc here) (Mir.abort kind) (Mir.abort kind)
-  packed_abort kind = record {
-    follows = λ setting. by_abort setting (new_side it) (old_side it) _ _ kind;
-    keeps_to = λ _ p. p;
-  }
+without_last : (position : ℕ) (inner : Loops) (outer : ℕ × ℕ)
+    → AreAround position (inner ++ [ outer ])
+    → AreAround position inner
+without_last _ [] _ _ = tt
+without_last _ (first ∷ rest) outer (p, around) = (p, without_last first.0 rest outer around)
 
-  pub packed_fault : Done (suc here) Mir.unreachable Mir.unreachable
-  packed_fault = record {
-    follows = λ setting. by_unreachable setting (new_side it) (old_side it) _ _;
-    keeps_to = λ _ p. p;
-  }
+record IsOutermost (loops : Loops) (value end : ℕ) : Type 0 where
+  start : ℕ
+  is_listed : IsIn (start, end) loops
+  is_first : (loop : ℕ × ℕ) → IsIn loop loops → value < loop.0 → start ≤ loop.0
 
-  alone : (x y : Bool) → (x ≡ true → y ≡ true) → (x && true) ≡ true → (y && true) ≡ true
-  alone _ _ keeps p = grind_qf only (keeps, p)
-
-  mod _ (end : ℕ) where
-    pub packed_storage : {s t : Ty} {new old : Body}
-        → i.op ≡ Op.storage
-        → CanRun it.old before here × it.old.parameter_count ≤ here
-        → New.IsType it i.c s × HasHome it here (it.old.reading.value i.ty)
-        → Old.IsType it.old i.c t × HasType it.old (local_of it.old here) i.ty
-        → Closes it.old Op.end_storage here end
-        → Packed it scope (also here before) (suc here) end new old after
-        → Done
-            (suc end)
-            (Mir.with_storage (it.homes.home here) s new)
-            (Mir.with_storage (local_of it.old here) t old)
-    packed_storage {s} {t} {new} {old} own (can, later) (x, housed) (y, typed) closed body =
-        let pointer : local_type (new_context it) it.types (it.homes.home here)
-            ≡ local_type it.old.context it.old.types (local_of it.old here) =
-          elim housed.1 [
-            | inl (number, _, _, shares) ↦
-                absurd (subst (MayShare it.old it.variables here number) own shares.may)
-            | inr has ↦ has ∙ sym (typed_as it.old _ i.ty typed)
+finds_outermost : (position value : ℕ) (loops : Loops) (some_loop : ℕ × ℕ)
+    → AreAround position (reverse loops)
+    → IsIn some_loop (reverse loops)
+    → value < some_loop.0
+    → IsOutermost (reverse loops) value (loop_end loops value)
+finds_outermost _ _ [] _ _ never _ = absurd never
+finds_outermost position value (outer ∷ inner) some_loop around listed later =
+    let split : reverse (outer ∷ inner) ≡ reverse inner ++ [ outer ] =
+      reverse-append [ outer ] inner in
+    let all = subst (AreAround position) split around in
+    let parts = λ (loop : ℕ × ℕ) (p : IsIn loop (reverse (outer ∷ inner))).
+      in_parts (reverse inner) [ outer ] loop (subst (IsIn loop) split p) in
+    by_cases (ltb value outer.0)
+      (λ p. rw p (record {
+        start = outer.0;
+        is_listed =
+            subst (IsIn outer) (sym split) (in_back (reverse inner) [ outer ] outer (inl refl));
+        is_first = λ loop q _. elim (parts loop q) [
+          | inl within ↦ omega (starts_first position (reverse inner) outer loop all within)
+          | inr (inl same) ↦ rw same omega
+          | inr (inr never) ↦ absurd never
+        ];
+      }))
+      λ p.
+        let other = λ (loop : ℕ × ℕ) (q : IsIn loop (reverse (outer ∷ inner))) (r : value < loop.0).
+          let found : IsIn loop (reverse inner) = elim (parts loop q) [
+            | inl within ↦ within
+            | inr (inl same) ↦ absurd (grind_qf only (p, r, ap (λ (x : ℕ × ℕ). x.0) same))
+            | inr (inr never) ↦ absurd never
           ] in
+          found in
+        let more =
+          finds_outermost position value inner some_loop
+            (without_last position (reverse inner) outer all) (other some_loop listed later)
+            later in
+        rw p (record {
+          start = more.start;
+          is_listed =
+              subst (IsIn _) (sym split) (in_front (reverse inner) [ outer ] _ more.is_listed);
+          is_first = λ loop q r. more.is_first loop (other loop q r) r;
+        })
+
+mod _ (it : Frame) (nested : AreNested it.listing) where
+  abbrev loops : ℕ → Loops
+  loops = loops_at it.listing
+
+  kept_before : (here : ℕ) (op : Op) (later : Loops) (loop : ℕ × ℕ)
+      → (op ≡ Op.loop → (end : ℕ) × (get_elem? later 0 ≡ some (here, end)))
+      → loop.0 < here
+      → IsIn loop later
+      → IsIn loop (loops_before (record (at it here) { op = op }) here later)
+  kept_before _ Op.end_loop _ _ _ _ listed = inr listed
+  kept_before _ Op.loop [] _ _ _ never = absurd never
+  kept_before here Op.loop (first ∷ _) _ starts early (inl same) =
+      let (end, found) = starts refl in
+      absurd
+        (omega (early, ap (λ (x : ℕ × ℕ). x.0) (same ∙ some-injective first (here, end) found)))
+  kept_before _ Op.loop (_ ∷ _) _ _ _ (inr listed) = listed
+  kept_before _ _ _ _ _ _ listed = listed
+
+  -- A loop is listed from its end back to its start.
+  is_listed : (start end count position : ℕ)
+      → Closes it Op.end_loop start end
+      → position + count ≡ end
+      → start < position
+      → IsIn (start, end) (loops position)
+  is_listed start end zero position closed same _ =
+      let last : position ≡ end = omega same in
+      rw (last, loops_step it.listing end (is_inside it end λ p. cc only (p, closed.0)), closed.0,
+          closed.1)
+        (inl refl)
+  is_listed start end (suc count) position closed same early =
+      let inside = is_inside it end λ p. cc only (p, closed.0) in
+      subst (IsIn (start, end)) (sym (loops_step it.listing position (omega (same, inside)))) (
+        kept_before position (at it position).op _ (start, end) (nested.starts position) early
+          (is_listed start end count (suc position) closed (omega same) (omega early)))
+
+  came_before : (here : ℕ) (op : Op) (later : Loops) (loop : ℕ × ℕ)
+      → IsIn loop (loops_before (record (at it here) { op = op }) here later)
+      → ((op ≡ Op.end_loop) × (loop ≡ ((at it here).c, here))) ⊎ IsIn loop later
+  came_before _ Op.end_loop _ _ (inl same) = inl (refl, same)
+  came_before _ Op.end_loop _ _ (inr listed) = inr listed
+  came_before _ Op.loop [] _ never = absurd never
+  came_before _ Op.loop (_ ∷ _) _ listed = inr (inr listed)
+  came_before _ _ _ _ listed = inr listed
+
+  ends_there : (count position : ℕ) (loop : ℕ × ℕ)
+      → length it.listing ≤ position + count
+      → IsIn loop (loops position)
+      → (position ≤ loop.1) × Closes it Op.end_loop loop.0 loop.1
+  ends_there zero position loop past listed =
+      absurd (subst (IsIn loop) (no_loops_after it.listing position (omega past)) listed)
+  ends_there (suc count) position loop past listed =
+      by_cases (ltb position (length it.listing))
+        (λ p.
+          let here = subst (IsIn loop) (loops_step it.listing position (grind_qf only p)) listed in
+          elim (came_before position (at it position).op _ loop here) [
+            | inl (own, same) ↦ rw same (omega, (own, refl))
+            | inr later ↦
+                let (order, closed) = ends_there count (suc position) loop (omega past) later in
+                (omega order, closed)
+          ])
+        λ p.
+          absurd (subst (IsIn loop) (no_loops_after it.listing position (grind_qf only p)) listed)
+
+  -- Of two loops, the one that ends after the other and starts before that end starts first.
+  encloses : (start end other last : ℕ)
+      → Closes it Op.end_loop start end
+      → Closes it Op.end_loop other last
+      → other ≤ end × end < last
+      → other < start
+  encloses start end other last closed outer (early, late) =
+      let inside = is_inside it end λ p. cc only (p, closed.0) in
+      let split : loops end ≡ (start, end) ∷ loops (suc end) =
+        loops_step it.listing end inside ∙ rw (closed.0, closed.1) in
+      let around = subst (AreAround end) split (nested.around end (omega inside)) in
+      starts_before start _ (other, last) around.1
+        (is_listed other last (last - suc end) (suc end) outer (omega late) (omega early))
+
+  mod _ (scan : Scan) (here : ℕ) (inside : here < length it.listing)
+      (listed : reverse scan.loops ≡ loops (suc here))
+      (innermost : scan.innermost ≡ first_start (loops (suc here))) where
+    abbrev reach : ℕ → ℕ
+    reach value = cond (ltb value scan.innermost) (loop_end scan.loops value) 0
+
+    around : AreAround (suc here) (reverse scan.loops)
+    around = subst (AreAround (suc here)) (sym listed) (nested.around (suc here) (omega inside))
+
+    some_start : (all : Loops) (value : ℕ)
+        → value < first_start all
+        → (loop : ℕ × ℕ) × IsIn loop all × (value < loop.0)
+    some_start [] _ never = absurd (omega never)
+    some_start (first ∷ _) _ later = (first, inl refl, later)
+
+    record Reaches (value : ℕ) : Type 0 where
+      start : ℕ
+      is_before : start ≤ here
+      is_after : here < reach value
+      closed : Closes it Op.end_loop start (reach value)
+      is_first : (loop : ℕ × ℕ) → IsIn loop (loops (suc here)) → value < loop.0 → start ≤ loop.0
+
+    reaches : (value : ℕ) → value < scan.innermost → Reaches value
+    reaches value early =
+        let (loop, is_there, later) =
+          some_start (loops (suc here)) value (omega (early, innermost)) in
+        let found =
+          finds_outermost (suc here) value scan.loops loop around
+            (subst (IsIn loop) (sym listed) is_there) later in
+        let less : ltb value scan.innermost ≡ true = grind_qf only early in
+        let same : loop_end scan.loops value ≡ reach value = rw less in
+        let (order, closed) =
+          ends_there (length it.listing) (suc here) _ omega
+            (subst (IsIn _) listed found.is_listed) in
         record {
-          follows = λ setting.
-              by_storage setting (new_side it) (old_side it) _ _ _ _ s t new old
-                (same_type it t x y) pointer refl
-                (by_weakening setting (new_side it) (old_side it) _ _
-                  (λ now _ _ (_, l, m, address, h, grows, _, wider, known, p, q).
-                    rw (p, q)
-                      (both_write it is
-                        (subst (λ w. InStep it here before w l m) (sym wider)
-                          (widened it now.known grows.keeps h))
-                        can later (ptr address) (ap gives_value own) housed.0
-                        (λ get. cc only (get, own)) known (is_kept own refl)))
-                  (ends_later it scope end (suc end) after omega λ p. cc only (p, closed.0))
-                  (body.follows setting));
-          keeps_to = λ may. alone _ _ (body.keeps_to may);
+          start = found.start;
+          is_before = omega (starts_before (suc here) _ _ around found.is_listed);
+          is_after = omega (order, same);
+          closed = subst (Closes it Op.end_loop found.start) same closed;
+          is_first = λ other p. found.is_first other (subst (IsIn other) (sym listed) p);
         }
 
-    abbrev in_block : Scope it
-    in_block = inside it scope (here, after) (suc end)
+    reach_is_late : (value : ℕ) → (reach value ≡ 0) ⊎ (here < reach value)
+    reach_is_late value =
+        by_cases (ltb value scan.innermost) (λ p. inr (reaches value (grind_qf only p)).is_after)
+          λ p. inl (rw p)
 
-    left_block :
-        ¬ ((at it.old end).op ≡ Op.set)
-        → (now : Secrets) (x y : Flow) → Ends it in_block end after now x y
-        → Ends it scope (suc end) after now (after_block x) (after_block y)
-    left_block other _ _ _ (both_go_on h) = both_go_on (gone_on it (suc end) omega other h)
-    left_block _ now _ _ (both_leave {l} {m} zero target found h) = both_go_on (
-        subst (λ (t : Target). InStep it (suc end) t.1 now l m)
-          (sym (some-injective (here, after) target found)) h)
-    left_block _ _ _ _ (both_leave (suc depth) target found h) = both_leave depth target found h
-    left_block _ _ _ _ (both_return value known) = both_return value known
+    -- A loop that is going here ends within reach.
+    within_reach : (value start end : ℕ)
+        → Closes it Op.end_loop start end
+        → value < start
+        → start ≤ here × here < end
+        → end ≤ reach value
+    within_reach value start end closed later (early, late) =
+        let is_there =
+          is_listed start end (end - suc here) (suc here) closed (omega late) (omega early) in
+        let first =
+          at_most_first (suc here) _ (start, end) (nested.around (suc here) (omega inside))
+            is_there in
+        let found = reaches value (omega (later, first, innermost)) in
+        by_cases (ltb (reach value) end)
+          (λ p. absurd (
+            omega (found.is_first (start, end) is_there later,
+              encloses found.start (reach value) start end found.closed closed
+                (omega (early, found.is_after), grind_qf only p))))
+          λ p. grind_qf only p
 
-    pub packed_block : {new old : Body}
-        → i.op ≡ Op.block
-        → Closes it.old Op.end_block here end
-        → Packed it in_block before (suc here) end new old after
-        → Done (suc end) (Mir.block new) (Mir.block old)
-    packed_block own closed body = record {
-      follows = λ setting. by_new_block setting (new_side it) (old_side it) _ _ (
-          by_old_block setting (new_side it) (old_side it) _ _ (
-            by_weakening setting (new_side it) (old_side it) _ _
-              (λ _ _ _. gone_on it (suc here) omega λ p. cc only (p, own))
-              (left_block λ p. cc only (p, closed.0)) (body.follows setting)));
-      keeps_to = λ may. alone _ _ (body.keeps_to may);
-    }
+    until_is_outside : (value position : ℕ)
+        → (position ≡ 0) ⊎ (here ≤ position)
+        → IsOutside it here position
+        → IsOutside it value (needed_until scan position value)
+    until_is_outside value position late outside start end own closed later early =
+        by_cases (ltb here start)
+          (λ p.
+            by_cases (ltb start position)
+              (λ q. omega (outside start end own closed (grind_qf only p) (grind_qf only q)))
+              λ q.
+                by_cases (ltb value scan.innermost)
+                  (λ r.
+                    let found = reaches value (grind_qf only r) in
+                    let before : start < reach value = grind_qf only (q, early) in
+                    by_cases (ltb (reach value) end)
+                      (λ s. absurd (
+                        grind_qf only (p, found.is_before,
+                          encloses found.start (reach value) start end found.closed closed
+                            (omega before, grind_qf only s))))
+                      λ s. let within : end ≤ reach value = grind_qf only s in omega within)
+                  λ r. absurd (grind_qf only (q, r, early)))
+          λ p.
+            by_cases (ltb here end)
+              (λ q.
+                omega
+                  (within_reach value start end closed later (grind_qf only p, grind_qf only q)))
+              λ q.
+                let over : end ≤ here = grind_qf only q in
+                omega (over, late, early, reach_is_late value)
 
-    mod _ (head : Ready) (own : i.op ≡ Op.loop) (closed : Closes it.old Op.end_loop here end)
-        (earlier : (value : ℕ) → head value ≡ true → value < here) where
-      abbrev in_loop : Scope it
-      in_loop = inside it scope (here, head) (suc here)
+  -- ## A step
 
-      pub loop_lands : Lands it head (suc here) end
-      loop_lands = record {
-        bound = here;
-        is_before = omega;
-        below = λ value p _. earlier value p;
-        lasts = λ value p q. is.homes.lives.loops here end value own closed p (omega q);
+  mod _ (variables : List ℕ) (here : ℕ) (last : ℕ → ℕ) (old new : Scan)
+      (found : IsFound it variables (suc here) last old) where
+    abbrev pub later : ℕ → ℕ
+    later value = cond (ltb value here) (new.last value) (last value)
+
+    pub record StepsBack : Type 0 where
+      pub inside : here < length it.listing
+      pub position : ℕ
+      pub decides : Decides it old new here position
+      pub rises :
+          Rises old new position
+            (λ value. IsIn value (operands_of it (at it here)) × (value < here))
+            (ReadsEarlier it here)
+      pub homes : (value : ℕ)
+          → (new.home value ≡ old.home value)
+            ⊎ ((here ≤ suc value) × IsShared it variables (homes_in it new later) value)
+      pub lends : (value : ℕ) → new.lends value ≡ old.lends value
+      pub next_set : (other : ℕ)
+          → here ≤ other
+          → (at it other).op ≡ Op.set
+          → new.next_set (at it other).c ≤ other
+      pub loops : reverse new.loops ≡ loops_at it.listing here
+      pub innermost : new.innermost ≡ first_start (loops_at it.listing here)
+
+    pub is_frozen : (value : ℕ) → here ≤ value → later value ≡ last value
+    is_frozen value late = let p : ltb value here ≡ false = grind_qf only late in rw p
+
+    pub is_current : (value : ℕ) → value < here → later value ≡ new.last value
+    is_current value early = let p : ltb value here ≡ true = grind_qf only early in rw p
+
+    mod _ (step : StepsBack) where
+      not_sooner : (value : ℕ) → last value ≤ later value
+      not_sooner value =
+          by_cases (ltb value here)
+            (λ p.
+              let early : value < here = grind_qf only p in
+              omega
+                (is_current value early, found.current value (omega early), step.rises.later value))
+            λ p. omega (is_frozen value (grind_qf only p))
+
+      same_folds : (value : ℕ) → here < value → new.folds value ≡ old.folds value
+      same_folds value late = step.decides.others value λ p. omega (p, late)
+
+      is_late : (step.position ≡ 0) ⊎ (here ≤ step.position)
+      is_late = elim step.decides.how [
+        | inl (_, same) ↦ inr (omega same)
+        | inr (_, same, _, _) ↦ omega (same, found.recent here omega)
+      ]
+
+      is_outside : IsOutside it here step.position
+      is_outside = elim step.decides.how [
+        | inl (_, same) ↦ λ _ _ _ _ p q. absurd (omega (same, p, q))
+        | inr (_, same, _, _) ↦
+            subst (IsOutside it here) (found.current here omega ∙ sym same) (found.outside here)
+      ]
+
+      still_shared : (value : ℕ)
+          → here ≤ value
+          → new.home value ≡ old.home value
+          → IsShared it variables (homes_in it old last) value
+          → IsShared it variables (homes_in it new later) value
+      still_shared value late same (number, within, is_home, shares) = (number, within,
+          same ∙ is_home,
+          record {
+            may = shares.may;
+            until_set = λ position p q r. elim (shares.until_set position p q r) [
+              | inl over ↦ inl (omega (over, is_frozen value late))
+              | inr next ↦ inr next
+            ];
+          })
+
+      used_here : (value : ℕ)
+          → IsIn value (operands_of it (at it here))
+          → value < here
+          → value < 2 ^ 31
+          → (new.folds here ≡ false → here ≤ later value)
+            × (new.folds here ≡ true → later here ≤ later value)
+      used_here value given early small =
+          let covered : step.position ≤ later value =
+            omega (is_current value early, step.rises.noted value (given, early) small) in
+          elim step.decides.how [
+            | inl (kept, same) ↦ (λ _. omega (covered, same),
+                λ folds. absurd (true≢false (sym folds ∙ kept ∙ found.unfolded here omega)))
+            | inr (folds, same, _, _) ↦ (λ kept. absurd (true≢false (sym folds ∙ kept)),
+                λ _. omega (covered, same, is_frozen here omega, found.current here omega))
+          ]
+
+      stays_unfolded :
+          old.places here ≡ no_home → (at it here).folds ≡ false → new.folds here ≡ false
+      stays_unfolded plain kept = elim step.decides.how [
+        | inl (same, _) ↦ same ∙ found.unfolded here omega
+        | inr (_, _, _, inl folds) ↦ absurd (true≢false (sym folds ∙ kept))
+        | inr (_, _, _, inr placed) ↦ absurd (placed plain)
+      ]
+
+      pub steps_back : IsFound it variables here later new
+      steps_back = record {
+        loops = step.loops;
+        innermost = step.innermost;
+        current = is_current;
+        covered = λ value.
+            by_cases (ltb value here) (λ p. omega (is_current value (grind_qf only p)))
+              λ p.
+                omega
+                  (is_frozen value (grind_qf only p), found.covered value, step.rises.later value);
+        recent = λ value early. elim (step.rises.last value) [
+          | inl same ↦ omega (same, found.recent value (omega early))
+          | inr same ↦
+              omega (same, is_late,
+                reach_is_late old here step.inside found.loops found.innermost value)
+        ];
+        next_set = step.next_set;
+        unfolded = λ value early.
+            step.decides.others value (λ p. omega (p, early)) ∙ found.unfolded value (omega early);
+        unhoused = λ value early. elim (step.homes value) [
+          | inl same ↦ same ∙ found.unhoused value (omega early)
+          | inr (late, _) ↦ absurd (omega (late, early))
+        ];
+        lends_none = λ value. step.lends value ∙ found.lends_none value;
+        each = λ value. elim (step.homes value) [
+          | inr (_, shared) ↦ inr shared
+          | inl same ↦
+              by_cases (ltb value here) (λ p. inl (same ∙ found.unhoused value (grind_qf only p)))
+                λ p. elim (found.each value) [
+                  | inl nowhere ↦ inl (same ∙ nowhere)
+                  | inr shared ↦ inr (still_shared value (grind_qf only p) same shared)
+                ]
+        ];
+        folds = λ value late address folds.
+            by_cases (eqb value here)
+              (λ p.
+                let same : value ≡ here = grind_qf only p in
+                ap new.folds same ∙ step.decides.must (rw (← same) address) (rw (← same) folds))
+              λ p.
+                let after : here < value = grind_qf only (p, late) in
+                same_folds value after ∙ found.folds value (omega after) address folds;
+        is_address = λ value folds.
+            by_cases (eqb value here)
+              (λ p.
+                let same : value ≡ here = grind_qf only p in
+                elim step.decides.how [
+                  | inl (kept, _) ↦ absurd (true≢false
+                        (sym folds ∙ ap new.folds same ∙ kept ∙ found.unfolded here omega))
+                  | inr (_, _, address, _) ↦ rw same address
+                ])
+              λ p.
+                found.is_address value (sym (step.decides.others value (grind_qf only p)) ∙ folds);
+        used = λ position value late given early small.
+            by_cases (eqb position here)
+              (λ p.
+                let same : position ≡ here = grind_qf only p in
+                rw same (used_here value (rw (← same) given) (omega (same, early)) small))
+              λ p.
+                let after : here < position = grind_qf only (p, late) in
+                let (kept, folded) = found.used position value (omega after) given early small in
+                (λ q. omega (kept (sym (same_folds position after) ∙ q), not_sooner value),
+                  λ q. omega (folded (sym (same_folds position after) ∙ q), not_sooner value,
+                    is_frozen position late));
+        read = λ position value late reads early small.
+            by_cases (eqb position here)
+              (λ p.
+                let same : position ≡ here = grind_qf only p in
+                (λ q. step.rises.plain value (subst (λ n. Reads it n value) same reads, q) small,
+                  λ q. absurd (omega (q, same, early))))
+              λ p.
+                let after : here < position = grind_qf only (p, late) in
+                let (plain, kept) = found.read position value (omega after) reads early small in
+                (λ q. step.rises.still_plain value (plain (omega q)),
+                  λ q unfolded.
+                    by_cases (eqb value here)
+                      (λ r.
+                        let same : value ≡ here = grind_qf only r in
+                        ap new.folds same
+                        ∙ stays_unfolded (rw (← same) (plain (omega same))) (rw (← same) unfolded))
+                      λ r.
+                        let beyond : here < value = grind_qf only (q, r) in
+                        same_folds value beyond ∙ kept (omega beyond) unfolded);
+        outside = λ value.
+            by_cases (ltb value here)
+              (λ p.
+                let early : value < here = grind_qf only p in
+                elim (step.rises.last value) [
+                  | inl same ↦
+                      subst (IsOutside it value)
+                        (found.current value (omega early) ∙ sym (is_current value early ∙ same))
+                        (found.outside value)
+                  | inr same ↦ subst (IsOutside it value) (sym (is_current value early ∙ same)) (
+                      until_is_outside old here step.inside found.loops found.innermost value
+                        step.position is_late is_outside)
+                ])
+              λ p.
+                subst (IsOutside it value) (sym (is_frozen value (grind_qf only p)))
+                  (found.outside value);
       }
 
-      went_round : (now : Secrets) (x y : Flow)
-          → Ends it in_loop end head now x y
-          → Either
-              (InStep it (suc here) head)
-              (Ends it scope (suc end) after)
-              now
-              (after_iteration x)
-              (after_iteration y)
-      went_round _ _ _ (both_go_on h) =
-          landed it loop_lands omega (λ _ p. p) (λ p. cc only (p, closed.0)) h
-      went_round now _ _ (both_leave {l} {m} zero target found h) =
-          subst (λ (t : Target). InStep it (suc here) t.1 now l m)
-            (sym (some-injective (here, head) target found)) h
-      went_round _ _ _ (both_leave (suc depth) target found h) = both_leave depth target found h
-      went_round _ _ _ (both_return value known) = both_return value known
-
-      pub packed_loop : {new old : Body}
-          → AreAmong head before
-          → Packed it in_loop head (suc here) end new old head
-          → Done (suc end) (Mir.loop new) (Mir.loop old)
-      packed_loop among body = record {
-        follows = λ setting.
-            by_weakening setting (new_side it) (old_side it) _ _
-              (λ _ _ _.
-                landed it (lands_later it head (suc here) here omega) omega among
-                  λ p. cc only (p, own))
-              (λ _ _ _ p. p)
-              (by_loop setting (new_side it) (old_side it) (InStep it (suc here) head) _ (
-                by_weakening setting (new_side it) (old_side it) _ _ (λ _ _ _ p. p) went_round
-                  (body.follows setting)));
-        keeps_to = λ may. alone _ _ (body.keeps_to may);
-      }
-
-  -- ## Switches
-
-  mod _ (own : i.op ≡ Op.switch) (end : ℕ) where
-    pub record Arm (new old : Body) : Type 1 where
-      pub follows : (setting : Setting)
-          → Runs it setting (InStep it here before) new old (Ends it scope (suc end) after)
-      pub keeps_to : (may : Bool) → body_keeps_to may old ≡ true → body_keeps_to may new ≡ true
-
-    pub packed_arm : {from to : ℕ} {new old : Body}
-        → here ≤ from × to ≤ end
-        → New.IsOver it to
-        → Packed it scope before from to new old after
-        → Arm new old
-    packed_arm {from} {to} order over body = record {
-      follows = λ setting.
-          by_weakening setting (new_side it) (old_side it) _ _
-            (λ _ _ _. gone_on it from order.0 λ p. cc only (p, own))
-            (ends_later it scope to (suc end) after (omega order.1) (over_is_no_set it to over))
-            (body.follows setting);
-      keeps_to = body.keeps_to;
-    }
-
-    pub record PackedArms (new old : Arms) : Type 1 where
-      pub each : (bits : ℕ) → Arm (arm_for new bits) (arm_for old bits)
-      pub keep_to : (may : Bool) → arms_keep_to may old ≡ true → arms_keep_to may new ≡ true
-
-    either :
-        {a b c d : Body} (test : Bool) → Arm a b → Arm c d → Arm (cond test a c) (cond test b d)
-    either true first _ = first
-    either false _ second = second
-
-    both : (a b c d : Bool)
-        → (b ≡ true → a ≡ true)
-        → (d ≡ true → c ≡ true)
-        → (b && d) ≡ true
-        → (a && c) ≡ true
-    both _ _ _ _ p q r = grind_qf only (p, q, r)
-
-    pub only_arm :
-        {new old : Body} → Arm new old → PackedArms (Mir.otherwise new) (Mir.otherwise old)
-    only_arm arm = record { each = λ _. arm; keep_to = arm.keeps_to }
-
-    pub one_more_arm : (keys : List ℕ) {new old : Body} {news olds : Arms}
-        → Arm new old
-        → PackedArms news olds
-        → PackedArms (Mir.arm keys new news) (Mir.arm keys old olds)
-    one_more_arm _ arm rest = record {
-      each = λ bits. either _ arm (rest.each bits);
-      keep_to = λ may. both _ _ _ _ (arm.keeps_to may) (rest.keep_to may);
-    }
-
-    mod _ {a b : Operand} (can : CanRun it.old before here) (x : New.IsOperand it here i.a a)
-        (y : Old.IsOperand it.old i.a b) where
-      tests_alike : {now : Secrets} {l m : Locals}
-          → InStep it here before now l m
-          → read (new_context it) l a ≡ read it.old.context m b
-      tests_alike h = first_alike it is h can (is_kept own refl) own (refl, refl) x y
-
-      pub packed_cond : {p q r s : Body}
-          → Arm p q
-          → Arm r s
-          → Done (suc end) (Statement.cond a p r) (Statement.cond b q s)
-      packed_cond first second = record {
-        follows = λ setting. by_old_cond setting (new_side it) (old_side it) _ _ b λ holds.
-            by_new_cond setting (new_side it) (old_side it) _ _ a holds
-              (λ _ _ _ (h, found). ap (λ v. bind v as_bool) (tests_alike h) ∙ found)
-              (by_weakening setting (new_side it) (old_side it) _ _ (λ _ _ _ h. h.0) (λ _ _ _ p. p)
-                ((either holds first second).follows setting));
-        keeps_to = λ may. alone _ _ (both _ _ _ _ (first.keeps_to may) (second.keeps_to may));
-      }
-
-      pub packed_switch : {news olds : Arms}
-          → PackedArms news olds
-          → Done (suc end) (Mir.switch a news) (Mir.switch b olds)
-      packed_switch {news} {olds} arms = record {
-        follows = λ setting. by_old_switch setting (new_side it) (old_side it) _ _ b olds λ bits.
-            by_new_switch setting (new_side it) (old_side it) _ _ a news bits
-              (λ _ _ _ (h, found). ap (λ v. bind v as_bits) (tests_alike h) ∙ found)
-              (by_weakening setting (new_side it) (old_side it) _ _ (λ _ _ _ h. h.0) (λ _ _ _ p. p)
-                ((arms.each bits).follows setting));
-        keeps_to = λ may. alone _ _ (arms.keep_to may);
-      }
+pub lives_are_found : (it : Frame) (variables : List ℕ) (last : ℕ → ℕ) (scan : Scan)
+    → IsFound it variables 0 last scan
+    → AreLives it variables (homes_in it scan last)
+lives_are_found _ _ _ _ found = record {
+  folds = λ value. found.folds value omega;
+  is_address = found.is_address;
+  used = λ position value. found.used position value omega;
+  read = λ position value reads early small.
+      (found.read position value omega reads early small).1 omega;
+  loops = λ start end value own closed. found.outside value start end own closed;
+}

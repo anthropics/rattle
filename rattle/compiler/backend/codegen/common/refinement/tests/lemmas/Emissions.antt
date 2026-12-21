@@ -1,125 +1,174 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The examples meet `IsEmitted`.
+-- A function's entry, on MIR's side: a copy of the rules' file, so the tests don't wait on them.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Encoding use
-    based, direct, encode, head, immediate, indirect, memory, opcode_bytes, relative_opcode,
-    rex_prefix
-from Rattle.assembler.specs.Loaded use displace, sign_extend
-from Rattle.o3_interface.specs.Compiled use IsEmitted, host_of, scene_of
-from Rattle.o3_interface.specs.Names use Place
-use Rattle.o3_refinement_tests.specs.Lemmas.Aborting
-from Rattle.o3_refinement_tests.specs.Lemmas.Aborting use jumping_code, jumps_to, names_calling
-use Rattle.o3_refinement_tests.specs.Lemmas.Relaying
-from Rattle.o3_refinement_tests.specs.Lemmas.Running use first_instruction, placed
-use Rattle.o3_refinement_tests.specs.Lemmas.Subtracting
-from Rattle.o3_refinement_tests.specs.Lemmas.Written.Listing use are_listed, does, names
-use Rattle.o3_refinement_tests.specs.Relay
-use Rattle.o3_refinement_tests.specs.Subtract
-from Rattle.object.specs.Code use little_endian
-from Rattle.object.types use
-    symbol-Runtime as Runtime, symbol-Symbol as Symbol, symbol-Symbol as Symbols-Symbol
-from Rattle.wide_run.specs.Run use Floats
-from Rattle.x64_refinement.specs.Instructions use
-    Alu, Cmp, Equal, Imm, Jump, JumpIf, Lea, Less, Mem, Mov, R15, Rax, Rdi, Reg, Relative, Ret, Rsi,
-    Rsp, Sub
-from Rattle.x64_refinement.specs.Internal.Frame use above, below
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use FunctionId
-from native.Nat use add-zero
-from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from RattleDenotation.Context use Context, have_types
+from RattleDenotation.Denotation use
+    aborting, can_start, check_result, context_of, goes_on, or_fault, prologue, reserving,
+    returned_value, run_body, run_function
+from RattleDenotation.Operations use for_frame, for_tables, reserve
+from RattleDenotation.Tables use builds_tables
+from RattleFunction.Function use CallSite
+from RattleFunction.Operations use HasFaulted, resumed
+from RattleFunction.Processor use Processor, Setting
+from RattleFunction.Proofs.Blocks use by_test
+from RattleFunction.Simulation use Reaches, State, by_step, faults
+from RattleInstances.Thread use reserves
+from RattleLanguage.Options use only_if
+from RattleLanguage.Syntax use Function, local_types, type_overflow
+from RattleLanguage.Types use Declarations
+from RattleMachine.Thread use Caller, Computation, Thread, at_node
+from RattleTrees.Node use fault, op
+from RattleTrees.Proofs.Tree use fault-bind, pure-bind, root-node
+from RattleTrees.Tree use node, ◌>>=◌
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-pub subtract_is_emitted :
-    (floats : Floats) → IsEmitted Subtract.names floats (λ _. 0) Subtract.subtracting Subtract.code
-unfolding encode direct head rex_prefix opcode_bytes
-subtract_is_emitted floats linked x86 entry loaded start =
-    let (moves, rest) =
-      first_instruction linked entry (Mov Rax (Reg Rdi)) [ 0x48, 0x2b, 0xc6, 0xc3 ] tt
-        loaded.has_text in
-    let (subtracts, last) = first_instruction linked _ (Alu Sub Rax (Reg Rsi)) [ 0xc3 ] tt rest in
-    (_,
-      Subtracting.is_emitted
-        (scene_of (host_of x86) Subtract.names floats entry 0 Subtract.subtracting) Rdi Rsi _ _ _
-        refl moves subtracts (first_instruction linked _ Ret [] tt last).0 start)
+abbrev pub later :
+    {processor : Processor} → State processor → Computation → List Caller → ℕ → State processor
+later now tree callers steps = record now { thread = resumed tree callers; steps = steps }
 
-goes_back : (entry : ℕ) → entry < 2 ^ 47 → displace (entry + 27) 0xfffffff3 ≡ entry + 14
-unfolding sign_extend
-goes_back _ is_low = grind_qf only is_low
+mod _ {processor : Processor} {setting : Setting} {Goal : State processor → Type 0} where
+  pub with_thread : {now : State processor} {thread : Thread}
+      → now.thread ≡ thread
+      → Reaches processor setting Goal (record now { thread = thread })
+      → Reaches processor setting Goal now
+  with_thread {now} same =
+      subst⁻¹ (λ it. Reaches processor setting Goal (record now { thread = it })) same
 
-pub relay_is_emitted : (other : FunctionId) (floats : Floats)
-    → IsEmitted (Relay.names other) floats (λ _. 0) Relay.relaying (Relay.code other)
-unfolding encode direct indirect memory based immediate head rex_prefix opcode_bytes relative_opcode
-    little_endian
-relay_is_emitted other floats linked x86 entry loaded start =
-    let a =
-      are_listed (placed linked) entry [ does (Lea Rax (below Rsp 16)),
-          does (Alu Cmp Rax (Reg R15)), names (JumpIf Less) (Symbol.Runtime Runtime.Overflow),
-          does (Mov Rax (Mem (above Rdi 0))), does (Alu Cmp Rax (Imm (pos 0))),
-          does (Relative (JumpIf Equal) 0xfffffff3), does (Mov Rdi (Mem (above Rdi 0))),
-          names Jump (Symbol.Function other) ]
-        (omega only) loaded in
-    let b = a.1 in
-    let c = b.1 in
-    let d = c.1 in
-    let e = d.1 in
-    let f = e.1 in
-    let g = f.1 in
-    let h = g.1 in
-    let is_inside : (linked.start ≤ entry) × (entry + 35 ≤ linked.end) = loaded.is_inside in
-    (_,
-      Relaying.is_emitted (scene_of (host_of x86) (Relay.names other) floats entry 0 Relay.relaying)
-        other
-        (record {
-          compares = _;
-          checks = _;
-          again = _;
-          tests = _;
-          branches = _;
-          loads = _;
-          jumps = _;
-          end = _;
-          lea = rw add-zero at (a.0 grind_qf);
-          compare = b.0 tt;
-          check = c.0;
-          acquire = d.0 grind_qf;
-          test = e.0 grind_qf;
-          branch = (0xfffffff3, f.0 omega,
-              goes_back entry (omega only (is_inside, linked.in_user_space)));
-          load = g.0 grind_qf;
-          jump = h.0;
-        })
-        start)
+  pub has_faulted : {now : State processor} (callers : List Caller)
+      → now.thread ≡ resumed (node fault) callers
+      → Reaches processor setting Goal now
+  has_faulted callers same =
+      faults (subst⁻¹ HasFaulted (same ∙ ap (λ n. at_node n callers) (root-node fault)) tt)
 
--- The back end is right to emit these, so lowering has to be wrong.
-pub swapped_is_emitted : (floats : Floats)
-    → IsEmitted Subtract.swapped_names floats (λ _. 0) Subtract.subtracting Subtract.swapped_code
-unfolding encode direct head rex_prefix opcode_bytes
-swapped_is_emitted floats linked x86 entry loaded start =
-    let (moves, rest) =
-      first_instruction linked entry (Mov Rax (Reg Rsi)) [ 0x48, 0x2b, 0xc7, 0xc3 ] tt
-        loaded.has_text in
-    let (subtracts, last) = first_instruction linked _ (Alu Sub Rax (Reg Rdi)) [ 0xc3 ] tt rest in
-    (_,
-      Subtracting.is_emitted
-        (scene_of (host_of x86) Subtract.names floats entry 0 Subtract.subtracting) Rsi Rdi _ _ _
-        refl moves subtracts (first_instruction linked _ Ret [] tt last).0 start)
+  mod _ (now : State processor) (tree : Computation) (callers : List Caller) where
+    pub past_tables : (is_needed : Bool)
+        → now.thread ≡ resumed (reserving is_needed for_tables tree) callers
+        → ((steps : ℕ)
+            → now.steps ≤ steps
+            → Reaches processor setting Goal (later now tree callers steps))
+        → Reaches processor setting Goal now
+    past_tables false same rest = with_thread same (rest now.steps omega)
+    past_tables true same rest =
+        with_thread
+          (same ∙ ap (λ n. at_node n callers) (root-node (op (inl (reserve for_tables)) λ _. tree)))
+          (by_step (reserves for_tables (λ _. tree) callers) (rest (suc now.steps) omega))
 
-pub jumping_is_emitted : (callee : Symbols-Symbol) (parameters : List Place) (floats : Floats)
-    → IsEmitted
-        (names_calling callee parameters)
-        floats
-        (λ _. 0)
-        Subtract.aborting
-        (jumping_code callee)
-jumping_is_emitted callee parameters floats linked x86 entry loaded start =
-    let calling = names_calling callee parameters in
-    (_,
-      Aborting.is_emitted (scene_of (host_of x86) calling floats entry 0 Subtract.aborting) callee
-        parameters _ (jumps_to linked entry callee loaded) start)
+  pub past_prologue :
+      (now : State processor) (f : Function) (tree : Computation) (callers : List Caller)
+      → now.thread ≡ resumed (prologue f tree) callers
+      → ((steps : ℕ)
+          → now.steps < steps
+          → Reaches processor setting Goal (later now tree callers steps))
+      → Reaches processor setting Goal now
+  past_prologue now f tree callers same rest =
+      let is_needed = builds_tables f in
+      let inner = reserving is_needed for_tables tree in
+      with_thread
+        (same ∙ ap (λ n. at_node n callers) (root-node (op (inl (reserve for_frame)) λ _. inner)))
+        (by_step (reserves for_frame (λ _. inner) callers) (
+          past_tables (record now { thread = resumed inner callers; steps = suc now.steps }) tree
+            callers is_needed refl λ steps grown. rest steps (omega only grown)))
 
-pub aborting_is_emitted : (floats : Floats)
-    → IsEmitted Subtract.names floats (λ _. 0) Subtract.aborting Subtract.aborting_code
-aborting_is_emitted = jumping_is_emitted _ _
+mod _ (declarations : Declarations) (f : Function) (site : CallSite) where
+  abbrev pub checking : Context → Computation
+  checking context =
+      cond (goes_on context f site.arguments site.result_type)
+        (or_fault (check_result context f site.result_type) >>= λ _.
+          run_function context f site.arguments)
+        (aborting type_overflow)
+
+  -- What follows the function's reserves.
+  abbrev pub after_prologue : Computation
+  after_prologue = or_fault (context_of declarations f site.callee.generic_args) >>= checking
+
+  abbrev pub whole_body : Context → Computation
+  whole_body context =
+      run_body context (local_types f) f.body (get_elem? site.arguments) >>= λ flow.
+      or_fault (returned_value context f.result flow)
+
+  pub record IsTyped : Type 0 where
+    pub context : Context
+    pub has_context : context_of declarations f site.callee.generic_args ≡ some context
+    pub checks : check_result context f site.result_type ≡ some tt
+    pub are_typed : have_types context site.arguments f.parameters ≡ true
+    pub runs : after_prologue ≡ whole_body context
+
+  mod _ (context : Context)
+      (has_context : context_of declarations f site.callee.generic_args ≡ some context)
+      (starts : can_start context f ≡ true) where
+    goes : after_prologue ≡ (
+        or_fault (check_result context f site.result_type) >>= λ _.
+        run_function context f site.arguments)
+    goes =
+        let does : goes_on context f site.arguments site.result_type ≡ true = rw starts in
+        ap (λ it. or_fault it >>= checking) has_context
+        ∙ pure-bind context checking
+        ∙ ap
+            (λ b.
+              cond b
+                (or_fault (check_result context f site.result_type) >>= λ _.
+                  run_function context f site.arguments)
+                (aborting type_overflow))
+            does
+
+    pub runs_when_typed :
+        check_result context f site.result_type ≡ some tt
+        → have_types context site.arguments f.parameters ≡ true
+        → after_prologue ≡ whole_body context
+    runs_when_typed checks are_typed =
+        goes
+        ∙ ap (λ it. or_fault it >>= λ _. run_function context f site.arguments) checks
+        ∙ pure-bind _ _
+        ∙ ap
+            (λ (b : Bool). or_fault (only_if b (get_elem? site.arguments)) >>= λ locals.
+              run_body context (local_types f) f.body locals >>= λ flow.
+              or_fault (returned_value context f.result flow))
+            are_typed
+        ∙ pure-bind _ _
+
+    by_result : (found : Option (Unit {0}))
+        → check_result context f site.result_type ≡ found
+        → IsTyped ⊎ (after_prologue ≡ node fault)
+    by_result none checks = inr (
+        goes
+        ∙ ap (λ it. or_fault it >>= λ _. run_function context f site.arguments) checks
+        ∙ fault-bind _)
+    by_result (some _) checks =
+        let runs : after_prologue ≡ run_function context f site.arguments =
+          goes
+          ∙ ap (λ it. or_fault it >>= λ _. run_function context f site.arguments) checks
+          ∙ pure-bind _ _ in
+        let with_test = λ (b : Bool). or_fault (only_if b (get_elem? site.arguments)) >>= λ locals.
+        run_body context (local_types f) f.body locals >>= λ flow.
+        or_fault (returned_value context f.result flow) in
+        by_test (have_types context site.arguments f.parameters)
+          (λ are_typed. inl (record {
+            context = context;
+            has_context = has_context;
+            checks = checks;
+            are_typed = are_typed;
+            runs = runs ∙ ap with_test are_typed ∙ pure-bind _ _;
+          }))
+          λ are_not. inr (runs ∙ ap with_test are_not ∙ fault-bind _)
+
+  -- A call of a function that can always start is well typed, or faults.
+  pub typed_or_faults :
+      ((context : Context)
+        → context_of declarations f site.callee.generic_args ≡ some context
+        → can_start context f ≡ true)
+      → IsTyped ⊎ (after_prologue ≡ node fault)
+  typed_or_faults starts = by_context _ refl
+    where
+      by_context : (found : Option Context)
+          → context_of declarations f site.callee.generic_args ≡ found
+          → IsTyped ⊎ (after_prologue ≡ node fault)
+      by_context none has = inr (ap (λ it. or_fault it >>= checking) has ∙ fault-bind _)
+      by_context (some context) has = by_result context has (starts context has) _ refl

@@ -1,18 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Vec, nil, cons, S¹, pt, loop
-
-abbrev pub sv2·hand : (n : ℕ) (v : Vec ℕ (suc n)) (s : S¹) → ℕ
-sv2·hand n v s = elim s as (λ _. ℕ)
-  [ pt ↦ n
-  | loop i ↦ (elim v as (λ y x'. (q : Id ℕ y (suc n)) (k : 𝕀) → ℕ [ k = 0 ↦ n | k = 1 ↦ n ])
-      [ nil ↦ λ q k. ℕ.no_confusion {0} ((k₀ : 𝕀) → ℕ [ k₀ = 0 ↦ n | k₀ = 1 ↦ n ]) zero (suc n) q k
-      | cons m a t ↦ λ q k. ℕ.no_confusion {0} ((k₀ : 𝕀) → ℕ [ k₀ = 0 ↦ n | k₀ = 1 ↦ n ]) (suc m) (suc n) q (λ q'' α.
-           J' (Id ℕ (suc m) (suc n)) (ℕ.ap_suc m n q'') (λ e' _. (k₁ : 𝕀) → ℕ [ k₁ = 0 ↦ n | k₁ = 1 ↦ n ])
-             (λ k₁. J' ℕ n (λ m' _. (a₁ : ℕ) (t₁ : Vec ℕ m') (k₂ : 𝕀) → ℕ [ k₂ = 0 ↦ n | k₂ = 1 ↦ n ]) (λ a₁ t₁ k₂. n) m q'' a t k₁) q α) k ]) refl i ]
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (n : ℕ) (v : Vec ℕ (suc n)) → Id ℕ (sv2·hand n v pt) n
-cl-1 n v = refl
-abbrev cl-2 : (m a : ℕ) (t : Vec ℕ m) (i : 𝕀) → Id ℕ (sv2·hand m (cons m a t) (loop i)) m
-cl-2 m a t i = refl
+{
+ "functions": [
+  "sv2"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1 no index",
+  "5.1",
+  "5.2",
+  "3.4 a cube after the equation in hand is bound again",
+  "14.3",
+  "7.4 conflict",
+  "7.7",
+  "7.5 case 2",
+  "7.9 J'",
+  "9.3 cube",
+  "9.4",
+  "9.5"
+ ],
+ "derivation": "split s (S¹, no index, Δ₂ empty): pt ↦ n; loop i ↦ split v with Δ₂ = the cube (i ; i=0 ↦ n | i=1 ↦ n), motive (q : Id ℕ y (suc n)) then the cube. nil: Refute (conflict), Ξ = cube. cons m a t: Heads, Ξ = cube; then Field case 2, m ≔ n by J', Ξ = a , t , cube; leaf n.",
+ "term_by": "a hand",
+ "note": "The split of v stands before loop's own cube with faces: the cube is Δ₂, stands after the equations, and is bound again by the split and by each step, so no wall is crossed. The goal does not name v, so no x̂ shows. The nil case is refuted and has no clause. The Prelude is cut down to ℕ, Vec and S¹."
+}

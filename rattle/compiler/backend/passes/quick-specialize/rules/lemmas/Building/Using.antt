@@ -1,129 +1,222 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The terms that rows use stay fit as the store grows.
+-- Calls that stay, and calls that are inlined.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
-from Rattle.specializer_rules.specs.Building use
-    AreListed, IsListed, Lasts, State, StoreBegins, has_list, is_lasting, no_index
-use Rattle.specializer_rules.specs.Finished
-from Rattle.specializer_rules.specs.Lemmas.Carrying use is_longer, same_items
-from Rattle.specializer_rules.specs.Using use IsFair, IsFairRow, IsOver, Uses
-from RattleLanguage.Syntax use call, construct, size_of, store
-use RattleLanguage.Value
-from RattleLists.Elements use at_below, is_below, or_is
-from RattleLists.Members use at_in, in_front_or_last
-from RattleSpecializer.Code use Instruction, Op, Store, blank, slice
-use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use at
-from RattleTables.Table use IsIn
-from native.Bool use ltb
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌++◌, ◌∷◌
+from Rattle.specializer_rules.specs.Following use Follows, Runs, Side, returned_to, run
+use Rattle.specializer_rules.specs.Lemmas.Steps
+from Rattle.specializer_rules.specs.Lemmas.Steps use
+    fits_alike, grows_again, source_enters, source_finishes, source_gets_then, source_reserves
+from RattleDenotation.Context use Context, have_types
+from RattleDenotation.Denotation use
+    Flow, check_result, finish_with, normally, or_fault, reserving, returned_value, run_body,
+    run_statement
+from RattleDenotation.Expressions use Locals, read, update
+from RattleDenotation.Operations use Call, Op, call as invocation, for_frame, for_tables
+from RattleLanguage.Options use is_some, only_if, traverse
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Syntax use
+    Body, Function, FunctionRef, Local, Operand, call, local_types, skip, ◌⨾◌
+from RattleLanguage.Types use Concrete, Declarations, Environment
+from RattleLanguage.Value use Callee, Value, to_values
+from RattleMirOptimizer.Copying use Starts, local_type
+from RattleMirOptimizer.Proofs.Copying use known_is_early
+from RattleMirOptimizer.Proofs.Copying.Calls use after_prologue, after_prologue-starts
+from RattleMirOptimizer.Proofs.Copying.Guarded use reserving-bind
+from RattleMirOptimizer.Proofs.Copying.Statements use call_result-known, calling, run_statement-call
+from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_pure
+from RattleMirOptimizer.Proofs.Hiding.Relation use
+    Carries, Grows, Hides, Known, KnowsValue, KnowsValues, Relation, Secrets, knowing
+from RattleMirOptimizer.Proofs.Locals.Simulation use Fits, finish_with-fits, run_single
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Setting
+from RattleMirOptimizer.Renaming use known_callee
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
+from RattleTrees.Tree use trigger, ◌>>=◌
+from native.List use get_elem?
+from std.Bool use Bool, false, true
+from std.List use List, []
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub over_later : (old new : State) → Lasts old new → IsOver old → IsOver new
-over_later old new lasts (inl (position, large, inside, stays)) =
-    let (own, found) = at_below old.out position inside in
-    let same = or_is old.out position blank found in
-    let (later, there, like) =
-      lasts.rows position own found
-        (ap (λ (it : Instruction). is_lasting it.op) (sym same) ∙ stays) in
-    let op : later.op ≡ own.op = elim like [
-      | inl equal ↦ ap (λ (it : Instruction). it.op) equal
-      | inr (_, equal) ↦ ap (λ (it : Instruction). it.op) equal
-    ] in
-    inl (position, large, is_below new.out position there,
-      ap (λ (it : Instruction). is_lasting it.op) (or_is new.out position blank there)
-        ∙ ap is_lasting op
-        ∙ ap (λ (it : Instruction). is_lasting it.op) (sym same)
-        ∙ stays)
-over_later old new lasts (inr many) = inr (
-    omega only (many,
-      is_longer old.store.constants new.store.constants lasts.store.constants
-        (length old.store.constants) (omega only)))
+mod _ (side : Side) (locals : Locals) (x : Local) where
+  run_call : (name : FunctionRef) (arguments : List Operand) (callee : Callee)
+      → known_callee side.context name ≡ some callee
+      → run side (call x name arguments ⨾ skip) locals ≡ (
+          calling side.context side.types locals x arguments callee
+          >>= finish_with side.context side.types locals x)
+  run_call name arguments callee named =
+      let it = call x name arguments in
+      run_single side.context side.types it locals
+      ∙ (λ i.
+          reserving (is_some (known_is_early side.context name callee named i)) for_tables
+            (run_statement side.context side.types it locals))
+      ∙ run_statement-call side.context side.types locals x arguments name
+      ∙ ap (λ first. first >>= finish_with side.context side.types locals x)
+          (call_result-known side.context side.types locals x arguments name callee named)
 
-mod _ {P Q : (term : ℕ) → Type 0} (weaker : (term : ℕ) → P term → Q term) (old new : Store)
-    (grows : StoreBegins old new) where
-  pub fair_later : (value : ℕ) → IsFair P old value → IsFair Q new value
-  fair_later _ (inl small) = inl small
-  fair_later value (inr (own, found, size)) = inr (own, by_size (ltb value (2 ^ 31)) found,
-      elim size [ inl fits ↦ inl (weaker own.size_of fits) | inr none_there ↦ inr none_there ])
+  calling-found :
+      (arguments : List Operand) (callee : Callee) (values : List Value) (result : Concrete)
+      → traverse (read side.context locals) arguments ≡ some values
+      → local_type side.context side.types x ≡ some result
+      → calling side.context side.types locals x arguments callee
+        ≡ trigger (inr (invocation callee values result))
+  calling-found _ callee values result are_read typed =
+      let at = λ (those : List Value) (it : Concrete).
+        trigger {E = Op ⊕ Call} (inr (invocation callee those it)) in
+      let typing =
+        λ (those : List Value). or_fault (local_type side.context side.types x) >>= at those in
+      ap (λ found. or_fault found >>= typing) are_read
+      ∙ pure-bind values typing
+      ∙ ap (λ found. or_fault found >>= at values) typed
+      ∙ pure-bind result (at values)
+
+-- The source asks for room, checks its arguments and starts on the body.
+source_starts :
+    {setting : Setting} {A B : Type 0} {Q : Relation A B} {now : Secrets} {t : Code A}
+    {declarations : Declarations} {f : Function} {arguments : List Concrete} {terms : Environment}
+    → Starts declarations f arguments terms
+    → (values : List Value) (result : Concrete) (needed : Bool) (last : Value → Code B)
+    → let own : Context = record { declarations = declarations; environment = terms } in
+      ((more : Known)
+        → Grows now more
+        → Carries now.known.stored more
+        → have_types own values f.parameters ≡ true
+        → Hides setting Q (knowing now more) t (
+            run_body own (local_types f) f.body (get_elem? values) >>= λ flow.
+            or_fault (returned_value own f.result flow) >>= last))
+      → Hides setting Q now t (
+          reserving true for_frame
+            (reserving needed for_tables (after_prologue declarations f arguments values result))
+          >>= last)
+source_starts {setting} {B} {Q} {now} {t} {declarations} {f} {arguments} {terms} starts values
+      result needed last rest =
+    hides_at refl (reserving-bind true for_frame (reserving needed for_tables start) last)
+      (source_reserves for_frame refl (tables needed))
+  where
+    own : Context
+    own = record { declarations = declarations; environment = terms }
+
+    start : Code Value
+    start = after_prologue declarations f arguments values result
+
+    checks : (more : Known)
+        → Grows now more
+        → Carries now.known.stored more
+        → Hides setting Q (knowing now more) t (start >>= last)
+    checks more grows carries =
+        hides_at refl (ap (λ it. it >>= last) (after_prologue-starts starts values result)) (
+          source_gets_then (check_result own f result) _ last λ _ _.
+            source_gets_then (only_if (have_types own values f.parameters) (get_elem? values)) _
+              last
+              λ _ found.
+                let (typed, same) =
+                  only_if_found (have_types own values f.parameters) (get_elem? values) found in
+                hides_at refl
+                  (bind_assoc _ _ last ∙ λ i.
+                    run_body own (local_types f) f.body (sym same i) >>= λ flow.
+                    or_fault (returned_value own f.result flow) >>= last)
+                  (rest more grows carries typed))
+
+    tables : (is_needed : Bool) (more : Known)
+        → Grows now more
+        → Carries now.known.stored more
+        → Hides setting Q (knowing now more) t (reserving is_needed for_tables start >>= last)
+    tables false more grows carries = checks more grows carries
+    tables true more grows carries = hides_at refl (reserving-bind true for_tables start last) (
+        source_reserves for_tables refl
+          λ most again kept. checks most (grows_again grows again) λ it p. kept it (carries it p))
+
+mod _ (setting : Setting) (new old : Side) (Before : Relation Locals Locals)
+    (After : Relation Flow Flow) where
+  abbrev Rule : (new_body old_body : Body) → Type 1
+  Rule new_body old_body = Follows setting new old Before new_body old_body After
+
+  pub by_calling :
+      (x y : Local) (name name' : FunctionRef) (news olds : List Operand) (callee callee' : Callee)
+      → (known_callee new.context name ≡ some callee)
+        × (known_callee old.context name' ≡ some callee')
+      → (callee ≡ callee')
+        ⊎ ((values : List Value) (result : Concrete)
+            → setting.leeway.Replaces
+                (invocation callee values result)
+                (invocation callee' values result))
+      → local_type new.context new.types x ≡ local_type old.context old.types y
+      → new.context.declarations ≡ old.context.declarations
+      → ((now : Secrets) (l m : Locals) (values : List Value)
+          → Before now l m
+          → traverse (read old.context m) olds ≡ some values
+          → (traverse (read new.context l) news ≡ some values)
+            × KnowsValues now.known (to_values values))
+      → ((now : Secrets) (more : Known) (l m : Locals) (value : Value)
+          → Before now l m
+          → Grows now more
+          → KnowsValue more value
+          → Fits old.context old.types y value
+          → After (knowing now more) (normally (update l x value)) (normally (update m y value)))
+      → Rule (call x name news ⨾ skip) (call y name' olds ⨾ skip)
+  by_calling x y name name' news olds callee callee' named stands same_type same_program reads
+        ends =
+      record {
+        runs = λ now l m h.
+            let finish = finish_with new.context new.types l x in
+            let finish' = finish_with old.context old.types m y in
+            hides_at (run_call new l x name news callee named.0)
+              (run_call old m y name' olds callee' named.1)
+              (source_gets_then (traverse (read old.context m) olds) _ finish' λ values are_read.
+                source_gets_then (local_type old.context old.types y) _ finish' λ result typed.
+                  let (also_read, are_known) = reads now l m values h are_read in
+                  hides_at
+                    (ap (λ it. it >>= finish)
+                      (calling-found new l x news callee values result also_read
+                        (same_type ∙ typed)))
+                    refl
+                    (Steps.calling (invocation callee values result)
+                      (invocation callee' values result) finish finish' (at values result)
+                      (are_known, are_known)
+                      λ more value grows knows. source_finishes old m y value λ fit.
+                        hides_at
+                          (finish_with-fits new.context new.types l x value
+                            (fits_alike new old x y value same_type same_program fit))
+                          refl (hides_pure _ _ (ends now more l m value h grows knows fit))));
+      }
     where
-      by_size : (small : Bool)
-          → cond small none (get_elem? old.constants (value - 2 ^ 31)) ≡ some own
-          → cond small none (get_elem? new.constants (value - 2 ^ 31)) ≡ some own
-      by_size true never = never
-      by_size false there = grows.constants _ own there
+      at : (values : List Value) (result : Concrete)
+          → (invocation callee values result ≡ invocation callee' values result)
+            ⊎ setting.leeway.Replaces
+                (invocation callee values result)
+                (invocation callee' values result)
+      at values result = elim stands [
+        | inl same ↦ inl (ap (λ it. invocation it values result) same)
+        | inr replaces ↦ inr (replaces values result)
+      ]
 
-  pub row_fair_later : (floor : ℕ) (it : Instruction)
-      → (has_list it.op ≡ true → IsListed old floor it)
-      → IsFairRow P old it
-      → IsFairRow Q new it
-  row_fair_later _ it listed (mentions, operands) =
-      (record {
-        ty = λ can. weaker it.ty (mentions.ty can);
-        term = λ has. weaker it.c (mentions.term has);
-        leaf = λ leaf term is found inside.
-            let (_, end, within) = listed (ap has_list is) in
-            let (own, there) = at_below old.others it.c (within is) in
-            let same = some-injective own leaf (sym (grows.others it.c own there) ∙ found) in
-            let fits : it.a + it.b + leaf.term_count ≤ length old.lists =
-              rw (is, there, same) at end in
-            weaker term (
-              mentions.leaf leaf term is (there ∙ ap some same) (
-                subst (IsIn term)
-                  (same_items old.lists new.lists grows.lists 0 leaf.term_count (it.a + it.b) fits)
-                  inside));
-      },
-        λ value inside.
-          fair_later value (operands value (subst (IsIn value) (by_op it.op refl) inside)))
-    where
-      same_list : has_list it.op ≡ true → slice new.lists it.a it.b ≡ slice old.lists it.a it.b
-      same_list has =
-          same_items old.lists new.lists grows.lists 0 it.b it.a (omega only (listed has).1)
-
-      by_op : (op : Op) → it.op ≡ op → Finished.operands_in new it ≡ Finished.operands_in old it
-      by_op Op.construct is = rw is (same_list (ap has_list is))
-      by_op Op.call is = rw is (same_list (ap has_list is))
-      by_op Op.other is = rw is (same_list (ap has_list is))
-      by_op _ is = rw is refl
-
-  pub uses_later : (state : State) (floor : ℕ)
-      → state.store ≡ old
-      → AreListed old floor state.out
-      → Uses P state
-      → Uses Q (record state { store = new })
-  uses_later state floor is listed uses = record {
-    rows = λ it inside.
-        let (here, found) = at_in state.out inside in
-        row_fair_later floor it
-          (subst (λ own. has_list own.op ≡ true → IsListed old floor own)
-            (or_is state.out here blank found) (listed.inside here))
-          (rw is at (uses.rows it inside));
-    variables = λ number entry found.
-        let (ty, value) = uses.variables number entry found in
-        (weaker entry.ty ty, λ has. fair_later entry.value (rw is at (value has)));
-    held = λ has. fair_later state.held.value (rw is at (uses.held has));
-  }
-
-pub uses_row : {P : (term : ℕ) → Type 0} (old new : State) (it : Instruction)
-    → (new.out ≡ old.out ++ [ it ]) × (new.store ≡ old.store) × (new.variables ≡ old.variables)
-    → (new.held ≡ old.held) ⊎ (new.held.storage ≡ no_index)
-    → IsFairRow P old.store it
-    → Uses P old
-    → Uses P new
-uses_row {P} old _ it (out, tables, variables) held fair uses = record {
-  rows = λ own inside. rw tables (elim (in_front_or_last old.out it own (rw out at inside)) [
-    | inl earlier ↦ uses.rows own earlier
-    | inr last ↦ subst (IsFairRow P old.store) (sym last) fair
-  ]);
-  variables = λ number entry found. rw tables (uses.variables number entry (rw variables at found));
-  held = λ has. elim held [
-    | inl same ↦ rw (tables, same) (uses.held (rw same at has))
-    | inr unknown ↦ absurd (has unknown)
-  ];
-}
+-- The old side enters a call, and has the callee's body left.
+pub enters_call :
+    {setting : Setting} {Last : Relation Flow Flow} {now : Secrets} {t : Code Flow} (old : Side)
+    (m : Locals) (y : Local) (name : FunctionRef) (olds : List Operand) (callee : Callee)
+    (f : Function) (terms : Environment) (rest : Flow → Code Flow)
+    → known_callee old.context name ≡ some callee
+    → Runs setting old.context.declarations callee f
+    → Starts old.context.declarations f [] terms
+    → let inner : Context = record old.context { environment = terms } in
+      ((more : Known) (values : List Value)
+        → Grows now more
+        → Carries now.known.stored more
+        → traverse (read old.context m) olds ≡ some values
+        → have_types inner values f.parameters ≡ true
+        → Hides setting Last (knowing now more) t (
+            run_body inner (local_types f) f.body (get_elem? values)
+            >>= returned_to old inner f m y rest))
+      → Hides setting Last now t (run old (call y name olds ⨾ skip) m >>= rest)
+enters_call old m y name olds callee f _ rest named runs starts inner =
+    let finish = finish_with old.context old.types m y in
+    let last = λ (value : Value). finish value >>= rest in
+    hides_at refl
+      (ap (λ it. it >>= rest) (run_call old m y name olds callee named) ∙ bind_assoc _ finish rest)
+      (source_gets_then (traverse (read old.context m) olds) _ last λ values are_read.
+        source_gets_then (local_type old.context old.types y) _ last λ result _.
+          source_enters (invocation callee values result) _ last (runs.each values result) (
+            source_starts starts values result false last
+              λ more grows carries. inner more values grows carries are_read))

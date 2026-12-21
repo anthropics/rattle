@@ -1,423 +1,365 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a proof may take from the rest of the program.
+//! The logic's `Model` of a value that the compiler computed.
 
-use crate::cells::of_cells;
-use crate::plan::Kind;
-use crate::{Callee, Declared, Library, Plan, at_levels, linking, markers};
 use antt::Term;
 use base::ItemId;
-use quote::{quote_id, quote_index};
-use statements::{Summary, list, logic};
-use types::{Item, ItemKind, LangItem, Level, Origin};
+use mir::{Constant, Constants, Declaration, PackedDeclaration, Static, Ty};
+use quote::{quote_index, quote_ty, quote_wide};
+use statements::{Form, Library, Scope, Summaries, Value, list, logic, take_from, tuple_id};
+use std::collections::{BTreeMap, BTreeSet};
+use types::{Access, ClosedItems, DataRef, Head, HeadRef, KindRef, LangItem, Origin, ProofView};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Use {
-    /// A type's MIR.
-    Layout(ItemId),
-    /// What a type with no further levels owns.
-    Ownership(ItemId),
-    /// An impl's MIR.
-    Impl(ItemId),
-    Static(ItemId),
-    /// One of its own crate's.
-    ThreadLocal(ItemId),
-    /// The type that a static is shared as, unless its author describes it.
-    ReadOnly(ItemId),
-    /// What a table's static holds.
-    Constant(ItemId),
-    /// When another crate's hidden type is `Send` and `Sync`. For any other type that is in a group.
-    Rule(ItemId),
-    /// That a type's values have the facts that it states.
-    Facts(ItemId),
-    /// That a hidden type's first value is owned.
-    First(ItemId),
-    /// That another crate's static with a cell can be borrowed.
-    Lent(ItemId),
-    /// With the number of the levels at which it is used.
-    Calls(ItemId, Offer, Reach, u64),
+/// The proof of a table's static has a term for each.
+const MAX_READ_AGGREGATES: usize = 256;
+
+#[derive(Clone, Copy)]
+pub struct Values<'a> {
+    pub items: ClosedItems<'a>,
+    pub summaries: &'a Summaries,
+    pub unstated: &'a BTreeSet<ItemId>,
+    pub statics: &'a BTreeMap<ItemId, PackedDeclaration>,
 }
 
-/// A list of uses whose length only the logic knows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Group {
-    /// That the host has atomics, all that the logic knows of the built-in types, and the type depth
-    /// that the crate needs.
-    Linked,
-    /// That the host's target is the one that the contracts are stated for.
-    Target,
-    /// That the host's pointers have 64 bits.
-    WidePointers,
-    /// That the host can map pages.
-    Mapping,
-    /// That the host has threads and futexes.
-    Threads,
-    /// That the program has the static that points to its arguments and environment.
-    Inputs,
-    /// That the host has the system call with this declaration.
-    SystemCall(ItemId),
-    /// What this `asm fn`'s stub uses, apart from the types in its signature.
-    Stub(ItemId),
-    /// That a type is `Copy`, by this impl, or by its own id for a tuple or a closure. It has the number of
-    /// the type's levels.
-    Marker(ItemId, u64),
-    /// When a type is `Send` and `Sync`, with the number of its levels.
-    Rule(ItemId, u64),
-    /// That the types in another crate's private fields are `Copy`, by the `held` of this impl.
-    Held(ItemId, u64),
-    /// That a default body which an impl inherits meets this offer.
-    Body(Use),
-    /// What a type with further levels owns.
-    Owned(ItemId, u64),
+#[derive(Clone, Copy)]
+pub enum Layout {
+    Array,
+    Slice,
+    Fields(ItemId),
 }
 
-impl Group {
-    /// The item whose crate proves it, unless every crate imports it.
-    pub fn item(self) -> Option<ItemId> {
-        match self {
-            Group::Linked
-            | Group::Target
-            | Group::WidePointers
-            | Group::Mapping
-            | Group::Threads
-            | Group::Inputs
-            | Group::SystemCall(_)
-            | Group::Stub(_)
-            | Group::Held(..) => None,
-            Group::Body(offer) => Some(offer.id()),
-            Group::Marker(id, _) | Group::Rule(id, _) | Group::Owned(id, _) => Some(id),
-        }
+/// The last two have how many parts they are made of.
+#[derive(Clone, Copy)]
+enum Part {
+    Scalar(Ty, u128),
+    OneInteger(Ty, u128),
+    Elements(usize),
+    Variant(u32, usize),
+}
+
+impl<'a> Values<'a> {
+    pub fn value_in(self, id: ItemId) -> Option<Constant<'a>> {
+        let Static { initial, .. } = self.find(id)?;
+        Some(initial)
     }
-}
 
-/// Each with the logic's `Use`.
-pub type Uses = Vec<(Use, Term)>;
+    /// Of a plain value, which is in that static.
+    pub fn model(self, id: ItemId, value: &Constant<'a>) -> Option<Term> {
+        let (whole, mut models) = (value.parts().next()?, Vec::new());
+        for part in self.parts_of(id, whole)?.iter().rev() {
+            let model = match *part {
+                Part::Scalar(ty, bits) => logic("constant_scalar")
+                    .apply(quote_ty(ty))
+                    .apply(quote_wide(bits)),
+                Part::OneInteger(ty, bits) => logic("constant_integer")
+                    .apply(quote_ty(ty))
+                    .apply(quote_wide(bits)),
+                Part::Elements(count) => logic("constant_elements").apply(last(&mut models, count)),
+                Part::Variant(variant, count) => logic("constant_variant")
+                    .apply(quote_index(variant))
+                    .apply(last(&mut models, count)),
+            };
+            models.push(model);
+        }
+        models.pop()
+    }
 
-/// Each with the logic's list of uses.
-pub type Groups = Vec<(Group, Term)>;
+    /// Each comes before its own parts, which are in reverse. There are none if they are too many.
+    fn parts_of(self, id: ItemId, value: Constant<'a>) -> Option<Vec<Part>> {
+        let (mut parts, mut pending) = (Vec::new(), vec![(id, value)]);
+        let mut allowed = limits::MAX_PROVED_ELEMENTS;
+        while let Some((within, constant)) = pending.pop() {
+            if part_count(&constant) == 0 {
+                allowed = allowed.checked_sub(1)?;
+            }
 
-/// One of the ways in which a function can be called. Each is a goal of its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Offer {
-    Plain,
-    /// With its clauses about IO.
-    Io,
-    /// Its spec binds the thread's account.
-    Locking,
-    /// A `drop` releases a lock, where its plain offer pays no debt.
-    Releasing,
-    /// By its `spec rows`.
-    Rows,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reach {
-    /// The call needn't end.
-    Partial,
-    /// The callee can't call back.
-    Lower,
-    /// The two are in one cycle, so the callee's arguments have to be smaller.
-    Cycle,
-}
-
-impl Offer {
-    pub fn all_of(summary: &Summary) -> Vec<Offer> {
-        let mut offers = Vec::new();
-        for (offer, is_made) in [
-            (Offer::Plain, summary.is_plain),
-            (Offer::Locking, summary.is_locking && !summary.is_plain),
-            (Offer::Releasing, summary.is_releasing_drop()),
-            (Offer::Io, summary.has_io),
-            (Offer::Rows, summary.has_rows),
-        ] {
-            if is_made {
-                offers.push(offer);
+            match constant {
+                Constant::Scalar(ty, bits) if is_plain(ty, bits) => {
+                    parts.push(Part::Scalar(ty, bits))
+                }
+                Constant::Static(target, 0) => {
+                    pending.push((target, self.value_in(target)?));
+                }
+                Constant::Aggregate(ty, variant, mut fields) => {
+                    match self.layout(within, ty)? {
+                        Layout::Array => parts.push(Part::Elements(fields.len())),
+                        Layout::Fields(data) if self.summaries.is_one_integer(data) => {
+                            let (ty, bits) = only_integer(&mut fields)?;
+                            parts.push(Part::OneInteger(ty, bits));
+                        }
+                        Layout::Fields(_) => parts.push(Part::Variant(variant, fields.len())),
+                        Layout::Slice => {
+                            let start = self.whole_array(fields.next()?, fields.next()?)?;
+                            pending.push((within, Constant::Static(start, 0)));
+                        }
+                    }
+                    for field in fields {
+                        pending.push((within, field));
+                    }
+                }
+                Constant::Repeat(_, count, element) if count <= allowed as u64 => {
+                    parts.push(Part::Elements(count as usize));
+                    for _ in 0..count {
+                        pending.push((within, element.get()));
+                    }
+                }
+                _ => return None,
             }
         }
-        offers
+        Some(parts)
     }
 
-    /// What its goal's name adds to its function's.
-    pub fn suffix(self) -> &'static str {
-        match self {
-            Offer::Plain | Offer::Locking => "",
-            Offer::Releasing => "-releasing",
-            Offer::Io => "-io",
-            Offer::Rows => "-rows",
-        }
-    }
-}
-
-impl Use {
-    pub fn id(self) -> ItemId {
-        match self {
-            Use::Layout(id)
-            | Use::Ownership(id)
-            | Use::Impl(id)
-            | Use::Static(id)
-            | Use::ThreadLocal(id)
-            | Use::ReadOnly(id)
-            | Use::Constant(id)
-            | Use::Rule(id)
-            | Use::Facts(id)
-            | Use::First(id)
-            | Use::Lent(id)
-            | Use::Calls(id, _, _, _) => id,
-        }
-    }
-
-    pub fn is_of_static(self) -> bool {
-        matches!(self, Use::Static(_) | Use::ReadOnly(_))
-    }
-}
-
-impl<'a> Plan<'a> {
-    /// The logic's list of the uses, followed by those of the groups. The link needs this order: it finds
-    /// the uses that every function has once, so from `of_the_host 0` on a list holds that whole block.
-    /// Those of statics come last, since there may be many, and the logic searches for a type from the start.
-    pub fn uses_term(&self, uses: Uses, groups: Groups) -> Term {
-        let (mut others, mut statics) = (Vec::new(), Vec::new());
-        for used in uses {
-            if used.0.is_of_static() {
-                statics.push(used);
-            } else {
-                others.push(used);
-            }
-        }
-
-        let (mut lists, mut linked) = (vec![listed(others)], Vec::new());
-        for (group, term) in groups {
-            if group == Group::Linked {
-                linked.push(term);
-            } else {
-                lists.push(term);
-            }
-        }
-        if !linked.is_empty() {
-            lists.append(&mut linked);
-            let depth = Term::Number(self.type_depth() as u64);
-            lists.push(list(vec![linking("type_depth").apply(depth)]));
-        }
-        if !statics.is_empty() {
-            lists.push(listed(statics));
-        }
-        linking("joined").apply(list(lists))
-    }
-
-    /// The logic's list of these uses, the groups that go with them, and some more groups.
-    pub fn with_groups(&self, uses: Uses, mut more: Groups) -> Term {
-        let mut groups = self.groups(&uses);
-        groups.append(&mut more);
-        self.uses_term(uses, groups)
-    }
-
-    /// The same, with only the group that every function has.
-    pub fn with_linked(&self, uses: Uses) -> Term {
-        self.uses_term(uses, vec![(Group::Linked, linking("linked_uses"))])
-    }
-
-    /// What a declaration's MIR offers.
-    pub(crate) fn uses_of_declaration(&self, declared: &Declared, kind: Kind) -> Uses {
-        let (id, mut uses) = (declared.id(), Vec::new());
-        // No crate's theorem has it.
-        if self.is_too_large(id) {
-            return uses;
-        }
-
-        match kind {
-            Kind::Type => uses.push((Use::Layout(id), with_mir("mir_type", declared))),
-            Kind::Impl => uses.push((Use::Impl(id), with_mir("mir_impl", declared))),
-            Kind::Static if self.lent.contains(&id) => {
-                uses.push((Use::Static(id), self.at_lent("listed_use", declared)));
-                uses.push(self.lent_use(declared));
-            }
-            // Only a static's own crate proves its description, so no other may cite one.
-            Kind::Static if self.is_own(id) || self.read_only(id).is_some() => {
-                let term = linking("static_use").apply(self.static_item(declared));
-                uses.push((Use::Static(id), term));
-            }
-            Kind::ThreadLocal if self.is_own(id) => {
-                uses.push((Use::ThreadLocal(id), self.thread_local_use(declared)));
-            }
-            Kind::Static | Kind::ThreadLocal => {}
-        }
-        if let Some(holding) = self.holding(id) {
-            let term = linking("constant_use").apply(quote_id(id)).apply(holding);
-            uses.push((Use::Constant(id), term));
-        }
-        if self.read_only(id).is_some() {
-            uses.push((
-                Use::ReadOnly(id),
-                linking("read_only_use").apply(declared.mir()),
-            ));
-        } else if self.has_cells(id) {
-            uses.push((
-                Use::ReadOnly(id),
-                of_cells("cells_use").apply(self.cells(declared)),
-            ));
-        }
-        uses
-    }
-
-    /// The logic's `StaticItem`.
-    pub fn static_item(&self, declared: &Declared) -> Term {
-        if let Some(holding) = self.holding(declared.id()) {
-            linking("constant_item")
-                .apply(declared.mir())
-                .apply(holding)
-        } else if self.read_only(declared.id()).is_some() {
-            linking("read_only_item").apply(declared.mir())
-        } else if self.has_cells(declared.id()) {
-            of_cells("cells_item").apply(self.cells(declared))
-        } else {
-            linking("as_described").apply(Library::Invariants.cite(self.krate(), declared.name()))
-        }
-    }
-
-    /// The logic's `Use`.
-    pub fn thread_local_use(&self, declared: &Declared) -> Term {
-        with_mir("a_thread_local", declared).apply(self.local_item(declared.id(), declared.name()))
-    }
-
-    /// The logic's `Use` for what a type owns, if it says that. A slice's is the link's.
-    pub fn ownership(&self, id: ItemId) -> Option<Term> {
-        if id == statements::never_id() {
-            let fields_use = quote::cite("RattleDescriptions", "DataType", "fields_use");
-            return Some(fields_use.apply(never_type().apply(logic("no_layout"))));
-        }
-        if let Some(arity) = tuple_arity(id) {
-            return Some(of_tuple(id, arity, "ownership"));
-        }
-
-        let item = self.stated(id)?;
-        if item.get().is_linked() {
-            self.linked_ownership(id)
-        } else if matches!(item.get().kind(), ItemKind::Type(_))
-            && statements::has_ownership(item)
-            && !matches!(item.lang(), Some(LangItem::RefSlice | LangItem::MutSlice))
-        {
-            Some(of_type(item.get(), "ownership"))
-        } else {
-            None
-        }
-    }
-
-    /// That a tuple, a closure or `!` is `Copy` if its fields are, as a list of uses.
-    pub fn built_in_markers(&self, id: ItemId, levels: &[Level]) -> Option<Term> {
-        if let Some(arity) = tuple_arity(id) {
-            return Some(of_tuple(id, arity, "uses"));
-        }
-
-        Some(logic("copy_uses").apply(self.without_impl(id, levels)?))
-    }
-
-    /// The proof of `Copy` for a closure or `!`, which have no impls, as a list.
-    fn without_impl(&self, id: ItemId, levels: &[Level]) -> Option<Term> {
-        let ty = if id == statements::never_id() {
-            never_type()
-        } else {
-            at_levels(of_type(self.closure(id)?, "type"), levels)
-        };
-        let proof = logic("proved_copy");
-        Some(list(vec![proof.apply(ty.apply(logic("no_layout")))]))
-    }
-
-    pub fn has_law(&self, id: ItemId) -> bool {
-        self.with_law(id).is_some()
-    }
-
-    /// An impl of `Copy`, if it is proved by hand.
-    pub fn with_law(&self, id: ItemId) -> Option<&'a Item> {
-        let item = self.closed().find(id)?;
-        if statements::has_marker_law(item) {
-            Some(item.get())
-        } else {
-            None
-        }
-    }
-
-    /// The proofs of any other, as a list.
-    pub fn marker_proofs(&self, id: ItemId) -> Option<Term> {
-        if let Some(proof) = self.without_impl(id, &[]) {
-            return Some(proof);
-        }
-        let Some(item) = self.closed().find(id) else {
-            return Some(of_tuple(id, tuple_arity(id)?, "copies"));
-        };
-
-        statements::copied_type(item)?;
-        Some(markers::cite(item.get(), "proofs"))
-    }
-
-    pub fn is_closure(&self, id: ItemId) -> bool {
-        self.closure(id).is_some()
-    }
-
-    pub(crate) fn closure(&self, id: ItemId) -> Option<&'a Item> {
-        let item = self.items().find(id)?;
-        match item.kind() {
-            ItemKind::Type(it) if matches!(it.origin(), Origin::Closure(_)) => Some(item),
+    fn find(self, id: ItemId) -> Option<Static<'a>> {
+        match self.statics.get(&id)?.get() {
+            Declaration::Static(it) => Some(it),
             _ => None,
         }
     }
 
-    /// The logic's `SpecifiedFunction`, if the function has `spec { λ run. .. }`.
-    pub fn specified(&self, callee: &Callee<'_>) -> Option<Term> {
-        self.summaries().conjuncts(callee.item().id())?;
-        Some(callee.statement("specified"))
-    }
-
-    /// It is `None` unless the function has a statement.
-    pub fn contract(&self, id: ItemId, offer: Offer) -> Option<Term> {
-        Some(self.callee(id)?.contract(offer))
-    }
-}
-
-/// The logic's list of just these.
-pub fn listed(uses: Uses) -> Term {
-    list(uses.into_iter().map(|(_, term)| term).collect())
-}
-
-/// One of a function's offers, at the levels that have this number.
-pub fn with_number(number: u64, offer: Term) -> Term {
-    if number == 0 {
-        offer
-    } else {
-        linking("at_instance")
-            .apply(Term::Number(number))
-            .apply(offer)
-    }
-}
-
-fn with_mir(head: &str, declared: &Declared) -> Term {
-    linking(head)
-        .apply(quote_id(declared.id()))
-        .apply(declared.mir())
-}
-
-fn of_tuple(id: ItemId, arity: u32, part: &str) -> Term {
-    linking(&format!("tuple_{part}"))
-        .apply(quote_id(id))
-        .apply(quote_index(arity))
-}
-
-pub(crate) fn of_type(item: &Item, part: &str) -> Term {
-    statements::Library::Contracts.cite(item, part)
-}
-
-/// The `DataType` of `!`, given its MIR.
-pub fn never_type() -> Term {
-    quote::cite("RattleGenerated", "Never", "never_type").apply(quote_id(statements::never_id()))
-}
-
-pub(crate) fn tuple_arity(id: ItemId) -> Option<u32> {
-    let mut tuple = ItemId::root("{tuple}");
-    for arity in 0..=limits::MAX_BUILT_IN_PARTS {
-        if tuple == id {
-            return Some(arity);
+    /// The static that a slice is all of.
+    fn whole_array(self, start: Constant<'a>, length: Constant<'a>) -> Option<ItemId> {
+        let (Constant::Static(id, 0), Constant::Scalar(_, count)) = (start, length) else {
+            return None;
+        };
+        match &self.find(id)?.initial {
+            Constant::Aggregate(ty, _, elements)
+                if elements.len() as u128 == count
+                    && matches!(self.layout(id, *ty), Some(Layout::Array)) => Some(id),
+            Constant::Repeat(_, own, _) if *own as u128 == count => Some(id),
+            _ => None,
         }
-        tuple = tuple.child("_");
     }
-    None
+
+    /// Whether a table's static can be proved to hold this value, which has a model. So far it may have no
+    /// invariant but a string's, and no type with further levels.
+    pub fn is_readable(self, id: ItemId) -> bool {
+        self.check_readable(id).is_some()
+    }
+
+    fn check_readable(self, id: ItemId) -> Option<()> {
+        let (mut pending, mut allowed) = (vec![(id, self.value_in(id)?)], MAX_READ_AGGREGATES);
+        while let Some((within, constant)) = pending.pop() {
+            match constant {
+                Constant::Static(target, _) => pending.push((target, self.value_in(target)?)),
+                Constant::Repeat(_, _, element) => pending.push((within, element.get())),
+                Constant::Aggregate(ty, _, parts) => {
+                    allowed = allowed.checked_sub(1)?;
+                    if let Layout::Fields(data) = self.layout(within, ty)?
+                        && data != tuple_id(parts.len())
+                        && !self.has_any_value(data)?
+                    {
+                        return None;
+                    }
+                    for part in parts {
+                        pending.push((within, part));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Some(())
+    }
+
+    fn has_any_value(self, data: ItemId) -> Option<bool> {
+        let item = self.items.find(data)?;
+        let is_free = self.summaries.of_type(data).is_none()
+            || self.is_string(data)
+            || data == crate::duration_id();
+        Some(is_free && item.generics().levels().is_empty())
+    }
+
+    /// The test of which integers a struct of one may hold, if its crate exports that.
+    pub fn integers_of(self, data: ItemId) -> Option<Term> {
+        if !self.summaries.is_one_integer(data) {
+            return None;
+        }
+        Some(Library::Specs.cite(self.items.find(data)?.path(), "integers"))
+    }
+
+    /// Of an aggregate in that static.
+    pub fn layout(self, within: ItemId, ty: Ty) -> Option<Layout> {
+        let (Ty::Term(index), Static { mut terms, .. }) = (ty, self.find(within)?) else {
+            return None;
+        };
+        match terms.nth(index as usize)? {
+            mir::Term::FixedArray(..) | mir::Term::Array(..) => Some(Layout::Array),
+            mir::Term::Named(id, _) if self.items.get().lang(LangItem::RefSlice) == Some(id) =>
+                Some(Layout::Slice),
+            mir::Term::Named(id, _) => Some(Layout::Fields(id)),
+            _ => None,
+        }
+    }
+
+    /// The same, if the value is plain as this type. Then it is made of scalars, arrays, types that are just
+    /// their fields or one integer, and shared references to whole statics.
+    pub fn model_as<'t>(
+        self,
+        scope: &mut Scope<'t>,
+        ty: Value<'t>,
+        id: ItemId,
+        value: &Constant<'a>,
+    ) -> Option<Term> {
+        // A value that has a model is finite.
+        let (model, mut pending) = (
+            self.model(id, value)?,
+            vec![(ty, id, value.parts().next()?)],
+        );
+        while let Some((ty, within, constant)) = pending.pop() {
+            match constant {
+                Constant::Scalar(..)
+                    if matches!(ty.form(), Form::Other(HeadRef::Plain(Head::Scalar(_)))) => {}
+                Constant::Static(target, 0) => {
+                    let Form::Reference(Access::Shared, referent) = ty.form() else {
+                        return None;
+                    };
+                    pending.push((referent.clone(), target, self.value_in(target)?));
+                }
+                Constant::Aggregate(of, variant, fields) => pending.append(&mut self.typed_parts(
+                    scope,
+                    &ty,
+                    (within, self.layout(within, of)?),
+                    variant,
+                    fields,
+                )?),
+                Constant::Repeat(_, count, it)
+                    if let Form::Array(element, length) = ty.form()
+                        && is_number(length, count as usize) => {
+                    pending.push((element.clone(), within, it.get()));
+                }
+                _ => return None,
+            }
+        }
+        Some(model)
+    }
+
+    /// An aggregate's parts, each with its type and its static.
+    fn typed_parts<'t>(
+        self,
+        scope: &mut Scope<'t>,
+        ty: &Value<'t>,
+        (within, layout): (ItemId, Layout),
+        variant: u32,
+        mut fields: Constants<'a>,
+    ) -> Option<Vec<(Value<'t>, ItemId, Constant<'a>)>> {
+        let (at, mut parts) = (ty.arguments(), Vec::new());
+        match (ty.form(), layout) {
+            (Form::Array(element, length), Layout::Array) if is_number(length, fields.len()) => {
+                for field in fields {
+                    parts.push((element.clone(), within, field));
+                }
+            }
+            (Form::Tuple(_), Layout::Fields(id)) if id == tuple_id(at.values.len()) => {
+                for field in &at.values {
+                    parts.push((field.clone(), within, fields.next()?));
+                }
+            }
+            (Form::Other(HeadRef::Named(data)), Layout::Slice)
+                if data.item().lang() == Some(LangItem::RefSlice) => {
+                let array = self.whole_array(fields.next()?, fields.next()?)?;
+                let ty = at.values.first()?;
+                match self.value_in(array)? {
+                    Constant::Aggregate(_, _, elements) => {
+                        for element in elements {
+                            parts.push((ty.clone(), array, element));
+                        }
+                    }
+                    Constant::Repeat(_, _, it) => parts.push((ty.clone(), array, it.get())),
+                    _ => return None,
+                }
+            }
+            (_, Layout::Fields(id)) if self.summaries.is_one_integer(id) => {}
+            (Form::Other(HeadRef::Named(data)), Layout::Fields(id))
+                if id == data.id() && self.is_its_fields(*data) => {
+                for field in &data.variants().get(variant as usize)?.1 {
+                    parts.push((scope.evaluate(*field, &at).ok()?, within, fields.next()?));
+                }
+                for private in fields {
+                    self.check_private(within, private)?;
+                }
+            }
+            _ => return None,
+        }
+        Some(parts)
+    }
+
+    /// Without its type, a pointer can't be told from a reference, unless it is a string's.
+    fn check_private(self, within: ItemId, field: Constant<'a>) -> Option<()> {
+        let mut pending = vec![field];
+        while let Some(constant) = pending.pop() {
+            match constant {
+                Constant::Scalar(..) => {}
+                Constant::Repeat(_, _, element) => pending.push(element.get()),
+                Constant::Aggregate(ty, _, parts) => match self.layout(within, ty)? {
+                    Layout::Fields(id) if self.is_string(id) => {}
+                    Layout::Fields(id) if self.summaries.is_one_integer(id) => {}
+                    Layout::Fields(id) if self.is_plain_data(id, parts.len()) => {
+                        pending.extend(parts)
+                    }
+                    Layout::Array => pending.extend(parts),
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+
+    pub(crate) fn is_string(self, id: ItemId) -> bool {
+        let items = self.items.get();
+        items.lang(LangItem::RefStr) == Some(id) || items.lang(LangItem::RefCStr) == Some(id)
+    }
+
+    fn is_plain_data(self, id: ItemId, field_count: usize) -> bool {
+        match self.items.find(id).map(|it| it.kind()) {
+            Some(KindRef::Type(it)) => self.is_its_fields(it),
+            _ => id == tuple_id(field_count),
+        }
+    }
+
+    /// A recursive type isn't, since reading its model doesn't compute.
+    fn is_its_fields(self, data: DataRef<'_>) -> bool {
+        data.get().proof_view() != ProofView::Custom
+            && data.get().origin() == Origin::Written
+            && statements::has_ownership(data.item())
+            && !statements::has_recursive_reader(self.summaries, data)
+            && !self.unstated.contains(&data.id())
+    }
+}
+
+fn part_count(constant: &Constant<'_>) -> u64 {
+    match constant {
+        Constant::Aggregate(_, _, fields) => fields.len() as u64,
+        Constant::Repeat(_, count, _) => *count,
+        _ => 0,
+    }
+}
+
+/// Takes a struct's fields, if they are one integer that is the same on every target.
+fn only_integer(fields: &mut Constants<'_>) -> Option<(Ty, u128)> {
+    match (fields.next()?, fields.next()) {
+        (Constant::Scalar(ty, bits), None)
+            if matches!(ty, Ty::Int(_) | Ty::Usize | Ty::Isize) && is_plain(ty, bits) => Some((
+            ty, bits,
+        )),
+        _ => None,
+    }
+}
+
+fn is_number(value: &Value<'_>, number: usize) -> bool {
+    matches!(value.form(), Form::Other(HeadRef::Plain(Head::Number(it))) if *it == number as u64)
+}
+
+/// MIR doesn't say whether an `isize` with 32 significant bits is negative.
+fn is_plain(ty: Ty, bits: u128) -> bool {
+    match ty {
+        Ty::RawPointer | Ty::NonNull | Ty::Term(_) => false,
+        Ty::Isize => bits >> 31 != 1,
+        _ => true,
+    }
+}
+
+fn last(models: &mut Vec<Term>, count: usize) -> Term {
+    let first = models.len().saturating_sub(count);
+    list(take_from(models, first))
 }

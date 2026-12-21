@@ -1,157 +1,117 @@
--- Copyright (c) 2020 Markus Himmel. All rights reserved.
+-- Copyright (c) 2021 Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constructing pullbacks from binary products and equalizers
+-- # Constructions related to weakly initial objects
 --
--- If a category has binary products and equalizers, then it has pullbacks.
--- Also, if a category has binary coproducts and coequalizers, then it has pushouts.
+-- This file gives constructions related to weakly initial objects, namely:
+-- * If a category has small products and a small weakly initial set of objects, then it has a
+--   weakly initial object.
+-- * If a category has wide equalizers and a weakly initial object, then it has an initial object.
+--
+-- These are primarily useful to show the General Adjoint Functor Theorem.
 
+use mathlib.Basic.Unique.Unique
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi-epi
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.SplitEpi
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct-of, HasBinaryCoproducts, HasBinaryProduct-of, HasBinaryProducts, coprod-desc,
-    coprod-hom_ext, coprod-inl, coprod-inr, prod-fst, prod-hom_ext, prod-lift, prod-lift-fst,
-    prod-lift-snd, prod-snd, ◌⨯⟨◌⟩◌, ◌⨿⟨◌⟩◌
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasCoequalizer-of, HasCoequalizers, HasEqualizer-of, HasEqualizers, WalkingParallelPair,
-    WalkingParallelPair-coded, coequalizer-condition, coequalizer-desc, coequalizer-hom_ext,
-    coequalizer-π, equalizer, equalizer-condition, equalizer-hom_ext, equalizer-lift, equalizer-ι,
-    parallel_pair, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan, diagram-Iso-cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullbacks, HasPushouts
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone, PushoutCocone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-coded
-from mathlib.Core.Prelude use Option-coded
-from mathlib.Prelude.Base use Coded, El-encodes, ap, in_eq, sym, Π_encodes, ≡_encodes, ◌∙◌, ◌≡◌
+    HasEqualizer, HasEqualizer-encodes, WalkingParallelPair-coded, equalizer, equalizer-condition,
+    equalizer-ι, parallel_pair, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasProduct-encodes, HasProducts, ∏ᶜ⟨◌⟩
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use HasInitial
+from mathlib.CategoryTheory.Limits.Shapes.WideEqualizers use
+    HasWideEqualizer-of, HasWideEqualizers, WalkingParallelFamily-category,
+    WalkingParallelFamily-coded, has_equalizers_of_has_wide_equalizers, parallel_family,
+    wide_equalizer, wide_equalizer-condition, wide_equalizer-ι, wide_equalizer-ι_mono
+use mathlib.CategoryTheory.Limits.Shapes.WideEqualizers.WalkingParallelFamily
+use mathlib.Core.Classical.Exists
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, equiv_shrink
+from mathlib.Prelude.Base use
+    Coded, El-encodes, Nonempty, SameCode-refl, dec, in_eq, in_exists, recode, Π_encodes, ∃, ◌≡◌,
+    ◌⬝◌, ⟨◌⟩
+from mathlib.Prelude.Basic use Unique-subsingleton, id
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete-coded, Functor-category, Functor-coded,
-    HasColimit, HasColimit-encodes, HasLimit, HasLimit-encodes, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, WalkingPair, WalkingPair-coded, colimit-ι-desc, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-lift-π, ◌≫◌,
-    ◌⟶⟨◌⟩◌
-pub mod HasColimit where
-  pub from mathlib.CategoryTheory.Limits.HasLimits.HasColimit use mk
-pub mod HasLimit where
-  pub from mathlib.CategoryTheory.Limits.HasLimits.HasLimit use mk, of_iso
-pub mod HasPushouts where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPushouts use
-      of_HasColimit-span
+    Category, Category-to_category_struct, Discrete-coded, HasLimit-encodes,
+    HasLimitsOfShape-encodes, Quiver-Hom-coded, cancel_Epiᵖ, cancel_Mono-id, discrete_category,
+    has_limit_of_has_limits_of_shape, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+pub mod HasInitial where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Terminal.HasInitial use of_unique
+
 mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits use span
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use π
 
-pub mod HasLimit where
-  -- If the product `X ⨯⟨ 𝒞 ⟩ Y` and the equalizer of `π₁ ≫ f` and `π₂ ≫ g` exist, then the
-  -- pullback of `f` and `g` exists: It is given by composing the equalizer with the projections.
-  pub cospan_of_HasLimit-pair_of_HasLimit-parallel_pair {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z)
-      (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃limitXY : HasLimit (Limits.pair 𝒞 X Y)⦄
-      ⦃limitfg : HasLimit (parallel_pair (prod-fst 𝒞 ≫ f) (prod-snd 𝒞 ≫ g))⦄
-      → HasLimit ⦃𝒥 = _⦄ (cospan f g)
-  cospan_of_HasLimit-pair_of_HasLimit-parallel_pair ⦃𝒞⦄ {X} {Y} f g =
-      let p = prod-fst 𝒞 in
-      let q = prod-snd 𝒞 in
-      let e = equalizer-ι (p ≫ f) (q ≫ g) in
-      let w =
-        in_eq (
-          Category.assoc e p f
-          ∙ equalizer-condition (p ≫ f) (q ≫ g)
-          ∙ sym (Category.assoc e q g)) in
-      let K : (s : PullbackCone f g) → s.pt ⟶⟨ 𝒞 ⟩ X ⨯⟨ 𝒞 ⟩ Y =
-        λ s. prod-lift (PullbackCone.fst s) (PullbackCone.snd s) in
-      let H : (s : PullbackCone f g) → K s ≫ p ≫ f ≡ K s ≫ q ≫ g = λ s.
-        sym (Category.assoc (K s) p f)
-        ∙ ap (◌≫ f) (prod-lift-fst (PullbackCone.fst s) (PullbackCone.snd s))
-        ∙ PullbackCone.condition s
-        ∙ sym (ap (◌≫ g) (prod-lift-snd (PullbackCone.fst s) (PullbackCone.snd s)))
-        ∙ Category.assoc (K s) q g in
-      let L : (s : PullbackCone f g) → s.pt ⟶⟨ 𝒞 ⟩ equalizer (p ≫ f) (q ≫ g) =
-        λ s. equalizer-lift (K s) (in_eq (H s)) in
-      let E : (s : PullbackCone f g) → L s ≫ e ≡ K s = λ s.
-        limit-lift-π {F = parallel_pair (p ≫ f) (q ≫ g)} (Fork.of_ι (K s) (in_eq (H s)))
-          WalkingParallelPair.zero in
-      let G1 : (s : PullbackCone f g) → (L s ≫ e) ≫ p ≡ PullbackCone.fst s =
-        λ s. ap (◌≫ p) (E s) ∙ prod-lift-fst (PullbackCone.fst s) (PullbackCone.snd s) in
-      let G2 : (s : PullbackCone f g) → (L s ≫ e) ≫ q ≡ PullbackCone.snd s =
-        λ s. ap (◌≫ q) (E s) ∙ prod-lift-snd (PullbackCone.fst s) (PullbackCone.snd s) in
-      mk ⦃𝒥 = _⦄ (record {
-        cone = PullbackCone.mk (e ≫ p) (e ≫ q) w;
-        is_limit =
-            PullbackCone.IsLimit.mk w L (λ s. in_eq (sym (Category.assoc (L s) e p) ∙ G1 s))
-              (λ s. in_eq (sym (Category.assoc (L s) e q) ∙ G2 s))
-              λ s m h₁ h₂. in_eq (equalizer-hom_ext (
-                  prod-hom_ext (Category.assoc m e p ∙ h₁ ∙ sym (G1 s))
-                    (Category.assoc m e q ∙ h₂ ∙ sym (G2 s))));
-      })
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-pub mod HasPullbacks where
-  -- If a category has all binary products and all equalizers, then it also has all pullbacks.
-  -- As usual, this is not an instance, since there may be a more direct way to construct
-  -- pullbacks.
-  pub of_HasBinaryProducts_of_HasEqualizers {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄
-      ⦃equC : HasEqualizers 𝒞⦄
-      → HasPullbacks 𝒞
-  of_HasBinaryProducts_of_HasEqualizers C = HasLimitsOfShape.mk ⦃𝒥 = _⦄ λ F.
-      HasLimit.of_iso ⦃𝒥 = _⦄
-        ⦃limitF = HasLimit.cospan_of_HasLimit-pair_of_HasLimit-parallel_pair _ _⦄
-        (Iso.symm (diagram-Iso-cospan F))
+-- If `C` has (small) products and a small weakly initial set of objects, then it has a weakly
+-- initial object.
+pub has_weakly_initial_of_weakly_initial_set_and-HasProducts {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃proC : HasProducts {ℓ, κ, μ} 𝒞⦄
+    {ι : Type μ} ⦃cι : Coded ι⦄ {B : ι → C} (hB : (A : C) → ∃ λ (i : ι). Nonempty (B i ⟶⟨ 𝒞 ⟩ A))
+    → ∃ λ (T : C). (X : C) → Nonempty (T ⟶⟨ 𝒞 ⟩ X)
+has_weakly_initial_of_weakly_initial_set_and-HasProducts ⦃𝒞⦄ ⦃proC⦄ {ι} {B} hB =
+    let p =
+      recode (
+        has_limit_of_has_limits_of_shape ⦃losJC = dec (proC.out ⬝ ⟨ ι ⟩)⦄ (Discrete.functor 𝒞 B)) in
+    ∣ (∏ᶜ⟨◌⟩ 𝒞 B ⦃prof = p⦄,
+      λ X. Nonempty.intro (
+        Limits.Pi.π 𝒞 B ⦃prof = p⦄ (Exists.choose (in_exists (hB X)))
+        ≫ Nonempty.some (Exists.choose_spec (in_exists (hB X))))) ∣₁
 
-pub mod HasColimit where
-  -- If the coproduct `Y ⨿⟨ 𝒞 ⟩ Z` and the coequalizer of `f ≫ ι₁` and `g ≫ ι₂` exist, then the
-  -- pushout of `f` and `g` exists: It is given by composing the inclusions with the coequalizer.
-  pub span_of_HasColimit-pair_of_HasColimit-parallel_pair {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      (g : X ⟶⟨ 𝒞 ⟩ Z) ⦃colYZ : HasColimit (Limits.pair 𝒞 Y Z)⦄
-      ⦃colfg : HasColimit (parallel_pair (f ≫ coprod-inl 𝒞) (g ≫ coprod-inr 𝒞))⦄
-      → HasColimit ⦃𝒥 = _⦄ (Limits.span f g)
-  span_of_HasColimit-pair_of_HasColimit-parallel_pair ⦃𝒞⦄ {Y} {Z} f g =
-      let i : Y ⟶⟨ 𝒞 ⟩ Y ⨿⟨ 𝒞 ⟩ Z = coprod-inl 𝒞 in
-      let j : Z ⟶⟨ 𝒞 ⟩ Y ⨿⟨ 𝒞 ⟩ Z = coprod-inr 𝒞 in
-      let c = coequalizer-π (f ≫ i) (g ≫ j) in
-      let L = Limits.pair 𝒞 Y Z in
-      let P = parallel_pair (f ≫ i) (g ≫ j) in
-      let w =
-        sym (Category.assoc f i c) ∙ coequalizer-condition (f ≫ i) (g ≫ j) ∙ Category.assoc g j c in
-      let K = λ (s : PushoutCocone f g). coprod-desc (PushoutCocone.inl s) (PushoutCocone.inr s) in
-      let D = λ (s : PushoutCocone f g). coequalizer-desc (K s) (
-        in_eq (
-          Category.assoc f i (K s)
-          ∙ ap (f ≫◌) (colimit-ι-desc {F = L} _ (Discrete.mk WalkingPair.left))
-          ∙ PushoutCocone.condition s
-          ∙ sym (ap (g ≫◌) (colimit-ι-desc {F = L} _ (Discrete.mk WalkingPair.right)))
-          ∙ sym (Category.assoc g j (K s)))) in
-      let F1 = λ (s : PushoutCocone f g).
-        Category.assoc i c (D s)
-        ∙ ap (i ≫◌) (colimit-ι-desc {F = P} _ WalkingParallelPair.one)
-        ∙ colimit-ι-desc {F = L} _ (Discrete.mk WalkingPair.left) in
-      let F2 = λ (s : PushoutCocone f g).
-        Category.assoc j c (D s)
-        ∙ ap (j ≫◌) (colimit-ι-desc {F = P} _ WalkingParallelPair.one)
-        ∙ colimit-ι-desc {F = L} _ (Discrete.mk WalkingPair.right) in
-      mk ⦃𝒥 = _⦄ (record {
-        cocone = PushoutCocone.mk (i ≫ c) (j ≫ c) (in_eq w);
-        is_colimit =
-            PushoutCocone.IsColimit.mk (in_eq w) D (λ s. in_eq (F1 s)) (λ s. in_eq (F2 s))
-              λ s m h₁ h₂. in_eq (coequalizer-hom_ext (
-                  coprod-hom_ext
-                    (sym (Category.assoc i c m) ∙ h₁ ∙ sym (F1 s) ∙ Category.assoc i c (D s))
-                    (sym (Category.assoc j c m) ∙ h₂ ∙ sym (F2 s) ∙ Category.assoc j c (D s))));
-      })
-
-pub mod HasPushouts where
-  -- If a category has all binary coproducts and all coequalizers, then it also has all pushouts.
-  -- As usual, this is not an instance, since there may be a more direct way to construct pushouts.
-  pub of_HasBinaryCoproducts_of_HasCoequalizers {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄
-      ⦃coeC : HasCoequalizers 𝒞⦄
-      → HasPushouts 𝒞
-  of_HasBinaryCoproducts_of_HasCoequalizers C =
-      search (HasColimit.span_of_HasColimit-pair_of_HasColimit-parallel_pair, of_HasColimit-span)
+pub mod HasInitial where
+  -- If `C` has (small) wide equalizers and a weakly initial object, then it has an initial object.
+  --
+  -- The initial object is constructed as the wide equalizer of all endomorphisms on the given
+  -- weakly initial object.
+  pub of_weakly_initial_and-HasWideEqualizers {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃weC : HasWideEqualizers {ℓ, κ, μ} 𝒞⦄
+      ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄ {T : C} (hT : (X : C) → Nonempty (T ⟶⟨ 𝒞 ⟩ X))
+      → HasInitial 𝒞
+  of_weakly_initial_and-HasWideEqualizers {C} ⦃𝒞⦄ ⦃weC⦄ {T} hT =
+      let instance e = has_equalizers_of_has_wide_equalizers C ⦃weC = weC⦄ in
+      let l =
+        HasLimitsOfShape.of_Equivalence
+          (WalkingParallelFamily.equivalence_of_equiv (Equiv.symm
+              (equiv_shrink {κ, μ} (T ⟶⟨ 𝒞 ⟩ T))))
+          ⦃losJC = dec (weC.out ⬝ ⟨ Shrink (T ⟶⟨ 𝒞 ⟩ T) ⟩)⦄ in
+      let instance w = has_limit_of_has_limits_of_shape ⦃losJC = l⦄ (parallel_family id) in
+      let s = id in
+      let i = wide_equalizer-ι s in
+      of_unique (wide_equalizer s) ⦃neX = λ Y. Nonempty.intro (i ≫ Classical.choice (hT Y))⦄
+        ⦃ssX = λ Y.
+          Unique.subsingleton
+            ⦃uqα = record {
+              to_inhabited = record { default = i ≫ Classical.choice (hT Y) };
+              uniq' = λ a.
+                  let E : HasEqualizer a (i ≫ Classical.choice (hT Y)) = recode (
+                    has_limit_of_has_limits_of_shape
+                      (parallel_pair a (i ≫ Classical.choice (hT Y)))) in
+                  let h =
+                    Classical.choice (hT (equalizer a (i ≫ Classical.choice (hT Y)) ⦃equfg = E⦄)) in
+                  let k = equalizer-ι a (i ≫ Classical.choice (hT Y)) ⦃equfg = E⦄ in
+                  let t : ((i ≫ h) ≫ k) ≫ i ≡ i ≫ 𝟙⟨ 𝒞 ⟩ T =
+                    rw (Category.assoc (i ≫ h) k i, Category.assoc)
+                      (wide_equalizer-condition id (h ≫ k ≫ i) (𝟙⟨ 𝒞 ⟩ T)) in
+                  rw
+                    (← cancel_Epiᵖ k
+                      ⦃epif = IsSplitEpi.epi k
+                        ⦃hf = IsSplitEpi.mk' (
+                          SplitEpi.mk (i ≫ h) (
+                            in_eq (
+                              (cancel_Mono-id _
+                                  ⦃monof = wide_equalizer-ι_mono
+                                    ⦃neJ = Nonempty.intro (𝟙⟨ 𝒞 ⟩ T)⦄⦄).0
+                                (rw Category.comp-id at t))))⦄⦄)
+                    (in_eq (equalizer-condition a (i ≫ Classical.choice (hT Y)) ⦃equfg = E⦄));
+            }⦄⦄

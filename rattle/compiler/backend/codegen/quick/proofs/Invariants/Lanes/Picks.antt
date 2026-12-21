@@ -2,35 +2,41 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Picks {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+mod Slow {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Internal.Operating.Picks use IsMask
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.tables.specs.Lemmas.Lists use HasGiven
-from RattleLemmas.Quantifiers use All
-from native.List use drop, get_or
-from std.Path use ◌≡◌
+from Rattle.flat.specs.Internal.Flow use KeepsFlow
+from Rattle.flat.specs.Internal.Holding use StaysListed, YieldsExisting
+from Rattle.flat.specs.Internal.Operating.Slow use Gathers, fair_in, right_in
+from Rattle.flat.specs.Lemmas.Readers.Values.Tasks use Folds
+use Rattle.goal_lemmas.specs.LargeLoops as loops
 
-abbrev pub lanes-picks-are_below : goal.lanes-picks-are_below-given {0}
-lanes-picks-are_below = record {
-  loop-index = λ now. loops.Yielded now.index-iterator-initial now.index-iterator λ index-yielded.
-      HasGiven now.index-iterator-initial index-yielded now.index-iterator
-      × All (λ it. it < now.args.limit) index-yielded;
+abbrev pub lanes-slow-build : goal.lanes-slow-build-given {1}
+lanes-slow-build = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. record {
+          meaning :
+              Gathers now.args.l.old now.l.old now.args.a now.args.b now.args.c
+                (fair_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
+                (right_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
+                now.args.made.lane.size index-at;
+          flows : KeepsFlow now.args.l.old.b now.l.old.b;
+          exists : StaysListed now.args.l.old now.l.old;
+        };
 }
 
-abbrev pub lanes-picks-mask : goal.lanes-picks-mask-given {0}
-lanes-picks-mask = record {
-  loop-place = λ now.
-      loops.Ranged now.place-initial (λ at. now.place-initial ≤ now.place-end → at ≤ now.place-end)
-        now.place
-        λ place-at. record {
-          mask :
-              IsMask now.args.indices now.args.first now.args.count now.args.size place-at now.mask;
-          rest :
-              now.indices ≡ drop ((place-at + now.args.size - 1) / now.args.size) now.args.indices;
-          from :
-              ¬ (place-at % now.args.size ≡ 0)
-              → now.from ≡ get_or now.args.indices (place-at / now.args.size) 0;
+abbrev pub lanes-slow-fold : goal.lanes-slow-fold-given {1}
+lanes-slow-fold = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. record {
+          meaning :
+              Folds now.args.l.old now.args.operator now.args.a now.args.b now.l.old index-at
+                now.total;
+          flows : KeepsFlow now.args.l.old.b now.l.old.b;
+          exists : YieldsExisting now.args.l.old now.l.old now.total;
         };
 }

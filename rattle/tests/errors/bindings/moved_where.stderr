@@ -1,37 +1,21 @@
-error: this value may have been moved
-  --> moved_where.rt:11:5
-   |
-11 |     eat(it);
-   |     ^^^^^^^
-note: the move is at moved_where.rt:10:18
-   |
-10 |     let _other = it;
-   |                  ^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this value may have been moved
-  --> moved_where.rt:16:23
-   |
-16 |         let _value = *it;
-   |                       ^^
-note: the move is at moved_where.rt:17:9
-   |
-17 |         eat(it);
-   |         ^^^^^^^
+trait Keep<'a> {
+    fn keep(it: &'a u8) -> &'static u8;
+}
 
-error: this value may have been moved
-  --> moved_where.rt:17:9
-   |
-17 |         eat(it);
-   |         ^^^^^^^
+impl Keep<'static> for u8 as Forever {
+    fn keep(it: &'static u8) -> &'static u8 {
+        it
+    }
+}
 
-error: this value may have been moved
-  --> moved_where.rt:23:18
-   |
-23 |     let _again = it;
-   |                  ^^
-note: the move is at moved_where.rt:22:12
-   |
-22 |     if let Some(_inner) = it {}
-   |            ^^^^^^^^^^^^
+fn keep<'a, T: Keep<'a>>(it: &'a u8) -> &'static u8 {
+    T::keep(it)
+}
 
-found 4 errors
+fn dangle() -> &'static u8 {
+    let local = 1;
+    keep::<Forever>(&local)
+}

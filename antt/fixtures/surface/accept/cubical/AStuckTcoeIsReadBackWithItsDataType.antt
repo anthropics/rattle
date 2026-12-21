@@ -1,14 +1,34 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The text holds no `tcoe`. A `let` has the value of the line that `coe` computes to, and the term that antt builds names the data type all the same.
+-- `λ x y. e` and `λ x. λ y. e` are read alike, also where a cubical subtype stands between the binders, or a later binder waits for its type (docs/elaborator/s4 §4.4).
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  zero : N
-  suc : N → N
+named : (g : ℕ → ℕ) (i : 𝕀) → ((ℕ → ℕ) [ i = 0 ↦ g ])
+named g = λ i y. g y
 
-data Fam (A : Type 0) : N → Type 0 where
-  pt : (n : N) → Fam A n
+nested : (g : ℕ → ℕ) (i : 𝕀) → ((ℕ → ℕ) [ i = 0 ↦ g ])
+nested g = λ i. λ y. g y
 
-t : (A : Type 0) (x : Fam A zero) (g : Fam A zero → Type 0 → N) → N
-t A x g = let F : N → Type 0 = Fam A in let a0 : Type 0 = A in let a1 : Type 0 = a0 × a0 in let a2 : Type 0 = a1 × a1 in let a3 : Type 0 = a2 × a2 in let a4 : Type 0 = a3 × a3 in let a5 : Type 0 = a4 × a4 in let a6 : Type 0 = a5 × a5 in let a7 : Type 0 = a6 × a6 in let a8 : Type 0 = a7 × a7 in let a9 : Type 0 = a8 × a8 in let a10 : Type 0 = a9 × a9 in let a11 : Type 0 = a10 × a10 in let k : Path N (g (coe 0 1 (i. Fam A zero) x) a11) zero → Path N (g (coe 0 1 (i. Fam A zero) x) a11) zero = λ h. simp h in zero
+with_a_pattern : (g : ℕ × ℕ → ℕ) (φ : 𝔽) → ((ℕ × ℕ → ℕ) [ φ ↦ g ])
+with_a_pattern g = λ φ (y, z). g (y, z)
+
+two_subtypes : (g : ℕ → ℕ) (i : 𝕀) → ℕ → (((ℕ → ℕ) [ i = 0 ↦ g ]) [ i = 1 ↦ g ])
+two_subtypes g = λ i x (y : ℕ). g y
+
+fold : {A B : Type 0} → (A → B → B) → B → A → B
+fold f b a = f a b
+
+a_pattern_waits : ℕ × ℕ → ℕ
+a_pattern_waits p = (fold (λ (x : ℕ) (a, b). (x, b)) p zero).0
+
+two_patterns_wait : ℕ × ℕ → ℕ
+two_patterns_wait p = (fold (λ (a, b) (c, d). (a, d)) p p).0
+
+a_function_waits : ℕ
+a_function_waits = fold (λ (x : ℕ) k y. k y) suc zero zero
+
+a_name_again : ℕ → ℕ → ℕ
+a_name_again = λ x. (λ x. x)

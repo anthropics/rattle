@@ -1,1382 +1,1407 @@
--- Copyright (c) 2021 Aaron Anderson, Jesse Michael Han, Floris van Doorn. All rights reserved.
+-- Copyright (c) 2022 Aaron Anderson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson, Jesse Michael Han, Floris van Doorn
+-- Authors: Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Language Maps
+-- # Ordered First-Ordered Structures
 --
--- Maps between first-order languages in the style of the
--- [Flypitch project](https://flypitch.github.io/), as well as several important maps between
--- structures.
+-- This file defines ordered first-order languages and structures, as well as their theories.
 --
 -- ## Main Definitions
 --
--- - A `FirstOrder.Language.LHom` is a map between languages, sending the symbols of one to symbols
---   of the same kind and arity in the other.
--- - A `FirstOrder.Language.LEquiv` is an invertible language homomorphism.
--- - `FirstOrder.Language.with_constants` is defined so that if `M` has a structure
---   `FirstOrder.Language.Structure L M` and `A : Set M`, `FirstOrder.Language.with_constants L A`,
---   written L[[A]] in comments, is a language which adds constant symbols for elements of `A` to
---   `L`.
+-- - `FirstOrder.Language.order` is the language consisting of a single relation representing `≤`.
+-- - `FirstOrder.Language.IsOrdered` points out a specific symbol in a language as representing `≤`.
+-- - `FirstOrder.Language.OrderedStructure` indicates that the `≤` symbol in an ordered language
+--   is interpreted as the actual relation `≤` in a particular structure.
+-- - `FirstOrder.Language.linear_order_theory` and similar define the theories of preorders,
+--   partial orders, and linear orders.
+-- - `FirstOrder.Language.dlo` defines the theory of dense linear orders without endpoints, a
+--   particularly useful example in model theory.
+-- - `FirstOrder.Language.order_structure` is the structure on an ordered type, assigning the symbol
+--   representing `≤` to the actual relation `≤`.
+-- - Conversely, `FirstOrder.Language.le_of_structure`, `FirstOrder.Language.preorder_of_models`,
+--   `FirstOrder.Language.partial_order_of_models`, and `FirstOrder.Language.linear_order_of_models`
+--   are the orders induced by first-order structures modeling the relevant theory.
 --
--- ## References
+-- ## Main Results
 --
--- For the Flypitch project:
--- - [J. Han, F. van Doorn, *A formal proof of the independence of the continuum
---   hypothesis*][flypitch_cpp]
--- - [J. Han, F. van Doorn, *A formalization of forcing and the unprovability of
---   the continuum hypothesis*][flypitch_itp]
+-- - `PartialOrder`s model the theory of partial orders,
+--   `LinearOrder`s model the theory of linear orders, and dense linear orders without endpoints
+--   model `FirstOrder.Language.dlo`.
+-- - Under `FirstOrder.Language.OrderedStructure` assumptions, elements of any
+--   `FirstOrder.Language.HomClass L M N` are monotone, and strictly monotone if injective.
+-- - Under `FirstOrder.Language.OrderedStructure` assumptions, any `OrderHomClass` has an instance
+--   of `FirstOrder.Language.HomClass L M N`, while `M ↪o N` and any `OrderIsoClass` have an
+--   instance of `FirstOrder.Language.StrongHomClass L M N`.
+-- - `FirstOrder.Language.IsFraisseLimit.of_Countable-Nonempty-dlo` shows that any countable
+--   nonempty model of the theory of linear orders is a Fraïssé limit of the class of finite models
+--   of the theory of linear orders.
+-- - `FirstOrder.Language.IsFraisse.Finite-linear-order` shows that the class of finite models of
+--   the theory of linear orders is Fraïssé.
+-- - `FirstOrder.Language.aleph0-Categorical-dlo` shows that the theory of dense linear orders is
+--   `ℵ₀`-categorical, and thus complete.
 
+from mathlib.Algebra.Arithmetic.Rat use inhabited, ℚ
+from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
+use mathlib.Algebra.Ring.Defs.NonAssocSemiring
+use mathlib.Algebra.Ring.Defs.Semiring
+from mathlib.Base.Codes.Inductive use ind_nil, same_refit
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.FunLike.Embedding use EmbeddingLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
 use mathlib.Basic.IsEmpty.Defs.Empty
 use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.IsEmpty.Defs.PEmpty
-use mathlib.Basic.Unique.Pi
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use Bundled-coded, Bundled-α-coded, ↥ᴮ◌
 use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Sigma
 use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Fin
-use mathlib.Core.Prelude.Subtype
-from mathlib.Instances.Parts.Data use basics, cardinals, sets
+from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Decidable
+use mathlib.Core.Prelude.Function
+from mathlib.Data.Fin.Basic use fin_zero_elim
+from mathlib.Data.Fin.VecNotation use
+    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+use mathlib.Data.Fintype.Card.Fintype
+use mathlib.Data.Fintype.EquivFin.Infinite
+from mathlib.Data.Rat.Encodable use Rat-encodable
+from mathlib.Instances.Parts.Data use
+    basics, cardinals, complete_lattices, equivs, ordered_rings, rationals, sets
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Logic.Encodable.Basic use Encodable-countable
 from mathlib.ModelTheory.Basic use
-    FirstOrder-Language-Embedding-fun_like-coe, FirstOrder-Language-IsAlgebraic-encodes,
-    FirstOrder-Language-IsRelational-encodes, FirstOrder-Language-sum_structure, ◌↪ᴸ⟨◌⟩◌
+    FirstOrder-Language-Embedding-coded, FirstOrder-Language-Embedding-embedding_like,
+    FirstOrder-Language-Embedding-fun_like, FirstOrder-Language-Embedding-fun_like-coe,
+    FirstOrder-Language-Embedding-strong_hom_class, FirstOrder-Language-StrongHomClass-hom_class,
+    FirstOrder-Language-Structure-coded
+from mathlib.ModelTheory.Bundled use Bundled-structure
+from mathlib.ModelTheory.FinitelyGenerated use FirstOrder-Language-Structure-Fg-encodes
+from mathlib.ModelTheory.PartialEquiv use
+    FirstOrder-Language-inhabited_fg_equiv_of_is_empty_constants_and_relations
+from mathlib.ModelTheory.Semantics use FirstOrder-Language-Theory-Model-encodes
+from mathlib.ModelTheory.Substructures use
+    FirstOrder-Language-Substructure-coded, FirstOrder-Language-Substructure-complete_lattice,
+    FirstOrder-Language-Substructure-induced_structure,
+    FirstOrder-Language-Substructure-partial_order, FirstOrder-Language-Substructure-set_like,
+    FirstOrder-Language-Substructure-set_like-coe, FirstOrder-Language-Substructure-set_like-sort
+from mathlib.ModelTheory.Syntax use
+    FirstOrder-Language-BoundedFormula-coded, FirstOrder-Language-BoundedFormula-has_min
+use mathlib.Order.Basic.DenselyOrdered
+use mathlib.Order.Closure.LowerAdjoint
+use mathlib.Order.CountableDenseLinearOrder.Order
+use mathlib.Order.Defs.PartialOrder.Preorder
+use mathlib.Order.Defs.Unbundled.IsTrans
+use mathlib.Order.Hom.Basic.OrderEmbedding
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Hom.Basic.OrderIsoClass
+from mathlib.Order.Max use
+    NoBotOrder, NoTopOrder, exists_not-ge, exists_not-le, no_bot_order_of_no_min_order,
+    no_top_order_of_no_max_order
+use mathlib.Order.Max.NoBotOrder
+use mathlib.Order.Max.NoTopOrder
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, CommSemiring-to_semiring, Nat-has_add,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Semiring-to_non_assoc_semiring, add-zero,
-    mul-zero, mul_zero_class_of_semiring
+    AddGroupWithOne-to_add_monoid_with_one, DivisionRing-to_ring, Field-to_semifield,
+    Fin-has_of_nat, MulZeroClass-to_mul, MulZeroClass-to_zero, Nat-has_add, Nat-ne_zero_succ,
+    Ring-to_add_group_with_one, Ring-to_semiring, mul_zero_class_of_semiring
 from mathlib.Prelude.Base use
-    Coded, El, Empty, Enc, Fin, Mere, PEmpty, Subtype, U, Unwrap, Wrap, ap, by_prf, codes, dec, enc,
-    fun_ext, fun_ext⁻, in_all, in_all₃, in_eq, in_ex, in_refl, law, out_eq, refl, suc, zero,
-    Π_coded', Ω, ℕ, ⇑, ⇓, ∅, ⊥ᵖ, 𝟘, ↥◌, ◌+◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌, ◌⬝◌,
-    ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    #', Coded, El, Empty, Enc, Fin, Le, Mere, Nonempty, PUnit, Prf, U, V⁰, ap, by_fields, by_prf,
+    dec, dec_iff, enc, enc_iff, eq_of_heq, eqv, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_iff,
+    in_refl, insert, law, logic, logicᵖ, no_confusion_of_nat, nonempty_elim, obtain, of_true,
+    or_elim, or_inl, or_inr, out_and, out_eq, out_false, out_iff, propext, recode, refl, subst, suc,
+    sym, zero, Π_encodes, Ω, ℕ, ∀ᵖ, ∀₂ᵖ, 𝟙, ¬ᵖ◌, ↥◌, ◌+◌, ◌<◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ◌⊎◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Decidable, Empty-coded, Empty-is_empty, Fin-is_empty', Inhabited, Injective, Injectiveᵖ,
-    IsEmpty, IsEmpty-encodes, Nat-countable, Nat-infinite, PEmpty-coded, PEmpty-is_empty,
-    Pi-unique_of_is_empty, Prop-inhabited, Set, Set-Elem-is_empty, Unique, Unique-subsingleton,
-    default, dite, dite-eq_left, id, is_empty_elim, ◌∘◌, ◌⊆◌
-from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
+    ChainCompletePartialOrder-to_partial_order, Countable, Decidable, Decidable-coded, DecidableEq,
+    DecidableLe, DecidableRel, DenselyOrdered, Empty-coded, Empty-is_empty, EquivLike,
+    EquivLike-to_fun_like, Finite-encodes, Finite-of_subsingleton, Finite-to_countable, Finiteᵖ,
+    Finset-has_insert, Finset-set_like, Finset-set_like-coe, FunLike, Infinite, Infinite-mere,
+    IsEmpty, IsEmpty-encodes, IsEmpty-subsingleton, LinearOrder, LinearOrder-to_decidable_eq,
+    LinearOrder-to_partial_order, Monotone, OrderEmbedding-fun_like, OrderHomClass, OrderIsoClass,
+    PartialOrder, Preorder, RelEmbedding-coded, RelEmbedding-embedding_like,
+    RelEmbedding-fun_like-coe, SemilatticeInf-to_partial_order, Set, Sigma, Sigma-is_empty_fibers,
+    StrictMono, Subsingleton, Subtype-linear_order, Subtype-partial_order, Unique, Unique-fintype,
+    Unique-inhabited, classical_rel, decidable_eq_of_decidable_le, decidable_lt_of_decidable_le,
+    decide, default, eq_iff_iffᵖ, exists_between, id, infer_instance, is_empty_elim, le_antisymm,
+    le_refl, le_rfl, le_total, le_trans, lt_iff_le-not-ge, map-le-map_iff, nonempty_of_inhabited,
+    set_of, if◌then◌else◌, ◌↪o◌, ◌∘◌, ◌≍◌, ⟦◌⟧ᵉ⟨◌⟩, ⟦◌⟧⟨◌⟩, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, ℵ₀
+use std.Logic.Iff
+use std.Logic.Or
+mod Bundled where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled use coded
+  pub from mathlib.ModelTheory.Bundled.Bundled use structure
+
 mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-eq-aleph0
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use
-      coded, lift, lift-aleph0, lift-uzero, lift-zero, mk-eq-zero, sum-Nat-eq-add-sum-succ,
-      sum-const
-  unfoldable pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use add, mul, of_nat
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
+  pub from mathlib.ModelTheory.Satisfiability.Cardinal use Categorical
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use Denumerable-iff, one-le-aleph0
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift-eq-id
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use mk-Fintype
+
+  pub mod Categorical where
+    pub from mathlib.ModelTheory.Satisfiability.Cardinal.Categorical use fold, is_complete
+
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, of_nat
+  pub from mathlib.Data.Fin.Tuple.Basic.Fin use
+      forall_Fin-succ-pi, forall_Fin-zero-pi, snoc, snoc-cast_succ, snoc-last
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Insert.Finset use coe-insert, has_insert
 
 pub mod FirstOrder where
   pub from mathlib.ModelTheory.Basic.FirstOrder use Language
+  pub from mathlib.ModelTheory.Basic.FirstOrder.Language use
+      HomClass as Language-HomClass, StrongHomClass as Language-StrongHomClass
+  pub from mathlib.ModelTheory.Fraisse.FirstOrder.Language use
+      IsFraisse as Language-IsFraisse, IsFraisseLimit as Language-IsFraisseLimit
+  pub from mathlib.ModelTheory.Substructures.FirstOrder.Language use
+      Substructure as Language-Substructure
+  pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
+      BoundedFormula as Language-BoundedFormula, Sentence as Language-Sentence,
+      Term as Language-Term, Theory as Language-Theory
 
   pub mod Language where
     pub from mathlib.ModelTheory.Basic.FirstOrder.Language use
-        Constants, IsAlgebraic, IsRelational, Structure, Structure-fun_map, card,
-        card-eq-card-Functions-add-card-Relations, card-sum, sum, sum_structure
-    unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language use constant_map
+        IsRelational, Structure, Structure-RelMap, Symbols, sum
+    pub from mathlib.ModelTheory.Complexity.FirstOrder.Language use
+        Relations-IsUniversal-antisymmetric, Relations-IsUniversal-reflexive,
+        Relations-IsUniversal-total, Relations-IsUniversal-transitive
+    pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
+        LHom, LHom-on_function, LHom-on_relation
+    pub from mathlib.ModelTheory.PartialEquiv.FirstOrder.Language use IsExtensionPair
+    pub from mathlib.ModelTheory.Semantics.FirstOrder.Language use
+        Relations-Realize-antisymmetric, Relations-Realize-reflexive, Relations-Realize-total,
+        Relations-Realize-transitive
+    pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
+        Relations-antisymmetric, Relations-bounded_formula₂, Relations-reflexive, Relations-total,
+        Relations-transitive
+    unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language use card
+    unfoldable pub from mathlib.ModelTheory.Fraisse.FirstOrder.Language use age
 
-    pub mod Constants where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Constants use coded
+    pub mod BoundedFormula where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use
+          Realize, realize-rel₂
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.BoundedFormula use ex, not
+
+      pub mod Realize where
+        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula.Realize use
+            all, ex, imp, inf, not
+
+    pub mod Embedding where
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use ext, injective
+      pub from mathlib.ModelTheory.PartialEquiv.FirstOrder.Language.Embedding use from_Cg
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use comp, to_hom
+      unfoldable pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Embedding use
+          cod_restrict
+
+    pub mod Formula where
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realizeᵖ
+
+    pub mod Hom where
+      unfoldable pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Hom use cod_restrict
+
+    pub mod HomClass where
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.HomClass use map-rel
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.HomClass use to_hom
+
+    pub mod IsExtensionPair where
+      pub from mathlib.ModelTheory.PartialEquiv.FirstOrder.Language.IsExtensionPair use
+          iff_exists_Embedding-closure-singleton-sup
+
+    pub mod IsFraisseLimit where
+      pub from mathlib.ModelTheory.Fraisse.FirstOrder.Language.IsFraisseLimit use
+          Nonempty-equiv, intro, is_fraisse
+
+    pub mod IsUltrahomogeneous where
+      pub from mathlib.ModelTheory.Fraisse.FirstOrder.Language.IsUltrahomogeneous use
+          iff_IsExtensionPair
+
+    pub mod LHom where
+      pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language.LHom use
+          IsExpansionOn, funext, of_defaults
+      unfoldable pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language.LHom use id
+
+      pub mod IsExpansionOn where
+        pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language.LHom.IsExpansionOn use intro
+
+    pub mod Sentence where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realize
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realizeᵖ
+
+    pub mod StrongHomClass where
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.StrongHomClass use intro, map-rel, mk
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.StrongHomClass use
+          to_embedding
 
     pub mod Structure where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Structure use RelMapᵖ, of_defaults
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Structure use
+          RelMapᵖ, coded, of_defaults
+
+      pub mod Cg where
+        pub from mathlib.ModelTheory.FinitelyGenerated.FirstOrder.Language.Structure.Cg use
+            of_Countable
+
+      pub mod Fg where
+        pub from mathlib.ModelTheory.FinitelyGenerated.FirstOrder.Language.Structure.Fg use
+            finite, of_Finite
+
+    pub mod Substructure where
+      pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Substructure use
+          closure, closure-eq, closure-insert, mem-closed_of_IsRelational
+      unfoldable pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Substructure use
+          inclusion, subtype
+
+      pub mod Fg where
+        pub from mathlib.ModelTheory.FinitelyGenerated.FirstOrder.Language.Substructure.Fg use
+            iff_Structure-Fg
+
+    pub mod Term where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use realize, realize-var
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Term use var-at
+
+    pub mod Theory where
+      pub from mathlib.ModelTheory.Complexity.FirstOrder.Language.Theory use IsUniversal
+      pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use IsComplete
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Theory use
+          Model, Modelᵖ, Realize-Sentence_of_mem
+      unfoldable pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use
+          IsSatisfiableᵖ
+
+      pub mod IsUniversal where
+        pub from mathlib.ModelTheory.Complexity.FirstOrder.Language.Theory.IsUniversal use
+            insert, mk, models_of_Embedding
+
+      pub mod Model where
+        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Theory.Model use
+            iff, insert_iff, mono, singleton_iff
+
+      pub mod ModelType where
+        pub from mathlib.ModelTheory.Bundled.FirstOrder.Language.Theory.ModelType use of
+
+mod HEq where
+  pub from mathlib.Base.Primitives.HEq use refl
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatInternalLinear use elim_offset
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+  pub from mathlib.Data.Finset.Sort.Nonempty use OrderEmbedding_of_Finite-Infinite
 
 mod Set where
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use subset-union_left
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Insert.Set use
+      mem-insert_iff, mem-singleton_iff, subset-insert, union-insert, union-singleton
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+  unfoldable pub from mathlib.Order.Hom.Set.Set use order_iso_of_eq
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset, to_finset
+
+mod Std where
+  pub mod Antisymm where
+    pub from mathlib.Core.Core.Std.Antisymm use antisymm, intro
+
+  pub mod Refl where
+    pub from mathlib.Core.Core.Std.Refl use refl
+
+  pub mod Total where
+    pub from mathlib.Core.Core.Std.Total use intro, total
 
 mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use comp_elim, elim_inl-inr
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map
+  pub from mathlib.Core.Core.Sum use inr-at
+  pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», elim_inr
 
 mod Unique where
-  pub from mathlib.Basic.Unique.Unique use eq_default, subsingleton
+  pub from mathlib.Basic.Unique.Unique use eq_default
 
 mod Root where
-  pub from mathlib.Prelude.Basic use id, Injective
-  pub from mathlib.Prelude.Base use mere, refl
-
-  pub mod Injective where
-    pub from mathlib.Core.Data.Function.Injective use «unfold»
+  pub from mathlib.Prelude.Base use mere
 
 pub mod FirstOrder where
   pub mod Language where
-    -- A language homomorphism maps the symbols of one language to symbols of another.
-    pub record LHom {ℓ κ μ ν} (L : Language {ℓ, κ}) (L' : Language {μ, ν})
-        : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-      -- The mapping of functions
-      pub on_function : (n : ℕ) → (L.Functions n).carrier → (L'.Functions n).carrier
-      -- The mapping of relations
-      pub on_relation : (n : ℕ) → (L.Relations n).carrier → (L'.Relations n).carrier
+    -- The type of relations for the language of orders, consisting of a single binary relation
+    -- `le`.
+    pub data OrderRel : ℕ → Type 0 where
+      le : OrderRel 2
 
-    pub mod LHom where
-      instance pub coded {ℓ κ μ ν} :
-          {L : Language {ℓ, κ}} {L' : Language {μ, ν}} → Coded (LHom L L')
-      coded = hlevel codes
+    pub mod OrderRel where
+      abbrev pub code : (a : ℕ) → OrderRel a → V⁰ {0}
+      code _ OrderRel.le = ind_nil
 
-    from LHom use coded as LHom-coded
+      abbrev pub code_inj : (a : ℕ) (x : OrderRel a) (a' : ℕ) (x' : OrderRel a')
+          → Prf (code a x ≡ code a' x')
+          → Id {0} ((w : ℕ) × OrderRel w) (a, x) (a', x')
+      code_inj _ OrderRel.le _ OrderRel.le _ = Id.refl
 
-    mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} (f : LHom L L') {n : ℕ} where
-      abbrev pub LHom-on_function : (L.Functions n).carrier → (L'.Functions n).carrier
-      LHom-on_function a = f.on_function n a
-
-      abbrev pub LHom-on_relation : (L.Relations n).carrier → (L'.Relations n).carrier
-      LHom-on_relation a = f.on_relation n a
-
-    pub mod LHom where
-      abbrev pub of_defaults {ℓ κ μ ν} :
-          {L : Language {ℓ, κ}} {L' : Language {μ, ν}}
-          (on_function : (n : ℕ) → (L.Functions n).carrier → (L'.Functions n).carrier)
-          (on_relation : (n : ℕ) → (L.Relations n).carrier → (L'.Relations n).carrier)
-          → LHom L L'
-      of_defaults on_function on_relation = record {
-        on_function = on_function;
-        on_relation = on_relation;
+      instance abbrev pub coded : {n : ℕ} → Coded (OrderRel n)
+      coded {n} = record {
+        code = code n;
+        inj = λ x y p. same_refit ℕ ℕ_coded (λ w. OrderRel w) n x y (code_inj n x n y p);
       }
 
-      -- Pulls a structure back along a language map.
-      abbrev pub reduct {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} (ϕ : LHom L L') (M : Type ℓ₅)
-          ⦃strL'M : Structure L' M⦄
-          → Structure L M
-      reduct ϕ M ⦃strL'M⦄ =
-          Structure.of_defaults (λ n f. Structure-fun_map ⦃i = strL'M⦄ (LHom-on_function ϕ f))
-            λ n r. Structure.RelMapᵖ ⦃i = strL'M⦄ (LHom-on_relation ϕ r)
+      abbrev pub decidable_eq-dec_eq-cases {ℓ} :
+          (motive : (a : ℕ) → OrderRel a → OrderRel a → Type ℓ)
+          ⦃c_motive : (a : ℕ) (x x' : OrderRel a) → Coded (motive a x x')⦄ (a : ℕ)
+          (x y : OrderRel a) (h₁ : Unit {0} → motive 2 OrderRel.le OrderRel.le)
+          → motive a x y
+      decidable_eq-dec_eq-cases motive a x y h₁ =
+          (elim x as (λ a t. (x : OrderRel a) → motive a t x) [
+            | OrderRel.le ↦ λ x.
+                elim x
+                  as (λ a t.
+                    ((elim a as (λ t. OrderRel t → U) [
+                      | zero ↦ λ _. ⟨ PUnit ⟩
+                      | suc n ↦ elim n as (λ t. OrderRel (suc t) → U) [
+                        | zero ↦ λ _. ⟨ PUnit ⟩
+                        | suc n ↦ elim n as (λ t. OrderRel (suc (suc t)) → U) [
+                          | zero ↦ λ x. ⟨ motive 2 OrderRel.le x ⟩
+                          | suc _ ↦ λ _. ⟨ PUnit ⟩
+                        ]
+                      ]
+                    ])
+                      t).carrier) [ OrderRel.le ↦ h₁ tt ]
+          ])
+            y
 
-      -- The identity language homomorphism.
-      unfoldable pub id {ℓ κ} : (L : Language {ℓ, κ}) → LHom L L
-      id L = of_defaults (λ _. Root.id) λ _. Root.id
+      unfoldable pub decidable_eq-dec_eq : {a : ℕ} (x y : OrderRel a) → Decidable (x ≡ᵖ y)
+      decidable_eq-dec_eq {a} x y =
+          decidable_eq-dec_eq-cases (λ _ x x''. Decidable (x ≡ᵖ x'')) a x y
+            λ _. Decidable.is_true in_refl
 
-      mod _ {ℓ κ} (L : Language {ℓ, κ}) (n : ℕ) where
-        pub id-on_relation : (a : (L.Relations n).carrier) → LHom-on_relation (id L) a ≡ a
-        unfolding id
-        id-on_relation a = refl
+      instance abbrev pub decidable_eq : {a : ℕ} → DecidableEq (OrderRel a)
+      decidable_eq = decidable_eq-dec_eq
 
-        pub id-on_function : (a : (L.Functions n).carrier) → LHom-on_function (id L) a ≡ a
-        unfolding id
-        id-on_function a = refl
+    from OrderRel use coded as OrderRel-coded, decidable_eq as OrderRel-decidable_eq
 
-      instance abbrev pub inhabited {ℓ κ} : {L : Language {ℓ, κ}} → Inhabited (LHom L L)
-      inhabited {L} = record { default = id L }
+    -- The relational language consisting of a single relation representing `≤`.
+    abbrev pub order : Language {0, 0}
+    order = record { Functions = λ _. ⟨ Empty ⟩; Relations = λ a. ⟨ OrderRel a ⟩ }
 
-      mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} where
-        -- The inclusion of the left factor into the sum of two languages.
-        unfoldable pub sum_inl : LHom L (sum L L')
-        sum_inl = of_defaults (λ _. Sum.inl) λ _. Sum.inl
+    instance pub is_relational_order : IsRelational order
+    is_relational_order = record {
+      out = let h : (n : ℕ) → IsEmpty (order.Functions n).carrier = λ n. Empty.is_empty in enc h;
+    }
 
-        pub sum_inl-on_relation :
-            (n : ℕ) (val : (L.Relations n).carrier) → LHom-on_relation sum_inl val ≡ Sum.inl val
-        unfolding sum_inl
-        sum_inl-on_relation n val = refl
+    pub order-forall_Relations {ℓ} : {P : (n : ℕ) → (order.Relations n).carrier → Type ℓ}
+        → ((n : ℕ) (R : (order.Relations n).carrier) → P n R) ↔ P 2 OrderRel.le
+    order-forall_Relations {P} = (λ h. h 2 OrderRel.le, λ h n R. go n R h)
+      where
+        go : (n : ℕ) (R : OrderRel n) → (P 2 OrderRel.le) → P n R
+        go _ OrderRel.le h = h
 
-        pub sum_inl-on_function :
-            (n : ℕ) (val : (L.Functions n).carrier) → LHom-on_function sum_inl val ≡ Sum.inl val
-        unfolding sum_inl
-        sum_inl-on_function n val = refl
+    instance pub order-subsingleton : {n : ℕ} → Subsingleton (order.Relations n).carrier
+    order-subsingleton {n} = Subsingleton.intro (go n)
+      where
+        go : (m : ℕ) (a b : OrderRel m) → a ≐ b
+        go _ OrderRel.le OrderRel.le = in_refl
 
-        -- The inclusion of the right factor into the sum of two languages.
-        unfoldable pub sum_inr : LHom L' (sum L L')
-        sum_inr = of_defaults (λ _. Sum.inr) λ _. Sum.inr
+    instance pub order-is_empty_relations : IsEmpty (order.Relations 0).carrier
+    order-is_empty_relations = IsEmpty.mk λ x. out_false (no_confusion_of_nat id (two 0 x))
+      where
+        two : (m : ℕ) → OrderRel m → m ≡ 2
+        two _ OrderRel.le = refl
 
-        pub sum_inr-on_function :
-            (n : ℕ) (val : (L'.Functions n).carrier) → LHom-on_function sum_inr val ≡ Sum.inr val
-        unfolding sum_inr
-        sum_inr-on_function n val = refl
+    pub order-unique_sigma_nat_relations-cases_relation :
+        (motive : (n : ℕ) → (order.Relations n).carrier → Ω) (n : ℕ)
+        (R : (order.Relations n).carrier) (h₁ : Unit {0} → El (motive 2 OrderRel.le))
+        → El (motive n R)
+    order-unique_sigma_nat_relations-cases_relation motive zero R h₁ =
+        absurd ((elim R as (λ a _. zero ≡ a → ⊥) [ OrderRel.le ↦ λ h. cc only h ]) refl)
+    order-unique_sigma_nat_relations-cases_relation motive (suc zero) R h₁ = absurd (
+        (elim R as (λ a _. suc zero ≡ a → ⊥) [
+          | OrderRel.le ↦ λ h. Nat.elim_offset 0 (0 + 1) 1 (in_eq h) λ x. cc only (out_eq x)
+        ])
+          refl)
+    order-unique_sigma_nat_relations-cases_relation motive (suc (suc zero)) R h₁ =
+        (elim R as (λ _ x. R ≍ x → El (motive (suc (suc zero)) R)) [
+          | OrderRel.le ↦ λ h. rw (eq_of_heq h) (h₁ tt)
+        ])
+          (HEq.refl R)
+    order-unique_sigma_nat_relations-cases_relation motive (suc (suc (suc n'))) R h₁ = absurd (
+        (elim R as (λ a _. suc (suc (suc n')) ≡ a → ⊥) [
+          | OrderRel.le ↦ λ h. Nat.elim_offset (n' + 1) 0 2 (in_eq h) λ x. cc only (out_eq x)
+        ])
+          refl)
 
-        pub sum_inr-on_relation :
-            (n : ℕ) (val : (L'.Relations n).carrier) → LHom-on_relation sum_inr val ≡ Sum.inr val
-        unfolding sum_inr
-        sum_inr-on_relation n val = refl
+    pub order-unique_sigma_nat_relations-cases_sigma :
+        (motive : Sigma (λ (n : ℕ). (order.Relations n).carrier) → Ω)
+        (x : Sigma λ (n : ℕ). (order.Relations n).carrier)
+        (h₁ : (n : ℕ) (R : (order.Relations n).carrier) → El (motive (Sigma.mk n R)))
+        → El (motive x)
+    order-unique_sigma_nat_relations-cases_sigma motive x h₁ = h₁ x.fst x.snd
 
-      mod _ {ℓ κ μ ν} (L : Language {ℓ, κ}) (L' : Language {μ, ν}) ⦃algL : IsAlgebraic L⦄
-          ⦃relL : IsRelational L⦄ where
-        -- The inclusion of an empty language into any other language.
-        unfoldable pub of_is_empty : LHom L L'
-        of_is_empty =
-            of_defaults
-              (λ n a.
-                is_empty_elim ⦃empα = dec (relL.out ⬝ n)⦄ {p = λ _. (L'.Functions n).carrier} a)
-              λ n a. is_empty_elim ⦃empα = dec (algL.out ⬝ n)⦄ {p = λ _. (L'.Relations n).carrier} a
+    instance abbrev pub order-unique_sigma_nat_relations :
+        Unique (Sigma λ (n : ℕ). (order.Relations n).carrier)
+    order-unique_sigma_nat_relations = record {
+      to_inhabited = record { default = record { fst = 2; snd = OrderRel.le } };
+      uniq' =
+          unfold law in
+          λ x. order-unique_sigma_nat_relations-cases_sigma (◌≡ᵖ Sigma.mk 2 OrderRel.le) x λ n R.
+            order-unique_sigma_nat_relations-cases_relation
+              (λ n R. Sigma.mk n R ≡ᵖ Sigma.mk 2 OrderRel.le) n R λ _. in_refl;
+    }
 
-        pub of_is_empty-on_relation : {n : ℕ} (a : (L.Relations n).carrier)
-            → LHom-on_relation of_is_empty a ≡ is_empty_elim ⦃empα = dec (algL.out ⬝ n)⦄ a
-        unfolding of_is_empty
-        of_is_empty-on_relation a = refl
+    pub order-unique_symbols-uniq : (a : Symbols order) → a ≐ Sum.inr default
+    order-unique_symbols-uniq (Sum.inl a) = elim a.snd [ ]
+    order-unique_symbols-uniq (Sum.inr x) = in_eq (ap Sum.inr (Unique.eq_default x))
 
-        pub of_is_empty-on_function : {n : ℕ} (a : (L.Functions n).carrier)
-            → LHom-on_function of_is_empty a ≡ is_empty_elim ⦃empα = dec (relL.out ⬝ n)⦄ a
-        unfolding of_is_empty
-        of_is_empty-on_function a = refl
+    instance abbrev pub order-unique_symbols : Unique (Symbols order)
+    order-unique_symbols = record {
+      to_inhabited = record { default = Sum.inr default };
+      uniq' = order-unique_symbols-uniq;
+    }
 
-      mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} where
-        pub funext :
-            {F G : LHom L L'} (h_fun : F.on_function ≡ G.on_function)
-            (h_rel : F.on_relation ≡ G.on_relation)
-            → F ≡ G
-        funext h_fun h_rel i = record { on_function = h_fun i; on_relation = h_rel i }
+    pub order-card-eq-one : card order ≡ 𝟙
+    unfolding card
+    order-card-eq-one =
+        rw (Cardinal.mk-Fintype _, Fintype.card-Unique)
+          (Nat.cast-one
+            ⦃mR = mathlib.Data.Nat.Cast.Defs.AddCommMonoidWithOne-to_add_monoid_with_one
+              ⦃i = NonAssocSemiring.to_add_comm_monoid_with_one
+                ⦃i = Semiring.to_non_assoc_semiring
+                  ⦃i = mathlib.Algebra.Ring.Defs.CommSemiring-to_semiring⦄⦄⦄⦄)
 
-        pub funext_iff : {F G : LHom L L'}
-            → F ≡ G ↔ F.on_function ≡ G.on_function × F.on_relation ≡ G.on_relation
-        funext_iff =
-            (λ e. (ap (λ H. H.on_function) e, ap (λ H. H.on_relation) e), λ p. funext p.0 p.1)
+    -- A language is ordered if it has a symbol representing `≤`.
+    pub record IsOrdered {ℓ κ} (L : Language {ℓ, κ}) : Type κ where
+      -- The relation symbol representing `≤`.
+      pub le_symb : (L.Relations 2).carrier
 
-        instance abbrev pub unique :
-            ⦃algL : IsAlgebraic L⦄ ⦃relL : IsRelational L⦄ → Unique (LHom L L')
-        unique ⦃algL⦄ ⦃relL⦄ = record {
-          to_inhabited = record { default = of_is_empty L L' };
-          uniq' =
-              unfold law in
-              λ x. in_eq (
-                funext
-                  (fun_ext λ n. fun_ext (
-                    IsEmpty.elim (dec (relL.out ⬝ n))
-                      {p = λ g. LHom-on_function x g ≡ LHom-on_function (of_is_empty L L') g}))
-                  (fun_ext λ n. fun_ext (
-                    IsEmpty.elim (dec (algL.out ⬝ n))
-                      {p = λ g. LHom-on_relation x g ≡ LHom-on_relation (of_is_empty L L') g})));
-        }
+    pub mod IsOrdered where
+      instance abbrev pub coded {ℓ κ} : {L : Language {ℓ, κ}} → Coded (IsOrdered L)
+      coded {L} =
+          by_fields _ (λ s. s.le_symb) (λ t. record { le_symb = t }) (λ _. Id.refl)
+            ⦃c = (L.Relations 2).coded⦄
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}}
-          {L'' : Language {ℓ₅, ℓ₆}} (g : LHom L' L'') (f : LHom L L') where
-        -- The composition of two language homomorphisms.
-        unfoldable pub comp : LHom L L''
-        comp =
-            of_defaults (λ x F. LHom-on_function g (LHom-on_function f F))
-              λ x R. LHom-on_relation g (LHom-on_relation f R)
+    from IsOrdered use coded as IsOrdered-coded
 
-        pub comp-on_relation : (x : ℕ) (R : (L.Relations x).carrier)
-            → LHom-on_relation comp R ≡ LHom-on_relation g (LHom-on_relation f R)
-        unfolding comp
-        comp-on_relation x R = refl
+    abbrev pub IsOrdered-le_symb {ℓ κ} :
+        {L : Language {ℓ, κ}} ⦃i : IsOrdered L⦄ → (L.Relations 2).carrier
+    IsOrdered-le_symb ⦃i⦄ = i.le_symb
 
-        pub comp-on_function : (n : ℕ) (F : (L.Functions n).carrier)
-            → LHom-on_function comp F ≡ LHom-on_function g (LHom-on_function f F)
-        unfolding comp
-        comp-on_function n F = refl
+    instance abbrev pub is_ordered_order : IsOrdered order
+    is_ordered_order = record { le_symb = OrderRel.le }
 
-      mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} (F : LHom L L') where
-        pub id-comp : comp (id L') F ≡ F
-        unfolding comp id
-        id-comp = refl
+    pub order-relation_eq-le_symb :
+        (R : (order.Relations 2).carrier) → R ≡ IsOrdered-le_symb {L = order}
+    order-relation_eq-le_symb OrderRel.le = refl
 
-        pub comp-id : comp F (id L) ≡ F
-        unfolding comp id
-        comp-id = refl
+    pub mod Term where
+      mod _ {ℓ κ μ} {α : Type μ} {L : Language {ℓ, κ}} {n : ℕ} ⦃ordL : IsOrdered L⦄ where
+        -- Joins two terms `t₁, t₂` in a formula representing `t₁ ≤ t₂`.
+        unfoldable pub le : (t₁ t₂ : Language-Term L (α ⊎ Fin n)) → Language-BoundedFormula L α n
+        le t₁ t₂ = Relations-bounded_formula₂ (IsOrdered-le_symb ⦃i = ordL⦄) t₁ t₂
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} where
-        pub comp_assoc {ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-            {L'' : Language {ℓ₅, ℓ₆}} {L3 : Language {ℓ₇, ℓ₈}} (F : LHom L'' L3) (G : LHom L' L'')
-            (H : LHom L L')
-            → comp (comp F G) H ≡ comp F (comp G H)
-        unfolding comp
-        comp_assoc F G H = refl
+        -- Joins two terms `t₁, t₂` in a formula representing `t₁ < t₂`.
+        unfoldable pub lt : (t₁ t₂ : Language-Term L (α ⊎ Fin n)) → Language-BoundedFormula L α n
+        lt t₁ t₂ = le t₁ t₂ ⊓ BoundedFormula.not (le t₂ t₁)
 
-        -- A language map defined on two factors of a sum.
-        unfoldable pub sum_elim {ℓ₅ ℓ₆} :
-            (ϕ : LHom L L') {L'' : Language {ℓ₅, ℓ₆}} (ψ : LHom L'' L') → LHom (sum L L'') L'
-        sum_elim ϕ ψ =
-            of_defaults (λ x. Sum.elim (LHom-on_function ϕ) (LHom-on_function ψ))
-              λ x. Sum.elim (LHom-on_relation ϕ) (LHom-on_relation ψ)
+    abbrev pub order_lhom-cases_relation {ℓ} :
+        (motive : (x : ℕ) → (order.Relations x).carrier → Type ℓ) (x : ℕ)
+        (y : (order.Relations x).carrier) (h₁ : Unit {0} → motive 2 OrderRel.le)
+        → motive x y
+    order_lhom-cases_relation motive x y h₁ = elim y as motive [ OrderRel.le ↦ h₁ tt ]
 
-        mod _ {ℓ₅ ℓ₆} (ϕ : LHom L L') {L'' : Language {ℓ₅, ℓ₆}} (ψ : LHom L'' L') where
-          pub sum_elim-on_function :
-              (n : ℕ) (a : (L.Functions n).carrier ⊎ (L''.Functions n).carrier)
-              → LHom-on_function (sum_elim ϕ ψ) a
-                ≡ Sum.elim (LHom-on_function ϕ) (LHom-on_function ψ) a
-          unfolding sum_elim
-          sum_elim-on_function n a = refl
+    mod _ {ℓ κ} (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ where
+      -- The language homomorphism sending the unique symbol `≤` of `order` to `≤`
+      -- in an ordered language.
+      unfoldable pub order_lhom : LHom order L
+      order_lhom =
+          LHom.of_defaults (λ n a. is_empty_elim {p = λ _. (L.Functions n).carrier} a)
+            λ x x'.
+              order_lhom-cases_relation (λ x _. (L.Relations x).carrier) x x'
+                λ _. IsOrdered-le_symb ⦃i = ordL⦄
 
-          pub sum_elim-on_relation :
-              (n : ℕ) (a : (L.Relations n).carrier ⊎ (L''.Relations n).carrier)
-              → LHom-on_relation (sum_elim ϕ ψ) a
-                ≡ Sum.elim (LHom-on_relation ϕ) (LHom-on_relation ψ) a
-          unfolding sum_elim
-          sum_elim-on_relation n a = refl
+      pub order_lhom-on_relation : (x : ℕ) (y : (order.Relations x).carrier)
+          → LHom-on_relation order_lhom y
+            ≡ order_lhom-cases_relation
+                (λ x _. (L.Relations x).carrier)
+                x y
+                λ _. IsOrdered-le_symb ⦃i = ordL⦄
+      unfolding order_lhom
+      order_lhom-on_relation x y = refl
 
-          pub sum_elim-comp-inl : comp (sum_elim ϕ ψ) sum_inl ≡ ϕ
-          unfolding comp sum_elim sum_inl Sum.elim
-          sum_elim-comp-inl = refl
+      pub order_lhom-on_function : {n : ℕ} (a : (order.Functions n).carrier)
+          → LHom-on_function order_lhom a ≡ is_empty_elim {p = λ _. (L.Functions n).carrier} a
+      unfolding order_lhom
+      order_lhom-on_function a = refl
 
-          pub sum_elim-comp-inr : comp (sum_elim ϕ ψ) sum_inr ≡ ψ
-          unfolding comp sum_elim sum_inr Sum.elim
-          sum_elim-comp-inr = refl
+      pub order_lhom-le_symb :
+          LHom-on_relation order_lhom (IsOrdered-le_symb {L = order}) ≡ IsOrdered-le_symb ⦃i = ordL⦄
+      unfolding order_lhom
+      order_lhom-le_symb = refl
 
-      pub sum_elim-inl-inr {ℓ κ μ ν} :
-          {L : Language {ℓ, κ}} {L' : Language {μ, ν}} → sum_elim sum_inl sum_inr ≡ id (sum L L')
-      unfolding id sum_elim sum_inl sum_inr
-      sum_elim-inl-inr {L} {L'} =
-          funext
-            (fun_ext
-              λ _. Sum.elim_inl-inr ⦃cα = (L.Functions _).coded⦄ ⦃cβ = (L'.Functions _).coded⦄)
-            (fun_ext
-              λ _. Sum.elim_inl-inr ⦃cα = (L.Relations _).coded⦄ ⦃cβ = (L'.Relations _).coded⦄)
+    pub order_lhom-order : order_lhom order ≡ LHom.id order
+    unfolding order_lhom LHom.id
+    order_lhom-order =
+        LHom.funext (fun_ext λ n. fun_ext λ a. elim a [ ]) (fun_ext λ n. fun_ext (go n))
+      where
+        go : (m : ℕ) (R : OrderRel m) → (order_lhom order).on_relation m R ≡ R
+        go _ OrderRel.le = refl
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} (ϕ : LHom L L') where
-        pub comp-sum_elim {ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-            {L'' : Language {ℓ₅, ℓ₆}} (ψ : LHom L'' L') {L3 : Language {ℓ₇, ℓ₈}} (θ : LHom L' L3)
-            → comp θ (sum_elim ϕ ψ) ≡ sum_elim (comp θ ϕ) (comp θ ψ)
-        unfolding comp sum_elim
-        comp-sum_elim {L''} ψ {L3} θ =
-            funext
-              (fun_ext λ n.
-                Sum.comp_elim ⦃cγ = (L'.Functions n).coded⦄ ⦃cδ = (L3.Functions n).coded⦄
-                  ⦃cα = (L.Functions n).coded⦄ ⦃cβ = (L''.Functions n).coded⦄ (θ.on_function n)
-                  (ϕ.on_function n) (ψ.on_function n))
-              (fun_ext λ n.
-                Sum.comp_elim ⦃cγ = (L'.Relations n).coded⦄ ⦃cδ = (L3.Relations n).coded⦄
-                  ⦃cα = (L.Relations n).coded⦄ ⦃cβ = (L''.Relations n).coded⦄ (θ.on_relation n)
-                  (ϕ.on_relation n) (ψ.on_relation n))
+    -- The theory of preorders.
+    unfoldable pub preorder_theory {ℓ κ} :
+        (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ → Language-Theory L
+    preorder_theory L ⦃ordL⦄ =
+        ｛ Relations-reflexive (IsOrdered-le_symb ⦃i = ordL⦄) ， Relations-transitive
+          (IsOrdered-le_symb ⦃i = ordL⦄) ｝ˢ
 
-        -- The map between two sum-languages induced by maps on the two factors.
-        unfoldable pub sum_map {ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-            {L₁ : Language {ℓ₅, ℓ₆}} {L₂ : Language {ℓ₇, ℓ₈}} (ψ : LHom L₁ L₂)
-            → LHom (sum L L₁) (sum L' L₂)
-        sum_map ψ =
-            of_defaults (λ x. Sum.map (LHom-on_function ϕ) (LHom-on_function ψ))
-              λ x. Sum.map (LHom-on_relation ϕ) (LHom-on_relation ψ)
+    instance pub is_universal_preorder_theory {ℓ κ} :
+        (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ → Theory.IsUniversal (preorder_theory L)
+    unfolding preorder_theory
+    is_universal_preorder_theory L = Theory.IsUniversal.mk λ φ h.
+        or_elim (Set.mem-insert_iff.0 h) (λ e. rw e (Relations-IsUniversal-reflexive _))
+          λ h2. rw (Set.mem-singleton_iff.0 h2) (Relations-IsUniversal-transitive _)
 
-        mod _ {ℓ₅ ℓ₆ ℓ₇ ℓ₈} {L₁ : Language {ℓ₅, ℓ₆}} {L₂ : Language {ℓ₇, ℓ₈}} (ψ : LHom L₁ L₂) where
-          pub sum_map-on_function : (n : ℕ) (a : (L.Functions n).carrier ⊎ (L₁.Functions n).carrier)
-              → LHom-on_function (sum_map ψ) a ≡ Sum.map (LHom-on_function ϕ) (LHom-on_function ψ) a
-          unfolding sum_map
-          sum_map-on_function n a = refl
+    -- The theory of partial orders.
+    unfoldable pub partial_order_theory {ℓ κ} :
+        (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ → Language-Theory L
+    partial_order_theory L ⦃ordL⦄ =
+        insert (Relations-antisymmetric {L = L} (IsOrdered-le_symb ⦃i = ordL⦄)) (preorder_theory L)
 
-          pub sum_map-on_relation : (n : ℕ) (a : (L.Relations n).carrier ⊎ (L₁.Relations n).carrier)
-              → LHom-on_relation (sum_map ψ) a ≡ Sum.map (LHom-on_relation ϕ) (LHom-on_relation ψ) a
-          unfolding sum_map
-          sum_map-on_relation n a = refl
+    instance pub is_universal_partial_order_theory {ℓ κ} :
+        (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ → Theory.IsUniversal (partial_order_theory L)
+    unfolding partial_order_theory
+    is_universal_partial_order_theory L =
+        Theory.IsUniversal.insert (Relations-IsUniversal-antisymmetric _)
 
-          pub sum_map-comp-inl : comp (sum_map ψ) sum_inl ≡ comp sum_inl ϕ
-          unfolding comp sum_inl sum_map Sum.map
-          sum_map-comp-inl = refl
+    -- The theory of linear orders.
+    unfoldable pub linear_order_theory {ℓ κ} :
+        (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ → Language-Theory L
+    linear_order_theory L ⦃ordL⦄ =
+        insert (Relations-total {L = L} (IsOrdered-le_symb ⦃i = ordL⦄)) (partial_order_theory L)
 
-          pub sum_map-comp-inr : comp (sum_map ψ) sum_inr ≡ comp sum_inr ψ
-          unfolding comp sum_inr sum_map Sum.map
-          sum_map-comp-inr = refl
+    instance pub is_universal_linear_order_theory {ℓ κ} :
+        (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ → Theory.IsUniversal (linear_order_theory L)
+    unfolding linear_order_theory
+    is_universal_linear_order_theory L = Theory.IsUniversal.insert (Relations-IsUniversal-total _)
 
-      -- A language homomorphism is injective when all the maps between symbol types are.
-      pub record Injective {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} (ϕ : LHom L L')
-          : Type 0 where
-        pub on_function' : (n : ℕ) → Root.Injective (LHom-on_function ϕ {n = n})
-        pub on_relation' : (n : ℕ) → Root.Injective (LHom-on_relation ϕ {n = n})
+    mod _ {ℓ κ} (L : Language {ℓ, κ}) ⦃ordL : IsOrdered L⦄ where
+      -- A sentence indicating that an order has no top element:
+      -- `(x : _) → ∃ λ y. ¬ y ≤ x`.
+      unfoldable pub no_top_order_sentence : Language-Sentence L
+      no_top_order_sentence = Language-BoundedFormula.all (BoundedFormula.ex (BoundedFormula.not
+            (Term.le ((Term.var-at ∘ Sum.inr-at) (#' 1)) ((Term.var-at ∘ Sum.inr-at) (#' 0)))))
 
-      abbrev pub Injectiveᵖ {ℓ κ μ ν} :
-          {L : Language {ℓ, κ}} {L' : Language {μ, ν}} (ϕ : LHom L L') → Ω
-      Injectiveᵖ ϕ = ⟪ Injective ϕ ⟫
+      -- A sentence indicating that an order has no bottom element:
+      -- `(x : _) → ∃ λ y. ¬ x ≤ y`.
+      unfoldable pub no_bot_order_sentence : Language-Sentence L
+      no_bot_order_sentence = Language-BoundedFormula.all (BoundedFormula.ex (BoundedFormula.not
+            (Term.le ((Term.var-at ∘ Sum.inr-at) (#' 0)) ((Term.var-at ∘ Sum.inr-at) (#' 1)))))
 
-      pub mod Injective where
-        mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} {ϕ : LHom L L'} where
-          instance abbrev pub encodes : Enc (Injective ϕ)
-          encodes = by_prf λ x _ _. x
+      -- A sentence indicating that an order is dense:
+      -- `(x : _) → (y : _) → x < y → ∃ λ z. x < z × z < y`.
+      unfoldable pub densely_ordered_sentence : Language-Sentence L
+      densely_ordered_sentence = Language-BoundedFormula.all (Language-BoundedFormula.all (
+            Language-BoundedFormula.imp
+              (Term.lt ((Term.var-at ∘ Sum.inr-at) (#' 0)) ((Term.var-at ∘ Sum.inr-at) (#' 1)))
+              (BoundedFormula.ex (
+                Term.lt ((Term.var-at ∘ Sum.inr-at) (#' 0)) ((Term.var-at ∘ Sum.inr-at) (#' 2))
+                ⊓ Term.lt ((Term.var-at ∘ Sum.inr-at) (#' 2))
+                    ((Term.var-at ∘ Sum.inr-at) (#' 1))))))
 
-          instance pub mere : Mere (Injective ϕ)
-          mere = Root.mere λ x _ _. x
+      -- The theory of dense linear orders without endpoints.
+      unfoldable pub dlo : Language-Theory L
+      dlo =
+          linear_order_theory L
+          ∪ ｛ no_top_order_sentence ， no_bot_order_sentence ， densely_ordered_sentence ｝ˢ
 
-          pub mk :
-              (on_function : (n : ℕ) → Root.Injective (LHom-on_function ϕ {n = n}))
-              (on_relation : (n : ℕ) → Root.Injective (LHom-on_relation ϕ {n = n}))
-              → Injective ϕ
-          mk on_function on_relation = record {
-            on_function' = on_function;
-            on_relation' = on_relation;
-          }
+    instance pub model_linear_order_theory {ℓ κ μ} :
+        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃ordL : IsOrdered L⦄
+        ⦃strLM : Structure L M⦄ ⦃h : Theory.Model M (dlo L)⦄
+        → Theory.Model M (linear_order_theory L)
+    unfolding dlo
+    model_linear_order_theory L ⦃h⦄ = Theory.Model.mono h Set.subset-union_left
 
-        mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} {ϕ : LHom L L'}
-            (h : Injective ϕ) where
-          pub on_function : {n : ℕ} → Root.Injective (LHom-on_function ϕ {n = n})
-          on_function {n} = h.on_function' n
+    instance pub model_partial_order_theory {ℓ κ μ} :
+        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃ordL : IsOrdered L⦄
+        ⦃strLM : Structure L M⦄ ⦃h : Theory.Model M (linear_order_theory L)⦄
+        → Theory.Model M (partial_order_theory L)
+    unfolding linear_order_theory
+    model_partial_order_theory L ⦃h⦄ = Theory.Model.mono h (Set.subset-insert _ _)
 
-          pub on_relation : {n : ℕ} → Root.Injective (LHom-on_relation ϕ {n = n})
-          on_relation {n} = h.on_relation' n
+    instance pub model_preorder_theory {ℓ κ μ} :
+        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃ordL : IsOrdered L⦄
+        ⦃strLM : Structure L M⦄ ⦃h : Theory.Model M (partial_order_theory L)⦄
+        → Theory.Model M (preorder_theory L)
+    unfolding partial_order_theory
+    model_preorder_theory L ⦃h⦄ = Theory.Model.mono h (Set.subset-insert _ _)
 
-      from Injective use encodes as Injective-encodes, mere as Injective-mere
+    instance abbrev pub sum-is_ordered {ℓ κ} : {L : Language {ℓ, κ}} → IsOrdered (sum L order)
+    sum-is_ordered = record { le_symb = Sum.inr (IsOrdered-le_symb {L = order}) }
 
-      -- Pulls an `L`-structure along a language map `ϕ : LHom L L'`, and then expands
-      -- it to an `L'`-structure arbitrarily.
-      abbrev pub default_expansion {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} (ϕ : LHom L L')
-          ⦃dLϕ : (n : ℕ) (f : (L'.Functions n).carrier)
-            → Decidable (f ∈ᵖ Set.range (LHom-on_function ϕ {n = n}))⦄
-          ⦃dLϕ' : (n : ℕ) (r : (L'.Relations n).carrier)
-            → Decidable (r ∈ᵖ Set.range (LHom-on_relation ϕ {n = n}))⦄
-          (M : Type ℓ₅) ⦃inhM : Inhabited M⦄ ⦃strLM : Structure L M⦄
-          → Structure L' M
-      default_expansion {L} {L'} ϕ M ⦃strLM⦄ =
-          Structure.of_defaults
-            (λ n f xs.
-              dite (f ∈ᵖ Set.range (LHom-on_function ϕ))
-                (λ h'.
-                  let instance c = (L'.Functions n).coded in
-                  let instance d = (L.Functions n).coded in
-                  Structure-fun_map ⦃i = strLM⦄
-                    (Exists.choose {p = λ y. LHom-on_function ϕ y ≡ᵖ f} (enc (Set.mem-range.0 h')))
-                    xs)
-                λ _. default)
-            λ n r xs.
-              dite (r ∈ᵖ Set.range (LHom-on_relation ϕ))
-                (λ h'.
-                  let instance c = (L'.Relations n).coded in
-                  let instance d = (L.Relations n).coded in
-                  Structure.RelMapᵖ ⦃i = strLM⦄
-                    (Exists.choose {p = λ y. LHom-on_relation ϕ y ≡ᵖ r} (enc (Set.mem-range.0 h')))
-                    xs)
-                λ _. default
+    -- Any linearly-ordered type is naturally a structure in the language `order`.
+    -- This is not an instance, because sometimes a structure in the language
+    -- `order` is defined first.
+    abbrev pub order_structure {ℓ} : (M : Type ℓ) ⦃leM : Le M⦄ → Structure order M
+    order_structure M =
+        Structure.of_defaults (λ n a. is_empty_elim {p = λ _. (Fin n → M) → M} a)
+          λ n x. order_lhom-cases_relation (λ n _. (Fin n → M) → Ω) n x λ _ x. x (#' 0) ≤ᵖ x (#' 1)
 
-      -- A language homomorphism is an expansion on a structure if it commutes with the
-      -- interpretation of all symbols on that structure.
-      pub record IsExpansionOn {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}}
-          (ϕ : LHom L L') (M : Type ℓ₅) ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-          : Type (ℓ₁ ⊔ ℓ₅ ⊔ ℓ₂) where
-        pub map_on_function' : (n : ℕ) (f : (L.Functions n).carrier) (x : Fin n → M)
-            → Structure-fun_map ⦃i = strL'M⦄ (LHom-on_function ϕ {n = n} f) x
-              ≐ Structure-fun_map ⦃i = strLM⦄ f x
-        pub map_on_relation' : (n : ℕ) (R : (L.Relations n).carrier) (x : Fin n → M)
-            → Structure.RelMapᵖ ⦃i = strL'M⦄ (LHom-on_relation ϕ {n = n} R) x
-              ≐ Structure.RelMapᵖ ⦃i = strLM⦄ R x
+    -- A structure is ordered if its language has a `≤` symbol whose interpretation is `≤`.
+    pub record OrderedStructure {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) ⦃leM : Le M⦄
+        ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ : Type μ where
+      pub rel_map_le_symb' : (x : Fin 2 → M)
+          → Structure-RelMap ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) x ↔ x (#' 0) ≤ x (#' 1)
 
-      abbrev pub IsExpansionOnᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} (ϕ : LHom L L') (M : Type ℓ₅)
-          ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-          → Ω
-      IsExpansionOnᵖ ϕ M = ⟪ IsExpansionOn ϕ M ⟫
+    abbrev pub OrderedStructureᵖ {ℓ κ μ} :
+        (L : Language {ℓ, κ}) (M : Type μ) ⦃leM : Le M⦄ ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+        → Ω
+    OrderedStructureᵖ L M = ⟪ OrderedStructure L M ⟫
 
-      pub mod IsExpansionOn where
-        instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-            {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} {ϕ : LHom L L'} {M : Type ℓ₅}
-            ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            → Enc (IsExpansionOn ϕ M)
+    pub mod OrderedStructure where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃leM : Le M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄
+          ⦃strLM : Structure L M⦄ where
+        instance abbrev pub encodes : Enc (OrderedStructure L M)
         encodes = by_prf λ x _ _. x
 
-        instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-            {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} {ϕ : LHom L L'} {M : Type ℓ₅}
-            ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            → Mere (IsExpansionOn ϕ M)
+        instance pub mere : Mere (OrderedStructure L M)
         mere = Root.mere λ x _ _. x
 
-        pub mk {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-            {M : Type ℓ₅} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} {ϕ : LHom L L'}
-            ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            (map_on_function : (n : ℕ) (f : (L.Functions n).carrier) (x : Fin n → M)
-              → Structure-fun_map ⦃i = strL'M⦄ (LHom-on_function ϕ f) x
-                ≐ Structure-fun_map ⦃i = strLM⦄ f x)
-            (map_on_relation : (n : ℕ) (R : (L.Relations n).carrier) (x : Fin n → M)
-              → Structure.RelMapᵖ ⦃i = strL'M⦄ (LHom-on_relation ϕ R) x
-                ≐ Structure.RelMapᵖ ⦃i = strLM⦄ R x)
-            → IsExpansionOn ϕ M
-        mk map_on_function map_on_relation = record {
-          map_on_function' = map_on_function;
-          map_on_relation' = map_on_relation;
-        }
+        pub mk :
+            (rel_map_le_symb : (x : Fin 2 → M)
+              → Structure-RelMap ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) x ↔ x (#' 0) ≤ x (#' 1))
+            → OrderedStructure L M
+        mk rel_map_le_symb = record { rel_map_le_symb' = rel_map_le_symb }
 
-        pub intro {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-            {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} {ϕ : LHom L L'} {M : Type ℓ₅}
-            ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            (map_on_function : (n : ℕ) (f : (L.Functions n).carrier) (x : Fin n → M)
-              → Structure-fun_map ⦃i = strL'M⦄ (LHom-on_function ϕ f) x
-                ≡ Structure-fun_map ⦃i = strLM⦄ f x)
-            (map_on_relation : (n : ℕ) (R : (L.Relations n).carrier) (x : Fin n → M)
-              → Structure.RelMapᵖ ⦃i = strL'M⦄ (LHom-on_relation ϕ R) x
-                ≡ Structure.RelMapᵖ ⦃i = strLM⦄ R x)
-            → IsExpansionOn ϕ M
-        intro map_on_function map_on_relation = record {
-          map_on_function' = λ n f x. in_eq (map_on_function n f x);
-          map_on_relation' = λ n R x. in_eq (map_on_relation n R x);
-        }
+      pub RelMap-le_symb {ℓ κ μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄
+          ⦃strLM : Structure L M⦄ ⦃i : OrderedStructure L M⦄ (x : Fin 2 → M)
+          → Structure-RelMap ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) x ↔ x (#' 0) ≤ x (#' 1)
+      RelMap-le_symb ⦃i⦄ x = i.rel_map_le_symb' x
 
-        mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₅} ⦃cM : Coded M⦄ {L : Language {ℓ₁, ℓ₂}}
-            {L' : Language {ℓ₃, ℓ₄}} {ϕ : LHom L L'} ⦃strLM : Structure L M⦄
-            ⦃strL'M : Structure L' M⦄ ⦃i : IsExpansionOn ϕ M⦄ {n : ℕ} where
-          pub map-on_function : (f : (L.Functions n).carrier) (x : Fin n → M)
-              → Structure-fun_map ⦃i = strL'M⦄ (LHom-on_function ϕ f) x
-                ≡ Structure-fun_map ⦃i = strLM⦄ f x
-          map-on_function f x = out_eq (i.map_on_function' n f x)
+    from OrderedStructure use encodes as OrderedStructure-encodes, mere as OrderedStructure-mere
 
-          pub map-on_relation : (R : (L.Relations n).carrier) (x : Fin n → M)
-              → Structure.RelMapᵖ ⦃i = strL'M⦄ (LHom-on_relation ϕ R) x
-                ≡ Structure.RelMapᵖ ⦃i = strLM⦄ R x
-          map-on_relation R x = out_eq (i.map_on_relation' n R x)
+    instance pub ordered_structure_of_expansion {ℓ κ μ} :
+        {M : Type μ} ⦃leM : Le M⦄ ⦃strM : Structure order M⦄ ⦃osM : OrderedStructure order M⦄
+        {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+        ⦃eoLM : LHom.IsExpansionOn (order_lhom L) M⦄
+        → OrderedStructure L M
+    ordered_structure_of_expansion ⦃osM⦄ {L} ⦃eoLM⦄ = OrderedStructure.mk λ x.
+        let p =
+          subst
+            (λ r.
+              Structure.RelMapᵖ {L = L} r x
+              ≡ Structure.RelMapᵖ {L = order} (IsOrdered-le_symb {L = order}) x)
+            (order_lhom-le_symb L)
+            (out_eq (eoLM.map_on_relation' 2 (IsOrdered-le_symb {L = order}) x)) in
+        let q = osM.rel_map_le_symb' x in (λ h. q.0 (subst El p h), λ h. subst El (sym p) (q.1 h))
 
-      from IsExpansionOn use encodes as IsExpansionOn-encodes, mere as IsExpansionOn-mere
+    pub mod OrderedStructure where
+      pub RelMap-le_symbᵖ {ℓ κ μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄
+          ⦃strLM : Structure L M⦄ ⦃i : OrderedStructure L M⦄ (x : Fin 2 → M)
+          → Structure.RelMapᵖ ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) x ≡ x (#' 0) ≤ᵖ x (#' 1)
+      RelMap-le_symbᵖ ⦃i⦄ x = propext (i.rel_map_le_symb' x)
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} (ϕ : LHom L L')
-          {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-          ⦃eoϕM : IsExpansionOn ϕ M⦄ {n : ℕ} where
-        pub map-on_function : (f : (L.Functions n).carrier) (x : Fin n → M)
-            → Structure-fun_map ⦃i = strL'M⦄ (LHom-on_function ϕ f) x
-              ≡ Structure-fun_map ⦃i = strLM⦄ f x
-        map-on_function f x = IsExpansionOn.map-on_function ⦃i = eoϕM⦄ f x
+    order-forall_Relationsᵖ : {P : (n : ℕ) → (order.Relations n).carrier → Ω}
+        → ∀₂ᵖ (λ (n : ℕ) (R : (order.Relations n).carrier). P n R) ≡ P 2 OrderRel.le
+    order-forall_Relationsᵖ {P} = eqv (order-forall_Relations {P = λ n x. El (P n x)})
 
-        pub map-on_relation : (R : (L.Relations n).carrier) (x : Fin n → M)
-            → Structure.RelMapᵖ ⦃i = strL'M⦄ (LHom-on_relation ϕ R) x
-              ≡ Structure.RelMapᵖ ⦃i = strLM⦄ R x
-        map-on_relation R x = IsExpansionOn.map-on_relation ⦃i = eoϕM⦄ R x
+    mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ where
+      instance pub is_expansion_on_order_lhom :
+          ⦃strM : Structure order M⦄ ⦃osM : OrderedStructure order M⦄ {L : Language {ℓ, κ}}
+          ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄
+          → LHom.IsExpansionOn (order_lhom L) M
+      is_expansion_on_order_lhom ⦃osM⦄ ⦃osLM⦄ =
+          LHom.IsExpansionOn.intro (λ n f. absurd f)
+            (of_true ⦃d = Π_encodes ⦃a = λ a. Π_encodes ⦃c = (order.Relations a).coded⦄⦄⦄ (
+              simp (order_lhom-on_relation, eq_iff_iffᵖ, order-forall_Relationsᵖ,
+                OrderedStructure.RelMap-le_symbᵖ,
+                OrderedStructure.RelMap-le_symbᵖ {0, 0, μ} {M = M} ⦃i = osM⦄ _, logicᵖ)))
 
-      instance pub id_is_expansion_on {ℓ κ μ} :
-          {L : Language {ℓ, κ}} (M : Type μ) ⦃strLM : Structure L M⦄ → IsExpansionOn (id L) M
-      unfolding id
-      id_is_expansion_on M = IsExpansionOn.mk (λ _ _ _. in_refl) λ _ _ _. in_refl
+      instance pub ordered_structure_subtype_mem_substructure :
+          {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄ (S : Language-Substructure L M)
+          → OrderedStructure L (↥ S)
+      unfolding DFunLike.coe Substructure.subtype ◌≤ᵖ◌
+      ordered_structure_subtype_mem_substructure {L} S = OrderedStructure.mk λ x. dec_iff (enc_iff
+            (OrderedStructure.RelMap-le_symb {L = L} (⟦ Substructure.subtype S ⟧ ∘ x)))
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} where
-        instance pub of_is_empty_is_expansion_on {ℓ₅} :
-            (M : Type ℓ₅) ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄ ⦃algL : IsAlgebraic L⦄
-            ⦃relL : IsRelational L⦄
-            → IsExpansionOn (of_is_empty L L') M
-        of_is_empty_is_expansion_on M ⦃algL⦄ ⦃relL⦄ =
-            IsExpansionOn.mk (λ n f _. absurd (is_empty_elim ⦃empα = dec (relL.out ⬝ n)⦄ f))
-              λ n R _. absurd (is_empty_elim ⦃empα = dec (algL.out ⬝ n)⦄ R)
+    pub mod Term where
+      pub realize-le {ℓ κ μ ν} :
+          {α : Type μ} ⦃cα : Coded α⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ {L : Language {ℓ, κ}}
+          {n : ℕ} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄
+          {t₁ t₂ : Language-Term L (α ⊎ Fin n)} {v : α → M} {xs : Fin n → M}
+          → BoundedFormula.Realize (le t₁ t₂) v xs
+            ↔ realize (Sum.elim v xs) t₁ ≤ realize (Sum.elim v xs) t₂
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go le Matrix.vec_cons
+      realize-le {L} =
+          Iff.trans BoundedFormula.realize-rel₂ (OrderedStructure.RelMap-le_symb {L = L} _)
 
-        instance pub sum_elim_is_expansion_on {ℓ₅ ℓ₆ ℓ₇} :
-            (ϕ : LHom L L') {L'' : Language {ℓ₅, ℓ₆}} (ψ : LHom L'' L') (M : Type ℓ₇) ⦃cM : Coded M⦄
-            ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄ ⦃strL''M : Structure L'' M⦄
-            ⦃eoϕM : IsExpansionOn ϕ M⦄ ⦃eoψM : IsExpansionOn ψ M⦄
-            → IsExpansionOn (sum_elim ϕ ψ) M
-        unfolding Sum.elim
-        sum_elim_is_expansion_on ϕ {L''} ψ M =
-            IsExpansionOn.mk ⦃strLM = _⦄
-              (λ n f x.
-                in_eq
-                  (elim f
-                    as (λ z.
-                      Structure-fun_map {L = L'} (LHom-on_function (sum_elim ϕ ψ) z) x
-                      ≡ Structure-fun_map ⦃i = sum_structure L L'' M⦄ z x) [
-                        | Sum.inl a ↦ rw sum_elim-on_function (map-on_function ϕ a x)
-                        | Sum.inr b ↦ rw sum_elim-on_function (map-on_function ψ b x)
-                      ]))
-              λ n R x.
-                in_eq
-                  (elim R
-                    as (λ z.
-                      Structure.RelMapᵖ {L = L'} (LHom-on_relation (sum_elim ϕ ψ) z) x
-                      ≡ Structure.RelMapᵖ ⦃i = sum_structure L L'' M⦄ z x) [
-                        | Sum.inl a ↦ rw sum_elim-on_relation (map-on_relation ϕ a x)
-                        | Sum.inr b ↦ rw sum_elim-on_relation (map-on_relation ψ b x)
-                      ])
+    mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ {L : Language {ℓ, κ}}
+        ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄ where
+      pub Realize-NoTopOrder_iff : Sentence.Realize M (no_top_order_sentence L) ↔ NoTopOrder M
+      unfolding no_top_order_sentence Formula.Realizeᵖ Sentence.Realizeᵖ
+      Realize-NoTopOrder_iff =
+          simp (BoundedFormula.Realize.all, BoundedFormula.Realize.ex, BoundedFormula.Realize.not,
+              Term.realize-le, Term.realize-var, Sum.elim_inr, Iff.trunc, s0, s1)
+            (λ h. NoTopOrder.mk λ a. enc (h a), λ h. exists_not-le ⦃i = h⦄)
+        where
+          s0 : (p : Fin 0 → M) (x y : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc p x) y (Fin.of_nat 2 0) ≡ x
+          s0 p x y =
+              Fin.snoc-cast_succ {α = λ _. M} y (Fin.snoc p x) (Fin.last 0)
+              ∙ Fin.snoc-last {α = λ _. M} x p
 
-        instance pub sum_map_is_expansion_on {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-            (ϕ : LHom L L') {L₁ : Language {ℓ₅, ℓ₆}} {L₂ : Language {ℓ₇, ℓ₈}} (ψ : LHom L₁ L₂)
-            (M : Type ℓ₉) ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            ⦃strL₁M : Structure L₁ M⦄ ⦃strL₂M : Structure L₂ M⦄ ⦃eoϕM : IsExpansionOn ϕ M⦄
-            ⦃eoψM : IsExpansionOn ψ M⦄
-            → IsExpansionOn (sum_map ϕ ψ) M
-        unfolding Sum.elim Sum.map
-        sum_map_is_expansion_on ϕ {L₁} {L₂} ψ M =
-            IsExpansionOn.mk
-              (λ n f x.
-                in_eq
-                  (elim f
-                    as (λ z.
-                      Structure-fun_map ⦃i = sum_structure L' L₂ M⦄
-                        (LHom-on_function (sum_map ϕ ψ) z) x
-                      ≡ Structure-fun_map ⦃i = sum_structure L L₁ M⦄ z x) [
-                        | Sum.inl a ↦
-                            rw (sum_map-on_function ϕ ψ n (Sum.inl a)) (map-on_function ϕ a x)
-                        | Sum.inr b ↦
-                            rw (sum_map-on_function ϕ ψ n (Sum.inr b)) (map-on_function ψ b x)
-                      ]))
-              λ n R x.
-                in_eq
-                  (elim R
-                    as (λ z.
-                      Structure.RelMapᵖ ⦃i = sum_structure L' L₂ M⦄
-                        (LHom-on_relation (sum_map ϕ ψ) z) x
-                      ≡ Structure.RelMapᵖ ⦃i = sum_structure L L₁ M⦄ z x) [
-                        | Sum.inl a ↦
-                            rw (sum_map-on_relation ϕ ψ n (Sum.inl a)) (map-on_relation ϕ a x)
-                        | Sum.inr b ↦
-                            rw (sum_map-on_relation ϕ ψ n (Sum.inr b)) (map-on_relation ψ b x)
-                      ])
+          s1 : (p : Fin 0 → M) (x y : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc p x) y (Fin.of_nat 2 1) ≡ y
+          s1 p x y = Fin.snoc-last {α = λ _. M} y (Fin.snoc p x)
 
-        instance pub sum_inl_is_expansion_on {ℓ₅} :
-            (M : Type ℓ₅) ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            → IsExpansionOn (sum_inl {L = L} {L' = L'}) M
-        unfolding sum_inl Sum.elim
-        sum_inl_is_expansion_on M =
-            IsExpansionOn.mk ⦃strL'M = _⦄ (λ n f x. in_refl) λ n R x. in_refl
+      pub Realize-NoBotOrder_iff : Sentence.Realize M (no_bot_order_sentence L) ↔ NoBotOrder M
+      unfolding no_bot_order_sentence Formula.Realizeᵖ Sentence.Realizeᵖ
+      Realize-NoBotOrder_iff =
+          simp (BoundedFormula.Realize.all, BoundedFormula.Realize.ex, BoundedFormula.Realize.not,
+              Term.realize-le, Term.realize-var, Sum.elim_inr, Iff.trunc, s0, s1)
+            (λ h. NoBotOrder.mk λ a. enc (h a), λ h. exists_not-ge ⦃i = h⦄)
+        where
+          s0 : (p : Fin 0 → M) (x y : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc p x) y (Fin.of_nat 2 0) ≡ x
+          s0 p x y =
+              Fin.snoc-cast_succ {α = λ _. M} y (Fin.snoc p x) (Fin.last 0)
+              ∙ Fin.snoc-last {α = λ _. M} x p
 
-        instance pub sum_inr_is_expansion_on {ℓ₅} :
-            (M : Type ℓ₅) ⦃strLM : Structure L M⦄ ⦃strL'M : Structure L' M⦄
-            → IsExpansionOn (sum_inr {L = L} {L' = L'}) M
-        unfolding sum_inr Sum.elim
-        sum_inr_is_expansion_on M =
-            IsExpansionOn.mk ⦃strL'M = _⦄ (λ n f x. in_refl) λ n R x. in_refl
+          s1 : (p : Fin 0 → M) (x y : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc p x) y (Fin.of_nat 2 1) ≡ y
+          s1 p x y = Fin.snoc-last {α = λ _. M} y (Fin.snoc p x)
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₅} ⦃cM : Coded M⦄ {L : Language {ℓ₁, ℓ₂}}
-          {L' : Language {ℓ₃, ℓ₄}} ⦃strLM : Structure L M⦄ where
-        pub fun_map-sum_inl :
-            ⦃strLL' : Structure (sum L L') M⦄ ⦃eoM : IsExpansionOn (sum_inl {L = L} {L' = L'}) M⦄
-            {n : ℕ} {f : (L.Functions n).carrier} {x : Fin n → M}
-            → Structure-fun_map ⦃i = strLL'⦄ (Sum.inl f) x ≡ Structure-fun_map ⦃i = strLM⦄ f x
-        unfolding sum_inl
-        fun_map-sum_inl {f} {x} = map-on_function {L' = sum L L'} sum_inl f x
+    mod _ {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃leM : Le M⦄ where
+      pub Realize-NoTopOrder :
+          ⦃h : NoTopOrder M⦄ ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Sentence.Realize M (no_top_order_sentence L)
+      Realize-NoTopOrder ⦃h⦄ = Realize-NoTopOrder_iff.1 h
 
-        pub fun_map-sum_inr :
-            ⦃strL'L : Structure (sum L' L) M⦄ ⦃eoM : IsExpansionOn (sum_inr {L = L'} {L' = L}) M⦄
-            {n : ℕ} {f : (L.Functions n).carrier} {x : Fin n → M}
-            → Structure-fun_map ⦃i = strL'L⦄ (Sum.inr f) x ≡ Structure-fun_map ⦃i = strLM⦄ f x
-        unfolding sum_inr
-        fun_map-sum_inr {f} {x} = map-on_function {L' = sum L' L} sum_inr f x
+      pub Realize-NoBotOrder :
+          ⦃h : NoBotOrder M⦄ ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Sentence.Realize M (no_bot_order_sentence L)
+      Realize-NoBotOrder ⦃h⦄ = Realize-NoBotOrder_iff.1 h
 
-      mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} where
-        pub sum_inl-Injective : Injective (sum_inl {L = L} {L' = L'})
-        unfolding sum_inl
-        sum_inl-Injective =
-            Injective.mk
-              (λ n. Sum.inl-Injective ⦃cα = (L.Functions n).coded⦄ ⦃cβ = (L'.Functions n).coded⦄)
-              λ n. Sum.inl-Injective ⦃cα = (L.Relations n).coded⦄ ⦃cβ = (L'.Relations n).coded⦄
+      mod _ ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄
+          ⦃modelML : Theory.Model M (dlo L)⦄ where
+        pub NoTopOrder-of_dlo : NoTopOrder M
+        unfolding dlo
+        NoTopOrder-of_dlo = Realize-NoTopOrder_iff.0 (
+            Theory.Realize-Sentence_of_mem (dlo L) (
+              rw (Set.union-insert, Set.union-insert, Set.union-singleton)
+                (Set.mem-insert_iff.1 (or_inl refl))))
 
-        pub sum_inr-Injective : Injective (sum_inr {L = L} {L' = L'})
-        unfolding sum_inr
-        sum_inr-Injective =
-            Injective.mk
-              (λ n. Sum.inr-Injective ⦃cα = (L.Functions n).coded⦄ ⦃cβ = (L'.Functions n).coded⦄)
-              λ n. Sum.inr-Injective ⦃cα = (L.Relations n).coded⦄ ⦃cβ = (L'.Relations n).coded⦄
+        pub NoBotOrder-of_dlo : NoBotOrder M
+        unfolding dlo
+        NoBotOrder-of_dlo = Realize-NoBotOrder_iff.0 (
+            Theory.Realize-Sentence_of_mem (dlo L) (
+              rw (Set.union-insert, Set.union-insert, Set.union-singleton)
+                (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl))))))
 
-      instance pub is_expansion_on_reduct {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} (ϕ : LHom L L') (M : Type ℓ₅)
-          ⦃strL'M : Structure L' M⦄
-          → IsExpansionOn ϕ M ⦃strLM = reduct ϕ M⦄
-      is_expansion_on_reduct ϕ M = IsExpansionOn.mk ⦃strLM = _⦄ (λ n f x. in_refl) λ n R x. in_refl
+    pub mod OrderedStructure where
+      pub iff {ℓ κ μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ ⦃strM : Structure order M⦄
+          ⦃osM : OrderedStructure order M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄
+          ⦃strLM : Structure L M⦄
+          → OrderedStructure L M ↔ LHom.IsExpansionOn (order_lhom L) M
+      iff ⦃osM⦄ = (λ h. is_expansion_on_order_lhom ⦃osM = osM⦄ ⦃osLM = h⦄,
+          λ h. ordered_structure_of_expansion ⦃osM = osM⦄ ⦃eoLM = h⦄)
 
-      pub mod Injective where
-        pub IsExpansionOn-default {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-            {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}} {ϕ : LHom L L'}
-            ⦃dLϕ : (n : ℕ) (f : (L'.Functions n).carrier)
-              → Decidable (f ∈ᵖ Set.range (LHom-on_function ϕ {n = n}))⦄
-            ⦃dLϕ' : (n : ℕ) (r : (L'.Relations n).carrier)
-              → Decidable (r ∈ᵖ Set.range (LHom-on_relation ϕ {n = n}))⦄
-            (h : Injective ϕ) (M : Type ℓ₅) ⦃cM : Coded M⦄ ⦃inhM : Inhabited M⦄
-            ⦃strLM : Structure L M⦄
-            → IsExpansionOn ϕ M ⦃strL'M = default_expansion ϕ M⦄
-        unfolding mathlib.Prelude.Basic.Injectiveᵖ Set Set.Unwrapᵖ Set.range ◌∈ᵖ◌
-        IsExpansionOn-default {L} {L'} {ϕ} h M ⦃strLM⦄ =
-            IsExpansionOn.intro ⦃strLM = strLM⦄ ⦃strL'M = _⦄
-              (λ n.
-                let instance c = (L.Functions n).coded in
-                let instance c' = (L'.Functions n).coded in
-                λ f xs.
-                  let hf : LHom-on_function ϕ {n = n} f ∈ Set.range (LHom-on_function ϕ {n = n}) =
-                    in_ex f in_refl in
-                  let e : Classical.choose hf ≡ f =
-                    Root.Injective.unfold (h.on_function' n) (Exists.choose hf) f
-                      (out_eq (Exists.choose_spec hf)) in
-                  rw (dite-eq_left hf) (ap (λ x. strLM.fun_map n x xs) e))
-              λ n.
-                let instance c = (L.Relations n).coded in
-                let instance c' = (L'.Relations n).coded in
-                let instance d = (L.Functions n).coded in
-                let instance d' = (L'.Functions n).coded in
-                λ r xs.
-                  let hr : LHom-on_relation ϕ {n = n} r ∈ Set.range (LHom-on_relation ϕ {n = n}) =
-                    in_ex r in_refl in
-                  let e : Classical.choose hr ≡ r =
-                    Root.Injective.unfold (h.on_relation' n) (Exists.choose hr) r
-                      (out_eq (Exists.choose_spec hr)) in
-                  rw (dite-eq_left hr) (ap (λ x. strLM.RelMap n x xs) e)
+    instance pub model_preorder {ℓ κ μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃oM : Preorder M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄
+        ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄
+        → Theory.Model M (preorder_theory L)
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go preorder_theory Matrix.vec_cons
+    model_preorder {M} {L} =
+        let R = λ (a b : M). OrderedStructure.RelMap-le_symb {L = L} (a ::ᵥ b ::ᵥ []ᵥ) in
+        Theory.Model.insert_iff.1
+          (Relations-Realize-reflexive.1 (record { refl' = λ a. (R a a).1 (le_refl a) }),
+            Theory.Model.singleton_iff.1 (Relations-Realize-transitive.1 (record {
+              trans' = λ a b c h k. (R a c).1 (le_trans ((R a b).0 h) ((R b c).0 k));
+            })))
 
-    from LHom use
-        inhabited as LHom-inhabited, unique as LHom-unique,
-        id_is_expansion_on as LHom-id_is_expansion_on,
-        of_is_empty_is_expansion_on as LHom-of_is_empty_is_expansion_on,
-        sum_elim_is_expansion_on as LHom-sum_elim_is_expansion_on,
-        sum_map_is_expansion_on as LHom-sum_map_is_expansion_on,
-        sum_inl_is_expansion_on as LHom-sum_inl_is_expansion_on,
-        sum_inr_is_expansion_on as LHom-sum_inr_is_expansion_on,
-        is_expansion_on_reduct as LHom-is_expansion_on_reduct
-    from LHom.Injective use encodes as LHom-Injective-encodes, mere as LHom-Injective-mere
-    from LHom.IsExpansionOn use
-        encodes as LHom-IsExpansionOn-encodes, mere as LHom-IsExpansionOn-mere
+    pub mod Term where
+      pub realize-lt {ℓ κ μ ν} :
+          {α : Type μ} ⦃cα : Coded α⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃oM : Preorder M⦄
+          {L : Language {ℓ, κ}} {n : ℕ} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄ {t₁ t₂ : Language-Term L (α ⊎ Fin n)} {v : α → M}
+          {xs : Fin n → M}
+          → BoundedFormula.Realize (lt t₁ t₂) v xs
+            ↔ realize (Sum.elim v xs) t₁ < realize (Sum.elim v xs) t₂
+      unfolding lt
+      realize-lt =
+          simp
+            (BoundedFormula.Realize.inf, BoundedFormula.Realize.not, realize-le, lt_iff_le-not-ge)
+            Iff.rfl
 
-    -- A language equivalence maps the symbols of one language to symbols of another bijectively.
-    pub record LEquiv {ℓ κ μ ν} (L : Language {ℓ, κ}) (L' : Language {μ, ν})
-        : Type (ℓ ⊔ κ ⊔ μ ⊔ ν) where
-      -- The forward language homomorphism
-      pub to_lhom : LHom L L'
-      pub open to_lhom use *
-      -- The inverse language homomorphism
-      pub inv_lhom : LHom L' L
-      pub left_inv' : LHom.comp inv_lhom to_lhom ≐ LHom.id L
-      pub right_inv' : LHom.comp to_lhom inv_lhom ≐ LHom.id L'
+    mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃oM : Preorder M⦄ where
+      pub Realize-DenselyOrdered_iff :
+          {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Sentence.Realize M (densely_ordered_sentence L) ↔ DenselyOrdered M
+      unfolding densely_ordered_sentence Formula.Realizeᵖ Sentence.Realizeᵖ
+      Realize-DenselyOrdered_iff =
+          simp (BoundedFormula.Realize.all, BoundedFormula.Realize.imp, BoundedFormula.Realize.ex,
+              BoundedFormula.Realize.inf, Term.realize-lt, Term.realize-var, Sum.elim_inr,
+              Iff.trunc, s0, s1, t0, t1, t2)
+            (λ h. DenselyOrdered.mk λ a b ab. enc (h a b ab), λ h a b. exists_between ⦃doα = h⦄)
+        where
+          s0 : (p : Fin 0 → M) (x y : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc p x) y (Fin.of_nat 2 0) ≡ x
+          s0 p x y =
+              Fin.snoc-cast_succ {α = λ _. M} y (Fin.snoc p x) (Fin.last 0)
+              ∙ Fin.snoc-last {α = λ _. M} x p
 
-    pub mod LEquiv where
-      mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} where
-        instance pub coded : Coded (LEquiv L L')
-        coded = hlevel (codes, LHom.coded)
+          s1 : (p : Fin 0 → M) (x y : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc p x) y (Fin.of_nat 2 1) ≡ y
+          s1 p x y = Fin.snoc-last {α = λ _. M} y (Fin.snoc p x)
 
-        pub left_inv : (e : LEquiv L L') → LHom.comp e.inv_lhom e.to_lhom ≡ LHom.id L
-        left_inv e = dec e.left_inv'
+          t0 : (p : Fin 0 → M) (x y z : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc (Fin.snoc p x) y) z (Fin.of_nat 3 0) ≡ x
+          t0 p x y z =
+              Fin.snoc-cast_succ {α = λ _. M} z (Fin.snoc (Fin.snoc p x) y)
+                (Fin.cast_succ (Fin.last 0))
+              ∙ Fin.snoc-cast_succ {α = λ _. M} y (Fin.snoc p x) (Fin.last 0)
+              ∙ Fin.snoc-last {α = λ _. M} x p
 
-        pub right_inv : (e : LEquiv L L') → LHom.comp e.to_lhom e.inv_lhom ≡ LHom.id L'
-        right_inv e = dec e.right_inv'
+          t1 : (p : Fin 0 → M) (x y z : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc (Fin.snoc p x) y) z (Fin.of_nat 3 1) ≡ y
+          t1 p x y z =
+              Fin.snoc-cast_succ {α = λ _. M} z (Fin.snoc (Fin.snoc p x) y) (Fin.last 1)
+              ∙ Fin.snoc-last {α = λ _. M} y (Fin.snoc p x)
 
-      pub refl-right_inv {ℓ κ} :
-          (L : Language {ℓ, κ}) → LHom.comp (LHom.id L) (LHom.id L) ≐ LHom.id L
-      refl-right_inv L = in_eq (LHom.comp-id _)
+          t2 : (p : Fin 0 → M) (x y z : M)
+              → Fin.snoc {α = λ _. M} (Fin.snoc (Fin.snoc p x) y) z (Fin.of_nat 3 2) ≡ z
+          t2 p x y z = Fin.snoc-last {α = λ _. M} z (Fin.snoc (Fin.snoc p x) y)
 
-      -- The identity equivalence from a first-order language to itself.
-      unfoldable pub refl {ℓ κ} : (L : Language {ℓ, κ}) → LEquiv L L
-      refl L = record {
-        to_lhom = LHom.id L;
-        inv_lhom = LHom.id L;
-        left_inv' = refl-right_inv L;
-        right_inv' = refl-right_inv L;
+      pub Realize-DenselyOrdered :
+          ⦃h : DenselyOrdered M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Sentence.Realize M (densely_ordered_sentence L)
+      Realize-DenselyOrdered ⦃h⦄ = Realize-DenselyOrdered_iff.1 h
+
+    pub DenselyOrdered-of_dlo {ℓ κ μ} :
+        (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃oM : Preorder M⦄ ⦃ordL : IsOrdered L⦄
+        ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄ ⦃modelML : Theory.Model M (dlo L)⦄
+        → DenselyOrdered M
+    unfolding dlo
+    DenselyOrdered-of_dlo L M = Realize-DenselyOrdered_iff.0 (
+        Theory.Realize-Sentence_of_mem (dlo L) (
+          rw (Set.union-insert, Set.union-insert, Set.union-singleton)
+            (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1
+                (or_inl refl))))))))
+
+    mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+      instance pub model_partial_order :
+          ⦃oM : PartialOrder M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Theory.Model M (partial_order_theory L)
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go partial_order_theory
+          Matrix.vec_cons
+      model_partial_order {L} =
+          Theory.Model.insert_iff.1
+            (Relations-Realize-antisymmetric.1 (
+                Std.Antisymm.intro λ a b h1 h2.
+                  le_antisymm
+                    ((OrderedStructure.RelMap-le_symb {L = L} (a ::ᵥ b ::ᵥ []ᵥ)).0 (dec h1))
+                    ((OrderedStructure.RelMap-le_symb {L = L} (b ::ᵥ a ::ᵥ []ᵥ)).0 (dec h2))),
+              model_preorder)
+
+      instance pub model_linear_order :
+          ⦃oM : LinearOrder M⦄ {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Theory.Model M (linear_order_theory L)
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go linear_order_theory
+          Matrix.vec_cons
+      model_linear_order {L} =
+          Theory.Model.insert_iff.1
+            (Relations-Realize-total.1 (
+                Std.Total.intro λ a b.
+                  Or.imp (OrderedStructure.RelMap-le_symb {L = L} (a ::ᵥ b ::ᵥ []ᵥ)).1
+                    (OrderedStructure.RelMap-le_symb {L = L} (b ::ᵥ a ::ᵥ []ᵥ)).1 (le_total a b)),
+              model_partial_order)
+
+      instance pub model_dlo :
+          ⦃oM : LinearOrder M⦄ ⦃doM : DenselyOrdered M⦄ ⦃ntoM : NoTopOrder M⦄ ⦃nboM : NoBotOrder M⦄
+          {L : Language {ℓ, κ}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃osLM : OrderedStructure L M⦄
+          → Theory.Model M (dlo L)
+      unfolding dlo
+      model_dlo {L} =
+          rw (Set.union-insert, Set.union-insert, Set.union-singleton)
+            (Theory.Model.insert_iff.1 (Realize-NoTopOrder L M,
+              Theory.Model.insert_iff.1 (Realize-NoBotOrder L M,
+                Theory.Model.insert_iff.1 (Realize-DenselyOrdered, model_linear_order))))
+
+    -- Any structure in an ordered language can be ordered correspondingly.
+    abbrev pub le_of_structure {ℓ κ μ} :
+        (L : Language {ℓ, κ}) (M : Type μ) ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ → Le M
+    le_of_structure L M ⦃ordL⦄ ⦃strLM⦄ = record {
+      le = λ a b. Structure.RelMapᵖ ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) !⟨ a ， b ⟩;
+    }
+
+    instance pub ordered_structure {ℓ κ μ} :
+        (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃ordL : IsOrdered L⦄
+        ⦃strLM : Structure L M⦄
+        → OrderedStructure L M ⦃leM = le_of_structure L M⦄
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Matrix.vec_empty
+        fin_zero_elim ◌≤ᵖ◌
+    ordered_structure L M =
+        let instance i = le_of_structure L M in
+        OrderedStructure.mk λ x.
+          let e =
+            (Fin.forall_Fin-succ-pi {P = λ y. El (P y)}).1
+              (λ a. (Fin.forall_Fin-succ-pi {P = λ y. El (P (a ::ᵥ y))}).1 λ b w.
+                (Fin.forall_Fin-zero-pi {P = λ w. El (P (a ::ᵥ b ::ᵥ w))}).1
+                  (in_iff (λ h. h) λ h. h) w)
+              x in
+          out_iff e
+      where
+        P : (Fin 2 → M) → Ω
+        P x =
+            Structure.RelMapᵖ {L = L} (IsOrdered-le_symb {L = L}) x
+            ↔ᵖ Structure.RelMapᵖ {L = L} (IsOrdered-le_symb {L = L}) (x (#' 0) ::ᵥ x (#' 1) ::ᵥ []ᵥ)
+
+    mod _ {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) where
+      -- The order structure on an ordered language is decidable.
+      abbrev pub decidable_le_of_structure :
+          ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+          ⦃h : DecidableRel
+            λ (a b : M). Structure.RelMapᵖ ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) !⟨ a ， b ⟩⦄
+          → DecidableLe M ⦃leα = le_of_structure L M⦄
+      decidable_le_of_structure ⦃ordL⦄ ⦃strLM⦄ ⦃h⦄ a b = record {
+        decide = decide (Structure.RelMapᵖ ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) !⟨ a ， b ⟩);
+        reflects_decide' = unfold ◌≤ᵖ◌ in (h a b).reflects_decide';
       }
 
-      pub refl_to_lhom {ℓ κ} : (L : Language {ℓ, κ}) → (refl L).to_lhom ≡ LHom.id L
-      unfolding refl
-      refl_to_lhom L = Root.refl
-
-      pub refl_inv_lhom {ℓ κ} : (L : Language {ℓ, κ}) → (refl L).inv_lhom ≡ LHom.id L
-      unfolding refl
-      refl_inv_lhom L = Root.refl
-
-      instance abbrev pub inhabited {ℓ κ} : {L : Language {ℓ, κ}} → Inhabited (LEquiv L L)
-      inhabited {L} = record { default = refl L }
-
-      mod _ {ℓ κ μ ν} {L : Language {ℓ, κ}} {L' : Language {μ, ν}} (e : LEquiv L L') where
-        -- The inverse of an equivalence of first-order languages.
-        unfoldable pub symm : LEquiv L' L
-        symm = record {
-          to_lhom = e.inv_lhom;
-          inv_lhom = e.to_lhom;
-          left_inv' = in_eq (dec e.right_inv');
-          right_inv' = in_eq (dec e.left_inv');
+      mod _ ⦃cM : Coded M⦄ ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄ where
+        -- Any model of a theory of preorders is a preorder.
+        abbrev pub preorder_of_models : ⦃h : Theory.Model M (preorder_theory L)⦄ → Preorder M
+        preorder_of_models ⦃h⦄ = record {
+          to_le = le_of_structure L M;
+          to_lt = record {
+            lt = λ a b. ◌≤ᵖ◌ ⦃i = le_of_structure L M⦄ a b ∧ᵖ ¬ᵖ ◌≤ᵖ◌ ⦃i = le_of_structure L M⦄ b a;
+          };
+          le_refl' =
+              unfold preorder_theory ◌≤ᵖ◌ in
+              let s = IsOrdered-le_symb {L = L} in
+              Std.Refl.refl
+                ⦃i = Relations-Realize-reflexive.0 (
+                  (Theory.Model.iff (preorder_theory L)).0 h (Relations-reflexive s)
+                    (simp (Set.mem-insert_iff, Set.mem-singleton_iff, logic) tt))⦄;
+          le_trans' =
+              unfold preorder_theory ◌≤ᵖ◌ in
+              let s = IsOrdered-le_symb {L = L} in
+              IsTrans.trans
+                ⦃i = Relations-Realize-transitive.0 (
+                  (Theory.Model.iff (preorder_theory L)).0 h (Relations-transitive s)
+                    (simp (Set.mem-insert_iff, Set.mem-singleton_iff, logic) tt))⦄;
+          lt_iff_le_not_ge' = Preorder.of_defaults-lt_iff_le_not_ge ⦃leα = le_of_structure L M⦄;
         }
 
-        pub symm_to_lhom : symm.to_lhom ≡ e.inv_lhom
-        unfolding symm
-        symm_to_lhom = mathlib.Prelude.Base.refl
+        -- Any model of a theory of partial orders is a partial order.
+        abbrev pub partial_order_of_models :
+            ⦃h : Theory.Model M (partial_order_theory L)⦄ → PartialOrder M
+        partial_order_of_models ⦃h⦄ =
+            let l = model_preorder_theory L ⦃h = h⦄ in
+            record {
+              to_preorder = preorder_of_models ⦃h = l⦄;
+              le_antisymm' =
+                  unfold partial_order_theory ◌≤ᵖ◌ in
+                  recode (
+                    Std.Antisymm.antisymm
+                      ⦃i = Relations-Realize-antisymmetric.0 (
+                        (Theory.Model.iff (partial_order_theory L)).0 h
+                          (Relations-antisymmetric (IsOrdered-le_symb ⦃i = ordL⦄))
+                          (simp (Set.mem-insert_iff, logic) tt))⦄);
+            }
 
-        pub symm_inv_lhom : symm.inv_lhom ≡ e.to_lhom
-        unfolding symm
-        symm_inv_lhom = mathlib.Prelude.Base.refl
+        mod _ ⦃h : Theory.Model M (linear_order_theory L)⦄
+            ⦃dM : DecidableRel λ (a b : M).
+              Structure.RelMapᵖ ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) !⟨ a ， b ⟩⦄ where
+          pub linear_order_of_models-reflects_decide : (a b : M)
+              → Bool.Reflects
+                  (decide (Structure.RelMapᵖ ⦃i = strLM⦄ (IsOrdered-le_symb ⦃i = ordL⦄) !⟨ a ， b ⟩))
+                  (a ≤ᵖ⟬ (partial_order_of_models ⦃h = model_partial_order_theory L⦄).to_le ⟭ b)
+          unfolding ◌≤ᵖ◌
+          linear_order_of_models-reflects_decide a b = (dM a b).reflects_decide'
 
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {L : Language {ℓ₁, ℓ₂}} {L' : Language {ℓ₃, ℓ₄}}
-          {L'' : Language {ℓ₅, ℓ₆}} (e : LEquiv L L') (e' : LEquiv L' L'') where
-        -- The composition of equivalences of first-order languages.
-        unfoldable pub trans : LEquiv L L''
-        trans = record {
-          to_lhom = LHom.comp e'.to_lhom e.to_lhom;
-          inv_lhom = LHom.comp e.inv_lhom e'.inv_lhom;
-          left_inv' =
-              rw (LHom.comp_assoc, ← LHom.comp_assoc e'.inv_lhom e'.to_lhom e.to_lhom, left_inv,
-                  LHom.id-comp)
-                (in_eq (left_inv e));
-          right_inv' =
-              rw (LHom.comp_assoc, ← LHom.comp_assoc e.to_lhom e.inv_lhom e'.inv_lhom, right_inv,
-                  LHom.id-comp)
-                (in_eq (right_inv e'));
-        }
+          -- Any model of a theory of linear orders is a linear order.
+          abbrev pub linear_order_of_models : LinearOrder M
+          linear_order_of_models =
+              let instance ih = partial_order_of_models ⦃h = model_partial_order_theory L⦄ in
+              let s = IsOrdered-le_symb ⦃i = ordL⦄ in
+              let instance ib =
+                infer_instance {α = DecidableLe M}
+                  ⦃i = λ a b. record {
+                    decide = decide (Structure.RelMapᵖ ⦃i = strLM⦄ s !⟨ a ， b ⟩);
+                    reflects_decide' = linear_order_of_models-reflects_decide a b;
+                  }⦄ in
+              let instance de = decidable_eq_of_decidable_le ⦃dα = ib⦄ in
+              let instance dl = decidable_lt_of_decidable_le ⦃dα = ib⦄ in
+              record {
+                to_partial_order = ih;
+                to_min = record { min = λ a b. if a ≤ᵖ b then a else b };
+                to_max = record { max = λ a b. if a ≤ᵖ b then b else a };
+                to_ord = record {
+                  compare = λ a b. compare_of_less_and_eq a b ⦃dα = de⦄ ⦃dxy = dl a b⦄;
+                };
+                le_total' =
+                    unfold linear_order_theory ◌≤ᵖ◌ in
+                    recode (
+                      Std.Total.total
+                        ⦃i = Relations-Realize-total.0 (
+                          (Theory.Model.iff (linear_order_theory L)).0 h
+                            (Relations-total (IsOrdered-le_symb ⦃i = ordL⦄))
+                            (simp (Set.mem-insert_iff, logic) tt))⦄);
+                to_decidable_le = ib;
+                to_decidable_eq = de;
+                to_decidable_lt = dl;
+                min_def' = λ _ _. in_refl;
+                max_def' = λ _ _. in_refl;
+                compare_eq_compare_of_less_and_eq' = λ _ _. in_refl;
+              }
 
-        pub trans_to_lhom : trans.to_lhom ≡ LHom.comp e'.to_lhom e.to_lhom
-        unfolding trans
-        trans_to_lhom = mathlib.Prelude.Base.refl
-
-        pub trans_inv_lhom : trans.inv_lhom ≡ LHom.comp e.inv_lhom e'.inv_lhom
-        unfolding trans
-        trans_inv_lhom = mathlib.Prelude.Base.refl
-
-    from LEquiv use coded as LEquiv-coded, inhabited as LEquiv-inhabited
-
-    -- The type of functions for a language consisting only of constant symbols.
-    unfoldable pub ConstantsOnFunc {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → ℕ → Type ℓ
-    ConstantsOnFunc α n = (elim n as (λ _. U) [ zero ↦ ⟨ α ⟩ | suc _ ↦ ⟨ PEmpty ⟩ ]).carrier
-
-    pub mod ConstantsOnFunc where
-      instance unfoldable abbrev pub coded {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} → Coded (ConstantsOnFunc α n)
-      unfolding ConstantsOnFunc
-      coded {α} {n} = (elim n as (λ _. U) [ zero ↦ ⟨ α ⟩ | suc _ ↦ ⟨ PEmpty ⟩ ]).coded
-
-    from ConstantsOnFunc use coded as ConstantsOnFunc-coded
-
-    mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-      -- A language with constants indexed by a type.
-      unfoldable pub constants_on : Language {ℓ, 0}
-      constants_on = record { Functions = λ a. ⟨ ConstantsOnFunc α a ⟩; Relations = λ _. ⟨ Empty ⟩ }
-
-      pub constants_on-Functions : (a : ℕ) → constants_on.Functions a ≡ ⟨ ConstantsOnFunc α a ⟩
-      unfolding constants_on
-      constants_on-Functions a = refl
-
-      pub constants_on-Relations : (x : ℕ) → constants_on.Relations x ≡ ⟨ Empty ⟩
-      unfolding constants_on
-      constants_on-Relations x = refl
-
-    instance pub is_algebraic_constants_on {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ → IsAlgebraic (constants_on α)
-    unfolding constants_on
-    is_algebraic_constants_on α = dec (in_all λ n. enc Empty.is_empty)
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub constants_on-Constants :
-          ⟨ Constants (constants_on α) ⟩ ⦃c = Constants.coded {L = constants_on α}⦄ ≡ ⟨ α ⟩
-      unfolding ConstantsOnFunc constants_on
-      constants_on-Constants = refl
-
-      instance pub is_empty_functions_constants_on_succ :
-          {n : ℕ} → IsEmpty ((constants_on α).Functions (n + 1)).carrier
-      unfolding ConstantsOnFunc constants_on
-      is_empty_functions_constants_on_succ = PEmpty.is_empty
-
-      instance pub is_relational_constants_on : ⦃empα : IsEmpty α⦄ → IsRelational (constants_on α)
-      unfolding constants_on
-      is_relational_constants_on ⦃empα⦄ = dec (in_all λ n. enc (g n))
+    mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃strM : Structure order M⦄ ⦃leM : Le M⦄
+        ⦃osM : OrderedStructure order M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃strN : Structure order N⦄
+        ⦃leN : Le N⦄ ⦃osN : OrderedStructure order N⦄ where
+      instance pub order-hom_class {μ} :
+          {F : Type μ} ⦃flF : FunLike F M N⦄ ⦃ohF : OrderHomClass F M N⦄
+          → Language-HomClass order F M N
+      order-hom_class {F} ⦃ohF⦄ = record { map_fun' = λ φ n f x. elim f [ ]; map_rel' = go }
         where
-          g : (n : ℕ) → IsEmpty ((constants_on α).Functions n).carrier
-          g zero = unfold ConstantsOnFunc in empα
-          g (suc m) = is_empty_functions_constants_on_succ
+          go : (φ : F) (n : ℕ) (r : OrderRel n) (x : Fin n → M)
+              → Structure-RelMap ⦃i = strM⦄ r x
+              → Structure-RelMap ⦃i = strN⦄ r (DFunLike.coe φ ∘ x)
+          go φ _ OrderRel.le x h =
+              (OrderedStructure.RelMap-le_symb ⦃i = osN⦄ (DFunLike.coe φ ∘ x)).1
+                (ohF.map_rel' φ _ _ ((OrderedStructure.RelMap-le_symb ⦃i = osM⦄ x).0 h))
 
-      pub card-constants_on : card (constants_on α) ≡ ♯ᶜ α
-      unfolding Cardinal.add Cardinal.mul Cardinal.of_nat
-      card-constants_on =
-          rw (card-eq-card-Functions-add-card-Relations, Cardinal.sum-Nat-eq-add-sum-succ)
-            unfold ConstantsOnFunc in
-              simp (constants_on-Relations α, constants_on-Functions α, Cardinal.mk-eq-zero Empty,
-                  Cardinal.mk-eq-zero PEmpty, Cardinal.lift-zero, Cardinal.sum-const ℕ,
-                  Cardinal.mk-eq-aleph0 ℕ, Cardinal.lift-aleph0, Cardinal.lift-uzero)
-                (rw (Cardinal.mk-eq-zero (Fin 0) ⦃cα = Fin.coded⦄, Cardinal.lift-zero {0, ℓ},
-                    mul-zero ⦃cM₀ = Cardinal.coded⦄ ℵ₀,
-                    add-zero ⦃cM = Cardinal.coded⦄ (♯ᶜ◌ α ⦃cα = cα⦄ + 𝟘),
-                    add-zero ⦃cM = Cardinal.coded⦄ (♯ᶜ◌ α ⦃cα = cα⦄))
-                  refl)
-
-      unfoldable abbrev pub Functions-cast_constants_on_func :
-          (x : ((constants_on α).Functions 0).carrier) → α
-      unfolding ConstantsOnFunc constants_on
-      Functions-cast_constants_on_func x = x
-
-    pub constants_on-structure-not_functions_succ {ℓ κ} :
-        {α : Type κ} ⦃cα : Coded α⦄ (n : ℕ) (c : ((constants_on α).Functions (suc n)).carrier)
-        → El ⊥ᵖ
-    unfolding ConstantsOnFunc constants_on
-    constants_on-structure-not_functions_succ n c = elim c [ ]
-
-    -- Gives a `constants_on α` structure to a type by assigning each constant a
-    -- value.
-    abbrev pub constants_on-structure {ℓ κ} :
-        {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ (f : α → M) → Structure (constants_on α) M
-    constants_on-structure {M} {α} f =
-        Structure.of_defaults
-          (λ n c x.
-            (elim n as (λ x. ((constants_on α).Functions x).carrier → (Fin x → M) → M) [
-              | zero ↦ λ c _. f (Functions-cast_constants_on_func c)
-              | suc n ↦ λ c _. False.elim (constants_on-structure-not_functions_succ {ℓ, κ} n c)
-            ])
-              c x)
-          λ n a.
-            is_empty_elim ⦃empα = dec ((is_algebraic_constants_on α).out ⬝ n)⦄
-              {p = λ _. (Fin n → M) → Ω} a
-
-    pub mod LHom where
-      -- A map between index types induces a map between constant languages.
-      unfoldable pub constants_on_map {ℓ κ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β)
-          → LHom (constants_on α) (constants_on β)
-      unfolding ConstantsOnFunc constants_on
-      constants_on_map {α} ⦃cα⦄ {β} ⦃cβ⦄ f =
-          of_defaults
-            (λ n c.
-              (elim n
-                  as (λ x.
-                    ((constants_on α ⦃cα = cα⦄).Functions x).carrier
-                    → ((constants_on β ⦃cα = cβ⦄).Functions x).carrier) [
-                      | zero ↦ f
-                      | suc n ↦ λ c. False.elim (elim c [ ])
-                    ])
-                c)
-            λ n a. is_empty_elim a
-
-    pub constants_on_map-IsExpansionOn {ℓ κ μ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        {f : α → β} {fα : α → M} {fβ : β → M} (h : fβ ∘ f ≡ fα)
-        → LHom.IsExpansionOn
-            (LHom.constants_on_map f)
-            M
-            ⦃strLM = constants_on-structure fα⦄
-            ⦃strL'M = constants_on-structure fβ⦄
-    unfolding LHom.constants_on_map constants_on
-    constants_on_map-IsExpansionOn ⦃cα⦄ {fα} {fβ} h =
-        LHom.IsExpansionOn.mk ⦃strLM = constants_on-structure ⦃cα = _⦄ fα⦄
-          ⦃strL'M = constants_on-structure ⦃cα = _⦄ fβ⦄
-          (elim [
-            | zero ↦ λ F _. in_eq (fun_ext⁻ h F)
-            | suc n ↦
-                λ F. absurd ((is_empty_functions_constants_on_succ ⦃cα = cα⦄ {n = n}).false' F)
-          ])
-          λ n R. elim R [ ]
-
-    mod _ {ℓ κ μ} (L : Language {ℓ, κ}) (α : Type μ) ⦃cα : Coded α⦄ where
-      -- Extends a language with a constant for each element of `α`.
-      abbrev pub with_constants : Language {ℓ ⊔ μ, κ}
-      with_constants = sum L (constants_on α)
-
-      pub card-with_constants :
-          card with_constants ≡ Cardinal.lift {ℓ ⊔ κ, μ} (card L) + Cardinal.lift {μ, ℓ ⊔ κ} (♯ᶜ α)
-      card-with_constants = rw (card-sum, card-constants_on)
-
-      -- The language map adding constants.
-      unfoldable pub lhom_with_constants : LHom L with_constants
-      lhom_with_constants = LHom.sum_inl {L' = constants_on α}
-
-      pub lhom_with_constants-on_relation : (n : ℕ) (val : (L.Relations n).carrier)
-          → LHom-on_relation lhom_with_constants val ≡ Sum.inl val
-      unfolding LHom.sum_inl lhom_with_constants
-      lhom_with_constants-on_relation n val = refl
-
-      pub lhom_with_constants-on_function : (n : ℕ) (val : (L.Functions n).carrier)
-          → LHom-on_function lhom_with_constants val ≡ Sum.inl val
-      unfolding LHom.sum_inl lhom_with_constants
-      lhom_with_constants-on_function n val = refl
-
-      pub lhom_with_constants-Injective : LHom.Injective lhom_with_constants
-      unfolding lhom_with_constants
-      lhom_with_constants-Injective = LHom.sum_inl-Injective
-
-    -- The constant symbol indexed by a particular element.
-    unfoldable pub con {ℓ κ μ} :
-        (L : Language {ℓ, κ}) {α : Type μ} ⦃cα : Coded α⦄ → α → Constants (with_constants L α)
-    unfolding ConstantsOnFunc constants_on
-    con L a = Sum.inr a
-
-    pub mod LHom where
-      -- Adds constants to a language map.
-      unfoldable pub add_constants {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {L : Language {ℓ₁, ℓ₂}} (α : Type ℓ₃) ⦃cα : Coded α⦄ {L' : Language {ℓ₄, ℓ₅}}
-          (φ : LHom L L')
-          → LHom (with_constants L α) (with_constants L' α)
-      add_constants α φ = sum_map φ (id (constants_on α))
-
-    instance abbrev pub params_structure {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ (A : Set α) → Structure (constants_on (↥ A)) α
-    params_structure α A = constants_on-structure λ s. s.0
-
-    pub lhom_with_constants-eq_1 {ℓ κ μ} :
-        (L : Language {ℓ, κ}) (α : Type μ) ⦃cα : Coded α⦄ → lhom_with_constants L α ≡ LHom.sum_inl
-    unfolding lhom_with_constants
-    lhom_with_constants-eq_1 L α = refl
-
-    pub mod LEquiv where
-      mod _ {ℓ κ μ} (L : Language {ℓ, κ}) (α : Type μ) ⦃cα : Coded α⦄ ⦃ie : IsEmpty α⦄ where
-        -- The language map removing an empty constant set.
-        unfoldable pub add_empty_constants : LEquiv L (with_constants L α)
-        add_empty_constants = record {
-          to_lhom = lhom_with_constants L α;
-          inv_lhom = LHom.sum_elim (LHom.id L) (
-              LHom.of_is_empty (constants_on α) L
-                ⦃relL = dec (in_all (is_relational_constants_on.out ⬝◌))⦄);
-          left_inv' = rw (lhom_with_constants-eq_1, LHom.sum_elim-comp-inl) in_refl;
-          right_inv' =
-              unfold lhom_with_constants in
-              simp (LHom.comp-sum_elim, LHom.comp-id)
-                (in_eq (
-                  ap (LHom.sum_elim _) (Subsingleton.elim ⦃h = Unique.subsingleton⦄ _ _)
-                  ∙ LHom.sum_elim-inl-inr));
-        }
-
-        pub add_empty_constants-inv_lhom :
-            add_empty_constants.inv_lhom ≡ LHom.sum_elim
-              (LHom.id L)
-              (LHom.of_is_empty (constants_on α) L)
-        unfolding add_empty_constants
-        add_empty_constants-inv_lhom = mathlib.Prelude.Base.refl
-
-        pub add_empty_constants-to_lhom : add_empty_constants.to_lhom ≡ lhom_with_constants L α
-        unfolding add_empty_constants
-        add_empty_constants-to_lhom = mathlib.Prelude.Base.refl
-
-    mod _ {ℓ κ μ ν} (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ {α : Type ν} ⦃cα : Coded α⦄
-        ⦃strLM : Structure L M⦄ ⦃strLα : Structure (with_constants L α) M⦄
-        ⦃eoLα : LHom.IsExpansionOn (lhom_with_constants L α) M⦄ {n : ℕ} where
-      pub with_constants-fun_map-sum_inl : {f : (L.Functions n).carrier} {x : Fin n → M}
-          → Structure-fun_map ⦃i = strLα⦄ (Sum.inl f) x ≡ Structure-fun_map ⦃i = strLM⦄ f x
-      unfolding LHom.sum_inl lhom_with_constants
-      with_constants-fun_map-sum_inl {f} {x} = LHom.map-on_function (lhom_with_constants L α) f x
-
-      pub with_constants-RelMap-sum_inl : {R : (L.Relations n).carrier} {x : Fin n → M}
-          → Structure.RelMapᵖ ⦃i = strLα⦄ (Sum.inl R) x ≡ Structure.RelMapᵖ ⦃i = strLM⦄ R x
-      unfolding LHom.sum_inl lhom_with_constants
-      with_constants-RelMap-sum_inl {R} {x} = LHom.map-on_relation (lhom_with_constants L α) R x
-
-    -- The language map extending the constant set.
-    unfoldable pub lhom_with_constants_map {ℓ κ μ ν} :
-        (L : Language {ℓ, κ}) {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β)
-        → LHom (with_constants L α) (with_constants L β)
-    lhom_with_constants_map L f = LHom.sum_map (LHom.id L) (LHom.constants_on_map f)
-
-    pub mod LHom where
-      pub map_constants_comp-sum_inl {ℓ κ μ ν} :
-          (L : Language {ℓ, κ}) {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ {f : α → β}
-          → comp (lhom_with_constants_map L f) sum_inl ≡ lhom_with_constants L β
-      unfolding comp id sum_inl sum_map lhom_with_constants lhom_with_constants_map Sum.map
-      map_constants_comp-sum_inl L = refl
-
-    abbrev pub with_constants_structure {ℓ κ μ ν} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃strLM : Structure L M⦄ (α : Type ν) ⦃cα : Coded α⦄
-        ⦃strαM : Structure (constants_on α) M⦄
-        → Structure (with_constants L α) M
-    with_constants_structure L ⦃strLM⦄ α ⦃strαM⦄ =
-        Structure.of_defaults
-          (λ _. Sum.elim (Structure-fun_map ⦃i = strLM⦄) (Structure-fun_map ⦃i = strαM⦄))
-          λ _. Sum.elim (Structure.RelMapᵖ ⦃i = strLM⦄) (Structure.RelMapᵖ ⦃i = strαM⦄)
-
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-      pub constants_on_self_structure-not_functions_succ :
-          (n : ℕ) (c : ((constants_on M).Functions (suc n)).carrier) → El ⊥ᵖ
-      unfolding ConstantsOnFunc constants_on
-      constants_on_self_structure-not_functions_succ n c = elim c [ ]
-
-      instance abbrev pub constants_on_self_structure : Structure (constants_on M) M
-      constants_on_self_structure =
-          Structure.of_defaults
-            (λ n a a'.
-              (elim n as (λ x. ((constants_on M).Functions x).carrier → (Fin x → M) → M) [
-                | zero ↦ λ c _. Functions-cast_constants_on_func c
-                | suc n ↦ λ c _. False.elim (constants_on_self_structure-not_functions_succ n c)
-              ])
-                a a')
-            λ n a a'.
-              is_empty_elim ⦃empα = dec ((is_algebraic_constants_on M).out ⬝ n)⦄
-                {p = λ _. (Fin n → M) → Ω} a a'
-
-    instance abbrev pub with_constants_self_structure {ℓ κ μ} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-        → Structure (with_constants L M) M
-    with_constants_self_structure L {M} = with_constants_structure L M
-
-    instance pub with_constants_self_expansion {ℓ κ μ} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-        → LHom.IsExpansionOn (lhom_with_constants L M) M
-    unfolding LHom.sum_inl lhom_with_constants Sum.elim
-    with_constants_self_expansion L =
-        LHom.IsExpansionOn.mk ⦃strL'M = _⦄ (λ n f x. in_refl) λ n r x. in_refl
-
-    instance pub with_constants_expansion {ℓ κ μ ν} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃strLM : Structure L M⦄ (α : Type ν) ⦃cα : Coded α⦄
-        ⦃strαM : Structure (constants_on α) M⦄
-        → LHom.IsExpansionOn (lhom_with_constants L α) M
-    unfolding LHom.sum_inl lhom_with_constants Sum.elim
-    with_constants_expansion L α =
-        LHom.IsExpansionOn.mk ⦃strL'M = _⦄ (λ n f x. in_refl) λ n r x. in_refl
-
-    instance pub add_empty_constants_is_expansion_on' {ℓ κ μ} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-        → LHom.IsExpansionOn (LEquiv.add_empty_constants L (↥ (∅ {α = Set M}))).to_lhom M
-    unfolding LEquiv.add_empty_constants
-    add_empty_constants_is_expansion_on' L = with_constants_expansion L _
-
-    instance pub add_empty_constants_symm_is_expansion_on {ℓ κ μ} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-        → LHom.IsExpansionOn
-            (LEquiv.symm (LEquiv.add_empty_constants L (↥ (∅ {α = Set M})))).to_lhom
-            M
-    unfolding LEquiv.add_empty_constants LEquiv.symm
-    add_empty_constants_symm_is_expansion_on L {M} = LHom.sum_elim_is_expansion_on _ _ M
-
-    instance pub add_constants_expansion {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        (L : Language {ℓ₁, ℓ₂}) {M : Type ℓ₃} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ (α : Type ℓ₄)
-        ⦃cα : Coded α⦄ ⦃strαM : Structure (constants_on α) M⦄ {L' : Language {ℓ₅, ℓ₆}}
-        ⦃strL'M : Structure L' M⦄ (φ : LHom L L') ⦃eoφM : LHom.IsExpansionOn φ M⦄
-        → LHom.IsExpansionOn (LHom.add_constants α φ) M
-    unfolding LHom.add_constants
-    add_constants_expansion L {M} α φ = LHom.sum_map_is_expansion_on _ _ M
-
-    unfoldable abbrev pub Functions-cast_constants_on {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) → ((constants_on α).Functions 0).carrier
-    unfolding ConstantsOnFunc constants_on
-    Functions-cast_constants_on x = x
-
-    mod _ {ℓ κ μ} (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ where
-      pub with_constants-fun_map-sum_inr {ν} :
-          (α : Type ν) ⦃cα : Coded α⦄ ⦃strαM : Structure (constants_on α) M⦄ {a : α} {x : Fin 0 → M}
-          → Structure-fun_map ⦃i = with_constants_structure L α⦄
-              (Sum.inr (Functions-cast_constants_on a))
-              x
-            ≡ constant_map ⦃strLM = with_constants_structure L α⦄ (con L a)
-      unfolding con constant_map
-      with_constants-fun_map-sum_inr α {x} = rw (
-          Unique.eq_default ⦃cα = Π_coded' (Fin 0) (λ _. M) Fin.coded λ _. cM⦄
-            ⦃uqα = Pi.unique_of_is_empty (λ _. M) ⦃cβ = λ _. cM⦄⦄ x)
-
-      pub coe-con : (A : Set M) {a : ↥ A}
-          → constant_map ⦃strLM = with_constants_structure L (↥ A)⦄ (con L a) ≡ a.0
-      unfolding con constant_map Sum.elim
-      coe-con A = refl
-
-    pub constants_on_map_inclusion_is_expansion_on {ℓ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ {A B : Set M} (h : A ⊆ B)
-        → LHom.IsExpansionOn (LHom.constants_on_map (Set.inclusion h)) M
-    constants_on_map_inclusion_is_expansion_on h =
-        constants_on_map-IsExpansionOn {fβ = λ b. b.0} refl
-
-    pub map_constants_inclusion_is_expansion_on {ℓ κ μ} :
-        (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ {A B : Set M}
-        (h : A ⊆ B)
-        → LHom.IsExpansionOn (lhom_with_constants_map L (Set.inclusion h)) M
-    unfolding lhom_with_constants_map
-    map_constants_inclusion_is_expansion_on L {M} h =
-        LHom.sum_map_is_expansion_on _ _ M ⦃eoψM = constants_on_map_inclusion_is_expansion_on h⦄
-
-    pub mod Embedding where
-      -- Type synonym for `N` used to equip it with an L[[A]]-structure where the new constants on
-      -- `A` are interpreted via the embedding `f`.
-      unfoldable pub WithConstants {ℓ κ μ ν} :
-          {M : Type μ} {N : Type ν} {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-          ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) (A : Set M)
-          → Type ν
-      WithConstants {N} f A = N
-
-      pub mod WithConstants where
-        instance unfoldable abbrev pub coded {ℓ κ μ ν} :
-            {M : Type μ} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} {strLM : Structure L M}
-            {strLN : Structure L N} {f : ◌↪ᴸ⟨◌⟩◌ M L ⦃strLA = strLM⦄ N ⦃strLB = strLN⦄} {A : Set M}
-            → Coded (WithConstants ⦃strLM = strLM⦄ ⦃strLN = strLN⦄ f A)
-        unfolding WithConstants
-        coded ⦃cN⦄ = cN
-
-        mod _ {ℓ κ μ ν} {M : Type μ} {N : Type ν} {L : Language {ℓ, κ}} {strLM : Structure L M}
-            {strLN : Structure L N} {f : ◌↪ᴸ⟨◌⟩◌ M L ⦃strLA = strLM⦄ N ⦃strLB = strLN⦄}
-            {A : Set M} where
-          unfoldable abbrev pub wrap : (x : N) → WithConstants ⦃strLM = strLM⦄ ⦃strLN = strLN⦄ f A
-          unfolding WithConstants
-          wrap x = x
-
-          instance abbrev pub wrap-cast : Wrap (WithConstants ⦃strLM = strLM⦄ ⦃strLN = strLN⦄ f A)
-          wrap-cast = record { Inner = N; fn = wrap }
-
-          unfoldable abbrev pub unwrap : (x : WithConstants ⦃strLM = strLM⦄ ⦃strLN = strLN⦄ f A) → N
-          unfolding WithConstants
-          unwrap x = x
-
-          instance abbrev pub unwrap-cast :
-              Unwrap (WithConstants ⦃strLM = strLM⦄ ⦃strLN = strLN⦄ f A)
-          unwrap-cast = record { Inner = N; fn = unwrap }
-
-      from WithConstants use
-          coded as WithConstants-coded, wrap-cast as WithConstants-wrap-cast,
-          unwrap-cast as WithConstants-unwrap-cast
-
-      instance abbrev pub structure_with_constants {ℓ κ μ ν} :
-          {M : Type μ} {N : Type ν} {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-          ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) (A : Set M)
-          → Structure L (WithConstants f A)
-      structure_with_constants ⦃strLN⦄ f A =
-          Structure.of_defaults (λ n a a''. ⇑ (Structure-fun_map ⦃i = strLN⦄ a λ a. ⇓ (a'' a)))
-            λ n a a''. Structure.RelMapᵖ ⦃i = strLN⦄ a λ a. ⇓ (a'' a)
-
-      pub mod WithConstants where
-        unfoldable abbrev pub structure_constants_on_elem-cast {ℓ} :
-            {α : Type ℓ} ⦃cα : Coded α⦄ {a : Set α} (x : ((constants_on (↥ a)).Functions 0).carrier)
-            → Subtype λ (x : α). x ∈ᵖ a
-        unfolding ConstantsOnFunc constants_on
-        structure_constants_on_elem-cast x = x
-
-        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
-            ⦃strLM : Structure L M⦄ where
-          instance abbrev pub structure_constants_on_elem {ν} :
-              (A : Set M) {N : Type ν} ⦃cN : Coded N⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N)
-              → Structure (constants_on (↥ A)) (WithConstants f A)
-          structure_constants_on_elem A f =
-              Structure.of_defaults
-                (λ n a a'.
-                  (elim n
-                      as (λ x.
-                        ((constants_on (↥ A)).Functions x).carrier
-                        → (Fin x → WithConstants f A)
-                        → WithConstants f A) [
-                          | zero ↦ λ c _. wrap (⟦ f ⟧ (structure_constants_on_elem-cast c).0)
-                          | suc n ↦ λ c _.
-                              False.elim (constants_on-structure-not_functions_succ {μ, μ} n c)
-                        ])
-                    a a')
-                λ n a a'.
-                  is_empty_elim ⦃empα = dec ((is_algebraic_constants_on (↥ A)).out ⬝ n)⦄
-                    {p = λ _. (Fin n → WithConstants f A) → Ω} a a'
-
-          instance abbrev pub structure {ν} :
-              (A : Set M) {N : Type ν} ⦃cN : Coded N⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N)
-              → Structure (with_constants L (↥ A)) (WithConstants f A)
-          structure A f = with_constants_structure L (↥ A)
-
-      from WithConstants use
-          structure_constants_on_elem as WithConstants-structure_constants_on_elem,
-          structure as WithConstants-structure
-
-      -- Lifts an embedding to the expanded language with constants.
-      unfoldable pub lift_with_constants {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (A : Set M)
-          {N : Type ν} ⦃cN : Coded N⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N)
-          → (M ↪ᴸ⟨ with_constants L (↥ A) ⟩ WithConstants f A) ⦃strLB = WithConstants.structure A f⦄
-      unfolding DFunLike.coe ConstantsOnFunc WithConstants
-          WithConstants.structure_constants_on_elem-cast WithConstants.unwrap WithConstants.wrap
-          Functions-cast_constants_on_func constants_on Sum.elim
-      lift_with_constants {M} ⦃cM⦄ {L} ⦃strLM⦄ A {N} ⦃cN⦄ ⦃strLN⦄ f = record {
-        to_embedding = f.to_embedding;
-        map_fun'' = in_all₃ λ n g x. in_eq (go g x);
-        map_rel'' = in_all₃ λ n. rel;
-      }
+      instance pub order-strong_hom_class_order_embedding :
+          Language-StrongHomClass order (M ↪o N) M N
+      order-strong_hom_class_order_embedding =
+          StrongHomClass.mk (λ _ _ f _. absurd (is_empty_elim f)) go
         where
-          go :
-              {n : ℕ}
-              (g : ((with_constants L (↥ A) ⦃cα = Subtype.coded ⦃cα = cM⦄⦄).Functions n).carrier)
-              (x : Fin n → M)
-              → f.to_fun (
-                  Structure-fun_map
-                    ⦃i = with_constants_structure L {M = M} ⦃strLM = strLM⦄
-                      (↥ A)
-                      ⦃cα = Subtype.coded ⦃cα = cM⦄⦄
-                      ⦃strαM = params_structure M ⦃cα = cM⦄ A⦄⦄
-                    g x)
-                ≡ Structure-fun_map
-                    ⦃i = WithConstants.structure {M = M} ⦃cM = cM⦄ {L = L} ⦃strLM = strLM⦄ A {N = N}
-                      ⦃cN = cN⦄ ⦃strLN = strLN⦄ f⦄
-                    g
-                    (f.to_fun ∘ x)
-          go {n} (Sum.inl g) x = out_eq ⦃c = cN⦄ (f.map_fun'' ⬝ n ⬝ g ⬝ x)
-          go {n = zero} (Sum.inr c) x = refl
-          go {n = suc k} (Sum.inr c) x = absurd (
-              is_empty_elim
-                ⦃empα = is_empty_functions_constants_on_succ {α = ↥ A}
-                  ⦃cα = Subtype.coded ⦃cα = cM⦄⦄ {n = k}⦄
-                {p = λ _. ⊥} c)
+          go : (φ : M ↪o N) (n : ℕ) (r : OrderRel n) (x : Fin n → M)
+              → Structure-RelMap ⦃i = strN⦄ r (⟦ φ ⟧ ∘ x) ↔ Structure-RelMap ⦃i = strM⦄ r x
+          go φ _ OrderRel.le x = Iff.trans (OrderedStructure.RelMap-le_symb ⦃i = osN⦄ (⟦ φ ⟧ ∘ x)) (
+              Iff.trans (RelEmbedding.map-rel_iff φ)
+                (Iff.symm (OrderedStructure.RelMap-le_symb ⦃i = osM⦄ x)))
 
-          rel :
-              {n : ℕ}
-              (R : ((with_constants L (↥ A) ⦃cα = Subtype.coded ⦃cα = cM⦄⦄).Relations n).carrier)
-              (x : Fin n → M)
-              → El (
-                  Structure.RelMapᵖ
-                    ⦃i = WithConstants.structure {M = M} ⦃cM = cM⦄ {L = L} ⦃strLM = strLM⦄ A {N = N}
-                      ⦃cN = cN⦄ ⦃strLN = strLN⦄ f⦄
-                    R
-                    (f.to_fun ∘ x)
-                  ↔ᵖ Structure.RelMapᵖ
-                      ⦃i = with_constants_structure L {M = M} ⦃strLM = strLM⦄
-                        (↥ A)
-                        ⦃cα = Subtype.coded ⦃cα = cM⦄⦄
-                        ⦃strαM = params_structure M ⦃cα = cM⦄ A⦄⦄
-                      R x)
-          rel {n} (Sum.inl R) x = f.map_rel'' ⬝ n ⬝ R ⬝ x
-          rel {n} (Sum.inr r) x = absurd (
-              is_empty_elim
-                ⦃empα = IsEmpty.dec _
-                  ((is_algebraic_constants_on (↥ A) ⦃cα = Subtype.coded ⦃cα = cM⦄⦄).out ⬝ n)⦄
-                {p = λ _. ⊥} r)
+      instance pub order-strong_hom_class {μ} :
+          {F : Type μ} ⦃cF : Coded F⦄ ⦃elF : EquivLike F M N⦄ ⦃oiF : OrderIsoClass F M N⦄
+          → Language-StrongHomClass order F M N
+      order-strong_hom_class =
+          StrongHomClass.intro (λ φ n f. elim f [ ])
+            λ φ n r x.
+              let e = out_iff (
+                (order-forall_Relations
+                    {P = λ n R. El (
+                      ∀ᵖ λ (y : Fin n → M).
+                        Structure.RelMapᵖ ⦃i = strN⦄ R (Function.comp (DFunLike.coe φ) y)
+                        ↔ᵖ Structure.RelMapᵖ ⦃i = strM⦄ R y)}).1
+                  (in_all λ y.
+                    let h =
+                      Iff.trans
+                        (OrderedStructure.RelMap-le_symb ⦃i = osN⦄
+                          (Function.comp (DFunLike.coe φ) y))
+                        (Iff.trans (map-le-map_iff φ)
+                          (Iff.symm (OrderedStructure.RelMap-le_symb ⦃i = osM⦄ y))) in
+                    in_iff h.0 h.1)
+                  n r
+                ⬝ x) in
+              e
 
-    from Embedding.WithConstants use
-        coded as Embedding-WithConstants-coded, wrap-cast as Embedding-WithConstants-wrap-cast,
-        unwrap-cast as Embedding-WithConstants-unwrap-cast,
-        structure_constants_on_elem as Embedding-WithConstants-structure_constants_on_elem,
-        structure as Embedding-WithConstants-structure
-    from Embedding use structure_with_constants as Embedding-structure_with_constants
+    pub mod HomClass where
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {F : Type ℓ₅}
+          ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄ where
+        pub monotone :
+            ⦃oM : Preorder M⦄ ⦃oN : Preorder N⦄ {L : Language {ℓ₁, ℓ₂}} ⦃ordL : IsOrdered L⦄
+            ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ ⦃homL : Language-HomClass L F M N⦄
+            ⦃osLM : OrderedStructure L M⦄ ⦃osLN : OrderedStructure L N⦄ (f : F)
+            → Monotone ⟦ f ⟧⟨ flF ⟩
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+        monotone {L} f = Monotone.fold λ a b hab. (OrderedStructure.RelMap-le_symb {L = L} _).0 (
+            map-rel {N = N} {L = L} f (IsOrdered-le_symb {L = L})
+              (Matrix.vec_cons a (Matrix.vec_cons b Matrix.vec_empty))
+              ((OrderedStructure.RelMap-le_symb {L = L}
+                  (Matrix.vec_cons a (Matrix.vec_cons b Matrix.vec_empty))).1
+                hab))
 
-  from Language.LHom use
-      coded as Language-LHom-coded, inhabited as Language-LHom-inhabited,
-      unique as Language-LHom-unique, id_is_expansion_on as Language-LHom-id_is_expansion_on,
-      of_is_empty_is_expansion_on as Language-LHom-of_is_empty_is_expansion_on,
-      sum_elim_is_expansion_on as Language-LHom-sum_elim_is_expansion_on,
-      sum_map_is_expansion_on as Language-LHom-sum_map_is_expansion_on,
-      sum_inl_is_expansion_on as Language-LHom-sum_inl_is_expansion_on,
-      sum_inr_is_expansion_on as Language-LHom-sum_inr_is_expansion_on,
-      is_expansion_on_reduct as Language-LHom-is_expansion_on_reduct
-  from Language.LHom.Injective use
-      encodes as Language-LHom-Injective-encodes, mere as Language-LHom-Injective-mere
-  from Language.LHom.IsExpansionOn use
-      encodes as Language-LHom-IsExpansionOn-encodes, mere as Language-LHom-IsExpansionOn-mere
-  from Language.LEquiv use coded as Language-LEquiv-coded, inhabited as Language-LEquiv-inhabited
-  from Language.ConstantsOnFunc use coded as Language-ConstantsOnFunc-coded
+        pub strict_mono :
+            ⦃embF : EmbeddingLike F M N⦄ ⦃oM : PartialOrder M⦄ ⦃oN : PartialOrder N⦄
+            {L : Language {ℓ₁, ℓ₂}} ⦃ordL : IsOrdered L⦄ ⦃strLM : Structure L M⦄
+            ⦃strLN : Structure L N⦄ ⦃homL : Language-HomClass L F M N⦄ ⦃osLM : OrderedStructure L M⦄
+            ⦃osLN : OrderedStructure L N⦄ (f : F)
+            → StrictMono ⟦ f ⟧⟨ flF ⟩
+        strict_mono {L} f =
+            Monotone.StrictMono-of_Injective (monotone {L = L} f) (EmbeddingLike.injective f)
+
+    pub mod StrongHomClass where
+      pub to_order_iso_class {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          (L : Language {ℓ₁, ℓ₂}) ⦃ordL : IsOrdered L⦄ (M : Type ℓ₃) ⦃cM : Coded M⦄ ⦃leM : Le M⦄
+          ⦃strLM : Structure L M⦄ ⦃osLM : OrderedStructure L M⦄ (N : Type ℓ₄) ⦃cN : Coded N⦄
+          ⦃leN : Le N⦄ ⦃strLN : Structure L N⦄ ⦃osLN : OrderedStructure L N⦄ (F : Type ℓ₅)
+          ⦃cF : Coded F⦄ ⦃elF : EquivLike F M N⦄ ⦃shL : Language-StrongHomClass L F M N⦄
+          → OrderIsoClass F M N
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+      to_order_iso_class L M N F ⦃elF⦄ ⦃shL⦄ = OrderIsoClass.mk λ f a b.
+          let v : Fin 2 → M = Matrix.vec_cons a (Matrix.vec_cons b Matrix.vec_empty) in
+          Iff.trans (Iff.symm (OrderedStructure.RelMap-le_symb {L = L} (⟦ f ⟧ᵉ⟨ elF ⟩ ∘ v))) (
+            Iff.trans (map-rel ⦃i = shL⦄ f (IsOrdered-le_symb {L = L}) v)
+              (OrderedStructure.RelMap-le_symb {L = L} v))
+
+    pub dlo-IsExtensionPair {ℓ κ} :
+        (M : Type ℓ) ⦃cM : Coded M⦄ ⦃strM : Structure order M⦄
+        ⦃modelM : Theory.Model M (linear_order_theory order)⦄ (N : Type κ) ⦃cN : Coded N⦄
+        ⦃strN : Structure order N⦄ ⦃modelN : Theory.Model N (dlo order)⦄ ⦃neN : Nonempty N⦄
+        → IsExtensionPair order M N
+    unfolding DFunLike.coe mathlib.Logic.Embedding.Basic.Embedding.trans Equiv.refl
+        Equiv.subtype_equiv Equiv.subtype_equiv_prop FirstOrder.Language.Embedding.cod_restrict
+        FirstOrder.Language.Embedding.comp FirstOrder.Language.Embedding.to_hom Hom.cod_restrict
+        HomClass.to_hom StrongHomClass.to_embedding Substructure.inclusion Substructure.subtype
+        OrderEmbedding.of_map_le_iff OrderEmbedding.of_strict_mono OrderIso.to_order_embedding
+        RelEmbedding.of_map_rel_iff RelEmbedding.trans Set.equiv_of_eq Set.order_iso_of_eq
+    dlo-IsExtensionPair M N =
+        IsExtensionPair.iff_exists_Embedding-closure-singleton-sup.1 λ S h f m.
+          let L = order in
+          let K = (Substructure.closure L).to_fun in
+          let instance lM = linear_order_of_models L M ⦃dM = λ a b. Classical.prop_decidable _⦄ in
+          let instance lN = linear_order_of_models L N ⦃dM = λ a b. Classical.prop_decidable _⦄ in
+          let instance oM = ordered_structure L M in
+          let instance oN = ordered_structure L N in
+          let O = ordered_structure_subtype_mem_substructure ⦃osLM = oM⦄ in
+          let hS : Set.Finite (SetLike.coe S) =
+            unfold Set.Finiteᵖ ◌∈ᵖ◌ in
+            enc (Structure.Fg.finite ((Substructure.Fg.iff_Structure-Fg S).0 h)) in
+          let F = Set.Finite.to_finset hS in
+          let T = K ｛ m ｝ˢ ⊔ S in
+          let c : K ⟦ insert ⦃i = Finset.has_insert ⦃dα = lM.to_decidable_eq⦄⦄ m F ⟧ ≡ T =
+            rw (Finset.coe-insert, Set.Finite.coe-to_finset hS, Substructure.closure-insert,
+              Substructure.closure-eq S) in
+          obtain
+            (Order.exists_OrderEmbedding-insert ⦃doβ = DenselyOrdered-of_dlo L N ⦃osLM = oN⦄⦄
+              ⦃nmoβ = NoBotOrder.to_NoMinOrder N ⦃nboα = NoBotOrder-of_dlo L N ⦃osLM = oN⦄⦄⦄
+              ⦃nmoβ' = NoTopOrder.to_NoMaxOrder N ⦃ntoα = NoTopOrder-of_dlo L N ⦃osLM = oN⦄⦄⦄ F
+              (unfold ◌∈ᵖ◌ in
+                RelEmbedding.trans
+                  (OrderIso.to_order_embedding
+                    (Set.order_iso_of_eq _ _ (in_eq (Set.Finite.coe-to_finset hS))))
+                  (OrderEmbedding.of_strict_mono ⟦ f ⟧
+                    (HomClass.strict_mono ⦃osLM = O S⦄ ⦃osLN = oN⦄ f)))
+              m)
+            λ g hg.
+              let G : ↥ T ↪o N =
+                unfold ◌∈ᵖ◌ in
+                RelEmbedding.trans
+                  (OrderIso.to_order_embedding (
+                    Set.order_iso_of_eq _ _ (
+                      in_eq (
+                        ap SetLike.coe (sym c)
+                        ∙ LowerAdjoint.closure-eq_self_of_mem-closed _
+                            (Substructure.mem-closed_of_IsRelational L _)))))
+                  g in
+              ∣ (StrongHomClass.to_embedding
+                  ⦃shL = order-strong_hom_class_order_embedding ⦃osM = O T⦄ ⦃osN = oN⦄⦄ G,
+                FirstOrder.Language.Embedding.ext λ (x, xS).
+                  unfold ◌∈ᵖ◌ in
+                  fun_ext⁻ (sym hg)
+                    (x, Finset.mem-coe.1 ((Set.Finite.mem-to_finset hS).1 unfold ◌∈ᵖ◌ in xS))) ∣₁
+
+    pub infinite {ℓ} :
+        (M : Type ℓ) ⦃cM : Coded M⦄ ⦃strM : Structure order M⦄ ⦃modelM : Theory.Model M (dlo order)⦄
+        ⦃neM : Nonempty M⦄
+        → Infinite M
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons ◌≤ᵖ◌
+    infinite M =
+        let instance i = order_structure ℚ in
+        obtain
+          (Embedding.from_Cg Structure.Cg.of_Countable default (
+            dlo-IsExtensionPair ℚ ⦃modelM = model_linear_order ⦃osLM = ordered_structure order ℚ⦄⦄
+              M))
+          λ f _. Infinite.of_Injective _ (Embedding.injective f)
+
+    pub dlo-age {ℓ} :
+        (M : Type ℓ) ⦃cM : Coded M⦄ ⦃strM : Structure order M⦄ ⦃modelM : Theory.Model M (dlo order)⦄
+        ⦃neM : Nonempty M⦄
+        → age order M
+          ≡ set_of λ M. Finiteᵖ (↥ᴮ M) ∧ᵖ Theory.Modelᵖ (↥ᴮ M) (linear_order_theory order)
+    unfolding age Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub Set ◌∈ᵖ◌
+    dlo-age M ⦃cM⦄ ⦃strM⦄ =
+        let o = order in
+        let r = IsOrdered-le_symb {L = o} in
+        let l = model_linear_order_theory o in
+        let instance d =
+          classical_rel {r = λ a b. Structure.RelMapᵖ ⦃i = strM⦄ r (a ::ᵥ b ::ᵥ []ᵥ)} in
+        let instance m = linear_order_of_models o M in
+        Set.ext ⦃cα = Bundled.coded ⦃cc = λ a. Structure.coded ⦃cM = a.coded⦄⦄⦄ λ N.
+          let instance s = Bundled.structure N in
+          let instance e =
+            classical_rel {r = λ a b. Structure.RelMapᵖ ⦃i = s⦄ r (a ::ᵥ b ::ᵥ []ᵥ)} in
+          (λ x.
+              let (f, h) = out_and x in
+              in_and (enc (Structure.Fg.finite {M = ↥ᴮ N} {L = o} (dec f)))
+                (enc (Theory.IsUniversal.models_of_Embedding ⦃modelNT = l⦄ (Nonempty.some h))),
+            λ x.
+              let (f, h) = out_and x in
+              let instance i = linear_order_of_models o (↥ᴮ N) ⦃h = dec h⦄ in
+              in_and (enc (Structure.Fg.of_Finite {M = ↥ᴮ N} ⦃finM = dec f⦄ {L = o})) (
+                Nonempty.intro (
+                  StrongHomClass.to_embedding
+                    ⦃shL = order-strong_hom_class_order_embedding ⦃osM = ordered_structure o (↥ᴮ N)⦄
+                      ⦃osN = ordered_structure o M⦄⦄
+                    (Nonempty.some (
+                      Nonempty.OrderEmbedding_of_Finite-Infinite (↥ᴮ N) ⦃hα = dec f⦄ M
+                        ⦃hβ = infinite M⦄)))))
+
+    pub mod IsFraisseLimit where
+      -- Any countable nonempty model of the theory of dense linear orders is a Fraïssé limit of the
+      -- class of finite models of the theory of linear orders.
+      pub of_Countable-Nonempty-dlo {ℓ} :
+          (M : Type ℓ) ⦃cM : Coded M⦄ ⦃strM : Structure order M⦄ ⦃cntM : Countable M⦄
+          ⦃neM : Nonempty M⦄ ⦃modelM : Theory.Model M (dlo order)⦄
+          → Language-IsFraisseLimit
+              (set_of λ M. Finiteᵖ (↥ᴮ M) ∧ᵖ Theory.Modelᵖ (↥ᴮ M) (linear_order_theory order))
+              M
+              ⦃strLM = strM⦄
+      of_Countable-Nonempty-dlo M =
+          intro
+            ((IsUltrahomogeneous.iff_IsExtensionPair Structure.Cg.of_Countable).1
+              (dlo-IsExtensionPair M M))
+            (dlo-age M)
+
+    pub mod IsFraisse where
+      -- The class of finite models of the theory of linear orders is Fraïssé.
+      pub Finite-linear-order :
+          Language-IsFraisse {0, 0, 0} {L = order}
+            (set_of λ M. Finiteᵖ (↥ᴮ M) ∧ᵖ Theory.Modelᵖ (↥ᴮ M) (linear_order_theory order))
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons ◌≤ᵖ◌
+      Finite-linear-order =
+          let instance i = order_structure ℚ in
+          IsFraisseLimit.is_fraisse _ (
+            IsFraisseLimit.of_Countable-Nonempty-dlo ℚ
+              ⦃modelM = model_dlo ⦃osLM = ordered_structure order ℚ⦄⦄)
+
+    -- The theory of dense linear orders is `ℵ₀`-categorical.
+    pub aleph0-Categorical-dlo {ℓ} : Cardinal.Categorical {0, 0, ℓ} ℵ₀ (dlo order)
+    aleph0-Categorical-dlo = Cardinal.Categorical.fold λ M N h k.
+        let instance a = M.struc in
+        let instance b = M.Carrier.coded in
+        let instance c = N.struc in
+        let instance d = N.Carrier.coded in
+        nonempty_elim (Cardinal.Denumerable-iff.1 h) λ v.
+          let instance e = v.to_encodable in
+          nonempty_elim (Cardinal.Denumerable-iff.1 k) λ w.
+            let instance f = w.to_encodable in
+            IsFraisseLimit.Nonempty-equiv
+              (IsFraisseLimit.of_Countable-Nonempty-dlo _ ⦃neM = M.nonempty'⦄ ⦃modelM = M.is_model⦄)
+              (IsFraisseLimit.of_Countable-Nonempty-dlo _ ⦃neM = N.nonempty'⦄ ⦃modelM = N.is_model⦄)
+
+    -- The theory of dense linear orders is `ℵ₀`-complete.
+    pub dlo-IsComplete : Theory.IsComplete (dlo order)
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Theory.IsSatisfiableᵖ
+        Matrix.vec_cons ◌≤ᵖ◌
+    dlo-IsComplete =
+        let instance j = order_structure ℚ in
+        Cardinal.Categorical.is_complete ℵ₀ _ (aleph0-Categorical-dlo) (le_rfl {α = Cardinal {0}})
+          (rw (fun_ext⁻ Cardinal.lift-eq-id (card order), fun_ext⁻ (Cardinal.lift-eq-id {0}) ℵ₀,
+              order-card-eq-one)
+            Cardinal.one-le-aleph0)
+          (Nonempty.intro
+            (Theory.ModelType.of _ ℚ ⦃modelMT = model_dlo ⦃osLM = ordered_structure _ ℚ⦄⦄))
+          λ x.
+            infinite x.Carrier.carrier ⦃cM = _⦄ ⦃strM = x.struc⦄ ⦃modelM = x.is_model⦄
+              ⦃neM = x.nonempty'⦄
+
+  from Language.OrderRel use
+      coded as Language-OrderRel-coded, decidable_eq as Language-OrderRel-decidable_eq
   from Language use
-      is_algebraic_constants_on as Language-is_algebraic_constants_on,
-      is_empty_functions_constants_on_succ as Language-is_empty_functions_constants_on_succ,
-      is_relational_constants_on as Language-is_relational_constants_on,
-      params_structure as Language-params_structure,
-      constants_on_self_structure as Language-constants_on_self_structure,
-      with_constants_self_structure as Language-with_constants_self_structure,
-      with_constants_self_expansion as Language-with_constants_self_expansion,
-      with_constants_expansion as Language-with_constants_expansion,
-      add_empty_constants_is_expansion_on' as Language-add_empty_constants_is_expansion_on',
-      add_empty_constants_symm_is_expansion_on as Language-add_empty_constants_symm_is_expansion_on,
-      add_constants_expansion as Language-add_constants_expansion
-  from Language.Embedding.WithConstants use
-      coded as Language-Embedding-WithConstants-coded,
-      wrap-cast as Language-Embedding-WithConstants-wrap-cast,
-      unwrap-cast as Language-Embedding-WithConstants-unwrap-cast,
-      structure_constants_on_elem as Language-Embedding-WithConstants-structure_constants_on_elem,
-      structure as Language-Embedding-WithConstants-structure
-  from Language.Embedding use
-      structure_with_constants as Language-Embedding-structure_with_constants
+      is_relational_order as Language-is_relational_order,
+      order-subsingleton as Language-order-subsingleton,
+      order-is_empty_relations as Language-order-is_empty_relations,
+      order-unique_sigma_nat_relations as Language-order-unique_sigma_nat_relations,
+      order-unique_symbols as Language-order-unique_symbols,
+      is_ordered_order as Language-is_ordered_order,
+      is_universal_preorder_theory as Language-is_universal_preorder_theory,
+      is_universal_partial_order_theory as Language-is_universal_partial_order_theory,
+      is_universal_linear_order_theory as Language-is_universal_linear_order_theory,
+      model_linear_order_theory as Language-model_linear_order_theory,
+      model_partial_order_theory as Language-model_partial_order_theory,
+      model_preorder_theory as Language-model_preorder_theory,
+      sum-is_ordered as Language-sum-is_ordered,
+      ordered_structure_of_expansion as Language-ordered_structure_of_expansion,
+      is_expansion_on_order_lhom as Language-is_expansion_on_order_lhom,
+      ordered_structure_subtype_mem_substructure as Language-ordered_structure_subtype_mem_substructure,
+      model_preorder as Language-model_preorder,
+      model_partial_order as Language-model_partial_order,
+      model_linear_order as Language-model_linear_order, model_dlo as Language-model_dlo,
+      ordered_structure as Language-ordered_structure, order-hom_class as Language-order-hom_class,
+      order-strong_hom_class_order_embedding as Language-order-strong_hom_class_order_embedding,
+      order-strong_hom_class as Language-order-strong_hom_class
+  from Language.IsOrdered use coded as Language-IsOrdered-coded
+  from Language.OrderedStructure use
+      encodes as Language-OrderedStructure-encodes, mere as Language-OrderedStructure-mere
 
-pub from FirstOrder.Language.LHom use
-    coded as FirstOrder-Language-LHom-coded, inhabited as FirstOrder-Language-LHom-inhabited,
-    unique as FirstOrder-Language-LHom-unique,
-    id_is_expansion_on as FirstOrder-Language-LHom-id_is_expansion_on,
-    of_is_empty_is_expansion_on as FirstOrder-Language-LHom-of_is_empty_is_expansion_on,
-    sum_elim_is_expansion_on as FirstOrder-Language-LHom-sum_elim_is_expansion_on,
-    sum_map_is_expansion_on as FirstOrder-Language-LHom-sum_map_is_expansion_on,
-    sum_inl_is_expansion_on as FirstOrder-Language-LHom-sum_inl_is_expansion_on,
-    sum_inr_is_expansion_on as FirstOrder-Language-LHom-sum_inr_is_expansion_on,
-    is_expansion_on_reduct as FirstOrder-Language-LHom-is_expansion_on_reduct
-pub from FirstOrder.Language.LHom.Injective use
-    encodes as FirstOrder-Language-LHom-Injective-encodes,
-    mere as FirstOrder-Language-LHom-Injective-mere
-pub from FirstOrder.Language.LHom.IsExpansionOn use
-    encodes as FirstOrder-Language-LHom-IsExpansionOn-encodes,
-    mere as FirstOrder-Language-LHom-IsExpansionOn-mere
-pub from FirstOrder.Language.LEquiv use
-    coded as FirstOrder-Language-LEquiv-coded, inhabited as FirstOrder-Language-LEquiv-inhabited
-unfoldable pub from FirstOrder.Language.ConstantsOnFunc use
-    coded as FirstOrder-Language-ConstantsOnFunc-coded
+pub from FirstOrder.Language.OrderRel use
+    coded as FirstOrder-Language-OrderRel-coded,
+    decidable_eq as FirstOrder-Language-OrderRel-decidable_eq
 pub from FirstOrder.Language use
-    is_algebraic_constants_on as FirstOrder-Language-is_algebraic_constants_on,
-    is_empty_functions_constants_on_succ as FirstOrder-Language-is_empty_functions_constants_on_succ,
-    is_relational_constants_on as FirstOrder-Language-is_relational_constants_on,
-    params_structure as FirstOrder-Language-params_structure,
-    constants_on_self_structure as FirstOrder-Language-constants_on_self_structure,
-    with_constants_self_structure as FirstOrder-Language-with_constants_self_structure,
-    with_constants_self_expansion as FirstOrder-Language-with_constants_self_expansion,
-    with_constants_expansion as FirstOrder-Language-with_constants_expansion,
-    add_empty_constants_is_expansion_on' as FirstOrder-Language-add_empty_constants_is_expansion_on',
-    add_empty_constants_symm_is_expansion_on as FirstOrder-Language-add_empty_constants_symm_is_expansion_on,
-    add_constants_expansion as FirstOrder-Language-add_constants_expansion
-unfoldable pub from FirstOrder.Language.Embedding.WithConstants use
-    coded as FirstOrder-Language-Embedding-WithConstants-coded
-pub from FirstOrder.Language.Embedding.WithConstants use
-    wrap-cast as FirstOrder-Language-Embedding-WithConstants-wrap-cast,
-    unwrap-cast as FirstOrder-Language-Embedding-WithConstants-unwrap-cast,
-    structure_constants_on_elem as FirstOrder-Language-Embedding-WithConstants-structure_constants_on_elem,
-    structure as FirstOrder-Language-Embedding-WithConstants-structure
-pub from FirstOrder.Language.Embedding use
-    structure_with_constants as FirstOrder-Language-Embedding-structure_with_constants
+    is_relational_order as FirstOrder-Language-is_relational_order,
+    order-subsingleton as FirstOrder-Language-order-subsingleton,
+    order-is_empty_relations as FirstOrder-Language-order-is_empty_relations,
+    order-unique_sigma_nat_relations as FirstOrder-Language-order-unique_sigma_nat_relations,
+    order-unique_symbols as FirstOrder-Language-order-unique_symbols,
+    is_ordered_order as FirstOrder-Language-is_ordered_order,
+    is_universal_preorder_theory as FirstOrder-Language-is_universal_preorder_theory,
+    is_universal_partial_order_theory as FirstOrder-Language-is_universal_partial_order_theory,
+    is_universal_linear_order_theory as FirstOrder-Language-is_universal_linear_order_theory,
+    model_linear_order_theory as FirstOrder-Language-model_linear_order_theory,
+    model_partial_order_theory as FirstOrder-Language-model_partial_order_theory,
+    model_preorder_theory as FirstOrder-Language-model_preorder_theory,
+    sum-is_ordered as FirstOrder-Language-sum-is_ordered,
+    ordered_structure_of_expansion as FirstOrder-Language-ordered_structure_of_expansion,
+    is_expansion_on_order_lhom as FirstOrder-Language-is_expansion_on_order_lhom,
+    ordered_structure_subtype_mem_substructure as FirstOrder-Language-ordered_structure_subtype_mem_substructure,
+    model_preorder as FirstOrder-Language-model_preorder,
+    model_partial_order as FirstOrder-Language-model_partial_order,
+    model_linear_order as FirstOrder-Language-model_linear_order,
+    model_dlo as FirstOrder-Language-model_dlo,
+    ordered_structure as FirstOrder-Language-ordered_structure,
+    order-hom_class as FirstOrder-Language-order-hom_class,
+    order-strong_hom_class_order_embedding as FirstOrder-Language-order-strong_hom_class_order_embedding,
+    order-strong_hom_class as FirstOrder-Language-order-strong_hom_class
+pub from FirstOrder.Language.IsOrdered use coded as FirstOrder-Language-IsOrdered-coded
+pub from FirstOrder.Language.OrderedStructure use
+    encodes as FirstOrder-Language-OrderedStructure-encodes,
+    mere as FirstOrder-Language-OrderedStructure-mere
 
 -- ── rulesets
-pub ruleset simps = (FirstOrder.Language.LHom.of_is_empty-on_relation,
-    FirstOrder.Language.LHom.id-comp, FirstOrder.Language.LHom.comp-id,
-    FirstOrder.Language.LHom.sum_elim-on_function, FirstOrder.Language.LHom.map-on_function,
-    FirstOrder.Language.LHom.sum_elim-on_relation, FirstOrder.Language.LHom.map-on_relation,
-    FirstOrder.Language.coe-con, FirstOrder.Language.LHom.sum_inr-on_function,
-    FirstOrder.Language.LHom.map_constants_comp-sum_inl, FirstOrder.Language.constants_on-Functions,
-    FirstOrder.Language.constants_on-Relations, FirstOrder.Language.LHom.comp-on_relation,
-    FirstOrder.Language.LHom.sum_map-on_function, FirstOrder.Language.LHom.sum_map-on_relation,
-    FirstOrder.Language.LHom.fun_map-sum_inr, FirstOrder.Language.LEquiv.trans_to_lhom,
-    FirstOrder.Language.LHom.sum_map-comp-inl, FirstOrder.Language.LHom.sum_map-comp-inr,
-    FirstOrder.Language.lhom_with_constants-on_relation,
-    FirstOrder.Language.LHom.sum_inl-on_relation, FirstOrder.Language.LHom.fun_map-sum_inl,
-    FirstOrder.Language.LHom.sum_inl-on_function,
-    FirstOrder.Language.lhom_with_constants-on_function, FirstOrder.Language.card-with_constants,
-    FirstOrder.Language.LEquiv.add_empty_constants-inv_lhom,
-    FirstOrder.Language.LEquiv.symm_to_lhom, FirstOrder.Language.LHom.sum_inr-on_relation,
-    FirstOrder.Language.LHom.comp-on_function, FirstOrder.Language.LEquiv.symm_inv_lhom,
-    FirstOrder.Language.LEquiv.trans_inv_lhom,
-    FirstOrder.Language.LEquiv.add_empty_constants-to_lhom, FirstOrder.Language.LEquiv.refl_to_lhom,
-    FirstOrder.Language.LEquiv.refl_inv_lhom, FirstOrder.Language.with_constants-fun_map-sum_inr,
-    FirstOrder.Language.with_constants-fun_map-sum_inl,
-    FirstOrder.Language.LHom.of_is_empty-on_function,
-    FirstOrder.Language.with_constants-RelMap-sum_inl)
+pub ruleset simps = (FirstOrder.Language.OrderedStructure.RelMap-le_symb,
+    FirstOrder.Language.OrderedStructure.RelMap-le_symbᵖ, FirstOrder.Language.Term.realize-le,
+    FirstOrder.Language.Term.realize-lt, FirstOrder.Language.Realize-DenselyOrdered,
+    FirstOrder.Language.order-card-eq-one, FirstOrder.Language.order_lhom-le_symb,
+    FirstOrder.Language.order_lhom-on_relation, FirstOrder.Language.order-forall_Relations,
+    FirstOrder.Language.OrderedStructure.iff, FirstOrder.Language.order_lhom-on_function,
+    FirstOrder.Language.Realize-NoBotOrder, FirstOrder.Language.Realize-NoTopOrder,
+    FirstOrder.Language.order_lhom-order)
 
-pub ruleset unmarked = (FirstOrder.Language.with_constants_structure,
-    FirstOrder.Language.constants_on_map_inclusion_is_expansion_on,
-    FirstOrder.Language.map_constants_inclusion_is_expansion_on)
+pub ruleset unmarked = (FirstOrder.Language.infinite)

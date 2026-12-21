@@ -1,12 +1,19 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Gives stage 0 the image's allocator and memory functions.
+//! Gathers what the compiler calls. Stage 1 writes the two files that this names.
 
-#[path = "../allocator.rs"]
+#![no_main]
+
 mod allocator;
-
-#[path = "../memory.rs"]
 mod memory;
 
-pub use allocator::Allocator as MiMalloc;
+#[path = "antt.shims"]
+mod shims;
+
+// This object has `main`, and a table of the shims.
+#[link(name = "rattle.imports", kind = "static", modifiers = "+verbatim")]
+unsafe extern "C" {}
+
+#[global_allocator]
+static ALLOCATOR: allocator::Allocator = allocator::Allocator;

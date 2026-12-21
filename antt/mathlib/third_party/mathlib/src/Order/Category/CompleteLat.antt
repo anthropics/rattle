@@ -3,491 +3,528 @@
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of complete lattices
+-- # The category of distributive lattices
 --
--- This file defines `CompleteLat`, the category of complete lattices.
+-- This file defines `DistLat`, the category of distributive lattices.
+--
+-- Note that [`DistLat`](https://ncatlab.org/nlab/show/DistLat) in the literature doesn't always
+-- correspond to `DistLat` as we don't require bottom or top elements. Instead, this `DistLat`
+-- corresponds to `BddDistLat`.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩, forget⟨◌⟩
+use mathlib.CategoryTheory.Elementwise.Iso
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.Data.Set.Defs.Set
 from mathlib.Instances.Parts.Order use basics, class_codes, lattices
-from mathlib.Order.Category.BddLat use
-    BddLat, BddLat-coded, BddLat-concrete_category, BddLat-large_category
-use mathlib.Order.Category.BddLat.BddLat
-from mathlib.Order.Category.Lat use Lat-carrier, Lat-carrier-type, Lat-str
-use mathlib.Order.CompleteBooleanAlgebra.PUnit
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Category.Lat use
+    Lat, Lat-carrier, Lat-carrier-type, Lat-category, Lat-coded, Lat-concrete_category, Lat-str
+use mathlib.Order.Category.Lat.Lat
 use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.BoundedLattice use BoundedLatticeHom
-use mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom
-from mathlib.Order.Hom.CompleteLattice use
-    CompleteLatticeHom, CompleteLatticeHom-coded, CompleteLatticeHom-fun_like,
-    CompleteLatticeHom-fun_like-coe, OrderIsoClass-tos_inf_hom_class,
-    OrderIsoClass-tos_sup_hom_class, SInfHom, map-s_inf, map-s_sup
-from mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom use mk as CompleteLatticeHom-mk
-use mathlib.Order.Hom.CompleteLattice.SInfHom
+from mathlib.Order.Hom.Lattice use
+    LatticeHom, LatticeHom-coded, LatticeHom-fun_like, LatticeHom-fun_like-coe,
+    OrderIsoClass-to_inf_hom_class, OrderIsoClass-to_lattice_hom_class,
+    OrderIsoClass-to_sup_hom_class, coe_tc_lattice_hom_of_lattice_hom_class-map-inf',
+    coe_tc_lattice_hom_of_lattice_hom_class-map-sup', map-inf, map-sup
 use mathlib.Order.Hom.Lattice.InfHom
-use mathlib.Order.Hom.Lattice.LatticeHom
+from mathlib.Order.Hom.Lattice.LatticeHom use mk as LatticeHom-mk
 use mathlib.Order.Hom.Lattice.SupHom
 use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, CoeType, Le, Lt, PUnit, U, Unwrap, Wrap, codes, enc, in_all, in_eq, in_refl, law, recode,
-    refl, Π_encodes, ⇑, ⇓, ≡_encodes, ↥₁◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟨◌⟩
+    Coded, CoeFun, CoeType, Le, Lt, U, Unwrap, Wrap, ap, codes, enc, fun_ext⁻, in_all, in_eq,
+    in_refl, law, recode, refl, ⇑, ⇓, ↥₁◌, ◌↔◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Bot, BoundedOrder, CompleteLattice, CompleteLattice-coded, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
-    Equiv-equiv_like-coe, InfSet, Inhabited, Lattice, OrderBot, OrderDual, OrderDual-coded,
-    OrderDual-complete_lattice, OrderDual-has_le, OrderIso-equiv_like, OrderIso-fun_like,
-    OrderIso-fun_like-coe, OrderIso-order_iso_class, OrderTop, PUnit-complete_boolean_algebra,
-    PartialOrder, Preorder, RelIso-coded, SemilatticeSup, Set, Set-Unwrap-cast, Set-wrap-cast,
-    SupSet, Top, s_inf, s_sup, ⊤, ⊥ₒ, ◌''◌, ◌ᵒᵈ, ◌≃o◌
+    DistribLattice, DistribLattice-coded, Equiv-equiv_like-coe, FunLike, Lattice, OrderDual,
+    OrderDual-coded, OrderDual-distrib_lattice, OrderDual-has_le, OrderDual-lattice,
+    OrderIso-equiv_like, OrderIso-fun_like, OrderIso-fun_like-coe, OrderIso-order_iso_class,
+    PartialOrder, Preorder, RelIso-coded, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
+    SemilatticeSup, id, ◌ᵒᵈ, ◌∘◌, ◌≃o◌
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
-    Functor-coded, LargeCategory, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    types, 𝟭, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
-pub mod CompleteLattice where
-  pub from mathlib.Order.CompleteLattice.Defs.CompleteLattice use coded
-pub mod CompleteLatticeHom where
-  pub from mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom use ext, map-s_sup'
-  unfoldable pub from mathlib.Order.Hom.CompleteLattice.CompleteLatticeHom use
-      comp, dual, id, to_bounded_lattice_hom
-mod OrderDual where
-  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
-  pub from mathlib.Order.OrderDual.OrderDual use coded
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
+    ConcreteCategory-of_hom, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category-coe, types, 𝟙ˡ, 𝟭, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌,
+    ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
+pub mod DistribLattice where
+  pub from mathlib.Order.Defs.Lattice.DistribLattice use coded
+pub mod LatticeHom where
+  pub from mathlib.Order.Hom.Lattice.LatticeHom use coded, ext, fun_like
+  unfoldable pub from mathlib.Order.Category.Lat.LatticeHom use cast_to_lat_of
+  unfoldable pub from mathlib.Order.Hom.Lattice.LatticeHom use comp, dual, id
 
--- The category of complete lattices.
-pub record CompleteLat {ℓ} : Type (ℓ + 1) where
-  -- The underlying lattice.
+mod Root where
+  pub mod Iso where
+    pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
+
+-- The category of distributive lattices.
+pub record DistLat {ℓ} : Type (ℓ + 1) where
+  -- The underlying distributive lattice.
   pub carrier : U {ℓ}
-  pub str : CompleteLattice carrier.carrier
+  pub str : DistribLattice carrier.carrier
 
-pub mod CompleteLat where
-  instance pub coded {ℓ} : Coded (CompleteLat {ℓ})
-  coded = hlevel (codes, CompleteLattice.coded)
+pub mod DistLat where
+  instance pub coded {ℓ} : Coded (DistLat {ℓ})
+  coded = hlevel (codes, DistribLattice.coded)
 
-  abbrev pub of {ℓ} : (carrier : U {ℓ}) ⦃str : CompleteLattice carrier.carrier⦄ → CompleteLat {ℓ}
-  of carrier ⦃str⦄ = record { carrier = carrier; str = str }
+  abbrev pub mk {ℓ} : (carrier : U {ℓ}) ⦃str : DistribLattice carrier.carrier⦄ → DistLat {ℓ}
+  mk carrier ⦃str⦄ = record { carrier = carrier; str = str }
 
-pub from CompleteLat use coded as CompleteLat-coded
+pub from DistLat use coded as DistLat-coded
 
-unfoldable pub CompleteLat-carrier {ℓ} : (l : CompleteLat {ℓ}) → Type ℓ
-CompleteLat-carrier l = l.carrier.carrier
+unfoldable pub DistLat-carrier {ℓ} : (l : DistLat {ℓ}) → Type ℓ
+DistLat-carrier l = l.carrier.carrier
 
-pub mod CompleteLat where
-  instance unfoldable abbrev pub carrier-coded {ℓ} :
-      {l : CompleteLat {ℓ}} → Coded (CompleteLat-carrier l)
-  unfolding CompleteLat-carrier
+pub mod DistLat where
+  instance unfoldable abbrev pub carrier-coded {ℓ} : {l : DistLat {ℓ}} → Coded (DistLat-carrier l)
+  unfolding DistLat-carrier
   carrier-coded {l} = l.carrier.coded
 
-  instance abbrev pub carrier-type {ℓ} : CoeType (CompleteLat {ℓ})
-  carrier-type = record { sort = λ l. CompleteLat-carrier l }
+  instance abbrev pub carrier-type {ℓ} : CoeType (DistLat {ℓ})
+  carrier-type = record { sort = λ l. DistLat-carrier l }
 
-  unfoldable abbrev pub carrier-wrap {ℓ} : {l : CompleteLat {ℓ}} (x : l.carrier.carrier) → ↥₁ l
-  unfolding CompleteLat-carrier
+  unfoldable abbrev pub carrier-wrap {ℓ} : {l : DistLat {ℓ}} (x : l.carrier.carrier) → ↥₁ l
+  unfolding DistLat-carrier
   carrier-wrap x = x
 
-  instance abbrev pub carrier-wrap-cast {ℓ} : {l : CompleteLat {ℓ}} → Wrap (↥₁ l)
+  instance abbrev pub carrier-wrap-cast {ℓ} : {l : DistLat {ℓ}} → Wrap (↥₁ l)
   carrier-wrap-cast {l} = record { Inner = l.carrier.carrier; fn = carrier-wrap }
 
-unfoldable pub from CompleteLat use carrier-coded as CompleteLat-carrier-coded
-pub from CompleteLat use
-    carrier-type as CompleteLat-carrier-type, carrier-wrap-cast as CompleteLat-carrier-wrap-cast
-
-pub mod InfSet where
-  abbrev pub via_complete_lat_carrier {ℓ} :
-      {a : CompleteLat {ℓ}} (x : InfSet a.carrier.carrier) → InfSet (↥₁ a)
-  via_complete_lat_carrier x = record { s_inf = λ a. ⇑ (s_inf ⦃i = x⦄ (⇑ λ a''. ⇓ a (⇑ a''))) }
-
-pub mod SupSet where
-  abbrev pub via_carrier_complete_lattice {ℓ} :
-      {a : CompleteLat {ℓ}} (x : SupSet a.carrier.carrier) → SupSet (↥₁ a)
-  via_carrier_complete_lattice x = record { s_sup = λ a. ⇑ (s_sup ⦃i = x⦄ (⇑ λ a''. ⇓ a (⇑ a''))) }
-
-pub mod CompleteLat where
-  unfoldable abbrev pub carrier-unwrap {ℓ} : {l : CompleteLat {ℓ}} (x : ↥₁ l) → l.carrier.carrier
-  unfolding CompleteLat-carrier
+  unfoldable abbrev pub carrier-unwrap {ℓ} : {l : DistLat {ℓ}} (x : ↥₁ l) → l.carrier.carrier
+  unfolding DistLat-carrier
   carrier-unwrap x = x
 
-  instance abbrev pub carrier-unwrap-cast {ℓ} : {l : CompleteLat {ℓ}} → Unwrap (↥₁ l)
+  instance abbrev pub carrier-unwrap-cast {ℓ} : {l : DistLat {ℓ}} → Unwrap (↥₁ l)
   carrier-unwrap-cast {l} = record { Inner = l.carrier.carrier; fn = carrier-unwrap }
 
-pub from CompleteLat use carrier-unwrap-cast as CompleteLat-carrier-unwrap-cast
+unfoldable pub from DistLat use carrier-coded as DistLat-carrier-coded
+pub from DistLat use
+    carrier-type as DistLat-carrier-type, carrier-wrap-cast as DistLat-carrier-wrap-cast,
+    carrier-unwrap-cast as DistLat-carrier-unwrap-cast
 
 pub mod Le where
-  abbrev pub via_carrier_complete_lat {ℓ} :
-      {a : CompleteLat {ℓ}} (x : Le a.carrier.carrier) → Le (↥₁ a)
-  via_carrier_complete_lat x = record { le = λ a a''. x.le (⇓ a) (⇓ a'') }
+  abbrev pub via_carrier_dist_lat {ℓ} : {a : DistLat {ℓ}} (x : Le a.carrier.carrier) → Le (↥₁ a)
+  via_carrier_dist_lat x = record { le = λ a a''. x.le (⇓ a) (⇓ a'') }
 
 pub mod Lt where
-  abbrev pub via_carrier_complete_lat {ℓ} :
-      {a : CompleteLat {ℓ}} (x : Lt a.carrier.carrier) → Lt (↥₁ a)
-  via_carrier_complete_lat x = record { lt = λ a a''. x.lt (⇓ a) (⇓ a'') }
+  abbrev pub via_carrier_dist_lat {ℓ} : {a : DistLat {ℓ}} (x : Lt a.carrier.carrier) → Lt (↥₁ a)
+  via_carrier_dist_lat x = record { lt = λ a a''. x.lt (⇓ a) (⇓ a'') }
 
 pub mod Preorder where
-  abbrev pub via_carrier_po_two {ℓ} :
-      {a : CompleteLat {ℓ}} (x : Preorder a.carrier.carrier) → Preorder (↥₁ a)
-  via_carrier_po_two x = record {
-    to_le = Le.via_carrier_complete_lat x.to_le;
-    to_lt = Lt.via_carrier_complete_lat x.to_lt;
-    le_refl' = unfold CompleteLat-carrier in x.le_refl';
-    le_trans' = unfold CompleteLat-carrier in x.le_trans';
-    lt_iff_le_not_ge' = unfold CompleteLat-carrier in x.lt_iff_le_not_ge';
+  abbrev pub via_carrier_po_five {ℓ} :
+      {a : DistLat {ℓ}} (x : Preorder a.carrier.carrier) → Preorder (↥₁ a)
+  via_carrier_po_five x = record {
+    to_le = Le.via_carrier_dist_lat x.to_le;
+    to_lt = Lt.via_carrier_dist_lat x.to_lt;
+    le_refl' = unfold DistLat-carrier in x.le_refl';
+    le_trans' = unfold DistLat-carrier in x.le_trans';
+    lt_iff_le_not_ge' = unfold DistLat-carrier in x.lt_iff_le_not_ge';
   }
 
 pub mod PartialOrder where
-  abbrev pub via_carrier_complete_lat {ℓ} :
-      {a : CompleteLat {ℓ}} (x : PartialOrder a.carrier.carrier) → PartialOrder (↥₁ a)
-  via_carrier_complete_lat x = record {
-    to_preorder = Preorder.via_carrier_po_two x.to_preorder;
-    le_antisymm' = unfold CompleteLat-carrier in x.le_antisymm';
+  abbrev pub via_carrier_dist_lat {ℓ} :
+      {a : DistLat {ℓ}} (x : PartialOrder a.carrier.carrier) → PartialOrder (↥₁ a)
+  via_carrier_dist_lat x = record {
+    to_preorder = Preorder.via_carrier_po_five x.to_preorder;
+    le_antisymm' = unfold DistLat-carrier in x.le_antisymm';
   }
 
 pub mod SemilatticeSup where
-  abbrev pub via_carrier_lattice_second {ℓ} :
-      {a : CompleteLat {ℓ}} (x : SemilatticeSup a.carrier.carrier) → SemilatticeSup (↥₁ a)
-  via_carrier_lattice_second x = record {
-    to_partial_order = PartialOrder.via_carrier_complete_lat x.to_partial_order;
+  abbrev pub via_carrier_lattice_sixth {ℓ} :
+      {a : DistLat {ℓ}} (x : SemilatticeSup a.carrier.carrier) → SemilatticeSup (↥₁ a)
+  via_carrier_lattice_sixth x = record {
+    to_partial_order = PartialOrder.via_carrier_dist_lat x.to_partial_order;
     sup = λ a a''. ⇑ (x.sup (⇓ a) (⇓ a''));
-    le_sup_left' = unfold CompleteLat-carrier in x.le_sup_left';
-    le_sup_right' = unfold CompleteLat-carrier in x.le_sup_right';
-    sup_le' = unfold CompleteLat-carrier in x.sup_le';
+    le_sup_left' = unfold DistLat-carrier in x.le_sup_left';
+    le_sup_right' = unfold DistLat-carrier in x.le_sup_right';
+    sup_le' = unfold DistLat-carrier in x.sup_le';
   }
 
 pub mod Lattice where
-  abbrev pub via_carrier_order_bot {ℓ} :
-      {a : CompleteLat {ℓ}} (x : Lattice a.carrier.carrier) → Lattice (↥₁ a)
-  via_carrier_order_bot x = record {
-    to_semilattice_sup = SemilatticeSup.via_carrier_lattice_second x.to_semilattice_sup;
+  abbrev pub via_carrier_distrib {ℓ} :
+      {a : DistLat {ℓ}} (x : Lattice a.carrier.carrier) → Lattice (↥₁ a)
+  via_carrier_distrib x = record {
+    to_semilattice_sup = SemilatticeSup.via_carrier_lattice_sixth x.to_semilattice_sup;
     inf = λ a a''. ⇑ (x.inf (⇓ a) (⇓ a''));
-    inf_le_left' = unfold CompleteLat-carrier in x.inf_le_left';
-    inf_le_right' = unfold CompleteLat-carrier in x.inf_le_right';
-    le_inf' = unfold CompleteLat-carrier in x.le_inf';
+    inf_le_left' = unfold DistLat-carrier in x.inf_le_left';
+    inf_le_right' = unfold DistLat-carrier in x.inf_le_right';
+    le_inf' = unfold DistLat-carrier in x.le_inf';
   }
 
-pub mod Bot where
-  abbrev pub via_complete_lat_carrier {ℓ} :
-      {a : CompleteLat {ℓ}} (x : Bot a.carrier.carrier) → Bot (↥₁ a)
-  via_complete_lat_carrier x = record { bot = ⇑ (⊥ₒ ⦃botα = x⦄) }
-
-pub mod OrderBot where
-  abbrev pub via_complete_lat_carrier {ℓ} :
-      {a : CompleteLat {ℓ}} {la : CompleteLattice a.carrier.carrier}
-      (x : OrderBot a.carrier.carrier ⦃leα = la.to_le⦄)
-      → OrderBot (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot la.to_lattice).to_le⦄
-  via_complete_lat_carrier x = record {
-    to_bot = Bot.via_complete_lat_carrier x.to_bot;
-    bot_le' = unfold CompleteLat-carrier in x.bot_le';
+pub mod DistribLattice where
+  abbrev pub via_dist_lat_carrier {ℓ} :
+      {a : DistLat {ℓ}} (x : DistribLattice a.carrier.carrier) → DistribLattice (↥₁ a)
+  via_dist_lat_carrier x = record {
+    to_lattice = Lattice.via_carrier_distrib x.to_lattice;
+    le_sup_inf' = unfold DistLat-carrier in x.le_sup_inf';
   }
 
-pub mod Top where
-  abbrev pub via_carrier_order_top {ℓ} :
-      {a : CompleteLat {ℓ}} (x : Top a.carrier.carrier) → Top (↥₁ a)
-  via_carrier_order_top x = record { top = ⇑ (⊤ ⦃topα = x⦄) }
+instance abbrev pub DistLat-str {ℓ} : (l : DistLat {ℓ}) → DistribLattice (↥₁ l)
+DistLat-str l = DistribLattice.via_dist_lat_carrier l.str
 
-pub mod OrderTop where
-  abbrev pub via_complete_lat_carrier {ℓ} :
-      {a : CompleteLat {ℓ}} {la : CompleteLattice a.carrier.carrier}
-      (x : OrderTop a.carrier.carrier ⦃leα = la.to_le⦄)
-      → OrderTop (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot la.to_lattice).to_le⦄
-  via_complete_lat_carrier x = record {
-    to_top = Top.via_carrier_order_top x.to_top;
-    le_top' = unfold CompleteLat-carrier in x.le_top';
-  }
+pub mod DistLat where
+  -- Construct a bundled `DistLat` from the underlying type and class.
+  abbrev pub of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃lX : DistribLattice X⦄ → DistLat {ℓ}
+  of X ⦃lX⦄ = record { carrier = ⟨ X ⟩; str = lX }
 
-pub mod BoundedOrder where
-  abbrev pub via_complete_lat_carrier {ℓ} :
-      {a : CompleteLat {ℓ}} {la : CompleteLattice a.carrier.carrier}
-      (x : BoundedOrder a.carrier.carrier ⦃leα = la.to_le⦄)
-      → BoundedOrder (↥₁ a) ⦃leα = (Lattice.via_carrier_order_bot la.to_lattice).to_le⦄
-  via_complete_lat_carrier {la} x = record {
-    to_order_top = OrderTop.via_complete_lat_carrier {la = la} x.to_order_top;
-    to_order_bot = OrderBot.via_complete_lat_carrier {la = la} x.to_order_bot;
-  }
+  -- The type of morphisms in `DistLat`.
+  pub record Hom {ℓ} (X Y : DistLat {ℓ}) : Type ℓ where
+    -- The underlying `LatticeHom`.
+    pub hom' : LatticeHom (↥₁ X) (↥₁ Y)
 
-pub mod CompleteLattice where
-  abbrev pub via_carrier_str {ℓ} :
-      {a : CompleteLat {ℓ}} (x : CompleteLattice a.carrier.carrier) → CompleteLattice (↥₁ a)
-  via_carrier_str x = record {
-    to_lattice = Lattice.via_carrier_order_bot x.to_lattice;
-    to_sup_set = SupSet.via_carrier_complete_lattice x.to_sup_set;
-    is_lub_s_sup' = unfold CompleteLat-carrier Set in x.is_lub_s_sup';
-    to_inf_set = InfSet.via_complete_lat_carrier x.to_inf_set;
-    is_glb_s_inf' = unfold CompleteLat-carrier Set in x.is_glb_s_inf';
-    to_bounded_order = BoundedOrder.via_complete_lat_carrier {la = x} x.to_bounded_order;
-  }
+  pub mod Hom where
+    instance pub coded {ℓ} : {X Y : DistLat {ℓ}} → Coded (Hom X Y)
+    coded = hlevel (codes, carrier-coded, LatticeHom.coded)
 
-instance abbrev pub CompleteLat-str {ℓ} : (l : CompleteLat {ℓ}) → CompleteLattice (↥₁ l)
-CompleteLat-str l = CompleteLattice.via_carrier_str l.str
+    abbrev pub mk_internal {ℓ} : {X Y : DistLat {ℓ}} (hom' : LatticeHom (↥₁ X) (↥₁ Y)) → Hom X Y
+    mk_internal hom' = record { hom' = hom' }
 
-pub mod CompleteLat where
-  pub coe_of {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ → ⟨ ↥₁ (of ⟨ α ⟩) ⟩ ≡ ⟨ α ⟩
-  unfolding CompleteLat-carrier
-  coe_of α = refl
+    pub ext {ℓ} : {X Y : DistLat {ℓ}} {x y : Hom X Y} (hom' : x.hom' ≡ y.hom') → x ≡ y
+    ext hom' i = record { hom' = hom' i }
 
-  instance abbrev pub inhabited {ℓ} : Inhabited (CompleteLat {ℓ})
-  inhabited = record {
-    default = record {
-      carrier = ⟨ PUnit ⟩;
-      str = PUnit.complete_boolean_algebra.to_complete_lattice;
-    };
-  }
+    pub ext_iff {ℓ} : {X Y : DistLat {ℓ}} {x y : Hom X Y} → x ≡ y ↔ x.hom' ≡ y.hom'
+    ext_iff = (ap λ z. z.hom', ext)
 
-  instance abbrev pub large_category {ℓ} : LargeCategory (CompleteLat {ℓ})
-  large_category = record {
+  from Hom use coded as Hom-coded
+
+  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} DistLat
+  category = record {
     to_category_struct = record {
-      to_quiver = record { Hom = λ X Y. ⟨ CompleteLatticeHom (↥₁ X) (↥₁ Y) ⟩ };
-      id = λ X. ⇑ (CompleteLatticeHom.id (↥₁ X));
-      comp = λ _ _ _ f g. ⇑ (CompleteLatticeHom.comp (⇓ g) (⇓ f));
+      to_quiver = record { Hom = λ X Y. ⟨ Hom X Y ⟩ };
+      id = λ X. ⇑ (Hom.mk_internal (LatticeHom.id (↥₁ X)));
+      comp = λ _ _ _ f g. ⇑ (Hom.mk_internal (LatticeHom.comp (⇓ g).hom' (⇓ f).hom'));
     };
     id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id CompleteLatticeHom.comp CompleteLatticeHom.id
-          DFunLike.coe SInfHom.comp in
-        λ _ _ _. in_refl;
+        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe LatticeHom.comp LatticeHom.id
+          SupHom.comp in
+        λ _ _ f. in_refl;
     comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id CompleteLatticeHom.comp CompleteLatticeHom.id
-          DFunLike.coe SInfHom.comp in
-        λ _ _ _. in_refl;
+        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe LatticeHom.comp LatticeHom.id
+          SupHom.comp in
+        λ _ _ f. in_refl;
     assoc' =
-        unfold CategoryStruct-comp CompleteLatticeHom.comp DFunLike.coe SInfHom.comp in
-        λ _ _ _ _ _ _ _. in_refl;
+        unfold CategoryStruct-comp DFunLike.coe LatticeHom.comp SupHom.comp in
+        λ _ _ _ _ f g h. in_refl;
   }
 
-  pub concrete_category-comp_apply {ℓ} :
-      (X Y Z : CompleteLat {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X)
-      → ⟦ ⇓ (f ≫⟨ ⌜ CompleteLat {ℓ} ⌝ ⟩ g) ⟧ x ≐ ⟦ ⇓ g ⟧ (⟦ ⇓ f ⟧ x)
-  unfolding CategoryStruct-comp CompleteLatticeHom.comp DFunLike.coe SInfHom.comp
+  pub concrete_category-comp_apply {ℓ} : (X Y Z : DistLat {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X)
+      → ⟦ (⇓ (f ≫ g)).hom' ⟧ x ≐ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ f).hom' ⟧ x)
+  unfolding CategoryStruct-comp DFunLike.coe LatticeHom.comp SupHom.comp
   concrete_category-comp_apply _ _ _ _ _ _ = in_refl
 
   instance abbrev pub concrete_category {ℓ} :
-      ConcreteCategory ⌜ CompleteLat {ℓ} ⌝ (λ x₁ x₂. CompleteLatticeHom (↥₁ x₁) (↥₁ x₂)) ↥₁◌
+      ConcreteCategory ⌜ DistLat {ℓ} ⌝ (λ x₁ x₂. LatticeHom (↥₁ x₁) (↥₁ x₂)) ↥₁◌
   concrete_category = record {
-    hom = λ _ _ f. ⇓ f;
-    of_hom = λ _ _ f. ⇑ f;
+    hom = λ _ _ a. (⇓ a).hom';
+    of_hom = λ _ _ a. ⇑ (Hom.mk_internal a);
     hom_of_hom' = unfold law in λ _ _ _. in_refl;
     of_hom_hom' = unfold law in λ _ _ _. in_refl;
     id_apply' =
-        unfold CategoryStruct-id CompleteLatticeHom.id DFunLike.coe in
-        in_all λ _. in_all λ _. in_refl;
+        unfold CategoryStruct-id DFunLike.coe LatticeHom.id in in_all λ _. in_all λ _. in_refl;
     comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
   }
 
-  instance abbrev pub has_forget_to_bdd_lat {ℓ} :
+  pub mod Hom where
+    -- Turn a morphism in `DistLat` back into a `LatticeHom`.
+    abbrev pub hom {ℓ} : {X Y : DistLat {ℓ}} (f : Hom X Y) → LatticeHom (↥₁ X) (↥₁ Y)
+    hom {X} {Y} f = hom⟨ concrete_category ⟩ (⇑ {F = X ⟶ Y} f)
+
+pub from DistLat.Hom use coded as DistLat-Hom-coded
+pub from DistLat use category as DistLat-category, concrete_category as DistLat-concrete_category
+
+pub mod LatticeHom where
+  unfoldable abbrev pub cast_of {ℓ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃lα₁ : DistribLattice α₁⦄
+      ⦃lα₂ : DistribLattice α₂⦄ (x : LatticeHom α₁ α₂)
+      → LatticeHom (↥₁ (DistLat.of α₁)) (↥₁ (DistLat.of α₂))
+  unfolding DistLat-carrier
+  cast_of x = x
+
+pub mod DistLat where
+  -- View a `LatticeHom` as a morphism in `DistLat`.
+  abbrev pub of_hom {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃lX : DistribLattice X⦄
+      ⦃lY : DistribLattice Y⦄ (f : LatticeHom X Y)
+      → of X ⟶ of Y
+  of_hom f = ConcreteCategory-of_hom ⌜ DistLat ⌝ ↥₁◌ ⦃i = concrete_category⦄ (LatticeHom.cast_of f)
+
+  instance abbrev pub concrete_category-coe {ℓ} : {X Y : DistLat {ℓ}} → CoeFun (X ⟶ Y)
+  concrete_category-coe {X} {Y} = record {
+    Arrow = ↥₁ X → ↥₁ Y;
+    fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
+  }
+
+  pub coe-id {ℓ} : {X : DistLat {ℓ}} → ⟦ 𝟙ˡ X ⟧ ≡ id
+  unfolding CategoryStruct-id DFunLike.coe LatticeHom.id
+  coe-id = refl
+
+  pub coe-comp {ℓ} : {X Y Z : DistLat {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
+  unfolding CategoryStruct-comp DFunLike.coe LatticeHom.comp SupHom.comp
+  coe-comp = refl
+
+  abbrev pub forget {ℓ} : ⌜ DistLat {ℓ} ⌝ ⥤ ⌜ U {ℓ} ⌝
+  forget = forget⟨ concrete_category ⟩
+
+  pub forget-map {ℓ} : {X Y : DistLat {ℓ}} (f : X ⟶ Y) → ⟦ forget $₁ f ⟧ ≡ ⟦ f ⟧
+  unfolding DFunLike.coe
+  forget-map f = refl
+
+  abbrev pub hom_coded {ℓ} : (x x' : DistLat {ℓ}) → Coded (LatticeHom (↥₁ x) (↥₁ x'))
+  hom_coded _ _ = LatticeHom.coded
+
+  pub ext {ℓ} : {X Y : DistLat {ℓ}} {f g : X ⟶ Y} (w : (x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
+  ext {f} {g} w = ConcreteCategory.hom_ext ⦃conCFC = concrete_category⦄ f g w
+
+  pub ext_iff {ℓ} : {X Y : DistLat {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ ((x : ↥₁ X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
+  ext_iff = grind ext
+
+  pub coe_of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃lX : DistribLattice X⦄ → ⟨ ↥₁ (of X) ⟩ ≡ ⟨ X ⟩
+  unfolding DistLat-carrier
+  coe_of X = refl
+
+  pub hom-id {ℓ} : {X : DistLat {ℓ}} → Hom.hom (⇓ (𝟙ˡ X)) ≡ LatticeHom.id (↥₁ X)
+  unfolding CategoryStruct-id LatticeHom.id
+  hom-id = refl
+
+  pub id_apply {ℓ} : (X : DistLat {ℓ}) (x : ↥₁ X) → ⟦ 𝟙ˡ X ⟧ x ≡ x
+  unfolding CategoryStruct-id DFunLike.coe LatticeHom.id
+  id_apply X x = refl
+
+  pub hom-comp {ℓ} : {X Y Z : DistLat {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
+      → Hom.hom (⇓ (f ≫ g)) ≡ LatticeHom.comp (Hom.hom (⇓ g)) (Hom.hom (⇓ f))
+  unfolding CategoryStruct-comp LatticeHom.comp
+  hom-comp f g = refl
+
+  pub comp_apply {ℓ} :
+      {X Y Z : DistLat {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X) → ⟦ f ≫ g ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
+  comp_apply f g x = fun_ext⁻ coe-comp x
+
+  pub hom_ext {ℓ} : {X Y : DistLat {ℓ}} {f g : X ⟶ Y} (hf : Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)) → f ≡ g
+  hom_ext hf i = ⇑ (Hom.ext hf i)
+
+  pub hom_ext_iff {ℓ} : {X Y : DistLat {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ Hom.hom (⇓ f) ≡ Hom.hom (⇓ g)
+  hom_ext_iff = grind hom_ext
+
+  pub hom-of_hom {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃lX : DistribLattice X⦄
+      ⦃lY : DistribLattice Y⦄ (f : LatticeHom X Y)
+      → Hom.hom (⇓ (of_hom f)) ≡ LatticeHom.cast_of f
+  hom-of_hom f = refl
+
+pub from DistLat use concrete_category-coe as DistLat-concrete_category-coe
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_dist_lat {ℓ} :
+      {a b : DistLat {ℓ}} (x : a ⟶ b) → DistLat.of (↥₁ a) ⟶ DistLat.of (↥₁ b)
+  unfolding DistLat-carrier
+  Hom-cast_dist_lat x = x
+
+pub mod DistLat where
+  pub of_hom-hom {ℓ} :
+      {X Y : DistLat {ℓ}} (f : X ⟶ Y) → of_hom (Hom.hom (⇓ f)) ≡ Quiver.Hom-cast_dist_lat f
+  unfolding Quiver.Hom-cast_dist_lat
+  of_hom-hom f = refl
+
+  pub of_hom-id {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃lX : DistribLattice X⦄ → of_hom (LatticeHom.id X) ≡ 𝟙ˡ (of X)
+  unfolding CategoryStruct-id LatticeHom.cast_of
+  of_hom-id = refl
+
+  pub of_hom-comp {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄
+      ⦃lX : DistribLattice X⦄ ⦃lY : DistribLattice Y⦄ ⦃lZ : DistribLattice Z⦄ (f : LatticeHom X Y)
+      (g : LatticeHom Y Z)
+      → of_hom (LatticeHom.comp g f) ≡ of_hom f ≫ of_hom g
+  unfolding CategoryStruct-comp LatticeHom.cast_of
+  of_hom-comp f g = refl
+
+  pub of_hom_apply {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃lX : DistribLattice X⦄
+      ⦃lY : DistribLattice Y⦄ (f : LatticeHom X Y) (x : X)
+      → ⟦ of_hom f ⟧ (carrier-wrap x) ≡ carrier-wrap (⟦ f ⟧ x)
+  unfolding DistLat-carrier LatticeHom.cast_of
+  of_hom_apply f x = refl
+
+  pub inv-hom_apply {ℓ} : {X Y : DistLat {ℓ}} (e : X ≅ Y) (x : ↥₁ X) → ⟦ e.inv ⟧ (⟦ e.hom ⟧ x) ≡ x
+  inv-hom_apply e x = Root.Iso.hom-inv-id_apply e ⦃conCF = concrete_category⦄ x
+
+  pub hom-inv_apply {ℓ} : {X Y : DistLat {ℓ}} (e : X ≅ Y) (s : ↥₁ Y) → ⟦ e.hom ⟧ (⟦ e.inv ⟧ s) ≡ s
+  hom-inv_apply e s = Root.Iso.inv-hom-id_apply e ⦃conCF = concrete_category⦄ s
+
+  abbrev pub hom_fun_like {ℓ} :
+      (x x' : DistLat {ℓ}) → FunLike (LatticeHom (↥₁ x) (↥₁ x')) (↥₁ x) (↥₁ x')
+  hom_fun_like _ _ = LatticeHom.fun_like
+
+  instance abbrev pub has_forget_to_lat {ℓ} :
       HasForget₂
-        ⌜ CompleteLat {ℓ} ⌝
-        (λ x₁ x₂. CompleteLatticeHom (↥₁ x₁) (↥₁ x₂))
+        ⌜ DistLat {ℓ} ⌝
+        (λ x₁ x₂. LatticeHom (↥₁ x₁) (↥₁ x₂))
         ↥₁◌
-        ⌜ BddLat ⌝
-        (λ x₁ x₂. BoundedLatticeHom (↥₁ x₁.to_lat) (↥₁ x₂.to_lat) ⦃oα = _⦄ ⦃oβ = _⦄)
-        ⦃cFD = BddLat.hom_coded⦄
-        (λ X. ↥₁ X.to_lat)
-        ⦃cCD = BddLat.carrier_coded⦄
-        ⦃flFD = BddLat.hom_fun_like⦄
-  has_forget_to_bdd_lat = record {
+        ⌜ Lat ⌝
+        (λ x₁ x₂. LatticeHom (↥₁ x₁) (↥₁ x₂))
+        ⦃cFD = Lat.hom_coded⦄
+        ↥₁◌
+        ⦃cCD = Lat.carrier_coded⦄
+        ⦃flFD = Lat.hom_fun_like⦄
+  has_forget_to_lat = record {
     forget₂ = record {
-      obj = λ X. BddLat.of (↥₁ X);
-      map = λ _ _ f. BddLat.of_hom (CompleteLatticeHom.to_bounded_lattice_hom (⇓ f));
-      map_id' =
-          unfold BoundedLatticeHom.id CategoryStruct-id CompleteLatticeHom.id
-            CompleteLatticeHom.to_bounded_lattice_hom DFunLike.coe Lat-carrier LatticeHom.id in
-          λ _. in_refl;
-      map_comp' =
-          unfold BoundedLatticeHom.comp CategoryStruct-comp CompleteLatticeHom.comp
-            CompleteLatticeHom.to_bounded_lattice_hom DFunLike.coe Lat-carrier LatticeHom.comp
-            SInfHom.comp SupHom.comp in
-          λ _ _ _ _ _. in_refl;
+      obj = λ X. Lat.of (↥₁ X);
+      map = λ _ _ f. Lat.of_hom (Hom.hom (⇓ f));
+      map_id' = unfold CategoryStruct-id Lat-carrier in λ _. in_refl;
+      map_comp' = unfold CategoryStruct-comp Lat-carrier in λ _ _ _ _ _. in_refl;
     };
-    forget_comp' =
-        unfold BoundedLatticeHom.id CategoryStruct-id CompleteLatticeHom.id
-          CompleteLatticeHom.to_bounded_lattice_hom DFunLike.coe Lat-carrier LatticeHom.id in
-        in_refl;
+    forget_comp' = unfold CategoryStruct-id Lat-carrier in in_refl;
   }
 
   pub mod Iso where
-    -- Constructs an isomorphism of complete lattices from an order isomorphism between them.
-    unfoldable pub mk {ℓ} : {α β : CompleteLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β) → α ≅ β
-    mk {α} {β} e = record {
-      hom = ConcreteCategory-of_hom ⌜ CompleteLat ⌝ ↥₁◌ ⦃i = concrete_category⦄ (record {
-        tos_inf_hom = record {
+    pub mk-symm-map-sup {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β) (a b : ↥₁ β)
+        → ⟦ OrderIso.symm e ⟧ (a ⊔ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊔ ⟦ OrderIso.symm e ⟧ b
+    mk-symm-map-sup {α} {β} e = recode (map-sup {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))
+
+    pub mk-symm-map-inf {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β) (a b : ↥₁ β)
+        → ⟦ OrderIso.symm e ⟧ (a ⊓ b) ≐ ⟦ OrderIso.symm e ⟧ a ⊓ ⟦ OrderIso.symm e ⟧ b
+    mk-symm-map-inf {α} {β} e = recode (map-inf {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))
+
+    unfoldable abbrev pub mk-cast {ℓ} : {a b : DistLat {ℓ}} (x : of (↥₁ a) ⟶ of (↥₁ b)) → a ⟶ b
+    unfolding DistLat-carrier
+    mk-cast x = x
+
+    unfoldable abbrev pub mk-cast_inv {ℓ} : {a b : DistLat {ℓ}} (x : of (↥₁ b) ⟶ of (↥₁ a)) → b ⟶ a
+    unfolding DistLat-carrier
+    mk-cast_inv x = x
+
+    pub mk-hom-inv-id {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+        → mk-cast (of_hom (record {
+          to_sup_hom = record {
+            to_fun = ⟦ e ⟧;
+            map_sup'' = coe_tc_lattice_hom_of_lattice_hom_class-map-sup' e;
+          };
+          map_inf'' = coe_tc_lattice_hom_of_lattice_hom_class-map-inf' e;
+        }))
+            ≫ mk-cast_inv (of_hom (
+                LatticeHom-mk
+                  (record {
+                    to_fun = ⟦ OrderIso.symm e ⟧;
+                    map_sup'' = coe_tc_lattice_hom_of_lattice_hom_class-map-sup' (OrderIso.symm e);
+                  })
+                  (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' (OrderIso.symm e))))
+          ≐ 𝟙ˡ α
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe LatticeHom.comp LatticeHom.id
+        SupHom.comp
+    mk-hom-inv-id e = in_eq (hom_ext (
+          LatticeHom.ext
+            λ a. let h = OrderIso.symm_apply_apply e a in unfold LatticeHom.cast_of in h))
+
+    pub mk-inv-hom-id {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+        → mk-cast_inv (of_hom (
+            LatticeHom-mk
+              (record {
+                to_fun = ⟦ OrderIso.symm e ⟧;
+                map_sup'' = coe_tc_lattice_hom_of_lattice_hom_class-map-sup' (OrderIso.symm e);
+              })
+              (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' (OrderIso.symm e))))
+            ≫ mk-cast (of_hom (record {
+              to_sup_hom = record {
+                to_fun = ⟦ e ⟧;
+                map_sup'' = coe_tc_lattice_hom_of_lattice_hom_class-map-sup' e;
+              };
+              map_inf'' = coe_tc_lattice_hom_of_lattice_hom_class-map-inf' e;
+            }))
+          ≐ 𝟙ˡ β
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe LatticeHom.comp LatticeHom.id
+        SupHom.comp
+    mk-inv-hom-id e = in_eq (hom_ext (
+          LatticeHom.ext
+            λ a. let h = OrderIso.apply_symm_apply e a in unfold LatticeHom.cast_of in h))
+
+    -- Constructs an equivalence between distributive lattices from an order isomorphism between
+    -- them.
+    unfoldable pub mk {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β) → α ≅ β
+    mk e = record {
+      hom = mk-cast (of_hom (record {
+        to_sup_hom = record {
           to_fun = ⟦ e ⟧;
-          map_s_inf'' =
-              recode {P = (s : Set (↥₁ α)) → ⟦ e ⟧ (s_inf s) ≡ s_inf (⟦ e ⟧ '' s)} (map-s_inf e);
+          map_sup'' = coe_tc_lattice_hom_of_lattice_hom_class-map-sup' e;
         };
-        map_s_sup'' =
-            recode {P = (s : Set (↥₁ α)) → ⟦ e ⟧ (s_sup s) ≡ s_sup (⟦ e ⟧ '' s)} (map-s_sup e);
-      });
-      inv = ConcreteCategory-of_hom ⌜ CompleteLat ⌝ ↥₁◌ ⦃i = concrete_category⦄ (record {
-        tos_inf_hom = record {
+        map_inf'' = coe_tc_lattice_hom_of_lattice_hom_class-map-inf' e;
+      }));
+      inv = mk-cast_inv (of_hom (record {
+        to_sup_hom = record {
           to_fun = ⟦ OrderIso.symm e ⟧;
-          map_s_inf'' =
-              recode
-                {P = (s : Set (↥₁ β))
-                  → ⟦ OrderIso.symm e ⟧ (s_inf s) ≡ s_inf (⟦ OrderIso.symm e ⟧ '' s)}
-                (map-s_inf (OrderIso.symm e));
+          map_sup'' = coe_tc_lattice_hom_of_lattice_hom_class-map-sup' (OrderIso.symm e);
         };
-        map_s_sup'' =
-            recode
-              {P = (s : Set (↥₁ β))
-                → ⟦ OrderIso.symm e ⟧ (s_sup s) ≡ s_sup (⟦ OrderIso.symm e ⟧ '' s)}
-              (map-s_sup (OrderIso.symm e));
-      });
-      hom_inv_id' =
-          unfold CategoryStruct-comp CategoryStruct-id CompleteLatticeHom.comp CompleteLatticeHom.id
-            DFunLike.coe SInfHom.comp in
-          in_eq (
-            ConcreteCategory.ext ⦃conCFC = concrete_category⦄
-              (CompleteLatticeHom.ext (OrderIso.symm_apply_apply e)));
-      inv_hom_id' =
-          unfold CategoryStruct-comp CategoryStruct-id CompleteLatticeHom.comp CompleteLatticeHom.id
-            DFunLike.coe SInfHom.comp in
-          in_eq (
-            ConcreteCategory.ext ⦃conCFC = concrete_category⦄
-              (CompleteLatticeHom.ext (OrderIso.apply_symm_apply e)));
+        map_inf'' = coe_tc_lattice_hom_of_lattice_hom_class-map-inf' (OrderIso.symm e);
+      }));
+      hom_inv_id' = mk-hom-inv-id e;
+      inv_hom_id' = mk-inv-hom-id e;
     }
 
-    pub mk-inv {ℓ} : {α β : CompleteLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
-        → (mk e).inv
-          ≡ ConcreteCategory-of_hom ⌜ CompleteLat ⌝ CompleteLat-carrier ⦃i = concrete_category⦄ (
-              CompleteLatticeHom-mk
-                (SInfHom.mk
-                  ⟦ OrderIso.symm e ⟧
-                  (recode (map-s_inf {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))))
-                (recode (map-s_sup {α = ↥₁ β} {β = ↥₁ α} (OrderIso.symm e))))
-    unfolding mk
+    unfoldable abbrev pub mk-inv-cast {ℓ} : {a b : DistLat {ℓ}} (x : b ⟶ a) → of (↥₁ b) ⟶ of (↥₁ a)
+    unfolding DistLat-carrier
+    mk-inv-cast x = x
+
+    pub mk-inv {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+        → mk-inv-cast (mk e).inv
+          ≡ of_hom (
+              LatticeHom-mk (SupHom.mk ⟦ OrderIso.symm e ⟧ (mk-symm-map-sup e)) (mk-symm-map-inf e))
+    unfolding mk mk-inv-cast
     mk-inv e = refl
 
-    pub mk-hom {ℓ} : {α β : CompleteLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
-        → (mk e).hom
-          ≡ ConcreteCategory-of_hom ⌜ CompleteLat ⌝ CompleteLat-carrier ⦃i = concrete_category⦄ (
-              CompleteLatticeHom-mk
-                (SInfHom.mk ⟦ e ⟧ (recode (map-s_inf {α = ↥₁ α} {β = ↥₁ β} e)))
-                (recode (map-s_sup {α = ↥₁ α} {β = ↥₁ β} e)))
-    unfolding mk
+    pub mk-hom {ℓ} : {α β : DistLat {ℓ}} (e : ↥₁ α ≃o ↥₁ β)
+        → Quiver.Hom-cast_dist_lat (mk e).hom
+          ≡ of_hom (
+              LatticeHom-mk
+                (SupHom.mk ⟦ e ⟧ (recode (map-sup {α = ↥₁ α} {β = ↥₁ β} e)))
+                (recode (map-inf {α = ↥₁ α} {β = ↥₁ β} e)))
+    unfolding mk Quiver.Hom-cast_dist_lat
     mk-hom e = refl
 
-pub from CompleteLat use
-    inhabited as CompleteLat-inhabited, large_category as CompleteLat-large_category,
-    concrete_category as CompleteLat-concrete_category,
-    has_forget_to_bdd_lat as CompleteLat-has_forget_to_bdd_lat
-
-pub mod CompleteLatticeHom where
-  unfoldable abbrev pub cast_s_inf_hom_of {ℓ} :
-      {a b : CompleteLat {ℓ}} (x : SInfHom ((↥₁ a) ᵒᵈ) ((↥₁ b) ᵒᵈ))
-      → SInfHom (↥₁ (CompleteLat.of ⟨ (↥₁ a) ᵒᵈ ⟩)) (↥₁ (CompleteLat.of ⟨ (↥₁ b) ᵒᵈ ⟩))
-  unfolding CompleteLat-carrier Set
-  cast_s_inf_hom_of x = x
-
-  abbrev pub via_complete_lat_dual {ℓ} :
-      {a b : CompleteLat {ℓ}} (x : CompleteLatticeHom ((↥₁ a) ᵒᵈ) ((↥₁ b) ᵒᵈ))
-      → (CompleteLat.large_category.Hom
-          (record { carrier = ⟨ (↥₁ a) ᵒᵈ ⟩; str = OrderDual.complete_lattice })
-          (record { carrier = ⟨ (↥₁ b) ᵒᵈ ⟩; str = OrderDual.complete_lattice })).carrier
-  via_complete_lat_dual x = record {
-    tos_inf_hom = cast_s_inf_hom_of x.tos_inf_hom;
-    map_s_sup'' = unfold CompleteLat-carrier Set in x.map_s_sup'';
-  }
-
-pub mod CompleteLat where
   -- `OrderDual` as a functor.
-  abbrev pub dual {ℓ} : ⌜ CompleteLat {ℓ} ⌝ ⥤ ⌜ CompleteLat {ℓ} ⌝
+  abbrev pub dual {ℓ} : ⌜ DistLat {ℓ} ⌝ ⥤ ⌜ DistLat {ℓ} ⌝
   dual = record {
-    obj = λ X. record { carrier = ⟨ (↥₁ X) ᵒᵈ ⟩; str = OrderDual.complete_lattice };
-    map = λ x x' a. ⇑ (CompleteLatticeHom.via_complete_lat_dual
-          (⟦ CompleteLatticeHom.dual {α = ↥₁ x} {β = ↥₁ x'} ⟧ (⇓ a)));
+    obj = λ X. of ((↥₁ X) ᵒᵈ);
+    map = λ X Y f. of_hom (⟦ LatticeHom.dual {α = ↥₁ X} {β = ↥₁ Y} ⟧ (Hom.hom (⇓ f)));
     map_id' =
-        unfold CategoryStruct-id CompleteLat-carrier CompleteLatticeHom.dual
-          CompleteLatticeHom.id in
+        unfold CategoryStruct-id DistLat-carrier InfHom.dual LatticeHom.dual LatticeHom.id in
         λ _. in_refl;
     map_comp' =
-        unfold CategoryStruct-comp CompleteLat-carrier CompleteLatticeHom.comp
-          CompleteLatticeHom.dual SInfHom.comp in
+        unfold CategoryStruct-comp DistLat-carrier InfHom.dual LatticeHom.comp LatticeHom.dual
+          SupHom.comp in
         λ _ _ _ _ _. in_refl;
   }
 
-pub mod CompleteLatticeHom where
-  unfoldable abbrev pub cast_s_inf_hom_dual {ℓ} :
-      {a b : CompleteLat {ℓ}}
-      (x : SInfHom (↥₁ ((CompleteLat.dual).obj a)) (↥₁ ((CompleteLat.dual).obj b)))
-      → SInfHom ((↥₁ a) ᵒᵈ) ((↥₁ b) ᵒᵈ)
-  unfolding CompleteLat-carrier Set
-  cast_s_inf_hom_dual x = x
+  pub dual-map {ℓ} : {X Y : DistLat {ℓ}} (f : X ⟶ Y)
+      → dual $₁ f ≡ of_hom (⟦ LatticeHom.dual {α = ↥₁ X} {β = ↥₁ Y} ⟧ (Hom.hom (⇓ f)))
+  dual-map f = refl
 
-  abbrev pub via_order_dual {ℓ} :
-      {a b : CompleteLat {ℓ}}
-      (x : ((CompleteLat.large_category {ℓ}).Hom
-        ((CompleteLat.dual).obj a)
-        ((CompleteLat.dual).obj b)).carrier)
-      → CompleteLatticeHom ((↥₁ a) ᵒᵈ) ((↥₁ b) ᵒᵈ)
-  via_order_dual {a} {b} x = record {
-    tos_inf_hom = cast_s_inf_hom_dual x.tos_inf_hom;
-    map_s_sup'' =
-        unfold CompleteLat-carrier Set in
-        recode
-          ⦃a = Π_encodes
-            ⦃c = Set.coded ⦃cα = CompleteLat.carrier-coded {l = CompleteLat.dual.obj a}⦄⦄
-            ⦃a = λ _. ≡_encodes ⦃c = CompleteLat.carrier-coded {l = CompleteLat.dual.obj b}⦄⦄⦄
-          ⦃b = Π_encodes
-            ⦃c = Set.coded ⦃cα = OrderDual.coded ⦃cα = CompleteLat.carrier-coded {l = a}⦄⦄⦄⦄
-          (map-s_sup' ⦃cα = CompleteLat.carrier-coded {l = CompleteLat.dual.obj a}⦄
-            ⦃cβ = CompleteLat.carrier-coded {l = CompleteLat.dual.obj b}⦄ ⦃lα = _⦄ ⦃lβ = _⦄ x);
-  }
-
-pub mod CompleteLat where
-  pub dual-map {ℓ} : {x y : CompleteLat {ℓ}} (a : CompleteLatticeHom (↥₁ x) (↥₁ y))
-      → CompleteLatticeHom.via_order_dual (⇓ (dual $₁ ⇑ {F = x ⟶ y} a))
-        ≡ ⟦ CompleteLatticeHom.dual {α = ↥₁ x} {β = ↥₁ y} ⟧ a
-  unfolding CompleteLat-carrier Set
-  dual-map a = refl
-
-  unfoldable abbrev pub dual_equiv-cast {ℓ} : {a : CompleteLat {ℓ}} (x : ↥₁ a ≃o (↥₁ a) ᵒᵈ ᵒᵈ)
-      → ↥₁ ((𝟭 ⌜ CompleteLat {ℓ} ⌝).obj a) ≃o ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a)
-  unfolding CompleteLat-carrier
+  unfoldable abbrev pub dual_equiv-cast {ℓ} : {a : DistLat {ℓ}} (x : ↥₁ a ≃o (↥₁ a) ᵒᵈ ᵒᵈ)
+      → ↥₁ ((𝟭 ⌜ DistLat {ℓ} ⌝).obj a) ≃o ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a)
+  unfolding DistLat-carrier
   dual_equiv-cast x = x
 
-  pub dual_equiv-naturality {ℓ} :
-      let instance i = (large_category {ℓ}).to_category_struct in
-      (X Y : CompleteLat {ℓ}) (f : X ⟶ Y)
-      → 𝟭 ⌜ CompleteLat {ℓ} ⌝ $₁ f ≫ (Iso.mk (dual_equiv-cast (OrderIso.dual_dual (↥₁ Y)))).hom
-        ≐ (Iso.mk (dual_equiv-cast (OrderIso.dual_dual (↥₁ X)))).hom ≫ (dual {ℓ} ⋙ dual {ℓ}) $₁ f
-  unfolding CategoryStruct-comp Iso.mk CompleteLat-carrier CompleteLatticeHom.comp
-      CompleteLatticeHom.dual OrderIso.dual_dual OrderIso.refl RelIso.refl SInfHom.comp
-  dual_equiv-naturality _ _ _ = in_refl
+  unfoldable abbrev pub dual_equiv-cast_order_iso {ℓ} : {a : DistLat {ℓ}} (x : ↥₁ a ≃o (↥₁ a) ᵒᵈ ᵒᵈ)
+      → ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a) ≃o ↥₁ ((𝟭 ⌜ DistLat {ℓ} ⌝).obj a)
+  unfolding DistLat-carrier OrderDual ◌≤ᵖ◌
+  dual_equiv-cast_order_iso x = x
 
-  unfoldable abbrev pub dual_equiv-cast_dual_dual {ℓ} :
-      {a : CompleteLat {ℓ}} (x : ↥₁ a ≃o (↥₁ a) ᵒᵈ ᵒᵈ)
-      → ↥₁ ((dual {ℓ} ⋙ dual {ℓ}).obj a) ≃o ↥₁ ((𝟭 ⌜ CompleteLat {ℓ} ⌝).obj a)
-  unfolding CompleteLat-carrier OrderDual ◌≤ᵖ◌
-  dual_equiv-cast_dual_dual x = x
-
-  pub dual_equiv-counit_naturality {ℓ} :
-      let instance i = (large_category {ℓ}).to_category_struct in
-      (X Y : CompleteLat {ℓ}) (f : X ⟶ Y)
-      → (dual {ℓ} ⋙ dual {ℓ}) $₁ f
-          ≫ (Iso.mk (dual_equiv-cast_dual_dual (OrderIso.dual_dual (↥₁ Y)))).hom
-        ≐ (Iso.mk (dual_equiv-cast_dual_dual (OrderIso.dual_dual (↥₁ X)))).hom
-          ≫ 𝟭 ⌜ CompleteLat {ℓ} ⌝ $₁ f
-  unfolding CategoryStruct-comp Iso.mk CompleteLat-carrier CompleteLatticeHom.comp
-      CompleteLatticeHom.dual OrderIso.dual_dual OrderIso.refl RelIso.refl SInfHom.comp
-  dual_equiv-counit_naturality _ _ _ = in_refl
-
-  -- The equivalence between `CompleteLat` and itself induced by `OrderDual` both ways.
-  unfoldable pub dual_equiv {ℓ} : ⌜ CompleteLat {ℓ} ⌝ ≌ ⌜ CompleteLat {ℓ} ⌝
+  -- The equivalence between `DistLat` and itself induced by `OrderDual` both ways.
+  unfoldable pub dual_equiv {ℓ} : ⌜ DistLat {ℓ} ⌝ ≌ ⌜ DistLat {ℓ} ⌝
+  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Iso.mk DistLat-carrier Equiv.refl
+      InfHom.dual LatticeHom.comp LatticeHom.dual LatticeHom.id OrderIso.dual_dual OrderIso.refl
+      RelIso.refl SupHom.comp
   dual_equiv = record {
     functor = dual;
     inverse = dual;
     unit_iso =
-        NatIso.of_components (λ X. Iso.mk (dual_equiv-cast (OrderIso.dual_dual (↥₁ X))))
-          (dual_equiv-naturality {ℓ});
+        NatIso.of_components ⦃cC = coded⦄ ⦃cD = coded⦄
+          (λ X. Iso.mk (dual_equiv-cast {a = X} (OrderIso.dual_dual (↥₁ X) ⦃cα = _⦄ ⦃leα = _⦄)))
+          λ _ _ _. in_refl;
     counit_iso =
-        NatIso.of_components (λ X. Iso.mk (dual_equiv-cast_dual_dual (OrderIso.dual_dual (↥₁ X))))
-          (dual_equiv-counit_naturality {ℓ});
-    functor_unit_iso_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id Iso.mk CompleteLat-carrier
-          CompleteLatticeHom.comp CompleteLatticeHom.dual CompleteLatticeHom.id OrderIso.dual_dual
-          OrderIso.refl RelIso.refl SInfHom.comp in
-        λ _. in_refl;
+        NatIso.of_components ⦃cC = coded⦄ ⦃cD = coded⦄
+          (λ X.
+            Iso.mk
+              (dual_equiv-cast_order_iso {a = X} (OrderIso.dual_dual (↥₁ X) ⦃cα = _⦄ ⦃leα = _⦄)))
+          λ _ _ _. in_refl;
+    functor_unit_iso_comp' = λ _. in_refl;
   }
 
   pub dual_equiv-functor {ℓ} : (dual_equiv {ℓ}).functor ≡ dual
@@ -498,12 +535,14 @@ pub mod CompleteLat where
   unfolding dual_equiv
   dual_equiv-inverse = refl
 
-  pub dual-comp-forget_to_BddLat {ℓ} :
-      dual {ℓ} ⋙ forget₂⟨ has_forget_to_bdd_lat ⟩ ≡ forget₂⟨ has_forget_to_bdd_lat ⟩ ⋙ BddLat.dual
-  unfolding BoundedLatticeHom.dual CompleteLat-carrier CompleteLatticeHom.dual
-      CompleteLatticeHom.to_bounded_lattice_hom DFunLike.coe InfHom.dual Lat-carrier LatticeHom.dual
-  dual-comp-forget_to_BddLat = refl
+  pub dual-comp-forget_to_Lat {ℓ} :
+      dual {ℓ} ⋙ forget₂⟨ has_forget_to_lat ⟩ ≡ forget₂⟨ has_forget_to_lat ⟩ ⋙ Lat.dual
+  unfolding DistLat-carrier Lat-carrier LatticeHom.cast_of LatticeHom.cast_to_lat_of
+  dual-comp-forget_to_Lat = refl
+
+pub from DistLat use has_forget_to_lat as DistLat-has_forget_to_lat
 
 -- ── rulesets
-pub ruleset simps = (CompleteLat.dual-map, CompleteLat.Iso.mk-inv, CompleteLat.dual_equiv-functor,
-    CompleteLat.dual_equiv-inverse, CompleteLat.Iso.mk-hom)
+pub ruleset simps = (DistLat.of_hom-id, DistLat.Iso.mk-inv, DistLat.coe-id, DistLat.of_hom-comp,
+    DistLat.hom-comp, DistLat.of_hom-hom, DistLat.dual_equiv-functor, DistLat.dual_equiv-inverse,
+    DistLat.Iso.mk-hom, DistLat.coe-comp, DistLat.forget-map, DistLat.hom-id)

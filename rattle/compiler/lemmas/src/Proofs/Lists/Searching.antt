@@ -1,79 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `any`, `all` and `prefix_length`, as a loop over the indices computes them.
+-- Sums and counts. Most laws cut the list in two and use `sum_by-append`.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from RattleLanguage.Options use all, any
-from RattleLemmas.Lists use chunk, prefix_length
-from RattleLists.Cases use unless_true
-from RattleLists.Elements use passes_at
-from RattleLists.Tests use all-append, any-append, any_at
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from RattleLanguage.Options use all
+from RattleLemmas.Lists use count_by, insert, remove, sum_by
+from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
+from native.Bool use eqb
 from native.List use
-    drop, get_elem?-eq-get_or, get_or, get_or-drop, get_or-take, length, length-take,
-    length-take_of_le, set, take, take-add
-from std.Bool use Bool, false, false≢true, not, true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+    drop, drop-eq-get_or-cons, get_or, length, replicate, set, set-eq-take-append-cons-drop, take,
+    take-append-drop
+from std.Bool use Bool, cond
+from std.List use List, [], foldl, foldl-append, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} (test : A → Bool) where
-  pub any_of_get_or : (xs : List A) (i : ℕ) (default : A)
+mod _ {ℓ} {A : Type ℓ} (weight : A → ℕ) where
+  pub foldl-eq-add-sum_by : (start : ℕ) (xs : List A)
+      → foldl (λ total a. total + weight a) start xs ≡ start + sum_by weight xs
+  foldl-eq-add-sum_by _ [] = omega
+  foldl-eq-add-sum_by start (first ∷ rest) =
+      omega (foldl-eq-add-sum_by (start + weight first) rest,
+        foldl-eq-add-sum_by (0 + weight first) rest)
+
+  pub sum_by-cons : (a : A) (xs : List A) → sum_by weight (a ∷ xs) ≡ weight a + sum_by weight xs
+  sum_by-cons a xs = omega (foldl-eq-add-sum_by (0 + weight a) xs)
+
+  pub sum_by-replicate : (count : ℕ) (a : A) → sum_by weight (replicate count a) ≡ count * weight a
+  unfolding replicate
+  sum_by-replicate zero _ = omega
+  sum_by-replicate (suc count) a =
+      sum_by-cons a (replicate count a) ∙ omega (sum_by-replicate count a)
+
+  pub sum_by-append :
+      (xs ys : List A) → sum_by weight (xs ++ ys) ≡ sum_by weight xs + sum_by weight ys
+  sum_by-append xs ys =
+      foldl-append (λ total a. total + weight a) 0 xs ys ∙ foldl-eq-add-sum_by (sum_by weight xs) ys
+
+  pub sum_by-push :
+      (xs : List A) (a : A) → sum_by weight (xs ++ [ a ]) ≡ sum_by weight xs + weight a
+  sum_by-push xs a = omega (sum_by-append xs [ a ])
+
+  pub sum_by-take_next : (xs : List A) (i : ℕ) (default : A)
       → i < length xs
-      → test (get_or xs i default) ≡ true
-      → any test xs ≡ true
-  any_of_get_or xs i default inside = any_at test xs i (get_elem?-eq-get_or xs default inside)
+      → sum_by weight (take (i + 1) xs) ≡ sum_by weight (take i xs) + weight (get_or xs i default)
+  sum_by-take_next xs i default inside = rw (take_next-get_or xs i default inside, sum_by-push)
 
-  pub not-all_of_get_or : (xs : List A) (i : ℕ) (default : A)
+  in_two : (xs : List A) (i : ℕ)
+      → sum_by weight xs ≡ sum_by weight (take i xs) + sum_by weight (drop i xs)
+  in_two xs i =
+      ap (sum_by weight) (sym (take-append-drop i xs)) ∙ sum_by-append (take i xs) (drop i xs)
+
+  around : (xs : List A) (a : A) (ys : List A)
+      → sum_by weight (xs ++ a ∷ ys) ≡ sum_by weight (xs ++ ys) + weight a
+  around xs a ys = omega (sum_by-append xs (a ∷ ys), sum_by-cons a ys, sum_by-append xs ys)
+
+  pub sum_by-take-le : (xs : List A) (i : ℕ) → sum_by weight (take i xs) ≤ sum_by weight xs
+  sum_by-take-le xs i = omega (in_two xs i)
+
+  pub sum_by-insert : (xs : List A) (i : ℕ) (new : A)
+      → sum_by weight (insert xs i new) ≡ sum_by weight xs + weight new
+  sum_by-insert xs i new = rw (around (take i xs) new (drop i xs), take-append-drop i xs)
+
+  pub sum_by-remove : (xs : List A) (i : ℕ) (default : A)
       → i < length xs
-      → test (get_or xs i default) ≡ false
-      → all test xs ≡ false
-  not-all_of_get_or xs i default inside fails = unless_true _ λ each.
-      false≢true (sym fails ∙ passes_at test xs i each (get_elem?-eq-get_or xs default inside))
+      → sum_by weight (remove xs i) + weight (get_or xs i default) ≡ sum_by weight xs
+  sum_by-remove xs i default inside =
+      rw (← around (take i xs) (get_or xs i default) (drop (suc i) xs),
+        ← drop-eq-get_or-cons xs i default inside, take-append-drop i xs)
 
-  pub any-take_next :
-      (xs : List A) (i : ℕ) → any test (take i xs) ≡ true → any test (take (i + 1) xs) ≡ true
-  any-take_next xs i found = rw (take-add i 1 xs, any-append test, found)
+  pub sum_by-set : (xs : List A) (i : ℕ) (new default : A)
+      → i < length xs
+      → sum_by weight (set xs i new) + weight (get_or xs i default) ≡ sum_by weight xs + weight new
+  sum_by-set xs i new default inside =
+      rw (set-eq-take-append-cons-drop xs i new inside)
+        (omega (around (take i xs) new (drop (suc i) xs), sum_by-remove xs i default inside))
 
-  pub not-all-take_next :
-      (xs : List A) (i : ℕ) → all test (take i xs) ≡ false → all test (take (i + 1) xs) ≡ false
-  not-all-take_next xs i failed = rw (take-add i 1 xs, all-append test, failed)
+  pub get_or-le-sum_by : (xs : List A) (i : ℕ) (default : A)
+      → i < length xs
+      → weight (get_or xs i default) ≤ sum_by weight xs
+  get_or-le-sum_by xs i default inside = omega (sum_by-remove xs i default inside)
 
-  pub prefix_length-le-length : (xs : List A) → prefix_length test xs ≤ length xs
-  prefix_length-le-length [] = omega
-  prefix_length-le-length (_ ∷ rest) = grind_qf (prefix_length-le-length rest)
+pub sum_by-eq-zero : {A : Type 0} (weight : A → ℕ) (xs : List A)
+    → eqb (sum_by weight xs) 0 ≡ all (λ a. eqb (weight a) 0) xs
+sum_by-eq-zero _ [] = refl
+sum_by-eq-zero weight (first ∷ rest) =
+    grind_qf (sum_by-cons weight first rest, sum_by-eq-zero weight rest)
 
-  pub prefix_length-set : (xs : List A) (i : ℕ) (new default : A)
-      → test new ≡ test (get_or xs i default)
-      → prefix_length test (set xs i new) ≡ prefix_length test xs
-  prefix_length-set [] _ _ _ _ = refl
-  prefix_length-set (_ ∷ _) zero _ _ alike = cc only alike
-  prefix_length-set (_ ∷ rest) (suc i) new default alike =
-      cc only (prefix_length-set rest i new default alike)
+mod _ {ℓ} {A : Type ℓ} (test : A → Bool) where
+  pub count_by-cons :
+      (a : A) (xs : List A) → count_by test (a ∷ xs) ≡ cond (test a) 1 0 + count_by test xs
+  count_by-cons a xs = sum_by-cons (λ it. cond (test it) 1 0) a xs
 
-  pub length-take-prefix_length :
-      (xs : List A) → length (take (prefix_length test xs) xs) ≡ prefix_length test xs
-  length-take-prefix_length xs = length-take_of_le _ xs (prefix_length-le-length xs)
-
--- The elements that a search skips.
-mod _ {A : Type 0} (test : A → Bool) where
-  fails_in_prefix : (xs : List A) (i : ℕ) (default : A)
-      → i < prefix_length (λ x. not (test x)) xs
-      → test (get_or xs i default) ≡ false
-  fails_in_prefix [] _ _ never = absurd (omega only never)
-  fails_in_prefix (_ ∷ _) zero _ inside = grind_qf
-  fails_in_prefix (_ ∷ rest) (suc i) default inside = fails_in_prefix rest i default grind_qf
-
-  pub fails_in_chunk_prefix : (xs : List A) (start size count : ℕ) (default : A)
-      → count ≡ prefix_length (λ x. not (test x)) (chunk start size xs)
-      → (i : ℕ) → start ≤ i
-      → i < start + count
-      → test (get_or xs i default) ≡ false
-  fails_in_chunk_prefix xs start size count default counted i after before =
-      let part = chunk start size xs in
-      let inside : i - start < size =
-        omega
-          (prefix_length-le-length (λ x. not (test x)) part, length-take size (drop start xs)) in
-      let index : start + (i - start) ≡ i = omega in
-      cc only (index, fails_in_prefix part (i - start) default omega,
-        get_or-take size (drop start xs) (i - start) default inside,
-        get_or-drop start xs (i - start) default)
+  pub count_by-le-length : (xs : List A) → count_by test xs ≤ length xs
+  count_by-le-length [] = omega
+  count_by-le-length (first ∷ rest) = grind_qf (count_by-cons first rest, count_by-le-length rest)

@@ -1,8 +1,8 @@
--- expect: reject [LevelTooLarge] t
+-- expect: reject [UnboundName] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A level written in a term may not exceed 2²⁴ = 16777216 (docs/kernel/interface.md, `LevelTooLarge`). Here a level parameter is
--- raised by one more than that, in the type alone.
+-- A level variable is a level parameter of the enclosing definition (docs/kernel/core.md, the grammar of levels). This
+-- definition has none.
 
-t {u} : Type (u + 16777217)
-t = Type (u + 16777216)
+t : Type (u + 1)
+t = Type u

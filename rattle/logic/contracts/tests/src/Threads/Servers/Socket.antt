@@ -1,216 +1,174 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A server on one socket, where a write may hang as well as a read. So all of it is partial, and it
--- claims only that it never reads with a request unanswered.
+-- A program that reads to the end of its input terminates, if that input is finite. One that goes
+-- on reading there doesn't.
 --
---     fn main() { loop { let byte = read(4); write(4, byte); } }
-mod Socket {𝓁} where
-from Prim.Native.Nat use ℕ
+--     fn main() { while read(0) == 1 {} exit(0) }
+mod ToTheEnd {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
 from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
 from RattleAssertions.Shares use whole
 from RattleContracts.Ambient {𝓁} use with_no_statics
 from RattleContracts.Bounds {𝓁} use meets_permitted
 from RattleContracts.Crate {𝓁} use Crate, Proved, crate, declares, no_exports
 from RattleContracts.Main {𝓁} use
-    Executable, ExecutableProof, InExecutable, IsAdequate, guarantee_for, incorrect, is_granted,
-    main_call, program_for, verified_correct
+    Executable, ExecutableProof, InExecutable, IsAdequate, is_granted, main_call, program_for
 from RattleContracts.Steps {0, 𝓁} use implementing
 from RattleContracts.Theorem {𝓁} use no_more
-from RattleContractsTests.Io.Waiting {𝓁} use free_with, waiting
-from RattleContractsTests.Support.Claims {𝓁} use follows_protocol, same_replies
-from RattleContractsTests.Support.Files use
-    Event, events_of, events_on, file_events, has_file, input, output, read_error, same_events,
-    write_error
+from RattleContractsTests.Support.Files use has_file, idles_at, input, input_ends, with_files
 from RattleContractsTests.Support.Harness {𝓁} use
-    call_as_on_linux, executable, may_call_below, no_statics_load, plain_proof
+    call_as_on_linux, executable, may_call_below, passes, plain_proof
 from RattleContractsTests.Support.Hosted {𝓁} use hosted_on, is_hosted
 from RattleContractsTests.Support.Io {𝓁} use
-    FileProtocol, answered_then, by_protocol, failed, file_permissions, file_trace, ftrace,
-    no_events_yet, on_calls, transferred, write_event, writes
-from RattleContractsTests.Support.Platform {𝓁} use linux_writes
+    file_permissions, is_finite_input, is_free_file, is_prompt_file, prompt_rule, read_request,
+    reads_freely, with_no_spec
+from RattleContractsTests.Support.Platform {𝓁} use linux_row
 from RattleContractsTests.Support.Running use shows_on
 from RattleContractsTests.Support.Targets use Chip, little64
-from RattleContractsTests.Support.Turns use beginning, by_requests
-from RattleContractsTests.Support.Twins use breaks_protocol
+from RattleContractsTests.Support.Twins use MayShow
+from RattleContractsTests.Threads.Levels.CallbackInterface {𝓁} use waiting_below
 from RattleContractsTests.Threads.Servers.Idling {𝓁} use
-    HasFiles, UsesFiles, are_apart, as_buffer, buffer, exit_unless_one, has_files, idle_at,
-    one_byte, one_written, or_exiting, plain_callee, reads_one, written_typed
-from RattleDenotation.Platform use calls_in
+    HasFiles, UsesFiles, as_buffer, buffer, exit_unless_one, has_files, one_byte, or_exiting,
+    plain_callee, reads_one
+from RattleDenotation.Operations use Call, Op, await_reply, on_world, system_call
+from RattleDenotation.Platform use Event, Exchange, OpenCall
+from RattleDenotation.Program use Program
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Bytes use Bytes, from_list, overwrite, range
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, store
 from RattleLanguage.Syntax use
-    Body, Function, Intrinsic, Ty, constant, copy, intrinsic, isize, loop, raw_pointer, skip, u32,
-    u8, with_storage, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Value use Callee
-from RattleMachine.Machine use stopped
+    Function, Ty, isize, loop, raw_pointer, skip, u32, u8, with_storage, ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Target use Target, signed_word, unsigned_word
+from RattleLanguage.Value use Callee, Pointer, Value, fits, ptr
+from RattleMachine.Fairness use access_count
+from RattleMachine.History use History, record_access
+from RattleMachine.Machine use
+    Starts, State, StepBy, Steps, calls_platform, faulted, first_step, halted, is_asleep, no_steps,
+    running, schedules, stopped
+from RattleMachine.Proofs.Fairness use as_run
+from RattleMachine.Proofs.Messages use NoneBelow
+from RattleMachine.Proofs.Progress use Goes, after, finishes, load_goes, plain_store
+from RattleMachine.Thread use Thread, at_node
+from RattleMachine.World use
+    World, fill_buffers, perform, perform_plain, plain_access, refusals, start_call
 from RattleMachineTests.Build use generic_fn, over, ◌≔◌
-from RattleMachineTests.Deadlock use Later, Point
-from RattleMachineTests.Run use live
-from RattleOwnership.Formula {𝓁} use Row, permitted
+from RattleMachineTests.Linux use linux
+from RattleMemory.Memory use Memory, MemoryChoice, load_bytes, perform_memory
+from RattleMemory.Result use Result, assume, ◌>>=◌ as and_then
+from RattleOwnership.Atom {𝓁} use has_setbacks
+from RattleOwnership.Formula {𝓁} use Row, fatom, permitted, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
 from RattleOwnership.Formula.Forms {𝓁} use ffalse
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use by_permission
-from RattleOwnership.Values use unit_type
+from RattleOwnership.Values use int_type
+from RattleSep.Conclusion use EndsFairly, Guarantee, own_setback
 from RattleSep.Derived {𝓁} use anything
-from RattleSep.Outside use calls_of
+from RattleSep.Proofs.OrdinaryRuns use own_misses, scheduled_misses
 from RattleSep.Statements.Accesses {𝓁} use reserving
 from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
 from RattleSep.Statements.Features use HasSystemCalls
 from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Steps {𝓁} use Invariant, looping_freely, receiving, repeating
+from RattleSep.Statements.Scalars use signed_fits
+from RattleSep.Statements.Steps {𝓁} use Invariant, looping, receiving, repeating
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
 from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, forget, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use picking, there_is
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give, picking, there_is
 from RattleSpecs.Proofs.SepScript {𝓁} use entailed, have, ◌>>=◌, ◌>>◌
-from RattleSpecs.Steps {0, 𝓁} use on_thread
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use Fold, partial_fold
-from RattleTriples.Memory {𝓁} use bytes_at
+from RattleSpecs.Termination use returns
+from RattleTrees.Proofs.Tree use root-generate
+from RattleTrees.Tree use Node, generate, op, ◌⊕◌
+from RattleTriples.Fold use Fold
+from RattleTriples.Measure use no_calls
+from RattleTriples.Memory {𝓁} use bytes_at, setbacks_at_most
+from RattleTriples.Outside use Outside
 from RattleTriples.Permissions use Permissions
 from RattleTypes.Lifetime use ⊑_refl
-from std.Bool use Bool, false, true
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none
+from std.Logic use inl
+from std.Option use none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- Whether no byte has gone out since the latest input.
-abbrev owes_reply : (before : Bool) → List Event → Bool
-owes_reply before [] = before
-owes_reply _ (input _ _ ∷ rest) = owes_reply true rest
-owes_reply _ (output _ (_ ∷ _) ∷ rest) = owes_reply false rest
-owes_reply before (_ ∷ rest) = owes_reply before rest
+abbrev reader : Function
+reader = generic_fn (over 0 []) [] (Ty.int u8) [ raw_pointer, isize, Ty.unit ] λ slot count done.
+    with_storage slot (Ty.int u8)
+      (loop (count ≔ one_byte "read" 0 slot ⨟ exit_unless_one count done ⨟ skip) ⨟ skip)
+    ⨟ skip
 
-abbrev RepliesFirst : (owes : Bool) → List Event → Type 0
-RepliesFirst _ [] = Unit {0}
-RepliesFirst owes (input _ _ ∷ rest) = (owes ≡ false) × RepliesFirst true rest
-RepliesFirst _ (output _ (_ ∷ _) ∷ rest) = RepliesFirst false rest
-RepliesFirst owes (_ ∷ rest) = RepliesFirst owes rest
+abbrev reader_fold : Fold
+reader_fold = returns no_calls
 
-one_more : (owes : Bool) (events : List Event) (last : Event)
-    → RepliesFirst owes events
-    → RepliesFirst (owes_reply owes events) [ last ]
-    → RepliesFirst owes (events ++ [ last ])
-one_more _ [] _ _ now = now
-one_more _ (input _ _ ∷ rest) last so_far now = (so_far.0, one_more true rest last so_far.1 now)
-one_more _ (output _ (_ ∷ _) ∷ rest) last so_far now = one_more false rest last so_far now
-one_more owes (_ ∷ rest) last so_far now = one_more owes rest last so_far now
+abbrev reading : Permissions
+reading = file_permissions true (has_file [ 0 ])
 
-replied : (before : Bool) (events : List Event) (byte : ℕ)
-    → owes_reply before (events ++ [ output 4 [ byte ] ]) ≡ false
-replied _ [] _ = refl
-replied _ (input _ _ ∷ rest) n = replied true rest n
-replied _ (output _ (_ ∷ _) ∷ rest) n = replied false rest n
-replied before (_ ∷ rest) n = replied before rest n
+abbrev reader_contract : Contract
+reader_contract =
+    contract [] (int_type u8) (Unit {0}) (λ _. []) (λ _. waiting_below 0 reader_fold) (λ _. [])
+      (λ _.
+        fatom (is_prompt_file 0) ⋆ fatom (is_finite_input 0) ⋆ fsome ℕ λ n. fatom (has_setbacks n))
+      λ _ _. ffalse
 
-abbrev serving_by : (respond : (slot count done : ℕ) → Body) → Function
-serving_by respond =
-    generic_fn (over 0 []) [] Ty.unit [ raw_pointer, isize, Ty.unit ] λ slot count done.
-      with_storage slot (Ty.int u8) (
-        loop (count ≔ one_byte "read" 4 slot ⨟ exit_unless_one count done ⨟ respond slot count done)
-        ⨟ skip)
-      ⨟ skip
+pub data ReaderDeclares : Callee → Row → Type (𝓁 + 1) where
+  reader_declared : ReaderDeclares (plain_callee 0) (permitted reading (row_of reader_contract))
 
-abbrev echo : Function
-echo =
-    serving_by
-      λ slot count done. count ≔ one_byte "write" 4 slot ⨟ exit_unless_one count done ⨟ skip
+abbrev reader_crate : Crate
+reader_crate = crate (record no_exports { specs = one_triple_each ReaderDeclares }) [ (0, reader) ]
 
-abbrev socket : FileProtocol
-socket = record { files = [ 4 ]; Allowed = RepliesFirst false }
-
-abbrev echo_fold : Fold
-echo_fold = record partial_fold { may_abort = false }
-
-abbrev exiting : Permissions
-exiting = file_permissions true λ _. false
-
-abbrev echo_contract : Contract
-echo_contract =
-    contract [] unit_type (Unit {0}) (λ _. []) (λ _. any_caller echo_fold) (λ _. [])
-      (λ _. ftrace socket []) λ _ _. ffalse
-
-pub data EchoDeclares : Callee → Row → Type (𝓁 + 1) where
-  echo_declared : EchoDeclares (plain_callee 0) (permitted exiting (row_of echo_contract))
-
-abbrev crate_of : Function → Crate
-crate_of main = crate (record no_exports { specs = one_triple_each EchoDeclares }) [ (0, main) ]
-
-echo_proved :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃has_calls : HasSystemCalls⦄ → HasFiles → Proved (crate_of echo)
-echo_proved files _ _ echo_declared =
-    meets_permitted echo [] exiting (row_of echo_contract) λ granted.
-      implementing echo [] echo_contract nothing_known refl refl λ _ τ t _ offers. do
-        let clear = offers.0
+reader_proved :
+    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃has_calls : HasSystemCalls⦄ → HasFiles → Proved reader_crate
+reader_proved ⦃S = S⦄ files _ _ reader_declared =
+    meets_permitted reader [] reading (row_of reader_contract) λ granted.
+      implementing reader [] reader_contract nothing_known refl refl λ _ τ t _ _. do
         p ← reserving "buffer" "block" refl
         have [ "buffer" ] [ "buffer" ] (as_buffer p)
+        have [ "pre" ] [ "prompt", "finite", "bound" ] itself
+        prompt ← obtain "prompt" itself
+        finite ← obtain "finite" itself
+        most ← obtain "bound" itself
         let rounds : Invariant = record {
-          Ghost =
-              (events : List Event) × RepliesFirst false events × (owes_reply false events ≡ false);
+          Ghost = ℕ;
           locals = λ _. [];
-          holds = λ g. on_thread t ∗ buffer p ∗ file_trace socket g.0;
-          size = λ _. 0;
+          holds = λ n. buffer p ∗ setbacks_at_most n;
+          size = λ n. n;
         }
-        g ←
-            looping_freely (λ is_total. is_total) rounds (λ _. free_with t clear _) ([], tt, refl)
-              [ "thread", "buffer", "pre" ] "loop" refl itself
-        have [ "loop" ] [ "thread", "buffer", "trace" ] (mono itself (mono itself alone))
+        n ← looping rounds most [ "buffer", "bound" ] "loop" refl itself
+        have [ "loop" ] [ "buffer", "rest" ] (mono itself add_emp)
         old ← obtain "buffer" itself
-        code ← performing [ "thread", "buffer", "trace" ] "after" refl (by_intrinsic refl) (
-            waiting t clear _ _ _ refl (
-              reads_one files.reads _ (by_protocol socket g.0) none 4 p old (elim [
-                | transferred bytes ↦
-                    λ _. (refl, record { lower = one_more false g.0 (input 4 bytes) g.1 (g.2, tt) })
-                | failed error ↦
-                    λ _. (refl, record { lower = one_more false g.0 (read_error 4 error) g.1 tt })
-              ])))
-        have [ "after" ] [ "thread", "after" ] itself
+        code ← performing [ "buffer", "rest" ] "after" refl (by_intrinsic refl) (
+            prompt_rule
+              (reads_one files.reads _ with_no_spec (some n) 0 p old
+                λ reply _. reads_freely 0 (is_free_file true (has_file [ 0 ]) 0 granted refl) reply)
+              λ h.
+                let clash = sym prompt ∙ sym (λ i. (files.reads.1 i).0 (read_request 0 1)) ∙ h in
+                cc only clash)
         typed ← obtain "after" itself
         receiving refl refl typed
         one ← or_exiting files.exits refl granted refl
         z ← obtain "after" (picking _ one)
-        let asked = g.0 ++ [ input 4 [ z.0 ] ]
-        let in_turn = one_more false g.0 (input 4 [ z.0 ]) g.1 (g.2, tt)
-        count ← performing [ "thread", "after" ] "after" refl (by_intrinsic refl) (
-            waiting t clear _ _ _ refl (
-              answered_then
-                (writes (linux_writes files.writes) _ (by_protocol socket asked) none 4 whole p
-                  [ z.0 ] z.1 omega z.2
-                  (elim [
-                    | transferred [] ↦ λ _.
-                        (refl, record { lower = one_more false asked (output 4 []) in_turn tt })
-                    | transferred (n ∷ more) ↦ λ _. (refl,
-                        record { lower = one_more false asked (output 4 (n ∷ more)) in_turn tt })
-                    | failed error ↦ λ _. (refl,
-                        record { lower = one_more false asked (write_error 4 error) in_turn tt })
-                  ]))
-                (mono itself (mono itself forget)) λ _. itself))
-        have [ "after" ] [ "thread", "after" ] itself
-        y ← obtain "after" itself
-        receiving refl refl (written_typed y.0 count y.1.0 y.2)
-        full ← or_exiting files.exits refl granted refl
-        have [ "after" ] [ "buffer", "trace" ] (
-            mono (there_is (bytes_at whole p 1) z.1) (
-              first _
-              ⨾ along (λ r. file_trace socket (asked ++ [ write_event 4 r ]))
-                  (one_written z.0 y.0 y.1 (y.2 ∙ full))))
-        repeating (asked ++ [ output 4 [ z.0 ] ],
-              one_more false asked (output 4 [ z.0 ]) in_turn tt, replied false asked z.0)
-            [ "thread", "buffer", "trace" ] refl itself itself tt
+        have [ "after" ] [ "buffer", "bound" ] (mono (there_is (bytes_at whole p 1) z.1) (second _))
+        left ← obtain "bound" itself
+        less ← obtain "bound" itself
+        repeating left [ "buffer", "bound" ] refl itself itself
+            (subst (λ b. cond b (suc left) left ≤ n) finite less)
 
-abbrev on_socket : Function → Chip → Executable
-on_socket main chip = record (executable chip [ crate_of main ] 0 unit_type echo_fold λ _. ⊥) {
-  permissions = exiting;
-  outside = idle_at [ 4 ];
-  protocol = on_calls socket;
+abbrev pub read_all : Chip → Executable
+read_all chip = record (executable chip [ reader_crate ] 0 (int_type u8) reader_fold λ _. ⊥) {
+  permissions = reading;
+  outside = with_files [] [ 0 ];
 }
 
 proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip)
-    → InExecutable (on_socket echo chip)
-    → ExecutableProof (on_socket echo chip)
+    → InExecutable (read_all chip)
+    → ExecutableProof (read_all chip)
 proof chip inside =
+    let prompt = ap (λ (g : Guarantee {𝓁}). idles_at g.outside 0) (sym inside.claims) in
+    let finite = ap (λ (g : Guarantee {𝓁}). input_ends g.outside 0) (sym inside.claims) in
     plain_proof inside refl
       (hosted_on (is_hosted inside refl) (λ _ _. UsesFiles) (with_no_statics inside.ambient)
           (call_as_on_linux inside "read" refl, call_as_on_linux inside "write" refl,
@@ -218,68 +176,233 @@ proof chip inside =
           no_more
           λ R S os _ met.
             let instance calls = os.calls in
-            echo_proved ⦃R = R⦄ ⦃S = S⦄ (has_files ⦃R = R⦄ ⦃S = S⦄ met.0),
+            reader_proved ⦃R = R⦄ ⦃S = S⦄ (has_files ⦃R = R⦄ ⦃S = S⦄ met.0),
         tt)
       (record {
-        contract = echo_contract;
+        contract = reader_contract;
         declared =
-            by_permission exiting (row_of echo_contract) (declares inside.sees.0 echo_declared) (
-              is_granted (on_socket echo chip) inside
-                (are_apart (λ _. false) (has_file [ 4 ]) (λ _ h. absurd (cc only h)) refl));
+            by_permission reading (row_of reader_contract) (declares inside.sees.0 reader_declared)
+              (is_granted (read_all chip) inside λ _ _. refl);
         picked = λ _ _. tt;
         signature = refl;
         credits = 0;
-        fits = λ _ _. (refl, ⊑_refl, (refl, tt), may_call_below echo_fold);
-        pre = λ _ _. entailed (first _ ⨾ no_events_yet socket);
+        fits = λ _ _. (refl, ⊑_refl, (tt, tt), may_call_below reader_fold);
+        pre = λ _ n. entailed (
+            second _
+            ⨾ add_emp
+            ⨾ mono (give prompt) (add_emp ⨾ mono (give finite) (choosing _ n itself)));
         post = λ _ _ _. anything;
       })
 
-pub answers_on_a_socket : (chip : Chip) → IsAdequate (on_socket echo chip)
-answers_on_a_socket chip = verified_correct (on_socket echo chip) (record {
-  no_clash = refl;
-  loads = no_statics_load (program_for (on_socket echo chip)) refl;
-  may_be_silent = record { lower = tt };
-  proof = proof chip;
-})
+pub reads_it_all : (chip : Chip) → IsAdequate (read_all chip)
+reads_it_all chip = passes (read_all chip) (record { checks = refl; proof = proof chip })
 
--- ---- Runs
+pub reading_ends : (chip : Chip) (initial : State)
+    → let e = read_all chip in
+      Starts (program_for e) (main_call e) initial → EndsFairly (program_for e) e.outside initial
+reading_ends chip initial starts = ((reads_it_all chip).keeps initial starts).ends_fairly refl
 
-mod _ (main : Function) where
-  abbrev it : Executable
-  it = on_socket main little64
+it_runs :
+    let e = read_all little64 in
+    MayShow (program_for e) (main_call e) stopped [ input 0 [ 65 ], input 0 [ 66 ], input 0 [] ]
+it_runs =
+    shows_on (program_for (read_all little64)) (main_call (read_all little64)) false [ 65, 66 ]
+      stopped [ input 0 [ 65 ], input 0 [ 66 ], input 0 [] ] refl
 
-  abbrev after_requests :
-      (count : ℕ) → Later (program_for it) (beginning (program_for it) (main_call it))
-  after_requests count =
-      by_requests (program_for it) it.outside [ (0, count) ]
-        (beginning (program_for it) (main_call it))
+-- ---- The twin, as a tree: `loop { read(file); }`
 
-  abbrev trace_at : Point (program_for it) → List Event
-  trace_at (live _ w) = file_events w.trace
-  trace_at _ = []
+abbrev IfDone : {A : Type 0} → (A → Type 0) → Result A → Type 0
+IfDone P (Result.done a) = P a
+IfDone _ _ = Unit {0}
 
-it_runs : trace_at echo (after_requests echo 2).0 ≡ [ input 4 [ 65 ], output 4 [ 65 ] ]
-it_runs = refl
+record Leaves {A : Type 0} (P : A → Type 0) (result : Result A) : Type 0 where
+  holds : IfDone P result
 
--- An empty write is no reply.
---     fn main() { loop { read(4); write(4, &[]); } }
-abbrev saying_nothing : Function
-saying_nothing = serving_by λ slot count _.
-    count ≔ intrinsic (Intrinsic.system_call "write")
-        [ constant (Ty.int u32) 4, copy slot, constant Ty.usize 0 ]
-    ⨟ skip
+in_turn : {A B : Type 0} (P : A → Type 0) (Q : B → Type 0) (first : Result A) (next : A → Result B)
+    → Leaves P first
+    → ((a : A) → P a → Leaves Q (next a))
+    → Leaves Q (and_then first next)
+in_turn _ _ (Result.done a) _ before rest = rest a before.holds
+in_turn _ _ Result.undefined _ _ _ = record { holds = tt }
+in_turn _ _ Result.impossible _ _ _ = record { holds = tt }
 
-pub reads_on_instead : ¬ (IsAdequate (it saying_nothing))
-reads_on_instead =
-    let e = it saying_nothing in
-    let events = [ input 4 [ 65 ], output 4 [], input 4 [] ] in
-    incorrect e (
-      breaks_protocol (program_for e) (main_call e) (guarantee_for e) events
-        (shows_on (program_for e) (main_call e) false [ 65 ] stopped events refl)
-        λ calls same allowed.
-          let in_turn =
-            subst (RepliesFirst false)
-              (same_events [ 4 ] (calls_of (calls_in calls))
-                ∙ ap (events_on [ 4 ]) (ap events_of (sym (same_replies calls)) ∙ same))
-              (follows_protocol e calls allowed).lower in
-          let clash : true ≡ false = in_turn.1.0 in cc only clash)
+whatever : {A B : Type 0} (Q : B → Type 0) (first : Result A) (next : A → Result B)
+    → ((a : A) → Leaves Q (next a))
+    → Leaves Q (and_then first next)
+whatever _ (Result.done a) _ rest = rest a
+whatever _ Result.undefined _ _ = record { holds = tt }
+whatever _ Result.impossible _ _ = record { holds = tt }
+
+abbrev IsAwake : World → Type 0
+IsAwake w = is_asleep w 0 ≡ false
+
+still_awake : (target : Target) (o : MemoryOp) (choice : MemoryChoice o) (w : World)
+    → IsAwake w
+    → Leaves (λ (z : MemoryAnswer o × World). IsAwake z.1) (perform_plain target 0 o choice w)
+still_awake target o choice w awake =
+    let Awake = λ (z : MemoryAnswer o × World). IsAwake z.1 in
+    let recording = λ (answer : MemoryAnswer o).
+      elim (plain_access o answer) as (λ _. Result History) [
+        | some new ↦ record_access 0 new w.history
+        | none ↦ Result.done w.history
+      ] in
+    let ending : MemoryAnswer o × Memory → History → Result (MemoryAnswer o × World) = λ z history.
+      Result.done
+        (z.0, record w { memory = z.1; history = history; trace = refusals o z.0 w.trace }) in
+    whatever Awake (perform_memory target o choice w.memory)
+      (λ z. and_then (recording z.0) (ending z))
+      λ z. whatever Awake (recording z.0) (ending z) λ _. record { holds = awake }
+
+mod _ (program : Program) (on_linux : program.system_calls "read" ≡ linux "read") (file : ℕ)
+    (p : Pointer) where
+  abbrev operands : List Value
+  operands = [ Value.int u32 (pos file), ptr p,
+      Value.int (unsigned_word program.declarations.target) (pos 1) ]
+
+  abbrev again : Unit {0} → Node (Op ⊕ Call) Value (Unit {0})
+  again _ = op (inl (system_call "read" operands)) λ _. tt
+
+  abbrev spinner : Thread
+  spinner = at_node (op (inl (system_call "read" operands)) λ _. generate again tt) []
+
+  abbrev asked : OpenCall
+  asked = record {
+    row = linux_row "read";
+    request = record { name = "read"; arguments = [ file, 1 ]; sent = [] };
+    filled = [ record { start = p; size = 1 } ];
+  }
+
+  abbrev no_more_input : Exchange
+  no_more_input = record { request = asked.request; received = []; result = pos 0 }
+
+  abbrev its_thread : (is_waiting : Bool) → Thread
+  its_thread false = spinner
+  its_thread true = at_node (op (inl (on_world (await_reply asked))) λ _. generate again tt) []
+
+  abbrev GoesOn : (is_waiting : Bool) → World → Type 0
+  GoesOn is_waiting w =
+      IsAwake w
+      × ((calls : List Event)
+          → ¬ (Steps program (running [ its_thread is_waiting ] w) (halted faulted calls)))
+
+  abbrev IsQuiet : Thread → (before after : World) → Thread → Type 0
+  IsQuiet thread w later next =
+      (s : StepBy program [ thread ] w 0 thread (running [ next ] later)) × ((outside : Outside)
+        → outside.sets_back no_more_input ≡ false
+        → false ≡ own_setback outside s)
+      × ([] ≡ own_misses s)
+
+  abbrev MovesOn : (is_waiting : Bool) → World → Type 0
+  MovesOn is_waiting w =
+      (later : World) × GoesOn (not is_waiting) later
+      × IsQuiet (its_thread is_waiting) w later (its_thread (not is_waiting))
+
+  abbrev reading_nothing : World → Result (ℤ × World)
+  reading_nothing = perform program.declarations.target 0 (await_reply asked) ([], pos 0)
+
+  is_possible : (w : World) → Goes (reading_nothing w)
+  is_possible w =
+      let target = program.declarations.target in
+      after _ _
+        (after _ _ (load_goes w.memory p 1 1) λ old.
+          after _ _ (plain_store target 0 w p 1 1 (overwrite (range 0 0) (from_list []) old))
+            λ _. finishes)
+        λ _.
+          after _ _
+            (subst (λ b. Goes (assume (b && true))) (sym (signed_fits target (pos 0) omega))
+              finishes)
+            λ _. finishes
+
+  stays_awake :
+      (w : World) → IsAwake w → Leaves (λ (z : ℤ × World). IsAwake z.1) (reading_nothing w)
+  stays_awake w awake =
+      let target = program.declarations.target in
+      let Stored = λ (z : Unit {0} × World). IsAwake z.1 in
+      let Replied = λ (z : ℤ × World). IsAwake z.1 in
+      let storing = λ (old : Bytes). store p 1 1 (overwrite (range 0 0) (from_list []) old) in
+      let logged : World → Result (ℤ × World) = λ filled.
+        Result.done
+          (pos 0, record filled { trace = w.trace ++ [ Event.replied 0 no_more_input ] }) in
+      let checks = assume (fits (signed_word target) (pos 0) && true) in
+      let filling : Leaves IsAwake (fill_buffers target 0 asked.filled [] w) =
+        whatever IsAwake (load_bytes w.memory p 1 1) _ λ old.
+          in_turn Stored IsAwake (perform_plain target 0 (storing old) tt w) (λ z. Result.done z.1)
+            (still_awake target (storing old) tt w awake) λ _ h. record { holds = h } in
+      in_turn IsAwake Replied _ (λ filled. and_then checks λ _. logged filled) filling
+        λ filled h. whatever Replied checks (λ _. logged filled) λ _. record { holds = h }
+
+  asks_again : (w : World) → GoesOn false w → MovesOn false w
+  asks_again w (awake, safe) =
+      let later = record w { trace = w.trace ++ [ Event.requested 0 asked.request ] } in
+      let step : IsQuiet spinner w later (its_thread true) =
+        (calls_platform "read" operands (λ _. generate again tt) [] (λ _. 0) asked later
+            (ap (λ row. start_call program.declarations.target 0 row "read" operands (λ _. 0) w)
+              on_linux),
+          λ _ _. refl, refl) in
+      (later, (awake,
+          λ calls rest. safe calls (first_step (schedules _ w 0 spinner refl awake step.0) rest)),
+        step)
+
+  finds_the_end : (w : World) → GoesOn true w → MovesOn true w
+  finds_the_end w (awake, safe) = by_result _ refl (is_possible w) (stays_awake w awake).holds
+    where
+      by_result : (result : Result (ℤ × World))
+          → reading_nothing w ≡ result
+          → Goes result
+          → IfDone (λ (z : ℤ × World). IsAwake z.1) result
+          → MovesOn true w
+      by_result (Result.done (answer, later)) e _ is_awake =
+          let step =
+            subst (λ top. IsQuiet (its_thread true) w later (at_node top []))
+              (root-generate again tt)
+              (StepBy.performs (await_reply asked) (λ _. generate again tt) [] ([], pos 0) answer
+                  later e,
+                λ _ is. sym is, refl) in
+          (later, (is_awake,
+              λ calls rest.
+                safe calls (first_step (schedules _ w 0 (its_thread true) refl awake step.0) rest)),
+            step)
+      by_result Result.undefined e _ _ = absurd (
+          safe w.trace (
+            first_step
+              (schedules _ w 0 (its_thread true) refl awake
+                (StepBy.violates (await_reply asked) _ [] ([], pos 0) e))
+              (no_steps _)))
+      by_result Result.impossible _ goes _ = absurd goes.is_possible
+
+  moves_on : (is_waiting : Bool) (w : World) → GoesOn is_waiting w → MovesOn is_waiting w
+  moves_on false = asks_again
+  moves_on true = finds_the_end
+
+  mod _ (first : World) (safe : GoesOn false first) where
+    abbrev stage : (time : ℕ) → (is_waiting : Bool) × (w : World) × GoesOn is_waiting w
+    stage zero = (false, first, safe)
+    stage (suc k) =
+        let now = stage k in let next = moves_on now.0 now.1 now.2 in (not now.0, next.0, next.1)
+
+    pub spins_at_the_end : (outside : Outside)
+        → outside.sets_back no_more_input ≡ false
+        → ¬ (EndsFairly program outside (running [ spinner ] first))
+    spins_at_the_end outside reads ends =
+        let thread = λ (k : ℕ). its_thread (stage k).0 in
+        let step = λ (k : ℕ). moves_on (stage k).0 (stage k).1 (stage k).2 in
+        ends (record {
+          run = as_run (record {
+            threads = λ k. [ thread k ];
+            world = λ k. (stage k).1;
+            step = λ k. schedules _ (stage k).1 0 (thread k) refl (stage k).2.0 (step k).2.0;
+          });
+          endless = λ k. ([ thread k ], (stage k).1, refl);
+          starts = refl;
+          quiet = (λ _. 0, λ k. ap (λ b. cond b 1 0) ((step k).2.1 outside reads));
+          fair = record {
+            to_threads = elim [
+              | zero ↦ λ k. (k, omega, λ _. (thread k, refl))
+              | suc _ ↦ λ k. (k, omega, λ runnable. absurd (std.Bool.false≢true runnable))
+            ];
+            to_writes = λ now. (0,
+                λ k _.
+                  subst (NoneBelow (access_count (running [ thread now ] (stage now).1)))
+                    ((step k).2.2 ∙ sym (scheduled_misses refl (stage k).2.0 (step k).2.0)) refl);
+          };
+        })

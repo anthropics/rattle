@@ -1,10 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As AKeptQuestionIsClosedOverLetsAsElaborated.antt, but the annotation that is kept names `a`, a component of a tuple `let`.
--- Such a `let` binds its whole under no name and then each component as a projection of it. The question is closed over that
--- whole too, as the term elaborated for it. Read back from its value, it would hold 2 ^ 20 copies of `k`, and this text would
--- meet the step limit (spec §4.4).
+-- As AKeptQuestionUnderALetWhoseTypeNamesTheLetsAbove.antt, but nothing names the chain of `let`s except the written types of
+-- `f` and `q`: not the annotation that is kept, and no later definition. So the chain is among what the question is closed over
+-- only because those types, as elaborated, mention it; left out, the closed question would name `let`s it does not bind (spec
+-- §4.4).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -48,5 +48,6 @@ val k =
   let w18 : ℕ = w17 + w17 in
   let w19 : ℕ = w18 + w18 in
   let w20 : ℕ = w19 + w19 in
-  let (a , b) : ℕ × ℕ = (w20 , w20) in
-  later (λ y. app (λ (z : P (ignY y a)). zero)) zero
+  let f : P w20 → ℕ = λ _. zero in
+  let q : P w20 = mkP in
+  later (λ y. app (λ (z : P (ignY y (f q))). zero)) zero

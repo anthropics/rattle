@@ -20,9 +20,9 @@
 -- Modified by Anthropic, 2026-12-13
 module
 
-public import X86.Encode.SystemField
+public import X86.Encode.GeneralField
 
-/-! Forms of the instructions that manage x87 and vector state.
+/-! Forms of string instructions.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,32 +30,14 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-def stateForms : StateInstr → List Form
-  | .ldmxcsr src => vectorIf [.memory, .digit 2] .np 0x0FAE [sse [.sse]] [mem src]
-  | .vldmxcsr src => vectorIf [.memory, .digit 2] .np 0x0FAE [vexAvx128] [mem src]
-  | .stmxcsr dst => vectorIf [.memory, .digit 3] .np 0x0FAE [sse [.sse]] [mem dst]
-  | .vstmxcsr dst => vectorIf [.memory, .digit 3] .np 0x0FAE [vexAvx128] [mem dst]
-  | .vzeroupper => vector .np 0x0F77 [vexAvx128] []
-  | .vzeroall => vector .np 0x0F77 [vex256 [.avx] .wig] []
-  | .emms => vector .np 0x0F77 [mmx [.mmx]] []
-  | .fxsave sz dst =>
-    op 0x0FAE [.mandatory .np, .memory, .digit 0, .has .fxsave] [opSize32or64 sz, mem dst]
-  | .fxrstor sz src =>
-    op 0x0FAE [.mandatory .np, .memory, .digit 1, .has .fxsave] [opSize32or64 sz, mem src]
-  | .xsave .xsave sz dst =>
-    op 0x0FAE [.mandatory .np, .noRex2, .memory, .digit 4, .has .xsave] [opSize32or64 sz, mem dst]
-  | .xsave .xsaveopt sz dst =>
-    op 0x0FAE [.mandatory .np, .noRex2, .memory, .digit 6, .has .xsaveopt]
-      [opSize32or64 sz, mem dst]
-  | .xsave .xsavec sz dst =>
-    op 0x0FC7 [.mandatory .np, .noRex2, .memory, .digit 4, .has .xsavec] [opSize32or64 sz, mem dst]
-  | .xsave .xsaves sz dst =>
-    op 0x0FC7 [.mandatory .np, .noRex2, .memory, .digit 5, .has .xsaves] [opSize32or64 sz, mem dst]
-  | .xrstor .xrstor sz src =>
-    op 0x0FAE [.mandatory .np, .noRex2, .memory, .digit 5, .has .xsave] [opSize32or64 sz, mem src]
-  | .xrstor .xrstors sz src =>
-    op 0x0FC7 [.mandatory .np, .noRex2, .memory, .digit 3, .has .xsaves] [opSize32or64 sz, mem src]
-  | .xgetbv => op 0x0F01 [.mandatory .np, .modrm 0xD0, .has .xsave] []
-  | .xsetbv => op 0x0F01 [.mandatory .np, .modrm 0xD1, .has .xsave] []
+def stringOp (sizes : List Operands) : StringOp → List Form
+  | .movs s n => op 0xA4 [] (dataSeg s :: times n :: sizes)
+  | .stos n => op 0xAA [] (times n :: sizes)
+  | .lods s n => op 0xAC [] (dataSeg s :: times n :: sizes)
+  | .cmps s r => op 0xA6 [] (dataSeg s :: rep r :: sizes)
+  | .scas r => op 0xAE [] (rep r :: sizes)
+
+def stringForms (i : StringInstr) : List Form :=
+  stringOp [opSizeOrByte i.size, addressSize i.addressSize] i.op
 
 end X86.Encode

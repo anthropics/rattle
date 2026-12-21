@@ -1,269 +1,255 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What rounding does to a number. Values are counted in the format's smallest
--- step, which is `1 / 2 ^ low f`.
+-- Adding the largest number below one half and then truncating rounds halves away from zero.
 
-from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use Prim.Native.Nat.compare
-from Rattle.x64_refinement.specs.Internal.Codegen use has_sign
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatRoundTrip use round_keeps
-from RattleFloats.Grid use grid
-from RattleFloats.Support.Scale use overflow, round_same, round_val
-from RattleFunction.Proofs.Blocks use by_test
-from RattleIeee.Arithmetic use add, closest, round_with, sub, sum
-from RattleIeee.Float use Float, Format, down, fin, low, neg, prec, up, with_sign
-from RattleIeee.Round use nearest, round, size
-from RattleLanguage.Bytes use digits
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.x64_refinement.specs.Lemmas.Invariant use bounds
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatGrid use
+    IsMultiple, a_step_apart, add_values, by_order, closest_is_near, dropped_digits, multiple,
+    multiple_of_multiple, power_divides, rounds_at, whole_of_value
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatRoundTrip use in_units
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatUnits use is_short
+from RattleFloats.Support.Scale use overflow
+from RattleFunction.Proofs.Blocks use by_equality
+from RattleIeee.Arithmetic use add, closest, ratio_floor, ratio_round_half_up, round_with
+from RattleIeee.Float use
+    Float, Format, binary32, binary64, down, emax, fin, is_sign_negative, low, prec, up
+from RattleIeee.Round use climb, odd, round, size, span, units
+from RattleIntegers.Integer use negsuc
+from RattleLemmas.Bits use count_trailing_zeros
+from RattleLemmas.Proofs.Floats use ratio_round_half_up_mono
 from RattleLemmas.Tests use Passes
 from RattleSep.Proofs.Ieee.Class use fits
-from RattleSep.Proofs.Ieee.Digits use size-le, size-lt, size_reaches
-from RattleSep.Proofs.Ieee.Exact use HasValue
-from RattleSep.Proofs.Ieee.Fits use down_pos
-from RattleSep.Proofs.Ieee.Nearest use closest_same
-from RattleSep.Proofs.Ieee.Signs use with_sign-round
+from RattleSep.Proofs.Ieee.Nearest use div_mono
 from RattleTrees.Tree use step
-from native.Bits use two-pow-le-two-pow, two-pow-pos
-from native.Bool use leb, ltb
+from native.Bits use two-pow-pos
 from native.Nat use
-    div-add-mod, div-eq_of_eq-mul_left, le_of_mul-le-mul_right, lt_of_mul-lt-mul_right, mod-lt,
-    mul-le-mul_right, mul-lt-mul_of_pos_right, mul-pos, mul_assoc, pow-add, pow-suc
-from std.Bool use Bool, cond, false, not, true
-from std.Logic use inl, inr, ◌⊎◌
+    lt_of_mul-lt-mul_left, mul-le-mul_left, mul-le-mul_right, mul-one, mul_comm, pow-add, pow-suc
+from std.Bool use Bool, true
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub by_order : {Goal : Type 0} (a b : ℕ) → (a ≤ b → Goal) → (b < a → Goal) → Goal
-by_order a b at_most greater =
-    by_test (leb a b) (λ holds. at_most (grind_qf only holds))
-      λ fails. greater (grind_qf only fails)
+-- In steps, the number is `q * 2 ^ k`, a half is `2 ^ p * 2 ^ e`, and we add `2 ^ e` less than that.
+-- The sum is rounded to a multiple of `2 ^ d`, and `n` is the right answer.
+mod _ (p e q k d total nearby n : ℕ) (is_short : q < 2 ^ p)
+    (is_total : total + 2 ^ e ≡ q * 2 ^ k + 2 ^ p * 2 ^ e)
+    (has_digits : (2 ^ p * 2 ^ d ≤ 2 * total) × (total < 2 ^ p * 2 ^ d))
+    (on_grid : IsMultiple (2 ^ d) nearby)
+    (is_near : (2 * nearby ≤ 2 * total + 2 ^ d) × (2 * total ≤ 2 * nearby + 2 ^ d))
+    (is_answer : (n * (2 * (2 ^ p * 2 ^ e)) ≤ total + 2 ^ e)
+      × (total + 2 ^ e < (n + 1) * (2 * (2 ^ p * 2 ^ e)))) where
+  abbrev one : ℕ
+  one = 2 * (2 ^ p * 2 ^ e)
 
--- ## Multiples
+  abbrev Truncates : Type 0
+  Truncates = (n * one ≤ nearby) × (nearby < (n + 1) * one)
 
-pub record IsMultiple (step n : ℕ) : Type 0 where
-  pub count : ℕ
-  pub is : n ≡ count * step
+  one_is_power : 2 ^ suc (p + e) ≡ one
+  one_is_power = omega only (pow-suc 2 (p + e), pow-add 2 p e)
 
-mod _ {step : ℕ} where
-  pub multiple : (count n : ℕ) → n ≡ count * step → IsMultiple step n
-  multiple count _ is = record { count = count; is = is }
+  wholes : (i count : ℕ) → 2 ^ i < 2 * one → IsMultiple (2 ^ i) (count * one)
+  wholes i count is_fine =
+      multiple_of_multiple
+        (subst (IsMultiple (2 ^ i)) one_is_power
+          (power_divides i (suc (p + e)) (omega only (is_fine, one_is_power))).0)
+        (multiple count _ refl)
 
-  pub a_step_apart : {a b : ℕ} → IsMultiple step a → IsMultiple step b → a < b → a + step ≤ b
-  a_step_apart a b is_less =
-      let fewer : a.count + 1 ≤ b.count = omega only (
-        lt_of_mul-lt-mul_right step {m = a.count} {n = b.count}
-          (omega only (a.is, b.is, is_less))) in
-      omega only (mul-le-mul_right step fewer, a.is, b.is)
+  below_top : (step : ℕ) → (q + 1) * step ≤ 2 ^ p * step
+  below_top step = mul-le-mul_right step (omega only is_short)
 
-  pub multiple_of_multiple : {a b : ℕ} → IsMultiple step a → IsMultiple a b → IsMultiple step b
-  multiple_of_multiple {b = n} a b =
-      multiple (b.count * a.count) n (omega only (b.is, ap (λ k. b.count * k) a.is))
+  tiny_truncates : 2 ^ k ≤ 2 ^ e → Truncates
+  tiny_truncates is_tiny =
+      let is_small : q * 2 ^ k + 2 ^ e ≤ 2 ^ p * 2 ^ e =
+        omega only (mul-le-mul_left q is_tiny, below_top (2 ^ e)) in
+      let is_fine =
+        lt_of_mul-lt-mul_left (2 ^ p) {m = 2 ^ d} {n = 4 * 2 ^ e}
+          (omega only (is_small, is_total, has_digits, two-pow-pos e)) in
+      let is_zero =
+        a_step_apart (multiple n (n * one) refl) (multiple {step = one} 1 one (omega only))
+          (omega only (is_small, is_total, is_answer, two-pow-pos e)) in
+      omega only (is_small, is_fine, is_zero, is_total, is_near)
 
-pub power_divides : (i j : ℕ) → 2 ^ i < 2 * 2 ^ j → IsMultiple (2 ^ i) (2 ^ j) × (2 ^ i ≤ 2 ^ j)
-power_divides i j is_less =
-    by_order i j
-      (λ at_most.
-        let same : j ≡ j - i + i = omega only at_most in
-        (multiple (2 ^ (j - i)) (2 ^ j) (ap (λ k. 2 ^ k) same ∙ pow-add 2 (j - i) i),
-          two-pow-le-two-pow i j at_most))
-      λ greater.
-        absurd
-          (omega only (two-pow-le-two-pow (suc j) i (omega only greater), pow-suc 2 j, is_less))
+  fraction_truncates : 2 ^ e < 2 ^ k → 2 ^ k < one → ¬ (total + 2 ^ e ≡ one) → Truncates
+  fraction_truncates is_coarse has_fraction not_half =
+      let is_fine = lt_of_mul-lt-mul_left (2 ^ p) {m = 2 ^ d} {n = 4 * 2 ^ k} (
+        omega only (below_top (2 ^ k),
+          mul-le-mul_left {m = 2 ^ e} {n = 2 ^ k} (2 ^ p) (omega only is_coarse), is_total,
+          has_digits, two-pow-pos e)) in
+      let is_finer : 2 ^ d ≤ 2 * 2 ^ k =
+        omega only ((power_divides d (suc k) (omega only (is_fine, pow-suc 2 k))).1, pow-suc 2 k) in
+      let half = (power_divides k (p + e) (omega only (has_fraction, pow-add 2 p e))).0 in
+      let exact =
+        multiple {step = 2 ^ k} (q + half.count) (total + 2 ^ e)
+          (omega only (is_total, half.is, pow-add 2 p e)) in
+      let under = a_step_apart exact (wholes k (n + 1) (omega only has_fraction)) is_answer.1 in
+      by_order (n * one) nearby
+        (λ at_most. (at_most, omega only (under, is_finer, is_near, two-pow-pos e)))
+        λ is_less.
+          let misses =
+            a_step_apart on_grid (wholes d n (omega only (is_finer, has_fraction))) is_less in
+          let is_positive =
+            a_step_apart (multiple {step = one} 0 0 (omega only)) (multiple n (n * one) refl)
+              (omega only is_less) in
+          let over =
+            a_step_apart (wholes k 1 (omega only has_fraction)) exact
+              (omega only (is_positive, is_answer, not_half)) in
+          let is_wide =
+            lt_of_mul-lt-mul_left (2 ^ p) {m = 2 * 2 ^ e} {n = 2 ^ d}
+              (omega only (over, is_coarse, has_digits)) in
+          absurd (omega only (misses, is_wide, is_near, is_answer))
 
--- ## The closest multiple
+  whole_truncates : one ≤ 2 ^ k → Truncates
+  whole_truncates is_whole =
+      let itself = multiple {step = 2 ^ k} q (q * 2 ^ k) refl in
+      let of_one =
+        multiple_of_multiple
+          (subst (λ step. IsMultiple step (2 ^ k)) one_is_power
+            (power_divides (suc (p + e)) k (omega only (is_whole, one_is_power, two-pow-pos k))).0)
+          itself in
+      let is_fine =
+        lt_of_mul-lt-mul_left (2 ^ p) {m = 2 ^ d} {n = 2 * 2 ^ k}
+          (omega only (below_top (2 ^ k), is_whole, is_total, has_digits, two-pow-pos e)) in
+      let exact = multiple_of_multiple (power_divides d k is_fine).0 itself in
+      let adds = mul-le-mul_right {m = 1} {n = 2 ^ p} (2 ^ e) (omega only (two-pow-pos p)) in
+      let not_above : q * 2 ^ k ≤ n * one =
+        omega only
+          (a_step_apart of_one (multiple (n + 1) _ refl) (omega only (is_answer, is_total))) in
+      let not_below : n * one ≤ q * 2 ^ k =
+        by_order _ _ (λ at_most. at_most)
+          λ is_less. omega only (a_step_apart of_one (multiple n _ refl) is_less, is_answer,
+            is_total, adds, two-pow-pos e) in
+      by_order (q * 2 ^ k) nearby
+        (λ at_least.
+          by_order nearby (q * 2 ^ k)
+            (λ at_most. omega only (at_least, at_most, not_above, not_below, adds, two-pow-pos e))
+            λ is_more. omega only (a_step_apart exact on_grid is_more, is_near, is_total, not_above,
+              not_below, two-pow-pos e))
+        λ is_less.
+          absurd (
+            omega only (a_step_apart on_grid exact is_less, is_near, is_total, adds, two-pow-pos d))
 
-abbrev Orders : Ordering → (a b : ℕ) → Type 0
-Orders Ordering.lt a b = a < b
-Orders Ordering.eq a b = a ≡ b
-Orders Ordering.gt a b = b < a
+  truncates : ¬ (total + 2 ^ e ≡ one) → Truncates
+  truncates not_half = by_order (2 ^ k) (2 ^ e) tiny_truncates λ is_coarse.
+      by_order one (2 ^ k) whole_truncates
+        λ has_fraction. fraction_truncates is_coarse has_fraction not_half
 
-compare_orders : (a b : ℕ) → Orders (compare a b) a b
-compare_orders zero zero = subst⁻¹ (λ o. Orders o 0 0) compare.zero-zero refl
-compare_orders zero (suc b) = subst⁻¹ (λ o. Orders o 0 (suc b)) (compare.zero-suc b) omega
-compare_orders (suc a) zero = subst⁻¹ (λ o. Orders o (suc a) 0) (compare.suc-zero a) omega
-compare_orders (suc a) (suc b) =
-    subst⁻¹ (λ o. Orders o (suc a) (suc b)) (compare.suc-suc a b)
-      (raised (compare a b) (compare_orders a b))
+abbrev pub nearly_half : Format → (sign : Bool) → Float
+nearly_half f sign = fin sign (2 ^ prec f - 1) (negsuc (prec f))
+
+-- How many steps `nearly_half` is short of a half, as a power of two.
+abbrev short_by : Format → ℕ
+short_by f = low f - prec f - 1
+
+abbrev added : Format → ℕ
+added f = (2 ^ prec f - 1) * 2 ^ short_by f
+
+constants : (f : Format)
+    → (2 * (2 ^ prec f * 2 ^ short_by f) ≡ 2 ^ low f)
+      × (added f + 2 ^ short_by f ≡ 2 ^ prec f * 2 ^ short_by f)
+      × (2 ^ prec f ≤ added f)
+      × ((2 ^ prec f - 1) * up (negsuc (prec f)) * 2 ^ low f ≡ added f * down (negsuc (prec f)))
+constants binary32 = (refl, refl, omega, refl)
+constants binary64 = (refl, refl, omega, refl)
+
+answer_bounds : (f : Format) (steps : ℕ)
+    → let n = ratio_round_half_up steps (2 ^ low f) in
+      (n * 2 ^ low f ≤ steps + added f + 2 ^ short_by f)
+      × (steps + added f + 2 ^ short_by f < (n + 1) * 2 ^ low f)
+answer_bounds binary32 steps = omega
+answer_bounds binary64 steps = omega
+
+from_bounds : (f : Format) (steps nearby : ℕ)
+    → steps + 2 ^ low f ≤ overflow f
+    → let n = ratio_round_half_up steps (2 ^ low f) in
+      (n * 2 ^ low f ≤ nearby) × (nearby < (n + 1) * 2 ^ low f)
+      → (nearby * 1 < overflow f) × (ratio_floor (nearby * 1) (2 ^ low f) ≡ n)
+from_bounds binary32 steps nearby is_finite bounds = omega
+from_bounds binary64 steps nearby is_finite bounds = omega
+
+-- The largest numbers are whole.
+below_overflow : (f : Format) (q k : ℕ)
+    → q < 2 ^ prec f
+    → q * 2 ^ k < overflow f
+    → q * 2 ^ k + 2 ^ low f ≤ overflow f
+below_overflow f q k is_short is_finite =
+    by_order (2 ^ k) (2 ^ low f) (λ is_fine. small_ones f (mul-le-mul_left q is_fine) is_short)
+      λ is_whole.
+        a_step_apart
+          (multiple_of_multiple (power_divides (low f) k (omega only is_whole)).0
+            (multiple q _ refl))
+          (multiple (2 ^ suc (emax f)) (overflow f)
+            (pow-add 2 (low f) (suc (emax f)) ∙ mul_comm _ _))
+          is_finite
   where
-    raised : (o : Ordering) → Orders o a b → Orders o (suc a) (suc b)
-    raised Ordering.lt holds = omega only holds
-    raised _ holds = omega only holds
+    small_ones : (own : Format)
+        → q * 2 ^ k ≤ q * 2 ^ low own
+        → q < 2 ^ prec own
+        → q * 2 ^ k + 2 ^ low own ≤ overflow own
+    small_ones binary32 at_most is_less = omega only (at_most, is_less)
+    small_ones binary64 at_most is_less = omega only (at_most, is_less)
 
--- Rounding a quotient `q` that leaves `rest` of `step` gives `n`.
-abbrev pub RoundsTo : (q rest step n : ℕ) → Type 0
-RoundsTo q rest step n =
-    ((rest * 2 < step) × (n ≡ q))
-    ⊎ ((rest * 2 ≡ step) × (n ≡ q + q % 2))
-    ⊎ ((step < rest * 2) × (n ≡ suc q))
+abbrev RoundsAway : Format → (sign : Bool) (steps : ℕ) → Type 0
+RoundsAway f s steps =
+    round_with ratio_floor ratio_floor f (round f s (steps + added f) (2 ^ low f))
+    ≡ round f s (ratio_round_half_up steps (2 ^ low f)) 1
 
-pub closest_rounds : (a step : ℕ) → RoundsTo (a / step) (a % step) step (closest a step)
-closest_rounds a step =
-    by_ordering (compare (a % step * 2) step) (compare_orders (a % step * 2) step)
+-- Here the sum is a tie, which rounds up to one.
+half_rounds_away : (f : Format) (s : Bool) → RoundsAway f s (2 ^ prec f * 2 ^ short_by f)
+unfolding round round_with size span climb units odd count_trailing_zeros
+half_rounds_away binary32 true = refl
+half_rounds_away binary64 true = refl
+half_rounds_away _ _ = refl
+
+rounds_away : (f : Format) (s : Bool) (q k : ℕ)
+    → q < 2 ^ prec f
+    → q * 2 ^ k < overflow f
+    → RoundsAway f s (q * 2 ^ k)
+rounds_away f s q k is_short is_finite =
+    by_equality (q * 2 ^ k) (2 ^ prec f * 2 ^ short_by f)
+      (λ is_half. subst⁻¹ (RoundsAway f s) is_half (half_rounds_away f s))
+      λ not_half.
+        let (is_one, is_short_of_half, is_long, _) = constants f in
+        let total = q * 2 ^ k + added f in
+        let n = ratio_round_half_up (q * 2 ^ k) (2 ^ low f) in
+        let (d, is_above, is_below) = dropped_digits (prec f) total (omega only is_long) in
+        let nearby = closest total (2 ^ d) * 2 ^ d in
+        let (stays_finite, has_floor) =
+          from_bounds f (q * 2 ^ k) nearby (below_overflow f q k is_short is_finite) (
+            subst (λ whole. (n * whole ≤ nearby) × (nearby < (n + 1) * whole)) is_one
+              (truncates (prec f) (short_by f) q k d total nearby n is_short
+                (with_half _ _ _ _ is_short_of_half) (is_above, is_below)
+                (multiple (closest total (2 ^ d)) nearby refl)
+                (closest_is_near total (2 ^ d) (two-pow-pos d))
+                (subst⁻¹
+                  (λ whole.
+                    (n * whole ≤ total + 2 ^ short_by f)
+                    × (total + 2 ^ short_by f < (n + 1) * whole))
+                  is_one (answer_bounds f (q * 2 ^ k)))
+                λ is_tie.
+                  not_half (halved _ _ (sym (with_half _ _ _ _ is_short_of_half) ∙ is_tie)))) in
+        whole_of_value f (2 ^ low f) (two-pow-pos (low f)) _ ratio_floor s (nearby * 1) div_mono (
+          rounds_at f s total (2 ^ low f) total d 0 (two-pow-pos (low f))
+            (ap (λ a. a * 2 ^ low f) (sym (mul-one total))) (is_above, is_below) stays_finite)
+        ∙ ap (λ a. round f s a 1) has_floor
   where
-    by_ordering : (o : Ordering)
-        → Orders o (a % step * 2) step
-        → RoundsTo (a / step) (a % step) step (nearest (a / step) o)
-    by_ordering Ordering.lt holds = inl (holds, refl)
-    by_ordering Ordering.eq holds = inr (inl (holds, refl))
-    by_ordering Ordering.gt holds = inr (inr (holds, refl))
+    with_half : (steps more rest half : ℕ) → more + rest ≡ half → steps + more + rest ≡ steps + half
+    with_half _ _ _ _ parts = omega only parts
 
-pub closest_is_near : (a step : ℕ)
-    → 0 < step
-    → (2 * (closest a step * step) ≤ 2 * a + step) × (2 * a ≤ 2 * (closest a step * step) + step)
-closest_is_near a step is_positive =
-    near (a / step) (a % step) (closest a step) (div-add-mod a step) (mod-lt a is_positive)
-      (closest_rounds a step)
-  where
-    near : (q rest n : ℕ)
-        → step * q + rest ≡ a
-        → rest < step
-        → RoundsTo q rest step n
-        → (2 * (n * step) ≤ 2 * a + step) × (2 * a ≤ 2 * (n * step) + step)
-    near q rest n parts is_less rounds =
-        by_order n q
-          (λ at_most.
-            let same : n ≡ q = omega only (rounds, at_most) in
-            omega only (ap (λ k. k * step) same, same, parts, rounds))
-          λ greater.
-            let same : n ≡ q + 1 = omega only (rounds, greater) in
-            omega only (ap (λ k. k * step) same, same, parts, rounds, is_less)
+    halved : (steps half : ℕ) → steps + half ≡ 2 * half → steps ≡ half
+    halved _ _ is_one = omega only is_one
 
--- ## Rounding
-
-size_is : (n digits : ℕ) → 2 ^ digits ≤ 2 * n → n < 2 ^ digits → size n ≡ digits
-size_is n digits is_above is_below =
-    by_order digits (size n) (λ at_most. omega only (at_most, size-le n digits is_below))
-      λ fewer. absurd (
-        omega only (two-pow-le-two-pow (suc (size n)) digits (omega only fewer), pow-suc 2 (size n),
-          size-lt n, is_above))
-
--- Rounding `n` to `p` digits drops `d` of them.
-pub dropped_digits : (p n : ℕ) → 2 ^ p ≤ n → (d : ℕ) × (2 ^ p * 2 ^ d ≤ 2 * n) × (n < 2 ^ p * 2 ^ d)
-dropped_digits p n is_long =
-    by_order (size n) p
-      (λ at_most. absurd (omega only (two-pow-le-two-pow (size n) p at_most, size-lt n, is_long)))
-      λ more.
-        let parts : size n ≡ p + (size n - p) = omega only more in
-        let last : size n ≡ suc (size n - 1) = omega only more in
-        let splits = ap (λ k. 2 ^ k) parts ∙ pow-add 2 p (size n - p) in
-        (size n - p,
-          omega only (splits, ap (λ k. 2 ^ k) last ∙ pow-suc 2 (size n - 1),
-            size_reaches n (size n - 1) (omega only more)),
-          omega only (splits, size-lt n))
-
-signed_value :
-    (x : Float) (s : Bool) (a c : ℕ) → HasValue x false a c → HasValue (with_sign s x) s a c
-unfolding with_sign
-signed_value (fin _ _ _) _ _ _ has = (refl, has.1)
-signed_value _ _ _ _ has = has
-
--- The number `a / c` is `n * 2 ^ j` steps.
-pub grid_at : (f : Format) (a c n d j : ℕ)
-    → 0 < c
-    → a * 2 ^ low f ≡ n * 2 ^ j * c
-    → (2 ^ prec f * 2 ^ d ≤ 2 * n) × (n < 2 ^ prec f * 2 ^ d)
-    → grid f a c ≡ closest n (2 ^ d) * 2 ^ d * 2 ^ j
-grid_at f a c n d j is_positive in_steps (is_above, is_below) =
-    let both = pow-add 2 d j in
-    let all = pow-add 2 (prec f) (d + j) ∙ ap (λ k. 2 ^ prec f * k) both in
-    let has_size =
-      ap size (div-eq_of_eq-mul_left is_positive in_steps)
-      ∙ size_is (n * 2 ^ j) (prec f + (d + j)) (omega only (all, mul-le-mul_right (2 ^ j) is_above))
-          (omega only (all, mul-lt-mul_of_pos_right {k = 2 ^ j} is_below (two-pow-pos j))) in
-    let drops : size (a * 2 ^ low f / c) - prec f ≡ d + j = omega only has_size in
-    let keeps =
-      closest_same (a * 2 ^ low f) (c * (2 ^ d * 2 ^ j)) n (2 ^ d)
-        (mul-pos is_positive (mul-pos (two-pow-pos d) (two-pow-pos j))) (two-pow-pos d)
-        (omega only (ap (λ k. k * 2 ^ d) in_steps)) in
-    ap (λ k. closest (a * 2 ^ low f) (c * k) * k) (ap (λ k. 2 ^ k) drops ∙ both)
-    ∙ ap (λ k. k * (2 ^ d * 2 ^ j)) keeps
-    ∙ sym (mul_assoc (closest n (2 ^ d)) (2 ^ d) (2 ^ j))
-
-pub rounds_at : (f : Format) (s : Bool) (a c n d j : ℕ)
-    → 0 < c
-    → a * 2 ^ low f ≡ n * 2 ^ j * c
-    → (2 ^ prec f * 2 ^ d ≤ 2 * n) × (n < 2 ^ prec f * 2 ^ d)
-    → closest n (2 ^ d) * 2 ^ d * 2 ^ j < overflow f
-    → HasValue (round f s a c) s (closest n (2 ^ d) * 2 ^ d * 2 ^ j) (2 ^ low f)
-rounds_at f s a c n d j is_positive in_steps has_digits is_finite =
-    let on_grid = grid_at f a c n d j is_positive in_steps has_digits in
-    subst (λ x. HasValue x s (closest n (2 ^ d) * 2 ^ d * 2 ^ j) (2 ^ low f))
-      (with_sign-round s f false a c)
-      (signed_value (round f false a c) s _ _ (
-        subst (λ k. HasValue (round f false a c) false k (2 ^ low f)) on_grid
-          (round_val f a c (subst⁻¹ (λ k. k < overflow f) on_grid is_finite))))
-
-mod _ (f : Format) (c : ℕ) (is_positive : 0 < c) where
-  pub round_of_value :
-      (x : Float) (a : ℕ) → Passes (fits f x) → HasValue x false a c → round f false a c ≡ x
-  round_of_value (fin false m e) a is_held has =
-      round_same f false a c (m * up e) (down e) is_positive (down_pos e) (sym has.1)
-      ∙ round_keeps f false m e is_held
-  round_of_value (fin true _ _) _ _ has = absurd (cc only has.0)
-  round_of_value _ _ _ has = absurd has
-
-  same_signs : (s : Bool) (a b d : ℕ) → sum f s a s b d ≡ round f s (a + b) d
-  unfolding sum
-  same_signs true _ _ _ = refl
-  same_signs false _ _ _ = refl
-
-  pub add_values : (x y : Float) (s : Bool) (a b : ℕ)
-      → HasValue x s a c
-      → HasValue y s b c
-      → add f x y ≡ round f s (a + b) c
-  unfolding add
-  add_values (fin t m e) (fin u n d) s a b (x_sign, x_is) (y_sign, y_is) =
-      ap (λ it. sum f it (m * up e * down d) u (n * up d * down e) (down e * down d)) x_sign
-      ∙ ap (λ it. sum f s (m * up e * down d) it (n * up d * down e) (down e * down d)) y_sign
-      ∙ same_signs s _ _ _
-      ∙ round_same f s _ _ (a + b) c (mul-pos (down_pos e) (down_pos d)) is_positive
-          (omega only (ap (λ k. k * down d) x_is, ap (λ k. k * down e) y_is))
-  add_values (fin _ _ _) _ _ _ _ _ has = absurd has
-  add_values _ _ _ _ _ has _ = absurd has
-
-  other_signs : (a b d : ℕ) → b ≤ a → sum f false a true b d ≡ round f false (a - b) d
-  unfolding sum
-  other_signs a b d at_most =
-      let not_less : ltb a b ≡ false = grind_qf only at_most in
-      ap (λ test. cond test (round f true (b - a) d) (round f false (a - b) d)) not_less
-
-  pub sub_values : (x y : Float) (a b : ℕ)
-      → HasValue x false (a + b) c
-      → HasValue y false b c
-      → sub f x y ≡ round f false a c
-  unfolding sub add neg
-  sub_values (fin t m e) (fin u n d) a b (x_sign, x_is) (y_sign, y_is) =
-      let left = m * up e * down d in
-      let right = n * up d * down e in
-      let differ : left * c ≡ right * c + a * (down e * down d) =
-        omega only (ap (λ k. k * down d) x_is, ap (λ k. k * down e) y_is) in
-      let at_most : right ≤ left = le_of_mul-le-mul_right (omega only differ) is_positive in
-      ap (λ it. sum f it left (not u) right (down e * down d)) x_sign
-      ∙ ap (λ it. sum f false left (not it) right (down e * down d)) y_sign
-      ∙ other_signs left right _ at_most
-      ∙ round_same f false _ _ a c (mul-pos (down_pos e) (down_pos d)) is_positive
-          (scaled left right (left - right) _ (omega only at_most) differ)
-    where
-      scaled : (left right rest product : ℕ)
-          → left ≡ right + rest
-          → left * c ≡ right * c + product
-          → rest * c ≡ product
-      scaled left right rest product parts differ = omega only (ap (λ k. k * c) parts, differ)
-  sub_values (fin _ _ _) _ _ _ _ has = absurd has
-  sub_values _ _ _ _ has _ = absurd has
-
-  pub whole_of_value : (x : Float) (p : ℕ → ℕ → ℕ) (s : Bool) (a : ℕ)
-      → ((a c b d : ℕ) → 0 < c → 0 < d → a * d ≤ b * c → p a c ≤ p b d)
-      → HasValue x s a c
-      → round_with p p f x ≡ round f s (p a c) 1
-  unfolding round_with
-  whole_of_value (fin t m e) p s a keeps (has_sign, is) =
-      let same : p (m * up e) (down e) ≡ p a c =
-        omega only (keeps (m * up e) (down e) a c (down_pos e) is_positive (omega only is),
-          keeps a c (m * up e) (down e) is_positive (down_pos e) (omega only is)) in
-      (elim t as (λ b. round_with p p f (fin b m e) ≡ round f b (p (m * up e) (down e)) 1) [
-        | true ↦ refl
-        | false ↦ refl
-      ])
-      ∙ ap (λ k. round f t k 1) same
-      ∙ ap (λ b. round f b (p a c) 1) has_sign
-  whole_of_value _ _ _ _ _ has = absurd has
+pub truncating_rounds_away : (f : Format) (x : Float)
+    → Passes (fits f x)
+    → round_with ratio_floor ratio_floor f (add f x (nearly_half f (is_sign_negative x)))
+      ≡ round_with ratio_round_half_up ratio_round_half_up f x
+unfolding add round_with is_sign_negative
+truncating_rounds_away f (fin s m e) is_held =
+    let (q, k, is_short, is_finite, in_steps) = in_units f s m e is_held in
+    ap (round_with ratio_floor ratio_floor f) (
+      add_values f (2 ^ low f) (two-pow-pos (low f)) (fin s m e) (nearly_half f s) s (q * 2 ^ k)
+        (added f) (refl, in_steps) (refl, (constants f).3))
+    ∙ rounds_away f s q k is_short is_finite
+    ∙ sym (
+        whole_of_value f (2 ^ low f) (two-pow-pos (low f)) (fin s m e) ratio_round_half_up s
+          (q * 2 ^ k) ratio_round_half_up_mono (refl, in_steps))
+truncating_rounds_away _ _ _ = refl

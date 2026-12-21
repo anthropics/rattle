@@ -1,44 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: the trait has no such member
+  --> bulk_clones.rs:11:5
+   |
+11 |     fn clone_in_bulk() {}
+   |     ^
 
-struct Cloned;
+error: the trait has no such member
+  --> bulk_clones.rs:21:5
+   |
+21 |     fn fill_in_bulk() {}
+   |     ^
 
-impl Clone for Cloned {
-    fn clone(&self) -> Cloned {
-        Cloned
-    }
+error: the trait has no such member
+  --> bulk_clones.rs:31:5
+   |
+31 |     fn contains_in_bulk() {}
+   |     ^
 
-    fn clone_in_bulk() {}
-}
+error: this type or trait has no member `clone_in_bulk`
+  --> bulk_clones.rs:35:8
+   |
+35 |     T::clone_in_bulk(&mut [], items)
+   |        ^^^^^^^^^^^^^
 
-struct Filled;
+error: this type or trait has no member `fill_in_bulk`
+  --> bulk_clones.rs:39:12
+   |
+39 |     Clone::fill_in_bulk(&mut [], &0u8)
+   |            ^^^^^^^^^^^^
 
-impl Clone for Filled {
-    fn clone(&self) -> Filled {
-        Filled
-    }
+error: this type or trait has no member `contains_in_bulk`
+  --> bulk_clones.rs:43:9
+   |
+43 |     u8::contains_in_bulk(&[], &0).is_ok()
+   |         ^^^^^^^^^^^^^^^^
 
-    fn fill_in_bulk() {}
-}
-
-struct Found;
-
-impl PartialEq for Found {
-    fn eq(&self, _other: &Found) -> bool {
-        true
-    }
-
-    fn contains_in_bulk() {}
-}
-
-fn through_bound<T: Clone>(items: &[T]) -> bool {
-    T::clone_in_bulk(&mut [], items)
-}
-
-fn through_trait() -> bool {
-    Clone::fill_in_bulk(&mut [], &0u8)
-}
-
-fn through_type() -> bool {
-    u8::contains_in_bulk(&[], &0).is_ok()
-}
+found 6 errors

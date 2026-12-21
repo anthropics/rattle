@@ -3,222 +3,328 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The semi-simplex category
+-- # Morphisms to `⦋ 1 ⦌`
 --
--- We define a category `SemiSimplexCategory` so that semi-simplicial objects can be defined as
--- functors from `SemiSimplexCategory ᵒᵖ` similarly as simplicial objects are functors from
--- `SimplexCategory`.
+-- We define a bijective map `SimplexCategory.to_mk₁` from `Fin (n + 2)` to `⦋ n ⦌ ⟶ ⦋ 1 ⦌`. This is
+-- used in the file `mathlib.AlgebraicTopology.SimplicialSet.StdSimplexOne` in the study of
+-- simplices in the simplicial set `Δ⟨ 1 ⟩`.
 
-from mathlib.Algebra.Arithmetic.FinPrelude use has_le
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.AlgebraicTopology.SimplexCategory.Basic use SimplexCategory-concrete_category
+from mathlib.Algebra.Arithmetic.FinPrelude use dec_lt
+from mathlib.AlgebraicTopology.SimplexCategory.Basic use
+    SimplexCategory-concrete_category, SimplexCategory-concrete_category-coe
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Category.Basic use ◌≫◌
-use mathlib.CategoryTheory.Category.Basic.Mono
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
 use mathlib.Core.Data.Function.Injective
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Order.Fin.Basic use Fin-linear_order, Fin-partial_order
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Category use categories, equivs, fins, finsets, lattices, naturals
+use mathlib.Logic.Equiv.Defs.Equiv
 use mathlib.Order.Hom.Basic.OrderEmbedding
 use mathlib.Order.Hom.Basic.OrderHom
 use mathlib.Order.Monotone.Defs.Monotone
 use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, by_fields, dec, in_all, in_eq, in_refl, refl, sym, ℕ, ↔_mp, ⇑, ⇓, ≡_encodes,
-    ◌+◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    #', El-mere, Fin, ap, by_em, dec, enc, fun_ext, in_and, in_eq, in_true, out_eq, out_false,
+    propext, refl, sym, ℕ, ⇑, ⇓, ∃, ≡_encodes, ≡_mere, -◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Fin-coded, OrderHom-coded, OrderHom-fun_like-coe,
-    PartialOrder-to_preorder, RelEmbedding-coded, ◌↪o◌
-from mathlib.Prelude.Category use
-    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-map, Mono,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, SmallCategory, cancel_Mono, 𝟙ₛ,
-    ⌜◌⌝ₛ, ◌$₁◌, ◌≫⟨◌⟩◌, ◌⟶ₛ◌, ◌⥤◌
+    Bijective, Bijectiveᵖ, Fin-coded, Finset, Injective, LinearOrder-to_partial_order, Surjective,
+    infer_instance, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false,
+    ite_congr, le_antisymm, le_rfl, lt_of_le_of_lt, not-le, not-lt, if◌then◌else◌
+from mathlib.Prelude.Category use CategoryStruct-comp, ◌⟶ₛ◌
+from mathlib.Solve.Omega use nat_arith
 from std.Equiv use ◌≃◌
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, inv_fun, mk, symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+use std.Logic.Iff
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, pred, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      cast_succ-lt-cast_succ_iff, cast_succ-lt-last, cast_succ-lt-succ, le_def, lt_def,
+      lt_of_le_of_lt, ne_of_lt, not-lt, one-eq-zero_iff, val-cast_succ, val-pred, val-succ,
+      zero-eq-one_iff, zero-le
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Data.Fin.Basic.Fin use ne-last_of_lt, ne-zero_of_lt
+  pub from mathlib.Data.Fin.SuccPred.Fin use
+      cast_pred, cast_succ-cast_pred, cast_succ-le-cast_succ_iff, cast_succ-lt-succ_iff,
+      cast_succ-pred-lt_iff, coe-cast_pred, pred_above, pred_above_of_cast_succ-lt,
+      pred_above_of_le-cast_succ, succ_above, succ_above_of_cast_succ-lt, succ_above_of_le-cast_succ
+  unfoldable pub from mathlib.Order.Fin.Basic.Fin use pred_above_order_hom, succ_above_order_emb
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, map-Injective
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Max.Finset use min', min'-le, min'-mem
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
 
-mod SimplexCategory where
+mod Grind where
+  pub mod Fin where
+    pub from mathlib.Core.Grind.Homo.Fin.Grind.Fin use eq_iff_val-eq
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le_of_lt, succ-ne_self
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ, lt_irrefl, lt_of_lt_of_le
+
+pub mod SimplexCategory where
   pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory use
-      Mono-iff_Injective, concrete_category
+      concrete_category, hom_coded
+  unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory use
+      mk_hom, δ, σ
 
   pub mod Hom where
     pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use ext
     unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
-        comp, id, mk, to_order_hom
+        comp, mk, to_order_hom
 
--- The category whose objects are indexed by `n : ℕ` and whose morphisms from n to m are order
--- embeddings `Fin (n.len + 1) ↪o Fin (m.len + 1)`. (This identifies to a wide subcategory of the
--- simplex category, which has the "same" objects, and morphisms
--- `Fin (n.len + 1) →o Fin (m.len + 1)`, see the faithful functor
--- `SemiSimplexCategory.to_simplex_category`.)
-pub record SemiSimplexCategory : Type 0 where
-  -- The length of an object in `SemiSimplexCategory`
-  pub len : ℕ
+pub mod SimplexCategory where
+  -- Given `i : Fin (n + 2)`, this is the morphism `⦋ n ⦌ ⟶ ⦋ 1 ⦌` in the simplex
+  -- category which corresponds to the monotone map `Fin (n + 1) → Fin 2` which
+  -- takes `i` times the value `0`.
+  unfoldable pub to_mk₁ : {n : ℕ} (i : Fin (n + 2)) → ⦋ n ⦌ ⟶ₛ ⦋ 1 ⦌
+  to_mk₁ {n} i = ⇑ (
+      Hom.mk {a = ⦋ n ⦌} {b = ⦋ 1 ⦌} (record {
+        to_fun = λ j. if Fin.cast_succ j <ᵖ i then #' 0 else #' 1;
+        monotone'' = Monotone.fold λ j₁ j₂ h.
+            by_em (Fin.cast_succ j₁ < i) (λ a. rw (ite-eq_left a) (Fin.zero-le _))
+              λ a.
+                rw (ite-eq_right a,
+                    ite-eq_right λ b. a (lt_of_le_of_lt (Fin.cast_succ-le-cast_succ_iff.1 h) b))
+                  le_rfl;
+      }))
 
-pub mod SemiSimplexCategory where
-  instance abbrev pub coded : Coded SemiSimplexCategory
-  coded = by_fields _ (λ s. s.len) (λ t. record { len = t }) λ _. Id.refl
+  mod _ {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) where
+    pub to_mk₁_apply : ⟦ to_mk₁ i ⟧ j ≡ (if Fin.cast_succ j <ᵖ i then #' 0 else #' 1)
+    unfolding DFunLike.coe to_mk₁ Hom.mk Hom.to_order_hom
+    to_mk₁_apply = refl
 
-  abbrev pub mk : (len : ℕ) → SemiSimplexCategory
-  mk len = record { len = len }
+    pub to_mk₁_apply_eq-zero_iff : ⟦ to_mk₁ i ⟧ j ≡ #' 0 ↔ Fin.cast_succ j < i
+    to_mk₁_apply_eq-zero_iff =
+        (λ e.
+            by_em (Fin.cast_succ j < i) (λ l. l)
+              λ c.
+                absurd
+                  let q = Fin.one-eq-zero_iff.0 (
+                      sym (
+                        ite-eq_right_of_eq-false {dc = infer_instance} _ _
+                          (propext (λ l. absurd (c l), λ f. absurd (out_false f))))
+                      ∙ rw to_mk₁_apply at e) in
+                    omega nat_arith,
+          λ h.
+            rw to_mk₁_apply
+              (ite-eq_left_of_eq-true {dc = infer_instance} _ _ (propext (λ _. in_true, λ _. h))))
 
-  mod _ {x y : SemiSimplexCategory} where
-    pub ext : (len : x.len ≡ y.len) → x ≡ y
-    ext len i = record { len = len i }
+    pub to_mk₁_of_cast_succ-lt : (h : Fin.cast_succ j < i) → ⟦ to_mk₁ i ⟧ j ≡ #' 0
+    to_mk₁_of_cast_succ-lt h =
+        rw to_mk₁_apply
+          (ite-eq_left_of_eq-true {dc = infer_instance} _ _ (propext (λ _. in_true, λ _. h)))
 
-    pub ext_iff : x ≡ y ↔ x.len ≡ y.len
-    ext_iff = (ap λ s. s.len, ext)
+    pub to_mk₁_apply_eq-one_iff : ⟦ to_mk₁ i ⟧ j ≡ #' 1 ↔ i ≤ Fin.cast_succ j
+    to_mk₁_apply_eq-one_iff =
+        (λ e.
+            by_em (i ≤ Fin.cast_succ j) (λ l. l)
+              λ c.
+                absurd
+                  let q = Fin.zero-eq-one_iff.0 (
+                      sym (
+                        ite-eq_left_of_eq-true {dc = infer_instance} _ _
+                          (propext (λ _. in_true, λ _. not-le.0 c)))
+                      ∙ rw to_mk₁_apply at e) in
+                    omega nat_arith,
+          λ h. rw to_mk₁_apply (
+            ite-eq_right_of_eq-false {dc = infer_instance} _ _
+              (propext (λ l. absurd (not-lt.1 h l), λ f. absurd (out_false f)))))
 
-  -- The type of morphisms in the semi-simplex category are order embeddings.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub Hom : (n m : SemiSimplexCategory) → Type 0
-  Hom n m = Fin (n.len + 1) ↪o Fin (m.len + 1)
+    pub to_mk₁_of_le-cast_succ : (h : i ≤ Fin.cast_succ j) → ⟦ to_mk₁ i ⟧ j ≡ #' 1
+    to_mk₁_of_le-cast_succ h = rw to_mk₁_apply (
+        ite-eq_right_of_eq-false {dc = infer_instance} _ _
+          (propext (λ l. absurd (not-lt.1 h l), λ f. absurd (out_false f))))
 
-  pub mod Hom where
-    abbrev pub coded : {n m : SemiSimplexCategory} → Coded (Hom n m)
-    coded = OrderEmbedding.coded
+  mod _ {n : ℕ} (i : Fin (n + 3)) (j : Fin (n + 2)) where
+    pub δ-comp-to_mk₁_of_le : (h : i ≤ Fin.cast_succ j)
+        → δ j ≫ to_mk₁ i
+          ≡ to_mk₁ (Fin.cast_pred i (Fin.ne-last_of_lt (lt_of_le_of_lt h Fin.cast_succ-lt-succ)))
+    unfolding CategoryStruct-comp DFunLike.coe Fin.succ_above_order_emb OrderEmbedding.of_map_le_iff
+        OrderEmbedding.of_strict_mono OrderEmbedding.to_order_hom OrderHom.comp
+        RelEmbedding.of_map_rel_iff Hom.comp Hom.mk Hom.to_order_hom mk_hom δ
+    δ-comp-to_mk₁_of_le h =
+        ConcreteCategory.hom_ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category⦄ _ _ λ k.
+          out_eq (in_eq (
+            to_mk₁_apply i (Fin.succ_above j k)
+            ∙ ite_congr (propext (key k)) (λ _. refl) (λ _. refl)
+            ∙ sym (
+                to_mk₁_apply
+                  (Fin.cast_pred i (Fin.ne-last_of_lt (lt_of_le_of_lt h Fin.cast_succ-lt-succ)))
+                  k)))
+      where
+        D : (a b c : ℕ) → b ≤ a → c ≤ b → a + 1 < c ↔ a < c
+        D a b c p q = (λ x. omega (nat_arith, x, p, q), λ x. omega (nat_arith, x, p, q))
 
-  instance abbrev pub small_category : SmallCategory SemiSimplexCategory
-  small_category = record {
-    to_category_struct = record {
-      to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
-      id = λ _. ⇑ (RelEmbedding.refl ◌≤ᵖ◌);
-      comp = λ _ _ _ f g. ⇑ (RelEmbedding.trans (⇓ f) (⇓ g));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe Embedding.refl Embedding.trans
-          RelEmbedding.refl RelEmbedding.trans in
-        λ _ _ f. in_refl;
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe Embedding.refl Embedding.trans
-          RelEmbedding.refl RelEmbedding.trans in
-        λ _ _ f. in_refl;
-    assoc' =
-        unfold CategoryStruct-comp DFunLike.coe Embedding.trans RelEmbedding.trans in
-        λ _ _ _ _ f g h. in_refl;
-  }
+        key : (k : Fin (n + 1))
+            → Fin.cast_succ (Fin.succ_above j k) < i
+              ↔ Fin.cast_succ k
+                < Fin.cast_pred i (Fin.ne-last_of_lt (lt_of_le_of_lt h Fin.cast_succ-lt-succ))
+        key k =
+            by_em (Fin.cast_succ k < j)
+              (λ t.
+                rw (Fin.succ_above_of_cast_succ-lt j k t)
+                  (simp (Fin.lt_def, Fin.val-cast_succ, Fin.coe-cast_pred) Iff.rfl))
+              λ f. rw (Fin.succ_above_of_le-cast_succ j k (Fin.not-lt.0 f)) (
+                simp (Fin.lt_def, Fin.val-cast_succ, Fin.val-succ, Fin.coe-cast_pred)
+                  (D _ _ _ (rw Fin.val-cast_succ at (Fin.le_def.0 (Fin.not-lt.0 f)))
+                    (rw Fin.val-cast_succ at (Fin.le_def.0 h))))
 
-pub from SemiSimplexCategory use
-    coded as SemiSimplexCategory-coded, small_category as SemiSimplexCategory-small_category
+    pub δ-comp-to_mk₁_of_lt :
+        (h : Fin.cast_succ j < i) → δ j ≫ to_mk₁ i ≡ to_mk₁ (Fin.pred i (Fin.ne-zero_of_lt h))
+    unfolding CategoryStruct-comp DFunLike.coe Fin.succ_above_order_emb OrderEmbedding.of_map_le_iff
+        OrderEmbedding.of_strict_mono OrderEmbedding.to_order_hom OrderHom.comp
+        RelEmbedding.of_map_rel_iff Hom.comp Hom.mk Hom.to_order_hom mk_hom δ
+    δ-comp-to_mk₁_of_lt h =
+        ConcreteCategory.hom_ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category⦄ _ _ λ k.
+          out_eq (in_eq (
+            to_mk₁_apply i (Fin.succ_above j k)
+            ∙ ite_congr (propext (key k)) (λ _. refl) (λ _. refl)
+            ∙ sym (to_mk₁_apply (Fin.pred i (Fin.ne-zero_of_lt h)) k)))
+      where
+        A : (a b c : ℕ) → a < b → b < c → a < c ↔ a < c - 1
+        A a b c p q = (λ x. omega (nat_arith, x, p, q), λ x. omega (nat_arith, x, p, q))
 
-pub mod Equiv where
-  abbrev pub via_order_embedding : {a b : SemiSimplexCategory} (x : a ⟶ₛ b ≃ a ⟶ₛ b)
-      → a ⟶ₛ b ≃ (Fin (a.len + 1) ↪o Fin (b.len + 1))
-  via_order_embedding {a} {b} x =
-      mk (λ a. ⇓ (x.0 a)) (λ a. inv_fun x (⇑ a)) (equiv_left x)
-        (in_all λ x'. in_eq (
-          ap (λ (x : a ⟶ₛ b). ⇓ x) {x = x.0 (inv_fun x (⇑ x'))} {y = ⇑ x'}
-            (dec (equiv_right x ⬝ ⇑ x'))))
+        B : (a c : ℕ) → a + 1 < c ↔ a < c - 1
+        B a c = (λ x. omega (nat_arith, x), λ x. omega (nat_arith, x))
 
-pub mod SemiSimplexCategory where
-  -- Morphisms `n ⟶ m` in `SemiSimplexCategory` identify to order embeddings
-  -- `Fin (n.len + 1) ↪o Fin (m.len + 1)`.
-  unfoldable pub hom_equiv :
-      {n m : SemiSimplexCategory} → n ⟶ₛ m ≃ (Fin (n.len + 1) ↪o Fin (m.len + 1))
-  hom_equiv {n} {m} = Equiv.via_order_embedding (Equiv.refl (n ⟶ₛ m))
+        key : (k : Fin (n + 1))
+            → Fin.cast_succ (Fin.succ_above j k) < i
+              ↔ Fin.cast_succ k < Fin.pred i (Fin.ne-zero_of_lt h)
+        key k =
+            by_em (Fin.cast_succ k < j)
+              (λ t. rw (Fin.succ_above_of_cast_succ-lt j k t) (
+                simp (Fin.lt_def, Fin.val-cast_succ, Fin.val-pred)
+                  (A _ _ _ (rw Fin.val-cast_succ at (Fin.lt_def.0 t))
+                    (rw Fin.val-cast_succ at (Fin.lt_def.0 h)))))
+              λ f.
+                rw (Fin.succ_above_of_le-cast_succ j k (Fin.not-lt.0 f))
+                  (simp (Fin.lt_def, Fin.val-cast_succ, Fin.val-succ, Fin.val-pred) (B _ _))
 
-  pub hom_equiv-id :
-      (a : SemiSimplexCategory) → ⟦ hom_equiv {n = a} {m = a} ⟧ (𝟙ₛ a) ≡ RelEmbedding.refl ◌≤ᵖ◌
-  unfolding CategoryStruct-id DFunLike.coe Equiv.refl hom_equiv
-  hom_equiv-id a = refl
+  mod _ {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) where
+    pub σ-comp-to_mk₁_of_le : (h : i ≤ Fin.cast_succ j) → σ j ≫ to_mk₁ i ≡ to_mk₁ (Fin.cast_succ i)
+    unfolding CategoryStruct-comp DFunLike.coe Fin.pred_above_order_hom OrderHom.comp Hom.comp
+        Hom.mk Hom.to_order_hom mk_hom σ
+    σ-comp-to_mk₁_of_le h =
+        ConcreteCategory.hom_ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category⦄ _ _ λ k.
+          out_eq (in_eq (
+            to_mk₁_apply i (Fin.pred_above j k)
+            ∙ ite_congr (propext (key k)) (λ _. refl) (λ _. refl)
+            ∙ sym (to_mk₁_apply (Fin.cast_succ i) k)))
+      where
+        key : (k : Fin (n + 2))
+            → Fin.cast_succ (Fin.pred_above j k) < i ↔ Fin.cast_succ k < Fin.cast_succ i
+        key k =
+            by_em (Fin.cast_succ j < k)
+              (λ t.
+                let bad : k ≤ i → ⊥ =
+                  λ e. Fin.ne_of_lt (Fin.lt_of_le_of_lt e (Fin.lt_of_le_of_lt h t)) refl in
+                rw (Fin.pred_above_of_cast_succ-lt j k t)
+                  (λ a. absurd (bad ((Fin.cast_succ-pred-lt_iff (Fin.ne-zero_of_lt t)).0 a)),
+                    λ b. absurd (bad (Fin.le_def.1 (Nat.le_of_lt (Fin.lt_def.0
+                        (Fin.cast_succ-lt-cast_succ_iff.0 b)))))))
+              λ f.
+                rw (Fin.pred_above_of_le-cast_succ j k (Fin.not-lt.0 f), Fin.cast_succ-cast_pred)
+                  (Iff.symm Fin.cast_succ-lt-cast_succ_iff)
 
-  mod _ {a b : SemiSimplexCategory} where
-    pub hom_equiv-comp : {c : SemiSimplexCategory} (f : a ⟶ₛ b) (g : b ⟶ₛ c)
-        → ⟦ hom_equiv {n = a} {m = c} ⟧ (f ≫ g)
-          ≡ RelEmbedding.trans (⟦ hom_equiv {n = a} {m = b} ⟧ f) (⟦ hom_equiv {n = b} {m = c} ⟧ g)
-    unfolding CategoryStruct-comp DFunLike.coe Equiv.refl hom_equiv
-    hom_equiv-comp f g = refl
+    pub σ-comp-to_mk₁_of_lt : (h : Fin.cast_succ j < i) → σ j ≫ to_mk₁ i ≡ to_mk₁ (Fin.succ i)
+    unfolding CategoryStruct-comp DFunLike.coe Fin.pred_above_order_hom OrderHom.comp Hom.comp
+        Hom.mk Hom.to_order_hom mk_hom σ
+    σ-comp-to_mk₁_of_lt h =
+        ConcreteCategory.hom_ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category⦄ _ _ λ k.
+          out_eq (in_eq (
+            to_mk₁_apply i (Fin.pred_above j k)
+            ∙ ite_congr (propext (key k)) (λ _. refl) (λ _. refl)
+            ∙ sym (to_mk₁_apply (Fin.succ i) k)))
+      where
+        key : (k : Fin (n + 2))
+            → Fin.cast_succ (Fin.pred_above j k) < i ↔ Fin.cast_succ k < Fin.succ i
+        key k =
+            by_em (Fin.cast_succ j < k)
+              (λ t. rw (Fin.pred_above_of_cast_succ-lt j k t) (
+                Iff.trans (Fin.cast_succ-pred-lt_iff (Fin.ne-zero_of_lt t))
+                  (Iff.symm Fin.cast_succ-lt-succ_iff)))
+              λ f.
+                let ki = Fin.lt_of_le_of_lt (Fin.not-lt.0 f) h in
+                rw (Fin.pred_above_of_le-cast_succ j k (Fin.not-lt.0 f), Fin.cast_succ-cast_pred)
+                  (λ _. Fin.cast_succ-lt-succ_iff.1 (Fin.le_def.1 (Nat.le_of_lt (Fin.lt_def.0 ki))),
+                    λ _. ki)
 
-    pub hom_ext :
-        {f g : a ⟶ₛ b} (h : ⟦ hom_equiv {n = a} {m = b} ⟧ f ≡ ⟦ hom_equiv {n = a} {m = b} ⟧ g)
-        → f ≡ g
-    hom_ext {f} {g} h = Injective.unfold (Equiv.injective hom_equiv) f g h
+  pub to_mk₁-Injective : {n : ℕ} → Injective (to_mk₁ {n = n})
+  to_mk₁-Injective {n} =
+      Injective.fold λ i j h. le_antisymm (not-lt.0 (go j i (sym h))) (not-lt.0 (go i j h))
+    where
+      go : (i j : Fin (n + 2)) → to_mk₁ i ≡ to_mk₁ j → i < j → ⊥
+      go i j h l =
+          let x : Fin (n + 1) =
+            Fin.mk i.val (Nat.lt_of_lt_of_le (Fin.lt_def.0 l) (Nat.le_of_lt-succ (Fin.is_lt j))) in
+          let nl : ¬ (Fin.cast_succ x < i) =
+            λ q. Nat.lt_irrefl i.val (rw (Fin.val-cast_succ x) at (Fin.lt_def.0 q)) in
+          let lt : Fin.cast_succ x < j = Fin.lt_def.1 (rw (Fin.val-cast_succ x) (Fin.lt_def.0 l)) in
+          Nat.succ-ne_self 1 (
+            Fin.one-eq-zero_iff.0 (
+              rw (to_mk₁_apply i x, to_mk₁_apply j x, ite-eq_right nl, ite-eq_left lt) at
+                (ap (λ f. ⟦ f ⟧ x) h)))
 
-    pub hom_ext_iff :
-        {f g : a ⟶ₛ b} → f ≡ g ↔ ⟦ hom_equiv {n = a} {m = b} ⟧ f ≡ ⟦ hom_equiv {n = a} {m = b} ⟧ g
-    hom_ext_iff = (ap ⟦ hom_equiv {n = a} {m = b} ⟧, hom_ext)
+  pub to_mk₁-Surjective : {n : ℕ} → Surjective (to_mk₁ {n = n})
+  to_mk₁-Surjective {n} = Surjective.fold λ f.
+      by_em (Finset.Nonempty (S f))
+        (λ hS. E f (Fin.cast_succ (Finset.min' (S f) hS)) λ j.
+          (λ h.
+              let m = Fin.le_def.0 (
+                rw ((mem_s f _).0 (Finset.min'-mem (S f) hS)) at (
+                  Monotone.unfold (OrderHom.monotone (Hom.to_order_hom (⇓ f))) _ j
+                    (Fin.cast_succ-le-cast_succ_iff.0 h))) in
+              let t = Fin.is_lt (⟦ f ⟧ j) in (Grind.Fin.eq_iff_val-eq _ _).1 (omega nat_arith),
+            λ h. Fin.cast_succ-le-cast_succ_iff.1 (Finset.min'-le (S f) j ((mem_s f j).1 h))))
+        λ hS. E f (Fin.last _) λ j. (λ h. absurd (not-lt.1 h (Fin.cast_succ-lt-last j)),
+          λ h. absurd (hS (Finset.Nonempty.fold (∣ (j, (mem_s f j).1 h) ∣₁))))
+    where
+      S : (f : ⦋ n ⦌ ⟶ₛ ⦋ 1 ⦌) → Finset (Fin (n + 1))
+      S f = Finset.filter (λ j. ⟦ f ⟧ j ≡ᵖ #' 1) Finset.univ
 
-  -- The inclusion functor `SemiSimplexCategory ⥤ SimplexCategory`.
-  abbrev pub to_simplex_category : ⌜ SemiSimplexCategory ⌝ₛ ⥤ ⌜ SimplexCategory ⌝ₛ
-  to_simplex_category = record {
-    obj = λ n. record { len = n.len };
-    map = λ X Y f. ⇑ (
-        SimplexCategory.Hom.mk {a = ⦋ X.len ⦌} {b = ⦋ Y.len ⦌}
-          (OrderEmbedding.to_order_hom (⟦ hom_equiv {n = X} {m = Y} ⟧ f)));
-    map_id' =
-        unfold CategoryStruct-id DFunLike.coe Embedding.refl Equiv.refl OrderEmbedding.to_order_hom
-          OrderHom.id RelEmbedding.refl hom_equiv SimplexCategory.Hom.id in
-        λ _. in_refl;
-    map_comp' =
-        unfold CategoryStruct-comp DFunLike.coe Embedding.trans Equiv.refl
-          OrderEmbedding.to_order_hom OrderHom.comp RelEmbedding.trans hom_equiv
-          SimplexCategory.Hom.comp SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom in
-        λ _ _ _ _ _. in_refl;
-  }
+      mem_s : (f : ⦋ n ⦌ ⟶ₛ ⦋ 1 ⦌) (j : Fin (n + 1)) → j ∈ S f ↔ ⟦ f ⟧ j ≡ #' 1
+      mem_s f j =
+          (λ h. dec (Finset.mem-filter.0 h).1, λ h. Finset.mem-filter.1 (Finset.mem-univ j, enc h))
 
-  pub to_simplex_category-obj : (n : ℕ) → to_simplex_category.obj (mk n) ≡ ⦋ n ⦌
-  to_simplex_category-obj n = refl
+      fin2 : (a b : Fin 2) → (a ≡ #' 1 ↔ b ≡ #' 1) → a ≡ b
+      fin2 a b h =
+          by_em (a ≡ #' 1) (λ ha. ha ∙ sym (h.0 ha))
+            λ na.
+              (Grind.Fin.eq_iff_val-eq a b).1
+                let va : a.val ≢ 1 = λ e. na ((Grind.Fin.eq_iff_val-eq a (#' 1)).1 e) in
+                  let vb : b.val ≢ 1 = λ e. na (h.1 ((Grind.Fin.eq_iff_val-eq b (#' 1)).1 e)) in
+                  omega nat_arith
 
-  instance pub faithful_simplex_category : Functor.Faithful to_simplex_category
-  unfolding OrderEmbedding.to_order_hom SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom
-  faithful_simplex_category = Functor.Faithful.mk λ X Y. Injective.fold λ _ _ h. hom_ext (
-      RelEmbedding.ext λ x.
-        unfold DFunLike.coe in
-        ConcreteCategory.congr_hom ⦃flFC = _⦄ ⦃conCFC = SimplexCategory.concrete_category⦄ h x)
+      E : (f : ⦋ n ⦌ ⟶ₛ ⦋ 1 ⦌) (i : Fin (n + 2))
+          → ((j : Fin (n + 1)) → i ≤ Fin.cast_succ j ↔ ⟦ f ⟧ j ≡ #' 1)
+          → ∃ λ (k : Fin (n + 2)). to_mk₁ k ≡ f
+      E f i h = ∣ (i,
+          Hom.ext _ f (
+            OrderHom.ext _ _
+              (fun_ext λ j. fin2 _ _ (Iff.trans (to_mk₁_apply_eq-one_iff i j) (h j))))) ∣₁
 
-  mod _ {n m : SemiSimplexCategory} where
-    instance pub mono_simplex_category : (f : n ⟶ₛ m) → Mono (to_simplex_category $₁ f)
-    unfolding OrderEmbedding.to_order_hom SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom
-    mono_simplex_category f =
-        unfold DFunLike.coe in
-        SimplexCategory.Mono-iff_Injective.1 (RelEmbedding.injective
-          (⟦ hom_equiv {n = n} {m = m} ⟧ f))
+  pub to_mk₁-Bijective : {n : ℕ} → Bijective (to_mk₁ {n = n})
+  unfolding Bijectiveᵖ
+  to_mk₁-Bijective = in_and to_mk₁-Injective to_mk₁-Surjective
 
-    instance pub mono : (f : n ⟶ₛ m) → Mono f
-    mono f = Mono.mk λ Z g h e. in_eq (
-        Injective.unfold (Functor.map-Injective to_simplex_category) g h (
-          (cancel_Mono (to_simplex_category $₁ f)).0 (
-            sym (Functor.map-comp to_simplex_category g f)
-            ∙ ap (Functor-map to_simplex_category) e
-            ∙ Functor.map-comp to_simplex_category h f)))
+  -- The bijection `Fin (n + 2) ≃ (⦋ n ⦌ ⟶ ⦋ 1 ⦌)` which sends `i : Fin (n + 2)` to the
+  -- morphism `⦋ n ⦌ ⟶ ⦋ 1 ⦌` in the simplex category which corresponds to the monotone map
+  -- `Fin (n + 1) → Fin 2` which takes `i` times the value `0`.
+  unfoldable pub to_mk₁_equiv : {n : ℕ} → Fin (n + 2) ≃ ⦋ n ⦌ ⟶ₛ ⦋ 1 ⦌
+  to_mk₁_equiv = Equiv.of_bijective to_mk₁ to_mk₁-Bijective
 
-    mod _ (f : to_simplex_category.obj n ⟶ₛ to_simplex_category.obj m) ⦃monof : Mono f⦄ where
-      -- Constructor for morphisms in `SemiSimplexCategory` which takes as an input
-      -- a monomorphism in `SimplexCategory`.
-      unfoldable pub hom_of_mono : n ⟶ₛ m
-      hom_of_mono = ⟦ Equiv.symm (hom_equiv {n = n} {m = m}) ⟧ (
-          OrderEmbedding.of_strict_mono
-            ⟦ SimplexCategory.Hom.to_order_hom {a = to_simplex_category.obj n}
-              {b = to_simplex_category.obj m} (⇓ f) ⟧
-            (Monotone.StrictMono-of_Injective
-              (OrderHom.monotone (
-                SimplexCategory.Hom.to_order_hom {a = to_simplex_category.obj n}
-                  {b = to_simplex_category.obj m} (⇓ f)))
-              (↔_mp SimplexCategory.Mono-iff_Injective monof)))
-
-      pub to_simplex_category-map-hom_of_mono : to_simplex_category $₁ hom_of_mono ≡ f
-      unfolding DFunLike.coe Equiv.refl OrderEmbedding.of_map_le_iff OrderEmbedding.of_strict_mono
-          OrderEmbedding.to_order_hom RelEmbedding.of_map_rel_iff hom_equiv hom_of_mono
-          SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom
-      to_simplex_category-map-hom_of_mono = SimplexCategory.Hom.ext _ _ refl
-
-pub from SemiSimplexCategory use
-    faithful_simplex_category as SemiSimplexCategory-faithful_simplex_category,
-    mono_simplex_category as SemiSimplexCategory-mono_simplex_category,
-    mono as SemiSimplexCategory-mono
+  pub to_mk₁_equiv_apply : {n : ℕ} (i : Fin (n + 2)) → ⟦ to_mk₁_equiv {n = n} ⟧ i ≡ to_mk₁ i
+  unfolding DFunLike.coe Equiv.of_bijective to_mk₁_equiv
+  to_mk₁_equiv_apply i = refl
 
 -- ── rulesets
-pub ruleset simps = (SemiSimplexCategory.hom_equiv-id,
-    SemiSimplexCategory.to_simplex_category-map-hom_of_mono, SemiSimplexCategory.hom_equiv-comp)
+pub ruleset simps = (SimplexCategory.to_mk₁_equiv_apply)

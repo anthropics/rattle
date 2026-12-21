@@ -1,59 +1,39 @@
+-- expect: reject [Unsolved] p
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- As core/ABlankThatALaterArgumentDecidesUnderATypeByCases, with a projection for the application: a RIGHT program that antt does not admit.
+data B : Type 0 where
+  tt ff : B
 
-mod ABlankThatALaterArgumentDecidesUnderARecordTypeByCases
-mod ABlankThatOnlyALaterFieldDecidesThroughAFieldThatWaits
-mod AFieldNamedLikeAnOpenedOne
-mod AWordThatIsALabelAndAPartOfAnOperator
-mod AnnotatedPatternAtAnotherDomain
-mod AnnotatedPatternNamesItsOwnPart
-mod ElimOnTt
-mod EmptyRecordWithNothingExpected
-mod FieldGivenTwiceToARecordWithNoName
-mod FieldIsALine
-mod FieldMissingFromARecordWithNoName
-mod FieldNamedLikeModuleParameter
-mod FieldProjectionFromUndetermined
-mod FieldThatARecordTypeWithNoNameLacks
-mod ImplicitAgainstTupleOfItsOwnProjections
-mod ImplicitBinderInARecordTypeWithNoName
-mod LabelTwiceInARecordType
-mod NoSuchFieldInARecordTypeWithNoName
-mod NumberProjectedFromNamedFields
-mod OpenBadChain
-mod OpenClash
-mod OpenGroupNamesNoField
-mod OpenGroupOfNoRecord
-mod OpenHidesNothing
-mod OpenInAWhereBlockOfAnotherRecord
-mod OpenInAWhereBlockOfTwoRecords
-mod OpenNotAField
-mod OpenNotARecord
-mod OpenOfARecordLiteral
-mod OpenOfATermOfAnotherType
-mod OpenOfATermThatLeavesAnImplicitOpen
-mod OpenOfATypeThatIsStuck
-mod OpenRecordNamesNoField
-mod OpenRecordOfADefinitionThatDoesNotUnfold
-mod OpenRecordOfNoRecord
-mod OpenWrongValue
-mod OpenedTermIsNotReadAgainAtAUse
-mod RecordPatternAtADefinitionThatDoesNotUnfold
-mod RecordPatternAtAFieldThatTakesALaterImplicitArgument
-mod RecordPatternAtAFieldThatTakesImplicitArguments
-mod RecordPatternAtATypeThatNothingDecides
-mod RecordPatternAtNoRecordType
-mod RecordPatternHoldsAConstructor
-mod RecordPatternInAClauseThatDoesNotFit
-mod RecordPatternInATuplePatternAtATypeThatNothingDecides
-mod RecordPatternLeavesAFieldOut
-mod RecordPatternNamesAFieldTwice
-mod RecordPatternNamesNoField
-mod RecordTypesDifferByALabel
-mod RecordTypesDifferByTheOrder
-mod RecordValueWhereAUniverseIsExpected
-mod RecordValueWithNothingExpected
-mod TupleAgainstNamedFields
-mod TuplePatternAgainstNamedFields
-mod UpdateKeepsAFieldWhoseTypeMoves
-mod ZeroFieldProjection
+pub data N : Type 0 where
+  ze : N
+  su : N → N
+
+data Eq (x : N) : N → Type 0 where
+  rfl : Eq x x
+
+abbrev g : N → N
+g x = ze
+
+pub record R : Type 0 where
+  pub fst : N
+  pub snd : N
+
+abbrev U : B → Type 0
+U tt = R
+U ff = N
+
+abbrev pr1 : R → N
+pr1 r = r.fst
+
+abbrev pr2 : R → N
+pr2 r = r.fst
+
+data Q (r : R) : Type 0 where
+  mq : Q r
+
+abbrev sh : (r : R) → Eq (g (pr1 r)) (g (pr2 r)) → Q r → N
+sh r q h = ze
+
+abbrev p : (k : (b : B) → U b) → Q (k tt) → N
+p k h = sh (k _) rfl h

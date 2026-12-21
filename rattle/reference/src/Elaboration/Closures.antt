@@ -1,95 +1,101 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A closure is the tuple of its captures. Its function takes that, by pointer unless it is only
--- `FnOnce`, and a tuple of arguments.
+-- Statements, conditions and matches.
 
+use Rattle.body.specs.Syntax as Code
 from Rattle.body.specs.Syntax use Variable
-from Rattle.body.specs.Types use Access, shared, unique
-from RattleReference.Elaboration.Builder use Build, DropScope, Steps, aggregate, all_items, store
-from RattleReference.Elaboration.Captures use
-    ClosureKind, captures, fn, fn_mut, fn_once, kind_of_closure, outer_uses, traits_of_kind
-from RattleReference.Elaboration.Fields use fields_at
-from RattleReference.Elaboration.Functions use FunctionPlan, build_function, run_body
-from RattleReference.Elaboration.Places use
-    Place, Use, contents, deref_place, empties, moving, project, type_at, writes
-from RattleReference.Elaboration.Temporaries use Elaborator
-from RattleReference.Elaboration.Uses use borrow, borrow_type, copy_or_move, stands_for
-from RattleReference.Names.Items use Id, Items
+from RattleReference.Checks.Boxes use check_move_from, match_leaves_rest
+from RattleReference.Checks.Exhaustiveness use require_exhaustive
+from RattleReference.Elaboration.Builder use
+    Build, DropScope, Steps, emit, move_to, temporary_scope, variable_scope
+from RattleReference.Elaboration.Jumps use
+    Fallible, drop_scope, fail_unless, first_success, in_new, on_failure
+from RattleReference.Elaboration.Patterns use
+    Way, every_way, give_places, match_any, use_by_patterns, variables_of, ways
+from RattleReference.Elaboration.Places use Place, empties, is_owned, reading
+from RattleReference.Elaboration.Temporaries use
+    Elaborator, Position, as_operand, as_place, as_temporary_scope, ordinary
+from RattleReference.Elaboration.Uses use use_place
 from RattleReference.Prelude use
-    Bool, List, Option, [], for_each, get, internal_error, is_some, last_or, map, modify, pure,
-    skip, try_map, when, without, without_last, zip, if◌then◌else◌, ◌++◌, ◌==◌, ◌>>=◌, ◌>>◌, ◌∷◌
-from RattleReference.Traits.Environments use Closure
-from RattleReference.Types use
-    Ty, closure_ty, inner_tuples, of_tuple, parts, reference_ty, shape, unit
-from RattleReference.Typing.Tree use Expr, Pattern
-
-abbrev access_for : Use → Access
-access_for how = if writes how then unique else shared
-
-abbrev capture_type : Items → Place × Use → Ty
-capture_type items (place, how) =
-    if empties how then type_at place else borrow_type items (access_for how) place
-
-abbrev capture_value : Place × Use → Build Variable
-capture_value (place, how) =
-    if empties how then copy_or_move place else borrow (access_for how) place
-
--- Inside the closure, a captured place is a field of that tuple, or is behind one.
-abbrev find_in : (slot : Place) → Place × Use → Steps
-find_in slot (place, moving) = stands_for place slot
-find_in slot (project base contents τ, _) =
-    stands_for (project base contents τ) (project slot contents τ)
-find_in slot (place, _) = stands_for place (deref_place slot)
-
-abbrev with_captures : ClosureKind → (tuple : Ty) → List (Place × Use) → FunctionPlan → FunctionPlan
-with_captures kind tuple held plan =
-    let self : Ty = elim kind [
-      | fn ↦ reference_ty shared tuple
-      | fn_mut ↦ reference_ty unique tuple
-      | fn_once ↦ tuple
-    ] in
-    let body = λ (scope : DropScope). (do
-      received ← store scope self 0
-      slots ← fields_at (elim kind [ fn_once ↦ received | _ ↦ deref_place received ]) 0
-      for_each (zip slots held) λ (slot, capture). find_in slot capture
-      plan.body scope) in
-    record plan { parameters = self ∷ skip 1 plan.parameters; body = body }
-
-abbrev nested_fields_at : Place → (inner : List Ty) → Build (List Place)
-nested_fields_at tuple [] = fields_at tuple 0
-nested_fields_at tuple (_ ∷ inner) = do
-  fields ← fields_at tuple 0
-  pure (without_last fields ++ (← nested_fields_at (last_or tuple fields) inner))
+    Bool, List, [], any, done, false, for_each, is_empty, map, not, only_if, some, when, without,
+    if◌then◌else◌, ◌&&◌, ◌>>=◌, ◌>>◌, ◌∷◌
+from RattleReference.Typing.Tree use
+    Expr, Pattern, Tree, absent, arm, bind, case, declare, discard, expr, from_many, holds, many,
+    matches, maybe, present, statement, test, type_of
 
 mod _ ⦃inner : Elaborator⦄ where
-  abbrev closure_body : (arguments : Ty) → List Pattern → Expr → DropScope → Build Variable
-  closure_body arguments patterns body scope = do
-    fields ← nested_fields_at (← store scope arguments 1) (inner_tuples arguments)
-    run_body patterns (map (λ it. copy_or_move it >>= store scope (type_at it)) fields) body scope
+  -- Each pattern comes with whether it has a guard.
+  abbrev scrutinee : Position → List (Pattern × Bool) → Expr → Build Place
+  scrutinee position patterns value = do
+    how ← use_by_patterns (map (λ it. it.0) patterns)
+    when (empties how) (check_move_from value (match_leaves_rest (type_of value) patterns))
+    as_place position how value
 
-  abbrev pub closure_value :
-      Ty → (is_move : Bool) (expected : Option Id) → List Pattern → Expr → Build Variable
-  closure_value (closure_ty id arguments result enclosing) is_move expected patterns body = do
-    items ← all_items
-    let plan : FunctionPlan = record {
-      parameters = [ unit, arguments ];
-      result = result;
-      body = closure_body arguments patterns body;
-    }
-    uses ← outer_uses plan
-    let kind = kind_of_closure items expected uses
-    held ← captures is_move uses
-    let tuple = shape of_tuple (map (capture_type items) held)
-    let known : Closure = record {
-      id = id;
-      holds = parts tuple;
-      traits = traits_of_kind items kind;
-    }
-    modify λ it. record it { env.closures = known ∷ without (λ old. old.id == id) it.env.closures }
-    when (is_some (← get).draft) do
-      function ← build_function (with_captures kind tuple held plan)
-      let τ = closure_ty id arguments result enclosing
-      modify λ it. record it { output.closures = (τ, function) ∷ it.output.closures }
-    try_map held capture_value >>= aggregate tuple 0
-  closure_value _ _ _ _ _ = internal_error "a closure has another type"
+  abbrev match_place : DropScope → Pattern → Place → Fallible
+  match_place scope wanted place = match_any scope (ways wanted place) λ _. done
+
+  abbrev pub bind_place : DropScope → Pattern → Place → Steps
+  bind_place scope wanted place = do
+    require_exhaustive place [ wanted ]
+    match_place scope wanted place (emit Code.unreachable)
+
+  abbrev test_all : DropScope → Tree (many test) → Fallible
+  test_all scope tests fail = for_each (from_many tests) (elim [
+    | holds condition ↦ do fail_unless (← as_temporary_scope ordinary condition) fail
+    | matches wanted value ↦ do
+      place ← scrutinee ordinary [ (wanted, false) ] value
+      use_place reading place  -- so a closure captures all of it
+      match_place scope wanted place fail
+  ])
+
+  -- If `let (None, _) = (a(), &b()) else { .. }` fails, it drops the tuple and then `b()`, before
+  -- the `else`.
+  abbrev run_let : DropScope → Pattern → Expr → (otherwise : Tree (maybe expr)) → Steps
+  run_let scope wanted value otherwise =
+      let has_ref = any (λ it. it.is_written_ref && is_owned it.source) (variables_of wanted) in
+      let position = record ordinary { extending = some scope; extended = only_if has_ref scope } in
+      let place = scrutinee position [ (wanted, false) ] value in
+      elim otherwise [
+        | absent ↦ in_new temporary_scope λ _. place >>= bind_place scope wanted
+        | present diverging ↦
+            on_failure
+              (λ fail. in_new temporary_scope λ _. do match_place scope wanted (← place) fail)
+              (drop_scope scope >> as_temporary_scope ordinary diverging >> emit Code.unreachable)
+      ]
+
+  -- Each `let` starts a scope that lasts for the rest of the block.
+  abbrev pub run_block : List (Tree statement) → (last : Build Variable) → Build Variable
+  run_block [] last = last
+  run_block (discard value ∷ rest) last =
+      in_new temporary_scope (λ scope. as_operand scope ordinary value) >> run_block rest last
+  run_block (declare wanted ∷ rest) last =
+      in_new variable_scope λ scope. give_places scope (variables_of wanted) >> run_block rest last
+  run_block (bind wanted value otherwise ∷ rest) last =
+      in_new variable_scope λ scope. run_let scope wanted value otherwise >> run_block rest last
+
+  abbrev pub run_if :
+      Position → Tree (many test) → (on_true on_false : Expr) (result : Variable) → Steps
+  run_if position tests on_true on_false result =
+      let branch = λ (it : Expr). as_temporary_scope position it >>= move_to result in
+      on_failure
+        (λ fail. in_new temporary_scope λ scope. test_all scope tests fail >> branch on_true)
+        (branch on_false)
+
+  -- A guard runs again for each way that its pattern matches.
+  abbrev try_arm : Position → Place → (result : Variable) → Tree arm → Fallible
+  try_arm position place result (case wanted guard body) fail = do
+    let try_ways = λ (some_ways : List Way) (next : Steps). in_new temporary_scope λ scope. do
+      match_any scope some_ways (test_all scope guard) next
+      as_temporary_scope position body >>= move_to result
+    if is_empty (from_many guard)
+        then try_ways (ways wanted place) fail
+        else first_success (map (λ way. try_ways [ way ]) (every_way wanted place)) fail
+
+  abbrev pub run_match : Position → Expr → List (Tree arm) → (result : Variable) → Steps
+  run_match position value arms result = do
+    let patterns : List (Pattern × Bool) =
+        map (elim [ case wanted guard _ ↦ (wanted, not (is_empty (from_many guard))) ]) arms
+    place ← scrutinee ordinary patterns value
+    require_exhaustive place (map (λ it. it.0) (without (λ it. it.1) patterns))
+    first_success (map (try_arm position place result) arms) (emit Code.unreachable)

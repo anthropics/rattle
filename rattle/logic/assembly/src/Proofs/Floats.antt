@@ -1,90 +1,120 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A lane's `result` is IEEE 754's, but for which NaN it is.
+-- Taking vectors apart and putting them together.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from RattleAssembly.Body use IsFloat
-from RattleAssembly.Floats use first_nan, format_of, result, value
-from RattleAssembly.Operands use Width, size_of, width32, width64
-from RattleAssembly.State use bits
-from RattleIeee.Bits use hid, of_fields, ones, quiet, to_bits, top
-from RattleIeee.Float use Float, Format, canonical_nan, canonicalize, fin, inf, is_nan, nan
-from RattleIeee.Round use odd
-from native.Bool use eqb
-from native.Nat use mod-lt, one-le-pow
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Path use ap, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from RattleAssembly.State use Size, bits, bytes, joined, lane, size8
+from native.Nat use
+    add-mul-div_left, add-mul-mod_self_left, div-div-eq-div-mul, div-eq_of_lt, mod-add-div,
+    mod-eq_of_lt, mod-lt, mod-mod, mul-add, mul-le-mul_left, one-le-pow, pow-add
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev PayloadFits : Format → Float → Type 0
-PayloadFits f (nan _ _ payload) = payload < quiet f
-PayloadFits _ _ = Unit
+pub joined-cong : (size : Size) (count : ℕ) (f g : ℕ → ℕ)
+    → ((k : ℕ) → k < count → f k ≡ g k)
+    → joined size count f ≡ joined size count g
+unfolding joined
+joined-cong _ zero f g same = refl
+joined-cong s (suc count) f g same =
+    rw (joined-cong s count f g λ k is_in. same k omega, same count omega)
 
-mod _ (f : Format) where
-  odd_fits : (d : ℕ) (sign : Bool) (q k l : ℕ) → PayloadFits f (odd d sign q k l)
-  odd_fits _ _ zero _ _ = tt
-  odd_fits _ _ (suc _) _ _ = tt
+positive : (n : ℕ) → 0 < 2 ^ n
+positive n = one-le-pow n 2 omega
 
-  either_fits :
-      (b : Bool) (x y : Float) → PayloadFits f x → PayloadFits f y → PayloadFits f (cond b x y)
-  either_fits true _ _ first _ = first
-  either_fits false _ _ _ second = second
+scale-add :
+    (size : Size) (a b : ℕ) → 2 ^ (bits size * (a + b)) ≡ 2 ^ (bits size * a) * 2 ^ (bits size * b)
+scale-add s a b = rw (mul-add (bits s) a b, pow-add 2 (bits s * a) (bits s * b))
 
-  fields_fit :
-      (sign : Bool) (exponent digits : ℕ) → PayloadFits f (of_fields f sign exponent digits)
-  fields_fit _ zero digits = odd_fits _ _ digits _ _
-  fields_fit sign (suc exponent) digits =
-      either_fits (eqb (suc exponent) (ones f)) _ _
-        (either_fits (eqb digits 0) (inf sign) (nan sign _ _) tt
-          (mod-lt digits (one-le-pow _ 2 omega)))
-        (odd_fits _ _ (hid f + digits) _ _)
+scale-suc : (size : Size) (a : ℕ) → 2 ^ (bits size * suc a) ≡ 2 ^ (bits size * a) * 2 ^ bits size
+scale-suc s a = rw (← pow-add 2 (bits s * a) (bits s)) (ap (λ n. 2 ^ n) omega)
 
--- The bits are a lane's, and stand for that float or for another NaN.
-abbrev pub StandsFor : Width → ℕ → Float → Type 0
-StandsFor w n x = n < 2 ^ bits (size_of w) × (canonicalize (value w n) ≡ canonicalize x)
+digits-lt : (low high a b : ℕ) → low < a → high < b → low + a * high < a * b
+digits-lt low high a b is_low is_high = omega (mul-le-mul_left {m = high + 1} {n = b} a omega)
 
-abbrev IsNan : Width → Float → Type 0
-IsNan w x = StandsFor w (to_bits (format_of w) x) canonical_nan
+above : (low scale high : ℕ) → low < scale → (low + scale * high) / scale ≡ high
+above low scale high is_low =
+    omega (add-mul-div_left low high {y = scale} omega, div-eq_of_lt is_low)
 
-has_fields : (w : Width) (sign : Bool) (payload : ℕ)
-    → let f = format_of w in
-      let n = to_bits f (nan sign true payload) in
-      payload < quiet f
-      → n < 2 ^ bits (size_of w) × (n % top f / hid f ≡ ones f) × (eqb (n % hid f) 0 ≡ false)
-has_fields width32 true _ _fits = (omega, omega, grind_qf)
-has_fields width64 true _ _fits = (omega, omega, grind_qf)
-has_fields _ _ _ _fits = (omega, omega, grind_qf)
+mod-mul : (v a b : ℕ) → 0 < a → 0 < b → v % (a * b) ≡ v % a + a * (v / a % b)
+mod-mul v a b has_a has_b =
+    let split : v ≡ v % a + a * (v / a % b) + a * b * (v / a / b) =
+      omega (mod-add-div v a, ap (λ n. a * n) (mod-add-div (v / a) b)) in
+    rw (ap (λ n. n % (a * b)) split, add-mul-mod_self_left)
+      (mod-eq_of_lt (digits-lt _ _ a b (mod-lt v has_a) (mod-lt (v / a) has_b)))
 
-is_quiet : (w : Width) (sign : Bool) (payload : ℕ)
-    → payload < quiet (format_of w)
-    → IsNan w (nan sign true payload)
-is_quiet width32 sign payload fits =
-    let it = has_fields width32 sign payload fits in (it.0, rw (it.1, it.2))
-is_quiet width64 sign payload fits =
-    let it = has_fields width64 sign payload fits in (it.0, rw (it.1, it.2))
+pub joined-lt :
+    (size : Size) (count : ℕ) (f : ℕ → ℕ) → joined size count f < 2 ^ (bits size * count)
+unfolding joined
+joined-lt s zero f = positive _
+joined-lt s (suc count) f =
+    rw (scale-suc s count) (digits-lt _ _ _ _ (joined-lt s count f) (mod-lt _ (positive (bits s))))
 
-first_is_nan : (w : Width) (operands : List ℕ) → IsNan w (first_nan (map (value w) operands))
-first_is_nan w [] = is_quiet w true 0 (one-le-pow _ 2 omega)
-first_is_nan w (a ∷ rest) =
-    first (value w a) (fields_fit _ _ (a % top (format_of w) / hid (format_of w)) _)
-      (first_is_nan w rest)
-  where
-    first : (x : Float)
-        → PayloadFits (format_of w) x
-        → IsNan w (first_nan (map (value w) rest))
-        → IsNan w (first_nan (x ∷ map (value w) rest))
-    first (nan sign _ payload) fits _ = is_quiet w sign payload fits
-    first _ _ later = later
+pub joined-add : (size : Size) (a b : ℕ) (f : ℕ → ℕ)
+    → joined size (a + b) f ≡ joined size a f + 2 ^ (bits size * a) * joined size b λ k. f (a + k)
+unfolding joined
+joined-add s a zero f = let same : a + 0 ≡ a = omega in rw same omega
+joined-add s a (suc b) f =
+    let same : a + suc b ≡ suc (a + b) = omega in
+    rw (same, joined-add s a b f, scale-add s a b) omega
 
-mod _ (w : Width) (operands : List ℕ) where
-  pub result-number : (x : Float) → is_nan x ≡ false → result w operands x ≡ to_bits (format_of w) x
-  unfolding result
-  result-number _ is_number = rw is_number
+pub joined-one : (size : Size) (f : ℕ → ℕ) → joined size 1 f ≡ f 0 % 2 ^ bits size
+unfolding joined
+joined-one s f = let none : bits s * 0 ≡ 0 = omega in rw none omega
 
-  pub result-value :
-      (x : Float) → IsFloat (format_of w) (size_of w) x → StandsFor w (result w operands x) x
-  unfolding result
-  result-value (nan _ _ _) _ = first_is_nan w operands
-  result-value (inf _) is_valid = (is_valid.0, ap canonicalize is_valid.1)
-  result-value (fin _ _ _) is_valid = (is_valid.0, ap canonicalize is_valid.1)
+pub lane-joined : (size : Size) (k count : ℕ) (f : ℕ → ℕ)
+    → k < count
+    → lane size k (joined size count f) ≡ f k % 2 ^ bits size
+unfolding lane
+lane-joined s k count f is_in =
+    let split : count ≡ k + (1 + (count - k - 1)) = omega in
+    let first : k + 0 ≡ k = omega in
+    let one : bits s * 1 ≡ bits s = omega in
+    rw (ap (λ n. joined s n f) split, joined-add s k _ f, joined-add s 1 _ λ i. f (k + i),
+      above _ _ _ (joined-lt s k f), one, add-mul-mod_self_left, joined-one, first, mod-mod)
+
+pub lane-first : (size : Size) (k vector : ℕ) → k < 1 → lane size k vector ≡ vector % 2 ^ bits size
+unfolding lane
+lane-first s k vector is_first =
+    let first : k ≡ 0 = omega in
+    let none : bits s * 0 ≡ 0 = omega in rw (first, none) (ap (λ n. n % 2 ^ bits s) omega)
+
+pub lane-lt : (size : Size) (k vector : ℕ) → lane size k vector < 2 ^ bits size
+unfolding lane
+lane-lt s k vector = mod-lt _ (positive (bits s))
+
+pub joined-lanes : (size : Size) (first count vector : ℕ)
+    → joined size count (λ k. lane size (first + k) vector)
+      ≡ vector / 2 ^ (bits size * first) % 2 ^ (bits size * count)
+unfolding lane joined
+joined-lanes s first zero v = let none : bits s * 0 ≡ 0 = omega in rw none omega
+joined-lanes s first (suc count) v = rw (joined-lanes s first count v, scale-suc s count,
+    scale-add s first count, mod-mul _ _ _ (positive (bits s * count)) (positive (bits s)),
+    div-div-eq-div-mul, mod-mod)
+
+lane-parts : (small large : Size) (parts k vector : ℕ)
+    → bits large ≡ bits small * parts
+    → joined small parts (λ i. lane small (parts * k + i) vector) ≡ lane large k vector
+unfolding lane
+lane-parts small large parts k v same =
+    let start : bits small * (parts * k) ≡ bits large * k = rw same omega in
+    joined-lanes small (parts * k) parts v ∙ rw (start, ← same)
+
+-- A part of a lane that holds `parts` of them.
+pub lane-lane : (small large : Size) (parts j k vector : ℕ)
+    → bits large ≡ bits small * parts
+    → j < parts
+    → lane small j (lane large k vector) ≡ lane small (parts * k + j) vector
+lane-lane small large parts j k v same is_in =
+    rw (← lane-parts small large parts k v same, lane-joined small j parts _ is_in)
+      (mod-eq_of_lt (lane-lt small _ v))
+
+pub joined-bytes : (size : Size) (count : ℕ) (f : ℕ → ℕ)
+    → joined size8 (bytes size * count) f
+      ≡ joined size count λ i. joined size8 (bytes size) λ k. f (bytes size * i + k)
+unfolding joined
+joined-bytes s zero f = let none : bytes s * 0 ≡ 0 = omega in rw none
+joined-bytes s (suc count) f =
+    let split : bytes s * suc count ≡ bytes s * count + bytes s = omega in
+    let scale : 8 * (bytes s * count) ≡ bits s * count = omega in
+    rw (split, joined-add size8 (bytes s * count) (bytes s) f, joined-bytes s count f, scale,
+      mod-eq_of_lt (joined-lt size8 (bytes s) λ k. f (bytes s * count + k)))

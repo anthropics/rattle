@@ -2,46 +2,39 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Fields {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Slices {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.typeck.crate.given {𝓁} as goal
-from Rattle.typeck.specs.Ids use Grows, HasTys
-from Rattle.typeck.specs.Patterns use HasNamed, HasPositional
+from Rattle.typeck.specs.Ids use Grows, HasSubpattern
+from Rattle.typeck.specs.Patterns use HasElements
+from RattleLemmas.Proofs.Rules use elements
+from RattleLemmas.Quantifiers use All
 from std.Path use ◌≡◌
 
-abbrev pub checker-patterns-fields-impl-Checker-src-next_named_pattern :
-    goal.checker-patterns-fields-impl-Checker-src-next_named_pattern-given {0}
-checker-patterns-fields-impl-Checker-src-next_named_pattern = record {
+abbrev pub checker-patterns-slices-first_rest : goal.checker-patterns-slices-first_rest-given {0}
+checker-patterns-slices-first_rest = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub checker-patterns-slices-impl-Checker-src-byte_string_pattern :
+    goal.checker-patterns-slices-impl-Checker-src-byte_string_pattern-given {0}
+checker-patterns-slices-impl-Checker-src-byte_string_pattern = record {
+  loop-byte = λ now. loops.Counted now.byte-iterator-initial now.byte-iterator λ byte-index.
+      Grows now.self-initial.old.cx now.self.old.cx
+      × All (HasSubpattern now.self.old.cx) now.elements;
+}
+
+abbrev pub checker-patterns-slices-impl-Checker-src-next_element_pattern :
+    goal.checker-patterns-slices-impl-Checker-src-next_element_pattern-given {0}
+checker-patterns-slices-impl-Checker-src-next_element_pattern = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
         λ index-at.
           Grows now.self-initial.old.cx now.self.old.cx
-          × HasNamed now.self.old.cx now.fields
-          × (now.fields.written ≡ now.fields-initial.written);
-}
-
-abbrev pub checker-patterns-fields-impl-Checker-src-next_positional_pattern :
-    goal.checker-patterns-fields-impl-Checker-src-next_positional_pattern-given {0}
-checker-patterns-fields-impl-Checker-src-next_positional_pattern = record {
-  fields = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx × HasPositional now.self.old.cx now.fields;
-}
-
-abbrev pub checker-patterns-fields-impl-Checker-src-tuple_pattern :
-    goal.checker-patterns-fields-impl-Checker-src-tuple_pattern-given {0}
-checker-patterns-fields-impl-Checker-src-tuple_pattern = record {
-  loop-self = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ self-at. Grows now.self-initial.old.cx now.self.old.cx × HasTys now.self.old.cx now.types;
-}
-
-abbrev pub checker-patterns-fields-impl-Positions-src-new :
-    goal.checker-patterns-fields-impl-Positions-src-new-given {0}
-checker-patterns-fields-impl-Positions-src-new = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+          × HasElements now.self.old.cx now.elements
+          × (now.elements.written ≡ now.elements-initial.written);
 }

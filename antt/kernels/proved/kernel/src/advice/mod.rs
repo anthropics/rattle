@@ -1,240 +1,290 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Strategy, limits and bookkeeping. The proof assumes nothing of what these functions answer, so they are any safe Rust.
-//! They make, keep and hand back no tree, and what one answers depends on its arguments alone, unless it takes `&mut Advice`.
-use crate::prelude::*;
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
-
-pub mod check;
-pub mod code;
-pub mod cof;
-pub mod conv;
-pub mod data;
-pub mod door;
-pub mod eval;
-pub mod kan;
-pub mod native;
+//! What an operation may cost, and where the helpers of a bound definition are found.
+use super::*;
+use crate::{globals, laws};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Default)]
-pub struct Advice {
-    /// the work of this task, its limit, and the work at which the innermost trial is cut short
-    pub spent: u64,
-    pub most: u64,
-    pub until: u64,
-    /// the lowest address of the stack that may be used
-    pub floor: usize,
-    pub door: door::State,
-    pub cof: cof::State,
-    pub eval: eval::State,
-    pub code: code::State,
-    pub kan: kan::State,
-    pub native: native::State,
-    pub conv: conv::State,
-    pub check: check::State,
+pub struct State {
+    /// the aux of the sorts of the three extensions
+    sorts: [u64; 3],
+    used: u128,
+    /// of each operation, a definition whose reads this task has noted
+    noted: [u32; 15],
+    seen: HashSet<u64>,
+    ways: VecDeque<(usize, usize)>,
+    now: (usize, usize),
+    /// of each definition that was met, its type as laws.rs writes it
+    types: HashMap<u64, u64>,
+    /// the root's body, if that is another definition
+    alias: Option<u64>,
 }
 
-/// A table by words or their hashes. It forgets by count alone, so that steps do not turn on addresses.
-#[derive(Default)]
-pub struct Jotter<X>(HashMap<u64, X, BuildHasherDefault<Spread>>);
-
-#[derive(Default)]
-struct Spread(u64);
-
-impl Hasher for Spread {
-    fn write(&mut self, _: &[u8]) {
-        unreachable!()
-    }
-    fn write_u64(&mut self, key: u64) {
-        self.0 = key
-    }
-    fn finish(&self) -> u64 {
-        let p = u128::from(self.0) * 0x9E37_79B9_7F4A_7C15;
-        p as u64 ^ (p >> 64) as u64
+impl State {
+    pub fn begin_task(&mut self) {
+        self.noted = [0; 15]
     }
 }
 
-impl<X: Copy> Jotter<X> {
-    #[inline(always)]
-    pub fn get(&self, key: u64) -> Option<X> {
-        self.0.get(&key).copied()
-    }
-
-    pub fn replace(&mut self, key: u64, x: X) -> Option<X> {
-        if self.0.len() >= 1 << 20 {
-            self.0.clear();
+/// The names of the definitions for which an extension's operations are meant, by number.
+pub fn operations(extension: &str) -> Vec<&'static str> {
+    macro_rules! names { ($($n:literal)*) => { vec![$(concat!("Prim.Native.", $n)),*] } }
+    match extension {
+        "nat" => {
+            names!("Nat.◌+◌" "Nat.◌*◌" "Nat.◌-◌" "Nat.◌/◌" "Nat.◌%◌" "Nat.compare" "Nat.◌^◌" "Nat.min" "Nat.max"
+            "Nat.bit_and" "Nat.bit_or" "Nat.bit_xor" "Nat.shift_left" "Nat.shift_right" "Nat.log2")
         }
-        self.0.insert(key, x)
-    }
-
-    pub fn clear(&mut self) {
-        if !self.0.is_empty() {
-            self.0.clear();
-            self.0.shrink_to(400);
+        "char" => names!("Char.len_utf8"),
+        "string" => {
+            names!("String.◌++◌" "String.len" "String.count" "String.compare" "String.char_at" "String.slice" "String.find")
         }
+        _ => vec![],
     }
 }
 
-/// What unwinds.
-#[derive(Debug)]
-pub enum Stop {
-    No(u8),
-    /// as wire.md numbers them
-    Limit(u8),
-}
-
-pub const KINDS: &[&str] = &[
-    "AnnotationMismatch",
-    "BoundaryMismatch",
-    "CannotInfer",
-    "CofibrationNotEntailed",
-    "ConstructorArity",
-    "DuplicateDefinition",
-    "ExpectedCofibration",
-    "ExpectedComposite",
-    "ExpectedDataType",
-    "ExpectedDimension",
-    "ExpectedFunction",
-    "ExpectedPath",
-    "ExpectedRecord",
-    "ExpectedType",
-    "ExpectedVType",
-    "ExtBoundaryScope",
-    "FieldMismatch",
-    "IllSorted",
-    "IndexMismatch",
-    "InvalidLiteral",
-    "InvalidRecordType",
-    "InvalidSeal",
-    "InvalidSignature",
-    "LevelArity",
-    "LevelScope",
-    "LevelTooLarge",
-    "NotKan",
-    "TypeMismatch",
-    "UnboundVariable",
-    "UnknownData",
-    "UnknownDefinition",
-    "UnknownField",
-    "Internal",
-];
-
-/// The mark of a value in which a variable of 𝕀 or 𝔽 occurs.
-pub const ATOMS: u8 = 1;
-
-#[cold]
-pub fn stop(why: Stop) -> ! {
-    std::panic::resume_unwind(Box::new(why))
-}
-
-#[cold]
-pub fn refuse(kind: u8) {
-    stop(Stop::No(kind))
-}
-
-pub fn begin_task(a: &mut Advice) {
-    (a.spent, a.until) = (0, u64::MAX);
-    a.door.begin_task();
-    a.cof.begin_task();
-    a.eval.begin_task();
-    a.code.begin_task();
-    a.kan.begin_task();
-    a.native.begin_task();
-    a.conv.begin_task();
-    a.check.begin_task();
-}
-
-#[inline]
-fn stack_address() -> usize {
-    let here = 0u8;
-    // (address: of the stack, for its floor)
-    std::ptr::from_ref(&here).addr()
+pub fn operation(g: &G, ext: u64, k: u64) -> u8 {
+    match (ext, k) {
+        _ if is_none(globals::find(g, NAT, ext)) => stop(Stop::No(INTERNAL)),
+        (EXT_NAT, 0..=14) => OP_ADD + k as u8,
+        (EXT_CHAR, 0) => OP_WIDTH,
+        (EXT_STRING, 0..=6) => OP_APPEND + k as u8,
+        _ => stop(Stop::No(INTERNAL)),
+    }
 }
 
 #[inline(always)]
-pub fn stack(a: &Advice) {
-    if stack_address() < a.floor {
-        stop(Stop::Limit(1))
+pub fn arity(bound: u64) -> usize {
+    match (bound % 32) as u8 {
+        0 => 0,
+        OP_LOG2 | OP_WIDTH | OP_LEN | OP_COUNT => 1,
+        OP_SLICE => 3,
+        _ => 2,
     }
 }
 
-/// For `antt_proved::Kernel::open`, which tries it at 255 to see that this crate has overflow checks.
+#[inline(always)]
+pub fn is_short(op: u8, x: u64, y: u64) -> bool {
+    match op {
+        OP_ADD => x.checked_add(y).is_some(),
+        OP_MUL => x.checked_mul(y).is_some(),
+        OP_POW => x == 2 && y < 64,
+        OP_SHL => y < 64 && y <= x.leading_zeros().into(),
+        OP_SHR => y < 64,
+        OP_LOG2 => false,
+        _ => true,
+    }
+}
+
+#[inline(always)]
+pub fn answered(a: &mut Advice, c: T, answer: T) {
+    if !is_none(answer) {
+        door::read(a, APP, aux(c));
+        door::read(a, NAT, EXT_NAT);
+    }
+}
+
+/// A literal of this extension was met.
+#[inline(always)]
+pub fn met(a: &mut Advice, ext: u64) {
+    door::read(a, NAT, ext)
+}
+
+/// The place and value of a numeral's highest digit that is not 0.
+fn highest(v: T) -> (usize, u64) {
+    if tag(v) == NAT {
+        return (0, aux(v));
+    }
+    (0..len(kid(v, 0)))
+        .map(|k| (k, aux(kid(kid(v, 0), k))))
+        .rfind(|it| it.1 != 0)
+        .unwrap_or((0, 0))
+}
+
+fn bits(v: T) -> u64 {
+    let (below, last) = highest(v);
+    48 * below as u64 + 64 - u64::from(last.leading_zeros())
+}
+
+fn is_power_of_two(v: T) -> bool {
+    let (below, last) = highest(v);
+    last.is_power_of_two() && (0..below).all(|k| aux(kid(kid(v, 0), k)) == 0)
+}
+
+/// The work of an operation; none if its answer or its count is too wide.
+fn cost(op: u8, x: T, y: T) -> Option<u64> {
+    let (m, n) = (bits(x) / 64 + 1, bits(y) / 64 + 1);
+    let count = (tag(y) == NAT).then(|| aux(y));
+    let words = |bits: Option<u64>| bits.filter(|&all| all <= 1 << 30).map(|all| all / 64 + 1);
+    Some(match op {
+        OP_MUL | OP_DIV | OP_MOD if !is_power_of_two(y) => m + n + m * n / 16,
+        OP_POW if bits(x) == 2 && is_power_of_two(x) => words(count)?,
+        OP_POW if bits(x) > 1 => words(bits(x).checked_mul(count?)).map(|w| w + w * w / 48)?,
+        OP_SHL if bits(x) > 0 => words(bits(x).checked_add(count?))?,
+        // (wide::arith panics at a count past 32 bits)
+        OP_SHR if count.is_some_and(|by| (1 << 32..bits(x)).contains(&by)) => return None,
+        _ => m + n,
+    })
+}
+
 #[inline(never)]
-pub fn successor(n: u8) -> u8 {
-    n + 1
+fn is_cheap(a: &mut Advice, op: u8, x: T, y: T) -> bool {
+    cost(op, x, y)
+        .filter(|&work| work < 32)
+        .inspect(|work| a.spent += 2 + work)
+        .is_some()
 }
 
-/// Counts work. True if a trial is cut short: evaluation then stops where it stands, and nothing is remembered as final.
 #[inline(always)]
-pub fn tick(a: &mut Advice, work: u64) -> bool {
-    a.spent = a.spent.wrapping_add(work);
-    if a.spent > a.most {
-        stop(Stop::Limit(2))
+pub fn at_sight(a: &mut Advice, c: T, bound: u64, x: T, y: T) -> bool {
+    let op = (bound % 32) as u8;
+    let cheap =
+        tag(x) == NAT && tag(y) == NAT && is_short(op, aux(x), aux(y)) || is_cheap(a, op, x, y);
+    if cheap && std::mem::replace(&mut a.native.noted[op as usize], aux(c) as u32) != aux(c) as u32
+    {
+        answered(a, c, c);
     }
-    a.spent > a.until
+    cheap
 }
 
-/// Counts the work of closing a text over very many variables.
-pub fn wide_closure(a: &mut Advice, t: T) {
-    tick(
-        a,
-        if store::listed(t) == 0 {
-            loose(t)
+/// Charges for the operation. False: a trial is cut short by it.
+pub fn affords(a: &mut Advice, bound: u64, x: T, y: T) -> bool {
+    match cost((bound % 32) as u8, x, y) {
+        Some(work) if work < 64 || a.spent.saturating_add(work) <= a.until => {
+            tick(a, work);
+            true
+        }
+        None if a.until == u64::MAX => stop(Stop::Limit(2)),
+        _ => {
+            a.spent = a.spent.max(a.until + 1);
+            false
+        }
+    }
+}
+
+pub fn begin_binding(a: &mut Advice, g: &G, ext: u64, own: u64, op: u8, root: T) {
+    let row = |x| globals::find(g, NAT, x);
+    let mut sorts = [0, 1, 2].map(|x| {
+        if is_none(row(x)) {
+            u64::MAX
         } else {
-            store::listed(t)
-        } as u64
-            / 16,
-    );
-}
-
-#[inline(always)]
-pub fn cut(a: &Advice) -> bool {
-    a.spent > a.until
-}
-
-/// Begins a trial. The answer is for `end_trial`.
-pub fn begin_trial(a: &mut Advice, work: u64) -> u64 {
-    let outer = a.until;
-    a.until = outer.min(a.spent.saturating_add(work));
-    outer
-}
-
-/// Whether the trial ran to its end.
-pub fn end_trial(a: &mut Advice, outer: u64) -> bool {
-    let whole = !cut(a);
-    a.until = outer;
-    whole
-}
-
-#[inline(always)]
-pub fn put_off(t: T) -> bool {
-    weight(t) > 96 && !(UNIV..=ELIM).contains(&tag(t))
-        || tag(t) == CASES
-        || tag(t) == APP && tag(kid(t, 0)) == CASES
-}
-
-/// A closed text is its own value. Else that is a node of the task, which has cells.
-#[inline(always)]
-pub fn stays(t: T) -> bool {
-    !lasting(t) || tag(t) >= BINDERS && tag(t) != LET
-}
-
-#[inline(always)]
-pub fn variable_marks(ty: T) -> u8 {
-    if matches!(tag(ty), DIMT | COFT) {
-        ATOMS
+            aux(row(x)) * PAIR
+        }
+    });
+    if if op == 0 {
+        sorts.contains(&own) || !is_none(row(ext))
     } else {
-        0
+        crate::native::binding(g, root) != 0
+    } {
+        refuse(INTERNAL)
+    }
+    sorts[ext as usize] = own;
+    let text = [laws::of_sort(ext), laws::of_operation(op)].concat();
+    let used = text
+        .iter()
+        .filter(|c| !b" ()=NOCTU".contains(c))
+        .fold(0, |all, c| all | 1 << c);
+    a.native = State {
+        sorts,
+        used,
+        ..State::default()
+    };
+}
+
+pub fn is_used(a: &Advice, ch: u8) -> bool {
+    a.native.used >> ch & 1 == 1
+}
+
+fn code_of(s: &State, ty: T, depth: u32) -> u64 {
+    match tag(ty) {
+        DATA => s
+            .sorts
+            .iter()
+            .position(|&x| x == aux(ty))
+            .map_or(2, |x| [1, 3, 4][x]),
+        UNIV => 5,
+        PI if depth < 8 => {
+            let dom = match code_of(s, kid(ty, 0), depth + 1) {
+                11 => 6,
+                111 => 7,
+                other => other.min(9),
+            };
+            dom + 10 * code_of(s, kid(ty, 1), depth + 1)
+        }
+        _ => 9,
     }
 }
 
-/// The tags whose nodes have cells of their own: all but those that never compute.
-pub const CELLED: u128 = {
-    let (mut all, mut t) = (0, 0);
-    while t < 128 {
-        all |= (eval::MOVES[t] as u128) << t;
-        t += 1;
+/// Looks at the text that was found last. False if no way is left.
+pub fn explores(a: &mut Advice, g: &G, near: &Vec<T>) -> bool {
+    let (s, at) = (&mut a.native, near.len() - 1);
+    let (t, from) = (near[at], near[s.now.0]);
+    if at > 0 && tag(from) == DEF && s.now.1 == 0 {
+        s.types.insert(aux(from), code_of(s, t, 0));
     }
-    all
-};
+    if s.now == (0, 1) && tag(t) == DEF {
+        s.alias = Some(aux(t));
+    }
+    let ways = match tag(t) {
+        _ if !s.seen.insert(store::word(t)) || at > 1 << 14 => 0..0,
+        DEF => {
+            0..if crate::native::binding(g, t) == 0 {
+                2
+            } else {
+                1
+            }
+        }
+        DATA if aux(t) == s.sorts[1] => 0..1,
+        DATA if aux(t) == s.sorts[2] => 1..2,
+        CLO | WCLO => 0..1,
+        APP | CASES | PI | LAM | LAMP | LET | THE | CON | CON1 | TUPLE => 0..len(t),
+        _ => 0..0,
+    };
+    s.ways.extend(ways.map(|k| (at, k)));
+    s.ways.pop_front().map(|way| s.now = way).is_some()
+}
+
+pub fn source(a: &Advice) -> usize {
+    a.native.now.0
+}
+
+pub fn way(a: &Advice) -> usize {
+    a.native.now.1
+}
+
+/// The place of the text that a letter is likely to mean.
+pub fn pick(a: &Advice, g: &G, near: &Vec<T>, ch: u8) -> usize {
+    let s = &a.native;
+    let first = |test: &dyn Fn(T) -> bool| near.iter().position(|&t| test(t));
+    let sort = |k| first(&|t| tag(t) == DATA && code_of(s, t, 0) == k);
+    let typed = |t, code| tag(t) == DEF && s.types.get(&aux(t)) == Some(&code);
+    let bound = |t| crate::native::binding(g, t);
+    let found = match ch {
+        b'O' if let Some(at) = first(&|t| bound(t) % 32 == 6) => {
+            first(&|t| tag(t) == DATA && aux(t) == bound(near[at]) / 32 * PAIR)
+        }
+        b'N' | b'O' | b'C' | b'T' => sort(laws::sort(ch)).or(sort(1)),
+        b'u' => first(&|t| matches!(tag(t), RECORD | RECTY) && !has_params(t)),
+        b'Z' | b'F' => first(&|t| tag(t) == APP && len(t) > 2 && typed(kid(t, 0), 11176))
+            .and_then(|at| first(&|t| same(t, kid(near[at], if ch == b'Z' { 1 } else { 2 })))),
+        _ => match laws::letter(ch) {
+            (3, _, op) => first(&|t| bound(t) % 32 == op),
+            (_, code, _) => first(&|t| {
+                typed(t, code) && bound(t) == 0 && !same(t, near[0]) && s.alias != Some(aux(t))
+            }),
+        },
+    };
+    found.unwrap_or_else(|| stop(Stop::No(INVALID_SIGNATURE)))
+}
+
+/// Counts the steps of `chars::find`, which tries `t` at each place of `s`.
+pub fn search(a: &mut Advice, s: &Vec<u64>, t: &Vec<u64>) {
+    for k in 0..s.len() {
+        let alike = s[k..].iter().zip(t).take_while(|(x, y)| x == y).count();
+        tick(a, alike as u64 / 16);
+        if alike == t.len() {
+            return;
+        }
+    }
+}

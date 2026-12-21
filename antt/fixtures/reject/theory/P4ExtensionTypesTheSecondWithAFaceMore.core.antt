@@ -1,11 +1,11 @@
 -- expect: reject [TypeMismatch] claim
--- theory: P4.f, P4.q, J8.b
--- twin: accept/theory/P4CongruenceAtAnExtensionType.core.antt; broken: on the right there is a second face, i = 1
+-- theory: P6.f, D5
+-- twin: accept/theory/P6AnEquivalenceWrittenOut.core.antt; broken: A is at α and B at β, and the fibers at their ⊔
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P4 (P4.q): φ = ψ is asked both ways. Every face of the SECOND is asked
--- of the first.
+-- docs/kernel/theory.md, row P6: V_ℓ takes B : tp_ℓ and A : {r = 0}tp_ℓ at ONE ℓ. There is no
+-- cumulativity (D5).
 
-claim : (X : Type 0) (P : Path (Type 0) X X) (x : X) →
-  Ext (i. P @ i) [i = 0 ↦ x] → Ext (i. (the (Path (Type 0) X X) P) @ i) [0 = i ↦ the X x | i = 1 ↦ x]
-claim = λ X P x e. e
+claim {α β} : (r : 𝕀) (A : Type α) (B : Type β)
+  (e : (f : A → B) × ((y : B) → Prim.IsContr {α ⊔ β} ((a : A) × Path B (f a) y))) → Type β
+claim = λ (r : 𝕀) A B e. V r A B e

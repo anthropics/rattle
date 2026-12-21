@@ -1,130 +1,135 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Linux's clocks, and its forms of a time.
-
+use core::ops::{Add, AddAssign, Sub, SubAssign};
 use core::time::Duration;
-use crate::fmt::{self, Formatter};
+use crate::fmt::{self, Debug, Formatter};
 use crate::io;
-use crate::os::fd::checked;
-use crate::os::linux;
+use crate::time::clock::Reading;
 
-const CLOCK_REALTIME: u32 = 0;
-const CLOCK_MONOTONIC: u32 = 1;
-
-const SIGN_BIT: u64 = 0x8000_0000_0000_0000;
-
-/// A clock's reading, which may be before its zero.
+/// A time on a clock that shouldn't go back, for measuring how long something takes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(super) struct Reading {
-    secs: i64,
-    nanos: u32,
-}
+pub struct Instant(Reading);
 
-impl Reading {
-    pub(super) const ZERO: Reading = Reading { secs: 0, nanos: 0 };
-
-    #[inline]
-    pub(super) fn new(secs: i64, nanos: u64) -> Reading {
-        Reading::at(Reading { secs, nanos: 0 }.offset().saturating_add(Duration::from_nanos(nanos)))
-    }
-
-    /// The whole seconds, and the nanoseconds after them.
-    #[inline]
-    pub(super) fn parts(self) -> (i64, u32) {
-        (self.secs, self.nanos)
-    }
-
-    /// How long it is after the earliest reading.
-    fn offset(self) -> Duration
-        ensures { specs.duration.nanos result ≡ specs.time.place self }
+impl Instant {
+    /// It panics if Linux refuses the call.
+    #[partial]
+    #[unconfined]
+    pub fn now() -> Instant
+        always io { specs.io.Own (specs.linux.Appends (specs.control.clock true) io.old) io.log }
+        ensures io { specs.time.Reads true io.old io.new λ now. specs.time.instant result ≡ now }
     {
-        let whole = Duration::from_secs(self.secs.cast_unsigned().wrapping_add(SIGN_BIT));
-        whole.saturating_add(Duration::from_nanos(self.nanos as u64))
+        Instant(Reading::now(true))
     }
 
-    fn at(offset: Duration) -> Reading
-        ensures { specs.time.place result ≡ specs.duration.nanos offset }
-    {
-        Reading { secs: offset.as_secs().wrapping_add(SIGN_BIT).cast_signed(), nanos: offset.subsec_nanos() }
-    }
-
-    pub(super) fn since(self, earlier: Reading) -> Option<Duration>
-        ensures { specs.time.IsBetween (specs.time.place earlier) (specs.time.place self) result }
-    {
-        self.offset().checked_sub(earlier.offset())
-    }
-
-    pub(super) fn checked_add(self, duration: Duration) -> Option<Reading>
-        ensures { specs.time.IsLater specs.time.place (specs.time.place self) duration result }
-    {
-        Some(Reading::at(self.offset().checked_add(duration)?))
-    }
-
-    pub(super) fn checked_sub(self, duration: Duration) -> Option<Reading>
-        ensures { specs.time.IsEarlier specs.time.place (specs.time.place self) duration result }
-    {
-        Some(Reading::at(self.offset().checked_sub(duration)?))
+    /// Like `now`, but it is an error if Linux refuses the call.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub fn try_now() -> io::Result<Instant> {
+        Ok(Instant(Reading::try_monotonic()?))
     }
 
     #[partial]
     #[unconfined]
-    pub(super) fn now(is_monotonic: bool) -> Reading
-        always io { specs.io.Own (specs.linux.Appends (specs.control.clock is_monotonic) io.old) io.log }
-        ensures io { specs.time.Reads is_monotonic io.old io.new λ now. specs.time.place result ≡ now }
-    {
-        let mut bytes = [0; 16];
-        let answer = if is_monotonic {
-            linux::clock_gettime(CLOCK_MONOTONIC, &mut bytes)
-        } else {
-            linux::clock_gettime(CLOCK_REALTIME, &mut bytes)
-        };
-        if answer != 0 {
-            abort();
+    pub fn elapsed(&self) -> Duration
+        always io { specs.io.Own (specs.linux.Appends (specs.control.clock true) io.old) io.log }
+        ensures io {
+            specs.time.Reads true io.old io.new λ now. specs.duration.nanos result ≡ now - specs.time.instant self.now
         }
-        Reading::decode(bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub(super) fn try_monotonic() -> io::Result<Reading> {
-        let mut bytes = [0; 16];
-        checked(linux::clock_gettime(CLOCK_MONOTONIC, &mut bytes))?;
-        Ok(Reading::decode(bytes))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub(super) fn try_realtime() -> io::Result<Reading>
-        always io { specs.io.Own (specs.linux.Appends (specs.control.clock false) io.old) io.log }
-        ensures io { specs.time.Asks false io.old io.new λ now. specs.time.at_if_ok specs.time.place result ≡ now }
     {
-        let mut bytes = [0; 16];
-        checked(linux::clock_gettime(CLOCK_REALTIME, &mut bytes))?;
-        Ok(Reading::decode(bytes))
+        Instant::now().duration_since(*self)
     }
 
-    /// Linux keeps the nanoseconds below a second.
-    fn decode(bytes: [u8; 16]) -> Reading
-        ensures { result ≡ specs.time.decoded bytes }
+    /// It is zero if `earlier` is later.
+    pub fn duration_since(&self, earlier: Instant) -> Duration
+        ensures { specs.duration.nanos result ≡ specs.time.instant self.now - specs.time.instant earlier }
     {
-        let [a, b, c, d, e, f, g, h, i, j, k, l, _, _, _, _] = bytes;
-        Reading { secs: i64::from_le_bytes([a, b, c, d, e, f, g, h]), nanos: u32::from_le_bytes([i, j, k, l]) }
+        self.saturating_duration_since(earlier)
     }
 
-    #[partial]
-    pub(super) fn debug(self, name: &str, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct(name).field("tv_sec", &self.secs).field("tv_nsec", &self.nanos).finish()
+    pub fn saturating_duration_since(&self, earlier: Instant) -> Duration
+        ensures { specs.duration.nanos result ≡ specs.time.instant self.now - specs.time.instant earlier }
+    {
+        self.0.since(earlier.0).unwrap_or(Duration::ZERO)
+    }
+
+    pub fn checked_duration_since(&self, earlier: Instant) -> Option<Duration>
+        ensures { specs.time.IsBetween (specs.time.instant earlier) (specs.time.instant self.now) result }
+    {
+        self.0.since(earlier.0)
+    }
+
+    pub fn checked_add(&self, duration: Duration) -> Option<Instant>
+        ensures { specs.time.IsLater specs.time.instant (specs.time.instant self.now) duration result }
+    {
+        Some(Instant(self.0.checked_add(duration)?))
+    }
+
+    pub fn checked_sub(&self, duration: Duration) -> Option<Instant>
+        ensures { specs.time.IsEarlier specs.time.instant (specs.time.instant self.now) duration result }
+    {
+        Some(Instant(self.0.checked_sub(duration)?))
     }
 }
 
-/// A `timespec`, whose fraction is in nanoseconds, or a `timeval`, whose fraction is in microseconds.
-/// It has at most `i64::MAX` seconds.
-pub(crate) fn encoded(secs: u64, fraction: u32) -> [u8; 16] {
-    let secs = if secs < SIGN_BIT { secs } else { !SIGN_BIT };
-    let [a, b, c, d, e, f, g, h] = secs.to_le_bytes();
-    let [i, j, k, l] = fraction.to_le_bytes();
-    [a, b, c, d, e, f, g, h, i, j, k, l, 0, 0, 0, 0]
+impl Add<Duration> for Instant {
+    type Output = Instant;
+
+    ghost gives = { λ a b result. specs.time.instant result ≡ specs.time.instant a + specs.duration.nanos b };
+
+    fn add(self, duration: Duration) -> Instant
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.time.instant self + specs.duration.nanos duration }
+    {
+        self.checked_add(duration).expect("overflow in a time")
+    }
+}
+
+impl AddAssign<Duration> for Instant {
+    ghost gives = { λ a b after. specs.time.instant after ≡ specs.time.instant a + specs.duration.nanos b };
+
+    fn add_assign(&mut self, duration: Duration)
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.time.instant self.old + specs.duration.nanos duration }
+    {
+        *self = self.checked_add(duration).expect("overflow in a time");
+    }
+}
+
+impl Sub<Duration> for Instant {
+    type Output = Instant;
+
+    ghost gives = { λ a b result. specs.time.instant result + specs.duration.nanos b ≡ specs.time.instant a };
+
+    fn sub(self, duration: Duration) -> Instant
+        panics_only_if { specs.time.instant self < specs.duration.nanos duration }
+    {
+        self.checked_sub(duration).expect("overflow in a time")
+    }
+}
+
+impl SubAssign<Duration> for Instant {
+    ghost gives = { λ a b after. specs.time.instant after + specs.duration.nanos b ≡ specs.time.instant a };
+
+    fn sub_assign(&mut self, duration: Duration)
+        panics_only_if { specs.time.instant self.old < specs.duration.nanos duration }
+    {
+        *self = self.checked_sub(duration).expect("overflow in a time");
+    }
+}
+
+impl Sub for Instant {
+    type Output = Duration;
+
+    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.time.instant a - specs.time.instant b };
+
+    fn sub(self, earlier: Instant) -> Duration {
+        self.duration_since(earlier)
+    }
+}
+
+impl Debug for Instant {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.0.debug("Instant", f)
+    }
 }

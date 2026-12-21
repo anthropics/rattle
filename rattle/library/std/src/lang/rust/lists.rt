@@ -1,85 +1,93 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The methods of slices, vectors and queues that compare.
+//! Equality between two forms of text. `==` needs these only for the elements of lists.
 
-use super::{LooseOrd, LoosePartialEq};
-use crate::collections::{LinkedList, VecDeque};
-use crate::slice::cached_keys::sort_by_keys;
-use crate::slice::{Sort, sort_with_buffer};
-use crate::vec::Vec;
-use core::cmp::Ordering;
-use core::marker::Unconditional;
-use core::slice::sort::ByLooseOrd;
+use super::LoosePartialEq;
+use crate::borrow::{Cow, CowStr, IntoOwned};
+use crate::ffi::{CString, CowOsStr, OsString, RefCStr, RefOsStr};
+use crate::path::{CowPath, PathBuf, RefPath};
+use crate::string::String;
 
-pub trait LooseSort<'a>: Sort<'a> {
-    final fn sort(self)
-    where
-        Self::Item: LooseOrd,
-    {
-        sort_with_buffer(self.into_items(), ByLooseOrd);
-    }
+trait Text {
+    fn bytes(&self) -> &[u8];
+}
 
-    final fn sort_by_key<K, F>(self, mut key_of: F)
-    where
-        K: LooseOrd + Drop,
-        F: FnMut(&Self::Item) -> K + Unconditional + Drop,
-    {
-        self.sort_by(|left, right| order_of(&key_of(left), &key_of(right)));
-    }
+macro_rules! text {
+    ($form:ty, |$it:ident| $bytes:expr) => {
+        impl Text for $form {
+            fn bytes(&self) -> &[u8] {
+                let $it = self;
+                $bytes
+            }
+        }
+    };
+}
 
-    final fn sort_by_cached_key<K, F>(self, key_of: F)
-    where
-        K: LooseOrd + Drop,
-        F: FnMut(&Self::Item) -> K + Unconditional + Drop,
-    {
-        sort_by_keys(
-            self.into_items(),
-            key_of,
-            |left: &K, right: &K| order_of(left, right),
-        );
+text!(&str, |it| it.as_bytes());
+text!(String, |it| it.as_bytes());
+text!(RefOsStr<'_>, |it| it.as_bytes());
+text!(OsString, |it| it.as_os_str().as_bytes());
+text!(RefPath<'_>, |it| it.as_os_str().as_bytes());
+text!(PathBuf, |it| it.as_path().as_os_str().as_bytes());
+text!(RefCStr<'_>, |it| it.to_bytes());
+text!(CString, |it| it.as_bytes());
+
+impl<T: Text> Text for &T {
+    fn bytes(&self) -> &[u8] {
+        T::bytes(*self)
     }
 }
 
-impl<'a, T> LooseSort<'a> for &'a mut [T] {}
-
-/// A sort goes by `<`, which shows if a type's `cmp` disagrees with its `partial_cmp`.
-fn order_of<T: LooseOrd>(left: &T, right: &T) -> Ordering {
-    if T::lt(left, right) {
-        Ordering::Less
-    } else {
-        Ordering::Greater
+impl<R: IntoOwned<Owned = O> + Text, O: Text> Text for Cow<R, O> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Cow::Borrowed(text) => text.bytes(),
+            Cow::Owned(text) => text.bytes(),
+        }
     }
 }
 
-impl<T> VecDeque<T> {
-    #[partial]
-    #[never_panics]
-    pub fn binary_search(&self, value: &T) -> Result<usize, usize>
-    where
-        T: LooseOrd,
-    {
-        self.binary_search_by(|element| T::cmp(element, value))
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn binary_search_by_key<'a, K, F>(&'a self, key: &K, mut key_of: F) -> Result<usize, usize>
-    where
-        K: LooseOrd + Drop,
-        F: FnMut(&'a T) -> K + Unconditional + Drop,
-    {
-        self.binary_search_by(|element| K::cmp(&key_of(element), key))
-    }
+fn as_bytes(left: &[u8], right: &[u8]) -> bool {
+    left == right
 }
 
-impl<T> LinkedList<T> {
-    #[partial]
-    #[never_panics]
-    pub fn contains(&self, value: &T) -> bool
-    where
-        T: LoosePartialEq,
-    {
-        self.iter().any(|element| T::eq(element, value))
-    }
+fn as_paths(left: &[u8], right: &[u8]) -> bool {
+    RefPath::of(left) == RefPath::of(right)
 }
+
+macro_rules! equal_one_way {
+    ($how:ident, $left:ty, $right:ty) => {
+        impl<'a> LoosePartialEq<$right> for $left {
+            fn eq(&self, other: &$right) -> bool {
+                $how(Text::bytes(self), Text::bytes(other))
+            }
+        }
+    };
+}
+
+macro_rules! equal {
+    ($how:ident, $form:ty, [$($other:ty),*]) => {
+        $(
+            equal_one_way!($how, $form, $other);
+            equal_one_way!($how, $other, $form);
+        )*
+    };
+}
+
+equal!(as_bytes, &str, [String, &'a String, CowStr<'a>]);
+equal!(as_bytes, String, [CowStr<'a>]);
+
+equal!(as_bytes, &str, [RefOsStr<'a>, OsString, &'a OsString]);
+equal!(as_bytes, RefOsStr<'_>, [OsString, &'a OsString, CowOsStr<'a>]);
+equal!(as_bytes, CowOsStr<'_>, [OsString, CowStr<'a>]);
+
+// If either is a path, both are compared by their components.
+equal!(as_paths, RefPath<'_>, [PathBuf, &'a PathBuf, CowPath<'a>, &'a str, &'a String]);
+equal!(as_paths, RefPath<'_>, [RefOsStr<'a>, OsString, &'a OsString, CowOsStr<'a>]);
+equal!(as_paths, PathBuf, [CowPath<'a>, String, RefOsStr<'a>, OsString, CowOsStr<'a>]);
+equal!(as_paths, &PathBuf, [&'a str, RefOsStr<'a>]);
+equal!(as_paths, CowPath<'_>, [CowStr<'a>, RefOsStr<'a>, OsString, CowOsStr<'a>]);
+
+equal!(as_bytes, RefCStr<'_>, [&'a CString]);
+equal_one_way!(as_bytes, CString, RefCStr<'a>);

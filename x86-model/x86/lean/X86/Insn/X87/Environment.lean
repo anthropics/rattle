@@ -2,93 +2,83 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
+public import X86.Arith.Series
 public import X86.Insn.X87.Stack
-public import X86.Insn.Xsave.Area
 
-/-! The x87 state in memory. SDM 1 8.1.10, APM 2 11.4.4. -/
+/-! Moving numbers between memory and the x87 stack. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
+open Extended (indefinite)
 
-abbrev X87Layout.bits : X87Layout → Nat
-  | .b16 => 16
-  | .b32 => 32
+/-- A ten-byte number is accessed as eight bytes and two, neither promised to be atomic. -/
+def readTenBytes (a : Address) : Sem (Bits 80) := do
+  let (low, high) ← loadInTurn .laterFaultFirst (do loadAs .bytewise 64 (← locateMem a 8 .read))
+    (do loadAs .bytewise 16 (← locateMem (a.plus 8) 2 .read))
+  pure (high ++ low)
 
-/-- The length of the environment and the top `registers` of the stack. -/
-def X87Layout.bytes (layout : X87Layout) (registers : Nat) : Nat :=
-  7 * layout.bits / 8 + 10 * registers
+/-- A stopped store may still fault on its address. -/
+def writeNumber {n : Nat} (a : Address) (x : Bits n) : Sem Unit := do
+  if (← x87).stopped storeStops then do
+    whenShown .stoppedStoreChecked (void (locateMem a (min 8 (n / 8)) .write))
+    whenShownIf .stoppedStoreChecked (n == 80) (void (locateMem (a.plus 8) 2 .write))
+  else if n == 80 then do
+    storeInTwo (← quirk .tenBytesCheckedFirst) a (x.zext 64) (x.slice 64 16)
+  else store (← locateMem a (n / 8) .write) x
 
-/-- Field `i` of seven. The narrow layout has the low half of each. -/
-def X87Layout.field (layout : X87Layout) (i : Nat) (get : X87 → Bits 32)
-    (set : Bits 32 → X87 → X87) : XsaveField :=
-  .ofX87 (i * (layout.bits / 8)) (layout.bits / 8) 4 get set
+def ShortFormat.read (a : Address) : ShortFormat → Sem X87Value
+  | .single => do return Extended.ofFloat Ieee.single (← readMem .b32 a)
+  | .double => do return Extended.ofFloat Ieee.double (← readMem .b64 a)
+  | .int16 => do return Extended.ofSigned (← readMem .b16 a)
+  | .int32 => do return Extended.ofSigned (← readMem .b32 a)
 
-/-- A field whose upper half is reserved, and usually all ones. -/
-def X87Layout.half (layout : X87Layout) (i : Nat) (get : X87 → Bits 16)
-    (set : Bits 32 → X87 → X87) : XsaveField :=
-  { layout.field i (fun f => Bits.allOnes 16 ++ get f) set with used := 2 }
+def StMem.value : StMem ShortFormat → Sem X87Value
+  | .reg i => valueSt i
+  | .mem format a => format.read a
 
-def X87Layout.words (layout : X87Layout) : List XsaveField :=
-  [layout.half 0 (·.control.toBits) fun x f => { f with control := .ofBits (x.zext 16) },
-   layout.half 1 (·.statusWord) fun x f => { f with status := .ofBits (x.zext 16) },
-   layout.half 2 (·.tagWord) fun x f => f.withTagWord (x.zext 16)]
+def readDecimal (a : Address) : Sem (Bits 80) := do
+  let x ← readTenBytes a
+  if (Extended.digits x).all (· <ᵇ 10) then computeOne Ieee.exactly (Extended.ofDecimal x)
+  else do pure ((← undefinedResult .badDecimal 80) [x.toNat])
 
-def X87Layout.pointers (layout : X87Layout) (c : CpuModel) : List XsaveField :=
-  [layout.field 3 (·.lastIp.zext 32) fun x f => { f with lastIp := x.zext 64 },
-   layout.field 4 (fun f => f.lastOpcode.zext 16 ++ c.savedSelector f.lastCs) fun x f =>
-     { f with lastCs := x.zext 16, lastOpcode := x.slice 16 11 },
-   layout.field 5 (·.lastData.zext 32) fun x f => { f with lastData := x.zext 64 },
-   layout.half 6 (fun f => c.savedSelector f.lastDs) fun x f => { f with lastDs := x.zext 16 }]
+/-- The value a load pushes. -/
+def StMem.loaded : StMem X87Format → Sem (Bits 80)
+  | .reg i => beforePush indefinite (copySt i)
+  | .mem (.short format) a => do computeOne Ieee.exactly (← beforePush .unsupported (format.read a))
+  | .mem .extended a => beforePush indefinite (readTenBytes a)
+  | .mem .int64 a =>
+    beforePush indefinite do computeOne Ieee.exactly (Extended.ofSigned (← readMem .b64 a))
+  | .mem .bcd a => beforePush indefinite (readDecimal a)
 
-/-- The 8086 modes store linear addresses, each split over two fields, restored low part first. -/
-def X87Layout.pointers8086 (layout : X87Layout) (ds : Bits 16) : List XsaveField :=
-  let ip := fun (f : X87) => f.lastIp.zext 32 + 16#32 * f.lastCs.zext 32
-  let data := fun (f : X87) => f.lastData.zext 32 + 16#32 * ds.zext 32
-  let low := fun (x : Bits 32) => Bits.zext 64 (x.zext 16)
-  [layout.half 3 (fun f => (ip f).zext 16) fun x f =>
-     { f with lastIp := low x, lastCs := 0#16 },
-   layout.field 4 (fun f => (ip f >>> 16 <<< 12) ||| f.lastOpcode.zext 32) fun x f =>
-     { f with lastIp := f.lastIp.splice 16 (x.slice 12 16), lastOpcode := x.zext 11 },
-   layout.half 5 (fun f => (data f).zext 16) fun x f =>
-     { f with lastData := low x, lastDs := 0#16 },
-   layout.field 6 (fun f => data f >>> 16 <<< 12) fun x f =>
-     { f with lastData := f.lastData.splice 16 (x.slice 12 16) }]
+def X87Constant.exact : X87Constant → ExactResult
+  | .fldz => .ratio false 0 1
+  | .fld1 => .ratio false 1 1
+  | .fldpi => .ratio false Series.pi Series.unit
+  | .fldl2t => .ratio false Series.ln10 Series.ln2
+  | .fldl2e => .ratio false Series.unit Series.ln2
+  | .fldlg2 => .ratio false Series.ln2 Series.ln10
+  | .fldln2 => .ratio false Series.ln2 Series.unit
 
-/-- If the data offset is recorded only for exceptions, its selector may have moved on. -/
-def pointerFields (layout : X87Layout) : Sem (List XsaveField) := do
-  if (← regs).in8086Mode then do
-    let ds ← if (← cpu).has .x87DataOnException then anyBits 16 else do pure (← x87).lastDs
-    pure (layout.pointers8086 ds)
-  else do pure (layout.pointers (← cpu))
+/-- Rounding a constant reports nothing. SDM 1 8.3.4. -/
+def X87Constant.value (c : X87Constant) : Sem (Bits 80) := do
+  pure (Extended.round (← fullPrecision) [] (Ieee.scale Extended.one 1 c.exact)).value
 
-/-- The environment, followed by the top `registers` of the stack, which are not all aligned.
-SDM 3A 7.15, vector 17. -/
-def x87Fields (layout : X87Layout) (registers : Nat) (a : Address) (kind : AccessKind) :
-    Sem (List XsaveField) := do
-  void (linearAligned a.seg (← effectiveAddress a) (layout.bits / 8) kind)
-  whenShownIf .x87AreaAlignmentChecked (registers != 0 && checksAlignment (← regs)) alignmentFault
-  pure (layout.words ++ (← pointerFields layout) ++
-    (List.range registers).map fun i =>
-      { XsaveField.stack i with offset := layout.bytes i, bytes := 10 })
+def writeConverted {n : Nat} (a : Address) (convert : X87Control → X87Value → Rounded n) :
+    Sem Unit := do
+  writeNumber a (← (convert (← x87).control (← valueSt st0)).report)
 
-def touchX87 (layout : X87Layout) (registers : Nat) (a : Address) (kind : AccessKind) : Sem Unit :=
-  let size := layout.bytes registers
-  touchSmallArea a kind size [(0, layout.bits / 8), (size - 1, 1)]
+def X87Format.write (a : Address) : X87Format → Sem Unit
+  | .short .single => writeConverted a (Extended.toFloat Ieee.single)
+  | .short .double => writeConverted a (Extended.toFloat Ieee.double)
+  | .short .int16 => writeConverted a fun c => Extended.toSigned 16 c.mode
+  | .short .int32 => writeConverted a fun c => Extended.toSigned 32 c.mode
+  | .int64 => writeConverted a fun c => Extended.toSigned 64 c.mode
+  | .bcd => writeConverted a fun c => Extended.toDecimal c.mode
+  | .extended => do writeNumber a (← copySt st0)
 
-def saveX87 (layout : X87Layout) (registers : Nat) (a : Address) : Sem Unit := do
-  let fields ← x87Fields layout registers a .write
-  touchX87 layout registers a .write
-  writeArea .storesReorder a (← fieldWrites (← regs) fields)
-
-/-- A fault may leave a new status, but unmasks no exception. SDM 2 FLDENV. -/
-def restoreX87 (layout : X87Layout) (registers : Nat) (a : Address) : Sem Unit := do
-  let fields ← x87Fields layout registers a .read
-  let probe := touchX87 layout registers a .read
-  beforeFault (restoreFields false probe (loadedFrom a fields)) do
-    let old ← x87
-    persist fun r => { r with x87 := r.x87.keepingControl old }
-
-def execFninit : Sem Unit := setX87 fun f => { X87.initial with reg := f.reg }
+def StMem.writeTop {Format : Type} (embed : Format → X87Format) : StMem Format → Sem Unit
+  | .reg i => do writeSt i (← copySt st0)
+  | .mem f a => (embed f).write a
 
 end X86.Insn

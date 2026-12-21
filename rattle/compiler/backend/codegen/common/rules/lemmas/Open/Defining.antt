@@ -1,376 +1,306 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How an open local is found, copied and defined.
+-- A draft becomes its local's value where it is.
 
-pub mod Finding
-pub mod Drafts
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use Addr, Operand as Word
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Addr
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Builtins.Memory use AreHeld, still_held
-from Rattle.o3_rules.specs.Lemmas.Following use knowing, still_settled, still_shows
+from Rattle.o3_rules.specs.Lemmas.Following use by_computing
 from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use assuming
-pub from Rattle.o3_rules.specs.Lemmas.Open.Defining.Drafts use
-    PointsAt, defines_by_pointing, defines_in_place
-pub from Rattle.o3_rules.specs.Lemmas.Open.Defining.Finding use
-    FindsAddress, IsThere, finds_size, source_by_loan, source_in_buffer
-from Rattle.o3_rules.specs.Lemmas.Open.Delivering use
-    Delivers, Transfers, draft_is_home, may_write_own
 from Rattle.o3_rules.specs.Lemmas.Open.Lending use settled_with_fewer, shows_with_fewer
-from Rattle.o3_rules.specs.Lemmas.Open.Lending.Borrowing use
-    buffer_lies, lies_in_hand, shows_after_filling_buffer
-from Rattle.o3_rules.specs.Lemmas.Open.Lending.Spills use shows_ignores_spills
-from Rattle.o3_rules.specs.Lemmas.Open.Updating use
-    AreKept, buffer_is_word, is_draft, settled_drafted, settles_after_finding, shows_drafted,
-    source_is_offered, source_is_shown
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Runtime.Routines use waiting
-from Rattle.o3_rules.specs.Lemmas.Values.Aggregates use operand_size
-from Rattle.o3_rules.specs.Lemmas.Values.Operands use found_or
-from Rattle.o3_rules.specs.Lemmas.Within use both_last, finds_given, finds_next, lasts_longer
-from Rattle.o3_rules.specs.Lemmas.Writing use home_is_not_scratch, home_is_own
-from Rattle.o3_tracking.specs.Activation use Stands
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use beside, from_beside, settles_so, stays_beside
+from Rattle.o3_rules.specs.Lemmas.Writing use
+    Changes, borrowed_is_not_scratch, is_borrowed, read_in_spot, settled_after_write,
+    shows_after_write, spot_is_not_scratch
+from Rattle.o3_tracking.specs.Activation use Stands, setting
+from Rattle.o3_tracking.specs.Homes use
+    IsAtHome, IsImage, IsInMemory, in_buffer, lent_from, pointed, uses
 from Rattle.o3_tracking.specs.Known use
-    Known, Run, Shows, lending, size_in, size_of, this, types, with_loans, without
-from Rattle.o3_tracking.specs.Operands use operand_type
-from Rattle.o3_tracking.specs.Shared.Borrowing use IsOffered, Outlasts
-from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, Loan, Loans, Source, buffer
+    IsSettled, Known, Run, Scope, Shows, base, lending, size_of, this, types, with_loans, with_value
+from Rattle.o3_tracking.specs.Shared.Borrowing use Forgets, Lends, Outlasts
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreApartFrom, Loan, Loans, buffer
 from Rattle.o3_tracking.specs.Shared.Open use
-    Defines, FindsBuffer, FindsSource, IsAddress, drafted, own_loan
-pub from Rattle.o3_tracking.specs.Shared.Open use FindsSize
-from Rattle.o3_tracking.specs.Statements use Facts
-from Rattle.o3_tracking.specs.Within use IsMore, Lasts, Taken
+    Defines, HaveOthers, IsAddress, IsDefined, IsDraft, Settles, buffer_of, own_loan
+from Rattle.o3_tracking.specs.Statements use Computes, Facts
+from Rattle.o3_tracking.specs.Within use Taken
 from Rattle.wide_run.specs.Run use AreBytes, Bytes
-from RattleDenotation.Expressions use update
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use Local, Ty, copy
+from RattleDenotation.Context use has_type
+from RattleFunction.Agreement use IsWellFormed
+from RattleFunction.Proofs.Frame use grows_reflexive
+from RattleLanguage.Syntax use Local, Ty
 from RattleLanguage.Value use Value
+from RattleMachine.Thread use Computation
+from RattleTables.Proofs.Among use in_either
+from RattleTables.Proofs.View use same_view
 from RattleTables.Table use IsIn
-from RattleTrees.Node use fault
-from RattleTrees.Tree use node
 from native.Bool use eqb
 from native.List use get_elem?
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some, some-injective
-from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+from std.Bool use false, true
+from std.List use ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
 mod _ (it : Run) where
-  pub record CopiesBytes (taken : Taken) (from to : Code) (target source : Addr) (size : Word)
+  -- The code moves the address to the local's register.
+  pub record PointsAt (taken : Taken) (from to : Code) (local register : ℕ) (place : Addr)
       : Type 1 where
-    pub copies : (now : MirState) (start origin count : ℕ) (IsRight : (i found : ℕ) → Type 0)
-        → AreHeld it now origin count
-        → Transfers it taken from to now start count
-            (λ regs bytes.
-              AreBytes bytes
-              × (IsAddress it target start regs bytes × IsAddress it source origin regs bytes)
-              × (operand regs size ≡ count)
-              × ((i : ℕ) → i < count → IsRight i (bytes (origin + i))))
-            IsRight
+    pub points :
+        (scope : Scope) (known : Known) (now : MirState) (any_bytes : Bytes) (start : ℕ)
+        (First Then : Facts)
+        → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
+        → IsSettled it scope known now
+        → IsWellFormed (setting it.call) now.memory any_bytes
+        → ((regs : Regs) (bytes : Bytes)
+            → First regs bytes
+            → AreBytes bytes × IsAddress it place start regs bytes)
+        → ((regs : Regs) (bytes : Bytes) (new_regs : Regs) (new : Bytes)
+            → First regs bytes
+            → Changes it scope (uses (it.plan.home local)) (λ _. ⊥) regs bytes new_regs new
+            → ((other : ℕ)
+                → other < taken.registers
+                → ¬ (other ≡ register)
+                → new_regs other ≡ regs other)
+            → new_regs register ≡ start
+            → Then new_regs new)
+        → Computes it now from to First Then
 
--- ## Small facts
+mod _ (it : Run) (known : Known) (loan : Loan) (value : Value) (after drafts : Loans) where
+  abbrev defined : Known
+  defined =
+      with_loans (with_value known loan.local value (known.images loan.local)) (after ++ drafts)
 
-abbrev lends_from : Local → Source → Bool
-lends_from target (buffer lender) = eqb lender target
-lends_from _ _ = false
+  is_defined : IsDefined it known loan.local value (after ++ drafts) defined
+  is_defined = (refl, refl,
+      λ local differs.
+        let other : eqb local loan.local ≡ false = grind_qf only differs in (rw other refl, refl))
 
-abbrev is_ended : Local → Loan → Bool
-is_ended target loan = lends_from target loan.source || eqb loan.local target
-
-outlasts_unless_ended :
-    (target : Local) (loan : Loan) → is_ended target loan ≡ false → Outlasts loan (buffer target)
-outlasts_unless_ended target loan lasts = (λ same. grind_qf only (rw same at lasts),
-    λ same. let equal : target ≡ loan.local = cc only same in grind_qf only (lasts, equal))
-
-not_ended :
-    (target : Local) (loan : Loan) → Outlasts loan (buffer target) → is_ended target loan ≡ false
-not_ended target loan (other_source, other_local) =
-    let differs : eqb loan.local target ≡ false =
-      by_test _ (λ same. absurd (other_local (ap buffer (grind_qf only same)))) λ it. it in
-    let apart : (source : Source) → ¬ (source ≡ buffer target) → lends_from target source ≡ false =
-      elim [
-        | buffer lender ↦ λ other.
-            by_test (eqb lender target) (λ same. absurd (other (ap buffer (grind_qf only same))))
-              λ it. it
-        | _ ↦ λ _. refl
-      ] in
-    rw (apart loan.source other_source, differs) refl
-
-abbrev outlasting : Local → Loans → Loans
-outlasting _ [] = []
-outlasting target (first ∷ rest) =
-    cond (is_ended target first) (outlasting target rest) (first ∷ outlasting target rest)
-
-from_outlasting : (target : Local) (loans : Loans) (loan : Loan)
-    → IsIn loan (outlasting target loans)
-    → IsIn loan loans × Outlasts loan (buffer target)
-from_outlasting _ [] _ never = absurd never
-from_outlasting target (first ∷ rest) loan listed =
-    by_test (is_ended target first)
-      (λ ended.
-        let later = from_outlasting target rest loan (rw ended at listed) in (inr later.0, later.1))
-      λ lasts. elim (rw lasts at listed) [
-        | inl is_first ↦ (inl is_first, rw is_first (outlasts_unless_ended target first lasts))
-        | inr further ↦
-            let later = from_outlasting target rest loan further in (inr later.0, later.1)
+-- The loans that stay, and perhaps the draft.
+are_listed : {known : Known} {loan : Loan} {start : ℕ} (before after drafts : Loans)
+    → IsDraft known loan start
+    → HaveOthers known.loans before loan.local
+    → Lends before after loan
+    → ((other : Loan)
+        → IsIn other drafts
+        → IsIn other known.loans × Outlasts other (buffer loan.local))
+    → (other : Loan) → IsIn other (after ++ drafts)
+    → IsIn other known.loans × ((other ≡ loan) ⊎ Outlasts other (buffer loan.local))
+are_listed _ after drafts draft have lends kept other listed =
+    elim (in_either after drafts other listed) [
+      | inl static ↦ elim (lends other static) [
+        | inl same ↦ (rw same draft.is_listed, inl same)
+        | inr (old, outlasts) ↦ (have other old outlasts, inr outlasts)
       ]
+      | inr is_kept ↦ ((kept other is_kept).0, inr (kept other is_kept).1)
+    ]
 
-stays_outlasting : (target : Local) (loans : Loans) (loan : Loan)
-    → IsIn loan loans
-    → Outlasts loan (buffer target)
-    → IsIn loan (outlasting target loans)
-stays_outlasting _ [] _ never _ = absurd never
-stays_outlasting target (first ∷ _) _ (inl is_first) outlasts =
-    rw (not_ended target first (rw is_first at outlasts)) (inl is_first)
-stays_outlasting target (first ∷ rest) loan (inr later) outlasts =
-    let kept = stays_outlasting target rest loan later outlasts in
-    by_test (is_ended target first) (λ ended. rw ended kept) λ lasts. rw lasts (inr kept)
+-- The draft is the value now.
+shows_defined :
+    (it : Run) {known : Known} {now : MirState} {loan : Loan} {start : ℕ} (value : Value)
+    (loans : Loans) (regs : Regs) (bytes : Bytes)
+    → IsDraft known loan start
+    → ((other : Loan)
+        → IsIn other loans
+        → IsIn other known.loans × ((other ≡ loan) ⊎ Outlasts other (buffer loan.local)))
+    → let plain = with_loans known (beside loan.local loans) in
+      Shows it (with_value plain loan.local value (known.images loan.local)) now regs bytes
+      → IsInMemory
+          (Stands (this it) now)
+          (base it)
+          it.pin regs bytes
+          (known.lent_at loan.local)
+          (size_of it loan.local)
+          (known.images loan.local)
+      → ((register : ℕ) (own : Option ℕ)
+          → it.plan.home loan.local ≡ pointed register own
+          → regs register ≡ start)
+      → Shows it
+          (with_loans (with_value known loan.local value (known.images loan.local)) loans)
+          now regs bytes
+shows_defined _ {loan = loan} _ loans _ _ draft listed (agrees, has) shown points = (agrees,
+    record {
+      values = has.values;
+      pins = has.pins;
+      keeps = has.keeps;
+      lent = λ other among. elim (listed other among).1 [
+        | inl same ↦
+            let own : eqb loan.local loan.local ≡ true = grind_qf only in
+            rw same (record {
+              points =
+                  λ _ register buffered _ home. points register buffered home ∙ sym draft.is_at;
+              has_image = rw own shown;
+            })
+        | inr (_, differs) ↦
+            let old =
+              has.lent other
+                (stays_beside loan.local loans other among λ same. differs (rw same refl)) in
+            record { points = old.points; has_image = old.has_image }
+      ];
+    })
 
-update_without : (known : Known) (target : Local) (value : Value)
-    → update (without known target).locals target value ≡ update known.locals target value
-update_without known target value =
-    fun_ext λ local. by_test (eqb local target) (λ same. rw same refl) λ differs. rw differs refl
+mod _ {it : Run} {scope : Scope} {taken : Taken} {from to : Code} {known : Known} {now : MirState}
+    {tree : Computation} {loan : Loan} {start : ℕ} {Given : Facts} {Kept : Regs → Type 0}
+    (value : Value) (ty : Ty) (loans : Loans) (is_free : scope.owned loan.local ≡ none)
+    (exists : get_elem? (types it) loan.local ≡ some ty)
+    (is_typed : has_type it.context value ty ≡ true)
+    (is_image : IsImage it.context.declarations value (known.images loan.local))
+    (draft : IsDraft known loan start)
+    (listed : (other : Loan)
+      → IsIn other loans
+      → IsIn other known.loans × ((other ≡ loan) ⊎ Outlasts other (buffer loan.local))) where
+  -- The code changes only the local's registers and scratch bytes.
+  settles_draft :
+      ((any_bytes : Bytes) (Then : Facts)
+        → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
+        → IsSettled it scope known now
+        → IsWellFormed (setting it.call) now.memory any_bytes
+        → ((regs : Regs) (bytes : Bytes) (new_regs : Regs) (new : Bytes)
+            → Shows it known now regs bytes × Given regs bytes
+            → Changes it scope (uses (it.plan.home loan.local)) (λ _. ⊥) regs bytes new_regs new
+            → (IsInMemory
+                  (Stands (this it) now)
+                  (base it)
+                  it.pin new_regs new start
+                  (size_of it loan.local)
+                  (known.images loan.local)
+                → IsAtHome
+                    (Stands (this it) now)
+                    (base it)
+                    it.pin new_regs new
+                    (it.plan.home loan.local)
+                    (size_of it loan.local)
+                    (known.images loan.local))
+            → ((register : ℕ) (own : Option ℕ)
+                → it.plan.home loan.local ≡ pointed register own
+                → new_regs register ≡ start)
+            → Kept new_regs
+            → Then new_regs new)
+        → Computes it now from to
+            (λ regs bytes. Shows it known now regs bytes × Given regs bytes)
+            Then)
+      → Settles it scope taken from to known now tree Given
+          (◌≡ with_loans (with_value known loan.local value (known.images loan.local)) loans)
+          Kept
+  settles_draft computes = record {
+    runs = λ _ fits settled rest. record {
+      goes = λ is_running. assuming (this it) settled.is_laid_out λ any_bytes valid.
+          let image = known.images loan.local in
+          let others = beside loan.local loans in
+          let among : AreAmong others known.loans =
+            λ other is_in. (listed other (from_beside loan.local loans other is_in).0).0 in
+          let apart : AreApartFrom others loan.local = λ other is_in.
+            let (kept, differs) = from_beside loan.local loans other is_in in
+            (differs,
+              elim (listed other kept).1 [
+                | inl same ↦ absurd (differs (rw same refl))
+                | inr outlasts ↦ outlasts.0
+              ]) in
+          (by_computing
+              (computes any_bytes _ fits settled valid
+                λ regs bytes new_regs new (shows, _) changes at_home points kept.
+                  let has_image = λ (i : ℕ) (inside : i < size_of it loan.local).
+                    elim (changes.memory (known.lent_at loan.local + i))
+                      as (λ _.
+                        Stands (this it) now (image i) (new (known.lent_at loan.local + i))) [
+                          | inl same ↦
+                              rw same ((shows.1.lent loan draft.is_listed).has_image i inside)
+                          | inr (inl scratch, _) ↦ absurd (
+                              borrowed_is_not_scratch it scope valid settled _
+                                (is_borrowed it scope valid settled loan i draft.is_listed inside)
+                                scratch)
+                          | inr (inr never, _) ↦ absurd never
+                        ] in
+                  (shows_defined it value loans new_regs new draft listed
+                      (shows_after_write it (lending scope others) valid
+                        (settled_with_fewer it others among settled)
+                        (shows_with_fewer it others among regs bytes shows) loan.local value image
+                        apart
+                        (record {
+                          registers = changes.registers;
+                          memory = λ address. elim (changes.memory address) [
+                            | inl same ↦ inl same
+                            | inr (inl scratch, small) ↦ inr (inl scratch, small)
+                            | inr (inr never, _) ↦ absurd never
+                          ];
+                        })
+                        (λ local address is_read _. elim (changes.memory address) [
+                          | inl same ↦ same
+                          | inr (inl scratch, _) ↦ absurd (
+                              spot_is_not_scratch it scope settled local address
+                                (read_in_spot it local address is_read) scratch)
+                          | inr (inr never, _) ↦ absurd never
+                        ])
+                        (at_home (rw (← draft.is_at) has_image)))
+                      has_image points,
+                    kept))
+              (rest _ now
+                (record {
+                  slots = λ _. inl refl;
+                  frames = refl;
+                  memory = grows_reflexive;
+                  tables = same_view _;
+                })
+                (settled_with_fewer it loans (λ other is_in. (listed other is_in).0)
+                  (settled_after_write it scope loan.local value image ty is_free exists is_typed
+                    is_image settled))
+                refl)).goes
+            is_running;
+    };
+  }
 
-pub transfers_given :
-    {it : Run} {taken : Taken} {from to : Code} {now : MirState} {start size : ℕ}
-    {Needs More : Facts} {IsRight : (i found : ℕ) → Type 0}
-    → ((regs : Regs) (bytes : Bytes) → More regs bytes → Needs regs bytes)
-    → Transfers it taken from to now start size Needs IsRight
-    → Transfers it taken from to now start size More IsRight
-transfers_given implies transfers = record {
-  runs = λ points tree scope known any_bytes First Then fits settled valid may apart ignores given.
-      transfers.runs points tree scope known any_bytes First Then fits settled valid may apart
-        ignores λ regs bytes first. implies regs bytes (given regs bytes first);
+pub defines_in_place :
+    {it : Run} {taken : Taken} {code : Code} {place : Addr} {before after : Loans} (local : Local)
+    → ((start : ℕ)
+        → lent_from (base it) it.pin (it.plan.home local) ≡ some start
+        → it.plan.home local ≡ in_buffer start)
+    → Forgets before after (buffer local)
+    → Defines it taken code code (own_loan local) place before after
+defines_in_place {it} {before = before} {after} local is_fixed forgets = record {
+  defines = λ _ known _ _ value ty own drafts _ is_free exists is_typed is_image draft have kept _.
+      settles_so (λ _ same. rw same (is_defined it known (own_loan local) value after drafts))
+        (settles_draft value ty (after ++ drafts) is_free exists is_typed is_image draft
+          (are_listed before after drafts draft have
+            (λ loan listed. inr (forgets.are_among loan listed, forgets.outlast loan listed)) kept)
+          λ _ _ _ settled _ then. inl (refl,
+            λ regs bytes has.
+              let (first, found, _, low, high, _) =
+                rw draft.is_at at (settled.lent _ draft.is_listed).lies in
+              let is_home = is_fixed first found in
+              let same : first ≡ own = omega only (low, high) in
+              then regs bytes regs bytes has
+                (record { registers = λ _ _ _. refl; memory = λ _. inl refl })
+                (λ image. rw (is_home, same) image)
+                (λ _ _ is_pointed. absurd (cc only (is_home, is_pointed))) has.1.1));
 }
 
--- ## Defining
-
-pub defines_by_copying :
-    {it : Run} {taken second third last : Taken} {from found measured copied to : Code}
-    {offer : Loan} {place target : Addr} {size : Word} {before after : Loans} (ty : Ty)
-    → IsMore it taken second × IsMore it second third × IsMore it third last
-    → IsThere it taken place × IsThere it second target
-    → get_elem? (types it) offer.local ≡ some ty
-    → FindsBuffer it taken from found offer.local target
-    → FindsSize it second found measured ty size
-    → CopiesBytes it third measured copied target place size
-    → Defines it last copied to (own_loan offer.local) target before after
-    → Defines it taken from to offer place before after
-defines_by_copying {it} {taken} {second} {third} {last} {found = found} {measured} {offer = offer}
-      {place} {target} {size} {before = before} ty (first_grows, second_grows, third_grows)
-      (has_place, has_target) is_type finding measuring copying ending =
+pub defines_by_pointing :
+    {it : Run} {taken : Taken} {from to : Code} {loan : Loan} {place : Addr} {before after : Loans}
+    (register : ℕ) (own : Option ℕ)
+    → it.plan.home loan.local ≡ pointed register own
+    → Lends before after loan
+    → PointsAt it taken from to loan.local register place
+    → Defines it taken from to loan place before after
+defines_by_pointing {it} {loan = loan} {before = before} {after} register own is_home lends code =
     record {
       defines =
-          λ scope known now tree value own start drafts Kept is_free exists is_typed is_image draft
-              have kept is_beside.
-            let local = offer.local in
-            let count = size_of it local in
-            let same : own ≡ ty = some-injective _ _ (sym exists ∙ is_type) in
-            let Given : MirState → Facts =
-              λ _ regs bytes. IsAddress it place start regs bytes × Kept regs in
-            let lasts : Lasts it scope taken Given = λ s regs bytes t new_regs new leaves has.
-              (has_place scope start s regs bytes t new_regs new leaves has.0,
-                is_beside regs new_regs (λ register early _. leaves.registers register early)
-                  has.1) in
-            let Found : MirState → Facts =
-              λ s regs bytes. Given s regs bytes × IsAddress it target finding.start regs bytes in
-            let still_lasts : Lasts it scope second Found =
-              both_last Given _ (lasts_longer (first_grows.registers, first_grows.depth.0) lasts)
-                (has_target scope finding.start) in
-            let others = outlasting local known.loans in
-            let loans = own_loan local ∷ others in
-            let plain = with_loans known others in
-            let among : AreAmong others known.loans =
-              λ loan listed. (from_outlasting local known.loans loan listed).0 in
-            let are_kept : AreKept others loans (own_loan local) = λ loan. elim [
-              | inl is_own ↦ inl is_own
-              | inr listed ↦ inr (listed,
-                  λ is_local.
-                    (from_outlasting local known.loans loan listed).1.1 (rw is_local refl))
-            ] in
-            let image = known.images local in
-            let next = drafted plain loans local finding.start image in
-            let is_target : eqb local local ≡ true = grind_qf only in
-            settles_after_finding second found Given first_grows lasts
-              (finds_given _ (λ _ _ _ _. tt) (finding.finds known now tree)) (λ _. refl)
-              λ _ middle _ _ _.
-                settles_after_finding third measured Found second_grows still_lasts
-                  (finds_given _ (λ _ _ _ _. tt)
-                    (measuring.finds known middle tree value (rw (← same) is_typed)))
-                  (λ _. refl)
-                  λ _ ready _ _ _. record {
-                    runs = λ points fits settled rest. record {
-                      goes = λ is_running. assuming (this it) settled.is_laid_out λ any_bytes valid.
-                          let lent = settled.lent offer draft.is_listed in
-                          let lies = rw draft.is_at at lent.lies in
-                          let offered : IsOffered it ready (own_loan local) finding.start = record {
-                            is_word =
-                                buffer_is_word settled valid local finding.start finding.is_buffer;
-                            lies =
-                                buffer_lies it ready local finding.start finding.is_buffer
-                                  finding.is_open;
-                          } in
-                          let still = settled_with_fewer it others among settled in
-                          let drafting =
-                            settled_drafted it plain ready (own_loan local) finding.start image
-                              loans are_kept is_free finding.is_open offered still in
-                          let is_home =
-                            (draft_is_home drafting (
-                                is_draft it plain ready (own_loan local) finding.start image loans
-                                  are_kept (inl refl))).2
-                              _ finding.is_buffer in
-                          let Then : Facts = λ regs bytes.
-                            Shows it next ready regs bytes
-                            × (IsAddress it target finding.start regs bytes × Kept regs) in
-                          ((copying.copies ready finding.start start count
-                                (λ i. Stands (this it) ready (image i))
-                                (lies_in_hand it scope valid settled start count _ _ lies)).runs
-                              points tree scope known any_bytes _ Then fits settled valid
-                              (may_write_own it finding.start count valid λ i early.
-                                home_is_own it scope valid settled local _ (is_home i early))
-                              (λ i early.
-                                home_is_not_scratch it scope valid settled _ local _ refl
-                                  (is_home i early))
-                              (λ regs seen new are_bytes alike (shows, has).
-                                (shows_ignores_spills drafting valid regs seen new are_bytes alike
-                                    shows,
-                                  has))
-                              (λ _ _ (shows, (((at_place, _), at_target), has_size)).
-                                (shows.0.are_bytes, (at_target, at_place), rw is_type has_size,
-                                  rw (← draft.is_at)
-                                    (shows.1.lent offer draft.is_listed).has_image))
-                              (λ regs bytes new_regs new (shows, (given, _)) changes leaves wrote.
-                                let held =
-                                  lasts_longer (second_grows.registers, second_grows.depth.0)
-                                    still_lasts ready regs bytes ready new_regs new leaves given in
-                                (shows_drafted it plain ready (own_loan local) finding.start image
-                                    loans are_kept new_regs new wrote
-                                    (shows_after_filling_buffer it (lending scope others) valid
-                                      still (shows_with_fewer it others among regs bytes shows)
-                                      local finding.is_open draft.is_unset
-                                      (λ loan listed.
-                                        (from_outlasting local known.loans loan listed).1)
-                                      (record {
-                                        registers = changes.registers;
-                                        memory = λ address. elim (changes.memory address) [
-                                          | inl unchanged ↦ inl unchanged
-                                          | inr (inl scratch, small) ↦ inr (inl scratch, small)
-                                          | inr (inr may, small) ↦
-                                              let offset = address - finding.start in
-                                              let at : (finding.start + offset ≡ address)
-                                                  × (offset < count) =
-                                                grind_qf only may in
-                                              inr (inr (rw (← at.0) (is_home _ at.1)), small)
-                                        ];
-                                      })),
-                                  (held.1, held.0.1)))
-                              λ steps.
-                                let later = waiting ready ready.tables steps in
-                                knowing _
-                                  (λ regs bytes (shows, has).
-                                    (still_shows ready later refl refl it regs bytes shows, has))
-                                  ((ending.defines (lending scope loans) next later tree value own
-                                      finding.start drafts Kept is_free exists is_typed
-                                      (rw is_target is_image)
-                                      (is_draft it plain ready (own_loan local) finding.start image
-                                        loans are_kept (inl refl))
-                                      (λ loan listed outlasts. inr (
-                                        stays_outlasting local known.loans loan
-                                          (have loan listed outlasts) outlasts))
-                                      (λ loan listed.
-                                        (inr (
-                                            stays_outlasting local known.loans loan
-                                              (kept loan listed).0 (kept loan listed).1),
-                                          (kept loan listed).1))
-                                      λ regs new spares. is_beside regs new λ register early.
-                                        spares register (
-                                          omega only (early, first_grows.registers,
-                                            second_grows.registers, third_grows.registers))).runs
-                                    points (omega only (fits, third_grows.depth))
-                                    (still_settled ready later refl refl it refl (λ _. omega only)
-                                      drafting)
-                                    λ final end is_later is_settled
-                                        (locals, has_loans, same_others).
-                                      rest final end
-                                        (record {
-                                          slots = is_later.slots;
-                                          frames = is_later.frames;
-                                          memory = is_later.memory;
-                                          tables = is_later.tables;
-                                        })
-                                        is_settled (locals ∙ update_without known local value,
-                                          has_loans,
-                                          λ other is_other.
-                                            let unequal : eqb other local ≡ false =
-                                              grind_qf only is_other in
-                                            rw unequal at (same_others other is_other)))).goes
-                            is_running;
-                    };
-                  };
-    }
-
--- ## Delivering
-
-pub delivers_by_copying :
-    {it : Run} {taken second third : Taken} {from found measured to : Code} {loan : Loan}
-    {place origin : Addr} {size : Word} {within : Source} {static : Loans} (ty : Ty)
-    → IsMore it taken second × IsMore it second third
-    → IsThere it taken place × IsThere it second origin
-    → get_elem? (types it) loan.local ≡ some ty
-    → FindsSource it taken from found static loan origin
-    → FindsSize it second found measured ty size
-    → CopiesBytes it third measured to place origin size
-    → Delivers it taken from to place within (copy loan.local) static
-delivers_by_copying {it} {second = second} {third} {found = found} {measured} {loan = loan}
-      {origin = origin} {size} {within = within} ty (first_grows, second_grows)
-      (has_place, has_origin) is_type finding measuring copying =
-    record {
-      middle = measured;
-      more = third;
-      grows = record {
-        registers = omega only (first_grows.registers, second_grows.registers);
-        depth = omega only (first_grows.depth, second_grows.depth);
-      };
-      place_lasts = has_place;
-      Ready = λ known _ regs bytes.
-          IsAddress it origin (finding.start known) regs bytes
-          × (operand regs size ≡ size_in it.context (some ty));
-      prepares = λ known now tree value among is_read.
-          finds_next second found (λ _ _ _. Unit) first_grows
-            (finding.finds known now tree (among loan) (ap is_some is_read)).1 (λ _ _ _. tt)
-            (λ _ _ _ _ _ _ _ _ _ _. tt) (λ scope _ _. has_origin scope (finding.start known))
-            λ _ _ later _ settled _ _ points scope Extra fits lasts still given rest.
-              let own = settled.values loan.local value is_read in
-              let same : own.ty ≡ ty = some-injective _ _ (sym own.exists ∙ is_type) in
-              let Placed : MirState → Facts = λ _. IsAddress it origin (finding.start known) in
-              knowing _ (λ regs bytes shows. (shows.0, (shows.1, (given regs bytes shows).1)))
-                (measuring.finds known later tree value (rw (← same) own.is_typed) points scope _
-                  fits (both_last Extra Placed lasts (has_origin scope (finding.start known))) still
-                  (λ _ _ _. tt)
-                  λ _ last is_later is_settled _.
-                    knowing _ (λ _ _ (shows, has). ((shows.0, shows.1.0), (shows.1.1, has)))
-                      (rest tt last is_later is_settled tt));
-      writes =
-          λ scope known first now value start _ _ among settled valid is_read holds_more inside.
-            let count = size_of it loan.local in
-            let source =
-              (finding.finds known first (node fault) (among loan) (ap is_some is_read)).0 in
-            let lies = (source_is_offered settled valid source).lies in
-            let typed : operand_type (types it) (copy loan.local) ≡ ty =
-              found_or (types it) loan.local ty is_type in
-            let same : operand_size it (copy loan.local) ≡ count = rw (typed, is_type) refl in
-            rw same (
-              transfers_given
-                (λ regs bytes (shows, ((at_origin, has_size), at_place)). (shows.0.are_bytes,
-                  (at_place, at_origin), rw is_type has_size,
-                  source_is_shown value regs bytes is_read source shows))
-                (copying.copies now start (finding.start known) count
-                  (λ i. Stands (this it) first (known.images loan.local i))
-                  (still_held it first now _ count holds_more
-                    (lies_in_hand it scope valid settled _ count _ _ lies))));
+          λ scope known now _ value ty start drafts _ is_free exists is_typed is_image draft have
+              kept is_beside.
+            settles_so (λ _ same. rw same (is_defined it known loan value after drafts))
+              (settles_draft value ty (after ++ drafts) is_free exists is_typed is_image draft
+                (are_listed before after drafts draft have lends kept)
+                λ any_bytes Then fits settled valid then.
+                  code.points scope known now any_bytes start _ Then fits settled valid
+                    (λ _ _ has. (has.0.0.are_bytes, has.1.0))
+                    λ regs bytes new_regs new has changes spares is_set.
+                      then regs bytes new_regs new has changes (λ _. rw is_home tt)
+                        (λ other _ is_pointed.
+                          let same : other ≡ register = cc only (is_home, is_pointed) in
+                          rw same is_set)
+                        (is_beside regs new_regs
+                          (λ other early unused.
+                            spares other early λ same. grind_qf only (rw is_home at unused, same))
+                          has.1.1));
     }

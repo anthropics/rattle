@@ -1,208 +1,323 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Transport a model category via an equivalence
+-- # Moore complex
 --
--- Given an equivalence of categories `e : 𝒞 ≌ 𝒟`, we transport
--- a model category structure on `D` in order to obtain a model
--- category structure on `C`. More precisely, we assume
--- that `C` has been equipped with notions of cofibrations, fibrations
--- and weak equivalences and that these properties of morphisms
--- are the inverse images of the corresponding properties of
--- morphisms by the functor `e.functor : 𝒞 ⥤ 𝒟`. Under these
--- assumptions, we show that the model category axioms for `C`
--- hold if they hold for `D`.
+-- We construct the normalized Moore complex, as a functor
+-- `SimplicialObject C ⥤ ChainComplex C ℕ`,
+-- for any abelian category `C`.
+--
+-- The `n`-th object is the intersection of
+-- the kernels of `X.δ i : X.obj n ⟶ X.obj (n - 1)`, for i = 1, ..., n.
+--
+-- The differentials are induced from `SimplicialObject.δ X (#' 0)`, which maps each of these
+-- intersections of kernels to the next.
+--
+-- This functor is one direction of the Dold-Kan equivalence
+-- `Abelian.DoldKan.equivalence`, the other being `Abelian.DoldKan.Γ`.
+-- See `mathlib.AlgebraicTopology.DoldKan.Equivalence`.
+--
+-- ## References
+--
+-- * https://stacks.math.columbia.edu/tag/0194
+-- * https://ncatlab.org/nlab/show/Moore+complex
 
-from mathlib.AlgebraicTopology.ModelCategory.Basic use
-    ModelCategory, ModelCategory-category_with_cofibrations, ModelCategory-category_with_fibrations,
-    ModelCategory-category_with_weak_equivalences, ModelCategory-cm2, ModelCategory-cm3a,
-    ModelCategory-cm3b, ModelCategory-cm3c, ModelCategory-cm5a, ModelCategory-cm5b
-from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    CategoryWithCofibrations, CategoryWithFibrations, CategoryWithWeakEquivalences, Cofibration,
-    Fibration, WeakEquivalence, cofibrations, fibrations, trivial_cofibrations, trivial_fibrations,
-    weak_equivalences
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Cofibration
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence
-from mathlib.AlgebraicTopology.ModelCategory.Instances use
-    is_stable_under_retracts_trivial_cofibrations, is_stable_under_retracts_trivial_fibrations
-use mathlib.CategoryTheory.Adjunction.Limits.Adjunction
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.LiftingProperties.Basic use HasLiftingProperty
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteColimits-encodes, HasFiniteLimits, HasFiniteLimits-encodes
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteColimits
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-has_two_out_of_three_property_inverse_image
-from mathlib.CategoryTheory.MorphismProperty.Factorization use
-    MorphismProperty-has_factorization_inverse_image
-use mathlib.CategoryTheory.MorphismProperty.LiftingProperty.Functor
-from mathlib.CategoryTheory.MorphismProperty.Retract use
-    MorphismProperty-is_stable_under_retracts_inverse_image, MorphismProperty-respects_iso
-from mathlib.Prelude.Base use Coded, dec, in_eq, out_eq, Π_coded, Ω_coded, ◌≐◌
-from mathlib.Prelude.Category use Category, Quiver-Hom-coded, ◌$₁◌, ◌≌◌, ◌⟶⟨◌⟩◌
-pub mod ModelCategory where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Basic.ModelCategory use of_defaults
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image, inverse_image-inf, inverse_image_iff
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasTwoOutOfThreeProperty, has_two_out_of_three_property_inverse_image
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      HasFactorization, has_factorization_inverse_image
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
-      IsStableUnderRetracts, is_stable_under_retracts_inverse_image
+from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_cancel_monoid
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-has_one
+from mathlib.Algebra.Group.Semigroup use
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add
+from mathlib.Algebra.Homology.HomologicalComplex use
+    ChainComplex, ChainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded
+use mathlib.Algebra.Homology.HomologicalComplex.ChainComplex
+use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
+use mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject
+from mathlib.CategoryTheory.Abelian.Basic use
+    Abelian, Abelian-has_kernels, Abelian-has_pullbacks, Abelian-to_preadditive
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernels-has_limit
+from mathlib.CategoryTheory.Subobject.Basic use Subobject, Subobject-partial_order
+from mathlib.CategoryTheory.Subobject.Lattice use
+    Subobject-is_iso_top_arrow, Subobject-order_top, Subobject-semilattice_inf
+from mathlib.CategoryTheory.Subobject.Limits use
+    kernel_subobject, kernel_subobject-Factors, kernel_subobject-arrow-comp_assoc
+use mathlib.Core.Classical.Classical
+from mathlib.Instances.Parts.Algebra use add_monoids, basics, orders
+from mathlib.Prelude.Base use
+    #', Coded, Fin, ap, in_eq, recode, refl, subst, suc, sym, zero, ℕ, ⇓, 𝟘, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Fin-fintype, Nat-decidable_eq, Opposite-coded, OrderTop-to_top, Quotient-coded, ⊤, ◌ᵒᵖ₀
+from mathlib.Prelude.Category use
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, Comma-coded, Discrete-coded, Functor-category, Functor-coded,
+    HasZeroMorphisms-zero, ObjectProperty-FullSubcategory-coded,
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, comp-zero,
+    discrete_category, zero-comp, 𝟙ᶠ, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use zero-le
+mod Finset where
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+mod Subobject where
+  pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use
+      arrow, eq_of_comp-arrow-eq, underlying
+  pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject use
+      Factors, factor_thru-arrow, factor_thru-arrow_assoc, factor_thru-eq-zero, factor_thru_right,
+      factor_thru_self
+  pub from mathlib.CategoryTheory.Subobject.Lattice.Subobject use
+      Finset-inf-Factors, Finset-inf-arrow-Factors, top-Factors
+  unfoldable pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject use factor_thru
 
-pub mod ModelCategory where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ ⦃modelD : ModelCategory 𝒟⦄ where
-    pub transport-cm2 :
-        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₃ : weak_equivalences 𝒞 ≐ MorphismProperty.inverse_image (weak_equivalences 𝒟) e.functor)
-        → MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)
-    transport-cm2 e h₃ = rw (out_eq h₃) (
-        MorphismProperty.has_two_out_of_three_property_inverse_image e.functor
-          (weak_equivalences 𝒟))
+pub mod NormalizedMooreComplex where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
+      (X : SimplicialObject 𝒞) where
+    -- These definitions are all auxiliary definitions for `normalized_moore_complex`.
 
-    pub transport-trivial_cofibrations-eq :
-        ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₁ : cofibrations 𝒞 ≐ MorphismProperty.inverse_image (cofibrations 𝒟) e.functor)
-        (h₃ : weak_equivalences 𝒞 ≐ MorphismProperty.inverse_image (weak_equivalences 𝒟) e.functor)
-        → trivial_cofibrations 𝒞 ≐ MorphismProperty.inverse_image (trivial_cofibrations 𝒟) e.functor
-    unfolding trivial_cofibrations
-    transport-trivial_cofibrations-eq e h₁ h₃ =
-        in_eq (simp (out_eq h₁, out_eq h₃, MorphismProperty.inverse_image-inf))
+    -- The normalized Moore complex in degree `n`, as a subobject of `X.obj (⦋ n ⦌ ᵒᵖ₀)`.
+    abbrev pub obj_x : (n : ℕ) → Subobject 𝒞 (X.obj (⦋ n ⦌ ᵒᵖ₀))
+    obj_x n = elim n as (λ x. Subobject 𝒞 (X.obj (record { unop = record { len = x } }))) [
+      | zero ↦ ⊤
+      | suc n ↦
+          Finset.inf Finset.univ
+            λ (k : Fin (n + 1)). kernel_subobject (SimplicialObject.δ X (Fin.succ k))
+    ]
 
-    pub transport-trivial_fibrations-eq :
-        ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₂ : fibrations 𝒞 ≐ MorphismProperty.inverse_image (fibrations 𝒟) e.functor)
-        (h₃ : weak_equivalences 𝒞 ≐ MorphismProperty.inverse_image (weak_equivalences 𝒟) e.functor)
-        → trivial_fibrations 𝒞 ≐ MorphismProperty.inverse_image (trivial_fibrations 𝒟) e.functor
-    unfolding trivial_fibrations
-    transport-trivial_fibrations-eq e h₂ h₃ =
-        in_eq (simp (out_eq h₂, out_eq h₃, MorphismProperty.inverse_image-inf))
+    pub obj_x-zero : obj_x 0 ≡ ⊤
+    obj_x-zero = refl
 
-    pub transport-cm5a :
-        ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄
-        ⦃catC'' : CategoryWithWeakEquivalences 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₂ : fibrations 𝒞 ≐ MorphismProperty.inverse_image (fibrations 𝒟) e.functor)
-        (h₁' : trivial_cofibrations 𝒞
-          ≐ MorphismProperty.inverse_image (trivial_cofibrations 𝒟) e.functor)
-        → MorphismProperty.HasFactorization (trivial_cofibrations 𝒞) (fibrations 𝒞)
-    transport-cm5a e h₂ h₁' =
-        rw (out_eq h₁', out_eq h₂)
-          (MorphismProperty.has_factorization_inverse_image (trivial_cofibrations 𝒟) (fibrations 𝒟)
-            e.functor ⦃equF = Equivalence.is_equivalence_functor e⦄)
+    pub obj_x-add-one : (n : ℕ)
+        → obj_x (n + 1)
+          ≡ Finset.inf Finset.univ
+              λ (k : Fin (n + 1)). kernel_subobject (SimplicialObject.δ X (Fin.succ k))
+    obj_x-add-one n = refl
 
-    pub transport-cm3a :
-        ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₃ : weak_equivalences 𝒞 ≐ MorphismProperty.inverse_image (weak_equivalences 𝒟) e.functor)
-        → MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)
-    transport-cm3a e h₃ =
-        rw (out_eq h₃)
-          (MorphismProperty.is_stable_under_retracts_inverse_image e.functor (weak_equivalences 𝒟))
+    pub obj_d-d-factors : (n : ℕ)
+        → Subobject.Factors
+            (Finset.inf Finset.univ
+              λ (k : Fin (n + 1)). kernel_subobject (SimplicialObject.δ X (Fin.succ k)))
+            (Subobject.arrow (obj_x (n + 1 + 1)) ≫ SimplicialObject.δ X (#' 0))
+    obj_d-d-factors n =
+        let A = Subobject.arrow (obj_x (n + 1 + 1)) in
+        let da = SimplicialObject.δ X (#' 0) in
+        (Subobject.Finset-inf-Factors _).1 λ i _.
+          let db = SimplicialObject.δ X (Fin.succ i) in
+          let ds = SimplicialObject.δ X (Fin.succ (Fin.succ i)) in
+          let d0 = SimplicialObject.δ X (#' 0) in
+          let H =
+            Subobject.Finset-inf-arrow-Factors Finset.univ
+              (λ (k : Fin (n + 2)). kernel_subobject (SimplicialObject.δ X (Fin.succ k)))
+              (Fin.succ i) (Finset.mem-univ _) in
+          let F = Subobject.factor_thru (kernel_subobject ds) A H in
+          kernel_subobject-Factors _ _ (
+            Category.assoc A da db
+            ∙ ap (λ z. A ≫ z) (sym (SimplicialObject.δ-comp-δ X (Fin.zero-le (Fin.succ i))))
+            ∙ ap (λ z. z ≫ ds ≫ d0) (sym (Subobject.factor_thru-arrow (kernel_subobject ds) A H))
+            ∙ Category.assoc F (Subobject.arrow (kernel_subobject ds)) (ds ≫ d0)
+            ∙ ap (λ z. F ≫ z) (kernel_subobject-arrow-comp_assoc ds d0 ∙ zero-comp)
+            ∙ comp-zero)
 
-    pub transport-cm3b :
-        ⦃catC : CategoryWithFibrations 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₂ : fibrations 𝒞 ≐ MorphismProperty.inverse_image (fibrations 𝒟) e.functor)
-        → MorphismProperty.IsStableUnderRetracts (fibrations 𝒞)
-    transport-cm3b e h₂ =
-        rw (out_eq h₂)
-          (MorphismProperty.is_stable_under_retracts_inverse_image e.functor (fibrations 𝒟))
+    -- The differentials in the normalized Moore complex.
+    unfoldable pub obj_d : (n : ℕ)
+        → (Subobject.underlying 𝒞).obj (obj_x (n + 1)) ⟶⟨ 𝒞 ⟩ (Subobject.underlying 𝒞).obj (obj_x n)
+    obj_d zero =
+        Subobject.arrow _ ≫ SimplicialObject.δ X (#' 0) ≫ CategoryTheory.inv (Subobject.arrow ⊤)
+    obj_d (suc n) = Subobject.factor_thru _ _ (obj_d-d-factors n)
 
-    pub transport-cm3c :
-        ⦃catC : CategoryWithCofibrations 𝒞⦄ (e : 𝒞 ≌ 𝒟)
-        (h₁ : cofibrations 𝒞 ≐ MorphismProperty.inverse_image (cofibrations 𝒟) e.functor)
-        → MorphismProperty.IsStableUnderRetracts (cofibrations 𝒞)
-    transport-cm3c e h₁ =
-        rw (out_eq h₁)
-          (MorphismProperty.is_stable_under_retracts_inverse_image e.functor (cofibrations 𝒟))
+  pub d_squared {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : SimplicialObject 𝒞)
+      (n : ℕ)
+      → obj_d X (n + 1) ≫ obj_d X n ≡ 𝟘
+  unfolding obj_d
+  d_squared X zero =
+      let A = Subobject.arrow (obj_x X 2) in
+      let iv = CategoryTheory.inv (Subobject.arrow (obj_x X 0)) in
+      let d0 = SimplicialObject.δ X {n = 0} (#' 0) in
+      let ds = SimplicialObject.δ X {n = 1} (Fin.succ (#' 0)) in
+      let H =
+        Subobject.Finset-inf-arrow-Factors Finset.univ
+          (λ (k : Fin 2). kernel_subobject (SimplicialObject.δ X {n = 1} (Fin.succ k))) (#' 0)
+          (Finset.mem-univ _) in
+      let F = Subobject.factor_thru (kernel_subobject ds) A H in
+      Subobject.factor_thru-arrow_assoc (obj_x X 1) (A ≫ SimplicialObject.δ X {n = 1} (#' 0))
+        (obj_d-d-factors X 0) (d0 ≫ iv)
+      ∙ Category.assoc A (SimplicialObject.δ X {n = 1} (#' 0)) (d0 ≫ iv)
+      ∙ ap (λ z. A ≫ z) (sym (SimplicialObject.δ-comp-δ_assoc X (Fin.zero-le (#' 0)) iv))
+      ∙ ap (λ z. z ≫ ds ≫ d0 ≫ iv) (sym (Subobject.factor_thru-arrow (kernel_subobject ds) A H))
+      ∙ Category.assoc F (Subobject.arrow (kernel_subobject ds)) (ds ≫ d0 ≫ iv)
+      ∙ ap (λ z. F ≫ z) (kernel_subobject-arrow-comp_assoc ds (d0 ≫ iv) ∙ zero-comp)
+      ∙ comp-zero
+  d_squared X (suc n) =
+      let A = Subobject.arrow (obj_x X (n + 3)) in
+      let da = SimplicialObject.δ X {n = n + 2} (#' 0) in
+      let db = SimplicialObject.δ X {n = n + 1} (#' 0) in
+      let ds = SimplicialObject.δ X {n = n + 2} (Fin.succ (#' 0)) in
+      let H =
+        Subobject.Finset-inf-arrow-Factors Finset.univ
+          (λ (k : Fin (n + 3)). kernel_subobject (SimplicialObject.δ X {n = n + 2} (Fin.succ k)))
+          (#' 0) (Finset.mem-univ _) in
+      let F = Subobject.factor_thru (kernel_subobject ds) A H in
+      Subobject.factor_thru_right _ _ _
+      ∙ Subobject.factor_thru-eq-zero.1 (
+          Subobject.factor_thru-arrow_assoc (obj_x X (n + 2)) (A ≫ da) (obj_d-d-factors X (suc n))
+            db
+          ∙ Category.assoc A da db
+          ∙ ap (λ z. A ≫ z) (sym (SimplicialObject.δ-comp-δ X (Fin.zero-le (#' 0))))
+          ∙ ap (λ z. z ≫ ds ≫ db) (sym (Subobject.factor_thru-arrow (kernel_subobject ds) A H))
+          ∙ Category.assoc F (Subobject.arrow (kernel_subobject ds)) (ds ≫ db)
+          ∙ ap (λ z. F ≫ z) (kernel_subobject-arrow-comp_assoc ds db ∙ zero-comp)
+          ∙ comp-zero)
 
-    mod _ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄
-        ⦃catC'' : CategoryWithWeakEquivalences 𝒞⦄ (e : 𝒞 ≌ 𝒟) where
-      mod _ (this₁ : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Cofibration f → Cofibration (e.functor $₁ f))
-          (this₂ : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Fibration f → Fibration (e.functor $₁ f))
-          (this₃ : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-            → WeakEquivalence f
-            → WeakEquivalence (e.functor $₁ f)) where
-        pub transport-cm4a : (A B X Y : C) (x : A ⟶⟨ 𝒞 ⟩ B) (x' : X ⟶⟨ 𝒞 ⟩ Y)
-            → Cofibration x
-            → WeakEquivalence x
-            → Fibration x'
-            → HasLiftingProperty x x'
-        transport-cm4a A B X Y x x' x'' x₃ x₄ =
-            simp
-              (← Functor.HasLiftingProperty-iff_of_IsEquivalence e.functor
-                ⦃equG = Equivalence.is_equivalence_functor e⦄)
-              (modelD.cm4a (e.functor.obj A) (e.functor.obj B) (e.functor.obj X) (e.functor.obj Y)
-                (e.functor $₁ x) (e.functor $₁ x') (this₁ A B x x'') (this₃ A B x x₃)
-                (this₂ X Y x' x₄))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+    mod _ (X : SimplicialObject 𝒞) where
+      -- The normalized Moore complex functor, on objects.
+      abbrev pub obj : ChainComplex 𝒞 ℕ
+      obj =
+          ChainComplex.of
+            (λ n.
+              (Subobject.underlying 𝒞 {X = X.obj (record { unop = record { len = n } })}).obj
+                (obj_x X n))
+            (obj_d X) (recode (d_squared X))
 
-        pub transport-cm4b : (A B X Y : C) (x : A ⟶⟨ 𝒞 ⟩ B) (x' : X ⟶⟨ 𝒞 ⟩ Y)
-            → Cofibration x
-            → Fibration x'
-            → WeakEquivalence x'
-            → HasLiftingProperty x x'
-        transport-cm4b A B X Y x x' x'' x₃ x₄ =
-            simp
-              (← Functor.HasLiftingProperty-iff_of_IsEquivalence e.functor
-                ⦃equG = Equivalence.is_equivalence_functor e⦄)
-              (modelD.cm4b (e.functor.obj A) (e.functor.obj B) (e.functor.obj X) (e.functor.obj Y)
-                (e.functor $₁ x) (e.functor $₁ x') (this₁ A B x x'') (this₂ X Y x' x₃)
-                (this₃ X Y x' x₄))
+      pub obj-d : (i j : ℕ)
+          → obj.d i j
+            ≡ ChainComplex.of-d (λ n. (Subobject.underlying 𝒞).obj (obj_x X n)) (obj_d X) i j
+      obj-d i j = refl
 
-      mod _ (h₁ : cofibrations 𝒞 ≐ MorphismProperty.inverse_image (cofibrations 𝒟) e.functor) where
-        pub transport-cm5b :
-            (h₂' : trivial_fibrations 𝒞
-              ≐ MorphismProperty.inverse_image (trivial_fibrations 𝒟) e.functor)
-            → MorphismProperty.HasFactorization (cofibrations 𝒞) (trivial_fibrations 𝒞)
-        transport-cm5b h₂' =
-            rw (out_eq h₁, out_eq h₂')
-              (MorphismProperty.has_factorization_inverse_image (cofibrations 𝒟)
-                (trivial_fibrations 𝒟) e.functor ⦃equF = Equivalence.is_equivalence_functor e⦄)
+      pub obj-X : (n : ℕ) → obj.X n ≡ (Subobject.underlying 𝒞).obj (obj_x X n)
+      obj-X n = refl
 
-        -- Transport of a model category structure on a category `D` via an equivalence of
-        -- categories `e : 𝒞 ≌ 𝒟`. We assume that the category `C` is already endowed
-        -- with a `CategoryWithFibrations` instance (and similarly for cofibrations and weak
-        -- equivalences), and that the three properties of morphisms (fibrations, cofibrations,
-        -- weak equivalences) in `C` coincide with the inverse images by `e.functor : 𝒞 ⥤ 𝒟`
-        -- of the corresponding properties of morphisms in `D`.
-        abbrev pub transport :
-            (h₂ : fibrations 𝒞 ≐ MorphismProperty.inverse_image (fibrations 𝒟) e.functor)
-            (h₃ : weak_equivalences 𝒞
-              ≐ MorphismProperty.inverse_image (weak_equivalences 𝒟) e.functor)
-            → ModelCategory 𝒞
-        transport h₂ h₃ =
-            of_defaults catC' catC catC''
-              (HasFiniteLimits.mk λ j 𝒥 hj.
-                let instance cj = j.coded in
-                Adjunction.HasLimitsOfShape-of_IsEquivalence ⦃𝒥 = 𝒥⦄ e.functor
-                  ⦃losJC = (dec {P = HasFiniteLimits 𝒟} modelD.cm1a).out' j 𝒥 hj⦄
-                  ⦃equE = Equivalence.is_equivalence_functor e⦄)
-              (HasFiniteColimits.mk λ j 𝒥 hj.
-                let instance cj = j.coded in
-                Adjunction.HasColimitsOfShape-of_IsEquivalence ⦃𝒥 = 𝒥⦄ e.functor
-                  ⦃cosJD = (dec {P = HasFiniteColimits 𝒟} modelD.cm1b).out' j 𝒥 hj⦄
-                  ⦃equE = Equivalence.is_equivalence_functor e⦄)
-              (transport-cm2 e h₃) (transport-cm3a e h₃) (transport-cm3b e h₂) (transport-cm3c e h₁)
-              (transport-cm4a t₁ t₂ t₃) (transport-cm4b t₁ t₂ t₃)
-              (transport-cm5a e h₂ (transport-trivial_cofibrations-eq e h₁ h₃))
-              (transport-cm5b (transport-trivial_fibrations-eq e h₂ h₃))
-          where
-            t₁ : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Cofibration f → Cofibration (e.functor $₁ f)
-            t₁ X Y f hf = (Cofibration.iff _).1 (
-                (MorphismProperty.inverse_image_iff _ _ _).0
-                  (rw (out_eq h₁) at (Cofibration.iff f).0 hf))
+    mod _ {X Y : SimplicialObject 𝒞} (f : X ⟹ Y) where
+      pub map-factors : (n : ℕ)
+          → Subobject.Factors (obj_x Y n) (Subobject.arrow (obj_x X n) ≫ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀))
+      map-factors zero = Subobject.top-Factors _
+      map-factors (suc n) = (Subobject.Finset-inf-Factors _).1 λ i x.
+          let A = Subobject.arrow (
+            Finset.inf Finset.univ
+              λ (k : Fin (n + 1)). kernel_subobject (SimplicialObject.δ X (Fin.succ k))) in
+          let d = SimplicialObject.δ X (Fin.succ i) in
+          let g = (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) in
+          let h =
+            Subobject.Finset-inf-arrow-Factors Finset.univ
+              (λ k. kernel_subobject (SimplicialObject.δ X (Fin.succ k))) i x in
+          kernel_subobject-Factors _ _ (
+            Category.assoc _ _ _
+            ∙ ap (λ z. A ≫ z) (sym (SimplicialObject.δ_naturality f (Fin.succ i)))
+            ∙ ap (λ z. z ≫ (d ≫ g)) (sym (Subobject.factor_thru-arrow _ _ h))
+            ∙ Category.assoc _ _ _
+            ∙ ap (λ z. Subobject.factor_thru (kernel_subobject d) A h ≫ z)
+                (kernel_subobject-arrow-comp_assoc _ g ∙ zero-comp)
+            ∙ comp-zero)
 
-            t₂ : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Fibration f → Fibration (e.functor $₁ f)
-            t₂ X Y f hf = (Fibration.iff _).1 (
-                (MorphismProperty.inverse_image_iff _ _ _).0
-                  (rw (out_eq h₂) at (Fibration.iff f).0 hf))
+      -- The normalized Moore complex functor, on morphisms.
+      unfoldable pub map : obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ obj Y
+      unfolding obj_d
+      map =
+          ChainComplex.of_hom
+            (λ n.
+              Subobject.factor_thru (obj_x Y n)
+                (Subobject.arrow (obj_x X n) ≫ (⇓ f).app (record { unop = record { len = n } }))
+                (map-factors n))
+            λ n. in_eq (
+              Subobject.eq_of_comp-arrow-eq {P = obj_x Y n} (
+                rw (Category.assoc, Category.assoc, ChainComplex.of_d, ChainComplex.of_d, key Y n,
+                    Subobject.factor_thru-arrow_assoc, Subobject.factor_thru-arrow,
+                    ← Category.assoc, key X n, Category.assoc, Category.assoc,
+                    SimplicialObject.δ_naturality)
+                  refl))
+        where
+          key : (Z : SimplicialObject 𝒞) (n : ℕ)
+              → obj_d Z n ≫ Subobject.arrow (obj_x Z n)
+                ≡ Subobject.arrow (obj_x Z (n + 1)) ≫ SimplicialObject.δ Z {n = n} (#' 0)
+          key Z zero = rw (Category.assoc, Category.assoc, IsIso.inv-hom-id, Category.comp-id)
+          key Z (suc n) = rw Subobject.factor_thru-arrow
 
-            t₃ : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → WeakEquivalence f → WeakEquivalence (e.functor $₁ f)
-            t₃ X Y f hf = (WeakEquivalence.iff _).1 (
-                (MorphismProperty.inverse_image_iff _ _ _).0
-                  (rw (out_eq h₃) at (WeakEquivalence.iff f).0 hf))
+      pub map-f : (n : ℕ)
+          → (⇓ map).f n
+            ≡ Subobject.factor_thru
+                (obj_x Y n)
+                (Subobject.arrow (obj_x X n) ≫ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀))
+                (map-factors n)
+      unfolding Classical.choose map Subobject.factor_thru
+      map-f n = refl
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+  pub normalized_moore_complex-map-id : (X : SimplicialObject 𝒞)
+      → NormalizedMooreComplex.map (𝟙ᶠ X) ≐ 𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ (NormalizedMooreComplex.obj X)
+  unfolding CategoryStruct-id HomologicalComplex.id NormalizedMooreComplex.map
+  normalized_moore_complex-map-id X = in_eq (
+      HomologicalComplex.hom_ext _ _ λ i.
+        subst
+          (λ g.
+            (h : Subobject.Factors (NormalizedMooreComplex.obj_x X i) g)
+            → Subobject.factor_thru (NormalizedMooreComplex.obj_x X i) g h ≡ 𝟙⟨ 𝒞 ⟩ _)
+          (sym (Category.comp-id _)) (Subobject.factor_thru_self _) _)
+
+  pub normalized_moore_complex-map-comp : (X Y Z : SimplicialObject 𝒞) (f : X ⟹ Y) (g : Y ⟹ Z)
+      → NormalizedMooreComplex.map (f ≫ g)
+        ≐ NormalizedMooreComplex.map f ≫ NormalizedMooreComplex.map g
+  unfolding CategoryStruct-comp HomologicalComplex.comp NormalizedMooreComplex.map
+  normalized_moore_complex-map-comp X Y Z f g = in_eq (
+      HomologicalComplex.hom_ext _ _ λ i.
+        Subobject.eq_of_comp-arrow-eq (Subobject.factor_thru-arrow _ _ _ ∙ sym (go _ _ _ _ _ _ _)))
+    where
+      go :
+          {A D B W : C} (P : Subobject 𝒞 W) (R : Subobject 𝒞 B) (q : A ⟶⟨ 𝒞 ⟩ D) (a : D ⟶⟨ 𝒞 ⟩ B)
+          (g : B ⟶⟨ 𝒞 ⟩ W) (hu : Subobject.Factors R (q ≫ a))
+          (h : Subobject.Factors P (Subobject.arrow R ≫ g))
+          → (Subobject.factor_thru R (q ≫ a) hu ≫ Subobject.factor_thru P (Subobject.arrow R ≫ g) h)
+              ≫ Subobject.arrow P
+            ≡ q ≫ a ≫ g
+      go P R q a g hu h =
+          Category.assoc _ _ _
+          ∙ ap (λ z. (Subobject.factor_thru R (◌≫◌ q a) hu) ≫ z) (Subobject.factor_thru-arrow P _ h)
+          ∙ sym (Category.assoc _ _ _)
+          ∙ ap (λ z. z ≫ g) (Subobject.factor_thru-arrow R _ hu)
+          ∙ Category.assoc _ _ _
+
+-- The (normalized) Moore complex of a simplicial object `X` in an abelian category `C`.
+--
+-- The `n`-th object is the intersection of
+-- the kernels of `X.δ i : X.obj n ⟶ X.obj (n - 1)`, for i = 1, ..., n.
+--
+-- The differentials are induced from `SimplicialObject.δ X (#' 0)`, which maps each of these
+-- intersections of kernels to the next.
+abbrev pub normalized_moore_complex {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
+    → (SimplicialObjectᶜ 𝒞) ⥤ ChainComplexᶜ 𝒞 ℕ
+normalized_moore_complex {C} 𝒞 =
+    let instance i𝒞 = 𝒞 in
+    record {
+      obj = NormalizedMooreComplex.obj;
+      map = λ _ _ f. NormalizedMooreComplex.map f;
+      map_id' = normalized_moore_complex-map-id C;
+      map_comp' = normalized_moore_complex-map-comp C;
+    }
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+  pub normalized_moore_complex-map : {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
+      → normalized_moore_complex 𝒞 $₁ f ≡ NormalizedMooreComplex.map f
+  normalized_moore_complex-map f = refl
+
+  pub normalized_moore_complex-obj :
+      (X : SimplicialObject 𝒞) → (normalized_moore_complex 𝒞).obj X ≡ NormalizedMooreComplex.obj X
+  normalized_moore_complex-obj X = refl
+
+pub normalized_moore_complex-obj_d {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : SimplicialObject 𝒞)
+    (n : ℕ)
+    → ((normalized_moore_complex 𝒞).obj X).d (n + 1) n ≡ NormalizedMooreComplex.obj_d X n
+normalized_moore_complex-obj_d X n = ChainComplex.of_d _ (NormalizedMooreComplex.obj_d X) n
+
+-- ── rulesets
+pub ruleset simps = (NormalizedMooreComplex.map-f)

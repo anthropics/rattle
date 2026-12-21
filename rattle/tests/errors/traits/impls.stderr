@@ -1,19 +1,13 @@
-error: this impl lacks `app::Shape::area`
-  --> impls.rt:10:1
-   |
-10 | impl Shape for Square {}
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this member's type isn't that of `app::Shape::area`
-  --> impls.rt:15:5
-   |
-15 |     fn area(&self) -> u8 {
-   |     ^
+// With an open, inherited associated type, a `dyn` lists none of its supertraits.
+trait Bytes: Iterator + Drop {}
 
-error: neither the trait nor the type is from this crate
-  --> impls.rt:20:1
-   |
-20 | impl Clone for Option<Square> {
-   | ^
+fn listed(_it: Box<dyn Bytes + Drop>) {}
 
-found 3 errors
+fn borrowed(it: &mut dyn Bytes<Item = u8>) -> Option<u8> {
+    it.next()
+}
+
+fn unlisted(_it: Box<dyn Bytes>) {}

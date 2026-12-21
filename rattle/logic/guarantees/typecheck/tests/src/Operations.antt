@@ -1,126 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Intrinsics, places and the statements on memory.
+-- Masks, the operations that move lanes or touch memory, and generic vectors.
 
 from Prim.Native.Nat use ℕ
-from RattleIeee.Float use binary32
 from RattleLanguage.Syntax use
-    BinaryOp, BulkOp, Ty, WideOp, acquire_release, add, array_term, assign, atomic_load, binary,
-    bit_or, bool, bulk, compare_bytes, copy, copy_bytes, deref, distance, fetch, fill_bytes, float,
-    funnel_shl, further, generic, i8, int, intrinsic, is_same, isize, known, load, lt, max, named,
-    non_null, offset, operand, overflowing_add, part_term, raw_pointer, repeat, saturating_cast,
-    select, skip, spawn, strict, sub, transmute, u128, u32, u64, unaligned, unit, usize, wake, wide,
-    widening_mul, with_witness, wrapping, ◌⨾◌
+    IntTy, Mask, Operand, Ty, abort, all_ones_if, array, array_term, binary, bool, const_term, copy,
+    each_lane, first_lanes, from_array, gather, generic, get_lane, i8, int, lane_indices, lt,
+    masked_load, masked_store, operand, raw_pointer, reinterpret, scatter, select, set_bits,
+    set_lane, sha256_rounds, sha256_schedule, shuffle, shuffle_by, simd, simd_term, swizzle,
+    to_array, to_bitmask, to_bools, top_bits, true_lanes, type_term, u16, u32, u64, u8, unit,
+    user_abort, usize, vector
 from RattleTypeCheckTests.Bodies use OnlyFirst, byte, passes
 from std.List use [], ◌∷◌
+from std.Option use some
 from std.Path use refl
 
-pointers_only_compare : OnlyFirst {A = BinaryOp} lt bit_or λ operator.
+top_bits_are_an_integers :
+    OnlyFirst {A = Operand → Mask} top_bits true_lanes
+      λ mask. passes [] [ simd byte 4, byte ] (vector 0 (select (mask (copy 0)) (copy 0) (copy 1)))
+top_bits_are_an_integers = (refl, refl)
+
+a_number_has_a_bit_for_each_lane :
+    OnlyFirst {A = IntTy} u16 u8
+      λ ty. passes [] [ int ty, simd bool 16 ] (vector 1 (to_bools (set_bits (copy 0))))
+a_number_has_a_bit_for_each_lane = (refl, refl)
+
+a_bitmask_has_at_most_64 :
+    OnlyFirst {A = ℕ} 64 128
+      λ n. passes [] [ simd byte n, int u64 ] (vector 1 (to_bitmask (copy 0)))
+a_bitmask_has_at_most_64 = (refl, refl)
+
+all_ones_is_an_integer : OnlyFirst {A = Ty} (int u16) bool λ ty.
+    passes [] [ simd byte 4, simd ty 4 ] (vector 1 (all_ones_if (binary lt byte (copy 0) (copy 0))))
+all_ones_is_an_integer = (refl, refl)
+
+lane_indices_fit :
+    OnlyFirst {A = ℕ} 128 256 λ n. passes [] [ simd (int i8) n ] (vector 0 lane_indices)
+lane_indices_fit = (refl, refl)
+
+unsigned_ones_too : OnlyFirst {A = ℕ} 256 512 λ n. passes [] [ simd byte n ] (vector 0 lane_indices)
+unsigned_ones_too = (refl, refl)
+
+a_lane_has_its_type :
+    OnlyFirst {A = Ty} byte usize
+      λ ty. passes [] [ simd byte 4, usize, ty ] (vector 2 (get_lane (copy 0) (copy 1)))
+a_lane_has_its_type = (refl, refl)
+
+and_keeps_it :
+    OnlyFirst {A = Ty} byte usize
+      λ ty. passes [] [ simd byte 4, usize, ty ] (vector 0 (set_lane (copy 0) (copy 1) (copy 2)))
+and_keeps_it = (refl, refl)
+
+fixed_indices_are_in_range :
+    OnlyFirst {A = ℕ} 3 4
+      λ n. passes [] [ simd byte 2 ] (vector 0 (shuffle (copy 0) (copy 0) [ 0, n ]))
+fixed_indices_are_in_range = (refl, refl)
+
+there_is_an_index_for_each_lane :
+    OnlyFirst {A = ℕ} 2 4 λ n.
+      passes [] [ simd byte 2, simd usize n ] (vector 0 (shuffle_by (copy 0) (copy 0) (copy 1)))
+there_is_an_index_for_each_lane = (refl, refl)
+
+blocks_divide_the_table :
+    OnlyFirst {A = ℕ} 16 0
+      λ n. passes [] [ simd byte 32 ] (vector 0 (swizzle (some n) (copy 0) (copy 0)))
+blocks_divide_the_table = (refl, refl)
+
+a_load_takes_one_pointer : OnlyFirst {A = Ty} raw_pointer (simd raw_pointer 4) λ ty.
     passes []
-      [ raw_pointer, non_null, bool ]
-      (assign 2 (binary operator raw_pointer (copy 0) (copy 1)))
-pointers_only_compare = (refl, refl)
+      [ simd byte 4, usize, ty ]
+      (vector 0 (masked_load (first_lanes (copy 1)) (copy 2) (copy 0)))
+a_load_takes_one_pointer = (refl, refl)
 
-an_offset_is_signed :
-    OnlyFirst {A = Ty} isize usize
-      λ ty. passes [] [ raw_pointer, ty ] (assign 0 (intrinsic offset [ copy 0, copy 1 ]))
-an_offset_is_signed = (refl, refl)
-
-so_is_a_distance :
-    OnlyFirst {A = Ty} isize usize
-      λ ty. passes [] [ raw_pointer, ty ] (assign 1 (intrinsic distance [ copy 0, copy 0 ]))
-so_is_a_distance = (refl, refl)
-
-a_slices_index_is_a_word : OnlyFirst {A = Ty} isize (int u64) λ ty.
+and_a_gather_one_for_each_lane : OnlyFirst {A = Ty} (simd raw_pointer 4) raw_pointer λ ty.
     passes []
-      [ raw_pointer, ty, generic 0 ]
-      (assign 2 (load (unaligned (further (deref (copy 0) (generic 0)) (copy 1)))))
-a_slices_index_is_a_word = (refl, refl)
+      [ simd byte 4, usize, ty ]
+      (vector 0 (gather (first_lanes (copy 1)) (copy 2) (copy 0)))
+and_a_gather_one_for_each_lane = (refl, refl)
 
-a_pair_has_the_results_types : OnlyFirst {A = WideOp} overflowing_add widening_mul λ operator.
-    passes [] [ usize, named 2 ] (assign 1 (intrinsic (wide operator (named 2)) [ copy 0, copy 0 ]))
-a_pair_has_the_results_types = (refl, refl)
-
-a_funnels_halves_agree : OnlyFirst {A = ℕ} 0 1 λ low.
-    passes [] [ byte, int u32 ] (assign 0 (intrinsic funnel_shl [ copy 0, copy low, copy 1 ]))
-a_funnels_halves_agree = (refl, refl)
-
-a_cast_saturates_to_an_integer :
-    OnlyFirst {A = Ty} byte bool λ ty.
-      passes [] [ float binary32, ty ] (assign 1 (saturating_cast (float binary32) ty (copy 0)))
-a_cast_saturates_to_an_integer = (refl, refl)
-
-a_parameter_can_be_selected : OnlyFirst {A = Ty} bool byte λ ty.
+as_a_scatter_does : OnlyFirst {A = ℕ} 4 2 λ n.
     passes []
-      [ ty, generic 0 ]
-      (assign 1 (intrinsic (select (generic 0)) [ copy 0, copy 1, copy 1 ]))
-a_parameter_can_be_selected = (refl, refl)
+      [ simd byte 4, simd raw_pointer n, unit ]
+      (vector 2 (scatter (top_bits (copy 0)) (copy 1) (copy 0)))
+as_a_scatter_does = (refl, refl)
 
-or_repeated : OnlyFirst {A = Ty} (generic 0) byte λ ty.
+a_stores_mask_fits : OnlyFirst {A = ℕ} 4 2 λ n.
+    passes []
+      [ simd byte 4, simd bool n, raw_pointer, unit ]
+      (vector 3 (masked_store (true_lanes (copy 1)) (copy 2) (copy 0)))
+a_stores_mask_fits = (refl, refl)
+
+rounds_take_four_words : OnlyFirst {A = ℕ} 4 8 λ n.
+    passes [] [ simd (int u32) 8, simd (int u32) n ] (vector 0 (sha256_rounds (copy 0) (copy 1)))
+rounds_take_four_words = (refl, refl)
+
+and_the_schedule_gives_four :
+    OnlyFirst {A = ℕ} 4 16
+      λ n. passes [] [ simd (int u32) 16, simd (int u32) n ] (vector 1 (sha256_schedule (copy 0)))
+and_the_schedule_gives_four = (refl, refl)
+
+-- ---- Generic vectors. Term 0 is a type parameter, 1 a witness and 3 a const parameter.
+
+a_lane_may_be_a_parameter :
+    OnlyFirst {A = Ty}
+      (generic 0)
+      (array (generic 0) 1)
+      λ ty. passes [] [ simd ty 4 ] (abort user_abort)
+a_lane_may_be_a_parameter = (refl, refl)
+
+if_that_is_a_type : OnlyFirst {A = ℕ} 0 3 λ lane. passes [ simd_term lane 3 ] [] (abort user_abort)
+if_that_is_a_type = (refl, refl)
+
+a_count_is_a_constant :
+    OnlyFirst {A = ℕ} 3 0 λ count. passes [ simd_term 0 count ] [] (abort user_abort)
+a_count_is_a_constant = (refl, refl)
+
+a_known_count_is_a_power_of_two :
+    OnlyFirst {A = ℕ} 4 3 λ n. passes [] [ simd (generic 0) n ] (abort user_abort)
+a_known_count_is_a_power_of_two = (refl, refl)
+
+a_known_lane_has_a_size :
+    OnlyFirst {A = Ty} byte unit λ ty. passes [ type_term ty, simd_term 4 3 ] [] (abort user_abort)
+a_known_lane_has_a_size = (refl, refl)
+
+an_operations_lanes_are_concrete : OnlyFirst {A = Ty} byte (generic 0) λ ty.
     passes
-      [ array_term 0 3 ]
-      [ ty, generic 4 ]
-      (assign 1 (intrinsic (repeat (generic 4)) [ copy 0 ]))
-or_repeated = (refl, refl)
+      [ type_term ty, simd_term 4 3 ]
+      [ generic 5, ty ]
+      (vector 0 (each_lane (operand (copy 1))))
+an_operations_lanes_are_concrete = (refl, refl)
 
-a_transmute_takes_its_own_type :
-    OnlyFirst {A = Ty} bool byte
-      λ ty. passes [] [ ty, byte ] (assign 1 (intrinsic (transmute bool byte) [ copy 0 ]))
-a_transmute_takes_its_own_type = (refl, refl)
+its_counts_are_the_same : OnlyFirst {A = Ty} (generic 5) (simd byte 4) λ ty.
+    passes
+      [ type_term byte, simd_term 4 3 ]
+      [ generic 5, ty ]
+      (vector 0 (each_lane (operand (copy 1))))
+its_counts_are_the_same = (refl, refl)
 
-and_keeps_a_scalars_size :
-    OnlyFirst {A = Ty} bool
+any_lanes_come_from_their_array : OnlyFirst {A = Ty} (generic 5) (array (generic 0) 4) λ ty.
+    passes [ simd_term 0 3, array_term 0 3 ] [ generic 4, ty ] (vector 0 (from_array (copy 1)))
+any_lanes_come_from_their_array = (refl, refl)
+
+and_go_back :
+    OnlyFirst {A = Ty} (generic 5) (array (generic 0) 4) λ ty.
+      passes [ simd_term 0 3, array_term 0 3 ] [ generic 4, ty ] (vector 1 (to_array (copy 0)))
+and_go_back = (refl, refl)
+
+a_bitmasks_count_may_be_generic : OnlyFirst {A = ℕ} 3 5 λ count.
+    passes
+      [ type_term byte, const_term 128, simd_term 4 count ]
+      [ generic 6, int u64 ]
+      (vector 1 (to_bitmask (copy 0)))
+a_bitmasks_count_may_be_generic = (refl, refl)
+
+only_a_word_holds_every_index :
+    OnlyFirst {A = Ty} usize
       (int u32)
-      λ ty. passes [] [ byte, ty ] (assign 1 (intrinsic (transmute byte ty) [ copy 0 ]))
-and_keeps_a_scalars_size = (refl, refl)
+      λ ty. passes [ type_term ty, simd_term 4 3 ] [ generic 5 ] (vector 0 lane_indices)
+only_a_word_holds_every_index = (refl, refl)
 
-a_stack_size_is_a_u64 : OnlyFirst {A = Ty} (int u64) usize λ ty.
-    passes [] [ raw_pointer, ty, bool ] (assign 2 (intrinsic spawn [ copy 0, copy 0, copy 1 ]))
-a_stack_size_is_a_u64 = (refl, refl)
-
--- Terms 4 and 6 are two tables' witnesses, and 5 and 7 their `Item`s.
-two_dyns_do_not_mix : OnlyFirst {A = ℕ} 5 7 λ item. passes [] [ raw_pointer ] (
-    with_witness (copy 0) 1 [ part_term 4 1 ] [ generic 5 ] (
-      with_witness
-        (copy 0)
-        1
-        [ part_term 6 1 ]
-        [ generic item ]
-        (assign 2 (operand (copy 1)) ⨾ skip)
-      ⨾ skip))
-two_dyns_do_not_mix = (refl, refl)
-
-an_atomic_has_few_operators : OnlyFirst {A = BinaryOp} (max strict) (sub strict) λ operator.
-    passes []
-      [ raw_pointer, byte ]
-      (assign 1 (intrinsic (fetch operator acquire_release byte) [ copy 0, copy 1 ]))
-an_atomic_has_few_operators = (refl, refl)
-
-and_moves_only_a_raw_pointer : OnlyFirst {A = Ty} raw_pointer non_null λ ty.
-    passes []
-      [ ty, usize ]
-      (assign 0 (intrinsic (fetch (add wrapping) acquire_release ty) [ copy 0, copy 1 ]))
-and_moves_only_a_raw_pointer = (refl, refl)
-
-and_fits_the_target : OnlyFirst {A = Ty} (int u64) (int u128) λ ty.
-    passes [] [ raw_pointer, ty ] (assign 1 (intrinsic (atomic_load acquire_release ty) [ copy 0 ]))
-and_fits_the_target = (refl, refl)
-
-a_wake_needs_no_count :
-    OnlyFirst {A = Ty} raw_pointer usize
-      λ ty. passes [] [ ty, unit ] (assign 1 (intrinsic wake [ copy 0 ]))
-a_wake_needs_no_count = (refl, refl)
-
-a_fill_takes_a_byte : OnlyFirst {A = BulkOp} fill_bytes copy_bytes λ operation.
-    passes [] [ raw_pointer, byte, usize, unit ] (bulk 3 operation [ copy 0, copy 1, copy 2 ])
-a_fill_takes_a_byte = (refl, refl)
-
-a_comparison_gives_a_sign : OnlyFirst {A = BulkOp} compare_bytes copy_bytes λ operation.
-    passes [] [ raw_pointer, usize, int i8 ] (bulk 2 operation [ copy 0, copy 0, copy 1 ])
-a_comparison_gives_a_sign = (refl, refl)
-
-only_any_is_compared :
-    OnlyFirst {A = ℕ} 4 1
-      λ n. passes [ part_term 1 2 ] [ bool ] (assign 0 (is_same (known 4) (known n)))
-only_any_is_compared = (refl, refl)
+reinterpreting_needs_a_number : OnlyFirst {A = ℕ} 5 3 λ count.
+    passes
+      [ type_term byte, const_term 4, simd_term 4 count ]
+      [ generic 6 ]
+      (vector 0 (reinterpret (copy 0)))
+reinterpreting_needs_a_number = (refl, refl)

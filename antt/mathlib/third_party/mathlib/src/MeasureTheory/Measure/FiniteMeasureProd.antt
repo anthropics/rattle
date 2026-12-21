@@ -1,491 +1,608 @@
--- Copyright (c) 2023 Kalle Kytölä. All rights reserved.
+-- Copyright (c) 2019 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kalle Kytölä
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Products of finite measures and probability measures
+-- # The Giry monad
 --
--- This file introduces binary products of finite measures and probability measures. The
--- constructions are obtained from special cases of products of general measures. Taking products
--- nevertheless has specific properties in the cases of finite measures and probability measures,
--- notably the fact that the product measures depend continuously on their factors in the topology
--- of weak convergence when the underlying space is metrizable and separable.
+-- Let X be a measurable space. The collection of all measures on X again
+-- forms a measurable space. This construction forms a monad on
+-- measurable spaces and measurable functions, called the Giry monad.
 --
--- ## Main definitions
+-- Note that most sources use the term "Giry monad" for the restriction
+-- to *probability* measures. Here we include all measures on X.
 --
--- * `FiniteMeasure.prod`: The product of two finite measures.
--- * `ProbabilityMeasure.prod`: The product of two probability measures.
+-- See also `mathlib.MeasureTheory.Category.MeasCat`, containing an upgrade of the type-level
+-- monad to an honest monad of the functor `measure : MeasCat ⥤ MeasCat`.
 --
--- ## Main results
+-- ## References
 --
--- `ProbabilityMeasure.Continuous-prod`: the product probability measure depends
--- continuously on the factors.
+-- * <https://ncatlab.org/nlab/show/Giry+monad>
+--
+-- ## Tags
+--
+-- giry monad
 
-from mathlib.Base.Real use Real-coded
-from mathlib.Basic.EnnReal.Action use
-    EnnReal-algebra_nn_real, EnnReal-has_smul_nn_real, EnnReal-mul_action_nn_real
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, EnnReal-comm_semiring, ℝ≥0∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subtype
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use ∫⁻∂
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
-from mathlib.MeasureTheory.Measure.FiniteMeasure use
-    FiniteMeasure, FiniteMeasure-fun_like-coe, FiniteMeasure-has_smul, FiniteMeasure-has_zero,
-    FiniteMeasure-is_finite_measure
-from mathlib.MeasureTheory.Measure.HasOuterApproxClosed use
-    has_outer_approx_closed_of_pseudo_metrizable
-from mathlib.MeasureTheory.Measure.LevyProkhorovMetric use
-    ProbabilityMeasure-pseudo_metrizable_space
-from mathlib.MeasureTheory.Measure.Module use Measure-mul_action
-from mathlib.MeasureTheory.Measure.Portmanteau use exists_null_frontier-thickening
-from mathlib.MeasureTheory.Measure.ProbabilityMeasure use
-    ProbabilityMeasure, ProbabilityMeasure-coded, ProbabilityMeasure-fun_like-coe,
-    ProbabilityMeasure-is_probability_measure_to_measure, ProbabilityMeasure-topological_space
-from mathlib.MeasureTheory.Measure.Prod use
-    Measure-prod-is_finite_measure, Measure-prod-is_probability_measure
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure-encodes
+from mathlib.Instances.Parts.Topology use basics, class_codes, extended_real_line, filters, sets
+from mathlib.MeasureTheory.Constructions.BorelSpace.Real use
+    EnnReal-measurable_mul₂, EnnReal-measurable_sub₂
+from mathlib.MeasureTheory.Function.SimpleFunc use
+    SimpleFunc-coded, SimpleFunc-fun_like-coe, SimpleFunc-preorder
+use mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc
+from mathlib.MeasureTheory.Group.Arithmetic use MeasurableAdd₂, MeasurableMul₂-to_measurable_mul
+use mathlib.MeasureTheory.Group.Arithmetic.MeasurableAdd₂
+from mathlib.MeasureTheory.Integral.Lebesgue.Add use
+    lintegral-const-mul, lintegral-eq-i_sup-eapprox-lintegral, lintegral-finset_sum,
+    lintegral-i_sup, lintegral-tsum
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    exists_Measurable-le-lintegral-eq, lintegral, lintegral-const, lintegral-eq-zero_iff,
+    lintegral-indicator, lintegral-one, lintegral-smul-measure, lintegral-sum-measure,
+    lintegral-zero-measure, lintegral_congr_ae, lintegral_mono_fn', ∫⁻∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-dirac'
+from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-map, lintegral-map', lintegral-map-le
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use
+    Prod-measurable_space, measurable-fst, measurable-snd
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+from mathlib.MeasureTheory.Measure.Basic use measure-compl
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.Map use ae_of_ae-map
+from mathlib.MeasureTheory.Measure.Module use
+    Measure-add_comm_monoid, Measure-distrib_mul_action, Measure-has_add, Measure-has_smul,
+    Measure-has_zero
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet, measure-i_union
+use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurable
+use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-ne-top
 from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsProbabilityMeasure, IsProbabilityMeasure-encodes,
-    IsZeroOrProbabilityMeasure-to_is_finite_measure, is_zero_or_probability_measure_of_probability,
-    measure-univ
-use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsZeroOrProbabilityMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    IsFiniteMeasure-to_sigma_finite, sfinite_of_sigma_finite
-use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.IsFiniteMeasure
+    IsProbabilityMeasure, IsZeroOrProbabilityMeasure-to_is_finite_measure,
+    is_zero_or_probability_measure_of_probability, measure-univ
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure_mono, measure_mono_null
 from mathlib.MeasureTheory.PiSystem use IsPiSystem
+use mathlib.Order.Defs.Prop.Pi
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    Algebra-id, CommSemiring-to_semiring, Distrib-to_mul, IsScalarTower-left, IsScalarTower-right,
-    Monoid-to_mul_action, NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul-zero, mul_zero_class_of_semiring,
-    one-smul, zero-mul
-from mathlib.Prelude.Analysis use
-    EnnReal-coded, EnnReal-comm_semiring, NnReal-coded, NnReal-comm_semiring, NnReal-has_zero,
-    NnReal-semiring, Real-has_lt, Real-has_zero, Real-preorder, ℝ, ℝ≥0∞
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZeroClass-to_add_zero, Algebra-id, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, IsScalarTower,
+    IsScalarTower-right, Module-to_distrib_mul_action, Pi-has_zero, Semiring-to_module,
+    Semiring-to_monoid, distrib_of_semiring, mul_zero_class_of_semiring, smul-zero, zero-mul
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, dec, enc, fun_ext, in_and, in_eq, in_ex, in_refl, obtain, obtain₂,
-    out_eq, out_ex, refl, subst, sym, witness₂, ×_encodes, Π_encodes, Σ_coded, ℚ_coded, ∃,
-    ∃_encodes, ∃ᵖ, ∃₂, ∥∥₁_mere, ≡_encodes, 𝟘, ◌*◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀,
-    ◌⬝₁, ⟦◌⟧
+    Coded, SMul, ap, dec, enc, fun_ext, in_all, in_eq, obtain, out_all, refl, subst, subst⁻¹, sym,
+    Ω, ℕ, ∅, ∥∥₁_map, 𝟘, ◌*◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    PartialOrder-to_preorder, Set, Set-coded, Set-has_inter, Set-has_le, Set-has_membership,
-    le_of_lt, set_of, smul_of_mul, ◌×ˢ◌, ◌⁻¹'◌, ◌⊆◌, （◌，◌）, ｛◌｝ˢ
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Disjointᵖ, HeytingAlgebra-to_order_bot,
+    Nat-countable, Nat-preorder, Order-Frame-to_heyting_algebra, Pairwise, PartialOrder-to_preorder,
+    Pi-preorder, Preorder-to_le, Set, i_sup₂-le, id, le-i_inf, le-i_inf₂, le-i_sup_of_le, le_refl,
+    le_rfl, le_trans, set_of, smul_of_mul, ⋃◌, ◌on◌, ◌ᶜ, ⨆◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure-coded, Measure-fun_like-coe,
-    OpensMeasurableSpace, Prod-opens_measurable_space, null_frontier-inter,
-    second_countable_topology_either_of_right
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousAtᵖ, Filter-has_membership,
-    FirstCountableTopology-nhds_generated_countable, IsOpen,
-    IsTopologicalSemiring-to_continuous_mul, NnReal-is_topological_semiring, Prod-topological_space,
-    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace,
-    PseudoMetrizableSpace-first_countable_topology, SecondCountableTopology, Tendsto,
-    TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-first_countable_topology_prod, TopologicalSpace-second_countable_topology_prod,
-    UniformSpace-to_topological_space, ball, dist_self, frontier, 𝓝◌
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use
-    Prod-pseudo_metric_space_max, ball-prod_same
-use mathlib.Topology.Metrizable.Uniformity.TopologicalSpace
-from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_nn_real
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_nn_real-mul
-pub mod FiniteMeasure where
-  pub from mathlib.MeasureTheory.Measure.FiniteMeasure.FiniteMeasure use
-      EnnReal-coe_fn-eq-coe_fn-to_measure, eq_of_forall_to_measure_apply_eq, is_finite_measure,
-      mass-zero_iff, zero-mass
-  unfoldable pub from mathlib.MeasureTheory.Measure.FiniteMeasure.FiniteMeasure use
-      map, mass, to_measure
-mod IsOpen where
-  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-mod IsPiSystem where
-  pub from mathlib.MeasureTheory.Measure.Portmanteau.IsPiSystem use
-      Tendsto-ProbabilityMeasure_of_Tendsto_of_mem
-  pub from mathlib.MeasureTheory.PiSystem.IsPiSystem use fold
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet use ball
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use inter
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Module.Measure use mul_action
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
-      map-fst-prod, map-prod-map, map-snd-prod, prod, prod-is_finite_measure,
-      prod-is_probability_measure, prod-prod, prod-swap, prod_apply, prod_apply_symm
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      IsOpen-ball, IsOpen-iff, ball-subset-ball, mem-ball
-  pub from mathlib.Topology.MetricSpace.Thickening.Metric use thickening-singleton
-pub mod ProbabilityMeasure where
-  pub from mathlib.MeasureTheory.Measure.Portmanteau.ProbabilityMeasure use
-      Tendsto-measure_of_null_frontier_of_Tendsto
-  pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure use
-      is_probability_measure_to_measure, null_iff_to_measure_null
-  unfoldable pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure use
-      map, to_measure
-mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Core.Data.Prod.Prod use swap
-
+    AeMeasurable, AeMeasurableᵖ, ContinuousAdd-measurable_mul₂, EnnReal-borel_space,
+    EnnReal-measurable_space, Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace,
+    MeasurableSpace-coded, MeasurableSpace-complete_lattice, MeasurableSpace-partial_order,
+    Measurableᵖ, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, ae, borel, exists_measurable_superset_of_null, measure-eq-i_inf,
+    measure_congr, ∀ᵐ, ∀ᵐᵖ, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use EventuallyEqᵖ, Eventuallyᵖ
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter-is_countably_generated_unconditional, SummationFilter-ne_bot_unconditional
+from mathlib.Topology.MetricSpace.Polish use
+    PolishSpace-enn_real, PolishSpace-to_is_completely_metrizable_space
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
+pub mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use
+      comp-AeMeasurable, comp-AeMeasurable'
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use fold, id, «unfold»
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.AeMeasurable use null_measurable
+mod Filter where
+  pub from mathlib.Order.Filter.Map.Filter use mem-bind'
+  unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
+      of_countable_inter, of_countable_union
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, bind, join, map
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Finset use Measurable-fun-sum, Measurable-sum
+pub mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use i_sup
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use add, const-mul, mul-const, sub
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use
+      indicator, of_comap-le, of_le-map
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, const, fold, «unfold»
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use
+      aemeasurable, comp-AeMeasurable
+mod MeasurableSpace where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use
+      comap, comap-le_iff_le-map, map, map-comp
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use generate_from
+  pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace use induction_on_inter
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.Measure use map-sum
+  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use map-const, map-dirac'
+  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac, dirac_apply'
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use
+      map, map-id, map-map, map-smul, map-zero, map_apply, map_apply_of_AeMeasurable, map_congr
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use
+      ext, of_measurable, of_measurable_apply
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict_apply
+  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum, sum_apply
 mod Set where
+  pub from mathlib.Data.Set.Basic.Set use univ-inter
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-prod
-  pub from mathlib.Data.Set.Prod.Set use prod-inter-prod, prod_mono, univ-prod-univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
+pub mod Measure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Measurability structure on `Measure`: Measures are measurable w.r.t. all projections
+    instance abbrev pub measurable_space : ⦃mα : MeasurableSpace α⦄ → MeasurableSpace (Measure α)
+    measurable_space = ⨆ λ (s : Set α).
+        ⨆ λ (_ : MeasurableSet s). MeasurableSpace.comap (λ μ. ⟦ μ ⟧ s) (borel ℝ≥0∞)
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use id
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
-  pub from mathlib.Topology.Constructions.SumProd.Tendsto use fst-nhds, snd-nhds
+    pub Measurable-coe : ⦃mα : MeasurableSpace α⦄ {s : Set α} (hs : MeasurableSet s)
+        → Measurable λ (μ : Measure α). ⟦ μ ⟧ s
+    Measurable-coe {s} hs = Measurable.of_comap-le (le-i_sup_of_le s (le-i_sup_of_le hs le_rfl))
 
-pub mod FiniteMeasure where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃msβ : MeasurableSpace β⦄ where
-    mod _ (μ : FiniteMeasure α) (ν : FiniteMeasure β) where
-      -- The binary product of finite measures.
-      unfoldable pub prod : FiniteMeasure (α × β)
-      unfolding FiniteMeasure
-      prod = (Measure.prod (to_measure μ) (to_measure ν),
-          enc (Measure.prod-is_finite_measure (to_measure μ) (to_measure ν)))
+    pub Measurable-of_Measurable-coe {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+        (f : β → Measure α) (h : (s : Set α) → MeasurableSet s → Measurable λ (b : β). ⟦ f b ⟧ s)
+        → Measurable f
+    unfolding MeasurableSetᵖ Measurableᵖ ◌≤ᵖ◌
+    Measurable-of_Measurable-coe ⦃mβ⦄ f h = Measurable.of_le-map {f = f} (
+        i_sup₂-le {a = MeasurableSpace.map f mβ} λ s hs.
+          (MeasurableSpace.comap-le_iff_le-map {m = MeasurableSpace.map f mβ} {m' = borel ℝ≥0∞}).1
+            (subst⁻¹ (λ x. borel ℝ≥0∞ ≤ x) (MeasurableSpace.map-comp {m = mβ}) (h s hs)))
 
-      pub to_measure-prod : to_measure prod ≡ Measure.prod (to_measure μ) (to_measure ν)
-      unfolding prod to_measure
-      to_measure-prod = refl
+    instance pub measurable_add₂ : ⦃m : MeasurableSpace α⦄ → MeasurableAdd₂ (Measure α)
+    unfolding DFunLike.coe
+    measurable_add₂ = MeasurableAdd₂.mk (
+        Measurable-of_Measurable-coe _ λ s hs.
+          Measurable.add (Measurable.comp (Measurable-coe hs) measurable-fst)
+            (Measurable.comp (Measurable-coe hs) measurable-snd))
 
-      pub prod_apply : (s : Set (α × β)) (s_mble : MeasurableSet s)
-          → ⟦ prod ⟧ s
-            ≡ EnnReal.to_nn_real (∫⁻∂ (to_measure μ) λ x. ⟦ to_measure ν ⟧ (（◌，◌） x ⁻¹' s))
-      unfolding DFunLike.coe prod to_measure
-      prod_apply s s_mble = simp (
-          Measure.prod_apply
-            ⦃hν = sfinite_of_sigma_finite
-              ⦃sfμ = IsFiniteMeasure.to_sigma_finite (to_measure ν) ⦃fmμ = is_finite_measure ν⦄⦄⦄
-            s_mble)
+pub from Measure use
+    measurable_space as Measure-measurable_space, measurable_add₂ as Measure-measurable_add₂
 
-      pub prod_apply_symm : (s : Set (α × β)) (s_mble : MeasurableSet s)
-          → ⟦ prod ⟧ s
-            ≡ EnnReal.to_nn_real (∫⁻∂ (to_measure ν) λ y. ⟦ to_measure μ ⟧ ((λ x. (x, y)) ⁻¹' s))
-      unfolding DFunLike.coe prod to_measure
-      prod_apply_symm s s_mble = simp (
-          Measure.prod_apply_symm
-            ⦃hν = sfinite_of_sigma_finite
-              ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure ν⦄⦄⦄
-            ⦃sfμ = sfinite_of_sigma_finite
-              ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure μ⦄⦄⦄
-            s_mble)
+pub mod Measurable where
+  pub smul-measure {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {f : α → ℝ≥0∞} (hf : Measurable f) (μ : Measure β)
+      → Measurable λ (x : α). f x • μ
+  unfolding DFunLike.coe
+  smul-measure hf μ = Measure.Measurable-of_Measurable-coe _ λ s hs. mul-const hf (⟦ μ ⟧ s)
 
-      pub prod-prod : (s : Set α) (t : Set β) → ⟦ prod ⟧ (s ×ˢ t) ≡ ⟦ μ ⟧ s * ⟦ ν ⟧ t
-      unfolding DFunLike.coe prod to_measure
-      prod-prod s t =
-          simp
-            (Measure.prod-prod
-                ⦃hν = sfinite_of_sigma_finite
-                  ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure ν⦄⦄⦄,
-              EnnReal.to_nn_real-mul)
+pub mod Measure where
+  pub Measurable-measure {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {μ : α → Measure β}
+      → Measurable μ ↔ ((s : Set β) → MeasurableSet s → Measurable λ (b : α). ⟦ μ b ⟧ s)
+  Measurable-measure {μ} =
+      (λ hμ s hs. Measurable.comp (Measurable-coe hs) hμ, Measurable-of_Measurable-coe μ)
 
-      pub mass-prod : mass prod ≡ mass μ * mass ν
-      unfolding mass
-      mass-prod = rw (← Set.univ-prod-univ) (prod-prod Set.univ Set.univ)
+pub mod Measurable where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {μ : α → Measure β} where
+    pub measure_of_IsPiSystem :
+        ⦃fmμ : (a : α) → IsFiniteMeasure (μ a)⦄ {S : Set (Set β)}
+        (hgen : mβ ≡ MeasurableSpace.generate_from S) (hpi : IsPiSystem S)
+        (h_basic : (s : Set β) → s ∈ S → Measurable λ (a : α). ⟦ μ a ⟧ s)
+        (h_univ : Measurable λ (a : α). ⟦ μ a ⟧ Set.univ)
+        → Measurable μ
+    unfolding Measurableᵖ
+    measure_of_IsPiSystem hgen hpi h_basic h_univ = Measure.Measurable-measure.1 λ s hs. fold (dec (
+          MeasurableSpace.induction_on_inter {C = λ s _. Measurable λ a. ⟦ μ a ⟧ s} hgen hpi
+            (simp measure-empty const) h_basic
+            (λ s hsm ihs.
+              simp (λ (b : α). measure-compl hsm (measure-ne-top (μ b) s)) (sub h_univ ihs))
+            (λ f hfd hfm ihf. simp (measure-i_union hfd hfm) (tsum ihf)) s hs))
 
-    pub zero-prod : (ν : FiniteMeasure β) → prod 𝟘 ν ≡ 𝟘
-    zero-prod ν =
-        (mass-zero_iff _).0
-          (rw (mass-prod, zero-mass {Ω₀ = α}, zero-mul {M₀ = mathlib.Basic.NnReal.Defs.ℝ≥0}))
+    pub measure_of_IsPiSystem_of_IsProbabilityMeasure :
+        ⦃pmμ : (a : α) → IsProbabilityMeasure (μ a)⦄ {S : Set (Set β)}
+        (hgen : mβ ≡ MeasurableSpace.generate_from S) (hpi : IsPiSystem S)
+        (h_basic : (s : Set β) → s ∈ S → Measurable λ (a : α). ⟦ μ a ⟧ s)
+        → Measurable μ
+    measure_of_IsPiSystem_of_IsProbabilityMeasure hgen hpi h_basic =
+        measure_of_IsPiSystem hgen hpi h_basic (simp measure-univ const)
 
-    pub prod-zero : (μ : FiniteMeasure α) → prod μ 𝟘 ≡ 𝟘
-    prod-zero μ =
-        (mass-zero_iff _).0
-          (rw (mass-prod, zero-mass {Ω₀ = β}, mul-zero {M₀ = mathlib.Basic.NnReal.Defs.ℝ≥0}))
+pub mod Measure where
+  pub Measurable-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ (f : α → β) (hf : Measurable f)
+      → Measurable λ (μ : Measure α). map f μ
+  Measurable-map f hf = Measurable-of_Measurable-coe _ λ s hs.
+      subst Measurable (sym (fun_ext λ μ. map_apply hf hs))
+        (Measurable-coe (Measurable.unfold hf s hs))
 
-    pub map-fst-prod :
-        (μ : FiniteMeasure α) (ν : FiniteMeasure β) → map (prod μ ν) (λ a. a.0) ≡ ⟦ ν ⟧ Set.univ • μ
-    unfolding DFunLike.coe prod map to_measure
-    map-fst-prod μ ν = eq_of_forall_to_measure_apply_eq _ _ λ _ _.
-        simp
-          (Measure.map-fst-prod
-              ⦃hν = sfinite_of_sigma_finite
-                ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure ν⦄⦄⦄,
-            EnnReal-coe_fn-eq-coe_fn-to_measure)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
+    pub Measurable-dirac : Measurable (dirac {α = α})
+    Measurable-dirac =
+        Measurable-of_Measurable-coe _
+          λ s hs. rw (fun_ext λ a. dirac_apply' a hs) (Measurable.indicator Measurable.const hs)
 
-    pub map-snd-prod :
-        (μ : FiniteMeasure α) (ν : FiniteMeasure β) → map (prod μ ν) (λ a. a.1) ≡ ⟦ μ ⟧ Set.univ • ν
-    unfolding DFunLike.coe prod map to_measure
-    map-snd-prod μ ν = eq_of_forall_to_measure_apply_eq _ _ λ _ _.
-        simp
-          (Measure.map-snd-prod
-              ⦃hν = sfinite_of_sigma_finite
-                ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure ν⦄⦄⦄,
-            EnnReal-coe_fn-eq-coe_fn-to_measure)
+    pub Measurable-lintegral :
+        {f : α → ℝ≥0∞} (hf : Measurable f) → Measurable λ (μ : Measure α). ∫⁻∂ μ f
+    unfolding SimpleFunc.lintegral
+    Measurable-lintegral {f} hf = simp (lintegral-eq-i_sup-eapprox-lintegral hf) (
+        Measurable.i_sup λ n.
+          Finset.Measurable-fun-sum (SimpleFunc.range (SimpleFunc.eapprox f n)) λ i _.
+            Measurable.const-mul
+              (Measurable-coe (SimpleFunc.MeasurableSet-preimage (SimpleFunc.eapprox f n) ｛ i ｝ˢ))
+              i)
 
-  pub map-prod-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
-      ⦃msβ : MeasurableSpace β⦄ (μ : FiniteMeasure α) (ν : FiniteMeasure β) {α' : Type ℓ₃}
-      ⦃cα' : Coded α'⦄ ⦃msα' : MeasurableSpace α'⦄ {β' : Type ℓ₄} ⦃cβ' : Coded β'⦄
-      ⦃msβ' : MeasurableSpace β'⦄ {f : α → α'} {g : β → β'} (f_mble : Measurable f)
-      (g_mble : Measurable g)
-      → prod (map μ f) (map ν g) ≡ map (prod μ ν) (Prod.map f g)
-  unfolding prod map to_measure
-  map-prod-map μ ν f_mble g_mble = Subtype.ext (rw (
-        Measure.map-prod-map _ _
-          ⦃sfμc = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite (to_measure ν) ⦃fmμ = is_finite_measure ν⦄⦄⦄
-          f_mble g_mble))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
+    pub join-lintegral-empty : (m : Measure (Measure α)) → ∫⁻∂ m (λ μ. ⟦ μ ⟧ ∅) ≐ 𝟘
+    join-lintegral-empty m = in_eq (simp (measure-empty, lintegral-const, zero-mul {M₀ = ℝ≥0∞} _))
 
-  pub prod-swap {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃msβ : MeasurableSpace β⦄ (μ : FiniteMeasure α) (ν : FiniteMeasure β)
-      → map (prod μ ν) Prod.swap ≡ prod ν μ
-  unfolding prod map to_measure
-  prod-swap μ ν = Subtype.ext (simp (
-        Measure.prod-swap
-          ⦃hν = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure ν⦄⦄⦄
-          ⦃sfμ = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite _ ⦃fmμ = is_finite_measure μ⦄⦄⦄))
+    pub join-lintegral-i_union : (m : Measure (Measure α)) (f : ℕ → Set α)
+        → ((i : ℕ) → MeasurableSet (f i))
+        → Pairwise (Disjointᵖ on f)
+        → ∫⁻∂ m (λ μ. ⟦ μ ⟧ (⋃ f)) ≐ ∑' λ (i : ℕ). ∫⁻∂ m λ μ. ⟦ μ ⟧ (f i)
+    join-lintegral-i_union m _ hf h =
+        simp (measure-i_union h hf)
+          (in_eq (lintegral-tsum λ i. Measurable.aemeasurable (Measurable-coe (hf i))))
 
-pub mod ProbabilityMeasure where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃msβ : MeasurableSpace β⦄ (μ : ProbabilityMeasure α) (ν : ProbabilityMeasure β) where
-    -- The binary product of probability measures.
-    unfoldable pub prod : ProbabilityMeasure (α × β)
-    unfolding ProbabilityMeasure
-    prod = (Measure.prod (to_measure μ) (to_measure ν),
-        enc (Measure.prod-is_probability_measure (to_measure μ) (to_measure ν)))
+    -- Monadic join on `Measure` in the category of measurable spaces and measurable
+    -- functions.
+    unfoldable pub join : (m : Measure (Measure α)) → Measure α
+    join m =
+        of_measurable (λ s _. ∫⁻∂ m λ μ. ⟦ μ ⟧ s)
+          (in_eq (simp (measure-empty, lintegral-const, zero-mul {M₀ = ℝ≥0∞} _)))
+          λ _ hf h.
+            simp (measure-i_union h hf)
+              (in_eq (lintegral-tsum λ i. Measurable.aemeasurable (Measurable-coe (hf i))))
 
-    pub to_measure-prod : to_measure prod ≡ Measure.prod (to_measure μ) (to_measure ν)
-    unfolding prod to_measure
-    to_measure-prod = refl
+    pub join_apply : {m : Measure (Measure α)} {s : Set α} (hs : MeasurableSet s)
+        → ⟦ join m ⟧ s ≡ ∫⁻∂ m λ μ. ⟦ μ ⟧ s
+    unfolding join
+    join_apply {m} {s} hs =
+        of_measurable_apply {m0 = join-lintegral-empty m}
+          {mU = λ g hg hp. join-lintegral-i_union m g (dec (in_all λ i. hg i)) hp} s hs
 
-    pub prod_apply : (s : Set (α × β)) (s_mble : MeasurableSet s)
-        → ⟦ prod ⟧ s ≡ EnnReal.to_nn_real (∫⁻∂ (to_measure μ) λ x. ⟦ to_measure ν ⟧ (（◌，◌） x ⁻¹' s))
-    unfolding DFunLike.coe prod to_measure
-    prod_apply s s_mble = simp (
-        Measure.prod_apply
-          ⦃hν = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-              ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                  ⦃pmμ = is_probability_measure_to_measure ν⦄⦄⦄⦄⦄
-          s_mble)
+    pub le-join_apply : (m : Measure (Measure α)) (s : Set α) → ∫⁻∂ m (λ μ. ⟦ μ ⟧ s) ≤ ⟦ join m ⟧ s
+    le-join_apply m s = rw (measure-eq-i_inf s) (
+        le-i_inf₂ λ t hst.
+          le-i_inf
+            λ htm. rw (join_apply htm) (lintegral_mono_fn' (le_refl m) λ μ. measure_mono hst))
 
-    pub prod_apply_symm : (s : Set (α × β)) (s_mble : MeasurableSet s)
-        → ⟦ prod ⟧ s
-          ≡ EnnReal.to_nn_real (∫⁻∂ (to_measure ν) λ y. ⟦ to_measure μ ⟧ ((λ x. (x, y)) ⁻¹' s))
-    unfolding DFunLike.coe prod to_measure
-    prod_apply_symm s s_mble = simp (
-        Measure.prod_apply_symm
-          ⦃hν = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-              ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                  ⦃pmμ = is_probability_measure_to_measure ν⦄⦄⦄⦄⦄
-          ⦃sfμ = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-              ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                  ⦃pmμ = is_probability_measure_to_measure μ⦄⦄⦄⦄⦄
-          s_mble)
+    pub join-smul {κ} :
+        {R : Type κ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ (c : R)
+        (m : Measure (Measure α))
+        → join (c • m) ≡ c • join m
+    unfolding DFunLike.coe
+    join-smul c m = ext λ s hs.
+        rw (join_apply hs, lintegral-smul-measure c λ (μ : Measure α). ⟦ μ ⟧ s)
+          (ap (λ x. c • x) (sym (join_apply hs)))
 
-    pub prod-prod : (s : Set α) (t : Set β) → ⟦ prod ⟧ (s ×ˢ t) ≡ ⟦ μ ⟧ s * ⟦ ν ⟧ t
-    unfolding DFunLike.coe prod to_measure
-    prod-prod s t =
-        simp
-          (Measure.prod-prod
-              ⦃hν = sfinite_of_sigma_finite
-                ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-                  ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                    ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                      ⦃pmμ = is_probability_measure_to_measure ν⦄⦄⦄⦄⦄,
-            EnnReal.to_nn_real-mul)
+    pub join-sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (m : ι → Measure (Measure α))
+        → join (sum m) ≡ sum λ (i : ι). join (m i)
+    join-sum m = ext λ s hs.
+        rw (join_apply hs, sum_apply _ hs, lintegral-sum-measure) (simp (join_apply hs) refl)
 
-    -- The first marginal of a product probability measure is the first probability measure.
-    pub map-fst-prod : map prod (λ a. a.0) ≡ μ
-    unfolding prod map to_measure
-    map-fst-prod =
-        let l = is_probability_measure_to_measure ν in
-        Subtype.ext (
-          simp
-            (Measure.map-fst-prod
-                ⦃hν = sfinite_of_sigma_finite
-                  ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-                    ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                      ⦃zopmμ = is_zero_or_probability_measure_of_probability _ ⦃pmμ = l⦄⦄⦄⦄⦄,
-              measure-univ, one-smul ℝ≥0∞ ⦃actMα = Measure.mul_action⦄ _))
+    pub join-dirac : (μ : Measure α) → join (dirac μ) ≡ μ
+    join-dirac μ = ext λ s hs. join_apply hs ∙ lintegral-dirac' μ (Measurable-coe hs)
 
-    -- The second marginal of a product probability measure is the second probability measure.
-    pub map-snd-prod : map prod (λ a. a.1) ≡ ν
-    unfolding prod map to_measure
-    map-snd-prod =
-        let n = to_measure ν in
-        Subtype.ext (
-          simp
-            (Measure.map-snd-prod
-                ⦃hν = sfinite_of_sigma_finite
-                  ⦃sfμ = IsFiniteMeasure.to_sigma_finite n
-                    ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure n
-                      ⦃zopmμ = is_zero_or_probability_measure_of_probability n
-                        ⦃pmμ = dec {P = IsProbabilityMeasure n} ν.1⦄⦄⦄⦄⦄,
-              measure-univ ⦃i = dec {P = IsProbabilityMeasure μ.0} μ.1⦄,
-              one-smul ℝ≥0∞ ⦃actMα = Measure.mul_action⦄ n))
+    pub le-ae-join :
+        (m : Measure (Measure α)) → Filter.bind {β = α} (ae {α = Measure α} m) ae ≤ ae (join m)
+    unfolding EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae ◌≤ᵖ◌
+    le-ae-join m = dec (
+        in_all₂ λ s hs.
+          obtain (exists_measurable_superset_of_null {μ = join m} {s = s ᶜ} (dec hs))
+            λ t (hst, (htm, ht)). Filter.mem-bind'.1 (dec (
+                Eventually.mono {f = ae m}
+                  (simp (lintegral-eq-zero_iff (Measurable-coe htm)) at (rw (join_apply htm) at ht))
+                  λ x. out_all (enc (measure_mono_null {μ = x} hst)))))
 
-  pub map-prod-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
-      ⦃msβ : MeasurableSpace β⦄ (μ : ProbabilityMeasure α) (ν : ProbabilityMeasure β) {α' : Type ℓ₃}
-      ⦃cα' : Coded α'⦄ ⦃msα' : MeasurableSpace α'⦄ {β' : Type ℓ₄} ⦃cβ' : Coded β'⦄
-      ⦃msβ' : MeasurableSpace β'⦄ {f : α → α'} {g : β → β'} (f_mble : Measurable f)
-      (g_mble : Measurable g)
-      → prod (map μ f) (map ν g) ≡ map (prod μ ν) (Prod.map f g)
-  unfolding prod map to_measure
-  map-prod-map μ ν f_mble g_mble = Subtype.ext (rw (
-        Measure.map-prod-map _ _
-          ⦃sfμc = sfinite_of_sigma_finite
-            ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-              ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                  ⦃pmμ = is_probability_measure_to_measure ν⦄⦄⦄⦄⦄
-          f_mble g_mble))
+    pub ae-ae_of_ae-join : {m : Measure (Measure α)} {p : α → Ω} (h : ∀ᵐ (join m) λ (a : α). p a)
+        → ∀ᵐ m λ (μ : Measure α). ∀ᵐᵖ μ λ (a : α). p a
+    unfolding Eventuallyᵖ Filter.bind Filter.join Filter.map Filter.of_countable_inter
+        Filter.of_countable_union Set ae ◌≤ᵖ◌
+    ae-ae_of_ae-join {m} {p} h = le-ae-join m ⬝ set_of p ⬝ h
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃msβ : MeasurableSpace β⦄ where
-    pub prod-swap :
-        (μ : ProbabilityMeasure α) (ν : ProbabilityMeasure β) → map (prod μ ν) Prod.swap ≡ prod ν μ
-    unfolding prod map to_measure
-    prod-swap μ ν = Subtype.ext (simp (
-          Measure.prod-swap
-            ⦃hν = sfinite_of_sigma_finite
-              ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-                ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                  ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                    ⦃pmμ = is_probability_measure_to_measure ν⦄⦄⦄⦄⦄
-            ⦃sfμ = sfinite_of_sigma_finite
-              ⦃sfμ = IsFiniteMeasure.to_sigma_finite _
-                ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure _
-                  ⦃zopmμ = is_zero_or_probability_measure_of_probability _
-                    ⦃pmμ = is_probability_measure_to_measure μ⦄⦄⦄⦄⦄))
+    -- Version of `join_apply` for null measurable sets.
+    pub join_apply₀ : {m : Measure (Measure α)} {s : Set α} (hs : NullMeasurableSet s (join m))
+        → ⟦ join m ⟧ s ≡ ∫⁻∂ m λ μ. ⟦ μ ⟧ s
+    unfolding EventuallyEqᵖ Filter.EventuallyEqSetᵖ
+    join_apply₀ hs =
+        obtain (NullMeasurableSet.exists_measurable_superset-ae-eq hs) λ _ (_, (ht, hst)).
+          rw (← measure_congr hst, join_apply ht)
+            (lintegral_congr_ae
+              (Eventually.mono (ae-ae_of_ae-join hst) λ _ h. in_eq (measure_congr h)))
 
-    -- The map associating to two probability measures their product is a continuous map.
-    pub Continuous-prod :
-        ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃sctα : SecondCountableTopology α⦄
-        ⦃sctβ : SecondCountableTopology β⦄ ⦃pmα : PseudoMetrizableSpace α⦄
-        ⦃pmβ : PseudoMetrizableSpace β⦄ ⦃omα : OpensMeasurableSpace α⦄
-        ⦃omβ : OpensMeasurableSpace β⦄
-        → Continuous λ (μ : ProbabilityMeasure α × ProbabilityMeasure β). prod μ.0 μ.1
-    unfolding ContinuousAtᵖ
-    Continuous-prod = Continuous.iff_ContinuousAt.1 λ p.
-        IsPiSystem.Tendsto-ProbabilityMeasure_of_Tendsto_of_mem (pi_s p) (hmeas p) (hnhds p)
-          (hlim p)
+    pub AeMeasurable-lintegral :
+        {m : Measure (Measure α)} {f : α → ℝ≥0∞} (h : AeMeasurable f (join m))
+        → AeMeasurable (λ μ. ∫⁻∂ μ f) m
+    unfolding EventuallyEqᵖ
+    AeMeasurable-lintegral h = AeMeasurable.fold (
+        obtain (AeMeasurable.unfold h) λ g hgp. ∣ (λ μ. ∫⁻∂ μ g, (Measurable-lintegral hgp.0,
+          Eventually.mono (ae-ae_of_ae-join hgp.1) λ μ hμ. in_eq (lintegral_congr_ae hμ))) ∣₁)
+
+    pub join-zero : join 𝟘 ≡ 𝟘
+    unfolding DFunLike.coe
+    join-zero = ext λ s hs. join_apply hs ∙ lintegral-zero-measure _
+
+    pub Measurable-join : Measurable join
+    Measurable-join = Measurable-of_Measurable-coe join λ s hs.
+        subst Measurable (sym (fun_ext λ b. join_apply hs))
+          (Measurable-lintegral (Measurable-coe hs))
+
+    pub lintegral-join : {m : Measure (Measure α)} {f : α → ℝ≥0∞} (hf : AeMeasurable f (join m))
+        → ∫⁻∂ (join m) f ≡ ∫⁻∂ m λ μ. ∫⁻∂ μ f
+    unfolding EventuallyEqᵖ SimpleFunc.lintegral ◌≤ᵖ◌
+    lintegral-join {m} hf = obtain (AeMeasurable.unfold hf) λ g (hgm, hfg).
+        rw (lintegral_congr_ae hfg, H g hgm)
+          (lintegral_congr_ae
+            (Eventually.mono (ae-ae_of_ae-join hfg) λ _ hμ. in_eq (sym (lintegral_congr_ae hμ))))
       where
-        S : ProbabilityMeasure α × ProbabilityMeasure β → Set (Set (α × β))
-        S p = set_of λ t. ∃ᵖ λ (a : Set α). ∃ᵖ λ (b : Set β).
-            MeasurableSetᵖ a
-            ∧ᵖ (⟦ p.0 ⟧ (frontier a) ≡ᵖ 𝟘)
-            ∧ᵖ MeasurableSetᵖ b
-            ∧ᵖ (⟦ p.1 ⟧ (frontier b) ≡ᵖ 𝟘)
-            ∧ᵖ (t ≡ᵖ a ×ˢ b)
+        H : (g : α → ℝ≥0∞) → Measurable g → ∫⁻∂ (join m) g ≡ ∫⁻∂ m λ μ. ∫⁻∂ μ λ x. g x
+        H g hgm =
+            let c = λ (n : ℕ) (r : ℝ≥0∞).
+              Measurable-coe (SimpleFunc.MeasurableSet-preimage (SimpleFunc.eapprox g n) ｛ r ｝ˢ) in
+            simp (lintegral-eq-i_sup-eapprox-lintegral hgm) (
+              ap ⨆◌ (
+                fun_ext λ n.
+                  Finset.sum_congr refl (λ r _.
+                    ap (λ y. r * y)
+                      (join_apply
+                        (SimpleFunc.MeasurableSet-preimage (SimpleFunc.eapprox g n) ｛ r ｝ˢ))
+                    ∙ sym (lintegral-const-mul r (c n r)))
+                  ∙ sym (lintegral-finset_sum _ λ r _. Measurable.const-mul (c n r) r))
+              ∙ sym (
+                  lintegral-i_sup
+                    (λ n. Finset.Measurable-sum _ λ r _. Measurable.const-mul (c n r) r)
+                    (Monotone.fold λ a b h. dec (
+                      in_all λ μ.
+                        SimpleFunc.lintegral_mono
+                          (Monotone.unfold (SimpleFunc.Monotone-eapprox g) a b h)
+                          (le_rfl {a = μ})))))
 
-        dest_s : (p : ProbabilityMeasure α × ProbabilityMeasure β) (t : Set (α × β))
-            → t ∈ S p
-            → ∃₂ λ (a : Set α) (b : Set β).
-              MeasurableSet a
-              × ⟦ p.0 ⟧ (frontier a) ≡ 𝟘
-              × MeasurableSet b
-              × ⟦ p.1 ⟧ (frontier b) ≡ 𝟘
-              × t ≡ a ×ˢ b
-        dest_s p t h = obtain (out_ex unfold Set ◌∈ᵖ◌ in h) λ a h1. obtain (out_ex h1) λ b h2.
-            witness₂ a b (h2 ⬝₀, out_eq (h2 ⬝₁ ⬝₀), h2 ⬝₁ ⬝₁ ⬝₀, out_eq (h2 ⬝₁ ⬝₁ ⬝₁ ⬝₀),
-              out_eq (h2 ⬝₁ ⬝₁ ⬝₁ ⬝₁))
+    pub lintegral-join-le :
+        (f : α → ℝ≥0∞) (m : Measure (Measure α)) → ∫⁻∂ (join m) f ≤ ∫⁻∂ m λ μ. ∫⁻∂ μ f
+    lintegral-join-le f m = obtain (exists_Measurable-le-lintegral-eq (join m) f) λ g hg.
+        rw (hg.1.1, lintegral-join (Measurable.aemeasurable hg.0))
+          (lintegral_mono_fn' le_rfl λ μ. lintegral_mono_fn' le_rfl (Pi.le_def.0 hg.1.0))
 
-        mk_s : (p : ProbabilityMeasure α × ProbabilityMeasure β) (a : Set α) (b : Set β)
-            → MeasurableSet a
-            → ⟦ p.0 ⟧ (frontier a) ≡ 𝟘
-            → MeasurableSet b
-            → ⟦ p.1 ⟧ (frontier b) ≡ 𝟘
-            → a ×ˢ b ∈ S p
-        mk_s p a b ha ha' hb hb' =
-            unfold Set ◌∈ᵖ◌ in
-            in_ex a
-              (in_ex b (in_and ha (in_and (in_eq ha') (in_and hb (in_and (in_eq hb') in_refl)))))
+pub mod AeMeasurable where
+  pub ae_of_join {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {m : Measure (Measure α)} {f : α → β}
+      (h : AeMeasurable f (Measure.join m))
+      → ∀ᵐ m λ (μ : Measure α). AeMeasurableᵖ f μ
+  unfolding EventuallyEqᵖ
+  ae_of_join h =
+      obtain (AeMeasurable.unfold h) λ g hgp.
+        Eventually.mono (Measure.ae-ae_of_ae-join hgp.1) λ μ hμ. fold (∣ (g, (hgp.0, hμ)) ∣₁)
 
-        nfα : (m : ProbabilityMeasure α) {s s' : Set α}
-            → ⟦ m ⟧ (frontier s) ≡ 𝟘
-            → ⟦ m ⟧ (frontier s') ≡ 𝟘
-            → ⟦ m ⟧ (frontier (s ∩ s')) ≡ 𝟘
-        nfα m h h' = (null_iff_to_measure_null m _).1 (
-            null_frontier-inter ((null_iff_to_measure_null m _).0 h)
-              ((null_iff_to_measure_null m _).0 h'))
+pub mod Measure where
+  -- Monadic bind on `Measure`, only works in the category of measurable spaces and measurable
+  -- functions. When the function `f` is not measurable the result is not well defined.
+  unfoldable pub bind {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α}
+      ⦃mβ : MeasurableSpace β⦄ (m : Measure⟬ mα ⟭) (f : α → Measure β)
+      → Measure β
+  bind {mα} m f = join (map ⦃msα = mα⦄ f m)
 
-        nfβ : (m : ProbabilityMeasure β) {s s' : Set β}
-            → ⟦ m ⟧ (frontier s) ≡ 𝟘
-            → ⟦ m ⟧ (frontier s') ≡ 𝟘
-            → ⟦ m ⟧ (frontier (s ∩ s')) ≡ 𝟘
-        nfβ m h h' = (null_iff_to_measure_null m _).1 (
-            null_frontier-inter ((null_iff_to_measure_null m _).0 h)
-              ((null_iff_to_measure_null m _).0 h'))
+infixr 100 ◌∘ₘ◌
+abbrev pub ◌∘ₘ◌ {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} {cα : Coded α} {β : Type ℓ₂} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α}
+    ⦃msβ : MeasurableSpace β⦄ (κ : α → Measure β) (μ : Measure⟬◌⟭ ⦃cα = cα⦄ mα)
+    → Measure β
+◌∘ₘ◌ {cα} κ μ = Measure.bind ⦃cα = cα⦄ μ κ
 
-        pi_s : (p : ProbabilityMeasure α × ProbabilityMeasure β) → IsPiSystem (S p)
-        pi_s p = IsPiSystem.fold λ s hs t ht _. obtain₂ (dest_s p s hs) λ a b (ha, ha', hb, hb', e).
-            obtain₂ (dest_s p t ht) λ c d (hc, hc', hd, hd', e').
-              rw (e, e', Set.prod-inter-prod)
-                (mk_s p (a ∩ c) (b ∩ d) (MeasurableSet.inter ha hc) (nfα p.0 ha' hc')
-                  (MeasurableSet.inter hb hd) (nfβ p.1 hb' hd'))
+pub mod AeMeasurable where
+  pub ae_of_bind {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃msγ : MeasurableSpace γ⦄ {m : Measure α}
+      {f : α → Measure β} {g : β → γ} (hf : AeMeasurable f m) (hg : AeMeasurable g (f ∘ₘ m))
+      → ∀ᵐ m λ (a : α). AeMeasurableᵖ g (f a)
+  unfolding Measure.bind
+  ae_of_bind hf hg = ae_of_ae-map hf (ae_of_join hg)
 
-        hmeas : (p : ProbabilityMeasure α × ProbabilityMeasure β) (s : Set (α × β))
-            → s ∈ S p
-            → MeasurableSet s
-        hmeas p s hs =
-            obtain₂ (dest_s p s hs) λ a b (ha, ha', hb, hb', e). rw e (MeasurableSet.prod ha hb)
+pub mod Measure where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    pub bind-zero_left : (f : α → Measure β) → f ∘ₘ 𝟘 {α = Measure α} ≡ 𝟘
+    unfolding bind
+    bind-zero_left f = simp (join-zero, map-zero)
 
-        ioo : {r ε : ℝ} → r ∈ Set.Ioo 𝟘 ε → (𝟘 < r) × (r < ε)
-        ioo h = unfold Set Set.Ioo ◌∈ᵖ◌ in (h ⬝₀, h ⬝₁)
+    pub bind_apply :
+        {m : Measure α} {f : α → Measure β} {s : Set β} (hs : MeasurableSet s)
+        (hf : AeMeasurable f m)
+        → ⟦ f ∘ₘ m ⟧ s ≡ ∫⁻∂ m λ a. ⟦ f a ⟧ s
+    unfolding bind
+    bind_apply hs hf =
+        rw (join_apply hs, lintegral-map' (Measurable.aemeasurable (Measurable-coe hs)) hf)
 
-        hnhds : (p : ProbabilityMeasure α × ProbabilityMeasure β) (u : Set (α × β))
-            → IsOpen u
-            → (x : α × β) → x ∈ u
-            → ∃ λ (s : Set (α × β)). s ∈ S p × (s ∈ 𝓝 x × s ⊆ u)
-        hnhds p u hu x hx =
-            let instance mα = TopologicalSpace.pseudo_metrizable_space_pseudo_metric α in
-            let instance mβ = TopologicalSpace.pseudo_metrizable_space_pseudo_metric β in
-            obtain (Metric.IsOpen-iff.0 hu x hx) λ ε (εpos, hε).
-              obtain (exists_null_frontier-thickening (to_measure p.0) ｛ x.0 ｝ˢ εpos) λ r (hr, μr).
-                obtain (exists_null_frontier-thickening (to_measure p.1) ｛ x.1 ｝ˢ εpos)
-                  λ r' (hr', μr').
-                    let h1 : ball x.0 r ×ˢ ball x.1 r' ⊆ ball x.0 ε ×ˢ ball x.1 ε =
-                      Set.prod_mono (Metric.ball-subset-ball (le_of_lt (ioo hr).1))
-                        (Metric.ball-subset-ball (le_of_lt (ioo hr').1)) in
-                    let h2 : ball x.0 ε ×ˢ ball x.1 ε ⊆ u = rw ball-prod_same hε in
-                    ∣ (ball x.0 r ×ˢ ball x.1 r',
-                      (mk_s p _ _ MeasurableSet.ball
-                        ((null_iff_to_measure_null p.0 _).1 (rw Metric.thickening-singleton at μr))
-                        MeasurableSet.ball
-                        ((null_iff_to_measure_null p.1 _).1
-                          (rw Metric.thickening-singleton at μr')),
-                      (IsOpen.mem-nhds (IsOpen.prod Metric.IsOpen-ball Metric.IsOpen-ball) (
-                        Set.mem-prod.1 (Metric.mem-ball.1 (rw (dist_self {α = α}) (ioo hr).0),
-                          Metric.mem-ball.1 (rw (dist_self {α = β}) (ioo hr').0))),
-                      Set.Subset.trans h1 h2))) ∣₁
+    pub bind_apply_le :
+        {m : Measure α} {f : α → Measure β} (hf : AeMeasurable f m) {s : Set β}
+        (hs : MeasurableSet s)
+        → ⟦ f ∘ₘ m ⟧ s ≤ ∫⁻∂ m λ a. ⟦ f a ⟧ s
+    unfolding bind
+    bind_apply_le hf hs = rw (join_apply hs) (lintegral-map-le _ hf)
 
-        hlim : (p : ProbabilityMeasure α × ProbabilityMeasure β) (s : Set (α × β))
-            → s ∈ S p
-            → Tendsto (λ q. ⟦ prod q.0 q.1 ⟧ s) (𝓝 p) (𝓝 ⟦ prod p.0 p.1 ⟧ s)
-        hlim p s hs = obtain₂ (dest_s p s hs) λ a b (ha, ha', hb, hb', e).
-            subst (λ t. Tendsto (λ q. ⟦ prod q.0 q.1 ⟧ t) (𝓝 p) (𝓝 (⟦ prod p.0 p.1 ⟧ t))) (sym e)
-              (subst (λ f. Tendsto f (𝓝 p) (𝓝 (⟦ prod p.0 p.1 ⟧ (a ×ˢ b))))
-                (sym (fun_ext λ q. prod-prod q.0 q.1 a b))
-                (subst (λ v. Tendsto (λ q. ⟦ q.0 ⟧ a * ⟦ q.1 ⟧ b) (𝓝 p) (𝓝 v))
-                  (sym (prod-prod p.0 p.1 a b))
-                  (Tendsto.mul
-                    (Tendsto-measure_of_null_frontier_of_Tendsto (Tendsto.fst-nhds Tendsto.id) ha')
-                    (Tendsto-measure_of_null_frontier_of_Tendsto (Tendsto.snd-nhds Tendsto.id)
-                      hb'))))
+    pub ae-ae_of_ae-bind :
+        {m : Measure α} {f : α → Measure β} {p : β → Ω} (hf : AeMeasurable f m)
+        (h : ∀ᵐ (f ∘ₘ m) λ (b : β). p b)
+        → ∀ᵐ m λ (a : α). ∀ᵐᵖ (f a) λ (b : β). p b
+    unfolding bind
+    ae-ae_of_ae-bind hf h = ae_of_ae-map hf (ae-ae_of_ae-join h)
+
+    -- Version of `bind_apply` for null measurable sets.
+    pub bind_apply₀ :
+        {m : Measure α} {f : α → Measure β} {s : Set β} (hs : NullMeasurableSet s (f ∘ₘ m))
+        (hf : AeMeasurable f m)
+        → ⟦ f ∘ₘ m ⟧ s ≡ ∫⁻∂ m λ a. ⟦ f a ⟧ s
+    unfolding EventuallyEqᵖ Filter.EventuallyEqSetᵖ
+    bind_apply₀ hs hf = obtain (NullMeasurableSet.exists_measurable_superset-ae-eq hs) λ t h.
+        rw (← measure_congr h.1.1, bind_apply h.1.0 hf)
+          (lintegral_congr_ae
+            (Eventually.mono (ae-ae_of_ae-bind hf h.1.1) λ a q. in_eq (measure_congr q)))
+
+    pub bind_congr_right : {μ : Measure α} {f g : α → Measure β} (h : f =ᵐ⟨ μ ⟩ g) → f ∘ₘ μ ≡ g ∘ₘ μ
+    unfolding bind
+    bind_congr_right h = ap join (map_congr h)
+
+    pub bind-const : {m : Measure α} {ν : Measure β} → (λ _. ν) ∘ₘ m ≡ ⟦ m ⟧ Set.univ • ν
+    unfolding bind
+    bind-const {m} {ν} = rw (map-const m ν, join-smul (⟦ m ⟧ Set.univ) (dirac ν), join-dirac ν)
+
+    pub bind-zero_right' : (m : Measure α) → ◌∘ₘ◌ {β = β} (λ _. 𝟘) m ≡ 𝟘
+    bind-zero_right' m = grind only (bind-const, smul-zero {M = ℝ≥0∞} {A = Measure β} _)
+
+    pub bind-zero_right : (m : Measure α) → 𝟘 {α = α → Measure β} ∘ₘ m ≡ 𝟘
+    bind-zero_right m = bind-zero_right' _
+
+    pub Measurable-bind' :
+        {g : α → Measure β} (hg : Measurable g) → Measurable λ (m : Measure α). g ∘ₘ m
+    unfolding bind
+    Measurable-bind' {g} hg = Measurable.comp Measurable-join (Measurable-map g hg)
+
+    pub AeMeasurable-map : {g : α → β} {m : Measure (Measure α)} (hg : AeMeasurable g (join m))
+        → AeMeasurable (λ x. map g x) m
+    unfolding EventuallyEqᵖ
+    AeMeasurable-map hg = AeMeasurable.fold (
+        ∥∥₁_map (AeMeasurable.unfold hg) λ (g', (hm, hg')). (map g', (Measurable-map g' hm,
+          Eventually.mono (ae-ae_of_ae-join hg') λ _ q. in_eq (map_congr q))))
+
+  pub AeMeasurable-bind {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {g : α → Measure β} {m : Measure (Measure α)}
+      (hg : AeMeasurable g (join m))
+      → AeMeasurable (g ∘ₘ◌) m
+  unfolding bind
+  AeMeasurable-bind hg = Measurable.comp-AeMeasurable Measurable-join (AeMeasurable-map hg)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    pub bind-sum {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (m : ι → Measure α) (f : α → Measure β)
+        (h : AeMeasurable f (sum m))
+        → f ∘ₘ sum m ≡ sum λ (i : ι). f ∘ₘ m i
+    unfolding bind
+    bind-sum m f h = rw (map-sum h, join-sum)
+
+    pub bind-smul {μ} :
+        {R : Type μ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ (c : R)
+        (m : Measure α) {f : α → Measure β} (hf : AeMeasurable f m)
+        → f ∘ₘ (c • m) ≡ c • f ∘ₘ m
+    unfolding bind
+    bind-smul c m hf = rw (map-smul c hf, join-smul)
+
+    pub lintegral-bind :
+        {m : Measure α} {μ : α → Measure β} {f : β → ℝ≥0∞} (hμ : AeMeasurable μ m)
+        (hf : AeMeasurable f (μ ∘ₘ m))
+        → ∫⁻∂ (μ ∘ₘ m) f ≡ ∫⁻∂ m λ a. ∫⁻∂ (μ a) f
+    unfolding bind
+    lintegral-bind hμ hf = search (AeMeasurable-lintegral, lintegral-join, lintegral-map')
+
+    pub lintegral-bind-le :
+        (f : β → ℝ≥0∞) (m : Measure α) {μ : α → Measure β} (hμ : AeMeasurable μ m)
+        → ∫⁻∂ (μ ∘ₘ m) f ≤ ∫⁻∂ m λ a. ∫⁻∂ (μ a) f
+    unfolding bind
+    lintegral-bind-le f m {μ} hμ =
+        le_trans (lintegral-join-le f (map μ m)) (lintegral-map-le (λ ν. ∫⁻∂ ν f) hμ)
+
+    pub bind-bind {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃msγ : MeasurableSpace γ⦄ {m : Measure α} {f : α → Measure β}
+        {g : β → Measure γ} (hf : AeMeasurable f m) (hg : AeMeasurable g (f ∘ₘ m))
+        → g ∘ₘ f ∘ₘ m ≡ (λ a. g ∘ₘ f a) ∘ₘ m
+    unfolding EventuallyEqᵖ bind
+    bind-bind hf hg = ext λ _ hs.
+        rw (bind_apply hs hg,
+            lintegral-bind hf (Measurable.comp-AeMeasurable (Measurable-coe hs) hg),
+            bind_apply hs (AeMeasurable.comp-AeMeasurable (AeMeasurable-bind hg) hf))
+          (lintegral_congr_ae (
+            Eventually.mono (AeMeasurable.ae_of_bind hf hg) λ _ ha. in_eq (sym (bind_apply hs ha))))
+
+    pub map-bind {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃msγ : MeasurableSpace γ⦄ {m : Measure α} {f : α → Measure β}
+        {g : β → γ} (hf : AeMeasurable f m) (hg : AeMeasurable g (f ∘ₘ m))
+        → map g (f ∘ₘ m) ≡ (λ a. map g (f a)) ∘ₘ m
+    unfolding EventuallyEqᵖ bind
+    map-bind hf hg = ext λ s hs.
+        rw (map_apply_of_AeMeasurable hg hs,
+            bind_apply₀ (NullMeasurable.unfold (AeMeasurable.null_measurable hg) s hs) hf,
+            bind_apply hs (AeMeasurable.comp-AeMeasurable' (AeMeasurable-map hg) hf))
+          (lintegral_congr_ae (
+            Eventually.mono (AeMeasurable.ae_of_bind hf hg)
+              λ _ ha. in_eq (sym (map_apply_of_AeMeasurable ha hs))))
+
+    pub bind-map {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃msγ : MeasurableSpace γ⦄ {m : Measure α} {f : α → β}
+        {g : β → Measure γ} (hf : AeMeasurable f m) (hg : AeMeasurable g (map f m))
+        → g ∘ₘ map f m ≡ (λ a. g (f a)) ∘ₘ m
+    bind-map hf hg = ext λ s hs.
+        let h' = Measurable.comp-AeMeasurable (Measurable-coe hs) hg in
+        rw (bind_apply hs hg, lintegral-map' h' hf,
+          bind_apply hs (AeMeasurable.comp-AeMeasurable' hg hf))
+
+    pub dirac-bind : {f : α → Measure β} (hf : Measurable f) (a : α) → f ∘ₘ dirac a ≡ f a
+    unfolding bind
+    dirac-bind {f} hf a = rw (map-dirac' hf a, join-dirac (f a))
+
+  pub bind-dirac {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {m : Measure α} → dirac ∘ₘ m ≡ m
+  bind-dirac {m} = ext λ s hs.
+      bind_apply hs (Measurable.aemeasurable Measurable-dirac)
+      ∙ ap (lintegral m) (fun_ext λ a. dirac_apply' a hs)
+      ∙ lintegral-indicator hs _
+      ∙ lintegral-one
+      ∙ restrict_apply MeasurableSet.univ
+      ∙ ap (⟦ m ⟧) (Set.univ-inter s)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub bind-dirac-eq-map {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+        (m : Measure α) {f : α → β} (hf : Measurable f)
+        → (λ x. dirac (f x)) ∘ₘ m ≡ map f m
+    unfolding bind
+    bind-dirac-eq-map m hf = ap join (sym (map-map Measurable-dirac hf)) ∙ bind-dirac
+
+    pub join-eq-bind : ⦃mα : MeasurableSpace α⦄ (μ : Measure (Measure α)) → join μ ≡ id ∘ₘ μ
+    unfolding bind join
+    join-eq-bind μ = simp map-id
+
+    pub join-map-map {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {f : α → β}
+        (hf : Measurable f) (μ : Measure (Measure α))
+        → join (map (map f) μ) ≡ map f (join μ)
+    join-map-map {f} hf μ = ext λ s hs.
+        join_apply hs
+        ∙ lintegral-map (Measurable-coe hs) (Measurable-map f hf)
+        ∙ ap (lintegral μ) (fun_ext λ ν. map_apply hf hs)
+        ∙ sym (join_apply (Measurable.unfold hf s hs))
+        ∙ sym (map_apply hf hs)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
+    pub join-map-join : (μ : Measure (Measure (Measure α))) → join (map join μ) ≡ join (join μ)
+    unfolding bind
+    join-map-join μ =
+        ap (λ g. join (map g μ)) (fun_ext join-eq-bind)
+        ∙ sym (bind-bind AeMeasurable.id AeMeasurable.id)
+        ∙ ap (λ ν. id ∘ₘ ν) (sym (join-eq-bind μ))
+        ∙ sym (join-eq-bind (join μ))
+
+    pub join-map-dirac : (μ : Measure α) → join (map dirac μ) ≡ μ
+    unfolding bind
+    join-map-dirac μ = bind-dirac
 
 -- ── rulesets
-pub ruleset simps = (FiniteMeasure.map-fst-prod, ProbabilityMeasure.prod-prod,
-    ProbabilityMeasure.map-snd-prod, ProbabilityMeasure.to_measure-prod,
-    FiniteMeasure.to_measure-prod, FiniteMeasure.mass-prod, FiniteMeasure.zero-prod,
-    FiniteMeasure.prod-prod, FiniteMeasure.prod-zero, FiniteMeasure.map-snd-prod,
-    ProbabilityMeasure.map-fst-prod)
+pub ruleset simps = (Measure.join_apply, Measure.bind_apply, Measure.bind-dirac,
+    Measure.bind-dirac-eq-map, Measure.join-smul, Measure.join-dirac, Measure.bind-const,
+    Measure.bind-zero_right, Measure.join-zero, Measure.bind-zero_left, Measure.dirac-bind)
 
-pub ruleset fun_prop = (ProbabilityMeasure.Continuous-prod)
+pub ruleset fun_prop = (Measure.Measurable-lintegral, Measure.Measurable-join,
+    Measure.Measurable-map, Measure.AeMeasurable-map, Measure.AeMeasurable-bind,
+    Measure.Measurable-dirac, Measurable.smul-measure, Measure.Measurable-bind')

@@ -1,50 +1,11 @@
--- expect: reject [IndexMismatch] bad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A comparison is remembered as holding only once it and all it rests on have held.
--- `same m ≡ same n` is first tried by its
--- arguments: `m ≡ n` fails only under 100 `s`, a counted step each: more
--- than the 64 that are decided on the spot, and the 64 below which nothing is remembered. Unfolding
--- `same` meets that pair again, and it must fail again.
-data N : Type 0 where
-  z : N
-  s : N → N
+-- Two stuck values answer one recursive call, and are then applied to `a` and to `b`.
 
-data Id (A : Type 0) (x : A) : A → Type 0 where
-  refl : Id A x x
+data Nat : Type 0 where
+  zero : Nat
+  suc : Nat → Nat
 
-same : N → N
-same = λ k. k
-
-m : N
-m = s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  z
-  )))))))))) )))))))))) )))))))))) )))))))))) ))))))))))
-  )))))))))) )))))))))) )))))))))) )))))))))) ))))))))))
-
-n : N
-n = s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s (s (s (s (s (s (s (s (s (s (
-  s z
-  )))))))))) )))))))))) )))))))))) )))))))))) ))))))))))
-  )))))))))) )))))))))) )))))))))) )))))))))) ))))))))))
-
-bad : Id N (same m) (same n)
-bad = refl
+bad : (w a b : Nat) → (P : Nat → Type 0) → let F : Nat → Nat → Nat → Nat = elim Nat {0} (λ _. Nat → Nat → Nat) (λ y z. z) (λ k ih y. elim Nat {0} (λ _. Nat → Nat) (ih w) (λ m i z. y) y) in P (let r : Nat → Nat = F (suc (suc zero)) zero in r a) → P (let r : Nat → Nat = F (suc (suc zero)) zero in r b)
+bad = λ w a b P h. h

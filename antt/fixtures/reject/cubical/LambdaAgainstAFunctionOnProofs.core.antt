@@ -1,13 +1,8 @@
--- expect: reject [ExpectedFunction] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function out of the proof sort [φ] is λ [φ]. t, which carries φ; λ x. t binds a term. A λ of another binder sort than
--- the domain's is "a λ `ExpectedFunction`" (docs/kernel/interface.md), as in reject/cubical/TermBinderAtTheInterval.
--- Twin: accept/cubical/LambdaAgainstAFunctionOnProofsTwin.
+-- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+-- types"). Here a λ binds a proof of `the 𝔽 (i = 0)`. It would evaluate to one, so nothing but that grammar refuses it.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
-
-bad : [0 = 0] → Two
-bad = λ x. a
+t : (A : Type 0) (a : A) (i : 𝕀) → [i = 0] → A
+t = λ A a (i : 𝕀). λ [the 𝔽 (i = 0)]. a

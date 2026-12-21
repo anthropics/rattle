@@ -3,10 +3,11 @@
 module
 
 public import X86.Arith.Convert
-public import X86.Arith.Fp8
+public import X86.Arith.Shuffle
 public import X86.Insn.Simd.FloatEnv
+public import X86.Insn.Simd.SimdInt
 
-/-! Conversion between number formats. -/
+/-! Floating-point arithmetic and comparison on vector registers. -/
 
 @[expose] public section
 namespace X86.Insn
@@ -14,166 +15,111 @@ open Sem
 
 variable {n : Nat}
 
-/-- Convert the given lanes of `x` and put the results into `rest`. -/
-def Conversion.lanes {m : Nat} (k : Conversion) (rounding : Rounding) (lanes : List Nat)
-    (x : Bits n) (rest : Bits m) : Sem (Bits m) :=
-  computeLanes (k.reporting rounding) lanes rest fun c i =>
-    k.apply c k.target.bits (x.lane k.source.bits i)
+/-- One lanewise operation that reports its own exceptions. -/
+def reportStage (t : FloatFormat) (f : Mxcsr → Bits t.width → Bits t.width → FloatResult t.width)
+    (x y : Bits n) : Sem (Bits n) :=
+  computeLanes .mxcsr (List.range (n / t.width)) x fun c i =>
+    f c (x.lane t.width i) (y.lane t.width i)
 
-/-- The same for a source that may be read twice. -/
-def Conversion.lanesFrom {m : Nat} (k : Conversion) (rounding : Rounding) (lanes : List Nat)
-    (read : VecSource → Sem (Bits n)) (src : VecSource) (rest : Bits m) : Sem (Bits m) :=
-  computeFrom (k.reporting rounding) lanes rest read src fun x c i =>
-    k.apply c k.target.bits (x.lane k.source.bits i)
+/-- Each lane becomes the sum of itself and the lane at distance `d`, the lower one first. -/
+def addPartners (t : FloatFormat) (d : Nat) (x : Bits n) : Sem (Bits n) :=
+  reportStage t (fun c => Ieee.binary t c (Ieee.add c.mode))
+    (Bits.ofLanes n t.width fun i => x.lane t.width (min i (i ^^^ d)))
+    (Bits.ofLanes n t.width fun i => x.lane t.width (max i (i ^^^ d)))
 
-def Unary.convert (operands : Unary FloatSource) (k : Conversion) : Sem Unit := do
-  let v := operands.operands FloatSource.source k.target
-  let count := k.count v.shape.bits
-  let read := readSource { v.shape with lane := k.source } (count * k.source.bits)
-  let lanes ← activeAmong (List.range count) v.shape.masking
-  let rounding := operands.rounding FloatSource.rounding
-  writeLanes v.shape v.dst
-    (← k.lanesFrom rounding lanes read v.right 0#(count * k.target.bits))
+/-- A NaN in lane `i` of `sums` may be any NaN of the same 128 bits of `terms`. -/
+def anyNan (t : FloatFormat) (terms : List (Bits n)) (sums : Bits n) (i : Nat) :
+    Sem (Bits t.width) :=
+  let isNan := fun x => Ieee.isNan (Ieee.unpack t Mxcsr.initial x)
+  let count := 128 / t.width
+  let block := terms.flatMap fun x => (List.range' (i / count * count) count).map (x.lane t.width)
+  let sum := sums.lane t.width i
+  if !isNan sum then pure sum else do
+    let x := (← undefinedResult .dotNan t.width) (i % count :: block.map Bits.toNat)
+    pure (if isNan x && block.contains x then x else sum)
 
-def convertInteger (sz : Size) (k : Conversion) (encoding : Encoding) (rounding : Rounding)
-    (dst left : VReg) (src : GprMem) : Sem Unit := do
-  writeVec encoding dst (← k.lanes rounding [0] (← src.read sz) (← readVec 128 left))
+/-- Every product and sum is rounded, and each stage can fault. SDM 1 12.8.4. -/
+def innerProduct (t : FloatFormat) (x y : Bits n) : Sem (Bits n) := do
+  let products ← reportStage t (fun c => Ieee.binary t c (Ieee.mul t)) x y
+  whenShownIf .vdppsHalvesApart (n == 256) do
+    void (addPartners t 2 (← addPartners t 1 (products.lane 128 (← anyOf 0 [1]))))
+  let pairs ← addPartners t 1 products
+  let sums ← if t.width == 64 then pure pairs else addPartners t 2 pairs
+  if ← quirk .dotProductLowestNan then pure sums
+  else do
+    let lanes ← Sem.mapM (anyNan t [products, pairs] sums) (List.range (n / t.width))
+    pure (Bits.ofList n lanes)
 
-def Merged.convert (sz : Size) (k : Conversion) (v : Merged Unit GprMem) : Sem Unit :=
-  convertInteger sz k v.encoding .mxcsr v.dst v.left v.src
+/-- Add the product of element `i` of two pairs. -/
+def addProduct (format : Format16) (a b : Bits 32) (i : Nat) (sum : Bits 32) : Bits 32 :=
+  let element := fun (pair : Bits 32) => format.toSingle (pair.lane 16 i)
+  Ieee.flushedMulAdd (element a) (element b) sum
 
-def convertToGpr (k : Conversion) (dst : Gpr) (src : ScalarSource) : Sem Unit := do
-  let s := src.shape k.source
-  setGpr dst (← k.lanes src.rounding [0] (← readScalar s src.source) 0#64)
+/-- Compare the lanes of the low `n` bits. -/
+def compareToMask (q : FloatPredicate) (p : Precision) (encoded : Rounding)
+    (mask : Option Writemask) (dst : KReg) (left : VReg) (right : Sem (Bits n)) : Sem Unit := do
+  let w := p.format.width
+  let x ← readVec n left
+  let y ← right
+  let lanes ← activeAmong (List.range (n / w)) (merging mask)
+  writeMask dst (← computeLanes (p.rounding encoded) lanes 0#64 fun c i =>
+    q.bit p.format (p.control c) (x.lane w i) (y.lane w i))
 
-/-- A memory access, which Intel exempts from alignment checking. -/
-def halfAccess {α : Type} (m : Sem α) : Sem α := do
-  if ← quirk .halfConversionUnchecked then withoutAlignmentCheck m else m
+def compareLowest (kind : CompareKind) (p : Precision) (left : VReg) (right : ScalarSource) :
+    Sem FloatOrder := do
+  let s := right.shape p.lane
+  let c := p.control (← regs).mxcsr
+  let a := Ieee.unpack p.format c (← readVec p.format.width left)
+  let b := Ieee.unpack p.format c (Bits.zext p.format.width (← readScalar s right.source))
+  raiseSimdExceptions (kind.raises p.format a b) (p.rounding right.rounding)
+  pure (Ieee.compare a b)
 
-/-- Denormal sources are not reported. -/
-def execVcvtph2ps (v : Operands) (rounding : Rounding) : Sem Unit := do
-  let s := v.shape
-  let x ← halfAccess (readSource { s with lane := .b16 } (s.bits / 2) v.right)
-  writeLanes s v.dst (← computeLanes rounding (← activeLanes s) 0#s.bits
-    fun c i => (convertFloat .half .single c (x.lane 16 i)).without [.denormal])
-
-/-- Fault if writing `n` bits would. -/
-def VecDest.probe (s : Shape) (n : Nat) : VecDest → Sem Unit
-  | .reg _ _ _ => pure ()
-  | .mem (.evex _ (some _)) dst _ => do
-    touchMasked n dst .write
-    let dst ← opmaskBase dst
-    let lanes ← maskedAccess s n dst .write
-    probeEnds s.lane dst lanes
-    void (lanePieces s.lane dst .write lanes)
-  | .mem _ dst _ => void (locateMem dst (n / 8) .write)
-
-/-- The store may fault before or after exceptions are recorded. SDM 3A 7.9. -/
-def execVcvtps2ph (v : VecDest) (rounding : Rounding) (mode : Option RoundMode) : Sem Unit := do
-  let s := v.shape .b16
-  let probes ← shows .halfStoreFaultsFirst
-  when probes (halfAccess (v.probe s (s.bits / 2)))
-  let x ← readVec s.bits v.src
-  let y ← computeLanesOn true rounding (← activeLanes (v.shape .b32)) 0#(s.bits / 2)
-    fun c i => convertFloat .single .half { c with mode := mode.getD c.mode } (x.lane 32 i)
-  when (!probes || (← anyBool)) commitProgress
-  match v with
-  | .reg _ dst _ => writeLanes s dst y
-  | .mem _ dst _ => halfAccess (storeVec s .ordinary dst y)
-
-def execVcvt2ps2phx (v : Operands) (rounding : Rounding) : Sem Unit := do
-  let source := if ← shows .vcvt2ps2phxReadsAll then v.shape.noFaultSuppression else v.shape
-  let low ← readSource { source with lane := .b32 } v.shape.bits v.right
-  let high ← readVec v.shape.bits v.left
-  let quiet ← shows .vcvt2ps2phxNeverFaults
-  let reporting := if quiet then rounding.neverFaulting else rounding
-  writeLanes v.shape v.dst (← Conversion.lanes (.float .single .half) reporting
-    (← activeLanes v.shape) (high ++ low) high)
-
-/-- Lane `i` of the right source gives byte `i` of a result half as long. -/
-def Operands.narrowToBytes (v : Operands) (f : Nat → Bits 16 → Bits 8) : Sem Unit := do
-  let x ← readSource v.shape.noFaultSuppression v.shape.bits v.right
-  let bytes := v.shape.lanes.map fun i => f i (x.lane 16 i)
-  writeLanes { v.shape with lane := .b8 } v.dst (Bits.ofList (v.shape.bits / 2) bytes)
-
-def Format8.sparesInfinity : Format8 → ChipResult
-  | .bf8 => .bf8SparesInfinity
-  | .hf8 => .hf8SparesInfinity
-
-def TooLarge.forInput (tooLarge : TooLarge) (format : Format8) : Sem (Bits 16 → TooLarge) := do
-  let infinite := if ← follows format.sparesInfinity then .notFinite else tooLarge
-  pure fun x => if Ieee.isInfinity Ieee.half x then infinite else tooLarge
-
-/-- The biases are bytes of `left`. -/
-def convertBiased (format : Format8) (rule : Bits 16 → TooLarge) (v : Operands) : Sem Unit := do
-  let biases ← readVec v.shape.bits v.left
-  let stride := if ← follows .biasesAdjacent then 1 else 2
-  let skips ← follows .biasSkipsDenormal
-  v.narrowToBytes fun i x =>
-    let biased := format.biased (rule x) (biases.lane 8 (stride * i)) x
-    let denormal := Ieee.subnormal Ieee.half (Ieee.unpack Ieee.half Mxcsr.initial x)
-    if skips && denormal then format.nearest (rule x) x else biased
-
-def Elements.source (a : Address) : Elements → VecSource
-  | .broadcast => .broadcast a
-  | _ => .mem a
-
-def Elements.pick (x : Bits 32) : Elements → Bits 16
-  | .odd => x.lane 16 1
-  | _ => x.lane 16 0
-
-def SimdConvert.run : SimdConvert → Sem Unit
-  | .packed k v => v.convert k
-  | .scalar src dst operands => do
-    let v := operands.operands FloatScalar.source dst.precision.lane
-    let read := readScalar { v.shape with lane := src.precision.lane }
-    let lanes ← activeAmong [0] v.shape.masking
-    writeScalar v.shape v.dst (← Conversion.lanesFrom (.float src dst) operands.rounding lanes
-      read v.right (← readVec 128 v.left))
-  | .fromGpr sign size p v => v.convert size.size (.fromInt sign size.embed p)
-  | .fromGprStatic sign size p mode dst left src =>
-    convertInteger size.size (.fromInt sign size.embed p) .evex (.static mode) dst left src
-  | .toGpr fraction p sign size dst src => convertToGpr (.toInt fraction p sign size.embed) dst src
-  | .toGprSaturated p sign size dst src => convertToGpr (.toSaturated p sign size) dst (.evex src)
-  | .fromMmx p dst src => do
-    let x ← src.read
-    writeVec .legacy dst
-      (← Conversion.lanes (.fromInt .signed .b32 p.ieee) .mxcsr [0, 1] x (← readVec 128 dst))
-  | .toMmx fraction p dst src => do
-    let lane := p.precision.lane
-    let x ← loadForMmx (readSource (.whole .legacy .v128 lane) (2 * lane.bits) src.source)
-    writeMmx dst (← Conversion.lanes (.toInt fraction p.ieee .signed .b32) .mxcsr [0, 1] x 0#64)
-  | .vcvtph2ps v =>
-    execVcvtph2ps (v.operands FloatScalar.source .b32) (v.rounding FloatScalar.rounding)
-  | .vcvtps2ph v mode => execVcvtps2ph v .mxcsr mode
-  | .vcvtps2phSae masking dst src mode =>
-    execVcvtps2ph (.reg (.evex .v512 masking) dst src) .sae mode
-  | .vcvtneps2bf16 operands => do
-    let v := operands.operands id .b32
-    let x ← readSource v.shape v.shape.bits v.right
-    writeLanes { v.shape with lane := .b16 } v.dst (toBfloat16Lanes (v.shape.bits / 2) x)
-  | .vcvtne2ps2bf16 v =>
-    (v.operands id .b16).run (Shape.allLanesOf .b32)
-      fun n _ high low => toBfloat16Lanes n (high ++ low)
-  | .vcvt2ps2phx v => execVcvt2ps2phx (v.operands FloatSource.source .b16) v.rounding
-  | .halfToFp8 format tooLarge v => do
-    let rule ← tooLarge.forInput format
-    (v.operands id .b16).narrowToBytes fun _ x => format.nearest (rule x) x
-  | .halfPairToFp8 format tooLarge v => do
-    let rule ← tooLarge.forInput format
-    (v.operands id .b8).run (Shape.allLanesOf .b16)
-      fun n _ high low => Bits.ofLanes n 8 fun i =>
-        let x := Bits.lane (high ++ low) 16 i
-        format.nearest (rule x) x
-  | .biasedToFp8 format tooLarge v => do
-    convertBiased format (← tooLarge.forInput format) (v.operands id .b16)
-  | .vcvthf82ph operands => do
-    let v := operands.operands VecMem.source .b16
-    let x ← readSource { v.shape with lane := .b8 } (v.shape.bits / 2) v.right
-    writeLanes v.shape v.dst (Bits.ofLanes v.shape.bits 16 fun i => Format8.hf8.toHalf (x.lane 8 i))
-  | .loadSingles format elements length dst src =>  -- VCVTNEE VCVTNEO VBCSTNE
-    Operands.run
-      ⟨.whole .vex length.length .b16, dst, dst, elements.source src⟩ Shape.faultSuppression
-      fun _ _ _ x => mapLanes 32 (fun pair => format.toSingle (elements.pick pair)) x
+def SimdFloat.run : SimdFloat → Sem Unit
+  | .scalar op p v => v.run p.precision (op.apply p.precision)
+  | .packed op p v => v.run p (op.apply p)
+  | .sqrtScalar p v => v.run p.precision (squareRoot p.precision)
+  | .sqrtPacked p v => v.run p (squareRoot p)
+  | .fmaScalar op order p v =>
+    (v.operands FloatScalar.source p.precision.lane).runLowest v.rounding (·.dst) p.precision
+      (order.apply op p.precision)
+  | .fmaPacked op order p v => v.run p (order.apply op p)  -- VFMADD VFMSUB VFNMADD VFNMSUB
+  | .fmaAlternating op order p v =>  -- VFMADDSUB VFMSUBADD
+    (v.operands FloatSource.source p.precision.lane).runEachLane v.rounding p.precision fun i =>
+      order.apply (op.inLane i) p.precision
+  | .complexScalar op v =>  -- VFMADDCSH VFCMADDCSH VFMULCSH VFCMULCSH
+    (v.operands FloatScalar.source .b32).runLowest v.rounding.neverFaulting (·.left) .single
+      op.apply
+  | .complexPacked op v =>  -- VFMADDCPH VFCMADDCPH VFMULCPH VFCMULCPH
+    (v.operands FloatSource.source .b32).runLanes v.rounding.neverFaulting .single op.apply
+  | .addsub p v =>
+    (v.operands Empty.elim p.precision.lane).runEachLane .mxcsr p.precision fun i =>
+      FloatOp.apply p.precision (if i % 2 == 0 then .sub else .add)
+  | .horizontal op p v =>  -- HADDPS HSUBPD and so on
+    let t := p.precision.format
+    (v.operands Empty.elim p.precision.lane).runWhole fun x y =>
+      reportStage t (fun c => op.op.apply p.precision c 0#t.width)
+        (alternateLanes t.width 0 x y) (alternateLanes t.width 1 x y)
+  | .dpp p v products results =>
+    let t := p.precision.format
+    (v.operands Empty.elim p.precision.lane).runWhole fun x y => do
+      let keep := keepLanes t.width
+      pure (keep results (← innerProduct t (keep products x) (keep products y)))
+  | .dotPairs format v =>  -- VDPPHPS VDPBF16PS
+    runTernary .b32 v fun sum a b => addProduct format a b 0 (addProduct format a b 1 sum)
+  | .cmpScalar q p v =>
+    (v.operands Empty.elim p.precision.lane).runLowest .mxcsr (·.left) p.precision
+      (q.apply p.precision)
+  | .cmpPacked q p v =>
+    (v.operands Empty.elim p.precision.lane).runLanes .mxcsr p.precision (q.apply p.precision)
+  | .cmpScalarToMask q p mask dst left right =>
+    compareToMask q p.precision right.rounding mask dst left
+      (readScalar ⟨.evex, .v128, p.precision.lane, merging mask⟩ right.source)
+  | .cmpPackedToMask q p v =>
+    compareToMask q p v.right.rounding v.mask v.dst v.left
+      (readSource (v.shape p.lane) v.length.bits v.right.source)
+  | .comis kind p left right => do  -- COMISS UCOMISD and so on
+    setFlags (← compareLowest kind p left right).flags
+  | .vcomx kind p left right => do
+    setFlags (← compareLowest kind p.precision left (.evex right)).extendedFlags
 
 end X86.Insn

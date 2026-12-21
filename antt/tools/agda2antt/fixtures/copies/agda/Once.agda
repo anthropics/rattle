@@ -1,41 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Applied once, opened: constructor terms and patterns, a record literal, projections as
--- functions and as copatterns, an indexed copy, a constructor passed unapplied.
-module Once where
+-- A module with a parameter. Applying it makes Agda copy every data type, record, constructor
+-- and field declared here into the applying module (tools/agda2antt/README.md, "Module
+-- applications").
+module Param (A : Set) where
 
 open import Base
-open import Param ℕ
 
-two : List
-two = zero ∷ (suc zero ∷ [])
+-- uses the module's parameter only
+data List : Set where
+  []  : List
+  _∷_ : A → List → List
 
-length-two : length two ≡ suc (suc zero)
-length-two = refl
+-- a parameter of its own beside the module's, and an index
+data Vec (B : Set) : ℕ → Set where
+  nil  : Vec B zero
+  cons : {n : ℕ} → A → B → Vec B n → Vec B (suc n)
 
-p : Pair
-p = mkPair zero (suc zero)
+record Pair : Set where
+  constructor mkPair
+  field
+    fst : A
+    snd : A
 
-fst-swap : Pair.fst (swap p) ≡ suc zero
-fst-swap = refl
+-- no constructors: a copy of it shows nothing of what it copies
+data Empty : Set where
 
-copat : Pair
-Pair.fst copat = zero
-Pair.snd copat = suc zero
+length : List → ℕ
+length []       = zero
+length (x ∷ xs) = suc (length xs)
 
-copat-is-p : first copat ≡ first p
-copat-is-p = refl
+swap : Pair → Pair
+swap (mkPair a b) = mkPair b a
 
-tail : List → List
-tail []       = []
-tail (x ∷ xs) = xs
+first : Pair → A
+first p = Pair.fst p
 
-consFn : ℕ → List → List
-consFn = _∷_
-
-v : Vec Bool (suc zero)
-v = cons zero true nil
-
-heads-v : Pair.snd (heads v) ≡ zero
-heads-v = refl
+heads : {n : ℕ} {B : Set} → Vec B (suc n) → Pair
+heads (cons a b v) = mkPair a a

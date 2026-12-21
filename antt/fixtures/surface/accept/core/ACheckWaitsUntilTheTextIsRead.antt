@@ -1,84 +1,49 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What lacks a solution waits until the text has been read: in a constructor's argument, a tuple, a record and under a `let`.
+-- `f4` takes `{B : ℕ} {n : K B}`, so the type of the blank for `n` names the blank for `B`. Here `B` is solved by `suc c`, and `c`, by `link`'s type, by
+-- forty `suc`s over `n`: the TYPE of `n` reaches `c`, and the SOLUTION of `c` names `n`. Such a circle is legal (docs/elaborator/s5-metavariables.md §5.9): `K _` is `ℕ`,
+-- and only a solution that names itself is refused. The solutions of `n` and `c` are large and are used twice, so each becomes a definition of its own.
+-- A definition's body keeps its references, so `n`'s has to be admitted before `c`'s, and `n`'s type writes out what it names of `c`.
+-- `f4w` is `f4` with a long type for `B`. That makes `B`'s solution not worth a definition, so that of the definitions `n`'s has the lowest number, and its
+-- type reaches `c`'s through `B`'s solution. An order made by one walk that follows a type's reference like a solution's comes to `c` from `n`, and admits
+-- `c`'s definition while it names one that is not there yet.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data One : Type 0 where
+  one : One
 
-data Small : ℕ → Type 0 where
-  none : Small zero
-  one : Small (suc zero)
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
-data At : ℕ → Type 0 where
-  at : (n : ℕ) → Small n → At n
+abbrev K : ℕ → Type 0
+K _ = ℕ
 
-in-a-constructor : At (suc zero)
-in-a-constructor = at _ (search (none, one))
+data Link : ℕ → ℕ → Type 0 where
+  link : (x : ℕ) → Link (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc x)))))))))))))))))))))))))))))))))))))))) x
 
-in-a-tuple : (n : ℕ) × Small n × Eq ℕ n zero
-in-a-tuple = (_, search (none, one), rfl)
+data L3 : ℕ → ℕ → Type 0 where
+  l3 : (b n : ℕ) → L3 b n
 
-record R : Type 0 where
-  n : ℕ
-  small : Small n
-  is : Eq ℕ n zero
+pz : {q : ℕ} → Tag q → ℕ
+pz _ = zero
 
-in-a-record : R
-in-a-record = record { n = _ ; small = search (none, one) ; is = rfl }
+tg : {n : ℕ} → Tag n
+tg = tag _
 
-take : (n : ℕ) → Small n → At n → ℕ
-take n s a = n
+lk2 : {c n : ℕ} → Tag c → Tag c → Link c n → L3 (suc c) n
+lk2 _ _ _ = l3 _ _
 
-under-a-let : At zero → ℕ
-under-a-let a = let f = take _ (search (none, one)) in f a
+f4 : {B : ℕ} {n : K B} → L3 B n → Tag n → Tag n → One
+f4 _ _ _ = one
 
--- the term is the one that the text with the implicit argument written has
-data Box : Type 1 where
-  box : {B : Type 0} → (B → ℕ) → B → Box
+f4w : {B : K (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (zero)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))} {n : K B} → L3 B n → Tag n → Tag n → One
+f4w _ _ _ = one
 
-abbrev left-out : ℕ → Box
-left-out x = box (λ h. search none) (suc zero)
+a : One
+a = f4 (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg
 
-abbrev written : ℕ → Box
-written x = box {B = ℕ} (λ h. search none) (suc zero)
-
-same : (x : ℕ) → Prim.Id Box (left-out x) (written x)
-same x = Prim.refl
-
-abbrev bound : ℕ → Box
-bound x = let b = box (λ h. search none) (suc zero) in b
-
-same-bound : (x : ℕ) → Prim.Id Box (bound x) (written x)
-same-bound x = Prim.refl
-
--- a check that is tried at the end of a case, inside two tuples, and holds a `let`
-in-a-case : ℕ × ℕ → ℕ → ℕ × (ℕ × ℕ)
-in-a-case q x = (zero, (zero, elim x [ zero ↦ let f : _ → ℕ = λ r. (let p = r.0 in p) in f q | suc k ↦ k ]))
-
--- in a tactic's own text the first refusal makes the call wait: here for the type of `s`, which the last argument tells
-data Known (n : ℕ) : Type 0 where
-  known : (m : ℕ) → Small m → At m → Known n
-
-apply : {B C : Type 0} → (B → C) → B → C
-apply f x = f x
-
-in-a-tactics-text : (n : ℕ) → Prim.Path ℕ n zero → (p : (m : ℕ) × Small m) → Known n
-in-a-tactics-text n e p = apply (λ s. rw e (known s.0 s.1 (at s.0 s.1))) p
-
--- where nothing outside it is open, the last argument of `rw` and `simp` is a text
-under-rw : (n : ℕ) → Prim.Path ℕ n zero → At n
-under-rw n e = rw e (at _ (search (none, one)))
-
-under-simp : (n : ℕ) → Prim.Path ℕ n zero → (m : ℕ) × Small m × Eq ℕ m n
-under-simp n e = simp e (_, search (none, one), rfl)
-
--- also in a call that has waited
-both : {n : ℕ} → At n → At n → ℕ
-both a b = zero
-
-after-a-wait : (n : ℕ) → Prim.Path ℕ n zero → At n → ℕ
-after-a-wait n e a = both (rw e (at _ (search (none, one)))) a
+b : One
+b = f4w (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg

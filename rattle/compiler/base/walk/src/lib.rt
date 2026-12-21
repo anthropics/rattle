@@ -1,27 +1,41 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Walks over trees that don't recurse, so a deep tree can't overflow the call stack.
-//!
-//! A walker knows nothing of the tree. Its caller has the loop, and names each node's children.
+use limits::MAX_SEARCHED_ITEMS;
+use std::collections::HashSet;
+use std::hash::Hash;
 
-#![targets("x86_64-linux")]
-#![total]
+/// Searches a list that only grows. Give it the same list each time.
+#[derive(Drop)]
+#[keyed_by(Eq, Hash)]
+pub struct Members<T: Copy + Eq + Hash> {
+    /// The list's first `hashed_count` items. A short list isn't hashed.
+    hashed: HashSet<T>,
+    hashed_count: usize,
+}
 
-mod distinct;
-mod members;
-mod owned_postorder;
-mod owned_preorder;
-mod postorder;
-mod preorder;
-mod schedule;
-mod third_party;
+impl<T: Copy + Eq + Hash> Members<T> {
+    #[inline]
+    pub fn new() -> Self {
+        Members {
+            hashed: HashSet::new(),
+            hashed_count: 0,
+        }
+    }
 
-pub use distinct::Distinct;
-pub use members::Members;
-pub use owned_postorder::OwnedPostorder;
-pub use owned_preorder::OwnedPreorder;
-pub use postorder::Postorder;
-pub use preorder::Preorder;
-pub use schedule::Step;
-pub use third_party::delayed_set::seen::Seen;
+    #[inline]
+    pub fn contains(&mut self, list: &[T], item: T) -> bool {
+        if list.len() <= MAX_SEARCHED_ITEMS {
+            return list.contains(&item);
+        }
+        self.hash_all(list);
+        self.hashed.contains(&item)
+    }
+
+    fn hash_all(&mut self, list: &[T]) {
+        while let Some(&item) = list.get(self.hashed_count) {
+            self.hashed.insert(item);
+            self.hashed_count += 1;
+        }
+    }
+}

@@ -1,13 +1,17 @@
-error: not supported yet: a bound or its supertrait is about concrete types, and an impl also meets it
-  --> picks.rt:14:1
-   |
-14 | fn bound_is_ignored() where Option<bool>: Source {}
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: calls of a trait that a `dyn` has at several arguments aren't supported yet
-  --> picks.rt:23:5
-   |
-23 |     both.take(0);
-   |     ^^^^^^^^^^^^
+// As in `repeated_parts.rt`, with another `Item` at the bottom.
 
-found 2 errors
+use core::iter::Rev;
+use core::slice::Iter;
+
+trait Bytes<'a> {
+    type All: DoubleEndedIterator<Item = &'a u8>;
+}
+
+struct Halves;
+
+impl<'a> Bytes<'a> for Halves {
+    type All = Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Rev<Iter<'a, u16>>>>>>>>>>>>>>>;
+}

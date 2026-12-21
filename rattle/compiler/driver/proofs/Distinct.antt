@@ -1,23 +1,18 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Removing a vector's repeats adds no element.
-from Rattle.alloc.specs.Lists use dedup_onto
-from RattleLemmas.Proofs.Quantifiers use All-head, All-push, All-tail
+-- What holds of each of a map's values holds of one that a lookup finds.
+from Rattle.std.specs.Collections.Hashed use value_of
+from Rattle.std_lemmas.specs.Lemmas.Maps use All-value_of
+from Rattle.std_lemmas.specs.Maps use values_of
 from RattleLemmas.Quantifiers use All
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.Bool use Bool
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
 
-mod _ {A : Type 0} (eq : A → A → Bool) (P : A → Type 0) where
-  All-pushed_unless : (is_repeat : Bool) (kept : List A) (x : A)
-      → All P kept
-      → P x
-      → All P (cond is_repeat kept (kept ++ x ∷ []))
-  All-pushed_unless true _ _ all _ = all
-  All-pushed_unless false kept x all holds = All-push P kept x all holds
-
-  pub All-dedup_onto : (xs kept : List A) → All P kept → All P xs → All P (dedup_onto eq kept xs)
-  All-dedup_onto [] _ so_far _ = so_far
-  All-dedup_onto (x ∷ rest) kept so_far all =
-      All-dedup_onto rest _ (All-pushed_unless _ kept x so_far (All-head P x rest all))
-        (All-tail P x rest all)
+pub All-found : {K V : Type 0} (P : V → Type 0) (test : K → Bool) (list : List (K × V)) {value : V}
+    → All P (values_of list)
+    → some value ≡ value_of test list
+    → P value
+All-found P test list all found = rw (← found) at (All-value_of P test list all)

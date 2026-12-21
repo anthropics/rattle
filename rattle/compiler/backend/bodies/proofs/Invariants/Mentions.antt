@@ -2,37 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Mentions {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Naming {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Constants use constant_of
-from Rattle.mir.specs.Parts use parts_left, parts_of
+from Rattle.mir.specs.Left use all_left
+from Rattle.mir.specs.Walks use all_in_body
 use Rattle.mir_library.crate.given {𝓁} as goal
 from Rattle.mir_library.specs.Lemmas.Adding use WillAdd
-from Rattle.mir_library.specs.Mentions use in_methods, in_parts, in_references, in_terms
+from Rattle.mir_library.specs.Mentions use Adds, in_reference, own_declaration
+from RattleTables.Table use gather
+from native.List use take
+from std.List use []
 
-abbrev pub mentions-add_methods : goal.mentions-add_methods-given {0}
-mentions-add_methods = record {
-  loop-methods = λ now.
-      WillAdd now.args.out.old (in_methods now.args.methods) now.out.old (in_methods now.methods);
+abbrev pub naming-add_declared : goal.naming-add_declared-given {0}
+naming-add_declared = record {
+  loop-declared = λ now. loops.Counted now.declared-iterator-initial now.declared-iterator λ index.
+      Adds now.out-initial.old (gather own_declaration (take index now.declared-iterator-initial))
+        now.out.old;
 }
 
-abbrev pub mentions-add_pointees : goal.mentions-add_pointees-given {0}
-mentions-add_pointees = record {
-  loop-part = λ now.
-      WillAdd now.args.out.old (in_parts (parts_of (constant_of now.args.constant.now))) now.out.old
-        (in_parts (parts_left now.part-iterator));
-}
-
-abbrev pub mentions-add_references : goal.mentions-add_references-given {0}
-mentions-add_references = record {
-  loop-references = λ now.
-      WillAdd now.args.out.old (in_references (body_of now.args.references)) now.out.old
-        (in_references (body_of now.references));
-}
-
-abbrev pub mentions-add_terms : goal.mentions-add_terms-given {0}
-mentions-add_terms = record {
-  loop-terms =
-      λ now. WillAdd now.args.out.old (in_terms now.args.terms) now.out.old (in_terms now.terms);
+abbrev pub naming-add_named : goal.naming-add_named-given {0}
+naming-add_named = record {
+  loop-all = λ now.
+      WillAdd now.args.out.old (gather in_reference (all_in_body (body_of now.args.body) []))
+        now.out.old (gather in_reference (all_left now.all));
 }

@@ -1,13 +1,10 @@
 -- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- 𝕀, 𝔽 and [φ] are binder sorts, not types (docs/kernel/core.md): "a proof is `*`; no `let`, `the`, split or
--- application stands for one, and none can be `let`-bound (`let` and `the` take a type or pretype `K`)".
--- A binder of a proof binds a variable all the same: a Π can name it, and the one that `λ [φ].` binds is
--- written `"*"`, in quotes. It has nowhere to stand.
--- Here: under `the`. The kind tells whose refusal it is: were the annotation let through, `[⊤]` against `Type 1`
--- would be a TypeMismatch.
--- Twin: accept/cubical/ProofVariableLetBoundTwin.core.antt.
-
-bad : [⊤] → Type 1
-bad = λ [⊤]. the [⊤] "*"
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- (docs/kernel/cubical.md, "The judgmental layer").
+-- A record type is a type in `Type ℓ`, and so is each of its fields.
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- Accepted with `Ext (i. A) []` instead: accept/cubical/RecordFieldIsALineTwin.core.antt.
+bad : (A : Type 0) → Type 0
+bad = λ A. {f : (𝕀 → A) → A; a : A}

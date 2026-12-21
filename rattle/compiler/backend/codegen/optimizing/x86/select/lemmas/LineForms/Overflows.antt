@@ -1,462 +1,225 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which tests ask for an overflow, and what each instruction leaves.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Reg as XReg, Size, Width
-from Rattle.mid.specs.Meaning use Regs as Words, operand
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp, Cond, Operand
-from Rattle.select_base.specs.Emits use list_on
-from Rattle.select_base.specs.Lemmas.BlockRows.Lines use past_same
-from Rattle.select_base.specs.Views use ListAt, SameFrame, past_of, point_of
-from Rattle.selected.specs.Lemmas.Compare use
-    msb_no, msb_yes, not-lt_z, order, overflow, signed_below, zero_word
-from Rattle.selected.specs.Lemmas.Overflows use
-    apart_from_sign, carry_turned, difference_more, plus_turned, sum_less, sum_more, sum_over,
-    sum_turned, top
-from Rattle.support.specs.Support use width_of
+-- The code of choose::select: what a comparison, a register that holds one word and a register
+-- filled with the other leave, and the moves on the flags after them.
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.ids.types use Class
+from Rattle.machine.types use Reg as XReg, Size
+use Rattle.mid.specs.Graph as Mid
+from Rattle.mid.specs.Meaning use operand, test
+from Rattle.mid.types use Inst as MidInst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.selected.specs.Lemmas.Kit use
+    Keeps, Keeps-then, Runs-Fit, Runs-append, Runs-map, StaysGeneral, Tidy, runs-op, stood
+from Rattle.selected.specs.Lemmas.Registers use Lone, Only-Keeps, Only-wrote, Readable, Runs-none
+from Rattle.selected.specs.Selected use Becomes, Live, Moment, Runs, Stands
+from Rattle.wide_low.specs.Meaning use core
+from Rattle.wide_low.types use Inst
+from Rattle.wide_run.specs.Places use Places
 from Rattle.wide_run.specs.Run use Mem
-from Rattle.x64.specs.Flags use Flags, holds
-from Rattle.x64.specs.Meaning use exec_op
-from Rattle.x64.specs.Places use imm_val, imm_width, rm
-from Rattle.x64.specs.State use Core
-from Rattle.x64.specs.Values use alu_flags
-from Rattle.x64.types use AluOp, Cond as XCond, Imm, Op-Type as Op, Rm
-from Rattle.x64_select.specs.At use Cx
-from Rattle.x64_select.specs.Lemmas.LineForms.Redoing use Gives
-from Rattle.x64_select.specs.Overflows use
-    Found, Says, Sets, Sums, Tells, asks, flags_by, kept, op_of, over, over_by, word
-use Rattle.x64_select.specs.Steps
-from Rattle.x64_select.types use ints-overflow-Kind as Kind, ints-overflow-Over as Over
-from Rattle.x64_select_theory.specs.At use Past
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Alu use
-    Pairs, adds, agrees, cut-lt, exec_Alu, low-cut, subs
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Carry use pick
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Ints use exec_alu_imm, exec_imul, exec_imul_imm
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Overflow use
-    holds_difference, holds_negation, holds_product, holds_sum
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Signed use high_lt, low_lt, product_over, sign_lt
-from RattleIntegers.Integer use ℤ
-from RattleLemmas.Instructions use read
-from RattleLemmas.Processor use set_flags, set_gpr
-from RattleLemmas.Proofs.Tests use Passes-leb, false_unless_Passes, le_of_Passes-leb, true_of_Passes
-from RattleLemmas.Tests use differ
-from RattleLemmas.Widths use bits, of_bool, of_ℤ, to_ℤ
-from RattleLemmas.Words use low_part, sign_bit, truncate
-from native.Bool use eqb, leb
-from native.Nat use mod-eq_of_lt, mul_comm
-from std.Bool use Bool, beq, cond, false, not, true
-from std.List use List
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Option use Option, some
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.wide_x64_low.specs.Low use Graph, LowInst, Regs
+from Rattle.x64.specs.Flags use holds
+from Rattle.x64.types use Cond, Op-Type as Op, Rm
+from Rattle.x64_select.specs.Lemmas.BlockRows.Lines use with_code
+from Rattle.x64_select.specs.Steps use take_gpr
+from Rattle.x64_select_theory.specs.At use Choice
+from Rattle.x64_select_theory.specs.Chip use chip
+from Rattle.x64_select_theory.specs.Lemmas.Operands use set_code, set_word
+from Rattle.x64_select_theory.specs.Lemmas.Rules.Choose use
+    Answers, Compared, Says, Select-when, exec_cmov
+from Rattle.x64_select_theory.specs.Lemmas.Rules.Floats.Flags use
+    Picked, Select-apart, Select-x_word, pick_lines
+from RattleLemmas.Proofs.Memory use update_same
+from RattleLemmas.Tests use Passes
+from std.Bool use Bool, cond
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub size_is : (s : Size) → width (width_of s) ≡ size s
-size_is Size.S32 = refl
-size_is Size.S64 = refl
+-- the comparison, then the register that holds other, then start in res; the flags and both words
+-- stand after them
+pub picked :
+    (π : ℕ → Places) (G : Mid.Graph) (L : Graph) (κ : Choice) (past : List Mid.Line) (live : Live)
+    (e y : ℕ) (code pre : List LowInst) (says : Says) (tst : Test) (res g : XReg)
+    (start other : Operand)
+    → ¬ (Passes (live e))
+    → Compared π G L κ past live live e code says tst
+    → Moment π G L κ past live (λ area ρ m t first. Runs pre t m λ t₁ m₁.
+      (m₁ ≡ m)
+      × Keeps κ live e t t₁
+      × (t₁.gpr g.n ≡ operand ρ other)
+      × (t₁.flags ≡ t.flags)
+      × ((q : ℕ) → q < y → t₁.gpr q ≡ t.gpr q))
+    → Readable κ.class live start
+    → ¬ (StaysGeneral κ live e res.n)
+    → g.n ≢ res.n
+    → Moment π G L κ past live λ area ρ m t first.
+      Runs (code ++ (pre ++ set_code κ res start)) t m λ t₁ m₁.
+        (m₁ ≡ m)
+        × Keeps κ live e t t₁
+        × Answers says t₁.flags (test ρ tst)
+        × (t₁.gpr res.n ≡ operand ρ start)
+        × (t₁.gpr g.n ≡ operand ρ other)
+picked π G L κ past live e y code pre says tst res g start other dead compared held f free ne area ρ
+      m t first p st =
+    let goal : Regs → Mem → Type 0 = λ t₁ m₁.
+      (m₁ ≡ m)
+      × Keeps κ live e t t₁
+      × Answers says t₁.flags (test ρ tst)
+      × (t₁.gpr res.n ≡ operand ρ start)
+      × (t₁.gpr g.n ≡ operand ρ other) in
+    Runs-append code (pre ++ set_code κ res start) t m goal (
+      Runs-map code t m _ _
+        (λ t₁ m₁ a.
+          let u = a.0 in
+          let st₁ : Stands π G L κ live ρ area m t₁ first =
+            subst (λ (n : Mem). Stands π G L κ live ρ area n t₁ first) u.0
+              (stood π G L κ e st a.1 a.2 u.1 dead λ r l. l) in
+          subst (λ (n : Mem). Runs (pre ++ set_code κ res start) t₁ n goal) (sym u.0)
+            (Runs-append pre (set_code κ res start) t₁ m goal (
+              Runs-map pre t₁ m _ _
+                (λ t₂ m₂ b.
+                  let v = b.0 in
+                  let st₂ : Stands π G L κ live ρ area m t₂ first =
+                    subst (λ (n : Mem). Stands π G L κ live ρ area n t₂ first) v.0
+                      (stood π G L κ e st₁ b.1 b.2 v.1 dead λ r l. l) in
+                  subst (λ (n : Mem). Runs (set_code κ res start) t₂ n goal) (sym v.0)
+                    (Runs-map (set_code κ res start) t₂ m _ goal
+                      (λ t₃ m₃ w. (w.0,
+                        Keeps-then κ live e u.1
+                          (Keeps-then κ live e v.1 (Only-Keeps κ live e res.n free w.2)),
+                        subst (λ (x : _). Answers says x (test ρ tst)) (sym (w.3 ∙ v.3)) u.2, w.1,
+                        w.2.general g.n ne ∙ v.2))
+                      (set_word π G L κ res start f st₂)))
+                (Runs-Fit chip pre t₁ m _ st₁.fit st₁.bytes (held area ρ m t₁ first p st₁)))))
+        (Runs-Fit chip code t m _ st.fit st.bytes (compared area ρ m t first p st)))
 
-pub same_width : (s : Size) → width_of s ≡ Steps.width_of s
-same_width Size.S32 = refl
-same_width Size.S64 = refl
-
-pub size_fits : (s : Size) → bits (width (width_of s)) ≤ 64
-size_fits Size.S32 = omega
-size_fits Size.S64 = omega
-
--- ---- the instructions
-abbrev Writes : Op → XReg → Core → Flags → ℕ → Type 0
-Writes op acc k f v = exec_op op k ≡ some (set_gpr (set_flags k f) acc.n v)
-
-alu_step : {b : BinOp} {a : AluOp}
-    → Pairs b a
-    → (s : Size) (acc : XReg) (p : Rm) (k : Core) (n x y : ℕ) → k.gpr acc.n < 2 ^ 64
-    → k.gpr acc.n ≡ x
-    → read k (rm (width (width_of s)) p) ≡ some n
-    → low_part (width (width_of s)) n ≡ truncate (width (width_of s)) y
-    → Writes
-        (Op.Alu a (width_of s) acc p)
-        acc k
-        (alu_flags a 0 (size s) (truncate (size s) x) (truncate (size s) y))
-        (bin b (size s) (truncate (size s) x) (truncate (size s) y))
-alu_step pair Size.S32 acc p k n x y fit e r same =
-    exec_Alu pair Width.W32 acc p k n r ∙ rw (agrees pair Size.S32 _ n y fit same, same, e) refl
-alu_step pair Size.S64 acc p k n x y fit e r same =
-    exec_Alu pair Width.W64 acc p k n r
-    ∙ ap₂ (λ (f : Flags) (v : ℕ). some (set_gpr (set_flags k f) acc.n v))
-        (ap₂ (alu_flags _ 0 (size Size.S64))
-          (low-cut Size.S64 _ fit ∙ ap (truncate (size Size.S64)) e) same)
-        (agrees pair Size.S64 _ n y fit same ∙ rw e refl)
-
-imm_step : {b : BinOp} {a : AluOp}
-    → Pairs b a
-    → (s : Size) (acc : XReg) (i : Imm) (k : Core) (x y : ℕ) → k.gpr acc.n < 2 ^ 64
-    → k.gpr acc.n ≡ x
-    → imm_width i ≡ size s
-    → low_part (size s) (imm_val i) ≡ truncate (size s) y
-    → Writes
-        (Op.AluImm a (Rm.Reg acc) i)
-        acc k
-        (alu_flags a 0 (size s) (truncate (size s) x) (truncate (size s) y))
-        (bin b (size s) (truncate (size s) x) (truncate (size s) y))
-imm_step pair Size.S32 acc i k x y fit e w same =
-    exec_alu_imm pair acc i k ∙ rw (w, agrees pair Size.S32 _ (imm_val i) y fit same, same, e) refl
-imm_step pair Size.S64 acc i k x y fit e w same =
-    exec_alu_imm pair acc i k
-    ∙ rw w (
-        ap₂ (λ (f : Flags) (v : ℕ). some (set_gpr (set_flags k f) acc.n v))
-          (ap₂ (alu_flags _ 0 (size Size.S64))
-            (low-cut Size.S64 _ fit ∙ ap (truncate (size Size.S64)) e) same)
-          (agrees pair Size.S64 _ (imm_val i) y fit same ∙ rw e refl))
-
-pub alu_gives : (op : AluOp) (o : Over) (acc : XReg) (p : Rm)
-    → Sums op o.kind
-    → (area : ℕ) (ρ : Words) (m : Mem) (k : Core) (n : ℕ) → k.gpr acc.n < 2 ^ 64
-    → k.gpr acc.n ≡ operand ρ o.lhs
-    → read k (rm (width (width_of o.s)) p) ≡ some n
-    → low_part (width (width_of o.s)) n ≡ truncate (width (width_of o.s)) (operand ρ o.rhs)
-    → Gives (Op.Alu op (width_of o.s) acc p) acc (word o) (Sets o) area ρ m k
-alu_gives op o acc p (inl is) area ρ m k n fit e r same =
-    (_, rw (is.0, is.1) (alu_step adds o.s acc p k n _ _ fit e r same), refl)
-alu_gives op o acc p (inr is) area ρ m k n fit e r same =
-    (_, rw (is.0, is.1) (alu_step subs o.s acc p k n _ _ fit e r same), refl)
-
-pub imm_gives : (op : AluOp) (o : Over) (acc : XReg) (i : Imm)
-    → Sums op o.kind
-    → imm_width i ≡ size o.s
-    → ((ρ : Words) → low_part (size o.s) (imm_val i) ≡ truncate (size o.s) (operand ρ o.rhs))
-    → (area : ℕ) (ρ : Words) (m : Mem) (k : Core) → k.gpr acc.n < 2 ^ 64
-    → k.gpr acc.n ≡ operand ρ o.lhs
-    → Gives (Op.AluImm op (Rm.Reg acc) i) acc (word o) (Sets o) area ρ m k
-imm_gives op o acc i (inl is) w same area ρ m k fit e =
-    (_, rw (is.0, is.1) (imm_step adds o.s acc i k _ _ fit e w (same ρ)), refl)
-imm_gives op o acc i (inr is) w same area ρ m k fit e =
-    (_, rw (is.0, is.1) (imm_step subs o.s acc i k _ _ fit e w (same ρ)), refl)
-
-pub imul_gives : (o : Over) (acc : XReg) (p : Rm)
-    → o.kind ≡ Kind.Product
-    → (area : ℕ) (ρ : Words) (m : Mem) (k : Core) (n : ℕ) → k.gpr acc.n < 2 ^ 64
-    → k.gpr acc.n ≡ operand ρ o.lhs
-    → read k (rm (width (width_of o.s)) p) ≡ some n
-    → low_part (width (width_of o.s)) n ≡ truncate (width (width_of o.s)) (operand ρ o.rhs)
-    → Gives (Op.Imul o.s acc p) acc (word o) (Sets o) area ρ m k
-unfolding bin
-imul_gives o acc p is area ρ m k n fit e r same =
-    let same' : low_part (size o.s) n ≡ truncate (size o.s) (operand ρ o.rhs) =
-      rw (size_is o.s) at same in
-    (_,
-      rw is
-        (exec_imul o.s acc p k n (rw (size_is o.s) at r) ∙ rw (low-cut o.s _ fit, same', e) refl),
-      refl)
-
-pub imul_imm_gives : (o : Over) (acc : XReg) (p : Rm) (z : ℤ)
-    → o.kind ≡ Kind.Product
-    → ((ρ : Words) → of_ℤ (size o.s) z ≡ truncate (size o.s) (operand ρ o.rhs))
-    → (area : ℕ) (ρ : Words) (m : Mem) (k : Core) (n : ℕ)
-    → read k (rm (width (width_of o.s)) p) ≡ some n
-    → low_part (width (width_of o.s)) n ≡ truncate (width (width_of o.s)) (operand ρ o.lhs)
-    → Gives (Op.ImulImm o.s acc p z) acc (word o) (Sets o) area ρ m k
-unfolding bin
-imul_imm_gives o acc p z is short area ρ m k n r same =
-    let same' : low_part (size o.s) n ≡ truncate (size o.s) (operand ρ o.lhs) =
-      rw (size_is o.s) at same in
-    (_, rw is (exec_imul_imm o.s acc p z k n (rw (size_is o.s) at r) ∙ rw (same', short ρ) refl),
-      refl)
-
-over_flag : (k : Kind) (s : Size) (a b : ℕ)
-    → a < 2 ^ bits (size s)
-    → b < 2 ^ bits (size s)
-    → holds XCond.O (flags_by k s a b) ≡ some (over_by k s a b)
-over_flag Kind.Sum s = holds_sum (size s)
-over_flag Kind.Difference s = holds_difference (size s)
-over_flag Kind.Product s = holds_product s
-
--- the flags of one operation tell of another that overflows with it
-pub sets_tells :
-    (o o' : Over) (f : Flags) (ρ : Words) → over o' ρ ≡ over o ρ → Sets o' f ρ → Tells o f ρ
-sets_tells o o' f ρ same e =
-    rw e (over_flag o'.kind o'.s _ _ (cut-lt (size o'.s) _) (cut-lt (size o'.s) _) ∙ ap some same)
-
--- ---- operands in the other order
-owed_lt : (m : Bool) (y n : ℕ) → y < n → cond m y 0 < n
-owed_lt true y n h = h
-owed_lt false y n h = omega
-
-high_turned : (s : Size) (a b : ℕ)
-    → a < 2 ^ bits (size s)
-    → b < 2 ^ bits (size s)
-    → bin BinOp.MulHighSigned (size s) a b ≡ bin BinOp.MulHighSigned (size s) b a
-unfolding bin
-high_turned Size.S32 a b f g =
-    rw (mul_comm b a) (
-      omega
-        (owed_lt (sign_bit (size Size.S32) a) b _ g, owed_lt (sign_bit (size Size.S32) b) a _ f))
-high_turned Size.S64 a b f g =
-    rw (mul_comm b a) (
-      omega
-        (owed_lt (sign_bit (size Size.S64) a) b _ g, owed_lt (sign_bit (size Size.S64) b) a _ f))
-
-mul_turned : (s : Size) (a b : ℕ) → bin BinOp.Mul (size s) a b ≡ bin BinOp.Mul (size s) b a
-unfolding bin
-mul_turned s a b = ap (λ (n : ℕ). n % 2 ^ bits (size s)) (mul_comm a b)
-
-pub add_turned : (s : Size) (a b : ℕ) → bin BinOp.Add (size s) a b ≡ bin BinOp.Add (size s) b a
-unfolding bin
-add_turned s a b = plus_turned (size s) a b
-
-pub turned : (k : Kind) (s : Size) (a b : ℕ)
-    → a < 2 ^ bits (size s)
-    → b < 2 ^ bits (size s)
-    → k ≢ Kind.Difference
-    → (bin (op_of k) (size s) b a ≡ bin (op_of k) (size s) a b)
-      × (over_by k s b a ≡ over_by k s a b)
-turned Kind.Sum s a b f g n = (add_turned s b a, sum_turned (size s) b a)
-turned Kind.Difference s a b f g n = absurd (n refl)
-turned Kind.Product s a b f g n =
-    (mul_turned s b a, rw (high_turned s b a g f, mul_turned s b a) refl)
-
--- ---- the tests
-cut_bin : (op : BinOp) (s : Size) (a b : ℕ)
-    → (op ≡ BinOp.Add) ⊎ (op ≡ BinOp.Sub)
-    → truncate (size s) (bin op (size s) a b) ≡ bin op (size s) a b
-unfolding bin
-cut_bin op Size.S32 a b (inl e) = rw e omega
-cut_bin op Size.S64 a b (inl e) = rw e omega
-cut_bin op Size.S32 a b (inr e) = rw e omega
-cut_bin op Size.S64 a b (inr e) = rw e omega
-
-negative : (s : Size) (b : ℕ)
-    → compare Cond.Slt (size s) (truncate (size s) b) (truncate (size s) 0)
-      ≡ sign_bit (size s) (truncate (size s) b)
-unfolding compare
-negative Size.S32 b =
-    rw (zero_word (size Size.S32)) (signed_below (size Size.S32) _ (cut-lt (size Size.S32) b))
-negative Size.S64 b =
-    rw (zero_word (size Size.S64)) (signed_below (size Size.S64) _ (cut-lt (size Size.S64) b))
-
-abbrev pub less : Size → ℕ → ℕ → Bool
-less s x y =
-    compare Cond.Slt (width (width_of s)) (truncate (width (width_of s)) x)
-      (truncate (width (width_of s)) y)
-
-below_term : (s : Size) (r a b : ℕ)
-    → r ≡ bin BinOp.Add (size s) (truncate (size s) a) (truncate (size s) b)
-    → less s r a
-      ≡ differ
-          (sign_bit (size s) (truncate (size s) b))
-          (sum_over (size s) (truncate (size s) a) (truncate (size s) b))
-below_term s r a b e =
-    rw (size_is s, e, cut_bin BinOp.Add s _ _ (inl refl))
-      unfold compare bin in sum_less (size s) _ _ (cut-lt (size s) a) (cut-lt (size s) b)
-
-pub sum_apart : (s : Size) (r a b : ℕ)
-    → r ≡ bin BinOp.Add (size s) (truncate (size s) a) (truncate (size s) b)
-    → differ (less s r a) (less s b 0)
-      ≡ sum_over (size s) (truncate (size s) a) (truncate (size s) b)
-sum_apart s r a b e = rw (below_term s r a b e, size_is s, negative s b) (apart_from_sign _ _)
-
-pub difference_apart : (s : Size) (r a b : ℕ)
-    → r ≡ bin BinOp.Sub (size s) (truncate (size s) a) (truncate (size s) b)
-    → differ (less s a r) (less s b 0)
-      ≡ overflow (size s) (truncate (size s) a) (truncate (size s) b)
-difference_apart s r a b e =
-    let more : less s a r
-        ≡ differ (sign_bit (size s) (truncate (size s) b))
-            (overflow (size s) (truncate (size s) a) (truncate (size s) b)) =
-      rw (size_is s, e, cut_bin BinOp.Sub s _ _ (inr refl))
-        unfold compare bin in
-          difference_more (size s) _ _ (cut-lt (size s) a) (cut-lt (size s) b) in
-    rw (more, size_is s, negative s b) (apart_from_sign _ _)
-
-by_sign : (m v : Bool) → differ m v ≡ pick (not m) v
-by_sign true true = refl
-by_sign true false = refl
-by_sign false true = refl
-by_sign false false = refl
-
--- a number is at most half of all ones just where its top bit is clear
-half : (s : Size) (n : ℕ) → leb n ((2 ^ bits (size s) - 1) / 2) ≡ not (sign_bit (size s) n)
-half Size.S32 n = elim (order n 2147483648) [
-  | inl l ↦ rw (msb_no (size Size.S32) n l) (true_of_Passes _ (Passes-leb n _ omega))
-  | inr l ↦
-      rw (msb_yes (size Size.S32) n l) (false_unless_Passes _ λ t. omega (le_of_Passes-leb n _ t))
-]
-half Size.S64 n = elim (order n 9223372036854775808) [
-  | inl l ↦ rw (msb_no (size Size.S64) n l) (true_of_Passes _ (Passes-leb n _ omega))
-  | inr l ↦
-      rw (msb_yes (size Size.S64) n l) (false_unless_Passes _ λ t. omega (le_of_Passes-leb n _ t))
-]
-
-pub step_less : (s : Size) (r a b : ℕ)
-    → r ≡ bin BinOp.Add (size s) (truncate (size s) a) (truncate (size s) b)
-    → less s r a
-      ≡ pick
-          (leb (truncate (size s) b) ((2 ^ bits (size s) - 1) / 2))
-          (sum_over (size s) (truncate (size s) a) (truncate (size s) b))
-step_less s r a b e = below_term s r a b e ∙ by_sign _ _ ∙ rw (half s (truncate (size s) b)) refl
-
-pub step_more : (s : Size) (r a b : ℕ)
-    → r ≡ bin BinOp.Add (size s) (truncate (size s) a) (truncate (size s) b)
-    → truncate (size s) b ≢ 0
-    → less s a r ≡ not (less s r a)
-step_more s r a b e some' =
-    rw (size_is s, e, cut_bin BinOp.Add s _ _ (inl refl))
-      unfold compare bin in sum_more (size s) _ _ (cut-lt (size s) a) (cut-lt (size s) b) some'
-
-cut_top : (s : Size) → truncate (size s) (top s) ≡ top s
-cut_top Size.S32 = refl
-cut_top Size.S64 = refl
-
-pub product_apart : (s : Size) (h g l a b : ℕ)
-    → h ≡ bin BinOp.MulHighSigned (size s) a b
-    → g ≡ bin BinOp.Sar (size s) (truncate (size s) l) (truncate (size s) (top s))
-    → l ≡ bin BinOp.Mul (size s) a b
-    → compare Cond.Ne
-        (width (width_of s))
-        (truncate (width (width_of s)) h)
-        (truncate (width (width_of s)) g)
-      ≡ product_over s a b
-unfolding compare
-product_apart s h g l a b eh eg el =
-    rw (size_is s, eh, eg, el, cut_top s, mod-eq_of_lt (low_lt s a b), mod-eq_of_lt (high_lt s a b),
-        mod-eq_of_lt (sign_lt s _ (low_lt s a b)))
-      refl
-
--- two flags differ as words where they differ
-pub flags_apart : (w : Width) (x y : Bool)
-    → compare Cond.Ne (width w) (truncate (width w) (of_bool x)) (truncate (width w) (of_bool y))
-      ≡ differ x y
-unfolding compare
-flags_apart Width.W8 true true = refl
-flags_apart Width.W8 true false = refl
-flags_apart Width.W8 false true = refl
-flags_apart Width.W8 false false = refl
-flags_apart Width.W16 true true = refl
-flags_apart Width.W16 true false = refl
-flags_apart Width.W16 false true = refl
-flags_apart Width.W16 false false = refl
-flags_apart Width.W32 true true = refl
-flags_apart Width.W32 true false = refl
-flags_apart Width.W32 false true = refl
-flags_apart Width.W32 false false = refl
-flags_apart Width.W64 true true = refl
-flags_apart Width.W64 true false = refl
-flags_apart Width.W64 false true = refl
-flags_apart Width.W64 false false = refl
-
-pub differ_turned : (x y : Bool) → differ x y ≡ differ y x
-differ_turned true true = refl
-differ_turned true false = refl
-differ_turned false true = refl
-differ_turned false false = refl
-
-picked_twice : (k w v : Bool) → pick k (pick w v) ≡ pick (beq w k) v
-picked_twice true true v = refl
-picked_twice true false v = refl
-picked_twice false true v = refl
-picked_twice false false true = refl
-picked_twice false false false = refl
-
-pub pick_not : (k v : Bool) → pick k (not v) ≡ pick (not k) v
-pick_not true v = refl
-pick_not false true = refl
-pick_not false false = refl
-
-pub list_back :
-    {c c' : Cx} (rs : List ℕ) → SameFrame c c' → ListAt (point_of c') rs → ListAt (point_of c) rs
-list_back rs f h = rw (← f.same_point) h
-
--- the same finding, of another test, at an earlier point of the line
-pub found_as : (c c₁ : Cx) (X Y : Words → Bool) (o : Over)
-    → SameFrame c c₁
-    → ((area : ℕ) (ρ : Words) (m : Mem) → Past area (past_of c) ρ m → Y ρ ≡ X ρ)
-    → Found c₁ X o
-    → Found c Y o
-found_as c c₁ X Y o f same h = ((list_back _ f h.0.0, list_back _ f h.0.1),
-    rw (← f.same_source) h.1,
-    λ area ρ m p. let q = h.2 area ρ m (rw (past_same c c₁ f) p) in (q.0, same area ρ m p ∙ q.1))
-
-pub found_on :
-    (c c₁ : Cx) (X : Words → Bool) (o : Over) → SameFrame c c₁ → Found c X o → Found c₁ X o
-found_on c c₁ X o f h = ((list_on _ f h.0.0, list_on _ f h.0.1), rw f.same_source h.1,
-    λ area ρ m p. h.2 area ρ m (rw (← past_same c c₁ f) p))
-
-pub says_as : (c c₁ : Cx) (X Y : Words → Bool) (r : Option Over)
-    → SameFrame c c₁
-    → ((area : ℕ) (ρ : Words) (m : Mem) → Past area (past_of c) ρ m → Y ρ ≡ X ρ)
-    → Says c₁ X r
-    → Says c Y r
-says_as c c₁ X Y Option.none f same h = tt
-says_as c c₁ X Y (Option.some o) f same h = found_as c c₁ X Y o f same h
-
-pub found_kept : (c : Cx) (X : Words → Bool) (o : Over) (k : Bool)
-    → Found c X o
-    → Found c (λ ρ. pick k (X ρ)) (kept o k)
-found_kept c X o k h = (h.0, h.1,
-    λ area ρ m p. let q = h.2 area ρ m p in (q.0, ap (pick k) q.1 ∙ picked_twice k o.wraps _))
-
-pub eq_not_ne : (w : Width) (a b : Operand) (ρ : Words)
-    → asks Cond.Eq w a b ρ ≡ pick false (asks Cond.Ne w a b ρ)
-unfolding compare
-eq_not_ne w a b ρ = by (eqb _ _)
+-- what stays for what is read stays for what is live after a line that writes d, where e is read by
+-- nothing
+pub Keeps-line : (κ : Choice) {live after : Live} {d e : ℕ} {t t' : Regs}
+    → ((r : ℕ) → Passes (after r) → r ≢ d → Passes (live r))
+    → ¬ (Passes (live e))
+    → Keeps κ live e t t'
+    → Keeps κ after d t t'
+Keeps-line κ {live} {after} {d} {e} {t} {t'} more dead k = record {
+  general = at;
+  vector = λ x s.
+      let l = more s.0 s.1 s.2 in
+      k.vector x (s.0, l, λ c. dead (subst (λ (q : ℕ). Passes (live q)) c l), s.3);
+}
   where
-    by : (x : Bool) → x ≡ not (not x)
-    by true = refl
-    by false = refl
+    at : (g : ℕ) → StaysGeneral κ after d g → t'.gpr g ≡ t.gpr g
+    at g (inl s) =
+        let l = more s.0 s.2 s.3 in
+        k.general g (inl (s.0, s.1, l, λ c. dead (subst (λ (q : ℕ). Passes (live q)) c l), s.4))
+    at g (inr s) = k.general g (inr s)
 
--- the move leaves the word that the select takes
-pub takes_no : (v : Bool) (a b : ℕ) → cond (not v) b a ≡ cond v a b
-takes_no true a b = refl
-takes_no false a b = refl
+-- one conditional move, then the result goes to d's register of either file
+pub one_Choice :
+    (π : ℕ → Places) (G : Mid.Graph) (L : Graph) (κ : Choice) (past : List Mid.Line)
+    (live after : Live) (tidy : Tidy κ) (tst : Test) (d : Reg) (a b : Operand) (acc src : XReg)
+    (pre : List LowInst) (c : Cond) (k : Class)
+    → d.id < κ.regs
+    → κ.class d.id ≡ k
+    → Lone k
+    → ¬ (StaysGeneral κ after d.id acc.n)
+    → ((r : ℕ) → Passes (after r) → r ≢ d.id → Passes (live r))
+    → Moment π G L κ past live (λ area ρ m t first. Runs pre t m λ t₁ m₁.
+      (m₁ ≡ m)
+      × Keeps κ after d.id t t₁
+      × (v : Bool) × (holds c t₁.flags ≡ some v)
+      × (cond v (t₁.gpr src.n) (t₁.gpr acc.n) ≡ cond (test ρ tst) (operand ρ a) (operand ρ b)))
+    → Becomes π G L κ past live
+        (MidInst.Select tst d a b)
+        (pre ++ (Inst.Op (Op.Cmov c Size.S64 acc (Rm.Reg src)) ∷ take_gpr k d acc))
+        after
+one_Choice π G L κ past live after tidy tst d a b acc src pre c Class.Int l ck lone free more
+      prepared =
+    Select-when π G L κ past live after tidy tst d a b acc src pre c l ck free more prepared
+one_Choice π G L κ past live after tidy tst d a b acc src pre c Class.Float l ck lone free more
+      prepared =
+    let move = Inst.Op (Op.Cmov c Size.S64 acc (Rm.Reg src)) in
+    with_code π G L κ past live after (MidInst.Select tst d a b) _ _
+      (sym (append_assoc pre [ move ] _))
+      (Select-x_word π G L κ past live after tst d a b acc (pre ++ [ move ]) ck more
+        λ area ρ m t first p st.
+          let goal : Regs → Mem → Type 0 = λ t₂ m₂.
+            (m₂ ≡ m)
+            × Keeps κ after d.id t t₂
+            × (t₂.gpr acc.n ≡ cond (test ρ tst) (operand ρ a) (operand ρ b)) in
+          Runs-append pre [ move ] t m goal (
+            Runs-map pre t m _ _
+              (λ t₁ m₁ h.
+                let u = h.0 in
+                runs-op (Op.Cmov c Size.S64 acc (Rm.Reg src)) [] t₁ m₁ goal _
+                  (exec_cmov π G L κ c Size.S64 acc (Rm.Reg src) (core t₁ m₁) (t₁.gpr src.n) u.2
+                    refl u.3)
+                  (Runs-none _ _ goal (u.0,
+                    Keeps-then κ after d.id u.1
+                      (Only-Keeps κ after d.id acc.n free (Only-wrote t₁ m₁ acc.n _ t₁.flags)),
+                    update_same t₁.gpr acc.n _ ∙ u.4)))
+              (Runs-Fit chip pre t m _ st.fit st.bytes (prepared area ρ m t first p st))))
+one_Choice π G L κ past live after tidy tst d a b acc src pre c Class.Low l ck lone free more
+      prepared =
+    absurd lone
+one_Choice π G L κ past live after tidy tst d a b acc src pre c Class.High l ck lone free more
+      prepared =
+    absurd lone
 
--- each signed order by the strict one
-pub not_below : (a b : Operand) (w : Width) (ρ : Words)
-    → asks Cond.Sge w a b ρ ≡ pick false (asks Cond.Slt w a b ρ)
-unfolding compare
-not_below a b w ρ = sym (
-    not-lt_z (to_ℤ (width w) (truncate (width w) (operand ρ a)))
-      (to_ℤ (width w) (truncate (width w) (operand ρ b))))
-
-pub turned_below : (a b : Operand) (w : Width) (ρ : Words)
-    → asks Cond.Sgt w a b ρ ≡ pick true (asks Cond.Slt w b a ρ)
-unfolding compare
-turned_below a b w ρ = refl
-
-pub not_above : (a b : Operand) (w : Width) (ρ : Words)
-    → asks Cond.Sle w a b ρ ≡ pick false (asks Cond.Slt w b a ρ)
-unfolding compare
-not_above a b w ρ = sym (
-    not-lt_z (to_ℤ (width w) (truncate (width w) (operand ρ b)))
-      (to_ℤ (width w) (truncate (width w) (operand ρ a))))
-
-cut_zero : (s : Size) → truncate (size s) 0 ≡ 0
-cut_zero Size.S32 = refl
-cut_zero Size.S64 = refl
-
-pub sets_negation : (o : Over) (f : Flags) (ρ : Words)
-    → o.kind ≡ Kind.Difference
-    → o.lhs ≡ Operand.Imm 0
-    → Sets o f ρ
-    → holds XCond.Le f
-      ≡ some (not (compare Cond.Slt (size o.s) (truncate (size o.s) (operand ρ o.rhs)) 0))
-sets_negation o f ρ kind zero e =
-    rw (e, kind, zero, cut_zero o.s) (holds_negation (size o.s) _ (cut-lt (size o.s) _))
-
-pub below_zero : (s : Size) (x : ℕ) → less s x 0 ≡ compare Cond.Slt (size s) (truncate (size s) x) 0
-below_zero s x = rw (size_is s, cut_zero s) refl
-
--- a sum against either term
-pub other_term : (s : Size) (r a b : ℕ)
-    → r ≡ bin BinOp.Add (size s) (truncate (size s) a) (truncate (size s) b)
-    → compare Cond.Ult
-        (width (width_of s))
-        (truncate (width (width_of s)) r)
-        (truncate (width (width_of s)) a)
-      ≡ compare Cond.Ult
-          (width (width_of s))
-          (truncate (width (width_of s)) r)
-          (truncate (width (width_of s)) b)
-other_term s r a b e =
-    rw (size_is s, e, cut_bin BinOp.Add s _ _ (inl refl))
-      unfold compare bin in carry_turned (size s) _ _ (cut-lt (size s) a) (cut-lt (size s) b)
+-- the two moves of the floats' conditions
+pub two_Choice :
+    (π : ℕ → Places) (G : Mid.Graph) (L : Graph) (κ : Choice) (past : List Mid.Line)
+    (live after : Live) (tidy : Tidy κ) (tst : Test) (d : Reg) (a b : Operand) (acc src : XReg)
+    (pre : List LowInst) (k : Class)
+    → d.id < κ.regs
+    → κ.class d.id ≡ k
+    → Lone k
+    → ¬ (StaysGeneral κ after d.id acc.n)
+    → acc.n ≢ src.n
+    → ((r : ℕ) → Passes (after r) → r ≢ d.id → Passes (live r))
+    → Moment π G L κ past live (λ area ρ m t first. Runs pre t m λ t₁ m₁.
+      (m₁ ≡ m)
+      × Keeps κ after d.id t t₁
+      × Picked π G L κ t₁ acc src (cond (test ρ tst) (operand ρ a) (operand ρ b)))
+    → Becomes π G L κ past live
+        (MidInst.Select tst d a b)
+        (pre
+          ++ (Inst.Op (Op.Cmov Cond.Ne Size.S64 acc (Rm.Reg src))
+              ∷ Inst.Op (Op.Cmov Cond.P Size.S64 acc (Rm.Reg src))
+              ∷ take_gpr k d acc))
+        after
+two_Choice π G L κ past live after tidy tst d a b acc src pre Class.Int l ck lone free ne more
+      prepared =
+    with_code π G L κ past live after (MidInst.Select tst d a b) _ _
+      (sym (append_assoc pre [ Inst.Op (Op.Cmov Cond.Ne Size.S64 acc (Rm.Reg src)) ] _))
+      (Select-apart π G L κ past live after tidy tst d a b acc src pre l ck free ne more prepared)
+two_Choice π G L κ past live after tidy tst d a b acc src pre Class.Float l ck lone free ne more
+      prepared =
+    let moves = [ Inst.Op (Op.Cmov Cond.Ne Size.S64 acc (Rm.Reg src)),
+      Inst.Op (Op.Cmov Cond.P Size.S64 acc (Rm.Reg src)) ] in
+    with_code π G L κ past live after (MidInst.Select tst d a b) _ _
+      (sym (append_assoc pre moves _))
+      (Select-x_word π G L κ past live after tst d a b acc (pre ++ moves) ck more
+        λ area ρ m t first p st.
+          let goal : Regs → Mem → Type 0 = λ t₂ m₂.
+            (m₂ ≡ m)
+            × Keeps κ after d.id t t₂
+            × (t₂.gpr acc.n ≡ cond (test ρ tst) (operand ρ a) (operand ρ b)) in
+          Runs-append pre moves t m goal (
+            Runs-map pre t m _ _
+              (λ t₁ m₁ h.
+                let u = h.0 in
+                subst (λ (n : Mem). Runs moves t₁ n goal) (sym u.0)
+                  (Runs-map moves t₁ m _ goal
+                    (λ t₂ m₂ w. (w.0,
+                      Keeps-then κ after d.id u.1 (Only-Keeps κ after d.id acc.n free w.2), w.1))
+                    (pick_lines π G L κ acc src t₁ m _ ne (h.1.general acc.n) (h.1.general src.n)
+                      u.2)))
+              (Runs-Fit chip pre t m _ st.fit st.bytes (prepared area ρ m t first p st))))
+two_Choice π G L κ past live after tidy tst d a b acc src pre Class.Low l ck lone free ne more
+      prepared =
+    absurd lone
+two_Choice π G L κ past live after tidy tst d a b acc src pre Class.High l ck lone free ne more
+      prepared =
+    absurd lone

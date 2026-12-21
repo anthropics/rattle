@@ -1,152 +1,43 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A program whose trace is known. `../trace_test.sh` says what that has.
+# trace_test.sh TRACER PROGRAM LIST..
+set -euo pipefail
 
-#![dialect(Rust)]
+tracer=$1 program=$2 copy=$TEST_TMPDIR/copy trace=$TEST_TMPDIR/trace
 
-use std::hint::black_box;
-use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::Duration;
-
-#[unconfined]
-fn main() {
-    for round in 0..3u64 {
-        let _zone = trace::zone("round");
-        trace::label("a \"label\"");
-        trace::count("laps", round);
-        let it = black_box(round);
-        let (sum, mixed) = spread(it, it + 1, it + 2, it + 3, it + 4, it + 5, it + 6, it + 7);
-        println!("{sum} {mixed} {} {:?}", half(it as f64), triple(it));
-    }
-    println!("{}", descend(black_box(3000)));
-    for index in 0..black_box(20_000u64) {
-        black_box(next(index));
-    }
-    black_box(allocate(black_box(1 << 20)));
-    overlap();
-    let mut bytes = [0u8; 256];
-    bytes[20] = 7;
-    println!("{}", skip_zeros(black_box(&bytes), black_box(1)));
-    hand_over();
-
-    if std::env::args().count() > 1 {
-        let _zone = trace::zone("dying");
-        thread::sleep(Duration::from_millis(1));
-        std::process::abort();
-    }
+# expect PATTERN..: each has to match a line of the standard input.
+expect() {
+  local text pattern
+  text=$(cat)
+  for pattern; do
+    grep -qE -- "$pattern" <<< "$text" || { printf '%s\n' "$text" "No line matches $pattern" >&2; exit 1; }
+  done
 }
 
-/// The second zone begins before the first ends.
-#[unconfined]
-fn overlap() {
-    let first = trace::zone("brief");
-    let _second = trace::zone("lasting");
-    drop(first);
-    thread::sleep(Duration::from_millis(100));
-}
+# Writing over a copy keeps it executable, even where chmod does nothing.
+cp /usr/bin/true "$copy"
+"$tracer" instrument "$program" "$copy" "$trace" "${@:3}"
+"$program" > "$TEST_TMPDIR/expected"
+"$copy" | cmp - "$TEST_TMPDIR/expected"
 
-/// A second thread waits for this one's lock, and then this one waits for it.
-#[unconfined]
-fn hand_over() {
-    let lock = Arc::new(Mutex::new(0u64));
-    let shared = Arc::clone(&lock);
-    let _zone = trace::zone("first leg");
-    trace::label("baton");
-    black_box(offer(black_box(77)));
+"$tracer" report "$trace" 100 | expect \
+  ' 2 threads' ' 1  main$' ' 3  round$' ' 3  spread$' ' 3  half$' ' 3  triple$' ' 20000  next$' \
+  ' 2007  descend$' ' 2007 +2007  descents$' ' 5000 +5000  deepest$' \
+  ' 3 +3  laps$' ' 3 +12  fourth$' ' 20000 +200010000  results$' \
+  ' [0-9]{2,}\.[0-9]+ +[0-9]+  [a-z]: second leg$' \
+  '^ +[0-9.]+ +[0-9]{3,}\.[0-9]+  second leg$' '^ +[0-9.]+ +[0-9]{3,}\.[0-9]+  lasting$'
+"$tracer" json "$trace" 0 | expect '"tid":1,"name":"round \[a \\u0022label\\u0022\]"' '"tid":0,"name":"second leg"' \
+  '"tid":2,"name":"help \[baton\]".*"cat":"first leg"'
 
-    let guard = lock.lock().unwrap();
-    let other = thread::spawn(move || take_over(&shared));
-    thread::sleep(Duration::from_millis(200));
-    drop(guard);
-    other.join().unwrap();
-}
+# The other builds may inline the allocator.
+[[ $program != *baseline* ]] || "$tracer" report "$trace" 100 | expect ' 1 +1024 +1024 +[0-9]+  allocating$'
 
-#[unconfined]
-fn take_over(lock: &Mutex<u64>) {
-    black_box(help(black_box(77)));
-    let _zone = trace::zone("second leg");
-    *lock.lock().unwrap() += 1;
-    thread::sleep(Duration::from_millis(200));
-}
+# A crash loses nothing.
+"$copy" abort > "$TEST_TMPDIR/output" && exit 1
+"$tracer" report "$trace" 100 | expect ' 1  dying$'
 
-/// Some of its arguments are on the stack.
-#[inline(never)]
-fn spread(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> (u64, u64) {
-    (a + 2 * b + 3 * c + 4 * d, 5 * e + 6 * f + 7 * g + 8 * h)
-}
-
-#[inline(never)]
-fn half(number: f64) -> f64 {
-    number * 0.5
-}
-
-#[inline(never)]
-fn triple(number: u64) -> [u64; 3] {
-    [number, number + 1, number + 2]
-}
-
-#[inline(never)]
-fn descend(depth: u64) -> u64 {
-    if depth == 0 {
-        fill_chunks();
-        0
-    } else {
-        black_box(descend(depth - 1)) + 1
-    }
-}
-
-/// `half` is too deep for a zone here, but its probe is the one that finds each chunk full.
-#[inline(never)]
-fn fill_chunks() {
-    for index in 0..black_box(5000u64) {
-        trace::count("deepest", 1);
-        black_box(half(index as f64));
-    }
-}
-
-#[inline(never)]
-fn next(number: u64) -> u64 {
-    number.wrapping_add(1)
-}
-
-#[inline(never)]
-fn allocate(bytes: usize) -> usize {
-    let _zone = trace::zone("allocating");
-    let block: Vec<u8> = Vec::with_capacity(bytes);
-    black_box(block).len()
-}
-
-#[inline(never)]
-fn offer(key: u64) -> u64 {
-    key ^ 1
-}
-
-#[inline(never)]
-fn help(key: u64) -> u64 {
-    key ^ 2
-}
-
-/// At O3 its table leads back to its first bytes, so it mustn't get a probe.
-#[inline(never)]
-fn skip_zeros(bytes: &[u8; 256], number: u64) -> u64 {
-    let mut at = 0u8;
-    loop {
-        let byte = bytes[at as usize];
-        at = at.wrapping_add(1);
-        match byte {
-            0 => {}
-            1 => return number.wrapping_add(3),
-            2 => return number ^ 5,
-            3 => return number.wrapping_mul(at as u64),
-            4 => return number >> 3,
-            5 => return number | 77,
-            6 => return number << 2,
-            7 => return at as u64,
-            8 => return number & 99,
-            9 => return !number,
-            _ => return 0,
-        }
-    }
-}
+"$tracer" report "$program" && exit 1
+"$tracer" instrument "$trace" "$copy" "$trace" && exit 1
+exit 0

@@ -1,305 +1,216 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2021 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Thomas Read, Andrew Yang, Dagur Asgeirsson, Joël Riou
+-- Authors: Adam Topaz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Uniqueness of adjoints
+-- # Whiskering of adjunctions
 --
--- This file shows that adjoints are unique up to natural isomorphism.
---
--- ## Main results
---
--- * `Adjunction.left_adjoint_uniq` : If `F` and `F'` are both left adjoint to `G`, then they are
---   naturally isomorphic.
---
--- * `Adjunction.right_adjoint_uniq` : If `G` and `G'` are both right adjoint to `F`, then they are
---   naturally isomorphic.
+-- Given categories `C D E`, functors `F : 𝒟 ⥤ ℰ` and `G : ℰ ⥤ 𝒟` with an adjunction
+-- `F ⊣ G`, we provide the induced adjunction between the functor categories `𝒞 ⥤ 𝒟` and `𝒞 ⥤ ℰ`,
+-- and the functor categories `ℰ ⥤ 𝒞` and `𝒟 ⥤ 𝒞`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.Adjunction.Mates use
-    conjugate-Iso-Equiv, conjugate-Iso-Equiv_apply_hom, conjugate-Iso-Equiv_symm_apply_inv,
-    conjugate_equiv-comp, conjugate_equiv-id, conjugate_equiv_apply_app,
-    conjugate_equiv_symm_apply_app, conjugate_equiv_symm_comp, conjugate_equiv_symm_id
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use Coded, ap, fun_ext, refl, sym, ⇓, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Base use Coded, El-encodes, enc, fun_ext, in_eq, refl, Π_encodes, ⇓, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
     Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, Iso-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, 𝟙ᶠ, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌,
-    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌≫◌,
+    ◌⋙◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
 pub mod Adjunction where
   pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      counit_naturality, hom_equiv, hom_equiv-counit, hom_equiv-unit, left_triangle_components,
-      left_triangle_components_assoc, right_triangle_components, unit_naturality_assoc
+      counit_naturality, left_triangle_components, right_triangle_components, unit_naturality
 mod Functor where
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use
+      associator, left_unitor, left_unitor-hom-app, left_unitor-inv-app, right_unitor,
+      right_unitor-hom-app, right_unitor-inv-app
   pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_left-app, whisker_right, whisker_right-app
+      whisker_left, whisker_left-app, whisker_right, whisker_right-app, whiskering_left,
+      whiskering_right
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
 pub mod Adjunction where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ where
-    mod _ {F F' : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F' ⊣ G) where
-      -- If `F` and `F'` are both left adjoint to `G`, then they are naturally isomorphic.
-      unfoldable pub left_adjoint_uniq : F ≅ᶠ F'
-      left_adjoint_uniq =
-          Iso.symm (⟦ Equiv.symm (conjugate-Iso-Equiv adj1 adj2) ⟧ (Iso.refl (𝒟 ⥤ᶜ 𝒞) G))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃}
+      ⦃cE : Coded E⦄ (𝒞 : Category {ℓ₁, ℓ₄} C) ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄
+      {F : 𝒟 ⥤ ℰ} {G : ℰ ⥤ 𝒟} (adj : F ⊣ G) where
+    -- Given an adjunction `F ⊣ G`, this provides the natural adjunction
+    -- `(Functor.whiskering_right C _ _).obj F ⊣ (Functor.whiskering_right C _ _).obj G`.
+    unfoldable pub whisker_right :
+        (Functor.whiskering_right 𝒞 𝒟 ℰ).obj F ⊣ (Functor.whiskering_right 𝒞 ℰ 𝒟).obj G
+    whisker_right =
+        let instance i𝒞 = 𝒞 in
+        record {
+          unit = record {
+            out = record {
+              app = λ X.
+                  (Functor.right_unitor ((𝟭 (𝒞 ⥤ᶜ 𝒟)).obj X)).inv
+                  ≫ Functor.whisker_left X adj.unit
+                  ≫ (Functor.associator X F G).inv;
+              naturality' =
+                  unfold CategoryStruct-comp in
+                  enc
+                    {P = (X Y : 𝒞 ⥤ 𝒟) (f : X ⟹ Y)
+                      → 𝟭 (𝒞 ⥤ᶜ 𝒟) $₁ f
+                          ≫ (Functor.right_unitor ((𝟭 (𝒞 ⥤ᶜ 𝒟)).obj Y)).inv
+                          ≫ Functor.whisker_left Y adj.unit
+                          ≫ (Functor.associator Y F G).inv
+                        ≐ ((Functor.right_unitor ((𝟭 (𝒞 ⥤ᶜ 𝒟)).obj X)).inv
+                            ≫ Functor.whisker_left X adj.unit
+                            ≫ (Functor.associator X F G).inv)
+                          ≫ ((Functor.whiskering_right 𝒞 𝒟 ℰ).obj F
+                              ⋙ (Functor.whiskering_right 𝒞 ℰ 𝒟).obj G)
+                            $₁ f}
+                    λ _ _ _. in_eq (NatTrans.ext' (
+                        fun_ext λ _. simp (Functor.right_unitor-inv-app, Category.comp-id {obj = D},
+                          Category.id-comp {obj = D},
+                          Functor.whisker_left-app {C = C} {D = D} {E = D}, unit_naturality)));
+            };
+          };
+          counit = record {
+            out = record {
+              app = λ X.
+                  (Functor.associator X G F).hom
+                  ≫ Functor.whisker_left X adj.counit
+                  ≫ (Functor.right_unitor X).hom;
+              naturality' =
+                  unfold CategoryStruct-comp in
+                  enc
+                    {P = (X Y : 𝒞 ⥤ ℰ) (f : X ⟹ Y)
+                      → ((Functor.whiskering_right 𝒞 ℰ 𝒟).obj G
+                              ⋙ (Functor.whiskering_right 𝒞 𝒟 ℰ).obj F)
+                            $₁ f
+                          ≫ (Functor.associator Y G F).hom
+                          ≫ Functor.whisker_left Y adj.counit
+                          ≫ (Functor.right_unitor Y).hom
+                        ≐ ((Functor.associator X G F).hom
+                            ≫ Functor.whisker_left X adj.counit
+                            ≫ (Functor.right_unitor X).hom)
+                          ≫ 𝟭 (𝒞 ⥤ᶜ ℰ) $₁ f}
+                    λ _ _ _. in_eq (NatTrans.ext' (
+                        fun_ext λ _. simp (Functor.whisker_right-app {C = C} {D = E} {E = D},
+                          Functor.whisker_left-app {C = C} {D = E} {E = E},
+                          Functor.right_unitor-hom-app, Category.comp-id {obj = E},
+                          counit_naturality, Category.id-comp {obj = E})));
+            };
+          };
+          left_triangle_components' =
+              unfold CategoryStruct-comp CategoryStruct-id in
+              λ _. in_eq (NatTrans.ext' (
+                  fun_ext
+                    λ _. simp (Category.comp-id, Category.id-comp, left_triangle_components) refl));
+          right_triangle_components' =
+              unfold CategoryStruct-comp CategoryStruct-id in
+              λ _. simp (Category.assoc ⦃i = 𝒞 ⥤ᶜ 𝒟⦄ {W = _}) (
+                in_eq (NatTrans.ext' (
+                  fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp,
+                    right_triangle_components))));
+        }
 
-      pub hom_equiv-left_adjoint_uniq-hom-app : (x : C)
-          → ⟦ hom_equiv adj1 x (F'.obj x) ⟧ ((⇓ left_adjoint_uniq.hom).app x) ≡ (⇓ adj2.unit).app x
-      unfolding left_adjoint_uniq CategoryStruct-id DFunLike.coe conjugate-Iso-Equiv
-      hom_equiv-left_adjoint_uniq-hom-app x = simp (conjugate_equiv_symm_apply_app, Functor.map-id,
-          Category.id-comp, hom_equiv-unit, Functor.map-comp, unit_naturality_assoc,
-          right_triangle_components, Category.comp-id)
+    -- Given an adjunction `F ⊣ G`, this provides the natural adjunction
+    -- `(Functor.whiskering_left _ _ C).obj G ⊣ (Functor.whiskering_left _ _ C).obj F`.
+    unfoldable pub whisker_left :
+        (Functor.whiskering_left ℰ 𝒟 𝒞).obj G ⊣ (Functor.whiskering_left 𝒟 ℰ 𝒞).obj F
+    whisker_left =
+        let instance i𝒞 = 𝒞 in
+        record {
+          unit = record {
+            out = record {
+              app = λ X.
+                  (Functor.left_unitor ((𝟭 (𝒟 ⥤ᶜ 𝒞)).obj X)).inv
+                  ≫ Functor.whisker_right adj.unit X
+                  ≫ (Functor.associator F G X).hom;
+              naturality' =
+                  unfold CategoryStruct-comp in
+                  enc
+                    {P = (X Y : 𝒟 ⥤ 𝒞) (f : X ⟹ Y)
+                      → 𝟭 (𝒟 ⥤ᶜ 𝒞) $₁ f
+                          ≫ (Functor.left_unitor ((𝟭 (𝒟 ⥤ᶜ 𝒞)).obj Y)).inv
+                          ≫ Functor.whisker_right adj.unit Y
+                          ≫ (Functor.associator F G Y).hom
+                        ≐ ((Functor.left_unitor ((𝟭 (𝒟 ⥤ᶜ 𝒞)).obj X)).inv
+                            ≫ Functor.whisker_right adj.unit X
+                            ≫ (Functor.associator F G X).hom)
+                          ≫ ((Functor.whiskering_left ℰ 𝒟 𝒞).obj G
+                              ⋙ (Functor.whiskering_left 𝒟 ℰ 𝒞).obj F)
+                            $₁ f}
+                    λ _ _ _. simp (Category.assoc ⦃i = 𝒟 ⥤ᶜ 𝒞⦄ {W = _}) (
+                      in_eq (NatTrans.ext' (
+                        fun_ext λ _. simp (Functor.left_unitor-inv-app, Category.comp-id {obj = C},
+                          Category.id-comp {obj = C},
+                          Functor.whisker_right-app {C = D} {D = D} {E = C},
+                          NatTrans.naturality))));
+            };
+          };
+          counit = record {
+            out = record {
+              app = λ X.
+                  (Functor.associator G F X).inv
+                  ≫ Functor.whisker_right adj.counit X
+                  ≫ (Functor.left_unitor X).hom;
+              naturality' =
+                  unfold CategoryStruct-comp in
+                  enc
+                    {P = (X Y : ℰ ⥤ 𝒞) (f : X ⟹ Y)
+                      → ((Functor.whiskering_left 𝒟 ℰ 𝒞).obj F
+                              ⋙ (Functor.whiskering_left ℰ 𝒟 𝒞).obj G)
+                            $₁ f
+                          ≫ (Functor.associator G F Y).inv
+                          ≫ Functor.whisker_right adj.counit Y
+                          ≫ (Functor.left_unitor Y).hom
+                        ≐ ((Functor.associator G F X).inv
+                            ≫ Functor.whisker_right adj.counit X
+                            ≫ (Functor.left_unitor X).hom)
+                          ≫ 𝟭 (ℰ ⥤ᶜ 𝒞) $₁ f}
+                    λ _ _ _. simp (Category.assoc ⦃i = ℰ ⥤ᶜ 𝒞⦄ {W = _}) (
+                      in_eq (NatTrans.ext' (
+                        fun_ext λ _. simp (Functor.whisker_right-app {C = E} {D = E} {E = C},
+                          Functor.left_unitor-hom-app, Category.comp-id {obj = C},
+                          Category.id-comp {obj = C}, NatTrans.naturality))));
+            };
+          };
+          left_triangle_components' =
+              unfold CategoryStruct-comp CategoryStruct-id in
+              λ _. in_eq (NatTrans.ext' (
+                  fun_ext λ _. simp (NatTrans.comp-app {D = C}, Category.comp-id {obj = C},
+                    Category.id-comp {obj = C}, ← Functor.map-comp, right_triangle_components,
+                    Functor.map-id {C = D} {D = C})));
+          right_triangle_components' =
+              unfold CategoryStruct-comp CategoryStruct-id in
+              λ _. in_eq (NatTrans.ext' (
+                  fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id {obj = C},
+                    Category.id-comp {obj = C}, ← Functor.map-comp, left_triangle_components,
+                    Functor.map-id)));
+        }
 
-      pub unit-left_adjoint_uniq-hom :
-          adj1.unit ≫ Functor.whisker_right left_adjoint_uniq.hom G ≡ adj2.unit
-      unit-left_adjoint_uniq-hom = NatTrans.ext' (
-          fun_ext λ x.
-            rw NatTrans.comp-app (rw hom_equiv-unit at (hom_equiv-left_adjoint_uniq-hom-app x)))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (C : Type ℓ₁) ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃}
+      ⦃cE : Coded E⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄
+      {F : 𝒟 ⥤ ℰ} {G : ℰ ⥤ 𝒟} (adj : F ⊣ G) where
+    pub whisker_right-counit-app-app : (X₁ : 𝒞 ⥤ ℰ) (X₂ : C)
+        → (⇓ ((⇓ (whisker_right 𝒞 adj).counit).app X₁)).app X₂ ≡ (⇓ adj.counit).app (X₁.obj X₂)
+    unfolding whisker_right CategoryStruct-comp
+    whisker_right-counit-app-app X₁ X₂ =
+        rw (Category.id-comp ⦃c_obj = cE⦄, Category.comp-id ⦃c_obj = cE⦄)
 
-      pub unit-left_adjoint_uniq-hom_assoc : {Z : 𝒞 ⥤ 𝒞} (h : F' ⋙ G ⟹ Z)
-          → adj1.unit ≫ Functor.whisker_right left_adjoint_uniq.hom G ≫ h ≡ adj2.unit ≫ h
-      unit-left_adjoint_uniq-hom_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' unit-left_adjoint_uniq-hom h
+    pub whisker_right-unit-app-app : (X₁ : 𝒞 ⥤ 𝒟) (X₂ : C)
+        → (⇓ ((⇓ (whisker_right 𝒞 adj).unit).app X₁)).app X₂ ≡ (⇓ adj.unit).app (X₁.obj X₂)
+    unfolding whisker_right CategoryStruct-comp
+    whisker_right-unit-app-app X₁ X₂ =
+        rw (Category.id-comp ⦃c_obj = cD⦄, Category.comp-id ⦃c_obj = cD⦄)
 
-      pub unit-left_adjoint_uniq-hom-app :
-          (x : C) → (⇓ adj1.unit).app x ≫ G $₁ (⇓ left_adjoint_uniq.hom).app x ≡ (⇓ adj2.unit).app x
-      unit-left_adjoint_uniq-hom-app x =
-          ap (λ t. (⇓ adj1.unit).app x ≫ t)
-            (sym (Functor.whisker_right-app (left_adjoint_uniq).hom G x))
-          ∙ sym (NatTrans.comp-app adj1.unit (Functor.whisker_right (left_adjoint_uniq).hom G) x)
-          ∙ ap (λ t. (⇓ t).app x) unit-left_adjoint_uniq-hom
+    pub whisker_left-unit-app-app : (X₁ : 𝒟 ⥤ 𝒞) (X₂ : D)
+        → (⇓ ((⇓ (whisker_left 𝒞 adj).unit).app X₁)).app X₂ ≡ X₁ $₁ (⇓ adj.unit).app X₂
+    unfolding whisker_left CategoryStruct-comp
+    whisker_left-unit-app-app X₁ X₂ =
+        rw (Category.id-comp ⦃c_obj = cC⦄, Category.comp-id ⦃c_obj = cC⦄)
 
-      pub unit-left_adjoint_uniq-hom-app_assoc : (x : C) {Z : C} (h : G.obj (F'.obj x) ⟶⟨ 𝒞 ⟩ Z)
-          → (⇓ adj1.unit).app x ≫ G $₁ (⇓ left_adjoint_uniq.hom).app x ≫ h ≡ (⇓ adj2.unit).app x ≫ h
-      unit-left_adjoint_uniq-hom-app_assoc x h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (unit-left_adjoint_uniq-hom-app x) h
-
-      pub left_adjoint_uniq-hom-counit :
-          Functor.whisker_left G left_adjoint_uniq.hom ≫ adj2.counit ≡ adj1.counit
-      unfolding left_adjoint_uniq CategoryStruct-comp CategoryStruct-id DFunLike.coe
-          conjugate-Iso-Equiv
-      left_adjoint_uniq-hom-counit = NatTrans.ext' (
-          fun_ext λ _.
-            simp (conjugate_equiv_symm_apply_app, Functor.map-id, Category.id-comp {obj = D},
-                Category.assoc {obj = D})
-              (rw (← counit_naturality, ← Category.assoc, ← Functor.map-comp,
-                right_triangle_components, Functor.map-id, Category.id-comp)))
-
-      pub left_adjoint_uniq-hom-counit_assoc : {Z : 𝒟 ⥤ 𝒟} (h : 𝟭 𝒟 ⟹ Z)
-          → Functor.whisker_left G left_adjoint_uniq.hom ≫ adj2.counit ≫ h ≡ adj1.counit ≫ h
-      left_adjoint_uniq-hom-counit_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' left_adjoint_uniq-hom-counit h
-
-      pub left_adjoint_uniq-hom-app-counit : (x : D)
-          → (⇓ left_adjoint_uniq.hom).app (G.obj x) ≫ (⇓ adj2.counit).app x ≡ (⇓ adj1.counit).app x
-      left_adjoint_uniq-hom-app-counit x =
-          ap (λ t. t ≫ (⇓ adj2.counit).app x)
-            (sym (Functor.whisker_left-app G (left_adjoint_uniq).hom x))
-          ∙ sym (NatTrans.comp-app (Functor.whisker_left G (left_adjoint_uniq).hom) adj2.counit x)
-          ∙ ap (λ t. (⇓ t).app x) left_adjoint_uniq-hom-counit
-
-      pub left_adjoint_uniq-hom-app-counit_assoc : (x : D) {Z : D} (h : x ⟶⟨ 𝒟 ⟩ Z)
-          → (⇓ left_adjoint_uniq.hom).app (G.obj x) ≫ (⇓ adj2.counit).app x ≫ h
-            ≡ (⇓ adj1.counit).app x ≫ h
-      left_adjoint_uniq-hom-app-counit_assoc x h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (left_adjoint_uniq-hom-app-counit x) h
-
-    mod _ {F : 𝒞 ⥤ 𝒟} where
-      pub left_adjoint_uniq-inv-app :
-          {F' : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F' ⊣ G) (x : C)
-          → (⇓ (left_adjoint_uniq adj1 adj2).inv).app x
-            ≡ (⇓ (left_adjoint_uniq adj2 adj1).hom).app x
-      unfolding left_adjoint_uniq DFunLike.coe conjugate-Iso-Equiv
-      left_adjoint_uniq-inv-app adj1 adj2 x = refl
-
-      pub left_adjoint_uniq_trans :
-          {F' F'' : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F' ⊣ G) (adj3 : F'' ⊣ G)
-          → (left_adjoint_uniq adj1 adj2).hom ≫ (left_adjoint_uniq adj2 adj3).hom
-            ≡ (left_adjoint_uniq adj1 adj3).hom
-      unfolding left_adjoint_uniq
-      left_adjoint_uniq_trans {G} adj1 adj2 adj3 =
-          rw (conjugate-Iso-Equiv_symm_apply_inv adj1 adj2 (Iso.refl (𝒟 ⥤ᶜ 𝒞) G),
-            conjugate-Iso-Equiv_symm_apply_inv adj2 adj3 (Iso.refl (𝒟 ⥤ᶜ 𝒞) G),
-            conjugate-Iso-Equiv_symm_apply_inv adj1 adj3 (Iso.refl (𝒟 ⥤ᶜ 𝒞) G),
-            conjugate_equiv_symm_comp adj3 adj2 adj1 ((Iso.refl (𝒟 ⥤ᶜ 𝒞) G).inv)
-              ((Iso.refl (𝒟 ⥤ᶜ 𝒞) G).inv),
-            Category.comp-id ((Iso.refl (𝒟 ⥤ᶜ 𝒞) G).inv))
-
-      pub left_adjoint_uniq_trans_assoc :
-          {F' F'' : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F' ⊣ G) (adj3 : F'' ⊣ G) {Z : 𝒞 ⥤ 𝒟}
-          (h : F'' ⟹ Z)
-          → (left_adjoint_uniq adj1 adj2).hom ≫ (left_adjoint_uniq adj2 adj3).hom ≫ h
-            ≡ (left_adjoint_uniq adj1 adj3).hom ≫ h
-      left_adjoint_uniq_trans_assoc adj1 adj2 adj3 h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (left_adjoint_uniq_trans adj1 adj2 adj3) h
-
-      pub left_adjoint_uniq_trans_app :
-          {F' F'' : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F' ⊣ G) (adj3 : F'' ⊣ G) (x : C)
-          → (⇓ (left_adjoint_uniq adj1 adj2).hom).app x
-              ≫ (⇓ (left_adjoint_uniq adj2 adj3).hom).app x
-            ≡ (⇓ (left_adjoint_uniq adj1 adj3).hom).app x
-      unfolding CategoryStruct-comp
-      left_adjoint_uniq_trans_app adj1 adj2 adj3 x =
-          rw (← left_adjoint_uniq_trans adj1 adj2 adj3) refl
-
-      pub left_adjoint_uniq_trans_app_assoc :
-          {F' F'' : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F' ⊣ G) (adj3 : F'' ⊣ G) (x : C)
-          {Z : D} (h : F''.obj x ⟶⟨ 𝒟 ⟩ Z)
-          → (⇓ (left_adjoint_uniq adj1 adj2).hom).app x
-              ≫ (⇓ (left_adjoint_uniq adj2 adj3).hom).app x
-              ≫ h
-            ≡ (⇓ (left_adjoint_uniq adj1 adj3).hom).app x ≫ h
-      left_adjoint_uniq_trans_app_assoc adj1 adj2 adj3 x h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (left_adjoint_uniq_trans_app adj1 adj2 adj3 x) h
-
-      pub left_adjoint_uniq_refl :
-          {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) → (left_adjoint_uniq adj1 adj1).hom ≡ 𝟙ᶠ F
-      unfolding left_adjoint_uniq
-      left_adjoint_uniq_refl adj1 =
-          rw (conjugate-Iso-Equiv_symm_apply_inv adj1 adj1) (conjugate_equiv_symm_id adj1)
-
-      -- If `G` and `G'` are both right adjoint to `F`, then they are naturally isomorphic.
-      unfoldable pub right_adjoint_uniq : {G G' : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F ⊣ G') → G ≅ᶠ G'
-      right_adjoint_uniq adj1 adj2 = ⟦ conjugate-Iso-Equiv adj1 adj2 ⟧ (Iso.refl (𝒞 ⥤ᶜ 𝒟) F)
-
-    mod _ {F : 𝒞 ⥤ 𝒟} {G G' : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F ⊣ G') where
-      pub hom_equiv_symm_right_adjoint_uniq-hom-app : (x : D)
-          → ⟦ Equiv.symm (hom_equiv adj2 (G.obj x) x) ⟧
-              ((⇓ (right_adjoint_uniq adj1 adj2).hom).app x)
-            ≡ (⇓ adj1.counit).app x
-      unfolding right_adjoint_uniq
-      hom_equiv_symm_right_adjoint_uniq-hom-app x =
-          let c = (⇓ adj1.counit).app x in
-          rw (conjugate-Iso-Equiv_apply_hom adj1 adj2 (Iso.refl (𝒞 ⥤ᶜ 𝒟) F),
-            conjugate_equiv_apply_app adj1 adj2 (𝟙ᶠ F) x, NatTrans.id-app F (G.obj x),
-            Functor.map-id G' (F.obj (G.obj x)), Category.id-comp (G' $₁ c),
-            hom_equiv-counit adj2 (G.obj x) x, Functor.map-comp F, Category.assoc,
-            counit_naturality adj2 c, left_triangle_components_assoc adj2 (G.obj x) c)
-
-      pub unit-right_adjoint_uniq-hom-app : (x : C)
-          → (⇓ adj1.unit).app x ≫ (⇓ (right_adjoint_uniq adj1 adj2).hom).app (F.obj x)
-            ≡ (⇓ adj2.unit).app x
-      unfolding right_adjoint_uniq CategoryStruct-id DFunLike.coe conjugate-Iso-Equiv
-      unit-right_adjoint_uniq-hom-app x =
-          simp (conjugate_equiv_apply_app, Functor.map-id, Category.id-comp)
-            (rw (← unit_naturality_assoc, ← Functor.map-comp, left_triangle_components,
-              Functor.map-id, Category.comp-id))
-
-      pub unit-right_adjoint_uniq-hom-app_assoc : (x : C) {Z : C} (h : G'.obj (F.obj x) ⟶⟨ 𝒞 ⟩ Z)
-          → (⇓ adj1.unit).app x ≫ (⇓ (right_adjoint_uniq adj1 adj2).hom).app (F.obj x) ≫ h
-            ≡ (⇓ adj2.unit).app x ≫ h
-      unit-right_adjoint_uniq-hom-app_assoc x h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (unit-right_adjoint_uniq-hom-app x) h
-
-      pub unit-right_adjoint_uniq-hom :
-          adj1.unit ≫ Functor.whisker_left F (right_adjoint_uniq adj1 adj2).hom ≡ adj2.unit
-      unit-right_adjoint_uniq-hom =
-          NatTrans.ext' (fun_ext λ x. rw NatTrans.comp-app (unit-right_adjoint_uniq-hom-app x))
-
-      pub unit-right_adjoint_uniq-hom_assoc : {Z : 𝒞 ⥤ 𝒞} (h : F ⋙ G' ⟹ Z)
-          → adj1.unit ≫ Functor.whisker_left F (right_adjoint_uniq adj1 adj2).hom ≫ h
-            ≡ adj2.unit ≫ h
-      unit-right_adjoint_uniq-hom_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' unit-right_adjoint_uniq-hom h
-
-      pub right_adjoint_uniq-hom-app-counit : (x : D)
-          → F $₁ (⇓ (right_adjoint_uniq adj1 adj2).hom).app x ≫ (⇓ adj2.counit).app x
-            ≡ (⇓ adj1.counit).app x
-      unfolding right_adjoint_uniq
-      right_adjoint_uniq-hom-app-counit x =
-          let c = (⇓ adj1.counit).app x in
-          rw (conjugate-Iso-Equiv_apply_hom adj1 adj2 (Iso.refl (𝒞 ⥤ᶜ 𝒟) F),
-            conjugate_equiv_apply_app adj1 adj2 (𝟙ᶠ F) x, NatTrans.id-app F (G.obj x),
-            Functor.map-id G' (F.obj (G.obj x)), Category.id-comp (G' $₁ c), Functor.map-comp F,
-            Category.assoc, counit_naturality adj2 c,
-            left_triangle_components_assoc adj2 (G.obj x) c)
-
-      pub right_adjoint_uniq-hom-app-counit_assoc : (x : D) {Z : D} (h : x ⟶⟨ 𝒟 ⟩ Z)
-          → F $₁ (⇓ (right_adjoint_uniq adj1 adj2).hom).app x ≫ (⇓ adj2.counit).app x ≫ h
-            ≡ (⇓ adj1.counit).app x ≫ h
-      right_adjoint_uniq-hom-app-counit_assoc x h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (right_adjoint_uniq-hom-app-counit x) h
-
-      pub right_adjoint_uniq-hom-counit :
-          Functor.whisker_right (right_adjoint_uniq adj1 adj2).hom F ≫ adj2.counit ≡ adj1.counit
-      right_adjoint_uniq-hom-counit =
-          NatTrans.ext' (fun_ext λ x. rw NatTrans.comp-app (right_adjoint_uniq-hom-app-counit x))
-
-      pub right_adjoint_uniq-hom-counit_assoc : {Z : 𝒟 ⥤ 𝒟} (h : 𝟭 𝒟 ⟹ Z)
-          → Functor.whisker_right (right_adjoint_uniq adj1 adj2).hom F ≫ adj2.counit ≫ h
-            ≡ adj1.counit ≫ h
-      right_adjoint_uniq-hom-counit_assoc h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' right_adjoint_uniq-hom-counit h
-
-      pub right_adjoint_uniq-inv-app : (x : D)
-          → (⇓ (right_adjoint_uniq adj1 adj2).inv).app x
-            ≡ (⇓ (right_adjoint_uniq adj2 adj1).hom).app x
-      unfolding right_adjoint_uniq DFunLike.coe conjugate-Iso-Equiv
-      right_adjoint_uniq-inv-app x = refl
-
-    mod _ {F : 𝒞 ⥤ 𝒟} {G G' G'' : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) (adj2 : F ⊣ G') (adj3 : F ⊣ G'') where
-      pub right_adjoint_uniq_trans :
-          (right_adjoint_uniq adj1 adj2).hom ≫ (right_adjoint_uniq adj2 adj3).hom
-          ≡ (right_adjoint_uniq adj1 adj3).hom
-      unfolding right_adjoint_uniq
-      right_adjoint_uniq_trans = rw (conjugate-Iso-Equiv_apply_hom adj1 adj2 (Iso.refl (𝒞 ⥤ᶜ 𝒟) F),
-          conjugate-Iso-Equiv_apply_hom adj2 adj3 (Iso.refl (𝒞 ⥤ᶜ 𝒟) F),
-          conjugate-Iso-Equiv_apply_hom adj1 adj3 (Iso.refl (𝒞 ⥤ᶜ 𝒟) F),
-          conjugate_equiv-comp adj1 adj2 adj3 ((Iso.refl (𝒞 ⥤ᶜ 𝒟) F).hom)
-            ((Iso.refl (𝒞 ⥤ᶜ 𝒟) F).hom),
-          Category.comp-id ((Iso.refl (𝒞 ⥤ᶜ 𝒟) F).hom))
-
-      pub right_adjoint_uniq_trans_assoc : {Z : 𝒟 ⥤ 𝒞} (h : G'' ⟹ Z)
-          → (right_adjoint_uniq adj1 adj2).hom ≫ (right_adjoint_uniq adj2 adj3).hom ≫ h
-            ≡ (right_adjoint_uniq adj1 adj3).hom ≫ h
-      right_adjoint_uniq_trans_assoc h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' right_adjoint_uniq_trans h
-
-      pub right_adjoint_uniq_trans_app : (x : D)
-          → (⇓ (right_adjoint_uniq adj1 adj2).hom).app x
-              ≫ (⇓ (right_adjoint_uniq adj2 adj3).hom).app x
-            ≡ (⇓ (right_adjoint_uniq adj1 adj3).hom).app x
-      right_adjoint_uniq_trans_app x =
-          sym (
-            NatTrans.comp-app (right_adjoint_uniq adj1 adj2).hom (right_adjoint_uniq adj2 adj3).hom
-              x)
-          ∙ ap (λ t. (⇓ t).app x) right_adjoint_uniq_trans
-
-      pub right_adjoint_uniq_trans_app_assoc : (x : D) {Z : C} (h : G''.obj x ⟶⟨ 𝒞 ⟩ Z)
-          → (⇓ (right_adjoint_uniq adj1 adj2).hom).app x
-              ≫ (⇓ (right_adjoint_uniq adj2 adj3).hom).app x
-              ≫ h
-            ≡ (⇓ (right_adjoint_uniq adj1 adj3).hom).app x ≫ h
-      right_adjoint_uniq_trans_app_assoc x h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (right_adjoint_uniq_trans_app x) h
-
-    pub right_adjoint_uniq_refl :
-        {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj1 : F ⊣ G) → (right_adjoint_uniq adj1 adj1).hom ≡ 𝟙ᶠ G
-    unfolding right_adjoint_uniq
-    right_adjoint_uniq_refl adj1 =
-        rw (conjugate-Iso-Equiv_apply_hom adj1 adj1, conjugate_equiv-id adj1)
+    pub whisker_left-counit-app-app : (X₁ : ℰ ⥤ 𝒞) (X₂ : E)
+        → (⇓ ((⇓ (whisker_left 𝒞 adj).counit).app X₁)).app X₂ ≡ X₁ $₁ (⇓ adj.counit).app X₂
+    unfolding whisker_left CategoryStruct-comp
+    whisker_left-counit-app-app X₁ X₂ =
+        rw (Category.id-comp ⦃c_obj = cC⦄, Category.comp-id ⦃c_obj = cC⦄)
 
 -- ── rulesets
-pub ruleset simps = (Adjunction.unit-left_adjoint_uniq-hom,
-    Adjunction.unit-left_adjoint_uniq-hom_assoc, Adjunction.unit-right_adjoint_uniq-hom-app,
-    Adjunction.unit-right_adjoint_uniq-hom, Adjunction.right_adjoint_uniq_trans,
-    Adjunction.right_adjoint_uniq_trans_app, Adjunction.right_adjoint_uniq_trans_app_assoc,
-    Adjunction.unit-left_adjoint_uniq-hom-app, Adjunction.unit-left_adjoint_uniq-hom-app_assoc,
-    Adjunction.right_adjoint_uniq-hom-app-counit, Adjunction.right_adjoint_uniq-hom-counit,
-    Adjunction.right_adjoint_uniq-hom-counit_assoc, Adjunction.left_adjoint_uniq-hom-counit,
-    Adjunction.left_adjoint_uniq-hom-counit_assoc, Adjunction.left_adjoint_uniq_trans,
-    Adjunction.left_adjoint_uniq_trans_app, Adjunction.left_adjoint_uniq-hom-app-counit,
-    Adjunction.left_adjoint_uniq-hom-app-counit_assoc, Adjunction.left_adjoint_uniq_trans_app_assoc,
-    Adjunction.unit-right_adjoint_uniq-hom_assoc,
-    Adjunction.right_adjoint_uniq-hom-app-counit_assoc, Adjunction.left_adjoint_uniq_trans_assoc,
-    Adjunction.right_adjoint_uniq_refl, Adjunction.left_adjoint_uniq_refl,
-    Adjunction.unit-right_adjoint_uniq-hom-app_assoc, Adjunction.right_adjoint_uniq_trans_assoc)
+pub ruleset simps = (Adjunction.whisker_right-counit-app-app, Adjunction.whisker_left-unit-app-app,
+    Adjunction.whisker_right-unit-app-app, Adjunction.whisker_left-counit-app-app)

@@ -1,89 +1,24 @@
-// Copyright 2023 Google LLC
-// SPDX-License-Identifier: Apache-2.0
-// Modified by Anthropic, 2026-12-14
+The copyright and author lines of the files of CORE-MATH whose methods we follow.
 
-#![dialect(Rust)]
+src/binary64/acosh/acosh.c
+  Copyright (c) 2023 Alexei Sibidanov.
 
-use std::cmp::Ordering;
+src/binary64/asinh/asinh.c
+  Copyright (c) 2023-2025 Alexei Sibidanov <sibid@uvic.ca>.
 
-struct Node<T> {
-    value: T,
-    left: Tree<T>,
-    right: Tree<T>,
-}
+src/binary64/cbrt/cbrt.c
+  Copyright (c) 2021-2022 Alexei Sibidanov.
 
-struct Tree<T> {
-    root: Option<Box<Node<T>>>,
-}
+src/binary64/cosh/cosh.c
+  Copyright (c) 2023-2025 Alexei Sibidanov <sibid@uvic.ca>
 
-impl<T: Ord + Clone> Tree<T> {
-    fn new() -> Self {
-        Tree { root: None }
-    }
+src/binary64/log/log.c
+  Copyright (c) 2022 INRIA and CERN.
+  Authors: Paul Zimmermann and Tom Hubrecht.
 
-    fn insert(&mut self, value: T) -> bool {
-        match &mut self.root {
-            Some(node) => match value.cmp(&node.value) {
-                Ordering::Less => node.left.insert(value),
-                Ordering::Greater => node.right.insert(value),
-                Ordering::Equal => false,
-            },
-            None => {
-                self.root = Some(Box::new(Node {
-                    value,
-                    left: Tree::new(),
-                    right: Tree::new(),
-                }));
-                true
-            }
-        }
-    }
+src/binary64/log10/log10.c
+  Copyright (c) 2022-2025 INRIA and CERN.
+  Authors: Paul Zimmermann and Tom Hubrecht.
 
-    fn contains(&self, value: &T) -> bool {
-        let mut current = self;
-        while let Some(node) = &current.root {
-            if *value == node.value {
-                return true;
-            }
-            current = if *value < node.value { &node.left } else { &node.right };
-        }
-        false
-    }
-
-    fn height(&self) -> usize {
-        match &self.root {
-            Some(node) => 1 + node.left.height().max(node.right.height()),
-            None => 0,
-        }
-    }
-
-    fn in_order(&self) -> Vec<T> {
-        let mut values = Vec::new();
-        if let Some(node) = &self.root {
-            values.extend(node.left.in_order());
-            values.push(node.value.clone());
-            values.extend(node.right.in_order());
-        }
-        values
-    }
-}
-
-fn main() {
-    let mut numbers = Tree::new();
-    for n in [50, 30, 70, 20, 40, 30, 60, 80, 45] {
-        if !numbers.insert(n) {
-            println!("{n} is already in the tree");
-        }
-    }
-    println!("Sorted: {:?}", numbers.in_order());
-    println!("Height: {}", numbers.height());
-    for n in [45, 55] {
-        println!("Contains {n}? {}", numbers.contains(&n));
-    }
-
-    let mut words = Tree::new();
-    for word in "pear fig apple plum fig cherry".split_whitespace() {
-        words.insert(word.to_string());
-    }
-    println!("Words: {}", words.in_order().join(", "));
-}
+src/binary64/sinh/sinh.c
+  Copyright (c) 2023-2026 Alexei Sibidanov and Paul Zimmermann.

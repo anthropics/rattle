@@ -1,51 +1,42 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ContinuousMonoidHom`.
+-- What the library has under `ContinuousMulEquiv`.
 
-pub from mathlib.Topology.Algebra.ContinuousMonoidHom use ContinuousMonoidHom
-pub from mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom use
-    Continuous-to_fun, coded, coe-coe, coe-comp, coe-id, coe-one, coe-to_continuous_map,
-    coe-to_monoid_hom, comm_group, comm_monoid, comp-to_fun, continuous_map_class, coprod-to_fun,
-    diag-to_fun, ext, ext_iff, fst-to_fun, fun_like, has_one, id-to_fun, inhabited, inl-to_fun,
-    inr-to_fun, inv-to_fun, monoid_hom_class, mul-to_fun, mul_apply, one-to_fun, pow_apply,
-    prod-to_fun, prod_map-to_fun, snd-to_fun, swap-to_fun, to_continuous_map,
-    to_continuous_map-Injective, to_continuous_map-to_continuous_monoid_hom,
-    to_monoid_hom-Injective, to_monoid_hom-to_continuous_monoid_hom
-unfoldable pub from mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom use
-    comp, coprod, diag, fst, id, inl, inr, inv, mul, of_class, prod, prod_map, snd, swap,
-    to_continuous_monoid_hom
-pub from mathlib.Topology.Algebra.Group.CompactOpen.ContinuousMonoidHom use
-    Continuous-comp, Continuous-comp_left, Continuous-comp_right, Continuous-of_Continuous-uncurry,
-    IsClosedEmbedding-coe, IsClosedEmbedding-to_continuous_map, IsEmbedding-to_continuous_map,
-    IsInducing-to_continuous_map, LocallyCompactSpace-of_EquicontinuousAt,
-    LocallyCompactSpace-of_HasBasis, compact_space, continuous_eval, continuous_eval_const,
-    is_topological_group, range-to_continuous_map, t2_space, topological_space
-unfoldable pub from mathlib.Topology.Algebra.Group.CompactOpen.ContinuousMonoidHom use
-    comp_left, comp_right
+pub from mathlib.MeasureTheory.Group.Measure.ContinuousMulEquiv use is_haar_measure_map
+pub from mathlib.Topology.Algebra.ContinuousMonoidHom use ContinuousMulEquiv
+pub from mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv use
+    Continuous-inv_fun, Continuous-to_fun, apply_eq_iff_eq, apply_symm_apply, bijective, coded,
+    coe-mk, coe-mk', coe-to_homeomorph_symm, coe_refl, coe_trans, comp_symm_eq, eq-comp_symm,
+    eq_symm_apply, eq_symm_comp, equiv_like, equiv_like-inv-eq_symm, ext, ext_iff, homeomorph_class,
+    inhabited, injective, inv_fun-eq_symm, mk, mul_equiv_class, refl_apply, self_comp_symm,
+    self_trans_symm, surjective, symm_Bijective, symm_apply_apply, symm_apply_eq, symm_comp-eq,
+    symm_comp_self, symm_symm, symm_trans_apply, symm_trans_self, to_equiv-eq-coe, to_homeomorph,
+    to_homeomorph-eq-coe, to_mul_equiv-eq-coe, trans_apply, unique
+unfoldable pub from mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv use
+    mk', of_unique, refl, symm, trans
+unfoldable pub from mathlib.Topology.Algebra.Group.Units.ContinuousMulEquiv use pi_units
+pub from mathlib.Topology.Algebra.Module.TransferInstance.ContinuousMulEquiv use
+    is_topological_group
+unfoldable pub from mathlib.Topology.Maps.Strict.Group.ContinuousMulEquiv use
+    quotient_ker_equiv_range
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coe-coe,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coe-comp,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coe-id,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coe-one,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coe-to_continuous_map,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coe-to_monoid_hom,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.comp-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.coprod-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.diag-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.fst-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.id-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.inl-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.inr-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.inv-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.mul-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.mul_apply,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.one-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.pow_apply,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.prod-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.prod_map-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.snd-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.swap-to_fun,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.to_continuous_map-to_continuous_monoid_hom,
-    mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom.to_monoid_hom-to_continuous_monoid_hom)
+pub ruleset simps =
+    (mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.apply_symm_apply,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.coe-mk,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.coe-mk',
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.coe-to_homeomorph_symm,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.coe_refl,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.coe_trans,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.equiv_like-inv-eq_symm,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.refl_apply,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.self_comp_symm,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.self_trans_symm,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.symm_apply_apply,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.symm_comp_self,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.symm_symm,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.symm_trans_apply,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.symm_trans_self,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.to_mul_equiv-eq-coe,
+      mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMulEquiv.trans_apply)

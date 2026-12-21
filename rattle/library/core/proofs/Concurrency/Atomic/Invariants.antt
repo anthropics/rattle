@@ -1,404 +1,207 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each operation keeps both parts of an invariant.
-mod Invariants {𝓁} where
-from Rattle.core.crate.proofs.Concurrency.Atomic.Histories {𝓁} use
-    IsLatest, found_number, is_latest, latest_kept, published_of, seen_if, still_numbers, with_law,
-    writes_if, written_published
-from Rattle.core.crate.proofs.Concurrency.Atomic.Step {𝓁} use Justifies, Keeps, Stepped
-from Rattle.core.specs.Threads.Atomic use
-    Content, Finding, FindsLatest, IsOperation, Landing, MayUse, Operation, Wrote, after,
-    after_landing, any_load, any_operation, before, before_landing, by_history, exchanges,
-    if_written, is_read, keeps_each, keeps_either, keeps_history, keeps_latest, loads, matches,
-    new_content, on_either, on_latest, shared_under, with_contents, word_size
-from Rattle.core.specs.Threads.AtomicWord use
-    AllContents, AtomicInvariant, History, HoldsContent, Kind, Writers, carries, each_under,
-    history_under, latest_if_any, only_updates
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Views use no_accesses, ⊆_trans, ◌⊆◌
-from RattleDenotation.Operations use AtomicOp
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Options use is_some
-from RattleLanguage.Value use Pointer
-from RattleMachine.History use Message, View, join
-from RattleOwnership.Formula {𝓁} use Formula, fat, ◌⋆◌
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean
+-- Making and dropping an `Atomic<T>`.
+from RattleGenerated.Prelude use ThisTarget
+mod Making {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use zero
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+from Rattle.core.crate.proofs.Concurrency.Atomic.Plain {𝓁} use
+    Given, cell, given, holding, in_cell, in_struct, its_layout
+from Rattle.core.crate.proofs.Unsafe.Memory.CellDrops {𝓁} use bound_floor, cell_generics, drop_cell
+use Rattle.core.crate.src
+from Rattle.core.specs.Threads.Atomic use is_made_from
+from Rattle.core.specs.Threads.AtomicWord use only_field, word_type
+from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use struct_value, wrapping
+from Rattle.core.specs.Lemmas.Threads.PlainSharing {𝓁} use Atomic, atomic_means, atomic_owned
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use only_starred, passing_in, scalar_owned
+from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use cell_to_drop, only_cause
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use arguments_of
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use known_struct, owned_out
+from Rattle.core.specs.Lemmas.Written use with_clause
+from Rattle.core.specs.Threads.PlainAtomic {𝓁} use IsAScalar
+use Rattle.core.types {𝓁} as types
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
+from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_listed
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, given as given_that
+from RattleAssertions.Shares use whole
+from RattleContracts.Steps use implementing
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleContracts.Witness {𝓁} use unpinned
+from RattleDescriptions.Calls use panic
+from RattleDescriptions.Use {𝓁} use Basics
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use instance_of, scalar, to_args
+from RattleLanguage.Value use Value, int, ptr, unit
+from RattleOwnership.Builtin {𝓁} use Scalar
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model, left_of, nil
+from RattleOwnership.Name {𝓁} use Name, a_witness, concrete_of, datum, item
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Place {𝓁} use points, room
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleSep.Operations.SeqCst {𝓁} use NoneIn
-from RattleSep.Script {𝓁} use in_left, update_at, ◌▸◌
-from RattleSep.State.Messages {𝓁} use AtomicStep, after_writing, new_message, stored_by
+from RattleOwnership.Values use field_pointer, first_value, pointer_of
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Fields {𝓁} use points_field, points_fields, rooms_room
+from RattleSep.Places.Laws {𝓁} use points_place, points_room, points_typed
+from RattleSep.Statements.Accesses {𝓁} use loading, loading_from, releasing, reserving, storing
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
+from RattleSep.Statements.Steps {𝓁} use returning, rewriting, typing
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc, at_join, at_later, at_mono, at_objective, at_seen, at_split, comm,
-    emp_objective, first, forget, from_view, itself, join_⊆, mono, rotate, second, to_view, ⊆_left,
-    ⊆_right, ◌⨾◌
+    alone, along, applied, assoc, assuming, comm, first, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Rules.Words {𝓁} use step_world_objective, still_represents
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give, picking
+from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use
+    all_met_above, called, declared_at, goal_contract, known_by
+from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Lifetime use meet_right, ⊑_meet, ⊑_refl
+from RattleTypes.Observing use observed_mono
+from RattleTyping.Givens {𝓁} use use_among
+from std.List use [], ◌∷◌
+from std.Option use none
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃kind : Kind⦄ where
-  mod _ (K : Content → Formula) (p : Pointer) (born : View) where
-    abbrev all_carry : List Message → Assertion
-    all_carry messages = mean (each_under K p born messages)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub made : (it : Given) (ty : Ty) (v : Value)
+      → let Self = Atomic (Scalar ty) in
+        let result = holding it (Scalar ty) v in
+        emp ⊢ exists λ (o : Model × Value).
+          given_that (result ≡ o.1) (own Self o.0 result)
+          ∗ observed (λ _. Unit {𝓁})
+          ∗ mean (is_made_from (concrete_of Self) o.1 v)
+  made it ty v =
+      let result = holding it (Scalar ty) v in
+      choosing _ (nil, result)
+        (give (its_layout it (Scalar ty), refl)
+          ⨾ only_starred (atomic_owned it.defines ty nil result ⨾ give refl) λ _. tt)
 
-    taken_from : (m : Message) (newer older : List Message)
-        → all_carry (newer ++ m ∷ older) ⊢ mean (carries K p born m) ∗ all_carry (newer ++ older)
-    taken_from m [] older = itself
-    taken_from m (_ ∷ newer) older = mono itself (taken_from m newer older) ⨾ rotate _ _ _
+  any_value : Basics → (v : Value) (T : Name) → IsAScalar T → emp ⊢ own T (scalar_model v) v
+  any_value G v (item (scalar ty) zero (datum (a_witness _))) e =
+      scalar_owned G ty v
+      ⨾ along (λ c. own (item (scalar ty) 0 (datum (a_witness c))) (scalar_model v) v) e
+  any_value _ _ _ never = absurd never
 
-    put_among : (m : Message) (newer older : List Message)
-        → mean (carries K p born m) ∗ all_carry (newer ++ older) ⊢ all_carry (newer ++ m ∷ older)
-    put_among m [] older = itself
-    put_among m (_ ∷ newer) older = rotate _ _ _ ⨾ mono itself (put_among m newer older)
+  pub sync-atomic-plain-impl-Atomic-T-into_inner-by_hand :
+      goals.sync-atomic-plain-impl-Atomic-T-into_inner
+  sync-atomic-plain-impl-Atomic-T-into_inner-by_hand G B generics uses _ _ =
+      let it =
+        given G B goals.sync-atomic-plain-impl-Atomic-T-into_inner-uses uses refl refl refl in
+      let K = it.known in
+      let T = generics.T.name in
+      let word_type = concrete_of T in
+      let cell_type = cell it T in
+      let atomic_type = concrete_of (Atomic T) in
+      implementing src.sync-atomic-plain-impl-Atomic-T-into_inner [ word_type ]
+        (goal_contract contracts.sync-atomic-plain-impl-Atomic-T-into_inner-contract none B
+          generics)
+        K refl refl
+        λ g _ _ _ _. do
+          is_scalar ← obtain "pre"
+              (first _ ⨾ first _ ⨾ owned_out (atomic_means it.defines T) atomic_type _ _)
+          typed ← typing 0 refl
+          let outer = struct_value (in_struct it T) typed
+          let inside = struct_value (in_cell it T) outer.2.0
+          let word = inside.0.0
+          let shape = sym (ap (wrapping atomic_type) inside.1 ∙ outer.1)
+          let self = wrapping atomic_type (wrapping cell_type word)
+          rewriting 0 refl shape
+          p ← reserving "self" "storage" refl
+          storing "self" refl itself
+          loading_from whole word (points atomic_type whole p self) "self" refl (
+              points_field whole p (known_variant {types = [ cell_type ]} K atomic_type 0 refl)
+                (wrapping cell_type word, tt) 0 refl
+              ⨾ mono
+                  (points_field whole _ (known_variant {types = [ word_type ]} K cell_type 0 refl)
+                    (word, tt) 0 refl)
+                  (picking _ (wrapping cell_type word))
+              ⨾ assoc _ _ _
+              ⨾ mono itself (
+                  assuming _ _ _ (
+                    mono (comm _ _) itself
+                    ⨾ assoc _ _ _
+                    ⨾ mono itself (mono (picking _ word) itself ⨾ applied _)
+                    ⨾ applied _)))
+          loading _ _ "self" refl itself
+          past_copies refl
+          returning refl
+          releasing "self" "storage" refl (mono (points_room _ _ _) itself)
+          leaving [] refl (
+              choosing _ (scalar_model word, word)
+                (give (ap (λ v. only_field (only_field v)) shape)
+                  ⨾ only_starred (any_value G word T is_scalar ⨾ give refl) λ _. tt))
 
-    each_after :
-        {o : AtomicOp} {V : View} {messages : List Message} (s : AtomicStep o word_size V messages)
-        (U : View) (new : Option Content) (bytes : Option Bytes)
-        → Wrote p new bytes
-        → all_carry messages at U ∗ mean (if_written new K) at s.view
-          ⊢ all_carry (after_writing s bytes) at join U s.view
-    each_after s U _ none _ = first _ ⨾ at_later _ (⊆_left U s.view)
-    each_after s U none (some _) it = absurd it
-    each_after s U (some n) (some bytes) it =
-        comm _ _
-        ⨾ mono
-            (add_emp
-              ⨾ mono (at_seen (⊆_right U s.view)) (to_view _ (at_objective _ _))
-              ⨾ at_join _ _ _)
-            (at_later _ (⊆_left U s.view))
-        ⨾ at_join _ _ _
-        ⨾ at_mono _ (
-            mono (choosing _ (n, s.view, still_represents it, ⊆_right born s.view) itself)
-              (along all_carry s.position.parts)
-            ⨾ put_among (new_message s bytes) s.position.passed
-                (s.position.found ∷ s.position.older))
-
-  has_numbers :
-      (latest : Option (Writers × (Content → Formula))) (p : Pointer) (born : View)
-      (messages : List Message)
-      → mean (latest_if_any latest p born messages) ⊢ truth (AllContents p messages)
-  has_numbers none _ _ _ = itself
-  has_numbers (some _) _ _ _ = for_each λ z. forget ⨾ give z.2
-
-  is_written : (b : Bool) (n : Content) → is_some (cond b (some n) none) ≡ b
-  is_written true _ = refl
-  is_written false _ = refl
-
-  -- ---- One step
-
-  mod _ {o : AtomicOp} {V : View} {messages : List Message} (p : Pointer) (action : Operation)
-      (ordered : Bool) (P : Formula) (Q : Content → Formula) (born U : View)
-      (s : AtomicStep o word_size V messages) (is : IsOperation p action o) (since : born ⊆ V) where
-    abbrev Finds : Content → Type 0
-    Finds old = HoldsContent p old s.position.found.bytes
-
-    abbrev KeptUnder : AtomicInvariant {𝓁} → Type (𝓁 + 1)
-    KeptUnder it = Stepped (history_under it p) p ordered (mean P) (λ old. mean (Q old)) born U s
-
-    by_latest : (writers : Writers) (I K : Content → Formula)
-        → (ordered ≡ true → NoneIn (published_of writers messages) s.position.passed)
-        → ((old : Content) → Finds old → IsLatest p s writers ordered)
-        → ((old : Content) (W : View)
-            → Finds old
-            → let new = new_content action old in
-              mean (before action I old W ⋆ P)
-              ⇛ mean (after new I old W ⋆ if_written new K ⋆ Q old))
-        → KeptUnder (record { each = K; latest = some (writers, I) })
-    by_latest writers I K respects why valid = by do
-      begin [ "history", "mine" ]
-      have [ "history" ] [ "latest", "each" ] (at_split _ _ _)
-      update [ "latest", "mine" ] [ "latest", "mine" ] (
-          latest_kept writers I p action ordered P
-            (λ old. if_written (new_content action old) K ⋆ Q old) born U s is since respects why
-            valid)
-      z ← obtain "mine" itself
-      have [ "mine" ] [ "new", "result" ] (at_split _ _ _)
-      have [ "each", "new" ] [ "each" ] (
-          each_after K p born s U (new_content action z.0)
-            (stored_by o word_size s.position.found.bytes) (is.writing z.0 _ z.1))
-      have [ "latest", "each" ] [ "history" ] (at_join _ _ _)
-      finish [ "history", "result" ] (mono itself (choosing _ z itself))
-
-    by_each : (it : AtomicInvariant {𝓁})
-        → ((old : Content)
-            → Finds old
-            → (bytes : Option Bytes) → Wrote p (new_content action old) bytes
-            → mean (latest_if_any it.latest p born messages)
-              ⊢ mean (latest_if_any it.latest p born (after_writing s bytes)))
-        → ((old : Content) (W : View)
-            → Finds old
-            → mean (before action it.each old W ⋆ P)
-              ⇛ mean (fat W (it.each old) ⋆ if_written (new_content action old) it.each ⋆ Q old))
-        → KeptUnder it
-    by_each it stays_true valid = by do
-      begin [ "history", "mine", "_" ]
-      let K = it.each
-      let here = s.position
-      let bytes = stored_by o word_size here.found.bytes
-      have [ "history" ] [ "latest", "found", "others" ] (
-          at_split _ _ _
-          ⨾ mono itself (
-              at_mono _ (
-                along (all_carry K p born) here.parts
-                ⨾ taken_from K p born here.found here.passed here.older)
-              ⨾ at_split _ _ _))
-      z ← obtain "found" (at_exists _ _ _)
-      have [ "found" ] [ "seen", "found" ]
-          (at_split _ _ _ ⨾ mono itself (from_view _ (at_objective _ _)))
-      let wrote = is.writing z.0 _ z.2
-      let acquires = λ (e : is_read action ≡ true).
-          ⊆_trans z.3 (join_⊆ (⊆_trans since s.grows) (s.acquires (sym is.reading ∙ e)))
-      have [ "found", "mine" ] [ "all" ] (
-          mono
-            (alone
-              ⨾ mono (to_view s.view (at_objective _ _))
-                  (seen_if (is_read action) z.1 s.view acquires)
-              ⨾ at_join _ _ _)
-            (at_later _ s.grows)
-          ⨾ at_join _ _ _)
-      update [ "all" ] [ "all" ]
-          (update_at s.view step_world_objective (in_left _ (valid z.0 z.1 z.2)))
-      have [ "all" ] [ "found", "new", "result" ] (
-          at_split _ _ _
-          ⨾ mono (from_view _ (at_objective _ _) ⨾ to_view U (at_objective _ _)) (at_split _ _ _))
-      have [ "seen", "found" ] [ "found" ] (at_join _ _ _)
-      have [ "found", "others" ] [ "each" ] (
-          at_join _ _ _
-          ⨾ at_mono _ (
-              mono (choosing _ z itself) itself
-              ⨾ put_among K p born here.found here.passed here.older
-              ⨾ along (all_carry K p born) (sym here.parts)))
-      have [ "each", "new" ] [ "each" ]
-          (each_after K p born s U (new_content action z.0) bytes wrote)
-      have [ "latest", "each" ] [ "history" ] (
-          mono (at_mono _ (stays_true z.0 z.2 bytes wrote) ⨾ at_later _ (⊆_left U s.view)) itself
-          ⨾ at_join _ _ _)
-      finish [ "history", "result" ] (mono itself (choosing _ (z.0, z.2) itself))
-
-  -- ---- Each way to keep an invariant
-
-  unwritten :
-      {o : AtomicOp} {V : View} {messages : List Message} (J : List Message → Formula) (p : Pointer)
-      (s : AtomicStep o word_size V messages) (bytes : Option Bytes)
-      → Wrote p none bytes
-      → mean (J messages) ⊢ mean (J (after_writing s bytes))
-  unwritten _ _ _ none _ = itself
-  unwritten _ _ _ (some _) it = absurd it
-
-  both_by_latest :
-      (writers : Writers) (I K : Content → Formula) (p : Pointer) (action : Operation)
-      (ordered : Bool) (P : Formula) (Q : Content → Formula)
-      → FindsLatest writers action ordered
-      → Keeps
-          (history_under (record { each = K; latest = some (writers, I) }) p)
-          p action ordered
-          (mean (keeps_latest I K action P Q ⋆ P))
-          λ old. mean (Q old)
-  both_by_latest writers I K p action ordered P Q may = record {
-    numbers = λ born messages. first _ ⨾ has_numbers (some (writers, I)) p born messages;
-    published = published_of writers;
-    is_published = λ _ messages.
-        mono (first _ ⨾ for_each λ _. first _) itself ⨾ written_published writers messages;
-    stepped = λ _ born V U _ s is since respects.
-        with_law (Content × View) (λ y. before action I y.0 y.1 ⋆ P)
-          (λ y. let new = new_content action y.0 in after new I y.0 y.1 ⋆ if_written new K ⋆ Q y.0)
-          V
-          λ valid.
-            by_latest p action ordered P Q born U s is since writers I K respects
-              (is_latest p s writers action ordered may is) λ old W _. valid (old, W);
-  }
-
-  -- The operation keeps J, whichever value it finds.
-  abbrev Leaves : History {𝓁} → Pointer → Operation → Type (𝓁 + 1)
-  Leaves J p action =
-      (o : AtomicOp) (born V : View) (messages : List Message)
-      (s : AtomicStep o word_size V messages) (old : Content) (bytes : Option Bytes)
-      → Wrote p (new_content action old) bytes
-      → mean (J born messages) ⊢ mean (J born (after_writing s bytes))
-
-  loads_leave : (J : History {𝓁}) (p : Pointer) → Leaves J p loads
-  loads_leave J p _ born _ _ s _ = unwritten (J born) p s
-
-  both_by_each :
-      (it : AtomicInvariant {𝓁}) (p : Pointer) (action : Operation) (ordered : Bool) (P : Formula)
-      (Q : Content → Formula)
-      → Leaves (latest_if_any it.latest p) p action
-      → Keeps
-          (history_under it p)
-          p action ordered
-          (mean (keeps_each it.each action P Q ⋆ P))
-          λ old. mean (Q old)
-  both_by_each it p action ordered P Q stays_true = record {
-    numbers = λ born messages. first _ ⨾ has_numbers it.latest p born messages;
-    published = λ _. no_accesses;
-    is_published = λ _ _. second _;
-    stepped = λ o born V U messages s is since _.
-        with_law (Content × View) (λ y. before action it.each y.0 y.1 ⋆ P)
-          (λ y. fat y.1 (it.each y.0) ⋆ if_written (new_content action y.0) it.each ⋆ Q y.0) V
-          λ valid.
-            by_each p action ordered P Q born U s is since it
-              (λ old _. stays_true o born V messages s old) λ old W _. valid (old, W);
-  }
-
-  both_by_either :
-      (I K : Content → Formula) (expected new : Content) (p : Pointer) (ordered : Bool)
-      (P : Formula) (Q : Content → Formula)
-      → Keeps
-          (history_under (record { each = K; latest = some (only_updates, I) }) p)
-          p
-          (exchanges expected new)
-          ordered
-          (mean (keeps_either I K expected new P Q ⋆ P))
-          λ old. mean (Q old)
-  both_by_either I K expected new p ordered P Q =
-      let action : Operation = exchanges expected new in
-      let it : AtomicInvariant {𝓁} = record { each = K; latest = some (only_updates, I) } in
-      let if_so = λ (b : Bool). cond {A = Option Content} b (some new) none in
-      record {
-        numbers = λ born messages. first _ ⨾ has_numbers it.latest p born messages;
-        published = λ _. no_accesses;
-        is_published = λ _ _. second _;
-        stepped = λ o born V U _ s is since respects.
-            let writes = is_some (stored_by o word_size s.position.found.bytes) in
-            let is_match : (old : Content)
-                → HoldsContent p old s.position.found.bytes
-                → matches old expected ≡ writes =
-              λ old found.
-                sym (writes_if p s old is found ∙ is_written (matches old expected) new) in
-            entailed (mono itself (mono (at_mono _ (assoc _ _ _)) itself))
-            ▸ with_law (Finding expected true) (λ z. before action I z.0 z.1 ⋆ P)
-                (λ z. I new ⋆ K new ⋆ Q z.0) V
-                λ succeeds.
-                  with_law (Finding expected false) (λ z. before action K z.0 z.1 ⋆ P)
-                    (λ z. fat z.1 (K z.0) ⋆ Q z.0) V
-                    λ fails.
-                      (elim writes
-                          as (λ b.
-                            writes ≡ b → KeptUnder p action ordered P Q born U s is since it) [
-                              | true ↦ λ e.
-                                  by_latest p action ordered P Q born U s is since only_updates I K
-                                    respects (λ _ _. (sym is.reading, e))
-                                    λ old W found.
-                                      let same = is_match old found ∙ e in
-                                      succeeds (old, W, same)
-                                      ▸ entailed (
-                                          along
-                                            (λ b. mean (
-                                              after (if_so b) I old W
-                                              ⋆ if_written (if_so b) K
-                                              ⋆ Q old))
-                                            (sym same))
-                              | false ↦ λ e.
-                                  by_each p action ordered P Q born U s is since it
-                                    (λ old found bytes wrote.
-                                      unwritten (latest_if_any it.latest p born) p s bytes (
-                                        subst (λ b. Wrote p (if_so b) bytes)
-                                          (is_match old found ∙ e) wrote))
-                                    λ old W found.
-                                      let other = is_match old found ∙ e in
-                                      fails (old, W, other)
-                                      ▸ entailed (
-                                          mono itself add_emp
-                                          ⨾ along
-                                              (λ b.
-                                                mean
-                                                  (fat W (K old) ⋆ if_written (if_so b) K ⋆ Q old))
-                                              (sym other))
-                            ])
-                        refl;
-      }
-
-  invariant_kept :
-      (p : Pointer) (action : Operation) (ordered : Bool) (P : Formula) (Q : Content → Formula)
-      (it : AtomicInvariant {𝓁}) (step : Formula)
-      → MayUse action ordered P Q it step
-      → Keeps (history_under it p) p action ordered (mean (step ⋆ P)) λ old. mean (Q old)
-  invariant_kept p action ordered P Q _ _ (on_latest writers I K may) =
-      both_by_latest writers I K p action ordered P Q may
-  invariant_kept p _ ordered P Q _ _ (on_either I K expected new e) =
-      subst
-        (λ action.
-          Keeps (history_under (record { each = K; latest = some (only_updates, I) }) p) p action
-            ordered (mean (keeps_either I K expected new P Q ⋆ P)) λ old. mean (Q old))
-        e (both_by_either I K expected new p ordered P Q)
-  invariant_kept p action ordered P Q _ _ (any_load it e) =
-      both_by_each it p action ordered P Q
-        (subst (Leaves (latest_if_any it.latest p) p) e (loads_leave (latest_if_any it.latest p) p))
-  invariant_kept p action ordered P Q _ _ (any_operation K) =
-      both_by_each (record { each = K; latest = none }) p action ordered P Q
-        λ _ _ _ _ s old bytes wrote.
-          for_each λ numbers. give (still_numbers p s (new_content action old) bytes wrote numbers)
-
-  pub by_invariant :
-      (κ : Lifetime) (p : Pointer) (action : Operation) (ordered : Bool) (P : Formula)
-      (Q : Content → Formula) (it : AtomicInvariant {𝓁}) (step : Formula)
-      → MayUse action ordered P Q it step
-      → Justifies κ p action ordered (mean (shared_under it κ p ⋆ step ⋆ P)) λ old. mean (Q old)
-  by_invariant κ p action ordered P Q it step may = record {
-    J = history_under it p;
-    P = mean (step ⋆ P);
-    opens = λ _ _. entailed itself;
-    how = invariant_kept p action ordered P Q it step may;
-  }
-
-  -- ---- Any history
-
-  history_kept :
-      (J : History {𝓁}) (p : Pointer) (action : Operation) (ordered : Bool) (P : Formula)
-      (Q : Content → Formula)
-      → Keeps (with_contents J p) p action ordered (mean (keeps_history J p action P Q ⋆ P))
-          λ old. mean (Q old)
-  history_kept J p action _ P Q = record {
-    numbers = λ _ _. first _;
-    published = λ _. no_accesses;
-    is_published = λ _ _. second _;
-    stepped = λ o born V U messages s is since _.
-        with_law (Landing p action) (before_landing J P) (after_landing J Q) V λ valid. by do
-          begin [ "history", "mine", "_" ]
-          have [ "history" ] [ "numbers", "history" ] (at_split _ _ _)
-          numbers ← obtain "numbers" (at_exists _ _ _)
-          let found = found_number p s numbers
-          let kept =
-              still_numbers p s (new_content action found.0)
-                (stored_by o word_size s.position.found.bytes) (is.writing found.0 _ found.1)
-                numbers
-          let here : Landing p action = record {
-            messages = messages;
-            born = born;
-            held = U;
-            view = V;
-            since = since;
-            operation = o;
-            is = is;
-            step = s;
-            found = found;
-          }
-          update [ "history", "mine" ] [ "history", "result" ] (in_left _ (valid here))
-          finish [ "history", "result" ] (
-              mono
-                (add_emp
-                  ⨾ mono (to_view _ emp_objective ⨾ at_mono _ (give kept)) itself
-                  ⨾ at_join _ _ _)
-                itself);
-  }
-
-  pub by_any_history :
-      (κ : Lifetime) (p : Pointer) (action : Operation) (ordered : Bool) (J : History {𝓁}) (P : Formula)
-      (Q : Content → Formula)
-      → Justifies κ p action ordered (mean (by_history J κ p action P Q)) λ old. mean (Q old)
-  by_any_history _ p action ordered J P Q = record {
-    J = with_contents J p;
-    P = mean (keeps_history J p action P Q ⋆ P);
-    opens = λ _ _. entailed itself;
-    how = history_kept J p action ordered P Q;
-  }
+  pub sync-atomic-plain-impl-Drop-for-Atomic-T-drop-by_hand :
+      goals.sync-atomic-plain-impl-Drop-for-Atomic-T-drop
+  sync-atomic-plain-impl-Drop-for-Atomic-T-drop-by_hand G B g uses met _ =
+      let f = contracts.sync-atomic-plain-impl-Drop-for-Atomic-T-drop-contract in
+      let all = goals.sync-atomic-plain-impl-Drop-for-Atomic-T-drop-uses in
+      let has = use_among G B.callees all uses in
+      let K = known_by G B.callees all uses in
+      let T = g.T.name in
+      implementing_listed src.sync-atomic-plain-impl-Drop-for-Atomic-T-drop
+        [ concrete_of T, g.T-Drop-witness ] f none B g K refl refl
+        λ _ (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let it = given G B all uses refl refl refl
+          let c = concrete_of (Atomic T)
+          let cell_type = instance_of types.cell-UnsafeCell-head.id (to_args [ concrete_of T ])
+          let p = pointer_of (first_value a.values)
+          let m = left_of a.models
+          let only = known_variant {types = [ cell_type ]} K c 0 refl
+          have [ "pre" ] [ "self", "clauses" ] (
+              mono (first _ ⨾ unpinned c (arguments_of (Atomic T)) m p it.defines λ _. refl) itself)
+          v ← obtain "self" itself
+          typed ← learn [ "self" ] (first _ ⨾ points_typed _ _ _ v)
+          is_place ← learn [ "self" ] (first _ ⨾ points_place _ _ _ v)
+          have [ "self" ] [ "bytes", "fact" ]
+              (mono itself (owned_out (atomic_means it.defines T) c m v))
+          is_scalar ← obtain "fact" itself
+          let cell = struct_value (known_struct {types = [ cell_type ]} K c refl) typed
+          let inside =
+              struct_value (known_struct {types = [ concrete_of T ]} K cell_type refl) cell.2.0
+          let value = inside.0.0
+          have [ "bytes" ] [ "cell", "padding" ] (
+              along (points c whole p) (sym (ap (wrapping c) inside.1 ∙ cell.1))
+              ⨾ points_fields whole p only (wrapping cell_type value, tt))
+          have [ "cell" ] [ "cell" ] (
+              alone
+              ⨾ mono itself (any_value G value T is_scalar)
+              ⨾ cell_to_drop (has contracts.cell-UnsafeCell-ownership refl) T (scalar_model value)
+                  (field_pointer c 0 0 p) value)
+          addressing refl is_place
+          let bounds =
+              all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
+                (to_height B B.witnesses.during 0 ⊑_refl) met
+          _ ←
+              invoking τ t
+                (declared_at B.wanted (
+                  called G drop_cell (cell_generics g.T g.T-Drop-witness g.T-Drop) (bound_floor B 0)
+                    (has (calls_function drop_cell) refl) tt bounds))
+                (passing_in [] [ scalar_model value ] [ ptr (field_pointer c 0 0 p) ])
+                [ "cell", "clauses" ] "cell" refl
+                (⊑_meet ⊑_static (⊑_trans lasts (meet_right (a.ghost.0 0) B.witnesses.during)))
+                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
+                (mono itself (
+                  observed_mono λ _ h. (tt, λ e. (((h.1 e).lower, tt), tt),
+                    by_listed B.wanted.may h.2 refl (λ cause. record { lower = only_cause cause })
+                      (λ _ it. it),
+                    tt)))
+          have [ "cell", "padding" ] [ "room" ]
+              (mono (for_each λ _. first _ ⨾ first _) itself ⨾ rooms_room p only)
+          returning refl
+          leaving [ "room" ] refl (
+              choosing _ (scalar_model unit) (
+                alone
+                ⨾ mono itself (scalar_owned G Ty.unit unit)
+                ⨾ with_clause λ _. tt))

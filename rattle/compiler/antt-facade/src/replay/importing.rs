@@ -1,456 +1,498 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Adds an author's imports to a snippet's scope.
-//!
-//! An import only gives a meaning to a name that has none, or adds an instance, of which antt never prefers
-//! one to another. So text that is valid without it means the same with it, or is an error.
+//! Replays one term.
 
-use std::mem;
-use std::sync::Arc;
-
+use antt_elab::ast::BinderKind;
 use antt_elab::ast::GlobalId;
-use antt_elab::ast::Passes;
+use antt_elab::build::ArgPat;
+use antt_elab::build::Argument;
+use antt_elab::build::Bind;
+use antt_elab::build::Case;
 use antt_elab::build::Group;
+use antt_elab::build::LamBind;
+use antt_elab::build::Let;
+use antt_elab::build::LetBind;
+use antt_elab::build::Level;
 use antt_elab::build::Node;
+use antt_elab::build::PatHead;
 use antt_elab::build::Var;
 use antt_elab::names::Name;
+use antt_elab::names::NameRef;
 use antt_elab::plugin::Refusal;
 use antt_elab::scope::GlobalKind;
 use antt_elab::scope::Import;
-use antt_elab::scope::ModuleExports;
-use antt_elab::session::entry::GuestBrings;
 use antt_elab::session::entry::GuestUse;
-use antt_elab::session::entry::Lent;
 use antt_elab::span::Handle;
 use antt_elab::span::Span;
-use antt_terms::level::Level;
-use antt_terms::level::LevelParam;
+use antt_elab::tactic::Place;
+use antt_elab::tactic::Shape;
+use antt_elab::tactic::shape_with;
 
-use super::INSTANCE;
-use super::PROVERS;
 use super::Replay;
-use super::citing::fixed_levels;
+use super::UNNAMED;
 use super::name;
 use crate::HOST;
-use crate::check::BUILT_IN;
-use crate::import_line;
-use crate::import_line::APPLIED;
-use crate::import_line::Brings;
-use crate::import_line::HOLE;
-use crate::import_line::Line;
-use crate::import_line::parts;
+use crate::levels::Levels;
+use crate::module::arithmetic_module;
+use crate::module::tactics_module;
+use crate::outline::unescaped;
+use crate::packed::Named;
+use crate::packed::Subterm;
+use crate::positions::has_dollar_pattern;
 use crate::project::Path;
-use crate::report::NO_LOCATION;
 use crate::term::Snippet;
+use crate::term::Term;
 
-/// A variable that has to be bound around a snippet, to the arguments of an import.
-pub(super) struct Given<'t> {
-    pub(super) variable: Var<'t>,
-    pub(super) value: Node,
-    pub(super) at: Span,
+/// What comes next in building a term.
+enum Step<'a, 't> {
+    Needs(Waiting<'a, 't>, Subterm<'a>),
+    /// The term stands for another.
+    Is(Subterm<'a>),
+    Built(Node),
 }
 
-/// A snippet's imports, each with its place and with what it gives to its module.
-type Applied<'m> = Vec<(&'m Line, Passes, Span)>;
+/// A term that waits for the child that the variant names. It holds the earlier children as nodes
+/// and the later ones as terms.
+enum Waiting<'a, 't> {
+    Function(Subterm<'a>),
+    Argument(Node),
+    LambdaBody(Var<'t>),
+    Domain(&'a str, BinderKind, Subterm<'a>),
+    /// With the number of variables in scope outside the Π.
+    Codomain(Bind<'t>, usize),
+    LetValue(&'a str, fn(Var<'t>) -> LetBind<'t>, Subterm<'a>),
+    LetBody(LetBind<'t>, Node),
+    /// The last part says whether it is a telescope.
+    FieldType(Vec<(Var<'t>, Node)>, Name, Var<'t>, Named<'a>, bool),
+    FieldValue(Vec<(NameRef<'t>, Node)>, NameRef<'t>, Named<'a>),
+    Projected(&'a str),
+    /// With its constructor, its patterns, and the number of variables in scope outside it.
+    CaseBody(Cases<'a, 't>, PatHead<'t>, Vec<ArgPat<'t>>, usize),
+    Listed(Tactic<'a>, Vec<Node>, Named<'a>),
+    First(Subterm<'a>),
+    Second(Node),
+}
 
-impl<'m, 't> Replay<'m, '_, '_, 't> {
-    /// Reads the arguments of a snippet's imports. It leaves out each that gives terms and isn't used.
-    pub(super) fn apply_imports(
+struct Cases<'a, 't> {
+    module: &'a Path,
+    built: Vec<Case<'t>>,
+    rest: Named<'a>,
+}
+
+struct Tactic<'a> {
+    name: &'a str,
+    id: GlobalId,
+    shapes: &'static [Shape],
+    /// Whether it builds its proofs from a set of lemmas.
+    has_set: bool,
+}
+
+impl<'t> Replay<'_, '_, '_, 't> {
+    /// After a refusal the scope is stale, until the next group.
+    pub(super) fn term(
         &mut self,
         group: &mut Group<'t>,
-        snippet: &Snippet,
-    ) -> Result<(Applied<'m>, Vec<Given<'t>>), Refusal> {
-        let (imports, id) = (&self.module.authors_imports, snippet.location_id);
-        let mut lines = Vec::from_iter(imports.serving(id));
-        let has_terms = |(_, line): &(&u32, &Line)| line.terms.is_some();
-        if lines.iter().any(has_terms) {
-            let used = imports.used_by(snippet, |word| self.is_of_the_source(id, word));
-            lines.retain(|it| !has_terms(it) || used.contains_key(it.0));
-        }
-
-        let (mut applied, mut all_given) = (Vec::new(), Vec::new());
-        for (&location_id, line) in lines {
-            let (from, at) = (&line.from, self.names.place(Handle(location_id)));
-            let import = self.import(from)?;
-            if import == BUILT_IN || self.filling.takes(import).is_none() {
-                return Err(Refusal::new(at, format!("can't import `{from}`")));
-            } else if matches!(line.brings, Brings::Nothing) {
-                let message = format!("can't import `{from}`, which isn't a direct dependency's");
-                return Err(Refusal::new(at, message));
-            }
-
-            let Some(terms) = &line.terms else {
-                let levels = line.levels.iter().map(|it| self.level_given(it));
-                applied.push((line, Passes::new(levels.collect()), at));
-                continue;
-            };
-            let Some(parameters) = self.filling.parameters_of(import) else {
-                return Err(Refusal::new(at, format!("`{from}` takes no terms")));
-            };
-
-            let around = self.scope.clone();
-            let entered = self.enter_scope_of(line, &applied, parameters, id);
-            let value = entered.and_then(|()| self.read(group, terms));
-            self.scope = around;
-
-            let variable = Var::generated(&mut self.names, &name(APPLIED, at)?, HOST, at)?;
-            let value = value?;
-            all_given.push(Given { variable, value, at });
-            applied.push((line, variable.gives(parameters), at));
-        }
-        Ok((applied, all_given))
-    }
-
-    /// Leaves the scope where an import stands, which has its generics and the earlier imports. Nothing that is
-    /// declared around the snippet is in it, or hides anything.
-    fn enter_scope_of(
-        &mut self,
-        line: &Line,
-        earlier: &Applied<'m>,
-        parameters: GlobalId,
-        snippet: u32,
-    ) -> Result<(), Refusal> {
-        let at = self.names.place(Handle(snippet));
-        let (locals, levels) = (mem::take(&mut self.scope.locals), mem::take(&mut self.scope.levels));
-        self.bring_in(NO_LOCATION, earlier)?;
-
-        // antt would bind each by a `let` around the application, where it allows none.
-        self.scope.instances.clear();
-
-        for generic in &line.generics {
-            let (word, identity) = generic.split_once('.').unwrap_or((generic, ""));
-            let is_it = |it: &&(Name, Var<'t>)| self.generics.contains(&(it.1, identity.to_string()));
-            let level = levels.iter().find(|it| it.0.canonical() == generic);
-
-            if let Some(level) = level {
-                self.scope.levels.push(level.clone());
-            } else if let Some((_, variable)) = locals.iter().rfind(is_it) {
-                self.scope.locals.push((name(word, at)?, *variable));
-            } else {
-                let message = format!("this uses an import whose `{word}` isn't in scope here");
-                return Err(Refusal::new(at, message));
-            }
-        }
-
-        // They would see every hypothesis around the snippet.
-        for tactic in PROVERS {
-            self.scope.tactics_refused.push(name(tactic, at)?);
-        }
-
-        let module = Import::lent(&name(APPLIED, at)?, parameters, None);
-        self.scope.globals.push(module);
-        Ok(())
-    }
-
-    pub(super) fn bring_in(&mut self, snippet: u32, lines: &Applied<'m>) -> Result<(), Refusal> {
-        for (line, passes, at) in lines {
-            let (from, at) = ((&line.from, passes), *at);
-            match &line.brings {
-                Brings::Module(alias) => self.bring_module(snippet, from, name(alias, at)?, at)?,
-                Brings::Items(items) => {
-                    for (item, alias) in items {
-                        self.bring_item(snippet, from, (&name(item, at)?, &name(alias, at)?), at)?;
-                    }
+        term: Subterm<'_>,
+        at: Span,
+    ) -> Result<Node, Refusal> {
+        let mut waiting = Vec::new();
+        let mut step = self.enter(group, term, at)?;
+        loop {
+            step = match step {
+                Step::Needs(parent, child) => {
+                    waiting.push(parent);
+                    self.enter(group, child, at)?
                 }
-                Brings::Nothing => {}
-            }
-        }
-        Ok(())
-    }
-
-    /// It is none if the snippet lacks one of its names. antt then refuses a term that uses the import.
-    fn level_given(&self, written: &import_line::Level) -> Option<Level> {
-        let mut above = Vec::new();
-        for (name, steps) in &written.above {
-            let mut levels = self.scope.levels.iter();
-            let (_, index) = levels.find(|(it, _)| it.canonical() == name)?;
-            above.push((LevelParam(*index), u64::from(*steps)));
-        }
-        Level::from_summands(written.constant.into(), &above)
-    }
-
-    fn bring_module(
-        &mut self,
-        snippet: u32,
-        (from, passes): (&Path, &Passes),
-        alias: Name,
-        at: Span,
-    ) -> Result<(), Refusal> {
-        let rename = Some(alias.clone());
-        let leaf = leaf_at(from, passes, GuestBrings::Module { rename }, at)?;
-        check_spelling(&alias, at)?;
-        let earlier = self.module_named(alias.canonical());
-        if self.is_hidden(snippet, &alias) || earlier.is_some_and(|it| leads_alike(it, &leaf)) {
-            return Ok(());
-        }
-        if leaf.path[..] != [alias.clone()] {
-            self.check_begins_no_path(&alias, at)?;
-        }
-        if !self.meanings(alias.canonical()).is_empty() {
-            return Err(names_an_item(&alias, at));
-        }
-        self.check_unreserved(&alias, at)?;
-
-        self.scope.uses.push(leaf);
-        Ok(())
-    }
-
-    fn bring_item(
-        &mut self,
-        snippet: u32,
-        (from, passes): (&Path, &Passes),
-        (item, alias): (&Name, &Name),
-        at: Span,
-    ) -> Result<(), Refusal> {
-        let import = self.import(from)?;
-        let rows = self.filling.named(import, item).into_iter();
-        let mut rows = Vec::from_iter(rows.filter(|row| row.public).cloned());
-
-        // A tactic under another name would pass for a function.
-        for own in self.built_in().iter().flat_map(|it| &it.names) {
-            rows.retain(|row| row.global != own.global);
-        }
-        if rows.is_empty() {
-            let message = format!("`{from}` doesn't export an item `{item}`");
-            return Err(Refusal::new(at, message));
-        }
-
-        // Only a leaf can give an item arguments, so it takes the place of the rows.
-        let rename = Some(alias.clone());
-        let mut leaf = leaf_at(from, passes, GuestBrings::Item { rename }, at)?;
-        leaf.path.push(item.clone());
-        leaf.places.push(at);
-        let mut leaves = self.scope.uses.iter();
-        if leaves.any(|it| it.brings == leaf.brings && leads_alike(it, &leaf)) {
-            return Ok(());
-        }
-
-        // antt says why a name lacks its module's arguments only if a leaf brings it.
-        let takes = self.parameters_taken(import);
-        for row in &mut rows {
-            row.passes = fixed_levels(&row.passes).at(takes, &Passes::default());
-        }
-        let is_whole = |row: &Import| row.passes.all_given() || self.is_constructor(row.global);
-        let is_lent = passes.is_empty() && rows.iter().all(is_whole);
-
-        let earlier = self.meanings(alias.canonical());
-        for mut row in rows {
-            if is_lent && self.is_plain_instance(&row) {
-                let instance = (Lent::Global(row.global), Vec::new());
-                self.scope.instances.push(instance);
-            }
-
-            row.spelling = alias.canonical().to_string();
-            if is_lent && earlier.contains(&(row.global, row.passes.clone())) {
-                continue;
-            }
-
-            check_spelling(alias, at)?;
-            if self.is_renamed_constructor(row.global, alias) {
-                let message = "a constructor can be imported only under its declared name";
-                return Err(Refusal::new(at, message));
-            }
-            if self.is_hidden(snippet, alias) {
-                continue;
-            }
-
-            // antt tells constructors apart by their types, unless a leaf brings one.
-            let mut all = earlier.iter().map(|(other, _)| *other);
-            let may_share = is_lent && self.is_constructor(row.global);
-            let overloads = |other| may_share && self.is_constructor(other);
-            if !all.all(overloads) {
-                return Err(names_an_item(alias, at));
-            }
-            self.check_unreserved(alias, at)?;
-            self.check_begins_no_path(alias, at)?;
-            if is_lent {
-                self.scope.globals.push(row);
-            }
-        }
-
-        if !is_lent && !self.is_hidden(snippet, alias) {
-            self.scope.uses.push(leaf);
-        }
-        Ok(())
-    }
-
-    /// How many levels a module takes, and 1 if it takes terms too.
-    fn parameters_taken(&mut self, import: &str) -> (u32, u32) {
-        let has_terms = self.filling.parameters_of(import).is_some();
-        (self.filling.takes(import).unwrap_or(0), has_terms.into())
-    }
-
-    /// antt binds each instance's bare name by a `let` around the snippet. That fails if it takes a level or an
-    /// implicit argument, even where nothing uses it, and loses any argument that its module was given.
-    fn is_plain_instance(&self, row: &Import) -> bool {
-        let id = row.global;
-        if !self.filling.is_an_instance(id) || !row.passes.is_empty() {
-            return false;
-        }
-
-        let has_target = self.block.is_some() && !self.signature.has_no_instance;
-        let binders = self.filling.implicit_arguments(id).unwrap_or_default();
-        let mut binders = binders.iter().flatten();
-        binders.all(|it| has_target && it.instance && it.name == INSTANCE)
-            && self.filling.level_names(id).unwrap_or_default().is_empty()
-    }
-
-    /// A variable from which the text projects in a way that reads as a library's path.
-    pub(super) fn variable_like_a_library<'a>(&self, text: &'a str) -> Option<&'a str> {
-        let is_break = |it: char| !it.is_alphanumeric() && !matches!(it, '_' | '.');
-        let (mut alone, mut in_paths) = (Vec::new(), Vec::new());
-        for word in text.split(is_break) {
-            let mut names = word.split('.');
-            let first = names.next().unwrap_or_default();
-            let Some(below) = self.roots.get(first) else {
-                continue;
-            };
-            match names.next().unwrap_or_default() {
-                "" => alone.push(first),
-                second if below.contains(second) || first == BUILT_IN => in_paths.push(first),
-                _ => {}
-            }
-        }
-
-        let is_local = |name| self.scope.locals.iter().any(|it| it.0.canonical() == name);
-        let mut in_paths = in_paths.into_iter();
-        in_paths.find(|name| alone.contains(name) || is_local(*name))
-    }
-
-    /// A name of the source hides an import, as it does the prelude's item. It also hides an
-    /// operator that has it for a part.
-    fn is_hidden(&self, snippet: u32, alias: &Name) -> bool {
-        parts(alias.canonical()).any(|part| self.is_of_the_source(snippet, part))
-    }
-
-    fn is_of_the_source(&self, snippet: u32, word: &str) -> bool {
-        let mut locals = self.scope.locals.iter();
-        locals.any(|(local, _)| local.canonical() == word)
-            || self.module.withheld.contains(&(snippet, word.to_string()))
-    }
-
-    /// It can't be a module's name, one of antt's own, or that of an item at given arguments. An operator needs
-    /// a part that no other has, and no part that is a name, or it could take over text that already parses.
-    fn check_unreserved(&mut self, alias: &Name, at: Span) -> Result<(), Refusal> {
-        let built_in = self.built_in();
-        let mut own = built_in.iter().flat_map(|it| &it.names);
-        let mut at_levels = self.scope.uses.iter().filter_map(|it| match &it.brings {
-            GuestBrings::Item { rename } => rename.as_ref().map(Name::canonical),
-            _ => None,
-        });
-        if !alias.canonical().contains(HOLE) {
-            return if self.module_named(alias.canonical()).is_some() {
-                Err(already_in_scope(alias, "as a module", at))
-            } else if own.any(|it| it.spelling == alias.canonical()) {
-                Err(already_in_scope(alias, "as one of antt's own names", at))
-            } else if at_levels.any(|it| it == alias.canonical()) {
-                Err(names_an_item(alias, at))
-            } else {
-                Ok(())
+                Step::Is(other) => self.enter(group, other, at)?,
+                Step::Built(node) => match waiting.pop() {
+                    Some(parent) => self.resume(group, parent, node, at)?,
+                    None => return Ok(node),
+                },
             };
         }
-
-        let rows = own.chain(&self.scope.globals);
-        let all = Vec::from_iter(rows.map(|it| it.spelling.as_str()).chain(at_levels));
-        let is_name = |part| all.contains(&part) || self.module_named(part).is_some();
-        let is_taken = |part| all.iter().any(|it| parts(it).any(|other| other == part));
-        if parts(alias.canonical()).any(is_name) || parts(alias.canonical()).all(is_taken) {
-            return Err(already_in_scope(alias, "by its parts", at));
-        }
-        Ok(())
     }
 
-    /// A path from a library's first name would read as one into that library.
-    fn check_begins_no_path(&self, alias: &Name, at: Span) -> Result<(), Refusal> {
-        if self.roots.contains_key(alias.canonical()) {
-            return Err(already_in_scope(alias, "as a library", at));
-        }
-        Ok(())
-    }
-
-    fn built_in(&mut self) -> Option<Arc<ModuleExports>> {
-        self.filling.import(BUILT_IN)?.clone().ok()
-    }
-
-    fn module_named(&self, wanted: &str) -> Option<&GuestUse> {
-        self.scope.uses.iter().find(|it| match &it.brings {
-            GuestBrings::Module { rename } => {
-                rename.as_ref().or(it.path.last()).map(Name::canonical) == Some(wanted)
+    fn enter<'a>(
+        &mut self,
+        group: &mut Group<'t>,
+        term: Subterm<'a>,
+        at: Span,
+    ) -> Result<Step<'a, 't>, Refusal> {
+        let refuse = |message| Err(Refusal::new(at, message));
+        let (node, first) = (term.node(), term.first_child());
+        Ok(match node {
+            Term::Global(module, item) => {
+                Step::Built(self.global_at(group, node, (module, item), None, at)?)
             }
-            _ => false,
+            Term::GlobalAt(module, item, Levels(written)) => {
+                Step::Built(self.global_at(group, node, (module, item), Some(written), at)?)
+            }
+            Term::LevelNumber(level) => Step::Built(self.level_number(group, level, at)?),
+            Term::UniverseAt(level) => {
+                let level = self.level(group, level, at)?;
+                Step::Built(group.universe(level, at))
+            }
+            Term::Innermost(index) => match self.scope.locals.iter().nth_back(*index) {
+                Some((_, var)) => Step::Built(group.local(*var, at)),
+                None => return refuse(format!("variable {index} isn't bound")),
+            },
+            Term::Local(level) => match self.scope.locals.get(*level) {
+                Some((_, var)) => Step::Built(group.local(*var, at)),
+                None => return refuse(format!("variable {level} isn't bound")),
+            },
+            Term::Variable(spelling) => {
+                let wanted = name(spelling, at)?;
+                match self.scope.locals.iter().rfind(|(name, _)| *name == wanted) {
+                    Some((_, var)) => Step::Built(group.local(*var, at)),
+                    None => return refuse(format!("`{spelling}` isn't bound")),
+                }
+            }
+            Term::Number(number) => Step::Built(group.numeral_of(*number, at)),
+            Term::Apply(..) => Step::Needs(Waiting::Function(term.second_child()), first),
+            Term::Lambda(binder, _) => {
+                Step::Needs(Waiting::LambdaBody(self.bind(binder, at)?), first)
+            }
+            Term::Pi(binder, ..) => Step::Needs(
+                Waiting::Domain(binder, BinderKind::Explicit, term.second_child()),
+                first,
+            ),
+            Term::InstancePi(binder, ..) => Step::Needs(
+                Waiting::Domain(binder, BinderKind::Instance, term.second_child()),
+                first,
+            ),
+            Term::Let(binder, ..) => Step::Needs(
+                Waiting::LetValue(binder, LetBind::Name, term.second_child()),
+                first,
+            ),
+            Term::LetInstance(..) => Step::Needs(
+                Waiting::LetValue("_", LetBind::Instance, term.second_child()),
+                first,
+            ),
+            Term::RecordType(fields) => {
+                self.record_type(group, Vec::new(), term.fields(fields), false, at)?
+            }
+            Term::Telescope(fields) => {
+                self.record_type(group, Vec::new(), term.fields(fields), true, at)?
+            }
+            Term::Record(fields) => self.record(group, Vec::new(), term.fields(fields), at)?,
+            Term::Project(_, field) => Step::Needs(Waiting::Projected(field), first),
+            Term::Snippet(snippet) => Step::Built(self.snippet(group, snippet)?),
+            Term::Tactic(tactic, fields) => {
+                let tactic = self.tactic(tactic, at)?;
+                self.call(group, tactic, Vec::new(), term.fields(fields), at)?
+            }
+            Term::Cases(module, fields) => {
+                let (built, rest) = (Vec::new(), term.fields(fields));
+                self.next_case(
+                    group,
+                    Cases {
+                        module,
+                        built,
+                        rest,
+                    },
+                    at,
+                )?
+            }
+            Term::Pair(..) => Step::Needs(Waiting::First(term.second_child()), first),
+            Term::OrElse(..) => match first.head().node() {
+                Term::Global(module, item) if self.find(module, item, at).is_err() => {
+                    Step::Is(term.second_child())
+                }
+                _ => Step::Is(first),
+            },
+            Term::Universe(level) => Step::Built(group.universe(Level::num(*level), at)),
+            Term::UniverseAboveLevel(steps) => {
+                let level = group.level_plus(Level::param(self.logic()), u64::from(*steps), at);
+                Step::Built(group.universe(level, at))
+            }
+            Term::UniverseOfBody => Step::Built(group.universe(Level::blank(), at)),
+            Term::OwnUniverse => Step::Built(group.universe(Level::param(self.logic() + 1), at)),
+            Term::UniverseAboveBothLevels => {
+                let (logic, own) = (self.logic(), self.logic() + 1);
+                let both = group.level_max(Level::param(own), Level::param(logic), at);
+                let level = group.level_plus(both, 1, at);
+                Step::Built(group.universe(level, at))
+            }
+            Term::Data(_) | Term::Declared(_) | Term::Opened(_) => {
+                return refuse("a declaration is inside a term".to_string());
+            }
+            Term::Missing => return refuse("a compiler bug left this term incomplete".to_string()),
         })
     }
 
-    /// The items in scope that have this name.
-    fn meanings(&self, spelling: &str) -> Vec<(GlobalId, Passes)> {
-        let named = self.scope.globals.iter();
-        let named = named.filter(|item| item.spelling == spelling);
-        Vec::from_iter(named.map(|item| (item.global, item.passes.clone())))
+    /// Goes on with a term, now that the child it waited for is built.
+    fn resume<'a>(
+        &mut self,
+        group: &mut Group<'t>,
+        parent: Waiting<'a, 't>,
+        child: Node,
+        at: Span,
+    ) -> Result<Step<'a, 't>, Refusal> {
+        Ok(match parent {
+            Waiting::Function(argument) => Step::Needs(Waiting::Argument(child), argument),
+            Waiting::Argument(function) => {
+                Step::Built(group.app(function, Argument::Explicit(child), at))
+            }
+            Waiting::LambdaBody(var) => {
+                self.scope.locals.pop();
+                Step::Built(group.lam(vec![LamBind::Name(var)], child, at))
+            }
+            Waiting::Domain(binder, kind, codomain) => {
+                let outer = self.scope.locals.len();
+                let name = if binder.is_empty() && matches!(kind, BinderKind::Instance) {
+                    let unnamed = self.bind("_", at)?;
+                    self.scope.locals.pop();
+                    unnamed
+                } else {
+                    self.bind(binder, at)?
+                };
+                let ty = child;
+                Step::Needs(
+                    Waiting::Codomain(Bind::Named { name, kind, ty }, outer),
+                    codomain,
+                )
+            }
+            Waiting::Codomain(bind, outer) => {
+                self.scope.locals.truncate(outer);
+                Step::Built(group.pi(vec![bind], child, at))
+            }
+            Waiting::LetValue(binder, pat, body) => {
+                Step::Needs(Waiting::LetBody(pat(self.bind(binder, at)?), child), body)
+            }
+            Waiting::LetBody(pat, value) => {
+                self.scope.locals.pop();
+                let whole = Let {
+                    pat,
+                    ty: None,
+                    value,
+                    body: child,
+                };
+                Step::Built(group.let_(whole, at))
+            }
+            Waiting::FieldType(mut built, name, var, rest, is_telescope) => {
+                built.push((var, child));
+                if is_telescope {
+                    self.scope.locals.push((name, var));
+                }
+                self.record_type(group, built, rest, is_telescope, at)?
+            }
+            Waiting::FieldValue(mut built, field, rest) => {
+                built.push((field, child));
+                self.record(group, built, rest, at)?
+            }
+            Waiting::Projected(field) => {
+                let field = self.names.given(&name(field, at)?, HOST, at)?;
+                Step::Built(group.proj(child, field, at))
+            }
+            Waiting::Listed(tactic, mut list, rest) => {
+                list.push(child);
+                self.call(group, tactic, list, rest, at)?
+            }
+            Waiting::CaseBody(mut cases, con, pats, outer) => {
+                self.scope.locals.truncate(outer);
+                cases.built.push(Case {
+                    con,
+                    at,
+                    pats,
+                    body: child,
+                });
+                self.next_case(group, cases, at)?
+            }
+            Waiting::First(second) => Step::Needs(Waiting::Second(child), second),
+            Waiting::Second(first) => Step::Built(group.tuple(vec![first, child], at)),
+        })
     }
 
-    /// Where it isn't in scope, a pattern would read it as a variable, and antt wouldn't warn.
-    fn is_renamed_constructor(&self, id: GlobalId, alias: &Name) -> bool {
-        let declared = self.filling.global(id).map(|it| it.name.as_str());
-        let declared = declared.and_then(|it| it.rsplit('.').next());
-        self.is_constructor(id) && declared != Some(alias.canonical())
+    /// In a telescope, the fields that are built are the innermost variables.
+    fn record_type<'a>(
+        &mut self,
+        group: &mut Group<'t>,
+        built: Vec<(Var<'t>, Node)>,
+        mut rest: Named<'a>,
+        is_telescope: bool,
+        at: Span,
+    ) -> Result<Step<'a, 't>, Refusal> {
+        let Some((field, ty)) = rest.next() else {
+            if is_telescope {
+                let outer = self.scope.locals.len().saturating_sub(built.len());
+                self.scope.locals.truncate(outer);
+            }
+            return Ok(Step::Built(group.record_type(built, at)));
+        };
+
+        let name = name(field, at)?;
+        let var = Var::given(&mut self.names, &name, HOST, at)?;
+        let waiting = Waiting::FieldType(built, name, var, rest, is_telescope);
+        Ok(Step::Needs(waiting, ty))
     }
 
-    fn is_constructor(&self, id: GlobalId) -> bool {
-        let entry = self.filling.global(id);
-        entry.is_some_and(|entry| matches!(entry.kind, GlobalKind::Con { .. }))
+    fn next_case<'a>(
+        &mut self,
+        group: &mut Group<'t>,
+        mut cases: Cases<'a, 't>,
+        at: Span,
+    ) -> Result<Step<'a, 't>, Refusal> {
+        let Some((constructor, term)) = cases.rest.next() else {
+            return Ok(Step::Built(group.elim(None, Vec::new(), cases.built, at)));
+        };
+
+        let (outer, (binders, body)) = (self.scope.locals.len(), term.without_lambdas());
+        let pats = self.patterns(&binders, at)?;
+
+        let con = PatHead::Con(self.find(cases.module, constructor, at)?.1);
+        Ok(Step::Needs(
+            Waiting::CaseBody(cases, con, pats, outer),
+            body,
+        ))
     }
-}
 
-/// A leaf for the module itself.
-fn leaf_at(
-    from: &Path,
-    passes: &Passes,
-    brings: GuestBrings,
-    at: Span,
-) -> Result<GuestUse, Refusal> {
-    let path = from.names().iter().map(|part| name(part, at));
-    let mut leaf = GuestUse::new(path.collect::<Result<_, _>>()?, false, brings);
-    leaf.applied = (!passes.is_empty()).then(|| (leaf.path.len(), passes.clone()));
-    leaf.places = vec![at; leaf.path.len()];
-    Ok(leaf)
-}
+    fn record<'a>(
+        &mut self,
+        group: &mut Group<'t>,
+        built: Vec<(NameRef<'t>, Node)>,
+        mut rest: Named<'a>,
+        at: Span,
+    ) -> Result<Step<'a, 't>, Refusal> {
+        let Some((field, value)) = rest.next() else {
+            return Ok(Step::Built(group.record_lit(built, at)));
+        };
 
-fn leads_alike(one: &GuestUse, other: &GuestUse) -> bool {
-    one.path == other.path && one.applied == other.applied
-}
+        let field = self.names.given(&name(field, at)?, HOST, at)?;
+        Ok(Step::Needs(Waiting::FieldValue(built, field, rest), value))
+    }
 
-/// An antt name may be `n-1` or `x≤3`, which would pass for an expression. Only some clauses bind
-/// `result`, or a generated name such as `T-Shape`, and an import would pass for it in the others.
-fn check_spelling(name: &Name, at: Span) -> Result<(), Refusal> {
-    let is_in_word = |it: char| it.is_alphanumeric() || it == '_' || it == '\'';
-    let is_symbol = |it: char| !it.is_ascii_alphanumeric() && it != '_';
-    let is_plain = |part: &str| part.chars().all(is_in_word) || part.chars().all(is_symbol);
+    fn snippet(&mut self, group: &mut Group<'t>, snippet: &Snippet) -> Result<Node, Refusal> {
+        let all = self.scope.locals.clone();
+        self.scope
+            .locals
+            .retain(|(name, _)| name.canonical() != UNNAMED);
 
-    for part in parts(name.canonical()) {
-        // As in `get_elem?`.
-        let part = part.strip_suffix('?').unwrap_or(part);
-        if ["Self", "io", "result", "self"].contains(&part) {
-            return Err(already_in_scope(name, "as a name that clauses bind", at));
-        } else if !is_plain(part) {
-            let is_stray = |it| !is_in_word(it) && it != HOLE;
-            let word = name.canonical().replace(is_stray, "_");
-            let message = format!("`{name}` mixes words and symbols, so import it `as {word}`");
+        self.scope.levels.clear();
+        let at = self.names.place(Handle(snippet.location_id));
+        for (index, parameter) in self.signature.further.iter().enumerate() {
+            let spelling = name(&parameter.name, at)?;
+            self.scope.levels.push((spelling, index as u32));
+        }
+        if !snippet.level.is_empty() && !self.signature.has_no_level {
+            let spelling = name(&snippet.level, at)?;
+            self.scope.levels.push((spelling, self.logic()));
+        }
+
+        let applied = self.apply_imports(group, snippet);
+
+        let is_withheld = |item: &mut Import| {
+            let key = (snippet.location_id, item.spelling.clone());
+            self.module.withheld.contains(&key)
+        };
+        let withheld = Vec::from_iter(self.scope.globals.extract_if(.., is_withheld));
+
+        let (opened, used) = (self.scope.globals.len(), self.scope.uses.clone());
+        let imported = applied.and_then(|(lines, all_given)| {
+            self.bring_in(snippet.location_id, &lines)?;
+            Ok(all_given)
+        });
+
+        // For each snippet, antt lists every item of each module in scope. So leave out a large generated
+        // module that the text doesn't name. Text with cases keeps them all, since antt searches them for
+        // what a pattern's variable may have been meant to be.
+        if !snippet.text.contains('↦') {
+            let is_named = |name: &Name| snippet.text.contains(name.canonical());
+            let is_needed = |it: &GuestUse| {
+                !self.large_uses.contains(it) || it.path.last().is_some_and(is_named)
+            };
+            self.scope.uses.retain(is_needed);
+        }
+
+        let node = imported.and_then(|all_given| {
+            let mut body = self.read(group, snippet)?;
+            for given in all_given.into_iter().rev() {
+                let binding = Let {
+                    pat: LetBind::Arguments(given.variable),
+                    ty: None,
+                    value: given.value,
+                    body,
+                };
+                body = group.let_below_implicits(binding, given.at);
+            }
+            Ok(body)
+        });
+        self.scope.locals = all;
+        self.scope.uses = used;
+        self.scope.instances.clear();
+        self.scope.globals.truncate(opened);
+        self.scope.globals.extend(withheld);
+        node
+    }
+
+    /// Reads an author's text in the present scope.
+    pub(super) fn read(&mut self, group: &mut Group<'t>, snippet: &Snippet) -> Result<Node, Refusal> {
+        let at = self.names.place(Handle(snippet.location_id));
+
+        // The checks of a clause's words would read it as two.
+        if snippet.text.contains("r#") {
+            let message = "a name with `r#` can't be in a clause yet; rename it";
             return Err(Refusal::new(at, message));
         }
+
+        if let Some(name) = self.variable_like_a_library(&unescaped(&snippet.text)) {
+            let message = format!("`{name}` begins a library's path, so rename this variable");
+            return Err(Refusal::new(at, message));
+        }
+
+        let text = self
+            .filling
+            .stretch(self.snippets.partition_point(|other| *other < snippet));
+        let node = self.filling.term(&mut self.names, group, text, &self.scope);
+
+        // A macro's `$name` reads as its value, even in a pattern.
+        if node.is_ok() && has_dollar_pattern(snippet, self.filling.stack()) {
+            let message = "a `$name` would match anything in a pattern; compare with it instead";
+            return Err(Refusal::new(at, message));
+        }
+        node
     }
-    Ok(())
+
+    fn tactic<'a>(&mut self, name: &'a str, at: Span) -> Result<Tactic<'a>, Refusal> {
+        let (id, _) = self.find(&tactics_module(), name, at)?;
+        let Some(&GlobalKind::Tactic(shapes, besides)) = self.filling.global(id).map(|it| &it.kind)
+        else {
+            return Err(misused(name, at));
+        };
+        Ok(Tactic {
+            name,
+            id,
+            shapes,
+            has_set: besides.set.is_some(),
+        })
+    }
+
+    fn call<'a>(
+        &mut self,
+        group: &mut Group<'t>,
+        tactic: Tactic<'a>,
+        mut list: Vec<Node>,
+        mut rest: Named<'a>,
+        at: Span,
+    ) -> Result<Step<'a, 't>, Refusal> {
+        if let Some((_, term)) = rest.next() {
+            return Ok(Step::Needs(Waiting::Listed(tactic, list, rest), term));
+        }
+        if list.len() > 1 {
+            list = vec![group.tuple(list, at)];
+        }
+
+        let places = Vec::from_iter(list.iter().map(|_| Place::List));
+        let shape = shape_with(tactic.shapes, &places).ok_or_else(|| misused(tactic.name, at))?;
+        let call = group.tactic(tactic.id, shape, at, list, at);
+        if !tactic.has_set {
+            return Ok(Step::Built(call));
+        }
+        let (arithmetic, _) = self.find(&arithmetic_module(), "arith", at)?;
+        Ok(Step::Built(group.with_its_own_set(call, arithmetic, at)))
+    }
 }
 
-fn names_an_item(name: &Name, at: Span) -> Refusal {
-    already_in_scope(name, "from the prelude or another import", at)
-}
-
-fn already_in_scope(name: &Name, meaning: &str, at: Span) -> Refusal {
-    let mut message =
-        format!("`{name}` already has a meaning here, {meaning}, so import it under another name");
-    if name.canonical().contains(HOLE) {
-        message += "; or import its module `as m`, and write `m.` before the operator";
-    }
-    Refusal::new(at, message)
+fn misused(tactic: &str, at: Span) -> Refusal {
+    Refusal::new(at, format!("`{tactic}` isn't a tactic that takes that"))
 }

@@ -1,51 +1,62 @@
-# The baseline generator
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-It compiles MIR to x86-64 in one pass, and keeps every value in the frame. A generic function has one copy, which reads its table. The other two generators leave it what they decline, so what it refuses gets no code. It also writes every level's thunks and statics.
+-- Lemmas for `call.rt`, `generic.rt` and `prologue.rt`.
 
-| Folder | What it has |
-|---|---|
-| `refinement/` | The ABI (`specs/Convention`), the code that each part of MIR gets (`specs/Internal`), and the proof that this code refines the MIR |
-| `src/`, `specs/`, `proofs/` | The generator, and the proof that it writes that code. Read `specs/Compiled` first |
-| `tests/` | The size and shape of code, runs against the interpreter, and the programs that other backends' tests use |
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Appends, Draft, ForEach, Fragment, Given, Nothing, When
+from Rattle.assembler.specs.Lemmas.Appends use given, weaken, ◌▸◌
+from Rattle.assembler.types use instruction-Register as Register
+from Rattle.mir.specs.Meaning use generic_arg_of
+from Rattle.mir.types use rvalue-GenericArg as GenericArg
+from Rattle.x64_backend.specs.Frames.Slots use OpenFrameOf, SetUpWith
+from Rattle.x64_refinement.specs.Convention use after_argument
+from Rattle.x64_refinement.specs.Internal.Codegen use LoadTable, StoreWord
+from Rattle.x64_refinement.specs.Internal.Frame use
+    Plan, below, locals_depth, own_signature, result_home
+from Rattle.x64_refinement.specs.Internal.Generic use StoreTables, term_count
+from Rattle.x64_refinement.specs.Internal.Prologue use
+    FindTables, MayStart, PrologueCode, Receive, fixed_size, is_by_address, local_passing, taken_by
+from RattleLanguage.Syntax use local_types
+from native.List use length
+from native.Numerals use add-one
+from std.List use List, map, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use subst, ◌≡◌
 
-## What is proved
+pub given_first : {a b c : Draft} {Fact : Type 0} {fragment : Fragment}
+    → Appends a b (Given Fact Nothing)
+    → Appends b c fragment
+    → Appends a c (Given Fact fragment)
+given_first {fragment} checks emits = weaken (checks ▸ emits) λ at _ to code. record {
+  fact = code.first.fact;
+  code = subst (λ start. fragment at start to) code.first.code code.rest;
+}
 
-With `proved_only`, the code that `compile` gives meets `IsCompiled`. It doesn't panic. It may run out of memory or not end.
+pub store_first_table :
+    (plan : Plan) (depth term : ℕ) (all rest : List GenericArg) (a b c d : Draft)
+    → all ≡ GenericArg.Known term ∷ rest
+    → Appends a b (Given (term < term_count plan) (LoadTable plan Register.Rax term))
+    → Appends b c (StoreWord (below Register.Rbp depth) Register.Rax)
+    → Appends c d (StoreTables plan (depth - 8) (map generic_arg_of rest))
+    → Appends a d (StoreTables plan depth (map generic_arg_of all))
+store_first_table _ _ _ _ _ _ _ _ _ starts loads stores others = rw starts (loads ▸ stores ▸ others)
 
-No contract says when it may refuse. Only tests show that it compiles a valid function, and the list below is read from the code.
+pub taken_by_next : (plan : Plan) (local : ℕ)
+    → taken_by plan (local + 1) ≡ after_argument (local_passing plan local) (taken_by plan local)
+taken_by_next plan local = rw add-one
 
-## What it refuses
-
-`compile` first guesses: that no `with_witness` needs room, that large values can be built in place, and that a switch can go by an enum's tag. A wrong guess gives `Unsupported`, and it tries again with fewer. The last try, at most the third, has none, so its refusal stands.
-
-| `Refusal` | When |
-|---|---|
-| `LargeFrame` | The fixed part of a frame is over 2 GiB (`MAX_OFFSET`), or may be: a function or a call has 2^27 arguments, or a thunk about 2^26 |
-| `LargeCode` | A function, a thunk or the start code is over 2 GiB |
-| `LargeType` | A function with no generic parameters has a variable or a result with no layout, or a term with no value, even where it doesn't run. The same goes for a static's value |
-| `LargeStatic` | A static is over `MAX_IMAGE_BYTES` |
-| `LargeTable` | There are more than `MAX_TERMS` generic parameters, terms of a scope, slots, or methods or parts of a `dyn` |
-| `MissingSignature` | The caller left out a function that `generic_callees` lists |
-| `Unproved` | With `proved_only`: a fold of lanes by a comparison, or work on lanes of a generic type |
-| `Unsupported` | The cases below |
-| `IllTyped` | MIR that is ill typed, even where it doesn't run, or typed only for some generic arguments, such as a sum of two `T`s. Not all such MIR is refused. A failed check of the generator's own slots gives it too |
-
-`LargeRecipe`, `TooManyMembers` and `BadRepr` come from the recipes that the crate above writes. [The tables' page](../../abi/tables/README.md#limits) has their limits.
-
-MIR gives these a meaning, and there is no code for them. We know of no program whose MIR has one.
-
-- Work on lanes of a generic type. A generic count is fine, and so are copies of the whole vector, also to and from an array.
-- An atomic on a generic type. Lowering refuses it first.
-- An uninitialized constant as an argument that goes by address, if its type is generic or over 16 MiB (`MAX_FIXED_VALUE_BYTES`).
-- A coroutine whose body starts with a label other than 0. One that starts with no label is `IllTyped`.
-
-These fault in MIR, so no proved program runs one.
-
-- An atomic on more than 8 bytes, which a program can write with `core::operations`, and a `fetch` by an operator that `can_fetch` doesn't name, or by a sum that doesn't wrap.
-- A generic argument that is read from a `dyn`'s table, the size or alignment of such a witness, and a pointer made from a C function's.
-
-## What its code does as it starts
-
-- A generic function lays out the types of all its variables. If one has no layout, it aborts, even if only a branch that isn't taken uses it. MIR says the same (`can_start`). A `size_of` aborts only where it runs. A `with_witness` does this for its own variables.
-- The frame has room for every branch, with the variables whose types are generic or over 16 MiB, so the stack may overflow there. Only storage that is generic, over 64 KiB (`MAX_FIXED_STORAGE_BYTES`) or aligned to more than 16 bytes waits until it is used.
-- It may run out of room for tables, as the tables' page lists.
+pub prologue_code : {a b c d e f : Draft} (plan : Plan) (id : ℕ)
+    → Appends a b (OpenFrameOf (fixed_size plan))
+    → Appends b c
+        (When (is_by_address (own_signature plan).result) (StoreWord result_home Register.R11))
+    → Appends c d (ForEach (length plan.f.parameters) (Receive plan))
+    → Appends d e (When plan.instantiates (FindTables plan id))
+    → Appends e f
+        (ForEach (length (local_types plan.f)) (SetUpWith plan (length plan.f.parameters)))
+    → MayStart plan
+    → locals_depth plan ≤ plan.greatest_depth
+    → fixed_size plan ≤ 0x80000000
+    → Appends a f (PrologueCode plan id)
+prologue_code _ _ opens saves receives finds sets_up may_start has_locals is_small =
+    given may_start (given (has_locals, is_small) opens ▸ (saves ▸ receives) ▸ finds ▸ sets_up)

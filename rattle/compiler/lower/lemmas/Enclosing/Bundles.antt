@@ -1,138 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An opening reads a bundle's parts in the order that the bundle has them.
+-- An upcast goes by the layout that admission tests, and takes each part for its whole bound.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌
-use Rattle.body.specs.Types
-from Rattle.lower.specs.Known use Known
-from Rattle.lower.specs.Opens use Witness, bundle, drop_first
-from Rattle.lower.specs.Terms use Listing, bundle_of, children, is_marker, number, shows
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
-from RattleLanguage.Options use without
-from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-push, All-tail
-from RattleLemmas.Quantifiers use All
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌≤◌
+use Rattle.body.specs.Layouts as layouts
+from Rattle.body.specs.Types.Function use Function
+from Rattle.lower.specs.Internal.Ready use SuitsFunction
+from Rattle.lower.specs.Known use known_of, trait_in
+from Rattle.lower.specs.Lemmas.Enclosing.Agreeing use same_marker, same_trait
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Seen use bound_is_seen
+from Rattle.lower.specs.Upcasts use lone_in, part_from, parts_for, place, table_bounds, table_trait
+use Rattle.types.specs.Checks.Kinds as kinds
+from Rattle.types.specs.Items use lang_id
+from Rattle.types.specs.Layout.Lookup use Items
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Views use world_of
+from Rattle.types.types use table-Ty as Ty
+from RattleLemmas.Lists use filter_map
 from RattleLists.Cases use by_test
-from RattleLists.Ends use length_next, map_next
+from RattleLists.Ends use map_next
 from native.Bool use eqb
-from native.List use length, length-map
-from std.Bool use cond
-from std.List use List, [], foldl, map, ◌++◌, ◌∷◌
-from std.Option use some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from native.List use get_elem?
+from std.Bool use Bool
+from std.List use List, [], foldl, map, ◌∷◌
+from std.Option use Option, map as option_map, none as None, some as Some
+from std.Path use ap, ap₂, fun_ext, refl, ◌∙◌, ◌≡◌
 
-mod _ (drop : ℕ) {A : Type 0} (trait_of : A → ℕ) where
-  abbrev pub place : {B : Type 0} → (B → ℕ) → List B → B → List B
-  place its_trait done it = cond (eqb (its_trait it) drop) (it ∷ done) (done ++ [ it ])
+mod _ (items : Items) (marks : List Bool) (local : List Header) (f : Function)
+    (suits : SuitsFunction items marks local f) where
+  same_table_trait : (bound : Ty)
+      → table_trait (known_of items local) f.table bound
+        ≡ layouts.table_trait (world_of items local) (lang_id items) f bound
+  same_table_trait bound = by_trait (kinds.trait_in f.table bound) refl
+    where
+      by_trait : (found : Option ℕ)
+          → kinds.trait_in f.table bound ≡ found
+          → table_trait (known_of items local) f.table bound
+            ≡ layouts.table_trait (world_of items local) (lang_id items) f bound
+      by_trait None is = rw (same_trait f.table bound ∙ is)
+      by_trait (Some trait) is = rw (same_trait f.table bound ∙ is,
+          same_marker items marks local suits.view trait (
+            bound_is_seen items marks local f.table f.generics suits.typed.typed.scope
+              suits.typed.reached.table bound trait is))
 
-  places_alike : (done : List A) (it : A)
-      → map trait_of (place trait_of done it) ≡ place (λ id. id) (map trait_of done) (trait_of it)
-  places_alike done it =
-      by_test (eqb (trait_of it) drop) (λ test. rw test) λ test. rw test (map_next trait_of done it)
+  same_place : (done : List Ty) (bound : Ty)
+      → place (known_of items local) f.table done bound
+        ≡ layouts.place_bound (world_of items local) (lang_id items) f done bound
+  unfolding known_of
+  same_place _ bound = let same = same_table_trait bound in grind_qf only same
 
-  orders_from : (done rest : List A)
-      → map trait_of (foldl (place trait_of) done rest)
-        ≡ foldl (place λ id. id) (map trait_of done) (map trait_of rest)
-  orders_from _ [] = refl
-  orders_from done (first ∷ rest) =
-      orders_from (place trait_of done first) rest
-      ∙ ap (λ placed. foldl (place λ id. id) placed (map trait_of rest)) (places_alike done first)
+  pub has_its_layout : (bounds : List Ty)
+      → table_bounds (known_of items local) f.table bounds
+        ≡ layouts.table_bounds (world_of items local) (lang_id items) f bounds
+  has_its_layout bounds =
+      ap (λ step. foldl step [] bounds) (fun_ext λ done. fun_ext λ bound. same_place done bound)
 
-  -- Only the traits decide the order.
-  pub orders_by_trait : (list : List A)
-      → map trait_of (drop_first drop trait_of list)
-        ≡ drop_first drop (λ id. id) (map trait_of list)
-  orders_by_trait = orders_from []
+  abbrev place_trait : List ℕ → ℕ → List ℕ
+  place_trait = layouts.place (world_of items local) (lang_id items) f
 
-  counts_from :
-      (done rest : List A) → length (foldl (place trait_of) done rest) ≡ length done + length rest
-  counts_from _ [] = omega
-  counts_from done (first ∷ rest) =
-      let one_more : length (place trait_of done first) ≡ suc (length done) =
-        by_test (eqb (trait_of first) drop) (λ test. rw test)
-          λ test. rw test (length_next done first) in
-      omega only (counts_from (place trait_of done first) rest, one_more)
+  abbrev place_bound : List Ty → Ty → List Ty
+  place_bound = layouts.place_bound (world_of items local) (lang_id items) f
 
-  pub keeps_all : (list : List A) → length (drop_first drop trait_of list) ≡ length list
-  keeps_all list = omega only (counts_from [] list)
+  abbrev tabled : Ty → Option ℕ
+  tabled = layouts.table_trait (world_of items local) (lang_id items) f
 
-  holds_from : (P : A → Type 0) (done rest : List A)
-      → All P done
-      → All P rest
-      → All P (foldl (place trait_of) done rest)
-  holds_from _ _ [] so_far _ = so_far
-  holds_from P done (first ∷ rest) so_far each =
-      let here = All-head P first rest each in
-      holds_from P (place trait_of done first) rest
-        (by_test (eqb (trait_of first) drop) (λ test. rw test (All-cons P first done here so_far))
-          λ test. rw test (All-push P done first so_far here))
-        (All-tail P first rest each)
+  abbrev AreOf : List Ty → List ℕ → Type 0
+  AreOf bounds traits = map (trait_in f.table) bounds ≡ map Some traits
 
-  pub still_holds :
-      (P : A → Type 0) (list : List A) → All P list → All P (drop_first drop trait_of list)
-  still_holds P list = holds_from P [] list (All-nil P)
+  places_alike : (bounds : List Ty) (traits : List ℕ) (bound : Ty) (trait : ℕ)
+      → tabled bound ≡ Some trait
+      → AreOf bounds traits
+      → AreOf (place_bound bounds bound) (place_trait traits trait)
+  places_alike bounds traits bound trait is so_far =
+      let same = same_trait f.table bound in
+      let its : trait_in f.table bound ≡ Some trait = grind_qf only (is, same) in
+      rw is (
+        by_test (layouts.is_drop (world_of items local) (lang_id items) f trait)
+          (λ test. rw test (ap₂ ◌∷◌ its so_far)) λ test. rw (test, map_next, map_next, its, so_far))
 
-abbrev pub place_by : (drop : ℕ) {A : Type 0} → (A → ℕ) → List A → A → List A
-place_by drop trait_of = place drop trait_of trait_of
+  are_of_traits : (bounds : List Ty) (traits : List ℕ) (rest : List Ty)
+      → AreOf bounds traits
+      → AreOf (foldl place_bound bounds rest) (foldl place_trait traits (filter_map tabled rest))
+  are_of_traits _ _ [] so_far = so_far
+  are_of_traits bounds traits (bound ∷ rest) so_far =
+      by_trait (λ more others. are_of_traits more others rest) (tabled bound) refl
+    where
+      by_trait :
+          ((more : List Ty) (others : List ℕ)
+            → AreOf more others
+            → AreOf
+                (foldl place_bound more rest)
+                (foldl place_trait others (filter_map tabled rest)))
+          → (found : Option ℕ) → tabled bound ≡ found
+          → AreOf
+              (foldl place_bound bounds (bound ∷ rest))
+              (foldl place_trait traits (filter_map tabled (bound ∷ rest)))
+      by_trait later None is = rw is (later bounds traits so_far)
+      by_trait later (Some trait) is =
+          let next =
+            later (place_bound bounds bound) (place_trait traits trait)
+              (places_alike bounds traits bound trait is so_far) in
+          rw is (rw is at next)
 
-mod _ (drop : ℕ) {A B : Type 0} (change : A → B) (trait_of : B → ℕ) where
-  abbrev before : List A → A → List A
-  before = place_by drop λ it. trait_of (change it)
+  same_lone : (bounds : List Ty) (traits : List ℕ)
+      → AreOf bounds traits
+      → lone_in (known_of items local) f.table bounds
+        ≡ layouts.lone (world_of items local) (lang_id items) f traits
+  unfolding known_of
+  same_lone [] [] _ = refl
+  same_lone [ _ ] [ _ ] are = grind_qf only are
+  same_lone (_ ∷ _ ∷ _) (_ ∷ _ ∷ _) _ = refl
+  same_lone _ _ never = grind_qf only never
 
-  changes_from : (done rest : List A)
-      → map change (foldl before done rest)
-        ≡ foldl (place_by drop trait_of) (map change done) (map change rest)
-  changes_from _ [] = refl
-  changes_from done (first ∷ rest) =
-      let placed : map change (before done first)
-          ≡ place_by drop trait_of (map change done) (change first) =
-        by_test (eqb (trait_of (change first)) drop) (λ test. rw test)
-          λ test. rw test (map_next change done first) in
-      changes_from (before done first) rest
-      ∙ ap (λ it. foldl (place_by drop trait_of) it (map change rest)) placed
+  pub has_its_lone_trait : (bounds : List Ty)
+      → lone_in (known_of items local) f.table (table_bounds (known_of items local) f.table bounds)
+        ≡ layouts.lone
+            (world_of items local)
+            (lang_id items)
+            f
+            (layouts.table_traits (world_of items local) (lang_id items) f bounds)
+  has_its_lone_trait bounds =
+      rw (has_its_layout bounds) (same_lone _ _ (are_of_traits [] [] bounds refl))
 
-  pub orders_through : (list : List A)
-      → map change (drop_first drop (λ it. trait_of (change it)) list)
-        ≡ drop_first drop trait_of (map change list)
-  orders_through = changes_from []
+abbrev entry_at : List Ty → (index : ℕ) → Option ℕ
+entry_at bounds index = option_map (λ it. it.index) (get_elem? bounds index)
 
-mod _ (known : Known) (generics : Generics) (table : Table) (listing : Listing) (drop : ℕ) where
-  -- The tables show a `dyn`'s traits, with `Drop` first.
-  abbrev pub AreInOrder : (tables : List Ty) (traits : List ℕ) → Type 0
-  AreInOrder tables traits =
-      map (shows known generics table) tables ≡ map Some (drop_first drop (λ id. id) traits)
+finds_bound : (first : ℕ) (bounds : List Ty) (wanted : Ty) (part : ℕ)
+    → part_from first bounds wanted ≡ Some part
+    → (first ≤ part) × (entry_at bounds (part - first) ≡ Some wanted.index)
+finds_bound _ [] _ _ never = grind_qf only never
+finds_bound first (bound ∷ rest) wanted part found =
+    let later = finds_bound (first + 1) rest wanted part in
+    by_test (eqb bound.index wanted.index)
+      (λ test.
+        let is = rw test at found in
+        let same : part ≡ first = grind_qf only is in
+        let here : part - first ≡ 0 = omega only same in
+        (omega only same, rw here (grind_qf only test)))
+      λ test.
+        let (after, there) = later (rw test at found) in
+        let next : part - first ≡ suc (part - (first + 1)) = omega only after in
+        (omega only after, rw next there)
 
-  -- The bundle has the opening's trait. Each of its tables shows the trait of the witness that the
-  -- opening takes from that part.
-  pub record ReadsBundle (entry self : Ty) (tables : List Ty) (hidden : ℕ)
-      (witnesses : List Witness) : Type 0 where
-    pub trait :
-        let its = number known generics table listing in
-        bundle_of known generics table listing entry
-        ≡ Types.dyn_table (bundle drop hidden witnesses).trait (its self) (map its tables)
-    pub parts :
-        (bundle drop hidden witnesses).parts
-        ≡ map (λ it. it.1) (drop_first drop (λ it. it.0) witnesses)
-    pub shown :
-        map (shows known generics table) tables
-        ≡ map Some (map (λ it. it.0) (drop_first drop (λ it. it.0) witnesses))
-
-  pub opens_its_bundle :
-      (entry self : Ty) (tables : List Ty) (hidden : ℕ) (witnesses : List Witness)
-      → without (is_marker known generics table) (children table entry) ≡ self ∷ tables
-      → AreInOrder tables (map (λ it. it.0) witnesses)
-      → ReadsBundle entry self tables hidden witnesses
-  opens_its_bundle entry self tables _ witnesses parts in_order =
-      let traits = map (λ (it : Witness). it.0) witnesses in
-      let as_many : length tables ≡ length witnesses =
-        sym (length-map tables (shows known generics table))
-        ∙ ap length in_order
-        ∙ length-map (drop_first drop (λ id. id) traits) Some
-        ∙ keeps_all drop (λ id. id) traits
-        ∙ length-map witnesses λ it. it.0 in
-      record {
-        trait = rw (parts, as_many);
-        parts = refl;
-        shown = in_order ∙ ap (map Some) (sym (orders_by_trait drop (λ it. it.0) witnesses));
-      }
+-- Part 0 is `Self`, so the bound of a part is the one before its number.
+pub takes_whole_bounds : (old new : List Ty) (parts : List ℕ)
+    → parts_for old new ≡ Some parts
+    → map (λ part. entry_at old (part - 1)) parts ≡ map (λ it. Some it.index) new
+takes_whole_bounds _ [] parts found = let none : parts ≡ [] = grind_qf only found in rw none
+takes_whole_bounds old (bound ∷ rest) parts found =
+    by_parts (takes_whole_bounds old rest) (part_from 1 old bound) (parts_for old rest) refl refl
+  where
+    by_parts :
+        ((more : List ℕ)
+          → parts_for old rest ≡ Some more
+          → map (λ part. entry_at old (part - 1)) more ≡ map (λ (it : Ty). Some it.index) rest)
+        → (first : Option ℕ) (others : Option (List ℕ)) → part_from 1 old bound ≡ first
+        → parts_for old rest ≡ others
+        → map (λ part. entry_at old (part - 1)) parts
+          ≡ map (λ (it : Ty). Some it.index) (bound ∷ rest)
+    by_parts later (Some part) (Some more) here there =
+        let is = rw (here, there) at found in
+        let same : parts ≡ part ∷ more = grind_qf only is in
+        rw same (ap₂ ◌∷◌ (finds_bound 1 old bound part here).1 (later more there))
+    by_parts _ None _ here _ = let never = rw here at found in grind_qf only never
+    by_parts _ (Some _) None here there =
+        let never = rw (here, there) at found in grind_qf only never

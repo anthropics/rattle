@@ -1,45 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Whether an open statement starts with an arm, as a switch has to.
+-- The awaits of a function that is being written.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.body.types use builder-Level as Level, builder-Open as Open
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Tests use IsTrue
-from native.Bool use eqb
-from native.List use drop, get_elem?, get_or, take
-from std.Bool use Bool, false, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use none as None, some as Some
+from Rattle.body.types use
+    builder-Open as Open, builder-Unfinished as Unfinished, function-Node as Node,
+    statement-Await as Await, statement-Statement as Statement
+from native.List use set
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none as None, some as Some
 
-abbrev pub starts_with_arm : Open → (arm_starts : List ℕ) → Bool
-starts_with_arm inner starts = elim (get_elem? starts inner.outer_arms) [
-  | Some start ↦ eqb start (inner.point + 1)
-  | None ↦ false
-]
+abbrev pub await_of : Statement → Option Await
+await_of (Statement.Await its _) = Some its
+await_of _ = None
 
--- For each open statement, innermost first.
-unfoldable pub first_arms : List Open → (arm_starts : List ℕ) → List Bool
-first_arms [] _ = []
-first_arms (inner ∷ outer) starts =
-    starts_with_arm inner starts ∷ first_arms outer (take inner.outer_arms starts)
+abbrev pub begun_await : Unfinished → Option Await
+begun_await (Unfinished.Await its) = Some its
+begun_await _ = None
 
--- Nothing was written since the innermost one began.
-unfoldable pub is_at_start : List Open → (points : ℕ) → Bool
-is_at_start [] _ = false
-is_at_start (inner ∷ _) points = eqb points (inner.point + 1)
+-- An open statement's point doesn't hold it yet.
+abbrev pub with_open : List (Option Await) → List Open → List (Option Await)
+with_open marks [] = marks
+with_open marks (outer ∷ inner) =
+    set (with_open marks inner) outer.point (begun_await outer.statement)
 
--- After an arm is begun.
-abbrev pub armed : (at_start : Bool) → List Bool → List Bool
-armed _ [] = []
-armed at_start (inner ∷ outer) = (inner || at_start) ∷ outer
+-- For each point, the await that begins there.
+unfoldable pub marks_of : List Node → List Open → List (Option Await)
+marks_of nodes = with_open (map (λ (node : Node). await_of node.statement) nodes)
 
-abbrev pub IsComplete : List Level → (first_arms : List Bool) → Type 0
-IsComplete [] _ = ⊥
-IsComplete (Level.Switch _ ∷ _) arms = IsTrue (get_or arms 0 false)
-IsComplete (_ ∷ _) _ = ⊤
-
-abbrev pub AreComplete : List Level → (first_arms : List Bool) → Type 0
-AreComplete [] _ = ⊤
-AreComplete (inner ∷ outer) arms = IsComplete (inner ∷ outer) arms × AreComplete outer (drop 1 arms)
+unfoldable pub awaits_among : List (Option Await) → List Await
+awaits_among [] = []
+awaits_among (None ∷ rest) = awaits_among rest
+awaits_among (Some its ∷ rest) = its ∷ awaits_among rest

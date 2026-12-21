@@ -1,24 +1,35 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Most vector instructions treat each block of 128 bits alike, and apart from the others.
+-- The status flags after an addition or a subtraction, in terms of numbers. AF is left out.
 
-from Prim.Native.Nat use ℕ
-from RattleLemmas.Lanes use lanewise
-from RattleLemmas.Widths use w128
-from X86.Base.Bits use Bits, toNat
-from X86.Insn.Simd.VecOperand use VecFn
-from X86.Syntax.Operand use Length
-from X86.Syntax.VecShape use Length-bits
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
+from RattleLemmas.Bits use count_low_ones
+from RattleLemmas.Tests use differ
+from RattleLemmas.Widths use Width, bits
+from RattleLemmas.Words use sign_bit, wrapping_add, wrapping_sub
+from X86.State.Control use Flags
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, not, ◌&&◌
 from std.Path use ◌≡◌
 
-abbrev pub blockwise : Length → (on_block : ℕ → ℕ → ℕ) (a b : ℕ) → ℕ
-blockwise Length.v128 on_block = on_block
-blockwise Length.v256 on_block = lanewise 32 w128 on_block
-blockwise Length.v512 on_block = lanewise 64 w128 on_block
+pub record DescribesResult (w : Width) (result : ℕ) (before after : Flags) : Type 0 where
+  pub zf : after.zf ≡ eqb result 0
+  pub sf : after.sf ≡ sign_bit w result
+  pub pf : after.pf ≡ eqb (count_low_ones 8 result % 2) 0
+  pub df : after.df ≡ before.df
 
--- At each length, the model's operation ignores the destination's old value and works by blocks.
-abbrev pub IsBlockwise : VecFn → (on_block : ℕ → ℕ → ℕ) → Type 0
-IsBlockwise operation on_block =
-    (length : Length) (old a b : Bits (Length-bits length))
-    → toNat (operation (Length-bits length) old a b) ≡ blockwise length on_block (toNat a) (toNat b)
+-- Whether two words have opposite signs.
+abbrev pub opposed : Width → ℕ → ℕ → Bool
+opposed w a b = differ (sign_bit w a) (sign_bit w b)
+
+-- `amount` is `b` with the incoming carry. The sum overflows if it loses a sign that both have.
+pub record AfterAdding (w : Width) (a b amount : ℕ) (before after : Flags) : Type 0 where
+  pub cf : after.cf ≡ leb (2 ^ bits w) (a + amount)
+  pub of : after.of ≡ (not (opposed w a b) && opposed w a (wrapping_add w a amount))
+  pub result : DescribesResult w (wrapping_add w a amount) before after
+
+pub record AfterSubtracting (w : Width) (a b amount : ℕ) (before after : Flags) : Type 0 where
+  pub cf : after.cf ≡ ltb a amount
+  pub of : after.of ≡ (opposed w a b && opposed w a (wrapping_sub w a amount))
+  pub result : DescribesResult w (wrapping_sub w a amount) before after

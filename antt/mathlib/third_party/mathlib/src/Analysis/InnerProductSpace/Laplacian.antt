@@ -1,811 +1,244 @@
--- Copyright (c) 2025 Stefan Kebekus. All rights reserved.
+-- Copyright (c) 2022 Daniel Roca González. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Stefan Kebekus
+-- Authors: Daniel Roca González
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Laplacian
+-- # The Lax-Milgram Theorem
 --
--- This file defines the Laplacian for functions `f : E → F` on real, finite-dimensional, inner
--- product spaces `E`. In essence, we define the Laplacian of `f` as the second derivative, applied
--- to the canonical covariant tensor of `E`, as defined and discussed in
--- `mathlib.Analysis.InnerProductSpace.CanonicalTensor`.
+-- We consider a Hilbert space `V` over `ℝ`
+-- equipped with a bounded bilinear form `B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ`.
 --
--- We show that the Laplacian is `ℝ`-linear on continuously differentiable functions, and establish
--- the standard formula for computing the Laplacian in terms of orthonormal bases of `E`.
+-- Recall that a bilinear form `B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ` is *coercive*
+-- iff `∃ λ C. (𝟘 < C) × ((u : _) → C * ‖ u ‖ * ‖ u ‖ ≤ B u u)`.
+-- Under the hypothesis that `B` is coercive we prove the Lax-Milgram theorem:
+-- that is, the map `InnerProductSpace.continuous_linear_map_of_bilin` from
+-- `mathlib.Analysis.InnerProductSpace.Dual` can be upgraded to a continuous equivalence
+-- `IsCoercive.continuous_linear_equiv_of_bilin : V ≃L⟨ ℝ ⟩ V`.
+--
+-- ## References
+--
+-- * We follow the notes of Peter Howard's Spring 2020 *M612: Partial Differential Equations*
+--   lecture, see[howard]
+--
+-- ## Tags
+--
+-- dual, Lax-Milgram
 
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Fintype
-from mathlib.Algebra.Group.IsApply use add_apply, neg_apply, smul_apply, sub_apply, zero_apply
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
-use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.Calculus.ContDiff.Basic use iterated_fderiv-const_of_ne
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt, ContDiffWithinAt
-from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
-    iterated_fderiv, iterated_fderiv-two_apply, iterated_fderiv_within,
-    iterated_fderiv_within-two_apply
-from mathlib.Analysis.Calculus.ContDiff.Operations use
-    iterated_fderiv-add_apply, iterated_fderiv-const-smul_apply, iterated_fderiv-neg,
-    iterated_fderiv-sub_apply, iterated_fderiv_within-add_apply,
-    iterated_fderiv_within-const-smul_apply, iterated_fderiv_within-neg_apply,
-    iterated_fderiv_within-sub_apply
-from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv, fderiv_within, fderiv_within-univ
-from mathlib.Analysis.Calculus.IteratedDeriv.Defs use
-    iterated_deriv, iterated_deriv_within, iterated_deriv_within-univ
-use mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn
-from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffOn
-from mathlib.Analysis.Distribution.DerivNotation use Laplacian, Laplacian-laplacian
-from mathlib.Analysis.InnerProductSpace.PiL2 use OrthonormalBasis, std_orthonormal_basis, ⟦◌⟧ᵒ
-use mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis
-from mathlib.Analysis.Normed.Module.RcLike.Real use Real-punctured_nhds_module_ne_bot
-from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-use mathlib.Analysis.RcLike.Lemmas.FiniteDimensional
+use mathlib.Analysis.InnerProductSpace.Dual.InnerProductSpace
+from mathlib.Analysis.InnerProductSpace.Projection.Basic use
+    Submodule-HasOrthogonalProjection-of_complete_space
+from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+use mathlib.Analysis.Normed.Operator.Banach.ContinuousLinearEquiv
+from mathlib.Analysis.Normed.Operator.NormedSpace use IsCoercive
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.ENat.Basic.ENat
-from mathlib.Data.Fin.VecNotation use
-    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
-use mathlib.Data.Fin.VecNotation.Matrix
-from mathlib.Instances.Parts.Analysis use
-    basics, complex_numbers, extended_naturals, fins, naturals, real_numbers, sets, tensor_products
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.LinearAlgebra.Multilinear.Basic.LinearMap
-use mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct
-use mathlib.Order.Filter.Defs.Filter
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Data.Set.Operations.Set
+from mathlib.Instances.Parts.Ring use basics, real_field
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-to_smul, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Function-has_smul, IsScalarTower, IsScalarTower-to_smul_comm_class, LinearMap-add_comm_monoid,
-    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    LinearMap-has_module, Module-to_distrib_mul_action, MulZeroClass-to_zero, NegZeroClass-to_neg,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZeroClass-to_add_zero, Algebra-id,
+    Algebra-to_smul_comm_class, CommGroupWithZero-to_division_comm_monoid,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_involutive_inv, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, IsCancelMulZero-to_is_left_cancel_mul_zero, IsDomain-to_is_cancel_mul_zero,
+    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
     NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, Pi-has_add, Pi-has_neg, Pi-has_sub,
-    Pi-has_zero, Ring-to_semiring, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, map-sum,
-    mul_zero_class_of_semiring, smul_comm_class_self, two-ne-zero, #◌, ∑◌, ◌→ₗ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌,
-    ⟦◌⟧₂
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, RingHomInvPair-ids,
+    RingHomSurjective-ids, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, Semiring-to_module, SubNegZeroMonoid-to_neg_zero_class,
+    Submodule-has_bot, Submodule-has_top, Submodule-set_like-coe,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    distrib_of_semiring, inv-inv, inv-mul-le_iff₀, inv-pos, mul-le-mul_iff_left₀, mul-zero,
+    mul_assoc, mul_nonneg, mul_right_inj', mul_self_eq-zero, mul_zero_class_of_semiring
 from mathlib.Prelude.Analysis use
     DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    InnerProductSpace, InnerProductSpace-to_normed_space, NontriviallyNormedField,
-    NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedAlgebra, NormedAlgebra-to_algebra, NormedCommRing-to_seminormed_comm_ring,
-    NormedField-to_field, NormedField-to_normed_comm_ring, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, RcLike-to_densely_normed_field,
-    Real-densely_normed_field, Real-field, Real-normed_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, ℂ, ℝ
+    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
+    NnReal-has_zero, NnReal-partial_order, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedRing-to_non_unital_normed_ring, NormedSpace-to_module, RcLike-to_densely_normed_field,
+    RcLike-to_star_ring, Real-add_comm_group, Real-densely_normed_field, Real-normed_field,
+    Real-rc_like, RingHomIsometric-ids, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedCommRing-to_seminormed_ring,
+    inner-zero_left, norm-eq-zero, norm-pos_iff, norm-zero, norm_nonneg, ℝ, ℝ≥0, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    #', Coded, Fin, ap, ap_left, ap₂, congr_fun', enc, fun_ext, fun_ext⁻, in_all, in_eq, logic,
-    out_eq, refl, subst, sym, ↔-false, ∀ᵖ, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    Coded, ap, by_em, dec, in_eq, in_ex, in_refl, obtain, out_eq, subst, suppose_not, sym, ∃, 𝟘,
+    ◌*◌, ◌<◌, ◌⁻¹, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    EquivLike-to_fun_like, Fintype, Le-le-refl, Preorder-to_le, Set, Unique-fintype, WithTop-coded,
-    WithTop-preorder, ◌∘◌
+    PartialOrder-to_preorder, Preorder-to_lt, Set, le_antisymm, le_of_lt, le_trans,
+    max-eq_left_of_lt, ne_of_gt, ⊤, ⊥ₒ
 from mathlib.Prelude.Topology use
-    ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_comm_monoid,
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
-    EventuallyEqᵖ, Eventuallyᵖ, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalRing-to_is_topological_semiring, PseudoMetricSpace-to_uniform_space,
-    UniformSpace-to_topological_space, nhds_within, nhds_within_mono, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.Algebra.Module.Equiv.Basic use
-    ContinuousLinearEquiv-add_monoid_hom_class, ContinuousLinearEquiv-coded,
-    ContinuousLinearEquiv-equiv_like, ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.ModuleTopology use
-    IsModuleTopology-to_continuous_smul, IsTopologicalSemiring-to_is_module_topology
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap, ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
-    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-has_add,
-    ContinuousMultilinearMap-has_neg, ContinuousMultilinearMap-has_smul,
-    ContinuousMultilinearMap-has_sub, ContinuousMultilinearMap-has_zero,
-    ContinuousMultilinearMap-is_add_apply, ContinuousMultilinearMap-is_neg_apply,
-    ContinuousMultilinearMap-is_smul_apply, ContinuousMultilinearMap-is_sub_apply,
-    ContinuousMultilinearMap-is_zero_apply
+    CompleteSpace, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-fun_like-coe,
+    ContinuousLinearMap-has_module, EMetricSpace-to_pseudo_emetric_space, IsClosed, IsClosed-mere,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
+    SeparatelyContinuousMul-to_continuous_smul, UniformSpace-to_topological_space,
+    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌
 from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-continuous_const_smul, ContinuousLinearMap-is_topological_add_group,
     ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-mod Complex where
-  pub from mathlib.Analysis.InnerProductSpace.PiL2.Complex use
-      coe-orthonormal_basis_one_i, orthonormal_basis_one_i
-  pub from mathlib.Basic.Complex.Basic.Complex use I
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
-pub mod ContDiffAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt use eventually
-pub mod ContDiffWithinAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use eventually
-mod ContinuousLinearEquiv where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearEquiv use
-      iterated_fderiv-comp_left, iterated_fderiv_within-comp_left
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      to_continuous_linear_map
+from mathlib.Topology.MetricSpace.Antilipschitz use AntilipschitzWith
+use mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith
+from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
+use mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed
 mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearMap use
-      iterated_fderiv-comp_left, iterated_fderiv_within-comp_left
-  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
-      comp_continuous_multilinear_map-coe
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe_lmₛₗ
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
-      comp_continuous_multilinear_map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      to_linear_map₁₂
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, mono, mp
-  pub from mathlib.Topology.NhdsWithin.Eventually use mem-nhds_within
-mod EventuallyEq where
-  pub from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries.EventuallyEq use
-      iterated_fderiv, iterated_fderiv_within
-mod Fin where
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-two
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      sum-const-zero, sum-neg_distrib, sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
-pub mod InnerProductSpace where
-  pub from mathlib.Analysis.InnerProductSpace.CanonicalTensor.InnerProductSpace use
-      canonical_covariant_tensor, canonical_covariant_tensor-eq-sum
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use insert-eq_of_mem, subset-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.ContinuousLinearMap use
+      antilipschitz_of_bound
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      uniform_continuous
+pub mod IsCoercive where
+  pub from mathlib.Analysis.Normed.Operator.NormedSpace.IsCoercive use «unfold»
+mod LinearEquiv where
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_top
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Banach.LinearEquiv use
+      to_continuous_linear_equiv_of_continuous
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+mod Real where
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-le-norm
+  pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real-pos
+  unfoldable pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real
 
-mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F) where
-  -- ## Supporting API
-  --
-  -- The definition of the Laplacian of a function `f : E → F` involves the notion of the second
-  -- derivative, which can be seen as a continuous multilinear map
-  -- `ContinuousMultilinearMap 𝕜 (λ (i : Fin 2). E) F`, a bilinear map `E →ₗ⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F`, or a
-  -- linear map on tensors `E ⊗⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F`. This section provides convenience API to convert
-  -- between these notions.
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-top_iff'
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Submodule.Submodule use
+      orthogonal-orthogonal
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use orthogonal
 
-  -- Convenience reformulation of the second iterated derivative, as a map from `E` to bilinear maps
-  -- `E →ₗ⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F`.
-  unfoldable pub bilinear_iterated_fderiv_within_two : (s : Set E) → E → E →ₗ⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F
-  bilinear_iterated_fderiv_within_two s a =
-      ⟦ ContinuousLinearMap.to_linear_map₁₂ {E = E} {F = E} {G = F} {σ₁₃ = RingHom.id 𝕜}
-          {σ₂₃ = RingHom.id 𝕜} ⟧
-        (fderiv_within 𝕜 (fderiv_within 𝕜 f s) s a)
+  pub mod HasOrthogonalProjection where
+    pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule.HasOrthogonalProjection use
+        of_complete_space
 
-  -- Convenience reformulation of the second iterated derivative, as a map from `E` to bilinear maps
-  -- `E →ₗ⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F`.
-  unfoldable pub bilinear_iterated_fderiv_two : E → E →ₗ⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F
-  bilinear_iterated_fderiv_two a =
-      ⟦ ContinuousLinearMap.to_linear_map₁₂ {E = E} {F = E} {G = F} {σ₁₃ = RingHom.id 𝕜}
-          {σ₂₃ = RingHom.id 𝕜} ⟧
-        (fderiv 𝕜 (fderiv 𝕜 f) a)
+pub mod IsCoercive where
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃ipV : InnerProductSpace ℝ V⦄
+      ⦃cplV : CompleteSpace V⦄ where
+    pub bounded_below : {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B)
+        → ∃ λ (C : ℝ).
+          𝟘 < C
+          × ((v : V) → C * ‖ v ‖ ≤ ‖ ⟦ InnerProductSpace.continuous_linear_map_of_bilin B ⟧ v ‖)
+    bounded_below {B} coercive =
+        let F = InnerProductSpace.continuous_linear_map_of_bilin B in
+        obtain (IsCoercive.unfold coercive) λ C h. ∣ (C, (h.0,
+          λ v.
+            by_em (𝟘 < ‖ v ‖)
+              (λ hp. (mul-le-mul_iff_left₀ hp).0 (
+                le_trans (h.1 v) (
+                  subst (λ x. x ≤ ‖ ⟦ F ⟧ v ‖ * ‖ v ‖)
+                    (InnerProductSpace.continuous_linear_map_of_bilin_apply B v v)
+                    (Real.inner-le-norm (⟦ F ⟧ v) v))))
+              λ n.
+                let hv : v ≡ 𝟘 = suppose_not λ k. n (norm-pos_iff.1 k) in
+                subst (λ x. C * ‖ x ‖ ≤ ‖ ⟦ F ⟧ x ‖) (sym hv)
+                  (subst (λ x. x ≤ ‖ ⟦ F ⟧ 𝟘 ‖) (sym (ap (C *◌) (norm-zero {E = V}) ∙ mul-zero C))
+                    (norm_nonneg {E = V} _)))) ∣₁
 
-  -- Convenience reformulation of the second iterated derivative, as a map from `E` to linear maps
-  -- `E ⊗⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F`.
-  unfoldable pub tensor_iterated_fderiv_within_two : (s : Set E) → E → E ⊗⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F
-  tensor_iterated_fderiv_within_two s a =
-      TensorProduct.lift (bilinear_iterated_fderiv_within_two s a)
+    pub antilipschitz : {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B)
+        → ∃ λ (C : ℝ≥0).
+          𝟘 < C × AntilipschitzWith C ⟦ InnerProductSpace.continuous_linear_map_of_bilin B ⟧
+    antilipschitz {B} coercive = obtain (bounded_below coercive) λ C hC. ∣ (Real.to_nn_real (C ⁻¹),
+        (Real.to_nn_real-pos.1 (inv-pos.1 hC.0),
+        ContinuousLinearMap.antilipschitz_of_bound _ λ x.
+          let k : ‖ x ‖ ≤ C ⁻¹ * ‖ ⟦ InnerProductSpace.continuous_linear_map_of_bilin B ⟧ x ‖ =
+            (inv-mul-le_iff₀ (inv-pos.1 hC.0)).0 (
+              subst (λ t. t * ‖ x ‖ ≤ ‖ ⟦ InnerProductSpace.continuous_linear_map_of_bilin B ⟧ x ‖)
+                (sym (inv-inv C)) (hC.1 x)) in
+          unfold NnReal.mk NnReal.to_real Real.to_nn_real in
+          subst (λ t. ‖ x ‖ ≤ t * ‖ ⟦ InnerProductSpace.continuous_linear_map_of_bilin B ⟧ x ‖)
+            (sym (max-eq_left_of_lt (inv-pos.1 hC.0))) k)) ∣₁
 
-  -- Convenience reformulation of the second iterated derivative, as a map from `E` to linear maps
-  -- `E ⊗⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F`.
-  unfoldable pub tensor_iterated_fderiv_two : E → E ⊗⟨ 𝕜 ⟩ E →ₗ⟨ 𝕜 ⟩ F
-  tensor_iterated_fderiv_two a = TensorProduct.lift (bilinear_iterated_fderiv_two a)
+    pub ker-eq-bot : {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B)
+        → LinearMap.ker (InnerProductSpace.continuous_linear_map_of_bilin B).to_linear_map ≡ ⊥ₒ
+    unfolding DFunLike.coe
+    ker-eq-bot coercive =
+        LinearMap.ker-eq-bot.1
+          (obtain (antilipschitz coercive) λ C h. AntilipschitzWith.injective h.1)
 
-mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-  -- Expression of `bilinear_iterated_fderiv_within_two` in terms of `iterated_fderiv_within`.
-  pub bilinear_iterated_fderiv_within_two-eq-iterated_fderiv :
-      {e : E} {s : Set E} (f : E → F) (hs : UniqueDiffOn 𝕜 s) (he : e ∈ s) (e₁ e₂ : E)
-      → ⟦ bilinear_iterated_fderiv_within_two 𝕜 f s e ⟧₂ e₁ e₂
-        ≡ ⟦ iterated_fderiv_within 𝕜 2 f s e ⟧ !⟨ e₁ ， e₂ ⟩
-  unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe Fin.cases
-      Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons bilinear_iterated_fderiv_within_two
-  bilinear_iterated_fderiv_within_two-eq-iterated_fderiv f hs he e₁ e₂ =
-      sym (iterated_fderiv_within-two_apply f hs he _)
+    pub IsClosed-range : {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B)
+        → IsClosed
+            ⟦ LinearMap.range (InnerProductSpace.continuous_linear_map_of_bilin B).to_linear_map ⟧
+    unfolding DFunLike.coe LinearMap.range Submodule.copy
+    IsClosed-range {B} coercive = obtain (antilipschitz coercive) λ C h.
+        AntilipschitzWith.IsClosed-range h.1 (
+          ContinuousLinearMap.uniform_continuous
+            (InnerProductSpace.continuous_linear_map_of_bilin B))
 
-  -- Expression of `bilinear_iterated_fderiv_two` in terms of `iterated_fderiv`.
-  pub bilinear_iterated_fderiv_two-eq-iterated_fderiv : (f : E → F) (e e₁ e₂ : E)
-      → ⟦ bilinear_iterated_fderiv_two 𝕜 f e ⟧₂ e₁ e₂ ≡ ⟦ iterated_fderiv 𝕜 2 f e ⟧ !⟨ e₁ ， e₂ ⟩
-  unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe Fin.cases
-      Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons bilinear_iterated_fderiv_two
-  bilinear_iterated_fderiv_two-eq-iterated_fderiv f e e₁ e₂ = sym (iterated_fderiv-two_apply f e _)
+    pub range-eq-top : {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B)
+        → LinearMap.range (InnerProductSpace.continuous_linear_map_of_bilin B).to_linear_map ≡ ⊤
+    unfolding DFunLike.coe LinearMap.range Set Set.range Submodule.copy Submodule.orthogonal ◌∈ᵖ◌
+    range-eq-top {B} coercive =
+        let f = InnerProductSpace.continuous_linear_map_of_bilin B in
+        let K = LinearMap.range f.to_linear_map in
+        rw
+          (← Submodule.orthogonal-orthogonal K
+            ⦃opK = Submodule.HasOrthogonalProjection.of_complete_space K
+              ⦃cplEK = IsClosed.complete_space_coe ⦃hs = IsClosed-range coercive⦄⦄⦄)
+          (Submodule.eq-top_iff'.1 λ v. dec (
+            in_all₂ λ w m. obtain (IsCoercive.unfold coercive) λ C (C_pos, c). in_eq (
+              rw
+                ((norm-eq-zero {a = w}).0 (
+                  mul_self_eq-zero.0 (
+                    (mul_right_inj' (ne_of_gt C_pos)).0 (
+                      rw (mul-zero C, ← mul_assoc _)
+                        (le_antisymm
+                          (_
+                            ≤≡⟨ c w ⟩ ⟦ ⟦ B ⟧ w ⟧ w
+                            ≡⟨ sym (InnerProductSpace.continuous_linear_map_of_bilin_apply B w w)
+                              ∙ out_eq (m ⬝ ⟦ f ⟧ w ⬝ in_ex w in_refl) ⟩
+                              𝟘 ∎)
+                          (mul_nonneg (mul_nonneg (le_of_lt C_pos) (norm_nonneg w))
+                            (norm_nonneg w)))))))
+                (inner-zero_left v))))
 
-  -- Expression of `tensor_iterated_fderiv_within_two` in terms of `iterated_fderiv_within`.
-  pub tensor_iterated_fderiv_within_two-eq-iterated_fderiv_within :
-      {e : E} {s : Set E} (f : E → F) (hs : UniqueDiffOn 𝕜 s) (he : e ∈ s) (e₁ e₂ : E)
-      → ⟦ tensor_iterated_fderiv_within_two 𝕜 f s e ⟧ (e₁ ⊗ₜ⟨ 𝕜 ⟩ e₂)
-        ≡ ⟦ iterated_fderiv_within 𝕜 2 f s e ⟧ !⟨ e₁ ， e₂ ⟩
-  unfolding tensor_iterated_fderiv_within_two
-  tensor_iterated_fderiv_within_two-eq-iterated_fderiv_within f hs he e₁ e₂ =
-      TensorProduct.lift-tmul e₁ e₂
-      ∙ bilinear_iterated_fderiv_within_two-eq-iterated_fderiv f hs he e₁ e₂
+    -- The Lax-Milgram equivalence of a coercive bounded bilinear operator: for all `v : V`,
+    -- `⟦ continuous_linear_equiv_of_bilin coercive ⟧ v` is the unique element u of `V`
+    -- such that ⟪u, w⟫ = B v w. The Lax-Milgram theorem states that this is a continuous
+    -- equivalence.
+    unfoldable pub continuous_linear_equiv_of_bilin :
+        {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B) → V ≃L⟨ ℝ ⟩ V
+    continuous_linear_equiv_of_bilin {B} coercive =
+        ContinuousLinearEquiv.of_bijective (InnerProductSpace.continuous_linear_map_of_bilin B)
+          (in_eq (ker-eq-bot coercive)) (in_eq (range-eq-top coercive))
 
-  -- Expression of `tensor_iterated_fderiv_two` in terms of `iterated_fderiv`.
-  pub tensor_iterated_fderiv_two-eq-iterated_fderiv : (f : E → F) (e e₁ e₂ : E)
-      → ⟦ tensor_iterated_fderiv_two 𝕜 f e ⟧ (e₁ ⊗ₜ⟨ 𝕜 ⟩ e₂)
-        ≡ ⟦ iterated_fderiv 𝕜 2 f e ⟧ !⟨ e₁ ， e₂ ⟩
-  unfolding tensor_iterated_fderiv_two
-  tensor_iterated_fderiv_two-eq-iterated_fderiv f e e₁ e₂ =
-      TensorProduct.lift-tmul e₁ e₂ ∙ bilinear_iterated_fderiv_two-eq-iterated_fderiv f e e₁ e₂
+    pub continuous_linear_equiv_of_bilin_apply :
+        {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B) (v w : V)
+        → ⟪ ⟦ continuous_linear_equiv_of_bilin coercive ⟧ v ， w ⟫_⟨ ℝ ⟩ ≡ ⟦ ⟦ B ⟧ v ⟧ w
+    unfolding ContinuousLinearEquiv.of_bijective DFunLike.coe continuous_linear_equiv_of_bilin
+        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+        LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.trans
+        LinearMap.cod_restrict Submodule.subtype
+    continuous_linear_equiv_of_bilin_apply {B} coercive v w =
+        InnerProductSpace.continuous_linear_map_of_bilin_apply B v w
 
-pub mod InnerProductSpace where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ where
-    -- ## Definition of the Laplacian
-
-    -- Laplacian for functions on real inner product spaces, with respect to a set `s`.
-    unfoldable pub laplacian_within : (f : E → F) (s : Set E) → E → F
-    laplacian_within f s a =
-        ⟦ tensor_iterated_fderiv_within_two ℝ f s a ⟧ (canonical_covariant_tensor E)
-
-    instance abbrev pub laplacian : Laplacian (E → F) (E → F)
-    laplacian = record {
-      laplacian = λ f x. ⟦ tensor_iterated_fderiv_two ℝ f x ⟧ (canonical_covariant_tensor E);
-    }
-
-    -- The Laplacian equals the Laplacian with respect to `Set.univ`.
-    pub laplacian_within-univ : {f : E → F} → laplacian_within f Set.univ ≡ Laplacian-laplacian f
-    unfolding laplacian_within bilinear_iterated_fderiv_two bilinear_iterated_fderiv_within_two
-        tensor_iterated_fderiv_two tensor_iterated_fderiv_within_two
-    laplacian_within-univ {f} =
-        ap
-          (λ D a.
-            ⟦ TensorProduct.lift (
-                ⟦ ContinuousLinearMap.to_linear_map₁₂ {E = E} {F = E} {G = F} {σ₁₃ = RingHom.id ℝ}
-                    {σ₂₃ = RingHom.id ℝ} ⟧
-                  (D a)) ⟧
-              (canonical_covariant_tensor E))
-          (ap (λ g. fderiv_within ℝ g Set.univ) (fderiv_within-univ {f = f})
-            ∙ fderiv_within-univ {f = fderiv ℝ f})
-
-    -- ## Computation of Δ in Terms of Orthonormal Bases
-
-    -- Standard formula, computing the Laplacian from any orthonormal basis.
-    pub laplacian_within-eq-iterated_fderiv_within-OrthonormalBasis {μ} :
-        (f : E → F) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {s : Set E} {e : E}
-        (hs : UniqueDiffOn ℝ s) (he : e ∈ s) (v : OrthonormalBasis ι ℝ E)
-        → laplacian_within f s e
-          ≡ ∑ λ (i : ι). ⟦ iterated_fderiv_within ℝ 2 f s e ⟧ !⟨ ⟦ v ⟧ᵒ i ， ⟦ v ⟧ᵒ i ⟩
-    unfolding laplacian_within
-    laplacian_within-eq-iterated_fderiv_within-OrthonormalBasis f {s} {e} hs he v =
-        ap (λ t. ⟦ tensor_iterated_fderiv_within_two ℝ f s e ⟧ t)
-          (canonical_covariant_tensor-eq-sum E v)
-        ∙ map-sum _ _ _
-        ∙ Finset.sum_congr refl
-            λ i _. tensor_iterated_fderiv_within_two-eq-iterated_fderiv_within f hs he _ _
-
-    -- Standard formula, computing the Laplacian from any orthonormal basis.
-    pub laplacian-eq-iterated_fderiv-OrthonormalBasis {μ} :
-        (f : E → F) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (v : OrthonormalBasis ι ℝ E)
-        → Laplacian-laplacian {F = E → F} f ≡ λ x.
-            ∑ λ (i : ι). ⟦ iterated_fderiv ℝ 2 f x ⟧ !⟨ ⟦ v ⟧ᵒ i ， ⟦ v ⟧ᵒ i ⟩
-    laplacian-eq-iterated_fderiv-OrthonormalBasis f v = fun_ext λ _.
-        simp (canonical_covariant_tensor-eq-sum _ v, map-sum,
-          tensor_iterated_fderiv_two-eq-iterated_fderiv)
-
-    -- Standard formula, computing the Laplacian from the standard orthonormal basis of a real inner
-    -- product space.
-    pub laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis :
-        (f : E → F) {s : Set E} {e : E} (hs : UniqueDiffOn ℝ s) (he : e ∈ s)
-        → laplacian_within f s e
-          ≡ ∑ λ (i : Fin (finrank ℝ E)).
-            ⟦ iterated_fderiv_within ℝ 2 f s e ⟧
-              !⟨ ⟦ std_orthonormal_basis ℝ E ⟧ᵒ i ， ⟦ std_orthonormal_basis ℝ E ⟧ᵒ i ⟩
-    laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f hs he =
-        laplacian_within-eq-iterated_fderiv_within-OrthonormalBasis f hs he
-          (std_orthonormal_basis ℝ E)
-
-    -- Standard formula, computing the Laplacian from the standard orthonormal basis of a real inner
-    -- product space.
-    pub laplacian-eq-iterated_fderiv-std_orthonormal_basis : (f : E → F)
-        → Laplacian-laplacian {F = E → F} f ≡ λ x. ∑ λ (i : Fin (finrank ℝ E)).
-          ⟦ iterated_fderiv ℝ 2 f x ⟧
-            !⟨ ⟦ std_orthonormal_basis ℝ E ⟧ᵒ i ， ⟦ std_orthonormal_basis ℝ E ⟧ᵒ i ⟩
-    laplacian-eq-iterated_fderiv-std_orthonormal_basis f =
-        laplacian-eq-iterated_fderiv-OrthonormalBasis _ _
-
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ where
-    -- For a function on `ℝ`, the Laplacian is the second derivative: version within a set.
-    pub laplacian_within-eq-iterated_deriv_within_real :
-        {e : ℝ} {s : Set ℝ} (f : ℝ → F) (hs : UniqueDiffOn ℝ s) (he : e ∈ s)
-        → laplacian_within f s e ≡ iterated_deriv_within 2 f s e
-    unfolding DFunLike.coe iterated_deriv_within
-    laplacian_within-eq-iterated_deriv_within_real {e} {s} f hs he =
-        laplacian_within-eq-iterated_fderiv_within-OrthonormalBasis f ⦃ftι = _⦄ hs he
-          (OrthonormalBasis.singleton (Fin 1) ℝ)
-        ∙ Fintype.sum-Unique ⦃ftι = _⦄ _
-        ∙ ap (DFunLike.coe (iterated_fderiv_within ℝ 2 f s e)) (h2 _)
-      where
-        h1 : Matrix.vec_cons {α = ℝ} 𝟙 Matrix.vec_empty ≡ λ _. 𝟙
-        h1 = fun_ext λ i. Matrix.cons-val-Fin-one 𝟙 Matrix.vec_empty i
-
-        h2 : (j : Fin 1)
-            → Matrix.vec_cons
-                (⟦ OrthonormalBasis.singleton (Fin 1) ℝ ⟧ᵒ j)
-                (Matrix.vec_cons (⟦ OrthonormalBasis.singleton (Fin 1) ℝ ⟧ᵒ j) Matrix.vec_empty)
-              ≡ λ _. 𝟙
-        h2 j = rw (OrthonormalBasis.singleton_apply j, h1) (Matrix.vec_cons-const 𝟙)
-
-    -- For a function on `ℝ`, the Laplacian is the second derivative.
-    pub laplacian-eq-iterated_deriv_real :
-        {e : ℝ} (f : ℝ → F) → Laplacian-laplacian {F = ℝ → F} f e ≡ iterated_deriv 2 f e
-    laplacian-eq-iterated_deriv_real {e} f =
-        sym (fun_ext⁻ laplacian_within-univ e)
-        ∙ laplacian_within-eq-iterated_deriv_within_real f UniqueDiffOn.univ (Set.mem-univ e)
-        ∙ fun_ext⁻ iterated_deriv_within-univ e
-
-    -- Special case of the standard formula for functions on `ℂ`, with the standard real inner
-    -- product structure.
-    pub laplacian_within-eq-iterated_fderiv_within-complex_plane :
-        {e : ℂ} {s : Set ℂ} (f : ℂ → F) (hs : UniqueDiffOn ℝ s) (he : e ∈ s)
-        → laplacian_within
-            ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄ f s e
-          ≡ ⟦ iterated_fderiv_within ℝ 2 f s e ⟧ !⟨ 𝟙 ， 𝟙 ⟩
-            + ⟦ iterated_fderiv_within ℝ 2 f s e ⟧ !⟨ Complex.I ， Complex.I ⟩
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
-    laplacian_within-eq-iterated_fderiv_within-complex_plane {e} {s} f hs he =
-        laplacian_within-eq-iterated_fderiv_within-OrthonormalBasis ⦃fdE = _⦄ f hs he
-          Complex.orthonormal_basis_one_i
-        ∙ Fin.sum-univ-two _
-        ∙ ap
-            (λ g.
-              ⟦ iterated_fderiv_within ℝ 2 f s e ⟧ !⟨ g (#' 0) ， g (#' 0) ⟩
-              + ⟦ iterated_fderiv_within ℝ 2 f s e ⟧ !⟨ g (#' 1) ， g (#' 1) ⟩)
-            Complex.coe-orthonormal_basis_one_i
-
-    -- Special case of the standard formula for functions on `ℂ`, with the standard real inner
-    -- product structure.
-    pub laplacian-eq-iterated_fderiv-complex_plane : (f : ℂ → F)
-        → (laplacian
-              ⦃fdE = unfold Complex.mul DFunLike.coe in FiniteDimensional.rclike_to_real⦄).laplacian
-            f
-          ≡ λ x.
-              ⟦ iterated_fderiv ℝ 2 f x ⟧ !⟨ 𝟙 ， 𝟙 ⟩
-              + ⟦ iterated_fderiv ℝ 2 f x ⟧ !⟨ Complex.I ， Complex.I ⟩
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
-    laplacian-eq-iterated_fderiv-complex_plane f =
-        laplacian-eq-iterated_fderiv-OrthonormalBasis ⦃fdE = _⦄ f Complex.orthonormal_basis_one_i
-        ∙ fun_ext λ x.
-          Fin.sum-univ-two _
-          ∙ ap
-              (λ g.
-                ⟦ iterated_fderiv ℝ 2 f x ⟧ !⟨ g (#' 0) ， g (#' 0) ⟩
-                + ⟦ iterated_fderiv ℝ 2 f x ⟧ !⟨ g (#' 1) ， g (#' 1) ⟩)
-              Complex.coe-orthonormal_basis_one_i
-
-pub from InnerProductSpace use laplacian as InnerProductSpace-laplacian
-
--- ## 𝕜-Linearity of Δ on Continuously Differentiable Functions
-
-pub mod ContDiffWithinAt where
-  -- The Laplacian commutes with addition.
-  pub laplacian_within-add {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {f₁ f₂ : E → F} {x : E} {s : Set E}
-      (h₁ : ContDiffWithinAt ℝ (# 2) f₁ s x) (h₂ : ContDiffWithinAt ℝ (# 2) f₂ s x)
-      (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-      → InnerProductSpace.laplacian_within (f₁ + f₂) s x
-        ≡ InnerProductSpace.laplacian_within f₁ s x + InnerProductSpace.laplacian_within f₂ s x
-  laplacian_within-add {f₁} {f₂} h₁ h₂ hs hx =
-      InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis _ hs hx
-      ∙ Finset.sum_congr refl
-          (λ i _. rw (iterated_fderiv_within-add_apply h₁ h₂ hs hx) (add_apply _ _ _))
-      ∙ Finset.sum-add_distrib
-      ∙ sym (
-          ap₂ (λ a b. a + b)
-            (InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f₁
-              hs hx)
-            (InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f₂
-              hs hx))
-
-pub mod InnerProductSpace where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ where
-    -- The Laplacian of a constant function is zero.
-    pub laplacian-const : {c : F} → Laplacian-laplacian {E = E → F} {F = E → F} (λ _. c) ≡ 𝟘
-    laplacian-const {c} = rw (laplacian-eq-iterated_fderiv-std_orthonormal_basis λ (_ : E). c) (
-        fun_ext λ x.
-          rw (iterated_fderiv-const_of_ne {𝕜 = ℝ} {E = E} {F = F} (λ q. absurd (two-ne-zero q)) c)
-            (Finset.sum_congr refl (λ i _. zero_apply _) ∙ Finset.sum-const-zero))
-
-    -- ## Congruence Lemmata for Δ
-
-    -- If two functions agree in a neighborhood of a point, then so do their Laplacians.
-    pub laplacian_within_congr_nhds_within :
-        {f₁ f₂ : E → F} {x : E} {s : Set E} (h : f₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ f₂) (hs : UniqueDiffOn ℝ s)
-        → laplacian_within f₁ s =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ laplacian_within f₂ s
-    unfolding EventuallyEqᵖ
-    laplacian_within_congr_nhds_within {f₁} {x} {s} h hs =
-        Eventually.mp Eventually.mem-nhds_within (
-          Eventually.mono (EventuallyEq.iterated_fderiv_within ℝ h 2) λ _ h₁x. in_all λ h₂x. in_eq (
-            rw (laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f₁ hs h₂x,
-              out_eq h₁x,
-              laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis {E = E} {F = F} _ hs
-                h₂x)))
-
-    -- If two functions agree in a neighborhood of a point, then so do their Laplacians.
-    pub laplacian_congr_nhds : {f₁ f₂ : E → F} {x : E} (h : f₁ =ᶠ⟨ 𝓝 x ⟩ f₂)
-        → Laplacian-laplacian {F = E → F} f₁ =ᶠ⟨ 𝓝 x ⟩ Laplacian-laplacian f₂
-    unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-    laplacian_congr_nhds {f₁} {f₂} {x} h =
-        subst (λ g. g f₁ =ᶠ⟨ 𝓝 x ⟩ g f₂)
-          (sym (fun_ext laplacian-eq-iterated_fderiv-std_orthonormal_basis))
-          (Filter.mp_mem {f = 𝓝◌ x} (EventuallyEq.iterated_fderiv ℝ {E = E} {F = F} h 2)
-            (Filter.univ-mem' {f = 𝓝◌ x} λ y. in_all λ hy. in_eq (rw (out_eq hy) refl)))
-
-pub mod ContDiffAt where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ where
-    -- The Laplacian commutes with addition.
-    pub laplacian-add :
-        {f₁ f₂ : E → F} {x : E} (h₁ : ContDiffAt ℝ (# 2) f₁ x) (h₂ : ContDiffAt ℝ (# 2) f₂ x)
-        → Laplacian-laplacian {F = E → F} (f₁ + f₂) x
-          ≡ Laplacian-laplacian {F = E → F} f₁ x + Laplacian-laplacian {F = E → F} f₂ x
-    laplacian-add {f₁} {f₂} {x} h₁ h₂ =
-        fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis (f₁ + f₂)) x
-        ∙ Finset.sum_congr refl (λ i _. rw (iterated_fderiv-add_apply h₁ h₂) (add_apply _ _ _))
-        ∙ Finset.sum-add_distrib
-        ∙ sym (
-            ap₂ (λ a b. a + b)
-              (fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis f₁) x)
-              (fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis f₂)
-                x))
-
-    -- The Laplacian commutes with addition.
-    pub laplacian_within-add-nhds_within :
-        {f₁ f₂ : E → F} {x : E} {s : Set E} (h₁ : ContDiffWithinAt ℝ (# 2) f₁ s x)
-        (h₂ : ContDiffWithinAt ℝ (# 2) f₂ s x) (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-        → InnerProductSpace.laplacian_within (f₁ + f₂) s
-          =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩
-            InnerProductSpace.laplacian_within f₁ s + InnerProductSpace.laplacian_within f₂ s
-    unfolding EventuallyEqᵖ
-    laplacian_within-add-nhds_within {x} h₁ h₂ hs hx =
-        Eq.mpr⁰
-          (congr_fun' (ap_left EventuallyEqᵖ (ap (nhds_within x) (sym (Set.insert-eq_of_mem hx))))
-            _)
-          (Eventually.mp Eventually.mem-nhds_within (
-            Eventually.mp
-              (ContDiffWithinAt.eventually h₂
-                (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-              (Eventually.mono
-                (ContDiffWithinAt.eventually h₁
-                  (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-                λ _ h₁y. in_all₂ λ h₂y h₃y. in_eq (
-                  ContDiffWithinAt.laplacian_within-add h₁y h₂y hs
-                    (rw (Set.insert-eq_of_mem hx) at h₃y)))))
-
-    -- The Laplacian commutes with addition.
-    pub laplacian-add-nhds :
-        {f₁ f₂ : E → F} {x : E} (h₁ : ContDiffAt ℝ (# 2) f₁ x) (h₂ : ContDiffAt ℝ (# 2) f₂ x)
-        → Laplacian-laplacian {F = E → F} (f₁ + f₂)
-          =ᶠ⟨ 𝓝 x ⟩ Laplacian-laplacian f₁ + Laplacian-laplacian f₂
-    unfolding EventuallyEqᵖ
-    laplacian-add-nhds h₁ h₂ =
-        Eventually.mp
-          (eventually h₂
-            (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-          (Eventually.mono
-            (eventually h₁
-              (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-            λ _ h₁x. in_all λ h₂x. in_eq (laplacian-add h₁x h₂x))
-
-pub mod InnerProductSpace where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {f : E → F} where
-    -- The Laplacian commutes with negation.
-    pub laplacian_within-neg : {x : E} {s : Set E} (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-        → laplacian_within (- f) s x ≡ - laplacian_within f s x
-    laplacian_within-neg {x} {s} hs hx =
-        laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis _ hs hx
-        ∙ Finset.sum_congr refl (λ i _.
-          rw
-            (iterated_fderiv_within-neg_apply {𝕜 = ℝ} {E = E} {F = F} {s = s} {x = x} {i = 2}
-              {f = f} hs hx)
-            (neg_apply _ _))
-        ∙ Finset.sum-neg_distrib _
-        ∙ ap (λ a. - a)
-            (sym (laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f hs hx))
-
-    -- The Laplacian commutes with negation.
-    pub laplacian-neg : Laplacian-laplacian {F = E → F} (- f) ≡ - Laplacian-laplacian f
-    laplacian-neg =
-        rw (laplacian-eq-iterated_fderiv-std_orthonormal_basis (- f),
-            laplacian-eq-iterated_fderiv-std_orthonormal_basis f,
-            iterated_fderiv-neg {𝕜 = ℝ} {E = E} {F = F} {i = 2} {f = f})
-          (fun_ext λ x. Finset.sum_congr refl (λ i _. neg_apply _ _) ∙ Finset.sum-neg_distrib _)
-
-pub mod ContDiffWithinAt where
-  -- The Laplacian commutes with subtraction.
-  pub laplacian_within-sub {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {f₁ f₂ : E → F} {x : E} {s : Set E}
-      (h₁ : ContDiffWithinAt ℝ (# 2) f₁ s x) (h₂ : ContDiffWithinAt ℝ (# 2) f₂ s x)
-      (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-      → InnerProductSpace.laplacian_within (f₁ - f₂) s x
-        ≡ InnerProductSpace.laplacian_within f₁ s x - InnerProductSpace.laplacian_within f₂ s x
-  laplacian_within-sub {E} {F} {f₁} {f₂} h₁ h₂ hs hx =
-      go
-        (InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis
-          (f₁ - f₂) hs hx)
-        (InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f₁ hs
-          hx)
-        (InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f₂ hs
-          hx)
-        (fun_ext⁻ (ap DFunLike.coe (iterated_fderiv_within-sub_apply h₁ h₂ hs hx)))
-    where
-      go :
-          {L L₁ L₂ : F} {T T₁ T₂ : ContinuousMultilinearMap ℝ (λ (_ : Fin 2). E) F}
-          {v : Fin (finrank ℝ E) → Fin 2 → E}
-          → L ≡ ∑ (λ (i : Fin (finrank ℝ E)). ⟦ T ⟧ (v i))
-          → L₁ ≡ ∑ (λ (i : Fin (finrank ℝ E)). ⟦ T₁ ⟧ (v i))
-          → L₂ ≡ ∑ (λ (i : Fin (finrank ℝ E)). ⟦ T₂ ⟧ (v i))
-          → ((w : Fin 2 → E) → ⟦ T ⟧ w ≡ ⟦ T₁ - T₂ ⟧ w)
-          → L ≡ L₁ - L₂
-      go {T₁ = T₁} {T₂ = T₂} {v = v} e₀ e₁ e₂ h =
-          e₀
-          ∙ ap (λ g. ∑ g) (fun_ext λ i. h (v i) ∙ sub_apply T₁ T₂ (v i))
-          ∙ Finset.sum-sub_distrib (λ i. ⟦ T₁ ⟧ (v i)) (λ i. ⟦ T₂ ⟧ (v i))
-          ∙ sym (ap₂ ◌-◌ e₁ e₂)
-
-pub mod ContDiffAt where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ where
-    -- The Laplacian commutes with subtraction.
-    pub laplacian-sub :
-        {f₁ f₂ : E → F} {x : E} (h₁ : ContDiffAt ℝ (# 2) f₁ x) (h₂ : ContDiffAt ℝ (# 2) f₂ x)
-        → Laplacian-laplacian {F = E → F} (f₁ - f₂) x
-          ≡ Laplacian-laplacian {F = E → F} f₁ x - Laplacian-laplacian {F = E → F} f₂ x
-    laplacian-sub {f₁} {f₂} {x} h₁ h₂ =
-        fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis (f₁ - f₂)) x
-        ∙ rw (iterated_fderiv-sub_apply h₁ h₂)
-            (Finset.sum_congr refl (λ i _. sub_apply _ _ _) ∙ Finset.sum-sub_distrib _ _)
-        ∙ sym (
-            ap₂ ◌-◌
-              (fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis f₁) x)
-              (fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis f₂)
-                x))
-
-    -- The Laplacian commutes with subtraction.
-    pub laplacian_within-sub-nhds_within :
-        {f₁ f₂ : E → F} {x : E} {s : Set E} (h₁ : ContDiffWithinAt ℝ (# 2) f₁ s x)
-        (h₂ : ContDiffWithinAt ℝ (# 2) f₂ s x) (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-        → InnerProductSpace.laplacian_within (f₁ - f₂) s
-          =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩
-            InnerProductSpace.laplacian_within f₁ s - InnerProductSpace.laplacian_within f₂ s
-    unfolding EventuallyEqᵖ
-    laplacian_within-sub-nhds_within {x} h₁ h₂ hs hx =
-        Eq.mpr⁰
-          (congr_fun' (ap_left EventuallyEqᵖ (ap (nhds_within x) (sym (Set.insert-eq_of_mem hx))))
-            _)
-          (Eventually.mp Eventually.mem-nhds_within (
-            Eventually.mp
-              (ContDiffWithinAt.eventually h₂
-                (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-              (Eventually.mono
-                (ContDiffWithinAt.eventually h₁
-                  (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-                λ _ h₁y. in_all₂ λ h₂y h₃y. in_eq (
-                  ContDiffWithinAt.laplacian_within-sub h₁y h₂y hs
-                    (rw (Set.insert-eq_of_mem hx) at h₃y)))))
-
-    -- The Laplacian commutes with subtraction.
-    pub laplacian-sub-nhds :
-        {f₁ f₂ : E → F} {x : E} (h₁ : ContDiffAt ℝ (# 2) f₁ x) (h₂ : ContDiffAt ℝ (# 2) f₂ x)
-        → Laplacian-laplacian {F = E → F} (f₁ - f₂)
-          =ᶠ⟨ 𝓝 x ⟩ Laplacian-laplacian f₁ - Laplacian-laplacian f₂
-    unfolding EventuallyEqᵖ
-    laplacian-sub-nhds h₁ h₂ =
-        Eventually.mp
-          (eventually h₂
-            (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-          (Eventually.mono
-            (eventually h₁
-              (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-            λ _ h₁x. in_all λ h₂x. in_eq (laplacian-sub h₁x h₂x))
-
-pub mod InnerProductSpace where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃alg𝕜 : NormedAlgebra ℝ 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃ipE : InnerProductSpace ℝ E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃st𝕜 : IsScalarTower ℝ 𝕜 F⦄ where
-    -- The Laplacian commutes with scalar multiplication.
-    pub laplacian_within-smul :
-        {f : E → F} {x : E} {s : Set E} (v : 𝕜) (hf : ContDiffWithinAt ℝ (# 2) f s x)
-        (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-        → laplacian_within (v • f) s x ≡ v • laplacian_within f s x
-    laplacian_within-smul {f} {x} {s} v hf hs hx =
-        rw (laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis (v • f) hs hx,
-            laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f hs hx,
-            iterated_fderiv_within-const-smul_apply {𝕜 = ℝ} {E = E} {F = F} {R = 𝕜} {s = s} {f = f}
-              {x = x} {i = 2} {a = v} hf hs hx)
-          (Finset.sum_congr refl (λ i _. smul_apply {M = 𝕜} _ _ _) ∙ sym (Finset.smul-sum {M = 𝕜}))
-
-    -- The Laplacian commutes with scalar multiplication.
-    pub laplacian-smul : {f : E → F} {x : E} (v : 𝕜) (hf : ContDiffAt ℝ (# 2) f x)
-        → Laplacian-laplacian {F = E → F} (v • f) x ≡ v • Laplacian-laplacian {F = E → F} f x
-    laplacian-smul {f} {x} v hf =
-        fun_ext⁻ (laplacian-eq-iterated_fderiv-std_orthonormal_basis (v • f)) x
-        ∙ rw
-            (iterated_fderiv-const-smul_apply {𝕜 = ℝ} {E = E} {F = F} {R = 𝕜} {f = f} {x = x}
-              {i = 2} {a = v} hf)
-            (Finset.sum_congr refl (λ i _. smul_apply {M = 𝕜} _ _ _)
-              ∙ sym (Finset.smul-sum {M = 𝕜}))
-        ∙ sym (ap (v •◌) (fun_ext⁻ (laplacian-eq-iterated_fderiv-std_orthonormal_basis f) x))
-
-    -- The Laplacian commutes with scalar multiplication.
-    pub laplacian_within-smul-nhds :
-        {f : E → F} {x : E} {s : Set E} (v : 𝕜) (hf : ContDiffWithinAt ℝ (# 2) f s x)
-        (hs : UniqueDiffOn ℝ s)
-        → laplacian_within (v • f) s =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ v • laplacian_within f s
-    unfolding EventuallyEqᵖ Eventuallyᵖ
-    laplacian_within-smul-nhds {x} {s} v hf hs =
-        Eventually.mp {f = 𝓝⟨ s ⟩ x} Eventually.mem-nhds_within (
-          Eventually.mono {f = 𝓝⟨ s ⟩ x}
-            (Eventually.Filter-mono (nhds_within_mono x (Set.subset-insert x s)) (
-              ContDiffWithinAt.eventually hf
-                (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt)))
-            λ _ h₁a. enc (laplacian_within-smul v h₁a hs))
-
-    -- The Laplacian commutes with scalar multiplication.
-    pub laplacian-smul-nhds : {f : E → F} {x : E} (v : 𝕜) (h : ContDiffAt ℝ (# 2) f x)
-        → Laplacian-laplacian {F = E → F} (v • f) =ᶠ⟨ 𝓝 x ⟩ v • Laplacian-laplacian f
-    unfolding EventuallyEqᵖ
-    laplacian-smul-nhds {x} v h =
-        Eventually.mono {f = 𝓝 x}
-          (ContDiffAt.eventually h
-            (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-          λ _ ha. in_eq (laplacian-smul v ha)
-
--- ## Commutativity of Δ with Linear Operators
---
--- This section establishes commutativity with linear operators, showing in particular that `Δ`
--- commutes with taking real and imaginary parts of complex-valued functions.
-
-pub mod ContDiffWithinAt where
-  -- The Laplacian commutes with left composition by continuous linear maps.
-  pub laplacian_within-clm-comp_left {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃nG : NormedSpace ℝ G⦄ {f : E → F} {x : E} {s : Set E} {l : F →L⟨ ℝ ⟩ G}
-      (h : ContDiffWithinAt ℝ (# 2) f s x) (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-      → InnerProductSpace.laplacian_within (⟦ l ⟧ ∘ f) s x
-        ≡ (⟦ l ⟧ ∘ InnerProductSpace.laplacian_within f s) x
-  laplacian_within-clm-comp_left {f} {x} {s} {l} h hs hx =
-      InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis _ hs hx
-      ∙ Finset.sum_congr refl (λ i _.
-        rw (ContinuousLinearMap.iterated_fderiv_within-comp_left l h hs hx (Std.le_refl (# 2)),
-            ContinuousLinearMap.comp_continuous_multilinear_map-coe l
-              (iterated_fderiv_within ℝ 2 f s x))
-          refl)
-      ∙ sym (map-sum l _ _)
-      ∙ ap ⟦ l ⟧ (
-          sym (
-            InnerProductSpace.laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f hs
-              hx))
-
-pub mod ContDiffAt where
-  -- The Laplacian commutes with left composition by continuous linear maps.
-  pub laplacian-clm-comp_left {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃nG : NormedSpace ℝ G⦄ {f : E → F} {x : E} {l : F →L⟨ ℝ ⟩ G} (h : ContDiffAt ℝ (# 2) f x)
-      → Laplacian-laplacian {F = E → G} (⟦ l ⟧ ∘ f) x ≡ (⟦ l ⟧ ∘ Laplacian-laplacian f) x
-  unfolding ContinuousLinearMap.comp_continuous_multilinear_map DFunLike.coe Finset.univ
-      LinearMap.comp_multilinear_map
-  laplacian-clm-comp_left {F} {f} {x} {l} h =
-      rw
-        (fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis (⟦ l ⟧ ∘ f))
-            x,
-          fun_ext⁻ (InnerProductSpace.laplacian-eq-iterated_fderiv-std_orthonormal_basis f) x,
-          ContinuousLinearMap.iterated_fderiv-comp_left l h (Std.le_refl _))
-        (Finset.sum_congr refl (λ i _. refl) ∙ sym (map-sum {M = F} l _ Finset.univ))
-
-pub mod ContDiffWithinAt where
-  -- The Laplacian commutes with left composition by continuous linear maps.
-  pub laplacian_within-clm-comp_left_nhds {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃nG : NormedSpace ℝ G⦄ {f : E → F} {x : E} {s : Set E} {l : F →L⟨ ℝ ⟩ G}
-      (h : ContDiffWithinAt ℝ (# 2) f s x) (hs : UniqueDiffOn ℝ s)
-      → InnerProductSpace.laplacian_within (⟦ l ⟧ ∘ f) s
-        =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ ⟦ l ⟧ ∘ InnerProductSpace.laplacian_within f s
-  unfolding EventuallyEqᵖ Eventuallyᵖ
-  laplacian_within-clm-comp_left_nhds {x} {s} {l} h hs =
-      Eventually.mp {f = 𝓝⟨ s ⟩ x} Eventually.mem-nhds_within (
-        Eventually.mono {f = 𝓝⟨ s ⟩ x}
-          (Eventually.Filter-mono (nhds_within_mono x (Set.subset-insert x s)) (
-            eventually h
-              (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt)))
-          λ _ h₁a. enc (laplacian_within-clm-comp_left {l = l} h₁a hs))
-
-pub mod ContDiffAt where
-  -- The Laplacian commutes with left composition by continuous linear maps.
-  pub laplacian-clm-comp_left_nhds {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃nG : NormedSpace ℝ G⦄ {f : E → F} {x : E} {l : F →L⟨ ℝ ⟩ G} (h : ContDiffAt ℝ (# 2) f x)
-      → Laplacian-laplacian (⟦ l ⟧ ∘ f) =ᶠ⟨ 𝓝 x ⟩ ⟦ l ⟧ ∘ Laplacian-laplacian f
-  unfolding EventuallyEqᵖ Eventuallyᵖ
-  laplacian-clm-comp_left_nhds {x} h =
-      Eventually.mono {f = 𝓝 x}
-        (eventually h (simp (WithTop.of_nat-eq-coe _ _, ↔-false (ENat.of_nat-ne-top 2), logic) tt))
-        λ _ ha. in_eq (laplacian-clm-comp_left ha)
-
-pub mod InnerProductSpace where
-  -- The Laplacian commutes with left composition by continuous linear equivalences.
-  pub laplacian_within-cle-comp_left {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃nG : NormedSpace ℝ G⦄ {f : E → F} {x : E} {s : Set E} {l : F ≃L⟨ ℝ ⟩ G}
-      (hs : UniqueDiffOn ℝ s) (hx : x ∈ s)
-      → laplacian_within (⟦ l ⟧ ∘ f) s x ≡ (⟦ l ⟧ ∘ laplacian_within f s) x
-  unfolding ContinuousLinearEquiv.to_continuous_linear_map
-      ContinuousLinearMap.comp_continuous_multilinear_map DFunLike.coe Finset.univ
-      LinearMap.comp_multilinear_map
-  laplacian_within-cle-comp_left {F} {f} {l} hs hx =
-      rw (laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis (⟦ l ⟧ ∘ f) hs hx,
-          laplacian_within-eq-iterated_fderiv_within-std_orthonormal_basis f hs hx,
-          ContinuousLinearEquiv.iterated_fderiv_within-comp_left l f hs hx 2)
-        (sym (map-sum {M = F} l _ Finset.univ))
-
-  -- The Laplacian commutes with left composition by continuous linear equivalences.
-  pub laplacian-cle-comp_left {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃nG : NormedSpace ℝ G⦄ {f : E → F} {l : F ≃L⟨ ℝ ⟩ G}
-      → Laplacian-laplacian {F = E → G} (⟦ l ⟧ ∘ f) ≡ ⟦ l ⟧ ∘ Laplacian-laplacian f
-  unfolding ContinuousLinearEquiv.to_continuous_linear_map
-      ContinuousLinearMap.comp_continuous_multilinear_map DFunLike.coe
-      LinearMap.comp_multilinear_map List.foldr List.of_fn Multiset.map Multiset.of_list
-      iterated_fderiv std_orthonormal_basis ∀ᵖ ◌≡ᵖ◌
-  laplacian-cle-comp_left {E} {F} {G} {f} {l} = fun_ext λ x.
-      rw (fun_ext⁻ (laplacian-eq-iterated_fderiv-std_orthonormal_basis (⟦ l ⟧ ∘ f)) x,
-          fun_ext⁻ (laplacian-eq-iterated_fderiv-std_orthonormal_basis f) x,
-          ContinuousLinearEquiv.iterated_fderiv-comp_left {𝕜 = ℝ} {E = E} {F = F} {G = G} {f = f}
-            {x = x} l {i = 2})
-        (sym (
-          map-sum {M = F} {N = G} l
-            (λ (i : Fin (finrank ℝ E)).
-              ⟦ iterated_fderiv ℝ 2 f x ⟧
-                (⟦ std_orthonormal_basis ℝ E ⟧ᵒ i ::ᵥ ⟦ std_orthonormal_basis ℝ E ⟧ᵒ i ::ᵥ []ᵥ))
-            Finset.univ))
+    pub unique_continuous_linear_equiv_of_bilin :
+        {B : V →L⟨ ℝ ⟩ V →L⟨ ℝ ⟩ ℝ} (coercive : IsCoercive B) {v f : V}
+        (is_lax_milgram : (w : V) → ⟪ f ， w ⟫_⟨ ℝ ⟩ ≡ ⟦ ⟦ B ⟧ v ⟧ w)
+        → f ≡ ⟦ continuous_linear_equiv_of_bilin coercive ⟧ v
+    unfolding ContinuousLinearEquiv.of_bijective DFunLike.coe continuous_linear_equiv_of_bilin
+        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+        LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.trans
+        LinearMap.cod_restrict Submodule.subtype
+    unique_continuous_linear_equiv_of_bilin {B} coercive is_lax_milgram =
+        InnerProductSpace.unique_continuous_linear_map_of_bilin B is_lax_milgram
 
 -- ── rulesets
-pub ruleset simps = (InnerProductSpace.laplacian-const, InnerProductSpace.laplacian_within-univ,
-    InnerProductSpace.laplacian-eq-iterated_deriv_real)
+pub ruleset simps = (IsCoercive.continuous_linear_equiv_of_bilin_apply)

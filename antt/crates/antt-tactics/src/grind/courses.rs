@@ -1,723 +1,854 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The searches of a call, in their order. A *course* is a first search with the searches that are made after its refusal.
+//! Which terms are equal in the case at hand, and why.
 //!
-//! Means that a first search leaves out come in two ways. Where a case is left open they are switched on in place, on a share of
-//! steps ([`Search::with_more_means`]). Where a count has ended the search, or a means bears on how terms are read, a new search is made.
+//! Two terms are the *same* if a path joins them at their one type. They are *alike* if they are the same, or have one head over
+//! parts that are alike, whatever their types: keys fit by that, and lines.rs looks for a path where it holds.
+//!
+//! Each join of two classes adds one edge to a forest. The way between two terms never changes once they are joined, and an edge's
+//! reason names only terms that were joined before it, so no proof is circular.
 
-use super::facts::Chains;
-use super::keys::{Lemma, Source};
-use super::proof::P;
-use super::search::Goal;
-use super::told::{self, Count};
-use super::{
-    Bounds, Call, Closed, ForASearch, GENERATIONS, STEPS, Search, Stop, Try, list, plain, probe,
-};
-use crate::matcher::HeldBack;
-use crate::no::{No, Part};
-use crate::omega::kit::{self, Kit, Piece};
-use crate::{Given, Made, Res, Tc};
-use antt_tree::call::Follows;
-use antt_values::{Cx, Tm, Val};
-use std::rc::Rc;
+use super::proof::{Of, P, Pf};
+use super::terms::{Code, Head, N};
+use super::told::Count;
+use super::trail::{Lists, Marks, Now, Number, Row, Stack, Table, Undo, undone};
+use super::{Search, Stop, Try};
+use crate::int::Int;
+use antt_values::{ConId, Val};
+use std::cell::Cell;
+use std::hash::{Hash, Hasher};
 
-/// By how many steps one computation may overrun a search: of `grind`, of `grind_qf`, and of `search`'s question.
-const MARGIN: [u64; 3] = [1_740_000, 500_000, 740_000];
-/// A larger `steps n` counts as this.
-const MOST: u64 = 12_800_000;
-/// How deep the computations of a try may nest.
-const DEEP: u32 = 30_000;
-/// The most steps of a search that reads records or counts chains in another way: after a count has ended the first, and after the
-/// first has come to an open case past a count.
-const AFTER_A_COUNT: [u64; 2] = [300_000, 60_000];
-/// The steps in which to see whether reading code by its parts may serve.
-const A_LOOK: u64 = 100_000;
-/// A further search is made only if so many steps are left.
-const KEPT: u64 = 500_000;
+/// The count of terms. A case may have twice as many in sight.
+pub const TERMS: u64 = 30_000;
+/// A search may read so many times that count, with what is not in sight and what closed cases and failed tries have left.
+pub const READ: u64 = 8;
 
-/// The steps, counts and means of one search.
+/// How many terms computing brings before its first pause.
+const PAUSE: u64 = 400;
+
+/// The flags of a term in `Equal::state`.
+const ADDED: u8 = 1;
+const SEEN: u8 = 2;
+const DENIED: u8 = 4;
+pub(super) const COMPUTED: u8 = 8;
+
+undone! {
+    /// Terms in classes. A row holds a term as its number plus one, and 0 stands for the row's own term.
+    pub struct Classes {
+        root: Row<u32>,
+        /// a ring through the class
+        next: Row<u32>,
+        /// for a root: how many other terms its class has
+        others: Row<u32>,
+    }
+}
+
+fn or_itself(it: u32, n: N) -> N {
+    it.checked_sub(1).map_or(n, N)
+}
+
+impl Classes {
+    fn root(&self, n: N) -> N {
+        or_itself(self.root.get(n.0), n)
+    }
+
+    fn all(&self, n: N) -> impl Iterator<Item = N> {
+        let next = move |&it: &N| Some(or_itself(self.next.get(it.0), it)).filter(|&it| it != n);
+        std::iter::successors(Some(n), next)
+    }
+
+    /// The two terms, that of the smaller class first.
+    fn smaller_first(&self, a: N, b: N) -> (N, N) {
+        let size = |n| self.others.get(self.root(n).0);
+        if size(a) > size(b) { (b, a) } else { (a, b) }
+    }
+
+    /// The class of the root `gone` enters that of the root `stays`. Gives the terms that have moved.
+    fn unite(&mut self, gone: N, stays: N) -> Vec<N> {
+        let all = Vec::from_iter(self.all(gone));
+        all.iter().for_each(|it| self.root.set(it.0, stays.0 + 1));
+        let [x, y] = [gone, stays].map(|it| or_itself(self.next.get(it.0), it).0 + 1);
+        self.next.set(gone.0, y);
+        self.next.set(stays.0, x);
+        let others = self.others.get(stays.0) + all.len() as u32;
+        self.others.set(stays.0, others);
+        all
+    }
+}
+
+/// Why two terms are to be joined.
 #[derive(Clone, Copy)]
-pub struct How {
-    pub steps: u64,
-    /// the thousandths of the usual counts that it has
-    pub share: u64,
-    /// how long a chain of instances may grow
-    pub chain: u8,
-    pub means: Means,
-    /// values are checked where a case stays open
-    pub checks: bool,
-    /// its refusal may be told
-    pub tells: bool,
-    /// more means may be switched on in an open case
-    pub goes_on: bool,
-    /// a probe tries the call of `grind_qf` that it offers
-    pub offers: bool,
+enum Why {
+    Given(P),
+    /// one head over parts that are the same
+    Parts,
+    /// The first computes to the second once these terms stand in place of its parts at these positions.
+    Computes([Option<(u32, N)>; 2]),
+    /// They are the fields at this position of these two values.
+    Field(N, N, u32),
+    /// They are only alike.
+    Alike,
 }
 
-/// The means that are not always on.
-#[derive(Clone, Copy, Default, PartialEq)]
-pub struct Means {
-    /// each congruence through code is checked, and no line is written as a call
-    pub careful: bool,
-    /// code is read over all parts that name none of its binders
-    pub parts: bool,
-    /// `λ x. f x` is left as it is written
-    pub long_functions: bool,
-    /// values are read far down
-    pub far: bool,
-    /// code is read deeper inside other code
-    pub deep_code: bool,
-    /// of a hypothesis that is not determined, the fields that are determined serve alone
-    pub determined: bool,
-    /// how chains of records are read
-    pub chains: Chains,
-    /// records that are merely lifted above `Type 0` wait, as large ones do
-    pub lifted_wait: bool,
-    /// cases inside cases do not lengthen a chain of instances
-    pub flat_cases: bool,
-    /// a try or an instance that nests deep is given up
-    pub shallow: bool,
-    /// all proofs of a type that ends in an empty type are one term, as they are to the kernel
-    pub one_proof: bool,
-    /// all closed cases teach, and not only absurd ones
-    pub learns: bool,
-    /// no other text reads the term
-    pub unread: bool,
-    /// other text reads the term, and the goal asks for a value: means that could change the value wait
-    pub holds_back: bool,
-    /// laws at instances that have unfolded, factors written out, the step of a power, far pairs compared
-    pub more: bool,
-    /// keys fit more terms, and more still
-    pub wide: bool,
-    pub widest: bool,
-    /// powers are opened by their exponents
-    pub exponents: bool,
-    /// truncations are opened, and proofs joined
-    pub proofs: bool,
+pub struct Edge {
+    ends: (N, N),
+    why: Why,
+    proof: Cell<Option<P>>,
 }
 
-/// What a search has met, by which later ones are asked for.
-#[derive(Clone, Copy, Default)]
-pub struct Met {
-    /// the count that cut a reading short
-    pub unread: Option<Count>,
-    /// a record was sought by its name in vain, where keys might have fitted more terms
-    pub a_name_waits: bool,
-    /// a split for a key's sake did not close an equation as a whole
-    pub not_whole: bool,
-    /// one computation ran on, and was broken off
-    pub a_break: bool,
-    /// two terms that were wanted equal differed in what may be proofs
-    pub proofs_apart: bool,
-    /// the last way of reading chains of records that would make a difference, and whether a merely lifted record was met
-    pub chains: Chains,
-    pub lifted: bool,
-    /// what the refusal is to say of truncations and proofs
-    pub advice: Option<&'static str>,
-    /// the count that cut work short while a value was chosen, so that no later one was tried
-    pub choice_cut: Option<Count>,
-    /// the choice that failed last was cut, and the next may be tried all the same
-    pub passed_a_cut: bool,
-    /// more means were tried in an open case
-    pub went_on: bool,
-    /// a lemma that the list itself names had no instance
-    pub unused: bool,
-    /// a call of the text that a key names has computed to another match
-    pub a_call_fired: bool,
-    /// a factor was written out only after splits
-    pub written_late: bool,
-    /// the means that might serve
-    pub wants: Means,
+/// How one term is led to another that is the same.
+enum Led {
+    /// the edges, each with the term at which it begins
+    Way(Vec<(u32, N)>),
+    /// by these pairs of parts, each with its position
+    Parts(Vec<(u32, N, N, Led)>),
+}
+
+impl Led {
+    fn edges(&self, into: &mut Vec<u32>) {
+        let mut todo = vec![self];
+        while let Some(it) = todo.pop() {
+            match it {
+                Led::Way(way) => into.extend(way.iter().map(|it| it.0)),
+                Led::Parts(all) => todo.extend(all.iter().map(|it| &it.3)),
+            }
+        }
+    }
+}
+
+/// Marks for a walk up the forest, and the number of the walk.
+#[derive(Default)]
+pub struct Walked(Vec<u32>, u32);
+
+impl Undo for Walked {
+    fn mark(&self, _: &mut Marks) {}
+    fn back(&mut self, _: &mut &[u64]) {}
+}
+
+undone! {
+    pub struct Equal {
+        /// the terms in sight, in the order in which they came
+        pub seen: Stack<N>,
+        /// for each join of two classes: the root that went, and the root that stayed
+        pub joined: Stack<(N, N)>,
+        /// the same for the classes of terms that are alike
+        pub joined_alike: Stack<(N, N)>,
+        /// the terms of those classes that went
+        pub moved: Stack<N>,
+        /// a proof of an empty type, and that type
+        pub clash: Now<Option<(P, Val)>>,
+        /// pairs that are alike, and were not the same when that was found
+        pub unsure: Stack<(N, N)>,
+        state: Row<u8>,
+        same: Classes,
+        alike: Classes,
+        /// for a root: the term that shows the form of the class, plus one
+        form: Row<u32>,
+        /// what is to be joined, and how far that has been done
+        edges: Stack<Edge>,
+        followed: Number,
+        /// for a term: the next toward the root of its tree, plus one, and the edge to it
+        up: Row<(u32, u32)>,
+        walked: Walked,
+        /// the users of a term as a linked list: `used` has its last cell, counted from 1; a cell has a user and the cell before
+        used: Row<u32>,
+        uses: Stack<(N, u32)>,
+        /// likewise, the terms filed under a fingerprint
+        filed: Table<u64, u32>,
+        files: Stack<(N, u32)>,
+        denied: Stack<(N, N, P, Val)>,
+        denials: Lists<N, u32>,
+        /// terms that may compute by now, and how far these have been looked at
+        pub(super) may_compute: Stack<N>,
+        pub(super) looked_at: Number,
+        /// how many terms computing has brought, and at how many it pauses, so that the goal is tested
+        pub(super) computed: Number,
+        pause_at: Number,
+        /// how many joins and unsure pairs there were when these were last looked at
+        rechecked: Number,
+    }
+}
+
+impl Equal {
+    pub fn bytes(&self) -> usize {
+        self.edges.len() * 64 + (self.uses.len() + self.files.len() + self.unsure.len()) * 32
+    }
 }
 
 impl Search<'_, '_, '_> {
-    /// A count that `steps n` scales; `grind_qf` has none.
-    pub fn most(&self, usual: u64) -> u64 {
-        match self.ground {
-            true => u64::MAX,
-            false => self.tc.more(usual * self.how.share / 1_000),
-        }
+    pub(super) fn is(&self, n: N, flag: u8) -> bool {
+        self.looks();
+        self.equal.state.get(n.0) & flag != 0
     }
 
-    /// A number that changes when more means are switched on, so that what was tried once in a case is tried again.
-    pub fn epoch(&self) -> u64 {
-        let it = &self.how.means;
-        let on = [it.more, it.wide, it.widest, it.exponents, it.proofs];
-        on.into_iter().filter(|&it| it).count() as u64
+    pub(super) fn becomes(&mut self, n: N, flag: u8) {
+        let state = self.equal.state.get(n.0);
+        self.equal.state.set(n.0, state | flag);
     }
 
-    /// What `work` gives, unless it nests too deep; the caller then puts the case back. If the term could depend on what is given up,
-    /// the whole search ends.
-    pub fn unless_deep<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let (shallow, meter) = (self.how.means.shallow, &mut self.tc.m.meter);
-        let fits = |n: u32, bit: u32| match meter.may_nest(n | 1 << bit) {
-            true => n | 1 << bit,
-            false => n,
-        };
-        let room = (0..20).rev().fold(0, fits);
-        let outer = (meter.mark().1 + 3 * room).div_ceil(3);
-        meter.nests_at_most(if shallow {
-            outer - room + room.min(DEEP)
-        } else {
-            outer
-        });
-        let reach = self.tc.reach.len();
-        let work = || crate::tc::not_too_deep(self, |it| it.tc, work);
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
-        self.tc.m.meter.nests_at_most(outer);
-        self.tc.reach.truncate(reach);
-        let done = done.unwrap_or_else(|it| std::panic::resume_unwind(it));
-        if done.is_none() {
-            self.broken.at(Count::Nesting);
+    /// Puts the term and its parts into the graph, where congruence reaches them.
+    pub fn add(&mut self, n: N) {
+        if self.is(n, ADDED) {
+            return;
         }
-        if done.is_none() && !shallow {
-            (self.met.wants.shallow, self.how.means.shallow) = (true, self.call.is_plain(self.tc));
-            if !self.how.means.shallow {
-                antt_values::limit::limit(antt_values::Limit::Nesting)
-            }
-        }
-        done
-    }
-
-    /// The text around is to be read once more, and may then give another term, so the late means wait for that.
-    pub fn is_read_again(&mut self) -> bool {
-        self.tc.follows().any(Follows::A_READING) && !self.call.is_plain(self.tc)
-    }
-
-    /// Tries the means that the search has left out so far, in a case that has no others left. One that serves stays on.
-    pub fn with_more_means(&mut self, goal: Goal, first: Stop) -> Try<P> {
-        let fails = first.is_final();
-        if fails || self.tries > 0 || !self.how.goes_on || self.met.a_break || self.is_read_again()
-        {
-            return Err(first);
-        }
-        self.met.wants.wide |= self.may_fit_wider();
-        self.met.wants.proofs |= !self.call.for_search && self.a_level_is_said();
-        self.met.went_on = true;
-        let part = self.how.steps / 16;
-        let stages: [(fn(&mut Means) -> &mut bool, u64); 5] = [
-            (|it| &mut it.more, part),
-            (|it| &mut it.wide, 15_000),
-            (|it| &mut it.widest, 15_000),
-            (|it| &mut it.exponents, part),
-            (|it| &mut it.proofs, 50_000 * self.how.share / 1_000),
-        ];
-        let (before, until) = (self.how.means, self.until);
-        // (`search`'s question has the first alone)
-        let due = if self.call.for_search {
-            1
-        } else {
-            stages.len()
-        };
-        for (which, steps) in stages.into_iter().take(due) {
-            if !*which(&mut self.met.wants) || std::mem::replace(which(&mut self.how.means), true) {
+        let mut todo = vec![(n, false)];
+        while let Some((n, ready)) = todo.pop() {
+            if self.is(n, ADDED) {
+                continue;
+            } else if !ready {
+                todo.push((n, true));
+                let new = self.kids(n).iter().filter(|&&it| !self.is(it, ADDED));
+                todo.extend(new.rev().map(|&it| (it, false)));
                 continue;
             }
-            self.how.means.more |= !self.ground;
-            let held = std::mem::take(&mut self.how.means.holds_back);
-            let truncated = self.has_a_shut_truncation() || self.truncates(goal.is).is_some();
-            let idle = self.how.means.proofs && !(truncated || self.a_level_is_said());
-            let steps = match (held, idle) {
-                (true, _) => self.how.steps,
-                (_, true) => steps.min(15_000),
-                _ => steps,
-            };
-            self.until = until.max(self.steps() + self.tc.for_a_step(steps));
-            // (the last keys and unrolling may serve once proofs are joined)
-            if held || self.how.means.proofs {
-                self.spent_late[if held { 0 } else { 2 }..].fill(0);
+            self.becomes(n, ADDED);
+            self.toil(2 + self.kids(n).len() as u64);
+            if self.rank(n) > 0 {
+                self.equal.form.set(n.0, n.0 + 1);
             }
-            let done = self.a_stage(steps, |it| it.close(goal));
-            if let Ok(p) = done {
-                self.until = self.steps() + self.tc.for_a_step(self.how.steps);
-                self.first_no = self.first_no.take().or(Some(self.refusal(first)));
-                return Ok(p);
-            } else if done.as_ref().is_err_and(Stop::is_final) {
-                return done;
+            for k in 0..self.kids(n).len() {
+                let (kid, all) = (self.kid(n, k), &mut self.equal);
+                all.uses.push((n, all.used.get(kid.0)));
+                all.used.set(kid.0, all.uses.len() as u32);
             }
-            self.until = until;
-        }
-        self.how.means = before;
-        self.met.advice = match self.has_a_shut_truncation() {
-            true => Some("grind-a-truncation-is-shut"),
-            false => (self.proofs_stay_apart()).then_some("grind-proofs-keep-two-apart"),
-        };
-        Err(first)
-    }
-}
-
-/// How a search has ended with no term to give.
-struct Ended {
-    no: Box<No>,
-    met: Met,
-    fault: Option<Fault>,
-}
-
-/// What is wrong with the proof that it found.
-#[derive(PartialEq)]
-enum Fault {
-    IllTyped,
-    /// it names something that is not determined
-    Open,
-}
-
-/// Makes one search, and checks the term that it finds.
-fn one_search(tc: &mut Tc, call: &Call, how: &How, margin: u64) -> Result<Tm, Ended> {
-    let most = tc.for_a_step(how.steps + margin);
-    let spells = tc.m.reads_empty_types;
-    tc.m.reads_empty_types &= !how.means.one_proof;
-    let mut s = Search::new(
-        tc,
-        call,
-        How {
-            steps: how.steps.min(most),
-            ..*how
-        },
-    );
-    let run = |s: &mut Search| crate::tc::within(s, |it| it.tc, most, Search::run);
-    let reach = s.tc.reach.len();
-    let done = crate::tc::not_too_deep(&mut s, |it| it.tc, run);
-    s.tc.reach.truncate(reach);
-    s.tc.m.reads_empty_types = spells;
-    s.met.a_break |= !matches!(done, Some(Some(_)));
-    let done = done.unwrap_or(Some(Err(Stop::Count(Count::Nesting))));
-    let (proof, term) = match done.unwrap_or(Err(Stop::Count(Count::Steps))) {
-        Ok(it) => it,
-        Err(stop) => {
-            let no = s.refusal(stop);
-            let no = s.first_no.take().filter(|_| !no.goal_fails).unwrap_or(no);
-            let listed = |it: &&Rc<Lemma>| matches!(it.of, Source::List(k) if !call.list[k as usize].by_a_set);
-            let unused = |it: &Rc<Lemma>| !s.was_taken(it.number);
-            s.met.unused = s.all_lemmas().iter().filter(listed).any(unused);
-            if !(no.goal_fails || s.met.a_break) {
-                s.how.means.shallow = true;
-                s.met.wants.parts = s
-                    .a_try(A_LOOK, |it| Ok(it.codes_may_meet()))
-                    .unwrap_or(false);
-            }
-            let (met, fault) = (s.met, None);
-            return Err(Ended { no, met, fault });
-        }
-    };
-    let term = s.tc.m.zonk(call.cx, term);
-    if let Some(open) = s.tc.m.first_in_term(term) {
-        let what = match call.ground {
-            true => "the proof that `grind_qf` has found",
-            false => "the proof that `grind` has found",
-        };
-        let no = match s.is_heard() {
-            true => No::not_determined(s.tc.at, Part::Tm(call.cx, term), what).about(open),
-            // (`first_of` goes on to its next call)
-            false => told::ill_typed(s.tc, call, term),
-        };
-        let (met, fault) = (s.met, Some(Fault::Open));
-        return Err(Ended { no, met, fault });
-    }
-    let checked = match (call.cx, call.goal) == (s.tc.cx, s.tc.goal) {
-        true => s.tc.check_the_proof(term),
-        false => s.tc.check_what_is_made(call.cx, term, call.goal),
-    };
-    if checked.is_err() {
-        let no = told::ill_typed(s.tc, call, term);
-        let (met, fault) = (s.met, Some(Fault::IllTyped));
-        return Err(Ended { no, met, fault });
-    }
-    if call.chose_past_a_cut.get() && (call.cx, call.goal) == (s.tc.cx, s.tc.goal) {
-        let chosen = ("chosen", Part::Tm(call.cx, term));
-        s.tc.note(s.tc.at, "chose-data", vec![chosen]);
-    }
-    probe::offer(s, proof);
-    Ok(term)
-}
-
-/// When a new search is made: after a count; after any refusal if any term serves; the same as a last try; if nothing follows
-/// the refusal.
-#[derive(Clone, Copy)]
-enum When {
-    Cut,
-    Refused,
-    Last,
-    Alone,
-}
-
-/// All searches of one course.
-fn a_course(tc: &mut Tc, call: &Call, asked: How) -> Result<Tm, Ended> {
-    tc.m.meter.probe();
-    let (grind, text, began) = (!call.ground, !call.for_search, tc.steps());
-    let margin = MARGIN[if text { call.ground.into() } else { 2 }];
-    let (first, mut how) = (one_search(tc, call, &asked, margin), asked);
-    let first = match first {
-        Err(it) if !it.no.goal_fails => it,
-        done => return done,
-    };
-    if text && how.tells {
-        tc.has_refused(&first.no);
-    }
-    let (took, whole, base) = (tc.steps() - began, how.steps, how.means);
-    (how.checks, how.tells) = (false, false);
-    let [ill_typed, open] = [Fault::IllTyped, Fault::Open].map(|it| first.fault == Some(it));
-    if text && (ill_typed && !base.careful || open && !base.determined) {
-        let careful = base.careful || ill_typed;
-        let determined = open || tc.m.open_blanks() != [0; 2];
-        let means = Means {
-            careful,
-            determined,
-            ..asked.means
-        };
-        return a_course(tc, call, How { means, ..how }).map_err(|_| first);
-    }
-    let cut = told::count_of(&first.no).is_some() || tc.more(whole) > whole;
-    let open = (first.no.fields.iter()).any(|it| it.0 == "so_far" && !matches!(it.1, Part::Absent));
-    let small = AFTER_A_COUNT[usize::from(open)].min(tc.room() / 25);
-    let mut met = first.met;
-    // To read more does not serve a search that has read too much, nor to read anew a `grind_qf` that has spent its steps.
-    let full = told::count_of(&first.no) == Some("Terms");
-    let spent = !grind && told::count_of(&first.no) == Some("Steps");
-    let empty = tc.m.has_met_an_empty_type();
-    let wider = if met.a_name_waits {
-        whole / 16
-    } else {
-        whole / 40
-    };
-    // (wider keys make more instances, so that search is longer)
-    let switched_on = whole / if met.wants.wide { 6 } else { 16 };
-    let deeper = (2 * took).max(60_000).min(whole / 2).min(tc.room() / 8);
-    let anew: [(When, u64, &dyn Fn(&Met, &mut Means) -> bool); 13] = [
-        (When::Cut, small, &|met, it| {
-            it.chains = Chains::Whole;
-            grind && it.chains <= met.chains && !met.a_break
-        }),
-        (When::Cut, small, &|met, it| {
-            it.chains = Chains::Near;
-            grind && it.chains <= met.chains && !met.a_break
-        }),
-        (When::Cut, small, &|met, it| {
-            it.lifted_wait = true;
-            grind && text && met.lifted && !met.a_break
-        }),
-        (When::Cut, small, &|met, it| {
-            it.flat_cases = true;
-            text && met.wants.flat_cases && !met.a_break
-        }),
-        // These could not be switched on in place, since no case was left open. Wider keys get this search either way.
-        (
-            When::Cut,
-            switched_on,
-            &|&Met { wants, went_on, .. }, it| {
-                (it.more, it.wide, it.exponents) = (wants.more, wants.wide, wants.exponents);
-                it.proofs = wants.proofs;
-                let any = *it != base;
-                it.holds_back = false;
-                text && any && (!went_on || wants.wide)
-            },
-        ),
-        (When::Refused, whole / 16, &|met, it| {
-            (it.more, it.exponents) = (true, met.wants.exponents);
-            met.written_late
-        }),
-        (When::Refused, wider, &|met, it| {
-            (it.more, it.wide, it.widest) = (true, true, met.wants.widest);
-            let unused = met.unused && (met.wants.wide || met.wants.widest);
-            let unused = grind && (unused || met.a_call_fired);
-            (met.a_name_waits || unused && !met.a_break) && !base.wide
-        }),
-        (When::Refused, deeper, &|met, it| {
-            it.deep_code = true;
-            grind && met.wants.deep_code
-        }),
-        (When::Last, whole / 8, &|met, it| {
-            it.one_proof = true;
-            (empty || met.wants.one_proof) && !met.a_break
-        }),
-        (When::Last, whole / 8, &|met, it| {
-            it.long_functions = true;
-            met.wants.long_functions
-        }),
-        (When::Last, whole / 8, &|met, it| {
-            (it.parts, it.shallow) = (true, met.wants.shallow);
-            met.wants.parts
-        }),
-        (When::Alone, whole / 8, &|met, it| {
-            it.shallow = true;
-            met.wants.shallow && met.a_break
-        }),
-        (When::Last, whole / 32, &|met, it| {
-            (it.far, it.parts) = (true, true);
-            met.wants.far
-        }),
-    ];
-    for (when, steps, wanted) in anew {
-        let mut means = base;
-        let wanted = wanted(&met, &mut means) && tc.room() > KEPT;
-        let wanted = wanted && !(full && (means.far || means.deep_code));
-        let wanted = wanted && !(spent && (means.deep_code || means.one_proof));
-        let last = |tc: &mut Tc| tc.has_the_last_word() && !(means.parts && tc.may_wait());
-        let due = wanted
-            && match when {
-                When::Cut => cut && met.choice_cut.is_none(),
-                When::Refused => text && call.takes_any_term(tc),
-                When::Last => text && call.takes_any_term(tc) && tc.unless_brief(last),
-                When::Alone => text && tc.unless_brief(|tc| call.has_the_end(tc)),
-            };
-        if due {
-            let (steps, offers) = (steps.min(tc.room().saturating_sub(KEPT)), !means.parts);
-            let goes_on = how.goes_on && !(met.went_on && matches!(when, When::Cut));
-            match one_search(
-                tc,
-                call,
-                &How {
-                    steps,
-                    means,
-                    offers,
-                    goes_on,
-                    ..how
-                },
-                margin.min(steps),
-            ) {
-                Err(it) => met.wants = met.wants.with_the_readings(it.met.wants),
-                done => return done,
+            self.file(n);
+            if let Some(twin) = self.twin(n).filter(|&it| self.is(it, ADDED)) {
+                let path = self.converts(n, twin);
+                self.queue_join(n, twin, Why::Given(path));
             }
         }
     }
-    Err(first)
-}
 
-impl Means {
-    /// Adds what `of` wants of the means that bear on how terms are read.
-    fn with_the_readings(mut self, of: Means) -> Means {
-        self.deep_code |= of.deep_code;
-        self.long_functions |= of.long_functions;
-        self.parts |= of.parts;
-        self.far |= of.far;
-        self.shallow |= of.shallow;
-        self
-    }
-}
-
-impl How {
-    /// A first search.
-    fn new(steps: u64, share: u64, means: Means) -> How {
-        let [checks, tells, goes_on, offers] = [true; 4];
-        How {
-            steps,
-            share,
-            chain: GENERATIONS,
-            means,
-            checks,
-            tells,
-            goes_on,
-            offers,
-        }
-    }
-}
-
-impl Call {
-    fn first_means(&self, tc: &mut Tc) -> Means {
-        let (read, any) = (
-            tc.read_by_others() || tc.stands.unfoldable,
-            self.takes_any_term(tc),
-        );
-        let (holds_back, learns) = ((read || tc.stands.named) && !any, !read && any);
-        Means {
-            holds_back,
-            learns,
-            unread: !read,
-            ..Means::default()
-        }
+    pub fn is_added(&self, n: N) -> bool {
+        self.is(n, ADDED)
     }
 
-    pub fn is_plain(&self, tc: &mut Tc) -> bool {
-        let is =
-            |tc: &mut Tc| plain::is_plainly_a_proposition(tc, (self.cx, self.goal), &self.pieces);
-        *(self.plain).get_or_init(|| tc.a_look(50_000, is) == Some(true))
-    }
-
-    /// No one who reads the term can tell it from another.
-    pub fn is_as_any_other(&self, tc: &mut Tc) -> bool {
-        let read = tc.read_by_others() || tc.stands.unfoldable || tc.stands.in_a_type;
-        !read || self.is_plain(tc)
-    }
-
-    /// The same, and nothing follows a refusal.
-    fn has_the_end(&self, tc: &mut Tc) -> bool {
-        tc.a_no_stands() && self.is_as_any_other(tc)
-    }
-
-    /// The goal asks for no value, so that any proof serves.
-    pub fn takes_any_term(&self, tc: &mut Tc) -> bool {
-        let asks = |tc: &mut Tc| plain::asks_for_no_value(tc, (self.cx, self.goal), &self.pieces);
-        *(self.any_term).get_or_init(|| tc.a_look(50_000, asks) == Some(true))
-    }
-}
-
-/// For a probe: runs the call of `grind_qf`. If it fails, the count that it met, if any.
-pub fn on_trial(tc: &mut Tc, call: &Call) -> Result<(), Option<&'static str>> {
-    let learns = call.takes_any_term(tc);
-    let how = How::new(
-        call.steps,
-        1_000,
-        Means {
-            learns,
-            ..Means::default()
-        },
-    );
-    let done = a_course(
-        tc,
-        call,
-        How {
-            checks: false,
-            ..how
-        },
-    );
-    done.map(|_| ()).map_err(|it| told::count_of(&it.no))
-}
-
-/// See [`super::grind`].
-pub fn of_the_text(tc: &mut Tc, given: Given, ground: bool) -> Res<Made> {
-    tc.doing = Part::Word(if ground {
-        "grind-qf-deciding"
-    } else {
-        "grind-deciding"
-    });
-    let (cx, goal) = (tc.cx, tc.goal);
-    if let Some(open) = tc.first_open(cx, goal) {
-        let goal = tc.without_lets(cx, goal);
-        return Err(told::not_determined(
-            tc,
-            (goal, "the goal", tc.at),
-            open,
-            ground,
-        ));
-    }
-    let (pieces, others) = kit::apart(tc, given.list.into_iter().flatten().chain(given.own));
-    let kit = Kit::of(tc, &pieces).ok_or_else(|| told::no_kit(tc, ground))?;
-    let list = list::read(tc, others, ground)?;
-    tc.needs_the_hypotheses();
-    let steps = tc.options[0].min(MOST);
-    let any_term = Default::default();
-    let mut call = Call {
-        kit,
-        pieces,
-        cx,
-        goal,
-        ground,
-        for_search: false,
-        steps,
-        list,
-        any_term,
-        plain: Default::default(),
-        chose_past_a_cut: Default::default(),
-    };
-    let read = tc.read_by_others() || tc.stands.unfoldable;
-    let means = call.first_means(tc);
-    let how = How::new(steps, (steps * 1_000 / STEPS).clamp(100, 1_000), means);
-    let term = a_course(tc, &call, how).or_else(|mut first| {
-        let due = |tc: &mut Tc| call.has_the_end(tc);
-        if !ground && told::lacks_a_value(&first.no) && tc.room() >= KEPT && tc.unless_brief(due) {
-            call.list.retain(|it| !it.is_a_lemma || it.filled.is_some());
-            call.ground = true;
-            let means = Means::default();
-            match a_course(
-                tc,
-                &call,
-                How {
-                    steps: steps / 4,
-                    checks: false,
-                    means,
-                    ..how
-                },
-            ) {
-                Ok(term) => {
-                    tc.note(tc.at, "grind-as-grind-qf", Vec::new());
-                    return Ok(term);
+    /// Brings the term into sight, with the parts that [`Search::counts`].
+    pub fn see(&mut self, n: N) {
+        self.add(n);
+        let mut todo = vec![n];
+        while let Some(n) = todo.pop() {
+            if self.is(n, SEEN) {
+                continue;
+            }
+            self.becomes(n, SEEN);
+            self.toil(2);
+            self.equal.seen.push(n);
+            self.look_again(n);
+            if let Head::Code(Code::Lam, _) = self.head(n) {
+                for it in self.named_in_calls(n) {
+                    self.add(it);
+                    todo.push(it);
                 }
-                Err(it) if told::count_of(&it.no).is_none() => {
-                    told::was_tried_on_facts_alone(&mut first.no)
+            }
+            for k in (0..self.kids(n).len()).rev() {
+                if !self.is(self.kid(n, k), SEEN) && self.counts(n, k) {
+                    todo.push(self.kid(n, k));
                 }
-                Err(_) => {}
             }
         }
-        Err(first.no)
-    })?;
-    if read {
-        let code = match tc.read_by_others() {
-            true => "stands-where-others-read",
-            false => "stands-where-others-may-unfold",
-        };
-        tc.note(tc.at, code, Vec::new());
     }
-    Ok(Made::of(term))
-}
 
-/// See [`super::closes`].
-pub fn for_a_search(
-    tc: &mut Tc,
-    (cx, goal): (Cx, Val),
-    (pieces, listed): (&[Piece], &[ForASearch]),
-    [more, last]: [&HeldBack; 2],
-    (steps, chain, share): Bounds,
-) -> Res<Closed> {
-    let Some(kit) = Kit::of(tc, pieces) else {
-        return Ok(Closed::NotRead);
-    };
-    let doing = std::mem::replace(&mut tc.doing, Part::Word("grind-deciding-for-a-search"));
-    let (pieces, list, any_term) = (pieces.to_vec(), Vec::new(), Default::default());
-    let mut call = Call {
-        kit,
-        pieces,
-        cx,
-        goal,
-        ground: false,
-        for_search: true,
-        steps,
-        list,
-        any_term,
-        plain: Default::default(),
-        chose_past_a_cut: Default::default(),
-    };
-    let how = How::new(
-        if last.on { steps / 8 } else { steps },
-        share,
-        Means::default(),
-    );
-    let states = |tc: &mut Tc| {
-        let mut s = Search::new(tc, &call, how);
-        let it = s.stated(goal);
-        s.is_a_statement(it).unwrap_or(true)
-    };
-    let read = tc.a_look(MARGIN[2], states) != Some(false) && (!last.on || call.takes_any_term(tc));
-    let done = read.then(|| {
-        call.list = list::of_a_search(tc, cx, listed);
-        let means = Means {
-            more: more.on,
-            parts: last.on,
-            ..call.first_means(tc)
-        };
-        let (goes_on, offers) = (call.takes_any_term(tc), !last.on);
-        a_course(
-            tc,
-            &call,
-            How {
-                chain,
-                means,
-                goes_on,
-                offers,
-                ..how
-            },
-        )
-    });
-    tc.doing = doing;
-    Ok(match done {
-        None => Closed::NotRead,
-        Some(Ok(term)) => Closed::Proof(term),
-        Some(Err(it)) if it.met.a_break && told::count_of(&it.no) == Some("Steps") => Closed::RanOn,
-        Some(Err(it)) => {
-            let more_is_due = it.met.wants.more && !it.met.went_on;
-            for (wanted, by) in [(more_is_due, more), (it.met.wants.parts, last)] {
-                by.wanted.update(|was| was || wanted && !it.no.goal_fails);
-            }
-            Closed::Refused(it.no)
+    pub fn is_seen(&self, n: N) -> bool {
+        self.is(n, SEEN)
+    }
+
+    pub fn root(&self, n: N) -> N {
+        self.looks();
+        self.equal.same.root(n)
+    }
+
+    pub fn same(&self, a: N, b: N) -> bool {
+        self.root(a) == self.root(b)
+    }
+
+    /// The root among the terms that are alike.
+    pub fn root_alike(&self, n: N) -> N {
+        self.looks();
+        self.equal.alike.root(n)
+    }
+
+    pub fn alike(&self, a: N, b: N) -> bool {
+        self.root_alike(a) == self.root_alike(b)
+    }
+
+    fn paid(&self, all: impl Iterator<Item = N>) -> Vec<N> {
+        let all = Vec::from_iter(all);
+        self.owes(1 + all.len() as u64 / 2);
+        all
+    }
+
+    /// The terms that are the same as it, itself first.
+    pub fn class(&self, n: N) -> Vec<N> {
+        self.paid(self.equal.same.all(n))
+    }
+
+    /// No other term is alike.
+    pub fn is_alone(&self, n: N) -> bool {
+        self.equal.alike.all(n).nth(1).is_none()
+    }
+
+    /// No other term is the same as it.
+    pub fn has_no_equal(&self, n: N) -> bool {
+        self.equal.same.others.get(self.root(n).0) == 0
+    }
+
+    pub fn class_alike(&self, n: N) -> Vec<N> {
+        self.paid(self.equal.alike.all(n))
+    }
+
+    /// The terms in the graph of which this term is a part, once for each place; the last added first.
+    pub fn users_of(&self, n: N) -> impl Iterator<Item = N> {
+        let cell = |k: u32| Some(self.equal.uses[k.checked_sub(1)? as usize]);
+        std::iter::successors(cell(self.equal.used.get(n.0)), move |it| cell(it.1)).map(|it| it.0)
+    }
+
+    /// The terms in the graph of which a term of this class is a part.
+    pub fn users(&self, n: N) -> Vec<N> {
+        let all = self.class(n).into_iter();
+        self.paid(all.flat_map(|it| self.users_of(it)))
+    }
+
+    /// How well it shows the form of its class; 0 if not at all.
+    fn rank(&self, n: N) -> u8 {
+        match self.head(n) {
+            Head::Num(_) => 2,
+            Head::Suc | Head::Lit(_) | Head::Con(_) | Head::Rec(_) => 1,
+            Head::Data(..) | Head::Record(..) | Head::Path | Head::Type(_) => 1,
+            Head::Code(..) => 1,
+            _ => u8::from(self.node(n).val.tag() == antt_values::Tag::Lam),
         }
-    })
+    }
+
+    /// The term of the class that shows its form: a numeral if any; else `suc`, a constructor, literal, record, code or type former.
+    pub fn form(&self, n: N) -> Option<N> {
+        let it = self.equal.form.get(self.root(n).0).checked_sub(1).map(N);
+        it.or_else(|| (self.rank(n) > 0).then_some(n))
+    }
+
+    fn queue_join(&mut self, a: N, b: N, why: Why) {
+        let (ends, proof) = ((a, b), Cell::new(None));
+        self.equal.edges.push(Edge { ends, why, proof });
+    }
+
+    /// Has [`Search::follow`] join the ends of the path.
+    pub fn join(&mut self, path: P) {
+        let (a, b) = self.ends_of(path);
+        self.add(a);
+        self.add(b);
+        self.queue_join(a, b, Why::Given(path));
+    }
+
+    /// An equation waits to be followed.
+    pub fn has_to_follow(&self) -> bool {
+        self.equal.followed.at() < self.equal.edges.len()
+    }
+
+    /// `n` computes to `to` once these terms, each the same as the part at that position, stand in place of the parts.
+    pub(super) fn computes(&mut self, n: N, by: [Option<(u32, N)>; 2], to: N) {
+        self.queue_join(n, to, Why::Computes(by));
+    }
+
+    /// Joins them as alike only: no path is known between them, and their types may differ.
+    pub(super) fn join_alike(&mut self, a: N, b: N) {
+        self.queue_join(a, b, Why::Alike);
+    }
+
+    /// `no` is a function from `a ≡ b` to the empty type `empty`, so the case is closed once the two are the same.
+    pub fn apart(&mut self, a: N, b: N, no: P, empty: Val) {
+        let k = self.equal.denied.len() as u32;
+        self.equal.denied.push((a, b, no, empty));
+        for n in [a, b] {
+            self.add(n);
+            self.becomes(n, DENIED);
+            self.equal.denials.push(n, k);
+        }
+        self.does_it_clash(k);
+    }
+
+    fn does_it_clash(&mut self, k: u32) {
+        let (a, b, no, empty) = self.equal.denied[k as usize];
+        if self.same(a, b) && self.clash().is_none() {
+            let path = self.explain(a, b);
+            let it = self.app(no, &[path], Of::Type(empty));
+            self.clashes(it, empty);
+        }
+    }
+
+    /// The denied equations of the case.
+    pub fn denied(&self) -> &[(N, N, P, Val)] {
+        &self.equal.denied
+    }
+
+    pub fn clashes(&mut self, p: P, empty: Val) {
+        if self.equal.clash.get().is_none() {
+            self.equal.clash.set(Some((p, empty)));
+        }
+    }
+
+    pub fn clash(&self) -> Option<(P, Val)> {
+        *self.equal.clash.get()
+    }
+
+    /// Follows equations, constructors and computation, to their end, a clash or a pause (`has_paused`).
+    pub fn follow(&mut self) -> Try {
+        self.follow_until(None)
+    }
+
+    /// The same, but no further than until these two are the same.
+    pub fn follow_until(&mut self, wanted: Option<(N, N)>) -> Try {
+        self.computed.began = self.equal.computed;
+        while self.clash().is_none() && !wanted.is_some_and(|(a, b)| self.same(a, b)) {
+            let read = self.terms.counted / READ;
+            if read.max(self.equal.seen.len() as u64 / 2) > self.most(TERMS) {
+                self.broken.at(Count::Terms);
+                return Err(Stop::Count(Count::Terms));
+            }
+            let all = &mut self.equal;
+            if all.followed.at() < all.edges.len() {
+                all.followed.0 += 1;
+                let edge = all.followed.0 as u32 - 1;
+                self.go_along(edge);
+            } else if let Some(&n) = all.may_compute.get(all.looked_at.at()) {
+                if all.computed.0 > all.pause_at.0.max(PAUSE) {
+                    break;
+                }
+                self.equal.looked_at.0 += 1;
+                self.has_steps()?;
+                self.compute(n)?;
+            } else if !self.recheck()? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether computing has paused; it then goes on until it has brought twice as many terms.
+    pub fn has_paused(&mut self) -> bool {
+        let paused = self.is_yet_to_compute();
+        let all = &mut self.equal;
+        if paused {
+            all.pause_at.0 = 2 * all.computed.0;
+        }
+        paused
+    }
+
+    fn is_yet_to_compute(&self) -> bool {
+        self.equal.looked_at.at() < self.equal.may_compute.len()
+    }
+
+    pub fn is_in_a_pause(&self) -> bool {
+        self.is_yet_to_compute() && self.equal.computed.0 > self.equal.pause_at.0.max(PAUSE)
+    }
+
+    /// Whether the equations clash with nothing computed.
+    pub fn clashes_at_sight(&mut self) -> bool {
+        while self.clash().is_none() && self.equal.followed.at() < self.equal.edges.len() {
+            self.equal.followed.0 += 1;
+            self.go_along(self.equal.followed.0 as u32 - 1);
+        }
+        self.clash().is_some()
+    }
+
+    /// A hash that terms share if they have one head over parts that are alike.
+    fn fingerprint(&self, n: N) -> u64 {
+        let mut h = antt_values::hash::Words::default();
+        self.head(n).hash(&mut h);
+        (self.kids(n).iter()).for_each(|&it| h.write_u32(self.root_alike(it).0));
+        h.finish()
+    }
+
+    /// One head over parts that are alike.
+    pub fn congruent(&self, a: N, b: N) -> bool {
+        let (x, y) = (self.kids(a), self.kids(b));
+        self.head(a) == self.head(b)
+            && x.len() == y.len()
+            && x.iter().zip(y).all(|(&x, &y)| self.alike(x, y))
+    }
+
+    /// For congruent terms: the parts are the same, and no type moves with those that differ.
+    fn plainly(&mut self, a: N, b: N) -> bool {
+        let code = matches!(self.head(a), Head::Code(..));
+        !(code && self.how.means.careful)
+            && (0..self.kids(a).len()).all(|k| {
+                let (x, y) = (self.kid(a, k), self.kid(b, k));
+                x == y || self.same(x, y) && !self.is_leaned_on(a, k)
+            })
+    }
+
+    /// Files the term under its fingerprint, and compares it with those that are there.
+    fn file(&mut self, n: N) {
+        if self.kids(n).is_empty() {
+            return;
+        }
+        let print = self.fingerprint(n);
+        let last = self.equal.filed.get(&print).copied().unwrap_or(0);
+        let mut at = last;
+        while let Some(k) = at.checked_sub(1) {
+            let other;
+            (other, at) = self.equal.files[k as usize];
+            self.toil(1);
+            if other == n || !self.congruent(n, other) {
+                if other == n {
+                    return;
+                }
+            } else if self.same(n, other) {
+                // The other stands for it only if their parts are the same too.
+                if (self.kids(n).iter().zip(self.kids(other))).all(|(&x, &y)| self.same(x, y)) {
+                    return;
+                }
+            } else if self.plainly(other, n) {
+                return self.queue_join(other, n, Why::Parts);
+            } else {
+                self.join_alike(other, n);
+            }
+        }
+        self.equal.files.push((n, last));
+        (self.equal.filed).insert(print, self.equal.files.len() as u32);
+    }
+
+    fn go_along(&mut self, edge: u32) {
+        let Edge { ends, why, .. } = self.equal.edges[edge as usize];
+        let apart = !self.same(ends.0, ends.1);
+        match why {
+            Why::Alike if apart => self.equal.unsure.push(ends),
+            _ if apart => self.unite(ends, edge),
+            _ => return,
+        }
+        if !self.alike(ends.0, ends.1) {
+            let (a, b) = self.equal.alike.smaller_first(ends.0, ends.1);
+            let (gone, stays) = (self.root_alike(a), self.root_alike(b));
+            self.equal.joined_alike.push((gone, stays));
+            self.changes += 1;
+            for it in self.equal.alike.unite(gone, stays) {
+                self.equal.moved.push(it);
+                for user in Vec::from_iter(self.users_of(it)) {
+                    self.toil(2);
+                    self.file(user);
+                }
+            }
+        }
+    }
+
+    fn unite(&mut self, ends: (N, N), edge: u32) {
+        let (a, b) = self.equal.same.smaller_first(ends.0, ends.1);
+        // (the tree that goes is turned, so that it hangs by `a`)
+        let (mut at, mut to) = (a, (b.0 + 1, edge));
+        loop {
+            let was = self.equal.up.get(at.0);
+            self.equal.up.set(at.0, to);
+            let Some(next) = was.0.checked_sub(1) else {
+                break;
+            };
+            (at, to) = (N(next), (at.0 + 1, was.1));
+            self.toil(1);
+        }
+        let (gone, stays) = (self.root(a), self.root(b));
+        let forms = [self.form(gone), self.form(stays)];
+        let rank = forms.map(|it| it.map_or(0, |it| self.rank(it)));
+        let lams =
+            (forms.iter().flatten()).all(|&it| matches!(self.head(it), Head::Code(Code::Lam, _)));
+        let wakes = |it: &Self, k: usize| {
+            rank[k] < rank[1 - k] || lams && rank[k] > 0 && it.clash().is_none()
+        };
+        let woken = match wakes(self, 1) {
+            true => self.class(stays),
+            false => Vec::new(),
+        };
+        let all = self.equal.same.unite(gone, stays);
+        self.equal.joined.push((gone, stays));
+        self.toil(4 + (all.len() + woken.len()) as u64);
+        if let Some(form) = forms[0].filter(|_| rank[0] > rank[1]) {
+            self.equal.form.set(stays.0, form.0 + 1);
+        }
+        if let [Some(x), Some(y)] = forms {
+            self.face(x, y);
+        }
+        let others = if wakes(self, 0) { &all[..] } else { &[] };
+        for &it in woken.iter().chain(others) {
+            for user in self.paid(self.users_of(it)) {
+                if self.is(user, SEEN) {
+                    self.look_again(user);
+                }
+            }
+        }
+        for it in all {
+            if self.is(it, DENIED) {
+                for k in self.equal.denials.get(&it).to_vec() {
+                    self.does_it_clash(k);
+                }
+            }
+        }
+    }
+
+    /// Its type has no constructor with a dimension.
+    pub fn has_no_paths(&self, c: ConId) -> bool {
+        let data = self.tc.m.data(self.tc.m.con_ref(c).data);
+        data.cons.iter().all(|it| it.dims == 0)
+    }
+
+    /// Two terms that show a form have become the same.
+    fn face(&mut self, x: N, y: N) {
+        match (self.head(x), self.head(y)) {
+            (Head::Num(_), Head::Num(_)) => self.are_apart(x, y),
+            (Head::Suc, Head::Suc) => self.by_a_field(x, y, 0),
+            (Head::Num(_), Head::Suc) | (Head::Suc, Head::Num(_)) => {
+                let n = (self.numeral(x).or(self.numeral(y)).expect("a numeral")).clone();
+                if n.is_zero() {
+                    return self.are_apart(x, y);
+                }
+                let less = self.numeral_term(&(&n - &Int::ONE));
+                self.add(less);
+                let [a, b] = [x, y].map(|it| self.kids(it).first().copied().unwrap_or(less));
+                self.queue_join(a, b, Why::Field(x, y, 0));
+            }
+            (Head::Con(c), Head::Con(d)) if self.has_no_paths(c) => {
+                if c != d {
+                    return self.are_apart(x, y);
+                }
+                let moves = &self.tc.m.con_of(c).3.dependent;
+                let plain = (0..moves.len()).filter(|&k| !moves[k]);
+                plain.for_each(|k| self.by_a_field(x, y, k));
+            }
+            (Head::Rec(_), Head::Rec(_)) => {
+                let plain = self.plain_fields(x);
+                for k in 0..self.fields(x).len() {
+                    match plain.binary_search(&k).is_ok() {
+                        true => self.by_a_field(x, y, k),
+                        false => self.join_alike(self.kid(x, k), self.kid(y, k)),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn by_a_field(&mut self, x: N, y: N, k: usize) {
+        let (a, b) = (self.kid(x, k), self.kid(y, k));
+        if a != b {
+            self.queue_join(a, b, Why::Field(x, y, k as u32));
+        }
+    }
+
+    /// The fields of a record whose types name no earlier field.
+    fn plain_fields(&mut self, x: N) -> Vec<usize> {
+        let ty = self.type_head(x);
+        let Some((_, fields, _)) = ty.some().and_then(|ty| self.tc.m.record_fields(ty)) else {
+            return Vec::new();
+        };
+        let terms = self.tc.m.terms;
+        let plain = |&k: &usize| !terms.mentions(fields[k], 0, k as u32);
+        (0..fields.len()).filter(plain).collect()
+    }
+
+    fn are_apart(&mut self, x: N, y: N) {
+        let (path, empty) = (self.explain(x, y), self.kit.absurd);
+        let it = self.pf(Pf::Apart(path), Of::Type(empty));
+        self.clashes(it, empty);
+    }
+
+    /// Looks again at the pairs that were only alike, once more has been joined. Whether one is to be joined.
+    fn recheck(&mut self) -> Try<bool> {
+        let now = (self.equal.joined.len() + self.equal.unsure.len()) as u64;
+        if self.equal.unsure.is_empty() || self.equal.rechecked.0 == now {
+            return Ok(false);
+        }
+        self.equal.rechecked.0 = now;
+        let mut found = false;
+        for k in 0..self.equal.unsure.len() {
+            let (a, b) = self.equal.unsure[k];
+            self.toil(1);
+            if self.same(a, b) {
+                continue;
+            } else if self.congruent(a, b) && self.plainly(a, b) {
+                self.queue_join(a, b, Why::Parts);
+                found = true;
+            } else if let Some(path) = self.over_parts_that_convert(a, b) {
+                self.join(path);
+                found = true;
+            } else if let Some(path) = self.a_line(a, b)? {
+                self.join(path);
+                found = true;
+            }
+        }
+        Ok(found)
+    }
+
+    /// For congruent terms whose parts are the same: the path, if the parts on which a type depends, and all parts of code, convert.
+    fn over_parts_that_convert(&mut self, a: N, b: N) -> Option<P> {
+        let both = self.congruent(a, b).then(|| self.side_by_side(a, b))?;
+        both.iter().all(|&(u, v)| self.same(u, v)).then_some(())?;
+        let (careful, mut paths) = (matches!(self.head(a), Head::Code(..)), Vec::new());
+        for (k, (u, v)) in both.into_iter().enumerate().filter(|it| it.1.0 != it.1.1) {
+            let code = |n| matches!(self.head(n), Head::Code(..) | Head::Unread(_));
+            let may = self.head(u) == self.head(v) || code(u) || code(v);
+            let stays = careful || self.is_leaned_on(a, k);
+            let path = (may || !stays).then(|| self.explain(u, v))?;
+            if stays && !self.is_a_conversion(path) {
+                self.convert(u, v, false).then_some(())?;
+            } else if !self.is_a_conversion(path) {
+                paths.push((k as u32, path));
+            }
+        }
+        Some(self.along(a, &paths, b))
+    }
+
+    /// The edges from `a` to `b`, each with the term at which it begins.
+    fn way_between(&mut self, a: N, b: N) -> Vec<(u32, N)> {
+        if a == b {
+            return Vec::new();
+        }
+        let (all, terms) = (&mut self.equal, self.terms.len());
+        let Walked(marks, now) = &mut all.walked;
+        marks.resize(terms, 0);
+        *now += 1;
+        let up = |n: N| Some(all.up.get(n.0)).filter(|it| it.0 > 0);
+        let (mut from_a, mut from_b, mut at) = (Vec::new(), Vec::new(), a);
+        marks[a.0 as usize] = *now;
+        while let Some((next, edge)) = up(at) {
+            from_a.push((edge, at));
+            at = N(next - 1);
+            marks[at.0 as usize] = *now;
+        }
+        at = b;
+        while marks[at.0 as usize] != *now {
+            let (next, edge) = up(at).expect("terms that are the same");
+            at = N(next - 1);
+            from_b.push((edge, at));
+        }
+        let walked = from_a.len() + from_b.len();
+        let meets = from_a.iter().position(|it| it.1 == at);
+        from_a.truncate(meets.unwrap_or(from_a.len()));
+        from_a.extend(from_b.into_iter().rev());
+        self.toil(1 + walked as u64 / 2);
+        from_a
+    }
+
+    /// The pairs on whose paths the edge rests, each with the position of the part.
+    fn rests_on(&self, edge: u32) -> Vec<(u32, N, N)> {
+        let Edge {
+            ends: (a, b), why, ..
+        } = self.equal.edges[edge as usize];
+        match why {
+            Why::Given(_) | Why::Alike => Vec::new(),
+            Why::Parts => {
+                let both = (0..).zip(self.kids(a).iter().zip(self.kids(b)));
+                let differ = both.filter(|(_, (x, y))| x != y);
+                differ.map(|(k, (&x, &y))| (k, x, y)).collect()
+            }
+            Why::Computes(by) => {
+                let part = |(k, to): (u32, N)| (k, self.kid(a, k as usize), to);
+                by.into_iter().flatten().map(part).collect()
+            }
+            Why::Field(x, y, k) => vec![(k, x, y)],
+        }
+    }
+
+    fn proof_of(&self, edge: u32) -> Option<P> {
+        self.equal.edges[edge as usize].proof.get()
+    }
+
+    pub fn is_a_conversion(&self, p: P) -> bool {
+        match &self.proofs.row(p).is {
+            Pf::Refl(_) => true,
+            Pf::Along(_, paths, _) => paths.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// The path along a way whose edges have their proofs.
+    fn laid(&mut self, a: N, b: N, way: &[(u32, N)]) -> P {
+        let mut steps = Vec::new();
+        for &(edge, from) in way {
+            let p = self.proof_of(edge).expect("proved");
+            if !self.is_a_conversion(p) {
+                let forward = self.equal.edges[edge as usize].ends.0 == from;
+                steps.push(if forward { p } else { self.sym(p) });
+            }
+        }
+        match steps[..] {
+            [] if a == b => self.refl(a),
+            [] => self.converts(a, b),
+            _ => {
+                let it = self.trans(&steps);
+                self.as_path(it, a, b)
+            }
+        }
+    }
+
+    /// How `x`, part `k` of `of`, is led to `y`. The type of an applied function, or of the cases of a match, is costly to write, so
+    /// these go by their parts in one step if edges older than `edge` join the parts.
+    fn lead(&mut self, (of, k, deep): (N, u32, u32), x: N, y: N, edge: u32) -> Led {
+        self.probe();
+        let way = self.way_between(x, y);
+        let inner = matches!((self.head(of), k), (Head::App, 0) | (Head::Elim(_), 1));
+        if inner && deep < 64 && way.len() > 1 && self.congruent(x, y) && self.plainly(x, y) {
+            let both = (0..).zip(self.kids(x).iter().zip(self.kids(y)));
+            let differ = Vec::from_iter(
+                both.filter(|it| it.1.0 != it.1.1)
+                    .map(|(k, (&u, &v))| (k, u, v)),
+            );
+            let each = differ
+                .into_iter()
+                .map(|(k, u, v)| (k, u, v, self.lead((x, k, deep + 1), u, v, edge)));
+            let (it, mut edges) = (Led::Parts(each.collect()), Vec::new());
+            it.edges(&mut edges);
+            if edges.iter().all(|&it| it < edge) {
+                return it;
+            }
+        }
+        Led::Way(way)
+    }
+
+    /// The paths of parts whose edges have their proofs.
+    fn led(&mut self, all: Vec<(u32, N, N, Led)>) -> Vec<(u32, P)> {
+        self.probe();
+        let each = all.into_iter().map(|(k, x, y, led)| match led {
+            Led::Way(way) => (k, self.laid(x, y, &way)),
+            Led::Parts(parts) => {
+                let mut paths = self.led(parts);
+                paths.retain(|it| !self.is_a_conversion(it.1));
+                (k, self.along(x, &paths, y))
+            }
+        });
+        each.collect()
+    }
+
+    /// The path between two terms that are the same.
+    pub fn explain(&mut self, a: N, b: N) -> P {
+        let way = self.way_between(a, b);
+        let mut todo = Vec::from_iter(way.iter().map(|it| it.0));
+        while let Some(&edge) = todo.last() {
+            if self.proof_of(edge).is_some() {
+                todo.pop();
+                continue;
+            }
+            let Edge {
+                ends: (x, y), why, ..
+            } = self.equal.edges[edge as usize];
+            let of = if let Why::Field(of, ..) = why { of } else { x };
+            let pairs = self.rests_on(edge).into_iter();
+            let parts =
+                Vec::from_iter(pairs.map(|(k, u, v)| (k, u, v, self.lead((of, k, 0), u, v, edge))));
+            let mut open = Vec::new();
+            parts.iter().for_each(|it| it.3.edges(&mut open));
+            open.retain(|&it| self.proof_of(it).is_none());
+            if !open.is_empty() {
+                todo.extend(open);
+                continue;
+            }
+            let mut paths = self.led(parts);
+            let it = match why {
+                Why::Given(p) => p,
+                Why::Field(..) => self.pf(Pf::Field(paths[0].1, paths[0].0), Of::Path(x, y)),
+                _ => {
+                    paths.retain(|it| !self.is_a_conversion(it.1));
+                    self.along(x, &paths, y)
+                }
+            };
+            self.equal.edges[edge as usize].proof.set(Some(it));
+        }
+        self.laid(a, b, &way)
+    }
 }

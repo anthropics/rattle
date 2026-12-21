@@ -2,523 +2,223 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod IntrinsicProofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Method {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.base.specs.Text use Text
-from Rattle.body.specs.Lowering use single
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.crate.proofs.Naming {𝓁} use differs, is_named, is_same
-from Rattle.lower.specs.Internal.Emitting use SetsArguments, Writes
-from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, IsVisited
-from Rattle.lower.specs.Internal.Expanding use
-    AreVisited, DropsBy, IsTypeArgument, allows, operation_of, value_of
-from Rattle.lower.specs.Internal.Scene use lang
-from Rattle.lower.specs.Internal.Vectors use on_lanes_in, vector_of
-from Rattle.lower.specs.Known use known_of
-from Rattle.lower.specs.Lang use intrinsic_named, values
-from Rattle.lower.specs.Lemmas.Emitting.Expanding use
-    IsReady, expands_so, first_found, for_other_names, from_parts, gives_up, lacks_drop, parts_in
-from Rattle.lower.specs.Lemmas.Emitting.Names use IsNoneOf, names_of
-from Rattle.lower.specs.Lemmas.Sequences use keeps_work, pushes, writes_both
-from Rattle.lower.types use
-    context-Error as Error, emitter-Emitter as Emitter, erasure-Erasure as Erasure
-from Rattle.mir.specs.Bodies use Body, append, body_of
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as mir-Ty
-from Rattle.types.types use lang-LangItem as LangItem, table-Ty as Ty
-from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.lower.specs.Internal.Calling use AreSeen, IsWitness
+from Rattle.lower.specs.Internal.Emitting use erased_arguments
+from Rattle.lower.specs.Internal.Ready use HasVisited, IsStarted, KnowsTerm, body_in, witness_reads
+from Rattle.lower.specs.Known use direct_method
+from Rattle.lower.specs.Lemmas.Emitting.Calls use
+    method_is_by_table, method_is_direct, method_is_in_library
+from Rattle.lower.specs.Lemmas.Lookups.OnCalls.Offered use impl_may_have, library_may_have
+from Rattle.lower.specs.Lemmas.Lookups.OnCalls.Visited use impl_arguments, library_parts, no_marker
+from Rattle.lower.specs.Lemmas.Lookups.OnPlaces.Known use knows_term
+from Rattle.lower.specs.Lemmas.Sequences use keeps_work
+from Rattle.lower.specs.Terms use children, head, library_arguments, library_impl
+from Rattle.lower.types use emitter-Emitter as Emitter
+from Rattle.types.specs.Tags.Head use the_tag
+from Rattle.types.types use head-Head as Head, table-Ty as Ty
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Proofs.Tests use not-eqb_of_ne
-from RattleLemmas.Quantifiers use All
-from RattleLemmas.Results use result_ok
-from native.Bool use eqb
-from native.List use length, take
-from std.Bool use Bool, cond, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, map as option_map, none as None, some, some as Some
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use none as None, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pushed : {it : Emitter} {out : Body} {statement : Mir.Statement}
-    → body_of out ≡ append (body_of it.work.out) (single statement)
-    → Writes it (record it { work.out = out }) λ _. some (single statement)
-pushed {it} adds = pushes _ (keeps_work it _ refl) adds λ _ _. refl
+has_term : (it : Emitter) (witness : Ty)
+    → IsStarted it
+    → IsWitness it witness
+    → KnowsTerm it.erasure.now witness
+has_term it witness ready is = knows_term it ready witness is.visited is.erased
 
-mod _ {old new : Emitter} (to : ℕ) (witness : Mir.GenericArg) (target : Mir.Operand) where
-  went_well : (result : Result (Unit {0}) Error)
-      → Some tt ≡ result_ok result
-      → DropsBy old new result to witness target
-      → DropsBy old new (Ok tt) to witness target
-  went_well (Ok _) _ holds = holds
-  went_well (Err _) never _ = absurd (cc only never)
+reads : (it : Emitter) (witness : Ty)
+    → IsStarted it
+    → IsWitness it witness
+    → AreSeen it (witness_reads (body_in it).table witness)
+reads it witness ready is =
+    ready.serves.is_for.reads witness is.in_range (has_term it witness ready is)
 
-went_wrong :
-    (it new : Emitter) (to : ℕ) (witness : Mir.GenericArg) (target : Mir.Operand)
-    (result : Result (Unit {0}) Error)
-    → None ≡ result_ok result
-    → DropsBy it new result to witness target
-    → (known_of it.items.now it.local_items.all.now).lang LangItem.Drop ≡ None
-went_wrong _ _ _ _ _ (Ok _) never _ = absurd (cc only never)
-went_wrong _ _ _ _ _ (Err _) _ missing = missing
+pub emitter-calls-method-direct_method-requires :
+    goal.emitter-calls-method-direct_method-requires-goal
+emitter-calls-method-direct_method-requires known =
+    impl_may_have known.args.emitter.old known.cx.result known.cx.ensures.items
+      known.cx.ensures.local known.requires.ready known.args.witness known.args.trait_id
+      known.args.index known.requires.offers known.in-Impl.field-0
+      (rw (← known.table-table.ensures.value)
+        (sym (rw known.in-Impl.is at known.head_at.ensures).value))
 
--- What the code has read before it goes by the name.
-is_ready :
-    {old ready : Emitter} {to count operands : ℕ} {name : Text} {types : List Ty}
-    {ty other : Option mir-Ty} {allowed : Bool} (sets : SetsArguments old ready types)
-    → AreVisited old types
-    → count ≡ length ready.work.arguments
-    → operands ≡ length ready.work.operands
-    → allowed ≡ allows (intrinsic_named name) count operands
-    → allowed ≡ true
-    → (AreVisited ready types → IsTypeArgument ready types 0 ty)
-    → (AreVisited ready types → IsTypeArgument ready types 1 other)
-    → IsReady to name types sets ty other
-is_ready {types = types} sets visited count operands test holds first second =
-    let still =
-      subst (λ (it : Erasure). All (λ ty. HasEntry it ty IsVisited) types) (sym sets.0.0.erasure)
-        visited in
-    record {
-      allowed = rw (← count, ← operands) (sym test ∙ holds);
-      first = first still;
-      second = second still;
-    }
+pub emitter-calls-method-gather_arguments-requires :
+    goal.emitter-calls-method-gather_arguments-requires-goal
+emitter-calls-method-gather_arguments-requires known =
+    rw (known.children_at.ensures.value, known.table-table.ensures.value)
+      (impl_arguments (HasVisited known.args.emitter.old.erasure.now) _ _
+        (reads known.args.emitter.old _ known.requires.ready.0 known.requires.witness)
+        known.in-Impl.field-0
+        (rw (← known.table-table.ensures.value)
+          (sym (rw known.in-Impl.is at known.head_at.ensures).value)))
 
--- A name with no arm of its own gives the first that the other tables have.
-by_default :
-    (ready : Emitter) (to : ℕ) (name : Text) (ty other : Option mir-Ty) {only : Option mir-Ty}
-    {operation : Option Mir.Intrinsic}
-    → IsNoneOf name (names_of (take 15 values))
-    → cond (eqb (length ready.work.arguments) 1) ty None ≡ only
-    → operation ≡ operation_of
-        (intrinsic_named name)
-        (option_map ty_of only)
-        (option_map ty_of other)
-    → (drop_trait : ℕ)
-    → let parts = parts_in ready ty other in
-      from_parts drop_trait ready.temporaries.cursor to parts (intrinsic_named name)
-      ≡ first_found drop_trait ready.temporaries.cursor to operation parts.operands
-          (value_of (intrinsic_named name) parts.ty parts.other parts.a parts.b parts.c)
-          (vector_of (on_lanes_in (intrinsic_named name)) parts.ty parts.other parts.operands)
-by_default ready to name ty other others only operation drop_trait =
-    for_other_names drop_trait ready.temporaries.cursor to (parts_in ready ty other) name others
-    ∙ rw (only, operation)
+pub emitter-calls-method-returns-in-Some-clause-names :
+    goal.emitter-calls-method-returns-in-Some-clause-names-goal
+emitter-calls-method-returns-in-Some-clause-names known = λ uses.
+    let ((keeps, out, operands), sets) = known.gather_arguments.ensures.sets in
+    let (erased, found, other) =
+      no_marker _ _
+        (has_term known.args.emitter.old _ known.requires.ready.0 known.requires.witness) in
+    (keeps, out, operands,
+      λ s fits.
+        let table : known.table-table.result.now ≡ s.function.table =
+          known.table-table.ensures.value ∙ ap (λ f. f.table) fits.erasure.0 in
+        let is : head s.function.table known.args.witness ≡ Head.Impl known.in-Impl.field-0 =
+          rw (← table) (sym (rw known.in-Impl.is at known.head_at.ensures).value) in
+        let direct : direct_method s.known known.in-Impl.field-0 known.args.index
+            ≡ Some known.in-Some.field-0 =
+          rw (← fits.known, ← known.cx.ensures.items, ← known.cx.ensures.local)
+            (sym (rw known.in-Some.is at known.direct_method.ensures.value)) in
+        let parts : known.children_at.result.now ≡ children s.function.table known.args.witness =
+          rw (← table) known.children_at.ensures.value in
+        ap (Mir.function known.in-Some.field-0) (sets s fits ∙ ap (erased_arguments s) parts)
+        ∙ sym (
+            method_is_direct fits known.args.witness uses known.args.trait_id known.args.index _ _
+              (erased, found, other) is direct))
 
-pub emitter-calls-intrinsic-returns-in_err-a : goal.emitter-calls-intrinsic-returns-in_err-a-goal
-emitter-calls-intrinsic-returns-in_err-a known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a.is)
+pub emitter-calls-method-direct_method-in-Some-requires :
+    goal.emitter-calls-method-direct_method-in-Some-requires-goal
+emitter-calls-method-direct_method-in-Some-requires known =
+    library_may_have known.args.emitter.old known.cx-in-Some.result known.cx-in-Some.ensures.items
+      known.cx-in-Some.ensures.local known.requires.ready known.args.witness known.args.trait_id
+      known.args.index known.requires.offers known.in-BuiltIn.field-0
+      known.children_at-in-BuiltIn.result.now known.in-Some-library_impl.field-0
+      known.requires.witness.in_range
+      (rw (← known.table-table.ensures.value)
+        (sym (rw known.in-BuiltIn.is at known.head_at-2.ensures).value))
+      (rw (known.cx-in-Some.ensures.items, known.cx-in-Some.ensures.local,
+          ← known.cx-in-BuiltIn.ensures.items, ← known.cx-in-BuiltIn.ensures.local,
+          ← known.table-table.ensures.value)
+        (sym (rw known.in-Some-library_impl.is at known.library_impl.ensures.value)))
 
-pub emitter-calls-intrinsic-returns-in_err-ty : goal.emitter-calls-intrinsic-returns-in_err-ty-goal
-emitter-calls-intrinsic-returns-in_err-ty known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a.is, known.in_err-ty.is)
+pub emitter-calls-method-gather_arguments-in-Some-requires :
+    goal.emitter-calls-method-gather_arguments-in-Some-requires-goal
+emitter-calls-method-gather_arguments-in-Some-requires known =
+    rw (known.as_slice.ensures.value, known.library_arguments-arguments.ensures.value,
+        known.children_at-in-Some.ensures.value, known.table-table.ensures.value)
+      (library_parts (HasVisited known.args.emitter.old.erasure.now) _ _
+        (reads known.args.emitter.old _ known.requires.ready.0 known.requires.witness)
+        known.in-BuiltIn.field-0
+        (rw (← known.table-table.ensures.value)
+          (sym (rw known.in-BuiltIn.is at known.head_at-2.ensures).value)))
 
-pub emitter-calls-intrinsic-returns-in_err-a-2 :
-    goal.emitter-calls-intrinsic-returns-in_err-a-2-goal
-emitter-calls-intrinsic-returns-in_err-a-2 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a-2.is)
+pub emitter-calls-method-returns-in-Some-2-clause-names :
+    goal.emitter-calls-method-returns-in-Some-2-clause-names-goal
+emitter-calls-method-returns-in-Some-2-clause-names known = λ uses.
+    let ((keeps, out, operands), sets) = known.gather_arguments-in-Some.ensures.sets in
+    let (erased, found, other) =
+      no_marker _ _
+        (has_term known.args.emitter.old _ known.requires.ready.0 known.requires.witness) in
+    let shown = known.in-BuiltIn.field-0 in
+    let library = known.in-Some-library_impl.field-0 in
+    let own = known.in-Some-direct_method.field-0 in
+    (keeps, out, operands,
+      λ s fits.
+        let table : known.table-table.result.now ≡ s.function.table =
+          known.table-table.ensures.value ∙ ap (λ f. f.table) fits.erasure.0 in
+        let parts = children s.function.table known.args.witness in
+        let is : head s.function.table known.args.witness ≡ Head.BuiltIn shown =
+          rw (← table) (sym (rw known.in-BuiltIn.is at known.head_at-2.ensures).value) in
+        let has : library_impl s.known s.function.table shown parts ≡ Some library =
+          rw (← fits.known, ← known.cx-in-BuiltIn.ensures.items,
+              ← known.cx-in-BuiltIn.ensures.local, ← table,
+              ← known.children_at-in-BuiltIn.ensures.value)
+            (sym (rw known.in-Some-library_impl.is at known.library_impl.ensures.value)) in
+        let direct : direct_method s.known library known.args.index ≡ Some own =
+          rw (← fits.known, ← known.cx-in-Some.ensures.items, ← known.cx-in-Some.ensures.local)
+            (sym
+              (rw known.in-Some-direct_method.is at known.direct_method-in-Some.ensures.value)) in
+        let arguments : known.as_slice.result.now ≡ library_arguments s.function.table parts =
+          rw (← table, ← known.children_at-in-Some.ensures.value)
+            (known.as_slice.ensures.value ∙ known.library_arguments-arguments.ensures.value) in
+        ap (Mir.function own) (sets s fits ∙ ap (erased_arguments s) arguments)
+        ∙ sym (
+            method_is_in_library fits known.args.witness uses known.args.trait_id known.args.index
+              shown library own (erased, found, other) is has direct))
 
-pub emitter-calls-intrinsic-returns-in_err-ty-2 :
-    goal.emitter-calls-intrinsic-returns-in_err-ty-2-goal
-emitter-calls-intrinsic-returns-in_err-ty-2 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-2.is, known.in_err-ty-2.is)
+pub emitter-calls-method-term-requires : goal.emitter-calls-method-term-requires-goal
+emitter-calls-method-term-requires known =
+    has_term known.args.emitter.old _ known.requires.ready.0 known.requires.witness
 
-pub emitter-calls-intrinsic-returns-in_err-b : goal.emitter-calls-intrinsic-returns-in_err-b-goal
-emitter-calls-intrinsic-returns-in_err-b known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-2.is, known.in_ok-ty-2.is,
-        sym known.gathered-2.ensures.value ∙ known.in_err-b.is)
-
-pub emitter-calls-intrinsic-returns-in_err-a-3 :
-    goal.emitter-calls-intrinsic-returns-in_err-a-3-goal
-emitter-calls-intrinsic-returns-in_err-a-3 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a-3.is)
-
-pub emitter-calls-intrinsic-returns-in_err-ty-3 :
-    goal.emitter-calls-intrinsic-returns-in_err-ty-3-goal
-emitter-calls-intrinsic-returns-in_err-ty-3 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-3.is, known.in_err-ty-3.is)
-
-pub emitter-calls-intrinsic-returns-in_err-a-4 :
-    goal.emitter-calls-intrinsic-returns-in_err-a-4-goal
-emitter-calls-intrinsic-returns-in_err-a-4 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a-4.is)
-
-pub emitter-calls-intrinsic-returns-in_err-ty-4 :
-    goal.emitter-calls-intrinsic-returns-in_err-ty-4-goal
-emitter-calls-intrinsic-returns-in_err-ty-4 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-4.is, known.in_err-ty-4.is)
-
-pub emitter-calls-intrinsic-returns-in_err-b-2 :
-    goal.emitter-calls-intrinsic-returns-in_err-b-2-goal
-emitter-calls-intrinsic-returns-in_err-b-2 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-4.is, known.in_ok-ty-4.is,
-        sym known.gathered-2.ensures.value ∙ known.in_err-b-2.is)
-
-pub emitter-calls-intrinsic-returns-in_err-ty-5 :
-    goal.emitter-calls-intrinsic-returns-in_err-ty-5-goal
-emitter-calls-intrinsic-returns-in_err-ty-5 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-6.ensures.value known.if-eq-else-eq-6.is, known.in_err-ty-5.is)
-
-pub emitter-calls-intrinsic-returns-in_err-other :
-    goal.emitter-calls-intrinsic-returns-in_err-other-goal
-emitter-calls-intrinsic-returns-in_err-other known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-6.ensures.value known.if-eq-else-eq-6.is, known.in_ok-ty-5.is,
-        known.in_err-other.is)
-
-pub emitter-calls-intrinsic-returns-in_err-argument :
-    goal.emitter-calls-intrinsic-returns-in_err-argument-goal
-emitter-calls-intrinsic-returns-in_err-argument known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is,
-        sym known.argument.ensures.value ∙ known.in_err-argument.is)
-
-pub emitter-calls-intrinsic-returns-in_err-a-5 :
-    goal.emitter-calls-intrinsic-returns-in_err-a-5-goal
-emitter-calls-intrinsic-returns-in_err-a-5 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is,
-        sym known.argument.ensures.value ∙ known.in_ok-argument.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a-5.is)
-
-pub emitter-calls-intrinsic-returns-in_err-ok : goal.emitter-calls-intrinsic-returns-in_err-ok-goal
-emitter-calls-intrinsic-returns-in_err-ok known =
-    lacks_drop _ _ _ known.gather_arguments.ensures.sets known.args.emitter.new
-      known.set-then-eq-4.ensures.writes.0
-      (inl (is_same known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is))
-      (went_wrong _ _ _ _ _ _ (grind_qf only (known.ok.ensures.value, known.in_err-ok.is))
-        known.drop_by.ensures.value)
-
-pub emitter-calls-intrinsic-returns-in_err-a-6 :
-    goal.emitter-calls-intrinsic-returns-in_err-a-6-goal
-emitter-calls-intrinsic-returns-in_err-a-6 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a-6.is)
-
-pub emitter-calls-intrinsic-returns-in_err-b-3 :
-    goal.emitter-calls-intrinsic-returns-in_err-b-3-goal
-emitter-calls-intrinsic-returns-in_err-b-3 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-6.is,
-        sym known.gathered-2.ensures.value ∙ known.in_err-b-3.is)
-
-pub emitter-calls-intrinsic-returns-in_err-a-7 :
-    goal.emitter-calls-intrinsic-returns-in_err-a-7-goal
-emitter-calls-intrinsic-returns-in_err-a-7 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is,
-        sym known.gathered.ensures.value ∙ known.in_err-a-7.is)
-
-pub emitter-calls-intrinsic-returns-in_err-b-4 :
-    goal.emitter-calls-intrinsic-returns-in_err-b-4-goal
-emitter-calls-intrinsic-returns-in_err-b-4 known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ _.
-      rw (is_named known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is,
-        sym known.gathered.ensures.value ∙ known.in_ok-a-7.is,
-        sym known.gathered-2.ensures.value ∙ known.in_err-b-4.is)
-
-pub emitter-calls-intrinsic-returns-in_err-table :
-    goal.emitter-calls-intrinsic-returns-in_err-table-goal
-emitter-calls-intrinsic-returns-in_err-table known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    let missing =
-      rw (known.in_err-table.is, known.argument-then-eq.ensures.value) at
-        known.table_of-table.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new
-      λ _. rw (is_named known.eq-else-eq-14.ensures.value known.if-eq-else-eq-14.is, ← missing)
-
-pub emitter-calls-intrinsic-returns-in_err-vector :
-    goal.emitter-calls-intrinsic-returns-in_err-vector-goal
-emitter-calls-intrinsic-returns-in_err-vector known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    let value =
-      rw (known.gathered.ensures.value, known.gathered-2.ensures.value,
-          known.gathered-3.ensures.value)
-        at known.value_named.ensures.value in
-    let vector =
-      rw (known.as_slice-operands.ensures.value, known.in_err-vector.is) at
-        known.vector_named-vector.ensures.value in
-    gives_up _ _ _ _ ready known.args.emitter.new λ drop_trait.
-      by_default known.borrow-gather_arguments.new known.args.to known.args.name.now
-        known.type_argument.result known.type_argument-2.result
-        (differs known.eq.ensures.value known.if-eq.is,
-          (differs known.eq-else-eq.ensures.value known.if-eq-else-eq.is,
-          (differs known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is,
-          (differs known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is,
-          (differs known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is,
-          (differs known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is,
-          (differs known.eq-else-eq-6.ensures.value known.if-eq-else-eq-6.is,
-          (differs known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is,
-          (differs known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is,
-          (differs known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is,
-          (differs known.eq-else-eq-14.ensures.value known.if-eq-else-eq-14.is,
-          (differs known.eq-else-eq-7.ensures.value known.if-eq-else-eq-7.is,
-          (differs known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is,
-          (differs known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is,
-          (differs known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, tt)))))))))))))))
-        (elim known.if-type_count-eq1.branch [
-          | inl it ↦ rw (← known.len-type_count.ensures.value, it.if-type_count-eq1.is, it.value-is)
-          | inr it ↦ rw (← known.len-type_count.ensures.value,
-              not-eqb_of_ne _ 1 it.if-type_count-eq1.is, it.value-is)
-        ])
-        known.operation_named.ensures.value drop_trait
-      ∙ rw (known.in-None.is, ← value, known.in-None-value_named.is, ← vector)
-
-pub emitter-calls-intrinsic-returns : goal.emitter-calls-intrinsic-returns-goal
-emitter-calls-intrinsic-returns known =
-    let ready =
-      is_ready known.gather_arguments.ensures.sets known.gather_arguments.ensures.visited
-        known.len-type_count.ensures.value known.len.ensures.value known.takes.ensures.value
-        known.if-not-takes.is known.type_argument.ensures.value
-        known.type_argument-2.ensures.value in
-    elim known.after-if-eq.branch [
-      | inl w ↦ rw w.end-emitter (
-          expands_so _ _ _ _ ready (pushed w.push.ensures.value)
-            λ _. rw (is_named known.eq.ensures.value w.if-eq.is))
-      | inr (inl w) ↦ rw w.end-emitter (
-          expands_so _ _ _ _ ready (pushed w.push-then-eq.ensures.value)
-            λ _. rw (is_named w.eq-else-eq.ensures.value w.if-eq-else-eq.is))
-      | inr (inr (inl w)) ↦ expands_so _ _ _ _ ready w.set.ensures.writes λ _.
-          rw (is_named w.eq-else-eq-2.ensures.value w.if-eq-else-eq-2.is,
-            sym known.gathered.ensures.value ∙ w.in_ok-a.is, w.in_ok-ty.is, w.empty.ensures.value)
-      | inr (inr (inr (inl w))) ↦
-          expands_so _ _ _ _ ready
-            (writes_both (pushed w.push-then-eq-2.ensures.value) w.set-then-eq.ensures.writes)
-            λ _. rw (is_named w.eq-else-eq-3.ensures.value w.if-eq-else-eq-3.is,
-              sym known.gathered.ensures.value ∙ w.in_ok-a-2.is, w.in_ok-ty-2.is,
-              sym known.gathered-2.ensures.value ∙ w.in_ok-b.is, w.empty-then-eq.ensures.value)
-      | inr (inr (inr (inr (inl w)))) ↦ expands_so _ _ _ _ ready w.set-then-eq-2.ensures.writes λ _.
-          rw (is_named w.eq-else-eq-4.ensures.value w.if-eq-else-eq-4.is,
-            sym known.gathered.ensures.value ∙ w.in_ok-a-3.is, w.in_ok-ty-3.is, w.new.ensures.value)
-      | inr (inr (inr (inr (inr (inl w))))) ↦
-          expands_so _ _ _ _ ready
-            (writes_both (pushed w.push-then-eq-3.ensures.value) w.set-then-eq-3.ensures.writes)
-            λ _. rw (is_named w.eq-else-eq-5.ensures.value w.if-eq-else-eq-5.is,
-              sym known.gathered.ensures.value ∙ w.in_ok-a-4.is, w.in_ok-ty-4.is,
-              sym known.gathered-2.ensures.value ∙ w.in_ok-b-2.is, w.new-then-eq.ensures.value)
-      | inr (inr (inr (inr (inr (inr (inl w)))))) ↦
-          expands_so _ _ _ _ ready w.perform.ensures.value λ _.
-            rw (is_named w.eq-else-eq-6.ensures.value w.if-eq-else-eq-6.is, w.in_ok-ty-5.is,
-              w.in_ok-other.is)
-      | inr (inr (inr (inr (inr (inr (inr (inl w))))))) ↦
-          expands_so _ _ _ _ ready w.bulk.ensures.value
-            λ _. rw (is_named w.eq-else-eq-7.ensures.value w.if-eq-else-eq-7.is)
-      | inr (inr (inr (inr (inr (inr (inr (inr rest))))))) ↦ elim rest [
-        | inl w ↦
-            expands_so _ _ _ _ ready w.bulk-then-eq.ensures.value
-              λ _. rw (is_named w.eq-else-eq-8.ensures.value w.if-eq-else-eq-8.is)
-        | inr (inl w) ↦
-            expands_so _ _ _ _ ready w.bulk-then-eq-2.ensures.value
-              λ _. rw (is_named w.eq-else-eq-9.ensures.value w.if-eq-else-eq-9.is)
-        | inr (inr (inl w)) ↦
-            expands_so _ _ _ _ ready w.bulk-then-eq-3.ensures.value
-              λ _. rw (is_named w.eq-else-eq-10.ensures.value w.if-eq-else-eq-10.is)
-        | inr (inr (inr (inl w))) ↦
-            expands_so _ _ _ _ ready
-              (writes_both w.set-then-eq-4.ensures.writes (
-                went_well _ _ _ _ (grind_qf only (w.ok.ensures.value, w.in_ok-ok.is))
-                  w.drop_by.ensures.value))
-              λ _. rw (is_named w.eq-else-eq-11.ensures.value w.if-eq-else-eq-11.is,
-                sym w.argument.ensures.value ∙ w.in_ok-argument.is,
-                sym known.gathered.ensures.value ∙ w.in_ok-a-5.is)
-        | inr (inr (inr (inr (inl w)))) ↦
-            expands_so _ _ _ _ ready
-              (went_well _ _ _ _ (grind_qf only (w.ok-then-eq.ensures.value, w.in_ok-ok-2.is))
-                w.drop_by-then-eq.ensures.value)
-              λ _. rw (is_named w.eq-else-eq-12.ensures.value w.if-eq-else-eq-12.is,
-                sym known.gathered.ensures.value ∙ w.in_ok-a-6.is,
-                sym known.gathered-2.ensures.value ∙ w.in_ok-b-3.is)
-        | inr (inr (inr (inr (inr (inl w))))) ↦
-            expands_so _ _ _ _ ready w.set-then-eq-5.ensures.writes λ _.
-              rw (is_named w.eq-else-eq-13.ensures.value w.if-eq-else-eq-13.is,
-                sym known.gathered.ensures.value ∙ w.in_ok-a-7.is,
-                sym known.gathered-2.ensures.value ∙ w.in_ok-b-4.is)
-        | inr (inr (inr (inr (inr (inr (inl w)))))) ↦
-            let table =
-              rw (w.in_ok-table.is, w.argument-then-eq.ensures.value) at
-                w.table_of-table.ensures.value in
-            expands_so _ _ _ _ ready w.set-then-eq-6.ensures.writes
-              λ _. rw (is_named w.eq-else-eq-14.ensures.value w.if-eq-else-eq-14.is, ← table)
-        | inr (inr (inr (inr (inr (inr (inr w)))))) ↦
-            let expected =
-              by_default known.borrow-gather_arguments.new known.args.to known.args.name.now
-                known.type_argument.result known.type_argument-2.result
-                (differs known.eq.ensures.value w.if-eq.is,
-                  (differs w.eq-else-eq.ensures.value w.if-eq-else-eq.is,
-                  (differs w.eq-else-eq-2.ensures.value w.if-eq-else-eq-2.is,
-                  (differs w.eq-else-eq-3.ensures.value w.if-eq-else-eq-3.is,
-                  (differs w.eq-else-eq-4.ensures.value w.if-eq-else-eq-4.is,
-                  (differs w.eq-else-eq-5.ensures.value w.if-eq-else-eq-5.is,
-                  (differs w.eq-else-eq-6.ensures.value w.if-eq-else-eq-6.is,
-                  (differs w.eq-else-eq-11.ensures.value w.if-eq-else-eq-11.is,
-                  (differs w.eq-else-eq-12.ensures.value w.if-eq-else-eq-12.is,
-                  (differs w.eq-else-eq-13.ensures.value w.if-eq-else-eq-13.is,
-                  (differs w.eq-else-eq-14.ensures.value w.if-eq-else-eq-14.is,
-                  (differs w.eq-else-eq-7.ensures.value w.if-eq-else-eq-7.is,
-                  (differs w.eq-else-eq-8.ensures.value w.if-eq-else-eq-8.is,
-                  (differs w.eq-else-eq-9.ensures.value w.if-eq-else-eq-9.is,
-                  (differs w.eq-else-eq-10.ensures.value w.if-eq-else-eq-10.is, tt)))))))))))))))
-                (elim w.if-type_count-eq1.branch [
-                  | inl it ↦
-                      rw
-                        (← known.len-type_count.ensures.value, it.if-type_count-eq1.is, it.value-is)
-                  | inr it ↦ rw (← known.len-type_count.ensures.value,
-                      not-eqb_of_ne _ 1 it.if-type_count-eq1.is, it.value-is)
-                ])
-                w.operation_named.ensures.value in
-            elim w.match-operation_named.branch [
-              | inl found ↦
-                  expands_so _ _ _ _ ready found.perform-in-Some.ensures.value
-                    λ _. expected _ ∙ rw found.in-Some.is
-              | inr found ↦ elim found.match-value_named.branch [
-                | inl last ↦
-                    let value =
-                      rw (known.gathered.ensures.value, known.gathered-2.ensures.value,
-                          known.gathered-3.ensures.value)
-                        at found.value_named.ensures.value in
-                    expands_so _ _ _ _ ready last.set-in-Some.ensures.writes
-                      λ _. expected _ ∙ rw (found.in-None.is, ← value, last.in-Some-value_named.is)
-                | inr last ↦
-                    let value =
-                      rw (known.gathered.ensures.value, known.gathered-2.ensures.value,
-                          known.gathered-3.ensures.value)
-                        at found.value_named.ensures.value in
-                    let vector =
-                      rw (last.as_slice-operands.ensures.value, last.in_ok-vector.is) at
-                        last.vector_named-vector.ensures.value in
-                    rw last.end-emitter (
-                      expands_so _ _ _ _ ready (pushed last.push-in-None.ensures.value) λ _.
-                        expected _
-                        ∙ rw (found.in-None.is, ← value, last.in-None-value_named.is, ← vector))
-              ]
-            ]
-      ]
-    ]
-
-pub emitter-calls-intrinsic-returns-in_err-ok-2 :
-    goal.emitter-calls-intrinsic-returns-in_err-ok-2-goal
-emitter-calls-intrinsic-returns-in_err-ok-2 known =
-    lacks_drop _ _ _ known.gather_arguments.ensures.sets known.args.emitter.new
-      {later = known.borrow-gather_arguments.new} (grind_qf only)
-      (inr (is_same known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is))
-      (went_wrong _ _ _ _ _ _ (grind_qf only (known.ok-then-eq.ensures.value, known.in_err-ok-2.is))
-        known.drop_by-then-eq.ensures.value)
+pub emitter-calls-method-returns-clause-names : goal.emitter-calls-method-returns-clause-names-goal
+emitter-calls-method-returns-clause-names known = bridge.but known.args.emitter.new (
+    simp known.end-emitter
+      (λ uses. (keeps_work _ _ refl, refl, refl,
+          λ s fits.
+            let table : known.table-table.result.now ≡ s.function.table =
+              ((simp known.end-emitter at
+                (bridge.beside known.args.emitter.new known.table-table.ensures.value)).0)
+              ∙ ap (λ f. f.table) fits.erasure.0 in
+            let its : known.head_at.result ≡ head s.function.table known.args.witness =
+              rw (← table) known.head_at.ensures.value in
+            let indirect : (impl : ℕ)
+                → head s.function.table known.args.witness ≡ Head.Impl impl
+                → direct_method s.known impl known.args.index ≡ None =
+              λ impl is. elim (known).not-in-Impl.branch [
+                | inl v11 ↦
+                    let other : the_tag known.head_at.result ≢ 14 = grind usual in
+                    absurd (other (ap the_tag (its ∙ is)))
+                | inr v11 ↦
+                    let same : Head.Impl impl ≡ Head.Impl v11.in-Impl.field-0 =
+                      sym is ∙ sym its ∙ v11.in-Impl.is in
+                    let same_impl : impl ≡ v11.in-Impl.field-0 = cc only same in
+                    let missing : v11.direct_method.result ≡ None = assumption in
+                    rw (same_impl, ← fits.known, ← v11.cx.ensures.items, ← v11.cx.ensures.local)
+                      (sym v11.direct_method.ensures.value ∙ missing)
+              ] in
+            let again : known.head_at-2.result ≡ head s.function.table known.args.witness =
+              rw (← table) known.head_at-2.ensures.value in
+            let no_library : (shown library : ℕ)
+                → head s.function.table known.args.witness ≡ Head.BuiltIn shown
+                → library_impl s.known s.function.table shown
+                    (children s.function.table known.args.witness)
+                  ≡ Some library
+                → direct_method s.known library known.args.index ≡ None =
+              λ shown library is found. elim (known).not-in-BuiltIn.branch [
+                | inl v11 ↦
+                    let other : the_tag known.head_at-2.result ≢ 17 = grind usual in
+                    absurd (other (ap the_tag (again ∙ is)))
+                | inr (inl v11) ↦
+                    let same : Head.BuiltIn shown ≡ Head.BuiltIn v11.in-BuiltIn.field-0 =
+                      sym is ∙ sym again ∙ v11.in-BuiltIn.is in
+                    let same_trait : shown ≡ v11.in-BuiltIn.field-0 = cc only same in
+                    let gave : v11.library_impl.result ≡ Some library =
+                      v11.library_impl.ensures.value
+                      ∙ rw (v11.cx-in-BuiltIn.ensures.items, v11.cx-in-BuiltIn.ensures.local,
+                            fits.known, v11.children_at-in-BuiltIn.ensures.value, table,
+                            ← same_trait)
+                          found in
+                    let missing : v11.library_impl.result ≡ None = assumption in
+                    absurd (cc only (gave, missing))
+                | inr (inr v11) ↦
+                    let same : Head.BuiltIn shown ≡ Head.BuiltIn v11.in-BuiltIn.field-0 =
+                      sym is ∙ sym again ∙ v11.in-BuiltIn.is in
+                    let same_trait : shown ≡ v11.in-BuiltIn.field-0 = cc only same in
+                    let gave : v11.library_impl.result ≡ Some library =
+                      v11.library_impl.ensures.value
+                      ∙ rw (v11.cx-in-BuiltIn.ensures.items, v11.cx-in-BuiltIn.ensures.local,
+                            fits.known, v11.children_at-in-BuiltIn.ensures.value, table,
+                            ← same_trait)
+                          found in
+                    let same_impl : library ≡ v11.in-Some-library_impl.field-0 =
+                      cc only (gave, v11.in-Some-library_impl.is) in
+                    let missing : v11.direct_method-in-Some.result ≡ None = assumption in
+                    rw (same_impl, ← fits.known, ← v11.cx-in-Some.ensures.items,
+                        ← v11.cx-in-Some.ensures.local)
+                      (sym v11.direct_method-in-Some.ensures.value ∙ missing)
+              ] in
+            rw known.clear.ensures.empties (
+              sym (
+                method_is_by_table fits known.args.witness uses known.args.trait_id known.args.index
+                  _
+                  ((simp known.end-emitter at
+                    (bridge.beside known.args.emitter.new known.term.ensures.value)).0)
+                  indirect no_library))),
+        refl))

@@ -1,43 +1,69 @@
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:21:48
-   |
-21 | fn bad_result<'a>(x: &'a u8) -> Far<'static> { x }
-   |                                                ^
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:22:46
-   |
-22 | fn bad_read<'a>(x: Far<'a>) -> &'static u8 { x }
-   |                                              ^
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+load(":defs.bzl", "all_sources")
 
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:23:56
-   |
-23 | fn bad_inside<'a>(x: &'a u8) -> Option<Far<'static>> { Some(x) }
-   |                                                        ^^^^^^^
+rattle_library(
+    name = "cli",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:backend_logic",
+    threads = 8,
+    deps = [
+        "//compiler/backend/abi/ffi/adapters",
+        "//compiler/backend/abi/ffi/foreign",
+        "//compiler/backend/abi/ffi/hosted",
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/codegen",
+        "//compiler/backend/link",
+        "//compiler/backend/link/prune:link_prune",
+        "//compiler/backend/link/versions:link_versions",
+        "//compiler/backend/object",
+        "//compiler/backend/runtime",
+        "//compiler/base",
+        "//compiler/cli/header:file_header",
+        "//compiler/cli/source-hash:compiler_source",
+        "//compiler/cli/sparse:sparse_file",
+        "//compiler/driver",
+        "//compiler/driver/files",
+        "//compiler/elaborate",
+        "//compiler/encoding",
+        "//compiler/engine",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/limits",
+        "//compiler/lower",
+        "//compiler/pool",
+        "//compiler/pool/parallel",
+        "//compiler/resolve",
+        "//compiler/syntax",
+        "//compiler/traits",
+        "//library/alloc",
+        "//library/global",
+        "//library/std",
+    ],
+)
 
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:24:70
-   |
-24 | fn bad_assigned<'a>(mut x: Far<'static>, y: &'a u8) -> &'static u8 { x = y; x }
-   |                                                                      ^^^^^
+all_sources(
+    name = "sources",
+    crate = "cli",
+    leaving_out = ["//compiler/cli/source-hash:compiler_source"],
+)
 
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:25:47
-   |
-25 | async fn bad_output(x: &u8) -> Far<'static> { x }
-   |                                               ^
+# The bootstrap would take a label on a line of its own for a dependency.
+genrule(
+    name = "source_hash",
+    srcs = [":sources"] + ["//compiler/cli/rattle:sources"],
+    outs = ["source.hash"],
+    cmd = "$(location //bazel:hash_sources.sh) $(SRCS) > $@",
+    tools = ["//bazel:hash_sources.sh"],
+    visibility = [":__subpackages__"],
+)
 
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:29:80
-   |
-29 | impl Gives for G { type Out = Far<'static>; fn bad_give(x: &u8) -> Self::Out { x } }
-   |                                                                                ^
-
-error: a lifetime may not live long enough
-  --> values_of_impls.rt:37:56
-   |
-37 | fn bad_forever(x: &u8) -> <Keeps<Plain> as K>::Value { x }
-   |                                                        ^
-
-found 7 errors
+theorem_test(
+    name = "cli_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":cli",
+)

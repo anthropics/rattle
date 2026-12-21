@@ -1,291 +1,254 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Node::clone` is correct and ends, for any cost of the list's `clone`.
-mod Nodes {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌⊢◌
-from RattleContracts.Bounds {𝓁} use impl_method, satisfying
-from RattleContracts.Crate {𝓁} use
-    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports, ◌and◌
-from RattleContracts.Opaque {𝓁} use supported
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_by, leaving
-from RattleContracts.Witness {𝓁} use Covers, clone_contract, clones
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use
-    MakesBoxes, box_exports, box_new_declared, plain_callee
-from RattleContractsTests.Termination.ListLemmas {𝓁} use list_represented
-from RattleContractsTests.Termination.Lists {𝓁} use
-    ClonesList, EachElement, ListEnum, ListOf, list_callee, list_clone_declared, list_clone_id,
-    list_exports, list_of
-from RattleContractsTests.Termination.NodeCode {𝓁} use
-    branch_definition, branch_type, clone_for_node, cloning_main, node_clone, node_clone_id
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use Ty, u8
-from RattleLanguage.Types use Concrete, instance_of, no_args, witness_of
-from RattleLanguage.Value use Callee, Value, aggregate, int, no_values, to_values
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar, represented_by, variant_concretes
-from RattleOwnership.Formula {𝓁} use Row, ftrue
-from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Lifetime use ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use own, shared
-from RattleOwnership.Model use Model, left_of, listed, nil, number, pair, right_of
-from RattleOwnership.Name {𝓁} use Name, item, nothing
-from RattleOwnership.Needs use Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use scalar_model, variant
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Values use HasVariants, int_type
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room, tag_place
-from RattleSep.Places.Typing use declared_variants
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting
-from RattleSep.Statements.Symbolic use by_impl
+-- A total call returns, though `main` spins and claims nothing. `seven` is `main` of `Basics`,
+-- which calls the library's generic `pass`.
+--
+--     fn main() { loop { seven(); } }
+mod OneCall {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Ambient {𝓁} use only_statics
+from RattleContracts.Crate {𝓁} use Crate, Implements, Proved, Sees, crate, declares, no_exports
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, main_call, program_for, runtime
+from RattleContracts.Program {𝓁} use AnyDeclares, with_foreign
+from RattleContracts.Returning {𝓁} use AlwaysReturns, SuitsTotalCode, always_returns
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, thread_is_free
+from RattleContracts.Theorem {𝓁} use apart, no_more, ◌&◌
+from RattleContractsTests.Basics.App {𝓁} use
+    app, app_proved, main_contract as seven_contract, main_declared as seven_declared
+from RattleContractsTests.Basics.Library {𝓁} use pass_declared
+from RattleContractsTests.Basics.LibraryProof {𝓁} use library, library_proved
+from RattleContractsTests.Support.Endless.Control use
+    Activation, IfSome, IsRoot, enters, entry_of, next_is_root, node_at, tree_at
+from RattleContractsTests.Support.Harness {𝓁} use executable, is_verified, plain_main, plain_proof
+from RattleContractsTests.Support.Platform {𝓁} use all_prompt
+from RattleContractsTests.Support.Stalling use Spins, content, going_round, with_a_frame
+from RattleContractsTests.Support.Targets use Chip, little64
+from RattleContractsTests.Support.Turns use beginning
+from RattleDenotation.Operations use Call, Invocation, Op, for_frame, reserve
+from RattleDenotation.Program use Program, enter
+from RattleLanguage.Syntax use Body, Function, Ty, call, function, loop, seq, skip, u8
+from RattleLanguage.Value use Callee
+from RattleMachine.Machine use StepBy, has_returned, is_asleep, running, schedules
+from RattleMachine.Proofs.Fairness use EndlessRun, as_run
+from RattleMachine.Thread use Thread as MachineThread, ThreadStep, at_node, new_thread
+from RattleMachine.World use World
+from RattleMachineTests.Build use generic_fn, over
+from RattleMachineTests.Deadlock use take_turns
+from RattleMachineTests.Run use ScriptThread, live, placement
+from RattleMachineTests.Script use no_scripts
+from RattleOwnership.Formula {𝓁} use Row
+from RattleOwnership.Formula.Forms {𝓁} use ffalse
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_machine
+from RattleOwnership.Values use int_type, unit_type
+from RattleSep.Conclusion use CallReturns
+from RattleSep.Proofs.Adequacy {𝓁} use first_world
+from RattleSep.Statements.Known use nothing_known
+from RattleSep.Statements.Steps {𝓁} use looping_freely, repeating, unchanging
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use choosing₁, itself
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed, ◌>>=◌
+from RattleSpecs.Steps {0, 𝓁} use on_thread
 from RattleSpecs.Termination use returns
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Measure use
-    Cost, Measure, above, above_both, first_below, no_calls, second_below, ≺_trans, ◌≺◌
-from RattleTypes.Builtin {𝓁} use Data
-from RattleTypes.Builtin.Owned {𝓁} use
-    Represented, data_in, data_unpack, place_in, represented_in, represented_out, scalar_in,
-    scalar_out, variants_named
-from RattleTypes.Builtin.Shared {𝓁} use
-    lend_shared, look_data, look_represented, look_scalar, read_close, read_open, shared_back,
-    variant_open
-from RattleTypes.Lifetime use meet_left, ⊑_meet, ⊑_refl
-from RattleTypes.Name {𝓁} use sub_refl
-from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime
-from std.Bool use false
-from std.List use [], ◌∷◌
-from std.Path use refl, sym, ◌≡◌
+from RattleTrees.Proofs.Tree use root-node
+from RattleTrees.Tree use Node, choose, fin, op, pure, ret, root, ◌⊕◌
+from RattleTriples.Fold use partial_fold
+from native.List use length
+from std.Bool use false, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev node_concrete : Concrete
-node_concrete = instance_of branch_type no_args
+abbrev forever_by : (round : ℕ → Body) → Function
+forever_by round =
+    generic_fn (over 0 []) [] Ty.unit [ Ty.int u8 ] λ result. seq (loop (round result)) skip
 
--- Its model is the pair of its label and its kids.
-abbrev Node : Name
-Node = item node_concrete branch_type nothing
+abbrev forever : Function
+forever = forever_by λ result. seq (call result (function 0 []) []) skip
 
-abbrev NodeFields : Name
-NodeFields = Data node_concrete [ [ Scalar (Ty.int u8), ListOf Node ] ]
+abbrev seven : Callee
+seven = record { id = 0; generic_args = [] }
 
-abbrev as_fields : Model → Model
-as_fields m = variant 0 [ left_of m, right_of m ]
+abbrev forever_callee : Callee
+forever_callee = record { id = 9; generic_args = [] }
 
-abbrev sample : Model
-sample = pair (number 7) (listed [ pair (number 1) nil ])
-
--- An allocator that always returns.
-abbrev pub simple_heap : Needs
-simple_heap = any_caller (returns no_calls)
-
-abbrev ending : Measure → Needs
-ending m = any_caller (returns m)
-
-covers_smaller : {m n : Measure} → n ≺ m → Covers (ending m) (ending n)
-covers_smaller less = record { fold = (tt, less); offers = λ t h. h }
-
-makes_boxes : {m : Measure} → no_calls ≺ m → MakesBoxes simple_heap (ending m)
-makes_boxes less = covers_smaller less
-
--- ---- The crate that ties the cycle builds the measure, by recursion on the value.
-
-mod _ (cost : Cost) where
-  abbrev for_list : Measure → Measure
-  for_list kids = above (cost (above kids))
-
-  abbrev for_kids : Model → Measure
-  for_kids (number _) = no_calls
-  for_kids (pair (number _) rest) = above_both (above (for_list no_calls)) (for_kids rest)
-  for_kids (pair (pair _ kids) rest) = above_both (above (for_list (for_kids kids))) (for_kids rest)
-
-  abbrev for_node : Model → Measure
-  for_node m = above (for_list (for_kids (right_of m)))
-
-  kids_below : (limit : Measure) (kids : Model)
-      → for_kids kids ≺ limit
-      → EachElement (λ x. Covers (ending limit) (ending (for_node x))) kids
-  kids_below limit (number _) less = tt
-  kids_below limit (pair (number _) rest) less =
-      (covers_smaller (≺_trans first_below less), kids_below limit rest (≺_trans second_below less))
-  kids_below limit (pair (pair _ _) rest) less =
-      (covers_smaller (≺_trans first_below less), kids_below limit rest (≺_trans second_below less))
-
-  clones_kids : (kids : Model)
-      → ClonesList cost simple_heap
-          (ending (for_list (for_kids kids)))
-          (λ x. ending (for_node x))
-          kids
-  clones_kids kids = record {
-    callees = ending (above (for_kids kids));
-    elements = kids_below _ kids first_below;
-    boxes = makes_boxes second_below;
-    supports = supported cost (ending (above (for_kids kids)));
-  }
-
-  abbrev node_contract : Contract
-  node_contract = clone_contract Node [] λ m. ending (for_node m)
-
-  abbrev pub cloning_contract : Contract
-  cloning_contract =
-      contract [] (int_type u8) (Unit {0}) (λ _. [])
-        (λ _. ending (above_both (for_node sample) (above no_calls))) (λ _. []) (λ _. ftrue)
-        λ _ v. ftruth (scalar_model v ≡ number 7)
-
-pub data NodesDeclare (cost : Cost) : Callee → Row → Type (𝓁 + 1) where
-  node_clone_declared : NodesDeclare cost (plain_callee node_clone_id) (row_of (node_contract cost))
-  cloning_declared : NodesDeclare cost (plain_callee 761) (row_of (cloning_contract cost))
-
-abbrev pub node_exports : Cost → Exports
-node_exports cost = record no_exports {
-  types = [ (branch_type, branch_definition) ];
-  impls = [ (node_clone_id, clone_for_node) ];
-  definitions = [ (branch_type, λ _. represented_by NodeFields λ m r. as_fields m ≡ r) ];
-  specs = one_triple_each (NodesDeclare cost);
+abbrev forever_contract : Contract
+forever_contract = record seven_contract {
+  result = unit_type;
+  fold = λ _. partial_fold;
+  Suits = λ _ t. t.owes ≡ [];
+  post = λ _ _. ffalse;
 }
 
-abbrev pub node_crate : Cost → Crate
-node_crate cost = crate (node_exports cost) [ (node_clone_id, node_clone), (761, cloning_main) ]
+pub data ForeverDeclares : Callee → Row → Type (𝓁 + 1) where
+  forever_declared : ForeverDeclares forever_callee (row_of forever_contract)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (cost : Cost) {box_cost : Cost}
-    (boxes : Sees (box_exports simple_heap box_cost)) (lists : Sees (list_exports cost simple_heap))
-    (me : Sees (node_exports cost)) where
-  is_node : Represented branch_type (λ _. NodeFields) (λ _ m r. as_fields m ≡ r) nothing
-  is_node = record {
-    defines = me.defines {id = branch_type} refl;
-    varies = λ _ _ _ _. sub_refl NodeFields;
-    still_stands = λ _ _ _ _ _ _ e. e;
+abbrev looping_crate : Function → Crate
+looping_crate main =
+    crate (record no_exports { specs = one_triple_each ForeverDeclares }) [ (9, main) ]
+
+abbrev with_main : Function → Chip → Executable
+with_main main chip =
+    executable chip [ library, app, looping_crate main ] 9 unit_type partial_fold λ _. ⊥
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (below : Sees app.exports) where
+  forever_meets : Implements forever [] (row_of forever_contract)
+  forever_meets = implementing forever [] forever_contract nothing_known refl refl λ _ τ t _ clear.
+      do
+        _ ←
+            looping_freely (λ is_total. is_total) (record unchanging { holds = λ _. on_thread t })
+              (λ _. thread_is_free t clear) tt [ "thread" ] "thread" refl itself
+        _ ← invoking _ _ (declares below seven_declared) tt [] "_" refl ⊑_static tt _ itself
+        repeating tt [ "thread" ] refl itself itself tt
+
+  forever_proved : Proved (looping_crate forever)
+  forever_proved _ _ forever_declared = forever_meets
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip)
+    (inside : InExecutable (with_main forever chip)) where
+  proof : ExecutableProof (with_main forever chip)
+  proof =
+      plain_proof inside refl (apart no_more λ R S _. library_proved ⦃R = R⦄ ⦃S = S⦄,
+          (apart (inside.sees.0 & no_more)
+            λ R S runtime exports. app_proved ⦃R = R⦄ ⦃S = S⦄ runtime.builtins exports,
+          (apart (inside.sees.1.0 & no_more)
+            λ R S _ exports. forever_proved ⦃R = R⦄ ⦃S = S⦄ exports,
+          tt)))
+        (plain_main (declares inside.sees.1.1.0 forever_declared) (λ _. tt) (λ _. refl)
+          (λ _. (refl, itself)) λ _ _. itself)
+
+  seven_is_total : SuitsTotalCode seven [] (int_type u8) (row_of seven_contract)
+  seven_is_total z = entailed (
+      choosing₁ _
+        (row_of seven_contract, declares inside.sees.1.0 seven_declared, z, refl, tt, S.home)
+        (choosing _ (tt, tt) (give refl)))
+
+  -- No crate declares another spec for it.
+  only_total : (f : Callee) (s : Row)
+      → f.id ≡ 0
+      → AnyDeclares S.declarations
+          (with_foreign
+            (with_main forever chip).platform
+            (runtime (only_statics []) ∷ (with_main forever chip).crates))
+          f s
+      → SuitsTotalCode seven [] (int_type u8) s
+  only_total _ _ _ (inl h) = absurd h.lower
+  only_total _ _ _ (inr (inl h)) = absurd h.lower
+  only_total _ _ clash (inr (inr (inl (pass_declared _)))) = absurd omega
+  only_total _ _ _ (inr (inr (inr (inl seven_declared)))) = seven_is_total
+  only_total _ _ clash (inr (inr (inr (inr (inl forever_declared))))) = absurd omega
+  only_total _ _ _ (inr (inr (inr (inr (inr h))))) = absurd h.lower
+
+pub seven_returns : (chip : Chip) → AlwaysReturns (with_main forever chip) seven [] (int_type u8)
+seven_returns chip =
+    always_returns (with_main forever chip) seven [] (int_type u8)
+      (is_verified (with_main forever chip) (record { checks = refl; proof = proof chip }))
+      (record { each_spec = λ inside s. only_total chip inside seven s refl })
+
+abbrev depth_after : (steps : ℕ) → List ℕ
+depth_after steps =
+    let e = with_main forever little64 in
+    elim (take_turns (program_for e) [ (0, steps) ] (beginning (program_for e) (main_call e))).0 [
+      | live threads _ ↦ map (λ (it : ScriptThread). length it.1) threads
+      | _ ↦ []
+    ]
+
+-- A run goes down into `pass` and back, twice.
+it_runs :
+    map depth_after [ 1, 3, 6, 9, 10, 11, 12, 15, 18, 19 ]
+    ≡ [ [ 1 ], [ 2 ], [ 3 ], [ 2 ], [ 1 ], [ 1 ], [ 2 ], [ 3 ], [ 2 ], [ 1 ] ]
+it_runs = refl
+
+-- ---- A twin: `loop {}` has a run that meets every premise, and its call doesn't return.
+
+mod _ (program : Program) (i : Invocation) (spins : Spins program i) (w : World)
+    (awake : is_asleep w 0 ≡ false) where
+  abbrev spinner : (time : ℕ) → MachineThread
+  spinner zero = new_thread i
+  spinner (suc zero) = at_node (op (inl (reserve for_frame)) λ _. tree_at spins.framed) [ pure ]
+  spinner (suc (suc _)) = at_node (choose (fin 0) λ _. tree_at spins.top) [ pure ]
+
+  rooted : {n : Node (Op ⊕ Call) RattleLanguage.Value.Value Activation} (a : Activation)
+      → node_at a ≡ some n
+      → root (tree_at a) ≡ RattleTrees.Tree.map_children tree_at n
+  rooted a found = sym (
+      subst (IfSome (IsRoot (tree_at a))) found
+        (next_is_root a.context a.function 100 a.script a.frames))
+
+  thread_spins : (k : ℕ) → ThreadStep program (spinner k) (spinner (suc k))
+  thread_spins zero =
+      let entered =
+        subst (IfSome λ a. tree_at a ≡ enter program i) spins.enters (enters program i) in
+      subst (λ top. ThreadStep program (spinner 0) (at_node top [ pure ]))
+        (ap root (sym entered) ∙ rooted spins.entry spins.reserves_first)
+        (ThreadStep.calls i pure [])
+  thread_spins (suc zero) =
+      subst (λ top. ThreadStep program (spinner 1) (at_node top [ pure ]))
+        (rooted spins.framed spins.first_round)
+        (ThreadStep.reserves for_frame (λ _. tree_at spins.framed) [ pure ])
+  thread_spins (suc (suc k)) =
+      subst (λ top. ThreadStep program (spinner 2) (at_node top [ pure ]))
+        (rooted spins.top spins.next_round)
+        (ThreadStep.chooses (fin 0) (λ _. tree_at spins.top) [ pure ] (0, omega))
+
+  abbrev spinning_run : EndlessRun program
+  spinning_run = record {
+    threads = λ k. [ spinner k ];
+    world = λ _. w;
+    step = λ k. schedules [ spinner k ] w 0 (spinner k) refl awake (StepBy.moves (thread_spins k));
   }
 
-  abbrev list_contract : Contract
-  list_contract =
-      clone_contract (ListOf Node) [] λ kids. ending (for_list cost (for_kids cost kids))
+  still_inside : (k : ℕ) → false ≡ has_returned (spinner k)
+  still_inside zero = refl
+  still_inside (suc zero) = refl
+  still_inside (suc (suc _)) = refl
 
-  -- This assumes the very contract that is being proved.
-  list_clones :
-      Declared
-        (list_callee list_clone_id Node (witness_of node_clone_id no_args))
-        (row_of list_contract)
-  list_clones =
-      let w = witness_of node_clone_id no_args in
-      satisfying [ clones w Node [] λ m. ending (for_node cost m) ] (row_of list_contract)
-        (declares lists (list_clone_declared Node w [] _ _ (clones_kids cost)))
-        (impl_method _ _ _ (known_from me) (declares me node_clone_declared) refl, tt)
+  never_returns : ¬ (CallReturns program all_prompt i (running [ new_thread i ] w))
+  never_returns returns =
+      returns
+        (record {
+          run = as_run spinning_run;
+          starts = refl;
+          endless = λ k. ([ spinner k ], w, refl);
+          fair = record {
+            to_threads = elim [
+              | zero ↦ λ k. (k, omega, λ _. (spinner k, refl))
+              | suc _ ↦ λ k. (k, omega, λ (clash : false ≡ true). absurd (cc only clash))
+            ];
+            to_writes = λ _. (0, λ _ _. refl);
+          };
+          quiet = (λ _. 0, λ _. refl);
+        })
+        0 0 pure [] refl
+        λ k v _ back.
+          let clash : false ≡ true =
+            still_inside k
+            ∙ ap has_returned (some-injective _ _ back)
+            ∙ ap (λ top. has_returned (at_node top [])) (root-node (ret v)) in
+          cc only clash
 
-  node_clone_meets : Implements node_clone [] (row_of (node_contract cost))
-  node_clone_meets =
-      implementing node_clone [] (node_contract cost) (known_from me and known_from lists) refl refl
-        λ g τ t lasts suits. do
-          let live : τ.lifetime ⊑ g.1 = ⊑_trans lasts (meet_left _ _)
-          let declared : HasVariants node_concrete false
-                (variant_concretes (variants_named NodeFields)) =
-              declared_variants (me.has_types branch_type branch_definition refl) _ refl
-          have [ "pre" ] [ "node" ] (first _)
-          update [ "node", "alive" ] [ "node", "alive" ] (look_represented _ _ _ is_node live)
-          z ← obtain "node" itself
-          have [ "node" ] [ "node" ] (along (λ r. shared NodeFields g.1 r g.2) (sym z.1))
-          update [ "node", "alive" ] [ "node", "alive" ]
-              (look_data (variants_named NodeFields) τ (as_fields g.0) g.2 declared live)
-          have [ "node" ] [ "tag", "label", "kids" ] itself
-          update [ "tag", "alive" ] [ "tag" ] (variant_open _ _ _ _ _ live)
-          _ ← obtain "tag" itself
-          is_place ← learn [ "tag" ] (second _ ⨾ tag_place _ _ _ _)
-          update [ "tag" ] [ "alive" ] (read_close _ _ _ _)
-          update [ "label", "alive" ] [ "label", "alive" ] (look_scalar _ _ _ _ live)
-          v ← obtain "label" itself
-          update [ "label", "alive" ] [ "label" ] (read_open _ _ _ _ _ live)
-          _ ← obtain "label" itself
-          have [ "label" ] [ "opened", "label" ] itself
-          loading _ _ "label" refl itself
-          update [ "opened", "label" ] [ "alive" ] (read_close _ _ _ _)
-          addressing refl is_place
-          _ ←
-              invoking_by _ _ (by_impl refl) list_clones (right_of g.0, g.1, _) [ "kids" ] "kids"
-                refl lasts suits (covers_smaller first_below).fold itself
-          assigning refl
-          returning refl
-          have [] [ "label" ] (scalar_in _ v.0 ⨾ along (λ m. own (Scalar (Ty.int u8)) m v.0) v.1)
-          leaving [ "label", "kids" ] refl (
-              mono itself alone
-              ⨾ data_in NodeFields (as_fields g.0) _ refl
-              ⨾ represented_in _ is_node refl)
+abbrev spinning_main : Executable
+spinning_main = with_main (forever_by λ _. skip) little64
 
-  labeled : {P : Assertion} (n : ℕ) (m : Model) (kids : Value)
-      → P ⊢ own (ListOf Node) m kids
-      → P ⊢ own Node
-          (pair (number n) m)
-          (aggregate node_concrete 0 (to_values [ int u8 (pos n), kids ]))
-  labeled n m kids e =
-      e
-      ⨾ alone
-      ⨾ add_emp
-      ⨾ mono (scalar_in (Ty.int u8) (int u8 (pos n))) itself
-      ⨾ data_in NodeFields (variant 0 [ number n, m ])
-          (aggregate node_concrete 0 (to_values [ int u8 (pos n), kids ])) refl
-      ⨾ represented_in _ is_node refl
-
-  cloning_meets : Implements cloning_main [] (row_of (cloning_contract cost))
-  cloning_meets =
-      implementing cloning_main [] (cloning_contract cost) (known_from me and known_from lists) refl
-        refl
-        λ _ τ t _ offers. do
-          let is_list = list_represented cost simple_heap lists Node
-          let no_kids = aggregate (list_of node_concrete) 0 no_values
-          let empty : emp ⊢ own (ListOf Node) nil no_kids =
-              data_in (ListEnum Node) (variant 0 []) no_kids refl ⨾ represented_in _ is_list refl
-          let leaf = pair (number 1) nil
-          let makes = makes_boxes {m = above no_calls} first_below
-          let to_new =
-              (covers_smaller {m = above_both (for_node cost sample) (above no_calls)}
-                second_below).fold
-          assigning refl
-          assigning refl
-          head ←
-              invoking _ _ (declares boxes (box_new_declared Node _ _ makes)) (leaf, _) [] "head"
-                refl ⊑_static offers to_new (labeled 1 nil no_kids empty)
-          assigning refl
-          tail ←
-              invoking _ _ (declares boxes (box_new_declared (ListOf Node) _ _ makes)) (nil, _) []
-                "tail" refl ⊑_static offers to_new empty
-          assigning refl
-          assigning refl
-          let kids = aggregate (list_of node_concrete) 1 (to_values [ head, tail ])
-          have [ "head", "tail" ] [ "root" ] (
-              labeled 7 (listed [ leaf ]) kids (
-                mono itself alone
-                ⨾ data_in (ListEnum Node) (variant 1 [ leaf, nil ]) kids refl
-                ⨾ represented_in _ is_list refl))
-          p ← reserving "node" "slot" refl
-          storing "node" refl itself
-          have [ "node", "root" ] [ "node" ] (place_in _ _ _ Node)
-          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-          a ← obtain "alive" itself
-          let κ = a ∷ τ.lifetime
-          update [ "node" ] [ "node", "lender" ] (lend_shared _ _ _ κ Node)
-          copy ←
-              invoking_by _ _ (by_impl refl) (declares me node_clone_declared) (sample, κ, p)
-                [ "node" ] "copy" refl (⊑_meet ⊑_refl ⊑_static) _ (covers_smaller first_below).fold
-                alone
-          update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
-          update [ "lender", "dead" ] [ "node", "_" ] (shared_back _ κ Node sample p)
-          z ← obtain "copy" (represented_out _ _ _ is_node)
-          shape ← obtain "copy" (along (λ r. own NodeFields r copy) (sym z.1) ⨾ data_unpack _ _ _ _)
-          rewriting 1 refl (sym shape.value_is)
-          assigning refl
-          returning refl
-          releasing "node" "slot" refl (mono (for_each λ v. first _ ⨾ points_room _ _ _) itself)
-          leaving [ "copy" ] refl (first _ ⨾ scalar_out _ _ _)
-
-  pub nodes_proved : Proved (node_crate cost)
-  nodes_proved _ _ node_clone_declared = node_clone_meets
-  nodes_proved _ _ cloning_declared = cloning_meets
+pub the_loop_spins : ¬ (AlwaysReturns spinning_main forever_callee [] unit_type)
+the_loop_spins returns =
+    let program = program_for spinning_main in
+    let entry = entry_of program (main_call spinning_main) in
+    never_returns program (main_call spinning_main)
+      (record {
+        entry = content entry tt;
+        framed = content (with_a_frame entry) tt;
+        top = content (going_round (with_a_frame entry)) tt;
+        enters = refl;
+        reserves_first = refl;
+        first_round = refl;
+        next_round = refl;
+      })
+      (first_world []) refl (returns _ (placement program (no_scripts program), refl))

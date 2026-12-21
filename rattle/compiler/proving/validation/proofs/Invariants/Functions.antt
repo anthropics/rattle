@@ -2,12 +2,12 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Functions {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Futures {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.validation.crate.given {𝓁} as goal
 
-abbrev pub functions-generics_from_choice : goal.functions-generics_from_choice-given {0}
-functions-generics_from_choice = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
+abbrev pub futures-at_slots : goal.futures-at_slots-given {0}
+futures-at_slots = record {
+  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
 }

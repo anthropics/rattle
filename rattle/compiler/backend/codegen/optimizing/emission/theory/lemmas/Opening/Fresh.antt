@@ -1,95 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The prologue doesn't go by the base register.
+-- What the prologue's instructions keep.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from Rattle.o3_emission.specs.Internal.Setup use Setup
-from Rattle.o3_emission.specs.Lemmas.Positions use IsFresh, first_is_fresh
-from Rattle.o3_emission.specs.Lemmas.Standing use
-    StaysBased, can_operate, item_sets, sets_nothing, stance
-from Rattle.o3_emission.specs.Rewritten use raises_rsp
-from Rattle.o3_emission.specs.Stances use Stance, bare, either, framed, sets_base, stacking
-from Rattle.wide_run.specs.Places use Where
-from Rattle.x64.types use AluOp, Coding, Inst, Op-Type as Op
-from Rattle.x64_asm.types use Item
-from Rattle.x64_layout_theory.specs.Laid use Begins, Bumps, Item_at, Op_at, Opens
-from std.Bool use Bool, false, true
-from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.o3_emission.specs.Internal.Setup use Setup, entry_rsp, opened_rsp
+from Rattle.o3_emission.specs.Internal.Tracks use HasSavedRsp, Opening, passed
+from Rattle.o3_emission.specs.Lemmas.Saved use SameBut, map_each, same_on, spares_rsp
+from Rattle.o3_emission.specs.Lemmas.Single.Bumping use Bumped
+from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
+from Rattle.x64.specs.Abi use callee_saved
+from Rattle.x64.specs.Places use rax
+from Rattle.x64.specs.State use Core, rsp
+from Rattle.x64.specs.Values use Flags
+from Rattle.x64_layout_theory.specs.Laid use Each, Spares
+from RattleLemmas.Memory use store_bytes
+from RattleLemmas.Processor use IsWellFormed, set_flags, set_gpr, set_mem
+from RattleLemmas.Proofs.Memory use
+    load_bytes_alike, store_bytes-lt, store_bytes_outside, update_other
+from RattleLemmas.Proofs.Processor use IsWellFormed-set_gpr
+from RattleLemmas.Tests use is_one_of
+from std.Bool use false
+from std.Logic use inr, ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
 mod _ (it : Setup) where
-  pub operation_stays : (i : ℕ) (coding : Coding) (own : Op)
-      → Item_at it.items i (Item.Inst (Inst.Op coding own))
-      → raises_rsp own ≡ false
-      → StaysBased it i (suc i)
-  operation_stays i coding own item keeps = by_stance _ refl
-    where
-      by_stance : (here : Stance) → stance it i ≡ here → StaysBased it i (suc i)
-      by_stance framed is_here = elim (can_operate it i coding own item framed is_here) [
-        | inl flowing ↦ flowing.2
-        | inr (inl (is_first, _, _, staying)) ↦ rw is_first staying
-        | inr (inr (_, pops)) ↦ pops.stays_based
-      ]
-      by_stance bare is_here = elim ((can_operate it i coding own item bare is_here).1 keeps) [
-        | inl (_, flowing) ↦ flowing.2
-        | inr pushes ↦ pushes.stays_based
-      ]
-      by_stance (stacking true _) is_here = (can_operate it i coding own item _ is_here).stays_based
-      by_stance (stacking false _) is_here =
-          (can_operate it i coding own item _ is_here).stays_based
-      by_stance either is_here = (can_operate it i coding own item either is_here).1.2
+  -- One register may change, and the bytes of the stack below the return address.
+  record Changes (number : ℕ) (before after : Core) : Type 0 where
+    fits : IsWellFormed after
+    gprs : SameBut number before.gpr after.gpr
+    xmms : after.vec ≡ before.vec
+    bytes : (address : ℕ)
+        → (address < it.x86.setting.stack.start) ⊎ (entry_rsp it ≤ address)
+        → after.mem address ≡ before.mem address
 
-  abbrev AreFresh : (last : ℕ) → Type 0
-  AreFresh last = (i : ℕ) → i ≤ last → IsFresh it i
+  keeps_passed : {number : ℕ} {before after : Core}
+      → Changes number before after
+      → (place : Where) → Spares number place
+      → passed it after place ≡ passed it before place
+  keeps_passed changes (gpr number) other = changes.gprs number other
+  keeps_passed changes (vec number) _ = ap (λ xmms. xmms number % 2 ^ 64) changes.xmms
+  keeps_passed changes (stack index) _ =
+      let at = entry_rsp it + 8 + 8 * index in
+      load_bytes_alike _ _ 8 at at λ k _. changes.bytes (at + k) (inr omega)
 
-  one_more : (i : ℕ) (own : Item)
-      → Item_at it.items i own
-      → item_sets it own ≡ false
-      → StaysBased it i (suc i)
-      → AreFresh i
-      → AreFresh (suc i)
-  one_more i own item other staying fresh k within is_based =
-      let which : (k ≤ i) ⊎ (k ≡ suc i) = omega only within in
-      elim which [
-        | inl earlier ↦ fresh k earlier is_based
-        | inr last ↦ elim (staying (rw last at is_based)) [
-          | inl was ↦ absurd (sets_nothing it i own item other (fresh i omega was))
-          | inr sets ↦ rw last sets
-        ]
-      ]
+  still_opening : {number old new : ℕ} {before after : Core}
+      → Opening it old before
+      → Changes number before after
+      → Each (Spares number) (it.places it.function.id).params
+      → is_one_of callee_saved number ≡ false
+      → after.gpr rsp ≡ new
+      → (new ≤ opened_rsp it → HasSavedRsp it after.mem)
+      → Opening it new after
+  still_opening {number} opening changes spared unsaved has_rsp has_saved_rsp = record {
+    fits = changes.fits;
+    has_rsp = has_rsp;
+    saved = same_on number _ _ callee_saved changes.gprs unsaved ∙ opening.saved;
+    has_words = map_each (Spares number) _ _ _ (keeps_passed changes) spared ∙ opening.has_words;
+    keeps_bytes =
+        λ address outside. changes.bytes address outside ∙ opening.keeps_bytes address outside;
+    has_saved_rsp = has_saved_rsp;
+  }
 
-  past_operation : (i : ℕ) (own : Op)
-      → Op_at it.items i own
-      → (sets_base it.rewritten.base own ≡ false) × (raises_rsp own ≡ false)
-      → AreFresh i
-      → AreFresh (suc i)
-  past_operation i own item (other, keeps) =
-      one_more i _ item other (operation_stays i _ own item keeps)
+  mod _ {pointer : ℕ} {core : Core} (opening : Opening it pointer core) where
+    pub after_bump : {new : ℕ} {after : Core}
+        → Bumped new core after
+        → (new ≤ opened_rsp it → HasSavedRsp it core.mem)
+        → Opening it new after
+    after_bump bumped has_saved_rsp =
+        still_opening opening
+          (record {
+            fits = bumped.fits;
+            gprs = bumped.gprs;
+            xmms = bumped.xmms;
+            bytes = λ address _. ap (λ bytes. bytes address) bumped.bytes;
+          })
+          (spares_rsp _ _ it.laid.params) refl bumped.has_rsp (rw bumped.bytes has_saved_rsp)
 
-  past_bumps : {i amount j : ℕ} → Bumps it.items AluOp.Sub i amount j → AreFresh i → AreFresh j
-  past_bumps Bumps.stays fresh = fresh
-  past_bumps {i} (Bumps.moved _ item _) fresh = past_operation i _ item (refl, refl) fresh
+    pub after_store : (address word : ℕ)
+        → it.x86.setting.stack.start ≤ address
+        → address + 8 ≤ entry_rsp it
+        → (pointer ≤ opened_rsp it → HasSavedRsp it (store_bytes core.mem 8 address word))
+        → Opening it pointer (set_mem core (store_bytes core.mem 8 address word))
+    after_store address word above below =
+        still_opening {number = rsp} opening
+          (record {
+            fits = (opening.fits.0, opening.fits.1, store_bytes-lt _ 8 address word opening.fits.2);
+            gprs = λ _ _. refl;
+            xmms = refl;
+            bytes = λ other outside. store_bytes_outside core.mem 8 address word other omega;
+          })
+          (spares_rsp _ _ it.laid.params) refl opening.has_rsp
 
-  at_first : AreFresh 0
-  at_first zero _ = first_is_fresh it
-  at_first (suc _) never = absurd (omega only never)
+    pub after_compare : (flags : Flags) → Opening it pointer (set_flags core flags)
+    after_compare _ = record {
+      fits = opening.fits;
+      has_rsp = opening.has_rsp;
+      saved = opening.saved;
+      has_words = opening.has_words;
+      keeps_bytes = opening.keeps_bytes;
+      has_saved_rsp = opening.has_saved_rsp;
+    }
 
-  past_beginning : {places : List Where} {lowered : Bool} {first : ℕ}
-      → Begins it.items places lowered first
-      → AreFresh first
-  past_beginning Begins.at_once = at_first
-  past_beginning (Begins.lowers _ _ _ copy round make_room save) =
-      past_operation 3 _ save (refl, refl)
-        (past_bumps make_room
-          (past_operation 1 _ round (refl, refl) (past_operation 0 _ copy (refl, refl) at_first)))
-
-  past_opening : {places : List Where} {size first start : ℕ}
-      → Opens it.items places size first start
-      → AreFresh first
-      → AreFresh start
-  past_opening (Opens.plain _ bumps) fresh = past_bumps bumps fresh
-
-  pub prologue_is_fresh : (i : ℕ) → i ≤ it.laid.start → IsFresh it i
-  prologue_is_fresh = past_opening it.laid.opens (past_beginning it.laid.begins)
+    pub after_scratch : (word : ℕ)
+        → word < 2 ^ 64
+        → Each (Spares rax) (it.places it.function.id).params
+        → Opening it pointer (set_gpr core rax word)
+    after_scratch word small spared =
+        still_opening opening
+          (record {
+            fits = IsWellFormed-set_gpr core rax word opening.fits small;
+            gprs = update_other core.gpr rax word;
+            xmms = refl;
+            bytes = λ _ _. refl;
+          })
+          spared refl (update_other core.gpr rax word rsp omega ∙ opening.has_rsp)
+          opening.has_saved_rsp

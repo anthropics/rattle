@@ -1,363 +1,386 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The `&mut`s in a variable whose other fields may be lent or moved.
+//! A slice's pattern tests the length once, and has no goals.
+//!
+//! Each bound that it needs follows from the tests of that length against literals. Those are in the
+//! record that goals see, so they need no state of their own, and outlast any cut.
 
-use crate::Unsupported;
-use crate::builder::{Binding, Builder};
-use crate::handles::{Place, Step};
-use crate::ownership::places::CURSOR;
-use crate::ownership::values::{Value, field_of};
-use crate::terms::expr::{Expr, count};
-use crate::terms::instances::Type;
-use crate::walks::Pending;
+pub(crate) mod splits;
 
-/// A place, or one of its fields. Only a field that the function mentions has a place of its own.
-#[derive(Clone, Drop)]
-pub(crate) struct Part<'a> {
-    place: Place<'a>,
-    field: Option<Step<'a>>,
-    ty: Type<'a>,
+use crate::builder::{Builder, State};
+use crate::certificate::known::{Entry, Part, Record};
+use crate::flow::joins::unused_name;
+use crate::ownership::values::Typed;
+use crate::terms::expr::{Binder, Expr, Exprs, Node};
+
+const LEAST: &str = "least_length";
+
+/// That a length is at least `count`.
+#[derive(Clone, Copy)]
+struct Least<'a> {
+    length: Expr<'a>,
+    count: u64,
+    proof: Expr<'a>,
 }
 
-/// A variable that outlasts a lifetime, and the parts of it whose `&mut`s end there.
-#[derive(Drop)]
-pub(crate) struct Outlasting<'a> {
-    binding: Binding<'a>,
-    parts: Vec<Part<'a>>,
+/// What a fact says of a length.
+#[derive(Clone, Copy)]
+enum Tested<'a> {
+    AtLeast(u64),
+    Is(u64),
+    IsNot(u64),
+    /// With the list of a switch's keys.
+    IsNoneOf(Expr<'a>),
+}
+
+/// How many elements lie between this one and an end.
+#[derive(Clone, Copy)]
+enum Offset {
+    FromStart(u64),
+    FromEnd(u64),
+}
+
+/// An index that the tests show to be in bounds.
+#[derive(Clone, Copy)]
+pub(crate) struct Position<'a> {
+    offset: Offset,
+    /// That the length is more than the offset.
+    is_long: Expr<'a>,
+    pub(crate) is_inside: Expr<'a>,
+}
+
+/// An element that goals have a name for.
+#[derive(Clone, Copy)]
+struct Item<'a> {
+    index: Expr<'a>,
+    value: Expr<'a>,
+    proof: Expr<'a>,
+}
+
+/// A part of a join's entry.
+#[derive(Clone, Copy)]
+pub(crate) struct KeptLeast<'a> {
+    name: Binder<'a>,
+    length: Expr<'a>,
+    count: u64,
+}
+
+fn number<'a>(x: &'a Exprs, value: u64) -> Expr<'a> {
+    x.add(Node::Number(value))
+}
+
+fn literal<'a>(x: &'a Exprs, term: Expr<'a>) -> Option<u64> {
+    match x.node(term) {
+        Node::Number(value) => Some(value),
+        _ => None,
+    }
+}
+
+fn is_at_least<'a>(x: &'a Exprs, length: Expr<'a>, count: u64) -> Expr<'a> {
+    x.call("NaturalAtMost", &[number(x, count), length])
+}
+
+/// The number that a fact compares with literals, and what it says of it.
+fn read_test<'a>(x: &'a Exprs, part: &Part<'a>) -> Option<(Expr<'a>, Tested<'a>)> {
+    if let Some((count, length)) = x.split(part.ty, "NaturalAtMost") {
+        return Some((length, Tested::AtLeast(literal(x, count)?)));
+    }
+    let Node::Apply(relation, last) = x.node(part.ty) else {
+        return None;
+    };
+    if let Some((_, length)) = x.split(relation, "Equal") {
+        return Some((length, Tested::Is(literal(x, last)?)));
+    }
+    if let Some((_, length)) = x.split(relation, "Unequal") {
+        return Some((length, Tested::IsNot(literal(x, last)?)));
+    }
+    let (_, keys) = x.split(relation, "IsNoneOf")?;
+    Some((last, Tested::IsNoneOf(keys)))
+}
+
+fn read_offset<'a>(x: &'a Exprs, index: Expr<'a>, length: Expr<'a>) -> Option<Offset> {
+    match x.split(index, "natural_sub") {
+        Some((from, less)) if from == length => Some(Offset::FromEnd(literal(x, less)?.checked_sub(
+            1,
+        )?)),
+        _ => Some(Offset::FromStart(literal(x, index)?)),
+    }
+}
+
+/// Of the numbers that a length isn't, each with its proof.
+fn ruling_out<'a>(others: &[(u64, Expr<'a>)], count: u64) -> Option<Expr<'a>> {
+    Some(others.iter().find(|it| it.0 == count)?.1)
+}
+
+impl<'a> Least<'a> {
+    /// That the length is at least this.
+    fn shows(self, x: &'a Exprs, count: u64) -> Option<Expr<'a>> {
+        if count >= self.count {
+            return (count == self.count).then_some(self.proof);
+        }
+        let (fewer, least) = (number(x, count), number(x, self.count));
+        Some(x.call(
+            "at_least_fewer",
+            &[fewer, least, self.length, x.refl(), self.proof],
+        ))
+    }
+
+    fn raised_to(self, count: u64, proof: Expr<'a>) -> Self {
+        if count <= self.count {
+            return self;
+        }
+        Least {
+            length: self.length,
+            count,
+            proof,
+        }
+    }
 }
 
 impl<'a> Builder<'a> {
-    pub(crate) fn is_whole(&self, place: Place<'a>) -> bool {
-        !self.may_be_lent(place) && !self.is_broken_inside(place) && !self.has_moved_part(place)
-    }
-
-    /// Each field, with its place if it has one. An enum has none unless its variant is known.
-    fn fields_in(&mut self, place: Place<'a>) -> Vec<(Part<'a>, Option<Place<'a>>)> {
-        let (ty, mut fields) = (self.type_of(place), Vec::new());
-        let variants = self.field_types(&ty);
-        let variant = match self.state.variant_at(place) {
-            Some(known) => known.variant,
-            None if variants.len() == 1 => 0,
-            None => return fields,
+    /// The least that the tests allow.
+    fn least(&self, state: &State<'a>, length: Expr<'a>) -> Least<'a> {
+        let (x, mut others) = (self.exprs, Vec::new());
+        let mut least = Least {
+            length,
+            count: 0,
+            proof: x.call("at_least_zero", &[length]),
         };
-        let Some(types) = variants.get(variant as usize) else {
-            return fields;
+        for &(subject, test, fact) in &self.tests_in(&state.entries()) {
+            match test {
+                _ if subject != length => {}
+                Tested::AtLeast(count) => least = least.raised_to(count, fact),
+                Tested::Is(count) => {
+                    let proof = x.call("at_least_equal", &[number(x, count), length, fact]);
+                    least = least.raised_to(count, proof);
+                }
+                Tested::IsNot(count) => others.push((count, fact)),
+                Tested::IsNoneOf(keys) => add_keys(x, keys, fact, &mut others),
+            }
+        }
+
+        while let Some(differs) = ruling_out(&others, least.count)
+            && let Some(next) = least.count.checked_add(1)
+        {
+            let arguments = [number(x, least.count), length, least.proof, differs];
+            least = least.raised_to(next, x.call("at_least_next", &arguments));
+        }
+        least
+    }
+
+    /// Each has its length, what it says and its proof.
+    fn tests_in(&self, entries: &[Entry<'a>]) -> Vec<(Expr<'a>, Tested<'a>, Expr<'a>)> {
+        let (x, mut tests) = (self.exprs, Vec::new());
+        for entry in entries {
+            for part in self.asked.parts.of(*entry) {
+                if let Some((length, test)) = read_test(x, part)
+                    && x.split(length, "length_in").is_some()
+                {
+                    tests.push((length, test, part.term));
+                }
+            }
+        }
+        tests
+    }
+
+    /// That a literal may be subtracted from a length, as the checker asks it.
+    pub(crate) fn may_count_back(&self, length: Typed<'a>, count: u64) -> Option<Expr<'a>> {
+        let x = self.exprs;
+        x.split(length.term, "length_in")?;
+        let proof = self.least(&self.state, length.term).shows(x, count)?;
+        let sides = [Typed::fixed(number(x, count)), length];
+        Some(Typed::apply(x, x.library("NaturalAtMost"), &sides).backward(x, proof))
+    }
+
+    // Elements
+
+    pub(crate) fn tested_position(
+        &self,
+        index: Expr<'a>,
+        length: Expr<'a>,
+    ) -> Option<Position<'a>> {
+        let x = self.exprs;
+        x.split(length, "length_in")?;
+        let offset = read_offset(x, index, length)?;
+        let (lemma, count) = match offset {
+            Offset::FromStart(count) => (x.library("inside_from_start"), count),
+            Offset::FromEnd(count) => (x.library("inside_from_end"), count),
         };
-
-        for (position, ty) in types.iter().enumerate() {
-            let index = count(position);
-            let part = Part {
-                place,
-                field: Some(Step::Payload { variant, index }),
-                ty: ty.clone(),
-            };
-            fields.push((part, self.field_place(place, variant, index)));
-        }
-        fields
-    }
-
-    fn path_to(&mut self, part: &Part<'a>) -> Result<Vec<Expr<'a>>, Unsupported> {
-        let (cursor, mut path) = (self.scratch(CURSOR), Vec::new());
-        self.project(part.place, cursor, &mut path)?;
-        if let Some(step) = part.field
-            && let Some((variant, index)) = field_of(step)
-        {
-            path.push(self.field_projection(part.place, variant, index, cursor)?);
-        }
-        Ok(path)
-    }
-
-    fn value_of_part(&self, part: &Part<'a>) -> Value<'a> {
-        let whole = self.value_at(part.place);
-        match part.field {
-            Some(step) => self.part_of(&self.state, whole, part.place, step),
-            None => whole,
-        }
-    }
-
-    fn set_part(&mut self, part: &Part<'a>, value: Value<'a>) {
-        let Some(step) = part.field else {
-            return self.set_value(part.place, value);
-        };
-        if let Some((variant, index)) = field_of(step)
-            && let Some(own) = self.field_place(part.place, variant, index)
-        {
-            self.forget_variants(own);
-        }
-        let whole = self.with_part(part.place, step, value);
-        self.put_value(part.place, whole);
-    }
-
-    /// Learns what the type's law says of the `&mut`s that end, and gives the step's fact.
-    fn learn_ended(&mut self, part: &Part<'a>, ending: &[Expr<'a>]) -> Expr<'a> {
-        let (fact, mut name) = (
-            self.assume("ended"),
-            format!("end-{}", self.place_name(part.place)),
-        );
-        if let Some(step) = part.field
-            && let Some((variant, index)) = field_of(step)
-        {
-            name.push('-');
-            name.push_str(&self.field_name(part.place, variant, index));
-        }
-
-        let general = self.row(&part.ty).general.clone();
-        let claim = self.ended(&general, ending, self.value_of_part(part).typed);
-        let entry = self.begin_entry(&name);
-        self.add_fact(entry, "", claim, self.exprs.field(fact, "0"));
-        fact
-    }
-
-    // A variable that is never used again
-
-    /// Gives up all of the place but what a flag may still drop.
-    pub(crate) fn give_up_undropped(&mut self, whole: Place<'a>) -> Result<(), Unsupported> {
-        // Releasing a variable at the end of a lifetime forgets its variants.
-        if !self.knows_variants_above(whole) {
-            return Ok(());
-        }
-
-        let mut pending = Pending::of(whole);
-        while let Some(place) = pending.next() {
-            let to_drop = self.left_to_drop(place);
-            if to_drop.is_empty() {
-                self.give_up(place)?;
-            } else if !to_drop.contains(&place) && !self.may_be_moved(place) {
-                pending.enter(self.give_up_fields(place)?);
-            }
-        }
-        Ok(())
-    }
-
-    fn knows_variants_above(&self, mut place: Place<'a>) -> bool {
-        while let Some((parent, _)) = self.function.places().split(place) {
-            if self.variant_count(parent) > 1 && self.state.variant_at(parent).is_none() {
-                return false;
-            }
-            place = parent;
-        }
-        true
-    }
-
-    fn left_to_drop(&self, whole: Place<'a>) -> Vec<Place<'a>> {
-        let (clear, mut places) = (self.exprs.truth(false), Vec::new());
-        for (flag, value) in &self.state.flags {
-            if value.term != clear && self.contains(whole, flag.place) {
-                places.push(flag.place);
-            }
-        }
-        places
-    }
-
-    /// Gives up the fields that have no place, and gives the places of the others.
-    pub(crate) fn give_up_fields(
-        &mut self,
-        place: Place<'a>,
-    ) -> Result<Vec<Place<'a>>, Unsupported> {
-        let (mut places, is_spent) = (Vec::new(), self.state.partly_spent.contains(&place));
-        for (part, own) in &self.fields_in(place) {
-            if let Some(field) = *own {
-                places.push(field);
-            } else if !is_spent && self.has_mut(&part.ty, &self.lifetimes_in(&part.ty)) {
-                self.note_partly_spent(place);
-                self.break_from(place)?;
-                self.give_up_part(part)?;
-                self.set_part(part, self.value_of_part(part));
-            }
-        }
-        Ok(places)
-    }
-
-    pub(crate) fn note_partly_spent(&mut self, place: Place<'a>) {
-        if !self.state.partly_spent.contains(&place) {
-            self.state.partly_spent.push(place);
-        }
-    }
-
-    pub(crate) fn give_up_all(&mut self, place: Place<'a>) -> Result<(), Unsupported> {
-        let ty = self.type_of(place);
-        self.give_up_part(&Part {
-            place,
-            field: None,
-            ty,
+        let is_long = self
+            .least(&self.state, length)
+            .shows(x, count.checked_add(1)?)?;
+        Some(Position {
+            offset,
+            is_long,
+            is_inside: x.apply(lemma, &[number(x, count), length, is_long]),
         })
     }
 
-    fn give_up_part(&mut self, part: &Part<'a>) -> Result<(), Unsupported> {
-        let (x, number, (law, ending)) = (
-            self.exprs,
-            self.type_number(&part.ty),
-            self.release_law(&part.ty, None)?,
-        );
-        let path = self.path_to(part)?;
-        let found = self.located_by(part.place, &path)?;
-        self.step("give_up_all", &[x.number(number), x.number(law), found]);
-        self.learn_ended(part, &ending);
-        Ok(())
+    fn items_of(&self, ty: Expr<'a>, list: Expr<'a>) -> Vec<Item<'a>> {
+        let (x, mut items) = (self.exprs, Vec::new());
+        let wanted = x.call("IsItem", &[ty, list]);
+        for entry in &self.state.entries() {
+            for part in self.asked.parts.of(*entry) {
+                if let Node::Apply(at_index, value) = x.node(part.ty)
+                    && let Node::Apply(of_list, index) = x.node(at_index)
+                    && of_list == wanted
+                {
+                    items.push(Item {
+                        index,
+                        value,
+                        proof: part.term,
+                    });
+                }
+            }
+        }
+        items
     }
 
-    // A variable that may still be dropped
+    /// An element that is reached again keeps its name. `at` is the type, the list and the index, and
+    /// `is_item` says that `decoded` is there.
+    pub(crate) fn earlier_item(
+        &self,
+        at: [Expr<'a>; 3],
+        decoded: Expr<'a>,
+        is_item: Expr<'a>,
+    ) -> Option<Typed<'a>> {
+        let (x, [ty, list, index]) = (self.exprs, at);
+        let items = self.items_of(ty, list);
+        let it = *items.iter().find(|it| it.index == index)?;
+        let arguments = [ty, list, index, decoded, it.value, is_item, it.proof];
+        Some(Typed {
+            term: it.value,
+            path: x.on(x.call("same_item", &arguments)),
+        })
+    }
 
-    /// There is none unless it has a `&mut` that ends with the key, and can wait for `end_releasing`.
-    pub(crate) fn outlasting(&mut self, it: &Binding<'a>, key: Expr<'a>) -> Option<Outlasting<'a>> {
-        let (whole, mut parts) = (self.function.places().of(it.variable), Vec::new());
-        let is_stored = !self.is_in_local(it.variable);
-        let may_wait = if self.is_whole(whole) {
-            is_stored || self.is_still_held(it)
-        } else {
-            is_stored && self.is_still_held(it) && self.may_retire(it, key)
+    /// Adds `starts`: that the list from this element on is the element and then the rest.
+    pub(crate) fn note_start(
+        &mut self,
+        entry: Entry<'a>,
+        position: Position<'a>,
+        at: [Expr<'a>; 3],
+        item: Expr<'a>,
+        is_item: Expr<'a>,
+    ) {
+        let (x, [ty, list, index]) = (self.exprs, at);
+        let (rest, proof) = match position.offset {
+            Offset::FromStart(count) => (
+                x.call("drop", &[number(x, count.saturating_add(1)), list]),
+                x.call("starts_with_item", &[ty, list, index, item, is_item]),
+            ),
+            Offset::FromEnd(0) => (
+                x.list(&[]),
+                x.call(
+                    "ends_with_item",
+                    &[ty, list, item, position.is_long, is_item],
+                ),
+            ),
+            Offset::FromEnd(count) => {
+                let (length, offset) = (x.call("length_in", &[ty, list]), number(x, count));
+                (
+                    x.call("drop", &[x.call("natural_sub", &[length, offset]), list]),
+                    x.call(
+                        "starts_from_end",
+                        &[ty, list, offset, item, position.is_long, is_item],
+                    ),
+                )
+            }
         };
-        if !may_wait || self.has_expired(&it.ty) {
-            return None;
-        }
+        let from_here = match position.offset {
+            Offset::FromStart(0) => list,
+            _ => x.call("drop", &[index, list]),
+        };
+        let sides = [
+            x.call("ListOf", &[ty]),
+            from_here,
+            x.call("cons", &[item, rest]),
+        ];
+        self.add_part(entry, "starts", x.call("Equal", &sides), proof);
+    }
 
-        let mut pending = Pending::of((
-            Part {
-                place: whole,
-                field: None,
-                ty: it.ty.clone(),
-            },
-            Some(whole),
-        ));
-        while let Some((part, own)) = pending.next() {
-            if !self.has_ending_mut(&part.ty, key) {
+    // Joins
+
+    /// Adds `least_length` for each slice that every way in has found to be longer than was known.
+    pub(crate) fn keep_least(
+        &mut self,
+        entry: Entry<'a>,
+        before: &Record<'a>,
+        ways: &[State<'a>],
+    ) -> Vec<KeptLeast<'a>> {
+        let (x, kept) = (self.exprs, self.least_to_keep(entry, before, ways));
+        for it in &kept {
+            let claim = is_at_least(x, it.length, it.count);
+            self.add_part(entry, &x.text(it.name.name), claim, x.unit());
+        }
+        kept
+    }
+
+    fn least_to_keep(
+        &self,
+        entry: Entry<'a>,
+        before: &Record<'a>,
+        ways: &[State<'a>],
+    ) -> Vec<KeptLeast<'a>> {
+        let (x, mut seen, mut kept) = (self.exprs, Vec::new(), Vec::new());
+        let Some(first) = ways.first() else {
+            return kept;
+        };
+        let mut names = self.part_names(entry);
+        for &(length, _, _) in &self.tests_in(&first.entries_after(Some(before.number))) {
+            if seen.contains(&length) {
                 continue;
             }
-            match own {
-                Some(place) if self.may_be_moved(place) || self.is_lent_whole(place) => {}
-                Some(place) if !self.is_whole(place) => pending.enter(self.fields_in(place)),
-                _ => parts.push(part),
+            seen.push(length);
+            let count = self.least_of_all(ways, length);
+            if count > self.least(&self.state, length).count {
+                kept.push(KeptLeast {
+                    name: x.common(&unused_name(LEAST, &mut names)),
+                    length,
+                    count,
+                });
             }
         }
-        if parts.is_empty() {
-            return None;
-        }
-        Some(Outlasting {
-            binding: it.clone(),
-            parts,
-        })
+        kept
     }
 
-    fn has_ending_mut(&mut self, ty: &Type<'a>, key: Expr<'a>) -> bool {
-        let (general, ending) = (self.row(ty).general.clone(), self.ending_in(ty, Some(key)));
-        self.has_mut(&general, &ending)
+    fn least_of_all(&self, ways: &[State<'a>], length: Expr<'a>) -> u64 {
+        let mut count = u64::MAX;
+        for way in ways {
+            count = count.min(self.least(way, length).count);
+        }
+        count
     }
 
-    /// A variable that retires a key no longer goes behind the `&mut`s that have it, so those can't be lent.
-    /// One in a local can't be partly lent or moved at all.
-    pub(crate) fn may_retire(&mut self, binding: &Binding<'a>, key: Expr<'a>) -> bool {
-        if !self.is_partly_away(binding, key) {
-            return true;
-        }
-        let entered = self.row(&binding.ty).entered.clone();
-        for ending in &self.ending_in(&binding.ty, Some(key)) {
-            if entered.contains(&self.position_of(*ending)) {
-                return false;
-            }
-        }
-        true
-    }
-
-    pub(crate) fn is_partly_away(&mut self, binding: &Binding<'a>, key: Expr<'a>) -> bool {
-        let whole = self.function.places().of(binding.variable);
-        let (is_in_local, mut is_in_the_way) = (self.is_in_local(binding.variable), false);
-        for part in &self.state.maybe_moved {
-            is_in_the_way |= is_in_local && *part != whole && self.contains(whole, *part);
-        }
-        for place in &self.lent_in(whole) {
-            let ty = self.type_of(*place);
-            is_in_the_way |= is_in_local || self.has_ending_mut(&ty, key);
-        }
-        is_in_the_way
-    }
-
-    fn lent_in(&self, whole: Place<'a>) -> Vec<Place<'a>> {
-        let mut places = Vec::new();
-        for loan in &self.state.loans {
-            if self.contains(whole, loan.place) {
-                places.push(loan.place);
-            }
-        }
-        places
-    }
-
-    /// A `&mut` that stays lent past the key's end has to be one that the variable goes behind.
-    pub(crate) fn enter_what_is_lent(&mut self, binding: &Binding<'a>, key: Expr<'a>) {
-        let ending = self.ending_in(&binding.ty, Some(key));
-        for place in &self.lent_in(self.function.places().of(binding.variable)) {
-            let general = self.note_entered(*place);
-            for lifetime in &self.lifetimes_in(&general) {
-                let position = self.position_of(*lifetime);
-                if !ending.contains(lifetime)
-                    && self.has_mut(&general, &[*lifetime])
-                    && !self.row(&binding.ty).entered.contains(&position)
-                {
-                    self.row(&binding.ty).entered.push(position);
-                }
+    /// Proves them on this way in.
+    pub(crate) fn show_least(
+        &self,
+        kept: &[KeptLeast<'a>],
+        facts: &mut Vec<(Binder<'a>, Expr<'a>)>,
+    ) {
+        for it in kept {
+            if let Some(proof) = self
+                .least(&self.state, it.length)
+                .shows(self.exprs, it.count)
+            {
+                facts.push((it.name, proof));
             }
         }
     }
+}
 
-    /// Ends a lifetime. These variables may still be dropped, and goals see them unchanged.
-    pub(crate) fn end_releasing(
-        &mut self,
-        ended: u32,
-        variables: &[Outlasting<'a>],
-    ) -> Result<(), Unsupported> {
-        let (x, key, broken) = (
-            self.exprs,
-            self.exprs.number(ended),
-            self.state.broken.clone(),
-        );
-        for it in variables {
-            self.enter_what_is_lent(&it.binding, key);
-            for part in &it.parts {
-                if part.field.is_some() {
-                    self.break_from(part.place)?;
-                }
-            }
-        }
-
-        let mut releases = Vec::new();
-        for it in variables {
-            let (variable, mut parts) = (it.binding.variable, Vec::new());
-            for part in &it.parts {
-                parts.push(self.release_at_end(part, key)?);
-            }
-            releases.push(x.call(
-                "release_of",
-                &[
-                    self.local(variable),
-                    x.list(&parts),
-                    self.retired_key(variable, ended),
-                ],
-            ));
-            self.note_retired(variable, ended);
-        }
-        self.step("end_releasing", &[key, x.list(&releases)]);
-
-        for place in &self.state.broken.clone() {
-            if !broken.contains(place) {
-                self.restore_inside(*place, None)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn release_at_end(&mut self, part: &Part<'a>, key: Expr<'a>) -> Result<Expr<'a>, Unsupported> {
-        let (x, number, (law, ending)) = (
-            self.exprs,
-            self.type_number(&part.ty),
-            self.release_law(&part.ty, Some(key))?,
-        );
-        let (path, model) = (self.path_to(part)?, self.assume("released"));
-        let alike = x.field(self.learn_ended(part, &ending), "1");
-        let typed = self.after_equation(alike, self.value_of_part(part).typed);
-        self.set_part(part, Value { model, typed });
-        Ok(x.call(
-            "whole_part",
-            &[x.list(&path), x.number(number), x.number(law)],
-        ))
+/// `fact` says that a length is none of the keys.
+fn add_keys<'a>(
+    x: &'a Exprs,
+    mut keys: Expr<'a>,
+    mut fact: Expr<'a>,
+    others: &mut Vec<(u64, Expr<'a>)>,
+) {
+    while let Some((key, later)) = x.split(keys, "cons")
+        && let Some(count) = literal(x, key)
+    {
+        others.push((count, x.field(fact, "0")));
+        (keys, fact) = (later, x.field(fact, "1"));
     }
 }

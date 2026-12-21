@@ -1,132 +1,166 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2024 Jz Pan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca
+-- Authors: Jz Pan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Products of subalgebras
+-- # Some results on the ranks of subalgebras
 --
--- In this file we define the product of two subalgebras as a subalgebra of the product algebra.
---
--- ## Main definitions
---
--- * `Subalgebra.prod`: the product of two subalgebras.
+-- This file contains some results on the ranks of subalgebras,
+-- which are corollaries of `rank-mul-rank`.
+-- Since their proof essentially depends on the fact that a non-trivial commutative ring
+-- satisfies the strong rank condition, we put them into a separate file.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, algebra_map
-from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Prod use Prod-algebra
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, algebra_map-mem
-use mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, MulOne-to_mul
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-coded, Submodule-partial_order
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+    Subalgebra, Subalgebra-algebra, Subalgebra-algebra', Subalgebra-coded, Subalgebra-set_like,
+    Subalgebra-set_like-coe, Subalgebra-set_like-sort, Subalgebra-subsemiring_class,
+    Subalgebra-to_algebra, Subalgebra-to_comm_ring, Subalgebra-to_comm_semiring,
+    Subalgebra-to_semiring
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
+from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_mul_hom_class, map-mul
+from mathlib.Algebra.Group.Monoid use MulOneClass-to_mul_one, mul-one
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
+from mathlib.Algebra.GroupWithZero.Defs use
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, zero-mul
+from mathlib.Algebra.GroupWithZero.Hom use
+    MonoidWithZeroHom-coded, MonoidWithZeroHom-fun_like, MonoidWithZeroHom-fun_like-coe,
+    MonoidWithZeroHom-monoid_with_zero_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_one_class
+from mathlib.Algebra.Module.Defs use Module-to_mul_action_with_zero
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, NonAssocSemiring-to_mul_zero_one_class, Semiring, Semiring-to_add_comm_monoid
+    CommRing, CommRing-to_comm_semiring, CommSemiring-to_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring
 from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-from mathlib.Algebra.Ring.Prod use Prod-semiring
+from mathlib.Algebra.Ring.Subsemiring.Defs use
+    SubsemiringClass-nontrivial, SubsemiringClass-to_add_submonoid_class
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Function use Injectiveᵖ
-from mathlib.Data.Set.Defs use Set, Set-coded, Set-has_membership
-from mathlib.Data.Set.Operations use ◌×ˢ◌
-from mathlib.Instances.Parts.Ring use equivs, lattices, semirings, subalgebras
-use mathlib.LinearAlgebra.Span.Basic.Submodule
-from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_top, OrderTop-to_top
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice-to_bounded_order, CompleteLattice-to_lattice
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min
-from mathlib.Order.Notation use ⊤
+from mathlib.Basic.Logic.Basic use Subtype-subsingleton
+use mathlib.Basic.Logic.Basic.Subtype
+from mathlib.Basic.Nontrivial.Defs use Nontrivial
+use mathlib.Basic.Nontrivial.Defs.Subsingleton
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Core use Subsingleton
+from mathlib.LinearAlgebra.Dimension.Basic use rank-Subsingleton
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Dimension.Free use rank-mul-rank
+from mathlib.LinearAlgebra.Dimension.Subsingleton use rank-Subsingleton'
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.Order.ConditionallyCompleteLattice.Basic use
+    CompleteLattice-to_conditionally_complete_lattice
+from mathlib.Order.ConditionallyCompleteLattice.Defs use ConditionallyCompleteLattice-to_lattice
+from mathlib.Order.Defs.Lattice use Lattice-to_semilattice_sup, SemilatticeSup-to_max, sup_comm
 from mathlib.Prelude.Base use
-    Coded, in_and, in_eq, out_eq, refl, Σ_coded, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
-pub mod AlgHom where
-  unfoldable pub from mathlib.Algebra.Algebra.Prod.AlgHom use prod_map
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
-mod RingHom where
-  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use fst, prod, prod_map, snd
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
-mod Set where
-  pub from mathlib.Algebra.Group.Center.Set use center-prod
-  pub from mathlib.Data.Set.Operations.Set use mem-prod
-  pub from mathlib.Data.Set.Prod.Set use prod-inter-prod, prod_mono, range-prod_map
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod, range
+    Coded, El-coded, El-encodes, ap, ap₂, in_eq, in_ex, or_elim, refl, sym, Π_encodes, Σ_coded,
+    ≡_encodes, ≡_mere, 𝟙, ↥◌, ◌*◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌⊔◌, ⟦◌⟧
+from mathlib.SetTheory.Cardinal.Defs use Cardinal-coded, Cardinal-has_mul, Cardinal-has_one
+from mathlib.SetTheory.Cardinal.Order use Cardinal-comm_semiring
+use mathlib.SetTheory.Cardinal.ToNat.Cardinal
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin-eq, adjoin-union
+  pub from mathlib.RingTheory.Adjoin.Basic.Algebra use restrict_scalars-adjoin
+  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
+mod Module where
+  pub from mathlib.Algebra.Module.Defs.Module use subsingleton
+  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
 pub mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use ext, of_defaults, to_submodule
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use center, copy
-mod Subsemiring where
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use prod
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Tower.Subalgebra use restrict_scalars
 
 pub mod Subalgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄ where
-    pub prod-algebra_map-mem-prod : (S : Subalgebra R A) (S₁ : Subalgebra R B) (r : R)
-        → ⟦ algebra_map R (A × B) ⟧ r ∈ ⟦ S ⟧ ×ˢ ⟦ S₁ ⟧
-    unfolding DFunLike.coe RingHom.prod Set Set.prod ◌∈ᵖ◌
-    prod-algebra_map-mem-prod S S₁ x = in_and (algebra_map-mem S x) (algebra_map-mem S₁ x)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
+    mod _ (A B : Subalgebra R S) ⦃freeRS : Module.Free R (↥ A)⦄
+        ⦃freeSA : Module.Free (↥ A) (↥ (Algebra.adjoin (↥ A) ⟦ B ⟧))⦄ where
+      pub rank-sup-eq-rank_left_mul-rank_of_Free :
+          Module.rank R (↥ (A ⊔ B))
+          ≡ Module.rank R (↥ A) * Module.rank (↥ A) (↥ (Algebra.adjoin (↥ A) ⟦ B ⟧))
+      rank-sup-eq-rank_left_mul-rank_of_Free =
+          or_elim (Subsingleton.or-Nontrivial R) sub
+            λ hR. or_elim (Subsingleton.or-Nontrivial S) (sub_s hR) (main hR)
+        where
+          sub :
+              Subsingleton R
+              → Module.rank R (↥ (A ⊔ B))
+                ≡ Module.rank R (↥ A) * Module.rank (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧)
+          sub hR =
+              let instance hR' = hR in
+              let instance hS = Module.subsingleton R S in
+              let instance hA : Subsingleton (↥ A) = Subtype.subsingleton _ in
+              rank-Subsingleton R (↥ (A ⊔ B))
+              ∙ sym (mul-one 𝟙)
+              ∙ sym (
+                  ap₂ ◌*◌ (rank-Subsingleton R (↥ A))
+                    (rank-Subsingleton (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧)))
 
-    -- The product of two subalgebras is a subalgebra.
-    unfoldable pub prod : (S : Subalgebra R A) (S₁ : Subalgebra R B) → Subalgebra R (A × B)
-    unfolding SetLike.coe Subsemiring.prod
-    prod S S₁ =
-        of_defaults
-          (record {
-            carrier = ⟦ S ⟧ ×ˢ ⟦ S₁ ⟧;
-            mul_mem'' = (Subsemiring.prod S.to_subsemiring S₁.to_subsemiring).mul_mem'';
-          })
-          (Subsemiring.prod S.to_subsemiring S₁.to_subsemiring).add_mem''
-          (prod-algebra_map-mem-prod S S₁)
+          sub_s :
+              Nontrivial R
+              → Subsingleton S
+              → Module.rank R (↥ (A ⊔ B))
+                ≡ Module.rank R (↥ A) * Module.rank (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧)
+          sub_s hR hS =
+              let instance hR' = hR in
+              let instance hS' = hS in
+              let instance hA : Subsingleton (↥ A) = Subtype.subsingleton _ in
+              rank-Subsingleton' R (↥ (A ⊔ B))
+              ∙ sym (zero-mul (Module.rank (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧)))
+              ∙ ap (◌* Module.rank (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧))
+                  (sym (rank-Subsingleton' R (↥ A)))
 
-    pub coe-prod : (S : Subalgebra R A) (S₁ : Subalgebra R B) → ⟦ prod S S₁ ⟧ ≡ ⟦ S ⟧ ×ˢ ⟦ S₁ ⟧
-    unfolding Set.prod SetLike.coe prod
-    coe-prod S S₁ = refl
+          main :
+              Nontrivial R
+              → Nontrivial S
+              → Module.rank R (↥ (A ⊔ B))
+                ≡ Module.rank R (↥ A) * Module.rank (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧)
+          main hR hS =
+              let instance nR = hR in
+              let instance nS = hS in
+              let instance t : IsScalarTower R (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧) =
+                IsScalarTower.of_algebra_map-eq λ x.
+                  unfold Algebra.of_subsemiring-cast DFunLike.coe Subsemiring.subtype in refl in
+              let e : restrict_scalars R (Algebra.adjoin (↥ A) ⟦ B ⟧) ≡ A ⊔ B =
+                Algebra.restrict_scalars-adjoin R A ⟦ B ⟧
+                ∙ Algebra.adjoin-union {R = R} ⟦ A ⟧ ⟦ B ⟧
+                ∙ ap₂ ◌⊔◌ (Algebra.adjoin-eq A) (Algebra.adjoin-eq B) in
+              ap (λ T. Module.rank R (↥ T)) (sym e)
+              ∙ (unfold Algebra.of_subsemiring-cast restrict_scalars in refl)
+              ∙ sym (rank-mul-rank R (↥ A) (↥ Algebra.adjoin (↥ A) ⟦ B ⟧))
 
-    pub prod-to_submodule : (S : Subalgebra R A) (S₁ : Subalgebra R B)
-        → ⟦ to_submodule {R = R} {A = A × B} ⟧ (prod S S₁)
-          ≡ Submodule.prod
-              (⟦ to_submodule {R = R} {A = A} ⟧ S)
-              (⟦ to_submodule {R = R} {A = B} ⟧ S₁)
-    unfolding DFunLike.coe Set.prod prod Submodule.prod
-    prod-to_submodule S S₁ = refl
+      pub finrank-sup-eq-finrank_left_mul-finrank_of_Free :
+          finrank R (↥ (A ⊔ B)) ≡ finrank R (↥ A) * finrank (↥ A) (↥ (Algebra.adjoin (↥ A) ⟦ B ⟧))
+      unfolding finrank
+      finrank-sup-eq-finrank_left_mul-finrank_of_Free =
+          ap ⟦ Cardinal.to_nat ⟧ rank-sup-eq-rank_left_mul-rank_of_Free
+          ∙ map-mul Cardinal.to_nat _ _
 
-    pub mem-prod :
-        {S : Subalgebra R A} {S₁ : Subalgebra R B} {x : A × B} → x ∈ prod S S₁ ↔ x.0 ∈ S × x.1 ∈ S₁
-    unfolding Set Set.prod prod ◌∈ᵖ◌
-    mem-prod {S} {S₁} {x} =
-        (λ h.
-            let a = (Set.mem-prod {s = SetLike.coe S} {t = SetLike.coe S₁} {p = x}).0 h in
-            (a.0, a.1),
-          λ ab. (Set.mem-prod {s = SetLike.coe S} {t = SetLike.coe S₁} {p = x}).1 (ab.0, ab.1))
+      pub finrank_left_dvd-finrank-sup_of_Free : finrank R (↥ A) ∣ finrank R (↥ (A ⊔ B))
+      unfolding ◌∣ᵖ◌
+      finrank_left_dvd-finrank-sup_of_Free =
+          in_ex _ (in_eq finrank-sup-eq-finrank_left_mul-finrank_of_Free)
 
-    pub prod-top : prod ⊤ ⊤ ≡ ⊤
-    prod-top = ext λ x. (λ _. Algebra.mem-top, λ _. mem-prod.1 (Algebra.mem-top, Algebra.mem-top))
+    mod _ (A B : Subalgebra R S) ⦃freeRS : Module.Free R (↥ B)⦄
+        ⦃freeSB : Module.Free (↥ B) (↥ (Algebra.adjoin (↥ B) ⟦ A ⟧))⦄ where
+      pub rank-sup-eq-rank_right_mul-rank_of_Free :
+          Module.rank R (↥ (A ⊔ B))
+          ≡ Module.rank R (↥ B) * Module.rank (↥ B) (↥ (Algebra.adjoin (↥ B) ⟦ A ⟧))
+      rank-sup-eq-rank_right_mul-rank_of_Free =
+          ap (λ T. Module.rank R (↥ T)) (sup_comm A B) ∙ rank-sup-eq-rank_left_mul-rank_of_Free B A
 
-    pub prod_mono :
-        {S T : Subalgebra R A} {S₁ T₁ : Subalgebra R B} → S ≤ T → S₁ ≤ T₁ → prod S S₁ ≤ prod T T₁
-    unfolding Set.Subsetᵖ prod ◌∈ᵖ◌ ◌≤ᵖ◌
-    prod_mono h₁ h₂ = Set.prod_mono h₁ h₂
+      pub finrank-sup-eq-finrank_right_mul-finrank_of_Free :
+          finrank R (↥ (A ⊔ B)) ≡ finrank R (↥ B) * finrank (↥ B) (↥ (Algebra.adjoin (↥ B) ⟦ A ⟧))
+      finrank-sup-eq-finrank_right_mul-finrank_of_Free =
+          ap (λ T. finrank R (↥ T)) (sup_comm A B)
+          ∙ finrank-sup-eq-finrank_left_mul-finrank_of_Free B A
 
-    pub prod-inf-prod : {S T : Subalgebra R A} {S₁ T₁ : Subalgebra R B}
-        → prod S S₁ ⊓ prod T T₁ ≡ prod (S ⊓ T) (S₁ ⊓ T₁)
-    unfolding Algebra.gi Injectiveᵖ Set.inter Set.prod prod copy
-    prod-inf-prod = out_eq (SetLike.coe-Injective {B = A × B} ⬝ _ ⬝ _ ⬝ in_eq Set.prod-inter-prod)
-
-    pub center-prod : center R (A × B) ≡ prod (center R A) (center R B)
-    unfolding Injectiveᵖ Set.prod prod center
-    center-prod = out_eq (SetLike.coe-Injective {B = A × B} ⬝ _ ⬝ _ ⬝ in_eq Set.center-prod)
-
-pub mod AlgHom where
-  pub range-prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      {C : Type ℓ₄} ⦃cC : Coded C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄
-      ⦃sC : Semiring C⦄ ⦃algRC : Algebra R C⦄ ⦃sD : Semiring D⦄ ⦃algRD : Algebra R D⦄
-      (f : A →ₐ⟨ R ⟩ B) (g : C →ₐ⟨ R ⟩ D)
-      → range (prod_map f g) ≡ Subalgebra.prod (range f) (range g)
-  unfolding prod_map range DFunLike.coe Injectiveᵖ RingHom.fst RingHom.prod RingHom.prod_map
-      RingHom.range_s RingHom.snd Set.prod Set.range Subalgebra.prod Subsemiring.copy
-  range-prod_map {B} {D} f g =
-      out_eq (SetLike.coe-Injective {B = B × D} ⬝ _ ⬝ _ ⬝ in_eq Set.range-prod_map)
-
--- ── rulesets
-pub ruleset simps = (Subalgebra.mem-prod, Subalgebra.coe-prod, Subalgebra.prod-inf-prod,
-    AlgHom.range-prod_map, Subalgebra.prod-top)
+      pub finrank_right_dvd-finrank-sup_of_Free : finrank R (↥ B) ∣ finrank R (↥ (A ⊔ B))
+      unfolding ◌∣ᵖ◌
+      finrank_right_dvd-finrank-sup_of_Free =
+          in_ex _ (in_eq finrank-sup-eq-finrank_right_mul-finrank_of_Free)

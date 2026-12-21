@@ -1,175 +1,124 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each of a callee's `requires` is a goal, unless it asks only for preconditions that its closures lack.
-//!
-//! Such a clause is like `F-FnOnce.pre work tt`, or is made of those by `×` and `(it : T) →`.
+//! Returns and panics.
 
 use super::named;
+use crate::Unsupported;
 use crate::builder::Builder;
-use crate::callees::bounds::Called;
-use crate::certificate::wordings::term_of;
-use crate::ownership::values::Typed;
-use crate::terms::expr::Expr;
-use crate::terms::instances::Type;
-use antt::{Form, Part};
-use statements::{Arguments, Error, Slot, Sort, Summary, Terms, Value};
+use crate::callees::ghosts::is_of_closure;
+use crate::handles::Operand;
+use crate::handles::steps::Step;
+use crate::items::Callable;
+use base::ItemPath;
 
 impl<'a> Builder<'a> {
-    pub(super) fn ask_requires(
+    pub(crate) fn is_derived(&self, name: &str) -> bool {
+        let implementation = self.own.signature().implementation();
+        (matches!(implementation, types::Implementation::Derived) || is_of_closure(&self.own_scope))
+            && self.own.seen.item().name() == name
+            && !self.is_inherited()
+    }
+
+    /// A derived drop has its trait's clause, but it usually computes to `⊤`.
+    fn promises_something(&self) -> bool {
+        self.own.clauses().has_ensures
+            && (!self.is_derived("drop") || self.shows_its_fields())
+            && !self.keeps_empty_default()
+            && !self.closure_lacks(self.own, "ensures")
+    }
+
+    /// Whether it is a closure's method, and the closure has no such clause, nor an inferred `requires`.
+    pub(crate) fn closure_lacks(&self, callee: Callable<'a>, keyword: &str) -> bool {
+        matches!(&self.scope_of(callee), Ok(terms) if is_of_closure(terms))
+            && !self.is_hidden_method(callee)
+            && !callee
+                .summary()
+                .wordings
+                .iter()
+                .any(|it| it.part.as_str() == keyword)
+            && !(keyword == "requires" && self.has_inferred_goals(callee))
+    }
+
+    pub(crate) fn give_back(
         &mut self,
-        called: &Called<'a>,
-        goal: &str,
-        whole: Typed<'a>,
-        values: &[Typed<'a>],
-    ) -> Expr<'a> {
-        if let Some(proof) = self.ask_of_closure(called, goal, whole, values) {
-            return proof;
+        operand: Operand<'a>,
+        step: &Step<'a>,
+    ) -> Result<(), Unsupported> {
+        if self.is_async() {
+            return self.return_ready(operand, self.name_of(step)?);
         }
 
-        let mut clauses = Vec::new();
-        for field in named(&called.function.summary().requires_fields) {
-            let part = format!("requires-{}", field.as_str());
-            let claim = self.clause(called.function, &part, &called.arguments, values);
-            let goal = format!("{goal}-clause-{}", field.as_str());
-            clauses.push((
-                field.as_str(),
-                self.ask_required(called, &part, &goal, claim),
-            ));
-        }
-
-        if clauses.is_empty() {
-            return self.ask_required(called, "requires", goal, whole);
-        }
-        self.exprs
-            .convert(whole.term, self.exprs.value(&clauses), true)
-    }
-
-    fn ask_required(
-        &mut self,
-        called: &Called<'a>,
-        part: &str,
-        goal: &str,
-        claim: Typed<'a>,
-    ) -> Expr<'a> {
-        // Such a method's summary has the wordings of the function that returns its type.
-        if self.is_hidden_method(called.function) {
-            return self.ask(goal, claim);
-        }
-        if let Some(clause) = term_of(called.function.summary(), part)
-            && let Some(proof) = self.lacks_preconditions(called, clause)
-        {
-            return self.exprs.convert(claim.term, proof, true);
-        }
-        if let Some(proof) = self.ask_by_fields(called, part, goal, claim) {
-            return proof;
-        }
-        self.ask(goal, claim)
-    }
-
-    /// For a clause that is some binders and then its only `pre`, if that is inferred.
-    fn ask_by_fields(
-        &mut self,
-        called: &Called<'a>,
-        part: &str,
-        goal: &str,
-        claim: Typed<'a>,
-    ) -> Option<Expr<'a>> {
-        let summary = called.function.summary();
-        let (mut last, mut binder_count) = (term_of(summary, part)?, 0usize);
-        while let Form::Pi(conclusion) = last.form() {
-            (last, binder_count) = (conclusion, binder_count.saturating_add(1));
-        }
-
-        let witness = self.witness_of_pre(called, last)?;
-        if may_assume_pre(summary, part) {
-            return None;
-        }
-        self.ask_of_passed(&witness, binder_count, goal, claim)
-    }
-
-    fn lacks_preconditions(&mut self, called: &Called<'a>, clause: Part<'_>) -> Option<Expr<'a>> {
-        let (x, mut claims, mut proofs) = (self.exprs, with_parts(clause), Vec::new());
-        while let Some(claim) = claims.pop() {
-            let proof = match claim.form() {
-                Form::Pi(_) => x.constantly(proofs.pop()?),
-                Form::Product(..) => x.pair(proofs.pop()?, proofs.pop()?),
-                _ => self.lacks_precondition(called, claim)?,
-            };
-            proofs.push(proof);
-        }
-        proofs.pop()
-    }
-
-    fn lacks_precondition(&mut self, called: &Called<'a>, claim: Part<'_>) -> Option<Expr<'a>> {
-        let witness = self.witness_of_pre(called, claim)?;
-        self.always_allowed(&witness).ok()
-    }
-
-    /// For a claim like `F-FnOnce.pre work tt`, what the call passes for that bound.
-    fn witness_of_pre(&mut self, called: &Called<'a>, claim: Part<'_>) -> Option<Type<'a>> {
-        let Some((name, 2)) = claim.head() else {
-            return None;
+        let is_of_result = if let Some((_, on_return)) = self.resources.hands.own_rests {
+            Some(self.leave_starred(operand, self.name_of(step)?, on_return)?)
+        } else {
+            None
         };
-        let members = name.strip_suffix(".pre")?;
-
-        let (mut terms, other) = (
-            self.scope_of(called.function).ok()?,
-            self.scope_of(called.function).ok()?,
-        );
-        let own = other.scope.own();
-        for slot in other.scope.slots() {
-            if slot.name.as_str() == members
-                && let Some(bound) = bound_with_members(&mut terms, slot, &own)
-            {
-                let bound = self.stated(bound).ok()?;
-                let witness = self.at_arguments(&mut terms, &bound, called);
-
-                // The call's lifetimes aren't in scope here.
-                return Some(self.at_static(&witness));
-            }
-        }
-        None
-    }
-}
-
-/// A parse leaves out the binders' types, so this goes by whether the clause names a second `pre`.
-fn may_assume_pre(summary: &Summary, part: &str) -> bool {
-    for wording in &summary.wordings {
-        if wording.part.as_str() == part
-            && let Some((_, rest)) = wording.text.as_str().split_once(".pre")
+        let (argument, value) = self.argument(operand)?;
+        let claim = self.own_clause("ensures", Some(value.typed));
+        let ensured = if let Some(io) = self.state.io {
+            self.io_ensured(io, self.name_of(step)?, value.typed)
+        } else if let Some(is_paid) = self.own_debt_is_paid() {
+            self.exprs.lifted(self.ask(self.name_of(step)?, is_paid))
+        } else if let Some(proof) = self.ensure_by_return(value.typed.term) {
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if let Some(goal) = step.name()
+            && let Some(proof) = self.ensure_with_kept(goal, value.typed.term)
         {
-            return rest.contains(".pre");
-        }
-    }
-    true
-}
-
-/// The bound whose members are in the slot.
-fn bound_with_members<'a>(
-    terms: &mut Terms<'a>,
-    slot: &Slot,
-    own: &Arguments<'a>,
-) -> Option<Result<Value<'a>, Error>> {
-    match slot.sort {
-        Sort::Members => Some(terms.scope.follow(&slot.path, own)),
-        _ => None,
-    }
-}
-
-/// The clause, and each claim in it that is a factor or a conclusion, in the order that they are written.
-fn with_parts<'s>(clause: Part<'s>) -> Vec<Part<'s>> {
-    let (mut all, mut pending) = (Vec::new(), vec![clause]);
-    while let Some(claim) = pending.pop() {
-        all.push(claim);
-        match claim.form() {
-            Form::Pi(conclusion) => pending.push(conclusion),
-            Form::Product(first, second) => {
-                pending.push(second);
-                pending.push(first);
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if let Some(fact) = self.ensured_by_default() {
+            claim.backward(
+                self.exprs,
+                self.as_passed(claim.term).backward(self.exprs, fact),
+            )
+        } else if let Some(proof) = self.is_a_clone(value.typed.term).or(self.is_a_default()) {
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if let Some(proof) = self.is_shown(value.typed.term) {
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if let Some(proof) = self.fields_are_dropped() {
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if let Some(proof) = self.fields_drop_nothing() {
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if self.is_derived("clone_in_bulk") || self.is_derived("fill_in_bulk") {
+            let x = self.exprs;
+            let tests = ItemPath::root("RattleChecker")
+                .child("Proofs")
+                .child("Tests");
+            let proof = x.apply(x.global(&tests, "never_both"), &[x.refl()]);
+            claim.backward(self.exprs, self.exprs.convert(claim.term, proof, true))
+        } else if self.value_of_constant(self.own).is_some() {
+            claim.backward(
+                self.exprs,
+                self.exprs.convert(claim.term, self.exprs.refl(), true),
+            )
+        } else if let Some(fact) = self.as_derived(value.typed.term) {
+            self.ask_answered(self.name_of(step)?, claim, fact)
+        } else if let Some(proof) = self.ensured_by_any_hasher() {
+            self.ask_answered(self.name_of(step)?, claim, proof)
+        } else if let Some(proof) = self.ensured_by_any_future() {
+            self.exprs.convert(claim.term, proof, true)
+        } else if let Some(proof) = self.ensured_by_empty_members() {
+            self.exprs.convert(claim.term, proof, true)
+        } else if self.promises_something() {
+            let mut clauses = Vec::new();
+            for field in named(&self.written_function().summary().ensures_fields) {
+                clauses.push((
+                    field.as_str(),
+                    self.own_clause(&format!("ensures-{}", field.as_str()), Some(value.typed)),
+                ));
             }
-            _ => {}
-        }
+            self.ask_each(self.name_of(step)?, claim, &clauses)
+        } else {
+            self.exprs.convert(claim.term, self.exprs.unit(), true)
+        };
+
+        self.last_step("return", &[argument]);
+        let proof = if let Some(it) = is_of_result {
+            self.exprs.pair(it, ensured)
+        } else {
+            self.with_debts_paid(ensured)
+        };
+        self.conclude(proof);
+        Ok(())
     }
-    all
 }

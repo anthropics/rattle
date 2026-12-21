@@ -1,20 +1,17 @@
--- expect: reject [TypeMismatch] f
--- message: this `rfl` lands at index `suc (p y)` (position 2) but the expected type `Eq (suc (p y)) (suc y)` has `suc y` there
--- code: index-of-a-constructor f
+-- expect: reject [NotStructural] f
+-- message: and after each argument whose type is a pretype
+-- code: match-call-changes-an-argument-that-the-recursion-keeps f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A wrong call: it changes a COMPONENT of argument 2, from `y` to `p y`, and keeps argument 1, `n`, which the pattern `rfl _` of argument 3 has solved by `suc y`: so the call's own
--- `rfl _` does not fit. The solution is a term over a component that the match binds after `n`: a crossing; `y` is left alone where it stands (matches §6.3, the third left-out), and what is refused is the call.
+-- A dimension stays where an argument at a pretype follows it (matches §15.3). `g` follows the advice.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-p : ℕ → ℕ
-p n = n
+g : ℕ → (φ : 𝔽) → (i : 𝕀) → ℕ
+g zero φ i = zero
+g (suc n) φ i = g n φ 0
 
-data Eq : ℕ → ℕ → Type 0 where
-  rfl : (k : ℕ) → Eq k k
-
-abbrev f : (n : ℕ) → (u : ℕ × ℕ) → Eq (suc u.0) n → ℕ → ℕ
-f n (y , z) (rfl _) zero = y
-f n (y , z) (rfl _) (suc m) = f n (p y , z) (rfl _) m
+f : ℕ → (i : 𝕀) → (φ : 𝔽) → ℕ
+f zero i φ = zero
+f (suc n) i φ = f n 0 φ

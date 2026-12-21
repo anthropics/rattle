@@ -1,243 +1,206 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Limits. Each member of a family has a size, and we ask what holds of the small ones.
--- An operation marked ₗ is its rule for limits, so `a +ₗ b` gives the limit of a sum.
+-- The normals of a ball, and of a block away from its edges.
 
-from Rattle.equation.crate.proofs.Lambert use IsDirection
-from Rattle.lemmas.specs.Lengths use coordinates
-from Rattle.lemmas.specs.Outcomes.Merely use ◌>>=◌
+from Rattle.equation.crate.proofs.Limit.Classical use Classical, compare
+from Rattle.equation.crate.proofs.Limit.Luck use Axis, On, plane, unit_along, x_axis, y_axis, z_axis
+from Rattle.lemmas.specs.Lengths use
+    coordinates, length-≤, length_nonneg, length_squared, same_vec, step_near, unit_squared
 from Rattle.lemmas.specs.Prelude use
-    <_of_gap, Vec, abs, atom, follows, fun_ext, inr, length, linear, min, mul-inv, multiple, of_≡,
-    sqrt, subst⁻¹, whole, ℝ, ℝ_archimedean, ℝ_complete, ℝ_field, ≤_of_<, ≤±-abs, ≤±_cancel, 𝟘, 𝟙,
-    ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌·◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
-from Rattle.lemmas.specs.Reals use by_margin, min_below, ◌✕±◌
-from Rattle.optics.specs.Light use on_sphere
+    Block, In, Point, Vec, atom, fixed, follows, inl, inr, length, linear, multiple, neg, of_≡,
+    point, to_≡, ℝ, ℝ_field, ℤ, ≤_antisymm, ≤_refl, ≤_trans, 𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌·◌,
+    ◌∙◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌≺◌, ◌⊎◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
+from Rattle.lemmas.specs.Reals use by_squares
 from Rattle.optics.specs.May use ◌∈◌
-from Rattle.optics.specs.Solids use ball
-from reals.Analysis.Sqrt use sqrt_near
-from reals.Analysis.Trig use cos, cos_lipschitz, sin, sin_lipschitz
-from reals.Field.CompleteField use inv
-from reals.Field.FieldLaws use mul-pos, not-≤_of_<
-from reals.Field.Strict use <-min, <_of_part_of_gap, inv-pos, zero-lt-one
-from std.Logic use ∥∥₁_map, ∥∥₁_prop
+from Rattle.optics.specs.Solids use IsNormal, ball, grown
+from reals.Field.FieldLaws use not-≤_of_<
+from reals.Field.Size use mul_cancel
+from std.Logic use ◌↔◌, ◌≢◌
+mod Normals ⦃classical : Classical⦄ where
 
-mod _ {I : Type 1} (size : I → ℝ) where
-  unfoldable pub Eventually {ℓ} : (I → Type ℓ) → Type (ℓ ⊔ 1)
-  Eventually P = ∥ ((ρ : ℝ) × (𝟘 < ρ) × ((i : I) → size i ≤ ρ → P i)) ∥₁
+abbrev pub below : {x y : ℝ} → x < y → x ≺ y
+below = not-≤_of_< _ _
 
-  pub record Tends (f : I → ℝ) (limit : ℝ) : Type 1 where
-    pub within : (γ : ℝ) → 𝟘 < γ → Eventually λ i. f i - limit ≤± γ
+infix 80 ◌!◌
+abbrev pub ◌!◌ : Vec → Axis → ℝ
+v ! a = v · unit_along a
 
-  pub record Nears (f : I → Vec) (limit : Vec) : Type 1 where
-    pub x : Tends (λ i. (f i).x) limit.x
-    pub y : Tends (λ i. (f i).y) limit.y
-    pub z : Tends (λ i. (f i).z) limit.z
+abbrev pub next : Axis → Axis
+next x_axis = y_axis
+next y_axis = z_axis
+next z_axis = x_axis
 
-mod _ {ℓ} {I : Type 1} {size : I → ℝ} {P : I → Type ℓ} where
-  unfolding Eventually follows
+abbrev pub Others : Axis → (Axis → Type 0) → Type 0
+Others a P = P (next a) × P (next (next a))
 
-  pub Eventually_prop : IsProp (Eventually size P)
-  Eventually_prop = ∥∥₁_prop
+pub others : (a : Axis) → Others a (a ≢◌)
+others x_axis = (λ same. cc, λ same. cc)
+others _ = (λ same. cc, λ same. cc)
 
-  pub always : ((i : I) → P i) → Eventually size P
-  always all = ∣ (𝟙, zero-lt-one ℝ, λ i _. all i) ∣₁
+abbrev pub OnPlane : Vec → Type 1
+OnPlane p = (a : Axis) × (k : ℤ) × On (plane a k) p
 
-  pub hence {κ} : {Q : I → Type κ} → Eventually size P → ((i : I) → P i → Q i) → Eventually size Q
-  hence it step = ∥∥₁_map it λ (ρ, sign, all). (ρ, sign, λ i small. step i (all i small))
+-- n points along the axis, one way or the other.
+abbrev pub Along : Axis → Vec → Type 1
+Along a n = (v : Vec) → v · n ≡ v ! a * n ! a
 
-  infixr 30 ◌also◌
-  pub ◌also◌ {κ} :
-      {Q : I → Type κ} → Eventually size P → Eventually size Q → Eventually size λ i. P i × Q i
-  one also other = do
-    (ρ, h, first) ← one
-    (σ, k, second) ← other
-    ∣ (min ρ σ, <-min _ _ _ h k,
-        λ i small.
-          let facts = small & min_below ρ σ in
-          (first i (linear facts (reify atom)), second i (linear facts (reify atom)))) ∣₁
-
-  -- J is a family of members of I, with more data.
-  pub Eventually-via :
-      {J : Type 1} (m : J → I) → Eventually size P → Eventually (λ j. size (m j)) λ j. P (m j)
-  Eventually-via m it = ∥∥₁_map it λ (ρ, sign, all). (ρ, sign, λ j. all (m j))
-
-pub for_each {ℓ} : {I : Type 1} {size : I → ℝ} {W : I → Type 1} {P : (i : I) × W i → Type ℓ}
-    → Eventually {I = (i : I) × W i} (λ j. size j.0) P
-    → Eventually size λ i. (w : W i) → P (i, w)
-unfolding Eventually
-for_each it = ∥∥₁_map it λ (ρ, sign, all). (ρ, sign, λ i small w. all (i, w) small)
-
--- ---- Numbers
-
-pub fraction : (K γ : ℝ) → 𝟙 ≤ K → 𝟘 < γ → (δ : ℝ) × (𝟘 < δ) × ((δ ≤ 𝟙) × (K * δ ≤ γ))
-unfolding follows
-fraction K γ large h =
-    let sign : 𝟘 < K = by_margin 0 (linear large (reify atom)) in
-    let less = min_below (γ * inv K (inr sign)) 𝟙 in
-    let facts = less.0 ✕ ≤_of_< _ _ sign & multiple γ (of_≡ (mul-inv K (inr sign))) in
-    (_, <-min _ _ _ (mul-pos _ _ h (inv-pos K (inr sign) sign)) (zero-lt-one ℝ), (less.1,
-      linear facts (reify atom)))
-
-mod _ {I : Type 1} {size f : I → ℝ} {x : ℝ} where
+mod _ where
   unfolding follows
 
-  up_to_factor : (K : ℝ)
-      → 𝟙 ≤ K
-      → ((γ : ℝ) → 𝟘 < γ → γ ≤ 𝟙 → Eventually size λ i. f i - x ≤± K * γ)
-      → Tends size f x
-  up_to_factor K large near = record {
-    within = λ γ h.
-        let (δ, sign, small) = fraction K γ large h in
-        hence (near δ sign small.0) λ i k. linear (k & small) (reify atom);
-  }
+  pub same_point : (p q : Vec) → p ∈ ball q 𝟘 → p ≡ q
+  same_point p q close = same_vec (linear (close & coordinates (p ⊖ q)) (reify atom))
 
-  pub Tends-via :
-      {J : Type 1} (m : J → I) → Tends size f x → Tends (λ j. size (m j)) (λ j. f (m j)) x
-  Tends-via m it = record { within = λ γ h. Eventually-via m (it.within γ h) }
+  -- A ball's normal points away from its center.
+  pub radial :
+      (center p n : Vec) {r : ℝ} → IsNormal (ball center r) p n → n ⊛ r ∈ ball (p ⊖ center) 𝟘
+  radial center p n {r} (inside, unit, behind) =
+      let sign = ≤_trans _ _ _ (length_nonneg (p ⊖ center)) inside in
+      let facts =
+        sign ✕ behind (center ⊕ n ⊛ r) (step_near center n r unit sign)
+        & inside ✕ (sign & length_nonneg (p ⊖ center))
+        & of_≡ (length_squared (p ⊖ center))
+        & multiple (r * r) (of_≡ (unit_squared n unit)) in
+      length-≤ (n ⊛ r ⊖ (p ⊖ center)) (≤_refl 𝟘) (linear facts (reify atom))
 
-  pub by_size : ((i : I) → f i - x ≤± size i) → Tends size f x
-  unfolding Eventually
-  by_size near = record {
-    within = λ γ h. ∣ (γ, h, λ i small. linear (near i & small) (reify atom)) ∣₁;
-  }
+  on_grid : (corner : Point) (a : Axis) → (k : ℤ) × (point corner ! a ≡ fixed k)
+  on_grid corner x_axis = (corner.x, to_≡ (linear tt (reify atom)))
+  on_grid corner y_axis = (corner.y, to_≡ (linear tt (reify atom)))
+  on_grid corner z_axis = (corner.z, to_≡ (linear tt (reify atom)))
 
-  pub equally : {g : I → ℝ} → Tends size f x → ((i : I) → g i ≡ f i) → Tends size g x
-  equally it same = subst⁻¹ (λ h. Tends size h x) (fun_ext same) it
+  by_axes : (a : Axis) (v n : Vec)
+      → v · n ≡ v ! a * n ! a + v ! next a * n ! next a + v ! next (next a) * n ! next (next a)
+  by_axes x_axis v n = to_≡ (linear tt (reify atom))
+  by_axes _ v n = to_≡ (linear tt (reify atom))
 
-  -- g never stretches a gap.
-  pub gently : (g : ℝ → ℝ)
-      → ((a b γ : ℝ) → a - b ≤± γ → g a - g b ≤± γ)
-      → Tends size f x
-      → Tends size (λ i. g (f i)) (g x)
-  gently g slow it = record { within = λ γ h. hence (it.within γ h) λ i. slow _ _ γ }
+  -- An axis has two directions, and only one of them faces v.
+  pub one_way : (a : Axis) (v m n : Vec)
+      → Along a m × Along a n
+      → (length m ≡ 𝟙) × (length n ≡ 𝟙)
+      → (v · m ≤ 𝟘) × (v · n ≺ 𝟘)
+      → m ∈ ball n 𝟘
+  one_way a v m n (first, second) (one, other) faces =
+      let units = of_≡ (unit_squared m one) & of_≡ (unit_squared n other) in
+      let agree =
+        signs (v ! a) (m ! a) (n ! a) (unit_squared m one ∙ first m)
+          (unit_squared n other ∙ second n) (rw (← first v, ← second v) faces) in
+      length-≤ (m ⊖ n) (≤_refl 𝟘) (linear (units & agree & of_≡ (second m)) (reify atom))
+    where
+      signs : (v m n : ℝ) → 𝟙 * 𝟙 ≡ m * m → 𝟙 * 𝟙 ≡ n * n → (v * m ≤ 𝟘) × (v * n ≺ 𝟘) → 𝟙 ≤ m * n
+      signs v m n h k faces =
+          mul_cancel (neg (v * m + v * n)) _ _ (linear faces (reify atom))
+            (linear (multiple (v * n) (of_≡ h) & multiple (v * m) (of_≡ k)) (reify atom))
 
-  sqrtₗ : Tends size f x → Tends size (λ i. sqrt (f i)) (sqrt x)
-  sqrtₗ it = record {
-    within = λ γ h. hence (it.within (γ * γ) (mul-pos _ _ h h)) λ i. sqrt_near _ _ γ (≤_of_< _ _ h);
-  }
+-- ---- Blocks
 
-mod _ {I : Type 1} {size : I → ℝ} where
-  unfolding follows
+mod _ (low high : Point) where
+  unfolding follows grown
 
-  pub stays : (x : ℝ) → Tends size (λ _. x) x
-  stays x = record { within = λ γ h. always λ _. linear (≤_of_< _ _ h) (reify atom) }
+  abbrev pub box : ℝ → Vec → Type 0
+  box = grown (Block low high)
 
-  pub squeezed : {f g e : I → ℝ} {x : ℝ}
-      → Tends size f x
-      → Tends size e 𝟘
-      → Eventually size (λ i. g i - f i ≤± e i)
-      → Tends size g x
-  squeezed a b near =
-      up_to_factor (whole 2) (linear tt (reify atom))
-        λ γ h _. hence (a.within γ h also b.within γ h also near) λ i k. linear k (reify atom)
+  abbrev Spans : (ε : ℝ) → Axis → ℝ → Type 0
+  Spans ε a = In (point low ! a - ε) (point high ! a + ε)
 
-  mod _ {f g : I → ℝ} {x y : ℝ} where
-    infixl 65 ◌+ₗ◌ ◌-ₗ◌
-    infixl 70 ◌*ₗ◌
-    pub ◌+ₗ◌ : Tends size f x → Tends size g y → Tends size (λ i. f i + g i) (x + y)
-    a +ₗ b =
-        up_to_factor (whole 2) (linear tt (reify atom))
-          λ γ h _. hence (a.within γ h also b.within γ h) λ i k. linear k (reify atom)
+  -- q is strictly between the block's two faces on this axis.
+  abbrev pub Inner : Vec → Axis → Type 0
+  Inner q a = (point low ! a < q ! a) × (q ! a < point high ! a)
 
-    pub ◌-ₗ◌ : Tends size f x → Tends size g y → Tends size (λ i. f i - g i) (x - y)
-    a -ₗ b =
-        up_to_factor (whole 2) (linear tt (reify atom))
-          λ γ h _. hence (a.within γ h also b.within γ h) λ i k. linear k (reify atom)
+  in_box : (a : Axis) (ε : ℝ) (q : Vec)
+      → (q ∈ box ε) ↔ (Spans ε a (q ! a) × Others a λ b. Spans ε b (q ! b))
+  in_box x_axis ε q = linear tt (reify atom)
+  in_box _ ε q = linear tt (reify atom)
 
-    pub ◌*ₗ◌ : Tends size f x → Tends size g y → Tends size (λ i. f i * g i) (x * y)
-    a *ₗ b =
-        up_to_factor (abs x + abs y + 𝟙) (linear (≤±-abs x & ≤±-abs y) (reify atom)) λ γ h small.
-          hence (a.within γ h also b.within γ h) λ i (k, l).
-            linear (k ✕± l & k ✕± ≤±-abs y & l ✕± ≤±-abs x & small ✕ ≤_of_< _ _ h) (reify atom)
+  moved : (a : Axis) (ε y : ℝ) (q : Vec)
+      → q ∈ box ε
+      → Spans ε a y
+      → q ⊕ unit_along a ⊛ (y - q ! a) ∈ box ε
+  moved x_axis ε y q = linear tt (reify atom)
+  moved _ ε y q = linear tt (reify atom)
 
-    pub stays_below : Tends size f x → Tends size g y → x < y → Eventually size λ i. f i < g i
-    stays_below a b order =
-        let h : 𝟘 < (y - x) / 3 = <_of_part_of_gap 3 _ _ _ _ order (linear tt (reify atom)) in
-        hence (a.within _ h also b.within _ h) λ i k. <_of_gap _ _ _ h (linear k (reify atom))
+  -- x is as far along n as the interval goes.
+  abbrev IsEnd : (low high x n : ℝ) → Type 1
+  IsEnd low high x n = In low high x × ((y : ℝ) → In low high y → y * n ≤ x * n)
 
-  pub divided : {f g : I → ℝ} {x k : ℝ}
-      → Tends size g k
-      → 𝟘 < k
-      → Tends size (λ i. f i * g i) (x * k)
-      → Tends size f x
-  divided {f} {g} {x} {k} by sign product = record {
-    within = λ γ h.
-        let half : 𝟘 < k / 2 = <_of_part_of_gap 2 _ _ _ _ sign (linear tt (reify atom)) in
-        hence ((product -ₗ stays x *ₗ by).within _ (mul-pos _ _ h half) also by.within _ half)
-          λ i (near, large).
-            ≤±_cancel (g i) _ _ (linear (large & not-≤_of_< _ _ sign) (reify atom))
-              (linear (near & large ✕ ≤_of_< _ _ h) (reify atom));
-  }
+  at_end : (a : Axis) (ε : ℝ) (q n : Vec)
+      → IsNormal (box ε) q n
+      → IsEnd (point low ! a - ε) (point high ! a + ε) (q ! a) (n ! a)
+  at_end a ε q n (inside, _, behind) = (((in_box a ε q).0 inside).0,
+      λ y h. linear (behind (q ⊕ unit_along a ⊛ (y - q ! a)) (moved a ε y q inside h)) (reify atom))
 
-  -- ---- Vectors
+  -- Strictly between the ends, n has to be 0.
+  loose : {l h x n ε : ℝ} → 𝟘 ≤ ε → (l < x) × (x < h) → IsEnd (l - ε) (h + ε) x n → n ≡ 𝟘
+  loose {l} {h} {x} sign inner (_, end) =
+      let facts = sign & below inner.0 & below inner.1 in
+      ≤_antisymm _ _
+        (mul_cancel (h - x) _ _ (linear facts (reify atom))
+          (linear (end h (linear facts (reify atom))) (reify atom)))
+        (mul_cancel (x - l) _ _ (linear facts (reify atom))
+          (linear (end l (linear facts (reify atom))) (reify atom)))
 
-  pub rests : (v : Vec) → Nears size (λ _. v) v
-  rests v = record { x = stays _; y = stays _; z = stays _ }
+  -- An interval that grows by ε goes ε further along n.
+  tight : {l h x n : ℝ} (y ε : ℝ)
+      → 𝟘 ≤ ε
+      → 𝟙 * 𝟙 ≡ n * n
+      → IsEnd (l - 𝟘) (h + 𝟘) x n
+      → IsEnd (l - ε) (h + ε) y n ↔ (y * n ≡ x * n + ε)
+  tight {l} {h} {x} {n} y ε sign unit (inside, end) =
+      let size : n ≤± 𝟙 = by_squares (linear (of_≡ unit) (reify atom)) in
+      let ends =
+        (end l (linear inside (reify atom)) & end h (linear inside (reify atom))) ✕ size
+        & multiple l (of_≡ unit)
+        & multiple h (of_≡ unit) in
+      let top : (z : ℝ) → In (l - ε) (h + ε) z → z * n ≤ x * n + ε =
+        λ z k. linear (ends & k ✕ size) (reify atom) in
+      let range = inside & size ✕ sign & multiple ε (of_≡ unit) in
+      (λ it.
+          to_≡ (
+            linear (top y it.0 & it.1 (x + ε * n) (linear range (reify atom)) & range)
+              (reify atom)),
+        λ is. (linear (range & multiple n (of_≡ is) & multiple (y - x) (of_≡ unit)) (reify atom),
+          rw is top))
 
-  mod _ {f g : I → Vec} {u v : Vec} where
-    infixl 65 ◌⊕ₗ◌ ◌⊖ₗ◌
-    infixl 70 ◌·ₗ◌
-    pub ◌⊕ₗ◌ : Nears size f u → Nears size g v → Nears size (λ i. f i ⊕ g i) (u ⊕ v)
-    a ⊕ₗ b = record { x = a.x +ₗ b.x; y = a.y +ₗ b.y; z = a.z +ₗ b.z }
+  pub axial :
+      (a : Axis) (ε : ℝ) (q n : Vec) → 𝟘 ≤ ε → Others a (Inner q) → IsNormal (box ε) q n → Along a n
+  axial a ε q n sign inner normal v =
+      rw (by_axes a v n, loose sign inner.0 (at_end (next a) ε q n normal),
+          loose sign inner.1 (at_end (next (next a)) ε q n normal))
+        (to_≡ (linear tt (reify atom)))
 
-    pub ◌⊖ₗ◌ : Nears size f u → Nears size g v → Nears size (λ i. f i ⊖ g i) (u ⊖ v)
-    a ⊖ₗ b = record { x = a.x -ₗ b.x; y = a.y -ₗ b.y; z = a.z -ₗ b.z }
+  -- A face of the grown block lies in the plane that is ε further out.
+  pub level : (a : Axis) (ε : ℝ) (p q n : Vec)
+      → 𝟘 ≤ ε
+      → Others a (Inner q)
+      → Along a n
+      → IsNormal (box 𝟘) p n
+      → IsNormal (box ε) q n ↔ (q · n ≡ p · n + ε)
+  level a ε p q n sign inner along normal =
+      let (on, end) =
+        tight (q ! a) ε sign (unit_squared n normal.1 ∙ along n) (at_end a 𝟘 p n normal) in
+      let wide : (b : Axis) → Inner q b → Spans ε b (q ! b) =
+        λ b h. linear (sign & below h.0 & below h.1) (reify atom) in
+      (λ it. rw (along q, along p) (on (at_end a ε q n it)),
+        λ is.
+          let (inside, last) = end (rw (← along q, ← along p) is) in
+          ((in_box a ε q).1 (inside, (wide _ inner.0, wide _ inner.1)), normal.1,
+            λ v h. rw (along v, along q) (last _ ((in_box a ε v).0 h).0)))
 
-    pub ◌·ₗ◌ : Nears size f u → Nears size g v → Tends size (λ i. f i · g i) (u · v)
-    a ·ₗ b = a.x *ₗ b.x +ₗ a.y *ₗ b.y +ₗ a.z *ₗ b.z
+  pub inner_or_on : (p : Vec) → p ∈ box 𝟘 → (a : Axis) → Inner p a ⊎ ((k : ℤ) × On (plane a k) p)
+  inner_or_on p inside a =
+      let spans = ((in_box a 𝟘 p).0 inside).0 in
+      elim (compare (point low ! a) (p ! a)) [
+        | inr h ↦ inr (_, ≤_antisymm _ _ h (linear spans (reify atom)) ∙ (on_grid low a).1)
+        | inl h ↦ elim (compare (p ! a) (point high ! a)) [
+          | inr k ↦ inr (_, ≤_antisymm _ _ (linear spans (reify atom)) k ∙ (on_grid high a).1)
+          | inl k ↦ inl (h, k)
+        ]
+      ]
 
-  mod _ {f : I → Vec} {u : Vec} where
-    pub Nears-via :
-        {J : Type 1} (m : J → I) → Nears size f u → Nears (λ j. size (m j)) (λ j. f (m j)) u
-    Nears-via m a = record { x = Tends-via m a.x; y = Tends-via m a.y; z = Tends-via m a.z }
-
-    infixl 70 ◌⊛ₗ◌
-    pub ◌⊛ₗ◌ :
-        {g : I → ℝ} {k : ℝ} → Nears size f u → Tends size g k → Nears size (λ i. f i ⊛ g i) (u ⊛ k)
-    a ⊛ₗ b = record { x = a.x *ₗ b; y = a.y *ₗ b; z = a.z *ₗ b }
-
-    pub lengthₗ : Nears size f u → Tends size (λ i. length (f i)) (length u)
-    lengthₗ a = sqrtₗ (a ·ₗ a)
-
-    pub beside : {g : I → Vec} {e : I → ℝ}
-        → Nears size f u
-        → Tends size e 𝟘
-        → Eventually size (λ i. g i ∈ ball (f i) (e i))
-        → Nears size g u
-    beside {g} a gap near = record {
-      x = squeezed a.x gap (hence near λ i h. linear (h & coordinates (g i ⊖ f i)) (reify atom));
-      y = squeezed a.y gap (hence near λ i h. linear (h & coordinates (g i ⊖ f i)) (reify atom));
-      z = squeezed a.z gap (hence near λ i h. linear (h & coordinates (g i ⊖ f i)) (reify atom));
-    }
-
-    pub unscaled : {g : I → ℝ} {k : ℝ}
-        → Tends size g k
-        → 𝟘 < k
-        → Nears size (λ i. f i ⊛ g i) (u ⊛ k)
-        → Nears size f u
-    unscaled by h a = record { x = divided by h a.x; y = divided by h a.y; z = divided by h a.z }
-
-  -- Rays that are aimed near v, with ever less slack, tend to its direction.
-  pub aimedₗ : {ε : I → ℝ} {f g : I → Vec} {v ω : Vec}
-      → Tends size ε 𝟘
-      → Nears size f v
-      → (𝟘 < length v) × IsDirection v ω
-      → ((i : I) → g i ⊛ length (f i) ∈ ball (f i) (ε i))
-      → Nears size g ω
-  aimedₗ {ε} {f} slack a (long, toward) near =
-      unscaled (lengthₗ a) long (beside (subst⁻¹ (Nears size f) toward.1 a) slack (always near))
-
-  pub on_sphereₗ : {f g : I → ℝ} {a b : ℝ}
-      → Tends size f a
-      → Tends size g b
-      → Nears size (λ i. on_sphere (f i) (g i)) (on_sphere a b)
-  unfolding on_sphere
-  on_sphereₗ a b =
-      let z = stays 𝟙 -ₗ stays (whole 2) *ₗ a in
-      let girth = sqrtₗ (stays 𝟙 -ₗ z *ₗ z) in
-      record {
-        x = girth *ₗ gently cos cos_lipschitz (stays _ *ₗ b);
-        y = girth *ₗ gently sin sin_lipschitz (stays _ *ₗ b);
-        z = z;
-      }
+  pub some_plane : (p n : Vec) → IsNormal (box 𝟘) p n → OnPlane p
+  some_plane p n normal =
+      let try : (a : Axis) → (Inner p a → OnPlane p) → OnPlane p =
+        λ a rest. elim (inner_or_on p normal.0 a) [ inl it ↦ rest it | inr (k, on) ↦ (a, k, on) ] in
+      try x_axis λ x. try y_axis λ y. try z_axis λ z.
+        let unit = unit_squared n normal.1 ∙ axial x_axis 𝟘 p n (≤_refl _) (y, z) normal n in
+        let none = loose (≤_refl _) x (at_end x_axis 𝟘 p n normal) in
+        absurd (linear (of_≡ unit & multiple n.x (of_≡ none)) (reify atom))

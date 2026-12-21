@@ -1,247 +1,261 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The forms that the table makes parts of, and the opcodes of families of operations.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌
-from Rattle.machine.types use Float, FloatUn, Reg, Size, Vreg, Width
-from Rattle.parts.specs.Lanes use missing, rounding, whole
-from Rattle.parts.specs.Lay use fits8
+-- The parts of the operations on lanes.
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.machine.types use Float, FloatUn, Reg, Vreg, Width
 from Rattle.parts.types use Operands, Parts, Prefix, Trailer
-from Rattle.x64.specs.Operand use reg
 from Rattle.x64.types use
-    AluOp, BitOp, BitsOp, Cond, FloatOp, Imm, Narrow, Rm, ShiftOp, ThreeOp, UnaryOp, WideOp, Xm,
-    vector-Mix as Mix, vector-Whole as Whole
-from Rattle.x64_support.specs.Vectors use changes_size
-from RattleLemmas.Widths use of_ℤ, w32, w8
-from native.Bool use leb, ltb
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+    Rm, ShiftOp, vector-FloatLaneOp as FloatLaneOp, vector-LaneOp as LaneOp,
+    vector-PackedOp as PackedOp, vector-Whole as Whole
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
 
-abbrev pub parts : Prefix → Bool → Bool → ℕ → Operands → Trailer → Parts
-parts p b w o ops t = record {
+abbrev pub between : Prefix → ℕ → ℕ → Vreg → Trailer → Parts
+between p o r x t = record {
   prefix = p;
-  force_rex = b;
-  rex_w = w;
+  force_rex = false;
+  rex_w = false;
   opcode = o;
-  operands = ops;
+  operands = Operands.ModRm r (Rm.Reg (record { n = x.n }));
   tail = t;
 }
 
-abbrev pub is_wide : Size → Bool
-is_wide Size.S32 = false
-is_wide Size.S64 = true
+abbrev pub missing : Parts
+missing = record {
+  prefix = Prefix.Bare;
+  force_rex = false;
+  rex_w = false;
+  opcode = 0;
+  operands = Operands.Missing;
+  tail = Trailer.None;
+}
 
-abbrev pub vector : Xm → Rm
-vector (Xm.Xmm x) = Rm.Reg (reg x.n)
-vector (Xm.Mem m) = Rm.Mem m
+-- one of four, by the width
+abbrev pub by_width : Width → ℕ → ℕ → ℕ → ℕ → ℕ
+by_width Width.W8 a b c d = a
+by_width Width.W16 a b c d = b
+by_width Width.W32 a b c d = c
+by_width Width.W64 a b c d = d
 
-abbrev pub is_memory : Xm → Bool
-is_memory (Xm.Xmm x) = false
-is_memory (Xm.Mem m) = true
+-- 0 where the operation has no bytes at that width
+abbrev pub lane_opcode : LaneOp → Width → ℕ
+lane_opcode LaneOp.Add w = by_width w 0x0ffc 0x0ffd 0x0ffe 0x0fd4
+lane_opcode LaneOp.Sub w = by_width w 0x0ff8 0x0ff9 0x0ffa 0x0ffb
+lane_opcode LaneOp.Mul w = by_width w 0 0x0fd5 0x3840 0
+lane_opcode LaneOp.Eq w = by_width w 0x0f74 0x0f75 0x0f76 0x3829
+lane_opcode LaneOp.Gt w = by_width w 0x0f64 0x0f65 0x0f66 0x3837
+lane_opcode LaneOp.MinSigned w = by_width w 0x3838 0x0fea 0x3839 0
+lane_opcode LaneOp.MaxSigned w = by_width w 0x383c 0x0fee 0x383d 0
+lane_opcode LaneOp.MinUnsigned w = by_width w 0x0fda 0x383a 0x383b 0
+lane_opcode LaneOp.MaxUnsigned w = by_width w 0x0fde 0x383e 0x383f 0
+lane_opcode LaneOp.UnpackLow w = by_width w 0x0f60 0x0f61 0x0f62 0x0f6c
+lane_opcode LaneOp.UnpackHigh w = by_width w 0x0f68 0x0f69 0x0f6a 0x0f6d
+lane_opcode LaneOp.AddClamped w = by_width w 0x0fdc 0x0fdd 0 0
+lane_opcode LaneOp.SubClamped w = by_width w 0x0fd8 0x0fd9 0 0
+lane_opcode LaneOp.AddClampedSigned w = by_width w 0x0fec 0x0fed 0 0
+lane_opcode LaneOp.SubClampedSigned w = by_width w 0x0fe8 0x0fe9 0 0
+lane_opcode LaneOp.Magnitude w = by_width w 0x381c 0x381d 0x381e 0
+lane_opcode LaneOp.Extend w = by_width w 0x3820 0x3823 0x3825 0
 
--- An operation for which changes_size holds has no form on memory.
-abbrev pub vector_parts : Whole → Vreg → Xm → Parts
-vector_parts by d p = cond (changes_size by && is_memory p) missing (whole by d (vector p))
+abbrev pub over : Prefix → ℕ → Vreg → Rm → Trailer → Parts
+over p o d q t = cond (eqb o 0) missing (record {
+  prefix = p;
+  force_rex = false;
+  rex_w = false;
+  opcode = o;
+  operands = Operands.ModRm d.n q;
+  tail = t;
+})
 
-abbrev pub alone : ℕ → Trailer → Parts
-alone o t = parts Prefix.Bare false false o Operands.None t
+abbrev pub float_prefix : Float → Prefix
+float_prefix Float.F32 = Prefix.Bare
+float_prefix Float.F64 = Prefix.P66
 
-abbrev pub in_opcode : ℕ → Bool → Reg → Trailer → Parts
-in_opcode o w r t = parts Prefix.Bare false w o (Operands.InOpcode r.n) t
+abbrev pub float_opcode : FloatLaneOp → ℕ
+float_opcode FloatLaneOp.Add = 0x0f58
+float_opcode FloatLaneOp.Mul = 0x0f59
+float_opcode FloatLaneOp.Sub = 0x0f5c
+float_opcode FloatLaneOp.Div = 0x0f5e
+float_opcode (FloatLaneOp.Of u) = 0x0f51
+float_opcode FloatLaneOp.Min = 0x0f5d
+float_opcode FloatLaneOp.Max = 0x0f5f
+float_opcode FloatLaneOp.Eq = 0x0fc2
+float_opcode FloatLaneOp.Lt = 0x0fc2
+float_opcode FloatLaneOp.Le = 0x0fc2
+float_opcode FloatLaneOp.Ne = 0x0fc2
 
-abbrev pub prefixed : Prefix → ℕ → Bool → ℕ → Rm → Parts
-prefixed p o w r q = parts p false w o (Operands.ModRm r q) Trailer.None
+abbrev pub float_tail : FloatLaneOp → Trailer
+float_tail FloatLaneOp.Add = Trailer.None
+float_tail FloatLaneOp.Mul = Trailer.None
+float_tail FloatLaneOp.Sub = Trailer.None
+float_tail FloatLaneOp.Div = Trailer.None
+float_tail (FloatLaneOp.Of u) = Trailer.None
+float_tail FloatLaneOp.Min = Trailer.None
+float_tail FloatLaneOp.Max = Trailer.None
+float_tail FloatLaneOp.Eq = Trailer.One 0
+float_tail FloatLaneOp.Lt = Trailer.One 1
+float_tail FloatLaneOp.Le = Trailer.One 2
+float_tail FloatLaneOp.Ne = Trailer.One 4
 
-abbrev pub sized : ℕ → Size → ℕ → Rm → Trailer → Parts
-sized o s r q t = parts Prefix.Bare false (is_wide s) o (Operands.ModRm r q) t
+abbrev pub rounded : ℕ → ℕ → Float → Vreg → Rm → Parts
+rounded s b Float.F32 d q = over Prefix.P66 s d q (Trailer.One b)
+rounded s b Float.F64 d q = over Prefix.P66 (s + 1) d q (Trailer.One b)
 
-abbrev pub needs_rex : Rm → Bool
-needs_rex (Rm.Reg r) = leb 4 r.n
-needs_rex (Rm.Mem m) = false
+-- roundps or roundss at the opcode given, and the form on 64 bits after it. The last byte names the way.
+abbrev pub rounding : ℕ → FloatUn → Float → Vreg → Rm → Parts
+rounding s FloatUn.Sqrt f d q = missing
+rounding s FloatUn.Trunc f d q = rounded s 11 f d q
+rounding s FloatUn.Floor f d q = rounded s 9 f d q
+rounding s FloatUn.Ceil f d q = rounded s 10 f d q
+rounding s FloatUn.Round f d q = missing
+rounding s FloatUn.RoundEven f d q = rounded s 8 f d q
 
-abbrev pub from_byte : ℕ → Bool → ℕ → Rm → Parts
-from_byte o w r q = parts Prefix.Bare (needs_rex q) w o (Operands.ModRm r q) Trailer.None
+abbrev pub by_opcode : FloatLaneOp → Float → Vreg → Rm → Parts
+by_opcode o f d q = over (float_prefix f) (float_opcode o) d q (float_tail o)
 
-abbrev pub at_width : ℕ → Width → Bool → ℕ → Rm → Trailer → Parts
-at_width o Width.W8 h r q t = parts Prefix.Bare h false o (Operands.ModRm r q) t
-at_width o Width.W16 h r q t = parts Prefix.P66 false false (o + 1) (Operands.ModRm r q) t
-at_width o Width.W32 h r q t = parts Prefix.Bare false false (o + 1) (Operands.ModRm r q) t
-at_width o Width.W64 h r q t = parts Prefix.Bare false true (o + 1) (Operands.ModRm r q) t
+abbrev pub floats : FloatLaneOp → Float → Vreg → Rm → Parts
+floats FloatLaneOp.Add f d q = by_opcode FloatLaneOp.Add f d q
+floats FloatLaneOp.Mul f d q = by_opcode FloatLaneOp.Mul f d q
+floats FloatLaneOp.Sub f d q = by_opcode FloatLaneOp.Sub f d q
+floats FloatLaneOp.Div f d q = by_opcode FloatLaneOp.Div f d q
+floats (FloatLaneOp.Of FloatUn.Sqrt) f d q = by_opcode (FloatLaneOp.Of FloatUn.Sqrt) f d q
+floats (FloatLaneOp.Of FloatUn.Trunc) f d q = rounding 0x3a08 FloatUn.Trunc f d q
+floats (FloatLaneOp.Of FloatUn.Floor) f d q = rounding 0x3a08 FloatUn.Floor f d q
+floats (FloatLaneOp.Of FloatUn.Ceil) f d q = rounding 0x3a08 FloatUn.Ceil f d q
+floats (FloatLaneOp.Of FloatUn.Round) f d q = rounding 0x3a08 FloatUn.Round f d q
+floats (FloatLaneOp.Of FloatUn.RoundEven) f d q = rounding 0x3a08 FloatUn.RoundEven f d q
+floats FloatLaneOp.Min f d q = by_opcode FloatLaneOp.Min f d q
+floats FloatLaneOp.Max f d q = by_opcode FloatLaneOp.Max f d q
+floats FloatLaneOp.Eq f d q = by_opcode FloatLaneOp.Eq f d q
+floats FloatLaneOp.Lt f d q = by_opcode FloatLaneOp.Lt f d q
+floats FloatLaneOp.Le f d q = by_opcode FloatLaneOp.Le f d q
+floats FloatLaneOp.Ne f d q = by_opcode FloatLaneOp.Ne f d q
 
-abbrev pub any_width : ℕ → Width → ℕ → Rm → Trailer → Parts
-any_width o w r q t = at_width o w (leb 4 r || needs_rex q) r q t
+abbrev pub packed_prefix : PackedOp → Prefix
+packed_prefix PackedOp.Andps = Prefix.Bare
+packed_prefix PackedOp.Andnps = Prefix.Bare
+packed_prefix PackedOp.Orps = Prefix.Bare
+packed_prefix PackedOp.Xorps = Prefix.Bare
+packed_prefix PackedOp.Packsswb = Prefix.P66
+packed_prefix PackedOp.Packssdw = Prefix.P66
+packed_prefix PackedOp.Packuswb = Prefix.P66
+packed_prefix PackedOp.Packusdw = Prefix.P66
+packed_prefix PackedOp.Pshufb = Prefix.P66
+packed_prefix PackedOp.Pmulhuw = Prefix.P66
+packed_prefix PackedOp.Pmuludq = Prefix.P66
+packed_prefix PackedOp.Pmuldq = Prefix.P66
+packed_prefix PackedOp.Pmaddwd = Prefix.P66
+packed_prefix PackedOp.Psadbw = Prefix.P66
+packed_prefix PackedOp.Cvtdq2ps = Prefix.Bare
+packed_prefix PackedOp.Pmulhw = Prefix.P66
+packed_prefix PackedOp.Cvttps2dq = Prefix.PF3
+packed_prefix PackedOp.Cvtps2pd = Prefix.Bare
+packed_prefix PackedOp.Cvtpd2ps = Prefix.P66
+packed_prefix PackedOp.Cvtdq2pd = Prefix.PF3
+packed_prefix PackedOp.Cvttpd2dq = Prefix.P66
+packed_prefix PackedOp.Pmaddubsw = Prefix.P66
 
-abbrev pub any_digit : ℕ → Width → ℕ → Rm → Trailer → Parts
-any_digit o w d q t = at_width o w (needs_rex q) d q t
+abbrev pub packed_opcode : PackedOp → ℕ
+packed_opcode PackedOp.Andps = 0x0f54
+packed_opcode PackedOp.Andnps = 0x0f55
+packed_opcode PackedOp.Orps = 0x0f56
+packed_opcode PackedOp.Xorps = 0x0f57
+packed_opcode PackedOp.Packsswb = 0x0f63
+packed_opcode PackedOp.Packssdw = 0x0f6b
+packed_opcode PackedOp.Packuswb = 0x0f67
+packed_opcode PackedOp.Packusdw = 0x382b
+packed_opcode PackedOp.Pshufb = 0x3800
+packed_opcode PackedOp.Pmulhuw = 0x0fe4
+packed_opcode PackedOp.Pmuludq = 0x0ff4
+packed_opcode PackedOp.Pmuldq = 0x3828
+packed_opcode PackedOp.Pmaddwd = 0x0ff5
+packed_opcode PackedOp.Psadbw = 0x0ff6
+packed_opcode PackedOp.Cvtdq2ps = 0x0f5b
+packed_opcode PackedOp.Pmulhw = 0x0fe5
+packed_opcode PackedOp.Cvttps2dq = 0x0f5b
+packed_opcode PackedOp.Cvtps2pd = 0x0f5a
+packed_opcode PackedOp.Cvtpd2ps = 0x0f5a
+packed_opcode PackedOp.Cvtdq2pd = 0x0fe6
+packed_opcode PackedOp.Cvttpd2dq = 0x0fe6
+packed_opcode PackedOp.Pmaddubsw = 0x3804
 
-abbrev pub lock_prefix : Width → Prefix
-lock_prefix Width.W8 = Prefix.Lock
-lock_prefix Width.W16 = Prefix.ShortLock
-lock_prefix Width.W32 = Prefix.Lock
-lock_prefix Width.W64 = Prefix.Lock
+-- 0 where the model has no such shift by lane
+abbrev pub shift_by_opcode : ShiftOp → Width → ℕ
+shift_by_opcode ShiftOp.Rol w = 0
+shift_by_opcode ShiftOp.Shl w = by_width w 0 0 0x3847 0x3847
+shift_by_opcode ShiftOp.Shr w = by_width w 0 0 0x3845 0x3845
+shift_by_opcode ShiftOp.Sar w = by_width w 0 0 0x3846 0
 
--- `any_width` under F0, which stands before the 66 of 16 bits
-abbrev pub locked : ℕ → Width → ℕ → Rm → Parts
-locked o w r q =
-    let p = any_width o w r q Trailer.None in
-    parts (lock_prefix w) p.force_rex p.rex_w p.opcode p.operands p.tail
+abbrev pub shift_all_opcode : ShiftOp → Width → ℕ
+shift_all_opcode ShiftOp.Rol w = 0
+shift_all_opcode ShiftOp.Shl w = by_width w 0 0x0ff1 0x0ff2 0x0ff3
+shift_all_opcode ShiftOp.Shr w = by_width w 0 0x0fd1 0x0fd2 0x0fd3
+shift_all_opcode ShiftOp.Sar w = by_width w 0 0x0fe1 0x0fe2 0
 
-abbrev pub with_imm : ℕ → ℕ → Rm → Imm → Parts
-with_imm o d q (Imm.I8 n) = any_digit o Width.W8 d q (Trailer.One n)
-with_imm o d q (Imm.I16 n) = any_digit o Width.W16 d q (Trailer.Two n)
-with_imm o d q (Imm.I32 n) = any_digit o Width.W32 d q (Trailer.Four n)
-with_imm o d q (Imm.I64 z) = any_digit o Width.W64 d q (Trailer.Four (of_ℤ w32 z))
+abbrev pub is_quad : Width → Bool
+is_quad Width.W8 = false
+is_quad Width.W16 = false
+is_quad Width.W32 = false
+is_quad Width.W64 = true
 
-abbrev pub scalar : ℕ → Float → Bool → ℕ → Rm → Parts
-scalar o Float.F32 w r q = prefixed Prefix.PF3 o w r q
-scalar o Float.F64 w r q = prefixed Prefix.PF2 o w r q
+abbrev pub with_rex_w : Bool → Parts → Parts
+with_rex_w b p = record {
+  prefix = p.prefix;
+  force_rex = p.force_rex;
+  rex_w = b;
+  opcode = p.opcode;
+  operands = p.operands;
+  tail = p.tail;
+}
 
-abbrev pub alu_digit : AluOp → ℕ
-alu_digit AluOp.Add = 0
-alu_digit AluOp.Or = 1
-alu_digit AluOp.And = 4
-alu_digit AluOp.Sub = 5
-alu_digit AluOp.Xor = 6
-alu_digit AluOp.Cmp = 7
-alu_digit AluOp.Adc = 2
-alu_digit AluOp.Sbb = 3
+abbrev pub spread_opcode : Width → ℕ
+spread_opcode Width.W8 = 0x3878
+spread_opcode Width.W16 = 0x3879
+spread_opcode Width.W32 = 0x3858
+spread_opcode Width.W64 = 0x3859
 
--- `bswap` names its register in the opcode
-abbrev pub swap : Width → Rm → Parts
-swap w (Rm.Mem m) = missing
-swap Width.W8 (Rm.Reg r) = missing
-swap Width.W16 (Rm.Reg r) = missing
-swap Width.W32 (Rm.Reg r) = in_opcode 0x0fc8 false r Trailer.None
-swap Width.W64 (Rm.Reg r) = in_opcode 0x0fc8 true r Trailer.None
+abbrev pub whole : Whole → Vreg → Rm → Parts
+whole (Whole.Lanes o w) d q = over Prefix.P66 (lane_opcode o w) d q Trailer.None
+whole (Whole.Floats o f) d q = floats o f d q
+whole (Whole.Packed o) d q = over (packed_prefix o) (packed_opcode o) d q Trailer.None
+whole (Whole.Align n) d q = over Prefix.P66 0x3a0f d q (Trailer.One n)
+whole (Whole.ShiftBy o w) d q =
+    with_rex_w (is_quad w) (over Prefix.P66 (shift_by_opcode o w) d q Trailer.None)
+whole (Whole.ShiftAll o w) d q = over Prefix.P66 (shift_all_opcode o w) d q Trailer.None
+whole (Whole.Spread w) d q = over Prefix.P66 (spread_opcode w) d q Trailer.None
 
-abbrev pub unary : UnaryOp → Width → Rm → Parts
-unary UnaryOp.Not w p = any_digit 0xf6 w 2 p Trailer.None
-unary UnaryOp.Neg w p = any_digit 0xf6 w 3 p Trailer.None
-unary UnaryOp.Swap w p = swap w p
-unary UnaryOp.Inc w p = any_digit 0xfe w 0 p Trailer.None
-unary UnaryOp.Dec w p = any_digit 0xfe w 1 p Trailer.None
+abbrev pub shifts_at : Bool → Width → Bool
+shifts_at quad Width.W8 = false
+shifts_at quad Width.W16 = true
+shifts_at quad Width.W32 = true
+shifts_at quad Width.W64 = quad
+
+abbrev pub has_shift : ShiftOp → Width → Bool
+has_shift ShiftOp.Rol w = false
+has_shift ShiftOp.Shl w = shifts_at true w
+has_shift ShiftOp.Shr w = shifts_at true w
+has_shift ShiftOp.Sar w = shifts_at false w
+
+abbrev pub shift_opcode : Width → ℕ
+shift_opcode Width.W8 = 0x0f70
+shift_opcode Width.W16 = 0x0f71
+shift_opcode Width.W32 = 0x0f72
+shift_opcode Width.W64 = 0x0f73
 
 abbrev pub shift_digit : ShiftOp → ℕ
 shift_digit ShiftOp.Rol = 0
-shift_digit ShiftOp.Shl = 4
-shift_digit ShiftOp.Shr = 5
-shift_digit ShiftOp.Sar = 7
+shift_digit ShiftOp.Shl = 6
+shift_digit ShiftOp.Shr = 2
+shift_digit ShiftOp.Sar = 4
 
-abbrev pub bit_opcode : BitOp → ℕ
-bit_opcode BitOp.Test = 0x0fa3
-bit_opcode BitOp.Set = 0x0fab
-bit_opcode BitOp.Flip = 0x0fbb
+abbrev pub shift_lanes : ShiftOp → Width → Vreg → ℕ → Parts
+shift_lanes o w d n =
+    cond (has_shift o w) (between Prefix.P66 (shift_opcode w) (shift_digit o) d (Trailer.One n))
+      missing
 
-abbrev pub wide_digit : WideOp → ℕ
-wide_digit WideOp.Mul = 4
-wide_digit WideOp.Imul = 5
-wide_digit WideOp.Div = 6
-wide_digit WideOp.Idiv = 7
-
--- a form under VEX
-abbrev pub vex : Prefix → ℕ → Size → ℕ → ℕ → Rm → Parts
-vex p o s r second q = parts p false (is_wide s) o (Operands.Vex r second false q) Trailer.None
-
-abbrev pub bits : BitsOp → Size → Reg → Rm → Parts
-bits BitsOp.Popcnt s d q = prefixed Prefix.PF3 0x0fb8 (is_wide s) d.n q
-bits BitsOp.Lzcnt s d q = prefixed Prefix.PF3 0x0fbd (is_wide s) d.n q
-bits BitsOp.Tzcnt s d q = prefixed Prefix.PF3 0x0fbc (is_wide s) d.n q
-bits BitsOp.Blsi s d q = vex Prefix.Bare 0xc2f3 s 3 d.n q
-bits BitsOp.Blsr s d q = vex Prefix.Bare 0xc2f3 s 1 d.n q
-
-abbrev pub three : ThreeOp → Size → Reg → Rm → Reg → Parts
-three ThreeOp.Andn s d q b = vex Prefix.Bare 0xc2f2 s d.n b.n q
-three ThreeOp.Pdep s d q b = vex Prefix.PF2 0xc2f5 s d.n b.n q
-three ThreeOp.Pext s d q b = vex Prefix.PF3 0xc2f5 s d.n b.n q
-three ThreeOp.Shlx s d q b = vex Prefix.P66 0xc2f7 s d.n b.n q
-three ThreeOp.Shrx s d q b = vex Prefix.PF2 0xc2f7 s d.n b.n q
-three ThreeOp.Sarx s d q b = vex Prefix.PF3 0xc2f7 s d.n b.n q
-
-abbrev pub rorx : Size → Reg → Rm → ℕ → Parts
-rorx s d q n =
-    parts Prefix.PF2 false (is_wide s) 0xc3f0 (Operands.Vex d.n 0 false q) (Trailer.One n)
-
-abbrev pub float_opcode : FloatOp → ℕ
-float_opcode FloatOp.Add = 0x0f58
-float_opcode FloatOp.Mul = 0x0f59
-float_opcode FloatOp.Sub = 0x0f5c
-float_opcode FloatOp.Div = 0x0f5e
-float_opcode (FloatOp.Of u) = 0x0f51
-
-abbrev pub by_opcode : FloatOp → Float → ℕ → Rm → Parts
-by_opcode o f d q = scalar (float_opcode o) f false d q
-
-abbrev pub float_arith : FloatOp → Float → Vreg → Rm → Parts
-float_arith FloatOp.Add f d q = by_opcode FloatOp.Add f d.n q
-float_arith FloatOp.Mul f d q = by_opcode FloatOp.Mul f d.n q
-float_arith FloatOp.Sub f d q = by_opcode FloatOp.Sub f d.n q
-float_arith FloatOp.Div f d q = by_opcode FloatOp.Div f d.n q
-float_arith (FloatOp.Of FloatUn.Sqrt) f d q = by_opcode (FloatOp.Of FloatUn.Sqrt) f d.n q
-float_arith (FloatOp.Of FloatUn.Trunc) f d q = rounding 0x3a0a FloatUn.Trunc f d q
-float_arith (FloatOp.Of FloatUn.Floor) f d q = rounding 0x3a0a FloatUn.Floor f d q
-float_arith (FloatOp.Of FloatUn.Ceil) f d q = rounding 0x3a0a FloatUn.Ceil f d q
-float_arith (FloatOp.Of FloatUn.Round) f d q = rounding 0x3a0a FloatUn.Round f d q
-float_arith (FloatOp.Of FloatUn.RoundEven) f d q = rounding 0x3a0a FloatUn.RoundEven f d q
-
-abbrev pub cond_code : Cond → ℕ
-cond_code Cond.O = 0
-cond_code Cond.No = 1
-cond_code Cond.B = 2
-cond_code Cond.Ae = 3
-cond_code Cond.E = 4
-cond_code Cond.Ne = 5
-cond_code Cond.Be = 6
-cond_code Cond.A = 7
-cond_code Cond.S = 8
-cond_code Cond.Ns = 9
-cond_code Cond.P = 10
-cond_code Cond.Np = 11
-cond_code Cond.L = 12
-cond_code Cond.Ge = 13
-cond_code Cond.Le = 14
-cond_code Cond.G = 15
-
-abbrev pub constant_by : Bool → Bool → Reg → ℕ → Parts
-constant_by true high d v = in_opcode 0xb8 false d (Trailer.Four v)
-constant_by false true d v = sized 0xc7 Size.S64 0 (Rm.Reg d) (Trailer.Four (v % 2 ^ 32))
-constant_by false false d v = in_opcode 0xb8 true d (Trailer.Eight v)
-
-abbrev pub alu_imm : ℕ → Rm → Imm → Parts
-alu_imm d q (Imm.I8 n) = with_imm 0x80 d q (Imm.I8 n)
-alu_imm d q (Imm.I16 n) =
-    cond (ltb n 0x80 || leb 0xff80 n) (any_digit 0x82 Width.W16 d q (Trailer.One (n % 256)))
-      (with_imm 0x80 d q (Imm.I16 n))
-alu_imm d q (Imm.I32 n) =
-    cond (ltb n 0x80 || leb 0xffff_ff80 n) (sized 0x83 Size.S32 d q (Trailer.One (n % 256)))
-      (with_imm 0x80 d q (Imm.I32 n))
-alu_imm d q (Imm.I64 z) =
-    cond (fits8 z) (sized 0x83 Size.S64 d q (Trailer.One (of_ℤ w8 z)))
-      (with_imm 0x80 d q (Imm.I64 z))
-
-abbrev pub extend : ℕ → Narrow → Bool → Reg → Rm → Parts
-extend o Narrow.N8 w d q = from_byte o w d.n q
-extend o Narrow.N16 w d q = prefixed Prefix.Bare (o + 1) w d.n q
-
-abbrev pub ucomis : Float → ℕ → Rm → Parts
-ucomis Float.F32 = prefixed Prefix.Bare 0x0f2e false
-ucomis Float.F64 = prefixed Prefix.P66 0x0f2e false
-
-abbrev pub mix_opcode : Mix → ℕ
-mix_opcode Mix.Tops = 0x3a4c
-mix_opcode _ = 0x38b8
-
-abbrev pub mix_wide : Mix → Bool
-mix_wide Mix.Doubles = true
-mix_wide _ = false
-
--- the last byte names the register of the mask
-abbrev pub mix_tail : Mix → Vreg → Trailer
-mix_tail Mix.Tops d = Trailer.One (d.n % 16 * 16)
-mix_tail _ d = Trailer.None
-
-abbrev pub mix_parts : Mix → Vreg → Rm → Parts
-mix_parts m d q =
-    parts Prefix.P66 false (mix_wide m) (mix_opcode m) (Operands.ModRm d.n q) (mix_tail m d)
-
-abbrev pub convert : Float → ℕ → Rm → Parts
-convert Float.F32 = scalar 0x0f5a Float.F64 false
-convert Float.F64 = scalar 0x0f5a Float.F32 false
+abbrev pub signs : Width → Reg → Vreg → Parts
+signs Width.W8 d x = between Prefix.P66 0x0fd7 d.n x Trailer.None
+signs Width.W16 d x = missing
+signs Width.W32 d x = between Prefix.Bare 0x0f50 d.n x Trailer.None
+signs Width.W64 d x = between Prefix.P66 0x0f50 d.n x Trailer.None

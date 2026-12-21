@@ -2,27 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Writing {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌^◌
-from Rattle.base.contracts {𝓁} use name-Name-read-Hidden
-from Rattle.encoding.contracts {𝓁} use encoder-Encoder-read-Hidden, words-Words-read-Hidden
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Mentions {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Constants use constant_of
+from Rattle.mir.specs.Parts use parts_left, parts_of
 use Rattle.mir_library.crate.given {𝓁} as goal
-from Rattle.mir_library.specs.Layouts use Keeps, ListsFirst
-from Rattle.std.contracts {𝓁} use collections-hash_map-map-HashMap-read-Hidden
-from native.List use length
-from std.Path use ◌≡◌
+from Rattle.mir_library.specs.Lemmas.Adding use WillAdd
+from Rattle.mir_library.specs.Mentions use in_methods, in_parts, in_references, in_terms
 
-abbrev pub layouts-writing-add_all :
-    ⦃maps : collections-hash_map-map-HashMap-read-Hidden⦄ ⦃hidden-0 : name-Name-read-Hidden⦄
-    ⦃hidden-1 : encoder-Encoder-read-Hidden⦄ ⦃hidden-2 : words-Words-read-Hidden⦄ (generics : _)
-    → goal.layouts-writing-add_all-given {0} generics
-layouts-writing-add_all generics = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ index.
-      (length now.ids ≡ index)
-      × (length now.extents ≡ index)
-      × Keeps now.args.out.old.bytes now.out.old.bytes
-      × (length now.out.old.bytes < 2 ^ 32
-          → ListsFirst generics.T-Encode.format now.args.items.now now.ids now.extents
-              now.out.old.bytes index);
+abbrev pub mentions-add_methods : goal.mentions-add_methods-given {0}
+mentions-add_methods = record {
+  loop-methods = λ now.
+      WillAdd now.args.out.old (in_methods now.args.methods) now.out.old (in_methods now.methods);
+}
+
+abbrev pub mentions-add_pointees : goal.mentions-add_pointees-given {0}
+mentions-add_pointees = record {
+  loop-part = λ now.
+      WillAdd now.args.out.old (in_parts (parts_of (constant_of now.args.constant.now))) now.out.old
+        (in_parts (parts_left now.part-iterator));
+}
+
+abbrev pub mentions-add_references : goal.mentions-add_references-given {0}
+mentions-add_references = record {
+  loop-references = λ now.
+      WillAdd now.args.out.old (in_references (body_of now.args.references)) now.out.old
+        (in_references (body_of now.references));
+}
+
+abbrev pub mentions-add_terms : goal.mentions-add_terms-given {0}
+mentions-add_terms = record {
+  loop-terms =
+      λ now. WillAdd now.args.out.old (in_terms now.args.terms) now.out.old (in_terms now.terms);
 }

@@ -1,9 +1,15 @@
--- expect: reject [Parse]
+-- expect: reject [UnboundName] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- source: docs/listing.md ("What a name means in core text", "A number has one spelling too")
-T : Type 2
-T = {7 : Type 1}
+-- In (x x : A) → B the type A sees neither name of the group: here x has one binding at A, so x@1 has none.
+data N : Type 0 where
+  zero : N
 
-t : T
-t = record {07 = Type 0}
+data B : Type 0 where
+  tt : B
+
+data IsN : N → Type 0 where
+  isn : IsN zero
+
+t : Type 0
+t = (x : N) → (x x : IsN x@1) → B

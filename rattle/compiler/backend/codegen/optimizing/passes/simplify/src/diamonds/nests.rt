@@ -1,225 +1,230 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The search for two loops that are one, as `count` over `filter`. The outer head only moves
-//! values, so a copy of it on the way round leads straight to the inner head. That pays where the
-//! outer does little, since the branch can be flattened, and where the turns are few, since they
-//! can be unrolled.
+//! What a diamond picks, and whether a branch serves it better.
 
-ghost { from Rattle.mid_flow.specs.Flow use Linked };
-ghost { from Rattle.mid_flow.specs.Nest use Nest };
-ghost { from Rattle.mid_flow.specs.Tree use InOrder };
-ghost { from Rattle.simplify.specs.Bounds.Copying use InOrderIf, OnlyListed };
+ghost { from Rattle.mid.specs.Shape use Within as Within_ };
+ghost { from Rattle.mid_flow.types use graph-Graph as Graph };
+ghost { from Rattle.simplify.specs.Flattening use Shaped };
 ghost { from Rattle.simplify.specs.Kept use Good };
 
-use crate::analyses::Analyses;
-use crate::blocks::{input_from, only_moves};
-use crate::diamonds::Threaded;
-use crate::diamonds::checked::check_of;
-use crate::diamonds::costs::cost;
+use crate::blocks::rows_of;
+use crate::diamonds::costs::selects;
+use crate::diamonds::worth::is_cheap;
+use crate::diamonds::{Diamond, chosen, diamond_at, predicted};
 use crate::ssa::roles::Roles;
-use crate::walk::threading::{Copied, Copies};
-use ids::Label;
-use mid::{BLOCKS, Func, Operand, Reg, Term, Test};
-use support::word;
+use ids::{Label, Run};
+use mid::{BinOp, Func, INSTS, Inst, Operand, Reg, Test};
+use mid_flow::graph::Graph;
+use mid_func::operand::{is_imm, reg, same};
 
-/// The most that the outer loop may do besides.
-const MAX_COST: u32 = 16;
-
-/// The head of the loop to which this head hands its values on.
-fn inner_head(f: &Func, a: &Analyses, outer: Label) -> Option<Label>
-    requires { Good f.now }
-{
-    if outer.id as usize >= f.nblocks {
-        return None;
-    }
-    let block = &f.blocks[outer.id as usize];
-    let Term::Jump { to } = block.term else {
-        return None;
-    };
-    let is_nest = a.loops.is_head[outer.id as usize] && a.loops.is_head[to.id as usize];
-    if is_nest && to.id != outer.id && only_moves(f, block.insts) {
-        Some(to)
-    } else {
-        None
+/// Whether the operand is a number, or what the test compares with one.
+fn is_bound(test: Test, a: Operand) -> bool {
+    match test {
+        Test::Int {
+            lhs,
+            rhs: Operand::Imm { .. },
+            ..
+        } => is_imm(a) || same(a, lhs),
+        _ => is_imm(a),
     }
 }
 
-/// The one block that closes the loop, where one other edge enters it.
-fn latch(a: &Analyses, head: Label) -> Option<Label>
-    requires { Linked a.now.graph × Nest a.now.loops a.now.graph × InOrder a.now.graph head.id }
-    ensures { InOrderIf a.now.graph result }
-{
-    if a.graph.npreds(head) != 2 {
-        return None;
-    }
-    let first = a.graph.pred(head, 0);
-    if a.loops.contains(&a.graph, head, first) {
-        Some(first)
-    } else {
-        Some(a.graph.pred(head, 1))
-    }
-}
-
-/// Whether the block is a cheap arm of a branch in the inner loop.
-fn is_arm_of(f: &Func, a: &Analyses, roles: &Roles, arm: Label, inner: Label) -> bool
+/// Whether each select would choose between two numbers, or hold a value to a limit.
+pub fn picks_numbers(f: &Func, roles: &Roles, d: &Diamond) -> bool
     requires {
-        Good f.now × Linked a.now.graph × Nest a.now.loops a.now.graph × InOrder a.now.graph arm.id
+        Good f.now × Within_ d.now.yes.inputs f.now.ninsts × Within_ d.now.no.inputs f.now.ninsts
     }
 {
-    if arm.id as usize >= f.nblocks {
-        return false;
-    }
-    let block = &f.blocks[arm.id as usize];
-    if !matches!(block.term, Term::Jump { .. }) && check_of(f, arm).is_none() {
-        return false;
-    }
-    if a.graph.npreds(arm) != 1 || cost(f, roles, block.insts) > MAX_COST {
-        return false;
-    }
-    let from = a.graph.pred(arm, 0);
-    let Term::Branch { .. } = f.blocks[from.id as usize].term else {
-        return false;
-    };
-    a.loops.contains(&a.graph, inner, from)
-}
-
-/// Whether the block is the cheap rest of such an arm, after a check.
-fn follows_check(f: &Func, a: &Analyses, roles: &Roles, rest: Label, inner: Label) -> bool
-    requires {
-        Good f.now × Linked a.now.graph × Nest a.now.loops a.now.graph × InOrder a.now.graph rest.id
-    }
-{
-    if rest.id as usize >= f.nblocks || a.graph.npreds(rest) != 1 {
-        return false;
-    }
-    let block = &f.blocks[rest.id as usize];
-    let arm = a.graph.pred(rest, 0);
-    matches!(block.term, Term::Jump { .. })
-        && cost(f, roles, block.insts) <= MAX_COST
-        && check_of(f, arm).is_some()
-        && is_arm_of(f, a, roles, arm, inner)
-}
-
-/// The latch of the outer loop, if it is a cheap arm of a branch in the inner loop.
-fn way_round(f: &Func, a: &Analyses, roles: &Roles, outer: Label, inner: Label) -> Option<Label>
-    requires {
-        Good f.now
-        × Linked a.now.graph
-        × Nest a.now.loops a.now.graph
-        × InOrder a.now.graph outer.id
-    }
-{
-    let arm = latch(a, outer)?;
-    if is_arm_of(f, a, roles, arm, inner) || follows_check(f, a, roles, arm, inner) {
-        Some(arm)
-    } else {
-        None
-    }
-}
-
-/// The most heads in a row that hand their values on.
-const MAX_HEADS: u32 = 4;
-
-/// The number that the head's `read` holds where a run first comes to it. One that is set below
-/// `outer` is set anew on each way round it, and does not count.
-fn start_of(f: &Func, a: &Analyses, head: Label, read: Reg, outer: Label) -> Option<u64>
-    requires { Good f.now }
-{
-    let (mut head, mut read, mut is_below) = (head, read, true);
-    for counter in 0..2 * MAX_HEADS {
-        let at = head.id as usize % BLOCKS;
-        let above = a.dom.idom[at];
-        if !a.loops.is_head[at] || head.id as usize >= f.nblocks || above.id as usize >= f.nblocks {
-            return None;
+    for k in 0..d.yes.inputs.len {
+        let inst = f.insts[(d.yes.inputs.first + k) as usize];
+        if let Inst::Select { yes, no, .. } = chosen(f, roles, d, inst) {
+            if !is_bound(d.test, yes) || !is_bound(d.test, no) {
+                return false;
+            }
         }
-        let Operand::Reg { reg: phi } = input_from(f, head, read)? else {
-            return None;
-        };
-        is_below &= head.id != outer.id;
-        match input_from(f, above, phi)? {
-            Operand::Imm { .. } if is_below => return None,
-            Operand::Imm { bits } => return Some(bits),
-            Operand::Reg { reg } => read = reg,
-        }
-        head = above;
     }
-    None
+    true
 }
 
-/// How far from its bound a counter may start, at least and at most.
-const MIN_TURNS: u64 = 2;
-
-const MAX_TURNS: u64 = 16;
-
-fn is_near(start: u64, bound: u64) -> bool {
-    let apart = word::sub(start, bound).min(word::sub(bound, start));
-    MIN_TURNS <= apart && apart <= MAX_TURNS
+/// What the register comes from at the start of the branch's block.
+pub fn origin(f: &Func, d: &Diamond, of: Reg) -> Reg
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    let past_yes = predicted::source_before(f, d.yes.body, of);
+    let past_arms = predicted::source_before(f, d.no.body, past_yes);
+    predicted::source_before(f, f.blocks[d.from.id as usize].insts, past_arms)
 }
 
-/// Whether the innermost of the heads tests a value that starts near its bound, as over an array.
-fn counts_few(f: &Func, a: &Analyses, outer: Label) -> bool
+/// Whether the block starts by taking the register from the way in, as a loop's head does.
+pub fn is_taken(f: &Func, b: Label, r: Reg) -> bool
     requires { Good f.now }
 {
-    let mut head = outer;
-    for counter in 0..MAX_HEADS {
-        head = inner_head(f, a, head).unwrap_or(head);
+    let insts = rows_of(f, b);
+    for row in insts.first..insts.first + insts.len {
+        let inst = f.insts[row as usize];
+        if let Inst::Move { dst, .. } = inst {
+            if dst.id == r.id {
+                return true;
+            }
+        }
     }
-    let block = f.blocks[head.id as usize % BLOCKS];
-    let term = block.term;
-    let Term::Branch {
-        test: Test::Int {
-            lhs: Operand::Reg { reg },
+    false
+}
+
+/// Whether the test compares what the block `made` finds at `kept`, or its key, and `other` comes
+/// from elsewhere. From a block above, only a place that the last turn handed on counts.
+pub fn keeps(f: &Func, d: &Diamond, made: Label, kept: Operand, other: Operand) -> bool
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    let (Operand::Reg { reg: place }, Operand::Reg { reg: new }) = (kept, other) else {
+        return false;
+    };
+    predicted::tests_item_at(f, rows_of(f, made), d.test, place)
+        && origin(f, d, new).id != origin(f, d, place).id
+        && (made.id == d.from.id || is_taken(f, d.merge, place))
+}
+
+/// Whether the branch looks for the place of the least item or key. It seldom changes, and a
+/// select would make each turn wait for the last turn's load.
+pub fn keeps_place(f: &Func, roles: &Roles, d: &Diamond, made: Label) -> bool
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    for k in 0..d.yes.inputs.len {
+        let inst = f.insts[(d.yes.inputs.first + k) as usize];
+        if let Inst::Select { yes, no, .. } = chosen(f, roles, d, inst) {
+            if keeps(f, d, made, no, yes) || keeps(f, d, made, yes, no) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_compared(test: Test, a: Operand) -> bool {
+    match test {
+        Test::Int { lhs, rhs, .. } => same(a, lhs) || same(a, rhs),
+        Test::Float { .. } => false,
+    }
+}
+
+/// Whether the one select is the lesser or the greater of what the test compares, or picks between
+/// two differences, as a distance does. Data decide such a test, so it is seldom predicted.
+pub fn picks_by_order(f: &Func, roles: &Roles, d: &Diamond) -> bool
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    if selects(f, roles, d) != 1 {
+        return false;
+    }
+    for k in 0..d.yes.inputs.len {
+        let inst = f.insts[(d.yes.inputs.first + k) as usize];
+        if let Inst::Select { yes, no, .. } = chosen(f, roles, d, inst) {
+            return (is_compared(d.test, yes) && is_compared(d.test, no))
+                || (predicted::is_difference(f, d.yes.body, yes)
+                    && predicted::is_difference(f, d.no.body, no));
+        }
+    }
+    false
+}
+
+/// How many lines of a chain are followed.
+const MAX_CHAIN: usize = 8;
+
+/// What the line costs in products. A small factor takes none, and a division by a number two.
+fn products_of(line: Inst) -> u32 {
+    match line {
+        Inst::Bin {
+            op: BinOp::Mul,
             rhs: Operand::Imm { bits },
             ..
-        },
-        ..
-    } = term
-    else {
+        } => (bits > 10) as u32,
+        Inst::Bin {
+            op: BinOp::Mul | BinOp::MulHigh,
+            ..
+        } => 1,
+        Inst::Div { .. } => 2,
+        _ => 0,
+    }
+}
+
+fn is_among(chain: &[Reg; MAX_CHAIN], a: Operand) -> bool {
+    let mut found = false;
+    for k in 0..MAX_CHAIN {
+        found |= same(a, reg(chain[k]));
+    }
+    found
+}
+
+/// The products among the lines that follow from `kept`.
+fn products_from(f: &Func, insts: Run, kept: Reg) -> u32 {
+    let (mut chain, mut len, mut count) = ([kept; MAX_CHAIN], 1usize, 0u32);
+    for k in 0..insts.len {
+        let line = f.insts[(insts.first as usize % INSTS + k as usize % INSTS) % INSTS];
+        let (dst, follows) = match line {
+            Inst::Bin { dst, lhs, rhs, .. } | Inst::Div { dst, lhs, rhs, .. } => {
+                (dst, is_among(&chain, lhs) || is_among(&chain, rhs))
+            }
+            Inst::Zext { dst, src, .. } | Inst::AssumeFits { dst, src, .. } => {
+                (dst, is_among(&chain, reg(src)))
+            }
+            _ => (kept, false),
+        };
+        if follows {
+            chain[len % MAX_CHAIN] = dst;
+            len = len.saturating_add(1);
+            count = count.saturating_add(products_of(line));
+        }
+    }
+    count
+}
+
+/// Whether a select, on a test of what was loaded, keeps a value or takes what two products make of
+/// it. The next turn would wait for them about as long as for a missed branch.
+fn waits_for_products(f: &Func, roles: &Roles, d: &Diamond) -> bool
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    for k in 0..d.yes.inputs.len {
+        let inst = f.insts[(d.yes.inputs.first + k) as usize];
+        if let Inst::Select {
+            yes: Operand::Reg { reg: a },
+            no: Operand::Reg { reg: b },
+            ..
+        } = chosen(f, roles, d, inst)
+        {
+            if products_from(f, d.yes.body, b) >= 2 || products_from(f, d.no.body, a) >= 2 {
+                return predicted::tests_load(f, f.blocks[d.from.id as usize].insts, d.test);
+            }
+        }
+    }
+    false
+}
+
+/// Whether a branch beats a select here: it keeps the place that it compares with or, unless it
+/// picks by an order, it tests a slow quotient, the arm picks a switch's case, or an arm divides
+/// before the test of a mask, which would wait for both arms.
+pub fn is_better_predicted(f: &Func, roles: &Roles, d: &Diamond) -> bool
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    if keeps_place(f, roles, d, d.from) || waits_for_products(f, roles, d) {
+        return true;
+    }
+    if picks_by_order(f, roles, d) {
+        return false;
+    }
+    predicted::tests_quotient(f, f.blocks[d.from.id as usize].insts, d.test)
+        || predicted::picks_case(f, d.yes.inputs, d.merge)
+        || (an_arm_divides(f, d) && predicted::leads_to_mask(f, d.merge))
+}
+
+fn an_arm_divides(f: &Func, d: &Diamond) -> bool {
+    predicted::divides(f, d.yes.body) || predicted::divides(f, d.no.body)
+}
+
+pub fn ends_in_cheap_branch(f: &Func, g: &Graph, roles: &Roles, from: Label) -> bool
+    requires { Good f.now × (from.id < f.now.nblocks) }
+{
+    let Some(d) = diamond_at(f, g, from) else {
         return false;
     };
-    match start_of(f, a, head, reg, outer) {
-        Some(start) => is_near(start, bits),
-        None => false,
-    }
-}
-
-fn propose(copies: &mut Copies, ends: &mut Threaded, from: Label, to: Label)
-    ensures { OnlyListed copies.old copies.new }
-{
-    if !ends.touches(from) {
-        let blocks = 1;
-        ends.add(copies, Copied { from, to, blocks });
-    }
-}
-
-/// Gives each way round the loop a copy of its head.
-fn propose_each(a: &Analyses, copies: &mut Copies, ends: &mut Threaded, outer: Label)
-    requires { Linked a.now.graph × Nest a.now.loops a.now.graph × InOrder a.now.graph outer.id }
-    ensures { OnlyListed copies.old copies.new }
-{
-    for k in 0..a.graph.npreds(outer) {
-        let from = a.graph.pred(outer, k);
-        if a.loops.contains(&a.graph, outer, from) {
-            propose(copies, ends, from, outer);
-        }
-    }
-}
-
-/// Adds the copies to those that threading proposes, whose `ends` are marked.
-pub fn join(f: &Func, a: &Analyses, roles: &Roles, copies: &mut Copies, ends: &mut Threaded)
-    requires { Good f.now × Linked a.now.graph × Nest a.now.loops a.now.graph }
-    ensures { OnlyListed copies.old copies.new }
-{
-    for i in 1..a.graph.norder {
-        let outer = a.graph.order[i];
-        let Some(inner) = inner_head(f, a, outer) else {
-            continue;
-        };
-        if counts_few(f, a, outer) {
-            propose_each(a, copies, ends, outer);
-        } else if let Some(arm) = way_round(f, a, roles, outer, inner) {
-            propose(copies, ends, arm, outer);
-        }
-    }
+    is_cheap(f, roles, &d)
 }

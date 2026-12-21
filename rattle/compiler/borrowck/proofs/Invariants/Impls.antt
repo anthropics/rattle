@@ -2,85 +2,80 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Impls {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Loans {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Wide
+pub mod Threats
+pub mod Paths
+pub mod Liveness
+pub mod Escapes
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Faults use KeepsFault
+from Rattle.borrowck.specs.Ids.Facts use HasPlace, HasStep, IsAccess, IsSearch
 from Rattle.borrowck.specs.Ids.Tables use Grows
-from Rattle.borrowck.specs.Internal.Known.Impls use AreParameters
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Lists use sum_by
-from native.List use drop, length
+from RattleLemmas.Options use IfSome
 from std.Path use ◌≡◌
 
-abbrev pub impls-assume_header : goal.impls-assume_header-given {0}
-impls-assume_header = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. Grows now.relations-initial.old.tables now.relations.old.tables;
+abbrev pub loans-change_in_guard : goal.loans-change_in_guard-given {0}
+loans-change_in_guard = record {
+  loop-steps = λ now. now.steps.end ≡ now.steps-initial.end;
+  loop-accesses = λ now. now.accesses.end ≡ now.accesses-initial.end;
 }
 
-abbrev pub impls-check_header : goal.impls-check_header-given {0}
-impls-check_header = record {
-  loop-index = λ now.
-      loops.Counted now.index-iterator-initial now.index-iterator
-        λ index-index. Grows now.relations-initial.old.tables now.relations.old.tables;
-}
+abbrev pub loans-conflict_at : goal.loans-conflict_at-given {0}
+loans-conflict_at = record { loop-accesses = λ now. now.accesses.end ≡ now.accesses-initial.end }
 
-abbrev pub impls-copies_fields : goal.impls-copies_fields-given {0}
-impls-copies_fields = record {
-  loop-variant = λ now.
-      loops.Counted now.variant-iterator-initial now.variant-iterator λ variant-index.
-        Grows now.relations-initial.tables now.relations.tables
-        × (now.next
-              + sum_by (λ it. length it.fields) (drop variant-index now.variant-iterator-initial)
-            ≤ length now.witnesses.now);
-}
+abbrev pub loans-drop_reaches : goal.loans-drop_reaches-given {0}
+loans-drop_reaches = record { loop-place = λ now. HasPlace now.facts.now now.place }
 
-abbrev pub impls-impl-Scratch-errors_in_impl : goal.impls-impl-Scratch-errors_in_impl-given {0}
-impls-impl-Scratch-errors_in_impl = record {
-  loop-id = λ now.
-      loops.Counted now.id-iterator-initial now.id-iterator
-        λ id-index. KeepsFault now.relations-initial.old.tables now.relations.old.tables;
-}
-
-abbrev pub impls-infer_lifetimes_after : goal.impls-infer_lifetimes_after-given {0}
-impls-infer_lifetimes_after = record {
+abbrev pub loans-impl-Loans-find_alive : goal.loans-impl-Loans-find_alive-given {0}
+loans-impl-Loans-find_alive = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Grows now.relations-initial.old.tables now.relations.old.tables
-          × (index-at < now.relations.old.tables.origins)
-          × (now.lifetimes.end ≤ now.relations.old.tables.regions)
-          × (now.lifetimes.end - now.lifetimes.start ≡ index-at)
-          × (now.picked.end ≡ now.picked-initial.end)
-          × (now.picked.end - now.picked.start + min index-at now.kept
-              ≡ now.picked-initial.end - now.picked-initial.start);
+        now.index λ index-at. Unit;
 }
 
-abbrev pub impls-own_parameters : goal.impls-own_parameters-given {0}
-impls-own_parameters = record {
+abbrev pub loans-impl-Loans-find_conflict : goal.loans-impl-Loans-find_conflict-given {0}
+loans-impl-Loans-find_conflict = record {
+  loop-next = λ now.
+      IsSearch now.facts.now now.self.old.visitors now.self.old.pending
+      × IfSome now.next (HasStep now.facts.now);
+}
+
+abbrev pub loans-impl-Loans-find_holders : goal.loans-impl-Loans-find_holders-given {0}
+loans-impl-Loans-find_holders = record {
+  loop-tables = λ now. Grows now.tables-initial.old now.tables.old;
+}
+
+abbrev pub loans-impl-Loans-run : goal.loans-impl-Loans-run-given {0}
+loans-impl-Loans-run = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. AreParameters now.member.now.generics.inherited index-at now.types;
+        now.index λ index-at. Grows now.tables-initial.old now.tables.old;
 }
 
-abbrev pub impls-push_errors : goal.impls-push_errors-given {0}
-impls-push_errors = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub loans-is_brief : goal.loans-is_brief-given {0}
+loans-is_brief = record {
+  loop-steps = λ now. now.steps.end ≡ now.steps-initial.end;
+  loop-accesses = λ now. now.accesses.end ≡ now.accesses-initial.end;
 }
 
-abbrev pub impls-require_witnesses_for : goal.impls-require_witnesses_for-given {0}
-impls-require_witnesses_for = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Grows now.relations-initial.old.tables now.relations.old.tables;
+abbrev pub loans-is_in_element : goal.loans-is_in_element-given {0}
+loans-is_in_element = record { loop-facts = λ now. HasPlace now.facts.now now.place }
+
+abbrev pub loans-is_last_reborrow : goal.loans-is_last_reborrow-given {0}
+loans-is_last_reborrow = record { loop-access = λ now. IsAccess now.facts.now now.access }
+
+abbrev pub loans-is_stored_in : goal.loans-is_stored_in-given {0}
+loans-is_stored_in = record { loop-place = λ now. HasPlace now.facts.now now.place }
+
+abbrev pub loans-is_straight : goal.loans-is_straight-given {0}
+loans-is_straight = record {
+  loop-offset = λ now.
+      loops.Ranged now.offset-initial
+        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
+        λ offset-at. Unit;
 }
 
-abbrev pub impls-witnesses_fit_self : goal.impls-witnesses_fit_self-given {0}
-impls-witnesses_fit_self = record {
-  loop-witness = λ now.
-      loops.Counted now.witness-iterator-initial now.witness-iterator
-        λ witness-index. Grows now.relations-initial.tables now.relations.tables;
-}
+abbrev pub loans-kills : goal.loans-kills-given {0}
+loans-kills = record { loop-accesses = λ now. now.accesses.end ≡ now.accesses-initial.end }

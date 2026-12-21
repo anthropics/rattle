@@ -1,28 +1,41 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected `u8`, found `&str`
+ --> refused.rs:7:5
+  |
+7 |     "a"
+  |     ^^^
 
-//! A string literal is a borrowed `str`, and nothing else.
+error: expected `String`, found `&str`
+  --> refused.rs:11:26
+   |
+11 |     let _owned: String = "c";
+   |                          ^^^
 
-fn as_a_number() -> u8 {
-    "a"
-}
+error: expected `&[u8]`, found `&str`
+  --> refused.rs:12:25
+   |
+12 |     let _bytes: &[u8] = "d";
+   |                         ^^^
 
-fn as_other_text() {
-    let _owned: String = "c";
-    let _bytes: &[u8] = "d";
-}
+error: `&str` has no method `missing` in scope
+  --> refused.rs:16:9
+   |
+16 |     "f".missing();
+   |         ^^^^^^^
 
-fn with_no_such_method() {
-    "f".missing();
-}
+error: a borrowed value doesn't live long enough
+  --> refused.rs:22:1
+   |
+22 | }
+   | ^
+note: the borrow is at refused.rs:21:5
+   |
+21 |     &text
+   |     ^^^^^
 
-fn outlives_its_variable() -> &'static &'static str {
-    let text = "x";
-    &text
-}
+error: a borrowed value doesn't live long enough
+  --> refused.rs:25:12
+   |
+25 |     &mut "k"
+   |            ^
 
-fn written_for_good() -> &'static mut &'static str {
-    &mut "k"
-}
-
-fn main() {}
+found 6 errors

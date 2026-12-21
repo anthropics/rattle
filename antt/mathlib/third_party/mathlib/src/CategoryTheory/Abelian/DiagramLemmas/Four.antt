@@ -1,900 +1,1018 @@
--- Copyright (c) 2020 Markus Himmel. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel, Joël Riou
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The four and five lemmas
+-- # Long exact sequence for the kernel and cokernel of a composition
 --
--- Consider the following commutative diagram with exact rows in an abelian category `C`:
+-- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms in an abelian category, we construct a
+-- long exact sequence:
+-- `𝟘 ⟶ Limits.ker f ⟶ Limits.ker (f ≫ g) ⟶ Limits.ker g ⟶ Limits.coker f ⟶ Limits.coker (f
+-- ≫ g) ⟶ Limits.coker g ⟶ 𝟘`.
 --
+-- This is obtained by applying the snake lemma to the following morphism of
+-- exact sequences, where the rows are the obvious split exact sequences
 -- ```
--- A ---f--> B ---g--> C ---h--> D ---i--> E
--- |         |         |         |         |
--- α         β         γ         δ         ε
--- |         |         |         |         |
--- v         v         v         v         v
--- A' --f'-> B' --g'-> C' --h'-> D' --i'-> E'
+-- 0 ⟶ X ⟶ X ⊞ Y ⟶ Y ⟶ 0
+--     |f    |φ    |g
+--     v     v     v
+-- 0 ⟶ Y ⟶ Y ⊞ Z ⟶ Z ⟶ 0
+-- ```
+-- and `φ` is given by the following matrix:
+-- ```
+-- (f  -𝟙 Y)
+-- (0     g)
 -- ```
 --
--- We show:
--- - the "mono" version of the four lemma: if `α` is an epimorphism and `β` and `δ` are
---   monomorphisms, then `γ` is a monomorphism,
--- - the "epi" version of the four lemma: if `β` and `δ` are epimorphisms and `ε` is a monomorphism,
---   then `γ` is an epimorphism,
--- - the five lemma: if `α`, `β`, `δ` and `ε` are isomorphisms, then `γ` is an isomorphism.
---
--- ## Implementation details
---
--- The diagram of the five lemma is given by a morphism in the category `ComposableArrows C 4`
--- between two objects which satisfy `ComposableArrows.Exact`. Similarly, the two versions of the
--- four lemma are stated in terms of the category `ComposableArrows C 3`.
---
--- The five lemma is deduced from the two versions of the four lemma. Both of these versions are
--- proved separately.
---
--- ## Tags
---
--- four lemma, five lemma, diagram lemma, diagram chase
+-- Indeed the snake lemma gives an exact sequence involving the kernels and cokernels of the
+-- vertical maps: in order to get the expected long exact sequence, it suffices to obtain
+-- isomorphisms `Limits.ker φ ≅ Limits.ker (f ≫ g)` and `Limits.coker φ ≅ Limits.coker (f ≫ g)`.
 
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
 use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_le as Nat-has_le
-from mathlib.Algebra.Group.Basic use add-sub_cancel
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplex-coded, ShortComplexᶜ
+from mathlib.Algebra.Homology.ShortComplex.Basic use
+    ShortComplex, ShortComplex-has_zero_hom, ShortComplex-has_zero_morphisms,
+    ShortComplex-preserves_zero_morphisms_π₁, ShortComplex-preserves_zero_morphisms_π₂,
+    ShortComplex-preserves_zero_morphisms_π₃, ShortComplexᶜ
 from mathlib.Base.Data use ℕ_coded
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_zero_object, Abelian-to_is_normal_mono_category, Abelian-to_preadditive
-from mathlib.CategoryTheory.Abelian.Refinements use surjective_up_to_refinements_of_Epi
+from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-has_cokernels
 use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Basic.Epi
 use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
 from mathlib.CategoryTheory.ComposableArrows.Basic use ComposableArrows
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
-use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
-    regular_mono_category_of_normal_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    is_regular_mono_of_is_split_mono, strong_mono_category_of_regular_mono_category,
-    strong_mono_of_is_regular_mono
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use balanced_of_strong_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject-zero', IsZero
-use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+    biprod-desc, biprod-fst, biprod-hom_ext, biprod-hom_ext', biprod-inl, biprod-inl-desc,
+    biprod-inl-desc_assoc, biprod-inl-fst, biprod-inl-snd, biprod-inl_mono, biprod-inr,
+    biprod-inr-desc, biprod-inr-desc_assoc, biprod-inr-fst, biprod-inr-snd, biprod-lift,
+    biprod-lift-fst, biprod-lift-snd, biprod-snd, biprod-snd_epi, ◌⊞⟨◌⟩◌
+use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone
+use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBiproduct
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    coequalizer-hom_ext, coequalizer-π_epi, equalizer-hom_ext, equalizer-ι_mono
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use
+    HasCokernels-has_colimit, cokernel, cokernel-condition, cokernel-desc, cokernel-desc_epi,
+    cokernel-map, cokernel-π, cokernel-π-desc, cokernel_is_cokernel, kernel, kernel-condition,
+    kernel-condition_assoc, kernel-lift, kernel-lift-ι, kernel-lift-ι_assoc, kernel-lift_mono,
+    kernel-map, kernel-ι, kernel_is_kernel
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.Order.Fin.Basic use Fin-partial_order
+from mathlib.CategoryTheory.Preadditive.Biproducts use
+    biprod-decomp_hom_from, biprod-ext_from_iffᵖ, biprod-lift-desc
+from mathlib.Instances.Parts.Limits use
+    add_groups, additive_categories, categories, encodings, limits
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddGroup-to_subtraction_monoid, AddZero-to_add, Nat-has_le, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, add-neg-eq-zero, add-neg_cancel, add-zero,
+    neg-add-eq-zero, neg-add-eq-zeroᵖ, neg-add_cancel, neg-zero, zero-add
 from mathlib.Prelude.Base use
-    #', Coded, El-encodes, Zero, ap, ap₂, dec, enc, in_eq, in_refl, obtain, out_eq, refl, subst,
-    sym, Π_encodes, ℕ, ℕ#, ⇓, ∃_encodes, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌∙◌, ◌≐◌,
-    ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use Fin-coded, Nat-preorder, PartialOrder-to_preorder, le_rfl
+    Coded, El-mere, ap, ap₂, dec, in_eq, law, obtain₂, out_and, out_eq, refl, sym, ⇑, ⇓, 𝟘, -◌, ◌+◌,
+    ◌-◌, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Basic use Nat-preorder, le_rfl
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Epi, Epi-encodes, Functor-coded, HasZeroMorphisms-zero,
-    IsIso, Mono, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, cancel_Epi, cancel_Mono, comp-zero, zero-comp, 𝟙ᶜ,
-    ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, 𝟙⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
+    Category, Category-to_category_struct, CategoryStruct-comp, Epi, IsColimit, IsLimit, Mono,
+    comp-zero, epi_comp, epi_id, mono_comp, mono_id, zero-comp, ◌≫◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
+mod CokernelCofork where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork use
+      is_colimit_map_cocone_equiv
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork use of_π
+
+  pub mod IsColimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.IsColimit use of_π'
+
 mod ComposableArrows where
-  pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows use
-      Exact, Exact₂-mk, IsComplex-zero', nat_add_le_functor-obj-Exact
-  pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use
-      app', map', map'-comp, mk₂, mk₃, mk₄, nat_add_le_functor, nat_add_le_functor-app',
-      naturality', obj', δ_last_functor, δ₀_functor
-  unfoldable pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use
-      hom_mk₂, hom_mk₃, hom_mk₄
+  pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows use Exact
+  pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use map', mk₅
 
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows.Exact use
-        exact, iff_δ_last, iff_δ₀, of_δ₀, to_is_complex
+mod KernelFork where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.KernelFork use
+      is_limit_map_cone_equiv
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork use of_ι
 
-  pub mod IsComplex where
-    pub from mathlib.Algebra.Homology.ExactSequence.ComposableArrows.IsComplex use zero
+  pub mod IsLimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork.IsLimit use of_ι'
 
-mod Epi where
-  pub from mathlib.CategoryTheory.Abelian.Refinements.Epi use iff_surjective_up_to_refinements
-  pub from mathlib.CategoryTheory.Category.Basic.Epi use intro
-
-mod IsIso where
-  pub from mathlib.CategoryTheory.Balanced.IsIso use of_Mono_of_Epi
-  pub from mathlib.CategoryTheory.Iso.IsIso use intro
-
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use
-      epi, eq_of_src, is_iso, mono, zero
-
-pub mod ShortComplex where
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use
+      hom_ext, mk, zero-τ₁, zero-τ₂, zero-τ₃, π₁, π₂, π₃
   pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
-  unfoldable pub from mathlib.Algebra.Homology.ExactSequence.ShortComplex use
-      map_to_composable_arrows
+  pub from mathlib.Algebra.Homology.ShortComplex.Limits.ShortComplex use
+      is_colimit_of_is_colimit_π, is_limit_of_is_limit_π
+  pub from mathlib.Algebra.Homology.ShortComplex.SnakeLemma.ShortComplex use SnakeInput
 
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ExactSequence.ShortComplex.Exact use
-        Exact-to_composable_arrows
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use iff_Epi, iff_Mono
-    pub from mathlib.CategoryTheory.Abelian.Refinements.ShortComplex.Exact use
-        Exact-up_to_refinements
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use mk
+    unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comp
 
-pub mod Abelian where
-  Mono-of_Epi_of_Mono_of_Mono'-zero-le-three : ℕ# 0 ≤ 3
-  Mono-of_Epi_of_Mono_of_Mono'-zero-le-three = omega only nat_arith
+  pub mod SnakeInput where
+    pub from mathlib.Algebra.Homology.ShortComplex.SnakeLemma.ShortComplex.SnakeInput use
+        snake_lemma, δ, δ-eq
 
-  Mono-of_Epi_of_Mono_of_Mono'-one-le-two : ℕ# 1 ≤ 2
-  Mono-of_Epi_of_Mono_of_Mono'-one-le-two = omega only nat_arith
+  pub mod Splitting where
+    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Splitting use
+        exact, of_has_binary_biproduct
 
-  Mono-of_Epi_of_Mono_of_Mono'-zero-le-one : ℕ# 0 ≤ 1
-  Mono-of_Epi_of_Mono_of_Mono'-zero-le-one = omega only nat_arith
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C} where
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms,
+  -- this is the morphism `kernel (f ≫ g) ⟶ X ⊞⟨ 𝒞 ⟩ Y` which
+  -- "sends `x` to `(x, f x)`".
+  unfoldable pub kernel_cokernel_comp_sequence-ι :
+      {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → kernel (f ≫ g) ⟶⟨ 𝒞 ⟩ X ⊞⟨ 𝒞 ⟩ Y
+  kernel_cokernel_comp_sequence-ι f g = biprod-lift (kernel-ι (f ≫ g)) (kernel-ι (f ≫ g) ≫ f)
 
-  Mono-of_Epi_of_Mono_of_Mono'-two-le-three : ℕ# 2 ≤ 3
-  Mono-of_Epi_of_Mono_of_Mono'-two-le-three = omega only nat_arith
+  pub kernel_cokernel_comp_sequence-ι-fst : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → kernel_cokernel_comp_sequence-ι f g ≫ biprod-fst 𝒞 ≡ kernel-ι (f ≫ g)
+  unfolding kernel_cokernel_comp_sequence-ι
+  kernel_cokernel_comp_sequence-ι-fst f g = biprod-lift-fst _ _
 
-  Mono-of_Epi_of_Mono_of_Mono'-one-le-three : ℕ# 1 ≤ 3
-  Mono-of_Epi_of_Mono_of_Mono'-one-le-three = omega only nat_arith
+  pub kernel_cokernel_comp_sequence-ι-fst_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : X ⟶⟨ 𝒞 ⟩ Z₂)
+      → kernel_cokernel_comp_sequence-ι f g ≫ biprod-fst 𝒞 ≫ h ≡ kernel-ι (f ≫ g) ≫ h
+  kernel_cokernel_comp_sequence-ι-fst_assoc f g h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-ι-fst f g) h
 
-  pub Mono-of_Epi_of_Mono_of_Mono' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {R₁ R₂ : ComposableArrows 𝒞 3} (φ : R₁ ⟹ R₂)
-      (hR₁ : ComposableArrows.map' R₁ 0 2 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl)
-        ≡ 𝟘)
-      (hR₁' : ComposableArrows.Exact (
-        ComposableArrows.mk₂
-          (ComposableArrows.map' R₁ 1 2 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl))
-          (ComposableArrows.map' R₁ 2 3 (Nat.le_of_ble-eq-true refl) le_rfl)))
-      (hR₂ : ComposableArrows.Exact (
-        ComposableArrows.mk₂
-          (ComposableArrows.map' R₂ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl))
-          (ComposableArrows.map' R₂ 1 2 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl))))
-      (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-      (h₁ : Mono (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-      (h₃ : Mono (ComposableArrows.app' φ 3 le_rfl))
-      → Mono (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl))
-  Mono-of_Epi_of_Mono_of_Mono' {R₁} φ hR₁ hR₁' hR₂ h₀ h₁ h₃ =
-      let a : 0 ≤ 1 = omega nat_arith in
-      let b : 1 ≤ 2 = omega nat_arith in
-      let c : 2 ≤ 3 = omega nat_arith in
-      let d : 1 ≤ 3 = omega nat_arith in
-      Preadditive.Mono-of_cancel_zero _ λ A f₂ e.
-        obtain
-          (ShortComplex.Exact.Exact-up_to_refinements (ComposableArrows.Exact.exact hR₁' 0 le_rfl)
-            f₂
-            ((cancel_Mono _ ⦃monof = h₃⦄).0 (
-              Category.assoc _ _ _
-              ∙ ap (f₂ ≫◌) (ComposableArrows.naturality' φ 2 3 c le_rfl)
-              ∙ sym (Category.assoc _ _ _)
-              ∙ Reassoc.eq-whisker' e _
-              ∙ zero-comp
-              ∙ sym zero-comp)))
-          λ A₁ H. obtain H λ π₁ H. obtain H λ ep₁ H. obtain H λ f₁ hf₁.
-            obtain
-              (ShortComplex.Exact.Exact-up_to_refinements
-                (ComposableArrows.Exact.exact hR₂ 0 le_rfl) (f₁ ≫ ComposableArrows.app' φ 1 d)
-                (Category.assoc _ _ _
-                  ∙ ap (f₁ ≫◌) (sym (ComposableArrows.naturality' φ 1 2 b c))
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ Reassoc.eq-whisker' (sym hf₁) _
-                  ∙ Category.assoc _ _ _
-                  ∙ ap (π₁ ≫◌) e
-                  ∙ comp-zero))
-              λ A₂ H. obtain H λ π₂ H. obtain H λ ep₂ H. obtain H λ g₀ hg₀.
-                obtain
-                  (surjective_up_to_refinements_of_Epi (ComposableArrows.app' φ 0 _) ⦃epif = h₀⦄ g₀)
-                  λ A₃ H. obtain H λ π₃ H. obtain H λ ep₃ H. obtain H λ f₀ hf₀.
-                    let h₄ : f₀ ≫ ComposableArrows.map' R₁ 0 1 a d ≡ π₃ ≫ π₂ ≫ f₁ =
-                      (cancel_Mono _ ⦃monof = h₁⦄).0 (
+  pub kernel_cokernel_comp_sequence-ι-snd : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → kernel_cokernel_comp_sequence-ι f g ≫ biprod-snd 𝒞 ≡ kernel-ι (f ≫ g) ≫ f
+  unfolding kernel_cokernel_comp_sequence-ι
+  kernel_cokernel_comp_sequence-ι-snd f g = biprod-lift-snd _ _
+
+  pub kernel_cokernel_comp_sequence-ι-snd_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Y ⟶⟨ 𝒞 ⟩ Z₂)
+      → kernel_cokernel_comp_sequence-ι f g ≫ biprod-snd 𝒞 ≫ h ≡ kernel-ι (f ≫ g) ≫ f ≫ h
+  kernel_cokernel_comp_sequence-ι-snd_assoc f g h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-ι-snd f g) h
+      ∙ Category.assoc _ _ h
+
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms,
+  -- this is the morphism `X ⊞⟨ 𝒞 ⟩ Y ⟶ Y ⊞⟨ 𝒞 ⟩ Z` given by the matrix
+  -- ```
+  -- (f  -𝟙 Y)
+  -- (0     g)
+  -- ```
+  unfoldable pub kernel_cokernel_comp_sequence-φ :
+      {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → X ⊞⟨ 𝒞 ⟩ Y ⟶⟨ 𝒞 ⟩ Y ⊞⟨ 𝒞 ⟩ Z
+  kernel_cokernel_comp_sequence-φ f g = biprod-desc (f ≫ biprod-inl 𝒞) (biprod-lift (- 𝟙⟨ 𝒞 ⟩ Y) g)
+
+  pub kernel_cokernel_comp_sequence-inl-φ : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → biprod-inl 𝒞 ≫ kernel_cokernel_comp_sequence-φ f g ≡ f ≫ biprod-inl 𝒞
+  unfolding kernel_cokernel_comp_sequence-φ
+  kernel_cokernel_comp_sequence-inl-φ f g = biprod-inl-desc _ _
+
+  pub kernel_cokernel_comp_sequence-inl-φ_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Y ⊞⟨ 𝒞 ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → biprod-inl 𝒞 ≫ kernel_cokernel_comp_sequence-φ f g ≫ h ≡ f ≫ biprod-inl 𝒞 ≫ h
+  kernel_cokernel_comp_sequence-inl-φ_assoc f g h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-inl-φ f g) h
+      ∙ Category.assoc _ _ h
+
+  pub kernel_cokernel_comp_sequence-inr-φ-fst : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → biprod-inr 𝒞 ≫ kernel_cokernel_comp_sequence-φ f g ≫ biprod-fst 𝒞 ≡ - 𝟙⟨ 𝒞 ⟩ Y
+  unfolding kernel_cokernel_comp_sequence-φ
+  kernel_cokernel_comp_sequence-inr-φ-fst f g = biprod-inr-desc_assoc _ _ _ ∙ biprod-lift-fst _ _
+
+  pub kernel_cokernel_comp_sequence-inr-φ-fst_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Y ⟶⟨ 𝒞 ⟩ Z₂)
+      → biprod-inr 𝒞 ≫ kernel_cokernel_comp_sequence-φ f g ≫ biprod-fst 𝒞 ≫ h ≡ (- 𝟙⟨ 𝒞 ⟩ Y) ≫ h
+  kernel_cokernel_comp_sequence-inr-φ-fst_assoc f g h =
+      rw (← Category.assoc (kernel_cokernel_comp_sequence-φ f g), ← Category.assoc (biprod-inr 𝒞))
+        (Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-inr-φ-fst f g) h)
+
+  pub kernel_cokernel_comp_sequence-φ-snd : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → kernel_cokernel_comp_sequence-φ f g ≫ biprod-snd 𝒞 ≡ biprod-snd 𝒞 ≫ g
+  unfolding kernel_cokernel_comp_sequence-φ
+  kernel_cokernel_comp_sequence-φ-snd f g =
+      biprod-hom_ext' _ _
+        (rw (biprod-inl-desc_assoc, Category.assoc, BinaryBicone.inl-snd, comp-zero,
+          BinaryBicone.inl-snd_assoc, zero-comp))
+        (rw (biprod-inr-desc_assoc, biprod-lift-snd, BinaryBicone.inr-snd_assoc))
+
+  pub kernel_cokernel_comp_sequence-φ-snd_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → kernel_cokernel_comp_sequence-φ f g ≫ biprod-snd 𝒞 ≫ h ≡ biprod-snd 𝒞 ≫ g ≫ h
+  kernel_cokernel_comp_sequence-φ-snd_assoc f g h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-φ-snd f g) h
+      ∙ Category.assoc _ _ h
+
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms,
+  -- this is the morphism `Y ⊞⟨ 𝒞 ⟩ Z ⟶ cokernel (f ≫ g)` which
+  -- "sends `(y, z)` to [g(y)] + [z]".
+  unfoldable pub kernel_cokernel_comp_sequence-π :
+      {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → Y ⊞⟨ 𝒞 ⟩ Z ⟶⟨ 𝒞 ⟩ cokernel (f ≫ g)
+  kernel_cokernel_comp_sequence-π f g = biprod-desc (g ≫ cokernel-π (f ≫ g)) (cokernel-π (f ≫ g))
+
+  pub kernel_cokernel_comp_sequence-inl-π : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → biprod-inl 𝒞 ≫ kernel_cokernel_comp_sequence-π f g ≡ g ≫ cokernel-π (f ≫ g)
+  unfolding kernel_cokernel_comp_sequence-π
+  kernel_cokernel_comp_sequence-inl-π f g = biprod-inl-desc _ _
+
+  pub kernel_cokernel_comp_sequence-inl-π_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : cokernel (f ≫ g) ⟶⟨ 𝒞 ⟩ Z₂)
+      → biprod-inl 𝒞 ≫ kernel_cokernel_comp_sequence-π f g ≫ h ≡ g ≫ cokernel-π (f ≫ g) ≫ h
+  kernel_cokernel_comp_sequence-inl-π_assoc f g h =
+      sym (Category.assoc _ _ h)
+      ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-inl-π f g) h
+      ∙ Category.assoc _ _ h
+
+  pub kernel_cokernel_comp_sequence-inr-π : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → biprod-inr 𝒞 ≫ kernel_cokernel_comp_sequence-π f g ≡ cokernel-π (f ≫ g)
+  unfolding kernel_cokernel_comp_sequence-π
+  kernel_cokernel_comp_sequence-inr-π f g = biprod-inr-desc _ _
+
+  pub kernel_cokernel_comp_sequence-inr-π_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : cokernel (f ≫ g) ⟶⟨ 𝒞 ⟩ Z₂)
+      → biprod-inr 𝒞 ≫ kernel_cokernel_comp_sequence-π f g ≫ h ≡ cokernel-π (f ≫ g) ≫ h
+  kernel_cokernel_comp_sequence-inr-π_assoc f g h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-inr-π f g) h
+
+  pub kernel_cokernel_comp_sequence-ι-φ : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → kernel_cokernel_comp_sequence-ι f g ≫ kernel_cokernel_comp_sequence-φ f g ≡ 𝟘
+  unfolding kernel_cokernel_comp_sequence-ι kernel_cokernel_comp_sequence-φ
+  kernel_cokernel_comp_sequence-ι-φ {Z} f g =
+      biprod-hom_ext _ _
+        (ap (λ x. x ≫ biprod-fst 𝒞) biprod-lift-desc
+          ∙ Preadditive.add-comp _ _ _ _ _ _
+          ∙ ap₂ (λ a b. a + b)
+              (Category.assoc (kernel-ι (f ≫ g)) (f ≫ biprod-inl 𝒞) (biprod-fst 𝒞)
+                ∙ ap (λ x. kernel-ι (f ≫ g) ≫ x)
+                    (Category.assoc f (biprod-inl 𝒞) (biprod-fst 𝒞)
+                      ∙ ap (λ x. f ≫ x) (BinaryBicone.inl-fst (BinaryBiproduct.bicone 𝒞 Y Z))
+                      ∙ Category.comp-id f))
+              (Category.assoc (kernel-ι (f ≫ g) ≫ f) (biprod-lift (- 𝟙⟨ 𝒞 ⟩ Y) g) (biprod-fst 𝒞)
+                ∙ ap (λ x. (kernel-ι (f ≫ g) ≫ f) ≫ x) (biprod-lift-fst _ _)
+                ∙ Preadditive.comp-neg _ _
+                ∙ ap (λ x. - x) (Category.comp-id (kernel-ι (f ≫ g) ≫ f)))
+          ∙ add-neg_cancel _
+          ∙ sym zero-comp)
+        (ap (λ x. x ≫ biprod-snd 𝒞) biprod-lift-desc
+          ∙ Preadditive.add-comp _ _ _ _ _ _
+          ∙ ap₂ (λ a b. a + b)
+              (Category.assoc (kernel-ι (f ≫ g)) (f ≫ biprod-inl 𝒞) (biprod-snd 𝒞)
+                ∙ ap (λ x. kernel-ι (f ≫ g) ≫ x)
+                    (Category.assoc f (biprod-inl 𝒞) (biprod-snd 𝒞)
+                      ∙ ap (λ x. f ≫ x) (BinaryBicone.inl-snd (BinaryBiproduct.bicone 𝒞 Y Z))
+                      ∙ comp-zero)
+                ∙ comp-zero)
+              (Category.assoc (kernel-ι (f ≫ g) ≫ f) (biprod-lift (- 𝟙⟨ 𝒞 ⟩ Y) g) (biprod-snd 𝒞)
+                ∙ ap (λ x. (kernel-ι (f ≫ g) ≫ f) ≫ x) (biprod-lift-snd _ _)
+                ∙ Category.assoc (kernel-ι (f ≫ g)) f g
+                ∙ kernel-condition (f ≫ g))
+          ∙ add-zero _
+          ∙ sym zero-comp)
+
+  pub kernel_cokernel_comp_sequence-ι-φ_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : Y ⊞⟨ 𝒞 ⟩ Z₁ ⟶⟨ 𝒞 ⟩ Z₂)
+      → kernel_cokernel_comp_sequence-ι f g ≫ kernel_cokernel_comp_sequence-φ f g ≫ h ≡ 𝟘 ≫ h
+  kernel_cokernel_comp_sequence-ι-φ_assoc f g h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-ι-φ f g) h
+
+  pub kernel_cokernel_comp_sequence-φ-π : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → kernel_cokernel_comp_sequence-φ f g ≫ kernel_cokernel_comp_sequence-π f g ≡ 𝟘
+  unfolding kernel_cokernel_comp_sequence-π kernel_cokernel_comp_sequence-φ
+  kernel_cokernel_comp_sequence-φ-π f g =
+      biprod-hom_ext' _ _
+        (rw (biprod-inl-desc_assoc, Category.assoc, biprod-inl-desc, ← Category.assoc,
+            cokernel-condition, comp-zero)
+          refl)
+        (rw (biprod-inr-desc_assoc, biprod-lift-desc, Preadditive.neg-comp, Category.id-comp,
+            neg-add_cancel, comp-zero)
+          refl)
+
+  pub kernel_cokernel_comp_sequence-φ-π_assoc :
+      {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C} (h : cokernel (f ≫ g) ⟶⟨ 𝒞 ⟩ Z₂)
+      → kernel_cokernel_comp_sequence-φ f g ≫ kernel_cokernel_comp_sequence-π f g ≫ h ≡ 𝟘 ≫ h
+  kernel_cokernel_comp_sequence-φ-π_assoc f g h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (kernel_cokernel_comp_sequence-φ-π f g) h
+
+  instance pub kernel_cokernel_comp_sequence-mono_ι :
+      {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → Mono (kernel_cokernel_comp_sequence-ι f g)
+  kernel_cokernel_comp_sequence-mono_ι f g =
+      Mono.of_Mono_fac ⦃monoh = equalizer-ι_mono ⦃equfg = _⦄⦄
+        (kernel_cokernel_comp_sequence-ι-fst f g)
+
+  instance pub kernel_cokernel_comp_sequence-epi_π :
+      {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) → Epi (kernel_cokernel_comp_sequence-π f g)
+  kernel_cokernel_comp_sequence-epi_π f g =
+      Epi.of_Epi_fac ⦃epih = coequalizer-π_epi ⦃coefg = _⦄⦄
+        (kernel_cokernel_comp_sequence-inr-π f g)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y Z : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) where
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms,
+  -- then the kernel of `φ f g : X ⊞⟨ 𝒞 ⟩ Y ⟶ Y ⊞⟨ 𝒞 ⟩ Z` identifies
+  -- to `kernel (f ≫ g)`.
+  unfoldable pub kernel_cokernel_comp_sequence-is_limit : IsLimit (
+      KernelFork.of_ι
+        (kernel_cokernel_comp_sequence-ι f g)
+        (in_eq (kernel_cokernel_comp_sequence-ι-φ f g)))
+  kernel_cokernel_comp_sequence-is_limit =
+      KernelFork.IsLimit.of_ι' (kernel_cokernel_comp_sequence-ι f g)
+        (in_eq (kernel_cokernel_comp_sequence-ι-φ f g))
+        λ _ k hk. (kernel-lift (f ≫ g) (k ≫ biprod-fst 𝒞) (in_eq (zero k hk)),
+          in_eq (
+            biprod-hom_ext _ _
+              (rw (Category.assoc, kernel_cokernel_comp_sequence-ι-fst,
+                  kernel-lift-ι (f ≫ g) (k ≫ biprod-fst 𝒞) (in_eq (zero k hk)))
+                refl)
+              (rw (Category.assoc, kernel_cokernel_comp_sequence-ι-snd, ← Category.assoc,
+                  kernel-lift-ι (f ≫ g) (k ≫ biprod-fst 𝒞) (in_eq (zero k hk)))
+                (key k hk))))
+    where
+      fst_φ : kernel_cokernel_comp_sequence-φ f g ≫ biprod-fst 𝒞 ≡ biprod-fst 𝒞 ≫ f + - biprod-snd 𝒞
+      fst_φ =
+          biprod-hom_ext' _ _
+            (rw (← Category.assoc, kernel_cokernel_comp_sequence-inl-φ {C = C} f g,
+                Category.assoc {obj = C}, biprod-inl-fst {C = C}, Category.comp-id {obj = C},
+                Preadditive.comp-add {C = C}, ← Category.assoc {obj = C}, biprod-inl-fst {C = C},
+                Category.id-comp {obj = C}, Preadditive.comp-neg {C = C}, biprod-inl-snd {C = C},
+                neg-zero {G = X ⟶ˢ⟨ Category-to_category_struct ⟩ Y},
+                add-zero {M = X ⟶ˢ⟨ Category-to_category_struct ⟩ Y})
+              refl)
+            (rw (kernel_cokernel_comp_sequence-inr-φ-fst f g, Preadditive.comp-add {C = C},
+                ← Category.assoc, biprod-inr-fst {C = C}, zero-comp {C = C},
+                Preadditive.comp-neg {C = C}, biprod-inr-snd {C = C},
+                zero-add {M = Y ⟶ˢ⟨ Category-to_category_struct ⟩ Y})
+              refl)
+
+      key : {A : C} (k : A ⟶⟨ 𝒞 ⟩ X ⊞⟨ 𝒞 ⟩ Y)
+          → k ≫ kernel_cokernel_comp_sequence-φ f g ≐ 𝟘
+          → (k ≫ biprod-fst 𝒞) ≫ f ≡ k ≫ biprod-snd 𝒞
+      key k hk = add-neg-eq-zero.0 (
+          rw (Category.assoc, ← Preadditive.comp-neg, ← Preadditive.comp-add {C = C}, ← fst_φ,
+              ← Category.assoc, out_eq hk, zero-comp {C = C})
+            refl)
+
+      zero : {A : C} (k : A ⟶⟨ 𝒞 ⟩ X ⊞⟨ 𝒞 ⟩ Y)
+          → k ≫ kernel_cokernel_comp_sequence-φ f g ≐ 𝟘
+          → (k ≫ biprod-fst 𝒞) ≫ f ≫ g ≡ 𝟘
+      zero k hk =
+          rw (← Category.assoc, key k hk, Category.assoc, ← kernel_cokernel_comp_sequence-φ-snd f g,
+              ← Category.assoc, out_eq hk, zero-comp)
+            refl
+
+  pub kernel_cokernel_comp_sequence-is_colimit-inr-comp-eq-zero :
+      {A : C} (k : Y ⊞⟨ 𝒞 ⟩ Z ⟶⟨ 𝒞 ⟩ A) (hk : kernel_cokernel_comp_sequence-φ f g ≫ k ≐ 𝟘)
+      → (f ≫ g) ≫ biprod-inr 𝒞 ≫ k ≐ 𝟘
+  kernel_cokernel_comp_sequence-is_colimit-inr-comp-eq-zero {A} k hk =
+      obtain₂ (biprod-decomp_hom_from {X = Y} {Y = Z} k) λ (k₁ : Y ⟶⟨ 𝒞 ⟩ A) k₂ h.
+        rw h
+          let (l, r) = out_and (
+              simp (Preadditive.comp-add, kernel_cokernel_comp_sequence-φ-snd_assoc,
+                  biprod-ext_from_iffᵖ ⦃𝒞 = 𝒞⦄ {Z = _}, kernel_cokernel_comp_sequence-inl-φ_assoc,
+                  BinaryBicone.inl-fst_assoc ⦃𝒞 = 𝒞⦄ {P = _},
+                  BinaryBicone.inl-snd_assoc ⦃𝒞 = 𝒞⦄ {P = _}, zero-comp ⦃𝒞 = 𝒞⦄ {X = _},
+                  add-zero {M = X ⟶⟨ 𝒞 ⟩ A} _, comp-zero ⦃𝒞 = 𝒞⦄ {X = _},
+                  kernel_cokernel_comp_sequence-inr-φ-fst_assoc, Preadditive.neg-comp,
+                  Category.id-comp, BinaryBicone.inr-snd_assoc ⦃𝒞 = 𝒞⦄ {P = _}, neg-add-eq-zeroᵖ)
+                at (rw h at hk)) in
+            in_eq (
+              simp (Preadditive.comp-add, BinaryBicone.inr-fst_assoc ⦃𝒞 = 𝒞⦄ {P = _},
+                  zero-comp ⦃𝒞 = 𝒞⦄ {X = _}, BinaryBicone.inr-snd_assoc ⦃𝒞 = 𝒞⦄ {P = _},
+                  zero-add {M = Z ⟶⟨ 𝒞 ⟩ A} _, Category.assoc)
+                (rw (← out_eq r) (out_eq l)))
+
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms,
+  -- then the cokernel of `φ f g : X ⊞⟨ 𝒞 ⟩ Y ⟶ Y ⊞⟨ 𝒞 ⟩ Z` identifies
+  -- to `cokernel (f ≫ g)`.
+  unfoldable pub kernel_cokernel_comp_sequence-is_colimit : IsColimit (
+      CokernelCofork.of_π
+        (kernel_cokernel_comp_sequence-π f g)
+        (in_eq (kernel_cokernel_comp_sequence-φ-π f g)))
+  kernel_cokernel_comp_sequence-is_colimit =
+      CokernelCofork.IsColimit.of_π' (kernel_cokernel_comp_sequence-π f g)
+        (in_eq (kernel_cokernel_comp_sequence-φ-π f g))
+        λ A k hk.
+          (cokernel-desc (f ≫ g) (biprod-inr 𝒞 {X = Y} ≫ k)
+              (kernel_cokernel_comp_sequence-is_colimit-inr-comp-eq-zero k hk),
+            obtain₂ (biprod-decomp_hom_from k) λ k₁ k₂ e.
+              let h0 : biprod-inr 𝒞 ≫ kernel_cokernel_comp_sequence-φ f g ≫ k ≡ 𝟘 =
+                rw (out_eq hk, comp-zero) in
+              let Q : g ≫ biprod-inr 𝒞 ≫ k ≡ biprod-inl 𝒞 ≫ k =
+                simp (e, Preadditive.comp-add {C = C}, BinaryBicone.inl-fst_assoc,
+                    BinaryBicone.inl-snd_assoc {C = C} {P = Y} {Q = Z},
+                    BinaryBicone.inr-fst_assoc {C = C} {P = Y} {Q = Z},
+                    BinaryBicone.inr-snd_assoc {C = C} {P = Y} {Q = Z}, zero-comp {C = C} {X = A},
+                    comp-zero, add-zero {M = Y ⟶ˢ⟨ Category-to_category_struct ⟩ A},
+                    zero-add {M = Y ⟶ˢ⟨ Category-to_category_struct ⟩ A})
+                  (sym (neg-add-eq-zero.0 (
+                      simp (e, Preadditive.comp-add, kernel_cokernel_comp_sequence-inr-φ-fst_assoc,
+                          kernel_cokernel_comp_sequence-φ-snd_assoc, BinaryBicone.inr-snd_assoc,
+                          Preadditive.neg-comp, Category.id-comp)
+                        at h0))) in
+              let D : cokernel-π (f ≫ g)
+                    ≫ cokernel-desc (f ≫ g) (biprod-inr 𝒞 {X = Y} ≫ k)
+                        (kernel_cokernel_comp_sequence-is_colimit-inr-comp-eq-zero k hk)
+                  ≡ biprod-inr 𝒞 {X = Y} ≫ k =
+                cokernel-π-desc (f ≫ g) (biprod-inr 𝒞 {X = Y} ≫ k)
+                  (kernel_cokernel_comp_sequence-is_colimit-inr-comp-eq-zero k hk) in
+              in_eq (
+                biprod-hom_ext' _ _ (rw (kernel_cokernel_comp_sequence-inl-π_assoc, D, Q))
+                  (rw (kernel_cokernel_comp_sequence-inr-π_assoc, D))))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) where
+  pub kernel_cokernel_comp_sequence-snake_input-sq-id-comp : f ≫ g ≐ 𝟙⟨ 𝒞 ⟩ X ≫ f ≫ g
+  kernel_cokernel_comp_sequence-snake_input-sq-id-comp =
+      in_eq (rw (out_eq (𝒞.id_comp' X Z (f ≫ g))))
+
+  pub kernel_cokernel_comp_sequence-snake_input-sq-comp-id : (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ f ≫ g
+  kernel_cokernel_comp_sequence-snake_input-sq-comp-id = 𝒞.comp_id' X Z _
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C} where
+  mod _ {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) where
+    pub kernel_cokernel_comp_sequence-snake_input-zero :
+        kernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g (unfold law in in_eq (rw Category.id-comp))
+          ≫ kernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) (unfold law in in_eq (rw Category.comp-id))
+        ≐ 𝟘
+    kernel_cokernel_comp_sequence-snake_input-zero = in_eq (
+        equalizer-hom_ext ⦃equfg = _⦄
+          (rw (Category.assoc, k2 _, k1 _ _, Category.comp-id, kernel-condition f, zero-comp) refl))
+      where
+        k1 : (w : f ≫ g ≐ 𝟙⟨ 𝒞 ⟩ X ≫ f ≫ g) {V : C} (h : X ⟶⟨ 𝒞 ⟩ V)
+            → kernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g w ≫ kernel-ι (f ≫ g) ≫ h
+              ≡ (kernel-ι f ≫ 𝟙⟨ 𝒞 ⟩ X) ≫ h
+        k1 w h =
+            kernel-lift-ι_assoc (f ≫ g) (kernel-ι f ≫ 𝟙⟨ 𝒞 ⟩ X)
+              (in_eq (rw (Category.comp-id, kernel-condition_assoc, zero-comp))) h
+
+        k2 : (w : (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ f ≫ g)
+            → kernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) w ≫ kernel-ι g ≡ kernel-ι (f ≫ g) ≫ f
+        k2 w =
+            kernel-lift-ι g (kernel-ι (f ≫ g) ≫ f)
+              (rw Category.assoc (in_eq (kernel-condition (f ≫ g))))
+
+    pub kernel_cokernel_comp_sequence-snake_input-cokernel-map-comp-zero :
+        cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g (unfold law in in_eq (rw Category.id-comp))
+          ≫ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) (unfold law in in_eq (rw Category.comp-id))
+        ≐ 𝟘
+    kernel_cokernel_comp_sequence-snake_input-cokernel-map-comp-zero = in_eq (
+        coequalizer-hom_ext ⦃coefg = _⦄ (
+          rw (comp-zero, ← Category.assoc, h1 _, Category.assoc, h2 _, Category.id-comp,
+              cokernel-condition g)
+            refl))
+      where
+        h1 : (w : f ≫ g ≐ 𝟙⟨ 𝒞 ⟩ X ≫ f ≫ g)
+            → cokernel-π f ≫ cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g w ≡ g ≫ cokernel-π (f ≫ g)
+        h1 w =
+            cokernel-π-desc f (g ≫ cokernel-π (f ≫ g))
+              (rw (← Category.assoc) (in_eq (cokernel-condition (f ≫ g))))
+
+        h2 : (w : (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ f ≫ g)
+            → cokernel-π (f ≫ g) ≫ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) w ≡ 𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g
+        h2 w =
+            cokernel-π-desc (f ≫ g) (𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g)
+              (in_eq (rw (Category.id-comp, Category.assoc, cokernel-condition g, comp-zero)))
+
+    pub kernel_cokernel_comp_sequence-snake_input-comm₁₂ :
+        kernel-ι f ≫ biprod-inl 𝒞
+        ≐ kernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g (unfold law in in_eq (rw Category.id-comp))
+          ≫ kernel_cokernel_comp_sequence-ι f g
+    kernel_cokernel_comp_sequence-snake_input-comm₁₂ =
+        let s : (kernel-ι f ≫ 𝟙⟨ 𝒞 ⟩ X) ≫ f ≫ g ≡ 𝟘 =
+          ap (λ x. x ≫ f ≫ g) (Category.comp-id _) ∙ kernel-condition_assoc f g ∙ zero-comp in
+        in_eq (w _ (kernel-lift-ι _ _ (in_eq s) ∙ Category.comp-id _))
+      where
+        w : (m : kernel f ⟶⟨ 𝒞 ⟩ kernel (f ≫ g))
+            → m ≫ kernel-ι (f ≫ g) ≡ kernel-ι f
+            → kernel-ι f ≫ biprod-inl 𝒞 ≡ m ≫ kernel_cokernel_comp_sequence-ι f g
+        w m h = sym (
+            biprod-hom_ext _ _
+              (Category.assoc _ _ _
+                ∙ ap (m ≫◌) (kernel_cokernel_comp_sequence-ι-fst f g)
+                ∙ h
+                ∙ sym (
+                    Category.assoc _ _ _
+                    ∙ ap (kernel-ι f ≫◌) (BinaryBicone.inl-fst (BinaryBiproduct.bicone 𝒞 X Y))
+                    ∙ Category.comp-id _))
+              (Category.assoc _ _ _
+                ∙ ap (m ≫◌) (kernel_cokernel_comp_sequence-ι-snd f g)
+                ∙ sym (Category.assoc _ _ _)
+                ∙ ap (λ x. x ≫ f) h
+                ∙ kernel-condition f
+                ∙ sym (
+                    Category.assoc _ _ _
+                    ∙ ap (kernel-ι f ≫◌) (BinaryBicone.inl-snd (BinaryBiproduct.bicone 𝒞 X Y))
+                    ∙ comp-zero)))
+
+    pub kernel_cokernel_comp_sequence-snake_input-comm₂₃ :
+        kernel_cokernel_comp_sequence-ι f g ≫ biprod-snd 𝒞
+        ≐ kernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) (unfold law in in_eq (rw Category.comp-id)) ≫ kernel-ι g
+    kernel_cokernel_comp_sequence-snake_input-comm₂₃ = in_eq (
+        kernel_cokernel_comp_sequence-ι-snd f g
+        ∙ sym (
+            kernel-lift-ι g _ (
+              in_eq (
+                Category.assoc (kernel-ι (f ≫ g)) f g
+                ∙ (λ i.
+                    kernel-ι (f ≫ g)
+                    ≫ sym {a = (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z} {b = f ≫ g} (rw Category.comp-id) i)
+                ∙ kernel-condition_assoc (f ≫ g) (𝟙⟨ 𝒞 ⟩ Z)
+                ∙ zero-comp))))
+
+    pub kernel_cokernel_comp_sequence-snake_input-inl_comm :
+        f ≫ biprod-inl 𝒞 ≐ biprod-inl 𝒞 ≫ kernel_cokernel_comp_sequence-φ f g
+    kernel_cokernel_comp_sequence-snake_input-inl_comm =
+        in_eq (simp kernel_cokernel_comp_sequence-inl-φ)
+
+    pub kernel_cokernel_comp_sequence-snake_input-snd_comm :
+        kernel_cokernel_comp_sequence-φ f g ≫ biprod-snd 𝒞 ≐ biprod-snd 𝒞 ≫ g
+    kernel_cokernel_comp_sequence-snake_input-snd_comm =
+        in_eq (simp kernel_cokernel_comp_sequence-φ-snd)
+
+    pub kernel_cokernel_comp_sequence-snake_input-π-inl_comm :
+        cokernel-π f
+          ≫ cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g (unfold law in in_eq (rw Category.id-comp))
+        ≐ biprod-inl 𝒞 ≫ kernel_cokernel_comp_sequence-π f g
+    kernel_cokernel_comp_sequence-snake_input-π-inl_comm = in_eq (
+        cokernel-π-desc f (g ≫ cokernel-π (f ≫ g))
+          (in_eq (rw (← Category.assoc, cokernel-condition (f ≫ g))))
+        ∙ sym (kernel_cokernel_comp_sequence-inl-π f g))
+
+    pub kernel_cokernel_comp_sequence-snake_input-π-snd_comm :
+        kernel_cokernel_comp_sequence-π f g
+          ≫ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) (unfold law in in_eq (rw Category.comp-id))
+        ≐ biprod-snd 𝒞 ≫ cokernel-π g
+    kernel_cokernel_comp_sequence-snake_input-π-snd_comm = in_eq (
+        biprod-hom_ext' _ _
+          (kernel_cokernel_comp_sequence-inl-π_assoc f g _
+            ∙ ap (g ≫◌) (s _ ∙ Category.id-comp _)
+            ∙ cokernel-condition g
+            ∙ sym (BinaryBicone.inl-snd_assoc (BinaryBiproduct.bicone 𝒞 Y Z) _ ∙ zero-comp))
+          (kernel_cokernel_comp_sequence-inr-π_assoc f g _
+            ∙ s _
+            ∙ Category.id-comp _
+            ∙ sym (BinaryBicone.inr-snd_assoc (BinaryBiproduct.bicone 𝒞 Y Z) _)))
+      where
+        s : (w : (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ f ≫ g)
+            → cokernel-π (f ≫ g) ≫ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) w ≡ 𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g
+        s w =
+            cokernel-π-desc (f ≫ g) _
+              (in_eq (rw (Category.id-comp, Category.assoc, cokernel-condition g, comp-zero)))
+
+    pub kernel_cokernel_comp_sequence-snake_input-w₀₂ :
+        ⇑
+            {F = record {
+              X₁ = kernel f;
+              X₂ = kernel (f ≫ g);
+              X₃ = kernel g;
+              f = kernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g unfold law in in_eq (rw Category.id-comp);
+              g = kernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) unfold law in in_eq (rw Category.comp-id);
+              zero' = kernel_cokernel_comp_sequence-snake_input-zero;
+            }
+              ⟶⟨ ShortComplexᶜ 𝒞 ⟩ record {
+                X₁ = X;
+                X₂ = X ⊞⟨ 𝒞 ⟩ Y;
+                X₃ = Y;
+                f = biprod-inl 𝒞;
+                g = biprod-snd 𝒞;
+                zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+              }}
+            (record {
+              τ₁ = kernel-ι f;
+              τ₂ = kernel_cokernel_comp_sequence-ι f g;
+              τ₃ = kernel-ι g;
+              comm₁₂' = kernel_cokernel_comp_sequence-snake_input-comm₁₂;
+              comm₂₃' = kernel_cokernel_comp_sequence-snake_input-comm₂₃;
+            })
+          ≫ ⇑
+              {F = record {
+                X₁ = X;
+                X₂ = X ⊞⟨ 𝒞 ⟩ Y;
+                X₃ = Y;
+                f = biprod-inl 𝒞;
+                g = biprod-snd 𝒞;
+                zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+              }
+                ⟶⟨ ShortComplexᶜ 𝒞 ⟩ record {
+                  X₁ = Y;
+                  X₂ = Y ⊞⟨ 𝒞 ⟩ Z;
+                  X₃ = Z;
+                  f = biprod-inl 𝒞;
+                  g = biprod-snd 𝒞;
+                  zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+                }}
+              (record {
+                τ₁ = f;
+                τ₂ = kernel_cokernel_comp_sequence-φ f g;
+                τ₃ = g;
+                comm₁₂' = kernel_cokernel_comp_sequence-snake_input-inl_comm;
+                comm₂₃' = kernel_cokernel_comp_sequence-snake_input-snd_comm;
+              })
+        ≐ 𝟘
+    unfolding CategoryStruct-comp ShortComplex.Hom.comp
+    kernel_cokernel_comp_sequence-snake_input-w₀₂ = in_eq (
+        ShortComplex.hom_ext _ _ (kernel-condition f) (kernel_cokernel_comp_sequence-ι-φ f g)
+          (kernel-condition g))
+
+    pub kernel_cokernel_comp_sequence-snake_input-w₁₃ :
+        ⇑
+            {F = record {
+              X₁ = X;
+              X₂ = X ⊞⟨ 𝒞 ⟩ Y;
+              X₃ = Y;
+              f = biprod-inl 𝒞;
+              g = biprod-snd 𝒞;
+              zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+            }
+              ⟶⟨ ShortComplexᶜ 𝒞 ⟩ record {
+                X₁ = Y;
+                X₂ = Y ⊞⟨ 𝒞 ⟩ Z;
+                X₃ = Z;
+                f = biprod-inl 𝒞;
+                g = biprod-snd 𝒞;
+                zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+              }}
+            (record {
+              τ₁ = f;
+              τ₂ = kernel_cokernel_comp_sequence-φ f g;
+              τ₃ = g;
+              comm₁₂' = kernel_cokernel_comp_sequence-snake_input-inl_comm;
+              comm₂₃' = kernel_cokernel_comp_sequence-snake_input-snd_comm;
+            })
+          ≫ ⇑
+              {F = record {
+                X₁ = Y;
+                X₂ = Y ⊞⟨ 𝒞 ⟩ Z;
+                X₃ = Z;
+                f = biprod-inl 𝒞;
+                g = biprod-snd 𝒞;
+                zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+              }
+                ⟶⟨ ShortComplexᶜ 𝒞 ⟩ record {
+                  X₁ = cokernel f;
+                  X₂ = cokernel (f ≫ g);
+                  X₃ = cokernel g;
+                  f = cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g unfold law in in_eq (rw Category.id-comp);
+                  g = cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) unfold law in in_eq (rw Category.comp-id);
+                  zero' = kernel_cokernel_comp_sequence-snake_input-cokernel-map-comp-zero;
+                }}
+              (record {
+                τ₁ = cokernel-π f;
+                τ₂ = kernel_cokernel_comp_sequence-π f g;
+                τ₃ = cokernel-π g;
+                comm₁₂' = kernel_cokernel_comp_sequence-snake_input-π-inl_comm;
+                comm₂₃' = kernel_cokernel_comp_sequence-snake_input-π-snd_comm;
+              })
+        ≐ 𝟘
+    kernel_cokernel_comp_sequence-snake_input-w₁₃ = in_eq (
+        w _ _ (cokernel-condition f) (kernel_cokernel_comp_sequence-φ-π f g) (cokernel-condition g))
+      where
+        w :
+            {S₁ S₂ S₃ : ShortComplex 𝒞} (a : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂)
+            (b : S₂ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₃)
+            → (⇓ a).τ₁ ≫ (⇓ b).τ₁ ≡ 𝟘
+            → (⇓ a).τ₂ ≫ (⇓ b).τ₂ ≡ 𝟘
+            → (⇓ a).τ₃ ≫ (⇓ b).τ₃ ≡ 𝟘
+            → a ≫ b ≡ 𝟘
+        w {S₁} {S₃} a b h₁ h₂ h₃ =
+            unfold CategoryStruct-comp ShortComplex.Hom.comp in
+            ShortComplex.hom_ext _ _ (h₁ ∙ sym (ShortComplex.zero-τ₁ S₁ S₃))
+              (h₂ ∙ sym (ShortComplex.zero-τ₂ S₁ S₃)) (h₃ ∙ sym (ShortComplex.zero-τ₃ S₁ S₃))
+
+  pub kernel_cokernel_comp_sequence-snake_input-L₂-Exact : ShortComplex.Exact (record {
+    X₁ = X;
+    X₂ = X ⊞⟨ 𝒞 ⟩ Y;
+    X₃ = Y;
+    f = biprod-inl 𝒞;
+    g = biprod-snd 𝒞;
+    zero' = unfold law in in_eq (simp BinaryBicone.inl-snd);
+  })
+  kernel_cokernel_comp_sequence-snake_input-L₂-Exact =
+      ShortComplex.Splitting.exact (ShortComplex.Splitting.of_has_binary_biproduct 𝒞 X Y)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y Z : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) where
+  -- The "snake input" which gives the exact sequence
+  -- `𝟘 ⟶ Limits.ker f ⟶ Limits.ker (f ≫ g) ⟶ Limits.ker g ⟶ Limits.coker f ⟶ Limits.coker (f
+  -- ≫ g) ⟶ Limits.coker g ⟶ 𝟘`, see `kernel_cokernel_comp_sequence-Exact`.
+  abbrev pub kernel_cokernel_comp_sequence-snake_input : ShortComplex.SnakeInput 𝒞
+  kernel_cokernel_comp_sequence-snake_input =
+      let s₁ = f ≫ g in
+      let h₁ = in_eq (sym (Category.id-comp s₁)) in
+      let h₂ = in_eq (Category.comp-id s₁) in
+      let L₀ =
+        ShortComplex.mk (kernel-map f s₁ (𝟙⟨ 𝒞 ⟩ X) g h₁) (kernel-map s₁ g f (𝟙⟨ 𝒞 ⟩ Z) h₂)
+          (kernel_cokernel_comp_sequence-snake_input-zero f g) in
+      let L₁ = ShortComplex.mk (biprod-inl 𝒞) (biprod-snd 𝒞) (in_eq biprod-inl-snd) in
+      let L₂ = ShortComplex.mk (biprod-inl 𝒞) (biprod-snd 𝒞) (in_eq biprod-inl-snd) in
+      let L₃ =
+        ShortComplex.mk (cokernel-map f s₁ (𝟙⟨ 𝒞 ⟩ X) g h₁) (cokernel-map s₁ g f (𝟙⟨ 𝒞 ⟩ Z) h₂)
+          let h1 : (w : f ≫ g ≐ 𝟙⟨ 𝒞 ⟩ X ≫ f ≫ g)
+                → cokernel-π f ≫ cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g w ≡ g ≫ cokernel-π (f ≫ g) =
+              λ w.
+                cokernel-π-desc f (g ≫ cokernel-π (f ≫ g))
+                  (rw (← Category.assoc) (in_eq (cokernel-condition (f ≫ g)))) in
+            let h2 : (w : (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ f ≫ g)
+                → cokernel-π (f ≫ g) ≫ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) w
+                  ≡ 𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g =
+              λ w.
+                cokernel-π-desc (f ≫ g) (𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g) (
+                  in_eq (rw (Category.id-comp, Category.assoc, cokernel-condition g, comp-zero))) in
+            in_eq (
+              coequalizer-hom_ext ⦃coefg = _⦄ (
+                rw (comp-zero, ← Category.assoc, h1 _, Category.assoc, h2 _, Category.id-comp,
+                    cokernel-condition g)
+                  refl)) in
+      let v₀₁ = ⇑ (
+        ShortComplex.Hom.mk (kernel-ι f) (kernel_cokernel_comp_sequence-ι f g) (kernel-ι g)
+          (let w : (m : kernel f ⟶⟨ 𝒞 ⟩ kernel (f ≫ g))
+                → m ≫ kernel-ι (f ≫ g) ≡ kernel-ι f
+                → kernel-ι f ≫ biprod-inl 𝒞 ≡ m ≫ kernel_cokernel_comp_sequence-ι f g =
+              λ m h. sym (
+                biprod-hom_ext _ _
+                  (Category.assoc _ _ _
+                    ∙ ap (m ≫◌) (kernel_cokernel_comp_sequence-ι-fst f g)
+                    ∙ h
+                    ∙ sym (
                         Category.assoc _ _ _
-                        ∙ ap (f₀ ≫◌) (ComposableArrows.naturality' φ 0 1 a d)
-                        ∙ sym (Category.assoc _ _ _)
-                        ∙ Reassoc.eq-whisker' (sym hf₀) _
-                        ∙ Category.assoc _ _ _
-                        ∙ ap (π₃ ≫◌) (sym hg₀)
-                        ∙ sym (ap (π₃ ≫◌) (Category.assoc _ _ _))
-                        ∙ sym (Category.assoc _ _ _)) in
-                    (cancel_Epi π₁ ⦃epif = dec ep₁⦄).0 (
-                      hf₁
-                      ∙ (cancel_Epi π₂ ⦃epif = dec ep₂⦄).0 (
-                          (cancel_Epi π₃ ⦃epif = dec ep₃⦄).0 (
-                            sym (ap (π₃ ≫◌) (Category.assoc π₂ f₁ _))
-                            ∙ sym (Category.assoc _ _ _)
-                            ∙ Reassoc.eq-whisker' (sym h₄) _
-                            ∙ Category.assoc _ _ _
-                            ∙ ap (f₀ ≫◌) (sym (ComposableArrows.map'-comp R₁ 0 1 2 a b c) ∙ hR₁)
-                            ∙ comp-zero
-                            ∙ sym (ap (π₃ ≫◌) comp-zero ∙ comp-zero)))
-                      ∙ sym comp-zero)
+                        ∙ ap (kernel-ι f ≫◌) (BinaryBicone.inl-fst (BinaryBiproduct.bicone 𝒞 X Y))
+                        ∙ Category.comp-id _))
+                  (Category.assoc _ _ _
+                    ∙ ap (m ≫◌) (kernel_cokernel_comp_sequence-ι-snd f g)
+                    ∙ sym (Category.assoc _ _ _)
+                    ∙ ap (λ x. x ≫ f) h
+                    ∙ kernel-condition f
+                    ∙ sym (
+                        Category.assoc _ _ _
+                        ∙ ap (kernel-ι f ≫◌) (BinaryBicone.inl-snd (BinaryBiproduct.bicone 𝒞 X Y))
+                        ∙ comp-zero))) in
+            let s : (kernel-ι f ≫ 𝟙⟨ 𝒞 ⟩ X) ≫ f ≫ g ≡ 𝟘 =
+              ap (λ x. x ≫ f ≫ g) (Category.comp-id _) ∙ kernel-condition_assoc f g ∙ zero-comp in
+            in_eq (w _ (kernel-lift-ι _ _ (in_eq s) ∙ Category.comp-id _)))
+          (in_eq (
+            kernel_cokernel_comp_sequence-ι-snd f g
+            ∙ sym (
+                kernel-lift-ι g _ (
+                  in_eq (
+                    Category.assoc (kernel-ι (f ≫ g)) f g
+                    ∙ (λ i.
+                        kernel-ι (f ≫ g)
+                        ≫ sym {a = (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z} {b = f ≫ g} (rw Category.comp-id) i)
+                    ∙ kernel-condition_assoc (f ≫ g) (𝟙⟨ 𝒞 ⟩ Z)
+                    ∙ zero-comp)))))) in
+      let v₁₂ = ⇑ (
+        ShortComplex.Hom.mk f (kernel_cokernel_comp_sequence-φ f g) g
+          (in_eq (simp kernel_cokernel_comp_sequence-inl-φ))
+          (in_eq (simp kernel_cokernel_comp_sequence-φ-snd))) in
+      let v₂₃ = ⇑ (
+        ShortComplex.Hom.mk (cokernel-π f) (kernel_cokernel_comp_sequence-π f g) (cokernel-π g)
+          (in_eq (
+            cokernel-π-desc f (g ≫ cokernel-π (f ≫ g))
+              (in_eq (rw (← Category.assoc, cokernel-condition (f ≫ g))))
+            ∙ sym (kernel_cokernel_comp_sequence-inl-π f g)))
+          let s : (w : (f ≫ g) ≫ 𝟙⟨ 𝒞 ⟩ Z ≐ f ≫ g)
+                → cokernel-π (f ≫ g) ≫ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) w
+                  ≡ 𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g =
+              λ w.
+                cokernel-π-desc (f ≫ g) _ (
+                  in_eq (rw (Category.id-comp, Category.assoc, cokernel-condition g, comp-zero))) in
+            in_eq (
+              biprod-hom_ext' _ _
+                (kernel_cokernel_comp_sequence-inl-π_assoc f g _
+                  ∙ ap (g ≫◌) (s _ ∙ Category.id-comp _)
+                  ∙ cokernel-condition g
+                  ∙ sym (BinaryBicone.inl-snd_assoc (BinaryBiproduct.bicone 𝒞 Y Z) _ ∙ zero-comp))
+                (kernel_cokernel_comp_sequence-inr-π_assoc f g _
+                  ∙ s _
+                  ∙ Category.id-comp _
+                  ∙ sym (BinaryBicone.inr-snd_assoc (BinaryBiproduct.bicone 𝒞 Y Z) _)))) in
+      let w₀₂ = kernel_cokernel_comp_sequence-snake_input-w₀₂ f g in
+      let w₁₃ = kernel_cokernel_comp_sequence-snake_input-w₁₃ f g in
+      record {
+        L₀ = L₀;
+        L₁ = L₁;
+        L₂ = L₂;
+        L₃ = L₃;
+        v₀₁ = v₀₁;
+        v₁₂ = v₁₂;
+        v₂₃ = v₂₃;
+        w₀₂' = w₀₂;
+        w₁₃' = w₁₃;
+        h₀ =
+            let s₅ = KernelFork.of_ι v₀₁ w₀₂ in
+            ShortComplex.is_limit_of_is_limit_π s₅
+              (Equiv.inv_fun (KernelFork.is_limit_map_cone_equiv s₅ (ShortComplex.π₁ 𝒞))
+                (kernel_is_kernel f))
+              (Equiv.inv_fun (KernelFork.is_limit_map_cone_equiv s₅ (ShortComplex.π₂ 𝒞))
+                (kernel_cokernel_comp_sequence-is_limit f g))
+              (Equiv.inv_fun (KernelFork.is_limit_map_cone_equiv s₅ (ShortComplex.π₃ 𝒞))
+                (kernel_is_kernel g));
+        h₃ =
+            let s₅ = CokernelCofork.of_π v₂₃ w₁₃ in
+            ShortComplex.is_colimit_of_is_colimit_π s₅
+              (Equiv.inv_fun (CokernelCofork.is_colimit_map_cocone_equiv s₅ (ShortComplex.π₁ 𝒞))
+                (cokernel_is_cokernel f))
+              (Equiv.inv_fun (CokernelCofork.is_colimit_map_cocone_equiv s₅ (ShortComplex.π₂ 𝒞))
+                (kernel_cokernel_comp_sequence-is_colimit f g))
+              (Equiv.inv_fun (CokernelCofork.is_colimit_map_cocone_equiv s₅ (ShortComplex.π₃ 𝒞))
+                (cokernel_is_cokernel g));
+        L₁_exact' = kernel_cokernel_comp_sequence-snake_input-L₂-Exact;
+        epi_L₁_g = IsSplitEpi.epi (biprod-snd 𝒞);
+        L₂_exact' = kernel_cokernel_comp_sequence-snake_input-L₂-Exact;
+        mono_L₂_f = IsSplitMono.mono (biprod-inl 𝒞);
+      }
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {R₁ R₂ : ComposableArrows 𝒞 3} (φ : R₁ ⟹ R₂) where
-    pub Mono-of_Epi_of_Mono_of_Mono :
-        (hR₁ : ComposableArrows.Exact R₁) (hR₂ : ComposableArrows.Exact R₂)
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Mono (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        (h₃ : Mono (ComposableArrows.app' φ 3 le_rfl))
-        → Mono (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl))
-    Mono-of_Epi_of_Mono_of_Mono hR₁ hR₂ h₀ h₁ h₃ =
-        Mono-of_Epi_of_Mono_of_Mono' φ
-          (ComposableArrows.map'-comp R₁ 0 1 2 (omega nat_arith) (omega nat_arith) (omega nat_arith)
-            ∙ out_eq (hR₁.to_is_complex'.zero' 0 (omega nat_arith)))
-          (ShortComplex.Exact.Exact-to_composable_arrows (hR₁.exact' 1 le_rfl))
-          (ShortComplex.Exact.Exact-to_composable_arrows (hR₂.exact' 0 (omega nat_arith))) h₀ h₁ h₃
+  pub kernel_cokernel_comp_sequence-snake_input-L₃-X₂ :
+      kernel_cokernel_comp_sequence-snake_input.L₃.X₂ ≡ cokernel (f ≫ g)
+  kernel_cokernel_comp_sequence-snake_input-L₃-X₂ = refl
 
-    pub Epi-of_Epi_of_Epi_of_Mono' :
-        (hR₁ : ComposableArrows.Exact (
-          ComposableArrows.mk₂
-            (ComposableArrows.map' R₁ 1 2 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl))
-            (ComposableArrows.map' R₁ 2 3 (Nat.le_of_ble-eq-true refl) le_rfl)))
-        (hR₂ : ComposableArrows.Exact (
-          ComposableArrows.mk₂
-            (ComposableArrows.map' R₂ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl))
-            (ComposableArrows.map' R₂ 1 2
-              (Nat.le_of_ble-eq-true refl)
-              (Nat.le_of_ble-eq-true refl))))
-        (hR₂' : ComposableArrows.map' R₂ 1 3 (Nat.le_of_ble-eq-true refl) le_rfl ≡ 𝟘)
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₂ : Epi (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl)))
-        (h₃ : Mono (ComposableArrows.app' φ 3 le_rfl))
-        → Epi (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl))
-    Epi-of_Epi_of_Epi_of_Mono' hR₁ hR₂ hR₂' h₀ h₂ h₃ =
-        let a = Mono-of_Epi_of_Mono_of_Mono'-one-le-two in
-        let b = Mono-of_Epi_of_Mono_of_Mono'-two-le-three in
-        let c = Mono-of_Epi_of_Mono_of_Mono'-zero-le-one in
-        let d = Mono-of_Epi_of_Mono_of_Mono'-one-le-three in
-        (Epi.iff_surjective_up_to_refinements _).1 λ A g₁.
-          obtain
-            (surjective_up_to_refinements_of_Epi (ComposableArrows.app' φ 2 b) ⦃epif = h₂⦄
-              (g₁ ≫ ComposableArrows.map' R₂ 1 2 a b))
-            λ _ H. obtain H λ π₁ H. obtain H λ e₁ H. obtain H λ f₂ k₁.
-              obtain
-                (ShortComplex.Exact.Exact-up_to_refinements
-                  (ComposableArrows.Exact.exact hR₁ 0 le_rfl) f₂
-                  ((cancel_Mono (ComposableArrows.app' φ 3 le_rfl) ⦃monof = h₃⦄).0 (
-                    Category.assoc f₂ _ _
-                    ∙ ap (f₂ ≫◌) (NatTrans.naturality (⇓ φ) _)
-                    ∙ sym (Category.assoc f₂ _ _)
-                    ∙ ap (◌≫ ComposableArrows.map' R₂ 2 3 b le_rfl) (sym k₁)
-                    ∙ Category.assoc π₁ _ _
-                    ∙ ap (π₁ ≫◌) (
-                        Category.assoc g₁ _ _
-                        ∙ ap (g₁ ≫◌) (sym (ComposableArrows.map'-comp R₂ 1 2 3 a b le_rfl) ∙ hR₂')
-                        ∙ comp-zero)
-                    ∙ comp-zero
-                    ∙ sym zero-comp)))
-                λ _ H. obtain H λ π₂ H. obtain H λ e₂ H. obtain H λ f₁ k₃.
-                  let j₃ : π₂ ≫ f₂ ≡ f₁ ≫ ComposableArrows.map' R₁ 1 2 a b = k₃ in
-                  obtain
-                    (ShortComplex.Exact.Exact-up_to_refinements
-                      (ComposableArrows.Exact.exact hR₂ 0 le_rfl)
-                      (π₂ ≫ π₁ ≫ g₁ - f₁ ≫ ComposableArrows.app' φ 1 d)
-                      (Preadditive.sub-comp _ _ _
-                        ∙ ap
-                            (λ z.
-                              z
-                              - (f₁ ≫ ComposableArrows.app' φ 1 d)
-                                ≫ ComposableArrows.map' R₂ 1 2 a b)
-                            (Category.assoc π₂ _ _
-                              ∙ ap (π₂ ≫◌) (Category.assoc π₁ g₁ _ ∙ k₁)
-                              ∙ sym (Category.assoc π₂ f₂ _)
-                              ∙ ap (◌≫ ComposableArrows.app' φ 2 b) j₃
-                              ∙ Category.assoc f₁ _ _
-                              ∙ ap (f₁ ≫◌) (NatTrans.naturality (⇓ φ) _)
-                              ∙ sym (Category.assoc f₁ _ _))
-                        ∙ sub_self _))
-                    λ _ H. obtain H λ π₃ H. obtain H λ e₃ H. obtain H λ g₀ k₅.
-                      obtain
-                        (surjective_up_to_refinements_of_Epi
-                          (ComposableArrows.app' φ 0 Mono-of_Epi_of_Mono_of_Mono'-zero-le-three)
-                          ⦃epif = h₀⦄ g₀)
-                        λ A₄ H. obtain H λ π₄ H. obtain H λ e₄ H. obtain H λ f₀ k₆.
-                          let M = ComposableArrows.map' R₂ 0 1 c d in
-                          let j₅ : π₃ ≫ (π₂ ≫ π₁ ≫ g₁ - f₁ ≫ ComposableArrows.app' φ 1 d) ≡ g₀ ≫ M =
-                            k₅ in
-                          let r : (π₄ ≫ π₃ ≫ π₂ ≫ π₁) ≫ g₁
-                              ≡ (π₄ ≫ π₃ ≫ f₁ + f₀ ≫ ComposableArrows.map' R₁ 0 1 c d)
-                                ≫ ComposableArrows.app' φ 1 d =
-                            sym (
-                              Preadditive.add-comp _ _ _ _ _ _
-                              ∙ ap₂ ◌+◌
-                                  (Category.assoc π₄ _ _ ∙ ap (π₄ ≫◌) (Category.assoc π₃ f₁ _))
-                                  (Category.assoc f₀ _ _
-                                    ∙ ap (f₀ ≫◌) (NatTrans.naturality (⇓ φ) _)
-                                    ∙ sym (Category.assoc f₀ _ _)
-                                    ∙ ap (◌≫ M) (sym k₆)
-                                    ∙ Category.assoc π₄ g₀ M
-                                    ∙ ap (π₄ ≫◌) (sym j₅ ∙ Preadditive.comp-sub π₃ _ _)
-                                    ∙ Preadditive.comp-sub π₄ _ _)
-                              ∙ add-sub_cancel _ _
-                              ∙ sym (
-                                  Category.assoc π₄ _ g₁
-                                  ∙ ap (π₄ ≫◌) (
-                                      Category.assoc π₃ _ g₁
-                                      ∙ ap (π₃ ≫◌) (Category.assoc π₂ π₁ g₁)))) in
-                          ∣ (A₄,
-                            ∣ (π₄ ≫ π₃ ≫ π₂ ≫ π₁,
-                              ∣ (enc (
-                                  Epi.intro {f = π₄ ≫ π₃ ≫ π₂ ≫ π₁} λ Z g h w.
-                                    (cancel_Epi π₁ ⦃epif = dec e₁⦄).0 (
-                                      (cancel_Epi π₂ ⦃epif = dec e₂⦄).0 (
-                                        (cancel_Epi π₃ ⦃epif = dec e₃⦄).0 (
-                                          (cancel_Epi π₄ ⦃epif = dec e₄⦄).0
-                                            (simp Category.assoc at w))))),
-                                ∣ (π₄ ≫ π₃ ≫ f₁ + f₀ ≫ ComposableArrows.map' R₁ 0 1 c d,
-                                  r) ∣₁) ∣₁) ∣₁) ∣₁
+  pub kernel_cokernel_comp_sequence-snake_input-L₃-g :
+      (kernel_cokernel_comp_sequence-snake_input).L₃.g
+      ≡ cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) unfold law in in_eq (rw Category.comp-id)
+  kernel_cokernel_comp_sequence-snake_input-L₃-g = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    pub Epi-of_Epi_of_Epi_of_Mono :
-        {R₁ R₂ : ComposableArrows 𝒞 3} (φ : R₁ ⟹ R₂) (hR₁ : ComposableArrows.Exact R₁)
-        (hR₂ : ComposableArrows.Exact R₂)
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₂ : Epi (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl)))
-        (h₃ : Mono (ComposableArrows.app' φ 3 le_rfl))
-        → Epi (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl))
-    Epi-of_Epi_of_Epi_of_Mono {R₂} φ hR₁ hR₂ h₀ h₂ h₃ =
-        Epi-of_Epi_of_Epi_of_Mono' φ
-          (ShortComplex.Exact.Exact-to_composable_arrows (hR₁.exact' 1 le_rfl))
-          (ShortComplex.Exact.Exact-to_composable_arrows (hR₂.exact' 0 (omega nat_arith)))
-          (ComposableArrows.map'-comp R₂ 1 2 3 (omega nat_arith) (omega nat_arith) le_rfl
-            ∙ out_eq (hR₂.to_is_complex'.zero' 1 le_rfl))
-          h₀ h₂ h₃
+  pub kernel_cokernel_comp_sequence-snake_input-L₁-X₃ :
+      kernel_cokernel_comp_sequence-snake_input.L₁.X₃ ≡ Y
+  kernel_cokernel_comp_sequence-snake_input-L₁-X₃ = refl
 
-    -- The five lemma.
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono :
-        {R₁ R₂ : ComposableArrows 𝒞 4} (hR₁ : ComposableArrows.Exact R₁)
-        (hR₂ : ComposableArrows.Exact R₂) (φ : R₁ ⟹ R₂)
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : IsIso (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        (h₃ : IsIso (ComposableArrows.app' φ 3 (Nat.le_of_ble-eq-true refl)))
-        (h₄ : Mono (ComposableArrows.app' φ 4 le_rfl))
-        → IsIso (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl))
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono hR₁ hR₂ φ h₀ h₁ h₃ h₄ =
-        let instance ih₁ = h₁ in
-        let instance ih₃ = h₃ in
-        let this : Mono (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl)) =
-          Mono-of_Epi_of_Mono_of_Mono (ComposableArrows.δ_last_functor 𝒞 $₁ φ)
-            ((ComposableArrows.Exact.iff_δ_last _).0 hR₁).0
-            ((ComposableArrows.Exact.iff_δ_last _).0 hR₂).0 h₀
-            (strong_mono_of_is_regular_mono ((⇓ φ).app (#' 1))).mono
-            (strong_mono_of_is_regular_mono ((⇓ φ).app (#' 3))).mono in
-        let this' =
-          Epi-of_Epi_of_Epi_of_Mono (ComposableArrows.δ₀_functor 𝒞 $₁ φ)
-            ((ComposableArrows.Exact.iff_δ₀ _).0 hR₁).1 ((ComposableArrows.Exact.iff_δ₀ _).0 hR₂).1
-            (epi_of_effective_epi ((⇓ φ).app (#' 1))) (epi_of_effective_epi ((⇓ φ).app (#' 3)))
-            h₄ in
-        IsIso.of_Mono_of_Epi (ComposableArrows.app' φ 2 (Nat.le_of_ble-eq-true refl)) ⦃monof = this⦄
-          ⦃epif = this'⦄
+  pub kernel_cokernel_comp_sequence-snake_input-L₂-X₁ :
+      kernel_cokernel_comp_sequence-snake_input.L₂.X₁ ≡ Y
+  kernel_cokernel_comp_sequence-snake_input-L₂-X₁ = refl
 
-  mod _ {n k : ℕ} (h : k + 3 ≤ n) (k₀ k₁ k₂ k₃ : ℕ) (hk₀ : k₀ ≐ k) (hk₁ : k₁ ≐ k + 1)
-      (hk₂ : k₂ ≐ k + 2) (hk₃ : k₃ ≐ k + 3) where
-    pub Mono-of_Epi_of_Mono_of_Mono''-k₁-le : k₁ ≤ n
-    Mono-of_Epi_of_Mono_of_Mono''-k₁-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃)
+  pub kernel_cokernel_comp_sequence-snake_input-L₂-X₂ :
+      kernel_cokernel_comp_sequence-snake_input.L₂.X₂ ≡ Y ⊞⟨ 𝒞 ⟩ Z
+  kernel_cokernel_comp_sequence-snake_input-L₂-X₂ = refl
 
-    pub Mono-of_Epi_of_Mono_of_Mono''-k₀-le : k₀ ≤ n
-    Mono-of_Epi_of_Mono_of_Mono''-k₀-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃)
+  pub kernel_cokernel_comp_sequence-snake_input-L₀-g :
+      (kernel_cokernel_comp_sequence-snake_input).L₀.g
+      ≡ kernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z) unfold law in in_eq (rw Category.comp-id)
+  kernel_cokernel_comp_sequence-snake_input-L₀-g = refl
 
-    pub Mono-of_Epi_of_Mono_of_Mono''-k₃-le : k₃ ≤ n
-    Mono-of_Epi_of_Mono_of_Mono''-k₃-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃)
+  pub kernel_cokernel_comp_sequence-snake_input-L₁-X₁ :
+      kernel_cokernel_comp_sequence-snake_input.L₁.X₁ ≡ X
+  kernel_cokernel_comp_sequence-snake_input-L₁-X₁ = refl
 
-    pub Mono-of_Epi_of_Mono_of_Mono''-k₂-le : k₂ ≤ n
-    Mono-of_Epi_of_Mono_of_Mono''-k₂-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃)
+  pub kernel_cokernel_comp_sequence-snake_input-L₀-X₃ :
+      kernel_cokernel_comp_sequence-snake_input.L₀.X₃ ≡ kernel g
+  kernel_cokernel_comp_sequence-snake_input-L₀-X₃ = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {n k : ℕ}
-      (h : k + 3 ≤ n) {R₁ R₂ : ComposableArrows 𝒞 n} (hR₁ : ComposableArrows.Exact R₁)
-      (hR₂ : ComposableArrows.Exact R₂) (φ : R₁ ⟹ R₂) (k₀ k₁ k₂ k₃ : ℕ) (hk₀ : k₀ ≡ k)
-      (hk₁ : k₁ ≡ k + 1) (hk₂ : k₂ ≡ k + 2) (hk₃ : k₃ ≡ k + 3)
-      (h₀ : Epi (
-        ComposableArrows.app' φ k₀ (
-          Mono-of_Epi_of_Mono_of_Mono''-k₀-le h k₀ k₁ k₂ k₃
-            (in_eq hk₀)
-            (in_eq hk₁)
-            (in_eq hk₂)
-            (in_eq hk₃)))) where
-    -- Variant of the first 4-lemma for complexes of any size
-    pub Mono-of_Epi_of_Mono_of_Mono'' :
-        (h₁ : Mono (
-          ComposableArrows.app' φ k₁ (
-            Mono-of_Epi_of_Mono_of_Mono''-k₁-le h k₀ k₁ k₂ k₃
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃))))
-        (h₃ : Mono (
-          ComposableArrows.app' φ k₃ (
-            Mono-of_Epi_of_Mono_of_Mono''-k₃-le h k₀ k₁ k₂ k₃
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃))))
-        → Mono (
-            ComposableArrows.app' φ k₂ (
-              Mono-of_Epi_of_Mono_of_Mono''-k₂-le h k₀ k₁ k₂ k₃
-                (in_eq hk₀)
-                (in_eq hk₁)
-                (in_eq hk₂)
-                (in_eq hk₃)))
-    Mono-of_Epi_of_Mono_of_Mono'' h₁ h₃ =
-        subst (λ m. (p : m ≤ n) → Mono (ComposableArrows.app' φ m p)) (sym hk₂)
-          (λ _. rw (ComposableArrows.nat_add_le_functor-app' _ φ _) at (
-            Mono-of_Epi_of_Mono_of_Mono (ComposableArrows.nat_add_le_functor 𝒞 h $₁ φ)
-              (ComposableArrows.nat_add_le_functor-obj-Exact h hR₁)
-              (ComposableArrows.nat_add_le_functor-obj-Exact h hR₂)
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → Epi (ComposableArrows.app' φ m p)) hk₀ (λ _. h₀) _))
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → Mono (ComposableArrows.app' φ m p)) hk₁ (λ _. h₁) _))
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → Mono (ComposableArrows.app' φ m p)) hk₃ (λ _. h₃) _))))
-          _
+  pub kernel_cokernel_comp_sequence-snake_input-L₃-f :
+      (kernel_cokernel_comp_sequence-snake_input).L₃.f
+      ≡ cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g unfold law in in_eq (rw Category.id-comp)
+  kernel_cokernel_comp_sequence-snake_input-L₃-f = refl
 
-    -- Variant of the second 4-lemma for complexes of any size
-    pub Epi-of_Epi_of_Epi_of_Mono'' :
-        (h₂ : Epi (
-          ComposableArrows.app' φ k₂ (
-            Mono-of_Epi_of_Mono_of_Mono''-k₂-le h k₀ k₁ k₂ k₃
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃))))
-        (h₃ : Mono (
-          ComposableArrows.app' φ k₃ (
-            Mono-of_Epi_of_Mono_of_Mono''-k₃-le h k₀ k₁ k₂ k₃
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃))))
-        → Epi (
-            ComposableArrows.app' φ k₁ (
-              Mono-of_Epi_of_Mono_of_Mono''-k₁-le h k₀ k₁ k₂ k₃
-                (in_eq hk₀)
-                (in_eq hk₁)
-                (in_eq hk₂)
-                (in_eq hk₃)))
-    Epi-of_Epi_of_Epi_of_Mono'' h₂ h₃ =
-        tr (sym hk₁)
-          (rw (ComposableArrows.nat_add_le_functor-app' h φ) at (
-            Epi-of_Epi_of_Epi_of_Mono (ComposableArrows.nat_add_le_functor 𝒞 h $₁ φ)
-              (ComposableArrows.nat_add_le_functor-obj-Exact h hR₁)
-              (ComposableArrows.nat_add_le_functor-obj-Exact h hR₂)
-              (rw (ComposableArrows.nat_add_le_functor-app' h φ) (tr hk₀ h₀ _))
-              (rw (ComposableArrows.nat_add_le_functor-app' h φ) (tr hk₂ h₂ _))
-              (rw (ComposableArrows.nat_add_le_functor-app' h φ) (tm hk₃ h₃ _))))
-          _
-      where
-        tr : {j m : ℕ} (e : j ≡ m) {r : j ≤ n} (x : Epi (ComposableArrows.app' φ j r)) (s : m ≤ n)
-            → Epi (ComposableArrows.app' φ m s)
-        tr e x = subst (λ j. (r : j ≤ n) → Epi (ComposableArrows.app' φ j r)) e λ _. x
+  pub kernel_cokernel_comp_sequence-snake_input-v₀₁-τ₃ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₀₁).τ₃ ≡ kernel-ι g
+  kernel_cokernel_comp_sequence-snake_input-v₀₁-τ₃ = refl
 
-        tm : {j m : ℕ} (e : j ≡ m) {r : j ≤ n} (x : Mono (ComposableArrows.app' φ j r)) (s : m ≤ n)
-            → Mono (ComposableArrows.app' φ m s)
-        tm e x = subst (λ j. (r : j ≤ n) → Mono (ComposableArrows.app' φ j r)) e λ _. x
+  pub kernel_cokernel_comp_sequence-snake_input-v₁₂-τ₃ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₁₂).τ₃ ≡ g
+  kernel_cokernel_comp_sequence-snake_input-v₁₂-τ₃ = refl
 
-  mod _ {n k : ℕ} (h : k + 4 ≤ n) (k₀ k₁ k₂ k₃ k₄ : ℕ) (hk₀ : k₀ ≐ k) (hk₁ : k₁ ≐ k + 1)
-      (hk₂ : k₂ ≐ k + 2) (hk₃ : k₃ ≐ k + 3) (hk₄ : k₄ ≐ k + 4) where
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k0-le : k₀ ≤ n
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k0-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃, out_eq hk₄)
+  pub kernel_cokernel_comp_sequence-snake_input-L₁-f :
+      kernel_cokernel_comp_sequence-snake_input.L₁.f ≡ biprod-inl 𝒞
+  kernel_cokernel_comp_sequence-snake_input-L₁-f = refl
 
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k3-le : k₃ ≤ n
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k3-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃, out_eq hk₄)
+  pub kernel_cokernel_comp_sequence-snake_input-L₀-X₁ :
+      kernel_cokernel_comp_sequence-snake_input.L₀.X₁ ≡ kernel f
+  kernel_cokernel_comp_sequence-snake_input-L₀-X₁ = refl
 
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k4-le : k₄ ≤ n
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k4-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃, out_eq hk₄)
+  pub kernel_cokernel_comp_sequence-snake_input-L₂-X₃ :
+      kernel_cokernel_comp_sequence-snake_input.L₂.X₃ ≡ Z
+  kernel_cokernel_comp_sequence-snake_input-L₂-X₃ = refl
 
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k1-le : k₁ ≤ n
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k1-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃, out_eq hk₄)
+  pub kernel_cokernel_comp_sequence-snake_input-L₂-g :
+      kernel_cokernel_comp_sequence-snake_input.L₂.g ≡ biprod-snd 𝒞
+  kernel_cokernel_comp_sequence-snake_input-L₂-g = refl
 
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k2-le : k₂ ≤ n
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k2-le =
-        omega only (nat_arith, h, out_eq hk₀, out_eq hk₁, out_eq hk₂, out_eq hk₃, out_eq hk₄)
+  pub kernel_cokernel_comp_sequence-snake_input-v₂₃-τ₂ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₂₃).τ₂ ≡ kernel_cokernel_comp_sequence-π f g
+  kernel_cokernel_comp_sequence-snake_input-v₂₃-τ₂ = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    -- Variant of the 5-lemma for complexes of any size
-    pub IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono' :
-        {n k : ℕ} (h : k + 4 ≤ n) {R₁ R₂ : ComposableArrows 𝒞 n} (hR₁ : ComposableArrows.Exact R₁)
-        (hR₂ : ComposableArrows.Exact R₂) (φ : R₁ ⟹ R₂) (k₀ k₁ k₂ k₃ k₄ : ℕ) (hk₀ : k₀ ≡ k)
-        (hk₁ : k₁ ≡ k + 1) (hk₂ : k₂ ≡ k + 2) (hk₃ : k₃ ≡ k + 3) (hk₄ : k₄ ≡ k + 4)
-        (h₀ : Epi (
-          ComposableArrows.app' φ k₀ (
-            IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k0-le h k₀ k₁ k₂ k₃ k₄
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃)
-              (in_eq hk₄))))
-        (h₁ : IsIso (
-          ComposableArrows.app' φ k₁ (
-            IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k1-le h k₀ k₁ k₂ k₃ k₄
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃)
-              (in_eq hk₄))))
-        (h₃ : IsIso (
-          ComposableArrows.app' φ k₃ (
-            IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k3-le h k₀ k₁ k₂ k₃ k₄
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃)
-              (in_eq hk₄))))
-        (h₄ : Mono (
-          ComposableArrows.app' φ k₄ (
-            IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k4-le h k₀ k₁ k₂ k₃ k₄
-              (in_eq hk₀)
-              (in_eq hk₁)
-              (in_eq hk₂)
-              (in_eq hk₃)
-              (in_eq hk₄))))
-        → IsIso (
-            ComposableArrows.app' φ k₂ (
-              IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono'-k2-le h k₀ k₁ k₂ k₃ k₄
-                (in_eq hk₀)
-                (in_eq hk₁)
-                (in_eq hk₂)
-                (in_eq hk₃)
-                (in_eq hk₄)))
-    IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono' {n} h hR₁ hR₂ φ k₀ k₁ k₂ k₃ k₄ hk₀ hk₁ hk₂ hk₃ hk₄ h₀ h₁
-          h₃ h₄ =
-        subst (λ m. (p : m ≤ n) → IsIso (ComposableArrows.app' φ m p)) (sym hk₂)
-          (λ _. rw (ComposableArrows.nat_add_le_functor-app' _ φ _) at (
-            IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono
-              (ComposableArrows.nat_add_le_functor-obj-Exact h hR₁)
-              (ComposableArrows.nat_add_le_functor-obj-Exact h hR₂)
-              (ComposableArrows.nat_add_le_functor 𝒞 h $₁ φ)
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → Epi (ComposableArrows.app' φ m p)) hk₀ (λ _. h₀) _))
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → IsIso (ComposableArrows.app' φ m p)) hk₁ (λ _. h₁) _))
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → IsIso (ComposableArrows.app' φ m p)) hk₃ (λ _. h₃) _))
-              (rw (ComposableArrows.nat_add_le_functor-app' _ φ _)
-                (subst (λ m. (p : m ≤ n) → Mono (ComposableArrows.app' φ m p)) hk₄ (λ _. h₄) _))))
-          _
+  pub kernel_cokernel_comp_sequence-snake_input-v₀₁-τ₂ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₀₁).τ₂ ≡ kernel_cokernel_comp_sequence-ι f g
+  kernel_cokernel_comp_sequence-snake_input-v₀₁-τ₂ = refl
 
-    -- The following "three lemmas" for morphisms in `ComposableArrows C 2` are
-    -- special cases of "four lemmas" applied to diagrams where some of the
-    -- leftmost or rightmost maps (or objects) are zero.
+  pub kernel_cokernel_comp_sequence-snake_input-v₂₃-τ₁ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₂₃).τ₁ ≡ cokernel-π f
+  kernel_cokernel_comp_sequence-snake_input-v₂₃-τ₁ = refl
 
-    pub Mono-of_Epi_of_Epi-Mono' :
-        {R₁ R₂ : ComposableArrows 𝒞 2} (φ : R₁ ⟹ R₂)
-        (hR₁ : ComposableArrows.map' R₁ 0 2 (Nat.le_of_ble-eq-true refl) le_rfl ≡ 𝟘)
-        (hR₁' : Epi (ComposableArrows.map' R₁ 1 2 (Nat.le_of_ble-eq-true refl) le_rfl))
-        (hR₂ : ComposableArrows.Exact R₂)
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Mono (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        → Mono (ComposableArrows.app' φ 2 le_rfl)
-    unfolding ComposableArrows.hom_mk₃
-    Mono-of_Epi_of_Epi-Mono' {R₁} {R₂} φ hR₁ hR₁' hR₂ h₀ h₁ =
-        Mono-of_Epi_of_Mono_of_Mono'
-          {R₁ = ComposableArrows.mk₃
-            (ComposableArrows.map' R₁ 0 1 (omega nat_arith) (omega nat_arith))
-            (ComposableArrows.map' R₁ 1 2 (omega nat_arith) le_rfl) 𝟘}
-          {R₂ = ComposableArrows.mk₃
-            (ComposableArrows.map' R₂ 0 1 (omega nat_arith) (omega nat_arith))
-            (ComposableArrows.map' R₂ 1 2 (omega nat_arith) le_rfl)
-            (𝟘
-              {α = ComposableArrows.obj' R₂ 2 le_rfl
-                ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₁ 0 (omega nat_arith)})}
-          (ComposableArrows.hom_mk₃ (ComposableArrows.app' φ 0 (omega nat_arith))
-            (ComposableArrows.app' φ 1 (omega nat_arith)) (ComposableArrows.app' φ 2 le_rfl) (𝟙ᶜ _)
-            (in_eq (ComposableArrows.naturality' φ 0 1 (omega nat_arith) (omega nat_arith)))
-            (in_eq (ComposableArrows.naturality' φ 1 2 (omega nat_arith) le_rfl))
-            (in_eq (Category.comp-id _ ∙ sym comp-zero)))
-          (sym (Functor.map-comp R₁ _ _) ∙ hR₁)
-          (ComposableArrows.Exact₂-mk _ (in_eq comp-zero)
-            ((ShortComplex.Exact.iff_Epi _ refl).1 hR₁'))
-          (ShortComplex.Exact.Exact-to_composable_arrows
-            (ComposableArrows.Exact.exact hR₂ 0 le_rfl))
-          h₀ h₁ (Mono.intro λ Z g k e. sym (Category.comp-id g) ∙ e ∙ Category.comp-id k)
+  pub kernel_cokernel_comp_sequence-snake_input-v₁₂-τ₁ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₁₂).τ₁ ≡ f
+  kernel_cokernel_comp_sequence-snake_input-v₁₂-τ₁ = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {R₁ R₂ : ComposableArrows 𝒞 2} (φ : R₁ ⟹ R₂) (hR₁ : ComposableArrows.Exact R₁) where
-    pub Mono-of_Epi_of_Epi_of_Mono :
-        (hR₂ : ComposableArrows.Exact R₂)
-        (hR₁' : Epi (ComposableArrows.map' R₁ 1 2 (Nat.le_of_ble-eq-true refl) le_rfl))
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Mono (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        → Mono (ComposableArrows.app' φ 2 le_rfl)
-    Mono-of_Epi_of_Epi_of_Mono hR₂ hR₁' h₀ h₁ =
-        Mono-of_Epi_of_Epi-Mono' φ
-          (ComposableArrows.map'-comp R₁ 0 1 2 _ _ _
-            ∙ ComposableArrows.IsComplex.zero (ComposableArrows.Exact.to_is_complex hR₁) 0 _)
-          hR₁' hR₂ h₀ h₁
+  pub kernel_cokernel_comp_sequence-snake_input-v₀₁-τ₁ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₀₁).τ₁ ≡ kernel-ι f
+  kernel_cokernel_comp_sequence-snake_input-v₀₁-τ₁ = refl
 
-    pub Epi-of_Mono_of_Epi_of_Mono' :
-        (hR₂ : ComposableArrows.map' R₂ 0 2 (Nat.le_of_ble-eq-true refl) le_rfl ≡ 𝟘)
-        (hR₂' : Mono
-          (ComposableArrows.map' R₂ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl)))
-        (h₀ : Epi (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Mono (ComposableArrows.app' φ 2 le_rfl))
-        → Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl))
-    unfolding ComposableArrows.hom_mk₂ ComposableArrows.hom_mk₃
-    Epi-of_Mono_of_Epi_of_Mono' hR₂ hR₂' h₀ h₁ =
-        Epi-of_Epi_of_Epi_of_Mono' ψ
-          (ShortComplex.Exact.Exact-to_composable_arrows
-            (ComposableArrows.Exact.exact hR₁ 0 (omega nat_arith)))
-          (ComposableArrows.Exact₂-mk _ (in_eq zero-comp)
-            ((ShortComplex.Exact.iff_Mono _ refl).1 hR₂'))
-          (ComposableArrows.map'-comp
-              (ComposableArrows.mk₃
-                (𝟘
-                  {α = ComposableArrows.obj' R₁ 0 (omega nat_arith)
-                    ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₂ 0 (omega nat_arith)})
-                (ComposableArrows.map' R₂ 0 1 (omega nat_arith) (omega nat_arith))
-                (ComposableArrows.map' R₂ 1 2 (omega nat_arith) le_rfl))
-              1 2 3 (omega nat_arith) (omega nat_arith) le_rfl
-            ∙ sym (ComposableArrows.map'-comp R₂ 0 1 2 (omega nat_arith) (omega nat_arith) le_rfl)
-            ∙ hR₂)
-          (Epi.intro λ Z g h e. sym (Category.id-comp g) ∙ e ∙ Category.id-comp h) h₀ h₁
-      where
-        ψ :
-            ComposableArrows.mk₃
-              (𝟘
-                {α = ComposableArrows.obj' R₁ 0 (omega nat_arith)
-                  ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₁ 0 (omega nat_arith)})
-              (ComposableArrows.map' R₁ 0 1 (omega nat_arith) (omega nat_arith))
-              (ComposableArrows.map' R₁ 1 2 (omega nat_arith) le_rfl)
-            ⟹ ComposableArrows.mk₃
-                (𝟘
-                  {α = ComposableArrows.obj' R₁ 0 (omega nat_arith)
-                    ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₂ 0 (omega nat_arith)})
-                (ComposableArrows.map' R₂ 0 1 (omega nat_arith) (omega nat_arith))
-                (ComposableArrows.map' R₂ 1 2 (omega nat_arith) le_rfl)
-        ψ =
-            ComposableArrows.hom_mk₃ (𝟙⟨ 𝒞 ⟩ _) (ComposableArrows.app' φ 0 (omega nat_arith))
-              (ComposableArrows.app' φ 1 (omega nat_arith)) (ComposableArrows.app' φ 2 le_rfl)
-              (in_eq (zero-comp ∙ sym comp-zero))
-              (in_eq (ComposableArrows.naturality' φ 0 1 (omega nat_arith) (omega nat_arith)))
-              (in_eq (ComposableArrows.naturality' φ 1 2 (omega nat_arith) le_rfl))
+  pub kernel_cokernel_comp_sequence-snake_input-L₀-X₂ :
+      kernel_cokernel_comp_sequence-snake_input.L₀.X₂ ≡ kernel (f ≫ g)
+  kernel_cokernel_comp_sequence-snake_input-L₀-X₂ = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {R₁ R₂ : ComposableArrows 𝒞 2} (φ : R₁ ⟹ R₂) where
-    pub Epi-of_Mono_of_Epi_of_Mono :
-        (hR₁ : ComposableArrows.Exact R₁) (hR₂ : ComposableArrows.Exact R₂)
-        (hR₂' : Mono
-          (ComposableArrows.map' R₂ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl)))
-        (h₀ : Epi (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Mono (ComposableArrows.app' φ 2 le_rfl))
-        → Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl))
-    Epi-of_Mono_of_Epi_of_Mono hR₁ hR₂ hR₂' h₀ h₁ =
-        Epi-of_Mono_of_Epi_of_Mono' φ hR₁
-          (ComposableArrows.map'-comp R₂ 0 1 2 _ _ le_rfl
-            ∙ ComposableArrows.IsComplex.zero hR₂.to_is_complex' 0 le_rfl)
-          hR₂' h₀ h₁
+  pub kernel_cokernel_comp_sequence-snake_input-L₂-f :
+      kernel_cokernel_comp_sequence-snake_input.L₂.f ≡ biprod-inl 𝒞
+  kernel_cokernel_comp_sequence-snake_input-L₂-f = refl
 
-    pub Mono-of_Mono_of_Mono_of_Mono :
-        (hR₁ : ComposableArrows.Exact R₁)
-        (hR₂' : Mono
-          (ComposableArrows.map' R₂ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl)))
-        (h₀ : Mono (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Mono (ComposableArrows.app' φ 2 le_rfl))
-        → Mono (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl))
-    unfolding ComposableArrows.hom_mk₂ ComposableArrows.hom_mk₃
-    Mono-of_Mono_of_Mono_of_Mono hR₁ hR₂' h₀ h₁ =
-        Mono-of_Epi_of_Mono_of_Mono' ψ zero-comp
-          (ShortComplex.Exact.Exact-to_composable_arrows
-            (ComposableArrows.Exact.exact hR₁ 0 le_rfl))
-          (ComposableArrows.Exact₂-mk _ (in_eq zero-comp)
-            ((ShortComplex.Exact.iff_Mono _ refl).1 hR₂'))
-          (Epi.intro λ Z g h e. sym (Category.id-comp g) ∙ e ∙ Category.id-comp h) h₀ h₁
-      where
-        z0 : ◌≤◌ {α = ℕ} 0 2
-        z0 = omega nat_arith
+  pub kernel_cokernel_comp_sequence-snake_input-L₁-X₂ :
+      kernel_cokernel_comp_sequence-snake_input.L₁.X₂ ≡ X ⊞⟨ 𝒞 ⟩ Y
+  kernel_cokernel_comp_sequence-snake_input-L₁-X₂ = refl
 
-        z1 : ◌≤◌ {α = ℕ} 1 2
-        z1 = omega nat_arith
+  pub kernel_cokernel_comp_sequence-snake_input-L₀-f :
+      (kernel_cokernel_comp_sequence-snake_input).L₀.f
+      ≡ kernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g unfold law in in_eq (rw Category.id-comp)
+  kernel_cokernel_comp_sequence-snake_input-L₀-f = refl
 
-        z01 : ◌≤◌ {α = ℕ} 0 1
-        z01 = omega nat_arith
+  pub kernel_cokernel_comp_sequence-snake_input-L₃-X₃ :
+      kernel_cokernel_comp_sequence-snake_input.L₃.X₃ ≡ cokernel g
+  kernel_cokernel_comp_sequence-snake_input-L₃-X₃ = refl
 
-        S₁ : ComposableArrows 𝒞 3
-        S₁ =
-            ComposableArrows.mk₃
-              (𝟘 {α = ComposableArrows.obj' R₁ 0 z0 ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₁ 0 z0})
-              (ComposableArrows.map' R₁ 0 1 z01 z1) (ComposableArrows.map' R₁ 1 2 z1 le_rfl)
+  pub kernel_cokernel_comp_sequence-snake_input-L₁-g :
+      kernel_cokernel_comp_sequence-snake_input.L₁.g ≡ biprod-snd 𝒞
+  kernel_cokernel_comp_sequence-snake_input-L₁-g = refl
 
-        S₂ : ComposableArrows 𝒞 3
-        S₂ =
-            ComposableArrows.mk₃
-              (𝟘 {α = ComposableArrows.obj' R₁ 0 z0 ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₂ 0 z0})
-              (ComposableArrows.map' R₂ 0 1 z01 z1) (ComposableArrows.map' R₂ 1 2 z1 le_rfl)
+  pub kernel_cokernel_comp_sequence-snake_input-v₂₃-τ₃ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₂₃).τ₃ ≡ cokernel-π g
+  kernel_cokernel_comp_sequence-snake_input-v₂₃-τ₃ = refl
 
-        ψ : S₁ ⟹ S₂
-        ψ =
-            ComposableArrows.hom_mk₃ (𝟙ᶜ _) (ComposableArrows.app' φ 0 z0)
-              (ComposableArrows.app' φ 1 z1) (ComposableArrows.app' φ 2 le_rfl)
-              (in_eq (zero-comp ∙ sym comp-zero))
-              (in_eq (ComposableArrows.naturality' φ 0 1 z01 z1))
-              (in_eq (ComposableArrows.naturality' φ 1 2 z1 le_rfl))
+  pub kernel_cokernel_comp_sequence-snake_input-v₁₂-τ₂ :
+      (⇓ kernel_cokernel_comp_sequence-snake_input.v₁₂).τ₂ ≡ kernel_cokernel_comp_sequence-φ f g
+  kernel_cokernel_comp_sequence-snake_input-v₁₂-τ₂ = refl
 
-    pub Epi-of_Epi_of_Epi_of_Epi :
-        (hR₂ : ComposableArrows.Exact R₂)
-        (hR₁' : Epi (ComposableArrows.map' R₁ 1 2 (Nat.le_of_ble-eq-true refl) le_rfl))
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : Epi (ComposableArrows.app' φ 2 le_rfl))
-        → Epi (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl))
-    unfolding ComposableArrows.hom_mk₂ ComposableArrows.hom_mk₃
-    Epi-of_Epi_of_Epi_of_Epi hR₂ hR₁' h₀ h₁ =
-        Epi-of_Epi_of_Epi_of_Mono' ψ
-          (ComposableArrows.Exact₂-mk _ (in_eq comp-zero)
-            ((ShortComplex.Exact.iff_Epi _ refl).1 hR₁'))
-          (ShortComplex.Exact.Exact-to_composable_arrows
-            (ComposableArrows.Exact.exact hR₂ 0 (omega nat_arith)))
-          (ComposableArrows.map'-comp
-              (ComposableArrows.mk₃
-                (ComposableArrows.map' R₂ 0 1 (omega nat_arith) (omega nat_arith))
-                (ComposableArrows.map' R₂ 1 2 (omega nat_arith) le_rfl) 𝟘)
-              1 2 3 (omega nat_arith) (omega nat_arith) le_rfl
-            ∙ comp-zero)
-          h₀ h₁ (Mono.intro λ Z g h e. sym (Category.comp-id g) ∙ e ∙ Category.comp-id h)
-      where
-        ψ :
-            ComposableArrows.mk₃
-              (ComposableArrows.map' R₁ 0 1 (omega nat_arith) (omega nat_arith))
-              (ComposableArrows.map' R₁ 1 2 (omega nat_arith) le_rfl)
-              (𝟘
-                {α = ComposableArrows.obj' R₁ 2 le_rfl
-                  ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₁ 0 (omega nat_arith)})
-            ⟹ ComposableArrows.mk₃
-                (ComposableArrows.map' R₂ 0 1 (omega nat_arith) (omega nat_arith))
-                (ComposableArrows.map' R₂ 1 2 (omega nat_arith) le_rfl)
-                (𝟘
-                  {α = ComposableArrows.obj' R₂ 2 le_rfl
-                    ⟶⟨ 𝒞 ⟩ ComposableArrows.obj' R₁ 0 (omega nat_arith)})
-        ψ =
-            ComposableArrows.hom_mk₃ (ComposableArrows.app' φ 0 (omega nat_arith))
-              (ComposableArrows.app' φ 1 (omega nat_arith)) (ComposableArrows.app' φ 2 le_rfl)
-              (𝟙⟨ 𝒞 ⟩ _)
-              (in_eq (ComposableArrows.naturality' φ 0 1 (omega nat_arith) (omega nat_arith)))
-              (in_eq (ComposableArrows.naturality' φ 1 2 (omega nat_arith) le_rfl))
-              (in_eq (Category.comp-id _ ∙ sym comp-zero))
+  pub kernel_cokernel_comp_sequence-snake_input-L₃-X₁ :
+      kernel_cokernel_comp_sequence-snake_input.L₃.X₁ ≡ cokernel f
+  kernel_cokernel_comp_sequence-snake_input-L₃-X₁ = refl
 
-    pub IsIso-of_Epi_of_IsIso :
-        (hR₁ : ComposableArrows.Exact R₁) (hR₂ : ComposableArrows.Exact R₂)
-        (hR₁' : Epi (ComposableArrows.map' R₁ 1 2 (Nat.le_of_ble-eq-true refl) le_rfl))
-        (hR₂' : Epi (ComposableArrows.map' R₂ 1 2 (Nat.le_of_ble-eq-true refl) le_rfl))
-        (h₀ : Epi (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl)))
-        (h₁ : IsIso (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        → IsIso (ComposableArrows.app' φ 2 le_rfl)
-    unfolding ComposableArrows.hom_mk₄
-    IsIso-of_Epi_of_IsIso hR₁ hR₂ hR₁' hR₂' h₀ h₁ =
-        IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono (ex hR₁ hR₁') (ex hR₂ hR₂') ψ h₀ h₁
-          (IsIso.intro (∣ (𝟘, (IsZero.eq_of_src zZ _ _, IsZero.eq_of_src zZ _ _)) ∣₁))
-          (IsZero.mono zZ _)
-      where
-        n01 : ◌≤◌ {α = ℕ} 0 1
-        n01 = omega nat_arith
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms, this
+  -- is the connecting homomorphism `kernel g ⟶ cokernel f`.
+  unfoldable pub kernel_cokernel_comp_sequence-δ : kernel g ⟶⟨ 𝒞 ⟩ cokernel f
+  kernel_cokernel_comp_sequence-δ =
+      ShortComplex.SnakeInput.δ kernel_cokernel_comp_sequence-snake_input
 
-        n12 : ◌≤◌ {α = ℕ} 1 2
-        n12 = omega nat_arith
+  pub kernel_cokernel_comp_sequence-δ_fac :
+      kernel_cokernel_comp_sequence-δ ≡ - kernel-ι g ≫ cokernel-π f
+  unfolding kernel_cokernel_comp_sequence-δ
+  kernel_cokernel_comp_sequence-δ_fac =
+      sym (Category.id-comp _)
+      ∙ ShortComplex.SnakeInput.δ-eq kernel_cokernel_comp_sequence-snake_input (𝟙⟨ 𝒞 ⟩ (kernel g))
+          (kernel-ι g ≫ biprod-inr 𝒞) (- kernel-ι g)
+          (simp (Category.assoc, BinaryBicone.inr-snd, Category.comp-id, Category.id-comp) refl)
+          (biprod-hom_ext _ _
+            (simp (Category.assoc, BinaryBicone.inl-fst, Category.comp-id,
+                kernel_cokernel_comp_sequence-inr-φ-fst f g, Preadditive.comp-neg)
+              refl)
+            (simp (Category.assoc, BinaryBicone.inl-snd, comp-zero,
+                kernel_cokernel_comp_sequence-φ-snd f g, BinaryBicone.inr-snd_assoc,
+                kernel-condition g)
+              refl))
+      ∙ Preadditive.neg-comp _ _
 
-        n02 : ◌≤◌ {α = ℕ} 0 2
-        n02 = omega nat_arith
+  -- If `f : X ⟶ Y` and `g : Y ⟶ Z` are composable morphisms in an abelian category, this is the
+  -- long exact sequence
+  -- `𝟘 ⟶ Limits.ker f ⟶ Limits.ker (f ≫ g) ⟶ Limits.ker g ⟶ Limits.coker f ⟶ Limits.coker (f
+  -- ≫ g) ⟶ Limits.coker g ⟶ 𝟘`.
+  abbrev pub kernel_cokernel_comp_sequence : ComposableArrows 𝒞 5
+  kernel_cokernel_comp_sequence =
+      ComposableArrows.mk₅
+        (kernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g
+          (kernel_cokernel_comp_sequence-snake_input-sq-id-comp f g))
+        (kernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z)
+          (kernel_cokernel_comp_sequence-snake_input-sq-comp-id f g))
+        kernel_cokernel_comp_sequence-δ
+        (cokernel-map f (f ≫ g) (𝟙⟨ 𝒞 ⟩ X) g
+          (kernel_cokernel_comp_sequence-snake_input-sq-id-comp f g))
+        (cokernel-map (f ≫ g) g f (𝟙⟨ 𝒞 ⟩ Z)
+          (kernel_cokernel_comp_sequence-snake_input-sq-comp-id f g))
 
-        zi : Zero C
-        zi = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄
+  pub mono_map'_kernel_cokernel_comp_sequence : Mono (
+      ComposableArrows.map' kernel_cokernel_comp_sequence 0 1
+        (Nat.le_of_ble-eq-true refl)
+        (Nat.le_of_ble-eq-true refl))
+  mono_map'_kernel_cokernel_comp_sequence =
+      let instance i =
+        equalizer-ι_mono {f = f} {g = 𝟘} ⦃equfg = dec (abC.has_kernels.has_limit X Y f).out⦄ in
+      kernel-lift_mono (f ≫ g) (kernel-ι f ≫ 𝟙⟨ 𝒞 ⟩ X)
+        (in_eq (rw (Category.comp-id, kernel-condition_assoc f g, zero-comp)))
 
-        zZ : IsZero 𝒞 (𝟘 ⦃i = zi⦄)
-        zZ = IsZero.zero C
+  pub epi_map'_kernel_cokernel_comp_sequence :
+      Epi (
+        ComposableArrows.map' kernel_cokernel_comp_sequence 4 5 (Nat.le_of_ble-eq-true refl) le_rfl)
+  epi_map'_kernel_cokernel_comp_sequence =
+      let instance ig =
+        coequalizer-π_epi {f = g} {g = 𝟘} ⦃coefg = dec (HasCokernels-has_colimit g).out⦄ in
+      cokernel-desc_epi (f ≫ g) (𝟙⟨ 𝒞 ⟩ Z ≫ cokernel-π g)
+        (in_eq (rw (Category.id-comp, Category.assoc, cokernel-condition g, comp-zero)))
 
-        ψ :
-            ComposableArrows.mk₄ {X₃ = 𝟘 ⦃i = zi⦄} {X₄ = 𝟘 ⦃i = zi⦄}
-              (ComposableArrows.map' R₁ 0 1 n01 n12)
-              (ComposableArrows.map' R₁ 1 2 n12 le_rfl)
-              𝟘 𝟘
-            ⟹ ComposableArrows.mk₄ {X₃ = 𝟘 ⦃i = zi⦄} {X₄ = 𝟘 ⦃i = zi⦄}
-                (ComposableArrows.map' R₂ 0 1 n01 n12)
-                (ComposableArrows.map' R₂ 1 2 n12 le_rfl)
-                𝟘 𝟘
-        ψ =
-            ComposableArrows.hom_mk₄ (ComposableArrows.app' φ 0 n02) (ComposableArrows.app' φ 1 n12)
-              (ComposableArrows.app' φ 2 le_rfl) 𝟘 𝟘
-              (in_eq (ComposableArrows.naturality' φ 0 1 n01 n12))
-              (in_eq (ComposableArrows.naturality' φ 1 2 n12 le_rfl))
-              (in_eq (comp-zero ∙ sym comp-zero)) (in_eq (comp-zero ∙ sym comp-zero))
+  pub kernel_cokernel_comp_sequence-Exact : ComposableArrows.Exact kernel_cokernel_comp_sequence
+  unfolding kernel_cokernel_comp_sequence-δ
+  kernel_cokernel_comp_sequence-Exact =
+      ShortComplex.SnakeInput.snake_lemma kernel_cokernel_comp_sequence-snake_input
 
-        ex : {R : ComposableArrows 𝒞 2}
-            → ComposableArrows.Exact R
-            → Epi (ComposableArrows.map' R 1 2 n12 le_rfl)
-            → ComposableArrows.Exact (
-                ComposableArrows.mk₄ {X₃ = 𝟘 ⦃i = zi⦄} {X₄ = 𝟘 ⦃i = zi⦄}
-                  (ComposableArrows.map' R 0 1 n01 n12)
-                  (ComposableArrows.map' R 1 2 n12 le_rfl)
-                  𝟘 𝟘)
-        ex hR hR' =
-            ComposableArrows.Exact.of_δ₀
-              (ShortComplex.Exact.Exact-to_composable_arrows
-                (ComposableArrows.Exact.exact hR 0 le_rfl))
-              (ComposableArrows.Exact.of_δ₀
-                (ComposableArrows.Exact₂-mk _ (in_eq comp-zero)
-                  ((ShortComplex.Exact.iff_Epi _ refl).1 hR'))
-                (ComposableArrows.Exact₂-mk _ (in_eq comp-zero)
-                  ((ShortComplex.Exact.iff_Epi _ refl).1 (IsZero.epi zZ _))))
+-- ── rulesets
+pub ruleset simps = (kernel_cokernel_comp_sequence-ι-fst, kernel_cokernel_comp_sequence-ι-snd,
+    kernel_cokernel_comp_sequence-inl-φ, kernel_cokernel_comp_sequence-φ-snd,
+    kernel_cokernel_comp_sequence-inl-π, kernel_cokernel_comp_sequence-inl-π_assoc,
+    kernel_cokernel_comp_sequence-inr-π, kernel_cokernel_comp_sequence-inr-π_assoc,
+    kernel_cokernel_comp_sequence-ι-φ, kernel_cokernel_comp_sequence-φ-π,
+    kernel_cokernel_comp_sequence-inr-φ-fst, kernel_cokernel_comp_sequence-φ-snd_assoc,
+    kernel_cokernel_comp_sequence-inl-φ_assoc, kernel_cokernel_comp_sequence-inr-φ-fst_assoc,
+    kernel_cokernel_comp_sequence-snake_input-L₃-g, kernel_cokernel_comp_sequence-snake_input-L₀-g,
+    kernel_cokernel_comp_sequence-snake_input-L₃-f, kernel_cokernel_comp_sequence-ι-fst_assoc,
+    kernel_cokernel_comp_sequence-ι-snd_assoc, kernel_cokernel_comp_sequence-φ-π_assoc,
+    kernel_cokernel_comp_sequence-snake_input-L₀-f, kernel_cokernel_comp_sequence-ι-φ_assoc)
 
-    pub IsIso-of_IsIso_of_Mono :
-        (hR₁ : ComposableArrows.Exact R₁) (hR₂ : ComposableArrows.Exact R₂)
-        (hR₁' : Mono
-          (ComposableArrows.map' R₁ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl)))
-        (hR₂' : Mono
-          (ComposableArrows.map' R₂ 0 1 (Nat.le_of_ble-eq-true refl) (Nat.le_of_ble-eq-true refl)))
-        (h₁ : IsIso (ComposableArrows.app' φ 1 (Nat.le_of_ble-eq-true refl)))
-        (h₂ : Mono (ComposableArrows.app' φ 2 le_rfl))
-        → IsIso (ComposableArrows.app' φ 0 (Nat.le_of_ble-eq-true refl))
-    unfolding ComposableArrows.hom_mk₄
-    IsIso-of_IsIso_of_Mono hR₁ hR₂ hR₁' hR₂' h₁ h₂ =
-        let a : ◌≤◌ {α = ℕ} 0 1 = omega nat_arith in
-        let b : ◌≤◌ {α = ℕ} 1 2 = omega nat_arith in
-        let d : ◌≤◌ 2 2 = le_rfl in
-        let z : (𝟘 ⦃i = _⦄) ⟶⟨ 𝒞 ⟩ (𝟘 ⦃i = _⦄) = 𝟘 in
-        let S : ComposableArrows 𝒞 2 → ComposableArrows 𝒞 4 = λ R.
-          ComposableArrows.mk₄ z 𝟘 (ComposableArrows.map' R 0 1 a b)
-            (ComposableArrows.map' R 1 2 b d) in
-        let E : (R : _)
-            → ComposableArrows.Exact R
-            → Mono (ComposableArrows.map' R 0 1 a b)
-            → ComposableArrows.Exact (S R) =
-          λ R h m.
-            ComposableArrows.Exact.of_δ₀
-              (ComposableArrows.Exact₂-mk _ (in_eq zero-comp)
-                ((ShortComplex.Exact.iff_Mono _ refl).1 (IsZero.mono (IsZero.zero C) _)))
-              (ComposableArrows.Exact.of_δ₀
-                (ComposableArrows.Exact₂-mk _ (in_eq zero-comp)
-                  ((ShortComplex.Exact.iff_Mono _ refl).1 m))
-                (ComposableArrows.Exact₂-mk _
-                  (in_eq (
-                    ComposableArrows.IsComplex-zero' (ComposableArrows.Exact.to_is_complex h) 0 1 2
-                      refl refl d))
-                  (ComposableArrows.Exact.exact h 0 d))) in
-        IsIso-of_Epi_of_IsIso_of_IsIso_of_Mono (E R₁ hR₁ hR₁') (E R₂ hR₂ hR₂')
-          (ComposableArrows.hom_mk₄ {f = S R₁} {g = S R₂} z z
-            (ComposableArrows.app' φ 0 (omega nat_arith)) (ComposableArrows.app' φ 1 b)
-            (ComposableArrows.app' φ 2 d) in_refl (in_eq (zero-comp ∙ sym zero-comp))
-            (in_eq (ComposableArrows.naturality' φ 0 1 a b))
-            (in_eq (ComposableArrows.naturality' φ 1 2 b d)))
-          (IsZero.epi (IsZero.zero C) _) (IsZero.is_iso (IsZero.zero C) (IsZero.zero C) _) h₁ h₂
-
-pub mod ShortComplex where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      {R₁ R₂ : ShortComplex 𝒞} (φ : R₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ R₂) where
-    pub Mono-of_Epi_of_Epi_of_Mono :
-        (hR₂ : Exact R₂) (hR₁' : Epi R₁.g) (h₀ : Epi (⇓ φ).τ₁) (h₁ : Mono (⇓ φ).τ₂) → Mono (⇓ φ).τ₃
-    unfolding ComposableArrows.hom_mk₂ map_to_composable_arrows
-    Mono-of_Epi_of_Epi_of_Mono hR₂ hR₁' h₀ h₁ =
-        Abelian.Mono-of_Epi_of_Epi-Mono' (map_to_composable_arrows φ)
-          (simp (mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.zero _)) hR₁'
-          (Exact.Exact-to_composable_arrows hR₂) h₀ h₁
-
-    pub Epi-of_Mono_of_Epi_of_Mono :
-        (hR₁ : Exact R₁) (hR₂' : Mono R₂.f) (h₀ : Epi (⇓ φ).τ₂) (h₁ : Mono (⇓ φ).τ₃) → Epi (⇓ φ).τ₁
-    unfolding ComposableArrows.hom_mk₂ map_to_composable_arrows
-    Epi-of_Mono_of_Epi_of_Mono hR₁ hR₂' h₀ h₁ =
-        Abelian.Epi-of_Mono_of_Epi_of_Mono' (map_to_composable_arrows φ)
-          (Exact.Exact-to_composable_arrows hR₁)
-          (simp (mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.zero _)) hR₂' h₀ h₁
-
-    pub Mono-of_Mono_of_Mono_of_Mono :
-        (hR₁ : Exact R₁) (hR₂' : Mono R₂.f) (h₀ : Mono (⇓ φ).τ₁) (h₁ : Mono (⇓ φ).τ₃)
-        → Mono (⇓ φ).τ₂
-    unfolding ComposableArrows.hom_mk₂ map_to_composable_arrows
-    Mono-of_Mono_of_Mono_of_Mono hR₁ hR₂' h₀ h₁ =
-        Abelian.Mono-of_Mono_of_Mono_of_Mono (map_to_composable_arrows φ)
-          (Exact.Exact-to_composable_arrows hR₁) hR₂' h₀ h₁
-
-    pub Epi-of_Epi_of_Epi_of_Epi :
-        (hR₂ : Exact R₂) (hR₁' : Epi R₁.g) (h₀ : Epi (⇓ φ).τ₁) (h₁ : Epi (⇓ φ).τ₃) → Epi (⇓ φ).τ₂
-    unfolding ComposableArrows.hom_mk₂ map_to_composable_arrows
-    Epi-of_Epi_of_Epi_of_Epi hR₂ hR₁' h₀ h₁ =
-        Abelian.Epi-of_Epi_of_Epi_of_Epi (map_to_composable_arrows φ)
-          (Exact.Exact-to_composable_arrows hR₂) hR₁' h₀ h₁
+pub ruleset unmarked =
+    (epi_map'_kernel_cokernel_comp_sequence, mono_map'_kernel_cokernel_comp_sequence)

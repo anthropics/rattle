@@ -2,17 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Crossing {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Rust {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.foreign.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub crossing-impl-Crossing-new : goal.crossing-impl-Crossing-new-given {0}
-crossing-impl-Crossing-new = record {
+abbrev pub rust-callback : goal.rust-callback-given {0}
+rust-callback = record {
+  loop-parameter = λ now.
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
+}
+
+abbrev pub rust-impl-Signature-new : goal.rust-impl-Signature-new-given {0}
+rust-impl-Signature-new = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
 
-abbrev pub crossing-split : goal.crossing-split-given {0}
-crossing-split = record { loop-byte = λ now. Unit }
+abbrev pub rust-opaque : goal.rust-opaque-given {0}
+rust-opaque = record { loop-marker = λ now. Unit }

@@ -1,16 +1,9 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.classical.crate.needs use main-needs
 
-program_test(
-    name = "classical",
-    axioms = [
-        "Postulates.digit",
-        "Prim.Axiom.ac",
-        "Prim.Axiom.lem",
-    ],
-    logic = "//tests/prover/axioms:logic",
-    status = 10,
-    deps = ["//tests/prover/axioms/digits"],
-)
+pub main {𝓁} : main-needs {𝓁}
+main = record { returns = λ known. known.base.ensures.value }
